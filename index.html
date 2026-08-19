@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#16324f">
+  <title>해솔동 점등반</title>
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <main>
+    <nav id="districts" class="districts" aria-label="복구 구역 선택"></nav>
+
+    <header class="hero">
+      <div class="hero-copy">
+        <p id="episode" class="eyebrow">EPISODE 1 · 해솔동</p>
+        <h1 id="mission-title">첫 불빛</h1>
+        <p id="mission-story" class="mission">정전된 골목에서 세 시설을 구조하세요.</p>
+        <p id="district-mood" class="district-mood">햇살 주택가 · 골목 화재</p>
+        <div class="challenge-chip"><span>보너스 별</span><b id="challenge-label">8턴 안에 복구</b></div>
+      </div>
+      <button id="help" class="icon-button" type="button" aria-label="게임 방법 보기">?</button>
+    </header>
+
+    <section id="operator-card" class="operator-card" aria-label="복구반 안내">
+      <img id="operator-portrait" class="expression-calm" src="assets/art/operator-mina-expressions.webp" alt="현장 지휘관 미나의 평온한 표정">
+      <div class="operator-copy"><small>현장 지휘 · 미나</small><p id="operator-line" aria-live="polite">소방서를 먼저 연결하면 막힌 길이 열려요.</p></div>
+      <div class="audio-toggles"><button id="music-toggle" type="button" aria-pressed="true">♫ 음악 켬</button><button id="sfx-toggle" type="button" aria-pressed="true">♪ 효과음 켬</button></div>
+    </section>
+
+    <section class="run-bar" aria-label="작전 진행 상황">
+      <div><small>남은 턴</small><strong id="turn-count">12</strong></div>
+      <div><small>구조 완료</small><strong id="rescue-count">0 / 3</strong></div>
+      <div><small>현재 점수</small><strong id="score-count">0</strong></div>
+      <div class="run-message" id="status" aria-live="polite"></div>
+    </section>
+
+    <section id="facilities" class="facilities" aria-label="구조 대상"></section>
+
+    <section class="board-card">
+      <div class="board-heading">
+        <div>
+          <strong id="board-title">해솔동 전력 지도</strong>
+          <small><b class="teal-key">청록</b>은 전력 · <b class="amber-key">노랑</b>은 놓기 시작점</small>
+        </div>
+        <div class="legend-wrap"><span class="legend"><i></i> 놓기 시작</span><small id="placement-count">노란 시작점 0곳</small></div>
+      </div>
+      <div id="fire-alert" class="fire-alert" role="status"></div>
+      <p id="operation-rule" class="operation-rule"></p>
+      <div id="event-toast" class="event-toast" aria-live="assertive"></div>
+      <div id="board" role="grid" aria-label="6열 9행 해솔동 전력 지도"></div>
+      <div id="event-vfx" class="event-vfx" aria-hidden="true"></div>
+    </section>
+
+    <section class="action-card">
+      <div class="step-title"><span>1</span><div><strong>작업 차량 부품함 · <b id="supply-plan">공급 계획 A</b></strong><small>현재 3장과 다음 3장을 보고 경로를 계획하세요. 재도전하면 다른 공급 계획이 옵니다.</small></div></div>
+      <div id="offers" aria-label="작업 차량 전선 부품 선택"></div>
+      <div class="next-supply"><div><b>다음 공급 3장</b><small>순서 고정 · 원하는 다음 카드를 눌러 1회 교환</small></div><div id="next-cards" aria-label="다음 공급 카드 3장"></div></div>
+      <button id="reroute" class="reroute" type="button">↔ 리라우트 1회 · 선택 카드와 다음 1 교환</button>
+      <div id="instruction" class="instruction" aria-live="polite"></div>
+      <ul id="placement-rules" class="placement-rules" aria-label="배치 가능 조건"></ul>
+      <div class="primary-actions">
+        <button id="rotate" type="button">↻ 회전</button>
+        <button id="hint" type="button">◎ 추천 위치</button>
+        <button id="confirm" class="confirm" type="button">이곳에 연결</button>
+      </div>
+      <div class="secondary-actions">
+        <button id="undo" type="button">되돌리기</button>
+        <button id="retry" type="button">다른 공급 계획</button>
+        <button id="resume" type="button">저장 이어하기</button>
+        <button id="export" type="button">기록 저장</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="help-dialog">
+    <form method="dialog">
+      <p class="eyebrow">첫 작전 안내</p>
+      <h2>색과 선의 의미부터 확인하세요</h2>
+      <div class="tutorial-steps">
+        <article><span class="tutorial-number">1</span><div><b>청록색 = 전력이 흐르는 길</b><p>변전소에서 흰 전선이 끊기지 않고 이어진 칸만 청록색이 됩니다.</p></div><span class="tutorial-swatch powered-swatch"></span></article>
+        <article><span class="tutorial-number">2</span><div><b>노란색 = 전기가 아니라 놓기 시작점</b><p>선택 조각 전체가 맵 안의 빈칸에 들어가고, 청록 전력선과 포트가 맞는 위치만 노랗게 표시됩니다.</p></div><span class="tutorial-swatch anchor-swatch">놓기</span></article>
+        <article><span class="tutorial-number">3</span><div><b>흰 선의 끝끼리 마주봐야 연결</b><p>칸이 붙어 있어도 전선 포트가 서로 마주보지 않으면 전기가 흐르지 않습니다.</p></div><span class="port-example"><i></i><i></i></span></article>
+        <article><span class="tutorial-number">4</span><div><b>현재 3장과 다음 3장은 항상 공개</b><p>사용한 자리만 순서대로 보충됩니다. ‘다른 공급 계획’은 A/B 덱을 바꿔 처음부터 다시 시작합니다.</p></div><span class="truck-rack"><i></i><i></i><i></i></span></article>
+        <article><span class="tutorial-number">5</span><div><b>리라우트는 한 번, 선택 카드와 다음 카드 교환</b><p>다음 1을 누르거나 리라우트를 누르면 교환 결과가 보이며 턴은 줄지 않습니다.</p></div><span class="tutorial-swatch anchor-swatch">↔ 1회</span></article>
+      </div>
+      <div class="facility-guide">
+        <span><img src="assets/icons/facility-hospital.svg" alt="">병원<small>다른 시설 +2</small></span>
+        <span><img src="assets/icons/facility-fire-station.svg" alt="">소방서<small>화재 2칸 제거</small></span>
+        <span><img src="assets/icons/facility-house.svg" alt="">주택<small>두 칸 동시 개방</small></span>
+      </div>
+      <p class="effect-note"><b>구역별 작전 규칙</b> 해솔동은 소방서가 화재 두 칸을 지웁니다. 푸른시장은 시설 하나라도 0이면 종료됩니다. 별빛골목은 두 칸 주택이 함께 열립니다.</p>
+      <p class="effect-note"><b>놓을 수 없는 이유는 세 가지입니다.</b> 맵 밖으로 나감, 다른 물체와 겹침, 청록 전력망과 포트가 연결되지 않음. 칸을 누르면 게임 아래 판정표가 이유를 보여줍니다.</p>
+      <button class="confirm" value="close">직접 연결해볼게요</button>
+    </form>
+  </dialog>
+
+  <section id="result" class="result" hidden aria-live="assertive">
+    <div class="result-card">
+      <div id="result-icon" class="result-icon"></div>
+      <h2 id="result-title"></h2>
+      <div id="result-stars" class="result-stars" aria-label="획득한 별"></div>
+      <p id="result-copy"></p>
+      <ul id="result-goals" class="result-goals"></ul>
+      <article id="next-preview" class="next-preview" hidden></article>
+      <div class="result-actions"><button id="result-retry" type="button">별 다시 도전</button><button id="next-district" class="confirm" type="button">다음 구역</button></div>
+    </div>
+  </section>
+
+  <script defer src="src/bundle.js"></script>
+</body>
+</html>

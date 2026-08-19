@@ -1,0 +1,17 @@
+{
+  "name": "project-lightup-graybox",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build-bundle.mjs",
+    "capture": "npm run build && node scripts/capture-page.mjs",
+    "test": "npm run build && node test/game.test.js && node test/audio.test.js && node test/ui-smoke.test.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1"
+  }
+}
