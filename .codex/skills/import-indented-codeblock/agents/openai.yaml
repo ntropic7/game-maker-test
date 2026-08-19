@@ -1,0 +1,3 @@
+interface:
+  display_name: "Import Indented Codeblock"
+  short_description: "Create import-safe files and commit the local baseline"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Code PDCA Workflow"
+  short_description: "Enforce Plan-Do-Check-Act on every code change"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Run Game Production"
+  short_description: "Guide a mobile game through evidence-based gates"
+  default_prompt: "Use $run-game-production to choose the next production gate and deliverables."

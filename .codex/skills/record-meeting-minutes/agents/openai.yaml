@@ -1,0 +1,4 @@
+interface:
+  display_name: "Record Meeting Minutes"
+  short_description: "Save searchable Korean meeting notes and decisions"
+  default_prompt: "Use $record-meeting-minutes to summarize this session and update the meeting index."

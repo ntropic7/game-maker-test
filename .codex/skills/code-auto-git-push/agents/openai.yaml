@@ -1,0 +1,3 @@
+interface:
+  display_name: "Code Auto Git Push"
+  short_description: "Verify, commit, push, and confirm repository changes"

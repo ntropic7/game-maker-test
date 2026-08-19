@@ -1,0 +1,4 @@
+interface:
+  display_name: "Run Game Playtests"
+  short_description: "Plan playtests and turn evidence into changes"
+  default_prompt: "Use $run-game-playtests to plan and analyze a focused game playtest."

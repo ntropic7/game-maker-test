@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design Mobile Game"
+  short_description: "Turn a concept into a testable game design"
+  default_prompt: "Use $design-mobile-game to turn this concept into a testable game design."

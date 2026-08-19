@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build Game Art Pipeline"
+  short_description: "Define coherent production-ready game art assets"
+  default_prompt: "Use $build-game-art-pipeline to define the art direction and asset pipeline."

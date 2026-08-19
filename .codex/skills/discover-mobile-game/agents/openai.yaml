@@ -1,0 +1,4 @@
+interface:
+  display_name: "Discover Mobile Game"
+  short_description: "Research and score viable mobile game concepts"
+  default_prompt: "Use $discover-mobile-game to research and score mobile game concepts."

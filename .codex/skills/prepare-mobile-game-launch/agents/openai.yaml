@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prepare Mobile Game Launch"
+  short_description: "Check game quality, policy, and store launch"
+  default_prompt: "Use $prepare-mobile-game-launch to audit this build for store launch."
