@@ -1,110 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {extname,join,normalize} from 'node:path';
+import {chromium} from 'playwright';
+import {configureLocalBrowserLibraries} from '../scripts/playwright-env.mjs';
 
-class FakeClassList {
-  constructor() { this.values = new Set(); }
-  add(...names) { names.forEach(name => { if (!name) throw new DOMException('The token provided must not be empty.', 'SyntaxError'); this.values.add(name); }); }
-  contains(name) { return this.values.has(name); }
+function serve(root){return createServer(async(request,response)=>{const path=normalize(new URL(request.url,'http://local').pathname).replace(/^([.][.][\\/])+/,'');const file=join(root,path==='/'?'index.html':path);try{await stat(file);response.writeHead(200,{'content-type':({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'})[extname(file)]||'application/octet-stream'});response.end(await readFile(file));}catch{response.writeHead(404);response.end();}});}
+
+async function openGame(t){
+  configureLocalBrowserLibraries();const server=serve(process.cwd());
+  try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});}
+  catch(error){if(error.code==='EPERM'){t.skip('실행 샌드박스가 로컬 포트 생성을 허용하지 않음');return{};}throw error;}
+  const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));page.on('response',response=>{if(response.status()>=400)errors.push(`${response.status()} ${response.url()}`);});
+  await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});return{server,browser,page,errors};
 }
 
-class FakeElement {
-  constructor(id = '') {
-    this.id = id;
-    this.children = [];
-    this.dataset = {};
-    this.listeners = new Map();
-    this.classList = new FakeClassList();
-    this.disabled = false;
-    this.hidden = false;
-    this.open = false;
-    this._innerHTML = '';
-    this._textContent = '';
-  }
-  set innerHTML(value) { this._innerHTML = value; this.children = []; }
-  get innerHTML() { return this._innerHTML; }
-  set textContent(value) { this._textContent = String(value); }
-  get textContent() { return this._textContent; }
-  setAttribute(name, value) { this[name] = String(value); }
-  append(child) { this.children.push(child); }
-  addEventListener(type, listener) { this.listeners.set(type, listener); }
-  click() { this.listeners.get('click')?.({ preventDefault() {} }); }
-  showModal() { this.open = true; }
+async function dragToAnchor(page,anchorId){
+  const box=await page.locator('#game-canvas').boundingBox(),data=await page.evaluate(id=>{const state=window.__momentMenders.getState(),origin=state.selectedAnchorIds.length?state.anchorPositions[state.selectedAnchorIds.at(-1)]:{x:.5,y:.86};return{origin,target:state.anchorPositions[id]};},anchorId);
+  await page.mouse.move(box.x+box.width*data.origin.x,box.y+box.height*data.origin.y);await page.mouse.down();await page.mouse.move(box.x+box.width*data.target.x,box.y+box.height*data.target.y,{steps:14});await page.mouse.up();
 }
 
-function createEnvironment() {
-  const ids = Object.fromEntries([
-    'help','districts','episode','mission-title','mission-story','district-mood','challenge-label','operator-card','operator-portrait','operator-line','music-toggle','sfx-toggle','board-title','fire-alert','operation-rule','event-toast','event-vfx','placement-count','turn-count','rescue-count','score-count','status','facilities','board','offers','next-cards','reroute','supply-plan','instruction','placement-rules',
-    'rotate','hint','confirm','undo','retry','resume','export','help-dialog','result',
-    'result-icon','result-title','result-stars','result-copy','result-goals','next-preview','result-retry','next-district'
-  ].map(id => [id, new FakeElement(id)]));
-  const cards = [new FakeElement('card-0'), new FakeElement('card-1'), new FakeElement('card-2')];
-  const storage = new Map();
-  globalThis.document = {
-    body: { dataset: {} },
-    visibilityState: 'visible',
-    querySelector(selector) { return selector.startsWith('#') ? ids[selector.slice(1)] : null; },
-    querySelectorAll(selector) { return selector === '.card' ? cards : []; },
-    createElement() { return new FakeElement(); },
-    addEventListener() {}
-  };
-  globalThis.window = { addEventListener() {} };
-  globalThis.confirm = () => true;
-  globalThis.localStorage = {
-    getItem(key) { return storage.get(key) ?? null; },
-    setItem(key, value) { storage.set(key, String(value)); },
-    removeItem(key) { storage.delete(key); }
-  };
-  return { ids, storage };
-}
-
-test('actual UI module loads, reroutes without a turn, retries with supply B, and wins in seven turns', async () => {
-  const { ids, storage } = createEnvironment();
-  await import(`../src/bundle.js?ui-smoke=${Date.now()}`);
-  assert.equal(ids.board.children.length, 54);
-  assert.match(ids.facilities.innerHTML, /병원/);
-  assert.match(ids.facilities.innerHTML, /소방서/);
-  assert.match(ids.facilities.innerHTML, /주택/);
-  assert.equal(ids['operator-portrait'].className, 'expression-calm');
-  assert.match(ids['fire-alert'].textContent, /화재 2칸 확산 경보/);
-  assert.match(ids['operation-rule'].textContent, /화재 2칸/);
-  assert.equal(ids['supply-plan'].textContent, '공급 계획 A');
-  assert.match(ids.offers.innerHTML, /현재 방향에서 배치 가능/);
-  assert.doesNotMatch(ids.offers.innerHTML, />카드 v0-c0/);
-  assert.match(ids['next-cards'].innerHTML, /다음 1/);
-  assert.equal(ids['music-toggle']['aria-pressed'], 'true');
-  assert.equal(ids['sfx-toggle']['aria-pressed'], 'true');
-  ids['music-toggle'].click();
-  assert.equal(ids['music-toggle']['aria-pressed'], 'false');
-  ids['music-toggle'].click();
-  assert.equal(ids['music-toggle']['aria-pressed'], 'true');
-  assert(ids.board.children.some(cell => cell.classList.contains('available')), '첫 턴 배치 가능 칸이 보여야 한다');
-  assert.equal(ids.confirm.disabled, true, '위치를 고르기 전에는 확정할 수 없어야 한다');
-  assert.equal(ids['help-dialog'].open, false);
-  assert.equal(storage.has('project-lightup-save-v4'), false, '첫 화면이 기존 저장을 덮어쓰면 안 된다');
-  const turnBeforeReroute = ids['turn-count'].textContent;
-  ids.reroute.click();
-  assert.match(ids['event-toast'].textContent, /턴 소모 없음/);
-  assert.equal(ids['turn-count'].textContent, turnBeforeReroute);
-  assert.equal(ids.reroute.disabled, true, '리라우트는 한 번만 사용한다');
-  ids.retry.click();
-  assert.equal(ids['supply-plan'].textContent, '공급 계획 B');
-  assert.equal(ids.reroute.disabled, false, '새 작전에서는 리라우트를 다시 사용할 수 있다');
-
-  for (let turn = 1; turn <= 7; turn++) {
-    assert(ids.board.children.some(cell => cell.classList.contains('available')), `${turn}턴은 추천을 누르기 전부터 합법 위치가 보여야 한다`);
-    ids.hint.click();
-    assert.equal(ids.confirm.disabled, false, `${turn}턴 추천 위치가 합법이어야 한다`);
-    assert(ids.board.children.some(cell => cell.classList.contains('valid')), `${turn}턴 청록색 합법 미리보기가 보여야 한다`);
-    ids.confirm.click();
-    assert.match(ids['event-toast'].textContent, /전력 연결|구조|화재 진압/);
-  }
-
-  assert.equal(ids.result.hidden, false);
-  assert.equal(ids['result-title'].textContent, '해솔동 복구 성공!');
-  assert.equal(ids['rescue-count'].textContent, '3 / 3');
-  assert.equal(ids['turn-count'].textContent, '3');
-  assert.equal(ids['result-stars'].textContent, '★ ★ ☆');
-  assert.equal(ids['operator-portrait'].className, 'expression-cheer');
-  assert.equal(storage.has('project-lightup-save-v4'), true);
-  assert.equal(storage.has('project-lightup-progress-v1'), true);
+test('실제 한 획 선택이 다음 연결점과 결과를 바꾸고 다른 선택·다음 장면으로 이어진다',async t=>{
+  const{server,browser,page,errors}=await openGame(t);if(!page)return;
+  try{
+    const title=await page.locator('.panel').innerText();assert.match(title,/정답을 찾는 퍼즐이 아닙니다/);assert.doesNotMatch(title,/점수|타이머.*초/);
+    await page.getByRole('button',{name:/시간을 잇기/}).click();
+    const before=await page.evaluate(()=>structuredClone(window.__momentMenders.getState().anchorPositions));await dragToAnchor(page,'pinwheel');
+    await page.waitForFunction(()=>{const state=window.__momentMenders.getState();return state.phase==='choosing'&&state.selectedAnchorIds.length===1;},null,{timeout:4000});
+    const first=await page.evaluate(()=>window.__momentMenders.getState());assert.equal(first.sceneFlags.fogShifted,true);assert.notDeepEqual(first.anchorPositions,before);assert.equal(await page.locator('[data-anchor]').count(),2);
+    await dragToAnchor(page,'signal');await page.getByRole('button',{name:'다른 첫 선택으로 다시 보기'}).waitFor({timeout:7000});
+    const resultText=await page.locator('.panel').innerText();assert.match(resultText,/빛의 장터/);assert.match(resultText,/바람개비.*신호등/s);
+    await page.getByRole('button',{name:'다른 첫 선택으로 다시 보기'}).click();await page.locator('[data-anchor="fruit-cart"]').click();await page.waitForFunction(()=>window.__momentMenders.getState().phase==='choosing',null,{timeout:4000});
+    const alternate=await page.evaluate(()=>window.__momentMenders.getState());assert.equal(alternate.sceneFlags.fruitBridgeBuilt,true);assert.notDeepEqual(alternate.anchorPositions,first.anchorPositions);
+    await page.locator('[data-anchor="signal"]').click();await page.getByRole('button',{name:'다음 사건으로 가기'}).waitFor({timeout:7000});assert.match(await page.locator('.panel').innerText(),/과일 축제/);
+    await page.getByRole('button',{name:'다음 사건으로 가기'}).click();assert.match(await page.locator('#scene-name').innerText(),/달빛 분수길/);assert.deepEqual(errors,[]);
+  }finally{await browser?.close();if(server?.listening)await new Promise(resolve=>server.close(resolve));}
 });
