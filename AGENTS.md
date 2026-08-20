@@ -24,6 +24,7 @@ This repository keeps a small, general-purpose Codex setup. Treat only the skill
 - `wiki`: create, update, or query durable project knowledge pages.
 - `note`: preserve short facts, decisions, or reminders.
 - `record-meeting-minutes`: save, index, and retrieve Korean minutes from the current conversation.
+- `run-moment-menders-studio`: route Moment Menders work through the relevant persistent project teams and milestone gates.
 
 ### Code And Repository Work
 
@@ -41,6 +42,7 @@ This repository keeps a small, general-purpose Codex setup. Treat only the skill
 - Use `ask-claude` or `ask-gemini` only when a second model perspective is useful or explicitly requested.
 - Use `wiki` for durable structured knowledge and `note` for short remembered facts.
 - Use `record-meeting-minutes` when the user says `회의록 정리해줘`, asks to document the current session, or wants to find a previous meeting by date, topic, decision, or keyword.
+- Use `run-moment-menders-studio` whenever the user asks the Moment Menders project team to plan, implement, review, test, polish, or advance a milestone.
 - Use code-focused skills only for code or repository operations, not for pure conversation.
 
 ## Agents
@@ -106,7 +108,17 @@ Use discovery before committing to a concept, design before durable implementati
 - `game-artist`: art direction, asset briefs, consistency, provenance, and engine readiness.
 - `game-qa`: gameplay, devices, lifecycle, commerce, performance, and release QA.
 - `game-growth`: analytics, ethical monetization, conversion, retention, and live operations.
+- `game-audio`: sound feedback, adaptive layers, mixing, lifecycle, and audio accessibility.
+- `game-narrative`: scene-to-scene current events, character continuity, short dialogue, and emotional pacing.
+- `game-ip-reviewer`: protected-expression, provenance, similarity, and store-presentation risk review.
+- `tester-casual`: low-patience clarity and instant-reward taste review.
+- `tester-cozy`: warmth, sensory pleasure, and story-continuity taste review.
+- `tester-systems`: agency, causality, mastery, and replay-value taste review.
+- `tester-progression`: visible progress, anticipation, collection, and return-motivation taste review.
+- `tester-skeptic`: differentiation, honest creative, and solo-production feasibility review.
 
 These are role lenses, not a standing virtual studio. The main agent works directly by default and uses a subagent only under the repository's existing delegation rules. Use the generic `planner`, `architect`, `dependency-expert`, `test-engineer`, `verifier`, `writer`, and `git-master` roles where their narrower discipline is sufficient.
 
-Defer dedicated audio, narrative, localization, community, backend/SRE, legal, and user-acquisition roles until the chosen concept and business model create enough recurring work to justify them.
+For Moment Menders, `game-director` is the PM. Follow `docs/team/team-charter.md`: design, engineering, and QA cover every code-impacting task; add affected specialist teams; involve all standing departments and all five taste reviewers at milestone gates. Persona reviews are not substitutes for observed human playtests.
+
+Defer dedicated localization, community, backend/SRE, legal, and user-acquisition roles until the chosen concept and business model create enough recurring work to justify them.
