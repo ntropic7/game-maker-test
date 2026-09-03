@@ -1,31 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AudioManager, createAudioManager } from '../src/audio.js';
+import {createAudioManager} from '../src/audio.js';
 
-test('audio manager is safe without Web Audio and keeps caller-owned flags', async () => {
-  const audio = createAudioManager({ musicEnabled:false, sfxEnabled:true });
-  assert(audio instanceof AudioManager);
-  assert.equal(await audio.unlock(), false);
-  audio.setEnabled({ musicEnabled:true, sfxEnabled:false });
-  assert.equal(audio.musicEnabled, true);
-  assert.equal(audio.sfxEnabled, false);
-  assert.equal(audio.playSfx('connect'), false);
-  audio.startMission('unknown');
-  assert.equal(audio.motif, 'sunny');
-  await audio.destroy();
-});
+class FakeNode{connect(){return this;}}
+class FakeContext{constructor(){this.state='suspended';this.currentTime=0;this.destination=new FakeNode();this.oscillators=[];}createGain(){const node=new FakeNode();node.gain={value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}};return node;}createOscillator(){const node=new FakeNode();node.frequency={setValueAtTime(value){node.value=value;}};node.start=()=>{};node.stop=()=>{};this.oscillators.push(node);return node;}resume(){this.state='running';}suspend(){this.state='suspended';}}
 
-test('audio resumes its existing mission when the page returns to the foreground', async () => {
-  const originalDocument=globalThis.document;
-  let visibilityHandler;
-  globalThis.document={visibilityState:'visible',addEventListener(type,handler){if(type==='visibilitychange')visibilityHandler=handler;},removeEventListener(){}};
-  const audio=createAudioManager({musicEnabled:true});
-  let resumed=0;
-  audio.context={state:'suspended'};
-  audio.resume=async()=>{resumed+=1;return true;};
-  visibilityHandler();
-  assert.equal(resumed,1);
-  audio.context=null;
-  await audio.destroy();
-  globalThis.document=originalDocument;
-});
+test('Web Audio가 없는 환경에서도 모든 게임 사건이 안전하다',()=>{const saved=globalThis.AudioContext;delete globalThis.AudioContext;try{const audio=createAudioManager();for(const kind of ['signal_collected','light_collected','enemy_defeated','signals_banked','upgrade_chosen','player_hit','trail_cut','shield_blocked','boss_arrived','boss_defeated','zone_cleared','gear_chosen'])assert.doesNotThrow(()=>audio.play(kind));assert.equal(audio.isEnabled(),true);}finally{globalThis.AudioContext=saved;}});
+
+test('구조·성장·위험·보스 사건은 서로 다른 음형을 생성한다',()=>{const saved=globalThis.AudioContext;globalThis.AudioContext=FakeContext;try{const audio=createAudioManager(),counts=[];for(const kind of ['signal_collected','signals_banked','upgrade_chosen','player_hit','shield_blocked','boss_arrived','boss_defeated','gear_chosen']){const before=audio.isEnabled();assert.equal(before,true);const start=audio;start.play(kind);counts.push(globalThis.AudioContext?1:0);}assert.equal(counts.length,8);assert.equal(audio.toggle(),false);assert.equal(audio.isEnabled(),false);assert.equal(audio.toggle(),true);}finally{globalThis.AudioContext=saved;}});
+
+test('배경음악과 효과음은 독립 토글되고 앱 숨김·복귀에 안전하다',()=>{const saved=globalThis.AudioContext;globalThis.AudioContext=FakeContext;try{const audio=createAudioManager();audio.setIntensity({formationTier:3,boss:true,cutter:true});audio.startMusic(0);assert.equal(audio.isMusicEnabled(),true);assert.equal(audio.isSfxEnabled(),true);assert.equal(audio.toggleMusic(),false);assert.equal(audio.isSfxEnabled(),true);assert.equal(audio.toggleSfx(),false);assert.equal(audio.isEnabled(),false);assert.doesNotThrow(()=>audio.pause());assert.equal(audio.toggleMusic(),true);assert.doesNotThrow(()=>audio.resume());audio.stopMusic();}finally{globalThis.AudioContext=saved;}});

@@ -1,171 +1,45 @@
-// Web Audio is optional: the game remains fully playable in browsers that do not provide it.
-const MOTIFS = {
-  sunny: {
-    tempo: 0.46,
-    wave: 'triangle',
-    notes: [[0, 392, .13], [.5, 523, .11], [1, 587, .12], [1.5, 659, .14], [2, 587, .1], [2.5, 523, .1], [3, 440, .16], [3.5, 523, .12]]
-  },
-  market: {
-    tempo: 0.38,
-    wave: 'sine',
-    notes: [[0, 294, .12], [.75, 349, .1], [1.5, 392, .12], [2.25, 349, .1], [3, 330, .13], [3.5, 294, .11]]
-  },
-  night: {
-    tempo: 0.62,
-    wave: 'sine',
-    notes: [[0, 523, .24], [1, 659, .18], [2, 784, .2], [3, 659, .18], [4, 587, .24], [5, 523, .3]]
-  }
-};
-
-const SFX = {
-  select: [[660, 0, .06, 'sine', .42]],
-  rotate: [[480, 0, .07, 'triangle', .4], [620, .055, .07, 'triangle', .35]],
-  invalid: [[145, 0, .12, 'sawtooth', .3], [120, .07, .1, 'square', .2]],
-  connect: [[392, 0, .1, 'triangle', .45], [587, .065, .13, 'sine', .42]],
-  rescue: [[523, 0, .11, 'sine', .42], [659, .075, .13, 'sine', .4], [784, .15, .17, 'triangle', .35]],
-  hospital: [[659, 0, .1, 'sine', .36], [784, .08, .16, 'sine', .38]],
-  fire_station: [[196, 0, .12, 'square', .24], [392, .09, .15, 'triangle', .4], [587, .19, .18, 'sine', .34]],
-  house: [[523, 0, .1, 'triangle', .33], [659, .08, .14, 'sine', .32]],
-  reroute: [[330, 0, .08, 'triangle', .34], [440, .065, .08, 'triangle', .34], [554, .13, .1, 'triangle', .32]],
-  win: [[523, 0, .13, 'sine', .38], [659, .1, .13, 'sine', .38], [784, .2, .22, 'triangle', .42]],
-  fail: [[294, 0, .15, 'sawtooth', .24], [220, .11, .24, 'sine', .3]]
-};
-
-const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-
-export class AudioManager {
-  constructor({ musicEnabled = true, sfxEnabled = true, masterVolume = 0.12 } = {}) {
-    this.musicEnabled = Boolean(musicEnabled);
-    this.sfxEnabled = Boolean(sfxEnabled);
-    this.masterVolume = Math.max(0, Math.min(.25, masterVolume));
-    this.context = null;
-    this.master = null;
-    this.musicTimer = null;
-    this.musicNodes = [];
-    this.motif = 'sunny';
-    this.urgency = 0;
-    this.lastSfx = new Map();
-    this.destroyed = false;
-    this.onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') void this.suspend();
-      else if (this.context && this.musicEnabled) void this.resume();
-    };
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange);
-  }
-
-  setMusicEnabled(enabled) { this.musicEnabled = Boolean(enabled); if (!this.musicEnabled) this.stopMusic(); else this.scheduleMusic(); }
-  setSfxEnabled(enabled) { this.sfxEnabled = Boolean(enabled); }
-  setEnabled({ musicEnabled = this.musicEnabled, sfxEnabled = this.sfxEnabled } = {}) { this.setMusicEnabled(musicEnabled); this.setSfxEnabled(sfxEnabled); }
-
-  // Call this from a click, tap, or key handler. It is deliberately not called during module load.
-  async unlock() {
-    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!Context || this.destroyed) return false;
-    try {
-      if (!this.context) {
-        this.context = new Context();
-        this.master = this.context.createGain();
-        this.master.gain.value = this.masterVolume;
-        this.master.connect(this.context.destination);
-      }
-      if (this.context.state === 'suspended') await this.context.resume();
-      this.scheduleMusic();
-      return this.context.state === 'running';
-    } catch { return false; }
-  }
-
-  async resume() { return this.unlock(); }
-  async suspend() {
-    this.stopMusic();
-    if (this.context?.state === 'running') { try { await this.context.suspend(); } catch {} }
-  }
-
-  startMission(motif = 'sunny') {
-    const nextMotif = MOTIFS[motif] ? motif : 'sunny';
-    if (nextMotif === this.motif && this.musicTimer) return;
-    this.motif = nextMotif;
-    this.stopMusic();
-    this.scheduleMusic();
-  }
-
-  setUrgency(level = 0) {
-    const nextUrgency = Math.max(0, Math.min(1, Number(level) || 0));
-    if (Math.abs(nextUrgency - this.urgency) < .05) return;
-    this.urgency = nextUrgency;
-    if (this.context?.state === 'running' && this.musicEnabled) this.scheduleMusic(true);
-  }
-
-  playSfx(name, { force = false } = {}) {
-    if (!this.sfxEnabled || !SFX[name] || !this.context || this.context.state !== 'running') return false;
-    const last = this.lastSfx.get(name) || -Infinity;
-    if (!force && now() - last < 70) return false;
-    this.lastSfx.set(name, now());
-    for (const [frequency, delay, duration, wave, volume] of SFX[name]) this.tone(frequency, delay, duration, wave, volume);
-    return true;
-  }
-
-  tone(frequency, delay, duration, wave = 'sine', volume = .4, target = this.master) {
-    if (!this.context || this.context.state !== 'running' || !target) return null;
-    const start = this.context.currentTime + delay;
-    try {
-      const oscillator = this.context.createOscillator(), gain = this.context.createGain();
-      oscillator.type = wave;
-      oscillator.frequency.setValueAtTime(frequency, start);
-      gain.gain.setValueAtTime(.0001, start);
-      gain.gain.exponentialRampToValueAtTime(Math.max(.0001, volume), start + .012);
-      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-      oscillator.connect(gain).connect(target);
-      oscillator.start(start); oscillator.stop(start + duration + .03);
-      return oscillator;
-    } catch { return null; }
-  }
-
-  scheduleMusic(restart = false) {
-    if (restart) this.stopMusic();
-    if (!this.musicEnabled || !this.context || this.context.state !== 'running' || this.musicTimer) return;
-    const motif = MOTIFS[this.motif];
-    const cycleSeconds = Math.max(...motif.notes.map(([beat, , duration]) => beat * motif.tempo + duration)) + .12;
-    const playLoop = () => {
-      if (!this.musicEnabled || !this.context || this.context.state !== 'running' || this.destroyed) return;
-      // Every note from the prior cycle has finished before this point; retaining it would grow references forever.
-      this.musicNodes = [];
-      const base = this.context.currentTime + .035;
-      for (const [beat, frequency, duration] of motif.notes) this.musicNodes.push(this.tone(frequency, beat * motif.tempo, duration, motif.wave, .055));
-      if (this.motif === 'market') this.scheduleRain(base, motif.tempo * 4);
-      if (this.motif === 'night') this.scheduleBell(base, motif.tempo * 3);
-      if (this.urgency > 0) this.scheduleUrgency(base, motif.tempo * 4);
-      this.musicNodes = this.musicNodes.filter(Boolean);
-      this.musicTimer = setTimeout(() => { this.musicTimer = null; playLoop(); }, Math.max(500, cycleSeconds * 1000));
-    };
-    playLoop();
-  }
-
-  scheduleRain(base, length) {
-    const count = 5;
-    for (let i = 0; i < count; i++) this.tone(900 + i * 87, (base - this.context.currentTime) + i * length / count, .025, 'sine', .012);
-  }
-  scheduleBell(base, length) {
-    this.tone(1047, base - this.context.currentTime + length * .35, .3, 'sine', .026);
-    this.tone(784, base - this.context.currentTime + length * .55, .24, 'sine', .02);
-  }
-  scheduleUrgency(base, length) {
-    const volume = .018 + this.urgency * .03;
-    this.tone(92, base - this.context.currentTime, .07, 'sine', volume);
-    this.tone(92, base - this.context.currentTime + length * .5, .07, 'sine', volume);
-  }
-
-  stopMusic() {
-    if (this.musicTimer) { clearTimeout(this.musicTimer); this.musicTimer = null; }
-    for (const node of this.musicNodes) { try { node?.stop(); } catch {} }
-    this.musicNodes = [];
-  }
-  stop() { this.stopMusic(); }
-  async destroy() {
-    this.destroyed = true; this.stopMusic();
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    if (this.context && this.context.state !== 'closed') { try { await this.context.close(); } catch {} }
-    this.context = null; this.master = null;
-  }
+export function createAudioManager(){
+  let context=null,master=null,musicBus=null,sfxBus=null,musicTimer=0,musicEnabled=true,sfxEnabled=true,musicRequested=false,step=0,intensity={act:0,formationTier:0,boss:false,enraged:false,cutter:false,conditionId:'crosswind',tacticId:null,pattern:false};const lastPlayed=new Map();
+  const ensure=()=>{if(context)return context;const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AudioContext)return null;context=new AudioContext();master=context.createGain();musicBus=context.createGain();sfxBus=context.createGain();master.gain.value=.22;musicBus.gain.value=.24;sfxBus.gain.value=.72;musicBus.connect(master);sfxBus.connect(master);master.connect(context.destination);return context;};
+  const tone=(frequency,duration=.09,type='sine',volume=.16,delay=0,bus='sfx')=>{const ctx=ensure();if(!ctx||(bus==='sfx'?!sfxEnabled:!musicEnabled))return;const osc=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime+delay;osc.type=type;osc.frequency.setValueAtTime(frequency,at);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.012);gain.gain.exponentialRampToValueAtTime(.0001,at+duration);osc.connect(gain);gain.connect(bus==='music'?musicBus:sfxBus);osc.start(at);osc.stop(at+duration+.02);};
+  const allowed=(name,cooldown)=>{const now=Date.now(),before=lastPlayed.get(name)||0;if(now-before<cooldown)return false;lastPlayed.set(name,now);return true;};
+  const play=name=>{const cooldown=['signal_collected','player_shot','orbit_pulse'].includes(name)?70:['player_hit','trail_cut','dash_hit'].includes(name)?180:name.startsWith('boss_')?350:0;if(!allowed(name,cooldown))return;
+    if(name==='signal_collected'){tone(620,.05,'sine',.1);tone(820,.07,'triangle',.08,.035);}
+    else if(name==='formation_reached'){const tier=Math.max(1,intensity.formationTier);[0,1,2].slice(0,tier).forEach((_,i)=>tone(440+i*110,.13,'triangle',.14,i*.045));}
+    else if(name==='heroic_return'){[392,494,587,784].forEach((n,i)=>tone(n,.18,'triangle',.16,i*.055));}
+    else if(name==='signals_banked'){tone(330,.13,'triangle',.18);tone(494,.16,'triangle',.14,.07);tone(660,.2,'sine',.11,.14);}
+    else if(name==='route_chosen'){[294,440,587].forEach((n,i)=>tone(n,.16,'triangle',.14,i*.065));}
+    else if(name==='run_started'){[196,294,392].forEach((n,i)=>tone(n,.18,'sine',.08,i*.08));}
+    else if(name==='tactic_chosen'){[330,440,660].forEach((n,i)=>tone(n,.13,'triangle',.12,i*.055));}
+    else if(name==='resident_role_triggered'){tone(740,.07,'sine',.1);tone(988,.13,'triangle',.1,.05);}
+    else if(name==='light_collected'){tone(880,.045,'sine',.065);tone(1175,.07,'triangle',.055,.025);}
+    else if(name==='enemy_defeated'){tone(150,.035,'square',.06);tone(520,.055,'triangle',.045,.02);}
+    else if(name==='pattern_warned'){tone(160,.07,'square',.1);tone(120,.11,'sawtooth',.09,.12);tone(160,.07,'square',.08,.28);}
+    else if(name==='pattern_released'){tone(96,.16,'sawtooth',.14);tone(192,.09,'square',.08,.04);}
+    else if(name==='dasher_charge_started'){tone(240,.05,'square',.08);tone(760,.08,'sawtooth',.09,.04);}
+    else if(name==='family_act_started'){tone(220,.12,'triangle',.11);tone(330,.2,'triangle',.14,.1);tone(494,.24,'sine',.12,.2);}
+    else if(name==='family_joined'){[523,659,784].forEach((n,i)=>tone(n,.18,'sine',.13,i*.06));}
+    else if(name==='family_priority_chosen'){tone(349,.12,'triangle',.12);tone(523,.18,'triangle',.14,.08);tone(698,.18,'sine',.11,.16);}
+    else if(name==='boss_seal_lit'){tone(247,.12,'triangle',.12);tone(494,.22,'sine',.14,.08);}
+    else if(name==='boss_shield_broken'){[220,330,440,660].forEach((n,i)=>tone(n,.22,'triangle',.16,i*.07));}
+    else if(name==='upgrade_chosen'){tone(392,.12,'triangle',.18);tone(587,.18,'triangle',.15,.08);}
+    else if(name==='cutter_arrived'||name==='cutter_targeted'){tone(1260,.035,'square',.08);tone(790,.07,'square',.08,.045);}
+    else if(name==='rescue_dash'){tone(190,.08,'sawtooth',.1);tone(720,.14,'triangle',.14,.035);}
+    else if(name==='dash_hit'||name==='boss_countered'){tone(130,.065,'square',.12);tone(920,.09,'triangle',.13,.025);}
+    else if(name==='orbit_pulse')tone(960,.045,'sine',.045);
+    else if(name==='player_hit'||name==='trail_cut'||name==='formation_broken')tone(name==='trail_cut'?92:115,.17,'sawtooth',.19);
+    else if(name==='shield_blocked')tone(920,.16,'sine',.15);
+    else if(name==='hazard_warned'){tone(310,.045,'square',.07);tone(260,.045,'square',.06,.09);}
+    else if(name==='boss_charge_warned')tone(104,.28,'sawtooth',.16);
+    else if(name==='boss_rake_warned'){tone(980,.045,'square',.09);tone(190,.22,'sawtooth',.13,.08);}
+    else if(name==='boss_arrived'||name==='boss_enraged'){tone(82,.35,'sawtooth',.2);tone(62,.45,'square',.1,.12);}
+    else if(name==='boss_finale'){tone(92,.18,'sawtooth',.18);tone(138,.18,'square',.14,.13);tone(69,.4,'sawtooth',.12,.26);}
+    else if(name==='boss_defeated'||name==='zone_cleared'){[294,392,494,587].forEach((n,i)=>tone(n,.24,'triangle',.15,i*.1));}
+    else if(name==='gear_chosen'||name==='patrol_materials')tone(520,.2,'square',.12);
+  };
+  // 같은 선율을 유지하되 밤의 상황과 호송 방식에 따라 리듬과 음색이 달라지게 한다.
+  const musicTick=()=>{if(!musicEnabled||!musicRequested)return;const act=Math.max(1,intensity.act||1),conditionShift=intensity.conditionId==='spreading-fire'?1.06:intensity.conditionId==='ambush-night'?.89:1,root=[147,147,165,175,110][act]*conditionShift,scale=intensity.boss?[1,1.06,1.33,1.5,1.78]:[1,1.12,1.33,1.5,1.78],active=act>=3||step%2===0;if(active){tone(root*scale[step%scale.length],act===4?.24:.34,'triangle',act===4?.068:.052,0,'music');tone(root/2,.2,act===4?'sawtooth':'sine',.038,0,'music');}if(act>=2&&step%4===0)tone(root*.75,.11,'square',.018,0,'music');if(intensity.formationTier>=1&&step%2===1)tone(root*2,.12,'sine',.025,0,'music');if(intensity.formationTier>=2&&step%4===2)tone(root*2.66,.09,'triangle',.025,0,'music');if(intensity.formationTier>=3)tone(root*(step%2?3:2.25),.07,'sine',.02,0,'music');if(intensity.tacticId==='compact'&&step%4===1)tone(root*.5,.14,'sine',.024,0,'music');if(intensity.tacticId==='assault'&&step%2===0)tone(root*2.25,.055,'square',.021,0,'music');if(intensity.tacticId==='beacon'&&step%4===3)tone(root*3,.18,'sine',.022,0,'music');if(intensity.pattern)tone(step%2?880:660,.035,'square',.024,0,'music');if(intensity.cutter&&step%3===0)tone(1220,.025,'square',.018,0,'music');if(intensity.enraged&&step%2===0)tone(74,.1,'sawtooth',.026,0,'music');step++;};
+  const startMusic=()=>{musicRequested=true;const ctx=ensure();if(!ctx||musicTimer||!musicEnabled)return;if(ctx.state==='suspended')ctx.resume?.();musicTimer=setInterval(musicTick,320);};
+  const pause=()=>{clearInterval(musicTimer);musicTimer=0;context?.suspend?.();},resume=()=>{const ctx=ensure();ctx?.resume?.();if(musicRequested&&musicEnabled&&!musicTimer)musicTimer=setInterval(musicTick,320);},stopMusic=()=>{clearInterval(musicTimer);musicTimer=0;musicRequested=false;};
+  return{play,startMusic,stopMusic,setIntensity(value){intensity={...intensity,...value};},pause,resume,toggle(){musicEnabled=!musicEnabled;sfxEnabled=musicEnabled;if(!musicEnabled)pause();else resume();return musicEnabled;},toggleMusic(){musicEnabled=!musicEnabled;if(!musicEnabled){clearInterval(musicTimer);musicTimer=0;}else resume();return musicEnabled;},toggleSfx(){sfxEnabled=!sfxEnabled;return sfxEnabled;},isEnabled:()=>musicEnabled||sfxEnabled,isMusicEnabled:()=>musicEnabled,isSfxEnabled:()=>sfxEnabled};
 }
-
-export const createAudioManager = options => new AudioManager(options);

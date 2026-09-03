@@ -1,0 +1,4 @@
+interface:
+  display_name: "Run Moment Menders Studio"
+  short_description: "Coordinate the Moment Menders game team"
+  default_prompt: "Use $run-moment-menders-studio to coordinate the relevant project teams for this Moment Menders task and close the current evidence gate."

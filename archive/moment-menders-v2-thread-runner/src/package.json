@@ -1,0 +1,22 @@
+{
+  "name": "moment-menders",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build-bundle.mjs",
+    "dev": "npm run build && node scripts/serve.mjs",
+    "test": "npm run build && npm run test:core && npm run test:assets && npm run test:ui",
+    "test:core": "node test/game.test.js && node test/audio.test.js",
+    "test:assets": "node test/assets.test.js",
+    "test:ui": "node test/ui-smoke.test.js",
+    "capture": "npm run build && node scripts/capture-page.mjs",
+    "check": "node --check scripts/build-bundle.mjs && node --check src/game.js && node --check src/audio.js && node --check src/app.js && node --check src/bundle.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}
