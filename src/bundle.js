@@ -90,6 +90,9 @@ const TUNING = Object.freeze({
   dashCooldownMs: 5500,
   dashDurationMs: 260,
   dashDamage: 8,
+  trailStrikeDurationMs: 520,
+  trailStrikeRadius: 0.034,
+  trailStrikeDamage: 7,
   orbitIntervalMs: 800,
   rescueHoldMs: 2500,
   offlineCapMs: 4 * 60 * 60 * 1000
@@ -97,6 +100,14 @@ const TUNING = Object.freeze({
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number.isFinite(+value) ? +value : min));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const pointSegmentDistance = (point, start, end) => {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (!lengthSquared) return distance(point, start);
+  const amount = clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0, 1);
+  return distance(point, { x: start.x + dx * amount, y: start.y + dy * amount });
+};
 const addEvent = (state, type, detail = {}) => ({
   ...state,
   events: [...state.events, { type, at: state.runMs, ...detail }]
@@ -241,6 +252,11 @@ function createGame(profile = createProfile(), now = Date.now()) {
     dashCooldownMs: 0,
     dashMs: 0,
     dashHits: [],
+    trailStrikeMs: 0,
+    trailStrikeHits: [],
+    trailStrikeCount: 0,
+    trailComboTriggered: false,
+    firstAmbushStarted: false,
     shieldReady: false,
     events: offlineMaterials ? [{ type: 'offline_materials', amount: offlineMaterials, at: 0 }] : []
   };
@@ -312,8 +328,12 @@ function activateDash(state) {
     dashMs: TUNING.dashDurationMs,
     dashCooldownMs: TUNING.dashCooldownMs,
     dashHits: [],
+    trailStrikeMs: state.carried ? TUNING.trailStrikeDurationMs : 0,
+    trailStrikeHits: [],
+    trailStrikeCount: 0,
+    trailComboTriggered: false,
     player: { ...state.player, invulnerableMs: TUNING.dashDurationMs + 140 }
-  }, 'rescue_dash');
+  }, state.carried ? 'trail_strike_started' : 'rescue_dash', { carried: state.carried });
 }
 
 function enemyStats(type) {
@@ -580,10 +600,19 @@ function loseTail(state, count, source) {
   const before = getFormationTier(state.carried);
   const lost = Math.min(state.carried, state.carried <= 3 ? 1 : count);
   const carried = state.carried - lost;
+  const separated = state.trail.slice(carried).map((point, index) => ({
+    id: `separated-${state.runMs}-${index}`,
+    role: '이탈 주민',
+    effect: null,
+    x: clamp(point.x + (index % 2 ? 0.018 : -0.018), 0.05, 0.95),
+    y: clamp(point.y + 0.015, 0.08, 0.92),
+    age: 0
+  }));
   let next = addEvent({
     ...state,
     carried,
-    trail: state.trail.slice(0, carried)
+    trail: state.trail.slice(0, carried),
+    signals: [...state.signals, ...separated]
   }, 'trail_cut', { lost, source });
   const after = getFormationTier(carried);
   if (after < before) next = addEvent(next, 'formation_broken', { from: before, to: after });
@@ -749,6 +778,56 @@ function applyDashHits(state) {
   return next;
 }
 
+function applyTrailStrike(state) {
+  if (state.trailStrikeMs <= 0 || !state.trail.length) return state;
+  const chain = [state.player, ...state.trail];
+  const hits = [...state.trailStrikeHits];
+  let newHits = 0;
+  let countered = false;
+  const scoutBonus = state.residentEffects.includes('scout') ? 1.35 : 1;
+  const damage = (TUNING.trailStrikeDamage + state.carried * 0.55 + getFormationTier(state.carried) * 1.8) * scoutBonus;
+  const enemies = state.enemies.map(enemy => {
+    if (hits.includes(enemy.id) || (enemy.type === 'boss' && !state.bossUnlocked)) return enemy;
+    const touching = chain.slice(1).some((point, index) => pointSegmentDistance(enemy, chain[index], point) < enemy.radius + TUNING.trailStrikeRadius);
+    if (!touching) return enemy;
+    hits.push(enemy.id);
+    newHits += 1;
+    const counter = enemy.type === 'boss' && ['windup', 'rakewindup'].includes(enemy.mode);
+    if (counter) countered = true;
+    const hp = enemy.hp - damage - (counter ? 18 : 0);
+    return {
+      ...enemy,
+      hp,
+      defeatedBy: hp <= 0 ? 'trail-strike' : enemy.defeatedBy,
+      mode: counter ? 'stunned' : enemy.mode,
+      modeMs: counter ? 1200 : enemy.modeMs
+    };
+  });
+  if (!newHits) return { ...state, enemies, trailStrikeHits: hits };
+  const total = state.trailStrikeCount + newHits;
+  let next = {
+    ...state,
+    enemies,
+    trailStrikeHits: hits,
+    trailStrikeCount: total,
+    dashCooldownMs: state.residentEffects.includes('mechanic') ? Math.max(0, state.dashCooldownMs - newHits * 700) : state.dashCooldownMs
+  };
+  next = addEvent(next, 'trail_strike_hit', { count: newHits, total, damage: Math.round(damage) });
+  if (countered) next = addEvent(next, 'boss_countered');
+  if (total >= 3 && !state.trailComboTriggered) {
+    next = {
+      ...next,
+      trailComboTriggered: true,
+      score: next.score + total * 80,
+      player: state.residentEffects.includes('medic')
+        ? { ...next.player, hp: Math.min(next.player.maxHp, next.player.hp + 1) }
+        : next.player
+    };
+    next = addEvent(next, 'trail_combo', { count: total, healed: state.residentEffects.includes('medic') });
+  }
+  return next;
+}
+
 function applyOrbit(state) {
   const level = upgradeLevel(state, 'orbit');
   if (!level || !state.carried || state.orbitMs < TUNING.orbitIntervalMs) return state;
@@ -810,7 +889,8 @@ function updateProjectiles(state, dt) {
   }
   for (const enemy of enemies.filter(item => item.hp <= 0)) {
     const combo = next.combo + 1;
-    const score = next.score + (enemy.type === 'boss' ? 2000 : 80 + Math.min(combo, 15) * 20);
+    const trailBonus = enemy.defeatedBy === 'trail-strike' ? 100 : 0;
+    const score = next.score + (enemy.type === 'boss' ? 2000 : 80 + Math.min(combo, 15) * 20 + trailBonus);
     const drops = enemy.type === 'boss' ? next.drops : [...next.drops, {
       id: `light-${enemy.id}`,
       x: enemy.x,
@@ -820,7 +900,7 @@ function updateProjectiles(state, dt) {
     }];
     next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops };
     if (enemy.type === 'boss') next = completeZone({ ...next, bossDefeated: true });
-    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { type: enemy.type, combo, score });
+    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { type: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
   }
   return {
     ...next,
@@ -898,6 +978,13 @@ function updateSignals(state, dt) {
     const after = getFormationTier(carried);
     if (after > before) next = addEvent(next, 'formation_reached', { tier: after });
     if (state.act === 1) next = { ...next, guideStep: carried >= 3 ? 2 : 1 };
+    if (state.act === 1 && carried >= 2 && !state.firstAmbushStarted) {
+      next = { ...next, firstAmbushStarted: true };
+      next = spawnEnemy(next, 'chaser', { x: 0.03, y: 0.48 }, { speed: 0.028 });
+      next = spawnEnemy(next, 'chaser', { x: 0.97, y: 0.42 }, { speed: 0.028 });
+      next = spawnEnemy(next, 'chaser', { x: 0.5, y: 0.03 }, { speed: 0.028 });
+      next = addEvent(next, 'training_ambush_started', { count: 3 });
+    }
   }
   return next;
 }
@@ -1038,6 +1125,7 @@ function stepGame(state, rawDt) {
     orbitMs: state.orbitMs + dt,
     dashCooldownMs: Math.max(0, state.dashCooldownMs - dt),
     dashMs: Math.max(0, state.dashMs - dt),
+    trailStrikeMs: Math.max(0, state.trailStrikeMs - dt),
     comboMs: Math.max(0, state.comboMs - dt),
     combo: state.comboMs - dt > 0 ? state.combo : 0,
     player: {
@@ -1056,6 +1144,7 @@ function stepGame(state, rawDt) {
   next = updateHazards(next, dt);
   next = updateEnemies(next, dt);
   next = applyDashHits(next);
+  next = applyTrailStrike(next);
   next = applyOrbit(next);
   if (next.shotMs >= TUNING.shotInterval * tacticShotRate / haste) {
     next = shoot({ ...next, shotMs: 0 });
@@ -1128,6 +1217,14 @@ function getObjective(state) {
     return { title: '경로를 선택하세요', detail: '안전한 길과 보상이 큰 지름길 중 하나를 고르세요.', why: '' };
   }
   if (state.act === 1) {
+    if (state.firstAmbushStarted && state.enemies.length) {
+      return {
+        title: `첫 습격 ${state.enemies.length}마리`,
+        detail: '주민을 데리고 대시해 빛줄기로 쓸어내세요.',
+        why: '',
+        tutorial: state.guideMode === 'full' ? { line: '대시하면 주민 사이의 빛줄기가 적을 공격해!' } : null
+      };
+    }
     const guide = GUIDE_STEPS[Math.min(state.guideStep, 2)];
     return { title: `주민 구조 ${state.carried}/3`, detail: state.carried >= 3 ? '안전지대로 이동' : '주민 곁으로 이동', why: '', tutorial: state.guideMode === 'full' ? guide : null };
   }
@@ -1178,6 +1275,8 @@ function getSnapshot(state) {
     score: state.score,
     combo: state.combo,
     drops: state.drops.length,
+    trailStrikeActive: state.trailStrikeMs > 0,
+    trailStrikeCount: state.trailStrikeCount,
     returnBonus: getReturnBonus(state.carried),
     dashReady: state.phase === 'playing' && state.dashCooldownMs <= 0,
     objective: getObjective(state),
@@ -1191,7 +1290,7 @@ return {SAVE_SCHEMA_VERSION,TUNING,hashUnit,createRunPlan,getFormationTier,getRe
 const {createAudioManager}=(()=>{
 function createAudioManager(){
   let context=null,master=null,musicBus=null,sfxBus=null,musicTimer=0,musicEnabled=true,sfxEnabled=true,musicRequested=false,step=0,intensity={act:0,formationTier:0,boss:false,enraged:false,cutter:false,conditionId:'crosswind',tacticId:null,pattern:false};const lastPlayed=new Map();
-  const ensure=()=>{if(context)return context;const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AudioContext)return null;context=new AudioContext();master=context.createGain();musicBus=context.createGain();sfxBus=context.createGain();master.gain.value=.22;musicBus.gain.value=.24;sfxBus.gain.value=.72;musicBus.connect(master);sfxBus.connect(master);master.connect(context.destination);return context;};
+  const ensure=()=>{if(context)return context;const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AudioContext)return null;context=new AudioContext();master=context.createGain();musicBus=context.createGain();sfxBus=context.createGain();master.gain.value=.32;musicBus.gain.value=.65;sfxBus.gain.value=.62;musicBus.connect(master);sfxBus.connect(master);master.connect(context.destination);return context;};
   const tone=(frequency,duration=.09,type='sine',volume=.16,delay=0,bus='sfx')=>{const ctx=ensure();if(!ctx||(bus==='sfx'?!sfxEnabled:!musicEnabled))return;const osc=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime+delay;osc.type=type;osc.frequency.setValueAtTime(frequency,at);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.012);gain.gain.exponentialRampToValueAtTime(.0001,at+duration);osc.connect(gain);gain.connect(bus==='music'?musicBus:sfxBus);osc.start(at);osc.stop(at+duration+.02);};
   const allowed=(name,cooldown)=>{const now=Date.now(),before=lastPlayed.get(name)||0;if(now-before<cooldown)return false;lastPlayed.set(name,now);return true;};
   const play=name=>{const cooldown=['signal_collected','player_shot','orbit_pulse'].includes(name)?70:['player_hit','trail_cut','dash_hit'].includes(name)?180:name.startsWith('boss_')?350:0;if(!allowed(name,cooldown))return;
@@ -1216,6 +1315,10 @@ function createAudioManager(){
     else if(name==='upgrade_chosen'){tone(392,.12,'triangle',.18);tone(587,.18,'triangle',.15,.08);}
     else if(name==='cutter_arrived'||name==='cutter_targeted'){tone(1260,.035,'square',.08);tone(790,.07,'square',.08,.045);}
     else if(name==='rescue_dash'){tone(190,.08,'sawtooth',.1);tone(720,.14,'triangle',.14,.035);}
+    else if(name==='trail_strike_started'){tone(170,.08,'sawtooth',.12);tone(760,.18,'triangle',.14,.03);tone(1120,.12,'sine',.08,.08);}
+    else if(name==='trail_strike_hit'){tone(125,.045,'square',.11);tone(840,.07,'triangle',.1,.018);}
+    else if(name==='trail_combo'){[523,659,784,1047].forEach((n,i)=>tone(n,.15,'triangle',.12,i*.035));}
+    else if(name==='training_ambush_started'){tone(180,.07,'square',.09);tone(135,.12,'sawtooth',.1,.1);}
     else if(name==='dash_hit'||name==='boss_countered'){tone(130,.065,'square',.12);tone(920,.09,'triangle',.13,.025);}
     else if(name==='orbit_pulse')tone(960,.045,'sine',.045);
     else if(name==='player_hit'||name==='trail_cut'||name==='formation_broken')tone(name==='trail_cut'?92:115,.17,'sawtooth',.19);
@@ -1230,8 +1333,8 @@ function createAudioManager(){
   };
   // 같은 선율을 유지하되 밤의 상황과 호송 방식에 따라 리듬과 음색이 달라지게 한다.
   const musicTick=()=>{if(!musicEnabled||!musicRequested)return;const act=Math.max(1,intensity.act||1),conditionShift=intensity.conditionId==='spreading-fire'?1.06:intensity.conditionId==='ambush-night'?.89:1,root=[147,147,165,175,110][act]*conditionShift,scale=intensity.boss?[1,1.06,1.33,1.5,1.78]:[1,1.12,1.33,1.5,1.78],active=act>=3||step%2===0;if(active){tone(root*scale[step%scale.length],act===4?.24:.34,'triangle',act===4?.068:.052,0,'music');tone(root/2,.2,act===4?'sawtooth':'sine',.038,0,'music');}if(act>=2&&step%4===0)tone(root*.75,.11,'square',.018,0,'music');if(intensity.formationTier>=1&&step%2===1)tone(root*2,.12,'sine',.025,0,'music');if(intensity.formationTier>=2&&step%4===2)tone(root*2.66,.09,'triangle',.025,0,'music');if(intensity.formationTier>=3)tone(root*(step%2?3:2.25),.07,'sine',.02,0,'music');if(intensity.tacticId==='compact'&&step%4===1)tone(root*.5,.14,'sine',.024,0,'music');if(intensity.tacticId==='assault'&&step%2===0)tone(root*2.25,.055,'square',.021,0,'music');if(intensity.tacticId==='beacon'&&step%4===3)tone(root*3,.18,'sine',.022,0,'music');if(intensity.pattern)tone(step%2?880:660,.035,'square',.024,0,'music');if(intensity.cutter&&step%3===0)tone(1220,.025,'square',.018,0,'music');if(intensity.enraged&&step%2===0)tone(74,.1,'sawtooth',.026,0,'music');step++;};
-  const startMusic=()=>{musicRequested=true;const ctx=ensure();if(!ctx||musicTimer||!musicEnabled)return;if(ctx.state==='suspended')ctx.resume?.();musicTimer=setInterval(musicTick,320);};
-  const pause=()=>{clearInterval(musicTimer);musicTimer=0;context?.suspend?.();},resume=()=>{const ctx=ensure();ctx?.resume?.();if(musicRequested&&musicEnabled&&!musicTimer)musicTimer=setInterval(musicTick,320);},stopMusic=()=>{clearInterval(musicTimer);musicTimer=0;musicRequested=false;};
+  const startMusic=()=>{musicRequested=true;const ctx=ensure();if(!ctx||musicTimer||!musicEnabled)return;if(ctx.state==='suspended')ctx.resume?.();musicTick();musicTimer=setInterval(musicTick,320);};
+  const pause=()=>{clearInterval(musicTimer);musicTimer=0;context?.suspend?.();},resume=()=>{const ctx=ensure();ctx?.resume?.();if(musicRequested&&musicEnabled&&!musicTimer){musicTick();musicTimer=setInterval(musicTick,320);}},stopMusic=()=>{clearInterval(musicTimer);musicTimer=0;musicRequested=false;};
   return{play,startMusic,stopMusic,setIntensity(value){intensity={...intensity,...value};},pause,resume,toggle(){musicEnabled=!musicEnabled;sfxEnabled=musicEnabled;if(!musicEnabled)pause();else resume();return musicEnabled;},toggleMusic(){musicEnabled=!musicEnabled;if(!musicEnabled){clearInterval(musicTimer);musicTimer=0;}else resume();return musicEnabled;},toggleSfx(){sfxEnabled=!sfxEnabled;return sfxEnabled;},isEnabled:()=>musicEnabled||sfxEnabled,isMusicEnabled:()=>musicEnabled,isSfxEnabled:()=>sfxEnabled};
 }
 
@@ -1282,7 +1385,7 @@ app.innerHTML = `
       <div class="objective" id="objective"></div>
       <div class="coach" id="coach"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt=""><small id="coach-line"></small></div>
       <div class="combat-hud"><span>구조 <b id="carried">0</b></span><span>LV.<b id="level">1</b></span><span>점수 <b id="score">0</b></span><strong id="combo"></strong><i id="materials" hidden>0</i><i id="formation" hidden>0</i></div>
-      <button class="dash-button" id="dash-button" aria-label="이동 방향으로 대시">${icon('dash')}<b>대시</b><span id="dash-cooldown">READY</span></button>
+      <button class="dash-button" id="dash-button" aria-label="이동 방향으로 대시">${icon('dash')}<b id="dash-label">대시</b><span id="dash-cooldown">READY</span></button>
       <div class="toast" id="toast"></div><aside class="field-guide" id="field-guide" aria-label="게임 방법"></aside>
       <div class="overlay" id="overlay"></div><div class="joystick" id="joystick"><i></i></div>
     </section>
@@ -1410,7 +1513,7 @@ function renderOverlay() {
   const returning = state.profile.tutorialComplete;
   overlay.innerHTML = `<div class="panel title-panel"><div class="title-art"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt="피오"><span><em>AFTERLIGHT</em><h1>새벽빛<br>구조대</h1></span></div>
     <div class="mission-card"><span><small>STAGE 1-1</small><b>불씨 과수원</b><em>누리를 구출하세요</em></span><strong>최고 ${state.profile.bestBanked}/12</strong></div>
-    <p class="dialogue">“${STORY.intro.text}”</p>
+    <p class="dialogue">“${STORY.intro.text}”<small>주민과 연결된 빛줄기로 적을 쓸어내세요.</small></p>
     <button class="primary start-button" data-action="${returning ? 'start' : 'learn'}">출동</button>
     ${returning ? '<button class="guide-link" data-action="learn">훈련 다시 보기</button>' : ''}
     <button class="guide-link" data-action="guide">게임 방법</button></div>`;
@@ -1446,7 +1549,7 @@ function renderGuide() {
     <span>${icon('safe-zone')}<b>안전지대</b><small>중앙의 초록 원으로 데려오세요.</small></span><i>→</i>
     <span>${icon('boss')}<b>누리 구출</b><small>불꽃 기둥을 끄고 보스를 처치하세요.</small></span></div>
     <div class="plain-guide"><span><b>자동 공격</b><small>가장 가까운 적을 자동으로 공격합니다.</small></span>
-    <span><b>대시</b><small>잠깐 무적이 되며 적을 뚫습니다.</small></span>
+    <span><b>빛줄기 대시</b><small>주민 사이의 빛줄기가 닿은 적을 모두 공격합니다.</small></span>
     <span><b>빛 조각</b><small>모으면 레벨이 오르고 새 능력을 고릅니다.</small></span>
     <span><b>붉은 경고</b><small>경고선이 보이면 옆으로 피하세요.</small></span></div>
     <button class="primary guide-close">확인</button>` : '';
@@ -1525,6 +1628,10 @@ function handleEvents() {
     if (event.type === 'pattern_warned') showToast(`${THREAT_PATTERNS.find(item => item.id === event.patternId)?.name} 예고 · ${THREAT_PATTERNS.find(item => item.id === event.patternId)?.counter}`, 'danger');
     if (event.type === 'pattern_released') showToast(`${THREAT_PATTERNS.find(item => item.id === event.patternId)?.name} 시작`, 'boss');
     if (event.type === 'rescue_dash') showToast('대시!', 'power');
+    if (event.type === 'trail_strike_started') showToast(`빛줄기 대시 · 주민 ${event.carried}명`, 'power');
+    if (event.type === 'trail_strike_hit') showToast(`빛줄기 ${event.total} HIT!`, 'power');
+    if (event.type === 'trail_combo') showToast(`${event.count}마리 동시 공격!${event.healed ? ' HP +1' : ''}`, 'good');
+    if (event.type === 'training_ambush_started') showToast('첫 습격! 주민을 데리고 대시하세요', 'danger');
     if (event.type === 'light_collected') showToast(`빛 조각 +${event.amount}`, 'power');
     if (event.type === 'boss_arrived') showToast('보스 등장! 잿불 장수풍뎅이', 'boss');
     if (event.type === 'boss_charge_warned') showToast('빨간 선 = 피하세요', 'boss');
@@ -1564,6 +1671,7 @@ function updateHud() {
   dash.classList.toggle('visible', state.phase === 'playing'); dash.classList.toggle('ready', snapshot.dashReady); dash.classList.toggle('threat', cutter || state.bossEnraged);
   dash.disabled = !snapshot.dashReady || state.phase !== 'playing';
   document.querySelector('#dash-cooldown').textContent = snapshot.dashReady ? 'READY' : `${Math.ceil(state.dashCooldownMs / 1000)}초`;
+  document.querySelector('#dash-label').textContent = state.carried ? '빛줄기 대시' : '대시';
   audio.setIntensity({ act: state.act, formationTier: snapshot.formationTier, boss, enraged: state.bossEnraged, cutter, conditionId: state.conditionId, tacticId: state.tacticId, pattern: Boolean(state.activePattern) });
   renderOverlay();
 }
@@ -1640,7 +1748,35 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.font = '800 9px Afterlight'; ctx.textAlign = 'center'; ctx.fillText(site.complete ? (site.kind === 'seal' ? '불꽃 제거' : '구조 완료') : `${site.label} · 원 안에 머무르기`, x, y - radius - 7);
   }
   for (const signal of state.signals) { const x = signal.x * width, y = signal.y * height, pulse = 1 + Math.sin(time * 6 + signal.age * 0.002) * 0.08; circle(x, y, 20 * pulse, '#ffd66c2c', '#ffe897', 2); const kind = signal.effect === 'medic' ? 'medic' : signal.effect === 'mechanic' ? 'mechanic' : 'scout'; if (!drawSprite(kind, x, y + 17, 68 + pulse * 3)) drawPerson(x, y + 2, 9.5, '#4c9fa4', signal.role, true); ctx.fillStyle='#fff5bd';ctx.font='800 9px Afterlight';ctx.textAlign='center';ctx.fillText(signal.role,x,y-31); }
-  if (state.trail.length > 1) { ctx.save(); ctx.strokeStyle = tierColor; ctx.lineWidth = 3 + snapshot.formationTier; ctx.globalAlpha = 0.48; ctx.beginPath(); state.trail.forEach((point, index) => index ? ctx.lineTo(point.x * width, point.y * height) : ctx.moveTo(point.x * width, point.y * height)); ctx.stroke(); ctx.restore(); }
+  if (state.trail.length) {
+    const chain = [state.player, ...state.trail];
+    ctx.save();
+    ctx.strokeStyle = state.trailStrikeMs > 0 ? '#fff2a1' : tierColor;
+    ctx.lineWidth = state.trailStrikeMs > 0 ? 10 + snapshot.formationTier * 2 : 3 + snapshot.formationTier;
+    ctx.globalAlpha = state.trailStrikeMs > 0 ? 0.92 : 0.48;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowBlur = state.trailStrikeMs > 0 ? 30 : 10;
+    ctx.shadowColor = state.trailStrikeMs > 0 ? '#ffe36f' : tierColor;
+    ctx.beginPath();
+    chain.forEach((point, index) => index ? ctx.lineTo(point.x * width, point.y * height) : ctx.moveTo(point.x * width, point.y * height));
+    ctx.stroke();
+    if (state.trailStrikeMs > 0) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (let index = 0; index < chain.length - 1; index++) {
+        const start = chain[index], end = chain[index + 1];
+        for (const amount of [.25, .58, .86]) {
+          const x = (start.x + (end.x - start.x) * amount) * width;
+          const y = (start.y + (end.y - start.y) * amount) * height;
+          circle(x, y, 3 + Math.sin(time * 18 + index + amount * 4) * 1.5, '#fff8c8');
+        }
+      }
+    }
+    ctx.restore();
+  }
   state.trail.slice().reverse().forEach((point, index) => { const kind = ['medic','mechanic','scout'][index % 3]; if (!drawSprite(kind, point.x * width, point.y * height + 12 + Math.sin(time * 7 + index) * 1.8, 48)) drawPerson(point.x * width, point.y * height, 7.5, '#4c9fa4', '', true); });
   for (const drop of state.drops) { const x=drop.x*width,y=drop.y*height,pulse=5+Math.sin(time*9+drop.age*.01)*2; ctx.save();ctx.shadowBlur=18;ctx.shadowColor='#82fff0';circle(x,y,pulse,'#dffff5','#ffffff',1);ctx.restore(); }
   for (const shot of state.projectiles) { ctx.save(); ctx.shadowBlur = 13; ctx.shadowColor = '#fff39a'; circle(shot.x * width, shot.y * height, 4, '#fff5a4'); ctx.restore(); }

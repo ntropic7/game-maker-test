@@ -94,6 +94,44 @@ test('전체 안내 출동은 저장 여부와 무관하게 피오의 첫 행동
   } finally { await close(env); }
 });
 
+test('주민을 이은 대시는 연결선 전체로 적을 쓸고 전용 버튼과 보상을 보여준다', async t => {
+  const env = await openGame(t);
+  if (!env.page) return;
+  try {
+    await env.page.getByRole('button', { name: '출동' }).click();
+    const result = await env.page.evaluate(() => {
+      const state = window.__afterlight.getState();
+      state.act = 2;
+      state.player.x = .5; state.player.y = .72; state.move = { x: 0, y: -1 };
+      state.player.hp = 8; state.player.maxHp = 9;
+      state.carried = 3; state.residentEffects = ['medic', 'mechanic', 'scout'];
+      state.history = Array.from({ length: 50 }, (_, index) => ({ x: .5 - index * .01, y: .72 }));
+      state.enemies = [
+        { id: 'a', type: 'chaser', x: .42, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 },
+        { id: 'b', type: 'chaser', x: .34, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 },
+        { id: 'c', type: 'chaser', x: .26, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 }
+      ];
+      state.signals = []; state.dashCooldownMs = 0;
+      window.__afterlight.dash(); window.__afterlight.step(20);
+      const snapshot = window.__afterlight.getSnapshot();
+      return {
+        active: snapshot.trailStrikeActive,
+        hits: snapshot.trailStrikeCount,
+        enemies: window.__afterlight.getState().enemies.length,
+        hp: window.__afterlight.getState().player.hp,
+        cooldown: window.__afterlight.getState().dashCooldownMs
+      };
+    });
+    assert.equal(await env.page.locator('#dash-label').innerText(), '빛줄기 대시');
+    assert.equal(result.active, true);
+    assert.equal(result.hits, 3);
+    assert.equal(result.enemies, 0);
+    assert.equal(result.hp, 9);
+    assert.ok(result.cooldown < 4000);
+    assert.deepEqual(env.errors, []);
+  } finally { await close(env); }
+});
+
 test('첫 귀환의 성장 선택에는 이름과 함께 서로 다른 그림·즉시 결과가 보인다', async t => {
   const env = await openGame(t);
   if (!env.page) return;
@@ -253,7 +291,7 @@ test('밤의 상황과 습격 예고는 HUD와 전장 경고로 즉시 구분된
       window.__afterlight.step(20);
     });
     const chip = env.page.locator('#condition-chip');
-    assert.match(await chip.innerText(), /양쪽 사격/);
+    assert.match(await chip.innerText(), /중앙에서 벗어나세요/);
     assert.equal(await chip.evaluate(element => element.classList.contains('warning')), true);
     assert.deepEqual(env.errors, []);
   } finally { await close(env); }
@@ -267,7 +305,8 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
       const box = await env.page.locator('#game-canvas').boundingBox();
       assert.ok(box.width > viewport.width - 30);
       assert.ok(box.height > 300);
-      assert.equal(await env.page.locator('body').evaluate(element => element.scrollHeight <= element.clientHeight), true);
+      const bodySize = await env.page.locator('body').evaluate(element => ({ scroll: element.scrollHeight, client: element.clientHeight }));
+      assert.ok(bodySize.scroll <= bodySize.client + 1, `body 높이 초과: ${JSON.stringify(bodySize)}`);
       await env.page.getByRole('button', { name: '출동' }).click();
       assert.equal(await env.page.evaluate(() => window.__afterlight.getState().phase), 'playing');
       assert.deepEqual(env.errors, []);

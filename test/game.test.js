@@ -4,7 +4,7 @@ import {
   createGame, createProfile, loadProfile, startRun, setMove, activateDash,
   stepGame, chooseRoute, chooseTactic, chooseUpgrade, chooseGear, getObjective,
   getFormationTier, getReturnBonus, createRunPlan, hashUnit,
-  ROUTES, STAGE1_ACTS, ZONES, RUN_CONDITIONS, CONVOY_TACTICS, THREAT_PATTERNS, UPGRADES
+  ROUTES, STAGE1_ACTS, ZONES, RUN_CONDITIONS, CONVOY_TACTICS, THREAT_PATTERNS, UPGRADES, TUNING
 } from '../src/game.js';
 
 const advance = (state, ms) => {
@@ -173,6 +173,7 @@ test('꼬리 사냥꾼은 플레이어보다 대열 맨 뒤를 추적하고 일�
   assert.equal(normal.carried, 4);
   let cutter = stepGame({ ...common, enemies: [{ id: 'cutter', type: 'cutter', ...stats }] }, 20);
   assert.equal(cutter.carried, 2);
+  assert.equal(cutter.signals.filter(signal => signal.role === '이탈 주민').length, 2);
   assert.ok(cutter.events.some(event => event.type === 'trail_cut'));
 });
 
@@ -188,6 +189,36 @@ test('등불 돌파는 재사용 대기시간·무적·관통 피해를 실제 �
   assert.ok(state.player.invulnerableMs > 0);
   assert.ok(state.enemies[0].hp <= 4);
   assert.ok(state.events.some(event => event.type === 'dash_hit'));
+});
+
+test('주민을 데리고 대시하면 빛줄기 전체가 적을 공격하고 직업 효과가 반복 발동한다', () => {
+  let state = startRun(createGame(createProfile(0), 0), 0);
+  const enemy = (id, x) => ({ id, type: 'chaser', x, y: .72, hp: 7, maxHp: 7, speed: 0, radius: .025, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 });
+  state = {
+    ...state,
+    act: 2,
+    carried: 3,
+    residentEffects: ['medic', 'mechanic', 'scout'],
+    player: { ...state.player, x: .5, y: .72, hp: 8 },
+    history: Array.from({ length: 50 }, (_, index) => ({ x: .5 - index * .01, y: .72 })),
+    enemies: [enemy('line-a', .42), enemy('line-b', .34), enemy('line-c', .26)]
+  };
+  state = stepGame(activateDash(state), 20);
+  assert.equal(state.enemies.length, 0);
+  assert.equal(state.trailStrikeCount, 3);
+  assert.ok(state.dashCooldownMs < TUNING.dashCooldownMs - 1500);
+  assert.equal(state.player.hp, 9);
+  assert.ok(state.events.some(event => event.type === 'trail_combo' && event.count === 3));
+});
+
+test('첫 주민 두 명을 구하면 빛줄기를 시험할 첫 습격이 시작된다', () => {
+  let state = startRun(createGame(createProfile(0), 0), 0);
+  state = collectAt(state, state.signals[0]);
+  state = collectAt(state, state.signals[0]);
+  assert.equal(state.firstAmbushStarted, true);
+  assert.equal(state.enemies.length, 3);
+  assert.match(getObjective(state).title, /첫 습격/);
+  assert.ok(state.events.some(event => event.type === 'training_ambush_started'));
 });
 
 test('적을 쓰러뜨리면 콤보와 점수가 오르고 빛 조각을 주워 성장한다', () => {

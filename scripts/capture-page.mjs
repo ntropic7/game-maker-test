@@ -50,22 +50,39 @@ try {
   await page.goto(pageUrl, { waitUntil: 'networkidle' });
   await page.evaluate(() => window.__afterlight.pause());
 
-  await page.screenshot({ path: join(out, 'afterlight-v06-01-title.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-01-title.png') });
   await page.getByRole('button', { name: '게임 방법', exact: true }).click();
-  await page.screenshot({ path: join(out, 'afterlight-v06-02-game-guide.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-02-game-guide.png') });
   await page.getByRole('button', { name: '도움말 닫기' }).click();
   await page.getByRole('button', { name: '출동' }).click();
   await page.waitForTimeout(600);
-  await page.screenshot({ path: join(out, 'afterlight-v06-03-first-rescue.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-03-first-rescue.png') });
+
+  await page.evaluate(() => {
+    const state = window.__afterlight.getState();
+    state.act = 1; state.firstAmbushStarted = true;
+    state.player.x = .5; state.player.y = .72; state.move = { x: 0, y: -1 };
+    state.carried = 3; state.residentEffects = ['medic', 'mechanic', 'scout'];
+    state.history = Array.from({ length: 50 }, (_, index) => ({ x: .5 - index * .01, y: .72 }));
+    state.enemies = [
+      { id: 'sweep-a', type: 'chaser', x: .42, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 },
+      { id: 'sweep-b', type: 'chaser', x: .34, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 },
+      { id: 'sweep-c', type: 'chaser', x: .26, y: .72, hp: 7, maxHp: 7, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 },
+      { id: 'sweep-remains', type: 'chaser', x: .82, y: .2, hp: 30, maxHp: 30, radius: .025, speed: 0, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 }
+    ];
+    state.signals = []; state.dashCooldownMs = 0;
+    window.__afterlight.dash(); window.__afterlight.step(20);
+  });
+  await page.screenshot({ path: join(out, 'afterlight-v07-04-light-sweep.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
     state.phase = 'tactic'; state.act = 2; state.banked = 3;
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-04-tactic-choice.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-05-tactic-choice.png') });
   await page.locator('[data-tactic="assault"]').click();
-  await page.screenshot({ path: join(out, 'afterlight-v06-05-route-choice.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-06-route-choice.png') });
   await page.locator('[data-route="bold"]').click();
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
@@ -73,14 +90,14 @@ try {
     state.history = Array.from({ length: 70 }, (_, index) => ({ x: .58 - index * .004, y: .72 - index * .003 }));
     window.__afterlight.step(20);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-06-risk-route.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-07-risk-route.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
     state.activePattern = { id: 'crossfire', remainingMs: 1700, totalMs: 1950 };
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-07-crossfire-warning.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-08-crossfire-warning.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
@@ -93,7 +110,7 @@ try {
     state.enemies = []; state.signals = []; state.carried = 0; state.trail = [];
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-08-family-rescue.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-09-family-rescue.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
@@ -108,7 +125,7 @@ try {
     state.player.x = .18; state.player.y = .4; state.player.invulnerableMs = 10000;
     for (let index = 0; index < 54; index++) window.__afterlight.step(50);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-09-family-safe-result.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-10-family-safe-result.png') });
 
   await page.evaluate(() => {
     window.__afterlight.reset();
@@ -127,7 +144,7 @@ try {
     state.player.x = .82; state.player.y = .4; state.player.invulnerableMs = 10000;
     for (let index = 0; index < 54; index++) window.__afterlight.step(50);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-10-repair-station-result.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-11-repair-station-result.png') });
   await page.waitForTimeout(1500);
 
   await page.evaluate(() => {
@@ -141,7 +158,7 @@ try {
     state.enemies = [{ id: 'boss', type: 'boss', x: .5, y: .3, hp: 600, maxHp: 600, speed: 0, radius: .067, damage: 2, age: 0, attackMs: 9999, phase: 0, mode: 'recover', modeMs: 9999, targetX: 0, targetY: 0 }];
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-11-boss-pillars.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-12-boss-pillars.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
@@ -150,7 +167,7 @@ try {
     state.enemies = [{ ...state.enemies[0], hp: 150, mode: 'rakewindup', modeMs: 700, targetX: -.35, targetY: .7 }];
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-12-boss-finale.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-13-boss-finale.png') });
 
   await page.evaluate(() => {
     const state = window.__afterlight.getState();
@@ -159,11 +176,11 @@ try {
     state.profile.materials = 18; state.profile.rescued = ['누리'];
     window.__afterlight.step(0);
   });
-  await page.screenshot({ path: join(out, 'afterlight-v06-13-nuri-rescued.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-14-nuri-rescued.png') });
   await page.locator('[data-gear="pike"]').click();
-  await page.screenshot({ path: join(out, 'afterlight-v06-14-replay-record.png') });
+  await page.screenshot({ path: join(out, 'afterlight-v07-15-replay-record.png') });
   if (errors.length) throw new Error(`브라우저 오류: ${errors.join(' | ')}`);
-  console.log('Afterlight Caravan v0.6 모바일 캡처 14장 완료');
+  console.log('Afterlight Caravan v0.7 모바일 캡처 15장 완료');
 } catch (error) {
   if (/Operation not permitted|sandbox_host_linux/.test(String(error?.message) + String(error?.log))) {
     console.error('캡처 중단: 이 실행 환경이 Chromium 프로세스를 차단했습니다. 일반 터미널에서는 npm run capture로 실행할 수 있습니다.');

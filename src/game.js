@@ -29,6 +29,9 @@ export const TUNING = Object.freeze({
   dashCooldownMs: 5500,
   dashDurationMs: 260,
   dashDamage: 8,
+  trailStrikeDurationMs: 520,
+  trailStrikeRadius: 0.034,
+  trailStrikeDamage: 7,
   orbitIntervalMs: 800,
   rescueHoldMs: 2500,
   offlineCapMs: 4 * 60 * 60 * 1000
@@ -36,6 +39,14 @@ export const TUNING = Object.freeze({
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number.isFinite(+value) ? +value : min));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const pointSegmentDistance = (point, start, end) => {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (!lengthSquared) return distance(point, start);
+  const amount = clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0, 1);
+  return distance(point, { x: start.x + dx * amount, y: start.y + dy * amount });
+};
 const addEvent = (state, type, detail = {}) => ({
   ...state,
   events: [...state.events, { type, at: state.runMs, ...detail }]
@@ -180,6 +191,11 @@ export function createGame(profile = createProfile(), now = Date.now()) {
     dashCooldownMs: 0,
     dashMs: 0,
     dashHits: [],
+    trailStrikeMs: 0,
+    trailStrikeHits: [],
+    trailStrikeCount: 0,
+    trailComboTriggered: false,
+    firstAmbushStarted: false,
     shieldReady: false,
     events: offlineMaterials ? [{ type: 'offline_materials', amount: offlineMaterials, at: 0 }] : []
   };
@@ -251,8 +267,12 @@ export function activateDash(state) {
     dashMs: TUNING.dashDurationMs,
     dashCooldownMs: TUNING.dashCooldownMs,
     dashHits: [],
+    trailStrikeMs: state.carried ? TUNING.trailStrikeDurationMs : 0,
+    trailStrikeHits: [],
+    trailStrikeCount: 0,
+    trailComboTriggered: false,
     player: { ...state.player, invulnerableMs: TUNING.dashDurationMs + 140 }
-  }, 'rescue_dash');
+  }, state.carried ? 'trail_strike_started' : 'rescue_dash', { carried: state.carried });
 }
 
 function enemyStats(type) {
@@ -519,10 +539,19 @@ function loseTail(state, count, source) {
   const before = getFormationTier(state.carried);
   const lost = Math.min(state.carried, state.carried <= 3 ? 1 : count);
   const carried = state.carried - lost;
+  const separated = state.trail.slice(carried).map((point, index) => ({
+    id: `separated-${state.runMs}-${index}`,
+    role: '이탈 주민',
+    effect: null,
+    x: clamp(point.x + (index % 2 ? 0.018 : -0.018), 0.05, 0.95),
+    y: clamp(point.y + 0.015, 0.08, 0.92),
+    age: 0
+  }));
   let next = addEvent({
     ...state,
     carried,
-    trail: state.trail.slice(0, carried)
+    trail: state.trail.slice(0, carried),
+    signals: [...state.signals, ...separated]
   }, 'trail_cut', { lost, source });
   const after = getFormationTier(carried);
   if (after < before) next = addEvent(next, 'formation_broken', { from: before, to: after });
@@ -688,6 +717,56 @@ function applyDashHits(state) {
   return next;
 }
 
+function applyTrailStrike(state) {
+  if (state.trailStrikeMs <= 0 || !state.trail.length) return state;
+  const chain = [state.player, ...state.trail];
+  const hits = [...state.trailStrikeHits];
+  let newHits = 0;
+  let countered = false;
+  const scoutBonus = state.residentEffects.includes('scout') ? 1.35 : 1;
+  const damage = (TUNING.trailStrikeDamage + state.carried * 0.55 + getFormationTier(state.carried) * 1.8) * scoutBonus;
+  const enemies = state.enemies.map(enemy => {
+    if (hits.includes(enemy.id) || (enemy.type === 'boss' && !state.bossUnlocked)) return enemy;
+    const touching = chain.slice(1).some((point, index) => pointSegmentDistance(enemy, chain[index], point) < enemy.radius + TUNING.trailStrikeRadius);
+    if (!touching) return enemy;
+    hits.push(enemy.id);
+    newHits += 1;
+    const counter = enemy.type === 'boss' && ['windup', 'rakewindup'].includes(enemy.mode);
+    if (counter) countered = true;
+    const hp = enemy.hp - damage - (counter ? 18 : 0);
+    return {
+      ...enemy,
+      hp,
+      defeatedBy: hp <= 0 ? 'trail-strike' : enemy.defeatedBy,
+      mode: counter ? 'stunned' : enemy.mode,
+      modeMs: counter ? 1200 : enemy.modeMs
+    };
+  });
+  if (!newHits) return { ...state, enemies, trailStrikeHits: hits };
+  const total = state.trailStrikeCount + newHits;
+  let next = {
+    ...state,
+    enemies,
+    trailStrikeHits: hits,
+    trailStrikeCount: total,
+    dashCooldownMs: state.residentEffects.includes('mechanic') ? Math.max(0, state.dashCooldownMs - newHits * 700) : state.dashCooldownMs
+  };
+  next = addEvent(next, 'trail_strike_hit', { count: newHits, total, damage: Math.round(damage) });
+  if (countered) next = addEvent(next, 'boss_countered');
+  if (total >= 3 && !state.trailComboTriggered) {
+    next = {
+      ...next,
+      trailComboTriggered: true,
+      score: next.score + total * 80,
+      player: state.residentEffects.includes('medic')
+        ? { ...next.player, hp: Math.min(next.player.maxHp, next.player.hp + 1) }
+        : next.player
+    };
+    next = addEvent(next, 'trail_combo', { count: total, healed: state.residentEffects.includes('medic') });
+  }
+  return next;
+}
+
 function applyOrbit(state) {
   const level = upgradeLevel(state, 'orbit');
   if (!level || !state.carried || state.orbitMs < TUNING.orbitIntervalMs) return state;
@@ -749,7 +828,8 @@ function updateProjectiles(state, dt) {
   }
   for (const enemy of enemies.filter(item => item.hp <= 0)) {
     const combo = next.combo + 1;
-    const score = next.score + (enemy.type === 'boss' ? 2000 : 80 + Math.min(combo, 15) * 20);
+    const trailBonus = enemy.defeatedBy === 'trail-strike' ? 100 : 0;
+    const score = next.score + (enemy.type === 'boss' ? 2000 : 80 + Math.min(combo, 15) * 20 + trailBonus);
     const drops = enemy.type === 'boss' ? next.drops : [...next.drops, {
       id: `light-${enemy.id}`,
       x: enemy.x,
@@ -759,7 +839,7 @@ function updateProjectiles(state, dt) {
     }];
     next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops };
     if (enemy.type === 'boss') next = completeZone({ ...next, bossDefeated: true });
-    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { type: enemy.type, combo, score });
+    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { type: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
   }
   return {
     ...next,
@@ -837,6 +917,13 @@ function updateSignals(state, dt) {
     const after = getFormationTier(carried);
     if (after > before) next = addEvent(next, 'formation_reached', { tier: after });
     if (state.act === 1) next = { ...next, guideStep: carried >= 3 ? 2 : 1 };
+    if (state.act === 1 && carried >= 2 && !state.firstAmbushStarted) {
+      next = { ...next, firstAmbushStarted: true };
+      next = spawnEnemy(next, 'chaser', { x: 0.03, y: 0.48 }, { speed: 0.028 });
+      next = spawnEnemy(next, 'chaser', { x: 0.97, y: 0.42 }, { speed: 0.028 });
+      next = spawnEnemy(next, 'chaser', { x: 0.5, y: 0.03 }, { speed: 0.028 });
+      next = addEvent(next, 'training_ambush_started', { count: 3 });
+    }
   }
   return next;
 }
@@ -977,6 +1064,7 @@ export function stepGame(state, rawDt) {
     orbitMs: state.orbitMs + dt,
     dashCooldownMs: Math.max(0, state.dashCooldownMs - dt),
     dashMs: Math.max(0, state.dashMs - dt),
+    trailStrikeMs: Math.max(0, state.trailStrikeMs - dt),
     comboMs: Math.max(0, state.comboMs - dt),
     combo: state.comboMs - dt > 0 ? state.combo : 0,
     player: {
@@ -995,6 +1083,7 @@ export function stepGame(state, rawDt) {
   next = updateHazards(next, dt);
   next = updateEnemies(next, dt);
   next = applyDashHits(next);
+  next = applyTrailStrike(next);
   next = applyOrbit(next);
   if (next.shotMs >= TUNING.shotInterval * tacticShotRate / haste) {
     next = shoot({ ...next, shotMs: 0 });
@@ -1067,6 +1156,14 @@ export function getObjective(state) {
     return { title: '경로를 선택하세요', detail: '안전한 길과 보상이 큰 지름길 중 하나를 고르세요.', why: '' };
   }
   if (state.act === 1) {
+    if (state.firstAmbushStarted && state.enemies.length) {
+      return {
+        title: `첫 습격 ${state.enemies.length}마리`,
+        detail: '주민을 데리고 대시해 빛줄기로 쓸어내세요.',
+        why: '',
+        tutorial: state.guideMode === 'full' ? { line: '대시하면 주민 사이의 빛줄기가 적을 공격해!' } : null
+      };
+    }
     const guide = GUIDE_STEPS[Math.min(state.guideStep, 2)];
     return { title: `주민 구조 ${state.carried}/3`, detail: state.carried >= 3 ? '안전지대로 이동' : '주민 곁으로 이동', why: '', tutorial: state.guideMode === 'full' ? guide : null };
   }
@@ -1117,6 +1214,8 @@ export function getSnapshot(state) {
     score: state.score,
     combo: state.combo,
     drops: state.drops.length,
+    trailStrikeActive: state.trailStrikeMs > 0,
+    trailStrikeCount: state.trailStrikeCount,
     returnBonus: getReturnBonus(state.carried),
     dashReady: state.phase === 'playing' && state.dashCooldownMs <= 0,
     objective: getObjective(state),

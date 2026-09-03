@@ -49,7 +49,7 @@ app.innerHTML = `
       <div class="objective" id="objective"></div>
       <div class="coach" id="coach"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt=""><small id="coach-line"></small></div>
       <div class="combat-hud"><span>구조 <b id="carried">0</b></span><span>LV.<b id="level">1</b></span><span>점수 <b id="score">0</b></span><strong id="combo"></strong><i id="materials" hidden>0</i><i id="formation" hidden>0</i></div>
-      <button class="dash-button" id="dash-button" aria-label="이동 방향으로 대시">${icon('dash')}<b>대시</b><span id="dash-cooldown">READY</span></button>
+      <button class="dash-button" id="dash-button" aria-label="이동 방향으로 대시">${icon('dash')}<b id="dash-label">대시</b><span id="dash-cooldown">READY</span></button>
       <div class="toast" id="toast"></div><aside class="field-guide" id="field-guide" aria-label="게임 방법"></aside>
       <div class="overlay" id="overlay"></div><div class="joystick" id="joystick"><i></i></div>
     </section>
@@ -177,7 +177,7 @@ function renderOverlay() {
   const returning = state.profile.tutorialComplete;
   overlay.innerHTML = `<div class="panel title-panel"><div class="title-art"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt="피오"><span><em>AFTERLIGHT</em><h1>새벽빛<br>구조대</h1></span></div>
     <div class="mission-card"><span><small>STAGE 1-1</small><b>불씨 과수원</b><em>누리를 구출하세요</em></span><strong>최고 ${state.profile.bestBanked}/12</strong></div>
-    <p class="dialogue">“${STORY.intro.text}”</p>
+    <p class="dialogue">“${STORY.intro.text}”<small>주민과 연결된 빛줄기로 적을 쓸어내세요.</small></p>
     <button class="primary start-button" data-action="${returning ? 'start' : 'learn'}">출동</button>
     ${returning ? '<button class="guide-link" data-action="learn">훈련 다시 보기</button>' : ''}
     <button class="guide-link" data-action="guide">게임 방법</button></div>`;
@@ -213,7 +213,7 @@ function renderGuide() {
     <span>${icon('safe-zone')}<b>안전지대</b><small>중앙의 초록 원으로 데려오세요.</small></span><i>→</i>
     <span>${icon('boss')}<b>누리 구출</b><small>불꽃 기둥을 끄고 보스를 처치하세요.</small></span></div>
     <div class="plain-guide"><span><b>자동 공격</b><small>가장 가까운 적을 자동으로 공격합니다.</small></span>
-    <span><b>대시</b><small>잠깐 무적이 되며 적을 뚫습니다.</small></span>
+    <span><b>빛줄기 대시</b><small>주민 사이의 빛줄기가 닿은 적을 모두 공격합니다.</small></span>
     <span><b>빛 조각</b><small>모으면 레벨이 오르고 새 능력을 고릅니다.</small></span>
     <span><b>붉은 경고</b><small>경고선이 보이면 옆으로 피하세요.</small></span></div>
     <button class="primary guide-close">확인</button>` : '';
@@ -292,6 +292,10 @@ function handleEvents() {
     if (event.type === 'pattern_warned') showToast(`${THREAT_PATTERNS.find(item => item.id === event.patternId)?.name} 예고 · ${THREAT_PATTERNS.find(item => item.id === event.patternId)?.counter}`, 'danger');
     if (event.type === 'pattern_released') showToast(`${THREAT_PATTERNS.find(item => item.id === event.patternId)?.name} 시작`, 'boss');
     if (event.type === 'rescue_dash') showToast('대시!', 'power');
+    if (event.type === 'trail_strike_started') showToast(`빛줄기 대시 · 주민 ${event.carried}명`, 'power');
+    if (event.type === 'trail_strike_hit') showToast(`빛줄기 ${event.total} HIT!`, 'power');
+    if (event.type === 'trail_combo') showToast(`${event.count}마리 동시 공격!${event.healed ? ' HP +1' : ''}`, 'good');
+    if (event.type === 'training_ambush_started') showToast('첫 습격! 주민을 데리고 대시하세요', 'danger');
     if (event.type === 'light_collected') showToast(`빛 조각 +${event.amount}`, 'power');
     if (event.type === 'boss_arrived') showToast('보스 등장! 잿불 장수풍뎅이', 'boss');
     if (event.type === 'boss_charge_warned') showToast('빨간 선 = 피하세요', 'boss');
@@ -331,6 +335,7 @@ function updateHud() {
   dash.classList.toggle('visible', state.phase === 'playing'); dash.classList.toggle('ready', snapshot.dashReady); dash.classList.toggle('threat', cutter || state.bossEnraged);
   dash.disabled = !snapshot.dashReady || state.phase !== 'playing';
   document.querySelector('#dash-cooldown').textContent = snapshot.dashReady ? 'READY' : `${Math.ceil(state.dashCooldownMs / 1000)}초`;
+  document.querySelector('#dash-label').textContent = state.carried ? '빛줄기 대시' : '대시';
   audio.setIntensity({ act: state.act, formationTier: snapshot.formationTier, boss, enraged: state.bossEnraged, cutter, conditionId: state.conditionId, tacticId: state.tacticId, pattern: Boolean(state.activePattern) });
   renderOverlay();
 }
@@ -407,7 +412,35 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.font = '800 9px Afterlight'; ctx.textAlign = 'center'; ctx.fillText(site.complete ? (site.kind === 'seal' ? '불꽃 제거' : '구조 완료') : `${site.label} · 원 안에 머무르기`, x, y - radius - 7);
   }
   for (const signal of state.signals) { const x = signal.x * width, y = signal.y * height, pulse = 1 + Math.sin(time * 6 + signal.age * 0.002) * 0.08; circle(x, y, 20 * pulse, '#ffd66c2c', '#ffe897', 2); const kind = signal.effect === 'medic' ? 'medic' : signal.effect === 'mechanic' ? 'mechanic' : 'scout'; if (!drawSprite(kind, x, y + 17, 68 + pulse * 3)) drawPerson(x, y + 2, 9.5, '#4c9fa4', signal.role, true); ctx.fillStyle='#fff5bd';ctx.font='800 9px Afterlight';ctx.textAlign='center';ctx.fillText(signal.role,x,y-31); }
-  if (state.trail.length > 1) { ctx.save(); ctx.strokeStyle = tierColor; ctx.lineWidth = 3 + snapshot.formationTier; ctx.globalAlpha = 0.48; ctx.beginPath(); state.trail.forEach((point, index) => index ? ctx.lineTo(point.x * width, point.y * height) : ctx.moveTo(point.x * width, point.y * height)); ctx.stroke(); ctx.restore(); }
+  if (state.trail.length) {
+    const chain = [state.player, ...state.trail];
+    ctx.save();
+    ctx.strokeStyle = state.trailStrikeMs > 0 ? '#fff2a1' : tierColor;
+    ctx.lineWidth = state.trailStrikeMs > 0 ? 10 + snapshot.formationTier * 2 : 3 + snapshot.formationTier;
+    ctx.globalAlpha = state.trailStrikeMs > 0 ? 0.92 : 0.48;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowBlur = state.trailStrikeMs > 0 ? 30 : 10;
+    ctx.shadowColor = state.trailStrikeMs > 0 ? '#ffe36f' : tierColor;
+    ctx.beginPath();
+    chain.forEach((point, index) => index ? ctx.lineTo(point.x * width, point.y * height) : ctx.moveTo(point.x * width, point.y * height));
+    ctx.stroke();
+    if (state.trailStrikeMs > 0) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (let index = 0; index < chain.length - 1; index++) {
+        const start = chain[index], end = chain[index + 1];
+        for (const amount of [.25, .58, .86]) {
+          const x = (start.x + (end.x - start.x) * amount) * width;
+          const y = (start.y + (end.y - start.y) * amount) * height;
+          circle(x, y, 3 + Math.sin(time * 18 + index + amount * 4) * 1.5, '#fff8c8');
+        }
+      }
+    }
+    ctx.restore();
+  }
   state.trail.slice().reverse().forEach((point, index) => { const kind = ['medic','mechanic','scout'][index % 3]; if (!drawSprite(kind, point.x * width, point.y * height + 12 + Math.sin(time * 7 + index) * 1.8, 48)) drawPerson(point.x * width, point.y * height, 7.5, '#4c9fa4', '', true); });
   for (const drop of state.drops) { const x=drop.x*width,y=drop.y*height,pulse=5+Math.sin(time*9+drop.age*.01)*2; ctx.save();ctx.shadowBlur=18;ctx.shadowColor='#82fff0';circle(x,y,pulse,'#dffff5','#ffffff',1);ctx.restore(); }
   for (const shot of state.projectiles) { ctx.save(); ctx.shadowBlur = 13; ctx.shadowColor = '#fff39a'; circle(shot.x * width, shot.y * height, 4, '#fff5a4'); ctx.restore(); }
