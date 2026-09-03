@@ -211,6 +211,22 @@ test('주민을 데리고 대시하면 빛줄기 전체가 적을 공격하고 �
   assert.ok(state.events.some(event => event.type === 'trail_combo' && event.count === 3));
 });
 
+test('빛줄기 잔광은 대시가 끝난 뒤 새 적에게 피해를 주지 않는다', () => {
+  let state = startRun(createGame(createProfile(0), 0), 0);
+  state = {
+    ...state,
+    act: 2,
+    carried: 2,
+    player: { ...state.player, x: .5, y: .72 },
+    history: Array.from({ length: 40 }, (_, index) => ({ x: .5 - index * .01, y: .72 }))
+  };
+  state = stepGame(activateDash(state), 20);
+  const target = { id: 'late', type: 'chaser', x: .42, y: .72, hp: 7, maxHp: 7, speed: 0, radius: .025, damage: 0, age: 0, attackMs: 9999, phase: 0, mode: 'chase', modeMs: 0, targetX: 0, targetY: 0 };
+  state = stepGame({ ...state, dashMs: 0, trailStrikeMs: 200, trailStrikeHits: [], enemies: [target] }, 20);
+  assert.equal(state.enemies[0].hp, 7);
+  assert.equal(state.trailStrikeCount, 0);
+});
+
 test('첫 주민 두 명을 구하면 빛줄기를 시험할 첫 습격이 시작된다', () => {
   let state = startRun(createGame(createProfile(0), 0), 0);
   state = collectAt(state, state.signals[0]);
@@ -219,6 +235,9 @@ test('첫 주민 두 명을 구하면 빛줄기를 시험할 첫 습격이 시�
   assert.equal(state.enemies.length, 3);
   assert.match(getObjective(state).title, /첫 습격/);
   assert.ok(state.events.some(event => event.type === 'training_ambush_started'));
+  state = stepGame(activateDash(state), 20);
+  assert.equal(state.enemies.length, 0);
+  assert.equal(state.trailStrikeCount, 3);
 });
 
 test('적을 쓰러뜨리면 콤보와 점수가 오르고 빛 조각을 주워 성장한다', () => {
@@ -233,6 +252,7 @@ test('적을 쓰러뜨리면 콤보와 점수가 오르고 빛 조각을 주워 
   assert.equal(state.combo, 1);
   assert.ok(state.score >= 100);
   assert.equal(state.drops.length, 1);
+  assert.ok(state.events.some(event => event.type === 'enemy_defeated' && event.enemyType === 'chaser'));
   const xp = state.xp;
   state = stepGame({ ...state, player: { ...state.player, x: state.drops[0].x, y: state.drops[0].y } }, 20);
   assert.ok(state.xp > xp || state.level > 1);

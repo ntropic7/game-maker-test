@@ -110,7 +110,8 @@ const pointSegmentDistance = (point, start, end) => {
 };
 const addEvent = (state, type, detail = {}) => ({
   ...state,
-  events: [...state.events, { type, at: state.runMs, ...detail }]
+  // 세부 정보가 사건 이름이나 발생 시각을 덮어쓰지 못하게 공통 필드를 마지막에 고정한다.
+  events: [...state.events, { ...detail, type, at: state.runMs }]
 });
 const upgradeLevel = (state, id) => state.upgrades.filter(item => item === id).length;
 const tactic = state => CONVOY_TACTICS.find(item => item.id === state.tacticId) || null;
@@ -779,7 +780,8 @@ function applyDashHits(state) {
 }
 
 function applyTrailStrike(state) {
-  if (state.trailStrikeMs <= 0 || !state.trail.length) return state;
+  // 공격 판정은 대시 중에만 적용하고, 남은 시간은 화면 잔광에만 사용한다.
+  if (state.trailStrikeMs <= 0 || state.dashMs <= 0 || !state.trail.length) return state;
   const chain = [state.player, ...state.trail];
   const hits = [...state.trailStrikeHits];
   let newHits = 0;
@@ -900,7 +902,7 @@ function updateProjectiles(state, dt) {
     }];
     next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops };
     if (enemy.type === 'boss') next = completeZone({ ...next, bossDefeated: true });
-    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { type: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
+    next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { enemyType: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
   }
   return {
     ...next,
@@ -979,10 +981,20 @@ function updateSignals(state, dt) {
     if (after > before) next = addEvent(next, 'formation_reached', { tier: after });
     if (state.act === 1) next = { ...next, guideStep: carried >= 3 ? 2 : 1 };
     if (state.act === 1 && carried >= 2 && !state.firstAmbushStarted) {
-      next = { ...next, firstAmbushStarted: true };
-      next = spawnEnemy(next, 'chaser', { x: 0.03, y: 0.48 }, { speed: 0.028 });
-      next = spawnEnemy(next, 'chaser', { x: 0.97, y: 0.42 }, { speed: 0.028 });
-      next = spawnEnemy(next, 'chaser', { x: 0.5, y: 0.03 }, { speed: 0.028 });
+      next = updateTrail({ ...next, firstAmbushStarted: true });
+      // 첫 성공은 운에 맡기지 않는다. 현재 대열 위에 느린 적을 배치해 즉시 대시하면 3 HIT가 난다.
+      const chain = [next.player, ...next.trail];
+      const pointOnTrail = (segment, amount) => {
+        const start = chain[Math.min(segment, chain.length - 2)] || next.player;
+        const end = chain[Math.min(segment + 1, chain.length - 1)] || { x: next.player.x, y: next.player.y + 0.12 };
+        return {
+          x: clamp(start.x + (end.x - start.x) * amount, 0.04, 0.96),
+          y: clamp(start.y + (end.y - start.y) * amount, 0.09, 0.93)
+        };
+      };
+      next = spawnEnemy(next, 'chaser', pointOnTrail(0, 0.38), { speed: 0.012, damage: 0 });
+      next = spawnEnemy(next, 'chaser', pointOnTrail(0, 0.78), { speed: 0.012, damage: 0 });
+      next = spawnEnemy(next, 'chaser', pointOnTrail(1, 0.56), { speed: 0.012, damage: 0 });
       next = addEvent(next, 'training_ambush_started', { count: 3 });
     }
   }
