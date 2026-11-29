@@ -24,20 +24,25 @@ test('v0.7 한 스테이지는 상황·경로·습격·성장 선택을 그림�
   assert.ok(GEARS.every(item => item.icon && item.counter));
 });
 
-test('v0.7 대표 배경·피오 초상·캐릭터 도감·생성 출처가 프로젝트에 포함된다', async () => {
-  assert.ok((await read('assets/art/afterlight/ember-orchard-stage-v2.png')).length > 1000000);
-  assert.ok((await read('assets/art/afterlight/pio-rescuer-portrait.png')).length > 100000);
-  assert.ok((await read('assets/art/afterlight/character-atlas-v1.png')).length > 100000);
-  const provenance = (await read('docs/art/provenance.md')).toString('utf8');
-  assert.match(provenance, /exec-d326c94b-dd83-415e-8dfa-84e7fb6ae176/);
-  assert.match(provenance, /기존 게임·프랜차이즈/);
+test('v0.8 음악은 무음이 아닌 루프 음원이며 실제 화면은 새 일러스트를 사용한다', async () => {
+  for(const mood of ['rescue','battle','rest']){
+  const wav = await read(`assets/audio/afterlight-${mood}-theme.wav`);
+  assert.equal(wav.toString('ascii',0,4),'RIFF');
+  let energy=0,peak=0;
+  for(let i=44;i<wav.length;i+=2){const sample=wav.readInt16LE(i)/32768;energy+=sample*sample;peak=Math.max(peak,Math.abs(sample));}
+  assert.ok(Math.sqrt(energy/((wav.length-44)/2))>.1);
+  assert.ok(peak<.95);
+  }
+  const app=(await read('src/app.js')).toString();
+  assert.doesNotMatch(app,/character-atlas-v1|pio-rescuer-portrait|ember-orchard-stage-v2/);
+  assert.match(app,/paintWorld/);
 });
 
 test('한글 폰트와 v0.7 캐시 버전·자연스러운 핵심 용어가 배포 파일에 포함된다', async () => {
   for (const weight of [400, 800]) assert.ok((await read(`assets/fonts/noto-sans-kr-${weight}.woff2`)).length > 1000);
   const html = (await read('index.html')).toString('utf8');
   assert.match(html, /Afterlight Caravan/);
-  assert.match(html, /defer src="\.\/src\/bundle\.js\?v=0\.7\.0"/);
+  assert.match(html, /defer src="\.\/src\/bundle\.js\?v=0\.10\.0"/);
   assert.match(html, /게임 코드를 시작하지 못했습니다/);
   const bundle = (await read('src/bundle.js')).toString('utf8');
   for (const text of ['globalThis.__afterlight', '대시', '게임 방법', '안전지대', '후방 기습', '불꽃 기둥', '강화 효과']) assert.match(bundle, new RegExp(text));

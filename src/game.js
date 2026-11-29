@@ -18,6 +18,37 @@ export {
 } from './scenes.js';
 
 export const SAVE_SCHEMA_VERSION = 60;
+export const CONTRACTS = [
+  {id:'rescue',name:'주민 추가 구조',detail:'위험한 지름길에서 주민 14명 구조',target:14,icon:'rescue-person'},
+  {id:'supply',name:'보급품 챙기기',detail:'보급 상자 3개 획득',target:3,icon:'heart'},
+  {id:'burst',name:'등불의 힘',detail:'등불 폭발 6회 사용',target:6,icon:'return-wave'}
+];
+export const TRAINING = [
+  {id:'health',name:'튼튼한 구조대',detail:'다음 출동부터 최대 체력 +1씩',icon:'heart'},
+  {id:'lantern',name:'등불 연구',detail:'다음 출동부터 폭발 위력 +1씩',icon:'return-wave'}
+];
+export const trainingCost = level => [6,10,14][level] ?? 0;
+export function selectContract(state,id){
+  if(!['title','outpost','complete'].includes(state.phase)||!(id==='none'||CONTRACTS.some(item=>item.id===id)))return state;
+  return {...state,profile:{...state.profile,selectedContract:id==='none'?null:id}};
+}
+export function buyTraining(state,id){
+  if(!['title','outpost','complete'].includes(state.phase)||!TRAINING.some(item=>item.id===id))return state;
+  const level=state.profile.training[id],cost=trainingCost(level);
+  if(level>=3||state.profile.materials<cost)return state;
+  return addEvent({...state,profile:{...state.profile,materials:state.profile.materials-cost,training:{...state.profile.training,[id]:level+1}}},'training_purchased',{id,level:level+1,cost});
+}
+export function contractProgress(state){
+  const contract=CONTRACTS.find(item=>item.id===state.contractId);
+  if(!contract)return null;
+  const value=contract.id==='rescue'?state.banked:contract.id==='supply'?state.suppliesClaimed:state.burstsUsed;
+  return {...contract,value,complete:value>=contract.target};
+}
+export const BURST_MODS = [
+  { id: 'chain', name: '연쇄 폭발', detail: '폭발이 더 넓게 퍼지고 피해가 30 증가합니다.', result: '적 무리를 한 번에 정리', icon: 'return-wave' },
+  { id: 'heal', name: '회복 등불', detail: '폭발할 때 체력을 3 회복합니다.', result: '위기에서 다시 버티기', icon: 'heart' },
+  { id: 'quick', name: '고속 충전', detail: '폭발 후 충전 35%를 남기고 대시를 즉시 다시 씁니다.', result: '폭발과 대시를 자주 사용', icon: 'boots' }
+];
 export const TUNING = Object.freeze({
   maxDt: 50,
   safeRadius: 0.105,
@@ -34,6 +65,7 @@ export const TUNING = Object.freeze({
   trailStrikeDamage: 7,
   orbitIntervalMs: 800,
   rescueHoldMs: 2500,
+  relayWorkMs: 26000,
   offlineCapMs: 4 * 60 * 60 * 1000
 });
 
@@ -91,6 +123,9 @@ function normalizeProfile(raw = {}, now = Date.now()) {
     zoneUnlocked: clamp(Math.floor(raw.zoneUnlocked || 1), 1, 2),
     clearedZones: [...(raw.clearedZones || [])].filter(id => ZONES.some(zone => zone.id === id)),
     materials: Math.max(0, Math.floor(raw.materials || 0)),
+    training:Object.fromEntries(TRAINING.map(item=>[item.id,clamp(Math.floor(Number(raw.training?.[item.id])||0),0,3)])),
+    selectedContract:CONTRACTS.some(item=>item.id===raw.selectedContract)?raw.selectedContract:null,
+    completedContracts:[...new Set(Array.isArray(raw.completedContracts)?raw.completedContracts:[])].filter(id=>CONTRACTS.some(item=>item.id===id)),
     gear: GEARS.some(item => item.id === raw.gear) ? raw.gear : null,
     preparation: PREPARATIONS.some(item => item.id === raw.preparation) ? raw.preparation : null,
     rescued: [...(raw.rescued || [])].filter(Boolean),
@@ -168,6 +203,11 @@ export function createGame(profile = createProfile(), now = Date.now()) {
     level: 1,
     xp: 0,
     nextXp: 3,
+    readyUpgrades:0,
+    contractId:null,
+    contractReward:0,
+    contractAnnounced:false,
+    startingMaterials:clean.materials,
     upgrades: [],
     pendingChoices: [],
     resumePhase: 'playing',
@@ -197,6 +237,17 @@ export function createGame(profile = createProfile(), now = Date.now()) {
     trailStrikeCount: 0,
     trailComboTriggered: false,
     firstAmbushStarted: false,
+    lanternCharge: 60,
+    burstMs: 0,
+    burstOrigin: null,
+    burstPower: 0,
+    burstMod: null,
+    relays: [],
+    burstsUsed: 0,
+    burstAmbushStarted: false,
+    supply: null,
+    nextSupplyAt: 18000,
+    suppliesClaimed: 0,
     shieldReady: false,
     events: offlineMaterials ? [{ type: 'offline_materials', amount: offlineMaterials, at: 0 }] : []
   };
@@ -214,7 +265,7 @@ export function startRun(state, zoneIndex = 0, options = {}) {
   if (!['title', 'outpost', 'gameover', 'complete', 'gear'].includes(state.phase)) return state;
   const fullGuide = typeof options === 'boolean' ? options : options.guide ?? !state.profile.tutorialComplete;
   const prep = state.profile.preparation;
-  const maxHp = 12 + (prep === 'bandage' ? 2 : 0);
+  const maxHp = 12 + state.profile.training.health + (prep === 'bandage' ? 2 : 0);
   const upgrades = prep === 'flare' ? ['magnet'] : [];
   const base = createGame({ ...state.profile, preparation: null }, Date.now());
   const seed = Number(options.seed) || base.seed;
@@ -227,6 +278,8 @@ export function startRun(state, zoneIndex = 0, options = {}) {
     player: { x: 0.5, y: 0.72, hp: maxHp, maxHp, invulnerableMs: 0 },
     signals: firstSignals(),
     upgrades,
+    burstPower:state.profile.training.lantern,
+    contractId:state.profile.selectedContract,
     seed,
     conditionId: plan.conditionId,
     patternOrder: plan.patternOrder,
@@ -274,6 +327,47 @@ export function activateDash(state) {
     trailComboTriggered: false,
     player: { ...state.player, invulnerableMs: TUNING.dashDurationMs + 140 }
   }, state.carried ? 'trail_strike_started' : 'rescue_dash', { carried: state.carried });
+}
+
+export function activateBurst(state) {
+  if (state.phase !== 'playing' || state.lanternCharge < 100) return state;
+  const radius = .32 + state.burstPower * .025 + (state.burstMod === 'chain' ? .1 : 0);
+  const affected = enemy => distance(enemy, state.player) < radius;
+  // 피해 결과는 기존 처치 처리로 넘겨 보상과 보스 종료가 중복되지 않게 한다.
+  const enemies = state.enemies.map(enemy => {
+    if (!affected(enemy) || (enemy.type === 'boss' && !state.bossUnlocked)) return enemy;
+    const damage=enemy.type==='boss'?65:enemy.captain && enemy.mode==='captain-rest'?100:25;
+    return { ...enemy, hp: enemy.hp - damage - state.burstPower * 8 - (state.burstMod === 'chain' ? 30 : 0),
+      mode: 'stunned', modeMs: 1200, defeatedBy: 'burst' };
+  });
+  const extinguished = state.hazards.filter(hazard => distance(hazard, state.player) < radius).length;
+  return addEvent({ ...state, enemies, lanternCharge: state.burstMod === 'quick' ? 35 : 0, burstMs: 850,
+    dashCooldownMs: state.burstMod === 'quick' ? 0 : state.dashCooldownMs,
+    burstOrigin: { x: state.player.x, y: state.player.y }, burstsUsed: state.burstsUsed + 1,
+    enemyShots: [], hazards: state.hazards.filter(hazard => distance(hazard, state.player) >= radius),
+    player: { ...state.player, hp: Math.min(state.player.maxHp, state.player.hp + (state.burstMod === 'heal' ? 3 : 0)), invulnerableMs: 1200 }
+  }, 'lantern_burst', { count: state.enemies.filter(affected).length, extinguished });
+}
+
+function updateSupplies(state, dt) {
+  if (state.act < 2 || state.act > 3) return state.supply ? { ...state, supply: null } : state;
+  if (state.supply) {
+    const recovery=state.supply.alternative && distance(state.player,state.supply.alternative)<.07;
+    if (distance(state.player, state.supply) < .07 || recovery) {
+      const power = !recovery && state.burstPower < 3;
+      return addEvent({ ...state, supply: null, suppliesClaimed: state.suppliesClaimed + 1,
+        burstPower: Math.min(3, state.burstPower + (recovery?0:1)), lanternCharge: Math.min(100, state.lanternCharge + (recovery?0:35)),
+        player: recovery?{ ...state.player, hp: Math.min(state.player.maxHp, state.player.hp + 4),invulnerableMs:1500 }:state.player
+      }, 'supply_claimed', { power, recovery });
+    }
+    const remainingMs = state.supply.remainingMs - dt;
+    return { ...state, supply: remainingMs > 0 ? { ...state.supply, remainingMs } : null };
+  }
+  if (state.runMs < state.nextSupplyAt) return state;
+  const right = hashUnit(state.seed, `supply-${state.nextSupplyAt}`) > .5;
+  return addEvent({ ...state, nextSupplyAt: state.runMs + 22000,
+    supply: { x: right ? .78 : .22, y: .64, remainingMs: 12000,alternative:{x:right?.22:.78,y:.64} }
+  }, 'supply_arrived');
 }
 
 function enemyStats(type) {
@@ -346,6 +440,7 @@ export function chooseRoute(state, routeId) {
     phase: 'playing',
     routeChoice: route.id,
     routeTarget: route.target,
+    relays: [{x:.22,y:.34,name:'강둑 초소'}, {x:.78,y:.72,name:'다리 수리',parts:[{x:.18,y:.8},{x:.82,y:.28},{x:.5,y:.6}]}, {x:.5,y:.28,name:'구조 수레',mobile:true}].map((point,index)=>({...point,id:index,progressMs:0,waves:0,complete:false})),
     signals: makeSignals(route.id),
     guideStep: 4,
     nextPatternAt: state.runMs + 5500,
@@ -362,6 +457,7 @@ export function chooseRoute(state, routeId) {
       : state.profile
   };
   next = spawnEnemy(next, 'cutter', route.id === 'safe' ? { x: 0.02, y: 0.2 } : { x: 0.98, y: 0.2 });
+  next = spawnEnemy(next, 'dasher', { x:.5,y:.28 }, { captain:true,hp:180,maxHp:180,radius:.052,speed:.026,damage:1 });
   if (route.id === 'bold') {
     next = spawnEnemy(next, 'cutter', { x: 0.98, y: 0.8 });
     next = {
@@ -375,7 +471,7 @@ export function chooseRoute(state, routeId) {
   return addEvent(next, 'route_chosen', { routeId: route.id, target: route.target });
 }
 
-function offerUpgrade(state, resumePhase = 'playing') {
+function offerUpgrade(state, resumePhase = 'playing', reason = 'level') {
   const available = UPGRADES.filter(item => upgradeLevel(state, item.id) < item.max);
   if (!available.length) return { ...state, phase: resumePhase };
   const tutorialOffer = !state.profile.tutorialComplete && !state.upgradeOfferIndex;
@@ -390,7 +486,7 @@ function offerUpgrade(state, resumePhase = 'playing') {
   }
   for (const item of available) if (choices.length < 3 && !choices.includes(item.id)) choices.push(item.id);
   choices = choices.slice(0, 3);
-  return addEvent({ ...state, phase: 'upgrade', resumePhase, pendingChoices: choices, upgradeOfferIndex: state.upgradeOfferIndex + 1 }, 'upgrade_offered', { choices });
+  return addEvent({ ...state, phase: 'upgrade', upgradeReason:reason, resumePhase, pendingChoices: choices, upgradeOfferIndex: state.upgradeOfferIndex + 1 }, 'upgrade_offered', { choices });
 }
 
 export function chooseUpgrade(state, id) {
@@ -404,8 +500,19 @@ export function chooseUpgrade(state, id) {
     phase: state.resumePhase || 'playing',
     player,
     upgrades: [...state.upgrades, id],
+    lastUpgrade:id,
     pendingChoices: []
   }, 'upgrade_chosen', { id });
+}
+
+export function upgradeComparison(state,id){
+  const level=upgradeLevel(state,id);
+  const pairs={twin:[`추가 탄환 ${level}발`,`추가 탄환 ${level+1}발`],pierce:[`관통 ${level}마리`,`관통 ${level+1}마리`],orbit:[`불빛 피해 ${(1.5*level).toFixed(1)}`,`불빛 피해 ${(1.5*(level+1)).toFixed(1)}`],vital:[`최대 체력 ${state.player.maxHp}`,`최대 체력 ${state.player.maxHp+2}`],haste:[`속도 +${level*18}%`,`속도 +${(level+1)*18}%`],magnet:[`구조 범위 ${level}단계`,`구조 범위 ${level+1}단계`],trailguard:['이탈 방어 없음','주민 이탈 1회 방어'],bankshot:['대피 공격 없음','대피 시 주변에 피해 10']};
+  return pairs[id]||['',''];
+}
+export function requestUpgrade(state){
+  if(state.phase!=='playing'||state.readyUpgrades<1)return state;
+  return offerUpgrade({...state,readyUpgrades:state.readyUpgrades-1,move:{x:0,y:0}});
 }
 
 export function chooseTactic(state, id) {
@@ -445,6 +552,39 @@ function startFamilyAct(state) {
   }, 'family_act_started');
 }
 
+export function chooseBurstMod(state, id) {
+  if (state.phase !== 'workshop' || !BURST_MODS.some(item => item.id === id)) return state;
+  return addEvent(startFamilyAct({ ...state, phase:'playing', burstMod:id, lanternCharge:100,
+    move:{x:0,y:0}, player:{...state.player,hp:state.player.maxHp,invulnerableMs:2000} }), 'burst_modified', {id});
+}
+
+function updateRelays(state, dt) {
+  if (state.act !== 2 || !state.relays?.length) return state;
+  const relay = state.relays.find(item => !item.complete);
+  if (!relay) return state;
+  if (relay.parts?.some(part=>!part.collected)) {
+    const parts=relay.parts.map(part=>distance(state.player,part)<.07?{...part,collected:true}:part);
+    const changed=parts.some((part,index)=>part.collected!==relay.parts[index].collected);
+    return changed?addEvent({...state,relays:state.relays.map(item=>item.id===relay.id?{...item,parts}:item)},'repair_part_collected'):state;
+  }
+  if (distance(state.player, relay) > .14) return state;
+  const progressMs = Math.min(TUNING.relayWorkMs, relay.progressMs + dt);
+  let next = state;
+  const wave = progressMs >= 20000 ? 3 : progressMs >= 12000 ? 2 : progressMs >= 2000 ? 1 : 0;
+  if (wave > relay.waves) {
+    // 거점마다 다른 적 조합이 접근한다. 작업을 피해서 나가도 이미 확보한 진행은 보존한다.
+    const types = [['chaser','chaser','dasher'],['chaser','spitter','chaser'],['dasher','chaser','spitter']][relay.id];
+    for (const [index,type] of types.entries()) next = spawnEnemy(next,type,{x:index%2?.98:.02,y:.25+index*.25},{relayId:relay.id});
+    next = addEvent(next,'relay_wave',{name:relay.name,wave});
+  }
+  const complete = progressMs >= TUNING.relayWorkMs && !next.enemies.some(enemy => enemy.relayId === relay.id);
+  const position=relay.mobile?{x:.5+Math.sin(progressMs/4500)*.22,y:.28+progressMs/TUNING.relayWorkMs*.33}:{};
+  next = {...next,relays:next.relays.map(item => item.id===relay.id ? {...item,...position,progressMs,waves:wave,complete}:item)};
+  if (!complete) return next;
+  next = addEvent({...next,lanternCharge:100,player:{...next.player,hp:Math.min(next.player.maxHp,next.player.hp+2)}},'relay_completed',{name:relay.name});
+  return offerUpgrade(next,'playing','mission');
+}
+
 function spawnBoss(state) {
   let next = {
     ...state,
@@ -466,6 +606,9 @@ function spawnBoss(state) {
 }
 
 function bankSignals(state) {
+  // 체력이 0이어도 처치 보상을 처리하고 목록에서 제거될 때까지 막 전환을 기다린다.
+  if(state.act===2 && state.enemies.some(enemy=>enemy.captain))return state;
+  if(state.act===2 && state.relays?.some(relay=>!relay.complete))return state;
   const safeRadius = TUNING.safeRadius * (state.tacticId === 'beacon' ? 1.28 : 1);
   if (!state.carried || distance(state.player, { x: 0.5, y: 0.52 }) > safeRadius) return state;
   const amount = state.carried;
@@ -496,7 +639,8 @@ function bankSignals(state) {
     };
     resumePhase = 'tactic';
   } else if (state.act === 2 && banked >= state.routeTarget) {
-    next = startFamilyAct(next);
+    next = {...next,phase:'workshop',move:{x:0,y:0},enemies:[],enemyShots:[],hazards:[],supply:null};
+    resumePhase = 'workshop';
   } else if (state.act === 3 && state.rescueSites.every(site => site.complete) && banked >= state.routeTarget + 5) {
     next = spawnBoss({ ...next, world: { ...next.world, familySafe: true } });
   }
@@ -575,7 +719,21 @@ function updateEnemies(state, dt) {
     let length = Math.hypot(dx, dy) || 1;
     let speed = enemy.speed;
 
-    if (enemy.type === 'dasher' && enemy.mode === 'pattern-windup') {
+    if (enemy.type !== 'boss' && enemy.mode === 'stunned' && enemy.modeMs > 0) {
+      speed=0;
+    } else if(enemy.captain){
+      if(enemy.mode==='captain-windup'){
+        speed=0;
+        if(enemy.modeMs<=0){enemy.mode='captain-charge';enemy.modeMs=520;}
+      }else if(enemy.mode==='captain-charge'){
+        dx=enemy.targetX;dy=enemy.targetY;length=Math.hypot(dx,dy)||1;speed=.38;
+        if(enemy.modeMs<=0){enemy.mode='captain-rest';enemy.modeMs=1100;}
+      }else if(enemy.mode==='captain-rest' && enemy.modeMs>0){speed=0;}
+      else if(enemy.attackMs<=0){
+        enemy.mode='captain-windup';enemy.modeMs=1000;enemy.attackMs=3800;
+        enemy.targetX=dx/length;enemy.targetY=dy/length;speed=0;
+      }
+    } else if (enemy.type === 'dasher' && enemy.mode === 'pattern-windup') {
       speed = 0;
       if (enemy.modeMs <= 0) {
         enemy.mode = 'pattern-charge';
@@ -781,6 +939,8 @@ function applyOrbit(state) {
 }
 
 function completeZone(state) {
+  if(state.phase!=='playing')return state;
+  const bonus=contractProgress(state)?.complete?5:0;
   const first = !state.profile.clearedZones.includes('ember');
   const beforeRecord = state.profile.conditionRecords[state.conditionId] || { clears: 0, tactics: [] };
   const conditionRecord = {
@@ -793,12 +953,15 @@ function completeZone(state) {
     clearedZones: [...new Set([...state.profile.clearedZones, 'ember'])],
     zoneUnlocked: 2,
     rescued: [...new Set([...state.profile.rescued, '누리'])],
-    materials: state.profile.materials + (first ? 9 : 3),
+    materials: state.profile.materials + (first ? 9 : 3) + bonus,
+    completedContracts:bonus?[...new Set([...state.profile.completedContracts,state.contractId])]:state.profile.completedContracts,
     runsCompleted: state.profile.runsCompleted + 1,
     conditionRecords: { ...state.profile.conditionRecords, [state.conditionId]: conditionRecord }
   };
   return addEvent({
     ...state,
+    contractReward:bonus,
+    earnedMaterials:profile.materials-state.startingMaterials,
     phase: first && !profile.gear ? 'gear' : 'complete',
     score: state.score + 3000 + Math.max(0, Math.floor((ZONES[0].durationMs - state.runMs) / 1000)) * 10,
     profile,
@@ -839,7 +1002,9 @@ function updateProjectiles(state, dt) {
       value: enemy.type === 'cutter' || enemy.type === 'spitter' ? 2 : 1,
       age: 0
     }];
-    next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops };
+    next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops,
+      lanternCharge: Math.min(100, next.lanternCharge + (enemy.defeatedBy === 'burst' ? 0 : 14)) };
+    if(enemy.captain)next=addEvent({...next,lanternCharge:100,burstPower:Math.min(3,next.burstPower+1)},'captain_defeated');
     if (enemy.type === 'boss') next = completeZone({ ...next, bossDefeated: true });
     next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { enemyType: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
   }
@@ -870,8 +1035,12 @@ function updateDrops(state, dt) {
   }
   if (!gained) return { ...state, drops };
   const collected = addEvent({ ...state, drops, score: state.score + gained * 25 }, 'light_collected', { amount: gained });
-  // 구조 지점과 보스전에서는 선택창이 위험 회피를 끊지 않도록 게이지만 채운다.
-  if (state.act >= 3) return { ...collected, xp: Math.min(collected.nextXp - 1, collected.xp + gained) };
+  // 후반에는 경험치를 버리지 않고 선택권을 보관한다. 위험 중 강제로 창을 열지 않는다.
+  if (state.act >= 3) {
+    let next={...collected,xp:collected.xp+gained};
+    while(next.xp>=next.nextXp){next={...next,xp:next.xp-next.nextXp,nextXp:Math.ceil(next.nextXp*1.55),level:next.level+1,readyUpgrades:next.readyUpgrades+1};next=addEvent(next,'upgrade_ready');}
+    return next;
+  }
   return gainXp(collected, gained);
 }
 
@@ -905,7 +1074,7 @@ function updateSignals(state, dt) {
     if (distance(signal, state.player) < radius) { carried += 1; joined.push(signal); }
     else signals.push(signal);
   }
-  let next = { ...state, signals, carried };
+  let next = { ...state, signals, carried, lanternCharge: Math.min(100, state.lanternCharge + joined.length * 12) };
   if (carried > state.carried) {
     next = addEvent(next, 'signal_collected', { count: carried - state.carried, roles: joined.map(item => item.role) });
     for (const resident of joined) {
@@ -1077,6 +1246,7 @@ export function stepGame(state, rawDt) {
     dashCooldownMs: Math.max(0, state.dashCooldownMs - dt),
     dashMs: Math.max(0, state.dashMs - dt),
     trailStrikeMs: Math.max(0, state.trailStrikeMs - dt),
+    burstMs: Math.max(0, state.burstMs - dt),
     comboMs: Math.max(0, state.comboMs - dt),
     combo: state.comboMs - dt > 0 ? state.combo : 0,
     player: {
@@ -1088,6 +1258,10 @@ export function stepGame(state, rawDt) {
   };
   next = updateTrail(next);
   next = updateSignals(next, dt);
+  next = updateSupplies(next, dt);
+  if(!next.contractAnnounced&&contractProgress(next)?.complete)next=addEvent({...next,contractAnnounced:true},'contract_completed');
+  next = updateRelays(next, dt);
+  if (next.phase !== 'playing') return next;
   next = updateRescueSites(next, dt);
   next = bankSignals(next);
   if (next.phase !== 'playing') return next;
@@ -1101,6 +1275,14 @@ export function stepGame(state, rawDt) {
     next = shoot({ ...next, shotMs: 0 });
   }
   next = updateProjectiles(next, dt);
+  if(next.act===1 && next.lanternCharge>=100 && !next.burstAmbushStarted){
+    next={...next,burstAmbushStarted:true};
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4;
+      next=spawnEnemy(next,'chaser',{x:clamp(next.player.x+Math.cos(angle)*.19,.05,.95),y:clamp(next.player.y+Math.sin(angle)*.16,.09,.93)},{speed:.018});
+    }
+    next=addEvent(next,'burst_ambush');
+  }
   next = updateDrops(next, dt);
   if (next.phase !== 'playing') return next;
   next = updateEnemyShots(next, dt);
@@ -1182,6 +1364,13 @@ export function getObjective(state) {
   if (state.act === 2) {
     const remaining = Math.max(0, state.routeTarget - state.banked);
     const route = ROUTES.find(item => item.id === state.routeChoice);
+    const captain=state.enemies.find(enemy=>enemy.captain && enemy.hp>0);
+    if(captain)return{title:`길목 대장 ${Math.ceil(captain.hp/captain.maxHp*100)}%`,detail:`주민 ${state.carried}/${remaining} · 대장 처치와 초소 3곳 확보`,why:'',tutorial:state.guideMode==='full'?{line:state.lanternCharge>=100?'돌진이 끝나고 쉴 때 폭발을 쓰면 큰 피해를 줘요!':'주황 경고선을 옆으로 피하세요. 적을 쓰러뜨리면 등불이 충전돼요.'}:null};
+    const relay = state.relays?.find(item=>!item.complete);
+    if(relay){
+      const missingParts=relay.parts?.filter(part=>!part.collected).length||0;
+      return {title:`구조 작전 ${state.relays.filter(item=>item.complete).length}/3`,detail:missingParts?`다리 수리 · 자재 ${3-missingParts}/3`:`${relay.name} · ${Math.floor(relay.progressMs/TUNING.relayWorkMs*100)}%`,why:'',tutorial:{line:missingParts?'파란 자재 상자 3개를 모아 다리로 가져오세요.':relay.progressMs>=TUNING.relayWorkMs?'습격한 적을 모두 물리치세요.':relay.mobile?'움직이는 수레 곁에서 호위하세요. 떨어지면 수레가 기다려요.':'노란 원 안에서 수리하세요. 위험하면 나와도 진행은 유지돼요.'}};
+    }
     return { title: `${route?.name || '갈림길'} · ${remaining}명 남음`, detail: '주민을 모아 안전지대로 이동', why: '', tutorial: state.guideMode === 'full' ? GUIDE_STEPS[4] : null };
   }
   if (state.act === 3) {

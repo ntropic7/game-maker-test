@@ -11,7 +11,8 @@ const mime = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
-  '.webp': 'image/webp'
+  '.webp': 'image/webp',
+  '.wav': 'audio/wav'
 };
 
 createServer((request, response) => {
@@ -32,5 +33,5 @@ createServer((request, response) => {
   });
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => {
-  console.log(`Moment Menders: http://127.0.0.1:${port}`);
+  console.log(`Afterlight Caravan 0.10: http://127.0.0.1:${port}`);
 });

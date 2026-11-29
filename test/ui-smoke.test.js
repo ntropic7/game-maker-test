@@ -14,7 +14,7 @@ function serve(root) {
       await stat(file);
       const mime = {
         '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png'
+        '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.wav':'audio/wav'
       };
       response.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream' });
       response.end(await readFile(file));
@@ -54,6 +54,139 @@ const close = async ({ server, browser }) => {
   await browser?.close();
   if (server?.listening) await new Promise(resolve => server.close(resolve));
 };
+
+test('후반 경험치로 얻은 선택권을 직접 열고 능력 전후 수치와 획득 목록을 확인한다',async t=>{
+  const env=await openGame(t,{width:360,height:640});if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    await env.page.evaluate(()=>{const s=window.__afterlight.getState();s.act=3;s.xp=2;s.nextXp=3;s.drops=[{id:'test',x:s.player.x,y:s.player.y,age:0,value:2}];window.__afterlight.step(50);});
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().phase),'playing');
+    assert.match(await env.page.locator('#growth-button').textContent(),/능력 선택 1개/);
+    await env.page.locator('#growth-button').click();assert.equal(await env.page.locator('.upgrade-delta').count(),3);
+    const id=await env.page.locator('[data-upgrade]').first().getAttribute('data-upgrade');
+    await env.page.locator('[data-upgrade]').first().click();
+    assert.ok(await env.page.evaluate(id=>window.__afterlight.getState().upgrades.includes(id),id));
+    assert.equal(await env.page.locator('#build-status').isVisible(),true);
+    await env.page.locator('#guide').click();assert.ok((await env.page.locator('.ability-list').textContent()).includes('1단계'));
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('본부 구매·추가 목표를 저장하고 새로 열어도 다음 출동 수치에 반영한다',async t=>{
+  const env=await openGame(t,{width:360,height:640});if(!env.page)return;
+  try{
+    await env.page.evaluate(()=>{window.__afterlight.getState().profile.materials=12;});
+    await env.page.locator('[data-action="base"]').click();
+    await env.page.locator('[data-training="health"]').click();
+    await env.page.locator('[data-contract="rescue"]').click();
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().profile.materials),6);
+    await env.page.reload({waitUntil:'networkidle'});await env.page.evaluate(()=>window.__afterlight.pause());
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().player.maxHp),13);
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().contractId),'rescue');
+    const box=await env.page.locator('#growth-button').boundingBox();assert.ok(box.y+box.height<=640);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('정비에서 세 개조가 작은 화면에 보이고 실제 클릭으로 다음 구조에 적용된다',async t=>{
+  const env=await openGame(t,{width:360,height:640});if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    await env.page.evaluate(()=>{const s=window.__afterlight.getState();s.phase='workshop';s.act=2;window.__afterlight.step(0);});
+    assert.equal(await env.page.locator('[data-mod]').count(),3);
+    for(const button of await env.page.locator('[data-mod]').all()){
+      const bounds=await button.boundingBox();assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=360&&bounds.y+bounds.height<=640);
+    }
+    await env.page.locator('[data-mod="quick"]').click();
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().burstMod),'quick');
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().act),3);
+    await env.page.locator('#burst-button').click();
+    assert.equal(await env.page.evaluate(()=>window.__afterlight.getState().lanternCharge),35);
+    assert.match(await env.page.locator('#burst-name').textContent(),/고속 충전/);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('정비·보스 음악은 실제 재생되며 음소거와 개별 음량이 장면 전환에도 유지된다',async t=>{
+  const env=await openGame(t);if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    await env.page.locator('#sfx').click();
+    for(const [phase,act,track] of [['workshop',2,'rest'],['playing',4,'battle']]){
+      await env.page.evaluate(({phase,act})=>{const s=window.__afterlight.getState();s.phase=phase;s.act=act;window.__afterlight.step(0);},{phase,act});
+      await env.page.waitForTimeout(800);
+      const audio=await env.page.evaluate(()=>window.__afterlight.audio());
+      assert.equal(audio.track,track);assert.equal(audio.error,'');assert.ok(audio.time>.2);assert.ok(audio.rms>.01);
+    }
+    await env.page.locator('#music').click();
+    await env.page.evaluate(()=>{const s=window.__afterlight.getState();s.phase='workshop';window.__afterlight.step(0);});
+    await env.page.waitForTimeout(250);assert.equal((await env.page.evaluate(()=>window.__afterlight.audio())).paused,true);
+    await env.page.locator('#guide').click();
+    await env.page.locator('[data-volume="music"]').fill('23');await env.page.locator('[data-volume="sfx"]').fill('61');
+    const levels=await env.page.evaluate(()=>window.__afterlight.audio());assert.equal(levels.musicVolume,.23);assert.equal(levels.effectVolume,.61);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('효과음을 꺼도 실제 WAV 음악 재생 시간과 음악 버스 신호가 증가한다',async t=>{
+  const env=await openGame(t);
+  if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    await env.page.locator('#sfx').click();
+    await env.page.waitForTimeout(1200);
+    const first=await env.page.evaluate(()=>window.__afterlight.audio());
+    await env.page.waitForTimeout(750);
+    const second=await env.page.evaluate(()=>window.__afterlight.audio());
+    assert.equal(second.context,'running');assert.equal(second.error,'');assert.equal(second.paused,false);
+    assert.ok(second.time>first.time+.4);assert.ok(Math.max(first.rms,second.rms)>.015);
+    await env.page.locator('#music').click();
+    const muted=await env.page.evaluate(()=>window.__afterlight.audio());assert.equal(muted.paused,true);
+    await env.page.locator('#music').click();await env.page.waitForTimeout(400);
+    assert.equal((await env.page.evaluate(()=>window.__afterlight.audio())).paused,false);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('등불 폭발 버튼은 충전 후 클릭 가능하며 사용 뒤 재충전 상태로 돌아간다',async t=>{
+  const env=await openGame(t);if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    assert.equal(await env.page.locator('#burst-button').isEnabled(),false);
+    await env.page.evaluate(()=>{const state=window.__afterlight.getState();state.lanternCharge=100;window.__afterlight.step(0);});
+    await env.page.locator('#burst-button').click();
+    const state=await env.page.evaluate(()=>({charge:window.__afterlight.getState().lanternCharge,used:window.__afterlight.getState().burstsUsed}));
+    assert.equal(state.charge,0);assert.equal(state.used,1);
+    assert.equal(await env.page.locator('#burst-button').isEnabled(),false);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('index.html 직접 실행에서도 출동과 음악 파일 재생이 가능하다',async t=>{
+  const env=await openGame(t);if(!env.page)return;
+  try{
+    await env.page.goto(new URL('../index.html',import.meta.url).href,{waitUntil:'networkidle'});
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    await env.page.waitForTimeout(1000);
+    const audio=await env.page.evaluate(()=>window.__afterlight.audio());
+    assert.equal(audio.error,'');assert.equal(audio.paused,false);assert.ok(audio.time>.3);
+    assert.equal(await env.page.locator('#burst-button').isVisible(),true);
+    assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
+
+test('실제 캔버스 클릭으로 이동해 첫 주민을 구조한다',async t=>{
+  const env=await openGame(t,{width:390,height:844},false);if(!env.page)return;
+  try{
+    await env.page.getByRole('button',{name:'출동',exact:true}).click();
+    const box=await env.page.locator('#game-canvas').boundingBox();
+    await env.page.mouse.click(box.x+box.width*.22,box.y+box.height*.73);
+    await env.page.waitForFunction(()=>window.__afterlight.getState().carried>=1,{},{timeout:4000});
+    const s=await env.page.evaluate(()=>({x:window.__afterlight.getState().player.x,charge:window.__afterlight.getState().lanternCharge}));
+    assert.ok(s.x<.3);assert.ok(s.charge>=72);assert.deepEqual(env.errors,[]);
+  }finally{await close(env);}
+});
 
 test('첫 화면은 캐릭터와 한 개의 스테이지 목표, 출동 버튼을 보여준다', async t => {
   const env = await openGame(t);

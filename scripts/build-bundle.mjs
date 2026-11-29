@@ -16,10 +16,12 @@ const game=wrapModule((await read('src/game.js'))
   .replace(/^import \{[^}]+\} from '\.\/scenes\.js';\n/m,'')
   .replace(/^export \{[^}]+\} from '\.\/scenes\.js';\n/m,''));
 const audio=wrapModule(await read('src/audio.js'));
+const illustration=wrapModule(await read('src/illustration.js'));
 const app=(await read('src/app.js'))
   .replace(/^import \{[\s\S]*?\} from '\.\/game\.js';\n/,'')
-  .replace(/^import \{\s*createAudioManager\s*\} from '\.\/audio\.js';\n/,'');
+  .replace(/^import \{\s*createAudioManager\s*\} from '\.\/audio\.js';\n/,'')
+  .replace(/^import \{[^}]+\} from '\.\/illustration\.js';\n/m,'');
 
 const banner='// 자동 생성 파일입니다. src/scenes.js, src/game.js, src/audio.js, src/app.js 수정 뒤 npm run build를 실행하세요.\n';
-await writeFile(resolve(root,'src/bundle.js'),`${banner}'use strict';\n${scenes}\n${game}\n${audio}\n${app}`,'utf8');
+await writeFile(resolve(root,'src/bundle.js'),`${banner}'use strict';\n${scenes}\n${game}\n${audio}\n${illustration}\n${app}`,'utf8');
 console.log('src/bundle.js 생성 완료');

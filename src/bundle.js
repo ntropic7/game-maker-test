@@ -75,10 +75,41 @@ const GUIDE_STEPS = Object.freeze([
 
 return {ZONES,STAGE1_ACTS,RUN_CONDITIONS,CONVOY_TACTICS,THREAT_PATTERNS,ROUTES,UPGRADES,GEARS,PREPARATIONS,STORY,GUIDE_STEPS};
 })();
-const {SAVE_SCHEMA_VERSION,TUNING,hashUnit,createRunPlan,getFormationTier,getReturnBonus,createProfile,loadProfile,saveProfile,createGame,startRun,setMove,stopMove,activateDash,chooseRoute,chooseUpgrade,chooseTactic,stepGame,chooseGear,choosePreparation,enterOutpost,getObjective,getSnapshot}=(()=>{
+const {SAVE_SCHEMA_VERSION,CONTRACTS,TRAINING,trainingCost,selectContract,buyTraining,contractProgress,BURST_MODS,TUNING,hashUnit,createRunPlan,getFormationTier,getReturnBonus,createProfile,loadProfile,saveProfile,createGame,startRun,setMove,stopMove,activateDash,activateBurst,chooseRoute,chooseUpgrade,upgradeComparison,requestUpgrade,chooseTactic,chooseBurstMod,stepGame,chooseGear,choosePreparation,enterOutpost,getObjective,getSnapshot}=(()=>{
 
 
 const SAVE_SCHEMA_VERSION = 60;
+const CONTRACTS = [
+  {id:'rescue',name:'주민 추가 구조',detail:'위험한 지름길에서 주민 14명 구조',target:14,icon:'rescue-person'},
+  {id:'supply',name:'보급품 챙기기',detail:'보급 상자 3개 획득',target:3,icon:'heart'},
+  {id:'burst',name:'등불의 힘',detail:'등불 폭발 6회 사용',target:6,icon:'return-wave'}
+];
+const TRAINING = [
+  {id:'health',name:'튼튼한 구조대',detail:'다음 출동부터 최대 체력 +1씩',icon:'heart'},
+  {id:'lantern',name:'등불 연구',detail:'다음 출동부터 폭발 위력 +1씩',icon:'return-wave'}
+];
+const trainingCost = level => [6,10,14][level] ?? 0;
+function selectContract(state,id){
+  if(!['title','outpost','complete'].includes(state.phase)||!(id==='none'||CONTRACTS.some(item=>item.id===id)))return state;
+  return {...state,profile:{...state.profile,selectedContract:id==='none'?null:id}};
+}
+function buyTraining(state,id){
+  if(!['title','outpost','complete'].includes(state.phase)||!TRAINING.some(item=>item.id===id))return state;
+  const level=state.profile.training[id],cost=trainingCost(level);
+  if(level>=3||state.profile.materials<cost)return state;
+  return addEvent({...state,profile:{...state.profile,materials:state.profile.materials-cost,training:{...state.profile.training,[id]:level+1}}},'training_purchased',{id,level:level+1,cost});
+}
+function contractProgress(state){
+  const contract=CONTRACTS.find(item=>item.id===state.contractId);
+  if(!contract)return null;
+  const value=contract.id==='rescue'?state.banked:contract.id==='supply'?state.suppliesClaimed:state.burstsUsed;
+  return {...contract,value,complete:value>=contract.target};
+}
+const BURST_MODS = [
+  { id: 'chain', name: '연쇄 폭발', detail: '폭발이 더 넓게 퍼지고 피해가 30 증가합니다.', result: '적 무리를 한 번에 정리', icon: 'return-wave' },
+  { id: 'heal', name: '회복 등불', detail: '폭발할 때 체력을 3 회복합니다.', result: '위기에서 다시 버티기', icon: 'heart' },
+  { id: 'quick', name: '고속 충전', detail: '폭발 후 충전 35%를 남기고 대시를 즉시 다시 씁니다.', result: '폭발과 대시를 자주 사용', icon: 'boots' }
+];
 const TUNING = Object.freeze({
   maxDt: 50,
   safeRadius: 0.105,
@@ -95,6 +126,7 @@ const TUNING = Object.freeze({
   trailStrikeDamage: 7,
   orbitIntervalMs: 800,
   rescueHoldMs: 2500,
+  relayWorkMs: 26000,
   offlineCapMs: 4 * 60 * 60 * 1000
 });
 
@@ -152,6 +184,9 @@ function normalizeProfile(raw = {}, now = Date.now()) {
     zoneUnlocked: clamp(Math.floor(raw.zoneUnlocked || 1), 1, 2),
     clearedZones: [...(raw.clearedZones || [])].filter(id => ZONES.some(zone => zone.id === id)),
     materials: Math.max(0, Math.floor(raw.materials || 0)),
+    training:Object.fromEntries(TRAINING.map(item=>[item.id,clamp(Math.floor(Number(raw.training?.[item.id])||0),0,3)])),
+    selectedContract:CONTRACTS.some(item=>item.id===raw.selectedContract)?raw.selectedContract:null,
+    completedContracts:[...new Set(Array.isArray(raw.completedContracts)?raw.completedContracts:[])].filter(id=>CONTRACTS.some(item=>item.id===id)),
     gear: GEARS.some(item => item.id === raw.gear) ? raw.gear : null,
     preparation: PREPARATIONS.some(item => item.id === raw.preparation) ? raw.preparation : null,
     rescued: [...(raw.rescued || [])].filter(Boolean),
@@ -229,6 +264,11 @@ function createGame(profile = createProfile(), now = Date.now()) {
     level: 1,
     xp: 0,
     nextXp: 3,
+    readyUpgrades:0,
+    contractId:null,
+    contractReward:0,
+    contractAnnounced:false,
+    startingMaterials:clean.materials,
     upgrades: [],
     pendingChoices: [],
     resumePhase: 'playing',
@@ -258,6 +298,17 @@ function createGame(profile = createProfile(), now = Date.now()) {
     trailStrikeCount: 0,
     trailComboTriggered: false,
     firstAmbushStarted: false,
+    lanternCharge: 60,
+    burstMs: 0,
+    burstOrigin: null,
+    burstPower: 0,
+    burstMod: null,
+    relays: [],
+    burstsUsed: 0,
+    burstAmbushStarted: false,
+    supply: null,
+    nextSupplyAt: 18000,
+    suppliesClaimed: 0,
     shieldReady: false,
     events: offlineMaterials ? [{ type: 'offline_materials', amount: offlineMaterials, at: 0 }] : []
   };
@@ -275,7 +326,7 @@ function startRun(state, zoneIndex = 0, options = {}) {
   if (!['title', 'outpost', 'gameover', 'complete', 'gear'].includes(state.phase)) return state;
   const fullGuide = typeof options === 'boolean' ? options : options.guide ?? !state.profile.tutorialComplete;
   const prep = state.profile.preparation;
-  const maxHp = 12 + (prep === 'bandage' ? 2 : 0);
+  const maxHp = 12 + state.profile.training.health + (prep === 'bandage' ? 2 : 0);
   const upgrades = prep === 'flare' ? ['magnet'] : [];
   const base = createGame({ ...state.profile, preparation: null }, Date.now());
   const seed = Number(options.seed) || base.seed;
@@ -288,6 +339,8 @@ function startRun(state, zoneIndex = 0, options = {}) {
     player: { x: 0.5, y: 0.72, hp: maxHp, maxHp, invulnerableMs: 0 },
     signals: firstSignals(),
     upgrades,
+    burstPower:state.profile.training.lantern,
+    contractId:state.profile.selectedContract,
     seed,
     conditionId: plan.conditionId,
     patternOrder: plan.patternOrder,
@@ -335,6 +388,47 @@ function activateDash(state) {
     trailComboTriggered: false,
     player: { ...state.player, invulnerableMs: TUNING.dashDurationMs + 140 }
   }, state.carried ? 'trail_strike_started' : 'rescue_dash', { carried: state.carried });
+}
+
+function activateBurst(state) {
+  if (state.phase !== 'playing' || state.lanternCharge < 100) return state;
+  const radius = .32 + state.burstPower * .025 + (state.burstMod === 'chain' ? .1 : 0);
+  const affected = enemy => distance(enemy, state.player) < radius;
+  // 피해 결과는 기존 처치 처리로 넘겨 보상과 보스 종료가 중복되지 않게 한다.
+  const enemies = state.enemies.map(enemy => {
+    if (!affected(enemy) || (enemy.type === 'boss' && !state.bossUnlocked)) return enemy;
+    const damage=enemy.type==='boss'?65:enemy.captain && enemy.mode==='captain-rest'?100:25;
+    return { ...enemy, hp: enemy.hp - damage - state.burstPower * 8 - (state.burstMod === 'chain' ? 30 : 0),
+      mode: 'stunned', modeMs: 1200, defeatedBy: 'burst' };
+  });
+  const extinguished = state.hazards.filter(hazard => distance(hazard, state.player) < radius).length;
+  return addEvent({ ...state, enemies, lanternCharge: state.burstMod === 'quick' ? 35 : 0, burstMs: 850,
+    dashCooldownMs: state.burstMod === 'quick' ? 0 : state.dashCooldownMs,
+    burstOrigin: { x: state.player.x, y: state.player.y }, burstsUsed: state.burstsUsed + 1,
+    enemyShots: [], hazards: state.hazards.filter(hazard => distance(hazard, state.player) >= radius),
+    player: { ...state.player, hp: Math.min(state.player.maxHp, state.player.hp + (state.burstMod === 'heal' ? 3 : 0)), invulnerableMs: 1200 }
+  }, 'lantern_burst', { count: state.enemies.filter(affected).length, extinguished });
+}
+
+function updateSupplies(state, dt) {
+  if (state.act < 2 || state.act > 3) return state.supply ? { ...state, supply: null } : state;
+  if (state.supply) {
+    const recovery=state.supply.alternative && distance(state.player,state.supply.alternative)<.07;
+    if (distance(state.player, state.supply) < .07 || recovery) {
+      const power = !recovery && state.burstPower < 3;
+      return addEvent({ ...state, supply: null, suppliesClaimed: state.suppliesClaimed + 1,
+        burstPower: Math.min(3, state.burstPower + (recovery?0:1)), lanternCharge: Math.min(100, state.lanternCharge + (recovery?0:35)),
+        player: recovery?{ ...state.player, hp: Math.min(state.player.maxHp, state.player.hp + 4),invulnerableMs:1500 }:state.player
+      }, 'supply_claimed', { power, recovery });
+    }
+    const remainingMs = state.supply.remainingMs - dt;
+    return { ...state, supply: remainingMs > 0 ? { ...state.supply, remainingMs } : null };
+  }
+  if (state.runMs < state.nextSupplyAt) return state;
+  const right = hashUnit(state.seed, `supply-${state.nextSupplyAt}`) > .5;
+  return addEvent({ ...state, nextSupplyAt: state.runMs + 22000,
+    supply: { x: right ? .78 : .22, y: .64, remainingMs: 12000,alternative:{x:right?.22:.78,y:.64} }
+  }, 'supply_arrived');
 }
 
 function enemyStats(type) {
@@ -407,6 +501,7 @@ function chooseRoute(state, routeId) {
     phase: 'playing',
     routeChoice: route.id,
     routeTarget: route.target,
+    relays: [{x:.22,y:.34,name:'강둑 초소'}, {x:.78,y:.72,name:'다리 수리',parts:[{x:.18,y:.8},{x:.82,y:.28},{x:.5,y:.6}]}, {x:.5,y:.28,name:'구조 수레',mobile:true}].map((point,index)=>({...point,id:index,progressMs:0,waves:0,complete:false})),
     signals: makeSignals(route.id),
     guideStep: 4,
     nextPatternAt: state.runMs + 5500,
@@ -423,6 +518,7 @@ function chooseRoute(state, routeId) {
       : state.profile
   };
   next = spawnEnemy(next, 'cutter', route.id === 'safe' ? { x: 0.02, y: 0.2 } : { x: 0.98, y: 0.2 });
+  next = spawnEnemy(next, 'dasher', { x:.5,y:.28 }, { captain:true,hp:180,maxHp:180,radius:.052,speed:.026,damage:1 });
   if (route.id === 'bold') {
     next = spawnEnemy(next, 'cutter', { x: 0.98, y: 0.8 });
     next = {
@@ -436,7 +532,7 @@ function chooseRoute(state, routeId) {
   return addEvent(next, 'route_chosen', { routeId: route.id, target: route.target });
 }
 
-function offerUpgrade(state, resumePhase = 'playing') {
+function offerUpgrade(state, resumePhase = 'playing', reason = 'level') {
   const available = UPGRADES.filter(item => upgradeLevel(state, item.id) < item.max);
   if (!available.length) return { ...state, phase: resumePhase };
   const tutorialOffer = !state.profile.tutorialComplete && !state.upgradeOfferIndex;
@@ -451,7 +547,7 @@ function offerUpgrade(state, resumePhase = 'playing') {
   }
   for (const item of available) if (choices.length < 3 && !choices.includes(item.id)) choices.push(item.id);
   choices = choices.slice(0, 3);
-  return addEvent({ ...state, phase: 'upgrade', resumePhase, pendingChoices: choices, upgradeOfferIndex: state.upgradeOfferIndex + 1 }, 'upgrade_offered', { choices });
+  return addEvent({ ...state, phase: 'upgrade', upgradeReason:reason, resumePhase, pendingChoices: choices, upgradeOfferIndex: state.upgradeOfferIndex + 1 }, 'upgrade_offered', { choices });
 }
 
 function chooseUpgrade(state, id) {
@@ -465,8 +561,19 @@ function chooseUpgrade(state, id) {
     phase: state.resumePhase || 'playing',
     player,
     upgrades: [...state.upgrades, id],
+    lastUpgrade:id,
     pendingChoices: []
   }, 'upgrade_chosen', { id });
+}
+
+function upgradeComparison(state,id){
+  const level=upgradeLevel(state,id);
+  const pairs={twin:[`추가 탄환 ${level}발`,`추가 탄환 ${level+1}발`],pierce:[`관통 ${level}마리`,`관통 ${level+1}마리`],orbit:[`불빛 피해 ${(1.5*level).toFixed(1)}`,`불빛 피해 ${(1.5*(level+1)).toFixed(1)}`],vital:[`최대 체력 ${state.player.maxHp}`,`최대 체력 ${state.player.maxHp+2}`],haste:[`속도 +${level*18}%`,`속도 +${(level+1)*18}%`],magnet:[`구조 범위 ${level}단계`,`구조 범위 ${level+1}단계`],trailguard:['이탈 방어 없음','주민 이탈 1회 방어'],bankshot:['대피 공격 없음','대피 시 주변에 피해 10']};
+  return pairs[id]||['',''];
+}
+function requestUpgrade(state){
+  if(state.phase!=='playing'||state.readyUpgrades<1)return state;
+  return offerUpgrade({...state,readyUpgrades:state.readyUpgrades-1,move:{x:0,y:0}});
 }
 
 function chooseTactic(state, id) {
@@ -506,6 +613,39 @@ function startFamilyAct(state) {
   }, 'family_act_started');
 }
 
+function chooseBurstMod(state, id) {
+  if (state.phase !== 'workshop' || !BURST_MODS.some(item => item.id === id)) return state;
+  return addEvent(startFamilyAct({ ...state, phase:'playing', burstMod:id, lanternCharge:100,
+    move:{x:0,y:0}, player:{...state.player,hp:state.player.maxHp,invulnerableMs:2000} }), 'burst_modified', {id});
+}
+
+function updateRelays(state, dt) {
+  if (state.act !== 2 || !state.relays?.length) return state;
+  const relay = state.relays.find(item => !item.complete);
+  if (!relay) return state;
+  if (relay.parts?.some(part=>!part.collected)) {
+    const parts=relay.parts.map(part=>distance(state.player,part)<.07?{...part,collected:true}:part);
+    const changed=parts.some((part,index)=>part.collected!==relay.parts[index].collected);
+    return changed?addEvent({...state,relays:state.relays.map(item=>item.id===relay.id?{...item,parts}:item)},'repair_part_collected'):state;
+  }
+  if (distance(state.player, relay) > .14) return state;
+  const progressMs = Math.min(TUNING.relayWorkMs, relay.progressMs + dt);
+  let next = state;
+  const wave = progressMs >= 20000 ? 3 : progressMs >= 12000 ? 2 : progressMs >= 2000 ? 1 : 0;
+  if (wave > relay.waves) {
+    // 거점마다 다른 적 조합이 접근한다. 작업을 피해서 나가도 이미 확보한 진행은 보존한다.
+    const types = [['chaser','chaser','dasher'],['chaser','spitter','chaser'],['dasher','chaser','spitter']][relay.id];
+    for (const [index,type] of types.entries()) next = spawnEnemy(next,type,{x:index%2?.98:.02,y:.25+index*.25},{relayId:relay.id});
+    next = addEvent(next,'relay_wave',{name:relay.name,wave});
+  }
+  const complete = progressMs >= TUNING.relayWorkMs && !next.enemies.some(enemy => enemy.relayId === relay.id);
+  const position=relay.mobile?{x:.5+Math.sin(progressMs/4500)*.22,y:.28+progressMs/TUNING.relayWorkMs*.33}:{};
+  next = {...next,relays:next.relays.map(item => item.id===relay.id ? {...item,...position,progressMs,waves:wave,complete}:item)};
+  if (!complete) return next;
+  next = addEvent({...next,lanternCharge:100,player:{...next.player,hp:Math.min(next.player.maxHp,next.player.hp+2)}},'relay_completed',{name:relay.name});
+  return offerUpgrade(next,'playing','mission');
+}
+
 function spawnBoss(state) {
   let next = {
     ...state,
@@ -527,6 +667,9 @@ function spawnBoss(state) {
 }
 
 function bankSignals(state) {
+  // 체력이 0이어도 처치 보상을 처리하고 목록에서 제거될 때까지 막 전환을 기다린다.
+  if(state.act===2 && state.enemies.some(enemy=>enemy.captain))return state;
+  if(state.act===2 && state.relays?.some(relay=>!relay.complete))return state;
   const safeRadius = TUNING.safeRadius * (state.tacticId === 'beacon' ? 1.28 : 1);
   if (!state.carried || distance(state.player, { x: 0.5, y: 0.52 }) > safeRadius) return state;
   const amount = state.carried;
@@ -557,7 +700,8 @@ function bankSignals(state) {
     };
     resumePhase = 'tactic';
   } else if (state.act === 2 && banked >= state.routeTarget) {
-    next = startFamilyAct(next);
+    next = {...next,phase:'workshop',move:{x:0,y:0},enemies:[],enemyShots:[],hazards:[],supply:null};
+    resumePhase = 'workshop';
   } else if (state.act === 3 && state.rescueSites.every(site => site.complete) && banked >= state.routeTarget + 5) {
     next = spawnBoss({ ...next, world: { ...next.world, familySafe: true } });
   }
@@ -636,7 +780,21 @@ function updateEnemies(state, dt) {
     let length = Math.hypot(dx, dy) || 1;
     let speed = enemy.speed;
 
-    if (enemy.type === 'dasher' && enemy.mode === 'pattern-windup') {
+    if (enemy.type !== 'boss' && enemy.mode === 'stunned' && enemy.modeMs > 0) {
+      speed=0;
+    } else if(enemy.captain){
+      if(enemy.mode==='captain-windup'){
+        speed=0;
+        if(enemy.modeMs<=0){enemy.mode='captain-charge';enemy.modeMs=520;}
+      }else if(enemy.mode==='captain-charge'){
+        dx=enemy.targetX;dy=enemy.targetY;length=Math.hypot(dx,dy)||1;speed=.38;
+        if(enemy.modeMs<=0){enemy.mode='captain-rest';enemy.modeMs=1100;}
+      }else if(enemy.mode==='captain-rest' && enemy.modeMs>0){speed=0;}
+      else if(enemy.attackMs<=0){
+        enemy.mode='captain-windup';enemy.modeMs=1000;enemy.attackMs=3800;
+        enemy.targetX=dx/length;enemy.targetY=dy/length;speed=0;
+      }
+    } else if (enemy.type === 'dasher' && enemy.mode === 'pattern-windup') {
       speed = 0;
       if (enemy.modeMs <= 0) {
         enemy.mode = 'pattern-charge';
@@ -842,6 +1000,8 @@ function applyOrbit(state) {
 }
 
 function completeZone(state) {
+  if(state.phase!=='playing')return state;
+  const bonus=contractProgress(state)?.complete?5:0;
   const first = !state.profile.clearedZones.includes('ember');
   const beforeRecord = state.profile.conditionRecords[state.conditionId] || { clears: 0, tactics: [] };
   const conditionRecord = {
@@ -854,12 +1014,15 @@ function completeZone(state) {
     clearedZones: [...new Set([...state.profile.clearedZones, 'ember'])],
     zoneUnlocked: 2,
     rescued: [...new Set([...state.profile.rescued, '누리'])],
-    materials: state.profile.materials + (first ? 9 : 3),
+    materials: state.profile.materials + (first ? 9 : 3) + bonus,
+    completedContracts:bonus?[...new Set([...state.profile.completedContracts,state.contractId])]:state.profile.completedContracts,
     runsCompleted: state.profile.runsCompleted + 1,
     conditionRecords: { ...state.profile.conditionRecords, [state.conditionId]: conditionRecord }
   };
   return addEvent({
     ...state,
+    contractReward:bonus,
+    earnedMaterials:profile.materials-state.startingMaterials,
     phase: first && !profile.gear ? 'gear' : 'complete',
     score: state.score + 3000 + Math.max(0, Math.floor((ZONES[0].durationMs - state.runMs) / 1000)) * 10,
     profile,
@@ -900,7 +1063,9 @@ function updateProjectiles(state, dt) {
       value: enemy.type === 'cutter' || enemy.type === 'spitter' ? 2 : 1,
       age: 0
     }];
-    next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops };
+    next = { ...next, kills: next.kills + 1, combo, comboMs: 2600, score, drops,
+      lanternCharge: Math.min(100, next.lanternCharge + (enemy.defeatedBy === 'burst' ? 0 : 14)) };
+    if(enemy.captain)next=addEvent({...next,lanternCharge:100,burstPower:Math.min(3,next.burstPower+1)},'captain_defeated');
     if (enemy.type === 'boss') next = completeZone({ ...next, bossDefeated: true });
     next = addEvent(next, enemy.type === 'boss' ? 'boss_defeated' : 'enemy_defeated', { enemyType: enemy.type, combo, score, cause: enemy.defeatedBy || 'shot' });
   }
@@ -931,8 +1096,12 @@ function updateDrops(state, dt) {
   }
   if (!gained) return { ...state, drops };
   const collected = addEvent({ ...state, drops, score: state.score + gained * 25 }, 'light_collected', { amount: gained });
-  // 구조 지점과 보스전에서는 선택창이 위험 회피를 끊지 않도록 게이지만 채운다.
-  if (state.act >= 3) return { ...collected, xp: Math.min(collected.nextXp - 1, collected.xp + gained) };
+  // 후반에는 경험치를 버리지 않고 선택권을 보관한다. 위험 중 강제로 창을 열지 않는다.
+  if (state.act >= 3) {
+    let next={...collected,xp:collected.xp+gained};
+    while(next.xp>=next.nextXp){next={...next,xp:next.xp-next.nextXp,nextXp:Math.ceil(next.nextXp*1.55),level:next.level+1,readyUpgrades:next.readyUpgrades+1};next=addEvent(next,'upgrade_ready');}
+    return next;
+  }
   return gainXp(collected, gained);
 }
 
@@ -966,7 +1135,7 @@ function updateSignals(state, dt) {
     if (distance(signal, state.player) < radius) { carried += 1; joined.push(signal); }
     else signals.push(signal);
   }
-  let next = { ...state, signals, carried };
+  let next = { ...state, signals, carried, lanternCharge: Math.min(100, state.lanternCharge + joined.length * 12) };
   if (carried > state.carried) {
     next = addEvent(next, 'signal_collected', { count: carried - state.carried, roles: joined.map(item => item.role) });
     for (const resident of joined) {
@@ -1138,6 +1307,7 @@ function stepGame(state, rawDt) {
     dashCooldownMs: Math.max(0, state.dashCooldownMs - dt),
     dashMs: Math.max(0, state.dashMs - dt),
     trailStrikeMs: Math.max(0, state.trailStrikeMs - dt),
+    burstMs: Math.max(0, state.burstMs - dt),
     comboMs: Math.max(0, state.comboMs - dt),
     combo: state.comboMs - dt > 0 ? state.combo : 0,
     player: {
@@ -1149,6 +1319,10 @@ function stepGame(state, rawDt) {
   };
   next = updateTrail(next);
   next = updateSignals(next, dt);
+  next = updateSupplies(next, dt);
+  if(!next.contractAnnounced&&contractProgress(next)?.complete)next=addEvent({...next,contractAnnounced:true},'contract_completed');
+  next = updateRelays(next, dt);
+  if (next.phase !== 'playing') return next;
   next = updateRescueSites(next, dt);
   next = bankSignals(next);
   if (next.phase !== 'playing') return next;
@@ -1162,6 +1336,14 @@ function stepGame(state, rawDt) {
     next = shoot({ ...next, shotMs: 0 });
   }
   next = updateProjectiles(next, dt);
+  if(next.act===1 && next.lanternCharge>=100 && !next.burstAmbushStarted){
+    next={...next,burstAmbushStarted:true};
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4;
+      next=spawnEnemy(next,'chaser',{x:clamp(next.player.x+Math.cos(angle)*.19,.05,.95),y:clamp(next.player.y+Math.sin(angle)*.16,.09,.93)},{speed:.018});
+    }
+    next=addEvent(next,'burst_ambush');
+  }
   next = updateDrops(next, dt);
   if (next.phase !== 'playing') return next;
   next = updateEnemyShots(next, dt);
@@ -1243,6 +1425,13 @@ function getObjective(state) {
   if (state.act === 2) {
     const remaining = Math.max(0, state.routeTarget - state.banked);
     const route = ROUTES.find(item => item.id === state.routeChoice);
+    const captain=state.enemies.find(enemy=>enemy.captain && enemy.hp>0);
+    if(captain)return{title:`길목 대장 ${Math.ceil(captain.hp/captain.maxHp*100)}%`,detail:`주민 ${state.carried}/${remaining} · 대장 처치와 초소 3곳 확보`,why:'',tutorial:state.guideMode==='full'?{line:state.lanternCharge>=100?'돌진이 끝나고 쉴 때 폭발을 쓰면 큰 피해를 줘요!':'주황 경고선을 옆으로 피하세요. 적을 쓰러뜨리면 등불이 충전돼요.'}:null};
+    const relay = state.relays?.find(item=>!item.complete);
+    if(relay){
+      const missingParts=relay.parts?.filter(part=>!part.collected).length||0;
+      return {title:`구조 작전 ${state.relays.filter(item=>item.complete).length}/3`,detail:missingParts?`다리 수리 · 자재 ${3-missingParts}/3`:`${relay.name} · ${Math.floor(relay.progressMs/TUNING.relayWorkMs*100)}%`,why:'',tutorial:{line:missingParts?'파란 자재 상자 3개를 모아 다리로 가져오세요.':relay.progressMs>=TUNING.relayWorkMs?'습격한 적을 모두 물리치세요.':relay.mobile?'움직이는 수레 곁에서 호위하세요. 떨어지면 수레가 기다려요.':'노란 원 안에서 수리하세요. 위험하면 나와도 진행은 유지돼요.'}};
+    }
     return { title: `${route?.name || '갈림길'} · ${remaining}명 남음`, detail: '주민을 모아 안전지대로 이동', why: '', tutorial: state.guideMode === 'full' ? GUIDE_STEPS[4] : null };
   }
   if (state.act === 3) {
@@ -1297,16 +1486,50 @@ function getSnapshot(state) {
   };
 }
 
-return {SAVE_SCHEMA_VERSION,TUNING,hashUnit,createRunPlan,getFormationTier,getReturnBonus,createProfile,loadProfile,saveProfile,createGame,startRun,setMove,stopMove,activateDash,chooseRoute,chooseUpgrade,chooseTactic,stepGame,chooseGear,choosePreparation,enterOutpost,getObjective,getSnapshot};
+return {SAVE_SCHEMA_VERSION,CONTRACTS,TRAINING,trainingCost,selectContract,buyTraining,contractProgress,BURST_MODS,TUNING,hashUnit,createRunPlan,getFormationTier,getReturnBonus,createProfile,loadProfile,saveProfile,createGame,startRun,setMove,stopMove,activateDash,activateBurst,chooseRoute,chooseUpgrade,upgradeComparison,requestUpgrade,chooseTactic,chooseBurstMod,stepGame,chooseGear,choosePreparation,enterOutpost,getObjective,getSnapshot};
 })();
 const {createAudioManager}=(()=>{
 function createAudioManager(){
+  let musicElement = null, musicAnalyser = null, musicError = '', mediaConnected = false, track = 'rescue';
+  let musicVolume = .85, effectVolume = .35;
+  const prepareTrack = () => {
+    if (musicElement || typeof globalThis.Audio !== 'function') return;
+    musicElement = new Audio(`assets/audio/afterlight-${track}-theme.wav`);
+    musicElement.loop = true; musicElement.preload = 'auto';
+    musicElement.addEventListener('error', () => { musicError = '음악을 불러오지 못했어요. 다시 눌러 주세요.'; });
+  };
+  const playTrack = () => {
+    prepareTrack();
+    if (!musicElement || !musicEnabled || !musicRequested) return;
+    const ctx = ensure();
+    if(musicBus)musicBus.gain.value=musicVolume;
+    if(sfxBus)sfxBus.gain.value=effectVolume;
+    // file://로 직접 연 경우 미디어 소스 연결의 교차 출처 무음을 피하고 기본 재생기를 쓴다.
+    if (ctx?.createMediaElementSource && globalThis.location?.protocol !== 'file:' && !mediaConnected) {
+      ctx.createMediaElementSource(musicElement).connect(musicBus);
+      musicAnalyser = ctx.createAnalyser(); musicAnalyser.fftSize = 512;
+      musicBus.connect(musicAnalyser); mediaConnected = true;
+    }
+    if(!mediaConnected)musicElement.volume=.65*musicVolume;
+    const attempt = musicElement.play();
+    attempt?.then(() => { musicError = ''; }).catch(error => { if(error.name!=='AbortError') musicError = '음악 재생을 눌러 주세요.'; });
+  };
   let context=null,master=null,musicBus=null,sfxBus=null,musicTimer=0,musicEnabled=true,sfxEnabled=true,musicRequested=false,step=0,intensity={act:0,formationTier:0,boss:false,enraged:false,cutter:false,conditionId:'crosswind',tacticId:null,pattern:false};const lastPlayed=new Map();
-  const ensure=()=>{if(context)return context;const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AudioContext)return null;context=new AudioContext();master=context.createGain();musicBus=context.createGain();sfxBus=context.createGain();master.gain.value=.32;musicBus.gain.value=.65;sfxBus.gain.value=.62;musicBus.connect(master);sfxBus.connect(master);master.connect(context.destination);return context;};
+  const ensure=()=>{if(context)return context;const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AudioContext)return null;context=new AudioContext();master=context.createGain();musicBus=context.createGain();sfxBus=context.createGain();master.gain.value=.65;musicBus.gain.value=.85;sfxBus.gain.value=.35;musicBus.connect(master);sfxBus.connect(master);master.connect(context.destination);return context;};
   const tone=(frequency,duration=.09,type='sine',volume=.16,delay=0,bus='sfx')=>{const ctx=ensure();if(!ctx||(bus==='sfx'?!sfxEnabled:!musicEnabled))return;const osc=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime+delay;osc.type=type;osc.frequency.setValueAtTime(frequency,at);gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.012);gain.gain.exponentialRampToValueAtTime(.0001,at+duration);osc.connect(gain);gain.connect(bus==='music'?musicBus:sfxBus);osc.start(at);osc.stop(at+duration+.02);};
   const allowed=(name,cooldown)=>{const now=Date.now(),before=lastPlayed.get(name)||0;if(now-before<cooldown)return false;lastPlayed.set(name,now);return true;};
   const play=name=>{const cooldown=['signal_collected','player_shot','orbit_pulse'].includes(name)?70:['player_hit','trail_cut','dash_hit'].includes(name)?180:name.startsWith('boss_')?350:0;if(!allowed(name,cooldown))return;
-    if(name==='signal_collected'){tone(620,.05,'sine',.1);tone(820,.07,'triangle',.08,.035);}
+    if(name==='upgrade_ready'){[523,784,1047].forEach((n,i)=>tone(n,.16,'sine',.09,i*.1));}
+    else if(name==='training_purchased'){[330,440,660,880].forEach((n,i)=>tone(n,.2,'triangle',.12,i*.09));}
+    else if(name==='contract_completed'){[523,659,784,1047].forEach((n,i)=>tone(n,.25,'sine',.1,i*.12));}
+    else if(name==='repair_part_collected'){tone(660,.08,'triangle',.1);tone(990,.13,'sine',.1,.06);}
+    else if(name==='relay_wave'){[220,165,220].forEach((n,i)=>tone(n,.12,'triangle',.11,i*.16));}
+    else if(name==='relay_completed'){[523,659,784,1047].forEach((n,i)=>tone(n,.3,'sine',.12,i*.12));}
+    else if(name==='burst_modified'){[262,392,523,784,1047].forEach((n,i)=>tone(n,.24,'triangle',.14,i*.09));}
+    else if(name==='lantern_burst'){tone(64,.5,'sawtooth',.22);[392,523,784,1047].forEach((n,i)=>tone(n,.32,'triangle',.15,i*.035));}
+    else if(name==='supply_claimed'){[523,659,784,1047].forEach((n,i)=>tone(n,.17,'triangle',.12,i*.08));}
+    else if(name==='supply_arrived'){tone(784,.14,'sine',.1);tone(1047,.2,'sine',.1,.18);}
+    else if(name==='signal_collected'){tone(620,.05,'sine',.1);tone(820,.07,'triangle',.08,.035);}
     else if(name==='formation_reached'){const tier=Math.max(1,intensity.formationTier);[0,1,2].slice(0,tier).forEach((_,i)=>tone(440+i*110,.13,'triangle',.14,i*.045));}
     else if(name==='heroic_return'){[392,494,587,784].forEach((n,i)=>tone(n,.18,'triangle',.16,i*.055));}
     else if(name==='signals_banked'){tone(330,.13,'triangle',.18);tone(494,.16,'triangle',.14,.07);tone(660,.2,'sine',.11,.14);}
@@ -1345,12 +1568,105 @@ function createAudioManager(){
   };
   // 같은 선율을 유지하되 밤의 상황과 호송 방식에 따라 리듬과 음색이 달라지게 한다.
   const musicTick=()=>{if(!musicEnabled||!musicRequested)return;const act=Math.max(1,intensity.act||1),conditionShift=intensity.conditionId==='spreading-fire'?1.06:intensity.conditionId==='ambush-night'?.89:1,root=[147,147,165,175,110][act]*conditionShift,scale=intensity.boss?[1,1.06,1.33,1.5,1.78]:[1,1.12,1.33,1.5,1.78],active=act>=3||step%2===0;if(active){tone(root*scale[step%scale.length],act===4?.24:.34,'triangle',act===4?.068:.052,0,'music');tone(root/2,.2,act===4?'sawtooth':'sine',.038,0,'music');}if(act>=2&&step%4===0)tone(root*.75,.11,'square',.018,0,'music');if(intensity.formationTier>=1&&step%2===1)tone(root*2,.12,'sine',.025,0,'music');if(intensity.formationTier>=2&&step%4===2)tone(root*2.66,.09,'triangle',.025,0,'music');if(intensity.formationTier>=3)tone(root*(step%2?3:2.25),.07,'sine',.02,0,'music');if(intensity.tacticId==='compact'&&step%4===1)tone(root*.5,.14,'sine',.024,0,'music');if(intensity.tacticId==='assault'&&step%2===0)tone(root*2.25,.055,'square',.021,0,'music');if(intensity.tacticId==='beacon'&&step%4===3)tone(root*3,.18,'sine',.022,0,'music');if(intensity.pattern)tone(step%2?880:660,.035,'square',.024,0,'music');if(intensity.cutter&&step%3===0)tone(1220,.025,'square',.018,0,'music');if(intensity.enraged&&step%2===0)tone(74,.1,'sawtooth',.026,0,'music');step++;};
-  const startMusic=()=>{musicRequested=true;const ctx=ensure();if(!ctx||musicTimer||!musicEnabled)return;if(ctx.state==='suspended')ctx.resume?.();musicTick();musicTimer=setInterval(musicTick,320);};
-  const pause=()=>{clearInterval(musicTimer);musicTimer=0;context?.suspend?.();},resume=()=>{const ctx=ensure();ctx?.resume?.();if(musicRequested&&musicEnabled&&!musicTimer){musicTick();musicTimer=setInterval(musicTick,320);}},stopMusic=()=>{clearInterval(musicTimer);musicTimer=0;musicRequested=false;};
-  return{play,startMusic,stopMusic,setIntensity(value){intensity={...intensity,...value};},pause,resume,toggle(){musicEnabled=!musicEnabled;sfxEnabled=musicEnabled;if(!musicEnabled)pause();else resume();return musicEnabled;},toggleMusic(){musicEnabled=!musicEnabled;if(!musicEnabled){clearInterval(musicTimer);musicTimer=0;}else resume();return musicEnabled;},toggleSfx(){sfxEnabled=!sfxEnabled;return sfxEnabled;},isEnabled:()=>musicEnabled||sfxEnabled,isMusicEnabled:()=>musicEnabled,isSfxEnabled:()=>sfxEnabled};
+  const startMusic=()=>{musicRequested=true;const ctx=ensure();if(!ctx||!musicEnabled)return;if(ctx.state==='suspended')ctx.resume?.();prepareTrack();if(musicElement){playTrack();return;}if(!musicTimer){musicTick();musicTimer=setInterval(musicTick,320);}};
+  const pause=()=>{clearInterval(musicTimer);musicTimer=0;musicElement?.pause();context?.suspend?.();},resume=()=>{const ctx=ensure();ctx?.resume?.();if(musicRequested&&musicEnabled){if(musicElement)playTrack();else if(!musicTimer){musicTick();musicTimer=setInterval(musicTick,320);}}},stopMusic=()=>{clearInterval(musicTimer);musicTimer=0;musicRequested=false;musicElement?.pause();};
+  const diagnostics=()=>{let rms=0;if(musicAnalyser){const samples=new Float32Array(musicAnalyser.fftSize);musicAnalyser.getFloatTimeDomainData(samples);rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);}return{context:context?.state||'idle',time:musicElement?.currentTime||0,paused:musicElement?.paused??true,rms,error:musicError,enabled:musicEnabled,track,musicVolume,effectVolume};};
+  const setIntensity=value=>{
+    intensity={...intensity,...value};
+    const desired=['title','outpost','workshop','upgrade','gear','complete'].includes(intensity.phase)?'rest':intensity.act===4?'battle':'rescue';
+    if(desired===track)return;
+    track=desired;
+    // 노드는 재사용하고 곡만 교체한다. 꺼 둔 음악이 장면 전환으로 다시 켜지면 안 된다.
+    if(musicElement){musicElement.src=`assets/audio/afterlight-${track}-theme.wav`;if(musicEnabled&&musicRequested)playTrack();}
+  };
+  const setVolume=(bus,value)=>{
+    const volume=Math.max(0,Math.min(1,Number(value)||0));
+    if(bus==='music'){musicVolume=volume;if(musicBus)musicBus.gain.value=volume;if(musicElement&&!mediaConnected)musicElement.volume=volume*.65;}
+    if(bus==='sfx'){effectVolume=volume;if(sfxBus)sfxBus.gain.value=volume;}
+  };
+  return{play,startMusic,stopMusic,diagnostics,setIntensity,setVolume,pause,resume,toggle(){musicEnabled=!musicEnabled;sfxEnabled=musicEnabled;if(!musicEnabled)pause();else resume();return musicEnabled;},toggleMusic(){musicEnabled=!musicEnabled;if(!musicEnabled){clearInterval(musicTimer);musicTimer=0;musicElement?.pause();}else resume();return musicEnabled;},toggleSfx(){sfxEnabled=!sfxEnabled;return sfxEnabled;},isEnabled:()=>musicEnabled||sfxEnabled,isMusicEnabled:()=>musicEnabled,isSfxEnabled:()=>sfxEnabled};
 }
 
 return {createAudioManager};
+})();
+const {paintCharacter,paintWorld}=(()=>{
+// 작은 화면에서도 얼굴과 역할을 읽을 수 있도록 모든 오브젝트에 같은 외곽선·광원을 쓴다.
+function paintCharacter(ctx, kind, x, y, size, time = 0, moving = false) {
+  const enemy = ['chaser','spitter','dasher','cutter','boss'].includes(kind);
+  const boss = kind === 'boss';
+  ctx.save(); ctx.translate(x, y); ctx.scale(size / 60, size / 60);
+  const ellipse = (x,y,rx,ry,color) => {ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();ctx.stroke();};
+  const line = (points,color,width=3) => {ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();points.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();};
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.3;ctx.strokeStyle='#23363b';
+  ctx.save();ctx.strokeStyle='transparent';ellipse(0,4,19,6,'#152c3444');ctx.restore();
+  ctx.translate(0,moving?Math.sin(time*13)*2:Math.sin(time*2)*.6);
+  if(enemy){
+    const palette={chaser:'#9a74b0',spitter:'#739943',dasher:'#ec9860',cutter:'#cc6e92',boss:'#bd593c'};
+    const fill=palette[kind];
+    for(const side of [-1,1]) for(let leg=0;leg<3;leg++)line([[side*12,-14+leg*8],[side*(25+Math.sin(time*9+leg)*2),-18+leg*10],[side*27,-7+leg*9]],'#293842',3.5);
+    ctx.strokeStyle='#293842';ellipse(0,-10,boss?23:19,boss?25:19,fill);
+    ctx.save();ctx.strokeStyle='transparent';ellipse(-6,-19,7,9,'#ffffff27');ctx.restore();
+    line([[0,-31],[0,6]],'#293842',2);
+    if(boss||kind==='dasher'){line([[-13,-25],[-17,-42],[-7,-33]],'#ffe3a0',5);line([[13,-25],[17,-42],[7,-33]],'#ffe3a0',5);}
+    ctx.strokeStyle='#293842';ellipse(0,-1,14,11,'#384452');
+    for(const side of [-1,1]){ctx.strokeStyle='transparent';ellipse(side*6,-4,3,4,'#fff4c1');ellipse(side*6,-3,1.5,2.5,'#263640');}
+    if(kind==='spitter'){ctx.strokeStyle='#334b38';ellipse(0,4,6,5,'#c9e58b');}
+    if(kind==='cutter'){line([[-22,-15],[-30,-32],[-20,-25]],'#ffd3e0',4);line([[22,-15],[30,-32],[20,-25]],'#ffd3e0',4);}
+  }else{
+    const coat={pio:'#37aaa0',medic:'#e6e1bc',mechanic:'#e4a448',scout:'#83b070',nuri:'#de8495'}[kind]||'#72b8a8';
+    const stride=moving?Math.sin(time*13)*4:0;
+    line([[-7,-2],[-9,5+stride]],'#33434c',7);line([[7,-2],[9,5-stride]],'#33434c',7);
+    ctx.fillStyle=coat;ctx.beginPath();ctx.moveTo(-11,-25);ctx.quadraticCurveTo(-18,-7,-17,0);ctx.quadraticCurveTo(0,8,17,0);ctx.quadraticCurveTo(15,-12,11,-25);ctx.closePath();ctx.fill();ctx.stroke();
+    line([[-8,-22],[0,-10],[9,-22]],'#f8cf72',4);
+    ctx.strokeStyle='#263840';ellipse(0,-30,15,14,'#f4c89a');
+    ctx.fillStyle='#624437';ctx.beginPath();ctx.arc(0,-32,16,Math.PI,Math.PI*2);ctx.lineTo(13,-30);ctx.lineTo(4,-38);ctx.lineTo(-3,-29);ctx.lineTo(-11,-34);ctx.closePath();ctx.fill();ctx.stroke();
+    for(const side of [-1,1]){ctx.strokeStyle='transparent';ellipse(side*6,-29,2,2.8,'#263840');ellipse(side*10,-24,3,1.5,'#e99e85');}
+    line([[-2,-23],[0,-22],[3,-23]],'#754b3e',1.5);
+    if(kind==='medic'){ctx.fillStyle='#fff8df';ctx.fillRect(-14,-39,28,6);ctx.fillStyle='#df725e';ctx.fillRect(-2,-42,4,12);ctx.fillRect(-6,-38,12,4);}
+    if(kind==='mechanic'){line([[-13,-38],[13,-38]],'#573f31',5);ctx.strokeStyle='#573f31';ellipse(-7,-38,4,4,'#99dedb');ellipse(7,-38,4,4,'#99dedb');}
+    if(kind==='scout'){ctx.fillStyle='#507b51';ctx.beginPath();ctx.moveTo(-19,-38);ctx.lineTo(4,-53);ctx.lineTo(19,-36);ctx.closePath();ctx.fill();ctx.stroke();}
+    if(kind==='nuri'){ctx.fillStyle='#ffd178';ctx.beginPath();ctx.moveTo(10,-38);ctx.lineTo(19,-44);ctx.lineTo(19,-31);ctx.closePath();ctx.fill();ctx.stroke();}
+    if(kind==='pio'){
+      line([[20,3],[20,-39]],'#775d42',4);
+      ctx.shadowColor='#ffe59b';ctx.shadowBlur=15;ctx.fillStyle='#ffe2a0';ctx.strokeStyle='#9e693c';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(12,-37,16,20,4);ctx.fill();ctx.stroke();
+      line([[17,-31],[23,-31]],'#fffbe0',3);
+    }
+  }
+  ctx.restore();
+}
+
+function paintWorld(ctx, width, height, state, time) {
+  const act=state.act||1;
+  const colors=[null,['#244b50','#386b63','#70907a'],['#25495b','#37677b','#87a5a0'],['#594437','#856449','#b19a72'],['#313b57','#565f78','#a5a6aa']][act]||['#244b50','#386b63','#70907a'];
+  ctx.fillStyle=colors[0];ctx.fillRect(0,0,width,height);
+  ctx.strokeStyle='#172f3644';ctx.lineWidth=2;
+  // 길·나무·건물 배치가 막마다 바뀌어 목표 전환이 공간 변화로 이어진다.
+  ctx.fillStyle=colors[1];ctx.beginPath();ctx.moveTo(width*.34,height);ctx.bezierCurveTo(width*.16,height*.6,width*.66,height*.35,width*.35,0);ctx.lineTo(width*.67,0);ctx.bezierCurveTo(width*.9,height*.4,width*.32,height*.66,width*.7,height);ctx.closePath();ctx.fill();
+  if(act===2){ctx.fillStyle='#76a1ac55';ctx.fillRect(0,height*.34,width,height*.17);ctx.fillStyle='#c2a173';for(let i=0;i<7;i++)ctx.fillRect(width*.42+i*width*.035,height*.3,width*.028,height*.25);}
+  for(let i=0;i<60;i++){
+    const x=((i*137+33)%997)/997*width,y=((i*179+13)%991)/991*height;
+    ctx.fillStyle=i%3?`${colors[2]}35`:'#d9c7a355';ctx.beginPath();ctx.ellipse(x,y,3+i%4,1.5+i%2,0,0,Math.PI*2);ctx.fill();
+  }
+  if(act===4){
+    ctx.fillStyle='#747e85';ctx.strokeStyle='#273644';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(width*.5,height*.48,width*.39,height*.35,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.strokeStyle='#c0c5b866';ctx.lineWidth=2;for(let r=0;r<3;r++){ctx.beginPath();ctx.ellipse(width*.5,height*.48,width*(.18+r*.08),height*(.16+r*.07),0,0,Math.PI*2);ctx.stroke();}
+  } else for(let side=0;side<2;side++) for(let row=0;row<6;row++){
+    const x=width*(side?.9:.09)+(row%2?8:-6),y=height*(.16+row*.145);
+    ctx.fillStyle='#142e3544';ctx.beginPath();ctx.ellipse(x,y+15,27,12,0,0,7);ctx.fill();
+    if(act===3){
+      ctx.fillStyle='#dfbe86';ctx.strokeStyle='#503b36';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(x-22,y-26,44,40,4);ctx.fill();ctx.stroke();
+      ctx.fillStyle=row%2?'#b76a50':'#719e95';ctx.beginPath();ctx.moveTo(x-29,y-24);ctx.lineTo(x,y-49);ctx.lineTo(x+29,y-24);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#ffe49e';ctx.fillRect(x-6,y-15,12,17);
+    }else{
+      ctx.fillStyle='#926c47';ctx.fillRect(x-4,y-12,8,28);
+      for(let crown=0;crown<3;crown++){ctx.fillStyle=['#3c8171','#509a78','#75ac7e'][crown];ctx.strokeStyle='#254f4d';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x+(crown-1)*10,y-12-crown%2*13,19,23,0,0,7);ctx.fill();ctx.stroke();}
+      ctx.fillStyle='#efb75d';for(let fruit=0;fruit<3;fruit++){ctx.beginPath();ctx.arc(x-10+fruit*10,y-17+(fruit%2)*9,3,0,7);ctx.fill();}
+    }
+  }
+  const vignette=ctx.createRadialGradient(width*.5,height*.52,width*.1,width*.5,height*.5,height*.75);vignette.addColorStop(0,'#07192c00');vignette.addColorStop(1,'#07192c85');ctx.fillStyle=vignette;ctx.fillRect(0,0,width,height);
+  for(let i=0;i<14;i++){ctx.fillStyle=i%2?'#ffe8a099':'#b4f7df88';ctx.beginPath();ctx.arc((i*71+Math.sin(time+i)*8)%width,(i*97-time*8+height*10)%height,1.5,0,7);ctx.fill();}
+}
+
+return {paintCharacter,paintWorld};
 })();
 
 const SAVE_KEY = 'afterlight-caravan-v2';
@@ -1372,6 +1688,7 @@ let pointerMoved = false;
 let moveTarget = null;
 let guideOpen = false;
 let overlaySignature = '';
+let shownAct = 0, chapterUntil = 0;
 const persist = () => storage.set(saveProfile(state, Date.now()));
 const icon = name => `<span class="game-icon icon-${name}" aria-hidden="true"><i></i></span>`;
 const upgradeIcon = id => ({
@@ -1395,16 +1712,19 @@ app.innerHTML = `
       <canvas id="game-canvas" aria-label="구조 전투 지역"></canvas>
       <div class="condition-chip" id="condition-chip"></div>
       <div class="objective" id="objective"></div>
-      <div class="coach" id="coach"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt=""><small id="coach-line"></small></div>
+      <div class="coach" id="coach"><span class="coach-lantern" aria-hidden="true">✦</span><small id="coach-line"></small></div>
       <div class="combat-hud"><span>구조 <b id="carried">0</b></span><span>LV.<b id="level">1</b></span><span>점수 <b id="score">0</b></span><strong id="combo"></strong><i id="materials" hidden>0</i><i id="formation" hidden>0</i></div>
       <button class="dash-button" id="dash-button" aria-label="이동 방향으로 대시">${icon('dash')}<b id="dash-label">대시</b><span id="dash-cooldown">READY</span></button>
+      <button id="burst-button" class="burst-button" aria-label="등불 폭발"><span>✦</span><b id="burst-name">등불 폭발</b><small id="burst-charge">충전 60%</small><i id="burst-meter"></i></button>
+      <div id="chapter-banner" class="chapter-banner"></div>
+      <div id="build-status" class="build-status"></div>
       <div class="toast" id="toast"></div><aside class="field-guide" id="field-guide" aria-label="게임 방법"></aside>
       <div class="overlay" id="overlay"></div><div class="joystick" id="joystick"><i></i></div>
     </section>
-    <footer><div class="xp" aria-label="성장 게이지"><b id="xp-bar"></b></div><div class="legend">
+    <footer><button id="growth-button" class="growth-button" aria-label="성장 상태와 능력 선택" disabled>빛 조각을 모으면 능력을 고를 수 있어요</button><div class="xp" aria-label="성장 게이지"><b id="xp-bar"></b></div><div class="legend">
       <span><i class="person-mark"></i> 주민</span><span><i class="safe-mark"></i> 안전지대</span>
       <button id="guide" class="text-control" aria-label="도움말 열기" aria-pressed="false">?</button>
-      <button id="music" aria-label="배경음악 켜기 또는 끄기" aria-pressed="true">♫</button>
+      <button id="music" aria-label="배경음악 켜기 또는 끄기" aria-pressed="true">음악 재생</button>
       <button id="sfx" aria-label="효과음 켜기 또는 끄기" aria-pressed="true">SFX</button>
     </div></footer>
   </section>`;
@@ -1415,41 +1735,9 @@ const overlay = document.querySelector('#overlay');
 const toast = document.querySelector('#toast');
 const joystick = document.querySelector('#joystick');
 const fieldGuide = document.querySelector('#field-guide');
-const stageArt = new Image();
-stageArt.src = 'assets/art/afterlight/ember-orchard-stage-v2.png';
-const characterAtlas = new Image();
-const cleanAtlas = document.createElement('canvas');
-let atlasReady = false;
-characterAtlas.src = 'assets/art/afterlight/character-atlas-v1.png';
-characterAtlas.addEventListener('load', () => {
-  cleanAtlas.width = characterAtlas.naturalWidth;
-  cleanAtlas.height = characterAtlas.naturalHeight;
-  const atlasContext = cleanAtlas.getContext('2d', { willReadFrequently: true });
-  atlasContext.drawImage(characterAtlas, 0, 0);
-  const pixels = atlasContext.getImageData(0, 0, cleanAtlas.width, cleanAtlas.height);
-  // 생성 시 포함된 밝은 체크무늬만 투명하게 바꿔 게임 화면에 자연스럽게 합성한다.
-  for (let index = 0; index < pixels.data.length; index += 4) {
-    const red = pixels.data[index], green = pixels.data[index + 1], blue = pixels.data[index + 2];
-    if (red > 214 && green > 214 && blue > 214 && Math.max(red, green, blue) - Math.min(red, green, blue) < 13) pixels.data[index + 3] = 0;
-  }
-  atlasContext.putImageData(pixels, 0, 0);
-  atlasReady = true;
-});
-
-const spriteCells = {
-  pio: [0, 55, 313, 565], medic: [313, 55, 313, 565], mechanic: [627, 55, 313, 565], scout: [940, 55, 314, 565],
-  chaser: [0, 640, 313, 520], spitter: [313, 640, 313, 520], dasher: [627, 640, 313, 520], boss: [940, 640, 314, 520], cutter: [0, 640, 313, 520]
-};
-
 function drawSprite(name, x, y, height, flip = false) {
-  if (!atlasReady || !spriteCells[name]) return false;
-  const [sx, sy, sw, sh] = spriteCells[name];
-  const width = height * sw / sh;
-  ctx.save();
-  ctx.translate(x, y);
-  if (flip) ctx.scale(-1, 1);
-  ctx.drawImage(cleanAtlas, sx, sy, sw, sh, -width / 2, -height * 0.88, width, height);
-  ctx.restore();
+  paintCharacter(ctx, name, x, y - height * .18, height * .8, state.runMs / 1000,
+    name === 'pio' ? Math.hypot(state.move.x,state.move.y) > .1 : state.phase === 'playing');
   return true;
 }
 
@@ -1464,6 +1752,7 @@ resize();
 addEventListener('resize', resize);
 
 function getOverlaySignature() {
+  if(state.phase==='outpost')return `outpost:${state.profile.materials}:${JSON.stringify(state.profile.training)}:${state.profile.selectedContract}`;
   if (state.phase === 'playing') return 'playing';
   if (state.phase === 'tactic') return `tactic:${state.conditionId}:${state.banked}`;
   if (state.phase === 'route') return `route:${state.banked}:${state.player.hp}`;
@@ -1479,6 +1768,16 @@ function renderOverlay() {
   if (signature === overlaySignature) return;
   overlaySignature = signature;
   if (state.phase === 'playing') { overlay.innerHTML = ''; return; }
+  if(state.phase==='outpost'){
+    overlay.innerHTML=`<div class="panel outpost-panel"><em>다음 출동 준비 · 부품 ${state.profile.materials}개</em><h2>구조 본부</h2><div class="base-actions"><button class="primary" data-action="start">준비하고 출동</button><button class="primary secondary" data-action="title">로비</button></div>
+    <h3>영구 강화 · 출동이 끝나도 유지</h3><div class="training-grid">${TRAINING.map(item=>{const level=state.profile.training[item.id],cost=trainingCost(level);return `<button class="choice" data-training="${item.id}" ${level>=3||state.profile.materials<cost?'disabled':''}>${icon(item.icon)}<b>${item.name} ${level}/3</b><span>${item.detail}</span><small>${level>=3?'최대 강화':`부품 ${cost}개 · ${level} → ${level+1}단계`}</small></button>`;}).join('')}</div>
+    <h3>추가 목표 · 달성하고 클리어하면 부품 +5</h3><p>선택하지 않아도 출동할 수 있어요.</p><div class="contract-list"><button data-contract="none" aria-pressed="${!state.profile.selectedContract}">추가 목표 없이 출동</button>${CONTRACTS.map(item=>`<button data-contract="${item.id}" aria-pressed="${state.profile.selectedContract===item.id}"><b>${item.name}${state.profile.completedContracts.includes(item.id)?' ✓':''}</b><span>${item.detail}</span></button>`).join('')}</div></div>`;
+    return;
+  }
+  if (state.phase === 'workshop') {
+    overlay.innerHTML = `<div class="panel workshop-panel"><em>구조 작전 3개 완료</em><h2>등불을 개조하세요</h2><p>정비공이 모은 부품으로 개조해 줄 거예요.<br>하나를 고르면 체력과 등불이 가득 찹니다.</p><div class="choices">${BURST_MODS.map(item=>`<button class="choice" data-mod="${item.id}">${icon(item.icon)}<b>${item.name}</b><span>${item.detail}</span><small>${item.result}</small></button>`).join('')}</div><p>다음: 불타는 마을에서 가족 구출</p></div>`;
+    return;
+  }
   if (state.phase === 'tactic') {
     const condition = RUN_CONDITIONS.find(item => item.id === state.conditionId);
     overlay.innerHTML = `<div class="panel tactic-panel"><em>${condition.name}</em><h2>강화 효과 선택</h2><div class="choices tactic-choices">
@@ -1495,16 +1794,20 @@ function renderOverlay() {
   if (state.phase === 'upgrade') {
     const cards = state.pendingChoices.map(id => UPGRADES.find(item => item.id === id)).map(item => `
       <button class="choice" data-upgrade="${item.id}">${icon(upgradeIcon(item.id))}<b>${item.name}</b>
-      <span>${item.detail}</span><small>${item.counter} · ${item.result}</small></button>`).join('');
-    overlay.innerHTML = `<div class="panel upgrade-panel"><em>LEVEL UP!</em><h2>능력 선택</h2><div class="choices">${cards}</div></div>`;
+      <span>${item.detail}</span><strong class="upgrade-delta">${upgradeComparison(state,item.id).join(' → ')}</strong><small>${item.counter}</small></button>`).join('');
+    overlay.innerHTML = `<div class="panel upgrade-panel"><em>${state.upgradeReason==='mission'?'작전 성공 보상':'경험치가 모여 레벨 업!'}</em><h2>능력 선택</h2><p>레벨업 보상으로 능력 하나를 강화하세요.<br>선택한 능력은 이번 출동 동안 유지됩니다.</p><div class="choices">${cards}</div></div>`;
     return;
   }
   if (state.phase === 'gear') {
-    overlay.innerHTML = `<div class="panel rescue-panel"><em>NEW GEAR</em>
-      <div class="ending-scene"><div class="nuri-figure">누리</div><div class="lit-orchard">불이 켜진 과수원</div></div>
+    overlay.innerHTML = `<div class="panel rescue-panel"><em>구조 성공</em>
+      <div class="ending-scene"><canvas id="ending-art" width="600" height="210" aria-label="피오와 누리가 다시 만난 과수원"></canvas></div>
       <h2>누리 구출 완료!</h2><p>${STORY.emberClear.text}</p>
       <h3>장비 하나를 선택하세요</h3><div class="choices gear-choices">
       ${GEARS.map(item => `<button class="choice" data-gear="${item.id}">${icon(upgradeIcon(item.id))}<b>${item.name}</b><span>${item.detail}</span><small>${item.counter}</small></button>`).join('')}</div></div>`;
+    const ending=document.querySelector('#ending-art').getContext('2d');
+    paintWorld(ending,600,210,{act:1},0);paintCharacter(ending,'pio',255,185,155);paintCharacter(ending,'nuri',375,188,108);
+    ending.fillStyle='#fff2c9';ending.font='800 20px Afterlight';ending.textAlign='center';ending.fillText('이제 함께 돌아가자!',300,35);
+    toast.className='toast';
     return;
   }
   if (state.phase === 'gameover') {
@@ -1517,18 +1820,24 @@ function renderOverlay() {
     return;
   }
   if (state.phase === 'complete') {
-    overlay.innerHTML = `<div class="panel clear-panel"><em>STAGE CLEAR</em><div class="clear-stars">★ ★ ★</div><h2>불씨 과수원</h2>
+    const contract=contractProgress(state),stars=1+(contract?.complete?1:0)+(state.runMs<=240000?1:0);
+    overlay.innerHTML = `<div class="panel clear-panel"><em>STAGE CLEAR</em><div class="clear-stars">${'★ '.repeat(stars)}${'☆ '.repeat(3-stars)}</div><h2>불씨 과수원</h2>
       <div class="clear-grid"><span><b>${state.score.toLocaleString()}</b><small>점수</small></span><span><b>${state.banked}</b><small>구조</small></span><span><b>${Math.ceil(state.runMs / 1000)}초</b><small>시간</small></span></div>
-      <p>${STORY.ending.text}</p><button class="primary" data-action="replay">다시 도전</button><button class="primary secondary" data-action="title">로비</button></div>`;
+      <p>클리어 ★ · 추가 목표 ${contract?.complete?'★':'☆'} · 4분 이내 ${state.runMs<=240000?'★':'☆'}</p><div class="run-recap"><b>이번 출동에서 얻은 부품 ${state.earnedMaterials??0}개</b><span>${contract?`${contract.name} ${Math.min(contract.value,contract.target)}/${contract.target} · ${state.contractReward?'보상 +5 획득':'미달성'}`:'추가 목표 없이 구조 완료'}</span><span>능력 ${state.upgrades.length}회 강화 · ${BURST_MODS.find(item=>item.id===state.burstMod)?.name||'기본 등불'}</span></div>
+      <button class="primary" data-action="base">부품으로 다음 출동 준비</button><button class="primary secondary" data-action="replay">다시 도전</button><button class="guide-link" data-action="title">로비</button></div>`;
     return;
   }
   const returning = state.profile.tutorialComplete;
-  overlay.innerHTML = `<div class="panel title-panel"><div class="title-art"><img src="assets/art/afterlight/pio-rescuer-portrait.png" alt="피오"><span><em>AFTERLIGHT</em><h1>새벽빛<br>구조대</h1></span></div>
+  overlay.innerHTML = `<div class="panel title-panel"><div class="title-art"><canvas id="title-illustration" width="700" height="400" aria-label="등불을 든 피오와 구조대"></canvas><span><em>AFTERLIGHT · 0.10</em><h1>새벽빛<br>구조대</h1></span></div>
     <div class="mission-card"><span><small>STAGE 1-1</small><b>불씨 과수원</b><em>누리를 구출하세요</em></span><strong>최고 ${state.profile.bestBanked}/12</strong></div>
-    <p class="dialogue">“${STORY.intro.text}”<small>주민과 연결된 빛줄기로 적을 쓸어내세요.</small></p>
+    <p class="dialogue">“${STORY.intro.text}”<small>구조하고, 충전하고, 몰려오는 적을 한 번에!</small></p>
+    <div class="new-promise"><span>① 초소 확보</span><span>② 등불 개조</span><span>③ 누리 구출</span></div>
     <button class="primary start-button" data-action="${returning ? 'start' : 'learn'}">출동</button>
+    <button class="guide-link" data-action="base">구조 본부 · 영구 강화와 추가 목표</button>
     ${returning ? '<button class="guide-link" data-action="learn">훈련 다시 보기</button>' : ''}
     <button class="guide-link" data-action="guide">게임 방법</button></div>`;
+  const title = document.querySelector('#title-illustration');
+  if(title){const brush=title.getContext('2d');paintWorld(brush,700,400,{act:1},0);paintCharacter(brush,'medic',395,340,100);paintCharacter(brush,'scout',590,330,110);paintCharacter(brush,'pio',505,340,200);}
 }
 
 overlay.addEventListener('click', event => {
@@ -1536,6 +1845,9 @@ overlay.addEventListener('click', event => {
   if (!target || target.disabled) return;
   audio.resume();
   if (target.dataset.upgrade) state = chooseUpgrade(state, target.dataset.upgrade);
+  else if(target.dataset.training){state=buyTraining(state,target.dataset.training);persist();}
+  else if(target.dataset.contract){state=selectContract(state,target.dataset.contract);persist();}
+  else if (target.dataset.mod) state = chooseBurstMod(state, target.dataset.mod);
   else if (target.dataset.tactic) state = chooseTactic(state, target.dataset.tactic);
   else if (target.dataset.route) state = chooseRoute(state, target.dataset.route);
   else if (target.dataset.gear) { state = chooseGear(state, target.dataset.gear); persist(); }
@@ -1544,8 +1856,10 @@ overlay.addEventListener('click', event => {
   else if (target.dataset.action === 'retry') state = startRun(state, 0, { guide: true });
   else if (target.dataset.action === 'replay') state = startRun(state, 0, { guide: false });
   else if (target.dataset.action === 'title') state = { ...state, phase: 'title' };
+  else if (target.dataset.action === 'base') state=enterOutpost(state);
   else if (target.dataset.action === 'guide') { guideOpen = true; renderGuide(); }
-  eventCursor = state.events.length;
+  if(['start','learn','retry','replay'].includes(target.dataset.action))eventCursor=0;
+  handleEvents();
   if (state.phase === 'playing') audio.startMusic(state.zoneIndex);
   overlaySignature = '';
   renderOverlay();
@@ -1562,15 +1876,24 @@ function renderGuide() {
     <span>${icon('boss')}<b>누리 구출</b><small>불꽃 기둥을 끄고 보스를 처치하세요.</small></span></div>
     <div class="plain-guide"><span><b>자동 공격</b><small>가장 가까운 적을 자동으로 공격합니다.</small></span>
     <span><b>빛줄기 대시</b><small>주민 사이의 빛줄기가 닿은 적을 모두 공격합니다.</small></span>
-    <span><b>빛 조각</b><small>모으면 레벨이 오르고 새 능력을 고릅니다.</small></span>
+    <span><b>등불 폭발</b><small>구조와 처치로 충전하세요. 100%에서 누르면 적과 불길을 밀어냅니다.</small></span>
+    <span><b>보급 상자</b><small>회복과 폭발 강화 중 한 곳만 챙길 수 있어요. 원하는 상자에 다가가세요.</small></span>
+    <span><b>구조 작전</b><small>초소를 지키고, 파란 자재 3개로 다리를 수리한 뒤 움직이는 수레를 호위하세요. 3개 작전을 마치면 등불을 개조합니다.</small></span>
+    <span><b>빛 조각</b><small>빛 조각을 줍거나 주민을 대피시키면 경험치를 얻습니다. 모이면 새 능력을 고릅니다.</small></span>
+    <span><b>레벨업의 효과</b><small>레벨 숫자만으로 강해지지는 않아요. 모은 경험치로 능력을 선택하세요. 후반에는 아래의 능력 선택 버튼으로 강화합니다.</small></span>
     <span><b>붉은 경고</b><small>경고선이 보이면 옆으로 피하세요.</small></span></div>
+    <section class="ability-list"><h3>이번 출동에서 고른 능력</h3>${UPGRADES.filter(item=>state.upgrades.includes(item.id)).map(item=>`<p>${item.name} ${state.upgrades.filter(id=>id===item.id).length}단계 · ${item.detail}</p>`).join('')||'<p>아직 고른 능력이 없어요.</p>'}</section>
+    <div class="sound-levels"><label>배경음 크기 <input aria-label="배경음 크기" data-volume="music" type="range" min="0" max="100" value="${audio.diagnostics().musicVolume*100}"></label><label>효과음 크기 <input aria-label="효과음 크기" data-volume="sfx" type="range" min="0" max="100" value="${audio.diagnostics().effectVolume*100}"></label></div>
     <button class="primary guide-close">확인</button>` : '';
 }
 
 document.querySelector('#guide').addEventListener('click', () => { guideOpen = !guideOpen; renderGuide(); });
 fieldGuide.addEventListener('click', event => { if (event.target.closest('.guide-close')) { guideOpen = false; renderGuide(); } });
+fieldGuide.addEventListener('input',event=>{if(event.target.dataset.volume)audio.setVolume(event.target.dataset.volume,Number(event.target.value)/100);});
 renderGuide();
 document.querySelector('#music').addEventListener('click', event => {
+  const status = audio.diagnostics();
+  if(status.enabled && (status.paused || status.error)){audio.resume();audio.startMusic();updateHud();return;}
   const on = audio.toggleMusic(); event.currentTarget.textContent = on ? '♫' : '×';
   event.currentTarget.setAttribute('aria-pressed', String(on)); if (on) audio.startMusic(state.zoneIndex);
 });
@@ -1578,6 +1901,8 @@ document.querySelector('#sfx').addEventListener('click', event => {
   const on = audio.toggleSfx(); event.currentTarget.textContent = on ? 'SFX' : '×'; event.currentTarget.setAttribute('aria-pressed', String(on));
 });
 document.querySelector('#dash-button').addEventListener('click', () => { audio.resume(); state = activateDash(state); handleEvents(); updateHud(); });
+document.querySelector('#burst-button').addEventListener('click', () => { audio.resume(); state = activateBurst(state); handleEvents(); updateHud(); });
+document.querySelector('#growth-button').addEventListener('click',()=>{state=requestUpgrade(state);handleEvents();updateHud();});
 
 const pointerPosition = event => {
   const rect = canvas.getBoundingClientRect();
@@ -1610,6 +1935,7 @@ canvas.addEventListener('pointercancel', release);
 const keys = new Set();
 addEventListener('keydown', event => {
   if (event.code === 'Space' && state.phase === 'playing') { event.preventDefault(); state = activateDash(state); handleEvents(); updateHud(); return; }
+  if (event.code === 'KeyE' && state.phase === 'playing') { state = activateBurst(state); handleEvents(); updateHud(); return; }
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(event.key)) return;
   moveTarget = null; keys.add(event.key);
   const x = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
@@ -1619,12 +1945,24 @@ addEventListener('keydown', event => {
 addEventListener('keyup', event => { keys.delete(event.key); if (!keys.size) state = stopMove(state); });
 
 function showToast(text, type = '') {
+  if(['gear','complete','gameover'].includes(state.phase))return;
   toast.textContent = text; toast.className = `toast show ${type}`; clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => { toast.className = 'toast'; }, 1300);
 }
 function handleEvents() {
   for (const event of state.events.slice(eventCursor)) {
     audio.play(event.type);
+    if(event.type==='burst_ambush')showToast('적들이 몰려와요! 등불 폭발로 길을 여세요','danger');
+    if(event.type==='upgrade_ready')showToast('능력 선택 준비 완료! 아래 버튼을 눌러 강화하세요.','power');
+    if(event.type==='upgrade_chosen')showToast(`${UPGRADES.find(item=>item.id===event.id)?.name} 강화!`,'power');
+    if(event.type==='contract_completed')showToast('추가 목표 달성! 클리어하면 부품 +5','good');
+    if(event.type==='relay_wave')showToast(`${event.name} 습격 ${event.wave}/3 · 적을 물리치세요`,'danger');
+    if(event.type==='relay_completed')showToast('작전 성공! 체력 +2 · 등불 충전 완료','good');
+    if(event.type==='burst_modified')showToast(`${BURST_MODS.find(item=>item.id===event.id).name} 장착!`,'power');
+    if(event.type==='captain_defeated')showToast('길이 열렸어요! 폭발 강화 · 등불 충전 완료','power');
+    if (event.type === 'lantern_burst') showToast(`등불 폭발! 불길 ${event.extinguished}곳 제거`, 'power');
+    if (event.type === 'supply_arrived') showToast('보급은 하나만! 회복 또는 폭발 강화를 챙기세요', 'good');
+    if (event.type === 'supply_claimed') showToast(event.recovery ? '체력 +4 · 잠시 무적!' : event.power?'폭발 강화! 범위 증가 · 충전 +35':'등불 충전 +35', 'power');
     if (event.type === 'run_started') showToast(`지역 효과: ${RUN_CONDITIONS.find(item => item.id === event.conditionId)?.name}`, 'power');
     if (event.type === 'signal_collected') showToast(`주민 ${event.count}명 합류!`, 'good');
     if (event.type === 'resident_role_triggered') showToast(`${event.role} 합류! ${event.effect === 'medic' ? 'HP +2' : event.effect === 'mechanic' ? '대시 충전' : '경고 시간 증가'}`, 'good');
@@ -1656,7 +1994,19 @@ function handleEvents() {
 }
 
 function updateHud() {
+  // 전투 직전의 경고가 구조 성공 화면 위에 남지 않도록 종료 상태에서 지운다.
+  toast.hidden = state.phase !== 'playing';
+  if (['gear', 'complete', 'gameover'].includes(state.phase)) toast.className = 'toast';
   const snapshot = getSnapshot(state), objective = snapshot.objective, dash = document.querySelector('#dash-button');
+  const burst = document.querySelector('#burst-button');
+  burst.hidden = state.phase !== 'playing'; burst.disabled = state.lanternCharge < 100;
+  burst.classList.toggle('ready',state.lanternCharge >= 100);
+  document.querySelector('#burst-charge').textContent = state.lanternCharge >= 100 ? '눌러서 터뜨리세요!' : `충전 ${Math.floor(state.lanternCharge)}%`;
+  document.querySelector('#burst-name').textContent = state.burstMod ? BURST_MODS.find(item=>item.id===state.burstMod).name : state.burstPower ? `등불 폭발 +${state.burstPower}` : '등불 폭발';
+  document.querySelector('#burst-meter').style.width = `${state.lanternCharge}%`;
+  const music = audio.diagnostics();
+  document.querySelector('#music').textContent = !music.enabled ? '음악 꺼짐' : music.error ? '음악 재시도' : music.paused ? '음악 재생' : '♫ 음악 켜짐';
+  document.querySelector('#music').title = music.error || '배경음악 켜기 또는 끄기';
   const boss = state.enemies.some(enemy => enemy.type === 'boss'), cutter = state.enemies.some(enemy => enemy.type === 'cutter');
   const condition = snapshot.condition || RUN_CONDITIONS[0];
   const pattern = state.activePattern && THREAT_PATTERNS.find(item => item.id === state.activePattern.id);
@@ -1672,11 +2022,23 @@ function updateHud() {
   document.querySelector('#score').textContent = state.score.toLocaleString();
   document.querySelector('#combo').textContent = state.combo > 1 ? `${state.combo} COMBO!` : '';
   document.querySelector('#xp-bar').style.width = `${Math.min(100, state.xp / state.nextXp * 100)}%`;
+  const growth=document.querySelector('#growth-button'),contract=contractProgress(state);
+  growth.disabled=state.phase!=='playing'||!state.readyUpgrades;
+  growth.textContent=state.readyUpgrades?`능력 선택 ${state.readyUpgrades}개 · 눌러서 강화`:`경험치 ${state.xp}/${state.nextXp} → 능력 선택${contract?` · 추가 목표 ${Math.min(contract.value,contract.target)}/${contract.target}`:''}`;
+  if(['title','outpost'].includes(state.phase))growth.textContent='출동 중 능력은 매번 새로 선택 · 본부 강화는 영구 유지';
+  const build=document.querySelector('#build-status');build.hidden=state.phase!=='playing'||!state.lastUpgrade;
+  build.textContent=state.lastUpgrade?`최근 강화 · ${UPGRADES.find(item=>item.id===state.lastUpgrade)?.name} ${state.upgrades.filter(id=>id===state.lastUpgrade).length}단계`:'';
   const seconds = Math.ceil(snapshot.timeRemainingMs / 1000);
   document.querySelector('#timer').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   document.querySelector('#objective').innerHTML = `<b>${objective.title}</b><span>${objective.detail}</span>`;
   const coach = document.querySelector('#coach'); coach.classList.toggle('show', Boolean(objective.tutorial) && state.phase === 'playing' && state.act < 4);
   document.querySelector('#coach-line').textContent = objective.tutorial?.line || '';
+  if(state.lanternCharge>=100 && !state.burstsUsed && state.phase==='playing'){
+    coach.classList.add('show');document.querySelector('#coach-line').textContent='등불이 가득 찼어요! 왼쪽 아래 폭발 버튼을 눌러 보세요.';
+  }
+  const banner=document.querySelector('#chapter-banner');
+  if(state.phase==='playing' && shownAct!==state.act){shownAct=state.act;chapterUntil=performance.now()+2300;banner.innerHTML=`<small>${state.act} / 4</small><b>${['','과수원의 불빛','강 건너 갈림길','불타는 마을','마지막 구조'][state.act]}</b><span>${['','주민을 구하고 등불을 충전하세요','보급을 챙기며 길을 뚫으세요','고립된 가족이 기다리고 있어요','불꽃 기둥을 끄고 누리를 구하세요'][state.act]}</span>`;}
+  banner.classList.toggle('show',state.phase==='playing' && performance.now()<chapterUntil);
   document.querySelectorAll('.act-track span').forEach(item => {
     const act = Number(item.dataset.act); item.classList.toggle('active', act === state.act); item.classList.toggle('done', act < state.act);
   });
@@ -1684,7 +2046,7 @@ function updateHud() {
   dash.disabled = !snapshot.dashReady || state.phase !== 'playing';
   document.querySelector('#dash-cooldown').textContent = snapshot.dashReady ? 'READY' : `${Math.ceil(state.dashCooldownMs / 1000)}초`;
   document.querySelector('#dash-label').textContent = state.carried ? '빛줄기 대시' : '대시';
-  audio.setIntensity({ act: state.act, formationTier: snapshot.formationTier, boss, enraged: state.bossEnraged, cutter, conditionId: state.conditionId, tacticId: state.tacticId, pattern: Boolean(state.activePattern) });
+  audio.setIntensity({ phase:state.phase, act: state.act, formationTier: snapshot.formationTier, boss, enraged: state.bossEnraged, cutter, conditionId: state.conditionId, tacticId: state.tacticId, pattern: Boolean(state.activePattern) });
   renderOverlay();
 }
 
@@ -1702,17 +2064,13 @@ function drawPerson(x, y, scale, color, label = '', glow = false) {
   ctx.restore();
 }
 function drawEnvironment(width, height, time) {
-  if (stageArt.complete) ctx.drawImage(stageArt, 0, 0, width, height);
-  else { const gradient = ctx.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, '#0b1b29'); gradient.addColorStop(1, '#183b3a'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, width, height); }
-  ctx.fillStyle = state.act >= 4 ? '#2b130f42' : '#03101c72'; ctx.fillRect(0, 0, width, height);
+  paintWorld(ctx, width, height, state, time);
   for (const lane of [{ x: width * 0.24, lit: state.world.leftLit || state.act >= 3, color: '#8ff0d0' }, { x: width * 0.76, lit: state.world.rightLit || state.act >= 3, color: '#ffb56f' }]) {
-    ctx.save(); ctx.globalAlpha = lane.lit ? 0.82 : 0.18; ctx.strokeStyle = lane.color; ctx.lineWidth = lane.lit ? 9 : 4; ctx.setLineDash(lane.lit ? [] : [8, 10]);
+    ctx.save(); ctx.globalAlpha = lane.lit ? 0.24 : 0.06; ctx.strokeStyle = lane.color; ctx.lineWidth = lane.lit ? 5 : 2; ctx.setLineDash(lane.lit ? [] : [8, 10]);
     ctx.beginPath(); ctx.moveTo(width * 0.5, height * 0.55); ctx.quadraticCurveTo(lane.x, height * 0.48, lane.x, height * 0.12); ctx.stroke();
     for (let index = 0; index < 4; index++) circle(lane.x + Math.sin(index) * 14, height * (0.24 + index * 0.13), lane.lit ? 5 : 3, lane.lit ? '#fff2a5' : '#5e5141');
     ctx.restore();
   }
-  if (state.world.gateOpen) { ctx.fillStyle = '#79e8c933'; ctx.fillRect(width * 0.1, height * 0.08, width * 0.8, 8); ctx.fillStyle = '#d8fff1'; ctx.font = '800 10px Afterlight'; ctx.textAlign = 'center'; ctx.fillText('과수원 대문 개방 · 가족 구조 구역', width * 0.5, height * 0.105); }
-  else if (state.act === 2) { ctx.fillStyle = '#ffcf7a'; ctx.font = '800 10px Afterlight'; ctx.textAlign = 'center'; ctx.fillText('주민을 구하면 위쪽 대문이 열립니다', width * 0.5, height * 0.105); }
   if (state.world.dawn > 0) { const dawn = ctx.createLinearGradient(0, 0, 0, height * 0.75); dawn.addColorStop(0, `rgba(255,191,105,${0.42 * state.world.dawn})`); dawn.addColorStop(1, 'rgba(255,191,105,0)'); ctx.fillStyle = dawn; ctx.fillRect(0, 0, width, height); }
   for (let index = 0; index < 12; index++) { const x = (index * 97 + time * 11) % width, y = (index * 61 + time * 4) % height; ctx.globalAlpha = 0.3 + (index % 3) * 0.15; circle(x, y, 1.5 + index % 2, index % 2 ? '#ffb45d' : '#e5fff4'); }
   ctx.globalAlpha = 1;
@@ -1741,6 +2099,27 @@ function draw() {
   const rect = canvas.getBoundingClientRect(), width = rect.width, height = rect.height, time = state.runMs / 1000, snapshot = getSnapshot(state);
   const tierColor = ['#9fffe4', '#9fffe4', '#ffe28a', '#ffab72'][snapshot.formationTier];
   drawEnvironment(width, height, time);
+  if(state.act===2)for(const relay of state.relays || []){
+    const active=relay===state.relays.find(item=>!item.complete),x=relay.x*width,y=relay.y*height;
+    ctx.save();ctx.globalAlpha=active||relay.complete?1:.35;
+    if(active)for(const part of relay.parts||[])if(!part.collected){
+      const px=part.x*width,py=part.y*height;ctx.fillStyle='#367fad';ctx.strokeStyle='#a6e9ff';ctx.lineWidth=3;ctx.fillRect(px-12,py-10,24,20);ctx.strokeRect(px-12,py-10,24,20);ctx.fillStyle='#fff';ctx.font='bold 11px Afterlight';ctx.textAlign='center';ctx.fillText('자재',px,py+4);
+    }
+    ctx.fillStyle=relay.complete?'#315f53':'#66553a';ctx.strokeStyle=relay.complete?'#8bedd2':'#ffe19a';ctx.lineWidth=3;
+    if(active){ctx.beginPath();ctx.ellipse(x,y,width*.14,height*.14,0,0,Math.PI*2);ctx.fillStyle='#ffd16b18';ctx.fill();ctx.stroke();}
+    ctx.fillStyle='#32444d';ctx.fillRect(x-17,y-12,34,30);ctx.fillStyle=relay.complete?'#88ffcf':'#ffc464';ctx.fillRect(x-10,y-6,20,15);
+    ctx.beginPath();ctx.moveTo(x-23,y-12);ctx.lineTo(x,y-30);ctx.lineTo(x+23,y-12);ctx.closePath();ctx.fill();
+    if(relay.mobile){circle(x-15,y+20,7,'#203443');circle(x+15,y+20,7,'#203443');}
+    ctx.fillStyle='#152b38';ctx.fillRect(x-30,y+23,60,7);ctx.fillStyle='#99edc7';ctx.fillRect(x-30,y+23,60*relay.progressMs/TUNING.relayWorkMs,7);
+    ctx.fillStyle='#fff4cc';ctx.font='bold 12px Afterlight';ctx.textAlign='center';ctx.fillText(relay.complete?'확보 완료':`${relay.id+1}. ${relay.name}`,x,y-37);ctx.restore();
+  }
+  if(state.supply)for(const crate of [{...state.supply,recovery:false},...(state.supply.alternative?[{...state.supply.alternative,recovery:true}]:[])]){
+    const x=crate.x*width,y=crate.y*height;
+    ctx.save();ctx.translate(x,y);ctx.shadowColor='#ffda77';ctx.shadowBlur=20;
+    ctx.fillStyle=crate.recovery?'#398f7e':'#c88943';ctx.strokeStyle='#ffe2a0';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(-18,-15,36,29,5);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#ffe19a';ctx.fillRect(-3,-16,6,32);ctx.fillRect(-18,-5,36,5);
+    ctx.shadowBlur=0;ctx.fillStyle='#fff7db';ctx.font='800 11px Afterlight';ctx.textAlign='center';ctx.fillText(crate.recovery?'회복 +4':'폭발 강화',0,-24);ctx.font='800 9px Afterlight';ctx.fillText(`${Math.ceil(state.supply.remainingMs/1000)}초 · 하나만 선택`,0,29);ctx.restore();
+  }
   drawPatternWarning(width, height);
   for (const hazard of state.hazards) {
     const x = hazard.x * width, y = hazard.y * height, radius = hazard.radius * Math.min(width, height);
@@ -1755,9 +2134,12 @@ function draw() {
     const x = site.x * width, y = site.y * height, radius = Math.min(width, height) * 0.07;
     circle(x, y, radius, site.complete ? '#1d5e4d99' : '#5d482599', site.complete ? '#8ff0d0' : '#ffd16f', 4);
     if (site.kind === 'seal') { ctx.fillStyle = site.complete ? '#8ff0d0' : '#ff9a5c'; ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.quadraticCurveTo(x + 19, y, x, y + 18); ctx.quadraticCurveTo(x - 19, y, x, y - 20); ctx.fill(); ctx.fillStyle = '#fff2a1'; circle(x, y + 3, 6, '#fff2a1'); }
-    else { drawPerson(x - 10, y + 3, 8, '#d78057'); drawPerson(x + 10, y + 3, 8, '#4b9aa0'); }
+    else { paintCharacter(ctx,'medic',x-10,y+8,30,time);paintCharacter(ctx,'scout',x+12,y+8,29,time); }
     ctx.fillStyle = '#16283a'; ctx.fillRect(x - radius, y + radius + 5, radius * 2, 7); ctx.fillStyle = site.complete ? '#8ff0d0' : '#ffd16f'; ctx.fillRect(x - radius, y + radius + 5, radius * 2 * site.progressMs / 2500, 7);
-    ctx.fillStyle = '#fff'; ctx.font = '800 9px Afterlight'; ctx.textAlign = 'center'; ctx.fillText(site.complete ? (site.kind === 'seal' ? '불꽃 제거' : '구조 완료') : `${site.label} · 원 안에 머무르기`, x, y - radius - 7);
+    ctx.fillStyle = '#fff'; ctx.font = '800 10px Afterlight'; ctx.textAlign = 'center';
+    const siteName=site.kind==='seal'?'불꽃 기둥':site.label.includes('수리')?'수리소':'가족 구조';
+    ctx.fillText(site.complete ? (site.kind === 'seal' ? '불꽃 제거' : '구조 완료') : siteName, x, y - radius - 12);
+    if(!site.complete){ctx.font='400 8px Afterlight';ctx.fillText('원 안에서 구조',x,y-radius);}
   }
   for (const signal of state.signals) { const x = signal.x * width, y = signal.y * height, pulse = 1 + Math.sin(time * 6 + signal.age * 0.002) * 0.08; circle(x, y, 20 * pulse, '#ffd66c2c', '#ffe897', 2); const kind = signal.effect === 'medic' ? 'medic' : signal.effect === 'mechanic' ? 'mechanic' : 'scout'; if (!drawSprite(kind, x, y + 17, 68 + pulse * 3)) drawPerson(x, y + 2, 9.5, '#4c9fa4', signal.role, true); ctx.fillStyle='#fff5bd';ctx.font='800 9px Afterlight';ctx.textAlign='center';ctx.fillText(signal.role,x,y-31); }
   if (state.trail.length) {
@@ -1795,7 +2177,9 @@ function draw() {
   for (const shot of state.enemyShots) circle(shot.x * width, shot.y * height, 5, '#e97cff', '#ffd0ff', 1);
   for (const enemy of state.enemies) {
     const x = enemy.x * width, y = enemy.y * height, radius = enemy.radius * Math.min(width, height); ctx.save();
-    const spriteHeight = enemy.type === 'boss' ? Math.max(105, radius * 2.8) : Math.max(55, radius * 2.8);
+    const spriteHeight = enemy.type === 'boss' ? Math.max(105, radius * 2.8) : enemy.captain ? 90 : Math.max(55, radius * 2.8);
+    if(enemy.captain){ctx.fillStyle='#fff2ad';ctx.font='800 12px Afterlight';ctx.textAlign='center';ctx.fillText(enemy.mode==='captain-rest'?'지금 폭발! 피해 증가':'길목 대장',x,y-75);}
+    if(enemy.captain && enemy.mode==='captain-windup'){ctx.strokeStyle='#ff946d';ctx.lineWidth=12;ctx.setLineDash([10,7]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+enemy.targetX*width*.4,y+enemy.targetY*height*.4);ctx.stroke();ctx.setLineDash([]);}
     if (enemy.type === 'boss') {
       if (['windup', 'rakewindup'].includes(enemy.mode)) { const rake = enemy.mode === 'rakewindup'; ctx.strokeStyle = rake ? '#ff5faf' : '#ff684f'; ctx.lineWidth = 8; ctx.setLineDash(rake ? [7, 6] : []); ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + enemy.targetX * width * 0.75, y + enemy.targetY * height * 0.75); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = '900 11px Afterlight'; ctx.textAlign = 'center'; ctx.fillText(rake ? '분홍 = 대시 반격' : '빨강 = 피하기', x, y - radius - 22); }
       ctx.shadowBlur = 26; ctx.shadowColor = '#ff6f55';
@@ -1815,6 +2199,19 @@ function draw() {
   ctx.save();
   if (state.dashMs > 0) { ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = playerRadius * 1.3; ctx.globalAlpha = 0.45; for (let index = 1; index <= 4; index++) { ctx.beginPath(); ctx.moveTo(playerX - directionX * playerRadius * index * 1.5, playerY - directionY * playerRadius * index * 1.5); ctx.lineTo(playerX - directionX * playerRadius * (index - 0.7), playerY - directionY * playerRadius * (index - 0.7)); ctx.stroke(); } ctx.globalAlpha = 1; }
   ctx.shadowBlur = 24; ctx.shadowColor = tierColor; circle(playerX, playerY+5, playerRadius*.9, '#122b2a99', tierColor, 3); drawSprite('pio',playerX,playerY+playerRadius*1.4,78,state.move.x<0); ctx.restore();
+  if(state.burstMs>0 && state.burstOrigin){
+    const progress=1-state.burstMs/850, x=state.burstOrigin.x*width,y=state.burstOrigin.y*height;
+    ctx.save();ctx.globalAlpha=1-progress;
+    ctx.fillStyle='#fff3ae';ctx.globalAlpha=(1-progress)*.13;ctx.fillRect(0,0,width,height);ctx.globalAlpha=1-progress;
+    // 충돌은 정규화한 맵 좌표를 쓰므로 세로 화면에서도 표시 범위를 같은 좌표로 그린다.
+    const wave=(.32+state.burstPower*.025+(state.burstMod==='chain'?.1:0))*Math.min(1,progress*2.5);
+    const burstColor=state.burstMod==='heal'?'#8affb7':state.burstMod==='quick'?'#91eaff':'#fff4be';
+    ctx.fillStyle=burstColor+'22';ctx.strokeStyle=burstColor;ctx.lineWidth=8*(1-progress)+2;
+    ctx.beginPath();ctx.ellipse(x,y,width*wave,height*wave,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    for(let i=0;i<18;i++){const angle=i*Math.PI/9,r=progress*width*.42;circle(x+Math.cos(angle)*r,y+Math.sin(angle)*r,3+(1-progress)*4,i%2?'#fff9d9':'#ffc76e');}
+    const burstTitle=(BURST_MODS.find(item=>item.id===state.burstMod)?.name||'등불 폭발')+'!';
+    ctx.font='800 24px Afterlight';ctx.textAlign='center';ctx.fillStyle=burstColor;ctx.strokeStyle='#5b523d';ctx.lineWidth=4;ctx.strokeText(burstTitle,x,y-55-progress*25);ctx.fillText(burstTitle,x,y-55-progress*25);ctx.restore();
+  }
 }
 
 function loop(now) {
@@ -1833,6 +2230,7 @@ addEventListener('beforeunload', persist);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { state = stopMove(state); audio.pause(); persist(); } else if (state.phase === 'playing') audio.resume(); });
 
 globalThis.__afterlight = {
+  audio: () => audio.diagnostics(),
   getState: () => state, getSnapshot: () => getSnapshot(state),
   pause: () => { autoLoop = false; cancelAnimationFrame(frame); return state; },
   step: ms => { for (let passed = 0; passed < ms; passed += 50) state = stepGame(state, Math.min(50, ms - passed)); handleEvents(); updateHud(); draw(); return state; },
@@ -1843,6 +2241,7 @@ globalThis.__afterlight = {
   gear: id => { state = chooseGear(state, id); overlaySignature = ''; renderOverlay(); return state; },
   setMove: (x, y) => { state = setMove(state, x, y); return state; },
   dash: () => { state = activateDash(state); handleEvents(); updateHud(); return state; },
+  burst: () => { state = activateBurst(state); handleEvents(); updateHud(); draw(); return state; },
   showGuide: () => { guideOpen = true; renderGuide(); },
   reset: () => { storage.remove(); state = createGame(createProfile(), Date.now()); overlaySignature = ''; renderOverlay(); updateHud(); return state; }
 };

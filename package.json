@@ -1,6 +1,6 @@
 {
   "name": "afterlight-caravan",
-  "version": "0.7.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,9 +8,11 @@
   },
   "scripts": {
     "build": "node scripts/build-bundle.mjs",
+    "music:render": "node scripts/render-music.mjs",
+    "review": "npm run build && node scripts/review-stage.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "test": "npm run build && npm run test:core && npm run test:balance && npm run test:assets && npm run test:ui",
-    "test:core": "node test/game.test.js && node test/audio.test.js",
+    "test:core": "node test/game.test.js && node test/audio.test.js && node test/expedition.test.js && node test/progression.test.js",
     "test:balance": "node test/stage1-balance.test.js",
     "test:assets": "node test/assets.test.js",
     "test:ui": "node test/ui-smoke.test.js",

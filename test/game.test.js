@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, createProfile, loadProfile, startRun, setMove, activateDash,
-  stepGame, chooseRoute, chooseTactic, chooseUpgrade, chooseGear, getObjective,
+  createGame, createProfile, loadProfile, startRun, setMove, activateDash, activateBurst,
+  stepGame, chooseRoute, chooseTactic, chooseUpgrade, chooseGear, chooseBurstMod, getObjective,
   getFormationTier, getReturnBonus, createRunPlan, hashUnit,
   ROUTES, STAGE1_ACTS, ZONES, RUN_CONDITIONS, CONVOY_TACTICS, THREAT_PATTERNS, UPGRADES, TUNING
 } from '../src/game.js';
@@ -13,6 +13,42 @@ const advance = (state, ms) => {
   return next;
 };
 const collectAt = (state, signal) => stepGame({ ...state, player: { ...state.player, x: signal.x, y: signal.y } }, 20);
+
+test('폭발은 충전을 소비하고 근처 적·불길·적탄만 정리하며 보스 방어막을 보존한다', () => {
+  let state=startRun(createGame(createProfile(0),0),0);
+  const foe=(id,type,x,y)=>({id,type,x,y,hp:100,maxHp:100,speed:0,radius:.025,damage:1,age:0,attackMs:9999,mode:'chase',modeMs:0});
+  state={...state,lanternCharge:100,player:{...state.player,x:.5,y:.6},
+    enemies:[foe('near','chaser',.6,.6),foe('far','chaser',.95,.1),foe('boss','boss',.5,.5)],
+    hazards:[{x:.5,y:.6},{x:.95,y:.1}],enemyShots:[{x:.5,y:.5}]};
+  const burst=activateBurst(state);
+  assert.equal(burst.lanternCharge,0);assert.equal(burst.enemies[0].hp,75);
+  assert.equal(burst.enemies[1].hp,100);assert.equal(burst.enemies[2].hp,100);
+  assert.equal(burst.hazards.length,1);assert.equal(burst.enemyShots.length,0);
+  assert.equal(activateBurst(burst).burstsUsed,1);
+  const unlocked=activateBurst({...state,bossUnlocked:true});assert.equal(unlocked.enemies[2].hp,35);
+});
+
+test('보급은 회복과 강화 중 하나만 획득하며 만료된 상자는 보상을 주지 않는다',()=>{
+  let state=startRun(createGame(createProfile(0),0),0);
+  state={...state,act:2,nextSupplyAt:0,signals:[],player:{...state.player,hp:4}};
+  state=stepGame(state,20);assert.ok(state.supply);assert.equal(state.burstPower,0);
+  const expired=stepGame({...state,supply:{...state.supply,remainingMs:10}},20);assert.equal(expired.supply,null);
+  const recovery=stepGame({...state,player:{...state.player,...state.supply.alternative}},20);
+  assert.equal(recovery.supply,null);assert.equal(recovery.player.hp,8);assert.equal(recovery.burstPower,0);assert.equal(recovery.lanternCharge,60);
+  state=stepGame({...state,player:{...state.player,x:state.supply.x,y:state.supply.y}},20);
+  assert.equal(state.supply,null);assert.equal(state.burstPower,1);assert.equal(state.player.hp,4);assert.equal(state.lanternCharge,95);
+});
+
+test('강화된 폭발은 기존 범위 밖 적을 맞히고 대장의 휴식 중에는 큰 피해를 준다',()=>{
+  const base=startRun(createGame(createProfile(0),0),0);
+  const enemy={id:'target',type:'dasher',x:.84,y:.6,hp:180,maxHp:180,mode:'chase'};
+  const state={...base,lanternCharge:100,player:{...base.player,x:.5,y:.6},enemies:[enemy]};
+  assert.equal(activateBurst(state).enemies[0].hp,180);
+  assert.equal(activateBurst({...state,burstPower:1}).enemies[0].hp,147);
+  const captain={...enemy,x:.6,captain:true,mode:'captain-rest'};
+  assert.equal(activateBurst({...state,enemies:[captain]}).enemies[0].hp,80);
+  assert.equal(activateBurst({...state,enemies:[{...captain,mode:'captain-windup'}]}).enemies[0].hp,155);
+});
 const choosePending = state => state.phase === 'upgrade' ? chooseUpgrade(state, state.pendingChoices[0]) : state;
 
 function reachRoute(profile = createProfile(0), guide = true, tacticId = 'compact', options = {}) {
@@ -26,9 +62,23 @@ function reachRoute(profile = createProfile(0), guide = true, tacticId = 'compac
 
 function finishRoute(state) {
   for (const signal of [...state.signals]) state = collectAt(state, signal);
+  // 이 헬퍼는 귀환 이후 막 전환을 검사한다. 대장 전투 자체는 별도 테스트에서 검사한다.
+  state={...state,relays:state.relays.map(relay=>({...relay,complete:true})),enemies:state.enemies.filter(enemy=>!enemy.captain)};
   state = stepGame({ ...state, player: { ...state.player, x: 0.5, y: 0.52 } }, 20);
-  return choosePending(state);
+  state=choosePending(state);
+  return chooseBurstMod(state,'chain');
 }
+
+test('길목 대장이 살아 있으면 귀환할 수 없고 처치하면 길과 폭발 강화가 열린다',()=>{
+  let state=chooseRoute(reachRoute(),'safe');
+  for(const signal of [...state.signals])state=collectAt(state,signal);
+  state=stepGame({...state,player:{...state.player,x:.5,y:.52}},20);
+  assert.equal(state.act,2);assert.ok(state.carried>0);assert.match(getObjective(state).title,/길목 대장/);
+  state=stepGame({...state,enemies:state.enemies.map(enemy=>enemy.captain?{...enemy,hp:0}:enemy)},20);
+  assert.ok(state.events.some(event=>event.type==='captain_defeated'));assert.equal(state.lanternCharge,100);
+  state=stepGame({...state,relays:state.relays.map(relay=>({...relay,complete:true}))},20);
+  state=chooseBurstMod(choosePending(state),'chain');assert.equal(state.act,3);
+});
 
 function finishFamily(state) {
   for (const site of [...state.rescueSites]) {
@@ -128,7 +178,7 @@ test('3막에서 먼저 구조한 지점은 안전 또는 속도 준비로 실�
 
   let speed = finishRoute(chooseRoute(reachRoute(), 'safe'));
   const materials = speed.profile.materials;
-  speed = { ...speed, player: { ...speed.player, x: speed.rescueSites[1].x, y: speed.rescueSites[1].y } };
+  speed = { ...speed, spawnMs:-10000, player: { ...speed.player, x: speed.rescueSites[1].x, y: speed.rescueSites[1].y } };
   speed = advance(speed, 2700);
   assert.equal(speed.familyFirst, 'family-b');
   assert.ok(speed.upgrades.includes('haste'));
@@ -236,8 +286,12 @@ test('첫 주민 두 명을 구하면 빛줄기를 시험할 첫 습격이 시�
   assert.match(getObjective(state).title, /첫 습격/);
   assert.ok(state.events.some(event => event.type === 'training_ambush_started'));
   state = stepGame(activateDash(state), 20);
-  assert.equal(state.enemies.length, 0);
+  assert.equal(state.enemies.length, 8);
   assert.equal(state.trailStrikeCount, 3);
+  assert.equal(state.lanternCharge,100);
+  state=stepGame(activateBurst(state),20);
+  assert.equal(state.enemies.length,0);
+  assert.equal(state.burstsUsed,1);
 });
 
 test('적을 쓰러뜨리면 콤보와 점수가 오르고 빛 조각을 주워 성장한다', () => {
