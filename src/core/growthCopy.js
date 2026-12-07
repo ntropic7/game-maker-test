@@ -1,58 +1,277 @@
 // v0.21 성장(마을·훈련·봉인·막·새 적·전설 무기) 문장을 한곳에 둔다. 설계: docs/design/afterlight-v021-growth.md §9
 // 작가가 이 파일의 글만 고친다. 다른 모듈은 읽기만 한다(키 이름은 바꾸지 않는다).
-// 문체: afterlight-v019-voice.md(짧은 입말, 캐릭터 목소리). 아래는 PM 자리 표시 글이다(작가 교체 전).
+// 문체: afterlight-v019-voice.md(짧은 입말, 캐릭터 목소리). 이름을 고른 까닭과 목소리 예: afterlight-v021-copy.md
 // 이 파일은 아무것도 import하지 않는다(코어·UI 어디서든 읽을 수 있게).
+// 자리 표시: {weapon} 무기 이름 · {n} 수 · {act} 막 이름 · {time} 시간(m:ss) · {name} 캐릭터 이름. 읽는 쪽이 바꿔 넣는다.
+//   받침에 따라 조사가 바뀌지 않게, 자리 표시 바로 뒤에는 조사를 붙이지 않았다("{weapon} 봉인을"처럼 고정 낱말을 사이에 둔다).
+// 캐릭터별 표(by·reviveBy·helloBy·nuri·actBreak)는 그 판 캐릭터(pio·daol·dodam) 줄이 있으면 그 줄을, 없으면 바로 위 기본 줄(안내 목소리)을 쓴다.
 
 export const GROWTH_COPY = Object.freeze({
-  currency: Object.freeze({ id: 'shards', name: '빛 조각', unit: '개' }),
-  people: Object.freeze({ name: '마을 사람', unit: '명' }),
-  village: Object.freeze({ name: '등대 마을', firstVisit: '구한 사람들이 마을에 자리 잡았어. 여기서 강해질 수 있어.' }),
-  // 훈련(공통 기본 능력치). line = 한 단계 효과(숫자 포함), desc = 무엇이 좋아지는지 한 줄
+  // 재화. "빛"은 이미 경험치(+12 빛, 빛 방울)라 "빛 조각"이면 훈련 "얻는 빛 +8%"가 재화로도 읽힌다. 옛 시골 장날의 돈으로 바꿨다.
+  currency: Object.freeze({ id: 'shards', name: '엽전', unit: '닢' }),
+  // 마을 사람(쓰지 않는 누적 수). 판 안의 "주민"이 마을에 오면 "식구"가 된다.
+  people: Object.freeze({ name: '마을 식구', unit: '명' }),
+  village: Object.freeze({
+    name: '등대 마을',
+    button: '마을', // 시작 화면 버튼
+    buttonAria: '마을, 새로 할 수 있는 것 {n}개',
+    firstVisit: '구해 온 사람들이 마을에 불을 켰어!', // 첫 방문 한 줄(안내)
+    pictureAria: '마을 그림, 불 켜진 집 {n}채',
+  }),
+  // 훈련(공통 기본 능력치, 세 캐릭터 모두). line = 한 단계 효과(숫자 포함, 카드 한 줄 규칙), desc = 무엇이 좋아지나(안내 반말, 숫자 없이)
   train: Object.freeze({
-    heart: Object.freeze({ name: '튼튼한 몸', line: '최대 하트 +1', desc: '더 많이 맞아도 버텨.' }),
-    power: Object.freeze({ name: '힘', line: '주는 피해 +8%', desc: '모든 무기와 설치물이 세져.' }),
-    swift: Object.freeze({ name: '발걸음', line: '이동 속도 +4%', desc: '더 빨리 달리고 더 잘 피해.' }),
-    haste: Object.freeze({ name: '손놀림', line: '무기 대기 시간 −4%', desc: '무기가 더 자주 나가.' }),
-    reach: Object.freeze({ name: '끌림', line: '줍는 범위 +20%', desc: '빛 방울을 더 멀리서 끌어와.' }),
-    study: Object.freeze({ name: '배움', line: '얻는 빛 +8%', desc: '레벨이 더 빨리 올라.' }),
-    beacon: Object.freeze({ name: '등대 돌보기', line: '등대 불빛 최대 +5', desc: '등대가 더 오래 버텨.' }),
-    reroll: Object.freeze({ name: '다시 뽑기', line: '판마다 다시 뽑기 +1', desc: '카드가 마음에 안 들면 한 번 더.' }),
-    revive: Object.freeze({ name: '일어서기', line: '한 판에 한 번, 하트 2개로 일어선다', desc: '쓰러져도 한 번은 다시 일어나.' }),
+    heart: Object.freeze({ name: '튼튼한 몸', line: '최대 하트 +1', desc: '한 대 더 맞아도 끄떡없어.' }),
+    power: Object.freeze({ name: '힘', line: '공격력 +8%', desc: '무기가 더 세게 때려. 등대 폭발은 그대로야.' }),
+    swift: Object.freeze({ name: '발놀림', line: '이동 속도 +4%', desc: '발이 빨라져. 적도 잘 따돌려.' }),
+    haste: Object.freeze({ name: '손놀림', line: '쿨타임 −4%', desc: '무기가 더 자주 나가.' }),
+    reach: Object.freeze({ name: '갈퀴', line: '줍는 범위 +20%', desc: '빛 방울을 멀리서도 긁어모아.' }),
+    study: Object.freeze({ name: '눈썰미', line: '얻는 빛 +8%', desc: '레벨이 더 빨리 올라.' }),
+    beacon: Object.freeze({ name: '등대 손질', line: '등대 불빛 최대 +5', desc: '빛갉이가 갉아도 더 오래 버텨.' }),
+    reroll: Object.freeze({ name: '다시 뽑기', line: '판마다 다시 뽑기 +1', desc: '카드가 별로면 한 번 더 뽑아.' }),
+    revive: Object.freeze({ name: '오뚝이', line: '쓰러지면 하트 2개로 일어서기', desc: '한 판에 한 번, 쓰러져도 툭 털고 일어나.' }),
+    // 캐릭터 특기(설계 §2.2b, 그 캐릭터 판에서만). 이름은 그 캐릭터의 동작(쏘기·엮기·뚝딱)이 들리게 지었다.
+    // 단계마다 효과가 다른 것은 levels[i] = (i+1)단계 줄(line은 1단계와 같다)
+    pioRate: Object.freeze({ name: '마구 쏘기', line: '피오 무기 쿨타임 −5%', desc: '빛탄도 반딧불도 쉴 틈 없이 나가.' }),
+    pioReach: Object.freeze({ name: '멀리 쏘기', line: '빛탄과 반딧불 사거리 +8%', desc: '빛탄이 더 멀리 날아가고, 반딧불은 먼 적까지 쫓아가.' }),
+    pioExtra: Object.freeze({ name: '부채살', line: '빛탄 +1발', levels: Object.freeze(['빛탄 +1발', '반딧불 +1마리']), desc: '빛탄이 한 발 더 퍼져. 그다음엔 반딧불이 한 마리 더.' }),
+    daolThread: Object.freeze({ name: '긴 실', line: '빛실 지속 시간 +8%', desc: '지나간 길에 빛실이 더 오래 남아.' }),
+    daolField: Object.freeze({ name: '넓은 장판', line: '장판 반경 +6%', desc: '원을 닫으면 장판이 더 넓게 깔려.' }),
+    daolExtra: Object.freeze({ name: '한 겹 더', line: '장판 최대 +1', desc: '장판을 하나 더 깔아 둬.' }),
+    dodamReady: Object.freeze({ name: '날랜 망치', line: '설치 준비 시간 −6%', desc: '설치물이 더 빨리 준비돼.' }),
+    dodamLife: Object.freeze({ name: '단단한 못', line: '설치물 지속 시간 +10%', desc: '포탑도 토템도 더 오래 서 있어.' }),
+    dodamExtra: Object.freeze({ name: '뚝딱 하나 더', line: '포탑 최대 +1', levels: Object.freeze(['포탑 최대 +1', '토템과 지뢰 최대 +1']), desc: '포탑을 하나 더 세워. 그다음엔 토템과 지뢰도 하나씩 더.' }),
   }),
+  // 훈련장 탭: 공통과 그 캐릭터 특기. {name} = 캐릭터 이름(피오·다올·도담)
+  trainTabs: Object.freeze({ common: '모두', char: '{name} 특기', charNote: '{name} 판에서만 강해져.' }),
+  // 건물. keeper = 지키는 사람 이름표, hello = 탭을 열 때 그 사람 목소리, locked = 잠김(안내 목소리, 할 일을 시킨다),
+  // role = 탭 아래 한 줄, opened = 처음 열릴 때 알림, done = 사고 난 뒤 한마디(넣으면 좋다).
   buildings: Object.freeze({
-    training: Object.freeze({ name: '훈련장', keeper: '악사 랑', hello: '둥둥! 몸 좀 풀고 가.', locked: '첫 출동을 다녀오면 열려.' }),
-    forge: Object.freeze({ name: '대장간', keeper: '대장장이', hello: '찾아온 봉인, 풀어 줄까?', locked: '봉인 상자를 등대에 맡기면 열려.' }),
-    tower: Object.freeze({ name: '망루', keeper: '보리 할머니', hello: '저 멀리 깊은 밤이 보이는구나.', locked: '새벽을 한 번 맞으면 열려.' }),
+    training: Object.freeze({
+      name: '훈련장', keeper: '악사 랑',
+      hello: '둥둥! 장단 맞춰 몸 풀자!',
+      locked: '한 번 출동하고 오면 열려.',
+      role: '누가 나가도 똑같이 강해져.',
+      opened: '훈련장이 열렸어!',
+      done: '둥둥! 한 가락 더 익혔지!',
+    }),
+    // 대장장이 모루: 도담의 스승. 도담이 구조대로 나간 뒤 대장간을 지킨다(도담은 플레이 캐릭터라 새 사람).
+    forge: Object.freeze({
+      name: '대장간', keeper: '대장장이 모루',
+      hello: '왔네! 오늘은 뭘 풀까?',
+      helloFirst: '도담이 스승 모루야. 봉인은 내가 풀어!', // 대장간을 처음 열 때 한 번. 도담을 골랐으면 helloBy.dodam이 먼저다(제자에게 자기소개는 어색하다)
+      helloBy: Object.freeze({ dodam: '도담이 왔네! 망치는 안 녹슬었지?' }),
+      locked: '대장장이 모루를 구해 오면 불이 켜져.', // PM 결정: 판 안에서 모루를 구해 맡기면 열린다
+      role: '찾아온 봉인 무기를 풀어.',
+      opened: '대장간에 불이 켜졌어!',
+      done: '깡! 풀렸네. 잘 써.',
+      doneLegend: '깡! 이런 물건은 처음이네.',
+      short: '엽전이 좀 모자라네.',
+    }),
+    tower: Object.freeze({
+      name: '망루', keeper: '보리 할머니',
+      hello: '올라오렴. 저 너머가 깊은 밤이란다.',
+      locked: '새벽을 한 번 보고 와.',
+      role: '깊은 밤과 지난 기록',
+      opened: '망루 문이 열렸어!',
+      deepOn: '깊은 밤이구나. 조심하렴.', // 깊은 밤을 켤 때
+    }),
   }),
-  forge: Object.freeze({ open: '풀림', found: '찾음', unknown: '아직 못 찾음', legend: '전설', unseal: '봉인 풀기' }),
+  // 대장간 표시어. 무기 줄의 상태 꼬리표와 버튼. where = 아직 못 찾은 봉인이 어디서 나오나(안내 한 줄)
+  forge: Object.freeze({
+    open: '풀림', found: '찾음', unknown: '못 찾음', legend: '전설', unseal: '봉인 풀기',
+    start: '기본', // 처음부터 가진 무기
+    where: Object.freeze({
+      seal: '왕밤송이와 왕거미가 꼭 떨궈. 대장도 가끔.',
+      legend: '장수풍뎅이를 쓰러뜨리면 떨궈.',
+    }),
+  }),
+  // 사기 버튼(마을 화면). 한 번 누르면 확인, 한 번 더 누르면 산다(설계 §6)
+  shop: Object.freeze({ confirmTrain: '배울까?', confirmUnseal: '풀까?', short: '엽전이 모자라', max: '최대', level: '{n}단계' }),
+  // 봉인 상자 안내. 기본 줄은 안내 목소리, by[char]는 그 판 주인공 목소리(피오·다올 반말, 도담 어른).
   seal: Object.freeze({
-    drop: '봉인 상자다! 등대까지 데려가자.',
-    join: '봉인 상자가 줄에 섰어.',
-    banked: '새 무기를 찾았어! 마을 대장간에서 풀 수 있어.',
-    lost: '부엉이가 봉인 상자를 채 갔어!',
-    sources: Object.freeze({ kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '우두머리', beetle: '장수풍뎅이' }),
+    name: '봉인 상자', legendName: '전설 봉인',
+    drop: '봉인 상자다! 등대까지 데려가!',
+    join: '상자가 따라와. 놓치지 마!',
+    banked: '{weapon} 봉인 찾았다! 대장간에서 풀자.',
+    lost: '부엉이가 봉인 상자를 채 갔어…',
+    rule: '등대에 맡겨야 내 거야!', // 처음 줄에 섰을 때 한 번(판이 끝나기 전에 맡겨야 찾은 것이 된다)
+    fell: '상자가 떨어졌어! 데리러 가!', // 맞아서 줄이 끊겨 상자가 그 자리에 떨어질 때
+    grab: '부엉이를 잡으면 상자가 떨어져!', // 부엉이가 상자를 처음 채 갈 때 한 번
+    dropLegend: '전설 봉인이다! 누리랑 같이 데려가!',
+    bankedLegend: '전설 봉인을 지켜 냈어!',
+    allFound: '봉인은 다 찾았어! 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
+    dawnBank: '새벽빛이 상자도 데려왔어!', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
+    chip: '봉인', chipAria: '줄에 봉인 상자 {n}개',
+    // 떨구는 적(대장간 "어디서" 조각). 판 안에서 우두머리는 "○○ 대장"으로 불리므로 "대장"으로 쓴다
+    sources: Object.freeze({ kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' }),
+    by: Object.freeze({
+      pio: Object.freeze({
+        drop: '봉인 상자다! 등대까지 데려갈게!',
+        join: '상자야, 꼭 붙어 와!',
+        banked: '{weapon} 찾았다! 대장간 가자!',
+        lost: '야, 그거 내 거야!',
+        bankedLegend: '해냈다! 전설 봉인이야!',
+        nestDrop: '둥지다! 내 상자 돌려줘!',
+        nestRescue: '내 거 찾았다!',
+      }),
+      daol: Object.freeze({
+        drop: '봉인 상자네. 등대까지 데려가자.',
+        join: '자, 상자도 실 따라와.',
+        banked: '{weapon} 봉인이네. 대장간에 가 볼까.',
+        lost: '아차, 놓쳤네.',
+        bankedLegend: '후후, 전설이 무사히 왔네.',
+        nestDrop: '둥지에 있네. 가 볼까.',
+        nestRescue: '후후, 돌려받았네.',
+      }),
+      dodam: Object.freeze({
+        drop: '봉인 상자다. 등대로 옮긴다.',
+        join: '챙겼다. 가자.',
+        banked: '{weapon} 봉인. 대장간에서 풀지.',
+        lost: '괘씸한 놈.',
+        bankedLegend: '전설이군. 손이 근질거린다.',
+        nestDrop: '둥지다. 찾아온다.',
+        nestRescue: '도로 찾았다.',
+      }),
+    }),
+    // 장수풍뎅이가 쓰러지면 누리가 풀려나고 전설 봉인이 떨어진다. 누리가 상자를 챙기라고 말한다(어른 도담에게는 해요)
+    nuri: Object.freeze({
+      legendDrop: Object.freeze({ pio: '피오, 저 상자도 챙겨 가자!', daol: '다올, 저 상자도 챙겨 가자!', dodam: '저 상자도 챙겨 가요!' }),
+      dawnBank: Object.freeze({ pio: '피오, 새벽빛이 상자도 데려왔어!', daol: '다올, 새벽빛이 상자도 데려왔어!', dodam: '새벽빛이 상자도 데려왔어요!' }),
+    }),
   }),
-  // acts[n] = n막(0은 비움)
+  // 대장장이 모루가 판 안에서 이름 있는 주민으로 나올 때(PM 결정: 모루를 구해 맡기면 대장간이 열린다, D1). 말투는 건물지기와 같다("~네", 망치질할 때 "깡")
+  // calls = 어둠 속에서 부르는 소리 둘(말풍선, NAMED lines[0] 자리), join = 줄에 섰을 때(lines[1] 자리), joinBy = 그 판 주인공별(도담은 제자),
+  // banked = 등대에 맡겼을 때(대장간 불을 지핀다 = 대장간이 열린다), gift = 판 안 선물(수치는 PM이 맞춘다), goldReturn = 금빛 귀환 한마디(GOLD_RETURN_LINES 자리)
+  moru: Object.freeze({
+    name: '대장장이 모루',
+    calls: Object.freeze(['깡깡! 여기 있네!', '이쪽이야, 망치 소리 들리지?']),
+    join: '살았네! 은혜는 망치로 갚지.',
+    joinBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }),
+    banked: '이제 대장간 불 지펴야겠네!',
+    gift: Object.freeze({ name: '담금질', line: '모든 무기 공격력 +10%' }),
+    goldReturn: '하하, 시원하게 터졌네!',
+  }),
+  // 부엉이 둥지(설계 §5 D6): 부엉이가 채 간 봉인·주민이 가장자리 둥지에 25초 남는다. 봉인일 때 주인공 줄은 seal.by[char].nestDrop·nestRescue
+  // drop = nestDrop 안내(봉인 금빛·주민 위험), rescue = nestRescue 캔버스 글자(둥지 위), gone = nestGone 안내(주민은 예전 owlEscape 자리)
+  nest: Object.freeze({
+    name: '부엉이 둥지',
+    aria: '부엉이 둥지, {n}초 남음',
+    drop: Object.freeze({ villager: '부엉이 둥지에 주민이 있어! 서둘러!', seal: '부엉이 둥지에 상자가 있어! 서둘러!' }),
+    rescue: Object.freeze({ villager: '구했다!', seal: '되찾았다!' }),
+    gone: Object.freeze({ villager: '부엉이가 주민을 채 갔어…', seal: '부엉이가 봉인 상자를 채 갔어…' }),
+    // 이름 있는 주민을 둥지에서 데려올 때 그 사람 말풍선(넣으면 좋다)
+    namedRescue: Object.freeze({ bori: '아이고, 살았구나.', dodam: '고맙다.', rang: '둥둥, 살았다!', neoul: '허허, 살았구먼.' }),
+  }),
+  // acts[n] = n막(0은 비움). name = 하늘과 맞춘 이름, banner = 가운데 큰 글씨,
+  // sub = 그 막에 새로 오는 위협 한 줄. 숨 고르기(actBreak) 동안은 새 적이 없으므로, 쉼이 끝나 적이 다시 나올 때 경고 띠로 띄운다
   acts: Object.freeze([
     null,
-    Object.freeze({ n: 1, name: '초저녁', banner: '1막 · 초저녁' }),
-    Object.freeze({ n: 2, name: '한밤', banner: '2막 · 한밤' }),
-    Object.freeze({ n: 3, name: '새벽 직전', banner: '3막 · 새벽 직전' }),
+    Object.freeze({ n: 1, name: '초저녁', banner: '1막 · 초저녁', sub: null }),
+    Object.freeze({ n: 2, name: '달밤', banner: '2막 · 달밤', sub: '거미가 내려온다!' }),
+    Object.freeze({ n: 3, name: '동틀 녘', banner: '3막 · 동틀 녘', sub: '멧돼지 떼가 달려온다!' }),
   ]),
-  enemies: Object.freeze({ spider: '밤거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' }),
-  legends: Object.freeze({
-    milkyway: Object.freeze({ name: '은하수', desc: '별 강이 빙글빙글 돌며 닿는 적을 모두 꿰뚫어.' }),
-    moonHalo: Object.freeze({ name: '달무리', desc: '원을 닫으면 달무리가 떠서 적을 끌어모았다가 내리쳐.' }),
-    fireTower: Object.freeze({ name: '불꽃 망루', desc: '잠깐 멈춰 서면 큰 망루를 세워. 불꽃 탄을 여러 적에게 쏘아 올려.' }),
+  // 막 사이 숨 고르기(설계 §5 D5): 막이 바뀌면 약 10초 새 적이 없고, 막 선물 카드를 한 번 고른다.
+  // label·line = 쉼표 표시, gift* = 막 선물 카드 창({act} = 새 막 이름). by·nuri[char][n] = n막이 열릴 때 한마디(0·1은 비움).
+  // 권장은 누리 줄(멀리서 들리는 목소리, 보스전 "여기야!"까지 이야기를 잇는다). 누리 얼굴을 못 쓰면 by(주인공 말풍선).
+  actBreak: Object.freeze({
+    label: '숨 고르기',
+    line: '등대 종이 울렸다. 잠깐 숨 돌려!',
+    aria: '숨 고르기, {n}초 남음',
+    giftTitle: '{act} 선물!',
+    giftSub: '잘 버텼어! 하나 골라.',
+    giftAria: '{act} 선물 고르기',
+    by: Object.freeze({
+      pio: Object.freeze([null, null, '달 떴다! 아직 쌩쌩해!', '동이 튼다! 누리야, 기다려!']),
+      daol: Object.freeze([null, null, '달빛 좋네. 다시 엮어 볼까.', '후후, 날이 밝아 오네.']),
+      dodam: Object.freeze([null, null, '연장 손질할 틈이군.', '날이 샌다. 마무리하지.']),
+    }),
+    nuri: Object.freeze({
+      pio: Object.freeze([null, null, '피오, 달 떴어! 나 아직 괜찮아!', '피오, 하늘이 밝아 와! 거의 다 왔어!']),
+      daol: Object.freeze([null, null, '다올, 달 떴어! 나 아직 괜찮아!', '다올, 하늘이 밝아 와! 거의 다 왔어!']),
+      dodam: Object.freeze([null, null, '달 떴어요! 저 아직 괜찮아요!', '하늘이 밝아 와요! 거의 다 왔어요!']),
+    }),
   }),
+  enemies: Object.freeze({ spider: '밤거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' }),
+  // 우두머리 3(큰 멧돼지)의 판 안 이름. 기존 "나방 대장·재덩이 대장·밤송이 대장"과 같은 꼴(bag.js UI_ELITE_NAMES에 더한다)
+  eliteNames: Object.freeze({ boar: '멧돼지 대장' }),
+  // 경고 띠(굵은 한 줄, "~다!"). 밤거미·멧돼지는 처음 나오는 순간(숨 고르기 끝)에 막 sub가 알리므로 따로 두지 않았다
+  enemyWarn: Object.freeze({
+    wisp: '도깨비불이 나타났다!',
+    queenSpider: '왕거미가 내려온다!',
+    queenSpiderPhase2: '왕거미가 화났다!',
+    queenSpiderKilled: '왕거미를 쓰러뜨렸다!',
+  }),
+  // 판 중 안내(처음 한 번, 반말 명령). 색: queenFan·queenPull·spider·wisp·boar = 위험, wispLure·queenSummon = 안내
+  enemyTips: Object.freeze({
+    spider: '거미줄을 밟으면 느려져!',
+    wisp: '고리가 보이면 밖으로 빠져!',
+    wispLure: '터질 때 적도 휘말려!',
+    boar: '예고선 밖으로! 줄이 끊긴다!',
+    queenFan: '거미줄 덩이가 쏟아진다, 피해!',
+    queenPull: '실에 걸리면 끌려가! 옆으로!',
+    queenSummon: '새끼 거미부터 쓸어!',
+  }),
+  // 결과 화면 원인 한 줄(save.js DEFEAT_HINT에 더한다). 키 = hurtPlayer의 cause
+  defeat: Object.freeze({
+    spider: '거미줄을 피해 다녀. 걸리면 붙잡혀!',
+    spiderling: '새끼 거미는 몰리기 전에 쓸어 버려!',
+    wisp: '터지기 전에 잡거나 고리 밖으로!',
+    boar: '멧돼지는 예고선 옆으로 비켜!',
+    boarCharge: '멧돼지는 예고선 옆으로 비켜!',
+    queenSpider: '왕거미 실이 보이면 옆으로 비켜!',
+  }),
+  // 전설 무기. desc = 무엇을 하나(안내 반말, 숫자 없이), levels[i] = (i+1)단계 한 줄(카드 "이번 단계"·가방 "지금 효과")
+  // 수치는 core-w가 정한다. 값이 오면 PM이 levels에 숫자를 맞춘다(문장 뼈대는 그대로).
+  legends: Object.freeze({
+    milkyway: Object.freeze({
+      name: '은하수',
+      desc: '별 강이 둘레를 휩쓸며 돌아. 닿는 적은 모두 꿰뚫어.',
+      levels: Object.freeze(['둘레를 휩쓰는 별 강 두 줄기', '더 길게 뻗는 별 강', '더 세게 꿰뚫는 별 강', '별 강 더 길게, 더 세게', '별 강 세 줄기, 튀는 별 부스러기']),
+    }),
+    moonHalo: Object.freeze({
+      name: '달무리',
+      desc: '원을 닫으면 달무리가 떠. 둘레 적을 끌어모았다가 한꺼번에 내리쳐.',
+      levels: Object.freeze(['적을 끌어모아 내리치는 달무리', '더 넓게 끌어모으는 달무리', '더 세게 내리치는 달무리', '달무리 더 자주', '가장 넓고 센 달무리']),
+    }),
+    // "불꽃 망루"에서 바꿨다: 마을 건물 "망루"(보리 할머니)와 이름이 겹친다
+    fireTower: Object.freeze({
+      name: '불꽃 요새',
+      desc: '조금 더 오래 멈추면 큰 요새가 뚝딱. 불꽃 탄을 여러 적에게 퍼부어.',
+      levels: Object.freeze(['불꽃 탄을 퍼붓는 큰 요새', '더 많은 적을 노리는 요새', '더 크게 터지는 불꽃 탄', '더 오래 버티는 요새', '가장 많은 적에게 불꽃 비']),
+    }),
+  }),
+  // 카드 조각(전설). 첫 등장 꼬리표와 종류 띠
+  cards: Object.freeze({ legendNew: '전설 무기!', legendBand: '전설' }),
+  // 결과 화면. 순서(설계 §6): 도달한 막·시간 → 엽전 항목 → 마을 식구 → 찾은 봉인 → 랭크 도장 → 다음 목표 한 줄
   result: Object.freeze({
-    reached: '{act}까지 갔어',
-    shardsTitle: '받은 빛 조각',
-    people: '마을 사람 +{n}',
+    reached: '{n}막 {act}까지 왔어 · {time}',
+    // 쓰러진 막별(0은 비움). 1막은 "까지 왔어"가 어색해 버틴 시간을 칭찬한다
+    reachedBy: Object.freeze([null, '1막에서 {time}까지 버텼어', '2막 달밤까지 왔어 · {time}', '3막 동틀 녘까지 왔어 · {time}']),
+    best: '가장 멀리 왔어!', // 도달한 막·시간이 지난 최고보다 멀 때
+    shardsTitle: '받은 엽전',
+    people: '마을 식구 +{n}',
     seals: '찾은 봉인',
+    sealsNew: '새 무기를 찾았어!',
+    sealItem: '{weapon} 봉인',
     toVillage: '마을로',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '중간 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤' }),
+    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '중간 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
+    // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
+    //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
+    next: Object.freeze({
+      tower: '망루가 열렸어. 깊은 밤이 보여!',
+      forge: '대장간에서 {weapon} 봉인을 풀어!',
+      forgeSave: '엽전 {n}닢 더 모으면 {weapon}!',
+      train: '훈련장에 들렀다 다시 가자!',
+      boss: '장수풍뎅이만 넘으면 새벽이야!',
+      act3: '새벽이 코앞이야. 한 번 더!',
+      act2: '다음엔 동틀 녘까지!',
+      act1: '다음엔 달밤까지 가 보자!',
+    }),
   }),
+  // 일어서기(훈련 오뚝이). revive = 기본 한마디, reviveBy = 주인공 말풍선, reviveFlash = 캔버스 글자, reviveAria = HUD 읽기 도우미
   revive: '아직 안 끝났어!',
+  reviveBy: Object.freeze({ pio: '아직 안 끝났어!', daol: '후후, 아직이야.', dodam: '아직 멀었다.' }),
+  reviveFlash: '오뚝이!',
+  reviveAria: '일어서기 {n}번 남음',
 });
