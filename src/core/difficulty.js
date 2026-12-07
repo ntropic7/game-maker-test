@@ -1,0 +1,37 @@
+// v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION(ferryGoal) · RANK.deepBonus.
+// 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
+// state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
+import { DIFFICULTY, MISSION, RANK } from './config.js';
+import { itemChar } from './items.js';
+
+export function isDeepNight(state) {
+  return state.difficulty === 'deep';
+}
+
+// 깊은 밤 배율: 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
+// 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
+export function deepScale(state, key) {
+  if (state.difficulty !== 'deep') return 1;
+  const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
+  return own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key];
+}
+
+// 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
+export function deepGnawerExtra(state) {
+  if (state.difficulty !== 'deep') return 0;
+  const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
+  return own && own.gnawerExtra !== undefined ? own.gnawerExtra : DIFFICULTY.deep.gnawerExtra;
+}
+
+// 구조 목표(새벽 조건): 첫 판 MISSION.firstNightGoal, 나루 MISSION.ferryGoal, 그 밖 MISSION.goal, 깊은 밤이면 + goalAdd.
+// mission.missionGoal(state)이 이 값을 돌려주도록 PM이 잇는다(mission.js는 Core-N 파일이 아니다).
+export function rescueGoalFor(state) {
+  const base = state.firstNight ? MISSION.firstNightGoal : state.night && state.night.id === 'ferry' ? (MISSION.ferryGoal ?? MISSION.goal) : MISSION.goal;
+  return base + (state.difficulty === 'deep' ? DIFFICULTY.deep.goalAdd : 0);
+}
+
+// 랭크 점수: 항목 합(raw, 0~100) × 깊은 밤 RANK.deepBonus → 반올림, 100 상한. 보통 판은 Math.round(raw) 그대로.
+// mission.computeRank의 score 계산을 이것으로 바꾼다(PM). 등급과 "새벽을 못 맞으면 B 상한"은 이 점수로 그대로 정한다.
+export function rankScoreFor(state, raw) {
+  return Math.min(100, Math.round(raw * (state.difficulty === 'deep' ? RANK.deepBonus : 1)));
+}

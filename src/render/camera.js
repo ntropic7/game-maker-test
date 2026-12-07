@@ -1,0 +1,69 @@
+// 카메라: 플레이어를 부드럽게 따라가고 이동 방향으로 조금 앞을 보여 준다. 충격(trauma)의 제곱에 비례해 흔들린다.
+import { clamp, damp } from '../core/math.js';
+
+export const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드 크기(단위). 폰 폭이 달라도 보이는 범위가 같다.
+
+export function createCamera() {
+  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
+}
+
+export function resizeCamera(camera, cssWidth, cssHeight) {
+  camera.zoom = cssWidth / VIEW_WIDTH;
+  camera.viewW = VIEW_WIDTH;
+  camera.viewH = cssHeight / camera.zoom;
+}
+
+export function addTrauma(camera, amount) {
+  camera.trauma = Math.min(1, camera.trauma + amount);
+}
+
+export function addFlash(camera, amount, color = '#fff3c4') {
+  camera.flash = Math.max(camera.flash, amount);
+  camera.flashColor = color;
+}
+
+export function snapCamera(camera, x, y, world) {
+  camera.x = clampAxis(x, camera.viewW, world.width);
+  camera.y = clampAxis(y, camera.viewH, world.height);
+}
+
+function clampAxis(value, view, size) {
+  // 월드가 화면보다 작으면 가운데 고정, 크면 가장자리 밖을 보여 주지 않는다(살짝 여유를 둔다).
+  const margin = 40;
+  if (size + margin * 2 <= view) return size / 2;
+  return clamp(value, view / 2 - margin, size - view / 2 + margin);
+}
+
+export function updateCamera(camera, target, world, dt, lookX = 0, lookY = 0) {
+  camera.time += dt;
+  const tx = clampAxis(target.x + lookX, camera.viewW, world.width);
+  const ty = clampAxis(target.y + lookY, camera.viewH, world.height);
+  camera.x = damp(camera.x, tx, 6, dt);
+  camera.y = damp(camera.y, ty, 6, dt);
+  camera.trauma = Math.max(0, camera.trauma - dt * 1.7);
+  camera.flash = Math.max(0, camera.flash - dt * 3.2);
+  const shake = camera.trauma * camera.trauma;
+  // 서로 다른 주파수의 사인 합으로 무작위처럼 보이되 프레임마다 튀지 않는 흔들림을 만든다.
+  const t = camera.time * 38;
+  camera.offsetX = shake * 14 * (Math.sin(t * 1.13) * 0.6 + Math.sin(t * 2.71) * 0.4);
+  camera.offsetY = shake * 14 * (Math.sin(t * 1.37 + 1.7) * 0.6 + Math.sin(t * 2.29 + 0.4) * 0.4);
+}
+
+// 월드 좌표 → 화면(CSS px) 좌표
+export function worldToScreen(camera, x, y) {
+  return {
+    x: (x - camera.x + camera.offsetX) * camera.zoom + (camera.viewW * camera.zoom) / 2,
+    y: (y - camera.y + camera.offsetY) * camera.zoom + (camera.viewH * camera.zoom) / 2,
+  };
+}
+
+export function applyCameraTransform(ctx, camera, pixelRatio) {
+  const scale = camera.zoom * pixelRatio;
+  ctx.setTransform(scale, 0, 0, scale,
+    (camera.viewW / 2 - camera.x + camera.offsetX) * scale,
+    (camera.viewH / 2 - camera.y + camera.offsetY) * scale);
+}
+
+export function isOnScreen(camera, x, y, pad = 60) {
+  return Math.abs(x - camera.x) < camera.viewW / 2 + pad && Math.abs(y - camera.y) < camera.viewH / 2 + pad;
+}

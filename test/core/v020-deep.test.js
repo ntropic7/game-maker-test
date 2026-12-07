@@ -1,0 +1,179 @@
+// v0.20 깊은 밤(어려움, Core-N): 판 옵션 difficulty 'deep' → state.difficulty. 보통 적 체력 ×1.4(나방도 ×1.4)·속도 ×1.08(우두머리 포함),
+// 나방 ×1.25, 빛갉이 무리 +1, 보스·중간 보스·해오라기 체력 ×1.3, 구조 목표 +10, 랭크 점수 ×1.1(100 상한). 첫 판(튜토리얼)은 언제나 보통.
+// 캐릭터별 값(DIFFICULTY.deep.byChar): 도담은 나방 체력·적 속도 ×1(포탑 한 발 문턱·멈춰 세우기).
+// 근거: docs/design/afterlight-roadmap-release.md §M2-3. 배율은 config DIFFICULTY, 도우미는 src/core/difficulty.js.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startNight, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
+import { spawnEnemy, spawnElite } from '../../src/core/enemies.js';
+import { spawnMidboss } from '../../src/core/midboss.js';
+import { spawnBoss } from '../../src/core/boss.js';
+import { spawnHeron } from '../../src/core/heron.js';
+import { mothRate, bossArriveAt } from '../../src/core/director.js';
+import { deepScale, isDeepNight, deepGnawerExtra, rescueGoalFor, rankScoreFor } from '../../src/core/difficulty.js';
+import { DIFFICULTY, ENEMIES, ELITE, MIDBOSS, BOSS, HERON, TIMELINE, NIGHT_BEATS, MISSION, RANK } from '../../src/core/config.js';
+import { run, night, clearWorld } from './helpers.js';
+import { all } from './helpers12.js';
+import { ferryNight } from './helpers13.js';
+
+const DEEP = DIFFICULTY.deep;
+const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+
+test('깊은 밤 옵션: createRun difficulty → state.difficulty · 첫 판은 언제나 보통 · 모르는 값은 보통 · HUD·요약 difficulty', () => {
+  const deep = night({ difficulty: 'deep' });
+  assert.equal(deep.difficulty, 'deep');
+  assert.ok(isDeepNight(deep));
+  assert.equal(hudSnapshot(deep).difficulty, 'deep');
+  assert.equal(runSummary(deep).difficulty, 'deep');
+  const normal = night();
+  assert.equal(normal.difficulty, 'normal');
+  assert.equal(hudSnapshot(normal).difficulty, 'normal');
+  assert.equal(runSummary(normal).difficulty, 'normal');
+  assert.equal(startNight({ seed: 1, firstNight: true, difficulty: 'deep' }).difficulty, 'normal', '첫 판(튜토리얼)은 언제나 보통');
+  assert.equal(night({ difficulty: 'hard' }).difficulty, 'normal');
+  assert.equal(night({ difficulty: 'deep', night: 'ferry', slot80: 'neoul' }).difficulty, 'deep', '나루 깊은 밤');
+  assert.equal(night({ difficulty: 'deep', experiment: 'weaver' }).difficulty, 'deep', '다올 깊은 밤');
+  assert.deepEqual(DIFFICULTY.ids, ['normal', 'deep']);
+});
+
+const DEEP_KEYS = ['enemyHp', 'mothHp', 'enemySpeed', 'mothRate', 'bossHp'];
+
+test('깊은 밤 배율 표: 체력 ×1.4 · 나방 체력 ×1.4 · 속도 ×1.08 · 나방 ×1.25 · 빛갉이 +1 · 보스 ×1.3 · 목표 +10 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 나방 체력·속도 ×1', () => {
+  const { byChar, ...base } = DEEP;
+  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1.25, gnawerExtra: 1, bossHp: 1.3, goalAdd: 10 });
+  // v0.20 PM: 도담은 깊은 밤에도 빛갉이를 더 보내지 않는다(나루 깊은 밤 도담 33% → 목표 안)
+  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { mothHp: 1, enemySpeed: 1, gnawerExtra: 0 } });
+  assert.equal(RANK.deepBonus, 1.1);
+  for (const experiment of [null, 'weaver', 'builder']) {
+    const normal = night({ experiment });
+    for (const key of DEEP_KEYS) assert.equal(deepScale(normal, key), 1, `${experiment} ${key}`);
+    assert.equal(deepGnawerExtra(normal), 0);
+    const deep = night({ difficulty: 'deep', experiment });
+    const own = experiment === 'builder' ? byChar.dodam : {};
+    for (const key of DEEP_KEYS) assert.equal(deepScale(deep, key), own[key] ?? DEEP[key], `${experiment} ${key}`);
+    assert.equal(deepGnawerExtra(deep), own.gnawerExtra ?? 1);
+  }
+});
+
+test('깊은 밤 적: 보통 적 체력 ×1.4·걷는 속도 ×1.08(종류마다, 나방 90초 성장 포함) · 우두머리도 같은 배율 · 직접 정한 체력은 그대로', () => {
+  const normal = night();
+  const deep = night({ difficulty: 'deep' });
+  clearWorld(normal);
+  clearWorld(deep);
+  for (const kind of ['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl']) {
+    const a = spawnEnemy(normal, kind, 300, 300);
+    const b = spawnEnemy(deep, kind, 300, 300);
+    assert.equal(a.maxHp, ENEMIES[kind].hp, `${kind} 보통 체력`);
+    const hpScale = kind === 'moth' ? DEEP.mothHp : DEEP.enemyHp;
+    assert.ok(close(b.maxHp, ENEMIES[kind].hp * hpScale) && b.hp === b.maxHp, `${kind} 깊은 밤 체력 ${b.maxHp}`);
+    assert.ok(close(b.speed, ENEMIES[kind].speed * DEEP.enemySpeed), `${kind} 속도 ${b.speed}`);
+  }
+  deep.t = 185; // 나방 90초마다 +5 성장도 함께 곱한다(10 + 2×5 = 20)
+  assert.ok(close(spawnEnemy(deep, 'moth', 300, 300).maxHp, (ENEMIES.moth.hp + 2 * ENEMIES.moth.hpGrowthPer90s) * DEEP.mothHp));
+  // 도담 깊은 밤: 나방 체력·적 속도는 그대로, 다른 적 체력은 ×1.4
+  const dodam = night({ difficulty: 'deep', experiment: 'builder' });
+  clearWorld(dodam);
+  const moth = spawnEnemy(dodam, 'moth', 300, 300);
+  const biter = spawnEnemy(dodam, 'biter', 300, 300);
+  assert.deepEqual([moth.maxHp, moth.speed, biter.speed], [ENEMIES.moth.hp, ENEMIES.moth.speed, ENEMIES.biter.speed]);
+  assert.ok(close(biter.maxHp, ENEMIES.biter.hp * DEEP.enemyHp));
+  assert.equal(spawnEnemy(deep, 'biter', 300, 300, { hp: 80, maxHp: 80 }).maxHp, 80, '직접 정한 체력(가르치기 꼬리물이 등)은 그대로');
+  const elite = spawnElite(deep, 'moth');
+  assert.ok(close(elite.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth * DEEP.enemyHp), `우두머리 ${elite.maxHp}`);
+  assert.ok(close(elite.speed, ENEMIES.moth.speed * ELITE.speedMult * DEEP.enemySpeed));
+  const eliteNormal = spawnElite(normal, 'moth');
+  assert.equal(eliteNormal.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth);
+});
+
+test('깊은 밤 보스: 중간 보스 왕밤송이·장수풍뎅이·해오라기 체력 ×1.3', () => {
+  const deep = night({ difficulty: 'deep' });
+  clearWorld(deep);
+  deep.t = 165;
+  assert.ok(close(spawnMidboss(deep).maxHp, ENEMIES.kingBurr.hp * DEEP.bossHp));
+  const normal = night();
+  clearWorld(normal);
+  normal.t = 165;
+  assert.equal(spawnMidboss(normal).maxHp, ENEMIES.kingBurr.hp);
+  deep.t = 300;
+  spawnBoss(deep);
+  assert.ok(close(deep.boss.maxHp, BOSS.hp * TIMELINE.laterNightBossHp * DEEP.bossHp), `장수풍뎅이 ${deep.boss.maxHp}`);
+  normal.t = 300;
+  spawnBoss(normal);
+  assert.equal(normal.boss.maxHp, BOSS.hp * TIMELINE.laterNightBossHp);
+  for (const firstVisit of [true, false]) {
+    const ferry = ferryNight({ difficulty: 'deep', firstVisit });
+    clearWorld(ferry);
+    ferry.t = 300;
+    spawnHeron(ferry);
+    const scale = firstVisit ? 1 : (ferry.night.laterBossHp ?? TIMELINE.laterNightBossHp);
+    assert.ok(close(ferry.boss.maxHp, HERON.hp * scale * DEEP.bossHp), `해오라기(첫 방문 ${firstVisit}) ${ferry.boss.maxHp}`);
+  }
+  assert.ok(MIDBOSS.firstNightHp < 1, '(첫 판 완화는 첫 판에만: 깊은 밤은 첫 판이 될 수 없다)');
+});
+
+test('깊은 밤 나방 ×1.25(같은 시각·같은 밤) · 빛갉이 무리마다 +1 · 장면 시각은 보통과 같다', () => {
+  for (const options of [{}, { night: 'ferry', slot80: 'neoul', event: null }]) {
+    const normal = night(options);
+    const deep = night({ ...options, difficulty: 'deep' });
+    for (const t of [10, 90, 200, 280]) {
+      normal.t = t;
+      deep.t = t;
+      assert.ok(close(mothRate(deep), mothRate(normal) * DEEP.mothRate), `${options.night || 'orchard'} ${t}초`);
+    }
+    assert.equal(bossArriveAt(deep), bossArriveAt(normal));
+    assert.deepEqual(deep.director.marks, normal.director.marks);
+  }
+  // 빛갉이 무리: 장면만 도는 밤에서 첫 세 무리
+  const counts = difficulty => {
+    const state = night({ seed: 5, difficulty });
+    clearWorld(state);
+    state.director.quiet = false;
+    Object.assign(state.director.beat, { nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, elitesDone: 99, midbossWarned: true, midbossSpawned: true });
+    state.wave.index = 99;
+    state.player.inv = 1e9;
+    state.player.fireCd = 1e9;
+    state.lighthouse.hp = 1e6;
+    const events = [];
+    run(state, 125, { x: 0, y: 0 }, e => events.push(e));
+    return all(events, 'gnawerGroup').map(g => g.count);
+  };
+  const normalCounts = counts('normal');
+  assert.deepEqual(normalCounts.slice(0, 3), NIGHT_BEATS.gnawers.counts.slice(0, 3));
+  assert.deepEqual(counts('deep').slice(0, 3), normalCounts.slice(0, 3).map(n => n + DEEP.gnawerExtra));
+  assert.ok(STEP > 0);
+});
+
+test('구조 목표(rescueGoalFor, mission.missionGoal이 쓸 값): 과수원 50 · 나루 MISSION.ferryGoal · 깊은 밤 +10 · 첫 판 30(깊은 밤 없음)', () => {
+  assert.equal(rescueGoalFor(night()), MISSION.goal);
+  assert.equal(rescueGoalFor(night({ difficulty: 'deep' })), MISSION.goal + DEEP.goalAdd);
+  assert.equal(rescueGoalFor(ferryNight()), MISSION.ferryGoal);
+  assert.equal(rescueGoalFor(ferryNight({ difficulty: 'deep' })), MISSION.ferryGoal + DEEP.goalAdd);
+  assert.equal(rescueGoalFor(startNight({ seed: 1, firstNight: true, difficulty: 'deep' })), MISSION.firstNightGoal);
+});
+
+test('랭크 점수(rankScoreFor, mission.computeRank가 쓸 값): 보통은 항목 합 반올림 그대로 · 깊은 밤 ×1.1 반올림, 100 상한', () => {
+  const normal = night();
+  const deep = night({ difficulty: 'deep' });
+  for (const raw of [0, 12.4, 54.5, 68.2, 81.6, 90.9, 100]) assert.equal(rankScoreFor(normal, raw), Math.round(raw), `보통 ${raw}`);
+  assert.equal(rankScoreFor(deep, 50), 55);
+  assert.equal(rankScoreFor(deep, 68.2), 75, '68.2 × 1.1 = 75.02 → A 문턱');
+  assert.equal(rankScoreFor(deep, 95), 100, '100 상한');
+  assert.equal(rankScoreFor(deep, 0), 0);
+});
+
+// PM 연결 계약(mission.js는 Core-N 파일이 아니다): missionGoal은 rescueGoalFor를, computeRank 점수는 rankScoreFor를 쓴다.
+// 연결 전에는 나루·깊은 밤 목표가 50 그대로라 todo로 둔다. PM이 mission.js 두 줄을 바꾸면 통과한다(그때 todo를 지운다).
+test('PM 연결: missionGoal(state) = rescueGoalFor(state) · computeRank 점수 = rankScoreFor(항목 합)', async () => {
+  const { missionGoal, computeRank } = await import('../../src/core/mission.js');
+  for (const state of [night(), night({ difficulty: 'deep' }), ferryNight(), ferryNight({ difficulty: 'deep' }), startNight({ seed: 1, firstNight: true })]) {
+    assert.equal(missionGoal(state), rescueGoalFor(state), `${state.night.id} ${state.difficulty}`);
+  }
+  const deep = night({ difficulty: 'deep' });
+  deep.stats.banked = 70;
+  deep.stats.golds = 2;
+  deep.level = 12;
+  deep.result = 'dawn';
+  const rank = computeRank(deep);
+  assert.equal(rank.score, rankScoreFor(deep, rank.parts.reduce((sum, part) => sum + part.score, 0)));
+  assert.equal(rank.goal, MISSION.goal + DIFFICULTY.deep.goalAdd);
+});

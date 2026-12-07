@@ -1,0 +1,261 @@
+// 게임 사건 → 소리·음악 연결표. 사운드 담당이 이 파일과 audio.js만 고쳐 믹스를 조정한다.
+// 사건 목록과 필드는 docs/design/afterlight-v014-experiments.md 4절(v0.14 실험), docs/design/afterlight-v011-engine.md의 "사건" 절, afterlight-v012-engine.md 3절, afterlight-v013-engine.md 2·3절,
+// afterlight-v019-stage1.md 5~7절(v0.19 1탄)을 따른다.
+// 일부러 소리를 내지 않는 사건: shotHit(enemyHit이 대신), light·runEnd·enemySpawned·clusterAppeared·villagerHiding·tutorial(화면 연출로 충분),
+// slam(같은 프레임의 hazardImpact가 대신), bankResult·tip·nearMiss(배너·팁 글자), hurtPulse·hazardFizzle(화면 연출),
+// telegraph kind 'plunge'(같은 순간의 heronTelegraph가 대신). previewHide는 소리 없이 예고 접근 상태만 갱신한다.
+// v0.19: spineHit(같은 순간 playerHit cause 'spine'이 '콕'을 낸다), chestOpened 뒤 UI 룰렛(소리는 AUDIO_CHEST 길이에 맞춰 스스로 멈춘다).
+const SOUND = {
+  shot: 'shoot',
+  enemyHit: 'hit',
+  enemyKilled: 'kill',
+  villagerJoined: 'join',
+  villagerRecovered: 'recover',
+  villagerDropped: 'drop',
+  bankStart: 'bankStart',
+  absorb: 'absorb',
+  bankQuiet: 'bankQuiet',
+  burst: 'burst',
+  levelUp: 'levelUp',
+  cardsOffered: 'cardsOffered',
+  cardChosen: 'cardChosen',
+  playerHit: 'hurt',
+  heal: 'heal',
+  fallen: 'fallen',
+  telegraph: 'telegraph',
+  biterDash: 'biterDash',
+  hazardImpact: 'impact',
+  waveWarning: 'waveWarning',
+  waveStart: 'waveStart',
+  bossWarning: 'bossWarning',
+  bossArrive: 'bossArrive',
+  bossRoar: 'bossRoar',
+  bossCharge: 'bossCharge',
+  bossStun: 'bossStun',
+  bossRecover: 'bossRecover',
+  bossPhase2: 'bossPhase2',
+  bossHit: 'bossHit',
+  bossDefeated: 'bossDefeated',
+  nuriFreed: 'nuriFreed',
+  ashRain: 'ashRain',
+  cagedVillagers: 'caged',
+  dawn: 'dawn',
+  lighthouseReady: 'lighthouseReady',
+  cannon: 'cannon',
+  tailPulse: 'tailPulse',
+  namedAppeared: 'named',
+  bubble: 'bubble',
+  // v0.12 금빛 귀환
+  previewShow: 'previewShow',
+  previewHide: 'previewHide',
+  previewTick: 'previewTick',
+  previewGold: 'previewGold',
+  goldReturn: 'goldReturn',
+  evolved: 'evolved',
+  starShards: 'starShards',
+  cometBurn: 'cometBurn',
+  netCast: 'netCast',
+  netRejoin: 'netRejoin',
+  vortex: 'vortex',
+  scarfSaved: 'scarfSaved',
+  chorus: 'chorus',
+  eventAnnounce: 'eventAnnounce',
+  eventStart: 'eventStart',
+  eventEnd: 'eventEnd',
+  kidFound: 'kidFound',
+  kidsAll: 'kidsAll',
+  // v0.20 구조 목표: 달성은 풍물 잔치 징글(맡기기 폭발 0.45초 뒤), 누리가 기다리면(새벽이 미뤄짐) 부드럽게 조이는 신호
+  missionDone: 'missionDone',
+  dawnBlocked: 'dawnBlocked',
+  kidHome: 'kidHome',
+  dawnTeaser: 'dawnTeaser',
+  // v0.13 안개 나루
+  heronTelegraph: 'heronTelegraph',
+  heronPlunge: 'heronPlunge',
+  heronSoaked: 'heronSoaked',
+  heronRise: 'heronRise',
+  mistBreath: 'mistBreath',
+  enemyStalled: 'stall',
+  crossingClosed: 'crossingClosed',
+  crossingOpened: 'crossingOpened',
+  songCharge: 'songCharge',
+  nightUnlocked: 'nightUnlocked', // 결과 화면에서 main.js가 보내는 가짜 사건 {type:'nightUnlocked', id}
+  // v0.14 핵심 재미 실험(docs/design/afterlight-v014-experiments.md 4절). 실험 A 빛실 올가미, 실험 B 스침 불꽃.
+  // emberRingEnd는 소리 없이 둔다(불씨 고리는 시작에 작게만 울리고 조용히 꺼진다). bossWrapped의 기절은 아래 playCue가 이어 붙인다.
+  loopClosed: 'loopClosed',
+  loopPull: 'loopPull',
+  emberRing: 'emberRing',
+  starBurst: 'starBurst',
+  bossWrapped: 'bossWrapped',
+  graze: 'graze',
+  heatReady: 'heatReady',
+  releaseWave: 'releaseWave',
+  releaseHit: 'releaseHit',
+  heatLost: 'heatLost',
+  chainEmber: 'chainEmber',
+  fireLane: 'fireLane',
+  goldMove: 'goldMove',
+  // v0.15 엄지가 무기(docs/design/afterlight-v015-verb-first.md): 새 소리 없이 기존 소리를 잇는다(PM 매핑, 귀로는 아직 못 들어 봤다).
+  // 연습 성공 = 손주 다 찾음 팡파르, 연습 중 준비·손 떼기 안내 = 불씨 준비음, 빛실 방패 = 목도리가 막은 피격음.
+  practiceDone: 'kidsAll',
+  practiceReady: 'heatReady',
+  liftHint: 'heatReady',
+  threadShield: 'scarfSaved',
+  heatShield: 'scarfSaved',
+  // v0.18 캐릭터 무기(docs/design/afterlight-v018-roster.md): 새 소리 없이 기존 소리에 잇는다(PM 매핑, 귀로는 못 들어 봤다).
+  // 자주 나는 사건(반딧불·포탑 탄)은 사격음, 터지는 사건은 등대 포·폭발 계열, 얼음·번개는 고리·연쇄 소리.
+  fireflies: 'shoot',
+  turretShot: 'shoot',
+  orbitHit: 'hit',
+  hammer: 'impact',
+  // v0.19 1탄 완성판(docs/design/afterlight-v019-stage1.md §9.3). v0.18 임시 연결(설치·지뢰·토템·얼음·번개)은 제 소리를 갖는다.
+  buildPlaced: 'buildPlaced',
+  mineBoom: 'mineBoom',
+  totemPulse: 'totemPulse',
+  freeze: 'freeze',
+  fieldZap: 'fieldZap',
+  // 아이템·경제
+  moteGain: 'moteGain',
+  pickup: 'pickup',
+  firework: 'firework',
+  chestDropped: 'chestDropped',
+  chestOpened: 'chestOpened',
+  chestClaimed: 'chestClaimed',
+  evoReady: 'evoReady',
+  rerolled: 'rerolled',
+  lanternLit: 'lanternLit',
+  lanternDim: 'lanternDim',
+  // 무기
+  meteorWarn: 'meteorWarn',
+  meteorFall: 'meteorFall',
+  fireflyBurst: 'fireflyBurst',
+  emberSpread: 'emberSpread',
+  iceShards: 'iceShards',
+  thunder: 'thunder',
+  buildCharge: 'buildCharge',
+  buildRepair: 'buildRepair',
+  buildGone: 'buildGone',
+  scarecrowPlaced: 'scarecrowPlaced',
+  scarecrowBurst: 'scarecrowBurst',
+  // 밤의 적
+  burrCharge: 'burrCharge',
+  burrFire: 'burrFire',
+  appleSplit: 'appleSplit',
+  owlMark: 'owlMark',
+  owlGrab: 'owlGrab',
+  owlMiss: 'owlMiss',
+  owlEscape: 'owlEscape',
+  owlDrop: 'owlDrop',
+  gnawStart: 'gnawStart',
+  gnawerGroup: 'gnawerGroup',
+  eliteSpawn: 'eliteSpawn',
+  eliteSummon: 'eliteSummon',
+  eliteKilled: 'eliteKilled',
+  // 새벽 등대
+  lighthouseHit: 'lighthouseHit',
+  lighthouseLow: 'lighthouseLow',
+  lighthouseOut: 'lighthouseOut',
+  lighthouseRepair: 'lighthouseRepair',
+  // 중간 보스 왕밤송이
+  midbossWarning: 'midbossWarning',
+  midbossSpawn: 'midbossSpawn',
+  midbossCharge: 'midbossCharge',
+  midbossRoll: 'midbossRoll',
+  midbossNovaCharge: 'midbossNovaCharge',
+  midbossNova: 'midbossNova',
+  midbossSpiralCharge: 'midbossSpiralCharge',
+  midbossSpiral: 'midbossSpiral',
+  midbossPhase2: 'midbossPhase2',
+  midbossKilled: 'midbossKilled',
+  midbossLeave: 'midbossLeave',
+};
+
+// v0.19 1탄 적응형 배경음: HUD 연결(main.js의 setIntensity)이 없어도 사건만으로 긴장도가 잠깐 오르게 하는 신호 [단계, 유지 초].
+// HUD가 이어서 오면 둘 중 큰 쪽을 쓴다. 우두머리를 쓰러뜨리면 짧은 물결 단계(2)로 바꿔 천천히 내려온다.
+const STAGE_PULSE = {
+  waveWarning: [2, 8],
+  waveStart: [2, 20],
+  eliteSpawn: [3, 45],
+  lighthouseLow: [3, 15],
+  midbossWarning: [3, 8],
+};
+
+// 안개 해오라기는 같은 보스 사건을 날개·물·울음으로 낸다(땅을 울리는 장수풍뎅이의 북·포효·충돌 대신).
+const HERON_SOUND = {
+  bossWarning: 'heronWarning',
+  bossArrive: 'heronArrive',
+  bossRoar: 'heronCry',
+  bossPhase2: 'heronPhase2',
+  bossHit: 'heronHit',
+  bossDefeated: 'heronDefeated',
+};
+
+// 이 판의 밤 id. state가 없으면(테스트·결과 화면) 소리 엔진이 setNight로 기억한 밤.
+const cueNight = (audio, state) => state?.night?.id ?? audio.night?.() ?? null;
+// 이 판의 보스가 해오라기인가: 사건의 boss 필드 → 지금 보스 → 밤 정의 → 밤 id 순서로 본다.
+function heronBoss(audio, event, state) {
+  const kind = event.boss || state?.boss?.type || state?.night?.boss;
+  if (kind) return kind === 'heron';
+  return cueNight(audio, state) === 'ferry';
+}
+
+// 한 사건에 맞는 효과음을 내고, 장면이 바뀌는 사건이면 음악도 바꾼다.
+// state를 넘기면 피오 위치로 사건의 좌우 방향을 들려준다(장날 예고 북). 없어도 동작한다.
+export function playCue(audio, event, state = null) {
+  const type = event.type;
+  // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
+  if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
+  let sound = SOUND[type];
+  if (HERON_SOUND[type] && heronBoss(audio, event, state)) sound = HERON_SOUND[type];
+  // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
+  if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
+  // 새벽 끝 예고는 다음 장소를 따른다: 안개 나루면 뱃고동, 그 너머(언덕)면 먼 바람과 높은 종.
+  if (type === 'dawnTeaser' && event.place && event.place !== '안개 나루') sound = 'hillTeaser';
+  if (sound) audio.play(sound, event, state?.player?.x);
+  // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.
+  if (type === 'bossWrapped' && event.count >= 2) audio.play('bossStun', { ...event, broken: true }, state?.player?.x);
+  // 나루 새벽: 해오라기가 등불을 돌려주러 낮게 날아온다(징글 아래 작게). 안개는 정비곡으로 바뀌며 걷힌다.
+  if (type === 'dawn' && cueNight(audio, state) === 'ferry') audio.play('heronDawn', event, state?.player?.x);
+  // 카드 고르는 동안 음악을 멀리 들리게 한다. cardChosen 직후 cardsOffered가 오면(연속 카드) 집중을 유지한다.
+  if (type === 'cardsOffered') audio.cardsFocus(true);
+  else if (type === 'cardChosen') audio.cardsFocus(false);
+  if (type === 'bossWarning') audio.music('battle', 1.2, { keepFocus: true });
+  if (type === 'bossArrive' || type === 'bossRoar') audio.music('battle', 1.0, { keepFocus: true }); // 예고를 놓친 경우 대비
+  // 새벽: 보스곡을 걷어 내고 징글이 지나간 뒤 정비곡이 들어온다.
+  if (type === 'dawn') audio.music('rest', 2.0, { inDelay: 4.0 });
+  if (type === 'fallen') audio.setFocus(false);
+  // 반딧불 장날: 진행되는 동안 과수원 층 박자에 맞춘 북 겹침을 음악 버스에 깐다(곡이 바뀌거나 판이 끝나면 스스로 걷힌다).
+  if (type === 'eventStart' && event.id === 'market') audio.festival(true);
+  if (type === 'eventEnd') audio.festival(false);
+  // v0.19 1탄 적응형 배경음: 사건 신호와 중간 보스 곡. 상자를 여는 동안(시간 멈춤)은 카드처럼 음악을 멀리 둔다.
+  if (STAGE_PULSE[type]) audio.pulseIntensity?.(...STAGE_PULSE[type]);
+  if (type === 'eliteKilled') audio.pulseIntensity?.(2, 6, { replace: true });
+  if (type === 'midbossSpawn') audio.midbossMusic?.(true);
+  if (type === 'midbossKilled' || type === 'midbossLeave') audio.midbossMusic?.(false);
+  if (type === 'chestOpened') audio.cardsFocus(true);
+  else if (type === 'chestClaimed') audio.cardsFocus(false);
+  // v0.20 결과 화면(UI가 가짜 사건으로 보낼 때): 랭크 도장 {type:'rankReveal', grade, delay?}, 도전 과제 {type:'achievementUnlocked', count?}
+  if (type === 'rankReveal') audio.rankStamp?.(event.grade, { delay: event.delay || 0 });
+  if (type === 'achievementUnlocked') audio.achievement?.(event.count || 1);
+}
+
+// v0.19 적응형 배경음: HUD 요약 → { level 0~4, midboss, boss, deep }. main.js가 밤 동안 매 프레임 audio.setIntensity(mood.level, mood)로 넘긴다.
+// 0 고요(판 처음 18초, 첫 판은 40초) · 1 싸움 · 2 물결(예고·진행) · 3 우두머리 생존 또는 등대 위험(불빛 40% 아래) · 4 중간 보스 생존.
+// v0.20 deep: hud.difficulty가 'deep'이면 true(깊은 밤 어둡게). HUD에 difficulty가 없으면 undefined라 엔진은 setNight로 정한 값을 둔다.
+// 새 HUD 필드(wave·elites·midboss·beacon)가 없으면 옛 필드(waveActive·waveWarning)로 대신하고, 없는 것은 없는 대로 둔다.
+export function musicIntensity(hud) {
+  if (!hud) return { level: 1, midboss: false, boss: false, deep: undefined };
+  const boss = hud.bossHp !== null && hud.bossHp !== undefined;
+  const midboss = Boolean(hud.midboss) && !(hud.midboss.hp <= 0);
+  const wave = hud.wave && typeof hud.wave === 'object' ? Boolean(hud.wave.active || hud.wave.warning) : Boolean(hud.waveActive || hud.waveWarning);
+  const elites = Array.isArray(hud.elites) && hud.elites.some(elite => !(elite?.hp <= 0));
+  let level = (Number.isFinite(hud.t) ? hud.t : Infinity) < (hud.firstNight ? 40 : 18) ? 0 : 1;
+  if (wave) level = 2;
+  if (elites || hud.beacon?.low) level = 3;
+  if (midboss) level = 4;
+  const deep = hud.difficulty === undefined || hud.difficulty === null ? undefined : hud.difficulty === 'deep';
+  return { level, midboss, boss, deep };
+}
+
+// 장면별 배경음: 마을·결과는 정비곡, 밤은 구조곡(보스는 사건으로 전환). v0.19: 과수원 밤의 구조곡은 소리 엔진이 과수원 층으로 튼다.
+export const SCENE_MUSIC = { title: 'rest', night: 'rescue', result: 'rest' };

@@ -1,0 +1,908 @@
+// 모든 수치와 콘텐츠 정의. 설계 문서(docs/design/afterlight-v011-lantern-caravan.md)의 값이며 전부 가정치다.
+// 밸런스 봇·사람 테스트 결과로 이 파일만 고쳐 조정한다.
+
+export const WORLD = Object.freeze({
+  width: 1000,
+  height: 1400,
+  lighthouse: { x: 500, y: 700 },
+});
+
+export const PLAYER = Object.freeze({
+  speed: 185, // v0.19 175 → 185(오너: 이동이 조금 뻑뻑하다)
+  radius: 12,
+  hurtRadius: 9, // 접촉 판정은 그림보다 작게(스치듯 지나가면 안 맞게)
+  hearts: 5,
+  invulnerable: 1.2,
+  hurtRepel: 70, // 맞으면 등불이 번쩍이며 이 반경의 적을 밀어낸다(연속 피격 방지)
+  fireRate: 5, // 초당 발사
+  shotDamage: 10,
+  shotSpeed: 560,
+  shotRange: 290,
+  shotLife: 0.62,
+  startX: 500,
+  startY: 1000,
+});
+
+// v0.19 새벽 등대 불빛(체력). 빛갉이가 갉으면 줄고 맡기기(사람 1명당 1)·수리로 찬다. 0이면 밤이 진다. docs/design/afterlight-v019-stage1.md §6
+export const BEACON = Object.freeze({
+  hp: 30,
+  bankRepairPerVillager: 1, // 맡긴 사람 n(손주 2명 몫)만큼
+  lowAt: 0.4, // 이 비율 아래면 경고(사건 lighthouseLow 한 번, HUD 빨강)
+  hitEventGap: 0.5, // lighthouseHit 사건 최소 간격(초)
+  sturdyHp: Object.freeze([10, 20]), // 튼튼한 등대 1·2단계 최대치 더하기
+  sturdyRegen: Object.freeze([0.15, 0.3]), // 초당 회복
+});
+
+// v0.19 꺼진 등롱(과수원 길가 6곳). 피오가 touchR 안에 오면 켜지고 물건 하나를 떨군다. 켜진 동안 lightR 안 나방은 느려진다(lightSlow).
+// litTime 뒤 다시 꺼져 또 밝힐 수 있다. 자리: 구역(북·동·남·서) 길가(Art-1: 소품·나무와 겹치던 세 곳을 옮김). docs/design/afterlight-v019-stage1.md §5.3
+export const LANTERNS = Object.freeze({
+  touchR: 18,
+  lightR: 90,
+  litTime: 75,
+  drops: Object.freeze([['heal', 0.3], ['magnet', 0.25], ['bomb', 0.2], ['pouch', 0.25]]),
+  posts: Object.freeze([
+    Object.freeze({ x: 380, y: 330 }), Object.freeze({ x: 661, y: 492 }),
+    Object.freeze({ x: 840, y: 860 }), Object.freeze({ x: 614, y: 1102 }),
+    Object.freeze({ x: 228, y: 1058 }), Object.freeze({ x: 190, y: 560 }),
+  ]),
+  // v0.20 2탄 안개 나루(Core-N): 두 기슭에 셋씩, 길가 땅 위. 물·다리·소품(render/ferry.js 소품 자리)에서 50 넘게, 구역 무리 자리에서 75 넘게 띄웠다.
+  // 북: 북쪽 마을 길 · 북서 버드나무 길 · 두 다리 사이 기슭 / 남: 배다리 남쪽 길 · 남쪽 밭길 · 부두 서쪽 들
+  ferryPosts: Object.freeze([
+    Object.freeze({ x: 450, y: 380 }), Object.freeze({ x: 262, y: 436 }), Object.freeze({ x: 660, y: 540 }),
+    Object.freeze({ x: 790, y: 830 }), Object.freeze({ x: 565, y: 1150 }), Object.freeze({ x: 280, y: 925 }),
+  ]),
+});
+
+// v0.20 구조 목표와 랭크(오너 v0.19: "아이들을 최소 몇 명 구해야 한다는 조건", "판 전반 진행 대비 랭크").
+// 새벽은 누리를 데려오고 + 주민 goal명 이상을 맡겨야 온다. 모자라면 누리는 등대에서 기다리고 밤이 이어진다(주민 무리가 다시 나오고 나방이 온다).
+// 봇 측정(8시드): 맡긴 주민 중앙값 69~101(4:00 무렵 52~65). 오너 v0.12 한 판 62명(4분 반).
+export const MISSION = Object.freeze({
+  goal: 50,
+  firstNightGoal: 30,
+  // v0.20 2탄 나루(Core-N): 5:00까지 맡긴 수 중앙(봇 30시드)이 피오 76·다올 60·도담 56으로 과수원(78·60·61)과 비슷해 같은 50.
+  // 깊은 밤은 여기에 DIFFICULTY.deep.goalAdd를 더한다(difficulty.rescueGoalFor → mission.missionGoal, PM 연결)
+  ferryGoal: 50,
+  blockedMothRate: 1.8, // 새벽이 막힌 동안 초당 나방
+  blockedRefill: 10, // 새벽이 막힌 동안 빈 구역을 다시 채우는 시간(초)
+});
+
+// 랭크: 항목 점수 합(100점) → S·A·B·C·D. 항목: 구조 35 · 새벽 20 · 금빛 귀환 15 · 등대 10 · 무사 10 · 성장 10.
+export const RANK = Object.freeze({
+  rescueFull: 90, // 구조 만점 인원
+  goldEach: 5, // 금빛 귀환 1번(눈부신 귀환은 2번 몫)
+  heartCost: 2, // 잃은 하트 1개마다
+  evoEach: 2.5, // 진화 1개마다 성장 점수
+  levelFrom: 5, // 이 레벨 넘는 1레벨마다 0.5
+  deepBonus: 1.1, // v0.20 깊은 밤: 항목 합 × 1.1(100 상한) 뒤 등급(difficulty.rankScoreFor)
+  grades: Object.freeze([['S', 90], ['A', 75], ['B', 60], ['C', 45], ['D', 0]]),
+});
+
+export const LINE = Object.freeze({
+  spacing: 18,
+  maxBase: 12,
+  joinRadius: 26,
+  villagerRadius: 9,
+  villagerFireInterval: 0.8,
+  villagerDamage: 8,
+  villagerRange: 240,
+  villagerShotCapPerTick: 8,
+  dropRecoverTime: 4,
+  hideWalkSpeed: 55,
+  lightBase: 120,
+  lightPerVillager: 8,
+  lightMax: 216,
+});
+
+export const LIGHTHOUSE = Object.freeze({
+  radius: 90,
+  recharge: 10,
+  absorbInterval: 0.12,
+  burstBaseRadius: 140,
+  burstRadiusPerVillager: 30,
+  burstMaxRadius: 500,
+  burstBaseDamage: 40,
+  burstDamagePerVillager: 15,
+  knockback: 120,
+  killsPerBonusLight: 4,
+  healPerBank: 1,
+  healMinVillagers: 3, // 3명 이상 데려와야 폭발이 회복을 준다(조금씩 자주 맡기는 퇴화 전략 억제)
+  healPerExtraVillagers: 4, // 그 뒤 4명마다 하트 +1
+  bossBurstDamagePerVillager: 25,
+  bossStagger: 1.5,
+});
+
+// 누적 빛 임계값: Lv2..Lv9
+export const LEVEL_THRESHOLDS = Object.freeze([3, 10, 22, 40, 65, 100, 145, 200]);
+
+export const ENEMIES = Object.freeze({
+  moth: { hp: 10, speed: 66, radius: 11, damage: 1, lightSlow: 0.8, hpGrowthPer90s: 5 },
+  // v0.12: 꼬리 위협을 실제로 겪게 체력 30→40. 줄 8명 이상이면 다음 덮치기까지 3.2초(기본 4초).
+  biter: { hp: 40, speed: 78, radius: 13, telegraph: 0.9, dashSpeed: 300, dashTime: 0.55, cooldown: 4, cooldownLongLine: 3.2, longLineAt: 8, aimRange: 260, hitSlack: 8, lead: 0.75 },
+  lump: { hp: 120, speed: 38, radius: 22, telegraph: 1.0, slamRadius: 80, cooldown: 5, triggerRange: 70, maxAlive: 3 },
+  // ── v0.19 1탄 도감(docs/design/afterlight-v019-stage1.md §7). 수치는 가정치(QA 조정) ──
+  // 빛갉이: 맵 가장자리에서 등대로 기어가 등대 몸(attachR)에 붙어 초당 gnawDps씩 불빛을 갉는다. 피오를 쫓지 않고 닿아도 아프지 않다.
+  gnawer: { hp: 45, speed: 36, radius: 12, attachR: 44, gnawDps: 1, edgeOut: 24 },
+  // 밤송이: 피오와 keepMin~keepMax 거리를 지키다 fireRange 안이면 telegraph초 부풀고 가시를 사방으로 쏜다(쿨 cooldown초)
+  burr: { hp: 50, speed: 50, radius: 13, keepMin: 170, keepMax: 210, fireRange: 250, telegraph: 0.8, cooldown: 3.2, firstCooldown: [1.2, 2.2], spines: 8 },
+  // 썩은 사과: 피오를 쫓다 쓰러지면 애벌레 worms마리로 갈라진다
+  apple: { hp: 40, speed: 52, radius: 14, worms: 3, wormSpread: 14, wormPop: 160 },
+  worm: { hp: 8, speed: 95, radius: 7 },
+  // 도둑 부엉이: 날아서 지형 무시. 목표(길 잃은 주민 → 줄 꼬리) 위 reach 안에 오면 mark초 그림자 원(markR) 예고 뒤 채어
+  // 가장 가까운 맵 가장자리로 carrySpeed로 난다. 가장자리 edgeOut 밖으로 나가면 그 주민을 잃는다. 못 채면 retry초 뒤 다시 노린다.
+  // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
+  owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
+  // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
+  kingBurr: { hp: 1800, speed: 60, radius: 36 },
+});
+
+export const ENEMY_CAP = 200;
+
+// v0.19 적 탄(밤송이·왕밤송이 가시). state.enemyShots. 피오에게만 닿는다(주민·설치물은 지나친다). cap 넘으면 오래된 것부터 지운다
+// (성능 목표 적 탄 60 안팎: 왕밤송이 고리 16 + 소용돌이 34 + 밤송이 2마리 16 = 66).
+export const SPINES = Object.freeze({ speed: 150, life: 2.2, r: 5, cap: 72 });
+
+// v0.19 우두머리(elite): 종류 체력 × hpMult, 반지름 ×radiusMult, 속도 ×speedMult. 큰 나방은 every초마다 작은 나방 count를 부르고,
+// 큰 밤송이는 가시 burrSpines개, 큰 재덩이는 내려찍기 반지름 ×slamMult. 쓰러뜨리면 등불 상자(loot.dropChest).
+export const ELITE = Object.freeze({
+  hpMult: Object.freeze({ moth: 30, lump: 6, burr: 10 }),
+  radiusMult: 1.6,
+  speedMult: 0.9,
+  mothSummon: Object.freeze({ every: 5, first: 2.5, count: 6, r: 46 }),
+  burrSpines: 16,
+  slamMult: 1.4,
+});
+
+// v0.19 중간 보스 왕밤송이(2:45). 체력·속도·반지름은 ENEMIES.kingBurr. ① 가시 고리(novaEvery초마다 novaTelegraph초 예고 → novaCount개)
+// ② 굴러 돌진(chargeEvery초마다 chargeTelegraph초 예고선 → chargeSpeed로 chargeTime초, 닿으면 하트 1) ③ 체력 phase2At 아래 가시 소용돌이
+// (spiralEvery초마다 spiralTelegraph초 예고 뒤 spiralTime초 동안 spiralGap초에 spiralArms갈래, 한 번에 spiralTurn 라디안씩 돈다). 살아 있는 동안 나방 생성 ×mothScale.
+// 밀림(넉백·소용돌이)은 받지 않고, 기절·얼음은 stunCap초까지만 걸리며 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다.
+export const MIDBOSS = Object.freeze({
+  name: '왕밤송이',
+  enterTime: 1.2,
+  spawnDistance: 320,
+  awayFromLighthouse: 180, // 등장 자리는 등대에서 이만큼 떨어진 곳
+  keep: 110, // 피오와 이만큼 떨어지면 걷기를 멈춘다
+  reach: 520, // 피오가 이 안에 있을 때만 가시 고리·소용돌이를 쓴다
+  novaEvery: 4,
+  novaFirst: 2.2,
+  novaTelegraph: 1.0,
+  novaCount: 16,
+  chargeEvery: 8,
+  chargeFirst: 5,
+  chargeRange: 460,
+  chargeTelegraph: 1.1,
+  chargeSpeed: 380,
+  chargeTime: 0.9,
+  recover: 0.6,
+  novaRecover: 0.4,
+  phase2At: 0.5,
+  spiralEvery: 9,
+  spiralFirst: 1.0,
+  spiralTelegraph: 0.9, // 공격 예고 0.9초 규칙(qa D2)
+  spiralTime: 2,
+  spiralGap: 0.12,
+  spiralArms: 2,
+  spiralTurn: 0.42,
+  stunCap: 0.35,
+  stunImmune: 3,
+  fieldSlowMin: 0.75, // 장판 안에서도 이보다 느려지지 않는다
+  firstNightHp: 0.7,
+  mothScale: 0.5,
+});
+
+// 꼬리물이 출현 압력(v0.12). 동시 상한 = 1 + floor(줄/capDiv), 최대 capMax + 긴 행렬 중첩.
+// 줄 guaranteeLine명 이상이 guaranteeAfter초 이어지면 상한과 무관하게 1마리를 보낸다(긴 줄의 위험을 실제로 겪게).
+export const BITERS = Object.freeze({ capDiv: 3, capMax: 4, guaranteeLine: 6, guaranteeAfter: 25 });
+
+// ── v0.19 1탄 판 흐름(약 6분, docs/design/afterlight-v019-stage1.md §2). director.js가 이 표대로 장면을 낸다(Core-C) ──
+// 시각은 판 시작부터 초. firstNight는 첫 판(튜토리얼) 차이(부엉이·우두머리 2 없음, 물결 3 ×0.6, 중간 보스 체력 ×0.7, 보스 4:30).
+// 진행자를 멈춘 테스트(helpers clearWorld: mothCarry −1e9)에서는 이 장면들도 멈춘다(director.beatsQuiet).
+export const NIGHT_BEATS = Object.freeze({
+  // 빛갉이 무리: from초부터 every초(사이 무작위)마다 counts[무리 번호]마리. 맵 가장자리에서 나온다.
+  // 보스 예고 stopBeforeBoss초 전부터는 새 무리가 없다(보스전 한가운데 4마리가 한꺼번에 붙어 7초 만에 등대가 꺼지던 판, 봇 탐침).
+  // 첫 판은 한 무리 firstNightMax마리까지(첫 판에 등대가 꺼지는 일이 없게, 봇 탐침 30판 중 2판).
+  gnawers: Object.freeze({ from: 50, firstNightFrom: 70, every: Object.freeze([25, 30]), counts: Object.freeze([2, 2, 2, 3, 3, 3, 4, 4, 4]), firstNightMax: 2, spread: 34, avoidPlayer: 260, stopBeforeBoss: 15 }),
+  // 밤송이: from초부터 every초마다 살아 있는 수가 상한보다 적으면 한 마리. 상한은 [시각, 수] 표
+  burrs: Object.freeze({ from: 100, every: 12, maxAlive: Object.freeze([[100, 1], [150, 2]]) }),
+  // 썩은 사과: from초부터 every초마다(살아 있는 사과 maxAlive 미만일 때)
+  apples: Object.freeze({ from: 120, every: 9, maxAlive: 4 }),
+  // 도둑 부엉이: from초부터 every초마다 1마리, pairFrom초부터 2마리. 첫 판에는 없다.
+  owls: Object.freeze({ from: 200, every: 35, pairFrom: 240 }),
+  // 우두머리: 1:30 큰 나방, 3:45 큰 재덩이 또는 큰 밤송이(시드 짝수 재덩이). 첫 판은 두 번째가 없다.
+  elites: Object.freeze([
+    Object.freeze({ at: 90, kinds: Object.freeze(['moth']) }),
+    Object.freeze({ at: 225, kinds: Object.freeze(['lump', 'burr']), skipFirstNight: true }),
+  ]),
+  // 물결 4종. ring: 피오 둘레 반지름 r에 count마리가 원으로 나타나 speed로 좁혀 온다. surge·mixed: dur초 동안 나방 ×mult(+ 함께 나오는 적).
+  // stream: 한쪽(예고 때 방향을 정한다)에서 피오 dist 앞에 너비 width의 빽빽한 띠로 나타나 speed로 곧게 가로지른 뒤(cross초) 평소처럼 쫓는다.
+  waves: Object.freeze([
+    Object.freeze({ at: 60, kind: 'ring', count: 24, r: 330, speed: 50, dur: 10 }),
+    Object.freeze({ at: 135, kind: 'surge', mult: 3, dur: 15, apples: 3 }),
+    Object.freeze({ at: 195, kind: 'stream', count: 40, speed: 120, dist: 440, width: 320, rows: 3, cross: 7.5, dur: 8 }),
+    Object.freeze({ at: 255, kind: 'mixed', mult: 3.5, dur: 15, burrs: 2, biters: 2 }),
+  ]),
+  waveWarning: 5,
+  midboss: Object.freeze({ warning: 160, at: 165 }),
+  firstNight: Object.freeze({ streamScale: 0.6, bossWarning: 260, bossArrive: 270 }),
+});
+
+export const TIMELINE = Object.freeze({
+  firstBiter: 34,
+  lumpsFrom: 120,
+  lumpInterval: 20,
+  // v0.19: 물결 시각은 NIGHT_BEATS.waves(옛 소비자 HUD·테스트용 시각 목록). 나방 배율은 물결마다(NIGHT_BEATS.waves[].mult).
+  waves: Object.freeze(NIGHT_BEATS.waves.map(wave => wave.at)),
+  waveWarning: 5,
+  waveDuration: 15,
+  waveMultiplier: 3,
+  // v0.19: 보스 5:00(첫 판 4:30, NIGHT_BEATS.firstNight). 판 중 사건은 3:20 예고 → 3:30 시작 → 4:02 끝(event)
+  bossWarning: 290,
+  bossArrive: 300,
+  // [시각, 초당 나방] 구간 사이는 선형 보간. v0.19: 판이 80초 길어지고 적 종류가 늘어 정점을 낮췄다(옛 210초 6.2).
+  mothRate: [[0, 0.6], [60, 1.9], [150, 2.8], [240, 3.6], [290, 4.2], [300, 1.8], [480, 3]],
+  firstNightMothScale: 0.5, // 첫 판 첫 1분
+  firstNightEase: 0.8, // 첫 판 1분 이후 나방 배율
+  firstNightLumpsFrom: 140,
+  firstNightBossHp: 0.85,
+  // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
+  laterNightMoth: 1.1,
+  laterNightBossHp: 1.15,
+  event: Object.freeze({ announceAt: 200, startAt: 210, endAt: 242 }),
+});
+
+// ── v0.20 2탄 안개 나루 장면표·진행표(Core-N) ── 1탄과 같은 뼈대(물결 4종·우두머리 2번·중간 보스 2:45·판 중 사건 3:20~4:02·보스 5:00)를
+// 강 지도에 맞춘다. director.js가 NIGHT_BEATS와 같은 코드로 읽는다(나루만의 갈래는 아래 표의 표시: northShare·side·bank).
+// - 빛갉이 무리: northShare만큼 북쪽 기슭(강 건너) 가장자리에서 나온다. 땅 적은 돌다리로만 건너므로 돌다리가 길목이 된다.
+//   봇 30시드: 0.6이면 남쪽 무리가 14초 만에 등대에 붙어 다올 등대 꺼짐 17%·잃은 불빛 39(과수원 16) → 1이면 0%·29.
+// - 부엉이: 날아서 강을 넘는다(채 가면 다리로 돌아가야 쫓는다). 1탄보다 조금 일찍 온다.
+// - 물결: 포위(side)는 피오가 선 기슭 쪽 호로만 나타나 강이 남은 쪽을 막는다. 돌진 띠(bank)는 기슭을 따라 옆으로 달린다.
+// 나루는 첫 판(튜토리얼)이 될 수 없어 firstNight 칸이 없다(createRun이 첫 판을 과수원으로 연다).
+export const FERRY_BEATS = Object.freeze({
+  gnawers: Object.freeze({ from: 50, every: Object.freeze([25, 30]), counts: Object.freeze([2, 2, 2, 3, 3, 3, 4, 4, 4]), spread: 34, avoidPlayer: 260, stopBeforeBoss: 15, northShare: 1 }),
+  burrs: Object.freeze({ from: 100, every: 12, maxAlive: Object.freeze([[100, 1], [150, 2]]) }),
+  apples: Object.freeze({ from: 120, every: 9, maxAlive: 4 }),
+  owls: Object.freeze({ from: 180, every: 34, pairFrom: 240 }),
+  elites: Object.freeze([
+    Object.freeze({ at: 90, kinds: Object.freeze(['moth']) }),
+    Object.freeze({ at: 225, kinds: Object.freeze(['burr', 'lump']) }),
+  ]),
+  waves: Object.freeze([
+    Object.freeze({ at: 60, kind: 'ring', count: 24, r: 330, speed: 50, dur: 10, side: true }),
+    Object.freeze({ at: 135, kind: 'surge', mult: 3, dur: 15, apples: 3 }),
+    Object.freeze({ at: 195, kind: 'stream', count: 40, speed: 120, dist: 440, width: 300, rows: 3, cross: 7.5, dur: 8, bank: true }),
+    Object.freeze({ at: 255, kind: 'mixed', mult: 3.5, dur: 15, burrs: 2, biters: 2 }),
+  ]),
+  waveWarning: 5,
+  midboss: Object.freeze({ warning: 160, at: 165 }),
+});
+
+// 나루 진행표(v0.20): 시각은 과수원과 같다(보스 5:00, 사건 3:20 예고 → 3:30 → 4:02). 나방 곡선도 같고 밤 배율(NIGHTS.ferry.mothScale)이 줄인다.
+// (v0.18까지는 보스 3:40·물결 120·180초·사건 130·140·172초였다)
+export const FERRY_TIMELINE = Object.freeze({
+  firstBiter: 34,
+  lumpsFrom: 120,
+  lumpInterval: 20,
+  waves: Object.freeze(FERRY_BEATS.waves.map(wave => wave.at)),
+  waveWarning: 5,
+  waveDuration: 15,
+  waveMultiplier: 3,
+  bossWarning: 290,
+  bossArrive: 300,
+  mothRate: [[0, 0.6], [60, 1.9], [150, 2.8], [240, 3.6], [290, 4.2], [300, 1.8], [480, 3]],
+  firstNightMothScale: 0.5,
+  firstNightEase: 0.8,
+  firstNightLumpsFrom: 140,
+  firstNightBossHp: 0.85,
+  laterNightMoth: 1.1,
+  laterNightBossHp: 1.15,
+  event: Object.freeze({ announceAt: 200, startAt: 210, endAt: 242 }),
+});
+
+export const BOSS = Object.freeze({
+  // v0.19 QA: 5200 → 12500(이후 밤 ×1.15 = 14375, 첫 판 ×0.85). 1탄 마무리 보스전을 좋은 봇 약 60초로(전 17~48초).
+  // 기절·껍질 배율(stunMultiplier·shellMultiplier)은 나루 해오라기와 함께 써서 그대로 두고 장수풍뎅이 체력만 바꿨다.
+  hp: 12500,
+  shellMultiplier: 0.4,
+  stunMultiplier: 3,
+  arenaRadius: 320,
+  lanternDistance: 210,
+  lanternHits: 2,
+  radius: 46,
+  speed: 46,
+  chargeInterval: 6,
+  chargeTelegraph: 1.2,
+  chargeTelegraphPhase2: 1.0,
+  chargeTelegraphQuick: 0.9, // 2연속 돌진의 두 번째도 0.9초 이상 예고한다
+  chargeSpeed: 520,
+  chargeWidth: 70,
+  chargeMaxTime: 1.4,
+  stunTime: 3,
+  ashInterval: 9,
+  ashCount: 5,
+  ashRadius: 60,
+  ashTelegraph: 1.0,
+  phase2At: 0.5,
+  summonBiters: 2,
+  summonMoths: 12,
+  cagedVillagerInterval: 20,
+  cagedCount: 3, // v0.12: 2→3명(보스전에서도 금빛 귀환을 노릴 수 있게)
+  nuriWalkTime: 8,
+});
+
+// 나루 보스: 안개 해오라기. 피오를 향해 내리꽂는데(예고 1.2초), 끝점이 물이면 젖어서 3초 기절(받는 피해 ×3).
+// 평소에는 깃털 때문에 ×0.4. 등대 폭발 연동(경직·40n·K 가중 6)은 장수풍뎅이와 같다.
+export const HERON = Object.freeze({
+  // v0.13: 측정 5200·240 약 4분, 3400·120 약 2분, 2900 중앙 105초(QA 30시드) → 2300(보스 3:40, v0.18 힘).
+  // v0.20(Core-N): 보스가 5:00에 오고 v0.19 아이템·진화로 피오가 훨씬 세다(2300이면 보스전 약 22초) → 6500.
+  // 봇 30시드 보스전 중앙: 피오 45초·도담 51초·다올 123초(다올은 빛실 화상이 나는 해오라기에 안 들고, 맴도는 새를 감기 어렵다)
+  hp: 6500,
+  radius: 40,
+  speed: 90,
+  hoverDistance: 120,
+  enterTime: 3.2,
+  nest: Object.freeze({ x: 880, y: 190 }),
+  arena: 420, // 등대에서 이만큼 안에서 맴돈다(카메라가 함께 담게)
+  plungeInterval: 6, // QA 권고: 5초면 균형 봇 사망 7/21이 내리꽂기
+  telegraph: 1.2,
+  telegraphPhase2: 1.0,
+  telegraphQuick: 0.9,
+  plungeSpeed: 560,
+  overshoot: 140,
+  maxLength: 520,
+  width: 70,
+  endRadius: 40,
+  soakTime: 3,
+  riseTime: 0.8,
+  breathInterval: 9,
+  breathCount: 5,
+  breathRadius: 60,
+  breathTelegraph: 1.0,
+});
+
+// 레벨업 카드. stack 2까지. 모든 카드는 고르는 즉시 화면이 바뀐다.
+export const CARDS = Object.freeze([
+  { id: 'split', name: '갈래 빛', line: '탄 3갈래 · 한 발 피해 −30%', line2: '탄 5갈래 · 한 발 피해 −30%', icon: 'split' },
+  { id: 'tailLantern', name: '꼬리 등불', line: '꼬리 3명이 주변 적을 태움', line2: '꼬리 5명이 주변 적을 태움', icon: 'tail' },
+  { id: 'knot', name: '매듭', line: '맞아도 1명만 · 되찾기 7초', line2: '맞아도 1명만 · 되찾기 10초', icon: 'knot' },
+  { id: 'longLine', name: '긴 행렬', line: '줄 최대 12 → 16명', line2: '줄 최대 16 → 20명', icon: 'long' },
+  { id: 'echo', name: '등대 메아리', line: '폭발 1번 더 (60% 위력)', line2: '폭발 2번 더 (60% 위력)', icon: 'echo' },
+  { id: 'wideLight', name: '넓은 등대', line: '등대 원 ×1.5 · 충전 7초', line2: '등대 원 ×2 · 충전 5초', icon: 'wide' },
+]);
+
+// 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
+export const NAMED = Object.freeze([
+  { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '따뜻한 빵', line: '최대 하트 +1, 하트 가득' }, lines: ['거기 누구 없니…?', '아이고, 고맙구나.'], joinNote: 0 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 포', line: '등대를 지키는 포' }, lines: ['여기다, 여기!', '망치는 챙겼다.'], joinNote: 4 },
+  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '폭발 뒤 남은 적을 재우는 노래' }, lines: ['둥둥! 북소리 따라와!', '신난다, 같이 가자!'], joinNote: 7 },
+  // 안개 나루의 뱃사공(80초, 배다리 북쪽 동쪽 갈대밭). 선물 뱃노래: 배다리로 건너 맡기면 다음 충전이 빨라진다.
+  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리 건너 맡기면 충전 6초' }, lines: ['건너려면 배다리로 와.', '등불 고맙구먼.'], joinNote: 5 },
+]);
+
+// 누리의 말: 그 판의 주인공을 부른다(피오·다올은 또래라 이름, 어른 도담에게는 해요). 문체 지침 afterlight-v019-voice.md §10
+export const NURI_LINES = Object.freeze({
+  call: Object.freeze({ pio: '피오…! 여기야!', daol: '다올…! 여기야!', dodam: '여기예요…! 꺼내 줘요!' }),
+  freed: Object.freeze({ pio: '피오! 올 줄 알았어!', daol: '다올! 올 줄 알았어!', dodam: '올 줄 알았어요!' }),
+});
+// 금빛 귀환 때 함께 온 이름 있는 주민의 한마디(등대 위 말풍선). 말투는 주민마다 다르다(문체 지침 §8)
+export const GOLD_RETURN_LINES = Object.freeze({ bori: '아이고, 눈부셔라!', dodam: '제대로 터졌군.', rang: '둥둥, 최고야!', neoul: '허허, 장관이구먼.' });
+
+export const GIFTS = Object.freeze({
+  bread: { maxHeartBonus: 1 },
+  cannon: { interval: 3, damage: 40, range: 300 },
+  lullaby: { stun: 2 },
+  song: { recharge: 6, window: 20 }, // 배다리를 건넌 뒤 20초 안에 충전 폭발로 맡기면 다음 충전 6초
+});
+
+// ── v0.12 금빛 귀환 ──
+// 충전된 등대에 맡길 때 사람 n(손주는 2명 몫)과 폭발 반경 안 적 K가 둘 다 문턱 이상이면 금빛이다.
+// 0단계 측정(유인 봇, 12시드): 이후 밤 6·12에서 유인 2.7회/판, 욕심 2.6회/판, 1~2명 0회. 첫 판 5·8에서 균형 1.8회/판.
+export const GOLD = Object.freeze({
+  n: 6,
+  k: 12,
+  firstNightN: 5,
+  firstNightK: 8,
+  dazzlingN: 11, // QA 600판 재계산: 10이면 욕심 봇이 판마다 눈부신 귀환(0.93회/판), 11이면 약 0.3회/판
+  dazzlingK: 25,
+  bossWeight: 6, // 보스는 적 6마리로 센다
+  previewDistance: 260, // 등대 원 가장자리에서 이 거리 안이면 예고 원과 ×K
+  promiseGrace: 1.5, // 예고 원이 금빛이 된 뒤 이 시간 안에 들어가면, 그사이 적이 줄어도 금빛 약속을 지킨다
+  previewTicks: [5, 10, 15, 20, 25],
+  previewQuietBefore: 60, // 첫 판 0~60초에는 예고를 숨긴다(규칙 5개 보호)
+  followRadius: 200,
+  hitStop: 0.35,
+  kidsAllLight: 8,
+  bossStagger: 3,
+  bossDamagePerVillager: 40,
+});
+
+// 금빛 등불 카드: 진화 4장(기본 카드를 1장 이상 가졌을 때), 금빛 선물 3장(그 주민과 함께 금빛이거나 이미 선물을 고른 경우), 채움 1장.
+// 설명은 쉬운 말 한 줄(18자 안쪽, 검토 회의 P0-4). 세부 수치는 EVOLVE에 있다. v0.20 desc = 무엇이 달라지나 한두 문장(금빛 창 카드가 싣는다).
+export const GOLD_CARDS = Object.freeze([
+  { id: 'evo:split', base: 'split', kind: 'evolve', name: '별가루 부채', line: '꿰뚫고 별가루를 흩뿌리는 빛탄', desc: '빛탄이 적을 꿰뚫고, 다섯 번 맞힐 때마다 별가루가 흩어져.', icon: 'evo-split' },
+  { id: 'evo:tailLantern', base: 'tailLantern', kind: 'evolve', name: '불꼬리 혜성', line: '꼬리 노리는 적을 태우는 불꼬리', desc: '꼬리를 덮치려는 꼬리물이를 꼬리 주민들이 먼저 태워.', icon: 'evo-tail' },
+  { id: 'evo:knot', base: 'knot', kind: 'evolve', name: '은실 그물', line: '적을 묶는 그물, 혼자 돌아오는 주민', desc: '떨어진 자리에 그물이 펼쳐져 적을 묶고, 주민은 혼자 돌아와.', icon: 'evo-knot' },
+  { id: 'evo:echo', base: 'echo', kind: 'evolve', name: '소용돌이 등대', line: '폭발 뒤 적을 빨아들이는 소용돌이', desc: '등대가 터진 뒤 둘레 적을 빨아들이고, 마지막 메아리가 더 세게 터져.', icon: 'evo-echo' },
+  { id: 'gold:bread', gift: 'bread', from: 'bori', kind: 'goldGift', name: '잔칫상', line: '하트 +1, 목숨 한 번 더', desc: '최대 하트가 늘고 하트가 가득 차. 쓰러질 한 방은 목도리가 막아 줘.', icon: 'gold-bread' },
+  { id: 'gold:cannon', gift: 'cannon', from: 'dodam', kind: 'goldGift', name: '쌍둥이 포', line: '등대 포 두 문, 꼬리물이도 겨냥', desc: '등대 포가 두 문이 돼. 작은 포는 빛갉이 다음으로 꼬리물이를 노려.', icon: 'gold-cannon' },
+  { id: 'gold:lullaby', gift: 'lullaby', from: 'rang', kind: 'goldGift', name: '합창 자장가', line: '폭발 뒤 남은 적이 쿨쿨', desc: '등대 폭발에서 살아남은 적이 잠들고, 자는 동안 더 아프게 맞아.', icon: 'gold-lullaby' },
+  { id: 'wick', kind: 'wick', name: '금빛 심지', line: '하트 +1, 등대 바로 충전', desc: '최대 하트와 하트가 하나씩 늘고, 등대가 바로 다시 차.', icon: 'wick' },
+]);
+// 도감 순서(결과 화면·저장): 진화 4 + 금빛 선물 3
+export const CODEX_GOLD = Object.freeze(['split', 'tailLantern', 'knot', 'echo', 'bread', 'cannon', 'lullaby']);
+
+export const EVOLVE = Object.freeze({
+  star: { pierce: 1, every: 5, shards: 4, damage: 6, speed: 380, life: 0.32 },
+  comet: { tail: 5, radius: 50, damage: 30, interval: 0.25 },
+  net: { radius: 70, hold: 3, rejoinAfter: 6 },
+  vortex: { radius: 300, duration: 2.5, pull: 90, lastEchoScale: 1.5 },
+  chorus: { sleep: 3, damageTaken: 1.5 },
+  twinCannon: { biterFirst: true },
+  wick: { maxHearts: 1 },
+});
+
+// ── v0.12 판 중 사건 ── v0.19 과수원: 200초(3:20) 예고 → 210초 시작 → 242초 끝(나루는 FERRY_TIMELINE.event 130·140·172)
+// 시각은 밤 진행표의 event가 정한다(nightEvent.js). 아래 세 값은 과수원 값과 같다(옛 소비자 UI·테스트용).
+export const EVENTS = Object.freeze({
+  announceAt: 200,
+  startAt: 210,
+  endAt: 242,
+  // 장날 나방: 고리로 몰리는 떼는 최대 swarmCap마리(넘치면 평소처럼 피오를 쫓는다). 떼가 한꺼번에 덮쳐 쓰러지는 판을 줄이려고 1.6→1.3(밸런스 600판).
+  market: { host: 'rang', name: '반딧불 장날', ringR: 90, villagers: 7, mothScale: 1.3, swarmCap: 36, retargetR: 300, killsPerLight: 2, recharge: 7, danceSpeed: 0.9 },
+  grandkids: { host: 'bori', name: '보리의 손주들', count: 4, weight: 2, homeSpeed: 60 },
+  // 나루 전용: 안개에 배다리가 풀려 140~172초 동안 사람도 돌다리로만 건넌다(돌다리 싸움을 한 번 겪게).
+  fogBridge: { host: 'neoul', name: '풀린 배다리', mothScale: 1.2, crossing: 'pontoon' },
+  graceAfter: 8, // 사건이 끝난 뒤 이 시간 안에 시작한 맡기기도 사건 맡기기로 센다(장날 174초 눈부신 결함)
+});
+
+// 길 잃은 주민 무리가 나타나는 구역(등대 기준 방향). far는 더 위험하지만 1.5배.
+export const ZONES = Object.freeze([
+  { id: 'north', x: 500, y: 260, far: { x: 500, y: 120 } },
+  { id: 'east', x: 860, y: 640, far: { x: 940, y: 560 } },
+  { id: 'south', x: 520, y: 1180, far: { x: 470, y: 1310 } },
+  { id: 'west', x: 140, y: 760, far: { x: 60, y: 840 } },
+]);
+export const CLUSTER = Object.freeze({ activeZones: 3, minSize: 2, maxSize: 4, refillDelay: 40, farChance: 0.35, farMultiplier: 1.5, spread: 34 });
+
+export const ONBOARDING = Object.freeze({
+  stepTimeout: 6,
+  bori: { x: 500, y: 920 },
+  second: { x: 560, y: 905 },
+  freeLeft: { x: 190, y: 700 },
+  freeRight: { x: 820, y: 640 },
+  firstMoths: 3,
+  approachMoths: 6,
+  chaseMoths: 8,
+  slowMothSpeed: 40,
+});
+
+
+// ── 밤 정의(v0.13~) ── 밤마다 다른 것: 맵 크기·등대 위치(world), 길 잃은 주민 구역(zones), 진행표(timeline), 보스, 사건.
+// 과수원은 v0.12까지의 상수를 그대로 가리킨다(동작 불변). 코어는 이 상수들 대신 state.night·state.world를 읽는다.
+// 안개 나루: 강(y 600~740)이 맵을 가로지른다. 돌다리(서)는 모두, 배다리(동)는 사람만 건넌다. 등대는 남쪽 부두.
+export const FERRY_ZONES = Object.freeze([
+  { id: 'north', x: 480, y: 300, far: { x: 480, y: 160 } },
+  { id: 'east', x: 860, y: 410, far: { x: 930, y: 310 } },
+  { id: 'west', x: 160, y: 420, far: { x: 80, y: 320 } },
+  { id: 'south', x: 520, y: 1250, far: { x: 470, y: 1330 } },
+]);
+
+export const NIGHTS = Object.freeze({
+  // v0.19: 과수원은 1탄 장면표(beats = NIGHT_BEATS)를 쓴다. v0.20: 나루도 장면표(FERRY_BEATS)와 꺼진 등롱(lanternPosts)을 쓴다(Core-N).
+  orchard: Object.freeze({ id: 'orchard', name: '불씨 과수원', world: WORLD, zones: ZONES, timeline: TIMELINE, beats: NIGHT_BEATS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']), teaser: Object.freeze({ place: '안개 나루', line: '저 강 건너도 불이 꺼졌대' }) }),
+  ferry: Object.freeze({
+    id: 'ferry',
+    name: '안개 나루',
+    world: Object.freeze({ width: 1000, height: 1400, lighthouse: Object.freeze({ x: 560, y: 880 }) }),
+    playerStart: Object.freeze({ x: 560, y: 1060 }),
+    zones: FERRY_ZONES,
+    timeline: FERRY_TIMELINE,
+    beats: FERRY_BEATS,
+    lanternPosts: LANTERNS.ferryPosts,
+    terrain: Object.freeze({
+      water: Object.freeze([{ x: -400, y: 600, w: 1800, h: 140 }]), // 맵 밖(생성 고리)까지 막아 끝으로 돌아가지 못하게(F1)
+      crossings: Object.freeze([
+        // 돌다리는 등대 바로 앞 큰길(적 떼까지 함께 건너는 지름길), 배다리는 동쪽으로 돌아가는 사람만의 길.
+        { id: 'stone', name: '돌다리', x: 470, y: 590, w: 80, h: 160, ground: true },
+        { id: 'pontoon', name: '배다리', x: 810, y: 590, w: 80, h: 160, ground: false },
+      ]),
+      stallTime: 0.8, // 땅 적이 배다리 앞에서 서성이는 시간(그 뒤 돌다리로 돌아간다)
+    }),
+    boss: 'heron',
+    events: Object.freeze(['fogBridge', 'grandkids']),
+    teaser: Object.freeze({ place: '새벽 언덕', line: '저 언덕 위도 불이 꺼졌대' }),
+    mothScale: 0.75, // 강이 한쪽 벽이 되어 피하기가 과수원보다 어렵다(봇 측정 0.85에서도 균형 외 전략 3~5/8): 나방 생성을 줄인다
+    firstVisitEase: 0.8, // 처음 온 나루는 나방을 한 번 더 줄인다(0.85에서 균형 봇 첫 방문 70% → 과수원 85%에 가깝게)
+    goldK: 8, // 강 때문에 따라오는 적이 적다: K 10에서도 유인 봇 금빛 1.27회/판(QA 30시드) → 8
+    laterBossHp: 1.0, // 다시 와도 해오라기 체력 배율은 1.0(QA 권고: 이후 방문 클리어 60%)
+    // 손주들 사건의 아이 자리: 북쪽 2(다리 가까이), 남쪽 2(QA 권고: 네 구석 배치로 넷 한 번에 0~2/30)
+    kidSpots: Object.freeze([{ x: 400, y: 500 }, { x: 960, y: 470 }, { x: 300, y: 880 }, { x: 930, y: 960 }]),
+  }),
+});
+
+// ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.
+// 해금(밤마다 첫 새벽)·따로 기록하는 랭크는 save.js(PM). 배율은 src/core/difficulty.js 한곳에서 읽는다. 수치는 봇 측정으로 맞춘 가정치.
+export const DIFFICULTY = Object.freeze({
+  ids: Object.freeze(['normal', 'deep']),
+  deep: Object.freeze({
+    name: '깊은 밤',
+    enemyHp: 1.4, // 보통 적·우두머리 체력(나방 제외)
+    mothHp: 1.4, // 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
+    enemySpeed: 1.08, // 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
+    mothRate: 1.25, // 나방 생성량
+    gnawerExtra: 1, // 빛갉이 무리마다 +1
+    bossHp: 1.3, // 보스·중간 보스 체력
+    goalAdd: 10, // 구조 목표 +10
+    // 캐릭터마다 다른 배율(위 값보다 먼저). 도담: 포탑 한 발(10)이 나방(10)을 한 방에 잡는 문턱과 「멈추면 뚝딱」(멈춰 서야 세운다)이
+    // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 과수원 0%·나루 20% → 이 값으로 40~53%·30~33%. 피오 73~80%·다올 60~77%).
+    // 도담(설치)은 깊은 밤에 나방 체력·속도 그대로, 빛갉이 추가 없음(PM: 나루 깊은 밤 도담 33% → 목표 45~70%)
+    byChar: Object.freeze({ dodam: Object.freeze({ mothHp: 1, enemySpeed: 1, gnawerExtra: 0 }) }),
+  }),
+});
+
+// ── 핵심 재미 실험: A 빛실 올가미(thread) · B 불씨 심지(graze). docs/design/afterlight-v015-verb-first.md ──
+// 같은 과수원·같은 적에서 엄지 동작만 다르게 해 오너가 비교한다. 수치는 모두 가정치다.
+// v0.15(2026-12-02 오너 테스트 뒤): v0.14는 자동 사격이 그대로라 새 동작이 "안 써도 되는 덧붙임"이었다(A 고리 1번, B 떼기 0번).
+// 그래서 v0.15는 자동 사격을 껐다. 오너 v0.15 테스트(2026-12-03): "아예 미사일 쏘는 기능이 없네", "몹 잡기도 너무 힘들다"(36초·64초에 쓰러짐).
+// v0.16: 자동 사격은 기본 판 그대로 되살리고, 엄지 동작은 그 위의 "큰 한 방"이다. 연습·설명 카드·미리 보기로 쓰는 법은 확실히 알린다.
+export const EXPERIMENT = Object.freeze({
+  ids: Object.freeze(['thread', 'graze', 'weaver', 'builder']),
+  // v0.17 새 캐릭터 다올(weaver): 총을 쏘지 않는다(장판 캐릭터). 오너 v0.16: "탄막이 기존처럼 나오면 달라지는 게 없다 →
+  // 캐릭터 특성으로 탄막 대신 장판딜 위주 캐릭". 빛실(thread) 규칙 위에 빛실 화상·기본 장판을 얹는다(WEAVER).
+  noFire: Object.freeze(['weaver', 'builder']), // v0.18 도담(builder)도 직접 쏘지 않는다(설치물이 싸운다)
+  autoFire: true, // v0.16: 자동 사격 되살림(v0.15 false는 오너에게 "사격이 없어 잡기 너무 힘들다")
+  excludeCards: Object.freeze([]), // (v0.15는 사격 카드를 뺐다. 사격이 돌아와 모두 나온다)
+  excludeGold: Object.freeze([]),
+  // 사격이 없는 실험(다올)은 사격·자동 피해 카드와 그 진화가 나오지 않는다
+  noFireCards: Object.freeze(['split', 'tailLantern']),
+  noFireGold: Object.freeze(['evo:split', 'evo:tailLantern']),
+  mothsImmuneToShots: false, // (v0.14 규칙. 사격이 없어 쓰지 않는다)
+  shotDamageScale: 1,
+  villagerDamageScale: 1,
+  mothRateScale: 1.3, // 실험 판 나방 출현 배율. v0.16: 사격 + 탄막 폭주로 봇 클리어 100% → 고리·심지가 감쌀 무리를 늘린다(1.8에서도 봇 94~100%)
+  // 실험별로 다르게. 다올(사격 없음)은 기본 판과 같은 나방(탐침: 0.85이면 고리 봇 100% · 안 감는 봇 93%).
+  // v0.19 QA: 도담 1.0 → 0.9. 보스전이 길어지자 도담 좋은 봇이 피오·다올보다 20%p 넘게 낮았다(설치는 화면 밖 나방 떼에 늦다)
+  mothRateByExp: Object.freeze({ weaver: 1.0, builder: 0.9 }),
+  // 연습 무리 다음, 새 동작을 실전에서 쓰게: 9초·24초에 피오 근처로 나방 떼(느리게)
+  opening: Object.freeze([Object.freeze({ at: 9, count: 10 }), Object.freeze({ at: 24, count: 12 })]),
+  openingDistance: 230,
+  openingSpeed: 0.75,
+  openingShotImmune: 0,
+  // 연습 무리: 1.2초에 피오 옆에 조는 나방(움직이지 않고 닿아도 아프지 않다). 따라 할 모양이 보이고, 해 보면 한꺼번에 터진다.
+  practice: Object.freeze({
+    at: 1.2,
+    timeout: 16, // 이때까지 다 못 잡으면 남은 나방이 깨어난다
+    distance: 150,
+    ring: Object.freeze({ count: 8, r: 22, guideR: 64 }), // A: 가운데 1 + 둘레 7, 점선 원 반지름 64(둘레 402 < 기본 실 420)
+    corridor: Object.freeze({ perRow: 4, gap: 56, spacing: 30 }), // B: 2줄 × 4마리 통로(줄 사이 56)
+    grazeGain: 8, // B: 연습 나방 스침 불씨(초당 상한 없음)
+    slowScale: 0.5, // B: 연습 중 불씨가 준비되면 시간이 느려지고 "손을 떼세요!"
+    slowMax: 2, // 게임 시간 2초(실제 4초)
+  }),
+  xformLevels: Object.freeze([3, 6]), // 이 레벨에 처음 오를 때 변신 카드가 나온다
+  goldK: 12, // (예전 값, 아래 동사별 값을 쓴다)
+  dazzlingK: 25,
+  // 새 동작 금빛: 한 번에 쓰러뜨린 수(보스 6)
+  loopGold: 12, // v0.19 QA 8 → 12: 다올 시작 나방 떼(9·24초) 고리마다 금빛 창이 열려 판당 12.6번(30초 안 진화·심지) → 7.5번
+  loopDazzling: 20,
+  releaseGold: 20,
+  releaseDazzling: 36,
+  killsPerLight: 4, // 새 동작으로 쓰러뜨린 적 4마리마다 빛 1(등대 보너스와 같은 비율)
+  introAt: 8, // 첫 안내 시각
+});
+
+export const THREAD = Object.freeze({
+  // v0.16: 실은 길이가 아니라 시간으로 남는다(최근 5초 + 줄 1명마다 0.1초(최대 +1.2) + 긴 빛실 단계마다 1.5초).
+  // 오너 v0.15: "원 그리는 지속시간도 짧고" — 실 420(2.4초 걷기)으로는 사람 손 속도의 원이 닫히기 전에 꼬리가 사라졌다(연습 실패).
+  lifetime: 5,
+  lifetimePerVillager: 0.1,
+  lifetimeVillagerMax: 1.2,
+  lifetimePerLevel: 1.5, // 긴 빛실 카드 단계마다
+  hardCap: 1400, // 실 길이 상한(넉백 등으로 빨리 움직여도 계산량이 늘지 않게)
+  maxBase: 420, // (v0.15 길이 상한. 지금은 쓰지 않는다)
+  perVillager: 30,
+  maxCap: 900,
+  longPerLevel: 120,
+  step: 6, // 실 점 간격
+  closeDist: 24, // 이 안이면 닫힘
+  snapDist: 40, // 이 안이고 그쪽으로 가고 있으면 자동으로 붙여 닫는다
+  snapDot: 0.3,
+  skipRecent: 40, // 머리에서 실을 따라 40 안쪽은 닫힘(교차·붙임)에 쓰지 않는다
+  nearDist: 90, // 미리 보기가 시작되는 거리
+  minLength: 150,
+  minArea: 1600, // 반지름 약 23 원
+  previewEvery: 0.066, // 미리 보기 계산 간격(초)
+  previewPolyMax: 32,
+  // 나방은 빛실의 빛에 끌린다: 실이 이만큼 길면, 실 가운데(점들의 무게중심)로 모인다. 원을 그리면 떼가 원 안으로 들어온다.
+  lureMinLength: 120,
+  lureRange: 320,
+  lurePlayerRange: 36, // 피오가 이만큼 가까우면 피오를 쫓는다(v0.15: 70이면 반지름 60 원 안의 나방이 모두 피오를 쫓아 감기가 곧 피격이었다)
+  captureMargin: 36, // 고리 경계 바깥 36 안의 적도 함께 터진다(v0.16: 사격이 안쪽을 먼저 비워 고리의 85%가 빈 채로 닫혔다. v0.15 12)
+  cooldown: 0.35,
+  damageBase: 50, // 나방(10)·꼬리물이(40)는 한 방, 재덩이(120)는 2~3번
+  damagePerVillager: 8,
+  sharpPerLevel: 0.5, // 날선 빛실 카드 단계마다 피해 +50%
+  chainStep: 0.1, // 6초 안 연속 고리마다 피해 +10%(최대 +50%)
+  chainMultMax: 1.5,
+  chainWindow: 6,
+  chainMax: 8,
+  killsPerChargeSecond: 6, // 고리로 쓰러뜨린 적 6마리마다 등대 충전 1초
+  hitStop: 0.06,
+  polyMax: 64, // 사건에 싣는 다각형 점 수 상한
+  ember: Object.freeze({ duration: 8, dps: 30, slow: 0.5, max: 3 }),
+  pull: Object.freeze({ duration: 0.6, speed: 140, damageScale: 1.2 }),
+  spiral: Object.freeze({ window: 3.5, rays: 6, length: 280, width: 36, damageScale: 1.2, sweepGap: 0.4 }),
+  // v0.19 QA: 피해 ×2 → ×1.5, 기절 3 → 2초. 다올 봇이 보스를 쉬지 않고 감아 기절이 거의 끊기지 않았다(보스전 13초)
+  bossWrap: Object.freeze({ damageScale: 1.5, window: 6, count: 2, stun: 2 }),
+  guideUntil: 60, // (v0.14 값)
+  guideIdle: 12, // 연습 뒤 이만큼 고리를 못 닫았으면 점선 원 안내
+  // v0.15 빛실 엉킴: 실에 닿은 나방은 실에 엉겨 거의 못 움직인다(실이 덫이자 울타리). 자동 사격이 없어도 쫓아오는 나방이
+  // 피오 뒤의 실에 먼저 걸리고, 걸린 나방은 고리 경계(captureMargin)에 들어 함께 잡힌다.
+  tangle: Object.freeze({ range: 10, hold: 0.25, slow: 0.12 }),
+  closeInvuln: 1.0, // 고리를 닫는 순간 1초 무적(v0.15: 사격이 없어 0.6이면 닫자마자 맞았다)
+  // v0.15 빛실 방패: 실이 이만큼 길면 맞을 때 하트 대신 실이 끊어진다(B 불씨 방패와 짝. 그리던 고리가 판돈이다)
+  // QA(30시드): 240이면 걷기만 해도 1.4초에 켜져 고리 안 쓰는 봇이 43% 클리어. 420(기본 실 전체)이면 7%, 고리 봇 83%
+  shieldAt: Infinity, // v0.16: 끔(사격이 돌아와 방패가 필요 없다. v0.15 값 420)
+});
+
+export const HEAT = Object.freeze({
+  band: 24, // 스침 띠: 접촉 거리 바깥 24 안(v0.14 18: 사람 손에는 좁았다)
+  bandPouch: 30,
+  minSpeed: 80,
+  perEnemyCd: 0.5,
+  maxPerSecond: 36,
+  max: 100,
+  ready: 25,
+  big: 60,
+  gain: Object.freeze({ moth: 5, biter: 12, biterDash: 25, lumpSlam: 30 }),
+  killGain: 3, // v0.16: 피오 곁에서 사격으로 쓰러진 적 하나마다(준비 25까지 사람 손 기준 약 5~8초)
+  killRange: 110,
+  fastPerLevel: 0.4, // 센 불씨 카드 단계마다 스침 불씨 +40%
+  lumpBand: Object.freeze([88, 104]), // 내려찍기 피격 반경(87.2) 바깥
+  decayDelay: 2.5,
+  decayDelayPouch: 4,
+  decayRate: 12,
+  // 심지: 지나온 길. 떼면 피오 쪽부터 꼬리 쪽으로 24마다 터진다.
+  fuse: Object.freeze({ base: 220, perVillager: 25, cap: 520, longPerLevel: 120, step: 6, blastSpacing: 24 }),
+  waveGap: 0.025,
+  radiusBase: 34,
+  radiusPerHeat: 0.3,
+  damageBase: 30,
+  damagePerHeat: 0.6,
+  hintDelay: 0, // 준비되면 바로 "손을 떼면 펑!"(v0.15 2.5초: 오너 "언제 터지는지 모르겠다")
+  autoAt: 100, // 불씨가 가득 차면 손을 안 떼도 저절로 터진다(v0.16)
+  fizzleTipGap: 8, // 준비 전에 손을 떼면 "불씨가 더 모여야 터져요"(이 간격으로 한 번)
+  holdMs: 150, // 이만큼 넘게 누른 뒤 떼야 떼기(짧은 탭은 무시)
+  invuln: 1.0,
+  hitStop: 0.12,
+  bigHitStop: 0.18,
+  bossStun: 1,
+  // 보스는 떼기 한 번에 한 번만 맞는다. QA(30시드): ×1이면 보스전 중앙 262초(A는 34초), ×3이면 116초·클리어 93%
+  bossDamageScale: 3,
+  carryScale: 0.5, // 들고 가기: 등대 폭발 × (1 + 열기/100 × 0.5)
+  shieldAt: 25, // 열기 25 이상이면 맞을 때 하트 대신 열기가 흩어진다(방패)
+  carryGoldNDrop: 2,
+  chain: Object.freeze({ delay: 0.3, radius: 40, damage: 25, generations: 2 }),
+  lane: Object.freeze({ duration: 3, radius: 30, damage: 15, interval: 0.5 }),
+});
+
+// v0.16 탄막 폭주: 엄지 동작이 자동 사격을 키운다(사격과 다투지 않는다). 원을 닫거나(A) 불씨를 터뜨리면(B) 몇 초 동안
+// 피오 사격 ×2 + 양옆 두 발, 줄 주민 사격 ×2. 오너 v0.14 "탄막만 줄어든 느낌" · v0.15 "미사일 쏘는 기능이 없네" → 탄막이 이 게임의 손맛이다.
+// v0.16 봇 탐침: 자동 사격만 되살리면 고리 처치가 전체의 3~12%뿐(사격이 먼저 잡는다) → 동작의 보상을 "더 많은 탄"으로 준다.
+export const OVERDRIVE = Object.freeze({
+  fireMult: 2, // 피오 초당 발사 ×2
+  sideShots: Object.freeze([-0.22, 0.22]), // 양옆에 더 쏘는 각도(라디안)
+  villagerMult: 2, // 줄 주민 발사 간격 ÷2
+  max: 8, // 남은 시간 상한(초)
+  loop: 3, // A: 적을 1마리 이상 감은 고리
+  loopEmpty: 1, // A: 빈 고리
+  loopGold: 5, // A: 금빛 올가미(쓰러뜨린 수 8 이상)
+  releaseBase: 2, // B: 떼기 = 2 + 열기/25초(25 → 3초, 100 → 6초)
+  releasePerHeat: 1 / 25,
+  practice: 4, // 연습 성공: 첫 맛보기
+});
+
+// v0.17 다올(장판 캐릭터). 빛실은 THREAD 규칙(5초 수명·교차 닫힘·미리 보기·엉킴)을 그대로 쓰고 아래를 더한다.
+// ① 빛실 화상: 실에 닿은 적은 종류와 상관없이 초당 피해(실이 곧 얇은 장판) ② 기본 장판: 닫은 고리 안이 몇 초 동안 불타는 장판
+// ③ 사격 없음(피오·줄 주민 모두). 줄 주민은 장판을 뜨겁게 하고 실을 늘린다. 수치는 모두 가정치(QA 봇 조정).
+export const WEAVER = Object.freeze({
+  speedScale: 1.08, // 감고 다니는 캐릭터라 조금 빠르게(175 → 189)
+  trailDps: 24, // 빛실에 닿은 적이 초당 받는 피해(나방 체력 10 → 약 0.6초)
+  trailRange: 12, // 실 점에서 이 거리 + 적 반지름/2 안이면 닿음
+  trailPerLevel: 0.5, // 타는 빛실 카드 단계마다 +50%
+  fieldTime: 6, // 장판 지속(초)
+  fieldTimePerLevel: 2, // 오래 타는 장판 카드 단계마다
+  fieldDps: 30, // 장판 안 적이 초당 받는 피해
+  fieldPowerPerLevel: 0.4, // 뜨거운 장판 카드 단계마다 +40%
+  fieldPerVillager: 0.06, // 줄 1명마다 장판 피해 +6%(최대 +60%)
+  fieldVillagerMax: 0.6,
+  // v0.19 용감한 주민(brave 1·2단계): 줄 1명마다 장판 피해 +9%/+12%(최대도 같은 비율로 +90%/+120%)
+  braveFieldPerVillager: Object.freeze([0.09, 0.12]),
+  braveFieldVillagerMax: Object.freeze([0.9, 1.2]),
+  fieldSlow: 0.5, // 장판 안 적 이동 ×0.5
+  fieldMax: 3, // 동시에 깔 수 있는 장판 수
+  fieldCountPerLevel: 1, // 겹 장판 카드 단계마다
+  trailBossScale: 0.5,
+  fieldHeronScale: 2.5, // v0.20 나루 해오라기: 장판 위를 날면 그슬린다(다올 해오라기전 129초 → 다른 캐릭터와 비슷하게) // v0.19 빛실 화상이 보스에 닿으면 이 배율의 고정 피해(QA: 감지 않는 다올은 보스를 못 깎았다)
+  fieldBossScale: 1.0, // 장판 안 보스: 초당 피해 × 1.0(껍질 무시). v0.19 QA 1.5 → 1.0(다올 보스전이 다른 캐릭터의 1/4)
+  shieldAt: Infinity, // 빛실 방패(실이 이만큼 길면 맞을 때 하트 대신 실이 끊어진다). 탐침: 600이어도 효과 미미 → 끔
+  // 빛 결계: 다올 곁 34 안으로 들어온 나방은 초당 140으로 밀려난다(장판 캐릭터는 자리를 다스린다).
+  // 탐침: 결계 없이는 사람형 봇이 2~3분에 나방 접촉으로 쓰러졌다. 나방이 둘레에 모이면 한 바퀴 감아 한꺼번에 잡는다.
+  repelRadius: 34,
+  repelSpeed: 140,
+});
+
+// ── v0.18 캐릭터와 무기: 피오(탄막, 실험 없음) · 다올(장판, weaver) · 도담(설치, builder). docs/design/afterlight-v018-roster.md ──
+// 캐릭터 = 싸우는 방식, 무기 = 그 방식 안의 다양화. 새 무기는 레벨업 카드로 얻고 1~3단계로 오른다. 수치는 모두 가정치(QA 봇 조정).
+export const CHARACTERS = Object.freeze({
+  pio: Object.freeze({ id: 'pio', name: '피오', style: '탄막', experiment: null }),
+  daol: Object.freeze({ id: 'daol', name: '다올', style: '장판', experiment: 'weaver' }),
+  dodam: Object.freeze({ id: 'dodam', name: '도담', style: '설치', experiment: 'builder' }),
+});
+
+export const PIO_WEAPONS = Object.freeze({
+  // 반딧불: 적을 쫓아가는 유도탄
+  firefly: Object.freeze({
+    // QA(30시드): 3단계 피해 16은 90~180초 나방(체력 15)을 한 방에 잡아 3단계 몫이 45%로 튀었다 → 14(38%)
+    interval: [1.4, 1.2, 1.2], count: [2, 3, 4], damage: [12, 12, 14], pierce: [0, 0, 1],
+    speed: 230, turn: 7, life: 2.2, seek: 340, r: 5,
+  }),
+  // 회전 등불: 피오 둘레를 도는 등불
+  orbit: Object.freeze({
+    // QA: 1단계 몫이 2%로 거의 일하지 않았다 → 반지름·피해·회전을 함께 올려 몫 9/15/31%(3단계에서 빛탄·반딧불과 비슷)
+    count: [2, 3, 4], radius: [60, 66, 74], damage: [16, 16, 20], knock: [0, 0, 60],
+    spin: 4.4, hitR: 13, perEnemyCd: 0.4,
+  }),
+  // v0.19 별똥: interval초마다 피오 range 안 적 count마리 자리에 그림자(warn초) → 떨어져 반지름 radius 안 적 모두에게 damage.
+  // 과녁이 없으면 retry초 뒤 다시 본다. firstAt = 얻은 뒤 첫 별똥까지
+  meteor: Object.freeze({ interval: [2.4, 2.0, 1.6], count: [1, 2, 3], radius: [44, 44, 54], damage: 34, range: 260, warn: 0.5, knock: 4, retry: 0.3, firstAt: 0.8 }),
+  // v0.19 용감한 주민(구조대 brave 1·2단계): 줄 주민 발사 간격 배율
+  braveInterval: Object.freeze([0.75, 0.5]),
+});
+
+export const DAOL_WEAPONS = Object.freeze({
+  // v0.19 빛실(시작 무기, 옛 긴 빛실·타는 빛실 카드를 합침): 2단계부터 단계마다 실 수명 +1.5초 · 화상 +50%
+  silk: Object.freeze({ lifePerLevel: 1.5, burnPerLevel: 0.5 }),
+  // v0.19 불 장판(시작 무기, 옛 오래 타는·뜨거운·겹 장판 카드를 합침): 1단계 6초·초당 30·최대 3 → 2단계 +2초·피해 +40% → 3단계 장판 +1·피해 +80%
+  blaze: Object.freeze({ timeAdd: [0, 2, 2], power: [0, 0.4, 0.8], countAdd: [0, 0, 1] }),
+  // 얼음 장판: 고리를 닫을 때 안의 적이 언다(stun). 장판이 더 느리게 한다. 3단계는 언 적이 모든 피해 ×1.5
+  iceField: Object.freeze({ freeze: [1.4, 2.0, 2.0], slow: 0.35, shatter: [1, 1, 1.5] }),
+  // 번개 장판: 장판마다 주기적으로 안의 적에게 번개, 가까운 적으로 튄다
+  zapField: Object.freeze({ interval: [0.7, 0.5, 0.5], strikes: [1, 1, 2], damage: 22, chain: [2, 3, 3], chainDamage: 15, chainRange: 80 }),
+});
+
+// 도담(설치): 직접 쏘지 않는다. v0.19 「멈추면 뚝딱」: 포탑·토템·허수아비는 멈춰 서야 세우고(still), 지뢰는 걷는 동안 떨군다.
+// 설치물마다 쿨다운이 돌고 다 돌면 1개가 준비된다(쌓이지 않는다). 설계: docs/design/afterlight-v019-stage1.md §3.3
+export const BUILDER = Object.freeze({
+  hearts: 6, // 튼튼한 대장장이
+  buildPerVillager: 0.04, // 줄 1명마다 설치 쿨다운 −4%(최대 −40%)
+  buildVillagerMax: 0.4,
+  // v0.19 용감한 주민(brave 1·2단계): 줄 1명마다 설치 쿨다운 −6%/−8%(최대 −50%)
+  bravePerVillager: Object.freeze([0.06, 0.08]),
+  braveVillagerMax: 0.5,
+  // v0.19 멈춤: 입력 크기 input 미만이고 실제 속도 speed 미만이 hold초 이어지면 멈춤 → 망치 고리가 charge초에 차면 준비된 설치물 하나를 세운다.
+  // 같은 종류 설치물 간격(spacing) 안이면 새로 세우지 않고 고쳐 세운다(수명을 처음으로). tipUntil: 첫 안내("손을 떼고 멈춰 봐")를 띄우는 마지막 시각
+  still: Object.freeze({ input: 0.15, speed: 25, hold: 0.3, charge: 0.35, tipUntil: 16, firstGlow: 2 }),
+  mineWalkSpeed: 60, // 지뢰는 이 속도 이상으로 걸을 때만 떨군다
+  hammer: Object.freeze({ trigger: 30, radius: 40, damage: 18, knock: 140, cooldown: 0.7 }),
+  turret: Object.freeze({ every: [3, 3, 3], max: [3, 4, 4], life: [14, 14, 18], fire: [0.45, 0.35, 0.35], shots: [1, 1, 2], range: 230, damage: 10, shotSpeed: 420, spacing: 50, firstAt: 0.8 }),
+  mine: Object.freeze({ every: [1.6, 1.6, 1.6], max: [6, 9, 9], arm: 0.5, trigger: 22, radius: [64, 76, 76], damage: 45, knock: 120, spacing: 30, fire: [0, 0, 1], fireTime: 2, fireRadius: 40, fireDps: 20, firstAt: 1.4 }),
+  totem: Object.freeze({ every: [6, 6, 6], max: [2, 3, 3], life: 12, pulse: 1.1, radius: [80, 100, 100], damage: 22, slow: [0, 0, 1], spacing: 40, firstAt: 2.6 }), // QA: 18이면 1단계 몫 5% → 22
+  // v0.19 허수아비: taunt 안의 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 builder.tauntAt으로 묻는다).
+  // 체력 hp, 몸(bodyR + 적 반지름)에 닿은 적마다 초당 drain씩 깎인다. life초 뒤나 부서지면 불타며 터진다(burstRadius 안 burstDamage).
+  scarecrow: Object.freeze({ every: [9, 9, 9], max: [1, 1, 2], taunt: [150, 180, 210], hp: [60, 90, 120], life: [8, 10, 12], burstRadius: [60, 60, 80], burstDamage: [30, 40, 50], drain: 10, bodyR: 14, spacing: 50, firstAt: 2 }),
+});
+
+// v0.19 무기 진화 12종(최대 단계 무기 + 짝 장비 → 상자·금빛 창에서 받는다. items.js EVOLUTIONS). 별가루 부채는 EVOLVE.star를 그대로 쓴다.
+// 별 감기(빛실)는 THREAD.spiral 별 폭발을 쓴다. 수치는 모두 가정치(QA 봇 조정).
+export const WEAPON_EVOLVE = Object.freeze({
+  firefly: Object.freeze({ extra: 2, burstRadius: 36, burstDamage: 14 }), // 도깨비 반딧불: 마리 +2, 맞으면 펑
+  orbit: Object.freeze({ count: 6, rMin: 70, rMax: 110, breath: 2.4, burnTime: 3, burnDps: 12 }), // 해무리: 반지름이 breath초 주기로 숨쉬고, 닿은 적은 burnTime초 탄다
+  meteor: Object.freeze({ every: 0.25, range: 300, damage: 30, radius: 44 }), // 유성우: 0.25초마다 피오 300 안 아무 적에게
+  blaze: Object.freeze({ pools: 3, poolRadius: 36, poolTime: 3, spread: 0.8 }), // 불바다: 꺼지는 장판이 불 웅덩이 3개(장판 반지름 × spread 안쪽에 흩뿌림)
+  iceField: Object.freeze({ freezeAdd: 1, shards: 6, shardDamage: 20, shardSpeed: 320, shardLife: 0.4, shardR: 4 }), // 눈보라: 언 채 쓰러지면 얼음 조각
+  zapField: Object.freeze({ every: 1.5, damage: 40 }), // 천둥 장판: 장판마다 1.5초에 한 번 안의 모든 적
+  turret: Object.freeze({ pierce: 2, damage: 16, maxAdd: 1, shotR: 6 }), // 불새 포탑: 꿰뚫는 불새 탄, 수명 무한(넘치면 가장 오래된 것이 빠짐), 최대 +1
+  mine: Object.freeze({ chainRange: 90, radiusMult: 1.5, chainDelay: 0.1 }), // 연쇄 지뢰: 터지면 90 안 지뢰도 0.1초 뒤 터지고, 늘 불을 남긴다
+  totem: Object.freeze({ pulse: 0.8, radius: 130, lifeMult: 2 }), // 봉화대
+  scarecrow: Object.freeze({ taunt: 260, secondDelay: 0.6, ringTime: 3, ringDps: 20 }), // 도깨비 허수아비: 두 번 터지고 불 고리
+});
+
+// v0.19 무기별 처치 원인(state.stats.byCause 키). 가방 화면 "무기별 몫"과 QA 처치 몫이 같은 표를 쓴다.
+// 얼음 장판은 진화 전에는 직접 처치가 없다(얼리기만 한다). 줄 주민 탄은 'villager', 망치는 'hammer', 등대는 'burst'·'cannon'.
+export const WEAPON_KILL_CAUSES = Object.freeze({
+  split: Object.freeze(['shot', 'star']),
+  firefly: Object.freeze(['firefly', 'fireflyBurst']),
+  orbit: Object.freeze(['orbit', 'halo']),
+  meteor: Object.freeze(['meteor']),
+  silk: Object.freeze(['burn', 'starWrap']),
+  blaze: Object.freeze(['loop', 'ember', 'emberPool']),
+  iceField: Object.freeze(['iceShard']),
+  zapField: Object.freeze(['zap', 'thunder']),
+  turret: Object.freeze(['turret', 'phoenix']),
+  mine: Object.freeze(['mine', 'fire']),
+  totem: Object.freeze(['totem']),
+  scarecrow: Object.freeze(['scarecrow']),
+});
+
+// 무기 카드(새 무기 = 1단계, 그다음 2·3단계). experiment가 null이면 피오(기본 판) 카드다.
+export const WEAPON_CARDS = Object.freeze([
+  Object.freeze({ id: 'firefly', name: '반딧불', line: '적을 쫓아가는 반딧불 2마리', line2: '반딧불 3마리, 더 자주', line3: '반딧불 4마리, 더 세고 꿰뚫어요', icon: 'firefly', experiment: null, max: 3, weapon: true }),
+  Object.freeze({ id: 'orbit', name: '회전 등불', line: '등불 2개가 피오 둘레를 돌아요', line2: '등불 3개, 더 넓게', line3: '등불 4개, 더 세고 밀어내요', icon: 'orbit', experiment: null, max: 3, weapon: true }),
+  Object.freeze({ id: 'iceField', name: '얼음 장판', line: '닫은 고리 안의 적이 얼어요', line2: '더 오래 얼어요', line3: '언 적이 1.5배 아프게 맞아요', icon: 'iceField', experiment: 'weaver', max: 3, weapon: true }),
+  Object.freeze({ id: 'zapField', name: '번개 장판', line: '장판에 번개가 내려쳐 튀어요', line2: '번개가 더 자주, 더 멀리 튀어요', line3: '번개가 두 줄기로 내려쳐요', icon: 'zapField', experiment: 'weaver', max: 3, weapon: true }),
+  Object.freeze({ id: 'turret', name: '포탑', line: '발밑에 포탑을 세워요', line2: '포탑 4개, 더 빨리 쏴요', line3: '포탑이 두 발씩, 더 오래 서요', icon: 'turret', experiment: 'builder', max: 3, weapon: true, start: 1 }),
+  Object.freeze({ id: 'mine', name: '불씨 지뢰', line: '지나간 자리에 지뢰를 놓아요', line2: '지뢰 9개, 더 크게 터져요', line3: '터진 자리에 불이 남아요', icon: 'mine', experiment: 'builder', max: 3, weapon: true }),
+  Object.freeze({ id: 'totem', name: '화염 토템', line: '불 고리를 내뿜는 토템을 세워요', line2: '토템 3개, 더 넓게', line3: '불 고리가 적을 느리게 해요', icon: 'totem', experiment: 'builder', max: 3, weapon: true }),
+]);
+
+// 실험 전용 강화 카드(보통 카드처럼 2단계). 빠진 사격 카드 자리를 채운다. experiments가 있으면 그 실험들 모두에 나온다.
+export const VERB_CARDS = Object.freeze([
+  Object.freeze({ id: 'threadLong', name: '긴 빛실', line: '빛실이 1.5초 더 남아요', line2: '빛실이 3초 더 남아요', icon: 'threadLong', experiment: 'thread', experiments: Object.freeze(['thread', 'weaver']) }),
+  Object.freeze({ id: 'fieldTime', name: '오래 타는 장판', line: '장판이 2초 더 타요', line2: '장판이 4초 더 타요', icon: 'fieldTime', experiment: 'weaver' }),
+  Object.freeze({ id: 'fieldPower', name: '뜨거운 장판', line: '장판 피해 +40%', line2: '장판 피해 +80%', icon: 'fieldPower', experiment: 'weaver' }),
+  Object.freeze({ id: 'fieldCount', name: '겹 장판', line: '장판을 1개 더 깔아요', line2: '장판을 2개 더 깔아요', icon: 'fieldCount', experiment: 'weaver' }),
+  Object.freeze({ id: 'trailBurn', name: '타는 빛실', line: '빛실 화상 +50%', line2: '빛실 화상 +100%', icon: 'trailBurn', experiment: 'weaver' }),
+  Object.freeze({ id: 'threadSharp', name: '날선 빛실', line: '고리 피해 +50%', line2: '고리 피해 +100%', icon: 'threadSharp', experiment: 'thread' }),
+  Object.freeze({ id: 'fuseLong', name: '긴 심지', line: '심지 +120 · 더 길게 터져요', line2: '심지 +240 · 더 길게 터져요', icon: 'fuseLong', experiment: 'graze' }),
+  Object.freeze({ id: 'heatFast', name: '센 불씨', line: '스칠 때 불씨 +40%', line2: '스칠 때 불씨 +80%', icon: 'heatFast', experiment: 'graze' }),
+]);
+
+// 실험 전용 변신 카드(kind 'xform'). 레벨 3·6에 처음 오를 때 나온다.
+export const XFORM_CARDS = Object.freeze({
+  ringEmber: { id: 'ringEmber', name: '불씨 고리', line: '닫은 고리가 8초 동안 타요', icon: 'ringEmber', experiment: 'thread' },
+  ringPull: { id: 'ringPull', name: '당김 고리', line: '닫으면 안쪽 적을 끌어모아 터뜨려요', icon: 'ringPull', experiment: 'thread' },
+  spiral: { id: 'spiral', name: '달팽이 감기', line: '고리 안에서 한 번 더 감으면 별 폭발', icon: 'spiral', experiment: 'thread' },
+  chainEmber: { id: 'chainEmber', name: '연쇄 불씨', line: '떼기로 쓰러진 적이 한 번 더 터져요', icon: 'chainEmber', experiment: 'graze' },
+  fireLane: { id: 'fireLane', name: '불길 길', line: '떼기 자리에 불길이 3초 남아요', icon: 'fireLane', experiment: 'graze' },
+  emberPouch: { id: 'emberPouch', name: '불씨 주머니', line: '불씨가 늦게 식고 스침이 넓어져요', icon: 'emberPouch', experiment: 'graze' },
+});
+
+// ── v0.19 경제·아이템(Core-A): 카드 가중치·즉시 카드·빛 방울·땅 물건·등불 상자·등대 포·호루라기. docs/design/afterlight-v019-stage1.md §4~5 ──
+// 모두 가정치(QA가 봇으로 맞춘다). 이 묶음은 Core-A만 고친다(3방향 합치기 구역).
+export const ECONOMY = Object.freeze({
+  offer: Object.freeze({
+    weights: Object.freeze({ weapon: 3, gear: 2.5, lighthouse: 1.5, caravan: 1.5 }),
+    ownedBonus: 1.2, // 가진 아이템의 다음 단계
+    freshWeaponLevels: Object.freeze([2, 3, 4]), // 이 레벨 창에는 아직 없는 무기를 1장 넣는다
+    instantChance: 0.5, // 하트·등대가 낮을 때 즉시 카드가 한 자리를 바꿀 확률
+    lowHearts: 0.4, // 하트 40% 이하면 주먹밥
+    lowBeacon: 0.4, // 등대 불빛 40% 이하면 등대 수리
+    riceHeal: 2,
+    pouchShare: 0.5, // 빛 주머니 카드: 지금 레벨 구간의 50%
+    firework: Object.freeze({ halfW: 260, halfH: 460, damage: 60 }), // 피오 기준 화면 상자(반폭·반높이) 안 적 모두
+  }),
+  motes: Object.freeze({
+    cap: 120, // 동시 빛 방울 상한(넘치면 가장 가까운 방울에 값을 더한다)
+    pickR: 40, // 줍기 반지름(× 바람 방울 gearMult('magnet'))
+    speed: 140, // 날아오기 시작 속도
+    accel: 2400,
+    maxSpeed: 900,
+    eatR: 14, // 피오 중심에서 이 안이면 먹힌다
+    magnetTime: 1.2, // 자석: 맵의 모든 방울이 이 시간 안에 도착
+    gainGap: 0.1, // moteGain 사건 묶음 간격
+    spread: 26, // dropMotes가 여러 방울로 나눠 흩는 반지름
+    piece: 5, // dropMotes 한 방울 값(대략)
+  }),
+  pickups: Object.freeze({
+    touchR: 16, // 주먹밥·자석·폭죽·빛 주머니 줍기(피오 반지름에 더함)
+    heal: 1, // 주먹밥(땅) 하트
+    pouchLight: 12, // 빛 주머니(땅) 빛
+    bomb: Object.freeze({ radius: 200, damage: 50 }),
+    dropOffset: 30, // 등롱 옆에 떨구는 거리
+  }),
+  chest: Object.freeze({
+    touchR: 22, // 상자 닿기(피오 반지름에 더함)
+    levels: 1, // 등불 상자: 진화 없으면 단계 1개
+    goldLevels: 3, // 금빛 상자: 진화 없으면 단계 3개, 진화가 있으면 진화 + 단계 2개
+    weaponWeight: 2, // 상자 단계 뽑기에서 무기 가중
+    autoClaim: 8, // 받기를 누르지 않아도 이 실제 시간(초) 뒤 저절로 받는다(봇·테스트 루프가 멈춰 서지 않게)
+    edge: 30, // 맵 가장자리 여유
+  }),
+  // 등대 포 1·2·3단계(3단계 = 포 2문). PM: 옛 도담 선물 포(+쌍둥이)는 판당 370~430마리를 잡아 빛갉이를 혼자 풀었다 → 수수하게.
+  // 주의: 포탄은 맞은 자리 둘레 28에 20을 더 준다(combat.updateShots splash, Core-B) → 30 + 20이면 빛갉이(45)는 한 방이다.
+  cannon: Object.freeze({ interval: Object.freeze([3.5, 2.5, 2.5]), range: 300, damage: 30, speed: 430, twinOffset: 1.25 }),
+  whistle: Object.freeze({ radius: Object.freeze([150, 250]), speed: 60 }), // 호루라기 1·2단계
+  lanternHintAt: 15, // 첫 등롱 안내 시각
+  lanternHintFirstNight: 60, // 첫 판은 첫 1분(규칙 5개 보호)과 안내가 끝난 뒤
+  lanternHintWindow: 15, // 그 뒤 이 시간 안에 다른 안내가 비면 띄우고, 놓치면 접는다(다른 안내와 겹치지 않게)
+});

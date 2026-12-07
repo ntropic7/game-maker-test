@@ -1,0 +1,125 @@
+// 밤 조명: 저해상도 어둠 막에 빛 스프라이트로 구멍을 내고(destination-out), 장면 위에 덮는다.
+// 그 위에 따뜻한 색 빛을 가산 합성해 "등불이 밝힌 밤" 분위기를 낸다. 그라디언트를 매 프레임 만들지 않아 모바일에서도 가볍다.
+import { glowSprite } from './particles.js';
+
+const LIGHT_SCALE = 0.5; // 어둠 막 해상도 비율
+
+function makeHoleSprite(size = 128) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(0,0,0,1)');
+  gradient.addColorStop(0.45, 'rgba(0,0,0,0.82)');
+  gradient.addColorStop(0.75, 'rgba(0,0,0,0.35)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+export function createLighting() {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const hole = makeHoleSprite();
+  // 빛 목록은 객체를 재사용한다(프레임마다 빛 수십 개를 새로 만들지 않게). lightCount까지만 유효하다.
+  const lights = [];
+  let lightCount = 0;
+  // 모양 있는 구멍(v0.13 안개 띠): 미리 구운 캔버스의 투명도 그대로 어둠 막을 지운다(둥근 구멍 여러 개보다 싸고 모양이 산다).
+  const shapes = [];
+  let lastCount = 0; // 계측: 직전 프레임의 빛 수(구멍·가산)
+  let width = 1;
+  let height = 1;
+
+  return {
+    resize(pixelWidth, pixelHeight) {
+      width = Math.max(1, Math.round(pixelWidth * LIGHT_SCALE));
+      height = Math.max(1, Math.round(pixelHeight * LIGHT_SCALE));
+      canvas.width = width;
+      canvas.height = height;
+    },
+    // 월드 좌표의 빛을 등록한다. warm: 가산할 색(없으면 구멍만), intensity 0~1
+    add(x, y, radius, intensity = 1, warm = null, warmAlpha = 0.35) {
+      let light = lights[lightCount];
+      if (!light) {
+        light = { x: 0, y: 0, radius: 0, intensity: 0, warm: null, warmAlpha: 0 };
+        lights[lightCount] = light;
+      }
+      light.x = x;
+      light.y = y;
+      light.radius = radius;
+      light.intensity = intensity;
+      light.warm = warm;
+      light.warmAlpha = warmAlpha;
+      lightCount++;
+    },
+    addShape(image, x, y, w, h, intensity = 1) {
+      shapes.push({ image, x, y, w, h, intensity });
+    },
+    // camera 변환 정보로 어둠 막을 그리고 main ctx(화면 좌표, setTransform 초기화 상태)에 합성한다.
+    render(main, camera, pixelRatio, darkness, tint = '#050a18') {
+      const scale = camera.zoom * pixelRatio * LIGHT_SCALE;
+      const ox = (camera.viewW / 2 - camera.x + camera.offsetX) * scale;
+      const oy = (camera.viewH / 2 - camera.y + camera.offsetY) * scale;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = tint;
+      ctx.globalAlpha = darkness;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < lightCount; i++) {
+        const light = lights[i];
+        const r = light.radius * scale;
+        const x = light.x * scale + ox;
+        const y = light.y * scale + oy;
+        if (x + r < 0 || y + r < 0 || x - r > width || y - r > height) continue;
+        ctx.globalAlpha = Math.min(1, light.intensity);
+        ctx.drawImage(hole, x - r, y - r, r * 2, r * 2);
+      }
+      for (const shape of shapes) {
+        const x = shape.x * scale + ox;
+        const y = shape.y * scale + oy;
+        const w = shape.w * scale;
+        const h = shape.h * scale;
+        if (x + w < 0 || y + h < 0 || x > width || y > height) continue;
+        // 화면 밖 부분은 잘라 그린다(긴 안개 띠의 대부분이 화면 밖이라 채우기 면적이 크게 준다).
+        const x0 = Math.max(0, x);
+        const x1 = Math.min(width, x + w);
+        const iw = shape.image.width;
+        const sx = ((x0 - x) / w) * iw;
+        const sw = ((x1 - x0) / w) * iw;
+        if (sw <= 0.5) continue;
+        ctx.globalAlpha = Math.min(1, shape.intensity);
+        ctx.drawImage(shape.image, sx, 0, sw, shape.image.height, x0, y, x1 - x0, h);
+      }
+      shapes.length = 0;
+      main.setTransform(1, 0, 0, 1, 0, 0);
+      main.globalCompositeOperation = 'source-over';
+      main.globalAlpha = 1;
+      main.drawImage(canvas, 0, 0, main.canvas.width, main.canvas.height);
+      // 따뜻한 빛 번짐(가산)
+      const fullScale = camera.zoom * pixelRatio;
+      const fx = (camera.viewW / 2 - camera.x + camera.offsetX) * fullScale;
+      const fy = (camera.viewH / 2 - camera.y + camera.offsetY) * fullScale;
+      main.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < lightCount; i++) {
+        const light = lights[i];
+        if (!light.warm) continue;
+        const r = light.radius * fullScale * 0.85;
+        const x = light.x * fullScale + fx;
+        const y = light.y * fullScale + fy;
+        if (x + r < 0 || y + r < 0 || x - r > main.canvas.width || y - r > main.canvas.height) continue;
+        main.globalAlpha = light.warmAlpha * Math.min(1, light.intensity);
+        main.drawImage(glowSprite(light.warm, 128), x - r, y - r, r * 2, r * 2);
+      }
+      main.globalAlpha = 1;
+      main.globalCompositeOperation = 'source-over';
+      lastCount = lightCount;
+      lightCount = 0;
+    },
+    clear() { lightCount = 0; shapes.length = 0; },
+    count: () => lastCount,
+  };
+}

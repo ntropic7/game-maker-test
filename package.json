@@ -1,23 +1,21 @@
 {
   "name": "afterlight-caravan",
-  "version": "0.10.0",
+  "version": "0.20.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "node scripts/build-bundle.mjs",
-    "music:render": "node scripts/render-music.mjs",
-    "review": "npm run build && node scripts/review-stage.mjs",
+    "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
-    "test": "npm run build && npm run test:core && npm run test:balance && npm run test:assets && npm run test:ui",
-    "test:core": "node test/game.test.js && node test/audio.test.js && node test/expedition.test.js && node test/progression.test.js",
-    "test:balance": "node test/stage1-balance.test.js",
-    "test:assets": "node test/assets.test.js",
-    "test:ui": "node test/ui-smoke.test.js",
-    "capture": "npm run build && node scripts/capture-page.mjs",
-    "check": "node --check scripts/build-bundle.mjs && node --check scripts/capture-page.mjs && node --check test/ui-smoke.test.js && node --check test/stage1-balance.test.js && node --check src/scenes.js && node --check src/game.js && node --check src/audio.js && node --check src/app.js && node --check src/bundle.js"
+    "test": "npm run build && npm run test:core && npm run test:ui",
+    "test:core": "node --test test/core/ test/audio/",
+    "test:ui": "node scripts/node20.mjs test/ui.test.mjs",
+    "balance": "node scripts/balance.mjs",
+    "shots": "npm run build && node scripts/node20.mjs scripts/shots.mjs",
+    "music:render": "node scripts/render-music.mjs",
+    "check": "npm run build && node --check src/bundle.js"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1"

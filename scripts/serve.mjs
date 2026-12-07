@@ -12,7 +12,8 @@ const mime = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
-  '.wav': 'audio/wav'
+  '.wav': 'audio/wav',
+  '.woff2': 'font/woff2'
 };
 
 createServer((request, response) => {
@@ -33,5 +34,5 @@ createServer((request, response) => {
   });
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => {
-  console.log(`Afterlight Caravan 0.10: http://127.0.0.1:${port}`);
+  console.log(`Afterlight Caravan: http://127.0.0.1:${port}`);
 });

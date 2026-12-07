@@ -1,0 +1,293 @@
+// 한 판의 진행(step)과 외부 공개 API. 화면·소리·UI·테스트·봇은 이 모듈만 통해 게임을 움직인다.
+import { EVENTS, EXPERIMENT, WEAPON_CARDS } from './config.js';
+import { createGrid } from './spatial.js';
+import { createRun, lanternRadius, lineMax, goldThresholds, lineWeight } from './run.js';
+import { updatePlayer } from './player.js';
+import { recordTrail, updateLine, tryJoin, updateLost } from './line.js';
+import { updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
+import { updateFiring, updateShots, updateTailLantern, updateCannon, updateComet, updateTwinCannon } from './combat.js';
+import { updateLighthouse, chooseCard, levelProgress, forceGoldWindow } from './lighthouse.js';
+import { updateBoss } from './boss.js';
+import { updateHeron } from './heron.js';
+import { setupNight, updateDirector, updateTutorial, updateFirstNightTips, bossArriveAt, nightHud, nightSummary } from './director.js';
+import { updateMidboss } from './midboss.js';
+import { setupNightEvent, updateNightEvent } from './nightEvent.js';
+import { say } from './line.js';
+import { setupTerrain } from './terrain.js';
+import { setupThread, updateThread } from './thread.js';
+import { setupHeat, updateHeat, liftHintOn } from './heat.js';
+import { updatePractice } from './practice.js';
+import { updatePioWeapons, weaponLevel } from './weapons.js';
+import { setupBuilder, updateBuilder, buildCounts } from './builder.js';
+import { updateBeacon, beaconSnapshot } from './beacon.js';
+import { missionSnapshot, computeRank } from './mission.js';
+import { applyStartGift } from './loadout.js';
+import { ITEMS, ITEM_BY_ID } from './items.js';
+import { updatePickups, claimChest } from './pickups.js';
+import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
+
+export const STEP = 1 / 60;
+const ZERO = { x: 0, y: 0 };
+
+export function startNight(options = {}) {
+  const state = createRun(options);
+  setupTerrain(state);
+  state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
+  setupNight(state);
+  setupNightEvent(state);
+  if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
+  else if (state.experiment === 'graze') setupHeat(state);
+  else if (state.experiment === 'builder') setupBuilder(state);
+  if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
+  return state;
+}
+
+function rebuildGrid(state) {
+  state.grid.clear();
+  for (const enemy of state.enemies) {
+    if (enemy.dead) continue;
+    // 월드 밖 생성 여유(-100)를 격자 좌표로 옮겨 넣는다.
+    state.grid.insert(enemy);
+  }
+}
+
+// dt는 실제 경과 초. 카드 고르는 중에는 timeScale 0.1로 느려진다.
+export function stepNight(state, dt, input = ZERO) {
+  if (state.phase === 'ended') return;
+  if (state.hitStop > 0) {
+    state.hitStop = Math.max(0, state.hitStop - dt);
+    return;
+  }
+  if (state.phase === 'fallen' || state.phase === 'dawn') {
+    state.endTimer += dt;
+    const limit = state.phase === 'fallen' ? 1.8 : 3.4;
+    if (state.phase === 'dawn') {
+      // 새벽 연출 중에도 피오와 줄은 천천히 움직일 수 있다.
+      updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
+      recordTrail(state);
+      updateLine(state, dt);
+      // 새벽 끝 0.8초: 강 건너 다음 장소(안개 나루) 실루엣과 뱃고동, 누리의 한마디.
+      if (!state.teaserShown && state.endTimer >= 2.6) {
+        state.teaserShown = true;
+        // 새벽 끝 예고: 과수원은 강 건너 안개 나루, 나루는 먼 언덕(새벽 언덕).
+        const teaser = state.night.teaser || { place: '안개 나루', line: '저 강 건너도 불이 꺼졌대' };
+        say(state, 'nuri', teaser.line, 2.2);
+        state.events.push({ type: 'dawnTeaser', t: state.t, x: state.lighthouse.x + 380, y: state.lighthouse.y - 420, place: teaser.place, night: state.night.id });
+      }
+    }
+    if (state.endTimer >= limit) {
+      state.phase = 'ended';
+      state.events.push({ type: 'runEnd', t: state.t, result: state.result || (state.phase === 'dawn' ? 'dawn' : 'fallen') });
+    }
+    return;
+  }
+  const scaled = dt * state.timeScale;
+  state.t += scaled;
+  rebuildGrid(state);
+  updatePlayer(state, scaled, input);
+  recordTrail(state);
+  if (state.thread) updateThread(state, scaled);
+  updateLine(state, scaled);
+  if (state.phase === 'playing') tryJoin(state);
+  updateLost(state, scaled);
+  updateDirector(state, scaled);
+  updateNightEvent(state, scaled);
+  updateTutorial(state, scaled);
+  updateFirstNightTips(state);
+  updateEnemies(state, scaled);
+  updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
+  if (state.boss && state.boss.type === 'heron') updateHeron(state, scaled);
+  else updateBoss(state, scaled);
+  updateFiring(state, scaled);
+  updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
+  if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
+  updateShots(state, scaled);
+  updateTailLantern(state, scaled);
+  updateComet(state, scaled);
+  updateCannon(state, scaled);
+  updateTwinCannon(state, scaled);
+  updateHazards(state, scaled);
+  if (state.experiment === 'graze') updateHeat(state, scaled, input);
+  if (state.experiment) updatePractice(state);
+  updateLighthouse(state, scaled);
+  updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  updatePickups(state, scaled); // v0.19 빛 방울·상자·등롱
+  settleEnemyDeaths(state); // v0.19 처치 뒤처리(사과 갈라짐·부엉이 주민 되찾기·우두머리 상자)와 중간 보스 거울(state.midboss)
+  if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
+  state.combo.timer = Math.max(0, state.combo.timer - scaled);
+  if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
+  if (state.phase === 'dawn') state.result = 'dawn';
+}
+
+// v0.18 캐릭터: 다올(weaver) · 도담(builder) · 피오(그 밖)
+// v0.19 무기 = ITEMS의 weapon(빛탄·별똥별·빛실·불 장판·허수아비 포함). 옛 WEAPON_CARDS만 세면 새 무기가 빠졌다(Core-B 보고).
+const WEAPON_IDS = ITEMS.filter(item => item.cat === 'weapon').map(item => item.id);
+export function characterOf(state) {
+  return state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio';
+}
+
+export function drainEvents(state) {
+  const events = state.events;
+  state.events = [];
+  return events;
+}
+
+export { chooseCard, forceGoldWindow, claimChest, rerollCards };
+
+// 화면 상단 HUD와 테스트가 함께 읽는 요약.
+export function hudSnapshot(state) {
+  const bossAt = bossArriveAt(state); // v0.19 과수원 5:00(첫 판 4:30)
+  return {
+    phase: state.phase,
+    t: state.t,
+    hearts: state.player.hearts,
+    maxHearts: state.player.maxHearts,
+    line: state.line.length,
+    lineN: lineWeight(state), // 맡기기 인원 n(손주는 2명 몫). 금빛 문턱 비교용
+    droppedRecently: state.lastDropAt !== undefined && state.t - state.lastDropAt < 0.6,
+    lineMax: lineMax(state),
+    level: state.level,
+    levelProgress: levelProgress(state),
+    light: state.light,
+    nightProgress: state.boss ? 1 : Math.min(1, state.t / bossAt),
+    bossHp: state.boss && state.boss.state !== 'dead' ? state.boss.hp / state.boss.maxHp : null,
+    bossPhase2: state.boss?.phase2 || false,
+    charge: state.lighthouse.charge,
+    lantern: lanternRadius(state),
+    hint: state.tutorial.hint || (state.tip && state.t < state.tip.until ? state.tip.text : null),
+    hintSpeaker: !state.tutorial.hint && state.tip && state.t < state.tip.until ? state.tip.speaker || null : null,
+    // v0.19 안내 색('danger' | 'gold' | 'info' | null). 튜토리얼 힌트는 state.tutorial.tone, 팁은 state.tip.tone(copy-audit §0-1)
+    hintTone: state.tutorial.hint ? state.tutorial.tone || null : state.tip && state.t < state.tip.until ? state.tip.tone || null : null,
+    preview: state.lighthouse.preview,
+    following: state.following,
+    goldN: goldThresholds(state).n,
+    goldK: goldThresholds(state).k,
+    golds: state.stats.golds,
+    offerGold: state.cards.offerGold,
+    guard: state.player.guard,
+    event: state.event ? {
+      id: state.event.id,
+      name: state.event.name,
+      stage: state.event.stage,
+      at: state.event.startAt, // v0.19 밤마다 사건 시각이 다르다(과수원 3:30, 나루 2:20)
+      host: state.event.host,
+      kidsFound: state.event.kidsFound,
+      kidsTotal: state.event.kidsTotal,
+    } : null,
+    firstNight: state.firstNight,
+    night: { id: state.night.id, name: state.night.name },
+    difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
+    crossings: state.terrain ? state.terrain.crossings.map(item => ({ id: item.id, open: item.open })) : null,
+    bossType: state.boss ? state.boss.type : null,
+    banks: state.stats.banks,
+    tutorialStep: state.tutorial.step,
+    waveWarning: state.wave.warningAt !== null,
+    waveActive: state.t < state.wave.activeUntil,
+    offer: state.cards.offer,
+    nuriFree: Boolean(state.nuri),
+    result: state.result,
+    experiment: state.experiment,
+    thread: state.thread ? { length: Math.round(state.thread.length), max: state.thread.max, canClose: state.thread.canClose, near: state.thread.near, guide: state.thread.guide, preview: state.thread.preview ? state.thread.preview.count : null } : null,
+    heat: state.heat ? { value: Math.round(state.heat.value), ready: state.heat.ready, hint: liftHintOn(state) } : null,
+    // v0.15: 실험 판은 자동 사격이 없다. 연습 무리 진행(UI가 큰 안내를 띄운다)
+    autoFire: !(state.experiment && (!EXPERIMENT.autoFire || EXPERIMENT.noFire.includes(state.experiment))),
+    // v0.16 탄막 폭주: 남은 초(없으면 0)
+    overdrive: state.overdriveUntil && state.t < state.overdriveUntil ? Math.round((state.overdriveUntil - state.t) * 10) / 10 : 0,
+    practice: state.practice ? { kind: state.practice.kind, phase: state.practice.phase, left: state.practice.left, count: state.practice.count } : null,
+    // v0.18 캐릭터·무기
+    character: characterOf(state),
+    builds: buildCounts(state),
+    weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
+    // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
+    beacon: beaconSnapshot(state),
+    // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
+    mission: missionSnapshot(state),
+    // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
+    // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
+    ...nightHud(state),
+    // v0.19 가방(Core-A): { weapons, gear, lighthouse, caravan, gifts } 항목마다 { id, name, icon, level, max, line, next, evolved, evoReady, evoGear, … }
+    items: itemsHud(state),
+    rerolls: state.cards.rerolls,
+    canReroll: canReroll(state),
+    chest: state.chest, // 상자 열림 창 { id, gold, x, y, rewards, waited } | null
+  };
+}
+
+// 결과 화면·오너 테스트 로그에 쓰는 판 요약.
+export function runSummary(state) {
+  const s = state.stats;
+  return {
+    result: state.result,
+    seed: state.seed,
+    firstNight: state.firstNight,
+    time: Math.round(state.t),
+    level: state.level,
+    light: state.light,
+    kills: s.kills,
+    banks: s.banks,
+    banked: s.banked,
+    maxLine: s.maxLine,
+    burstKills: s.burstKills,
+    maxBurstKills: s.maxBurstKills,
+    drops: s.drops,
+    recovered: s.recovered,
+    heartsLost: s.heartsLost,
+    stunned: s.stunned,
+    cards: s.cards.map(card => card.id),
+    bankLog: s.bankLog,
+    dropLog: s.dropLog,
+    deathCause: s.deathCause,
+    firstKillAt: s.firstKillAt,
+    firstJoinAt: s.firstJoinAt,
+    firstBankAt: s.firstBankAt,
+    firstBurstAt: s.firstBurstAt,
+    bossAt: s.bossAt,
+    bossDefeatedAt: s.bossDefeatedAt,
+    dawnAt: s.dawnAt,
+    gifts: Object.entries(state.cards.gifts).filter(([, owned]) => owned).map(([id]) => id),
+    named: [...new Set(s.namedBanked)],
+    // v0.12
+    golds: s.golds,
+    dazzling: s.dazzling,
+    maxK: s.maxK,
+    goldLog: s.goldLog,
+    evolved: Object.entries(state.cards.evolved).filter(([, on]) => on).map(([id]) => id),
+    goldGifts: Object.entries(state.cards.goldGifts).filter(([, on]) => on).map(([id]) => id),
+    wicks: s.cards.filter(card => card.id === 'wick').length,
+    goldWindows: s.goldWindows,
+    // 다리 선택 기록(나루): 피오가 다리에 올라선 횟수와 첫 다리(검토 게이트 P0-4)
+    // v0.14 핵심 재미 실험 기록(실험 판만)
+    experiment: state.experiment ? { ...s.exp, radii: s.exp.radii ? s.exp.radii.slice(-60) : undefined } : null,
+    practice: state.practice ? { phase: state.practice.phase, at: state.practice.endedAt >= 0 ? Math.round(state.practice.endedAt * 10) / 10 : null } : null,
+    character: characterOf(state),
+    weapons: Object.fromEntries(WEAPON_IDS.filter(id => weaponLevel(state, id) > 0).map(id => [id, weaponLevel(state, id)])),
+    byCause: { ...(s.byCause || {}) },
+    kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
+    // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
+    mission: missionSnapshot(state),
+    missionAt: s.missionAt ?? null,
+    dawnBlockedAt: s.dawnBlockedAt ?? null,
+    rank: computeRank(state),
+    startGift: s.startGift || null, // v0.20 시작 선물
+    crossings: state.terrain ? { ...s.crossings } : null,
+    firstCrossing: state.terrain ? s.firstCrossing : null,
+    goldN: goldThresholds(state).n,
+    goldK: goldThresholds(state).k,
+    nearMiss: s.nearMiss || 0,
+    // 예고(130초)에 닿기 전에 판이 끝났으면 사건을 본 것으로 치지 않는다.
+    event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound } : null,
+    slot80: state.options.slot80,
+    night: state.night.id,
+    difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
+    tipsNew: [...s.tipsNew],
+    // v0.19 밤 장면: midbossAt · midbossDefeatedAt · elites(쓰러뜨린 우두머리 수) · stolen(부엉이가 채 간 주민) · gnawersKilled · beaconLost
+    ...nightSummary(state),
+    // v0.19 경제(Core-A): 이번 판 가방(단계 > 0), 진화 기록, 연 상자, 밝힌 등롱, 빛 방울로 모은 빛, 다시 뽑기
+    items: Object.fromEntries(Object.entries(state.cards.owned).filter(([id, level]) => level > 0 && ITEM_BY_ID[id]).map(([id, level]) => [id, level])),
+    evolutions: s.evolutions.map(item => ({ ...item })),
+    chests: s.chests,
+    lanternsLit: s.lanternsLit,
+    motes: s.motes,
+    rerollsUsed: s.rerollsUsed,
+  };
+}

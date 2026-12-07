@@ -1,0 +1,78 @@
+// v0.20 도전 과제와 시작 선물(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
+// 보상은 숫자 강화가 아니라 해금이다: 시작 선물(판 시작 때 장비 하나를 1단계로 들고 간다) 또는 칭호.
+// 설계: docs/design/afterlight-roadmap-release.md §M2
+export const START_GIFT_ITEMS = Object.freeze(['boots', 'bell', 'flint', 'oil', 'bigEmber', 'bottle', 'coat']);
+
+const charDawn = (summary, char) => summary.result === 'dawn' && summary.character === char;
+const rankAtLeast = (summary, grade) => ['D', 'C', 'B', 'A', 'S'].indexOf(summary.rank?.grade) >= ['D', 'C', 'B', 'A', 'S'].indexOf(grade);
+
+// check(summary, profile) → true면 달성. progress(profile)는 누적 과제의 [지금, 목표].
+export const ACHIEVEMENTS = Object.freeze([
+  { id: 'firstDawn', name: '첫 새벽', line: '새벽을 처음 맞이하기', reward: { gift: 'boots' }, check: s => s.result === 'dawn' },
+  { id: 'firstEvo', name: '첫 진화', line: '무기를 처음 진화시키기', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length > 0 },
+  { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명 구하기', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
+  { id: 'gold3', name: '금빛 세 번', line: '한 판에 금빛 귀환 3번', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
+  { id: 'evo3', name: '진화 셋', line: '한 판에 진화 3개', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length >= 3 },
+  { id: 'beaconKeeper', name: '등대지기', line: '등대 불빛을 하나도 잃지 않고 새벽', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
+  { id: 'noHit', name: '무사 귀환', line: '하트를 하나도 잃지 않고 새벽', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
+  { id: 'owlGuard', name: '도둑 잡이', line: '부엉이에게 한 명도 뺏기지 않고 새벽', reward: { title: '도둑 잡이' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
+  { id: 'midbossFast', name: '밤송이 털기', line: '왕밤송이를 나온 지 40초 안에 쓰러뜨리기', reward: { title: '밤송이 털이' }, check: s => s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
+  { id: 'line20', name: '긴 꼬리', line: '줄을 20명까지 늘리기', reward: { title: '긴 꼬리' }, check: s => s.maxLine >= 20 },
+  { id: 'burst60', name: '한밤의 불꽃', line: '등대 폭발 한 번에 60마리 휩쓸기', reward: { title: '불꽃지기' }, check: s => s.maxBurstKills >= 60 },
+  { id: 'pioS', name: '피오 S', line: '피오로 S 랭크', reward: { title: '빛탄 명사수' }, check: s => s.character === 'pio' && rankAtLeast(s, 'S') },
+  { id: 'daolS', name: '다올 S', line: '다올로 S 랭크', reward: { title: '장판 술사' }, check: s => s.character === 'daol' && rankAtLeast(s, 'S') },
+  { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크', reward: { title: '명장' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
+  { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루에서 새벽 맞이하기', reward: { title: '뱃길 안내자' }, check: s => s.result === 'dawn' && s.night === 'ferry' },
+  { id: 'deepDawn', name: '깊은 밤의 새벽', line: '깊은 밤에서 새벽 맞이하기', reward: { title: '밤을 걷는 이' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
+  { id: 'allChars', name: '셋이서 한 마음', line: '세 캐릭터 모두로 새벽 맞이하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
+  { id: 'rescued500', name: '마을을 밝히다', line: '주민 누적 500명 구하기', reward: { title: '마을의 빛' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
+  { id: 'rankA5', name: '꾸준한 구조대', line: 'A 랭크 이상 5번', reward: { title: '꾸준한 손' }, check: (s, p) => (p.rankA || 0) >= 5, progress: p => [Math.min(5, p.rankA || 0), 5] },
+  { id: 'codexHalf', name: '도감 절반', line: '도감을 절반 넘게 채우기', reward: { title: '수집가' }, check: (s, p) => codexRatio(p) >= 0.5, progress: p => [Math.round(codexRatio(p) * 100), 50] },
+]);
+
+function codexRatio(profile) {
+  const found = profile.found;
+  if (!found) return 0;
+  let lit = 0;
+  let total = 0;
+  for (const group of ['evolutions', 'monsters', 'items']) {
+    const flags = Object.values(found[group] || {});
+    total += flags.length;
+    lit += flags.filter(Boolean).length;
+  }
+  return total ? lit / total : 0;
+}
+
+export const ACHIEVEMENT_BY_ID = Object.freeze(Object.fromEntries(ACHIEVEMENTS.map(item => [item.id, item])));
+
+// 판이 끝난 뒤 프로필(next, 이미 이번 판이 반영된 것)에 새로 달성한 과제를 켠다. 새로 달성한 과제 목록을 돌려준다.
+export function recordAchievements(profile, summary) {
+  profile.achievements = profile.achievements || {};
+  if (summary.rank && ['A', 'S'].includes(summary.rank.grade)) profile.rankA = (profile.rankA || 0) + 1;
+  const newly = [];
+  for (const item of ACHIEVEMENTS) {
+    if (profile.achievements[item.id]) continue;
+    let ok = false;
+    try {
+      ok = Boolean(item.check(summary, profile));
+    } catch {
+      ok = false;
+    }
+    if (!ok) continue;
+    profile.achievements[item.id] = true;
+    newly.push({ id: item.id, name: item.name, line: item.line, reward: item.reward });
+  }
+  return newly;
+}
+
+// 시작 선물로 고를 수 있는 장비(해금된 것)
+export function unlockedStartGifts(profile) {
+  const got = profile.achievements || {};
+  return START_GIFT_ITEMS.filter(id => ACHIEVEMENTS.some(item => item.reward.gift === id && got[item.id]));
+}
+
+// 화면용 목록: [{ id, name, line, done, reward, progress: [now, goal] | null }]
+export function achievementList(profile) {
+  const got = profile.achievements || {};
+  return ACHIEVEMENTS.map(item => ({ id: item.id, name: item.name, line: item.line, done: Boolean(got[item.id]), reward: item.reward, progress: item.progress ? item.progress(profile) : null }));
+}

@@ -1,0 +1,517 @@
+// 판 사이 기억: 숫자 영구 강화 없이 "누가 마을에 돌아왔는지"와 기록만 남긴다. 자리 비움 수입은 없다(사용자 결정).
+// localStorage가 막혀도(사생활 보호 창·아티팩트 미리보기) 게임은 정상 진행되고 저장만 생략된다.
+import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
+import { ITEMS, EVOLUTIONS, ITEM_BY_ID } from './core/items.js';
+import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
+
+export const SAVE_KEY = 'afterlight-lantern-v1';
+const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
+const EVENT_IDS = ['market', 'grandkids', 'fogBridge'];
+const NIGHT_IDS = ['orchard', 'ferry'];
+const NIGHT_NAME = { orchard: '불씨 과수원', ferry: '안개 나루' };
+// 안개 나루 열림: 튜토리얼을 마치고 금빛 도감 4칸 이상, 또는 튜토리얼 뒤 4판(사건 2종 숙제는 없앴다, v0.13 회의)
+export const UNLOCK = Object.freeze({ ferry: { goldNeed: 4, runsFallback: 4 } });
+const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent: null });
+// v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
+export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle']);
+export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '재덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이' });
+const FOUND_ITEMS = ITEMS.filter(item => !item.instant).map(item => item.id);
+const FOUND_EVOLUTIONS = EVOLUTIONS.map(item => item.weapon);
+const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
+const charBlank = () => ({ runs: 0, clears: 0, fastestDawn: null, bestLevel: 0, bestRank: null, bestScore: 0 });
+const RANK_ORDER = ['D', 'C', 'B', 'A', 'S'];
+const flagsOf = (ids, raw) => Object.fromEntries(ids.map(id => [id, Boolean(raw?.[id])]));
+// 다음 목적지(v0.13에서 실제로 열린다): 금빛 도감 4칸 + 사건 2종을 보면 길이 열린다.
+export const DESTINATION = Object.freeze({ id: 'ferry', name: '안개 나루', goldNeed: 4, eventsNeed: 2 });
+
+export function defaultProfile() {
+  return {
+    version: 1,
+    runs: 0,
+    clears: 0,
+    tutorialDone: false,
+    totalRescued: 0,
+    windows: 0,
+    met: Object.fromEntries(NAMED_IDS.map(id => [id, false])),
+    records: { fastestDawn: null, maxLine: 0, maxBurstKills: 0, goldReturns: 0, maxK: 0 },
+    settings: { music: true, sfx: true, shake: true, vibrate: true }, // v0.20 진동(햅틱)
+    history: [],
+    // v0.13 가산 필드: 밤별 기록과 열림
+    unlocked: { ferry: false },
+    ferryWindows: 0,
+    nights: Object.fromEntries(NIGHT_IDS.map(id => [id, nightBlank()])),
+    // v0.12 가산 필드(이전 저장은 빈 값으로 시작한다. 소급 점등하지 않는다)
+    gold: Object.fromEntries(CODEX_GOLD.map(id => [id, false])),
+    events: Object.fromEntries(EVENT_IDS.map(id => [id, false])),
+    lastEvent: null,
+    tips: {},
+    // v0.19 도감·캐릭터 기록
+    found: { evolutions: flagsOf(FOUND_EVOLUTIONS), monsters: flagsOf(FOUND_MONSTERS), items: flagsOf(FOUND_ITEMS) },
+    characters: Object.fromEntries(CHARACTER_IDS.map(id => [id, charBlank()])),
+    // v0.20 도전 과제·시작 선물(캐릭터마다 고른 장비)·칭호·깊은 밤 기록
+    achievements: {},
+    rankA: 0,
+    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, null])),
+    title: null,
+    deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
+  };
+}
+
+export function normalizeProfile(raw) {
+  const base = defaultProfile();
+  if (!raw || typeof raw !== 'object' || raw.version !== 1) return base;
+  const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : fallback);
+  return {
+    version: 1,
+    runs: num(raw.runs),
+    clears: num(raw.clears),
+    tutorialDone: Boolean(raw.tutorialDone),
+    totalRescued: num(raw.totalRescued),
+    windows: Math.min(16, raw.windows == null ? windowsLit(num(raw.totalRescued)) : num(raw.windows)),
+    met: Object.fromEntries(NAMED_IDS.map(id => [id, Boolean(raw.met?.[id])])),
+    records: {
+      fastestDawn: raw.records?.fastestDawn == null ? null : num(raw.records.fastestDawn, null),
+      maxLine: num(raw.records?.maxLine),
+      maxBurstKills: num(raw.records?.maxBurstKills),
+      goldReturns: num(raw.records?.goldReturns),
+      maxK: num(raw.records?.maxK),
+    },
+    settings: {
+      music: raw.settings?.music !== false,
+      sfx: raw.settings?.sfx !== false,
+      shake: raw.settings?.shake !== false,
+      vibrate: raw.settings?.vibrate !== false,
+    },
+    history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-20) : [],
+    gold: Object.fromEntries(CODEX_GOLD.map(id => [id, Boolean(raw.gold?.[id])])),
+    events: Object.fromEntries(EVENT_IDS.map(id => [id, Boolean(raw.events?.[id])])),
+    lastEvent: EVENT_IDS.includes(raw.lastEvent) ? raw.lastEvent : null,
+    tips: raw.tips && typeof raw.tips === 'object' ? Object.fromEntries(Object.keys(raw.tips).slice(0, 40).map(key => [key, true])) : {},
+    unlocked: { ferry: Boolean(raw.unlocked?.ferry) },
+    ferryWindows: Math.min(12, num(raw.ferryWindows)),
+    nights: Object.fromEntries(NIGHT_IDS.map(id => {
+      const n = raw.nights?.[id] || {};
+      return [id, { runs: num(n.runs), clears: num(n.clears), goldBest: num(n.goldBest), maxK: num(n.maxK), lastEvent: typeof n.lastEvent === 'string' ? n.lastEvent : null }];
+    })),
+    found: { evolutions: flagsOf(FOUND_EVOLUTIONS, raw.found?.evolutions), monsters: flagsOf(FOUND_MONSTERS, raw.found?.monsters), items: flagsOf(FOUND_ITEMS, raw.found?.items) },
+    achievements: Object.fromEntries(Object.keys(raw.achievements || {}).filter(id => ACHIEVEMENT_BY_ID[id] && raw.achievements[id]).map(id => [id, true])),
+    rankA: num(raw.rankA),
+    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, START_GIFT_ITEMS.includes(raw.startGift?.[id]) ? raw.startGift[id] : null])),
+    title: typeof raw.title === 'string' ? raw.title.slice(0, 20) : null,
+    deep: Object.fromEntries(NIGHT_IDS.map(id => {
+      const d = raw.deep?.[id] || {};
+      return [id, { runs: num(d.runs), clears: num(d.clears), bestRank: ['D', 'C', 'B', 'A', 'S'].includes(d.bestRank) ? d.bestRank : null, bestScore: num(d.bestScore) }];
+    })),
+    characters: Object.fromEntries(CHARACTER_IDS.map(id => {
+      const c = raw.characters?.[id] || {};
+      return [id, { runs: num(c.runs), clears: num(c.clears), fastestDawn: c.fastestDawn == null ? null : num(c.fastestDawn, null), bestLevel: num(c.bestLevel), bestRank: RANK_ORDER.includes(c.bestRank) ? c.bestRank : null, bestScore: num(c.bestScore) }];
+    })),
+  };
+}
+
+// 열림 판정(저장된 플래그가 없어도 조건을 채웠으면 열린 것으로 본다).
+export function isUnlocked(profile, night) {
+  if (night === 'orchard') return true;
+  if (night !== 'ferry' || !profile.tutorialDone) return false;
+  if (profile.unlocked?.ferry) return true;
+  if ((profile.nights?.orchard?.clears || 0) > 0) return true; // v0.20: 1탄 새벽 1번이면 2탄이 열린다
+  const lit = Object.values(profile.gold || {}).filter(Boolean).length;
+  return lit >= UNLOCK.ferry.goldNeed || profile.runs - 1 >= UNLOCK.ferry.runsFallback;
+}
+
+// v0.20 깊은 밤(어려움): 그 밤에서 새벽을 한 번 맞으면 열린다. 튜토리얼 첫 판은 언제나 보통.
+export function isDeepUnlocked(profile, night) {
+  return Boolean(profile.tutorialDone) && (profile.nights?.[night]?.clears || 0) > 0;
+}
+
+// v0.20 시작 선물: 캐릭터마다 고른 장비(해금된 것만). 없으면 null.
+export function startGiftFor(profile, char) {
+  const pick = profile.startGift?.[char] || null;
+  return pick && unlockedStartGifts(profile).includes(pick) ? pick : null;
+}
+
+export { unlockedStartGifts, achievementList };
+
+// 추천 밤: 방금 열린(한 번도 안 간) 나루 → 직전과 다른 밤 → 과수원
+export function recommendNight(profile) {
+  if (!isUnlocked(profile, 'ferry')) return 'orchard';
+  if (!profile.nights?.ferry?.runs) return 'ferry';
+  const last = [...(profile.history || [])].reverse().find(entry => entry && entry.night)?.night || 'orchard';
+  return last === 'ferry' ? 'orchard' : 'ferry';
+}
+
+// 판 계획(밤까지 포함). 튜토리얼 첫 판은 언제나 과수원이다. 잠긴 밤을 고르면 과수원으로 간다.
+// 나루: 처음 새벽을 맞을 때까지는 사건 없이 강 규칙과 해오라기만 겪는다(검토 게이트 P0: 첫 판 과적재).
+// 첫 판에 쓰러져 다시 가도 사건 없이 간다. 한 번 새벽을 맞은 뒤에는 "풀린 배다리"부터, 이후 손주들과 번갈아.
+// 80초는 언제나 너울. 첫 방문(나루 판 수 0)은 난이도 완화.
+export function planRun(profile, night = null) {
+  if (!profile.tutorialDone) return { night: 'orchard', firstNight: true, event: null, slot80: 'dodam', firstVisit: false };
+  const pick = night && isUnlocked(profile, night) ? night : night ? 'orchard' : recommendNight(profile);
+  if (pick === 'ferry') {
+    const record = profile.nights?.ferry || nightBlank();
+    const event = !record.clears ? null : !profile.events?.fogBridge ? 'fogBridge' : record.lastEvent === 'fogBridge' ? 'grandkids' : 'fogBridge';
+    return { night: 'ferry', firstNight: false, event, slot80: 'neoul', firstVisit: !record.runs };
+  }
+  return { night: 'orchard', ...planNight(profile), firstVisit: false };
+}
+
+// 다음 판 계획: 튜토리얼 첫 판에는 사건이 없다. 그다음은 안 본 사건부터, 다 봤으면 직전 사건을 빼고 고른다.
+// 80초 슬롯: 장날 판은 도담(랑은 진행자). 도담의 등대 포가 없으면 균형 봇 클리어가 27/30 → 8/30으로 무너진다(A/B 30시드).
+// 손주들 판은 지금까지의 손주들 판 수로 랑·도담이 번갈아 나온다. 새로 만나는 얼굴은 튜토리얼 뒤 판마다 1명 이하다(랑은 장날에서 처음).
+export function planNight(profile) {
+  if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
+  let event;
+  if (!profile.events.market) event = 'market';
+  else if (!profile.events.grandkids) event = 'grandkids';
+  else event = (profile.nights?.orchard?.lastEvent ?? profile.lastEvent) === 'market' ? 'grandkids' : 'market';
+  const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
+  const slot80 = event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam';
+  return { firstNight: false, event, slot80 };
+}
+
+export function loadProfile(storage) {
+  try {
+    return normalizeProfile(JSON.parse(storage.getItem(SAVE_KEY) || 'null'));
+  } catch {
+    return defaultProfile();
+  }
+}
+
+export function saveProfile(storage, profile) {
+  try {
+    storage.setItem(SAVE_KEY, JSON.stringify(profile));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 예전 저장(창문 필드 없음)을 옮길 때만 쓰는 환산: 누적 구조 2.5명당 한 칸, 최대 16칸.
+export const windowsLit = totalRescued => Math.min(16, Math.floor(Math.min(40, totalRescued) / 2.5));
+// 한 판에 켜지는 창문: 맡긴 4명당 한 칸, 최대 6칸(마을이 한 판 만에 다 밝아지지 않게).
+export const windowsForRun = banked => (banked > 0 ? Math.min(6, Math.ceil(banked / 4)) : 0);
+export const WINDOW_TOTAL = 16;
+
+const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', rang: '악사 랑', nuri: '누리', neoul: '뱃사공 너울' };
+const NAMED_SHORT = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울' };
+// 결과 화면 얼굴 카드: 그 밤에서 기다리는 사람과 한마디
+const FACE_LINES = {
+  unlock: { named: 'neoul', line: '배다리 묶어 놨다. 건너와.' },
+  market: { named: 'rang', line: '장날 북, 다시 둥둥 울릴게!' },
+  grandkids: { named: 'bori', line: '손주들이 아직 안 보여…' },
+  fogBridge: { named: 'neoul', line: '안개가 짙구먼. 배다리는 손봐 두마.' },
+  ferry: { named: 'neoul', line: '등불 켜 두마. 또 와.' },
+  ferryRetry: { named: 'neoul', line: '안개가 짙었지. 다시 건너와.' },
+  orchardRetry: { named: 'bori', line: '괜찮다. 빵 데워 두마. 다시 가 보자.' },
+  orchard: { named: 'bori', line: '과수원에 빵 구워 놓으마.' },
+};
+// 금빛 도감 칸: 이름과 "아직 어두울 때" 보여 줄 여는 방법
+const GOLD_INFO = {
+  split: { hint: '갈래 빛을 지닌 채 금빛 귀환' },
+  tailLantern: { hint: '꼬리 등불을 지닌 채 금빛 귀환' },
+  knot: { hint: '매듭을 지닌 채 금빛 귀환' },
+  echo: { hint: '등대 메아리를 지닌 채 금빛 귀환' },
+  bread: { hint: '보리 할머니와 함께 금빛 귀환' },
+  cannon: { hint: '도담과 함께 금빛 귀환' },
+  lullaby: { hint: '랑과 함께 금빛 귀환' },
+};
+const goldName = id => (GOLD_CARDS.find(card => card.base === id || card.gift === id) || {}).name || id;
+
+// 쓰러진 원인별 한 줄(새 문장 afterlight-v019-new-copy.md §14). 원인이 분명하면 캐릭터 힌트보다 먼저 쓴다(PM §13).
+const DEFEAT_HINT = {
+  biter: '꼬리물이는 줄 끝을 노려. 계속 움직여!',
+  biterDash: '꼬리물이는 줄 끝을 노려. 계속 움직여!',
+  slam: '빨간 원이 차기 전에 피해!',
+  ash: '빨간 원이 차기 전에 피해!',
+  spine: '부풀면 물러나. 가시는 사방으로 날아!',
+  burr: '부풀면 물러나. 가시는 사방으로 날아!',
+  apple: '썩은 사과가 터지면 애벌레가 쏟아져. 거리를 둬!',
+  worm: '썩은 사과가 터지면 애벌레가 쏟아져. 거리를 둬!',
+  kingBurrRoll: '왕밤송이가 구르면 옆으로 비켜!',
+  kingBurr: '왕밤송이가 구르면 옆으로 비켜!',
+  charge: '돌진은 석등 뒤로 피해!',
+  lighthouse: '빛갉이부터 잡아. 등대가 먼저야.',
+  plunge: '물을 등지고 서. 해오라기가 강에 처박혀!',
+  mist: '안개 원이 차기 전에 피해!',
+};
+
+// 판 결과를 기억에 반영하고, 결과 화면의 세 줄(오늘 구한 사람 / 마을에서 달라진 것 / 다음 판 훅)을 만든다.
+export function applyRun(profile, summary) {
+  const next = normalizeProfile(JSON.parse(JSON.stringify(profile)));
+  const beforeWindows = next.windows;
+  const metBefore = { ...next.met };
+  const newlyMet = summary.named.filter(id => !next.met[id]);
+  next.runs += 1;
+  next.tutorialDone = true;
+  next.totalRescued += summary.banked;
+  next.windows = Math.min(WINDOW_TOTAL, next.windows + windowsForRun(summary.banked));
+  for (const id of summary.named) next.met[id] = true;
+  if (summary.result === 'dawn') {
+    next.clears += 1;
+    next.records.fastestDawn = next.records.fastestDawn === null ? summary.time : Math.min(next.records.fastestDawn, summary.time);
+  }
+  const lineRecord = summary.maxLine > next.records.maxLine;
+  const burstRecord = summary.maxBurstKills > next.records.maxBurstKills;
+  next.records.maxLine = Math.max(next.records.maxLine, summary.maxLine);
+  next.records.maxBurstKills = Math.max(next.records.maxBurstKills, summary.maxBurstKills);
+  const afterWindows = next.windows;
+
+  const names = summary.named.filter(id => id !== 'nuri').map(id => NAMED_NAME[id]);
+  const rescued = summary.result === 'dawn'
+    ? `누리와 주민 ${summary.banked}명${names.length ? ` · ${names.join(', ')}` : ''}`
+    : `주민 ${summary.banked}명${names.length ? ` · ${names.join(', ')}` : ''}`;
+  const changes = [];
+  if (newlyMet.length) {
+    const list = newlyMet.map(id => NAMED_NAME[id]);
+    changes.push(`${list.join(', ')}${josa(list[list.length - 1], '이', '가')} 마을에 왔어요`);
+  }
+  if (afterWindows > beforeWindows) changes.push(`창문 ${afterWindows - beforeWindows}칸에 불이 켜졌어요`);
+  if (lineRecord) changes.push(`가장 긴 행렬 ${summary.maxLine}명`);
+  if (burstRecord && summary.maxBurstKills >= 5) changes.push(`가장 큰 폭발 ×${summary.maxBurstKills}`);
+  if (!changes.length) changes.push('마을이 조용히 당신을 기다려요');
+  let hook;
+  if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `마을 창문 ${WINDOW_TOTAL - afterWindows}칸이 아직 어두워요 · 더 많이 데려오면 밝아져요`;
+  else if (!next.met.dodam) hook = '동쪽 어둠에서 망치 소리가 들려요';
+  else if (!next.met.rang) hook = '서쪽 어둠에서 북소리가 들려요';
+  else if (summary.result !== 'dawn') hook = '돌등에 뿔을 박게 하면 장수풍뎅이가 쓰러져요';
+  else if (summary.maxBurstKills < 40) hook = '적을 등대까지 끌고 오면 더 크게 터져요';
+  else hook = `더 빠른 새벽에 도전해 보세요 (최단 ${formatTime(next.records.fastestDawn)})`;
+  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}) }].slice(-20);
+  const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
+
+  // ── v0.12: 금빛 도감·사건·기록 ──
+  const goldBefore = { ...next.gold };
+  const eventsBefore = { ...next.events };
+  for (const id of [...(summary.evolved || []), ...(summary.goldGifts || [])]) if (id in next.gold) next.gold[id] = true;
+  if (summary.event) {
+    next.events[summary.event.id] = true;
+    next.lastEvent = summary.event.id;
+  }
+  for (const key of summary.tipsNew || []) next.tips[key] = true;
+  const goldRecord = (summary.golds || 0) > next.records.goldReturns;
+  next.records.goldReturns = Math.max(next.records.goldReturns, summary.golds || 0);
+  next.records.maxK = Math.max(next.records.maxK, summary.maxK || 0);
+  const codex = {
+    gold: CODEX_GOLD.map(id => ({ id, name: goldName(id), lit: next.gold[id], new: next.gold[id] && !goldBefore[id], hint: GOLD_INFO[id].hint })),
+    events: EVENT_IDS.map(id => ({ id, name: EVENTS[id].name, lit: next.events[id], new: next.events[id] && !eventsBefore[id] })),
+  };
+  codex.goldLit = codex.gold.filter(item => item.lit).length;
+  codex.goldTotal = CODEX_GOLD.length;
+  codex.eventsSeen = codex.events.filter(item => item.lit).length;
+  codex.eventsTotal = EVENT_IDS.length;
+  const destination = {
+    ...DESTINATION,
+    gold: Math.min(DESTINATION.goldNeed, codex.goldLit),
+    events: Math.min(DESTINATION.eventsNeed, codex.eventsSeen),
+    open: codex.goldLit >= DESTINATION.goldNeed && codex.eventsSeen >= DESTINATION.eventsNeed,
+  };
+  const scene = sceneLine(summary);
+  const nextLine = nextGoal(next, codex, destination);
+  // 실험 판은 그 실험의 핵심 동작으로 힌트를 준다(나방은 사격으로 안 잡힌다)
+  const EXP_HINT = {
+    thread: '나방 무리를 빙 둘러 원을 닫아요 · 실이 길면 한 번은 실이 대신 끊어져요',
+    graze: '나방 곁을 스쳐 지나온 길에 불씨를 붙이고, 둘러싸이기 전에 손을 떼요',
+    // v0.17 다올 · v0.18 도담(UI 팀 보고: 일반 힌트가 나왔다)
+    weaver: '적을 장판 위로 끌고 다녀!',
+    builder: '길목에 멈춰 서서 포탑을 세워!',
+  };
+  // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
+  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적을 등대까지 끌고 와서 터뜨려!';
+  const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
+
+  // ── v0.13: 밤별 기록, 열림, 얼굴 카드, 다른 밤 타일, 아깝다 1줄 ──
+  const night = NIGHT_IDS.includes(summary.night) ? summary.night : 'orchard';
+  const record = next.nights[night];
+  record.runs += 1;
+  if (summary.result === 'dawn') record.clears += 1;
+  record.goldBest = Math.max(record.goldBest, summary.golds || 0);
+  record.maxK = Math.max(record.maxK, summary.maxK || 0);
+  if (summary.event) record.lastEvent = summary.event.id;
+  // 나루 건넛마을 창문: 맡긴 6명마다 1칸, 판당 최대 4칸, 모두 12칸(숫자는 화면에 쓰지 않는다)
+  if (night === 'ferry') next.ferryWindows = Math.min(12, (next.ferryWindows || 0) + Math.min(4, Math.floor((summary.banked || 0) / 6)));
+  next.history[next.history.length - 1].night = night;
+  const ferryBefore = isUnlocked(profile, 'ferry');
+  const ferryAfter = isUnlocked(next, 'ferry');
+  next.unlocked.ferry = ferryAfter;
+  const unlockedNow = !ferryBefore && ferryAfter ? { id: 'ferry', name: NIGHT_NAME.ferry } : null;
+  const faceCard = pickFaceCard(next, night, unlockedNow, summary.result);
+  const otherNight = otherNightTile(next, faceCard.night);
+  const nearMissLine = nearMissOf(summary);
+  if (ferryAfter) {
+    // 나루가 열린 뒤의 목적지는 다음 장소(새벽 언덕, 잠김)
+    Object.assign(destination, { id: 'hill', name: '새벽 언덕', open: false, locked: true });
+  }
+  const found = recordFound(next, summary);
+  // v0.20 깊은 밤 기록(밤별)과 도전 과제(이번 판이 반영된 프로필로 판정)
+  if (summary.difficulty === 'deep' && next.deep[night]) {
+    const deep = next.deep[night];
+    deep.runs += 1;
+    if (summary.result === 'dawn') deep.clears += 1;
+    if (summary.rank && summary.rank.score > deep.bestScore) {
+      deep.bestScore = summary.rank.score;
+      deep.bestRank = summary.rank.grade;
+    }
+  }
+  const achievementsNew = recordAchievements(next, summary);
+  const achievements = { newly: achievementsNew, done: Object.keys(next.achievements).length, total: achievementList(next).length, gifts: unlockedStartGifts(next) };
+  return { profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements };
+}
+
+// v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.
+// 돌려주는 값(결과 화면): { evolutions: {lit, total}, monsters: {lit, total}, items: {lit, total}, newly: [{ type, id, name }] }
+function recordFound(next, summary) {
+  const newly = [];
+  const light = (type, id, name) => {
+    if (!(id in next.found[type]) || next.found[type][id]) return;
+    next.found[type][id] = true;
+    newly.push({ type, id, name });
+  };
+  for (const entry of summary.evolutions || []) {
+    // Core-A 요약: [{ id(무기 id), card('evo:…'), t, via }] (문자열 목록도 받는다)
+    const weapon = typeof entry === 'string' ? entry : entry?.id || String(entry?.card || '').replace(/^evo:/, '');
+    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
+    if (evo) light('evolutions', weapon, evo.name);
+  }
+  // 옛 금빛 진화 기록(evolved: split 등)도 같은 무기면 켠다
+  for (const weapon of summary.evolved || []) {
+    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
+    if (evo) light('evolutions', weapon, evo.name);
+  }
+  for (const [kind, count] of Object.entries(summary.kinds || {})) if (count > 0) light('monsters', kind, MONSTER_NAMES[kind] || kind);
+  if (summary.bossDefeatedAt != null) light('monsters', 'beetle', MONSTER_NAMES.beetle);
+  for (const [id, level] of Object.entries(summary.items || summary.weapons || {})) if (level > 0 && ITEM_BY_ID[id]) light('items', id, ITEM_BY_ID[id].name);
+  const char = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';
+  const record = next.characters[char];
+  record.runs += 1;
+  record.bestLevel = Math.max(record.bestLevel, summary.level || 0);
+  if (summary.result === 'dawn') {
+    record.clears += 1;
+    record.fastestDawn = record.fastestDawn === null ? summary.time : Math.min(record.fastestDawn, summary.time);
+  }
+  // v0.20 캐릭터별 최고 랭크·점수(결과 화면 "최고 기록!"과 시작 화면 캐릭터 칸)
+  const rank = summary.rank || null;
+  const rankBefore = { grade: record.bestRank, score: record.bestScore };
+  if (rank && rank.score > record.bestScore) {
+    record.bestScore = rank.score;
+    if (!record.bestRank || RANK_ORDER.indexOf(rank.grade) >= RANK_ORDER.indexOf(record.bestRank)) record.bestRank = rank.grade;
+  }
+  const rankRecord = Boolean(rank && rank.score > (rankBefore.score || 0));
+  const count = type => ({ lit: Object.values(next.found[type]).filter(Boolean).length, total: Object.keys(next.found[type]).length });
+  return { evolutions: count('evolutions'), monsters: count('monsters'), items: count('items'), newly: newly.slice(0, 6), character: { id: char, ...record }, rankRecord, rankBefore };
+}
+
+// 얼굴 카드(결과 화면의 주 버튼): 방금 열린 밤 → 안 본 사건이 있는 밤 → 같은 밤을 두 판 연속 했으면 다른 밤 → 그 밤의 얼굴.
+function pickFaceCard(profile, lastNight, unlockedNow, result = 'dawn') {
+  const card = (night, key, isNew = false) => {
+    const plan = planRun(profile, night);
+    const face = FACE_LINES[key] || FACE_LINES[night];
+    return { night, nightName: NIGHT_NAME[night], named: face.named, line: face.line, isNew, event: plan.event, eventName: plan.event ? eventName(plan.event) : null };
+  };
+  if (unlockedNow) return card('ferry', 'unlock', true);
+  // 쓰러진 판 뒤에는 방금 그 밤에 바로 다시 가는 길이 주 버튼이다(검토 게이트 P0: "한 판 더"가 같은 밤 재도전일 때)
+  if (result !== 'dawn' && isUnlocked(profile, lastNight)) return card(lastNight, `${lastNight}Retry`);
+  const nights = isUnlocked(profile, 'ferry') ? ['orchard', 'ferry'] : ['orchard'];
+  for (const night of nights) {
+    const plan = planRun(profile, night);
+    if (plan.event && !profile.events[plan.event]) return card(night, plan.event);
+  }
+  const recent = (profile.history || []).slice(-2).map(entry => entry && entry.night);
+  let night = recommendNight(profile);
+  if (nights.length > 1 && recent.length === 2 && recent[0] === recent[1]) night = recent[1] === 'ferry' ? 'orchard' : 'ferry';
+  return card(night, night);
+}
+
+// 다른 밤 타일(작게): 얼굴 카드가 아닌 쪽 밤
+function otherNightTile(profile, faceNight) {
+  if (!isUnlocked(profile, 'ferry')) return null;
+  const night = faceNight === 'ferry' ? 'orchard' : 'ferry';
+  const plan = planRun(profile, night);
+  // 나루 타일은 언제나 너울(80초에 늘 나온다). 과수원 타일은 그 밤 사건의 진행자.
+  const face = night === 'ferry' ? FACE_LINES.ferry : FACE_LINES[plan.event] || FACE_LINES[night];
+  const best = profile.nights[night];
+  return { night, nightName: NIGHT_NAME[night], event: plan.event, eventName: plan.event ? eventName(plan.event) : null, named: face.named, record: best.maxK ? `최대 ×${best.maxK}` : null };
+}
+
+const eventName = id => (EVENTS[id] && EVENTS[id].name) || id;
+
+// 아깝다 1줄: 금빛이 안 된 충전 맡기기 가운데 문턱에 가장 가까웠던 것
+function nearMissOf(summary) {
+  // 그 판의 문턱(밤마다 다르다: 나루 K 10). 요약에 없으면 예전 값.
+  const th = summary.goldN ? { n: summary.goldN, k: summary.goldK }
+    : summary.firstNight ? { n: GOLD.firstNightN, k: GOLD.firstNightK }
+      : { n: GOLD.n, k: NIGHTS[summary.night]?.goldK ?? GOLD.k };
+  let best = null;
+  for (const bank of summary.bankLog || []) {
+    if (!bank.burst || bank.tier !== 'normal') continue;
+    const needK = Math.max(0, th.k - (bank.k || 0));
+    const needN = Math.max(0, th.n - bank.n);
+    const close = (needN === 0 && needK <= 3 && needK > 0) || (needK === 0 && needN === 1);
+    if (!close) continue;
+    const gap = needN * 3 + needK;
+    if (!best || gap < best.gap) best = { ...bank, gap, needK, needN };
+  }
+  if (!best) return null;
+  const who = best.named && best.named.find(id => id !== 'nuri');
+  const name = who ? NAMED_SHORT[who] : null;
+  const lack = best.needN ? `${best.needN}명` : `적 ${best.needK}마리`;
+  return `${formatTime(best.t)} ${name ? `${name}${josa(name, '과', '와')} 함께 ` : ''}${lack} 차이로 금빛을 놓쳤어`;
+}
+
+// 오늘 밤의 장면 한 줄(우선순위: 눈부신 귀환 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발).
+function sceneLine(summary) {
+  const log = summary.goldLog || [];
+  const dazzling = log.find(entry => entry.tier === 'dazzling');
+  if (dazzling) return `${formatTime(dazzling.t)} 눈부신 귀환! 주민 ${dazzling.n}명, 끌고 온 적 ${dazzling.k}`;
+  const withNamed = log.find(entry => entry.named && entry.named.length && !entry.kidsAll);
+  if (withNamed) {
+    const name = NAMED_SHORT[withNamed.named[0]];
+    return `${formatTime(withNamed.t)} ${name}${josa(name, '과', '와')} 함께 금빛 귀환! 주민 ${withNamed.n}명`;
+  }
+  if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 넷이 다 돌아왔어!';
+  if (summary.event?.id === 'market' && summary.event.success) return `장날에 적 ${summary.event.bestK}마리를 끌고 와 금빛으로 펑!`;
+  if (log.length) return `${formatTime(log[0].t)} 금빛 귀환! 주민 ${log[0].n}명, 끌고 온 적 ${log[0].k}`;
+  if (summary.maxBurstKills >= 5) return `한 번에 적 ${summary.maxBurstKills}마리를 터뜨렸어!`;
+  return null;
+}
+
+// 다음에 열 것 한 줄(항상 있음). 우선순위: 안 본 사건 > 어두운 금빛 등불 > 아직 못 만난 얼굴 > 목적지.
+function nextGoal(profile, codex, destination) {
+  const plan = planNight(profile);
+  if (plan.event && !profile.events[plan.event]) {
+    return plan.event === 'market'
+      ? { kind: 'event', id: 'market', text: '다음 밤: 반딧불 장날이 열려요 · 악사 랑이 기다려요' }
+      : { kind: 'event', id: 'grandkids', text: '다음 밤: 보리의 손주들이 숨어 있어요' };
+  }
+  const dark = codex.gold.find(item => !item.lit);
+  if (dark) return { kind: 'gold', id: dark.id, text: `어두운 금빛 등불 · ${dark.name} — ${dark.hint}` };
+  if (plan.slot80 && !profile.met[plan.slot80]) return { kind: 'face', id: plan.slot80, text: `다음 밤엔 ${NAMED_NAME[plan.slot80]}${josa(NAMED_NAME[plan.slot80], '을', '를')} 만나요` };
+  if (destination.open) return { kind: 'destination', id: destination.id, text: `${destination.name} · 강 건너 불빛이 보여요 · 곧 떠날 수 있어요` };
+  return { kind: 'record', id: 'gold', text: `금빛 귀환 최고 ${profile.records.goldReturns}번 · 더 많이 노려 보세요` };
+}
+
+// 받침 유무로 조사를 고른다(이/가, 을/를).
+export function josa(word, withFinal, withoutFinal) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return withoutFinal;
+  return code % 28 ? withFinal : withoutFinal;
+}
+
+export function formatTime(seconds) {
+  if (seconds == null) return '-';
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export const NAMED_NAMES = NAMED_NAME;
+
+// v0.15 판 기록(오너 로그 비교용): 새 동작을 몇 번 썼고 한 번에 최대 몇 마리였나, 연습은 성공했나.
+function verbRecord(summary) {
+  const x = summary.experiment || {};
+  const practice = summary.practice ? summary.practice.phase : null;
+  if (x.id === 'thread') return { loops: x.loops || 0, maxKills: x.maxKills || 0, kills: x.loopKills || 0, snapped: x.snapped || 0, practice };
+  // v0.18 도담(설치 캐릭터): 설치 수와 설치물별 처치
+  if (x.id === 'builder') return { turrets: x.turrets || 0, mines: x.mines || 0, totems: x.totems || 0, turretKills: summary.byCause?.turret || 0, mineKills: x.mineKills || 0, totemKills: x.totemKills || 0, hammerHits: x.hammerHits || 0, weapons: summary.weapons || {} };
+  // v0.17 다올(장판 캐릭터): 고리·장판 수, 한 번에 최대, 고리·장판·화상 처치
+  if (x.id === 'weaver') return { loops: x.loops || 0, fields: x.fields || 0, maxKills: x.maxKills || 0, kills: (x.loopKills || 0) + (x.trailKills || 0), fieldKills: x.fieldKills || 0, trailKills: x.trailKills || 0, practice };
+  return { releases: x.releases || 0, maxKills: x.maxReleaseKills || 0, kills: x.releaseKills || 0, shielded: x.shielded || 0, practice };
+}

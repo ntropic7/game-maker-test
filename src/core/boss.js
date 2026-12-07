@@ -1,0 +1,318 @@
+// 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
+// 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
+import { BOSS, NURI_LINES } from './config.js';
+import { itemChar } from './items.js';
+import { clamp, dist2, distToSegment } from './math.js';
+import { emit, makeVillager, newId } from './run.js';
+import { dropFrom, say } from './line.js';
+import { showTip, showRuleTip } from './run.js';
+import { hurtPlayer } from './player.js';
+import { killEnemy } from './damage.js';
+import { addHazard, spawnEnemy } from './enemies.js';
+import { blocked, sideOf } from './terrain.js';
+import { deepScale } from './difficulty.js';
+
+export function spawnBoss(state) {
+  const TIMELINE = state.night.timeline;
+  const lighthouse = state.lighthouse;
+  // v0.20 깊은 밤: 보스 체력 ×1.3(difficulty.js, Core-N)
+  const hp = BOSS.hp * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
+  state.boss = {
+    id: newId(state),
+    type: 'beetle',
+    home: { x: lighthouse.x, y: lighthouse.y }, // 무대 중심(이 밤의 등대)
+    kind: 'boss',
+    x: lighthouse.x,
+    y: lighthouse.y - BOSS.arenaRadius - 120,
+    radius: BOSS.radius,
+    hp,
+    maxHp: hp,
+    state: 'enter',
+    timer: 3.2,
+    chargeTimer: 3.5,
+    ashTimer: 6,
+    dirX: 0,
+    dirY: 1,
+    phase2: false,
+    chargesLeft: 0,
+    flash: 0,
+    stagger: 0,
+    damageTaken: 0,
+    hitPlayer: false,
+    hitLine: false,
+    facing: 1,
+  };
+  const d = BOSS.lanternDistance;
+  state.stones = [[0, -d], [d, 0], [0, d], [-d, 0]].map(([dx, dy]) => ({ x: lighthouse.x + dx, y: lighthouse.y + dy, r: 20, hits: 0, broken: false, crack: 0 }));
+  state.director.cagedTimer = 12;
+  state.stats.bossAt = state.t;
+  emit(state, 'bossArrive', { x: state.boss.x, y: state.boss.y });
+  say(state, 'nuri', NURI_LINES.call[itemChar(state)] || NURI_LINES.call.pio, 2.2);
+  // v0.19 QA: 다올은 보스를 감아야 크게 깎인다(감지 않으면 보스전이 끝나지 않는 판이 있었다). 프로필당 한 번 알려 준다.
+  if (state.experiment === 'weaver') showRuleTip(state, 'weaverBoss', '장수풍뎅이를 빙 둘러 감아!', 3.2, null, 'danger');
+}
+
+function arenaClamp(boss) {
+  const lighthouse = boss.home;
+  const dx = boss.x - lighthouse.x;
+  const dy = boss.y - lighthouse.y;
+  const distance = Math.hypot(dx, dy);
+  const limit = BOSS.arenaRadius + 40;
+  if (distance > limit) {
+    boss.x = lighthouse.x + (dx / distance) * limit;
+    boss.y = lighthouse.y + (dy / distance) * limit;
+    return true;
+  }
+  return false;
+}
+
+// 등대 중심 원(무대) 경계까지 남은 거리: |p + t·d − c| = R 의 양의 해
+function arenaExit(boss) {
+  const lighthouse = boss.home;
+  const limit = BOSS.arenaRadius + 40;
+  const px = boss.x - lighthouse.x;
+  const py = boss.y - lighthouse.y;
+  const b = px * boss.dirX + py * boss.dirY;
+  const c = px * px + py * py - limit * limit;
+  const disc = b * b - c;
+  if (disc < 0) return 0;
+  return Math.max(0, -b + Math.sqrt(disc));
+}
+
+function stoneOnPath(state, boss) {
+  let best = -1;
+  let bestAlong = Infinity;
+  state.stones.forEach((stone, index) => {
+    if (stone.broken) return;
+    const sx = stone.x - boss.x;
+    const sy = stone.y - 10 - boss.y;
+    const along = sx * boss.dirX + sy * boss.dirY;
+    const off = Math.abs(sx * boss.dirY - sy * boss.dirX);
+    if (along > 0 && along < boss.chargeLength && off < stone.r + boss.radius && along < bestAlong) {
+      bestAlong = along;
+      best = index;
+    }
+  });
+  return best;
+}
+
+function beginTelegraph(state, boss, quick = false) {
+  const { player } = state;
+  const dx = player.x - boss.x;
+  const dy = player.y - boss.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  boss.dirX = dx / distance;
+  boss.dirY = dy / distance;
+  boss.state = 'telegraph';
+  boss.timer = quick ? BOSS.chargeTelegraphQuick : boss.phase2 ? BOSS.chargeTelegraphPhase2 : BOSS.chargeTelegraph;
+  boss.telegraphMax = boss.timer;
+  // 예고 띠는 실제로 달릴 거리(무대 끝 또는 최대 시간)와 같아야 공정하다.
+  boss.chargeLength = Math.min(BOSS.chargeSpeed * BOSS.chargeMaxTime, arenaExit(boss));
+  // 경로 위에서 가장 먼저 닿을 돌등. 첫 돌진에는 이 돌등을 강조해 "박게 하면 기절"을 보여 준다.
+  boss.targetStone = stoneOnPath(state, boss);
+  if (!state.stats.bossFirstCharge) {
+    state.stats.bossFirstCharge = true;
+    boss.hintStone = boss.targetStone;
+    boss.hintUntil = state.t + boss.timer + 0.5;
+    showTip(state, '석등 뒤로 숨어!', 2.8, undefined, null, 'danger');
+  } else {
+    boss.hintStone = -1;
+  }
+  emit(state, 'telegraph', { kind: 'charge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: BOSS.chargeWidth, length: boss.chargeLength, dur: boss.timer });
+}
+
+export function updateBoss(state, dt) {
+  const boss = state.boss;
+  if (!boss || boss.state === 'dead') return;
+  boss.flash = Math.max(0, boss.flash - dt);
+  for (const stone of state.stones) stone.crack = Math.max(0, stone.crack - dt);
+
+  if (boss.hp <= 0) {
+    defeatBoss(state, boss);
+    return;
+  }
+  if (!boss.phase2 && boss.hp <= boss.maxHp * BOSS.phase2At) enterPhase2(state, boss);
+
+  if (boss.state === 'enter') {
+    boss.y += 60 * dt;
+    boss.timer -= dt;
+    if (boss.timer <= 0) {
+      boss.state = 'walk';
+      emit(state, 'bossRoar', { x: boss.x, y: boss.y });
+    }
+    return;
+  }
+  // 등대 폭발에 맞으면 잠시 경직(예고 중이던 돌진도 취소).
+  if (boss.stagger > 0) {
+    boss.stagger -= dt;
+    if (boss.state === 'telegraph' || boss.state === 'charge') {
+      boss.state = 'walk';
+      boss.chargeTimer = Math.max(boss.chargeTimer, 1.5);
+    }
+    return;
+  }
+  boss.ashTimer -= dt;
+  if (boss.ashTimer <= 0 && boss.state !== 'stun') {
+    boss.ashTimer = BOSS.ashInterval;
+    ashRain(state);
+  }
+  if (boss.state === 'walk') {
+    const dx = state.player.x - boss.x;
+    const dy = state.player.y - boss.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    if (distance > 70) {
+      boss.x += (dx / distance) * BOSS.speed * dt;
+      boss.y += (dy / distance) * BOSS.speed * dt;
+    }
+    boss.facing = dx > 0 ? 1 : -1;
+    arenaClamp(boss);
+    boss.chargeTimer -= dt;
+    if (boss.chargeTimer <= 0) {
+      boss.chargesLeft = boss.phase2 ? 2 : 1;
+      beginTelegraph(state, boss);
+    }
+  } else if (boss.state === 'telegraph') {
+    boss.timer -= dt;
+    if (boss.timer <= 0) {
+      boss.state = 'charge';
+      boss.timer = BOSS.chargeMaxTime;
+      boss.hitPlayer = false;
+      boss.hitLine = false;
+      emit(state, 'bossCharge', { x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY });
+    }
+  } else if (boss.state === 'charge') {
+    boss.timer -= dt;
+    const step = BOSS.chargeSpeed * dt;
+    const startX = boss.x;
+    const startY = boss.y;
+    boss.x += boss.dirX * step;
+    boss.y += boss.dirY * step;
+    const hitWall = arenaClamp(boss);
+    chargeCollisions(state, boss, startX, startY);
+    const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + boss.radius) ** 2);
+    if (stone) {
+      stone.hits += 1;
+      stone.crack = 1;
+      if (stone.hits >= BOSS.lanternHits) stone.broken = true;
+      boss.state = 'stun';
+      boss.timer = BOSS.stunTime;
+      boss.chargesLeft = 0;
+      state.stats.stunned += 1;
+      emit(state, 'bossStun', { x: boss.x, y: boss.y, stoneX: stone.x, stoneY: stone.y, broken: stone.broken });
+    } else if (boss.timer <= 0 || hitWall) {
+      boss.chargesLeft -= 1;
+      if (boss.chargesLeft > 0) {
+        beginTelegraph(state, boss, true);
+      } else {
+        boss.state = 'recover';
+        boss.timer = 0.8;
+      }
+    }
+  } else if (boss.state === 'recover' || boss.state === 'stun') {
+    boss.timer -= dt;
+    if (boss.timer <= 0) {
+      if (boss.state === 'stun') emit(state, 'bossRecover', { x: boss.x, y: boss.y });
+      boss.state = 'walk';
+      boss.chargeTimer = BOSS.chargeInterval;
+    }
+  }
+}
+
+function chargeCollisions(state, boss, fromX, fromY) {
+  const { player } = state;
+  const reach = boss.radius + 10;
+  if (!boss.hitPlayer && distToSegment(player.x, player.y, fromX, fromY, boss.x, boss.y) < reach) {
+    boss.hitPlayer = true;
+    hurtPlayer(state, 'charge');
+  }
+  if (!boss.hitLine) {
+    // 돌진이 가로지른 지점부터 꼬리까지 떨어진다.
+    const index = state.line.findIndex(villager => distToSegment(villager.x, villager.y, fromX, fromY, boss.x, boss.y) < reach);
+    if (index >= 0) {
+      boss.hitLine = true;
+      dropFrom(state, index, 'charge');
+    }
+  }
+}
+
+function ashRain(state) {
+  const { player } = state;
+  const lighthouse = state.lighthouse;
+  for (let i = 0; i < BOSS.ashCount; i++) {
+    const angle = state.rng.range(0, Math.PI * 2);
+    const r = i === 0 ? state.rng.range(0, 30) : state.rng.range(70, 190);
+    const x = clamp(player.x + Math.cos(angle) * r, lighthouse.x - BOSS.arenaRadius - 60, lighthouse.x + BOSS.arenaRadius + 60);
+    const y = clamp(player.y + Math.sin(angle) * r, lighthouse.y - BOSS.arenaRadius - 60, lighthouse.y + BOSS.arenaRadius + 60);
+    addHazard(state, 'ash', x, y, BOSS.ashRadius, BOSS.ashTelegraph);
+  }
+  emit(state, 'ashRain', { count: BOSS.ashCount });
+}
+
+function enterPhase2(state, boss) {
+  boss.phase2 = true;
+  for (const stone of state.stones) {
+    stone.broken = false;
+    stone.hits = 0;
+  }
+  for (let i = 0; i < BOSS.summonBiters; i++) spawnEnemy(state, 'biter', boss.x + (i ? 50 : -50), boss.y + 20);
+  for (let i = 0; i < BOSS.summonMoths; i++) {
+    const angle = (i / BOSS.summonMoths) * Math.PI * 2;
+    spawnEnemy(state, 'moth', boss.x + Math.cos(angle) * 90, boss.y + Math.sin(angle) * 70);
+  }
+  emit(state, 'bossPhase2', { x: boss.x, y: boss.y });
+}
+
+export function defeatBoss(state, boss) {
+  boss.state = 'dead';
+  state.stats.bossDefeatedAt = state.t;
+  emit(state, 'bossDefeated', { x: boss.x, y: boss.y });
+  // 남은 어둠은 한꺼번에 흩어진다(v0.19: 보상 없이 — 사과는 갈라지지 않고, 부엉이가 매단 주민은 그 자리에 내려선다).
+  for (const enemy of state.enemies) {
+    if (!enemy.dead) enemy.dissolved = true;
+    killEnemy(state, enemy, 'dissolve');
+  }
+  state.hazards.length = 0;
+  if (state.enemyShots) state.enemyShots.length = 0;
+  // 우리가 깨지고 누리가 줄 맨 앞(피오 바로 뒤)에 선다.
+  let nx = boss.x;
+  let ny = boss.y - 20;
+  if (state.terrain) {
+    // 나루: 해오라기가 물 위나 강 건너에서 쓰러져도 누리는 피오가 있는 기슭에 내려선다(F7)
+    const spot = sideOf(state, ny) === sideOf(state, state.player.y) && !blocked(state, nx, ny) ? { x: nx, y: ny } : { x: state.player.x, y: state.player.y };
+    nx = spot.x;
+    ny = spot.y;
+  }
+  const nuri = makeVillager(state, nx, ny, { named: 'nuri', variant: 2 });
+  nuri.status = 'line';
+  nuri.joining = true;
+  nuri.joinedAt = state.t;
+  state.line.unshift(nuri);
+  state.nuri = nuri;
+  say(state, 'nuri', NURI_LINES.freed[itemChar(state)] || NURI_LINES.freed.pio, 2.4);
+  emit(state, 'nuriFreed', { x: nuri.x, y: nuri.y });
+}
+
+export function updateCaged(state, dt) {
+  const boss = state.boss;
+  if (!boss || boss.state === 'dead' || boss.state === 'enter') return;
+  state.director.cagedTimer -= dt;
+  if (state.director.cagedTimer > 0) return;
+  state.director.cagedTimer = BOSS.cagedVillagerInterval;
+  // 아직 데려가지 않은 갇힌 주민이 4명 이상이면 더 만들지 않는다(긴 보스전에서 무한 증가 방지).
+  if (state.lost.filter(villager => villager.cluster === 'caged').length >= 5) return;
+  const lighthouse = state.lighthouse;
+  // 나루: 강 쪽(북쪽)에 떨어지면 물에 빠지므로 남쪽 기슭 반원에만 떨어뜨린다.
+  const base = state.terrain ? state.rng.range(0.25, Math.PI - 0.85) : state.rng.range(0, Math.PI * 2);
+  for (let i = 0; i < BOSS.cagedCount; i++) {
+    const angle = base + i * 0.3;
+    let x = lighthouse.x + Math.cos(angle) * 300;
+    let y = lighthouse.y + Math.sin(angle) * 300;
+    if (state.terrain) {
+      x = clamp(x, 40, state.world.width - 40);
+      y = Math.max(y, state.terrain.bottom + 20);
+    }
+    const villager = makeVillager(state, x, y, { cluster: 'caged' });
+    state.lost.push(villager);
+  }
+  emit(state, 'cagedVillagers', { x: lighthouse.x + Math.cos(base) * 300, y: lighthouse.y + Math.sin(base) * 300 });
+}
