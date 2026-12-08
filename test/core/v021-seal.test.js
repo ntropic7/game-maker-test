@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, hudSnapshot, runSummary, claimChest, chooseCard, stepNight, drainEvents, STEP } from '../../src/core/sim.js';
-import { META, WORLD } from '../../src/core/config.js';
+import { META, WORLD, ENEMIES } from '../../src/core/config.js';
 import { gearMult } from '../../src/core/items.js';
-import { spawnEnemy, spawnElite, settleEnemyDeaths } from '../../src/core/enemies.js';
+import { spawnEnemy, spawnElite, settleEnemyDeaths, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { spawnBoss, defeatBoss } from '../../src/core/boss.js';
 import { damageEnemy } from '../../src/core/damage.js';
@@ -14,6 +14,7 @@ import { dropFrom } from '../../src/core/line.js';
 import { makeVillager } from '../../src/core/run.js';
 import { missionGoal } from '../../src/core/mission.js';
 import { updateMoru } from '../../src/core/moru.js';
+import { updateSealThieves, sealThiefAlive } from '../../src/core/sealThief.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
 import { applyRun, defaultProfile } from '../../src/save.js';
@@ -167,6 +168,7 @@ test('맞아서 줄이 끊기면 봉인 상자는 그 자리에 남는다(덤불
   placePlayer(state, 500, 1200);
   addLine(state, 1);
   const box = dropSeal(state, 500, 1200, 'orbit');
+  box.thiefWaves = META.seal.thief.perBox; // §5.1 봉인 도둑은 아래 도둑 테스트에서 따로 본다(15초 기다리는 동안 오지 않게)
   run(state, STEP);
   addLine(state, 1);
   assert.equal(state.line.indexOf(box), 1);
@@ -192,9 +194,9 @@ test('맞아서 줄이 끊기면 봉인 상자는 그 자리에 남는다(덤불
 // ── 맡김 ──
 test('봉인 맡기기: 등대 원에 들어가면 주민보다 먼저 sealBanked + 등불 상자 창(chestOpened seal) → 받은 뒤 주민 맡기기, 사람 수에서 빠진다', () => {
   const state = sealNight();
-  placePlayer(state, LH.x, LH.y + 300);
+  placePlayer(state, LH.x, LH.y + 450);
   addLine(state, 3);
-  const box = dropSeal(state, LH.x, LH.y + 300, 'orbit');
+  const box = dropSeal(state, LH.x, LH.y + 450, 'orbit');
   run(state, STEP);
   assert.equal(state.line.at(-1), box);
   placePlayer(state, LH.x, LH.y + 40);
@@ -218,9 +220,9 @@ test('봉인 맡기기: 등대 원에 들어가면 주민보다 먼저 sealBanke
 
 test('봉인 상자만 맡기면 등대 충전을 쓰지 않고(폭발·맡기기 기록 없음), 둘을 한 번에 맡기면 상자 창 하나 + 등대 앞 땅 상자 하나', () => {
   const state = sealNight();
-  placePlayer(state, LH.x, LH.y + 300);
-  dropSeal(state, LH.x, LH.y + 300, 'orbit');
-  dropSeal(state, LH.x, LH.y + 300, 'meteor');
+  placePlayer(state, LH.x, LH.y + 450);
+  dropSeal(state, LH.x, LH.y + 450, 'orbit');
+  dropSeal(state, LH.x, LH.y + 450, 'meteor');
   run(state, STEP);
   assert.deepEqual(hudSnapshot(state).seals.sort(), ['meteor', 'orbit']);
   placePlayer(state, LH.x, LH.y + 40);
@@ -238,8 +240,8 @@ test('봉인 상자만 맡기면 등대 충전을 쓰지 않고(폭발·맡기�
 
 test('새벽이 오면 땅(둥지 포함)·줄의 봉인은 모두 맡긴 것으로 친다(sealBanked dawn, 누리 한마디) — 부엉이가 나르는 것만 빠진다', () => {
   const state = sealNight({ meta: { char: 'daol', train: {} }, experiment: 'weaver' });
-  placePlayer(state, LH.x, LH.y + 400);
-  const inLine = dropSeal(state, LH.x, LH.y + 400, 'iceField');
+  placePlayer(state, LH.x, LH.y + 450);
+  const inLine = dropSeal(state, LH.x, LH.y + 450, 'iceField');
   run(state, STEP);
   assert.equal(inLine.status, 'line');
   const onGround = dropSeal(state, 200, 300, 'zapField');
@@ -278,9 +280,10 @@ test('부엉이는 봉인 상자를 가장 먼저 노린다: 피오 곁 주민�
   assert.equal(first(marked, 'owlMark')?.targetId, box.id);
   // 줄 가운데의 상자
   const lineNight = sealNight();
-  placePlayer(lineNight, 500, 1000);
+  placePlayer(lineNight, 500, 1200);
   addLine(lineNight, 1);
-  const middle = dropSeal(lineNight, 500, 1000, 'orbit');
+  const middle = dropSeal(lineNight, 500, 1200, 'orbit');
+  middle.thiefWaves = META.seal.thief.perBox; // 여기서는 보통 부엉이만 본다(봉인 도둑은 아래 테스트)
   run(lineNight, STEP);
   addLine(lineNight, 2);
   run(lineNight, 0.5);
@@ -346,6 +349,192 @@ test('부엉이 둥지: 25초가 지나면 사라진다(nestGone) — 봉인은 
   assert.equal(state.tip.text, GROWTH_COPY.nest.gone.villager, '예전 "채 갔어" 안내는 이제 사라질 때');
   const summary = runSummary(state);
   assert.deepEqual([summary.sealsLost, summary.seals, summary.stolen], [['orbit'], [], 1]);
+});
+
+// ── 봉인 도둑 부엉이(§5.1, 3차 보강) ──
+// 피오 발밑에 봉인 상자를 놓아 줄에 세운다(피오는 쏘지 않는다: sealNight). 줄에 선 상자를 돌려준다.
+function joinForThief(state, x = 500, y = 1200, weapon = 'orbit') {
+  placePlayer(state, x, y);
+  const box = dropSeal(state, x, y, weapon);
+  const joined = run(state, STEP);
+  assert.ok(first(joined, 'sealJoin'));
+  return box;
+}
+
+// 도둑을 지금 부른다(3~4초 기다림을 건너뛴다). 부른 도둑 목록
+function thiefNow(state, box) {
+  box.thiefAt = state.t;
+  run(state, STEP);
+  return state.enemies.filter(enemy => enemy.thief && enemy.thiefFor === box.id);
+}
+
+test('봉인 도둑: 상자가 줄에 서면 3~4초 뒤 피오에서 가장 먼 가장자리 밖에 도둑 부엉이(1막 1마리, 조금 빠르다)와 경고 한 줄(sealThief)', () => {
+  const state = sealNight();
+  const box = joinForThief(state, 500, 1200); // 가장 먼 가장자리 = 위(1200)
+  const joinedAt = state.t;
+  const spec = META.seal.thief;
+  assert.ok(box.thiefAt >= joinedAt + spec.delay[0] - STEP && box.thiefAt <= joinedAt + spec.delay[1], `예정 ${box.thiefAt - joinedAt}`);
+  const events = runUntil(state, 5, (s, list) => list.some(e => e.type === 'sealThief'));
+  const warn = first(events, 'sealThief');
+  assert.ok(warn, '도둑이 온다');
+  const delay = warn.t - joinedAt;
+  assert.ok(delay >= spec.delay[0] - STEP && delay <= spec.delay[1] + STEP, `줄에 선 뒤 ${delay.toFixed(2)}초`);
+  assert.deepEqual(pick(warn, ['count', 'edge', 'weapon']), { count: 1, edge: 'top', weapon: 'orbit' });
+  const thieves = state.enemies.filter(enemy => enemy.thief);
+  assert.equal(thieves.length, 1);
+  const [owl] = thieves;
+  assert.deepEqual(pick(owl, ['kind', 'thiefFor', 'thief']), { kind: 'owl', thiefFor: box.id, thief: true });
+  assert.deepEqual(warn.ids, [owl.id]);
+  assert.deepEqual([warn.x, warn.y], [500, -spec.outset], '위쪽 가장자리 밖, 피오와 같은 x');
+  assert.ok(Math.abs(owl.speed - ENEMIES.owl.speed * spec.speed) < 1e-9, '같은 몸에 더 빠르다(움직이는 줄을 따라잡게)');
+  assert.ok(Math.abs(owl.maxHp - ENEMIES.owl.hp * hpCurveScale(state, 'owl') * spec.hp) < 1e-9, '체력 × hp');
+  assert.equal(owl.radius, ENEMIES.owl.radius);
+  assert.deepEqual([state.tip.text, state.tip.tone], [GROWTH_COPY.seal.by.pio.thief || GROWTH_COPY.seal.thief, 'danger'], '경고 한 줄(주인공 목소리가 먼저)');
+  assert.ok(sealThiefAlive(state, box));
+  // 이 상자를 노리는 도둑이 살아 있고, 상자 하나에 한 번(perBox)이라 줄에서 떨어졌다 다시 서도 다시 부르지 않는다
+  dropFrom(state, state.line.indexOf(box), 'biter');
+  placePlayer(state, box.x, box.y);
+  const again = run(state, 6);
+  assert.ok(first(again, 'sealJoin'), '다시 줄에 섰다');
+  assert.equal(all(again, 'sealThief').length, 0);
+  assert.equal(state.enemies.filter(enemy => enemy.thief).length, 1);
+});
+
+test('봉인 상자는 등대 곁(minFromLighthouse 안)에 떨어지면 등대에서 그 거리까지 튀어 나간다(지켜 갈 길이 생기게, sealDrop fromX·fromY)', () => {
+  const state = sealNight();
+  const min = META.seal.minFromLighthouse;
+  assert.ok(min > 0);
+  const near = dropSeal(state, LH.x + 60, LH.y + 80, 'orbit'); // 등대에서 100
+  const event = state.events.find(e => e.type === 'sealDrop' && e.id === near.id);
+  assert.ok(Math.abs(Math.hypot(near.x - LH.x, near.y - LH.y) - min) < 1e-6, '등대에서 min');
+  assert.ok(Math.abs(Math.atan2(near.y - LH.y, near.x - LH.x) - Math.atan2(80, 60)) < 1e-9, '쓰러진 방향 그대로');
+  assert.deepEqual([event.x, event.y, event.fromX, event.fromY], [near.x, near.y, LH.x + 60, LH.y + 80]);
+  const far = dropSeal(state, 500, 1200, 'meteor');
+  assert.deepEqual([far.x, far.y], [500, 1200], '멀리 떨어진 상자는 그 자리');
+  const center = dropSeal(state, LH.x, LH.y, 'milkyway');
+  assert.deepEqual([center.x, center.y], [LH.x, LH.y + min], '등대 한가운데면 아래쪽으로');
+});
+
+test('봉인 도둑 수는 막마다 1막 1 · 2막 1 · 3막 2(가장 먼 가장자리를 따라 벌려 나온다)', () => {
+  for (const [act, count] of [[1, 1], [2, 1], [3, 2]]) {
+    const state = sealNight();
+    state.act = act;
+    const box = joinForThief(state, 150, 300); // 가장 먼 가장자리 = 아래(1100)
+    const events = runUntil(state, 5, (s, list) => list.some(e => e.type === 'sealThief'));
+    const warn = first(events, 'sealThief');
+    assert.deepEqual(pick(warn, ['count', 'edge']), { count, edge: 'bottom' }, `${act}막`);
+    const thieves = state.enemies.filter(enemy => enemy.thief && enemy.thiefFor === box.id);
+    assert.equal(thieves.length, count);
+    assert.equal(warn.y, WORLD.height + META.seal.thief.outset, '아래쪽 가장자리 밖');
+    // 나온 틱에 한 걸음 날았으니 자리는 조금 다를 수 있다(속도 × 1/60초 안쪽)
+    const step = thieves[0].speed * STEP * 1.5;
+    assert.ok(thieves.every(owl => owl.y > WORLD.height + META.seal.thief.outset - step));
+    if (count === 2) assert.ok(Math.abs(Math.abs(thieves[0].x - thieves[1].x) - META.seal.thief.spread) < step * 2, '가장자리를 따라 벌려 나온다');
+  }
+});
+
+test('막 숨 고르기 동안은 도둑이 나오지 않고(새 적 없음), 쉼표가 끝나면 곧바로 온다 · 성장 없는 판에는 도둑이 없다', () => {
+  const state = sealNight();
+  joinForThief(state);
+  const until = state.t + 8;
+  state.actBreak = { act: 2, until };
+  const during = run(state, 7.5);
+  assert.equal(all(during, 'sealThief').length, 0, '쉼표 동안');
+  const after = runUntil(state, 2, (s, list) => list.some(e => e.type === 'sealThief'));
+  assert.ok(first(after, 'sealThief'), '쉼표 끝');
+  assert.ok(first(after, 'sealThief').t >= until - 1e-9, '쉼표가 끝난 뒤');
+  const plain = quietNight();
+  const before = plain.enemies.length;
+  for (let i = 0; i < 10; i++) updateSealThieves(plain);
+  assert.equal(plain.enemies.length, before);
+});
+
+test('봉인 도둑은 그 상자만 노리고 봉인만 챈다: 더 가까운 주민보다 상자, 예고 원이 움직이는 상자를 따라가 채고, 상자가 없어지면 원 안 주민을 두고 놓친다', () => {
+  const state = sealNight();
+  const box = joinForThief(state, 500, 1200);
+  const [owl] = thiefNow(state, box);
+  owl.x = box.x + 80;
+  owl.y = box.y - 140;
+  const near = makeVillager(state, owl.x + 10, owl.y + 10);
+  state.lost.push(near);
+  const marked = runUntil(state, 6, () => owl.state === 'mark');
+  const mark = first(marked, 'owlMark');
+  assert.equal(mark?.targetId, box.id, '가까운 주민보다 상자');
+  assert.ok(Math.hypot(owl.x - box.x, owl.y - box.y) <= META.seal.thief.reach + owl.speed * STEP * 2, '예고는 reach 안에서 시작');
+  // 예고 동안 피오가 줄을 끌고 달아나도 그림자 원이 상자를 따라가 채 간다(막으려면 쏘아 떨구거나 등대에 맡긴다)
+  const grabbed = runUntil(state, 2, (s, list) => list.some(e => e.type === 'owlGrab' || e.type === 'owlMiss'), { x: -1, y: 0 });
+  assert.deepEqual(pick(first(grabbed, 'owlGrab') || {}, ['villagerId', 'seal', 'thief']), { villagerId: box.id, seal: 'orbit', thief: true });
+  assert.ok(state.lost.includes(near), '주민은 그대로');
+  // 예고 중에 상자가 없어지면(여기서는 판에서 치운다) 원 안에 주민이 있어도 채지 않고 놓친 뒤 떠난다
+  const other = sealNight();
+  const box2 = joinForThief(other, 500, 1200);
+  const [owl2] = thiefNow(other, box2);
+  owl2.x = box2.x + 30;
+  owl2.y = box2.y - 30;
+  runUntil(other, 3, () => owl2.state === 'mark');
+  other.line.splice(other.line.indexOf(box2), 1);
+  const bystander = makeVillager(other, owl2.markX, owl2.markY);
+  other.lost.push(bystander);
+  const missed = runUntil(other, 2, (s, list) => list.some(e => e.type === 'owlMiss' || e.type === 'owlGrab'));
+  assert.ok(first(missed, 'owlMiss'), '봉인이 없으면 놓친다');
+  assert.equal(first(missed, 'owlGrab'), undefined, '주민은 채 가지 않는다');
+  assert.notEqual(bystander.status, 'carried', '원 안 주민(피오 곁이라 줄에 섰다)을 채 가지 않았다');
+  assert.ok(!owl2.carrying, "아무것도 매달지 않았다");
+  const left = runUntil(other, 1, (s, list) => list.some(e => e.type === 'thiefLeave'));
+  assert.ok(first(left, 'thiefLeave'), '노릴 봉인이 없으니 떠난다');
+});
+
+test('도둑이 채 가면 기존 둥지 규칙(25초)을 따르고, 상자를 맡기면 다른 도둑은 가장 가까운 가장자리로 떠난다(thiefLeave, 처치·보상 없음)', () => {
+  const state = sealNight();
+  const box = joinForThief(state, 500, 1200);
+  const [owl] = thiefNow(state, box);
+  owl.x = box.x + 30;
+  owl.y = box.y - 30;
+  const grab = runUntil(state, 5, () => owl.state === 'carry');
+  assert.deepEqual(pick(first(grab, 'owlGrab'), ['seal', 'thief', 'villagerId']), { seal: 'orbit', thief: true, villagerId: box.id });
+  // 봉인 상자는 무겁다: 나르는 속도 × carryScale(1초에 carrySpeed × carryScale만큼)
+  const from = { x: owl.x, y: owl.y };
+  run(state, 1);
+  assert.ok(Math.abs(Math.hypot(owl.x - from.x, owl.y - from.y) - ENEMIES.owl.carrySpeed * META.seal.carryScale) < 1, '무거운 상자');
+  const stolen = runUntil(state, 15, () => !state.enemies.includes(owl));
+  assert.equal(first(stolen, 'nestDrop')?.seal, 'orbit');
+  assert.ok(box.nest && state.lost.includes(box), '둥지에 25초');
+  // 맡기면 떠난다: 새 판에서 상자를 줄에 세워 도둑을 부르고 등대에 맡긴다
+  const bank = sealNight();
+  const safe = joinForThief(bank, LH.x, LH.y + 450); // 가장 먼 가장자리 = 위
+  const [thief] = thiefNow(bank, safe);
+  placePlayer(bank, LH.x, LH.y + 40);
+  const banked = run(bank, STEP);
+  assert.ok(first(banked, 'sealBanked'));
+  claimChest(bank);
+  const kills = bank.stats.kills;
+  const gone = runUntil(bank, 20, () => !bank.enemies.includes(thief));
+  assert.ok(first(gone, 'thiefLeave'), '떠난다');
+  assert.equal(thief.escaped, true);
+  assert.equal(bank.stats.kills, kills, '처치가 아니다');
+  assert.equal(all(gone, 'owlGrab').length, 0);
+  assert.equal(all(gone, 'enemyKilled').filter(e => e.id === thief.id).length, 0);
+});
+
+test('봉인 도둑이 나오는 판도 결정적이다(같은 시드·같은 meta면 봉인·부엉이 사건이 같다)', () => {
+  const play = () => {
+    const state = startNight({ seed: 23, firstNight: false, meta: { char: 'pio', train: {} } });
+    const box = dropSeal(state, state.player.x, state.player.y, 'orbit');
+    const bot = createBot(STRATEGIES.balanced);
+    const log = [];
+    stepNight(state, STEP, { x: 0, y: 0 }); // 줄에 서고 도둑 예정 시각을 잡는다(난수)
+    box.thiefAt = state.t; // 봇이 3~4초 안에 맡기기 전에 도둑을 부른다(이 테스트는 시각이 아니라 재현을 본다)
+    for (let i = 0; i < 40 * 60 && state.phase !== 'ended'; i++) {
+      if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
+      else if (state.phase === 'chest') claimChest(state);
+      stepNight(state, STEP, bot.input(state));
+      for (const e of drainEvents(state)) if (/seal|owl|thief|nest/i.test(e.type)) log.push(`${e.type}@${e.t.toFixed(3)}`);
+    }
+    return log.join(',');
+  };
+  const first1 = play();
+  assert.ok(first1.includes('sealThief'), first1);
+  assert.equal(first1, play());
 });
 
 // ── 대장장이 모루 ──

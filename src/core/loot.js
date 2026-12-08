@@ -99,20 +99,38 @@ export function dropChest(state, x, y, gold = false) {
 // 무기 weaponId의 봉인 상자를 (x, y) 둘레 땅에 놓는다. 보스가 떨군 전설 봉인은 누리가 챙기라고 말한다(byBoss).
 export function dropSeal(state, x, y, weaponId, byBoss = false) {
   if (!weaponId) return null;
-  const spot = lootGroundSpot(state, x, y, ECONOMY.chest.edge);
+  const spot = sealDropSpot(state, x, y);
   const legend = metaIsLegend(weaponId);
   const box = makeVillager(state, spot.x, spot.y, { variant: 0 });
   box.seal = weaponId;
   box.legend = legend;
   state.lost.push(box);
   metaSealLog(state).dropped.push(weaponId);
-  emit(state, 'sealDrop', { weapon: weaponId, legend, x: spot.x, y: spot.y, id: box.id });
+  emit(state, 'sealDrop', { weapon: weaponId, legend, x: spot.x, y: spot.y, id: box.id, fromX: x, fromY: y });
   const copy = GROWTH_COPY.seal;
   const nuri = byBoss ? copy.nuri?.legendDrop?.[itemChar(state)] : null;
   if (nuri) announce(state, 'nuri', nuri, 3, 'gold');
   else if (legend) announce(state, null, copy.dropLegend, 2.6, 'gold');
   else metaSay(state, copy.by, 'drop', copy.drop, 2.6, 'gold');
   return box;
+}
+
+// 봉인 상자가 떨어질 자리(§5.1): 등대에서 META.seal.minFromLighthouse 안이면 등대 → 떨어진 자리 방향으로 그 거리까지 튀어 나간다
+// (등대 바로 곁에서 쓰러뜨린 보스의 상자를 줍자마자 맡겨 지켜 갈 길이 없지 않게). 그다음 맵 안·땅 위로 맞춘다. 사건 sealDrop의 fromX·fromY가 처음 자리.
+function sealDropSpot(state, x, y) {
+  const min = META.seal.minFromLighthouse || 0;
+  const lh = state.lighthouse;
+  const dx = x - lh.x;
+  const dy = y - lh.y;
+  const d = Math.hypot(dx, dy);
+  if (min > 0 && d < min) {
+    // 등대 한가운데에서 쓰러졌으면 아래쪽(정해진 방향)으로 튄다: 난수를 쓰지 않아 같은 판이 같게 흘러간다
+    const ux = d > 1e-6 ? dx / d : 0;
+    const uy = d > 1e-6 ? dy / d : 1;
+    x = lh.x + ux * min;
+    y = lh.y + uy * min;
+  }
+  return lootGroundSpot(state, x, y, ECONOMY.chest.edge);
 }
 
 // 우두머리·중간 보스 처치 뒤(enemies.settleEnemyDeaths의 한 길, 흩어지거나 달아난 적은 오지 않는다).

@@ -27,6 +27,7 @@ import { updatePickups, claimChest } from './pickups.js';
 import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
 import { applyMeta, metaHud, metaSummary } from './meta.js';
 import { updateMoru } from './moru.js';
+import { updateSealThieves } from './sealThief.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -96,6 +97,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateLost(state, scaled);
   updateDirector(state, scaled);
   updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
+  updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
   updateNightEvent(state, scaled);
   updateTutorial(state, scaled);
   updateFirstNightTips(state);

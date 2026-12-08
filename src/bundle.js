@@ -104,6 +104,8 @@ const GROWTH_COPY = Object.freeze({
     dropLegend: '전설 봉인이다! 누리랑 같이 데려가!',
     bankedLegend: '전설 봉인을 지켜 냈어!',
     allFound: '봉인은 다 찾았어! 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
+    // §5.1 봉인 도둑 부엉이가 가장 먼 가장자리에서 날아올 때(사건 sealThief, 위험). 주인공 목소리 by[char].thief가 먼저다
+    thief: '부엉이가 봉인 상자를 노려!',
     dawnBank: '새벽빛이 상자도 데려왔어!', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
     chip: '봉인', chipAria: '줄에 봉인 상자 {n}개',
     // 떨구는 적(대장간 "어디서" 조각). 판 안에서 우두머리는 "○○ 대장"으로 불리므로 "대장"으로 쓴다
@@ -117,6 +119,7 @@ const GROWTH_COPY = Object.freeze({
         bankedLegend: '해냈다! 전설 봉인이야!',
         nestDrop: '둥지다! 내 상자 돌려줘!',
         nestRescue: '내 거 찾았다!',
+        thief: '부엉이다! 내 상자 못 줘!',
       }),
       daol: Object.freeze({
         drop: '봉인 상자네. 등대까지 데려가자.',
@@ -126,6 +129,7 @@ const GROWTH_COPY = Object.freeze({
         bankedLegend: '후후, 전설이 무사히 왔네.',
         nestDrop: '둥지에 있네. 가 볼까.',
         nestRescue: '후후, 돌려받았네.',
+        thief: '부엉이가 상자를 노리네. 서두르자.',
       }),
       dodam: Object.freeze({
         drop: '봉인 상자다. 등대로 옮긴다.',
@@ -135,6 +139,7 @@ const GROWTH_COPY = Object.freeze({
         bankedLegend: '전설이군. 손이 근질거린다.',
         nestDrop: '둥지다. 찾아온다.',
         nestRescue: '도로 찾았다.',
+        thief: '부엉이가 온다. 상자부터 지킨다.',
       }),
     }),
     // 장수풍뎅이가 쓰러지면 누리가 풀려나고 전설 봉인이 떨어진다. 누리가 상자를 챙기라고 말한다(어른 도담에게는 해요)
@@ -1437,7 +1442,26 @@ const META = Object.freeze({
   // §2.6 일어서기: 마지막 하트를 잃는 순간 하트 hearts개로 일어서고 invuln초 무적, 반경 pushR 안 적을 밀어낸다
   revive: Object.freeze({ hearts: 2, invuln: 3, pushR: 150 }),
   // §2.4 봉인 상자: 우두머리는 eliteChance로 떨군다(중간 보스는 꼭, 보스는 전설). 떨어지는 자리는 상자 옆 offset.
-  seal: Object.freeze({ eliteChance: 0.25, offset: 34 }),
+  seal: Object.freeze({
+    eliteChance: 0.25,
+    offset: 34,
+    // §5.1 3차 보강 D2 봉인 도둑 부엉이(sealThief.js): 봉인 상자가 줄에 서면 delay초(사이 무작위) 뒤 피오에서 가장 먼 가장자리 밖 outset에
+    // count[막]마리(1막 1 · 2막 1 · 3막 2)가 spread씩 벌려 나온다. 몸은 ENEMIES.owl 그대로에 속도 ×speed · 체력 ×hp.
+    // 상자 하나에 perBox번까지 부른다(이미 그 상자를 노리는 도둑이 살아 있으면 다시 부르지 않는다). 막 숨 고르기 동안은 끝날 때까지 기다린다.
+    // QA 2차 측정: 봉인을 채 가는 판 0%(줄 안의 상자를 노리던 부엉이는 다가오다 맞아 쓰러졌다). 목표: 채 가는 판 20~40% · 끝내 잃는 판 ≤ 10%.
+    // reach = 예고(그림자 원)를 시작하는 거리(보통 부엉이 12), track = 예고 동안 그림자 원이 상자를 따라간다(움직이는 줄에서도 채 가게).
+    // Core-M 측정: 설계 예시 속도 ×1.15(약 98)는 피오(185~)보다 느려 움직이는 줄을 못 따라잡았다(도둑 15마리 가운데 13마리가 판이 끝날 때까지
+    // 쫓기만 함, 채 간 판 6%). 최종(meta-sim 좋은 봇 3종 × 20시드, 성장 0·초반 120판): 채 간 판 29%(35/120) · 끝내 잃은 판 3%(4/120).
+    // 캐릭터별: 피오 15% · 다올 성장 0 55%(잃음 20%, 쏘는 무기가 없고 봇이 둥지로 돌아가지 않는다)·초반 0% · 도담 30~60%(잃음 0%).
+    thief: Object.freeze({ delay: Object.freeze([3, 4]), count: Object.freeze([0, 1, 1, 2]), speed: 2.8, hp: 2, reach: 60, track: true, perBox: 1, outset: 30, spread: 110 }),
+    // 봉인 상자를 든 부엉이(도둑이든 보통이든)는 나르는 속도(ENEMIES.owl.carrySpeed) × carryScale: 무거운 상자라 쫓아가 쏘아 떨굴 틈이 있다
+    carryScale: 0.7,
+    // 봉인 상자는 등대에서 minFromLighthouse 안에 떨어지면 그 방향으로 이 거리까지 튀어 나간다(0이면 끔). 등대 바로 곁에서 쓰러뜨린 보스의 상자를
+    // 줍자마자 맡기면 지켜 갈 길이 없어서다(측정: 피오 봉인이 줄에 선 뒤 맡기기까지 중앙 0.8초).
+    // PM(3차): Core-M 제안 420은 화면 폭(VIEW_WIDTH 440)의 거의 전부라, 등대 곁에 선 피오 눈에는 상자가 화면 밖으로 사라진다.
+    // 300으로 줄이고, 그림(sealFx)이 쓰러진 자리(fromX·fromY)에서 떨어질 자리까지 날아가게 그려 "튀어 나갔다"가 보이게 한다.
+    minFromLighthouse: 300,
+  }),
   // §2.3 전설 무기(ITEMS의 legend: true): 레벨업 카드 무게 ×card(덜 나온다), 상자 무게 ×chest(더 나온다)
   legend: Object.freeze({ card: 0.5, chest: 1.5 }),
   // 대장장이 모루(PM 결정, D1 건물지기는 모두 구한 사람): 성장 판(state.meta)에서 대장간이 닫혀 있으면 NAMED moru의 at초(2:30)에 그 구역(북쪽)에
@@ -2917,20 +2941,38 @@ function dropChest(state, x, y, gold = false) {
 // 무기 weaponId의 봉인 상자를 (x, y) 둘레 땅에 놓는다. 보스가 떨군 전설 봉인은 누리가 챙기라고 말한다(byBoss).
 function dropSeal(state, x, y, weaponId, byBoss = false) {
   if (!weaponId) return null;
-  const spot = lootGroundSpot(state, x, y, ECONOMY.chest.edge);
+  const spot = sealDropSpot(state, x, y);
   const legend = metaIsLegend(weaponId);
   const box = makeVillager(state, spot.x, spot.y, { variant: 0 });
   box.seal = weaponId;
   box.legend = legend;
   state.lost.push(box);
   metaSealLog(state).dropped.push(weaponId);
-  emit(state, 'sealDrop', { weapon: weaponId, legend, x: spot.x, y: spot.y, id: box.id });
+  emit(state, 'sealDrop', { weapon: weaponId, legend, x: spot.x, y: spot.y, id: box.id, fromX: x, fromY: y });
   const copy = GROWTH_COPY.seal;
   const nuri = byBoss ? copy.nuri?.legendDrop?.[itemChar(state)] : null;
   if (nuri) announce(state, 'nuri', nuri, 3, 'gold');
   else if (legend) announce(state, null, copy.dropLegend, 2.6, 'gold');
   else metaSay(state, copy.by, 'drop', copy.drop, 2.6, 'gold');
   return box;
+}
+
+// 봉인 상자가 떨어질 자리(§5.1): 등대에서 META.seal.minFromLighthouse 안이면 등대 → 떨어진 자리 방향으로 그 거리까지 튀어 나간다
+// (등대 바로 곁에서 쓰러뜨린 보스의 상자를 줍자마자 맡겨 지켜 갈 길이 없지 않게). 그다음 맵 안·땅 위로 맞춘다. 사건 sealDrop의 fromX·fromY가 처음 자리.
+function sealDropSpot(state, x, y) {
+  const min = META.seal.minFromLighthouse || 0;
+  const lh = state.lighthouse;
+  const dx = x - lh.x;
+  const dy = y - lh.y;
+  const d = Math.hypot(dx, dy);
+  if (min > 0 && d < min) {
+    // 등대 한가운데에서 쓰러졌으면 아래쪽(정해진 방향)으로 튄다: 난수를 쓰지 않아 같은 판이 같게 흘러간다
+    const ux = d > 1e-6 ? dx / d : 0;
+    const uy = d > 1e-6 ? dy / d : 1;
+    x = lh.x + ux * min;
+    y = lh.y + uy * min;
+  }
+  return lootGroundSpot(state, x, y, ECONOMY.chest.edge);
 }
 
 // 우두머리·중간 보스 처치 뒤(enemies.settleEnemyDeaths의 한 길, 흩어지거나 달아난 적은 오지 않는다).
@@ -6803,6 +6845,7 @@ function updateBoar(state, boar, dt, taunt, slow = 1) {
 
 
 
+
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
@@ -7527,6 +7570,7 @@ function owlCanTake(villager) {
 // 목표: 피오 둘레(preferNear 안)의 길 잃은 주민 중 부엉이에게 가장 가까운 사람 → 줄 꼬리 → 먼 길 잃은 주민 중 가장 가까운 사람
 // v0.21: 봉인 상자(길 잃은 것이든 줄 어디에 섰든)가 있으면 그중 부엉이에게 가장 가까운 것을 가장 먼저 노린다(설계 §2.4)
 function owlTarget(state, owl) {
+  if (owl.thief) return owlThiefTarget(state, owl); // v0.21 §5.1 봉인 도둑은 봉인만 노린다
   const seal = owlSealTarget(state, owl);
   if (seal) return seal;
   const { player } = state;
@@ -7571,6 +7615,52 @@ function owlSealTarget(state, owl) {
   return best;
 }
 
+// v0.21 §5.1 봉인 도둑 부엉이의 목표: 부른 상자(thiefFor)가 아직 채 갈 수 있으면 그 상자, 아니면 다른 봉인 상자. 없으면 null(떠난다).
+function owlThiefTarget(state, owl) {
+  for (const list of [state.lost, state.line]) {
+    for (const box of list) if (box.id === owl.thiefFor && box.seal && owlCanTake(box)) return box;
+  }
+  return owlSealTarget(state, owl);
+}
+
+// v0.21 §5.1 예고 중인 도둑의 그림자 원을 노리는 상자 자리로 옮긴다(상자가 줄에 서는 중이거나 떨어져 있어도 따라간다. 맡겨 없어지면 그대로 둔다)
+function owlThiefFollow(state, owl) {
+  for (const list of [state.lost, state.line]) {
+    for (const box of list) {
+      if (box.id !== owl.targetId || !box.seal || box.nest) continue;
+      owl.markX = box.x;
+      owl.markY = box.y;
+      return;
+    }
+  }
+}
+
+// v0.21 §5.1 도둑이 노릴 봉인이 아직 판에 있나(땅·줄, 둥지 제외). 줄에 막 서는 중(joining)처럼 잠깐 못 채는 때는 있는 것으로 본다(그동안은 맴돈다).
+function owlThiefHasPrey(state) {
+  for (const list of [state.lost, state.line]) for (const box of list) if (box.seal && !box.nest) return true;
+  return false;
+}
+
+// v0.21 §5.1 노릴 봉인이 없어진 도둑(상자를 맡겼거나 둥지로 갔다)은 가장 가까운 가장자리로 날아가 사라진다(보상 없음, 사건 thiefLeave).
+function owlLeave(state, owl, dt) {
+  if (owl.state !== 'leave') {
+    owl.state = 'leave';
+    const dir = nearestEdgeDir(state, owl.x, owl.y);
+    owl.dirX = dir.x;
+    owl.dirY = dir.y;
+    emit(state, 'thiefLeave', { id: owl.id, x: owl.x, y: owl.y });
+  }
+  owl.x += owl.dirX * owl.speed * dt;
+  owl.y += owl.dirY * owl.speed * dt;
+  owl.facing = owl.dirX >= 0 ? 1 : -1;
+  const { width, height } = state.world;
+  const out = ENEMIES.owl.edgeOut;
+  if (owl.x < -out || owl.x > width + out || owl.y < -out || owl.y > height + out) {
+    owl.dead = true;
+    owl.escaped = true;
+  }
+}
+
 function hangCarried(owl) {
   const villager = owl.carrying;
   villager.x = owl.x;
@@ -7589,13 +7679,19 @@ function nearestEdgeDir(state, x, y) {
 function updateOwl(state, owl, dt, taunt) {
   const spec = ENEMIES.owl;
   if (owl.state === 'carry') {
-    owl.x += owl.dirX * spec.carrySpeed * dt;
-    owl.y += owl.dirY * spec.carrySpeed * dt;
+    // v0.21 §5.1 봉인 상자는 무겁다: 상자를 든 부엉이는 META.seal.carryScale배로 느리게 난다(쫓아가 떨굴 틈이 생기게)
+    const carry = spec.carrySpeed * (owl.carrying && owl.carrying.seal ? META.seal.carryScale : 1);
+    owl.x += owl.dirX * carry * dt;
+    owl.y += owl.dirY * carry * dt;
     owl.facing = owl.dirX >= 0 ? 1 : -1;
     hangCarried(owl);
     const { width, height } = state.world;
     const out = spec.edgeOut;
     if (owl.x < -out || owl.x > width + out || owl.y < -out || owl.y > height + out) owlEscape(state, owl);
+    return;
+  }
+  if (owl.state === 'leave' || (owl.thief && owl.state !== 'mark' && !owlThiefHasPrey(state))) {
+    owlLeave(state, owl, dt);
     return;
   }
   if (taunt) {
@@ -7606,7 +7702,9 @@ function updateOwl(state, owl, dt, taunt) {
   if (owl.state === 'mark') {
     // 그림자 원(markX, markY, markR) 위에서 맴돈다. 끝나면 원 안의 주민을 챈다.
     owl.timer -= dt;
-    flyToward(owl, owl.markX, owl.markY - 6, spec.speed * 1.5 * dt, 0);
+    // v0.21 §5.1 봉인 도둑: 그림자 원이 노리는 상자를 따라간다(움직이는 줄에서도 채 간다. 막으려면 예고 동안 쏘아 떨구거나 등대에 맡긴다)
+    if (owl.thief && META.seal.thief.track) owlThiefFollow(state, owl);
+    flyToward(owl, owl.markX, owl.markY - 6, (owl.thief ? owl.speed : spec.speed) * 1.5 * dt, 0);
     if (owl.timer <= 0) owlGrab(state, owl);
     return;
   }
@@ -7622,7 +7720,7 @@ function updateOwl(state, owl, dt, taunt) {
   }
   owl.targetId = target.id;
   const d = Math.hypot(target.x - owl.x, target.y - owl.y);
-  if (d <= spec.reach) {
+  if (d <= (owl.thief ? META.seal.thief.reach : spec.reach)) {
     owl.state = 'mark';
     owl.timer = spec.mark;
     owl.markX = target.x;
@@ -7650,7 +7748,8 @@ function flyToward(owl, tx, ty, step, stopAt) {
 // 예고가 끝난 순간: 목표가 아직 원 안이면 그 주민, 아니면 원 안의 다른 주민(길 잃은 주민 먼저, 그다음 줄). 아무도 없으면 놓친다.
 function owlGrab(state, owl) {
   const r = owl.markR + LINE.villagerRadius;
-  const inside = villager => owlCanTake(villager) && dist2(villager.x, villager.y, owl.markX, owl.markY) <= r * r;
+  // v0.21 §5.1 봉인 도둑은 원 안의 봉인 상자만 챈다(놓치면 다시 노린다)
+  const inside = villager => owlCanTake(villager) && (!owl.thief || villager.seal) && dist2(villager.x, villager.y, owl.markX, owl.markY) <= r * r;
   let list = null;
   let index = state.lost.findIndex(villager => villager.id === owl.targetId && inside(villager));
   if (index >= 0) list = state.lost;
@@ -7688,7 +7787,7 @@ function owlGrab(state, owl) {
   owl.dirX = dir.x;
   owl.dirY = dir.y;
   hangCarried(owl);
-  emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y });
+  emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y, seal: villager.seal || null, thief: Boolean(owl.thief) });
   // v0.21 봉인 상자를 처음 채 갈 때는 상자 안내(작가 GROWTH_COPY.seal.grab, 프로필 1회)
   if (villager.seal) showRuleTip(state, 'owlGrabSeal', GROWTH_COPY.seal.grab, 2.4, null, 'danger');
   else showRuleTip(state, 'owlGrab', '부엉이를 잡으면 주민이 떨어져!', 2.4, null, 'danger');
@@ -7727,7 +7826,7 @@ function releaseCarried(state, owl) {
   villager.px = villager.x;
   villager.py = villager.y;
   state.lost.push(villager);
-  emit(state, 'owlDrop', { id: owl.id, x: villager.x, y: villager.y, villagerId: villager.id });
+  emit(state, 'owlDrop', { id: owl.id, x: villager.x, y: villager.y, villagerId: villager.id, seal: villager.seal || null });
 }
 
 // ── v0.19 적 탄(가시) ──
@@ -12248,8 +12347,93 @@ function updateMoru(state) {
   }
 }
 
+// ── src/core/sealThief.js ──
+// v0.21 3차 보강 D2 「득템은 등대까지」 긴장(Core-M, 설계 §5.1): 봉인 도둑 부엉이.
+// QA 2차 측정에서 봉인을 채 가는 판이 0%였다. 상자가 피오 줄 안에 있으면 부엉이가 다가오다 맞아 쓰러져, 지켜 가는 긴장이 없었다.
+// - 봉인 상자가 줄에 서면(sealJoin) META.seal.thief.delay초 뒤, 피오에게서 가장 먼 가장자리 밖에 도둑 부엉이가 count[막]마리 나온다
+//   (1막 1 · 2막 1 · 3막 2). 나오는 순간 경고 한 줄(GROWTH_COPY.seal.thief, 주인공 줄 by[char].thief 먼저)과 사건 sealThief.
+// - 상자 하나에 perBox번까지 부르고, 이미 그 상자를 노리는 도둑이 살아 있으면 다시 부르지 않는다.
+// - 도둑은 ENEMIES.owl과 같은 몸에 속도 ×speed · 체력 ×hp, 표시 enemy.thief = true · enemy.thiefFor = 상자 id.
+//   그 상자(없으면 다른 봉인)만 노리고 봉인만 챈다. reach 안에 들면 예고(그림자 원 0.9초)를 시작하고, 예고 동안 원이 상자를 따라간다
+//   (움직이는 줄에서도 채 간다: 막으려면 예고 동안 쏘아 떨구거나 등대에 맡긴다). 채 가면 기존 둥지 규칙(25초, loot.nestDrop)을 따르고,
+//   상자를 든 부엉이는 무거워 느리게 난다(META.seal.carryScale). 노릴 봉인이 없어지면(맡김·둥지·새벽) 가장 가까운 가장자리로 떠난다
+//   (enemies.updateOwl 'leave', 사건 thiefLeave, 보상 없음).
+// - 등대 곁에서 쓰러뜨린 보스의 상자는 등대에서 META.seal.minFromLighthouse까지 튀어 나가 떨어진다(loot.sealDropSpot): 지켜 갈 길이 생긴다.
+// - 막 숨 고르기(D5) 동안은 새 적이 나오지 않으므로 쉼표가 끝날 때까지 기다렸다 부른다.
+// 봉인 상자는 성장 판(state.meta)에만 있으므로 옛 판·테스트에는 아무 일도 없다(난수도 쓰지 않는다).
+// 사건: sealThief {x, y, count, edge: 'left'|'right'|'top'|'bottom', weapon, ids} (그림·소리: 가장자리 표시·경고음, 도둑은 기존 부엉이 그림·사건)
+
+
+
+
+
+
+
+
+// 그 상자를 노리는 도둑이 살아 있나
+function sealThiefAlive(state, box) {
+  for (const enemy of state.enemies) if (!enemy.dead && enemy.thief && enemy.thiefFor === box.id) return true;
+  return false;
+}
+
+// 매 틱(sim.stepNight, 진행자 다음): 줄에 선 봉인 상자마다 도둑 예정 시각을 잡고, 때가 되면 부른다.
+function updateSealThieves(state) {
+  if (!state.meta || state.phase !== 'playing') return;
+  const spec = META.seal.thief;
+  for (const box of state.line) {
+    if (!box.seal || box.thiefAt !== undefined || (box.thiefWaves || 0) >= spec.perBox || sealThiefAlive(state, box)) continue;
+    box.thiefAt = state.t + state.rng.range(spec.delay[0], spec.delay[1]);
+  }
+  if (actBreakOn(state)) return; // 쉼표 동안 새 적 없음(D5): 끝나면 곧바로 부른다
+  for (const list of [state.line, state.lost]) {
+    for (const box of list) {
+      if (!box.seal || box.thiefAt === undefined || state.t < box.thiefAt) continue;
+      box.thiefAt = undefined;
+      // 그사이 둥지로 갔거나(다른 부엉이) 이 상자를 노리는 도둑이 이미 있으면 부르지 않는다
+      if (box.nest || sealThiefAlive(state, box)) continue;
+      box.thiefWaves = (box.thiefWaves || 0) + 1;
+      summonSealThieves(state, box);
+    }
+  }
+}
+
+// 피오에게서 가장 먼 가장자리 밖에 도둑 부엉이를 부른다. 부른 부엉이 목록을 돌려준다.
+function summonSealThieves(state, box) {
+  const spec = META.seal.thief;
+  const act = Math.max(1, Math.min(spec.count.length - 1, state.act || 1));
+  const count = spec.count[act] || 0;
+  if (count <= 0) return [];
+  const { player, world } = state;
+  const edges = [
+    { id: 'left', d: player.x },
+    { id: 'right', d: world.width - player.x },
+    { id: 'top', d: player.y },
+    { id: 'bottom', d: world.height - player.y },
+  ];
+  let edge = edges[0];
+  for (const item of edges) if (item.d > edge.d) edge = item;
+  const owls = [];
+  for (let i = 0; i < count; i++) {
+    const shift = (i - (count - 1) / 2) * spec.spread;
+    const side = edge.id === 'left' || edge.id === 'right';
+    const x = side ? (edge.id === 'left' ? -spec.outset : world.width + spec.outset) : clamp(player.x + shift, 60, world.width - 60);
+    const y = side ? clamp(player.y + shift, 60, world.height - 60) : (edge.id === 'top' ? -spec.outset : world.height + spec.outset);
+    const owl = spawnEnemy(state, 'owl', x, y, { thief: true, thiefFor: box.id });
+    if (!owl) continue;
+    owl.speed *= spec.speed;
+    owl.hp *= spec.hp;
+    owl.maxHp = owl.hp;
+    owls.push(owl);
+  }
+  if (!owls.length) return owls;
+  emit(state, 'sealThief', { x: owls[0].x, y: owls[0].y, count: owls.length, edge: edge.id, weapon: box.seal, ids: owls.map(owl => owl.id) });
+  metaSay(state, GROWTH_COPY.seal.by, 'thief', GROWTH_COPY.seal.thief, 2.6, 'danger');
+  return owls;
+}
+
 // ── src/core/sim.js ──
 // 한 판의 진행(step)과 외부 공개 API. 화면·소리·UI·테스트·봇은 이 모듈만 통해 게임을 움직인다.
+
 
 
 
@@ -12347,6 +12531,7 @@ function stepNight(state, dt, input = ZERO) {
   updateLost(state, scaled);
   updateDirector(state, scaled);
   updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
+  updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
   updateNightEvent(state, scaled);
   updateTutorial(state, scaled);
   updateFirstNightTips(state);
@@ -35294,6 +35479,7 @@ function createSealFx({ ctx, camera, particles, sprites }) {
   let clock = 0;
   let busy = 0;
   const dropAt = new WeakMap(); // 상자 → 떨어진 시각(clock): 튀어 올랐다 내려앉는다
+  const dropFrom = new WeakMap(); // 상자 → 쓰러진 자리 {x, y}: 등대 곁에서 튀어 나간 상자(sealDrop fromX·fromY)가 거기서 날아온다
   const lastPos = new Map(); // 무기 id → 마지막 자리(잃음 연출 자리)
   // 둥지 추적: 이번 프레임에 본 둥지와 자리. 사라지면(데려옴·사라짐 사건과 짝지어) 그 자리에 연출.
   const nests = [];
@@ -35359,6 +35545,11 @@ function createSealFx({ ctx, camera, particles, sprites }) {
         if (v) dropAt.set(v, clock);
         const x = event.x ?? (v ? v.x : camera.x);
         const y = event.y ?? (v ? v.y : camera.y);
+        // 등대 곁에서 튀어 나간 상자(META.seal.minFromLighthouse): 쓰러진 자리에서 불꽃이 터지고 상자가 거기서 날아간다
+        if (v && event.fromX != null && Math.hypot(event.fromX - x, event.fromY - y) > 40) {
+          dropFrom.set(v, { x: event.fromX, y: event.fromY });
+          p.burst(event.fromX, event.fromY - 20, n(10), { kind: 'spark', color: gold ? '#ffd23f' : '#fff0c0', speed: 200, life: 0.45, size: 2.4 });
+        }
         p.spawn({ kind: 'ring', x, y, size: 8, endSize: gold ? 120 : 80, life: 0.6, color: gold ? '#ffd23f' : '#ffe6a0', width: gold ? 6 : 4 });
         p.burst(x, y - 20, n(gold ? 30 : 18), { kind: 'spark', color: gold ? '#ffd23f' : '#fff0c0', speed: gold ? 320 : 240, life: 0.55, size: 2.6 });
         p.burst(x, y - 20, n(8), { kind: 'glow', color: gold ? '#ffe08a' : '#fff4d0', speed: 90, life: 1, size: 4, gravity: -60 });
@@ -35545,6 +35736,18 @@ function createSealFx({ ctx, camera, particles, sprites }) {
     const since = clock - (dropAt.get(v) ?? -9);
     let lift = 0;
     let sq = 1;
+    const from = since < SL_DROP ? dropFrom.get(v) : null;
+    if (from) {
+      // 튀어 나가는 상자: 쓰러진 자리에서 떨어질 자리까지 높은 포물선으로 날아간다(그림자는 땅을 따라온다)
+      const k = since / SL_DROP;
+      const e = 1 - (1 - k) * (1 - k);
+      const fx = from.x + (v.x - from.x) * e;
+      const fy = from.y + (v.y - from.y) * e;
+      const arc = Math.min(140, 46 + Math.hypot(v.x - from.x, v.y - from.y) * 0.25);
+      shadow(fx, fy, 7 + 4 * k);
+      paintBox(v, fx, fy, Math.sin(k * Math.PI) * arc, (1 - k) * 0.6 * Math.sign(v.x - from.x || 1));
+      return;
+    }
     if (since < SL_DROP) {
       const k = since / SL_DROP;
       lift = Math.sin(k * Math.PI) * 46;
@@ -37836,6 +38039,10 @@ function createRenderer(canvas) {
     }
     const boss = state.boss;
     if (boss && boss.state !== 'dead') items.push({ x: boss.x, y: boss.y - (boss.type === 'heron' ? heron.altitude() + 20 : 40), color: '#ff5a4a' });
+    // v0.21 §5.1 봉인 도둑 부엉이: 화면 밖에서 오는 쪽을 주황으로 맥동해 가리킨다(떠나는 도둑은 빼고)
+    for (const enemy of state.enemies) {
+      if (enemy.thief && !enemy.dead && enemy.state !== 'leave') items.push({ x: enemy.x, y: enemy.y - 30, color: '#ff9a3c', pulse: true });
+    }
     for (const item of items) {
       const s = worldToScreen(camera, item.x, item.y);
       if (s.x > margin && s.x < w - margin && s.y > top && s.y < h - margin) continue;
@@ -42483,6 +42690,7 @@ const SOUND = {
   owlMiss: 'owlMiss',
   owlEscape: 'owlEscape',
   owlDrop: 'owlDrop',
+  sealThief: 'owlMark', // v0.21 §5.1 봉인 도둑이 가장자리에서 날아올 때: 그쪽에서 부엉 소리가 먼저 들린다
   gnawStart: 'gnawStart',
   gnawerGroup: 'gnawerGroup',
   eliteSpawn: 'eliteSpawn',

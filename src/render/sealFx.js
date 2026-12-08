@@ -256,6 +256,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
   let clock = 0;
   let busy = 0;
   const dropAt = new WeakMap(); // 상자 → 떨어진 시각(clock): 튀어 올랐다 내려앉는다
+  const dropFrom = new WeakMap(); // 상자 → 쓰러진 자리 {x, y}: 등대 곁에서 튀어 나간 상자(sealDrop fromX·fromY)가 거기서 날아온다
   const lastPos = new Map(); // 무기 id → 마지막 자리(잃음 연출 자리)
   // 둥지 추적: 이번 프레임에 본 둥지와 자리. 사라지면(데려옴·사라짐 사건과 짝지어) 그 자리에 연출.
   const nests = [];
@@ -321,6 +322,11 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         if (v) dropAt.set(v, clock);
         const x = event.x ?? (v ? v.x : camera.x);
         const y = event.y ?? (v ? v.y : camera.y);
+        // 등대 곁에서 튀어 나간 상자(META.seal.minFromLighthouse): 쓰러진 자리에서 불꽃이 터지고 상자가 거기서 날아간다
+        if (v && event.fromX != null && Math.hypot(event.fromX - x, event.fromY - y) > 40) {
+          dropFrom.set(v, { x: event.fromX, y: event.fromY });
+          p.burst(event.fromX, event.fromY - 20, n(10), { kind: 'spark', color: gold ? '#ffd23f' : '#fff0c0', speed: 200, life: 0.45, size: 2.4 });
+        }
         p.spawn({ kind: 'ring', x, y, size: 8, endSize: gold ? 120 : 80, life: 0.6, color: gold ? '#ffd23f' : '#ffe6a0', width: gold ? 6 : 4 });
         p.burst(x, y - 20, n(gold ? 30 : 18), { kind: 'spark', color: gold ? '#ffd23f' : '#fff0c0', speed: gold ? 320 : 240, life: 0.55, size: 2.6 });
         p.burst(x, y - 20, n(8), { kind: 'glow', color: gold ? '#ffe08a' : '#fff4d0', speed: 90, life: 1, size: 4, gravity: -60 });
@@ -507,6 +513,18 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
     const since = clock - (dropAt.get(v) ?? -9);
     let lift = 0;
     let sq = 1;
+    const from = since < SL_DROP ? dropFrom.get(v) : null;
+    if (from) {
+      // 튀어 나가는 상자: 쓰러진 자리에서 떨어질 자리까지 높은 포물선으로 날아간다(그림자는 땅을 따라온다)
+      const k = since / SL_DROP;
+      const e = 1 - (1 - k) * (1 - k);
+      const fx = from.x + (v.x - from.x) * e;
+      const fy = from.y + (v.y - from.y) * e;
+      const arc = Math.min(140, 46 + Math.hypot(v.x - from.x, v.y - from.y) * 0.25);
+      shadow(fx, fy, 7 + 4 * k);
+      paintBox(v, fx, fy, Math.sin(k * Math.PI) * arc, (1 - k) * 0.6 * Math.sign(v.x - from.x || 1));
+      return;
+    }
     if (since < SL_DROP) {
       const k = since / SL_DROP;
       lift = Math.sin(k * Math.PI) * 46;

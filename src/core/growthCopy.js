@@ -100,6 +100,8 @@ export const GROWTH_COPY = Object.freeze({
     dropLegend: '전설 봉인이다! 누리랑 같이 데려가!',
     bankedLegend: '전설 봉인을 지켜 냈어!',
     allFound: '봉인은 다 찾았어! 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
+    // §5.1 봉인 도둑 부엉이가 가장 먼 가장자리에서 날아올 때(사건 sealThief, 위험). 주인공 목소리 by[char].thief가 먼저다
+    thief: '부엉이가 봉인 상자를 노려!',
     dawnBank: '새벽빛이 상자도 데려왔어!', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
     chip: '봉인', chipAria: '줄에 봉인 상자 {n}개',
     // 떨구는 적(대장간 "어디서" 조각). 판 안에서 우두머리는 "○○ 대장"으로 불리므로 "대장"으로 쓴다
@@ -113,6 +115,7 @@ export const GROWTH_COPY = Object.freeze({
         bankedLegend: '해냈다! 전설 봉인이야!',
         nestDrop: '둥지다! 내 상자 돌려줘!',
         nestRescue: '내 거 찾았다!',
+        thief: '부엉이다! 내 상자 못 줘!',
       }),
       daol: Object.freeze({
         drop: '봉인 상자네. 등대까지 데려가자.',
@@ -122,6 +125,7 @@ export const GROWTH_COPY = Object.freeze({
         bankedLegend: '후후, 전설이 무사히 왔네.',
         nestDrop: '둥지에 있네. 가 볼까.',
         nestRescue: '후후, 돌려받았네.',
+        thief: '부엉이가 상자를 노리네. 서두르자.',
       }),
       dodam: Object.freeze({
         drop: '봉인 상자다. 등대로 옮긴다.',
@@ -131,6 +135,7 @@ export const GROWTH_COPY = Object.freeze({
         bankedLegend: '전설이군. 손이 근질거린다.',
         nestDrop: '둥지다. 찾아온다.',
         nestRescue: '도로 찾았다.',
+        thief: '부엉이가 온다. 상자부터 지킨다.',
       }),
     }),
     // 장수풍뎅이가 쓰러지면 누리가 풀려나고 전설 봉인이 떨어진다. 누리가 상자를 챙기라고 말한다(어른 도담에게는 해요)

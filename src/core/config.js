@@ -1142,7 +1142,26 @@ export const META = Object.freeze({
   // §2.6 일어서기: 마지막 하트를 잃는 순간 하트 hearts개로 일어서고 invuln초 무적, 반경 pushR 안 적을 밀어낸다
   revive: Object.freeze({ hearts: 2, invuln: 3, pushR: 150 }),
   // §2.4 봉인 상자: 우두머리는 eliteChance로 떨군다(중간 보스는 꼭, 보스는 전설). 떨어지는 자리는 상자 옆 offset.
-  seal: Object.freeze({ eliteChance: 0.25, offset: 34 }),
+  seal: Object.freeze({
+    eliteChance: 0.25,
+    offset: 34,
+    // §5.1 3차 보강 D2 봉인 도둑 부엉이(sealThief.js): 봉인 상자가 줄에 서면 delay초(사이 무작위) 뒤 피오에서 가장 먼 가장자리 밖 outset에
+    // count[막]마리(1막 1 · 2막 1 · 3막 2)가 spread씩 벌려 나온다. 몸은 ENEMIES.owl 그대로에 속도 ×speed · 체력 ×hp.
+    // 상자 하나에 perBox번까지 부른다(이미 그 상자를 노리는 도둑이 살아 있으면 다시 부르지 않는다). 막 숨 고르기 동안은 끝날 때까지 기다린다.
+    // QA 2차 측정: 봉인을 채 가는 판 0%(줄 안의 상자를 노리던 부엉이는 다가오다 맞아 쓰러졌다). 목표: 채 가는 판 20~40% · 끝내 잃는 판 ≤ 10%.
+    // reach = 예고(그림자 원)를 시작하는 거리(보통 부엉이 12), track = 예고 동안 그림자 원이 상자를 따라간다(움직이는 줄에서도 채 가게).
+    // Core-M 측정: 설계 예시 속도 ×1.15(약 98)는 피오(185~)보다 느려 움직이는 줄을 못 따라잡았다(도둑 15마리 가운데 13마리가 판이 끝날 때까지
+    // 쫓기만 함, 채 간 판 6%). 최종(meta-sim 좋은 봇 3종 × 20시드, 성장 0·초반 120판): 채 간 판 29%(35/120) · 끝내 잃은 판 3%(4/120).
+    // 캐릭터별: 피오 15% · 다올 성장 0 55%(잃음 20%, 쏘는 무기가 없고 봇이 둥지로 돌아가지 않는다)·초반 0% · 도담 30~60%(잃음 0%).
+    thief: Object.freeze({ delay: Object.freeze([3, 4]), count: Object.freeze([0, 1, 1, 2]), speed: 2.8, hp: 2, reach: 60, track: true, perBox: 1, outset: 30, spread: 110 }),
+    // 봉인 상자를 든 부엉이(도둑이든 보통이든)는 나르는 속도(ENEMIES.owl.carrySpeed) × carryScale: 무거운 상자라 쫓아가 쏘아 떨굴 틈이 있다
+    carryScale: 0.7,
+    // 봉인 상자는 등대에서 minFromLighthouse 안에 떨어지면 그 방향으로 이 거리까지 튀어 나간다(0이면 끔). 등대 바로 곁에서 쓰러뜨린 보스의 상자를
+    // 줍자마자 맡기면 지켜 갈 길이 없어서다(측정: 피오 봉인이 줄에 선 뒤 맡기기까지 중앙 0.8초).
+    // PM(3차): Core-M 제안 420은 화면 폭(VIEW_WIDTH 440)의 거의 전부라, 등대 곁에 선 피오 눈에는 상자가 화면 밖으로 사라진다.
+    // 300으로 줄이고, 그림(sealFx)이 쓰러진 자리(fromX·fromY)에서 떨어질 자리까지 날아가게 그려 "튀어 나갔다"가 보이게 한다.
+    minFromLighthouse: 300,
+  }),
   // §2.3 전설 무기(ITEMS의 legend: true): 레벨업 카드 무게 ×card(덜 나온다), 상자 무게 ×chest(더 나온다)
   legend: Object.freeze({ card: 0.5, chest: 1.5 }),
   // 대장장이 모루(PM 결정, D1 건물지기는 모두 구한 사람): 성장 판(state.meta)에서 대장간이 닫혀 있으면 NAMED moru의 at초(2:30)에 그 구역(북쪽)에

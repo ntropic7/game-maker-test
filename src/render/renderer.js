@@ -1856,6 +1856,10 @@ export function createRenderer(canvas) {
     }
     const boss = state.boss;
     if (boss && boss.state !== 'dead') items.push({ x: boss.x, y: boss.y - (boss.type === 'heron' ? heron.altitude() + 20 : 40), color: '#ff5a4a' });
+    // v0.21 §5.1 봉인 도둑 부엉이: 화면 밖에서 오는 쪽을 주황으로 맥동해 가리킨다(떠나는 도둑은 빼고)
+    for (const enemy of state.enemies) {
+      if (enemy.thief && !enemy.dead && enemy.state !== 'leave') items.push({ x: enemy.x, y: enemy.y - 30, color: '#ff9a3c', pulse: true });
+    }
     for (const item of items) {
       const s = worldToScreen(camera, item.x, item.y);
       if (s.x > margin && s.x < w - margin && s.y > top && s.y < h - margin) continue;

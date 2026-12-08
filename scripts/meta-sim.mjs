@@ -37,7 +37,7 @@ const CHECKS = Object.freeze([150, 300, 360, 510, 570, 600]);
 // 막 시작 시각(§3.1 가정치). 요약에 act가 없을 때(병합 전) 판 길이로 "도달한 막"을 어림한다.
 const ACT_AT = Object.freeze({ 2: 220, 3: 440 });
 // §10.2 새 사건. 병합 뒤 실제로 나오는지 판마다 센다(계약 점검).
-const CONTRACT_EVENTS = Object.freeze(['actChange', 'actBreak', 'actGift', 'sealDrop', 'sealJoin', 'sealBanked', 'sealLost', 'nestDrop', 'nestRescue', 'nestGone', 'revive', 'spiderSpit', 'webLand', 'wispBlink', 'wispBoom', 'boarAim', 'boarCharge']);
+const CONTRACT_EVENTS = Object.freeze(['actChange', 'actBreak', 'actGift', 'sealDrop', 'sealJoin', 'sealBanked', 'sealLost', 'sealThief', 'nestDrop', 'nestRescue', 'nestGone', 'revive', 'spiderSpit', 'webLand', 'wispBlink', 'wispBoom', 'boarAim', 'boarCharge']);
 const CONTRACT_EVENT_SET = new Set(CONTRACT_EVENTS);
 // D5 막 쉼표 동안 "새 적이 나오지 않는다(보스·중간 보스 제외)"를 셀 때 빼는 종류: 사과가 갈라진 애벌레, 중간 보스·보스와 그 소환
 const BREAK_EXEMPT = new Set(['worm', 'spiderling', 'kingBurr', 'queenSpider', 'beetle']);
@@ -415,7 +415,8 @@ export function playNight(core, api, spec) {
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)
     brk: { list: [], gifts: 0, picks: [], spawns: {} },
     // D6 부엉이 둥지: [주민, 봉인] 칸. 채기·격파로 떨굼·도망(옛 v0.20에서도 잰다)
-    owl: { grabs: 0, drops: 0, escapes: 0 }, nest: { drop: [0, 0], rescue: [0, 0], gone: [0, 0] },
+    // §5.1 봉인 도둑(3차, Core-M): sealGrabs·sealDrops = 봉인 상자를 채기·격파로 떨굼(owlGrab·owlDrop의 seal), thieves = 부른 도둑 수, thiefLeaves = 상자를 맡겨 떠난 도둑
+    owl: { grabs: 0, drops: 0, escapes: 0, sealGrabs: 0, sealDrops: 0, thieves: 0, thiefLeaves: 0 }, nest: { drop: [0, 0], rescue: [0, 0], gone: [0, 0] },
   };
   let breakUntil = null;
   let giftPending = false;
@@ -494,8 +495,10 @@ export function playNight(core, api, spec) {
         case 'enemySpawned':
           if (breakUntil != null && e.t <= breakUntil && !BREAK_EXEMPT.has(e.kind)) m.brk.spawns[e.kind] = (m.brk.spawns[e.kind] || 0) + 1;
           break;
-        case 'owlGrab': m.owl.grabs++; break;
-        case 'owlDrop': m.owl.drops++; break;
+        case 'owlGrab': m.owl.grabs++; if (e.seal) m.owl.sealGrabs++; break;
+        case 'owlDrop': m.owl.drops++; if (e.seal) m.owl.sealDrops++; break;
+        case 'sealThief': m.owl.thieves += e.count || 0; break;
+        case 'thiefLeave': m.owl.thiefLeaves++; break;
         case 'owlEscape': m.owl.escapes++; break;
         case 'nestDrop': m.nest.drop[e.seal ? 1 : 0]++; break;
         case 'nestRescue': m.nest.rescue[e.seal ? 1 : 0]++; break;

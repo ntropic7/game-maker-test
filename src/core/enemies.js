@@ -17,6 +17,7 @@ import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
 import { GROWTH_COPY } from './growthCopy.js';
+import { META } from './config.js';
 import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { updateWebs } from './webs.js';
 
@@ -744,6 +745,7 @@ function owlCanTake(villager) {
 // 목표: 피오 둘레(preferNear 안)의 길 잃은 주민 중 부엉이에게 가장 가까운 사람 → 줄 꼬리 → 먼 길 잃은 주민 중 가장 가까운 사람
 // v0.21: 봉인 상자(길 잃은 것이든 줄 어디에 섰든)가 있으면 그중 부엉이에게 가장 가까운 것을 가장 먼저 노린다(설계 §2.4)
 function owlTarget(state, owl) {
+  if (owl.thief) return owlThiefTarget(state, owl); // v0.21 §5.1 봉인 도둑은 봉인만 노린다
   const seal = owlSealTarget(state, owl);
   if (seal) return seal;
   const { player } = state;
@@ -788,6 +790,52 @@ function owlSealTarget(state, owl) {
   return best;
 }
 
+// v0.21 §5.1 봉인 도둑 부엉이의 목표: 부른 상자(thiefFor)가 아직 채 갈 수 있으면 그 상자, 아니면 다른 봉인 상자. 없으면 null(떠난다).
+function owlThiefTarget(state, owl) {
+  for (const list of [state.lost, state.line]) {
+    for (const box of list) if (box.id === owl.thiefFor && box.seal && owlCanTake(box)) return box;
+  }
+  return owlSealTarget(state, owl);
+}
+
+// v0.21 §5.1 예고 중인 도둑의 그림자 원을 노리는 상자 자리로 옮긴다(상자가 줄에 서는 중이거나 떨어져 있어도 따라간다. 맡겨 없어지면 그대로 둔다)
+function owlThiefFollow(state, owl) {
+  for (const list of [state.lost, state.line]) {
+    for (const box of list) {
+      if (box.id !== owl.targetId || !box.seal || box.nest) continue;
+      owl.markX = box.x;
+      owl.markY = box.y;
+      return;
+    }
+  }
+}
+
+// v0.21 §5.1 도둑이 노릴 봉인이 아직 판에 있나(땅·줄, 둥지 제외). 줄에 막 서는 중(joining)처럼 잠깐 못 채는 때는 있는 것으로 본다(그동안은 맴돈다).
+function owlThiefHasPrey(state) {
+  for (const list of [state.lost, state.line]) for (const box of list) if (box.seal && !box.nest) return true;
+  return false;
+}
+
+// v0.21 §5.1 노릴 봉인이 없어진 도둑(상자를 맡겼거나 둥지로 갔다)은 가장 가까운 가장자리로 날아가 사라진다(보상 없음, 사건 thiefLeave).
+function owlLeave(state, owl, dt) {
+  if (owl.state !== 'leave') {
+    owl.state = 'leave';
+    const dir = nearestEdgeDir(state, owl.x, owl.y);
+    owl.dirX = dir.x;
+    owl.dirY = dir.y;
+    emit(state, 'thiefLeave', { id: owl.id, x: owl.x, y: owl.y });
+  }
+  owl.x += owl.dirX * owl.speed * dt;
+  owl.y += owl.dirY * owl.speed * dt;
+  owl.facing = owl.dirX >= 0 ? 1 : -1;
+  const { width, height } = state.world;
+  const out = ENEMIES.owl.edgeOut;
+  if (owl.x < -out || owl.x > width + out || owl.y < -out || owl.y > height + out) {
+    owl.dead = true;
+    owl.escaped = true;
+  }
+}
+
 function hangCarried(owl) {
   const villager = owl.carrying;
   villager.x = owl.x;
@@ -806,13 +854,19 @@ function nearestEdgeDir(state, x, y) {
 function updateOwl(state, owl, dt, taunt) {
   const spec = ENEMIES.owl;
   if (owl.state === 'carry') {
-    owl.x += owl.dirX * spec.carrySpeed * dt;
-    owl.y += owl.dirY * spec.carrySpeed * dt;
+    // v0.21 §5.1 봉인 상자는 무겁다: 상자를 든 부엉이는 META.seal.carryScale배로 느리게 난다(쫓아가 떨굴 틈이 생기게)
+    const carry = spec.carrySpeed * (owl.carrying && owl.carrying.seal ? META.seal.carryScale : 1);
+    owl.x += owl.dirX * carry * dt;
+    owl.y += owl.dirY * carry * dt;
     owl.facing = owl.dirX >= 0 ? 1 : -1;
     hangCarried(owl);
     const { width, height } = state.world;
     const out = spec.edgeOut;
     if (owl.x < -out || owl.x > width + out || owl.y < -out || owl.y > height + out) owlEscape(state, owl);
+    return;
+  }
+  if (owl.state === 'leave' || (owl.thief && owl.state !== 'mark' && !owlThiefHasPrey(state))) {
+    owlLeave(state, owl, dt);
     return;
   }
   if (taunt) {
@@ -823,7 +877,9 @@ function updateOwl(state, owl, dt, taunt) {
   if (owl.state === 'mark') {
     // 그림자 원(markX, markY, markR) 위에서 맴돈다. 끝나면 원 안의 주민을 챈다.
     owl.timer -= dt;
-    flyToward(owl, owl.markX, owl.markY - 6, spec.speed * 1.5 * dt, 0);
+    // v0.21 §5.1 봉인 도둑: 그림자 원이 노리는 상자를 따라간다(움직이는 줄에서도 채 간다. 막으려면 예고 동안 쏘아 떨구거나 등대에 맡긴다)
+    if (owl.thief && META.seal.thief.track) owlThiefFollow(state, owl);
+    flyToward(owl, owl.markX, owl.markY - 6, (owl.thief ? owl.speed : spec.speed) * 1.5 * dt, 0);
     if (owl.timer <= 0) owlGrab(state, owl);
     return;
   }
@@ -839,7 +895,7 @@ function updateOwl(state, owl, dt, taunt) {
   }
   owl.targetId = target.id;
   const d = Math.hypot(target.x - owl.x, target.y - owl.y);
-  if (d <= spec.reach) {
+  if (d <= (owl.thief ? META.seal.thief.reach : spec.reach)) {
     owl.state = 'mark';
     owl.timer = spec.mark;
     owl.markX = target.x;
@@ -867,7 +923,8 @@ function flyToward(owl, tx, ty, step, stopAt) {
 // 예고가 끝난 순간: 목표가 아직 원 안이면 그 주민, 아니면 원 안의 다른 주민(길 잃은 주민 먼저, 그다음 줄). 아무도 없으면 놓친다.
 function owlGrab(state, owl) {
   const r = owl.markR + LINE.villagerRadius;
-  const inside = villager => owlCanTake(villager) && dist2(villager.x, villager.y, owl.markX, owl.markY) <= r * r;
+  // v0.21 §5.1 봉인 도둑은 원 안의 봉인 상자만 챈다(놓치면 다시 노린다)
+  const inside = villager => owlCanTake(villager) && (!owl.thief || villager.seal) && dist2(villager.x, villager.y, owl.markX, owl.markY) <= r * r;
   let list = null;
   let index = state.lost.findIndex(villager => villager.id === owl.targetId && inside(villager));
   if (index >= 0) list = state.lost;
@@ -905,7 +962,7 @@ function owlGrab(state, owl) {
   owl.dirX = dir.x;
   owl.dirY = dir.y;
   hangCarried(owl);
-  emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y });
+  emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y, seal: villager.seal || null, thief: Boolean(owl.thief) });
   // v0.21 봉인 상자를 처음 채 갈 때는 상자 안내(작가 GROWTH_COPY.seal.grab, 프로필 1회)
   if (villager.seal) showRuleTip(state, 'owlGrabSeal', GROWTH_COPY.seal.grab, 2.4, null, 'danger');
   else showRuleTip(state, 'owlGrab', '부엉이를 잡으면 주민이 떨어져!', 2.4, null, 'danger');
@@ -944,7 +1001,7 @@ function releaseCarried(state, owl) {
   villager.px = villager.x;
   villager.py = villager.y;
   state.lost.push(villager);
-  emit(state, 'owlDrop', { id: owl.id, x: villager.x, y: villager.y, villagerId: villager.id });
+  emit(state, 'owlDrop', { id: owl.id, x: villager.x, y: villager.y, villagerId: villager.id, seal: villager.seal || null });
 }
 
 // ── v0.19 적 탄(가시) ──

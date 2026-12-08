@@ -146,6 +146,7 @@ const SOUND = {
   owlMiss: 'owlMiss',
   owlEscape: 'owlEscape',
   owlDrop: 'owlDrop',
+  sealThief: 'owlMark', // v0.21 §5.1 봉인 도둑이 가장자리에서 날아올 때: 그쪽에서 부엉 소리가 먼저 들린다
   gnawStart: 'gnawStart',
   gnawerGroup: 'gnawerGroup',
   eliteSpawn: 'eliteSpawn',
