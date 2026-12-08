@@ -48,6 +48,9 @@ const NAMED_LOOKS = {
   nuri: { coat: '#f28ab0', dark: '#c45a84', trim: '#fff0f4', head: 'pigtail', hat: '#5a3424', hatDark: '#3a2016', hair: '#5a3424', pin: '#ffd23a', small: 0.86 },
   // 너울(v0.13): 늙은 뱃사공. 넓은 삿갓, 어깨 뒤로 멘 긴 노, 덥수룩한 흰 수염, 웃는 눈. 쪽빛 저고리 + 새끼줄 허리띠.
   neoul: { coat: '#36587e', dark: '#223a58', trim: '#c89a52', head: 'satgat', hat: '#d9b468', hatDark: '#9c7838', hair: '#ece8e0', beard: '#f2eee6', beardStyle: 'bushy', prop: 'oar', stoop: 1.2, wide: 1.06, smile: true },
+  // 모루(v0.21): 도담의 스승인 늙은 대장장이(마을 대장간지기). 플레이 캐릭터 도담(붉은 머리띠·검은 짧은 수염·어깨 망치)과
+  // 한눈에 갈리게: 흰 상투에 검은 망건, 가슴까지 늘어진 흰 수염과 흰 눈썹, 그을린 검은 가죽 앞치마, 어깨에 멘 쇠집게(끝에 달군 쇳조각).
+  moru: { coat: '#5e4a3e', dark: '#3e2e26', trim: '#2a1e16', head: 'topknot', hat: '#1e1a20', hatDark: '#3a3440', hair: '#dedad2', apron: '#2e2620', apronDark: '#4a3a30', beard: '#f0ece4', beardStyle: 'long', prop: 'tongs', stoop: 1.6, wide: 1.08 },
 };
 
 function spEllipse(ctx, x, y, rx, ry, fill) {
@@ -287,6 +290,28 @@ function drawPerson(ctx, f, moving, look, pose, lit) {
     ctx.fillRect(-4.2, -18, 8.4, 1.4);
     ctx.restore();
   }
+  // 쇠집게(모루): 오른 어깨 뒤로 비스듬히 멘 긴 집게, 끝에 달군 쇳조각(대장장이로 읽히게, 도담 망치와 반대쪽)
+  if (look.prop === 'tongs') {
+    const lift = cheer ? -4 + Math.sin(phase * 2) * 1.6 : 0;
+    ctx.save();
+    ctx.translate(5.4, top + 4 + lift);
+    ctx.rotate(cheer ? 0.25 : 0.5);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-1.2, 2); ctx.lineTo(-0.6, -19);
+    ctx.moveTo(1.2, 2); ctx.lineTo(0.6, -19);
+    ctx.stroke();
+    ctx.strokeStyle = '#6a6e76';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    spEllipse(ctx, 0, -5, 1.4, 1.4, '#8a8e96');
+    spInk(ctx, '#ff8a3a', () => { ctx.roundRect(-2.2, -23.4, 4.4, 4.4, 1); }, 0.9);
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillRect(-1, -22.4, 2, 1.6);
+    ctx.restore();
+  }
   // 노(너울): 몸 뒤로 비스듬히 멘 긴 자루, 날은 삿갓 위로 솟는다(망치와 반대 방향이라 실루엣이 다르다).
   if (look.prop === 'oar') {
     const lift = cheer ? -3 + Math.sin(phase * 2) * 1.6 : 0;
@@ -412,7 +437,7 @@ function drawPerson(ctx, f, moving, look, pose, lit) {
     spInk(ctx, look.hair, () => { ctx.arc(hx - 5.5, hy - 4.5, 2.8, 0, TAU); }, 1);
   }
   spInk(ctx, PALETTE.skin, () => { ctx.arc(hx, hy, hr, 0, TAU); }, 1.2);
-  if (look.beard && look.beardStyle !== 'bushy') {
+  if (look.beard && !look.beardStyle) {
     spInk(ctx, look.beard, () => { ctx.moveTo(hx - 5.6, hy + 0.5); ctx.quadraticCurveTo(hx, hy + 9.5, hx + 5.6, hy + 0.5); ctx.quadraticCurveTo(hx, hy + 3.5, hx - 5.6, hy + 0.5); }, 1);
   }
   // 머리 장식(모자·두건·머리카락)
@@ -471,6 +496,19 @@ function drawPerson(ctx, f, moving, look, pose, lit) {
       ctx.moveTo(hx - 11.2, hy - 2.6); ctx.quadraticCurveTo(hx, hy - 0.2, hx + 11.2, hy - 2.6);
       ctx.stroke();
       spEllipse(ctx, hx, hy - 12.4, 1.3, 1, look.hatDark);
+      break;
+    case 'topknot':
+      // 상투(모루): 흰 머리를 정수리에 틀어 올리고 놋 동곳을 꽂았다. 이마에 검은 망건.
+      spInk(ctx, look.hair, () => { ctx.arc(hx, hy - 0.8, 6.9, Math.PI, TAU); ctx.closePath(); }, 1);
+      spInk(ctx, look.hair, () => { ctx.ellipse(hx - 0.4, hy - 9.4, 2.8, 2.4, 0, 0, TAU); }, 1);
+      ctx.strokeStyle = '#d8b060';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(hx - 3.8, hy - 9.8); ctx.lineTo(hx + 3, hy - 9);
+      ctx.stroke();
+      spInk(ctx, H, () => { ctx.roundRect(hx - 6.9, hy - 4.6, 13.8, 2.6, 1); }, 0.9);
+      ctx.fillStyle = look.hatDark;
+      ctx.fillRect(hx - 6, hy - 4, 12, 0.7);
       break;
     case 'pigtail':
       spInk(ctx, look.hair, () => { ctx.arc(hx, hy - 0.8, 7, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(hx + 2, hy - 4, hx - 2, hy - 3.2); ctx.quadraticCurveTo(hx - 5, hy - 3, hx - 7, hy - 0.8); ctx.closePath(); }, 1.1);
@@ -548,6 +586,29 @@ function drawPerson(ctx, f, moving, look, pose, lit) {
     ctx.stroke();
     spInk(ctx, look.beard, () => { ctx.ellipse(hx - 1.5, hy + 3.4, 2.7, 1.3, 0.25, 0, TAU); }, 0.8);
     spInk(ctx, look.beard, () => { ctx.ellipse(hx + 2.3, hy + 3.4, 2.7, 1.3, -0.25, 0, TAU); }, 0.8);
+  } else if (look.beardStyle === 'long') {
+    // 가슴까지 늘어진 흰 수염(끝이 뾰족), 처진 콧수염, 흰 눈썹(늙은 대장장이)
+    spInk(ctx, look.beard, () => {
+      ctx.moveTo(hx - 4.6, hy + 2.4);
+      ctx.quadraticCurveTo(hx - 4.4, hy + 9, hx + 0.6, hy + 14.6);
+      ctx.quadraticCurveTo(hx + 5, hy + 9, hx + 5.2, hy + 2.4);
+      ctx.quadraticCurveTo(hx + 0.3, hy + 5, hx - 4.6, hy + 2.4);
+      ctx.closePath();
+    }, 1);
+    ctx.strokeStyle = 'rgba(140,130,120,0.55)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(hx - 1.6, hy + 6); ctx.lineTo(hx - 0.4, hy + 11);
+    ctx.moveTo(hx + 1.8, hy + 6); ctx.lineTo(hx + 1.2, hy + 10.6);
+    ctx.stroke();
+    spInk(ctx, look.beard, () => { ctx.moveTo(hx - 4.4, hy + 4.4); ctx.quadraticCurveTo(hx - 2, hy + 2, hx + 0.3, hy + 3); ctx.quadraticCurveTo(hx + 2.6, hy + 2, hx + 5, hy + 4.4); ctx.quadraticCurveTo(hx + 0.3, hy + 4, hx - 4.4, hy + 4.4); ctx.closePath(); }, 0.8);
+    ctx.strokeStyle = look.hair;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx - 3.8, hy - 1.6); ctx.lineTo(hx - 0.6, hy - 1.2);
+    ctx.moveTo(hx + 1.2, hy - 1.2); ctx.lineTo(hx + 4.4, hy - 1.6);
+    ctx.stroke();
   } else if (cheer || pose === 'crouch') {
     // 웃는 입(환호) 또는 부르는 입(구조 신호)
     spEllipse(ctx, hx + 0.4, hy + 3.4, 1.2, cheer ? 1 : 0.8, '#7a2e2e');

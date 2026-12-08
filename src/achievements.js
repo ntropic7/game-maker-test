@@ -22,7 +22,8 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'pioS', name: '피오 S', line: '피오로 S 랭크', reward: { title: '빛탄 명사수' }, check: s => s.character === 'pio' && rankAtLeast(s, 'S') },
   { id: 'daolS', name: '다올 S', line: '다올로 S 랭크', reward: { title: '장판 술사' }, check: s => s.character === 'daol' && rankAtLeast(s, 'S') },
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크', reward: { title: '명장' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
-  { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루에서 새벽 맞이하기', reward: { title: '뱃길 안내자' }, check: s => s.result === 'dawn' && s.night === 'ferry' },
+  // v0.21 안개 나루 보류(save.NIGHT_HOLD): 목록에서 숨긴다(hidden). 판정·저장된 달성 기록은 그대로 둔다(보류를 풀면 hidden만 지운다)
+  { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루에서 새벽 맞이하기', reward: { title: '뱃길 안내자' }, hidden: true, check: s => s.result === 'dawn' && s.night === 'ferry' },
   { id: 'deepDawn', name: '깊은 밤의 새벽', line: '깊은 밤에서 새벽 맞이하기', reward: { title: '밤을 걷는 이' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '셋이서 한 마음', line: '세 캐릭터 모두로 새벽 맞이하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '마을을 밝히다', line: '주민 누적 500명 구하기', reward: { title: '마을의 빛' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
@@ -71,8 +72,8 @@ export function unlockedStartGifts(profile) {
   return START_GIFT_ITEMS.filter(id => ACHIEVEMENTS.some(item => item.reward.gift === id && got[item.id]));
 }
 
-// 화면용 목록: [{ id, name, line, done, reward, progress: [now, goal] | null }]
+// 화면용 목록: [{ id, name, line, done, reward, progress: [now, goal] | null }]. v0.21: 숨긴 과제(hidden)는 빠진다.
 export function achievementList(profile) {
   const got = profile.achievements || {};
-  return ACHIEVEMENTS.map(item => ({ id: item.id, name: item.name, line: item.line, done: Boolean(got[item.id]), reward: item.reward, progress: item.progress ? item.progress(profile) : null }));
+  return ACHIEVEMENTS.filter(item => !item.hidden).map(item => ({ id: item.id, name: item.name, line: item.line, done: Boolean(got[item.id]), reward: item.reward, progress: item.progress ? item.progress(profile) : null }));
 }

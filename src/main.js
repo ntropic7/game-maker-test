@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planNight, planRun, isDeepUnlocked, startGiftFor, unlockedStartGifts } from './save.js';
 import { WORLD } from './core/config.js';
+import { metaFor, buyTraining, unsealWeapon } from './growth.js';
 
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
@@ -30,11 +31,20 @@ const store = {
 };
 
 let profile = loadProfile(store);
+// v0.21 판 밖 성장 결과 { ok, profile, cost }를 받아 프로필을 바꾸고 저장한다(성공한 것만). 모양이 다른 반환(새 프로필만)도 받는다
+function commitGrowth(result) {
+  const res = result && typeof result === 'object' && 'ok' in result ? result : { ok: Boolean(result), profile: result || null, cost: null };
+  if (res.ok && res.profile) {
+    profile = res.profile;
+    saveProfile(store, profile);
+  }
+  return res;
+}
 const audio = createAudio();
 const renderer = createRenderer(canvas);
 const input = createInput(canvas);
 let state = null;
-let scene = 'title'; // title | night | result
+let scene = 'title'; // title | village | night | result
 let paused = false;
 let accumulator = 0;
 let lastFrame = null; // 첫 프레임에서 정한다(번들 해석 시간만큼 시계가 어긋나지 않게)
@@ -71,7 +81,27 @@ const ui = createUI(root, {
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
   // v0.20 결과 화면 소리: UI가 랭크 도장이 닿을 때 { type: 'rankReveal', grade, delay? }, 새 도전 과제 알림 때 { type: 'achievementUnlocked', count }
-  playCue: event => playCue(audio, event, state),
+  // v0.21 마을: 훈련 { type: 'train', id, level } · 해방 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
+  playCue: event => {
+    playCue(audio, event, state);
+    haptic(event);
+  },
+  // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사기·풀기는 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
+  onTrain: id => commitGrowth(buyTraining(profile, id)),
+  onUnseal: (char, id) => commitGrowth(unsealWeapon(profile, char, id)),
+  // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
+  onSeen: key => {
+    const meta = profile.meta && typeof profile.meta === 'object' ? profile.meta : {};
+    profile.meta = { ...meta, seen: { ...(meta.seen || {}), [key]: true } };
+    saveProfile(store, profile);
+  },
+  // 마을 화면이 열리고 닫힐 때(마을 테마 음악, 마을 동안은 캔버스 렌더를 쉰다)
+  // 소리 팀 setScene: 마을 테마는 들어갈 때 디코딩하고 나가면 버퍼를 놓는다(못 받으면 정비곡).
+  onVillage: open => {
+    if (scene === 'night') return;
+    scene = open ? 'village' : 'title';
+    audio.setScene(open ? 'village' : 'title');
+  },
   // v0.19 다시 뽑기(판마다 2번). rerollCards는 cardsOffered 대신 rerolled만 내므로 카드를 직접 다시 띄운다.
   reroll: () => {
     if (!state || state.phase !== 'cards' || paused) return;
@@ -202,7 +232,9 @@ function startRun(overrides = {}) {
     saveProfile(store, profile);
   }
   resultShownAt = 0;
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs });
+  // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
+  const meta = metaFor(profile, charId);
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;
@@ -212,6 +244,7 @@ function startRun(overrides = {}) {
   ui.clearScreen();
   ui.hideCards();
   ui.showHud(true);
+  ui.setRunSeals(meta.found); // v0.21 가방의 봉인 무기 줄(찾음 · 못 찾음, 못 찾은 전설은 그림자)
   input.setEnabled(true);
   renderer.setMode('night', state);
   audio.music(SCENE_MUSIC.night);
@@ -269,7 +302,7 @@ function endRun() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20] });
+const HAPTIC = Object.freeze({ playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
@@ -343,12 +376,15 @@ function frame(now) {
   // v0.19 렌더 보간: 계산 걸음 사이(남은 누적/STEP)만큼 이전 위치 쪽으로 옮겨 그린다(90·120Hz 화면에서 덜컥거림 제거)
   const interpOn = scene === 'night' && state && !paused;
   if (interpOn) applyInterpolation(state, accumulator / STEP);
-  renderer.render(scene === 'night' || scene === 'result' ? state : null, paused ? 0 : dt, {
-    stick: scene === 'night' ? input.stick : null,
-    villageLit: profile.windows,
-    nightWindows: profile.ferryWindows || 0,
-    villagers: villageVillagers(),
-  });
+  // v0.21 마을 화면은 불투명하게 화면을 덮고 자기 그림(마을 그림 칸)을 그리므로, 그동안 큰 캔버스는 쉰다(저사양 폰 배터리·열)
+  if (scene !== 'village') {
+    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused ? 0 : dt, {
+      stick: scene === 'night' ? input.stick : null,
+      villageLit: profile.windows,
+      nightWindows: profile.ferryWindows || 0,
+      villagers: villageVillagers(),
+    });
+  }
   if (interpOn) restoreInterpolation();
   const renderMs = performance.now() - renderStart;
   fps.renderMs = fps.renderMs * 0.95 + renderMs * 0.05;
@@ -389,6 +425,8 @@ globalThis.__afterlight = {
   start: (options = {}) => startRun(options),
   plan: (night = null) => planRun(profile, night),
   title: () => showTitle(),
+  // v0.21 테스트·화면 검토용: 마을 화면을 바로 연다(시작 화면의 "마을" 단추와 같은 길)
+  village: () => { showTitle(); ui.showVillage(profile); return ui.villageOpen(); },
   pause: value => pause(value),
   setInput: vector => input.setOverride(vector),
   card: index => { const card = state?.cards.offer?.[index]; if (card) pickCard(card.id); return card?.id || null; },

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { chooseCard, runSummary, hudSnapshot } from '../../src/core/sim.js';
 import { THREAD, HEAT, PLAYER, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAVER } from '../../src/core/config.js';
+import { ITEM_BY_ID } from '../../src/core/items.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { startNight, stepNight, drainEvents } from '../../src/core/sim.js';
 import { hurtPlayer } from '../../src/core/player.js';
@@ -695,6 +696,6 @@ test('v0.18 카드: 무기 카드는 그 캐릭터에게만 나오고 3단계까
   }
   assert.ok(line3, '반딧불 3단계 카드');
   assert.equal(line3.level, 3);
-  assert.equal(line3.max, 3);
+  assert.equal(line3.max, ITEM_BY_ID.firefly.max); // v0.21(Core-W): 무기는 5단계까지
   assert.match(line3.line, /4마리/);
 });

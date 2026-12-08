@@ -49,6 +49,8 @@ export function paramValueAt(param, t, upto = param.events.length) {
 export const FAKE_DURATIONS = [
   [/orchard-/, (60 / 120) * 64],
   [/ferry-/, (60 / 80) * 40],
+  [/village-theme/, (60 / 60) * 48],
+  [/act2-sting/, 3.2], [/act3-sting/, 3.0], [/seal-sting/, 2.4],
   [/rank-s/, 2.8], [/rank-a/, 2.0], [/rank-b/, 1.6], [/rank-c/, 1.4], [/rank-d/, 1.8],
   [/mission-sting/, 1.8],
   [/achievement-sting/, 1.4],
@@ -70,8 +72,9 @@ export const FAKE_DURATIONS = [
 
 // 잠금 해제 뒤 디코딩되는 음원 이름 전체(정렬). v0.19: 과수원 층 4개·중간 보스 곡·징글 7개가 더해졌다.
 // v0.20: 결과 화면 징글(랭크 5·도전 과제)·구조 목표 징글이 더해졌고, 나루 층(ferry*)은 나루 밤이 될 때만 디코딩한다.
-export const ALL_DECODED = ['achievement', 'alarm', 'battle', 'chest', 'chestGold', 'dawn', 'evolve', 'festival', 'gold', 'horn', 'levelup', 'midboss', 'midbossSting',
-  'mission', 'rankA', 'rankB', 'rankC', 'rankD', 'rankS', 'rescue', 'rest', 'stageBase', 'stageMelody', 'stageRhythm', 'stageTension'].sort();
+// v0.21: 막 전환 징 2·봉인 징글이 더해졌다. 막 층(stageAct*)은 2막이 될 때, 마을 테마(village)는 마을 화면에서만 디코딩한다.
+export const ALL_DECODED = ['achievement', 'act2', 'act3', 'alarm', 'battle', 'chest', 'chestGold', 'dawn', 'evolve', 'festival', 'gold', 'horn', 'levelup', 'midboss', 'midbossSting',
+  'mission', 'rankA', 'rankB', 'rankC', 'rankD', 'rankS', 'rescue', 'rest', 'seal', 'stageBase', 'stageMelody', 'stageRhythm', 'stageTension'].sort();
 
 class FakeNode {
   constructor(ctx) { this.ctx = ctx; this.outputs = []; }

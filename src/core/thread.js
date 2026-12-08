@@ -6,14 +6,16 @@
 // v0.19 다올(weaver): 옛 강화 카드 5장을 시작 무기 둘의 단계로 합쳤다. 빛실(silk) = 실 수명·화상, 불 장판(blaze) = 장판 시간·피해·수.
 // 진화: 별 감기(silk, 장판 안에서 한 번 더 감으면 별 폭발) · 불바다(blaze, 꺼지는 장판이 불 웅덩이를 흩뿌림) · 눈보라·천둥 장판(weapons.js).
 // 옛 실험 thread(피오)는 옛 카드(threadLong·threadSharp·변신 카드)를 그대로 쓴다. 장비 배율(items.gearMult)은 둘 다 받는다.
+// v0.21(Core-W): 무기 5단계(빛실 4·5단계 굵은 실, 얼음 장판 5단계 서리) + 전설 달무리(legend.js: 원을 닫으면 뜬다).
 import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE } from './config.js';
 import { clamp, dist2, pointInPolygon, polygonArea, polygonCentroid } from './math.js';
 import { addLight, openGoldWindows, emit, newId, showRuleTip, lineMax, lighthouseRecharge, addOverdrive } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
-import { gearMult, isEvolved, itemLevel } from './items.js';
+import { gearMult, isEvolved, itemLevel, metaMult, metaAdd } from './items.js';
 import { settle } from './terrain.js';
+import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 
 const threadQuery = [];
 
@@ -75,8 +77,9 @@ export function setupThread(state) {
 // v0.19 다올: 빛실(silk) 2단계부터 단계마다 +1.5초(옛 긴 빛실 카드와 같은 몫, 옛 카드가 있으면 더한다)
 export function threadLife(state) {
   const owned = state.cards?.owned?.threadLong || 0;
-  return THREAD.lifetime + Math.min(THREAD.lifetimeVillagerMax, THREAD.lifetimePerVillager * state.line.length) + THREAD.lifetimePerLevel * owned
-    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state);
+  // v0.21 다올 특기 긴 실(daolThread): 빛실 시간에 곱한다(meta 없으면 1)
+  return (THREAD.lifetime + Math.min(THREAD.lifetimeVillagerMax, THREAD.lifetimePerVillager * state.line.length) + THREAD.lifetimePerLevel * owned
+    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread');
 }
 
 // 다올 빛실 단계 덤(1단계 = 0). 옛 실험 thread(피오)는 0
@@ -139,7 +142,10 @@ function updateTangle(state, dt) {
   const until = state.t + spec.hold;
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
-  const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area')) : spec.range;
+  // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) : 1;
+  state.thread.silkWidth = silkWidth;
+  const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
   const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * dt : 0;
   for (let i = points.length - 1; i >= 0; i -= 2) {
@@ -150,7 +156,7 @@ function updateTangle(state, dt) {
       const r = (enemy.kind === 'moth' && !weaver ? spec.range : range) + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, point.x, point.y) > r * r) continue;
       if (enemy.kind === 'moth') enemy.tangledUntil = until;
-      if (weaver && enemy.burnT !== state.t) {
+      if (weaver && enemy.burnT !== state.t && !haloHeld(state, enemy)) {
         enemy.burnT = state.t;
         enemy.burnUntil = state.t + 0.2;
         if (damageEnemy(state, enemy, burn, 'burn', 0, 0, 0)) weaverKill(state, 'trail');
@@ -197,13 +203,25 @@ function weaverFieldDps(state) {
   return WEAVER.fieldDps * (1 + power + villagers) * gearMult(state, 'damage');
 }
 function weaverFieldMax(state) {
-  return WEAVER.fieldMax + WEAVER.fieldCountPerLevel * (state.cards?.owned?.fieldCount || 0) + byLevel(DAOL_WEAPONS.blaze.countAdd, weaponLevel(state, 'blaze'));
+  // v0.21 다올 특기 장판 하나 더(daolExtra): 장판 최대 개수에 더한다
+  return WEAVER.fieldMax + WEAVER.fieldCountPerLevel * (state.cards?.owned?.fieldCount || 0) + byLevel(DAOL_WEAPONS.blaze.countAdd, weaponLevel(state, 'blaze')) + metaAdd(state, 'daolExtra');
+}
+
+// v0.21 다올 특기 넓은 장판(daolField): 장판(불·얼음·번개)을 닫은 원의 중심에서 그 배율만큼 넓힌다(닫는 순간 안쪽 판정은 원 그대로)
+function widenField(poly, cx, cy, scale) {
+  if (scale === 1) return poly;
+  return poly.map(point => ({ ...point, x: cx + (point.x - cx) * scale, y: cy + (point.y - cy) * scale }));
 }
 
 // 불타는 고리(장판)를 깐다: 빛실 불씨 고리 변신, 또는 다올의 기본 장판
 function placeField(state, { id, poly, cx, cy, r, baseKills = 0 }) {
   const thread = state.thread;
   const weaver = state.experiment === 'weaver';
+  if (weaver) {
+    const scale = metaMult(state, 'daolField');
+    poly = widenField(poly, cx, cy, scale);
+    r *= scale;
+  }
   const duration = weaver ? weaverFieldTime(state) : THREAD.ember.duration;
   const dps = weaver ? weaverFieldDps(state) : THREAD.ember.dps;
   const max = weaver ? weaverFieldMax(state) : THREAD.ember.max;
@@ -437,6 +455,8 @@ function closeLoop(state, poly, area) {
   }
   // 보스 감기: 고리가 보스를 감싸면 껍질과 상관없이 크게 아프다. 6초 안에 2번이면 껍질이 풀려 3초 기절.
   if (bossInside) bossWrap(state, damage);
+  // v0.21 전설 달무리(다올): 원을 닫으면(대기가 끝났으면) 그 원 위에 달무리가 떠 둘레 적을 끌어모은 뒤 내리친다(legend.js)
+  if (weaver) triggerMoonHalo(state, center.x, center.y, r);
   // 구출: 고리 안 길 잃은 주민은 줄에 붙는다.
   let rescued = 0;
   for (let i = state.lost.length - 1; i >= 0; i--) {
@@ -581,10 +601,12 @@ function updateThreadEffects(state, dt) {
       const thunderKills = thunderField(state, ring, inside, dt, bossIn);
       for (let k = 0; k < thunderKills; k++) fieldKill(state, ring);
     }
+    // v0.21 얼음 장판 5단계 서리: 장판에 들어온 적도 잠깐 언다(한 적은 frostGap초에 한 번, 이미 언 적은 그대로)
+    if (ring.ice && byLevel(DAOL_WEAPONS.iceField.frost, ring.ice)) frostField(state, ring, inside);
     for (const enemy of inside) {
       enemy.emberUntil = state.t + 0.15; // 안에 있는 동안 느려진다(enemies.js가 speedScale로 읽는다)
       if (ring.ice) enemy.iceSlowUntil = state.t + 0.15; // 얼음 장판은 더 느리게
-      if (damageEnemy(state, enemy, dps * dt, 'ember', 0, 0, 0)) {
+      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, dps * dt, 'ember', 0, 0, 0)) {
         state.stats.exp.loopKills += 1;
         if (state.experiment === 'weaver') state.stats.exp.fieldKills += 1;
         chargeFromKills(state, 1);
@@ -627,6 +649,31 @@ function updateThreadEffects(state, dt) {
   }
   if (thread.pools && thread.pools.length) updateEmberPools(state, dt);
   shatterFrozen(state); // v0.19 눈보라: 언 채 쓰러진 적에서 얼음 조각
+  updateMoonHalo(state, dt); // v0.21 전설 달무리: 끌어모으기 → 내리치기
+}
+
+// v0.21 얼음 장판 5단계 서리: 장판 안의 얼지 않은 적을 frostTime초(× 지속 장비) 얼린다. 깨짐(언 적 피해 배율)은 장판의 단계를 따른다.
+// 중간 보스는 midboss.js의 기절 상한을 따르므로 건드리지 않는다.
+function frostField(state, ring, inside) {
+  const spec = DAOL_WEAPONS.iceField;
+  const time = spec.frostTime * gearMult(state, 'duration');
+  const shatter = byLevel(spec.shatter, ring.ice);
+  let count = 0;
+  for (const enemy of inside) {
+    if (enemy.dead || enemy.practice || enemy.midboss || enemy.frozenUntil > state.t) continue;
+    if (enemy.frostAt !== undefined && state.t - enemy.frostAt < spec.frostGap) continue;
+    enemy.frostAt = state.t;
+    enemy.stun = Math.max(enemy.stun || 0, time);
+    enemy.frozenUntil = state.t + time;
+    enemy.shatter = shatter;
+    count++;
+  }
+  if (!count) return;
+  state.stats.exp.freezes = (state.stats.exp.freezes || 0) + count;
+  // 사건은 장판마다 0.5초에 한 번만(적이 하나씩 들어올 때마다 얼음 소리가 쏟아지지 않게)
+  if (ring.frostEventAt !== undefined && state.t - ring.frostEventAt < 0.5) return;
+  ring.frostEventAt = state.t;
+  emit(state, 'freeze', { x: Math.round(ring.cx), y: Math.round(ring.cy), count, evolved: false, frost: true });
 }
 
 // 장판 처치 셈(천둥·불 웅덩이처럼 장판에서 나온 피해로 쓰러뜨렸을 때): 장판으로 태운 처치와 같게 센다
@@ -651,7 +698,7 @@ function fieldGoesOut(state, ring) {
   if (state.experiment !== 'weaver' || ring.kind !== 'ember' || !isEvolved(state, 'blaze')) return;
   const thread = state.thread;
   const spec = WEAPON_EVOLVE.blaze;
-  const r = spec.poolRadius * gearMult(state, 'area');
+  const r = spec.poolRadius * gearMult(state, 'area') * metaMult(state, 'daolField'); // 다올 특기 넓은 장판은 불 웅덩이도 넓힌다
   const until = state.t + spec.poolTime * gearMult(state, 'duration');
   const spots = [];
   for (let i = 0; i < spec.pools; i++) {
@@ -692,7 +739,7 @@ function updateEmberPools(state, dt) {
       const reach = pool.r + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, pool.x, pool.y) > reach * reach) continue;
       enemy.emberUntil = state.t + 0.15;
-      if (damageEnemy(state, enemy, pool.dps * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
+      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
     }
     if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * WEAVER.fieldBossScale * dt, 'loop');
   }

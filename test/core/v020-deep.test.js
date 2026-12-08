@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
-import { spawnEnemy, spawnElite } from '../../src/core/enemies.js';
+import { spawnEnemy, spawnElite, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { spawnHeron } from '../../src/core/heron.js';
@@ -38,9 +38,10 @@ test('깊은 밤 옵션: createRun difficulty → state.difficulty · 첫 판은
 
 const DEEP_KEYS = ['enemyHp', 'mothHp', 'enemySpeed', 'mothRate', 'bossHp'];
 
-test('깊은 밤 배율 표: 체력 ×1.4 · 나방 체력 ×1.4 · 속도 ×1.08 · 나방 ×1.25 · 빛갉이 +1 · 보스 ×1.3 · 목표 +10 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 나방 체력·속도 ×1', () => {
+// v0.21(Core-R): 10분 판이라 구조 목표가 90으로 늘어 깊은 밤 더하기도 +10 → +15(설계 §3.4)
+test('깊은 밤 배율 표: 체력 ×1.4 · 나방 체력 ×1.4 · 속도 ×1.08 · 나방 ×1.25 · 빛갉이 +1 · 보스 ×1.3 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 나방 체력·속도 ×1', () => {
   const { byChar, ...base } = DEEP;
-  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1.25, gnawerExtra: 1, bossHp: 1.3, goalAdd: 10 });
+  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1.25, gnawerExtra: 1, bossHp: 1.3, goalAdd: 15 });
   // v0.20 PM: 도담은 깊은 밤에도 빛갉이를 더 보내지 않는다(나루 깊은 밤 도담 33% → 목표 안)
   assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { mothHp: 1, enemySpeed: 1, gnawerExtra: 0 } });
   assert.equal(RANK.deepBonus, 1.1);
@@ -68,8 +69,8 @@ test('깊은 밤 적: 보통 적 체력 ×1.4·걷는 속도 ×1.08(종류마다
     assert.ok(close(b.maxHp, ENEMIES[kind].hp * hpScale) && b.hp === b.maxHp, `${kind} 깊은 밤 체력 ${b.maxHp}`);
     assert.ok(close(b.speed, ENEMIES[kind].speed * DEEP.enemySpeed), `${kind} 속도 ${b.speed}`);
   }
-  deep.t = 185; // 나방 90초마다 +5 성장도 함께 곱한다(10 + 2×5 = 20)
-  assert.ok(close(spawnEnemy(deep, 'moth', 300, 300).maxHp, (ENEMIES.moth.hp + 2 * ENEMIES.moth.hpGrowthPer90s) * DEEP.mothHp));
+  deep.t = 185; // 나방 90초마다 성장(v0.21 +6)도 함께 곱한다(10 + 2×6 = 22). v0.21 진행표 체력 곡선(hpCurveScale)도 곱한다
+  assert.ok(close(spawnEnemy(deep, 'moth', 300, 300).maxHp, (ENEMIES.moth.hp + 2 * ENEMIES.moth.hpGrowthPer90s) * DEEP.mothHp * hpCurveScale(deep, 'moth')));
   // 도담 깊은 밤: 나방 체력·적 속도는 그대로, 다른 적 체력은 ×1.4
   const dodam = night({ difficulty: 'deep', experiment: 'builder' });
   clearWorld(dodam);
@@ -79,7 +80,7 @@ test('깊은 밤 적: 보통 적 체력 ×1.4·걷는 속도 ×1.08(종류마다
   assert.ok(close(biter.maxHp, ENEMIES.biter.hp * DEEP.enemyHp));
   assert.equal(spawnEnemy(deep, 'biter', 300, 300, { hp: 80, maxHp: 80 }).maxHp, 80, '직접 정한 체력(가르치기 꼬리물이 등)은 그대로');
   const elite = spawnElite(deep, 'moth');
-  assert.ok(close(elite.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth * DEEP.enemyHp), `우두머리 ${elite.maxHp}`);
+  assert.ok(close(elite.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth * DEEP.enemyHp * hpCurveScale(deep, 'moth')), `우두머리 ${elite.maxHp}`);
   assert.ok(close(elite.speed, ENEMIES.moth.speed * ELITE.speedMult * DEEP.enemySpeed));
   const eliteNormal = spawnElite(normal, 'moth');
   assert.equal(eliteNormal.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth);
@@ -108,7 +109,8 @@ test('깊은 밤 보스: 중간 보스 왕밤송이·장수풍뎅이·해오라�
     const scale = firstVisit ? 1 : (ferry.night.laterBossHp ?? TIMELINE.laterNightBossHp);
     assert.ok(close(ferry.boss.maxHp, HERON.hp * scale * DEEP.bossHp), `해오라기(첫 방문 ${firstVisit}) ${ferry.boss.maxHp}`);
   }
-  assert.ok(MIDBOSS.firstNightHp < 1, '(첫 판 완화는 첫 판에만: 깊은 밤은 첫 판이 될 수 없다)');
+  // v0.21(Core-R): 첫 판 중간 보스 체력 완화(firstNightHp)는 없앴다(첫 판도 1분 뒤로는 보통 판)
+  assert.equal(MIDBOSS.firstNightHp, undefined);
 });
 
 test('깊은 밤 나방 ×1.25(같은 시각·같은 밤) · 빛갉이 무리마다 +1 · 장면 시각은 보통과 같다', () => {
@@ -134,7 +136,8 @@ test('깊은 밤 나방 ×1.25(같은 시각·같은 밤) · 빛갉이 무리마
     state.player.fireCd = 1e9;
     state.lighthouse.hp = 1e6;
     const events = [];
-    run(state, 125, { x: 0, y: 0 }, e => events.push(e));
+    // v0.21: 빛갉이 무리는 1:50부터(옛 0:50) → 세 무리를 보려면 약 2:55까지
+    run(state, 175, { x: 0, y: 0 }, e => events.push(e));
     return all(events, 'gnawerGroup').map(g => g.count);
   };
   const normalCounts = counts('normal');
@@ -143,7 +146,8 @@ test('깊은 밤 나방 ×1.25(같은 시각·같은 밤) · 빛갉이 무리마
   assert.ok(STEP > 0);
 });
 
-test('구조 목표(rescueGoalFor, mission.missionGoal이 쓸 값): 과수원 50 · 나루 MISSION.ferryGoal · 깊은 밤 +10 · 첫 판 30(깊은 밤 없음)', () => {
+test('구조 목표(rescueGoalFor, mission.missionGoal이 쓸 값): 과수원 90 · 나루 MISSION.ferryGoal(50) · 깊은 밤 +15 · 첫 판 60(깊은 밤 없음)', () => {
+  assert.deepEqual([MISSION.goal, MISSION.firstNightGoal, MISSION.ferryGoal, DEEP.goalAdd], [90, 60, 50, 15], 'v0.21 10분 판 목표(설계 §3.4)');
   assert.equal(rescueGoalFor(night()), MISSION.goal);
   assert.equal(rescueGoalFor(night({ difficulty: 'deep' })), MISSION.goal + DEEP.goalAdd);
   assert.equal(rescueGoalFor(ferryNight()), MISSION.ferryGoal);

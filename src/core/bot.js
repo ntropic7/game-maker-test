@@ -2,12 +2,13 @@
 // 전략 매개변수: bankAt(몇 명 모이면 맡기나), lure(적을 끌고 갈 때까지 기다리나), useStones(보스를 돌등에 박게 하나),
 // weapons(false면 v0.18 무기 카드를 고르지 않는 대조군), noWeapons(['iceField', …] 그 무기만 고르지 않는 탐침).
 // 봇 결과는 완주 가능성과 균형의 근거일 뿐 재미의 증거가 아니다.
-import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER } from './config.js';
+import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS } from './config.js';
 import { dist2 } from './math.js';
 import { lineMax, goldThresholds } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
 import { routeTarget, sideOf, blocked } from './terrain.js';
 import { itemsOn, gearMult } from './items.js';
+import { fireTowerHud } from './legend.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -269,6 +270,8 @@ export function createBot(strategy = STRATEGIES.balanced) {
 // strategy.noWeapons = ['iceField', …]: 그 무기 카드만 맨 뒤(무기 하나를 빼고 재는 QA 탐침).
 // v0.19 아이템 카드(Core-A): ⓪ 진화(금빛 창 맨 앞) ⓪.5 위급한 한 번 카드(하트 2 이하면 주먹밥, 등대 불빛 40% 이하면 수리)
 // ①② 무기 ②.5 가진 무기의 진화 짝 장비(evoFor) ③ ITEM_ORDER ⑧ 그 밖의 한 번 카드. 모르는 id도 멈추지 않는다(③ 맨 앞 = 옛 규칙).
+// v0.21(Core-W) 무기 5단계·전설: ⓪.8 새 전설(새 무기보다 먼저, 확실히 세다) ①.5 전설 올리기 ②.7 무기 4·5단계(지금 3·4단계).
+// 진화가 5단계 + 짝 장비라서 4·5단계 올리기는 짝 장비(②.5) 뒤에 둔다(짝 장비를 먼저 모아 5단계에 바로 진화).
 const GOLD_CARD_KINDS = new Set(['evolve', 'goldGift', 'wick']);
 // (옛 카드의 상대 순서 갈래 빛 > 넓은 등대 > 매듭 > 메아리 > 꼬리 등불 > 긴 행렬 > 쉼은 그대로 두고 새 아이템을 끼운다)
 const ITEM_ORDER = ['gift:bread', 'gift:cannon', 'gift:lullaby', 'gift:song', 'split', 'cannon', 'wideLight', 'flint', 'oil', 'bigEmber', 'bottle', 'boots', 'knot', 'sturdy', 'echo', 'tailLantern', 'brave', 'coat', 'bell', 'whistle', 'longLine', 'rice', 'pouch', 'firework', 'repair', 'rest'];
@@ -281,7 +284,10 @@ function cardTier(state, card, strategy) {
   }
   if (card.weapon) {
     if (strategy && (strategy.weapons === false || (strategy.noWeapons && strategy.noWeapons.includes(card.id)))) return 9;
-    return (state.cards.owned[card.id] || 0) === 0 ? 1 : 2;
+    const owned = state.cards.owned[card.id] || 0;
+    if (card.legend) return owned === 0 ? 0.8 : 1.5;
+    if (owned === 0) return 1;
+    return owned >= 3 ? 2.7 : 2;
   }
   if (card.evoFor) return 2.5;
   return 3;
@@ -405,7 +411,59 @@ function botDanger(state, orbit = null, { mothRange = 46 } = {}) {
 }
 
 // ───────── v0.19 1탄 새 위협(QA가 나중에 다듬는 최소 회피) ─────────
-const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr']);
+// v0.21: 도깨비불 몸은 닿아도 아프지 않고(터짐 고리만 피한다), 왕거미는 아래 중간 보스 규칙으로 피한다.
+const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
+
+// v0.21 새 위협(Core-R, 좋은 봇이 다루는 최소 회피): 거미줄 판 피하기 · 도깨비불 예고 자리와 심지 고리 벗어나기
+// · 멧돼지 예고선·돌진 띠 비키기 · 왕거미 실 예고선 비키기와 부채 덩이가 떨어질 자리 피하기
+const BOT_WEB_MARGIN = 26;
+const BOT_WISP_MARGIN = 24;
+function botBeastDanger(state, side) {
+  const { player } = state;
+  let ax = 0;
+  let ay = 0;
+  const push = (cx, cy, reach, weight) => {
+    const dx = player.x - cx;
+    const dy = player.y - cy;
+    const d = Math.hypot(dx, dy);
+    if (d >= reach) return;
+    const w = ((reach - d) / reach) * weight + weight * 0.15;
+    if (d < 1e-3) { ax += side * w; return; }
+    ax += (dx / d) * w;
+    ay += (dy / d) * w;
+  };
+  for (const web of state.webs || []) push(web.x, web.y, web.r + BOT_WEB_MARGIN, 1.8);
+  for (const enemy of state.enemies) {
+    if (enemy.dead) continue;
+    if (enemy.kind === 'wisp') {
+      const r = (enemy.ringR || ENEMIES.wisp.ringR) + PLAYER.hurtRadius + BOT_WISP_MARGIN;
+      if (enemy.phase === 'blinkAim') push(enemy.tx, enemy.ty, r, 3.2);
+      else if (enemy.phase === 'fuse') push(enemy.x, enemy.y, r, 4);
+    } else if (enemy.kind === 'boar' && (enemy.phase === 'aim' || enemy.phase === 'charge')) {
+      const spec = ENEMIES.boar;
+      const dirX = Math.cos(enemy.angle);
+      const dirY = Math.sin(enemy.angle);
+      const left = enemy.phase === 'aim' ? spec.chargeTime : Math.max(0, spec.chargeTime - enemy.t);
+      const band = botBandPush(player, enemy.x, enemy.y, dirX, dirY, spec.chargeSpeed * left + 20, enemy.radius + PLAYER.hurtRadius + 16, 4, botBandSide(player, { dirX, dirY }, side));
+      if (band) { ax += band.x; ay += band.y; }
+    }
+  }
+  const mb = state.director && state.director.midboss;
+  if (mb && !mb.dead && mb.kind === 'queenSpider') {
+    const spec = MIDBOSS.queenSpider;
+    if (mb.state === 'pullAim') {
+      const dx = mb.tx - mb.x;
+      const dy = mb.ty - mb.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const band = botBandPush(player, mb.x, mb.y, dx / len, dy / len, len, spec.pullWidth + PLAYER.hurtRadius + 18, 4.5, botBandSide(player, { dirX: dx / len, dirY: dy / len }, side));
+      if (band) { ax += band.x; ay += band.y; }
+    } else if (mb.state === 'fanAim' || mb.state === 'fan') {
+      const r = (mb.phase2 ? spec.webR2 : spec.webR) + 10;
+      for (const spot of mb.targets || []) push(spot.x, spot.y, r, 2.2);
+    }
+  }
+  return { x: ax, y: ay };
+}
 
 // 가시(적 탄) 비키기 · 왕밤송이 몸(넓게)과 돌진 예고선 비키기
 function botNightDanger(state, side = 1) {
@@ -445,7 +503,8 @@ function botNightDanger(state, side = 1) {
       if (push) { ax += push.x; ay += push.y; }
     }
   }
-  return { x: ax, y: ay };
+  const beast = botBeastDanger(state, side);
+  return { x: ax + beast.x, y: ay + beast.y };
 }
 
 // 등대 지키기: 빛갉이가 붙어 갉는데 불빛이 80% 아래이거나, 셋 이상 붙었거나, 불빛이 절반 아래인데 등대 200 안으로 기어 오면
@@ -1027,7 +1086,8 @@ function grazeNaiveBot(state, base, memory) {
 //  둘레가 조용하면(가까운 적·위험 없음) 잠깐 멈춘다(builderStillPause). builder는 같은 종류 간격 안이면(고쳐 세우기가 되므로)
 //  먼저 비켜선 뒤 멈춘다(수명이 얼마 안 남은 설치물 곁이면 그대로 멈춰 고친다). builderNaive는 비켜서지 않고 그 자리에 멈춘다.
 const BUILD_LISTS = Object.freeze([['turret', 'turrets'], ['mine', 'mines'], ['totem', 'totems'], ['scarecrow', 'scarecrows']]);
-const BUILDER_BOT_STILL = Object.freeze({ safe: 60, holdMax: 1.1, rest: 0.6, danger: 0.25, repairBelow: 0.3 });
+// towerHold: 전설 불꽃 요새가 준비됐을 때 멈춰 있는 최대 시간(요새는 멈춘 지 1.5초에 선다, v0.21)
+const BUILDER_BOT_STILL = Object.freeze({ safe: 60, holdMax: 1.1, towerHold: 1.75, rest: 0.6, danger: 0.25, repairBelow: 0.3 });
 
 // 막힌 설치: 쿨다운이 0.25초 안으로 끝났는데(또는 멈춰 세울 설치물이 준비됐는데) 피오 자리가 같은 종류 설치물 간격 안이면
 // 막은 설치물에서 멀어지는 방향(가까울수록 세게)을 돌려준다. 막히지 않았으면 null. 수명이 repairBelow 아래로 남은 설치물은
@@ -1081,7 +1141,10 @@ function builderStillPause(state, memory, { aside = true } = {}) {
     memory.stillSince = null;
     return false;
   };
-  if (!builds || !builds.ready || !builds.ready.length) return end();
+  // v0.21 전설 불꽃 요새가 준비됐으면 세울 설치물이 없어도 멈춘다(요새는 멈춘 지 LEGEND.fireTower.still초에 선다)
+  const tower = fireTowerHud(state);
+  const towerWant = Boolean(tower && tower.ready);
+  if (!builds || ((!builds.ready || !builds.ready.length) && !towerWant)) return end();
   const { player } = state;
   // v0.20 나루: 배다리 위(설치물을 못 세우는 곳)에서는 멈추지 않는다(Core-N, builder.buildGround와 같은 판정)
   if (state.terrain && blocked(state, player.x, player.y, 'ground')) return end();
@@ -1098,7 +1161,7 @@ function builderStillPause(state, memory, { aside = true } = {}) {
     memory.stillSince = state.t;
     memory.stills = (memory.stills || 0) + 1;
   }
-  if (state.t - memory.stillSince > spec.holdMax) return end();
+  if (state.t - memory.stillSince > (towerWant ? spec.towerHold : spec.holdMax)) return end();
   memory.stillTime = (memory.stillTime || 0) + 1 / 60;
   return true;
 }

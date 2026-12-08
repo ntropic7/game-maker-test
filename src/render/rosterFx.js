@@ -31,6 +31,8 @@ export const RX_HERO_SCALE = 0.84;
 const RX_ICE_BODY = {
   moth: [21, 30, 34], biter: [12, 46, 28], lump: [30, 56, 62],
   gnawer: [11, 34, 24], burr: [14, 34, 32], apple: [15, 34, 34], worm: [7, 20, 14], owl: [30, 38, 36], kingBurr: [38, 86, 82],
+  // v0.21 새 적(nightBeasts 그림 기준): 밤거미·새끼 거미·도깨비불(떠 있어 몸이 높다)·멧돼지·왕거미
+  spider: [13, 38, 28], spiderling: [6, 18, 13], wisp: [40, 30, 42], boar: [18, 52, 36], queenSpider: [46, 124, 92],
 };
 function rxBodyScale(e) {
   return e.elite ? 1.6 : 1;

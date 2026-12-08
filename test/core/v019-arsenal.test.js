@@ -948,10 +948,11 @@ test('처치 원인(무기별 몫): 탄 from이 원인(빛탄 shot · 별 파편
   assert.deepEqual(Object.keys(WEAPON_KILL_CAUSES).sort(), weapons, '무기마다 처치 원인');
   const causes = Object.values(WEAPON_KILL_CAUSES).flat();
   assert.equal(new Set(causes).size, causes.length, '원인은 한 무기에만');
-  assert.deepEqual(weaponKills(state), { split: 2, firefly: 1, orbit: 0, meteor: 0 });
+  // v0.21(Core-W): 캐릭터 무기에 전설(은하수·불꽃 요새)이 더해져 0으로 함께 나온다
+  assert.deepEqual(weaponKills(state), { split: 2, firefly: 1, orbit: 0, meteor: 0, milkyway: 0 });
   const dodam = quiet('dodam');
   dodam.stats.byCause = { turret: 4, phoenix: 2, mine: 1, fire: 1, scarecrow: 3, hammer: 9 };
-  assert.deepEqual(weaponKills(dodam), { turret: 6, mine: 2, totem: 0, scarecrow: 3 });
+  assert.deepEqual(weaponKills(dodam), { turret: 6, mine: 2, totem: 0, scarecrow: 3, fireTower: 0 });
 });
 
 test('도담 봇(builder · builderNaive): 준비된 설치물이 있고 둘레가 조용하면 잠깐 멈춰 세운다 · 60초 동안 멈춰 세운 설치물이 여럿', () => {

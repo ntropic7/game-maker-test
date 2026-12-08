@@ -3,9 +3,12 @@
 import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
 import { ITEMS, EVOLUTIONS, ITEM_BY_ID } from './core/items.js';
 import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
+import { WEAPON_SEALS } from './core/config.js';
+import { GROWTH_COPY } from './core/growthCopy.js';
+import { shardsFor, metaTrainLevels } from './core/meta.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
-const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
+const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
 const EVENT_IDS = ['market', 'grandkids', 'fogBridge'];
 const NIGHT_IDS = ['orchard', 'ferry'];
 const NIGHT_NAME = { orchard: '불씨 과수원', ferry: '안개 나루' };
@@ -13,8 +16,9 @@ const NIGHT_NAME = { orchard: '불씨 과수원', ferry: '안개 나루' };
 export const UNLOCK = Object.freeze({ ferry: { goldNeed: 4, runsFallback: 4 } });
 const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent: null });
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
-export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle']);
-export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '재덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이' });
+// v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
+export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
+export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '재덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 const FOUND_ITEMS = ITEMS.filter(item => !item.instant).map(item => item.id);
 const FOUND_EVOLUTIONS = EVOLUTIONS.map(item => item.weapon);
 const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
@@ -54,7 +58,75 @@ export function defaultProfile() {
     startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, null])),
     title: null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
+    // v0.21 판 밖 성장(엽전·마을 식구·훈련·봉인 무기·건물)
+    meta: saveMetaNormalize(null, {}),
   };
+}
+
+// ── v0.21 판 밖 성장 저장(Core-M, 설계 §2.7: 가산 필드 profile.meta) ──
+// meta = { shards(엽전), earnedTotal, spentTotal, people(마을 식구), train: { 공통 heart … revive + 특기 pioRate … dodamExtra }, weapons: { pio: { found, open }, daol, dodam },
+//          buildings: { training, forge, tower }, seen: {} }
+// - 옛 저장(v0.20까지, meta 없음)은 엽전 0·훈련 0·봉인 무기 잠김으로 시작한다(새 체계를 처음부터 겪게). 마을 식구만 totalRescued로 잇는다.
+// - weapons: found = 봉인 상자를 등대에 맡긴(찾은) 무기, open = 대장간에서 푼 무기(푼 무기는 찾은 무기다). 봉인 표(WEAPON_SEALS) 순서로 둔다.
+// - buildings: 훈련장 = 한 판 뒤, 망루 = 새벽을 한 번 맞은 뒤(저장 플래그가 없어도 기록이 조건을 채웠으면 열린 것으로 본다: 옛 저장도
+//   판을 했으면 훈련장, 새벽을 봤으면 망루가 열려 있다). 대장간 = 판 안에서 대장장이 모루를 구해 맡긴 뒤(요약 moruRescued, PM 결정 D1)
+//   — 기록으로는 알 수 없어 저장 플래그만 본다. 봉인 발견(found)은 대장간이 닫혀 있어도 남는다.
+const SAVE_META_BUILDINGS = Object.freeze(['training', 'forge', 'tower']);
+function saveMetaNormalize(raw, profile) {
+  const num = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0);
+  const m = raw && typeof raw === 'object' ? raw : null;
+  const weapons = {};
+  for (const char of CHARACTER_IDS) {
+    const ids = WEAPON_SEALS[char].seals.map(seal => seal.id);
+    const listOf = value => (Array.isArray(value) ? value : []);
+    const open = listOf(m?.weapons?.[char]?.open);
+    const found = [...listOf(m?.weapons?.[char]?.found), ...open];
+    weapons[char] = { found: ids.filter(id => found.includes(id)), open: ids.filter(id => open.includes(id)) };
+  }
+  const buildings = {
+    training: Boolean(m?.buildings?.training) || num(profile?.runs) > 0,
+    forge: Boolean(m?.buildings?.forge),
+    tower: Boolean(m?.buildings?.tower) || num(profile?.clears) > 0,
+  };
+  const seen = m?.seen && typeof m.seen === 'object' ? Object.fromEntries(Object.keys(m.seen).slice(0, 40).map(key => [key, Boolean(m.seen[key])])) : {};
+  return {
+    shards: num(m?.shards),
+    earnedTotal: num(m?.earnedTotal),
+    spentTotal: num(m?.spentTotal),
+    people: m ? num(m.people) : num(profile?.totalRescued),
+    train: metaTrainLevels(m?.train),
+    weapons,
+    buildings,
+    seen,
+  };
+}
+
+// 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
+// 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
+// { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
+function saveGrowthRun(next, summary) {
+  const meta = next.meta;
+  const given = summary.shards;
+  const shards = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  const earned = Math.max(0, Math.floor(shards.total));
+  meta.shards += earned;
+  meta.earnedTotal += earned;
+  const people = Math.max(0, Math.floor(Number(summary.banked) || 0));
+  meta.people += people;
+  const char = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';
+  const ids = WEAPON_SEALS[char].seals.map(seal => seal.id);
+  const weapons = meta.weapons[char];
+  const newSeals = [];
+  for (const id of Array.isArray(summary.seals) ? summary.seals : []) {
+    if (ids.includes(id) && !weapons.found.includes(id) && !newSeals.includes(id)) newSeals.push(id);
+  }
+  weapons.found = ids.filter(id => weapons.found.includes(id) || newSeals.includes(id));
+  const before = { ...meta.buildings };
+  meta.buildings.training = true; // 한 판을 마쳤다
+  meta.buildings.forge = before.forge || Boolean(summary.moruRescued || summary.named?.includes('moru')); // 대장장이 모루를 맡긴 판
+  meta.buildings.tower = before.tower || summary.result === 'dawn' || next.clears > 0;
+  const opened = SAVE_META_BUILDINGS.filter(id => meta.buildings[id] && !before[id]);
+  return { shards: earned, parts: shards.parts.map(part => ({ ...part })), people, newSeals, opened, balance: meta.shards, peopleTotal: meta.people };
 }
 
 export function normalizeProfile(raw) {
@@ -106,12 +178,19 @@ export function normalizeProfile(raw) {
       const c = raw.characters?.[id] || {};
       return [id, { runs: num(c.runs), clears: num(c.clears), fastestDawn: c.fastestDawn == null ? null : num(c.fastestDawn, null), bestLevel: num(c.bestLevel), bestRank: RANK_ORDER.includes(c.bestRank) ? c.bestRank : null, bestScore: num(c.bestScore) }];
     })),
+    // v0.21 성장: 옛 저장은 마을 식구 = totalRescued, 나머지 0(saveMetaNormalize)
+    meta: saveMetaNormalize(raw.meta, raw),
   };
 }
 
-// 열림 판정(저장된 플래그가 없어도 조건을 채웠으면 열린 것으로 본다).
+// v0.21 안개 나루 보류(설계 §0): 1탄 합격 뒤 다른 규칙으로 다시 만든다. 그동안 나루는 열리지 않는다(시작 화면 "준비 중"은 UI가 이 표를 읽는다).
+// 나루 열림 조건·판 계획 코드는 남겨 둔다(보류를 풀면 그대로 쓴다). 남겨 둔 나루 흐름을 검사하는 테스트만 잠시 false로 바꾼다(그래서 얼리지 않는다).
+export const NIGHT_HOLD = { ferry: true };
+
+// 열림 판정(저장된 플래그가 없어도 조건을 채웠으면 열린 것으로 본다). 보류 중인 밤(NIGHT_HOLD)은 언제나 잠김.
 export function isUnlocked(profile, night) {
   if (night === 'orchard') return true;
+  if (NIGHT_HOLD[night]) return false;
   if (night !== 'ferry' || !profile.tutorialDone) return false;
   if (profile.unlocked?.ferry) return true;
   if ((profile.nights?.orchard?.clears || 0) > 0) return true; // v0.20: 1탄 새벽 1번이면 2탄이 열린다
@@ -192,8 +271,8 @@ export const windowsLit = totalRescued => Math.min(16, Math.floor(Math.min(40, t
 export const windowsForRun = banked => (banked > 0 ? Math.min(6, Math.ceil(banked / 4)) : 0);
 export const WINDOW_TOTAL = 16;
 
-const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', rang: '악사 랑', nuri: '누리', neoul: '뱃사공 너울' };
-const NAMED_SHORT = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울' };
+const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', rang: '악사 랑', nuri: '누리', neoul: '뱃사공 너울', moru: GROWTH_COPY.moru.name };
+const NAMED_SHORT = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울', moru: '모루' };
 // 결과 화면 얼굴 카드: 그 밤에서 기다리는 사람과 한마디
 const FACE_LINES = {
   unlock: { named: 'neoul', line: '배다리 묶어 놨다. 건너와.' },
@@ -305,6 +384,8 @@ export function applyRun(profile, summary) {
     events: Math.min(DESTINATION.eventsNeed, codex.eventsSeen),
     open: codex.goldLit >= DESTINATION.goldNeed && codex.eventsSeen >= DESTINATION.eventsNeed,
   };
+  // v0.21 보류 중인 목적지(안개 나루)는 "곧 떠날 수 있어요"로 안내하지 않는다(hold 표시, 다음 목표 줄도 다른 것을 고른다)
+  if (NIGHT_HOLD[DESTINATION.id]) Object.assign(destination, { open: false, hold: true });
   const scene = sceneLine(summary);
   const nextLine = nextGoal(next, codex, destination);
   // 실험 판은 그 실험의 핵심 동작으로 힌트를 준다(나방은 사격으로 안 잡힌다)
@@ -332,7 +413,8 @@ export function applyRun(profile, summary) {
   next.history[next.history.length - 1].night = night;
   const ferryBefore = isUnlocked(profile, 'ferry');
   const ferryAfter = isUnlocked(next, 'ferry');
-  next.unlocked.ferry = ferryAfter;
+  // v0.21 보류 중에도 이미 저장된 열림 기록은 지우지 않는다(보류를 풀면 그대로 열린다)
+  next.unlocked.ferry = ferryAfter || next.unlocked.ferry;
   const unlockedNow = !ferryBefore && ferryAfter ? { id: 'ferry', name: NIGHT_NAME.ferry } : null;
   const faceCard = pickFaceCard(next, night, unlockedNow, summary.result);
   const otherNight = otherNightTile(next, faceCard.night);
@@ -353,8 +435,12 @@ export function applyRun(profile, summary) {
     }
   }
   const achievementsNew = recordAchievements(next, summary);
-  const achievements = { newly: achievementsNew, done: Object.keys(next.achievements).length, total: achievementList(next).length, gifts: unlockedStartGifts(next) };
-  return { profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements };
+  // v0.21: 목록에서 숨긴 과제(보류 중인 나루)는 done·total 모두에서 뺀다(옛 저장에 달성 기록이 있어도 done이 total을 넘지 않게)
+  const listed = achievementList(next);
+  const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
+  // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
+  const growth = saveGrowthRun(next, summary);
+  return { profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
 }
 
 // v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.

@@ -74,9 +74,10 @@ test('목표를 이미 채웠으면 누리를 데려오는 맡기기에서 바�
 test('랭크: 항목 6개(합 100점) → 등급. 새벽을 못 맞으면 B가 상한, 등대가 꺼지면 등대 0점', () => {
   const state = night();
   state.stats.banked = RANK.rescueFull;
-  state.stats.golds = 3;
+  // v0.21(Core-R): 10분 판 랭크 수치(금빛 1번 2.5점·레벨 14부터)에 맞춰 "흠 없는 판"을 만든다(옛 금빛 3번·레벨 15)
+  state.stats.golds = Math.ceil(15 / RANK.goldEach);
   state.stats.heartsLost = 0;
-  state.level = 15;
+  state.level = RANK.levelFrom + 10;
   state.stats.evolutions = [{ id: 'orbit' }, { id: 'meteor' }];
   state.result = 'dawn';
   const perfect = computeRank(state);

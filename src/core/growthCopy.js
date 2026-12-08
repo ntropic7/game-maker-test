@@ -274,4 +274,16 @@ export const GROWTH_COPY = Object.freeze({
   reviveBy: Object.freeze({ pio: '아직 안 끝났어!', daol: '후후, 아직이야.', dodam: '아직 멀었다.' }),
   reviveFlash: '오뚝이!',
   reviveAria: '일어서기 {n}번 남음',
+  // ── UI 팀이 더한 화면 글(v0.21 시작·마을 망루). 작가 키에 없는 것만 둔다. 작가가 다듬는다 ──
+  ui: Object.freeze({
+    soon: '준비 중', // 시작 화면 2탄 칸(보류)
+    leave: '나가기', // 마을 화면 아래 단추
+    locked: '잠김', // 잠긴 건물 탭 읽기 도우미
+    canBuy: '새로 할 수 있는 것 {n}개', // 점이 붙은 곳(건물 탭 · 훈련 묶음 · 대장간 캐릭터 · 결과 마을로) 읽기 도우미
+    tower: Object.freeze({ deep: '깊은 밤', deepLine: '적이 세지고 구조 목표가 높아져.', records: '기록', far: '가장 멀리', rank: '최고 랭크', dawn: '새벽', none: '아직', achv: '도전 과제' }),
+    // 봉인 무기(대장간에서 아직 안 풂): 가방 · 캐릭터 정보 · 대장간. 찾았으면 sealedFound, 못 찾았으면 작가 forge.where 한 줄
+    sealed: '봉인', // 읽기 도우미("회전 등불, 봉인, 찾음")
+    sealedFound: '대장간에서 풀면 판에 나와.',
+    secret: '???', // 못 찾은 전설 무기 이름(그림자, 도감의 못 본 진화와 같은 표시)
+  }),
 });

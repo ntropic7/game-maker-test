@@ -1,12 +1,14 @@
 // v0.19 무기(캐릭터 안의 다양화). 피오(탄막): 반딧불(유도탄) · 회전 등불 · 별똥 + 진화(도깨비 반딧불 · 해무리 · 유성우).
 // 다올(장판): 얼음 장판 · 번개 장판은 thread.js 장판이 부른다 + 진화(눈보라 얼음 조각 · 천둥 장판).
-// 무기 단계는 state.cards.owned[id](0 = 없음, 1~3), 진화는 state.cards.evolved[id](items.isEvolved). 장비 배율은 items.gearMult.
+// 무기 단계는 state.cards.owned[id](0 = 없음, v0.21부터 1~5), 진화는 state.cards.evolved[id](items.isEvolved). 장비 배율은 items.gearMult.
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
+// v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
 import { PIO_WEAPONS, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_KILL_CAUSES } from './config.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, isEvolved, itemChar, ITEMS } from './items.js';
+import { gearMult, isEvolved, itemChar, ITEMS, metaMult, metaAdd } from './items.js';
+import { updateMilkyway, haloHeld } from './legend.js';
 
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
@@ -49,6 +51,8 @@ export function updatePioWeapons(state, dt) {
   else if (state.orbiters && state.orbiters.length && !orbit) state.orbiters.length = 0;
   if (state.weaponFx && state.weaponFx.haloBurn && state.weaponFx.haloBurn.length) burnHalo(state, dt);
   if (meteor || state.meteors.length) updateMeteors(state, dt, meteor);
+  // v0.21 전설 은하수: 단계가 없으면 그림 상태를 비우기만 한다(모든 캐릭터 판에서 틱마다 불려 state.legend를 늘 채운다)
+  updateMilkyway(state, dt);
 }
 
 // 가까운 적 count마리(연습 무리 제외)
@@ -72,14 +76,14 @@ function launchFireflies(state, dt, level) {
   if (fx.fireflyCd > 0) return;
   const { player } = state;
   const evolved = isEvolved(state, 'firefly');
-  // 도깨비 반딧불(진화): 마리 +2
-  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0);
-  const targets = nearestTargets(state, player.x, player.y, spec.seek, count);
+  // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
+  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (metaAdd(state, 'pioExtra') >= 2 ? 1 : 0);
+  const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
   if (!targets.length) {
     fx.fireflyCd = 0.3;
     return;
   }
-  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown');
+  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
   const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
   const pierce = byLevel(spec.pierce, level);
   const life = spec.life * gearMult(state, 'duration');
@@ -99,7 +103,7 @@ function steerFireflies(state, dt) {
   const spec = PIO_WEAPONS.firefly;
   for (const shot of state.shots) {
     if (!shot.homing) continue;
-    if (!shot.target || shot.target.dead) shot.target = nearestTargets(state, shot.x, shot.y, spec.seek, 1)[0] || null;
+    if (!shot.target || shot.target.dead) shot.target = nearestTargets(state, shot.x, shot.y, spec.seek * metaMult(state, 'pioRange'), 1)[0] || null;
     const target = shot.target;
     if (!target) continue;
     const want = Math.atan2(target.y - shot.y, target.x - shot.x);
@@ -155,6 +159,8 @@ function spinOrbit(state, dt, level) {
   }
   const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
   const knock = byLevel(spec.knock, level);
+  // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
+  const hitR = byLevel(spec.hitR, level);
   if (!state.orbiters) state.orbiters = [];
   const orbs = state.orbiters;
   if (orbs.length > count) orbs.length = count;
@@ -167,13 +173,14 @@ function spinOrbit(state, dt, level) {
       orbs[i].x = x;
       orbs[i].y = y;
       orbs[i].a = a;
+      orbs[i].r = hitR;
     } else {
-      orbs.push({ x, y, a });
+      orbs.push({ x, y, a, r: hitR });
     }
     if (state.phase !== 'playing') continue;
-    for (const enemy of state.grid.query(x, y, spec.hitR + 24, weaponQuery)) {
+    for (const enemy of state.grid.query(x, y, hitR + 24, weaponQuery)) {
       if (enemy.dead || enemy.practice) continue;
-      const reach = spec.hitR + enemy.radius;
+      const reach = hitR + enemy.radius;
       const d2 = dist2(enemy.x, enemy.y, x, y);
       if (d2 > reach * reach) continue;
       if (evolved) igniteHalo(state, fx, enemy);
@@ -186,7 +193,7 @@ function spinOrbit(state, dt, level) {
       emit(state, 'orbitHit', { x: enemy.x, y: enemy.y });
     }
     const boss = state.boss;
-    if (bossHittable(boss) && state.t - fx.orbitBossAt >= spec.perEnemyCd && dist2(boss.x, boss.y - 30, x, y) < (spec.hitR + boss.radius) ** 2) {
+    if (bossHittable(boss) && state.t - fx.orbitBossAt >= spec.perEnemyCd && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
       fx.orbitBossAt = state.t;
       damageBoss(state, damage, 'shot');
     }
@@ -248,7 +255,7 @@ function updateMeteors(state, dt, level) {
     fx.meteorCd = evolved ? evo.every : spec.retry;
     return;
   }
-  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown');
+  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
   const count = evolved ? 1 : byLevel(spec.count, level);
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
@@ -369,7 +376,8 @@ export function zapField(state, ring, inside, dt) {
   ring.zapCd = (ring.zapCd ?? 0.3) - dt;
   if (ring.zapCd > 0) return;
   ring.zapCd = byLevel(spec.interval, level) * gearMult(state, 'cooldown');
-  const alive = inside.filter(enemy => !enemy.dead && !enemy.practice);
+  // v0.21 달무리에 붙잡힌 적은 내리치기 전까지 건너뛴다(legend.haloHeld)
+  const alive = inside.filter(enemy => !enemy.dead && !enemy.practice && !haloHeld(state, enemy));
   if (!alive.length) return;
   const strikes = byLevel(spec.strikes, level);
   const chain = byLevel(spec.chain, level);
@@ -387,7 +395,7 @@ export function zapField(state, ring, inside, dt) {
       let next = null;
       let best = chainRange * chainRange;
       for (const enemy of state.grid.query(from.x, from.y, chainRange, weaponQuery)) {
-        if (enemy.dead || enemy.practice || hit.has(enemy)) continue;
+        if (enemy.dead || enemy.practice || hit.has(enemy) || haloHeld(state, enemy)) continue;
         const d2 = dist2(enemy.x, enemy.y, from.x, from.y);
         if (d2 < best) {
           best = d2;
@@ -417,7 +425,7 @@ export function thunderField(state, ring, inside, dt, bossInside = false) {
   let hits = 0;
   let kills = 0;
   for (const enemy of inside) {
-    if (enemy.dead || enemy.practice) continue;
+    if (enemy.dead || enemy.practice || haloHeld(state, enemy)) continue;
     hits++;
     if (damageEnemy(state, enemy, damage, 'thunder', 0, 0, 0)) kills++;
   }

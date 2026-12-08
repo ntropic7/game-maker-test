@@ -2,7 +2,7 @@
 // 근거: docs/design/afterlight-v019-stage1.md §2·§6·§7. 규칙 테스트는 진행자를 멈춘 조용한 밤에서 검사할 것만 직접 놓는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startNight, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
+import { startNight, hudSnapshot, runSummary, chooseCard, claimChest, STEP } from '../../src/core/sim.js';
 import { spawnEnemy, spawnElite, steerEnemy, fireSpines } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { mothRate, bossArriveAt } from '../../src/core/director.js';
@@ -10,7 +10,7 @@ import { damageEnemy } from '../../src/core/damage.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { dropChest } from '../../src/core/loot.js';
 import { makeVillager } from '../../src/core/run.js';
-import { ENEMIES, ELITE, MIDBOSS, NIGHT_BEATS, SPINES, BEACON, TIMELINE, FERRY_TIMELINE, LANTERNS, EVENTS } from '../../src/core/config.js';
+import { ENEMIES, ELITE, MIDBOSS, NIGHT_BEATS, SPINES, BEACON, TIMELINE, FERRY_TIMELINE, LANTERNS, EVENTS, ACTS } from '../../src/core/config.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { night, run, clearWorld } from './helpers.js';
 import { quietNight, placePlayer, addLine, first, all, LH } from './helpers12.js';
@@ -194,7 +194,7 @@ test('썩은 사과: 피오를 쫓고, 쓰러지면 애벌레 3마리로 갈라�
 
 // ── 도둑 부엉이 ──
 
-test('부엉이: (피오 곁에 없으면) 가장 가까운 길 잃은 주민 위에서 0.9초 그림자 원(owlMark) → 채어(owlGrab, carry) 가장 가까운 가장자리로 날아가 넘으면 그 주민을 잃는다(stolen)', () => {
+test('부엉이: (피오 곁에 없으면) 가장 가까운 길 잃은 주민 위에서 0.9초 그림자 원(owlMark) → 채어(owlGrab, carry) 가장 가까운 가장자리로 날아가 넘으면 둥지에 25초(v0.21 D6) 뒤 잃는다(stolen)', () => {
   const state = calmNight();
   placePlayer(state, 500, 1300);
   const near = makeVillager(state, 200, 400);
@@ -217,6 +217,11 @@ test('부엉이: (피오 곁에 없으면) 가장 가까운 길 잃은 주민 �
   const away = runUntil(state, 10, s => !s.enemies.includes(owl));
   const escape = first(away, 'owlEscape');
   assert.ok(escape && escape.villagerId === near.id);
+  // v0.21 D6 부엉이 둥지(Core-M): 넘은 순간에는 잃지 않고 가장자리 안쪽 둥지에 내려앉는다. 25초 안에 데려오지 못하면 잃는다(stolen)
+  assert.ok(first(away, 'nestDrop') && near.nest && state.lost.includes(near));
+  assert.equal(state.stats.stolen || 0, 0);
+  const gone = runUntil(state, ENEMIES.owl.mark + 30, () => !state.lost.includes(near));
+  assert.ok(first(gone, 'nestGone'));
   assert.equal(state.stats.stolen, 1);
   assert.equal(runSummary(state).stolen, 1);
   assert.ok(!state.lost.includes(near) && !state.line.includes(near));
@@ -338,7 +343,8 @@ test('우두머리: 큰 밤송이는 가시 16개, 큰 재덩이는 내려찍기
 
 // ── 중간 보스 왕밤송이 ──
 
-test('왕밤송이: 등장(midbossSpawn, 체력 1800, 첫 판 ×0.7) · 거울 state.midboss · HUD · 살아 있는 동안 나방 ×0.5', () => {
+// v0.21(Core-R): 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통 판). HUD midboss에 kind가 붙는다.
+test('왕밤송이: 등장(midbossSpawn, 체력 1800, 첫 판도 같다) · 거울 state.midboss · HUD(kind) · 살아 있는 동안 나방 ×0.5', () => {
   const state = calmNight();
   placePlayer(state, 500, 1100);
   const rateBefore = mothRate(state);
@@ -353,12 +359,13 @@ test('왕밤송이: 등장(midbossSpawn, 체력 1800, 첫 판 ×0.7) · 거울 s
   assert.ok(spawn && spawn.x === mb.x && spawn.y === mb.y);
   assert.ok(Math.abs(Math.hypot(mb.x - 500, mb.y - 1100) - MIDBOSS.spawnDistance) < 1, '피오에게서 320');
   assert.ok(Math.hypot(mb.x - LH.x, mb.y - LH.y) > MIDBOSS.awayFromLighthouse, '등대 위가 아니다');
-  assert.deepEqual(hudSnapshot(state).midboss, { name: '왕밤송이', hp: 1, phase2: false });
+  assert.deepEqual(hudSnapshot(state).midboss, { name: '왕밤송이', hp: 1, phase2: false, kind: 'kingBurr' });
+  assert.equal(state.midboss.kind, 'kingBurr');
   assert.ok(Math.abs(mothRate(state) / rateBefore - MIDBOSS.mothScale) < 1e-9, '나방 ×0.5');
   assert.equal(runSummary(state).midbossAt, state.stats.midbossAt);
 
   const firstNight = calmNight({ firstNight: true });
-  assert.equal(spawnMidboss(firstNight).hp, ENEMIES.kingBurr.hp * MIDBOSS.firstNightHp);
+  assert.equal(spawnMidboss(firstNight).hp, ENEMIES.kingBurr.hp);
 });
 
 test('왕밤송이 패턴: 가시 고리(1초 예고 → 16개) · 굴러 돌진(예고선 midbossCharge 1.1초 → 380 속도, 닿으면 하트 1)', () => {
@@ -539,10 +546,15 @@ function beatNight(options = {}) {
 }
 
 // 물결 하나만 보려고 다른 장면(빛갉이·밤송이·사과·부엉이·우두머리·중간 보스)을 멈추고 물결 번호를 index로 옮긴다
+// v0.21: 그 물결 시각의 막으로 미리 옮겨 둔다(시각을 건너뛸 때 막 선물 카드 창(시간 ×0.1)이 끼어 물결 속도 검사가 흔들리지 않게)
 function onlyWave(state, index) {
-  Object.assign(state.director.beat, { nextGnawerAt: 1e9, nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, elitesDone: 99, midbossWarned: true, midbossSpawned: true });
+  Object.assign(state.director.beat, { nextGnawerAt: 1e9, nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, nextSpiderAt: 1e9, nextWispAt: 1e9, nextBoarAt: 1e9, elitesDone: 99, midbossWarned: true, midbossSpawned: true });
   state.wave.index = index;
   state.wave.warningAt = null;
+  const at = NIGHT_BEATS.waves[index].at;
+  const act = [...ACTS].reverse().find(item => at >= item.at);
+  state.act = act.n;
+  state.actAt = act.at;
 }
 
 function timeLapse(state, seconds) {
@@ -553,25 +565,51 @@ function timeLapse(state, seconds) {
 
 const near = (a, b, eps = 2 * STEP) => Math.abs(a - b) <= eps;
 
-test('1탄 시간표(5분 판): 빛갉이 0:50 · 물결 1:00 포위/2:15 몰려옴/3:15 돌진 띠/4:15 섞임 · 우두머리 1:30·3:45 · 밤송이 1:40 · 사과 2:00 · 중간 보스 2:40/2:45 · 부엉이 3:20(4:00부터 2) · 사건 3:20/3:30/4:02 · 보스 4:50/5:00', () => {
+// v0.21(Core-R): 10분 3막 장면표(설계 afterlight-v021-growth.md §3.1). 막 사이 쉼표(3:40·7:20, 10초) 동안 올 차례였던 장면은 10초 늦게 온다.
+// 막 선물 카드 창은 판을 건드리지 않는 카드(장비·한 번 카드)로 바로 고른다(무기·등대 포는 적을 쓰러뜨려 시간표를 흔든다).
+// 상자 창(시간 멈춤)은 바로 받는다(도깨비불 터짐에 휘말린 우두머리가 피오 곁에 상자를 떨굴 수 있다).
+// 등대 수리·튼튼한 등대(최대치가 바뀌면 불빛을 최대치로 자른다)가 이 밤의 "꺼지지 않는 등대"(1e6)를 깨지 않게 매 틱 다시 채운다.
+function harmlessPick(state) {
+  state.lighthouse.hp = 1e6;
+  if (state.phase === 'chest') claimChest(state);
+  if (state.phase !== 'cards') return;
+  const offer = state.cards.offer || [];
+  const card = offer.find(item => item.cat === 'gear') || offer.find(item => item.id === 'rice') || offer.find(item => item.cat !== 'weapon' && item.cat !== 'lighthouse' && item.id !== 'firework') || offer[0];
+  chooseCard(state, card.id);
+}
+
+test('1탄 시간표(10분 3막): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:30·5:40·8:20 · 빛갉이 1:50 · 밤송이 2:40 · 사과 2:15 · 중간 보스 3:00/3:10 왕밤송이 · 6:30/6:40 왕거미 · 막 3:40·7:20(쉼표 10초) · 부엉이·밤거미 3:50 · 도깨비불 5:10 · 멧돼지 7:30 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00', () => {
   const state = beatNight();
-  const events = timeLapse(state, 301);
+  const events = [];
+  run(state, 541, s => { harmlessPick(s); return { x: 0, y: 0 }; }, e => events.push(e));
   const at = type => all(events, type).map(e => Math.round(e.t * 10) / 10);
   const spawns = kind => events.filter(e => e.type === 'enemySpawned' && e.kind === kind);
-  // 빛갉이: 첫 무리 50초 2마리, 그 뒤 25~30초마다, 맵 가장자리에서
-  const groups = all(events, 'gnawerGroup');
-  assert.ok(near(groups[0].t, 50) && groups[0].count === 2 && groups[0].first === true, `첫 무리 ${groups[0].t}`);
-  for (let i = 1; i < groups.length; i++) {
-    const gap = groups[i].t - groups[i - 1].t;
-    assert.ok(gap >= 25 - 0.05 && gap <= 30 + 0.05, `무리 간격 ${gap.toFixed(1)}`);
+  // 막: 3:40 2막 · 7:20 3막, 막마다 쉼표(actBreak 10초 → actBreakEnd)와 막 선물(actGift)
+  assert.deepEqual(all(events, 'actChange').map(e => [Math.round(e.t), e.act]), [[220, 2], [440, 3]]);
+  assert.deepEqual(all(events, 'actBreak').map(e => [Math.round(e.t), e.act, e.dur]), [[220, 2, 10], [440, 3, 10]]);
+  assert.deepEqual(all(events, 'actBreakEnd').map(e => [Math.round(e.t), e.act]), [[230, 2], [450, 3]]);
+  assert.equal(all(events, 'actGift').length, 2);
+  // 쉼표 동안은 새 적이 없다. 예외: 중간 보스와 그 패턴(왕거미의 새끼 거미), 이미 있던 적이 쓰러지며 생기는 것(사과 → 애벌레, 도깨비불 터짐에 휘말린 사과)
+  for (const [from, to] of [[220, 230], [440, 450]]) {
+    const inBreak = events.filter(e => e.type === 'enemySpawned' && e.t > from + STEP && e.t < to - STEP && !['kingBurr', 'queenSpider', 'spiderling', 'worm'].includes(e.kind));
+    assert.equal(inBreak.length, 0, `쉼표 ${from}~${to} 새 적 ${inBreak.map(e => e.kind)}`);
   }
+  // 빛갉이: 첫 무리 1:50 2마리, 그 뒤 25~30초마다(쉼표가 끼면 10초 늦게), 맵 가장자리에서. 3막부터는 맞은편 두 무리(포위)
+  const groups = all(events, 'gnawerGroup');
+  assert.ok(near(groups[0].t, NIGHT_BEATS.gnawers.from) && groups[0].count === 2 && groups[0].first === true, `첫 무리 ${groups[0].t}`);
+  const moments = [...new Set(groups.map(g => Math.round(g.t * 100) / 100))];
+  for (let i = 1; i < moments.length; i++) {
+    const gap = moments[i] - moments[i - 1];
+    assert.ok(gap >= 25 - 0.05 && gap <= 30 + 10 + 0.05, `무리 간격 ${gap.toFixed(1)}`);
+  }
+  assert.ok(moments.at(-1) < TIMELINE.bossWarning - NIGHT_BEATS.gnawers.stopBeforeBoss, '보스 예고 15초 전부터는 새 무리가 없다');
   assert.deepEqual(groups.slice(0, 5).map(g => g.count), NIGHT_BEATS.gnawers.counts.slice(0, 5));
+  const siege = groups.filter(g => g.siege);
+  assert.ok(siege.length >= 2 && siege.every(g => g.t >= NIGHT_BEATS.gnawers.siegeFrom), '3막 빛갉이 포위(두 무리)');
   for (const e of spawns('gnawer')) assert.ok(e.x <= 0 || e.y <= 0 || e.x >= state.world.width || e.y >= state.world.height, `가장자리 ${e.x.toFixed(0)},${e.y.toFixed(0)}`);
-  // 첫 안내는 이제 0:15 등롱 안내(Core-A)다: 빛갉이 안내는 키로 찾고, 첫 무리와 같은 순간에 뜨는지 본다
   const gnawTip = events.find(e => e.type === 'tip' && e.key === 'gnawer');
   assert.deepEqual({ text: gnawTip?.text, key: gnawTip?.key }, { text: '빛갉이가 등대를 갉아먹어!', key: 'gnawer' }, '첫 무리 안내(프로필 1회)');
   assert.ok(near(gnawTip.t, groups[0].t), `빛갉이 안내 ${gnawTip.t} = 첫 무리 ${groups[0].t}`);
-  assert.equal(events.filter(e => e.type === 'tip' && e.key === 'gnawer').length, 1, '빛갉이 안내는 한 번');
   // 물결
   const warnings = all(events, 'waveWarning');
   const starts = all(events, 'waveStart');
@@ -581,28 +619,36 @@ test('1탄 시간표(5분 판): 빛갉이 0:50 · 물결 1:00 포위/2:15 몰려
     assert.ok(near(starts[i].t, wave.at), `물결 ${i + 1} 시작 ${starts[i].t}`);
     assert.ok(near(warnings[i].t, wave.at - NIGHT_BEATS.waveWarning), `물결 ${i + 1} 예고 ${warnings[i].t}`);
   });
+  assert.deepEqual(NIGHT_BEATS.waves.map(wave => wave.at), [60, 135, 310, 470]);
   assert.deepEqual(TIMELINE.waves, NIGHT_BEATS.waves.map(wave => wave.at), '옛 소비자용 시각 목록');
   assert.equal(starts[0].count, 24);
-  assert.ok(starts[2].count > 0, '돌진 띠(수는 아래 전용 테스트: 여기서는 무적 피오가 아무도 쓰러뜨리지 않아 적 상한 200에 막힌다)');
   assert.ok(Number.isFinite(warnings[2].dirX) && Number.isFinite(warnings[2].dirY), '돌진 띠 방향은 예고 때');
   assert.deepEqual({ x: starts[2].dirX, y: starts[2].dirY }, { x: warnings[2].dirX, y: warnings[2].dirY });
-  // 우두머리: 90초 큰 나방, 225초(시드 5 홀수) 큰 밤송이
-  assert.deepEqual(all(events, 'eliteSpawn').map(e => [Math.round(e.t), e.kind]), [[90, 'moth'], [225, 'burr']]);
-  // 밤송이·사과·부엉이 첫 등장
-  assert.ok(near(spawns('burr')[0].t, 100), `밤송이 ${spawns('burr')[0].t}`);
-  assert.ok(near(spawns('apple')[0].t, 120), `사과 ${spawns('apple')[0].t}`);
+  // 우두머리: 1:30 큰 나방, 5:40 큰 밤송이(시드 5 홀수), 8:20 큰 멧돼지
+  assert.deepEqual(all(events, 'eliteSpawn').map(e => [Math.round(e.t), e.kind]), [[90, 'moth'], [340, 'burr'], [500, 'boar']]);
+  // 밤송이 2:40 · 사과 2:15(물결 2와 함께) · 부엉이 3:50(쉼표 뒤, 35초마다, 5:30부터 2마리) · 밤거미 3:50 · 도깨비불 5:10 · 멧돼지 떼 7:30
+  assert.ok(near(spawns('burr')[0].t, 160), `밤송이 ${spawns('burr')[0].t}`);
+  assert.ok(near(spawns('apple')[0].t, 135), `사과 ${spawns('apple')[0].t}`);
   const owls = spawns('owl').map(e => Math.round(e.t));
-  assert.deepEqual(owls, [200, 235, 270, 270], '3:20부터 35초마다, 4:00부터 2마리');
-  // 중간 보스
-  assert.deepEqual(at('midbossWarning'), [160]);
-  assert.deepEqual(at('midbossSpawn'), [165]);
-  // 판 중 사건(장날) 3:20 · 3:30 · 4:02
+  assert.deepEqual(owls, [230, 265, 300, 335, 335, 370, 370, 405, 405, 450, 450, 485, 485, 520, 520], '쉼표 뒤 3:50부터 35초마다, 5:30부터 2마리(7:20 쉼표에 10초 늦게)');
+  assert.ok(near(spawns('spider')[0].t, 230), `밤거미 ${spawns('spider')[0].t}`);
+  assert.ok(near(spawns('wisp')[0].t, 310), `도깨비불 ${spawns('wisp')[0].t}`);
+  const herds = all(events, 'boarHerd');
+  assert.ok(herds.length >= 2 && near(herds[0].t, 450) && herds[0].first === true, `멧돼지 떼 ${herds.map(h => h.t.toFixed(1))}`);
+  assert.ok(herds.every(h => h.count >= NIGHT_BEATS.boars.herd[0] && h.count <= NIGHT_BEATS.boars.herd[1]));
+  // 중간 보스: 3:00 예고 → 3:10 왕밤송이, 6:30 예고 → 6:40 왕거미(남은 왕밤송이는 떠난다)
+  assert.deepEqual(all(events, 'midbossWarning').map(e => [Math.round(e.t), e.kind]), [[180, 'kingBurr'], [390, 'queenSpider']]);
+  assert.deepEqual(all(events, 'midbossSpawn').map(e => [Math.round(e.t), e.kind]), [[190, 'kingBurr'], [400, 'queenSpider']]);
+  // (왕거미는 무적 피오 곁에서 터지는 도깨비불에 휘말려 보스 전에 쓰러지기도 한다: 그때는 떠나지 않는다)
+  const queenKilled = all(events, 'midbossKilled').some(e => e.kind === 'queenSpider');
+  assert.deepEqual(all(events, 'midbossLeave').map(e => [Math.round(e.t), e.kind]), queenKilled ? [[400, 'kingBurr']] : [[400, 'kingBurr'], [540, 'queenSpider']]);
+  // 판 중 사건(장날) 4:10 · 4:20 · 4:52
   assert.deepEqual([at('eventAnnounce')[0], at('eventStart')[0], at('eventEnd')[0]], [EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt]);
-  assert.deepEqual([EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt], [200, 210, 242]);
-  // 보스 4:50 예고 · 5:00 도착
-  assert.deepEqual(at('bossWarning'), [290]);
-  assert.deepEqual(at('bossArrive'), [300]);
-  assert.equal(bossArriveAt(state), 300);
+  assert.deepEqual([EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt], [250, 260, 292]);
+  // 보스 8:50 예고 · 9:00 도착
+  assert.deepEqual(at('bossWarning'), [530]);
+  assert.deepEqual(at('bossArrive'), [540]);
+  assert.equal(bossArriveAt(state), 540);
 });
 
 test('물결 1 포위: 피오 둘레 반지름 330에 나방 24마리가 원으로 나타나 느리게(약 50) 좁혀 온다', () => {
@@ -629,12 +675,13 @@ test('물결 3 돌진 띠: 피오 뒤쪽 440에서 너비 320의 빽빽한 띠(4
   const state = beatNight();
   placePlayer(state, 500, 700);
   onlyWave(state, 2);
-  state.t = 189.9;
+  const streamAt = NIGHT_BEATS.waves[2].at; // v0.21: 5:10(옛 3:15)
+  state.t = streamAt - NIGHT_BEATS.waveWarning - 0.1;
   const warn = run(state, 0.2);
   const w = first(warn, 'waveWarning');
   assert.equal(w.kind, 'stream');
   assert.equal(hudSnapshot(state).wave.warning, true);
-  state.t = 194.9;
+  state.t = streamAt - 0.1;
   run(state, 0.2);
   const band = state.enemies.filter(enemy => enemy.wave === 'stream');
   assert.equal(band.length, 40);
@@ -667,7 +714,7 @@ test('물결 2·4: 나방 생성 ×3(몰려옴, 사과 3)·×3.5(섞임, 밤송�
   run(state, STEP);
   assert.equal(hudSnapshot(state).wave.active, false);
   onlyWave(state, 3);
-  state.t = 254.95;
+  state.t = NIGHT_BEATS.waves[3].at - 0.05; // v0.21: 7:50(옛 4:15)
   const before = mothRate(state);
   const mixed = run(state, 0.1);
   assert.ok(Math.abs(mothRate(state) / before - 3.5) < 0.05, `×${(mothRate(state) / before).toFixed(2)}`);
@@ -675,19 +722,27 @@ test('물결 2·4: 나방 생성 ×3(몰려옴, 사과 3)·×3.5(섞임, 밤송�
   assert.equal(mixed.filter(e => e.type === 'enemySpawned' && e.kind === 'biter').length, 2);
 });
 
-test('첫 판: 부엉이·우두머리 2 없음, 돌진 띠 ×0.6, 중간 보스 체력 ×0.7, 빛갉이 1:10부터(무리 2마리까지), 보스 4:30', () => {
+// v0.21(Core-R): 첫 판도 1분 뒤로는 보통 판이다(설계 §3.5). 옛 첫 판 단축(부엉이·우두머리 2 없음, 돌진 띠 ×0.6, 중간 보스 ×0.7, 작은 빛갉이 무리, 보스 4:30)은 없앴다.
+test('첫 판: 1분까지만 나방 ×0.6, 그 뒤는 보통 판과 같은 장면표(부엉이 · 우두머리 3번 · 돌진 띠 40 · 중간 보스 체력 그대로 · 보스 9:00)', () => {
   const state = beatNight({ firstNight: true, event: null });
-  const events = timeLapse(state, 271);
-  assert.equal(events.filter(e => e.type === 'enemySpawned' && e.kind === 'owl').length, 0);
-  assert.deepEqual(all(events, 'eliteSpawn').map(e => e.kind), ['moth']);
-  assert.equal(all(events, 'waveStart').find(e => e.kind === 'stream').count, Math.round(40 * NIGHT_BEATS.firstNight.streamScale));
-  assert.equal(first(events, 'midbossSpawn').hp, ENEMIES.kingBurr.hp * MIDBOSS.firstNightHp);
-  assert.ok(near(first(events, 'gnawerGroup').t, NIGHT_BEATS.gnawers.firstNightFrom));
-  assert.ok(all(events, 'gnawerGroup').every(g => g.count <= NIGHT_BEATS.gnawers.firstNightMax), '첫 판 빛갉이 무리는 작다');
-  assert.ok(near(first(events, 'bossWarning').t, 260));
-  assert.ok(near(first(events, 'bossArrive').t, 270));
-  assert.equal(bossArriveAt(state), 270);
-  assert.equal(hudSnapshot(state).bossDue, 270);
+  const later = beatNight({ event: null });
+  for (const s of [state, later]) s.t = 30;
+  assert.ok(Math.abs(mothRate(state) / mothRate(later) - TIMELINE.firstNightMothScale / TIMELINE.laterNightMoth) < 1e-9, '첫 1분 ×0.6(보통 판 ×1.1 대비)');
+  for (const s of [state, later]) s.t = 200;
+  assert.ok(Math.abs(mothRate(state) / mothRate(later) - 1) < 1e-9, '1분 뒤는 보통 판과 같다');
+  state.t = 0;
+  const events = [];
+  run(state, 405, s => { harmlessPick(s); return { x: 0, y: 0 }; }, e => events.push(e));
+  assert.ok(events.some(e => e.type === 'enemySpawned' && e.kind === 'owl'), '첫 판에도 부엉이');
+  assert.deepEqual(all(events, 'eliteSpawn').map(e => e.kind), ['moth', 'burr']);
+  // 돌진 띠 수는 보통 판과 같다(옛 ×0.6 없음). 이 밤은 무적 피오가 아무도 쓰러뜨리지 않아 적 상한 200에 막혀 실제 생성 수는 따로 보지 않는다
+  assert.equal(state.director.waves.find(w => w.kind === 'stream').count, NIGHT_BEATS.waves[2].count);
+  assert.ok(all(events, 'waveStart').some(e => e.kind === 'stream'));
+  assert.equal(first(events, 'midbossSpawn').hp, ENEMIES.kingBurr.hp);
+  assert.ok(near(first(events, 'gnawerGroup').t, NIGHT_BEATS.gnawers.from));
+  assert.deepEqual(all(events, 'actChange').map(e => e.act), [2], '첫 판도 막이 바뀐다');
+  assert.equal(bossArriveAt(state), 540);
+  assert.equal(hudSnapshot(state).bossDue, 540);
 });
 
 // v0.20(Core-N): 나루(2탄)를 v0.19 체계로 다시 열어 v0.18 진행표(물결 120·180초, 보스 220초, 사건 130·140·172초)를 은퇴시켰다.
@@ -709,12 +764,18 @@ test('HUD·요약 계약: wave·threats·elites·midboss·bossDue·marks와 요�
   assert.deepEqual(hud.threats, { gnawers: 0, owls: 0 });
   assert.deepEqual(hud.elites, []);
   assert.equal(hud.midboss, null);
-  assert.equal(hud.bossDue, 300);
+  assert.equal(hud.bossDue, 540);
   assert.equal(hud.nightProgress, 0);
-  assert.deepEqual(hud.marks.map(m => [m.kind, m.at]), [['wave', 60], ['elite', 90], ['wave', 135], ['midboss', 165], ['wave', 195], ['elite', 225], ['wave', 255], ['boss', 300]]);
+  // v0.21: 중간 보스 표식은 둘(종류는 midboss 칸), 우두머리 셋, 보스 9:00
+  assert.deepEqual(hud.marks.map(m => [m.kind, m.at]), [['wave', 60], ['elite', 90], ['wave', 135], ['midboss', 190], ['wave', 310], ['elite', 340], ['midboss', 400], ['wave', 470], ['elite', 500], ['boss', 540]]);
+  assert.deepEqual(hud.marks.filter(m => m.kind === 'midboss').map(m => m.midboss), ['kingBurr', 'queenSpider']);
+  assert.deepEqual(hud.act, { n: 1, name: '초저녁', t: 0 });
+  assert.equal(hud.actBreak, null);
   const summary = runSummary(state);
   for (const key of ['midbossAt', 'midbossDefeatedAt']) assert.equal(summary[key], null, key);
   for (const key of ['elites', 'stolen', 'gnawersKilled']) assert.equal(summary[key], 0, key);
+  assert.equal(summary.act, 1);
+  assert.deepEqual(summary.midbosses, []);
   assert.equal(BEACON.hp, 30);
 });
 

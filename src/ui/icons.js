@@ -160,6 +160,51 @@ export const ICONS = {
   // 밤송이(가시 공) · 나방(물결 띠)
   burr: '<circle cx="12" cy="12" r="4.6"/><path d="M12 7.4 10.6 3.4h2.8ZM12 16.6l-1.4 4h2.8ZM7.4 12l-4-1.4v2.8ZM16.6 12l4-1.4v2.8Z"/><path d="M8.6 8.6 6 6M15.4 15.4 18 18M15.4 8.6 18 6M8.6 15.4 6 18"/>',
   moth: '<path d="M12 7.4v10.8"/><path d="M12 9.6C9 4.6 3 4.4 3 8.2c0 2.8 3.8 4 9 3.2M12 9.6c3-5 9-5.2 9-1.4 0 2.8-3.8 4-9 3.2"/><path d="M12 13.2c-3 .9-5.8 2.8-5 5.8 2 1 4-1 5-4M12 13.2c3 .9 5.8 2.8 5 5.8-2 1-4-1-5-4"/>',
+  // ── v0.21 마을: 훈련 9종(이름은 growthCopy train), 건물 3종, 엽전, 봉인 상자, 전설 무기 3종(이름 = 무기 id) ──
+  // 튼튼한 몸: 하트 + 더하기
+  'train-heart': '<path d="M10 20.5s-6.4-4-6.4-9.2a3.6 3.6 0 0 1 6.4-2.3 3.6 3.6 0 0 1 6.4 2.3c0 5.2-6.4 9.2-6.4 9.2Z"/><path d="M19 2.6v6M16 5.6h6"/>',
+  // 힘: 알통이 솟은 굽힌 팔(주먹이 위)
+  'train-power': '<path d="M3 20.5h12.4a4.6 4.6 0 0 0 4.6-4.6V7.4A3.4 3.4 0 0 0 16.6 4h-1.4a3.2 3.2 0 0 0-3.2 3.2V9l1.4 1.2-.4 2.6c-1.4-1.6-3.2-2.4-5.4-2.1C5 11 3.2 13 3 15.6Z"/><path d="M15.2 6.6h2.4M15.2 9h2.4M6.6 16.4q2.6-2 5.2 0"/>',
+  // 발놀림: 달리는 사람과 바람 줄
+  'train-swift': '<circle cx="15.6" cy="4.6" r="2.1"/><path d="M14.6 7.6 11.6 13l3 2.8-1.4 4.8M11.6 13l-3.4 2.4-4 .6M9.6 8.6h4.4l3 2.4"/><path d="M2 8.6h3.4M1.6 12h3"/>',
+  // 손놀림: 초시계와 빠른 바람 줄(쿨타임이 줄어든다)
+  'train-haste': '<circle cx="14.4" cy="13.6" r="7"/><path d="M14.4 13.6l3-3M12.4 3.2h4M14.4 3.2v3.4M20.4 6.2l1.2-1.2"/><path d="M1.6 10.6h3.6M1.2 14.2h3.4M2 17.8h3"/>',
+  // 갈퀴: 대나무 갈퀴(부채꼴 살 끝이 구부러진다)
+  'train-reach': '<path d="M3 21 11.6 12.4"/><path d="M11.6 12.4 11.2 3.2M11.6 12.4 15.6 3.8M11.6 12.4 19 6.4M11.6 12.4 20.8 10.4M11.6 12.4 20.6 14.6"/><path d="M11.2 3.2 9.6 4.2M15.6 3.8l-1.8.6M19 6.4l-1.8.2M20.8 10.4l-1.6-.6M20.6 14.6l-1.4-1"/><path d="M12.4 7.2a5 5 0 0 1 4.4 5.6"/>',
+  // 눈썰미: 반짝이는 눈
+  'train-study': '<path d="M2 13s3.6-6.4 9.6-6.4S21.2 13 21.2 13s-3.6 6.4-9.6 6.4S2 13 2 13Z"/><circle cx="11.6" cy="13" r="2.8"/><path d="M19.6 1.6l.8 1.8 1.8.8-1.8.8-.8 1.8-.8-1.8-1.8-.8 1.8-.8Z"/>',
+  // 등대 손질: 등대와 양옆 불빛 줄(불빛 최대가 늘어난다)
+  'train-beacon': '<path d="M9.4 21.6h5.2l-1-10.4H10.4Z"/><path d="M8.8 11.2h6.4M10.4 11.2V7.6h3.2v3.6M12 7.6V5"/><path d="M6.6 6.4 2.6 4.8M6.6 9.4H2.4M17.4 6.4l4-1.6M17.4 9.4h4.2"/>',
+  // 다시 뽑기(훈련): 카드 한 장과 도는 화살
+  'train-reroll': '<rect x="3.4" y="2.8" width="10" height="14" rx="1.8"/><path d="M21 14.6a5 5 0 1 1-1.6-3.8"/><path d="M19.8 7.6v3.4h-3.4"/>',
+  // 오뚝이: 둥근 몸과 머리, 양옆 흔들림 호와 바닥(쓰러져도 일어선다)
+  'train-revive': '<circle cx="12" cy="15" r="6"/><circle cx="13.2" cy="6.2" r="3"/><path d="M3.4 12.6a9 9 0 0 0 .9 4.6M20.6 12.6a9 9 0 0 1-.9 4.6M8 22h8"/>',
+  // 훈련장: 단청 지붕 정자 안의 큰 북(악사 랑의 장단)
+  'bld-training': '<path d="M2 8.6Q12 2.4 22 8.6"/><path d="M5 7.4v13.6M19 7.4v13.6M3 21h18"/><circle cx="12" cy="14.2" r="3.8"/><path d="M12 12.6v3.2"/>',
+  // 대장간: 모루와 망치, 튀는 불티
+  'bld-forge': '<path d="M2.6 9.4h15v2.4a3.4 3.4 0 0 1-3.4 3.4h-.8l1 3.4h2.4v2.4H7.2v-2.4h2.4l1-3.4H8.4a5.8 5.8 0 0 1-5.8-5.8Z"/><path d="M13.4 7 18.4 2.6M16.6 1.6l3.4 2.8"/><path d="M8 4.8l-1-2M10.6 4.2l.2-2.2M5.6 6.6 3.8 5.4"/>',
+  // 망루: 나무 다리 넷 위의 지붕 덮인 망대
+  'bld-tower': '<path d="M7 21.6 9.2 10.4M17 21.6l-2.2-11.2"/><path d="M8.4 17.6l7.2-3.6M15.6 17.6 8.4 14"/><path d="M6.4 10.4h11.2M8.2 10.4V6.2h7.6v4.2"/><path d="M6.6 6.2 12 2.6l5.4 3.6"/>',
+  // 엽전: 가운데 네모 구멍이 뚫린 놋쇠 동전(구멍 둘레 글자 자리 넷)
+  coin: '<circle cx="12" cy="12" r="9.2"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx=".6"/><path d="M12 6.2h.01M12 17.8h.01M6.2 12h.01M17.8 12h.01"/>',
+  // 봉인 상자: 뚜껑 달린 함 + 엇갈린 부적 + 인장
+  seal: '<rect x="4" y="8.4" width="16" height="12" rx="1.6"/><path d="M3.2 8.4h17.6V5.2H3.2Z"/><path d="M7.4 20.4 16.6 8.4M16.6 20.4 7.4 8.4"/><circle cx="12" cy="14.4" r="2.2"/>',
+  // 은하수: 가운데를 감아 도는 별 강 두 갈래와 반짝이는 별
+  milkyway: '<circle cx="12" cy="12" r="1.8"/><path d="M13.8 11C17.4 8.8 19 5.2 16.6 2.6M10.2 13C6.6 15.2 5 18.8 7.4 21.4"/><path d="M8.6 9.2C6.6 9 4.6 7.6 3.8 5.4M15.4 14.8c2 .2 4 1.6 4.8 3.8"/><path d="M19.6 11.4v3M18.1 12.9h3M4.4 9.6v3M2.9 11.1h3"/>',
+  // 달무리: 초승달을 두른 둥근 무리와 무리의 반짝임
+  moonHalo: '<circle cx="12" cy="12" r="9.4"/><path d="M13.6 7.2a5 5 0 1 0 3 8.6 4 4 0 0 1-3-8.6Z"/><path d="M12 1.6v.01M12 22.4v.01M1.6 12h.01M22.4 12h.01"/>',
+  // v0.21 새 적(도감·경고 띠, 이름 = 적 kind). 밤거미: 배(뒤)와 머리, 다리 여덟
+  spider: '<ellipse cx="12" cy="9" rx="4" ry="3.6"/><circle cx="12" cy="15" r="2.4"/><path d="M9.8 13.4 5.4 9.6 3.4 12M9.6 15 4.6 14.2 2.8 17.4M10 16.6 6 18.4l-1.2 3.2M14.2 13.4l4.4-3.8 2 2.4M14.4 15l5-.8 1.8 3.2M14 16.6l4 1.8 1.2 3.2"/>',
+  // 새끼 거미: 작은 몸과 짧은 다리 여섯, 옆에 작은 알
+  spiderling: '<circle cx="10.6" cy="13.6" r="2.8"/><path d="M8.4 12.4 4.6 9.8M8 14.4 3.8 15M8.6 16 5.6 19.2M12.8 12.4l3.6-2.6M13.2 14.4l4 .6M12.6 16l3 3.2"/><circle cx="18.6" cy="5.6" r="2"/>',
+  // 도깨비불: 혀가 셋인 불꽃에 눈구멍 둘과 비뚤어진 입
+  wisp: '<path d="M12 21.4c-3.8 0-6.4-2.8-6.4-6.2 0-3.8 2.8-6 3.8-10 1 1.8 1.8 2.8 2.8 3.2.2-2.6 1.4-4.6 3-6.6.4 3 3.2 6 3.2 10.4 0 3.8-2.6 9.2-6.4 9.2Z"/><path d="M10 14.4h.01M14.2 14.4h.01M10.4 17.6q1.6 1 3.2 0"/>',
+  // 멧돼지: 옆모습 몸통, 쐐기 머리와 흰 엄니, 짧은 다리
+  boar: '<path d="M3.4 14.2c0-3.4 3-5.8 7-5.8 2.6 0 4.2.8 5.6 2l3.4-.4 1.6 3.2-1.8 2.2h-2.4c-1 1.8-3.4 2.8-6.4 2.8-4.2 0-7-1.6-7-4Z"/><path d="M18.4 15.2l1.6 2M6.4 17.6v3M10.4 18.4v2.8M14.2 17.8v2.8M10 8.6 11 6l1.8 2"/>',
+  // 왕거미: 금빛 왕관 무늬가 있는 큰 배, 머리, 다리 여덟
+  queenSpider: '<ellipse cx="12" cy="9.6" rx="5.2" ry="4.6"/><circle cx="12" cy="16.6" r="2.6"/><path d="M9.6 10.6l.6-2.6 1 1.2L12 6.8l.8 2.4 1-1.2.6 2.6"/><path d="M9.6 15.4 4.6 11.4 2.6 14M9.4 17.2 3.8 17l-1.4 3.4M14.4 15.4l5-4 2 2.6M14.6 17.2l5.6-.2 1.4 3.4"/>',
+  // 불꽃 요새: 성가퀴가 난 돌 성채, 아치 문, 꼭대기 불꽃
+  fireTower: '<path d="M4 21.4V12.2h2.6v-2h2.6v2h5.6v-2h2.6v2H20v9.2Z"/><path d="M10 21.4v-3.6a2 2 0 0 1 4 0v3.6"/><path d="M12 8.6c-1.8-1.1-2-3.2-.5-4.8.2 1.1.9 1.7 1.6 1.9.2-1.1-.1-2.2-.8-3.1 2.2.8 3.3 2.8 2.6 4.6-.4 1-1.3 1.4-2.9 1.4Z"/>',
 };
 
 // v0.19 아이템 아이콘 이름 → 이미 있는 그림(같은 뜻의 옛 카드 그림을 그대로 쓴다). 없는 이름은 icon()이 하트로 떨어진다.
@@ -167,7 +212,18 @@ export const UI_ICON_ALIAS = {
   wideLight: 'wide', longLine: 'long', tailLantern: 'tail', blaze: 'fieldPower',
   'evo-silk': 'spiral', 'evo-blaze': 'fireLane', 'evo-tailLantern': 'evo-tail', rest: 'bread',
   turretGift: 'cannon', kingBurr: 'burr', elite: 'crown',
+  // v0.21: 재화 id(shards) → 엽전 그림, 봉인 상자
+  shards: 'coin', sealBox: 'seal',
 };
+// v0.21 훈련·건물 id → 그림 이름. 훈련 heart·reroll은 옛 그림(HUD 하트·다시 뽑기 버튼)과 이름이 겹쳐 train-를 붙였다.
+// 캐릭터 특기 9종(설계 §2.2b)은 새로 그리지 않고 그 캐릭터 무기 그림을 잇는다(UI가 바꿔도 된다).
+export const UI_TRAIN_ICON = {
+  heart: 'train-heart', power: 'train-power', swift: 'train-swift', haste: 'train-haste', reach: 'train-reach',
+  study: 'train-study', beacon: 'train-beacon', reroll: 'train-reroll', revive: 'train-revive',
+  pioRate: 'split', pioReach: 'long', pioExtra: 'evo-split', daolThread: 'silk', daolField: 'wide', daolExtra: 'fieldCount',
+  dodamReady: 'exp-builder', dodamLife: 'turret', dodamExtra: 'totem',
+};
+export const UI_BUILDING_ICON = { training: 'bld-training', forge: 'bld-forge', tower: 'bld-tower' };
 export const uiHasIcon = name => Boolean(ICONS[name] || ICONS[UI_ICON_ALIAS[name]]);
 
 // v0.15 "손을 떼면 펑!" 엄지 그림(색을 칠한 손가락 끝, 손톱이 보이는 쪽). 24×46 안에 그리고, 끝(아래)이 화면에 닿는 자리다.
@@ -213,6 +269,8 @@ const UI_FACE_HAIR = {
   rang: '<path d="M6 21q-1-6 2-9M26 21q1-6-2-9" stroke="#2c2236" stroke-width="2.6" fill="none"/><path d="M4.5 14.5Q6 6 16.5 6.5T27.5 13Q22 11 16 11.2T4.5 14.5Z" fill="#7a5ac8"/><circle cx="17" cy="5.6" r="1.7" fill="#7a5ac8"/>',
   nuri: '<circle cx="16" cy="6.2" r="3.6" fill="#f2c24a"/><path d="M5.8 18Q6 7.6 16 7.6T26.2 18Q24 12.6 20 12q-2.4 3-8.4 3-4 0-5.8 3Z" fill="#f2c24a"/>',
   // 너울: 넓은 삿갓(대살 무늬) + 덥수룩한 흰 수염·콧수염 + 흰 눈썹. 수염이 입을 덮고 볼과 눈은 그대로 둬 따뜻하게 웃는 얼굴로 읽힌다.
+  // 모루(v0.21, 대장간 건물지기): 흰 상투와 놋 동곳, 이마의 검은 망건, 흰 눈썹, 입을 덮고 늘어진 흰 수염(도담의 파란 머리띠·갈색 머리와 다르다)
+  moru: '<path d="M6 17.4Q6 8 16 8t10 9.4Q22.4 13 16 13T6 17.4Z" fill="#dedad2"/><ellipse cx="16" cy="6.6" rx="3.4" ry="2.8" fill="#dedad2" stroke="#b8b2a6" stroke-width=".6"/><path d="M11.6 6l8.8.8" stroke="#d8b060" stroke-width="1.2" stroke-linecap="round"/><rect x="6" y="13.2" width="20" height="2.6" rx="1.3" fill="#1e1a20"/><path d="M10.2 16.8q2-1.1 4 0M17.8 16.8q2-1.1 4 0" stroke="#f0ece4" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M9.6 21.2q-.4 7.2 6.4 10.4 6.8-3.2 6.4-10.4-2 2.6-4.4 2.1-1.4-.9-2-.9t-2 .9q-2.4.5-4.4-2.1Z" fill="#f0ece4" stroke="#c9c1b2" stroke-width=".7"/><path d="M12.4 22.6q1.8-1.7 3.6-.5 1.8-1.2 3.6.5-1.8 1.1-3.6.4-1.8.7-3.6-.4Z" fill="#dcd6ca"/>',
   neoul: '<path d="M7 20.4q-.4 7.6 9 10.2 9.4-2.6 9-10.2-2.2 3.2-5 2.7-2.6-1.6-4-1.6t-4 1.6q-2.8.5-5-2.7Z" fill="#ece7dc" stroke="#c9c1b2" stroke-width=".7"/><path d="M12.2 23.4q1.9-1.9 3.8-.6 1.9-1.3 3.8.6-1.9 1.3-3.8.5-1.9.8-3.8-.5Z" fill="#d8d0c1"/><path d="M1.4 14.6 16 2.8l14.6 11.8q-14.6 3.2-29.2 0Z" fill="#d6b066"/><path d="M16 2.8 8.6 15.8M16 2.8l7.4 13M16 2.8v13.6" stroke="#a88442" stroke-width=".9" opacity=".75"/><path d="M1.4 14.6q14.6 3.2 29.2 0" stroke="#8a6630" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="16" cy="3" r="1.1" fill="#8a6630"/>',
 };
 const UI_UNKNOWN_FACE = '<circle cx="16" cy="18" r="10" fill="#1b2733"/><path d="M5.8 17Q6 7.6 16 7.6T26.2 17" fill="#1b2733"/><path d="M13.2 15.6a2.9 2.9 0 1 1 4.2 2.6c-1 .5-1.4 1.1-1.4 2.2" stroke="#6f8796" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="16" cy="24" r="1.2" fill="#6f8796"/>';

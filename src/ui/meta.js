@@ -2,35 +2,45 @@
 // 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 설계: docs/design/afterlight-roadmap-release.md §M2
 // 주의: 이 모듈은 result.js를 import하지 않는다(result.js가 이 모듈을 읽는다. 순환 금지).
 import { icon, uiCharFace } from './icons.js';
-import { uiEsc, uiItemIconName, uiTextOf } from './bag.js';
+import { uiEsc, uiItemIconName, uiTextOf, uiSealedLook, uiLockMark } from './bag.js';
 import { isUnlocked, isDeepUnlocked, achievementList, unlockedStartGifts, startGiftFor } from '../save.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTIONS, itemDesc, itemDetail } from '../core/items.js';
 import { UI_INTRO_COPY } from './intro.js';
+import { GROWTH_COPY } from '../core/growthCopy.js';
+import { forgeWeapons } from '../growth.js';
 
-// ── 스테이지: 1탄 불씨 과수원 · 2탄 안개 나루(1탄 새벽 1번이면 열림). 열린 밤은 누르면 고르고, 깊은 밤이 열렸으면 달 단추로 켠다 ──
+// ── 스테이지: 1탄 불씨 과수원 · 2탄 안개 나루. 열린 밤은 누르면 고르고, 깊은 밤이 열렸으면 달 단추로 켠다 ──
+// v0.21: 2탄은 보류(오너 테스트 #2 결정). 코드는 남기고 시작 화면에서는 언제나 "준비 중"으로 잠근다(soon).
 export const UI_STAGES = [
   { id: 'orchard', no: 1, name: '불씨 과수원', icon: 'tree' },
-  { id: 'ferry', no: 2, name: '안개 나루', icon: 'boat', lock: '1탄에서 새벽을 맞으면 열려' },
+  { id: 'ferry', no: 2, name: '안개 나루', icon: 'boat', soon: true, lock: GROWTH_COPY.ui.soon },
 ];
+// 시작 화면에서 고를 수 있는 밤인가(열렸고 보류가 아님)
+export const uiStageOpen = (profile, night) => {
+  const stage = UI_STAGES.find(item => item.id === night);
+  return Boolean(stage) && !stage.soon && isUnlocked(profile, night);
+};
 const UI_META_GRADES = ['S', 'A', 'B', 'C', 'D'];
 export const uiStageName = night => {
   const stage = UI_STAGES.find(item => item.id === night) || UI_STAGES[0];
   return `${stage.no}탄 ${stage.name}`;
 };
 
-// sel = { night, deep: { orchard: bool, ferry: bool } }. 잠긴 밤은 누를 수 없는 칸(열리는 조건을 적는다)
+// sel = { night, deep: { orchard: bool, ferry: bool }, towerOpen }. 잠긴 밤은 누를 수 없는 칸(열리는 조건 · 보류면 "준비 중")
+// v0.21: 깊은 밤 달 단추는 마을 망루가 열린 뒤에만(sel.towerOpen)
 export function uiStageTiles(profile, sel) {
   const cells = UI_STAGES.map(stage => {
-    if (!isUnlocked(profile, stage.id)) {
-      return `<div class="stage-cell locked">
-          <span class="stage-tile" id="stage-${stage.id}" role="img" aria-label="${uiEsc(`${stage.no}탄 ${stage.name}, 잠김. ${stage.lock}`)}">
+    if (!uiStageOpen(profile, stage.id)) {
+      const lock = stage.lock || '';
+      return `<div class="stage-cell locked${stage.soon ? ' soon' : ''}">
+          <span class="stage-tile" id="stage-${stage.id}" role="img" aria-label="${uiEsc(stage.soon ? `${stage.no}탄 ${stage.name}, ${lock}` : `${stage.no}탄 ${stage.name}, 잠김. ${lock}`)}">
             <i class="st-icon" aria-hidden="true">${icon('lock')}</i>
-            <span class="st-text" aria-hidden="true"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b><em>${uiEsc(stage.lock)}</em></span>
+            <span class="st-text" aria-hidden="true"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b><em>${uiEsc(lock)}</em></span>
           </span>
         </div>`;
     }
     const on = sel.night === stage.id;
-    const deepOpen = isDeepUnlocked(profile, stage.id);
+    const deepOpen = isDeepUnlocked(profile, stage.id) && sel.towerOpen !== false;
     const deepOn = deepOpen && Boolean(sel.deep && sel.deep[stage.id]);
     const best = profile.deep && profile.deep[stage.id] ? profile.deep[stage.id].bestRank : null;
     const bestOk = UI_META_GRADES.includes(best) ? best : null;
@@ -138,7 +148,7 @@ export function uiAchieveNew(achievements) {
     </section>`;
 }
 
-// ── 캐릭터 정보 시트: 플레이 요령 + 무기 넷(설명 · 단계 수치) + 무기마다 진화(이름 · 설명 · 짝 장비) ──
+// ── 캐릭터 정보 시트: 플레이 요령 + 무기 다섯(설명 · 단계 수치 · v0.21 봉인 상태) + 무기마다 진화(이름 · 설명 · 짝 장비) ──
 // 요령: 다올·도담은 설명 카드 문장을 그대로, 피오는 새 문장(안내 목소리 반말)
 const UI_CHAR_TIPS = {
   pio: ['빛탄은 가까운 적을 알아서 쏴. 너는 주민을 모아 등대로 달려.', '적을 줄줄이 끌고 와 맡기면 등대가 한꺼번에 터뜨려.'],
@@ -146,9 +156,33 @@ const UI_CHAR_TIPS = {
   dodam: [UI_INTRO_COPY.builder ? UI_INTRO_COPY.builder.line : '', '적이 몰려오는 길목에 멈춰 서서 포탑을 세워.'],
 };
 export const uiCharTips = id => (UI_CHAR_TIPS[id] || []).filter(Boolean);
-export function uiCharSheet(char) {
+// v0.21 무기 다섯(전설 포함): 프로필의 봉인 상태(growth.forgeWeapons — start · open · found · unknown)를 함께 보인다.
+// 봉인 무기는 자물쇠 + 찾음/못 찾음 + 한 줄(가방과 같은 uiSealedLook), 못 찾은 전설은 그림자 · "???"(설명·단계는 찾은 뒤에)
+export function uiCharSheet(char, profile = null) {
   const weapons = ITEMS.filter(item => item.cat === 'weapon' && Array.isArray(item.chars) && item.chars.includes(char.id));
+  let states = new Map();
+  try {
+    states = new Map(forgeWeapons(profile, char.id).map(entry => [entry.id, entry.state]));
+  } catch {
+    states = new Map();
+  }
+  const F = GROWTH_COPY.forge;
   const cards = weapons.map(item => {
+    const state = states.get(item.id) || 'start';
+    const sealed = state === 'found' || state === 'unknown';
+    const look = sealed ? uiSealedLook(item.id, state === 'found') : null;
+    const legend = Boolean(item.legend);
+    const legendTag = legend ? `<em class="iw-legend">${uiEsc(GROWTH_COPY.cards.legendBand)}</em>` : '';
+    const sealTag = look ? `<em class="iw-seal">${uiLockMark()}<span class="sr-only">${uiEsc(GROWTH_COPY.ui.sealed)} </span>${uiEsc(look.word)}</em>` : state === 'open' ? `<em class="iw-open">${uiEsc(F.open)}</em>` : '';
+    const sealLine = look ? `<p class="iw-seal-line">${uiEsc(look.line)}</p>` : '';
+    const cls = ['iw-card', 'cat-weapon', legend ? 'legend' : '', sealed ? 'sealed' : '', look && look.secret ? 'secret' : ''].filter(Boolean).join(' ');
+    // 못 찾은 전설: 그림자 그림 · 이름 "???" · 어디서 나오나만
+    if (look && look.secret) {
+      return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-seal="${state}">
+        <p class="iw-head"><i class="iw-icon" aria-hidden="true">${icon(uiItemIconName(item, 'weapon'))}</i><b>${uiEsc(look.name)}</b>${legendTag}${sealTag}</p>
+        ${sealLine}
+      </li>`;
+    }
     const desc = uiTextOf(itemDesc(item, char.id));
     const levels = Array.from({ length: item.max }, (_, i) => {
       const detail = uiTextOf(itemDetail(item, i + 1, char.id));
@@ -162,8 +196,9 @@ export function uiCharSheet(char) {
           ${gear ? `<p class="iw-pair"><span>짝 장비</span><i aria-hidden="true">${icon(uiItemIconName(gear, 'gear'))}</i><b>${uiEsc(gear.name)}</b></p>` : ''}</div>`
       : '';
     const start = item.start && item.start[char.id] ? '<span class="iw-start">처음부터</span>' : '';
-    return `<li class="iw-card cat-weapon" data-item="${uiEsc(item.id)}">
-        <p class="iw-head"><i class="iw-icon" aria-hidden="true">${icon(uiItemIconName(item, 'weapon'))}</i><b>${uiEsc(item.name)}</b>${start}</p>
+    return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-seal="${state}">
+        <p class="iw-head"><i class="iw-icon" aria-hidden="true">${icon(uiItemIconName(item, 'weapon'))}</i><b>${uiEsc(item.name)}</b>${legendTag}${start}${sealTag}</p>
+        ${sealLine}
         ${desc ? `<p class="iw-desc">${uiEsc(desc)}</p>` : ''}
         <ol class="iw-levels">${levels}</ol>
         ${evoBlock}

@@ -16,8 +16,9 @@ const SAMPLE_SECONDS = 4;
 const NIGHT_SETUP = {
   orchard: {
     start: null,
-    // v0.19 1탄 시간표(NIGHT_BEATS): 물결 1:00 포위 · 2:15 몰려옴 · 2:45 중간 보스 · 3:15 돌진 띠 · 3:30 판 중 사건 · 4:15 섞임 · 5:00 보스(QA: 옛 v0.13 시각은 낡았다, 브라우저 계측은 아직 안 돌림)
-    checkpoints: [[63, 'wave 1 ring (t≈63s)'], [140, 'wave 2 surge (t≈140s)'], [175, 'midboss (t≈175s)'], [200, 'wave 3 stream (t≈200s)'], [222, 'event active (t≈222s)'], [262, 'wave 4 mixed (t≈262s)'], [292, 'peak before boss (t≈292s)'], [320, 'boss fight (t≈320s)']],
+    // v0.21 10분 3막 장면표(NIGHT_BEATS, Core-R): 물결 1:00 포위 · 2:15 몰려옴 · 3:10 왕밤송이 · 3:40 2막(쉼표 10초) · 4:20 판 중 사건 · 5:10 돌진 띠 ·
+    // 6:40 왕거미 · 7:20 3막(쉼표) · 7:30 멧돼지 떼·빛갉이 포위 · 7:50 섞임 · 8:20 큰 멧돼지 · 8:45 보스 직전 정점 · 9:00 보스. 설계 §11: 3막 최대 적에서 시뮬 ≤ 2ms
+    checkpoints: [[63, 'wave 1 ring (t≈63s)'], [140, 'wave 2 surge (t≈140s)'], [200, 'midboss kingBurr (t≈200s)'], [270, 'act 2 event active (t≈270s)'], [315, 'wave 3 stream + wisps (t≈315s)'], [410, 'midboss queenSpider (t≈410s)'], [475, 'act 3 wave 4 mixed + boars (t≈475s)'], [525, 'act 3 peak before boss (t≈525s)'], [560, 'boss fight (t≈560s)']],
   },
   ferry: {
     start: { night: 'ferry', event: 'fogBridge', slot80: 'neoul', firstVisit: true, firstNight: false },

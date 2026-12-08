@@ -1,9 +1,13 @@
 // v0.13 판 사이 흐름(save.js): 열림 조건, 오너 실제 프로필, 밤별 사건 순서, 얼굴 카드 우선순위, 다른 밤 타일, 아깝다 1줄,
 // 기록(밤·출발 경로·재출발 지연), v0.12 프로필 이전. 근거: 설계 §6·§9, 엔진 계약 §5. 결함 재현은 todo('F#').
-import test from 'node:test';
+import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyRun, defaultProfile, normalizeProfile, loadProfile, isUnlocked, recommendNight, planRun, UNLOCK, SAVE_KEY, DESTINATION } from '../../src/save.js';
+import { applyRun, defaultProfile, normalizeProfile, loadProfile, isUnlocked, recommendNight, planRun, UNLOCK, SAVE_KEY, DESTINATION, NIGHT_HOLD } from '../../src/save.js';
 import { CODEX_GOLD, NIGHTS } from '../../src/core/config.js';
+
+// v0.21(Core-M): 안개 나루는 보류(save.NIGHT_HOLD, 언제나 잠김)다. 이 파일은 남겨 둔 나루 열림·계획 코드를 검사하므로 보류를 잠시 푼다(보류 동작은 v021-meta.test.js).
+before(() => { NIGHT_HOLD.ferry = false; });
+after(() => { NIGHT_HOLD.ferry = true; });
 
 // docs/qa/afterlight-v012-owner-test-1.md 이후 오너 프로필 모양(v0.12 저장, v0.13 필드 없음): 2판, 금빛 도감 5칸, 장날만 봄.
 const OWNER_V012 = Object.freeze({

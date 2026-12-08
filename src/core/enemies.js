@@ -1,8 +1,10 @@
 // 적 생성과 행동, 예고 장판(hazard), 적 탄(가시).
 // v0.19 1탄 도감: 나방·꼬리물이·재덩이 + 빛갉이(등대를 갉음)·밤송이(가시)·썩은 사과(애벌레로 갈라짐)·도둑 부엉이(주민을 채 감),
 // 우두머리(elite: 큰 나방·큰 재덩이·큰 밤송이), 중간 보스 왕밤송이(적 목록 안의 특별한 적, 행동은 midboss.js). 설계: afterlight-v019-stage1.md §7
+// v0.21(Core-R) 10분 과수원 새 적: 밤거미·도깨비불·멧돼지(행동은 beasts.js) · 새끼 거미(쫓기만) · 중간 보스 2 왕거미(midboss.js → queenSpider.js),
+// 거미줄 판(webs.js). 설계: afterlight-v021-growth.md §3.2
 // 예고 문법: 빨간 채움이 차오르면 피하기, 보라 점선은 꼬리를 노림. 공격 패턴은 0.9초 이상 예고한다(밤송이는 0.8초 부풂 + 가시가 날아오는 시간).
-import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS } from './config.js';
+import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK } from './config.js';
 import { MOTE_VALUES } from './items.js';
 import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive, showRuleTip, announce } from './run.js';
@@ -13,14 +15,19 @@ import { damageLighthouse } from './beacon.js';
 import { tauntAt } from './builder.js';
 import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
+import { sealOnKill, nestDrop } from './loot.js';
+import { GROWTH_COPY } from './growthCopy.js';
+import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
+import { updateWebs } from './webs.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
 // 종류별 처음 상태
-const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter' });
+const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter' });
 // 몸에 닿아도 아프지 않은 적: 빛갉이는 등대만, 부엉이는 주민만 노린다. 중간 보스 접촉은 midboss.js가 맡는다.
-const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr']);
+// v0.21: 도깨비불은 터짐(예고된 고리)만 아프다(몸은 떠다니는 불빛).
+const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 export function fieldSlow(enemy, t) {
@@ -38,9 +45,14 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     y = land.y;
   }
   const spec = ENEMIES[kind];
-  const growth = kind === 'moth' ? Math.floor(state.t / 90) * spec.hpGrowthPer90s : 0;
+  // 체력 성장: hpGrowthFrom초(없으면 0)부터 90초마다 hpGrowthPer90s씩(나방 + v0.21 새 적). 처음 나오는 순간은 설계 체력 그대로다.
+  const growth = spec.hpGrowthPer90s ? Math.floor(Math.max(0, state.t - (spec.hpGrowthFrom || 0)) / 90) * spec.hpGrowthPer90s : 0;
   // v0.20 깊은 밤: 보통 적 체력 ×enemyHp(나방은 ×mothHp) · 걷는 속도 ×enemySpeed(직접 정한 체력·속도(overrides)는 부르는 쪽이 맞춘다. 중간 보스는 midboss.js)
-  const hp = state.difficulty === 'deep' ? (spec.hp + growth) * deepScale(state, kind === 'moth' ? 'mothHp' : 'enemyHp') : spec.hp + growth;
+  // v0.21: 밤이 깊어질수록 새로 나오는 적이 단단하다(진행표 hpCurve, 아래 hpCurveScale)
+  const hp = (state.difficulty === 'deep' ? (spec.hp + growth) * deepScale(state, kind === 'moth' ? 'mothHp' : 'enemyHp') : spec.hp + growth) * hpCurveScale(state, kind);
+  // 난수는 예전과 같은 순서로 뽑는다(첫 쿨다운 → 흔들림 위상): 옛 적의 시드별 판이 바뀌지 않게
+  const cooldown = kind === 'biter' ? state.rng.range(0.6, 1.6) : spec.firstCooldown ? state.rng.range(spec.firstCooldown[0], spec.firstCooldown[1]) : 1;
+  const wobble = state.rng.range(0, Math.PI * 2);
   const enemy = {
     id: newId(state),
     kind,
@@ -49,15 +61,18 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     radius: spec.radius,
     hp,
     maxHp: hp,
-    speed: state.difficulty === 'deep' ? spec.speed * deepScale(state, 'enemySpeed') : spec.speed,
+    speed: (state.difficulty === 'deep' ? spec.speed * deepScale(state, 'enemySpeed') : spec.speed) * actSpeedScale(state),
     state: ENEMY_START[kind] || 'walk',
     timer: 0,
-    cooldown: kind === 'biter' ? state.rng.range(0.6, 1.6) : kind === 'burr' ? state.rng.range(spec.firstCooldown[0], spec.firstCooldown[1]) : 1,
+    cooldown,
     flash: 0,
     stun: 0,
     kvx: 0,
     kvy: 0,
-    phase: state.rng.range(0, Math.PI * 2),
+    // 흔들림 위상(숫자). v0.21 밤거미·도깨비불·멧돼지는 그림 계약의 문자열 상태를 쓴다(beasts.js BEAST_PHASE, 상태 안 시간은 t)
+    phase: BEAST_PHASE[kind] ?? wobble,
+    ...(BEAST_PHASE[kind] ? { t: 0 } : null),
+    ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
     ...overrides,
@@ -65,6 +80,35 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
   state.enemies.push(enemy);
   emit(state, 'enemySpawned', { kind, x, y, id: enemy.id });
   return enemy;
+}
+
+// v0.21 적 체력 곡선(Core-R): 진행표 hpCurve([시각, 배율], 사이는 선형)를 새로 나오는 적·우두머리 체력에 곱한다.
+// 10분 판에서 피오 쪽 힘(레벨·무기·장비)이 6분 무렵 다 차오르므로, 적이 그 뒤로도 단단해져야 3막이 위험해진다.
+// hpCurveSkip 종류(빛갉이)는 곱하지 않는다(등대 꺼짐이 몰려 생기지 않게: 3막은 무리 수로 압박한다). 표가 없는 밤(나루)은 1.
+// 직접 정한 체력(overrides: 중간 보스·가르치기 꼬리물이 등)은 부르는 쪽 값 그대로다.
+export function hpCurveScale(state, kind = null) {
+  const timeline = state.night && state.night.timeline;
+  const table = timeline && timeline.hpCurve;
+  if (!table || (kind && timeline.hpCurveSkip && timeline.hpCurveSkip.includes(kind))) return 1;
+  const t = state.t;
+  if (t <= table[0][0]) return table[0][1];
+  for (let i = 0; i < table.length - 1; i++) {
+    const [t0, v0] = table[i];
+    const [t1, v1] = table[i + 1];
+    if (t < t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+  }
+  return table[table.length - 1][1];
+}
+
+// v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
+// 보스가 온 뒤에는 bossSpeed(있으면): 멈춰 서서 싸우는 보스전에 빠른 떼가 겹치지 않게.
+export function actSpeedScale(state) {
+  const acts = state.night && state.night.acts;
+  if (!acts || !state.act || state.act <= 1) return 1;
+  const act = acts.find(item => item.n === state.act);
+  if (!act) return 1;
+  if (state.boss && act.bossSpeed !== undefined) return act.bossSpeed;
+  return act.speed || 1;
 }
 
 // 피오 주변 고리(화면 밖)에서 생성한다. 월드 밖이면 다른 각도를 고른다.
@@ -91,13 +135,13 @@ export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {})
 export function spawnElite(state, kind, minR = 430, maxR = 500) {
   const spec = ENEMIES[kind];
   // v0.20 깊은 밤: 우두머리도 보통 적 배율(DIFFICULTY.deep enemyHp · enemySpeed)
-  const hp = spec.hp * (ELITE.hpMult[kind] || 10) * (state.difficulty === 'deep' ? deepScale(state, 'enemyHp') : 1);
+  const hp = spec.hp * (ELITE.hpMult[kind] || 10) * (state.difficulty === 'deep' ? deepScale(state, 'enemyHp') : 1) * hpCurveScale(state, kind);
   const enemy = spawnAround(state, kind, minR, maxR, {
     elite: true,
     hp,
     maxHp: hp,
     radius: spec.radius * ELITE.radiusMult,
-    speed: spec.speed * ELITE.speedMult * (state.difficulty === 'deep' ? deepScale(state, 'enemySpeed') : 1),
+    speed: spec.speed * ELITE.speedMult * (state.difficulty === 'deep' ? deepScale(state, 'enemySpeed') : 1) * actSpeedScale(state),
   });
   if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp });
   return enemy;
@@ -193,6 +237,7 @@ export function updateEnemies(state, dt) {
   const weaverRepel = state.experiment === 'weaver' && state.phase === 'playing';
   // v0.19 허수아비(도담 설치물): 그 둘레의 적은 허수아비를 노린다. 허수아비는 도담 판(state.builds)에만 있다.
   const taunting = Boolean(state.builds);
+  updateWebs(state, dt); // v0.21 거미줄 판 나이 먹이기
   let following = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -261,7 +306,8 @@ export function updateEnemies(state, dt) {
     if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead) {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
-        if (hurtPlayer(state, kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind)) {
+        const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
+        if (hurtPlayer(state, cause)) {
           const angle = Math.atan2(enemy.y - player.y, enemy.x - player.x);
           enemy.kvx = Math.cos(angle) * 160;
           enemy.kvy = Math.sin(angle) * 160;
@@ -282,8 +328,12 @@ export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadiu
   else if (kind === 'lump') updateLump(state, enemy, dt, taunt);
   else if (kind === 'gnawer') updateGnawer(state, enemy, dt, taunt);
   else if (kind === 'burr') updateBurr(state, enemy, dt, taunt);
-  else if (kind === 'apple' || kind === 'worm') updateChaser(state, enemy, dt, taunt);
+  else if (kind === 'apple' || kind === 'worm' || kind === 'spiderling') updateChaser(state, enemy, dt, taunt);
   else if (kind === 'owl') updateOwl(state, enemy, dt, taunt);
+  // v0.21 새 적(beasts.js). 장판 느려짐은 여기서 넘긴다(beasts.js는 이 파일을 읽지 않는다)
+  else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
 }
 
 // 은실 그물: 안에 들어온 적은 그물이 사라질 때까지 묶인다.
@@ -303,6 +353,17 @@ function updateNets(state) {
 function updateMoth(state, moth, dt, light2, taunt) {
   const { player } = state;
   if (moth.elite) eliteSummon(state, moth, dt);
+  // v0.21 막 사이 숨 고르기(director.startActBreak): 쉼표 동안 나방은 빛을 피해 피오 바깥쪽으로 물러난다(그림은 흐리게)
+  if (moth.retreatUntil > state.t) {
+    const rx = moth.x - player.x;
+    const ry = moth.y - player.y;
+    const rd = Math.hypot(rx, ry) || 1;
+    const step = moth.speed * ACT_BREAK.retreat * dt;
+    moth.x += (rx / rd) * step;
+    moth.y += (ry / rd) * step;
+    moth.facing = rx > 0 ? 1 : -1;
+    return;
+  }
   // v0.19 물결 3 「나방 떼 돌진」: 띠를 지어 정해진 방향으로 곧게 가로지른다(그동안 피오를 쫓지 않고 되부름도 없다).
   if (moth.streamUntil > state.t) {
     const sx = moth.x;
@@ -415,7 +476,8 @@ function updateMoth(state, moth, dt, light2, taunt) {
 function eliteSummon(state, moth, dt) {
   const spec = ELITE.mothSummon;
   moth.summonCd = (moth.summonCd ?? spec.first) - dt;
-  if (moth.summonCd > 0 || state.phase !== 'playing') return;
+  // v0.21 막 사이 쉼표 동안은 졸개도 부르지 않는다(새 적이 나오지 않는 숨 고르기)
+  if (moth.summonCd > 0 || state.phase !== 'playing' || (state.actBreak && state.t < state.actBreak.until)) return;
   moth.summonCd = spec.every;
   let count = 0;
   for (let i = 0; i < spec.count; i++) {
@@ -675,11 +737,15 @@ function updateChaser(state, enemy, dt, taunt) {
 // ── v0.19 도둑 부엉이 ──
 // 부엉이가 노릴 수 있는 주민: 이름 있는 주민·손주·장날 춤꾼·등대로 가는 아이·갇힌 주민은 노리지 않는다.
 function owlCanTake(villager) {
-  return !villager.named && !villager.kid && !villager.dancing && villager.status !== 'homing' && villager.cluster !== 'caged' && !villager.joining;
+  // v0.21 D6: 둥지에 내려앉은 것(villager.nest)은 다시 노리지 않는다(되찾을 시간을 지킨다)
+  return !villager.named && !villager.kid && !villager.dancing && villager.status !== 'homing' && villager.cluster !== 'caged' && !villager.joining && !villager.nest;
 }
 
 // 목표: 피오 둘레(preferNear 안)의 길 잃은 주민 중 부엉이에게 가장 가까운 사람 → 줄 꼬리 → 먼 길 잃은 주민 중 가장 가까운 사람
+// v0.21: 봉인 상자(길 잃은 것이든 줄 어디에 섰든)가 있으면 그중 부엉이에게 가장 가까운 것을 가장 먼저 노린다(설계 §2.4)
 function owlTarget(state, owl) {
+  const seal = owlSealTarget(state, owl);
+  if (seal) return seal;
   const { player } = state;
   const near2 = ENEMIES.owl.preferNear * ENEMIES.owl.preferNear;
   let best = null;
@@ -703,6 +769,23 @@ function owlTarget(state, owl) {
   const tail = state.line[state.line.length - 1];
   if (tail && owlCanTake(tail)) return tail;
   return far;
+}
+
+// v0.21 부엉이에게 가장 가까운 봉인 상자(state.lost·state.line). 없으면 null(봉인이 없는 판은 옛 목표 그대로).
+function owlSealTarget(state, owl) {
+  let best = null;
+  let bestD = Infinity;
+  for (const list of [state.lost, state.line]) {
+    for (const box of list) {
+      if (!box.seal || !owlCanTake(box)) continue;
+      const d = dist2(box.x, box.y, owl.x, owl.y);
+      if (d < bestD) {
+        bestD = d;
+        best = box;
+      }
+    }
+  }
+  return best;
 }
 
 function hangCarried(owl) {
@@ -823,20 +906,21 @@ function owlGrab(state, owl) {
   owl.dirY = dir.y;
   hangCarried(owl);
   emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y });
-  showRuleTip(state, 'owlGrab', '부엉이를 잡으면 주민이 떨어져!', 2.4, null, 'danger');
+  // v0.21 봉인 상자를 처음 채 갈 때는 상자 안내(작가 GROWTH_COPY.seal.grab, 프로필 1회)
+  if (villager.seal) showRuleTip(state, 'owlGrabSeal', GROWTH_COPY.seal.grab, 2.4, null, 'danger');
+  else showRuleTip(state, 'owlGrab', '부엉이를 잡으면 주민이 떨어져!', 2.4, null, 'danger');
   if (fromLine) state.lastDropAt = state.t; // HUD 줄 깜빡임(줄이 줄었다)
 }
 
-// 부엉이가 가장자리를 넘으면 그 주민을 잃는다.
+// 부엉이가 가장자리를 넘으면 사라진다. v0.21 D6: 나르던 봉인 상자·주민은 잃지 않고 가장자리 안쪽 둥지에 25초 남는다(loot.nestDrop).
+// 잃음(stats.stolen·sealLost)과 "채 갔어" 안내는 둥지에서 사라질 때(loot.expireNests) 센다.
 function owlEscape(state, owl) {
   const villager = owl.carrying;
   owl.carrying = null;
   owl.dead = true;
   owl.escaped = true;
-  state.stats.stolen = (state.stats.stolen || 0) + 1;
-  if (villager) villager.status = 'stolen';
-  emit(state, 'owlEscape', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager ? villager.id : null });
-  announce(state, null, '부엉이가 주민을 채 갔어…', 2.6, 'danger'); // 매번(설계 문장)
+  emit(state, 'owlEscape', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager ? villager.id : null, seal: villager?.seal || null });
+  if (villager) nestDrop(state, owl, villager);
 }
 
 // 쓰러진(또는 흩어진) 부엉이가 매달고 있던 주민은 그 자리에 길 잃은 주민으로 내려선다.
@@ -910,7 +994,8 @@ export function settleEnemyDeaths(state) {
     if (!enemy.dead || enemy.settled) continue;
     enemy.settled = true;
     if (enemy.carrying) releaseCarried(state, enemy);
-    if (enemy.midboss) state.director.midboss = null;
+    // v0.21: 같은 틱에 다음 중간 보스가 나왔을 수 있다(왕거미가 오며 왕밤송이가 떠날 때) → 지금 중간 보스일 때만 비운다
+    if (enemy.midboss && state.director.midboss === enemy) state.director.midboss = null;
     if (enemy.dissolved || enemy.escaped || bossDown) continue;
     if (enemy.kind === 'apple') splitApple(state, enemy);
     else if (enemy.kind === 'gnawer') state.stats.gnawersKilled = (state.stats.gnawersKilled || 0) + 1;
@@ -920,11 +1005,16 @@ export function settleEnemyDeaths(state) {
       emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id });
     }
     if (enemy.midboss) {
-      state.stats.midbossDefeatedAt = state.t;
+      // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.
+      if (enemy.kind === 'kingBurr') state.stats.midbossDefeatedAt = state.t;
+      const record = (state.stats.midbosses || []).find(item => item.id === enemy.id);
+      if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
+      // 처치 공통 길: 금빛 상자(봉인 상자는 core-m이 이 자리에 붙인다). 빛 방울 50은 loot.dropLoot이 enemy.midboss를 보고 낸다(한 길만)
       dropChest(state, enemy.x, enemy.y, true);
-      // 빛 방울 50은 loot.dropLoot이 enemy.midboss를 보고 낸다(한 길만)
-      emit(state, 'midbossKilled', { x: enemy.x, y: enemy.y, id: enemy.id });
+      emit(state, 'midbossKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind });
     }
+    // v0.21 봉인 상자(Core-M): 중간 보스(어떤 kind든)는 꼭, 우두머리는 25%. 중간 보스 수도 여기서 센다(엽전)
+    if (enemy.midboss || enemy.elite) sealOnKill(state, enemy);
   }
   syncMidboss(state);
 }
@@ -943,9 +1033,11 @@ function splitApple(state, apple) {
   emit(state, 'appleSplit', { x: apple.x, y: apple.y, count: spec.worms });
 }
 
-// 중간 보스 그림·HUD용 거울(state.midboss). 적 목록 안의 왕밤송이(state.director.midboss)를 틱 끝에 그대로 옮겨 적는다.
+// 중간 보스 그림·HUD용 거울(state.midboss). 적 목록 안의 중간 보스(state.director.midboss)를 틱 끝에 그대로 옮겨 적는다.
 // 같은 객체를 두 번 보간하지 않도록(interp.js가 state.midboss와 state.enemies를 모두 옮긴다) 따로 둔다.
 // 바깥에서 민 자리(피격 밀림 등)는 여기서 되돌린다: 중간 보스는 제 패턴으로만 움직인다.
+// v0.21: kind로 구분한다('kingBurr' | 'queenSpider'). 왕거미 거울은 { kind, state: 'enter'|'walk'|'fanAim'|'fan'|'pullAim'|'pull'|'summon'|'recover',
+// timer, timerMax, aim(부채·실 방향 라디안), targets(부채 덩이 자리), tx·ty(실 끝), phase2, hp, maxHp } + 공통 자리·반지름.
 export function syncMidboss(state) {
   const enemy = state.director.midboss;
   if (!enemy || enemy.dead) {
@@ -958,7 +1050,9 @@ export function syncMidboss(state) {
   }
   enemy.kvx = 0;
   enemy.kvy = 0;
-  const mirror = state.midboss || (state.midboss = { id: enemy.id, kind: 'kingBurr', name: MIDBOSS.name });
+  // 종류가 바뀌면(왕밤송이 → 왕거미) 거울을 새로 만든다(앞 종류의 패턴 칸이 남지 않게)
+  if (state.midboss && state.midboss.kind !== enemy.kind) state.midboss = null;
+  const mirror = state.midboss || (state.midboss = { id: enemy.id, kind: enemy.kind, name: enemy.name || MIDBOSS.name });
   mirror.id = enemy.id;
   mirror.x = enemy.x;
   mirror.y = enemy.y;
@@ -976,4 +1070,11 @@ export function syncMidboss(state) {
   mirror.flash = enemy.flash;
   mirror.facing = enemy.facing;
   mirror.stunned = enemy.stun > 0;
+  if (enemy.kind === 'queenSpider') {
+    mirror.aim = enemy.aim;
+    mirror.targets = enemy.targets;
+    mirror.tx = enemy.tx;
+    mirror.ty = enemy.ty;
+    mirror.pulling = Boolean(enemy.pulling);
+  }
 }

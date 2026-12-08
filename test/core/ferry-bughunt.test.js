@@ -10,8 +10,8 @@ import { dropFrom } from '../../src/core/line.js';
 import { damageBoss } from '../../src/core/damage.js';
 import { setCrossingOpen } from '../../src/core/terrain.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
-import { startNight, stepNight, drainEvents, chooseCard, STEP, runSummary } from '../../src/core/sim.js';
-import { planRun, defaultProfile } from '../../src/save.js';
+import { startNight, stepNight, drainEvents, chooseCard, claimChest, STEP, runSummary } from '../../src/core/sim.js';
+import { planRun, defaultProfile, NIGHT_HOLD } from '../../src/save.js';
 import { addLine, first } from './helpers12.js';
 import { quietFerry, ferryNight, placePlayer, tick, towardPoint, inWater, onRect, side, PONTOON, STONE, FERRY_LH } from './helpers13.js';
 
@@ -25,6 +25,7 @@ test('배다리가 닫힌 동안(3:40) 보스가 와도: 닫힌 배다리 끝점
     let wet = 0;
     while (state.phase !== 'ended' && state.t < until) {
       if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
+      else if (state.phase === 'chest') claimChest(state); // v0.21(Core-R): 상자 창(시간 멈춤)은 봇처럼 바로 받는다
       stepNight(state, STEP, bot.input(state));
       drainEvents(state);
       for (const p of [state.player, ...state.line, ...state.lost]) if (inWater(state, p.x, p.y)) wet++;
@@ -37,9 +38,11 @@ test('배다리가 닫힌 동안(3:40) 보스가 와도: 닫힌 배다리 끝점
   spawnHeron(state); // 강제 이른 등장(디버그 점프·시간 꼬임 대비)
   const plunges = [];
   const t0 = state.t;
-  while (state.phase === 'playing' || state.phase === 'cards') {
+  // v0.21(Core-R): 보스전 중 상자를 주우면(phase 'chest') 루프가 일찍 끝나 사건이 끝나기 전에 검사하던 결함 → 상자도 바로 받는다
+  while (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
     if (state.t > t0 + 40) break;
     if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
+    else if (state.phase === 'chest') claimChest(state);
     stepNight(state, STEP, bot.input(state));
     for (const e of drainEvents(state)) if (e.type === 'heronTelegraph') plunges.push({ ...e, open: state.terrain.crossings[1].open });
     for (const p of [state.player, ...state.line, ...state.lost]) if (inWater(state, p.x, p.y)) wet++;
@@ -96,6 +99,8 @@ test('다리 위에서 떨어진 주민: 배다리 위에 떨어지면 그 자�
 });
 
 test('나루의 장날 나방: 저장 계획(planRun)으로는 나루에 장날이 오지 않고, 나루 판에는 고리로 가는 나방(goal market)이 없다', () => {
+  // v0.21(Core-M): 안개 나루 보류(save.NIGHT_HOLD) 중에는 planRun이 과수원으로 보낸다. 남겨 둔 나루 계획 규칙은 보류를 잠시 풀고 검사한다.
+  NIGHT_HOLD.ferry = false;
   for (let runs = 1; runs <= 12; runs++) {
     const p = defaultProfile();
     p.tutorialDone = true;
@@ -108,6 +113,7 @@ test('나루의 장날 나방: 저장 계획(planRun)으로는 나루에 장날�
     assert.equal(plan.night, 'ferry');
     assert.notEqual(plan.event, 'market');
   }
+  NIGHT_HOLD.ferry = true;
   for (const event of ['fogBridge', 'grandkids']) {
     const state = ferryNight({ event, seed: 11 });
     const bot = createBot(STRATEGIES.lure);

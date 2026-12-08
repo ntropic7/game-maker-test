@@ -1,4 +1,10 @@
-// 밸런스 보고(v0.13 "안개 나루"): 밤 차원 × 봇 전략 × 시드 N판을 돌려 B2~B11 판정표를 만들고 docs/qa/afterlight-v013-balance.md로 저장한다.
+// 밸런스 보고. 기본 --suite=v021(10분 과수원 3막, Core-R): 좋은 봇 3종(피오 균형 · 다올 고리 · 도담 설치) × 시드 N판(+ 첫 판 정보)을 돌려
+//   새벽 비율 · 쓰러진 시각 · 도달한 막 · 레벨/빛 곡선 · 구조 · 중간 보스·보스 싸움 길이 · 피격 원인 · 랭크 분포 · 시뮬 시간을 표로 찍는다.
+//   대리 목표(성장 체계 없는 작업 공간: 모든 무기 열림, 훈련 없음): 새벽 35~55% · 실패 판 쓰러지는 시각 중앙 6:30~8:30 · 3막 도달 60% 이상.
+//   진짜 성장 단계 목표(설계 §3.6)는 병합 뒤 QA가 scripts/meta-sim.mjs로 맞춘다.
+//   사용법: node scripts/balance.mjs [seeds=20] [--suite=v021] [--groups=pio,daol,dodam,first] [--workers=3] [--deep] [--src=src]
+//           [--json=artifacts/v021/run-balance.json] [--out=…md(표를 파일로도 저장)] [--first=1(시드 묶음 시작 i, seed = i×101)]
+// --suite=v013(옛 기본): 밤 차원 × 봇 전략 × 시드 N판을 돌려 B2~B11 판정표를 만들고 docs/qa/afterlight-v013-balance.md로 저장한다.
 // - 밤 5종: orchard-first(첫 판·안내), orchard-market(장날), orchard-grandkids(손주들), ferry-fog(나루 첫 방문·풀린 배다리), ferry-kids(나루 다시 옴·손주들)
 // - 전략: 과수원은 timid·balanced·greedy·charged·lure, 나루는 여기에 pontoonOnly·stoneOnly·mixed와 QA 래퍼 heronWise(물을 아는 보스전)를 더한다.
 // - 지형 계측(나루): 사람·적 물속 프레임, 돌다리 없이 기슭을 바꾼 적, 적의 배다리 위, 강둑 6초 끼임(땅 적), 다리 위 10초 정체, 봇 제자리 10초.
@@ -6,7 +12,7 @@
 //   v0.19에서 은퇴했다: 1탄 과수원 진행표·적·경제가 바뀌어 v0.12와 같은 판이 나올 수 없다(docs/qa/afterlight-v019-balance.md).
 // - v0.19 1탄(캐릭터 3명·좋은/대충 봇) 균형은 scripts/exp-balance.mjs(--suite=v019)가 맡는다. 이 스크립트는 나루(2탄, 잠금) 점검용이다.
 // 봇 결과는 완주 가능성과 수치 분포의 증거일 뿐 재미나 사람 실력의 증거가 아니다.
-// 사용법: node scripts/balance.mjs [seeds=30] [--workers=4] [--no-write] [--out=docs/qa/afterlight-v013-balance.md]
+// 사용법: node scripts/balance.mjs [seeds=30] --suite=v013 [--workers=4] [--no-write] [--out=docs/qa/afterlight-v013-balance.md]
 //         [--json=artifacts/v013/balance.json] [--src=src] [--nights=ferry-fog,ferry-kids] [--strategies=balanced,lure]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -243,21 +249,23 @@ function arg(name, fallback) {
   return hit ? hit.slice(name.length + 3) : fallback;
 }
 
-async function runAll(jobs, workers, src) {
+async function runAll(jobs, workers, src, suite = 'v013') {
   const results = [];
   const started = Date.now();
+  const every = suite === 'v021' ? 10 : 50;
   const report = () => {
-    if (results.length % 50 === 0 || results.length === jobs.length) process.stderr.write(`  ${results.length}/${jobs.length}판 · ${((Date.now() - started) / 1000).toFixed(0)}초\n`);
+    if (results.length % every === 0 || results.length === jobs.length) process.stderr.write(`  ${results.length}/${jobs.length}판 · ${((Date.now() - started) / 1000).toFixed(0)}초\n`);
   };
+  const play = (core, job) => (suite === 'v021' ? playRun21(core, job) : playRun(core, job.strategy, job.night, job.seed, job.index));
   if (workers <= 1) {
     const core = await loadCore(src);
-    for (const job of jobs) { results.push(playRun(core, job.strategy, job.night, job.seed, job.index)); report(); }
+    for (const job of jobs) { results.push(play(core, job)); report(); }
     return results;
   }
   const chunks = Array.from({ length: workers }, () => []);
   jobs.forEach((job, i) => chunks[i % workers].push(job));
   await Promise.all(chunks.map(chunk => new Promise((done, fail) => {
-    const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: chunk, src } });
+    const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: chunk, src, suite } });
     worker.on('message', result => { results.push(result); report(); });
     worker.on('error', fail);
     worker.on('exit', code => (code === 0 ? done() : fail(new Error(`worker exit ${code}`))));
@@ -350,7 +358,7 @@ async function main() {
   }
   const started = Date.now();
   process.stderr.write(`밸런스 v0.13: ${jobs.length}판, 워커 ${workers}, src ${src} (config ${configHash}, bot ${botHash})\n`);
-  const results = await runAll(jobs, workers, src);
+  const results = await runAll(jobs, workers, src, 'v013');
   const seconds = (Date.now() - started) / 1000;
   const runsOf = (strategy, nights) => results.filter(r => (!strategy || r.strategy === strategy) && nights.includes(r.night));
   const has = (strategy, night) => results.some(r => r.strategy === strategy && r.night === night);
@@ -555,10 +563,180 @@ async function main() {
   }
 }
 
+// ───────── v0.21 10분 과수원(--suite=v021, Core-R) ─────────
+// 그룹: 좋은 봇 3종(판정 대상) + 첫 판(정보). 판은 실제 판 계획처럼 장날·손주들을 번갈아 둔다(planNight와 같은 80초 주민 규칙).
+export const V021_GROUPS = Object.freeze({
+  pio: Object.freeze({ label: '피오 균형', experiment: null, strategy: 'balanced', role: 'good' }),
+  daol: Object.freeze({ label: '다올 고리', experiment: 'weaver', strategy: 'threadLoop', role: 'good' }),
+  dodam: Object.freeze({ label: '도담 설치', experiment: 'builder', strategy: 'builder', role: 'good' }),
+  first: Object.freeze({ label: '첫 판(피오 균형)', experiment: null, strategy: 'balanced', role: 'info', firstNight: true }),
+  'pio-timid': Object.freeze({ label: '피오 소심(대조)', experiment: null, strategy: 'timid', role: 'info' }),
+});
+const V021_GUARD = 1100; // 새벽이 막혀(구조 목표) 길어지는 판까지 본다
+const V021_LIGHT_MARKS = [15, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600];
+const V021_LEVEL_GOALS = Object.freeze([[10, 150], [20, 360], [28, 570]]); // 설계 §3.3: Lv10 2:30 · Lv20 6:00 · Lv28 9:30
+
+export function options21(group, index, deep = false) {
+  const spec = V021_GROUPS[group];
+  if (spec.firstNight) return { night: 'orchard', firstNight: true, event: null, slot80: 'dodam', experiment: null };
+  const event = index % 2 ? 'market' : 'grandkids';
+  const slot80 = event === 'market' ? 'dodam' : index % 4 < 2 ? 'rang' : 'dodam';
+  return { night: 'orchard', firstNight: false, event, slot80, experiment: spec.experiment, difficulty: deep ? 'deep' : 'normal' };
+}
+
+// 한 판(v0.21). 워커 간 전달 가능한 평범한 객체를 돌려준다.
+export function playRun21(core, job) {
+  const { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, STEP } = core.sim;
+  const spec = V021_GROUPS[job.group];
+  const state = startNight({ seed: job.seed, ...options21(job.group, job.index, job.deep) });
+  const bot = core.bot.createBot(core.bot.STRATEGIES[spec.strategy]);
+  const m = { levelAt: {}, lightAt: {}, hits: {}, ev: {}, eliteFights: [], peak: 0, simAll: 0, simN: 0, simAct3: 0, simAct3N: 0, simHigh: 0, simHighN: 0, simMax: 0, actAt: {}, pullHits: 0, wispKills: 0 };
+  const eliteSeen = new Map();
+  const counted = new Set(['spiderSpit', 'webLand', 'wispBlink', 'wispBoom', 'boarAim', 'boarCharge', 'boarHerd', 'midbossFanAim', 'midbossPull', 'midbossSummon', 'gnawerGroup', 'owlGrab', 'goldReturn', 'lighthouseLow']);
+  let markIndex = 0;
+  let steps = 0;
+  while (state.phase !== 'ended' && steps++ < 60 * V021_GUARD) {
+    if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
+    else if (state.phase === 'chest') claimChest(state);
+    const input = bot.input(state);
+    const t0 = performance.now();
+    stepNight(state, STEP, input);
+    const ms = performance.now() - t0;
+    if (state.phase === 'playing' && state.hitStop <= 0) {
+      m.simAll += ms; m.simN++;
+      m.simMax = Math.max(m.simMax, ms);
+      if ((state.act || 1) >= 3 && !state.boss) { m.simAct3 += ms; m.simAct3N++; }
+      if (state.enemies.length >= 120) { m.simHigh += ms; m.simHighN++; }
+      m.peak = Math.max(m.peak, state.enemies.length);
+    }
+    while (markIndex < V021_LIGHT_MARKS.length && state.t >= V021_LIGHT_MARKS[markIndex]) m.lightAt[V021_LIGHT_MARKS[markIndex++]] = state.light;
+    for (const e of drainEvents(state)) {
+      if (counted.has(e.type)) m.ev[e.type] = (m.ev[e.type] || 0) + 1;
+      switch (e.type) {
+        case 'levelUp': if (m.levelAt[e.level] === undefined) m.levelAt[e.level] = Math.round(e.t * 10) / 10; break;
+        case 'playerHit': m.hits[e.cause] = (m.hits[e.cause] || 0) + 1; break;
+        case 'actChange': m.actAt[e.act] = Math.round(e.t * 10) / 10; break;
+        case 'midbossPull': if (e.hit) m.pullHits++; break;
+        case 'enemyKilled': if (e.cause === 'wisp') m.wispKills++; break;
+        case 'eliteSpawn': eliteSeen.set(e.id, { kind: e.kind, at: e.t }); break;
+        case 'eliteKilled': { const at = eliteSeen.get(e.id); if (at) m.eliteFights.push({ kind: at.kind, dur: Math.round((e.t - at.at) * 10) / 10 }); break; }
+        default: break;
+      }
+    }
+  }
+  const s = runSummary(state);
+  m.timeout = state.phase !== 'ended';
+  const keep = ['result', 'time', 'act', 'level', 'light', 'kills', 'banks', 'banked', 'maxLine', 'heartsLost', 'deathCause', 'bossAt', 'bossDefeatedAt', 'dawnAt', 'golds', 'dazzling', 'midbossAt', 'midbossDefeatedAt', 'midbosses', 'elites', 'stolen', 'beaconLost', 'missionAt', 'dawnBlockedAt', 'kinds', 'items', 'evolutions', 'firstNight', 'character'];
+  return { group: job.group, seed: job.seed, index: job.index, deep: Boolean(job.deep), s: { ...Object.fromEntries(keep.map(k => [k, s[k]])), rank: { grade: s.rank.grade, score: s.rank.score, parts: s.rank.parts.map(p => [p.id, p.score]) } }, m };
+}
+
+function report21(results, groups) {
+  const lines = [];
+  const q = (list, p) => { const a = sortNum(list.filter(v => v != null)); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : null; };
+  const med = list => q(list, 0.5);
+  const iqr = list => (list.filter(v => v != null).length ? `${fmt(q(list, 0.25))}–${fmt(q(list, 0.75))}` : '-');
+  lines.push('| 그룹 | 판 | 새벽 | 실패 판 쓰러진 시각 중앙(IQR) | 3막 도달 | 2막 도달 | 쓰러진 원인 | 구조 중앙 | 목표 달성 시각 | 보스전 중앙 | 왕밤송이/왕거미 싸움 | 랭크 |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const group of groups) {
+    const list = results.filter(r => r.group === group);
+    if (!list.length) continue;
+    const n = list.length;
+    const dawn = list.filter(r => r.s.result === 'dawn').length;
+    const fails = list.filter(r => r.s.result !== 'dawn');
+    const deaths = fails.map(r => r.s.time);
+    const causes = {};
+    for (const r of fails) causes[r.s.deathCause || (r.m.timeout ? 'timeout' : '?')] = (causes[r.s.deathCause || (r.m.timeout ? 'timeout' : '?')] || 0) + 1;
+    const act3 = list.filter(r => (r.s.act || 1) >= 3).length;
+    const act2 = list.filter(r => (r.s.act || 1) >= 2).length;
+    const bossFights = list.filter(r => r.s.bossAt != null && r.s.bossDefeatedAt != null).map(r => r.s.bossDefeatedAt - r.s.bossAt);
+    const mbDur = kind => list.flatMap(r => (r.s.midbosses || []).filter(x => x.kind === kind && x.defeatedAt != null).map(x => x.defeatedAt - x.at));
+    const mbSeen = kind => list.filter(r => (r.s.midbosses || []).some(x => x.kind === kind)).length;
+    const grades = {};
+    for (const r of list) grades[r.s.rank.grade] = (grades[r.s.rank.grade] || 0) + 1;
+    lines.push(`| ${V021_GROUPS[group].label} | ${n} | ${pct(dawn, n)} | ${mmss(med(deaths))} (${deaths.length ? `${mmss(q(deaths, 0.25))}–${mmss(q(deaths, 0.75))}` : '-'}) | ${pct(act3, n)} | ${pct(act2, n)} | ${Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || '-'} | ${fmt(med(list.map(r => r.s.banked)))} | ${mmss(med(list.map(r => r.s.missionAt)))} | ${fmt(med(bossFights))}초 | ${fmt(med(mbDur('kingBurr')))}초(${mbDur('kingBurr').length}/${mbSeen('kingBurr')}) / ${fmt(med(mbDur('queenSpider')))}초(${mbDur('queenSpider').length}/${mbSeen('queenSpider')}) | ${['S', 'A', 'B', 'C', 'D'].map(g => `${g}${grades[g] || 0}`).join(' ')} |`);
+  }
+  lines.push('');
+  lines.push('| 그룹 | Lv10 시각 | Lv20 시각 | Lv28 시각 | 마지막 레벨 중앙 | 빛 2:30 | 빛 6:00 | 빛 9:00 | 잃은 하트 중앙 | 피격 원인(판당) | 시뮬 평균 ms(전체 / 3막 / 적120+) · 최대 | 적 최대 |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const group of groups) {
+    const list = results.filter(r => r.group === group);
+    if (!list.length) continue;
+    const lvAt = lv => list.map(r => r.m.levelAt[lv] ?? null);
+    const hitTotals = {};
+    for (const r of list) for (const [k, v] of Object.entries(r.m.hits)) hitTotals[k] = (hitTotals[k] || 0) + v;
+    const hitLine = Object.entries(hitTotals).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${(v / list.length).toFixed(1)}`).join(', ');
+    const sum = key => list.reduce((a, r) => a + r.m[key], 0);
+    const simAll = sum('simAll') / Math.max(1, sum('simN'));
+    const simAct3 = sum('simAct3') / Math.max(1, sum('simAct3N'));
+    const simHigh = sum('simHigh') / Math.max(1, sum('simHighN'));
+    lines.push(`| ${V021_GROUPS[group].label} | ${mmss(med(lvAt(10)))} | ${mmss(med(lvAt(20)))} | ${mmss(med(lvAt(28)))} | ${fmt(med(list.map(r => r.s.level)))} | ${fmt(med(list.map(r => r.m.lightAt[150])))} | ${fmt(med(list.map(r => r.m.lightAt[360])))} | ${fmt(med(list.map(r => r.m.lightAt[540])))} | ${fmt(med(list.map(r => r.s.heartsLost)))} | ${hitLine} | ${simAll.toFixed(3)} / ${simAct3.toFixed(3)} / ${simHigh.toFixed(3)} · ${fmt(Math.max(...list.map(r => r.m.simMax)), 1)} | ${Math.max(...list.map(r => r.m.peak))} |`);
+  }
+  lines.push('');
+  // 빛 곡선(좋은 봇 묶음 중앙): LIGHT_LEVELS 문턱을 목표 레벨 시각에 맞출 때 쓴다
+  const good = results.filter(r => V021_GROUPS[r.group].role === 'good');
+  if (good.length) {
+    lines.push(`빛 곡선(좋은 봇 ${good.length}판 중앙, 그 시각에 살아 있던 판): ${V021_LIGHT_MARKS.map(t => `${mmss(t)} ${fmt(med(good.map(r => r.m.lightAt[t] ?? null)))}`).join(' · ')}`);
+    const lv = V021_LEVEL_GOALS.map(([level, at]) => `Lv${level} 목표 ${mmss(at)} → ${mmss(med(good.map(r => r.m.levelAt[level] ?? null)))}`).join(' · ');
+    lines.push(`레벨 시각(좋은 봇 중앙): ${lv}`);
+    const ev = {};
+    for (const r of good) for (const [k, v] of Object.entries(r.m.ev)) ev[k] = (ev[k] || 0) + v;
+    lines.push(`새 위협(판당): ${Object.entries(ev).map(([k, v]) => `${k} ${(v / good.length).toFixed(1)}`).join(' · ')} · 실 당김 맞음 ${(good.reduce((a, r) => a + r.m.pullHits, 0) / good.length).toFixed(2)} · 도깨비불 폭발 처치 ${(good.reduce((a, r) => a + r.m.wispKills, 0) / good.length).toFixed(1)}`);
+    const elites = {};
+    for (const r of good) for (const f of r.m.eliteFights) (elites[f.kind] = elites[f.kind] || []).push(f.dur);
+    lines.push(`우두머리 싸움 중앙: ${Object.entries(elites).map(([k, v]) => `${k} ${fmt(med(v))}초(${v.length})`).join(' · ')}`);
+    const parts = {};
+    for (const r of good) for (const [id, score] of r.s.rank.parts) (parts[id] = parts[id] || []).push(score);
+    lines.push(`랭크 항목 중앙(좋은 봇): ${Object.entries(parts).map(([k, v]) => `${k} ${fmt(med(v), 1)}`).join(' · ')} · 점수 중앙 ${fmt(med(good.map(r => r.s.rank.score)))}`);
+    const dawnRuns = good.filter(r => r.s.result === 'dawn');
+    if (dawnRuns.length) lines.push(`새벽 판(${dawnRuns.length}): 랭크 ${['S', 'A', 'B', 'C', 'D'].map(g => `${g}${dawnRuns.filter(r => r.s.rank.grade === g).length}`).join(' ')} · 점수 중앙 ${fmt(med(dawnRuns.map(r => r.s.rank.score)))} · 구조 중앙 ${fmt(med(dawnRuns.map(r => r.s.banked)))} · 금빛 중앙 ${fmt(med(dawnRuns.map(r => r.s.golds)))} · 잃은 하트 중앙 ${fmt(med(dawnRuns.map(r => r.s.heartsLost)))} · 잃은 불빛 중앙 ${fmt(med(dawnRuns.map(r => r.s.beaconLost)))} · 레벨 중앙 ${fmt(med(dawnRuns.map(r => r.s.level)))}`);
+    const allDawn = good.filter(r => r.s.result === 'dawn').length;
+    const fails = good.filter(r => r.s.result !== 'dawn');
+    const deathMed = med(fails.map(r => r.s.time));
+    const act3 = good.filter(r => (r.s.act || 1) >= 3).length;
+    lines.push(`대리 목표(좋은 봇 묶음): 새벽 ${pct(allDawn, good.length)} (35~55%) · 실패 판 쓰러진 시각 중앙 ${mmss(deathMed)} (6:30~8:30) · 3막 도달 ${pct(act3, good.length)} (60% 이상)`);
+  }
+  return lines.join('\n');
+}
+
+async function main21() {
+  const seeds = Number(process.argv[2]) > 0 ? Number(process.argv[2]) : 20;
+  const workers = Math.max(1, Number(arg('workers', Math.min(3, Math.max(1, cpus().length - 3)))));
+  const src = resolve(ROOT, arg('src', 'src'));
+  const groups = (arg('groups', 'pio,daol,dodam,first')).split(',');
+  const deep = process.argv.includes('--deep');
+  const firstIndex = Number(arg('first', 1));
+  const configHash = createHash('sha256').update(readFileSync(resolve(src, 'core/config.js'))).digest('hex').slice(0, 10);
+  const jobs = [];
+  for (const group of groups) {
+    if (!V021_GROUPS[group]) throw new Error(`그룹 ${group} 없음`);
+    for (let i = firstIndex; i < firstIndex + seeds; i++) jobs.push({ group, seed: i * 101, index: i, deep });
+  }
+  const started = Date.now();
+  process.stderr.write(`밸런스 v0.21(10분 과수원): ${jobs.length}판, 워커 ${workers}, src ${src} (config ${configHash})${deep ? ' · 깊은 밤' : ''}\n`);
+  const results = await runAll(jobs, workers, src, 'v021');
+  const seconds = (Date.now() - started) / 1000;
+  const table = report21(results, groups);
+  const head = `v0.21 10분 과수원 밸런스 · ${results.length}판 · ${fmt(seconds)}초(워커 ${workers}) · config.js ${configHash}${deep ? ' · 깊은 밤' : ''}`;
+  console.log(`${head}\n\n${table}`);
+  const out = arg('out', null);
+  if (out) {
+    const file = resolve(ROOT, out);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `# ${head}\n\n${table}\n`);
+  }
+  const jsonArg = arg('json', null);
+  if (jsonArg) {
+    const file = resolve(ROOT, jsonArg);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ seeds, configHash, groups, results }, null, 0));
+  }
+}
+
 // ── 워커: 받은 작업을 돌려 결과를 하나씩 보낸다 ──
 if (!isMainThread) {
   const core = await loadCore(workerData.src);
-  for (const job of workerData.jobs) parentPort.postMessage(playRun(core, job.strategy, job.night, job.seed, job.index));
+  for (const job of workerData.jobs) parentPort.postMessage(workerData.suite === 'v021' ? playRun21(core, job) : playRun(core, job.strategy, job.night, job.seed, job.index));
 } else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main();
+  if (arg('suite', 'v021') === 'v021') await main21();
+  else await main();
 }

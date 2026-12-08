@@ -1,11 +1,12 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { AUDIO_STAGE, AUDIO_FERRY } from '../src/audio/audio.js';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { AUDIO_STAGE, AUDIO_FERRY, AUDIO_ACTS, audioActMix } from '../src/audio/audio.js';
 
-// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement ...]
+// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal ...]
 // 인자가 없으면 전부 다시 만든다. 모든 음원은 고정 난수로 합성하므로 다시 만들어도 같은 바이트가 나온다.
 // v0.19: 보스곡(battle)은 아래 새 합성기로 다시 만든다(옛 구조곡·정비곡·새벽·금빛 종 코드는 그대로라 같은 바이트).
+// v0.21: acts(과수원 막 층 2개)는 이미 만든 과수원 층 WAV를 읽어 크기를 맞추고, village(마을 테마)는 정비곡 WAV를 읽어 크기를 맞춘다.
 const only = new Set(process.argv.slice(2));
-const STING_NAMES = ['levelup', 'evolve', 'chest', 'chestgold', 'horn', 'alarm', 'midboss-sting', 'rank', 'mission', 'achievement'];
+const STING_NAMES = ['levelup', 'evolve', 'chest', 'chestgold', 'horn', 'alarm', 'midboss-sting', 'rank', 'mission', 'achievement', 'act-sting', 'seal'];
 const want = name => !only.size || only.has(name) || (STING_NAMES.includes(name) && only.has('stings'));
 await mkdir('assets/audio', { recursive: true });
 
@@ -897,23 +898,27 @@ function lowpassLoop(x, freq) {
 // ── 1탄 과수원 적응형 층 4개: 120BPM 16마디(64박 = 정확히 32초 = 705600표본), A단조 ──
 // 앞 8마디(A)는 가야금이 주제를 뜯고, 뒤 8마디(B)는 대금이 받는다. 진행 A: Am9 F C G Am9 F Dm7 Esus4-E / B: F G C Am9 Dm7 F G E.
 // 층마다 따로 잔향을 걸어(층을 끄면 그 잔향도 함께 꺼진다) 같은 길이로 쓰고, 모든 층에 같은 배율을 곱해 층 사이 비율을 지킨다.
+// root: 8분 베이스 음(바닥 사인은 낮으면 그대로, 높으면 한 옥타브 아래), pad: 패드 4성, tones: 현 오스티나토·분산화음 음
+// v0.21: 막 층(acts)이 같은 진행 위에 얹히므로 화음표를 밖으로 꺼냈다(과수원 층 값은 그대로라 같은 바이트가 나온다).
+// low: 2막 「한밤」 층의 어두운 패드 2성(옥타브 3, 화음의 3도·5도 자리)
+const ORCHARD_CH = {
+  Am9: { root: 45, pad: [60, 64, 67, 71], tones: [57, 60, 64, 67], low: [48, 52] },
+  Fadd9: { root: 41, pad: [57, 60, 65, 67], tones: [53, 57, 60, 65], low: [48, 57] },
+  C: { root: 48, pad: [55, 60, 64, 67], tones: [55, 60, 64, 67], low: [52, 55] },
+  G: { root: 43, pad: [55, 59, 62, 67], tones: [55, 59, 62, 67], low: [50, 59] },
+  Dm7: { root: 50, pad: [57, 60, 62, 65], tones: [57, 62, 65, 69], low: [53, 57] },
+  Esus4: { root: 40, pad: [57, 59, 64, 69], tones: [57, 59, 64, 69], low: [52, 57] },
+  E: { root: 40, pad: [56, 59, 64, 68], tones: [56, 59, 64, 68], low: [56, 59] },
+};
+const ORCHARD_PROG = ['Am9', 'Fadd9', 'C', 'G', 'Am9', 'Fadd9', 'Dm7', ['Esus4', 'E'], 'Fadd9', 'G', 'C', 'Am9', 'Dm7', 'Fadd9', 'G', 'E'];
+const orchardChordAt = (bar, beatIn = 0) => ORCHARD_CH[Array.isArray(ORCHARD_PROG[bar]) ? ORCHARD_PROG[bar][beatIn < 2 ? 0 : 1] : ORCHARD_PROG[bar]];
+const orchardSpans = bar => (Array.isArray(ORCHARD_PROG[bar]) ? [[0, 2], [2, 4]] : [[0, 4]]);
 if (want('stage')) {
   const beat = 60 / AUDIO_STAGE.bpm, barS = beat * 4, seconds = beat * AUDIO_STAGE.beats;
   const s16 = beat / 4, s8 = beat / 2;
   const at = (bar, step16 = 0) => bar * barS + step16 * s16;
-  // root: 8분 베이스 음(바닥 사인은 낮으면 그대로, 높으면 한 옥타브 아래), pad: 패드 4성, tones: 현 오스티나토·분산화음 음
-  const CH = {
-    Am9: { root: 45, pad: [60, 64, 67, 71], tones: [57, 60, 64, 67] },
-    Fadd9: { root: 41, pad: [57, 60, 65, 67], tones: [53, 57, 60, 65] },
-    C: { root: 48, pad: [55, 60, 64, 67], tones: [55, 60, 64, 67] },
-    G: { root: 43, pad: [55, 59, 62, 67], tones: [55, 59, 62, 67] },
-    Dm7: { root: 50, pad: [57, 60, 62, 65], tones: [57, 62, 65, 69] },
-    Esus4: { root: 40, pad: [57, 59, 64, 69], tones: [57, 59, 64, 69] },
-    E: { root: 40, pad: [56, 59, 64, 68], tones: [56, 59, 64, 68] },
-  };
-  const PROG = ['Am9', 'Fadd9', 'C', 'G', 'Am9', 'Fadd9', 'Dm7', ['Esus4', 'E'], 'Fadd9', 'G', 'C', 'Am9', 'Dm7', 'Fadd9', 'G', 'E'];
-  const chordAt = (bar, beatIn = 0) => CH[Array.isArray(PROG[bar]) ? PROG[bar][beatIn < 2 ? 0 : 1] : PROG[bar]];
-  const spans = bar => (Array.isArray(PROG[bar]) ? [[0, 2], [2, 4]] : [[0, 4]]);
+  const chordAt = orchardChordAt;
+  const spans = orchardSpans;
 
   // 바탕: 따뜻한 패드(4성) + 바닥 사인 + 등불 오르골(마디마다 세 음) + 아주 작은 귀뚜라미
   const base = makeTrack(seconds, true);
@@ -1629,4 +1634,320 @@ if (want('achievement')) {
     x.add(0.36, bellNote(103, { decay: 0.8, tick: 0.2 }), 0.12);
     glitter(x, 0.25, 1.0, 8, { low: 98, gain: 0.06, seed: 4620 });
   }, { room: 0.82, wet: 0.3 });
+}
+
+// ───────────── v0.21 막 음악(과수원 층 위의 2막·3막 층) · 마을 테마 · 막 전환 징 · 봉인 맡김 ─────────────
+// 22050Hz 모노 16비트 WAV를 읽는다(이미 만든 과수원 층·정비곡과 크기를 맞추려고).
+async function readMono(file) {
+  const data = await readFile(file);
+  const channels = data.readUInt16LE(22), frames = data.readUInt32LE(40) / (channels * 2);
+  const x = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) x[i] = data.readInt16LE(44 + i * channels * 2) / 32768;
+  return x;
+}
+const dbOf = v => Math.round(v * 100) / 100;
+// 루프 이음매: 끝 → 처음 표본 차(jump)가 곡 안 표본 차의 99.9% 분위(q999) 안이면 딸깍이 없다(테스트와 같은 기준).
+function seamOf(x) {
+  const diffs = new Float32Array(x.length - 1);
+  for (let i = 1; i < x.length; i++) diffs[i - 1] = Math.abs(x[i] - x[i - 1]);
+  const q999 = diffs.sort()[Math.floor(diffs.length * 0.999)];
+  return { jump: Math.round(Math.abs(x[0] - x[x.length - 1]) * 10000) / 10000, q999: Math.round(q999 * 10000) / 10000 };
+}
+// 처마 끝 풍경(바람 종): 작은 청동 종의 어긋난 부분음이 길게 울리고, 매달린 추가 닿는 아주 짧은 '틱'.
+function windBell(midi, { seed = 251 } = {}) {
+  const f0 = hzOf(midi), ratios = [1, 2.32, 4.25, 6.63], amps = [1, 0.5, 0.25, 0.12], decays = [1.6, 0.8, 0.4, 0.2];
+  const n = Math.round(2.2 * SR), out = new Float32Array(n), rand = makeRandom(seed), bp = makeSvf();
+  const env = amps.map((a, k) => (f0 * ratios[k] < SR * 0.45 ? a : 0)), mul = decays.map(decayMul);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    let s = 0;
+    for (let k = 0; k < 4; k++) {
+      s += Math.sin((TAU * f0 * ratios[k] * i) / SR) * env[k];
+      env[k] *= mul[k];
+    }
+    out[i] = (s / 1.9 + bp(rand() * 2 - 1, 5200, 2, 1) * Math.exp(-t / 0.004) * 0.3) * Math.min(1, t / 0.0006) * Math.min(1, (n - i) / 400);
+  }
+  return out;
+}
+
+// ── v0.21 막 층 2개: 과수원 층과 같은 120BPM 64박(705600표본)·같은 A단조 진행(ORCHARD_PROG). 엔진이 과수원 층과 같은 시각(또는 지금 루프 위치)에 맞춰 튼다 ──
+// act2 「한밤」: 근음을 낮게 긋는 아쟁(화음마다 새로 그어 숨 쉬듯) + 어두운 패드 2성(옥타브 3) + 해금 응답 선율 + 4마디 문장 끝 밤바람.
+//   해금은 A(가야금 주제)에서는 주제 사이를 내려가며 받고, B(대금)에서는 대금 아래에서 길게 반대로 움직인다(같은 음역을 피한다).
+// act3 「새벽 직전」: 장구 16분 몰이(박마다 세게, 4마디 문장 안에서 점점 세게) + 매 박 북과 다음 마디로 당기는 '두둥' + 8마디 끝 북 몰아치기
+//   + 높은 E6 새벽빛 지속음(8마디에 걸쳐 부푼다). E는 진행의 모든 화음에 어울리는 음(딸림)이라 선율과 부딪지 않는다.
+// 크기: 이미 만든 과수원 층 WAV를 읽어 엔진과 같은 조건(AUDIO_STAGE 단계 표 + audioActMix)으로 합을 재고, 막 층의 K가중 크기를 ACT_LUFS로 둔다.
+if (want('acts')) {
+  const beat = 60 / AUDIO_STAGE.bpm, barS = beat * 4, seconds = beat * AUDIO_STAGE.beats;
+  const s16 = beat / 4, s8 = beat / 2;
+  const at = (bar, step16 = 0) => bar * barS + step16 * s16;
+  const length = Math.round(seconds * SR);
+
+  const night = makeTrack(seconds, true);
+  for (let bar = 0; bar < 16; bar++) {
+    for (const [b0, b1] of orchardSpans(bar)) {
+      const ch = orchardChordAt(bar, b0), t0 = at(bar) + b0 * beat, len = (b1 - b0) * beat;
+      night.add(t0, haegeumNote(ch.root, len + 0.06, { bright: 0.5, vib: 5, attack: 0.45, seed: 6000 + bar * 4 + b0 }), 0.2);
+      ch.low.forEach((midi, v) => night.add(t0, padNote(midi, len + 0.1, { cutoff: 760, detune: 12, attack: 1.0, rel: 1.2, seed: 6100 + bar * 8 + v * 2 + b0 }), 0.13));
+    }
+  }
+  // 해금(마디, 8분 시작, 8분 길이, 음). 앞 음에 바로 붙어 있으면 그 음에서 미끄러져 들어간다(해금의 꺾는 소리).
+  const HAE = [
+    [0, 2, 6, 64], [1, 0, 3, 65], [1, 3, 5, 60], [2, 2, 3, 64], [2, 5, 3, 67], [3, 0, 4, 62], [3, 4, 4, 59],
+    [4, 2, 4, 69], [4, 6, 2, 67], [5, 0, 4, 65], [5, 4, 4, 60], [6, 2, 3, 62], [6, 5, 3, 65], [7, 0, 4, 64], [7, 4, 4, 68],
+    [8, 0, 6, 60], [8, 6, 2, 62], [9, 0, 8, 62], [10, 0, 4, 64], [10, 4, 4, 67], [11, 0, 8, 64],
+    [12, 0, 4, 65], [12, 4, 4, 69], [13, 0, 8, 65], [14, 0, 4, 62], [14, 4, 4, 67], [15, 0, 8, 68],
+  ];
+  HAE.forEach(([bar, e, len, midi], i) => {
+    const prev = HAE[i - 1];
+    const joined = prev && prev[0] * 8 + prev[1] + prev[2] === bar * 8 + e;
+    night.add(at(bar) + e * s8, haegeumNote(midi, len * s8 - 0.02, { from: joined ? prev[3] : null, vib: len >= 4 ? 24 : 14, seed: 6200 + i }), 0.3);
+  });
+  for (const bar of [2, 6, 10, 14]) night.add(at(bar), whooshFx(barS * 2, { from: 220, to: 650, q: 0.7, seed: 6300 + bar }), 0.05);
+
+  // 폰 스피커는 300Hz 아래를 거의 못 낸다: 북의 '둥'만으로는 폰에서 몰아가는 맛이 사라지므로(첫 렌더에서 폰 대역이 곡보다 25dB 작았다)
+  // 장구 채편 16분을 앞에 세우고, 북을 칠 때마다 북 테 '딱'을 겹치고, 층 전체의 150Hz 아래를 9dB 덜어 낸다(낮은 울림은 리듬 층 킥·베이스가 맡는다).
+  const drive = makeTrack(seconds, true);
+  const DEOK = jangguHit('deok', { seed: 6501 }), DEOK2 = jangguHit('deok', { seed: 6503 }), KUNG = jangguHit('kung', { seed: 6505 });
+  const BUK = bukHit({ f0: 60, decay: 0.45, drive: 1.8, seed: 6507 }), BUKH = bukHit({ f0: 72, decay: 0.28, seed: 6509 }), RIM = jangguHit('deok', { seed: 6511 });
+  for (let bar = 0; bar < 16; bar++) {
+    const swell = 0.82 + 0.12 * (bar % 4); // 4마디 문장 안에서 점점 세게(몰아간다)
+    const roll = bar === 7 || bar === 15; // 8마디 끝 두 박은 북 몰아치기에 자리를 내준다
+    for (let s = 0; s < (roll ? 8 : 16); s++) drive.add(at(bar, s), s % 2 ? DEOK2 : DEOK, 0.42 * (s % 4 === 0 ? 1 : s % 4 === 2 ? 0.6 : 0.36) * swell);
+    for (const s of [0, 6, 10]) if (!roll || s < 8) drive.add(at(bar, s), KUNG, 0.16 * swell);
+    for (const [s, g] of [[0, 0.34], [4, 0.22], [8, 0.28], [12, 0.22]]) {
+      if (roll && s >= 8) continue;
+      drive.add(at(bar, s), BUK, g * swell);
+      drive.add(at(bar, s), RIM, g * 0.5 * swell);
+    }
+    if (roll) {
+      for (let s = 8; s < 16; s++) {
+        drive.add(at(bar, s), BUKH, 0.14 + (s - 8) * 0.03);
+        drive.add(at(bar, s), RIM, 0.12 + (s - 8) * 0.03);
+      }
+    } else {
+      drive.add(at(bar, 15), BUKH, 0.18 * swell); // 다음 마디 1박으로 당기는 '두둥'
+    }
+  }
+  for (const bar of [0, 8]) drive.add(at(bar), stringNote(88, barS * 8 - 0.35, { cutoff: 3200, attack: barS * 6, vib: 5, seed: 6600 + bar }), 0.08);
+
+  const layers = {
+    act2: highpassLoop(reverbLoop(night.data, { room: 0.88, damp: 0.5, wet: 0.36 }), 40),
+    act3: lowShelfLoop(highpassLoop(reverbLoop(drive.data, { room: 0.62, damp: 0.5, wet: 0.1 }), 38), 150, -9),
+  };
+  const stems = {};
+  for (const name of AUDIO_STAGE.stems) {
+    stems[name] = await readMono(`assets/audio/afterlight-orchard-${name}.wav`);
+    if (stems[name].length !== length) throw new Error(`과수원 ${name} 층 길이 ${stems[name].length} ≠ ${length}`);
+  }
+  // 막 층 크기(K가중 LUFS): 한밤 층은 바탕 층(-24.2)보다 조금 크게 깔리는 배경색, 새벽 직전 층은 북·장구가 또렷하게(중음이 많아 같은 LUFS면 더 크게 들린다).
+  const ACT_LUFS = { act2: -23.0, act3: -23.0 };
+  for (const [name, x] of Object.entries(layers)) {
+    scaleBy(x, 10 ** ((ACT_LUFS[name] - lufsOf(x)) / 20));
+    if (peakOf(x) > 0.97) softCeiling(x, 0.97);
+  }
+  for (const name of AUDIO_ACTS.layers) await saveMono(`assets/audio/afterlight-orchard-${name}.wav`, layers[name], { layer: name, bpm: AUDIO_STAGE.bpm, beats: AUDIO_STAGE.beats, ...seamOf(layers[name]) });
+  // 엔진과 같은 단계 합(층 음량·저역통과 + 막 층 음량)을 막·단계마다 잰다(LUFS·폰 대역 dB·최고점).
+  const cutCache = new Map();
+  const cutStem = (name, cut) => {
+    const key = `${name}@${cut}`;
+    if (!cutCache.has(key)) cutCache.set(key, lowpassLoop(stems[name], cut));
+    return cutCache.get(key);
+  };
+  const mixAt = (actN, level, withLayers = true) => {
+    const out = new Float32Array(length), spec = AUDIO_STAGE.levels[level];
+    for (const name of AUDIO_STAGE.stems) {
+      if (!spec[name]) continue;
+      const cut = spec[`${name}Cut`];
+      sumInto(out, cut ? cutStem(name, cut) : stems[name], spec[name]);
+    }
+    if (!withLayers) return out;
+    const gains = audioActMix(actN, level);
+    for (const name of AUDIO_ACTS.layers) if (gains[name]) sumInto(out, layers[name], gains[name]);
+    return out;
+  };
+  for (let level = 0; level < AUDIO_STAGE.levels.length; level++) {
+    const row = { level };
+    for (const actN of [1, 2, 3]) {
+      const mix = mixAt(actN, level);
+      row[`act${actN}`] = { lufs: dbOf(lufsOf(mix)), phone: dbOf(phoneDbOf(mix)), peak: Math.round(peakOf(mix) * 1000) / 1000 };
+    }
+    console.log(JSON.stringify(row));
+  }
+  // 줄어든 강도(고요 0·싸움 1)에서 막 층만의 크기 대 4갈래 합(dB): 묻히지 않고(-12보다 크게) 앞서지도 않는지.
+  // 카드 집중(700Hz 저역통과)처럼 멀리 들릴 때도 막 차이(그 막 합 - 1막 합, dB)가 남는지.
+  for (const level of [0, 1]) {
+    const rest = mixAt(1, level, false);
+    const restDb = lufsOf(rest);
+    const row = { level };
+    for (const actN of [2, 3]) {
+      const gains = audioActMix(actN, level);
+      const only = new Float32Array(length);
+      for (const name of AUDIO_ACTS.layers) if (gains[name]) sumInto(only, layers[name], gains[name]);
+      const focus1 = lowpassLoop(mixAt(1, level), 700), focusN = lowpassLoop(mixAt(actN, level), 700);
+      row[`act${actN}`] = { layerVsStems: dbOf(lufsOf(only) - restDb), phoneLayerVsStems: dbOf(phoneDbOf(only) - phoneDbOf(rest)), focusDelta: dbOf(lufsOf(focusN) - lufsOf(focus1)) };
+    }
+    console.log(JSON.stringify(row));
+  }
+}
+
+// ── v0.21 마을 테마: 12/8(굿거리 느낌) 점4분 60BPM(8분 1/3초), 12마디(48박 = 정확히 48초 = 1058400표본), G장조 5음(평조 솔라시레미) ──
+// A(1~4마디) 대금이 주제를 부르고, A'(5~8마디) 대금이 이어 부르며 장구가 살며시 들어오고, B(9~12마디)는 가야금이 받고 마을 사람들이 흥얼거린다.
+// 바탕: 가야금 8분 물결(분산화음, B에서는 박 머리만), 거문고 낮은 뜯기, 따뜻한 패드, 처마 끝 풍경과 귀뚜라미 — 구한 사람들이 쉬는 등불 마을의 저녁.
+// 진행: G Em7 Cadd9 Dsus4-D | G Bm7 Cadd9 Am7-D | Em7 Cmaj7 Am7-Bm7 Dsus4-D(→ 처음 G로). 크기는 정비곡(제목·결과)과 같게 맞춰 장면이 바뀌어도 튀지 않는다.
+if (want('village')) {
+  const beat = 1, barS = beat * 4, bars = 12, seconds = barS * bars, e8 = beat / 3;
+  const at = (bar, eighth = 0) => bar * barS + eighth * e8;
+  // arp: 가야금 물결 4음, pad: 패드 3성, hum: 흥얼거림 3성(B), root: 거문고 근음
+  const CH = {
+    G: { root: 43, arp: [55, 62, 67, 71], pad: [59, 62, 67], hum: [55, 59, 62] },
+    Em7: { root: 40, arp: [52, 59, 64, 67], pad: [59, 62, 64], hum: [55, 59, 64] },
+    Cadd9: { root: 48, arp: [48, 55, 62, 64], pad: [55, 60, 64], hum: [55, 60, 64] },
+    Dsus4: { root: 50, arp: [50, 57, 62, 67], pad: [57, 62, 67], hum: [55, 57, 62] },
+    D: { root: 50, arp: [50, 57, 62, 69], pad: [57, 62, 66], hum: [54, 57, 62] },
+    Bm7: { root: 47, arp: [47, 59, 62, 69], pad: [57, 62, 66], hum: [54, 59, 62] },
+    Am7: { root: 45, arp: [45, 57, 64, 67], pad: [57, 60, 64], hum: [55, 60, 64] },
+    Cmaj7: { root: 48, arp: [48, 55, 64, 71], pad: [55, 59, 64], hum: [55, 59, 64] },
+  };
+  const PROG = ['G', 'Em7', 'Cadd9', ['Dsus4', 'D'], 'G', 'Bm7', 'Cadd9', ['Am7', 'D'], 'Em7', 'Cmaj7', ['Am7', 'Bm7'], ['Dsus4', 'D']];
+  const chordAt = (bar, e = 0) => CH[Array.isArray(PROG[bar]) ? PROG[bar][e < 6 ? 0 : 1] : PROG[bar]];
+  const spans = bar => (Array.isArray(PROG[bar]) ? [[0, 6], [6, 12]] : [[0, 12]]);
+
+  // 바탕: 가야금 물결 + 패드 + 거문고(1박 근음, 3박 5도) + B의 흥얼거림('우-')
+  const bed = makeTrack(seconds, true);
+  for (let bar = 0; bar < bars; bar++) {
+    const thin = bar >= 8;
+    for (let e = 0; e < 12; e++) {
+      if (thin && e % 3) continue;
+      const ch = chordAt(bar, e);
+      bed.add(at(bar, e), gayageumNote(ch.arp[[0, 1, 2, 3, 2, 1][e % 6]], e8 * 2.2, { ring: 0.9, bright: 0.9, seed: 8000 + bar * 12 + e }), e % 3 === 0 ? 0.2 : 0.13);
+    }
+    for (const [e0, e1] of spans(bar)) {
+      const ch = chordAt(bar, e0), len = (e1 - e0) * e8;
+      ch.pad.forEach((midi, v) => bed.add(at(bar, e0), padNote(midi, len + 0.1, { cutoff: 1500, detune: 8, attack: 1.0, rel: 1.3, seed: 8200 + bar * 8 + v * 2 + e0 }), 0.07));
+      bed.add(at(bar, e0), geomungoNote(ch.root, e8 * 4, { seed: 8300 + bar * 2 + e0 }), 0.3);
+      if (e1 - e0 === 12) bed.add(at(bar, 6), geomungoNote(ch.root + 7, e8 * 3, { seed: 8320 + bar }), 0.2);
+      if (thin) ch.hum.forEach((midi, v) => bed.add(at(bar, e0), choirNote(midi, len - 0.1, { vowel: 'u', seed: 8400 + bar * 8 + v * 2 + e0 }), 0.035));
+    }
+  }
+
+  // 선율: 대금 주제(A·A') → 가야금(B, 농현) + 대금이 아래에서 길게 받친다. [마디, 8분 시작, 8분 길이, 음]
+  const mel = makeTrack(seconds, true);
+  const DAE = [
+    [0, 3, 3, 74], [0, 6, 2, 76], [0, 8, 1, 74], [0, 9, 3, 79],
+    [1, 0, 5, 76], [1, 5, 1, 74], [1, 6, 3, 71], [1, 9, 3, 74],
+    [2, 0, 3, 76], [2, 3, 3, 79], [2, 6, 4, 81], [2, 10, 2, 79],
+    [3, 0, 6, 76], [3, 6, 6, 74],
+    [4, 0, 3, 79], [4, 3, 3, 81], [4, 6, 2, 83], [4, 8, 1, 81], [4, 9, 3, 79],
+    [5, 0, 6, 74], [5, 6, 3, 71], [5, 9, 3, 74],
+    [6, 0, 3, 76], [6, 3, 3, 74], [6, 6, 6, 79],
+    [7, 0, 4, 76], [7, 4, 2, 74], [7, 6, 6, 69],
+  ];
+  DAE.forEach(([bar, e, len, midi], i) => mel.add(at(bar, e), daegeumNote(midi, len * e8 - 0.03, { vib: len >= 3 ? 22 : 10, breath: 1.2, seed: 8500 + i }), 0.34));
+  const GAY = [
+    [8, 0, 2, 83], [8, 2, 1, 81], [8, 3, 3, 79], [8, 6, 2, 76], [8, 8, 1, 79], [8, 9, 3, 81],
+    [9, 0, 3, 83], [9, 3, 3, 79], [9, 6, 3, 76], [9, 9, 3, 74],
+    [10, 0, 3, 81], [10, 3, 3, 76], [10, 6, 3, 74], [10, 9, 3, 71],
+    [11, 0, 6, 69], [11, 6, 2, 74], [11, 8, 1, 76], [11, 9, 1, 79], [11, 10, 2, 81],
+  ];
+  GAY.forEach(([bar, e, len, midi], i) => mel.add(at(bar, e), gayageumNote(midi, len * e8, { vib: len >= 3 ? 24 : 0, scoop: i % 3 === 0 ? 30 : 10, ring: 1.5, bright: 1.05, seed: 8600 + i }), 0.42));
+  [[8, 0, 12, 71], [9, 0, 12, 67], [10, 0, 6, 69], [10, 6, 6, 71], [11, 0, 12, 69]].forEach(([bar, e, len, midi], i) =>
+    mel.add(at(bar, e), daegeumNote(midi, len * e8 - 0.05, { vib: 16, breath: 0.9, seed: 8700 + i }), 0.16));
+
+  // 타악·소리 풍경: A는 1박 궁편만 심장처럼, A'·B는 살며시 굿거리(덩 · 덕 쿵 · 더러러 · 쿵 · 덕 쿵 · 더러러). 풍경·귀뚜라미는 고정 난수.
+  const perc = makeTrack(seconds, true);
+  const KUNG = jangguHit('kung', { seed: 8801 }), DEOK = jangguHit('deok', { seed: 8803 });
+  for (let bar = 0; bar < bars; bar++) {
+    if (bar < 4) {
+      perc.add(at(bar, 0), KUNG, 0.1);
+      continue;
+    }
+    const s = bar >= 8 ? 0.85 : 0.7;
+    const hit = (e, w, g) => perc.add(at(bar, e), w, g * s);
+    hit(0, KUNG, 0.16); hit(0, DEOK, 0.08);
+    hit(2, DEOK, 0.07);
+    hit(3, KUNG, 0.12);
+    [5, 5.25, 5.5].forEach((e, i) => hit(e, DEOK, 0.05 - i * 0.01));
+    hit(6, KUNG, 0.13);
+    hit(8, DEOK, 0.07);
+    hit(9, KUNG, 0.12);
+    [11, 11.25, 11.5].forEach((e, i) => hit(e, DEOK, 0.05 - i * 0.01));
+  }
+  {
+    const rand = makeRandom(8901), notes = [88, 91, 93, 95];
+    for (const t of [5.3, 17.8, 26.4, 38.9, 44.2]) {
+      const n = 2 + Math.floor(rand() * 2);
+      for (let k = 0; k < n; k++) perc.add(t + k * (0.11 + rand() * 0.08), windBell(notes[Math.floor(rand() * notes.length)], { seed: 8910 + k }), 0.05 + rand() * 0.02);
+    }
+  }
+  {
+    const rand = makeRandom(8951);
+    for (let t = 0.6; t < seconds; t += 1.4 + rand() * 2.2) {
+      const count = 2 + Math.floor(rand() * 2), freq = 4000 + rand() * 600;
+      for (let c = 0; c < count; c++) perc.add(t + c * 0.22, cricketChirp({ freq, pulses: rand() < 0.4 ? 4 : 3 }), 0.008);
+    }
+  }
+
+  const parts = {
+    bed: reverbLoop(bed.data, { room: 0.86, damp: 0.45, wet: 0.32 }),
+    melody: reverbLoop(mel.data, { room: 0.9, damp: 0.4, wet: 0.4 }),
+    perc: reverbLoop(perc.data, { room: 0.84, damp: 0.5, wet: 0.28 }),
+  };
+  const mix = new Float32Array(parts.bed.length);
+  for (const x of Object.values(parts)) sumInto(mix, x);
+  const shaped = lowShelfLoop(highpassLoop(mix, 35), 140, -3);
+  // 크기: 제목·결과의 정비곡에서 마을로 넘어갈 때 튀지 않게 맞춘다. 마을 테마는 대금·가야금 중음이 많아 전 대역(LUFS)을 같게 하면
+  // 폰 대역에서 약 3dB 크게 들렸다 → 전 대역 차와 폰 대역 차를 반반 나누는 배율을 쓴다(둘 다 ±1.5dB 안).
+  const restTheme = await readMono('assets/audio/afterlight-rest-theme.wav');
+  const reference = { lufs: lufsOf(restTheme), phone: phoneDbOf(restTheme) };
+  const lift = ((reference.lufs - lufsOf(shaped)) + (reference.phone - phoneDbOf(shaped))) / 2;
+  const out = master(shaped, { lufs: lufsOf(shaped) + lift, ceiling: 0.9 });
+  const partDb = Object.fromEntries(Object.entries(parts).map(([name, x]) => [name, dbOf(lufsOf(x) - lufsOf(mix))]));
+  await saveMono('assets/audio/afterlight-village-theme.wav', out, { bpm: 60, beats: 48, meter: '12/8', vsRest: { lufs: dbOf(lufsOf(out) - reference.lufs), phone: dbOf(phoneDbOf(out) - reference.phone) }, partDb, ...seamOf(out) });
+}
+
+// ── v0.21 막 전환 징(한 번 재생). 2막은 밤이 깊어지는 내림, 3막은 새벽을 향해 밀고 가는 오름. 둘 다 A단조로 끝나 곡으로 이어진다 ──
+if (want('act-sting')) {
+  // 2막 「한밤」(3.2초): 낮은 징·북 → 하늘이 어두워지는 내려가는 바람 → 해금 하행 E5-D5-C5-A4(미끄러지며) 위로 달빛 종 둘, 아래로 낮은 활(A2·E3).
+  await renderSting('assets/audio/afterlight-act2-sting.wav', 3.2, x => {
+    x.add(0, jingHit({ f0: 82, dur: 3.1, seed: 6801 }), 0.36);
+    x.add(0, bukHit({ f0: 55, decay: 0.9, seed: 6803 }), 0.3);
+    x.add(0.02, whooshFx(1.4, { from: 1800, to: 300, q: 0.7, seed: 6805 }), 0.08);
+    [[0.4, 76, 0.36, null], [0.78, 74, 0.32, 76], [1.12, 72, 0.4, 74], [1.55, 69, 1.3, 72]].forEach(([t, midi, len, from], i) =>
+      x.add(t, haegeumNote(midi, len, { from, vib: len > 1 ? 26 : 12, seed: 6810 + i }), 0.32));
+    [[45, 0.14], [52, 0.1]].forEach(([midi, g], i) => x.add(0.3, haegeumNote(midi, 2.4, { bright: 0.5, vib: 4, attack: 0.6, seed: 6820 + i }), g));
+    [[1.0, 93], [1.6, 100]].forEach(([t, midi]) => x.add(t, bellNote(midi, { decay: 1.2, tick: 0.2 }), 0.06));
+  }, { room: 0.88, wet: 0.36 });
+  // 3막 「새벽 직전」(3초): 징·북 '둥-둥'(북 테 '딱'을 겹쳐 폰에서도 들리게) → 장구 몰이 → 날라리 부름 A4-C5-E5-A5(길게)
+  // + 동쪽이 붉어지는 차오름 → 북·장구 몰아치기가 곡으로 잇는다. 낮은 북·징만 크면 폰에서 12dB쯤 작게 들려(첫 렌더) 날라리·장구를 앞에 세웠다.
+  await renderSting('assets/audio/afterlight-act3-sting.wav', 3.0, x => {
+    x.add(0, jingHit({ f0: 98, dur: 2.9, seed: 6901 }), 0.24);
+    x.add(0, bukHit({ f0: 60, decay: 0.7, seed: 6903 }), 0.22);
+    x.add(0, jangguHit('deok', { seed: 6904 }), 0.3);
+    x.add(0.25, bukHit({ f0: 66, decay: 0.5, seed: 6905 }), 0.18);
+    x.add(0.25, jangguHit('deok', { seed: 6906 }), 0.24);
+    for (let i = 0; i < 8; i++) x.add(0.5 + i * 0.1, jangguHit(i % 4 === 0 ? 'kung' : 'deok', { seed: 6910 + i }), i % 4 === 0 ? 0.2 : 0.22 + i * 0.015);
+    [[0.45, 69, 0.18], [0.66, 72, 0.18], [0.87, 76, 0.18], [1.08, 81, 1.1]].forEach(([t, midi, len], i) => x.add(t, reedNote(midi, len, { seed: 6920 + i }), 0.42));
+    x.add(0.9, riserFx(1.4, { from: 400, to: 5000, seed: 6930 }), 0.18);
+    for (let i = 0; i < 8; i++) {
+      x.add(2.0 + i * 0.09, bukHit({ f0: 70, decay: 0.25, seed: 6940 + i }), 0.07 + i * 0.018);
+      x.add(2.0 + i * 0.09, jangguHit('deok', { seed: 6950 + i }), 0.1 + i * 0.025);
+    }
+  }, { room: 0.84, wet: 0.3 });
+}
+// ── v0.21 봉인 상자 맡김(2.4초, 크고 기쁘게): 징·북·심벌 '쾅' → 가야금 쓸어 올림(C 5음, 0.3초) → 날라리·금관 C장조 '따안!'(0.32초)과 종 폭포 → 반짝임 꼬리 ──
+// 정점을 0.5초 안에 두어, 같은 순간 열리는 등불 상자 룰렛의 당첨음(1.2초)과 겹치지 않게 한다. C장조라 맡기기 폭발 화음과 맞는다.
+// 폰 대역에서 금빛 상자 당첨음만큼 크게 들리도록 가야금·날라리·금관·종을 앞에 두고 징·북의 낮은 울림은 받쳐 주기만 한다.
+if (want('seal')) {
+  await renderSting('assets/audio/afterlight-seal-sting.wav', 2.4, x => {
+    x.add(0, jingHit({ f0: 110, dur: 2.3, seed: 7001 }), 0.2);
+    x.add(0, bukHit({ f0: 64, decay: 0.6, seed: 7003 }), 0.22);
+    x.add(0, cymbalHit({ decay: 1.0, seed: 7005 }), 0.14);
+    [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84].forEach((midi, i) => x.add(0.01 + i * 0.027, gayageumNote(midi, 0.25, { ring: 0.9, bright: 1.05, seed: 7010 + i }), 0.26));
+    [72, 76, 79, 84].forEach((midi, i) => x.add(0.32, reedNote(midi, 0.9, { vib: 24, seed: 7030 + i }), 0.18));
+    [48, 60, 64, 67].forEach((midi, i) => x.add(0.32, brassNote(midi, 1.0, { bright: 0.95, attack: 0.02, seed: 7040 + i }), 0.16));
+    x.add(0.32, bukHit({ f0: 70, decay: 0.5, seed: 7055 }), 0.2);
+    x.add(0.32, cymbalHit({ decay: 1.2, seed: 7057 }), 0.16);
+    [84, 88, 91, 96, 100].forEach((midi, i) => x.add(0.36 + i * 0.055, bellNote(midi, { decay: 0.8, tick: 0.2 }), 0.16));
+    glitter(x, 0.45, 2.0, 12, { low: 96, gain: 0.08, seed: 7060 });
+  }, { room: 0.84, wet: 0.3 });
 }

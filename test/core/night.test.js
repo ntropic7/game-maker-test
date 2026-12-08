@@ -12,7 +12,7 @@ function playNight(strategy, seed, firstNight = false) {
   const state = startNight({ seed, firstNight });
   const bot = createBot(STRATEGIES[strategy]);
   let guard = 0;
-  while (state.phase !== 'ended' && guard++ < 60 * 600) {
+  while (state.phase !== 'ended' && guard++ < 60 * 1000) { // v0.21: 10분 판(+ 새벽이 막혀 길어지는 판)
     if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
     else if (state.phase === 'chest') claimChest(state); // v0.19 상자 창: 봇처럼 바로 받는다
     stepNight(state, STEP, bot.input(state));
@@ -27,17 +27,16 @@ test('같은 시드·같은 입력이면 같은 판이 재현된다', () => {
   assert.deepEqual(a, b);
 });
 
-// 첫 판은 끝까지 가 보도록 너그럽고(균형 봇 85% 이상 목표), 이후 밤은 더 어렵다(균형 봇 약 70%, 소극 전략 50% 미만).
-// v0.19 1탄: 보스가 4:30(첫 판)·5:00에 오고 보스전이 약 1~1.5분(QA 목표 60~90초)이라 판은 약 5~7분이다.
-test('균형 봇은 첫 판을 거의 다 깨고, 이후 밤도 절반 이상 깨며, 판 길이는 약 5~7분이다', () => {
-  const seeds = [11, 22, 33, 44, 55, 66];
-  const first = seeds.map(seed => playNight('balanced', seed, true));
-  const later = seeds.map(seed => playNight('balanced', seed, false));
-  const firstWins = first.filter(r => r.result === 'dawn');
-  const laterWins = later.filter(r => r.result === 'dawn');
-  assert.ok(firstWins.length >= 5, `첫 판 승리 ${firstWins.length}/6`);
-  assert.ok(laterWins.length >= 3, `이후 밤 승리 ${laterWins.length}/6`);
-  for (const r of [...firstWins, ...laterWins]) assert.ok(r.time >= 270 && r.time <= 450, `판 길이 ${r.time}초`);
+// v0.21(Core-R): 판은 10분 3막(보스 9:00)이고 첫 판도 1분 뒤로는 보통 판이다(설계 §3.5). 성장 체계 없는 판(모든 무기 열림·훈련 없음)에서
+// 좋은 봇 새벽 35~55%가 대리 목표다(scripts/balance.mjs --suite=v021, 20시드). 여기서는 적은 시드로 "끝까지 갈 수 있다 · 막을 넘는다 · 판 길이"만 본다.
+// (v0.19: 첫 판 85% 이상·이후 밤 약 70%·판 5~7분)
+test('균형 봇: 첫 판·이후 판 모두 대개 2막을 넘고, 새벽이 오는 판이 있으며, 새벽 판 길이는 약 9~11분이다', () => {
+  const seeds = [11, 22, 33, 44];
+  const runs = [...seeds.map(seed => playNight('balanced', seed, true)), ...seeds.map(seed => playNight('balanced', seed, false))];
+  const wins = runs.filter(r => r.result === 'dawn');
+  assert.ok(wins.length >= 2, `새벽 ${wins.length}/${runs.length}`);
+  assert.ok(runs.filter(r => r.act >= 2).length >= runs.length - 1, `2막 도달 ${runs.map(r => r.act)}`);
+  for (const r of wins) assert.ok(r.time >= 540 && r.time <= 720, `판 길이 ${r.time}초`);
 });
 
 test('무입력은 새벽에 도달하지 못한다(자동 진행 없음)', () => {

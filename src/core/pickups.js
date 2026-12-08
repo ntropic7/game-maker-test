@@ -9,7 +9,7 @@ import { clamp, dist2 } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { addPickup } from './loot.js';
-import { chestRewards, applyChestRewards, resumeAfterChest } from './lighthouse.js';
+import { applyChestRewards, resumeAfterChest, openChestWindow } from './lighthouse.js';
 
 const pickupBombHits = [];
 const SIM_HZ_FOR_CHEST = 60; // 상자 저절로 받기: stepNight 한 번 = 1/60초로 센다(상자 창에서는 게임 시간이 멈춰 있다)
@@ -159,14 +159,9 @@ function usePickupItem(state, pickup) {
 }
 
 // 상자 열기: 보상을 정하고 시간을 멈춘다(phase 'chest', timeScale 0). UI는 chestOpened로 룰렛 연출 → "받기"가 claimChest.
+// v0.21: 창 여는 일은 lighthouse.openChestWindow 한 길(봉인 상자를 맡길 때도 같은 창을 연다)
 function openChestPickup(state, pickup) {
-  const gold = pickup.kind === 'goldChest';
-  const rewards = chestRewards(state, gold);
-  state.chest = { id: pickup.id, gold, x: pickup.x, y: pickup.y, rewards, waited: 0 };
-  state.phase = 'chest';
-  state.timeScale = 0;
-  state.stats.chests += 1;
-  emit(state, 'chestOpened', { id: pickup.id, x: pickup.x, y: pickup.y, gold, rewards });
+  openChestWindow(state, pickup.id, pickup.x, pickup.y, pickup.kind === 'goldChest');
 }
 
 // 상자 창 기다리기: 받기를 누르지 않으면 실제 autoClaim초 뒤 저절로 받는다(봇·테스트 루프가 멈춰 서지 않게)

@@ -107,7 +107,8 @@ test('빛 문턱: 아이템 판은 LIGHT_LEVELS, 옛 실험(thread)은 옛 LEVEL
 // ───────── 레벨업 창 구성 ─────────
 test('창 구성: 그 캐릭터 무기만, 레벨 2·3·4 창에는 아직 없는 무기가 꼭 1장, 카드 계약 모양', () => {
   for (const char of CHARS) {
-    const mine = new Set(ITEMS.filter(item => item.cat === 'weapon' && item.chars.includes(char)).map(item => item.id));
+    // v0.21(Core-W): 전설은 meta.open이 있어야 나온다(meta 없는 판 = 옛 동작). 그래서 "아직 없는 무기"에서 뺀다
+    const mine = new Set(ITEMS.filter(item => item.cat === 'weapon' && item.chars.includes(char) && !item.legend).map(item => item.id));
     for (let seed = 1; seed <= 12; seed++) {
       const state = charNight(char, { seed });
       for (const level of [2, 3, 4]) {
@@ -338,7 +339,7 @@ test('한 번 카드 효과: 주먹밥 하트 2 · 등대 수리 가득 · 불�
 // ───────── 진화 ─────────
 test('진화 준비: 최대 단계 무기 + 짝 장비 1단계. 금빛 창 맨 앞에 무기 진화, 고르면 evolved와 사건', () => {
   const state = charNight('pio', { seed: 2 });
-  state.cards.owned.firefly = 3;
+  state.cards.owned.firefly = ITEM_BY_ID.firefly.max; // v0.21 최대 5단계
   assert.deepEqual(readyEvolutions(state), []);
   state.cards.owned.bottle = 1;
   assert.deepEqual(readyEvolutions(state).map(item => item.id), ['evo:firefly']);
@@ -360,9 +361,9 @@ test('진화 준비: 최대 단계 무기 + 짝 장비 1단계. 금빛 창 맨 �
   assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'firefly').evolved, true);
 });
 
-test('진화: 빛탄 3단계 + 부싯돌이면 별가루 부채(evo:split)가 무기 진화로 나온다. 꼬리 등불 진화는 다올·도담에게도 나온다', () => {
+test('진화: 빛탄 최대 단계(v0.21 5단계) + 부싯돌이면 별가루 부채(evo:split)가 무기 진화로 나온다. 꼬리 등불 진화는 다올·도담에게도 나온다', () => {
   const pio = charNight('pio', { seed: 3 });
-  pio.cards.owned.split = 3;
+  pio.cards.owned.split = ITEM_BY_ID.split.max;
   pio.cards.owned.flint = 1;
   forceGoldWindow(pio, { named: [], kidsAll: false });
   assert.equal(pio.cards.offer[0].id, 'evo:split');
@@ -377,10 +378,10 @@ test('진화: 빛탄 3단계 + 부싯돌이면 별가루 부채(evo:split)가 �
 
 test('진화 준비 순서: 먼저 준비된 진화가 상자에서 먼저 나온다(evoReady 사건)', () => {
   const state = charNight('pio', { seed: 2 });
-  state.cards.owned.meteor = 3;
+  state.cards.owned.meteor = ITEM_BY_ID.meteor.max;
   forceOffer(state, [{ id: 'oil', kind: 'card', cat: 'gear' }]);
   chooseCard(state, 'oil'); // 별똥 진화 준비(먼저)
-  state.cards.owned.firefly = 3;
+  state.cards.owned.firefly = ITEM_BY_ID.firefly.max;
   forceOffer(state, [{ id: 'bottle', kind: 'card', cat: 'gear' }]);
   chooseCard(state, 'bottle'); // 반딧불 진화 준비(나중)
   const ready = drainEvents(state).filter(event => event.type === 'evoReady').map(event => event.id);
@@ -558,7 +559,7 @@ test('상자: 닿으면 시간이 멈추고(phase chest) 보상이 정해진다.
 
 test('상자: 준비된 진화가 있으면 반드시 진화. 금빛 상자는 진화 + 단계 2개, 진화가 없으면 단계 3개', () => {
   const state = charNight('dodam', { seed: 5 });
-  state.cards.owned.mine = 3;
+  state.cards.owned.mine = ITEM_BY_ID.mine.max;
   state.cards.owned.bigEmber = 1;
   state.cards.owned.totem = 1;
   touchChest(state, false);
@@ -568,7 +569,7 @@ test('상자: 준비된 진화가 있으면 반드시 진화. 금빛 상자는 �
   assert.deepEqual([evolved.id, evolved.card], ['mine', 'evo:mine']);
   assert.equal(state.cards.evolved.mine, true);
   assert.equal(runSummary(state).evolutions[0].via, 'chest');
-  state.cards.owned.scarecrow = 3;
+  state.cards.owned.scarecrow = ITEM_BY_ID.scarecrow.max;
   state.cards.owned.coat = 1;
   touchChest(state, true);
   const gold = state.chest.rewards;
@@ -586,7 +587,7 @@ test('상자: 준비된 진화가 있으면 반드시 진화. 금빛 상자는 �
 
 test('상자: 올릴 것이 없으면 주먹밥과 빛 주머니. 금빛 상자의 모자란 단계 자리도 이것으로 채운다', () => {
   const state = charNight('pio', { seed: 7 });
-  state.cards.owned.split = 3;
+  state.cards.owned.split = ITEM_BY_ID.split.max; // v0.21 최대 5단계
   touchChest(state, false);
   assert.deepEqual(state.chest.rewards.map(r => r.id), ['rice', 'pouch']);
   state.player.hearts = 2;
@@ -595,7 +596,7 @@ test('상자: 올릴 것이 없으면 주먹밥과 빛 주머니. 금빛 상자�
   assert.equal(state.player.hearts, 4);
   assert.ok(state.light > light);
   const gold = charNight('pio', { seed: 7 });
-  gold.cards.owned.split = 2;
+  gold.cards.owned.split = ITEM_BY_ID.split.max - 1; // 한 단계 남음
   const rewards = chestRewards(gold, true);
   assert.deepEqual(rewards.map(r => [r.id, r.kind]), [['split', 'level'], ['rice', 'instant'], ['pouch', 'instant']]);
 });

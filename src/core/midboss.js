@@ -1,4 +1,7 @@
 // v0.19 중간 보스 왕밤송이(2:45 등장, 쓰러뜨리면 금빛 상자). 설계: docs/design/afterlight-v019-stage1.md §7
+// v0.21(Core-R): 중간 보스가 둘이다 — 3:10 왕밤송이(kingBurr), 6:40 왕거미(queenSpider, 패턴은 queenSpider.js).
+// 등장·자리 고정·기절 상한·2단계 문턱·몸통 접촉·떠나기는 여기서 종류와 상관없이 같은 길로 하고, 패턴만 종류별로 가른다.
+// 처치 보상(금빛 상자 등)은 enemies.settleEnemyDeaths의 enemy.midboss 한 길이다(두 종류 모두).
 // 적 목록(state.enemies) 안의 특별한 적(kind 'kingBurr', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
 // 움직임과 패턴은 여기서만 한다(enemies.updateEnemies는 건너뛴다). 그림·HUD용 상태는 거울 객체 state.midboss(enemies.syncMidboss).
 // 패턴: ① 가시 고리(예고 1초) ② 굴러 돌진(예고선 1.1초) ③ 체력 50% 아래 가시 소용돌이(예고 0.9초 뒤 2초).
@@ -6,6 +9,7 @@
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
 import { ENEMIES, MIDBOSS, PLAYER } from './config.js';
+import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, showTip } from './run.js';
 import { hurtPlayer } from './player.js';
@@ -13,6 +17,7 @@ import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
 import { groundTarget, settle, blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { deepScale } from './difficulty.js';
+import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
 
 // v0.20 나루(Core-N): 왕밤송이는 땅 적이다. 피오가 선 기슭에 내려앉고, 강 건너 피오는 돌다리로 돌아 쫓으며, 구르기는 물가에서 멈춘다
 // (예고선도 물가까지만 긋는다). 구를 자리가 MIDBOSS_MIN_ROLL보다 짧으면(강을 마주 보면) 구르지 않고 잠시 뒤 다시 본다.
@@ -23,24 +28,43 @@ export function midbossAlive(state) {
   return Boolean(mb && !mb.dead);
 }
 
+// v0.21 종류별 수치: 왕밤송이는 MIDBOSS 위 칸(옛 소비자 그대로), 왕거미는 MIDBOSS.queenSpider
+export function midbossSpec(kind) {
+  return kind === 'queenSpider' ? MIDBOSS.queenSpider : MIDBOSS;
+}
+
+// 이름: 왕밤송이 MIDBOSS.name, 새 종류는 작가 문장(GROWTH_COPY.enemies)
+export function midbossName(kind) {
+  return kind === 'kingBurr' ? MIDBOSS.name : (GROWTH_COPY.enemies && GROWTH_COPY.enemies[kind]) || MIDBOSS.name;
+}
+
+// 살아 있는 중간 보스가 있으면 나방 생성 배율(종류별 mothScale), 없으면 1
+export function midbossMothScale(state) {
+  const mb = state.director && state.director.midboss;
+  if (!mb || mb.dead) return 1;
+  return midbossSpec(mb.kind).mothScale ?? MIDBOSS.mothScale;
+}
+
 // 나루: 몸(반지름 + 10) 전체가 한 기슭 위이고 그 기슭이 피오가 선 기슭인가(피오가 다리 위면 어느 기슭이든). 지형이 없으면 늘 참.
-function midbossLandOk(state, x, y) {
+function midbossLandOk(state, x, y, radius = ENEMIES.kingBurr.radius) {
   if (!state.terrain) return true;
-  const r = ENEMIES.kingBurr.radius + 10;
+  const r = radius + 10;
   const top = sideOf(state, y - r);
   const mySide = sideOf(state, state.player.y);
   return top !== 'river' && top === sideOf(state, y + r) && (mySide === 'river' || top === mySide);
 }
 
-export function spawnMidboss(state) {
-  const spec = ENEMIES.kingBurr;
+// kind: 'kingBurr'(기본) | 'queenSpider'. 앞 중간 보스가 아직 살아 있으면 보상 없이 떠난 뒤 나온다(director가 먼저 부른다).
+export function spawnMidboss(state, kind = 'kingBurr') {
+  const spec = ENEMIES[kind];
+  const mspec = midbossSpec(kind);
   const { player, world, lighthouse } = state;
-  // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3
-  const hp = spec.hp * (state.firstNight ? MIDBOSS.firstNightHp : 1) * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
+  // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
+  const hp = spec.hp * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
   // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
   // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
   const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
-  const d = MIDBOSS.spawnDistance;
+  const d = mspec.spawnDistance;
   let x = clamp(player.x, 90, world.width - 90);
   let y = clamp(player.y - d, 140, world.height - 90);
   let placed = false;
@@ -48,43 +72,45 @@ export function spawnMidboss(state) {
     const a = base + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.45;
     const cx = player.x + Math.cos(a) * d;
     const cy = player.y + Math.sin(a) * d;
-    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > MIDBOSS.awayFromLighthouse ** 2 && midbossLandOk(state, cx, cy)) {
+    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > mspec.awayFromLighthouse ** 2 && midbossLandOk(state, cx, cy, spec.radius)) {
       x = cx;
       y = cy;
       placed = true;
       break;
     }
   }
-  if (!placed && state.terrain && !midbossLandOk(state, x, y)) {
+  if (!placed && state.terrain && !midbossLandOk(state, x, y, spec.radius)) {
     // 나루 대체 자리: 피오가 선 기슭(다리 위면 등대 쪽 기슭) 안으로 y만 옮긴다
     const r = spec.radius + 12;
     let side = sideOf(state, player.y);
     if (side === 'river') side = sideOf(state, lighthouse.y);
     y = side === 'north' ? clamp(y, 140, state.terrain.top - r) : clamp(y, state.terrain.bottom + r, world.height - 90);
   }
-  const enemy = spawnEnemy(state, 'kingBurr', x, y, {
+  const name = midbossName(kind);
+  const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
+  const enemy = spawnEnemy(state, kind, x, y, {
     midboss: true,
+    name,
     hp,
     maxHp: hp,
     state: 'enter',
-    timer: MIDBOSS.enterTime,
-    timerMax: MIDBOSS.enterTime,
-    novaCd: MIDBOSS.novaFirst,
-    chargeCd: MIDBOSS.chargeFirst,
-    spiralCd: MIDBOSS.spiralFirst,
+    timer: mspec.enterTime,
+    timerMax: mspec.enterTime,
     phase2: false,
     dirX: 0,
     dirY: 1,
     aimX: x,
     aimY: y,
-    spiralAngle: 0,
     holdX: x,
     holdY: y,
+    ...own,
   });
   state.director.midboss = enemy;
-  state.stats.midbossAt = state.t;
+  // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
+  if (kind === 'kingBurr') state.stats.midbossAt = state.t;
+  (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   syncMidboss(state);
-  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name: MIDBOSS.name });
+  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind });
   return enemy;
 }
 
@@ -93,7 +119,7 @@ export function fleeMidboss(state) {
   const mb = state.director.midboss;
   if (!mb || mb.dead) return;
   mb.dissolved = true;
-  emit(state, 'midbossLeave', { x: mb.x, y: mb.y, id: mb.id });
+  emit(state, 'midbossLeave', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
   killEnemy(state, mb, 'dissolve');
 }
 
@@ -109,17 +135,26 @@ export function updateMidboss(state, dt) {
   mb.kvy = 0;
   if (mb.sleep > 0) mb.sleep = Math.min(MIDBOSS.stunCap, Math.max(0, mb.sleep - dt));
   if (mb.frozenUntil > state.t + MIDBOSS.stunCap) mb.frozenUntil = state.t + MIDBOSS.stunCap;
-  if (!mb.phase2 && mb.hp > 0 && mb.hp <= mb.maxHp * MIDBOSS.phase2At) {
+  const queen = mb.kind === 'queenSpider';
+  if (!mb.phase2 && mb.hp > 0 && mb.hp <= mb.maxHp * midbossSpec(mb.kind).phase2At) {
     mb.phase2 = true;
-    mb.spiralCd = MIDBOSS.spiralFirst;
-    emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id });
-    showTip(state, '가시 소용돌이다, 멀리 떨어져!', 2.4, undefined, null, 'danger');
+    if (queen) queenPhase2(state, mb);
+    else mb.spiralCd = MIDBOSS.spiralFirst;
+    emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
+    if (!queen) showTip(state, '가시 소용돌이다, 멀리 떨어져!', 2.4, undefined, null, 'danger');
   }
   if (midbossStunned(state, mb)) {
     holdMidboss(mb);
     return;
   }
   const { player } = state;
+  // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
+  if (queen) {
+    queenStep(state, mb, dt);
+    midbossTouch(state, mb);
+    holdMidboss(mb);
+    return;
+  }
   if (mb.state !== 'enter') {
     mb.novaCd -= dt;
     mb.chargeCd -= dt;
@@ -192,12 +227,16 @@ export function updateMidboss(state, dt) {
       if (mb.timer <= 0) setMidbossState(mb, 'walk', 0);
       break;
   }
-  // 몸통 접촉(구르기 밖, 내려앉는 중 제외): 닿으면 하트 1
-  if (mb.state !== 'enter' && mb.state !== 'roll') {
-    const r = mb.radius + PLAYER.hurtRadius;
-    if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, 'kingBurr');
-  }
+  midbossTouch(state, mb);
   holdMidboss(mb);
+}
+
+// 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
+function midbossTouch(state, mb) {
+  if (mb.state === 'enter' || mb.state === 'roll') return;
+  const { player } = state;
+  const r = mb.radius + PLAYER.hurtRadius;
+  if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);
 }
 
 function setMidbossState(mb, next, time) {
@@ -323,6 +362,7 @@ function midbossStunned(state, mb) {
     if (mb.state !== 'walk' && mb.state !== 'enter') {
       if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
       mb.rolled = 0;
+      if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
       setMidbossState(mb, 'walk', 0);
     }
   }

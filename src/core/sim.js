@@ -25,6 +25,8 @@ import { applyStartGift } from './loadout.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
 import { updatePickups, claimChest } from './pickups.js';
 import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
+import { applyMeta, metaHud, metaSummary } from './meta.js';
+import { updateMoru } from './moru.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -39,6 +41,8 @@ export function startNight(options = {}) {
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
   if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
+  // v0.21 판 밖 성장(growth.metaFor): 훈련·특기 곱과 더하기·하트·등대·다시 뽑기·일어서기·열린 무기·봉인 대기열·대장간. 없으면 옛 동작(모든 무기 열림, 곱 1)
+  if (options.meta) applyMeta(state, options.meta);
   return state;
 }
 
@@ -91,6 +95,7 @@ export function stepNight(state, dt, input = ZERO) {
   if (state.phase === 'playing') tryJoin(state);
   updateLost(state, scaled);
   updateDirector(state, scaled);
+  updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
   updateNightEvent(state, scaled);
   updateTutorial(state, scaled);
   updateFirstNightTips(state);
@@ -210,6 +215,8 @@ export function hudSnapshot(state) {
     rerolls: state.cards.rerolls,
     canReroll: canReroll(state),
     chest: state.chest, // 상자 열림 창 { id, gold, x, y, rewards, waited } | null
+    // v0.21 성장(Core-M): seals(줄에 선 봉인 무기 id) · revives(남은 일어서기)
+    ...metaHud(state),
   };
 }
 
@@ -289,5 +296,7 @@ export function runSummary(state) {
     lanternsLit: s.lanternsLit,
     motes: s.motes,
     rerollsUsed: s.rerollsUsed,
+    // v0.21 성장(Core-M): seals(맡긴 봉인) · sealsLost · revived · midbossKills · sealCash · nested · nestRescued · moruRescued · shards(엽전) { total, parts }
+    ...metaSummary(state),
   };
 }

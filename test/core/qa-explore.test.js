@@ -9,6 +9,7 @@ import { loadProfile, normalizeProfile, applyRun, defaultProfile } from '../../s
 import { run, giveLine, clearWorld, toward } from './helpers.js';
 import { LIGHT_LEVELS } from '../../src/core/items.js';
 import { levelThresholds } from '../../src/core/run.js';
+import { TIMELINE } from '../../src/core/config.js';
 
 function playUntil(state, bot, done, maxSeconds = 600, onStep = null) {
   let guard = 0;
@@ -88,7 +89,7 @@ test('보스 돌진 중 맡기면 줄이 비어 돌진이 주민을 떨어뜨리
 test('보스 격파 뒤 누리가 (인위적으로) 떨어져도 되찾아 새벽까지 갈 수 있다', () => {
   const state = startNight({ seed: 1111, firstNight: false });
   const bot = sturdy(createBot(STRATEGIES.balanced));
-  playUntil(state, bot, s => s.boss?.state === 'dead');
+  playUntil(state, bot, s => s.boss?.state === 'dead', 900); // v0.21: 보스가 9:00에 온다(옛 기본 600초 안에는 보스전이 끝나지 않는다)
   assert.equal(state.boss.state, 'dead');
   assert.equal(state.enemies.length, 0, '격파 시 남은 적은 모두 흩어진다(자연 경로로는 누리를 떨어뜨릴 적이 없다)');
   const nuri = state.line[0];
@@ -144,11 +145,13 @@ test('적 상한: 나방은 200에서 멈추고, 비나방 포함 전체도 크�
   // 이 검사는 적 상한만 보므로 예전처럼 성장 없는 피오로 둔다(마지막 레벨 = 레벨업 창 없음).
   state.level = LIGHT_LEVELS.length + 1;
   let peak = 0;
-  // v0.19(Core-C): 무입력이면 빛갉이가 등대를 꺼뜨려 판이 끝나므로 등대 불빛도 채운다. 판이 길어져(보스 5:00) 290초까지 본다.
-  for (let i = 0; i < 290 * 60 && state.phase !== 'ended'; i++) {
+  // v0.19(Core-C): 무입력이면 빛갉이가 등대를 꺼뜨려 판이 끝나므로 등대 불빛도 채운다.
+  // v0.21(Core-R): 10분 판(보스 9:00)이라 나방 정점도 늦다 → 보스 예고(8:50)까지 본다. 막 선물 카드 창은 무기가 아닌 카드로 고른다
+  // (무기가 늘면 혼잡 구간이 재현되지 않는다).
+  for (let i = 0; i < TIMELINE.bossWarning * 60 && state.phase !== 'ended'; i++) {
     state.player.hearts = 5;
     state.lighthouse.hp = state.lighthouse.maxHp;
-    if (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id);
+    if (state.phase === 'cards') chooseCard(state, (state.cards.offer.find(card => card.cat !== 'weapon' && card.cat !== 'lighthouse' && card.id !== 'firework') || state.cards.offer[0]).id);
     stepNight(state, STEP, { x: 0, y: 0 });
     drainEvents(state);
     peak = Math.max(peak, state.enemies.length);
@@ -173,7 +176,9 @@ test('D4 수정: 긴 보스전에서도 줄 밖 주민(state.lost)이 끝없이 
 
 test('D3 수정: 첫 판 무입력도 60초 안에 모든 안내 단계를 지난다(설계 §11)', () => {
   const state = startNight({ seed: 3, firstNight: true });
-  run(state, 60);
+  // v0.21(Core-R): 첫 1분 나방이 ×0.5 → ×0.6(설계 §3.5)이라 서 있기만 해도 자동 사격 처치의 빛 방울로 첫 문턱(빛 3)에 닿아
+  // 카드 창이 열릴 수 있다. 카드 창은 안내 잠금이 아니라 고르면 닫히는 창이므로 열리면 첫 장을 고른다.
+  run(state, 60, s => { if (s.phase === 'cards') chooseCard(s, s.cards.offer[0].id); return { x: 0, y: 0 }; });
   assert.equal(state.tutorial.done, true, `단계 ${state.tutorial.step}, 문구 ${state.tutorial.hint}`);
 });
 
@@ -190,9 +195,11 @@ test('첫 판에서 맡기지 않아도 게임은 잠기지 않는다: 60초 뒤
 test('D2 판정: 공격 패턴 피해는 모두 같은 종류의 예고가 0.9초 이상 앞서고, 접촉 피해 뒤에는 밀어내기가 따른다', () => {
   // v0.19(Core-C): 가시(spine)는 밤송이 부풂(0.8초)·왕밤송이 가시 고리·소용돌이 예고 뒤 날아와 닿고, 구르기(kingBurrRoll)는 예고선(1.1초) 뒤다.
   // 새 적의 몸통 접촉(밤송이·사과·애벌레·왕밤송이)은 접촉 피해다.
-  const kindOf = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll' };
-  const contact = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr']);
-  const pseudo = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll' };
+  // v0.21(Core-R): 도깨비불 터짐(wisp)은 심지 고리(wispBlink, 0.9초) 뒤, 멧돼지 돌진(boarCharge)은 예고선(boarAim, 0.9초) 뒤다.
+  // 밤거미·새끼 거미·멧돼지(걷기)·왕거미의 몸통은 접촉 피해다(거미줄 판과 왕거미 실 당기기는 하트를 깎지 않는다).
+  const kindOf = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge' };
+  const contact = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr', 'spider', 'spiderling', 'boar', 'queenSpider']);
+  const pseudo = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge' };
   for (const seed of [101, 202, 303]) {
     const state = startNight({ seed, firstNight: false });
     const telegraphs = [];

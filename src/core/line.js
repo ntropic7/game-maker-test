@@ -4,6 +4,12 @@ import { LINE, PLAYER, NAMED, EVOLVE, ECONOMY } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit, lineMax, recoverTime } from './run.js';
 import { settle, projectToLand } from './terrain.js';
+import { GROWTH_COPY } from './growthCopy.js';
+import { showRuleTip, announce } from './run.js';
+import { expireNests } from './loot.js';
+import { metaSay } from './meta.js';
+import { itemChar } from './items.js';
+import { webSlowAt } from './webs.js';
 
 const TRAIL_STEP = 3;
 
@@ -68,9 +74,11 @@ export function updateLine(state, dt) {
     const dx = slot.x - villager.x;
     const dy = slot.y - villager.y;
     const distance = Math.hypot(dx, dy);
+    // v0.21 거미줄 판 위의 주민은 느려진다(자리를 늦게 따라와 줄이 늘어진다, webs.js)
+    const slow = webSlowAt(state, villager.x, villager.y);
     if (villager.joining) {
       // 합류 직후에는 달려와 자리를 잡는다(순간이동 없이).
-      const step = Math.min(distance, 320 * dt);
+      const step = Math.min(distance, 320 * dt * slow);
       const px = villager.x;
       const py = villager.y;
       if (distance > 0.01) {
@@ -80,7 +88,7 @@ export function updateLine(state, dt) {
       if (state.terrain) settle(state, villager, px, py);
       if (distance < 6) villager.joining = false;
     } else {
-      const k = 1 - Math.exp(-14 * dt);
+      const k = 1 - Math.exp(-14 * dt * slow);
       const px = villager.x;
       const py = villager.y;
       villager.x += dx * k;
@@ -98,7 +106,8 @@ export function tryJoin(state) {
   for (let i = state.lost.length - 1; i >= 0; i--) {
     const villager = state.lost[i];
     if (!canJoinNow(villager)) continue;
-    if (state.line.length >= lineMax(state)) break;
+    // 줄이 꽉 차면 주민은 못 붙는다. v0.21 봉인 상자는 사람이 아니라 꽉 찬 줄에도 꼬리에 선다(득템을 못 줍는 일이 없게)
+    if (state.line.length >= lineMax(state) && !villager.seal) continue;
     if (dist2(villager.x, villager.y, player.x, player.y) > reach * reach) continue;
     joinLost(state, i);
   }
@@ -114,7 +123,19 @@ export function canJoinNow(villager) {
 export function joinLost(state, i) {
   const villager = state.lost[i];
   state.lost.splice(i, 1);
-  const recovered = villager.status === 'dropped' || villager.status === 'hiding';
+  // v0.21 D6 부엉이 둥지에서 되찾았다(loot.nestDrop): 둥지 표시를 지우고 되찾기로 센다
+  const fromNest = Boolean(villager.nest);
+  if (fromNest) {
+    villager.nest = undefined;
+    state.stats.nestRescued = (state.stats.nestRescued || 0) + 1;
+    emit(state, 'nestRescue', { seal: villager.seal || null, id: villager.id, x: villager.x, y: villager.y });
+    if (villager.seal) metaSay(state, GROWTH_COPY.seal.by, 'nestRescue', GROWTH_COPY.nest.rescue.seal, 2, 'gold');
+  }
+  if (villager.seal) {
+    joinSeal(state, villager, fromNest);
+    return;
+  }
+  const recovered = villager.status === 'dropped' || villager.status === 'hiding' || fromNest;
   villager.status = 'line';
   villager.joining = true;
   villager.joinedAt = state.t;
@@ -128,7 +149,8 @@ export function joinLost(state, i) {
   }
   villager.fireCd = state.rng.range(0.15, 0.6);
   state.line.push(villager);
-  state.stats.maxLine = Math.max(state.stats.maxLine, state.line.length);
+  // 가장 긴 행렬은 사람 수로 센다(v0.21 봉인 상자는 빼고: 기록·도전 과제 "긴 꼬리"가 상자로 부풀지 않게)
+  state.stats.maxLine = Math.max(state.stats.maxLine, linePeople(state));
   if (state.stats.firstJoinAt === null) state.stats.firstJoinAt = state.t;
   if (recovered) {
     state.stats.recovered += 1;
@@ -138,8 +160,30 @@ export function joinLost(state, i) {
   }
   if (villager.named && !recovered) {
     const info = NAMED.find(item => item.id === villager.named);
-    if (info) say(state, villager.named, info.lines[1]);
+    if (info) say(state, villager.named, info.joinBy?.[itemChar(state)] || info.lines[1]);
   }
+}
+
+// 줄에 선 사람 수(봉인 상자 제외). 봉인 상자가 없으면 줄 길이와 같다.
+function linePeople(state) {
+  let count = 0;
+  for (const member of state.line) if (!member.seal) count++;
+  return count;
+}
+
+// v0.21 봉인 상자가 줄 꼬리에 선다(loot.dropSeal). 사람이 아니라 합류·되찾기 기록(firstJoinAt·recovered·maxLine)에는 넣지 않는다.
+// 사건 sealJoin {weapon, legend, x, y, id}. 안내: 프로필에서 처음이면 규칙 한 줄(seal.rule "등대에 맡겨야 내 거야!"), 그 뒤에는 주인공 줄(seal.by[char].join).
+// 둥지에서 되찾은 것(fromNest)은 되찾은 한마디가 이미 떴으니 덮지 않는다.
+function joinSeal(state, box, fromNest = false) {
+  box.status = 'line';
+  box.joining = true;
+  box.joinedAt = state.t;
+  box.canRejoin = false;
+  state.line.push(box);
+  emit(state, 'sealJoin', { weapon: box.seal, legend: Boolean(box.legend), x: box.x, y: box.y, id: box.id });
+  if (fromNest) return;
+  const copy = GROWTH_COPY.seal;
+  if (!showRuleTip(state, 'sealRule', copy.rule, 2.6, null, 'gold')) metaSay(state, copy.by, 'join', copy.join, 2.2, 'gold');
 }
 
 export function say(state, named, text, duration = 1.6, at = null) {
@@ -178,17 +222,27 @@ export function dropFrom(state, index, cause) {
       villager.x = land.x;
       villager.y = land.y;
     }
+    // v0.21 봉인 상자는 되찾기 시간 없이 그 자리에 남는다(덤불로 걸어가지 않는다, 다시 닿으면 줄에 선다). 그물로 혼자 돌아오지도 않는다.
+    if (villager.seal) {
+      villager.status = 'lost';
+      villager.netUntil = undefined;
+      villager.canRejoin = false;
+    }
     state.lost.push(villager);
   }
-  state.stats.drops += removed.length;
+  // 떨어진 사람 수(봉인 상자는 빼고 센다). 사건 count는 줄에서 빠진 수 그대로, 봉인 상자가 섞였으면 seals로 알린다.
+  const seals = removed.reduce((sum, villager) => sum + (villager.seal ? 1 : 0), 0);
+  state.stats.drops += removed.length - seals;
   state.lastDropAt = state.t;
-  state.stats.dropLog.push({ t: round(state.t), count: removed.length, cause });
+  state.stats.dropLog.push({ t: round(state.t), count: removed.length - seals, cause });
   const head = removed[0];
-  emit(state, 'villagerDropped', { x: head.x, y: head.y, count: removed.length, cause, remaining: state.line.length });
+  emit(state, 'villagerDropped', { x: head.x, y: head.y, count: removed.length, cause, remaining: state.line.length, ...(seals ? { seals } : {}) });
+  if (seals) announce(state, null, GROWTH_COPY.seal.fell, 2.2, 'info');
   return removed.length;
 }
 
 export function updateLost(state, dt) {
+  expireNests(state); // v0.21 D6: 시간이 다 된 부엉이 둥지 것은 사라진다(둥지가 없으면 아무것도 하지 않는다)
   if (state.cards.owned.whistle > 0 && state.phase === 'playing') whistlePull(state, dt);
   const rejoin = [];
   for (const villager of state.lost) {
@@ -252,7 +306,8 @@ function whistlePull(state, dt) {
   const stop = LINE.joinRadius + PLAYER.radius - 4;
   for (const villager of state.lost) {
     villager.whistled = false;
-    if (villager.status !== 'lost' || villager.dancing || villager.carried || villager.caged) continue;
+    // v0.21 봉인 상자는 걸어오지 않는다(피오가 가서 데려와야 한다)
+    if (villager.status !== 'lost' || villager.dancing || villager.carried || villager.caged || villager.seal) continue;
     const dx = player.x - villager.x;
     const dy = player.y - villager.y;
     const distance = Math.hypot(dx, dy);

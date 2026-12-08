@@ -3,6 +3,7 @@
 import { createRng } from './rng.js';
 import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, NIGHTS, GIFTS, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAPON_CARDS, BUILDER, BEACON, LANTERNS } from './config.js';
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
+import { metaMult } from './items.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -132,6 +133,8 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
       ? { step: 'move', stepAt: 0, hint: '끌어서 움직여 봐', moved: 0, done: false, flags: {} }
       : { step: 'done', stepAt: 0, hint: null, moved: 0, done: true, flags: {} },
     bubbles: [],
+    // v0.21 전설 무기 그림 상태(Core-W legend.js. 모양은 그 파일 머리 주석): 은하수 · 달무리 · 불꽃 요새
+    legend: { milkyway: null, moonHalo: [], fireTower: [] },
     combo: { count: 0, timer: 0 },
     stats: {
       byCause: {}, // v0.18 처치 원인별 수(shot·firefly·orbit·loop·ember·burn·zap·turret·mine·totem·hammer·burst …)
@@ -241,8 +244,9 @@ export function announce(state, speaker, text, duration = 2.6, tone = null) {
   emit(state, 'tip', { text, speaker });
 }
 
-// 맡기기에서 주민 한 명의 몫(손주는 2명 몫).
+// 맡기기에서 주민 한 명의 몫(손주는 2명 몫). v0.21 봉인 상자(villager.seal)는 사람이 아니라 0(구조 목표·금빛 문턱에 안 든다).
 export function villagerWeight(villager) {
+  if (villager.seal) return 0;
   return villager.kid ? EVENTS.grandkids.weight : 1;
 }
 
@@ -312,6 +316,8 @@ export function levelThresholds(state) {
 // 빛(경험치) 더하기와 레벨업. 등대·빛 방울·빛실 고리·떼기가 함께 쓴다(lighthouse.js에서 옮김: 순환 import 방지).
 export function addLight(state, amount, source, n = 0) {
   if (amount <= 0) return;
+  // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
+  amount *= metaMult(state, 'light');
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });

@@ -855,9 +855,9 @@ function bxDrawNightHeron(g, pose, f) {
   bxInk(g, '#2c3036', () => { g.moveTo(-1.3, -3.6); g.lineTo(1.3, -3.6); g.lineTo(0.4, 3.2); g.closePath(); }, 0.8);
 }
 
-// ── 우두머리 왕관(작은 금관 + 붉은 보석) ──
+// ── 우두머리 왕관(작은 금관 + 붉은 보석). v0.21 큰 멧돼지(nightBeasts)도 같은 왕관을 쓴다 ──
 let bxCrownCache = null;
-function bxCrownSprite() {
+export function bxCrownSprite() {
   if (bxCrownCache) return bxCrownCache;
   const { canvas, g } = bxCanvas(20, 16, 4);
   g.translate(10, 14);
@@ -1074,6 +1074,80 @@ function bxIconCanvas(kind) {
     g.fillRect(-3.2, -7.6, 6.4, 1.6);
     g.fillRect(-3.2, 6, 6.4, 1.6);
     bxOval(g, 0, 0.4, 1.4, 1.6, 'rgba(255,200,120,0.8)');
+  } else if (kind === 'queen') {
+    // v0.21 왕거미: 큰 배(금빛 왕관 무늬) + 다리 여덟 + 붉은 눈
+    g.strokeStyle = BX_INK;
+    g.lineWidth = 2.2;
+    g.beginPath();
+    for (let i = 0; i < 4; i++) {
+      for (let side = -1; side <= 1; side += 2) {
+        g.moveTo(side * 2.6, 2.4 + i * 0.9);
+        g.lineTo(side * (7.4 + i * 0.6), -3.4 + i * 1.6);
+        g.lineTo(side * (10.6 + i * 0.4), 5.4 + i * 1.8);
+      }
+    }
+    g.stroke();
+    g.strokeStyle = '#6a5a8a';
+    g.lineWidth = 1.1;
+    g.stroke();
+    bxInk(g, '#3e3456', () => g.ellipse(0, -3.4, 6.6, 5.6, 0, 0, TAU), 1);
+    g.fillStyle = '#e8c060';
+    g.beginPath();
+    g.moveTo(-3, -3);
+    g.lineTo(-3.4, -6.4);
+    g.lineTo(-1.4, -4.8);
+    g.lineTo(0, -7.6);
+    g.lineTo(1.4, -4.8);
+    g.lineTo(3.4, -6.4);
+    g.lineTo(3, -3);
+    g.closePath();
+    g.fill();
+    bxInk(g, '#2a2236', () => g.ellipse(0, 3.4, 4.4, 3.4, 0, 0, TAU), 1);
+    bxOval(g, -1.5, 3, 0.9, 0.9, '#ff3a5a');
+    bxOval(g, 1.5, 3, 0.9, 0.9, '#ff3a5a');
+  } else if (kind === 'seal' || kind === 'sealGold' || kind === 'nest' || kind === 'nestGold' || kind === 'nestPerson') {
+    // v0.21 봉인 상자(부적 띠를 두른 작은 상자, 전설은 금빛). nest = 부엉이 둥지(나뭇가지 그릇) 위의 상자, nestPerson = 둥지 위의 주민
+    const gold = kind === 'sealGold' || kind === 'nestGold';
+    const nest = kind === 'nest' || kind === 'nestGold' || kind === 'nestPerson';
+    const oy = nest ? -2.6 : 0;
+    if (nest) {
+      bxInk(g, '#7a5a36', () => { g.moveTo(-10, 2); g.quadraticCurveTo(0, 12, 10, 2); g.quadraticCurveTo(0, 6.4, -10, 2); g.closePath(); }, 1);
+      g.strokeStyle = '#c8a070';
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(-9, 3.2); g.lineTo(-3, 7.4);
+      g.moveTo(9, 3.2); g.lineTo(3, 7.4);
+      g.moveTo(-6, 6); g.lineTo(6, 5.6);
+      g.stroke();
+    }
+    if (kind === 'nestPerson') {
+      // 둥지에 웅크린 주민(노란 외투, 둥근 머리, 흔드는 팔)
+      bxInk(g, '#e2b25a', () => { g.moveTo(-5, 3); g.quadraticCurveTo(-5, -4, 0, -4.4); g.quadraticCurveTo(5, -4, 5, 3); g.closePath(); }, 1);
+      bxInk(g, '#f6cba3', () => g.arc(0, -7.4, 3.6, 0, TAU), 1);
+      g.strokeStyle = BX_INK;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(3.6, -2.6);
+      g.lineTo(7.6, -8.4);
+      g.stroke();
+      g.strokeStyle = '#e2b25a';
+      g.lineWidth = 1.2;
+      g.stroke();
+      BX_ICON[kind] = canvas;
+      return canvas;
+    }
+    bxInk(g, gold ? '#e8b830' : '#8a6a4a', () => g.roundRect(-6.4, -6 + oy, 12.8, 10, 1.6), 1.1);
+    bxInk(g, gold ? '#ffe27a' : '#a8845a', () => g.roundRect(-7.2, -8.4 + oy, 14.4, 3.4, 1.2), 1);
+    // 부적 띠(엇갈린 두 장)
+    g.fillStyle = gold ? '#fff4c0' : '#f2dc8a';
+    g.save();
+    g.translate(0, -2 + oy);
+    g.rotate(0.5);
+    g.fillRect(-1.3, -7.4, 2.6, 14.8);
+    g.rotate(-1);
+    g.fillRect(-1.3, -7.4, 2.6, 14.8);
+    g.restore();
+    bxOval(g, 0, -2 + oy, 2, 2, gold ? '#ff4a6a' : '#d8483a');
   }
   BX_ICON[kind] = canvas;
   return canvas;
@@ -1223,12 +1297,22 @@ function bxBigSheet(kind, look) {
   return sheet;
 }
 
+// 중간 보스 중 왕밤송이인가. v0.21 왕거미(queenSpider)도 enemy.midboss라서 kind로 가른다(왕거미 그림·연출은 nightBeasts).
+function bxIsKing(e) {
+  return e.kind === 'kingBurr' || (Boolean(e.midboss) && e.kind !== 'queenSpider');
+}
+// v0.21 적 탄 중 거미줄 덩이(밤거미·왕거미가 뱉은 것)인가: 가시로 그리지 않는다(nightBeasts가 은빛 덩이로 그린다)
+export function bxWebShot(s) {
+  return s.from === 'spider' || s.from === 'queenSpider' || s.from === 'web' || s.web === true;
+}
+
 // 처치 연출 대상(이 모듈이 그리는 종류)
 const BX_KINDS = { gnawer: true, burr: true, apple: true, worm: true, owl: true, kingBurr: true };
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
 const BX_HEAD = { moth: 33, biter: 22, lump: 43, gnawer: 24, burr: 33, apple: 31, worm: 12, owl: 20, kingBurr: 92 };
 
-export function createBestiaryFx({ ctx, camera, particles, sprites }) {
+// carried(v, x, y, swing, clock): v0.21 부엉이가 나르는 것이 봉인 상자면 그 그림을 대신 그리고 true(sealFx). 없으면 주민 그림.
+export function createBestiaryFx({ ctx, camera, particles, sprites, carried = null }) {
   const killCauses = new Set();
   let clock = 0;
   let busy = 0;
@@ -1595,7 +1679,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
     return null;
   }
   function findKing(state) {
-    for (const e of state.enemies) if (e.kind === 'kingBurr' || e.midboss) return e;
+    for (const e of state.enemies) if (bxIsKing(e)) return e;
     return null;
   }
 
@@ -1734,7 +1818,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
         // 채 가는 중에는 매달린 주민의 발이 코어 자리(owl.y + 18) 근처에 오도록 낮게 난다
         const target = e.state === 'mark' ? 30 : e.state === 'carry' ? 28 : 50;
         v.alt += (target - v.alt) * Math.min(1, dt * (v.alt < target ? 2.4 : 4));
-      } else if (kind === 'kingBurr' || e.midboss) {
+      } else if (bxIsKing(e)) {
         let v = vis.get(e);
         if (!v) { v = bxVis(); v.lx = e.x; v.ly = e.y; v.prev = e.state; vis.set(e, v); }
         const dx = e.x - v.lx;
@@ -1904,7 +1988,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
 
   function drawEnemy(enemy, t) {
     const kind = enemy.kind;
-    if (kind === 'kingBurr' || enemy.midboss) {
+    if (bxIsKing(enemy)) {
       paintKing(enemy, t);
       note(enemy, 'king', 0, 0, 1, 1, 1, 0, 0, 0, 0);
       return true;
@@ -2006,6 +2090,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
     const swing = Math.sin(clock * 3.4 + e.id) * 0.16;
     const hx = e.x;
     const hy = e.y - alt + 10;
+    if (v.seal && carried && carried(v, hx, hy, swing)) return;
     ctx.save();
     ctx.translate(hx, hy);
     ctx.rotate(swing);
@@ -2284,14 +2369,14 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
     ctx.fillStyle = 'rgba(3,6,12,0.35)';
     ctx.beginPath();
     for (const s of shots) {
-      if (!isOnScreen(camera, s.x, s.y, 20)) continue;
+      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       ctx.moveTo(s.x + 3.4, s.y);
       ctx.ellipse(s.x, s.y, 3.4, 1.3, 0, 0, TAU);
     }
     ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
     for (const s of shots) {
-      if (!isOnScreen(camera, s.x, s.y, 20)) continue;
+      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const r = s.r || 5;
       ctx.globalAlpha = 0.7;
       ctx.drawImage(halo, s.x - r * 2.6, s.y - L - r * 2.6, r * 5.2, r * 5.2);
@@ -2302,7 +2387,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (const s of shots) {
-      if (!isOnScreen(camera, s.x, s.y, 20)) continue;
+      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const sp = Math.hypot(s.vx, s.vy) || 1;
       ctx.moveTo(s.x - (s.vx / sp) * 4, s.y - L - (s.vy / sp) * 4);
       ctx.lineTo(s.x - (s.vx / sp) * 16, s.y - L - (s.vy / sp) * 16);
@@ -2311,7 +2396,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites }) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     for (const s of shots) {
-      if (!isOnScreen(camera, s.x, s.y, 20)) continue;
+      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const sp = Math.hypot(s.vx, s.vy) || 1;
       const c = s.vx / sp;
       const sn = s.vy / sp;

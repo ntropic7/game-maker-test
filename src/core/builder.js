@@ -7,13 +7,15 @@
 // 허수아비: 둘레 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 tauntAt으로 묻는다). 닿은 적이 체력을 깎고, 끝나면 불타며 터진다.
 // 진화: 불새 포탑 · 연쇄 지뢰 · 봉화대 · 도깨비 허수아비. 장비 배율은 items.gearMult(피해·범위·재사용·지속).
 // 수치는 config.js BUILDER · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md §1, afterlight-v019-stage1.md §3.3
+// v0.21(Core-W): 설치물 5단계(포탑 세 발·지뢰 큰 불·토템 다섯·허수아비 셋) + 전설 불꽃 요새(fireTower, legend.js: 멈춘 지 1.5초면 세운다).
 import { BUILDER, WEAPON_EVOLVE } from './config.js';
 import { dist2 } from './math.js';
 import { emit, showRuleTip } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
-import { gearMult, isEvolved, itemLevel } from './items.js';
+import { gearMult, isEvolved, itemLevel, metaMult, metaAdd } from './items.js';
 import { blocked } from './terrain.js';
+import { updateFireTower, fireTowerHud } from './legend.js';
 
 // v0.20 나루(Core-N): 설치물은 땅(기슭·돌다리) 위에만 선다. 물과 배다리(사람만 건너는 나룻배, 출렁여서 오래 못 선다) 위에는 세우지 않는다.
 // 종류별로 비켜 세울 자리가 물이면 도담 발밑에 세우고, 도담이 배다리 위면 멈춰도 망치 고리가 차지 않으며 지뢰도 떨구지 않는다.
@@ -64,7 +66,8 @@ function buildScale(state) {
   const brave = itemLevel(state, 'brave');
   const per = brave ? byLevel(BUILDER.bravePerVillager, brave) : BUILDER.buildPerVillager;
   const cap = brave ? BUILDER.braveVillagerMax : BUILDER.buildVillagerMax;
-  return (1 - Math.min(cap, per * state.line.length)) * gearMult(state, 'cooldown');
+  // v0.21 도담 특기 손빠름(dodamReady): 다시 세우기(재설치) 대기에도 곱한다
+  return (1 - Math.min(cap, per * state.line.length)) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady');
 }
 
 // input: 이번 틱 엄지 입력(sim.stepNight가 넘긴다). 멈춤 판정에 쓴다.
@@ -85,6 +88,8 @@ export function updateBuilder(state, dt, input = null) {
     updateScarecrows(state, dt);
     updateFires(state, dt);
   }
+  // v0.21 전설 불꽃 요새: 멈춘 시간(still)을 넘긴다. 단계가 없으면 서 있던 요새만 마저 정리한다
+  updateFireTower(state, dt, builds.still);
 }
 
 function placeOk(list, x, y, spacing) {
@@ -139,7 +144,9 @@ function standBuild(state, dt, input) {
   }
   firstStillTip(state);
   if (builds.charge && !builds.ready.includes(builds.charge.kind)) builds.charge = null;
-  if (builds.still < spec.hold || !builds.ready.length) return;
+  // v0.21 도담 특기 손빠름(dodamReady): 멈춰 선 뒤 세우기까지(멈춤 판정 hold + 망치 고리 charge)도 그 배율만큼 짧다
+  const ready = metaMult(state, 'dodamReady');
+  if (builds.still < spec.hold * ready || !builds.ready.length) return;
   if (!buildGround(state, player.x, player.y)) {
     builds.charge = null; // 나루 배다리 위: 세울 땅이 없다
     return;
@@ -148,7 +155,7 @@ function standBuild(state, dt, input) {
     startCharge(state);
     return;
   }
-  builds.charge.k = Math.min(1, builds.charge.k + dt / spec.charge);
+  builds.charge.k = Math.min(1, builds.charge.k + dt / (spec.charge * ready));
   if (builds.charge.k < 1 - 1e-6) return;
   const kind = builds.charge.kind;
   builds.charge = null;
@@ -202,15 +209,20 @@ const BUILD_OFFSET = Object.freeze({ turret: Object.freeze([0, -10]), totem: Obj
 
 function turretUntil(state, level) {
   if (isEvolved(state, 'turret')) return Infinity; // 불새 포탑: 수명 무한(넘치면 가장 오래된 것이 빠진다)
-  return state.t + byLevel(BUILDER.turret.life, level) * gearMult(state, 'duration');
+  return state.t + byLevel(BUILDER.turret.life, level) * buildLifeScale(state);
 }
 
 function totemLife(state) {
-  return BUILDER.totem.life * (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.lifeMult : 1) * gearMult(state, 'duration');
+  return BUILDER.totem.life * (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.lifeMult : 1) * buildLifeScale(state);
 }
 
 function scarecrowLife(state, level) {
-  return byLevel(BUILDER.scarecrow.life, level) * gearMult(state, 'duration');
+  return byLevel(BUILDER.scarecrow.life, level) * buildLifeScale(state);
+}
+
+// 설치물 지속 배율: 긴 심지(지속 장비) × v0.21 도담 특기 튼튼한 설치(dodamLife)
+function buildLifeScale(state) {
+  return gearMult(state, 'duration') * metaMult(state, 'dodamLife');
 }
 
 function scarecrowTaunt(state, level) {
@@ -219,7 +231,10 @@ function scarecrowTaunt(state, level) {
 
 function buildMax(state, kind, level) {
   const max = byLevel(BUILDER[kind].max, level);
-  return kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max;
+  // v0.21 도담 특기 하나 더(dodamExtra): 1단계 포탑 최대 +1, 2단계 토템·지뢰 최대 +1
+  const extra = metaAdd(state, 'dodamExtra');
+  const bonus = kind === 'turret' ? (extra >= 1 ? 1 : 0) : kind === 'totem' || kind === 'mine' ? (extra >= 2 ? 1 : 0) : 0;
+  return (kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max) + bonus;
 }
 
 // 고쳐 세우기: 수명을 처음으로(허수아비는 체력도), repairedAt으로 반짝인다
@@ -389,7 +404,8 @@ function updateTurrets(state, dt, live) {
     turret.aim = aim;
     const shots = byLevel(spec.shots, level);
     for (let s = 0; s < shots; s++) {
-      const a = aim + (shots > 1 ? (s - 0.5) * 0.12 : 0);
+      // 두 발은 ±0.06, v0.21 5단계 세 발은 −0.12 · 0 · +0.12(가운데를 기준으로 0.12 간격)
+      const a = aim + (s - (shots - 1) / 2) * 0.12;
       state.shots.push({ x: turret.x + Math.cos(a) * 12, y: turret.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * spec.shotSpeed, vy: Math.sin(a) * spec.shotSpeed, life: spec.range / spec.shotSpeed + 0.15, damage, from: evolved ? 'phoenix' : 'turret', r: evolved ? evo.shotR : 5, pierce: evolved ? evo.pierce : 0, hitId: 0 });
     }
     emit(state, 'turretShot', { id: turret.id, x: turret.x, y: turret.y - 14, aim, evolved });
@@ -447,7 +463,8 @@ function updateMines(state) {
       const reach = evo.chainRange * area;
       for (const other of builds.mines) if (other.chainAt === undefined && dist2(other.x, other.y, mine.x, mine.y) <= reach * reach) other.chainAt = state.t + evo.chainDelay;
     }
-    if (leavesFire) builds.fires.push({ x: mine.x, y: mine.y, until: state.t + spec.fireTime * gearMult(state, 'duration'), tick: 0, r: spec.fireRadius * area, dps: spec.fireDps * gearMult(state, 'damage'), cause: 'fire', kind: 'mine' });
+    // v0.21 5단계는 큰 불(불 반지름 × fireScale)
+    if (leavesFire) builds.fires.push({ x: mine.x, y: mine.y, until: state.t + spec.fireTime * gearMult(state, 'duration'), tick: 0, r: spec.fireRadius * byLevel(spec.fireScale, level) * area, dps: spec.fireDps * gearMult(state, 'damage'), cause: 'fire', kind: 'mine' });
     exp.mineBooms += 1;
     exp.mineKills += kills;
     emit(state, 'mineBoom', { x: mine.x, y: mine.y, r: radius, kills, fire: leavesFire, chain: chained, evolved });
@@ -472,7 +489,7 @@ function updateTotems(state) {
     if (evolved && !totem.evolved) {
       // 진화한 순간 서 있던 토템도 봉화대가 된다(남은 수명에 늘어난 몫을 더한다)
       totem.evolved = true;
-      totem.until += spec.life * (evo.lifeMult - 1) * gearMult(state, 'duration');
+      totem.until += spec.life * (evo.lifeMult - 1) * buildLifeScale(state);
     }
     if (state.t >= totem.until) {
       builds.totems.splice(i, 1);
@@ -600,5 +617,6 @@ export function buildCounts(state) {
     scarecrows: builds.scarecrows.length,
     ready: builds.ready.slice(),
     charge: builds.charge ? Math.round(builds.charge.k * 100) / 100 : null,
+    tower: fireTowerHud(state, builds.still), // v0.21 전설 불꽃 요새 { ready, charge } | null
   };
 }

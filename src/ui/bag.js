@@ -5,13 +5,15 @@
 import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON } from '../core/items.js';
 import { FOUND_MONSTERS, MONSTER_NAMES, formatTime, josa } from '../save.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
+import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // 띠 글(PM 결정: 즉시 아이템은 "즉시"). items.js ITEM_CATS의 색은 그대로 쓴다.
 export const UI_CAT_LABEL = { weapon: '무기', gear: '장비', lighthouse: '등대', caravan: '구조대', instant: '즉시', evolution: '진화', gift: '선물' };
 // 우두머리 이름(작가 제안·PM 결정: "큰 나방" 대신 "나방 대장")
-export const UI_ELITE_NAMES = { moth: '나방 대장', lump: '재덩이 대장', burr: '밤송이 대장' };
+// v0.21 우두머리 3(큰 멧돼지)의 이름은 작가 글(GROWTH_COPY.eliteNames)에서
+export const UI_ELITE_NAMES = { moth: '나방 대장', lump: '재덩이 대장', burr: '밤송이 대장', ...GROWTH_COPY.eliteNames };
 // 글 사이에 끼우는 작은 화살표·갖춤 아이콘(글꼴에 →·✓가 없다)
 export const uiArrow = () => `<i class="ic-arrow" aria-hidden="true">${icon('arrow')}</i>`;
 export const uiCheck = () => `<i class="ic-check" aria-hidden="true">${icon('check')}</i>`;
@@ -24,6 +26,49 @@ export function uiToward(word) {
   const final = code % 28;
   return `${w}${final === 0 || final === 8 ? '로' : '으로'}`;
 }
+
+// v0.21 글틀 채우기(작가 글 GROWTH_COPY): "{who}{이/가} 떨궈." 같은 틀의 {열쇠}를 값으로 바꾼다.
+// {이/가}·{을/를}·{은/는}·{과/와}·{으로/로}는 바로 앞 글자의 받침으로 고른다(작가가 조사째 고쳐 쓸 수 있게). 모르는 열쇠는 그대로 둔다.
+export function uiFill(template, vars = {}) {
+  let out = '';
+  for (const part of String(template ?? '').split(/(\{[^{}]+\})/)) {
+    const key = part.length > 2 && part[0] === '{' && part[part.length - 1] === '}' ? part.slice(1, -1) : null;
+    if (key === null) {
+      out += part;
+    } else if (key.includes('/')) {
+      const [withFinal, without] = key.split('/');
+      const code = out.charCodeAt(out.length - 1) - 0xac00;
+      const final = code >= 0 && code <= 11171 ? code % 28 : 0;
+      // ㄹ 받침 + "으로/로"는 "로"(다올로)
+      out += final && !(withFinal === '으로' && final === 8) ? withFinal : without;
+    } else {
+      out += key in vars ? String(vars[key]) : part;
+    }
+  }
+  return out;
+}
+
+// v0.21 전설 무기(카드·가방·결과·대장간): 항목에 legend가 있거나 아이템 정의가 전설이면
+export const uiIsLegend = item => Boolean(item && (item.legend || (ITEM_BY_ID[item.id] && ITEM_BY_ID[item.id].legend)));
+
+// ── v0.21 봉인 무기 보이기(가방 · 가방 줄 · 캐릭터 정보 · 대장간이 같이 쓴다) ──
+// 봉인(대장간에서 아직 안 풂)은 자물쇠 · 흐림. 찾았으면(봉인 상자를 등대에 맡김) 이름과 "대장간에서 풀면 판에 나와.",
+// 못 찾았으면 어디서 나오나(작가 forge.where). 전설은 찾기 전까지 그림자 · 이름 "???"(무엇이 나올지 궁금하게, 도감의 못 본 진화와 같은 표시)
+export function uiSealedLook(id, found) {
+  const F = GROWTH_COPY.forge;
+  const U = GROWTH_COPY.ui;
+  const legend = uiIsLegend({ id });
+  const secret = legend && !found;
+  return {
+    found: Boolean(found),
+    legend,
+    secret,
+    name: secret ? U.secret : (ITEM_BY_ID[id] ? ITEM_BY_ID[id].name : String(id || '')),
+    word: found ? F.found : F.unknown,
+    line: found ? U.sealedFound : legend ? F.where.legend : F.where.seal,
+  };
+}
+export const uiLockMark = () => `<i class="ic-lock" aria-hidden="true">${icon('lock')}</i>`;
 
 // 선물 띠·가방에 쓰는 짧은 주민 이름("보리의 선물")
 export const UI_GIVER_NAMES = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울' };
@@ -56,6 +101,9 @@ export function uiCatLabel(cat, card = null) {
 }
 
 const uiIconName = name => (name && (ICONS[name] ? name : ICONS[UI_ICON_ALIAS[name]] ? UI_ICON_ALIAS[name] : null)) || null;
+// v0.21 그림 팀이 새 그림(재화 엽전 'shard' · 훈련 'train-<id>' · 건물 'building-<id>')을 넣으면 그것을, 아직이면 있는 그림을 쓴다
+export const uiIconOr = (name, fallback) => icon(uiIconName(name) || fallback);
+export const uiShardIcon = () => uiIconOr('shard', 'star');
 // 아이템 그림: icon → id → 진화 그림 → 종류 기본 그림 순으로 찾는다(하트로 떨어지지 않게)
 export function uiItemIconName(item, cat = null) {
   if (!item) return UI_CAT_ICON[cat] || 'star';
@@ -138,8 +186,11 @@ function uiStatDiff(now, next) {
 export function uiCardMarkup(card, index, ctx = {}) {
   const cat = uiCatOf(card);
   const gold = Boolean(card.gold);
-  const lv = uiLevelInfo(card, cat);
-  const tag = gold && cat !== 'evolution' && cat !== 'gift' ? '덤' : uiCatLabel(cat, card);
+  // v0.21 전설 무기: 금빛 테두리(.legend), 종류 띠는 "전설", 처음 나오면 단계 자리에 "전설 무기!"(작가 GROWTH_COPY.cards)
+  const legend = cat === 'weapon' && uiIsLegend(card);
+  let lv = uiLevelInfo(card, cat);
+  if (legend && lv && lv.step === 'new') lv = { ...lv, text: GROWTH_COPY.cards.legendNew, html: `<i class="lv-star"></i>${uiEsc(GROWTH_COPY.cards.legendNew)}` };
+  const tag = legend ? GROWTH_COPY.cards.legendBand : gold && cat !== 'evolution' && cat !== 'gift' ? '덤' : uiCatLabel(cat, card);
   const pair = cat === 'gear' ? uiPairName(card) : '';
   const evoMate = cat === 'weapon' && lv && lv.top && EVOLUTION_BY_WEAPON[card.id];
   const ready = Boolean(evoMate && ctx.gear && ctx.gear.has(evoMate.gear));
@@ -166,14 +217,16 @@ export function uiCardMarkup(card, index, ctx = {}) {
   const badge = pair
     ? `<span class="lc-pair"><i class="lp-star"></i>${uiEsc(pair)}<span class="lp-evo"> 진화</span> 짝</span>`
     : ready ? '<span class="lc-pair ready"><i class="lp-star"></i>진화 준비!</span>' : '';
-  const label = uiSentences([`${index + 1}번 ${gold ? '금빛 ' : ''}카드, ${tag}`, card.name, lv ? lv.text : '', line, nums.text, showDesc ? desc : '', pair ? `${pair} 진화 짝` : '', ready ? '진화 준비' : '']);
-  const cls = ['lantern-card', `cat-${cat}`, gold ? 'gold' : '', lv ? `lv-${lv.cls}` : '', pair || ready ? 'has-pair' : '', ready ? 'evo-ready' : '', showDesc ? 'has-desc' : '', cat === 'gift' ? 'gift' : '',
+  // 전설 이름이 비면 작가 글(GROWTH_COPY.legends)
+  const name = card.name || (legend && GROWTH_COPY.legends[card.id] ? GROWTH_COPY.legends[card.id].name : '');
+  const label = uiSentences([`${index + 1}번 ${gold ? '금빛 ' : ''}카드, ${tag}`, name, lv ? lv.text : '', line, nums.text, showDesc ? desc : '', pair ? `${pair} 진화 짝` : '', ready ? '진화 준비' : '']);
+  const cls = ['lantern-card', `cat-${cat}`, gold ? 'gold' : '', legend ? 'legend' : '', lv ? `lv-${lv.cls}` : '', pair || ready ? 'has-pair' : '', ready ? 'evo-ready' : '', showDesc ? 'has-desc' : '', cat === 'gift' ? 'gift' : '',
     // 선물 카드: 띠 색은 선물, 받침 모양은 선물이 바꾸는 종류(effectCat)
     cat === 'gift' && UI_CAT_LABEL[card.effectCat] ? `eff-${card.effectCat}` : ''].filter(Boolean).join(' ');
   return `<button class="${cls}" type="button" style="--i:${index}" data-card="${uiEsc(card.id)}" data-cat="${cat}" aria-label="${uiEsc(label)}">
       <span class="lc-lamp" aria-hidden="true">${glass}${evoFrom}${face}</span>
       <span class="lc-body" aria-hidden="true">
-        <span class="lc-head"><span class="lc-tag">${uiEsc(tag)}</span><b class="lc-name">${uiEsc(card.name)}</b>${plate}</span>
+        <span class="lc-head"><span class="lc-tag">${uiEsc(tag)}</span><b class="lc-name">${uiEsc(name)}</b>${plate}</span>
         ${body}${badge}
       </span>
       <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
@@ -182,16 +235,32 @@ export function uiCardMarkup(card, index, ctx = {}) {
 
 // ── HUD 가방 줄(§4.8): 무기 4칸(큰 칸, 단계 점) + 장비 4칸(작은 칸). 진화 준비 = 금빛 맥박, 진화함 = 별 테.
 // 아직 없는 무기는 흐린 그림자로 자리를 보여 준다(모을 것이 넷이라는 것). 빈 장비 칸은 점선 동그라미.
-const uiPips = (level, max) => (max > 0 ? `<span class="bs-pips">${Array.from({ length: Math.min(4, max) }, (_, i) => `<i${i < level ? ' class="on"' : ''}></i>`).join('')}</span>` : '');
+// v0.21 무기는 5단계(장비는 3단계): 점 다섯은 조금 작게(.p5) 그려 칸 폭 안에 든다
+const uiPips = (level, max) => {
+  const n = Math.min(5, max);
+  return n > 0 ? `<span class="bs-pips${n >= 5 ? ' p5' : ''}">${Array.from({ length: n }, (_, i) => `<i${i < level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+};
 const uiLevelWord = item => (item.evolved ? '진화 완료' : item.level > 0 ? `${item.level}단계` : '아직 없음');
 
+// v0.21 무기 칸은 넷(items.WEAPON_SLOTS)인데 캐릭터 무기는 전설까지 다섯: 가진 무기 → 열린 무기 → 봉인 무기 차례로 넷을 고르고,
+// 보이는 순서는 무기 차례(ITEMS) 그대로 둔다(새 무기를 얻어도 칸이 크게 뒤섞이지 않게)
+export function uiStripWeapons(list) {
+  const all = (Array.isArray(list) ? list : []).filter(Boolean);
+  if (all.length <= 4) return all;
+  const rank = item => ((item.level || 0) > 0 ? 0 : item.sealed ? 2 : 1);
+  const keep = new Set(all.map((item, i) => [rank(item), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(([, i]) => i));
+  return all.filter((_, i) => keep.has(i));
+}
+
 export function uiBagStripModel(items) {
-  const weapons = (items && Array.isArray(items.weapons) ? items.weapons : []).slice(0, 4);
+  const weapons = uiStripWeapons(items && items.weapons);
   const gear = (items && Array.isArray(items.gear) ? items.gear : []).filter(item => item && item.level > 0).slice(0, 4);
   const slot = (item, kind) => {
+    // 봉인 무기 칸은 자물쇠만(이 판에는 나오지 않는다. 무엇인지는 가방 화면에서)
+    if (kind === 'w' && item.sealed) return `<i class="bs-slot w none sealed" data-item="${uiEsc(item.id)}">${icon('lock')}</i>`;
     const max = uiMaxOf(item);
     const level = Math.max(0, item.level || 0);
-    const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : ''].filter(Boolean).join(' ');
+    const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : '', kind === 'w' && uiIsLegend(item) ? 'legend' : ''].filter(Boolean).join(' ');
     const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
     return `<i class="${cls}" data-item="${uiEsc(item.id)}">${glyph}${item.evolved ? '' : uiPips(level, max)}</i>`;
   };
@@ -199,7 +268,7 @@ export function uiBagStripModel(items) {
   const html = `<span class="bs-group bs-weapons">${weapons.map(item => slot(item, 'w')).join('')}</span><i class="bs-sep"></i><span class="bs-group bs-gear">${gear.map(item => slot(item, 'g')).join('')}${empty}</span>`;
   const owned = [...weapons.filter(item => item.level > 0), ...gear];
   const ready = weapons.filter(item => item.evoReady && !item.evolved).map(item => item.name);
-  const label = `가방 열기. ${owned.length ? owned.map(item => `${item.name} ${uiLevelWord(item)}`).join(', ') : '아직 빈 가방'}${ready.length ? `. 진화 준비: ${ready.join(', ')}` : ''}`;
+  const label = `가방 열기. ${owned.length ? owned.map(item => `${uiIsLegend(item) ? `${GROWTH_COPY.forge.legend} ` : ''}${item.name} ${uiLevelWord(item)}`).join(', ') : '아직 빈 가방'}${ready.length ? `. 진화 준비: ${ready.join(', ')}` : ''}`;
   return { html, label, key: uiBagKey(items), ready: ready.length > 0, empty: !weapons.length && !gear.length };
 }
 
@@ -263,7 +332,22 @@ export function uiShareMarkup(byCause, { id = '', limit = 4, title = '이번 판
 const uiOwnedGear = items => new Set((items.gear || []).filter(item => item.level > 0).map(item => item.id));
 const uiCharOf = hud => (['pio', 'daol', 'dodam'].includes(hud?.character) ? hud.character : 'pio');
 
+// v0.21 봉인 무기 줄: 자물쇠 · 흐림 · 찾음/못 찾음 + 한 줄(대장간에서 풀면 판에 나와 / 어디서 나오나). 못 찾은 전설은 그림자 · "???"
+function uiSealedRow(item, ctx) {
+  const look = uiSealedLook(item.id, ctx.found && ctx.found.has(item.id));
+  const legendTag = look.legend ? `<em class="bg-tag legend">${uiEsc(GROWTH_COPY.forge.legend)}</em>` : '';
+  const cls = ['bg-item', 'cat-weapon', 'sealed', look.secret ? 'secret' : '', look.legend ? 'legend' : ''].filter(Boolean).join(' ');
+  return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-seal="${look.found ? 'found' : 'unknown'}">
+      <span class="bg-icon" aria-hidden="true">${uiItemIcon(item, 'weapon')}${uiLockMark()}</span>
+      <div class="bg-body">
+        <p class="bg-top"><b class="bg-name">${uiEsc(look.name)}</b>${legendTag}<em class="bg-tag sealed">${uiLockMark()}<span class="sr-only">${uiEsc(GROWTH_COPY.ui.sealed)} </span>${uiEsc(look.word)}</em></p>
+        <p class="bg-line sealed-line"><span>${uiEsc(look.line)}</span></p>
+      </div>
+    </li>`;
+}
+
 function uiBagRow(item, cat, ctx) {
+  if (cat === 'weapon' && item.sealed) return uiSealedRow(item, ctx);
   const max = uiMaxOf(item);
   const level = Math.max(0, item.level || 0);
   const none = level <= 0;
@@ -275,6 +359,9 @@ function uiBagRow(item, cat, ctx) {
   if (item.evolved) tag = '<em class="bg-tag evolved">진화 완료</em>';
   else if (ready) tag = '<em class="bg-tag ready">진화 준비!</em>';
   else if (none) tag = '<em class="bg-tag none">아직 없음</em>';
+  // v0.21 전설 무기: 금빛 테두리 + "전설" 꼬리표(진화가 없다)
+  const legend = cat === 'weapon' && uiIsLegend(item);
+  if (legend) tag = `<em class="bg-tag legend">${uiEsc(GROWTH_COPY.forge.legend)}</em>${tag}`;
   // 장비: 이 캐릭터의 어느 무기와 짝인지
   let pair = '';
   if (cat === 'gear') {
@@ -308,7 +395,7 @@ function uiBagRow(item, cat, ctx) {
   }
   const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, cat);
   const name = item.evolved && evo ? `${uiEsc(evo.name)}<small>${uiEsc(item.name)}에서 진화</small>` : uiEsc(item.name);
-  const cls = ['bg-item', `cat-${cat}`, none ? 'none' : '', ready ? 'ready' : '', item.evolved ? 'evolved' : ''].filter(Boolean).join(' ');
+  const cls = ['bg-item', `cat-${cat}`, none ? 'none' : '', ready ? 'ready' : '', item.evolved ? 'evolved' : '', legend ? 'legend' : ''].filter(Boolean).join(' ');
   return `<li class="${cls}" data-item="${uiEsc(item.id)}">
       <span class="bg-icon" aria-hidden="true">${glyph}</span>
       <div class="bg-body">
@@ -341,13 +428,16 @@ function uiEvoRow(item) {
     </li>`;
 }
 
-export function uiBagView(hud) {
+// opts.found: 이 판 캐릭터의 찾은 봉인 무기 id(판 시작 때 프로필 + 이 판에 맡긴 것, ui.setRunSeals) — 봉인 무기 줄의 찾음/못 찾음
+export function uiBagView(hud, opts = {}) {
   const items = hud && hud.items;
   if (!items) return '<p class="bag-empty">비어 있음</p>';
-  const ctx = { gear: uiOwnedGear(items), char: uiCharOf(hud) };
+  const ctx = { gear: uiOwnedGear(items), char: uiCharOf(hud), found: opts.found instanceof Set ? opts.found : new Set(Array.isArray(opts.found) ? opts.found : []) };
   const owned = list => (Array.isArray(list) ? list.filter(item => item && item.level > 0) : []);
   const group = (cat, title, rows, extra = '') => (rows.length ? `<section class="bag-group cat-${cat}" data-group="${cat}"><h3 class="bag-head"><i class="bag-dot"></i>${uiEsc(title)}${extra}</h3><ul class="bag-list">${rows.join('')}</ul></section>` : '');
-  const weapons = (items.weapons || []).map(item => uiBagRow(item, 'weapon', ctx));
+  // v0.21 봉인 무기는 무기 묶음 끝에(이 판에 얻을 수 있는 무기가 먼저)
+  const weaponList = (items.weapons || []).filter(Boolean);
+  const weapons = [...weaponList.filter(item => !item.sealed), ...weaponList.filter(item => item.sealed)].map(item => uiBagRow(item, 'weapon', ctx));
   const gearList = owned(items.gear);
   const gear = gearList.map(item => uiBagRow(item, 'gear', ctx));
   const gearNote = `<small class="bag-count">${gearList.length}/4</small>`;

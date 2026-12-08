@@ -2,7 +2,21 @@
 // 규칙(v0.12 설계 6.3): 0인 항목은 뺀다. 보통은 "N명 맡김 · 끌고 온 적 K · +M 빛",
 // 금빛은 "9명 · 끌고 온 적 18 · 금빛 귀환!", 이름 있는 주민과 함께면 "도담과 함께 · 금빛 귀환!",
 // 손주 넷이면 "손주 넷 · 금빛 귀환!", 눈부신이면 "눈부신 귀환!", 장날이면 끝에 "· 장날".
+// v0.21: 막 전환 큰 글씨(actChange · actBreak) 글도 여기 둔다(부엉이 둥지 방향은 캔버스 sealFx가 가장자리 배지로 그린다).
 import { josa } from '../save.js';
+import { GROWTH_COPY } from '../core/growthCopy.js';
+
+// ── v0.21 막 전환 큰 글씨: 가운데 "2막" + 아래 "달밤"(작가 글 GROWTH_COPY.acts[n].banner를 " · "에서 나눈다). 2초 ──
+export const UI_ACT_BANNER_MS = 2000;
+export function uiActBannerModel(event) {
+  const act = Math.max(1, Math.round(Number(event && event.act) || 1));
+  const copy = GROWTH_COPY.acts[act] || null;
+  const banner = (copy && copy.banner) || `${act}막${event && event.name ? ` · ${event.name}` : ''}`;
+  const cut = banner.indexOf(' · ');
+  const big = cut >= 0 ? banner.slice(0, cut) : banner;
+  const sub = cut >= 0 ? banner.slice(cut + 3) : (copy && copy.name) || (event && event.name) || '';
+  return { act, big, sub, label: banner, ms: UI_ACT_BANNER_MS };
+}
 
 // 배너에 쓰는 짧은 이름(한 줄에 들어가게)
 const UI_BANNER_NAMES = { bori: '보리 할머니', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울' };

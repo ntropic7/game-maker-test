@@ -7,7 +7,7 @@ import { emit, announce } from './run.js';
 import { rescueGoalFor, rankScoreFor } from './difficulty.js';
 import { itemChar } from './items.js';
 
-// 첫 판 30 · 과수원 50 · 나루 MISSION.ferryGoal · 깊은 밤 + DIFFICULTY.deep.goalAdd(difficulty.js)
+// 첫 판 60 · 과수원 90(v0.21 10분 판) · 나루 MISSION.ferryGoal(50) · 깊은 밤 + DIFFICULTY.deep.goalAdd(15, difficulty.js)
 export function missionGoal(state) {
   return rescueGoalFor(state);
 }
@@ -45,9 +45,9 @@ export function blockDawn(state) {
   return true;
 }
 
+// 보스가 오는 시각(v0.21: 첫 판도 진행표 그대로. 옛 첫 판 단축 4:30은 없앴다)
 function bossDueOf(state) {
-  const beats = state.night.beats;
-  return state.firstNight && beats ? beats.firstNight.bossArrive : state.night.timeline.bossArrive;
+  return state.night.timeline.bossArrive;
 }
 
 const round1 = value => Math.round(value * 10) / 10;
@@ -63,7 +63,8 @@ export function computeRank(state) {
     { id: 'rescue', label: '구조', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
     { id: 'dawn', label: '새벽', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '밝았어' : '못 봤어' },
     { id: 'gold', label: '금빛 귀환', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
-    { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / BEACON.hp), note: out ? '꺼졌어' : `잃은 불빛 ${Math.round(s.beaconLost || 0)}` },
+    // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점
+    { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / (RANK.beaconLostFull || BEACON.hp)), note: out ? '꺼졌어' : `잃은 불빛 ${Math.round(s.beaconLost || 0)}` },
     { id: 'safe', label: '무사', max: 10, score: Math.max(0, 10 - RANK.heartCost * s.heartsLost), note: `잃은 하트 ${s.heartsLost}` },
     { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` },
   ].map(part => ({ ...part, score: round1(part.score) }));

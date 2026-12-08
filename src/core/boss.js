@@ -11,6 +11,7 @@ import { killEnemy } from './damage.js';
 import { addHazard, spawnEnemy } from './enemies.js';
 import { blocked, sideOf } from './terrain.js';
 import { deepScale } from './difficulty.js';
+import { dropBossSeal } from './loot.js';
 
 export function spawnBoss(state) {
   const TIMELINE = state.night.timeline;
@@ -290,6 +291,7 @@ export function defeatBoss(state, boss) {
   state.nuri = nuri;
   say(state, 'nuri', NURI_LINES.freed[itemChar(state)] || NURI_LINES.freed.pio, 2.4);
   emit(state, 'nuriFreed', { x: nuri.x, y: nuri.y });
+  dropBossSeal(state, boss); // v0.21 못 찾은 전설 봉인(성장 없는 판은 아무것도 없다)
 }
 
 export function updateCaged(state, dt) {

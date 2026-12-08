@@ -51,13 +51,15 @@ function timeLapse(state, seconds) {
 
 // ── 진행표·장면표 ──
 
-test('나루 v0.20 진행표: 장면표 FERRY_BEATS · 보스 4:50 예고/5:00 · 풀린 배다리는 과수원 사건 자리(3:20·3:30·4:02) · HUD 표식', () => {
+// v0.21(Core-R): 과수원은 10분 판이라 사건이 4:10·4:20·4:52로 옮겨졌다. 나루(보류)는 5분 판 그대로 3:20·3:30·4:02(옛 과수원 사건 자리)다.
+test('나루 v0.20 진행표: 장면표 FERRY_BEATS · 보스 4:50 예고/5:00 · 풀린 배다리 3:20·3:30·4:02(옛 과수원 사건 자리) · HUD 표식', () => {
   const state = ferryNight({ event: 'fogBridge', firstVisit: false });
   assert.equal(state.night.beats, FERRY_BEATS);
   assert.equal(state.night.timeline, FERRY_TIMELINE);
   assert.equal(bossWarnAt(state), 290);
   assert.equal(bossArriveAt(state), 300);
-  assert.deepEqual([state.event.announceAt, state.event.startAt, state.event.endAt], [TIMELINE.event.announceAt, TIMELINE.event.startAt, TIMELINE.event.endAt]);
+  assert.deepEqual([state.event.announceAt, state.event.startAt, state.event.endAt], [FERRY_TIMELINE.event.announceAt, FERRY_TIMELINE.event.startAt, FERRY_TIMELINE.event.endAt]);
+  assert.deepEqual([FERRY_TIMELINE.event.announceAt, FERRY_TIMELINE.event.startAt, FERRY_TIMELINE.event.endAt], [200, 210, 242]);
   assert.deepEqual(state.director.waves.map(w => [w.at, w.kind]), [[60, 'ring'], [135, 'surge'], [195, 'stream'], [255, 'mixed']]);
   assert.deepEqual(FERRY_TIMELINE.waves, FERRY_BEATS.waves.map(w => w.at), '옛 소비자용 시각 목록');
   const hud = hudSnapshot(state);

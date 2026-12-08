@@ -168,6 +168,56 @@ const SOUND = {
   midbossPhase2: 'midbossPhase2',
   midbossKilled: 'midbossKilled',
   midbossLeave: 'midbossLeave',
+  // v0.21 성장과 10분 한 판(docs/design/afterlight-v021-growth.md §7·§10.2). 막 전환은 징글과 함께 아래 playCue가 막 층(setAct)을,
+  // 쉼표는 등대 종과 함께 긴장도 낮추기(actBreak)를 맡긴다. 마을 소리(train·unseal)는 UI가 playCue로 보내는 가짜 사건이다.
+  actChange: 'actChange',
+  actBreak: 'actBreak',
+  actGift: 'actGift',
+  revive: 'revive',
+  sealDrop: 'sealDrop',
+  sealJoin: 'sealJoin',
+  sealBanked: 'sealBanked',
+  sealLost: 'sealLost',
+  nestDrop: 'nestDrop',
+  nestRescue: 'nestRescue',
+  nestGone: 'nestGone',
+  train: 'train',
+  unseal: 'unseal',
+  spiderSpit: 'spiderSpit',
+  webLand: 'webLand',
+  wispBlink: 'wispBlink',
+  wispBoom: 'wispBoom',
+  boarAim: 'boarAim',
+  boarCharge: 'boarCharge',
+};
+
+// v0.21 왕거미(중간 보스 2): 왕밤송이와 같은 사건 이름에 kind 'queenSpider'가 붙는다(설계 §10.2). 패턴마다 소리를 바꾼다.
+// 왕밤송이 사건 → 왕거미 패턴: 돌진 예고선·구르기 → 실 당기기 예고·당김, 가시 고리 예고·발사 → 거미줄 부채(덩이 다섯), 가시 소용돌이 → 새끼 거미 소환.
+// core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다(midbossPull·midbossWeb·midbossSummon은 그럴 때를 위한 자리).
+const CUE_QUEEN_SOUND = {
+  midbossWarning: 'queenWarning',
+  midbossSpawn: 'queenSpawn',
+  midbossCharge: 'queenPullCharge',
+  midbossRoll: 'queenPull',
+  midbossPull: 'queenPull',
+  midbossNovaCharge: 'queenFanCharge',
+  midbossNova: 'queenFan',
+  midbossWeb: 'queenFan',
+  midbossSpiralCharge: 'queenSummonCharge',
+  midbossSpiral: 'queenSummon',
+  midbossSummon: 'queenSummon',
+  midbossPhase2: 'queenPhase2',
+  midbossKilled: 'queenKilled',
+  midbossLeave: 'queenLeave',
+};
+
+// v0.21 전설 무기 사건 → 소리. 이름은 core-w가 확정하므로 바뀌면 이 표만 고친다. legendFire는 무기(weapon)별로 나눈다.
+// 은하수는 도는 동안 낮게 흐르는 반짝임(지속음처럼, 과하지 않게), 달무리는 끌어모음과 내리침, 불꽃 망루는 세움·발사·터짐.
+const CUE_LEGEND_SOUND = {
+  legendFire: { milkyway: 'milkywayFlow', moonHalo: 'moonHaloPull', fireTower: 'fireTowerShot' },
+  moonHaloSlam: 'moonHaloSlam',
+  fireTowerBuild: 'fireTowerBuild',
+  fireTowerShell: 'fireTowerShell',
 };
 
 // v0.19 1탄 적응형 배경음: HUD 연결(main.js의 setIntensity)이 없어도 사건만으로 긴장도가 잠깐 오르게 하는 신호 [단계, 유지 초].
@@ -203,10 +253,15 @@ function heronBoss(audio, event, state) {
 // state를 넘기면 피오 위치로 사건의 좌우 방향을 들려준다(장날 예고 북). 없어도 동작한다.
 export function playCue(audio, event, state = null) {
   const type = event.type;
+  // v0.21 심지가 타는 도깨비불이 쓰러지면(어떤 처치든) 남은 틱을 걷고 '푸시식' 꺼진다. 심지가 없던 도깨비불이면 소리 없음.
+  if (type === 'enemyKilled' && event.kind === 'wisp') audio.play('wispSnuff', event, state?.player?.x);
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
   let sound = SOUND[type];
   if (HERON_SOUND[type] && heronBoss(audio, event, state)) sound = HERON_SOUND[type];
+  if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
+  const legend = CUE_LEGEND_SOUND[type];
+  if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
   // 새벽 끝 예고는 다음 장소를 따른다: 안개 나루면 뱃고동, 그 너머(언덕)면 먼 바람과 높은 종.
@@ -237,12 +292,16 @@ export function playCue(audio, event, state = null) {
   // v0.20 결과 화면(UI가 가짜 사건으로 보낼 때): 랭크 도장 {type:'rankReveal', grade, delay?}, 도전 과제 {type:'achievementUnlocked', count?}
   if (type === 'rankReveal') audio.rankStamp?.(event.grade, { delay: event.delay || 0 });
   if (type === 'achievementUnlocked') audio.achievement?.(event.count || 1);
+  // v0.21 막: 막 층을 2.5초에 걸쳐 올린다(쉼표 중이면 쉼표가 끝날 때). 쉼표는 긴장도를 낮추고 새 막 층을 미뤘다가 함께 올린다.
+  if (type === 'actChange') audio.setAct?.(event.act);
+  if (type === 'actBreak') audio.actBreak?.(event.dur, { act: event.act });
 }
 
 // v0.19 적응형 배경음: HUD 요약 → { level 0~4, midboss, boss, deep }. main.js가 밤 동안 매 프레임 audio.setIntensity(mood.level, mood)로 넘긴다.
 // 0 고요(판 처음 18초, 첫 판은 40초) · 1 싸움 · 2 물결(예고·진행) · 3 우두머리 생존 또는 등대 위험(불빛 40% 아래) · 4 중간 보스 생존.
 // v0.20 deep: hud.difficulty가 'deep'이면 true(깊은 밤 어둡게). HUD에 difficulty가 없으면 undefined라 엔진은 setNight로 정한 값을 둔다.
 // 새 HUD 필드(wave·elites·midboss·beacon)가 없으면 옛 필드(waveActive·waveWarning)로 대신하고, 없는 것은 없는 대로 둔다.
+// v0.21 act: hud.act.n(1~3, 설계 §10.2 hud.act { n, name, t })이 있을 때만 붙인다. 없으면 필드도 없다(엔진은 지금 막을 둔다).
 export function musicIntensity(hud) {
   if (!hud) return { level: 1, midboss: false, boss: false, deep: undefined };
   const boss = hud.bossHp !== null && hud.bossHp !== undefined;
@@ -254,8 +313,10 @@ export function musicIntensity(hud) {
   if (elites || hud.beacon?.low) level = 3;
   if (midboss) level = 4;
   const deep = hud.difficulty === undefined || hud.difficulty === null ? undefined : hud.difficulty === 'deep';
-  return { level, midboss, boss, deep };
+  const act = Number.isFinite(hud.act?.n) ? hud.act.n : Number.isFinite(hud.act) ? hud.act : undefined;
+  return act === undefined ? { level, midboss, boss, deep } : { level, midboss, boss, deep, act };
 }
 
-// 장면별 배경음: 마을·결과는 정비곡, 밤은 구조곡(보스는 사건으로 전환). v0.19: 과수원 밤의 구조곡은 소리 엔진이 과수원 층으로 튼다.
-export const SCENE_MUSIC = { title: 'rest', night: 'rescue', result: 'rest' };
+// 장면별 배경음: 제목·결과는 정비곡, 밤은 구조곡(보스는 사건으로 전환). v0.19: 과수원 밤의 구조곡은 소리 엔진이 과수원 층으로 튼다.
+// v0.21 마을 화면은 마을 테마(audio.setScene('village')와 같다).
+export const SCENE_MUSIC = { title: 'rest', night: 'rescue', result: 'rest', village: 'village' };

@@ -238,7 +238,8 @@ test('눈부신 귀환(n≥11, K≥25)은 금빛 창 2번을 연 뒤 레벨 창�
 test('금빛 창: 가진 기본 카드의 진화가 먼저, 모자라면 금빛 심지(진화 note는 "○○ 진화")', () => {
   const state = quietNight();
   // v0.19: 별가루 부채(evo:split)는 무기 진화 규칙(빛탄 최대 단계 + 부싯돌)일 때만 나온다(빛탄은 1단계로 시작). 이름도 아이템 이름(빛탄)이다.
-  state.cards.owned.split = 3;
+  // v0.21(Core-W): 최대 단계는 5
+  state.cards.owned.split = ITEM_BY_ID.split.max;
   state.cards.owned.flint = 1;
   state.cards.owned.knot = 2;
   assert.ok(forceGoldWindow(state, { named: [], kidsAll: false }));

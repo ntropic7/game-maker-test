@@ -6,14 +6,16 @@ import assert from 'node:assert/strict';
 import { STEP } from '../../src/core/sim.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { STRATEGIES } from '../../src/core/bot.js';
-import { EVENTS, GOLD } from '../../src/core/config.js';
+import { EVENTS, GOLD, MISSION } from '../../src/core/config.js';
 import { playBot, thresholds } from './helpers12.js';
 
 const finite = item => Number.isFinite(item.x) && Number.isFinite(item.y);
 // v0.19(Core-C): 가시(spine)는 밤송이 부풂·왕밤송이 가시 고리·소용돌이 예고 뒤 날아와 닿고, 구르기(kingBurrRoll)는 예고선 뒤다(PSEUDO_TELEGRAPH).
-const ATTACK_KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll' };
-const PSEUDO_TELEGRAPH = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll' };
-const CONTACT = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr']); // D2 판정: 다가오는 몸통 접촉은 예고 문법 대상이 아니다
+// v0.21(Core-R): 도깨비불 터짐(wisp)은 심지 고리(wispBlink, 0.9초) 뒤, 멧돼지 돌진(boarCharge)은 예고선(boarAim, 0.9초) 뒤다.
+// 밤거미·새끼 거미·멧돼지(걷기)·왕거미 몸통은 접촉 피해다.
+const ATTACK_KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge' };
+const PSEUDO_TELEGRAPH = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge' };
+const CONTACT = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr', 'spider', 'spiderling', 'boar', 'queenSpider']); // D2 판정: 다가오는 몸통 접촉은 예고 문법 대상이 아니다
 
 // 한 판을 돌리며 불변식을 모은다. 위반은 문자열로 돌려준다(한 번에 모두 보이게).
 export function audit(strategy, seed, options = {}, hook = null) {
@@ -145,7 +147,11 @@ test('사건 중·뒤 보스 강제 등장(예고 중·진행 중·끝난 뒤)�
       spawnBoss(s);
       s.boss.state = 'walk';
     }
-    if (s.boss && s.boss.state !== 'dead' && s.t >= DURING_ACTIVE + 10) s.boss.hp = 0;
+    if (s.boss && s.boss.state !== 'dead' && s.t >= DURING_ACTIVE + 10) {
+      s.boss.hp = 0;
+      // v0.21: 구조 목표가 90이라 4:30 무렵엔 모자라 새벽이 막힌다(막힌 동안은 일부러 나방이 다시 온다). 이 검사는 격파 뒤 장날 나방만 보므로 목표는 채운다.
+      s.stats.banked = Math.max(s.stats.banked, MISSION.goal);
+    }
     if (!checked && events.some(e => e.type === 'bossDefeated')) {
       checked = true;
       assert.equal(s.enemies.filter(e => !e.dead).length, 0, '격파 시 장날 나방도 흩어짐');

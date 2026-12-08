@@ -11,8 +11,14 @@ import { say } from './line.js';
 import { noteEventBank, bankEventId } from './nightEvent.js';
 import { repairLighthouse } from './beacon.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTION_BY_WEAPON, GEAR_SLOTS, itemChar, itemFor, itemLine, itemsOn, readyEvolutions, gearCount, gearPairWeapon, charWeapons, itemDesc, itemDetail } from './items.js';
+import { WEAPON_SLOTS, itemCardWeight, legendOpen, weaponCount } from './items.js';
 import { suckMotes } from './loot.js';
 import { noteRescue, blockDawn } from './mission.js';
+import { META } from './config.js';
+import { isWeaponOpen } from './items.js';
+import { newId } from './run.js';
+import { dropChest } from './loot.js';
+import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
 
 const caught = [];
 
@@ -32,6 +38,11 @@ export function updateLighthouse(state, dt) {
   const { player } = state;
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
   const holdNuri = (state.cards.pendingGold > 0 || state.cards.pendingLevels > 0) && state.line.some(villager => villager.named === 'nuri');
+  // v0.21 봉인 상자는 주민보다 먼저 맡긴다(등불 상자 창이 열려 시간이 멈추고, 받은 뒤 주민 맡기기가 이어진다)
+  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal)
+    && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
+    bankSeals(state);
+  }
   if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.length && !holdNuri
     && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
     startBank(state);
@@ -147,9 +158,36 @@ function goldRuleTip(state, n, th) {
   showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리면 금빛!`, 2.6, null, 'gold');
 }
 
+// v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
+// 상자 창은 한 번에 하나라 둘 이상이면 나머지 상자는 등대 앞 땅에 떨군다(곧바로 주워 연다). 사람 수(구조 목표·맡긴 주민)·등대 충전에는 닿지 않는다.
+function bankSeals(state) {
+  const lighthouse = state.lighthouse;
+  const boxes = [];
+  for (let i = 0; i < state.line.length; i++) {
+    if (!state.line[i].seal) continue;
+    boxes.push(state.line[i]);
+    state.line.splice(i, 1);
+    i--;
+  }
+  if (!boxes.length) return 0;
+  for (const box of boxes) metaNoteSealBanked(state, box, lighthouse.x, lighthouse.y);
+  boxes.forEach((box, index) => {
+    if (index === 0 && state.phase === 'playing') openChestWindow(state, newId(state), lighthouse.x, lighthouse.y, false, { seal: box.seal });
+    else dropChest(state, lighthouse.x + (index % 2 ? -1 : 1) * 46, lighthouse.y + 60, false);
+  });
+  // 안내는 상자 뒤에(땅 상자의 첫 안내가 덮지 않게): "{weapon} 봉인 찾았다! 대장간에서 풀자."(주인공 줄 먼저, 전설은 전설 줄)
+  metaSayBanked(state, boxes);
+  return boxes.length;
+}
+
 export function startBank(state) {
   const lighthouse = state.lighthouse;
-  const villagers = state.line.splice(0);
+  // 봉인 상자는 주민과 함께 흡수하지 않는다(줄에 남겨 두면 bankSeals가 따로 맡긴다). 봉인 상자가 없으면 옛 splice(0)과 같다.
+  const villagers = state.line.filter(member => !member.seal);
+  const keep = state.line.filter(member => member.seal);
+  state.line.length = 0;
+  state.line.push(...keep);
+  if (!villagers.length) return;
   villagers.forEach((villager, index) => {
     villager.status = 'absorbing';
     villager.absorbFromX = villager.x;
@@ -267,6 +305,8 @@ function startDawn(state) {
   for (const enemy of state.enemies) enemy.dead = true;
   state.hazards.length = 0;
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
+  // v0.21: 새벽빛이 땅·줄에 남은 봉인 상자도 데려온다(맡긴 것으로 친다, 부엉이가 나르는 중인 것만 빠진다)
+  metaBankAllSeals(state);
 }
 
 // 안내에서 사람 수는 우리말로 센다(문체 지침 §6): 한 명, 두 명 … 열 명. 그보다 많으면 숫자.
@@ -468,7 +508,7 @@ function offerCardShape(card) {
 }
 
 // 선물 카드가 바꾸는 종류(색 띠는 선물, 효과 아이콘 받침은 이 종류)
-const GIFT_EFFECT_CAT = Object.freeze({ bread: 'gear', cannon: 'lighthouse', lullaby: 'lighthouse', song: 'lighthouse' });
+const GIFT_EFFECT_CAT = Object.freeze({ bread: 'gear', cannon: 'lighthouse', lullaby: 'lighthouse', song: 'lighthouse', temper: 'gear' });
 
 function offerItemCard(state, item, extra = {}) {
   const owned = state.cards.owned[item.id] || 0;
@@ -481,6 +521,7 @@ function offerItemCard(state, item, extra = {}) {
     desc: itemDesc(item, char), detail: itemDetail(item, level, char), nowDetail: owned > 0 ? itemDetail(item, owned, char) : null,
     evoFor: item.cat === 'gear' ? gearPairWeapon(state, item.id) : null,
     ...(item.cat === 'weapon' ? { weapon: true, evoGear: EVOLUTION_BY_WEAPON[item.id]?.gear || null } : {}),
+    ...(item.legend ? { legend: true } : {}), // v0.21 전설 무기(카드 금빛 테두리)
     ...extra,
   });
 }
@@ -534,20 +575,34 @@ function readyEvolutionsInOrder(state) {
 }
 
 // 레벨업 창 후보(가중치): 그 캐릭터 무기 + 장비(4종을 가지면 가진 장비만) + 등대 + 구조대. 최대 단계는 빠진다.
-function offerItemPool(state, exclude = null) {
+// v0.21(Core-M): 봉인된 무기는 빠지고(items.isWeaponOpen), 무기도 칸(WEAPON_SLOTS 4)이 차면 가진 무기만 나온다(전설까지 무기 5개 이상).
+// 전설 무기(item.legend)는 이 판에 열렸을 때만(legendOpen), 무게 × cardWeight.offer(0.5). 금빛 귀환의 "한 단계 더"도 이 풀을 쓴다.
+export function offerItemPool(state, exclude = null) {
   const owned = state.cards.owned;
   const char = itemChar(state);
   const gearFull = gearCount(state) >= GEAR_SLOTS;
+  const weaponFull = weaponCount(state) >= WEAPON_SLOTS; // v0.21 무기 칸 4(전설이 더해져 무기가 다섯이 됐다)
   const spec = ECONOMY.offer;
   const pool = [];
   for (const item of ITEMS) {
     if (item.instant || !itemFor(item, char)) continue;
     const level = owned[item.id] || 0;
     if (level >= item.max || (item.cat === 'gear' && gearFull && level === 0)) continue;
+    if (item.cat === 'weapon' && (!isWeaponOpen(state, item.id) || (weaponFull && level === 0))) continue;
     if (exclude && exclude.has(item.id)) continue;
-    pool.push({ item, weight: (spec.weights[item.cat] || 1) * (level > 0 ? spec.ownedBonus : 1) });
+    if (!legendOfferable(state, item, level, weaponFull)) continue;
+    // v0.21 전설은 레벨업 창에 덜 나온다(무게 × cardWeight.offer)
+    pool.push({ item, weight: (spec.weights[item.cat] || 1) * (level > 0 ? spec.ownedBonus : 1) * itemCardWeight(item, 'offer') });
   }
   return pool;
+}
+
+// v0.21(Core-W): 전설은 이 판에 열렸을 때만(legendOpen), 새 무기는 무기 칸이 남았을 때만 나온다.
+// 봉인 무기 거르기(isWeaponOpen)는 core-m 몫이라 여기서는 전설과 무기 칸만 본다.
+function legendOfferable(state, item, level, weaponFull) {
+  if (item.cat !== 'weapon' || level > 0) return true;
+  if (weaponFull) return false;
+  return !item.legend || legendOpen(state, item.id);
 }
 
 // 가중치 뽑기(뽑은 것은 pool에서 뺀다)
@@ -730,7 +785,7 @@ function offerGold(state) {
         const item = econDrawWeighted(state, pool);
         extras.push(offerItemCard(state, item, { name: `금빛 ${item.name}`, gold: true, note: '한 단계 더' }));
       }
-      if (filled() < 3) extras.push({ ...instantCard('rice', true), note: null });
+      if (filled() < 3) extras.push({ ...offerInstantCard('rice', true), note: null }); // v0.21(Core-R): 없는 이름 instantCard를 부르던 결함(10분 판에서 아이템이 바닥나면 멈췄다)
     } else {
       const stackable = cardPool(state).filter(card => cards.owned[card.id] < cardMax(card));
       shuffle(state, stackable);
@@ -846,6 +901,9 @@ function applyGiftPick(state, giftId) {
     if ((cards.owned.cannon || 0) < max) cards.owned.cannon = (cards.owned.cannon || 0) + 1;
     else repairLighthouse(state, state.lighthouse.maxHp, 'gift');
   }
+  // v0.21 대장장이 모루의 선물 담금질: 그 판 끝까지 주는 피해 ×META.moru.temper(훈련 곱에 얹어 gearMult가 함께 곱한다).
+  // 모루는 성장 판(state.meta)에만 나온다.
+  if (giftId === 'temper' && state.meta) state.meta.mult.damage = Math.round(state.meta.mult.damage * META.moru.temper * 1e9) / 1e9;
 }
 
 // 단계 하나 올리기(무기·장비·등대·구조대, 옛 카드). 두꺼운 외투는 고를 때 최대 하트 +1(그만큼 회복). 올린 뒤 단계를 돌려준다.
@@ -954,7 +1012,9 @@ export function chooseCard(state, id) {
 // 보상 항목 { id, cat, kind: 'level' | 'evolution' | 'instant', level, max, name, icon, line, now?, evo? }
 function chestLevelReward(state, item, level) {
   const char = itemChar(state);
-  return { id: item.id, cat: item.cat, kind: 'level', level, max: item.max, name: item.name, icon: item.icon, line: itemLine(item, level, char), now: level > 1 ? itemLine(item, level - 1, char) : null, desc: itemDesc(item, char), detail: itemDetail(item, level, char) };
+  const reward = { id: item.id, cat: item.cat, kind: 'level', level, max: item.max, name: item.name, icon: item.icon, line: itemLine(item, level, char), now: level > 1 ? itemLine(item, level - 1, char) : null, desc: itemDesc(item, char), detail: itemDetail(item, level, char) };
+  if (item.legend) reward.legend = true; // v0.21 전설(금빛 테두리)
+  return reward;
 }
 
 function chestInstantReward(id) {
@@ -981,10 +1041,15 @@ export function chestRewards(state, gold = false) {
   let drawn = 0;
   for (let i = 0; i < levels; i++) {
     const pool = [];
+    // v0.21 전설은 상자에 더 나온다(무게 × cardWeight.chest). 열린 전설은 아직 없어도(무기 칸이 남았으면) 상자에서 1단계로 나올 수 있다.
+    const weaponFull = chestWeaponCount(sim, char) >= WEAPON_SLOTS;
     for (const item of ITEMS) {
       if (item.instant || !itemFor(item, char)) continue;
+      // v0.21: 봉인된 무기는 빠지고(가질 수 없지만 한 번 더 막는다), 전설 무기는 무게 × cardWeight.chest(1.5)
+      if (item.cat === 'weapon' && !isWeaponOpen(state, item.id)) continue;
       const level = sim[item.id] || 0;
-      if (level > 0 && level < item.max) pool.push({ item, weight: item.cat === 'weapon' ? spec.weaponWeight : 1 });
+      const fresh = level === 0 && item.legend && !weaponFull && legendOpen(state, item.id);
+      if ((level > 0 || fresh) && level < item.max) pool.push({ item, weight: (item.cat === 'weapon' ? spec.weaponWeight : 1) * itemCardWeight(item, 'chest') });
     }
     if (!pool.length) break;
     const item = econDrawWeighted(state, pool);
@@ -996,6 +1061,24 @@ export function chestRewards(state, gold = false) {
   if (!rewards.length) rewards.push(...fill.map(chestInstantReward));
   else for (let i = 0; i < levels - drawn && i < fill.length; i++) rewards.push(chestInstantReward(fill[i]));
   return rewards;
+}
+
+// 상자 열림 창(phase 'chest', 시간 멈춤): 보상을 정하고 chestOpened를 낸다. UI는 룰렛 연출 뒤 "받기"(pickups.claimChest).
+// 땅 상자를 주울 때(pickups.js)와 v0.21 봉인 상자를 맡길 때(bankSeals, extra = { seal }) 같은 길을 쓴다.
+export function openChestWindow(state, id, x, y, gold = false, extra = null) {
+  const rewards = chestRewards(state, gold);
+  state.chest = { id, gold, x, y, rewards, waited: 0, ...(extra || {}) };
+  state.phase = 'chest';
+  state.timeScale = 0;
+  state.stats.chests += 1;
+  emit(state, 'chestOpened', { id, x, y, gold, rewards, ...(extra || {}) });
+}
+
+// 상자 뽑기 중의 무기 수(이미 뽑은 단계를 더한 sim 기준)
+function chestWeaponCount(sim, char) {
+  let count = 0;
+  for (const item of ITEMS) if (item.cat === 'weapon' && itemFor(item, char) && (sim[item.id] || 0) > 0) count++;
+  return count;
 }
 
 // 상자 보상 적용(claimChest). 진화는 기존 사건 evolved {id, card, x, y}를 낸다.
@@ -1061,6 +1144,9 @@ export function itemsHud(state) {
       evoGear: evolution ? evolution.gear : null,
       evoName: evolution ? evolution.name : null,
       evoHas: evolution ? (owned[evolution.gear] || 0) > 0 : false,
+      // v0.21 봉인된 무기(대장간에서 아직 안 풀었다: 이 판 카드·상자에 안 나온다). 전설 무기는 legend
+      sealed: item.cat === 'weapon' && !isWeaponOpen(state, item.id),
+      legend: Boolean(item.legend),
     };
   };
   const ownedOf = cat => ITEMS.filter(item => item.cat === cat && (owned[item.id] || 0) > 0 && itemFor(item, char)).map(entry);

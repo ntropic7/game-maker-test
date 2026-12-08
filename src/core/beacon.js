@@ -3,10 +3,10 @@
 import { BEACON } from './config.js';
 import { emit } from './run.js';
 
-// 튼튼한 등대 단계별 최대치 더하기·초당 회복
+// 튼튼한 등대 단계별 최대치 더하기·초당 회복. v0.21 공통 훈련 beacon(state.meta.beacon, meta.applyMeta)도 더한다.
 export function beaconMax(state) {
   const sturdy = state.cards?.owned?.sturdy || 0;
-  return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0);
+  return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
 }
 
 export function damageLighthouse(state, amount, cause = 'gnaw') {

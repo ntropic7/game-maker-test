@@ -798,27 +798,28 @@ test('카드 풀: 무기 카드는 그 캐릭터에게만(피오 반딧불·회�
   assert.equal(turret.line, ITEM_BY_ID.turret.levels[1]);
 });
 
-test('무기 카드 단계: 새 무기 1단계 → 2단계 → 3단계(ITEMS 단계 줄) → 3단계면 더 안 나온다(max 3) · 등대·구조대 아이템은 2단계까지 · 고르면 단계·HUD·판 요약이 오른다', () => {
+test('무기 카드 단계: 새 무기 1단계 → … → 5단계(ITEMS 단계 줄) → 최대(v0.21 5단계)면 더 안 나온다 · 등대·구조대 아이템은 2단계까지 · 고르면 단계·HUD·판 요약이 오른다', () => {
   const spec = WEAPON_CARDS.find(card => card.id === 'firefly');
-  assert.equal(spec.max, 3);
-  // v0.19: 카드 한 줄은 ITEMS 단계 줄(levels[단계 - 1])이다
+  assert.equal(spec.max, 3); // 옛 v0.18 무기 카드 표(옛 실험 판)는 그대로
+  // v0.19: 카드 한 줄은 ITEMS 단계 줄(levels[단계 - 1])이다. v0.21(Core-W): 무기는 5단계
   const item = ITEM_BY_ID.firefly;
+  assert.equal(item.max, 5);
   const state = quiet('pio', 13);
-  for (const [owned, line] of [[0, item.levels[0]], [1, item.levels[1]], [2, item.levels[2]]]) {
+  for (const owned of [0, 1, 2, 3, 4]) {
     state.cards.owned.firefly = owned;
     const card = sampleOffers(state, 40).get('firefly');
     assert.ok(card, `${owned}단계일 때 반딧불 카드가 나온다`);
     assert.equal(card.level, owned + 1);
-    assert.equal(card.line, line);
-    assert.equal(card.max, 3);
+    assert.equal(card.line, item.levels[owned]);
+    assert.equal(card.max, item.max);
   }
-  // v0.19: 빛탄(split)도 무기라 3단계까지, 등대·구조대 아이템은 2단계까지(매듭)
-  state.cards.owned.firefly = 3;
-  state.cards.owned.split = 3;
+  // v0.19: 빛탄(split)도 무기라 최대 단계까지, 등대·구조대 아이템은 2단계까지(매듭)
+  state.cards.owned.firefly = item.max;
+  state.cards.owned.split = ITEM_BY_ID.split.max;
   state.cards.owned.knot = 2;
   const seen = sampleOffers(state, 40);
-  assert.ok(!seen.has('firefly'), '3단계면 더 안 나온다');
-  assert.ok(!seen.has('split'), '빛탄도 3단계면 더 안 나온다');
+  assert.ok(!seen.has('firefly'), '최대 단계면 더 안 나온다');
+  assert.ok(!seen.has('split'), '빛탄도 최대 단계면 더 안 나온다');
   assert.ok(!seen.has('knot'), '매듭은 2단계까지');
   assert.equal(ITEM_BY_ID.knot.max, 2);
   assert.equal(CARDS.find(card => card.id === 'split').max ?? 2, 2); // 옛 실험(thread·graze) 카드는 그대로

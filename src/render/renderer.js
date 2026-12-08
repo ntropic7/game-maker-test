@@ -4,6 +4,8 @@
 // v0.13: 밤마다 맵이 다르다(state.world·state.lighthouse). 안개 나루의 강·다리·안개는 ferry.js, 안개 해오라기는 heronArt.js.
 //   나루 땅은 처음 필요할 때(또는 타이틀·결과 화면의 유휴 프레임에 나눠) 굽고, 판 시작 때 적·주민 스프라이트를 예산 안에서 미리 굽는다.
 // v0.18 캐릭터별 무기(피오 반딧불·회전 등불, 다올 얼음·번개, 도담 주인공·포탑·지뢰·토템)는 rosterFx.js가 그린다.
+// v0.21 성장과 10분 한 판: 새 적·거미줄(nightBeasts.js), 전설 무기(legendFx.js), 봉인 상자·부엉이 둥지(sealFx.js), 막 하늘·숨 고르기(actSky.js).
+//   모두 상태가 없으면 아무것도 그리지 않는다(옛 판·실험 판은 그대로). 새 그림 비용은 stats().timing.v21로 따로 잰다.
 import { BOSS, PLAYER, EVOLVE, NIGHTS, EVENTS } from '../core/config.js';
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { createCamera, resizeCamera, updateCamera, applyCameraTransform, addTrauma, addFlash, worldToScreen, snapCamera, isOnScreen } from './camera.js';
@@ -24,8 +26,13 @@ import { createRosterFx } from './rosterFx.js';
 import { createBestiaryFx } from './bestiaryFx.js';
 import { createArsenalFx } from './arsenalFx.js';
 import { createPickupsFx } from './pickupsFx.js';
+import { createNightBeasts } from './nightBeasts.js';
+import { createLegendFx } from './legendFx.js';
+import { createSealFx } from './sealFx.js';
+import { createActSky } from './actSky.js';
+import { GROWTH_COPY } from '../core/growthCopy.js';
 
-const NAMED_LABEL = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울' };
+const NAMED_LABEL = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울', moru: '모루' };
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
 const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
@@ -118,6 +125,7 @@ function sleepEyeSprite(kind, spread) {
   return entry;
 }
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
+const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true }; // v0.21 nightBeasts가 그리는 종류
 
 // 기절 표시 "z" 글자를 한 번만 그려 둔다(자장가로 수십 마리가 동시에 잠들어도 가볍게).
 let zzzCanvas = null;
@@ -161,12 +169,18 @@ export function createRenderer(canvas) {
   const practiceFx = createPracticeFx({ ctx, camera, particles }); // v0.15 연습 무리(따라 할 모양·칭찬 글자)
   const roster = createRosterFx({ ctx, camera, particles, sprites }); // v0.18 캐릭터별 무기·도담 설치물
   // v0.19 1탄 완성판: 새 적·중간 보스·등대 불빛(bestiary), 새 무기·진화(arsenal), 필드 물건(pickupFx). 깊이 정렬 type 14·15·16.
-  const bestiary = createBestiaryFx({ ctx, camera, particles, sprites });
+  // v0.21 봉인 상자: 부엉이가 채 가는 상자는 bestiary의 매단 주민 자리에 sealFx가 그린다(carried)
+  const seals = createSealFx({ ctx, camera, particles, sprites });
+  const bestiary = createBestiaryFx({ ctx, camera, particles, sprites, carried: (v, x, y, swing) => seals.drawCarried(v, x, y, swing) });
   const arsenal = createArsenalFx({ ctx, camera, particles, sprites });
   const pickupFx = createPickupsFx({ ctx, camera, particles, sprites });
+  const beasts = createNightBeasts({ ctx, camera, particles, sprites }); // v0.21 새 적(2막~)·거미줄 판·왕거미
+  const legend = createLegendFx({ ctx, camera, particles, sprites }); // v0.21 전설 무기(깊이 정렬 type 17: 불꽃 요새)
+  const actSky = createActSky(); // v0.21 막 하늘(어둠 색·달·동쪽 붉은 기운)과 숨 고르기 파문
   const pushBestiary = (y, ref, a = 0, b = 0) => pushDraw(y, 14, ref, a, b);
   const pushArsenal = (y, ref, a = 0, b = 0) => pushDraw(y, 15, ref, a, b);
   const pushPickup = (y, ref, a = 0, b = 0) => pushDraw(y, 16, ref, a, b);
+  const pushLegend = (y, ref, a = 0, b = 0) => pushDraw(y, 17, ref, a, b);
 
   // 유휴 프레임 미리 굽기: 밤 첫 프레임에 한꺼번에 구워지던 피오와 나루 소품을 타이틀·결과 화면에서 미리 굽는다.
   function queueIdleWarm(builtWorld) {
@@ -247,10 +261,12 @@ export function createRenderer(canvas) {
   let fallenAt = -1;
   let villageLitNow = 0;
   let lastStateT = 0; // 이번 프레임 판 시각(엉킴처럼 판 시각과 견주는 그림용)
+  let mothFade = 1; // v0.21 숨 고르기 동안 나방 투명도(actSky.mothAlpha)
   // 구간별 렌더 시간(ms, 지수 평균). 성능 점검용으로 stats()에 노출한다.
   const timing = {};
   const timingRaw = {}; // 마지막 프레임의 구간별 원시값(측정 스크립트가 프레임마다 읽는다)
   let mark = 0;
+  let v21Ms = 0; // v0.21 새 그림(새 적·전설·봉인·막 하늘)에 쓴 시간을 이번 프레임 동안 더한다(예산 +1ms 확인용)
   function lap(name) {
     const now = performance.now();
     timing[name] = (timing[name] || 0) * 0.95 + (now - mark) * 0.05;
@@ -298,6 +314,10 @@ export function createRenderer(canvas) {
     bestiary.reset();
     arsenal.reset();
     pickupFx.reset();
+    beasts.reset();
+    legend.reset();
+    seals.reset();
+    actSky.reset();
     if (scenes.ferry) scenes.ferry.fx.reset();
     garlandFor = null;
   }
@@ -376,6 +396,9 @@ export function createRenderer(canvas) {
     bestiary.prewarm(state);
     arsenal.prewarm(state);
     pickupFx.prewarm(state);
+    beasts.prewarm(state);
+    legend.prewarm(state);
+    seals.prewarm(state);
   }
 
   // ── 사건 → 연출 ──
@@ -390,6 +413,7 @@ export function createRenderer(canvas) {
       return;
     }
     if (state && (practiceFx.handle(event, state) || thread.handle(event, state) || graze.handle(event, state) || roster.handle(event, state)
+      || actSky.handle(event, state) || seals.handle(event, state) || beasts.handle(event, state) || legend.handle(event, state)
       || bestiary.handle(event, state) || arsenal.handle(event, state) || pickupFx.handle(event, state))) return;
     // v0.16 탄막 폭주: 새로 켜지면 "탄막 ×2!", 이어 붙으면 "+3초"(피오 머리 위, 실험 색)
     if (event.type === 'overdrive') {
@@ -472,6 +496,24 @@ export function createRenderer(canvas) {
         break;
       case 'heal':
         p.burst(event.x, event.y - 24, 6, { kind: 'text', text: '♥', color: '#ff8aa0', speed: 50, life: 0.8, size: 10, gravity: -60, additive: false });
+        break;
+      case 'actChange':
+        // v0.21 막이 바뀌는 순간: 새 막 하늘빛으로 화면이 한 번 옅게 물든다(2막 달빛 · 3막 새벽빛). 하늘은 actSky가 2.5초 동안 섞는다.
+        if (event.act === 2 || event.act === 3) addFlash(camera, 0.16, event.act === 3 ? '#ffb48a' : '#a8c0ff');
+        break;
+      case 'revive':
+        // v0.21 일어서기: 꺼지던 등불이 다시 타오르며 둘레를 밀어내는 금빛 고리 두 겹 + 하트 둘이 떠오른다
+        addFlash(camera, 0.45, '#fff4d0');
+        addTrauma(camera, 0.4);
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 14, size: 14, endSize: 170, life: 0.6, color: '#ffe08a', width: 8 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 14, size: 10, endSize: 120, life: 0.5, color: '#fff4d0', width: 4, delay: 0.08 });
+        p.burst(event.x, event.y - 20, 34, { kind: 'spark', color: '#ffd27a', speed: 340, life: 0.6, size: 2.6 });
+        p.burst(event.x, event.y - 20, 12, { kind: 'glow', color: '#fff0c0', speed: 120, life: 0.9, size: 5, gravity: -90, drag: 1.5 });
+        for (let i = 0; i < 2; i++) p.spawn({ kind: 'text', text: '♥', x: event.x + (i ? 9 : -9), y: event.y - 40, vy: -44, size: 15, life: 1.1, color: '#ff8aa0', delay: 0.1 + i * 0.12, additive: false });
+        flashes.push({ x: event.x, y: event.y - 6, r: 170, life: 0.6, max: 0.6 });
+        pillars.push({ t: 0 });
+        // 캔버스 글자는 작가 확정본(GROWTH_COPY.reviveFlash)만 쓴다
+        if (typeof GROWTH_COPY.reviveFlash === 'string' && GROWTH_COPY.reviveFlash) p.spawn({ kind: 'text', text: GROWTH_COPY.reviveFlash, x: insideX(event.x, event.y - 72), y: event.y - 72, vy: -26, size: 24, life: 1.3, color: '#ffe08a', additive: false });
         break;
       case 'hazardImpact':
         p.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r * 0.4, endSize: event.r * 1.15, life: 0.4, color: event.kind === 'ash' ? '#ff8a4a' : '#ff6a5a', width: 5 });
@@ -564,7 +606,7 @@ export function createRenderer(canvas) {
     }
     // 실험 동작(올가미·떼기·불씨 고리)으로 한꺼번에 쓰러지는 적은 등대 폭발처럼 앞의 10마리만 온전히 그린다.
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
-      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause);
+      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause);
     if ((event.cause === 'burst' || experimentKill) && ++burstKillsThisFrame > 10) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
       p.burst(x, y - 16, 3, { kind: 'shard', color: '#8a8086', speed: 90, life: 0.8, size: 2.2, gravity: 60, spin: 9, drag: 2.2, additive: false });
@@ -696,6 +738,7 @@ export function createRenderer(canvas) {
     bestiary.collect(pushBestiary, state); // v0.19 type 14
     arsenal.collect(pushArsenal, state); // v0.19 type 15
     pickupFx.collect(pushPickup, state); // v0.19 type 16
+    legend.collect(pushLegend, state); // v0.21 type 17(불꽃 요새)
     if (state.result === 'dawn' || state.phase === 'dawn') dawnScene.collect(pushDraw, clock);
   }
 
@@ -736,6 +779,15 @@ export function createRenderer(canvas) {
         sprites.draw(ctx, 'stone', ref.x + (ref.crack ? Math.sin(clock * 60) * 2 : 0), ref.y, { variant: ref.broken ? 2 : ref.hits ? 1 : 0 });
         break;
       case 4: {
+        // v0.21 부엉이 둥지(채 간 것을 내려놓은 자리)와 땅에 떨어진 봉인 상자
+        if (ref.nest) {
+          seals.drawNest(ref, state);
+          break;
+        }
+        if (ref.seal) {
+          seals.drawGround(ref, state);
+          break;
+        }
         if (ref.kid) {
           // 손주: 0.75배 아이 스프라이트. 길을 잃으면 웅크려 깜빡이고, 172초 뒤에는 등대로 걸어간다.
           const walking = ref.status === 'homing' || ref.status === 'hiding';
@@ -764,12 +816,20 @@ export function createRenderer(canvas) {
         break;
       }
       case 5:
+        if (ref.seal) {
+          seals.drawLine(ref, state); // v0.21 줄에 선 봉인 상자
+          break;
+        }
         sprites.draw(ctx, ref.kid ? 'kid' : 'villager', ref.x, ref.y, {
           time: clock + ref.id * 0.37, moving: ref.moving || state.player.moving, variant: ref.variant, named: ref.named, lit: true, flip: ref.facing < 0, scale: ref.kid ? 0.75 : 1,
         });
         break;
       case 6: {
         const pos = absorbPosition(ref, state.lighthouse);
+        if (ref.seal) {
+          seals.drawAbsorb(ref, pos.x, pos.y, pos.k); // v0.21 맡긴 봉인 상자가 등대로 빨려 든다
+          break;
+        }
         if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named ? '#ffc0d8' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
         if (ref.kid) sprites.draw(ctx, 'kid', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, lit: true, scale: (1 - pos.k * 0.55) * 0.75 });
         else sprites.draw(ctx, 'villager', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, named: ref.named, lit: true, scale: 1 - pos.k * 0.55, pose: 'cheer' });
@@ -819,6 +879,9 @@ export function createRenderer(canvas) {
         break;
       case 16:
         pickupFx.drawItem(item, state);
+        break;
+      case 17:
+        legend.drawItem(item, state);
         break;
       default:
         break;
@@ -890,6 +953,13 @@ export function createRenderer(canvas) {
   // 적마다 지난 flash와 맞은 시각을 렌더 쪽 WeakMap에만 둔다(상태는 건드리지 않는다).
   const enemyHits = new WeakMap();
   function drawEnemy(enemy) {
+    // v0.21 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미)은 nightBeasts가 그린다. 왕거미도 enemy.midboss라 bestiary보다 먼저 본다.
+    if (NEW_BEAST_KINDS[enemy.kind]) {
+      const t0 = performance.now();
+      beasts.drawEnemy(enemy, lastStateT);
+      v21Ms += performance.now() - t0;
+      return;
+    }
     // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이)은 bestiaryFx가 그린다
     if (bestiary.drawEnemy(enemy, lastStateT)) return;
     const pose = enemyPose(enemy);
@@ -912,6 +982,8 @@ export function createRenderer(canvas) {
     const rate = enemy.kind === 'biter' ? (pose === 2 ? 20 : 13) : enemy.kind === 'moth' ? 14 : 6;
     const time = frozen ? enemy.id * 0.13 : clock + enemy.id * 0.13;
     const skin = skins[enemy.kind];
+    // v0.21 막 사이 숨 고르기: 화면 나방이 흐려진다(물러나는 중이라 위협이 아니게 읽힌다)
+    const fade = enemy.kind === 'moth' ? mothFade : 1;
     let hit = enemyHits.get(enemy);
     if (enemy.flash > 0 && !hit) {
       hit = { f: 0, at: -9 };
@@ -930,12 +1002,12 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(enemy.x + shake, enemy.y + bob);
       ctx.scale(1 + 0.2 * squash * k, 1 - 0.17 * squash * k);
-      sprites.draw(ctx, enemy.kind, 0, 0, { time, flip, variant: pose, frameRate: rate, skin });
-      if (white > 0.01) sprites.draw(ctx, enemy.kind, 0, 0, { time, flip, variant: pose, frameRate: rate, white: true, alpha: white, skin });
+      sprites.draw(ctx, enemy.kind, 0, 0, { time, flip, variant: pose, frameRate: rate, skin, alpha: fade });
+      if (white > 0.01) sprites.draw(ctx, enemy.kind, 0, 0, { time, flip, variant: pose, frameRate: rate, white: true, alpha: white * fade, skin });
       ctx.restore();
     } else {
-      sprites.draw(ctx, enemy.kind, enemy.x + shake, enemy.y + bob, { time, flip, variant: pose, frameRate: rate, skin });
-      if (white > 0.01) sprites.draw(ctx, enemy.kind, enemy.x + shake, enemy.y + bob, { time, flip, variant: pose, frameRate: rate, white: true, alpha: white, skin });
+      sprites.draw(ctx, enemy.kind, enemy.x + shake, enemy.y + bob, { time, flip, variant: pose, frameRate: rate, skin, alpha: fade });
+      if (white > 0.01) sprites.draw(ctx, enemy.kind, enemy.x + shake, enemy.y + bob, { time, flip, variant: pose, frameRate: rate, white: true, alpha: white * fade, skin });
     }
     bestiary.drawEnemyOver(enemy, lastStateT); // v0.19 우두머리 테·체력 막대 등
   }
@@ -1122,6 +1194,11 @@ export function createRenderer(canvas) {
     bestiary.addLights(lighting, state);
     arsenal.addLights(lighting, state);
     pickupFx.addLights(lighting, state);
+    const t21 = performance.now();
+    beasts.addLights(lighting, state);
+    legend.addLights(lighting, state);
+    seals.addLights(lighting, state);
+    v21Ms += performance.now() - t21;
     festival.addLights(lighting, state);
     for (const stone of state.stones) if (!stone.broken) lighting.add(stone.x, stone.y - 36, 76, 0.85, '#ffcf7a', 0.28);
     const boss = state.boss;
@@ -1181,9 +1258,9 @@ export function createRenderer(canvas) {
       } else if (enemy.kind === 'moth') {
         const f = Math.floor(((enemy.frozenUntil > state.t ? 0 : clock) + enemy.id * 0.13) * 14) % 8;
         ey += Math.sin((f / 8) * TAU) * 1.47;
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.45 * mothFade;
         ctx.drawImage(mothGlow, enemy.x - 7, ey + 4, 14, 14);
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = mothFade;
       } else if (enemy.kind === 'biter') {
         // 꼬리물이: 어둠 속에서도 길쭉한 몸이 자홍 테두리로 희미하게 읽힌다(나방의 둥근 불씨와 구별).
         ctx.globalAlpha = pose === 1 ? 0.5 : 0.28;
@@ -1208,15 +1285,18 @@ export function createRenderer(canvas) {
         const dy = enemy.y - pl.y;
         const reach = enemy.radius + contact;
         if (dx * dx + dy * dy < reach * reach && !(enemy.stun > 0)) {
-          ctx.globalAlpha = 0.75 + 0.25 * Math.sin(clock * 40);
+          ctx.globalAlpha = (0.75 + 0.25 * Math.sin(clock * 40)) * mothFade;
           ctx.drawImage(hot, enemy.x - 10, ey - 10, 20, 20);
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = mothFade;
           ctx.drawImage(eye.canvas, enemy.x + spec.x * dir - eye.w * 0.65, ey - eye.h * 0.65, eye.w * 1.3, eye.h * 1.3);
+          ctx.globalAlpha = 1;
           continue;
         }
       }
       ctx.drawImage(eye.canvas, enemy.x + spec.x * dir - eye.w / 2, ey - eye.h / 2, eye.w, eye.h);
+      if (enemy.kind === 'moth') ctx.globalAlpha = 1;
     }
+    ctx.globalAlpha = 1;
     const boss = state.boss;
     if (boss && boss.type === 'heron') heron.drawEyes(state);
     else if (boss && boss.state !== 'dead') {
@@ -1383,6 +1463,7 @@ export function createRenderer(canvas) {
     const boss = state.boss;
     const heronBoss = Boolean(boss && boss.type === 'heron');
     if (!hidden && heronBoss && heron.hidesPlayer(state)) hidden = true;
+    if (!hidden && beasts.hidesPlayer(state)) hidden = true; // v0.21 심지 고리·돌진 띠·실 당기기 띠·왕거미 몸
     if (!hidden && !heronBoss && boss && boss.state !== 'dead' && Math.abs(pl.x - boss.x) < 90 && pl.y < boss.y + 10 && boss.y - pl.y < 120) hidden = true;
     if (!hidden && !heronBoss && boss && boss.state === 'telegraph') {
       // 돌진 예고 띠 안쪽인지(띠 좌표계로 변환)
@@ -1413,7 +1494,7 @@ export function createRenderer(canvas) {
   // 떨어진 주민: 되찾기 원형 타이머(남은 시간이 줄어들수록 붉어지고, 30% 아래면 흰 깜빡임)
   function drawDropTimers(state) {
     for (const villager of state.lost) {
-      if (villager.status !== 'dropped') continue;
+      if (villager.status !== 'dropped' || villager.seal || villager.nest) continue;
       const x = villager.x;
       const y = villager.y - 14;
       const pulse = 1 + Math.sin(clock * 8) * 0.06;
@@ -1686,6 +1767,8 @@ export function createRenderer(canvas) {
         golden.drawScreen(state, w, h);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
+        beasts.drawScreen(state, w, h); // v0.21 왕거미(위협)
+        seals.drawScreen(state, w, h); // v0.21 봉인 상자·부엉이 둥지(상자 표시보다 먼저)
         pickupFx.drawScreen(state, w, h);
         arsenal.drawScreen(state, w, h);
       }
@@ -1757,8 +1840,8 @@ export function createRenderer(canvas) {
     const seen = new Set();
     for (const villager of state.lost) {
       if (villager.status === 'hiding' || villager.status === 'homing') continue;
-      // 손주와 장날 춤꾼은 사건 표시(festival)가 따로 가리킨다.
-      if (villager.kid || villager.dancing) continue;
+      // 손주와 장날 춤꾼은 사건 표시(festival)가, v0.21 봉인 상자·부엉이 둥지는 sealFx 배지가 따로 가리킨다.
+      if (villager.kid || villager.dancing || seals.marked(villager)) continue;
       const key = villager.named || villager.cluster || villager.id;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1844,11 +1927,13 @@ export function createRenderer(canvas) {
   // ── 메인 그리기 ──
   function render(state, dt, options = {}) {
     mark = performance.now();
+    let t21 = 0; // v0.21 새 그림 구간 시작 시각(v21Ms에 더한다)
     clock += dt;
     sprites.beginFrame();
     burstKillsThisFrame = 0;
     villageLitNow = options.villageLit ?? 0;
     lastStateT = state ? state.t : 0;
+    v21Ms = 0;
     hurtVignette = Math.max(0, hurtVignette - dt * 2.2);
     const boss = state?.boss;
     bossTint += ((boss && boss.state !== 'dead' && state.phase === 'playing' ? 1 : 0) - bossTint) * Math.min(1, dt * 2);
@@ -1883,6 +1968,12 @@ export function createRenderer(canvas) {
       bestiary.update(dt, state, busy);
       arsenal.update(dt, state, busy);
       pickupFx.update(dt, state, busy);
+      t21 = performance.now();
+      beasts.update(dt, state, busy);
+      legend.update(dt, state, busy);
+      seals.update(dt, state, busy);
+      mothFade = actSky.mothAlpha(state);
+      v21Ms += performance.now() - t21;
       festival.update(dt, state);
       heron.update(dt, state);
       if (scene.fx) {
@@ -1963,7 +2054,14 @@ export function createRenderer(canvas) {
       lap('water');
     }
     particles.draw(ctx, 'under');
-    if (night) { thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state); lap('expUnder'); }
+    if (night) {
+      thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
+      t21 = performance.now();
+      legend.drawUnder(state); // v0.21 달무리 바닥 빛
+      beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
+      v21Ms += performance.now() - t21;
+      lap('expUnder');
+    }
     collectDrawables(night ? state : null, options.villageLit ?? 0, options);
     // 깊이 정렬(삽입 정렬: 이전 프레임과 순서가 거의 같아 빠르다)
     for (let i = 1; i < drawCount; i++) {
@@ -1986,20 +2084,27 @@ export function createRenderer(canvas) {
     let tint = night && scene.fx ? '#061420' : '#050a18';
     if (night) {
       addLights(state);
-      darkness = lerp(0.8, 0.62, ashTurn);
+      // v0.21 막 하늘: 1막은 그대로, 2막은 짙은 남색, 3막은 붉은 기운이 도는 보랏빛(막이 바뀌면 2.5초 동안 섞는다)
+      const sky = actSky.shade(state, Boolean(scene.fx));
+      darkness = lerp(0.8 + sky.dark, 0.62, ashTurn);
+      let tr = sky.r;
+      let tg = sky.g;
+      let tb = sky.b;
       // v0.20 깊은 밤: 어둠이 조금 더 짙고 남보랏빛(붉은 달 기운·불티는 bestiaryFx가 조명 위에)
       if (bestiary.deepNight(state)) {
         darkness = Math.min(0.9, darkness + 0.035);
-        tint = scene.fx ? '#0b0b2c' : '#100826';
+        // 1막은 v0.20 그대로(남보라), 2·3막은 막 색이 바뀐 만큼 그 위에 얹는다
+        if (scene.fx) { tr = 11; tg = 11; tb = 44; } else { tr = 16 + (tr - 5) * 0.6; tg = 8 + (tg - 10) * 0.6; tb = 38 + (tb - 24) * 0.6; }
       }
       if (dawnK > 0) {
         // 새벽: 어둠 막 자체가 남색 → 복숭앗빛으로 바뀌며 옅어진다(추가 전체 화면 합성 없이 따뜻해진다).
+        // v0.21: 지금 막의 어둠 색(3막이면 붉은 보랏빛)에서 이어서 바뀐다.
         darkness = lerp(darkness, 0.2, dawnK);
-        const r = Math.round(lerp(scene.fx ? 6 : 5, 210, dawnK));
-        const g = Math.round(lerp(scene.fx ? 20 : 10, 120, dawnK));
-        const b = Math.round(lerp(scene.fx ? 32 : 24, 80, dawnK));
-        tint = `rgb(${r},${g},${b})`;
+        tr = lerp(tr, 210, dawnK);
+        tg = lerp(tg, 120, dawnK);
+        tb = lerp(tb, 80, dawnK);
       }
+      tint = `rgb(${Math.round(tr)},${Math.round(tg)},${Math.round(tb)})`;
       if (fallenAt >= 0) darkness = Math.min(0.95, darkness + clamp((clock - fallenAt) / 1.6, 0, 1) * 0.2);
     } else {
       const lh = TITLE_WORLD.lighthouse;
@@ -2010,6 +2115,12 @@ export function createRenderer(canvas) {
       scenes.orchard.ambience.addLights(lighting, camera, clock);
     }
     lighting.render(ctx, camera, pixelRatio, darkness, tint);
+    if (night) {
+      // v0.21 막 하늘(서쪽 달·동쪽 붉은 기운): 어둠 막 바로 위, 등대 빛줄기·적 눈·예고보다 아래
+      t21 = performance.now();
+      actSky.drawSky(ctx, state, pixelRatio, cssWidth, cssHeight, dawnK, busy);
+      v21Ms += performance.now() - t21;
+    }
     lap('lighting');
 
     // 조명 위 레이어
@@ -2032,11 +2143,21 @@ export function createRenderer(canvas) {
       bestiary.drawWorld(state, busy);
       arsenal.drawWorld(state, busy);
       pickupFx.drawWorld(state, busy);
+      t21 = performance.now();
+      actSky.drawBreak(ctx, state, camera); // v0.21 숨 고르기: 등대 종소리 파문
+      beasts.drawWorld(state); // 거미줄 반짝임·발 묶임 실·도깨비불 몸
+      legend.drawWorld(state); // 은하수·달무리·불꽃 요새 불꽃
+      seals.drawWorld(state); // 봉인 상자 빛기둥·반짝임
+      v21Ms += performance.now() - t21;
       lap('expWorld');
       drawLineThread(state);
       drawShots(state);
       roster.drawShots(state);
       arsenal.drawShots(state);
+      t21 = performance.now();
+      legend.drawShots(state); // v0.21 불꽃 탄
+      beasts.drawShots(state); // v0.21 거미줄 덩이
+      v21Ms += performance.now() - t21;
       bestiary.drawShots(state); // 적 탄(가시)은 우리 탄 위
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
@@ -2051,6 +2172,9 @@ export function createRenderer(canvas) {
       bestiary.drawFx(state);
       arsenal.drawFx(state);
       pickupFx.drawFx(state);
+      t21 = performance.now();
+      legend.drawFx(state); // v0.21 달무리 내리침·불꽃 탄 터짐
+      v21Ms += performance.now() - t21;
       lap('expFx');
     }
     lap('bursts');
@@ -2065,6 +2189,9 @@ export function createRenderer(canvas) {
       drawDropTimers(state);
       drawSnapsAndHugs(dt);
       drawTelegraphs(state);
+      t21 = performance.now();
+      beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)
+      v21Ms += performance.now() - t21;
       drawGuideMarks(state);
       drawPlayerGhost(state);
       lap('eyesTele');
@@ -2075,6 +2202,10 @@ export function createRenderer(canvas) {
       bestiary.drawTop(state);
       arsenal.drawTop(state);
       pickupFx.drawTop(state);
+      t21 = performance.now();
+      beasts.drawTop(state); // v0.21 새 적 눈·큰 멧돼지 왕관
+      seals.drawTop(state); // v0.21 둥지 남은 시간 고리
+      v21Ms += performance.now() - t21;
       lap('expTop');
     } else lap('eyesTele');
     if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera);
@@ -2090,6 +2221,8 @@ export function createRenderer(canvas) {
       if (clock > 1.2) idleBuild();
     }
     lap('prewarm');
+    timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;
+    timingRaw.v21 = v21Ms;
   }
 
   // 안내 표시: 첫 판 "등대로" 단계에서 등대에 빛기둥, 보스 첫 돌진 때 경로 위 돌등에 금빛 테두리.
