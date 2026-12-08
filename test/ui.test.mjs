@@ -273,26 +273,26 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     assert.match(await page.textContent('#result-title'), end.result === 'dawn' ? /새벽이 밝았어!/ : /(등불이 꺼졌어…|등대가 꺼졌어…)/);
     assert.match(await page.textContent('#rank-title'), /^(눈부신 새벽이야!|멋지게 해냈어!|잘 버텼어!|아슬아슬했어!|긴 밤이었어…)$/);
     assert.equal(await page.getAttribute('#rank-stamp', 'data-grade'), await page.evaluate(() => window.__afterlight.summary().rank.grade));
-    assert.deepEqual(await page.$$eval('.result-screen .question', list => list.map(q => q.dataset.q)), ['v1', 'v2', 'v3', 'x1', 'x3']);
+    assert.deepEqual(await page.$$eval('.result-screen .question', list => list.map(q => q.dataset.q)), ['m1', 'm2', 'm3', 'x1', 'x3']);
     assert.match(await page.textContent('.question[data-q="x3"]'), /바로 한 판 더 하고 싶나요\?/, '한 판 더 문구 유지(기록 비교)');
-    assert.match(await page.textContent('.question[data-q="v2"]'), /아이템/);
+    assert.match(await page.textContent('.question[data-q="m2"]'), /막이 바뀌는/);
     await page.click('#survey-toggle');
     assert.ok(await visible(page, '#copy-btn'));
-    await page.click('.question[data-q="v1"] [data-answer="yes"]');
-    await page.click('.question[data-q="v2"] [data-answer="no"]');
+    await page.click('.question[data-q="m1"] [data-answer="yes"]');
+    await page.click('.question[data-q="m2"] [data-answer="no"]');
     await page.click('.question[data-q="x3"] [data-answer="yes"]');
     assert.equal(await page.textContent('#survey-count'), '3/5');
     const saved = await page.evaluate(() => {
       const profile = JSON.parse(localStorage.getItem('afterlight-lantern-v1'));
       return { mem: window.__afterlight.profile.history.at(-1), disk: profile.history.at(-1), runs: profile.runs };
     });
-    assert.deepEqual(saved.mem.answers, { v1: true, v2: false, x3: true });
-    assert.deepEqual(saved.disk.answers, { v1: true, v2: false, x3: true }, '저장소에도 기록');
+    assert.deepEqual(saved.mem.answers, { m1: true, m2: false, x3: true });
+    assert.deepEqual(saved.disk.answers, { m1: true, m2: false, x3: true }, '저장소에도 기록');
     // 마음을 바꾸면 마지막 답으로 바뀐다.
-    await page.click('.question[data-q="v2"] [data-answer="yes"]');
-    assert.equal(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers.v2), true);
-    assert.equal(await page.getAttribute('.question[data-q="v2"] [data-answer="yes"]', 'aria-pressed'), 'true');
-    assert.equal(await page.getAttribute('.question[data-q="v2"] [data-answer="no"]', 'aria-pressed'), 'false');
+    await page.click('.question[data-q="m2"] [data-answer="yes"]');
+    assert.equal(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers.m2), true);
+    assert.equal(await page.getAttribute('.question[data-q="m2"] [data-answer="yes"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('.question[data-q="m2"] [data-answer="no"]', 'aria-pressed'), 'false');
     assert.equal(saved.runs, 1);
     await page.click('#copy-btn');
     await page.waitForTimeout(300);
@@ -302,8 +302,8 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     assert.equal(log.summary.result, end.result);
     assert.ok(Array.isArray(log.summary.bankLog) && log.summary.bankLog.length > 0, '로그에 맡기기 기록');
     assert.ok('frames' in log && 'quality' in log && 'deathCause' in log.summary && Array.isArray(log.summary.dropLog) && Array.isArray(log.summary.cards), '로그 필수 필드');
-    assert.deepEqual(log.answers, { v1: true, v2: true, x3: true });
-    assert.deepEqual(log.history.at(-1).answers, { v1: true, v2: true, x3: true });
+    assert.deepEqual(log.answers, { m1: true, m2: true, x3: true });
+    assert.deepEqual(log.history.at(-1).answers, { m1: true, m2: true, x3: true });
     // v0.21 마을로 → 마을 화면(훈련장이 열려 있다) → 나가기 → 시작 화면
     await page.click('#village-btn');
     await page.waitForSelector('#village', { timeout: 3000 });
@@ -344,8 +344,8 @@ test('localStorage 접근이 막혀도(접근 시 예외) 시작하고 끝까지
     assert.equal(end.scene, 'result', JSON.stringify(end));
     await page.waitForSelector('.result-screen', { timeout: 15000 });
     await page.click('#survey-toggle');
-    await page.click('.question[data-q="v1"] [data-answer="yes"]');
-    assert.deepEqual(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers), { v1: true });
+    await page.click('.question[data-q="m1"] [data-answer="yes"]');
+    assert.deepEqual(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers), { m1: true });
     await page.click('#village-btn');
     assert.equal(await page.evaluate(() => window.__afterlight.profile.runs), 1, '메모리 저장으로 판 사이 기억 유지');
     assert.deepEqual(env.errors, []);
@@ -755,10 +755,10 @@ test('순수 함수(v0.19): 조사, 질문 5개, 캐릭터 기록 줄, 종류·�
   const { ITEMS, EVOLUTIONS } = await import('../src/core/items.js');
   const { ICONS, UI_ICON_ALIAS } = await import('../src/ui/icons.js');
   assert.deepEqual(['피오', '다올', '도담', '마을', '불씨 과수원'].map(uiToward), ['피오로', '다올로', '도담으로', '마을로', '불씨 과수원으로']);
-  assert.deepEqual(UI_SURVEY.map(q => q.id), ['v1', 'v2', 'v3', 'x1', 'x3']);
+  assert.deepEqual(UI_SURVEY.map(q => q.id), ['m1', 'm2', 'm3', 'x1', 'x3']);
   assert.equal(UI_SURVEY.find(q => q.id === 'x3').text, '바로 한 판 더 하고 싶나요?', 'x3 문구는 그대로(기록 비교)');
   assert.equal(UI_SURVEY.find(q => q.id === 'x1').text, '하는 내내 빠져들었나요?');
-  assert.equal(uiSurveyAnswered({ v1: true, v2: false, x3: 'yes' }), 2, 'false도 답, 형식이 틀리면 안 센다');
+  assert.equal(uiSurveyAnswered({ m1: true, m2: false, x3: 'yes' }), 2, 'false도 답, 형식이 틀리면 안 센다');
   // 종류: cat이 먼저, 없으면 옛 kind·아이템 정의로
   assert.deepEqual([{ cat: 'gear' }, { kind: 'evolve', id: 'evo:tailLantern' }, { kind: 'goldGift', id: 'gold:bread' }, { id: 'echo' }, { id: 'rest' }, { id: 'wick', kind: 'wick' }, { id: 'turret', weapon: true }, { id: 'threadLong', experiment: 'thread' }].map(uiCatOf),
     ['gear', 'evolution', 'gift', 'lighthouse', 'instant', 'instant', 'weapon', 'weapon']);
@@ -1780,7 +1780,7 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.deepEqual(win.stats, ['상자 3개', '등롱 4개', '금빛 귀환 2번', '왕밤송이 3:09']);
       assert.match(win.counts, /^도감 ?진화 2\/12 · 몬스터 9\/11 · 아이템 15\/28$/);
       assert.deepEqual(win.buttons, [['go-pio', true, '다시 출동', null]], 'v0.21: 다른 캐릭터는 마을을 지나 시작 화면에서');
-      assert.deepEqual(win.questions, ['v1', 'v2', 'v3', 'x1', 'x3']);
+      assert.deepEqual(win.questions, ['m1', 'm2', 'm3', 'x1', 'x3']);
       assert.equal(await page.textContent('#result-share .ks-title'), '이번 판 처치');
       assert.doesNotMatch(await page.textContent('.result-screen'), /[→✓★●○♥✕]/);
       assert.deepEqual(await overflowX(page), [], '승리 결과 가로 넘침');
@@ -1819,8 +1819,8 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.equal(await page.locator('#result-bag, #result-share').count(), 0, '가방·처치 기록이 없으면 그 묶음을 그리지 않는다');
       // 질문: 펼치면 다섯, 답은 onAnswer(id, true/false)
       await page.click('#survey-toggle');
-      await page.click('.question[data-q="v3"] [data-answer="no"]');
-      assert.deepEqual((await calls(page)).filter(c => c[0] === 'answer'), [['answer', 'v3', false]]);
+      await page.click('.question[data-q="m3"] [data-answer="no"]');
+      assert.deepEqual((await calls(page)).filter(c => c[0] === 'answer'), [['answer', 'm3', false]]);
       assert.equal(await page.textContent('#survey-count'), '1/5');
       assert.deepEqual(env.errors, []);
     } finally {
@@ -2446,7 +2446,7 @@ test('통합: 디버그 start({ experiment: weaver })로 시작한 다올 판이
     assert.ok(await visible(page, '#go-daol.again'), '다올로 다시 출동');
     assert.deepEqual(await page.$$eval('#char-go .char-go', list => list.map(b => [b.id, b.dataset.experiment])), [['go-daol', 'weaver']]);
     assert.equal(await page.locator('.result-screen .question').count(), 5);
-    assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'v1');
+    assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'm1');
     assert.equal(await page.locator('#face-card, .night-tile, #result-exp-stats').count(), 0);
     const byCause = await page.evaluate(() => window.__afterlight.summary().byCause);
     if (Object.values(byCause).some(n => n > 0)) assert.ok(await visible(page, '#result-share'), '처치 몫');
@@ -2463,10 +2463,10 @@ test('통합: 디버그 start({ experiment: weaver })로 시작한 다올 판이
     assert.deepEqual(await overflowX(page), [], '가로 넘침');
     await page.click('#survey-toggle');
     await page.click('.question[data-q="x1"] [data-answer="yes"]');
-    await page.click('.question[data-q="v3"] [data-answer="no"]');
+    await page.click('.question[data-q="m3"] [data-answer="no"]');
     const saved = await page.evaluate(() => ({ mem: window.__afterlight.profile.history.at(-1).answers, disk: JSON.parse(localStorage.getItem('afterlight-lantern-v1')).history.at(-1).answers }));
-    assert.deepEqual(saved.mem, { x1: true, v3: false });
-    assert.deepEqual(saved.disk, { x1: true, v3: false }, '저장소에도');
+    assert.deepEqual(saved.mem, { x1: true, m3: false });
+    assert.deepEqual(saved.disk, { x1: true, m3: false }, '저장소에도');
     // 마을로 돌아가면 다올 칸에 최고 랭크 도장
     await page.evaluate(() => window.__afterlight.title());
     await page.waitForSelector('#char-daol');
@@ -2492,7 +2492,7 @@ test('통합: 디버그 start({ experiment: builder })로 시작한 도담 판�
     assert.deepEqual(await page.$$eval('#char-go .char-go', list => list.map(b => [b.id, b.querySelector('b').textContent.trim()])), [['go-dodam', '다시 출동']]);
     assert.ok(await visible(page, '#village-btn'), '마을로');
     if (summary.byCause.turret > 0) assert.match(await page.textContent('#result-share'), /포탑/);
-    assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'v1');
+    assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'm1');
     assert.deepEqual(await overflowX(page), [], '가로 넘침');
     assert.deepEqual(env.errors, []);
   } finally {
