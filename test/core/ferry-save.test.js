@@ -193,7 +193,7 @@ test('다른 밤 타일: 얼굴 카드의 반대 밤, 그 밤의 다음 사건·
   if (ferryTile.otherNight.night === 'ferry') assert.equal(ferryTile.otherNight.record, null, '나루 기록이 없으면 null');
 });
 
-test('아깝다 1줄(과수원 6·12, 첫 판 5·8): "m:ss 이름과 함께 적 k마리/1명 차이로 금빛을 놓쳤어" · 가장 가까운 것 · 없으면 null', () => {
+test('아깝다 1줄(과수원 6·12, 첫 판도 6·12 — v0.21 QA): "m:ss 이름과 함께 적 k마리/1명 차이로 금빛을 놓쳤어" · 가장 가까운 것 · 없으면 null', () => {
   const line = (bankLog, extra = {}) => applyRun(defaultProfile(), summaryOf({ bankLog, ...extra })).nearMissLine;
   const bank = (t, n, k, named = [], tier = 'normal', burst = true) => ({ t, n, k, named, tier, burst, kills: k, light: 0, event: null, promised: false });
   assert.equal(line([bank(90, 9, 11, ['dodam'])]), '1:30 도담과 함께 적 1마리 차이로 금빛을 놓쳤어');
@@ -204,7 +204,7 @@ test('아깝다 1줄(과수원 6·12, 첫 판 5·8): "m:ss 이름과 함께 적 
   assert.equal(line([bank(70, 4, 12)]), null, '사람 2 모자람은 아깝지 않다');
   assert.equal(line([bank(70, 9, 11, [], 'gold')]), null, '금빛은 제외');
   assert.equal(line([bank(70, 9, 11, [], 'quiet', false)]), null, '충전 안 된 맡기기 제외');
-  assert.equal(line([bank(70, 5, 7)], { firstNight: true }), '1:10 적 1마리 차이로 금빛을 놓쳤어', '첫 판 5·8');
+  assert.equal(line([bank(70, 6, 11)], { firstNight: true }), '1:10 적 1마리 차이로 금빛을 놓쳤어', '첫 판 6·12');
   assert.equal(line([bank(70, 9, 11, ['nuri'])]), '1:10 적 1마리 차이로 금빛을 놓쳤어', '누리는 이름에 쓰지 않는다');
 });
 

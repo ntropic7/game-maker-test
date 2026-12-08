@@ -253,10 +253,12 @@ export function createActSky() {
     ctx.restore();
   }
 
-  // 숨 고르기 동안 나방 투명도(처음 0.6초에 흐려지고, 끝 1초에 돌아온다)
+  // 숨 고르기 동안 물러나는 나방(enemy.retreatUntil > t)의 투명도: 처음 0.6초에 흐려지고, 끝 1초에 돌아온다.
+  // renderer가 retreatUntil이 남은 나방에만 곱한다(우두머리·연습 나방은 물러나지 않아 그대로).
   function mothAlpha(state) {
     const br = breakInfo(state);
-    if (!br) return 1;
+    // 쉼표 정보 없이 물러나는 나방(코어가 쉼표 밖에서 물러나게 하면)도 위협이 아니므로 흐리게 둔다
+    if (!br) return 0.38;
     const t = nowT(state);
     const left = br.until - t;
     if (left <= 0) return 1;

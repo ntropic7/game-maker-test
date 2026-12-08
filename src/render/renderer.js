@@ -352,7 +352,9 @@ export function createRenderer(canvas) {
         for (const variant of [0, 1]) for (const flip of [false, true]) sprites.prewarm('lump', f, { variant, flip, white, skin: skins.lump });
       }
     }
-    const named = ['bori', state.options && state.options.slot80, 'nuri'].filter(Boolean);
+    // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
+    const moruDue = Boolean(state.meta && !state.meta.forge);
+    const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
     const people = [0, 1, 2, 3, 4].map(variant => ({ variant, named: null })).concat(named.map(id => ({ variant: id === 'nuri' ? 2 : 0, named: id })));
     for (let f = 0; f < 8; f++) {
       for (const who of people) {
@@ -727,7 +729,8 @@ export function createRenderer(canvas) {
     }
     pushDraw(state.player.y, 7, state.player);
     for (const enemy of state.enemies) {
-      if (!isOnScreen(camera, enemy.x, enemy.y, 50)) continue;
+      // v0.21 왕거미는 몸·다리가 커서(다리 끝 ±65, 배 위로 100) 가장자리에서 툭 나타나지 않게 넉넉히 본다
+      if (!isOnScreen(camera, enemy.x, enemy.y, enemy.kind === 'queenSpider' ? 140 : 50)) continue;
       pushDraw(enemy.y, 8, enemy);
     }
     const boss = state.boss;
@@ -982,8 +985,8 @@ export function createRenderer(canvas) {
     const rate = enemy.kind === 'biter' ? (pose === 2 ? 20 : 13) : enemy.kind === 'moth' ? 14 : 6;
     const time = frozen ? enemy.id * 0.13 : clock + enemy.id * 0.13;
     const skin = skins[enemy.kind];
-    // v0.21 막 사이 숨 고르기: 화면 나방이 흐려진다(물러나는 중이라 위협이 아니게 읽힌다)
-    const fade = enemy.kind === 'moth' ? mothFade : 1;
+    // v0.21 막 사이 숨 고르기: 물러나는 나방(enemy.retreatUntil)이 흐려진다(위협이 아니게 읽힌다)
+    const fade = enemy.kind === 'moth' && enemy.retreatUntil > lastStateT ? mothFade : 1;
     let hit = enemyHits.get(enemy);
     if (enemy.flash > 0 && !hit) {
       hit = { f: 0, at: -9 };
@@ -1039,17 +1042,18 @@ export function createRenderer(canvas) {
   }
 
   // 피오 빛탄 단계별 모습(v0.19): 1 = 크림빛 탄, 2 = 금빛 탄 + 두 겹 꼬리, 3 = 흰 금 심 + 주황 테 + 긴 꼬리.
+  // v0.21 4단계(7갈래) = 3단계 결 + 조금 더 긴 꼬리, 5단계(굵은 빛탄, 코어 반지름 7) = 붉은 금 굵은 테 + 큰 빛 + 큰 흰 심.
   // 별가루 부채(빛탄 진화) = 도는 네 갈래 금별 머리 + 긴 금빛 꼬리 + 꼬리 위 작은 별(꿰뚫고 별가루를 흩뿌린다).
   // 피오 탄 꼬리는 한 경로로 모아 두 번만 긋는다(탄마다 stroke하지 않게). 주민·포탄은 그대로(바쁠 때 옅게).
   function drawShots(state) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     const starry = state.cards.evolved.split;
-    const level = Math.min(3, Math.max(1, state.cards.owned.split || 1));
+    const level = Math.min(5, Math.max(1, state.cards.owned.split || 1));
     // 바쁠 때 주민·포탄 잔상을 옅게(피오 탄은 그대로)
     const dim = 1 - busy * 0.4;
     const starFrame = Math.floor(clock * 14) % 6;
-    const trail = starry ? 32 : level >= 3 ? 26 : level >= 2 ? 20 : 16;
+    const trail = starry ? 32 : level >= 5 ? 32 : level >= 4 ? 29 : level >= 3 ? 26 : level >= 2 ? 20 : 16;
     let pioShots = 0;
     ctx.beginPath();
     for (const shot of state.shots) {
@@ -1062,21 +1066,22 @@ export function createRenderer(canvas) {
     if (pioShots) {
       if (starry || level >= 2) {
         ctx.globalAlpha = level >= 3 || starry ? 0.55 : 0.45;
-        ctx.strokeStyle = starry ? '#ffc83f' : level >= 3 ? '#ff9a3a' : '#ffb84a';
-        ctx.lineWidth = level >= 3 || starry ? 6 : 5;
+        ctx.strokeStyle = starry ? '#ffc83f' : level >= 5 ? '#ff7a2a' : level >= 3 ? '#ff9a3a' : '#ffb84a';
+        ctx.lineWidth = starry ? 6 : level >= 5 ? 9 : level >= 3 ? 6 : 5;
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = starry ? '#fff8d8' : level >= 3 ? '#fffbe8' : level >= 2 ? '#fff2c8' : '#ffe7a0';
-      ctx.lineWidth = level >= 2 || starry ? 2.2 : 3;
+      ctx.lineWidth = level >= 5 && !starry ? 3.4 : level >= 2 || starry ? 2.2 : 3;
       ctx.stroke();
-      const glow = glowSprite(starry ? '#ffd23f' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
-      const size = starry ? 13 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11;
+      const glow = glowSprite(starry ? '#ffd23f' : level >= 5 ? '#ffb43a' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
+      const size = starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11;
       const core = level >= 3 || starry ? glowSprite('#fffbe8') : null;
+      const coreR = level >= 5 && !starry ? 6.5 : 4.5;
       for (const shot of state.shots) {
         if (shot.from !== 'pio') continue;
         ctx.drawImage(glow, shot.x - size, shot.y - size, size * 2, size * 2);
-        if (core) ctx.drawImage(core, shot.x - 4.5, shot.y - 4.5, 9, 9);
+        if (core) ctx.drawImage(core, shot.x - coreR, shot.y - coreR, coreR * 2, coreR * 2);
         if (!starry) continue;
         const f = (starFrame + (shot.hitId ? 3 : 0)) % 6;
         ctx.drawImage(starSprite('gold', f), shot.x - 11, shot.y - 11, 22, 22);
@@ -1258,9 +1263,10 @@ export function createRenderer(canvas) {
       } else if (enemy.kind === 'moth') {
         const f = Math.floor(((enemy.frozenUntil > state.t ? 0 : clock) + enemy.id * 0.13) * 14) % 8;
         ey += Math.sin((f / 8) * TAU) * 1.47;
-        ctx.globalAlpha = 0.45 * mothFade;
+        const fadeM = enemy.retreatUntil > state.t ? mothFade : 1;
+        ctx.globalAlpha = 0.45 * fadeM;
         ctx.drawImage(mothGlow, enemy.x - 7, ey + 4, 14, 14);
-        ctx.globalAlpha = mothFade;
+        ctx.globalAlpha = fadeM;
       } else if (enemy.kind === 'biter') {
         // 꼬리물이: 어둠 속에서도 길쭉한 몸이 자홍 테두리로 희미하게 읽힌다(나방의 둥근 불씨와 구별).
         ctx.globalAlpha = pose === 1 ? 0.5 : 0.28;
@@ -1285,9 +1291,10 @@ export function createRenderer(canvas) {
         const dy = enemy.y - pl.y;
         const reach = enemy.radius + contact;
         if (dx * dx + dy * dy < reach * reach && !(enemy.stun > 0)) {
-          ctx.globalAlpha = (0.75 + 0.25 * Math.sin(clock * 40)) * mothFade;
+          const fadeH = enemy.retreatUntil > state.t ? mothFade : 1;
+          ctx.globalAlpha = (0.75 + 0.25 * Math.sin(clock * 40)) * fadeH;
           ctx.drawImage(hot, enemy.x - 10, ey - 10, 20, 20);
-          ctx.globalAlpha = mothFade;
+          ctx.globalAlpha = fadeH;
           ctx.drawImage(eye.canvas, enemy.x + spec.x * dir - eye.w * 0.65, ey - eye.h * 0.65, eye.w * 1.3, eye.h * 1.3);
           ctx.globalAlpha = 1;
           continue;
@@ -1840,7 +1847,7 @@ export function createRenderer(canvas) {
     const seen = new Set();
     for (const villager of state.lost) {
       if (villager.status === 'hiding' || villager.status === 'homing') continue;
-      // 손주와 장날 춤꾼은 사건 표시(festival)가, v0.21 봉인 상자·부엉이 둥지는 sealFx 배지가 따로 가리킨다.
+      // 손주와 장날 춤꾼은 사건 표시(festival)가, v0.21 봉인 상자는 sealFx 배지가, 부엉이 둥지는 UI 화살표(남은 초)가 따로 가리킨다.
       if (villager.kid || villager.dancing || seals.marked(villager)) continue;
       const key = villager.named || villager.cluster || villager.id;
       if (seen.has(key)) continue;

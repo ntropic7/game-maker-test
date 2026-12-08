@@ -498,12 +498,13 @@ function rxBeaconSprite() {
   return canvas;
 }
 
-// v0.19 단계별 모습 값(1·2·3단계)
-const RX_FLY_BODY = [10, 11.5, 13]; // 반딧불 몸 빛 크기
-const RX_FLY_TRAIL = [1, 1.25, 1.5]; // 꼬리 길이 배율
-const RX_ORB_SCALE = [1, 1.16, 1.32]; // 회전 등불 크기
-const RX_MINE_LEVEL = [1, 1.25, 1.25]; // 지뢰 알 배율(RX_MINE_SCALE에 곱한다)
-const RX_TOTEM_SCALE = [1, 1.16, 1.16];
+// v0.19 단계별 모습 값(1~3단계). v0.21 무기 5단계: 4·5단계도 눈에 보이게 커진다(코어 수치: 반딧불 5·6마리, 등불 5개·5단계 큰 등불,
+// 지뢰 4단계 더 크게·5단계 큰 불, 토템 4·5단계 더 넓게). 그림 배율은 코어 닿는 범위가 커지는 만큼만 키운다.
+const RX_FLY_BODY = [10, 11.5, 13, 14, 15.5]; // 반딧불 몸 빛 크기
+const RX_FLY_TRAIL = [1, 1.25, 1.5, 1.6, 1.75]; // 꼬리 길이 배율
+const RX_ORB_SCALE = [1, 1.16, 1.32, 1.36, 1.7]; // 회전 등불 크기(5단계 닿는 반지름 13 → 18)
+const RX_MINE_LEVEL = [1, 1.25, 1.25, 1.35, 1.5]; // 지뢰 알 배율(RX_MINE_SCALE에 곱한다)
+const RX_TOTEM_SCALE = [1, 1.16, 1.16, 1.24, 1.32];
 function rxEvolved(state, id) {
   const evolved = state.cards && state.cards.evolved;
   return Boolean(evolved && evolved[id]);
@@ -1055,10 +1056,10 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     return Math.floor(clock * (left < 0.7 ? 16 : 8)) % 2 ? 0.4 : 1;
   }
 
-  // 포탑 받침 배율: 3단계는 조금 크게, 불새 포탑은 더
+  // 포탑 받침 배율: 3단계는 조금 크게, 5단계(세 발씩)는 더, 불새 포탑은 더
   function turretScale(state) {
     const level = rxLevel(state, 'turret') || 1;
-    return RX_TURRET_SCALE * (level >= 3 ? 1.1 : 1) * (rxEvolved(state, 'turret') ? 1.08 : 1);
+    return RX_TURRET_SCALE * (level >= 5 ? 1.18 : level >= 3 ? 1.1 : 1) * (rxEvolved(state, 'turret') ? 1.08 : 1);
   }
 
   // 포탑 단계: 1 = 구리띠 포신 하나, 2 = 뒤에 붉은 깃발(더 빨리 쏜다), 3 = 금테 쌍포신 + 큰 받침 + 금술 깃발.
@@ -1082,7 +1083,14 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     aims.set(t.id, aim);
     const py = t.y - RX_TURRET_PIVOT * base / RX_TURRET_SCALE;
     const bs = pop * (level >= 3 || bird ? 1.08 : 1);
-    if (level >= 3 || bird) {
+    if (level >= 5 && !bird) {
+      // v0.21 5단계(세 발씩 부채꼴): 세 포신. 양쪽은 조금 벌어지고 가운데가 앞으로 나온다
+      const ox = -Math.sin(aim) * 4.4 * bs;
+      const oy = Math.cos(aim) * 4.4 * bs;
+      paintBarrel(t.x - ox, py - oy, aim - 0.12, recoil * 0.6, bs, alpha, 1);
+      paintBarrel(t.x + ox, py + oy, aim + 0.12, recoil * 0.6, bs, alpha, 1);
+      paintBarrel(t.x, py, aim, recoil, bs * 1.06, alpha, 1);
+    } else if (level >= 3 || bird) {
       // 쌍포신: 겨눈 방향에 수직으로 비켜 둘(뒤쪽 것을 먼저)
       const ox = -Math.sin(aim) * 2.7 * bs;
       const oy = Math.cos(aim) * 2.7 * bs;
@@ -1158,7 +1166,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       ctx.globalAlpha = 1;
       return;
     }
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'totem') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'totem') || 1));
     const s = pop * RX_TOTEM_SCALE[level - 1];
     sprites.draw(ctx, 'totem', tm.x, tm.y, { scale: s, alpha });
     if (bounce > 0.01) sprites.draw(ctx, 'totem', tm.x, tm.y, { scale: s, alpha: bounce * 0.8, white: true });
@@ -1259,7 +1267,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   }
 
   function mineScale(state) {
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'mine') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'mine') || 1));
     return RX_MINE_SCALE * RX_MINE_LEVEL[level - 1] * (rxEvolved(state, 'mine') ? 1.06 : 1);
   }
 
@@ -1308,7 +1316,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const cy = pl.y - 14;
     const r = Math.hypot(orbs[0].x - cx, orbs[0].y - cy);
     if (r < 4) return;
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'orbit') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
     const sc = RX_ORB_SCALE[level - 1];
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -1497,7 +1505,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const core = glowSprite('#fff0c0');
     const flame = rxFlameSprite();
     const arm = BUILDER.mine.arm;
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'mine') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'mine') || 1));
     const chain = rxEvolved(state, 'mine');
     const scale = mineScale(state);
     const grow = scale / RX_MINE_SCALE;
@@ -1581,7 +1589,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const glow = glowSprite('#ff8a3d');
     const eye = glowSprite('#ffb45a');
     const white = glowSprite('#fff4c8');
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'totem') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'totem') || 1));
     for (const tm of builds.totems) {
       if (!isOnScreen(camera, tm.x, tm.y - 30, 70)) continue;
       const beacon = totemBeacon(state, tm);
@@ -1712,7 +1720,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // 반딧불 단계: 1 = 연두 불빛, 2 = 더 크고 긴 꼬리·바깥 빛무리, 3 = 금빛 섞인 큰 몸·흰 금 심·날개 반짝임(꿰뚫기).
   function paintFireflies(state) {
-    const level = Math.min(3, Math.max(1, rxLevel(state, 'firefly') || 1));
+    const level = Math.min(5, Math.max(1, rxLevel(state, 'firefly') || 1));
     ctx.globalCompositeOperation = 'lighter';
     const glow = glowSprite(level >= 3 ? '#e2ff6a' : '#c8ff5a');
     const core = glowSprite('#f6ffd8');

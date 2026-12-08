@@ -145,6 +145,7 @@ function lgMoonSprite() {
 const LG_FORT_W = 72;
 const LG_FORT_H = 104;
 const LG_FORT_FOOT = 98;
+const LG_VEIL_X = 44; // 요새 가운데가 등대 가운데에서 이만큼(월드 단위) 안이면 등대 몸(반폭 42)을 가린다고 본다
 let lgFortCache = null;
 function lgFortSprite() {
   if (lgFortCache) return lgFortCache;
@@ -263,6 +264,9 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
   const killCauses = new Set(['milkyway', 'milkyDust', 'moonHalo', 'fireTower', 'legend']);
   let clock = 0;
   let busy = 0;
+  // 등대 자리(collect가 프레임마다 적는다): 요새가 등대 앞을 가리는지 본다
+  let lhX = -1e9;
+  let lhY = -1e9;
   let mwPrev = null; // 은하수 각(돌아가는 방향을 잡는다)
   let mwDir = 1;
   // 내리침·터짐 연출(고정 슬롯)
@@ -510,6 +514,9 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
   // ── 깊이 정렬: 요새(성채) ──
   function collect(pushDraw, state) {
     const L = legendOf(state);
+    const lh = state.lighthouse;
+    lhX = lh ? lh.x : -1e9;
+    lhY = lh ? lh.y : -1e9;
     if (!L || !Array.isArray(L.fireTower)) return;
     for (const tw of L.fireTower) if (isOnScreen(camera, tw.x, tw.y - 50, 90)) pushDraw(tw.y, tw, 0);
   }
@@ -522,6 +529,10 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     const sy = rise < 1 ? easeOutCubic(rise) * (1 + 0.12 * Math.sin(rise * Math.PI)) : 1;
     const w = LG_FORT_W * s;
     const h = LG_FORT_H * s;
+    // 등대 바로 앞에 서면(도담이 등대 곁에서 멈춰 세운 경우) 요새를 비쳐 보이게 그린다: 등대는 판의 목표라 가려지면 안 된다(진짜 판 사진).
+    // 옆으로 비켜 서서 등대 가장자리만 걸치면(가운데 사이 LG_VEIL_X 넘게) 등대가 다 보이므로 그대로 그린다
+    const veil = tw.y > lhY && tw.y - lhY < LG_FORT_FOOT * s && Math.abs(tw.x - lhX) < LG_VEIL_X;
+    if (veil) ctx.globalAlpha = 0.5;
     if (sy === 1) ctx.drawImage(img, tw.x - w / 2, tw.y - LG_FORT_FOOT * s, w, h);
     else {
       ctx.save();
@@ -530,6 +541,7 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
       ctx.drawImage(img, -w / 2, -LG_FORT_FOOT * s, w, h);
       ctx.restore();
     }
+    if (veil) ctx.globalAlpha = 1;
   }
 
   // ── 땅(조명 아래): 달무리 바닥(희미한 달빛 원) ──
@@ -552,7 +564,10 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     if (!L) return;
     ctx.globalCompositeOperation = 'lighter';
     if (L.milkyway) paintMilkyway(L.milkyway, state);
-    if (Array.isArray(L.moonHalo)) for (const h of L.moonHalo) paintHalo(h);
+    if (Array.isArray(L.moonHalo)) {
+      for (const h of L.moonHalo) paintHalo(h);
+      paintHeld(state);
+    }
     if (Array.isArray(L.fireTower)) for (const tw of L.fireTower) paintTowerFire(tw);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -606,16 +621,31 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
 
   // 달무리: 당길 때 = 원 위로 달이 떠오르고, 땅에 달무리 고리(바깥 푸른빛 · 안쪽 옅은 금빛)가 조여들며, 바깥에서 안쪽으로 빛줄이 빨려 든다.
   // 내리칠 때 = 달이 떨어져 원 가운데를 때린다(충격 고리는 drawFx).
+  // 달무리: 당길 때 = 원 위로 달이 떠오르고, 끄는 범위(h.r) 가장자리에서 빛줄이 안쪽으로 빨려 들며, 내리칠 자리(h.slamR)에 달무리 고리가 조여든다.
+  // 내리칠 때 = 달이 떨어져 원 가운데를 때린다(충격 고리는 drawFx, 코어가 r을 내리치는 범위로 바꾼다).
   function paintHalo(h) {
     const r = h.r || 120;
     if (!isOnScreen(camera, h.x, h.y - LG_HALO_H, r + LG_HALO_H)) return;
-    const tMax = h.tMax || (h.phase === 'slam' ? 0.35 : 1.5);
+    const tMax = h.tMax || (h.phase === 'slam' ? 0.45 : 1.5);
     const k = clamp((h.t || 0) / tMax, 0, 1);
     const slam = h.phase === 'slam';
-    const R = slam ? r * (0.96 - 0.2 * k) : r * (1.06 - 0.1 * easeOutCubic(k));
+    const ring = slam ? r : h.slamR > 0 ? h.slamR : r; // 달무리 고리 = 내리칠 자리
+    const R = slam ? ring * (0.96 - 0.2 * k) : ring * (1.08 - 0.1 * easeOutCubic(k));
     const appear = slam ? 1 : clamp((h.t || 0) / 0.25, 0, 1);
-    // 땅의 달무리 고리
     ctx.lineCap = 'round';
+    if (!slam && h.slamR > 0 && r > h.slamR + 20) {
+      // 끄는 범위 가장자리(옅은 점선 고리): 이 안의 적이 붙잡혀 끌려온다
+      ctx.setLineDash(LG_DASH);
+      ctx.lineDashOffset = clock * 20;
+      ctx.globalAlpha = 0.32 * appear;
+      ctx.strokeStyle = '#cfe0ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash(LG_NO_DASH);
+    }
+    // 땅의 달무리 고리
     ctx.globalAlpha = 0.22 * appear;
     ctx.strokeStyle = '#9fb8ff';
     ctx.lineWidth = 14;
@@ -630,17 +660,18 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     ctx.strokeStyle = '#ffd8a0';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(h.x, h.y, R - 6, 0, TAU);
+    ctx.arc(h.x, h.y, Math.max(4, R - 6), 0, TAU);
     ctx.stroke();
     if (!slam) {
-      // 바깥에서 안쪽으로 빨려 드는 빛줄(끌어모음)
+      // 끄는 범위 가장자리에서 달무리 쪽으로 빨려 드는 빛줄(끌어모음)
       ctx.strokeStyle = '#cfe0ff';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
+      const outer = Math.max(r, ring * 1.3);
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * TAU + clock * 0.3;
         const u = (clock * 1.3 + lgHash(i, 7)) % 1;
-        const rr = r * (1.55 - 1.0 * u);
+        const rr = outer - (outer - ring * 0.7) * u;
         const len = 14 + 10 * (1 - u);
         ctx.moveTo(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr);
         ctx.lineTo(h.x + Math.cos(a) * (rr - len), h.y + Math.sin(a) * (rr - len));
@@ -661,6 +692,40 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = (0.14 + 0.14 * k) * appear;
     ctx.drawImage(glowSprite('#e8f0ff', 128), mx - ms * 2.4, my - ms * 2.4, ms * 4.8, ms * 4.8);
+  }
+
+  // 달무리에 붙잡힌 적(enemy.haloHeldUntil > t, 코어 legend.pullHalo): 발밑 달빛 고리와 가운데 쪽으로 끌리는 빛 꼬리
+  function paintHeld(state) {
+    const L = state.legend;
+    if (!L || !Array.isArray(L.moonHalo) || !L.moonHalo.length) return;
+    let pulling = null;
+    for (const h of L.moonHalo) if (h.phase === 'pull') { pulling = h; break; }
+    if (!pulling) return;
+    const t = state.t;
+    const glow = glowSprite('#cfe0ff');
+    let n = 0;
+    ctx.strokeStyle = '#e8f0ff';
+    ctx.lineWidth = 1.6;
+    for (const e of state.enemies) {
+      if (!(e.haloHeldUntil > t) || e.dead || !isOnScreen(camera, e.x, e.y, 20)) continue;
+      if (++n > 40) break;
+      // 가장 가까운 당기는 달무리 쪽
+      let hx = pulling.x;
+      let hy = pulling.y;
+      for (const h of L.moonHalo) {
+        if (h.phase === 'pull' && (h.x - e.x) ** 2 + (h.y - e.y) ** 2 < (hx - e.x) ** 2 + (hy - e.y) ** 2) { hx = h.x; hy = h.y; }
+      }
+      const dx = hx - e.x;
+      const dy = hy - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(glow, e.x - 10, e.y - 6, 20, 12);
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(e.x - (dx / d) * 4, e.y - 8 - (dy / d) * 4);
+      ctx.lineTo(e.x - (dx / d) * 16, e.y - 8 - (dy / d) * 16);
+      ctx.stroke();
+    }
   }
 
   // 요새 불꽃: 화로 위 불꽃 혀 셋(단계가 오르면 크게) + 불빛 무리 + 오르는 불티

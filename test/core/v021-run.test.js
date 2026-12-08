@@ -65,8 +65,8 @@ function runUntil(state, seconds, done, input = { x: 0, y: 0 }) {
 
 // ── 장면표 · 막 ──
 
-test('장면표 시각(설계 §3.1): 중간 보스 3:00→3:10 왕밤송이 · 6:30→6:40 왕거미 · 막 3:40·7:20 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00 · 우두머리 3번 · 물결 4번', () => {
-  assert.deepEqual(NIGHT_BEATS.midbosses.map(m => [m.kind, m.warning, m.at]), [['kingBurr', 180, 190], ['queenSpider', 390, 400]]);
+test('장면표 시각(설계 §3.1): 중간 보스 2:40→2:50 왕밤송이(QA v0.21: 3:40 막 쉼표 전에 끝나게 3:10에서 당김) · 6:30→6:40 왕거미 · 막 3:40·7:20 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00 · 우두머리 3번 · 물결 4번', () => {
+  assert.deepEqual(NIGHT_BEATS.midbosses.map(m => [m.kind, m.warning, m.at]), [['kingBurr', 160, 170], ['queenSpider', 390, 400]]);
   assert.deepEqual(ACTS.map(a => [a.n, a.at]), [[1, 0], [2, 220], [3, 440]]);
   assert.deepEqual([TIMELINE.event.announceAt, TIMELINE.event.startAt, TIMELINE.event.endAt], [250, 260, 292]);
   assert.deepEqual([EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt], [250, 260, 292], '옛 소비자용 값도 과수원과 같다');
@@ -374,8 +374,8 @@ test('새 적 공통: 체력 성장(처음 나오는 시각부터 90초마다) �
   assert.equal(spawnEnemy(state, 'spider', 100, 100).maxHp, ENEMIES.spider.hp * hpCurveScale(state, 'spider'), '처음 나오는 순간은 설계 체력(× 곡선)');
   state.t = ENEMIES.spider.hpGrowthFrom + 95;
   assert.ok(Math.abs(spawnEnemy(state, 'spider', 100, 100).maxHp - (ENEMIES.spider.hp + ENEMIES.spider.hpGrowthPer90s) * hpCurveScale(state, 'spider')) < 1e-9);
-  // 체력 곡선: 3:00까지 1, 그 뒤 오른다. 빛갉이는 곱하지 않는다
-  for (const [t, v] of [[0, 1], [180, 1], [440, TIMELINE.hpCurve.find(p => p[0] === 440)[1]]]) {
+  // 체력 곡선: 0초 1에서 오른다(QA v0.21: 3:00 값은 표에서 읽는다). 빛갉이는 곱하지 않는다
+  for (const [t, v] of [[0, 1], [180, TIMELINE.hpCurve.find(p => p[0] === 180)[1]], [440, TIMELINE.hpCurve.find(p => p[0] === 440)[1]]]) {
     state.t = t;
     assert.ok(Math.abs(hpCurveScale(state, 'moth') - v) < 1e-9, `곡선 ${t}초`);
   }

@@ -35,15 +35,15 @@ function bankCase({ n, k, firstNight = false, charged = true, r = 120, event = n
 
 // ── 등급 판정 ──
 
-test('금빛 문턱: 이후 밤 6·12, 첫 판 5·8, 눈부신 10·25(경계값 표)', () => {
+test('금빛 문턱: 이후 밤 6·12, 첫 판도 6·12(v0.21 QA: 설계 §3.5 첫 1분만 쉽다), 눈부신 11·25(경계값 표)', () => {
   assert.deepEqual(thresholds(false), { n: 6, k: 12 });
-  assert.deepEqual(thresholds(true), { n: 5, k: 8 });
+  assert.deepEqual(thresholds(true), { n: 6, k: 12 });
   assert.deepEqual([GOLD.dazzlingN, GOLD.dazzlingK], [11, 25]); // QA 권고로 10→11(PM 결정)
   const cases = [
     // [firstNight, n, K, 기대 등급]
     [false, 6, 12, 'gold'], [false, 6, 11, 'normal'], [false, 5, 30, 'normal'], [false, 7, 12, 'gold'],
     [false, 11, 25, 'dazzling'], [false, 10, 25, 'gold'], [false, 11, 24, 'gold'], [false, 9, 40, 'gold'], [false, 12, 25, 'dazzling'],
-    [true, 5, 8, 'gold'], [true, 5, 7, 'normal'], [true, 4, 30, 'normal'], [true, 6, 8, 'gold'], [true, 11, 25, 'dazzling'],
+    [true, 6, 12, 'gold'], [true, 6, 11, 'normal'], [true, 5, 30, 'normal'], [true, 7, 12, 'gold'], [true, 11, 25, 'dazzling'],
   ];
   for (const [firstNight, n, k, expected] of cases) {
     const { result, events, state } = bankCase({ n, k, firstNight });
@@ -679,7 +679,8 @@ function previewSetup({ n = 6, k = 0, edge = 150, firstNight = false, t = 100 } 
 }
 
 test('예고 원: 첫 판 0~60초에는 숨기고(팁도 없음), 60초 뒤에는 보인다', () => {
-  const { state } = previewSetup({ n: 5, k: 8, firstNight: true, t: 30 });
+  // v0.21 QA: 첫 판 금빛 문턱도 6·12(옛 5·8)
+  const { state } = previewSetup({ n: 6, k: 12, firstNight: true, t: 30 });
   const early = run(state, 1);
   assert.equal(state.lighthouse.preview.show, false);
   assert.ok(!early.some(e => e.type.startsWith('preview') || (e.type === 'tip' && e.key)));
@@ -687,12 +688,12 @@ test('예고 원: 첫 판 0~60초에는 숨기고(팁도 없음), 60초 뒤에�
   const later = run(state, 0.5);
   const p = state.lighthouse.preview;
   assert.equal(p.show, true);
-  assert.deepEqual({ n: p.n, K: p.K, nGold: p.nGold, kGold: p.kGold, gold: p.gold }, { n: 5, K: 8, nGold: 5, kGold: 8, gold: true });
+  assert.deepEqual({ n: p.n, K: p.K, nGold: p.nGold, kGold: p.kGold, gold: p.gold }, { n: 6, K: 12, nGold: 6, kGold: 12, gold: true });
   assert.ok(first(later, 'previewShow'));
   assert.ok(first(later, 'previewGold'));
-  const tip = later.find(e => e.type === 'tip' && e.key === 'goldRule-5-8');
-  assert.equal(tip.text, '주민 5명, 적 8마리면 금빛!');
-  assert.deepEqual(state.stats.tipsNew, ['goldRule-5-8']);
+  const tip = later.find(e => e.type === 'tip' && e.key === 'goldRule-6-12');
+  assert.equal(tip.text, '주민 6명, 적 12마리면 금빛!');
+  assert.deepEqual(state.stats.tipsNew, ['goldRule-6-12']);
 });
 
 test('예고 원 표시 조건: 충전·줄 1명 이상·가장자리 260 이내·맡기는 중 아님·카드 창 아님', () => {

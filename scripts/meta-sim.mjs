@@ -108,8 +108,10 @@ export const STAGES = Object.freeze({
   mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2 }),
   end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설', train: TRAIN_MAX, seals: 3 }),
   'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, difficulty: 'deep' }),
+  // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)
+  first: Object.freeze({ label: '첫 판(튜토리얼, 피오, 성장 0)', train: Object.freeze({}), seals: 0, firstNight: true }),
 });
-const STAGE_ORDER = ['none', '0', 'early', 'mid', 'end', 'end-deep'];
+const STAGE_ORDER = ['none', 'first', '0', 'early', 'mid', 'end', 'end-deep'];
 
 // 판 이어 하기 구매 규칙. "먼저"인 규칙은 그 물건을 살 돈이 모자라면 다른 것을 사지 않고 모은다(사람이 목표를 두고 모으는 모양).
 export const RULES = Object.freeze({
@@ -121,8 +123,8 @@ export const RULES = Object.freeze({
 
 // §3.6 · §2.1 · §3.3 · §3.4 목표. 비율은 0~1, 시각은 초.
 export const TARGETS = Object.freeze({
-  dawn: Object.freeze({ 0: [0, 0.15], early: [0.35, 0.6], mid: [0.75, 0.9], end: [0.95, 1], 'end-deep': [0.6, 0.8] }),
-  fallMedian: Object.freeze({ 0: [330, 450] }),
+  dawn: Object.freeze({ first: [0, 0.15], 0: [0, 0.15], early: [0.35, 0.6], mid: [0.75, 0.9], end: [0.95, 1], 'end-deep': [0.6, 0.8] }),
+  fallMedian: Object.freeze({ first: [330, 450], 0: [330, 450] }),
   firstDawnRun: [2, 4], // PM 리서치 반영(2026-12-07): 3~5 → 2~4, 중앙 3
   firstDawnMedian: 3,
   shardsFirstRun: [120, 180],
@@ -403,10 +405,13 @@ export function playNight(core, api, spec) {
   // 계약 점검(§10.2): 판을 연 직후의 새 상태 필드, 그리고 meta 곱·더하기에 다른 캐릭터 특기 키가 섞였나(그 판 캐릭터 것만 적용, §2.2b)
   const stateKeys = { meta: state.meta != null, act: 'act' in state, actBreak: 'actBreak' in state, webs: 'webs' in state };
   const own = new Set(SPECIALTIES[spec.char].map(SPEC_KEY));
-  const foreign = state.meta ? [...Object.keys(state.meta.mult || {}), ...Object.keys(state.meta.add || {})].filter(k => SPEC_KEYS.has(k) && !own.has(k)) : [];
+  const foreign = state.meta
+    ? [...Object.entries(state.meta.mult || {}).filter(([, v]) => v !== 1), ...Object.entries(state.meta.add || {}).filter(([, v]) => v !== 0)]
+      .map(([k]) => k).filter(k => SPEC_KEYS.has(k) && !own.has(k))
+    : [];
   const bot = core.bot.createBot(core.bot.STRATEGIES[first ? 'balanced' : C.bot]);
   const m = {
-    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0 }, revives: 0, hud: null, nan: null,
+    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0 }, revives: 0, hud: null, nan: null,
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)
     brk: { list: [], gifts: 0, picks: [], spawns: {} },
     // D6 부엉이 둥지: [주민, 봉인] 칸. 채기·격파로 떨굼·도망(옛 v0.20에서도 잰다)
@@ -457,7 +462,13 @@ export function playNight(core, api, spec) {
     for (const e of drainEvents(state)) {
       switch (e.type) {
         case 'levelUp': if (m.levelAt[e.level] === undefined) m.levelAt[e.level] = r1(e.t); break;
-        case 'playerHit': m.hits[e.cause] = (m.hits[e.cause] || 0) + 1; break;
+        case 'playerHit': {
+          m.hits[e.cause] = (m.hits[e.cause] || 0) + 1;
+          // 막마다 잃은 하트(보스전은 따로): 어디서 쓰러지는지 손잡이를 고를 때 본다
+          const where = state.boss ? 'boss' : String(state.act ?? (state.t >= ACT_AT[3] ? 3 : state.t >= ACT_AT[2] ? 2 : 1));
+          m.hitsAct[where] = (m.hitsAct[where] || 0) + 1;
+          break;
+        }
         case 'midbossSpawn': m.mids.push({ kind: e.kind || 'kingBurr', id: e.id, at: r1(e.t), killedAt: null }); break;
         case 'midbossKilled': {
           const open = m.mids.find(x => x.id === e.id && x.killedAt == null) || m.mids.find(x => x.killedAt == null && (!e.kind || x.kind === e.kind));
@@ -507,7 +518,7 @@ export function playNight(core, api, spec) {
     act: s.act ?? state.act ?? null, actEst: s.time >= ACT_AT[3] ? 3 : s.time >= ACT_AT[2] ? 2 : 1, actAt: m.actAt,
     level: s.level, levelAt: m.levelAt, levelBy: m.levelBy,
     banked: s.banked, bankedAt: m.bankedAt, goal: s.mission?.goal ?? null, missionAt: s.missionAt ?? null,
-    kills: s.kills, heartsLost: s.heartsLost, hits: m.hits,
+    kills: s.kills, heartsLost: s.heartsLost, hits: m.hits, hitsAct: m.hitsAct, byCause: { ...(s.byCause || {}) }, weapons: { ...(s.weapons || {}) },
     bossAt: s.bossAt ?? null, bossDefeatedAt: s.bossDefeatedAt ?? null, mids: m.mids,
     rank: s.rank?.grade ?? null,
     shards: { design: design.total, parts: Object.fromEntries(design.parts.map(p => [p.id, p.amount])), real: Number.isFinite(realShards) ? realShards : null, fn: fn ? fn.total : null },
@@ -532,8 +543,8 @@ function runStageJob(core, api, job) {
     spent = sp.spent;
     fails = sp.fails;
   }
-  const plan = planFor(job.eventMode, job.index);
-  const { rec } = playNight(core, api, { char: job.char, seed: job.seed, firstNight: false, ...plan, difficulty: stage.difficulty || 'normal', meta });
+  const plan = stage.firstNight ? { event: null, slot80: 'dodam' } : planFor(job.eventMode, job.index);
+  const { rec } = playNight(core, api, { char: job.char, seed: job.seed, firstNight: Boolean(stage.firstNight), ...plan, difficulty: stage.difficulty || 'normal', meta });
   return { kind: 'stage', stage: job.stage, eventMode: job.eventMode, index: job.index, spent, setupFails: fails, ...rec };
 }
 
@@ -730,6 +741,14 @@ const topHits = (list, n = 4) => {
 };
 const levelAtMed = (list, L) => { const at = list.map(r => r.levelAt?.[L]).filter(v => v != null); return `${mmss(median(at))}(${at.length})`; };
 const EVENT_NAME = { none: '사건 없음', alt: '장날·손주들' };
+// 쓰러진 판의 죽음 원인(많은 순) · 시간 초과
+const deathCauses = list => {
+  const c = {};
+  for (const r of list) if (r.result !== 'dawn') { const k = r.result === 'fallen' ? r.deathCause || '?' : r.result; c[k] = (c[k] || 0) + 1; }
+  return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · ') || '-';
+};
+// 왕밤송이가 막 숨 고르기(3:40) 때 아직 살아 있었나(PM: 많으면 중간 보스 1 시각을 당기거나 체력 조정)
+const burrAliveAtBreak = r => (r.mids || []).some(mb => mb.kind === 'kingBurr' && mb.at != null && mb.at <= ACT_AT[2] && (mb.killedAt == null ? r.time > ACT_AT[2] : mb.killedAt > ACT_AT[2]));
 const reachedAct = r => r.act ?? r.actEst;
 
 function renderStages(results, md) {
@@ -776,8 +795,8 @@ function renderStages(results, md) {
   md.push('');
   md.push('판정: 점 추정이 목표 안 PASS · 95% 구간이 목표와 겹치지 않으면 FAIL · 그 사이 경계(시드를 늘려 다시). 막은 요약 `act`가 없으면 판 길이로 어림(2막 3:40 · 3막 7:20, 표시 *).');
   md.push('');
-  md.push('| 단계 · 캐릭터 · 판 | 새벽 | 95% 구간 | 목표 · 판정 | 쓰러진 시각 중앙(p25–p75) · 목표 | 막 도달 1/2/3 | 판 길이 중앙(최소–최대) | 쓴 엽전(설계) | meta 적용 |');
-  md.push('|---|---|---|---|---|---|---|---|---|');
+  md.push('| 단계 · 캐릭터 · 판 | 새벽 | 95% 구간 | 목표 · 판정 | 쓰러진 시각 중앙(p25–p75) · 목표 | 막 도달 1/2/3 | 판 길이 중앙(최소–최대) | 쓴 엽전(설계) | meta 적용 | 등대 꺼짐 패배(≤10%) | 죽음 원인 |');
+  md.push('|---|---|---|---|---|---|---|---|---|---|---|');
   for (const key of keys) {
     const list = groups.get(key);
     const [stage] = key.split('|');
@@ -791,7 +810,7 @@ function renderStages(results, md) {
     const acts = [1, 2, 3].map(a => list.filter(r => reachedAct(r) >= a).length).join('/');
     const times = list.map(r => r.time);
     const spent = median(list.map(r => r.spent));
-    md.push(`| ${label(key)} | ${wins}/${n} (${pct(wins, n)}) | ${ci(wins, n)} | ${target ? `${Math.round(target[0] * 100)}~${Math.round(target[1] * 100)}% ${judgeRate(wins, n, target)}` : '-'} | ${mmss(fallMed)} (${mmss(quantile(falls, 0.25))}–${mmss(quantile(falls, 0.75))}, ${falls.length}판)${fallT ? ` · ${mmss(fallT[0])}~${mmss(fallT[1])} ${falls.length ? (inRange(fallMed, fallT) ? 'PASS' : 'FAIL') : '-'}` : ''} | ${acts}${est} | ${mmss(median(times))} (${mmss(Math.min(...times))}–${mmss(Math.max(...times))}) | ${fmt(spent)}(${designStageCost(stage)}) | ${list.filter(r => r.metaApplied).length}/${list.filter(r => r.metaGiven).length} |`);
+    md.push(`| ${label(key)} | ${wins}/${n} (${pct(wins, n)}) | ${ci(wins, n)} | ${target ? `${Math.round(target[0] * 100)}~${Math.round(target[1] * 100)}% ${judgeRate(wins, n, target)}` : '-'} | ${mmss(fallMed)} (${mmss(quantile(falls, 0.25))}–${mmss(quantile(falls, 0.75))}, ${falls.length}판)${fallT ? ` · ${mmss(fallT[0])}~${mmss(fallT[1])} ${falls.length ? (inRange(fallMed, fallT) ? 'PASS' : 'FAIL') : '-'}` : ''} | ${acts}${est} | ${mmss(median(times))} (${mmss(Math.min(...times))}–${mmss(Math.max(...times))}) | ${fmt(spent)}(${designStageCost(stage)}) | ${list.filter(r => r.metaApplied).length}/${list.filter(r => r.metaGiven).length} | ${pct(list.filter(r => r.result === 'fallen' && r.deathCause === 'lighthouse').length, n)} | ${deathCauses(list)} |`);
   }
   md.push('');
   md.push('### 1-2. 레벨 · 구조 · 보스');
@@ -821,19 +840,28 @@ function renderStages(results, md) {
   md.push('');
   md.push('### 1-3. 엽전 · 일어서기 · 피격 · 부하');
   md.push('');
-  md.push(`엽전 목표(§2.1): 첫 판(쓰러짐) ${TARGETS.shardsFirstRun.join('~')}, 새벽 판 ${TARGETS.shardsDawnRun.join('~')}. 설계식 = 주민 1 + 6초당 1 + 처치 20당 1 + 중간 보스 30 + 보스 60 + 새벽 50(+첫 판 30, 깊은 밤 ×1.5). 실제 = 요약 \`shards.total\`(병합 뒤), fn = \`growth.shardsFor\`.`);
+  md.push(`엽전 목표(§2.1): 첫 판(쓰러짐) ${TARGETS.shardsFirstRun.join('~')}, 새벽 판 ${TARGETS.shardsDawnRun.join('~')}. 판정은 실제 값(요약 \`shards.total\`, 병합 뒤)으로 하고, 실제 값이 없으면(병합 전) 설계식으로 한다. 설계식 = §2.1 원래 공식(주민 1 + 6초당 1 + 처치 20당 1 + 중간 보스 30 + 보스 60 + 새벽 50, +첫 판 30, 깊은 밤 ×1.5)이라 config \`META.shards\`를 바꾸면 실제와 달라진다(v0.21 QA가 바꿨다: 12초당 1 · 60마리당 1 · 중간 보스 20). 항목 평균도 설계식 항목이다. fn = \`growth.shardsFor\`.`);
   md.push('');
-  md.push('| 단계 · 캐릭터 · 판 | 설계식 중앙: 쓰러진 판 · 새벽 판 | 새벽 판 목표 | 실제 중앙 · fn 중앙 | 항목 평균(주민·시간·처치·중간 보스·보스·새벽) | 일어서기/판 | 피격 원인(판 평균, 상위 4) | 틱 p50/p95 · 3막 p95(ms) · 적 최대 | 시간 초과·멈춤·NaN |');
-  md.push('|---|---|---|---|---|---|---|---|---|');
+  md.push('| 단계 · 캐릭터 · 판 | 실제 중앙: 쓰러진 판 · 새벽 판 | 목표 판정(새벽 판 · 첫 판은 쓰러진 판도) | 설계식 중앙: 쓰러진 판 · 새벽 판 · fn 중앙(전체) | 설계식 항목 평균(주민·시간·처치·중간 보스·보스·새벽) | 일어서기/판 | 피격 원인(판 평균, 상위 4) | 막별 맞은 하트(판 평균 1·2·3·보스전) | 틱 p50/p95 · 3막 p95(ms) · 적 최대 | 시간 초과·멈춤·NaN |');
+  md.push('|---|---|---|---|---|---|---|---|---|---|');
   for (const key of keys) {
     const list = groups.get(key);
     const dawnS = list.filter(r => r.result === 'dawn').map(r => r.shards.design);
     const fallS = list.filter(r => r.result !== 'dawn').map(r => r.shards.design);
     const real = list.map(r => r.shards.real).filter(v => v != null);
+    // 판정은 실제 값(없으면 설계식). 첫 판(튜토리얼) 단계는 쓰러진 판의 첫 판 목표도 본다
+    const actual = r => r.shards.real ?? r.shards.design;
+    const dawnA = list.filter(r => r.result === 'dawn').map(actual);
+    const fallA = list.filter(r => r.result !== 'dawn').map(actual);
+    const verdicts = [];
+    // 깊은 밤은 ×1.5라 §2.1 목표(보통 판)가 없다 → 판정하지 않는다
+    if (list[0]?.difficulty === 'deep') verdicts.push('깊은 밤 ×1.5: 목표 없음');
+    else if (dawnA.length) verdicts.push(`새벽 ${inRange(median(dawnA), TARGETS.shardsDawnRun) ? 'PASS' : 'FAIL'}`);
+    if (list[0]?.firstNight && fallA.length) verdicts.push(`첫 판 ${inRange(median(fallA), TARGETS.shardsFirstRun) ? 'PASS' : 'FAIL'}`);
     const fn = list.map(r => r.shards.fn).filter(v => v != null);
     const part = id => fmt(mean(list.map(r => r.shards.parts?.[id] || 0)));
     const p = key2 => fmt(median(list.map(r => r.perf?.[key2]).filter(v => v != null)), 3);
-    md.push(`| ${label(key)} | ${fmt(median(fallS))}(${fallS.length}) · ${fmt(median(dawnS))}(${dawnS.length}) | ${dawnS.length ? (inRange(median(dawnS), TARGETS.shardsDawnRun) ? 'PASS' : 'FAIL') : '-'} | ${fmt(median(real))} · ${fmt(median(fn))} | ${['rescued', 'time', 'kills', 'midboss', 'boss', 'dawn'].map(part).join('·')} | ${fmt(mean(list.map(r => r.revives || 0)), 2)} | ${topHits(list)} | ${p('p50')}/${p('p95')} · ${p('act3p95')} · ${Math.max(...list.map(r => r.perf?.peak || 0))} | ${list.filter(r => r.result === 'timeout').length}·${list.filter(r => r.result === 'stuck').length}·${list.filter(r => r.nan).length}${list.find(r => r.nan) ? `(${list.find(r => r.nan).nan.kind} ${mmss(list.find(r => r.nan).nan.t)})` : ''} |`);
+    md.push(`| ${label(key)} | ${fmt(median(fallA))}(${fallA.length}) · ${fmt(median(dawnA))}(${dawnA.length}) | ${verdicts.join(' · ') || '-'} | ${fmt(median(fallS))} · ${fmt(median(dawnS))} · ${fmt(median(fn))} | ${['rescued', 'time', 'kills', 'midboss', 'boss', 'dawn'].map(part).join('·')} | ${fmt(mean(list.map(r => r.revives || 0)), 2)} | ${topHits(list)} | ${['1', '2', '3', 'boss'].map(k => fmt(mean(list.map(r => r.hitsAct?.[k] || 0)), 1)).join('·')} | ${p('p50')}/${p('p95')} · ${p('act3p95')} · ${Math.max(...list.map(r => r.perf?.peak || 0))} | ${list.filter(r => r.result === 'timeout').length}·${list.filter(r => r.result === 'stuck').length}·${list.filter(r => r.nan).length}${list.find(r => r.nan) ? `(${list.find(r => r.nan).nan.kind} ${mmss(list.find(r => r.nan).nan.t)})` : ''} |`);
   }
   md.push('');
   md.push('틱 시간은 워커 안 Node에서 잰 시뮬만의 값이라 비교용이다. 성능 판정(3막 최대 적: 렌더 ≤ 8ms, 시뮬 ≤ 2ms)은 브라우저 계측(scripts/perf.mjs) 몫이다.');
@@ -844,8 +872,8 @@ function renderStages(results, md) {
   md.push('');
   md.push(`D5: 3:40·7:20 막 전환에 약 10초 새 적 없음(보스·중간 보스 제외) + 막 선물 카드 한 번. "쉼표 중 새 적"은 \`enemySpawned\`에서 ${[...BREAK_EXEMPT].join('·')}를 뺀 수(0이어야 한다). D6: 부엉이가 채 간 주민·봉인은 가장자리 둥지에 25초. 비율은 판 합으로 낸다(주민 · 봉인). 봉인 맡김·잃음 비율 = 맡김/떨굼 · 잃음/떨굼.`);
   md.push('');
-  md.push('| 단계 · 캐릭터 · 판 | 막 쉼표/판 · 길이 중앙(초) | 쉼표 중 새 적(판 합, 종류) | 막 선물/판 · 뒤에 고른 카드(상위 3) | 부엉이 채기/판 · 격파로 떨굼 · 도망 | 둥지 떨굼(주민·봉인, 판 합) | 둥지 되찾기 비율(주민 · 봉인) | 둥지 사라짐(주민·봉인) | 봉인 떨굼/판 · 줄 · 맡김 비율(그중 새벽에) · 잃음 비율 | 이름 있는 주민 맡긴 판(종류별) |');
-  md.push('|---|---|---|---|---|---|---|---|---|---|');
+  md.push('| 단계 · 캐릭터 · 판 | 막 쉼표/판 · 길이 중앙(초) | 쉼표 중 새 적(판 합, 종류) | 막 선물/판 · 뒤에 고른 카드(상위 3) | 부엉이 채기/판 · 격파로 떨굼 · 도망 | 둥지 떨굼(주민·봉인, 판 합) | 둥지 되찾기 비율(주민 · 봉인) | 둥지 사라짐(주민·봉인) | 봉인 떨굼/판 · 줄 · 맡김 비율(그중 새벽에) · 잃음 비율 | 이름 있는 주민 맡긴 판(종류별) | 왕밤송이 3:40 생존 | 모루 구출(2:50까지 산 판) |');
+  md.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   const sum = (list, f) => list.reduce((acc, r) => acc + (f(r) || 0), 0);
   const ratio = (k, n) => (n ? `${pct(k, n)}(${k}/${n})` : '-');
   for (const key of keys) {
@@ -863,7 +891,7 @@ function renderStages(results, md) {
     const atDawn = sum(list, r => r.seal?.atDawn);
     const named = {};
     for (const r of list) for (const id of r.named || []) named[id] = (named[id] || 0) + 1;
-    md.push(`| ${label(key)} | ${fmt(breaks.length / list.length, 2)} · ${fmt(median(breaks.map(b => b.dur).filter(v => v != null)), 1)} | ${spawnN}${spawnN ? `(${Object.entries(spawns).map(([k, v]) => `${k} ${v}`).join(' · ')})` : ''} | ${fmt(mean(list.map(r => r.brk?.gifts || 0)), 2)} · ${topPicks} | ${fmt(mean(list.map(r => r.owl?.grabs || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.drops || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.escapes || 0)), 2)} | ${nest('drop', 0)}·${nest('drop', 1)} | ${ratio(nest('rescue', 0), nest('drop', 0))} · ${ratio(nest('rescue', 1), nest('drop', 1))} | ${nest('gone', 0)}·${nest('gone', 1)} | ${fmt(sealDrop / list.length, 2)} · ${fmt(mean(list.map(r => r.seal?.join || 0)), 2)} · ${ratio(sealBanked, sealDrop)}(${atDawn}) · ${ratio(sum(list, r => r.seal?.lost), sealDrop)} | ${Object.entries(named).map(([k, v]) => `${k} ${v}/${list.length}`).join(' · ') || '-'} |`);
+    md.push(`| ${label(key)} | ${fmt(breaks.length / list.length, 2)} · ${fmt(median(breaks.map(b => b.dur).filter(v => v != null)), 1)} | ${spawnN}${spawnN ? `(${Object.entries(spawns).map(([k, v]) => `${k} ${v}`).join(' · ')})` : ''} | ${fmt(mean(list.map(r => r.brk?.gifts || 0)), 2)} · ${topPicks} | ${fmt(mean(list.map(r => r.owl?.grabs || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.drops || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.escapes || 0)), 2)} | ${nest('drop', 0)}·${nest('drop', 1)} | ${ratio(nest('rescue', 0), nest('drop', 0))} · ${ratio(nest('rescue', 1), nest('drop', 1))} | ${nest('gone', 0)}·${nest('gone', 1)} | ${fmt(sealDrop / list.length, 2)} · ${fmt(mean(list.map(r => r.seal?.join || 0)), 2)} · ${ratio(sealBanked, sealDrop)}(${atDawn}) · ${ratio(sum(list, r => r.seal?.lost), sealDrop)} | ${Object.entries(named).map(([k, v]) => `${k} ${v}/${list.length}`).join(' · ') || '-'} | ${ratio(list.filter(burrAliveAtBreak).length, list.filter(r => (r.mids || []).some(mb => mb.kind === 'kingBurr')).length)} | ${STAGES[key.split('|')[0]]?.seals === 0 ? ratio(list.filter(r => (r.named || []).includes('moru')).length, list.filter(r => r.time >= 170).length) : '-(대장간 열림)'} |`);
   }
   md.push('');
 }
@@ -940,12 +968,14 @@ function renderCampaign(results, md) {
   }
   // 1판째(튜토리얼): 모든 캠페인이 같은 시드면 같은 판이라 시드마다 한 번만 센다
   const firsts = new Map();
-  for (const c of list) { const r = c.runs[0]; if (r && r.first) firsts.set(r.seed, r); }
+  // 대장간 규칙이 다르면 튜토리얼도 다른 판이다(open이면 모루가 안 나온다) → 판정 대상 규칙(moru)만 센다
+  const firstForge = forges.includes('moru') ? 'moru' : forges[0];
+  for (const c of list) { const r = c.runs[0]; if (r && r.first && (c.forge || 'moru') === firstForge) firsts.set(r.seed, r); }
   const fr = [...firsts.values()];
   if (fr.length) {
     const falls = fr.filter(r => r.result === 'fallen');
-    const fallShards = falls.map(r => r.design);
-    md.push(`- 1판째(피오 튜토리얼, 시드 ${fr.length}개): 새벽 ${pct(fr.filter(r => r.result === 'dawn').length, fr.length)} · 쓰러진 시각 중앙 ${mmss(median(falls.map(r => r.time)))} · 도달 막 중앙 ${fmt(median(fr.map(r => r.act ?? r.actEst)))}${fr.some(r => r.act == null) ? '(어림)' : ''} · 엽전(설계식) 중앙 ${fmt(median(fr.map(r => r.design)))}, 쓰러진 판 ${fmt(median(fallShards))} → 목표 ${TARGETS.shardsFirstRun.join('~')} ${fallShards.length ? (inRange(median(fallShards), TARGETS.shardsFirstRun) ? 'PASS' : 'FAIL') : '-'} · 1판째에 대장간이 열린 시드 ${fr.filter(r => r.forge).length}/${fr.length}.`);
+    const fallShards = falls.map(r => r.gained ?? r.design);
+    md.push(`- 1판째(피오 튜토리얼, 대장간 ${firstForge}, 시드 ${fr.length}개): 새벽 ${pct(fr.filter(r => r.result === 'dawn').length, fr.length)} · 쓰러진 시각 중앙 ${mmss(median(falls.map(r => r.time)))} · 도달 막 중앙 ${fmt(median(fr.map(r => r.act ?? r.actEst)))}${fr.some(r => r.act == null) ? '(어림)' : ''} · 받은 엽전 중앙 ${fmt(median(fr.map(r => r.gained ?? r.design)))}(설계식 ${fmt(median(fr.map(r => r.design)))}), 쓰러진 판 ${fmt(median(fallShards))} → 목표 ${TARGETS.shardsFirstRun.join('~')} ${fallShards.length ? (inRange(median(fallShards), TARGETS.shardsFirstRun) ? 'PASS' : 'FAIL') : '-'} · 1판째에 대장간이 열린 시드 ${fr.filter(r => r.forge).length}/${fr.length}.`);
   }
   // 판 k마다(새 규칙 moru): 받은 엽전, 누적 사용, 새벽 비율, 대장간
   const mainForge = forges.includes('moru') ? 'moru' : forges[0];
@@ -989,12 +1019,12 @@ function renderContract(data, md) {
     const stHas = key => stageRuns.filter(r => r.stateKeys?.[key]).length;
     md.push(`- 요약 필드(있는 판/판): shards ${has('shards')}/${stageRuns.length} · seals ${has('seals')} · act ${has('act')} · revived ${has('revived')}. HUD(1:00 표본): act ${hudHas('act')} · seals ${hudHas('seals')} · revives ${hudHas('revives')} · actBreak ${hudHas('actBreak')}. 상태(시작 직후): state.act ${stHas('act')} · state.actBreak ${stHas('actBreak')} · state.webs ${stHas('webs')}.`);
     const foreign = stageRuns.filter(r => r.foreign?.length);
-    md.push(`- 캐릭터 특기(§2.2b): state.meta.mult·add에 다른 캐릭터 특기 키가 섞인 판 ${foreign.length}${foreign.length ? `(예: ${foreign[0].char} ${foreign[0].foreign.join('·')})` : ''} / meta가 적용된 판 ${stageRuns.filter(r => r.metaApplied).length}. 읽기 도우미: ${data.helpers ? `metaMult ${data.helpers.metaMult ?? '없음'} · metaAdd ${data.helpers.metaAdd ?? '없음'}(meta 없는 판 기본값, 1·0이어야 한다)` : '잴 수 없음'}.`);
+    md.push(`- 캐릭터 특기(§2.2b): state.meta.mult·add에서 다른 캐릭터 특기 키가 중립값(1·0)이 아닌 판 ${foreign.length}${foreign.length ? `(예: ${foreign[0].char} ${foreign[0].foreign.join('·')})` : ''} / meta가 적용된 판 ${stageRuns.filter(r => r.metaApplied).length}. 읽기 도우미: ${data.helpers ? `metaMult ${data.helpers.metaMult ?? '없음'} · metaAdd ${data.helpers.metaAdd ?? '없음'}(meta 없는 판 기본값, 1·0이어야 한다)` : '잴 수 없음'}.`);
     md.push(`- 새 사건(나온 판/판): ${CONTRACT_EVENTS.map(type => `${type} ${stageRuns.filter(r => r.ev?.[type]).length}`).join(' · ')}.`);
     const both = stageRuns.filter(r => r.shards.real != null && r.shards.fn != null);
     const mismatch = both.filter(r => r.shards.real !== r.shards.fn).length;
     const diff = stageRuns.filter(r => r.shards.real != null).map(r => r.shards.real - r.shards.design);
-    md.push(`- 엽전: 요약 shards.total ≠ shardsFor(요약) ${both.length ? `${mismatch}/${both.length}판` : '잴 수 없음(병합 전)'} · 실제 − 설계식 중앙 ${diff.length ? fmt(median(diff)) : '-'}(봉인 중복 +30 등은 실제에만 있다).`);
+    md.push(`- 엽전: 요약 shards.total ≠ shardsFor(요약) ${both.length ? `${mismatch}/${both.length}판` : '잴 수 없음(병합 전)'} · 실제 − 설계식 중앙 ${diff.length ? fmt(median(diff)) : '-'}(설계식은 §2.1 원래 공식이라 config \`META.shards\`를 바꾸면 차이가 난다. 봉인 중복 +30 등은 실제에만 있다).`);
     const fails = stageRuns.filter(r => r.setupFails?.length);
     md.push(`- 단계 구매: 거절된 판 ${fails.length}${fails.length ? `(예: ${fails[0].stage} ${fails[0].char} ${fails[0].setupFails.join('·')})` : ''}. 단계별 실제 사용 = 1장 "쓴 엽전" 칸(괄호는 설계표).`);
   }
@@ -1075,7 +1105,10 @@ function helperCheck(core) {
 function costCheck(api) {
   if (!api.has('trainCost') || !api.has('buyTraining')) return null;
   let profile = api.newProfile();
+  profile.tutorialDone = true;
+  profile.runs = Math.max(1, profile.runs || 0);
   profile.meta.shards = 1e6;
+  profile.meta.buildings = { ...(profile.meta.buildings || {}), training: true };
   const rows = TRAIN_IDS.map(id => {
     const got = [];
     for (let i = 0; i < 8; i++) {
@@ -1142,7 +1175,8 @@ async function main() {
   for (const f of forges) if (!FORGE_RULES[f]) throw new Error(`대장간 규칙 ${f} 없음(${Object.keys(FORGE_RULES).join('·')})`);
   const jobs = [];
   if (mode === 'stages' || mode === 'both') {
-    for (const stage of stages) for (const eventMode of events) for (const char of chars) for (let i = first; i < first + seeds; i++) jobs.push({ kind: 'stage', stage, eventMode, char, seed: i * 101, index: i });
+    // 첫 판(튜토리얼)은 사건이 없다: 판 계획 칸을 '사건 없음' 하나로만 돈다
+    for (const stage of stages) for (const eventMode of (STAGES[stage].firstNight ? ['none'] : events)) for (const char of chars) for (let i = first; i < first + seeds; i++) jobs.push({ kind: 'stage', stage, eventMode, char, seed: i * 101, index: i });
   }
   if (mode === 'campaign' || mode === 'both') {
     for (let i = first; i < first + seeds; i++) jobs.push({ kind: 'campaignSet', index: i, chars, rules, forges });

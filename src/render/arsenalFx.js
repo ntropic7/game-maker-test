@@ -42,10 +42,10 @@ const AX_EVO_LOOK = {
 };
 const AX_EVO_DUR = 1.15; // 변신 연출 길이
 const AX_EVO_BANG = 0.32; // 모였던 빛이 터지는 시각
-// 허수아비(설계 §3.3): 끌어모으는 반지름(단계별·진화), 그림 배율
-const AX_SCARE_TAUNT = [150, 180, 210];
+// 허수아비(설계 §3.3): 끌어모으는 반지름(단계별·진화), 그림 배율. v0.21 5단계(코어 BUILDER.scarecrow.taunt와 같은 값)
+const AX_SCARE_TAUNT = [150, 180, 210, 230, 250];
 const AX_SCARE_EVO_TAUNT = 260;
-const AX_SCARE_SCALE = [1, 1.1, 1.2];
+const AX_SCARE_SCALE = [1, 1.1, 1.2, 1.26, 1.32];
 const AX_SCARE_W = 36;
 const AX_SCARE_H = 60;
 const AX_SCARE_FOOT = 55;
@@ -683,7 +683,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   function scareTaunt(sc, state) {
     if (typeof sc.taunt === 'number' && sc.taunt > 1) return sc.taunt;
     if (axEvolved(state, 'scarecrow')) return AX_SCARE_EVO_TAUNT;
-    return AX_SCARE_TAUNT[Math.min(3, Math.max(1, axLevel(state, 'scarecrow') || 1)) - 1];
+    return AX_SCARE_TAUNT[Math.min(5, Math.max(1, axLevel(state, 'scarecrow') || 1)) - 1];
   }
 
   function onScarePlaced(event, state) {
@@ -1043,7 +1043,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   }
 
   function scareScale(state, evo) {
-    const level = Math.min(3, Math.max(1, axLevel(state, 'scarecrow') || 1));
+    const level = Math.min(5, Math.max(1, axLevel(state, 'scarecrow') || 1));
     return AX_SCARE_SCALE[level - 1] * (evo ? 1.1 : 1);
   }
 
@@ -1096,7 +1096,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const k = clamp(g.t / g.dur, 0, 1);
     const alpha = (1 - k) * (1 - k);
     if (alpha <= 0.02) return;
-    const s = AX_SCARE_SCALE[Math.min(3, Math.max(1, g.level)) - 1] * (g.evolved ? 1.1 : 1) * (1 - 0.25 * k);
+    const s = AX_SCARE_SCALE[Math.min(5, Math.max(1, g.level)) - 1] * (g.evolved ? 1.1 : 1) * (1 - 0.25 * k);
     ctx.save();
     ctx.translate(g.x, g.y + k * 10);
     ctx.rotate(k * 0.5 * (g.x % 2 ? 1 : -1));
@@ -1462,7 +1462,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const hy = lerp(sy, ey, e);
     if (!isOnScreen(camera, hx, hy, 80)) return;
     const ang = Math.atan2(ey - sy, ex - sx);
-    const size = evo ? 0.75 : level >= 3 ? 1.35 : level >= 2 ? 1.12 : 1;
+    const size = evo ? 0.75 : level >= 5 ? 1.55 : level >= 4 ? 1.45 : level >= 3 ? 1.35 : level >= 2 ? 1.12 : 1; // v0.21 4·5단계 별똥이 더 크다
     const len = (50 + 90 * k) * size * (evo ? 1.3 : 1);
     const w = (evo ? 9 : 14) * size;
     const streak = axStreakSprite(evo ? 'cool' : 'warm');

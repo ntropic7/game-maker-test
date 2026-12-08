@@ -225,13 +225,13 @@ test('G11 state.stats.goldWindows는 0으로 시작하고 판 요약에 들어�
   assert.equal(runSummary(state).goldWindows, 1);
 });
 
-test('G12 첫 판에서 "사람 5 · 적 8" 팁을 본 플레이어도 이후 밤의 문턱(6·12)을 한 번은 안내받는다', () => {
+test('G12 옛 첫 판 팁("사람 5 · 적 8", 옛 저장 키)을 본 플레이어도 이후 밤의 문턱(6·12)을 한 번은 안내받는다(v0.21 QA: 첫 판도 6·12)', () => {
   const first1 = quietNight({ firstNight: true });
   first1.t = 100;
   placePlayer(first1, LH.x, LH.y + 90 + 150);
   addLine(first1, 5);
   const t1 = run(first1, 0.4).filter(e => e.type === 'tip' && e.key);
-  assert.equal(t1[0].text, '주민 5명, 적 8마리면 금빛!');
+  assert.equal(t1[0].text, '주민 6명, 적 12마리면 금빛!');
   const later = quietNight({ tipsSeen: { 'goldRule-5-8': true } });
   later.t = 100;
   placePlayer(later, LH.x, LH.y + 90 + 150);
@@ -241,7 +241,7 @@ test('G12 첫 판에서 "사람 5 · 적 8" 팁을 본 플레이어도 이후 �
 });
 
 // 검토 회의 P0-3: 3~4명씩 맡기는 사람도 보도록 문턱−3(최소 2명)부터 띄운다(첫 판 2명, 이후 밤 3명).
-test('금빛 규칙 팁은 줄 n ≥ max(2, 문턱−3)이면 뜬다(첫 판 2명, 이후 밤 3명)', () => {
+test('금빛 규칙 팁은 줄 n ≥ max(2, 문턱−3)이면 뜬다(v0.21 QA: 첫 판도 문턱 6이라 첫 판·이후 밤 모두 3명)', () => {
   const tipAt = (firstNight, n) => {
     const state = quietNight({ firstNight });
     state.t = 100;
@@ -249,8 +249,8 @@ test('금빛 규칙 팁은 줄 n ≥ max(2, 문턱−3)이면 뜬다(첫 판 2�
     addLine(state, n);
     return run(state, 0.4).some(e => e.type === 'tip' && String(e.key).startsWith('goldRule'));
   };
-  assert.equal(tipAt(true, 2), true, '첫 판 2명에서 뜬다');
-  assert.equal(tipAt(true, 1), false);
+  assert.equal(tipAt(true, 3), true, '첫 판 3명에서 뜬다');
+  assert.equal(tipAt(true, 2), false);
   assert.equal(tipAt(false, 3), true, '이후 밤 3명에서 뜬다');
   assert.equal(tipAt(false, 2), false);
 });

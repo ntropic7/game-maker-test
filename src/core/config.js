@@ -16,8 +16,8 @@ export const PLAYER = Object.freeze({
   hearts: 5,
   invulnerable: 1.2,
   hurtRepel: 70, // 맞으면 등불이 번쩍이며 이 반경의 적을 밀어낸다(연속 피격 방지)
-  fireRate: 5, // 초당 발사
-  shotDamage: 10,
+  fireRate: 4.5, // 초당 발사. v0.21 QA(docs/qa/afterlight-v021-balance.md): 5 → 4.5
+  shotDamage: 7, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 10 → 7. 피오는 거의 안 맞아(10분에 하트 2~6) 성장 0에서 새벽 45% → 15%. 끝 단계 100% 그대로
   shotSpeed: 560,
   shotRange: 290,
   shotLife: 0.62,
@@ -140,7 +140,7 @@ export const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 1800, speed: 60, radius: 36 },
+  kingBurr: { hp: 1400, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게)
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -157,7 +157,7 @@ export const ENEMIES = Object.freeze({
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
   boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
-  queenSpider: { hp: 3500, speed: 54, radius: 40 },
+  queenSpider: { hp: 5500, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초)
 });
 
 export const ENEMY_CAP = 200;
@@ -299,11 +299,12 @@ export const NIGHT_BEATS = Object.freeze({
   waveWarning: 5,
   // 중간 보스: 3:00 예고 → 3:10 왕밤송이, 6:30 예고 → 6:40 왕거미. 다음 중간 보스가 오면(또는 보스가 오면) 남은 앞 중간 보스는 보상 없이 떠난다.
   midbosses: Object.freeze([
-    Object.freeze({ kind: 'kingBurr', warning: 180, at: 190 }),
+    // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3:00/3:10 → 2:40/2:50. 3:40 막 숨 고르기에 왕밤송이가 살아 있던 판 33% → 약 20%
+    Object.freeze({ kind: 'kingBurr', warning: 160, at: 170 }),
     Object.freeze({ kind: 'queenSpider', warning: 390, at: 400 }),
   ]),
   // (옛 소비자: 첫 중간 보스 시각)
-  midboss: Object.freeze({ warning: 180, at: 190 }),
+  midboss: Object.freeze({ warning: 160, at: 170 }),
 });
 
 // v0.21 막(Core-R): at초에 n막이 시작한다(director가 state.act·state.actAt을 바꾸고 actChange {act, name}을 낸다).
@@ -312,8 +313,8 @@ export const ACTS = Object.freeze([
   Object.freeze({ n: 1, at: 0 }),
   // speed: 그 막에 새로 나오는 적의 걷는 속도 배율(enemies.actSpeedScale, 돌진·가시·부엉이 나르기 속도는 그대로).
   // bossSpeed: 보스가 온 뒤 새로 나오는 적(보스전은 보스가 주인공: 빠른 나방 떼가 멈춰 선 보스전을 덮지 않게, 봇 측정)
-  Object.freeze({ n: 2, at: 220, speed: 1.2 }), // 3:40 2막: 부엉이·밤거미 시작
-  Object.freeze({ n: 3, at: 440, speed: 1.5, bossSpeed: 1.25 }), // 7:20 3막: 멧돼지 떼, 빛갉이 포위
+  Object.freeze({ n: 2, at: 220, speed: 1.3 }), // 3:40 2막: 부엉이·밤거미 시작. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.2 → 1.3
+  Object.freeze({ n: 3, at: 440, speed: 1.6, bossSpeed: 1.25 }), // 7:20 3막: 멧돼지 떼, 빛갉이 포위. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.5 → 1.6
 ]);
 
 // v0.21 막 사이 숨 고르기(D5, 설계 §5·§10.2): 2막·3막이 시작되면 dur초 동안 새 적이 나오지 않는다(보스·중간 보스는 예외).
@@ -339,16 +340,18 @@ export const TIMELINE = Object.freeze({
   // v0.21 적 체력 곡선 [시각, 배율](enemies.hpCurveScale): 새로 나오는 적·우두머리 체력에 곱한다(중간 보스·보스 제외).
   // 피오 쪽 힘(레벨·무기·장비)이 6분 무렵 거의 다 차므로 그 뒤로 적이 계속 단단해져야 3막에서 쓰러지는 판이 생긴다(봇 측정).
   // 빛갉이는 곱하지 않는다(hpCurveSkip): 등대 꺼짐은 3막 무리 수(포위)로만 늘린다.
-  hpCurve: Object.freeze([[0, 1], [180, 1], [330, 2.2], [440, 3.2], [530, 4.1], [545, 3.1], [720, 3.1]]),
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 병합 뒤 무기 5단계·성장이 들어오자 성장 0 새벽이 83%였다 → 2·3막을 약 2배로(옛 [180,1]·[330,2.2]·[440,3.2]·[530,4.1]·[545,3.1]).
+  // 2막 앞부분(4:30)을 더 세게 올리면 도담 끝 단계가 무너져(나방에 둘러싸임) 이 선에서 멈췄다
+  hpCurve: Object.freeze([[0, 1], [180, 1.3], [270, 3.2], [330, 4.6], [440, 6.2], [530, 7.8], [545, 5.9], [720, 5.9]]),
   hpCurveSkip: Object.freeze(['gnawer']),
   firstNightMothScale: 0.6, // 첫 판 첫 1분(설계 §3.5)
   firstNightEase: 1.1, // 첫 판 1분 뒤는 보통 판과 같다(= laterNightMoth)
   firstNightLumpsFrom: 120, // (= lumpsFrom)
-  firstNightBossHp: 2.2, // (= laterNightBossHp)
+  firstNightBossHp: 2.8, // (= laterNightBossHp). v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8
   // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
   laterNightMoth: 1.1,
   // v0.21: 보스가 9:00에 오고 피오가 Lv25 넘게 자라 있어 ×1.15면 보스전이 15~40초였다(봇) → ×2.2(보스전 약 50~80초)
-  laterNightBossHp: 2.2,
+  laterNightBossHp: 2.8, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
   event: Object.freeze({ announceAt: 250, startAt: 260, endAt: 292 }),
 });
 
@@ -504,8 +507,10 @@ export const GIFTS = Object.freeze({
 export const GOLD = Object.freeze({
   n: 6,
   k: 12,
-  firstNightN: 5,
-  firstNightK: 8,
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 첫 판 금빛 문턱 5·8 → 6·12(= 보통 판). 쉬운 문턱 탓에 튜토리얼이 새벽 70%였다(설계 §3.5: 첫 1분만 쉽고 나머지는 보통,
+  // 보통 2막에서 쓰러진다) → 20%, 쓰러진 시각 중앙 7:15
+  firstNightN: 6,
+  firstNightK: 12,
   dazzlingN: 11, // QA 600판 재계산: 10이면 욕심 봇이 판마다 눈부신 귀환(0.93회/판), 11이면 약 0.3회/판
   dazzlingK: 25,
   bossWeight: 6, // 보스는 적 6마리로 센다
@@ -631,16 +636,17 @@ export const DIFFICULTY = Object.freeze({
   ids: Object.freeze(['normal', 'deep']),
   deep: Object.freeze({
     name: '깊은 밤',
-    enemyHp: 1.4, // 보통 적·우두머리 체력(나방 제외)
-    mothHp: 1.4, // 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
-    enemySpeed: 1.08, // 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
-    mothRate: 1.25, // 나방 생성량
+    enemyHp: 2.2, // 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
+    mothHp: 2.2, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
+    enemySpeed: 1.12, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.08 → 1.12. 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
+    mothRate: 1.5, // 나방 생성량. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.25 → 1.5
     gnawerExtra: 1, // 빛갉이 무리마다 +1
-    bossHp: 1.3, // 보스·중간 보스 체력
+    bossHp: 2.0, // 보스·중간 보스 체력. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
     goalAdd: 15, // 구조 목표 +15(v0.21 10분 판, 옛 +10)
     // 캐릭터마다 다른 배율(위 값보다 먼저). 도담: 포탑 한 발(10)이 나방(10)을 한 방에 잡는 문턱과 「멈추면 뚝딱」(멈춰 서야 세운다)이
     // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 과수원 0%·나루 20% → 이 값으로 40~53%·30~33%. 피오 73~80%·다올 60~77%).
     // 도담(설치)은 깊은 밤에 나방 체력·속도 그대로, 빛갉이 추가 없음(PM: 나루 깊은 밤 도담 33% → 목표 45~70%)
+    // v0.21 QA(docs/qa/afterlight-v021-balance.md): 도담 면제는 그대로 둔다(나방 체력 1.2·1.6로 바꿔 봤으나 50%·45%로 떨어져 되돌림)
     byChar: Object.freeze({ dodam: Object.freeze({ mothHp: 1, enemySpeed: 1, gnawerExtra: 0 }) }),
   }),
 });
@@ -812,12 +818,12 @@ export const OVERDRIVE = Object.freeze({
 // ③ 사격 없음(피오·줄 주민 모두). 줄 주민은 장판을 뜨겁게 하고 실을 늘린다. 수치는 모두 가정치(QA 봇 조정).
 export const WEAVER = Object.freeze({
   speedScale: 1.08, // 감고 다니는 캐릭터라 조금 빠르게(175 → 189)
-  trailDps: 24, // 빛실에 닿은 적이 초당 받는 피해(나방 체력 10 → 약 0.6초)
+  trailDps: 21, // 빛실에 닿은 적이 초당 받는 피해(나방 체력 10 → 약 0.6초). v0.21 QA(docs/qa/afterlight-v021-balance.md): 24 → 21(다올 성장 0 새벽 25~30% → 10%)
   trailRange: 12, // 실 점에서 이 거리 + 적 반지름/2 안이면 닿음
   trailPerLevel: 0.5, // 타는 빛실 카드 단계마다 +50%
   fieldTime: 6, // 장판 지속(초)
   fieldTimePerLevel: 2, // 오래 타는 장판 카드 단계마다
-  fieldDps: 30, // 장판 안 적이 초당 받는 피해
+  fieldDps: 27, // 장판 안 적이 초당 받는 피해. v0.21 QA(docs/qa/afterlight-v021-balance.md): 30 → 27
   fieldPowerPerLevel: 0.4, // 뜨거운 장판 카드 단계마다 +40%
   fieldPerVillager: 0.06, // 줄 1명마다 장판 피해 +6%(최대 +60%)
   fieldVillagerMax: 0.6,
@@ -865,7 +871,8 @@ export const PIO_WEAPONS = Object.freeze({
   firefly: Object.freeze({
     // QA(30시드): 3단계 피해 16은 90~180초 나방(체력 15)을 한 방에 잡아 3단계 몫이 45%로 튀었다 → 14(38%)
     // v0.21 4단계 5마리, 5단계 6마리 · 두 번 꿰뚫음
-    interval: [1.4, 1.2, 1.2, 1.1, 1.0], count: [2, 3, 4, 5, 6], damage: [12, 12, 14, 14, 16], pierce: [0, 0, 1, 1, 2],
+    // v0.21 QA(docs/qa/afterlight-v021-balance.md): 피해 [12,12,14,14,16] → [10,10,12,12,14](피오 성장 0 처치의 60%가 반딧불)
+    interval: [1.4, 1.2, 1.2, 1.1, 1.0], count: [2, 3, 4, 5, 6], damage: [10, 10, 12, 12, 14], pierce: [0, 0, 1, 1, 2],
     speed: 230, turn: 7, life: 2.2, seek: 340, r: 5,
   }),
   // 회전 등불: 피오 둘레를 도는 등불
@@ -877,7 +884,8 @@ export const PIO_WEAPONS = Object.freeze({
   }),
   // v0.19 별똥: interval초마다 피오 range 안 적 count마리 자리에 그림자(warn초) → 떨어져 반지름 radius 안 적 모두에게 damage.
   // 과녁이 없으면 retry초 뒤 다시 본다. firstAt = 얻은 뒤 첫 별똥까지. v0.21 4단계 4개씩 · 더 크게, 5단계 더 자주 · 더 크게
-  meteor: Object.freeze({ interval: [2.4, 2.0, 1.6, 1.6, 1.4], count: [1, 2, 3, 4, 4], radius: [44, 44, 54, 58, 62], damage: 34, range: 260, warn: 0.5, knock: 4, retry: 0.3, firstAt: 0.8 }),
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 피해 34 → 38(봉인 2를 푼 피오 중반 새벽 70% → 90%)
+  meteor: Object.freeze({ interval: [2.4, 2.0, 1.6, 1.6, 1.4], count: [1, 2, 3, 4, 4], radius: [44, 44, 54, 58, 62], damage: 38, range: 260, warn: 0.5, knock: 4, retry: 0.3, firstAt: 0.8 }),
   // v0.19 용감한 주민(구조대 brave 1·2단계): 줄 주민 발사 간격 배율
   braveInterval: Object.freeze([0.75, 0.5]),
 });
@@ -909,17 +917,22 @@ export const BUILDER = Object.freeze({
   // 같은 종류 설치물 간격(spacing) 안이면 새로 세우지 않고 고쳐 세운다(수명을 처음으로). tipUntil: 첫 안내("손을 떼고 멈춰 봐")를 띄우는 마지막 시각
   still: Object.freeze({ input: 0.15, speed: 25, hold: 0.3, charge: 0.35, tipUntil: 16, firstGlow: 2 }),
   mineWalkSpeed: 60, // 지뢰는 이 속도 이상으로 걸을 때만 떨군다
-  hammer: Object.freeze({ trigger: 30, radius: 40, damage: 18, knock: 140, cooldown: 0.7 }),
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 망치 18·140·0.7 → 26·180·0.5. 도담은 멈춰 세우는 동안 나방에 둘러싸여 쓰러진다(피격의 60~70%가 나방)
+  hammer: Object.freeze({ trigger: 30, radius: 40, damage: 26, knock: 180, cooldown: 0.5 }),
   // v0.21 포탑 4단계 5개, 5단계 세 발씩 · 더 오래 · 더 빨리(세 발은 0.12라디안 간격 부채꼴)
-  turret: Object.freeze({ every: [3, 3, 3, 3, 3], max: [3, 4, 4, 5, 5], life: [14, 14, 18, 18, 22], fire: [0.45, 0.35, 0.35, 0.35, 0.3], shots: [1, 1, 2, 2, 3], range: 230, damage: 10, shotSpeed: 420, spacing: 50, firstAt: 0.8 }),
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 포탑 피해 10 → 9, 지뢰 피해 45 → 40. 도담의 힘을 처음 무기에서 봉인 무기(토템·허수아비·불꽃 요새)로 옮겼다(성장 곡선이 평평했다)
+  turret: Object.freeze({ every: [3, 3, 3, 3, 3], max: [3, 4, 4, 5, 5], life: [14, 14, 18, 18, 22], fire: [0.45, 0.35, 0.35, 0.35, 0.3], shots: [1, 1, 2, 2, 3], range: 230, damage: 9, shotSpeed: 420, spacing: 50, firstAt: 0.8 }),
   // v0.21 지뢰 4단계 12개 · 더 크게, 5단계 더 크게 펑 + 큰 불(불 반지름 × fireScale)
-  mine: Object.freeze({ every: [1.6, 1.6, 1.6, 1.6, 1.6], max: [6, 9, 9, 12, 12], arm: 0.5, trigger: 22, radius: [64, 76, 76, 84, 92], damage: 45, knock: 120, spacing: 30, fire: [0, 0, 1, 1, 1], fireScale: [1, 1, 1, 1, 1.4], fireTime: 2, fireRadius: 40, fireDps: 20, firstAt: 1.4 }),
+  mine: Object.freeze({ every: [1.6, 1.6, 1.6, 1.6, 1.6], max: [6, 9, 9, 12, 12], arm: 0.5, trigger: 22, radius: [64, 76, 76, 84, 92], damage: 40, knock: 120, spacing: 30, fire: [0, 0, 1, 1, 1], fireScale: [1, 1, 1, 1, 1.4], fireTime: 2, fireRadius: 40, fireDps: 20, firstAt: 1.4 }),
   // v0.21 토템 4단계 4개 · 더 넓게, 5단계 5개 · 더 넓게
-  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 12, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 22, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6 }), // QA: 18이면 1단계 몫 5% → 22
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 토템 피해 22 → 40, 수명 12 → 15. 봉인을 풀면 포탑 차례를 빼앗아 오히려 약해지던 도담(초반 10%)을 초반 25~40%로
+  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 15, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 40, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6 }), // QA: 18이면 1단계 몫 5% → 22
   // v0.19 허수아비: taunt 안의 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 builder.tauntAt으로 묻는다).
   // 체력 hp, 몸(bodyR + 적 반지름)에 닿은 적마다 초당 drain씩 깎인다. life초 뒤나 부서지면 불타며 터진다(burstRadius 안 burstDamage).
   // v0.21 4단계 더 넓게 끌고 더 큰 불길, 5단계 허수아비 3개
-  scarecrow: Object.freeze({ every: [9, 9, 9, 9, 9], max: [1, 1, 2, 2, 3], taunt: [150, 180, 210, 230, 250], hp: [60, 90, 120, 150, 180], life: [8, 10, 12, 12, 14], burstRadius: [60, 60, 80, 90, 100], burstDamage: [30, 40, 50, 60, 70], drain: 10, bodyR: 14, spacing: 50, firstAt: 2 }),
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 허수아비 간격 9 → 18초, 체력 [60..180] → [300..900], 펑 [30..70] → [80..200]. 허수아비는 도담 바로 옆(builder BUILD_OFFSET)에
+  // 서서 적을 도담 쪽으로 끌어모은다 → 자주 세울수록 도담이 약해졌다(중반 0%). 자리 옮기기는 로직이라 Core-W에 제안했다
+  scarecrow: Object.freeze({ every: [18, 18, 18, 18, 18], max: [1, 1, 2, 2, 3], taunt: [150, 180, 210, 230, 250], hp: [300, 450, 600, 750, 900], life: [8, 10, 12, 12, 14], burstRadius: [60, 60, 80, 90, 100], burstDamage: [80, 110, 140, 170, 200], drain: 10, bodyR: 14, spacing: 50, firstAt: 2 }),
 });
 
 // v0.19 무기 진화 12종(최대 단계 무기 + 짝 장비 → 상자·금빛 창에서 받는다. items.js EVOLUTIONS). 별가루 부채는 EVOLVE.star를 그대로 쓴다.
@@ -988,8 +1001,9 @@ export const LEGEND = Object.freeze({
   // 옛 망루 spacing 안에서 세우면 고쳐 세운다(수명을 처음으로). 망루는 fire초마다 사거리 range 안 적 targets마리에게 불꽃 탄을 쏜다
   // (가까운 순, 이미 고른 과녁의 폭발 반경 × spreadShare 안 적은 건너뛰어 퍼뜨린다). 탄은 flight초 뒤 떨어져 반지름 blast 안 모두에게 damage.
   fireTower: Object.freeze({
-    targets: Object.freeze([3, 5, 5, 5, 7]), blast: Object.freeze([46, 46, 58, 58, 62]), life: Object.freeze([20, 20, 20, 30, 32]),
-    damage: Object.freeze([36, 38, 44, 48, 56]), every: Object.freeze([9, 9, 8, 8, 7]),
+    // v0.21 QA(docs/qa/afterlight-v021-balance.md): 표적 [3,5,5,5,7] → [4,5,6,6,8], 피해 [36,38,44,48,56] → [52,58,66,74,86](도담 끝 단계 65% → 90%)
+    targets: Object.freeze([4, 5, 6, 6, 8]), blast: Object.freeze([46, 46, 58, 58, 62]), life: Object.freeze([20, 20, 20, 30, 32]),
+    damage: Object.freeze([52, 58, 66, 74, 86]), every: Object.freeze([9, 9, 8, 8, 7]),
     still: 1.5, max: 1, spacing: 70, offsetX: 0, offsetY: -34, top: 46, fire: 1.2, firstShot: 0.4, retry: 0.3, range: 300, flight: 0.55,
     spreadShare: 0.8, knock: 4, bossScale: 1,
   }),
@@ -1084,9 +1098,10 @@ export const META = Object.freeze({
   // §2.1 엽전(화면 이름은 GROWTH_COPY.currency, 코드 id shards): 판이 끝나면(져도) 받는다. 첫 판(6분 안팎에서 쓰러짐) 120~180, 새벽 판 350~450이 목표.
   shards: Object.freeze({
     perVillager: 1, // 맡긴 주민 1명당(손주는 2명 몫: 구조 목표와 같은 셈)
-    perSeconds: 6, // 버틴 시간 6초당 1(10분 = 100)
-    perKills: 20, // 처치 20마리당 1
-    midboss: 30, // 중간 보스 1마리당
+    // v0.21 QA(docs/qa/afterlight-v021-balance.md): 6초·20마리·30 → 12초·60마리·20. 봇이 주민을 설계 가정(10분 90명)보다 많이 맡겨(새벽 판 130~150명) 새벽 판이 540~600이었다 → 약 380~450
+    perSeconds: 12, // 버틴 시간 12초당 1(10분 = 50)
+    perKills: 60, // 처치 60마리당 1
+    midboss: 20, // 중간 보스 1마리당
     sealCash: 30, // 중간 보스가 떨굴 봉인이 없을 때(그 캐릭터 봉인을 다 찾았을 때) 봉인 대신 받는 몫(결과 항목 id sealCash)
     boss: 60,
     dawn: 50,

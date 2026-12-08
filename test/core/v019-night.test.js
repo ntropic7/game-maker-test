@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, hudSnapshot, runSummary, chooseCard, claimChest, STEP } from '../../src/core/sim.js';
-import { spawnEnemy, spawnElite, steerEnemy, fireSpines } from '../../src/core/enemies.js';
+import { spawnEnemy, spawnElite, steerEnemy, fireSpines, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { mothRate, bossArriveAt } from '../../src/core/director.js';
 import { damageEnemy } from '../../src/core/damage.js';
@@ -176,7 +176,8 @@ test('썩은 사과: 피오를 쫓고, 쓰러지면 애벌레 3마리로 갈라�
   assert.ok(split && split.count === 3);
   const worms = state.enemies.filter(enemy => enemy.kind === 'worm');
   assert.equal(worms.length, 3);
-  for (const worm of worms) assert.deepEqual({ hp: worm.hp, speed: worm.speed, radius: worm.radius }, { hp: 8, speed: 95, radius: 7 });
+  // v0.21 QA: 체력 곡선이 0초부터 오른다([180, 1.3]) → 갈라진 순간의 곡선 배율을 곱한다
+  for (const worm of worms) assert.deepEqual({ hp: worm.hp, speed: worm.speed, radius: worm.radius }, { hp: 8 * hpCurveScale(state, 'worm'), speed: 95, radius: 7 });
   const y0 = worms.map(worm => worm.y);
   run(state, 1);
   assert.ok(worms.every((worm, i) => worm.y > y0[i]), '애벌레는 피오를 빠르게 쫓는다');
@@ -636,9 +637,9 @@ test('1탄 시간표(10분 3막): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:3
   const herds = all(events, 'boarHerd');
   assert.ok(herds.length >= 2 && near(herds[0].t, 450) && herds[0].first === true, `멧돼지 떼 ${herds.map(h => h.t.toFixed(1))}`);
   assert.ok(herds.every(h => h.count >= NIGHT_BEATS.boars.herd[0] && h.count <= NIGHT_BEATS.boars.herd[1]));
-  // 중간 보스: 3:00 예고 → 3:10 왕밤송이, 6:30 예고 → 6:40 왕거미(남은 왕밤송이는 떠난다)
-  assert.deepEqual(all(events, 'midbossWarning').map(e => [Math.round(e.t), e.kind]), [[180, 'kingBurr'], [390, 'queenSpider']]);
-  assert.deepEqual(all(events, 'midbossSpawn').map(e => [Math.round(e.t), e.kind]), [[190, 'kingBurr'], [400, 'queenSpider']]);
+  // 중간 보스: 2:40 예고 → 2:50 왕밤송이(QA v0.21: 3:10에서 당김), 6:30 예고 → 6:40 왕거미(남은 왕밤송이는 떠난다)
+  assert.deepEqual(all(events, 'midbossWarning').map(e => [Math.round(e.t), e.kind]), [[160, 'kingBurr'], [390, 'queenSpider']]);
+  assert.deepEqual(all(events, 'midbossSpawn').map(e => [Math.round(e.t), e.kind]), [[170, 'kingBurr'], [400, 'queenSpider']]);
   // (왕거미는 무적 피오 곁에서 터지는 도깨비불에 휘말려 보스 전에 쓰러지기도 한다: 그때는 떠나지 않는다)
   const queenKilled = all(events, 'midbossKilled').some(e => e.kind === 'queenSpider');
   assert.deepEqual(all(events, 'midbossLeave').map(e => [Math.round(e.t), e.kind]), queenKilled ? [[400, 'kingBurr']] : [[400, 'kingBurr'], [540, 'queenSpider']]);
@@ -767,7 +768,7 @@ test('HUD·요약 계약: wave·threats·elites·midboss·bossDue·marks와 요�
   assert.equal(hud.bossDue, 540);
   assert.equal(hud.nightProgress, 0);
   // v0.21: 중간 보스 표식은 둘(종류는 midboss 칸), 우두머리 셋, 보스 9:00
-  assert.deepEqual(hud.marks.map(m => [m.kind, m.at]), [['wave', 60], ['elite', 90], ['wave', 135], ['midboss', 190], ['wave', 310], ['elite', 340], ['midboss', 400], ['wave', 470], ['elite', 500], ['boss', 540]]);
+  assert.deepEqual(hud.marks.map(m => [m.kind, m.at]), [['wave', 60], ['elite', 90], ['wave', 135], ['midboss', 170], ['wave', 310], ['elite', 340], ['midboss', 400], ['wave', 470], ['elite', 500], ['boss', 540]]);
   assert.deepEqual(hud.marks.filter(m => m.kind === 'midboss').map(m => m.midboss), ['kingBurr', 'queenSpider']);
   assert.deepEqual(hud.act, { n: 1, name: '초저녁', t: 0 });
   assert.equal(hud.actBreak, null);

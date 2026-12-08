@@ -141,9 +141,9 @@ test('5단계 표: 기존 무기 12개는 최대 5단계(시작 단계 그대로
   assert.ok(BUILDER.turret.shots[4] === 3 && BUILDER.totem.max[4] > BUILDER.totem.max[2] && BUILDER.scarecrow.max[4] === 3);
 });
 
-test('빛탄 4·5단계: 4단계 7갈래(한 발 7), 5단계 굵은 빛탄 7갈래(반지름 7, 한 발 9). 1단계는 한 줄기 그대로', () => {
+test('빛탄 4·5단계: 4단계 7갈래(한 발 ×0.7), 5단계 굵은 빛탄 7갈래(반지름 7, 한 발 ×0.9). 1단계는 한 줄기 그대로(v0.21 QA 빛탄 피해 7)', () => {
   const spec = PIO_WEAPONS.split;
-  for (const [level, count, damage, r] of [[1, 1, 10, 5], [3, 5, 7, 5], [4, 7, 7, 5], [5, 7, 9, 7]]) {
+  for (const [level, count, damage, r] of [[1, 1, 7, 5], [3, 5, 4.9, 5], [4, 7, 4.9, 5], [5, 7, 6.3, 7]]) {
     const state = quiet('pio');
     state.cards.owned.split = level;
     placePlayer(state, 500, 1100);

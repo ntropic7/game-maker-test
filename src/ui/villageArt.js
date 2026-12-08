@@ -23,10 +23,16 @@ const VA_SLOTS = [
   // 앞줄
   [0.22, 0.875, 0.46, 13], [0.33, 0.885, 0.46, 3], [0.44, 0.875, 0.46, 8], [0.67, 0.89, 0.46, 15], [0.78, 0.9, 0.46, 19],
   // 가장자리(마지막에 켜진다)
-  [0.015, 0.7, 0.36, 21], [0.97, 0.705, 0.34, 22], [0.985, 0.9, 0.44, 23], [0.89, 0.57, 0.28, 17],
+  [0.03, 0.7, 0.36, 21], [0.955, 0.7, 0.34, 22], [0.93, 0.9, 0.44, 23], [0.915, 0.565, 0.28, 17],
 ];
 const VA_FIREFLIES = 14;
 const VA_STARS = 46;
+
+// 집터 가로 자리: 집(지붕 폭 약 ±39 × 배율)이 그림 가장자리에서 잘리지 않게 안쪽으로 당긴다(오른쪽 끝 집이 잘리던 문제)
+function vaSlotX(slot, w) {
+  const half = 39 * 1.05 * slot[2] + 3;
+  return clamp(slot[0] * w, half, w - half);
+}
 
 function vaHash(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -355,8 +361,8 @@ function vaBake(w, h, px, litN, open) {
   for (let k = 0; k < litN; k++) litSet.add(order[k][1]);
   for (const it of items) {
     if (it.kind === 'house') {
-      const [fx, fy, sc] = VA_SLOTS[it.i];
-      const x = fx * w;
+      const [, fy, sc] = VA_SLOTS[it.i];
+      const x = vaSlotX(VA_SLOTS[it.i], w);
       const y = fy * h;
       const variant = Math.floor(vaHash(it.i, 9) * 4);
       if (litSet.has(it.i)) vaSprite(g, 'house', x, y, sc, { variant, lit: 2 + Math.floor(vaHash(it.i, 4) * 3) });
@@ -425,8 +431,8 @@ function vaLive(ctx, w, h, t, lit, open) {
   const warm = glowSprite('#ffcf7a');
   let smokes = 0;
   for (const i of lit) {
-    const [fx, fy, sc] = VA_SLOTS[i];
-    const x = fx * w;
+    const [, fy, sc] = VA_SLOTS[i];
+    const x = vaSlotX(VA_SLOTS[i], w);
     const y = fy * h;
     const fl = 0.55 + 0.25 * Math.sin(t * (2 + vaHash(i, 5) * 2) + i) + 0.1 * Math.sin(t * 7.3 + i * 2);
     ctx.globalAlpha = fl * 0.5;

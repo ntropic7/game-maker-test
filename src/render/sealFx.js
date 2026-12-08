@@ -2,11 +2,12 @@
 // - 봉인 상자: 주민 객체에 seal(무기 id)·legend(bool)가 붙은 것. 줄에 서면 실에 매달려 둥실 떠서 따라오고(빛이 새는 틈),
 //   떨어지면 땅에 앉아 들썩이며 빛기둥을 세운다(멀리서도 "주워 가라"가 보이게). 전설은 금빛 상자·금 부적·반짝임.
 //   부엉이가 채 가면 발톱에 매단 끈 끝에서 흔들리고(bestiaryFx가 carried로 부른다), 맡기면 등대로 빨려 들며 부적이 흩어진다.
-// - 부엉이 둥지(D6): state.lost 객체 중 nest { t(흐른 초), life } 가 있는 것. 나뭇가지 둥지 위의 상자(또는 웅크린 주민),
-//   남은 시간 고리(끝나 갈수록 붉고 깜빡인다), 화면 밖이면 가장자리 배지(방향 화살 포함).
+// - 부엉이 둥지(D6): state.lost 객체 중 nest { t(내려앉은 판 시각), life } 가 있는 것. 나뭇가지 둥지 위의 상자(또는 웅크린 주민),
+//   남은 시간 고리(끝나 갈수록 붉고 깜빡인다). 화면 밖 둥지 방향은 UI 화살표(남은 초)가 맡는다.
+// - 봉인을 다 찾은 뒤 중간 보스를 쓰러뜨리면(sealCash) 상자 대신 엽전이 솟아 흩어진다.
 // 인터페이스(renderer.js가 부른다): reset · prewarm · handle(event, state) · update(dt, state, busy) · addLights(lighting, state)
 //   · drawLine(v) · drawGround(v) · drawNest(v, state) · drawAbsorb(v, x, y, k) · drawCarried(v, x, y, swing) → true
-//   · drawWorld(state)(조명 위 빛기둥·반짝임) · drawTop(state)(둥지 시간 고리) · drawScreen(state, w, h)(가장자리 배지) · marked(v)(주민 점 표시에서 뺀다)
+//   · drawWorld(state)(조명 위 빛기둥·반짝임) · drawTop(state)(둥지 시간 고리) · drawScreen(state, w, h)(땅에 떨어진 상자의 가장자리 배지) · marked(v)(주민 점 표시에서 뺀다)
 // 성능: 상자·둥지는 처음 한 번 구운 캔버스(색 조합 8가지 + 둥지 2장)를 drawImage. 봉인은 판에 한두 개라 비용이 거의 없다.
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
@@ -44,6 +45,16 @@ function slInk(g, fill, path, line = 1.1) {
   g.lineJoin = 'round';
   g.stroke();
 }
+// 둥지 남은 몫(1 → 0). 코어는 nest.t에 내려앉은 '판 시각'을 적는다(loot.js { t: state.t, life }, 사라짐 = state.t ≥ t + life).
+// 경과 시간으로 읽으면 판 중반엔 늘 0이 되어 고리가 처음부터 붉게 깜빡였다. main.js nestMarks와 같은 읽기(옛 경과값도 받아 준다).
+function slNestLeft(state, nest) {
+  const life = Number(nest.life) || 25;
+  const t0 = Number(nest.t) || 0;
+  const since = state.t - t0;
+  const passed = since >= 0 && since <= life + 1 ? since : t0;
+  return clamp(1 - passed / life, 0, 1);
+}
+
 // 둥지에서 데려올 때 둥지 위에 띄우는 글자(작가 확정본 GROWTH_COPY.nest.rescue). 문장이 없으면 글자 없이 반짝임만.
 function slRescueText(seal) {
   const nest = GROWTH_COPY.nest;
@@ -199,6 +210,23 @@ function slNestSprite(front) {
 }
 
 // 세로 빛기둥(아래가 밝고 위로 사라진다): 한 번 구워 늘려 그린다. 상자 빛기둥과 결은 같고 색만 봉인 쪽(흰 금 · 전설 금)
+// 엽전(놋쇠 동전, 네모 구멍): 봉인을 다 찾은 뒤 중간 보스가 떨구는 엽전 연출에 쓴다(아이콘 icons.js 'coin'과 같은 생김새)
+let slCoinCache = null;
+function slCoinSprite() {
+  if (slCoinCache) return slCoinCache;
+  const { canvas, g } = slCanvas(16, 16, SL_PX);
+  g.translate(8, 8);
+  slInk(g, '#e0a63a', () => g.arc(0, 0, 6.6, 0, TAU), 1.2);
+  g.strokeStyle = '#ffe39a';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.arc(0, 0, 4.6, Math.PI * 1.05, Math.PI * 1.75);
+  g.stroke();
+  slInk(g, '#5a3a1a', () => g.rect(-1.9, -1.9, 3.8, 3.8), 0.8);
+  slCoinCache = canvas;
+  return canvas;
+}
+
 const slPillarCache = [null, null];
 function slPillarSprite(gold) {
   const key = gold ? 1 : 0;
@@ -334,6 +362,22 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         if (!at) return true;
         p.burst(at.x, at.y - 20, n(10), { kind: 'shard', color: '#f2dc8a', speed: 120, life: 1.2, size: 2.6, gravity: 80, spin: 6, drag: 2, additive: false });
         p.burst(at.x, at.y - 20, n(8), { kind: 'smoke', color: 'rgba(50,40,60,0.5)', speed: 50, life: 1, size: 8, endSize: 18, additive: false, gravity: -30 });
+        return true;
+      }
+      case 'sealCash': {
+        // 봉인을 다 찾았다: 상자 대신 엽전이 분수처럼 솟았다 떨어진다(글자는 UI 알림)
+        const x = event.x;
+        const y = event.y;
+        if (x === undefined || !isOnScreen(camera, x, y, 120)) return true;
+        const coin = slCoinSprite();
+        const count = n(12);
+        for (let i = 0; i < count; i++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+          const sp = 220 + Math.random() * 160;
+          p.spawn({ kind: 'image', image: coin, x, y: y - 20, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, size: 7, endSize: 6, life: 0.9 + Math.random() * 0.3, gravity: 620, drag: 0.6, additive: false, delay: i * 0.02 });
+        }
+        p.spawn({ kind: 'ring', x, y: y - 16, size: 10, endSize: 90, life: 0.5, color: '#ffd23f', width: 4 });
+        light(x, y - 20, 170, 0.6, '#ffd23f');
         return true;
       }
       case 'nestDrop': {
@@ -533,9 +577,10 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
       const pulse = 0.75 + 0.25 * Math.sin(clock * 3 + v.id);
       if (!v.nest) {
         // 빛기둥(멀리서도 보인다): 상자와 같은 결, 전설은 굵은 금빛
+        // 기둥 밑동은 뚜껑 위에서 끝낸다(상자 몸까지 덮으면 부적 띠·보석이 하얗게 날아갔다: 진짜 판 사진)
         const w = gold ? 24 : 16;
         ctx.globalAlpha = pulse;
-        ctx.drawImage(slPillarSprite(gold), v.x - w / 2, v.y - 250, w, 236);
+        ctx.drawImage(slPillarSprite(gold), v.x - w / 2, v.y - 262, w, 236);
         // 발밑 맥박 고리("주워 가")
         const ring = (clock * 0.8 + v.id * 0.3) % 1;
         ctx.globalAlpha = (1 - ring) * 0.7;
@@ -545,8 +590,9 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         ctx.ellipse(v.x, v.y, 12 + ring * 22, (12 + ring * 22) * 0.38, 0, 0, TAU);
         ctx.stroke();
       }
-      ctx.globalAlpha = 0.6 * pulse;
-      ctx.drawImage(glowSprite(gold ? '#ffd23f' : '#fff0c0'), v.x - 24, v.y - 40, 48, 48);
+      // 빛 무리는 뚜껑 위로 올려(가운데 y-40) 상자 그림이 보이게 한다
+      ctx.globalAlpha = (v.nest ? 0.5 : 0.42) * pulse;
+      ctx.drawImage(glowSprite(gold ? '#ffd23f' : '#fff0c0'), v.x - 22, v.y - 62, 44, 44);
       sparkle(v, gold ? 4 : 3, 18, gold);
     }
     for (const v of state.line) {
@@ -576,8 +622,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
     for (const v of state.lost) {
       const nest = v.nest;
       if (!nest || !isOnScreen(camera, v.x, v.y, 60)) continue;
-      const life = nest.life || 25;
-      const k = clamp(1 - (nest.t || 0) / life, 0, 1);
+      const k = slNestLeft(state, nest);
       const x = v.x;
       const y = v.y - 8;
       const R = 30;
@@ -597,25 +642,23 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
     }
   }
 
-  // ── 화면 가장자리: 떨어진 봉인 상자(금빛 맥박), 둥지(남은 시간이 적으면 맥박). 위협 표시 다음, 상자 표시보다 먼저 ──
+  // ── 화면 가장자리: 땅에 떨어진 봉인 상자(금빛 맥박). 위협 표시 다음, 상자 표시보다 먼저 ──
+  // 둥지는 여기서 그리지 않는다: UI가 남은 초를 단 화살표(ui.updateNests ← main.js nestMarks)를 같은 가장자리에 띄운다(겹치면 두 개로 보였다)
   function drawScreen(state, w, h) {
     let used = bxEdgeBudget.used;
     const max = bxEdgeBudget.max;
     for (const v of state.lost) {
       if (used >= max) break;
-      if (!v.seal && !v.nest) continue;
+      if (!v.seal || v.nest) continue;
       if (!bxEdgeSpot(camera, w, h, v.x, v.y - 14, spot)) continue;
       const gold = Boolean(v.legend);
-      const kind = v.nest ? (v.seal ? (gold ? 'nestGold' : 'nest') : 'nestPerson') : gold ? 'sealGold' : 'seal';
-      const left = v.nest ? clamp(1 - (v.nest.t || 0) / (v.nest.life || 25), 0, 1) : 1;
-      const ring = v.nest ? (left < 0.3 ? '#ff6a4a' : '#c9a2ff') : gold ? '#ffd23f' : '#ffe6a0';
-      bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, kind, ring, !v.nest || left < 0.4, false, clock);
+      bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, gold ? 'sealGold' : 'seal', gold ? '#ffd23f' : '#ffe6a0', true, false, clock);
       used++;
     }
     bxEdgeBudget.used = used;
   }
 
-  // renderer의 주민 점 표시에서 뺄 것(봉인·둥지는 여기 배지가 가리킨다)
+  // renderer의 주민 점 표시에서 뺄 것(봉인은 여기 배지가, 둥지는 UI 화살표가 가리킨다)
   function marked(v) {
     return Boolean(v.seal || v.nest);
   }

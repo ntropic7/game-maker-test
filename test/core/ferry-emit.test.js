@@ -47,6 +47,7 @@ function playAll(options, { phase2At = null } = {}) {
     stepNight(state, STEP, bot.input(state));
     events.push(...drainEvents(state));
     if (state.player.hearts < 2) state.player.hearts = state.player.maxHearts; // 보스전까지 보장
+    if (state.lighthouse.hp < state.lighthouse.maxHp * 0.5) state.lighthouse.hp = state.lighthouse.maxHp; // v0.21 QA: 3막이 세져 봇 판이 8:00에 등대 꺼짐으로 끝났다 → 등대도 채운다
     if (phase2At !== null && state.boss && state.boss.state !== 'enter' && state.boss.state !== 'dead' && !state.boss.phase2 && state.t >= phase2At) state.boss.hp = state.boss.maxHp * 0.49;
   }
   return { state, events };

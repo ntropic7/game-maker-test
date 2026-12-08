@@ -562,7 +562,8 @@ export function createThreadFx({ ctx, camera, particles }) {
   // ── 인물 아래(땅 위): 실 본체 ──
   // v0.15: 실이 유일한 무기라 어두운 맵·작은 폰 화면에서도 또렷해야 한다. 피오 쪽(새 토막)일수록 굵고 밝다(taper).
   // over=true(조명 위)는 옅은 빛 + 밝은 심만 덮는다(인물 위를 지나도 가볍게).
-  function ribbon(pts, head, near, over, silk = THR_SILK[0]) {
+  // wide = v0.21 빛실 4·5단계 굵기 배율(state.thread.silkWidth: 1.25·1.5, 코어 닿는 폭과 같다)
+  function ribbon(pts, head, near, over, silk = THR_SILK[0], wide = 1) {
     const n = pts.length;
     const bands = Math.min(5, Math.max(1, n - 1));
     const pulse = near > 0.6 ? 1 + 0.25 * Math.sin(clock * 18) : 1;
@@ -570,7 +571,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       const i0 = Math.floor((b * (n - 1)) / bands);
       const i1 = Math.floor(((b + 1) * (n - 1)) / bands);
       const age = 0.3 + 0.7 * ((b + 1) / bands);
-      const taper = (0.7 + 0.5 * ((b + 1) / bands)) * silk.w;
+      const taper = (0.7 + 0.5 * ((b + 1) / bands)) * silk.w * wide;
       const heat = clamp(near * (0.4 + 0.6 * ((b + 1) / bands)), 0, 1);
       const halo = thrMix(silk.deep, THR_GOLD_DEEP, heat);
       const core = thrMix(silk.core, THR_HOT, heat);
@@ -606,7 +607,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ribbon(th.points, state.player, nearK, false, thrSilk(state));
+    ribbon(th.points, state.player, nearK, false, thrSilk(state), th.silkWidth || 1);
     ctx.restore();
   }
 
@@ -623,7 +624,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       const pts = th.points;
       const n = pts.length;
       const silk = thrSilk(state);
-      ribbon(pts, pl, nearK, true, silk);
+      ribbon(pts, pl, nearK, true, silk, th.silkWidth || 1);
       // 흐르는 구슬: 머리 쪽으로 흐르는 반짝임(빛실 단계마다 빛깔이 달라지고, 별 실타래는 별이 흐른다)
       const mintGlow = glowSprite(silk.bead);
       const goldGlow = glowSprite('#ffd45a');
@@ -725,7 +726,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     const poly = ring.poly;
     const field = state.experiment === 'weaver';
     const owned = state.cards && state.cards.owned;
-    const level = field ? Math.min(3, Math.max(1, (owned && owned.blaze) || 1)) : 1;
+    const level = field ? Math.min(5, Math.max(1, (owned && owned.blaze) || 1)) : 1;
     const sea = field && Boolean(state.cards && state.cards.evolved && state.cards.evolved.blaze);
     ctx.beginPath();
     thrPoly(ctx, poly);
@@ -822,7 +823,7 @@ export function createThreadFx({ ctx, camera, particles }) {
   // 얼음 결정이 반짝인다. 주황 불 채움과 바깥 불 테는 그대로라 "불 + 얼음"이 함께 읽힌다.
   // v0.19 단계(ring.ice): 2 = 띠가 굵고 차가운 안개, 3 = 더 굵고 결정이 크다. 눈보라(진화) = 흰 띠 + 안에서 두 겹으로 도는 눈송이.
   function drawFrost(ring, poly, k, state) {
-    const level = Math.min(3, Math.max(1, ring.ice || 1));
+    const level = Math.min(5, Math.max(1, ring.ice || 1));
     const storm = Boolean(state && state.cards && state.cards.evolved && state.cards.evolved.iceField);
     ctx.globalCompositeOperation = 'source-over';
     ctx.beginPath();
@@ -882,7 +883,7 @@ export function createThreadFx({ ctx, camera, particles }) {
   // v0.18 번개 장판: 테두리를 따라 전기가 흐른다(움직이는 점선 하늘빛 + 푸른 번짐) + 둘레에서 지직이는 작은 전기.
   // v0.19 단계(ring.zap): 2 = 더 빨리 흐르고 지직임 셋, 3 = 안쪽에 둘째 전기 고리 + 지직임 넷. 천둥 장판(진화) = 금빛 전기 + 보랏빛 번짐.
   function drawCharge(ring, poly, k, state) {
-    const level = Math.min(3, Math.max(1, ring.zap || 1));
+    const level = Math.min(5, Math.max(1, ring.zap || 1));
     const thunder = Boolean(state && state.cards && state.cards.evolved && state.cards.evolved.zapField);
     ctx.save();
     ctx.setLineDash(THR_ZAP_DASH);

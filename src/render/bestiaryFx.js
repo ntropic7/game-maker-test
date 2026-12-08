@@ -1105,37 +1105,10 @@ function bxIconCanvas(kind) {
     bxInk(g, '#2a2236', () => g.ellipse(0, 3.4, 4.4, 3.4, 0, 0, TAU), 1);
     bxOval(g, -1.5, 3, 0.9, 0.9, '#ff3a5a');
     bxOval(g, 1.5, 3, 0.9, 0.9, '#ff3a5a');
-  } else if (kind === 'seal' || kind === 'sealGold' || kind === 'nest' || kind === 'nestGold' || kind === 'nestPerson') {
-    // v0.21 봉인 상자(부적 띠를 두른 작은 상자, 전설은 금빛). nest = 부엉이 둥지(나뭇가지 그릇) 위의 상자, nestPerson = 둥지 위의 주민
-    const gold = kind === 'sealGold' || kind === 'nestGold';
-    const nest = kind === 'nest' || kind === 'nestGold' || kind === 'nestPerson';
-    const oy = nest ? -2.6 : 0;
-    if (nest) {
-      bxInk(g, '#7a5a36', () => { g.moveTo(-10, 2); g.quadraticCurveTo(0, 12, 10, 2); g.quadraticCurveTo(0, 6.4, -10, 2); g.closePath(); }, 1);
-      g.strokeStyle = '#c8a070';
-      g.lineWidth = 0.8;
-      g.beginPath();
-      g.moveTo(-9, 3.2); g.lineTo(-3, 7.4);
-      g.moveTo(9, 3.2); g.lineTo(3, 7.4);
-      g.moveTo(-6, 6); g.lineTo(6, 5.6);
-      g.stroke();
-    }
-    if (kind === 'nestPerson') {
-      // 둥지에 웅크린 주민(노란 외투, 둥근 머리, 흔드는 팔)
-      bxInk(g, '#e2b25a', () => { g.moveTo(-5, 3); g.quadraticCurveTo(-5, -4, 0, -4.4); g.quadraticCurveTo(5, -4, 5, 3); g.closePath(); }, 1);
-      bxInk(g, '#f6cba3', () => g.arc(0, -7.4, 3.6, 0, TAU), 1);
-      g.strokeStyle = BX_INK;
-      g.lineWidth = 2.2;
-      g.beginPath();
-      g.moveTo(3.6, -2.6);
-      g.lineTo(7.6, -8.4);
-      g.stroke();
-      g.strokeStyle = '#e2b25a';
-      g.lineWidth = 1.2;
-      g.stroke();
-      BX_ICON[kind] = canvas;
-      return canvas;
-    }
+  } else if (kind === 'seal' || kind === 'sealGold') {
+    // v0.21 봉인 상자(부적 띠를 두른 작은 상자, 전설은 금빛). 둥지 방향은 UI 화살표(남은 초)가 맡아 여기 없다
+    const gold = kind === 'sealGold';
+    const oy = 0;
     bxInk(g, gold ? '#e8b830' : '#8a6a4a', () => g.roundRect(-6.4, -6 + oy, 12.8, 10, 1.6), 1.1);
     bxInk(g, gold ? '#ffe27a' : '#a8845a', () => g.roundRect(-7.2, -8.4 + oy, 14.4, 3.4, 1.2), 1);
     // 부적 띠(엇갈린 두 장)

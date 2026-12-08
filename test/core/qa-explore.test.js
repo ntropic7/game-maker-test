@@ -24,7 +24,8 @@ function playUntil(state, bot, done, maxSeconds = 600, onStep = null) {
 }
 
 // 준비 단계에서 원하는 상태(보스 등장·격파)까지 확실히 가도록 하트를 채워 주는 봇. 난이도 조정과 무관하게 재현된다.
-const sturdy = bot => ({ input: s => { s.player.hearts = s.player.maxHearts; return bot.input(s); }, pickCard: s => bot.pickCard(s) });
+// v0.21 QA: 3막이 세져(체력 곡선) 소심한 봇 판은 8:38에 등대 꺼짐으로 끝났다 → 등대 불빛도 채운다
+const sturdy = bot => ({ input: s => { s.player.hearts = s.player.maxHearts; s.lighthouse.hp = s.lighthouse.maxHp; return bot.input(s); }, pickCard: s => bot.pickCard(s) });
 
 const finite = item => Number.isFinite(item.x) && Number.isFinite(item.y);
 

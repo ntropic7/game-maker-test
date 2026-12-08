@@ -41,6 +41,8 @@ const NB_QUEEN_LANE = 20; // 실 당기기 예고 띠 반폭(사건 width가 오
 const NB_QUEEN_FAN_N = 5;
 const NB_QUEEN_FAN_R = 220; // 부채 덩이가 떨어지는 거리(코어 값이 없을 때)
 const NB_QUEEN_FAN_GAP = 0.25; // 부채 덩이 사이 각(다섯 개면 부채 전체 1.0라디안)
+const NB_DUST_MAX = 3; // 한 프레임에 뿌리는 멧돼지 돌진 먼지 최대 수
+const NB_TELE_REACH = 460; // 화면 밖 적의 예고를 그릴 거리(월드 단위, 화면 가장자리에서): 왕거미 실 사거리 430 · 멧돼지 돌진 띠 384보다 길게
 const NB_GLOB_FLIGHT = 0.55; // 거미줄 덩이가 날아가는 시간(처음 한 번은 이 값, 그다음은 사건 사이를 재서 맞춘다)
 const NB_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true };
 const NB_DASH = [8, 7];
@@ -92,17 +94,25 @@ function nbCrescent(g, x, y, r, fill) {
 function nbSheet(w, h, foot, poses, draw, scale = 1) {
   return { w: w * scale, h: h * scale, foot: foot * scale, poses, draw, scale, frames: [], whites: [] };
 }
-function nbBake(sheet, pose, f, white) {
+function nbBake(sheet, pose, f) {
   const { canvas, g } = nbCanvas(sheet.w, sheet.h, NB_PX);
   g.translate(sheet.w / 2, sheet.foot);
   if (sheet.scale !== 1) g.scale(sheet.scale, sheet.scale);
   sheet.draw(g, pose, f);
-  if (white) {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = '#fff8ec';
-    g.fillRect(0, 0, canvas.width, canvas.height);
-  }
+  return canvas;
+}
+// 피격 흰 실루엣: 구운 그림을 한 번 찍고 흰색으로 덮는다(몸을 다시 그리지 않는다).
+// 멧돼지 떼가 한꺼번에 맞는 3막에서 흰 그림을 처음 구울 때마다 벡터 몸 전체를 다시 그려 프레임이 튀었다(진짜 판 측정 p90)
+function nbBakeWhite(sheet, pose, f) {
+  const base = nbFrame(sheet, pose, f, false);
+  const canvas = document.createElement('canvas');
+  canvas.width = base.width;
+  canvas.height = base.height;
+  const g = canvas.getContext('2d');
+  g.drawImage(base, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#fff8ec';
+  g.fillRect(0, 0, canvas.width, canvas.height);
   return canvas;
 }
 function nbFrame(sheet, pose, f, white) {
@@ -110,7 +120,7 @@ function nbFrame(sheet, pose, f, white) {
   const list = white ? sheet.whites : sheet.frames;
   let c = list[i];
   if (!c) {
-    c = nbBake(sheet, pose, f, white);
+    c = white ? nbBakeWhite(sheet, pose, f) : nbBake(sheet, pose, f);
     list[i] = c;
   }
   return c;
@@ -802,6 +812,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
   // 이번 프레임에 그린 적(조명 위 레이어에서 눈·예고·왕관을 같은 자리에 그린다)
   const recs = [];
   let recN = 0;
+  // 그린 적 표(예고 패스가 '화면 밖이라 안 그린 적'을 가려낸다). 프레임마다 비운다
+  const drawn = new Set();
+  // 화면 밖 적의 예고용 임시 기록(그린 적 기록과 같은 모양)
+  const scratch = { e: null, kind: '', pose: 0, f: 0, dir: 1, s: 1, k: 0, alt: 0, ox: 0 };
   // 적마다 렌더 쪽 시각 상태(상태는 건드리지 않는다)
   const vis = new WeakMap();
   // 날아가는 거미줄 덩이(사건 spiderSpit → webLand). 고정 슬롯 재사용.
@@ -815,6 +829,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
 
   function reset() {
     recN = 0;
+    drawn.clear();
     for (const g of globs) g.on = false;
     for (const f of flashes) f.on = false;
     flight = NB_GLOB_FLIGHT;
@@ -837,10 +852,13 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
       nbWebSprite(1);
       nbGlobSprite();
       for (const key in NB_EYE) nbEyeSprite(NB_EYE[key], false, deep);
-      nbQueenPart('belly', 0, false);
-      nbQueenPart('belly', 1, false);
-      nbQueenPart('head', 0, false);
-      nbQueenPart('head', 1, false);
+      // 왕거미 몸 조각(맞은 흰 조각까지: 네 장뿐이라 미리 굽는다, 첫 피격에 굽느라 멈칫하지 않게)
+      for (const white of [false, true]) {
+        nbQueenPart('belly', 0, white);
+        nbQueenPart('belly', 1, white);
+        nbQueenPart('head', 0, white);
+        nbQueenPart('head', 1, white);
+      }
       nbQueenEyes(deep);
       for (const color of ['#cfd8ff', '#8ad8c4', '#6ab8a8', '#ff5a3a', '#ff6a4a', '#fff4d0', '#ffe85a', '#e8ecff', '#b8a8ff', '#ff3a5a', '#d8c0a0', '#e8fff4', '#b48aff', '#e8e0ff', '#c8b8ff', '#ffc94a']) glowSprite(color);
       glowSprite('#9a7ac8', 128);
@@ -943,6 +961,13 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
         p.burst(event.x, event.y - 2, n(5), { kind: 'smoke', color: 'rgba(90,70,50,0.45)', speed: 50, life: 0.5, size: 5, endSize: 10, additive: false, gravity: -20 });
         return true;
       case 'boarCharge':
+        return true;
+      case 'boarHerd':
+        // 멧돼지 떼가 들이닥친다: 그 자리에 흙먼지 구름(첫 떼는 땅울림까지). 화면 밖이면 먼지는 아끼고 땅울림만.
+        if (event.x !== undefined && isOnScreen(camera, event.x, event.y, 80)) {
+          p.burst(event.x, event.y - 6, n(14), { kind: 'smoke', color: 'rgba(96,76,56,0.5)', speed: 120, life: 0.9, size: 10, endSize: 24, additive: false, gravity: -20 });
+        }
+        if (event.first) addTrauma(camera, 0.2);
         return true;
       case 'eliteSpawn':
         // 큰 멧돼지 그림을 미리 굽기 대기열에 넣는다(금빛 고리 연출은 bestiaryFx가 이어서 한다)
@@ -1110,6 +1135,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     clock += dt;
     busy = busyNow;
     recN = 0;
+    drawn.clear();
     killsThisFrame = 0;
     lastState = state;
     deepNow = isDeep(state);
@@ -1122,6 +1148,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     for (const f of flashes) if (f.on && (f.t += dt) >= f.dur) f.on = false;
     if (!state) return;
     const rate = 1 - busy * 0.6;
+    let dust = 0; // 이번 프레임 돌진 먼지 수(떼가 한꺼번에 돌진해도 먼지 입자가 쌓이지 않게)
     for (const e of state.enemies) {
       if (e.dead || !NB_KINDS[e.kind]) continue;
       if (e.kind === 'queenSpider') {
@@ -1130,7 +1157,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
       }
       if (e.kind === 'boar') {
         const ph = e.phase;
-        if (ph === 'charge' && Math.random() < dt * 26 * rate && isOnScreen(camera, e.x, e.y, 60)) {
+        if (ph === 'charge' && dust < NB_DUST_MAX && Math.random() < dt * 26 * rate && isOnScreen(camera, e.x, e.y, 60)) {
+          dust++;
           // 돌진 먼지: 뒤꿈치에서 흙먼지가 뒤로 흩날린다
           const a = typeof e.angle === 'number' ? e.angle : e.facing < 0 ? Math.PI : 0;
           const c = Math.cos(a);
@@ -1284,7 +1312,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
         // 겨누는 멧돼지는 몸이 드러나게(구멍만, 저해상도)
         lighting.add(e.x, e.y - 18 * r.s, 44 * r.s, 0.55);
       } else if (r.kind === 'queen') {
-        lighting.add(e.x, e.y - 40 * r.s, 130 * r.s, 0.7, queenPhase2(e, state) ? '#ff5a3a' : '#b8a8ff', 0.16);
+        // 몸이 보이게 어둠만 걷고, 색 빛은 옅게(진하면 배가 연보라로 바래 2단계 붉은 배가 안 읽혔다)
+        lighting.add(e.x, e.y - 40 * r.s, 130 * r.s, 0.7, queenPhase2(e, state) ? '#ff5a3a' : '#b8a8ff', 0.07);
       } else if (e.elite) lighting.add(e.x, e.y - 20 * r.s, 60 + 30 * r.s, 0.6);
     }
     for (const f of flashes) {
@@ -1311,6 +1340,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     r.alt = alt;
     r.ox = 0;
     recN++;
+    drawn.add(e);
     return r;
   }
 
@@ -1475,14 +1505,16 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     const bx = x;
     const bellyY = y + (-52 - lift + crouch) * s;
     const headY = y + (-30 + lunge + crouch * 0.8) * s;
-    const white = hitWhite(e);
+    // 맞은 흰빛은 옅게(최대 0.3, 맞은 느낌은 몸 움찔 hk가 맡는다): 피오의 연사에 계속 맞으면 몸이 늘 하얗게 떠서
+    // 2단계(붉은 배)와 예고 자세가 안 읽혔다(진짜 판 사진: 상한 0.55에서도 연보라로 떴다)
+    const white = Math.min(0.3, hitWhite(e) * 0.4);
     // 배
     const belly = nbQueenPart('belly', hot ? 1 : 0, false);
     const bw = 70 * s * (1 + breathe + hk * 0.05 + (st === 'summon' ? 0.05 + 0.03 * Math.sin(clock * 9) : 0));
     const bh = 60 * s * (1 - breathe * 0.6 - hk * 0.04);
     ctx.drawImage(belly, bx - bw / 2, bellyY - bh / 2, bw, bh);
     if (white > 0) {
-      ctx.globalAlpha = white * 0.85;
+      ctx.globalAlpha = white;
       ctx.drawImage(nbQueenPart('belly', hot ? 1 : 0, true), bx - bw / 2, bellyY - bh / 2, bw, bh);
       ctx.globalAlpha = 1;
     }
@@ -1495,7 +1527,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     const hh = 50 * s;
     ctx.drawImage(head, bx - hw / 2, headY - 18 * s, hw, hh);
     if (white > 0) {
-      ctx.globalAlpha = white * 0.85;
+      ctx.globalAlpha = white;
       ctx.drawImage(nbQueenPart('head', open, true), bx - hw / 2, headY - 18 * s, hw, hh);
       ctx.globalAlpha = 1;
     }
@@ -1746,6 +1778,9 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.25 + 0.35 * k;
       ctx.drawImage(glowSprite('#9a7ac8'), gx - 20, gy - 30, 40, 40);
+      // 흰 심지 불씨가 먼저 켜진다(어두운 몸은 어둠에 묻혀 안 보였다: 도깨비불의 표식인 흰 심지로 "여기 나타난다"를 읽힌다)
+      ctx.globalAlpha = 0.3 + 0.6 * k;
+      ctx.drawImage(glowSprite('#e8fff4'), gx - 7, gy - 33 * s - 7, 14, 14);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -1820,15 +1855,55 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
   // ── 예고(맨 위 월드 레이어, 피오 반투명 실루엣보다 먼저) ──
   function drawTele(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
-    for (let i = 0; i < recN; i++) {
-      const r = recs[i];
-      const e = r.e;
-      if (r.kind === 'spider' && r.pose === 1) teleSpit(e, r, blinkOn);
-      else if (r.kind === 'wisp' && e.phase === 'fuse') teleFuse(e, r, blinkOn);
-      else if (r.kind === 'wisp' && e.phase === 'blinkAim') teleBlink(e, r);
-      else if (r.kind === 'boar' && r.pose === 1) teleBoar(e, r, blinkOn);
-      else if (r.kind === 'queen') teleQueen(e, state, blinkOn);
+    for (let i = 0; i < recN; i++) teleOne(recs[i], state, blinkOn);
+    // 몸이 화면 밖이라 안 그린 적도 예고는 그린다(왕거미 부채 과녁·실 띠, 멧돼지 돌진 띠, 거미줄 과녁이 화면 안으로 들어온다).
+    // 기존 문법(renderer의 깨물이 노림선·장판)도 적이 보이는지와 상관없이 그린다. 예고가 닿을 수 있는 거리 안만 본다.
+    for (const e of state.enemies) {
+      if (e.dead || drawn.has(e) || !NB_KINDS[e.kind] || !teleBusy(e)) continue;
+      if (!isOnScreen(camera, e.x, e.y, NB_TELE_REACH)) continue;
+      teleOne(teleScratch(e), state, blinkOn);
     }
+  }
+  function teleOne(r, state, blinkOn) {
+    const e = r.e;
+    if (r.kind === 'spider' && r.pose === 1) teleSpit(e, r, blinkOn);
+    else if (r.kind === 'wisp' && e.phase === 'fuse') teleFuse(e, r, blinkOn);
+    else if (r.kind === 'wisp' && e.phase === 'blinkAim') teleBlink(e, r);
+    else if (r.kind === 'boar' && r.pose === 1) teleBoar(e, r, blinkOn);
+    else if (r.kind === 'queen') teleQueen(e, state, blinkOn);
+  }
+  function teleBusy(e) {
+    const ph = e.phase;
+    if (e.kind === 'spider') return ph === 'aim';
+    if (e.kind === 'wisp') return ph === 'fuse' || ph === 'blinkAim';
+    if (e.kind === 'boar') return ph === 'aim';
+    return e.kind === 'queenSpider';
+  }
+  // drawEnemy가 채우는 값과 같은 셈(진행 k·몸 배율). 화면 밖이라 떨림(ox)은 없다
+  function teleScratch(e) {
+    const r = scratch;
+    r.e = e;
+    r.ox = 0;
+    r.f = 0;
+    r.dir = 1;
+    r.alt = 0;
+    r.pose = 0;
+    r.k = 0;
+    r.s = bodyScale(e) * (e.elite ? NB_ELITE : 1);
+    if (e.kind === 'spider') {
+      r.kind = 'spider';
+      r.pose = 1;
+      r.k = phaseK(e, NB_SPIT_AIM);
+    } else if (e.kind === 'wisp') {
+      r.kind = 'wisp';
+      r.alt = NB_WISP_ALT;
+      r.k = e.phase === 'blinkAim' ? phaseK(e, NB_WISP_BLINK) : phaseK(e, e.fuse || NB_WISP_FUSE);
+    } else if (e.kind === 'boar') {
+      r.kind = 'boar';
+      r.pose = 1;
+      r.k = phaseK(e, NB_BOAR_AIM);
+    } else r.kind = 'queen';
+    return r;
   }
 
   // 은빛 거미줄 과녁: 채움이 차오르고 그물 무늬가 짙어진다(빨강이 아니다: 다치지 않고 느려지는 자리)
@@ -1937,13 +2012,17 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
   function teleBlink(e, r) {
     if (e.tx === undefined) return;
     const R = e.ringR || NB_WISP_RING;
+    // 도착할 자리(곧 심지 고리가 될 자리): 어두운 밑줄을 먼저 깔아 피오의 금빛 등불·탄 위에서도 점선이 묻히지 않게 한다(진짜 판 사진)
     ctx.setLineDash(NB_DASH);
     ctx.lineDashOffset = clock * 20;
-    ctx.globalAlpha = 0.2 + 0.35 * r.k;
+    ctx.globalAlpha = 0.35 + 0.4 * r.k;
     ctx.beginPath();
     ctx.arc(e.tx, e.ty, R, 0, TAU);
+    ctx.strokeStyle = 'rgba(30,6,6,0.6)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
     ctx.strokeStyle = '#ff8a7a';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
     ctx.setLineDash(NB_NO_DASH);
     ctx.globalAlpha = 1;
@@ -1970,15 +2049,15 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     ctx.lineWidth = 2.6;
     ctx.strokeRect(0, -half, length, half * 2);
     ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.85)';
+    ctx.beginPath();
     for (let i = 1; i <= 3; i++) {
       const ax = length * (i / 4);
-      ctx.beginPath();
       ctx.moveTo(ax + 10, 0);
       ctx.lineTo(ax - 4, -10);
       ctx.lineTo(ax - 4, 10);
       ctx.closePath();
-      ctx.fill();
     }
+    ctx.fill();
     ctx.restore();
   }
 
@@ -2203,21 +2282,38 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
 
   // 피오가 예고(심지 고리·돌진 띠·실 당기기 띠) 안에 있나: renderer가 피오를 맨 위에 한 번 더 그린다
   function hidesPlayer(state) {
+    // 피오가 예고 띠·고리 안이면 맨 위에 실루엣을 한 번 더 그린다. 몸이 화면 밖인 적의 예고도 화면 안으로 들어오므로 적 목록 전체를 본다
     const pl = state.player;
-    for (let i = 0; i < recN; i++) {
-      const r = recs[i];
-      const e = r.e;
-      if (r.kind === 'wisp' && e.phase === 'fuse') {
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      const kind = e.kind;
+      if (kind === 'wisp') {
+        if (e.phase !== 'fuse') continue;
         const R = (e.ringR || NB_WISP_RING) + 8;
         if ((pl.x - e.x) ** 2 + (pl.y - e.y) ** 2 < R * R) return true;
-      } else if (r.kind === 'boar' && r.pose === 1) {
+      } else if (kind === 'boar') {
+        if (e.phase !== 'aim') continue;
         const a = typeof e.angle === 'number' ? e.angle : 0;
         const dx = pl.x - e.x;
         const dy = pl.y - (e.y - 8);
         const along = dx * Math.cos(a) + dy * Math.sin(a);
         const side = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
         if (along > 0 && along < NB_BOAR_RUN + 20 && side < (e.radius || 18) + 10) return true;
-      } else if (r.kind === 'queen' && Math.abs(pl.x - e.x) < 70 * r.s && pl.y < e.y + 10 && e.y - pl.y < 100 * r.s) return true;
+      } else if (kind === 'queenSpider') {
+        const s = queenScale(e);
+        if (Math.abs(pl.x - e.x) < 70 * s && pl.y < e.y + 10 && e.y - pl.y < 100 * s) return true;
+        if (queenState(e, state) === 'pullAim' && typeof e.tx === 'number' && typeof e.ty === 'number') {
+          // 실 당기기 예고 띠(teleQueen과 같은 자리: 머리가슴에서 과녁까지)
+          const hy = e.y - 22 * s;
+          const a = Math.atan2(e.ty - e.y, e.tx - e.x);
+          const reach = Math.max(60, Math.hypot(e.tx - e.x, e.ty - e.y));
+          const dx = pl.x - e.x;
+          const dy = pl.y - hy;
+          const along = dx * Math.cos(a) + dy * Math.sin(a);
+          const side = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+          if (along > 0 && along < reach && side < queenPullW + 8) return true;
+        }
+      }
     }
     return false;
   }

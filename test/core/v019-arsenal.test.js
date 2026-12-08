@@ -842,7 +842,7 @@ test('허수아비: 멈춰 세운다(scarecrowPlaced) · 체력 60 · 도발 150
   assert.equal(tauntAt(state, crow.x, crow.y), null);
 });
 
-test('허수아비 체력: 닿은 적(몸 14 + 적 반지름 안)마다 초당 10씩 깎여 일찍 부서져 터진다(나방 둘 → 60 체력이 3초) · 2단계 180·90·10초·터짐 40 · 3단계 최대 2개·210·120·12초·반지름 80·50, tauntAt은 가까운 쪽', () => {
+test('허수아비 체력: 닿은 적(몸 14 + 적 반지름 안)마다 초당 10씩 깎여 일찍 부서져 터진다(v0.21 QA 체력 300: 나방 10마리면 3초) · 2단계 반경·체력·수명 표 · 3단계 최대 2개·반지름, tauntAt은 가까운 쪽', () => {
   const spec = BUILDER.scarecrow;
   const state = dodamWith({ scarecrow: 1 });
   placePlayer(state, 500, 1100);
@@ -850,15 +850,16 @@ test('허수아비 체력: 닿은 적(몸 14 + 적 반지름 안)마다 초당 1
   state.builds.cds.scarecrow = 1e9;
   const crow = state.builds.scarecrows[0];
   placePlayer(state, 500, 1360);
-  const a = spawnEnemy(state, 'moth', crow.x + 20, crow.y, { ...SOLID });
-  const b = spawnEnemy(state, 'moth', crow.x - 20, crow.y, { ...SOLID });
+  // 약 3초에 부서질 만큼 둘레에 나방을 둔다(체력 ÷ (초당 깎기 × 3))
+  const N = Math.ceil(spec.hp[0] / (spec.drain * 3));
+  const moths = Array.from({ length: N }, (_, i) => spawnEnemy(state, 'moth', crow.x + Math.cos((i / N) * 2 * Math.PI) * 20, crow.y + Math.sin((i / N) * 2 * Math.PI) * 20, { ...SOLID }));
   const t0 = state.t;
   tick(state, 1);
-  assert.equal(crow.touching, 2);
-  assert.ok(near(crow.hp, spec.hp[0] - spec.drain * 2 * 1, spec.drain * 2 * 2 * STEP), `체력 ${crow.hp}`);
+  assert.equal(crow.touching, N);
+  assert.ok(near(crow.hp, spec.hp[0] - spec.drain * N * 1, spec.drain * N * 2 * STEP), `체력 ${crow.hp}`);
   const burst = untilEvent(state, 'scarecrowBurst', 4);
-  assert.ok(near(burst.t - t0, spec.hp[0] / (spec.drain * 2), 3 * STEP), `${(burst.t - t0).toFixed(3)}초 만에 부서짐`);
-  assert.deepEqual([lost(a), lost(b)], [spec.burstDamage[0], spec.burstDamage[0]]);
+  assert.ok(near(burst.t - t0, spec.hp[0] / (spec.drain * N), 3 * STEP), `${(burst.t - t0).toFixed(3)}초 만에 부서짐`);
+  assert.deepEqual(moths.map(lost), moths.map(() => spec.burstDamage[0]));
   // 2단계
   const two = dodamWith({ scarecrow: 2 });
   placePlayer(two, 500, 1100);

@@ -681,7 +681,7 @@ test('불씨 지뢰: 0.5초 뒤 무장(그 전엔 밟아도 안 터짐) · 적�
   assert.ok(singed.dead && weakFire.state.stats.byCause.fire === 1, '불 처치는 fire');
 });
 
-test('화염 토템: 세운 뒤 0.4초에 첫 불 고리 → 1.1초마다 · 반경 80 안 18 피해(2단계 100) · 수명 12초 · 3단계는 맞은 적이 1초 동안 ×0.5로 느려진다', () => {
+test('화염 토템: 세운 뒤 0.4초에 첫 불 고리 → 1.1초마다 · 반경 80 안 BUILDER.totem.damage 피해(2단계 100) · 수명 BUILDER.totem.life초(v0.21 QA 15) · 3단계는 맞은 적이 1초 동안 ×0.5로 느려진다', () => {
   const spec = BUILDER.totem;
   const setup = level => {
     const state = quiet('dodam');
@@ -699,7 +699,7 @@ test('화염 토템: 세운 뒤 0.4초에 첫 불 고리 → 1.1초마다 · 반
   for (const level of [1, 2]) {
     const L = level - 1;
     const { state, totem, placedAt } = setup(level);
-    assert.ok(near(totem.until - placedAt, spec.life, 1e-9), '수명 12초');
+    assert.ok(near(totem.until - placedAt, spec.life, 1e-9), `수명 ${spec.life}초`);
     const inside = spawnEnemy(state, 'moth', totem.x + 70, totem.y, { ...SOLID });
     const mid = spawnEnemy(state, 'moth', totem.x - 92, totem.y, { ...SOLID }); // 1단계 80+5.5 밖, 2단계 100+5.5 안
     const outside = spawnEnemy(state, 'moth', totem.x, totem.y - 112, { ...SOLID });
@@ -713,8 +713,8 @@ test('화염 토템: 세운 뒤 0.4초에 첫 불 고리 → 1.1초마다 · 반
     assert.equal(lost(mid), level === 1 ? 0 : spec.damage * pulses.length, `${level}단계 92 거리`);
     assert.equal(outside.hp, HP);
     assert.equal(inside.emberUntil, undefined, '1·2단계는 느리게 하지 않는다');
-    const expire = untilEvent(state, 'buildGone', 12);
-    assert.ok(expire && expire.kind === 'totem' && near(expire.t, totem.until, 2 * STEP), '12초 뒤 사라진다');
+    const expire = untilEvent(state, 'buildGone', spec.life);
+    assert.ok(expire && expire.kind === 'totem' && near(expire.t, totem.until, 2 * STEP), `${spec.life}초 뒤 사라진다`);
   }
   // 3단계 느려짐: 같은 자리에서 다가오는 나방의 0.5초 이동 거리가 2단계의 절반
   const slowWalk = level => {
