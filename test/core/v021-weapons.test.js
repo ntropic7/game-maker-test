@@ -12,10 +12,11 @@ import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { chestRewards } from '../../src/core/lighthouse.js';
 import { threadLife } from '../../src/core/thread.js';
 import { updateMilkyway, triggerMoonHalo, updateMoonHalo, updateFireTower } from '../../src/core/legend.js';
-import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, WEAPON_EVOLVE, WEAPON_KILL_CAUSES, LEGEND, PLAYER, THREAD, WEAVER } from '../../src/core/config.js';
+import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, WEAPON_EVOLVE, WEAPON_KILL_CAUSES, LEGEND, PLAYER, THREAD, WEAVER, ECONOMY } from '../../src/core/config.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTIONS, LEGEND_CARD_WEIGHT, WEAPON_SLOTS, readyEvolutions, itemCardWeight, legendOpen, metaMult, metaAdd, charWeapons, itemFor, itemChar } from '../../src/core/items.js';
 import { quietNight, placePlayer, FROZEN, first, all, untilCards } from './helpers12.js';
 import { tick, walkPath } from './helpers13.js';
+import { hurtPlayer } from '../../src/core/player.js';
 
 const HP = 99999;
 const SOLID = Object.freeze({ ...FROZEN, hp: HP, maxHp: HP });
@@ -141,9 +142,9 @@ test('5단계 표: 기존 무기 12개는 최대 5단계(시작 단계 그대로
   assert.ok(BUILDER.turret.shots[4] === 3 && BUILDER.totem.max[4] > BUILDER.totem.max[2] && BUILDER.scarecrow.max[4] === 3);
 });
 
-test('빛탄 4·5단계: 4단계 7갈래(한 발 ×0.7), 5단계 굵은 빛탄 7갈래(반지름 7, 한 발 ×0.9). 1단계는 한 줄기 그대로(v0.21 QA 빛탄 피해 7)', () => {
+test('빛탄 4·5단계: 4단계 7갈래(한 발 ×0.7), 5단계 굵은 빛탄 7갈래(반지름 7, 한 발 ×0.9). 1단계는 한 줄기 그대로(v0.21 3차 빛탄 피해 6.3)', () => {
   const spec = PIO_WEAPONS.split;
-  for (const [level, count, damage, r] of [[1, 1, 7, 5], [3, 5, 4.9, 5], [4, 7, 4.9, 5], [5, 7, 6.3, 7]]) {
+  for (const [level, count, damage, r] of [[1, 1, 6.3, 5], [3, 5, 4.41, 5], [4, 7, 4.41, 5], [5, 7, 5.67, 7]]) {
     const state = quiet('pio');
     state.cards.owned.split = level;
     placePlayer(state, 500, 1100);
@@ -875,3 +876,195 @@ test('성능: 적 200마리에서 전설 셋의 갱신 함수가 프레임당 0.
   const tower = best(() => updateFireTower(dodam, STEP, 0)); // 1.2초마다 쏘고 탄이 날아 터진다(120틱 = 2초 묶음)
   for (const [name, ms] of [['은하수', milky], ['달무리', halo], ['불꽃 요새', tower]]) assert.ok(ms < 0.5, `${name} ${ms.toFixed(4)}ms/프레임`);
 });
+
+// ───────────────────────── v0.21 3차(Core-W): 봉인을 풀면 약해지던 도담 · 피오 손맛 · 요새 자리 ─────────────────────────
+
+// 레벨 n 창 하나를 연다(밀린 창 없이)
+function openWindowAt(state, level) {
+  state.level = level;
+  state.cards.pendingLevels = 1;
+  untilCards(state);
+  const offer = state.cards.offer || [];
+  state.cards.offer = null;
+  state.cards.pendingLevels = 0;
+  state.phase = 'playing';
+  state.timeScale = 1;
+  return offer;
+}
+
+test('새 무기 보장(레벨 2·3·4 창 한 장)은 무기를 freshWeaponOwnedMax(3)개 미만 가졌을 때만이다. 모든 캐릭터 같은 규칙', () => {
+  assert.equal(ECONOMY.offer.freshWeaponOwnedMax, 3);
+  let twoAlways = 0;
+  let threeMissing = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    // 무기 둘(빛탄·반딧불): 레벨 3 창에 아직 없는 무기(회전 등불·별똥별)가 꼭 한 장
+    const two = withMeta(quiet('pio', seed));
+    Object.assign(two.cards.owned, { split: 1, firefly: 1 });
+    if (openWindowAt(two, 3).some(card => card.cat === 'weapon' && card.isNew)) twoAlways++;
+    // 무기 셋(+ 회전 등불): 레벨 4 창에도 별똥별이 늘 나오지는 않는다(보장이 없다)
+    const three = withMeta(quiet('pio', seed));
+    Object.assign(three.cards.owned, { split: 1, firefly: 1, orbit: 1 });
+    if (!openWindowAt(three, 4).some(card => card.id === 'meteor')) threeMissing++;
+  }
+  assert.equal(twoAlways, 30, '셋 미만이면 늘 새 무기');
+  assert.ok(threeMissing >= 10, `셋이면 보장 없음(30창 중 별똥별 없는 창 ${threeMissing})`);
+  // 도담도 같다: 포탑·지뢰·토템을 가지면 레벨 4 창에 허수아비 보장이 없다
+  let dodamMissing = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const state = withMeta(quiet('dodam', seed));
+    Object.assign(state.cards.owned, { turret: 1, mine: 1, totem: 1 });
+    if (!openWindowAt(state, 4).some(card => card.id === 'scarecrow')) dodamMissing++;
+  }
+  assert.ok(dodamMissing >= 5, `도담 셋: 허수아비 없는 창 ${dodamMissing}/20`);
+});
+
+test('토템 불씨: 토템 불 고리 반경 안 포탑은 쏘는 간격 × turretBoost, 밖 포탑은 그대로 · 포탑 boosted 표시(아트)', () => {
+  const boost = BUILDER.totem.turretBoost;
+  assert.ok(boost > 0 && boost < 1);
+  const state = quiet('dodam');
+  Object.assign(state.cards.owned, { turret: 1, totem: 1 });
+  placePlayer(state, 500, 1360);
+  state.builds.cds.turret = 1e9;
+  state.builds.cds.totem = 1e9;
+  const inside = { id: 801, x: 300, y: 700, until: 1e9, cd: 0, aim: 0 };
+  const outside = { id: 802, x: 700, y: 700, until: 1e9, cd: 0, aim: 0 };
+  state.builds.turrets.push(inside, outside);
+  state.builds.totems.push({ id: 803, x: 300 + BUILDER.totem.radius[0] - 10, y: 700, until: 1e9, pulseAt: 1e9, evolved: false });
+  spawnEnemy(state, 'moth', 300, 560, { ...SOLID });
+  spawnEnemy(state, 'moth', 700, 560, { ...SOLID });
+  const shots = { 801: [], 802: [] };
+  tick(state, 2.5, STOP, { onTick: (s, ev) => { for (const e of all(ev, 'turretShot')) shots[e.id]?.push(e.t); return false; } });
+  const gap = list => (list[list.length - 1] - list[0]) / (list.length - 1);
+  assert.ok(near(gap(shots[801]), BUILDER.turret.fire[0] * boost, 2 * STEP), `불씨 포탑 간격 ${gap(shots[801]).toFixed(3)}`);
+  assert.ok(near(gap(shots[802]), BUILDER.turret.fire[0], 2 * STEP), `보통 포탑 간격 ${gap(shots[802]).toFixed(3)}`);
+  assert.equal(inside.boosted, true);
+  assert.equal(outside.boosted, false);
+});
+
+test('토템 불씨: 토템 불 고리 안 포탑은 토템이 서 있는 동안 수명이 줄지 않는다(밖 포탑은 제 수명에 무너진다)', () => {
+  const state = quiet('dodam');
+  Object.assign(state.cards.owned, { turret: 1, totem: 1 });
+  placePlayer(state, 500, 1360);
+  state.builds.cds.turret = 1e9;
+  state.builds.cds.totem = 1e9;
+  const life = BUILDER.turret.life[0];
+  const inside = { id: 811, x: 300, y: 700, until: state.t + 2, cd: 0, aim: 0 };
+  const outside = { id: 812, x: 700, y: 700, until: state.t + 2, cd: 0, aim: 0 };
+  state.builds.turrets.push(inside, outside);
+  state.builds.totems.push({ id: 813, x: 330, y: 700, until: state.t + 1e9, pulseAt: 1e9, evolved: false });
+  const gone = [];
+  tick(state, 4, STOP, { onTick: (s, ev) => { gone.push(...all(ev, 'buildGone').map(e => e.id)); return false; } });
+  assert.deepEqual(gone, [812], `무너진 포탑 ${gone}(수명 ${life}초짜리를 2초로 줄여 둠)`);
+  assert.ok(state.builds.turrets.includes(inside));
+  // 토템이 사라지면 다시 수명이 줄어 무너진다
+  state.builds.totems.length = 0;
+  const later = [];
+  tick(state, 2.5, STOP, { onTick: (s, ev) => { later.push(...all(ev, 'buildGone').map(e => e.id)); return false; } });
+  assert.ok(later.includes(811), '토템이 없으면 무너진다');
+});
+
+test('토템 불씨: 포탑을 품은 토템(불 고리 안에 포탑)은 수명이 줄지 않는다 · 포탑이 없는 토템은 제 수명에 꺼진다', () => {
+  const state = quiet('dodam');
+  Object.assign(state.cards.owned, { turret: 1, totem: 1 });
+  placePlayer(state, 500, 1360);
+  state.builds.cds.turret = 1e9;
+  state.builds.cds.totem = 1e9;
+  const guard = { id: 821, x: 300, y: 700, until: state.t + 2, pulseAt: 1e9, evolved: false };
+  const lone = { id: 822, x: 700, y: 700, until: state.t + 2, pulseAt: 1e9, evolved: false };
+  state.builds.totems.push(guard, lone);
+  state.builds.turrets.push({ id: 823, x: 320, y: 690, until: state.t + 1e9, cd: 1e9, aim: 0 });
+  const gone = [];
+  tick(state, 4, STOP, { onTick: (s, ev) => { gone.push(...all(ev, 'buildGone').map(e => e.id)); return false; } });
+  assert.deepEqual(gone, [822], `꺼진 토템 ${gone}`);
+  assert.equal(guard.guarding, true, '아트: 포탑과 이어진 토템');
+  assert.equal(state.builds.totems.includes(guard), true);
+  // 포탑이 빠지면 다시 수명이 줄어 꺼진다
+  state.builds.turrets.length = 0;
+  const later = [];
+  tick(state, 2.5, STOP, { onTick: (s, ev) => { later.push(...all(ev, 'buildGone').map(e => e.id)); return false; } });
+  assert.ok(later.includes(821), '포탑이 없으면 꺼진다');
+});
+
+test('허수아비 구하기: 맞은 순간 허수아비가 준비돼 있으면 멈추지 않아도 도담 곁에 선다(쿨다운 처음부터) · 준비 안 됐거나 허수아비가 없으면 그대로', () => {
+  const ready = () => {
+    const state = quiet('dodam');
+    Object.assign(state.cards.owned, { scarecrow: 1 });
+    placePlayer(state, 500, 1360);
+    state.builds.cds.turret = 1e9;
+    state.builds.cds.mine = 1e9;
+    state.builds.cds.scarecrow = 0.05;
+    tick(state, 0.2, { x: 1, y: 0 }); // 걷는 동안 준비만 된다(멈춰야 선다)
+    assert.equal(state.builds.scarecrows.length, 0);
+    assert.notEqual(state.builds.readyAt.scarecrow, null);
+    return state;
+  };
+  const state = ready();
+  const hearts = state.player.hearts;
+  assert.equal(hurtPlayer(state, 'moth'), true);
+  const ev = tick(state, 2 * STEP, { x: 1, y: 0 });
+  assert.equal(state.player.hearts, hearts - 1, '하트는 잃는다(방패가 아니다)');
+  assert.equal(state.builds.scarecrows.length, 1, '걷는 중에도 섰다');
+  const crow = state.builds.scarecrows[0];
+  assert.ok(Math.hypot(crow.x - state.player.x, crow.y - state.player.y) < 40, '도담 곁');
+  assert.equal(all(ev, 'scarecrowRescue').length, 1);
+  assert.equal(all(ev, 'scarecrowPlaced').length, 1, '그림·소리는 보통 허수아비와 같은 사건도 받는다');
+  assert.equal(state.builds.readyAt.scarecrow, null);
+  assert.ok(near(state.builds.cds.scarecrow, BUILDER.scarecrow.every[0], 0.05), `쿨다운 ${state.builds.cds.scarecrow}`);
+  assert.equal(state.stats.exp.scarecrowRescues, 1);
+  assert.equal(state.stats.exp.stillBuilds, 0, '멈춰 세운 수에 넣지 않는다');
+  // 무적 시간이 지나 다시 맞아도 허수아비가 준비되지 않았으면 서지 않는다
+  tick(state, PLAYER.invulnerable + 0.1, { x: 1, y: 0 });
+  assert.equal(hurtPlayer(state, 'moth'), true);
+  tick(state, 2 * STEP, { x: 1, y: 0 });
+  assert.equal(state.stats.exp.scarecrowRescues, 1, '쿨다운 중에는 없다');
+  // 허수아비가 없는 도담은 맞아도 아무것도 서지 않는다
+  const plain = quiet('dodam');
+  placePlayer(plain, 500, 1360);
+  assert.equal(hurtPlayer(plain, 'moth'), true);
+  tick(plain, 2 * STEP, STOP);
+  assert.equal(plain.builds.scarecrows.length, 0);
+  assert.equal(plain.stats.exp.scarecrowRescues, 0);
+});
+
+test('허수아비 자리는 도담 곁 그대로다(떨어뜨려 세우면 봉인 둘 판이 더 약해졌다: QA·Core-W A/B)', () => {
+  const state = quiet('dodam');
+  Object.assign(state.cards.owned, { turret: 0, scarecrow: 1 });
+  placePlayer(state, 500, 1100);
+  for (let i = 0; i < 6; i++) spawnEnemy(state, 'moth', 300 + i * 20, 760, { ...SOLID });
+  const placed = untilEvent(state, 'buildPlaced', 4);
+  assert.equal(placed.kind, 'scarecrow');
+  assert.ok(Math.hypot(placed.x - 500, placed.y - 1100) < 40, `곁(${placed.x}, ${placed.y})`);
+});
+
+test('피오 손맛: 빛탄 기본 연사 5발(QA 4.5에서 되돌림), 한 발 피해 6.3 → 초당 피해는 QA 값(4.5발 × 7)과 같다', () => {
+  assert.equal(PLAYER.fireRate, 5);
+  assert.ok(near(PLAYER.fireRate * PLAYER.shotDamage, 4.5 * 7, 1e-9));
+  const state = quiet('pio');
+  placePlayer(state, 500, 1100);
+  spawnEnemy(state, 'moth', 500, 950, { ...SOLID });
+  state.player.fireCd = 0;
+  const times = [];
+  tick(state, 1.2, STOP, { noFire: false, onTick: (s, ev) => { times.push(...all(ev, 'shot').map(e => e.t)); return false; } });
+  assert.ok(times.length >= 6, `1.2초에 ${times.length}번`);
+  assert.ok(near((times[times.length - 1] - times[0]) / (times.length - 1), 0.2, 0.004));
+});
+
+test('불꽃 요새 자리: 등대 몸에서 lighthouseClear 안이면 등대 바깥쪽으로 밀어 세운다(등대를 가리지 않게). 멀면 도담 뒤 그대로', () => {
+  const clear = LEGEND.fireTower.lighthouseClear;
+  assert.ok(clear > 90, '등대 고리(반경 90) 밖');
+  for (const [dx, dy] of [[0, 30], [20, 40], [-50, -10], [0, 0]]) {
+    const state = quiet('dodam');
+    Object.assign(state.cards.owned, { turret: 0, fireTower: 1 });
+    const lh = state.lighthouse;
+    placePlayer(state, lh.x + dx, lh.y + dy);
+    assert.ok(untilEvent(state, 'fireTowerBuild', 2.5), `(${dx}, ${dy}) 요새가 선다`);
+    const tower = state.legend.fireTower[0];
+    assert.ok(Math.hypot(tower.x - lh.x, tower.y - lh.y) >= clear - 1, `(${dx}, ${dy}) → 등대에서 ${Math.round(Math.hypot(tower.x - lh.x, tower.y - lh.y))}`);
+  }
+  const far = quiet('dodam');
+  Object.assign(far.cards.owned, { turret: 0, fireTower: 1 });
+  placePlayer(far, 500, 1200);
+  untilEvent(far, 'fireTowerBuild', 2.5);
+  assert.deepEqual([far.legend.fireTower[0].x, far.legend.fireTower[0].y], [500 + LEGEND.fireTower.offsetX, 1200 + LEGEND.fireTower.offsetY]);
+});
+

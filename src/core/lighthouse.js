@@ -631,9 +631,11 @@ function offerItemWindow(state, exclude = null) {
   let pool = offerItemPool(state, exclude);
   const picks = [];
   // 레벨 2·3·4 창에는 아직 없는 무기를 1장 넣는다(이 창이 몇 레벨 창인지: 밀린 창까지 센다)
+  // v0.21 3차(Core-W): 무기를 freshWeaponOwnedMax(3)개 이상 가졌으면 보장하지 않는다. 모든 캐릭터에 같은 규칙.
+  // 봉인을 풀수록 새 무기가 강제로 끼어 주 무기 올리기·진화가 늦었다(QA A/B: 도담 풂 45% · 안 풂 75%).
   let fresh = null;
   const windowLevel = state.level - cards.pendingLevels + 1;
-  if (spec.freshWeaponLevels.includes(windowLevel)) {
+  if (spec.freshWeaponLevels.includes(windowLevel) && weaponCount(state) < spec.freshWeaponOwnedMax) {
     let candidates = pool.filter(entry => entry.item.cat === 'weapon' && !(owned[entry.item.id] > 0));
     if (!candidates.length && exclude) candidates = offerItemPool(state).filter(entry => entry.item.cat === 'weapon' && !(owned[entry.item.id] > 0));
     if (candidates.length) {

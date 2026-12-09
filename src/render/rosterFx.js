@@ -1548,6 +1548,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   function paintTurretGlows(builds, state) {
     if (!builds.turrets.length) return;
     const glow = glowSprite('#ffb45a');
+    const hot = glowSprite('#ff8a3d'); // v0.21 3차: 토템 불 고리 안 포탑(turret.boosted)은 토템 불빛 색으로 더 크고 빠르게 일렁인다
     const level = rxLevel(state, 'turret') || 1;
     const bird = rxEvolved(state, 'turret');
     const flame = bird ? rxFlameSprite() : null;
@@ -1557,9 +1558,10 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       const pop = rxPop(bornOf(t), 0.28);
       const a = expireAlpha(t.until - state.t);
       const s = turretScale(state) * pop / RX_TURRET_SCALE;
-      ctx.globalAlpha = (0.6 + 0.2 * Math.sin(clock * 9 + t.id)) * a * Math.min(1, pop);
-      const gs = level >= 3 ? 12 : 10;
-      ctx.drawImage(glow, t.x - gs, t.y - 5.5 * RX_TURRET_SCALE * s - gs, gs * 2, gs * 2);
+      const boosted = Boolean(t.boosted);
+      ctx.globalAlpha = (boosted ? 0.8 + 0.2 * Math.sin(clock * 18 + t.id) : 0.6 + 0.2 * Math.sin(clock * 9 + t.id)) * a * Math.min(1, pop);
+      const gs = (level >= 3 ? 12 : 10) * (boosted ? 1.6 : 1);
+      ctx.drawImage(boosted ? hot : glow, t.x - gs, t.y - 5.5 * RX_TURRET_SCALE * s - gs, gs * 2, gs * 2);
       if (!bird || pop <= 0.05) continue;
       const flap = Math.sin(clock * 6 + t.id) * 0.18;
       const wy = t.y - 13 * s;

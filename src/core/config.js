@@ -16,8 +16,12 @@ export const PLAYER = Object.freeze({
   hearts: 5,
   invulnerable: 1.2,
   hurtRepel: 70, // 맞으면 등불이 번쩍이며 이 반경의 적을 밀어낸다(연속 피격 방지)
-  fireRate: 4.5, // 초당 발사. v0.21 QA(docs/qa/afterlight-v021-balance.md): 5 → 4.5
-  shotDamage: 7, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 10 → 7. 피오는 거의 안 맞아(10분에 하트 2~6) 성장 0에서 새벽 45% → 15%. 끝 단계 100% 그대로
+  // 초당 발사. v0.21 QA: 5 → 4.5였다가 3차(Core-W, PM: 오너가 아끼는 탄막 밀도)에서 5로 되돌리고 피해로 맞췄다
+  fireRate: 5,
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 10 → 7(성장 0 새벽 45% → 15%). 3차: 연사 5로 되돌리며 초당 피해가 QA 값(4.5발 × 7 = 31.5)과
+  // 같게 6.3(5발 × 6.3 = 31.5). 측정(meta-sim 판, 40시드): 성장 0 15% · 초반 27.5%(QA 값 20% · 32.5%, 같은 시드), 잡음 폭 안.
+  // 6.5 · 6.6 · 7.0은 성장 0이 35% · 22.5% · 30%(목표 0~15%)로 더 셌다. QA 값과 같은 자리는 맞춤선으로 약 6.4
+  shotDamage: 6.3,
   shotSpeed: 560,
   shotRange: 290,
   shotLife: 0.62,
@@ -926,12 +930,18 @@ export const BUILDER = Object.freeze({
   mine: Object.freeze({ every: [1.6, 1.6, 1.6, 1.6, 1.6], max: [6, 9, 9, 12, 12], arm: 0.5, trigger: 22, radius: [64, 76, 76, 84, 92], damage: 40, knock: 120, spacing: 30, fire: [0, 0, 1, 1, 1], fireScale: [1, 1, 1, 1, 1.4], fireTime: 2, fireRadius: 40, fireDps: 20, firstAt: 1.4 }),
   // v0.21 토템 4단계 4개 · 더 넓게, 5단계 5개 · 더 넓게
   // v0.21 QA(docs/qa/afterlight-v021-balance.md): 토템 피해 22 → 40, 수명 12 → 15. 봉인을 풀면 포탑 차례를 빼앗아 오히려 약해지던 도담(초반 10%)을 초반 25~40%로
-  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 15, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 40, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6 }), // QA: 18이면 1단계 몫 5% → 22
+  // v0.21 3차(Core-W): turretBoost = 토템 불 고리 반경 안 포탑의 쏘는 간격 배율. 그 포탑은 토템이 서 있는 동안 수명도 줄지 않고,
+  // 포탑을 품은 토템도 수명이 줄지 않는다(서로 지킨다, builder.js)
+  // (토템이 포탑을 돕는다. 봉인을 풀면 약해지던 도담 고치기: 토템만 푼 중반 QA 50% → 83%, 40시드. 0.6은 봉인 둘 판이 더 약해졌다)
+  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 15, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 40, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6, turretBoost: 0.7 }), // QA: 18이면 1단계 몫 5% → 22
   // v0.19 허수아비: taunt 안의 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 builder.tauntAt으로 묻는다).
   // 체력 hp, 몸(bodyR + 적 반지름)에 닿은 적마다 초당 drain씩 깎인다. life초 뒤나 부서지면 불타며 터진다(burstRadius 안 burstDamage).
   // v0.21 4단계 더 넓게 끌고 더 큰 불길, 5단계 허수아비 3개
   // v0.21 QA(docs/qa/afterlight-v021-balance.md): 허수아비 간격 9 → 18초, 체력 [60..180] → [300..900], 펑 [30..70] → [80..200]. 허수아비는 도담 바로 옆(builder BUILD_OFFSET)에
   // 서서 적을 도담 쪽으로 끌어모은다 → 자주 세울수록 도담이 약해졌다(중반 0%). 자리 옮기기는 로직이라 Core-W에 제안했다
+  // v0.21 3차(Core-W, 봉인 A/B): 자리를 70·130 떨어뜨리면 봉인 둘 판이 더 약해졌고(45% → 30%·10%, 20시드), 끌기 반경을 줄여도 약해졌다(15%).
+  // 수치(간격 10 · 펑 ×1.5)만으로는 허수아비만 푼 판이 안 푼 판보다 약했다(60% · 73%, 40시드): 3막에는 멈춰 세울 틈이 없어 허수아비가 일을 못 한다.
+  // 그래서 수치는 QA 값 그대로 두고 "허수아비 구하기"(맞은 순간 준비된 허수아비가 저절로 선다, builder.scarecrowRescue)를 더했다
   scarecrow: Object.freeze({ every: [18, 18, 18, 18, 18], max: [1, 1, 2, 2, 3], taunt: [150, 180, 210, 230, 250], hp: [300, 450, 600, 750, 900], life: [8, 10, 12, 12, 14], burstRadius: [60, 60, 80, 90, 100], burstDamage: [80, 110, 140, 170, 200], drain: 10, bodyR: 14, spacing: 50, firstAt: 2 }),
 });
 
@@ -1006,6 +1016,8 @@ export const LEGEND = Object.freeze({
     damage: Object.freeze([52, 58, 66, 74, 86]), every: Object.freeze([9, 9, 8, 8, 7]),
     still: 1.5, max: 1, spacing: 70, offsetX: 0, offsetY: -34, top: 46, fire: 1.2, firstShot: 0.4, retry: 0.3, range: 300, flight: 0.55,
     spreadShare: 0.8, knock: 4, bossScale: 1,
+    // v0.21 3차(Core-W): 등대 중심에서 이 거리 안이면(등대 고리 반경 90 + 여유) 등대 바깥쪽으로 밀어 세운다(요새가 등대를 가리지 않게)
+    lighthouseClear: 120,
   }),
 });
 
@@ -1049,6 +1061,7 @@ export const ECONOMY = Object.freeze({
     weights: Object.freeze({ weapon: 3, gear: 2.5, lighthouse: 1.5, caravan: 1.5 }),
     ownedBonus: 1.2, // 가진 아이템의 다음 단계
     freshWeaponLevels: Object.freeze([2, 3, 4]), // 이 레벨 창에는 아직 없는 무기를 1장 넣는다
+    freshWeaponOwnedMax: 3, // v0.21 3차(Core-W): 무기를 이만큼 가졌으면 보장하지 않는다(봉인을 풀면 새 무기가 강제로 끼어 주 무기 진화가 늦던 것)
     instantChance: 0.5, // 하트·등대가 낮을 때 즉시 카드가 한 자리를 바꿀 확률
     lowHearts: 0.4, // 하트 40% 이하면 주먹밥
     lowBeacon: 0.4, // 등대 불빛 40% 이하면 등대 수리

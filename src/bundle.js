@@ -316,8 +316,12 @@ const PLAYER = Object.freeze({
   hearts: 5,
   invulnerable: 1.2,
   hurtRepel: 70, // 맞으면 등불이 번쩍이며 이 반경의 적을 밀어낸다(연속 피격 방지)
-  fireRate: 4.5, // 초당 발사. v0.21 QA(docs/qa/afterlight-v021-balance.md): 5 → 4.5
-  shotDamage: 7, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 10 → 7. 피오는 거의 안 맞아(10분에 하트 2~6) 성장 0에서 새벽 45% → 15%. 끝 단계 100% 그대로
+  // 초당 발사. v0.21 QA: 5 → 4.5였다가 3차(Core-W, PM: 오너가 아끼는 탄막 밀도)에서 5로 되돌리고 피해로 맞췄다
+  fireRate: 5,
+  // v0.21 QA(docs/qa/afterlight-v021-balance.md): 10 → 7(성장 0 새벽 45% → 15%). 3차: 연사 5로 되돌리며 초당 피해가 QA 값(4.5발 × 7 = 31.5)과
+  // 같게 6.3(5발 × 6.3 = 31.5). 측정(meta-sim 판, 40시드): 성장 0 15% · 초반 27.5%(QA 값 20% · 32.5%, 같은 시드), 잡음 폭 안.
+  // 6.5 · 6.6 · 7.0은 성장 0이 35% · 22.5% · 30%(목표 0~15%)로 더 셌다. QA 값과 같은 자리는 맞춤선으로 약 6.4
+  shotDamage: 6.3,
   shotSpeed: 560,
   shotRange: 290,
   shotLife: 0.62,
@@ -1226,12 +1230,18 @@ const BUILDER = Object.freeze({
   mine: Object.freeze({ every: [1.6, 1.6, 1.6, 1.6, 1.6], max: [6, 9, 9, 12, 12], arm: 0.5, trigger: 22, radius: [64, 76, 76, 84, 92], damage: 40, knock: 120, spacing: 30, fire: [0, 0, 1, 1, 1], fireScale: [1, 1, 1, 1, 1.4], fireTime: 2, fireRadius: 40, fireDps: 20, firstAt: 1.4 }),
   // v0.21 토템 4단계 4개 · 더 넓게, 5단계 5개 · 더 넓게
   // v0.21 QA(docs/qa/afterlight-v021-balance.md): 토템 피해 22 → 40, 수명 12 → 15. 봉인을 풀면 포탑 차례를 빼앗아 오히려 약해지던 도담(초반 10%)을 초반 25~40%로
-  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 15, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 40, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6 }), // QA: 18이면 1단계 몫 5% → 22
+  // v0.21 3차(Core-W): turretBoost = 토템 불 고리 반경 안 포탑의 쏘는 간격 배율. 그 포탑은 토템이 서 있는 동안 수명도 줄지 않고,
+  // 포탑을 품은 토템도 수명이 줄지 않는다(서로 지킨다, builder.js)
+  // (토템이 포탑을 돕는다. 봉인을 풀면 약해지던 도담 고치기: 토템만 푼 중반 QA 50% → 83%, 40시드. 0.6은 봉인 둘 판이 더 약해졌다)
+  totem: Object.freeze({ every: [6, 6, 6, 6, 6], max: [2, 3, 3, 4, 5], life: 15, pulse: 1.1, radius: [80, 100, 100, 110, 120], damage: 40, slow: [0, 0, 1, 1, 1], spacing: 40, firstAt: 2.6, turretBoost: 0.7 }), // QA: 18이면 1단계 몫 5% → 22
   // v0.19 허수아비: taunt 안의 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 builder.tauntAt으로 묻는다).
   // 체력 hp, 몸(bodyR + 적 반지름)에 닿은 적마다 초당 drain씩 깎인다. life초 뒤나 부서지면 불타며 터진다(burstRadius 안 burstDamage).
   // v0.21 4단계 더 넓게 끌고 더 큰 불길, 5단계 허수아비 3개
   // v0.21 QA(docs/qa/afterlight-v021-balance.md): 허수아비 간격 9 → 18초, 체력 [60..180] → [300..900], 펑 [30..70] → [80..200]. 허수아비는 도담 바로 옆(builder BUILD_OFFSET)에
   // 서서 적을 도담 쪽으로 끌어모은다 → 자주 세울수록 도담이 약해졌다(중반 0%). 자리 옮기기는 로직이라 Core-W에 제안했다
+  // v0.21 3차(Core-W, 봉인 A/B): 자리를 70·130 떨어뜨리면 봉인 둘 판이 더 약해졌고(45% → 30%·10%, 20시드), 끌기 반경을 줄여도 약해졌다(15%).
+  // 수치(간격 10 · 펑 ×1.5)만으로는 허수아비만 푼 판이 안 푼 판보다 약했다(60% · 73%, 40시드): 3막에는 멈춰 세울 틈이 없어 허수아비가 일을 못 한다.
+  // 그래서 수치는 QA 값 그대로 두고 "허수아비 구하기"(맞은 순간 준비된 허수아비가 저절로 선다, builder.scarecrowRescue)를 더했다
   scarecrow: Object.freeze({ every: [18, 18, 18, 18, 18], max: [1, 1, 2, 2, 3], taunt: [150, 180, 210, 230, 250], hp: [300, 450, 600, 750, 900], life: [8, 10, 12, 12, 14], burstRadius: [60, 60, 80, 90, 100], burstDamage: [80, 110, 140, 170, 200], drain: 10, bodyR: 14, spacing: 50, firstAt: 2 }),
 });
 
@@ -1306,6 +1316,8 @@ const LEGEND = Object.freeze({
     damage: Object.freeze([52, 58, 66, 74, 86]), every: Object.freeze([9, 9, 8, 8, 7]),
     still: 1.5, max: 1, spacing: 70, offsetX: 0, offsetY: -34, top: 46, fire: 1.2, firstShot: 0.4, retry: 0.3, range: 300, flight: 0.55,
     spreadShare: 0.8, knock: 4, bossScale: 1,
+    // v0.21 3차(Core-W): 등대 중심에서 이 거리 안이면(등대 고리 반경 90 + 여유) 등대 바깥쪽으로 밀어 세운다(요새가 등대를 가리지 않게)
+    lighthouseClear: 120,
   }),
 });
 
@@ -1349,6 +1361,7 @@ const ECONOMY = Object.freeze({
     weights: Object.freeze({ weapon: 3, gear: 2.5, lighthouse: 1.5, caravan: 1.5 }),
     ownedBonus: 1.2, // 가진 아이템의 다음 단계
     freshWeaponLevels: Object.freeze([2, 3, 4]), // 이 레벨 창에는 아직 없는 무기를 1장 넣는다
+    freshWeaponOwnedMax: 3, // v0.21 3차(Core-W): 무기를 이만큼 가졌으면 보장하지 않는다(봉인을 풀면 새 무기가 강제로 끼어 주 무기 진화가 늦던 것)
     instantChance: 0.5, // 하트·등대가 낮을 때 즉시 카드가 한 자리를 바꿀 확률
     lowHearts: 0.4, // 하트 40% 이하면 주먹밥
     lowBeacon: 0.4, // 등대 불빛 40% 이하면 등대 수리
@@ -1604,7 +1617,7 @@ const ITEMS = Object.freeze([
   w('split', '빛탄', ['pio'], ['가까운 적을 쏘는 빛탄', '빛탄 3갈래', '빛탄 5갈래', '빛탄 7갈래', '굵은 빛탄 7갈래'], {
     start: Object.freeze({ pio: 1 }), legacyIcon: 'split',
     desc: '가까운 적에게 빛탄을 쉴 새 없이 쏴. 단계가 오르면 부채꼴로 퍼져.',
-    details: descLines(['초당 4.5발 · 피해 7 · 사거리 290', '3갈래 · 한 발 피해 5', '5갈래 · 한 발 피해 5', '7갈래 · 한 발 피해 5', '7갈래 · 한 발 피해 6 · 굵은 탄']),
+    details: descLines(['초당 5발 · 피해 6.3 · 사거리 290', '3갈래 · 한 발 피해 4.4', '5갈래 · 한 발 피해 4.4', '7갈래 · 한 발 피해 4.4', '7갈래 · 한 발 피해 5.7 · 굵은 탄']),
   }),
   w('firefly', '반딧불', ['pio'], ['적을 쫓는 반딧불 2마리', '반딧불 3마리, 더 자주', '꿰뚫는 반딧불 4마리', '꿰뚫는 반딧불 5마리', '반딧불 6마리, 더 자주'], {
     desc: '적을 끝까지 쫓아가 맞히는 반딧불을 날려 보내.',
@@ -1654,11 +1667,13 @@ const ITEMS = Object.freeze([
     details: descLines(['최대 6개 · 반경 64 · 피해 40', '최대 9개 · 반경 76 · 피해 40', '최대 9개 · 반경 76 · 불 2초 남김', '최대 12개 · 반경 84 · 불 2초 남김', '최대 12개 · 반경 92 · 큰 불 2초']),
   }),
   w('totem', '화염 토템', ['dodam'], ['불 고리를 내뿜는 토템', '토템 3개, 더 넓게', '불 고리가 적을 느리게', '토템 4개, 더 넓게', '토템 5개, 더 넓게'], {
-    desc: '멈춰 서면 토템을 세워. 토템은 불 고리를 퍼뜨려 둘레를 태워.',
+    // v0.21 3차(Core-W): 토템 불길 안 포탑은 더 빨리 쏘고(BUILDER.totem.turretBoost), 붙여 세운 토템·포탑은 서로 수명이 줄지 않는다(builder.js).
+    desc: '멈춰 서면 토템을 세워. 불 고리로 둘레를 태워. 곁의 포탑은 더 빨리 쏘고 안 무너져.',
     details: descLines(['최대 2개 · 반경 80 · 1.1초마다 40', '최대 3개 · 반경 100 · 1.1초마다 40', '최대 3개 · 반경 100 · 맞으면 느려짐', '최대 4개 · 반경 110 · 맞으면 느려짐', '최대 5개 · 반경 120 · 맞으면 느려짐']),
   }),
   w('scarecrow', '허수아비', ['dodam'], ['적을 끌어모으는 허수아비', '더 넓게 끌고, 더 튼튼하게', '허수아비 2개, 더 큰 불길', '더 넓게 끌고, 더 크게 펑', '허수아비 3개'], {
-    desc: '멈춰 서면 허수아비를 세워. 둘레 적을 끌어모았다가 불타며 터져.',
+    // v0.21 3차(Core-W): 맞은 순간 준비된 허수아비가 저절로 선다(builder.scarecrowRescue)
+    desc: '멈춰 서면 허수아비를 세워. 적을 끌어모았다가 불타며 터져. 맞으면 저절로 튀어나와.',
     details: descLines(['반경 150 · 체력 300 · 8초 뒤 펑 80', '반경 180 · 체력 450 · 10초 뒤 펑 110', '2개 · 반경 210 · 체력 600 · 펑 140', '2개 · 반경 230 · 체력 750 · 펑 170', '3개 · 반경 250 · 체력 900 · 펑 200']),
   }),
   // v0.21 전설(Core-W, 수치: LEGEND.fireTower)
@@ -1692,7 +1707,7 @@ const ITEMS = Object.freeze([
     }),
     details: descLines(['기다리는 시간 ×0.92', '기다리는 시간 ×0.84', '기다리는 시간 ×0.76']),
     detailsBy: Object.freeze({
-      pio: descLines(['빛탄 초당 4.9발', '빛탄 초당 5.4발', '빛탄 초당 5.9발']),
+      pio: descLines(['빛탄 초당 5.4발', '빛탄 초당 6발', '빛탄 초당 6.6발']),
       dodam: descLines(['포탑 준비 2.8초', '포탑 준비 2.5초', '포탑 준비 2.3초']),
     }),
   }),
@@ -4263,8 +4278,30 @@ function raiseFireTower(state, level) {
   const spec = LEGEND.fireTower;
   const fx = legendFx(state);
   const { player } = state;
-  const x = Math.round(Math.max(30, Math.min(state.world.width - 30, player.x + spec.offsetX)));
-  const y = Math.round(Math.max(60, Math.min(state.world.height - 20, player.y + spec.offsetY)));
+  let x = Math.round(Math.max(30, Math.min(state.world.width - 30, player.x + spec.offsetX)));
+  let y = Math.round(Math.max(60, Math.min(state.world.height - 20, player.y + spec.offsetY)));
+  // v0.21 3차: 등대 가까이(lighthouseClear 안)면 등대 중심에서 바깥쪽으로 밀어 세운다. 등대 바로 앞에 서면 큰 요새가 등대를 가렸다.
+  // 방향은 등대 → 세울 자리(자리가 등대 한가운데면 등대 → 도담, 그것도 겹치면 아래쪽)
+  const lh = state.lighthouse;
+  const away = Math.hypot(x - lh.x, y - lh.y);
+  if (away < spec.lighthouseClear) {
+    let ux = x - lh.x;
+    let uy = y - lh.y;
+    if (away < 1) {
+      ux = player.x - lh.x;
+      uy = player.y - lh.y;
+    }
+    const len = Math.hypot(ux, uy);
+    if (len < 1) {
+      ux = 0;
+      uy = 1;
+    } else {
+      ux /= len;
+      uy /= len;
+    }
+    x = Math.round(Math.max(30, Math.min(state.world.width - 30, lh.x + ux * spec.lighthouseClear)));
+    y = Math.round(Math.max(60, Math.min(state.world.height - 20, lh.y + uy * spec.lighthouseClear)));
+  }
   // 나루: 물·배다리 위에는 세우지 않는다(도담 설치물과 같은 규칙)
   if (state.terrain && (blocked(state, x, y, 'ground') || blocked(state, player.x, player.y, 'ground'))) return;
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
@@ -5924,6 +5961,13 @@ function beaconSnapshot(state) {
 //  - 같은 종류 설치물 간격(spacing) 안에 서서 세우면 새로 세우지 않고 그 설치물을 고쳐 세운다(수명을 처음으로, 반짝임).
 //  - 지뢰는 걷는 동안(속도 60 이상)만 쿨다운마다 발밑에 떨군다. 가까이 온 적은 망치로 밀어낸다.
 // 허수아비: 둘레 적(빛갉이 포함, 보스 제외)이 허수아비를 노린다(enemies.js가 tauntAt으로 묻는다). 닿은 적이 체력을 깎고, 끝나면 불타며 터진다.
+//  v0.21 3차(Core-W): 허수아비를 도담에게서 70·130 떨어진 곳(적이 몰린 쪽)에 세워 봤지만 봉인 둘을 푼 도담이 오히려 더 약해졌다
+//  (중반 새벽 45% → 30%·10%, 20시드). 곁에 서야 끌어모은 적이 포탑·토템 사정거리 안에 머문다. 자리는 그대로 둔다.
+//  허수아비 구하기(v0.21 3차): 도담이 맞은 순간 허수아비가 준비돼 있으면 멈추지 않아도 도담 곁에 저절로 선다(scarecrowRescue).
+// 화염 토템: v0.21 3차(Core-W) 토템 불길 안(반경)에 선 포탑은 더 빨리 쏘고(turretBoost) 수명이 줄지 않는다. 포탑을 품은 토템도 수명이 줄지 않는다(서로 지킨다).
+// 왜(봉인 A/B): 봉인을 풀면 카드가 무기 셋·넷에 나뉘어 불새 포탑(수명 무한) 진화가 늦거나 빠진다. 3막에는 둘러싸여 멈춰 세울 틈이 없어서
+//   진화 못 한 포탑이 수명에 다 무너지고 도담이 쓰러졌다(허수아비만 푼 판: 불새 없는 9판이 모두 쓰러짐). 토템과 포탑은 서로 붙잡아 두고,
+//   허수아비는 멈추지 않아도 맞는 순간 나서서 3막에도 일을 한다.
 // 진화: 불새 포탑 · 연쇄 지뢰 · 봉화대 · 도깨비 허수아비. 장비 배율은 items.gearMult(피해·범위·재사용·지속).
 // 수치는 config.js BUILDER · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md §1, afterlight-v019-stage1.md §3.3
 // v0.21(Core-W): 설치물 5단계(포탑 세 발·지뢰 큰 불·토템 다섯·허수아비 셋) + 전설 불꽃 요새(fireTower, legend.js: 멈춘 지 1.5초면 세운다).
@@ -5957,6 +6001,8 @@ const BUILD_LIST_KEY = Object.freeze({ turret: 'turrets', mine: 'mines', totem: 
 // 첫 안내(프로필당 한 번, 키 builderStill). 문체: 짧은 반말 명령 + 도담의 의성어
 // 하라는 말만 띄운다. 칭찬("뚝딱!")은 처음 세울 때 캔버스 글자가 맡는다(새 문장 §11)
 const BUILDER_STILL_TIP = '손을 떼고 멈춰 봐';
+// 허수아비 구하기 첫 안내(작가가 다듬을 자리 표시 문장)
+const SCARECROW_RESCUE_TIP = '허수아비가 튀어나와 적을 끌어가!';
 
 function setupBuilder(state) {
   state.builds = {
@@ -5975,9 +6021,10 @@ function setupBuilder(state) {
     nextId: 1,
     built: 0, // 멈춰 서서 세운 수(첫 안내·첫 빛남)
     tipShown: false,
+    wasHurt: false, // v0.21 3차 허수아비 구하기: 지난 틱에 맞은 상태였나(맞은 순간만 잡는다)
   };
   // 포탑 처치는 탄 원인(byCause.turret · 불새 phoenix)으로 센다(combat.updateShots). 여기엔 지뢰·토템·허수아비·망치·불을 둔다.
-  state.stats.exp = { id: 'builder', turrets: 0, mines: 0, mineBooms: 0, mineKills: 0, totems: 0, totemKills: 0, hammerHits: 0, hammerKills: 0, fireKills: 0, scarecrows: 0, scarecrowBursts: 0, scarecrowKills: 0, repairs: 0, stillBuilds: 0 };
+  state.stats.exp = { id: 'builder', turrets: 0, mines: 0, mineBooms: 0, mineKills: 0, totems: 0, totemKills: 0, hammerHits: 0, hammerKills: 0, fireKills: 0, scarecrows: 0, scarecrowBursts: 0, scarecrowKills: 0, scarecrowRescues: 0, repairs: 0, stillBuilds: 0 };
 }
 
 // 설치 쿨다운 배율: 줄 1명마다 −4%(최대 −40%), 용감한 주민이면 −6%/−8%(최대 −50%), 그리고 등잔 기름(재사용 장비)
@@ -5996,6 +6043,7 @@ function updateBuilder(state, dt, input = null) {
   const live = state.phase === 'playing';
   if (live) {
     tickBuildCooldowns(state, dt);
+    scarecrowRescue(state);
     standBuild(state, dt, input);
     dropMines(state);
     hammer(state, dt);
@@ -6003,7 +6051,7 @@ function updateBuilder(state, dt, input = null) {
   updateTurrets(state, dt, live);
   if (live) {
     updateMines(state);
-    updateTotems(state);
+    updateTotems(state, dt);
     updateScarecrows(state, dt);
     updateFires(state, dt);
   }
@@ -6099,7 +6147,8 @@ function firstStillTip(state) {
 }
 
 // 망치 고리가 찼다: 같은 종류 간격 안이면 고쳐 세우고, 아니면 발밑에 새로 세운다. 어느 쪽이든 준비 1개를 쓴다.
-function raiseBuild(state, kind) {
+// still = false: 멈춰 세운 것이 아니다(허수아비 구하기). 멈춰 세운 수·첫 안내·첫 빛남에 넣지 않는다
+function raiseBuild(state, kind, still = true) {
   const builds = state.builds;
   const { player } = state;
   const level = weaponLevel(state, kind);
@@ -6109,9 +6158,11 @@ function raiseBuild(state, kind) {
   builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state);
   builds.readyAt[kind] = null;
   refreshReady(builds);
-  builds.built += 1;
-  state.stats.exp.stillBuilds += 1;
-  if (builds.built === 1 && state.tip && state.tip.text === BUILDER_STILL_TIP) state.tip.until = Math.min(state.tip.until, state.t + 1.2); // 연습 성공: 안내를 곧 내린다
+  if (still) {
+    builds.built += 1;
+    state.stats.exp.stillBuilds += 1;
+  }
+  if (still && builds.built === 1 && state.tip && state.tip.text === BUILDER_STILL_TIP) state.tip.until = Math.min(state.tip.until, state.t + 1.2); // 연습 성공: 안내를 곧 내린다
   if (near) repairBuild(state, kind, near, level);
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
@@ -6120,8 +6171,27 @@ function raiseBuild(state, kind) {
     let y = Math.round(Math.max(30, Math.min(state.world.height - 16, player.y + off[1])));
     // 나루: 비켜 세울 자리가 물(돌다리 가장자리·물가)이면 도담 발밑에 세운다(발밑은 standBuild가 땅인지 이미 봤다)
     if (!buildGround(state, x, y)) ({ x, y } = buildSpot(state, player.x, player.y));
-    placeBuild(state, kind, level, x, y, builds.built === 1);
+    placeBuild(state, kind, level, x, y, still && builds.built === 1);
   }
+}
+
+// v0.21 3차(Core-W) 허수아비 구하기: 도담이 맞은 순간(player.hurt가 0에서 올라간 틱) 허수아비가 준비돼 있으면 멈추지 않아도 도담 곁에
+// 저절로 선다(쿨다운은 멈춰 세운 것과 같이 처음부터). 때린 적 떼를 허수아비가 끌어가 도담이 빠져나갈 틈이 생긴다.
+// 왜: 허수아비는 멈춰야 서는데 3막에는 둘러싸여 멈출 틈이 없다. 그래서 허수아비를 푼 판이 안 푼 판보다 약했다(중반 허수아비만 60% · 안 풂 73%,
+// 40시드). 맞을 때 나서게 하니 허수아비만 90% · 봉인 둘 90%(40시드). 하트를 대신 맞아 주는 방패로도 재 봤지만 봉인 둘 100%·잃은 하트 중앙 2로
+// 너무 셌고, 하트 3 이하일 때만 나서게 해도 세기가 같았다(20시드 95%).
+function scarecrowRescue(state) {
+  const builds = state.builds;
+  const { player } = state;
+  const hurt = player.hurt > 0;
+  const hit = hurt && !builds.wasHurt;
+  builds.wasHurt = hurt;
+  if (!hit || !weaponLevel(state, 'scarecrow') || builds.readyAt.scarecrow == null) return;
+  if (!buildGround(state, player.x, player.y)) return; // 나루 배다리 위: 세울 땅이 없다
+  raiseBuild(state, 'scarecrow', false);
+  state.stats.exp.scarecrowRescues += 1;
+  emit(state, 'scarecrowRescue', { x: Math.round(player.x), y: Math.round(player.y) }); // 아트·소리: 허수아비가 튀어나온다
+  showRuleTip(state, 'scarecrowRescue', SCARECROW_RESCUE_TIP, 2.4);
 }
 
 const BUILD_OFFSET = Object.freeze({ turret: Object.freeze([0, -10]), totem: Object.freeze([-24, 8]), scarecrow: Object.freeze([24, 8]) });
@@ -6297,6 +6367,8 @@ function updateTurrets(state, dt, live) {
   const evolved = isEvolved(state, 'turret');
   const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown');
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
+  // v0.21 3차: 토템 불길 안의 포탑은 쏘는 간격 × totem.turretBoost(토템이 없으면 그대로)
+  const boostR = builds.totems.length ? totemRadius(state) : 0;
   for (let i = builds.turrets.length - 1; i >= 0; i--) {
     const turret = builds.turrets[i];
     if (evolved && turret.until !== Infinity) {
@@ -6304,6 +6376,10 @@ function updateTurrets(state, dt, live) {
       turret.until = Infinity;
       turret.evolved = true;
     }
+    // v0.21 3차: 토템 불길 안 포탑은 불씨를 받아 더 빨리 쏘고(turretBoost) 토템이 서 있는 동안 수명이 줄지 않는다. 토템이 포탑 무리를 지켜
+    // 봉인(토템)을 풀어 포탑 진화가 늦어도 3막에 포탑이 다 무너지지 않게 한다(토템만 푼 중반: QA 50% → 83%, 40시드)
+    turret.boosted = boostR > 0 && builds.totems.some(totem => dist2(totem.x, totem.y, turret.x, turret.y) <= boostR * boostR); // 아트: 불씨가 지펴진 포탑
+    if (turret.boosted && live && turret.until !== Infinity) turret.until += dt;
     if (state.t >= turret.until) {
       builds.turrets.splice(i, 1);
       emit(state, 'buildGone', { kind: 'turret', id: turret.id, x: turret.x, y: turret.y });
@@ -6317,7 +6393,7 @@ function updateTurrets(state, dt, live) {
       turret.cd = 0.15;
       continue;
     }
-    turret.cd = fire;
+    turret.cd = fire * (turret.boosted ? BUILDER.totem.turretBoost : 1);
     const ty = target.kind === 'boss' ? target.y - 30 : target.y;
     const aim = Math.atan2(ty - (turret.y - 14), target.x - turret.x);
     turret.aim = aim;
@@ -6391,7 +6467,13 @@ function updateMines(state) {
 }
 
 // 토템: 세운 뒤 0.4초부터 pulse초마다 불 고리. 3단계는 맞은 적이 1초 느려진다. 봉화대(진화)는 0.8초마다 반지름 130, 수명 ×2
-function updateTotems(state) {
+// 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
+function totemRadius(state) {
+  const level = weaponLevel(state, 'totem') || 1;
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area');
+}
+
+function updateTotems(state, dt) {
   const builds = state.builds;
   const spec = BUILDER.totem;
   const evo = WEAPON_EVOLVE.totem;
@@ -6410,6 +6492,11 @@ function updateTotems(state) {
       totem.evolved = true;
       totem.until += spec.life * (evo.lifeMult - 1) * buildLifeScale(state);
     }
+    // v0.21 3차: 불 고리 안에 포탑이 있으면(포탑을 지키는 토템) 수명이 줄지 않는다. 포탑도 토템 곁에서는 수명이 줄지 않으니(updateTurrets)
+    // 붙여 세운 토템·포탑은 서로 지켜 3막(둘러싸여 멈춰 세울 틈이 없는 때)까지 버틴다. 개수가 넘치면 가장 오래된 것부터 빠지는 규칙은 그대로.
+    // 토템만 푼 중반(40시드): 서로 지킴 없이 70%(안 풂 73%보다 낮음) · 절반 속도로만 타게 해도 68% · 서로 지키면 83%
+    totem.guarding = builds.turrets.some(turret => dist2(totem.x, totem.y, turret.x, turret.y) <= radius * radius); // 아트: 포탑과 이어진 토템
+    if (totem.guarding && totem.until !== Infinity) totem.until += dt;
     if (state.t >= totem.until) {
       builds.totems.splice(i, 1);
       emit(state, 'buildGone', { kind: 'totem', id: totem.id, x: totem.x, y: totem.y });
@@ -9209,9 +9296,11 @@ function offerItemWindow(state, exclude = null) {
   let pool = offerItemPool(state, exclude);
   const picks = [];
   // 레벨 2·3·4 창에는 아직 없는 무기를 1장 넣는다(이 창이 몇 레벨 창인지: 밀린 창까지 센다)
+  // v0.21 3차(Core-W): 무기를 freshWeaponOwnedMax(3)개 이상 가졌으면 보장하지 않는다. 모든 캐릭터에 같은 규칙.
+  // 봉인을 풀수록 새 무기가 강제로 끼어 주 무기 올리기·진화가 늦었다(QA A/B: 도담 풂 45% · 안 풂 75%).
   let fresh = null;
   const windowLevel = state.level - cards.pendingLevels + 1;
-  if (spec.freshWeaponLevels.includes(windowLevel)) {
+  if (spec.freshWeaponLevels.includes(windowLevel) && weaponCount(state) < spec.freshWeaponOwnedMax) {
     let candidates = pool.filter(entry => entry.item.cat === 'weapon' && !(owned[entry.item.id] > 0));
     if (!candidates.length && exclude) candidates = offerItemPool(state).filter(entry => entry.item.cat === 'weapon' && !(owned[entry.item.id] > 0));
     if (candidates.length) {
@@ -20623,6 +20712,7 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
   function paintTurretGlows(builds, state) {
     if (!builds.turrets.length) return;
     const glow = glowSprite('#ffb45a');
+    const hot = glowSprite('#ff8a3d'); // v0.21 3차: 토템 불 고리 안 포탑(turret.boosted)은 토템 불빛 색으로 더 크고 빠르게 일렁인다
     const level = rxLevel(state, 'turret') || 1;
     const bird = rxEvolved(state, 'turret');
     const flame = bird ? rxFlameSprite() : null;
@@ -20632,9 +20722,10 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
       const pop = rxPop(bornOf(t), 0.28);
       const a = expireAlpha(t.until - state.t);
       const s = turretScale(state) * pop / RX_TURRET_SCALE;
-      ctx.globalAlpha = (0.6 + 0.2 * Math.sin(clock * 9 + t.id)) * a * Math.min(1, pop);
-      const gs = level >= 3 ? 12 : 10;
-      ctx.drawImage(glow, t.x - gs, t.y - 5.5 * RX_TURRET_SCALE * s - gs, gs * 2, gs * 2);
+      const boosted = Boolean(t.boosted);
+      ctx.globalAlpha = (boosted ? 0.8 + 0.2 * Math.sin(clock * 18 + t.id) : 0.6 + 0.2 * Math.sin(clock * 9 + t.id)) * a * Math.min(1, pop);
+      const gs = (level >= 3 ? 12 : 10) * (boosted ? 1.6 : 1);
+      ctx.drawImage(boosted ? hot : glow, t.x - gs, t.y - 5.5 * RX_TURRET_SCALE * s - gs, gs * 2, gs * 2);
       if (!bird || pop <= 0.05) continue;
       const flap = Math.sin(clock * 6 + t.id) * 0.18;
       const wy = t.y - 13 * s;

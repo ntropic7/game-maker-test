@@ -306,8 +306,30 @@ function raiseFireTower(state, level) {
   const spec = LEGEND.fireTower;
   const fx = legendFx(state);
   const { player } = state;
-  const x = Math.round(Math.max(30, Math.min(state.world.width - 30, player.x + spec.offsetX)));
-  const y = Math.round(Math.max(60, Math.min(state.world.height - 20, player.y + spec.offsetY)));
+  let x = Math.round(Math.max(30, Math.min(state.world.width - 30, player.x + spec.offsetX)));
+  let y = Math.round(Math.max(60, Math.min(state.world.height - 20, player.y + spec.offsetY)));
+  // v0.21 3차: 등대 가까이(lighthouseClear 안)면 등대 중심에서 바깥쪽으로 밀어 세운다. 등대 바로 앞에 서면 큰 요새가 등대를 가렸다.
+  // 방향은 등대 → 세울 자리(자리가 등대 한가운데면 등대 → 도담, 그것도 겹치면 아래쪽)
+  const lh = state.lighthouse;
+  const away = Math.hypot(x - lh.x, y - lh.y);
+  if (away < spec.lighthouseClear) {
+    let ux = x - lh.x;
+    let uy = y - lh.y;
+    if (away < 1) {
+      ux = player.x - lh.x;
+      uy = player.y - lh.y;
+    }
+    const len = Math.hypot(ux, uy);
+    if (len < 1) {
+      ux = 0;
+      uy = 1;
+    } else {
+      ux /= len;
+      uy /= len;
+    }
+    x = Math.round(Math.max(30, Math.min(state.world.width - 30, lh.x + ux * spec.lighthouseClear)));
+    y = Math.round(Math.max(60, Math.min(state.world.height - 20, lh.y + uy * spec.lighthouseClear)));
+  }
   // 나루: 물·배다리 위에는 세우지 않는다(도담 설치물과 같은 규칙)
   if (state.terrain && (blocked(state, x, y, 'ground') || blocked(state, player.x, player.y, 'ground'))) return;
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다

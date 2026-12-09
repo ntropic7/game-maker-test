@@ -118,8 +118,10 @@ test('창 구성: 그 캐릭터 무기만, 레벨 2·3·4 창에는 아직 없�
         for (const card of offer.filter(c => c.cat === 'weapon')) assert.ok(mine.has(card.id), `${char}: 다른 캐릭터 무기 ${card.id}`);
         assert.equal(new Set(offer.map(card => card.id)).size, offer.length, '같은 카드 두 장 없음');
         // 아직 없는 무기가 남아 있으면 꼭 1장(다올은 2개로 시작해 레벨 4 창이면 4개를 다 가졌을 수 있다)
+        // v0.21 3차(Core-W): 무기를 셋(ECONOMY.offer.freshWeaponOwnedMax) 넘게 가졌으면 보장하지 않는다
         const left = [...mine].filter(id => !state.cards.owned[id]);
-        if (left.length) assert.ok(offer.some(card => card.cat === 'weapon' && card.isNew && card.level === 1), `${char}/${seed} L${level}: 새 무기 ${offer.map(c => c.id)}`);
+        const ownedWeapons = [...mine].filter(id => state.cards.owned[id] > 0).length;
+        if (left.length && ownedWeapons < ECONOMY.offer.freshWeaponOwnedMax) assert.ok(offer.some(card => card.cat === 'weapon' && card.isNew && card.level === 1), `${char}/${seed} L${level}: 새 무기 ${offer.map(c => c.id)}`);
         const pick = offer.find(card => card.cat === 'weapon' && card.isNew) || offer[0];
         const before = state.cards.owned[pick.id] || 0;
         chooseCard(state, pick.id);

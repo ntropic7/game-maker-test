@@ -30,11 +30,16 @@ test('같은 시드·같은 입력이면 같은 판이 재현된다', () => {
 // v0.21(Core-R): 판은 10분 3막(보스 9:00)이고 첫 판도 1분 뒤로는 보통 판이다(설계 §3.5). 성장 체계 없는 판(모든 무기 열림·훈련 없음)에서
 // 좋은 봇 새벽 35~55%가 대리 목표다(scripts/balance.mjs --suite=v021, 20시드). 여기서는 적은 시드로 "끝까지 갈 수 있다 · 막을 넘는다 · 판 길이"만 본다.
 // (v0.19: 첫 판 85% 이상·이후 밤 약 70%·판 5~7분)
-test('균형 봇: 첫 판·이후 판 모두 대개 2막을 넘고, 새벽이 오는 판이 있으며, 새벽 판 길이는 약 9~11분이다', () => {
+// v0.21 3차(Core-W): QA 밸런스(빛탄 피해 10 → 7) 뒤 성장 없는 피오 새벽은 약 5~20%다(meta-sim --stages=none 20시드: QA 값 4.5발×7 20%,
+// 3차 5발×6.3 5% · ×6.5 20% · ×6.6 15%). 그래서 "8판 가운데 새벽 2판"은 시드 운이 됐다(같은 8판이 QA 값 3판, 5발×6.3~7.0 0~1판).
+// 새벽 비율은 meta-sim이 20시드로 재고, 여기서는 새벽이 없으면 절반 이상이 3막(7:20)까지 가는지로 "끝까지 갈 수 있다"를 본다.
+// 새벽 사건 자체가 오는지는 v019-robust(죽지 않는 판은 끝까지 간다)가 본다.
+test('균형 봇: 첫 판·이후 판 모두 대개 2막을 넘고, 새벽이 오거나 절반 이상이 3막까지 가며, 새벽 판 길이는 약 9~11분이다', () => {
   const seeds = [11, 22, 33, 44];
   const runs = [...seeds.map(seed => playNight('balanced', seed, true)), ...seeds.map(seed => playNight('balanced', seed, false))];
   const wins = runs.filter(r => r.result === 'dawn');
-  assert.ok(wins.length >= 2, `새벽 ${wins.length}/${runs.length}`);
+  const deep = runs.filter(r => r.act >= 3);
+  assert.ok(wins.length >= 1 || deep.length >= runs.length / 2, `새벽 ${wins.length}/${runs.length} · 3막 ${deep.length}/${runs.length}`);
   assert.ok(runs.filter(r => r.act >= 2).length >= runs.length - 1, `2막 도달 ${runs.map(r => r.act)}`);
   for (const r of wins) assert.ok(r.time >= 540 && r.time <= 720, `판 길이 ${r.time}초`);
 });

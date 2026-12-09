@@ -487,7 +487,17 @@ test('도담 설치 간격(v0.19): 가만히 서 있으면 포탑·토템은 하
   state.cards.owned.totem = 1;
   placePlayer(state, 500, 1100);
   const repairs = [];
-  tick(state, 10, { x: 0, y: 0 }, { onTick: (s, ev) => { repairs.push(...all(ev, 'buildRepair')); return false; } });
+  // v0.21 3차(Core-W): 붙여 세운 포탑·토템은 서로 지켜 수명이 줄지 않는다(builder 토템 불씨). 그래서 고친 그 틱의 남은 수명을 잰다
+  // (고친 뒤 같은 틱 갱신에서 불씨로 한 틱(STEP)만큼 더해질 수 있다)
+  const repairLife = {};
+  tick(state, 10, { x: 0, y: 0 }, { onTick: (s, ev) => {
+    for (const e of all(ev, 'buildRepair')) {
+      repairs.push(e);
+      const item = (e.kind === 'turret' ? s.builds.turrets : s.builds.totems).find(b => b.id === e.id) || (e.kind === 'turret' ? s.builds.turrets : s.builds.totems)[0];
+      repairLife[e.kind] = item.until - item.repairedAt;
+    }
+    return false;
+  } });
   assert.equal(state.builds.turrets.length, 1, '서 있으면 포탑 하나');
   assert.equal(state.builds.mines.length, 0, '서 있으면 지뢰 없음');
   assert.equal(state.builds.totems.length, 1, '서 있으면 토템 하나');
@@ -495,8 +505,9 @@ test('도담 설치 간격(v0.19): 가만히 서 있으면 포탑·토템은 하
   assert.ok(repairs.some(e => e.kind === 'turret') && repairs.some(e => e.kind === 'totem'), '다음 준비 때 고쳐 세운다');
   const firstTurret = state.builds.turrets[0];
   const firstTotem = state.builds.totems[0];
-  assert.ok(near(firstTurret.until - firstTurret.repairedAt, BUILDER.turret.life[0], 1e-9), '고치면 포탑 수명 14초부터');
-  assert.ok(near(firstTotem.until - firstTotem.repairedAt, BUILDER.totem.life, 1e-9), '고치면 토템 수명 12초부터');
+  const lifeOk = (got, life) => got >= life - 1e-9 && got <= life + STEP + 1e-9;
+  assert.ok(lifeOk(repairLife.turret, BUILDER.turret.life[0]), `고치면 포탑 수명 14초부터(${repairLife.turret})`);
+  assert.ok(lifeOk(repairLife.totem, BUILDER.totem.life), `고치면 토템 수명 15초부터(${repairLife.totem})`);
   // 51 비켜서기(첫 포탑·토템에서): 다음 준비 때 둘 다 새로 선다
   placePlayer(state, 551, 1100);
   const fresh = [];
@@ -505,13 +516,18 @@ test('도담 설치 간격(v0.19): 가만히 서 있으면 포탑·토템은 하
   assert.equal(state.builds.turrets.length, 2);
   assert.equal(state.builds.totems.length, 2);
   assert.ok(Math.hypot(state.builds.turrets[1].x - firstTurret.x, state.builds.turrets[1].y - firstTurret.y) >= BUILDER.turret.spacing);
-  // 비켜선 뒤 고치지 않은 첫 포탑·토템은 수명이 다하면 사라진다
+  // 비켜선 뒤 고치지 않은 첫 포탑·토템: v0.21 3차부터 붙어 선 포탑·토템은 서로 지켜 남는다(토템 불씨)
+  const kept = [];
+  tick(state, 16, { x: 0, y: 0 }, { onTick: (s, ev) => { kept.push(...all(ev, 'buildGone')); return false; } });
+  assert.ok(!kept.some(e => e.id === firstTurret.id || e.id === firstTotem.id), '서로 지키는 동안은 남는다');
+  // 토템을 치우면(더 세우지 않게) 첫 포탑은 수명이 다하면 사라진다
+  state.builds.cds.totem = 1e9;
+  state.builds.readyAt.totem = null;
+  state.builds.totems.length = 0;
   const gone = [];
-  tick(state, 14, { x: 0, y: 0 }, { onTick: (s, ev) => { gone.push(...all(ev, 'buildGone')); return gone.some(e => e.id === firstTurret.id) && gone.some(e => e.id === firstTotem.id); } });
+  tick(state, 23, { x: 0, y: 0 }, { onTick: (s, ev) => { gone.push(...all(ev, 'buildGone')); return gone.some(e => e.id === firstTurret.id); } });
   const turretGone = gone.find(e => e.id === firstTurret.id);
-  const totemGone = gone.find(e => e.id === firstTotem.id);
   assert.ok(turretGone && near(turretGone.t, firstTurret.until, 2 * STEP), '첫 포탑이 사라진다');
-  assert.ok(totemGone && near(totemGone.t, firstTotem.until, 2 * STEP), '첫 토템이 사라진다');
 });
 
 // v0.19 「멈추면 뚝딱」(설계 변경): 포탑·토템은 멈춰 서야 서므로 자리를 옮겨 가며 세워 최대를 본다(옛 판: 테두리를 걷기만 해도 섰다).
