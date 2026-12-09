@@ -23659,11 +23659,12 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
       const tr = trails.get(shot);
       if (tr && tr.n >= 2) {
         // 옅고 긴 빛 꼬리 + 짧고 밝은 심(휘어 날아온 길이 그대로 남는다)
+        // v0.23 PM(오너 테스트 #4: 꼬리가 적을 덮었다): 바깥 꼬리 진하기 0.32 → 0.2, 굵기 6.5·5 → 4·3.4, 길이 ×0.8
         ctx.beginPath();
-        trailPath(shot, tr, len);
-        ctx.globalAlpha = 0.32;
+        trailPath(shot, tr, len * 0.8);
+        ctx.globalAlpha = 0.2;
         ctx.strokeStyle = gold ? '#ffc400' : level >= 3 ? '#c8f04a' : '#9cf04a';
-        ctx.lineWidth = level >= 3 ? 6.5 : 5;
+        ctx.lineWidth = level >= 3 ? 4 : 3.4;
         ctx.stroke();
         ctx.beginPath();
         trailPath(shot, tr, len * 0.55);
@@ -23708,14 +23709,15 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
       if (shot.from !== 'firefly') continue;
       const tr = trails.get(shot);
       if (tr && tr.n >= 2) {
+        // v0.23 PM(오너 테스트 #4: 긴 청록 꼬리가 별똥별처럼 보여 적·적 탄을 가렸다): 꼬리 길이 ×1.4 → ×0.9, 굵기 7 → 4, 진하기 0.3 → 0.2
         ctx.beginPath();
-        trailPath(shot, tr, RX_TRAIL_LEN * 1.4);
-        ctx.globalAlpha = 0.3;
+        trailPath(shot, tr, RX_TRAIL_LEN * 0.9);
+        ctx.globalAlpha = 0.2;
         ctx.strokeStyle = gold ? '#ffb000' : '#3a8cff';
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 4;
         ctx.stroke();
         ctx.beginPath();
-        trailPath(shot, tr, RX_TRAIL_LEN * 0.7);
+        trailPath(shot, tr, RX_TRAIL_LEN * 0.5);
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = gold ? '#fff4c0' : '#bff8ff';
         ctx.lineWidth = 2;
@@ -23723,8 +23725,8 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
       }
       const ph = tr ? tr.phase : 0;
       const flick = 0.85 + 0.15 * Math.sin(clock * 26 + ph);
-      ctx.globalAlpha = 0.8;
-      ctx.drawImage(glow, shot.x - 13, shot.y - 13, 26, 26);
+      ctx.globalAlpha = 0.6; // v0.23 PM: 빛무리 0.8·26px → 0.6·20px
+      ctx.drawImage(glow, shot.x - 10, shot.y - 10, 20, 20);
       ctx.globalAlpha = 1;
       ctx.save();
       ctx.translate(shot.x, shot.y);
@@ -31968,8 +31970,12 @@ const BX_NIGHT_LOOK = {
 
 // ── src/render/arsenalFx.js ──
 // v0.19 새 무기·진화·단계 연출(아트2). 렌더러가 레이어 순서대로 부른다(rosterFx·threadFx와 같은 방식). 설계: afterlight-v019-stage1.md §3·§9.1
-// - 피오 별똥별(state.meteors): 땅 그림자 예고 → 하늘에서 비스듬히 떨어지는 별 → 충돌 고리·불티·그을음. 단계마다 별이 크고 꼬리가 길다.
+// - 피오 별똥별(state.meteors): 땅 그림자 예고 → 하늘에서 비스듬히 떨어지는 별 → 충돌 고리·불티·그을음. 단계마다 별이 조금 크다.
 //   유성우(진화)는 보랏빛 푸른 가는 별비. 사건 meteorWarn·meteorFall(상태가 없어도 사건만으로 그린다).
+//   v0.23 PM(오너 테스트 #4 "별똥별 이펙트 때문에 몹도 안 보이고 공격도 안 보임"): 별똥별은 피오 무기라 피할 것이 아니다.
+//   - 예고: 적 공격 예고(차오르는 원)와 같은 문법이던 금빛 점선 고리·채움을 없애고 작은 그림자·반짝 점만 남겼다.
+//   - 꼬리: 짧고 옅게. 충돌: 빛·고리·불티를 줄이고 검은 연기·파편은 뺐다.
+//   - 조명: 충돌 빛 반지름을 줄였다(적 위를 하얗게 덮지 않게).
 // - 도담 허수아비(builds.scarecrows): 등불을 든 과수원 허수아비(깊이 정렬 type 15), 끌어모으는 고리 맥박, 체력 눈금, 터지기 전 불붙음,
 //   불타며 터짐(scarecrowBurst). 도깨비 허수아비(진화)는 뿔·푸른 도깨비불 등불·푸른 고리, 터진 자리의 불 고리(builds.fires kind 'ring').
 //   2단계부터 왼팔에도 등불, 적이 붙으면(touching) 떨고, 고쳐 세우면(repairedAt) 통통 튀며 반짝인다.
@@ -32554,7 +32560,7 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     const it = axTake(impacts);
     it.on = true;
     it.t = 0;
-    it.dur = evo ? 0.36 : 0.5;
+    it.dur = evo ? 0.26 : 0.34; // v0.23 PM: 0.36·0.5 → 0.26·0.34(짧게 번쩍이고 사라진다)
     it.x = x;
     it.y = y;
     it.r = r;
@@ -32562,34 +32568,31 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     it.level = level;
     it.seed = Math.random() * TAU;
     const q = 1 - busy * 0.5;
+    // v0.23 PM: 불티 (10 + 단계×4) → (4 + 단계), 날리는 금별 (2 + 단계)개 → 단계 3부터 1개, 검은 파편·연기는 뺐다(적을 가렸다)
     if (evo) {
-      p.burst(x, y - 6, Math.round(7 * q), { kind: 'spark', color: '#dfe8ff', speed: 260, life: 0.28, size: 2 });
-      p.spawn({ kind: 'glow', x, y: y - 6, size: r * 0.8, life: 0.14, color: '#bfd4ff' });
-      if (Math.random() < 0.5 * q) p.spawn({ kind: 'image', image: starSprite('silver', Math.floor(Math.random() * 6)), x, y: y - 10, vx: (Math.random() - 0.5) * 120, vy: -90 - Math.random() * 60, size: 7, endSize: 1, life: 0.5, drag: 2, gravity: 160 });
+      p.burst(x, y - 6, Math.round(3 * q), { kind: 'spark', color: '#dfe8ff', speed: 200, life: 0.22, size: 1.8 });
+      p.spawn({ kind: 'glow', x, y: y - 6, size: r * 0.45, life: 0.1, color: '#bfd4ff' });
     } else {
-      p.burst(x, y - 6, Math.round((10 + level * 4) * q), { kind: 'spark', color: '#ffe08a', speed: 300 + level * 40, life: 0.4, size: 2.4 });
-      p.burst(x, y - 4, Math.round((4 + level * 2) * q), { kind: 'shard', color: '#4a3a3a', speed: 200, life: 0.6, size: 2.6, gravity: 420, spin: 10, additive: false });
-      p.spawn({ kind: 'glow', x, y: y - 8, size: r * 1.1, life: 0.2, color: '#fff4c8' });
-      for (let i = 0; i < 2 + level; i++) {
-        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
-        p.spawn({ kind: 'image', image: starSprite('gold', i % 6), x, y: y - 8, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, size: 8 + level, endSize: 1, life: 0.55, drag: 2.2, gravity: 200 });
+      p.burst(x, y - 6, Math.round((4 + level) * q), { kind: 'spark', color: '#ffe08a', speed: 220 + level * 20, life: 0.28, size: 2 });
+      p.spawn({ kind: 'glow', x, y: y - 8, size: r * 0.6, life: 0.14, color: '#fff4c8' });
+      if (level >= 3 && q === 1) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+        p.spawn({ kind: 'image', image: starSprite('gold', Math.floor(Math.random() * 6)), x, y: y - 8, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, size: 6, endSize: 1, life: 0.4, drag: 2.2, gravity: 200 });
       }
-      p.burst(x, y - 2, 3, { kind: 'smoke', color: 'rgba(60,46,50,0.45)', speed: 60, life: 0.7, size: 8, endSize: 18, additive: false, gravity: -30 });
-      // 3단계 큰 별똥별이 여럿을 한꺼번에 쓰러뜨릴 때만 살짝 흔든다(자주 떨어지므로 아껴 쓴다)
-      if (level >= 3 && (event.kills || 0) >= 2) addTrauma(camera, 0.08);
+      // 3단계 큰 별똥별이 여럿을 한꺼번에 쓰러뜨릴 때만 살짝 흔든다(자주 떨어지므로 아껴 쓴다). v0.23 PM: 2마리·0.08 → 3마리·0.05
+      if (level >= 3 && (event.kills || 0) >= 3) addTrauma(camera, 0.05);
     }
-    // 그을음 자국(땅 아래 층, 천천히 옅어진다)
-    p.spawn({ kind: 'decal', x, y, size: r * 0.42, endSize: r * 0.5, life: evo ? 0.8 : 1.4, color: 'rgba(18,10,14,0.4)', additive: false });
+    // 그을음 자국(땅 아래 층, 천천히 옅어진다). v0.23 PM: 진하기 0.4 → 0.22, 1.4초 → 0.8초
+    p.spawn({ kind: 'decal', x, y, size: r * 0.36, endSize: r * 0.42, life: evo ? 0.5 : 0.8, color: 'rgba(18,10,14,0.22)', additive: false });
   }
 
+  // v0.23 PM(오너 테스트 #4: 겹고리가 과녁·적 예고처럼 보여 화면이 어지러웠다): 고리 둘 → 하나(가늘고 짧게), 빛·불티 줄임
   function onFireflyBurst(event) {
     const p = particles;
     const q = busy > 0.5 ? 0.6 : 1;
-    p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: (event.r || 36) * 1.1, life: 0.26, color: '#7ff8ff', width: 3.5 });
-    p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 4, endSize: (event.r || 36) * 0.75, life: 0.22, color: '#e8ffff', width: 1.6, delay: 0.04 });
-    p.spawn({ kind: 'glow', x: event.x, y: event.y, size: 26, life: 0.16, color: '#bff8ff' });
-    p.burst(event.x, event.y, Math.round(8 * q), { kind: 'spark', color: '#c8fbff', speed: 220, life: 0.26, size: 2 });
-    if (q === 1) p.burst(event.x, event.y, 3, { kind: 'glow', color: '#5ff0ff', speed: 70, life: 0.45, size: 4, gravity: -80 });
+    p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: (event.r || 36) * 0.8, life: 0.18, color: '#7ff8ff', width: 1.8 });
+    p.spawn({ kind: 'glow', x: event.x, y: event.y, size: 16, life: 0.12, color: '#bff8ff' });
+    p.burst(event.x, event.y, Math.round(4 * q), { kind: 'spark', color: '#c8fbff', speed: 180, life: 0.22, size: 1.8 });
   }
 
   function onEmberSpread(event, state) {
@@ -32977,9 +32980,11 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     }
     const meteors = state.meteors;
     if (Array.isArray(meteors)) {
-      for (const m of meteors) if (m.impactAt > state.t - 0.02 && isOnScreen(camera, m.x, m.y, 60)) lighting.add(m.x, m.y - 6, (m.r || 44) * 1.2, 0.25 + 0.5 * meteorK(m, state.t));
+      // v0.23 PM: 예고 동안 땅을 밝히던 빛(반지름 r×1.2, 세기 최대 0.75)을 작게(r×0.6, 최대 0.3)
+      for (const m of meteors) if (m.impactAt > state.t - 0.02 && isOnScreen(camera, m.x, m.y, 60)) lighting.add(m.x, m.y - 6, (m.r || 44) * 0.6, 0.1 + 0.2 * meteorK(m, state.t));
     }
-    for (const it of impacts) if (it.on) lighting.add(it.x, it.y - 8, it.r * 2, 1 - it.t / it.dur);
+    // v0.23 PM: 충돌 빛 반지름 r×2 → r×1.1, 세기 1 → 0.55(유성우는 초당 4개라 화면이 하얗게 떴다)
+    for (const it of impacts) if (it.on) lighting.add(it.x, it.y - 8, it.r * 1.1, 0.55 * (1 - it.t / it.dur));
     const statePools = state.thread && Array.isArray(state.thread.pools) ? state.thread.pools : null;
     if (statePools) {
       for (const pl of statePools) if (isOnScreen(camera, pl.x, pl.y, 60)) lighting.add(pl.x, pl.y - 4, (pl.r || 30) * 1.8, 0.8 * clamp((pl.until - state.t) / 0.4, 0, 1));
@@ -33176,44 +33181,22 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     return clamp((now - at) / span, 0, 1);
   }
 
-  // 별똥별 예고: 땅에 그림자(어두운 타원)가 커지고, 피해 반지름에 금빛 점선 고리, 안쪽이 차오른다. 마지막 0.1초 흰 깜빡임.
+  // 별똥별 예고: 땅에 옅은 그림자가 커지고 가운데 작은 반짝 점. (v0.23 PM)
+  // 옛 예고(피해 반지름 금빛 점선 고리 + 안쪽 채움 + 마지막 흰 깜빡임)는 적 공격 예고("빨간 채움이 차오르면 피하기")와 같은 문법이라
+  // 피오 자기 무기인데도 피할 것처럼 보였고, 4개씩 떨어지면 진짜 적 예고가 묻혔다(오너 테스트 #4). 고리·채움은 그리지 않는다.
   function paintMeteorWarn(x, y, r, k, evo, level, seed) {
     if (!isOnScreen(camera, x, y, r + 20)) return;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.16 + 0.34 * k;
+    ctx.globalAlpha = 0.08 + 0.14 * k;
     ctx.fillStyle = '#0a0614';
-    const sr = r * (0.25 + 0.55 * k);
+    const sr = r * (0.2 + 0.3 * k);
     ctx.beginPath();
-    ctx.ellipse(x, y, sr, sr * 0.55, 0, 0, TAU);
+    ctx.ellipse(x, y, sr, sr * 0.5, 0, 0, TAU);
     ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    const final = k > 0.8 && Math.floor(clock * 24) % 2 === 0;
-    const tint = evo ? '#bfd4ff' : '#ffe08a';
-    ctx.globalAlpha = (0.08 + 0.12 * k) * (evo ? 0.8 : 1);
-    ctx.fillStyle = tint;
-    ctx.beginPath();
-    ctx.arc(x, y, r * k, 0, TAU);
-    ctx.fill();
-    ctx.setLineDash(evo ? AX_DASH_FINE : AX_DASH);
-    ctx.lineDashOffset = -clock * 40 - seed;
-    ctx.globalAlpha = final ? 1 : 0.4 + 0.45 * k;
-    ctx.strokeStyle = final ? '#ffffff' : tint;
-    ctx.lineWidth = (evo ? 1.6 : 2.2) + (level >= 3 ? 0.8 : 0);
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash(AX_NO_DASH);
-    if (level >= 2 && !evo) {
-      // 2단계부터 안쪽 겹고리(더 세 보이게)
-      ctx.globalAlpha = 0.25 + 0.4 * k;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(x, y, r * (0.62 - 0.12 * k), 0, TAU);
-      ctx.stroke();
-    }
-    // 가운데 반짝 표적
-    const gs = 5 + 6 * k;
-    ctx.globalAlpha = 0.5 + 0.5 * k;
+    // 가운데 반짝 점(별이 떨어질 자리)
+    const gs = (evo ? 2.5 : 3) + 3 * k + (level >= 3 ? 1 : 0);
+    ctx.globalAlpha = 0.3 + 0.4 * k;
     ctx.drawImage(glowSprite(evo ? '#e8f0ff' : '#fff4c8'), x - gs, y - gs, gs * 2, gs * 2);
     ctx.globalAlpha = 1;
   }
@@ -33421,9 +33404,11 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
   // 단계: 1 금빛 작은 별 → 2 꼬리 둘(쌍둥이 줄기) → 3 큰 별·긴 꼬리. 유성우(진화)는 가늘고 푸른 별비.
   function paintFallingStar(x, y, k, evo, level, id) {
     // 오른쪽 위 하늘(별똥별마다 조금씩 다른 각도)에서 과녁으로. 너무 높이서 오면 화면 밖에서만 떨어지므로 280 위에서 시작한다.
-    const drift = (axHash(id, 3) - 0.5) * 40;
-    const sx = x + 95 + drift;
-    const sy = y - 280;
+    // v0.23 PM: 280 위 → 170 위(화면을 가로지르는 긴 줄이 여럿 겹치던 것을 줄인다). 예고 앞 35% 동안은 아직 그리지 않는다
+    if (k < 0.35) return;
+    const drift = (axHash(id, 3) - 0.5) * 30;
+    const sx = x + 60 + drift;
+    const sy = y - 170;
     const ex = x;
     const ey = y - 6;
     const e = k * k;
@@ -33431,24 +33416,21 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     const hy = lerp(sy, ey, e);
     if (!isOnScreen(camera, hx, hy, 80)) return;
     const ang = Math.atan2(ey - sy, ex - sx);
-    const size = evo ? 0.75 : level >= 5 ? 1.55 : level >= 4 ? 1.45 : level >= 3 ? 1.35 : level >= 2 ? 1.12 : 1; // v0.21 4·5단계 별똥이 더 크다
-    const len = (50 + 90 * k) * size * (evo ? 1.3 : 1);
-    const w = (evo ? 9 : 14) * size;
+    // v0.21 4·5단계 별똥이 더 크다. v0.23 PM: 크기 차 1~1.55 → 1~1.2, 꼬리 (50 + 90k) → (26 + 40k), 굵기 14 → 9
+    const size = evo ? 0.75 : level >= 5 ? 1.2 : level >= 4 ? 1.16 : level >= 3 ? 1.12 : level >= 2 ? 1.05 : 1;
+    const len = (26 + 40 * k) * size * (evo ? 1.2 : 1);
+    const w = (evo ? 6 : 9) * size;
     const streak = axStreakSprite(evo ? 'cool' : 'warm');
     ctx.save();
     ctx.translate(hx, hy);
     ctx.rotate(ang);
-    ctx.globalAlpha = 0.5 + 0.5 * k;
+    ctx.globalAlpha = 0.3 + 0.4 * k; // v0.23 PM: 0.5~1 → 0.3~0.7. 쌍둥이 둘째 꼬리(2단계~)는 뺐다
     ctx.drawImage(streak, -len, -w / 2, len, w);
-    if (level >= 2 && !evo) {
-      // 쌍둥이 줄기: 옅은 둘째 꼬리가 살짝 비켜 따라온다
-      ctx.globalAlpha = 0.35;
-      ctx.drawImage(streak, -len * 0.75, -w * 0.9, len * 0.75, w * 0.6);
-    }
     ctx.restore();
-    const hs = (evo ? 7 : 10) * size * (0.8 + 0.2 * Math.sin(clock * 30 + id));
+    const hs = (evo ? 4.5 : 6) * size * (0.85 + 0.15 * Math.sin(clock * 30 + id));
+    ctx.globalAlpha = 0.8;
+    ctx.drawImage(glowSprite(evo ? '#bfd4ff' : '#ffe08a'), hx - hs * 1.3, hy - hs * 1.3, hs * 2.6, hs * 2.6);
     ctx.globalAlpha = 1;
-    ctx.drawImage(glowSprite(evo ? '#bfd4ff' : '#ffe08a'), hx - hs * 1.6, hy - hs * 1.6, hs * 3.2, hs * 3.2);
     ctx.drawImage(starSprite(evo ? 'silver' : 'gold', Math.floor(clock * 16 + id) % 6), hx - hs, hy - hs, hs * 2, hs * 2);
   }
 
@@ -33472,36 +33454,26 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     const k = clamp(it.t / it.dur, 0, 1);
     const fade = 1 - k;
     const r = it.r;
-    if (k < 0.4) {
-      const s = r * (0.9 - 0.5 * k);
-      ctx.globalAlpha = (1 - k / 0.4) * 0.8;
+    // v0.23 PM: 번쩍임 (반지름 r×0.9, 진하기 0.8) → (r×0.5, 0.45), 고리 굵기 10 → 4·진하기 0.45 → 0.28, 네 갈래 빛살은 뺐다
+    if (k < 0.35) {
+      const s = r * (0.5 - 0.25 * k);
+      ctx.globalAlpha = (1 - k / 0.35) * 0.45;
       ctx.drawImage(glowSprite(it.evolved ? '#e8f0ff' : '#fff4c8', 128), it.x - s, it.y - 6 - s, s * 2, s * 2);
     }
-    const rr = Math.max(1, r * (0.3 + 0.85 * easeOutCubic(k)));
+    // 유성우(초당 4개)는 바깥 고리를 그리지 않고 안쪽 가는 고리만 작게(r×0.6까지)
+    const rr = Math.max(1, r * (0.3 + (it.evolved ? 0.3 : 0.7) * easeOutCubic(k)));
     ctx.beginPath();
     ctx.arc(it.x, it.y, rr, 0, TAU);
-    ctx.globalAlpha = 0.45 * fade;
-    ctx.strokeStyle = it.evolved ? '#7f9cff' : '#ff9a3a';
-    ctx.lineWidth = (it.evolved ? 6 : 10) * fade + 2;
-    ctx.stroke();
-    ctx.globalAlpha = 0.95 * fade;
-    ctx.strokeStyle = it.evolved ? '#e8f0ff' : '#fff2c4';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    if (!it.evolved && k < 0.5) {
-      // 별 모양 빛살 네 갈래(충돌 순간)
-      const len = r * (0.6 + 0.8 * k) * (it.level >= 3 ? 1.25 : 1);
-      ctx.globalAlpha = (1 - k / 0.5) * 0.8;
-      ctx.strokeStyle = '#fff8e0';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const a = it.seed + (i * Math.PI) / 2;
-        ctx.moveTo(it.x + Math.cos(a) * 6, it.y - 6 + Math.sin(a) * 6);
-        ctx.lineTo(it.x + Math.cos(a) * len, it.y - 6 + Math.sin(a) * len);
-      }
+    if (!it.evolved) {
+      ctx.globalAlpha = 0.28 * fade;
+      ctx.strokeStyle = '#ff9a3a';
+      ctx.lineWidth = 4 * fade + 1;
       ctx.stroke();
     }
+    ctx.globalAlpha = (it.evolved ? 0.4 : 0.6) * fade;
+    ctx.strokeStyle = it.evolved ? '#e8f0ff' : '#fff2c4';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
   }
 
   // 허수아비 불타 터짐: 불꽃 혀가 둘레를 따라 서서 퍼지는 고리 + 안쪽 섬광
@@ -40181,9 +40153,10 @@ function createRenderer(canvas) {
     }
     if (pioShots) {
       if (starry || level >= 2 || gold) {
-        ctx.globalAlpha = gold ? 0.62 : level >= 3 || starry ? 0.55 : 0.45;
+        // v0.23 PM(오너 테스트 #4: 금빛 줄기가 별똥별처럼 화면을 덮어 적이 안 보였다): 바깥 줄기 진하기 0.45~0.62 → 0.32~0.42, 굵기 5~9(+머금기 2) → 4~6(+1)
+        ctx.globalAlpha = gold ? 0.42 : level >= 3 || starry ? 0.38 : 0.32;
         ctx.strokeStyle = gold ? '#ffc400' : starry ? '#ffc83f' : level >= 5 ? '#ff7a2a' : level >= 3 ? '#ff9a3a' : '#ffb84a';
-        ctx.lineWidth = (starry ? 6 : level >= 5 ? 9 : level >= 3 ? 6 : 5) + (gold ? 2 : 0);
+        ctx.lineWidth = (starry ? 4.5 : level >= 5 ? 6 : level >= 3 ? 4.5 : 4) + (gold ? 1 : 0);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -40191,7 +40164,8 @@ function createRenderer(canvas) {
       ctx.lineWidth = level >= 5 && !starry ? 3.4 : level >= 2 || starry ? 2.2 : 3;
       ctx.stroke();
       const glow = glowSprite(gold ? '#ffcc22' : starry ? '#ffd23f' : level >= 5 ? '#ffb43a' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
-      const size = (starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11) * (gold ? 1.18 : 1);
+      // v0.23 PM: 탄 빛무리 반지름 ×0.75, 머금는 동안 ×1.18 → ×1.05(색만 금빛으로, 크기는 거의 그대로)
+      const size = (starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11) * 0.75 * (gold ? 1.05 : 1);
       const core = level >= 3 || starry || gold ? glowSprite('#fffbe8') : null;
       const coreR = level >= 5 && !starry ? 6.5 : 4.5;
       for (const shot of state.shots) {

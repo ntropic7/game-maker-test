@@ -1141,9 +1141,10 @@ export function createRenderer(canvas) {
     }
     if (pioShots) {
       if (starry || level >= 2 || gold) {
-        ctx.globalAlpha = gold ? 0.62 : level >= 3 || starry ? 0.55 : 0.45;
+        // v0.23 PM(오너 테스트 #4: 금빛 줄기가 별똥별처럼 화면을 덮어 적이 안 보였다): 바깥 줄기 진하기 0.45~0.62 → 0.32~0.42, 굵기 5~9(+머금기 2) → 4~6(+1)
+        ctx.globalAlpha = gold ? 0.42 : level >= 3 || starry ? 0.38 : 0.32;
         ctx.strokeStyle = gold ? '#ffc400' : starry ? '#ffc83f' : level >= 5 ? '#ff7a2a' : level >= 3 ? '#ff9a3a' : '#ffb84a';
-        ctx.lineWidth = (starry ? 6 : level >= 5 ? 9 : level >= 3 ? 6 : 5) + (gold ? 2 : 0);
+        ctx.lineWidth = (starry ? 4.5 : level >= 5 ? 6 : level >= 3 ? 4.5 : 4) + (gold ? 1 : 0);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -1151,7 +1152,8 @@ export function createRenderer(canvas) {
       ctx.lineWidth = level >= 5 && !starry ? 3.4 : level >= 2 || starry ? 2.2 : 3;
       ctx.stroke();
       const glow = glowSprite(gold ? '#ffcc22' : starry ? '#ffd23f' : level >= 5 ? '#ffb43a' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
-      const size = (starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11) * (gold ? 1.18 : 1);
+      // v0.23 PM: 탄 빛무리 반지름 ×0.75, 머금는 동안 ×1.18 → ×1.05(색만 금빛으로, 크기는 거의 그대로)
+      const size = (starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11) * 0.75 * (gold ? 1.05 : 1);
       const core = level >= 3 || starry || gold ? glowSprite('#fffbe8') : null;
       const coreR = level >= 5 && !starry ? 6.5 : 4.5;
       for (const shot of state.shots) {

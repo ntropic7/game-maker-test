@@ -1779,11 +1779,12 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       const tr = trails.get(shot);
       if (tr && tr.n >= 2) {
         // 옅고 긴 빛 꼬리 + 짧고 밝은 심(휘어 날아온 길이 그대로 남는다)
+        // v0.23 PM(오너 테스트 #4: 꼬리가 적을 덮었다): 바깥 꼬리 진하기 0.32 → 0.2, 굵기 6.5·5 → 4·3.4, 길이 ×0.8
         ctx.beginPath();
-        trailPath(shot, tr, len);
-        ctx.globalAlpha = 0.32;
+        trailPath(shot, tr, len * 0.8);
+        ctx.globalAlpha = 0.2;
         ctx.strokeStyle = gold ? '#ffc400' : level >= 3 ? '#c8f04a' : '#9cf04a';
-        ctx.lineWidth = level >= 3 ? 6.5 : 5;
+        ctx.lineWidth = level >= 3 ? 4 : 3.4;
         ctx.stroke();
         ctx.beginPath();
         trailPath(shot, tr, len * 0.55);
@@ -1828,14 +1829,15 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       if (shot.from !== 'firefly') continue;
       const tr = trails.get(shot);
       if (tr && tr.n >= 2) {
+        // v0.23 PM(오너 테스트 #4: 긴 청록 꼬리가 별똥별처럼 보여 적·적 탄을 가렸다): 꼬리 길이 ×1.4 → ×0.9, 굵기 7 → 4, 진하기 0.3 → 0.2
         ctx.beginPath();
-        trailPath(shot, tr, RX_TRAIL_LEN * 1.4);
-        ctx.globalAlpha = 0.3;
+        trailPath(shot, tr, RX_TRAIL_LEN * 0.9);
+        ctx.globalAlpha = 0.2;
         ctx.strokeStyle = gold ? '#ffb000' : '#3a8cff';
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 4;
         ctx.stroke();
         ctx.beginPath();
-        trailPath(shot, tr, RX_TRAIL_LEN * 0.7);
+        trailPath(shot, tr, RX_TRAIL_LEN * 0.5);
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = gold ? '#fff4c0' : '#bff8ff';
         ctx.lineWidth = 2;
@@ -1843,8 +1845,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       }
       const ph = tr ? tr.phase : 0;
       const flick = 0.85 + 0.15 * Math.sin(clock * 26 + ph);
-      ctx.globalAlpha = 0.8;
-      ctx.drawImage(glow, shot.x - 13, shot.y - 13, 26, 26);
+      ctx.globalAlpha = 0.6; // v0.23 PM: 빛무리 0.8·26px → 0.6·20px
+      ctx.drawImage(glow, shot.x - 10, shot.y - 10, 20, 20);
       ctx.globalAlpha = 1;
       ctx.save();
       ctx.translate(shot.x, shot.y);
