@@ -18,16 +18,20 @@
 // 사용법(무거운 실행은 .work/tools/browser-lock.sh로 감싼다. 이 PC는 메모리 4GB):
 //   node scripts/meta-sim.mjs [--mode=stages|campaign|both] [--chars=pio,daol,dodam] [--seeds=20] [--first=1]
 //     [--stages=0,early,mid,end,end-deep,none] [--event=alt|none(쉼표로 둘 다)]            ← (a) 성장 단계별
-//     [--rules=cheap,power,seal,char] [--forge=moru,seal,open] [--max-runs=12] [--continue] [--stub-seals=midboss|none]   ← (b) 판 이어 하기
+//     [--rules=cheap,power,seal,char(,forge = v0.22 ★ 먼저)] [--forge=moru,seal,open] [--max-runs=12] [--continue] [--stub-seals=midboss|none]   ← (b) 판 이어 하기
 //     [--workers=2] [--src=src] [--out=docs/qa/….md] [--json=artifacts/v021/….json] [--no-write] [--label=이름] [--determinism]
 //   node scripts/meta-sim.mjs --from-json=a.json,b.json [--out=…md] [--label=…]   (나눠 돌린 원자료를 합쳐 보고서만 다시 그린다)
 // 단계 none = options.meta를 넘기지 않는 옛 동작(병합 전에는 v0.20 기준선 그대로).
+// v0.22(docs/qa/afterlight-v022-plan.md): 판마다 시그니처 기록(sig, scripts/qa-signature.mjs) · 보고서 1-6절 · 계약 v0.22 줄 · 단계 ★(중반 주 무기 ★2, 끝 모두 ★5) · 규칙 forge.
+//   같은 훈련 A/B(해방·벼림 규칙)는 scripts/meta-ab.mjs.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
+// v0.22 시그니처 지표(머금기·껍데기·우리·막 보스·시험 칸·★): 추적기와 표는 balance.mjs와 함께 쓴다
+import { createSignatureTracker, signatureTables, signatureContract, SIG_API } from './qa-signature.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // 10분 판 + 새벽이 막힌 채 이어지는 밤까지 넉넉히. 넘으면 시간 초과로 센다(옛 exp-balance 900초는 6분 판 기준).
@@ -93,7 +97,13 @@ export const SEALS = Object.freeze({
   dodam: Object.freeze({ start: Object.freeze(['turret', 'mine']), seals: Object.freeze(['totem', 'scarecrow']), legend: 'fireTower' }),
 });
 export const UNSEAL_COSTS = Object.freeze([100, 140, 400]);
-const WEAPON_NAME = { orbit: '회전 등불', meteor: '별똥별', milkyway: '은하수', iceField: '얼음 장판', zapField: '번개 장판', moonHalo: '달무리', totem: '화염 토템', scarecrow: '허수아비', fireTower: '불꽃 요새' };
+// v0.22 §6 대장간 강화 ★1~5: 단계 비용(엽전), 전설 ×1.5. 병합 전에는 대리(stub)가 이 표로 사고 profile.meta.forge에 적는다(판에는 영향 없음).
+export const FORGE_COSTS = Object.freeze([60, 100, 160, 240, 340]);
+export const FORGE_LEGEND_SCALE = 1.5;
+// 성장 단계의 "주 무기"(중반 ★2): 피오 빛탄(정체성·§7 등불 지팡이), 다올 불 장판(고리·불씨, v0.21 처치 몫 1위), 도담 포탑(포탑·불새 1위)
+export const MAIN_WEAPON = Object.freeze({ pio: 'split', daol: 'blaze', dodam: 'turret' });
+const forgeStepCost = (star, legend) => Math.round(FORGE_COSTS[star] * (legend ? FORGE_LEGEND_SCALE : 1));
+const WEAPON_NAME = { orbit: '회전 등불', meteor: '별똥별', milkyway: '은하수', iceField: '얼음 장판', zapField: '번개 장판', moonHalo: '달무리', totem: '화염 토템', scarecrow: '허수아비', fireTower: '불꽃 요새', split: '빛탄', firefly: '반딧불', silk: '빛실', blaze: '불 장판', turret: '포탑', mine: '지뢰' };
 // 훈련 단계당 효과(§2.2). 병합 전 대리 meta의 mult에만 쓴다(실제 곱은 core-m metaFor·applyMeta가 정한다).
 const TRAIN_STEP = Object.freeze({ power: 0.08, swift: 0.04, haste: 0.04, reach: 0.2, study: 0.08 });
 
@@ -105,9 +115,10 @@ export const STAGES = Object.freeze({
   // 설계 정의 그대로(하트1·힘2·발1·손1 + 봉인 1 = 305). 설계 문서의 "약 400"과 다르다(PM 확인 필요).
   early: Object.freeze({ label: '초반: 하트1·힘2·발걸음1·손놀림1 + 봉인 1', train: Object.freeze({ heart: 1, power: 2, swift: 1, haste: 1 }), seals: 1 }),
   // 설계는 "약 1,000"만 정했다. QA 정의: 초반을 고르게 넓히고 특기 A·B 1단계, 봉인 2까지(1,010).
-  mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2 }),
-  end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설', train: TRAIN_MAX, seals: 3 }),
-  'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, difficulty: 'deep' }),
+  // v0.22 §6·§13: 성장 단계에 대장간 ★를 넣는다. 초반 ★0 · 중반 주 무기(MAIN_WEAPON) ★2(160) · 끝 열린 무기 모두 ★5(무기 4개 × 900 + 전설 1,350 = 4,950).
+  mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }) }),
+  'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
   // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)
   first: Object.freeze({ label: '첫 판(튜토리얼, 피오, 성장 0)', train: Object.freeze({}), seals: 0, firstNight: true }),
 });
@@ -119,6 +130,7 @@ export const RULES = Object.freeze({
   power: '힘·하트 먼저',
   seal: '봉인을 찾으면 해방 먼저',
   char: '특기 먼저',
+  forge: '★ 먼저(주 무기부터, v0.22)',
 });
 
 // §3.6 · §2.1 · §3.3 · §3.4 목표. 비율은 0~1, 시각은 초.
@@ -332,18 +344,46 @@ export function growthApi(core) {
     if (!m.buildings.forge && (extra.forge || 'moru') === 'moru' && proxyMoru(summary)) m.buildings.forge = true; // 모루 대리
     return { profile: next, gained: sh.total, parts: sh.parts, newSeals, proxy: !real && extra.stubSeals === 'midboss' };
   };
-  return { used, has, newProfile, wallet, trainLevel, trainCost, buyTraining, sealList, unsealCost, canUnseal, unsealWeapon, isFound, isOpen, forgeOpen, metaFor, shardsFn, settle };
+  // v0.22 §6 대장간 ★(§12.6 forgeCost · forgeWeapon). 대리: 열린 무기(처음 무기 · 푼 봉인 · 푼 전설)만, 대장간이 열려 있어야 한다.
+  const forgeStar = (profile, char, id) => Number(metaOf(profile).forge?.[char]?.[id]) || 0;
+  const forgeable = (profile, char, id) => SEALS[char].start.includes(id) || isOpen(profile, char, id);
+  const forgeCost = (profile, char, id) => {
+    note('forgeCost', has('forgeCost'));
+    if (has('forgeCost')) return g.forgeCost(profile, char, id) ?? null;
+    const star = forgeStar(profile, char, id);
+    if (star >= FORGE_COSTS.length || !forgeable(profile, char, id)) return null;
+    return forgeStepCost(star, id === SEALS[char].legend);
+  };
+  const forgeWeapon = (profile, char, id) => {
+    note('forgeWeapon', has('forgeWeapon'));
+    if (has('forgeWeapon')) {
+      const result = g.forgeWeapon(profile, char, id);
+      const r = asBuy(result, profile);
+      return { ...r, star: result?.star ?? forgeStar(r.profile, char, id), reason: result?.reason ?? null };
+    }
+    const cost = forgeCost(profile, char, id);
+    if (cost == null || !forgeOpen(profile) || wallet(profile) < cost) return { ok: false, profile, cost, star: forgeStar(profile, char, id), reason: cost == null ? 'max' : !forgeOpen(profile) ? 'locked' : 'shards' };
+    const next = clone(profile);
+    next.meta.shards -= cost;
+    next.meta.spentTotal += cost;
+    next.meta.forge = next.meta.forge || {};
+    next.meta.forge[char] = { ...(next.meta.forge[char] || {}) };
+    next.meta.forge[char][id] = forgeStar(profile, char, id) + 1;
+    return { ok: true, profile: next, cost, star: next.meta.forge[char][id], reason: null };
+  };
+  return { used, has, newProfile, wallet, trainLevel, trainCost, buyTraining, sealList, unsealCost, canUnseal, unsealWeapon, isFound, isOpen, forgeOpen, metaFor, shardsFn, settle, forgeStar, forgeCost, forgeWeapon, forgeable };
 }
 
 // 단계 정의대로 산 프로필(실제 비용 함수를 탄다). 돈은 넉넉히 주고, 쓴 양은 지갑 차이로 잰다.
-export function stageProfile(api, stageId, char) {
-  const stage = STAGES[stageId];
+// override: 같은 훈련 A/B(scripts/meta-ab.mjs)에서 단계 정의 일부만 바꾼다(예: { forge: null } · { seals: 0, forgeOpen: true })
+export function stageProfile(api, stageId, char, override = null) {
+  const stage = override ? { ...STAGES[stageId], ...override } : STAGES[stageId];
   let profile = api.newProfile();
   profile.tutorialDone = true;
   profile.runs = Math.max(1, profile.runs || 0);
   profile.meta.shards = 1e6;
   // 0단계는 대장간이 닫힌 프로필(병합 뒤 그 판에 모루가 나온다), 봉인을 푼 단계는 열림. 망루(첫 새벽 뒤)는 끝 단계만.
-  profile.meta.buildings = { ...(profile.meta.buildings || {}), training: true, forge: stage.seals > 0, tower: stage.seals >= 3 };
+  profile.meta.buildings = { ...(profile.meta.buildings || {}), training: true, forge: stage.forgeOpen ?? stage.seals > 0, tower: stage.seals >= 3 };
   const list = api.sealList(char).slice(0, stage.seals);
   const weapons = profile.meta.weapons || (profile.meta.weapons = {});
   weapons[char] = weapons[char] || { found: [], open: [] };
@@ -363,7 +403,25 @@ export function stageProfile(api, stageId, char) {
     if (!r.ok) fails.push(id);
     else profile = r.profile;
   }
+  // v0.22 §6 대장간 ★: 해방 뒤에(열린 무기만 벼린다). 실제 forgeWeapon이 있으면 그것을 탄다.
+  for (const [id, star] of forgeTargets(stage, char)) {
+    while (api.forgeStar(profile, char, id) < star) {
+      const r = api.forgeWeapon(profile, char, id);
+      if (!r.ok) { fails.push(`★${id}${api.forgeStar(profile, char, id) + 1}${r.reason ? `(${r.reason})` : ''}`); break; }
+      profile = r.profile;
+    }
+  }
   return { profile, spent: start - api.wallet(profile), fails };
+}
+
+// 단계의 ★ 목표: [[무기 id, ★]]. main = 주 무기만, all = 그 단계에서 열린 무기 모두(처음 무기 2 + 푼 봉인 + 푼 전설)
+export function forgeTargets(stage, char) {
+  const f = stage.forge;
+  if (!f) return [];
+  const out = [];
+  if (f.all) for (const id of [...SEALS[char].start, ...[...SEALS[char].seals, SEALS[char].legend].slice(0, stage.seals)]) out.push([id, f.all]);
+  else if (f.main) out.push([MAIN_WEAPON[char], f.main]);
+  return out;
 }
 
 // 단계 정의의 특기 칸(specA·specB·specC) → 그 캐릭터 특기 id
@@ -379,6 +437,7 @@ function designStageCost(stageId) {
   let cost = 0;
   for (const [key, count] of Object.entries(stage.train)) for (let i = 0; i < count; i++) cost += TRAIN_COSTS[specId(key, 'pio')][i];
   for (let i = 0; i < stage.seals; i++) cost += UNSEAL_COSTS[i];
+  for (const [id, star] of forgeTargets(stage, 'pio')) for (let k = 0; k < star; k++) cost += forgeStepCost(k, id === SEALS.pio.legend);
   return cost;
 }
 
@@ -403,6 +462,8 @@ export function playNight(core, api, spec) {
   const options = { seed: spec.seed, night: 'orchard', firstNight: first, event: first ? null : spec.event ?? null, slot80: spec.slot80 || 'dodam', experiment: first ? null : C.experiment, difficulty: spec.difficulty || 'normal' };
   if (spec.meta) options.meta = spec.meta;
   const state = startNight(options);
+  const sig = createSignatureTracker();
+  sig.start(state);
   // 계약 점검(§10.2): 판을 연 직후의 새 상태 필드, 그리고 meta 곱·더하기에 다른 캐릭터 특기 키가 섞였나(그 판 캐릭터 것만 적용, §2.2b)
   const stateKeys = { meta: state.meta != null, act: 'act' in state, actBreak: 'actBreak' in state, webs: 'webs' in state };
   const own = new Set(SPECIALTIES[spec.char].map(SPEC_KEY));
@@ -443,6 +504,7 @@ export function playNight(core, api, spec) {
     const t0 = performance.now();
     stepNight(state, STEP, input);
     const ms = performance.now() - t0;
+    sig.step(state, STEP);
     if (state.phase === 'playing' && state.hitStop <= 0) {
       dt.push(ms);
       if (state.act != null ? state.act >= 3 : state.t >= ACT_AT[3]) dt3.push(ms);
@@ -463,8 +525,10 @@ export function playNight(core, api, spec) {
     if (!m.hud && state.t >= 60 && state.phase === 'playing') {
       const hud = hudSnapshot(state);
       m.hud = { act: 'act' in hud, seals: 'seals' in hud, revives: 'revives' in hud, actBreak: 'actBreak' in hud };
+      sig.hud(hud);
     }
     for (const e of drainEvents(state)) {
+      sig.event(e);
       switch (e.type) {
         case 'levelUp': if (m.levelAt[e.level] === undefined) m.levelAt[e.level] = r1(e.t); break;
         case 'playerHit': {
@@ -536,6 +600,8 @@ export function playNight(core, api, spec) {
     hud: m.hud, ev: m.ev, stateKeys, foreign, brk: m.brk, owl: m.owl, nest: m.nest, named: [...(s.named || [])],
     perf: { p50: quantile(dt, 0.5), p95: quantile(dt, 0.95), max: dt.length ? dt.reduce((a, b) => (b > a ? b : a), 0) : null, act3p95: quantile(dt3, 0.95), act3n: dt3.length, peak },
     stuck, nan: m.nan,
+    // v0.22 §12.4·§13 시그니처(요약 필드가 먼저, 없으면 상태·사건으로 잰 값, 둘 다 없으면 null)
+    sig: sig.finish(state, s),
   };
   return { rec, summary: s, killedAt };
 }
@@ -570,6 +636,14 @@ function shopList(api, profile, char) {
     api.sealList(char).forEach((id, i) => {
       if (api.isFound(profile, char, id) && !api.isOpen(profile, char, id)) list.push({ kind: 'unseal', id, cost: api.unsealCost(char, id), order: 100 + i });
     });
+    // v0.22 §6 대장간 ★: 실제 forgeWeapon이 있을 때만 가게에 올린다(병합 전 대리 ★는 판에 듣지 않아 엽전만 버리게 된다)
+    if (api.has('forgeWeapon')) {
+      [...SEALS[char].start, ...api.sealList(char)].forEach((id, i) => {
+        if (!api.forgeable(profile, char, id)) return;
+        const cost = api.forgeCost(profile, char, id);
+        if (cost != null) list.push({ kind: 'forge', id: `forge:${id}`, weapon: id, cost, order: 200 + (id === MAIN_WEAPON[char] ? 0 : 1 + i) });
+      });
+    }
   }
   return list;
 }
@@ -606,12 +680,16 @@ export function buyByRule(api, profile, char, rule) {
     } else if (rule === 'seal') {
       const seal = list.filter(o => o.kind === 'unseal').sort((a, b) => a.order - b.order)[0];
       pick = seal ? (seal.cost <= money ? seal : null) : cheapest();
+    } else if (rule === 'forge') {
+      // v0.22 ★ 먼저: 주 무기 ★부터(가게에 ★가 없으면 = 병합 전 · 대장간 닫힘 → 싼 것부터)
+      const star = list.filter(o => o.kind === 'forge').sort((a, b) => a.order - b.order || a.cost - b.cost)[0];
+      pick = star ? (star.cost <= money ? star : null) : cheapest();
     } else pick = cheapest();
     if (!pick) break;
-    const r = pick.kind === 'unseal' ? api.unsealWeapon(profile, char, pick.id) : api.buyTraining(profile, pick.id);
+    const r = pick.kind === 'unseal' ? api.unsealWeapon(profile, char, pick.id) : pick.kind === 'forge' ? api.forgeWeapon(profile, char, pick.weapon) : api.buyTraining(profile, pick.id);
     if (!r.ok) { rejected.push({ id: pick.id, cost: pick.cost, wallet: money }); skip.add(pick.id); continue; } // 실제 함수가 거절: 계약 점검에 남긴다
     profile = r.profile;
-    bought.push(pick.kind === 'unseal' ? `seal:${pick.id}` : `${pick.id}${api.trainLevel(profile, pick.id)}`);
+    bought.push(pick.kind === 'unseal' ? `seal:${pick.id}` : pick.kind === 'forge' ? `★${pick.weapon}${api.forgeStar(profile, char, pick.weapon)}` : `${pick.id}${api.trainLevel(profile, pick.id)}`);
   }
   return { profile, bought, rejected };
 }
@@ -935,6 +1013,15 @@ function renderStages(results, md) {
     }
   }
   md.push('');
+  // v0.22 §13 시그니처: 단계 · 캐릭터마다, 그리고 단계마다 세 캐릭터 합
+  md.push('### 1-6. v0.22 시그니처(설계 afterlight-v022-signature.md §2·§3·§13)');
+  md.push('');
+  const sigRows = keys.map(key => ({ label: label(key), list: groups.get(key) }));
+  for (const stage of [...new Set(keys.map(key => key.split('|')[0]))]) {
+    const pooled = keys.filter(key => key.split('|')[0] === stage).flatMap(key => groups.get(key));
+    if (new Set(pooled.map(r => r.char)).size > 1) sigRows.push({ label: `**${stage} · 셋 합**`, list: pooled });
+  }
+  md.push(...signatureTables(sigRows));
 }
 
 function renderCampaign(results, md) {
@@ -1032,7 +1119,7 @@ function renderCampaign(results, md) {
   md.push('');
   md.push('예(캐릭터·구매 규칙마다 첫 캠페인, 새 대장간 규칙): 판 결과 시각 +받은 엽전 [찾은 봉인] {모루: 대장간 열림} → 산 것');
   md.push('');
-  const short = id => (id.startsWith('seal:') ? `해방 ${WEAPON_NAME[id.slice(5)] || id.slice(5)}` : `${TRAIN_NAME[id.replace(/\d+$/, '')] || id}${id.match(/\d+$/)?.[0] || ''}`);
+  const short = id => (id.startsWith('seal:') ? `해방 ${WEAPON_NAME[id.slice(5)] || id.slice(5)}` : id.startsWith('★') ? `${WEAPON_NAME[id.slice(1).replace(/\d+$/, '')] || id.slice(1).replace(/\d+$/, '')} ★${id.match(/\d+$/)?.[0] || ''}` : `${TRAIN_NAME[id.replace(/\d+$/, '')] || id}${id.match(/\d+$/)?.[0] || ''}`);
   for (const char of CHAR_IDS) for (const rule of Object.keys(RULES)) {
     const c = main.find(x => x.char === char && x.rule === rule);
     if (!c) continue;
@@ -1077,8 +1164,57 @@ function renderContract(data, md) {
   } else md.push('- 비용표 대조: 실제 trainCost 없음(병합 전).');
   if (data.forge) md.push(`- 대장간 문(PM 결정: 모루를 구해야 열림): ${data.forge.error ? `오류 ${data.forge.error}` : `닫힘에서 해방 거절 ${data.forge.closedRefused ? 'PASS' : 'FAIL'} · 열림에서 해방 ${data.forge.openAllowed ? 'PASS' : 'FAIL'}`}.`);
   else md.push('- 대장간 문: 실제 unsealWeapon 없음(병합 전, 대리가 규칙을 흉내 낸다).');
+  // v0.22 계약(§12): 상태·HUD·요약 키, 새 사건, 판 밖 API, ★ 비용표
+  md.push(...signatureContract(stageRuns, data.sigApi || null));
+  if (data.forgeCosts) {
+    const fc = data.forgeCosts;
+    md.push(`- 대장간 ★ 비용(§6 ★1 ${FORGE_COSTS.join(' · ')}, 전설 ×${FORGE_LEGEND_SCALE}): ${fc.error ? `오류 ${fc.error}` : `${fc.real ? '실제 forgeCost' : '대리'} — 처음 무기 ${fc.start.join('·') || '-'} ${fc.startSame ? 'PASS' : 'FAIL'} · 전설 ${fc.legend.join('·') || '-'} ${fc.legendSame ? 'PASS' : 'FAIL'}`}.`);
+  }
+  const forgeFails = stageRuns.filter(r => (r.setupFails || []).some(f => String(f).startsWith('★')));
+  if (stageRuns.some(r => ['mid', 'end', 'end-deep'].includes(r.stage))) md.push(`- 단계 ★ 사기: 거절된 판 ${forgeFails.length}${forgeFails.length ? `(예: ${forgeFails[0].stage} ${forgeFails[0].char} ${forgeFails[0].setupFails.filter(f => String(f).startsWith('★')).join('·')})` : ''} · 판 요약 forgeStars가 단계 ★와 같은 판 ${stageRuns.filter(r => r.sig?.forgeStars && forgeTargetsMatch(r)).length}/${stageRuns.filter(r => r.sig?.forgeStars).length}.`);
   if (data.determinism) md.push(`- 결정성(같은 시드·옵션 두 번): ${data.determinism.same ? 'PASS' : 'FAIL'}.`);
   md.push('');
+}
+
+// 판 요약 forgeStars(그 판 캐릭터 무기별 ★)가 그 단계 정의(forgeTargets)와 같은가
+function forgeTargetsMatch(rec) {
+  const want = forgeTargets(STAGES[rec.stage] || {}, rec.char);
+  const got = rec.sig?.forgeStars || {};
+  return want.every(([id, star]) => Number(got[id]) === star) && Object.entries(got).every(([id, star]) => !Number(star) || want.some(([w, s2]) => w === id && s2 === Number(star)));
+}
+
+// §6 ★ 비용표 대조: 넉넉한 엽전 · 대장간 열림 프로필에서 처음 무기와 전설을 ★5까지 벼려 본다(실제 forgeWeapon이 있으면 그것)
+function forgeCostCheck(api) {
+  try {
+    let p = api.newProfile();
+    p.tutorialDone = true;
+    p.runs = Math.max(1, p.runs || 0);
+    p.meta.shards = 1e6;
+    p.meta.buildings = { ...(p.meta.buildings || {}), training: true, forge: true, tower: true };
+    const list = api.sealList('pio');
+    p.meta.weapons = p.meta.weapons || {};
+    p.meta.weapons.pio = { found: [...list], open: [] };
+    for (const id of list) { const r = api.unsealWeapon(p, 'pio', id); if (r.ok) p = r.profile; }
+    const walk = id => {
+      const got = [];
+      for (let k = 0; k < 6; k++) {
+        const cost = api.forgeCost(p, 'pio', id);
+        if (cost == null) break;
+        got.push(cost);
+        const r = api.forgeWeapon(p, 'pio', id);
+        if (!r.ok) { got.push('거절'); break; }
+        p = r.profile;
+      }
+      return got;
+    };
+    const start = walk(SEALS.pio.start[0]);
+    const legend = walk(SEALS.pio.legend);
+    const want = FORGE_COSTS.map(c => c);
+    const wantLegend = FORGE_COSTS.map(c => Math.round(c * FORGE_LEGEND_SCALE));
+    return { real: api.has('forgeCost'), start, legend, startSame: JSON.stringify(start) === JSON.stringify(want), legendSame: JSON.stringify(legend) === JSON.stringify(wantLegend) };
+  } catch (error) {
+    return { error: String(error && error.message || error) };
+  }
 }
 
 const KEEP = '\n## QA 판단';
@@ -1092,7 +1228,7 @@ function preservedTail(out) {
 
 function render(data, out) {
   const md = [];
-  md.push(`# 새벽빛 구조대 v0.21 성장 시뮬${data.label ? ` — ${data.label}` : ''}`);
+  md.push(`# 새벽빛 구조대 성장 시뮬(meta-sim)${data.label ? ` — ${data.label}` : ''}`);
   md.push('');
   md.push(`생성: \`${data.command}\` · ${data.seconds != null ? `${Math.round(data.seconds)}초` : '-'}(워커 ${data.workers ?? '-'}) · ${Object.entries(data.hashes || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
   md.push('');
@@ -1184,6 +1320,8 @@ async function main() {
       forge: parts.find(p => p.forge)?.forge ?? null,
       determinism: parts.find(p => p.determinism)?.determinism ?? null,
       helpers: parts.find(p => p.helpers)?.helpers ?? null,
+      sigApi: parts.find(p => p.sigApi)?.sigApi ?? null,
+      forgeCosts: parts.find(p => p.forgeCosts)?.forgeCosts ?? null,
       // 다른 빌드(수치를 고친 뒤 등)에서 잰 원자료를 섞으면 표가 거짓이 된다: 해시가 다르면 머리에 경고를 단다
       hashMixed: new Set(parts.map(p => JSON.stringify(p.hashes || {}))).size > 1,
     };
@@ -1199,7 +1337,8 @@ async function main() {
   const first = Math.max(1, Number(arg('first', 1)));
   const stages = list(arg('stages'), ['0', 'early', 'mid', 'end']);
   const events = list(arg('event'), ['alt']);
-  const rules = list(arg('rules'), Object.keys(RULES));
+  // 기본은 v0.21 규칙 넷. v0.22 ★ 먼저(forge)는 병합 뒤 --rules=cheap,power,seal,char,forge로 더한다(병합 전에는 싼 것부터와 같다)
+  const rules = list(arg('rules'), ['cheap', 'power', 'seal', 'char']);
   const maxRuns = Math.max(1, Number(arg('max-runs', 12)));
   const keepGoing = process.argv.includes('--continue');
   const stubSeals = arg('stub-seals', 'midboss');
@@ -1224,17 +1363,20 @@ async function main() {
   }
   if (!jobs.length) throw new Error(`--mode=${mode}: 할 일이 없다(stages|campaign|both)`);
   const opts = { maxRuns, keepGoing, stubSeals, determinism: process.argv.includes('--determinism') };
-  process.stderr.write(`v0.21 성장 시뮬: ${jobs.length}개 작업, 워커 ${workers}, src ${relative(ROOT, src) || '.'}\n`);
+  process.stderr.write(`v0.21·v0.22 성장 시뮬: ${jobs.length}개 작업, 워커 ${workers}, src ${relative(ROOT, src) || '.'}\n`);
   const started = Date.now();
   const { results, used, det } = await runAll(jobs, workers, src, opts);
   const seconds = (Date.now() - started) / 1000;
   const core = await loadCore(src);
   const api = growthApi(core);
   const hash = file => (existsSync(resolve(src, file)) ? createHash('sha256').update(readFileSync(resolve(src, file))).digest('hex').slice(0, 10) : '-');
-  const hashes = { config: hash('core/config.js'), items: hash('core/items.js'), bot: hash('core/bot.js'), director: hash('core/director.js'), sim: hash('core/sim.js'), save: hash('save.js'), growth: hash('growth.js'), meta: hash('core/meta.js') };
+  const hashes = { config: hash('core/config.js'), items: hash('core/items.js'), bot: hash('core/bot.js'), director: hash('core/director.js'), sim: hash('core/sim.js'), save: hash('save.js'), growth: hash('growth.js'), meta: hash('core/meta.js'), lighthouse: hash('core/lighthouse.js'), boss: hash('core/boss.js'), midboss: hash('core/midboss.js'), weapons: hash('core/weapons.js'), captives: hash('core/captives.js'), infusion: hash('core/infusion.js') };
   const data = {
     version: 1, label: arg('label', ''), command: `node scripts/meta-sim.mjs ${process.argv.slice(2).join(' ')}`.trim(), seconds, workers,
-    src: relative(ROOT, src), hashes, used: { ...used, ...api.used }, costs: costCheck(api), forge: forgeCheck(api), determinism: det, helpers: helperCheck(core), results,
+    src: relative(ROOT, src), hashes, used: { ...used, ...api.used }, costs: costCheck(api), forge: forgeCheck(api), determinism: det, helpers: helperCheck(core),
+    // v0.22: 판 밖 API 유무(§12.6)와 ★ 비용표 대조
+    sigApi: Object.fromEntries(SIG_API.map(k => [k, typeof core.growth?.[k] === 'function'])), forgeCosts: forgeCostCheck(api),
+    results,
   };
   if (write) {
     mkdirSync(dirname(jsonOut), { recursive: true });

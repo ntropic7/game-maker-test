@@ -2,6 +2,7 @@
 //   새벽 비율 · 쓰러진 시각 · 도달한 막 · 레벨/빛 곡선 · 구조 · 중간 보스·보스 싸움 길이 · 피격 원인 · 랭크 분포 · 시뮬 시간을 표로 찍는다.
 //   대리 목표(성장 체계 없는 작업 공간: 모든 무기 열림, 훈련 없음): 새벽 35~55% · 실패 판 쓰러지는 시각 중앙 6:30~8:30 · 3막 도달 60% 이상.
 //   진짜 성장 단계 목표(설계 §3.6)는 병합 뒤 QA가 scripts/meta-sim.mjs로 맞춘다.
+//   v0.22: 판 요약 새 필드(infusion·shells·captives·acts·trial·forgeStars·version)를 남기고, 끝에 시그니처 표 셋(§13, scripts/qa-signature.mjs)을 붙인다.
 //   사용법: node scripts/balance.mjs [seeds=20] [--suite=v021] [--groups=pio,daol,dodam,first] [--workers=3] [--deep] [--src=src]
 //           [--json=artifacts/v021/run-balance.json] [--out=…md(표를 파일로도 저장)] [--first=1(시드 묶음 시작 i, seed = i×101)]
 // --suite=v013(옛 기본): 밤 차원 × 봇 전략 × 시드 N판을 돌려 B2~B11 판정표를 만들고 docs/qa/afterlight-v013-balance.md로 저장한다.
@@ -20,6 +21,8 @@ import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cpus } from 'node:os';
+// v0.22 시그니처 지표(머금기·껍데기·우리·막 보스·시험 칸·★): meta-sim.mjs와 같은 추적기·표
+import { createSignatureTracker, signatureTables } from './qa-signature.mjs';
 
 const GUARD_SECONDS = 700;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -586,9 +589,12 @@ export function options21(group, index, deep = false) {
 
 // 한 판(v0.21). 워커 간 전달 가능한 평범한 객체를 돌려준다.
 export function playRun21(core, job) {
-  const { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, STEP } = core.sim;
+  const { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, hudSnapshot, STEP } = core.sim;
   const spec = V021_GROUPS[job.group];
   const state = startNight({ seed: job.seed, ...options21(job.group, job.index, job.deep) });
+  const sig = createSignatureTracker();
+  sig.start(state);
+  let sigHud = false; // HUD 키는 1:00 즈음 한 번만 본다
   const bot = core.bot.createBot(core.bot.STRATEGIES[spec.strategy]);
   const m = { levelAt: {}, lightAt: {}, hits: {}, ev: {}, eliteFights: [], peak: 0, simAll: 0, simN: 0, simAct3: 0, simAct3N: 0, simHigh: 0, simHighN: 0, simMax: 0, actAt: {}, pullHits: 0, wispKills: 0 };
   const eliteSeen = new Map();
@@ -602,6 +608,8 @@ export function playRun21(core, job) {
     const t0 = performance.now();
     stepNight(state, STEP, input);
     const ms = performance.now() - t0;
+    sig.step(state, STEP);
+    if (!sigHud && state.t >= 60 && state.phase === 'playing' && typeof hudSnapshot === 'function') { sig.hud(hudSnapshot(state)); sigHud = true; }
     if (state.phase === 'playing' && state.hitStop <= 0) {
       m.simAll += ms; m.simN++;
       m.simMax = Math.max(m.simMax, ms);
@@ -611,6 +619,7 @@ export function playRun21(core, job) {
     }
     while (markIndex < V021_LIGHT_MARKS.length && state.t >= V021_LIGHT_MARKS[markIndex]) m.lightAt[V021_LIGHT_MARKS[markIndex++]] = state.light;
     for (const e of drainEvents(state)) {
+      sig.event(e);
       if (counted.has(e.type)) m.ev[e.type] = (m.ev[e.type] || 0) + 1;
       switch (e.type) {
         case 'levelUp': if (m.levelAt[e.level] === undefined) m.levelAt[e.level] = Math.round(e.t * 10) / 10; break;
@@ -626,8 +635,9 @@ export function playRun21(core, job) {
   }
   const s = runSummary(state);
   m.timeout = state.phase !== 'ended';
-  const keep = ['result', 'time', 'act', 'level', 'light', 'kills', 'banks', 'banked', 'maxLine', 'heartsLost', 'deathCause', 'bossAt', 'bossDefeatedAt', 'dawnAt', 'golds', 'dazzling', 'midbossAt', 'midbossDefeatedAt', 'midbosses', 'elites', 'stolen', 'beaconLost', 'missionAt', 'dawnBlockedAt', 'kinds', 'items', 'evolutions', 'firstNight', 'character'];
-  return { group: job.group, seed: job.seed, index: job.index, deep: Boolean(job.deep), s: { ...Object.fromEntries(keep.map(k => [k, s[k]])), rank: { grade: s.rank.grade, score: s.rank.score, parts: s.rank.parts.map(p => [p.id, p.score]) } }, m };
+  // v0.22 §12.4 판 요약 필드(infusion·shells·captives·acts·trial·forgeStars·version)도 그대로 남긴다(없으면 undefined → 표에 "-")
+  const keep = ['result', 'time', 'act', 'level', 'light', 'kills', 'banks', 'banked', 'maxLine', 'heartsLost', 'deathCause', 'bossAt', 'bossDefeatedAt', 'dawnAt', 'golds', 'dazzling', 'midbossAt', 'midbossDefeatedAt', 'midbosses', 'elites', 'stolen', 'beaconLost', 'missionAt', 'dawnBlockedAt', 'kinds', 'items', 'evolutions', 'firstNight', 'character', 'infusion', 'shells', 'captives', 'acts', 'trial', 'forgeStars', 'version'];
+  return { group: job.group, seed: job.seed, index: job.index, deep: Boolean(job.deep), s: { ...Object.fromEntries(keep.map(k => [k, s[k]])), rank: { grade: s.rank.grade, score: s.rank.score, parts: s.rank.parts.map(p => [p.id, p.score]) } }, m, sig: sig.finish(state, s) };
 }
 
 function report21(results, groups) {
@@ -695,6 +705,11 @@ function report21(results, groups) {
     const act3 = good.filter(r => (r.s.act || 1) >= 3).length;
     lines.push(`대리 목표(좋은 봇 묶음): 새벽 ${pct(allDawn, good.length)} (35~55%) · 실패 판 쓰러진 시각 중앙 ${mmss(deathMed)} (6:30~8:30) · 3막 도달 ${pct(act3, good.length)} (60% 이상)`);
   }
+  // v0.22 §13 시그니처 표(그룹마다 + 좋은 봇 합). 병합 전에는 새 필드가 없어 "-"
+  lines.push('');
+  const rows = groups.filter(group => results.some(r => r.group === group)).map(group => ({ label: V021_GROUPS[group].label, list: results.filter(r => r.group === group).map(r => ({ result: r.s.result, time: r.s.time, kills: r.s.kills, sig: r.sig })) }));
+  if (good.length) rows.push({ label: '**좋은 봇 합**', list: good.map(r => ({ result: r.s.result, time: r.s.time, kills: r.s.kills, sig: r.sig })) });
+  lines.push(...signatureTables(rows));
   return lines.join('\n');
 }
 
