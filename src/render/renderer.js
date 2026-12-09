@@ -1161,12 +1161,10 @@ export function createRenderer(canvas) {
         ctx.drawImage(glow, shot.x - size, shot.y - size, size * 2, size * 2);
         if (core) ctx.drawImage(core, shot.x - coreR, shot.y - coreR, coreR * 2, coreR * 2);
         if (!starry) continue;
+        // 별가루 부채(진화): 머리 별. v0.23 PM(오너 테스트 #4 "별똥별 이펙트 때문에 몹도 안 보임"): 별이 달린 금빛 줄기 수십 개가
+        // 별똥별처럼 화면을 덮었다 → 머리 별 22px → 15px, 꼬리 중간의 둘째 별은 뺐다
         const f = (starFrame + (shot.hitId ? 3 : 0)) % 6;
-        ctx.drawImage(starSprite('gold', f), shot.x - 11, shot.y - 11, 22, 22);
-        const speed = Math.hypot(shot.vx, shot.vy) || 1;
-        ctx.globalAlpha = 0.75;
-        ctx.drawImage(starSprite('gold', (f + 2) % 6), shot.x - (shot.vx / speed) * trail * 0.55 - 5, shot.y - (shot.vy / speed) * trail * 0.55 - 5, 10, 10);
-        ctx.globalAlpha = 1;
+        ctx.drawImage(starSprite('gold', f), shot.x - 7.5, shot.y - 7.5, 15, 15);
       }
     }
     for (const shot of state.shots) {
@@ -1174,15 +1172,9 @@ export function createRenderer(canvas) {
       if (shot.from === 'pio' || shot.from === 'firefly' || shot.from === 'turret' || shot.from === 'phoenix' || shot.from === 'iceShard') continue;
       const speed = Math.hypot(shot.vx, shot.vy) || 1;
       if (shot.from === 'star') {
-        ctx.globalAlpha = 1;
-        ctx.drawImage(starSprite('gold', starFrame), shot.x - 7, shot.y - 7, 14, 14);
-        ctx.strokeStyle = '#fff0b0';
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = 0.7;
-        ctx.beginPath();
-        ctx.moveTo(shot.x, shot.y);
-        ctx.lineTo(shot.x - (shot.vx / speed) * 10, shot.y - (shot.vy / speed) * 10);
-        ctx.stroke();
+        // 별가루: v0.23 PM 별 14px → 10px, 진하기 1 → 0.8, 꼬리 줄은 뺐다
+        ctx.globalAlpha = 0.8;
+        ctx.drawImage(starSprite('gold', starFrame), shot.x - 5, shot.y - 5, 10, 10);
         continue;
       }
       const color = shot.from === 'cannon' ? '#ffb45a' : '#ffd890';
