@@ -6,6 +6,7 @@
 // v0.21(Core-W): 무기는 5단계, 전설 무기 3개(legend: true). 전설 이름·설명은 작가 문장 growthCopy.js에서 읽는다(그 파일은 아무것도 import하지 않는다).
 import { GROWTH_COPY } from './growthCopy.js';
 import { INFUSION, META } from './config.js';
+import { infusionOn } from './infusion.js';
 
 // 종류별 표시 정보(UI·아트가 같은 색을 쓴다)
 export const ITEM_CATS = Object.freeze({
@@ -398,11 +399,7 @@ export function gearPairWeapon(state, gearId) {
 }
 
 // ── v0.22 Core-W 도우미: 빛 머금기 · 대장간 ★ · 시험 칸(docs/design/afterlight-v022-signature.md §2·§5·§6·§12) ──
-// 빛을 머금고 있나: Core-A가 맡기기에서 state.infusion = { until, dur, gold }를 켠다(같은 이름 도우미가 Core-A 쪽에도 생기면 병합 때 PM이 합친다).
-// 처치 수 집계(summary.infusion.kills)는 처치 자리에서 이 함수를 보면 된다: 무기 피해는 맞힌 그 틱에 바로 들어가 처치 틱과 머금기 판정 틱이 같다.
-export function infusionOn(state) {
-  return Boolean(state.infusion && state.t < state.infusion.until);
-}
+// 빛을 머금고 있나: infusionOn(state)는 Core-A infusion.js에 있다(맡기기에서 state.infusion = { until, dur, gold }를 켠다. 병합 때 하나로 합침).
 
 // 대장간 ★(0~5): Core-M applyMeta가 판 안에 state.meta.forge = { [무기 id]: ★ }(그 판 캐릭터 것만)를 둔다. 없으면 0
 export function forgeStar(state, weaponId) {

@@ -68,6 +68,12 @@ test('F9 회귀(고침): 보스 사건이 제 이름으로 나온다 — bossWar
   const names = night => {
     const state = night === 'ferry' ? quietFerry() : quietFerry({ night: 'orchard' });
     placePlayer(state, night === 'ferry' ? 560 : 500, 1000);
+    if (night !== 'ferry') {
+      // v0.22: 과수원 보스는 3막 시작 + 1:30 예고. 막이 명목대로 넘어온 판(3막 7:20)으로 둔다
+      state.act = 3;
+      state.director.actStarts[2] = 220;
+      state.director.actStarts[3] = 440;
+    }
     state.t = state.night.timeline.bossWarning - 0.1; // v0.19(Core-C): 과수원 예고 290초. v0.20(Core-N): 나루도 290초(옛 210초)
     const events = tick(state, 15);
     if (state.boss) state.boss.hp = state.boss.maxHp * 0.49;

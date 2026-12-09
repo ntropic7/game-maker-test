@@ -20,6 +20,9 @@ import { forgeStar } from './items.js';
 import { newId } from './run.js';
 import { dropChest } from './loot.js';
 import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
+import { INFUSION } from './config.js';
+import { startInfusion } from './infusion.js';
+import { shellsInReach, breakShell, noteCaptivesBanked, v22Text, shellKind } from './captives.js';
 
 const caught = [];
 
@@ -35,6 +38,7 @@ export function updateLighthouse(state, dt) {
     }
   }
   updatePreview(state, dt);
+  updateBossIn(state);
   // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정).
   const { player } = state;
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
@@ -148,6 +152,42 @@ function updatePreview(state, dt) {
   }
 }
 
+// v0.22 "보스 들어옴"(hud.preview.bossIn, 매 틱): 줄을 데리고 등대 가까이(원 가장자리 previewDistance 안) 왔고, 껍데기를 닫은
+// 막 보스·포획자가 지금 맡기면 깨지는 거리(폭발 반경 140 + 30n, 최대 500, 몸 반지름 더함) 안에 있나. 맡기기는 충전과 상관없이
+// 껍데기를 깨므로 충전 전에도 켜진다(예고 원 preview.show는 옛 규칙대로 충전됐을 때만).
+// 사건 bossInRange { bossId, bossKind }: 주인마다 거짓 → 참이 될 때(껍데기가 닫혀 있을 때만, 같은 주인은 1초에 한 번까지).
+// 반경 밖으로 나갔다 다시 들어오면 다시 낸다("지금 맡겨!" 소리 신호, Audio).
+const BOSS_IN_GAP = 1;
+function updateBossIn(state) {
+  const lighthouse = state.lighthouse;
+  const preview = lighthouse.preview;
+  const owners = state.director && state.director.shellOwners;
+  if (!owners || !owners.length) {
+    preview.bossIn = false;
+    return;
+  }
+  const { player } = state;
+  const n = lineWeight(state);
+  const edge = Math.sqrt(dist2(player.x, player.y, lighthouse.x, lighthouse.y)) - lighthouse.radius;
+  const near = state.phase === 'playing' && n > 0 && !lighthouse.pending && !lighthouse.absorbing.length && edge <= GOLD.previewDistance;
+  const reach = near ? shellsInReach(state, burstRadius(n)) : [];
+  let any = false;
+  for (const owner of owners) {
+    const shell = owner.shell;
+    if (!shell) continue;
+    const inside = reach.includes(owner);
+    if (inside) {
+      any = true;
+      if (!shell.inRange && state.t - (shell.inRangeAt ?? -1e9) >= BOSS_IN_GAP) {
+        shell.inRangeAt = state.t;
+        emit(state, 'bossInRange', { bossId: owner.id, bossKind: shellKind(owner) });
+      }
+    }
+    shell.inRange = inside;
+  }
+  preview.bossIn = any;
+}
+
 // 금빛 규칙 팁: 금빛을 한 번 볼 때까지 프로필당 최대 3번(판마다 1번) 알려 준다. 3~4명씩 맡기는 사람도 보도록
 // 사람 3명 이상(첫 판 2명)으로 다가오면 띄운다. 문턱이 바뀌면(첫 판 5·8 → 이후 6·12) 새 숫자로 다시 센다.
 function goldRuleTip(state, n, th) {
@@ -210,6 +250,9 @@ export function startBank(state) {
     bodies: villagers.length,
     kids: villagers.filter(v => v.kid).length,
     named: villagers.filter(v => v.named).map(v => v.named),
+    // v0.22 붙잡혔던 사람(captives.js): 머금기 +0.5초씩, 사건 captiveBanked
+    captives: villagers.filter(v => v.captive).length,
+    captiveNamed: villagers.filter(v => v.captive && v.named).map(v => v.named),
     resolveIn: 1,
     startedAt: state.t,
   };
@@ -219,7 +262,7 @@ export function startBank(state) {
 
 function resolveBank(state) {
   const lighthouse = state.lighthouse;
-  const { count: n, named, kids, entryK, eventId, promised } = lighthouse.pending;
+  const { count: n, named, kids, entryK, eventId, promised, captives = 0, captiveNamed = [] } = lighthouse.pending;
   lighthouse.pending = null;
   lighthouse.absorbed = [];
   state.stats.banks += 1;
@@ -234,6 +277,9 @@ function resolveBank(state) {
       state.cards.giftQueue.push({ ...info.gift, from: id, offered: 0 });
     }
   }
+  // v0.22 어둠 껍데기: 폭발 반경(140 + 30n, 최대 500, 주인 몸 반지름 더함) 안의 닫힌 껍데기는 이 맡기기로 깨진다(1명 이상, 충전과 상관없이)
+  if (n >= 1) breakShellsOnBank(state, n);
+  noteCaptivesBanked(state, captives, captiveNamed);
   const nuri = named.includes('nuri');
   let kills = 0;
   let k = 0;
@@ -279,6 +325,11 @@ function resolveBank(state) {
   }
   noteEventBank(state, { kids, charged, tier, k, eventId });
   if (tier === 'normal') nearMiss(state, n, k);
+  // v0.22 빛 머금기(infusion.js): 충전된 맡기기에서 minBank명 이상(회복 문턱과 같다). 무기 쪽 적용은 Core-W(infusionOn)
+  if (charged && n >= INFUSION.minBank) {
+    startInfusion(state, { n, gold: tier === 'gold' || tier === 'dazzling', captives });
+    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '맡긴 만큼 무기가 빛을 머금어!'), 2.6, null, 'gold');
+  }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
   const perLight = inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
@@ -348,6 +399,17 @@ function startGoldReturn(state, { n, k, tier, named, kidsAll, promised = false }
 }
 
 // 폭발 반경(맡긴 인원 n 기준).
+// v0.22 껍데기 깨기(captives.js): 깨진 주인마다 최대 체력 × SHELL.breakDamage를 등대 폭발 피해로 준다(껍데기·등껍질 배율 없음).
+function breakShellsOnBank(state, n) {
+  const owners = shellsInReach(state, burstRadius(n));
+  for (const owner of owners) {
+    const damage = breakShell(state, owner);
+    if (owner.type === 'beetle') damageBoss(state, damage, 'burst');
+    else damageEnemy(state, owner, damage, 'burst', 0, 0, 0);
+  }
+  return owners.length;
+}
+
 export function burstRadius(n) {
   return Math.min(LIGHTHOUSE.burstMaxRadius, LIGHTHOUSE.burstBaseRadius + LIGHTHOUSE.burstRadiusPerVillager * n);
 }

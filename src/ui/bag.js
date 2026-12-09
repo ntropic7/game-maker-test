@@ -244,32 +244,52 @@ const uiLevelWord = item => (item.evolved ? '진화 완료' : item.level > 0 ? `
 
 // v0.21 무기 칸은 넷(items.WEAPON_SLOTS)인데 캐릭터 무기는 전설까지 다섯: 가진 무기 → 열린 무기 → 봉인 무기 차례로 넷을 고르고,
 // 보이는 순서는 무기 차례(ITEMS) 그대로 둔다(새 무기를 얻어도 칸이 크게 뒤섞이지 않게)
-export function uiStripWeapons(list) {
+// v0.22 cap: 시험 칸이 있으면 셋(가진 무기가 넷이면 넷 — 그때만 칸이 다섯이 된다)
+export function uiStripWeapons(list, cap = 4) {
   const all = (Array.isArray(list) ? list : []).filter(Boolean);
-  if (all.length <= 4) return all;
+  if (all.length <= cap) return all;
   const rank = item => ((item.level || 0) > 0 ? 0 : item.sealed ? 2 : 1);
-  const keep = new Set(all.map((item, i) => [rank(item), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 4).map(([, i]) => i));
+  const keep = new Set(all.map((item, i) => [rank(item), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, cap).map(([, i]) => i));
   return all.filter((_, i) => keep.has(i));
 }
 
-export function uiBagStripModel(items) {
-  const weapons = uiStripWeapons(items && items.weapons);
+// v0.22 강화 ★에 따른 무기 칸 테두리(설계 §6 "동·은·금"): ★1~2 동 · ★3~4 은 · ★5 금
+export const uiStarClass = star => {
+  const n = Math.max(0, Math.round(Number(star) || 0));
+  return n >= 5 ? 'st-g' : n >= 3 ? 'st-s' : n >= 1 ? 'st-b' : '';
+};
+
+// opts.trialTag: 시험 칸 꼬리표 글(v0.22, 작가 v22.trial.tag — bag.js는 v22copy.js를 읽지 않으므로 ui.js가 넘긴다)
+export function uiBagStripModel(items, opts = {}) {
+  // v0.22 시험 칸(hud.items.trial = { id, level }): 무기 칸 끝에 봉인 띠를 두른 칸. 무기 목록에 같은 무기가 있으면 거기서는 뺀다.
+  // 칸은 모두 넷(가진 무기 → 시험 칸 → 열린 · 봉인 무기)이고, 가진 무기가 이미 넷일 때만 다섯째 칸이 된다(좁은 폭은 칸을 줄인다: wide)
+  const trial = items && items.trial && items.trial.id ? items.trial : null;
+  const regular = (items && Array.isArray(items.weapons) ? items.weapons : []).filter(item => item && !(trial && item.id === trial.id));
+  const ownedN = regular.filter(item => (item.level || 0) > 0).length;
+  const weapons = uiStripWeapons(regular, trial ? Math.max(3, Math.min(4, ownedN)) : 4);
   const gear = (items && Array.isArray(items.gear) ? items.gear : []).filter(item => item && item.level > 0).slice(0, 4);
   const slot = (item, kind) => {
     // 봉인 무기 칸은 자물쇠만(이 판에는 나오지 않는다. 무엇인지는 가방 화면에서)
     if (kind === 'w' && item.sealed) return `<i class="bs-slot w none sealed" data-item="${uiEsc(item.id)}">${icon('lock')}</i>`;
     const max = uiMaxOf(item);
     const level = Math.max(0, item.level || 0);
-    const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : '', kind === 'w' && uiIsLegend(item) ? 'legend' : ''].filter(Boolean).join(' ');
+    const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : '', kind === 'w' && uiIsLegend(item) ? 'legend' : '', kind === 'w' ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
     const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
     return `<i class="${cls}" data-item="${uiEsc(item.id)}">${glyph}${item.evolved ? '' : uiPips(level, max)}</i>`;
   };
+  // 시험 칸: 무기 그림 + 단계 점 + 아래쪽 봉인 띠(빨강 · 금 종이 띠)
+  const trialDef = trial ? ITEM_BY_ID[trial.id] : null;
+  const trialLevel = trial ? Math.max(1, Math.round(Number(trial.level) || 1)) : 0;
+  const trialSlot = trial
+    ? `<i class="bs-slot w trial${uiIsLegend({ id: trial.id }) ? ' legend' : ''}" data-item="${uiEsc(trial.id)}" data-trial="1">${uiItemIcon(trialDef || { id: trial.id }, 'weapon')}<i class="bs-band" aria-hidden="true"></i>${uiPips(trialLevel, uiMaxOf(trialDef || { id: trial.id }))}</i>`
+    : '';
   const empty = Array.from({ length: Math.max(0, 4 - gear.length) }, () => '<i class="bs-slot g empty"></i>').join('');
-  const html = `<span class="bs-group bs-weapons">${weapons.map(item => slot(item, 'w')).join('')}</span><i class="bs-sep"></i><span class="bs-group bs-gear">${gear.map(item => slot(item, 'g')).join('')}${empty}</span>`;
+  const html = `<span class="bs-group bs-weapons">${weapons.map(item => slot(item, 'w')).join('')}${trialSlot}</span><i class="bs-sep"></i><span class="bs-group bs-gear">${gear.map(item => slot(item, 'g')).join('')}${empty}</span>`;
   const owned = [...weapons.filter(item => item.level > 0), ...gear];
   const ready = weapons.filter(item => item.evoReady && !item.evolved).map(item => item.name);
-  const label = `가방 열기. ${owned.length ? owned.map(item => `${uiIsLegend(item) ? `${GROWTH_COPY.forge.legend} ` : ''}${item.name} ${uiLevelWord(item)}`).join(', ') : '아직 빈 가방'}${ready.length ? `. 진화 준비: ${ready.join(', ')}` : ''}`;
-  return { html, label, key: uiBagKey(items), ready: ready.length > 0, empty: !weapons.length && !gear.length };
+  const trialWord = trial ? `, ${opts.trialTag || '시험'} ${trialDef ? trialDef.name : trial.id} ${trialLevel}단계` : '';
+  const label = `가방 열기. ${owned.length ? owned.map(item => `${uiIsLegend(item) ? `${GROWTH_COPY.forge.legend} ` : ''}${item.name} ${uiLevelWord(item)}`).join(', ') : '아직 빈 가방'}${trialWord}${ready.length ? `. 진화 준비: ${ready.join(', ')}` : ''}`;
+  return { html, label, key: uiBagKey(items), ready: ready.length > 0, empty: !weapons.length && !gear.length && !trial, wide: weapons.length + (trial ? 1 : 0) > 4 };
 }
 
 // 가방 줄을 다시 그릴지 가르는 열쇠(매 프레임 부르므로 글만 짧게 잇는다)
@@ -277,9 +297,11 @@ export function uiBagKey(items) {
   let key = '';
   for (const list of [items && items.weapons, items && items.gear]) {
     if (!Array.isArray(list)) continue;
-    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? 'e' : ''}|`;
+    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? 'e' : ''}${item.star ? `*${item.star}` : ''}${item.sealed ? 's' : ''}|`;
     key += '/';
   }
+  // v0.22 시험 칸
+  if (items && items.trial && items.trial.id) key += `t:${items.trial.id}:${items.trial.level || 1}`;
   return key;
 }
 
@@ -337,7 +359,7 @@ function uiSealedRow(item, ctx) {
   const look = uiSealedLook(item.id, ctx.found && ctx.found.has(item.id));
   const legendTag = look.legend ? `<em class="bg-tag legend">${uiEsc(GROWTH_COPY.forge.legend)}</em>` : '';
   const cls = ['bg-item', 'cat-weapon', 'sealed', look.secret ? 'secret' : '', look.legend ? 'legend' : ''].filter(Boolean).join(' ');
-  return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-seal="${look.found ? 'found' : 'unknown'}">
+  return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-seal="${look.found ? 'found' : 'unknown'}" data-info="${uiEsc(item.id)}" role="button" tabindex="0" aria-label="${uiEsc(`${look.name}, 설명 보기`)}">
       <span class="bg-icon" aria-hidden="true">${uiItemIcon(item, 'weapon')}${uiLockMark()}</span>
       <div class="bg-body">
         <p class="bg-top"><b class="bg-name">${uiEsc(look.name)}</b>${legendTag}<em class="bg-tag sealed">${uiLockMark()}<span class="sr-only">${uiEsc(GROWTH_COPY.ui.sealed)} </span>${uiEsc(look.word)}</em></p>
@@ -395,11 +417,16 @@ function uiBagRow(item, cat, ctx) {
   }
   const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, cat);
   const name = item.evolved && evo ? `${uiEsc(evo.name)}<small>${uiEsc(item.name)}에서 진화</small>` : uiEsc(item.name);
-  const cls = ['bg-item', `cat-${cat}`, none ? 'none' : '', ready ? 'ready' : '', item.evolved ? 'evolved' : '', legend ? 'legend' : ''].filter(Boolean).join(' ');
-  return `<li class="${cls}" data-item="${uiEsc(item.id)}">
+  // v0.22 시험 칸 꼬리표 · 강화 별(★가 있을 때만, 글꼴에 ★가 없어 아이콘)
+  const trialTag = item.trial ? `<em class="bg-tag trial">${uiEsc(ctx.trialTag || '시험')}</em>` : '';
+  const star = cat === 'weapon' ? Math.max(0, Math.round(Number(item.star) || 0)) : 0;
+  const stars = star ? `<span class="bg-stars stars" role="img" aria-label="강화 별 ${star}">${Array.from({ length: 5 }, (_, i) => `<i class="st${i < star ? ' on' : ''}">${icon('star')}</i>`).join('')}</span>` : '';
+  const cls = ['bg-item', `cat-${cat}`, none ? 'none' : '', ready ? 'ready' : '', item.evolved ? 'evolved' : '', legend ? 'legend' : '', item.trial ? 'trial' : '', uiStarClass(star)].filter(Boolean).join(' ');
+  // 누르면 설명 카드(v0.22 §8.2): 줄 전체가 단추. 읽기 도우미는 줄 글을 그대로 읽고 끝에 "설명 보기"
+  return `<li class="${cls}" data-item="${uiEsc(item.id)}" data-info="${uiEsc(item.id)}" role="button" tabindex="0" aria-describedby="bag-info-hint">
       <span class="bg-icon" aria-hidden="true">${glyph}</span>
       <div class="bg-body">
-        <p class="bg-top"><b class="bg-name">${name}</b>${pips}${tag}${pair}</p>
+        <p class="bg-top"><b class="bg-name">${name}</b>${pips}${tag}${trialTag}${stars}${pair}</p>
         ${lines.join('')}
       </div>
     </li>`;
@@ -429,15 +456,17 @@ function uiEvoRow(item) {
 }
 
 // opts.found: 이 판 캐릭터의 찾은 봉인 무기 id(판 시작 때 프로필 + 이 판에 맡긴 것, ui.setRunSeals) — 봉인 무기 줄의 찾음/못 찾음
+// v0.22 opts.trialItem: 시험 칸 무기(가방 항목 모양, ui.js가 itemInfo.uiTrialItem으로 만든다) · opts.trialTag · opts.tapHint(맨 위 한 줄)
 export function uiBagView(hud, opts = {}) {
   const items = hud && hud.items;
   if (!items) return '<p class="bag-empty">비어 있음</p>';
-  const ctx = { gear: uiOwnedGear(items), char: uiCharOf(hud), found: opts.found instanceof Set ? opts.found : new Set(Array.isArray(opts.found) ? opts.found : []) };
+  const ctx = { gear: uiOwnedGear(items), char: uiCharOf(hud), found: opts.found instanceof Set ? opts.found : new Set(Array.isArray(opts.found) ? opts.found : []), trialTag: opts.trialTag || '' };
   const owned = list => (Array.isArray(list) ? list.filter(item => item && item.level > 0) : []);
   const group = (cat, title, rows, extra = '') => (rows.length ? `<section class="bag-group cat-${cat}" data-group="${cat}"><h3 class="bag-head"><i class="bag-dot"></i>${uiEsc(title)}${extra}</h3><ul class="bag-list">${rows.join('')}</ul></section>` : '');
-  // v0.21 봉인 무기는 무기 묶음 끝에(이 판에 얻을 수 있는 무기가 먼저)
-  const weaponList = (items.weapons || []).filter(Boolean);
-  const weapons = [...weaponList.filter(item => !item.sealed), ...weaponList.filter(item => item.sealed)].map(item => uiBagRow(item, 'weapon', ctx));
+  // v0.21 봉인 무기는 무기 묶음 끝에(이 판에 얻을 수 있는 무기가 먼저). v0.22 시험 칸 무기는 열린 무기 뒤(같은 무기의 봉인 줄 대신)
+  const trial = opts.trialItem && opts.trialItem.id ? { ...opts.trialItem, trial: true, sealed: false } : null;
+  const weaponList = (items.weapons || []).filter(item => item && !(trial && item.id === trial.id));
+  const weapons = [...weaponList.filter(item => !item.sealed), ...(trial ? [trial] : []), ...weaponList.filter(item => item.sealed)].map(item => uiBagRow(item, 'weapon', ctx));
   const gearList = owned(items.gear);
   const gear = gearList.map(item => uiBagRow(item, 'gear', ctx));
   const gearNote = `<small class="bag-count">${gearList.length}/4</small>`;
@@ -445,7 +474,8 @@ export function uiBagView(hud, opts = {}) {
   const caravan = owned(items.caravan).map(item => uiBagRow(item, 'caravan', ctx));
   const special = [...(items.weapons || []).filter(item => item.evolved).map(uiEvoRow), ...(Array.isArray(items.gifts) ? items.gifts : []).map(uiGiftRow)].filter(Boolean);
   const share = uiShareMarkup(hud.byCause, { id: 'bag-share', limit: 5, title: '이번 판 처치' });
-  return `${group('weapon', '무기', weapons)}
+  const hint = opts.tapHint ? `<p class="bag-hint" id="bag-info-hint"><i aria-hidden="true">${icon('info')}</i>${uiEsc(opts.tapHint)}</p>` : '';
+  return `${hint}${group('weapon', '무기', weapons)}
     ${gear.length ? group('gear', '장비', gear, gearNote) : `<section class="bag-group cat-gear" data-group="gear"><h3 class="bag-head"><i class="bag-dot"></i>장비${gearNote}</h3><p class="bag-none">비어 있음</p></section>`}
     ${group('lighthouse', '등대', lighthouse)}
     ${group('caravan', '구조대', caravan)}

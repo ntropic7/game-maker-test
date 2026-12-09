@@ -11,6 +11,7 @@ import { BUILDER, DAOL_WEAPONS } from '../core/config.js';
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, isOnScreen } from './camera.js';
+import { sgInfused } from './signatureFx.js';
 
 const RX_TRAIL_N = 10; // 반딧불 꼬리 표본 수(그릴 때는 길이로 자른다)
 const RX_TRAIL_LEN = 34; // 반딧불 꼬리 길이(월드 단위)
@@ -269,12 +270,23 @@ export function rxCrystalSprite() {
 
 // 불꽃 혀(16×24): 바깥 주황 → 노랑 → 흰 심. 아래 가운데(높이의 92%)가 뿌리.
 let rxFlameCache = null;
-export function rxFlameSprite() {
+// gold = v0.22 빛을 머금은 불꽃(미리 구운 금빛 변형: 같은 모양, 바깥 금·안쪽 흰 금). 머금는 동안 색만 바꿔 그린다
+let rxGoldFlameCache = null;
+export function rxFlameSprite(gold = false) {
+  if (gold) {
+    if (rxGoldFlameCache) return rxGoldFlameCache;
+    rxGoldFlameCache = rxBakeFlame(['rgba(255,200,60,0.5)', 'rgba(255,170,20,0)'], ['rgba(255,176,20,0.92)', 'rgba(255,222,80,0.96)', 'rgba(255,252,226,1)']);
+    return rxGoldFlameCache;
+  }
   if (rxFlameCache) return rxFlameCache;
+  rxFlameCache = rxBakeFlame(['rgba(255,140,60,0.5)', 'rgba(255,90,30,0)'], ['rgba(255,92,30,0.92)', 'rgba(255,168,60,0.96)', 'rgba(255,242,196,1)']);
+  return rxFlameCache;
+}
+function rxBakeFlame(haloStops, tongues) {
   const { canvas, g } = rxCanvas(16, 24, 4);
   const halo = g.createRadialGradient(8, 16, 0, 8, 16, 9);
-  halo.addColorStop(0, 'rgba(255,140,60,0.5)');
-  halo.addColorStop(1, 'rgba(255,90,30,0)');
+  halo.addColorStop(0, haloStops[0]);
+  halo.addColorStop(1, haloStops[1]);
   g.fillStyle = halo;
   g.fillRect(0, 0, 16, 24);
   const tongue = (w, top, color) => {
@@ -286,10 +298,9 @@ export function rxFlameSprite() {
     g.bezierCurveTo(8 - w, 15, 8 - w * 0.5, top + 7, 8, top);
     g.fill();
   };
-  tongue(5.6, 2, 'rgba(255,92,30,0.92)');
-  tongue(4, 7, 'rgba(255,168,60,0.96)');
-  tongue(2.4, 11.5, 'rgba(255,242,196,1)');
-  rxFlameCache = canvas;
+  tongue(5.6, 2, tongues[0]);
+  tongue(4, 7, tongues[1]);
+  tongue(2.4, 11.5, tongues[2]);
   return canvas;
 }
 
@@ -335,13 +346,21 @@ function rxLanternSprite() {
 
 // v0.19 도깨비 반딧불(반딧불 진화): 푸른 도깨비불 한 점(24×14). 오른쪽이 머리(날아가는 쪽), 왼쪽으로 꼬리가 흩날린다. 머리에 작은 두 눈.
 let rxWispCache = null;
-function rxWispSprite() {
-  if (rxWispCache) return rxWispCache;
+let rxGoldWispCache = null;
+function rxWispSprite(gold = false) {
+  if (gold) {
+    if (!rxGoldWispCache) rxGoldWispCache = rxBakeWisp(['rgba(255,226,120,0.6)', 'rgba(255,180,40,0)'], ['rgba(255,170,30,0.85)', 'rgba(255,224,90,0.95)', 'rgba(255,252,226,1)'], '#5a3a08');
+    return rxGoldWispCache;
+  }
+  if (!rxWispCache) rxWispCache = rxBakeWisp(['rgba(120,240,255,0.6)', 'rgba(60,150,255,0)'], ['rgba(70,150,255,0.85)', 'rgba(110,235,255,0.95)', 'rgba(236,255,255,1)'], '#123a5a');
+  return rxWispCache;
+}
+function rxBakeWisp(haloStops, tongues, eye) {
   const { canvas, g } = rxCanvas(24, 14, 4);
   g.translate(17, 7);
   const halo = g.createRadialGradient(0, 0, 0, 0, 0, 7);
-  halo.addColorStop(0, 'rgba(120,240,255,0.6)');
-  halo.addColorStop(1, 'rgba(60,150,255,0)');
+  halo.addColorStop(0, haloStops[0]);
+  halo.addColorStop(1, haloStops[1]);
   g.fillStyle = halo;
   g.fillRect(-17, -7, 24, 14);
   const tongue = (head, tail, wide, color) => {
@@ -353,15 +372,14 @@ function rxWispSprite() {
     g.bezierCurveTo(-wide * 0.6, wide * 1.05, head, wide * 1.1, head, 0);
     g.fill();
   };
-  tongue(5.2, -16, 4.6, 'rgba(70,150,255,0.85)');
-  tongue(4.4, -11, 3.4, 'rgba(110,235,255,0.95)');
-  tongue(3.4, -5, 2.2, 'rgba(236,255,255,1)');
-  g.fillStyle = '#123a5a';
+  tongue(5.2, -16, 4.6, tongues[0]);
+  tongue(4.4, -11, 3.4, tongues[1]);
+  tongue(3.4, -5, 2.2, tongues[2]);
+  g.fillStyle = eye;
   g.beginPath();
   g.ellipse(1.6, -1.2, 0.7, 0.95, 0, 0, TAU);
   g.ellipse(1.6, 1.2, 0.7, 0.95, 0, 0, TAU);
   g.fill();
-  rxWispCache = canvas;
   return canvas;
 }
 
@@ -1196,7 +1214,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // v0.19 「멈추면 뚝딱」: 멈춰 고리가 차는 동안(builds.charge.k) 망치를 앞쪽 아래에서 머리 위 뒤로 천천히 치켜든다.
   //   고리가 차면 buildPlaced에서 그대로 내려친다(휘두르기 그림이 치켜든 자세에서 시작하므로 이어진다).
   //   걷는 쪽으로 기울고 딛을 때 눌리며, 서 있을 때 숨을 쉰다(rxPose).
-  function drawHero(player, state, alpha, down) {
+  // look = v0.22 외형 열쇠(signatureFx.lookKey: 'A' = 불꽃 요새 돌 갑옷), glow = 진화 번쩍임(0~1, 흰 실루엣을 겹친다)
+  function drawHero(player, state, alpha, down, look = '', glow = 0) {
     const swinging = swing.on && swing.t < RX_SWING_HOLD && !down;
     const ch = state.builds && state.builds.charge;
     const windK = !swinging && !down && ch && ch.k > 0 ? clamp(ch.k, 0, 1) : 0;
@@ -1208,7 +1227,9 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       ctx.rotate(rxPose.lean);
       ctx.scale(rxPose.sx * RX_HERO_SCALE, rxPose.sy * RX_HERO_SCALE);
     } else ctx.scale(RX_HERO_SCALE, RX_HERO_SCALE);
-    sprites.draw(ctx, 'dodam', 0, 0, { time: clock, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0 });
+    const heroOpts = { time: clock, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
+    sprites.draw(ctx, 'dodam', 0, 0, heroOpts);
+    if (glow > 0 && !down) rxHeroGlow('dodam', heroOpts, glow);
     if (swinging || windK > 0) {
       const hd = swinging ? swing.dir : dir;
       let angle;
@@ -1234,7 +1255,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // ── 주인공 피오·다올(renderer type 7이 부른다): 같은 피오 그림에 기울기·딛기·숨쉬기를 얹는다. variant는 sprites.js 'pio'와 같다. ──
   // time: 렌더러 시계(반투명 겹쳐 그리기 drawPlayerGhost와 같은 걷기 프레임이 되게 그대로 받는다)
-  function drawRunner(player, state, alpha, down, variant, time = clock) {
+  // look = v0.22 외형 열쇠(무기마다 큰 모습: 등불 지팡이·별 모자·별빛 망토·달무리 머리띠), glow = 진화 번쩍임(0~1)
+  function drawRunner(player, state, alpha, down, variant, time = clock, look = '', glow = 0) {
     if (down) {
       ctx.save();
       ctx.translate(player.x, player.y);
@@ -1248,8 +1270,28 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     ctx.translate(player.x, player.y);
     ctx.rotate(rxPose.lean);
     ctx.scale(rxPose.sx * RX_HERO_SCALE, rxPose.sy * RX_HERO_SCALE);
-    sprites.draw(ctx, 'pio', 0, 0, { time, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant });
+    const runOpts = { time, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant, look };
+    sprites.draw(ctx, 'pio', 0, 0, runOpts);
+    if (glow > 0) rxHeroGlow('pio', runOpts, glow);
     ctx.restore();
+  }
+
+  // v0.22 진화 순간 0.5초: 같은 그림의 흰 실루엣을 겹쳐 주인공이 빛난다(뒤에 금빛 한 장). 새 모습은 그 아래서 드러난다
+  const rxGlowOpts = { time: 0, moving: false, flip: false, alpha: 1, pose: null, variant: 0, look: '', white: true };
+  function rxHeroGlow(kind, opts, glow) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.7 * glow;
+    ctx.drawImage(glowSprite('#ffe08a'), -30, -58, 60, 60);
+    ctx.globalCompositeOperation = 'source-over';
+    rxGlowOpts.time = opts.time;
+    rxGlowOpts.moving = opts.moving;
+    rxGlowOpts.flip = opts.flip;
+    rxGlowOpts.pose = opts.pose;
+    rxGlowOpts.variant = opts.variant;
+    rxGlowOpts.look = opts.look;
+    rxGlowOpts.alpha = 0.9 * glow;
+    sprites.draw(ctx, kind, 0, 0, rxGlowOpts);
+    ctx.globalAlpha = 1;
   }
 
   // ── 인물 아래(땅 위): 불씨 지뢰 몸통(2단계부터 크게) ──
@@ -1547,12 +1589,13 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // 포탑 불씨 창 + 불새 포탑의 불꽃 날개·볏(받침 양옆으로 펼친 불꽃 혀, 숨 쉬듯 펄럭인다)
   function paintTurretGlows(builds, state) {
     if (!builds.turrets.length) return;
-    const glow = glowSprite('#ffb45a');
-    const hot = glowSprite('#ff8a3d'); // v0.21 3차: 토템 불 고리 안 포탑(turret.boosted)은 토템 불빛 색으로 더 크고 빠르게 일렁인다
+    const gold = sgInfused(state); // v0.22 머금는 동안 포탑 불빛·불새 불꽃이 금빛(미리 구운 금빛 불꽃)
+    const glow = glowSprite(gold ? '#ffcc22' : '#ffb45a');
+    const hot = glowSprite(gold ? '#ffd23f' : '#ff8a3d'); // v0.21 3차: 토템 불 고리 안 포탑(turret.boosted)은 토템 불빛 색으로 더 크고 빠르게 일렁인다
     const level = rxLevel(state, 'turret') || 1;
     const bird = rxEvolved(state, 'turret');
-    const flame = bird ? rxFlameSprite() : null;
-    const aura = bird ? glowSprite('#ff7a30') : null;
+    const flame = bird ? rxFlameSprite(gold) : null;
+    const aura = bird ? glowSprite(gold ? '#ffb43a' : '#ff7a30') : null;
     for (const t of builds.turrets) {
       if (!isOnScreen(camera, t.x, t.y, 50)) continue;
       const pop = rxPop(bornOf(t), 0.28);
@@ -1560,7 +1603,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       const s = turretScale(state) * pop / RX_TURRET_SCALE;
       const boosted = Boolean(t.boosted);
       ctx.globalAlpha = (boosted ? 0.8 + 0.2 * Math.sin(clock * 18 + t.id) : 0.6 + 0.2 * Math.sin(clock * 9 + t.id)) * a * Math.min(1, pop);
-      const gs = (level >= 3 ? 12 : 10) * (boosted ? 1.6 : 1);
+      const gs = (level >= 3 ? 12 : 10) * (boosted ? 1.6 : 1) * (gold ? 1.25 : 1);
       ctx.drawImage(boosted ? hot : glow, t.x - gs, t.y - 5.5 * RX_TURRET_SCALE * s - gs, gs * 2, gs * 2);
       if (!bird || pop <= 0.05) continue;
       const flap = Math.sin(clock * 6 + t.id) * 0.18;
@@ -1587,9 +1630,10 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // 토템 불꽃 단계: 2단계 불꽃 1.2배, 3단계 흰 심 + 날개 판 끝 작은 화로 둘. 봉화대는 큰 화로에서 두 배 넘는 불꽃.
   function paintTotemFlames(builds, state) {
     if (!builds.totems.length) return;
-    const flame = rxFlameSprite();
-    const glow = glowSprite('#ff8a3d');
-    const eye = glowSprite('#ffb45a');
+    const gold = sgInfused(state); // v0.22 머금는 동안 토템 불꽃이 금빛(미리 구운 금빛 불꽃)
+    const flame = rxFlameSprite(gold);
+    const glow = glowSprite(gold ? '#ffcc22' : '#ff8a3d');
+    const eye = glowSprite(gold ? '#fff0a0' : '#ffb45a');
     const white = glowSprite('#fff4c8');
     const level = Math.min(5, Math.max(1, rxLevel(state, 'totem') || 1));
     for (const tm of builds.totems) {
@@ -1723,10 +1767,11 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // 반딧불 단계: 1 = 연두 불빛, 2 = 더 크고 긴 꼬리·바깥 빛무리, 3 = 금빛 섞인 큰 몸·흰 금 심·날개 반짝임(꿰뚫기).
   function paintFireflies(state) {
     const level = Math.min(5, Math.max(1, rxLevel(state, 'firefly') || 1));
+    const gold = sgInfused(state); // v0.22 빛을 머금은 동안 연두 → 금빛(미리 구운 금빛 빛 무리, 낱알마다 빛을 더하지 않는다)
     ctx.globalCompositeOperation = 'lighter';
-    const glow = glowSprite(level >= 3 ? '#e2ff6a' : '#c8ff5a');
-    const core = glowSprite('#f6ffd8');
-    const ring = level >= 2 ? glowSprite('#9cf04a') : null;
+    const glow = glowSprite(gold ? '#ffcc22' : level >= 3 ? '#e2ff6a' : '#c8ff5a');
+    const core = glowSprite(gold ? '#fffbe8' : '#f6ffd8');
+    const ring = level >= 2 || gold ? glowSprite(gold ? '#ffb43a' : '#9cf04a') : null;
     const len = RX_TRAIL_LEN * RX_FLY_TRAIL[level - 1];
     const body = RX_FLY_BODY[level - 1];
     for (const shot of state.shots) {
@@ -1737,13 +1782,13 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
         ctx.beginPath();
         trailPath(shot, tr, len);
         ctx.globalAlpha = 0.32;
-        ctx.strokeStyle = level >= 3 ? '#c8f04a' : '#9cf04a';
+        ctx.strokeStyle = gold ? '#ffc400' : level >= 3 ? '#c8f04a' : '#9cf04a';
         ctx.lineWidth = level >= 3 ? 6.5 : 5;
         ctx.stroke();
         ctx.beginPath();
         trailPath(shot, tr, len * 0.55);
         ctx.globalAlpha = 0.9;
-        ctx.strokeStyle = level >= 3 ? '#fff6c0' : '#eaffb4';
+        ctx.strokeStyle = gold ? '#fffbe0' : level >= 3 ? '#fff6c0' : '#eaffb4';
         ctx.lineWidth = level >= 3 ? 2.4 : 1.8;
         ctx.stroke();
       }
@@ -1776,8 +1821,9 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // 도깨비 반딧불(진화): 푸른 도깨비불이 날아가는 쪽으로 머리를 두고 꼬리를 흩날린다(맞으면 펑 — fireflyBurst는 arsenalFx).
   function paintWisps(state) {
     ctx.globalCompositeOperation = 'lighter';
-    const wisp = rxWispSprite();
-    const glow = glowSprite('#5ff0ff');
+    const gold = sgInfused(state); // v0.22 머금는 동안 금빛 도깨비불(미리 구운 금빛 변형)
+    const wisp = rxWispSprite(gold);
+    const glow = glowSprite(gold ? '#ffcc22' : '#5ff0ff');
     for (const shot of state.shots) {
       if (shot.from !== 'firefly') continue;
       const tr = trails.get(shot);
@@ -1785,13 +1831,13 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
         ctx.beginPath();
         trailPath(shot, tr, RX_TRAIL_LEN * 1.4);
         ctx.globalAlpha = 0.3;
-        ctx.strokeStyle = '#3a8cff';
+        ctx.strokeStyle = gold ? '#ffb000' : '#3a8cff';
         ctx.lineWidth = 7;
         ctx.stroke();
         ctx.beginPath();
         trailPath(shot, tr, RX_TRAIL_LEN * 0.7);
         ctx.globalAlpha = 0.85;
-        ctx.strokeStyle = '#bff8ff';
+        ctx.strokeStyle = gold ? '#fff4c0' : '#bff8ff';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -1820,12 +1866,13 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       ctx.moveTo(shot.x, shot.y);
       ctx.lineTo(shot.x - (shot.vx / sp) * 14, shot.y - (shot.vy / sp) * 14);
     }
+    const gold = sgInfused(state); // v0.22 머금는 동안 금빛 불씨
     ctx.globalAlpha = 0.5 * (1 - busy * 0.3);
-    ctx.strokeStyle = '#ff4a1a';
+    ctx.strokeStyle = gold ? '#ffb000' : '#ff4a1a';
     ctx.lineWidth = 5;
     ctx.stroke();
     ctx.globalAlpha = 0.95;
-    ctx.strokeStyle = '#ffa04a';
+    ctx.strokeStyle = gold ? '#fff0a0' : '#ffa04a';
     ctx.lineWidth = 2;
     ctx.stroke();
     const glow = glowSprite('#ff7a30');

@@ -11,7 +11,8 @@ import { offerItemPool, itemsHud, chestRewards } from '../../src/core/lighthouse
 import { metaNoteSealBanked, metaSayBanked, TRIAL_GOT_PLACEHOLDER } from '../../src/core/meta.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
 import { INFUSION, META, PLAYER, BUILDER, LEGEND, PIO_WEAPONS } from '../../src/core/config.js';
-import { ITEM_BY_ID, WEAPON_SLOTS, infusionOn, forgeStar, weaponPower, weaponHaste, addTrialWeapon, weaponCount, isWeaponOpen, readyEvolutions } from '../../src/core/items.js';
+import { ITEM_BY_ID, WEAPON_SLOTS, forgeStar, weaponPower, weaponHaste, addTrialWeapon, weaponCount, isWeaponOpen, readyEvolutions } from '../../src/core/items.js';
+import { infusionOn } from '../../src/core/infusion.js'; // v0.22 병합: infusionOn은 Core-A infusion.js 하나로 합쳤다
 import { quietNight, placePlayer, FROZEN, first, all } from './helpers12.js';
 import { tick } from './helpers13.js';
 

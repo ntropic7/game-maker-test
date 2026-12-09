@@ -6,7 +6,7 @@ import { startNight, hudSnapshot, runSummary, chooseCard, claimChest, STEP } fro
 import { spawnEnemy, spawnElite, steerEnemy, fireSpines, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { mothRate, bossArriveAt } from '../../src/core/director.js';
-import { damageEnemy } from '../../src/core/damage.js';
+import { damageEnemy, killEnemy } from '../../src/core/damage.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { dropChest } from '../../src/core/loot.js';
 import { makeVillager } from '../../src/core/run.js';
@@ -477,6 +477,10 @@ test('보스가 오면 남은 왕밤송이는 보상 없이 떠난다(midbossLea
   const state = calmNight();
   placePlayer(state, 500, 1100);
   spawnMidboss(state);
+  // v0.22: 장수풍뎅이는 3막 시작 + 1:40. 막이 명목대로 넘어온 판(3막 7:20)으로 둔다(막 보스가 아닌 왕밤송이가 남은 경우)
+  state.act = 3;
+  state.director.actStarts[2] = 220;
+  state.director.actStarts[3] = 440;
   state.t = bossArriveAt(state) - 0.05;
   state.director.bossWarned = true;
   const events = run(state, 0.2);
@@ -579,10 +583,21 @@ function harmlessPick(state) {
   chooseCard(state, card.id);
 }
 
-test('1탄 시간표(10분 3막): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:30·5:40·8:20 · 빛갉이 1:50 · 밤송이 2:40 · 사과 2:15 · 중간 보스 3:00/3:10 왕밤송이 · 6:30/6:40 왕거미 · 막 3:40·7:20(쉼표 10초) · 부엉이·밤거미 3:50 · 도깨비불 5:10 · 멧돼지 7:30 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00', () => {
+// v0.22(Core-A): 막은 그 막 보스가 쓰러져야 넘어간다. 명목 시간표 그대로 흐르게 막 보스를 명목 막 시작(3:40·7:20) 직전에 쓰러뜨린다.
+function onSchedule(state) {
+  const ab = state.actBoss;
+  if (!ab || ab.act >= 3) return;
+  const next = state.night.acts.find(item => item.n === ab.act + 1);
+  const owner = state.director.actBossRef;
+  if (!owner || owner.dead) return;
+  if (state.t + STEP >= next.at) killEnemy(state, owner, 'burst');
+  else owner.hp = owner.maxHp; // 그 전에는 도깨비불 터짐 등에 휘말려 일찍 쓰러지지 않게
+}
+
+test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:30·5:40·8:20 · 빛갉이 1:50 · 밤송이 2:40 · 사과 2:15 · 중간 보스 2:40/2:50 왕밤송이 · 6:30/6:40 왕거미 · 막 3:40·7:20(쉼표 10초) · 부엉이·밤거미 3:50 · 도깨비불 5:10 · 멧돼지 7:30 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00', () => {
   const state = beatNight();
   const events = [];
-  run(state, 541, s => { harmlessPick(s); return { x: 0, y: 0 }; }, e => events.push(e));
+  run(state, 541, s => { harmlessPick(s); onSchedule(s); return { x: 0, y: 0 }; }, e => events.push(e));
   const at = type => all(events, type).map(e => Math.round(e.t * 10) / 10);
   const spawns = kind => events.filter(e => e.type === 'enemySpawned' && e.kind === kind);
   // 막: 3:40 2막 · 7:20 3막, 막마다 쉼표(actBreak 10초 → actBreakEnd)와 막 선물(actGift)
@@ -640,16 +655,16 @@ test('1탄 시간표(10분 3막): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:3
   // 중간 보스: 2:40 예고 → 2:50 왕밤송이(QA v0.21: 3:10에서 당김), 6:30 예고 → 6:40 왕거미(남은 왕밤송이는 떠난다)
   assert.deepEqual(all(events, 'midbossWarning').map(e => [Math.round(e.t), e.kind]), [[160, 'kingBurr'], [390, 'queenSpider']]);
   assert.deepEqual(all(events, 'midbossSpawn').map(e => [Math.round(e.t), e.kind]), [[170, 'kingBurr'], [400, 'queenSpider']]);
-  // (왕거미는 무적 피오 곁에서 터지는 도깨비불에 휘말려 보스 전에 쓰러지기도 한다: 그때는 떠나지 않는다)
-  const queenKilled = all(events, 'midbossKilled').some(e => e.kind === 'queenSpider');
-  assert.deepEqual(all(events, 'midbossLeave').map(e => [Math.round(e.t), e.kind]), queenKilled ? [[400, 'kingBurr']] : [[400, 'kingBurr'], [540, 'queenSpider']]);
+  // v0.22: 막 보스는 떠나지 않는다(쓰러져야 막이 넘어간다). 여기서는 명목 막 시작에 쓰러뜨렸다
+  assert.deepEqual(all(events, 'midbossLeave'), []);
+  assert.deepEqual(all(events, 'midbossKilled').map(e => [Math.round(e.t), e.kind]), [[220, 'kingBurr'], [440, 'queenSpider']]);
   // 판 중 사건(장날) 4:10 · 4:20 · 4:52
   assert.deepEqual([at('eventAnnounce')[0], at('eventStart')[0], at('eventEnd')[0]], [EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt]);
   assert.deepEqual([EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt], [250, 260, 292]);
   // 보스 8:50 예고 · 9:00 도착
   assert.deepEqual(at('bossWarning'), [530]);
   assert.deepEqual(at('bossArrive'), [540]);
-  assert.equal(bossArriveAt(state), 540);
+  assert.ok(near(bossArriveAt(state), 540), `보스 ${bossArriveAt(state)}`);
 });
 
 test('물결 1 포위: 피오 둘레 반지름 330에 나방 24마리가 원으로 나타나 느리게(약 50) 좁혀 온다', () => {
@@ -733,7 +748,7 @@ test('첫 판: 1분까지만 나방 ×0.6, 그 뒤는 보통 판과 같은 장�
   assert.ok(Math.abs(mothRate(state) / mothRate(later) - 1) < 1e-9, '1분 뒤는 보통 판과 같다');
   state.t = 0;
   const events = [];
-  run(state, 405, s => { harmlessPick(s); return { x: 0, y: 0 }; }, e => events.push(e));
+  run(state, 405, s => { harmlessPick(s); onSchedule(s); return { x: 0, y: 0 }; }, e => events.push(e));
   assert.ok(events.some(e => e.type === 'enemySpawned' && e.kind === 'owl'), '첫 판에도 부엉이');
   assert.deepEqual(all(events, 'eliteSpawn').map(e => e.kind), ['moth', 'burr']);
   // 돌진 띠 수는 보통 판과 같다(옛 ×0.6 없음). 이 밤은 무적 피오가 아무도 쓰러뜨리지 않아 적 상한 200에 막혀 실제 생성 수는 따로 보지 않는다
@@ -741,9 +756,9 @@ test('첫 판: 1분까지만 나방 ×0.6, 그 뒤는 보통 판과 같은 장�
   assert.ok(all(events, 'waveStart').some(e => e.kind === 'stream'));
   assert.equal(first(events, 'midbossSpawn').hp, ENEMIES.kingBurr.hp);
   assert.ok(near(first(events, 'gnawerGroup').t, NIGHT_BEATS.gnawers.from));
-  assert.deepEqual(all(events, 'actChange').map(e => e.act), [2], '첫 판도 막이 바뀐다');
-  assert.equal(bossArriveAt(state), 540);
-  assert.equal(hudSnapshot(state).bossDue, 540);
+  assert.deepEqual(all(events, 'actChange').map(e => e.act), [2], '첫 판도 막이 바뀐다(막 보스를 명목 시각에 쓰러뜨릴 때)');
+  assert.ok(near(bossArriveAt(state), 540));
+  assert.ok(near(hudSnapshot(state).bossDue, 540));
 });
 
 // v0.20(Core-N): 나루(2탄)를 v0.19 체계로 다시 열어 v0.18 진행표(물결 120·180초, 보스 220초, 사건 130·140·172초)를 은퇴시켰다.

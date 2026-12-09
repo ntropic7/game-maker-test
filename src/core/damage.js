@@ -5,6 +5,7 @@ import { emit } from './run.js';
 import { resetDropTimers } from './line.js';
 import { settle } from './terrain.js';
 import { dropLoot } from './loot.js';
+import { shellHit } from './captives.js';
 
 export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, knockback = 6) {
   if (enemy.dead) return false;
@@ -14,6 +15,8 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.sleep > 0) amount *= EVOLVE.chorus.damageTaken;
   // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐)
   if (enemy.shatter > 1 && enemy.frozenUntil > state.t) amount *= enemy.shatter;
+  // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
+  if (enemy.shell && enemy.shell.on && cause !== 'burst') amount *= shellHit(state, enemy);
   enemy.hp -= amount;
   enemy.flash = 0.08;
   if (knockback && enemy.kind !== 'lump') {
@@ -60,7 +63,8 @@ export function damageBoss(state, amount, cause) {
   // 등대 폭발은 언제나 고정 피해(v0.12와 같다, QA X0). 빛실 고리·떼기 파도는 껍질과 상관없는 고정 피해이고 기절 중이면 3배.
   const fixed = cause === 'loop' || cause === 'release';
   const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : BOSS.shellMultiplier;
-  const dealt = amount * multiplier;
+  // v0.22 어둠 껍데기(captives.js): 등껍질·기절 배율 위에 ×0.2(금 간 뒤 ×0.6)를 더 곱한다. 등대 폭발(껍데기가 깨지는 피해 포함)은 그대로.
+  const dealt = amount * multiplier * (boss.shell && boss.shell.on && cause !== 'burst' ? shellHit(state, boss) : 1);
   boss.hp = Math.max(0, boss.hp - dealt);
   boss.flash = 0.08;
   boss.damageTaken += dealt;

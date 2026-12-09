@@ -2,9 +2,9 @@
 // 전략 매개변수: bankAt(몇 명 모이면 맡기나), lure(적을 끌고 갈 때까지 기다리나), useStones(보스를 돌등에 박게 하나),
 // weapons(false면 v0.18 무기 카드를 고르지 않는 대조군), noWeapons(['iceField', …] 그 무기만 고르지 않는 탐침).
 // 봇 결과는 완주 가능성과 균형의 근거일 뿐 재미의 증거가 아니다.
-import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS } from './config.js';
+import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION } from './config.js';
 import { dist2 } from './math.js';
-import { lineMax, goldThresholds } from './run.js';
+import { lineMax, goldThresholds, lineWeight, lighthouseRecharge } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
 import { routeTarget, sideOf, blocked } from './terrain.js';
 import { itemsOn, gearMult } from './items.js';
@@ -122,6 +122,8 @@ export function createBot(strategy = STRATEGIES.balanced) {
       // v0.19 등대 지키기: 빛갉이가 붙어 등대가 위험하면 모든 봇이 등대로 가서 떼어 낸다(botGuardBeacon, QA가 나중에 다듬는다)
       const guard = botGuardBeacon(state, memory);
       if (guard) return guard;
+      // v0.22 껍데기를 닫은 보스를 등대로(세 캐릭터 모두, baseInput이 memory.shellGoal을 정한다). 부엉이 쫓기보다 먼저다.
+      if (memory.shellGoal) return strategy.mode ? botShellSteer(state, memory, strategy, memory.shellGoal, dir) : dir;
       // v0.19 주민을 매단 부엉이 쫓기(좋은 봇만). 등대 지키기가 먼저다.
       const owl = botChaseOwl(state, memory, strategy);
       if (owl) return owl;
@@ -144,8 +146,14 @@ export function createBot(strategy = STRATEGIES.balanced) {
       const inLine = state.line.length;
       const nuriInLine = state.line.some(villager => villager.named === 'nuri');
       const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
+      // v0.22 껍데기 보스: 줄에 1명 이상이면 등대 원 가장자리(보스 반대쪽)에서 보스가 폭발 반경 안에 들어오기를 기다렸다가 들어선다
+      const shellGoal = nuriInLine ? null : botShellGoal(state);
+      memory.shellGoal = shellGoal;
 
-      if (nuriInLine || (state.tutorial.step === 'toLighthouse' && inLine)) {
+      if (shellGoal) {
+        // 가장자리로 가는 길에 원을 밟으면 보스가 반경 밖인 채 줄이 맡겨진다: 원 둘레를 돌아서 간다
+        goal = shellGoal.enter || shellGoal.collect ? shellGoal : botAroundCircle(state, shellGoal);
+      } else if (nuriInLine || (state.tutorial.step === 'toLighthouse' && inLine)) {
         goal = LH;
       } else if (boss && boss.state !== 'enter' && strategy.useStones && boss.type === 'heron' && state.terrain) {
         // v0.20 해오라기전: 돌등 대신 강을 등지고 물가에 선다(botHeronSpot). 줄 3명 이상이고 충전이면 맡기러 간다.
@@ -166,7 +174,8 @@ export function createBot(strategy = STRATEGIES.balanced) {
         if (inLine >= 3 && state.lighthouse.charge >= 1) goal = LH;
       }
       if (!goal) {
-        const wantBank = inLine >= Math.min(strategy.bankAt, lineMax(state)) || (inLine > 0 && player.hearts <= 2);
+        // v0.22 머금기: 3명(INFUSION.minBank) 이상 모아 맡기는 쪽을 고른다(겁쟁이 bankAt 2도 3으로)
+        const wantBank = inLine >= Math.min(Math.max(strategy.bankAt, INFUSION.minBank), lineMax(state)) || (inLine > 0 && player.hearts <= 2);
         if (wantBank) {
           const nearby = state.enemies.filter(enemy => dist2(enemy.x, enemy.y, player.x, player.y) < 200 * 200).length;
           let lureReady = !strategy.lure || nearby >= strategy.lure || player.hearts <= 2 || state.lighthouse.charge < 1;
@@ -178,9 +187,15 @@ export function createBot(strategy = STRATEGIES.balanced) {
             if (state.t - memory.lureSince > 20) memory.lureGiveUp = true;
             lureReady = k >= Math.min(strategy.lureK, goldThresholds(state).k) || memory.lureGiveUp;
           }
-          const chargeReady = !strategy.waitCharge || state.lighthouse.charge >= 1 || player.hearts <= 1;
+          // v0.22 머금기: 충전된 맡기기만 무기에 빛을 싣는다. 충전 전이면 사람을 더 모으다가(줄이 가득 차거나 하트가 위급하면 바로)
+          // 충전이 3초 안에 차면 등대 곁에서 기다린다. waitCharge 전략은 옛 규칙 그대로(늘 기다림).
+          const soon = botChargeSoon(state);
+          const full = inLine >= lineMax(state);
+          const chargeReady = state.lighthouse.charge >= 1 || player.hearts <= 1 || (!strategy.waitCharge && full);
           if (lureReady && chargeReady) goal = LH;
-          else if (!chargeReady) {
+          else if (!chargeReady && !strategy.waitCharge && !soon) {
+            goal = null; // 충전까지 멀면 사람을 더 모은다(아래 길 잃은 주민 찾기)
+          } else if (!chargeReady) {
             // 충전이 끝날 때까지 등대 밖에서 맴돈다.
             memory.wanderAngle += 0.025;
             goal = bankSide(state, { x: LH.x + Math.cos(memory.wanderAngle) * 190, y: LH.y + Math.sin(memory.wanderAngle) * 190 }, LH);
@@ -197,7 +212,7 @@ export function createBot(strategy = STRATEGIES.balanced) {
         let bestD = Infinity;
         for (const villager of state.lost) {
           if (villager.status === 'hiding' && !villager.canRejoin) continue;
-          const weight = villager.status === 'dropped' ? 0.4 : 1;
+          const weight = botVillagerWeight(villager);
           const d = dist2(villager.x, villager.y, player.x, player.y) * weight;
           if (d < bestD) { bestD = d; best = villager; }
         }
@@ -247,9 +262,15 @@ export function createBot(strategy = STRATEGIES.balanced) {
           ay += -boss.dirX * side * 4;
         }
       }
+      if (shellGoal && !shellGoal.enter && !shellGoal.collect) {
+        // 기다리는 동안 위험 피하기에 밀려 원 안으로 들어가지 않게 바깥으로 민다
+        const push = botCircleGuard(state);
+        ax += push.x;
+        ay += push.y;
+      }
       memory.goalDir = dir; // 실험 봇이 읽는다(기존 전략 동작은 그대로)
       memory.goalPoint = goal;
-      memory.wantBank = Boolean(goal === LH);
+      memory.wantBank = Boolean(goal === LH || (shellGoal && shellGoal.enter));
       dir = norm(dir.x + ax * 0.9, dir.y + ay * 0.9);
       return dir;
   }
@@ -608,11 +629,113 @@ function botVillager(state) {
   let bestD = Infinity;
   for (const villager of state.lost) {
     if (villager.status === 'hiding' && !villager.canRejoin) continue;
-    const weight = villager.status === 'dropped' ? 0.4 : 1;
+    const weight = botVillagerWeight(villager);
     const d = ((villager.x - player.x) ** 2 + (villager.y - player.y) ** 2) * weight;
     if (d < bestD) { bestD = d; best = villager; }
   }
   return best;
+}
+
+// 길 잃은 주민 거리 가중(작을수록 먼저): 떨어진 주민 0.4, v0.22 우리에서 나온 사람(captive) 0.3(등대 곁에 쏟아져 바로 다시 맡길 수 있다)
+function botVillagerWeight(villager) {
+  if (villager.captive) return 0.3;
+  return villager.status === 'dropped' ? 0.4 : 1;
+}
+
+// ───────── v0.22 껍데기 보스를 등대로(Core-A) ─────────
+// 막 보스·작은 포획자가 껍데기를 닫았고(captives.js shell.on) 줄에 1명 이상이면: 등대 원 가장자리(보스 반대쪽 edge)에서 기다리다가
+// 보스가 폭발 반경(140 + 30n, 몸 반지름 더함, margin 여유를 뺀다) 안에 들어오면 원 안으로 들어선다(맡기기 → 껍데기 깨짐).
+// 보스는 피오를 느리게 쫓으므로 반대쪽 가장자리에 서면 등대 쪽으로 걸어 들어온다. 누리를 데려가는 중이면 하지 않는다.
+// 줄이 비었으면 사람부터 줍는다(collect: 우리에서 나온 사람 먼저, botVillager). 장수풍뎅이전은 주민 무리가 다시 나오지 않아
+// 돌등 뒤에만 서 있으면 껍데기를 깰 사람이 없었다(30초 금이 갈 때까지 못 깼다).
+const BOT_SHELL = Object.freeze({ edge: 34, margin: 26 });
+function botShellGoal(state) {
+  if (state.phase !== 'playing') return null;
+  const LH = state.lighthouse;
+  if (LH.pending || LH.absorbing.length) return null;
+  const owners = state.director && state.director.shellOwners;
+  if (!owners || !owners.length) return null;
+  const { player } = state;
+  let owner = null;
+  let best = Infinity;
+  for (const item of owners) {
+    if (!item.shell || !item.shell.on) continue;
+    if (item.type === 'beetle' ? item.state === 'dead' : item.dead) continue;
+    const d = dist2(item.x, item.y, player.x, player.y);
+    if (d < best) { best = d; owner = item; }
+  }
+  if (!owner) return null;
+  if (!state.line.length || lineWeight(state) < 1) {
+    const villager = state.line.length < lineMax(state) ? botVillager(state) : null;
+    return villager ? { x: villager.x, y: villager.y, enter: false, collect: true, ownerId: owner.id } : null;
+  }
+  const reach = burstRadius(lineWeight(state)) + (owner.radius || 0) - BOT_SHELL.margin;
+  if (dist2(owner.x, owner.y, LH.x, LH.y) <= reach * reach) return { x: LH.x, y: LH.y, enter: true, ownerId: owner.id };
+  const away = unit(LH.x - owner.x, LH.y - owner.y);
+  const edge = LH.radius + BOT_SHELL.edge;
+  const ax = away.d < 1 ? 0 : away.x;
+  const ay = away.d < 1 ? 1 : away.y;
+  return { x: LH.x + ax * edge, y: LH.y + ay * edge, enter: false, ownerId: owner.id };
+}
+
+// 실험 봇(다올 고리·도담 설치·스침)의 껍데기 끌기 조향: 각자 쓰는 위험 피하기로 목표 점에 간다
+function botShellSteer(state, memory, strategy, goal, base) {
+  memory.orbit = null;
+  memory.hold = null;
+  if (strategy.mode === 'threadNaive' || strategy.mode === 'builderNaive' || strategy.mode === 'grazeNaive') return base;
+  const waiting = !goal.enter && !goal.collect;
+  const point = waiting ? botAroundCircle(state, goal) : goal;
+  const aim = botAimAt(state, memory, strategy, point.x, point.y);
+  let v;
+  if (strategy.mode === 'threadLoop' && state.thread) v = botThreadSteer(state, aim, null);
+  else if (strategy.mode === 'builder' && state.builds) v = builderSteer(state, aim, null, memory, { bank: goal.enter });
+  else v = botGo(state, point.x, point.y);
+  if (!waiting) return v;
+  const push = botCircleGuard(state);
+  const out = unit(v.x + push.x, v.y + push.y);
+  return { x: out.x, y: out.y };
+}
+
+// 등대 원(맡기기 원)을 밟지 않고 목표로: 피오 → 목표 선분이 원(반지름 + pad)을 지나면 원 둘레를 따라 도는 경유점(목표 쪽으로 최대 50도)
+function botAroundCircle(state, goal, pad = 34) {
+  const LH = state.lighthouse;
+  const { player } = state;
+  const R = LH.radius + pad;
+  const px = player.x - LH.x;
+  const py = player.y - LH.y;
+  const gx = goal.x - LH.x;
+  const gy = goal.y - LH.y;
+  const dx = gx - px;
+  const dy = gy - py;
+  const len2 = dx * dx + dy * dy;
+  const k = len2 > 1e-6 ? Math.max(0, Math.min(1, -(px * dx + py * dy) / len2)) : 0;
+  const cx = px + dx * k;
+  const cy = py + dy * k;
+  if (cx * cx + cy * cy >= R * R) return goal;
+  const pa = Math.atan2(py, px);
+  let diff = Math.atan2(gy, gx) - pa;
+  while (diff > Math.PI) diff -= BOT_TAU;
+  while (diff < -Math.PI) diff += BOT_TAU;
+  const a = pa + Math.sign(diff || 1) * Math.min(Math.abs(diff), 0.9);
+  const r = Math.max(R + 24, Math.hypot(px, py));
+  return { x: LH.x + Math.cos(a) * r, y: LH.y + Math.sin(a) * r };
+}
+
+// 원 가장자리 안쪽(반지름 + 18)에 들어서면 바깥으로 미는 힘(줄을 데리고 기다리는 동안)
+function botCircleGuard(state) {
+  const LH = state.lighthouse;
+  const rel = unit(state.player.x - LH.x, state.player.y - LH.y);
+  const edge = LH.radius + 18;
+  if (rel.d >= edge) return { x: 0, y: 0 };
+  const k = 3 * (1 - rel.d / edge) + 1.5;
+  return { x: (rel.d < 1 ? 0 : rel.x) * k, y: (rel.d < 1 ? 1 : rel.y) * k };
+}
+
+// 충전이 3초 안에 차는가(맡기러 가기 전에 잠깐 기다릴 만한가)
+function botChargeSoon(state) {
+  const LH = state.lighthouse;
+  if (LH.charge >= 1) return false;
+  return (1 - LH.charge) * lighthouseRecharge(state) <= 3;
 }
 
 // 스침용 피하기: 가까운 나방·꼬리물이가 0.35초 안에 (접촉 거리 + margin)보다 가까이 올지 예측해 그 반대쪽으로 비킨다.

@@ -15,6 +15,8 @@ export function resizeCamera(camera, cssWidth, cssHeight) {
 
 export function addTrauma(camera, amount) {
   camera.trauma = Math.min(1, camera.trauma + amount);
+  // v0.22 흔들림을 청한 기록: 그다음 렌더에서 흔들림이 0이면 설정(화면 흔들림 끔)이 지운 것이다(renderer가 움직임 줄이기로 읽는다)
+  camera.kick = (camera.kick || 0) + amount;
 }
 
 export function addFlash(camera, amount, color = '#fff3c4') {

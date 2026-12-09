@@ -1,7 +1,7 @@
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
-import { TAU } from '../core/math.js';
+import { TAU, clamp } from '../core/math.js';
 
 const SPRITE_FRAMES = 8;
 const INK = '#140f1f'; // 외곽선: 어두운 땅 위에서도 실루엣이 끊기지 않게 모든 인물에 두른다.
@@ -142,10 +142,12 @@ function spGuardScarf(ctx, flap) {
 // ── 피오: 뾰족 후드를 쓴 어린 구조대원, 장대 끝에 큰 등불. f=프레임, pose: walk|idle|down|cheer, guard=잔칫상 목도리 ──
 // v0.17 다올(장판 캐릭터): 피오와 같은 몸에 망토만 보라로(그리는 동안만 팔레트를 바꿨다 되돌린다).
 const WEAVER_CLOAK = { pioCloak: '#8c5fd0', pioCloakLight: '#bd98f2', pioCloakDark: '#4a2e7a' };
-function withPioPalette(weaver, draw) {
-  if (!weaver) return draw();
+// v0.22 은하수(전설) 별빛 망토: 짙은 밤하늘 남색(망토·후드가 한눈에 바뀐다). 별 점과 빛나는 단은 spStarCape가 얹는다
+const STAR_CLOAK = { pioCloak: '#2c3c8c', pioCloakLight: '#6e8ee0', pioCloakDark: '#141c4c' };
+function withPioPalette(cloak, draw) {
+  if (!cloak) return draw();
   const saved = { pioCloak: PALETTE.pioCloak, pioCloakLight: PALETTE.pioCloakLight, pioCloakDark: PALETTE.pioCloakDark };
-  Object.assign(PALETTE, WEAVER_CLOAK);
+  Object.assign(PALETTE, cloak);
   try {
     return draw();
   } finally {
@@ -153,8 +155,116 @@ function withPioPalette(weaver, draw) {
   }
 }
 
-function drawPio(ctx, f, moving, pose, guard) {
+// ── v0.22 주인공 외형(설계 §7): 열쇠 'S{빛탄 단계}{e=진화}M{별똥별 단계}{e}C(은하수)H(달무리)' — signatureFx.lookKey가 만든다.
+// 폰에서 피오 그림이 약 47×56px라 작은 소품은 그리지 않고, 무기마다 크게 보이는 모습 하나만 바꾼다.
+//   빛탄 = 등불 지팡이(단계마다 등불이 커진다, 진화 = 금테와 날개 + 별 꼭지), 별똥별 = 별 모자(후드 끝 큰 별, 진화 = 꼬리별 + 금테 후드),
+//   은하수 = 별빛 망토(남색 망토와 등 뒤로 긴 자락, 별 점·빛나는 단), 다올 달무리 = 머리 위 달무리 고리 + 초승달 머리띠.
+const SP_STAFF_SCALE = [1, 1.14, 1.28, 1.42, 1.56];
+function spLookCape(look) {
+  return Boolean(look) && look.includes('C');
+}
+function spLookOf(look) {
+  const out = { staff: 1, staffEvo: false, star: 0, starEvo: false, cape: false, halo: false };
+  if (!look) return out;
+  const sm = /S(\d)(e?)/.exec(look);
+  if (sm) { out.staff = Number(sm[1]) || 1; out.staffEvo = sm[2] === 'e'; }
+  const mm = /M(\d)(e?)/.exec(look);
+  if (mm) { out.star = Number(mm[1]) || 0; out.starEvo = mm[2] === 'e'; }
+  out.cape = look.includes('C');
+  out.halo = look.includes('H');
+  return out;
+}
+// 다섯 갈래 별(채움 + 먹선 + 흰 반짝)
+function spStar(ctx, x, y, r, fill, rot = -Math.PI / 2) {
+  spInk(ctx, fill, () => {
+    for (let i = 0; i < 10; i++) {
+      const a = rot + (i / 10) * TAU;
+      const rr = i % 2 === 0 ? r : r * 0.45;
+      if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+  }, 1.1);
+  spEllipse(ctx, x - r * 0.18, y - r * 0.22, r * 0.22, r * 0.18, '#fffbe8');
+}
+// 별빛 망토: 등 뒤로 길게 늘어진 자락(망토보다 먼저 = 몸 뒤)
+function spStarCapeBack(ctx, flap) {
+  spInk(ctx, PALETTE.pioCloakDark, () => {
+    ctx.moveTo(-6, -25);
+    ctx.quadraticCurveTo(-17, -20 + flap, -21, -6 + flap * 1.2);
+    ctx.quadraticCurveTo(-15, -1.5, -6, -3);
+    ctx.quadraticCurveTo(-9, -14, -4, -24);
+    ctx.closePath();
+  }, 1.2);
+  // 자락 안쪽 별 점(흰·금)
+  for (const [x, y, c] of [[-14, -16, '#ffffff'], [-18, -8, '#ffe08a'], [-10, -9, '#ffffff'], [-12, -4.5, '#cfe0ff']]) spEllipse(ctx, x + flap * 0.3, y + flap * 0.5, 0.8, 0.8, c);
+}
+// 별빛 망토: 망토 위 별 점과 빛나는 단(망토를 그린 뒤)
+function spStarCapeFront(ctx) {
+  for (const [x, y, c, r] of [[-6, -18, '#ffffff', 0.8], [4.5, -20, '#ffe08a', 0.9], [-3, -9, '#ffffff', 0.7], [7, -8.5, '#cfe0ff', 0.7], [-8.5, -12, '#ffe08a', 0.7]]) spEllipse(ctx, x, y, r, r, c);
+  ctx.strokeStyle = '#a8c8ff';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-10.6, -6.2); ctx.quadraticCurveTo(0, -4.2, 10.2, -6.2);
+  ctx.stroke();
+}
+// 별 모자: 후드 끝 방울 자리에 큰 별(단계마다 조금 커진다), 진화(유성우)는 꼬리별과 후드 금테
+function spStarHat(ctx, tipX, tipY, level, evo) {
+  const r = evo ? 8.4 : 5.6 + level * 0.45;
+  if (evo) {
+    // 꼬리별: 별 뒤로 금빛 꼬리가 흩날린다(그림 칸 안에서 끝나게 짧게)
+    spInk(ctx, '#ffe08a', () => { ctx.moveTo(tipX + 1, tipY - 2.5); ctx.quadraticCurveTo(tipX - 6, tipY - 8, tipX - 9.5, tipY - 5); ctx.quadraticCurveTo(tipX - 5, tipY - 2, tipX + 1, tipY + 3); ctx.closePath(); }, 0.9);
+    ctx.fillStyle = '#fffbe8';
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY - 0.8); ctx.quadraticCurveTo(tipX - 5, tipY - 5, tipX - 7.5, tipY - 4); ctx.quadraticCurveTo(tipX - 4, tipY - 1.2, tipX, tipY + 1.2);
+    ctx.fill();
+  }
+  spStar(ctx, tipX, tipY, r, evo ? '#ffe45a' : '#ffd23f', -Math.PI / 2 + 0.25);
+}
+// 등불 지팡이 진화(별가루 부채): 등불에 금테와 작은 날개 둘, 꼭대기 별
+function spStaffEvo(ctx, w, h) {
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2 - 0.8, 4.5 - 0.8, w + 1.6, h + 1.6, w * 0.3);
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    spInk(ctx, '#fff0b0', () => {
+      ctx.moveTo(side * (w / 2), 4.5 + h * 0.35);
+      ctx.quadraticCurveTo(side * (w / 2 + 6), 4.5 + h * 0.05, side * (w / 2 + 7.5), 4.5 - 1.5);
+      ctx.quadraticCurveTo(side * (w / 2 + 4.5), 4.5 + h * 0.3, side * (w / 2 + 5), 4.5 + h * 0.55);
+      ctx.quadraticCurveTo(side * (w / 2 + 2), 4.5 + h * 0.5, side * (w / 2), 4.5 + h * 0.6);
+      ctx.closePath();
+    }, 0.9);
+  }
+  spStar(ctx, 0, 4.5 - 4.2, 2.8, '#ffd23f');
+}
+// 다올 달무리 머리띠: 머리 위에 뜬 은빛 달무리 고리 + 이마의 초승달
+function spMoonHalo(ctx) {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(1, -46.5, 9, 2.8, 0, 0, TAU);
+  ctx.stroke();
+  ctx.strokeStyle = '#e4ecff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,214,255,0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(1, -46.5, 11.5, 3.8, 0, 0, TAU);
+  ctx.stroke();
+  // 초승달(이마, 후드 앞쪽)
+  spInk(ctx, '#f4f6ff', () => { ctx.arc(6.4, -39.4, 2.9, 0, TAU); }, 0.9);
+  ctx.fillStyle = PALETTE.pioCloak;
+  ctx.beginPath();
+  ctx.arc(7.6, -40.2, 2.4, 0, TAU);
+  ctx.fill();
+}
+
+function drawPio(ctx, f, moving, pose, guard, look = '') {
   const phase = (f / SPRITE_FRAMES) * TAU;
+  const L = look && pose !== 'down' ? spLookOf(look) : null;
   spShadow(ctx, 11);
   if (pose === 'down') {
     // 쓰러짐: 무릎 꿇고 고개 숙임, 등불은 땅에 놓여 희미하다.
@@ -175,6 +285,7 @@ function drawPio(ctx, f, moving, pose, guard) {
   // 목도리 꼬리(뒤로 휘날림)
   const flap = moving ? Math.sin(phase * 2) * 2.4 : Math.sin(phase) * 0.8;
   spInk(ctx, PALETTE.scarf, () => { ctx.moveTo(-3, -23); ctx.quadraticCurveTo(-11, -22 + flap, -15, -18 + flap * 1.2); ctx.lineTo(-13, -15.5 + flap); ctx.quadraticCurveTo(-8, -18, -2, -20); ctx.closePath(); }, 1.1);
+  if (L && L.cape) spStarCapeBack(ctx, flap);
   // 망토: 아래로 퍼지는 종 모양
   spInk(ctx, PALETTE.pioCloak, () => {
     ctx.moveTo(-7, -24);
@@ -190,6 +301,7 @@ function drawPio(ctx, f, moving, pose, guard) {
   // 망토 단추(등불 빛을 받는 금색)
   spEllipse(ctx, 1.5, -15, 1.1, 1.1, '#ffd27a');
   spEllipse(ctx, 1.5, -11, 1.1, 1.1, '#ffd27a');
+  if (L && L.cape) spStarCapeFront(ctx);
   // 목도리
   spInk(ctx, PALETTE.scarf, () => { ctx.ellipse(0, -23.2, 7.6, 2.9, 0, 0, TAU); }, 1.1);
   if (guard) spGuardScarf(ctx, flap);
@@ -206,8 +318,20 @@ function drawPio(ctx, f, moving, pose, guard) {
   ctx.beginPath();
   ctx.ellipse(3.5, -38.5, 4.5, 2, 0.35, 0, TAU);
   ctx.fill();
-  spEllipse(ctx, -17.2, -39 + flap * 0.3, 2.6, 2.6, '#ffb04a');
-  spEllipse(ctx, -17.6, -39.6 + flap * 0.3, 1.1, 1.1, '#fff0c0');
+  if (L && L.star > 0) {
+    spStarHat(ctx, -17.2, -39.6 + flap * 0.3, L.star, L.starEvo);
+    if (L.starEvo) {
+      // 유성우: 후드 앞 가장자리에 금테
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, -31.5, 10.6, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+    }
+  } else {
+    spEllipse(ctx, -17.2, -39 + flap * 0.3, 2.6, 2.6, '#ffb04a');
+    spEllipse(ctx, -17.6, -39.6 + flap * 0.3, 1.1, 1.1, '#fff0c0');
+  }
   // 얼굴(후드 안쪽, 진행 방향으로 살짝 치우침)
   spEllipse(ctx, 1.8, -30.5, 7.4, 7, '#16454a');
   spEllipse(ctx, 2.2, -30, 6.6, 6.3, PALETTE.skin);
@@ -239,23 +363,33 @@ function drawPio(ctx, f, moving, pose, guard) {
   ctx.stroke();
   // 등불 장대: 손에서 앞으로 뻗고, 끝에 큰 등불이 흔들린다.
   const swing = moving ? Math.sin(phase * 2 + 0.6) * 0.16 : Math.sin(phase) * 0.05;
+  const ls = L ? SP_STAFF_SCALE[clamp(L.staff, 1, 5) - 1] : 1;
+  // 2단계부터 장대가 길어져 등불이 머리 곁까지 올라간다: 빛탄은 발치에서 나가 그 섬광이 몸 아래쪽을 덮으므로,
+  // 등불을 위로 올려야 "단계마다 커지는 등불 지팡이"가 싸우는 중에도 보인다(5단계 끝이 머리 높이)
+  const lift = (ls - 1) * 38;
+  const tipX = 15.5 + (ls - 1) * 3;
+  const tipY = -26.5 - lift;
   spEllipse(ctx, 7.5, -16.5, 2.2, 2.2, PALETTE.skin);
-  ctx.strokeStyle = '#7a5230';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = L && L.staffEvo ? '#c8a050' : '#7a5230';
+  ctx.lineWidth = 1.8 + (ls - 1) * 1.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(5.5, -13); ctx.quadraticCurveTo(10, -24, 15.5, -27);
+  ctx.moveTo(5.5, -13); ctx.quadraticCurveTo(10 + (ls - 1) * 0.8, -24 - lift * 0.7, tipX, tipY - 0.5);
   ctx.stroke();
   ctx.save();
-  ctx.translate(15.5, -26.5);
-  ctx.rotate(swing);
+  ctx.translate(tipX, tipY);
+  ctx.rotate(swing / ls);
   ctx.strokeStyle = '#4a3020';
   ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(0, 3);
   ctx.stroke();
-  spLantern(ctx, 0, 4.5, 8.6, 10.5, 1);
+  const lw = 8.6 * ls;
+  const lh = 10.5 * ls;
+  spLantern(ctx, 0, 4.5, lw, lh, 1);
+  if (L && L.staffEvo) spStaffEvo(ctx, lw, lh);
   ctx.restore();
+  if (L && L.halo) spMoonHalo(ctx);
 }
 
 // ── 사람(주민) 공통: look=외형, pose: walk|idle|crouch|cheer, lit=등불 켜짐 ──
@@ -352,6 +486,37 @@ function drawPerson(ctx, f, moving, look, pose, lit) {
   } else {
     ctx.fillStyle = look.trim;
     ctx.fillRect(-bw * 0.95, crouch ? -5 : -9.4, bw * 1.9, 1.7);
+  }
+  // v0.22 불꽃 요새 갑옷(도담): 성가퀴 모양 돌 가슴판 + 불꽃 문장 + 앞 어깨의 큰 돌판(한눈에 "요새를 입었다")
+  if (look.armor && !crouch) {
+    const pw = bw * 0.82;
+    spInk(ctx, '#8a8e98', () => {
+      ctx.moveTo(-pw, top + 2.5);
+      for (let k = 0; k < 4; k++) {
+        const x0 = -pw + (k * 2 * pw) / 4;
+        const x1 = x0 + (2 * pw) / 8;
+        ctx.lineTo(x0, top - 0.5); ctx.lineTo(x1, top - 0.5); ctx.lineTo(x1, top + 2.5); ctx.lineTo(x0 + (2 * pw) / 4, top + 2.5);
+      }
+      ctx.lineTo(pw, top + 12.5);
+      ctx.quadraticCurveTo(0, top + 14.5, -pw, top + 12.5);
+      ctx.closePath();
+    }, 1.1);
+    ctx.strokeStyle = '#5e626c';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-pw + 0.6, top + 7); ctx.lineTo(pw - 0.6, top + 7);
+    ctx.moveTo(-pw * 0.3, top + 2.6); ctx.lineTo(-pw * 0.3, top + 7);
+    ctx.moveTo(pw * 0.35, top + 7); ctx.lineTo(pw * 0.35, top + 12.6);
+    ctx.stroke();
+    // 불꽃 문장(가슴 한가운데)
+    spInk(ctx, '#ff8a3a', () => { ctx.moveTo(0, top + 3.6); ctx.quadraticCurveTo(3, top + 7.5, 1.6, top + 10.5); ctx.quadraticCurveTo(0, top + 11.6, -1.6, top + 10.5); ctx.quadraticCurveTo(-3, top + 7.5, 0, top + 3.6); ctx.closePath(); }, 0.8);
+    spEllipse(ctx, 0, top + 9, 0.9, 1.3, '#ffe08a');
+    // 앞 어깨 돌판(크게, 몸 윤곽 밖으로 살짝)
+    spInk(ctx, '#9a9ea8', () => { ctx.ellipse(bw * 0.86, top + 2.2, 4.4, 3.4, -0.3, 0, TAU); }, 1.1);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(bw * 0.78, top + 1.2, 2.2, 1, -0.3, 0, TAU);
+    ctx.fill();
   }
   // 북(랑): 허리 앞에 작은 북, 어깨끈
   if (look.prop === 'drum') {
@@ -796,6 +961,9 @@ function drawCannonBarrel(ctx, variant) {
 // 망치를 휘두르는 동안은 등에 멘 망치를 빼고(손에 든 망치는 rosterFx가 돌려 그린다) 같은 몸을 쓴다.
 const DODAM_HERO = { ...NAMED_LOOKS.dodam, hammerScale: 1.25 };
 const DODAM_SWING = { ...DODAM_HERO, prop: null };
+// v0.22 불꽃 요새(전설)를 가진 도담: 돌 요새 갑옷(성가퀴 모양 가슴판 + 큰 어깨 돌판 + 불꽃 문장)
+const DODAM_HERO_ARMOR = { ...DODAM_HERO, armor: true };
+const DODAM_SWING_ARMOR = { ...DODAM_SWING, armor: true };
 
 // 포탑 받침: 쇠테를 두른 짧은 나무 통(대장장이가 세운 받침). 앞에 불씨 창이 있어 등불처럼 은은히 빛난다.
 // 포신(cannon 스프라이트)은 rosterFx가 통 위(발밑에서 14 위)에 겨눈 방향으로 돌려 얹는다.
@@ -1866,13 +2034,13 @@ function lookOf(opts) {
 // 종류 → 그리기 함수와 캔버스 크기(월드 단위, 아트 배율 포함). foot은 캔버스 위쪽에서 발밑까지 거리.
 const SPEC = {
   // variant 0 피오, 1 피오+목도리, 2 다올(보라 망토), 3 다올+목도리(v0.17 새 캐릭터: 같은 몸에 보라 팔레트)
-  pio: { w: 50, h: 60, foot: 56, art: 1.15, draw: (ctx, f, o) => withPioPalette(o.variant >= 2, () => drawPio(ctx, f, o.moving, o.pose, o.variant === 1 || o.variant === 3)) },
+  pio: { w: 62, h: 70, foot: 66, art: 1.15, draw: (ctx, f, o) => withPioPalette(o.variant >= 2 ? WEAVER_CLOAK : spLookCape(o.look) ? STAR_CLOAK : null, () => drawPio(ctx, f, o.moving, o.pose, o.variant === 1 || o.variant === 3, o.look)) },
   villager: { w: 34, h: 44, foot: 40, art: 1.1, draw: (ctx, f, o) => drawPerson(ctx, f, o.moving, lookOf(o), o.pose || 'walk', o.lit) },
   kid: { w: 34, h: 44, foot: 40, art: 1.1, draw: (ctx, f, o) => drawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
   cannon: { w: 44, h: 18, foot: 9, art: 1, static: true, draw: (ctx, f, o) => drawCannonBarrel(ctx, o.variant || 0) },
   // v0.18 도담(설치 캐릭터): 이름 있는 주민 도담을 약 1.3배(아트 1.45, 망치 1.25배)로. variant 1 = 망치 휘두르는 중(등 망치 없음).
   // 쓰러지면(pose crouch) 발치 등불이 꺼진다.
-  dodam: { w: 86, h: 76, foot: 66, art: 1.45, draw: (ctx, f, o) => drawPerson(ctx, f, o.moving, o.variant === 1 ? DODAM_SWING : DODAM_HERO, o.pose || 'walk', o.pose !== 'crouch') },
+  dodam: { w: 86, h: 76, foot: 66, art: 1.45, draw: (ctx, f, o) => drawPerson(ctx, f, o.moving, o.look === 'A' ? (o.variant === 1 ? DODAM_SWING_ARMOR : DODAM_HERO_ARMOR) : o.variant === 1 ? DODAM_SWING : DODAM_HERO, o.pose || 'walk', o.pose !== 'crouch') },
   turretBase: { w: 30, h: 24, foot: 18, art: 1, static: true, draw: ctx => drawTurretBase(ctx) },
   mineEgg: { w: 18, h: 20, foot: 16, art: 1, static: true, draw: (ctx, f, o) => drawMineEgg(ctx, o.variant === 1) },
   totem: { w: 30, h: 44, foot: 40, art: 1, static: true, draw: ctx => drawTotemPole(ctx) },
@@ -1945,11 +2113,12 @@ export function createSprites() {
   function keyOf(kind, frame, o, lit, flip) {
     // 이름 있는 주민은 외형이 이름으로 정해져 variant를 쓰지 않는다: 키에서 빼야 미리 구운 그림이 그대로 맞는다.
     const variant = kind === 'villager' && o.named ? 0 : o.variant || 0;
-    return `${kind}|${frame}|${o.moving ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${o.pose || ''}|${flip}|${o.white ? 1 : 0}|${o.skin || ''}`;
+    // v0.22 look = 주인공 외형 열쇠(무기마다 큰 모습, signatureFx.lookKey). 같은 열쇠면 같은 그림이라 캐시를 같이 쓴다
+    return `${kind}|${frame}|${o.moving ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${o.pose || ''}|${flip}|${o.white ? 1 : 0}|${o.skin || ''}|${o.look || ''}`;
   }
 
   function buildOpts(o, lit) {
-    return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null };
+    return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null, look: o.look || '' };
   }
 
   // 미리 굽기 하나: 이미 있으면 건너뛴다.

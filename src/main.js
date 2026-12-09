@@ -11,7 +11,12 @@ import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planNight, planRun, isDeepUnlocked, startGiftFor, unlockedStartGifts } from './save.js';
 import { WORLD } from './core/config.js';
 import { GAME_VERSION } from './core/config.js';
-import { metaFor, buyTraining, unsealWeapon } from './growth.js';
+import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
+// v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
+import { spawnMidboss } from './core/midboss.js';
+import { killEnemy } from './core/damage.js';
+import { spawnBoss } from './core/boss.js';
+import { armActBoss } from './core/director.js';
 
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
@@ -90,6 +95,8 @@ const ui = createUI(root, {
   // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사기·풀기는 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
   onTrain: id => commitGrowth(buyTraining(profile, id)),
   onUnseal: (char, id) => commitGrowth(unsealWeapon(profile, char, id)),
+  // v0.22 대장간 강화 ★(설계 §6): { ok, profile, star, cost, reason }. 소리 cue('forge')는 마을 화면이 보낸다
+  onForge: (char, id) => commitGrowth(forgeWeapon(profile, char, id)),
   // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
   onSeen: key => {
     const meta = profile.meta && typeof profile.meta === 'object' ? profile.meta : {};
@@ -135,6 +142,9 @@ const ui = createUI(root, {
 });
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
+// v0.22 렌더 옵션 reduceMotion(Art: 절정 카메라 기울이기 폭을 줄인다): 화면 흔들림을 껐거나 기기의 동작 줄이기가 켜져 있으면 true.
+// 기기 설정은 판 중에 바뀌어도 바로 따른다(MediaQueryList.matches를 매 프레임 읽는다)
+const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
 audio.setMusic(profile.settings.music);
 audio.setSfx(profile.settings.sfx);
 
@@ -275,6 +285,91 @@ function pickCard(id) {
   if (state.phase === 'cards') ui.showCards(state.cards.offer);
 }
 
+// 화면에 주는 HUD. v0.22 코어 nightHud의 막 막대 칸 hud.night { act, acts, actProgress, bossAlive }가 옛 hud.night { id, name }을
+// 통째로 덮어써(sim.hudSnapshot이 nightHud를 뒤에 펼친다) 밤 이름표 · 밤 보스 그림이 밤을 잃었다. 설계 §12.3대로 같은 칸에 다시 얹는다
+// (코어가 id · name을 함께 주게 되면 그대로 지나간다)
+function hudFor(st) {
+  const hud = hudSnapshot(st);
+  const bar = hud.night && typeof hud.night === 'object' ? hud.night : null;
+  hud.night = { id: st.night.id, name: st.night.name, ...bar };
+  return hud;
+}
+
+// ── v0.22 테스트·캡처 도우미(__afterlight.debug.winAct · toBoss) ──
+// 막은 그 막 보스가 쓰러져야 넘어가고 시간으로는 넘어가지 않는다(Core-A). 그래서 시간 건너뛰기만으로는 2막 · 3막 · 장수풍뎅이에 닿지 않는다.
+const DEBUG_ACT_BOSS = Object.freeze({ 1: 'kingBurr', 2: 'queenSpider' });
+
+// 카드 · 상자 창이 열려 있으면 첫 카드를 고르거나 상자를 받는다(닫았으면 true)
+function debugCloseWindow() {
+  if (state.phase === 'cards' && state.cards.offer && state.cards.offer.length) {
+    pickCard(state.cards.offer[0].id);
+    return true;
+  }
+  if (state.phase === 'chest') {
+    claimChest(state);
+    route(drainEvents(state));
+    return true;
+  }
+  return false;
+}
+
+// 지금 막의 보스를 쓰러뜨려 다음 막으로 간다. 보스가 아직 없으면 그 막 보스(1막 왕밤송이 · 2막 왕거미)를 불러 막 보스로 무장시키고
+// (armActBoss: 껍데기 · 우리, 왕밤송이 우리의 모루 · 왕거미 우리의 랑) 등대 폭발(burst)로 쓰러뜨린다. 장면표의 그 중간 보스 차례(예고 · 등장)는
+// 지난 것으로 적어 다음 막에 또 오지 않게 한다. 쓰러지면 코어가 다음 걸음들에 우리를 열고(붙잡힌 사람) 막을 넘긴다(actChange · 숨 고르기 ·
+// 막 선물). 막이 바뀌거나 카드 · 상자 창이 열리면 멈춘다(창은 부른 쪽이 닫는다). 판이 'playing'일 때만, 3막(장수풍뎅이) · 막이 없는 밤(나루)은 null
+function debugWinAct() {
+  if (!state || scene !== 'night' || !state.night.acts || state.phase !== 'playing') return null;
+  const n = state.act || 1;
+  const kind = DEBUG_ACT_BOSS[n];
+  if (!kind) return null;
+  const director = state.director;
+  let boss = state.actBoss ? director.actBossRef : null;
+  if (!boss) {
+    const list = (state.night.beats && state.night.beats.midbosses) || [];
+    const index = list.findIndex(item => item.kind === kind);
+    if (director.beat && index >= 0) {
+      director.beat.midbossWarnIndex = Math.max(director.beat.midbossWarnIndex, index + 1);
+      director.beat.midbossSpawnIndex = Math.max(director.beat.midbossSpawnIndex, index + 1);
+    }
+    boss = spawnMidboss(state, kind);
+    armActBoss(state, boss);
+  }
+  if (!boss.dead) killEnemy(state, boss, 'burst');
+  route(drainEvents(state));
+  for (let i = 0; i < 60 && scene === 'night' && state.act === n && state.phase === 'playing'; i++) {
+    stepNight(state, STEP, { x: 0, y: 0 });
+    route(drainEvents(state));
+  }
+  ui.updateHud(hudFor(state));
+  return { act: state.act, t: state.t };
+}
+
+// 1 · 2막을 넘기고(사이의 막 선물 · 레벨업 창은 첫 카드, 상자는 받기) 3막에서 장수풍뎅이를 부른다(spawnBoss + armActBoss, 보스 예고는
+// 지난 것으로). 남은 창도 닫아 보스가 있는 판(phase 'playing')으로 돌려준다. 막이 없는 밤(나루) · 판이 끝났으면 null
+function debugToBoss() {
+  if (!state || scene !== 'night' || !state.night.acts) return null;
+  const last = state.night.acts.length;
+  const live = () => scene === 'night' && ['playing', 'cards', 'chest'].includes(state.phase);
+  for (let guard = 0; guard < 200 && live() && (state.act || 1) < last; guard++) {
+    if (debugCloseWindow()) continue;
+    if (!debugWinAct()) break;
+  }
+  if (!live() || (state.act || 1) < last) return null;
+  if (!state.boss) {
+    state.director.bossWarned = true;
+    spawnBoss(state);
+    armActBoss(state, state.boss);
+    route(drainEvents(state));
+  }
+  for (let i = 0; i < 240 && live() && (state.phase !== 'playing' || state.cards.pendingLevels > 0 || state.cards.pendingGold > 0); i++) {
+    if (debugCloseWindow()) continue;
+    stepNight(state, STEP, { x: 0, y: 0 });
+    route(drainEvents(state));
+  }
+  ui.updateHud(hudFor(state));
+  return { act: state.act, t: state.t, boss: state.boss ? state.boss.type : null };
+}
+
 function endRun() {
   const summary = runSummary(state);
   lastSummary = summary;
@@ -303,7 +398,7 @@ function endRun() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
@@ -363,7 +458,7 @@ function frame(now) {
       if (state.phase === 'ended') break;
     }
     if (steps === 6) accumulator = 0;
-    const hud = hudSnapshot(state);
+    const hud = hudFor(state);
     ui.updateHud(hud);
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
     const mood = musicIntensity(hud);
@@ -384,6 +479,7 @@ function frame(now) {
       villageLit: profile.windows,
       nightWindows: profile.ferryWindows || 0,
       villagers: villageVillagers(),
+      reduceMotion: !profile.settings.shake || Boolean(reducedMotionQuery && reducedMotionQuery.matches),
     });
   }
   if (interpOn) restoreInterpolation();
@@ -450,7 +546,7 @@ globalThis.__afterlight = {
       stepNight(state, STEP, move);
       route(drainEvents(state));
     }
-    ui.updateHud(hudSnapshot(state));
+    ui.updateHud(hudFor(state));
     if (state.phase === 'ended' && scene === 'night') endRun();
     return hudSnapshot(state);
   },
@@ -465,6 +561,10 @@ globalThis.__afterlight = {
     banner: event => ui.bankBanner?.(event),
     // t초(절대 시각)까지 렌더 없이 진행한다.
     jump: t => (state ? globalThis.__afterlight.fastForward(Math.max(0, t - state.t)) : null),
+    // v0.22: 지금 막 보스를 쓰러뜨려 다음 막으로(보스가 없으면 불러서) → { act, t } | null. 막은 시간으로 넘어가지 않는다
+    winAct: () => debugWinAct(),
+    // v0.22: 1 · 2막을 넘기고 3막에서 장수풍뎅이를 부른다(사이의 창은 첫 카드 · 상자 받기) → { act, t, boss } | null
+    toBoss: () => debugToBoss(),
   },
   resetProfile: () => { profile = loadProfile({ getItem: () => null }); saveProfile(store, profile); showTitle(); },
   // 캡처·측정용: 렌더 배율을 고정한다(인자 없으면 자동 조절로 되돌림).

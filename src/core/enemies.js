@@ -87,10 +87,13 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
 // 10분 판에서 피오 쪽 힘(레벨·무기·장비)이 6분 무렵 다 차오르므로, 적이 그 뒤로도 단단해져야 3막이 위험해진다.
 // hpCurveSkip 종류(빛갉이)는 곱하지 않는다(등대 꺼짐이 몰려 생기지 않게: 3막은 무리 수로 압박한다). 표가 없는 밤(나루)은 1.
 // 직접 정한 체력(overrides: 중간 보스·가르치기 꼬리물이 등)은 부르는 쪽 값 그대로다.
+// v0.22(Core-A): 밤 시계(판 시간)로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 hpBoss(있으면) — 막이 일찍 시작해도 뛰지 않고,
+// 보스를 끌어도 표 끝(정점)까지 계속 오른다.
 export function hpCurveScale(state, kind = null) {
   const timeline = state.night && state.night.timeline;
   const table = timeline && timeline.hpCurve;
   if (!table || (kind && timeline.hpCurveSkip && timeline.hpCurveSkip.includes(kind))) return 1;
+  if (state.boss && timeline.hpBoss !== undefined) return timeline.hpBoss;
   const t = state.t;
   if (t <= table[0][0]) return table[0][1];
   for (let i = 0; i < table.length - 1; i++) {
@@ -103,7 +106,21 @@ export function hpCurveScale(state, kind = null) {
 
 // v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
 // 보스가 온 뒤에는 bossSpeed(있으면): 멈춰 서서 싸우는 보스전에 빠른 떼가 겹치지 않게.
+// v0.22(Core-A): 진행표 speedCurve가 있으면 밤 시계로 읽는다(막이 일찍 시작해도 뛰지 않는다). 장수풍뎅이전은 TIMELINE.bossSpeed.
 export function actSpeedScale(state) {
+  const timeline = state.night && state.night.timeline;
+  if (timeline && timeline.speedCurve) {
+    if (state.boss && timeline.bossSpeed !== undefined) return timeline.bossSpeed;
+    const curve = timeline.speedCurve;
+    const t = state.t;
+    if (t <= curve[0][0]) return curve[0][1];
+    for (let i = 0; i < curve.length - 1; i++) {
+      const [t0, v0] = curve[i];
+      const [t1, v1] = curve[i + 1];
+      if (t < t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+    }
+    return curve[curve.length - 1][1];
+  }
   const acts = state.night && state.night.acts;
   if (!acts || !state.act || state.act <= 1) return 1;
   const act = acts.find(item => item.n === state.act);
@@ -1126,7 +1143,11 @@ export function syncMidboss(state) {
   mirror.phase2 = Boolean(enemy.phase2);
   mirror.flash = enemy.flash;
   mirror.facing = enemy.facing;
-  mirror.stunned = enemy.stun > 0;
+  // v0.22: 껍데기가 깨진 뒤 경직(shellStaggerUntil)도 기절로 그린다. 껍데기·우리·성남은 주인 객체를 그대로 비춘다(captives.js 계약)
+  mirror.stunned = enemy.stun > 0 || state.t < (enemy.shellStaggerUntil || 0);
+  mirror.shell = enemy.shell || null;
+  mirror.cages = enemy.cages || null;
+  mirror.enraged = Boolean(enemy.enraged);
   if (enemy.kind === 'queenSpider') {
     mirror.aim = enemy.aim;
     mirror.targets = enemy.targets;

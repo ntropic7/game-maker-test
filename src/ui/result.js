@@ -11,6 +11,7 @@ import { affordableCount, canUnseal, unsealCost, trainCost } from '../growth.js'
 import { icon, uiCharFace } from './icons.js';
 import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartGiftRow, uiStageName, uiAchieveNew } from './meta.js';
+import { uiV22Text } from './v22copy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
@@ -547,9 +548,15 @@ function uiSurveyEnd(answers, survey = UI_SURVEY) {
 }
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
+// v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
+export const uiRecordBack = () => `<div class="result-actions record-actions" id="char-go">
+      <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
+    </div>`;
+
 export function uiResultMarkup({ summary, answers, result }) {
   const win = summary.result === 'dawn';
   const r = result || {};
+  const record = Boolean(r.record);
   const played = uiSummaryChar(summary);
   const lighthouse = !win && summary.deathCause === 'lighthouse';
   const defeat = !win && r.defeatHint
@@ -567,11 +574,11 @@ export function uiResultMarkup({ summary, answers, result }) {
   const growth = uiResultGrowth(summary, r);
   const seq = uiResultSeq(growth);
   let next = '';
-  try { next = uiNextGoal(summary, r, growth); } catch { next = ''; }
+  if (!record) try { next = uiNextGoal(summary, r, growth); } catch { next = ''; }
   // 살 게 있으면 마을로가 빛난다(새 프로필 기준)
   let canBuy = 0;
   try { canBuy = r.profile ? affordableCount(r.profile) : 0; } catch { canBuy = 0; }
-  return `<section class="result-screen ${win ? 'win' : 'lose'}${lighthouse ? ' lighthouse' : ''}${rank ? ` has-rank rank-${rank.grade}` : ''}${growth ? ' has-growth' : ''} char-${played}" style="--seq:${seq}s" data-seq="${seq}" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-rank-label">
+  return `<section class="result-screen ${win ? 'win' : 'lose'}${lighthouse ? ' lighthouse' : ''}${rank ? ` has-rank rank-${rank.grade}` : ''}${growth ? ' has-growth' : ''}${record ? ' record' : ''} char-${played}" style="--seq:${seq}s" data-seq="${seq}" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-rank-label">
       <div class="result-scroll" id="result-scroll">
         ${uiReachHead(summary, r, rankLabel)}
         ${uiShardsBlock(growth)}
@@ -584,9 +591,9 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${uiRunBagMarkup(summary)}
         ${uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
-        ${codex}
-        ${uiSurveyEnd(answers)}
+        ${record ? '' : codex}
+        ${record ? '' : uiSurveyEnd(answers)}
       </div>
-      ${uiResultActions(played, r.profile || null, { night: summary.night, deep: summary.difficulty === 'deep', canBuy })}
+      ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { night: summary.night, deep: summary.difficulty === 'deep', canBuy })}
     </section>`;
 }

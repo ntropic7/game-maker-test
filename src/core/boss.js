@@ -1,6 +1,6 @@
 // 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
 // 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
-import { BOSS, NURI_LINES } from './config.js';
+import { BOSS, NURI_LINES, ENRAGE } from './config.js';
 import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
@@ -152,7 +152,11 @@ export function updateBoss(state, dt) {
     }
     return;
   }
-  boss.ashTimer -= dt;
+  // v0.22 성난 보스(director.enrageActBoss → boss.enraged): 걷기 ×ENRAGE.speed, 돌진·잿불 대기 ×ENRAGE.pace
+  // (v0.22 보스 공격은 등대를 해치지 않는다: 돌진·잿불은 피오·줄만 맞힌다. 등대 불빛은 빛갉이만 깎는다)
+  const pace = boss.enraged ? 1 / ENRAGE.pace : 1;
+  const speed = BOSS.speed * (boss.enraged ? ENRAGE.speed : 1);
+  boss.ashTimer -= dt * pace;
   if (boss.ashTimer <= 0 && boss.state !== 'stun') {
     boss.ashTimer = BOSS.ashInterval;
     ashRain(state);
@@ -162,12 +166,12 @@ export function updateBoss(state, dt) {
     const dy = state.player.y - boss.y;
     const distance = Math.hypot(dx, dy) || 1;
     if (distance > 70) {
-      boss.x += (dx / distance) * BOSS.speed * dt;
-      boss.y += (dy / distance) * BOSS.speed * dt;
+      boss.x += (dx / distance) * speed * dt;
+      boss.y += (dy / distance) * speed * dt;
     }
     boss.facing = dx > 0 ? 1 : -1;
     arenaClamp(boss);
-    boss.chargeTimer -= dt;
+    boss.chargeTimer -= dt * pace;
     if (boss.chargeTimer <= 0) {
       boss.chargesLeft = boss.phase2 ? 2 : 1;
       beginTelegraph(state, boss);

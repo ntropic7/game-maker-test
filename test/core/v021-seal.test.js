@@ -8,12 +8,13 @@ import { gearMult } from '../../src/core/items.js';
 import { spawnEnemy, spawnElite, settleEnemyDeaths, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { spawnBoss, defeatBoss } from '../../src/core/boss.js';
-import { damageEnemy } from '../../src/core/damage.js';
+import { damageEnemy, killEnemy } from '../../src/core/damage.js';
 import { dropSeal } from '../../src/core/loot.js';
 import { dropFrom } from '../../src/core/line.js';
 import { makeVillager } from '../../src/core/run.js';
 import { missionGoal } from '../../src/core/mission.js';
 import { updateMoru } from '../../src/core/moru.js';
+import { armActBoss } from '../../src/core/director.js';
 import { updateSealThieves, sealThiefAlive } from '../../src/core/sealThief.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
@@ -543,33 +544,45 @@ test('봉인 도둑이 나오는 판도 결정적이다(같은 시드·같은 me
 });
 
 // ── 대장장이 모루 ──
-// 조용한 판(진행자 멈춤)에서는 모루도 나오지 않으므로, 모루가 나올 때만 진행자를 잠깐 깨운다.
+// v0.22(Core-A, 설계 afterlight-v022-signature.md §3.3): 옛 "2:30 북쪽 모루 무리"는 없다. 모루는 대장간이 닫힌 성장 판에서
+// 1막 보스 왕밤송이의 마지막 우리에 갇혀 나온다(captives.js가 우리를 열 때 풀어 준다). 그 뒤 부르기·맡기기·moruRescued는 moru.js 그대로.
 function moruTick(state) {
-  state.director.quiet = false;
   updateMoru(state);
-  state.director.quiet = undefined;
 }
 
-test('대장장이 모루: 성장 판에서 대장간이 닫혀 있으면 2:30에 북쪽에 나와 부르고, 맡기면 moruRescued → applyRun이 대장간을 연다 · 선물 담금질', () => {
+// 왕밤송이(막 보스)를 등대에서 먼 곳에 놓고 쓰러뜨린다: 남은 우리 셋이 그 자리에서 열린다(마지막 우리에 모루). 그동안의 사건
+function freeFromKingBurr(state) {
+  const mb = spawnMidboss(state, 'kingBurr');
+  armActBoss(state, mb);
+  mb.x = mb.holdX = LH.x + 420;
+  mb.y = mb.holdY = LH.y - 200;
+  killEnemy(state, mb, 'burst');
+  return run(state, 0.1);
+}
+
+test('대장장이 모루: 성장 판에서 대장간이 닫혀 있으면 왕밤송이 마지막 우리에서 풀려나 부르고, 맡기면 moruRescued → applyRun이 대장간을 연다 · 선물 담금질', () => {
   const state = sealNight({ meta: { char: 'pio', train: {}, forge: false } });
-  state.t = 149;
-  moruTick(state);
-  assert.ok(!state.lost.some(item => item.named === 'moru'), '2:30 전에는 없다');
   state.t = 150;
   moruTick(state);
+  assert.ok(!state.lost.some(item => item.named === 'moru'), '2:30 북쪽 무리는 없다');
+  state.t = 200;
+  const freed = freeFromKingBurr(state);
   const moru = state.lost.find(item => item.named === 'moru');
-  assert.ok(moru, '나온다');
-  const zone = state.night.zones.find(item => item.id === 'north');
-  assert.ok(Math.hypot(moru.x - zone.x, moru.y - zone.y) < 60, '북쪽 구역');
-  assert.deepEqual(pick(state.events.find(e => e.type === 'namedAppeared'), ['named']), { named: 'moru' });
-  assert.equal(state.bubbles.find(b => b.named === 'moru')?.text, GROWTH_COPY.moru.calls[0]);
-  state.t = 150 + META.moru.recall;
+  assert.ok(moru, '왕밤송이 우리에서 나온다');
+  assert.equal(moru.captive, true);
+  assert.equal(moru.fromBoss, 'kingBurr');
+  assert.deepEqual(pick(freed.find(e => e.type === 'namedAppeared'), ['named']), { named: 'moru' });
+  assert.equal(freed.filter(e => e.type === 'cageOpen').at(-1).named, 'moru');
+  assert.ok(state.bubbles.find(b => b.named === 'moru')?.text, '풀려날 때 한 줄');
+  state.t = state.meta.moru.at + META.moru.recall;
   moruTick(state);
   assert.equal(state.bubbles.find(b => b.named === 'moru')?.text, GROWTH_COPY.moru.calls[1], '못 데려왔으면 한 번 더 부른다');
-  // 데려가 맡긴다
+  // 데려가 맡긴다(왕밤송이가 쓰러진 자리의 상자와 떨어진 곳으로 옮겨 줍는다)
+  moru.x = LH.x - 300;
+  moru.y = LH.y + 250;
   placePlayer(state, moru.x, moru.y);
   run(state, STEP);
-  assert.equal(state.line.at(-1)?.named, 'moru');
+  assert.equal(state.line.find(item => item.named === 'moru')?.named, 'moru');
   assert.equal(state.bubbles.find(b => b.named === 'moru')?.text, GROWTH_COPY.moru.join);
   for (const villager of state.line) { villager.x = LH.x; villager.y = LH.y + 60; }
   placePlayer(state, LH.x, LH.y + 40);
@@ -598,24 +611,27 @@ test('대장장이 모루: 성장 판에서 대장간이 닫혀 있으면 2:30�
   assert.ok(runSummary(state).gifts.includes('temper'));
 });
 
-test('모루는 성장 없는 판·대장간이 열린 프로필·조용한 판에는 나오지 않고, 도담 판에서는 제자에게 다른 한마디(joinBy)', () => {
+test('모루는 성장 없는 판·대장간이 열린 프로필에는 나오지 않고(이름 없는 사람), 도담 판에서는 제자에게 다른 한마디(joinBy)', () => {
   const plain = quietNight();
+  plain.player.fireCd = 1e9;
   plain.t = 200;
-  plain.director.quiet = false;
-  updateMoru(plain);
+  freeFromKingBurr(plain);
   assert.ok(!plain.lost.some(item => item.named === 'moru'), '성장 없는 판');
+  assert.equal(plain.lost.filter(item => item.captive).length, 9, '우리 셋은 그대로 열린다');
   const open = sealNight({ meta: { char: 'pio', train: {}, forge: true } });
   open.t = 200;
-  moruTick(open);
+  freeFromKingBurr(open);
   assert.ok(!open.lost.some(item => item.named === 'moru'), '대장간이 열린 프로필');
   const quiet = sealNight();
   quiet.t = 200;
   updateMoru(quiet);
-  assert.ok(!quiet.lost.some(item => item.named === 'moru'), '조용한 판(진행자 멈춤)');
+  assert.ok(!quiet.lost.some(item => item.named === 'moru'), '왕밤송이 없이는 나오지 않는다');
   const dodam = sealNight({ experiment: 'builder', meta: { char: 'dodam', train: {} } });
-  dodam.t = 150;
-  moruTick(dodam);
+  dodam.t = 200;
+  freeFromKingBurr(dodam);
   const moru = dodam.lost.find(item => item.named === 'moru');
+  moru.x = LH.x - 300;
+  moru.y = LH.y + 250;
   placePlayer(dodam, moru.x, moru.y);
   run(dodam, STEP);
   assert.equal(dodam.bubbles.find(b => b.named === 'moru')?.text, GROWTH_COPY.moru.joinBy.dodam);

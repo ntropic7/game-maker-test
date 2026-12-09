@@ -17,6 +17,7 @@ import { starSprite } from './golden.js';
 import { addFlash, addTrauma } from './camera.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
 import { rxCrystalSprite, rxFlameSprite, rxSnowSprite } from './rosterFx.js';
+import { sgInfused } from './signatureFx.js';
 
 const THR_MINT = [159, 240, 220];
 const THR_MINT_DEEP = [70, 205, 190];
@@ -728,6 +729,8 @@ export function createThreadFx({ ctx, camera, particles }) {
     const owned = state.cards && state.cards.owned;
     const level = field ? Math.min(5, Math.max(1, (owned && owned.blaze) || 1)) : 1;
     const sea = field && Boolean(state.cards && state.cards.evolved && state.cards.evolved.blaze);
+    // v0.22 빛을 머금은 동안 장판 가장자리(테·타는 점·불꽃 혀)가 금빛: 같은 그림을 금빛 색·미리 구운 금빛 불꽃으로 그린다
+    const gold = field && sgInfused(state);
     ctx.beginPath();
     thrPoly(ctx, poly);
     ctx.globalCompositeOperation = 'lighter';
@@ -780,24 +783,24 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.beginPath();
       thrPoly(ctx, poly);
     }
-    const edge = sea ? 1.35 : level >= 3 ? 1.2 : 1;
+    const edge = (sea ? 1.35 : level >= 3 ? 1.2 : 1) * (gold ? 1.15 : 1);
     ctx.lineWidth = 11 * edge;
-    ctx.globalAlpha = 0.16 * k * flick * (sea ? 1.5 : 1);
-    ctx.strokeStyle = sea ? '#ff3a12' : '#ff5a1e';
+    ctx.globalAlpha = (gold ? 0.24 : 0.16) * k * flick * (sea ? 1.5 : 1);
+    ctx.strokeStyle = gold ? '#ffb000' : sea ? '#ff3a12' : '#ff5a1e';
     ctx.stroke();
     ctx.lineWidth = 4.2 * edge;
     ctx.globalAlpha = 0.65 * k * flick;
-    ctx.strokeStyle = '#ff963c';
+    ctx.strokeStyle = gold ? '#ffd23f' : '#ff963c';
     ctx.stroke();
     ctx.lineWidth = 1.4;
     ctx.globalAlpha = 0.85 * k;
-    ctx.strokeStyle = '#ffecaa';
+    ctx.strokeStyle = gold ? '#fffbe0' : '#ffecaa';
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (field && ring.zap) drawCharge(ring, poly, k, state);
     // 타는 점(둘레를 따라 일렁이는 불꽃 덩이)
     const total = ring.cum[poly.length];
-    const glow = glowSprite('#ff9a4a');
+    const glow = glowSprite(gold ? '#ffcc22' : '#ff9a4a');
     const count = Math.min(14, Math.round(total / 38));
     for (let i = 0; i < count; i++) {
       const q = thrPointAt(poly, ring.cum, ((i / count) * total + clock * 22) % total);
@@ -806,8 +809,8 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.drawImage(glow, q.x - s, q.y - s - 3, s * 2, s * 2);
     }
     if (field && (level >= 2 || sea)) {
-      // 2단계부터 둘레에 불꽃 혀가 선다(3단계·불바다는 촘촘하고 높게)
-      const flame = rxFlameSprite();
+      // 2단계부터 둘레에 불꽃 혀가 선다(3단계·불바다는 촘촘하고 높게). 머금는 동안 금빛 불꽃
+      const flame = rxFlameSprite(gold);
       const tongues = Math.min(sea ? 20 : level >= 3 ? 16 : 11, Math.round(total / (sea ? 22 : level >= 3 ? 26 : 34)));
       for (let i = 0; i < tongues; i++) {
         const q = thrPointAt(poly, ring.cum, ((i + 0.5) / tongues) * total);

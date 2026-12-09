@@ -291,8 +291,9 @@ export const NIGHT_BEATS = Object.freeze({
   // 살아 있는 멧돼지가 maxAlive 이상이면 그 차례는 거른다(떼가 쌓여 화면을 덮지 않게).
   boars: Object.freeze({ from: 440, every: Object.freeze([10, 14]), herd: Object.freeze([3, 5]), spread: 40, avoidPlayer: 300, maxAlive: 16 }),
   // 우두머리: 1:30 큰 나방, 5:40 큰 재덩이 또는 큰 밤송이(시드 짝수 재덩이), 8:20 큰 멧돼지.
+  // v0.22(Core-A): 첫 우두머리(1:30 큰 나방)는 작은 포획자다(captor: 우리 하나·껍데기 한 번, 설계 §3.4, captives.js)
   elites: Object.freeze([
-    Object.freeze({ at: 90, kinds: Object.freeze(['moth']) }),
+    Object.freeze({ at: 90, kinds: Object.freeze(['moth']), captor: true }),
     Object.freeze({ at: 340, kinds: Object.freeze(['lump', 'burr']) }),
     Object.freeze({ at: 500, kinds: Object.freeze(['boar']) }),
   ]),
@@ -317,13 +318,56 @@ export const NIGHT_BEATS = Object.freeze({
 
 // v0.21 막(Core-R): at초에 n막이 시작한다(director가 state.act·state.actAt을 바꾸고 actChange {act, name}을 낸다).
 // 막 이름은 GROWTH_COPY.acts[n](작가). 막마다 하늘·음악이 바뀐다(아트·오디오가 state.act·hud.act를 읽는다).
+// v0.22(Core-A, 설계 afterlight-v022-signature.md §3.1): 막은 그 막의 보스(boss)가 쓰러져야 넘어간다. 시간으로는 넘어가지 않는다.
+// at은 이제 "명목 시각"이다: 장면표(NIGHT_BEATS·TIMELINE의 시각)는 그 시각이 속한 막이 실제로 시작한 때로 옮겨 읽는다
+// (director.beatAt: 실제 막 시작 + (명목 − at)). 그래서 왕거미는 2막 시작 + 3:00(400 − 220), 장수풍뎅이는 3막 시작 + 1:40(540 − 440).
+// enrageAfter: 보스가 나온 뒤 이만큼 살아 있으면 성난다(TIMELINE.enrage). speed·bossSpeed는 TIMELINE.speedCurve의 기준값(밤 시계)이다.
 export const ACTS = Object.freeze([
-  Object.freeze({ n: 1, at: 0 }),
+  Object.freeze({ n: 1, at: 0, boss: 'kingBurr', enrageAfter: 120 }),
   // speed: 그 막에 새로 나오는 적의 걷는 속도 배율(enemies.actSpeedScale, 돌진·가시·부엉이 나르기 속도는 그대로).
   // bossSpeed: 보스가 온 뒤 새로 나오는 적(보스전은 보스가 주인공: 빠른 나방 떼가 멈춰 선 보스전을 덮지 않게, 봇 측정)
-  Object.freeze({ n: 2, at: 220, speed: 1.3 }), // 3:40 2막: 부엉이·밤거미 시작. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.2 → 1.3
-  Object.freeze({ n: 3, at: 440, speed: 1.6, bossSpeed: 1.25 }), // 7:20 3막: 멧돼지 떼, 빛갉이 포위. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.5 → 1.6
+  Object.freeze({ n: 2, at: 220, speed: 1.3, boss: 'queenSpider', enrageAfter: 120 }), // 3:40 2막: 부엉이·밤거미 시작. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.2 → 1.3
+  Object.freeze({ n: 3, at: 440, speed: 1.6, bossSpeed: 1.25, boss: 'beetle', enrageAfter: 180 }), // 7:20 3막: 멧돼지 떼, 빛갉이 포위. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.5 → 1.6
 ]);
+
+// ── v0.22 빛을 잇는 밤(Core-A, 설계 afterlight-v022-signature.md §2·§3) ──
+// 성난 보스(§3.1): 막 보스가 ACTS[n].enrageAfter초 넘게 살아 있으면 성난다(사건 bossEnrage, state.actBoss.enraged).
+// 걷기 ×speed, 공격 간격(패턴 대기) ×pace, 둘레 적(나방 생성) ×crowd. 막을 건너뛰지는 않는다.
+export const ENRAGE = Object.freeze({ speed: 1.3, pace: 0.7, crowd: 1.3 });
+
+// 빛 머금기(§2): 충전된 맡기기에서 minBank명 이상 맡기면 무기가 빛을 머금는다(state.infusion, infusion.js).
+// 길이 = 맡긴 사람(손주 2명 몫) × perVillager + 붙잡혔던 사람 × captiveBonus, 최대 cap초. 금빛 귀환이면 × goldScale(최대 goldCap).
+// 머금은 동안 다시 맡기면 남은 시간에 더한다(최대값 안에서). mult·cooldown·baseScale은 Core-W가 무기에 적용한다(이름 고정).
+export const INFUSION = Object.freeze({ minBank: 3, perVillager: 0.8, cap: 10, goldScale: 1.5, goldCap: 12, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.92 });
+
+// 어둠 껍데기(§3.2, captives.js): 막 보스는 체력이 at 비율 아래로 떨어질 때마다(작은 포획자는 captorAt) 껍데기를 닫는다.
+// 닫힌 동안 무기 피해 ×closed(금 간 뒤 ×cracked), 경직(기절·얼음·잠·등대 휘청임) 면역. 닫힌 지 crackAfter초면 금이 간다(막힘 방지).
+// 보스가 등대 폭발 반경(LIGHTHOUSE 140 + 30n, 최대 500, 보스 몸 반지름 더함) 안에 있을 때 1명 이상 맡기면 깨진다:
+// 최대 체력 × breakDamage 피해, stagger초 경직, 우리 하나가 열린다. 깨진 뒤 recloseGap초는 다시 닫지 않는다. "팅" 사건은 pingGap초에 한 번까지.
+export const SHELL = Object.freeze({
+  at: Object.freeze([0.75, 0.5, 0.25]),
+  captorAt: Object.freeze([0.5]),
+  closed: 0.2,
+  cracked: 0.6,
+  crackAfter: 30,
+  breakDamage: 0.12,
+  stagger: 2.5,
+  recloseGap: 2.5,
+  pingGap: 0.15,
+});
+
+// 붙잡힌 사람(§3.3·§3.4, captives.js): 막 보스는 우리 cages개(각 perCage명), 작은 포획자는 captorCages개(각 captorPerCage명)를 지고 나온다.
+// 우리가 열리면 사람들이 등대 원 가장자리 밖 spill만큼에(보스 쪽, 호 spread 라디안) 쏟아진다. 이름 있는 사람은 그 보스의 마지막 우리에
+// (named: 왕밤송이 대장장이 모루 — 대장간이 닫힌 성장 판에서만, 왕거미 악사 랑 — 그 판에 랑이 아직 안 나왔을 때만). 누리는 지금처럼 장수풍뎅이가 쓰러지면.
+export const CAPTIVES = Object.freeze({
+  cages: 3,
+  perCage: 3,
+  captorCages: 1,
+  captorPerCage: 2,
+  named: Object.freeze({ kingBurr: 'moru', queenSpider: 'rang' }),
+  spill: 70,
+  spread: 0.9,
+});
 
 // v0.21 막 사이 숨 고르기(D5, 설계 §5·§10.2): 2막·3막이 시작되면 dur초 동안 새 적이 나오지 않는다(보스·중간 보스는 예외).
 // 그때 화면의 나방은 빛을 피해 바깥으로 물러난다(retreat × 나방 속도, 그림은 흐리게). 시작에 막 선물(빛 없이 레벨업 카드 한 번).
@@ -344,14 +388,22 @@ export const TIMELINE = Object.freeze({
   bossArrive: 540,
   // [시각, 초당 나방] 구간 사이는 선형 보간. v0.21: 10분 곡선(막마다 오르고 보스 직전이 정점, 보스전은 낮춘다). 봇으로 맞춘 가정치.
   // (적 상한 ENEMY_CAP 200에 닿으면 더 늘지 않는다: 3막 압박은 아래 체력 곡선과 새 적이 맡는다)
-  mothRate: [[0, 0.6], [60, 1.9], [150, 2.6], [220, 3.2], [330, 4.0], [440, 5.0], [530, 6.0], [540, 1.8], [720, 3]],
+  // v0.22(Core-A): 시각은 "밤 시계"(enemies.nightClock = 판 시간)다. 보스가 늦게 와도 곡선은 계속 오르고, 막이 일찍 시작해도 뛰지 않는다.
+  // 장수풍뎅이전(보스가 나온 뒤)은 bossMothRate([보스가 나온 뒤 초, 초당 나방])를 쓴다(옛 표의 [540, 1.8]·[720, 3]).
+  mothRate: [[0, 0.6], [60, 1.9], [150, 2.6], [220, 3.2], [330, 4.0], [440, 5.0], [530, 6.0]],
+  bossMothRate: [[0, 1.8], [180, 3]],
   // v0.21 적 체력 곡선 [시각, 배율](enemies.hpCurveScale): 새로 나오는 적·우두머리 체력에 곱한다(중간 보스·보스 제외).
   // 피오 쪽 힘(레벨·무기·장비)이 6분 무렵 거의 다 차므로 그 뒤로 적이 계속 단단해져야 3막에서 쓰러지는 판이 생긴다(봇 측정).
   // 빛갉이는 곱하지 않는다(hpCurveSkip): 등대 꺼짐은 3막 무리 수(포위)로만 늘린다.
   // v0.21 QA(docs/qa/afterlight-v021-balance.md): 병합 뒤 무기 5단계·성장이 들어오자 성장 0 새벽이 83%였다 → 2·3막을 약 2배로(옛 [180,1]·[330,2.2]·[440,3.2]·[530,4.1]·[545,3.1]).
   // 2막 앞부분(4:30)을 더 세게 올리면 도담 끝 단계가 무너져(나방에 둘러싸임) 이 선에서 멈췄다
-  hpCurve: Object.freeze([[0, 1], [180, 1.3], [270, 3.2], [330, 4.6], [440, 6.2], [530, 7.8], [545, 5.9], [720, 5.9]]),
+  // v0.22(Core-A): 밤 시계로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 hpBoss(옛 표의 [545, 5.9])
+  hpCurve: Object.freeze([[0, 1], [180, 1.3], [270, 3.2], [330, 4.6], [440, 6.2], [530, 7.8]]),
+  hpBoss: 5.9,
   hpCurveSkip: Object.freeze(['gnawer']),
+  // v0.22(Core-A) 적 걷기 속도 곡선(밤 시계, ACTS[n].speed를 20초에 걸쳐 잇는다): 막이 일찍 시작해도 속도가 뛰지 않는다. 장수풍뎅이전은 bossSpeed
+  speedCurve: Object.freeze([[0, 1], [200, 1], [220, 1.3], [420, 1.3], [440, 1.6]]),
+  bossSpeed: 1.25,
   firstNightMothScale: 0.6, // 첫 판 첫 1분(설계 §3.5)
   firstNightEase: 1.1, // 첫 판 1분 뒤는 보통 판과 같다(= laterNightMoth)
   firstNightLumpsFrom: 120, // (= lumpsFrom)
@@ -993,11 +1045,6 @@ export const WEAPON_KILL_CAUSES = Object.freeze({
   fireTower: Object.freeze(['fireTower']),
 });
 
-// v0.22 빛 머금기(docs/design/afterlight-v022-signature.md §2). 맡기기로 머금기를 켜는 쪽(state.infusion·사건·HUD)은 Core-A, 무기에 싣는 쪽은 Core-W.
-// 이 묶음은 Core-A가 만드는 INFUSION의 임시 사본이다(같은 이름·같은 값. 병합 때 PM이 하나로 합친다). 무기 쪽은 mult·cooldown·baseScale만 읽는다.
-// mult = 머금은 동안 무기 피해 배율 · cooldown = 머금은 동안 무기 대기 배율 · baseScale = 늘 곱하는 기본 무기 피해 배율(평균 화력은 비슷하게 두고
-// 힘의 출처를 "집에 데려온 사람"으로 옮긴다. 최종 값은 QA가 맞춘다). 나머지(minBank·perVillager·cap·gold…)는 머금기 길이(Core-A)
-export const INFUSION = Object.freeze({ minBank: 3, perVillager: 0.8, cap: 10, goldScale: 1.5, goldCap: 12, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.92 });
 
 // ── v0.21 전설 무기 3종(Core-W). docs/design/afterlight-v021-growth.md §4 ── 5단계, 진화 없음. 단계 배열은 [1, 2, 3, 4, 5]단계 값.
 // 목표 "확실히 센": 같은 시간 처치량이 그 캐릭터 기본 무기 5단계의 1.5~2배. 수치는 가정치(QA 봇 조정). 코드는 legend.js.

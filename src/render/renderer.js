@@ -30,6 +30,7 @@ import { createNightBeasts } from './nightBeasts.js';
 import { createLegendFx } from './legendFx.js';
 import { createSealFx } from './sealFx.js';
 import { createActSky } from './actSky.js';
+import { createSignatureFx, sgInfused } from './signatureFx.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 const NAMED_LABEL = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울', moru: '모루' };
@@ -177,6 +178,22 @@ export function createRenderer(canvas) {
   const beasts = createNightBeasts({ ctx, camera, particles, sprites }); // v0.21 새 적(2막~)·거미줄 판·왕거미
   const legend = createLegendFx({ ctx, camera, particles, sprites }); // v0.21 전설 무기(깊이 정렬 type 17: 불꽃 요새)
   const actSky = createActSky(); // v0.21 막 하늘(어둠 색·달·동쪽 붉은 기운)과 숨 고르기 파문
+  // v0.22 시그니처: 빛 머금기 · 보스 어둠 껍데기 · 우리 · 작은 포획자 · 성난 보스 · 예고 원 "보스 들어옴" · 진화 번쩍임
+  const sig = createSignatureFx({ ctx, camera, particles, sprites });
+  // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
+  // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
+  let prefersReduced = false;
+  try {
+    const mq = globalThis.matchMedia ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    if (mq) {
+      prefersReduced = mq.matches;
+      if (mq.addEventListener) mq.addEventListener('change', e => { prefersReduced = e.matches; });
+    }
+  } catch {
+    prefersReduced = false;
+  }
+  let shakeOff = false;
+  const leanAt = { x: 0, y: 0 };
   const pushBestiary = (y, ref, a = 0, b = 0) => pushDraw(y, 14, ref, a, b);
   const pushArsenal = (y, ref, a = 0, b = 0) => pushDraw(y, 15, ref, a, b);
   const pushPickup = (y, ref, a = 0, b = 0) => pushDraw(y, 16, ref, a, b);
@@ -195,6 +212,21 @@ export function createRenderer(canvas) {
     for (let variant = 0; variant < 4; variant++) sprites.prewarm('pboat', 0, { variant });
   }
   let pioWarm = false;
+  // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습 프레임을 미리 굽기 대기열에 넣는다(바뀌는 순간 한꺼번에 굽지 않게)
+  function warmHeroLook(state, look) {
+    warmedLook = look;
+    const builder = state.experiment === 'builder';
+    const variant = state.experiment === 'weaver' ? 2 : 0;
+    for (let f = 0; f < 8; f++) {
+      for (const moving of [false, true]) {
+        for (const flip of [false, true]) {
+          if (builder) for (const v of [0, 1]) sprites.prewarm('dodam', f, { moving, flip, variant: v, look });
+          else sprites.prewarm('pio', f, { moving, flip, variant, look });
+        }
+      }
+    }
+  }
+
   function queuePioWarm() {
     if (pioWarm) return;
     pioWarm = true;
@@ -267,6 +299,11 @@ export function createRenderer(canvas) {
   const timingRaw = {}; // 마지막 프레임의 구간별 원시값(측정 스크립트가 프레임마다 읽는다)
   let mark = 0;
   let v21Ms = 0; // v0.21 새 그림(새 적·전설·봉인·막 하늘)에 쓴 시간을 이번 프레임 동안 더한다(예산 +1ms 확인용)
+  let v22Ms = 0; // v0.22 시그니처 그림(머금기·껍데기·우리·외형)에 쓴 시간(3막 렌더 8ms 예산 확인용)
+  let lastV22 = 0; // 마지막 프레임의 v22Ms(stats().v22)
+  // v0.22 주인공 외형 열쇠(signatureFx.lookKey)와 미리 구운 열쇠(바뀌면 새 모습 프레임을 미리 굽는다)
+  let heroLook = '';
+  let warmedLook = '';
   function lap(name) {
     const now = performance.now();
     timing[name] = (timing[name] || 0) * 0.95 + (now - mark) * 0.05;
@@ -318,6 +355,7 @@ export function createRenderer(canvas) {
     legend.reset();
     seals.reset();
     actSky.reset();
+    sig.reset();
     if (scenes.ferry) scenes.ferry.fx.reset();
     garlandFor = null;
   }
@@ -401,11 +439,13 @@ export function createRenderer(canvas) {
     beasts.prewarm(state);
     legend.prewarm(state);
     seals.prewarm(state);
+    sig.prewarm(state);
   }
 
   // ── 사건 → 연출 ──
   function handleEvent(event, state) {
     const p = particles;
+    if (state && sig.handle(event, state)) return; // v0.22 머금기·껍데기·우리·성난 보스(evolved는 기록만 하고 golden이 이어 받는다)
     if (state && (golden.handle(event, state) || festival.handle(event, state))) return;
     // 나루: 해오라기(보스 사건·내리꽂기·안개 숨)와 장소 사건(배다리 풀림·서성임)
     if (state && (heron.handle(event, state) || (scene.fx && scene.fx.handle(event, state)))) return;
@@ -747,6 +787,8 @@ export function createRenderer(canvas) {
 
   // 흡수: 맡긴 순서대로 한 명씩 아치를 그리며 등불실로 날아든다(도착 시각 = 흡수 사건 시각).
   const absorbPos = { x: 0, y: 0, k: 0 };
+  const dropAt = { x: 0, y: 0 }; // v0.22 쏟아지는 사람의 그릴 자리 차이(signatureFx.dropOffset)
+
   function absorbPosition(villager, lighthouse) {
     const index = villager.absorbIndex || 0;
     const arrive = 0.05 + 0.12 * index;
@@ -812,6 +854,11 @@ export function createRenderer(canvas) {
           break;
         }
         const crouched = ref.status !== 'hiding';
+        if (ref.captive && sig.dropOffset(ref, dropAt)) {
+          // v0.22 우리에서 쏟아지는 중: 포물선 위에서 팔을 들고 날아 내려앉는다
+          sprites.draw(ctx, 'villager', ref.x + dropAt.x, ref.y + dropAt.y, { time: clock + ref.id * 0.37, moving: false, variant: ref.variant, named: ref.named, pose: 'cheer', lit: false, flip: ref.facing < 0 });
+          break;
+        }
         sprites.draw(ctx, 'villager', ref.x, ref.y, {
           time: clock * (crouched ? 1 : 1.6) + ref.id * 0.37, moving: !crouched, variant: ref.variant, named: ref.named,
           pose: crouched ? 'crouch' : 'walk', lit: false, flip: crouched ? (ref.id % 2) === 1 : ref.facing < 0,
@@ -833,7 +880,7 @@ export function createRenderer(canvas) {
           seals.drawAbsorb(ref, pos.x, pos.y, pos.k); // v0.21 맡긴 봉인 상자가 등대로 빨려 든다
           break;
         }
-        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named ? '#ffc0d8' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
+        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named || ref.captive ? '#ffc0d8' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
         if (ref.kid) sprites.draw(ctx, 'kid', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, lit: true, scale: (1 - pos.k * 0.55) * 0.75 });
         else sprites.draw(ctx, 'villager', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, named: ref.named, lit: true, scale: 1 - pos.k * 0.55, pose: 'cheer' });
         break;
@@ -844,14 +891,15 @@ export function createRenderer(canvas) {
         const blink = !down && player.inv > 0 && Math.floor(clock * 18) % 2 === 0;
         if (state.experiment === 'builder') {
           // v0.18 도담(설치 캐릭터): 피오 대신 대장장이 도담을 그린다(같은 자리·방향·무적 깜빡임)
-          roster.drawHero(player, state, blink ? 0.45 : 1, down);
+          roster.drawHero(player, state, blink ? 0.45 : 1, down, heroLook, sig.heroGlow());
           break;
         }
         // variant 1 = 잔칫상 목도리(보리의 금빛 선물)를 두른 피오
         const weaverLook = state.experiment === 'weaver' ? 2 : 0; // v0.17 다올: 보라 망토
         if (!down && weaverLook) drawBarrier(player);
         // v0.19 피오·다올 몸짓: 걷는 쪽으로 기울고 딛을 때 눌리며, 서 있으면 숨을 쉰다(rosterFx.drawRunner, 그림은 같은 'pio')
-        roster.drawRunner(player, state, blink ? 0.45 : 1, down, (player.guard && !down ? 1 : 0) + weaverLook, clock);
+        // v0.22 외형 열쇠(무기마다 큰 모습: 등불 지팡이·별 모자·별빛 망토·달무리 머리띠)와 진화 번쩍임(0.5초 흰빛)
+        roster.drawRunner(player, state, blink ? 0.45 : 1, down, (player.guard && !down ? 1 : 0) + weaverLook, clock, heroLook, sig.heroGlow());
         if (!down) drawOverdriveRing(state, player);
         break;
       }
@@ -961,10 +1009,14 @@ export function createRenderer(canvas) {
       const t0 = performance.now();
       beasts.drawEnemy(enemy, lastStateT);
       v21Ms += performance.now() - t0;
+      if (enemy.shell || enemy.cages) drawShellAndCages(enemy); // v0.22 왕거미 껍데기·고치
       return;
     }
     // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이)은 bestiaryFx가 그린다
-    if (bestiary.drawEnemy(enemy, lastStateT)) return;
+    if (bestiary.drawEnemy(enemy, lastStateT)) {
+      if (enemy.shell || enemy.cages) drawShellAndCages(enemy); // v0.22 왕밤송이·작은 포획자(우두머리 나방) 껍데기·우리
+      return;
+    }
     const pose = enemyPose(enemy);
     // v0.18 다올 얼음 장판: 언 적은 떨림·날갯짓을 멈춘다(얼음 껍질은 rosterFx가 조명 위에 덧그린다)
     const frozen = enemy.frozenUntil > lastStateT;
@@ -1015,6 +1067,27 @@ export function createRenderer(canvas) {
     bestiary.drawEnemyOver(enemy, lastStateT); // v0.19 우두머리 테·체력 막대 등
   }
 
+  // v0.22 절정 카메라: 껍데기 보스가 "보스 들어옴"이거나 막 깨졌으면 목표를 보스 쪽으로 옮긴다(signatureFx.leanCamera, 배율 그대로)
+  const camGoal = { x: 0, y: 0 };
+  function leaned(tx, ty, state, options) {
+    const reduce = prefersReduced || shakeOff || Boolean(options && options.reduceMotion);
+    if (sig.leanCamera(tx, ty, state, camera, reduce, leanAt)) {
+      camGoal.x = leanAt.x;
+      camGoal.y = leanAt.y;
+    } else {
+      camGoal.x = tx;
+      camGoal.y = ty;
+    }
+    return camGoal;
+  }
+
+  // v0.22 보스·포획자 몸 바로 뒤: 어둠 껍데기와 등의 우리(signatureFx)
+  function drawShellAndCages(e) {
+    const t0 = performance.now();
+    sig.drawBossOver(e);
+    v22Ms += performance.now() - t0;
+  }
+
   function bossPose(boss) {
     if (boss.state === 'stun') return 2;
     if (boss.state === 'telegraph' || boss.state === 'charge') return 1;
@@ -1039,17 +1112,20 @@ export function createRenderer(canvas) {
     sprites.draw(ctx, 'cageBack', cx, cy);
     sprites.draw(ctx, 'villager', cx, cy - 3, { time: clock, named: 'nuri', pose: 'crouch', scale: 0.78 });
     sprites.draw(ctx, 'cageFront', cx, cy);
+    if (boss.shell || boss.cages) drawShellAndCages(boss); // v0.22 장수풍뎅이 껍데기·우리 셋(누리 우리 둘레)
   }
 
   // 피오 빛탄 단계별 모습(v0.19): 1 = 크림빛 탄, 2 = 금빛 탄 + 두 겹 꼬리, 3 = 흰 금 심 + 주황 테 + 긴 꼬리.
   // v0.21 4단계(7갈래) = 3단계 결 + 조금 더 긴 꼬리, 5단계(굵은 빛탄, 코어 반지름 7) = 붉은 금 굵은 테 + 큰 빛 + 큰 흰 심.
   // 별가루 부채(빛탄 진화) = 도는 네 갈래 금별 머리 + 긴 금빛 꼬리 + 꼬리 위 작은 별(꿰뚫고 별가루를 흩뿌린다).
   // 피오 탄 꼬리는 한 경로로 모아 두 번만 긋는다(탄마다 stroke하지 않게). 주민·포탄은 그대로(바쁠 때 옅게).
+  // v0.22 빛을 머금은 동안(sgInfused): 같은 그림을 짙은 금빛 색으로 바꿔 그린다(바깥 금 꼬리 + 흰 금 심 + 큰 금빛). 낱알마다 빛을 더하지 않는다.
   function drawShots(state) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     const starry = state.cards.evolved.split;
     const level = Math.min(5, Math.max(1, state.cards.owned.split || 1));
+    const gold = sgInfused(state);
     // 바쁠 때 주민·포탄 잔상을 옅게(피오 탄은 그대로)
     const dim = 1 - busy * 0.4;
     const starFrame = Math.floor(clock * 14) % 6;
@@ -1064,19 +1140,19 @@ export function createRenderer(canvas) {
       pioShots++;
     }
     if (pioShots) {
-      if (starry || level >= 2) {
-        ctx.globalAlpha = level >= 3 || starry ? 0.55 : 0.45;
-        ctx.strokeStyle = starry ? '#ffc83f' : level >= 5 ? '#ff7a2a' : level >= 3 ? '#ff9a3a' : '#ffb84a';
-        ctx.lineWidth = starry ? 6 : level >= 5 ? 9 : level >= 3 ? 6 : 5;
+      if (starry || level >= 2 || gold) {
+        ctx.globalAlpha = gold ? 0.62 : level >= 3 || starry ? 0.55 : 0.45;
+        ctx.strokeStyle = gold ? '#ffc400' : starry ? '#ffc83f' : level >= 5 ? '#ff7a2a' : level >= 3 ? '#ff9a3a' : '#ffb84a';
+        ctx.lineWidth = (starry ? 6 : level >= 5 ? 9 : level >= 3 ? 6 : 5) + (gold ? 2 : 0);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = starry ? '#fff8d8' : level >= 3 ? '#fffbe8' : level >= 2 ? '#fff2c8' : '#ffe7a0';
+      ctx.strokeStyle = gold ? '#fffbe0' : starry ? '#fff8d8' : level >= 3 ? '#fffbe8' : level >= 2 ? '#fff2c8' : '#ffe7a0';
       ctx.lineWidth = level >= 5 && !starry ? 3.4 : level >= 2 || starry ? 2.2 : 3;
       ctx.stroke();
-      const glow = glowSprite(starry ? '#ffd23f' : level >= 5 ? '#ffb43a' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
-      const size = starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11;
-      const core = level >= 3 || starry ? glowSprite('#fffbe8') : null;
+      const glow = glowSprite(gold ? '#ffcc22' : starry ? '#ffd23f' : level >= 5 ? '#ffb43a' : level >= 3 ? '#ffc850' : level >= 2 ? '#ffd870' : '#ffe7a0');
+      const size = (starry ? 13 : level >= 5 ? 18 : level >= 4 ? 14.5 : level >= 3 ? 14 : level >= 2 ? 12.5 : 11) * (gold ? 1.18 : 1);
+      const core = level >= 3 || starry || gold ? glowSprite('#fffbe8') : null;
       const coreR = level >= 5 && !starry ? 6.5 : 4.5;
       for (const shot of state.shots) {
         if (shot.from !== 'pio') continue;
@@ -1203,6 +1279,7 @@ export function createRenderer(canvas) {
     beasts.addLights(lighting, state);
     legend.addLights(lighting, state);
     seals.addLights(lighting, state);
+    sig.addLights(lighting, state); // v0.22 껍데기 깨짐·우리 열림·머금기 빛
     v21Ms += performance.now() - t21;
     festival.addLights(lighting, state);
     for (const stone of state.stones) if (!stone.broken) lighting.add(stone.x, stone.y - 36, 76, 0.85, '#ffcf7a', 0.28);
@@ -1491,11 +1568,11 @@ export function createRenderer(canvas) {
     if (!hidden) return;
     const down = state.phase === 'fallen' || state.result === 'fallen';
     if (state.experiment === 'builder') {
-      roster.drawHero(pl, state, 0.6, down);
+      roster.drawHero(pl, state, 0.6, down, heroLook, 0);
       return;
     }
     // 다올(weaver)은 보라 망토 팔레트(variant +2)를 그대로 쓴다.
-    sprites.draw(ctx, 'pio', pl.x, pl.y, { time: clock, moving: pl.moving && !down, flip: pl.facing < 0, alpha: 0.6, pose: down ? 'down' : null, variant: (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0) });
+    sprites.draw(ctx, 'pio', pl.x, pl.y, { time: clock, moving: pl.moving && !down, flip: pl.facing < 0, alpha: 0.6, pose: down ? 'down' : null, variant: (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), look: down ? '' : heroLook });
   }
 
   // 떨어진 주민: 되찾기 원형 타이머(남은 시간이 줄어들수록 붉어지고, 30% 아래면 흰 깜빡임)
@@ -1945,6 +2022,11 @@ export function createRenderer(canvas) {
     villageLitNow = options.villageLit ?? 0;
     lastStateT = state ? state.t : 0;
     v21Ms = 0;
+    v22Ms = 0;
+    if (camera.kick > 0) {
+      shakeOff = camera.trauma <= 0.0001;
+      camera.kick = 0;
+    }
     hurtVignette = Math.max(0, hurtVignette - dt * 2.2);
     const boss = state?.boss;
     bossTint += ((boss && boss.state !== 'dead' && state.phase === 'playing' ? 1 : 0) - bossTint) * Math.min(1, dt * 2);
@@ -1985,6 +2067,11 @@ export function createRenderer(canvas) {
       seals.update(dt, state, busy);
       mothFade = actSky.mothAlpha(state);
       v21Ms += performance.now() - t21;
+      t21 = performance.now();
+      sig.update(dt, state, busy);
+      heroLook = sig.lookKey(state);
+      if (heroLook !== warmedLook) warmHeroLook(state, heroLook);
+      v22Ms += performance.now() - t21;
       festival.update(dt, state);
       heron.update(dt, state);
       if (scene.fx) {
@@ -2029,7 +2116,7 @@ export function createRenderer(canvas) {
             ty = clamp(ty, boss.y2 + R - camera.viewH / 2, boss.y2 - R - hudWorld + camera.viewH / 2);
             tx = clamp(tx, boss.x2 + R - camera.viewW / 2, boss.x2 - R + camera.viewW / 2);
           }
-          updateCamera(camera, { x: tx, y: ty }, bounds, dt, 0, 0);
+          updateCamera(camera, leaned(tx, ty, state, options), bounds, dt, 0, 0);
         } else {
           const focus = golden.cameraFocus();
           if (focus.w > 0) {
@@ -2039,9 +2126,11 @@ export function createRenderer(canvas) {
             let ty = lerp(pl.y + pl.vy * 0.28 - 40, focus.y, focus.w);
             tx = clamp(tx, pl.x - camera.viewW / 2 + 70, pl.x + camera.viewW / 2 - 70);
             ty = clamp(ty, pl.y - camera.viewH / 2 + 100, pl.y + camera.viewH / 2 - 120);
-            updateCamera(camera, { x: tx, y: ty }, bounds, dt, 0, 0);
+            updateCamera(camera, leaned(tx, ty, state, options), bounds, dt, 0, 0);
           } else {
-            updateCamera(camera, state.player, bounds, dt, state.player.vx * 0.22, state.player.vy * 0.22 - 40); // v0.19 앞보기 0.28 → 0.22(덜 출렁이게)
+            // v0.19 앞보기 0.28 → 0.22(덜 출렁이게). v0.22 절정 기울이기가 없으면 옛 목표 그대로(피오 + 앞보기)
+            const pl = state.player;
+            updateCamera(camera, leaned(pl.x + pl.vx * 0.22, pl.y + pl.vy * 0.22 - 40, state, options), bounds, dt, 0, 0);
           }
         }
       }
@@ -2160,6 +2249,9 @@ export function createRenderer(canvas) {
       legend.drawWorld(state); // 은하수·달무리·불꽃 요새 불꽃
       seals.drawWorld(state); // 봉인 상자 빛기둥·반짝임
       v21Ms += performance.now() - t21;
+      t21 = performance.now();
+      sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
+      v22Ms += performance.now() - t21;
       lap('expWorld');
       drawLineThread(state);
       drawShots(state);
@@ -2234,6 +2326,9 @@ export function createRenderer(canvas) {
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;
     timingRaw.v21 = v21Ms;
+    // v0.22 몫은 구간 원시값(raw)에 넣지 않는다: perf.mjs가 raw를 모두 더해 프레임 작업으로 보므로 겹쳐 세지 않게 따로 둔다(stats().v22)
+    timing.v22 = (timing.v22 || 0) * 0.95 + v22Ms * 0.05;
+    lastV22 = v22Ms;
   }
 
   // 안내 표시: 첫 판 "등대로" 단계에서 등대에 빛기둥, 보스 첫 돌진 때 경로 위 돌등에 금빛 테두리.
@@ -2285,6 +2380,6 @@ export function createRenderer(canvas) {
     render,
     get world() { return scene.world; },
     night: () => scene.id,
-    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw } }),
+    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22 }),
   };
 }

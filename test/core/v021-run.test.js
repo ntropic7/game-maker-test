@@ -7,7 +7,7 @@ import { startNight, hudSnapshot, runSummary, chooseCard, claimChest, STEP } fro
 import { spawnEnemy, spawnElite, steerEnemy, hpCurveScale, actSpeedScale } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { mothRate, bossArriveAt, actBreakOn } from '../../src/core/director.js';
-import { damageEnemy } from '../../src/core/damage.js';
+import { damageEnemy, killEnemy } from '../../src/core/damage.js';
 import { addWeb, webSlowAt } from '../../src/core/webs.js';
 import { missionGoal, computeRank } from '../../src/core/mission.js';
 import { levelThresholds, addLight } from '../../src/core/run.js';
@@ -41,6 +41,12 @@ function sceneNight(options = {}) {
   state.lighthouse.hp = 1e6;
   state.events.length = 0;
   return state;
+}
+
+// v0.22: 막은 그 막 보스가 쓰러져야 넘어간다. 지금 막 보스가 막 쓰러진 것으로 둔다(다음 틱에 다음 막이 열린다)
+function endAct(state) {
+  state.actBoss = { act: state.act || 1, kind: 'kingBurr', id: -1, spawnAt: state.t, enrageAt: Infinity, enraged: false };
+  state.director.actBossRef = { dead: true, kind: 'kingBurr' };
 }
 
 // 판을 건드리지 않는 카드(장비·한 번 카드)를 고른다
@@ -80,30 +86,34 @@ test('장면표 시각(설계 §3.1): 중간 보스 2:40→2:50 왕밤송이(QA 
   const rate = TIMELINE.mothRate;
   const peak = rate.find(([t]) => t === 530)[1];
   assert.ok(rate.every(([t, v]) => t > 530 || v <= peak), '8:50 정점');
-  assert.ok(rate.find(([t]) => t === 540)[1] < peak / 2, '보스전은 낮춘다');
-  // 첫 판도 보스 9:00(옛 첫 판 4:30 단축 없음)
+  // v0.22: 장수풍뎅이전(보스가 나온 뒤)은 따로 된 표(bossMothRate, 보스가 나온 뒤 초)로 낮춘다
+  assert.ok(TIMELINE.bossMothRate[0][1] < peak / 2, '보스전은 낮춘다');
+  // 첫 판도 보스 9:00(옛 첫 판 4:30 단축 없음). v0.22: 막이 제때 넘어간다고 본 예상 시각(3막 시작 + 1:40)
   const firstNight = startNight({ seed: 3, firstNight: true });
   assert.equal(bossArriveAt(firstNight), 540);
   assert.equal(hudSnapshot(firstNight).bossDue, 540);
   assert.equal(NIGHT_BEATS.firstNight, undefined);
 });
 
-test('막 전환: 3:40에 2막(달밤), 7:20에 3막(동틀 녘) — state.act·actAt, 사건 actChange {act, name}, hud.act {n, name, t}, 요약 act', () => {
+test('막 전환(v0.22: 막 보스가 쓰러진 다음 틱): 2막(달밤), 3막(동틀 녘) — state.act·actAt, 사건 actChange {act, name}, hud.act {n, name, t}, 요약 act', () => {
   const state = sceneNight();
   assert.deepEqual([state.act, state.actAt], [1, 0]);
   assert.deepEqual(hudSnapshot(state).act, { n: 1, name: GROWTH_COPY.acts[1].name, t: 0 });
-  state.t = 219.95;
+  state.t = 219.99;
+  endAct(state);
   const events = run(state, 0.2, s => { calmPick(s); return { x: 0, y: 0 }; });
   const change = first(events, 'actChange');
   assert.ok(change && change.act === 2 && change.name === GROWTH_COPY.acts[2].name && change.name === '달밤', `actChange ${JSON.stringify(change)}`);
   assert.ok(near(change.t, 220));
-  assert.deepEqual([state.act, state.actAt], [2, 220]);
+  assert.equal(state.act, 2);
+  assert.ok(near(state.actAt, 220));
   const hud = hudSnapshot(state);
   assert.equal(hud.act.n, 2);
   assert.equal(hud.act.name, '달밤');
   assert.ok(hud.act.t > 0 && hud.act.t < 0.3, `막 안 시간 ${hud.act.t}`);
   assert.equal(runSummary(state).act, 2);
-  state.t = 439.95;
+  state.t = 439.99;
+  endAct(state);
   const later = run(state, 0.2, s => { calmPick(s); return { x: 0, y: 0 }; });
   assert.deepEqual(all(later, 'actChange').map(e => [e.act, e.name]), [[3, '동틀 녘']]);
   assert.equal(runSummary(state).act, 3);
@@ -119,12 +129,14 @@ test('막 전환: 3:40에 2막(달밤), 7:20에 3막(동틀 녘) — state.act·
 
 test('숨 고르기: 막이 바뀌면 10초 쉼표(actBreak {act, dur} · state.actBreak {act, until} · hud.actBreak 남은 초), 끝나면 actBreakEnd {act, sub}', () => {
   const state = sceneNight();
-  state.t = 219.95;
+  state.t = 219.99;
+  endAct(state);
   const events = run(state, 0.1);
   const start = first(events, 'actBreak');
   assert.deepEqual({ act: start.act, dur: start.dur }, { act: 2, dur: ACT_BREAK.dur });
   assert.equal(ACT_BREAK.dur, 10);
-  assert.deepEqual(state.actBreak, { act: 2, until: 230 });
+  assert.equal(state.actBreak.act, 2);
+  assert.ok(near(state.actBreak.until, 230), '막 시작(보스가 쓰러진 다음 틱) + 10초');
   assert.ok(actBreakOn(state));
   const left = hudSnapshot(state).actBreak;
   assert.ok(left > 9.8 && left <= 10, `남은 ${left}`);
@@ -132,7 +144,7 @@ test('숨 고르기: 막이 바뀌면 10초 쉼표(actBreak {act, dur} · state.
   const line = events.find(e => e.type === 'tip' && e.speaker === 'nuri');
   assert.equal(line?.text, GROWTH_COPY.actBreak.nuri.pio[2]);
   run(state, 5, s => { calmPick(s); return { x: 0, y: 0 }; });
-  assert.ok(Math.abs(hudSnapshot(state).actBreak - (230 - state.t)) < 1e-9);
+  assert.ok(Math.abs(hudSnapshot(state).actBreak - (state.actBreak.until - state.t)) < 1e-9);
   const end = runUntil(state, 6, s => !s.actBreak, { x: 0, y: 0 });
   const done = first(end, 'actBreakEnd');
   assert.ok(done && near(done.t, 230), `끝 ${done?.t}`);
@@ -145,7 +157,8 @@ test('숨 고르기: 막 선물 — 빛 없이 보통 레벨업 카드 창이 �
   const state = sceneNight();
   const level = state.level;
   const light = state.light;
-  state.t = 219.95;
+  state.t = 219.99;
+  endAct(state);
   const events = runUntil(state, 2, s => s.phase === 'cards');
   assert.ok(first(events, 'actGift'), 'actGift');
   const offered = first(events, 'cardsOffered');
@@ -166,18 +179,22 @@ test('숨 고르기: 쉼표 동안 새 적이 나오지 않고(장면 타이머�
   state.director.nextLumpAt = 1e9;
   state.director.nextBiterAt = 1e9;
   state.wave.index = 99;
-  state.t = 219.95;
+  state.t = 219.99;
+  endAct(state);
   const moth = spawnEnemy(state, 'moth', 560, 1000);
   state.events.length = 0; // 위에서 직접 놓은 나방의 enemySpawned는 빼고 센다
   const d0 = Math.hypot(moth.x - 500, moth.y - 1000);
   const during = run(state, 9.9, s => { calmPick(s); return { x: 0, y: 0 }; });
   assert.equal(during.filter(e => e.type === 'enemySpawned').length, 0, '쉼표 동안 새 적 없음');
-  assert.deepEqual([beat.nextGnawerAt, beat.nextSpiderAt], [234, 231], '쉼표 안에 올 차례였던 장면은 10초 늦게');
-  assert.ok(moth.retreatUntil === 230, '쉼표 시작에 있던 나방은 물러난다');
+  // v0.22: 2막 첫 장면(밤거미·부엉이 명목 3:40)은 2막이 시작한 때로 옮겨진 뒤 쉼표만큼 미뤄진다. 1막에서 이어지는 빛갉이는 10초 늦게
+  const until = state.actBreak ? state.actBreak.until : state.actAt + ACT_BREAK.dur;
+  assert.ok(near(beat.nextGnawerAt, 234 + (state.actAt - 220)), `빛갉이 ${beat.nextGnawerAt}`);
+  assert.ok(near(beat.nextSpiderAt, until), `밤거미 ${beat.nextSpiderAt}`);
+  assert.ok(near(moth.retreatUntil, until), '쉼표 시작에 있던 나방은 물러난다');
   assert.ok(Math.hypot(moth.x - 500, moth.y - 1000) > d0 + 300, `나방이 물러났다 ${d0.toFixed(0)} → ${Math.hypot(moth.x - 500, moth.y - 1000).toFixed(0)}`);
   const after = run(state, 5, s => { calmPick(s); return { x: 0, y: 0 }; });
   const spawned = all(after, 'enemySpawned').map(e => [e.kind, Math.round(e.t)]);
-  assert.deepEqual(spawned.filter(([kind]) => kind === 'spider'), [['spider', 231]]);
+  assert.deepEqual(spawned.filter(([kind]) => kind === 'spider'), [['spider', 230]]);
   assert.ok(spawned.some(([kind, t]) => kind === 'gnawer' && t === 234), `빛갉이 ${JSON.stringify(spawned)}`);
 });
 
@@ -190,16 +207,19 @@ test('숨 고르기: 중간 보스가 살아 있어도 쉼표는 미루지 않�
   run(state, MIDBOSS.enterTime + 0.1);
   mb.chargeCd = 99;
   mb.novaCd = 99;
-  state.t = 219.95;
+  state.t = 219.99;
+  endAct(state);
   run(state, 0.1, s => { calmPick(s); return { x: 0, y: 0 }; });
-  assert.deepEqual(state.actBreak, { act: 2, until: 230 }, '쉼표는 제때');
+  assert.equal(state.actBreak.act, 2, '쉼표는 막이 넘어간 때');
+  assert.ok(near(state.actBreak.until, 230));
   mb.novaCd = 0;
   const events = runUntil(state, 3, (s, list) => list.some(e => e.type === 'midbossNovaCharge'), { x: 0, y: 0 });
   assert.ok(first(events, 'midbossNovaCharge'), '쉼표 동안에도 중간 보스는 패턴을 쓴다');
   assert.ok(actBreakOn(state));
   // 조용한 밤(진행자를 멈춘 테스트): 막 번호만 바뀌고 쉼표·선물은 없다
   const calm = calmNight();
-  calm.t = 219.95;
+  calm.t = 219.99;
+  endAct(calm);
   const quiet = run(calm, 0.2);
   assert.ok(first(quiet, 'actChange'));
   assert.equal(first(quiet, 'actBreak'), undefined);
@@ -531,28 +551,39 @@ test('왕거미 처치: 왕밤송이와 같은 길(midbossKilled {kind} · 금�
   assert.equal(state.stats.kinds.queenSpider, 1);
 });
 
-test('중간 보스 둘: 6:40 왕거미가 올 때 남은 왕밤송이는 보상 없이 떠난다(midbossLeave {kind}) · 예고 midbossWarning {kind, name}', () => {
+test('중간 보스 둘(v0.22): 왕밤송이가 살아 있으면 6:40이 지나도 왕거미는 오지 않는다 · 왕밤송이가 쓰러지면 2막 시작 + 2:50 예고, + 3:00 왕거미 · 예고 midbossWarning {kind, name}', () => {
   const state = sceneNight();
   Object.assign(state.director.beat, { nextGnawerAt: 1e9, nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, nextSpiderAt: 1e9, nextWispAt: 1e9, nextBoarAt: 1e9, elitesDone: 99 });
   state.wave.index = 99;
-  state.t = 179.95;
+  state.t = 159.95;
   const warn = run(state, 0.1);
   assert.deepEqual(all(warn, 'midbossWarning').map(e => [e.kind, e.name]), [['kingBurr', '왕밤송이']]);
-  state.t = 189.95;
+  state.t = 169.95;
   run(state, 0.1);
   const king = state.director.midboss;
   assert.equal(king.kind, 'kingBurr');
+  king.chargeCd = 1e9;
+  king.novaCd = 1e9;
   state.t = 389.95;
-  const warn2 = run(state, 0.1, s => { calmPick(s); return { x: 0, y: 0 }; });
-  assert.deepEqual(all(warn2, 'midbossWarning').map(e => [e.kind, e.name]), [['queenSpider', '왕거미']]);
-  state.t = 399.95;
-  const events = run(state, 0.1, s => { calmPick(s); return { x: 0, y: 0 }; });
-  assert.deepEqual(all(events, 'midbossLeave').map(e => e.kind), ['kingBurr']);
-  assert.equal(all(events, 'midbossKilled').length, 0);
-  assert.ok(king.dead && king.dissolved);
+  const none = run(state, 10.2, s => { calmPick(s); return { x: 0, y: 0 }; });
+  assert.equal(all(none, 'midbossWarning').length, 0, '1막 그대로: 왕거미 예고 없음');
+  assert.equal(all(none, 'midbossLeave').length, 0);
+  assert.equal(state.director.midboss, king);
+  assert.equal(state.act, 1);
+  killEnemy(state, king, 'burst');
+  run(state, 2 * STEP, s => { calmPick(s); return { x: 0, y: 0 }; });
+  assert.equal(state.act, 2);
+  const act2 = state.actAt;
+  const pick = s => { calmPick(s); return { x: 0, y: 0 }; };
+  const warn2 = runUntil(state, 175, (s, list) => list.some(e => e.type === 'midbossWarning'), pick);
+  const w = first(warn2, 'midbossWarning');
+  assert.deepEqual([w.kind, w.name], ['queenSpider', '왕거미']);
+  assert.ok(near(w.t, act2 + 170), `예고 ${w.t} = 2막 ${act2} + 170`);
+  const events = runUntil(state, 11, (s, list) => list.some(e => e.type === 'midbossSpawn'), pick);
+  assert.ok(near(first(events, 'midbossSpawn').t, act2 + 180));
   assert.equal(state.director.midboss.kind, 'queenSpider');
   assert.equal(state.midboss.kind, 'queenSpider');
-  assert.deepEqual(runSummary(state).midbosses.map(m => [m.kind, m.defeatedAt]), [['kingBurr', null], ['queenSpider', null]]);
+  assert.deepEqual(runSummary(state).midbosses.map(m => [m.kind, m.defeatedAt !== null]), [['kingBurr', true], ['queenSpider', false]]);
 });
 
 // ── 레벨 곡선 · 구조 목표 · 랭크 · 첫 판 ──

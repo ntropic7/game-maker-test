@@ -11,7 +11,7 @@ import { emit } from '../../src/core/run.js';
 import { startNight, stepNight, drainEvents, chooseCard, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { night } from './helpers.js';
-import { TIMELINE, FERRY_TIMELINE } from '../../src/core/config.js';
+import { TIMELINE, FERRY_TIMELINE, ACTS } from '../../src/core/config.js';
 
 const CORE = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/core');
 const SOURCES = readdirSync(CORE).filter(f => f.endsWith('.js')).map(f => ({ file: f, text: readFileSync(resolve(CORE, f), 'utf8') }));
@@ -62,7 +62,8 @@ test('봇 한 판(과수원 장날 · 나루 풀린 배다리): 모든 사건 ty
     const warning = run.events.filter(e => e.type === 'bossWarning');
     assert.equal(warning.length, 1, `${label}: bossWarning 1번`);
     // v0.19(Core-C): 과수원 보스가 5:00으로 옮겨져 예고는 290초. v0.20(Core-N): 나루도 v0.19 장면표로 옮겨 290초(옛 210초)
-    const warnAt = run === orchard ? TIMELINE.bossWarning : FERRY_TIMELINE.bossWarning;
+    // v0.22(Core-A): 과수원은 막이 보스를 쓰러뜨려야 넘어가므로 예고는 3막 시작 + 1:30(명목 530 − 440)
+    const warnAt = run === orchard ? run.state.director.actStarts[3] + (TIMELINE.bossWarning - ACTS[2].at) : FERRY_TIMELINE.bossWarning;
     assert.ok(warning[0].t >= warnAt && warning[0].t < warnAt + 2 / 60, `${label}: ${warnAt}초 경고(t=${warning[0].t})`);
     for (const type of ['bossArrive', 'bossRoar', 'bossPhase2']) assert.ok(run.events.some(e => e.type === type), `${label}: ${type}`);
     assert.ok(run.events.filter(e => e.type === 'tip' || e.type === 'bubble').every(e => typeof e.text === 'string'));

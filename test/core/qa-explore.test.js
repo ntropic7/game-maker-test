@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
+import { spawnBoss } from '../../src/core/boss.js';
+import { armActBoss } from '../../src/core/director.js';
 import { loadProfile, normalizeProfile, applyRun, defaultProfile } from '../../src/save.js';
 import { run, giveLine, clearWorld, toward } from './helpers.js';
 import { LIGHT_LEVELS } from '../../src/core/items.js';
@@ -64,6 +66,13 @@ test('주민 영구 소실 0건: 본 적 있는 주민은 끝날 때 줄·줄 �
 test('보스 돌진 중 맡기면 줄이 비어 돌진이 주민을 떨어뜨리지 않고, 폭발 경직이 돌진을 끊는다', () => {
   const state = startNight({ seed: 606, firstNight: false });
   const bot = sturdy(createBot(STRATEGIES.timid));
+  // v0.22: 장수풍뎅이는 3막(왕거미를 쓰러뜨린 뒤)에만 온다. 소심한 봇은 막 보스를 잘 못 잡으니, 1막 앞부분에서 3막으로 옮겨 바로 부른다
+  playUntil(state, bot, s => s.t >= 100);
+  state.act = 3;
+  state.director.actStarts[2] = 40;
+  state.director.actStarts[3] = state.t;
+  spawnBoss(state);
+  armActBoss(state, state.boss);
   playUntil(state, bot, s => s.boss && s.boss.state === 'walk');
   clearWorld(state);
   // 봇이 고른 '넓은 등대' 카드 때문에 피오 시작 위치가 이미 등대 원 안이 되지 않게 원 크기를 기본값으로 돌린다.

@@ -8,7 +8,7 @@
 // 밀림(넉백·소용돌이·피격 밀림)은 받지 않고, 기절·얼음·그물·잠은 짧게(stunCap)만 걸린다.
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
-import { ENEMIES, MIDBOSS, PLAYER } from './config.js';
+import { ENEMIES, MIDBOSS, PLAYER, ENRAGE } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, showTip } from './run.js';
@@ -18,6 +18,12 @@ import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './ene
 import { groundTarget, settle, blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { deepScale } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
+import { shellStaggered } from './captives.js';
+
+// v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
+export function midbossPace(mb) {
+  return mb && mb.enraged ? 1 / ENRAGE.pace : 1;
+}
 
 // v0.20 나루(Core-N): 왕밤송이는 땅 적이다. 피오가 선 기슭에 내려앉고, 강 건너 피오는 돌다리로 돌아 쫓으며, 구르기는 물가에서 멈춘다
 // (예고선도 물가까지만 긋는다). 구를 자리가 MIDBOSS_MIN_ROLL보다 짧으면(강을 마주 보면) 구르지 않고 잠시 뒤 다시 본다.
@@ -143,6 +149,12 @@ export function updateMidboss(state, dt) {
     emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
     if (!queen) showTip(state, '가시 소용돌이다, 멀리 떨어져!', 2.4, undefined, null, 'danger');
   }
+  // v0.22 껍데기가 깨지면 SHELL.stagger초 경직(기절 상한과 따로): 하던 패턴을 끊고 멈춘다
+  if (shellStaggered(state, mb)) {
+    interruptMidboss(state, mb);
+    holdMidboss(mb);
+    return;
+  }
   if (midbossStunned(state, mb)) {
     holdMidboss(mb);
     return;
@@ -156,9 +168,10 @@ export function updateMidboss(state, dt) {
     return;
   }
   if (mb.state !== 'enter') {
-    mb.novaCd -= dt;
-    mb.chargeCd -= dt;
-    if (mb.phase2) mb.spiralCd -= dt;
+    const pace = midbossPace(mb);
+    mb.novaCd -= dt * pace;
+    mb.chargeCd -= dt * pace;
+    if (mb.phase2) mb.spiralCd -= dt * pace;
   }
   mb.timer -= dt;
   switch (mb.state) {
@@ -349,6 +362,15 @@ function midbossRunway(x, y, dx, dy, world, r) {
   return Math.max(0, t);
 }
 
+// 하던 패턴을 끊고 걷기로 돌린다(기절·껍데기 경직 공통)
+function interruptMidboss(state, mb) {
+  if (mb.state === 'walk' || mb.state === 'enter') return;
+  if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
+  mb.rolled = 0;
+  if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
+  setMidbossState(mb, 'walk', 0);
+}
+
 // 기절·얼음·그물·잠: 한 번에 stunCap초까지만 걸리고, 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다. 걸리면 하던 패턴은 끊긴다.
 function midbossStunned(state, mb) {
   if (!(mb.stun > 0)) return false;
@@ -359,12 +381,7 @@ function midbossStunned(state, mb) {
     }
     mb.stunEnd = state.t + Math.min(mb.stun, MIDBOSS.stunCap);
     mb.stunImmuneUntil = mb.stunEnd + MIDBOSS.stunImmune;
-    if (mb.state !== 'walk' && mb.state !== 'enter') {
-      if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
-      mb.rolled = 0;
-      if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
-      setMidbossState(mb, 'walk', 0);
-    }
+    interruptMidboss(state, mb);
   }
   mb.stun = Math.max(0, mb.stunEnd - state.t);
   return mb.stun > 0;

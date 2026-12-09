@@ -7,7 +7,7 @@
 // 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
 //   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
 // 이 파일은 midboss.js를 import하지 않는다(midboss.js가 이 파일을 읽는다: 순환 금지).
-import { MIDBOSS, PLAYER } from './config.js';
+import { MIDBOSS, PLAYER, ENRAGE } from './config.js';
 import { clamp, distToSegment } from './math.js';
 import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
@@ -48,9 +48,11 @@ function queenWebR(mb) {
 export function queenStep(state, mb, dt) {
   const spec = MIDBOSS.queenSpider;
   if (mb.state !== 'enter') {
-    mb.fanCd -= dt;
-    mb.pullCd -= dt;
-    mb.summonCd -= dt;
+    // v0.22 성난 보스: 패턴 대기 ×ENRAGE.pace(midboss.midbossPace)
+    const pace = mb.enraged ? 1 / ENRAGE.pace : 1;
+    mb.fanCd -= dt * pace;
+    mb.pullCd -= dt * pace;
+    mb.summonCd -= dt * pace;
   }
   mb.timer -= dt;
   switch (mb.state) {

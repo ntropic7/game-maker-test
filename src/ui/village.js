@@ -6,9 +6,11 @@
 // 판 밖 규칙은 src/growth.js 계약(§10.3)만 쓰고, 저장 모양은 §2.7(profile.meta)만 읽는다. 보이는 글은 모두 GROWTH_COPY(작가).
 // 사고 푸는 일 자체(새 프로필·저장)는 main.js가 맡는다(ctx.onTrain · ctx.onUnseal이 { ok, profile, cost }를 돌려준다).
 import { GROWTH_COPY } from '../core/growthCopy.js';
+import { META } from '../core/config.js';
 import { ITEM_BY_ID } from '../core/items.js';
 import { defaultProfile, formatTime } from '../save.js';
-import { trainCost, unsealCost, canUnseal, forgeWeapons } from '../growth.js';
+import { trainCost, unsealCost, canUnseal, forgeWeapons, forgeCost, canForge, runHistory } from '../growth.js';
+import { uiV22Text } from './v22copy.js';
 import { drawVillage } from './villageArt.js';
 import { icon, faceSvg, uiCharFace } from './icons.js';
 import { uiEsc, uiFill, uiItemIconName, uiIsLegend, uiIconOr, uiShardIcon, uiTextOf, uiSentences, uiSealedLook } from './bag.js';
@@ -71,6 +73,32 @@ export function uiForgeOrder(char) {
   return list;
 }
 
+// v0.22 대장간 ★(설계 §6): forgeWeapons 칸의 star · forgeCost · canForge(Core-M). 아직 없는 칸은 계약 함수와 저장 자리
+// (profile.meta.forge[char][무기 id])로 채운다 — 병합 뒤 진짜 칸이 오면 그대로 쓴다
+export const UI_FORGE_STARS = 5;
+const uiVForgeStar = (profile, char, id) => {
+  const value = Math.floor(Number(profile?.meta?.forge?.[char]?.[id]));
+  return Number.isFinite(value) ? Math.max(0, Math.min(UI_FORGE_STARS, value)) : 0;
+};
+export function uiForgeFields(profile, char, entry) {
+  if (!entry) return entry;
+  return {
+    ...entry,
+    star: 'star' in entry ? uiVNum(entry.star) : uiVForgeStar(profile, char, entry.id),
+    forgeCost: 'forgeCost' in entry ? entry.forgeCost : forgeCost(profile, char, entry.id),
+    canForge: 'canForge' in entry ? Boolean(entry.canForge) : canForge(profile, char, entry.id),
+  };
+}
+// 별 하나의 효과(작가 v22.forge.perStar "피해 +{damage}% · 빛 머금기 +{infusion}%"): 값은 Core-M META.forge(perStarDamage · perStarInfusion,
+// 소수)를 퍼센트 정수로 바꿔 채운다(QA가 값을 바꾸면 글도 따라간다). 이 작업 공간 config에 아직 없으면 설계 §6 값 0.04 · 0.12
+export function uiForgePerStar() {
+  const f = META && META.forge && typeof META.forge === 'object' ? META.forge : {};
+  const pct = (value, fallback) => Math.round((Number.isFinite(Number(value)) ? Number(value) : fallback) * 100);
+  return uiV22Text('forge.perStar', { damage: pct(f.perStarDamage, 0.04), infusion: pct(f.perStarInfusion, 0.12) });
+}
+// 별 다섯 칸(채운 별은 금빛, 방금 올린 별은 튀어 오른다). 글꼴에 ★가 없어 별 아이콘으로 그린다
+export const uiStarRow = (star, fresh = 0, cls = 'fg-stars') => `<span class="${cls} stars" aria-hidden="true">${Array.from({ length: UI_FORGE_STARS }, (_, i) => `<i class="st${i < star ? ' on' : ''}${fresh && i === fresh - 1 ? ' new' : ''}">${icon('star')}</i>`).join('')}</span>`;
+
 // 무기 이름·설명: 아이템 정의(무기 5단계·전설은 Core-W) → 작가 글(전설)
 const uiVWeaponName = id => (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || id;
 const uiVWeaponDesc = id => uiTextOf(ITEM_BY_ID[id] && ITEM_BY_ID[id].desc) || uiTextOf(GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].desc);
@@ -96,7 +124,12 @@ export function uiVillageBuys(profile) {
   const groups = {};
   for (const group of UI_TRAIN_GROUPS) groups[group] = view.buildings.training ? uiTrainIds(profile, group).filter(id => uiCanTrain(profile, view, id)).length : 0;
   const chars = {};
-  for (const char of UI_V_CHAR_IDS) chars[char] = view.buildings.forge ? uiForgeOrder(char).filter(entry => entry.kind !== 'start' && canUnseal(profile, char, entry.id)).length : 0;
+  // v0.22: 풀 수 있는 봉인 + 벼릴 수 있는 열린 무기(Core-M affordableCount와 같은 셈)
+  for (const char of UI_V_CHAR_IDS) {
+    chars[char] = view.buildings.forge
+      ? uiForgeOrder(char).filter(entry => (entry.kind !== 'start' && canUnseal(profile, char, entry.id)) || canForge(profile, char, entry.id)).length
+      : 0;
+  }
   const sum = list => list.reduce((total, n) => total + n, 0);
   return { training: sum(Object.values(groups)), forge: sum(Object.values(chars)), tower: 0, groups, chars };
 }
@@ -106,7 +139,10 @@ export function uiVillageBuys(profile) {
 function uiKeeper(building, mood = null, char = null, first = false) {
   const b = GROWTH_COPY.buildings[building];
   let line = b.hello;
-  if (mood && b[mood]) line = b[mood];
+  // v0.22 강화 뒤(forged) · 별 다섯(forgedMax)은 작가 v22 forge.done · maxLine
+  if (mood === 'forged') line = uiV22Text('forge.done');
+  else if (mood === 'forgedMax') line = uiV22Text('forge.maxLine');
+  else if (mood && b[mood]) line = b[mood];
   else if (char && b.helloBy && b.helloBy[char]) line = b.helloBy[char];
   else if (first && b.helloFirst) line = b.helloFirst;
   // 모루 얼굴은 그림 팀이 icons.js faceSvg에 더한다(오기 전에는 머리 없는 기본 얼굴)
@@ -127,7 +163,7 @@ function uiLockedPanel(building) {
 }
 
 // 훈련 한 줄(줄 전체가 단추): [그림] 이름 · 단계 점 / 이번 단계 효과 / 무엇이 좋아지나 · [비용](확인 상태면 "배울까?", 끝이면 "최대")
-function uiTrainRow(profile, view, id, pending, bought = null) {
+function uiTrainRow(profile, view, id, pending, bought = null, coach = false) {
   const S = GROWTH_COPY.shop;
   const copy = GROWTH_COPY.train[id] || { name: id, line: '', desc: '' };
   const max = uiTrainMax(profile, id);
@@ -153,7 +189,7 @@ function uiTrainRow(profile, view, id, pending, bought = null) {
     short ? S.short : '',
     ask ? S.confirmTrain : '',
   ]);
-  return `<li class="tr-item"><button class="tr-row ${state}${ask ? ' ask' : ''}" id="train-${id}" type="button" data-train="${id}" aria-label="${uiEsc(label)}"${top ? ' aria-disabled="true"' : ''}>
+  return `<li class="tr-item"><button class="tr-row ${state}${ask ? ' ask' : ''}${coach ? ' coach' : ''}" id="train-${id}" type="button" data-train="${id}" aria-label="${uiEsc(label)}"${top ? ' aria-disabled="true"' : ''}>
       <i class="tr-icon" aria-hidden="true">${uiIconOr(`train-${id}`, UI_V_TRAIN_ICON[id] || 'star')}</i>
       <span class="tr-body" aria-hidden="true">
         <span class="tr-top"><b class="tr-name">${uiEsc(copy.name)}</b><span class="tr-pips${max >= 5 ? ' p5' : ''}">${pips}</span></span>
@@ -162,6 +198,30 @@ function uiTrainRow(profile, view, id, pending, bought = null) {
       </span>
       ${price}
     </button></li>`;
+}
+
+// v0.22 마을 첫 안내(설계 §8.4) 한 줄: 가리키는 단추(target)를 읽기 도우미에도 잇는다
+const uiCoachLine = (text, target, tag = 'p') => (text ? `<${tag} class="vl-coach" id="coach-line" data-target="${uiEsc(target || '')}"><i class="vc-point" aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(text)}</span></${tag}>` : '');
+// 첫 훈련 안내가 가리킬 줄: 그 묶음에서 지금 살 수 있는 가장 싼 훈련(없으면 null)
+export function uiCoachTrain(profile, view, group = 'common') {
+  let best = null;
+  for (const id of uiTrainIds(profile, group)) {
+    const cost = trainCost(profile, id);
+    if (cost == null || view.shards < cost) continue;
+    if (!best || cost < best.cost) best = { id, cost };
+  }
+  return best ? best.id : null;
+}
+// 훈련을 하나라도 배웠나: 배웠으면 "하나 사 보기" 안내는 건너뛴다(v0.21에서 넘어온 플레이어는 이미 안다)
+const uiTrainedAny = profile => Object.values(profile?.meta?.train || {}).some(level => level > 0);
+// 첫 대장간 안내가 가리킬 단추: 풀 수 있는 봉인 → 벼릴 수 있는 무기 → 없으면 null(한 줄만)
+export function uiCoachForge(profile, char) {
+  let rows = [];
+  try { rows = forgeWeapons(profile, char).map(entry => uiForgeFields(profile, char, entry)); } catch { rows = []; }
+  const seal = rows.find(entry => entry.state === 'found' && entry.canUnseal);
+  if (seal) return `unseal-${seal.id}`;
+  const up = rows.find(entry => (entry.state === 'start' || entry.state === 'open') && entry.canForge);
+  return up ? `forge-up-${up.id}` : null;
 }
 
 // 훈련장: [모두 | 피오 특기 | 다올 특기 | 도담 특기](배울 게 있는 묶음에 점) → 묶음 한 줄 → 그 묶음의 훈련 줄
@@ -178,7 +238,10 @@ function uiTrainPanel(profile, view, opts) {
   }).join('');
   const char = UI_CHARS.find(c => c.id === group);
   const note = char ? uiFill(T.charNote, { name: char.name }) : GROWTH_COPY.buildings.training.role;
-  const rows = uiTrainIds(profile, group).map(id => uiTrainRow(profile, view, id, opts.pending || null, opts.bought || null)).join('');
+  // v0.22 마을 첫 안내(§8.4): 살 수 있는 가장 싼 훈련 하나를 가리킨다
+  const coachId = opts.coach === 'train' ? uiCoachTrain(profile, view, group) : null;
+  // 안내 줄은 가리키는 줄 바로 위(목록 안)에: 스크롤해도 함께 보인다
+  const rows = uiTrainIds(profile, group).map(id => `${id === coachId ? uiCoachLine(uiV22Text('village.firstTrain'), `train-${coachId}`, 'li') : ''}${uiTrainRow(profile, view, id, opts.pending || null, opts.bought || null, id === coachId)}`).join('');
   return `${uiKeeper('training', opts.mood)}
     <div class="tg-tabs" id="train-groups" role="group" aria-label="${uiEsc(GROWTH_COPY.buildings.training.name)}">${tabs}</div>
     ${uiRoleLine(note)}
@@ -193,8 +256,10 @@ function uiForgePanel(profile, view, opts) {
   const pending = opts.pending || null;
   // 무기마다 상태(start · open · found · unknown): core-m forgeWeapons(profile, char)
   let forge = [];
-  try { forge = forgeWeapons(profile, char); } catch { forge = []; }
+  try { forge = forgeWeapons(profile, char).map(entry => uiForgeFields(profile, char, entry)); } catch { forge = []; }
   const stateOf = new Map(forge.map(w => [w.id, w.state]));
+  const fieldsOf = new Map(forge.map(w => [w.id, w]));
+  const coachTarget = opts.coach === 'forge' ? uiCoachForge(profile, char) : null;
   const buys = uiVillageBuys(profile).chars;
   const tabs = UI_CHARS.map(c => `<button class="fg-char char-${c.id}${c.id === char ? ' on' : ''}${buys[c.id] ? ' has-buy' : ''}" id="fchar-${c.id}" type="button" data-fchar="${c.id}" aria-pressed="${c.id === char}" aria-label="${uiEsc(uiVCanBuyLabel(c.name, buys[c.id]))}"><i class="fg-face" aria-hidden="true">${uiCharFace(c.exp || 'pio')}</i><span aria-hidden="true">${uiEsc(c.name)}</span>${buys[c.id] ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>`).join('');
   const rows = uiForgeOrder(char).map(entry => {
@@ -210,9 +275,26 @@ function uiForgePanel(profile, view, opts) {
     let sub = '';
     const label = [legend ? F.legend : '', name];
     if (state === 'open') {
-      right = `<span class="fg-tag open"><i aria-hidden="true">${icon('check')}</i>${uiEsc(F.open)}</span>`;
-      if (entry.kind === 'start') sub = `<span class="fg-state start">${uiEsc(F.start)}</span>`;
-      label.push(entry.kind === 'start' ? F.start : '', F.open);
+      // v0.22 강화 ★(설계 §6): 별 다섯 칸 + "강화"(값) · 다 벼렸으면 "최대". 두 번 눌러 벼린다(첫 탭 "벼릴까?")
+      const f = fieldsOf.get(id) || uiForgeFields(profile, char, { id });
+      const star = uiVNum(f.star);
+      const top = star >= UI_FORGE_STARS || f.forgeCost == null;
+      const can = !top && Boolean(f.canForge);
+      const ask = can && pending === `forge:${char}:${id}`;
+      const fresh = opts.forged === id ? star : 0;
+      sub = `<span class="fg-state ${entry.kind === 'start' ? 'start' : 'open'}">${uiEsc(entry.kind === 'start' ? F.start : F.open)}</span>${uiStarRow(star, fresh)}`;
+      label.push(entry.kind === 'start' ? F.start : F.open, uiV22Text('forge.star', { n: star }));
+      if (top) {
+        right = `<button class="fg-tag max" id="forge-up-${id}" type="button" data-forge-max="${uiEsc(id)}" aria-label="${uiEsc(uiSentences([name, uiV22Text('forge.star', { n: star }), uiV22Text('forge.max')]))}"><i aria-hidden="true">${icon('check')}</i>${uiEsc(uiV22Text('forge.max'))}</button>`;
+        label.push(uiV22Text('forge.max'));
+      } else {
+        const word = ask ? uiV22Text('forge.confirm') : uiV22Text('forge.enhance');
+        const buttonLabel = uiSentences([uiV22Text('forge.title'), word, name, uiV22Text('forge.star', { n: star + 1 }), `${GROWTH_COPY.currency.name} ${f.forgeCost}${GROWTH_COPY.currency.unit}`, can ? '' : S.short]);
+        right = `<button class="fg-forge ${can ? 'can' : 'short'}${ask ? ' ask' : ''}${coachTarget === `forge-up-${id}` ? ' coach' : ''}" id="forge-up-${id}" type="button" data-forge="${id}" aria-label="${uiEsc(buttonLabel)}">
+          <span class="fu-word" aria-hidden="true">${uiEsc(word)}</span>
+          <span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${f.forgeCost}</b></span>
+        </button>`;
+      }
     } else if (state === 'found') {
       const cost = unsealCost(char, id);
       const can = canUnseal(profile, char, id);
@@ -220,7 +302,7 @@ function uiForgePanel(profile, view, opts) {
       sub = `<span class="fg-state found">${uiEsc(F.found)}</span>`;
       label.push(F.found);
       const buttonLabel = uiSentences([ask ? S.confirmUnseal : F.unseal, name, cost != null ? `${GROWTH_COPY.currency.name} ${cost}${GROWTH_COPY.currency.unit}` : '', can ? '' : S.short]);
-      right = `<button class="fg-unseal ${can ? 'can' : 'short'}${ask ? ' ask' : ''}" id="unseal-${id}" type="button" data-unseal="${id}" aria-label="${uiEsc(buttonLabel)}">
+      right = `<button class="fg-unseal ${can ? 'can' : 'short'}${ask ? ' ask' : ''}${coachTarget === `unseal-${id}` ? ' coach' : ''}" id="unseal-${id}" type="button" data-unseal="${id}" aria-label="${uiEsc(buttonLabel)}">
           <span class="fu-word" aria-hidden="true">${uiEsc(ask ? S.confirmUnseal : F.unseal)}</span>
           <span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${cost ?? ''}</b></span>
         </button>`;
@@ -229,7 +311,8 @@ function uiForgePanel(profile, view, opts) {
       sub = `<span class="fg-state unknown">${uiEsc(F.unknown)}</span><span class="fg-from">${uiEsc(where)}</span>`;
       label.push(F.unknown, where);
     }
-    return `<li class="fg-item ${state}${legend ? ' legend' : ''}${secret ? ' secret' : ''}" id="forge-${id}" data-weapon="${uiEsc(id)}" data-state="${state}">
+    const coachHere = coachTarget && (coachTarget === `unseal-${id}` || coachTarget === `forge-up-${id}`) ? uiCoachLine(uiV22Text('village.firstForge'), coachTarget, 'li') : '';
+    return `${coachHere}<li class="fg-item ${state}${legend ? ' legend' : ''}${secret ? ' secret' : ''}" id="forge-${id}" data-weapon="${uiEsc(id)}" data-state="${state}">
         <i class="fg-icon" aria-hidden="true">${uiWeaponGlyph(id)}</i>
         <span class="fg-body" role="img" aria-label="${uiEsc(uiSentences(label))}">
           <span class="fg-top" aria-hidden="true"><b class="fg-name">${uiEsc(name)}</b>${legend ? `<em class="fg-legend">${uiEsc(F.legend)}</em>` : ''}</span>
@@ -241,7 +324,9 @@ function uiForgePanel(profile, view, opts) {
   }).join('');
   return `${uiKeeper('forge', opts.mood, char, opts.firstForge)}
     <div class="fg-chars" id="forge-chars" role="group" aria-label="${uiEsc(GROWTH_COPY.buildings.forge.name)}">${tabs}</div>
-    ${uiRoleLine(GROWTH_COPY.buildings.forge.role)}
+    ${uiRoleLine(uiV22Text('forge.role') || GROWTH_COPY.buildings.forge.role)}
+    <p class="fg-line" id="forge-line"><i aria-hidden="true">${icon('star')}</i><span>${uiEsc(uiV22Text('forge.line'))}<small id="forge-per-star">${uiEsc(uiForgePerStar())}</small></span></p>
+    ${opts.coach === 'forge' && !coachTarget ? uiCoachLine(uiV22Text('village.firstForge'), '') : ''}
     <ul class="fg-list" id="forge-list">${rows}</ul>`;
 }
 
@@ -290,6 +375,17 @@ function uiTowerPanel(profile, opts) {
     </section>
     <button class="tw-achv" id="tower-achv" type="button" aria-label="${uiEsc(`${T.achv} ${done}/${total}`)}">
       <i aria-hidden="true">${icon('trophy')}</i><span aria-hidden="true">${uiEsc(T.achv)}</span><b aria-hidden="true">${done}<small>/${total}</small></b><i class="cr-chev" aria-hidden="true"></i>
+    </button>
+    ${uiRunsButton(profile, 'tower-runs', 'tw-achv tw-runs')}`;
+}
+
+// v0.22 판 기록 들어가기 단추(설계 §9, 시작 화면 · 망루): 그림 · "기록" · 지난 판 수
+export function uiRunsButton(profile, id = 'records-btn', cls = 'runs-btn') {
+  let n = 0;
+  try { n = runHistory(profile).length; } catch { n = 0; }
+  const title = uiV22Text('records.title');
+  return `<button class="${cls}" id="${id}" type="button" aria-label="${uiEsc(`${title} ${n}`)}">
+      <i aria-hidden="true">${icon('moon')}</i><span aria-hidden="true">${uiEsc(title)}</span><b aria-hidden="true">${n}</b><i class="cr-chev" aria-hidden="true"></i>
     </button>`;
 }
 
@@ -348,8 +444,9 @@ const uiVRestart = (el, cls) => {
 };
 
 // ── 마을 화면을 host 안에 열고 눌림·그림을 맡는다. ctx:
-// onTrain(id)·onUnseal(char, id) → { ok, profile, cost } · onLeave(profile) · onSeen(key) · onTab(id) · onChar(id) · onGroup(id)
-// cue(event) · toast(text) · openAchieve(origin, profile) · deep { get(), set(on) } · tab · char · group
+// onTrain(id)·onUnseal(char, id) → { ok, profile, cost } · v0.22 onForge(char, id) → { ok, profile, star, cost, reason }
+// · onLeave(profile) · onSeen(key) · onTab(id) · onChar(id) · onGroup(id)
+// cue(event) · toast(text) · openAchieve(origin, profile) · v0.22 openRecords(origin, profile) · deep { get(), set(on) } · tab · char · group
 export function uiVillageMount(host, profile, ctx = {}) {
   let current = profile;
   let tab = UI_VILLAGE_TABS.includes(ctx.tab) ? ctx.tab : 'training';
@@ -367,19 +464,38 @@ export function uiVillageMount(host, profile, ctx = {}) {
   // 대장간을 이번에 처음 열면 모루가 자기소개(helloFirst)를 한다(한 번만, 저장은 main이 seen.forge에)
   let firstForge = false;
   const deepOn = () => Boolean(ctx.deep && ctx.deep.get && ctx.deep.get());
-  // bought = 방금 배운 훈련 id(그 한 번 그릴 때만 단계 점이 튀어 오른다)
+  // bought = 방금 배운 훈련 id(그 한 번 그릴 때만 단계 점이 튀어 오른다) · forged = 방금 벼린 무기 id(새 별이 튀어 오른다)
   let bought = null;
-  const panelOpts = () => ({ tab, char, group, pending, mood, firstForge, bought, deep: deepOn() });
+  let forged = null;
+  // v0.22 마을 첫 안내(§8.4): 'train'(첫 판 뒤 처음: 훈련 하나 사 보기) · 'forge'(대장간이 처음 열렸을 때: 풀기와 강화). 한 번씩만(seen)
+  let coach = null;
+  const coachSeen = new Set(Object.keys(seen0).filter(key => seen0[key]));
+  const panelOpts = () => ({ tab, char, group, pending, mood, firstForge, bought, forged, coach, deep: deepOn() });
   const noteForge = () => {
     if (tab !== 'forge' || firstForge || !uiVillageView(current).buildings.forge || uiVillageView(current).seen.forge) return;
     firstForge = true;
     if (ctx.onSeen) ctx.onSeen('forge');
   };
+  // 첫 안내를 켤지 정한다: 훈련장은 아직 아무 훈련도 안 배웠고 지금 살 수 있는 훈련이 있을 때,
+  // 대장간은 열린 뒤 처음 들어왔을 때(★ 강화는 v0.22에 새로 생겨 넘어온 플레이어에게도 한 번). 켜는 순간 본 것으로 적는다
+  const noteCoach = () => {
+    const view = uiVillageView(current);
+    let next = null;
+    if (tab === 'training' && view.buildings.training && !coachSeen.has('coachTrain') && !uiTrainedAny(current) && uiCoachTrain(current, view, group)) next = 'train';
+    else if (tab === 'forge' && view.buildings.forge && !coachSeen.has('coachForge')) next = 'forge';
+    coach = next;
+    if (!next) return;
+    const key = next === 'train' ? 'coachTrain' : 'coachForge';
+    coachSeen.add(key);
+    if (ctx.onSeen) ctx.onSeen(key);
+  };
   noteForge();
+  noteCoach();
   host.innerHTML = uiVillageMarkup(current, { ...panelOpts(), firstVisit });
   const root = host.querySelector('#village');
   const body = root.querySelector('#village-body');
   const $ = sel => root.querySelector(sel);
+  requestAnimationFrame(() => { if (alive) showCoach(); });
   // 첫 방문 안내는 한 번만(저장은 main이 profile.meta.seen에)
   if (firstVisit && ctx.onSeen) ctx.onSeen('village');
 
@@ -394,6 +510,17 @@ export function uiVillageMount(host, profile, ctx = {}) {
     body.innerHTML = uiVillagePanel(current, panelOpts());
     body.scrollTop = top;
     if (active) focusId(active);
+  };
+  // v0.22 첫 안내가 켜졌으면 안내 줄과 가리키는 단추가 보이게 몸통을 스크롤한다
+  const showCoach = () => {
+    const line = coach ? body.querySelector('#coach-line') : null;
+    if (!line) return;
+    const target = line.dataset.target ? body.querySelector(`#${line.dataset.target}`) : null;
+    const box = body.getBoundingClientRect();
+    const a = line.getBoundingClientRect();
+    const b = (target || line).getBoundingClientRect();
+    if (a.top >= box.top && b.bottom <= box.bottom) return;
+    body.scrollTop += Math.max(0, Math.min(a.top - box.top - 8, b.bottom - box.bottom + 12));
   };
   // 건물 탭: 고른 탭과 점(새로 할 수 있는 게 있는 건물)을 다시 단다
   const renderTabs = () => {
@@ -489,6 +616,7 @@ export function uiVillageMount(host, profile, ctx = {}) {
     const level = uiVNum(after.train[id]);
     mood = 'done';
     bought = id;
+    coach = null;
     renderBody(true);
     bought = null;
     renderTabs();
@@ -524,12 +652,52 @@ export function uiVillageMount(host, profile, ctx = {}) {
     current = result.profile;
     const legend = uiForgeOrder(char).some(entry => entry.id === id && entry.kind === 'legend');
     mood = legend ? 'doneLegend' : 'done';
+    coach = null;
     renderBody(false);
     renderTabs();
     countShards(before, uiVillageView(current).shards);
     celebrate(`forge-${id}`, GROWTH_COPY.forge.open);
     focusId(`forge-${id}`);
     if (ctx.cue) ctx.cue({ type: 'unseal', char, weapon: id, legend, cost: result.cost });
+  }
+
+  // v0.22 대장간 강화 ★(§6): 두 번 누른다(첫 탭 "벼릴까?"). 벼리면 소리 cue('forge') · 엽전이 줄고 · 새 별이 튀어 오르고 · "별 N"이 떠오른다
+  function tapForge(id) {
+    const key = `forge:${char}:${id}`;
+    const cost = forgeCost(current, char, id);
+    if (!canForge(current, char, id)) {
+      cancelPending();
+      shake(`forge-up-${id}`);
+      if (cost != null && uiVillageView(current).shards < cost) {
+        mood = 'short';
+        renderBody(true);
+      }
+      return;
+    }
+    if (pending !== key) {
+      ask(key);
+      return;
+    }
+    clearPending();
+    const before = uiVillageView(current).shards;
+    const result = ctx.onForge ? ctx.onForge(char, id) : null;
+    if (!result || !result.ok || !result.profile) {
+      renderBody(true);
+      return;
+    }
+    current = result.profile;
+    const legend = uiForgeOrder(char).some(entry => entry.id === id && entry.kind === 'legend');
+    const star = uiVNum(result.star);
+    mood = star >= UI_FORGE_STARS ? 'forgedMax' : 'forged';
+    coach = null;
+    forged = id;
+    renderBody(true);
+    forged = null;
+    renderTabs();
+    countShards(before, uiVillageView(current).shards);
+    celebrate(`forge-${id}`, uiV22Text('forge.star', { n: star }));
+    if (!root.querySelector(`#forge-up-${id}`) || document.activeElement === document.body) focusId(`forge-${id}`);
+    if (ctx.cue) ctx.cue({ type: 'forge', char, weapon: id, legend, star, cost: result.cost });
   }
 
   function selectTab(next) {
@@ -541,8 +709,10 @@ export function uiVillageMount(host, profile, ctx = {}) {
     }
     tab = next;
     noteForge();
+    noteCoach();
     renderTabs();
     renderBody(false);
+    showCoach();
     if (ctx.onTab) ctx.onTab(tab);
   }
 
@@ -561,6 +731,12 @@ export function uiVillageMount(host, profile, ctx = {}) {
     else if (button.dataset.tab) selectTab(button.dataset.tab);
     else if (button.dataset.train) tapTrain(button.dataset.train);
     else if (button.dataset.unseal) tapUnseal(button.dataset.unseal);
+    else if (button.dataset.forge) tapForge(button.dataset.forge);
+    else if (button.dataset.forgeMax) {
+      clearPending();
+      mood = 'forgedMax';
+      renderBody(true);
+    }
     else if (button.dataset.tgroup) {
       clearPending();
       if (button.dataset.tgroup !== group) body.scrollTop = 0;
@@ -572,6 +748,7 @@ export function uiVillageMount(host, profile, ctx = {}) {
       clearPending();
       char = button.dataset.fchar;
       mood = null;
+      coach = null;
       renderBody(false);
       focusId(`fchar-${char}`);
       if (ctx.onChar) ctx.onChar(char);
@@ -583,6 +760,8 @@ export function uiVillageMount(host, profile, ctx = {}) {
       renderBody(true);
     } else if (button.id === 'tower-achv') {
       if (ctx.openAchieve) ctx.openAchieve(button, current);
+    } else if (button.id === 'tower-runs') {
+      if (ctx.openRecords) ctx.openRecords(button, current);
     } else cancelPending();
   });
   // Esc = 나가기(도전 과제 판이 열려 있으면 그 판이 먼저 Esc를 가져간다)

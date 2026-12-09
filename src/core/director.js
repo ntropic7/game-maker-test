@@ -6,7 +6,11 @@
 // 첫 판은 첫 60초 안내(온보딩)를 함께 진행한다. 조작은 잠그지 않고, 행동하면 바로 다음 단계로 넘어간다.
 // v0.21(Core-R) 10분 과수원 3막(설계 afterlight-v021-growth.md §3): 막 전환(state.act·actAt, 사건 actChange), 밤거미·도깨비불·멧돼지 떼,
 // 빛갉이 포위(3막), 우두머리 3번, 중간 보스 2번(왕밤송이·왕거미), 보스 9:00. 첫 판도 1분 뒤로는 보통 판과 같다(옛 첫 판 단축 없음).
-import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK } from './config.js';
+// v0.22(Core-A) 빛을 잇는 밤(설계 afterlight-v022-signature.md §3·§8.1): 막은 그 막 보스가 쓰러져야 넘어간다(시간으로는 안 넘어감).
+// 장면표 시각은 "명목 시각"이고 그 시각이 속한 막이 실제로 시작한 때로 옮겨 읽는다(beatAt). 적의 세기(나방 수·체력·속도 곡선)는
+// "밤 시계"(판 시간)로 읽는다: 막이 일찍 시작해도 뛰지 않고, 보스를 끌어도 멈추지 않는다. 막 보스(state.actBoss)·성난 보스·
+// 어둠 껍데기와 우리(captives.js)·빛 머금기(infusion.js)·첫 판 안내 6단계·처음 보는 것 한 줄.
+import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
 import { emit, makeVillager, showTip, eventActive, announce } from './run.js';
@@ -20,6 +24,8 @@ import { spawnMidboss, midbossAlive, fleeMidboss, midbossMothScale, midbossName 
 import { setupNightLanterns } from './pickups.js';
 import { deepScale, deepGnawerExtra } from './difficulty.js';
 import { blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
+import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellText, shellsSummary, captivesSummary } from './captives.js';
+import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 
 // v0.19 안내 문장(작가 afterlight-v019-new-copy.md §1·§2·§5). 경고 띠 문장은 UI가 사건으로 띄운다.
 const WAVE_TIPS = Object.freeze({ ring: '틈으로 빠져나가!', surge: '등대로 끌고 가!', stream: '옆으로 비켜!', mixed: '꼬리를 지켜!' });
@@ -31,18 +37,22 @@ const TUTORIAL_TO_LIGHTHOUSE = '등대까지 데려가!';
 const TUTORIAL_BANK_AGAIN = '등대에 맡겨야 터져!';
 const TUTORIAL_FIND_MORE = '줄이 길수록 크게 터져!';
 
+// [시각, 값] 표를 선형으로 읽는다(처음 앞·끝 뒤는 그 끝값)
+export function lerpTable(table, t) {
+  if (t <= table[0][0]) return table[0][1];
+  for (let i = 0; i < table.length - 1; i++) {
+    const [t0, v0] = table[i];
+    const [t1, v1] = table[i + 1];
+    if (t < t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+  }
+  return table[table.length - 1][1];
+}
+
 export function mothRate(state) {
   const TIMELINE = state.night.timeline;
-  const table = TIMELINE.mothRate;
-  let rate = table[table.length - 1][1];
-  for (let i = 0; i < table.length - 1; i++) {
-    const [t0, r0] = table[i];
-    const [t1, r1] = table[i + 1];
-    if (state.t >= t0 && state.t < t1) {
-      rate = r0 + ((r1 - r0) * (state.t - t0)) / (t1 - t0);
-      break;
-    }
-  }
+  // v0.22: 밤 시계(판 시간)로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 bossMothRate([보스가 나온 뒤 초, 값]). 표가 없는 밤(나루)은 옛 표 그대로.
+  const bossTable = state.boss && TIMELINE.bossMothRate;
+  let rate = bossTable ? lerpTable(bossTable, state.t - (state.stats.bossAt ?? state.t)) : lerpTable(TIMELINE.mothRate, state.t);
   if (state.firstNight) rate *= state.t < 60 ? TIMELINE.firstNightMothScale : TIMELINE.firstNightEase;
   else if (!state.options.firstVisit) rate *= TIMELINE.laterNightMoth; // 새 밤 첫 방문은 1.0배
   if (eventActive(state, 'fogBridge')) rate *= EVENTS.fogBridge.mothScale;
@@ -55,6 +65,7 @@ export function mothRate(state) {
   if (eventActive(state, 'market')) rate *= EVENTS.market.mothScale;
   if (state.experiment) rate *= EXPERIMENT.mothRateByExp[state.experiment] ?? EXPERIMENT.mothRateScale;
   if (state.difficulty === 'deep') rate *= deepScale(state, 'mothRate'); // v0.20 깊은 밤
+  if (state.actBoss && state.actBoss.enraged) rate *= ENRAGE.crowd; // v0.22 성난 보스: 둘레 적 ×1.3
   return rate;
 }
 
@@ -144,7 +155,9 @@ export function updateDirector(state, dt) {
   // v0.20 새벽이 막힌 동안(누리는 등대, 구조 목표 모자람): 주민 무리가 다시 나오고 나방이 계속 온다
   const waiting = Boolean(state.dawnBlocked);
   if (state.phase !== 'playing' && state.phase !== 'cards') return;
-  updateActs(state); // v0.21 막 전환(장면이 멈춘 테스트에서도 시각만 보고 바뀐다)
+  updateActs(state); // v0.21 막 전환 · v0.22 막 보스가 쓰러지면 다음 막, 성난 보스(판 중 사건은 밤 시계 그대로)
+  updateShells(state); // v0.22 어둠 껍데기 닫기·금·경직 면역, 쓰러진 주인의 남은 우리
+  updateInfusion(state, dt); // v0.22 빛 머금기 시간·처치 세기, 끝(infuseEnd)
   // v0.21 막 사이 숨 고르기: 쉼표 동안 새 적(나방·물결·장면·재덩이·꼬리물이)은 나오지 않는다. 중간 보스·보스는 예외(아래 updateBeats·보스).
   const resting = actBreakOn(state);
   if (state.experiment) experimentOpening(state);
@@ -236,7 +249,10 @@ export function updateDirector(state, dt) {
   }
   if (!state.boss && state.t >= bossArriveAt(state)) {
     if (state.night.boss === 'heron') spawnHeron(state);
-    else spawnBoss(state);
+    else {
+      spawnBoss(state);
+      armActBoss(state, state.boss); // v0.22 3막 보스: 껍데기 셋·우리 셋(누리는 옛 길 그대로)
+    }
   }
   // 보스가 오면(어떤 길로든) 남은 왕밤송이는 보상 없이 떠난다
   if (state.boss && midbossAlive(state)) fleeMidboss(state);
@@ -262,6 +278,8 @@ function setStep(state, step, hint = null, tone = null) {
 
 export function updateTutorial(state, dt) {
   const tutorial = state.tutorial;
+  updateFirstSeen(state); // v0.22 처음 보는 것 한 줄(판과 상관없이 프로필당 한 번)
+  if (state.firstNight) updateTeach(state); // v0.22 첫 판 안내 6단계(옛 단계가 끝난 뒤에도 이어진다)
   if (tutorial.done) return;
   const { player } = state;
   const elapsed = state.t - tutorial.stepAt;
@@ -282,7 +300,8 @@ export function updateTutorial(state, dt) {
     case 'moths': {
       const alive = state.enemies.some(enemy => enemy.scripted && !enemy.dead);
       if (!alive || timeout) {
-        setStep(state, 'bori');
+        // v0.22 안내 1단계(rescue): 보리 구하기
+        setStep(state, 'bori', teach(state, 'rescue'), 'info');
         say(state, 'bori', NAMED[0].lines[0], 2.6);
       }
       break;
@@ -306,7 +325,8 @@ export function updateTutorial(state, dt) {
     case 'second': {
       const joined = state.line.some(villager => villager.tutorialSecond);
       if (joined || timeout) {
-        setStep(state, 'toLighthouse', TUTORIAL_TO_LIGHTHOUSE, 'info');
+        // v0.22 안내 2단계(bank): 등대에 맡기기
+        setStep(state, 'toLighthouse', teach(state, 'bank') || TUTORIAL_TO_LIGHTHOUSE, 'info');
         flags.beam = true;
         for (let i = 0; i < ONBOARDING.chaseMoths; i++) {
           const angle = Math.PI / 2 + (i - 3.5) * 0.3;
@@ -386,6 +406,97 @@ export function updateFirstNightTips(state) {
 
 export const TUTORIAL_STEPS = STEPS;
 
+// ── v0.22 첫 판 안내 6단계(Core-A, 설계 §8.1) ──
+// rescue(움직이기·보리 구하기) → bank(등대에 맡기기) → infuse(3명 이상 맡겨 첫 머금기) → card(첫 카드 창) → captor(작은 포획자 껍데기)
+// → boss(왕밤송이 껍데기). 막히지 않는다(단계는 그 일이 일어날 때 한 줄을 띄울 뿐, 아무것도 안 해도 판은 흐른다).
+// 첫 판 0~60초 규칙 보호는 옛 단계(move~free)가 그대로 맡는다. 단계 글은 작가 GROWTH_COPY.v22.tutorial[단계](없으면 자리 표시 글).
+// state.tutorial.stage(마지막으로 띄운 단계) · state.tutorial.stages { 단계: 띄운 시각 } · 사건 tutorialStage { stage, index, text }
+export const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'captor', 'boss']);
+const TEACH_TEXT = Object.freeze({
+  rescue: '보리 할머니 곁을 지나가면 줄에 서.',
+  bank: TUTORIAL_TO_LIGHTHOUSE,
+  infuse: '무기가 빛을 머금었어!',
+  card: '아이콘을 누르면 설명이 나와.',
+  captor: '껍데기는 등대 곁에서 맡겨야 깨져. 데려와!',
+  boss: '보스를 등대로 데려와서 맡겨!',
+});
+
+// 단계 글을 한 번만 낸다(이미 띄웠으면 null)
+function teach(state, stage) {
+  if (!state.firstNight) return null;
+  const tutorial = state.tutorial;
+  const memo = tutorial.stages || (tutorial.stages = {});
+  if (memo[stage] !== undefined) return null;
+  memo[stage] = state.t;
+  tutorial.stage = stage;
+  const text = v22Text(state, 'tutorial', stage, TEACH_TEXT[stage]);
+  emit(state, 'tutorialStage', { stage, index: TEACH_STAGES.indexOf(stage) + 1, text });
+  return text;
+}
+
+// 옛 단계 밖에서 일어나는 단계(3~6): 일어난 순간 안내 줄에 띄운다
+function updateTeach(state) {
+  const director = state.director;
+  // 3 첫 머금기
+  if (state.infusion && !(state.tutorial.stages && state.tutorial.stages.infuse !== undefined)) {
+    const text = teach(state, 'infuse');
+    if (text) announce(state, null, text, 3, 'gold');
+  }
+  // 4 첫 카드 창(무기·장비 설명은 UI가 카드에 붙인다. 여기서는 아이콘 한 줄)
+  if (state.cards.offer && !(state.tutorial.stages && state.tutorial.stages.card !== undefined)) {
+    const text = teach(state, 'card');
+    if (text) announce(state, null, text, 3.4, 'info');
+  }
+  // 5·6 작은 포획자·왕밤송이가 처음 껍데기를 닫을 때(captives.shellCloseLine이 director.teach에 적는다)
+  const pending = director.teach;
+  if (pending) {
+    director.teach = null;
+    const text = teach(state, pending.stage);
+    if (text) announce(state, null, text, 3.6, 'danger');
+  }
+}
+
+// ── v0.22 처음 보는 것 한 줄(설계 §8.1): 등롱·봉인 상자·부엉이·시험 칸(성난 보스·금 간 껍데기는 그 사건에서) ──
+// 판과 상관없이 프로필당 한 번(showRuleTip 'seen-…', 본 것은 프로필 tipsSeen에 남는다). 등롱은 처음 켰을 때, 봉인 상자·부엉이는
+// 화면 안(피오 둘레 SEEN_R)에 처음 들어올 때, 시험 칸은 처음 생겼을 때. 첫 판 0~60초·다른 한 줄이 떠 있는 동안은 미룬다.
+const SEEN_R = 360;
+const SEEN_TEXT = Object.freeze({
+  lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!',
+  seal: '봉인 상자야. 등대에 맡기면 무기가 풀려.',
+  owl: '부엉이는 줄 끝 사람을 채 가.',
+  trial: '시험 칸 무기는 이번 판에만 써 봐.',
+});
+function seenTip(state, key, tone = 'info') {
+  return showRuleTip(state, `seen-${key}`, v22Text(state, 'firstSeen', key, SEEN_TEXT[key]), 2.6, null, tone);
+}
+
+function updateFirstSeen(state) {
+  if (state.phase !== 'playing' || (state.tip && state.t < state.tip.until)) return; // 다른 한 줄을 덮지 않는다
+  if (state.firstNight && (!state.tutorial.done || state.t < 60)) return; // 첫 판 안내 중·0~60초(규칙 5개 보호)에는 띄우지 않는다
+  const memo = state.director.seen || (state.director.seen = {});
+  if (state.t < (memo.nextAt || 0)) return;
+  memo.nextAt = state.t + 0.25;
+  const { player } = state;
+  const r2 = SEEN_R * SEEN_R;
+  const near = item => dist2(item.x, item.y, player.x, player.y) < r2;
+  if (!memo.trial && state.trial) {
+    memo.trial = true;
+    if (seenTip(state, 'trial', 'gold')) return;
+  }
+  if (!memo.lantern && state.lanterns && state.lanterns.some(lantern => lantern.lits > 0)) { // 처음 등롱을 켰을 때
+    memo.lantern = true;
+    if (seenTip(state, 'lantern')) return;
+  }
+  if (!memo.seal && state.lost.some(villager => villager.seal && near(villager))) {
+    memo.seal = true;
+    if (seenTip(state, 'seal', 'gold')) return;
+  }
+  if (!memo.owl && state.enemies.some(enemy => enemy.kind === 'owl' && !enemy.dead && near(enemy))) {
+    memo.owl = true;
+    seenTip(state, 'owl', 'danger');
+  }
+}
+
 // ───────── v0.19 1탄 장면표(NIGHT_BEATS) ─────────
 // 진행자를 멈춘 테스트(helpers clearWorld가 mothCarry를 −1e9로 둔다)에서는 새 장면의 적도 나오지 않는다.
 // 시각은 그대로 흘러 예고·시작 사건(물결)만 나간다. director.quiet(true/false)를 두면 그 값이 우선한다.
@@ -395,12 +506,74 @@ export function beatsQuiet(state) {
 }
 
 // 보스가 오는 시각: 진행표(과수원 9:00, 나루 5:00). v0.21: 첫 판 단축(4:30)은 없앴다.
+// v0.22: 과수원은 3막 시작 + 1:40(명목 540 − 440). 3막이 아직이면 "앞 막 보스가 지금 쓰러진다"고 본 예상 시각(늘 지금보다 뒤, 유한).
 export function bossArriveAt(state) {
-  return state.night.timeline.bossArrive;
+  return beatEta(state, state.night.timeline.bossArrive);
 }
 
 export function bossWarnAt(state) {
-  return state.night.timeline.bossWarning;
+  return beatEta(state, state.night.timeline.bossWarning);
+}
+
+// ── v0.22 막 시계(Core-A) ──
+// 장면표의 시각(NIGHT_BEATS·TIMELINE)은 명목 시각이다. 명목 T가 속한 막 n(ACTS[n].at ≤ T)이 실제로 시작한 때 s_n이면 T는 s_n + (T − at_n)에 온다.
+// director.actStarts[n] = 실제 시작 시각(1막 0). 막이 없는 밤(나루)은 T 그대로.
+function nominalAct(acts, T) {
+  let act = acts[0];
+  for (const item of acts) if (T >= item.at) act = item;
+  return act;
+}
+
+function actStartOf(state, n) {
+  const starts = state.director.actStarts;
+  const start = starts ? starts[n] : undefined;
+  if (start !== undefined && start !== null) return start;
+  // 막 번호만 바꾼 옛 테스트(state.act를 직접 둔 판): 그 막은 명목대로 시작한 것으로 본다
+  if ((state.act || 1) >= n) {
+    const act = state.night.acts.find(item => item.n === n);
+    return act ? act.at : 0;
+  }
+  return null;
+}
+
+// 명목 T가 실제로 오는 때. 그 막이 아직 시작하지 않았으면 Infinity(오지 않는다).
+export function beatAt(state, T) {
+  const acts = state.night.acts;
+  if (!acts) return T;
+  const act = nominalAct(acts, T);
+  if (act.n <= 1) return T;
+  const start = actStartOf(state, act.n);
+  return start === null ? Infinity : start + (T - act.at);
+}
+
+// 화면·예고용 예상 시각: 아직 시작하지 않은 막은 앞 막 보스가 지금 쓰러진다고 보고 잡는다(늘 지금보다 뒤이거나 같다, 유한).
+// 명목 길이가 0보다 긴 것(보스 예고·도착, 사건)만 이 값으로 "오는지"를 본다(beatAt과 달리 막 시작 순간의 것은 미리 올 수 있어서).
+export function beatEta(state, T) {
+  const acts = state.night.acts;
+  if (!acts) return T;
+  const target = nominalAct(acts, T);
+  let start = 0;
+  let at = acts[0].at;
+  for (const act of acts) {
+    if (act.n > target.n) break;
+    if (act.n <= 1) continue;
+    const real = actStartOf(state, act.n);
+    start = real !== null ? real : Math.max(state.t, start + (act.at - at));
+    at = act.at;
+  }
+  return start + (T - target.at);
+}
+
+// 지금의 명목 시각(장면표의 [시각, 수] 표·문턱을 읽을 때): 지금 막 안에서만 흐른다(다음 막의 것은 그 막이 시작해야 온다)
+export function nightNominal(state) {
+  const acts = state.night.acts;
+  if (!acts) return state.t;
+  const n = state.act || 1;
+  const act = acts.find(item => item.n === n) || acts[0];
+  const next = acts.find(item => item.n === n + 1);
+  const start = n <= 1 ? 0 : actStartOf(state, n) ?? act.at;
+  const nominal = act.at + (state.t - start);
+  return next ? Math.min(nominal, next.at - 0.001) : nominal;
 }
 
 // ── v0.21 막(Core-R) ── 밤 정의의 acts(과수원 ACTS)대로 at초에 n막. 막이 없는 밤(나루)은 판 내내 1막이다.
@@ -420,14 +593,86 @@ function updateActs(state) {
     emit(state, 'actBreakEnd', { act: state.actBreak.act, sub: copy ? copy.sub || null : null });
     state.actBreak = null;
   }
-  for (const act of acts) {
-    if (act.n <= (state.act || 1) || state.t < act.at) continue;
-    state.act = act.n;
-    state.actAt = act.at;
-    const copy = GROWTH_COPY.acts && GROWTH_COPY.acts[act.n];
-    emit(state, 'actChange', { act: act.n, name: copy ? copy.name : null, banner: copy ? copy.banner : null });
-    if (act.n >= 2) startActBreak(state, act);
+  // v0.22: 막은 그 막 보스(state.actBoss)가 쓰러져야(떠나도) 넘어간다. 시간으로는 넘어가지 않는다.
+  const director = state.director;
+  const ab = state.actBoss;
+  if (ab) {
+    const owner = director.actBossRef;
+    const gone = !owner || (owner.type === 'beetle' ? owner.state === 'dead' : owner.dead);
+    if (gone) {
+      if (director.bossKilledAt) director.bossKilledAt[ab.act] = Math.round(state.t * 10) / 10;
+      state.actBoss = null;
+      director.actBossRef = null;
+      const next = acts.find(item => item.n === ab.act + 1);
+      if (next) startAct(state, next);
+    } else if (!ab.enraged && state.t >= ab.enrageAt) {
+      enrageActBoss(state, ab, owner);
+    }
   }
+}
+
+// 다음 막을 연다(보스가 쓰러진 틱 다음): state.act·actAt, 사건 actChange, 그 막 장면 타이머, 숨 고르기·막 선물
+function startAct(state, act) {
+  const director = state.director;
+  state.act = act.n;
+  state.actAt = state.t;
+  if (director.actStarts) director.actStarts[act.n] = state.t;
+  const copy = GROWTH_COPY.acts && GROWTH_COPY.acts[act.n];
+  emit(state, 'actChange', { act: act.n, name: copy ? copy.name : null, banner: copy ? copy.banner : null });
+  rescheduleBeats(state, act.n);
+  if (act.n >= 2) startActBreak(state, act);
+}
+
+// 그 막에서 처음 나오는 장면(밤거미·도깨비불·부엉이·멧돼지 등)의 첫 시각을 실제 막 시작에 맞춘다
+const BEAT_FROM = Object.freeze([['nextGnawerAt', 'gnawers'], ['nextBurrAt', 'burrs'], ['nextAppleAt', 'apples'], ['nextOwlAt', 'owls'], ['nextSpiderAt', 'spiders'], ['nextWispAt', 'wisps'], ['nextBoarAt', 'boars']]);
+function rescheduleBeats(state, n) {
+  const beats = state.night.beats;
+  const beat = state.director.beat;
+  const acts = state.night.acts;
+  if (!beats || !beat || !acts) return;
+  for (const [key, id] of BEAT_FROM) {
+    const spec = beats[id];
+    if (!spec || spec.from === undefined || nominalAct(acts, spec.from).n !== n) continue;
+    beat[key] = beatAt(state, spec.from);
+  }
+}
+
+// ── v0.22 막 보스(Core-A, 설계 §3.1·§3.2·§3.3) ──
+// state.actBoss = { act, kind, id, spawnAt, enrageAt, enraged } | null. 주인 객체(중간 보스 적 또는 state.boss)는 director.actBossRef.
+// 나오면 껍데기 셋(75·50·25%)과 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
+export function armActBoss(state, owner) {
+  const acts = state.night.acts;
+  if (!acts || !owner) return;
+  const act = acts.find(item => item.n === (state.act || 1)) || acts[0];
+  const kind = owner.type === 'beetle' ? 'beetle' : owner.kind;
+  state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: state.t + (act.enrageAfter ?? Infinity), enraged: false };
+  state.director.actBossRef = owner;
+  armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
+  if (!beatsQuiet(state)) {
+    announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
+    cageCall(state, owner);
+  }
+}
+
+// 성난 보스: 걷기 ×ENRAGE.speed(중간 보스는 enemy.speed, 장수풍뎅이는 boss.js가 boss.enraged를 본다), 공격 간격 ×pace(각 패턴 파일),
+// 둘레 적(나방 생성) ×crowd(mothRate). 사건 bossEnrage { kind, id }. 처음 보는 것 한 줄(프로필당 한 번).
+function enrageActBoss(state, ab, owner) {
+  ab.enraged = true;
+  owner.enraged = true;
+  if (owner.type !== 'beetle' && owner.speed) owner.speed *= ENRAGE.speed;
+  emit(state, 'bossEnrage', { kind: ab.kind, id: ab.id });
+  // 처음 보는 것 한 줄(프로필당 한 번). 매번 알리는 경고 띠(작가 boss.enrage)는 UI가 사건으로 띄운다
+  showRuleTip(state, 'seen-enrage', v22Text(state, 'firstSeen', 'enrage', '오래 끌면 보스가 성나! 빨라지고 졸개도 늘어.'), 2.8, null, 'danger');
+}
+
+// 막 보스의 명목 등장 시각(진행 막대): 1막·2막은 장면표 중간 보스(그 막 보스 종류), 3막은 TIMELINE.bossArrive
+function actBossNominal(state, n) {
+  const act = state.night.acts && state.night.acts.find(item => item.n === n);
+  if (!act) return state.night.timeline.bossArrive;
+  if (act.boss === 'beetle') return state.night.timeline.bossArrive;
+  const beats = state.night.beats;
+  const mb = beats ? beatMidbosses(beats).find(item => item.kind === act.boss) : null;
+  return mb ? mb.at : state.night.timeline.bossArrive;
 }
 
 // ── v0.21 막 사이 숨 고르기(D5) ── 2막·3막 시작에 ACT_BREAK.dur초 쉼표.
@@ -440,7 +685,7 @@ function updateActs(state) {
 function startActBreak(state, act) {
   if (beatsQuiet(state)) return;
   const dur = ACT_BREAK.dur;
-  const until = act.at + dur;
+  const until = state.t + dur; // v0.22: 막은 보스가 쓰러진 때 시작한다(명목 at이 아니라 지금)
   state.actBreak = { act: act.n, until };
   const director = state.director;
   const beat = director.beat;
@@ -485,16 +730,25 @@ function setupBeats(state) {
   director.waves = beats
     ? beats.waves.map(wave => ({ ...wave }))
     : TIMELINE.waves.map(at => ({ at, kind: 'surge', mult: TIMELINE.waveMultiplier, dur: TIMELINE.waveDuration }));
+  // v0.22 막 시계: 막마다 실제 시작 시각(1막 0)과 막 보스가 쓰러진 시각(요약 acts), 껍데기 주인 목록(captives.js)
+  director.actStarts = [null, 0, null, null];
+  director.bossKilledAt = [null, null, null, null];
+  director.actBossRef = null;
+  director.shellOwners = [];
+  state.actBoss = null;
+  state.infusion = null;
+  state.act = 1; // (beatAt이 막 번호를 읽는다: 아래 첫 시각을 정하기 전에 1막으로)
+  // 첫 시각은 명목 시각을 실제로 옮긴 값(2막·3막 것은 그 막이 시작할 때 rescheduleBeats가 다시 정한다. 그 전에는 Infinity)
   director.beat = beats ? {
-    nextGnawerAt: beats.gnawers.from,
+    nextGnawerAt: beatAt(state, beats.gnawers.from),
     gnawerGroups: 0,
-    nextBurrAt: beats.burrs.from,
-    nextAppleAt: beats.apples.from,
-    nextOwlAt: beats.owls.from,
+    nextBurrAt: beatAt(state, beats.burrs.from),
+    nextAppleAt: beatAt(state, beats.apples.from),
+    nextOwlAt: beatAt(state, beats.owls.from),
     // v0.21 새 적(장면표에 없으면 오지 않는다: 나루)
-    nextSpiderAt: beats.spiders ? beats.spiders.from : Infinity,
-    nextWispAt: beats.wisps ? beats.wisps.from : Infinity,
-    nextBoarAt: beats.boars ? beats.boars.from : Infinity,
+    nextSpiderAt: beats.spiders ? beatAt(state, beats.spiders.from) : Infinity,
+    nextWispAt: beats.wisps ? beatAt(state, beats.wisps.from) : Infinity,
+    nextBoarAt: beats.boars ? beatAt(state, beats.boars.from) : Infinity,
     boarHerds: 0,
     elitesDone: 0,
     // 중간 보스 목록(과수원 midbosses 2번, 나루는 옛 midboss 1번)에서 예고·등장한 수
@@ -513,13 +767,18 @@ function setupBeats(state) {
   state.wave.mult = 1;
   state.wave.current = 0;
   Object.assign(state.stats, { midbossAt: null, midbossDefeatedAt: null, midbosses: [], elites: 0, stolen: 0, gnawersKilled: 0 });
+  // v0.22 요약 칸(판 시작부터 0)
+  state.stats.shells = { closed: 0, broken: 0, cracked: 0 };
+  state.stats.captives = { freed: 0, banked: 0, named: [] };
+  state.stats.infusion = { count: 0, time: 0, kills: 0, mark: 0 };
   // HUD 진행 막대 표식(물결·우두머리·중간 보스·보스). 판 중 사건 표식은 hud.event가 따로 준다.
-  const marks = director.waves.map((wave, i) => ({ kind: 'wave', at: wave.at, index: i + 1, wave: wave.kind }));
+  // v0.22: at은 명목 시각(nominal)을 지금 예상으로 옮긴 값이다(nightHud가 매번 beatEta로 다시 잰다)
+  const marks = director.waves.map((wave, i) => ({ kind: 'wave', at: wave.at, nominal: wave.at, index: i + 1, wave: wave.kind }));
   if (beats) {
-    for (const elite of beats.elites) marks.push({ kind: 'elite', at: elite.at });
-    for (const mb of beatMidbosses(beats)) marks.push({ kind: 'midboss', at: mb.at, midboss: mb.kind });
+    for (const elite of beats.elites) marks.push({ kind: 'elite', at: elite.at, nominal: elite.at, ...(elite.captor ? { captor: true } : null) });
+    for (const mb of beatMidbosses(beats)) marks.push({ kind: 'midboss', at: mb.at, nominal: mb.at, midboss: mb.kind });
   }
-  marks.push({ kind: 'boss', at: bossArriveAt(state) });
+  marks.push({ kind: 'boss', at: state.night.timeline.bossArrive, nominal: state.night.timeline.bossArrive });
   marks.sort((a, b) => a.at - b.at);
   director.marks = marks;
 }
@@ -531,14 +790,15 @@ function updateWaves(state) {
   const wave = waves[state.wave.index];
   if (!wave) return;
   const warningLead = state.night.beats ? state.night.beats.waveWarning : state.night.timeline.waveWarning;
-  if (state.wave.warningAt === null && state.t >= wave.at - warningLead) {
+  const at = beatAt(state, wave.at); // v0.22: 그 물결이 속한 막의 실제 시작에 맞춘 시각(막이 아직이면 Infinity)
+  if (state.wave.warningAt === null && state.t >= at - warningLead) {
     state.wave.warningAt = state.t;
     // 돌진 띠는 예고 때 방향을 정한다(화면 가장자리 화살표가 그쪽을 가리키게)
     if (wave.kind === 'stream') pickStreamDir(state, wave);
-    emit(state, 'waveWarning', { index: state.wave.index + 1, kind: wave.kind, at: wave.at, dirX: wave.dirX, dirY: wave.dirY });
+    emit(state, 'waveWarning', { index: state.wave.index + 1, kind: wave.kind, at, dirX: wave.dirX, dirY: wave.dirY });
   }
-  if (state.t >= wave.at) {
-    state.wave.activeUntil = wave.at + wave.dur;
+  if (state.t >= at) {
+    state.wave.activeUntil = at + wave.dur;
     state.wave.mult = wave.mult || 1;
     state.wave.kind = wave.kind;
     state.wave.index += 1;
@@ -718,6 +978,8 @@ function updateBeats(state) {
     return;
   }
   const quiet = beatsQuiet(state);
+  // v0.22: [시각, 수] 표와 문턱(포위·부엉이 둘)은 지금 막 안의 명목 시각으로 읽는다(다음 막 것은 그 막이 시작해야 온다)
+  const nt = nightNominal(state);
   // 빛갉이 무리(맵 가장자리 → 등대). 보스 예고 조금 전부터는 새 무리가 없다. v0.21: 첫 판도 보통 무리(옛 첫 판 2마리 상한 없음).
   if (t >= beat.nextGnawerAt && t < bossWarnAt(state) - beats.gnawers.stopBeforeBoss) {
     const spec = beats.gnawers;
@@ -725,7 +987,7 @@ function updateBeats(state) {
     if (!quiet) {
       const count = spec.counts[Math.min(beat.gnawerGroups, spec.counts.length - 1)] + deepGnawerExtra(state); // 깊은 밤 +1
       // v0.21 3막 빛갉이 포위: 한 무리를 맞은편 두 가장자리로 나눠 보낸다(한쪽만 막아서는 못 지킨다)
-      if (spec.siegeFrom !== undefined && t >= spec.siegeFrom && count >= 2 && !state.terrain) spawnGnawerSiege(state, count);
+      if (spec.siegeFrom !== undefined && nt >= spec.siegeFrom && count >= 2 && !state.terrain) spawnGnawerSiege(state, count);
       else spawnGnawerGroup(state, count, beat.gnawerGroups === 0);
       beat.gnawerGroups += 1;
     }
@@ -733,7 +995,7 @@ function updateBeats(state) {
   // 밤송이(동시 상한 1 → 2)
   if (t >= beat.nextBurrAt) {
     beat.nextBurrAt = t + beats.burrs.every;
-    if (!quiet && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, t)) spawnAround(state, 'burr', 420, 480);
+    if (!quiet && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
   }
   // 썩은 사과
   if (t >= beat.nextAppleAt) {
@@ -744,18 +1006,18 @@ function updateBeats(state) {
   if (t >= beat.nextOwlAt) {
     beat.nextOwlAt = t + beats.owls.every;
     if (!quiet) {
-      const n = t >= beats.owls.pairFrom ? 2 : 1;
+      const n = nt >= beats.owls.pairFrom ? 2 : 1;
       for (let i = 0; i < n; i++) spawnAround(state, 'owl', 460, 540);
     }
   }
   // v0.21 밤거미(2막~)·도깨비불(5:10~): 살아 있는 수가 상한([시각, 수] 표)보다 적으면 한 마리(화면 밖 고리에서)
   if (beats.spiders && t >= beat.nextSpiderAt) {
     beat.nextSpiderAt = t + beats.spiders.every;
-    if (!quiet && aliveCount(state, 'spider') < stepTable(beats.spiders.maxAlive, t)) spawnAround(state, 'spider', 440, 520);
+    if (!quiet && aliveCount(state, 'spider') < stepTable(beats.spiders.maxAlive, nt)) spawnAround(state, 'spider', 440, 520);
   }
   if (beats.wisps && t >= beat.nextWispAt) {
     beat.nextWispAt = t + beats.wisps.every;
-    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, t)) spawnAround(state, 'wisp', 420, 500);
+    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) spawnAround(state, 'wisp', 420, 500);
   }
   // v0.21 멧돼지 떼(3막~): 한 가장자리에서 3~5마리
   if (beats.boars && t >= beat.nextBoarAt) {
@@ -768,11 +1030,14 @@ function updateBeats(state) {
   }
   // 우두머리(v0.21: 3번, 첫 판도 같다)
   const elite = beats.elites[beat.elitesDone];
-  if (elite && t >= elite.at) {
+  if (elite && t >= beatAt(state, elite.at)) {
     beat.elitesDone += 1;
     if (!quiet) {
       const kind = elite.kinds[Math.abs(Math.floor(state.seed) || 0) % elite.kinds.length];
-      if (spawnElite(state, kind) && ELITE_TIPS[kind]) showRuleTip(state, `elite-${kind}`, ELITE_TIPS[kind], 2.4, null, 'danger');
+      const enemy = spawnElite(state, kind);
+      // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번. 경고 한 줄은 captives.armCaptor
+      if (enemy && elite.captor && state.night.acts) armCaptor(state, enemy);
+      else if (enemy && ELITE_TIPS[kind]) showRuleTip(state, `elite-${kind}`, ELITE_TIPS[kind], 2.4, null, 'danger');
     }
   }
   if (state.phase === 'playing') gnawAlarm(state);
@@ -783,17 +1048,19 @@ function updateBeats(state) {
 // (옛 테스트가 midbossWarned·midbossSpawned를 true로 두면 남은 예고·등장을 모두 건너뛴다). 막 사이 쉼표에도 그대로 온다.
 function updateMidbossBeats(state, beats, beat, t, quiet) {
   const list = beatMidbosses(beats);
+  // v0.22: 시각은 그 중간 보스가 속한 막의 실제 시작에 맞춘다(왕거미 = 2막 시작 + 3:00). 나오면 막 보스로 무장한다(과수원).
   const warnNext = list[beat.midbossWarnIndex];
-  if (!beat.midbossWarned && warnNext && t >= warnNext.warning) {
+  if (!beat.midbossWarned && warnNext && t >= beatAt(state, warnNext.warning)) {
     beat.midbossWarnIndex += 1;
-    if (!quiet) emit(state, 'midbossWarning', { name: midbossName(warnNext.kind), at: warnNext.at, kind: warnNext.kind });
+    if (!quiet) emit(state, 'midbossWarning', { name: midbossName(warnNext.kind), at: beatAt(state, warnNext.at), kind: warnNext.kind });
   }
   const spawnNext = list[beat.midbossSpawnIndex];
-  if (!beat.midbossSpawned && spawnNext && t >= spawnNext.at) {
+  if (!beat.midbossSpawned && spawnNext && t >= beatAt(state, spawnNext.at)) {
     beat.midbossSpawnIndex += 1;
     if (!quiet) {
       if (midbossAlive(state)) fleeMidboss(state);
-      spawnMidboss(state, spawnNext.kind);
+      const enemy = spawnMidboss(state, spawnNext.kind);
+      armActBoss(state, enemy);
     }
   }
 }
@@ -924,7 +1191,38 @@ export function nightHud(state) {
   const act = { n, name: actName(n), t: Math.max(0, state.t - (state.actAt || 0)) };
   // v0.21 막 사이 쉼표: 남은 초(쉼표가 아니면 null)
   const actBreak = actBreakOn(state) ? Math.max(0, state.actBreak.until - state.t) : null;
-  return { midboss, elites, wave: waveHud(state), threats: { gnawers, owls }, bossDue: bossArriveAt(state), marks: state.director.marks || [], act, actBreak };
+  // v0.22 표식 시각은 명목을 지금 예상으로 옮긴 값(막이 늦어지면 뒤로 밀린다)
+  const marks = (state.director.marks || []).map(mark => (mark.nominal === undefined ? mark : { ...mark, at: Math.round(beatEta(state, mark.nominal) * 10) / 10 }));
+  return { midboss, elites, wave: waveHud(state), threats: { gnawers, owls }, bossDue: bossArriveAt(state), marks, act, actBreak,
+    actBoss: actBossHud(state), night: { id: state.night.id, name: state.night.name, ...nightBarHud(state) }, infusion: infusionHud(state) }; // v0.22 PM: 옛 hud.night {id, name}을 덮지 않게 막 막대 칸을 더한다(UI 2차가 찾음)
+}
+
+// v0.22 hud.actBoss = { kind, hp, maxHp, shell: 'none'|'on'|'cracked', cagesLeft, enraged } | null
+function actBossHud(state) {
+  const ab = state.actBoss;
+  const owner = ab ? state.director.actBossRef : null;
+  if (!ab || !owner) return null;
+  return { kind: ab.kind, hp: Math.max(0, Math.round(owner.hp)), maxHp: Math.round(owner.maxHp), shell: shellState(owner), cagesLeft: cagesLeft(owner), enraged: Boolean(ab.enraged) };
+}
+
+// v0.22 hud.night = { act, acts, actProgress(0~1, 그 막 보스가 나오기까지), bossAlive }. 보스가 나오면 1에서 쓰러질 때까지 기다린다.
+function nightBarHud(state) {
+  const acts = state.night.acts;
+  const boss = state.boss;
+  if (!acts) {
+    const due = bossArriveAt(state);
+    return { act: 1, acts: 1, actProgress: boss ? 1 : clamp(state.t / due, 0, 1), bossAlive: Boolean(boss && boss.state !== 'dead') };
+  }
+  const n = state.act || 1;
+  if (state.actBoss) return { act: n, acts: acts.length, actProgress: 1, bossAlive: true };
+  // 이 막 보스가 이미 쓰러졌다(3막 장수풍뎅이 뒤 새벽 기다림)
+  if (state.director.bossKilledAt && state.director.bossKilledAt[n] !== null && state.director.bossKilledAt[n] !== undefined) {
+    return { act: n, acts: acts.length, actProgress: 1, bossAlive: false };
+  }
+  const start = n <= 1 ? 0 : actStartOf(state, n) ?? state.actAt ?? 0;
+  const due = beatAt(state, actBossNominal(state, n));
+  const span = Math.max(1, due - start);
+  return { act: n, acts: acts.length, actProgress: Number.isFinite(due) ? clamp((state.t - start) / span, 0, 1) : 0, bossAlive: false };
 }
 
 // 지금 물결: 예고 중이면 그 물결, 진행 중이면 그 물결, 아니면 다음 물결(warning·active 둘 다 false). index는 1부터.
@@ -957,5 +1255,27 @@ export function nightSummary(state) {
     // v0.21: 도달한 막(결과 화면이 "얼마나 갔나"를 먼저 보인다)과 중간 보스 기록 [{ id, kind, at, defeatedAt }]
     act: state.act || 1,
     midbosses: (s.midbosses || []).map(item => ({ ...item })),
+    // v0.22 빛을 잇는 밤: 머금기 { count, time, kills } · 껍데기 { closed, broken, cracked } · 붙잡힌 사람 { freed, banked, named }
+    // · 막 { at: [null, 0, t2, t3](막 시작), bossKilledAt: [t1, t2, t3](막 보스가 쓰러진 때) }. 막이 없는 밤(나루)은 1막 하나.
+    infusion: infusionSummary(state),
+    shells: shellsSummary(state),
+    captives: captivesSummary(state),
+    acts: actsSummary(state),
   };
+}
+
+function actsSummary(state) {
+  const director = state.director;
+  const r1 = value => (value === null || value === undefined ? null : Math.round(value * 10) / 10);
+  if (!state.night.acts || !director.actStarts) {
+    return { at: [null, 0], bossKilledAt: [r1(state.stats.bossDefeatedAt ?? null)] };
+  }
+  const n = state.night.acts.length;
+  const at = [null];
+  const killed = [];
+  for (let i = 1; i <= n; i++) {
+    at.push(r1(director.actStarts[i]));
+    killed.push(r1(director.bossKilledAt[i]));
+  }
+  return { at, bossKilledAt: killed };
 }
