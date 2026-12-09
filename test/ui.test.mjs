@@ -367,6 +367,31 @@ test('localStorage 접근이 막혀도(접근 시 예외) 시작하고 끝까지
   }
 });
 
+test('첫 판 안내 다시 하기(v0.22 PM): 튜토리얼을 마친 저장에서 설명서 → 다시 하기 → 피오 첫 판(사건 없음 · 첫 판 안내), 저장의 튜토리얼 끝 표시와 판 수는 그대로', async () => {
+  const env = await open();
+  const { page } = env;
+  try {
+    await withProfile(page, { ...OWNER, char: 'daol' });
+    await page.click('#manual-btn');
+    await page.click('#manual-replay');
+    await page.waitForFunction(() => window.__afterlight.state && window.__afterlight.state.phase !== 'ended');
+    const got = await page.evaluate(() => {
+      const s = window.__afterlight.state;
+      return { firstNight: s.firstNight, night: s.night.id, event: s.options.event, experiment: s.experiment, done: window.__afterlight.profile.tutorialDone, runs: window.__afterlight.profile.runs, codexHidden: document.querySelector('#codex')?.hidden ?? true };
+    });
+    assert.equal(got.firstNight, true);
+    assert.equal(got.night, 'orchard');
+    assert.equal(got.event, null);
+    assert.equal(got.experiment, null, '피오 판(다올을 골라 두었어도)');
+    assert.equal(got.done, true);
+    assert.equal(got.runs, 2);
+    assert.equal(got.codexHidden, true, '설명서는 닫혔다');
+    assert.deepEqual(env.errors, []);
+  } finally {
+    await env.close();
+  }
+});
+
 test('localStorage에 깨진 JSON이 있어도 기본 프로필로 시작한다', async () => {
   const env = await open({}, {
     initScript: () => { try { localStorage.setItem('afterlight-lantern-v1', '{"version":1,"runs":'); } catch {} },
@@ -1030,6 +1055,7 @@ async function openHarness(options = {}) {
         onForge: (char, id) => growthCommit('forge', [char, id], forgeWeapon(window.current, char, id)),
         onSeen: key => window.calls.push(['seen', key]),
         onVillage: open => window.calls.push(['village', open]),
+        onReplayTutorial: () => window.calls.push(['replayTutorial']),
         getLog: () => '{"harness":true}',
         onResume: () => window.calls.push(['resume']), onRestart() {},
       });
@@ -3478,6 +3504,42 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(() => window.ui.panelOpen()), null);
       assert.ok(await visible(page, '.pause-sheet'), 'Esc는 설명서만 닫는다');
+      assert.deepEqual(env.errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}
+
+for (const [width, height] of [[320, 568], [412, 915]]) {
+  test(`${width}×${height} 하네스 첫 판 안내 다시 하기(v0.22 PM): 튜토리얼을 마친 시작 화면의 설명서에만 단추, 쪽을 넘겨도 남고, 누르면 설명서가 닫히고 onReplayTutorial · 첫 실행과 멈춤에는 없음`, async () => {
+    const env = await openHarness({ width, height });
+    const { page } = env;
+    try {
+      // 첫 실행(튜토리얼 전): 설명서에 다시 하기 없음
+      await page.evaluate(() => { const p = window.makeProfile([]); p.runs = 0; p.tutorialDone = false; window.ui.showTitle(p); });
+      await page.click('#manual-btn');
+      assert.equal(await page.locator('#manual-replay').count(), 0, '첫 실행은 다시 하기 없음');
+      await page.click('#codex-close');
+      // 튜토리얼을 마친 프로필: 단추와 한 줄 설명, 화면 안 · 44px · 가로 넘침 없음
+      await page.evaluate(() => { const p = window.makeProfile([]); p.runs = 3; p.tutorialDone = true; window.ui.showTitle(p); });
+      await page.click('#manual-btn');
+      assert.equal(await page.textContent('#manual-replay'), '첫 판 안내 다시 하기');
+      assert.match(await page.textContent('.mn-replay-note'), /피오로 첫 판을 처음부터 다시 해\. 키운 힘과 엽전은 그대로야\./);
+      const list = await rects(page, ['.codex-card', '#manual-replay', '#manual-next', '#codex-close']);
+      for (const r of list) assert.ok(!r.missing && r.y >= -0.5 && r.bottom <= height + 0.5 && r.x >= -0.5 && r.right <= width + 0.5, `${r.sel} 화면 안 ${JSON.stringify(r)}`);
+      for (const r of list.slice(1)) assert.ok(r.h >= 44, `${r.sel} 높이 ${r.h}`);
+      assert.deepEqual(await overflowX(page), [], '가로 넘침');
+      await page.click('#manual-next');
+      assert.equal(await page.locator('#manual-replay').count(), 1, '쪽을 넘겨도 남는다');
+      await page.click('#manual-replay');
+      assert.equal(await page.evaluate(() => window.ui.panelOpen()), null, '누르면 설명서가 닫힌다');
+      assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c[0] === 'replayTutorial')), [['replayTutorial']]);
+      // 멈춤의 설명서에는 없다(판 도중에 첫 판을 다시 열지 않는다)
+      await page.evaluate(() => { window.ui.showHud(true); window.ui.updateHud(window.snap()); window.ui.showPause({ music: true, sfx: true, shake: true, vibrate: true }); });
+      await page.click('#pause-manual');
+      assert.equal(await page.evaluate(() => window.ui.panelOpen()), 'manual');
+      assert.equal(await page.locator('#manual-replay').count(), 0, '멈춤 설명서에는 없음');
       assert.deepEqual(env.errors, []);
     } finally {
       await env.close();

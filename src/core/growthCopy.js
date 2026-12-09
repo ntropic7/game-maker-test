@@ -372,7 +372,7 @@ export const GROWTH_COPY = Object.freeze({
       Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
       Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
     ]),
-    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}' }),
+    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 안내 다시 하기', replayNote: '피오로 첫 판을 처음부터 다시 해. 키운 힘과 엽전은 그대로야.' }),
     // 아이콘을 누르면 나오는 설명 카드(§8.2). level·next는 가방과 같은 이름표("지금", "다음"), star = 강화 별 줄 이름표
     icons: Object.freeze({ tapHint: '아이콘을 누르면 설명이 나와.', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' }),
     // 마을 첫 안내(§8.4): 그 건물지기 목소리(훈련장 랑 "~자!", 대장간 모루 "~네")

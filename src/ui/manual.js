@@ -18,8 +18,9 @@ export function uiManualPages() {
   return uiV22Manual();
 }
 
-// 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음
-export function uiManualView(page = 0) {
+// 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음.
+// opts.replay: 시작 화면에서 연 설명서(튜토리얼을 마친 프로필)에만 "첫 판 안내 다시 하기"(오너가 새 첫 판 안내를 다시 볼 길, v0.22 PM)
+export function uiManualView(page = 0, opts = {}) {
   const pages = uiManualPages();
   const n = pages.length;
   const at = Math.max(0, Math.min(n - 1, Math.round(Number(page) || 0)));
@@ -37,6 +38,10 @@ export function uiManualView(page = 0) {
         <span class="mn-dots" aria-hidden="true">${dots}</span>
         <span class="mn-count" id="manual-count">${uiEsc(uiV22Text('manualUi.page', { n: at + 1, total: n }))}</span>
         <button class="ghost mn-next" id="manual-next" type="button"${at === n - 1 ? ' disabled' : ''}>${uiEsc(uiV22Text('manualUi.next'))}<i aria-hidden="true">${icon('arrow')}</i></button>
-      </nav>
+      </nav>${opts && opts.replay ? `
+      <div class="mn-replay">
+        <button class="ghost mn-replay-btn" id="manual-replay" type="button">${uiEsc(uiV22Text('manualUi.replay'))}</button>
+        <p class="mn-replay-note">${uiEsc(uiV22Text('manualUi.replayNote'))}</p>
+      </div>` : ''}
     </div>`;
 }

@@ -74,6 +74,9 @@ const ui = createUI(root, {
   // 얼굴 카드·밤 타일·다시 출동·출동 버튼이 부른다. night를 생략하면 추천 밤, path는 행동 기록용(card|tile|retry|title).
   // v0.20 opts.difficulty: 'deep'(깊은 밤, 열린 밤만)
   onStart: (night, path, experiment, opts = {}) => startRun({ night: night || undefined, startPath: path || (scene === 'result' ? 'retry' : 'title'), experiment: experiment || undefined, difficulty: opts.difficulty || undefined }),
+  // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
+  // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
+  onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
   // v0.20 시작 선물 고르기(캐릭터마다, 해금된 장비 id 또는 null)
   onStartGift: (char, id) => {
     if (!profile.startGift || !(char in profile.startGift)) return;

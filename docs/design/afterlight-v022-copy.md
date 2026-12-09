@@ -146,6 +146,8 @@
 
 단추는 `manualUi.button` "설명서", 쪽 넘김은 이전 / 다음 / 닫기, 쪽 번호는 `{n}/{total}`이다.
 
+시작 화면에서 연 설명서(튜토리얼을 마친 저장)에는 아래에 `manualUi.replay` "첫 판 안내 다시 하기"와 `manualUi.replayNote` "피오로 첫 판을 처음부터 다시 해. 키운 힘과 엽전은 그대로야."가 붙는다(v0.22 PM: 오너가 새 첫 판 안내를 다시 볼 길). 멈춤에서 연 설명서에는 없다.
+
 1. **구하고 맡기기**
    - 길 잃은 주민에게 닿으면 줄에 서서 따라와.
    - 등대 원에 들어가면 줄이 맡겨지고 둘레가 펑 터져.
@@ -228,7 +230,7 @@
 | infusion | `onGold`, `label`, `aria`, `by[char]` | 금빛 머금기, 막대 이름표, 읽기 도우미, 첫 말풍선 |
 | trial | `tag` | 시험 칸 꼬리표 |
 | forge | `perStar`, `confirm`, `done`, `maxLine`, `role` | 별 효과, 첫 탭 확인, 모루 두 줄, 탭 아래 줄 |
-| manualUi | `button`, `prev`, `next`, `close`, `page` | 설명서 단추와 쪽 넘김 |
+| manualUi | `button`, `prev`, `next`, `close`, `page`, `replay`, `replayNote` | 설명서 단추와 쪽 넘김, 첫 판 안내 다시 하기 |
 | icons | `close` | 설명 카드 닫기 |
 | records | `button`, `open`, `recent` | 시작 화면 단추, 줄 읽기 도우미, 목록 머리 |
 | boss | `enrage`, `gate` | 성난 보스 경고, 보스 칸에서 기다릴 때 |

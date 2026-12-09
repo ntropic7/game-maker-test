@@ -2114,6 +2114,9 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .mn-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
 .mn-dot.on { background: var(--gold); box-shadow: 0 0 6px rgba(255, 210, 122, 0.7); }
 .mn-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mn-replay { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.mn-replay-btn { min-height: 46px; padding: 0 14px; }
+.mn-replay-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--soft); text-align: center; word-break: keep-all; }
 
 /* 아이콘 설명 카드(판 몸통) */
 .item-info { display: grid; gap: 9px; }

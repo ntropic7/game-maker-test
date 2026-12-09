@@ -376,7 +376,7 @@ const GROWTH_COPY = Object.freeze({
       Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
       Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
     ]),
-    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}' }),
+    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 안내 다시 하기', replayNote: '피오로 첫 판을 처음부터 다시 해. 키운 힘과 엽전은 그대로야.' }),
     // 아이콘을 누르면 나오는 설명 카드(§8.2). level·next는 가방과 같은 이름표("지금", "다음"), star = 강화 별 줄 이름표
     icons: Object.freeze({ tapHint: '아이콘을 누르면 설명이 나와.', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' }),
     // 마을 첫 안내(§8.4): 그 건물지기 목소리(훈련장 랑 "~자!", 대장간 모루 "~네")
@@ -48507,7 +48507,7 @@ const UI_V22_FALLBACK = Object.freeze({
     Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
     Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
   ]),
-  manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}' }),
+  manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 안내 다시 하기', replayNote: '피오로 첫 판을 처음부터 다시 해. 키운 힘과 엽전은 그대로야.' }),
   // 첫 판 첫 카드 창 부제(§8.1 넷째 단계: 무기와 장비의 차이 + 아이콘을 누르면 설명)
   tutorial: Object.freeze({ card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.' }),
   // 아이콘을 누르면 나오는 설명 카드(§8.2). close = 판 위 아이콘으로 연 카드의 닫기(판으로 돌아간다)
@@ -50700,8 +50700,9 @@ function uiManualPages() {
   return uiV22Manual();
 }
 
-// 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음
-function uiManualView(page = 0) {
+// 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음.
+// opts.replay: 시작 화면에서 연 설명서(튜토리얼을 마친 프로필)에만 "첫 판 안내 다시 하기"(오너가 새 첫 판 안내를 다시 볼 길, v0.22 PM)
+function uiManualView(page = 0, opts = {}) {
   const pages = uiManualPages();
   const n = pages.length;
   const at = Math.max(0, Math.min(n - 1, Math.round(Number(page) || 0)));
@@ -50719,7 +50720,11 @@ function uiManualView(page = 0) {
         <span class="mn-dots" aria-hidden="true">${dots}</span>
         <span class="mn-count" id="manual-count">${uiEsc(uiV22Text('manualUi.page', { n: at + 1, total: n }))}</span>
         <button class="ghost mn-next" id="manual-next" type="button"${at === n - 1 ? ' disabled' : ''}>${uiEsc(uiV22Text('manualUi.next'))}<i aria-hidden="true">${icon('arrow')}</i></button>
-      </nav>
+      </nav>${opts && opts.replay ? `
+      <div class="mn-replay">
+        <button class="ghost mn-replay-btn" id="manual-replay" type="button">${uiEsc(uiV22Text('manualUi.replay'))}</button>
+        <p class="mn-replay-note">${uiEsc(uiV22Text('manualUi.replayNote'))}</p>
+      </div>` : ''}
     </div>`;
 }
 
@@ -52362,7 +52367,7 @@ function createUI(root, handlers) {
     </section>`;
 
     // v0.22 설명서(§8.3) · 판 기록(§9)
-    $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget));
+    $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget, 0, { replay: Boolean(profile.tutorialDone) }));
     $('#records-btn')?.addEventListener('click', event => openRecords(event.currentTarget, profile, 'title'));
 
     const say = $('#village-say');
@@ -52648,13 +52653,14 @@ function createUI(root, handlers) {
   }
 
   // ── v0.22 설명서 5쪽(§8.3): 시작 화면 · 멈춤의 "설명서". 이전 · 다음(← → 키도) ──
-  function openManual(origin, page = 0) {
-    openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page), origin });
+  // opts.replay(시작 화면, 튜토리얼을 마친 프로필): "첫 판 안내 다시 하기" → handlers.onReplayTutorial(피오 첫 판을 다시 연다)
+  function openManual(origin, page = 0, opts = {}) {
+    openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page, opts), origin });
     codex.querySelector('#codex-close').textContent = uiV22Text('manualUi.close');
     const body = codex.querySelector('#codex-body');
     const flip = (step, focusId) => {
       const now = Number(body.querySelector('#manual')?.dataset.page) || 0;
-      body.innerHTML = uiManualView(now + step);
+      body.innerHTML = uiManualView(now + step, opts);
       const keep = body.querySelector(`#${focusId}`);
       uiFocus(keep && !keep.disabled ? keep : body.querySelector('#manual-next:not([disabled])') || body.querySelector('#manual-prev') || codex.querySelector('#codex-close'));
     };
@@ -52663,6 +52669,10 @@ function createUI(root, handlers) {
       if (!button) return;
       if (button.id === 'manual-next') flip(1, 'manual-next');
       else if (button.id === 'manual-prev') flip(-1, 'manual-prev');
+      else if (button.id === 'manual-replay' && opts.replay) {
+        closeCodex();
+        handlers.onReplayTutorial?.();
+      }
     });
     body.addEventListener('keydown', event => {
       if (event.code === 'ArrowRight') flip(1, 'manual-next');
@@ -53043,6 +53053,9 @@ const ui = createUI(root, {
   // 얼굴 카드·밤 타일·다시 출동·출동 버튼이 부른다. night를 생략하면 추천 밤, path는 행동 기록용(card|tile|retry|title).
   // v0.20 opts.difficulty: 'deep'(깊은 밤, 열린 밤만)
   onStart: (night, path, experiment, opts = {}) => startRun({ night: night || undefined, startPath: path || (scene === 'result' ? 'retry' : 'title'), experiment: experiment || undefined, difficulty: opts.difficulty || undefined }),
+  // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
+  // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
+  onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
   // v0.20 시작 선물 고르기(캐릭터마다, 해금된 장비 id 또는 null)
   onStartGift: (char, id) => {
     if (!profile.startGift || !(char in profile.startGift)) return;

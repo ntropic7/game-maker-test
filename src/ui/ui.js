@@ -1531,7 +1531,7 @@ export function createUI(root, handlers) {
     </section>`;
 
     // v0.22 설명서(§8.3) · 판 기록(§9)
-    $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget));
+    $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget, 0, { replay: Boolean(profile.tutorialDone) }));
     $('#records-btn')?.addEventListener('click', event => openRecords(event.currentTarget, profile, 'title'));
 
     const say = $('#village-say');
@@ -1817,13 +1817,14 @@ export function createUI(root, handlers) {
   }
 
   // ── v0.22 설명서 5쪽(§8.3): 시작 화면 · 멈춤의 "설명서". 이전 · 다음(← → 키도) ──
-  function openManual(origin, page = 0) {
-    openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page), origin });
+  // opts.replay(시작 화면, 튜토리얼을 마친 프로필): "첫 판 안내 다시 하기" → handlers.onReplayTutorial(피오 첫 판을 다시 연다)
+  function openManual(origin, page = 0, opts = {}) {
+    openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page, opts), origin });
     codex.querySelector('#codex-close').textContent = uiV22Text('manualUi.close');
     const body = codex.querySelector('#codex-body');
     const flip = (step, focusId) => {
       const now = Number(body.querySelector('#manual')?.dataset.page) || 0;
-      body.innerHTML = uiManualView(now + step);
+      body.innerHTML = uiManualView(now + step, opts);
       const keep = body.querySelector(`#${focusId}`);
       uiFocus(keep && !keep.disabled ? keep : body.querySelector('#manual-next:not([disabled])') || body.querySelector('#manual-prev') || codex.querySelector('#codex-close'));
     };
@@ -1832,6 +1833,10 @@ export function createUI(root, handlers) {
       if (!button) return;
       if (button.id === 'manual-next') flip(1, 'manual-next');
       else if (button.id === 'manual-prev') flip(-1, 'manual-prev');
+      else if (button.id === 'manual-replay' && opts.replay) {
+        closeCodex();
+        handlers.onReplayTutorial?.();
+      }
     });
     body.addEventListener('keydown', event => {
       if (event.code === 'ArrowRight') flip(1, 'manual-next');
