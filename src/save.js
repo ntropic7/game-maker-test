@@ -4,8 +4,10 @@ import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
 import { ITEMS, EVOLUTIONS, ITEM_BY_ID } from './core/items.js';
 import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
 import { WEAPON_SEALS } from './core/config.js';
+import { GAME_VERSION } from './core/config.js';
 import { GROWTH_COPY } from './core/growthCopy.js';
 import { shardsFor, metaTrainLevels } from './core/meta.js';
+import { metaForgeStars } from './core/meta.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
@@ -65,9 +67,10 @@ export function defaultProfile() {
 
 // ── v0.21 판 밖 성장 저장(Core-M, 설계 §2.7: 가산 필드 profile.meta) ──
 // meta = { shards(엽전), earnedTotal, spentTotal, people(마을 식구), train: { 공통 heart … revive + 특기 pioRate … dodamExtra }, weapons: { pio: { found, open }, daol, dodam },
-//          buildings: { training, forge, tower }, seen: {} }
+//          buildings: { training, forge, tower }, seen: {}, forge: { pio: { [무기 id]: ★ }, daol, dodam }(v0.22 대장간 강화) }
 // - 옛 저장(v0.20까지, meta 없음)은 엽전 0·훈련 0·봉인 무기 잠김으로 시작한다(새 체계를 처음부터 겪게). 마을 식구만 totalRescued로 잇는다.
 // - weapons: found = 봉인 상자를 등대에 맡긴(찾은) 무기, open = 대장간에서 푼 무기(푼 무기는 찾은 무기다). 봉인 표(WEAPON_SEALS) 순서로 둔다.
+// - forge(v0.22 §6): 캐릭터마다 벼린 무기의 ★(1~META.forge.max). 처음 무기·봉인 표 무기만 남기고 0은 뺀다(옛 저장은 빈 칸 = 모두 0).
 // - buildings: 훈련장 = 한 판 뒤, 망루 = 새벽을 한 번 맞은 뒤(저장 플래그가 없어도 기록이 조건을 채웠으면 열린 것으로 본다: 옛 저장도
 //   판을 했으면 훈련장, 새벽을 봤으면 망루가 열려 있다). 대장간 = 판 안에서 대장장이 모루를 구해 맡긴 뒤(요약 moruRescued, PM 결정 D1)
 //   — 기록으로는 알 수 없어 저장 플래그만 본다. 봉인 발견(found)은 대장간이 닫혀 있어도 남는다.
@@ -98,7 +101,14 @@ function saveMetaNormalize(raw, profile) {
     weapons,
     buildings,
     seen,
+    forge: Object.fromEntries(CHARACTER_IDS.map(char => [char, metaForgeStars(m?.forge?.[char], saveForgeIds(char))])),
   };
+}
+
+// 그 캐릭터가 대장간에서 벼릴 수 있는 무기 id 전부(처음 무기 + 봉인 표 무기, 전설 포함). 실제로 벼리려면 열려 있어야 한다(growth.forgeCost).
+export function saveForgeIds(char) {
+  const def = WEAPON_SEALS[char];
+  return def ? [...def.start, ...def.seals.map(seal => seal.id)] : [];
 }
 
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
@@ -154,7 +164,7 @@ export function normalizeProfile(raw) {
       shake: raw.settings?.shake !== false,
       vibrate: raw.settings?.vibrate !== false,
     },
-    history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-20) : [],
+    history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-SAVE_HISTORY_MAX) : [],
     gold: Object.fromEntries(CODEX_GOLD.map(id => [id, Boolean(raw.gold?.[id])])),
     events: Object.fromEntries(EVENT_IDS.map(id => [id, Boolean(raw.events?.[id])])),
     lastEvent: EVENT_IDS.includes(raw.lastEvent) ? raw.lastEvent : null,
@@ -355,7 +365,7 @@ export function applyRun(profile, summary) {
   else if (summary.result !== 'dawn') hook = '돌등에 뿔을 박게 하면 장수풍뎅이가 쓰러져요';
   else if (summary.maxBurstKills < 40) hook = '적을 등대까지 끌고 오면 더 크게 터져요';
   else hook = `더 빠른 새벽에 도전해 보세요 (최단 ${formatTime(next.records.fastestDawn)})`;
-  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}) }].slice(-20);
+  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
   const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
 
   // ── v0.12: 금빛 도감·사건·기록 ──
@@ -589,6 +599,42 @@ export function formatTime(seconds) {
 }
 
 export const NAMED_NAMES = NAMED_NAME;
+
+// ── v0.22 판 기록(설계 v022 §9·§12.5): 최근 SAVE_HISTORY_MAX판. 결과 화면을 그 판 기록으로 다시 열 만큼 남긴다 ──
+// { at, char, result, time, act, rescued, goal, kills, level, rank: {grade, score, parts}, shards: {total, parts}, weapons, items, evolutions, byCause,
+//   seals, trial, captives, shells, infusion, bossKilledAt, deathCause, golds, night, difficulty, answers }
+// (+ version: 기록한 게임 판) at·result·time·golds·weapons·night는 옛 칸 그대로 쓰고, answers는 main.js가 오너 질문에 답하면 마지막 항목에 붙인다.
+// 새 칸(trial·captives·shells·infusion·bossKilledAt)은 Core-A·Core-W가 요약에 넣는다. 없으면 null(빈칸). 옛 항목은 있는 칸만 읽는다(growth.runHistory).
+export const SAVE_HISTORY_MAX = 30;
+const saveCopy = value => (value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value ?? null);
+function saveRunRecord(summary) {
+  const given = summary.shards;
+  const shards = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  const rank = summary.rank && typeof summary.rank === 'object' ? { grade: summary.rank.grade ?? null, score: summary.rank.score ?? null, parts: saveCopy(summary.rank.parts) ?? [] } : null;
+  return {
+    char: CHARACTER_IDS.includes(summary.character) ? summary.character : null,
+    act: summary.act ?? null,
+    rescued: summary.banked ?? null,
+    goal: summary.mission?.goal ?? summary.rank?.goal ?? null,
+    kills: summary.kills ?? null,
+    level: summary.level ?? null,
+    rank,
+    shards: { total: Math.max(0, Math.floor(shards.total)), parts: saveCopy(shards.parts) },
+    items: saveCopy(summary.items),
+    evolutions: saveCopy(summary.evolutions),
+    byCause: saveCopy(summary.byCause),
+    seals: saveCopy(summary.seals),
+    trial: saveCopy(summary.trial),
+    captives: saveCopy(summary.captives),
+    shells: saveCopy(summary.shells),
+    infusion: saveCopy(summary.infusion),
+    bossKilledAt: saveCopy(summary.bossKilledAt ?? summary.acts?.bossKilledAt),
+    deathCause: summary.deathCause ?? null,
+    night: summary.night ?? null,
+    difficulty: summary.difficulty ?? null,
+    version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
+  };
+}
 
 // v0.15 판 기록(오너 로그 비교용): 새 동작을 몇 번 썼고 한 번에 최대 몇 마리였나, 연습은 성공했나.
 function verbRecord(summary) {

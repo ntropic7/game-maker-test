@@ -1,9 +1,11 @@
 // v0.19 아이템 체계 데이터와 순수 도우미(상태를 읽기만 한다). 설계: docs/design/afterlight-v019-stage1.md §4~5
 // 종류: 무기(weapon) · 장비(gear) · 등대(lighthouse) · 구조대(caravan) · 즉시(instant) + 진화(evolution) · 선물(gift)
 // 단계는 기존처럼 state.cards.owned[id](0 = 없음). 카드 문장은 문체 지침(afterlight-v019-voice.md)을 따른다.
-// 이 파일은 다른 코어 모듈을 import하지 않는다(순환 방지). 다른 모듈이 이 파일을 읽는다.
+// 이 파일은 다른 코어 모듈을 import하지 않는다(순환 방지). 다른 모듈이 이 파일을 읽는다. 읽는 것은 수치(config.js)와 문장(growthCopy.js)뿐이다
+// (둘 다 다른 코어 모듈을 import하지 않는다).
 // v0.21(Core-W): 무기는 5단계, 전설 무기 3개(legend: true). 전설 이름·설명은 작가 문장 growthCopy.js에서 읽는다(그 파일은 아무것도 import하지 않는다).
 import { GROWTH_COPY } from './growthCopy.js';
+import { INFUSION, META } from './config.js';
 
 // 종류별 표시 정보(UI·아트가 같은 색을 쓴다)
 export const ITEM_CATS = Object.freeze({
@@ -75,7 +77,7 @@ export const ITEMS = Object.freeze([
     details: descLines(['얼리기 1.4초 · 장판 위 속도 ×0.35', '얼리기 2초 · 장판 위 속도 ×0.35', '얼리기 2초 · 언 적 피해 ×1.5', '얼리기 2.5초 · 언 적 피해 ×1.5', '들어오면 0.8초 얼림 · 언 적 피해 ×2']),
   }),
   w('zapField', '번개 장판', ['daol'], ['번개가 내리치는 장판', '더 자주, 더 멀리 튀는 번개', '두 줄기 번개', '세 줄기 번개', '네 줄기 번개, 더 자주'], {
-    desc: '장판 안의 적에게 번개가 내리치고, 옆에 있는 적에게 튀어.',
+    desc: '원을 닫으면 번개가 내리치는 장판이 생겨. 옆 적에게도 튀어.',
     details: descLines(['0.7초마다 22 · 2마리에 15씩 튐', '0.5초마다 22 · 3마리에 15씩 튐', '0.5초마다 두 줄기 · 3마리에 튐', '0.5초마다 세 줄기 · 3마리에 튐', '0.4초마다 네 줄기 · 3마리에 튐']),
   }),
   // v0.21 전설(Core-W, 수치: LEGEND.moonHalo)
@@ -84,7 +86,7 @@ export const ITEMS = Object.freeze([
   // ── 도담(설치) ── 수치: BUILDER
   w('turret', '포탑', ['dodam'], ['멈춰 서면 세우는 포탑', '포탑 4개, 더 빠른 연사', '한 번에 두 발, 더 오래', '포탑 5개', '한 번에 세 발, 더 오래'], {
     start: Object.freeze({ dodam: 1 }),
-    desc: '멈춰 서면 발밑에 포탑을 뚝딱 세워. 포탑 곁에서 멈추면 고쳐 세우지.',
+    desc: '멈춰 서면 발밑에 포탑이 뚝딱. 포탑 곁에 멈추면 고쳐져.',
     details: descLines(['최대 3개 · 14초 · 0.45초마다 9', '최대 4개 · 14초 · 0.35초마다 9', '최대 4개 · 18초 · 0.35초마다 두 발', '최대 5개 · 18초 · 0.35초마다 두 발', '최대 5개 · 22초 · 0.3초마다 세 발']),
   }),
   w('mine', '불씨 지뢰', ['dodam'], ['걸을 때 떨구는 지뢰', '지뢰 9개, 더 크게 펑', '터진 자리에 남는 불', '지뢰 12개, 더 크게 펑', '더 크게 펑, 더 넓은 불'], {
@@ -93,12 +95,12 @@ export const ITEMS = Object.freeze([
   }),
   w('totem', '화염 토템', ['dodam'], ['불 고리를 내뿜는 토템', '토템 3개, 더 넓게', '불 고리가 적을 느리게', '토템 4개, 더 넓게', '토템 5개, 더 넓게'], {
     // v0.21 3차(Core-W): 토템 불길 안 포탑은 더 빨리 쏘고(BUILDER.totem.turretBoost), 붙여 세운 토템·포탑은 서로 수명이 줄지 않는다(builder.js).
-    desc: '멈춰 서면 토템을 세워. 불 고리로 둘레를 태워. 곁의 포탑은 더 빨리 쏘고 안 무너져.',
+    desc: '멈추면 토템이 서서 둘레를 불로 태워. 곁의 포탑은 더 빨리 쏘고 안 무너져.',
     details: descLines(['최대 2개 · 반경 80 · 1.1초마다 40', '최대 3개 · 반경 100 · 1.1초마다 40', '최대 3개 · 반경 100 · 맞으면 느려짐', '최대 4개 · 반경 110 · 맞으면 느려짐', '최대 5개 · 반경 120 · 맞으면 느려짐']),
   }),
   w('scarecrow', '허수아비', ['dodam'], ['적을 끌어모으는 허수아비', '더 넓게 끌고, 더 튼튼하게', '허수아비 2개, 더 큰 불길', '더 넓게 끌고, 더 크게 펑', '허수아비 3개'], {
     // v0.21 3차(Core-W): 맞은 순간 준비된 허수아비가 저절로 선다(builder.scarecrowRescue)
-    desc: '멈춰 서면 허수아비를 세워. 적을 끌어모았다가 불타며 터져. 맞으면 저절로 튀어나와.',
+    desc: '적을 끌어모았다가 불타며 터지는 허수아비. 멈추면 서고, 맞으면 튀어나와.',
     details: descLines(['반경 150 · 체력 300 · 8초 뒤 펑 80', '반경 180 · 체력 450 · 10초 뒤 펑 110', '2개 · 반경 210 · 체력 600 · 펑 140', '2개 · 반경 230 · 체력 750 · 펑 170', '3개 · 반경 250 · 체력 900 · 펑 200']),
   }),
   // v0.21 전설(Core-W, 수치: LEGEND.fireTower)
@@ -111,11 +113,11 @@ export const ITEMS = Object.freeze([
     detailsBy: Object.freeze({ daol: descLines(['걷는 속도 216', '걷는 속도 232', '걷는 속도 248']) }),
   }),
   g('flint', '부싯돌', ['공격력 +10%', '공격력 +20%', '공격력 +30%'], {
-    desc: '내 무기와 설치물이 주는 피해가 세져. 등대 폭발은 그대로야.',
+    desc: '무기가 더 세게 때려. 등대 폭발은 그대로야.',
     details: descLines(['주는 피해 ×1.1', '주는 피해 ×1.2', '주는 피해 ×1.3']),
   }),
   g('bigEmber', '큰 불씨', ['공격 범위 +12%', '공격 범위 +24%', '공격 범위 +36%'], {
-    desc: '폭발과 불 고리처럼 퍼지는 공격이 넓어져.',
+    desc: '터지고 퍼지는 공격이 더 넓어져.',
     descBy: Object.freeze({
       pio: '회전 등불이 더 넓게 돌고, 별똥별 폭발이 커져.',
       daol: '빛실에 닿는 폭과 번개가 튀는 거리가 넓어져.',
@@ -124,7 +126,7 @@ export const ITEMS = Object.freeze([
     details: descLines(['공격 범위 ×1.12', '공격 범위 ×1.24', '공격 범위 ×1.36']),
   }),
   g('oil', '등잔 기름', ['쿨타임 −8%', '쿨타임 −16%', '쿨타임 −24%'], {
-    desc: '무기가 다시 쏘거나 세우기까지 걸리는 시간이 줄어.',
+    desc: '무기가 더 자주 나가.',
     descBy: Object.freeze({
       pio: '빛탄과 반딧불, 별똥별이 더 자주 나가.',
       daol: '번개 장판과 천둥이 더 자주 내리쳐.',
@@ -334,9 +336,11 @@ export function isEvolved(state, weaponId) {
 
 // v0.21 해방된 무기인가: 봉인 무기는 대장간에서 풀어야 레벨업 카드·상자·금빛 귀환·진화에 나온다(state.meta.open, meta.applyMeta).
 // 성장이 없는 판(state.meta 없음)은 옛 동작대로 모든 무기가 열려 있다.
+// v0.22(Core-W) 시험 칸(§5): 이 판 시험 칸 무기는 이 판에서만 열린 것으로 본다. 이미 1단계로 가졌으니 카드·상자에는 단계 올리기만 나오고
+// (새 무기 카드는 단계 0일 때만 나온다), 진화도 다른 무기와 같은 규칙(최대 단계 + 짝 장비)이다. 판이 끝나면 다시 "찾음"이다(Core-M).
 export function isWeaponOpen(state, id) {
   const open = state.meta?.open;
-  return !open || open.includes(id);
+  return !open || open.includes(id) || state.trial?.weapon === id;
 }
 
 // 준비된 진화(무기 최대 단계 + 짝 장비 1단계 이상 + 아직 진화 안 함). 그 캐릭터 것만. v0.21: 무기 최대 단계는 5(ITEM_BY_ID.max), 봉인된 무기는 빠진다.
@@ -375,12 +379,13 @@ export function legendOpen(state, id) {
   return Boolean(open && open.includes && open.includes(id));
 }
 
-// 가진 무기 종류 수(무기 칸 판정, 그 캐릭터 것만)
+// 가진 무기 종류 수(무기 칸 판정, 그 캐릭터 것만). v0.22 시험 칸(다섯째 칸) 무기는 세지 않는다(무기 칸 4개 규칙 그대로, §5)
 export function weaponCount(state) {
   const owned = state.cards?.owned || {};
   const char = itemChar(state);
+  const trial = state.trial?.weapon;
   let count = 0;
-  for (const item of ITEMS) if (item.cat === 'weapon' && itemFor(item, char) && (owned[item.id] || 0) > 0) count++;
+  for (const item of ITEMS) if (item.cat === 'weapon' && item.id !== trial && itemFor(item, char) && (owned[item.id] || 0) > 0) count++;
   return count;
 }
 
@@ -390,4 +395,52 @@ export function gearPairWeapon(state, gearId) {
   const owned = state.cards?.owned || {};
   const evolution = EVOLUTIONS.find(item => item.char === char && item.gear === gearId && (owned[item.weapon] || 0) > 0);
   return evolution ? evolution.weapon : null;
+}
+
+// ── v0.22 Core-W 도우미: 빛 머금기 · 대장간 ★ · 시험 칸(docs/design/afterlight-v022-signature.md §2·§5·§6·§12) ──
+// 빛을 머금고 있나: Core-A가 맡기기에서 state.infusion = { until, dur, gold }를 켠다(같은 이름 도우미가 Core-A 쪽에도 생기면 병합 때 PM이 합친다).
+// 처치 수 집계(summary.infusion.kills)는 처치 자리에서 이 함수를 보면 된다: 무기 피해는 맞힌 그 틱에 바로 들어가 처치 틱과 머금기 판정 틱이 같다.
+export function infusionOn(state) {
+  return Boolean(state.infusion && state.t < state.infusion.until);
+}
+
+// 대장간 ★(0~5): Core-M applyMeta가 판 안에 state.meta.forge = { [무기 id]: ★ }(그 판 캐릭터 것만)를 둔다. 없으면 0
+export function forgeStar(state, weaponId) {
+  return state.meta?.forge?.[weaponId] || 0;
+}
+
+// META.forge(★ 수치, Core-M)가 아직 없는 작업 공간·옛 판에서 쓰는 기본값(설계 §6: ★마다 피해 +4%, 머금기 몫 +12%)
+const FORGE_STAR_DEFAULT = Object.freeze({ perStarDamage: 0.04, perStarInfusion: 0.12 });
+
+// 무기 피해 배율(모든 무기 피해 자리가 장비 배율 gearMult(…'damage')와 함께 곱한다).
+// = 기본 낮춤 baseScale × ★ 피해(1 + perStarDamage × ★) × 머금은 동안 (1 + (mult − 1) × (1 + perStarInfusion × ★))
+// ★0: 평소 0.92 · 머금으면 0.92 × 1.35 = 1.242. ★5: 평소 0.92 × 1.2 = 1.104 · 머금기 몫 1.35 → 1.56(설계 §6)
+// 옛 실험 판(thread·graze, itemsOn 거짓)은 옛 카드 체계라 1(옛 판 재현)
+export function weaponPower(state, weaponId) {
+  if (!itemsOn(state)) return 1;
+  const star = forgeStar(state, weaponId);
+  const forge = META.forge || FORGE_STAR_DEFAULT;
+  const perDamage = forge.perStarDamage ?? FORGE_STAR_DEFAULT.perStarDamage;
+  let mult = INFUSION.baseScale * (1 + perDamage * star);
+  if (infusionOn(state)) {
+    const perInfusion = forge.perStarInfusion ?? FORGE_STAR_DEFAULT.perStarInfusion;
+    mult *= 1 + (INFUSION.mult - 1) * (1 + perInfusion * star);
+  }
+  return mult;
+}
+
+// 무기 대기 배율(연사 간격·설치 준비·장판 주기·전설 대기). 머금은 동안 INFUSION.cooldown(0.8), 아니면 1
+export function weaponHaste(state) {
+  return infusionOn(state) && itemsOn(state) ? INFUSION.cooldown : 1;
+}
+
+// 시험 칸(§5): 그 판에서 처음 맡긴 봉인 상자의 무기를 다섯째 칸에 1단계로 넣는다(state.trial = { weapon }). 단계는 카드 단계 표 그대로
+// (state.cards.owned). 이미 시험 칸이 있거나, 그 캐릭터 무기가 아니거나, 벌써 가진 무기면 넣지 않는다(false). 사건 sealTrial은 부르는 쪽(meta.js)
+export function addTrialWeapon(state, weaponId) {
+  const item = ITEM_BY_ID[weaponId];
+  const owned = state.cards?.owned;
+  if (state.trial || !owned || !item || item.cat !== 'weapon' || !itemFor(item, itemChar(state)) || (owned[weaponId] || 0) > 0) return false;
+  state.trial = { weapon: weaponId };
+  owned[weaponId] = 1;
+  return true;
 }

@@ -21,6 +21,7 @@ import { emit, showRuleTip } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { gearMult, isEvolved, itemLevel, metaMult, metaAdd } from './items.js';
+import { weaponPower, weaponHaste } from './items.js';
 import { blocked } from './terrain.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 
@@ -123,12 +124,15 @@ function nearestOwn(list, x, y, spacing) {
 }
 
 // 쿨다운: 무기를 가진 동안만 돈다. 다 돌면 0에 멈추고 1개가 준비된다(쌓이지 않는다).
+// v0.22 설치 준비(지뢰 포함)는 빛을 머금은 동안 dt ÷ INFUSION.cooldown씩 돈다(대기 × 0.8). 틱마다 보니 머금기 전에 시작한 대기도
+// 머금은 동안만 빨라지고, 머금는 동안 세운 설치물의 대기가 머금기 뒤까지 짧게 남지 않는다(긴 허수아비 대기 18초에서 차이가 크다).
 function tickBuildCooldowns(state, dt) {
   const builds = state.builds;
+  const elapsed = dt / weaponHaste(state);
   for (const kind of BUILD_KINDS) {
     if (!weaponLevel(state, kind)) continue;
     if (builds.cds[kind] === undefined) builds.cds[kind] = BUILDER[kind].firstAt ?? 1;
-    if (builds.cds[kind] > 0) builds.cds[kind] -= dt;
+    if (builds.cds[kind] > 0) builds.cds[kind] -= elapsed;
     if (builds.cds[kind] > 0) continue;
     builds.cds[kind] = 0;
     if (kind !== 'mine' && builds.readyAt[kind] == null) builds.readyAt[kind] = state.t;
@@ -409,8 +413,9 @@ function updateTurrets(state, dt, live) {
   const evo = WEAPON_EVOLVE.turret;
   const level = weaponLevel(state, 'turret') || 1;
   const evolved = isEvolved(state, 'turret');
-  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown');
-  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
+  // v0.22 포탑 연사 간격 × weaponHaste(머금은 동안 0.8), 탄 피해 × weaponPower(기본 낮춤·★·머금기. 쏘는 순간 값이 탄에 실린다)
+  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'turret');
   // v0.21 3차: 토템 불길 안의 포탑은 쏘는 간격 × totem.turretBoost(토템이 없으면 그대로)
   const boostR = builds.totems.length ? totemRadius(state) : 0;
   for (let i = builds.turrets.length - 1; i >= 0; i--) {
@@ -459,7 +464,7 @@ function updateMines(state) {
   const level = weaponLevel(state, 'mine') || 1;
   const evolved = isEvolved(state, 'mine');
   const area = gearMult(state, 'area');
-  const damage = spec.damage * gearMult(state, 'damage');
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'mine');
   const radius = byLevel(spec.radius, level) * area * (evolved ? evo.radiusMult : 1);
   const leavesFire = evolved || Boolean(byLevel(spec.fire, level));
   const exp = state.stats.exp;
@@ -525,8 +530,8 @@ function updateTotems(state, dt) {
   const evolved = isEvolved(state, 'totem');
   const area = gearMult(state, 'area');
   const radius = (evolved ? evo.radius : byLevel(spec.radius, level)) * area;
-  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'totem');
   const slow = byLevel(spec.slow, level);
   const exp = state.stats.exp;
   for (let i = builds.totems.length - 1; i >= 0; i--) {
@@ -601,7 +606,7 @@ function burstScarecrow(state, crow, level, second = false) {
   const evo = WEAPON_EVOLVE.scarecrow;
   const exp = state.stats.exp;
   const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area');
-  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage');
+  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const kills = buildBlast(state, crow.x, crow.y, r, damage, 'scarecrow');
   exp.scarecrowBursts += 1;
   exp.scarecrowKills += kills;
@@ -614,10 +619,13 @@ function burstScarecrow(state, crow, level, second = false) {
 }
 
 // 불(지뢰 불·허수아비 불 고리): 안의 적이 초당 dps씩 탄다
+// v0.22 무기 배율은 틱마다 싣는다(지뢰 불 = 지뢰 몫 'fire', 허수아비 불 고리 = 허수아비 몫. 불은 놓을 때 dps에 장비 배율만 담는다)
 function updateFires(state, dt) {
   const builds = state.builds;
   const spec = BUILDER.mine;
   const exp = state.stats.exp;
+  const minePower = weaponPower(state, 'mine');
+  const crowPower = weaponPower(state, 'scarecrow');
   for (let i = builds.fires.length - 1; i >= 0; i--) {
     const fire = builds.fires[i];
     if (state.t >= fire.until) {
@@ -625,8 +633,8 @@ function updateFires(state, dt) {
       continue;
     }
     const r = fire.r ?? spec.fireRadius;
-    const dps = fire.dps ?? spec.fireDps;
     const cause = fire.cause || 'fire';
+    const dps = (fire.dps ?? spec.fireDps) * (cause === 'fire' ? minePower : crowPower);
     for (const enemy of state.grid.query(fire.x, fire.y, r + 24, buildQuery)) {
       if (enemy.dead || enemy.practice) continue;
       const reach = r + enemy.radius * 0.5;

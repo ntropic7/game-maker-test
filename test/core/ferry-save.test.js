@@ -235,10 +235,10 @@ test('기록: history 마지막 항목에 night가 남고, 밤별 기록(runs·c
   Object.assign(withPath.history.at(-1), { startPath: 'card', nextStartDelay: 4200, pickedNight: 'ferry' });
   const reloaded = normalizeProfile(withPath);
   assert.deepEqual([reloaded.history.at(-1).startPath, reloaded.history.at(-1).nextStartDelay, reloaded.history.at(-1).pickedNight], ['card', 4200, 'ferry']);
-  // 20개 상한
+  // 30개 상한(v0.22 판 기록, 설계 v022 §12.5 — v0.21까지 20개)
   let p = normalizeProfile(OWNER_V012);
-  for (let i = 0; i < 25; i++) p = applyRun(p, summaryOf({ night: i % 2 ? 'ferry' : 'orchard' })).profile;
-  assert.equal(p.history.length, 20);
+  for (let i = 0; i < 35; i++) p = applyRun(p, summaryOf({ night: i % 2 ? 'ferry' : 'orchard' })).profile;
+  assert.equal(p.history.length, 30);
   assert.ok(p.history.every(entry => entry.night === 'ferry' || entry.night === 'orchard'));
 });
 

@@ -295,6 +295,114 @@ const GROWTH_COPY = Object.freeze({
     sealedFound: '대장간에서 풀면 판에 나와.',
     secret: '???', // 못 찾은 전설 무기 이름(그림자, 도감의 못 본 진화와 같은 표시)
   }),
+  // ── v0.22 「빛을 잇는 밤」(작가). 설계: docs/design/afterlight-v022-signature.md §8·§10·§12, 문장표와 까닭: afterlight-v022-copy.md ──
+  // 안내 목소리는 반말 명령, by[char]는 그 판 주인공 말풍선(피오·다올 반말, 도담 어른). 자리 표시·조사 규칙은 이 파일 머리 주석 그대로.
+  // "셋 이상 맡기면"은 회복 문턱(LIGHTHOUSE.healMinVillagers)과 빛 머금기 문턱이 같아서 한 말로 묶었다. 숫자가 바뀌면 이 글도 바꾼다.
+  v22: Object.freeze({
+    // 첫 판 안내 6단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    tutorial: Object.freeze({
+      move: '끌어서 움직여 봐',
+      rescue: '할머니에게 가 봐! 닿으면 줄에 서.',
+      bank: '등대에 맡기면 펑! 셋 이상이면 하트도 차.',
+      infuse: '무기가 빛을 머금었어! 잠깐 더 세고 빨라져.',
+      card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.', // 첫 카드 창 부제
+      captor: '등대로 끌고 와서 맡기면 껍데기가 깨져!', // 1:30 작은 포획자가 껍데기를 닫을 때
+      boss: '보스도 등대로 끌고 와서 맡겨!', // 왕밤송이가 처음 껍데기를 닫을 때
+    }),
+    // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이)
+    firstSeen: Object.freeze({
+      lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!', // 처음 등롱을 켰을 때(켠 순간이라 "켜진"은 뺐다)
+      seal: '봉인 상자다! 등대에 맡기면 이 판에 바로 써.',
+      owl: '부엉이는 주민을 채 가. 잡으면 도로 떨궈!',
+      trial: '대장간에서 풀어야 다음 판에도 나와.', // 시험 칸에 처음 들어온 뒤(trial.got 다음)
+      enrage: '오래 끌면 보스가 성나! 빨라지고 졸개도 늘어.',
+      cracked: '금 간 껍데기는 조금씩 뚫려. 맡기면 바로 깨져!',
+    }),
+    // 어둠 껍데기(§3.2). close·crack·break·captorWarn = 경고 띠(매번), closeHint·bossWarn = 안내, breakFlash = 깨진 자리 캔버스 글자
+    shell: Object.freeze({
+      close: '어둠 껍데기를 닫았다!',
+      closeHint: '등대로 끌고 와서 맡겨!',
+      crack: '껍데기에 금이 갔다!',
+      break: '껍데기가 깨졌다!',
+      breakFlash: '쨍그랑!',
+      breakBy: Object.freeze({ pio: '깨졌다! 이제 구할게!', daol: '후후, 깨졌네.', dodam: '쩍 갈라졌군.' }),
+      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(첫 판은 tutorial.captor)
+      bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!', // 막 보스가 나온 뒤 한 번
+    }),
+    // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
+    captorName: '망태 대장',
+    // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2 "보스 들어옴"). 캔버스 글자는 할 일을 말한다
+    preview: Object.freeze({ bossIn: '지금 맡겨!', bossInAria: '보스가 폭발 원 안에 있어' }),
+    // 붙잡힌 사람(§3.3). freed = 우리가 열릴 때 안내, moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리,
+    // banked = 붙잡혔던 사람을 맡겼을 때 안내(1명당 머금기 +0.5초), tag = 맡기기 배너 조각
+    captive: Object.freeze({
+      freed: '갇혔던 사람들이 풀려났어! 바로 맡겨!',
+      moru: '하하, 숨 좀 쉬겠네! 따라가지.',
+      moruBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
+      rang: '둥둥! 풀려났다, 같이 가자!',
+      calls: Object.freeze({ moru: '여기 갇혔네! 등대로 데려가!', rang: '둥둥! 여기야, 등대로 가자!' }),
+      banked: '갇혔던 사람들 덕에 더 오래 머금어!',
+      tag: '갇혔던 {n}명',
+    }),
+    // 빛 머금기(§2). on = 켜질 때 캔버스 글자, label = HUD 막대 이름표, first = 처음 한 번 안내(규칙), by = 처음 머금을 때 주인공 말풍선
+    infusion: Object.freeze({
+      on: '빛을 머금었다!',
+      onGold: '금빛을 머금었다!',
+      label: '빛 머금기',
+      aria: '빛 머금기, {n}초 남음',
+      first: '셋 이상 맡기면 무기가 빛을 머금어!',
+      by: Object.freeze({ pio: '우와, 빛탄이 금빛이야!', daol: '후후, 장판이 반짝이네.', dodam: '불꽃이 달아오른다.' }),
+    }),
+    // 시험 칸(§5). got = 그 판 처음 맡긴 봉인이 시험 칸에 들어올 때(이때는 seal.banked 대신 이 줄), tag = 시험 칸 꼬리표
+    trial: Object.freeze({ got: '{weapon}, 이번 판에 바로 써!', tag: '이번 판만' }),
+    // 대장간 강화(§6). 단추는 오너 말 "강화", 대장간 말은 "벼리다". line = 강화 칸 위 한 줄, perStar = 별 하나의 효과(수치는 PM이 맞춘다)
+    forge: Object.freeze({
+      title: '무기 강화',
+      star: '별 {n}개',
+      enhance: '강화',
+      max: '최대',
+      line: '벼린 무기는 빛을 더 잘 머금어.',
+      perStar: '피해 +{damage}% · 빛 머금기 +{infusion}%', // PM: 수치는 META.forge.perStarDamage·perStarInfusion에서 채운다(UI)
+      confirm: '벼릴까?',
+      done: '깡! 잘 벼려졌네.', // 모루
+      maxLine: '더 벼릴 데가 없네!', // 모루, 별 다섯
+      role: '봉인을 풀고 무기를 벼려.', // 대장간 탭 아래 한 줄(v0.21 buildings.forge.role 대신)
+    }),
+    // 설명서 5쪽(§8.3). 쪽마다 기존 아이콘 + 2~4줄
+    manual: Object.freeze([
+      Object.freeze({ title: '구하고 맡기기', lines: Object.freeze(['길 잃은 주민에게 닿으면 줄에 서서 따라와.', '등대 원에 들어가면 줄이 맡겨지고 둘레가 펑 터져.', '많이 데려올수록 크게 터져. 셋 이상이면 하트도 차.', '맡길 때마다 빛이 쌓여 레벨이 올라.']) }),
+      Object.freeze({ title: '빛 머금기와 금빛 귀환', lines: Object.freeze(['셋 이상 맡기면 무기가 빛을 머금어. 잠깐 더 세고 빨라져.', '많이 맡길수록 오래 머금어. 머금은 동안 또 맡기면 늘어나.', '주민도 적도 잔뜩 끌고 와 터뜨리면 금빛 귀환!', '금빛이면 더 오래 머금고, 금빛 카드도 골라.']) }),
+      Object.freeze({ title: '보스와 어둠 껍데기', lines: Object.freeze(['보스는 가끔 어둠 껍데기를 닫아. 그땐 무기가 잘 안 들어.', '보스를 등대 곁으로 끌고 와서 맡기면 껍데기가 깨져.', '깨질 때마다 등에 갇힌 사람이 풀려나. 데려가서 또 맡겨!', '보스를 쓰러뜨려야 다음 막으로 넘어가.']) }),
+      Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
+      Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
+    ]),
+    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}' }),
+    // 아이콘을 누르면 나오는 설명 카드(§8.2). level·next는 가방과 같은 이름표("지금", "다음"), star = 강화 별 줄 이름표
+    icons: Object.freeze({ tapHint: '아이콘을 누르면 설명이 나와.', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' }),
+    // 마을 첫 안내(§8.4): 그 건물지기 목소리(훈련장 랑 "~자!", 대장간 모루 "~네")
+    village: Object.freeze({
+      firstTrain: '둥둥! 엽전으로 하나 배워 보자!',
+      firstForge: '봉인도 풀고, 무기도 벼려 주겠네!',
+    }),
+    // 판 기록(§9). act·time·rescued는 값이 들어간 꼴, 나머지는 이름표
+    records: Object.freeze({
+      button: '기록',
+      title: '판 기록',
+      empty: '아직 다녀온 밤이 없어.',
+      dawn: '새벽',
+      fallen: '쓰러짐',
+      act: '{n}막',
+      time: '{time}',
+      rescued: '구조 {n}명',
+      rank: '랭크',
+      shards: '엽전',
+      back: '뒤로',
+      open: '이 판 다시 보기', // 줄 단추 읽기 도우미
+      recent: '최근 {n}판',
+    }),
+    // 막 보스(§3.1). enrage = bossEnrage 경고 띠(매번), gate = 밤 막대가 보스 칸에서 기다릴 때 한 번
+    boss: Object.freeze({ enrage: '보스가 성났다!', gate: '보스를 쓰러뜨려야 다음 막이야!' }),
+  }),
 });
 
 // ── src/core/config.js ──
@@ -302,6 +410,10 @@ const GROWTH_COPY = Object.freeze({
 // 밸런스 봇·사람 테스트 결과로 이 파일만 고쳐 조정한다.
 // v0.21: 새 이름 있는 주민(모루)의 글은 작가 파일 GROWTH_COPY에서 읽는다(growthCopy.js는 아무것도 import하지 않아 순환이 없다).
 
+
+// v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
+// 판을 올릴 때는 여기와 package.json을 함께 고친다.
+const GAME_VERSION = '0.22.0';
 
 const WORLD = Object.freeze({
   width: 1000,
@@ -1289,6 +1401,12 @@ const WEAPON_KILL_CAUSES = Object.freeze({
   fireTower: Object.freeze(['fireTower']),
 });
 
+// v0.22 빛 머금기(docs/design/afterlight-v022-signature.md §2). 맡기기로 머금기를 켜는 쪽(state.infusion·사건·HUD)은 Core-A, 무기에 싣는 쪽은 Core-W.
+// 이 묶음은 Core-A가 만드는 INFUSION의 임시 사본이다(같은 이름·같은 값. 병합 때 PM이 하나로 합친다). 무기 쪽은 mult·cooldown·baseScale만 읽는다.
+// mult = 머금은 동안 무기 피해 배율 · cooldown = 머금은 동안 무기 대기 배율 · baseScale = 늘 곱하는 기본 무기 피해 배율(평균 화력은 비슷하게 두고
+// 힘의 출처를 "집에 데려온 사람"으로 옮긴다. 최종 값은 QA가 맞춘다). 나머지(minBank·perVillager·cap·gold…)는 머금기 길이(Core-A)
+const INFUSION = Object.freeze({ minBank: 3, perVillager: 0.8, cap: 10, goldScale: 1.5, goldCap: 12, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.92 });
+
 // ── v0.21 전설 무기 3종(Core-W). docs/design/afterlight-v021-growth.md §4 ── 5단계, 진화 없음. 단계 배열은 [1, 2, 3, 4, 5]단계 값.
 // 목표 "확실히 센": 같은 시간 처치량이 그 캐릭터 기본 무기 5단계의 1.5~2배. 수치는 가정치(QA 봇 조정). 코드는 legend.js.
 // 카드에 덜, 상자에 더(§2.3) 나오는 무게 배율은 items.js 전설 항목의 cardWeight다.
@@ -1487,6 +1605,10 @@ const META = Object.freeze({
   // 이름 있는 주민으로 나온다. 맡기면 대장간이 열린다(save.applyRun, 요약 moruRescued). recall초 뒤에도 못 데려왔으면 한 번 더 부른다.
   // 판 안 선물 담금질 = 주는 피해 ×temper(고른 뒤 그 판 끝까지)
   moru: Object.freeze({ recall: 10, temper: 1.1 }),
+  // v0.22 대장간 강화 ★(설계 v022 §6): 열린 무기(처음 무기·푼 봉인·푼 전설)를 ★1~max로 벼린다. costs[i] = ★(i+1)로 올리는 엽전,
+  // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
+  // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
+  forge: Object.freeze({ costs: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
 });
 
 // §2.3 무기 해방(대장간), 캐릭터마다. start = 처음부터 열린 무기(카드·상자에 나온다).
@@ -1582,8 +1704,10 @@ function createRng(seed = 1) {
 // v0.19 아이템 체계 데이터와 순수 도우미(상태를 읽기만 한다). 설계: docs/design/afterlight-v019-stage1.md §4~5
 // 종류: 무기(weapon) · 장비(gear) · 등대(lighthouse) · 구조대(caravan) · 즉시(instant) + 진화(evolution) · 선물(gift)
 // 단계는 기존처럼 state.cards.owned[id](0 = 없음). 카드 문장은 문체 지침(afterlight-v019-voice.md)을 따른다.
-// 이 파일은 다른 코어 모듈을 import하지 않는다(순환 방지). 다른 모듈이 이 파일을 읽는다.
+// 이 파일은 다른 코어 모듈을 import하지 않는다(순환 방지). 다른 모듈이 이 파일을 읽는다. 읽는 것은 수치(config.js)와 문장(growthCopy.js)뿐이다
+// (둘 다 다른 코어 모듈을 import하지 않는다).
 // v0.21(Core-W): 무기는 5단계, 전설 무기 3개(legend: true). 전설 이름·설명은 작가 문장 growthCopy.js에서 읽는다(그 파일은 아무것도 import하지 않는다).
+
 
 
 // 종류별 표시 정보(UI·아트가 같은 색을 쓴다)
@@ -1656,7 +1780,7 @@ const ITEMS = Object.freeze([
     details: descLines(['얼리기 1.4초 · 장판 위 속도 ×0.35', '얼리기 2초 · 장판 위 속도 ×0.35', '얼리기 2초 · 언 적 피해 ×1.5', '얼리기 2.5초 · 언 적 피해 ×1.5', '들어오면 0.8초 얼림 · 언 적 피해 ×2']),
   }),
   w('zapField', '번개 장판', ['daol'], ['번개가 내리치는 장판', '더 자주, 더 멀리 튀는 번개', '두 줄기 번개', '세 줄기 번개', '네 줄기 번개, 더 자주'], {
-    desc: '장판 안의 적에게 번개가 내리치고, 옆에 있는 적에게 튀어.',
+    desc: '원을 닫으면 번개가 내리치는 장판이 생겨. 옆 적에게도 튀어.',
     details: descLines(['0.7초마다 22 · 2마리에 15씩 튐', '0.5초마다 22 · 3마리에 15씩 튐', '0.5초마다 두 줄기 · 3마리에 튐', '0.5초마다 세 줄기 · 3마리에 튐', '0.4초마다 네 줄기 · 3마리에 튐']),
   }),
   // v0.21 전설(Core-W, 수치: LEGEND.moonHalo)
@@ -1665,7 +1789,7 @@ const ITEMS = Object.freeze([
   // ── 도담(설치) ── 수치: BUILDER
   w('turret', '포탑', ['dodam'], ['멈춰 서면 세우는 포탑', '포탑 4개, 더 빠른 연사', '한 번에 두 발, 더 오래', '포탑 5개', '한 번에 세 발, 더 오래'], {
     start: Object.freeze({ dodam: 1 }),
-    desc: '멈춰 서면 발밑에 포탑을 뚝딱 세워. 포탑 곁에서 멈추면 고쳐 세우지.',
+    desc: '멈춰 서면 발밑에 포탑이 뚝딱. 포탑 곁에 멈추면 고쳐져.',
     details: descLines(['최대 3개 · 14초 · 0.45초마다 9', '최대 4개 · 14초 · 0.35초마다 9', '최대 4개 · 18초 · 0.35초마다 두 발', '최대 5개 · 18초 · 0.35초마다 두 발', '최대 5개 · 22초 · 0.3초마다 세 발']),
   }),
   w('mine', '불씨 지뢰', ['dodam'], ['걸을 때 떨구는 지뢰', '지뢰 9개, 더 크게 펑', '터진 자리에 남는 불', '지뢰 12개, 더 크게 펑', '더 크게 펑, 더 넓은 불'], {
@@ -1674,12 +1798,12 @@ const ITEMS = Object.freeze([
   }),
   w('totem', '화염 토템', ['dodam'], ['불 고리를 내뿜는 토템', '토템 3개, 더 넓게', '불 고리가 적을 느리게', '토템 4개, 더 넓게', '토템 5개, 더 넓게'], {
     // v0.21 3차(Core-W): 토템 불길 안 포탑은 더 빨리 쏘고(BUILDER.totem.turretBoost), 붙여 세운 토템·포탑은 서로 수명이 줄지 않는다(builder.js).
-    desc: '멈춰 서면 토템을 세워. 불 고리로 둘레를 태워. 곁의 포탑은 더 빨리 쏘고 안 무너져.',
+    desc: '멈추면 토템이 서서 둘레를 불로 태워. 곁의 포탑은 더 빨리 쏘고 안 무너져.',
     details: descLines(['최대 2개 · 반경 80 · 1.1초마다 40', '최대 3개 · 반경 100 · 1.1초마다 40', '최대 3개 · 반경 100 · 맞으면 느려짐', '최대 4개 · 반경 110 · 맞으면 느려짐', '최대 5개 · 반경 120 · 맞으면 느려짐']),
   }),
   w('scarecrow', '허수아비', ['dodam'], ['적을 끌어모으는 허수아비', '더 넓게 끌고, 더 튼튼하게', '허수아비 2개, 더 큰 불길', '더 넓게 끌고, 더 크게 펑', '허수아비 3개'], {
     // v0.21 3차(Core-W): 맞은 순간 준비된 허수아비가 저절로 선다(builder.scarecrowRescue)
-    desc: '멈춰 서면 허수아비를 세워. 적을 끌어모았다가 불타며 터져. 맞으면 저절로 튀어나와.',
+    desc: '적을 끌어모았다가 불타며 터지는 허수아비. 멈추면 서고, 맞으면 튀어나와.',
     details: descLines(['반경 150 · 체력 300 · 8초 뒤 펑 80', '반경 180 · 체력 450 · 10초 뒤 펑 110', '2개 · 반경 210 · 체력 600 · 펑 140', '2개 · 반경 230 · 체력 750 · 펑 170', '3개 · 반경 250 · 체력 900 · 펑 200']),
   }),
   // v0.21 전설(Core-W, 수치: LEGEND.fireTower)
@@ -1692,11 +1816,11 @@ const ITEMS = Object.freeze([
     detailsBy: Object.freeze({ daol: descLines(['걷는 속도 216', '걷는 속도 232', '걷는 속도 248']) }),
   }),
   g('flint', '부싯돌', ['공격력 +10%', '공격력 +20%', '공격력 +30%'], {
-    desc: '내 무기와 설치물이 주는 피해가 세져. 등대 폭발은 그대로야.',
+    desc: '무기가 더 세게 때려. 등대 폭발은 그대로야.',
     details: descLines(['주는 피해 ×1.1', '주는 피해 ×1.2', '주는 피해 ×1.3']),
   }),
   g('bigEmber', '큰 불씨', ['공격 범위 +12%', '공격 범위 +24%', '공격 범위 +36%'], {
-    desc: '폭발과 불 고리처럼 퍼지는 공격이 넓어져.',
+    desc: '터지고 퍼지는 공격이 더 넓어져.',
     descBy: Object.freeze({
       pio: '회전 등불이 더 넓게 돌고, 별똥별 폭발이 커져.',
       daol: '빛실에 닿는 폭과 번개가 튀는 거리가 넓어져.',
@@ -1705,7 +1829,7 @@ const ITEMS = Object.freeze([
     details: descLines(['공격 범위 ×1.12', '공격 범위 ×1.24', '공격 범위 ×1.36']),
   }),
   g('oil', '등잔 기름', ['쿨타임 −8%', '쿨타임 −16%', '쿨타임 −24%'], {
-    desc: '무기가 다시 쏘거나 세우기까지 걸리는 시간이 줄어.',
+    desc: '무기가 더 자주 나가.',
     descBy: Object.freeze({
       pio: '빛탄과 반딧불, 별똥별이 더 자주 나가.',
       daol: '번개 장판과 천둥이 더 자주 내리쳐.',
@@ -1915,9 +2039,11 @@ function isEvolved(state, weaponId) {
 
 // v0.21 해방된 무기인가: 봉인 무기는 대장간에서 풀어야 레벨업 카드·상자·금빛 귀환·진화에 나온다(state.meta.open, meta.applyMeta).
 // 성장이 없는 판(state.meta 없음)은 옛 동작대로 모든 무기가 열려 있다.
+// v0.22(Core-W) 시험 칸(§5): 이 판 시험 칸 무기는 이 판에서만 열린 것으로 본다. 이미 1단계로 가졌으니 카드·상자에는 단계 올리기만 나오고
+// (새 무기 카드는 단계 0일 때만 나온다), 진화도 다른 무기와 같은 규칙(최대 단계 + 짝 장비)이다. 판이 끝나면 다시 "찾음"이다(Core-M).
 function isWeaponOpen(state, id) {
   const open = state.meta?.open;
-  return !open || open.includes(id);
+  return !open || open.includes(id) || state.trial?.weapon === id;
 }
 
 // 준비된 진화(무기 최대 단계 + 짝 장비 1단계 이상 + 아직 진화 안 함). 그 캐릭터 것만. v0.21: 무기 최대 단계는 5(ITEM_BY_ID.max), 봉인된 무기는 빠진다.
@@ -1956,12 +2082,13 @@ function legendOpen(state, id) {
   return Boolean(open && open.includes && open.includes(id));
 }
 
-// 가진 무기 종류 수(무기 칸 판정, 그 캐릭터 것만)
+// 가진 무기 종류 수(무기 칸 판정, 그 캐릭터 것만). v0.22 시험 칸(다섯째 칸) 무기는 세지 않는다(무기 칸 4개 규칙 그대로, §5)
 function weaponCount(state) {
   const owned = state.cards?.owned || {};
   const char = itemChar(state);
+  const trial = state.trial?.weapon;
   let count = 0;
-  for (const item of ITEMS) if (item.cat === 'weapon' && itemFor(item, char) && (owned[item.id] || 0) > 0) count++;
+  for (const item of ITEMS) if (item.cat === 'weapon' && item.id !== trial && itemFor(item, char) && (owned[item.id] || 0) > 0) count++;
   return count;
 }
 
@@ -1971,6 +2098,54 @@ function gearPairWeapon(state, gearId) {
   const owned = state.cards?.owned || {};
   const evolution = EVOLUTIONS.find(item => item.char === char && item.gear === gearId && (owned[item.weapon] || 0) > 0);
   return evolution ? evolution.weapon : null;
+}
+
+// ── v0.22 Core-W 도우미: 빛 머금기 · 대장간 ★ · 시험 칸(docs/design/afterlight-v022-signature.md §2·§5·§6·§12) ──
+// 빛을 머금고 있나: Core-A가 맡기기에서 state.infusion = { until, dur, gold }를 켠다(같은 이름 도우미가 Core-A 쪽에도 생기면 병합 때 PM이 합친다).
+// 처치 수 집계(summary.infusion.kills)는 처치 자리에서 이 함수를 보면 된다: 무기 피해는 맞힌 그 틱에 바로 들어가 처치 틱과 머금기 판정 틱이 같다.
+function infusionOn(state) {
+  return Boolean(state.infusion && state.t < state.infusion.until);
+}
+
+// 대장간 ★(0~5): Core-M applyMeta가 판 안에 state.meta.forge = { [무기 id]: ★ }(그 판 캐릭터 것만)를 둔다. 없으면 0
+function forgeStar(state, weaponId) {
+  return state.meta?.forge?.[weaponId] || 0;
+}
+
+// META.forge(★ 수치, Core-M)가 아직 없는 작업 공간·옛 판에서 쓰는 기본값(설계 §6: ★마다 피해 +4%, 머금기 몫 +12%)
+const FORGE_STAR_DEFAULT = Object.freeze({ perStarDamage: 0.04, perStarInfusion: 0.12 });
+
+// 무기 피해 배율(모든 무기 피해 자리가 장비 배율 gearMult(…'damage')와 함께 곱한다).
+// = 기본 낮춤 baseScale × ★ 피해(1 + perStarDamage × ★) × 머금은 동안 (1 + (mult − 1) × (1 + perStarInfusion × ★))
+// ★0: 평소 0.92 · 머금으면 0.92 × 1.35 = 1.242. ★5: 평소 0.92 × 1.2 = 1.104 · 머금기 몫 1.35 → 1.56(설계 §6)
+// 옛 실험 판(thread·graze, itemsOn 거짓)은 옛 카드 체계라 1(옛 판 재현)
+function weaponPower(state, weaponId) {
+  if (!itemsOn(state)) return 1;
+  const star = forgeStar(state, weaponId);
+  const forge = META.forge || FORGE_STAR_DEFAULT;
+  const perDamage = forge.perStarDamage ?? FORGE_STAR_DEFAULT.perStarDamage;
+  let mult = INFUSION.baseScale * (1 + perDamage * star);
+  if (infusionOn(state)) {
+    const perInfusion = forge.perStarInfusion ?? FORGE_STAR_DEFAULT.perStarInfusion;
+    mult *= 1 + (INFUSION.mult - 1) * (1 + perInfusion * star);
+  }
+  return mult;
+}
+
+// 무기 대기 배율(연사 간격·설치 준비·장판 주기·전설 대기). 머금은 동안 INFUSION.cooldown(0.8), 아니면 1
+function weaponHaste(state) {
+  return infusionOn(state) && itemsOn(state) ? INFUSION.cooldown : 1;
+}
+
+// 시험 칸(§5): 그 판에서 처음 맡긴 봉인 상자의 무기를 다섯째 칸에 1단계로 넣는다(state.trial = { weapon }). 단계는 카드 단계 표 그대로
+// (state.cards.owned). 이미 시험 칸이 있거나, 그 캐릭터 무기가 아니거나, 벌써 가진 무기면 넣지 않는다(false). 사건 sealTrial은 부르는 쪽(meta.js)
+function addTrialWeapon(state, weaponId) {
+  const item = ITEM_BY_ID[weaponId];
+  const owned = state.cards?.owned;
+  if (state.trial || !owned || !item || item.cat !== 'weapon' || !itemFor(item, itemChar(state)) || (owned[weaponId] || 0) > 0) return false;
+  state.trial = { weapon: weaponId };
+  owned[weaponId] = 1;
+  return true;
 }
 
 // ── src/core/run.js ──
@@ -2611,6 +2786,7 @@ const TERRAIN_GROUND = GROUND;
 
 
 
+
 // 훈련 단계를 0~최대로 다듬는다(모르는 id·잘못된 값은 0). 판 옵션·저장 정규화가 함께 쓴다.
 function metaTrainLevels(raw) {
   const out = {};
@@ -2642,6 +2818,18 @@ function metaEffects(train, char) {
   return { mult, add };
 }
 
+// v0.22 대장간 ★ 다듬기(설계 v022 §6): ids(그 캐릭터가 벼릴 수 있는 무기) 안의 것만 0~META.forge.max 정수로 남기고 0은 뺀다.
+// 저장 정규화(save.js)와 판 옵션(applyMeta)이 함께 쓴다. 모르는 무기·잘못된 값은 버린다.
+function metaForgeStars(raw, ids) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of ids) {
+    const value = Math.floor(Number(raw[id]));
+    if (Number.isFinite(value) && value > 0) out[id] = Math.min(META.forge.max, value);
+  }
+  return out;
+}
+
 // 봉인 무기 정의 { id, cost, legend, char }(캐릭터 표에서 찾는다). 표에 없으면 null.
 function metaSealDef(id) {
   for (const char in WEAPON_SEALS) {
@@ -2652,7 +2840,8 @@ function metaSealDef(id) {
 }
 
 // 판 옵션 meta를 상태에 반영한다(sim.startNight가 options.meta가 있을 때만 부른다).
-// meta = { char, train: { heart, power, …, pioRate, … }, found: [찾은 봉인 무기 id], open: [해방한 봉인 무기 id], forge: 대장간이 열렸나 }
+// meta = { char, train: { heart, power, …, pioRate, … }, found: [찾은 봉인 무기 id], open: [해방한 봉인 무기 id], forge: 대장간이 열렸나,
+//          stars: { [무기 id]: ★ }(v0.22 대장간 강화, growth.metaFor) }. forgeOpen(불)·forge(★ 객체)로 넘겨도 받는다.
 // 캐릭터는 판(state.experiment)이 정한다: meta.char가 달라도 판 캐릭터의 봉인 표·특기를 쓴다(무기가 어긋나지 않게).
 function applyMeta(state, meta) {
   if (!meta || typeof meta !== 'object') return null;
@@ -2673,6 +2862,9 @@ function applyMeta(state, meta) {
   const sealQueue = def.seals.filter(seal => !seal.legend && fresh(seal)).map(seal => seal.id);
   const legend = def.seals.find(seal => seal.legend && fresh(seal));
   const { mult, add } = metaEffects(train, char);
+  // 대장간: 옛 판 옵션은 forge가 불(열렸나), v0.22 metaFor는 forge(불) + stars(★). forge에 ★ 객체를 넘기면 열린 것으로 본다
+  const forgeOpen = typeof meta.forgeOpen === 'boolean' ? meta.forgeOpen : meta.forge && typeof meta.forge === 'object' ? true : Boolean(meta.forge);
+  const starsIn = meta.stars && typeof meta.stars === 'object' ? meta.stars : meta.forge && typeof meta.forge === 'object' ? meta.forge : null;
   const hearts = add.hearts;
   const beacon = add.beacon;
   const rerolls = add.rerolls;
@@ -2691,7 +2883,11 @@ function applyMeta(state, meta) {
     hearts, // 최대 하트 더하기
     beacon, // 등대 불빛 최대 더하기(beacon.beaconMax가 매 틱 읽는다)
     rerolls, // 다시 뽑기 더하기
-    forge: Boolean(meta.forge), // 대장간이 열렸나(닫혀 있으면 대장장이 모루가 판에 나온다, moru.js)
+    // v0.22 대장간: forgeOpen = 대장간이 열렸나(닫혀 있으면 대장장이 모루가 판에 나온다). forge = 그 판 캐릭터의 ★ { [무기 id]: ★ }(설계 v022 §12.1,
+    // Core-W가 items.forgeStar로 읽는다). 대장간이 닫혀 있으면 forge는 null이다(★는 대장간에서만 사므로 닫힌 동안 ★도 없다):
+    // v0.21까지 'meta.forge가 참이면 대장간 열림'으로 읽던 곳(moru.js·renderer.js)이 그대로 맞게 돈다.
+    forgeOpen,
+    forge: forgeOpen ? metaForgeStars(starsIn, open) : null,
   };
   const { player, lighthouse } = state;
   player.maxHearts += hearts;
@@ -2744,11 +2940,28 @@ function metaNoteSealBanked(state, box, x, y, dawn = false) {
   box.nest = undefined;
   metaSealLog(state).banked.push(box.seal);
   emit(state, 'sealBanked', { weapon: box.seal, legend: Boolean(box.legend), x, y, id: box.id, ...(dawn ? { dawn: true } : {}) });
+  // v0.22 시험 칸(§5, Core-W): 그 판에서 처음 맡긴 봉인의 무기가 다섯째 칸에 1단계로 들어온다(새벽에 맡긴 것은 판이 끝나 넣지 않는다).
+  // box.trial = 이 상자가 시험 칸에 들어갔다(metaSayBanked가 seal.banked 대신 시험 칸 줄을 띄운다)
+  if (!dawn && !state.trial && addTrialWeapon(state, box.seal)) {
+    box.trial = true;
+    emit(state, 'sealTrial', { weapon: box.seal });
+  }
 }
+
+// v0.22 시험 칸 안내 자리 표시 글(작가 GROWTH_COPY.v22.trial.got이 병합 뒤에 생기면 그것을 쓴다). 조사가 붙지 않게 쓴다
+const TRIAL_GOT_PLACEHOLDER = '{weapon}, 이 판에서 바로 써 보자!';
 
 // 맡긴 봉인 안내 한 줄(여럿이면 전설이 먼저): "{weapon} 봉인 찾았다! 대장간에서 풀자." · 전설은 "전설 봉인을 지켜 냈어!"
 function metaSayBanked(state, boxes) {
   if (!boxes.length) return;
+  // v0.22 시험 칸(PM): 그 판에서 처음 맡긴 봉인이 시험 칸에 들어가면 시험 칸 줄(GROWTH_COPY.v22.trial.got, 주인공 줄 by 먼저)만 띄운다.
+  // 같은 순간 seal.banked 줄과 겹치지 않게 이번 맡기기에서는 그 줄 하나뿐이다. 두 번째부터 맡긴 봉인은 아래 그대로 seal.banked
+  const trial = boxes.find(box => box.trial);
+  if (trial) {
+    const copy = GROWTH_COPY.v22?.trial;
+    metaSay(state, copy?.by, 'got', copy?.got || TRIAL_GOT_PLACEHOLDER, 3, 'gold', { weapon: metaWeaponName(trial.seal) });
+    return;
+  }
   const legend = boxes.find(box => box.legend);
   const copy = GROWTH_COPY.seal;
   if (legend) metaSay(state, copy.by, 'bankedLegend', copy.bankedLegend, 3, 'gold');
@@ -2797,6 +3010,7 @@ function metaHud(state) {
 // 요약 조각(§10.2): seals(맡긴 봉인) · sealsLost(둥지에서 사라진 봉인) · revived(일어선 횟수) · midbossKills
 // · sealCash(봉인 대신 엽전을 받은 수) · nested(부엉이 둥지로 간 수) · nestRescued(둥지에서 되찾은 수)
 // · moruRescued(대장장이 모루를 맡겼나 → save.applyRun이 대장간을 연다) · shards { total, parts }
+// · v0.22: version(GAME_VERSION) · forgeStars({ [무기 id]: ★ }, 그 판에 쓴 대장간 ★) · trial({ weapon, level } | null, 시험 칸, Core-W가 state.trial을 둔다)
 // 엽전은 runSummary와 같은 재료(banked·time·kills·…)로 센다: 바깥에서 shardsFor(summary)를 불러도 같은 값이 나온다.
 function metaSummary(state) {
   const s = state.stats;
@@ -2810,6 +3024,9 @@ function metaSummary(state) {
     nested: s.nested || 0,
     nestRescued: s.nestRescued || 0,
     moruRescued: s.namedBanked.includes('moru'),
+    version: GAME_VERSION,
+    forgeStars: state.meta && state.meta.forge ? { ...state.meta.forge } : {},
+    trial: state.trial && state.trial.weapon ? { weapon: state.trial.weapon, level: state.cards?.owned?.[state.trial.weapon] || 0 } : null,
   };
   out.shards = shardsFor({
     ...out,
@@ -3995,6 +4212,7 @@ function applyHeatXform(state, id) {
 
 
 
+
 const legendQuery = [];
 const LEGEND_TAU = Math.PI * 2;
 // 은하수 갈래 방향(틱마다 다시 쓴다. 새 배열을 만들지 않는다)
@@ -4041,7 +4259,8 @@ function updateMilkyway(state, dt) {
   const width = legendBy(spec.width, level) * area;
   // 손놀림·등잔 기름(재사용 장비)과 피오 특기 연사(pioCooldown)는 더 빨리 돌게 한다(갈래가 다시 오는 대기 시간이 줄어든다).
   // 카드 고르는 동안은 판 시간처럼 느려진다(dt에 이미 timeScale이 들어 있다)
-  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'));
+  // v0.22 빛을 머금은 동안도 더 빨리 돈다(무기 대기 × weaponHaste)
+  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
   const step = (LEGEND_TAU / arms);
   const before = Math.floor(fx.milkyTurn / step);
   fx.milkyTurn += spin * dt;
@@ -4065,7 +4284,7 @@ function updateMilkyway(state, dt) {
   const py = player.y + spec.pivotY;
   const half = width / 2;
   const gap = spec.gapShare * (step / spin);
-  const damage = legendBy(spec.damage, level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'milkyway');
   const dust = legendBy(spec.dust, level) > 0;
   for (const enemy of state.grid.query(px, py, len + 24, legendQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -4116,7 +4335,7 @@ function updateMilkyway(state, dt) {
 // 맞힌 적 자신은 건너뛴다(hitId): 그 자리에서 나와 곧바로 그 적에게 박히지 않고 둘레 적에게 튄다
 function milkyDust(state, enemy, out) {
   const spec = LEGEND.milkyway;
-  const damage = spec.dustDamage * gearMult(state, 'damage');
+  const damage = spec.dustDamage * gearMult(state, 'damage') * weaponPower(state, 'milkyway');
   const life = spec.dustLife * gearMult(state, 'duration');
   for (let i = 0; i < spec.dustCount; i++) {
     const a = out + (i - (spec.dustCount - 1) / 2) * spec.dustSpread;
@@ -4140,7 +4359,7 @@ function triggerMoonHalo(state, x, y, loopR) {
   const r = Math.round((core + legendBy(spec.reach, level)) * area);
   // 끌 적이 하나도 없으면 띄우지 않는다(빈 원에 대기를 쓰지 않게: 다음 원에서 뜬다)
   if (!haloHasPrey(state, x, y, r)) return null;
-  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown');
+  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state);
   fx.haloSeq += 1;
   const halo = {
     id: fx.haloSeq, x: Math.round(x), y: Math.round(y),
@@ -4217,7 +4436,7 @@ function haloHeld(state, enemy) {
 // 내리치기: 내리치는 범위 안 적 모두에게 큰 피해. 그림 상태를 slam 단계로 바꾼다(r = 내리치는 범위)
 function slamHalo(state, halo) {
   const spec = LEGEND.moonHalo;
-  const damage = legendBy(spec.damage, halo.level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, halo.level) * gearMult(state, 'damage') * weaponPower(state, 'moonHalo');
   const r = halo.slamR;
   let kills = 0;
   for (const enemy of state.grid.query(halo.x, halo.y, r + 40, legendQuery)) {
@@ -4311,7 +4530,7 @@ function raiseFireTower(state, level) {
   // 나루: 물·배다리 위에는 세우지 않는다(도담 설치물과 같은 규칙)
   if (state.terrain && (blocked(state, x, y, 'ground') || blocked(state, player.x, player.y, 'ground'))) return;
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
-  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady');
+  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state);
   const towers = legendState(state).fireTower;
   const life = legendBy(spec.life, level) * gearMult(state, 'duration') * metaMult(state, 'dodamLife');
   const near = towers.find(tower => dist2(tower.x, tower.y, x, y) < spec.spacing * spec.spacing);
@@ -4368,7 +4587,7 @@ function fireVolley(state, tower) {
     else towerPicks.push(item);
   }
   for (let i = 0; towerPicks.length < want && i < towerSkipped.length; i++) towerPicks.push(towerSkipped[i]);
-  tower.cd = spec.fire * gearMult(state, 'cooldown');
+  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state);
   for (const pick of towerPicks) {
     tower.shells.push({ x: tower.x, y: topY, tx: Math.round(pick.x), ty: Math.round(pick.y), t: 0, tMax: spec.flight, r: Math.round(blast) });
   }
@@ -4382,7 +4601,7 @@ function flyShells(state, tower, dt) {
   const shells = tower.shells;
   if (!shells.length) return;
   const spec = LEGEND.fireTower;
-  const damage = legendBy(spec.damage, tower.level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, tower.level) * gearMult(state, 'damage') * weaponPower(state, 'fireTower');
   let keep = 0;
   for (let i = 0; i < shells.length; i++) {
     const shell = shells[i];
@@ -4414,6 +4633,8 @@ function flyShells(state, tower, dt) {
 // 무기 단계는 state.cards.owned[id](0 = 없음, v0.21부터 1~5), 진화는 state.cards.evolved[id](items.isEvolved). 장비 배율은 items.gearMult.
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
 // v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
+// v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
+
 
 
 
@@ -4494,8 +4715,8 @@ function launchFireflies(state, dt, level) {
     fx.fireflyCd = 0.3;
     return;
   }
-  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
+  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'firefly');
   const pierce = byLevel(spec.pierce, level);
   const life = spec.life * gearMult(state, 'duration');
   for (let i = 0; i < count; i++) {
@@ -4533,7 +4754,7 @@ function steerFireflies(state, dt) {
 function fireflyBurst(state, x, y) {
   const spec = WEAPON_EVOLVE.firefly;
   const r = spec.burstRadius * gearMult(state, 'area');
-  const damage = spec.burstDamage * gearMult(state, 'damage');
+  const damage = spec.burstDamage * gearMult(state, 'damage') * weaponPower(state, 'firefly');
   let kills = 0;
   for (const enemy of state.grid.query(x, y, r + 24, weaponQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -4568,8 +4789,10 @@ function spinOrbit(state, dt, level) {
   } else {
     fx.halo = null;
   }
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'orbit');
   const knock = byLevel(spec.knock, level);
+  // 같은 적을 다시 때리기까지(perEnemyCd)가 등불의 대기다: 빛을 머금은 동안 × weaponHaste
+  const hitGap = spec.perEnemyCd * weaponHaste(state);
   // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
   const hitR = byLevel(spec.hitR, level);
   if (!state.orbiters) state.orbiters = [];
@@ -4595,7 +4818,7 @@ function spinOrbit(state, dt, level) {
       const d2 = dist2(enemy.x, enemy.y, x, y);
       if (d2 > reach * reach) continue;
       if (evolved) igniteHalo(state, fx, enemy);
-      if (enemy.orbitHitAt !== undefined && state.t - enemy.orbitHitAt < spec.perEnemyCd) continue;
+      if (enemy.orbitHitAt !== undefined && state.t - enemy.orbitHitAt < hitGap) continue;
       enemy.orbitHitAt = state.t;
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
@@ -4604,7 +4827,7 @@ function spinOrbit(state, dt, level) {
       emit(state, 'orbitHit', { x: enemy.x, y: enemy.y });
     }
     const boss = state.boss;
-    if (bossHittable(boss) && state.t - fx.orbitBossAt >= spec.perEnemyCd && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
+    if (bossHittable(boss) && state.t - fx.orbitBossAt >= hitGap && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
       fx.orbitBossAt = state.t;
       damageBoss(state, damage, 'shot');
     }
@@ -4625,7 +4848,7 @@ function igniteHalo(state, fx, enemy) {
 // 해무리 화상: 초당 burnDps(× 피해). 처치 원인 halo
 function burnHalo(state, dt) {
   const list = state.weaponFx.haloBurn;
-  const dps = WEAPON_EVOLVE.orbit.burnDps * gearMult(state, 'damage');
+  const dps = WEAPON_EVOLVE.orbit.burnDps * gearMult(state, 'damage') * weaponPower(state, 'orbit');
   const live = state.phase === 'playing';
   for (let i = list.length - 1; i >= 0; i--) {
     const enemy = list[i];
@@ -4666,10 +4889,11 @@ function updateMeteors(state, dt, level) {
     fx.meteorCd = evolved ? evo.every : spec.retry;
     return;
   }
-  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
+  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
   const count = evolved ? 1 : byLevel(spec.count, level);
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
-  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
+  // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
+  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
@@ -4768,7 +4992,7 @@ function shatterFrozen(state) {
 
 function iceShards(state, x, y) {
   const spec = WEAPON_EVOLVE.iceField;
-  const damage = spec.shardDamage * gearMult(state, 'damage');
+  const damage = spec.shardDamage * gearMult(state, 'damage') * weaponPower(state, 'iceField');
   const life = spec.shardLife * gearMult(state, 'area'); // 범위 장비는 조각이 날아가는 거리
   // 조각 방향은 자리마다 조금씩 돌린다(난수를 쓰지 않아 다른 판 흐름을 바꾸지 않는다)
   const base = (((Math.round(x) * 7 + Math.round(y) * 13) % 60) * Math.PI) / 180;
@@ -4786,13 +5010,13 @@ function zapField(state, ring, inside, dt) {
   const spec = DAOL_WEAPONS.zapField;
   ring.zapCd = (ring.zapCd ?? 0.3) - dt;
   if (ring.zapCd > 0) return;
-  ring.zapCd = byLevel(spec.interval, level) * gearMult(state, 'cooldown');
+  ring.zapCd = byLevel(spec.interval, level) * gearMult(state, 'cooldown') * weaponHaste(state); // v0.22 장판 주기도 머금은 동안 짧다
   // v0.21 달무리에 붙잡힌 적은 내리치기 전까지 건너뛴다(legend.haloHeld)
   const alive = inside.filter(enemy => !enemy.dead && !enemy.practice && !haloHeld(state, enemy));
   if (!alive.length) return;
   const strikes = byLevel(spec.strikes, level);
   const chain = byLevel(spec.chain, level);
-  const power = gearMult(state, 'damage');
+  const power = gearMult(state, 'damage') * weaponPower(state, 'zapField');
   const chainRange = spec.chainRange * gearMult(state, 'area');
   const exp = state.stats.exp;
   for (let s = 0; s < strikes; s++) {
@@ -4831,8 +5055,8 @@ function thunderField(state, ring, inside, dt, bossInside = false) {
   const spec = WEAPON_EVOLVE.zapField;
   ring.thunderCd = (ring.thunderCd ?? 0.5) - dt;
   if (ring.thunderCd > 0) return 0;
-  ring.thunderCd = spec.every * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  ring.thunderCd = spec.every * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'zapField');
   let hits = 0;
   let kills = 0;
   for (const enemy of inside) {
@@ -4877,6 +5101,7 @@ function weaponKills(state) {
 // 진화: 별 감기(silk, 장판 안에서 한 번 더 감으면 별 폭발) · 불바다(blaze, 꺼지는 장판이 불 웅덩이를 흩뿌림) · 눈보라·천둥 장판(weapons.js).
 // 옛 실험 thread(피오)는 옛 카드(threadLong·threadSharp·변신 카드)를 그대로 쓴다. 장비 배율(items.gearMult)은 둘 다 받는다.
 // v0.21(Core-W): 무기 5단계(빛실 4·5단계 굵은 실, 얼음 장판 5단계 서리) + 전설 달무리(legend.js: 원을 닫으면 뜬다).
+
 
 
 
@@ -5017,7 +5242,8 @@ function updateTangle(state, dt) {
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
-  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * dt : 0;
+  // v0.22 무기 배율(기본 낮춤·★·빛 머금기, items.weaponPower)은 틱마다 싣는다(머금은 동안만 세게 탄다)
+  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * dt : 0;
   for (let i = points.length - 1; i >= 0; i -= 2) {
     const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
@@ -5284,9 +5510,11 @@ function closeLoop(state, poly, area) {
   // 피해 = (50 + 8n) × 날선 빛실(단계마다 +50%) × 연속 배율(6초 안 연속 고리마다 +10%, 최대 +50%)
   const sharp = 1 + THREAD.sharpPerLevel * (state.cards?.owned?.threadSharp || 0);
   const chainMult = Math.min(THREAD.chainMultMax, 1 + THREAD.chainStep * (thread.chain - 1));
-  const damage = (THREAD.damageBase + THREAD.damagePerVillager * n) * sharp * chainMult * gearMult(state, 'damage');
+  const raw = (THREAD.damageBase + THREAD.damagePerVillager * n) * sharp * chainMult * gearMult(state, 'damage');
   // v0.19 별 감기(다올 빛실 진화): 지금 타는 장판 안에서 한 번 더 감으면(새 고리 중심이 장판 안) 별 폭발. 새 장판을 깔기 전에 본다.
   const weaver = state.experiment === 'weaver';
+  // v0.22 무기 배율: 고리 처치 원인 loop는 불 장판(blaze) 몫이라(config WEAPON_KILL_CAUSES) 불 장판 배율, 별 감기 쓸기(starWrap)는 빛실(silk) 배율
+  const damage = raw * weaponPower(state, 'blaze');
   const wrap = weaver && isEvolved(state, 'silk') && thread.loops.some(ring => ring.kind === 'ember' && pointInPolygon(center.x, center.y, ring.poly));
   // 달팽이 감기: 직전 고리 안에서 3.5초 안에 한 번 더 닫았나
   const spiral = wrap || (thread.spiral && state.t <= thread.spiralUntil && thread.lastPoly && pointInPolygon(center.x, center.y, thread.lastPoly));
@@ -5317,7 +5545,7 @@ function closeLoop(state, poly, area) {
     exp.spirals += 1;
     if (wrap) exp.starWraps = (exp.starWraps || 0) + 1;
     const base = state.rng.range(0, Math.PI * 2);
-    const sweepDamage = damage * THREAD.spiral.damageScale;
+    const sweepDamage = raw * weaponPower(state, weaver ? 'silk' : 'blaze') * THREAD.spiral.damageScale;
     // 처치 원인: 다올 별 감기는 starWrap(빛실 몫), 옛 달팽이 감기는 loop
     const cause = weaver ? 'starWrap' : 'loop';
     thread.sweeps.push({ x: center.x, y: center.y, base, at: state.t, sweep: 1, damage: sweepDamage, cause, wrap });
@@ -5459,7 +5687,8 @@ function updateThreadEffects(state, dt) {
       fieldGoesOut(state, ring); // v0.19 불바다
       continue;
     }
-    const dps = ring.dps ?? spec.dps;
+    // v0.22 장판 피해에도 불 장판(blaze) 무기 배율을 틱마다 싣는다(깔 때가 아니라 지금 머금었는지를 본다)
+    const dps = (ring.dps ?? spec.dps) * weaponPower(state, 'blaze');
     // 다올 장판은 보스도 태운다(껍질 무시, 초당 × 1.5)
     const bossIn = Boolean(ring.boss && boss && boss.state !== 'dead' && boss.state !== 'enter' && pointInPolygon(boss.x, boss.y, ring.poly));
     // 해오라기는 불 장판 위를 낮게 날며 날개가 그슬린다(따로 배율, Core-N: 다올 해오라기전이 다른 캐릭터의 2배였다)
@@ -5598,6 +5827,7 @@ function fieldGoesOut(state, ring) {
 function updateEmberPools(state, dt) {
   const thread = state.thread;
   const boss = state.boss;
+  const power = weaponPower(state, 'blaze'); // v0.22 불바다 웅덩이도 불 장판 몫
   for (let i = thread.pools.length - 1; i >= 0; i--) {
     const pool = thread.pools[i];
     if (state.t >= pool.until) {
@@ -5609,9 +5839,9 @@ function updateEmberPools(state, dt) {
       const reach = pool.r + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, pool.x, pool.y) > reach * reach) continue;
       enemy.emberUntil = state.t + 0.15;
-      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
+      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * power * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
     }
-    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * WEAVER.fieldBossScale * dt, 'loop');
+    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * power * WEAVER.fieldBossScale * dt, 'loop');
   }
 }
 
@@ -5986,6 +6216,7 @@ function beaconSnapshot(state) {
 
 
 
+
 // v0.20 나루(Core-N): 설치물은 땅(기슭·돌다리) 위에만 선다. 물과 배다리(사람만 건너는 나룻배, 출렁여서 오래 못 선다) 위에는 세우지 않는다.
 // 종류별로 비켜 세울 자리가 물이면 도담 발밑에 세우고, 도담이 배다리 위면 멈춰도 망치 고리가 차지 않으며 지뢰도 떨구지 않는다.
 function buildGround(state, x, y) {
@@ -6085,12 +6316,15 @@ function nearestOwn(list, x, y, spacing) {
 }
 
 // 쿨다운: 무기를 가진 동안만 돈다. 다 돌면 0에 멈추고 1개가 준비된다(쌓이지 않는다).
+// v0.22 설치 준비(지뢰 포함)는 빛을 머금은 동안 dt ÷ INFUSION.cooldown씩 돈다(대기 × 0.8). 틱마다 보니 머금기 전에 시작한 대기도
+// 머금은 동안만 빨라지고, 머금는 동안 세운 설치물의 대기가 머금기 뒤까지 짧게 남지 않는다(긴 허수아비 대기 18초에서 차이가 크다).
 function tickBuildCooldowns(state, dt) {
   const builds = state.builds;
+  const elapsed = dt / weaponHaste(state);
   for (const kind of BUILD_KINDS) {
     if (!weaponLevel(state, kind)) continue;
     if (builds.cds[kind] === undefined) builds.cds[kind] = BUILDER[kind].firstAt ?? 1;
-    if (builds.cds[kind] > 0) builds.cds[kind] -= dt;
+    if (builds.cds[kind] > 0) builds.cds[kind] -= elapsed;
     if (builds.cds[kind] > 0) continue;
     builds.cds[kind] = 0;
     if (kind !== 'mine' && builds.readyAt[kind] == null) builds.readyAt[kind] = state.t;
@@ -6371,8 +6605,9 @@ function updateTurrets(state, dt, live) {
   const evo = WEAPON_EVOLVE.turret;
   const level = weaponLevel(state, 'turret') || 1;
   const evolved = isEvolved(state, 'turret');
-  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown');
-  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
+  // v0.22 포탑 연사 간격 × weaponHaste(머금은 동안 0.8), 탄 피해 × weaponPower(기본 낮춤·★·머금기. 쏘는 순간 값이 탄에 실린다)
+  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'turret');
   // v0.21 3차: 토템 불길 안의 포탑은 쏘는 간격 × totem.turretBoost(토템이 없으면 그대로)
   const boostR = builds.totems.length ? totemRadius(state) : 0;
   for (let i = builds.turrets.length - 1; i >= 0; i--) {
@@ -6421,7 +6656,7 @@ function updateMines(state) {
   const level = weaponLevel(state, 'mine') || 1;
   const evolved = isEvolved(state, 'mine');
   const area = gearMult(state, 'area');
-  const damage = spec.damage * gearMult(state, 'damage');
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'mine');
   const radius = byLevel(spec.radius, level) * area * (evolved ? evo.radiusMult : 1);
   const leavesFire = evolved || Boolean(byLevel(spec.fire, level));
   const exp = state.stats.exp;
@@ -6487,8 +6722,8 @@ function updateTotems(state, dt) {
   const evolved = isEvolved(state, 'totem');
   const area = gearMult(state, 'area');
   const radius = (evolved ? evo.radius : byLevel(spec.radius, level)) * area;
-  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'totem');
   const slow = byLevel(spec.slow, level);
   const exp = state.stats.exp;
   for (let i = builds.totems.length - 1; i >= 0; i--) {
@@ -6563,7 +6798,7 @@ function burstScarecrow(state, crow, level, second = false) {
   const evo = WEAPON_EVOLVE.scarecrow;
   const exp = state.stats.exp;
   const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area');
-  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage');
+  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const kills = buildBlast(state, crow.x, crow.y, r, damage, 'scarecrow');
   exp.scarecrowBursts += 1;
   exp.scarecrowKills += kills;
@@ -6576,10 +6811,13 @@ function burstScarecrow(state, crow, level, second = false) {
 }
 
 // 불(지뢰 불·허수아비 불 고리): 안의 적이 초당 dps씩 탄다
+// v0.22 무기 배율은 틱마다 싣는다(지뢰 불 = 지뢰 몫 'fire', 허수아비 불 고리 = 허수아비 몫. 불은 놓을 때 dps에 장비 배율만 담는다)
 function updateFires(state, dt) {
   const builds = state.builds;
   const spec = BUILDER.mine;
   const exp = state.stats.exp;
+  const minePower = weaponPower(state, 'mine');
+  const crowPower = weaponPower(state, 'scarecrow');
   for (let i = builds.fires.length - 1; i >= 0; i--) {
     const fire = builds.fires[i];
     if (state.t >= fire.until) {
@@ -6587,8 +6825,8 @@ function updateFires(state, dt) {
       continue;
     }
     const r = fire.r ?? spec.fireRadius;
-    const dps = fire.dps ?? spec.fireDps;
     const cause = fire.cause || 'fire';
+    const dps = (fire.dps ?? spec.fireDps) * (cause === 'fire' ? minePower : crowPower);
     for (const enemy of state.grid.query(fire.x, fire.y, r + 24, buildQuery)) {
       if (enemy.dead || enemy.practice) continue;
       const reach = r + enemy.radius * 0.5;
@@ -8065,6 +8303,7 @@ function syncMidboss(state) {
 
 
 
+
 const MAX_ENEMY_RADIUS = 40; // v0.19 왕밤송이(36)·큰 재덩이(35)도 테두리에서 바로 맞게(Core-C 보고)
 const nearby = [];
 // 탄 처치 원인(무기별 처치 몫, config WEAPON_KILL_CAUSES): 이 목록의 탄은 from을 그대로, 나머지(피오 빛탄)는 'shot'
@@ -8115,9 +8354,10 @@ function fire(state, x, y, target, damage, from, angleOffset = 0, radius = 0) {
 }
 
 // 별 파편 4갈래(대각선). 피오의 명중 5번마다 한 번. v0.19 부싯돌(피해 장비)이 파편 피해도 올린다. 처치 원인 star
+// v0.22 빛탄 진화라 빛탄(split)의 무기 배율(기본 낮춤·★·빛 머금기, items.weaponPower)을 받는다
 function starShards(state, x, y) {
   const spec = EVOLVE.star;
-  const damage = spec.damage * gearMult(state, 'damage');
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'split');
   for (let i = 0; i < spec.shards; i++) {
     const angle = Math.PI / 4 + (i * Math.PI) / 2;
     state.shots.push({ x, y, vx: Math.cos(angle) * spec.speed, vy: Math.sin(angle) * spec.speed, life: spec.life, damage, from: 'star', r: 3, pierce: 0, hitId: 0 });
@@ -8155,14 +8395,15 @@ function updateFiring(state, dt) {
       // v0.21 피오 특기 부채살(pioExtra 1 이상): 모든 단계에서 빛탄 +1발(같은 부채 폭 안에 고르게 다시 편다)
       const offsets = splitFan(byLevel(splitSpec.spread, splitLevel), metaAdd(state, 'pioExtra') >= 1 ? 1 : 0);
       // v0.19 부싯돌(피해 장비)·등잔 기름(재사용 장비)이 빛탄에도 붙는다(줄 주민 탄은 장비를 받지 않는다)
-      const damage = PLAYER.shotDamage * byLevel(splitSpec.damageScale, splitLevel) * (state.experiment ? EXPERIMENT.shotDamageScale : 1) * gearMult(state, 'damage');
+      // v0.22 무기 배율(기본 낮춤·대장간 ★·빛 머금기)도 쏘는 순간에 싣는다(줄 주민 탄은 무기가 아니라 받지 않는다)
+      const damage = PLAYER.shotDamage * byLevel(splitSpec.damageScale, splitLevel) * (state.experiment ? EXPERIMENT.shotDamageScale : 1) * gearMult(state, 'damage') * weaponPower(state, 'split');
       const radius = byLevel(splitSpec.r, splitLevel);
       // v0.16 탄막 폭주: 발사 ×2, 양옆 두 발 더
       const surge = overdriveOn(state);
       for (const offset of offsets) fire(state, player.x, player.y, target, damage, 'pio', offset, radius);
       if (surge) for (const offset of OVERDRIVE.sideShots) fire(state, player.x, player.y, target, damage, 'pio', offset, radius);
-      // v0.21 피오 특기 연사(pioCooldown): 대기 시간에 곱한다
-      player.fireCd += (1 / (PLAYER.fireRate * (surge ? OVERDRIVE.fireMult : 1))) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown');
+      // v0.21 피오 특기 연사(pioCooldown): 대기 시간에 곱한다. v0.22 빛을 머금은 동안은 × INFUSION.cooldown(기본 연사 5발은 그대로)
+      player.fireCd += (1 / (PLAYER.fireRate * (surge ? OVERDRIVE.fireMult : 1))) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state);
       emit(state, 'shot', { x: player.x, y: player.y, from: 'pio' });
     } else {
       player.fireCd = 0.05;
@@ -8671,6 +8912,7 @@ function computeRank(state) {
 // ── src/core/lighthouse.js ──
 // 등대: 주민을 맡기면 하나씩 빨려 들어가고(흡수), 마지막에 등대가 터진다(귀환 폭발).
 // 데려온 사람이 많을수록, 끌고 온 적이 많을수록 크게 터지고 빛(경험치)도 많이 준다. 성장 경로는 이곳 하나뿐이다.
+
 
 
 
@@ -9715,7 +9957,7 @@ function chestRewards(state, gold = false) {
   for (let i = 0; i < levels; i++) {
     const pool = [];
     // v0.21 전설은 상자에 더 나온다(무게 × cardWeight.chest). 열린 전설은 아직 없어도(무기 칸이 남았으면) 상자에서 1단계로 나올 수 있다.
-    const weaponFull = chestWeaponCount(sim, char) >= WEAPON_SLOTS;
+    const weaponFull = chestWeaponCount(sim, char, state.trial?.weapon) >= WEAPON_SLOTS;
     for (const item of ITEMS) {
       if (item.instant || !itemFor(item, char)) continue;
       // v0.21: 봉인된 무기는 빠지고(가질 수 없지만 한 번 더 막는다), 전설 무기는 무게 × cardWeight.chest(1.5)
@@ -9748,9 +9990,10 @@ function openChestWindow(state, id, x, y, gold = false, extra = null) {
 }
 
 // 상자 뽑기 중의 무기 수(이미 뽑은 단계를 더한 sim 기준)
-function chestWeaponCount(sim, char) {
+// v0.22 시험 칸(다섯째 칸, trial = 그 무기 id) 무기는 세지 않는다(items.weaponCount와 같은 규칙, Core-W)
+function chestWeaponCount(sim, char, trial = null) {
   let count = 0;
-  for (const item of ITEMS) if (item.cat === 'weapon' && itemFor(item, char) && (sim[item.id] || 0) > 0) count++;
+  for (const item of ITEMS) if (item.cat === 'weapon' && item.id !== trial && itemFor(item, char) && (sim[item.id] || 0) > 0) count++;
   return count;
 }
 
@@ -9820,6 +10063,8 @@ function itemsHud(state) {
       // v0.21 봉인된 무기(대장간에서 아직 안 풀었다: 이 판 카드·상자에 안 나온다). 전설 무기는 legend
       sealed: item.cat === 'weapon' && !isWeaponOpen(state, item.id),
       legend: Boolean(item.legend),
+      // v0.22 대장간 ★(0~5, 무기만. UI가 아이콘 테두리 동·은·금으로 보인다, Core-W)
+      ...(item.cat === 'weapon' ? { star: forgeStar(state, item.id) } : {}),
     };
   };
   const ownedOf = cat => ITEMS.filter(item => item.cat === cat && (owned[item.id] || 0) > 0 && itemFor(item, char)).map(entry);
@@ -9837,6 +10082,8 @@ function itemsHud(state) {
     lighthouse: ownedOf('lighthouse'),
     caravan: ownedOf('caravan'),
     gifts,
+    // v0.22 시험 칸(§5): 그 판에서 처음 맡긴 봉인 무기 { id, level } | null(Core-W)
+    trial: state.trial ? { id: state.trial.weapon, level: owned[state.trial.weapon] || 0 } : null,
   };
 }
 
@@ -38635,6 +38882,7 @@ const STING_URLS = {
   act2: 'assets/audio/afterlight-act2-sting.wav', // v0.21 2막 「한밤」 전환 징 3.2초(징·북·해금 하행·달빛 종)
   act3: 'assets/audio/afterlight-act3-sting.wav', // v0.21 3막 「새벽 직전」 전환 징 3초(징·북·장구 몰이·날라리 부름)
   seal: 'assets/audio/afterlight-seal-sting.wav', // v0.21 봉인 상자 맡김 2.4초(징·북·가야금 쓸어 올림·날라리 '따안!')
+  shell: 'assets/audio/afterlight-shell-sting.wav', // v0.22 어둠 껍데기 깨짐 2.8초(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창 — 판의 절정)
 };
 // 반딧불 장날 동안 과수원 층 위에 까는 북 루프(120BPM 16박 = 8초, 모노).
 const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.wav' };
@@ -38648,7 +38896,8 @@ const AUDIO_FESTIVAL_DUCK = 0.55;
 // v0.20: 나루 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
 const AUDIO_FETCH_ORDER = Object.freeze([
   ['rest'],
-  ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission'],
+  // v0.22: 껍데기 깨짐 징글은 첫 판 1:30(작은 포획자)부터 울리므로 과수원 층과 함께 받는다.
+  ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission', 'shell'],
   ['midboss', 'midbossSting', 'battle', 'evolve', 'chestGold', 'gold', 'festival', 'dawn'],
   // v0.21: 막 전환 징·봉인 징글·막 층(판 3분 40초부터)·마을 테마(첫 판 뒤 마을)는 그 뒤에 받는다. 막 층과 마을 테마는 쓸 때 디코딩한다.
   ['act2', 'act3', 'seal', 'stageAct2', 'stageAct3', 'village'],
@@ -38756,6 +39005,8 @@ const AUDIO_ACTS = Object.freeze({
   fade: 2.5,
   stings: Object.freeze({ 2: Object.freeze({ sting: 'act2', gain: 0.75 }), 3: Object.freeze({ sting: 'act3', gain: 0.9 }) }),
   rest: Object.freeze({ dur: 10, level: 0, fall: 1.5, gap: 1.25, afterJing: 1.6 }),
+  // v0.22 막은 보스가 쓰러져야 넘어간다: 같은 순간의 막 징은 승리 소리(금빛 종·화음)가 잦아드는 afterBoss초 뒤 박에, 이어 주는 바람과 함께 친다.
+  afterBoss: 1.7,
 });
 // 막 n · 긴장도 단계 level의 막 층 음량 { act2, act3 }(엔진과 render-music.mjs가 함께 쓴다)
 const audioActMix = (act, level) => {
@@ -38868,11 +39119,15 @@ function createAudio(options = {}) {
   const KEEP_RAW = new Set([...STEM_KEYS, 'village']);
   let act = 1; // v0.21 지금 막(1 초저녁 · 2 한밤 · 3 새벽 직전). 잠금 해제 전에도 기억한다
   // v0.21 막 사이 쉼표(actBreak): start~until(ctx 시간) 동안 긴장도를 낮추고 act막 층을 미룬다. pending은 끝난 뒤 한 번 올리기 전까지 참.
-  const freshRest = () => ({ start: 0, until: 0, act: 1, pending: false });
+  const freshRest = () => ({ start: 0, until: 0, act: 1, pending: false, ended: false });
   let rest = freshRest();
   let focusAt = null; // 카드·상자·일시정지 창이 열린 시각(그동안 판 시간이 거의 멈추므로 쉼표가 끝나지 않는다)
   let actStingAt = -1e9; // 막 전환 징이 울리는(울릴) 시각: 같은 순간의 쉼표 등대 종은 징 다음으로 민다
   let restBells = null; // { at, strokes, voices } 아직 울리기 전이면 징 뒤로 옮길 수 있다
+  // v0.22 상태(모두 ctx 시간)
+  let bossDownAt = -1e9; // 막 보스·보스가 쓰러진 시각: 곧 이어지는 막 징을 승리 소리 뒤로 민다
+  let shellBreakAt = -1e9; // 껍데기가 깨진 시각: 같은 순간 열리는 우리 가락은 유리가 흩어진 뒤에
+  let infuseUntil = -1e9; // 빛 머금기가 끝날 대략의 시각: 머금은 중에 다시 맡기면 짧은 덧소리만
   // 저역통과를 거치는 층: 어느 단계에서든 cut이 있는 층(리듬)과, 깊은 밤에 덮어 까는 긴장 층.
   const cutStems = spec => spec.stems.filter(stem => stem === 'tension' || spec.levels.some(level => level[`${stem}Cut`]));
   // 깊은 밤 어둡게를 거는 곡(밤 음악). 정비곡(제목·새벽·결과)은 깊은 밤에도 그대로다.
@@ -39340,7 +39595,8 @@ function createAudio(options = {}) {
   // 함께 시작하고(startAt), 이미 울리는 중이면 지금 루프 위치(offset)에 맞춰 0에서 들어온다. 곡이 바뀌면 층과 함께 멈춘다(sources).
   // 음량은 audioActMix(막, 긴장도)이고, 막이 바뀌면 AUDIO_ACTS.fade초, 긴장도가 바뀌면 층과 같은 교차 시간에 걸쳐 옮긴다.
   // 쉼표 중인가: 끝 시각 전이거나, 창(카드·상자·일시정지)이 열려 있어 판 시간이 멈춘 동안. 쉼표 중에는 들어설 막(rest.act) 바로 앞 막의 층을 쓴다.
-  const resting = () => rest.pending && !!ctx && (ctx.currentTime < rest.until || focusAt !== null);
+  // v0.22 코어가 쉼표 끝(actBreakEnd)을 알리면(ended) 창이 열려 있어도 바로 끝난다.
+  const resting = () => rest.pending && !rest.ended && !!ctx && (ctx.currentTime < rest.until || focusAt !== null);
   const mixAct = () => (resting() ? Math.min(act, rest.act - 1) : act);
   const actTarget = layer => audioActMix(mixAct(), stage.level)[layer] || 0;
   function attachActLayers(startAt = null) {
@@ -39385,6 +39641,12 @@ function createAudio(options = {}) {
     applyActMix(fade);
   }
   // 막 사이 쉼표 시작(actBreak). 들어설 막(next, 없으면 지금 막)의 층을 쉼표 동안 디코딩해 두고, 이미 올라오던 층은 다시 내린다.
+  // v0.22 쉼표 끝(코어 actBreakEnd): 엔진 시계(창 열린 시간 보정)보다 판 시계가 정확하므로 그 순간 새 막 층과 긴장도를 함께 올린다.
+  function endRest() {
+    if (!ctx || !rest.pending) return;
+    rest.ended = true;
+    updateStage();
+  }
   function startRest(seconds, next) {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -40473,6 +40735,27 @@ function createAudio(options = {}) {
     return fuse;
   }
 
+  // ── v0.22 소리 재료 ──
+  // 진화 변신(설계 §7): 주인공이 0.5초 빛나는 동안 떨리며 차오르는 빛, 0.5초에 고리가 퍼지는 '화악'(낮은 쿵 + 돌며 퍼지는 바람).
+  // 진화 팡파르의 금관(0.45~0.9초)과 부딪지 않게 0.5초 소리는 음높이 없는 바람·울림으로만 낸다.
+  function transformSynth(d = 0) {
+    hiss({ dur: 0.5, vol: 0.04, type: 'bandpass', freq: 700, to: 5000, q: 1.1, attack: 0.45, delay: d, trem: { rate: 18, depth: 0.5 }, pri: 3 });
+    tone({ freq: noteHz(-12), to: noteHz(0), type: 'triangle', dur: 0.5, vol: 0.026, attack: 0.4, delay: d, vib: { rate: 9, depth: 6 }, pri: 3 });
+    thump(100, 45, 0.18, 0.4, d + 0.5, 3);
+    hiss({ dur: 0.8, vol: 0.06, type: 'bandpass', freq: 3000, to: 900, q: 0.8, attack: 0.01, delay: d + 0.5, spin: { rate: 3, depth: 0.7 }, pri: 3 });
+  }
+  // 껍데기 깨짐 음원을 못 읽었을 때의 대체: 낮은 붐 + 흩어지는 유리 '찡' + 등대 종(C) + C장조 종 폭포.
+  function shellSynth(delay, small = false) {
+    const s = small ? 0.7 : 1;
+    thump(110, 34, 0.42 * s, 0.7, delay, 3);
+    hiss({ dur: 0.45, vol: 0.12 * s, type: 'highpass', freq: 3000, to: 7000, attack: 0.003, delay, pri: 3 });
+    for (let i = 0; i < 9; i++) tone({ freq: vary(2400 + i * 520, 0.15), type: 'sine', dur: 0.08 + Math.random() * 0.12, vol: 0.03 * s, attack: 0.001, delay: delay + 0.01 + (i / 9) ** 1.6 * 0.5, pan: (Math.random() - 0.5) * 1.2, pri: 3 });
+    goldBellSynth(delay + 0.04, 1, 0.8 * s);
+    [12, 16, 19, 24, 28].forEach((semi, i) => bell(semi, 0.05 * s, delay + 0.2 + i * 0.06, 0.8, 3));
+  }
+  // 막 보스(껍데기가 셋)와 작은 포획자(우두머리, 껍데기 하나)를 가른다. 모르는 종류는 막 보스로 본다(절정을 줄이지 않게).
+  const ACT_BOSS_KINDS = new Set(['kingBurr', 'queenSpider', 'beetle']);
+
   // 사운드 이름 → 합성. detail은 사건 객체(인원수·콤보·예고 길이 등), listenerX는 피오의 x(방향이 있는 사건만 쓴다).
   const SOUNDS = {
     ui: () => tone({ freq: 660, to: 880, type: 'triangle', dur: 0.07, vol: 0.08, pri: 2 }),
@@ -40612,6 +40895,7 @@ function createAudio(options = {}) {
         if (!canPlay(`evolved:${detail.id}`, 600)) return;
         duck(0.7, 3.0);
         if (!playSting('evolve', { sfx: true, gain: 0.85, delay: 0.02 })) goldReveal(0);
+        transformSynth(0.02); // v0.22 변신: 0.5초 빛남 → 고리가 퍼지며 새 모습(그림과 같은 박자)
         weapon(0.95);
         return;
       }
@@ -40775,6 +41059,7 @@ function createAudio(options = {}) {
     // 보스 격파: 낮은 붐으로 어둠이 무너지고, 금빛 종이 한 옥타브 아래로 크게 한 번 울린 뒤(밤이 깨지는 큰 종),
     // 위로 쓸려 올라가는 바람과 함께 장조 화음이 피어난다. 금빛 귀환보다 길고 깊은 정점이다.
     bossDefeated: () => {
+      bossDownAt = ctx.currentTime;
       stopHorn();
       duck(0.8, 2.6);
       if (!playSting('gold', { sfx: true, gain: 0.6, rate: 0.5, delay: 0.03 })) goldBellSynth(0.03, 0.5, 0.7);
@@ -41960,6 +42245,7 @@ function createAudio(options = {}) {
     // 왕밤송이 격파(큰 승리): 큰 붐 + 금빛 종 + 천천히 피는 C장조 화음 + 반짝임 폭포. 음악은 격파 소리 뒤에 과수원 층으로 돌아온다.
     midbossKilled: () => {
       if (!canPlay('midbossKilled', 3000)) return;
+      bossDownAt = ctx.currentTime; // v0.22 곧 이어지는 막 징을 이 승리 소리 뒤로 민다
       stopHorn();
       duck(0.75, 2.6);
       lastGoldAt = ctx.currentTime;
@@ -42023,8 +42309,12 @@ function createAudio(options = {}) {
     actChange: detail => {
       const n = Math.round(Number(detail?.act) || 0);
       if (n < 2 || !canPlay(`actChange:${n}`, 4000)) return;
-      const delay = gridDelay(1, 0.05);
       const now = ctx.currentTime;
+      // v0.22 막은 보스가 쓰러져야 넘어간다: 승리 소리(금빛 종·화음)가 잦아드는 afterBoss초 뒤 박에 징을 치고,
+      // 그 사이를 위로 쓸리는 바람으로 잇는다(승리 → 징 → 등대 종이 한 줄로 들린다).
+      const afterBoss = now - bossDownAt < 2.5;
+      const delay = gridDelay(1, afterBoss ? Math.max(0.05, bossDownAt + AUDIO_ACTS.afterBoss - now) : 0.05);
+      if (afterBoss) hiss({ dur: 0.6, vol: 0.035, type: 'bandpass', freq: 400, to: 2600, q: 0.9, attack: 0.55, delay: Math.max(0, delay - 0.6), pri: 3 });
       actStingAt = now + delay;
       duck(0.4, 2.8 + delay);
       const spec = AUDIO_ACTS.stings[n] || AUDIO_ACTS.stings[3];
@@ -42291,7 +42581,7 @@ function createAudio(options = {}) {
     queenFan: (detail, listenerX) => {
       if (!canPlay('queenFan', 300)) return;
       const pan = sidePan(detail, listenerX) * 0.4;
-      const n = Math.max(3, Math.min(7, Math.round(Number(detail?.count) || 5)));
+      const n = Math.max(3, Math.min(7, Math.round(Number(detail?.count ?? detail?.targets?.length) || 5)));
       thump(160, 80, 0.12, 0.14, 0, 2);
       for (let i = 0; i < n; i++) {
         const p = clampPan(pan + (i / (n - 1) - 0.5) * 1.2);
@@ -42328,6 +42618,7 @@ function createAudio(options = {}) {
     // 왕거미 격파(큰 승리): 굵은 실이 '퉁' 끊어지며 내려앉고, 왕밤송이 격파와 같은 금빛 종 + 천천히 피는 C장조 화음 + 반짝임.
     queenKilled: () => {
       if (!canPlay('queenKilled', 3000)) return;
+      bossDownAt = ctx.currentTime;
       stopHorn();
       duck(0.75, 2.6);
       tone({ freq: 196, to: 98, type: 'sawtooth', dur: 0.5, vol: 0.05, attack: 0.002, filter: { type: 'bandpass', freq: 600, to: 250, q: 2.5 }, pri: 3 });
@@ -42401,6 +42692,148 @@ function createAudio(options = {}) {
       thump(170, 60, 0.1, 0.16, 0, 0);
       hiss({ dur: 0.22, vol: 0.06, type: 'lowpass', freq: 2600, to: 300, attack: 0.003, pan, pri: 0 });
       hiss({ dur: 0.05, vol: 0.02, type: 'highpass', freq: 4000, delay: 0.02, pan, pri: 0 });
+    },
+
+    // ── v0.22 빛 머금기(설계 §2): 맡기면 무기가 빛을 머금는다 ──
+    // 머금기 시작 { dur, n, gold }: 맡기기 폭발 바로 위로(0.1초) 반짝임이 아래에서 위로 올라 무기에 실린다 — 5음 음계 종이 왼쪽에서 오른쪽으로 오르고,
+    // 바람이 위로 쓸리고, 따뜻한 5도가 잠깐 남는다. 머금는 시간이 길수록 더 높이 오르고(4~8음), 금빛이면 한 옥타브 위 반짝임이 겹친다.
+    // 이미 머금은 중에 다시 맡기면(남은 시간에 더함) 높은 세 음만 짧게 얹는다(맡길 때마다 같은 큰 소리가 되풀이되지 않게).
+    infuse: detail => {
+      if (!canPlay('infuse', 250)) return;
+      const now = ctx.currentTime;
+      const dur = Math.max(0.5, Math.min(15, Number(detail?.dur) || 3));
+      const gold = !!detail?.gold;
+      const topUp = now < infuseUntil;
+      infuseUntil = now + dur;
+      const d = 0.1;
+      const count = topUp ? 3 : Math.max(4, Math.min(8, Math.round(3 + dur / 2)));
+      const from = topUp ? 8 : 4;
+      for (let i = 0; i < count; i++) {
+        tone({ freq: noteHz(penta(from + i)), type: 'triangle', dur: 0.32, vol: 0.034, attack: 0.004, delay: d + i * 0.045, pan: -0.45 + (0.9 * i) / Math.max(1, count - 1), pri: 2 });
+      }
+      if (topUp) return;
+      hiss({ dur: 0.5, vol: 0.03, type: 'bandpass', freq: 900, to: 6000, q: 0.9, attack: 0.35, delay: d, pri: 2 });
+      [0, 7].forEach(semi => tone({ freq: noteHz(semi), type: 'sine', dur: 0.9, vol: 0.024, attack: 0.15, delay: d + 0.22, vib: { rate: 5, depth: 3 }, pri: 2 }));
+      if (gold) [24, 28, 31].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.45, vol: 0.018, delay: d + 0.3 + i * 0.06, pan: (i - 1) * 0.5, pri: 2 }));
+    },
+    // 머금기가 끝남: 빛이 빠지는 '후-' 숨(위에서 아래로 쓸리는 바람)과 작게 내려가는 세 음(G5·E5·C5). 꾸짖지 않게.
+    infuseEnd: () => {
+      if (!canPlay('infuseEnd', 400)) return;
+      infuseUntil = -1e9;
+      hiss({ dur: 0.6, vol: 0.03, type: 'bandpass', freq: 2600, to: 400, q: 0.8, attack: 0.08, pri: 1 });
+      [7, 4, 0].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.35, vol: 0.022, delay: 0.05 + i * 0.12, pri: 1 }));
+    },
+    // 머금은 동안의 발사(cues.js가 state.infusion을 보고 고른다): 같은 '픽'을 4도 위 삼각파로(배음이 조금 더 있어 밝게 들린다).
+    // 음성 하나·같은 간격(사격음과 같은 쿨다운)이라 무겁지 않다.
+    shootLit: () => {
+      if (!canPlay('shoot', 110)) return;
+      tone({ freq: vary(2000, 0.08), to: 1200, type: 'triangle', dur: 0.035, vol: 0.016, pri: 0 });
+    },
+
+    // ── v0.22 어둠 껍데기(설계 §3.2): 등대 곁에서 맡겨야 깨진다 ──
+    // 껍데기를 닫음 { bossKind, index, x, y }: 무거운 쇠 뚜껑이 닫히는 낮은 '쿠웅-철컥'(어긋난 낮은 부분음이 맥놀이) + 낮은 단2도 금관 경고 두 번(A2→G#2).
+    shellClose: (detail, listenerX) => {
+      if (!canPlay('shellClose', 600)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      duck(0.35, 1.4);
+      thump(90, 38, 0.3, 0.5, 0, 3);
+      [[1, 0.06, 1.2], [1.47, 0.04, 0.9], [2.09, 0.03, 0.7], [2.76, 0.02, 0.5]].forEach(([r, vol, dur]) => {
+        tone({ freq: 98 * r, type: 'triangle', dur, vol, attack: 0.004, pan, pri: 3 });
+        tone({ freq: 98 * r + 2.1, type: 'sine', dur: dur * 0.9, vol: vol * 0.6, attack: 0.004, pan, pri: 3 });
+      });
+      hiss({ dur: 0.08, vol: 0.08, type: 'bandpass', freq: 1400, q: 1.5, delay: 0.05, pan, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.035, type: 'bandpass', freq: 2500, to: 600, q: 1.2, attack: 0.3, pan, pri: 2 });
+      [[0.35, -27], [0.75, -28]].forEach(([d, semi]) => tone({ freq: noteHz(semi), type: 'sawtooth', dur: 0.36, vol: 0.05, attack: 0.04, delay: d, filter: { freq: 700, q: 1.2 }, pan, pri: 3 }));
+    },
+    // 껍데기를 닫은 보스가 등대 폭발 반경 안으로 들어옴 { bossId, bossKind }(코어가 1초에 한 번까지): "지금 맡겨!" 신호 —
+    // 짧고 또렷하게 오르는 두 음(G5 → C6, 0.26초). 맡기기 폭발과 같은 C장조라 곧 이어질 폭발과 어울리고, 경보(낮은 금관·단2도)와 달리 밝은 종소리라 무섭지 않다.
+    // 판의 다른 소리 위에서도 들리도록 가장 높은 우선순위로 내고, 음악은 아주 잠깐(0.3초) 살짝만 낮춘다.
+    bossInRange: () => {
+      if (!canPlay('bossInRange', 900)) return;
+      duck(0.2, 0.3);
+      bell(7, 0.08, 0, 0.14, 3);
+      bell(12, 0.09, 0.08, 0.18, 3);
+    },
+    // 무기가 껍데기에 튕김 { x, y }(코어가 0.15초에 한 번까지): 아주 짧고 작은 쇳소리 '팅'. 120ms 간격, 음높이를 조금씩 바꿔 귀가 지치지 않게.
+    shellPing: (detail, listenerX) => {
+      if (!canPlay('shellPing', 120)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      const f = vary(3100, 0.06);
+      tone({ freq: f, type: 'sine', dur: 0.04, vol: 0.012, attack: 0.001, pan, pri: 0 });
+      tone({ freq: f * 1.53, type: 'sine', dur: 0.025, vol: 0.006, attack: 0.001, pan, pri: 0 });
+    },
+    // 껍데기에 금이 감 { bossId }(닫은 지 30초, 막힘 방지): 마른 '쩌적'이 몇 번 이어지고 낮게 삐걱이며, 유리가 버티는 가는 울음.
+    shellCrack: (detail, listenerX) => {
+      if (!canPlay('shellCrack', 800)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      [0, 0.07, 0.11, 0.2, 0.26, 0.38].forEach((d, i) => hiss({ dur: 0.03 + (i % 2) * 0.02, vol: 0.06 - i * 0.006, type: 'bandpass', freq: vary(2600 + i * 300, 0.15), q: 2.2, delay: d, pan, pri: 2 }));
+      creak(0.05, 55, 38, 0.5, 0.03, pan, 2);
+      tone({ freq: 4200, to: 3600, type: 'sine', dur: 0.25, vol: 0.01, delay: 0.1, pan, pri: 1 });
+    },
+    // 껍데기가 깨짐 { bossKind, index, x, y }(이번 판의 절정): 깨짐 징글(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창)을 크게 울리고 음악을 깊게 낮춘다.
+    // 맡기기 폭발(C장조)과 같은 순간이라 같은 조로 얹힌다. 작은 포획자는 조금 작고 밝게(0.7·1.12배), 막 보스의 마지막(셋째) 껍데기는 금빛 종이 5도 위로 더해진다.
+    shellBreak: (detail, listenerX) => {
+      if (!canPlay('shellBreak', 800)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      const small = Boolean(detail?.bossKind) && !ACT_BOSS_KINDS.has(detail.bossKind);
+      shellBreakAt = ctx.currentTime;
+      stopHorn();
+      duck(0.8, 2.8);
+      if (!playSting('shell', { sfx: true, gain: small ? 0.7 : 0.95, rate: small ? 1.12 : 1, delay: 0.02, pan })) shellSynth(0.02, small);
+      if (!small && Number(detail?.index) >= 3) {
+        lastGoldAt = ctx.currentTime;
+        if (!playSting('gold', { sfx: true, gain: 0.5, rate: 1.5, delay: 0.5 })) goldBellSynth(0.5, 1.5, 0.5);
+      }
+    },
+    // 우리가 열림 { named, n, x, y }(껍데기가 깨질 때 사람들이 쏟아진다): 나무 빗장 '덜컥'과 문 삐걱 + 풀려나는 짧은 가락(오르는 네 음).
+    // 이름 있는 사람이면 가락이 길어지고(일곱 음) 그 사람 소리가 붙는다(랑: 장구, 누리: 오르골, 모루: 망치). 껍데기 깨짐과 같은 순간이면 유리가 흩어진 뒤(0.55초)에 연다.
+    cageOpen: (detail, listenerX) => {
+      if (!canPlay('cageOpen', 300)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      const d = Math.max(0, shellBreakAt + 0.55 - ctx.currentTime);
+      const named = detail?.named || null;
+      knock(d, 180, 0.09, pan);
+      knock(d + 0.06, 140, 0.08, pan);
+      creak(d + 0.08, 70, 120, 0.35, 0.025, pan, 2);
+      const notes = named ? [0, 4, 7, 9, 12, 16, 19] : [0, 4, 7, 12];
+      notes.forEach((semi, i) => {
+        const last = i === notes.length - 1;
+        tone({ freq: noteHz(semi), type: 'triangle', dur: last ? 0.6 : 0.24, vol: 0.04, attack: 0.004, delay: d + 0.3 + i * 0.09, pan, pri: 2 });
+        tone({ freq: noteHz(semi + 12), type: 'sine', dur: 0.12, vol: 0.012, attack: 0.002, delay: d + 0.3 + i * 0.09, pan, pri: 1 });
+      });
+      const end = d + 0.3 + notes.length * 0.09;
+      if (named === 'rang') [0, 0.12, 0.24].forEach((t, i) => festDrum(i === 1 ? 'low' : 'high', end + t, pan));
+      else if (named === 'nuri') [12, 16, 19].forEach((semi, i) => musicBox(semi, 0.04, end + i * 0.12, pan));
+      else if (named === 'moru') anvil(end, 1.1);
+      else if (named) bell(24, 0.04, end, 0.7, 2, pan);
+    },
+    // 붙잡혔던 사람을 맡김 { n, named }(맡기기 안에서): 기존 맡기기 소리 위에 작게 — 폭발이 지나간 뒤(0.35초) 따뜻한 '고마워' 두 음과 작은 반짝임.
+    // 셋 이상이면 한 음 더, 이름 있는 사람이 있으면 높은 종 하나.
+    captiveBanked: detail => {
+      if (!canPlay('captiveBanked', 400)) return;
+      const n = Math.max(1, Math.round(Number(detail?.n) || 1));
+      (n >= 3 ? [16, 19, 24] : [16, 19]).forEach((semi, i) => bell(semi, 0.04, 0.35 + i * 0.08, 0.5, 2));
+      hiss({ dur: 0.4, vol: 0.015, type: 'highpass', freq: 5000, delay: 0.38, pri: 1 });
+      if (Array.isArray(detail?.named) ? detail.named.length : detail?.named) bell(28, 0.035, 0.62, 0.7, 2);
+    },
+    // 보스가 성남 { kind }(오래 살아 있어 빨라진다): 낮은 포효 + 빨라지는 북 굴림 + 단2도로 부딪는 낮은 금관이 부푼다.
+    bossEnrage: () => {
+      if (!canPlay('bossEnrage', 3000)) return;
+      roar(0.9, 0.85);
+      drumRoll(0.2, 0.9);
+      [[-27, -8], [-26, 8], [-15, 0]].forEach(([semi, detune]) => tone({ freq: noteHz(semi), type: 'sawtooth', detune, dur: 1.3, vol: 0.04, attack: 0.5, hold: 0.3, delay: 0.25, filter: { freq: 600, to: 1600, q: 1.2 }, pri: 2 }));
+    },
+    // 마을 대장간 강화 { type: 'forge', weapon, star, legend }(UI가 playCue로 보낸다): 망치 '깡 깡 깡'(점점 높게) → 담금질 '치익' →
+    // ★ 수만큼 위로 오르는 종과 반짝임("벼린 무기는 빛을 더 잘 머금는다"). 전설은 금빛 펼침.
+    forge: detail => {
+      if (!canPlay('forge', 500)) return;
+      const star = Math.max(1, Math.min(5, Math.round(Number(detail?.star) || 1)));
+      duck(0.4, 1.8);
+      [0, 0.22, 0.44].forEach((d, i) => anvil(d, 1 + i * 0.06));
+      hiss({ dur: 0.4, vol: 0.06, type: 'highpass', freq: 2500, to: 6000, attack: 0.02, delay: 0.62, pri: 3 });
+      for (let i = 0; i < star; i++) bell(penta(5 + i * 2), 0.05, 0.75 + i * 0.08, 0.7, 3);
+      hiss({ dur: 0.7, vol: 0.02, type: 'bandpass', freq: 3000, to: 8000, q: 1, attack: 0.3, delay: 0.75, pri: 2 });
+      if (detail?.legend) goldReveal(0.8);
     },
   };
 
@@ -42483,6 +42916,8 @@ function createAudio(options = {}) {
     // v0.21 막 사이 쉼표(cues.js가 actBreak {act, dur}에서 부른다): dur초(기본 10초) 동안 긴장도를 고요 단계로 낮추고 act막 층을 미뤘다가,
     // 끝나면 새 막 층과 긴장도를 함께 AUDIO_ACTS.fade초에 걸쳐 올린다. 카드·상자 창이 열린 동안은 끝나지 않는다. 등대 종은 사건 소리가 낸다.
     actBreak(dur = AUDIO_ACTS.rest.dur, { act: next } = {}) { startRest(dur, next); },
+    // v0.22 쉼표 끝(cues.js가 actBreakEnd에서 부른다): 판 시계로 끝난 순간 바로 올린다. 사건을 놓치면 엔진 시계가 대신 끝낸다.
+    actBreakEnd() { endRest(); },
     // ── v0.19·v0.20 밤 적응형 배경음(과수원·나루) ──
     // main.js가 밤 동안 매 프레임 HUD로 부른다: audio.setIntensity(mood.level, mood) — mood = cues.js의 musicIntensity(hud).
     // 0 고요 · 1 싸움 · 2 물결 · 3 우두머리·등대 위험 · 4 중간 보스. 오를 때는 바로(1.2초 교차), 내릴 때는 4초 기다렸다 2.2초에 걸쳐.
@@ -42831,19 +43266,36 @@ const SOUND = {
   wispBoom: 'wispBoom',
   boarAim: 'boarAim',
   boarCharge: 'boarCharge',
+  // v0.22 「빛을 잇는 밤」(docs/design/afterlight-v022-signature.md §2·§3·§11·§12.2). 머금은 동안의 탄 소리는 아래 playCue가 shootLit으로 바꾼다.
+  // 막 넘어감은 actChange 그대로(이제 보스가 쓰러진 뒤에만 온다: 엔진이 징을 승리 소리 뒤로 민다). forge는 UI가 playCue로 보내는 가짜 사건.
+  infuse: 'infuse',
+  infuseEnd: 'infuseEnd',
+  shellClose: 'shellClose',
+  shellPing: 'shellPing',
+  shellCrack: 'shellCrack',
+  shellBreak: 'shellBreak',
+  bossInRange: 'bossInRange', // 껍데기 보스가 등대 폭발 반경 안으로 들어온 순간(Core-A, 1초에 한 번까지): "지금!" 두 음
+  cageOpen: 'cageOpen',
+  captiveBanked: 'captiveBanked',
+  bossEnrage: 'bossEnrage',
+  forge: 'forge',
 };
 
 // v0.21 왕거미(중간 보스 2): 왕밤송이와 같은 사건 이름에 kind 'queenSpider'가 붙는다(설계 §10.2). 패턴마다 소리를 바꾼다.
 // 왕밤송이 사건 → 왕거미 패턴: 돌진 예고선·구르기 → 실 당기기 예고·당김, 가시 고리 예고·발사 → 거미줄 부채(덩이 다섯), 가시 소용돌이 → 새끼 거미 소환.
-// core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다(midbossPull·midbossWeb·midbossSummon은 그럴 때를 위한 자리).
+// core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다. v0.22: 병합된 코어(queenSpider.js)는 부채 예고·부채를 midbossFanAim·midbossFan,
+// 실 당기기 예고·당김을 midbossPullAim·midbossPull, 소환을 midbossSummon으로 낸다(앞 셋은 v0.21 표에 없어 소리가 나지 않았다).
 const CUE_QUEEN_SOUND = {
   midbossWarning: 'queenWarning',
   midbossSpawn: 'queenSpawn',
   midbossCharge: 'queenPullCharge',
+  midbossPullAim: 'queenPullCharge',
   midbossRoll: 'queenPull',
   midbossPull: 'queenPull',
   midbossNovaCharge: 'queenFanCharge',
+  midbossFanAim: 'queenFanCharge',
   midbossNova: 'queenFan',
+  midbossFan: 'queenFan',
   midbossWeb: 'queenFan',
   midbossSpiralCharge: 'queenSummonCharge',
   midbossSpiral: 'queenSummon',
@@ -42882,6 +43334,11 @@ const HERON_SOUND = {
   bossDefeated: 'heronDefeated',
 };
 
+// v0.22 빛을 머금은 동안(state.infusion = { until, dur, gold }, 설계 §12.1)의 탄 소리는 조금 밝게: 이 사건들의 사격음을 shootLit으로 낸다.
+// until이 지났으면(코어가 아직 null로 비우지 않았어도) 머금지 않은 것으로 본다.
+const CUE_LIT_SHOTS = new Set(['shot', 'fireflies', 'turretShot']);
+const cueInfused = state => Boolean(state?.infusion) && !(Number.isFinite(state.infusion.until) && Number.isFinite(state.t) && state.t >= state.infusion.until);
+
 // 이 판의 밤 id. state가 없으면(테스트·결과 화면) 소리 엔진이 setNight로 기억한 밤.
 const cueNight = (audio, state) => state?.night?.id ?? audio.night?.() ?? null;
 // 이 판의 보스가 해오라기인가: 사건의 boss 필드 → 지금 보스 → 밤 정의 → 밤 id 순서로 본다.
@@ -42906,6 +43363,7 @@ function playCue(audio, event, state = null) {
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
+  if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   // 새벽 끝 예고는 다음 장소를 따른다: 안개 나루면 뱃고동, 그 너머(언덕)면 먼 바람과 높은 종.
   if (type === 'dawnTeaser' && event.place && event.place !== '안개 나루') sound = 'hillTeaser';
   if (sound) audio.play(sound, event, state?.player?.x);
@@ -42937,6 +43395,8 @@ function playCue(audio, event, state = null) {
   // v0.21 막: 막 층을 2.5초에 걸쳐 올린다(쉼표 중이면 쉼표가 끝날 때). 쉼표는 긴장도를 낮추고 새 막 층을 미뤘다가 함께 올린다.
   if (type === 'actChange') audio.setAct?.(event.act);
   if (type === 'actBreak') audio.actBreak?.(event.dur, { act: event.act });
+  // v0.22 쉼표 끝은 판 시계가 정확하다(카드 창 등으로 늦어져도): 그 순간 새 막 층과 긴장도를 함께 올린다.
+  if (type === 'actBreakEnd') audio.actBreakEnd?.();
 }
 
 // v0.19 적응형 배경음: HUD 요약 → { level 0~4, midboss, boss, deep }. main.js가 밤 동안 매 프레임 audio.setIntensity(mood.level, mood)로 넘긴다.
@@ -43180,6 +43640,8 @@ function achievementList(profile) {
 
 
 
+
+
 const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
 const EVENT_IDS = ['market', 'grandkids', 'fogBridge'];
@@ -43238,9 +43700,10 @@ function defaultProfile() {
 
 // ── v0.21 판 밖 성장 저장(Core-M, 설계 §2.7: 가산 필드 profile.meta) ──
 // meta = { shards(엽전), earnedTotal, spentTotal, people(마을 식구), train: { 공통 heart … revive + 특기 pioRate … dodamExtra }, weapons: { pio: { found, open }, daol, dodam },
-//          buildings: { training, forge, tower }, seen: {} }
+//          buildings: { training, forge, tower }, seen: {}, forge: { pio: { [무기 id]: ★ }, daol, dodam }(v0.22 대장간 강화) }
 // - 옛 저장(v0.20까지, meta 없음)은 엽전 0·훈련 0·봉인 무기 잠김으로 시작한다(새 체계를 처음부터 겪게). 마을 식구만 totalRescued로 잇는다.
 // - weapons: found = 봉인 상자를 등대에 맡긴(찾은) 무기, open = 대장간에서 푼 무기(푼 무기는 찾은 무기다). 봉인 표(WEAPON_SEALS) 순서로 둔다.
+// - forge(v0.22 §6): 캐릭터마다 벼린 무기의 ★(1~META.forge.max). 처음 무기·봉인 표 무기만 남기고 0은 뺀다(옛 저장은 빈 칸 = 모두 0).
 // - buildings: 훈련장 = 한 판 뒤, 망루 = 새벽을 한 번 맞은 뒤(저장 플래그가 없어도 기록이 조건을 채웠으면 열린 것으로 본다: 옛 저장도
 //   판을 했으면 훈련장, 새벽을 봤으면 망루가 열려 있다). 대장간 = 판 안에서 대장장이 모루를 구해 맡긴 뒤(요약 moruRescued, PM 결정 D1)
 //   — 기록으로는 알 수 없어 저장 플래그만 본다. 봉인 발견(found)은 대장간이 닫혀 있어도 남는다.
@@ -43271,7 +43734,14 @@ function saveMetaNormalize(raw, profile) {
     weapons,
     buildings,
     seen,
+    forge: Object.fromEntries(CHARACTER_IDS.map(char => [char, metaForgeStars(m?.forge?.[char], saveForgeIds(char))])),
   };
+}
+
+// 그 캐릭터가 대장간에서 벼릴 수 있는 무기 id 전부(처음 무기 + 봉인 표 무기, 전설 포함). 실제로 벼리려면 열려 있어야 한다(growth.forgeCost).
+function saveForgeIds(char) {
+  const def = WEAPON_SEALS[char];
+  return def ? [...def.start, ...def.seals.map(seal => seal.id)] : [];
 }
 
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
@@ -43327,7 +43797,7 @@ function normalizeProfile(raw) {
       shake: raw.settings?.shake !== false,
       vibrate: raw.settings?.vibrate !== false,
     },
-    history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-20) : [],
+    history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-SAVE_HISTORY_MAX) : [],
     gold: Object.fromEntries(CODEX_GOLD.map(id => [id, Boolean(raw.gold?.[id])])),
     events: Object.fromEntries(EVENT_IDS.map(id => [id, Boolean(raw.events?.[id])])),
     lastEvent: EVENT_IDS.includes(raw.lastEvent) ? raw.lastEvent : null,
@@ -43528,7 +43998,7 @@ function applyRun(profile, summary) {
   else if (summary.result !== 'dawn') hook = '돌등에 뿔을 박게 하면 장수풍뎅이가 쓰러져요';
   else if (summary.maxBurstKills < 40) hook = '적을 등대까지 끌고 오면 더 크게 터져요';
   else hook = `더 빠른 새벽에 도전해 보세요 (최단 ${formatTime(next.records.fastestDawn)})`;
-  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}) }].slice(-20);
+  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
   const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
 
   // ── v0.12: 금빛 도감·사건·기록 ──
@@ -43763,6 +44233,42 @@ function formatTime(seconds) {
 
 const NAMED_NAMES = NAMED_NAME;
 
+// ── v0.22 판 기록(설계 v022 §9·§12.5): 최근 SAVE_HISTORY_MAX판. 결과 화면을 그 판 기록으로 다시 열 만큼 남긴다 ──
+// { at, char, result, time, act, rescued, goal, kills, level, rank: {grade, score, parts}, shards: {total, parts}, weapons, items, evolutions, byCause,
+//   seals, trial, captives, shells, infusion, bossKilledAt, deathCause, golds, night, difficulty, answers }
+// (+ version: 기록한 게임 판) at·result·time·golds·weapons·night는 옛 칸 그대로 쓰고, answers는 main.js가 오너 질문에 답하면 마지막 항목에 붙인다.
+// 새 칸(trial·captives·shells·infusion·bossKilledAt)은 Core-A·Core-W가 요약에 넣는다. 없으면 null(빈칸). 옛 항목은 있는 칸만 읽는다(growth.runHistory).
+const SAVE_HISTORY_MAX = 30;
+const saveCopy = value => (value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value ?? null);
+function saveRunRecord(summary) {
+  const given = summary.shards;
+  const shards = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  const rank = summary.rank && typeof summary.rank === 'object' ? { grade: summary.rank.grade ?? null, score: summary.rank.score ?? null, parts: saveCopy(summary.rank.parts) ?? [] } : null;
+  return {
+    char: CHARACTER_IDS.includes(summary.character) ? summary.character : null,
+    act: summary.act ?? null,
+    rescued: summary.banked ?? null,
+    goal: summary.mission?.goal ?? summary.rank?.goal ?? null,
+    kills: summary.kills ?? null,
+    level: summary.level ?? null,
+    rank,
+    shards: { total: Math.max(0, Math.floor(shards.total)), parts: saveCopy(shards.parts) },
+    items: saveCopy(summary.items),
+    evolutions: saveCopy(summary.evolutions),
+    byCause: saveCopy(summary.byCause),
+    seals: saveCopy(summary.seals),
+    trial: saveCopy(summary.trial),
+    captives: saveCopy(summary.captives),
+    shells: saveCopy(summary.shells),
+    infusion: saveCopy(summary.infusion),
+    bossKilledAt: saveCopy(summary.bossKilledAt ?? summary.acts?.bossKilledAt),
+    deathCause: summary.deathCause ?? null,
+    night: summary.night ?? null,
+    difficulty: summary.difficulty ?? null,
+    version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
+  };
+}
+
 // v0.15 판 기록(오너 로그 비교용): 새 동작을 몇 번 썼고 한 번에 최대 몇 마리였나, 연습은 성공했나.
 function verbRecord(summary) {
   const x = summary.experiment || {};
@@ -43783,6 +44289,7 @@ function verbRecord(summary) {
 
 
 
+
 // 엽전(판 요약 → { total, parts }). 결과 화면은 summary.shards를 그대로 써도 같은 값이다.
 
 
@@ -43796,12 +44303,13 @@ function growthClone(profile) {
 
 const growthChar = char => (WEAPON_SEALS[char] ? char : 'pio');
 
-// 판 옵션 meta(sim.startNight({ …, meta })): { char, train, found, open, forge } — 그 캐릭터의 찾은·푼 봉인만 싣는다.
-// 훈련은 공통과 세 캐릭터 특기를 모두 싣고, 판이 그 캐릭터 특기만 쓴다. forge가 false면 판에 대장장이 모루가 나온다(moru.js).
+// 판 옵션 meta(sim.startNight({ …, meta })): { char, train, found, open, forge, stars } — 그 캐릭터의 찾은·푼 봉인·★만 싣는다.
+// 훈련은 공통과 세 캐릭터 특기를 모두 싣고, 판이 그 캐릭터 특기만 쓴다. forge(대장간이 열렸나)가 false면 판에 대장장이 모루가 나온다.
+// stars = v0.22 대장간 강화 { [무기 id]: ★ }(판 안 state.meta.forge, Core-W가 피해·머금기 몫에 곱한다).
 function metaFor(profile, char) {
   const meta = normalizeProfile(profile).meta;
   const id = growthChar(char);
-  return { char: id, train: { ...meta.train }, found: [...meta.weapons[id].found], open: [...meta.weapons[id].open], forge: meta.buildings.forge };
+  return { char: id, train: { ...meta.train }, found: [...meta.weapons[id].found], open: [...meta.weapons[id].open], forge: meta.buildings.forge, stars: { ...meta.forge[id] } };
 }
 
 // 훈련 다음 단계 값. 이미 최대이거나 모르는 훈련이면 null.
@@ -43876,27 +44384,112 @@ function affordableCount(profile) {
   }
   for (const char of GROWTH_CHARS) {
     for (const seal of WEAPON_SEALS[char].seals) if (growthUnsealBlock(p, char, seal.id) === null) count++;
+    // v0.22 대장간 강화: 지금 ★를 올릴 수 있는 열린 무기(대장간이 열렸을 때)
+    for (const weapon of saveForgeIds(char)) if (growthForgeBlock(p, char, weapon) === null) count++;
   }
   return count;
 }
 
 // 대장간 무기 목록(설계 §2.5 "열림/찾음/모름"): 그 캐릭터의 처음 열린 무기 + 봉인 무기(표 순서)
-// [{ id, state: 'start' | 'open' | 'found' | 'unknown', cost(봉인 무기만, 처음 열린 무기는 null), legend, canUnseal }]
+// [{ id, state: 'start' | 'open' | 'found' | 'unknown', cost(봉인 무기만, 처음 열린 무기는 null), legend, canUnseal,
+//    star(v0.22 대장간 ★ 0~5), forgeCost(다음 ★ 값 | null), canForge }]
 function forgeWeapons(profile, char) {
   const p = normalizeProfile(profile);
   const id = growthChar(char);
   const def = WEAPON_SEALS[id];
   const weapons = p.meta.weapons[id];
   return [
-    ...def.start.map(weapon => ({ id: weapon, state: 'start', cost: null, legend: false, canUnseal: false })),
+    ...def.start.map(weapon => ({ id: weapon, state: 'start', cost: null, legend: false, canUnseal: false, ...growthForgeFields(p, id, weapon) })),
     ...def.seals.map(seal => ({
       id: seal.id,
       state: weapons.open.includes(seal.id) ? 'open' : weapons.found.includes(seal.id) ? 'found' : 'unknown',
       cost: seal.cost,
       legend: Boolean(seal.legend),
       canUnseal: growthUnsealBlock(p, id, seal.id) === null,
+      ...growthForgeFields(p, id, seal.id),
     })),
   ];
+}
+
+// ── v0.22 대장간 강화 ★(설계 v022 §6·§12.6) ──
+// 열린 무기(처음 무기·푼 봉인 무기·푼 전설)를 ★1~META.forge.max로 벼린다. 값(엽전)은 META.forge.costs[지금 ★], 전설은 × legendScale.
+// 저장 profile.meta.forge[char][무기 id] = ★, 판 안 state.meta.forge = { [무기 id]: ★ }(metaFor → applyMeta). 효과(피해·머금기 몫)는 Core-W.
+
+// 그 캐릭터의 봉인 표(모르는 캐릭터면 null: 'constructor' 같은 이름이 표 원형으로 새지 않게 캐릭터 목록으로 거른다)
+const growthForgeDef = char => (GROWTH_CHARS.includes(char) ? WEAPON_SEALS[char] : null);
+
+// 지금 ★(0~max)
+function growthStar(p, char, weaponId) {
+  return (growthForgeDef(char) && p.meta.forge?.[char]?.[weaponId]) || 0;
+}
+
+// 다음 ★ 값. 그 캐릭터 무기가 아니거나(unknown) 아직 안 풀렸거나(sealed) 최대면 null
+function growthForgePrice(p, char, weaponId) {
+  const def = growthForgeDef(char);
+  if (!def) return null;
+  const seal = def.seals.find(item => item.id === weaponId);
+  const isStart = def.start.includes(weaponId);
+  if (!seal && !isStart) return null;
+  if (seal && !p.meta.weapons[char].open.includes(weaponId)) return null;
+  const star = growthStar(p, char, weaponId);
+  if (star >= META.forge.max) return null;
+  return Math.round(META.forge.costs[star] * (seal && seal.legend ? META.forge.legendScale : 1));
+}
+
+// 벼릴 수 없는 까닭(벼릴 수 있으면 null): 'unknown' 그 캐릭터 무기 아님 · 'sealed' 아직 안 풀린 봉인 무기 · 'max' 최대 ★
+// · 'locked' 대장간이 닫힘(판에서 대장장이 모루를 구해야 열린다) · 'shards' 엽전 모자람
+function growthForgeBlock(p, char, weaponId) {
+  const def = growthForgeDef(char);
+  if (!def || (!def.start.includes(weaponId) && !def.seals.some(seal => seal.id === weaponId))) return 'unknown';
+  if (def.seals.some(seal => seal.id === weaponId) && !p.meta.weapons[char].open.includes(weaponId)) return 'sealed';
+  if (growthStar(p, char, weaponId) >= META.forge.max) return 'max';
+  if (!p.meta.buildings.forge) return 'locked';
+  if (p.meta.shards < growthForgePrice(p, char, weaponId)) return 'shards';
+  return null;
+}
+
+// forgeWeapons 칸에 더하는 ★ 정보
+function growthForgeFields(p, char, weaponId) {
+  return { star: growthStar(p, char, weaponId), forgeCost: growthForgePrice(p, char, weaponId), canForge: growthForgeBlock(p, char, weaponId) === null };
+}
+
+// 다음 ★ 값(엽전). 최대이거나 잠김(아직 안 풀린 봉인·그 캐릭터 무기 아님)이면 null
+function forgeCost(profile, char, weaponId) {
+  return growthForgePrice(normalizeProfile(profile), char, weaponId);
+}
+
+// 벼릴 수 있나: 열린 무기이고 최대가 아니고 대장간이 열렸고 엽전이 넉넉하다
+function canForge(profile, char, weaponId) {
+  return growthForgeBlock(normalizeProfile(profile), char, weaponId) === null;
+}
+
+// ★ 하나 올리기 → { ok, profile, star(올린 뒤 ★, 못 하면 지금 ★), cost, reason }. 못 하면 받은 profile을 그대로 돌려준다.
+function forgeWeapon(profile, char, weaponId) {
+  const next = growthClone(profile);
+  const cost = growthForgePrice(next, char, weaponId);
+  const reason = growthForgeBlock(next, char, weaponId);
+  if (reason) return { ok: false, profile, star: growthStar(next, char, weaponId), cost, reason };
+  next.meta.shards -= cost;
+  next.meta.spentTotal += cost;
+  const star = growthStar(next, char, weaponId) + 1;
+  next.meta.forge[char] = { ...next.meta.forge[char], [weaponId]: star };
+  return { ok: true, profile: next, star, cost, reason: null };
+}
+
+// ── v0.22 판 기록(설계 v022 §9·§12.6) ──
+// 최근 SAVE_HISTORY_MAX(30)판을 최신 먼저 돌려준다(항목은 사본). 옛 항목은 있는 칸만 있다: 기록 목록이 쓰기 좋게 두 칸만 채운다
+// (rescued: 옛 banked, char: 옛 실험 id weaver → daol · builder → dodam, 그 밖은 피오 — v0.18 전에는 피오뿐이었고 옛 실험 A/B도 피오 판이다).
+// 판 번호 n은 지금까지 한 판 수(profile.runs)에서 거꾸로 센다.
+function runHistory(profile) {
+  const p = normalizeProfile(profile);
+  const list = p.history.slice(-SAVE_HISTORY_MAX);
+  const total = Math.max(p.runs, list.length);
+  return list.map((entry, index) => ({
+    ...JSON.parse(JSON.stringify(entry)),
+    n: total - (list.length - 1 - index),
+    rescued: entry.rescued ?? entry.banked ?? null,
+    char: entry.char ?? (entry.experiment === 'weaver' ? 'daol' : entry.experiment === 'builder' ? 'dodam' : 'pio'),
+  })).reverse();
 }
 
 // ── src/ui/icons.js ──
@@ -48824,6 +49417,7 @@ function createUI(root, handlers) {
 
 
 
+
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
 root.classList.add('app');
@@ -48942,7 +49536,7 @@ const ui = createUI(root, {
     }
   },
   // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
-  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: '0.20.0', summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
+  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
 });
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;

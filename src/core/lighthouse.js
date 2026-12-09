@@ -16,6 +16,7 @@ import { suckMotes } from './loot.js';
 import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
 import { isWeaponOpen } from './items.js';
+import { forgeStar } from './items.js';
 import { newId } from './run.js';
 import { dropChest } from './loot.js';
 import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
@@ -1044,7 +1045,7 @@ export function chestRewards(state, gold = false) {
   for (let i = 0; i < levels; i++) {
     const pool = [];
     // v0.21 전설은 상자에 더 나온다(무게 × cardWeight.chest). 열린 전설은 아직 없어도(무기 칸이 남았으면) 상자에서 1단계로 나올 수 있다.
-    const weaponFull = chestWeaponCount(sim, char) >= WEAPON_SLOTS;
+    const weaponFull = chestWeaponCount(sim, char, state.trial?.weapon) >= WEAPON_SLOTS;
     for (const item of ITEMS) {
       if (item.instant || !itemFor(item, char)) continue;
       // v0.21: 봉인된 무기는 빠지고(가질 수 없지만 한 번 더 막는다), 전설 무기는 무게 × cardWeight.chest(1.5)
@@ -1077,9 +1078,10 @@ export function openChestWindow(state, id, x, y, gold = false, extra = null) {
 }
 
 // 상자 뽑기 중의 무기 수(이미 뽑은 단계를 더한 sim 기준)
-function chestWeaponCount(sim, char) {
+// v0.22 시험 칸(다섯째 칸, trial = 그 무기 id) 무기는 세지 않는다(items.weaponCount와 같은 규칙, Core-W)
+function chestWeaponCount(sim, char, trial = null) {
   let count = 0;
-  for (const item of ITEMS) if (item.cat === 'weapon' && itemFor(item, char) && (sim[item.id] || 0) > 0) count++;
+  for (const item of ITEMS) if (item.cat === 'weapon' && item.id !== trial && itemFor(item, char) && (sim[item.id] || 0) > 0) count++;
   return count;
 }
 
@@ -1149,6 +1151,8 @@ export function itemsHud(state) {
       // v0.21 봉인된 무기(대장간에서 아직 안 풀었다: 이 판 카드·상자에 안 나온다). 전설 무기는 legend
       sealed: item.cat === 'weapon' && !isWeaponOpen(state, item.id),
       legend: Boolean(item.legend),
+      // v0.22 대장간 ★(0~5, 무기만. UI가 아이콘 테두리 동·은·금으로 보인다, Core-W)
+      ...(item.cat === 'weapon' ? { star: forgeStar(state, item.id) } : {}),
     };
   };
   const ownedOf = cat => ITEMS.filter(item => item.cat === cat && (owned[item.id] || 0) > 0 && itemFor(item, char)).map(entry);
@@ -1166,5 +1170,7 @@ export function itemsHud(state) {
     lighthouse: ownedOf('lighthouse'),
     caravan: ownedOf('caravan'),
     gifts,
+    // v0.22 시험 칸(§5): 그 판에서 처음 맡긴 봉인 무기 { id, level } | null(Core-W)
+    trial: state.trial ? { id: state.trial.weapon, level: owned[state.trial.weapon] || 0 } : null,
   };
 }

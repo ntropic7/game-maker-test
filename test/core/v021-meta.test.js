@@ -410,7 +410,8 @@ test('growth.metaFor → startNight(meta): 훈련 단계, 찾은 봉인은 대�
   Object.assign(profile.meta.train, { power: 2, daolField: 1 });
   profile.meta.weapons.pio = { found: ['orbit', 'meteor'], open: ['orbit'] };
   const meta = metaFor(profile, 'pio');
-  assert.deepEqual(meta, { char: 'pio', train: { ...profile.meta.train }, found: ['orbit', 'meteor'], open: ['orbit'], forge: false });
+  // v0.22: 대장간 ★(stars)도 싣는다(설계 v022 §6)
+  assert.deepEqual(meta, { char: 'pio', train: { ...profile.meta.train }, found: ['orbit', 'meteor'], open: ['orbit'], forge: false, stars: {} });
   const state = startNight({ seed: 4, firstNight: false, meta });
   assert.deepEqual(state.meta.open.sort(), ['firefly', 'orbit', 'split']);
   assert.deepEqual(state.meta.sealQueue, [], '찾은 meteor는 다시 떨어지지 않는다');
@@ -418,10 +419,12 @@ test('growth.metaFor → startNight(meta): 훈련 단계, 찾은 봉인은 대�
   assert.equal(metaMult(state, 'damage'), 1.16);
   assert.equal(metaMult(state, 'daolField'), 1, '다른 캐릭터 특기는 반영하지 않는다');
   assert.deepEqual(metaFor(profile, 'nobody').char, 'pio', '모르는 캐릭터는 피오');
-  assert.deepEqual(metaFor(null, 'daol'), { char: 'daol', train: defaultProfile().meta.train, found: [], open: [], forge: false });
-  assert.equal(state.meta.forge, false);
+  assert.deepEqual(metaFor(null, 'daol'), { char: 'daol', train: defaultProfile().meta.train, found: [], open: [], forge: false, stars: {} });
+  // v0.22: 판 안 대장간이 열렸나는 forgeOpen, forge는 ★ 객체(닫혀 있으면 null)
+  assert.deepEqual([state.meta.forgeOpen, state.meta.forge], [false, null]);
   profile.meta.buildings.forge = true;
-  assert.equal(startNight({ seed: 4, firstNight: false, meta: metaFor(profile, 'pio') }).meta.forge, true);
+  const opened = startNight({ seed: 4, firstNight: false, meta: metaFor(profile, 'pio') }).meta;
+  assert.deepEqual([opened.forgeOpen, opened.forge], [true, {}]);
 });
 
 test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·모자람·최대·모르는 id, 받은 프로필은 그대로(순수)', () => {
@@ -504,7 +507,8 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 봉�
   const cheap = META.train.filter(item => item.cost[0] <= 100).length;
   assert.equal(affordableCount(profile), cheap, '대장간이 닫혀 있으면 봉인은 세지 않는다');
   profile.meta.buildings.forge = true;
-  assert.equal(affordableCount(profile), cheap + 1, '풀 수 있는 얼음 장판 하나');
+  // v0.22: 대장간이 열리면 처음 무기 6개(세 캐릭터 × 2)도 ★1(60)로 벼릴 수 있어 함께 센다(설계 v022 §6)
+  assert.equal(affordableCount(profile), cheap + 1 + 6, '풀 수 있는 얼음 장판 하나 + 벼릴 수 있는 처음 무기 여섯');
   const list = forgeWeapons(profile, 'daol');
   assert.deepEqual(list.map(item => [item.id, item.state]), [['silk', 'start'], ['blaze', 'start'], ['iceField', 'found'], ['zapField', 'unknown'], ['moonHalo', 'unknown']]);
   assert.deepEqual(pick(list[2], ['cost', 'legend', 'canUnseal']), { cost: 100, legend: false, canUnseal: true });

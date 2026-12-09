@@ -1,12 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { AUDIO_STAGE, AUDIO_FERRY, AUDIO_ACTS, audioActMix } from '../src/audio/audio.js';
 
-// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal ...]
+// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal|shell-sting ...]
 // 인자가 없으면 전부 다시 만든다. 모든 음원은 고정 난수로 합성하므로 다시 만들어도 같은 바이트가 나온다.
 // v0.19: 보스곡(battle)은 아래 새 합성기로 다시 만든다(옛 구조곡·정비곡·새벽·금빛 종 코드는 그대로라 같은 바이트).
 // v0.21: acts(과수원 막 층 2개)는 이미 만든 과수원 층 WAV를 읽어 크기를 맞추고, village(마을 테마)는 정비곡 WAV를 읽어 크기를 맞춘다.
 const only = new Set(process.argv.slice(2));
-const STING_NAMES = ['levelup', 'evolve', 'chest', 'chestgold', 'horn', 'alarm', 'midboss-sting', 'rank', 'mission', 'achievement', 'act-sting', 'seal'];
+const STING_NAMES = ['levelup', 'evolve', 'chest', 'chestgold', 'horn', 'alarm', 'midboss-sting', 'rank', 'mission', 'achievement', 'act-sting', 'seal', 'shell-sting'];
 const want = name => !only.size || only.has(name) || (STING_NAMES.includes(name) && only.has('stings'));
 await mkdir('assets/audio', { recursive: true });
 
@@ -1950,4 +1950,51 @@ if (want('seal')) {
     [84, 88, 91, 96, 100].forEach((midi, i) => x.add(0.36 + i * 0.055, bellNote(midi, { decay: 0.8, tick: 0.2 }), 0.16));
     glitter(x, 0.45, 2.0, 12, { low: 96, gain: 0.08, seed: 7060 });
   }, { room: 0.84, wet: 0.3 });
+}
+
+// ───────────── v0.22 「빛을 잇는 밤」: 어둠 껍데기 깨짐 ─────────────
+// 유리 조각: 높은 어긋난 부분음 셋이 짧게 '찡' 울리고 사라진다(깨진 껍데기가 흩어지는 소리). 윗 부분음일수록 빨리 사라진다.
+function glassShard(freq, { decay = 0.12 } = {}) {
+  const ratios = [1, 2.32, 4.1], amps = [1, 0.45, 0.2];
+  const n = Math.round((decay * 5 + 0.01) * SR), out = new Float32Array(n);
+  const env = amps.map((a, k) => (freq * ratios[k] < SR * 0.45 ? a : 0)), mul = ratios.map((r, k) => decayMul(decay / (1 + k * 0.8)));
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    let s = 0;
+    for (let k = 0; k < 3; k++) {
+      s += Math.sin((TAU * freq * ratios[k] * i) / SR) * env[k];
+      env[k] *= mul[k];
+    }
+    out[i] = (s / 1.6) * Math.min(1, t / 0.0004) * Math.min(1, (n - i) / 100);
+  }
+  return out;
+}
+// 와장창: 높게 거른 잡음이 확 터졌다 사라지고(쨍), 가운데 대역의 짧은 '와직'이 겹친다.
+function shatterNoise(dur, { seed = 257 } = {}) {
+  const n = Math.round(dur * SR), out = new Float32Array(n), rand = makeRandom(seed), hp = makeSvf(), bp = makeSvf();
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, w = rand() * 2 - 1;
+    out[i] = (hp(w, 3200, 0.7, 2) * Math.exp(-t / (dur * 0.3)) + bp(w, 1300, 1.2, 1) * Math.exp(-t / 0.03) * 0.8) * Math.min(1, t / 0.0005) * Math.min(1, (n - i) / 200);
+  }
+  return out;
+}
+// 껍데기 깨짐(2.8초, 이번 판의 절정): 낮은 붐과 함께 유리가 와장창 흩어지고(조각 26개가 점점 드물게) → 등대 종(C5 청동 종 + C3 징)이 울리고 →
+// 높은 종이 쏟아지며 C장조 합창·금관이 빛처럼 차오른다. 맡기기 폭발(C장조)과 같은 순간·같은 조라 겹쳐도 맑다.
+// 정점(유리·종)은 0.3초 안이고, 유리·종처럼 높은 소리가 많아 폰 스피커에서도 크게 들린다.
+if (want('shell-sting')) {
+  await renderSting('assets/audio/afterlight-shell-sting.wav', 2.8, x => {
+    x.add(0, kickHit({ f0: 110, f1: 34, decay: 0.45, click: 0.6, drive: 1.8, seed: 7101 }), 0.3);
+    x.add(0, shatterNoise(0.5, { seed: 7103 }), 0.32);
+    const rand = makeRandom(7105);
+    for (let i = 0; i < 26; i++) {
+      const t = 0.005 + 0.6 * (i / 26) ** 1.6 + rand() * 0.02;
+      x.add(t, glassShard(2200 + rand() * 4800, { decay: 0.05 + rand() * 0.18 }), 0.11 * (1 - i / 40));
+    }
+    x.add(0.04, bronzeBell(523.25, { decay: 1.6 }), 0.26);
+    x.add(0.04, jingHit({ f0: 130.8, dur: 2.6, seed: 7107 }), 0.14);
+    [84, 88, 91, 96, 100, 103].forEach((midi, i) => x.add(0.18 + i * 0.06, bellNote(midi, { decay: 0.9, tick: 0.25 }), 0.14));
+    [60, 64, 67, 72].forEach((midi, i) => x.add(0.22, choirNote(midi, 1.8, { vowel: 'a', seed: 7110 + i }), 0.08));
+    [48, 60, 64, 67].forEach((midi, i) => x.add(0.22, brassNote(midi, 1.4, { bright: 0.9, attack: 0.05, seed: 7120 + i }), 0.11));
+    glitter(x, 0.3, 2.3, 16, { low: 96, gain: 0.07, seed: 7130 });
+  }, { room: 0.88, wet: 0.34 });
 }

@@ -12,6 +12,7 @@ import { damageEnemy } from '../../src/core/damage.js';
 import { startBank, burstRadius, countK } from '../../src/core/lighthouse.js';
 import { lineWeight, levelThresholds } from '../../src/core/run.js';
 import { GOLD, EVOLVE, LIGHTHOUSE, GIFTS, CARDS, BOSS, ECONOMY, MISSION } from '../../src/core/config.js';
+import { INFUSION } from '../../src/core/config.js';
 import { ITEM_BY_ID } from '../../src/core/items.js';
 import {
   LH, FROZEN, quietNight, farPlayer, placePlayer, ringEnemies, addVillager, addLine, bankAndResolve, untilCards,
@@ -423,7 +424,8 @@ test('별가루 부채: 피오 탄이 적 1마리를 꿰뚫고, 피오 명중 5�
   let shardShots = null;
   run(s, 1, { x: 0, y: 0 }, e => { if (e.type === 'starShards' && !shardShots) shardShots = s.shots.filter(shot => shot.from === 'star'); });
   assert.equal(shardShots.length, EVOLVE.star.shards);
-  assert.ok(shardShots.every(shot => shot.damage === EVOLVE.star.damage && shot.pierce === 0));
+  // v0.22 별 파편은 빛탄 진화라 빛탄 무기 배율(늘 × INFUSION.baseScale, items.weaponPower)을 받는다
+  assert.ok(shardShots.every(shot => Math.abs(shot.damage - EVOLVE.star.damage * INFUSION.baseScale) < 1e-9 && shot.pierce === 0));
   const angles = shardShots.map(shot => Math.round((Math.atan2(shot.vy, shot.vx) * 180) / Math.PI)).sort((a, b) => a - b);
   assert.deepEqual(angles, [-135, -45, 45, 135], '대각선 4갈래');
 });

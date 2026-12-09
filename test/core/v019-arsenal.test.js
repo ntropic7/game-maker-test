@@ -11,6 +11,7 @@ import { tauntAt } from '../../src/core/builder.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, WEAPON_EVOLVE, WEAPON_KILL_CAUSES, WEAVER, PLAYER, LINE, EVOLVE } from '../../src/core/config.js';
+import { INFUSION } from '../../src/core/config.js';
 import { ITEMS } from '../../src/core/items.js';
 import { pointInPolygon } from '../../src/core/math.js';
 import { quietNight, placePlayer, addLine, FROZEN, first, all } from './helpers12.js';
@@ -21,6 +22,10 @@ const SOLID = Object.freeze({ ...FROZEN, hp: HP, maxHp: HP });
 const STOP = Object.freeze({ x: 0, y: 0 });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const lost = enemy => HP - enemy.hp;
+// v0.22 무기 피해는 늘 × INFUSION.baseScale(빛 머금기의 기본 낮춤, items.weaponPower). 무기 피해 기대값에 곱한다
+// (장판·불에 담아 두는 dps는 장비 배율만이고 무기 배율은 태우는 틱마다 곱한다. 망치·줄 주민 탄은 무기가 아니라 그대로)
+const B = INFUSION.baseScale;
+const nearAll = (got, want) => got.length === want.length && got.every((v, i) => near(v, want[i]));
 const weak = (hp = 5) => ({ ...FROZEN, hp, maxHp: hp });
 
 function skipPractice(state) {
@@ -113,13 +118,13 @@ test('장비(피오): 부싯돌 3단계 피해 ×1.3(빛탄·반딧불) · 등�
     return false;
   } });
   assert.ok(pioShots.size > 5);
-  for (const damage of pioShots.values()) assert.ok(near(damage, PLAYER.shotDamage * 1.3), `빛탄 피해 ${damage}`);
+  for (const damage of pioShots.values()) assert.ok(near(damage, PLAYER.shotDamage * 1.3 * B), `빛탄 피해 ${damage}`);
   const mean = (shotTimes[shotTimes.length - 1] - shotTimes[0]) / (shotTimes.length - 1);
   assert.ok(near(mean, (1 / PLAYER.fireRate) * 0.76, 0.004), `빛탄 연사 간격 평균 ${mean.toFixed(4)}`);
   const spec = PIO_WEAPONS.firefly;
   assert.ok(flies.size >= 2);
   for (const fly of flies.values()) {
-    assert.ok(near(fly.damage, spec.damage[0] * 1.3), `반딧불 피해 ${fly.damage}`);
+    assert.ok(near(fly.damage, spec.damage[0] * 1.3 * B), `반딧불 피해 ${fly.damage}`);
     assert.ok(near(fly.life + STEP, spec.life * 1.3, 1e-9), `반딧불 수명 ${fly.life + STEP}`);
   }
   assert.ok(near(launches[1] - launches[0], spec.interval[0] * 0.76, 2.5 * STEP), `반딧불 간격 ${(launches[1] - launches[0]).toFixed(3)}`);
@@ -148,7 +153,7 @@ test('장비(도담): 등잔 기름 2단계 설치 쿨 ×0.84 · 반딧불 병 3
     for (const shot of s.shots) if (shot.from === 'turret') damages.add(Math.round(shot.damage * 1e6) / 1e6);
     return false;
   } });
-  assert.deepEqual([...damages], [BUILDER.turret.damage * 1.1]);
+  assert.deepEqual([...damages], [Math.round(BUILDER.turret.damage * 1.1 * B * 1e6) / 1e6]);
   assert.ok(near(volleys[1].t - volleys[0].t, BUILDER.turret.fire[0] * 0.84, 1.5 * STEP), '포탑 연사도 재사용 장비를 받는다');
   // 큰 불씨: 지뢰 폭발 반지름 · 토템 고리 반지름
   const area = dodamWith({ bigEmber: 3, mine: 1, totem: 1 });
@@ -198,7 +203,7 @@ test('별똥: 얻고 0.8초에 첫 예고(meteorWarn · state.meteors) → 0.5�
   assert.ok(fall);
   assert.ok(near(fall.t - warn.t, spec.warn, 1.5 * STEP));
   assert.equal(fall.kills, 0);
-  assert.deepEqual([lost(target), lost(side), lost(outside), lost(far)], [spec.damage, spec.damage, 0, 0]);
+  assert.ok(nearAll([lost(target), lost(side), lost(outside), lost(far)], [spec.damage * B, spec.damage * B, 0, 0]), `별똥 피해 ${[lost(target), lost(side)]}`);
   assert.equal(state.meteors.length, 0, '떨어진 별똥은 사라진다');
   // 다음 예고는 2.4초 뒤
   const next = untilEvent(state, 'meteorWarn', 3);
@@ -294,8 +299,8 @@ test('진화 도깨비 반딧불: 마리 +2(3단계 4 → 6) · 맞힌 자리에
   const burst = first(events, 'fireflyBurst');
   assert.ok(burst, '펑');
   assert.equal(burst.r, evo.burstRadius);
-  assert.equal(lost(target), 14 + evo.burstDamage, '맞은 적은 탄 + 펑');
-  assert.equal(lost(side), evo.burstDamage);
+  assert.ok(near(lost(target), 14 + evo.burstDamage * B), '맞은 적은 탄 + 펑');
+  assert.ok(near(lost(side), evo.burstDamage * B));
   assert.equal(lost(far), 0);
   assert.ok(small.dead);
   assert.equal(hand.stats.byCause.fireflyBurst, 1);
@@ -328,14 +333,14 @@ test('진화 해무리(회전 등불): 등불 6개 · 반지름이 70↔110으�
   const spot = nextSpot();
   const moth = spawnEnemy(state, 'moth', spot.x, spot.y, { ...SOLID });
   tick(state, STEP);
-  const touch = PIO_WEAPONS.orbit.damage[2];
+  const touch = PIO_WEAPONS.orbit.damage[2] * B;
   assert.ok(lost(moth) >= touch && lost(moth) < touch + 1, `닿으면 ${touch}(+화상 한 틱)`);
   assert.ok(moth.haloUntil > state.t + evo.burnTime - 2 * STEP);
   assert.ok(moth.burnUntil >= moth.haloUntil, '렌더 불티(burnUntil)');
   park(moth); // 한 번만 닿게(닿아 있는 동안은 화상 시간이 계속 새로 시작된다)
   tick(state, evo.burnTime + 0.5);
   const burn = lost(moth) - touch;
-  assert.ok(near(burn, evo.burnDps * evo.burnTime, evo.burnDps * 2 * STEP), `화상 ${burn.toFixed(2)}`);
+  assert.ok(near(burn, evo.burnDps * B * evo.burnTime, evo.burnDps * 2 * STEP), `화상 ${burn.toFixed(2)}`);
   assert.equal(state.weaponFx.haloBurn.length, 0, '다 탄 적은 목록에서 빠진다');
   // 화상 처치
   const spot2 = nextSpot();
@@ -359,7 +364,7 @@ test('진화 유성우(별똥): 0.25초마다 피오 300 안 아무 적에게 �
   assert.ok(warns.length >= 8, `예고 ${warns.length}번`);
   for (let i = 1; i < warns.length; i++) assert.ok(near(warns[i].t - warns[i - 1].t, evo.every, 1.5 * STEP), `간격 ${(warns[i].t - warns[i - 1].t).toFixed(3)}`);
   assert.ok(warns.every(w => w.evolved === true && w.r === evo.radius));
-  assert.equal(lost(moth), evo.damage * falls.length);
+  assert.ok(near(lost(moth), evo.damage * B * falls.length), `유성우 피해 ${lost(moth)}`);
   const plain = quiet('pio');
   plain.cards.owned.meteor = 3;
   placePlayer(plain, 500, 1000);
@@ -425,7 +430,7 @@ test('진화 불바다(불 장판): 3단계 장판 8초 · 꺼질 때 장판 안
   const solid = spawnEnemy(state, 'moth', pool.x, pool.y, { ...SOLID });
   const small = spawnEnemy(state, 'moth', pool.x + 4, pool.y, weak(5));
   tick(state, 1);
-  assert.ok(lost(solid) >= field.dps * 0.95, `웅덩이 화상 ${lost(solid).toFixed(1)}`);
+  assert.ok(lost(solid) >= field.dps * B * 0.95, `웅덩이 화상 ${lost(solid).toFixed(1)}`);
   assert.ok(small.dead);
   assert.ok(state.stats.byCause.emberPool >= 1);
   tick(state, evo.poolTime);
@@ -458,7 +463,7 @@ test('진화 눈보라(얼음 장판): 얼리기 +1초(3단계 2 → 3초) · �
   const pieces = state.shots.filter(s => s.from === 'iceShard');
   assert.equal(pieces.length, evo.shards);
   for (const piece of pieces) {
-    assert.equal(piece.damage, evo.shardDamage);
+    assert.ok(near(piece.damage, evo.shardDamage * B), `조각 피해 ${piece.damage}`);
     assert.ok(near(Math.hypot(piece.vx, piece.vy), evo.shardSpeed, 1e-6));
   }
   // 조각 하나의 길목에 약한 나방
@@ -502,7 +507,7 @@ test('진화 천둥 장판(번개 장판): 장판마다 깔린 뒤 0.5초에 첫
   assert.ok(near(strikes[0].t - t0, 0.5, 1.5 * STEP), `첫 천둥 ${(strikes[0].t - t0).toFixed(3)}`);
   assert.ok(near(strikes[1].t - strikes[0].t, evo.every, 1.5 * STEP));
   assert.deepEqual([strikes[0].id, strikes[0].x, strikes[0].y, strikes[0].r, strikes[0].hits, strikes[0].kills], [7, 300, 300, 60, 3, 1]);
-  assert.deepEqual([lost(a), lost(b)], [evo.damage * 2, evo.damage * 2]);
+  assert.ok(nearAll([lost(a), lost(b)], [evo.damage * 2 * B, evo.damage * 2 * B]), `천둥 피해 ${[lost(a), lost(b)]}`);
   assert.equal(state.stats.byCause.thunder, 1);
   const plain = quiet('daol');
   plain.cards.owned.zapField = 3;
@@ -547,7 +552,7 @@ test('진화 불새 포탑: 불새 탄(from phoenix · 피해 16 · 꿰뚫기 2 
     return false;
   } });
   assert.ok(volleys.length >= 2 && volleys.every(v => v.evolved === true));
-  for (const bolt of bolts.values()) assert.deepEqual(bolt, { from: 'phoenix', damage: evo.damage, pierce: evo.pierce, r: evo.shotR });
+  for (const bolt of bolts.values()) assert.deepEqual({ ...bolt, damage: Math.round(bolt.damage * 1e9) / 1e9 }, { from: 'phoenix', damage: Math.round(evo.damage * B * 1e9) / 1e9, pierce: evo.pierce, r: evo.shotR });
   assert.ok(lost(row[2]) > 0, '셋째 적까지 꿰뚫는다');
   assert.equal(lost(row[0]), lost(row[2]));
   // 최대 4 + 1: 3단계 진화 포탑을 여섯 자리에 세우면 다섯이 남는다
@@ -606,7 +611,7 @@ test('진화 봉화대(화염 토템): 0.8초마다 반지름 130 불 고리 · 
   assert.ok(pulses.length >= 3);
   assert.ok(near(pulses[1].t - pulses[0].t, evo.pulse, 2 * STEP) && near(pulses[2].t - pulses[1].t, evo.pulse, 2 * STEP));
   assert.ok(pulses.every(p => p.r === evo.radius && p.evolved === true));
-  assert.equal(lost(inside), BUILDER.totem.damage * pulses.length);
+  assert.ok(near(lost(inside), BUILDER.totem.damage * B * pulses.length), `봉화대 피해 ${lost(inside)}`);
   const late = dodamWith({ totem: 3 });
   placePlayer(late, 500, 1100);
   untilEvent(late, 'buildPlaced', 4);
@@ -642,7 +647,7 @@ test('진화 도깨비 허수아비: 도발 반지름 260 · 끝나면 터지며
   assert.ok(ring && near(ring.until - bursts[0].t, evo.ringTime, 1e-9) && ring.cause === 'scarecrow');
   const small = spawnEnemy(state, 'moth', crow.x - 30, crow.y, weak(12));
   tick(state, evo.ringTime);
-  assert.ok(near(lost(solid), spec.burstDamage[2] * 2 + evo.ringDps * evo.ringTime, evo.ringDps * 3 * STEP), `피해 ${lost(solid).toFixed(1)}`);
+  assert.ok(near(lost(solid), (spec.burstDamage[2] * 2 + evo.ringDps * evo.ringTime) * B, evo.ringDps * 3 * STEP), `피해 ${lost(solid).toFixed(1)}`);
   assert.ok(small.dead);
   assert.equal(state.stats.byCause.scarecrow, 1);
 });
@@ -835,7 +840,7 @@ test('허수아비: 멈춰 세운다(scarecrowPlaced) · 체력 60 · 도발 150
   assert.ok(near(burst.t - placed.t, spec.life[0], 2 * STEP));
   assert.deepEqual([burst.r, burst.kills, burst.second, burst.evolved], [spec.burstRadius[0], 1, false, false]);
   assert.ok(events.some(e => e.type === 'buildGone' && e.kind === 'scarecrow' && e.id === crow.id));
-  assert.deepEqual([lost(inside), lost(outside)], [spec.burstDamage[0], 0]);
+  assert.ok(nearAll([lost(inside), lost(outside)], [spec.burstDamage[0] * B, 0]), `허수아비 펑 ${lost(inside)}`);
   assert.ok(small.dead);
   assert.equal(state.stats.byCause.scarecrow, 1);
   assert.equal(state.builds.scarecrows.length, 0);
@@ -859,7 +864,7 @@ test('허수아비 체력: 닿은 적(몸 14 + 적 반지름 안)마다 초당 1
   assert.ok(near(crow.hp, spec.hp[0] - spec.drain * N * 1, spec.drain * N * 2 * STEP), `체력 ${crow.hp}`);
   const burst = untilEvent(state, 'scarecrowBurst', 4);
   assert.ok(near(burst.t - t0, spec.hp[0] / (spec.drain * N), 3 * STEP), `${(burst.t - t0).toFixed(3)}초 만에 부서짐`);
-  assert.deepEqual(moths.map(lost), moths.map(() => spec.burstDamage[0]));
+  assert.ok(nearAll(moths.map(lost), moths.map(() => spec.burstDamage[0] * B)), `허수아비 펑 ${moths.map(lost)}`);
   // 2단계
   const two = dodamWith({ scarecrow: 2 });
   placePlayer(two, 500, 1100);

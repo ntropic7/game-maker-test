@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planNight, planRun, isDeepUnlocked, startGiftFor, unlockedStartGifts } from './save.js';
 import { WORLD } from './core/config.js';
+import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon } from './growth.js';
 
 const root = document.querySelector('#app');
@@ -130,7 +131,7 @@ const ui = createUI(root, {
     }
   },
   // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
-  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: '0.20.0', summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
+  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
 });
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;

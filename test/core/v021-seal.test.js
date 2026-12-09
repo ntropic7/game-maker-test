@@ -17,6 +17,7 @@ import { updateMoru } from '../../src/core/moru.js';
 import { updateSealThieves, sealThiefAlive } from '../../src/core/sealThief.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
+import { TRIAL_GOT_PLACEHOLDER } from '../../src/core/meta.js';
 import { applyRun, defaultProfile } from '../../src/save.js';
 import { metaFor } from '../../src/growth.js';
 import { run } from './helpers.js';
@@ -207,7 +208,11 @@ test('봉인 맡기기: 등대 원에 들어가면 주민보다 먼저 sealBanke
   assert.equal(state.phase, 'chest');
   assert.equal(first(events, 'bankStart'), undefined, '주민 맡기기는 상자를 받은 뒤');
   assert.equal(state.line.length, 3);
-  assert.equal(state.tip.text, GROWTH_COPY.seal.by.pio.banked.replace('{weapon}', '회전 등불'));
+  // v0.22(PM): 그 판에서 처음 맡긴 봉인은 시험 칸에 들어가 시험 칸 줄(GROWTH_COPY.v22.trial.got, 없으면 meta.js 자리 표시 글)만 뜬다.
+  // 둘째부터 맡긴 봉인이 seal.banked(그 줄은 v022-weapons 테스트가 본다)
+  const trial = GROWTH_COPY.v22?.trial;
+  assert.equal(state.tip.text, (trial?.by?.pio?.got || trial?.got || TRIAL_GOT_PLACEHOLDER).replace('{weapon}', '회전 등불'));
+  assert.deepEqual(state.trial, { weapon: 'orbit' }, '처음 맡긴 봉인은 시험 칸(1단계)');
   claimChest(state);
   const after = runUntil(state, 3, (s, list) => list.some(e => e.type === 'bankResult'));
   assert.equal(first(after, 'bankStart').count, 3);

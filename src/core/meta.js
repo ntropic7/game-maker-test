@@ -7,7 +7,8 @@
 // (옛 판 재현이 한 틱도 어긋나지 않게).
 // 이 모듈은 config·items·run·growthCopy만 읽는다(loot·lighthouse·player·sim이 이 모듈을 읽으므로 순환을 막는다).
 import { META, WEAPON_SEALS } from './config.js';
-import { ITEM_BY_ID, itemChar, charWeapons } from './items.js';
+import { GAME_VERSION } from './config.js';
+import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
 import { GROWTH_COPY } from './growthCopy.js';
 
@@ -42,6 +43,18 @@ function metaEffects(train, char) {
   return { mult, add };
 }
 
+// v0.22 대장간 ★ 다듬기(설계 v022 §6): ids(그 캐릭터가 벼릴 수 있는 무기) 안의 것만 0~META.forge.max 정수로 남기고 0은 뺀다.
+// 저장 정규화(save.js)와 판 옵션(applyMeta)이 함께 쓴다. 모르는 무기·잘못된 값은 버린다.
+export function metaForgeStars(raw, ids) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of ids) {
+    const value = Math.floor(Number(raw[id]));
+    if (Number.isFinite(value) && value > 0) out[id] = Math.min(META.forge.max, value);
+  }
+  return out;
+}
+
 // 봉인 무기 정의 { id, cost, legend, char }(캐릭터 표에서 찾는다). 표에 없으면 null.
 export function metaSealDef(id) {
   for (const char in WEAPON_SEALS) {
@@ -52,7 +65,8 @@ export function metaSealDef(id) {
 }
 
 // 판 옵션 meta를 상태에 반영한다(sim.startNight가 options.meta가 있을 때만 부른다).
-// meta = { char, train: { heart, power, …, pioRate, … }, found: [찾은 봉인 무기 id], open: [해방한 봉인 무기 id], forge: 대장간이 열렸나 }
+// meta = { char, train: { heart, power, …, pioRate, … }, found: [찾은 봉인 무기 id], open: [해방한 봉인 무기 id], forge: 대장간이 열렸나,
+//          stars: { [무기 id]: ★ }(v0.22 대장간 강화, growth.metaFor) }. forgeOpen(불)·forge(★ 객체)로 넘겨도 받는다.
 // 캐릭터는 판(state.experiment)이 정한다: meta.char가 달라도 판 캐릭터의 봉인 표·특기를 쓴다(무기가 어긋나지 않게).
 export function applyMeta(state, meta) {
   if (!meta || typeof meta !== 'object') return null;
@@ -73,6 +87,9 @@ export function applyMeta(state, meta) {
   const sealQueue = def.seals.filter(seal => !seal.legend && fresh(seal)).map(seal => seal.id);
   const legend = def.seals.find(seal => seal.legend && fresh(seal));
   const { mult, add } = metaEffects(train, char);
+  // 대장간: 옛 판 옵션은 forge가 불(열렸나), v0.22 metaFor는 forge(불) + stars(★). forge에 ★ 객체를 넘기면 열린 것으로 본다
+  const forgeOpen = typeof meta.forgeOpen === 'boolean' ? meta.forgeOpen : meta.forge && typeof meta.forge === 'object' ? true : Boolean(meta.forge);
+  const starsIn = meta.stars && typeof meta.stars === 'object' ? meta.stars : meta.forge && typeof meta.forge === 'object' ? meta.forge : null;
   const hearts = add.hearts;
   const beacon = add.beacon;
   const rerolls = add.rerolls;
@@ -91,7 +108,11 @@ export function applyMeta(state, meta) {
     hearts, // 최대 하트 더하기
     beacon, // 등대 불빛 최대 더하기(beacon.beaconMax가 매 틱 읽는다)
     rerolls, // 다시 뽑기 더하기
-    forge: Boolean(meta.forge), // 대장간이 열렸나(닫혀 있으면 대장장이 모루가 판에 나온다, moru.js)
+    // v0.22 대장간: forgeOpen = 대장간이 열렸나(닫혀 있으면 대장장이 모루가 판에 나온다). forge = 그 판 캐릭터의 ★ { [무기 id]: ★ }(설계 v022 §12.1,
+    // Core-W가 items.forgeStar로 읽는다). 대장간이 닫혀 있으면 forge는 null이다(★는 대장간에서만 사므로 닫힌 동안 ★도 없다):
+    // v0.21까지 'meta.forge가 참이면 대장간 열림'으로 읽던 곳(moru.js·renderer.js)이 그대로 맞게 돈다.
+    forgeOpen,
+    forge: forgeOpen ? metaForgeStars(starsIn, open) : null,
   };
   const { player, lighthouse } = state;
   player.maxHearts += hearts;
@@ -144,11 +165,28 @@ export function metaNoteSealBanked(state, box, x, y, dawn = false) {
   box.nest = undefined;
   metaSealLog(state).banked.push(box.seal);
   emit(state, 'sealBanked', { weapon: box.seal, legend: Boolean(box.legend), x, y, id: box.id, ...(dawn ? { dawn: true } : {}) });
+  // v0.22 시험 칸(§5, Core-W): 그 판에서 처음 맡긴 봉인의 무기가 다섯째 칸에 1단계로 들어온다(새벽에 맡긴 것은 판이 끝나 넣지 않는다).
+  // box.trial = 이 상자가 시험 칸에 들어갔다(metaSayBanked가 seal.banked 대신 시험 칸 줄을 띄운다)
+  if (!dawn && !state.trial && addTrialWeapon(state, box.seal)) {
+    box.trial = true;
+    emit(state, 'sealTrial', { weapon: box.seal });
+  }
 }
+
+// v0.22 시험 칸 안내 자리 표시 글(작가 GROWTH_COPY.v22.trial.got이 병합 뒤에 생기면 그것을 쓴다). 조사가 붙지 않게 쓴다
+export const TRIAL_GOT_PLACEHOLDER = '{weapon}, 이 판에서 바로 써 보자!';
 
 // 맡긴 봉인 안내 한 줄(여럿이면 전설이 먼저): "{weapon} 봉인 찾았다! 대장간에서 풀자." · 전설은 "전설 봉인을 지켜 냈어!"
 export function metaSayBanked(state, boxes) {
   if (!boxes.length) return;
+  // v0.22 시험 칸(PM): 그 판에서 처음 맡긴 봉인이 시험 칸에 들어가면 시험 칸 줄(GROWTH_COPY.v22.trial.got, 주인공 줄 by 먼저)만 띄운다.
+  // 같은 순간 seal.banked 줄과 겹치지 않게 이번 맡기기에서는 그 줄 하나뿐이다. 두 번째부터 맡긴 봉인은 아래 그대로 seal.banked
+  const trial = boxes.find(box => box.trial);
+  if (trial) {
+    const copy = GROWTH_COPY.v22?.trial;
+    metaSay(state, copy?.by, 'got', copy?.got || TRIAL_GOT_PLACEHOLDER, 3, 'gold', { weapon: metaWeaponName(trial.seal) });
+    return;
+  }
   const legend = boxes.find(box => box.legend);
   const copy = GROWTH_COPY.seal;
   if (legend) metaSay(state, copy.by, 'bankedLegend', copy.bankedLegend, 3, 'gold');
@@ -197,6 +235,7 @@ export function metaHud(state) {
 // 요약 조각(§10.2): seals(맡긴 봉인) · sealsLost(둥지에서 사라진 봉인) · revived(일어선 횟수) · midbossKills
 // · sealCash(봉인 대신 엽전을 받은 수) · nested(부엉이 둥지로 간 수) · nestRescued(둥지에서 되찾은 수)
 // · moruRescued(대장장이 모루를 맡겼나 → save.applyRun이 대장간을 연다) · shards { total, parts }
+// · v0.22: version(GAME_VERSION) · forgeStars({ [무기 id]: ★ }, 그 판에 쓴 대장간 ★) · trial({ weapon, level } | null, 시험 칸, Core-W가 state.trial을 둔다)
 // 엽전은 runSummary와 같은 재료(banked·time·kills·…)로 센다: 바깥에서 shardsFor(summary)를 불러도 같은 값이 나온다.
 export function metaSummary(state) {
   const s = state.stats;
@@ -210,6 +249,9 @@ export function metaSummary(state) {
     nested: s.nested || 0,
     nestRescued: s.nestRescued || 0,
     moruRescued: s.namedBanked.includes('moru'),
+    version: GAME_VERSION,
+    forgeStars: state.meta && state.meta.forge ? { ...state.meta.forge } : {},
+    trial: state.trial && state.trial.weapon ? { weapon: state.trial.weapon, level: state.cards?.owned?.[state.trial.weapon] || 0 } : null,
   };
   out.shards = shardsFor({
     ...out,

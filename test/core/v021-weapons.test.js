@@ -13,6 +13,7 @@ import { chestRewards } from '../../src/core/lighthouse.js';
 import { threadLife } from '../../src/core/thread.js';
 import { updateMilkyway, triggerMoonHalo, updateMoonHalo, updateFireTower } from '../../src/core/legend.js';
 import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, WEAPON_EVOLVE, WEAPON_KILL_CAUSES, LEGEND, PLAYER, THREAD, WEAVER, ECONOMY } from '../../src/core/config.js';
+import { INFUSION } from '../../src/core/config.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTIONS, LEGEND_CARD_WEIGHT, WEAPON_SLOTS, readyEvolutions, itemCardWeight, legendOpen, metaMult, metaAdd, charWeapons, itemFor, itemChar } from '../../src/core/items.js';
 import { quietNight, placePlayer, FROZEN, first, all, untilCards } from './helpers12.js';
 import { tick, walkPath } from './helpers13.js';
@@ -22,6 +23,8 @@ const HP = 99999;
 const SOLID = Object.freeze({ ...FROZEN, hp: HP, maxHp: HP });
 const STOP = Object.freeze({ x: 0, y: 0 });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+// v0.22 무기 피해는 늘 × INFUSION.baseScale(빛 머금기의 기본 낮춤, items.weaponPower). 무기 피해 기대값에 곱한다
+const B = INFUSION.baseScale;
 const lost = enemy => HP - enemy.hp;
 const EXP = { pio: null, daol: 'weaver', dodam: 'builder' };
 const CHARS = ['pio', 'daol', 'dodam'];
@@ -152,7 +155,7 @@ test('빛탄 4·5단계: 4단계 7갈래(한 발 ×0.7), 5단계 굵은 빛탄 7
     const shots = pioVolley(state);
     assert.equal(shots.length, count, `${level}단계 ${count}발`);
     for (const shot of shots) {
-      assert.ok(near(shot.damage, PLAYER.shotDamage * spec.damageScale[level - 1]) && near(shot.damage, damage), `${level}단계 한 발 ${shot.damage}`);
+      assert.ok(near(shot.damage, PLAYER.shotDamage * spec.damageScale[level - 1] * B) && near(shot.damage, damage * B), `${level}단계 한 발 ${shot.damage}`);
       assert.equal(shot.r, r);
     }
   }
@@ -305,10 +308,10 @@ test('은하수: 그림 상태 { angle, arms, len, width, level } · 갈래가 �
   assert.deepEqual(Object.keys(state.legend.milkyway).sort(), ['angle', 'arms', 'len', 'level', 'width']);
   assert.equal(state.legend.milkyway.arms, 2);
   assert.equal(state.legend.milkyway.len, spec.len[0]);
-  assert.equal(lost(onBeam), spec.damage[0], '첫 갈래에 한 번');
+  assert.ok(near(lost(onBeam), spec.damage[0] * B), '첫 갈래에 한 번');
   assert.equal(lost(behind), 0, '길이 밖은 안 맞는다');
   tick(state, 0.6);
-  assert.equal(lost(onBeam), spec.damage[0] * 2, '다음 갈래가 오면 또 한 번');
+  assert.ok(near(lost(onBeam), spec.damage[0] * B * 2), '다음 갈래가 오면 또 한 번');
   assert.ok(all(events, 'legendFire').every(e => e.weapon === 'milkyway'));
   // 처치 원인
   const kill = quiet('pio');
@@ -363,7 +366,7 @@ test('은하수 5단계: 세 갈래(120도) + 별 부스러기(맞힌 4번마다
   const gap = spec.gapShare * ((2 * Math.PI) / 3 / spec.spin);
   const hits = all(tick(bossNight, gap - 0.1), 'bossHit');
   assert.equal(hits.length, 1, '한 갈래 한 번');
-  assert.ok(near(before - boss.hp, spec.damage[4] * 0.4, 1e-6));
+  assert.ok(near(before - boss.hp, spec.damage[4] * B * 0.4, 1e-6));
   const later = all(tick(bossNight, 1.2), 'bossHit');
   assert.equal(later.length, 1, '다음 갈래가 오면 또 한 번');
 });
@@ -376,7 +379,7 @@ test('달무리: 원을 닫으면 뜬다(legendFire) → 1.5초 끌어모으고(
   state.cards.owned.moonHalo = 1;
   // 원(반지름 70) 밖 150 거리의 적: 끄는 범위(원 + reach) 안
   const out = spawnEnemy(state, 'moth', 500 + 150, 500, { ...SOLID, speed: 0 });
-  const weak = spawnEnemy(state, 'moth', 500 - 140, 500, { ...FROZEN, hp: spec.damage[0] - 1, maxHp: spec.damage[0] - 1, speed: 0 });
+  const weak = spawnEnemy(state, 'moth', 500 - 140, 500, { ...FROZEN, hp: spec.damage[0] * B - 1, maxHp: spec.damage[0] * B - 1, speed: 0 });
   const events = closeLoop(state, 500, 500, 70);
   const fire = first(events, 'legendFire');
   assert.equal(fire?.weapon, 'moonHalo');
@@ -397,7 +400,7 @@ test('달무리: 원을 닫으면 뜬다(legendFire) → 1.5초 끌어모으고(
   assert.equal(state.legend.moonHalo[0].phase, 'slam');
   assert.ok(weak.dead, '내리치기에 쓰러진다');
   assert.equal(state.stats.byCause.moonHalo, 1);
-  assert.equal(lost(out) >= spec.damage[0], true);
+  assert.equal(lost(out) >= spec.damage[0] * B - 1e-9, true);
   tick(state, spec.slamTime + spec.hitStop + 0.1); // 내리칠 때 짧은 멈춤(hitStop) 동안은 판 시간이 흐르지 않는다
   assert.equal(state.legend.moonHalo.length, 0, '내리친 빛이 사라지면 목록에서 빠진다');
   // 대기(6초) 안에 다시 원을 닫아도 뜨지 않는다

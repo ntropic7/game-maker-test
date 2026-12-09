@@ -3034,9 +3034,10 @@ test('통합(v0.21) 성장 한 바퀴: 판 안 표시 → 결과(applyRun growth
       const a = window.__afterlight;
       a.start({ seed: 7 });
       const m = a.state.meta;
-      return { open: m.open, queue: m.sealQueue, legend: m.legendSeal, revives: m.revives, forge: m.forge };
+      return { open: m.open, queue: m.sealQueue, legend: m.legendSeal, revives: m.revives, forge: m.forge, forgeOpen: m.forgeOpen };
     });
-    assert.deepEqual(start, { open: ['split', 'firefly'], queue: ['orbit', 'meteor'], legend: 'milkyway', revives: 1, forge: false }, 'growth.metaFor(프로필) → 판 옵션(봉인 · 일어서기 · 닫힌 대장간)');
+    // v0.22: state.meta.forge는 ★ 객체(대장간이 닫혀 있으면 null), 열림 여부는 forgeOpen(Core-M)
+    assert.deepEqual(start, { open: ['split', 'firefly'], queue: ['orbit', 'meteor'], legend: 'milkyway', revives: 1, forge: null, forgeOpen: false }, 'growth.metaFor(프로필) → 판 옵션(봉인 · 일어서기 · 닫힌 대장간)');
     await page.evaluate(() => window.__afterlight.fastForward(0.2));
     assert.equal(await page.getAttribute('#revive-mark', 'aria-label'), '일어서기 1번 남음', '일어서기 표');
     // 1) 2막 직전(3:39.5)까지 봇이 논다. 그 사이 봉인 상자가 처음 줄에 선 순간의 줄 칩을 같은 JS 턴(HUD를 막 그린 뒤)에 적어 둔다
@@ -3193,10 +3194,11 @@ test('통합(v0.21) 성장 한 바퀴: 판 안 표시 → 결과(applyRun growth
       const a = window.__afterlight;
       a.start({ seed: 8 });
       const m = a.state.meta;
-      return { open: m.open, queue: m.sealQueue, forge: m.forge, damage: m.mult.damage, revives: m.revives };
+      return { open: m.open, queue: m.sealQueue, forgeOpen: m.forgeOpen, stars: m.forge, damage: m.mult.damage, revives: m.revives };
     });
     assert.ok(next.open.includes(first) && !next.queue.includes(first), `푼 봉인은 이번 판에 열린 무기 ${JSON.stringify(next)}`);
-    assert.deepEqual([next.forge, next.damage, next.revives], [true, 1.08, 1]);
+    // v0.22: 대장간 열림은 forgeOpen, state.meta.forge는 ★ 객체(아직 강화 없음 = {})
+    assert.deepEqual([next.forgeOpen, next.stars, next.damage, next.revives], [true, {}, 1.08, 1]);
     assert.deepEqual(env.errors, []);
   } finally {
     await env.close();

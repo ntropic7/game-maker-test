@@ -63,6 +63,7 @@ const STING_URLS = {
   act2: 'assets/audio/afterlight-act2-sting.wav', // v0.21 2막 「한밤」 전환 징 3.2초(징·북·해금 하행·달빛 종)
   act3: 'assets/audio/afterlight-act3-sting.wav', // v0.21 3막 「새벽 직전」 전환 징 3초(징·북·장구 몰이·날라리 부름)
   seal: 'assets/audio/afterlight-seal-sting.wav', // v0.21 봉인 상자 맡김 2.4초(징·북·가야금 쓸어 올림·날라리 '따안!')
+  shell: 'assets/audio/afterlight-shell-sting.wav', // v0.22 어둠 껍데기 깨짐 2.8초(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창 — 판의 절정)
 };
 // 반딧불 장날 동안 과수원 층 위에 까는 북 루프(120BPM 16박 = 8초, 모노).
 const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.wav' };
@@ -76,7 +77,8 @@ const AUDIO_FESTIVAL_DUCK = 0.55;
 // v0.20: 나루 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
 const AUDIO_FETCH_ORDER = Object.freeze([
   ['rest'],
-  ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission'],
+  // v0.22: 껍데기 깨짐 징글은 첫 판 1:30(작은 포획자)부터 울리므로 과수원 층과 함께 받는다.
+  ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission', 'shell'],
   ['midboss', 'midbossSting', 'battle', 'evolve', 'chestGold', 'gold', 'festival', 'dawn'],
   // v0.21: 막 전환 징·봉인 징글·막 층(판 3분 40초부터)·마을 테마(첫 판 뒤 마을)는 그 뒤에 받는다. 막 층과 마을 테마는 쓸 때 디코딩한다.
   ['act2', 'act3', 'seal', 'stageAct2', 'stageAct3', 'village'],
@@ -184,6 +186,8 @@ export const AUDIO_ACTS = Object.freeze({
   fade: 2.5,
   stings: Object.freeze({ 2: Object.freeze({ sting: 'act2', gain: 0.75 }), 3: Object.freeze({ sting: 'act3', gain: 0.9 }) }),
   rest: Object.freeze({ dur: 10, level: 0, fall: 1.5, gap: 1.25, afterJing: 1.6 }),
+  // v0.22 막은 보스가 쓰러져야 넘어간다: 같은 순간의 막 징은 승리 소리(금빛 종·화음)가 잦아드는 afterBoss초 뒤 박에, 이어 주는 바람과 함께 친다.
+  afterBoss: 1.7,
 });
 // 막 n · 긴장도 단계 level의 막 층 음량 { act2, act3 }(엔진과 render-music.mjs가 함께 쓴다)
 export const audioActMix = (act, level) => {
@@ -296,11 +300,15 @@ export function createAudio(options = {}) {
   const KEEP_RAW = new Set([...STEM_KEYS, 'village']);
   let act = 1; // v0.21 지금 막(1 초저녁 · 2 한밤 · 3 새벽 직전). 잠금 해제 전에도 기억한다
   // v0.21 막 사이 쉼표(actBreak): start~until(ctx 시간) 동안 긴장도를 낮추고 act막 층을 미룬다. pending은 끝난 뒤 한 번 올리기 전까지 참.
-  const freshRest = () => ({ start: 0, until: 0, act: 1, pending: false });
+  const freshRest = () => ({ start: 0, until: 0, act: 1, pending: false, ended: false });
   let rest = freshRest();
   let focusAt = null; // 카드·상자·일시정지 창이 열린 시각(그동안 판 시간이 거의 멈추므로 쉼표가 끝나지 않는다)
   let actStingAt = -1e9; // 막 전환 징이 울리는(울릴) 시각: 같은 순간의 쉼표 등대 종은 징 다음으로 민다
   let restBells = null; // { at, strokes, voices } 아직 울리기 전이면 징 뒤로 옮길 수 있다
+  // v0.22 상태(모두 ctx 시간)
+  let bossDownAt = -1e9; // 막 보스·보스가 쓰러진 시각: 곧 이어지는 막 징을 승리 소리 뒤로 민다
+  let shellBreakAt = -1e9; // 껍데기가 깨진 시각: 같은 순간 열리는 우리 가락은 유리가 흩어진 뒤에
+  let infuseUntil = -1e9; // 빛 머금기가 끝날 대략의 시각: 머금은 중에 다시 맡기면 짧은 덧소리만
   // 저역통과를 거치는 층: 어느 단계에서든 cut이 있는 층(리듬)과, 깊은 밤에 덮어 까는 긴장 층.
   const cutStems = spec => spec.stems.filter(stem => stem === 'tension' || spec.levels.some(level => level[`${stem}Cut`]));
   // 깊은 밤 어둡게를 거는 곡(밤 음악). 정비곡(제목·새벽·결과)은 깊은 밤에도 그대로다.
@@ -768,7 +776,8 @@ export function createAudio(options = {}) {
   // 함께 시작하고(startAt), 이미 울리는 중이면 지금 루프 위치(offset)에 맞춰 0에서 들어온다. 곡이 바뀌면 층과 함께 멈춘다(sources).
   // 음량은 audioActMix(막, 긴장도)이고, 막이 바뀌면 AUDIO_ACTS.fade초, 긴장도가 바뀌면 층과 같은 교차 시간에 걸쳐 옮긴다.
   // 쉼표 중인가: 끝 시각 전이거나, 창(카드·상자·일시정지)이 열려 있어 판 시간이 멈춘 동안. 쉼표 중에는 들어설 막(rest.act) 바로 앞 막의 층을 쓴다.
-  const resting = () => rest.pending && !!ctx && (ctx.currentTime < rest.until || focusAt !== null);
+  // v0.22 코어가 쉼표 끝(actBreakEnd)을 알리면(ended) 창이 열려 있어도 바로 끝난다.
+  const resting = () => rest.pending && !rest.ended && !!ctx && (ctx.currentTime < rest.until || focusAt !== null);
   const mixAct = () => (resting() ? Math.min(act, rest.act - 1) : act);
   const actTarget = layer => audioActMix(mixAct(), stage.level)[layer] || 0;
   function attachActLayers(startAt = null) {
@@ -813,6 +822,12 @@ export function createAudio(options = {}) {
     applyActMix(fade);
   }
   // 막 사이 쉼표 시작(actBreak). 들어설 막(next, 없으면 지금 막)의 층을 쉼표 동안 디코딩해 두고, 이미 올라오던 층은 다시 내린다.
+  // v0.22 쉼표 끝(코어 actBreakEnd): 엔진 시계(창 열린 시간 보정)보다 판 시계가 정확하므로 그 순간 새 막 층과 긴장도를 함께 올린다.
+  function endRest() {
+    if (!ctx || !rest.pending) return;
+    rest.ended = true;
+    updateStage();
+  }
   function startRest(seconds, next) {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -1901,6 +1916,27 @@ export function createAudio(options = {}) {
     return fuse;
   }
 
+  // ── v0.22 소리 재료 ──
+  // 진화 변신(설계 §7): 주인공이 0.5초 빛나는 동안 떨리며 차오르는 빛, 0.5초에 고리가 퍼지는 '화악'(낮은 쿵 + 돌며 퍼지는 바람).
+  // 진화 팡파르의 금관(0.45~0.9초)과 부딪지 않게 0.5초 소리는 음높이 없는 바람·울림으로만 낸다.
+  function transformSynth(d = 0) {
+    hiss({ dur: 0.5, vol: 0.04, type: 'bandpass', freq: 700, to: 5000, q: 1.1, attack: 0.45, delay: d, trem: { rate: 18, depth: 0.5 }, pri: 3 });
+    tone({ freq: noteHz(-12), to: noteHz(0), type: 'triangle', dur: 0.5, vol: 0.026, attack: 0.4, delay: d, vib: { rate: 9, depth: 6 }, pri: 3 });
+    thump(100, 45, 0.18, 0.4, d + 0.5, 3);
+    hiss({ dur: 0.8, vol: 0.06, type: 'bandpass', freq: 3000, to: 900, q: 0.8, attack: 0.01, delay: d + 0.5, spin: { rate: 3, depth: 0.7 }, pri: 3 });
+  }
+  // 껍데기 깨짐 음원을 못 읽었을 때의 대체: 낮은 붐 + 흩어지는 유리 '찡' + 등대 종(C) + C장조 종 폭포.
+  function shellSynth(delay, small = false) {
+    const s = small ? 0.7 : 1;
+    thump(110, 34, 0.42 * s, 0.7, delay, 3);
+    hiss({ dur: 0.45, vol: 0.12 * s, type: 'highpass', freq: 3000, to: 7000, attack: 0.003, delay, pri: 3 });
+    for (let i = 0; i < 9; i++) tone({ freq: vary(2400 + i * 520, 0.15), type: 'sine', dur: 0.08 + Math.random() * 0.12, vol: 0.03 * s, attack: 0.001, delay: delay + 0.01 + (i / 9) ** 1.6 * 0.5, pan: (Math.random() - 0.5) * 1.2, pri: 3 });
+    goldBellSynth(delay + 0.04, 1, 0.8 * s);
+    [12, 16, 19, 24, 28].forEach((semi, i) => bell(semi, 0.05 * s, delay + 0.2 + i * 0.06, 0.8, 3));
+  }
+  // 막 보스(껍데기가 셋)와 작은 포획자(우두머리, 껍데기 하나)를 가른다. 모르는 종류는 막 보스로 본다(절정을 줄이지 않게).
+  const ACT_BOSS_KINDS = new Set(['kingBurr', 'queenSpider', 'beetle']);
+
   // 사운드 이름 → 합성. detail은 사건 객체(인원수·콤보·예고 길이 등), listenerX는 피오의 x(방향이 있는 사건만 쓴다).
   const SOUNDS = {
     ui: () => tone({ freq: 660, to: 880, type: 'triangle', dur: 0.07, vol: 0.08, pri: 2 }),
@@ -2040,6 +2076,7 @@ export function createAudio(options = {}) {
         if (!canPlay(`evolved:${detail.id}`, 600)) return;
         duck(0.7, 3.0);
         if (!playSting('evolve', { sfx: true, gain: 0.85, delay: 0.02 })) goldReveal(0);
+        transformSynth(0.02); // v0.22 변신: 0.5초 빛남 → 고리가 퍼지며 새 모습(그림과 같은 박자)
         weapon(0.95);
         return;
       }
@@ -2203,6 +2240,7 @@ export function createAudio(options = {}) {
     // 보스 격파: 낮은 붐으로 어둠이 무너지고, 금빛 종이 한 옥타브 아래로 크게 한 번 울린 뒤(밤이 깨지는 큰 종),
     // 위로 쓸려 올라가는 바람과 함께 장조 화음이 피어난다. 금빛 귀환보다 길고 깊은 정점이다.
     bossDefeated: () => {
+      bossDownAt = ctx.currentTime;
       stopHorn();
       duck(0.8, 2.6);
       if (!playSting('gold', { sfx: true, gain: 0.6, rate: 0.5, delay: 0.03 })) goldBellSynth(0.03, 0.5, 0.7);
@@ -3388,6 +3426,7 @@ export function createAudio(options = {}) {
     // 왕밤송이 격파(큰 승리): 큰 붐 + 금빛 종 + 천천히 피는 C장조 화음 + 반짝임 폭포. 음악은 격파 소리 뒤에 과수원 층으로 돌아온다.
     midbossKilled: () => {
       if (!canPlay('midbossKilled', 3000)) return;
+      bossDownAt = ctx.currentTime; // v0.22 곧 이어지는 막 징을 이 승리 소리 뒤로 민다
       stopHorn();
       duck(0.75, 2.6);
       lastGoldAt = ctx.currentTime;
@@ -3451,8 +3490,12 @@ export function createAudio(options = {}) {
     actChange: detail => {
       const n = Math.round(Number(detail?.act) || 0);
       if (n < 2 || !canPlay(`actChange:${n}`, 4000)) return;
-      const delay = gridDelay(1, 0.05);
       const now = ctx.currentTime;
+      // v0.22 막은 보스가 쓰러져야 넘어간다: 승리 소리(금빛 종·화음)가 잦아드는 afterBoss초 뒤 박에 징을 치고,
+      // 그 사이를 위로 쓸리는 바람으로 잇는다(승리 → 징 → 등대 종이 한 줄로 들린다).
+      const afterBoss = now - bossDownAt < 2.5;
+      const delay = gridDelay(1, afterBoss ? Math.max(0.05, bossDownAt + AUDIO_ACTS.afterBoss - now) : 0.05);
+      if (afterBoss) hiss({ dur: 0.6, vol: 0.035, type: 'bandpass', freq: 400, to: 2600, q: 0.9, attack: 0.55, delay: Math.max(0, delay - 0.6), pri: 3 });
       actStingAt = now + delay;
       duck(0.4, 2.8 + delay);
       const spec = AUDIO_ACTS.stings[n] || AUDIO_ACTS.stings[3];
@@ -3719,7 +3762,7 @@ export function createAudio(options = {}) {
     queenFan: (detail, listenerX) => {
       if (!canPlay('queenFan', 300)) return;
       const pan = sidePan(detail, listenerX) * 0.4;
-      const n = Math.max(3, Math.min(7, Math.round(Number(detail?.count) || 5)));
+      const n = Math.max(3, Math.min(7, Math.round(Number(detail?.count ?? detail?.targets?.length) || 5)));
       thump(160, 80, 0.12, 0.14, 0, 2);
       for (let i = 0; i < n; i++) {
         const p = clampPan(pan + (i / (n - 1) - 0.5) * 1.2);
@@ -3756,6 +3799,7 @@ export function createAudio(options = {}) {
     // 왕거미 격파(큰 승리): 굵은 실이 '퉁' 끊어지며 내려앉고, 왕밤송이 격파와 같은 금빛 종 + 천천히 피는 C장조 화음 + 반짝임.
     queenKilled: () => {
       if (!canPlay('queenKilled', 3000)) return;
+      bossDownAt = ctx.currentTime;
       stopHorn();
       duck(0.75, 2.6);
       tone({ freq: 196, to: 98, type: 'sawtooth', dur: 0.5, vol: 0.05, attack: 0.002, filter: { type: 'bandpass', freq: 600, to: 250, q: 2.5 }, pri: 3 });
@@ -3829,6 +3873,148 @@ export function createAudio(options = {}) {
       thump(170, 60, 0.1, 0.16, 0, 0);
       hiss({ dur: 0.22, vol: 0.06, type: 'lowpass', freq: 2600, to: 300, attack: 0.003, pan, pri: 0 });
       hiss({ dur: 0.05, vol: 0.02, type: 'highpass', freq: 4000, delay: 0.02, pan, pri: 0 });
+    },
+
+    // ── v0.22 빛 머금기(설계 §2): 맡기면 무기가 빛을 머금는다 ──
+    // 머금기 시작 { dur, n, gold }: 맡기기 폭발 바로 위로(0.1초) 반짝임이 아래에서 위로 올라 무기에 실린다 — 5음 음계 종이 왼쪽에서 오른쪽으로 오르고,
+    // 바람이 위로 쓸리고, 따뜻한 5도가 잠깐 남는다. 머금는 시간이 길수록 더 높이 오르고(4~8음), 금빛이면 한 옥타브 위 반짝임이 겹친다.
+    // 이미 머금은 중에 다시 맡기면(남은 시간에 더함) 높은 세 음만 짧게 얹는다(맡길 때마다 같은 큰 소리가 되풀이되지 않게).
+    infuse: detail => {
+      if (!canPlay('infuse', 250)) return;
+      const now = ctx.currentTime;
+      const dur = Math.max(0.5, Math.min(15, Number(detail?.dur) || 3));
+      const gold = !!detail?.gold;
+      const topUp = now < infuseUntil;
+      infuseUntil = now + dur;
+      const d = 0.1;
+      const count = topUp ? 3 : Math.max(4, Math.min(8, Math.round(3 + dur / 2)));
+      const from = topUp ? 8 : 4;
+      for (let i = 0; i < count; i++) {
+        tone({ freq: noteHz(penta(from + i)), type: 'triangle', dur: 0.32, vol: 0.034, attack: 0.004, delay: d + i * 0.045, pan: -0.45 + (0.9 * i) / Math.max(1, count - 1), pri: 2 });
+      }
+      if (topUp) return;
+      hiss({ dur: 0.5, vol: 0.03, type: 'bandpass', freq: 900, to: 6000, q: 0.9, attack: 0.35, delay: d, pri: 2 });
+      [0, 7].forEach(semi => tone({ freq: noteHz(semi), type: 'sine', dur: 0.9, vol: 0.024, attack: 0.15, delay: d + 0.22, vib: { rate: 5, depth: 3 }, pri: 2 }));
+      if (gold) [24, 28, 31].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.45, vol: 0.018, delay: d + 0.3 + i * 0.06, pan: (i - 1) * 0.5, pri: 2 }));
+    },
+    // 머금기가 끝남: 빛이 빠지는 '후-' 숨(위에서 아래로 쓸리는 바람)과 작게 내려가는 세 음(G5·E5·C5). 꾸짖지 않게.
+    infuseEnd: () => {
+      if (!canPlay('infuseEnd', 400)) return;
+      infuseUntil = -1e9;
+      hiss({ dur: 0.6, vol: 0.03, type: 'bandpass', freq: 2600, to: 400, q: 0.8, attack: 0.08, pri: 1 });
+      [7, 4, 0].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.35, vol: 0.022, delay: 0.05 + i * 0.12, pri: 1 }));
+    },
+    // 머금은 동안의 발사(cues.js가 state.infusion을 보고 고른다): 같은 '픽'을 4도 위 삼각파로(배음이 조금 더 있어 밝게 들린다).
+    // 음성 하나·같은 간격(사격음과 같은 쿨다운)이라 무겁지 않다.
+    shootLit: () => {
+      if (!canPlay('shoot', 110)) return;
+      tone({ freq: vary(2000, 0.08), to: 1200, type: 'triangle', dur: 0.035, vol: 0.016, pri: 0 });
+    },
+
+    // ── v0.22 어둠 껍데기(설계 §3.2): 등대 곁에서 맡겨야 깨진다 ──
+    // 껍데기를 닫음 { bossKind, index, x, y }: 무거운 쇠 뚜껑이 닫히는 낮은 '쿠웅-철컥'(어긋난 낮은 부분음이 맥놀이) + 낮은 단2도 금관 경고 두 번(A2→G#2).
+    shellClose: (detail, listenerX) => {
+      if (!canPlay('shellClose', 600)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      duck(0.35, 1.4);
+      thump(90, 38, 0.3, 0.5, 0, 3);
+      [[1, 0.06, 1.2], [1.47, 0.04, 0.9], [2.09, 0.03, 0.7], [2.76, 0.02, 0.5]].forEach(([r, vol, dur]) => {
+        tone({ freq: 98 * r, type: 'triangle', dur, vol, attack: 0.004, pan, pri: 3 });
+        tone({ freq: 98 * r + 2.1, type: 'sine', dur: dur * 0.9, vol: vol * 0.6, attack: 0.004, pan, pri: 3 });
+      });
+      hiss({ dur: 0.08, vol: 0.08, type: 'bandpass', freq: 1400, q: 1.5, delay: 0.05, pan, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.035, type: 'bandpass', freq: 2500, to: 600, q: 1.2, attack: 0.3, pan, pri: 2 });
+      [[0.35, -27], [0.75, -28]].forEach(([d, semi]) => tone({ freq: noteHz(semi), type: 'sawtooth', dur: 0.36, vol: 0.05, attack: 0.04, delay: d, filter: { freq: 700, q: 1.2 }, pan, pri: 3 }));
+    },
+    // 껍데기를 닫은 보스가 등대 폭발 반경 안으로 들어옴 { bossId, bossKind }(코어가 1초에 한 번까지): "지금 맡겨!" 신호 —
+    // 짧고 또렷하게 오르는 두 음(G5 → C6, 0.26초). 맡기기 폭발과 같은 C장조라 곧 이어질 폭발과 어울리고, 경보(낮은 금관·단2도)와 달리 밝은 종소리라 무섭지 않다.
+    // 판의 다른 소리 위에서도 들리도록 가장 높은 우선순위로 내고, 음악은 아주 잠깐(0.3초) 살짝만 낮춘다.
+    bossInRange: () => {
+      if (!canPlay('bossInRange', 900)) return;
+      duck(0.2, 0.3);
+      bell(7, 0.08, 0, 0.14, 3);
+      bell(12, 0.09, 0.08, 0.18, 3);
+    },
+    // 무기가 껍데기에 튕김 { x, y }(코어가 0.15초에 한 번까지): 아주 짧고 작은 쇳소리 '팅'. 120ms 간격, 음높이를 조금씩 바꿔 귀가 지치지 않게.
+    shellPing: (detail, listenerX) => {
+      if (!canPlay('shellPing', 120)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      const f = vary(3100, 0.06);
+      tone({ freq: f, type: 'sine', dur: 0.04, vol: 0.012, attack: 0.001, pan, pri: 0 });
+      tone({ freq: f * 1.53, type: 'sine', dur: 0.025, vol: 0.006, attack: 0.001, pan, pri: 0 });
+    },
+    // 껍데기에 금이 감 { bossId }(닫은 지 30초, 막힘 방지): 마른 '쩌적'이 몇 번 이어지고 낮게 삐걱이며, 유리가 버티는 가는 울음.
+    shellCrack: (detail, listenerX) => {
+      if (!canPlay('shellCrack', 800)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      [0, 0.07, 0.11, 0.2, 0.26, 0.38].forEach((d, i) => hiss({ dur: 0.03 + (i % 2) * 0.02, vol: 0.06 - i * 0.006, type: 'bandpass', freq: vary(2600 + i * 300, 0.15), q: 2.2, delay: d, pan, pri: 2 }));
+      creak(0.05, 55, 38, 0.5, 0.03, pan, 2);
+      tone({ freq: 4200, to: 3600, type: 'sine', dur: 0.25, vol: 0.01, delay: 0.1, pan, pri: 1 });
+    },
+    // 껍데기가 깨짐 { bossKind, index, x, y }(이번 판의 절정): 깨짐 징글(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창)을 크게 울리고 음악을 깊게 낮춘다.
+    // 맡기기 폭발(C장조)과 같은 순간이라 같은 조로 얹힌다. 작은 포획자는 조금 작고 밝게(0.7·1.12배), 막 보스의 마지막(셋째) 껍데기는 금빛 종이 5도 위로 더해진다.
+    shellBreak: (detail, listenerX) => {
+      if (!canPlay('shellBreak', 800)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      const small = Boolean(detail?.bossKind) && !ACT_BOSS_KINDS.has(detail.bossKind);
+      shellBreakAt = ctx.currentTime;
+      stopHorn();
+      duck(0.8, 2.8);
+      if (!playSting('shell', { sfx: true, gain: small ? 0.7 : 0.95, rate: small ? 1.12 : 1, delay: 0.02, pan })) shellSynth(0.02, small);
+      if (!small && Number(detail?.index) >= 3) {
+        lastGoldAt = ctx.currentTime;
+        if (!playSting('gold', { sfx: true, gain: 0.5, rate: 1.5, delay: 0.5 })) goldBellSynth(0.5, 1.5, 0.5);
+      }
+    },
+    // 우리가 열림 { named, n, x, y }(껍데기가 깨질 때 사람들이 쏟아진다): 나무 빗장 '덜컥'과 문 삐걱 + 풀려나는 짧은 가락(오르는 네 음).
+    // 이름 있는 사람이면 가락이 길어지고(일곱 음) 그 사람 소리가 붙는다(랑: 장구, 누리: 오르골, 모루: 망치). 껍데기 깨짐과 같은 순간이면 유리가 흩어진 뒤(0.55초)에 연다.
+    cageOpen: (detail, listenerX) => {
+      if (!canPlay('cageOpen', 300)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      const d = Math.max(0, shellBreakAt + 0.55 - ctx.currentTime);
+      const named = detail?.named || null;
+      knock(d, 180, 0.09, pan);
+      knock(d + 0.06, 140, 0.08, pan);
+      creak(d + 0.08, 70, 120, 0.35, 0.025, pan, 2);
+      const notes = named ? [0, 4, 7, 9, 12, 16, 19] : [0, 4, 7, 12];
+      notes.forEach((semi, i) => {
+        const last = i === notes.length - 1;
+        tone({ freq: noteHz(semi), type: 'triangle', dur: last ? 0.6 : 0.24, vol: 0.04, attack: 0.004, delay: d + 0.3 + i * 0.09, pan, pri: 2 });
+        tone({ freq: noteHz(semi + 12), type: 'sine', dur: 0.12, vol: 0.012, attack: 0.002, delay: d + 0.3 + i * 0.09, pan, pri: 1 });
+      });
+      const end = d + 0.3 + notes.length * 0.09;
+      if (named === 'rang') [0, 0.12, 0.24].forEach((t, i) => festDrum(i === 1 ? 'low' : 'high', end + t, pan));
+      else if (named === 'nuri') [12, 16, 19].forEach((semi, i) => musicBox(semi, 0.04, end + i * 0.12, pan));
+      else if (named === 'moru') anvil(end, 1.1);
+      else if (named) bell(24, 0.04, end, 0.7, 2, pan);
+    },
+    // 붙잡혔던 사람을 맡김 { n, named }(맡기기 안에서): 기존 맡기기 소리 위에 작게 — 폭발이 지나간 뒤(0.35초) 따뜻한 '고마워' 두 음과 작은 반짝임.
+    // 셋 이상이면 한 음 더, 이름 있는 사람이 있으면 높은 종 하나.
+    captiveBanked: detail => {
+      if (!canPlay('captiveBanked', 400)) return;
+      const n = Math.max(1, Math.round(Number(detail?.n) || 1));
+      (n >= 3 ? [16, 19, 24] : [16, 19]).forEach((semi, i) => bell(semi, 0.04, 0.35 + i * 0.08, 0.5, 2));
+      hiss({ dur: 0.4, vol: 0.015, type: 'highpass', freq: 5000, delay: 0.38, pri: 1 });
+      if (Array.isArray(detail?.named) ? detail.named.length : detail?.named) bell(28, 0.035, 0.62, 0.7, 2);
+    },
+    // 보스가 성남 { kind }(오래 살아 있어 빨라진다): 낮은 포효 + 빨라지는 북 굴림 + 단2도로 부딪는 낮은 금관이 부푼다.
+    bossEnrage: () => {
+      if (!canPlay('bossEnrage', 3000)) return;
+      roar(0.9, 0.85);
+      drumRoll(0.2, 0.9);
+      [[-27, -8], [-26, 8], [-15, 0]].forEach(([semi, detune]) => tone({ freq: noteHz(semi), type: 'sawtooth', detune, dur: 1.3, vol: 0.04, attack: 0.5, hold: 0.3, delay: 0.25, filter: { freq: 600, to: 1600, q: 1.2 }, pri: 2 }));
+    },
+    // 마을 대장간 강화 { type: 'forge', weapon, star, legend }(UI가 playCue로 보낸다): 망치 '깡 깡 깡'(점점 높게) → 담금질 '치익' →
+    // ★ 수만큼 위로 오르는 종과 반짝임("벼린 무기는 빛을 더 잘 머금는다"). 전설은 금빛 펼침.
+    forge: detail => {
+      if (!canPlay('forge', 500)) return;
+      const star = Math.max(1, Math.min(5, Math.round(Number(detail?.star) || 1)));
+      duck(0.4, 1.8);
+      [0, 0.22, 0.44].forEach((d, i) => anvil(d, 1 + i * 0.06));
+      hiss({ dur: 0.4, vol: 0.06, type: 'highpass', freq: 2500, to: 6000, attack: 0.02, delay: 0.62, pri: 3 });
+      for (let i = 0; i < star; i++) bell(penta(5 + i * 2), 0.05, 0.75 + i * 0.08, 0.7, 3);
+      hiss({ dur: 0.7, vol: 0.02, type: 'bandpass', freq: 3000, to: 8000, q: 1, attack: 0.3, delay: 0.75, pri: 2 });
+      if (detail?.legend) goldReveal(0.8);
     },
   };
 
@@ -3911,6 +4097,8 @@ export function createAudio(options = {}) {
     // v0.21 막 사이 쉼표(cues.js가 actBreak {act, dur}에서 부른다): dur초(기본 10초) 동안 긴장도를 고요 단계로 낮추고 act막 층을 미뤘다가,
     // 끝나면 새 막 층과 긴장도를 함께 AUDIO_ACTS.fade초에 걸쳐 올린다. 카드·상자 창이 열린 동안은 끝나지 않는다. 등대 종은 사건 소리가 낸다.
     actBreak(dur = AUDIO_ACTS.rest.dur, { act: next } = {}) { startRest(dur, next); },
+    // v0.22 쉼표 끝(cues.js가 actBreakEnd에서 부른다): 판 시계로 끝난 순간 바로 올린다. 사건을 놓치면 엔진 시계가 대신 끝낸다.
+    actBreakEnd() { endRest(); },
     // ── v0.19·v0.20 밤 적응형 배경음(과수원·나루) ──
     // main.js가 밤 동안 매 프레임 HUD로 부른다: audio.setIntensity(mood.level, mood) — mood = cues.js의 musicIntensity(hud).
     // 0 고요 · 1 싸움 · 2 물결 · 3 우두머리·등대 위험 · 4 중간 보스. 오를 때는 바로(1.2초 교차), 내릴 때는 4초 기다렸다 2.2초에 걸쳐.

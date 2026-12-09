@@ -15,6 +15,7 @@ import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, itemLevel, itemChar, metaMult } from './items.js';
+import { weaponPower, weaponHaste } from './items.js';
 import { blocked, settle } from './terrain.js';
 
 const legendQuery = [];
@@ -63,7 +64,8 @@ export function updateMilkyway(state, dt) {
   const width = legendBy(spec.width, level) * area;
   // 손놀림·등잔 기름(재사용 장비)과 피오 특기 연사(pioCooldown)는 더 빨리 돌게 한다(갈래가 다시 오는 대기 시간이 줄어든다).
   // 카드 고르는 동안은 판 시간처럼 느려진다(dt에 이미 timeScale이 들어 있다)
-  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'));
+  // v0.22 빛을 머금은 동안도 더 빨리 돈다(무기 대기 × weaponHaste)
+  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
   const step = (LEGEND_TAU / arms);
   const before = Math.floor(fx.milkyTurn / step);
   fx.milkyTurn += spin * dt;
@@ -87,7 +89,7 @@ export function updateMilkyway(state, dt) {
   const py = player.y + spec.pivotY;
   const half = width / 2;
   const gap = spec.gapShare * (step / spin);
-  const damage = legendBy(spec.damage, level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'milkyway');
   const dust = legendBy(spec.dust, level) > 0;
   for (const enemy of state.grid.query(px, py, len + 24, legendQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -138,7 +140,7 @@ export function updateMilkyway(state, dt) {
 // 맞힌 적 자신은 건너뛴다(hitId): 그 자리에서 나와 곧바로 그 적에게 박히지 않고 둘레 적에게 튄다
 function milkyDust(state, enemy, out) {
   const spec = LEGEND.milkyway;
-  const damage = spec.dustDamage * gearMult(state, 'damage');
+  const damage = spec.dustDamage * gearMult(state, 'damage') * weaponPower(state, 'milkyway');
   const life = spec.dustLife * gearMult(state, 'duration');
   for (let i = 0; i < spec.dustCount; i++) {
     const a = out + (i - (spec.dustCount - 1) / 2) * spec.dustSpread;
@@ -162,7 +164,7 @@ export function triggerMoonHalo(state, x, y, loopR) {
   const r = Math.round((core + legendBy(spec.reach, level)) * area);
   // 끌 적이 하나도 없으면 띄우지 않는다(빈 원에 대기를 쓰지 않게: 다음 원에서 뜬다)
   if (!haloHasPrey(state, x, y, r)) return null;
-  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown');
+  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state);
   fx.haloSeq += 1;
   const halo = {
     id: fx.haloSeq, x: Math.round(x), y: Math.round(y),
@@ -239,7 +241,7 @@ export function haloHeld(state, enemy) {
 // 내리치기: 내리치는 범위 안 적 모두에게 큰 피해. 그림 상태를 slam 단계로 바꾼다(r = 내리치는 범위)
 function slamHalo(state, halo) {
   const spec = LEGEND.moonHalo;
-  const damage = legendBy(spec.damage, halo.level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, halo.level) * gearMult(state, 'damage') * weaponPower(state, 'moonHalo');
   const r = halo.slamR;
   let kills = 0;
   for (const enemy of state.grid.query(halo.x, halo.y, r + 40, legendQuery)) {
@@ -333,7 +335,7 @@ function raiseFireTower(state, level) {
   // 나루: 물·배다리 위에는 세우지 않는다(도담 설치물과 같은 규칙)
   if (state.terrain && (blocked(state, x, y, 'ground') || blocked(state, player.x, player.y, 'ground'))) return;
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
-  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady');
+  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state);
   const towers = legendState(state).fireTower;
   const life = legendBy(spec.life, level) * gearMult(state, 'duration') * metaMult(state, 'dodamLife');
   const near = towers.find(tower => dist2(tower.x, tower.y, x, y) < spec.spacing * spec.spacing);
@@ -390,7 +392,7 @@ function fireVolley(state, tower) {
     else towerPicks.push(item);
   }
   for (let i = 0; towerPicks.length < want && i < towerSkipped.length; i++) towerPicks.push(towerSkipped[i]);
-  tower.cd = spec.fire * gearMult(state, 'cooldown');
+  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state);
   for (const pick of towerPicks) {
     tower.shells.push({ x: tower.x, y: topY, tx: Math.round(pick.x), ty: Math.round(pick.y), t: 0, tMax: spec.flight, r: Math.round(blast) });
   }
@@ -404,7 +406,7 @@ function flyShells(state, tower, dt) {
   const shells = tower.shells;
   if (!shells.length) return;
   const spec = LEGEND.fireTower;
-  const damage = legendBy(spec.damage, tower.level) * gearMult(state, 'damage');
+  const damage = legendBy(spec.damage, tower.level) * gearMult(state, 'damage') * weaponPower(state, 'fireTower');
   let keep = 0;
   for (let i = 0; i < shells.length; i++) {
     const shell = shells[i];

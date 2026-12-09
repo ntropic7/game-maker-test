@@ -291,4 +291,112 @@ export const GROWTH_COPY = Object.freeze({
     sealedFound: '대장간에서 풀면 판에 나와.',
     secret: '???', // 못 찾은 전설 무기 이름(그림자, 도감의 못 본 진화와 같은 표시)
   }),
+  // ── v0.22 「빛을 잇는 밤」(작가). 설계: docs/design/afterlight-v022-signature.md §8·§10·§12, 문장표와 까닭: afterlight-v022-copy.md ──
+  // 안내 목소리는 반말 명령, by[char]는 그 판 주인공 말풍선(피오·다올 반말, 도담 어른). 자리 표시·조사 규칙은 이 파일 머리 주석 그대로.
+  // "셋 이상 맡기면"은 회복 문턱(LIGHTHOUSE.healMinVillagers)과 빛 머금기 문턱이 같아서 한 말로 묶었다. 숫자가 바뀌면 이 글도 바꾼다.
+  v22: Object.freeze({
+    // 첫 판 안내 6단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    tutorial: Object.freeze({
+      move: '끌어서 움직여 봐',
+      rescue: '할머니에게 가 봐! 닿으면 줄에 서.',
+      bank: '등대에 맡기면 펑! 셋 이상이면 하트도 차.',
+      infuse: '무기가 빛을 머금었어! 잠깐 더 세고 빨라져.',
+      card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.', // 첫 카드 창 부제
+      captor: '등대로 끌고 와서 맡기면 껍데기가 깨져!', // 1:30 작은 포획자가 껍데기를 닫을 때
+      boss: '보스도 등대로 끌고 와서 맡겨!', // 왕밤송이가 처음 껍데기를 닫을 때
+    }),
+    // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이)
+    firstSeen: Object.freeze({
+      lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!', // 처음 등롱을 켰을 때(켠 순간이라 "켜진"은 뺐다)
+      seal: '봉인 상자다! 등대에 맡기면 이 판에 바로 써.',
+      owl: '부엉이는 주민을 채 가. 잡으면 도로 떨궈!',
+      trial: '대장간에서 풀어야 다음 판에도 나와.', // 시험 칸에 처음 들어온 뒤(trial.got 다음)
+      enrage: '오래 끌면 보스가 성나! 빨라지고 졸개도 늘어.',
+      cracked: '금 간 껍데기는 조금씩 뚫려. 맡기면 바로 깨져!',
+    }),
+    // 어둠 껍데기(§3.2). close·crack·break·captorWarn = 경고 띠(매번), closeHint·bossWarn = 안내, breakFlash = 깨진 자리 캔버스 글자
+    shell: Object.freeze({
+      close: '어둠 껍데기를 닫았다!',
+      closeHint: '등대로 끌고 와서 맡겨!',
+      crack: '껍데기에 금이 갔다!',
+      break: '껍데기가 깨졌다!',
+      breakFlash: '쨍그랑!',
+      breakBy: Object.freeze({ pio: '깨졌다! 이제 구할게!', daol: '후후, 깨졌네.', dodam: '쩍 갈라졌군.' }),
+      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(첫 판은 tutorial.captor)
+      bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!', // 막 보스가 나온 뒤 한 번
+    }),
+    // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
+    captorName: '망태 대장',
+    // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2 "보스 들어옴"). 캔버스 글자는 할 일을 말한다
+    preview: Object.freeze({ bossIn: '지금 맡겨!', bossInAria: '보스가 폭발 원 안에 있어' }),
+    // 붙잡힌 사람(§3.3). freed = 우리가 열릴 때 안내, moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리,
+    // banked = 붙잡혔던 사람을 맡겼을 때 안내(1명당 머금기 +0.5초), tag = 맡기기 배너 조각
+    captive: Object.freeze({
+      freed: '갇혔던 사람들이 풀려났어! 바로 맡겨!',
+      moru: '하하, 숨 좀 쉬겠네! 따라가지.',
+      moruBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
+      rang: '둥둥! 풀려났다, 같이 가자!',
+      calls: Object.freeze({ moru: '여기 갇혔네! 등대로 데려가!', rang: '둥둥! 여기야, 등대로 가자!' }),
+      banked: '갇혔던 사람들 덕에 더 오래 머금어!',
+      tag: '갇혔던 {n}명',
+    }),
+    // 빛 머금기(§2). on = 켜질 때 캔버스 글자, label = HUD 막대 이름표, first = 처음 한 번 안내(규칙), by = 처음 머금을 때 주인공 말풍선
+    infusion: Object.freeze({
+      on: '빛을 머금었다!',
+      onGold: '금빛을 머금었다!',
+      label: '빛 머금기',
+      aria: '빛 머금기, {n}초 남음',
+      first: '셋 이상 맡기면 무기가 빛을 머금어!',
+      by: Object.freeze({ pio: '우와, 빛탄이 금빛이야!', daol: '후후, 장판이 반짝이네.', dodam: '불꽃이 달아오른다.' }),
+    }),
+    // 시험 칸(§5). got = 그 판 처음 맡긴 봉인이 시험 칸에 들어올 때(이때는 seal.banked 대신 이 줄), tag = 시험 칸 꼬리표
+    trial: Object.freeze({ got: '{weapon}, 이번 판에 바로 써!', tag: '이번 판만' }),
+    // 대장간 강화(§6). 단추는 오너 말 "강화", 대장간 말은 "벼리다". line = 강화 칸 위 한 줄, perStar = 별 하나의 효과(수치는 PM이 맞춘다)
+    forge: Object.freeze({
+      title: '무기 강화',
+      star: '별 {n}개',
+      enhance: '강화',
+      max: '최대',
+      line: '벼린 무기는 빛을 더 잘 머금어.',
+      perStar: '피해 +{damage}% · 빛 머금기 +{infusion}%', // PM: 수치는 META.forge.perStarDamage·perStarInfusion에서 채운다(UI)
+      confirm: '벼릴까?',
+      done: '깡! 잘 벼려졌네.', // 모루
+      maxLine: '더 벼릴 데가 없네!', // 모루, 별 다섯
+      role: '봉인을 풀고 무기를 벼려.', // 대장간 탭 아래 한 줄(v0.21 buildings.forge.role 대신)
+    }),
+    // 설명서 5쪽(§8.3). 쪽마다 기존 아이콘 + 2~4줄
+    manual: Object.freeze([
+      Object.freeze({ title: '구하고 맡기기', lines: Object.freeze(['길 잃은 주민에게 닿으면 줄에 서서 따라와.', '등대 원에 들어가면 줄이 맡겨지고 둘레가 펑 터져.', '많이 데려올수록 크게 터져. 셋 이상이면 하트도 차.', '맡길 때마다 빛이 쌓여 레벨이 올라.']) }),
+      Object.freeze({ title: '빛 머금기와 금빛 귀환', lines: Object.freeze(['셋 이상 맡기면 무기가 빛을 머금어. 잠깐 더 세고 빨라져.', '많이 맡길수록 오래 머금어. 머금은 동안 또 맡기면 늘어나.', '주민도 적도 잔뜩 끌고 와 터뜨리면 금빛 귀환!', '금빛이면 더 오래 머금고, 금빛 카드도 골라.']) }),
+      Object.freeze({ title: '보스와 어둠 껍데기', lines: Object.freeze(['보스는 가끔 어둠 껍데기를 닫아. 그땐 무기가 잘 안 들어.', '보스를 등대 곁으로 끌고 와서 맡기면 껍데기가 깨져.', '깨질 때마다 등에 갇힌 사람이 풀려나. 데려가서 또 맡겨!', '보스를 쓰러뜨려야 다음 막으로 넘어가.']) }),
+      Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
+      Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
+    ]),
+    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}' }),
+    // 아이콘을 누르면 나오는 설명 카드(§8.2). level·next는 가방과 같은 이름표("지금", "다음"), star = 강화 별 줄 이름표
+    icons: Object.freeze({ tapHint: '아이콘을 누르면 설명이 나와.', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' }),
+    // 마을 첫 안내(§8.4): 그 건물지기 목소리(훈련장 랑 "~자!", 대장간 모루 "~네")
+    village: Object.freeze({
+      firstTrain: '둥둥! 엽전으로 하나 배워 보자!',
+      firstForge: '봉인도 풀고, 무기도 벼려 주겠네!',
+    }),
+    // 판 기록(§9). act·time·rescued는 값이 들어간 꼴, 나머지는 이름표
+    records: Object.freeze({
+      button: '기록',
+      title: '판 기록',
+      empty: '아직 다녀온 밤이 없어.',
+      dawn: '새벽',
+      fallen: '쓰러짐',
+      act: '{n}막',
+      time: '{time}',
+      rescued: '구조 {n}명',
+      rank: '랭크',
+      shards: '엽전',
+      back: '뒤로',
+      open: '이 판 다시 보기', // 줄 단추 읽기 도우미
+      recent: '최근 {n}판',
+    }),
+    // 막 보스(§3.1). enrage = bossEnrage 경고 띠(매번), gate = 밤 막대가 보스 칸에서 기다릴 때 한 번
+    boss: Object.freeze({ enrage: '보스가 성났다!', gate: '보스를 쓰러뜨려야 다음 막이야!' }),
+  }),
 });

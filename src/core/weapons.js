@@ -3,11 +3,13 @@
 // 무기 단계는 state.cards.owned[id](0 = 없음, v0.21부터 1~5), 진화는 state.cards.evolved[id](items.isEvolved). 장비 배율은 items.gearMult.
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
 // v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
+// v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
 import { PIO_WEAPONS, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_KILL_CAUSES } from './config.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, isEvolved, itemChar, ITEMS, metaMult, metaAdd } from './items.js';
+import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
 
 const weaponQuery = [];
@@ -83,8 +85,8 @@ function launchFireflies(state, dt, level) {
     fx.fireflyCd = 0.3;
     return;
   }
-  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
+  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'firefly');
   const pierce = byLevel(spec.pierce, level);
   const life = spec.life * gearMult(state, 'duration');
   for (let i = 0; i < count; i++) {
@@ -122,7 +124,7 @@ function steerFireflies(state, dt) {
 export function fireflyBurst(state, x, y) {
   const spec = WEAPON_EVOLVE.firefly;
   const r = spec.burstRadius * gearMult(state, 'area');
-  const damage = spec.burstDamage * gearMult(state, 'damage');
+  const damage = spec.burstDamage * gearMult(state, 'damage') * weaponPower(state, 'firefly');
   let kills = 0;
   for (const enemy of state.grid.query(x, y, r + 24, weaponQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -157,8 +159,10 @@ function spinOrbit(state, dt, level) {
   } else {
     fx.halo = null;
   }
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage');
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'orbit');
   const knock = byLevel(spec.knock, level);
+  // 같은 적을 다시 때리기까지(perEnemyCd)가 등불의 대기다: 빛을 머금은 동안 × weaponHaste
+  const hitGap = spec.perEnemyCd * weaponHaste(state);
   // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
   const hitR = byLevel(spec.hitR, level);
   if (!state.orbiters) state.orbiters = [];
@@ -184,7 +188,7 @@ function spinOrbit(state, dt, level) {
       const d2 = dist2(enemy.x, enemy.y, x, y);
       if (d2 > reach * reach) continue;
       if (evolved) igniteHalo(state, fx, enemy);
-      if (enemy.orbitHitAt !== undefined && state.t - enemy.orbitHitAt < spec.perEnemyCd) continue;
+      if (enemy.orbitHitAt !== undefined && state.t - enemy.orbitHitAt < hitGap) continue;
       enemy.orbitHitAt = state.t;
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
@@ -193,7 +197,7 @@ function spinOrbit(state, dt, level) {
       emit(state, 'orbitHit', { x: enemy.x, y: enemy.y });
     }
     const boss = state.boss;
-    if (bossHittable(boss) && state.t - fx.orbitBossAt >= spec.perEnemyCd && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
+    if (bossHittable(boss) && state.t - fx.orbitBossAt >= hitGap && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
       fx.orbitBossAt = state.t;
       damageBoss(state, damage, 'shot');
     }
@@ -214,7 +218,7 @@ function igniteHalo(state, fx, enemy) {
 // 해무리 화상: 초당 burnDps(× 피해). 처치 원인 halo
 function burnHalo(state, dt) {
   const list = state.weaponFx.haloBurn;
-  const dps = WEAPON_EVOLVE.orbit.burnDps * gearMult(state, 'damage');
+  const dps = WEAPON_EVOLVE.orbit.burnDps * gearMult(state, 'damage') * weaponPower(state, 'orbit');
   const live = state.phase === 'playing';
   for (let i = list.length - 1; i >= 0; i--) {
     const enemy = list[i];
@@ -255,10 +259,11 @@ function updateMeteors(state, dt, level) {
     fx.meteorCd = evolved ? evo.every : spec.retry;
     return;
   }
-  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown'); // v0.21 피오 특기 연사
+  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
   const count = evolved ? 1 : byLevel(spec.count, level);
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
-  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage');
+  // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
+  const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
@@ -357,7 +362,7 @@ export function shatterFrozen(state) {
 
 function iceShards(state, x, y) {
   const spec = WEAPON_EVOLVE.iceField;
-  const damage = spec.shardDamage * gearMult(state, 'damage');
+  const damage = spec.shardDamage * gearMult(state, 'damage') * weaponPower(state, 'iceField');
   const life = spec.shardLife * gearMult(state, 'area'); // 범위 장비는 조각이 날아가는 거리
   // 조각 방향은 자리마다 조금씩 돌린다(난수를 쓰지 않아 다른 판 흐름을 바꾸지 않는다)
   const base = (((Math.round(x) * 7 + Math.round(y) * 13) % 60) * Math.PI) / 180;
@@ -375,13 +380,13 @@ export function zapField(state, ring, inside, dt) {
   const spec = DAOL_WEAPONS.zapField;
   ring.zapCd = (ring.zapCd ?? 0.3) - dt;
   if (ring.zapCd > 0) return;
-  ring.zapCd = byLevel(spec.interval, level) * gearMult(state, 'cooldown');
+  ring.zapCd = byLevel(spec.interval, level) * gearMult(state, 'cooldown') * weaponHaste(state); // v0.22 장판 주기도 머금은 동안 짧다
   // v0.21 달무리에 붙잡힌 적은 내리치기 전까지 건너뛴다(legend.haloHeld)
   const alive = inside.filter(enemy => !enemy.dead && !enemy.practice && !haloHeld(state, enemy));
   if (!alive.length) return;
   const strikes = byLevel(spec.strikes, level);
   const chain = byLevel(spec.chain, level);
-  const power = gearMult(state, 'damage');
+  const power = gearMult(state, 'damage') * weaponPower(state, 'zapField');
   const chainRange = spec.chainRange * gearMult(state, 'area');
   const exp = state.stats.exp;
   for (let s = 0; s < strikes; s++) {
@@ -420,8 +425,8 @@ export function thunderField(state, ring, inside, dt, bossInside = false) {
   const spec = WEAPON_EVOLVE.zapField;
   ring.thunderCd = (ring.thunderCd ?? 0.5) - dt;
   if (ring.thunderCd > 0) return 0;
-  ring.thunderCd = spec.every * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  ring.thunderCd = spec.every * gearMult(state, 'cooldown') * weaponHaste(state);
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'zapField');
   let hits = 0;
   let kills = 0;
   for (const enemy of inside) {

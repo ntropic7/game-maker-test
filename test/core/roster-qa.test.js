@@ -12,6 +12,7 @@ import { forceGoldWindow } from '../../src/core/lighthouse.js';
 import { drainEvents, chooseCard, runSummary, hudSnapshot, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, WEAPON_CARDS, CARDS, EXPERIMENT } from '../../src/core/config.js';
+import { INFUSION } from '../../src/core/config.js';
 import { ITEM_BY_ID } from '../../src/core/items.js';
 import { quietNight, placePlayer, addLine, untilCards, FROZEN, first, all } from './helpers12.js';
 import { tick, walkPath } from './helpers13.js';
@@ -20,6 +21,9 @@ const HP = 99999;
 const SOLID = Object.freeze({ ...FROZEN, hp: HP, maxHp: HP });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const lost = enemy => HP - enemy.hp;
+// v0.22 무기 피해는 늘 × INFUSION.baseScale(빛 머금기의 기본 낮춤, items.weaponPower). 무기 피해 기대값에 곱한다(망치·줄 주민 탄은 무기가 아니라 그대로)
+const B = INFUSION.baseScale;
+const nearAll = (got, want) => got.length === want.length && got.every((v, i) => near(v, want[i]));
 const ALL_WEAPONS = WEAPON_CARDS.map(card => card.id);
 const OWN = { pio: ['firefly', 'orbit'], daol: ['iceField', 'zapField'], dodam: ['turret', 'mine', 'totem'] };
 
@@ -144,7 +148,7 @@ test('반딧불 단계: 1단계 1.4초마다 2마리·피해 12 · 2단계 1.2�
     const born = [...shots.values()];
     assert.ok(born.length >= spec.count[L] * 2);
     for (const b of born) {
-      assert.equal(b.damage, spec.damage[L]);
+      assert.ok(near(b.damage, spec.damage[L] * B), `${level}단계 한 발 ${b.damage}`);
       assert.equal(b.pierce, spec.pierce[L]);
       assert.equal(b.homing, true);
       assert.ok(near(b.speed, spec.speed, 1e-6));
@@ -185,7 +189,7 @@ test('회전 등불: 등불 자리의 적이 14 피해(orbitHit) · 같은 적�
   const moth = spawnEnemy(state, 'moth', nextSpot(0).x, nextSpot(0).y, { ...SOLID });
   let events = tick(state, STEP);
   assert.equal(all(events, 'orbitHit').length, 1, '등불 0이 닿았다');
-  assert.equal(lost(moth), spec.damage[0]);
+  assert.ok(near(lost(moth), spec.damage[0] * B), `등불 피해 ${lost(moth)}`);
   assert.equal(state.orbiters.length, spec.count[0]);
   for (const o of state.orbiters) assert.ok(near(Math.hypot(o.x - state.player.x, o.y - (state.player.y - 14)), spec.radius[0], 1e-6));
   const hitAt = moth.orbitHitAt;
@@ -193,23 +197,23 @@ test('회전 등불: 등불 자리의 적이 14 피해(orbitHit) · 같은 적�
   Object.assign(moth, nextSpot(1), { kvx: 0, kvy: 0 });
   events = tick(state, STEP);
   assert.equal(all(events, 'orbitHit').length, 0, '같은 적은 0.4초 안에 다시 맞지 않는다');
-  assert.equal(lost(moth), spec.damage[0]);
+  assert.ok(near(lost(moth), spec.damage[0] * B));
   // 다른 적은 따로 맞는다
   const other = spawnEnemy(state, 'moth', nextSpot(1).x, nextSpot(1).y, { ...SOLID });
   park(moth);
   events = tick(state, STEP);
-  assert.equal(lost(other), spec.damage[0], '다른 적은 쿨다운과 상관없이 맞는다');
+  assert.ok(near(lost(other), spec.damage[0] * B), '다른 적은 쿨다운과 상관없이 맞는다');
   park(other);
   // 0.4초 직전에는 아직, 0.4초가 지나면 다시 맞는다
   tick(state, spec.perEnemyCd - (state.t - hitAt) - 3 * STEP, { x: 0, y: 0 }, { onTick: () => { park(moth); park(other); return false; } });
   Object.assign(moth, nextSpot(0), { kvx: 0, kvy: 0 });
   tick(state, STEP);
-  assert.equal(lost(moth), spec.damage[0], `0.4초 전(${(state.t - hitAt).toFixed(3)}초)에는 아직`);
+  assert.ok(near(lost(moth), spec.damage[0] * B), `0.4초 전(${(state.t - hitAt).toFixed(3)}초)에는 아직`);
   tick(state, 4 * STEP, { x: 0, y: 0 }, { onTick: () => { park(moth); return false; } });
   Object.assign(moth, nextSpot(0), { kvx: 0, kvy: 0 });
   events = tick(state, STEP);
   assert.ok(state.t - hitAt >= spec.perEnemyCd);
-  assert.equal(lost(moth), spec.damage[0] * 2, '0.4초가 지나면 다시 맞는다');
+  assert.ok(near(lost(moth), spec.damage[0] * B * 2), '0.4초가 지나면 다시 맞는다');
   assert.equal(state.stats.byCause.orbit || 0, 0, '죽지 않았으니 처치 0');
 });
 
@@ -230,7 +234,7 @@ test('회전 등불: 보스도 맞는다(탄과 같이 껍질 ×0.4, 0.4초에 �
   const hits = all(events, 'bossHit').filter(e => e.cause === 'shot');
   assert.ok(hits.length >= 2, `보스 명중 ${hits.length}번`);
   for (let i = 1; i < hits.length; i++) assert.ok(hits[i].t - hits[i - 1].t >= spec.perEnemyCd - 1e-9, '보스도 0.4초에 한 번');
-  assert.ok(near(before - boss.hp, hits.length * spec.damage[1] * 0.4, 1e-6), `껍질 ×0.4: ${before - boss.hp}`);
+  assert.ok(near(before - boss.hp, hits.length * spec.damage[1] * B * 0.4, 1e-6), `껍질 ×0.4: ${before - boss.hp}`);
   // 3단계 모양과 처치 원인
   const s3 = quiet('pio');
   s3.cards.owned.orbit = 3;
@@ -240,7 +244,7 @@ test('회전 등불: 보스도 맞는다(탄과 같이 껍질 ×0.4, 0.4초에 �
   assert.equal(s3.orbiters.length, spec.count[2]);
   assert.ok(near(Math.hypot(s3.orbiters[0].x - 500, s3.orbiters[0].y - 986), spec.radius[2], 1e-6));
   const a = s3.weaponFx.orbitAngle + spec.spin * STEP;
-  const weak = spawnEnemy(s3, 'moth', 500 + Math.cos(a) * spec.radius[2], 986 + Math.sin(a) * spec.radius[2], { ...FROZEN, hp: spec.damage[2], maxHp: spec.damage[2] });
+  const weak = spawnEnemy(s3, 'moth', 500 + Math.cos(a) * spec.radius[2], 986 + Math.sin(a) * spec.radius[2], { ...FROZEN, hp: spec.damage[2] * B, maxHp: spec.damage[2] * B });
   tick(s3, STEP);
   assert.ok(weak.dead, '3단계 18 피해로 체력 18 나방이 쓰러진다');
   assert.equal(s3.stats.byCause.orbit, 1);
@@ -344,18 +348,18 @@ test('번개 장판: 장판 안 적 하나에 22, 80 안 가장 가까운 적으
   let r = strike(1, 79);
   assert.equal(r.zaps.length, spec.strikes[0]);
   assert.equal(r.zaps[0].points.length, 1 + spec.chain[0], '1단계: 첫 적 + 2번 튐');
-  assert.deepEqual(r.losses, [spec.damage, spec.chainDamage, spec.chainDamage, 0]);
+  assert.ok(nearAll(r.losses, [spec.damage * B, spec.chainDamage * B, spec.chainDamage * B, 0]), `1단계 ${r.losses}`);
   assert.deepEqual(r.zaps[0].points[0], { x: 300, y: 300 }, '첫 점은 번개를 맞은 장판 안 적');
   assert.ok(near(r.ring.zapCd, spec.interval[0]));
   r = strike(2, 79);
   assert.equal(r.zaps[0].points.length, 1 + spec.chain[1], '2단계: 3번 튐(79 거리까지)');
-  assert.deepEqual(r.losses, [spec.damage, spec.chainDamage, spec.chainDamage, spec.chainDamage]);
+  assert.ok(nearAll(r.losses, [spec.damage * B, spec.chainDamage * B, spec.chainDamage * B, spec.chainDamage * B]), `2단계 ${r.losses}`);
   r = strike(2, 81);
   assert.equal(r.zaps[0].points.length, 3, '80 밖(81)은 튀지 않는다');
   assert.equal(r.losses[3], 0);
   r = strike(3, 79);
   assert.equal(r.zaps.length, spec.strikes[2], '3단계: 두 줄기');
-  assert.deepEqual(r.losses, [spec.damage * 2, spec.chainDamage * 2, spec.chainDamage * 2, spec.chainDamage * 2]);
+  assert.ok(nearAll(r.losses, [spec.damage * 2 * B, spec.chainDamage * 2 * B, spec.chainDamage * 2 * B, spec.chainDamage * 2 * B]), `3단계 ${r.losses}`);
   assert.equal(r.state.stats.exp.zaps, 2);
   r = strike(2, 79, true);
   assert.ok(r.d.dead, '튄 번개(15)로 체력 10 적이 쓰러진다');
@@ -619,7 +623,7 @@ test('포탑 조준·연사: 230 안 가장 가까운 적을 겨눠 1단계 0.45
     const born = [...shots.values()];
     assert.equal(born.length, volleys.length * spec.shots[L], `${level}단계 한 번에 ${spec.shots[L]}발`);
     for (const b of born) {
-      assert.equal(b.damage, spec.damage);
+      assert.ok(near(b.damage, spec.damage * B), `포탑 탄 ${b.damage}`);
       assert.ok(near(b.speed, spec.shotSpeed, 1e-6));
     }
     assert.ok(lost(nearer) > 0 && farther.hp === HP && outside.hp === HP);
@@ -664,8 +668,8 @@ test('불씨 지뢰: 0.5초 뒤 무장(그 전엔 밟아도 안 터짐) · 적�
     assert.ok(boom.t >= mine.armAt - 1e-9 && boom.t <= mine.armAt + 2 * STEP, `무장 전에는 안 터진다(${(boom.t - placedAt).toFixed(3)}초)`);
     assert.equal(boom.r, spec.radius[L]);
     assert.equal(boom.fire, false);
-    assert.equal(lost(trigger), spec.damage);
-    assert.equal(lost(inner), spec.damage, '반경 안(가장자리)도 맞는다');
+    assert.ok(near(lost(trigger), spec.damage * B), `지뢰 피해 ${lost(trigger)}`);
+    assert.ok(near(lost(inner), spec.damage * B), '반경 안(가장자리)도 맞는다');
     assert.equal(outer.hp, HP, '반경 밖은 그대로');
     assert.ok(near(Math.hypot(trigger.kvx, trigger.kvy), spec.knock, 1e-6), '살아남은 적은 밀려난다');
     assert.equal(state.builds.mines.length, 0, '터진 지뢰는 사라진다');
@@ -687,7 +691,7 @@ test('불씨 지뢰: 0.5초 뒤 무장(그 전엔 밟아도 안 터짐) · 적�
   assert.ok(near(s3.builds.fires[0].until - boom3.t, spec.fireTime, 1e-9));
   const burner = spawnEnemy(s3, 'moth', m3.x, m3.y + 20, { ...SOLID });
   tick(s3, spec.fireTime + 0.3);
-  assert.ok(near(lost(burner), spec.fireDps * spec.fireTime, spec.fireDps * 3 * STEP), `불 피해 ${lost(burner).toFixed(2)}(기대 ${spec.fireDps * spec.fireTime})`);
+  assert.ok(near(lost(burner), spec.fireDps * B * spec.fireTime, spec.fireDps * 3 * STEP), `불 피해 ${lost(burner).toFixed(2)}(기대 ${spec.fireDps * B * spec.fireTime})`);
   assert.equal(s3.builds.fires.length, 0, '2초 뒤 불은 꺼진다');
   const weakFire = setup(3);
   spawnEnemy(weakFire.state, 'moth', weakFire.mine.x, weakFire.mine.y, { ...SOLID });
@@ -725,8 +729,8 @@ test('화염 토템: 세운 뒤 0.4초에 첫 불 고리 → 1.1초마다 · 반
     assert.ok(near(pulses[0].t - placedAt, 0.4, 2 * STEP), `첫 고리 ${(pulses[0].t - placedAt).toFixed(3)}초 뒤`);
     assert.ok(near(pulses[1].t - pulses[0].t, spec.pulse, 2 * STEP));
     assert.equal(pulses[0].r, spec.radius[L]);
-    assert.equal(lost(inside), spec.damage * pulses.length);
-    assert.equal(lost(mid), level === 1 ? 0 : spec.damage * pulses.length, `${level}단계 92 거리`);
+    assert.ok(near(lost(inside), spec.damage * B * pulses.length), `토템 피해 ${lost(inside)}`);
+    assert.ok(near(lost(mid), level === 1 ? 0 : spec.damage * B * pulses.length), `${level}단계 92 거리`);
     assert.equal(outside.hp, HP);
     assert.equal(inside.emberUntil, undefined, '1·2단계는 느리게 하지 않는다');
     const expire = untilEvent(state, 'buildGone', spec.life);

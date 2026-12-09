@@ -14,6 +14,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
 import { gearMult, isEvolved, itemLevel, metaMult, metaAdd } from './items.js';
+import { weaponPower } from './items.js';
 import { settle } from './terrain.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 
@@ -147,7 +148,8 @@ function updateTangle(state, dt) {
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
-  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * dt : 0;
+  // v0.22 무기 배율(기본 낮춤·★·빛 머금기, items.weaponPower)은 틱마다 싣는다(머금은 동안만 세게 탄다)
+  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * dt : 0;
   for (let i = points.length - 1; i >= 0; i -= 2) {
     const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
@@ -414,9 +416,11 @@ function closeLoop(state, poly, area) {
   // 피해 = (50 + 8n) × 날선 빛실(단계마다 +50%) × 연속 배율(6초 안 연속 고리마다 +10%, 최대 +50%)
   const sharp = 1 + THREAD.sharpPerLevel * (state.cards?.owned?.threadSharp || 0);
   const chainMult = Math.min(THREAD.chainMultMax, 1 + THREAD.chainStep * (thread.chain - 1));
-  const damage = (THREAD.damageBase + THREAD.damagePerVillager * n) * sharp * chainMult * gearMult(state, 'damage');
+  const raw = (THREAD.damageBase + THREAD.damagePerVillager * n) * sharp * chainMult * gearMult(state, 'damage');
   // v0.19 별 감기(다올 빛실 진화): 지금 타는 장판 안에서 한 번 더 감으면(새 고리 중심이 장판 안) 별 폭발. 새 장판을 깔기 전에 본다.
   const weaver = state.experiment === 'weaver';
+  // v0.22 무기 배율: 고리 처치 원인 loop는 불 장판(blaze) 몫이라(config WEAPON_KILL_CAUSES) 불 장판 배율, 별 감기 쓸기(starWrap)는 빛실(silk) 배율
+  const damage = raw * weaponPower(state, 'blaze');
   const wrap = weaver && isEvolved(state, 'silk') && thread.loops.some(ring => ring.kind === 'ember' && pointInPolygon(center.x, center.y, ring.poly));
   // 달팽이 감기: 직전 고리 안에서 3.5초 안에 한 번 더 닫았나
   const spiral = wrap || (thread.spiral && state.t <= thread.spiralUntil && thread.lastPoly && pointInPolygon(center.x, center.y, thread.lastPoly));
@@ -447,7 +451,7 @@ function closeLoop(state, poly, area) {
     exp.spirals += 1;
     if (wrap) exp.starWraps = (exp.starWraps || 0) + 1;
     const base = state.rng.range(0, Math.PI * 2);
-    const sweepDamage = damage * THREAD.spiral.damageScale;
+    const sweepDamage = raw * weaponPower(state, weaver ? 'silk' : 'blaze') * THREAD.spiral.damageScale;
     // 처치 원인: 다올 별 감기는 starWrap(빛실 몫), 옛 달팽이 감기는 loop
     const cause = weaver ? 'starWrap' : 'loop';
     thread.sweeps.push({ x: center.x, y: center.y, base, at: state.t, sweep: 1, damage: sweepDamage, cause, wrap });
@@ -589,7 +593,8 @@ function updateThreadEffects(state, dt) {
       fieldGoesOut(state, ring); // v0.19 불바다
       continue;
     }
-    const dps = ring.dps ?? spec.dps;
+    // v0.22 장판 피해에도 불 장판(blaze) 무기 배율을 틱마다 싣는다(깔 때가 아니라 지금 머금었는지를 본다)
+    const dps = (ring.dps ?? spec.dps) * weaponPower(state, 'blaze');
     // 다올 장판은 보스도 태운다(껍질 무시, 초당 × 1.5)
     const bossIn = Boolean(ring.boss && boss && boss.state !== 'dead' && boss.state !== 'enter' && pointInPolygon(boss.x, boss.y, ring.poly));
     // 해오라기는 불 장판 위를 낮게 날며 날개가 그슬린다(따로 배율, Core-N: 다올 해오라기전이 다른 캐릭터의 2배였다)
@@ -728,6 +733,7 @@ function fieldGoesOut(state, ring) {
 function updateEmberPools(state, dt) {
   const thread = state.thread;
   const boss = state.boss;
+  const power = weaponPower(state, 'blaze'); // v0.22 불바다 웅덩이도 불 장판 몫
   for (let i = thread.pools.length - 1; i >= 0; i--) {
     const pool = thread.pools[i];
     if (state.t >= pool.until) {
@@ -739,9 +745,9 @@ function updateEmberPools(state, dt) {
       const reach = pool.r + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, pool.x, pool.y) > reach * reach) continue;
       enemy.emberUntil = state.t + 0.15;
-      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
+      if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * power * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
     }
-    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * WEAVER.fieldBossScale * dt, 'loop');
+    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * power * WEAVER.fieldBossScale * dt, 'loop');
   }
 }
 

@@ -190,19 +190,36 @@ const SOUND = {
   wispBoom: 'wispBoom',
   boarAim: 'boarAim',
   boarCharge: 'boarCharge',
+  // v0.22 「빛을 잇는 밤」(docs/design/afterlight-v022-signature.md §2·§3·§11·§12.2). 머금은 동안의 탄 소리는 아래 playCue가 shootLit으로 바꾼다.
+  // 막 넘어감은 actChange 그대로(이제 보스가 쓰러진 뒤에만 온다: 엔진이 징을 승리 소리 뒤로 민다). forge는 UI가 playCue로 보내는 가짜 사건.
+  infuse: 'infuse',
+  infuseEnd: 'infuseEnd',
+  shellClose: 'shellClose',
+  shellPing: 'shellPing',
+  shellCrack: 'shellCrack',
+  shellBreak: 'shellBreak',
+  bossInRange: 'bossInRange', // 껍데기 보스가 등대 폭발 반경 안으로 들어온 순간(Core-A, 1초에 한 번까지): "지금!" 두 음
+  cageOpen: 'cageOpen',
+  captiveBanked: 'captiveBanked',
+  bossEnrage: 'bossEnrage',
+  forge: 'forge',
 };
 
 // v0.21 왕거미(중간 보스 2): 왕밤송이와 같은 사건 이름에 kind 'queenSpider'가 붙는다(설계 §10.2). 패턴마다 소리를 바꾼다.
 // 왕밤송이 사건 → 왕거미 패턴: 돌진 예고선·구르기 → 실 당기기 예고·당김, 가시 고리 예고·발사 → 거미줄 부채(덩이 다섯), 가시 소용돌이 → 새끼 거미 소환.
-// core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다(midbossPull·midbossWeb·midbossSummon은 그럴 때를 위한 자리).
+// core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다. v0.22: 병합된 코어(queenSpider.js)는 부채 예고·부채를 midbossFanAim·midbossFan,
+// 실 당기기 예고·당김을 midbossPullAim·midbossPull, 소환을 midbossSummon으로 낸다(앞 셋은 v0.21 표에 없어 소리가 나지 않았다).
 const CUE_QUEEN_SOUND = {
   midbossWarning: 'queenWarning',
   midbossSpawn: 'queenSpawn',
   midbossCharge: 'queenPullCharge',
+  midbossPullAim: 'queenPullCharge',
   midbossRoll: 'queenPull',
   midbossPull: 'queenPull',
   midbossNovaCharge: 'queenFanCharge',
+  midbossFanAim: 'queenFanCharge',
   midbossNova: 'queenFan',
+  midbossFan: 'queenFan',
   midbossWeb: 'queenFan',
   midbossSpiralCharge: 'queenSummonCharge',
   midbossSpiral: 'queenSummon',
@@ -241,6 +258,11 @@ const HERON_SOUND = {
   bossDefeated: 'heronDefeated',
 };
 
+// v0.22 빛을 머금은 동안(state.infusion = { until, dur, gold }, 설계 §12.1)의 탄 소리는 조금 밝게: 이 사건들의 사격음을 shootLit으로 낸다.
+// until이 지났으면(코어가 아직 null로 비우지 않았어도) 머금지 않은 것으로 본다.
+const CUE_LIT_SHOTS = new Set(['shot', 'fireflies', 'turretShot']);
+const cueInfused = state => Boolean(state?.infusion) && !(Number.isFinite(state.infusion.until) && Number.isFinite(state.t) && state.t >= state.infusion.until);
+
 // 이 판의 밤 id. state가 없으면(테스트·결과 화면) 소리 엔진이 setNight로 기억한 밤.
 const cueNight = (audio, state) => state?.night?.id ?? audio.night?.() ?? null;
 // 이 판의 보스가 해오라기인가: 사건의 boss 필드 → 지금 보스 → 밤 정의 → 밤 id 순서로 본다.
@@ -265,6 +287,7 @@ export function playCue(audio, event, state = null) {
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
+  if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   // 새벽 끝 예고는 다음 장소를 따른다: 안개 나루면 뱃고동, 그 너머(언덕)면 먼 바람과 높은 종.
   if (type === 'dawnTeaser' && event.place && event.place !== '안개 나루') sound = 'hillTeaser';
   if (sound) audio.play(sound, event, state?.player?.x);
@@ -296,6 +319,8 @@ export function playCue(audio, event, state = null) {
   // v0.21 막: 막 층을 2.5초에 걸쳐 올린다(쉼표 중이면 쉼표가 끝날 때). 쉼표는 긴장도를 낮추고 새 막 층을 미뤘다가 함께 올린다.
   if (type === 'actChange') audio.setAct?.(event.act);
   if (type === 'actBreak') audio.actBreak?.(event.dur, { act: event.act });
+  // v0.22 쉼표 끝은 판 시계가 정확하다(카드 창 등으로 늦어져도): 그 순간 새 막 층과 긴장도를 함께 올린다.
+  if (type === 'actBreakEnd') audio.actBreakEnd?.();
 }
 
 // v0.19 적응형 배경음: HUD 요약 → { level 0~4, midboss, boss, deep }. main.js가 밤 동안 매 프레임 audio.setIntensity(mood.level, mood)로 넘긴다.

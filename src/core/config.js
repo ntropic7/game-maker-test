@@ -3,6 +3,10 @@
 // v0.21: 새 이름 있는 주민(모루)의 글은 작가 파일 GROWTH_COPY에서 읽는다(growthCopy.js는 아무것도 import하지 않아 순환이 없다).
 import { GROWTH_COPY } from './growthCopy.js';
 
+// v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
+// 판을 올릴 때는 여기와 package.json을 함께 고친다.
+export const GAME_VERSION = '0.22.0';
+
 export const WORLD = Object.freeze({
   width: 1000,
   height: 1400,
@@ -989,6 +993,12 @@ export const WEAPON_KILL_CAUSES = Object.freeze({
   fireTower: Object.freeze(['fireTower']),
 });
 
+// v0.22 빛 머금기(docs/design/afterlight-v022-signature.md §2). 맡기기로 머금기를 켜는 쪽(state.infusion·사건·HUD)은 Core-A, 무기에 싣는 쪽은 Core-W.
+// 이 묶음은 Core-A가 만드는 INFUSION의 임시 사본이다(같은 이름·같은 값. 병합 때 PM이 하나로 합친다). 무기 쪽은 mult·cooldown·baseScale만 읽는다.
+// mult = 머금은 동안 무기 피해 배율 · cooldown = 머금은 동안 무기 대기 배율 · baseScale = 늘 곱하는 기본 무기 피해 배율(평균 화력은 비슷하게 두고
+// 힘의 출처를 "집에 데려온 사람"으로 옮긴다. 최종 값은 QA가 맞춘다). 나머지(minBank·perVillager·cap·gold…)는 머금기 길이(Core-A)
+export const INFUSION = Object.freeze({ minBank: 3, perVillager: 0.8, cap: 10, goldScale: 1.5, goldCap: 12, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.92 });
+
 // ── v0.21 전설 무기 3종(Core-W). docs/design/afterlight-v021-growth.md §4 ── 5단계, 진화 없음. 단계 배열은 [1, 2, 3, 4, 5]단계 값.
 // 목표 "확실히 센": 같은 시간 처치량이 그 캐릭터 기본 무기 5단계의 1.5~2배. 수치는 가정치(QA 봇 조정). 코드는 legend.js.
 // 카드에 덜, 상자에 더(§2.3) 나오는 무게 배율은 items.js 전설 항목의 cardWeight다.
@@ -1187,6 +1197,10 @@ export const META = Object.freeze({
   // 이름 있는 주민으로 나온다. 맡기면 대장간이 열린다(save.applyRun, 요약 moruRescued). recall초 뒤에도 못 데려왔으면 한 번 더 부른다.
   // 판 안 선물 담금질 = 주는 피해 ×temper(고른 뒤 그 판 끝까지)
   moru: Object.freeze({ recall: 10, temper: 1.1 }),
+  // v0.22 대장간 강화 ★(설계 v022 §6): 열린 무기(처음 무기·푼 봉인·푼 전설)를 ★1~max로 벼린다. costs[i] = ★(i+1)로 올리는 엽전,
+  // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
+  // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
+  forge: Object.freeze({ costs: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
 });
 
 // §2.3 무기 해방(대장간), 캐릭터마다. start = 처음부터 열린 무기(카드·상자에 나온다).
