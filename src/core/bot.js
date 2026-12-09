@@ -175,7 +175,9 @@ export function createBot(strategy = STRATEGIES.balanced) {
       }
       if (!goal) {
         // v0.22 머금기: 3명(INFUSION.minBank) 이상 모아 맡기는 쪽을 고른다(겁쟁이 bankAt 2도 3으로)
-        const wantBank = inLine >= Math.min(Math.max(strategy.bankAt, INFUSION.minBank), lineMax(state)) || (inLine > 0 && player.hearts <= 2);
+        // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked: 장수풍뎅이가 쓰러졌는데 목표 미달) 1명이라도 맡긴다(머금기보다 새벽이 먼저)
+        const bankAtNow = state.dawnBlocked ? 1 : Math.min(Math.max(strategy.bankAt, INFUSION.minBank), lineMax(state));
+        const wantBank = inLine >= bankAtNow || (inLine > 0 && player.hearts <= 2);
         if (wantBank) {
           const nearby = state.enemies.filter(enemy => dist2(enemy.x, enemy.y, player.x, player.y) < 200 * 200).length;
           let lureReady = !strategy.lure || nearby >= strategy.lure || player.hearts <= 2 || state.lighthouse.charge < 1;
@@ -899,7 +901,8 @@ function threadLoopBot(state, base, memory, strategy) {
   const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
   const n = state.line.length;
   const charged = LH.charge >= 1 && !LH.pending && !LH.absorbing.length;
-  const bankAt = Math.min(strategy.bankAt || 6, lineMax(state));
+  // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡긴다(도담 봇과 같은 습관)
+  const bankAt = state.dawnBlocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
   const bankNow = charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4));
   if (bankNow) {
     memory.orbit = null;
@@ -1353,7 +1356,10 @@ function builderBot(state, base, memory, strategy) {
   const boss = state.boss && state.boss.state !== 'dead' && state.boss.state !== 'enter' ? state.boss : null;
   const n = state.line.length;
   const charged = LH.charge >= 1 && !LH.pending && !LH.absorbing.length;
-  const bankAt = Math.min(strategy.bankAt || 6, lineMax(state));
+  // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡기고 닻 둘레 돌기를 하지 않는다.
+  // 보스를 빨리 잡는 도담은 장수풍뎅이가 목표 전에 쓰러지기도 해서, 줄 5명·남은 주민 11명인 채 닻만 돌다 판이 끝나지 않았다(QA 시드 31).
+  const blocked = Boolean(state.dawnBlocked);
+  const bankAt = blocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
   const loopR = strategy.loopR || 55;
   if (charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4))) {
     memory.hold = null;
@@ -1377,11 +1383,11 @@ function builderBot(state, base, memory, strategy) {
   const holdAt = strategy.holdAt ?? 7;
   const holdUntil = strategy.holdUntil ?? 3;
   const holdMax = strategy.holdMax ?? 10;
-  if (memory.hold && (pressure <= holdUntil || state.t - memory.hold.since > holdMax)) {
+  if (memory.hold && (blocked || pressure <= holdUntil || state.t - memory.hold.since > holdMax)) {
     memory.hold = null;
     memory.holdRestUntil = state.t + (strategy.holdRest ?? 3);
   }
-  if (!memory.hold && pressure >= holdAt && state.t >= (memory.holdRestUntil ?? 0)) {
+  if (!blocked && !memory.hold && pressure >= holdAt && state.t >= (memory.holdRestUntil ?? 0)) {
     // 닻: 등대 가까이(anchorLH 안)면 등대 둘레(원 밖 70), 아니면 피오 가까운 포탑들의 무게중심, 그것도 없으면 지금 자리
     const fromLH = unit(player.x - LH.x, player.y - LH.y);
     const nearLH = strategy.anchorLH && fromLH.d < strategy.anchorLH;

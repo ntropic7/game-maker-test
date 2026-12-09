@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { chooseCard, runSummary, hudSnapshot } from '../../src/core/sim.js';
-import { THREAD, HEAT, PLAYER, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAVER } from '../../src/core/config.js';
+import { THREAD, HEAT, PLAYER, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAVER, INFUSION } from '../../src/core/config.js';
 import { ITEM_BY_ID } from '../../src/core/items.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { startNight, stepNight, drainEvents } from '../../src/core/sim.js';
@@ -542,7 +542,9 @@ test('v0.17 다올 장판: 원을 닫으면 안쪽이 몇 초 동안 불타는 �
   assert.equal(state.thread.loops.length, 1);
   assert.equal(state.stats.exp.fields, 1);
   // 장판이 깔린 뒤 들어온 적도 탄다
-  const late = spawnEnemy(state, 'moth', 500, 500, { ...FROZEN, hp: 60, maxHp: 60 });
+  // v0.22 QA 2차: 무기 피해는 늘 × INFUSION.baseScale(0.76)이라 장판 2.5초 피해가 약 51 → 2.3초 몫 체력으로 둔다(옛 60)
+  const lateHp = Math.floor(WEAVER.fieldDps * INFUSION.baseScale * 2.3);
+  const late = spawnEnemy(state, 'moth', 500, 500, { ...FROZEN, hp: lateHp, maxHp: lateHp });
   tick(state, 2.5, { x: 0, y: 0 });
   assert.ok(late.dead, '장판 위 나방이 탄다');
   assert.ok(state.stats.exp.fieldKills >= 1);

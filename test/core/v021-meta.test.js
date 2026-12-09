@@ -511,7 +511,8 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 봉�
   assert.equal(affordableCount(profile), cheap + 1 + 6, '풀 수 있는 얼음 장판 하나 + 벼릴 수 있는 처음 무기 여섯');
   const list = forgeWeapons(profile, 'daol');
   assert.deepEqual(list.map(item => [item.id, item.state]), [['silk', 'start'], ['blaze', 'start'], ['iceField', 'found'], ['zapField', 'unknown'], ['moonHalo', 'unknown']]);
-  assert.deepEqual(pick(list[2], ['cost', 'legend', 'canUnseal']), { cost: 100, legend: false, canUnseal: true });
+  // v0.22 PM: 다올 얼음 장판 해방 값은 100 → 60(config가 정한다)
+  assert.deepEqual(pick(list[2], ['cost', 'legend', 'canUnseal']), { cost: WEAPON_SEALS.daol.seals[0].cost, legend: false, canUnseal: true });
   assert.equal(list[4].legend, true);
   const opened = unsealWeapon(profile, 'daol', 'iceField').profile;
   assert.equal(forgeWeapons(opened, 'daol')[2].state, 'open');

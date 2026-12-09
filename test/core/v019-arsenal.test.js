@@ -216,7 +216,8 @@ test('별똥: 얻고 0.8초에 첫 예고(meteorWarn · state.meteors) → 0.5�
   const kill = quiet('pio');
   kill.cards.owned.meteor = 1;
   placePlayer(kill, 500, 1000);
-  spawnEnemy(kill, 'moth', 500, 850, weak(30));
+  // v0.22 QA 2차: 별똥 38 × baseScale 0.76 = 28.9 → 한 방에 쓰러질 체력으로 둔다(옛 30)
+  spawnEnemy(kill, 'moth', 500, 850, weak(Math.floor(spec.damage * B) - 1));
   untilEvent(kill, 'meteorFall', 2);
   assert.equal(kill.stats.byCause.meteor, 1);
 });

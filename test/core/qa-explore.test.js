@@ -194,9 +194,13 @@ test('D3 수정: 첫 판 무입력도 60초 안에 모든 안내 단계를 지�
 
 test('첫 판에서 맡기지 않아도 게임은 잠기지 않는다: 60초 뒤 주민 무리가 나타난다', () => {
   const state = startNight({ seed: 3, firstNight: true });
-  run(state, 30);
+  // v0.22 QA 2차: 기본 피해가 낮아져 나방이 피오 곁에서 쓰러지고, 가만히 서 있어도 빛 방울을 주워 26초에 레벨 2 카드 창이 열린다.
+  // 카드 창은 판 시계를 멈추므로(아무도 고르지 않으면 60초가 오지 않는다) 첫 카드를 골라 넘긴다. 이 검사는 '맡기지 않아도 무리가 나온다'만 본다.
+  const pickFirst = s => { if (s.phase === 'cards') chooseCard(s, s.cards.offer[0].id); };
+  run(state, 30, s => { pickFirst(s); return { x: 0, y: 0 }; });
   state.player.hearts = 5;
-  run(state, 31, s => { s.player.hearts = 5; return { x: 0, y: 0 }; });
+  run(state, 31, s => { pickFirst(s); s.player.hearts = 5; return { x: 0, y: 0 }; });
+  assert.ok(state.t > 60, `판 시계 ${state.t.toFixed(1)}`);
   assert.ok(state.lost.filter(v => v.cluster && v.cluster !== 'caged').length >= 2, '무리 생성');
 });
 

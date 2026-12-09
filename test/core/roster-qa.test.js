@@ -683,10 +683,12 @@ test('불씨 지뢰: 0.5초 뒤 무장(그 전엔 밟아도 안 터짐) · 적�
   assert.ok(untilEvent(early.state, 'mineBoom', 0.3));
   // 3단계: 터진 자리에 불 2초, 반경 40 안 초당 20 · 지뢰 처치는 mine, 불 처치는 fire
   const { state: s3, mine: m3 } = setup(3);
-  const bait = spawnEnemy(s3, 'moth', m3.x + 5, m3.y, { ...FROZEN, hp: 30, maxHp: 30 });
+  // v0.22 QA 2차: 지뢰 피해 36 × baseScale 0.76 = 27 → 한 방에 쓰러질 체력으로 둔다(옛 30)
+  const baitHp = Math.floor(spec.damage * B) - 1;
+  const bait = spawnEnemy(s3, 'moth', m3.x + 5, m3.y, { ...FROZEN, hp: baitHp, maxHp: baitHp });
   const boom3 = untilEvent(s3, 'mineBoom', 2);
   assert.equal(boom3.fire, true);
-  assert.ok(bait.dead && s3.stats.byCause.mine === 1, '지뢰 45로 체력 30 적이 쓰러진다(mine)');
+  assert.ok(bait.dead && s3.stats.byCause.mine === 1, `지뢰 한 방(${spec.damage} × ${B})으로 체력 ${baitHp} 적이 쓰러진다(mine)`);
   assert.equal(s3.builds.fires.length, 1);
   assert.ok(near(s3.builds.fires[0].until - boom3.t, spec.fireTime, 1e-9));
   const burner = spawnEnemy(s3, 'moth', m3.x, m3.y + 20, { ...SOLID });

@@ -11,6 +11,8 @@ const opt = name => (process.argv.includes(`--${name}`) ? process.argv[process.a
 const jsonOut = opt('json');
 const NIGHT_ARG = opt('night') || 'both';
 const THROTTLES = (opt('throttle') || '1,4').split(',').map(Number);
+// v0.22 QA 2차: --infuse면 체크포인트마다 재기 직전에 빛 머금기를 켠다(금빛 탄·고리·설치물 불꽃이 그려지는 최악 경우, 설계 §13 성능)
+const INFUSE = process.argv.includes('--infuse');
 const SAMPLE_SECONDS = 4;
 // 밤마다 판을 여는 방법과 체크포인트. 나루는 계획을 다 적어 start()로 연다(타이틀 버튼은 F16 때문에 과수원으로 간다).
 const NIGHT_SETUP = {
@@ -111,7 +113,10 @@ async function session(throttle, night = 'orchard') {
       for (let i = 0; i < 2000 && a.scene === 'night' && a.state.t < target; i++) a.fastForward(0.25);
       return a.scene;
     }, t);
+    // 머금기를 켠 채로 잴 때: 판 시계 기준 60초 동안 켜 둔다(재는 4초를 넉넉히 덮는다)
+    const infuse = () => (INFUSE ? page.evaluate(() => { const a = window.__afterlight; if (a.state) a.state.infusion = { until: a.state.t + 60, dur: 24, gold: false }; }) : null);
     await page.waitForTimeout(800);
+    await infuse();
     results.push(await measure(page, 'early (t≈5s)'));
     for (const [t, label] of setup.checkpoints) {
       // 브라우저 판 시드는 시각 기반이라 봇이 먼저 쓰러질 수 있다. 그러면 새 판으로 같은 시각까지 다시 넘긴다(최대 4번).
@@ -122,6 +127,7 @@ async function session(throttle, night = 'orchard') {
       }
       if (scene !== 'night') { results.push({ label, skipped: 'run ended before checkpoint' }); continue; }
       await page.waitForTimeout(300);
+      await infuse();
       results.push(await measure(page, label));
     }
     return { throttle, night, results, errors: env.errors };

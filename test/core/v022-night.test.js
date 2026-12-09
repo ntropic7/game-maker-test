@@ -96,7 +96,8 @@ function shellBoss(state, kind = 'kingBurr') {
 // ── 계약 ──
 
 test('v0.22 수치 계약: INFUSION 이름·값, 껍데기·우리, 막 보스·성남, 작은 포획자, 명목 시각(왕거미 2막 + 3:00 · 장수풍뎅이 3막 + 1:40)', () => {
-  assert.deepEqual({ ...INFUSION }, { minBank: 3, perVillager: 0.8, cap: 10, goldScale: 1.5, goldCap: 12, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.92 });
+  // v0.22 QA 2차: 1명당 0.8 → 2.2초 · 최대 10 → 24초(금빛 12 → 30) · 기본 피해 0.92 → 0.76(머금은 시간 16~21% → 약 45%, 평균 화력은 맞춤)
+  assert.deepEqual({ ...INFUSION }, { minBank: 3, perVillager: 2.2, cap: 24, goldScale: 1.5, goldCap: 30, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.76 });
   assert.deepEqual([...SHELL.at], [0.75, 0.5, 0.25]);
   assert.deepEqual([...SHELL.captorAt], [0.5]);
   assert.deepEqual([SHELL.closed, SHELL.cracked, SHELL.crackAfter, SHELL.breakDamage, SHELL.stagger, SHELL.pingGap], [0.2, 0.6, 30, 0.12, 2.5, 0.15]);
@@ -606,7 +607,7 @@ test('작은 포획자(1:30 큰 나방): 장면표 우두머리 첫 번째, 우�
 
 // ── 빛 머금기 ──
 
-test('빛 머금기: 충전된 맡기기 3명 이상 · 1명당 0.8초 · 붙잡혔던 사람 +0.5초 · 최대 10초 · 머금는 동안 다시 맡기면 더한다 · 끝나면 infuseEnd', () => {
+test('빛 머금기: 충전된 맡기기 3명 이상 · 1명당 perVillager초(QA 2차 2.2) · 붙잡혔던 사람 +0.5초 · 최대 cap초(24) · 머금는 동안 다시 맡기면 더한다 · 끝나면 infuseEnd', () => {
   const state = calmNight();
   placePlayer(state, LH.x, LH.y + 420);
   state.lighthouse.charge = 1;
@@ -626,21 +627,22 @@ test('빛 머금기: 충전된 맡기기 3명 이상 · 1명당 0.8초 · 붙잡
   events = bankAndResolve(state);
   const infuse = events.find(e => e.type === 'infuse');
   assert.ok(infuse, '머금기');
-  assert.deepEqual({ dur: infuse.dur, n: infuse.n, gold: infuse.gold, captives: infuse.captives }, { dur: 4.2, n: 4, gold: false, captives: 2 });
+  const want = Math.round((4 * INFUSION.perVillager + 2 * INFUSION.captiveBonus) * 100) / 100; // 4명 × 2.2 + 붙잡혔던 2명 × 0.5 = 9.8
+  assert.deepEqual({ dur: infuse.dur, n: infuse.n, gold: infuse.gold, captives: infuse.captives }, { dur: want, n: 4, gold: false, captives: 2 });
   const banked = events.find(e => e.type === 'captiveBanked');
   assert.deepEqual({ n: banked.n, named: banked.named }, { n: 2, named: [] });
   assert.equal(infusionOn(state), true);
   const hud = hudSnapshot(state).infusion;
-  assert.ok(hud && Math.abs(hud.dur - 4.2) < 1e-9 && hud.left > 4 && hud.gold === false);
-  // 1초 뒤 다시 3명 → 남은 3.2 + 2.4
+  assert.ok(hud && Math.abs(hud.dur - want) < 1e-9 && hud.left > 4 && hud.gold === false);
+  // 1초 뒤 다시 3명 → 남은 시간 + 3 × perVillager
   run(state, 1);
   const left = state.infusion.until - state.t;
   startInfusion(state, { n: 3 });
   assert.ok(Math.abs(state.infusion.until - state.t - (left + 3 * INFUSION.perVillager)) < 1e-9, '남은 시간에 더한다');
   startInfusion(state, { n: 20 });
-  assert.ok(Math.abs(state.infusion.until - state.t - INFUSION.cap) < 1e-9, '최대 10초');
+  assert.ok(Math.abs(state.infusion.until - state.t - INFUSION.cap) < 1e-9, `최대 ${INFUSION.cap}초`);
   startInfusion(state, { n: 20, gold: true });
-  assert.ok(Math.abs(state.infusion.until - state.t - INFUSION.goldCap) < 1e-9, '금빛이면 최대 12초');
+  assert.ok(Math.abs(state.infusion.until - state.t - INFUSION.goldCap) < 1e-9, `금빛이면 최대 ${INFUSION.goldCap}초`);
   events = run(state, INFUSION.goldCap + 0.1);
   assert.ok(events.some(e => e.type === 'infuseEnd'));
   assert.equal(infusionOn(state), false);
@@ -650,7 +652,7 @@ test('빛 머금기: 충전된 맡기기 3명 이상 · 1명당 0.8초 · 붙잡
   assert.ok(Math.abs(sum.time - (1 + INFUSION.goldCap)) < 0.2, `머금은 초 ${sum.time}`);
 });
 
-test('빛 머금기: 금빛 귀환이면 ×1.5(최대 12초) · 머금는 동안 처치를 센다(그 맡기기의 폭발 처치는 빼고)', () => {
+test('빛 머금기: 금빛 귀환이면 ×1.5(최대 goldCap초) · 머금는 동안 처치를 센다(그 맡기기의 폭발 처치는 빼고)', () => {
   const state = calmNight();
   startInfusion(state, { n: 3, gold: true });
   assert.ok(Math.abs(state.infusion.dur - 3 * INFUSION.perVillager * INFUSION.goldScale) < 1e-9);
@@ -659,7 +661,7 @@ test('빛 머금기: 금빛 귀환이면 ×1.5(최대 12초) · 머금는 동안
   state.stats.kills += 4; // 머금은 동안 처치 넷
   run(state, STEP);
   assert.equal(runSummary(state).infusion.kills, 4);
-  run(state, 5);
+  run(state, state.infusion.until - state.t + 0.1); // QA 2차: 머금기가 길어져(3명 금빛 9.9초) 끝날 때까지 돈다
   state.stats.kills += 3; // 끝난 뒤 처치는 세지 않는다
   run(state, STEP);
   assert.equal(runSummary(state).infusion.kills, 4);

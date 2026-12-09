@@ -39,12 +39,13 @@ test('깊은 밤 옵션: createRun difficulty → state.difficulty · 첫 판은
 const DEEP_KEYS = ['enemyHp', 'mothHp', 'enemySpeed', 'mothRate', 'bossHp'];
 
 // v0.21(Core-R): 10분 판이라 구조 목표가 90으로 늘어 깊은 밤 더하기도 +10 → +15(설계 §3.4)
-test('깊은 밤 배율 표(v0.21 QA): 체력 ×2.2 · 나방 체력 ×2.2 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 빛갉이 +0 · 다올은 체력 ×2.8(QA 3차)', () => {
+test('깊은 밤 배율 표(v0.22 QA 2차): 체력 ×2.0 · 나방 체력 ×2.0 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 빛갉이 +0 · 다올은 체력 ×2.2', () => {
   const { byChar, ...base } = DEEP;
-  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 2.2, mothHp: 2.2, enemySpeed: 1.12, mothRate: 1.5, gnawerExtra: 1, bossHp: 2.0, goalAdd: 15 });
+  // v0.22 QA 2차: 체력 곡선 ×1.25가 깊은 밤에도 곱해져 2.2 → 2.0, 다올 2.8 → 2.2
+  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 2.0, mothHp: 2.0, enemySpeed: 1.12, mothRate: 1.5, gnawerExtra: 1, bossHp: 2.0, goalAdd: 15 });
   // v0.20 PM: 도담은 깊은 밤에도 빛갉이를 더 보내지 않는다(나루 깊은 밤 도담 33% → 목표 안)
   // v0.21 QA 3차: 3차 도담은 면제 그대로 끝+깊은 밤 100%라 나방 체력·속도 면제를 없앴다. 다올은 2.2에서 90%라 체력 ×2.8
-  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { gnawerExtra: 0 }, daol: { enemyHp: 2.8, mothHp: 2.8 } });
+  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { gnawerExtra: 0 }, daol: { enemyHp: 2.2, mothHp: 2.2 } });
   assert.equal(RANK.deepBonus, 1.1);
   for (const experiment of [null, 'weaver', 'builder']) {
     const normal = night({ experiment });

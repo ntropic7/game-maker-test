@@ -18,7 +18,7 @@ const PSEUDO_TELEGRAPH = { burrCharge: 'spine', midbossNovaCharge: 'spine', midb
 const CONTACT = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr', 'spider', 'spiderling', 'boar', 'queenSpider']); // D2 판정: 다가오는 몸통 접촉은 예고 문법 대상이 아니다
 
 // 한 판을 돌리며 불변식을 모은다. 위반은 문자열로 돌려준다(한 번에 모두 보이게).
-export function audit(strategy, seed, options = {}, hook = null) {
+export function audit(strategy, seed, options = {}, hook = null, maxSeconds = 900) {
   const known = new Set();
   const telegraphs = [];
   const problems = [];
@@ -54,7 +54,7 @@ export function audit(strategy, seed, options = {}, hook = null) {
       const p = s.lighthouse.preview;
       if (![p.n, p.R, p.K].every(Number.isFinite)) problems.push(`예고 NaN t=${s.t.toFixed(1)}`);
     }
-  }, 900);
+  }, maxSeconds);
   // 주민 영구 소실: 본 적 있는 주민은 줄·줄 밖·등대(맡김)·집(손주) 중 하나에 있다
   // v0.19(Core-C): 도둑 부엉이가 채 간 주민(stolen, stats.stolen으로 센다)과 판이 끝날 때 매달려 있던 주민(carried)은 뺀다
   const missing = [...known].filter(v => v.status !== 'absorbing' && v.status !== 'homing' && v.status !== 'stolen' && v.status !== 'carried' && !state.line.includes(v) && !state.lost.includes(v));
@@ -128,12 +128,13 @@ test('사건 중·뒤 보스 강제 등장(예고 중·진행 중·끝난 뒤)�
   const report = [];
   for (const event of ['market', 'grandkids']) {
     for (const at of [DURING_ANNOUNCE, DURING_ACTIVE, AFTER_END]) {
+      // v0.22 QA 2차: 장수풍뎅이 체력 ×2.8 → ×4.6(57,500)이라 4:55에 억지로 부른 보스를 유인 봇이 900초 안에 못 잡는다(905초에 끝남) → 1500초까지 본다
       const { problems, summary, state } = audit('lure', 909, { firstNight: false, event, slot80: 'dodam' }, s => {
         if (!s.boss && s.t >= at) {
           s.director.bossWarned = true;
           spawnBoss(s);
         }
-      });
+      }, 1500);
       report.push(...problems.map(p => `${event}@${at}: ${p}`));
       assert.equal(state.phase, 'ended', `${event}@${at} 끝남(${summary.result} ${summary.time}s)`);
       if (summary.time > EVENTS.endAt + 1) assert.equal(state.event.stage, 'done', `${event}@${at}: 사건이 끝까지 진행`);
