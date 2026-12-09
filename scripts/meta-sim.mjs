@@ -124,7 +124,8 @@ export const RULES = Object.freeze({
 // §3.6 · §2.1 · §3.3 · §3.4 목표. 비율은 0~1, 시각은 초.
 export const TARGETS = Object.freeze({
   dawn: Object.freeze({ first: [0, 0.15], 0: [0, 0.15], early: [0.35, 0.6], mid: [0.75, 0.9], end: [0.95, 1], 'end-deep': [0.6, 0.8] }),
-  fallMedian: Object.freeze({ first: [330, 450], 0: [330, 450] }),
+  // 설계 §3.6(3차): 성장 0 쓰러지는 시각은 QA 2차 실측(3막 초입 8:05~8:17)을 받아들였다 → 보스(9:00) 전 5:30~9:00으로 본다(옛 5:30~7:30)
+  fallMedian: Object.freeze({ first: [330, 540], 0: [330, 540] }),
   firstDawnRun: [2, 4], // PM 리서치 반영(2026-12-07): 3~5 → 2~4, 중앙 3
   firstDawnMedian: 3,
   shardsFirstRun: [120, 180],
@@ -411,7 +412,7 @@ export function playNight(core, api, spec) {
     : [];
   const bot = core.bot.createBot(core.bot.STRATEGIES[first ? 'balanced' : C.bot]);
   const m = {
-    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0 }, revives: 0, hud: null, nan: null,
+    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0, carry: [], fromDrop: [] }, revives: 0, hud: null, nan: null,
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)
     brk: { list: [], gifts: 0, picks: [], spawns: {} },
     // D6 부엉이 둥지: [주민, 봉인] 칸. 채기·격파로 떨굼·도망(옛 v0.20에서도 잰다)
@@ -420,6 +421,9 @@ export function playNight(core, api, spec) {
   };
   let breakUntil = null;
   let giftPending = false;
+  // QA 3차: 봉인 상자마다 떨어진 시각·처음 줄에 선 시각 → 맡길 때(새벽 자동 맡김 제외) 줄→맡김 · 떨굼→맡김 초(튀어 나가기 300의 효과)
+  const sealDropAt = new Map();
+  const sealJoinAt = new Map();
   const dt = [];
   const dt3 = [];
   let peak = 0;
@@ -478,10 +482,12 @@ export function playNight(core, api, spec) {
           break;
         }
         case 'actChange': m.actAt[e.act] = r1(e.t); break;
-        case 'sealDrop': m.seal.drop++; break;
-        case 'sealJoin': m.seal.join++; break;
+        case 'sealDrop': m.seal.drop++; if (!sealDropAt.has(e.id)) sealDropAt.set(e.id, e.t); break;
+        case 'sealJoin': m.seal.join++; if (!sealJoinAt.has(e.id)) sealJoinAt.set(e.id, e.t); break;
         case 'sealBanked':
           m.seal.banked.push(e.weapon);
+          if (!e.dawn && sealJoinAt.has(e.id)) m.seal.carry.push(r1(e.t - sealJoinAt.get(e.id)));
+          if (!e.dawn && sealDropAt.has(e.id)) m.seal.fromDrop.push(r1(e.t - sealDropAt.get(e.id)));
           // PM 결정: 새벽이 오면 땅·줄의 봉인을 모두 맡긴 것으로 친다 → 새벽 순간 이후 맡김은 따로 센다
           if (e.dawn || (state.stats.dawnAt != null && e.t >= state.stats.dawnAt - 1e-6)) m.seal.atDawn++;
           break;
@@ -895,6 +901,38 @@ function renderStages(results, md) {
     const named = {};
     for (const r of list) for (const id of r.named || []) named[id] = (named[id] || 0) + 1;
     md.push(`| ${label(key)} | ${fmt(breaks.length / list.length, 2)} · ${fmt(median(breaks.map(b => b.dur).filter(v => v != null)), 1)} | ${spawnN}${spawnN ? `(${Object.entries(spawns).map(([k, v]) => `${k} ${v}`).join(' · ')})` : ''} | ${fmt(mean(list.map(r => r.brk?.gifts || 0)), 2)} · ${topPicks} | ${fmt(mean(list.map(r => r.owl?.grabs || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.drops || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.escapes || 0)), 2)} | ${nest('drop', 0)}·${nest('drop', 1)} | ${ratio(nest('rescue', 0), nest('drop', 0))} · ${ratio(nest('rescue', 1), nest('drop', 1))} | ${nest('gone', 0)}·${nest('gone', 1)} | ${fmt(sealDrop / list.length, 2)} · ${fmt(mean(list.map(r => r.seal?.join || 0)), 2)} · ${ratio(sealBanked, sealDrop)}(${atDawn}) · ${ratio(sum(list, r => r.seal?.lost), sealDrop)} | ${Object.entries(named).map(([k, v]) => `${k} ${v}/${list.length}`).join(' · ') || '-'} | ${ratio(list.filter(burrAliveAtBreak).length, list.filter(r => (r.mids || []).some(mb => mb.kind === 'kingBurr')).length)} | ${STAGES[key.split('|')[0]]?.seals === 0 ? ratio(list.filter(r => (r.named || []).includes('moru')).length, list.filter(r => r.time >= 170).length) : '-(대장간 열림)'} |`);
+  }
+  md.push('');  // QA 3차 §5.1 봉인 도둑: 목표(좋은 봇) 한 번이라도 채 간 판 20~40% · 끝내 잃은 판 ≤ 10%(분모 = 모든 판, Core-M 측정과 같다)
+  md.push('### 1-5. 봉인 도둑 부엉이(§5.1)');
+  md.push('');
+  md.push('목표(좋은 봇): 한 번이라도 채 간 판 20~40% · 끝내 잃은 판 ≤ 10%(분모 = 모든 판). 줄→맡김 = 상자가 처음 줄에 선 때부터 맡길 때까지(새벽 자동 맡김 제외), 떨굼→맡김 = 상자가 떨어진 때부터(튀어 나가기 거리 포함).');
+  md.push('');
+  md.push('| 단계 · 캐릭터 · 판 | 상자가 줄에 선 판 | 도둑을 부른 판 | 한 번이라도 채 간 판 · 판정 | 끝내 잃은 판 · 판정 | 채기/판 · 쏘아 떨굼/판 | 줄→맡김 중앙(p25–p75, 맡김 수) | 떨굼→맡김 중앙 |');
+  md.push('|---|---|---|---|---|---|---|---|');
+  for (const key of keys) {
+    const list = groups.get(key);
+    const n = list.length;
+    const joined = list.filter(r => (r.seal?.join || 0) > 0).length;
+    const called = list.filter(r => (r.owl?.thieves || 0) > 0).length;
+    const grabbed = list.filter(r => (r.owl?.sealGrabs || 0) > 0).length;
+    const lost = list.filter(r => (r.seal?.lost || 0) > 0).length;
+    const carry = list.flatMap(r => r.seal?.carry || []);
+    const fromDrop = list.flatMap(r => r.seal?.fromDrop || []);
+    // 판정은 상자가 거의 늘 나오는 단계(튜토리얼·성장 0·초반)만. 중반 뒤로는 봉인을 다 찾아 상자가 드물다(참고)
+    const judged = ['first', '0', 'early'].includes(key.split('|')[0]);
+    const judge = (k, lo, hi) => (judged ? (inRange(k / n, [lo, hi]) ? 'PASS' : 'FAIL') : '참고');
+    md.push(`| ${label(key)} | ${pct(joined, n)} | ${pct(called, n)} | ${pct(grabbed, n)}(${grabbed}/${n}) · ${judge(grabbed, 0.2, 0.4)} | ${pct(lost, n)}(${lost}/${n}) · ${judge(lost, 0, 0.1)} | ${fmt(mean(list.map(r => r.owl?.sealGrabs || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.sealDrops || 0)), 2)} | ${carry.length ? `${fmt(median(carry), 1)}초(${fmt(quantile(carry, 0.25), 1)}–${fmt(quantile(carry, 0.75), 1)}, ${carry.length})` : '-'} | ${fromDrop.length ? `${fmt(median(fromDrop), 1)}초` : '-'} |`);
+  }
+  {
+    // Core-M 측정과 같은 묶음: 성장 0 + 초반(세 캐릭터)
+    const list = keys.filter(k => ['0', 'early'].includes(k.split('|')[0])).flatMap(k => groups.get(k));
+    if (list.length) {
+      const n = list.length;
+      const grabbed = list.filter(r => (r.owl?.sealGrabs || 0) > 0).length;
+      const lost = list.filter(r => (r.seal?.lost || 0) > 0).length;
+      const carry = list.flatMap(r => r.seal?.carry || []);
+      md.push(`| **성장 0 + 초반 합** | ${pct(list.filter(r => (r.seal?.join || 0) > 0).length, n)} | ${pct(list.filter(r => (r.owl?.thieves || 0) > 0).length, n)} | ${pct(grabbed, n)}(${grabbed}/${n}) · ${inRange(grabbed / n, [0.2, 0.4]) ? 'PASS' : 'FAIL'} | ${pct(lost, n)}(${lost}/${n}) · ${inRange(lost / n, [0, 0.1]) ? 'PASS' : 'FAIL'} | ${fmt(mean(list.map(r => r.owl?.sealGrabs || 0)), 2)} · ${fmt(mean(list.map(r => r.owl?.sealDrops || 0)), 2)} | ${carry.length ? `${fmt(median(carry), 1)}초(${fmt(quantile(carry, 0.25), 1)}–${fmt(quantile(carry, 0.75), 1)}, ${carry.length})` : '-'} | - |`);
+    }
   }
   md.push('');
 }

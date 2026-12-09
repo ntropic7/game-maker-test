@@ -1,5 +1,6 @@
-// claude.ai 아티팩트 배포본을 만든다: 문서 뼈대 없는 페이지 조각 + 폰트를 data URI로 넣은 CSS + 번들 + 음악.
-// claude.ai는 페이지에 문서 뼈대와 body{font:14px system-ui} 리셋을 씌우므로 body가 게임 글꼴을 물려받게 보정한다.
+// claude.ai 아티팩트 배포본을 만든다: 완전한 HTML 문서 + 폰트를 data URI로 넣은 CSS + 번들 + 음악.
+// 2026-12-09부터 아티팩트 서버(publish_files)는 <!DOCTYPE html>로 시작하는 완전한 문서만 받는다(옛 방식은 뼈대 없는 조각을 claude.ai가 감쌌다).
+// 글꼴은 Google Fonts 말고는 data URI만 허용돼 CSS 안에 넣는다. 서버에 보낼 목록은 manifest.json({as, path} 배열)에 쓴다.
 // 사용법: node scripts/publish-artifact.mjs <출력 폴더>  (먼저 npm run build)
 import { mkdir, readFile, writeFile, copyFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
@@ -22,14 +23,22 @@ await copyFile(resolve(root, 'src/bundle.js'), resolve(out, 'src/bundle.js'));
 const tracks = (await readdir(resolve(root, 'assets/audio'))).filter(name => name.endsWith('.wav'));
 for (const track of tracks) await copyFile(resolve(root, 'assets/audio', track), resolve(out, 'assets/audio', track));
 
-const page = `<title>Afterlight Caravan</title>
+const page = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Afterlight Caravan</title>
+<meta name="claude:search" content="한 손으로 하는 세로형 구조 액션 게임. 밤의 과수원에서 길 잃은 주민을 줄줄이 이끌고 새벽 등대로 돌아오며, 판이 끝나면 마을에서 훈련하고 봉인 무기를 풀어 다시 나간다. 어두운 밤하늘과 금빛 등불의 그림체이며, 서바이벌 탄막 장르와 닮았다.">
 <link rel="stylesheet" href="src/style.css">
 <style>
-  /* claude.ai 프레임: 상하 안전 여백 안에 한 화면 게임이 들어오게 하고, 뼈대의 body 시스템 글꼴 대신 게임 글꼴을 물려받는다. */
   :root { color-scheme: dark; }
-  html, body { height: 100%; }
-  body { font: inherit; background: #05090f; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #05090f; }
 </style>
+</head>
+<body>
 <main id="app" class="app">
   <section class="launch-help">
     <strong>Afterlight Caravan을 불러오는 중입니다.</strong>
@@ -37,9 +46,14 @@ const page = `<title>Afterlight Caravan</title>
   </section>
 </main>
 <script defer src="src/bundle.js"></script>
+</body>
+</html>
 `;
 await writeFile(resolve(out, 'index.html'), page);
 const files = { 'src/style.css': resolve(out, 'src/style.css'), 'src/bundle.js': resolve(out, 'src/bundle.js') };
 for (const track of tracks) files[`assets/audio/${track}`] = { from: resolve(out, 'assets/audio', track), contentType: 'audio/wav' };
 await writeFile(resolve(out, 'files.json'), JSON.stringify(files, null, 1));
-console.log(`배포본: ${out}\n페이지: ${resolve(out, 'index.html')}\n파일 ${Object.keys(files).length}개 (files.json)`);
+// publish_files용 목록: 페이지 + 모든 파일(as = 내보내는 경로, path = 절대 경로)
+const manifest = [{ as: 'index.html', path: resolve(out, 'index.html') }, ...Object.entries(files).map(([as, src]) => ({ as, path: typeof src === 'string' ? src : src.from }))];
+await writeFile(resolve(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
+console.log(`배포본: ${out}\n페이지: ${resolve(out, 'index.html')}\n파일 ${Object.keys(files).length}개 (files.json, manifest.json)`);

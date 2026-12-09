@@ -40,6 +40,8 @@ test('균형 봇: 첫 판·이후 판 모두 대개 2막을 넘고, 새벽이 �
   const wins = runs.filter(r => r.result === 'dawn');
   const deep = runs.filter(r => r.act >= 3);
   assert.ok(wins.length >= 1 || deep.length >= runs.length / 2, `새벽 ${wins.length}/${runs.length} · 3막 ${deep.length}/${runs.length}`);
+  // QA 3차 제안: 성장 없는 판은 새벽이 드물어야 한다(설계 §3.6 성장 0 ≤ 15%). 절반을 넘게 새벽이면 너무 쉬워진 것
+  assert.ok(wins.length <= runs.length / 2, `성장 없이 새벽 ${wins.length}/${runs.length}: 너무 쉽다`);
   assert.ok(runs.filter(r => r.act >= 2).length >= runs.length - 1, `2막 도달 ${runs.map(r => r.act)}`);
   for (const r of wins) assert.ok(r.time >= 540 && r.time <= 720, `판 길이 ${r.time}초`);
 });

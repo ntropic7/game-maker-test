@@ -603,7 +603,8 @@ test('첫 판: 연습·보리·첫 카드 안내는 그대로(첫 맡기기에�
   assert.equal(TIMELINE.firstNightMothScale, 0.6);
   for (const s of [first, later]) s.t = 300;
   assert.ok(Math.abs(mothRate(first) / mothRate(later) - 1) < 1e-9, '1분 뒤는 보통');
-  assert.equal(TIMELINE.firstNightBossHp, TIMELINE.laterNightBossHp, '보스 체력도 보통');
+  // PM 3차: 첫 판은 구조 목표가 낮아(60) 보스만 조금 더 단단하다(기본 능력치로는 새벽이 드물게)
+  assert.ok(TIMELINE.firstNightBossHp >= TIMELINE.laterNightBossHp && TIMELINE.firstNightBossHp <= TIMELINE.laterNightBossHp * 1.25, '첫 판 보스는 보통 판과 같거나 조금 더 단단하다');
 });
 
 test('예고 규칙(0.7~0.9초 이상): 새 적·왕거미 공격은 모두 그만큼 먼저 보인다', () => {

@@ -351,7 +351,9 @@ export const TIMELINE = Object.freeze({
   firstNightMothScale: 0.6, // 첫 판 첫 1분(설계 §3.5)
   firstNightEase: 1.1, // 첫 판 1분 뒤는 보통 판과 같다(= laterNightMoth)
   firstNightLumpsFrom: 120, // (= lumpsFrom)
-  firstNightBossHp: 2.8, // (= laterNightBossHp). v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8
+  // v0.21 QA: 2.2 → 2.8. PM(3차): 3.2. 첫 판은 구조 목표가 60이라 2.8이면 좋은 봇 튜토리얼 새벽이 35%였다(40시드) → 3.2면 18%.
+  // 오너 요구 "기본 능력치로는 클리어가 안 되고 쌓으면 깨진다". 적은 1분 뒤 보통 판과 같고, 첫 판 보스만 조금 더 버틴다(설계 §3.5)
+  firstNightBossHp: 3.2,
   // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
   laterNightMoth: 1.1,
   // v0.21: 보스가 9:00에 오고 피오가 Lv25 넘게 자라 있어 ×1.15면 보스전이 15~40초였다(봇) → ×2.2(보스전 약 50~80초)
@@ -651,7 +653,11 @@ export const DIFFICULTY = Object.freeze({
     // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 과수원 0%·나루 20% → 이 값으로 40~53%·30~33%. 피오 73~80%·다올 60~77%).
     // 도담(설치)은 깊은 밤에 나방 체력·속도 그대로, 빛갉이 추가 없음(PM: 나루 깊은 밤 도담 33% → 목표 45~70%)
     // v0.21 QA(docs/qa/afterlight-v021-balance.md): 도담 면제는 그대로 둔다(나방 체력 1.2·1.6로 바꿔 봤으나 50%·45%로 떨어져 되돌림)
-    byChar: Object.freeze({ dodam: Object.freeze({ mothHp: 1, enemySpeed: 1, gnawerExtra: 0 }) }),
+    // v0.21 QA 3차(docs/qa/afterlight-v021-balance.md 3차 절): 3차 도담(토템·포탑 서로 지킴 등)은 끝+깊은 밤 100%(목표 60~80%).
+    //   도담: 나방 체력·속도 면제를 없애고 빛갉이 추가 없음만 남긴다(20시드: 면제 그대로 100% · 빛갉이만 면제 75%(40시드) · 면제 없음 65%).
+    //   다올: 적·나방 체력 2.2 → 2.8(20~40시드: 2.2 90% · 2.6 65~80% · 3.0 70%). 마지막 40시드: 피오 63% · 다올 75% · 도담 75%.
+    //   나루가 다시 열리면 도담 나루 깊은 밤은 다시 잰다(옛 면제의 까닭이 나루 33%였다).
+    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 2.8, mothHp: 2.8 }) }),
   }),
 });
 

@@ -1,6 +1,6 @@
 // v0.20 깊은 밤(어려움, Core-N): 판 옵션 difficulty 'deep' → state.difficulty. 보통 적 체력 ×1.4(나방도 ×1.4)·속도 ×1.08(우두머리 포함),
 // 나방 ×1.25, 빛갉이 무리 +1, 보스·중간 보스·해오라기 체력 ×1.3, 구조 목표 +10, 랭크 점수 ×1.1(100 상한). 첫 판(튜토리얼)은 언제나 보통.
-// 캐릭터별 값(DIFFICULTY.deep.byChar): 도담은 나방 체력·적 속도 ×1(포탑 한 발 문턱·멈춰 세우기).
+// 캐릭터별 값(DIFFICULTY.deep.byChar): 도담은 빛갉이 추가 없음, 다올은 적·나방 체력 ×2.8(v0.21 QA 3차. 옛 도담 나방 체력·적 속도 ×1 면제는 없앴다).
 // 근거: docs/design/afterlight-roadmap-release.md §M2-3. 배율은 config DIFFICULTY, 도우미는 src/core/difficulty.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,18 +39,19 @@ test('깊은 밤 옵션: createRun difficulty → state.difficulty · 첫 판은
 const DEEP_KEYS = ['enemyHp', 'mothHp', 'enemySpeed', 'mothRate', 'bossHp'];
 
 // v0.21(Core-R): 10분 판이라 구조 목표가 90으로 늘어 깊은 밤 더하기도 +10 → +15(설계 §3.4)
-test('깊은 밤 배율 표(v0.21 QA): 체력 ×2.2 · 나방 체력 ×2.2 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 나방 체력·속도 ×1', () => {
+test('깊은 밤 배율 표(v0.21 QA): 체력 ×2.2 · 나방 체력 ×2.2 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 빛갉이 +0 · 다올은 체력 ×2.8(QA 3차)', () => {
   const { byChar, ...base } = DEEP;
   assert.deepEqual(base, { name: '깊은 밤', enemyHp: 2.2, mothHp: 2.2, enemySpeed: 1.12, mothRate: 1.5, gnawerExtra: 1, bossHp: 2.0, goalAdd: 15 });
   // v0.20 PM: 도담은 깊은 밤에도 빛갉이를 더 보내지 않는다(나루 깊은 밤 도담 33% → 목표 안)
-  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { mothHp: 1, enemySpeed: 1, gnawerExtra: 0 } });
+  // v0.21 QA 3차: 3차 도담은 면제 그대로 끝+깊은 밤 100%라 나방 체력·속도 면제를 없앴다. 다올은 2.2에서 90%라 체력 ×2.8
+  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { gnawerExtra: 0 }, daol: { enemyHp: 2.8, mothHp: 2.8 } });
   assert.equal(RANK.deepBonus, 1.1);
   for (const experiment of [null, 'weaver', 'builder']) {
     const normal = night({ experiment });
     for (const key of DEEP_KEYS) assert.equal(deepScale(normal, key), 1, `${experiment} ${key}`);
     assert.equal(deepGnawerExtra(normal), 0);
     const deep = night({ difficulty: 'deep', experiment });
-    const own = experiment === 'builder' ? byChar.dodam : {};
+    const own = experiment === 'builder' ? byChar.dodam : experiment === 'weaver' ? byChar.daol : {};
     for (const key of DEEP_KEYS) assert.equal(deepScale(deep, key), own[key] ?? DEEP[key], `${experiment} ${key}`);
     assert.equal(deepGnawerExtra(deep), own.gnawerExtra ?? 1);
   }
@@ -71,13 +72,19 @@ test('깊은 밤 적: 보통 적 체력 ×1.4·걷는 속도 ×1.08(종류마다
   }
   deep.t = 185; // 나방 90초마다 성장(v0.21 +6)도 함께 곱한다(10 + 2×6 = 22). v0.21 진행표 체력 곡선(hpCurveScale)도 곱한다
   assert.ok(close(spawnEnemy(deep, 'moth', 300, 300).maxHp, (ENEMIES.moth.hp + 2 * ENEMIES.moth.hpGrowthPer90s) * DEEP.mothHp * hpCurveScale(deep, 'moth')));
-  // 도담 깊은 밤: 나방 체력·적 속도는 그대로, 다른 적 체력은 ×1.4
+  // 도담 깊은 밤(QA 3차): 나방 체력·적 속도 면제가 없어져 기본 배율 그대로. 다올은 적·나방 체력 ×byChar.daol(2.8), 속도는 기본
   const dodam = night({ difficulty: 'deep', experiment: 'builder' });
   clearWorld(dodam);
   const moth = spawnEnemy(dodam, 'moth', 300, 300);
   const biter = spawnEnemy(dodam, 'biter', 300, 300);
-  assert.deepEqual([moth.maxHp, moth.speed, biter.speed], [ENEMIES.moth.hp, ENEMIES.moth.speed, ENEMIES.biter.speed]);
-  assert.ok(close(biter.maxHp, ENEMIES.biter.hp * DEEP.enemyHp));
+  assert.ok(close(moth.maxHp, ENEMIES.moth.hp * DEEP.mothHp) && close(moth.speed, ENEMIES.moth.speed * DEEP.enemySpeed), `도담 나방 ${moth.maxHp}·${moth.speed}`);
+  assert.ok(close(biter.maxHp, ENEMIES.biter.hp * DEEP.enemyHp) && close(biter.speed, ENEMIES.biter.speed * DEEP.enemySpeed));
+  const daol = night({ difficulty: 'deep', experiment: 'weaver' });
+  clearWorld(daol);
+  const dMoth = spawnEnemy(daol, 'moth', 300, 300);
+  const dBiter = spawnEnemy(daol, 'biter', 300, 300);
+  assert.ok(close(dMoth.maxHp, ENEMIES.moth.hp * DEEP.byChar.daol.mothHp) && close(dBiter.maxHp, ENEMIES.biter.hp * DEEP.byChar.daol.enemyHp), `다올 ${dMoth.maxHp}·${dBiter.maxHp}`);
+  assert.ok(close(dBiter.speed, ENEMIES.biter.speed * DEEP.enemySpeed));
   assert.equal(spawnEnemy(deep, 'biter', 300, 300, { hp: 80, maxHp: 80 }).maxHp, 80, '직접 정한 체력(가르치기 꼬리물이 등)은 그대로');
   const elite = spawnElite(deep, 'moth');
   assert.ok(close(elite.maxHp, ENEMIES.moth.hp * ELITE.hpMult.moth * DEEP.enemyHp * hpCurveScale(deep, 'moth')), `우두머리 ${elite.maxHp}`);
