@@ -405,19 +405,20 @@ export function updateFirstNightTips(state) {
 
 export const TUTORIAL_STEPS = STEPS;
 
-// ── v0.22 첫 판 안내 6단계(Core-A, 설계 §8.1) ──
-// rescue(움직이기·보리 구하기) → bank(등대에 맡기기) → infuse(3명 이상 맡겨 첫 머금기) → card(첫 카드 창) → captor(작은 포획자 껍데기)
-// → boss(왕밤송이 껍데기). 막히지 않는다(단계는 그 일이 일어날 때 한 줄을 띄울 뿐, 아무것도 안 해도 판은 흐른다).
+// ── v0.22 첫 판 안내 단계(Core-A, 설계 §8.1) ──
+// rescue(움직이기·보리 구하기) → bank(등대에 맡기기) → infuse(3명 이상 맡겨 첫 머금기) → card(첫 카드 창) → boss(첫 막 보스가 나올 때).
+// 막히지 않는다(단계는 그 일이 일어날 때 한 줄을 띄울 뿐, 아무것도 안 해도 판은 흐른다).
+// v0.23(오너 테스트 #4): 껍데기·작은 포획자를 없애 captor 단계(옛 5단계, 포획자 껍데기)를 뺐다. boss는 옛 "왕밤송이가 처음 껍데기를 닫을 때"에서
+// "첫 막 보스가 나올 때 한 번"(armActBoss)으로 옮겼다. 그래서 5단계다.
 // 첫 판 0~60초 규칙 보호는 옛 단계(move~free)가 그대로 맡는다. 단계 글은 작가 GROWTH_COPY.v22.tutorial[단계](없으면 자리 표시 글).
 // state.tutorial.stage(마지막으로 띄운 단계) · state.tutorial.stages { 단계: 띄운 시각 } · 사건 tutorialStage { stage, index, text }
-export const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'captor', 'boss']);
+export const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'boss']);
 const TEACH_TEXT = Object.freeze({
   rescue: '보리 할머니 곁을 지나가면 줄에 서.',
   bank: TUTORIAL_TO_LIGHTHOUSE,
   infuse: '무기가 빛을 머금었어!',
   card: '아이콘을 누르면 설명이 나와.',
-  captor: '껍데기는 등대 곁에서 맡겨야 깨져. 데려와!',
-  boss: '보스를 등대로 데려와서 맡겨!',
+  boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!',
 });
 
 // 단계 글을 한 번만 낸다(이미 띄웠으면 null)
@@ -433,7 +434,7 @@ function teach(state, stage) {
   return text;
 }
 
-// 옛 단계 밖에서 일어나는 단계(3~6): 일어난 순간 안내 줄에 띄운다
+// 옛 단계 밖에서 일어나는 단계(3~5): 일어난 순간 안내 줄에 띄운다
 function updateTeach(state) {
   const director = state.director;
   // 3 첫 머금기
@@ -446,7 +447,7 @@ function updateTeach(state) {
     const text = teach(state, 'card');
     if (text) announce(state, null, text, 3.4, 'info');
   }
-  // 5·6 작은 포획자·왕밤송이가 처음 껍데기를 닫을 때(captives.shellCloseLine이 director.teach에 적는다)
+  // 5 첫 막 보스가 나올 때(armActBoss가 director.teach에 적는다. 보스 경고 한 줄 대신 이 단계 글을 띄운다)
   const pending = director.teach;
   if (pending) {
     director.teach = null;
@@ -600,7 +601,9 @@ function rescheduleBeats(state, n) {
 
 // ── v0.22 막 보스(Core-A, 설계 §3.1·§3.2·§3.3) ──
 // state.actBoss = { act, kind, id, spawnAt, enrageAt, enraged } | null. 주인 객체(중간 보스 적 또는 state.boss)는 director.actBossRef.
-// 나오면 껍데기 셋(75·50·25%)과 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
+// 나오면 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
+// v0.23: 껍데기는 닫지 않는다(config SHELL.at = []). 보스가 쓰러지면 그 자리에서 우리가 한꺼번에 열린다(captives.updateShells).
+// 나올 때 한 줄: 첫 판의 첫 막 보스는 안내 단계 boss(다음 막·풀려남을 함께 말한다, updateTeach가 띄운다), 그 밖은 보스 경고(shell.bossWarn).
 export function armActBoss(state, owner) {
   const acts = state.night.acts;
   if (!acts || !owner) return;
@@ -609,8 +612,10 @@ export function armActBoss(state, owner) {
   state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: state.t + (act.enrageAfter ?? Infinity), enraged: false };
   state.director.actBossRef = owner;
   armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
+  const teachBoss = state.firstNight && !(state.tutorial.stages && state.tutorial.stages.boss !== undefined);
+  if (teachBoss) state.director.teach = { stage: 'boss', at: state.t };
   if (!beatsQuiet(state)) {
-    announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
+    if (!teachBoss) announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
     cageCall(state, owner);
   }
 }

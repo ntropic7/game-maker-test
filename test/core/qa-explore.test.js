@@ -74,12 +74,17 @@ test('보스 돌진 중 맡기면 줄이 비어 돌진이 주민을 떨어뜨리
   spawnBoss(state);
   armActBoss(state, state.boss);
   playUntil(state, bot, s => s.boss && s.boss.state === 'walk');
+  // v0.23: 1:30 작은 포획자가 빠져 판 흐름이 바뀌자 이 순간 봇의 맡기기가 진행 중인 시드가 됐다. 그 폭발 경직이 아래 돌진 예고를 끊었다.
+  // 맡기기가 끝날 때까지 기다린 뒤 장면을 놓고, 보스는 걷기·경직 없음으로 둔다(검사 뜻 그대로: 돌진 중에 맡기기를 시작한다)
+  playUntil(state, bot, s => !s.lighthouse.pending && !s.lighthouse.absorbing.length);
   clearWorld(state);
   // 봇이 고른 '넓은 등대' 카드 때문에 피오 시작 위치가 이미 등대 원 안이 되지 않게 원 크기를 기본값으로 돌린다.
   state.cards.owned.wideLight = 0;
   state.lighthouse.radius = 90;
   state.lighthouse.charge = 1;
   const boss = state.boss;
+  boss.state = 'walk';
+  boss.stagger = 0;
   // 피오를 등대 바로 밖에 두고, 보스가 피오를 향해 돌진하게 한 뒤 등대로 들어간다.
   state.player.x = state.lighthouse.x;
   state.player.y = state.lighthouse.y + 100;

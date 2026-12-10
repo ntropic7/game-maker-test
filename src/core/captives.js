@@ -9,6 +9,9 @@
 //   쓰러지면(또는 떠나면) 남은 우리가 그 자리에서 한꺼번에 열린다. 쏟아진 사람은 길 잃은 주민(cluster 'caged', captive: true, fromBoss)이다.
 // 사건: shellClose { bossKind, bossId, index, x, y } · shellCrack { bossId } · shellBreak { bossKind, bossId, index, x, y, damage }
 //   · shellPing { x, y }(무기가 튕길 때, pingGap초에 한 번까지) · cageOpen { bossKind, bossId, x, y, n, named, index, left, ids }
+// v0.23(오너 테스트 #4, PM 결정): 껍데기와 작은 포획자를 껐다(config SHELL.at·captorAt = [], NIGHT_BEATS.elites[0]에 captor 없음).
+//   막 보스는 우리 셋만 지고 나와, 쓰러지면 그 자리에서 우리가 한꺼번에 열린다(updateShells → openAllCages). 껍데기 길(닫기·금·깨기·
+//   armCaptor)은 지우지 않고 남겼다: 문턱이 비어 있어 닫히지 않으므로 사건·그림·소리·안내가 나오지 않는다.
 // 순환 금지: damage.js가 이 모듈(shellHit)을 부르므로 피해 모듈(damage·enemies·midboss·boss·lighthouse)은 가져오지 않는다.
 import { SHELL, CAPTIVES } from './config.js';
 import { clamp, dist2 } from './math.js';
@@ -37,7 +40,7 @@ const PLACEHOLDER = Object.freeze({
     crack: '껍데기에 금이 갔다!',
     break: '껍데기가 깨졌다!',
     captorWarn: '우리를 진 큰 나방이야!',
-    bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!',
+    bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // v0.23: 껍데기가 없어 쓰러뜨리면 우리가 열린다(옛 '껍데기를 깨서 구해!')
   }),
   captive: Object.freeze({
     freed: '고마워!',
@@ -93,13 +96,12 @@ export function armShell(state, owner, { cages, perCage, named = null }) {
   captiveStats(state);
 }
 
-// 작은 포획자(NIGHT_BEATS.elites[0], captor: true): 우리 하나(2명), 50%에서 껍데기 한 번. 사건 captorSpawn { id, kind, x, y }
-// 한 줄(설계 §3.4): 첫 판은 껍데기를 닫을 때 안내 5단계, 이후 판은 나올 때 경고 한 줄(captorWarn)만.
+// 작은 포획자(장면표 우두머리에 captor: true): 우리 하나(2명), captorAt에서 껍데기. 사건 captorSpawn { id, kind, x, y }
+// v0.23: 장면표에서 captor를 뺐으므로 부르는 곳이 없다(director.updateBeats는 elite.captor일 때만 부른다). 첫 판 뒤 판은 나올 때 경고 한 줄(captorWarn).
 export function armCaptor(state, enemy) {
   enemy.captor = true;
   armShell(state, enemy, { cages: CAPTIVES.captorCages, perCage: CAPTIVES.captorPerCage });
   emit(state, 'captorSpawn', { id: enemy.id, kind: enemy.kind, x: enemy.x, y: enemy.y });
-  // 첫 판은 껍데기를 닫을 때 안내 5단계(tutorial.captor)가 가르친다. 그 뒤 판은 나올 때 경고 한 줄(captorWarn)
   if (!state.firstNight) announce(state, null, shellText(state, 'captorWarn'), 2.6, 'danger');
 }
 
@@ -146,20 +148,10 @@ function closeShell(state, owner) {
   shellCloseLine(state, owner);
 }
 
-// 닫힘 한 줄: 첫 판 안내(작은 포획자 5단계·왕밤송이 6단계, director.updateTutorial이 단계 글을 띄운다)가 먼저, 그 밖은 경고 한 줄
+// 닫힘 한 줄(경고 한 줄). v0.23: 첫 판 안내 단계(옛 captor·boss = 처음 닫힐 때)는 없앴다. 'boss' 단계는 첫 막 보스가 나올 때
+// director.armActBoss가 띄운다. 이후 판의 포획자는 나올 때 한 줄(captorWarn)로 끝이다.
 function shellCloseLine(state, owner) {
-  const memo = state.director.shellLines || (state.director.shellLines = {});
-  if (state.firstNight && owner.captor && !memo.captorTaught) {
-    memo.captorTaught = true;
-    state.director.teach = { stage: 'captor', at: state.t };
-    return;
-  }
-  if (state.firstNight && shellKind(owner) === 'kingBurr' && !memo.bossTaught) {
-    memo.bossTaught = true;
-    state.director.teach = { stage: 'boss', at: state.t };
-    return;
-  }
-  if (owner.captor && !state.firstNight) return; // 이후 판의 포획자는 나올 때 한 줄로 끝
+  if (owner.captor) return;
   announce(state, null, shellText(state, 'closeHint'), 2.4, 'danger');
 }
 

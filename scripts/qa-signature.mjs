@@ -20,8 +20,10 @@ export const SIG_TARGETS = Object.freeze({
   actShellsBroken: 6, // 9개 중 6개 이상 맡기기로 깬다
   captivesBanked: 0.6, // 붙잡혔던 사람 60% 이상 맡긴다
   dawnLength: Object.freeze([570, 660]), // 새벽 판 9:30~11:00
-  midbossFight: Object.freeze([40, 80]), // 중간 보스전 40~80초
-  bossFight: Object.freeze([60, 110]), // 장수풍뎅이전 60~110초
+  midbossFight: Object.freeze([40, 80]), // (v0.22) 중간 보스전 40~80초
+  bossFight: Object.freeze([60, 110]), // (v0.22) 장수풍뎅이전 60~110초
+  // v0.23 PM(껍데기를 뺀 뒤 "피로감": 짧은 쪽이 낫다, 성장 중반 좋은 봇): 왕밤송이 25~40초 · 왕거미 30~45초 · 장수풍뎅이 45~75초
+  fights: Object.freeze({ kingBurr: Object.freeze([25, 40]), queenSpider: Object.freeze([30, 45]), beetle: Object.freeze([45, 75]) }),
 });
 
 // 계약 점검(§12): 판을 연 직후 상태 키, 1:00 HUD 키, 판 요약 키, 새 사건, 판 밖 API
@@ -219,12 +221,25 @@ const verdict = ok => (ok == null ? '' : ok ? ' PASS' : ' FAIL');
 // rows: [{ label, list }]. list 항목 = { result, time, kills, sig }(sig = finish()의 값)
 export function signatureTables(rows) {
   const md = [];
+  // v0.23: 껍데기·작은 포획자를 껐다. 어느 판에도 껍데기가 닫히지 않았으면(포획자도 없으면) 그 칸 셋을 빼고, 대신 닫힌 껍데기 합을 한 줄로 적는다
+  const shellData = rows.some(({ list }) => list.some(r => r.sig?.captor || (Array.isArray(r.sig?.shells) && r.sig.shells.length)));
   md.push('#### 시그니처가 보이는가(§13, 좋은 봇)');
   md.push('');
-  md.push(`목표: 첫 머금기 ${mmss(SIG_TARGETS.firstInfuseBy)} 안 판 ${pct(SIG_TARGETS.firstInfuseShare, 1)} 이상 · 머금은 시간 비율 ${SIG_TARGETS.infusedTime.map(v => pct(v, 1)).join('~')} · 머금은 동안 처치 ${pct(SIG_TARGETS.infusedKills, 1)} 이상 · 작은 포획자 껍데기 ${mmss(SIG_TARGETS.captorBy)} 안 깬 판 ${pct(SIG_TARGETS.captorShare, 1)} 이상 · 막 보스 껍데기 ${SIG_TARGETS.actShells}개 중 ${SIG_TARGETS.actShellsBroken}개 이상 맡기기로 깸 · 붙잡혔던 사람 ${pct(SIG_TARGETS.captivesBanked, 1)} 이상 맡김. 비율은 판마다 낸 값의 중앙(머금은 시간 = 머금은 초 ÷ 판 길이, 처치 = 머금은 동안 처치 ÷ 모든 처치). "-" = 그 필드가 아직 없다(병합 전).`);
+  md.push(`목표: 첫 머금기 ${mmss(SIG_TARGETS.firstInfuseBy)} 안 판 ${pct(SIG_TARGETS.firstInfuseShare, 1)} 이상 · 머금은 시간 비율 ${SIG_TARGETS.infusedTime.map(v => pct(v, 1)).join('~')} · 머금은 동안 처치 ${pct(SIG_TARGETS.infusedKills, 1)} 이상${shellData ? ` · 작은 포획자 껍데기 ${mmss(SIG_TARGETS.captorBy)} 안 깬 판 ${pct(SIG_TARGETS.captorShare, 1)} 이상 · 막 보스 껍데기 ${SIG_TARGETS.actShells}개 중 ${SIG_TARGETS.actShellsBroken}개 이상 맡기기로 깸` : ''} · 붙잡혔던 사람 ${pct(SIG_TARGETS.captivesBanked, 1)} 이상 맡김. 비율은 판마다 낸 값의 중앙(머금은 시간 = 머금은 초 ÷ 판 길이, 처치 = 머금은 동안 처치 ÷ 모든 처치). "-" = 그 필드가 아직 없다(병합 전).`);
+  if (!shellData) {
+    const all = [...new Set(rows.flatMap(({ list }) => list))]; // 묶음(단계·캐릭터 줄과 셋 합 줄)에 같은 판이 겹쳐 있다
+    const closed = all.reduce((a, r) => a + (r.sig?.shellSum?.closed || 0), 0);
+    md.push('');
+    md.push(`어둠 껍데기·작은 포획자(v0.23에서 뺌): 닫힌 껍데기 합 ${closed} · 사건 shellClose가 나온 판 ${all.filter(r => (r.sig?.keys?.ev?.shellClose || 0) > 0).length}/${all.length} → 칸을 뺐다.`);
+  }
   md.push('');
-  md.push('| 묶음 | 판 | 첫 머금기 중앙 · 0:45 안 판 | 머금은 시간 비율 중앙(p25–p75) | 머금은 동안 처치 중앙 | 머금기/판 · 금빛 | 작은 포획자: 껍데기 닫은 판 · 2:10 안 깬 판 | 막 보스 껍데기/판: 닫힘 · 맡기기로 깸 · 금 감으로 끝 · 닫힌 채 끝 | 깬 비율(합) · 새벽 판 깬 수 중앙 | 붙잡힌 사람/판: 풀려남 · 맡긴 비율(합) | 성난 보스/판 |');
-  md.push('|---|---|---|---|---|---|---|---|---|---|---|');
+  if (shellData) {
+    md.push('| 묶음 | 판 | 첫 머금기 중앙 · 0:45 안 판 | 머금은 시간 비율 중앙(p25–p75) | 머금은 동안 처치 중앙 | 머금기/판 · 금빛 | 작은 포획자: 껍데기 닫은 판 · 2:10 안 깬 판 | 막 보스 껍데기/판: 닫힘 · 맡기기로 깸 · 금 감으로 끝 · 닫힌 채 끝 | 깬 비율(합) · 새벽 판 깬 수 중앙 | 붙잡힌 사람/판: 풀려남 · 맡긴 비율(합) | 성난 보스/판 |');
+    md.push('|---|---|---|---|---|---|---|---|---|---|---|');
+  } else {
+    md.push('| 묶음 | 판 | 첫 머금기 중앙 · 0:45 안 판 | 머금은 시간 비율 중앙(p25–p75) | 머금은 동안 처치 중앙 | 머금기/판 · 금빛 | 붙잡힌 사람/판: 풀려남 · 맡긴 비율(합) | 성난 보스/판 |');
+    md.push('|---|---|---|---|---|---|---|---|');
+  }
   for (const { label, list } of rows) {
     const n = list.length;
     if (!n) continue;
@@ -265,14 +280,16 @@ export function signatureTables(rows) {
     const bankedC = cap.reduce((a, r) => a + (r.sig.captives.banked || 0), 0);
     const capCell2 = cap.length ? `${fmt(freed / cap.length, 1)} · ${pct(bankedC, freed)}${verdict(freed ? bankedC / freed >= SIG_TARGETS.captivesBanked : null)}` : '-';
     const enr = list.some(r => r.sig?.keys?.ev && ('bossEnrage' in r.sig.keys.ev || r.sig.keys.state?.actBoss)) ? fmt(mean(list.map(r => r.sig?.enrage?.length || 0)), 2) : '-';
-    md.push(`| ${label} | ${n} | ${infCells.join(' | ')} | ${capCell} | ${shellCells[0]} | ${shellCells[1]} | ${capCell2} | ${enr} |`);
+    if (shellData) md.push(`| ${label} | ${n} | ${infCells.join(' | ')} | ${capCell} | ${shellCells[0]} | ${shellCells[1]} | ${capCell2} | ${enr} |`);
+    else md.push(`| ${label} | ${n} | ${infCells.join(' | ')} | ${capCell2} | ${enr} |`);
   }
   md.push('');
   md.push('#### 막과 보스(§3.1 · §13)');
   md.push('');
-  md.push(`막은 보스가 쓰러져야 넘어간다(v0.22). 목표: 새벽 판 길이 ${SIG_TARGETS.dawnLength.map(mmss).join('~')} · 중간 보스전 ${SIG_TARGETS.midbossFight.join('~')}초 · 장수풍뎅이전 ${SIG_TARGETS.bossFight.join('~')}초. 칸 = 중앙(본 판 수). 막 시작·보스 시각은 요약 \`acts\`가 먼저이고, 없으면(병합 전) v0.21 사건(actChange·midbossSpawn·bossArrive)으로 채운다 — 그래서 기준선에서는 막이 시간(3:40·7:20)으로 넘어간다.`);
+  const F = SIG_TARGETS.fights;
+  md.push(`막은 보스가 쓰러져야 넘어간다(v0.22). 목표: 새벽 판 길이 ${SIG_TARGETS.dawnLength.map(mmss).join('~')} · 보스전(v0.23 PM) 왕밤송이 ${F.kingBurr.join('~')}초 · 왕거미 ${F.queenSpider.join('~')}초 · 장수풍뎅이 ${F.beetle.join('~')}초(성장 중반 좋은 봇 기준, 다른 단계는 참고). 싸움 = 나온 때부터 쓰러질 때까지(쓰러뜨린 판만). 칸 = 중앙(본 판 수). 막 시작·보스 시각은 요약 \`acts\`가 먼저이고, 없으면(병합 전) v0.21 사건(actChange·midbossSpawn·bossArrive)으로 채운다 — 그래서 기준선에서는 막이 시간(3:40·7:20)으로 넘어간다.`);
   md.push('');
-  md.push('| 묶음 | 원자료 | 2막 시작 | 3막 시작 | 왕밤송이 나옴 · 쓰러뜨림 · 싸움(40~80초) | 왕거미 나옴 · 쓰러뜨림 · 싸움(40~80초) | 장수풍뎅이 나옴 · 쓰러뜨림 · 싸움(60~110초) | 성난 보스 판 | 새벽 판 길이 중앙(범위) · 9:30~11:00 |');
+  md.push(`| 묶음 | 원자료 | 2막 시작 | 3막 시작 | 왕밤송이 나옴 · 쓰러뜨림 · 싸움(${F.kingBurr.join('~')}초) | 왕거미 나옴 · 쓰러뜨림 · 싸움(${F.queenSpider.join('~')}초) | 장수풍뎅이 나옴 · 쓰러뜨림 · 싸움(${F.beetle.join('~')}초) | 성난 보스 판 | 새벽 판 길이 중앙(범위) · 9:30~11:00 |`);
   md.push('|---|---|---|---|---|---|---|---|---|');
   for (const { label, list } of rows) {
     const n = list.length;
@@ -291,7 +308,7 @@ export function signatureTables(rows) {
     const dawnLen = list.filter(r => r.result === 'dawn').map(r => r.time);
     const dm = median(dawnLen);
     const enrCell = list.some(r => r.sig?.keys?.state?.actBoss) ? pct(enraged, n) : '-';
-    md.push(`| ${label} | ${src} | ${mmss(median(actAt(2)))}(${actAt(2).length}) | ${mmss(median(actAt(3)))}(${actAt(3).length}) | ${fightCell('kingBurr', SIG_TARGETS.midbossFight)} | ${fightCell('queenSpider', SIG_TARGETS.midbossFight)} | ${fightCell('beetle', SIG_TARGETS.bossFight)} | ${enrCell} | ${dawnLen.length ? `${mmss(dm)}(${mmss(Math.min(...dawnLen))}–${mmss(Math.max(...dawnLen))}, ${dawnLen.length}판)${verdict(dm >= SIG_TARGETS.dawnLength[0] && dm <= SIG_TARGETS.dawnLength[1])}` : '-'} |`);
+    md.push(`| ${label} | ${src} | ${mmss(median(actAt(2)))}(${actAt(2).length}) | ${mmss(median(actAt(3)))}(${actAt(3).length}) | ${fightCell('kingBurr', F.kingBurr)} | ${fightCell('queenSpider', F.queenSpider)} | ${fightCell('beetle', F.beetle)} | ${enrCell} | ${dawnLen.length ? `${mmss(dm)}(${mmss(Math.min(...dawnLen))}–${mmss(Math.max(...dawnLen))}, ${dawnLen.length}판)${verdict(dm >= SIG_TARGETS.dawnLength[0] && dm <= SIG_TARGETS.dawnLength[1])}` : '-'} |`);
   }
   md.push('');
   md.push('#### 시험 칸 · 대장간 ★ · 버전(§5 · §6 · §12.4)');

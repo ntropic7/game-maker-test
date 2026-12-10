@@ -56,13 +56,15 @@ export function killEnemy(state, enemy, cause) {
   if (cause !== 'dissolve') dropLoot(state, enemy, cause); // v0.19 빛 방울(pickups.js)
 }
 
-// 등껍질 상태 40%, 돌등 충돌 기절 중 300%. 등대 폭발(burst)은 등껍질과 무관한 고정 피해다.
+// 등껍질 상태 40%(장수풍뎅이는 v0.23부터 70%), 돌등 충돌 기절 중 300%. 등대 폭발(burst)은 등껍질과 무관한 고정 피해다.
 export function damageBoss(state, amount, cause) {
   const boss = state.boss;
   if (!boss || boss.state === 'dead' || boss.state === 'enter') return 0;
   // 등대 폭발은 언제나 고정 피해(v0.12와 같다, QA X0). 빛실 고리·떼기 파도는 껍질과 상관없는 고정 피해이고 기절 중이면 3배.
   const fixed = cause === 'loop' || cause === 'release';
-  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : BOSS.shellMultiplier;
+  // v0.23 PM: 장수풍뎅이 등껍질은 0.7(config BOSS.beetleShellMultiplier), 나루 해오라기는 0.4 그대로
+  const shellMul = boss.type === 'beetle' ? BOSS.beetleShellMultiplier : BOSS.shellMultiplier;
+  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : shellMul;
   // v0.22 어둠 껍데기(captives.js): 등껍질·기절 배율 위에 ×0.2(금 간 뒤 ×0.6)를 더 곱한다. 등대 폭발(껍데기가 깨지는 피해 포함)은 그대로.
   const dealt = amount * multiplier * (boss.shell && boss.shell.on && cause !== 'burst' ? shellHit(state, boss) : 1);
   boss.hp = Math.max(0, boss.hp - dealt);

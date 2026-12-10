@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.22.0';
+export const GAME_VERSION = '0.23.0';
 
 export const WORLD = Object.freeze({
   width: 1000,
@@ -148,7 +148,7 @@ export const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 2600, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초)
+  kingBurr: { hp: 1700, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -165,7 +165,7 @@ export const ENEMIES = Object.freeze({
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
   boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
-  queenSpider: { hp: 8500, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초)
+  queenSpider: { hp: 6200, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
 export const ENEMY_CAP = 200;
@@ -291,9 +291,10 @@ export const NIGHT_BEATS = Object.freeze({
   // 살아 있는 멧돼지가 maxAlive 이상이면 그 차례는 거른다(떼가 쌓여 화면을 덮지 않게).
   boars: Object.freeze({ from: 440, every: Object.freeze([10, 14]), herd: Object.freeze([3, 5]), spread: 40, avoidPlayer: 300, maxAlive: 16 }),
   // 우두머리: 1:30 큰 나방, 5:40 큰 재덩이 또는 큰 밤송이(시드 짝수 재덩이), 8:20 큰 멧돼지.
-  // v0.22(Core-A): 첫 우두머리(1:30 큰 나방)는 작은 포획자다(captor: 우리 하나·껍데기 한 번, 설계 §3.4, captives.js)
+  // v0.23(오너 테스트 #4 "특수조건 피로감"): 1:30 작은 포획자(망태 대장, 옛 captor: true — 우리 하나·껍데기 한 번)를 없앴다.
+  // v0.21처럼 보통 큰 나방 우두머리다(우리·경고 줄 없음). captor 칸을 다시 달면 captives.armCaptor 길이 그대로 살아난다.
   elites: Object.freeze([
-    Object.freeze({ at: 90, kinds: Object.freeze(['moth']), captor: true }),
+    Object.freeze({ at: 90, kinds: Object.freeze(['moth']) }),
     Object.freeze({ at: 340, kinds: Object.freeze(['lump', 'burr']) }),
     Object.freeze({ at: 500, kinds: Object.freeze(['boar']) }),
   ]),
@@ -347,9 +348,12 @@ export const INFUSION = Object.freeze({ minBank: 3, perVillager: 2.2, cap: 24, g
 // 닫힌 동안 무기 피해 ×closed(금 간 뒤 ×cracked), 경직(기절·얼음·잠·등대 휘청임) 면역. 닫힌 지 crackAfter초면 금이 간다(막힘 방지).
 // 보스가 등대 폭발 반경(LIGHTHOUSE 140 + 30n, 최대 500, 보스 몸 반지름 더함) 안에 있을 때 1명 이상 맡기면 깨진다:
 // 최대 체력 × breakDamage 피해, stagger초 경직, 우리 하나가 열린다. 깨진 뒤 recloseGap초는 다시 닫지 않는다. "팅" 사건은 pingGap초에 한 번까지.
+// v0.23(오너 테스트 #4: "보스에 특수조건 달면 피로감이 심해", PM 결정): 껍데기를 끈다. 문턱이 비어 있으니 어떤 보스도 닫지 않는다
+// (옛 at [0.75, 0.5, 0.25] · captorAt [0.5]). 닫히지 않으면 그림·소리·안내·"보스 들어옴"·봇 끌기가 모두 나오지 않는다.
+// 막 보스의 우리는 남는다: 보스가 쓰러지면 그 자리에서 한꺼번에 열린다(captives.updateShells → openAllCages). 나머지 값은 옛 그대로 둔다.
 export const SHELL = Object.freeze({
-  at: Object.freeze([0.75, 0.5, 0.25]),
-  captorAt: Object.freeze([0.5]),
+  at: Object.freeze([]),
+  captorAt: Object.freeze([]),
   closed: 0.2,
   cracked: 0.6,
   crackAfter: 30,
@@ -360,6 +364,7 @@ export const SHELL = Object.freeze({
 });
 
 // 붙잡힌 사람(§3.3·§3.4, captives.js): 막 보스는 우리 cages개(각 perCage명), 작은 포획자는 captorCages개(각 captorPerCage명)를 지고 나온다.
+// v0.23: 껍데기·작은 포획자가 없어 우리는 막 보스가 쓰러질 때 그 자리에서 한꺼번에 열린다(captorCages·captorPerCage는 쓰지 않는다).
 // 우리가 열리면 사람들이 등대 원 가장자리 밖 spill만큼에(보스 쪽, 호 spread 라디안) 쏟아진다. 이름 있는 사람은 그 보스의 마지막 우리에
 // (named: 왕밤송이 대장장이 모루 — 대장간이 닫힌 성장 판에서만, 왕거미 악사 랑 — 그 판에 랑이 아직 안 나왔을 때만). 누리는 지금처럼 장수풍뎅이가 쓰러지면.
 export const CAPTIVES = Object.freeze({
@@ -402,7 +407,9 @@ export const TIMELINE = Object.freeze({
   // 2막 앞부분(4:30)을 더 세게 올리면 도담 끝 단계가 무너져(나방에 둘러싸임) 이 선에서 멈췄다
   // v0.22(Core-A): 밤 시계로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 hpBoss(옛 표의 [545, 5.9])
   // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3:00부터 ×1.25(붙잡힌 사람 9명 × 보스 셋을 맡겨 하트를 자주 채워 성장 0 새벽 40~65%였다)
-  hpCurve: Object.freeze([[0, 1], [180, 1.6], [270, 4.0], [330, 5.75], [440, 7.75], [530, 9.75]]),
+  // v0.23(docs/qa/afterlight-v023-balance.md): 5:30부터 ×1.1(옛 [330, 5.75]·[440, 7.75]·[530, 9.75]). 껍데기를 빼고 보스전이 짧아져 막이 일찍 넘어가자
+  // (3막 시작이 밤 시계로 15~45초 이르다) 2·3막 적이 그만큼 약하게 나와 중반 새벽이 87~90%(30시드)였다 → 80%(v0.22 76%)
+  hpCurve: Object.freeze([[0, 1], [180, 1.6], [270, 4.0], [330, 6.3], [440, 8.5], [530, 10.7]]),
   hpBoss: 5.9,
   hpCurveSkip: Object.freeze(['gnawer']),
   // v0.22(Core-A) 적 걷기 속도 곡선(밤 시계, ACTS[n].speed를 20초에 걸쳐 잇는다): 막이 일찍 시작해도 속도가 뛰지 않는다. 장수풍뎅이전은 bossSpeed
@@ -413,11 +420,11 @@ export const TIMELINE = Object.freeze({
   firstNightLumpsFrom: 120, // (= lumpsFrom)
   // v0.21 QA: 2.2 → 2.8. PM(3차): 3.2. 첫 판은 구조 목표가 60이라 2.8이면 좋은 봇 튜토리얼 새벽이 35%였다(40시드) → 3.2면 18%.
   // 오너 요구 "기본 능력치로는 클리어가 안 되고 쌓으면 깨진다". 적은 1분 뒤 보통 판과 같고, 첫 판 보스만 조금 더 버틴다(설계 §3.5)
-  firstNightBossHp: 5.0, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%)
+  firstNightBossHp: 4.0, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%). v0.23: 5.0 → 4.0(보통 판 3.6 + 0.4, PM 3차 규칙)
   // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
   laterNightMoth: 1.1,
   // v0.21: 보스가 9:00에 오고 피오가 Lv25 넘게 자라 있어 ×1.15면 보스전이 15~40초였다(봇) → ×2.2(보스전 약 50~80초)
-  laterNightBossHp: 4.6, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
+  laterNightBossHp: 3.6, // v0.23(docs/qa/afterlight-v023-balance.md): 4.6 → 3.6(껍데기 깨기 12% × 3이 빠지자 ×5.0에서 피오 장수풍뎅이전이 중반 112초·초반 새벽 30%였다. 등껍질 ×0.4는 피오 탄에 걸리고 다올 고리에는 안 걸려 셋 차이가 크다. 3.6이면 중반 피오 92 · 다올 30 · 도담 28초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
   event: Object.freeze({ announceAt: 250, startAt: 260, endAt: 292 }),
 });
 
@@ -474,6 +481,10 @@ export const BOSS = Object.freeze({
   // 기절·껍질 배율(stunMultiplier·shellMultiplier)은 나루 해오라기와 함께 써서 그대로 두고 장수풍뎅이 체력만 바꿨다.
   hp: 12500,
   shellMultiplier: 0.4,
+  // v0.23 PM(오너 테스트 #4 '피로감'): 장수풍뎅이만 등껍질 배율 0.4 → 0.7. 등껍질 ×0.4는 탄('shot')에만 걸리고 다올 고리 · 도담 설치물('loop')은
+  // 고정 피해라, 어둠 껍데기 깨기(최대 체력 12% × 3, 누구나 같은 몫)가 빠지자 피오만 장수풍뎅이전이 92초로 길어졌다(다올 30 · 도담 28초).
+  // 석등 기절 ×3은 그대로 덤이다. 나루 해오라기는 shellMultiplier 그대로
+  beetleShellMultiplier: 0.7,
   stunMultiplier: 3,
   arenaRadius: 320,
   lanternDistance: 210,

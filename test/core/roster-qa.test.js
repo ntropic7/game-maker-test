@@ -217,7 +217,7 @@ test('회전 등불: 등불 자리의 적이 14 피해(orbitHit) · 같은 적�
   assert.equal(state.stats.byCause.orbit || 0, 0, '죽지 않았으니 처치 0');
 });
 
-test('회전 등불: 보스도 맞는다(탄과 같이 껍질 ×0.4, 0.4초에 한 번) · 3단계는 4개·반지름 66·피해 18 · 처치 원인 orbit', () => {
+test('회전 등불: 보스도 맞는다(탄과 같이 장수풍뎅이 껍질 ×0.7, 0.4초에 한 번) · 3단계는 4개·반지름 66·피해 18 · 처치 원인 orbit', () => {
   const spec = PIO_WEAPONS.orbit;
   const state = quiet('pio');
   state.cards.owned.orbit = 2;
@@ -234,7 +234,7 @@ test('회전 등불: 보스도 맞는다(탄과 같이 껍질 ×0.4, 0.4초에 �
   const hits = all(events, 'bossHit').filter(e => e.cause === 'shot');
   assert.ok(hits.length >= 2, `보스 명중 ${hits.length}번`);
   for (let i = 1; i < hits.length; i++) assert.ok(hits[i].t - hits[i - 1].t >= spec.perEnemyCd - 1e-9, '보스도 0.4초에 한 번');
-  assert.ok(near(before - boss.hp, hits.length * spec.damage[1] * B * 0.4, 1e-6), `껍질 ×0.4: ${before - boss.hp}`);
+  assert.ok(near(before - boss.hp, hits.length * spec.damage[1] * B * 0.7, 1e-6), `껍질 ×0.7(v0.23 PM, 장수풍뎅이): ${before - boss.hp}`);
   // 3단계 모양과 처치 원인
   const s3 = quiet('pio');
   s3.cards.owned.orbit = 3;

@@ -2870,10 +2870,10 @@ for (const [width, height] of [[320, 568], [390, 844]]) {
       assert.deepEqual(await page.$$eval('#result-acts .at-seg', l => l.map(el => [el.textContent, el.classList.contains('on'), el.classList.contains('now')])), [['초저녁', true, false], ['달밤', true, true], ['동틀 녘', false, false]]);
       assert.equal(await page.locator('#result-scene').count(), 0, '"맡긴 주민은 모두 무사해."는 도달 줄이 대신한다');
       // 2. 받은 엽전: 항목 넷이 하나씩(늦어지는 애니메이션), 합계는 0에서 146까지
-      assert.deepEqual(await page.$$eval('#result-shards .sb-part', l => l.map(li => [li.dataset.part, li.querySelector('.sb-label').textContent, li.querySelector('.sb-n')?.textContent || '', li.querySelector('.sb-amt').textContent])), [['villagers', '맡긴 주민', '34명', '+34'], ['time', '버틴 시간', '6:12', '+62'], ['kills', '쓰러뜨린 적', '412', '+20'], ['midboss', '중간 보스', '', '+30']]);
+      assert.deepEqual(await page.$$eval('#result-shards .sb-part', l => l.map(li => [li.dataset.part, li.querySelector('.sb-label').textContent, li.querySelector('.sb-n')?.textContent || '', li.querySelector('.sb-amt').textContent])), [['villagers', '맡긴 주민', '34명', '+34'], ['time', '버틴 시간', '6:12', '+62'], ['kills', '쓰러뜨린 적', '412', '+20'], ['midboss', '막 보스', '', '+30']]);
       const delays = await page.$$eval('#result-shards .sb-part', l => l.map(li => parseFloat(getComputedStyle(li).animationDelay)));
       assert.ok(delays.every((d, i) => i === 0 || d > delays[i - 1]), `하나씩 차오른다 ${delays}`);
-      assert.match(await page.getAttribute('#result-shards', 'aria-label'), /^받은 엽전 146닢: 맡긴 주민 34, 버틴 시간 62, 쓰러뜨린 적 20, 중간 보스 30$/);
+      assert.match(await page.getAttribute('#result-shards', 'aria-label'), /^받은 엽전 146닢: 맡긴 주민 34, 버틴 시간 62, 쓰러뜨린 적 20, 막 보스 30$/);
       await page.waitForFunction(() => document.querySelector('#shards-total').textContent === '+146', null, { timeout: 4000 });
       // 3·4. 마을 식구 · 열린 건물 · 찾은 봉인("○○ 봉인", 머리말 "새 무기를 찾았어!")
       assert.equal(await t('#result-people'), '마을 식구 +34');

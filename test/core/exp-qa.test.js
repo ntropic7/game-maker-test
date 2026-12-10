@@ -1035,7 +1035,7 @@ test('X0 일반 밤 보스: 기절한 보스에 맞는 등대 폭발(burst) 피�
   assert.equal(damageBoss(make(), 100, 'burst'), 100);
   assert.equal(damageBoss(make(), 100, 'shot'), 300);
   assert.equal(damageBoss(make(), 100, 'loop'), 300);
-  assert.equal(damageBoss(make('walk'), 100, 'shot'), 40);
+  assert.equal(damageBoss(make('walk'), 100, 'shot'), 70); // v0.23 PM: 장수풍뎅이 등껍질 ×0.4 → ×0.7(config BOSS.beetleShellMultiplier)
   assert.equal(damageBoss(make('walk'), 100, 'release'), 100);
   assert.equal(damageBoss(make('walk'), 100, 'burst'), 100);
 });

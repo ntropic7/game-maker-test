@@ -260,7 +260,7 @@ export const GROWTH_COPY = Object.freeze({
     sealItem: '{weapon} 봉인',
     toVillage: '마을로',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '중간 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
+    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
     // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
     //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
     next: Object.freeze({
@@ -295,15 +295,15 @@ export const GROWTH_COPY = Object.freeze({
   // 안내 목소리는 반말 명령, by[char]는 그 판 주인공 말풍선(피오·다올 반말, 도담 어른). 자리 표시·조사 규칙은 이 파일 머리 주석 그대로.
   // "셋 이상 맡기면"은 회복 문턱(LIGHTHOUSE.healMinVillagers)과 빛 머금기 문턱이 같아서 한 말로 묶었다. 숫자가 바뀌면 이 글도 바꾼다.
   v22: Object.freeze({
-    // 첫 판 안내 6단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    // 첫 판 안내 단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    // v0.23: 껍데기·작은 포획자를 없애 captor 단계를 뺐다(5단계). boss는 첫 막 보스가 나올 때(옛: 왕밤송이가 처음 껍데기를 닫을 때)
     tutorial: Object.freeze({
       move: '끌어서 움직여 봐',
       rescue: '할머니에게 가 봐! 닿으면 줄에 서.',
       bank: '등대에 맡기면 펑! 셋 이상이면 하트도 차.',
       infuse: '무기가 빛을 머금었어! 잠깐 더 세고 빨라져.',
       card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.', // 첫 카드 창 부제
-      captor: '등대로 끌고 와서 맡기면 껍데기가 깨져!', // 1:30 작은 포획자가 껍데기를 닫을 때
-      boss: '보스도 등대로 끌고 와서 맡겨!', // 왕밤송이가 처음 껍데기를 닫을 때
+      boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!', // 첫 막 보스(왕밤송이)가 나올 때
     }),
     // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이)
     firstSeen: Object.freeze({
@@ -322,8 +322,8 @@ export const GROWTH_COPY = Object.freeze({
       break: '껍데기가 깨졌다!',
       breakFlash: '쨍그랑!',
       breakBy: Object.freeze({ pio: '깨졌다! 이제 구할게!', daol: '후후, 깨졌네.', dodam: '쩍 갈라졌군.' }),
-      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(첫 판은 tutorial.captor)
-      bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!', // 막 보스가 나온 뒤 한 번
+      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(v0.23: 작은 포획자가 없어 쓰지 않는다)
+      bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // 막 보스가 나온 뒤 한 번(v0.23: 쓰러뜨리면 우리가 열린다)
     }),
     // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
     captorName: '망태 대장',
@@ -336,7 +336,7 @@ export const GROWTH_COPY = Object.freeze({
       moru: '하하, 숨 좀 쉬겠네! 따라가지.',
       moruBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
       rang: '둥둥! 풀려났다, 같이 가자!',
-      calls: Object.freeze({ moru: '여기 갇혔네! 등대로 데려가!', rang: '둥둥! 여기야, 등대로 가자!' }),
+      calls: Object.freeze({ moru: '여기 갇혔네! 이 녀석을 쓰러뜨려 주게!', rang: '둥둥! 여기야, 거미를 쓰러뜨려 줘!' }), // v0.23 PM: 껍데기가 빠져 '등대로'를 뺐다
       banked: '갇혔던 사람들 덕에 더 오래 머금어!',
       tag: '갇혔던 {n}명',
     }),

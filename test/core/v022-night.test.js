@@ -1,19 +1,20 @@
-// v0.22 빛을 잇는 밤(Core-A): 막은 보스가 쓰러져야 넘어간다 · 밤 시계 · 성난 보스 · 어둠 껍데기 · 우리와 붙잡힌 사람 · 작은 포획자 ·
-// 빛 머금기 켜기 · 첫 판 안내 6단계 · HUD·판 요약 · 봇 · 결정성. 설계: docs/design/afterlight-v022-signature.md §2·§3·§8.1·§12
+// v0.22 빛을 잇는 밤(Core-A): 막은 보스가 쓰러져야 넘어간다 · 밤 시계 · 성난 보스 · 우리와 붙잡힌 사람 ·
+// 빛 머금기 켜기 · HUD·판 요약 · 봇 · 결정성. 설계: docs/design/afterlight-v022-signature.md §2·§3·§8.1·§12
+// v0.23(오너 테스트 #4, PM 결정): 어둠 껍데기·작은 포획자를 껐다. 그 시험(닫힘·깨기·보스 들어옴·포획자·첫 판 안내 6단계·봇 끌기·막힘 방지)은
+// test/core/v023-night.test.js가 "닫지 않는다·쓰러지면 그 자리에서 우리·보통 우두머리·5단계·그냥 싸운다"로 바꿔 본다.
 // 규칙 테스트는 진행자를 멈춘 조용한 밤에서 검사할 것만 놓는다. 막 흐름은 장면을 켠 밤(sceneNight)에서 실제 진행자로 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, stepNight, drainEvents, hudSnapshot, runSummary, chooseCard, claimChest, STEP } from '../../src/core/sim.js';
-import { spawnElite, hpCurveScale, actSpeedScale, syncMidboss } from '../../src/core/enemies.js';
+import { hpCurveScale, actSpeedScale, syncMidboss } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { mothRate, lerpTable, armActBoss, beatAt, nightNominal } from '../../src/core/director.js';
-import { damageEnemy, damageBoss, killEnemy } from '../../src/core/damage.js';
+import { killEnemy } from '../../src/core/damage.js';
 import { burstRadius } from '../../src/core/lighthouse.js';
 import { infusionOn, startInfusion } from '../../src/core/infusion.js';
-import { armCaptor } from '../../src/core/captives.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
-import { ACTS, NIGHT_BEATS, TIMELINE, SHELL, CAPTIVES, INFUSION, ENRAGE, ENEMIES, BOSS, LIGHTHOUSE, WORLD } from '../../src/core/config.js';
+import { ACTS, NIGHT_BEATS, TIMELINE, SHELL, CAPTIVES, INFUSION, ENRAGE, BOSS, LIGHTHOUSE } from '../../src/core/config.js';
 import { night, run, clearWorld } from './helpers.js';
 import { quietNight, placePlayer, addLine, bankAndResolve, LH } from './helpers12.js';
 
@@ -85,8 +86,8 @@ function pinMidboss(state, mb, x, y) {
   syncMidboss(state);
 }
 
-// 껍데기 막 보스(왕밤송이) 하나를 조용한 밤에 놓는다
-function shellBoss(state, kind = 'kingBurr') {
+// 막 보스(왕밤송이) 하나를 조용한 밤에 놓는다(v0.23: 껍데기는 닫지 않는다, 우리 셋만)
+function actBoss(state, kind = 'kingBurr') {
   const mb = spawnMidboss(state, kind);
   armActBoss(state, mb);
   drainEvents(state);
@@ -95,19 +96,19 @@ function shellBoss(state, kind = 'kingBurr') {
 
 // ── 계약 ──
 
-test('v0.22 수치 계약: INFUSION 이름·값, 껍데기·우리, 막 보스·성남, 작은 포획자, 명목 시각(왕거미 2막 + 3:00 · 장수풍뎅이 3막 + 1:40)', () => {
+test('v0.22 수치 계약: INFUSION 이름·값, 우리, 막 보스·성남, 명목 시각(왕거미 2막 + 3:00 · 장수풍뎅이 3막 + 1:40). v0.23: 껍데기·작은 포획자 끔', () => {
   // v0.22 QA 2차: 1명당 0.8 → 2.2초 · 최대 10 → 24초(금빛 12 → 30) · 기본 피해 0.92 → 0.76(머금은 시간 16~21% → 약 45%, 평균 화력은 맞춤)
   assert.deepEqual({ ...INFUSION }, { minBank: 3, perVillager: 2.2, cap: 24, goldScale: 1.5, goldCap: 30, captiveBonus: 0.5, mult: 1.35, cooldown: 0.8, baseScale: 0.76 });
-  assert.deepEqual([...SHELL.at], [0.75, 0.5, 0.25]);
-  assert.deepEqual([...SHELL.captorAt], [0.5]);
+  // v0.23(오너 테스트 #4, PM 결정): 껍데기 문턱을 비웠다(옛 [0.75, 0.5, 0.25] · 포획자 [0.5]). 나머지 값은 옛 그대로 남아 있다
+  assert.deepEqual([...SHELL.at], []);
+  assert.deepEqual([...SHELL.captorAt], []);
   assert.deepEqual([SHELL.closed, SHELL.cracked, SHELL.crackAfter, SHELL.breakDamage, SHELL.stagger, SHELL.pingGap], [0.2, 0.6, 30, 0.12, 2.5, 0.15]);
   assert.deepEqual([CAPTIVES.cages, CAPTIVES.perCage, CAPTIVES.captorCages, CAPTIVES.captorPerCage], [3, 3, 1, 2]);
   assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang' });
   assert.deepEqual(ACTS.map(a => [a.n, a.boss, a.enrageAfter]), [[1, 'kingBurr', 120], [2, 'queenSpider', 120], [3, 'beetle', 180]]);
   assert.deepEqual({ ...ENRAGE }, { speed: 1.3, pace: 0.7, crowd: 1.3 });
   assert.equal(NIGHT_BEATS.elites[0].at, 90);
-  assert.equal(NIGHT_BEATS.elites[0].captor, true, '1:30 큰 나방 = 작은 포획자');
-  assert.ok(!NIGHT_BEATS.elites[1].captor && !NIGHT_BEATS.elites[2].captor, '그 뒤 우두머리는 그대로');
+  assert.ok(NIGHT_BEATS.elites.every(elite => !elite.captor), 'v0.23: 1:30 큰 나방은 보통 우두머리(작은 포획자 없음)');
   assert.equal(NIGHT_BEATS.midbosses[1].at - ACTS[1].at, 180, '왕거미 = 2막 시작 + 3:00');
   assert.equal(TIMELINE.bossArrive - ACTS[2].at, 100, '장수풍뎅이 = 3막 시작 + 1:40');
   assert.equal(LIGHTHOUSE.burstBaseRadius + LIGHTHOUSE.burstRadiusPerVillager * 3, burstRadius(3));
@@ -199,7 +200,7 @@ test('밤 시계: 막이 일찍 시작해도 세기(새 적 체력·걷기·나�
   const b = calmNight();
   for (const state of [a, b]) state.t = 190;
   // a만 2막을 일찍(3:10) 연다: 왕밤송이를 막 보스로 놓고 쓰러뜨린다
-  const mb = shellBoss(a);
+  const mb = actBoss(a);
   killEnemy(a, mb, 'burst');
   run(a, STEP);
   assert.equal(a.act, 2, '2막이 일찍 시작');
@@ -222,7 +223,7 @@ test('밤 시계: 보스를 끌어도 세기가 멈추지 않는다(왕밤송이
   const state = calmNight();
   // 1막을 끈다: 막은 1에 머물지만 곡선은 판 시간으로 오른다
   state.t = 170;
-  const kb = shellBoss(state);
+  const kb = actBoss(state);
   const at = t => {
     state.t = t;
     return { hp: hpCurveScale(state, 'moth'), speed: actSpeedScale(state), moth: lerpTable(TIMELINE.mothRate, t) };
@@ -235,7 +236,7 @@ test('밤 시계: 보스를 끌어도 세기가 멈추지 않는다(왕밤송이
   run(state, STEP);
   assert.equal(state.act, 2);
   state.t = 400;
-  shellBoss(state, 'queenSpider');
+  actBoss(state, 'queenSpider');
   const b0 = at(400);
   const b1 = at(520);
   assert.equal(state.act, 2);
@@ -277,7 +278,7 @@ test('성난 보스: 둘레 적 ×1.3(나방 생성) · 장수풍뎅이 걷기 �
   assert.ok(Math.abs(boss.x - x0 - BOSS.speed * ENRAGE.speed * STEP) < 1e-6, '걷기 ×1.3');
   // 왕거미: 부채·당기기·소환 대기
   const quiet = calmNight();
-  const queen = shellBoss(quiet, 'queenSpider');
+  const queen = actBoss(quiet, 'queenSpider');
   pinMidboss(quiet, queen, LH.x + 300, LH.y);
   queen.fanCd = 5;
   queen.enraged = true;
@@ -285,209 +286,7 @@ test('성난 보스: 둘레 적 ×1.3(나방 생성) · 장수풍뎅이 걷기 �
   assert.ok(Math.abs(queen.fanCd - (5 - STEP / ENRAGE.pace)) < 1e-9, '왕거미 부채 대기 ×0.7');
 });
 
-// ── 어둠 껍데기 ──
-
-test('어둠 껍데기: 75·50·25%에서 닫힌다 · 무기 ×0.2(팅 0.15초에 한 번) · 등대 폭발은 그대로 · 경직 면역 · 30초에 금(×0.6)', () => {
-  const state = calmNight();
-  const mb = shellBoss(state);
-  placePlayer(state, LH.x, LH.y + 420);
-  pinMidboss(state, mb, LH.x + 400, LH.y - 300);
-  mb.hp = mb.maxHp * 0.76;
-  let events = run(state, STEP);
-  assert.ok(!events.some(e => e.type === 'shellClose'), '76%에서는 아직');
-  mb.hp = mb.maxHp * 0.749;
-  events = run(state, STEP);
-  const close = events.find(e => e.type === 'shellClose');
-  assert.ok(close, '75%에서 닫힌다');
-  assert.deepEqual({ bossKind: close.bossKind, bossId: close.bossId, index: close.index }, { bossKind: 'kingBurr', bossId: mb.id, index: 0 });
-  assert.equal(mb.shell.on, true);
-  assert.equal(hudSnapshot(state).actBoss.shell, 'on');
-  assert.equal(state.midboss.shell.on, true, '거울도 껍데기를 비춘다');
-  let hp = mb.hp;
-  damageEnemy(state, mb, 100, 'spark', 0, 0, 0);
-  assert.ok(Math.abs(hp - mb.hp - 100 * SHELL.closed) < 1e-9, '무기 피해 ×0.2');
-  damageEnemy(state, mb, 100, 'spark', 0, 0, 0);
-  let pings = drainEvents(state).filter(e => e.type === 'shellPing');
-  assert.equal(pings.length, 1, '같은 순간 두 번 맞아도 팅은 한 번');
-  run(state, SHELL.pingGap + STEP);
-  damageEnemy(state, mb, 100, 'spark', 0, 0, 0);
-  pings = drainEvents(state).filter(e => e.type === 'shellPing');
-  assert.equal(pings.length, 1, '0.15초 뒤 다시 팅');
-  hp = mb.hp;
-  damageEnemy(state, mb, 100, 'burst', 0, 0, 0);
-  assert.ok(Math.abs(hp - mb.hp - 100) < 1e-9, '등대 폭발은 껍데기와 상관없다');
-  mb.stun = 3;
-  mb.sleep = 2;
-  run(state, STEP);
-  assert.equal(mb.stun, 0, '기절 면역');
-  assert.equal(mb.sleep, 0, '잠 면역');
-  assert.equal(state.midboss.stunned, false);
-  events = run(state, SHELL.crackAfter);
-  const crack = events.find(e => e.type === 'shellCrack');
-  assert.ok(crack && crack.bossId === mb.id, '30초에 금');
-  assert.ok(near(crack.t, close.t + SHELL.crackAfter, 2 * STEP));
-  assert.equal(hudSnapshot(state).actBoss.shell, 'cracked');
-  hp = mb.hp;
-  run(state, SHELL.pingGap + STEP);
-  damageEnemy(state, mb, 100, 'spark', 0, 0, 0);
-  assert.ok(Math.abs(hp - mb.hp - 100 * SHELL.cracked) < 1e-9, '금 간 뒤 ×0.6');
-  assert.equal(runSummary(state).shells.cracked, 1);
-});
-
-test('껍데기는 등대 폭발 반경(140 + 30n, 보스 몸 반지름 더함) 안에서 맡겨야 깨진다: 12% 피해 · 경직 2.5초 · 우리 하나(등대 곁에 3명)', () => {
-  for (const charged of [true, false]) {
-    const state = calmNight();
-    const mb = shellBoss(state);
-    placePlayer(state, LH.x, LH.y + 420);
-    const R = burstRadius(3) + mb.radius;
-    pinMidboss(state, mb, LH.x + R - 4, LH.y);
-    mb.hp = mb.maxHp * 0.74;
-    run(state, STEP);
-    assert.equal(mb.shell.on, true);
-    state.lighthouse.charge = charged ? 1 : 0;
-    addLine(state, 3);
-    const hp = mb.hp;
-    const events = bankAndResolve(state);
-    const brk = events.find(e => e.type === 'shellBreak');
-    assert.ok(brk, `반경 안 맡기기로 깨진다(충전 ${charged})`);
-    assert.deepEqual({ bossKind: brk.bossKind, bossId: brk.bossId, index: brk.index, damage: brk.damage }, { bossKind: 'kingBurr', bossId: mb.id, index: 0, damage: Math.round(mb.maxHp * SHELL.breakDamage) });
-    assert.ok(hp - mb.hp >= mb.maxHp * SHELL.breakDamage - 1e-6, '최대 체력 12% 이상 깎인다');
-    assert.equal(mb.shell.on, false);
-    assert.equal(mb.shell.index, 1, '다음 껍데기(50%)');
-    assert.ok(near(mb.shellStaggerUntil - brk.t, SHELL.stagger, 1e-9), '경직 2.5초');
-    assert.equal(state.midboss.stunned, true, '경직은 기절로 그린다');
-    const open = events.find(e => e.type === 'cageOpen');
-    assert.ok(open, '우리 하나가 열린다');
-    assert.deepEqual({ bossKind: open.bossKind, bossId: open.bossId, n: open.n, index: open.index, left: open.left, named: open.named }, { bossKind: 'kingBurr', bossId: mb.id, n: 3, index: 0, left: 2, named: null });
-    const freed = state.lost.filter(v => open.ids.includes(v.id));
-    assert.equal(freed.length, 3);
-    for (const v of freed) {
-      assert.equal(v.captive, true);
-      assert.equal(v.fromBoss, 'kingBurr');
-      assert.equal(v.cluster, 'caged');
-      const d = Math.hypot(v.x - LH.x, v.y - LH.y);
-      assert.ok(Math.abs(d - (LIGHTHOUSE.radius + CAPTIVES.spill)) < 1, `등대 곁(원 밖) ${d}`);
-      assert.ok(v.x < LH.x, '보스 반대쪽에 쏟아진다');
-    }
-    assert.equal(hudSnapshot(state).actBoss.cagesLeft, 2);
-    // 경직 동안은 다시 닫지 않는다(깨진 피해로 50% 아래가 되어도 recloseGap 뒤에 닫힌다)
-    mb.hp = mb.maxHp * 0.45;
-    run(state, 1);
-    assert.equal(mb.shell.on, false, '깨진 뒤 2.5초는 다시 닫지 않는다');
-    const later = run(state, 2);
-    assert.ok(later.some(e => e.type === 'shellClose' && e.index === 1), '그 뒤 두 번째 껍데기');
-  }
-});
-
-test('반경 밖에서 맡기면 껍데기는 그대로다(1명이면 반경 170 + 몸)', () => {
-  const state = calmNight();
-  const mb = shellBoss(state);
-  placePlayer(state, LH.x, LH.y + 420);
-  pinMidboss(state, mb, LH.x + burstRadius(1) + mb.radius + 6, LH.y);
-  mb.hp = mb.maxHp * 0.74;
-  run(state, STEP);
-  state.lighthouse.charge = 1;
-  addLine(state, 1);
-  const events = bankAndResolve(state);
-  assert.ok(events.some(e => e.type === 'bankResult'));
-  assert.ok(!events.some(e => e.type === 'shellBreak' || e.type === 'cageOpen'));
-  assert.equal(mb.shell.on, true);
-  // 같은 자리, 2명이면 반경이 30 넓어져 닿는다
-  addLine(state, 2);
-  const again = bankAndResolve(state);
-  assert.ok(again.some(e => e.type === 'shellBreak'));
-});
-
-test('보스 들어옴: 껍데기 보스가 반경 안으로 들어오면 hud.preview.bossIn · 사건 bossInRange(나갔다 들어오면 다시, 1초 간격)', () => {
-  const state = calmNight();
-  const mb = shellBoss(state);
-  placePlayer(state, LH.x, LH.y + LIGHTHOUSE.radius + 60);
-  addLine(state, 2);
-  const R = burstRadius(2) + mb.radius;
-  pinMidboss(state, mb, LH.x + R + 40, LH.y);
-  mb.hp = mb.maxHp * 0.74;
-  let events = run(state, 0.2);
-  assert.equal(mb.shell.on, true);
-  assert.equal(hudSnapshot(state).preview.bossIn, false);
-  assert.ok(!events.some(e => e.type === 'bossInRange'));
-  pinMidboss(state, mb, LH.x + R - 20, LH.y);
-  events = run(state, STEP);
-  const inRange = events.find(e => e.type === 'bossInRange');
-  assert.ok(inRange, '들어온 순간');
-  assert.deepEqual({ bossId: inRange.bossId, bossKind: inRange.bossKind }, { bossId: mb.id, bossKind: 'kingBurr' });
-  assert.equal(hudSnapshot(state).preview.bossIn, true);
-  events = run(state, 0.5);
-  assert.ok(!events.some(e => e.type === 'bossInRange'), '머무는 동안은 한 번');
-  pinMidboss(state, mb, LH.x + R + 40, LH.y);
-  run(state, 0.2);
-  assert.equal(hudSnapshot(state).preview.bossIn, false);
-  pinMidboss(state, mb, LH.x + R - 20, LH.y);
-  events = run(state, 0.1);
-  assert.ok(!events.some(e => e.type === 'bossInRange'), '1초 안에 다시 들어오면 내지 않는다');
-  pinMidboss(state, mb, LH.x + R + 40, LH.y);
-  run(state, 1);
-  pinMidboss(state, mb, LH.x + R - 20, LH.y);
-  events = run(state, STEP);
-  assert.ok(events.some(e => e.type === 'bossInRange'), '나갔다 1초 넘어 다시 들어오면 다시');
-  // 껍데기가 없으면 들어와도 내지 않는다(다음 껍데기 문턱 50%보다 체력이 높다)
-  mb.shell.on = false;
-  mb.shell.index = 1;
-  pinMidboss(state, mb, LH.x + R + 40, LH.y);
-  run(state, 1.2);
-  pinMidboss(state, mb, LH.x + R - 20, LH.y);
-  events = run(state, STEP);
-  assert.ok(!events.some(e => e.type === 'bossInRange'));
-  assert.equal(hudSnapshot(state).preview.bossIn, false);
-});
-
-test('막 보스 셋 모두 껍데기 셋·우리 셋: 장수풍뎅이는 등껍질 배율 위에 ×0.2, 깨지면 boss.stagger 2.5초 · 쓰러지면 남은 우리가 한꺼번에', () => {
-  const state = calmNight();
-  state.act = 3;
-  state.director.actStarts[2] = 220;
-  state.director.actStarts[3] = 440;
-  state.t = 540;
-  spawnBoss(state);
-  armActBoss(state, state.boss);
-  const boss = state.boss;
-  boss.state = 'walk';
-  boss.timer = 0;
-  boss.hp = boss.maxHp * 0.74;
-  run(state, STEP);
-  assert.equal(boss.shell.on, true);
-  let hp = boss.hp;
-  damageBoss(state, 100, 'spark');
-  assert.ok(Math.abs(hp - boss.hp - 100 * BOSS.shellMultiplier * SHELL.closed) < 1e-9, '등껍질 ×0.4 × 껍데기 ×0.2');
-  boss.stagger = 2;
-  run(state, STEP);
-  assert.equal(boss.stagger, 0, '등대 휘청임 면역');
-  // 등대 곁으로 데려와 맡긴다
-  boss.x = LH.x + 150;
-  boss.y = LH.y;
-  boss.chargeTimer = 99;
-  boss.ashTimer = 99;
-  placePlayer(state, LH.x - 300, LH.y + 300);
-  state.lighthouse.charge = 0;
-  addLine(state, 2);
-  hp = boss.hp;
-  const events = bankAndResolve(state);
-  const brk = events.find(e => e.type === 'shellBreak');
-  assert.ok(brk && brk.bossKind === 'beetle');
-  assert.ok(hp - boss.hp >= boss.maxHp * SHELL.breakDamage - 1e-6, '12%(등껍질 배율 없이)');
-  assert.ok(boss.stagger > 2, '경직 2.5초');
-  assert.equal(events.filter(e => e.type === 'cageOpen').length, 1);
-  // 껍데기를 남긴 채 쓰러지면 남은 우리 둘이 그 자리에서 한꺼번에 열린다
-  boss.hp = 0;
-  const end = run(state, 0.2);
-  const opens = end.filter(e => e.type === 'cageOpen');
-  assert.equal(opens.length, 2, '남은 우리 둘');
-  assert.deepEqual(opens.map(e => e.left), [1, 0]);
-  assert.ok(end.some(e => e.type === 'nuriFreed'), '누리는 지금처럼');
-  const sum = runSummary(state);
-  assert.equal(sum.captives.freed, 9);
-  assert.equal(sum.shells.closed, 1);
-  assert.equal(sum.shells.broken, 1);
-  assert.equal(sum.acts.bossKilledAt[2] !== null, true, '장수풍뎅이 쓰러진 때');
-});
+// (v0.23: 어둠 껍데기 시험은 껍데기를 끄면서 test/core/v023-night.test.js의 '닫지 않는다'·'맡겨도 깰 껍데기가 없다'로 바뀌었다)
 
 test('보스 공격은 등대를 해치지 않는다(장수풍뎅이 돌진·잿불, 왕밤송이 가시를 등대 곁에서 30초)', () => {
   const state = calmNight();
@@ -504,7 +303,7 @@ test('보스 공격은 등대를 해치지 않는다(장수풍뎅이 돌진·잿
   assert.equal(state.lighthouse.hp, before, '등대 불빛 그대로');
   assert.ok(!events.some(e => e.type === 'lighthouseHit'));
   const quiet = calmNight();
-  const kb = shellBoss(quiet);
+  const kb = actBoss(quiet);
   pinMidboss(quiet, kb, LH.x + 60, LH.y);
   kb.novaCd = 0;
   quiet.lighthouse.hp = quiet.lighthouse.maxHp;
@@ -518,21 +317,21 @@ test('보스 공격은 등대를 해치지 않는다(장수풍뎅이 돌진·잿
 
 test('이름 있는 사람: 모루는 대장간이 닫힌 성장 판의 왕밤송이 마지막 우리(forgeOpen ?? forge), 랑은 그 판에 아직 안 나왔을 때 왕거미 마지막 우리', () => {
   const closed = calmNight({ meta: { char: 'pio', train: {} } });
-  assert.deepEqual(shellBoss(closed).cages.map(c => c.named), [null, null, 'moru']);
+  assert.deepEqual(actBoss(closed).cages.map(c => c.named), [null, null, 'moru']);
   const open = calmNight({ meta: { char: 'pio', train: {}, forge: true } });
-  assert.deepEqual(shellBoss(open).cages.map(c => c.named), [null, null, null], '대장간이 열렸으면 이름 없는 사람');
+  assert.deepEqual(actBoss(open).cages.map(c => c.named), [null, null, null], '대장간이 열렸으면 이름 없는 사람');
   const core = calmNight({ meta: { char: 'pio', train: {} } });
   core.meta.forge = { spark: 1 };
   core.meta.forgeOpen = false;
-  assert.equal(shellBoss(core).cages[2].named, 'moru', 'v0.22 meta: forgeOpen이 먼저(forge는 ★ 객체)');
+  assert.equal(actBoss(core).cages[2].named, 'moru', 'v0.22 meta: forgeOpen이 먼저(forge는 ★ 객체)');
   const plain = calmNight();
-  assert.equal(shellBoss(plain).cages[2].named, null, '성장 없는 옛 판에는 모루가 없다');
+  assert.equal(actBoss(plain).cages[2].named, null, '성장 없는 옛 판에는 모루가 없다');
   const rang = calmNight();
   rang.director.namedDone = { dodam: true };
-  assert.equal(shellBoss(rang, 'queenSpider').cages[2].named, 'rang');
+  assert.equal(actBoss(rang, 'queenSpider').cages[2].named, 'rang');
   const rangSeen = calmNight();
   rangSeen.director.namedDone = { dodam: true, rang: true };
-  assert.equal(shellBoss(rangSeen, 'queenSpider').cages[2].named, null, '80초에 랑이 나온 판');
+  assert.equal(actBoss(rangSeen, 'queenSpider').cages[2].named, null, '80초에 랑이 나온 판');
 });
 
 test('모루: 2:30 북쪽 무리는 없다. 왕밤송이 마지막 우리에서 풀려나 한 줄(namedAppeared), 맡기면 moruRescued', () => {
@@ -543,7 +342,7 @@ test('모루: 2:30 북쪽 무리는 없다. 왕밤송이 마지막 우리에서 
   assert.ok(!early.some(e => e.type === 'namedAppeared' && e.named === 'moru'), '2:30 모루 없음');
   assert.ok(!state.lost.some(v => v.named === 'moru'));
   state.director.quiet = true;
-  const mb = shellBoss(state);
+  const mb = actBoss(state);
   placePlayer(state, LH.x, LH.y + 420);
   pinMidboss(state, mb, LH.x + 600, LH.y);
   killEnemy(state, mb, 'burst');
@@ -566,43 +365,6 @@ test('모루: 2:30 북쪽 무리는 없다. 왕밤송이 마지막 우리에서 
   const after = run(state, 0.5); // 폭발 정지 프레임 뒤
   assert.ok(after.some(e => e.type === 'moruRescued') || bank.some(e => e.type === 'moruRescued'));
   assert.equal(runSummary(state).moruRescued, true);
-});
-
-test('작은 포획자(1:30 큰 나방): 장면표 우두머리 첫 번째, 우리 하나(2명) · 50%에서 껍데기 한 번 · 맡겨 깨면 2명', () => {
-  const state = sceneNight();
-  state.t = 88;
-  const events = runUntil(state, 4, (s, ev) => ev.some(e => e.type === 'eliteSpawn'));
-  const spawn = events.find(e => e.type === 'eliteSpawn');
-  assert.equal(spawn.kind, 'moth');
-  const captor = state.enemies.find(e => e.id === spawn.id);
-  assert.equal(captor.captor, true);
-  assert.deepEqual(captor.cages, [{ n: 2, named: null, open: false }]);
-  assert.ok(events.some(e => e.type === 'captorSpawn' && e.id === captor.id));
-  state.director.quiet = true;
-  captor.speed = 0;
-  captor.x = LH.x + 200;
-  captor.y = LH.y;
-  placePlayer(state, LH.x, LH.y + 420);
-  captor.hp = captor.maxHp * 0.49;
-  let ev = run(state, STEP);
-  assert.ok(ev.some(e => e.type === 'shellClose' && e.bossKind === 'moth' && e.bossId === captor.id && e.index === 0));
-  state.lighthouse.charge = 1;
-  addLine(state, 2);
-  ev = bankAndResolve(state);
-  assert.ok(ev.some(e => e.type === 'shellBreak' && e.bossId === captor.id));
-  const open = ev.find(e => e.type === 'cageOpen');
-  assert.ok(open && open.n === 2 && open.bossKind === 'moth' && open.left === 0);
-  if (!captor.dead) {
-    captor.hp = captor.maxHp * 0.2;
-    ev = run(state, 3);
-    assert.ok(!ev.some(e => e.type === 'shellClose'), '껍데기는 한 번만');
-  }
-  // 나루 장면표에는 포획자가 없다(같은 첫 우두머리여도 장면표에 captor가 없으면 보통 우두머리)
-  const quiet = calmNight();
-  const plain = spawnElite(quiet, 'moth');
-  assert.equal(plain.captor, undefined);
-  armCaptor(quiet, plain);
-  assert.equal(plain.shell.count, 1);
 });
 
 // ── 빛 머금기 ──
@@ -668,41 +430,7 @@ test('빛 머금기: 금빛 귀환이면 ×1.5(최대 goldCap초) · 머금는 �
   assert.ok(state.stats.kills > kills0);
 });
 
-// ── 첫 판 안내 6단계 ──
-
-test('첫 판 안내 6단계: rescue → bank(옛 단계 글) · infuse(첫 머금기) · card(첫 카드 창) · captor(포획자 껍데기) · boss(왕밤송이 껍데기), 한 번씩·막히지 않는다', () => {
-  const state = startNight({ seed: 3, firstNight: true });
-  const stages = [];
-  const events = run(state, 40, s => (s.tutorial.step === 'move' ? { x: 1, y: 0 } : { x: 0, y: 0 }), e => { if (e.type === 'tutorialStage') stages.push(e); });
-  assert.ok(events.length > 0);
-  assert.deepEqual(stages.slice(0, 2).map(e => [e.stage, e.index]), [['rescue', 1], ['bank', 2]], '보리 → 등대 단계(가만히 있어도 넘어간다)');
-  assert.ok(stages.every(e => typeof e.text === 'string' && e.text.length > 0));
-  // 첫 머금기 → infuse
-  state.lighthouse.charge = 1;
-  startInfusion(state, { n: 3 });
-  let ev = run(state, STEP);
-  assert.ok(ev.some(e => e.type === 'tutorialStage' && e.stage === 'infuse' && e.index === 3));
-  // 포획자·왕밤송이가 처음 껍데기를 닫을 때
-  clearWorld(state);
-  const captor = spawnElite(state, 'moth');
-  armCaptor(state, captor);
-  captor.hp = captor.maxHp * 0.4;
-  ev = run(state, 2 * STEP);
-  assert.ok(ev.some(e => e.type === 'tutorialStage' && e.stage === 'captor' && e.index === 5));
-  const mb = spawnMidboss(state, 'kingBurr');
-  armActBoss(state, mb);
-  run(state, 1.5);
-  mb.hp = mb.maxHp * 0.7;
-  ev = run(state, 2 * STEP);
-  assert.ok(ev.some(e => e.type === 'tutorialStage' && e.stage === 'boss' && e.index === 6));
-  // 다시 닫혀도 단계는 한 번
-  const all = [...stages, ...ev];
-  assert.equal(all.filter(e => e.type === 'tutorialStage' && e.stage === 'boss').length, 1);
-  // 보통 판에는 단계가 없다
-  const later = calmNight();
-  startInfusion(later, { n: 3 });
-  assert.ok(!run(later, STEP).some(e => e.type === 'tutorialStage'));
-});
+// (v0.23: 첫 판 안내는 5단계, test/core/v023-night.test.js)
 
 // ── HUD·요약 ──
 
@@ -729,30 +457,6 @@ test('HUD·요약 계약: hud.night · hud.actBoss · hud.infusion · hud.previe
 });
 
 // ── 봇·결정성 ──
-
-for (const [label, strategy, experiment] of [['피오 balanced', 'balanced', null], ['다올 threadLoop', 'threadLoop', 'weaver'], ['도담 builder', 'builder', 'builder']]) {
-  test(`봇(${label}): 껍데기 보스를 등대 반경으로 끌고 와 맡겨 깬다`, () => {
-    const state = calmNight({ experiment });
-    state.player.fireCd = 0;
-    const mb = shellBoss(state);
-    placePlayer(state, LH.x - 420, LH.y + 380);
-    pinMidboss(state, mb, LH.x - 380, LH.y + 200);
-    mb.speed = ENEMIES.kingBurr.speed;
-    mb.hp = mb.maxHp * 0.74;
-    run(state, STEP);
-    assert.equal(mb.shell.on, true);
-    addLine(state, 2);
-    for (const v of state.line) v.fireCd = 1;
-    const bot = createBot(STRATEGIES[strategy]);
-    let broke = null;
-    for (let i = 0; i < 60 * 40 && !broke; i++) {
-      calmPick(state);
-      stepNight(state, STEP, bot.input(state));
-      broke = drainEvents(state).find(e => e.type === 'shellBreak');
-    }
-    assert.ok(broke, `40초 안에 깬다(보스 ${Math.round(Math.hypot(mb.x - LH.x, mb.y - LH.y))}, 줄 ${state.line.length})`);
-  });
-}
 
 test('봇: 우리에서 나온 사람을 먼저 줍는다(같은 거리면 붙잡혔던 사람)', () => {
   const state = calmNight();
@@ -781,25 +485,3 @@ test('결정성: 같은 시드 두 판(봇 4분)은 요약·사건 수가 같다
   assert.equal(play(), play());
 });
 
-test('판 길이 지킴이: 막 보스를 오래 끌어도 막힘 방지(30초 금 · 성남)로 판이 끝으로 간다(왕거미를 무기만으로 깎는 판)', () => {
-  // 맡기지 않고 무기만 쓰는 판: 껍데기는 30초 뒤 금이 가 ×0.6이 되므로 무기로도 쓰러진다
-  const state = calmNight();
-  state.act = 2;
-  state.director.actStarts[2] = 220;
-  state.t = 400;
-  const mb = shellBoss(state, 'queenSpider');
-  placePlayer(state, LH.x, LH.y + 420);
-  pinMidboss(state, mb, LH.x + 600, LH.y + 200);
-  let guard = 0;
-  let events = [];
-  while (!mb.dead && guard++ < 60 * 400) {
-    damageEnemy(state, mb, 1, 'spark', 0, 0, 0); // 무기만: 틱마다 1(초당 60, 껍데기 ×0.2 → 12, 금 간 뒤 ×0.6 → 36)
-    stepNight(state, STEP, { x: 0, y: 0 });
-    events.push(...drainEvents(state));
-    if (events.length > 5000) events = events.filter(e => e.type !== 'shellPing' && e.type !== 'enemyHit');
-  }
-  assert.ok(mb.dead, '쓰러진다');
-  assert.ok(events.filter(e => e.type === 'shellCrack').length >= 1, '금이 간 껍데기로 깎았다');
-  run(state, 0.2);
-  assert.equal(state.act, 3, '3막');
-});

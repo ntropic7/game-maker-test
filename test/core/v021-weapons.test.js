@@ -353,7 +353,7 @@ test('은하수 5단계: 세 갈래(120도) + 별 부스러기(맞힌 4번마다
   assert.ok(outside.dead);
   assert.equal(kill.stats.byCause.milkyDust, 1, '부스러기 처치');
   assert.equal(kill.stats.byCause.milkyway ?? 0, 0, '갈래는 바깥 적에 안 닿는다');
-  // 보스: 몸통이 0번 갈래 위에 있으면 갈래마다 한 번(껍질 ×0.4)
+  // 보스: 몸통이 0번 갈래 위에 있으면 갈래마다 한 번(장수풍뎅이 껍질 ×0.7, v0.23 PM)
   const bossNight = quiet('pio');
   bossNight.cards.owned.milkyway = 5;
   holdFireflies(bossNight);
@@ -366,7 +366,7 @@ test('은하수 5단계: 세 갈래(120도) + 별 부스러기(맞힌 4번마다
   const gap = spec.gapShare * ((2 * Math.PI) / 3 / spec.spin);
   const hits = all(tick(bossNight, gap - 0.1), 'bossHit');
   assert.equal(hits.length, 1, '한 갈래 한 번');
-  assert.ok(near(before - boss.hp, spec.damage[4] * B * 0.4, 1e-6));
+  assert.ok(near(before - boss.hp, spec.damage[4] * B * 0.7, 1e-6));
   const later = all(tick(bossNight, 1.2), 'bossHit');
   assert.equal(later.length, 1, '다음 갈래가 오면 또 한 번');
 });

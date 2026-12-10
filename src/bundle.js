@@ -264,7 +264,7 @@ const GROWTH_COPY = Object.freeze({
     sealItem: '{weapon} 봉인',
     toVillage: '마을로',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '중간 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
+    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '쓰러뜨린 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
     // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
     //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
     next: Object.freeze({
@@ -299,15 +299,15 @@ const GROWTH_COPY = Object.freeze({
   // 안내 목소리는 반말 명령, by[char]는 그 판 주인공 말풍선(피오·다올 반말, 도담 어른). 자리 표시·조사 규칙은 이 파일 머리 주석 그대로.
   // "셋 이상 맡기면"은 회복 문턱(LIGHTHOUSE.healMinVillagers)과 빛 머금기 문턱이 같아서 한 말로 묶었다. 숫자가 바뀌면 이 글도 바꾼다.
   v22: Object.freeze({
-    // 첫 판 안내 6단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    // 첫 판 안내 단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
+    // v0.23: 껍데기·작은 포획자를 없애 captor 단계를 뺐다(5단계). boss는 첫 막 보스가 나올 때(옛: 왕밤송이가 처음 껍데기를 닫을 때)
     tutorial: Object.freeze({
       move: '끌어서 움직여 봐',
       rescue: '할머니에게 가 봐! 닿으면 줄에 서.',
       bank: '등대에 맡기면 펑! 셋 이상이면 하트도 차.',
       infuse: '무기가 빛을 머금었어! 잠깐 더 세고 빨라져.',
       card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.', // 첫 카드 창 부제
-      captor: '등대로 끌고 와서 맡기면 껍데기가 깨져!', // 1:30 작은 포획자가 껍데기를 닫을 때
-      boss: '보스도 등대로 끌고 와서 맡겨!', // 왕밤송이가 처음 껍데기를 닫을 때
+      boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!', // 첫 막 보스(왕밤송이)가 나올 때
     }),
     // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이)
     firstSeen: Object.freeze({
@@ -326,8 +326,8 @@ const GROWTH_COPY = Object.freeze({
       break: '껍데기가 깨졌다!',
       breakFlash: '쨍그랑!',
       breakBy: Object.freeze({ pio: '깨졌다! 이제 구할게!', daol: '후후, 깨졌네.', dodam: '쩍 갈라졌군.' }),
-      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(첫 판은 tutorial.captor)
-      bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!', // 막 보스가 나온 뒤 한 번
+      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(v0.23: 작은 포획자가 없어 쓰지 않는다)
+      bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // 막 보스가 나온 뒤 한 번(v0.23: 쓰러뜨리면 우리가 열린다)
     }),
     // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
     captorName: '망태 대장',
@@ -340,7 +340,7 @@ const GROWTH_COPY = Object.freeze({
       moru: '하하, 숨 좀 쉬겠네! 따라가지.',
       moruBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
       rang: '둥둥! 풀려났다, 같이 가자!',
-      calls: Object.freeze({ moru: '여기 갇혔네! 등대로 데려가!', rang: '둥둥! 여기야, 등대로 가자!' }),
+      calls: Object.freeze({ moru: '여기 갇혔네! 이 녀석을 쓰러뜨려 주게!', rang: '둥둥! 여기야, 거미를 쓰러뜨려 줘!' }), // v0.23 PM: 껍데기가 빠져 '등대로'를 뺐다
       banked: '갇혔던 사람들 덕에 더 오래 머금어!',
       tag: '갇혔던 {n}명',
     }),
@@ -413,7 +413,7 @@ const GROWTH_COPY = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.22.0';
+const GAME_VERSION = '0.23.0';
 
 const WORLD = Object.freeze({
   width: 1000,
@@ -556,7 +556,7 @@ const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 2600, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초)
+  kingBurr: { hp: 1700, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -573,7 +573,7 @@ const ENEMIES = Object.freeze({
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
   boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
-  queenSpider: { hp: 8500, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초)
+  queenSpider: { hp: 6200, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
 const ENEMY_CAP = 200;
@@ -699,9 +699,10 @@ const NIGHT_BEATS = Object.freeze({
   // 살아 있는 멧돼지가 maxAlive 이상이면 그 차례는 거른다(떼가 쌓여 화면을 덮지 않게).
   boars: Object.freeze({ from: 440, every: Object.freeze([10, 14]), herd: Object.freeze([3, 5]), spread: 40, avoidPlayer: 300, maxAlive: 16 }),
   // 우두머리: 1:30 큰 나방, 5:40 큰 재덩이 또는 큰 밤송이(시드 짝수 재덩이), 8:20 큰 멧돼지.
-  // v0.22(Core-A): 첫 우두머리(1:30 큰 나방)는 작은 포획자다(captor: 우리 하나·껍데기 한 번, 설계 §3.4, captives.js)
+  // v0.23(오너 테스트 #4 "특수조건 피로감"): 1:30 작은 포획자(망태 대장, 옛 captor: true — 우리 하나·껍데기 한 번)를 없앴다.
+  // v0.21처럼 보통 큰 나방 우두머리다(우리·경고 줄 없음). captor 칸을 다시 달면 captives.armCaptor 길이 그대로 살아난다.
   elites: Object.freeze([
-    Object.freeze({ at: 90, kinds: Object.freeze(['moth']), captor: true }),
+    Object.freeze({ at: 90, kinds: Object.freeze(['moth']) }),
     Object.freeze({ at: 340, kinds: Object.freeze(['lump', 'burr']) }),
     Object.freeze({ at: 500, kinds: Object.freeze(['boar']) }),
   ]),
@@ -755,9 +756,12 @@ const INFUSION = Object.freeze({ minBank: 3, perVillager: 2.2, cap: 24, goldScal
 // 닫힌 동안 무기 피해 ×closed(금 간 뒤 ×cracked), 경직(기절·얼음·잠·등대 휘청임) 면역. 닫힌 지 crackAfter초면 금이 간다(막힘 방지).
 // 보스가 등대 폭발 반경(LIGHTHOUSE 140 + 30n, 최대 500, 보스 몸 반지름 더함) 안에 있을 때 1명 이상 맡기면 깨진다:
 // 최대 체력 × breakDamage 피해, stagger초 경직, 우리 하나가 열린다. 깨진 뒤 recloseGap초는 다시 닫지 않는다. "팅" 사건은 pingGap초에 한 번까지.
+// v0.23(오너 테스트 #4: "보스에 특수조건 달면 피로감이 심해", PM 결정): 껍데기를 끈다. 문턱이 비어 있으니 어떤 보스도 닫지 않는다
+// (옛 at [0.75, 0.5, 0.25] · captorAt [0.5]). 닫히지 않으면 그림·소리·안내·"보스 들어옴"·봇 끌기가 모두 나오지 않는다.
+// 막 보스의 우리는 남는다: 보스가 쓰러지면 그 자리에서 한꺼번에 열린다(captives.updateShells → openAllCages). 나머지 값은 옛 그대로 둔다.
 const SHELL = Object.freeze({
-  at: Object.freeze([0.75, 0.5, 0.25]),
-  captorAt: Object.freeze([0.5]),
+  at: Object.freeze([]),
+  captorAt: Object.freeze([]),
   closed: 0.2,
   cracked: 0.6,
   crackAfter: 30,
@@ -768,6 +772,7 @@ const SHELL = Object.freeze({
 });
 
 // 붙잡힌 사람(§3.3·§3.4, captives.js): 막 보스는 우리 cages개(각 perCage명), 작은 포획자는 captorCages개(각 captorPerCage명)를 지고 나온다.
+// v0.23: 껍데기·작은 포획자가 없어 우리는 막 보스가 쓰러질 때 그 자리에서 한꺼번에 열린다(captorCages·captorPerCage는 쓰지 않는다).
 // 우리가 열리면 사람들이 등대 원 가장자리 밖 spill만큼에(보스 쪽, 호 spread 라디안) 쏟아진다. 이름 있는 사람은 그 보스의 마지막 우리에
 // (named: 왕밤송이 대장장이 모루 — 대장간이 닫힌 성장 판에서만, 왕거미 악사 랑 — 그 판에 랑이 아직 안 나왔을 때만). 누리는 지금처럼 장수풍뎅이가 쓰러지면.
 const CAPTIVES = Object.freeze({
@@ -810,7 +815,9 @@ const TIMELINE = Object.freeze({
   // 2막 앞부분(4:30)을 더 세게 올리면 도담 끝 단계가 무너져(나방에 둘러싸임) 이 선에서 멈췄다
   // v0.22(Core-A): 밤 시계로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 hpBoss(옛 표의 [545, 5.9])
   // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3:00부터 ×1.25(붙잡힌 사람 9명 × 보스 셋을 맡겨 하트를 자주 채워 성장 0 새벽 40~65%였다)
-  hpCurve: Object.freeze([[0, 1], [180, 1.6], [270, 4.0], [330, 5.75], [440, 7.75], [530, 9.75]]),
+  // v0.23(docs/qa/afterlight-v023-balance.md): 5:30부터 ×1.1(옛 [330, 5.75]·[440, 7.75]·[530, 9.75]). 껍데기를 빼고 보스전이 짧아져 막이 일찍 넘어가자
+  // (3막 시작이 밤 시계로 15~45초 이르다) 2·3막 적이 그만큼 약하게 나와 중반 새벽이 87~90%(30시드)였다 → 80%(v0.22 76%)
+  hpCurve: Object.freeze([[0, 1], [180, 1.6], [270, 4.0], [330, 6.3], [440, 8.5], [530, 10.7]]),
   hpBoss: 5.9,
   hpCurveSkip: Object.freeze(['gnawer']),
   // v0.22(Core-A) 적 걷기 속도 곡선(밤 시계, ACTS[n].speed를 20초에 걸쳐 잇는다): 막이 일찍 시작해도 속도가 뛰지 않는다. 장수풍뎅이전은 bossSpeed
@@ -821,11 +828,11 @@ const TIMELINE = Object.freeze({
   firstNightLumpsFrom: 120, // (= lumpsFrom)
   // v0.21 QA: 2.2 → 2.8. PM(3차): 3.2. 첫 판은 구조 목표가 60이라 2.8이면 좋은 봇 튜토리얼 새벽이 35%였다(40시드) → 3.2면 18%.
   // 오너 요구 "기본 능력치로는 클리어가 안 되고 쌓으면 깨진다". 적은 1분 뒤 보통 판과 같고, 첫 판 보스만 조금 더 버틴다(설계 §3.5)
-  firstNightBossHp: 5.0, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%)
+  firstNightBossHp: 4.0, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%). v0.23: 5.0 → 4.0(보통 판 3.6 + 0.4, PM 3차 규칙)
   // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
   laterNightMoth: 1.1,
   // v0.21: 보스가 9:00에 오고 피오가 Lv25 넘게 자라 있어 ×1.15면 보스전이 15~40초였다(봇) → ×2.2(보스전 약 50~80초)
-  laterNightBossHp: 4.6, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
+  laterNightBossHp: 3.6, // v0.23(docs/qa/afterlight-v023-balance.md): 4.6 → 3.6(껍데기 깨기 12% × 3이 빠지자 ×5.0에서 피오 장수풍뎅이전이 중반 112초·초반 새벽 30%였다. 등껍질 ×0.4는 피오 탄에 걸리고 다올 고리에는 안 걸려 셋 차이가 크다. 3.6이면 중반 피오 92 · 다올 30 · 도담 28초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
   event: Object.freeze({ announceAt: 250, startAt: 260, endAt: 292 }),
 });
 
@@ -882,6 +889,10 @@ const BOSS = Object.freeze({
   // 기절·껍질 배율(stunMultiplier·shellMultiplier)은 나루 해오라기와 함께 써서 그대로 두고 장수풍뎅이 체력만 바꿨다.
   hp: 12500,
   shellMultiplier: 0.4,
+  // v0.23 PM(오너 테스트 #4 '피로감'): 장수풍뎅이만 등껍질 배율 0.4 → 0.7. 등껍질 ×0.4는 탄('shot')에만 걸리고 다올 고리 · 도담 설치물('loop')은
+  // 고정 피해라, 어둠 껍데기 깨기(최대 체력 12% × 3, 누구나 같은 몫)가 빠지자 피오만 장수풍뎅이전이 92초로 길어졌다(다올 30 · 도담 28초).
+  // 석등 기절 ×3은 그대로 덤이다. 나루 해오라기는 shellMultiplier 그대로
+  beetleShellMultiplier: 0.7,
   stunMultiplier: 3,
   arenaRadius: 320,
   lanternDistance: 210,
@@ -3853,6 +3864,9 @@ const round = value => Math.round(value * 10) / 10;
 //   쓰러지면(또는 떠나면) 남은 우리가 그 자리에서 한꺼번에 열린다. 쏟아진 사람은 길 잃은 주민(cluster 'caged', captive: true, fromBoss)이다.
 // 사건: shellClose { bossKind, bossId, index, x, y } · shellCrack { bossId } · shellBreak { bossKind, bossId, index, x, y, damage }
 //   · shellPing { x, y }(무기가 튕길 때, pingGap초에 한 번까지) · cageOpen { bossKind, bossId, x, y, n, named, index, left, ids }
+// v0.23(오너 테스트 #4, PM 결정): 껍데기와 작은 포획자를 껐다(config SHELL.at·captorAt = [], NIGHT_BEATS.elites[0]에 captor 없음).
+//   막 보스는 우리 셋만 지고 나와, 쓰러지면 그 자리에서 우리가 한꺼번에 열린다(updateShells → openAllCages). 껍데기 길(닫기·금·깨기·
+//   armCaptor)은 지우지 않고 남겼다: 문턱이 비어 있어 닫히지 않으므로 사건·그림·소리·안내가 나오지 않는다.
 // 순환 금지: damage.js가 이 모듈(shellHit)을 부르므로 피해 모듈(damage·enemies·midboss·boss·lighthouse)은 가져오지 않는다.
 
 
@@ -3881,7 +3895,7 @@ const PLACEHOLDER = Object.freeze({
     crack: '껍데기에 금이 갔다!',
     break: '껍데기가 깨졌다!',
     captorWarn: '우리를 진 큰 나방이야!',
-    bossWarn: '보스 등에 사람이 갇혔어! 껍데기를 깨서 구해!',
+    bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // v0.23: 껍데기가 없어 쓰러뜨리면 우리가 열린다(옛 '껍데기를 깨서 구해!')
   }),
   captive: Object.freeze({
     freed: '고마워!',
@@ -3937,13 +3951,12 @@ function armShell(state, owner, { cages, perCage, named = null }) {
   captiveStats(state);
 }
 
-// 작은 포획자(NIGHT_BEATS.elites[0], captor: true): 우리 하나(2명), 50%에서 껍데기 한 번. 사건 captorSpawn { id, kind, x, y }
-// 한 줄(설계 §3.4): 첫 판은 껍데기를 닫을 때 안내 5단계, 이후 판은 나올 때 경고 한 줄(captorWarn)만.
+// 작은 포획자(장면표 우두머리에 captor: true): 우리 하나(2명), captorAt에서 껍데기. 사건 captorSpawn { id, kind, x, y }
+// v0.23: 장면표에서 captor를 뺐으므로 부르는 곳이 없다(director.updateBeats는 elite.captor일 때만 부른다). 첫 판 뒤 판은 나올 때 경고 한 줄(captorWarn).
 function armCaptor(state, enemy) {
   enemy.captor = true;
   armShell(state, enemy, { cages: CAPTIVES.captorCages, perCage: CAPTIVES.captorPerCage });
   emit(state, 'captorSpawn', { id: enemy.id, kind: enemy.kind, x: enemy.x, y: enemy.y });
-  // 첫 판은 껍데기를 닫을 때 안내 5단계(tutorial.captor)가 가르친다. 그 뒤 판은 나올 때 경고 한 줄(captorWarn)
   if (!state.firstNight) announce(state, null, shellText(state, 'captorWarn'), 2.6, 'danger');
 }
 
@@ -3990,20 +4003,10 @@ function closeShell(state, owner) {
   shellCloseLine(state, owner);
 }
 
-// 닫힘 한 줄: 첫 판 안내(작은 포획자 5단계·왕밤송이 6단계, director.updateTutorial이 단계 글을 띄운다)가 먼저, 그 밖은 경고 한 줄
+// 닫힘 한 줄(경고 한 줄). v0.23: 첫 판 안내 단계(옛 captor·boss = 처음 닫힐 때)는 없앴다. 'boss' 단계는 첫 막 보스가 나올 때
+// director.armActBoss가 띄운다. 이후 판의 포획자는 나올 때 한 줄(captorWarn)로 끝이다.
 function shellCloseLine(state, owner) {
-  const memo = state.director.shellLines || (state.director.shellLines = {});
-  if (state.firstNight && owner.captor && !memo.captorTaught) {
-    memo.captorTaught = true;
-    state.director.teach = { stage: 'captor', at: state.t };
-    return;
-  }
-  if (state.firstNight && shellKind(owner) === 'kingBurr' && !memo.bossTaught) {
-    memo.bossTaught = true;
-    state.director.teach = { stage: 'boss', at: state.t };
-    return;
-  }
-  if (owner.captor && !state.firstNight) return; // 이후 판의 포획자는 나올 때 한 줄로 끝
+  if (owner.captor) return;
   announce(state, null, shellText(state, 'closeHint'), 2.4, 'danger');
 }
 
@@ -4282,13 +4285,15 @@ function killEnemy(state, enemy, cause) {
   if (cause !== 'dissolve') dropLoot(state, enemy, cause); // v0.19 빛 방울(pickups.js)
 }
 
-// 등껍질 상태 40%, 돌등 충돌 기절 중 300%. 등대 폭발(burst)은 등껍질과 무관한 고정 피해다.
+// 등껍질 상태 40%(장수풍뎅이는 v0.23부터 70%), 돌등 충돌 기절 중 300%. 등대 폭발(burst)은 등껍질과 무관한 고정 피해다.
 function damageBoss(state, amount, cause) {
   const boss = state.boss;
   if (!boss || boss.state === 'dead' || boss.state === 'enter') return 0;
   // 등대 폭발은 언제나 고정 피해(v0.12와 같다, QA X0). 빛실 고리·떼기 파도는 껍질과 상관없는 고정 피해이고 기절 중이면 3배.
   const fixed = cause === 'loop' || cause === 'release';
-  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : BOSS.shellMultiplier;
+  // v0.23 PM: 장수풍뎅이 등껍질은 0.7(config BOSS.beetleShellMultiplier), 나루 해오라기는 0.4 그대로
+  const shellMul = boss.type === 'beetle' ? BOSS.beetleShellMultiplier : BOSS.shellMultiplier;
+  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : shellMul;
   // v0.22 어둠 껍데기(captives.js): 등껍질·기절 배율 위에 ×0.2(금 간 뒤 ×0.6)를 더 곱한다. 등대 폭발(껍데기가 깨지는 피해 포함)은 그대로.
   const dealt = amount * multiplier * (boss.shell && boss.shell.on && cause !== 'burst' ? shellHit(state, boss) : 1);
   boss.hp = Math.max(0, boss.hp - dealt);
@@ -12556,19 +12561,20 @@ function updateFirstNightTips(state) {
 
 const TUTORIAL_STEPS = STEPS;
 
-// ── v0.22 첫 판 안내 6단계(Core-A, 설계 §8.1) ──
-// rescue(움직이기·보리 구하기) → bank(등대에 맡기기) → infuse(3명 이상 맡겨 첫 머금기) → card(첫 카드 창) → captor(작은 포획자 껍데기)
-// → boss(왕밤송이 껍데기). 막히지 않는다(단계는 그 일이 일어날 때 한 줄을 띄울 뿐, 아무것도 안 해도 판은 흐른다).
+// ── v0.22 첫 판 안내 단계(Core-A, 설계 §8.1) ──
+// rescue(움직이기·보리 구하기) → bank(등대에 맡기기) → infuse(3명 이상 맡겨 첫 머금기) → card(첫 카드 창) → boss(첫 막 보스가 나올 때).
+// 막히지 않는다(단계는 그 일이 일어날 때 한 줄을 띄울 뿐, 아무것도 안 해도 판은 흐른다).
+// v0.23(오너 테스트 #4): 껍데기·작은 포획자를 없애 captor 단계(옛 5단계, 포획자 껍데기)를 뺐다. boss는 옛 "왕밤송이가 처음 껍데기를 닫을 때"에서
+// "첫 막 보스가 나올 때 한 번"(armActBoss)으로 옮겼다. 그래서 5단계다.
 // 첫 판 0~60초 규칙 보호는 옛 단계(move~free)가 그대로 맡는다. 단계 글은 작가 GROWTH_COPY.v22.tutorial[단계](없으면 자리 표시 글).
 // state.tutorial.stage(마지막으로 띄운 단계) · state.tutorial.stages { 단계: 띄운 시각 } · 사건 tutorialStage { stage, index, text }
-const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'captor', 'boss']);
+const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'boss']);
 const TEACH_TEXT = Object.freeze({
   rescue: '보리 할머니 곁을 지나가면 줄에 서.',
   bank: TUTORIAL_TO_LIGHTHOUSE,
   infuse: '무기가 빛을 머금었어!',
   card: '아이콘을 누르면 설명이 나와.',
-  captor: '껍데기는 등대 곁에서 맡겨야 깨져. 데려와!',
-  boss: '보스를 등대로 데려와서 맡겨!',
+  boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!',
 });
 
 // 단계 글을 한 번만 낸다(이미 띄웠으면 null)
@@ -12584,7 +12590,7 @@ function teach(state, stage) {
   return text;
 }
 
-// 옛 단계 밖에서 일어나는 단계(3~6): 일어난 순간 안내 줄에 띄운다
+// 옛 단계 밖에서 일어나는 단계(3~5): 일어난 순간 안내 줄에 띄운다
 function updateTeach(state) {
   const director = state.director;
   // 3 첫 머금기
@@ -12597,7 +12603,7 @@ function updateTeach(state) {
     const text = teach(state, 'card');
     if (text) announce(state, null, text, 3.4, 'info');
   }
-  // 5·6 작은 포획자·왕밤송이가 처음 껍데기를 닫을 때(captives.shellCloseLine이 director.teach에 적는다)
+  // 5 첫 막 보스가 나올 때(armActBoss가 director.teach에 적는다. 보스 경고 한 줄 대신 이 단계 글을 띄운다)
   const pending = director.teach;
   if (pending) {
     director.teach = null;
@@ -12751,7 +12757,9 @@ function rescheduleBeats(state, n) {
 
 // ── v0.22 막 보스(Core-A, 설계 §3.1·§3.2·§3.3) ──
 // state.actBoss = { act, kind, id, spawnAt, enrageAt, enraged } | null. 주인 객체(중간 보스 적 또는 state.boss)는 director.actBossRef.
-// 나오면 껍데기 셋(75·50·25%)과 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
+// 나오면 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
+// v0.23: 껍데기는 닫지 않는다(config SHELL.at = []). 보스가 쓰러지면 그 자리에서 우리가 한꺼번에 열린다(captives.updateShells).
+// 나올 때 한 줄: 첫 판의 첫 막 보스는 안내 단계 boss(다음 막·풀려남을 함께 말한다, updateTeach가 띄운다), 그 밖은 보스 경고(shell.bossWarn).
 function armActBoss(state, owner) {
   const acts = state.night.acts;
   if (!acts || !owner) return;
@@ -12760,8 +12768,10 @@ function armActBoss(state, owner) {
   state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: state.t + (act.enrageAfter ?? Infinity), enraged: false };
   state.director.actBossRef = owner;
   armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
+  const teachBoss = state.firstNight && !(state.tutorial.stages && state.tutorial.stages.boss !== undefined);
+  if (teachBoss) state.director.teach = { stage: 'boss', at: state.t };
   if (!beatsQuiet(state)) {
-    announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
+    if (!teachBoss) announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
     cageCall(state, owner);
   }
 }
@@ -14365,8 +14375,7 @@ function createBot(strategy = STRATEGIES.balanced) {
       // v0.19 등대 지키기: 빛갉이가 붙어 등대가 위험하면 모든 봇이 등대로 가서 떼어 낸다(botGuardBeacon, QA가 나중에 다듬는다)
       const guard = botGuardBeacon(state, memory);
       if (guard) return guard;
-      // v0.22 껍데기를 닫은 보스를 등대로(세 캐릭터 모두, baseInput이 memory.shellGoal을 정한다). 부엉이 쫓기보다 먼저다.
-      if (memory.shellGoal) return strategy.mode ? botShellSteer(state, memory, strategy, memory.shellGoal, dir) : dir;
+      // (v0.22 껍데기 보스를 등대로 끌고 가기 botShellGoal·botShellSteer는 v0.23에서 껍데기와 함께 뺐다: 보스는 그냥 싸워서 잡는다)
       // v0.19 주민을 매단 부엉이 쫓기(좋은 봇만). 등대 지키기가 먼저다.
       const owl = botChaseOwl(state, memory, strategy);
       if (owl) return owl;
@@ -14389,14 +14398,8 @@ function createBot(strategy = STRATEGIES.balanced) {
       const inLine = state.line.length;
       const nuriInLine = state.line.some(villager => villager.named === 'nuri');
       const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
-      // v0.22 껍데기 보스: 줄에 1명 이상이면 등대 원 가장자리(보스 반대쪽)에서 보스가 폭발 반경 안에 들어오기를 기다렸다가 들어선다
-      const shellGoal = nuriInLine ? null : botShellGoal(state);
-      memory.shellGoal = shellGoal;
 
-      if (shellGoal) {
-        // 가장자리로 가는 길에 원을 밟으면 보스가 반경 밖인 채 줄이 맡겨진다: 원 둘레를 돌아서 간다
-        goal = shellGoal.enter || shellGoal.collect ? shellGoal : botAroundCircle(state, shellGoal);
-      } else if (nuriInLine || (state.tutorial.step === 'toLighthouse' && inLine)) {
+      if (nuriInLine || (state.tutorial.step === 'toLighthouse' && inLine)) {
         goal = LH;
       } else if (boss && boss.state !== 'enter' && strategy.useStones && boss.type === 'heron' && state.terrain) {
         // v0.20 해오라기전: 돌등 대신 강을 등지고 물가에 선다(botHeronSpot). 줄 3명 이상이고 충전이면 맡기러 간다.
@@ -14507,15 +14510,9 @@ function createBot(strategy = STRATEGIES.balanced) {
           ay += -boss.dirX * side * 4;
         }
       }
-      if (shellGoal && !shellGoal.enter && !shellGoal.collect) {
-        // 기다리는 동안 위험 피하기에 밀려 원 안으로 들어가지 않게 바깥으로 민다
-        const push = botCircleGuard(state);
-        ax += push.x;
-        ay += push.y;
-      }
       memory.goalDir = dir; // 실험 봇이 읽는다(기존 전략 동작은 그대로)
       memory.goalPoint = goal;
-      memory.wantBank = Boolean(goal === LH || (shellGoal && shellGoal.enter));
+      memory.wantBank = Boolean(goal === LH);
       dir = norm(dir.x + ax * 0.9, dir.y + ay * 0.9);
       return dir;
   }
@@ -14881,99 +14878,10 @@ function botVillager(state) {
   return best;
 }
 
-// 길 잃은 주민 거리 가중(작을수록 먼저): 떨어진 주민 0.4, v0.22 우리에서 나온 사람(captive) 0.3(등대 곁에 쏟아져 바로 다시 맡길 수 있다)
+// 길 잃은 주민 거리 가중(작을수록 먼저): 떨어진 주민 0.4, v0.22 우리에서 나온 사람(captive) 0.3(v0.23: 막 보스가 쓰러진 자리에 쏟아진다)
 function botVillagerWeight(villager) {
   if (villager.captive) return 0.3;
   return villager.status === 'dropped' ? 0.4 : 1;
-}
-
-// ───────── v0.22 껍데기 보스를 등대로(Core-A) ─────────
-// 막 보스·작은 포획자가 껍데기를 닫았고(captives.js shell.on) 줄에 1명 이상이면: 등대 원 가장자리(보스 반대쪽 edge)에서 기다리다가
-// 보스가 폭발 반경(140 + 30n, 몸 반지름 더함, margin 여유를 뺀다) 안에 들어오면 원 안으로 들어선다(맡기기 → 껍데기 깨짐).
-// 보스는 피오를 느리게 쫓으므로 반대쪽 가장자리에 서면 등대 쪽으로 걸어 들어온다. 누리를 데려가는 중이면 하지 않는다.
-// 줄이 비었으면 사람부터 줍는다(collect: 우리에서 나온 사람 먼저, botVillager). 장수풍뎅이전은 주민 무리가 다시 나오지 않아
-// 돌등 뒤에만 서 있으면 껍데기를 깰 사람이 없었다(30초 금이 갈 때까지 못 깼다).
-const BOT_SHELL = Object.freeze({ edge: 34, margin: 26 });
-function botShellGoal(state) {
-  if (state.phase !== 'playing') return null;
-  const LH = state.lighthouse;
-  if (LH.pending || LH.absorbing.length) return null;
-  const owners = state.director && state.director.shellOwners;
-  if (!owners || !owners.length) return null;
-  const { player } = state;
-  let owner = null;
-  let best = Infinity;
-  for (const item of owners) {
-    if (!item.shell || !item.shell.on) continue;
-    if (item.type === 'beetle' ? item.state === 'dead' : item.dead) continue;
-    const d = dist2(item.x, item.y, player.x, player.y);
-    if (d < best) { best = d; owner = item; }
-  }
-  if (!owner) return null;
-  if (!state.line.length || lineWeight(state) < 1) {
-    const villager = state.line.length < lineMax(state) ? botVillager(state) : null;
-    return villager ? { x: villager.x, y: villager.y, enter: false, collect: true, ownerId: owner.id } : null;
-  }
-  const reach = burstRadius(lineWeight(state)) + (owner.radius || 0) - BOT_SHELL.margin;
-  if (dist2(owner.x, owner.y, LH.x, LH.y) <= reach * reach) return { x: LH.x, y: LH.y, enter: true, ownerId: owner.id };
-  const away = unit(LH.x - owner.x, LH.y - owner.y);
-  const edge = LH.radius + BOT_SHELL.edge;
-  const ax = away.d < 1 ? 0 : away.x;
-  const ay = away.d < 1 ? 1 : away.y;
-  return { x: LH.x + ax * edge, y: LH.y + ay * edge, enter: false, ownerId: owner.id };
-}
-
-// 실험 봇(다올 고리·도담 설치·스침)의 껍데기 끌기 조향: 각자 쓰는 위험 피하기로 목표 점에 간다
-function botShellSteer(state, memory, strategy, goal, base) {
-  memory.orbit = null;
-  memory.hold = null;
-  if (strategy.mode === 'threadNaive' || strategy.mode === 'builderNaive' || strategy.mode === 'grazeNaive') return base;
-  const waiting = !goal.enter && !goal.collect;
-  const point = waiting ? botAroundCircle(state, goal) : goal;
-  const aim = botAimAt(state, memory, strategy, point.x, point.y);
-  let v;
-  if (strategy.mode === 'threadLoop' && state.thread) v = botThreadSteer(state, aim, null);
-  else if (strategy.mode === 'builder' && state.builds) v = builderSteer(state, aim, null, memory, { bank: goal.enter });
-  else v = botGo(state, point.x, point.y);
-  if (!waiting) return v;
-  const push = botCircleGuard(state);
-  const out = unit(v.x + push.x, v.y + push.y);
-  return { x: out.x, y: out.y };
-}
-
-// 등대 원(맡기기 원)을 밟지 않고 목표로: 피오 → 목표 선분이 원(반지름 + pad)을 지나면 원 둘레를 따라 도는 경유점(목표 쪽으로 최대 50도)
-function botAroundCircle(state, goal, pad = 34) {
-  const LH = state.lighthouse;
-  const { player } = state;
-  const R = LH.radius + pad;
-  const px = player.x - LH.x;
-  const py = player.y - LH.y;
-  const gx = goal.x - LH.x;
-  const gy = goal.y - LH.y;
-  const dx = gx - px;
-  const dy = gy - py;
-  const len2 = dx * dx + dy * dy;
-  const k = len2 > 1e-6 ? Math.max(0, Math.min(1, -(px * dx + py * dy) / len2)) : 0;
-  const cx = px + dx * k;
-  const cy = py + dy * k;
-  if (cx * cx + cy * cy >= R * R) return goal;
-  const pa = Math.atan2(py, px);
-  let diff = Math.atan2(gy, gx) - pa;
-  while (diff > Math.PI) diff -= BOT_TAU;
-  while (diff < -Math.PI) diff += BOT_TAU;
-  const a = pa + Math.sign(diff || 1) * Math.min(Math.abs(diff), 0.9);
-  const r = Math.max(R + 24, Math.hypot(px, py));
-  return { x: LH.x + Math.cos(a) * r, y: LH.y + Math.sin(a) * r };
-}
-
-// 원 가장자리 안쪽(반지름 + 18)에 들어서면 바깥으로 미는 힘(줄을 데리고 기다리는 동안)
-function botCircleGuard(state) {
-  const LH = state.lighthouse;
-  const rel = unit(state.player.x - LH.x, state.player.y - LH.y);
-  const edge = LH.radius + 18;
-  if (rel.d >= edge) return { x: 0, y: 0 };
-  const k = 3 * (1 - rel.d / edge) + 1.5;
-  return { x: (rel.d < 1 ? 0 : rel.x) * k, y: (rel.d < 1 ? 1 : rel.y) * k };
 }
 
 // 충전이 3초 안에 차는가(맡기러 가기 전에 잠깐 기다릴 만한가)
@@ -47613,10 +47521,10 @@ const UI_MEET_CARDS = Object.freeze({
   // ── 사람 · 등대 · 규칙 ──
   lost: Object.freeze({ group: 'rule', name: '길 잃은 사람', icon: 'people', what: '곁을 지나가면 줄을 서서 따라와.', how: '줄을 등대로 데려가면 구조 끝.' }), // line.tryJoin · 맡기면 banked
   bank: Object.freeze({ group: 'rule', name: '등대에 맡기기', icon: 'tower', what: '등대 빛 원 안에 들어가면 줄 선 사람을 맡겨.', how: '등대가 터져 둘레 적을 쓸어. 다시 차는 데 몇 초 걸려.' }), // lighthouse.startBank · 충전 10초(LIGHTHOUSE.recharge)
-  goal: Object.freeze({ group: 'rule', name: '구조 목표', icon: 'people', what: '위의 구조 숫자가 이번 밤 목표야.', how: '목표를 채우고 누리를 데려가야 새벽이 와.' }), // mission.js 새벽 = 누리 + goal명
+  goal: Object.freeze({ group: 'rule', name: '구조 목표', icon: 'people', what: '위쪽 구조 숫자가 이번 밤 목표야.', how: '목표를 채우고 누리를 데려가야 새벽이 와.' }), // mission.js 새벽 = 누리 + goal명
   infuse: Object.freeze({ group: 'rule', name: '빛 머금기', icon: 'mote', what: '등대가 찼을 때 3명 이상 맡기면 무기가 금빛으로 세져.', how: '많이 맡길수록 오래가. 꺼지기 전에 또 데려와.' }), // 충전된 맡기기 · INFUSION.minBank 3 · 1명당 perVillager초 · 남은 시간에 더함
   gold: Object.freeze({ group: 'rule', name: '금빛 귀환', icon: 'star', what: '사람 6명 이상, 둘레 적 12마리 이상일 때 맡기면 돼.', how: '금빛 카드를 고르고, 빛도 더 오래 머금어.' }), // GOLD.n 6 · k 12 · 금빛 창 · INFUSION.goldScale
-  wave: Object.freeze({ group: 'rule', name: '몰려오는 적', icon: 'moth', what: '잠시 적이 한꺼번에 몰려와.', how: '등대 곁에서 맡겨 한꺼번에 쓸어.' }), // director 물결(예고 → 시작)
+  wave: Object.freeze({ group: 'rule', name: '몰려오는 적', icon: 'moth', what: '잠시 적이 한꺼번에 몰려와.', how: '등대 곁에서 맡겨서 한 번에 쓸어버려.' }), // director 물결(예고 → 시작)
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '장수풍뎅이 등에 갇혀 있던 아이야.', how: '등대로 데려가면 새벽이 와. 구조 목표도 채워야 해.' }), // boss.defeatBoss → 줄 앞 · blockDawn
   enrage: Object.freeze({ group: 'boss', name: '성난 보스', icon: 'crown', what: '보스를 오래 두면 성나서 빨라져.', how: '졸개도 늘어나니 그 전에 쓰러뜨려.' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
@@ -47638,14 +47546,14 @@ const UI_MEET_CARDS = Object.freeze({
   apple: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.apple, icon: 'apple', what: '쓰러뜨리면 애벌레 셋으로 갈라져.', how: '애벌레는 빠르지만 약해.' }), // apple worms 3
   worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', popup: false, what: '썩은 사과에서 나온 애벌레야.', how: '빠르게 달려들지만 금방 쓰러져.' }), // worm hp 8 · speed 95
   owl: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.owl, icon: 'owl', what: '날아와서 사람을 채 가. 그림자 원이 신호야.', how: '채 가면 쏘아 떨어뜨려. 사람이 그 자리에 내려.' }), // owl mark · releaseCarried
-  spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어. 밟으면 느려져.', how: '거미줄 판은 돌아가.' }), // spider webSlow
+  spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어. 밟으면 느려져.', how: '거미줄은 밟지 말고 돌아가.' }), // spider webSlow
   spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', popup: false, what: '왕거미가 부르는 새끼 거미야.', how: '곧장 쫓아와. 약하니 먼저 쓰러뜨려.' }), // spiderling hp 12 · speed 112
   wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가까이 오면 순간이동하고 곧 터져.', how: '고리가 보이면 밖으로 피하거나 먼저 쓰러뜨려.' }), // wisp blink · fuse ringR
   boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와 곧게 돌진해. 줄도 끊어.', how: '예고선이 보이면 옆으로 꺾어.' }), // boar herd · charge · 줄 끊기
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이야.', how: '쓰러뜨리면 등불 상자를 떨궈.' }), // ELITE hpMult · loot.dropChest
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스야. 쓰러뜨려야 2막으로 가.', how: '등에 갇힌 사람들도 풀려나. 가시 고리를 피해.' }), // 막 보스 · 우리 열기 · 가시 고리
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스야. 쓰러뜨려야 3막으로 가.', how: '새끼 거미를 부르고 거미줄로 끌어당겨.' }), // MIDBOSS.queenSpider summon · pull
-  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '마지막 보스야. 쓰러뜨리면 누리가 풀려나.', how: '돌진은 등대 둘레 석등 뒤로 피해.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '마지막 보스야. 쓰러뜨리면 누리가 풀려나.', how: '돌진은 석등 뒤로 피해.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
   // ── 나루(2탄, 보류 중) ──
   river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '강은 다리로만 건너. 적은 돌다리로만 와.', how: '배다리는 사람만 건너. 적을 따돌리기 좋아.' }), // terrain: 돌다리 모두 · 배다리 사람만
   fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어. 잠깐 사람도 돌다리로만 건너.', how: '사건이 끝나면 배다리가 다시 묶여.' }), // EVENTS.fogBridge
