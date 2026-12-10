@@ -28,6 +28,7 @@ import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
 import { applyMeta, metaHud, metaSummary } from './meta.js';
 import { updateMoru } from './moru.js';
 import { updateSealThieves } from './sealThief.js';
+import { updateMeet } from './meet.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -123,6 +124,7 @@ export function stepNight(state, dt, input = ZERO) {
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
+  updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
 

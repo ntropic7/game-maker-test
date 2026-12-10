@@ -2251,23 +2251,14 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .dn-seg.later .dn-boss { opacity: 0.6; }
 .dn-seg:last-child .dn-boss { right: 2px; }
 
-/* 보스 막대: 어둠 껍데기(닫힘: 어두운 판 무늬 · 금 감: 금 간 판) · 남은 우리 · 성남 */
-.boss-row .boss-shell, .boss-row .boss-cages { flex: none; display: inline-flex; align-items: center; gap: 2px; }
-.boss-row .boss-shell[hidden], .boss-row .boss-cages[hidden] { display: none; }
-.boss-shell { justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: #e6defa; background: #2b2440; box-shadow: 0 0 0 1.5px #8e86b8; }
-.boss-shell svg { width: 14px; height: 14px; }
-.boss-shell.cracked { color: #ffe9b0; background: #3a3020; box-shadow: 0 0 0 1.5px #d6b46a; }
-.boss-shell.pop { animation: guard-pop 0.4s ease-out; }
+/* 보스 막대: 남은 우리 · 성남(v0.23: 어둠 껍데기 표시는 지웠다) */
+.boss-row .boss-cages { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.boss-row .boss-cages[hidden] { display: none; }
 .boss-cages { padding: 0 6px 0 4px; height: 22px; border-radius: 99px; font-size: 12px; font-weight: 800; color: #ffe2c8; background: rgba(40, 18, 10, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 178, 122, 0.55); }
 .boss-row .boss-cages i { flex: none; display: grid; height: auto; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
 .boss-cages svg { width: 13px; height: 13px; }
-.boss-row.shell-on i:not([aria-hidden]) { background: repeating-linear-gradient(135deg, #2b2440 0 6px, #1d1830 6px 12px); box-shadow: inset 0 0 0 1.5px #8e86b8; }
-.boss-row.shell-on #boss-fill { opacity: 0.45; filter: saturate(0.35); }
-.boss-row.shell-cracked i:not([aria-hidden]) { background: repeating-linear-gradient(135deg, #3a3020 0 6px, #2a2418 6px 12px); box-shadow: inset 0 0 0 1.5px #d6b46a; }
-.boss-row.shell-cracked #boss-fill { opacity: 0.75; }
 .boss-row.enraged .boss-icon { box-shadow: 0 0 0 2px #ff3a2a, 0 0 14px rgba(255, 60, 40, 0.85); animation: boss-near 0.6s ease-in-out infinite; }
 .boss-row.enraged #boss-name { color: #ffb0a0; }
-.boss-row.shell-break { animation: boss-enter 0.5s ease-out; }
 
 /* 금빛 예고 원 안에 보스(지금 맡겨!): 위쪽 가운데 금빛 한 줄(숨 고르기 자리, 둘은 같이 뜨지 않는다) */
 .boss-in { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px 0 9px; border-radius: 99px; background: rgba(48, 30, 6, 0.9); box-shadow: inset 0 0 0 2px var(--gold), 0 0 20px rgba(255, 210, 122, 0.55); font-family: var(--font); font-size: 16px; font-weight: 800; color: #fff3c4; white-space: nowrap; pointer-events: none; }
@@ -2307,3 +2298,118 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 
 /* 판 기록 다시 보기는 차오르는 차례(지연) 없이 바로 보인다 */
 .result-screen.record, .result-screen.record * { animation-delay: 0s !important; }
+
+/* ── v0.23 「친절한 밤」(UI 팀): 지금 할 일 줄 · 처음 보는 것 카드(멈춤 · 스포트라이트) · 도감 규칙 칸과 몬스터 줄 · 판 기록 복사 ── */
+/* 지금 할 일: 위쪽 HUD 바로 아래 고정 한 줄(가운데 판을 가리지 않는다). 이 줄이 뜨면 힌트 · 띠 · 이름표 자리(--band)가 한 줄만큼 내려간다 */
+.hud.obj-on { --band: 128px; }
+.hud.obj-on.row3-on { --band: 166px; }
+.hud.obj-on.boss-on { --band: 164px; }
+.hud.obj-on.row3-on.boss-on { --band: 202px; }
+.objective { --tone: var(--teal); --tone-rgb: 127, 232, 208; position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) - 32px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); height: 28px; padding: 0 12px 0 8px; border-radius: 99px; background: rgba(6, 12, 20, 0.82); box-shadow: inset 0 0 0 1.5px rgba(var(--tone-rgb), 0.55), 0 4px 12px rgba(0, 0, 0, 0.4); font-family: var(--font); font-size: 13.5px; font-weight: 800; line-height: 1; color: var(--tone); white-space: nowrap; pointer-events: none; }
+.objective[hidden] { display: none; }
+.objective .obj-icon { flex: none; display: grid; }
+.objective .obj-icon svg { width: 16px; height: 16px; }
+.objective .obj-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.objective.tone-danger { --tone: #ffb4be; --tone-rgb: 255, 106, 122; background: rgba(48, 10, 18, 0.88); }
+.objective.tone-gold { --tone: var(--gold); --tone-rgb: 255, 210, 122; }
+.objective.tone-boss { --tone: #ffc49a; --tone-rgb: 255, 150, 90; }
+.objective.swap { animation: obj-swap 0.35s ease-out; }
+@keyframes obj-swap { from { opacity: 0.35; transform: translate(-50%, -3px); } }
+@media (max-width: 340px) { .objective { font-size: 12.5px; padding: 0 10px 0 7px; } }
+
+/* 처음 보는 것 카드: 판이 멈춘 화면 위에 그늘(대상 자리만 구멍) + 밝은 고리, 카드는 아래쪽(대상이 아래면 위쪽)에서 꼬리로 대상을 가리킨다.
+   층이 누름을 받는다(카드 밖을 눌러도 닫히지 않고 조이스틱도 잡히지 않는다). 멈춤 화면 · 도감(z 4)은 이 위에 뜬다 */
+.meet-layer { --tone: var(--teal); --tone-rgb: 127, 232, 208; --mx: 50%; --my: 50%; --mr: 40px; position: absolute; inset: 0; z-index: 3; font-family: var(--font); pointer-events: auto; touch-action: none; }
+.meet-layer[hidden] { display: none; }
+.meet-shade { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx) var(--my), transparent calc(var(--mr) - 1px), rgba(3, 6, 10, 0.66) calc(var(--mr) + 18px)); animation: fade-in 0.25s ease-out; }
+.meet-ring { position: absolute; left: var(--mx); top: var(--my); width: calc(var(--mr) * 2); height: calc(var(--mr) * 2); margin: calc(var(--mr) * -1) 0 0 calc(var(--mr) * -1); border-radius: 50%; box-shadow: 0 0 0 3px #fff3c4, 0 0 0 6px rgba(255, 210, 122, 0.45), 0 0 26px 6px rgba(255, 214, 122, 0.7); pointer-events: none; animation: meet-ring 1.3s ease-in-out infinite; }
+@keyframes meet-ring { 50% { box-shadow: 0 0 0 3px #ffffff, 0 0 0 9px rgba(255, 226, 150, 0.35), 0 0 34px 10px rgba(255, 226, 150, 0.85); } }
+/* 화면 밖 대상: 가장자리 고리에서 그쪽을 가리키는 화살표 */
+.meet-arrow { display: none; position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--ma)) translateX(calc(var(--mr) + 4px)); }
+.meet-arrow::after { content: ''; position: absolute; left: 0; top: -9px; border-left: 14px solid #fff3c4; border-top: 9px solid transparent; border-bottom: 9px solid transparent; filter: drop-shadow(0 0 6px rgba(255, 214, 122, 0.9)); }
+.meet-layer.edge .meet-arrow { display: block; }
+.meet-card { --tx: 50%; position: absolute; left: 12px; right: 12px; bottom: calc(14px + var(--safe-b)); display: grid; gap: 6px; max-width: 420px; margin: 0 auto; padding: 14px 16px 14px; border-radius: 20px; background: var(--panel); box-shadow: inset 0 0 0 1.5px rgba(var(--tone-rgb), 0.55), 0 14px 40px rgba(0, 0, 0, 0.6); text-align: left; }
+.meet-layer.card-top .meet-card { bottom: auto; top: calc(var(--safe-t) + 104px); }
+.meet-card.show { animation: meet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes meet-in { from { opacity: 0; transform: translateY(14px); } }
+.meet-layer.card-top .meet-card.show { animation-name: meet-in-top; }
+@keyframes meet-in-top { from { opacity: 0; transform: translateY(-14px); } }
+.mc-tail { position: absolute; left: var(--tx); top: -8px; width: 16px; height: 16px; margin-left: -8px; background: var(--panel); box-shadow: -1.5px -1.5px 0 0 rgba(var(--tone-rgb), 0.55); transform: rotate(45deg); }
+.meet-layer.card-top .mc-tail { top: auto; bottom: -8px; box-shadow: 1.5px 1.5px 0 0 rgba(var(--tone-rgb), 0.55); }
+.mc-head { display: flex; align-items: center; gap: 10px; }
+.mc-art { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--tone); background: rgba(var(--tone-rgb), 0.14); box-shadow: inset 0 0 0 1.5px rgba(var(--tone-rgb), 0.5); }
+.mc-art svg { width: 24px; height: 24px; }
+.mc-art.face { background: #f4e2c6; }
+.mc-art.face svg { width: 38px; height: 38px; }
+.mc-title { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.mc-eyebrow { font-size: 11.5px; font-weight: 800; line-height: 1.2; color: var(--muted); letter-spacing: 0.02em; }
+.mc-name { font-size: 21px; font-weight: 800; line-height: 1.2; color: var(--tone); word-break: keep-all; }
+.mc-count { flex: none; align-self: flex-start; padding: 3px 9px; border-radius: 99px; font-size: 13px; font-weight: 800; line-height: 1.3; color: var(--soft); background: rgba(255, 255, 255, 0.08); font-variant-numeric: tabular-nums; }
+.mc-what, .mc-how { margin: 0; font-size: 15px; line-height: 1.45; word-break: keep-all; text-wrap: pretty; }
+.mc-what { color: var(--ink); }
+.mc-how { color: var(--soft); }
+.mc-ok { min-height: 52px; margin-top: 6px; font-size: 19px; }
+.mc-ok:disabled { opacity: 0.5; filter: saturate(0.5); }
+.meet-layer.tone-gold, .meet-card.tone-gold { --tone: var(--gold); --tone-rgb: 255, 210, 122; }
+.meet-card.tone-danger { --tone: #ffb4be; --tone-rgb: 255, 106, 122; }
+.meet-card.tone-boss { --tone: #ffc49a; --tone-rgb: 255, 150, 90; }
+@media (max-width: 340px) {
+  .meet-card { left: 8px; right: 8px; padding: 12px 13px 12px; }
+  .mc-what, .mc-how { font-size: 14.5px; }
+  .mc-name { font-size: 19px; }
+}
+@media (max-height: 600px) {
+  .meet-card { gap: 4px; }
+  .mc-ok { min-height: 48px; margin-top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meet-ring, .meet-card.show, .meet-shade, .objective.swap { animation: none !important; }
+}
+
+/* 도감(v0.23): 규칙과 물건 칸 · 몬스터 줄(만난 것은 카드와 같은 글 두 줄, 못 만난 것은 "아직 못 만났어") */
+.cat-rule { --cat: #7fe8d0; --cat-rgb: 127, 232, 208; }
+.cat-thing { --cat: #ffd27a; --cat-rgb: 255, 210, 122; }
+.cat-event { --cat: #9fd8ff; --cat-rgb: 159, 216, 255; }
+.cat-boss { --cat: #ffb48a; --cat-rgb: 255, 180, 138; }
+.cat-ferry { --cat: #a9c4cc; --cat-rgb: 169, 196, 204; }
+.cx-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cx-item.cx-row { align-items: flex-start; gap: 9px; padding: 8px 10px; }
+.cx-row .cx-glyph { margin-top: 1px; }
+.cx-row .cx-glyph svg { width: 20px; height: 20px; }
+.cx-row.lit .cx-glyph:has(> svg[viewBox="0 0 32 32"]) svg { width: 26px; height: 26px; }
+.cx-row .cx-text { gap: 2px; }
+.cx-row .cx-text b { white-space: normal; font-size: 14px; }
+.cx-what, .cx-how { font-size: 12.5px; line-height: 1.4; word-break: keep-all; }
+.cx-what { color: var(--ink); }
+.cx-how { color: var(--soft); }
+.cx-row:not(.lit) .cx-what { color: var(--muted); }
+.cx-meet-switch { width: 100%; min-height: 46px; margin-bottom: 8px; font-size: 14.5px; }
+
+/* 멈춤 머리: 설명서 · 도감 두 단추(오른쪽 위) */
+.ps-tools { position: absolute; top: -6px; right: -4px; display: flex; gap: 4px; }
+.ps-tools .ps-manual { position: static; }
+@media (max-width: 340px) { .ps-tools .ps-manual { padding: 0 9px 0 7px; font-size: 13px; } }
+
+/* 설명서 머리의 "도감"(닫기 왼쪽) */
+.codex-head .codex-jump { margin-left: auto; min-height: 44px; padding: 0 12px 0 9px; font-size: 14px; }
+.codex-head .codex-jump i { display: grid; color: var(--gold); }
+.codex-head .codex-jump svg { width: 16px; height: 16px; }
+
+/* 판 기록 복사: 결과 아래 단추 줄 맨 위(펼치지 않아도 보인다) · 다시 연 결과(뒤로 곁) · 기록 화면 목록 위 */
+.copy-button i { display: grid; color: var(--teal); }
+.result-actions.with-copy { grid-template-areas: "copy copy" "village again"; }
+.result-actions.with-copy .copy-button { grid-area: copy; min-height: 44px; font-size: 14.5px; color: #d6fff4; background: rgba(127, 232, 208, 0.08); box-shadow: inset 0 0 0 1px rgba(127, 232, 208, 0.35); }
+.result-actions.with-copy .village-button { grid-area: village; }
+.result-actions.with-copy .char-go.again { grid-area: again; }
+.record-actions { grid-template-columns: 1fr; }
+.record-actions .copy-button { min-height: 44px; font-size: 14.5px; color: #d6fff4; background: rgba(127, 232, 208, 0.08); box-shadow: inset 0 0 0 1px rgba(127, 232, 208, 0.35); }
+.rec-copy { display: grid; gap: 6px; }
+.rec-copy .copy-button { min-height: 46px; }
+.rec-copy-note { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); text-align: center; word-break: keep-all; }
+.result-end .copy-fallback { margin-top: 2px; }
+@media (max-height: 700px) {
+  .hud.obj-on { --band: 124px; }
+  .hud.obj-on.row3-on { --band: 164px; }
+  .hud.obj-on.boss-on { --band: 162px; }
+  .hud.obj-on.row3-on.boss-on { --band: 200px; }
+}

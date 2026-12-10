@@ -11,7 +11,7 @@ import { affordableCount, runHistory } from '../growth.js';
 import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiEsc, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiItemIconName, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
-import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP } from './result.js';
+import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStageTiles, uiStageOpen, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
 import { uiVillageMount } from './village.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
@@ -22,6 +22,9 @@ import { uiV22Text } from './v22copy.js';
 // v0.22 판 기록 데이터: Core-M 계약(§12.6 runHistory) 임시 대체. 병합 때 '../growth.js'로 바꾼다(PM)
 import { uiIntroMarkup } from './intro.js';
 import { AUDIO_CHEST } from '../audio/audio.js';
+// v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
+import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
+import { uiRunLogFromHistory, uiRunLogText } from './runLog.js';
 
 const UI_VILLAGE_ORDER = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
 // 팁 줄 화자 이름(사건 진행자의 "랑: …" 접두어가 없을 때 쓴다). v0.21 대장장이 모루(작가 §1.4)
@@ -77,15 +80,12 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${Math.round(event.x || 0)}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2800 };
     // v0.21 일어서기(§2.6): 그 판 주인공 말
     case 'revive': return { key: `revive:${Math.round(event.x || 0)}`, text: (GROWTH_COPY.reviveBy && GROWTH_COPY.reviveBy[char]) || GROWTH_COPY.revive, tone: 'gold', glyph: 'sun', ms: 2400 };
-    // v0.22 어둠 껍데기(설계 §3.2, 작가 v22.shell: 경고 띠는 매번) · 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신)
-    case 'shellClose': return { key: `shellClose:${event.bossId ?? ''}:${event.index ?? ''}`, text: uiV22Text('shell.close'), tone: 'danger', svg: icon('lock'), ms: 2800 };
-    case 'shellCrack': return { key: `shellCrack:${event.bossId ?? ''}`, text: uiV22Text('shell.crack'), tone: 'info', svg: icon('lock'), ms: 2600 };
-    case 'shellBreak': return { key: `shellBreak:${event.bossId ?? ''}:${event.index ?? ''}`, text: uiV22Text('shell.break'), tone: 'gold', glyph: 'star', ms: 2800 };
+    // v0.22 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신). v0.23: 어둠 껍데기 띠(shellClose · shellCrack · shellBreak)는 지웠다
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2800 };
     case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, text: uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: UI_WAVE_TEXT[event.kind] || UI_WAVE_TEXT.surge, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
     case 'eliteSpawn': {
-      if (event.captor || event.kind === 'captor') return ctx.firstNight ? null : { key: `captor:${Math.round(event.x || 0)}`, text: uiV22Text('shell.captorWarn'), tone: 'danger', glyph: 'crown' };
+      // v0.23: 작은 포획자(망태 대장)는 없어졌다. 옛 사건에 captor가 붙어 와도 보통 우두머리 띠로 띄운다
       const name = UI_ELITE_NAMES[event.kind] || '대장';
       return { key: `elite:${event.kind}:${Math.round(event.x || 0)}`, text: `${name}${josa(name, '이', '가')} 나타났다!`, tone: 'danger', glyph: 'crown' };
     }
@@ -203,10 +203,9 @@ function uiActEventSpot(s, n, at) {
 }
 // 보스 체력 %(막 보스 hp/maxHp, 아니면 옛 hud.bossHp)
 const bossRatio100 = (actBoss, s) => Math.round(100 * (actBoss ? uiClamp01((Number(actBoss.hp) || 0) / Math.max(1, Number(actBoss.maxHp) || 1)) : uiClamp01(s.bossHp)));
-function uiActBossLabel(kind, pct, shell, cages, enraged) {
+// v0.23: 껍데기 표시는 지웠다. 우리(갇힌 사람)는 남긴다(보스를 쓰러뜨리면 풀려난다)
+function uiActBossLabel(kind, pct, cages, enraged) {
   const parts = [`${uiActBossName(kind)} 체력 ${pct}%`];
-  if (shell === 'on') parts.push(uiV22Text('shell.close'));
-  if (shell === 'cracked') parts.push(uiV22Text('shell.crack'));
   if (cages) parts.push(`갇힌 우리 ${cages}개`);
   if (enraged) parts.push(uiV22Text('boss.enrage'));
   return parts.join(', ');
@@ -297,8 +296,9 @@ export function createUI(root, handlers) {
       </div>
       <div class="boss-row" id="boss-row" role="img" aria-label="보스 체력" hidden>
         <span class="boss-icon" id="boss-icon">${icon('beetle')}</span><span class="boss-name" id="boss-name" aria-hidden="true"></span><i><em id="boss-fill"></em></i>
-        <span class="boss-shell" id="boss-shell" aria-hidden="true" hidden>${icon('lock')}</span><span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
+        <span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
       </div>
+      <div class="objective" id="objective" role="status" aria-live="polite" aria-atomic="true" hidden><i class="obj-icon" aria-hidden="true"></i><span class="obj-text"></span></div>
       <div class="hint" id="hint" aria-live="polite" hidden></div>
       <div class="wave-banner" id="wave-banner" role="status" hidden></div>
       <div class="night-card" id="night-card" role="status" hidden></div>
@@ -311,6 +311,7 @@ export function createUI(root, handlers) {
     </div>
     <div class="cards" id="cards" hidden></div>
     <div class="chest-overlay" id="chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden></div>
+    <section class="meet-layer" id="meet" role="dialog" aria-modal="true" aria-labelledby="meet-name" aria-describedby="meet-what meet-how" hidden></section>
     <div class="screen" id="screen"></div>
     <section class="exp-intro" id="exp-intro" role="dialog" aria-modal="true" aria-labelledby="exp-intro-title" aria-describedby="exp-intro-line exp-intro-rule" hidden></section>
     <section class="codex-sheet" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-title" hidden></section>
@@ -325,6 +326,7 @@ export function createUI(root, handlers) {
   const guardMark = $('#guard-mark');
   const intro = $('#exp-intro');
   const codex = $('#codex');
+  const meetLayer = $('#meet');
   const liftCue = $('#lift-cue');
   const beaconEl = $('#beacon');
   const bagStrip = $('#bag-strip');
@@ -692,7 +694,9 @@ export function createUI(root, handlers) {
       // 막 문 한 줄은 다음 막이 있을 때만(3막 장수풍뎅이 뒤는 새벽)
       if (nightActs && nightActs.bossAlive && !nightActs.done && nightActs.act < nightActs.acts && !run.gateSaid && s.phase === 'playing') {
         run.gateSaid = true;
-        showAlert({ key: 'bossGate', text: uiV22Text('boss.gate'), tone: 'info', svg: uiActBossIcon(UI_ACT_GATE[nightActs.act]), ms: 3000 });
+        // v0.23: 지금 할 일 줄이 있으면 그 줄이 보스 목표("왕밤송이를 쓰러뜨려야 2막")를 늘 보이므로 같은 말을 띠로 다시 띄우지 않는다
+        // (할 일 줄이 보스로 바뀌기까지 0.25~1초 걸려 그 순간의 목표 열쇠로는 거를 수 없다). 할 일 줄이 없는 HUD는 예전처럼 띠 한 번
+        if (!s.objective) showAlert({ key: 'bossGate', text: uiV22Text('boss.gate'), tone: 'info', svg: uiActBossIcon(UI_ACT_GATE[nightActs.act]), ms: 3000 });
       }
     });
     const wave = s.wave && typeof s.wave === 'object' ? s.wave : null;
@@ -850,27 +854,18 @@ export function createUI(root, handlers) {
       });
       set('bossPhase2', actBoss ? Boolean(actBoss.enraged) : s.bossPhase2, value => { $('#boss-row').classList.toggle('rage', Boolean(value)); });
     }
-    // v0.22 껍데기(on: 무기가 잘 안 먹힘 · cracked: 금 감) · 남은 우리 · 성남(설계 §3.2 · §3.3): 막대 무늬와 작은 표, 읽기 도우미 한 줄
-    const shell = actBoss && ['on', 'cracked'].includes(actBoss.shell) ? actBoss.shell : 'none';
+    // v0.22 남은 우리 · 성남(설계 §3.3): 작은 표와 읽기 도우미 한 줄. v0.23: 껍데기 표시(자물쇠 · 막대 무늬)는 지웠다
     const cages = actBoss ? Math.max(0, Math.round(Number(actBoss.cagesLeft) || 0)) : 0;
     const enraged = Boolean(actBoss && actBoss.enraged);
-    set('bossShell', `${shell}|${cages}|${enraged ? 1 : 0}|${bossVisible ? Math.round(Number(bossRatio100(actBoss, s)) || 0) : -1}`, (value, before) => {
+    set('bossCages', `${cages}|${enraged ? 1 : 0}|${bossVisible ? Math.round(Number(bossRatio100(actBoss, s)) || 0) : -1}`, () => {
       const row = $('#boss-row');
-      const was = before ? before.split('|')[0] : 'none';
-      row.classList.toggle('shell-on', shell === 'on');
-      row.classList.toggle('shell-cracked', shell === 'cracked');
       row.classList.toggle('enraged', enraged);
-      const badge = $('#boss-shell');
-      badge.hidden = shell === 'none';
-      badge.className = `boss-shell ${shell}`;
-      if (shell !== 'none' && was !== shell) uiRestart(badge, 'pop');
-      if (shell === 'none' && was !== 'none' && before) uiRestart(row, 'shell-break');
       const cageEl = $('#boss-cages');
       cageEl.hidden = !cages;
       cageEl.innerHTML = cages ? `<i aria-hidden="true">${icon('people')}</i><b>${cages}</b>` : '';
-      row.setAttribute('aria-label', uiActBossLabel(bossKind, bossVisible ? bossRatio100(actBoss, s) : 0, shell, cages, enraged));
+      row.setAttribute('aria-label', uiActBossLabel(bossKind, bossVisible ? bossRatio100(actBoss, s) : 0, cages, enraged));
     });
-    // v0.22 금빛 예고 원 안에 보스가 들어왔다(hud.preview.bossIn, 원은 캔버스): 보스 그림 + "보스 들어옴!" 한 줄(맡기면 껍데기가 깨진다)
+    // v0.22 금빛 예고 원 안에 보스가 들어왔다(hud.preview.bossIn, 원은 캔버스): 보스 그림 + "지금 맡겨!" 한 줄(폭발이 보스도 때린다)
     const bossIn = Boolean(s.preview && typeof s.preview === 'object' && s.preview.bossIn) && s.phase === 'playing';
     set('bossIn', bossIn, value => {
       const chip = $('#boss-in');
@@ -931,6 +926,21 @@ export function createUI(root, handlers) {
     } else if (run.chestKey !== null) {
       hideChest();
     }
+
+    // v0.23 지금 할 일(hud.objective { key, text, tone, icon }: main.js가 core/objective.js로 고르고 1초 안에 흔들리지 않게 고른다).
+    // 위쪽 HUD 아래 고정 자리에 한 줄. 바뀔 때만 다시 그리고(깜빡임 없음), 힌트 · 띠 · 이름표는 그 아래로 내려간다(.hud.obj-on → --band)
+    const obj = s.objective && typeof s.objective === 'object' && s.objective.text && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.objective : null;
+    set('objective', obj ? `${obj.key}|${obj.text}|${obj.tone || ''}|${obj.icon || ''}` : '', (value, before) => {
+      const el = $('#objective');
+      el.hidden = !obj;
+      hud.classList.toggle('obj-on', Boolean(obj));
+      if (!obj) return;
+      el.className = `objective tone-${obj.tone || 'guide'}`;
+      el.querySelector('.obj-icon').innerHTML = uiIconOr(obj.icon || 'arrow', 'arrow');
+      el.querySelector('.obj-text').textContent = obj.text;
+      el.setAttribute('aria-label', `지금 할 일: ${obj.text}`);
+      if (before) uiRestart(el, 'swap');
+    });
 
     set('hint', `${speaker}|${s.hintTone || ''}|${hintText}`, () => {
       const hint = $('#hint');
@@ -1420,7 +1430,18 @@ export function createUI(root, handlers) {
     uiFocus(codex.querySelector('#codex-close'));
   }
 
-  const openCodex = (profile, origin) => openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile), origin });
+  // v0.23 도감(PM 추가 지시 1): 처음 보는 것 카드와 같은 표(meetCards.js)를 읽는다. 본 카드 · 켜짐은 main.js(handlers.meetSeen · meetOn)가 주고,
+  // 하네스처럼 없으면 빈 값(스위치 없음). 시작 화면 도감 줄 · 멈춤의 "도감" · 설명서 머리의 "도감"이 모두 이 판을 연다
+  function openCodex(profile, origin, char = null) {
+    const meetOn = typeof handlers.meetOn === 'function' ? Boolean(handlers.meetOn()) : undefined;
+    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn }), origin });
+    const toggle = codex.querySelector('#codex-meet-toggle');
+    if (toggle) toggle.addEventListener('click', () => {
+      const value = toggle.getAttribute('aria-checked') !== 'true';
+      toggle.setAttribute('aria-checked', String(value));
+      handlers.onToggle?.('meet', value);
+    });
+  }
   const openAchieve = (profile, origin) => openPanel({ kind: 'achv', title: '도전 과제', glyph: 'trophy', body: uiAchieveView(profile), origin });
   // 캐릭터 정보: 무기 다섯(v0.21 봉인 · 전설 포함)과 진화. 다올·도담은 움직이는 설명 카드로 이어진다(설명 카드의 "출동"은 그 캐릭터로 출발)
   function openCharSheet(charId, origin, onIntro) {
@@ -1434,9 +1455,11 @@ export function createUI(root, handlers) {
   }
 
   // ── 소리 설정 스위치 ──
+  // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('meet' in settings ? [['meet', '처음 보는 것 설명']] : [])];
     return `<div class="switches">
-      ${[['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동']].map(([key, label]) => `
+      ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">
           <span>${label}</span><i class="knob" aria-hidden="true"></i>
         </button>`).join('')}
@@ -1617,7 +1640,7 @@ export function createUI(root, handlers) {
       renderStart();
     }));
     const codexBtn = $('#codex-btn');
-    if (codexBtn) codexBtn.addEventListener('click', () => openCodex(profile, codexBtn));
+    if (codexBtn) codexBtn.addEventListener('click', () => openCodex(profile, codexBtn, titleChar));
     $('#sound-btn').addEventListener('click', event => {
       const button = event.currentTarget;
       const value = button.getAttribute('aria-pressed') !== 'true';
@@ -1645,12 +1668,51 @@ export function createUI(root, handlers) {
       </nav>`;
   }
 
+  // ── v0.23 판 기록 복사(결과 · 기록 화면 · 다시 연 결과가 같이 쓴다): 클립보드가 막히면 대비 칸(textarea)에 글을 펼쳐 고른다 ──
+  // 칸이 스크롤 안에 있으면 그 스크롤만 움직여 보이게 한다(scrollIntoView는 바깥 .app까지 밀 수 있다)
+  function copyLog(text, area, scroller = null) {
+    const done = () => showToast(UI_COPY_LABEL.done);
+    const fallback = () => {
+      if (!area) {
+        showToast(UI_COPY_LABEL.hold);
+        return;
+      }
+      area.hidden = false;
+      area.value = text;
+      if (scroller) {
+        const delta = area.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 8;
+        if (delta > 0) scroller.scrollTop += delta;
+      }
+      try { area.focus({ preventScroll: true }); } catch { /* 포커스 실패는 무시 */ }
+      area.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      showToast(copied ? UI_COPY_LABEL.done : UI_COPY_LABEL.hold);
+    };
+    try {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+      else fallback();
+    } catch {
+      fallback();
+    }
+  }
+  // 한 판의 복사 글: main.js가 저장해 둔 그 판 기록(handlers.getRunLog), 없으면(하네스 · 옛 판) 그 판 history 항목으로 같은 꼴을 만든다
+  const recordLogText = (profile, entry) => {
+    let text = null;
+    try { text = handlers.getRunLog?.(entry && entry.at) || null; } catch { text = null; }
+    return text || uiRunLogText(uiRunLogFromHistory(profile, entry, { screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }));
+  };
+
   // ── v0.22 판 기록(§9): 최근 30판 목록 → 판을 누르면 결과 화면을 그 기록으로(아래 단추 "뒤로") → 뒤로 가면 왔던 곳(시작 화면 · 망루)과 목록 ──
+  // v0.23: 목록 위에 "최근 판 기록 복사"와 한 줄(판이 끝난 뒤에도 여기서 복사할 수 있어). 결과 화면의 복사와 같은 글이다
   function openRecords(origin, profile, from = 'title', focusIndex = null) {
     let list = [];
     try { list = runHistory(profile); } catch { list = []; }
     const recent = list.length ? `<p class="rec-recent" id="records-recent">${uiEsc(uiV22Text('records.recent', { n: list.length }))}</p>` : '';
-    openPanel({ kind: 'records', title: uiV22Text('records.title'), glyph: 'moon', body: `${recent}${uiRecordsView(list)}`, origin });
+    const copy = list.length ? `<div class="rec-copy">${uiCopyButton('records-copy', UI_COPY_LABEL.recent)}<p class="rec-copy-note" id="records-copy-note">${uiEsc(UI_COPY_LABEL.note)}</p>${uiCopyArea('records-copy-text')}</div>` : '';
+    openPanel({ kind: 'records', title: uiV22Text('records.title'), glyph: 'moon', body: `${copy}${recent}${uiRecordsView(list)}`, origin });
+    const copyBtn = codex.querySelector('#records-copy');
+    if (copyBtn) copyBtn.addEventListener('click', () => copyLog(recordLogText(profile, list[0]), codex.querySelector('#records-copy-text')));
     codex.querySelectorAll('[data-record]').forEach(row => row.addEventListener('click', () => {
       const index = Number(row.dataset.record);
       showRecord(list[index], profile, from, index);
@@ -1675,6 +1737,8 @@ export function createUI(root, handlers) {
     screen.className = 'screen dim result-dim record-dim';
     screen.innerHTML = uiResultMarkup({ summary, answers: {}, result });
     uiFocus($('#result-title'));
+    // v0.23 이 판 기록 복사(저장된 그 판 기록, 없으면 그 판 history 항목과 최근 12판 짧은 꼴)
+    $('#record-copy').addEventListener('click', () => copyLog(recordLogText(profile, entry), $('#record-copy-text'), $('#result-scroll')));
     const back = () => {
       if (from === 'tower') {
         villageMemo.tab = 'tower';
@@ -1743,7 +1807,7 @@ export function createUI(root, handlers) {
     const bagOpts = { found: run.sealFound, trialItem, trialTag: uiV22Text('trial.tag'), tapHint: uiV22Text('icons.tapHint') };
     screen.innerHTML = `<section class="sheet pause-sheet" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <header class="ps-head${achv ? ' tabs-3' : ''}">
-        <button class="ghost ps-manual" id="pause-manual" type="button"><i aria-hidden="true">${icon('question')}</i>${uiEsc(uiV22Text('manualUi.button'))}</button>
+        <span class="ps-tools"><button class="ghost ps-manual" id="pause-manual" type="button"><i aria-hidden="true">${icon('question')}</i>${uiEsc(uiV22Text('manualUi.button'))}</button><button class="ghost ps-manual ps-codex" id="pause-codex" type="button"><i aria-hidden="true">${icon('book')}</i>도감</button></span>
         <h2 id="pause-title">잠깐 멈춤</h2>
         <div class="ps-tabs" role="tablist" aria-label="멈춤 화면">
           <button class="ps-tab" id="tab-bag" type="button" role="tab" aria-selected="${tab === 'bag'}" aria-controls="pane-bag"><i aria-hidden="true">${icon('bag')}</i>가방</button>
@@ -1784,6 +1848,8 @@ export function createUI(root, handlers) {
       });
     });
     $('#pause-manual').addEventListener('click', event => openManual(event.currentTarget));
+    // v0.23 멈춤에서도 도감(처음 보는 것 · 몬스터 글을 판 중에 다시 본다)
+    $('#pause-codex').addEventListener('click', event => openCodex(lastProfile, event.currentTarget, run.char || 'pio'));
     uiFocus($('#resume-btn'));
     // 판 위 가방 줄의 아이콘을 눌러 멈췄으면 그 설명을 바로 연다(닫으면 "계속하기"로 판에 돌아간다)
     const pending = run.pendingInfo;
@@ -1821,6 +1887,14 @@ export function createUI(root, handlers) {
   function openManual(origin, page = 0, opts = {}) {
     openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page, opts), origin });
     codex.querySelector('#codex-close').textContent = uiV22Text('manualUi.close');
+    // v0.23 설명서 머리의 "도감"(처음 보는 것 카드 글 · 몬스터): 설명서 대신 도감을 연다(닫으면 설명서를 연 자리로)
+    const jump = document.createElement('button');
+    jump.className = 'ghost codex-jump';
+    jump.id = 'manual-codex';
+    jump.type = 'button';
+    jump.innerHTML = `<i aria-hidden="true">${icon('book')}</i><span>도감</span>`;
+    codex.querySelector('#codex-close').before(jump);
+    jump.addEventListener('click', () => openCodex(lastProfile, origin, opts.char || null));
     const body = codex.querySelector('#codex-body');
     const flip = (step, focusId) => {
       const now = Number(body.querySelector('#manual')?.dataset.page) || 0;
@@ -1951,27 +2025,8 @@ export function createUI(root, handlers) {
       handlers.onQuit();
       openVillage(lastProfile);
     });
-    $('#copy-btn').addEventListener('click', () => {
-      // v0.22 history는 최근 12판을 짧은 꼴로(마지막 판 summary는 그대로, records.uiShortLog)
-      const text = uiShortLog(handlers.getLog());
-      const done = () => showToast('기록 복사 완료');
-      const fallback = () => {
-        const area = $('#copy-text');
-        area.hidden = false;
-        area.value = text;
-        area.focus();
-        area.select();
-        let copied = false;
-        try { copied = document.execCommand('copy'); } catch { copied = false; }
-        showToast(copied ? '기록 복사 완료' : '길게 눌러 복사');
-      };
-      try {
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
-        else fallback();
-      } catch {
-        fallback();
-      }
-    });
+    // v0.23 판 기록 복사는 아래 단추 줄(펼치지 않아도 보인다). history는 최근 12판 짧은 꼴(마지막 판 summary는 그대로, records.uiShortLog)
+    $('#copy-btn').addEventListener('click', () => copyLog(uiShortLog(handlers.getLog()), $('#copy-text'), scroller));
     uiFocus($('#result-title'));
   }
 
@@ -1981,6 +2036,104 @@ export function createUI(root, handlers) {
     closeVillage();
     screen.className = 'screen';
     screen.innerHTML = '';
+  }
+
+  // ── v0.23 처음 보는 것 카드(멈춤, 지시서 §2): main.js가 판을 멈추고 연다(코어 사건 meet → 프로필에 본 적이 없으면).
+  // 멈춘 화면의 진짜 대상 둘레에 밝은 고리, 둘레는 어둡게(그늘에 구멍), 카드는 아래쪽에서 꼬리로 대상을 가리킨다(대상이 카드 자리에 들면 카드를 위로).
+  // 화면 밖 대상은 가장자리에 고리 + 그쪽 화살표. "알겠어"는 0.5초 뒤에 켜진다(움직이던 엄지가 바로 눌러 넘기지 않게).
+  // 카드 밖을 눌러도 닫히지 않는다(층이 누름을 받아 조이스틱에 가지 않는다). 닫기는 handlers.onMeetDone(열쇠) → main.js가 다음 카드나 판으로 ──
+  const UI_MEET_ARM_MS = 500;
+  let meetToken = 0;
+  let meetArmTimer = 0;
+  let meetKey = null;
+  // 위쪽 HUD 덩어리(하트 · 막대 · 가방 · 보스 막대 · 할 일 줄)의 아래 끝(앱 안 CSS px)
+  function meetHudBottom(base) {
+    let bottom = 0;
+    for (const el of root.querySelectorAll('#hud .hud-row, #midboss-row, #boss-row, #objective')) {
+      if (el.hidden || el.closest('[hidden]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) bottom = Math.max(bottom, r.bottom - base.top);
+    }
+    return bottom;
+  }
+  function placeMeet(spot) {
+    if (meetLayer.hidden || !spot) return;
+    const base = root.getBoundingClientRect();
+    const width = base.width || innerWidth;
+    const height = base.height || innerHeight;
+    let r = Math.max(28, Math.min(130, Number(spot.r) || 34));
+    let x = Number.isFinite(spot.x) ? spot.x : width / 2;
+    let y = Number.isFinite(spot.y) ? spot.y : height / 2;
+    let edge = Number.isFinite(spot.edge) ? spot.edge : null;
+    // 판 위 대상이 화면 밖이면 위쪽 HUD 아래 · 가장자리에서 조금 안쪽에 작은 고리 + 그쪽 화살표(화살표가 화면에 남게 모서리를 피한다).
+    // 화면 안 대상은 HUD에 조금 걸려도 진짜 자리 그대로(멈춘 화면의 그 적 · 물건을 가리킨다). 화면(DOM) 대상(구조 칩 · 시험 칸)도 그대로
+    if (!spot.dom && !(x >= 0 && x <= width && y >= 0 && y <= height)) {
+      const margin = 60;
+      const cx = Math.max(margin, Math.min(width - margin, x));
+      const cy = Math.max(Math.min(height - margin, meetHudBottom(base) + 50), Math.min(height - margin, y));
+      edge = Math.atan2(y - cy, x - cx);
+      x = cx;
+      y = cy;
+      r = 30;
+    }
+    meetLayer.style.setProperty('--mx', `${x.toFixed(1)}px`);
+    meetLayer.style.setProperty('--my', `${y.toFixed(1)}px`);
+    meetLayer.style.setProperty('--mr', `${r.toFixed(1)}px`);
+    meetLayer.style.setProperty('--ma', `${(edge ?? 0).toFixed(3)}rad`);
+    meetLayer.classList.toggle('edge', edge !== null);
+    const card = meetLayer.querySelector('#meet-card');
+    if (!card) return;
+    // 대상이 아래쪽 카드 자리에 들면 카드를 위로(HUD 아래) 올린다
+    meetLayer.classList.remove('card-top');
+    const low = card.getBoundingClientRect().top - base.top;
+    meetLayer.classList.toggle('card-top', y + r > low - 10);
+    const box = card.getBoundingClientRect();
+    card.style.setProperty('--tx', `${Math.max(26, Math.min(box.width - 26, x - (box.left - base.left))).toFixed(1)}px`);
+  }
+  function showMeet(view = {}) {
+    const card = uiMeetCard(view.key, view.char || run.char || 'pio');
+    if (!card) return false;
+    clearTimeout(meetArmTimer);
+    const token = ++meetToken;
+    meetKey = card.key;
+    meetLayer.innerHTML = uiMeetMarkup(card, { index: view.index || 1, total: view.total || 1 });
+    meetLayer.className = `meet-layer group-${card.group}`;
+    meetLayer.setAttribute('aria-label', `처음 보는 것: ${card.name}`);
+    meetLayer.hidden = false;
+    placeMeet(view);
+    uiRestart(meetLayer.querySelector('#meet-card'), 'show');
+    const ok = meetLayer.querySelector('#meet-ok');
+    meetArmTimer = setTimeout(() => {
+      if (token !== meetToken) return;
+      ok.disabled = false;
+      meetLayer.classList.add('armed');
+      uiFocus(ok);
+    }, UI_MEET_ARM_MS);
+    ok.addEventListener('click', () => {
+      if (ok.disabled || token !== meetToken) return;
+      ok.disabled = true;
+      handlers.onMeetDone?.(card.key);
+    });
+    return true;
+  }
+  function hideMeet() {
+    clearTimeout(meetArmTimer);
+    meetToken += 1;
+    meetKey = null;
+    if (meetLayer.hidden) return;
+    meetLayer.hidden = true;
+    meetLayer.className = 'meet-layer';
+    meetLayer.innerHTML = '';
+  }
+  // 화면(DOM) 대상: 구조 칩(goal) · 시험 칸(trial). 보이면 { x, y, r }(앱 안 CSS px), 아니면 null
+  function meetAnchor(key) {
+    const sel = key === 'goal' ? '#mission-chip' : key === 'trial' ? '#bag-strip .bs-slot[data-trial]' : null;
+    const el = sel ? root.querySelector(sel) : null;
+    if (!el || el.closest('[hidden]')) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const base = root.getBoundingClientRect();
+    return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: Math.max(r.width, r.height) / 2 + 10 };
   }
 
   function showToast(text) {
@@ -1994,6 +2147,7 @@ export function createUI(root, handlers) {
   return {
     showHud(show) {
       hud.hidden = !show;
+      hideMeet();
       hideBanner();
       hideNightCard();
       hideWave();
@@ -2018,9 +2172,11 @@ export function createUI(root, handlers) {
       $('#dawn').classList.remove('acts');
       $('#dawn-acts').hidden = true;
       $('#dawn-acts').innerHTML = '';
-      $('#boss-row').classList.remove('shell-on', 'shell-cracked', 'enraged');
-      $('#boss-shell').hidden = true;
+      $('#boss-row').classList.remove('enraged');
       $('#boss-cages').hidden = true;
+      // v0.23 지금 할 일 줄(판마다 새로, 첫 HUD 값이 오면 다시 그린다)
+      $('#objective').hidden = true;
+      hud.classList.remove('obj-on');
       run.stripLabel = '';
       run.infuseLabel = '';
       run.gateSaid = false;
@@ -2135,6 +2291,14 @@ export function createUI(root, handlers) {
     // 설명 카드가 열려 있으면 그 실험 id(테스트·화면 검토용), 아니면 null.
     introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder|thread|graze)/) || [])[1] || null), // 다올은 exp-thread도 달고 있어 weaver를 먼저 본다
     codexOpen: () => !codex.hidden && panelKind === 'codex',
+    // v0.23 처음 보는 것 카드(main.js가 판을 멈추고 연다) · 자리 다시 잡기(화면 크기 바뀜) · 닫기 · 열린 카드 열쇠 · 화면(DOM) 대상 자리
+    showMeet,
+    placeMeet,
+    hideMeet,
+    meetOpen: () => meetKey,
+    meetAnchor,
+    // v0.23 도감(멈춤 · 하네스에서 바로 연다)
+    openCodex: (profile, origin = null, char = null) => openCodex(profile || lastProfile, origin, char),
     // v0.20 열린 판: 'codex' | 'achv' | 'info:<캐릭터>' | null
     panelOpen: () => (codex.hidden ? null : panelKind),
   };

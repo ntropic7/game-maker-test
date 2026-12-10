@@ -278,7 +278,6 @@ function setStep(state, step, hint = null, tone = null) {
 
 export function updateTutorial(state, dt) {
   const tutorial = state.tutorial;
-  updateFirstSeen(state); // v0.22 처음 보는 것 한 줄(판과 상관없이 프로필당 한 번)
   if (state.firstNight) updateTeach(state); // v0.22 첫 판 안내 6단계(옛 단계가 끝난 뒤에도 이어진다)
   if (tutorial.done) return;
   const { player } = state;
@@ -456,46 +455,8 @@ function updateTeach(state) {
   }
 }
 
-// ── v0.22 처음 보는 것 한 줄(설계 §8.1): 등롱·봉인 상자·부엉이·시험 칸(성난 보스·금 간 껍데기는 그 사건에서) ──
-// 판과 상관없이 프로필당 한 번(showRuleTip 'seen-…', 본 것은 프로필 tipsSeen에 남는다). 등롱은 처음 켰을 때, 봉인 상자·부엉이는
-// 화면 안(피오 둘레 SEEN_R)에 처음 들어올 때, 시험 칸은 처음 생겼을 때. 첫 판 0~60초·다른 한 줄이 떠 있는 동안은 미룬다.
-const SEEN_R = 360;
-const SEEN_TEXT = Object.freeze({
-  lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!',
-  seal: '봉인 상자야. 등대에 맡기면 무기가 풀려.',
-  owl: '부엉이는 줄 끝 사람을 채 가.',
-  trial: '시험 칸 무기는 이번 판에만 써 봐.',
-});
-function seenTip(state, key, tone = 'info') {
-  return showRuleTip(state, `seen-${key}`, v22Text(state, 'firstSeen', key, SEEN_TEXT[key]), 2.6, null, tone);
-}
-
-function updateFirstSeen(state) {
-  if (state.phase !== 'playing' || (state.tip && state.t < state.tip.until)) return; // 다른 한 줄을 덮지 않는다
-  if (state.firstNight && (!state.tutorial.done || state.t < 60)) return; // 첫 판 안내 중·0~60초(규칙 5개 보호)에는 띄우지 않는다
-  const memo = state.director.seen || (state.director.seen = {});
-  if (state.t < (memo.nextAt || 0)) return;
-  memo.nextAt = state.t + 0.25;
-  const { player } = state;
-  const r2 = SEEN_R * SEEN_R;
-  const near = item => dist2(item.x, item.y, player.x, player.y) < r2;
-  if (!memo.trial && state.trial) {
-    memo.trial = true;
-    if (seenTip(state, 'trial', 'gold')) return;
-  }
-  if (!memo.lantern && state.lanterns && state.lanterns.some(lantern => lantern.lits > 0)) { // 처음 등롱을 켰을 때
-    memo.lantern = true;
-    if (seenTip(state, 'lantern')) return;
-  }
-  if (!memo.seal && state.lost.some(villager => villager.seal && near(villager))) {
-    memo.seal = true;
-    if (seenTip(state, 'seal', 'gold')) return;
-  }
-  if (!memo.owl && state.enemies.some(enemy => enemy.kind === 'owl' && !enemy.dead && near(enemy))) {
-    memo.owl = true;
-    seenTip(state, 'owl', 'danger');
-  }
-}
+// ── v0.23 처음 보는 것(UI 팀): v0.22의 처음 보는 것 한 줄(등롱 · 봉인 상자 · 부엉이 · 시험 칸, updateFirstSeen)은 멈춤 카드로 옮겼다.
+// 감지는 core/meet.js(sim.stepNight 끝, 사건 meet만 낸다), 카드 글은 ui/meetCards.js(도감과 한 표), 멈춤 · 프로필 1회는 main.js ──
 
 // ───────── v0.19 1탄 장면표(NIGHT_BEATS) ─────────
 // 진행자를 멈춘 테스트(helpers clearWorld가 mothCarry를 −1e9로 둔다)에서는 새 장면의 적도 나오지 않는다.

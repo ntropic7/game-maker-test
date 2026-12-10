@@ -18,10 +18,10 @@ export { uiToward };
 
 // v0.22 오너 테스트 #4 질문(설계 afterlight-v022-signature.md §16): 다르다(s1) / 껍데기 깨기(s2) / 빛 머금기(s3) + 빠져듦(x1) · 한 판 더(x3).
 // v0.21의 m1~m3과 뜻이 달라 id를 새로 쓴다. x1·x3 문구는 v0.14부터 그대로다(판 기록 비교). 캐릭터와 상관없이 같은 질문을 쓴다.
-// "설명이 충분한가"는 오너에게 말로 묻는다(결과 화면 예/아니요로는 거칠다).
+// v0.23(UI 팀, PM 판단 요청): 껍데기가 없어져 s2(껍데기 깨기)를 이번 판의 약속을 묻는 k1(멈춤 설명 카드)로 바꿨다. 뜻이 달라 id를 새로 쓴다.
 export const UI_SURVEY = [
   { id: 's1', kind: 'yn', text: '다른 서바이벌 게임과 다르다고 느꼈나요?' },
-  { id: 's2', kind: 'yn', text: '보스를 등대로 데려와 껍데기를 깨는 게 재미있었나요?' },
+  { id: 'k1', kind: 'yn', text: '멈춰서 나오는 설명 카드가 도움이 됐나요?' },
   { id: 's3', kind: 'yn', text: '맡긴 뒤 무기가 빛을 머금는 게 느껴졌나요?' },
   { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
@@ -287,6 +287,12 @@ function uiRunStats(summary, r) {
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('<i class="rs-sep" aria-hidden="true">·</i>')}</p>`;
 }
 
+// v0.23 판 기록 복사(오너 테스트 #4: 접힌 질문 안에 숨어 있어 잊고 닫았다): 결과 아래 단추 줄 위에 늘 보이는 한 줄 단추.
+// 기록에서 다시 연 결과(record)는 "이 판 기록 복사", 기록 화면은 "최근 판 기록 복사"(ui.js). 복사가 막히면 아래 칸(copy-text)에 글을 펼친다
+export const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '판이 끝난 뒤에도 여기서 복사할 수 있어.', done: '기록 복사 완료', hold: '길게 눌러 복사' });
+export const uiCopyButton = (id, label) => `<button class="ghost copy-button" id="${id}" type="button"><i aria-hidden="true">${icon('copy')}</i><span>${uiEsc(label)}</span></button>`;
+export const uiCopyArea = id => `<textarea class="copy-fallback" id="${id}" readonly hidden aria-label="판 기록"></textarea>`;
+
 // v0.21 결과 아래 단추 둘(시트 아래에 붙어 늘 보인다): 마을로(새로 할 수 있는 게 있으면 금빛 점) · 다시 출동(방금 한 캐릭터, 같은 밤 · 깊은 밤).
 // 다른 캐릭터는 마을을 지나 시작 화면에서 고른다. 다시 출동은 결과가 뜬 직후 헛탭을 막으려고 켜진(armed) 뒤에만 눌린다(ui.js).
 export function uiResultActions(played, profile, opts = {}) {
@@ -294,7 +300,8 @@ export function uiResultActions(played, profile, opts = {}) {
   const char = uiCharById(played);
   const buy = Math.max(0, Math.round(Number(opts.canBuy) || 0));
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
-  return `<div class="result-actions" id="char-go">
+  return `<div class="result-actions with-copy" id="char-go">
+      ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
       <button class="ghost village-button${buy ? ' has-buy' : ''}" id="village-btn" type="button" aria-label="${uiEsc(villageLabel)}">${icon('house')}<span aria-hidden="true">${uiEsc(R.toVillage)}</span>${buy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>
       <button class="char-go again char-${char.id}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${R.again}, ${char.name}`)}">
         <i class="cg-face" aria-hidden="true">${uiCharArt(char.id)}</i>
@@ -527,12 +534,11 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
   return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
       ${rows}
       <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>고마워요! 아래 단추로 기록을 복사해 보내 주세요.</p>
-      <button class="ghost copy-button" id="copy-btn" type="button">판 기록 복사</button>
-      <textarea class="copy-fallback" id="copy-text" readonly hidden aria-label="판 기록"></textarea>
     </div>`;
 }
 
-// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문·기록 복사(마을로는 v0.21부터 아래 단추 줄에 있다).
+// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
+// 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
 function uiSurveyEnd(answers, survey = UI_SURVEY) {
   const answered = uiSurveyAnswered(answers, survey);
   return `<div class="result-end" id="survey">
@@ -544,12 +550,15 @@ function uiSurveyEnd(answers, survey = UI_SURVEY) {
             </button>
           </div>
           ${uiSurveyBody(answers, answered, survey)}
+          ${uiCopyArea('copy-text')}
         </div>`;
 }
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
 // v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
+// v0.23: "이 판 기록 복사"를 곁에 둔다(저장된 그 판 기록, 없으면 그 판 history 항목으로 같은 꼴, ui.js)
 export const uiRecordBack = () => `<div class="result-actions record-actions" id="char-go">
+      ${uiCopyButton('record-copy', UI_COPY_LABEL.record)}
       <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
     </div>`;
 
@@ -592,7 +601,7 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? '' : uiSurveyEnd(answers)}
+        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { night: summary.night, deep: summary.difficulty === 'deep', canBuy })}
     </section>`;

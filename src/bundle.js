@@ -12429,7 +12429,6 @@ function setStep(state, step, hint = null, tone = null) {
 
 function updateTutorial(state, dt) {
   const tutorial = state.tutorial;
-  updateFirstSeen(state); // v0.22 처음 보는 것 한 줄(판과 상관없이 프로필당 한 번)
   if (state.firstNight) updateTeach(state); // v0.22 첫 판 안내 6단계(옛 단계가 끝난 뒤에도 이어진다)
   if (tutorial.done) return;
   const { player } = state;
@@ -12607,46 +12606,8 @@ function updateTeach(state) {
   }
 }
 
-// ── v0.22 처음 보는 것 한 줄(설계 §8.1): 등롱·봉인 상자·부엉이·시험 칸(성난 보스·금 간 껍데기는 그 사건에서) ──
-// 판과 상관없이 프로필당 한 번(showRuleTip 'seen-…', 본 것은 프로필 tipsSeen에 남는다). 등롱은 처음 켰을 때, 봉인 상자·부엉이는
-// 화면 안(피오 둘레 SEEN_R)에 처음 들어올 때, 시험 칸은 처음 생겼을 때. 첫 판 0~60초·다른 한 줄이 떠 있는 동안은 미룬다.
-const SEEN_R = 360;
-const SEEN_TEXT = Object.freeze({
-  lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!',
-  seal: '봉인 상자야. 등대에 맡기면 무기가 풀려.',
-  owl: '부엉이는 줄 끝 사람을 채 가.',
-  trial: '시험 칸 무기는 이번 판에만 써 봐.',
-});
-function seenTip(state, key, tone = 'info') {
-  return showRuleTip(state, `seen-${key}`, v22Text(state, 'firstSeen', key, SEEN_TEXT[key]), 2.6, null, tone);
-}
-
-function updateFirstSeen(state) {
-  if (state.phase !== 'playing' || (state.tip && state.t < state.tip.until)) return; // 다른 한 줄을 덮지 않는다
-  if (state.firstNight && (!state.tutorial.done || state.t < 60)) return; // 첫 판 안내 중·0~60초(규칙 5개 보호)에는 띄우지 않는다
-  const memo = state.director.seen || (state.director.seen = {});
-  if (state.t < (memo.nextAt || 0)) return;
-  memo.nextAt = state.t + 0.25;
-  const { player } = state;
-  const r2 = SEEN_R * SEEN_R;
-  const near = item => dist2(item.x, item.y, player.x, player.y) < r2;
-  if (!memo.trial && state.trial) {
-    memo.trial = true;
-    if (seenTip(state, 'trial', 'gold')) return;
-  }
-  if (!memo.lantern && state.lanterns && state.lanterns.some(lantern => lantern.lits > 0)) { // 처음 등롱을 켰을 때
-    memo.lantern = true;
-    if (seenTip(state, 'lantern')) return;
-  }
-  if (!memo.seal && state.lost.some(villager => villager.seal && near(villager))) {
-    memo.seal = true;
-    if (seenTip(state, 'seal', 'gold')) return;
-  }
-  if (!memo.owl && state.enemies.some(enemy => enemy.kind === 'owl' && !enemy.dead && near(enemy))) {
-    memo.owl = true;
-    seenTip(state, 'owl', 'danger');
-  }
-}
+// ── v0.23 처음 보는 것(UI 팀): v0.22의 처음 보는 것 한 줄(등롱 · 봉인 상자 · 부엉이 · 시험 칸, updateFirstSeen)은 멈춤 카드로 옮겼다.
+// 감지는 core/meet.js(sim.stepNight 끝, 사건 meet만 낸다), 카드 글은 ui/meetCards.js(도감과 한 표), 멈춤 · 프로필 1회는 main.js ──
 
 // ───────── v0.19 1탄 장면표(NIGHT_BEATS) ─────────
 // 진행자를 멈춘 테스트(helpers clearWorld가 mothCarry를 −1e9로 둔다)에서는 새 장면의 적도 나오지 않는다.
@@ -13709,8 +13670,207 @@ function summonSealThieves(state, box) {
   return owls;
 }
 
+// ── src/core/meet.js ──
+// v0.23 「친절한 밤」 처음 보는 것(UI 팀, 지시서 v023-ui §2): 판에서 처음 만나는 적 · 규칙 · 물건을 사건 meet { key, x, y, ref, id, r }로
+// 판당 한 번씩 알린다. 시뮬레이션은 바꾸지 않는다(상태를 읽기만 하고 판당 기억 state.meet만 쓴다. 난수를 쓰지 않는다).
+// 프로필에 본 적이 있는지 따져 판을 멈추고 카드를 띄우는 것은 main.js(화면 층)가 한다 — 봇 · 테스트 · meta-sim은 사건만 흘려보내고
+// 같은 시드는 같은 결과다. 카드 글은 화면 쪽 표(src/ui/meetCards.js) 한 곳에 있다(도감도 같은 표를 읽는다).
+// - 언제: 적 · 사람 · 물건은 피오 둘레 화면 상자(MEET_VIEW) 안에 처음 들어올 때, 보스는 나오는 순간, 규칙은 그 일이 처음 일어날 때.
+// - 첫 판(튜토리얼)은 안내 단계를 따른다: 움직이기 동안은 없고, 나방 → 길 잃은 사람(보리) → 등대에 맡기기 → 그 밖(첫 맡기기 뒤) 차례.
+// - ref: 화면 층이 멈춘 화면에서 대상을 다시 찾는 열쇠(meetTarget). enemy · boss · lost · pickup · lantern · lighthouse · player · event · dom
+
+
+// 피오 둘레 화면 상자(월드 단위). 세로 화면은 가로 440(카메라 VIEW_WIDTH)을 보이고, 위쪽은 HUD가 덮어 아래보다 좁게 본다
+const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
+// 몇 초마다 둘러보나(판 시간). 적 200마리를 훑어도 싸다
+const MEET_EVERY = 0.2;
+// 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
+const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', boar: 'boar' });
+// 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
+const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage']);
+// 감지기가 낼 수 있는 열쇠 전부(카드 표와 맞는지 테스트가 본다)
+const MEET_KEYS = Object.freeze([
+  'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
+  'lantern', 'chest', 'seal', 'trial', 'nest',
+  'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'elite',
+  'kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage',
+  'market', 'grandkids', 'fogBridge', 'river',
+]);
+// 첫 판 안내 단계(director STEPS 차례) · 열쇠마다 열리는 단계 번호(없으면 첫 맡기기 단계 'bank'부터)
+const MEET_STEPS = Object.freeze(['move', 'moths', 'bori', 'second', 'toLighthouse', 'bank', 'free', 'secondBank', 'done']);
+const MEET_STEP_FROM = Object.freeze({ moth: 1, lost: 2, bank: 4 });
+// 등대에 맡기기 카드: 줄을 데리고 등대 원 가장자리에서 이만큼 안에 오면(첫 맡기기 직전, 피오 걸음으로 1초 안). 보통 판의 시작 자리(등대에서 300)는 아직 멀다
+const MEET_BANK_NEAR = 140;
+
+// 적 하나의 카드 열쇠(없으면 null): 우두머리 → elite, 중간 보스 → 그 kind, 그 밖은 표
+function meetEnemyKey(enemy) {
+  if (!enemy) return null;
+  if (enemy.elite) return 'elite';
+  if (enemy.midboss) return enemy.kind === 'queenSpider' ? 'queenSpider' : 'kingBurr';
+  return MEET_ENEMY_KEY[enemy.kind] || null;
+}
+
+// 길 잃은 사람 하나의 카드 열쇠: 부엉이 둥지에 남은 것 → nest, 봉인 상자 → seal, 손주 → grandkids(사건 카드), 그 밖 → lost
+function meetLostKey(villager) {
+  if (!villager) return null;
+  if (villager.nest) return 'nest';
+  if (villager.seal) return 'seal';
+  if (villager.kid) return 'grandkids';
+  return 'lost';
+}
+
+function meetInView(state, x, y) {
+  const dx = x - state.player.x;
+  const dy = y - state.player.y;
+  return Math.abs(dx) <= MEET_VIEW.halfW && dy >= -MEET_VIEW.up && dy <= MEET_VIEW.down;
+}
+
+// 첫 판 안내 중이면 그 단계에 맞는 열쇠만(구조 목표는 첫 맡기기 뒤). 안내가 끝났거나 첫 판이 아니면 모두
+function meetAllowed(state, key) {
+  if (!state.firstNight || !state.tutorial || state.tutorial.done) return true;
+  if (key === 'goal') return state.stats.banks >= 1;
+  const at = MEET_STEPS.indexOf(state.tutorial.step);
+  return at >= (MEET_STEP_FROM[key] ?? MEET_STEPS.indexOf('bank'));
+}
+
+// 지금 맡길 사람(봉인 상자 빼고) 수
+const meetPeople = state => state.line.reduce((n, member) => n + (member.seal ? 0 : 1), 0);
+
+// 이번 걸음에 처음 만난 것 후보: [{ key, x, y, ref, id, r }]. 상태를 바꾸지 않는다(테스트가 직접 부른다).
+// done(이 판에서 이미 낸 열쇠)을 주면 그 열쇠는 건너뛴다(화면에 적이 많을 때 후보를 만들지 않게)
+function meetScan(state, done = null) {
+  const found = [];
+  const add = (key, x, y, ref, id = null, r = 20) => {
+    if (done && done[key]) return;
+    found.push({ key, x: Math.round(x), y: Math.round(y), ref, id, r: Math.round(r) });
+  };
+  const { player, lighthouse } = state;
+  // 보스: 나오는 순간(화면 밖이어도)
+  for (const enemy of state.enemies) {
+    if (enemy.dead) continue;
+    const key = meetEnemyKey(enemy);
+    if (!key) continue;
+    if (enemy.midboss) add(key, enemy.x, enemy.y, 'enemy', enemy.id, enemy.radius || 36);
+    else if (meetInView(state, enemy.x, enemy.y)) add(key, enemy.x, enemy.y, 'enemy', enemy.id, enemy.radius || 12);
+  }
+  const boss = state.boss;
+  if (boss && boss.state !== 'dead') add(boss.type === 'heron' ? 'heron' : 'beetle', boss.x, boss.y, 'boss', boss.id ?? null, boss.radius || 40);
+  // 성난 보스(막 보스가 성났을 때, 그 보스를 가리킨다)
+  const ab = state.actBoss;
+  const owner = ab && state.director ? state.director.actBossRef : null;
+  if (ab && ab.enraged && owner) add('enrage', owner.x, owner.y, owner.type === 'beetle' ? 'boss' : 'enemy', owner.id ?? null, owner.radius || 40);
+  // 길 잃은 사람 · 봉인 상자 · 둥지 · 손주
+  for (const villager of state.lost) {
+    const key = meetLostKey(villager);
+    if (key && meetInView(state, villager.x, villager.y)) add(key, villager.x, villager.y, 'lost', villager.id, 12);
+  }
+  // 누리(장수풍뎅이가 쓰러지면 줄에 선다)
+  if (state.nuri && state.nuri.status !== 'absorbing') add('nuri', state.nuri.x, state.nuri.y, 'lost', state.nuri.id, 14);
+  // 땅의 등불 상자 · 등롱
+  for (const pickup of state.pickups || []) {
+    if ((pickup.kind === 'chest' || pickup.kind === 'goldChest') && meetInView(state, pickup.x, pickup.y)) add('chest', pickup.x, pickup.y, 'pickup', pickup.id, 18);
+  }
+  for (const lantern of state.lanterns || []) {
+    if (meetInView(state, lantern.x, lantern.y)) add('lantern', lantern.x, lantern.y, 'lantern', lantern.id, 16);
+  }
+  // 등대에 맡기기: 아직 한 번도 안 맡겼고, 줄이 있고, 등대가 찼고, 등대 원 가까이 왔을 때(등대를 가리킨다)
+  if (state.stats.banks === 0 && meetPeople(state) >= 1 && lighthouse.charge >= 1) {
+    const near = lighthouse.radius + MEET_BANK_NEAR;
+    if ((player.x - lighthouse.x) ** 2 + (player.y - lighthouse.y) ** 2 < near * near) add('bank', lighthouse.x, lighthouse.y, 'lighthouse', null, lighthouse.radius);
+  }
+  // 구조 목표(위의 구조 칩을 가리킨다: 화면 층이 그 칩을 찾는다). 첫 판은 첫 맡기기 뒤, 그 밖은 판이 열리자마자
+  if (state.firstNight ? state.stats.banks >= 1 : state.t >= 0.5) add('goal', player.x, player.y, 'dom', null, 26);
+  // 빛 머금기 · 금빛 귀환 · 물결 · 시험 칸: 위치가 없는 규칙은 피오나 등대를 가리킨다
+  if (state.infusion) add('infuse', player.x, player.y, 'player', null, 30);
+  if (state.stats.golds > 0) add('gold', lighthouse.x, lighthouse.y, 'lighthouse', null, lighthouse.radius);
+  if (state.wave && state.wave.warningAt !== null && state.wave.warningAt !== undefined) add('wave', player.x, player.y, 'player', null, 30);
+  if (state.trial && state.trial.weapon) add('trial', player.x, player.y, 'dom', null, 26);
+  // 판 중 사건(시작되면): 장날 고리 · 가장 가까운 손주 · 풀린 배다리
+  const ev = state.event;
+  if (ev && ev.stage === 'active') {
+    if (ev.id === 'market') add('market', ev.x, ev.y, 'event', null, Math.max(60, ev.r || 0));
+    else if (ev.id === 'fogBridge') add('fogBridge', ev.x, ev.y, 'event', null, 50);
+    else if (ev.id === 'grandkids') {
+      let kid = null;
+      let best = Infinity;
+      for (const villager of state.lost) {
+        if (!villager.kid || villager.status === 'homing') continue;
+        const d = (villager.x - player.x) ** 2 + (villager.y - player.y) ** 2;
+        if (d < best) {
+          best = d;
+          kid = villager;
+        }
+      }
+      if (kid) add('grandkids', kid.x, kid.y, 'lost', kid.id, 12);
+    }
+  }
+  // 나루: 강과 다리(돌다리를 가리킨다)
+  if (state.terrain && state.t >= 1) {
+    const ground = state.terrain.crossings.find(item => item.ground) || state.terrain.crossings[0];
+    if (ground) add('river', ground.cx, ground.y + ground.h / 2, 'event', null, Math.max(40, ground.w / 2));
+  }
+  return found;
+}
+
+// 매 걸음(sim.stepNight 끝). 판이 'playing'일 때 MEET_EVERY초마다 훑고, 판에서 처음인 열쇠마다 meet 사건을 하나 낸다
+function updateMeet(state) {
+  if (state.phase !== 'playing') return;
+  const memo = state.meet || (state.meet = { done: {}, nextAt: 0 });
+  if (state.t < memo.nextAt) return;
+  memo.nextAt = state.t + MEET_EVERY;
+  for (const item of meetScan(state, memo.done)) {
+    if (memo.done[item.key] || !meetAllowed(state, item.key)) continue;
+    memo.done[item.key] = true;
+    emit(state, 'meet', item);
+  }
+}
+
+// 화면 층: 카드를 띄울 때(멈춘 화면) 대상이 지금 어디 있나 → { x, y, r } | null(사라졌으면 같은 열쇠의 다른 것이 화면 안에 있으면 그것)
+// dom 대상(구조 칩 · 시험 칸)은 화면 층이 찾고, 못 찾으면 피오를 가리킨다(여기서는 피오)
+function meetTarget(state, ev) {
+  if (!state || !ev) return null;
+  const { player, lighthouse } = state;
+  const at = (x, y, r) => ({ x, y, r });
+  switch (ev.ref) {
+    case 'enemy': {
+      const enemy = state.enemies.find(item => item.id === ev.id && !item.dead)
+        || state.enemies.find(item => !item.dead && meetEnemyKey(item) === ev.key && (item.midboss || meetInView(state, item.x, item.y)));
+      if (enemy) return at(enemy.x, enemy.y, enemy.radius || 12);
+      // 성난 보스가 장수풍뎅이로 바뀌어 있으면(막 보스) 그것
+      return ev.key === 'enrage' && state.boss && state.boss.state !== 'dead' ? at(state.boss.x, state.boss.y, state.boss.radius || 40) : null;
+    }
+    case 'boss': {
+      const boss = state.boss;
+      return boss && boss.state !== 'dead' ? at(boss.x, boss.y, boss.radius || 40) : null;
+    }
+    case 'lost': {
+      // 그 사람(이미 줄에 섰으면 줄에서) → 같은 열쇠의 다른 것(화면 안) → 길 잃은 사람 카드는 줄 끝 사람(줄을 서서 따라온다)
+      const villager = state.lost.find(item => item.id === ev.id) || state.line.find(item => item.id === ev.id)
+        || state.lost.find(item => meetLostKey(item) === ev.key && meetInView(state, item.x, item.y))
+        || (ev.key === 'lost' ? [...state.line].reverse().find(item => !item.seal) : null);
+      return villager ? at(villager.x, villager.y, 12) : null;
+    }
+    case 'pickup': {
+      const pickup = (state.pickups || []).find(item => item.id === ev.id)
+        || (state.pickups || []).find(item => (item.kind === 'chest' || item.kind === 'goldChest') && meetInView(state, item.x, item.y));
+      return pickup ? at(pickup.x, pickup.y, 18) : null;
+    }
+    case 'lantern': {
+      const lantern = (state.lanterns || []).find(item => item.id === ev.id);
+      return lantern ? at(lantern.x, lantern.y, 16) : null;
+    }
+    case 'lighthouse':
+      return at(lighthouse.x, lighthouse.y, lighthouse.radius);
+    case 'event':
+      return Number.isFinite(ev.x) && Number.isFinite(ev.y) ? at(ev.x, ev.y, ev.r || 50) : at(player.x, player.y, 30);
+    default:
+      return at(player.x, player.y, 30);
+  }
+}
+
 // ── src/core/sim.js ──
 // 한 판의 진행(step)과 외부 공개 API. 화면·소리·UI·테스트·봇은 이 모듈만 통해 게임을 움직인다.
+
 
 
 
@@ -13835,6 +13995,7 @@ function stepNight(state, dt, input = ZERO) {
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
+  updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
 
@@ -47273,6 +47434,21 @@ const ICONS = {
   // 왕거미: 금빛 왕관 무늬가 있는 큰 배, 머리, 다리 여덟
   queenSpider: '<ellipse cx="12" cy="9.6" rx="5.2" ry="4.6"/><circle cx="12" cy="16.6" r="2.6"/><path d="M9.6 10.6l.6-2.6 1 1.2L12 6.8l.8 2.4 1-1.2.6 2.6"/><path d="M9.6 15.4 4.6 11.4 2.6 14M9.4 17.2 3.8 17l-1.4 3.4M14.4 15.4l5-4 2 2.6M14.6 17.2l5.6-.2 1.4 3.4"/>',
   // 불꽃 요새: 성가퀴가 난 돌 성채, 아치 문, 꼭대기 불꽃
+  // v0.23 도감 · 처음 보는 것 카드(이름 = 적 kind). 나방 그림으로 떨어지던 적들
+  // 도둑 부엉이: 귀깃이 선 알 모양 몸, 둥근 눈 둘, 부리, 접은 날개
+  owl: '<path d="M12 21c-4 0-6.6-3-6.6-7.2V8.6L8 6.6l1.6 1.6h4.8L16 6.6l2.6 2v5.2c0 4.2-2.6 7.2-6.6 7.2Z"/><circle cx="9.6" cy="11.4" r="1.9"/><circle cx="14.4" cy="11.4" r="1.9"/><path d="M11.2 14.4h1.6L12 15.8Z"/><path d="M7.6 15.8c1.2.4 2 1.4 2.2 2.6M16.4 15.8c-1.2.4-2 1.4-2.2 2.6"/>',
+  // 재덩이: 땅에 내려앉은 묵직한 덩이와 갈라진 땅
+  lump: '<path d="M5 17.6c-.6-4.6 2-9.4 7-9.4s7.6 4.8 7 9.4Z"/><path d="M3 20.6h18"/><path d="M9.4 12.6h.01M14.6 12.6h.01"/><path d="M8.6 20.6l1.4-1.6M15.4 20.6 14 19"/>',
+  // 꼬리물이: 크게 벌린 턱(오른쪽을 문다)과 눈
+  biter: '<path d="M20 6.6 11.4 12 20 17.4"/><path d="M20 6.6A8.4 8.4 0 1 0 20 17.4"/><path d="M8.6 8.8h.01"/>',
+  // 썩은 사과: 사과 몸, 꼭지, 엑스 눈(썩음)
+  apple: '<path d="M12 7.4c-2.4-1.6-7-1-7 4.4 0 4.4 3 8.6 5.4 8.6.8 0 1.2-.4 1.6-.4s.8.4 1.6.4c2.4 0 5.4-4.2 5.4-8.6 0-5.4-4.6-6-7-4.4Z"/><path d="M12 7.4c0-2 .8-3.4 2.4-4"/><path d="M9.4 12.4l1.6 1.6M11 12.4l-1.6 1.6"/>',
+  // 애벌레: 마디 넷과 더듬이
+  worm: '<circle cx="5.6" cy="16" r="2.2"/><circle cx="9.8" cy="14.6" r="2.2"/><circle cx="14" cy="13.6" r="2.2"/><circle cx="18.2" cy="11" r="2.6"/><path d="M19.4 8.6l.8-2.2M17.2 8.4l-.6-2.2"/>',
+  // 판 기록 복사: 겹친 종이 두 장
+  copy: '<rect x="8.4" y="8.4" width="11.6" height="12.4" rx="2"/><path d="M15.6 8.4V5.6a2 2 0 0 0-2-2H5.6a2 2 0 0 0-2 2v8.8a2 2 0 0 0 2 2h2.8"/>',
+  // 부엉이 둥지: 잔가지 사발 위로 머리 하나
+  nest: '<path d="M3 12.6h18c-.6 4.4-4.4 7.4-9 7.4s-8.4-3-9-7.4Z"/><path d="M4.6 15.4h14.8M6.6 18h10.8"/><path d="M9.4 12.6c0-1.6 1.2-3 2.6-3s2.6 1.4 2.6 3"/>',
   fireTower: '<path d="M4 21.4V12.2h2.6v-2h2.6v2h5.6v-2h2.6v2H20v9.2Z"/><path d="M10 21.4v-3.6a2 2 0 0 1 4 0v3.6"/><path d="M12 8.6c-1.8-1.1-2-3.2-.5-4.8.2 1.1.9 1.7 1.6 1.9.2-1.1-.1-2.2-.8-3.1 2.2.8 3.3 2.8 2.6 4.6-.4 1-1.3 1.4-2.9 1.4Z"/>',
 };
 
@@ -47421,6 +47597,148 @@ function uiBannerModel(event) {
   return { tier, gold, size, main, sub, tags, label, duration: UI_BANNER_MS[gold ? tier : size] };
 }
 
+// ── src/ui/meetCards.js ──
+// v0.23 「친절한 밤」 처음 보는 것 카드와 도감 글(UI 팀, 지시서 v023-ui §2 · §4, PM 추가 지시 1 · 2).
+// 한 표(UI_MEET_CARDS)를 판 중 멈춤 카드(main.js → ui.showMeet)와 도감(bag.js uiCodexView: 시작 화면 · 멈춤 · 설명서)이 같이 읽는다.
+// 글: 이름(굵게) · 무엇 한 줄 · 어떻게 한 줄. 사실은 코드로 확인했다(줄 끝 주석이 근거). 폭 320 화면에서 한 줄은 두 줄을 넘지 않는다(UI 테스트).
+// 몬스터 이름은 save.js MONSTER_NAMES(도감 몬스터 칸과 같은 이름)를 쓴다. popup: false는 도감에만 있다(애벌레 · 새끼 거미는 사과 · 왕거미 카드가 맡는다).
+// group: rule(사람 · 등대 · 규칙) · thing(물건) · event(판 중 사건) · enemy · boss · ferry(나루, 보류 중이라 본 것만 도감에 보인다)
+// 저장: 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(UI_MEET_KEY). 프로필 정규화(save.normalizeProfile)가 모르는 칸을 지우므로 따로 두고,
+// 저장이 막혀도 게임은 멈추지 않는다(main.js store가 메모리로 받는다). 기존 tipsSeen과 따로다: 오너 저장에서도 카드는 모두 처음처럼 뜬다.
+
+
+
+const UI_MEET_NAME = MONSTER_NAMES;
+const UI_MEET_CARDS = Object.freeze({
+  // ── 사람 · 등대 · 규칙 ──
+  lost: Object.freeze({ group: 'rule', name: '길 잃은 사람', icon: 'people', what: '곁을 지나가면 줄을 서서 따라와.', how: '줄을 등대로 데려가면 구조 끝.' }), // line.tryJoin · 맡기면 banked
+  bank: Object.freeze({ group: 'rule', name: '등대에 맡기기', icon: 'tower', what: '등대 빛 원 안에 들어가면 줄 선 사람을 맡겨.', how: '등대가 터져 둘레 적을 쓸어. 다시 차는 데 몇 초 걸려.' }), // lighthouse.startBank · 충전 10초(LIGHTHOUSE.recharge)
+  goal: Object.freeze({ group: 'rule', name: '구조 목표', icon: 'people', what: '위의 구조 숫자가 이번 밤 목표야.', how: '목표를 채우고 누리를 데려가야 새벽이 와.' }), // mission.js 새벽 = 누리 + goal명
+  infuse: Object.freeze({ group: 'rule', name: '빛 머금기', icon: 'mote', what: '등대가 찼을 때 3명 이상 맡기면 무기가 금빛으로 세져.', how: '많이 맡길수록 오래가. 꺼지기 전에 또 데려와.' }), // 충전된 맡기기 · INFUSION.minBank 3 · 1명당 perVillager초 · 남은 시간에 더함
+  gold: Object.freeze({ group: 'rule', name: '금빛 귀환', icon: 'star', what: '사람 6명 이상, 둘레 적 12마리 이상일 때 맡기면 돼.', how: '금빛 카드를 고르고, 빛도 더 오래 머금어.' }), // GOLD.n 6 · k 12 · 금빛 창 · INFUSION.goldScale
+  wave: Object.freeze({ group: 'rule', name: '몰려오는 적', icon: 'moth', what: '잠시 적이 한꺼번에 몰려와.', how: '등대 곁에서 맡겨 한꺼번에 쓸어.' }), // director 물결(예고 → 시작)
+  nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '장수풍뎅이 등에 갇혀 있던 아이야.', how: '등대로 데려가면 새벽이 와. 구조 목표도 채워야 해.' }), // boss.defeatBoss → 줄 앞 · blockDawn
+  enrage: Object.freeze({ group: 'boss', name: '성난 보스', icon: 'crown', what: '보스를 오래 두면 성나서 빨라져.', how: '졸개도 늘어나니 그 전에 쓰러뜨려.' }), // ENRAGE speed · pace · crowd
+  // ── 물건 ──
+  lantern: Object.freeze({ group: 'thing', name: '등롱', icon: 'lamp', what: '지나가면 켜져. 켜진 등롱 곁에선 나방이 느려져.', how: '켤 때마다 물건을 하나 떨궈.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
+  chest: Object.freeze({ group: 'thing', name: '등불 상자', icon: 'chest', what: '닿으면 열려. 무기나 장비 하나가 세져.', how: '다 키운 무기는 짝 장비가 있으면 진화해.' }), // ECONOMY.chest.levels 1 · 진화 먼저
+  seal: Object.freeze({ group: 'thing', name: '봉인 상자', icon: 'seal', what: '새 무기가 잠긴 상자야.', how: '줄에 세워 등대에 맡기면 대장간에서 풀 수 있어.' }), // meta 봉인 · bankSeals
+  trial: Object.freeze({ group: 'thing', name: '시험 칸', icon: 'bag', what: '이번 판에만 써 보는 무기야.', how: '대장간에서 풀면 다음 판부터 카드에 나와.' }), // 판에서 처음 맡긴 봉인(state.trial)
+  nest: Object.freeze({ group: 'thing', name: '부엉이 둥지', icon: 'nest', what: '부엉이가 채 간 사람이 여기 남아 있어.', how: '잠깐만 있으니 얼른 데려와.' }), // loot.nestDrop(달아난 부엉이가 남긴 것) · META.nest.life 25초
+  // ── 판 중 사건 ──
+  market: Object.freeze({ group: 'event', name: '반딧불 장날', icon: 'drum', what: '춤추는 사람들한테 나방이 몰려들어.', how: '사람을 데려오면 나방도 따라와. 등대에서 터뜨려.' }), // nightEvent market(나방 goal market)
+  grandkids: Object.freeze({ group: 'event', name: '보리의 손주들', icon: 'child', what: '손주 넷이 맵 끝에 숨어 있어. 한 명이 두 사람 몫이야.', how: '넷을 한꺼번에 맡기면 금빛 귀환이야.' }), // EVENTS.grandkids weight 2 · kidsAll → 금빛
+  // ── 적(이름 = 도감 몬스터 칸) ──
+  moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '가장 흔한 적. 닿으면 하트가 줄어.', how: '무기는 알아서 쏴. 너는 움직이기만 해.',
+    by: Object.freeze({ daol: '빛실로 원을 닫으면 그 안이 불 장판이 돼.', dodam: '멈춰 서면 포탑이 서서 알아서 쏴.' }) }), // ENEMIES.moth damage 1 · 피오 자동 사격 · 다올 고리 · 도담 포탑
+  biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '줄 끝 사람을 노려 덮쳐. 보라 점선이 신호야.', how: '줄 끝을 휘둘러 피하거나 먼저 쓰러뜨려.' }), // biter telegraph(보라 점선, renderer)
+  lump: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.lump, icon: 'lump', what: '느리게 다가와 땅을 내려찍어.', how: '빨간 원이 차오르면 밖으로 피해.' }), // lump slamRadius 80
+  gnawer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gnawer, icon: 'gnawer', what: '등대로 기어가 불빛을 갉아. 너는 안 때려.', how: '등대에 붙기 전에 쓰러뜨려.' }), // 피오를 쫓지 않고 닿아도 아프지 않다
+  burr: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.burr, icon: 'burr', what: '거리를 두고 부풀었다가 가시를 사방으로 쏴.', how: '부풀면 가시 사이로 피해.' }), // keepMin · telegraph · spines 8
+  apple: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.apple, icon: 'apple', what: '쓰러뜨리면 애벌레 셋으로 갈라져.', how: '애벌레는 빠르지만 약해.' }), // apple worms 3
+  worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', popup: false, what: '썩은 사과에서 나온 애벌레야.', how: '빠르게 달려들지만 금방 쓰러져.' }), // worm hp 8 · speed 95
+  owl: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.owl, icon: 'owl', what: '날아와서 사람을 채 가. 그림자 원이 신호야.', how: '채 가면 쏘아 떨어뜨려. 사람이 그 자리에 내려.' }), // owl mark · releaseCarried
+  spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어. 밟으면 느려져.', how: '거미줄 판은 돌아가.' }), // spider webSlow
+  spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', popup: false, what: '왕거미가 부르는 새끼 거미야.', how: '곧장 쫓아와. 약하니 먼저 쓰러뜨려.' }), // spiderling hp 12 · speed 112
+  wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가까이 오면 순간이동하고 곧 터져.', how: '고리가 보이면 밖으로 피하거나 먼저 쓰러뜨려.' }), // wisp blink · fuse ringR
+  boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와 곧게 돌진해. 줄도 끊어.', how: '예고선이 보이면 옆으로 꺾어.' }), // boar herd · charge · 줄 끊기
+  elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이야.', how: '쓰러뜨리면 등불 상자를 떨궈.' }), // ELITE hpMult · loot.dropChest
+  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스야. 쓰러뜨려야 2막으로 가.', how: '등에 갇힌 사람들도 풀려나. 가시 고리를 피해.' }), // 막 보스 · 우리 열기 · 가시 고리
+  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스야. 쓰러뜨려야 3막으로 가.', how: '새끼 거미를 부르고 거미줄로 끌어당겨.' }), // MIDBOSS.queenSpider summon · pull
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '마지막 보스야. 쓰러뜨리면 누리가 풀려나.', how: '돌진은 등대 둘레 석등 뒤로 피해.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
+  // ── 나루(2탄, 보류 중) ──
+  river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '강은 다리로만 건너. 적은 돌다리로만 와.', how: '배다리는 사람만 건너. 적을 따돌리기 좋아.' }), // terrain: 돌다리 모두 · 배다리 사람만
+  fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어. 잠깐 사람도 돌다리로만 건너.', how: '사건이 끝나면 배다리가 다시 묶여.' }), // EVENTS.fogBridge
+  heron: Object.freeze({ group: 'ferry', name: UI_BOSS_NAME.heron, icon: 'heron', what: '나루의 보스야. 쓰러뜨리면 누리가 풀려나.', how: '물을 등지고 서면 강에 처박혀. 안개 원은 피해.' }), // heron plunge · mist · defeatBoss
+});
+// 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례). 나루 것은 본 것만 보인다
+const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'river', 'fogBridge', 'heron']);
+// 카드 머리 색 무리
+const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss', ferry: 'guide' });
+
+const uiMeetEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+// 카드 한 장(없으면 null). how는 그 판 캐릭터의 줄이 있으면 그것(나방: 다올 · 도담은 싸우는 방식이 다르다)
+function uiMeetCard(key, char = 'pio') {
+  const card = UI_MEET_CARDS[key];
+  if (!card) return null;
+  return { key, group: card.group, name: card.name, icon: card.icon, face: card.face || null, what: card.what, how: (card.by && card.by[char]) || card.how, popup: card.popup !== false, tone: UI_MEET_TONE[card.group] || 'guide' };
+}
+
+// 그림: 얼굴(누리)이 있으면 얼굴, 아니면 아이콘
+const uiMeetArt = card => (card && card.face ? faceSvg(card.face) : icon((card && card.icon) || 'question'));
+
+// 도감에서 이 칸을 "만났다"로 볼까: 본 카드(seen) 또는 프로필 기록(지난 판의 흔적). 몬스터 칸은 bag.js가 found.monsters를 함께 본다
+function uiMeetLit(key, profile, seen) {
+  if (seen && seen[key]) return true;
+  const p = profile && typeof profile === 'object' ? profile : {};
+  switch (key) {
+    case 'lost':
+    case 'bank':
+    case 'goal':
+      return (Number(p.runs) || 0) > 0;
+    case 'gold':
+      return (Number(p.records && p.records.goldReturns) || 0) > 0;
+    case 'nuri':
+      return Boolean(p.met && p.met.nuri);
+    case 'market':
+    case 'grandkids':
+    case 'fogBridge':
+      return Boolean(p.events && p.events[key]);
+    case 'infuse':
+      return Array.isArray(p.history) && p.history.some(entry => entry && entry.infusion && Number(entry.infusion.count) > 0);
+    case 'trial':
+      return Array.isArray(p.history) && p.history.some(entry => entry && entry.trial && entry.trial.weapon);
+    case 'seal': {
+      const weapons = p.meta && p.meta.weapons && typeof p.meta.weapons === 'object' ? Object.values(p.meta.weapons) : [];
+      return weapons.some(w => w && Array.isArray(w.found) && w.found.length > 0);
+    }
+    default:
+      return false;
+  }
+}
+
+// ── 멈춤 카드(판 중): 이름(굵게) · 무엇 · 어떻게 · 큰 "알겠어"(0.5초 뒤에 켜진다, ui.js). 여럿이면 "1/2" ──
+function uiMeetMarkup(card, { index = 1, total = 1 } = {}) {
+  const count = total > 1 ? `<span class="mc-count" id="meet-count" aria-label="${uiMeetEsc(`${total}장 중 ${index}번째`)}">${index}/${total}</span>` : '';
+  return `<div class="meet-shade" aria-hidden="true"></div>
+    <i class="meet-ring" id="meet-ring" aria-hidden="true"><b class="meet-arrow" aria-hidden="true"></b></i>
+    <section class="meet-card tone-${card.tone}" id="meet-card" data-meet="${uiMeetEsc(card.key)}">
+      <i class="mc-tail" aria-hidden="true"></i>
+      <header class="mc-head">
+        <i class="mc-art${card.face ? ' face' : ''}" aria-hidden="true">${uiMeetArt(card)}</i>
+        <span class="mc-title"><small class="mc-eyebrow">처음 보는 것</small><b class="mc-name" id="meet-name">${uiMeetEsc(card.name)}</b></span>
+        ${count}
+      </header>
+      <p class="mc-what" id="meet-what">${uiMeetEsc(card.what)}</p>
+      <p class="mc-how" id="meet-how">${uiMeetEsc(card.how)}</p>
+      <button class="primary mc-ok" id="meet-ok" type="button" aria-label="알겠어. 설명을 닫고 계속해" disabled>알겠어</button>
+    </section>`;
+}
+
+// ── 저장(프로필과 따로): { on, seen: { 열쇠: true } } ──
+const UI_MEET_KEY = 'afterlight-meet-v1';
+const uiMeetBlank = () => ({ on: true, seen: {} });
+function uiMeetRead(store) {
+  try {
+    const raw = JSON.parse((store && store.getItem(UI_MEET_KEY)) || 'null');
+    if (!raw || typeof raw !== 'object') return uiMeetBlank();
+    const seen = {};
+    if (raw.seen && typeof raw.seen === 'object') for (const key of Object.keys(raw.seen)) if (UI_MEET_CARDS[key] && raw.seen[key]) seen[key] = true;
+    return { on: raw.on !== false, seen };
+  } catch {
+    return uiMeetBlank();
+  }
+}
+function uiMeetWrite(store, data) {
+  try {
+    store.setItem(UI_MEET_KEY, JSON.stringify({ v: 1, on: Boolean(data && data.on), seen: { ...((data && data.seen) || {}) } }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ── src/ui/bag.js ──
 // v0.19 아이템 UI 조각(순수 마크업): 레벨업 등불 카드, HUD 가방 줄, 가방 화면, 무기별 처치 몫, 상자 열림, 도감 목록.
 // 데이터 계약은 docs/design/afterlight-v019-stage1.md §4·§5.2·§4.8. 이벤트 연결·타이머·DOM 갱신은 ui.js가 맡는다.
@@ -47429,6 +47747,8 @@ function uiBannerModel(event) {
 
 
 
+
+// v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 
 
 const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -47989,9 +48309,36 @@ function uiFoundCounts(profile) {
 }
 const uiFoundLine = counts => `진화 ${counts.evolutions.lit}/${counts.evolutions.total} · 몬스터 ${counts.monsters.lit}/${counts.monsters.total} · 아이템 ${counts.items.lit}/${counts.items.total}`;
 
-function uiCodexView(profile) {
+// v0.23 도감(PM 추가 지시 1): 처음 보는 것 카드 글을 이 도감에 잇는다. 카드와 도감은 meetCards.js 한 표(UI_MEET_CARDS)를 읽는다.
+// - "규칙과 물건" 칸을 하나 더한다(사람 · 등대 · 규칙 · 물건 · 판 중 사건, 나루 것은 본 것만).
+// - 몬스터 칸은 한 줄씩: 만난 것은 이름 · 무엇 · 어떻게(카드와 같은 글), 못 만난 것은 "???" · "아직 못 만났어".
+//   만났다 = 프로필 기록(found.monsters, 지난 판에 쓰러뜨림) 또는 본 카드(opts.seen). 규칙은 본 카드 또는 프로필 흔적(meetCards.uiMeetLit).
+// opts: seen(본 카드 { 열쇠: true }) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
+const UI_MEET_UNSEEN = '아직 못 만났어';
+function uiCodexMeetRow(key, lit, char, cat, fallbackName = '', fallbackIcon = 'moth') {
+  const card = uiMeetCard(key, char);
+  const name = card ? card.name : fallbackName;
+  if (!lit) return `<li class="cx-item cx-row cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${icon('question')}</i><span class="cx-text"><b>???</b><span class="cx-what">${UI_MEET_UNSEEN}</span></span></li>`;
+  const art = card ? uiMeetArt(card) : icon(fallbackIcon);
+  const lines = card ? `<span class="cx-what">${uiEsc(card.what)}</span><span class="cx-how">${uiEsc(card.how)}</span>` : '';
+  return `<li class="cx-item cx-row lit cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${art}</i><span class="cx-text"><b>${uiEsc(name)}</b>${lines}</span></li>`;
+}
+function uiCodexMeetCounts(profile, seen = {}) {
   const found = (profile && profile.found) || {};
+  const rules = UI_MEET_RULE_ORDER.filter(key => UI_MEET_CARDS[key] && (UI_MEET_CARDS[key].group !== 'ferry' || uiMeetLit(key, profile, seen)));
+  const monsterLit = kind => Boolean((found.monsters && found.monsters[kind]) || (seen && seen[kind]));
+  return {
+    rules: { keys: rules, lit: rules.filter(key => uiMeetLit(key, profile, seen)).length, total: rules.length },
+    monsters: { lit: FOUND_MONSTERS.filter(monsterLit).length, total: FOUND_MONSTERS.length, isLit: monsterLit },
+  };
+}
+
+function uiCodexView(profile, opts = {}) {
+  const found = (profile && profile.found) || {};
+  const seen = opts.seen && typeof opts.seen === 'object' ? opts.seen : {};
+  const char = opts.char || 'pio';
   const counts = uiFoundCounts(profile);
+  const meet = uiCodexMeetCounts(profile, seen);
   const cell = (lit, glyph, name, sub, cat) => `<li class="cx-item${lit ? ' lit' : ''} cat-${cat}"><i class="cx-glyph" aria-hidden="true">${lit ? icon(glyph) : icon('question')}</i><span class="cx-text"><b>${lit ? uiEsc(name) : '???'}</b>${sub ? `<small>${uiEsc(sub)}</small>` : ''}</span></li>`;
   const evolutions = ['pio', 'daol', 'dodam'].map(char => {
     const rows = EVOLUTIONS.filter(item => item.char === char).map(item => {
@@ -48001,7 +48348,8 @@ function uiCodexView(profile) {
     }).join('');
     return `<li class="cx-sub"><span class="cx-char">${UI_CHAR_NAME[char]}</span><ul class="cx-grid">${rows}</ul></li>`;
   }).join('');
-  const monsters = FOUND_MONSTERS.map(kind => cell(Boolean(found.monsters && found.monsters[kind]), uiIconName(kind) || 'moth', MONSTER_NAMES[kind] || kind, '', 'monster')).join('');
+  const rules = meet.rules.keys.map(key => uiCodexMeetRow(key, uiMeetLit(key, profile, seen), char, UI_MEET_CARDS[key].group)).join('');
+  const monsters = FOUND_MONSTERS.map(kind => uiCodexMeetRow(kind, meet.monsters.isLit(kind), char, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth')).join('');
   const items = UI_CAT_ORDER.filter(cat => UI_FOUND_ITEMS.some(item => item.cat === cat)).map(cat => {
     const rows = UI_FOUND_ITEMS.filter(item => item.cat === cat).map(item => cell(Boolean(found.items && found.items[item.id]), uiItemIconName(item, cat), item.name, '', cat)).join('');
     return `<li class="cx-sub"><span class="cx-char cat-${cat}">${ITEM_CATS[cat].label}</span><ul class="cx-grid">${rows}</ul></li>`;
@@ -48015,7 +48363,11 @@ function uiCodexView(profile) {
       : `${c.runs}판 · 새벽은 아직`;
     return `<li><b>${UI_CHAR_NAME[id]}</b><span>${uiEsc(text)}</span></li>`;
   }).join('');
-  return `<section class="cx-block"><h3 class="cx-head">기록</h3>
+  // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
+  const toggle = typeof opts.meetOn === 'boolean'
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 것 설명</span><i class="knob" aria-hidden="true"></i></button>`
+    : '';
+  return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">
         <span><b>${formatTime(rec.fastestDawn)}</b>가장 빠른 새벽</span>
         <span><b>${rec.goldReturns || 0}번</b>가장 많은 금빛</span>
@@ -48023,8 +48375,9 @@ function uiCodexView(profile) {
       </div>
       <ul class="cx-chars">${charRows}</ul>
     </section>
+    <section class="cx-block" data-codex="rules"><h3 class="cx-head">규칙과 물건 <small>${meet.rules.lit}/${meet.rules.total}</small></h3>${toggle}<ul class="cx-list">${rules}</ul></section>
+    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${meet.monsters.lit}/${meet.monsters.total}</small></h3><ul class="cx-list">${monsters}</ul></section>
     <section class="cx-block" data-codex="evolutions"><h3 class="cx-head">진화 <small>${counts.evolutions.lit}/${counts.evolutions.total}</small></h3><ul class="cx-groups">${evolutions}</ul></section>
-    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${counts.monsters.lit}/${counts.monsters.total}</small></h3><ul class="cx-grid">${monsters}</ul></section>
     <section class="cx-block" data-codex="items"><h3 class="cx-head">아이템 <small>${counts.items.lit}/${counts.items.total}</small></h3><ul class="cx-groups">${items}</ul></section>`;
 }
 
@@ -48457,6 +48810,7 @@ function uiCharSheet(char, profile = null) {
 // ── src/ui/v22copy.js ──
 // v0.22 「빛을 잇는 밤」 화면 글: 작가 묶음 GROWTH_COPY.v22(growthCopy.js 끝, 작가가 만든다)를 먼저 읽고, 아직 없는 키는 아래 자리 표시 글을 쓴다.
 // 자리 표시 글은 작가가 다듬기 전까지만 쓴다(키 이름은 설계 2판 §10 · PM 안내와 같다). growthCopy.js는 UI가 고치지 않는다.
+// v0.23: 어둠 껍데기 · 망태 대장 글과 옛 설명서 사본은 지웠다(껍데기가 없어졌다. 설명서는 manual.js가 v0.23 글을 갖는다).
 // 글꼴(Noto Sans KR 부분 글꼴)에 ★가 없어 화면 글에는 "별"을 쓰고, 별 그림은 아이콘으로 그린다(uiStarHtml).
 
 
@@ -48465,14 +48819,6 @@ function uiCharSheet(char, profile = null) {
 // 아래는 작가 확정본(.work/ws/m4-writer growthCopy.js 끝 v22 묶음, 2026-12-09)에서 UI가 쓰는 키만 그대로 옮긴 사본이다.
 // 병합 뒤에는 작가 파일의 GROWTH_COPY.v22가 먼저 읽히므로 이 사본은 쓰이지 않는다(같은 글이라 화면이 바뀌지 않는다).
 const UI_V22_FALLBACK = Object.freeze({
-  // 설명서 5쪽(설계 §8.3): 쪽마다 제목과 2~4줄
-  manual: Object.freeze([
-    Object.freeze({ title: '구하고 맡기기', lines: Object.freeze(['길 잃은 주민에게 닿으면 줄에 서서 따라와.', '등대 원에 들어가면 줄이 맡겨지고 둘레가 펑 터져.', '많이 데려올수록 크게 터져. 셋 이상이면 하트도 차.', '맡길 때마다 빛이 쌓여 레벨이 올라.']) }),
-    Object.freeze({ title: '빛 머금기와 금빛 귀환', lines: Object.freeze(['셋 이상 맡기면 무기가 빛을 머금어. 잠깐 더 세고 빨라져.', '많이 맡길수록 오래 머금어. 머금은 동안 또 맡기면 늘어나.', '주민도 적도 잔뜩 끌고 와 터뜨리면 금빛 귀환!', '금빛이면 더 오래 머금고, 금빛 카드도 골라.']) }),
-    Object.freeze({ title: '보스와 어둠 껍데기', lines: Object.freeze(['보스는 가끔 어둠 껍데기를 닫아. 그땐 무기가 잘 안 들어.', '보스를 등대 곁으로 끌고 와서 맡기면 껍데기가 깨져.', '깨질 때마다 등에 갇힌 사람이 풀려나. 데려가서 또 맡겨!', '보스를 쓰러뜨려야 다음 막으로 넘어가.']) }),
-    Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라.', '무기는 공격을 늘리고, 장비는 힘을 보태.', '끝까지 올린 무기에 짝 장비가 있으면, 상자에서 진화해.', '아이콘을 누르면 설명이 나와.']) }),
-    Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
-  ]),
   manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 안내 다시 하기', replayNote: '피오로 첫 판을 처음부터 다시 해. 키운 힘과 엽전은 그대로야.' }),
   // 첫 판 첫 카드 창 부제(§8.1 넷째 단계: 무기와 장비의 차이 + 아이콘을 누르면 설명)
   tutorial: Object.freeze({ card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.' }),
@@ -48498,9 +48844,6 @@ const UI_V22_FALLBACK = Object.freeze({
   preview: Object.freeze({ bossIn: '지금 맡겨!', bossInAria: '보스가 폭발 원 안에 있어' }),
   // 막 보스(§3.1): enrage = bossEnrage 경고 띠(매번), gate = 막대가 보스 칸에서 기다릴 때 한 번
   boss: Object.freeze({ enrage: '보스가 성났다!', gate: '보스를 쓰러뜨려야 다음 막이야!' }),
-  // 어둠 껍데기(§3.2): 경고 띠(매번)
-  shell: Object.freeze({ close: '어둠 껍데기를 닫았다!', crack: '껍데기에 금이 갔다!', break: '껍데기가 깨졌다!', captorWarn: '망태 대장이 나타났다!' }),
-  captorName: '망태 대장',
 });
 
 // "records.title" 같은 길로 작가 글 → 자리 표시 글 순서로 찾는다(빈 글은 없는 것으로 본다)
@@ -48510,18 +48853,6 @@ function uiV22Text(path, vars = null) {
   const text = typeof own === 'string' && own.trim() ? own : uiV22Pick(UI_V22_FALLBACK, path);
   if (typeof text !== 'string') return '';
   return vars ? uiFill(text, vars) : text;
-}
-
-// 설명서 쪽들: 작가 manual(쪽마다 {title, lines})이 다섯 쪽 다 있으면 그것, 아니면 자리 표시 글. 줄은 2~4줄로 자른다
-function uiV22Manual() {
-  const own = GROWTH_COPY.v22 && Array.isArray(GROWTH_COPY.v22.manual) ? GROWTH_COPY.v22.manual : null;
-  const pages = own && own.length >= UI_V22_FALLBACK.manual.length ? own : UI_V22_FALLBACK.manual;
-  return pages.map((page, i) => {
-    const fallback = UI_V22_FALLBACK.manual[i] || { title: '', lines: [] };
-    const title = page && typeof page.title === 'string' && page.title.trim() ? page.title : fallback.title;
-    const lines = (page && Array.isArray(page.lines) ? page.lines : fallback.lines).filter(line => typeof line === 'string' && line.trim()).slice(0, 4);
-    return { title, lines };
-  });
 }
 
 // 글 속 ★(작가가 써도)는 별 아이콘으로 바꿔 그린다(글꼴에 ★가 없다). 나머지는 이스케이프
@@ -48548,10 +48879,10 @@ const uiStarHtml = text => uiEsc(text).split('★').join(`<i class="ic-star" ari
 
 // v0.22 오너 테스트 #4 질문(설계 afterlight-v022-signature.md §16): 다르다(s1) / 껍데기 깨기(s2) / 빛 머금기(s3) + 빠져듦(x1) · 한 판 더(x3).
 // v0.21의 m1~m3과 뜻이 달라 id를 새로 쓴다. x1·x3 문구는 v0.14부터 그대로다(판 기록 비교). 캐릭터와 상관없이 같은 질문을 쓴다.
-// "설명이 충분한가"는 오너에게 말로 묻는다(결과 화면 예/아니요로는 거칠다).
+// v0.23(UI 팀, PM 판단 요청): 껍데기가 없어져 s2(껍데기 깨기)를 이번 판의 약속을 묻는 k1(멈춤 설명 카드)로 바꿨다. 뜻이 달라 id를 새로 쓴다.
 const UI_SURVEY = [
   { id: 's1', kind: 'yn', text: '다른 서바이벌 게임과 다르다고 느꼈나요?' },
-  { id: 's2', kind: 'yn', text: '보스를 등대로 데려와 껍데기를 깨는 게 재미있었나요?' },
+  { id: 'k1', kind: 'yn', text: '멈춰서 나오는 설명 카드가 도움이 됐나요?' },
   { id: 's3', kind: 'yn', text: '맡긴 뒤 무기가 빛을 머금는 게 느껴졌나요?' },
   { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
@@ -48817,6 +49148,12 @@ function uiRunStats(summary, r) {
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('<i class="rs-sep" aria-hidden="true">·</i>')}</p>`;
 }
 
+// v0.23 판 기록 복사(오너 테스트 #4: 접힌 질문 안에 숨어 있어 잊고 닫았다): 결과 아래 단추 줄 위에 늘 보이는 한 줄 단추.
+// 기록에서 다시 연 결과(record)는 "이 판 기록 복사", 기록 화면은 "최근 판 기록 복사"(ui.js). 복사가 막히면 아래 칸(copy-text)에 글을 펼친다
+const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '판이 끝난 뒤에도 여기서 복사할 수 있어.', done: '기록 복사 완료', hold: '길게 눌러 복사' });
+const uiCopyButton = (id, label) => `<button class="ghost copy-button" id="${id}" type="button"><i aria-hidden="true">${icon('copy')}</i><span>${uiEsc(label)}</span></button>`;
+const uiCopyArea = id => `<textarea class="copy-fallback" id="${id}" readonly hidden aria-label="판 기록"></textarea>`;
+
 // v0.21 결과 아래 단추 둘(시트 아래에 붙어 늘 보인다): 마을로(새로 할 수 있는 게 있으면 금빛 점) · 다시 출동(방금 한 캐릭터, 같은 밤 · 깊은 밤).
 // 다른 캐릭터는 마을을 지나 시작 화면에서 고른다. 다시 출동은 결과가 뜬 직후 헛탭을 막으려고 켜진(armed) 뒤에만 눌린다(ui.js).
 function uiResultActions(played, profile, opts = {}) {
@@ -48824,7 +49161,8 @@ function uiResultActions(played, profile, opts = {}) {
   const char = uiCharById(played);
   const buy = Math.max(0, Math.round(Number(opts.canBuy) || 0));
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
-  return `<div class="result-actions" id="char-go">
+  return `<div class="result-actions with-copy" id="char-go">
+      ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
       <button class="ghost village-button${buy ? ' has-buy' : ''}" id="village-btn" type="button" aria-label="${uiEsc(villageLabel)}">${icon('house')}<span aria-hidden="true">${uiEsc(R.toVillage)}</span>${buy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>
       <button class="char-go again char-${char.id}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${R.again}, ${char.name}`)}">
         <i class="cg-face" aria-hidden="true">${uiCharArt(char.id)}</i>
@@ -49057,12 +49395,11 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
   return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
       ${rows}
       <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>고마워요! 아래 단추로 기록을 복사해 보내 주세요.</p>
-      <button class="ghost copy-button" id="copy-btn" type="button">판 기록 복사</button>
-      <textarea class="copy-fallback" id="copy-text" readonly hidden aria-label="판 기록"></textarea>
     </div>`;
 }
 
-// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문·기록 복사(마을로는 v0.21부터 아래 단추 줄에 있다).
+// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
+// 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
 function uiSurveyEnd(answers, survey = UI_SURVEY) {
   const answered = uiSurveyAnswered(answers, survey);
   return `<div class="result-end" id="survey">
@@ -49074,12 +49411,15 @@ function uiSurveyEnd(answers, survey = UI_SURVEY) {
             </button>
           </div>
           ${uiSurveyBody(answers, answered, survey)}
+          ${uiCopyArea('copy-text')}
         </div>`;
 }
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
 // v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
+// v0.23: "이 판 기록 복사"를 곁에 둔다(저장된 그 판 기록, 없으면 그 판 history 항목으로 같은 꼴, ui.js)
 const uiRecordBack = () => `<div class="result-actions record-actions" id="char-go">
+      ${uiCopyButton('record-copy', UI_COPY_LABEL.record)}
       <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
     </div>`;
 
@@ -49122,7 +49462,7 @@ function uiResultMarkup({ summary, answers, result }) {
         ${uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? '' : uiSurveyEnd(answers)}
+        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { night: summary.night, deep: summary.difficulty === 'deep', canBuy })}
     </section>`;
@@ -50646,24 +50986,48 @@ function uiShortLog(text) {
 }
 
 // ── src/ui/manual.js ──
-// v0.22 설명서 5쪽(설계 2판 §8.3): 시작 화면과 일시 정지의 "설명서" 단추. 쪽마다 기존 아이콘 + 2~4줄(새 그림은 그리지 않는다).
-// ① 구하고 맡기기 ② 빛 머금기와 금빛 귀환 ③ 보스와 껍데기 · 붙잡힌 사람 ④ 카드: 무기 · 장비 · 진화 ⑤ 마을: 엽전 · 훈련장 · 대장간.
-// 글은 작가 GROWTH_COPY.v22.manual(없으면 v22copy.js 자리 표시 글). 순수 마크업, 넘기기는 ui.js가 붙인다.
+// 설명서 5쪽(v0.22 설계 2판 §8.3 → v0.23 「친절한 밤」 다시 씀, UI 팀 지시서 §4): 시작 화면과 일시 정지의 "설명서" 단추.
+// v0.23: 어둠 껍데기 · 작은 포획자는 없어졌다(코어 v0.23). 차례는 ① 할 일(구해서 등대로) ② 등대 · 빛 머금기 · 금빛 귀환 ③ 막과 보스
+// ④ 무기 · 카드 · 아이콘 누르기 ⑤ 성장(마을 · 대장간). 쪽마다 기존 아이콘 셋 + 3~4줄. 글은 코드로 사실을 확인했다(쪽마다 근거 주석).
+// 작가 v23 설명서(GROWTH_COPY.v23.manual, 다섯 쪽)가 생기면 그것을 먼저 읽는다. 옛 v22.manual(껍데기 쪽)은 더 읽지 않는다.
+// 도감(처음 보는 것 · 몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
 
 
 
 
-// 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 하트 / 등불 → 빛탄 → 금빛 별 / 보스 → 자물쇠(껍데기) → 사람 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
+
+const UI_MANUAL_PAGES = Object.freeze([
+  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 충전(LIGHTHOUSE.recharge) · 새벽 = 누리 + 구조 목표(mission.js)
+  Object.freeze({ title: '구해서 등대로', lines: Object.freeze(['길 잃은 사람 곁을 지나가면 줄을 서서 따라와.', '줄을 등대 빛 원 안으로 데려가면 맡겨져.', '맡기면 등대가 터져 둘레 적을 쓸어. 다시 차는 데 몇 초 걸려.', '구조 목표를 채우고 누리를 데려가면 새벽이야.']) }),
+  // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3, 충전된 맡기기) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창 · goldScale)
+  Object.freeze({ title: '빛 머금기와 금빛 귀환', lines: Object.freeze(['등대가 찼을 때 3명 이상 맡기면 하트가 차고 무기가 빛을 머금어.', '머금은 동안 무기가 더 세져. 꺼지기 전에 또 맡기면 오래가.', '사람 6명 이상, 둘레 적 12마리 이상일 때 맡기면 금빛 귀환.', '금빛이면 금빛 카드를 고르고, 더 오래 머금어.']) }),
+  // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 우리 열기(v0.23) · 누리(boss.defeatBoss) · 성남(ENRAGE)
+  Object.freeze({ title: '막과 보스', lines: Object.freeze(['밤은 세 막이야. 막마다 끝에 보스가 나와.', '보스를 쓰러뜨려야 다음 막으로 가. 등에 갇힌 사람도 풀려나.', '마지막 장수풍뎅이를 쓰러뜨리면 누리가 풀려나.', '보스를 오래 두면 성나서 빨라져.']) }),
+  // 카드(레벨업) · 진화(상자, 최대 단계 + 짝 장비) · 아이콘 설명(v0.22 §8.2) · 처음 보는 것 카드와 도감(v0.23)
+  Object.freeze({ title: '무기와 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라. 무기는 공격, 장비는 힘을 보태.', '다 키운 무기에 짝 장비가 있으면 상자에서 진화해.', '아이콘을 누르면 설명이 나와.', '처음 보는 것은 판을 멈추고 알려 줘. 도감에서 다시 봐.']) }),
+  // 엽전(쓰러져도) · 훈련장 · 대장간 봉인 풀기 · 벼리기(META.forge)
+  Object.freeze({ title: '마을과 대장간', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
+]);
+
+// 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 해(새벽) / 등대 → 빛 → 금빛 별 / 왕밤송이 → 왕거미 → 장수풍뎅이 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
 const UI_MANUAL_ICONS = Object.freeze([
-  Object.freeze(['people', 'tower', 'heart']),
-  Object.freeze(['lamp', 'split', 'star']),
-  Object.freeze(['burr', 'lock', 'people']),
+  Object.freeze(['people', 'tower', 'sun']),
+  Object.freeze(['tower', 'mote', 'star']),
+  Object.freeze(['burr', 'queenSpider', 'beetle']),
   Object.freeze(['split', 'boots', 'evo-split']),
   Object.freeze(['coin', 'bld-training', 'bld-forge']),
 ]);
 
+// 쪽들: 작가 v23 설명서가 다섯 쪽 다 있으면 그것, 아니면 위 글. 줄은 4줄까지
 function uiManualPages() {
-  return uiV22Manual();
+  const own = GROWTH_COPY.v23 && Array.isArray(GROWTH_COPY.v23.manual) ? GROWTH_COPY.v23.manual : null;
+  const pages = own && own.length >= UI_MANUAL_PAGES.length ? own : UI_MANUAL_PAGES;
+  return pages.map((page, i) => {
+    const fallback = UI_MANUAL_PAGES[i] || { title: '', lines: [] };
+    const title = page && typeof page.title === 'string' && page.title.trim() ? page.title : fallback.title;
+    const lines = (page && Array.isArray(page.lines) ? page.lines : fallback.lines).filter(line => typeof line === 'string' && line.trim()).slice(0, 4);
+    return { title, lines };
+  });
 }
 
 // 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음.
@@ -50799,6 +51163,128 @@ function uiItemInfo(item, ctx = {}) {
     </div>`;
 }
 
+// ── src/ui/runLog.js ──
+// v0.23 판 기록 복사를 나중에도(UI 팀, 지시서 v023-ui §1. 오너 테스트 #4: "판기록복사를 뒤에도할수있도록 해줘 잊고 닫아버렸네").
+// 판이 끝날 때 그 판의 복사용 기록을 저장한다. 꼴은 결과 화면 복사(main.js getLog)와 같다:
+//   { game, version, summary, answers, history(최근 12판 짧은 꼴), nights, frames, quality, screen, ua }
+// - 최근 UI_RUNLOG_MAX판만, 전체 UI_RUNLOG_BYTES 글자 안(localStorage 5MB 안에서 넉넉하게). 넘치면 옛 판부터 버리고, 한 판이 혼자 넘치면 긴 목록부터 줄인다.
+// - 프로필과 따로 둔 열쇠(UI_RUNLOG_KEY). 저장이 막혀도(사생활 보호 창 · 아티팩트) 게임은 멈추지 않는다(main.js store가 메모리로 받는다).
+// - 짝짓기: 판 기록(profile.history)의 at(판이 끝난 시각). 저장된 기록이 없는 옛 판은 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴을 만든다.
+// - 질문 답(answers)을 나중에 달면 그 판 기록(answers · 짧은 history의 그 판 answers)에도 넣는다.
+// 순수 함수(저장소는 부르는 쪽이 넘긴다)
+
+
+
+const UI_RUNLOG_KEY = 'afterlight-runlogs-v1';
+const UI_RUNLOG_MAX = 5;
+const UI_RUNLOG_BYTES = 300 * 1024;
+const UI_RUNLOG_HISTORY = 12;
+
+const uiRunLogSize = value => {
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return Infinity;
+  }
+};
+const uiRunLogCopy = value => JSON.parse(JSON.stringify(value));
+
+// 저장된 목록 [{ at, log }](오래된 것 먼저). 깨졌으면 빈 목록
+function uiRunLogsRead(store) {
+  try {
+    const raw = JSON.parse((store && store.getItem(UI_RUNLOG_KEY)) || 'null');
+    const list = raw && Array.isArray(raw.runs) ? raw.runs : [];
+    return list.filter(item => item && Number.isFinite(Number(item.at)) && item.log && typeof item.log === 'object').slice(-UI_RUNLOG_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function uiRunLogsWrite(store, list) {
+  try {
+    store.setItem(UI_RUNLOG_KEY, JSON.stringify({ v: 1, runs: list }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 한 판 기록이 혼자 상한을 넘으면 긴 목록부터 줄인다(요약의 맡기기 · 떨굼 · 금빛 기록, 실험 반지름, 처치 원인)
+const UI_RUNLOG_TRIM = [
+  log => { if (log.summary && log.summary.experiment && Array.isArray(log.summary.experiment.radii)) log.summary.experiment.radii = log.summary.experiment.radii.slice(-10); },
+  log => { for (const key of ['bankLog', 'dropLog', 'goldLog']) if (log.summary && Array.isArray(log.summary[key])) log.summary[key] = log.summary[key].slice(-30); },
+  log => { if (Array.isArray(log.history)) log.history = log.history.slice(-6); },
+  log => { for (const key of ['bankLog', 'dropLog', 'goldLog', 'cards', 'evolutions', 'midbosses']) if (log.summary && Array.isArray(log.summary[key])) log.summary[key] = log.summary[key].slice(-8); },
+  log => { if (log.summary) for (const key of ['byCause', 'kinds', 'nights', 'crossings']) delete log.summary[key]; delete log.nights; },
+];
+function uiRunLogShrink(log, bytes = UI_RUNLOG_BYTES) {
+  let out = uiRunLogCopy(log);
+  for (const step of UI_RUNLOG_TRIM) {
+    if (uiRunLogSize(out) <= bytes) break;
+    step(out);
+  }
+  if (uiRunLogSize(out) > bytes) out = { game: out.game, version: out.version, summary: null, answers: out.answers || {}, history: [], trimmed: true };
+  else if (uiRunLogSize(log) > bytes) out.trimmed = true;
+  return out;
+}
+
+// 새 판 기록을 더한 목록(같은 at이면 바꾼다). 최근 max판 · 전체 bytes 글자 안
+function uiRunLogsAdd(list, at, log, { max = UI_RUNLOG_MAX, bytes = UI_RUNLOG_BYTES } = {}) {
+  const stamp = Number(at);
+  if (!Number.isFinite(stamp) || !log || typeof log !== 'object') return Array.isArray(list) ? list : [];
+  const one = uiRunLogShrink(log, bytes);
+  const next = [...(Array.isArray(list) ? list : []).filter(item => item && Number(item.at) !== stamp), { at: stamp, log: one }].slice(-Math.max(1, max));
+  while (next.length > 1 && uiRunLogSize(next) > bytes) next.shift();
+  return next;
+}
+
+function uiRunLogFind(list, at) {
+  const stamp = Number(at);
+  if (!Number.isFinite(stamp) || !Array.isArray(list)) return null;
+  const item = list.find(entry => entry && Number(entry.at) === stamp);
+  return item ? item.log : null;
+}
+
+// 질문 답을 그 판 기록에 넣은 새 목록(그 판 기록이 없으면 그대로)
+function uiRunLogAnswer(list, at, answers) {
+  const stamp = Number(at);
+  if (!Array.isArray(list) || !Number.isFinite(stamp)) return Array.isArray(list) ? list : [];
+  return list.map(item => {
+    if (!item || Number(item.at) !== stamp) return item;
+    const log = { ...item.log, answers: { ...(answers || {}) } };
+    if (Array.isArray(log.history)) log.history = log.history.map(run => (run && Number(run.at) === stamp ? { ...run, answers: { ...(answers || {}) } } : run));
+    return { at: item.at, log };
+  });
+}
+
+// 판 기록 history → 짧은 꼴 최근 12판
+const uiRunLogHistory = history => (Array.isArray(history) ? history : []).filter(entry => entry && typeof entry === 'object').slice(-UI_RUNLOG_HISTORY).map(uiShortRun);
+
+// 저장된 기록이 없는 옛 판: 그 판 history 항목(summary 자리)과 최근 12판 짧은 꼴. frames · quality는 그 판에 재지 않아 null, 기기는 지금 기기
+function uiRunLogFromHistory(profile, entry, device = {}) {
+  const p = profile && typeof profile === 'object' ? profile : {};
+  const e = entry && typeof entry === 'object' ? uiRunLogCopy(entry) : null;
+  const history = Array.isArray(p.history) ? p.history : [];
+  // 그 판까지의 최근 12판(그 판이 마지막에 오게)
+  const upto = e && e.at !== undefined ? history.findIndex(item => item && item.at === e.at) : -1;
+  const upTo = upto >= 0 ? history.slice(0, upto + 1) : history;
+  return {
+    game: 'afterlight-caravan',
+    version: (e && e.version) || GAME_VERSION,
+    summary: e,
+    answers: (e && e.answers && typeof e.answers === 'object') ? e.answers : {},
+    history: uiRunLogHistory(upTo),
+    nights: p.nights || null,
+    frames: null,
+    quality: null,
+    screen: device.screen || null,
+    ua: device.ua || null,
+    fromHistory: true,
+  };
+}
+
+const uiRunLogText = log => JSON.stringify(log, null, 1);
+
 // ── src/ui/ui.js ──
 // DOM 화면: 시작(마을 + 캐릭터 고르기), HUD, 등불 카드(보통·금빛), 상자 열림, 멈춤(가방·설정), 도감, 결과.
 // 판 중 원칙: 화면 중앙에 패널 없음(v0.20 카드 창은 아래쪽, HUD 첫 두 줄과 위쪽 판은 늘 보인다), 글자 요소는 적게, 판 중 버튼은 멈춤과 가방 줄 둘.
@@ -50822,6 +51308,9 @@ function uiItemInfo(item, ctx = {}) {
 
 
 // v0.22 판 기록 데이터: Core-M 계약(§12.6 runHistory) 임시 대체. 병합 때 '../growth.js'로 바꾼다(PM)
+
+
+// v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 
 
 
@@ -50879,15 +51368,12 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${Math.round(event.x || 0)}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2800 };
     // v0.21 일어서기(§2.6): 그 판 주인공 말
     case 'revive': return { key: `revive:${Math.round(event.x || 0)}`, text: (GROWTH_COPY.reviveBy && GROWTH_COPY.reviveBy[char]) || GROWTH_COPY.revive, tone: 'gold', glyph: 'sun', ms: 2400 };
-    // v0.22 어둠 껍데기(설계 §3.2, 작가 v22.shell: 경고 띠는 매번) · 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신)
-    case 'shellClose': return { key: `shellClose:${event.bossId ?? ''}:${event.index ?? ''}`, text: uiV22Text('shell.close'), tone: 'danger', svg: icon('lock'), ms: 2800 };
-    case 'shellCrack': return { key: `shellCrack:${event.bossId ?? ''}`, text: uiV22Text('shell.crack'), tone: 'info', svg: icon('lock'), ms: 2600 };
-    case 'shellBreak': return { key: `shellBreak:${event.bossId ?? ''}:${event.index ?? ''}`, text: uiV22Text('shell.break'), tone: 'gold', glyph: 'star', ms: 2800 };
+    // v0.22 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신). v0.23: 어둠 껍데기 띠(shellClose · shellCrack · shellBreak)는 지웠다
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2800 };
     case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, text: uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: UI_WAVE_TEXT[event.kind] || UI_WAVE_TEXT.surge, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
     case 'eliteSpawn': {
-      if (event.captor || event.kind === 'captor') return ctx.firstNight ? null : { key: `captor:${Math.round(event.x || 0)}`, text: uiV22Text('shell.captorWarn'), tone: 'danger', glyph: 'crown' };
+      // v0.23: 작은 포획자(망태 대장)는 없어졌다. 옛 사건에 captor가 붙어 와도 보통 우두머리 띠로 띄운다
       const name = UI_ELITE_NAMES[event.kind] || '대장';
       return { key: `elite:${event.kind}:${Math.round(event.x || 0)}`, text: `${name}${josa(name, '이', '가')} 나타났다!`, tone: 'danger', glyph: 'crown' };
     }
@@ -51005,10 +51491,9 @@ function uiActEventSpot(s, n, at) {
 }
 // 보스 체력 %(막 보스 hp/maxHp, 아니면 옛 hud.bossHp)
 const bossRatio100 = (actBoss, s) => Math.round(100 * (actBoss ? uiClamp01((Number(actBoss.hp) || 0) / Math.max(1, Number(actBoss.maxHp) || 1)) : uiClamp01(s.bossHp)));
-function uiActBossLabel(kind, pct, shell, cages, enraged) {
+// v0.23: 껍데기 표시는 지웠다. 우리(갇힌 사람)는 남긴다(보스를 쓰러뜨리면 풀려난다)
+function uiActBossLabel(kind, pct, cages, enraged) {
   const parts = [`${uiActBossName(kind)} 체력 ${pct}%`];
-  if (shell === 'on') parts.push(uiV22Text('shell.close'));
-  if (shell === 'cracked') parts.push(uiV22Text('shell.crack'));
   if (cages) parts.push(`갇힌 우리 ${cages}개`);
   if (enraged) parts.push(uiV22Text('boss.enrage'));
   return parts.join(', ');
@@ -51099,8 +51584,9 @@ function createUI(root, handlers) {
       </div>
       <div class="boss-row" id="boss-row" role="img" aria-label="보스 체력" hidden>
         <span class="boss-icon" id="boss-icon">${icon('beetle')}</span><span class="boss-name" id="boss-name" aria-hidden="true"></span><i><em id="boss-fill"></em></i>
-        <span class="boss-shell" id="boss-shell" aria-hidden="true" hidden>${icon('lock')}</span><span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
+        <span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
       </div>
+      <div class="objective" id="objective" role="status" aria-live="polite" aria-atomic="true" hidden><i class="obj-icon" aria-hidden="true"></i><span class="obj-text"></span></div>
       <div class="hint" id="hint" aria-live="polite" hidden></div>
       <div class="wave-banner" id="wave-banner" role="status" hidden></div>
       <div class="night-card" id="night-card" role="status" hidden></div>
@@ -51113,6 +51599,7 @@ function createUI(root, handlers) {
     </div>
     <div class="cards" id="cards" hidden></div>
     <div class="chest-overlay" id="chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden></div>
+    <section class="meet-layer" id="meet" role="dialog" aria-modal="true" aria-labelledby="meet-name" aria-describedby="meet-what meet-how" hidden></section>
     <div class="screen" id="screen"></div>
     <section class="exp-intro" id="exp-intro" role="dialog" aria-modal="true" aria-labelledby="exp-intro-title" aria-describedby="exp-intro-line exp-intro-rule" hidden></section>
     <section class="codex-sheet" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-title" hidden></section>
@@ -51127,6 +51614,7 @@ function createUI(root, handlers) {
   const guardMark = $('#guard-mark');
   const intro = $('#exp-intro');
   const codex = $('#codex');
+  const meetLayer = $('#meet');
   const liftCue = $('#lift-cue');
   const beaconEl = $('#beacon');
   const bagStrip = $('#bag-strip');
@@ -51494,7 +51982,9 @@ function createUI(root, handlers) {
       // 막 문 한 줄은 다음 막이 있을 때만(3막 장수풍뎅이 뒤는 새벽)
       if (nightActs && nightActs.bossAlive && !nightActs.done && nightActs.act < nightActs.acts && !run.gateSaid && s.phase === 'playing') {
         run.gateSaid = true;
-        showAlert({ key: 'bossGate', text: uiV22Text('boss.gate'), tone: 'info', svg: uiActBossIcon(UI_ACT_GATE[nightActs.act]), ms: 3000 });
+        // v0.23: 지금 할 일 줄이 있으면 그 줄이 보스 목표("왕밤송이를 쓰러뜨려야 2막")를 늘 보이므로 같은 말을 띠로 다시 띄우지 않는다
+        // (할 일 줄이 보스로 바뀌기까지 0.25~1초 걸려 그 순간의 목표 열쇠로는 거를 수 없다). 할 일 줄이 없는 HUD는 예전처럼 띠 한 번
+        if (!s.objective) showAlert({ key: 'bossGate', text: uiV22Text('boss.gate'), tone: 'info', svg: uiActBossIcon(UI_ACT_GATE[nightActs.act]), ms: 3000 });
       }
     });
     const wave = s.wave && typeof s.wave === 'object' ? s.wave : null;
@@ -51652,27 +52142,18 @@ function createUI(root, handlers) {
       });
       set('bossPhase2', actBoss ? Boolean(actBoss.enraged) : s.bossPhase2, value => { $('#boss-row').classList.toggle('rage', Boolean(value)); });
     }
-    // v0.22 껍데기(on: 무기가 잘 안 먹힘 · cracked: 금 감) · 남은 우리 · 성남(설계 §3.2 · §3.3): 막대 무늬와 작은 표, 읽기 도우미 한 줄
-    const shell = actBoss && ['on', 'cracked'].includes(actBoss.shell) ? actBoss.shell : 'none';
+    // v0.22 남은 우리 · 성남(설계 §3.3): 작은 표와 읽기 도우미 한 줄. v0.23: 껍데기 표시(자물쇠 · 막대 무늬)는 지웠다
     const cages = actBoss ? Math.max(0, Math.round(Number(actBoss.cagesLeft) || 0)) : 0;
     const enraged = Boolean(actBoss && actBoss.enraged);
-    set('bossShell', `${shell}|${cages}|${enraged ? 1 : 0}|${bossVisible ? Math.round(Number(bossRatio100(actBoss, s)) || 0) : -1}`, (value, before) => {
+    set('bossCages', `${cages}|${enraged ? 1 : 0}|${bossVisible ? Math.round(Number(bossRatio100(actBoss, s)) || 0) : -1}`, () => {
       const row = $('#boss-row');
-      const was = before ? before.split('|')[0] : 'none';
-      row.classList.toggle('shell-on', shell === 'on');
-      row.classList.toggle('shell-cracked', shell === 'cracked');
       row.classList.toggle('enraged', enraged);
-      const badge = $('#boss-shell');
-      badge.hidden = shell === 'none';
-      badge.className = `boss-shell ${shell}`;
-      if (shell !== 'none' && was !== shell) uiRestart(badge, 'pop');
-      if (shell === 'none' && was !== 'none' && before) uiRestart(row, 'shell-break');
       const cageEl = $('#boss-cages');
       cageEl.hidden = !cages;
       cageEl.innerHTML = cages ? `<i aria-hidden="true">${icon('people')}</i><b>${cages}</b>` : '';
-      row.setAttribute('aria-label', uiActBossLabel(bossKind, bossVisible ? bossRatio100(actBoss, s) : 0, shell, cages, enraged));
+      row.setAttribute('aria-label', uiActBossLabel(bossKind, bossVisible ? bossRatio100(actBoss, s) : 0, cages, enraged));
     });
-    // v0.22 금빛 예고 원 안에 보스가 들어왔다(hud.preview.bossIn, 원은 캔버스): 보스 그림 + "보스 들어옴!" 한 줄(맡기면 껍데기가 깨진다)
+    // v0.22 금빛 예고 원 안에 보스가 들어왔다(hud.preview.bossIn, 원은 캔버스): 보스 그림 + "지금 맡겨!" 한 줄(폭발이 보스도 때린다)
     const bossIn = Boolean(s.preview && typeof s.preview === 'object' && s.preview.bossIn) && s.phase === 'playing';
     set('bossIn', bossIn, value => {
       const chip = $('#boss-in');
@@ -51733,6 +52214,21 @@ function createUI(root, handlers) {
     } else if (run.chestKey !== null) {
       hideChest();
     }
+
+    // v0.23 지금 할 일(hud.objective { key, text, tone, icon }: main.js가 core/objective.js로 고르고 1초 안에 흔들리지 않게 고른다).
+    // 위쪽 HUD 아래 고정 자리에 한 줄. 바뀔 때만 다시 그리고(깜빡임 없음), 힌트 · 띠 · 이름표는 그 아래로 내려간다(.hud.obj-on → --band)
+    const obj = s.objective && typeof s.objective === 'object' && s.objective.text && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.objective : null;
+    set('objective', obj ? `${obj.key}|${obj.text}|${obj.tone || ''}|${obj.icon || ''}` : '', (value, before) => {
+      const el = $('#objective');
+      el.hidden = !obj;
+      hud.classList.toggle('obj-on', Boolean(obj));
+      if (!obj) return;
+      el.className = `objective tone-${obj.tone || 'guide'}`;
+      el.querySelector('.obj-icon').innerHTML = uiIconOr(obj.icon || 'arrow', 'arrow');
+      el.querySelector('.obj-text').textContent = obj.text;
+      el.setAttribute('aria-label', `지금 할 일: ${obj.text}`);
+      if (before) uiRestart(el, 'swap');
+    });
 
     set('hint', `${speaker}|${s.hintTone || ''}|${hintText}`, () => {
       const hint = $('#hint');
@@ -52222,7 +52718,18 @@ function createUI(root, handlers) {
     uiFocus(codex.querySelector('#codex-close'));
   }
 
-  const openCodex = (profile, origin) => openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile), origin });
+  // v0.23 도감(PM 추가 지시 1): 처음 보는 것 카드와 같은 표(meetCards.js)를 읽는다. 본 카드 · 켜짐은 main.js(handlers.meetSeen · meetOn)가 주고,
+  // 하네스처럼 없으면 빈 값(스위치 없음). 시작 화면 도감 줄 · 멈춤의 "도감" · 설명서 머리의 "도감"이 모두 이 판을 연다
+  function openCodex(profile, origin, char = null) {
+    const meetOn = typeof handlers.meetOn === 'function' ? Boolean(handlers.meetOn()) : undefined;
+    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn }), origin });
+    const toggle = codex.querySelector('#codex-meet-toggle');
+    if (toggle) toggle.addEventListener('click', () => {
+      const value = toggle.getAttribute('aria-checked') !== 'true';
+      toggle.setAttribute('aria-checked', String(value));
+      handlers.onToggle?.('meet', value);
+    });
+  }
   const openAchieve = (profile, origin) => openPanel({ kind: 'achv', title: '도전 과제', glyph: 'trophy', body: uiAchieveView(profile), origin });
   // 캐릭터 정보: 무기 다섯(v0.21 봉인 · 전설 포함)과 진화. 다올·도담은 움직이는 설명 카드로 이어진다(설명 카드의 "출동"은 그 캐릭터로 출발)
   function openCharSheet(charId, origin, onIntro) {
@@ -52236,9 +52743,11 @@ function createUI(root, handlers) {
   }
 
   // ── 소리 설정 스위치 ──
+  // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('meet' in settings ? [['meet', '처음 보는 것 설명']] : [])];
     return `<div class="switches">
-      ${[['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동']].map(([key, label]) => `
+      ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">
           <span>${label}</span><i class="knob" aria-hidden="true"></i>
         </button>`).join('')}
@@ -52419,7 +52928,7 @@ function createUI(root, handlers) {
       renderStart();
     }));
     const codexBtn = $('#codex-btn');
-    if (codexBtn) codexBtn.addEventListener('click', () => openCodex(profile, codexBtn));
+    if (codexBtn) codexBtn.addEventListener('click', () => openCodex(profile, codexBtn, titleChar));
     $('#sound-btn').addEventListener('click', event => {
       const button = event.currentTarget;
       const value = button.getAttribute('aria-pressed') !== 'true';
@@ -52447,12 +52956,51 @@ function createUI(root, handlers) {
       </nav>`;
   }
 
+  // ── v0.23 판 기록 복사(결과 · 기록 화면 · 다시 연 결과가 같이 쓴다): 클립보드가 막히면 대비 칸(textarea)에 글을 펼쳐 고른다 ──
+  // 칸이 스크롤 안에 있으면 그 스크롤만 움직여 보이게 한다(scrollIntoView는 바깥 .app까지 밀 수 있다)
+  function copyLog(text, area, scroller = null) {
+    const done = () => showToast(UI_COPY_LABEL.done);
+    const fallback = () => {
+      if (!area) {
+        showToast(UI_COPY_LABEL.hold);
+        return;
+      }
+      area.hidden = false;
+      area.value = text;
+      if (scroller) {
+        const delta = area.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 8;
+        if (delta > 0) scroller.scrollTop += delta;
+      }
+      try { area.focus({ preventScroll: true }); } catch { /* 포커스 실패는 무시 */ }
+      area.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      showToast(copied ? UI_COPY_LABEL.done : UI_COPY_LABEL.hold);
+    };
+    try {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+      else fallback();
+    } catch {
+      fallback();
+    }
+  }
+  // 한 판의 복사 글: main.js가 저장해 둔 그 판 기록(handlers.getRunLog), 없으면(하네스 · 옛 판) 그 판 history 항목으로 같은 꼴을 만든다
+  const recordLogText = (profile, entry) => {
+    let text = null;
+    try { text = handlers.getRunLog?.(entry && entry.at) || null; } catch { text = null; }
+    return text || uiRunLogText(uiRunLogFromHistory(profile, entry, { screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }));
+  };
+
   // ── v0.22 판 기록(§9): 최근 30판 목록 → 판을 누르면 결과 화면을 그 기록으로(아래 단추 "뒤로") → 뒤로 가면 왔던 곳(시작 화면 · 망루)과 목록 ──
+  // v0.23: 목록 위에 "최근 판 기록 복사"와 한 줄(판이 끝난 뒤에도 여기서 복사할 수 있어). 결과 화면의 복사와 같은 글이다
   function openRecords(origin, profile, from = 'title', focusIndex = null) {
     let list = [];
     try { list = runHistory(profile); } catch { list = []; }
     const recent = list.length ? `<p class="rec-recent" id="records-recent">${uiEsc(uiV22Text('records.recent', { n: list.length }))}</p>` : '';
-    openPanel({ kind: 'records', title: uiV22Text('records.title'), glyph: 'moon', body: `${recent}${uiRecordsView(list)}`, origin });
+    const copy = list.length ? `<div class="rec-copy">${uiCopyButton('records-copy', UI_COPY_LABEL.recent)}<p class="rec-copy-note" id="records-copy-note">${uiEsc(UI_COPY_LABEL.note)}</p>${uiCopyArea('records-copy-text')}</div>` : '';
+    openPanel({ kind: 'records', title: uiV22Text('records.title'), glyph: 'moon', body: `${copy}${recent}${uiRecordsView(list)}`, origin });
+    const copyBtn = codex.querySelector('#records-copy');
+    if (copyBtn) copyBtn.addEventListener('click', () => copyLog(recordLogText(profile, list[0]), codex.querySelector('#records-copy-text')));
     codex.querySelectorAll('[data-record]').forEach(row => row.addEventListener('click', () => {
       const index = Number(row.dataset.record);
       showRecord(list[index], profile, from, index);
@@ -52477,6 +53025,8 @@ function createUI(root, handlers) {
     screen.className = 'screen dim result-dim record-dim';
     screen.innerHTML = uiResultMarkup({ summary, answers: {}, result });
     uiFocus($('#result-title'));
+    // v0.23 이 판 기록 복사(저장된 그 판 기록, 없으면 그 판 history 항목과 최근 12판 짧은 꼴)
+    $('#record-copy').addEventListener('click', () => copyLog(recordLogText(profile, entry), $('#record-copy-text'), $('#result-scroll')));
     const back = () => {
       if (from === 'tower') {
         villageMemo.tab = 'tower';
@@ -52545,7 +53095,7 @@ function createUI(root, handlers) {
     const bagOpts = { found: run.sealFound, trialItem, trialTag: uiV22Text('trial.tag'), tapHint: uiV22Text('icons.tapHint') };
     screen.innerHTML = `<section class="sheet pause-sheet" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <header class="ps-head${achv ? ' tabs-3' : ''}">
-        <button class="ghost ps-manual" id="pause-manual" type="button"><i aria-hidden="true">${icon('question')}</i>${uiEsc(uiV22Text('manualUi.button'))}</button>
+        <span class="ps-tools"><button class="ghost ps-manual" id="pause-manual" type="button"><i aria-hidden="true">${icon('question')}</i>${uiEsc(uiV22Text('manualUi.button'))}</button><button class="ghost ps-manual ps-codex" id="pause-codex" type="button"><i aria-hidden="true">${icon('book')}</i>도감</button></span>
         <h2 id="pause-title">잠깐 멈춤</h2>
         <div class="ps-tabs" role="tablist" aria-label="멈춤 화면">
           <button class="ps-tab" id="tab-bag" type="button" role="tab" aria-selected="${tab === 'bag'}" aria-controls="pane-bag"><i aria-hidden="true">${icon('bag')}</i>가방</button>
@@ -52586,6 +53136,8 @@ function createUI(root, handlers) {
       });
     });
     $('#pause-manual').addEventListener('click', event => openManual(event.currentTarget));
+    // v0.23 멈춤에서도 도감(처음 보는 것 · 몬스터 글을 판 중에 다시 본다)
+    $('#pause-codex').addEventListener('click', event => openCodex(lastProfile, event.currentTarget, run.char || 'pio'));
     uiFocus($('#resume-btn'));
     // 판 위 가방 줄의 아이콘을 눌러 멈췄으면 그 설명을 바로 연다(닫으면 "계속하기"로 판에 돌아간다)
     const pending = run.pendingInfo;
@@ -52623,6 +53175,14 @@ function createUI(root, handlers) {
   function openManual(origin, page = 0, opts = {}) {
     openPanel({ kind: 'manual', title: uiV22Text('manualUi.button'), glyph: 'question', body: uiManualView(page, opts), origin });
     codex.querySelector('#codex-close').textContent = uiV22Text('manualUi.close');
+    // v0.23 설명서 머리의 "도감"(처음 보는 것 카드 글 · 몬스터): 설명서 대신 도감을 연다(닫으면 설명서를 연 자리로)
+    const jump = document.createElement('button');
+    jump.className = 'ghost codex-jump';
+    jump.id = 'manual-codex';
+    jump.type = 'button';
+    jump.innerHTML = `<i aria-hidden="true">${icon('book')}</i><span>도감</span>`;
+    codex.querySelector('#codex-close').before(jump);
+    jump.addEventListener('click', () => openCodex(lastProfile, origin, opts.char || null));
     const body = codex.querySelector('#codex-body');
     const flip = (step, focusId) => {
       const now = Number(body.querySelector('#manual')?.dataset.page) || 0;
@@ -52753,27 +53313,8 @@ function createUI(root, handlers) {
       handlers.onQuit();
       openVillage(lastProfile);
     });
-    $('#copy-btn').addEventListener('click', () => {
-      // v0.22 history는 최근 12판을 짧은 꼴로(마지막 판 summary는 그대로, records.uiShortLog)
-      const text = uiShortLog(handlers.getLog());
-      const done = () => showToast('기록 복사 완료');
-      const fallback = () => {
-        const area = $('#copy-text');
-        area.hidden = false;
-        area.value = text;
-        area.focus();
-        area.select();
-        let copied = false;
-        try { copied = document.execCommand('copy'); } catch { copied = false; }
-        showToast(copied ? '기록 복사 완료' : '길게 눌러 복사');
-      };
-      try {
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
-        else fallback();
-      } catch {
-        fallback();
-      }
-    });
+    // v0.23 판 기록 복사는 아래 단추 줄(펼치지 않아도 보인다). history는 최근 12판 짧은 꼴(마지막 판 summary는 그대로, records.uiShortLog)
+    $('#copy-btn').addEventListener('click', () => copyLog(uiShortLog(handlers.getLog()), $('#copy-text'), scroller));
     uiFocus($('#result-title'));
   }
 
@@ -52783,6 +53324,104 @@ function createUI(root, handlers) {
     closeVillage();
     screen.className = 'screen';
     screen.innerHTML = '';
+  }
+
+  // ── v0.23 처음 보는 것 카드(멈춤, 지시서 §2): main.js가 판을 멈추고 연다(코어 사건 meet → 프로필에 본 적이 없으면).
+  // 멈춘 화면의 진짜 대상 둘레에 밝은 고리, 둘레는 어둡게(그늘에 구멍), 카드는 아래쪽에서 꼬리로 대상을 가리킨다(대상이 카드 자리에 들면 카드를 위로).
+  // 화면 밖 대상은 가장자리에 고리 + 그쪽 화살표. "알겠어"는 0.5초 뒤에 켜진다(움직이던 엄지가 바로 눌러 넘기지 않게).
+  // 카드 밖을 눌러도 닫히지 않는다(층이 누름을 받아 조이스틱에 가지 않는다). 닫기는 handlers.onMeetDone(열쇠) → main.js가 다음 카드나 판으로 ──
+  const UI_MEET_ARM_MS = 500;
+  let meetToken = 0;
+  let meetArmTimer = 0;
+  let meetKey = null;
+  // 위쪽 HUD 덩어리(하트 · 막대 · 가방 · 보스 막대 · 할 일 줄)의 아래 끝(앱 안 CSS px)
+  function meetHudBottom(base) {
+    let bottom = 0;
+    for (const el of root.querySelectorAll('#hud .hud-row, #midboss-row, #boss-row, #objective')) {
+      if (el.hidden || el.closest('[hidden]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) bottom = Math.max(bottom, r.bottom - base.top);
+    }
+    return bottom;
+  }
+  function placeMeet(spot) {
+    if (meetLayer.hidden || !spot) return;
+    const base = root.getBoundingClientRect();
+    const width = base.width || innerWidth;
+    const height = base.height || innerHeight;
+    let r = Math.max(28, Math.min(130, Number(spot.r) || 34));
+    let x = Number.isFinite(spot.x) ? spot.x : width / 2;
+    let y = Number.isFinite(spot.y) ? spot.y : height / 2;
+    let edge = Number.isFinite(spot.edge) ? spot.edge : null;
+    // 판 위 대상이 화면 밖이면 위쪽 HUD 아래 · 가장자리에서 조금 안쪽에 작은 고리 + 그쪽 화살표(화살표가 화면에 남게 모서리를 피한다).
+    // 화면 안 대상은 HUD에 조금 걸려도 진짜 자리 그대로(멈춘 화면의 그 적 · 물건을 가리킨다). 화면(DOM) 대상(구조 칩 · 시험 칸)도 그대로
+    if (!spot.dom && !(x >= 0 && x <= width && y >= 0 && y <= height)) {
+      const margin = 60;
+      const cx = Math.max(margin, Math.min(width - margin, x));
+      const cy = Math.max(Math.min(height - margin, meetHudBottom(base) + 50), Math.min(height - margin, y));
+      edge = Math.atan2(y - cy, x - cx);
+      x = cx;
+      y = cy;
+      r = 30;
+    }
+    meetLayer.style.setProperty('--mx', `${x.toFixed(1)}px`);
+    meetLayer.style.setProperty('--my', `${y.toFixed(1)}px`);
+    meetLayer.style.setProperty('--mr', `${r.toFixed(1)}px`);
+    meetLayer.style.setProperty('--ma', `${(edge ?? 0).toFixed(3)}rad`);
+    meetLayer.classList.toggle('edge', edge !== null);
+    const card = meetLayer.querySelector('#meet-card');
+    if (!card) return;
+    // 대상이 아래쪽 카드 자리에 들면 카드를 위로(HUD 아래) 올린다
+    meetLayer.classList.remove('card-top');
+    const low = card.getBoundingClientRect().top - base.top;
+    meetLayer.classList.toggle('card-top', y + r > low - 10);
+    const box = card.getBoundingClientRect();
+    card.style.setProperty('--tx', `${Math.max(26, Math.min(box.width - 26, x - (box.left - base.left))).toFixed(1)}px`);
+  }
+  function showMeet(view = {}) {
+    const card = uiMeetCard(view.key, view.char || run.char || 'pio');
+    if (!card) return false;
+    clearTimeout(meetArmTimer);
+    const token = ++meetToken;
+    meetKey = card.key;
+    meetLayer.innerHTML = uiMeetMarkup(card, { index: view.index || 1, total: view.total || 1 });
+    meetLayer.className = `meet-layer group-${card.group}`;
+    meetLayer.setAttribute('aria-label', `처음 보는 것: ${card.name}`);
+    meetLayer.hidden = false;
+    placeMeet(view);
+    uiRestart(meetLayer.querySelector('#meet-card'), 'show');
+    const ok = meetLayer.querySelector('#meet-ok');
+    meetArmTimer = setTimeout(() => {
+      if (token !== meetToken) return;
+      ok.disabled = false;
+      meetLayer.classList.add('armed');
+      uiFocus(ok);
+    }, UI_MEET_ARM_MS);
+    ok.addEventListener('click', () => {
+      if (ok.disabled || token !== meetToken) return;
+      ok.disabled = true;
+      handlers.onMeetDone?.(card.key);
+    });
+    return true;
+  }
+  function hideMeet() {
+    clearTimeout(meetArmTimer);
+    meetToken += 1;
+    meetKey = null;
+    if (meetLayer.hidden) return;
+    meetLayer.hidden = true;
+    meetLayer.className = 'meet-layer';
+    meetLayer.innerHTML = '';
+  }
+  // 화면(DOM) 대상: 구조 칩(goal) · 시험 칸(trial). 보이면 { x, y, r }(앱 안 CSS px), 아니면 null
+  function meetAnchor(key) {
+    const sel = key === 'goal' ? '#mission-chip' : key === 'trial' ? '#bag-strip .bs-slot[data-trial]' : null;
+    const el = sel ? root.querySelector(sel) : null;
+    if (!el || el.closest('[hidden]')) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const base = root.getBoundingClientRect();
+    return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, r: Math.max(r.width, r.height) / 2 + 10 };
   }
 
   function showToast(text) {
@@ -52796,6 +53435,7 @@ function createUI(root, handlers) {
   return {
     showHud(show) {
       hud.hidden = !show;
+      hideMeet();
       hideBanner();
       hideNightCard();
       hideWave();
@@ -52820,9 +53460,11 @@ function createUI(root, handlers) {
       $('#dawn').classList.remove('acts');
       $('#dawn-acts').hidden = true;
       $('#dawn-acts').innerHTML = '';
-      $('#boss-row').classList.remove('shell-on', 'shell-cracked', 'enraged');
-      $('#boss-shell').hidden = true;
+      $('#boss-row').classList.remove('enraged');
       $('#boss-cages').hidden = true;
+      // v0.23 지금 할 일 줄(판마다 새로, 첫 HUD 값이 오면 다시 그린다)
+      $('#objective').hidden = true;
+      hud.classList.remove('obj-on');
       run.stripLabel = '';
       run.infuseLabel = '';
       run.gateSaid = false;
@@ -52937,9 +53579,193 @@ function createUI(root, handlers) {
     // 설명 카드가 열려 있으면 그 실험 id(테스트·화면 검토용), 아니면 null.
     introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder|thread|graze)/) || [])[1] || null), // 다올은 exp-thread도 달고 있어 weaver를 먼저 본다
     codexOpen: () => !codex.hidden && panelKind === 'codex',
+    // v0.23 처음 보는 것 카드(main.js가 판을 멈추고 연다) · 자리 다시 잡기(화면 크기 바뀜) · 닫기 · 열린 카드 열쇠 · 화면(DOM) 대상 자리
+    showMeet,
+    placeMeet,
+    hideMeet,
+    meetOpen: () => meetKey,
+    meetAnchor,
+    // v0.23 도감(멈춤 · 하네스에서 바로 연다)
+    openCodex: (profile, origin = null, char = null) => openCodex(profile || lastProfile, origin, char),
     // v0.20 열린 판: 'codex' | 'achv' | 'info:<캐릭터>' | null
     panelOpen: () => (codex.hidden ? null : panelKind),
   };
+}
+
+// ── src/core/objective.js ──
+// v0.23 「지금 할 일」(UI 팀, 지시서 v023-ui §3 · PM 추가 지시 2): 판 상태 → 늘 보이는 목표 한 줄 { key, text, tone, icon } | null.
+// 순수 함수(상태를 읽기만 한다). main.js hudFor가 hud.objective에 싣고, UI는 위쪽 HUD 아래 고정 자리에 한 줄로 그린다.
+// 우선순위(위가 먼저):
+//   1 첫 판 안내 단계 → 2 부엉이가 사람을 들고 감 → 3 빛갉이가 등대에 붙음 → 4 누리를 데려가면 새벽 → 5 구조 목표까지 n명(누리가 기다림)
+//   → 6 막 보스(성났으면 서둘러) → 7 물결 예고 · 물결 중 → 8 줄 3명 이상 + 등대 참 → 9 줄 1~2명(등대가 차는 중) → 10 찾기
+// 새벽 조건(mission.js · lighthouse.resolveBank): 장수풍뎅이가 쓰러지면 누리가 줄에 서고, 누리를 맡기고 구조 목표도 채워야 새벽이다.
+// 목표가 모자라면 누리는 등대에서 기다리고(state.dawnBlocked), 목표를 채우는 맡기기에서 새벽이 온다.
+// 구조 수(지금/목표)는 위쪽 구조 칩이 늘 보여 주므로 이 줄에는 붙이지 않는다(PM: 겹치면 빼도 된다).
+// tone: guide(청록, 길 안내) · danger(빨강, 위협) · gold(금빛, 새벽 · 머금기) · boss(주황, 막 보스)
+
+
+// 첫 판 안내 단계(director STEPS) → 그 단계의 할 일. 'bank' 뒤(카드 · 자유 단계)는 보통 줄을 쓴다
+const OBJ_STEP = Object.freeze({
+  move: Object.freeze({ key: 'step:move', text: '손가락을 끌어서 움직여', tone: 'guide', icon: 'arrow' }),
+  moths: Object.freeze({ key: 'step:moths', text: '나방 곁에서 버텨. 무기가 알아서 쏴', tone: 'guide', icon: 'moth' }),
+  bori: Object.freeze({ key: 'step:bori', text: '보리 할머니 곁을 지나가', tone: 'guide', icon: 'people' }),
+  second: Object.freeze({ key: 'step:second', text: '한 명 더 줄에 세워', tone: 'guide', icon: 'people' }),
+  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대로 데려가서 맡겨', tone: 'guide', icon: 'tower' }),
+});
+// 막 보스 → 쓰러뜨려야 하는 까닭(조사까지 붙인 글). 마지막 보스(장수풍뎅이 · 나루 해오라기)는 누리를 구한다
+const OBJ_BOSS = Object.freeze({
+  kingBurr: Object.freeze({ text: '왕밤송이를 쓰러뜨려야 2막', icon: 'burr' }),
+  queenSpider: Object.freeze({ text: '왕거미를 쓰러뜨려야 3막', icon: 'queenSpider' }),
+  beetle: Object.freeze({ text: '장수풍뎅이를 쓰러뜨려 누리를 구해', icon: 'beetle' }),
+  heron: Object.freeze({ text: '해오라기를 쓰러뜨려 누리를 구해', icon: 'heron' }),
+});
+const OBJ_TEXT = Object.freeze({
+  owl: '부엉이를 쏘아 사람을 되찾아!',
+  owlSeal: '부엉이를 쏘아 상자를 되찾아!',
+  gnawer: '빛갉이가 등대를 갉아! 쫓아내!',
+  nuri: '누리를 등대로 데려가면 새벽!',
+  goal: '구조 목표까지 {n}명 더!',
+  enraged: '보스가 성났어! 서둘러',
+  wave: '적이 몰려와! 등대 곁에서 버텨',
+  infuseReady: '등대로! 3명 이상 맡기면 빛 머금기',
+  more: '사람을 더 모아서 등대로',
+  charging: '등대가 차는 중… 사람을 더 모아',
+  find: '길 잃은 사람을 찾아 줄에 세워',
+});
+// 빛 머금기 문턱(config INFUSION.minBank, 회복 문턱과 같다). 글에 숫자가 들어 있어 여기 둔다(값이 바뀌면 글도 바꾼다)
+const OBJ_INFUSE_MIN = 3;
+
+const objMake = (key, text, tone, icon) => ({ key, text, tone, icon });
+
+function objectiveFor(state) {
+  if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
+  // 1 첫 판 안내 단계(그 일을 할 때까지 남는다)
+  if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
+  const enemies = state.enemies || [];
+  // 2 부엉이가 무언가를 들고 가장자리로 난다
+  const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
+  if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
+  // 3 빛갉이가 등대에 붙어 갉는다
+  if (enemies.some(enemy => enemy.kind === 'gnawer' && !enemy.dead && enemy.state === 'gnaw')) return objMake('gnawer', OBJ_TEXT.gnawer, 'danger', 'gnawer');
+  // 4 누리가 풀려났는데 아직 안 맡겼다 · 5 누리를 맡겼는데 구조 목표가 모자라 등대에서 기다린다
+  if (state.dawnBlocked) {
+    const need = Math.max(1, missionGoal(state) - (state.stats.banked || 0));
+    return objMake('goal', OBJ_TEXT.goal.replace('{n}', String(need)), 'gold', 'people');
+  }
+  if (state.nuri) return objMake('nuri', OBJ_TEXT.nuri, 'gold', 'sun');
+  // 6 막 보스(또는 막이 없는 밤의 보스)
+  const ab = state.actBoss;
+  const kind = ab ? ab.kind : state.boss && state.boss.state !== 'dead' ? (state.boss.type === 'heron' ? 'heron' : 'beetle') : null;
+  if (kind) {
+    const boss = OBJ_BOSS[kind] || OBJ_BOSS.beetle;
+    if (ab && ab.enraged) return objMake(`boss:${kind}:enraged`, OBJ_TEXT.enraged, 'danger', boss.icon);
+    return objMake(`boss:${kind}`, boss.text, 'boss', boss.icon);
+  }
+  // 7 물결 예고 · 물결 중
+  const wave = state.wave;
+  if (wave && ((wave.warningAt !== null && wave.warningAt !== undefined) || state.t < (wave.activeUntil || 0))) return objMake('wave', OBJ_TEXT.wave, 'danger', 'moth');
+  // 8 · 9 줄(봉인 상자는 사람이 아니다)
+  const people = state.line.reduce((n, member) => n + (member.seal ? 0 : 1), 0);
+  const charged = state.lighthouse && state.lighthouse.charge >= 1;
+  if (people >= OBJ_INFUSE_MIN && charged) return objMake('infuse', OBJ_TEXT.infuseReady, 'gold', 'tower');
+  if (people >= 1) return charged ? objMake('more', OBJ_TEXT.more, 'guide', 'people') : objMake('charging', OBJ_TEXT.charging, 'guide', 'tower');
+  // 10
+  return objMake('find', OBJ_TEXT.find, 'guide', 'people');
+}
+
+
+// ── 보이는 목표 고르기(깜빡임 방지): 새 목표가 OBJ_SETTLE초 이어지고, 지금 목표가 OBJ_HOLD초 넘게 보였을 때만 바꾼다.
+// 판 시간으로 센다(멈춤 · 카드 창 동안은 흐르지 않는다). memo는 판마다 새로(main.js startRun) ──
+const OBJ_HOLD = 1;
+const OBJ_SETTLE = 0.25;
+function createObjectivePace() {
+  return { shown: null, since: -Infinity, cand: null, candKey: '', candAt: 0 };
+}
+const objKey = obj => (obj ? `${obj.key}|${obj.text}` : '');
+function objectivePace(memo, next, t) {
+  const key = objKey(next);
+  if (key === objKey(memo.shown)) {
+    memo.cand = null;
+    memo.candKey = '';
+    return memo.shown;
+  }
+  if (memo.candKey !== key) {
+    memo.cand = next;
+    memo.candKey = key;
+    memo.candAt = t;
+  }
+  // 처음 한 줄은 바로 보인다
+  if (!memo.shown && memo.since === -Infinity) {
+    memo.shown = next;
+    memo.since = t;
+    memo.cand = null;
+    memo.candKey = '';
+    return memo.shown;
+  }
+  if (t - memo.candAt >= OBJ_SETTLE && t - memo.since >= OBJ_HOLD) {
+    memo.shown = next;
+    memo.since = t;
+    memo.cand = null;
+    memo.candKey = '';
+  }
+  return memo.shown;
+}
+
+// ── src/core/hintPace.js ──
+// v0.23 안내 줄 고르기(UI 팀, 지시서 v023-ui §3 끝): 팁끼리 덮어쓰는 문제.
+// 코어의 팁(state.tip)은 그대로 "마지막 것이 이긴다"(코어 테스트가 그 값을 바로 읽는다). 화면에는 이 고르기를 거친 것만 보인다:
+// - 한 번 뜬 팁은 판 시간 HINT_MIN(2.2초)은 남는다(자기 시간이 더 길면 그만큼). 그사이 온 팁은 줄을 서서 기다렸다 뜬다.
+// - 위협(danger) 팁은 기다리는 줄 맨 앞에 선다. 보이는 위협 팁은 누구도 2.2초 안에 덮지 못한다(보통 팁 1.5초 규칙보다 넉넉하다).
+// - 같은 글이 다시 오면 새로 띄우지 않고 그 시간만 늘린다. HINT_WAIT_MAX초 넘게 기다린 팁은 버린다(지난 일).
+// 순수 함수(시각 t는 판 시간, 부르는 쪽이 준다 → 결정적, 멈춤 · 카드 창 동안은 흐르지 않는다). 시뮬레이션은 이 값을 읽지 않는다.
+const HINT_MIN = 2.2;
+const HINT_WAIT_MAX = 4.5;
+const HINT_QUEUE_MAX = 2;
+
+function createHintPace() {
+  return { obj: null, shown: null, queue: [] };
+}
+
+// 매 걸음 뒤(main.js): state.tip 객체가 바뀌었으면(새 팁) 줄에 세운다. 같은 객체의 끝 시각이 당겨지면(도담 연습 성공 등) 따른다
+function hintPaceWatch(pace, tip, t) {
+  if (tip === pace.obj) {
+    if (tip && pace.shown && pace.shown.obj === tip) pace.shown.end = Math.min(pace.shown.end, Math.max(tip.until ?? t, pace.shown.start + HINT_MIN));
+    return;
+  }
+  pace.obj = tip || null;
+  if (!tip || !tip.text) return;
+  const item = { text: tip.text, speaker: tip.speaker || null, tone: tip.tone || null, dur: Math.max(0, (tip.until ?? t) - t), at: t, obj: tip };
+  const shown = pace.shown;
+  if (shown && shown.text === item.text && shown.speaker === item.speaker && t < shown.end) {
+    shown.end = Math.max(shown.end, t + item.dur);
+    shown.obj = tip;
+    return;
+  }
+  pace.queue = pace.queue.filter(q => q.text !== item.text);
+  if (item.tone === 'danger') {
+    const at = pace.queue.findIndex(q => q.tone !== 'danger');
+    pace.queue.splice(at < 0 ? pace.queue.length : at, 0, item);
+  } else {
+    pace.queue.push(item);
+  }
+  // 줄이 길면 뒤의 보통 팁부터 버린다(위협은 남긴다)
+  while (pace.queue.length > HINT_QUEUE_MAX) {
+    let drop = -1;
+    for (let i = pace.queue.length - 1; i >= 0; i--) if (pace.queue[i].tone !== 'danger') { drop = i; break; }
+    pace.queue.splice(drop < 0 ? pace.queue.length - 1 : drop, 1);
+  }
+}
+
+// 지금 보일 팁 { text, speaker, tone, start, end } | null. 기다리는 팁은 보이는 팁이 HINT_MIN을 채우면(또는 끝나면) 차례로 뜬다
+function hintPaceAt(pace, t) {
+  const shown = pace.shown;
+  if (shown && t >= Math.max(shown.end, shown.start + HINT_MIN)) pace.shown = null;
+  if (pace.queue.length) pace.queue = pace.queue.filter(q => t - q.at <= HINT_WAIT_MAX);
+  if (pace.queue.length && (!pace.shown || t >= pace.shown.start + HINT_MIN)) {
+    const next = pace.queue.shift();
+    pace.shown = { ...next, start: t, end: t + Math.max(HINT_MIN, next.dur - (t - next.at)) };
+  }
+  return pace.shown;
 }
 
 // ── src/main.js ──
@@ -52958,6 +53784,12 @@ function createUI(root, handlers) {
 
 
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
+
+
+
+
+// v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
+
 
 
 
@@ -52982,6 +53814,23 @@ const store = {
 };
 
 let profile = loadProfile(store);
+// ── v0.23 처음 보는 것 카드(지시서 §2): 코어가 판에서 처음 만난 것마다 사건 meet을 내면, 프로필에 본 적이 없을 때 판을 멈추고 카드를 띄운다.
+// 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(meetCards.js). 봇(autoplay) · 빨리 감기(fastForward) · 디버그 도우미 동안은 카드 없이 흐른다(muted).
+// 카드 사이는 판 시간 MEET_GAP초(보스는 바로), 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2")
+let meetData = uiMeetRead(store);
+const meet = { queue: [], batch: [], index: 0, open: null, lastAt: -Infinity, muted: 0 };
+const MEET_GAP = 6;
+const MEET_FROM = 1.2;
+const MEET_BATCH = 2;
+// 대상이 지금 안 보이면(쓰러졌거나 지나감) 같은 열쇠의 것이 화면에 들 때까지 이만큼(판 시간 초) 기다리고, 넘으면 버린다(본 것으로 치지 않는다)
+const MEET_KEEP = 30;
+// 한꺼번에 여럿일 때 차례: 보스 → 규칙(사람 · 등대) → 적 · 사건 → 물건, 같은 무리는 들어온 차례
+const MEET_RANK = Object.freeze({ boss: 0, rule: 1, enemy: 2, event: 2, ferry: 2, thing: 3 });
+// v0.23 지금 할 일(core/objective.js) · 안내 줄 고르기(core/hintPace.js): 판마다 새로(startRun)
+let objMemo = createObjectivePace();
+let hintPace = createHintPace();
+// v0.23 판 기록 저장(runLog.js): 결과 화면을 닫아도 기록 화면 · 다시 연 결과에서 복사한다
+let runLogs = uiRunLogsRead(store);
 // v0.21 판 밖 성장 결과 { ok, profile, cost }를 받아 프로필을 바꾸고 저장한다(성공한 것만). 모양이 다른 반환(새 프로필만)도 받는다
 function commitGrowth(result) {
   const res = result && typeof result === 'object' && 'ok' in result ? result : { ok: Boolean(result), profile: result || null, cost: null };
@@ -53072,6 +53921,11 @@ const ui = createUI(root, {
     route(drainEvents(state));
   },
   onToggle: (key, value) => {
+    // v0.23 처음 보는 것 설명은 프로필 설정이 아니라 카드 저장(meetCards.js)에 둔다(프로필 정규화가 모르는 칸을 지운다)
+    if (key === 'meet') {
+      meetSetOn(Boolean(value));
+      return;
+    }
     profile.settings[key] = value;
     if (key === 'music') audio.setMusic(value);
     if (key === 'sfx') audio.setSfx(value);
@@ -53083,11 +53937,37 @@ const ui = createUI(root, {
     if (entry) {
       entry.answers = { ...answers };
       saveProfile(store, profile);
+      // v0.23 저장된 그 판 기록에도 답을 단다(나중에 기록 화면에서 복사해도 답이 실린다)
+      runLogs = uiRunLogAnswer(runLogs, entry.at, answers);
+      uiRunLogsWrite(store, runLogs);
     }
   },
   // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
-  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
+  // v0.23: 판이 끝날 때 저장해 둔 그 판 기록(없으면 지금 만든다)을 펼친다. history는 최근 12판 짧은 꼴(runLog.js). 머리 두 칸은 옛 꼴 그대로
+  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, ...currentRunLog() }, null, 1),
+  // v0.23 기록 화면 · 다시 연 결과의 복사: 그 판(at) 저장 기록, 없으면(옛 판) 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴
+  getRunLog: at => {
+    const saved = uiRunLogFind(runLogs, at);
+    if (saved) return uiRunLogText(saved);
+    const entry = profile.history.find(item => item && item.at === at);
+    return entry ? uiRunLogText(uiRunLogFromHistory(profile, entry, deviceInfo())) : null;
+  },
+  // v0.23 처음 보는 것: "알겠어"(다음 카드 또는 판으로) · 도감이 읽는 본 카드 · 켜짐
+  onMeetDone: key => meetDone(key),
+  meetSeen: () => ({ ...meetData.seen }),
+  meetOn: () => meetData.on,
 });
+
+// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장하고(endRun), 질문 답은 나중에 단다(onAnswer)
+const deviceInfo = () => ({ screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent });
+// 마지막 판(결과 화면의 판) 기록: 저장해 둔 것, 없으면 지금 만든다
+function currentRunLog() {
+  const entry = profile.history[profile.history.length - 1];
+  return (entry && uiRunLogFind(runLogs, entry.at)) || buildRunLog();
+}
+function buildRunLog() {
+  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, ...deviceInfo() };
+}
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
 // v0.22 렌더 옵션 reduceMotion(Art: 절정 카메라 기울이기 폭을 줄인다): 화면 흔들림을 껐거나 기기의 동작 줄이기가 켜져 있으면 true.
@@ -53103,10 +53983,11 @@ const quality = { max: Math.min(1.5, devicePixelRatio || 1), dpr: Math.min(1.5, 
 function resize() {
   const rect = root.getBoundingClientRect();
   renderer.resize(Math.max(1, rect.width), Math.max(1, rect.height), quality.dpr);
+  meetReplace(); // v0.23 열린 처음 보는 것 카드의 고리 자리
 }
 
 function tuneQuality(dt, workMs) {
-  if (quality.locked || scene !== 'night' || paused) return;
+  if (quality.locked || scene !== 'night' || paused || meet.open) return;
   quality.frames += 1;
   quality.time += dt;
   quality.work += workMs;
@@ -53150,6 +54031,7 @@ function villageVillagers() {
 }
 
 function showTitle() {
+  meetReset();
   scene = 'title';
   paused = false;
   state = null;
@@ -53200,6 +54082,10 @@ function startRun(overrides = {}) {
   accumulator = 0;
   answers = {};
   frameTimes.length = 0;
+  // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
+  meetReset();
+  objMemo = createObjectivePace();
+  hintPace = createHintPace();
   ui.clearScreen();
   ui.hideCards();
   ui.showHud(true);
@@ -53216,12 +54102,13 @@ function pause(value) {
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
-    ui.showPause(profile.settings);
+    // v0.23 설정에 "처음 보는 것 설명"(카드 저장의 켜짐)
+    ui.showPause({ ...profile.settings, meet: meetData.on });
     audio.setFocus(true);
   } else {
     ui.clearScreen();
     audio.resume();
-    audio.setFocus(state.phase === 'cards' || state.phase === 'chest');
+    audio.setFocus(state.phase === 'cards' || state.phase === 'chest' || Boolean(meet.open));
   }
 }
 
@@ -53233,6 +54120,128 @@ function pickCard(id) {
   if (state.phase === 'cards') ui.showCards(state.cards.offer);
 }
 
+// ── v0.23 처음 보는 것 카드(멈춤) ──
+// 코어 사건 meet { key, x, y, ref, id, r } → 줄(queue). 'playing'이고 다른 창(레벨업 카드 · 상자 · 멈춤)이 없을 때 판을 멈추고 연다.
+// 카드는 멈춘 화면의 진짜 대상을 가리킨다(meetTarget로 지금 자리를 다시 찾고, 카메라로 화면 자리를 잰다). 대상이 사라졌으면 건너뛴다(본 것으로 치지 않는다)
+const meetIsBoss = ev => MEET_BOSS_KEYS.includes(ev.key);
+const meetRank = ev => (meetIsBoss(ev) ? 0 : MEET_RANK[(UI_MEET_CARDS[ev.key] || {}).group] ?? 2);
+function meetOffer(event) {
+  if (meet.muted || autoBot || !meetData.on || !event || !event.key) return;
+  const card = UI_MEET_CARDS[event.key];
+  if (!card || card.popup === false || meetData.seen[event.key]) return;
+  if (meet.queue.some(item => item.key === event.key) || meet.batch.some(item => item.ev.key === event.key)) return;
+  meet.queue.push(event);
+}
+
+// 대상의 화면 자리 { x, y, r, edge }(앱 안 CSS px). 화면 밖이면 가장자리에 붙이고 edge = 그쪽 각도. 못 찾으면 null
+function meetSpot(ev) {
+  if (!state || !ev) return null;
+  if (ev.ref === 'dom') {
+    const anchor = ui.meetAnchor(ev.key);
+    if (anchor) return { ...anchor, edge: null, dom: true };
+  }
+  const target = meetTarget(state, ev);
+  if (!target) return null;
+  const rect = root.getBoundingClientRect();
+  const width = rect.width || innerWidth;
+  const height = rect.height || innerHeight;
+  // 렌더러 카메라(마지막으로 그린 화면, 멈춘 동안은 움직이지 않는다) → 화면 자리(camera.worldToScreen과 같은 셈)
+  const cam = renderer.camera;
+  if (!cam || !(cam.zoom > 0)) return { x: width / 2, y: height / 2, r: 40, edge: null };
+  const sx = (target.x - cam.x + (cam.offsetX || 0)) * cam.zoom + (cam.viewW * cam.zoom) / 2;
+  const sy = (target.y - cam.y + (cam.offsetY || 0)) * cam.zoom + (cam.viewH * cam.zoom) / 2;
+  // 화면 밖 · 위쪽 HUD 밑이면 화면 층(ui.placeMeet)이 가장자리 고리 + 화살표로 바꾼다
+  return { x: sx, y: sy, r: Math.max(30, (target.r || 14) * cam.zoom + 16), edge: null, dom: false };
+}
+
+function meetReady() {
+  return scene === 'night' && Boolean(state) && !paused && !meet.open && meet.queue.length > 0 && state.phase === 'playing'
+    && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
+}
+
+// 띄울 수 있으면 띄운다(true). 보스 카드는 간격을 기다리지 않는다
+function meetTryOpen() {
+  if (!meetReady()) return false;
+  meet.queue = meet.queue.filter(ev => state.t - (ev.t ?? state.t) <= MEET_KEEP);
+  if (!meet.queue.length) return false;
+  if (!meet.queue.some(meetIsBoss) && state.t - meet.lastAt < MEET_GAP) return false;
+  const order = meet.queue.map((ev, i) => ({ ev, i })).sort((a, b) => meetRank(a.ev) - meetRank(b.ev) || a.i - b.i).map(item => item.ev);
+  // 판이 멈춰 있는 동안 대상은 움직이지 않으므로 한 번에 자리를 잰다. 지금 대상이 안 보이는 것은 줄에 남겨 기다린다("1/2" 수가 맞게)
+  const batch = [];
+  const rest = [];
+  for (const ev of order) {
+    const spot = batch.length < MEET_BATCH ? meetSpot(ev) : null;
+    if (spot) batch.push({ ev, spot });
+    else rest.push(ev);
+  }
+  if (!batch.length) return false;
+  meet.queue = rest;
+  meet.batch = batch;
+  meet.index = 0;
+  meetShow();
+  return true;
+}
+
+function meetShow() {
+  const item = meet.batch[meet.index];
+  meet.open = item.ev;
+  accumulator = 0;
+  input.reset();
+  ui.showMeet({ key: item.ev.key, char: characterOf(state), index: meet.index + 1, total: meet.batch.length, ...item.spot });
+  audio.setFocus(true);
+}
+
+// "알겠어": 본 것으로 적고(프로필당 한 번) 다음 카드, 다 봤으면 판으로. 입력을 비운다(조이스틱이 눌린 채로 남지 않게)
+function meetDone(key) {
+  if (!meet.open || meet.open.key !== key) return;
+  meetData.seen[key] = true;
+  uiMeetWrite(store, meetData);
+  input.reset();
+  meet.index += 1;
+  if (meet.index < meet.batch.length) meetShow();
+  else meetClose();
+}
+
+function meetClose() {
+  const was = Boolean(meet.open);
+  meet.open = null;
+  meet.batch = [];
+  meet.index = 0;
+  ui.hideMeet();
+  accumulator = 0;
+  if (state && was) {
+    meet.lastAt = state.t;
+    if (!paused) audio.setFocus(state.phase === 'cards' || state.phase === 'chest');
+  }
+}
+
+// 판이 바뀌거나 끝날 때: 줄 · 열린 카드를 비운다(본 것은 그대로)
+function meetReset() {
+  meet.queue = [];
+  meet.lastAt = -Infinity;
+  meetClose();
+}
+
+function meetSetOn(on) {
+  meetData.on = on;
+  uiMeetWrite(store, meetData);
+  if (!on) {
+    meet.queue = [];
+    if (meet.open) meetClose();
+  }
+}
+
+// 화면 크기가 바뀌면 고리 · 카드 자리를 다시 잰다
+function meetReplace() {
+  if (!meet.open) return;
+  const item = meet.batch[meet.index];
+  const spot = item ? meetSpot(item.ev) : null;
+  if (item && spot) {
+    item.spot = spot;
+    ui.placeMeet(spot);
+  }
+}
+
 // 화면에 주는 HUD. v0.22 코어 nightHud의 막 막대 칸 hud.night { act, acts, actProgress, bossAlive }가 옛 hud.night { id, name }을
 // 통째로 덮어써(sim.hudSnapshot이 nightHud를 뒤에 펼친다) 밤 이름표 · 밤 보스 그림이 밤을 잃었다. 설계 §12.3대로 같은 칸에 다시 얹는다
 // (코어가 id · name을 함께 주게 되면 그대로 지나간다)
@@ -53240,6 +54249,13 @@ function hudFor(st) {
   const hud = hudSnapshot(st);
   const bar = hud.night && typeof hud.night === 'object' ? hud.night : null;
   hud.night = { id: st.night.id, name: st.night.name, ...bar };
+  // v0.23 안내 줄: 코어 팁(state.tip, 마지막 것이 이긴다)을 고르기(hintPace)로 거른 것만 보인다(한 번 뜬 팁은 2.2초 남고 그사이 팁은 기다린다).
+  // 첫 판 안내 단계 글(tutorial.hint)은 이 줄이 아니라 "지금 할 일" 줄로 옮겼다(objectiveFor 1순위)
+  const tip = hintPaceAt(hintPace, st.t);
+  hud.hint = tip ? tip.text : null;
+  hud.hintSpeaker = tip ? tip.speaker || null : null;
+  hud.hintTone = tip ? tip.tone || null : null;
+  hud.objective = objectivePace(objMemo, objectiveFor(st), st.t);
   return hud;
 }
 
@@ -53267,6 +54283,14 @@ function debugCloseWindow() {
 // 막 선물). 막이 바뀌거나 카드 · 상자 창이 열리면 멈춘다(창은 부른 쪽이 닫는다). 판이 'playing'일 때만, 3막(장수풍뎅이) · 막이 없는 밤(나루)은 null
 function debugWinAct() {
   if (!state || scene !== 'night' || !state.night.acts || state.phase !== 'playing') return null;
+  meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
+  try {
+    return debugWinActRun();
+  } finally {
+    meet.muted -= 1;
+  }
+}
+function debugWinActRun() {
   const n = state.act || 1;
   const kind = DEBUG_ACT_BOSS[n];
   if (!kind) return null;
@@ -53296,6 +54320,14 @@ function debugWinAct() {
 // 지난 것으로). 남은 창도 닫아 보스가 있는 판(phase 'playing')으로 돌려준다. 막이 없는 밤(나루) · 판이 끝났으면 null
 function debugToBoss() {
   if (!state || scene !== 'night' || !state.night.acts) return null;
+  meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
+  try {
+    return debugToBossRun();
+  } finally {
+    meet.muted -= 1;
+  }
+}
+function debugToBossRun() {
   const last = state.night.acts.length;
   const live = () => scene === 'night' && ['playing', 'cards', 'chest'].includes(state.phase);
   for (let guard = 0; guard < 200 && live() && (state.act || 1) < last; guard++) {
@@ -53319,11 +54351,18 @@ function debugToBoss() {
 }
 
 function endRun() {
+  meetReset();
   const summary = runSummary(state);
   lastSummary = summary;
   const result = applyRun(profile, summary);
   profile = result.profile;
   saveProfile(store, profile);
+  // v0.23 판 기록 저장(결과 화면을 닫아도 기록 화면에서 다시 복사): 그 판 history 항목의 at으로 짝짓는다. 저장이 막혀도 게임은 이어진다
+  const ended = profile.history[profile.history.length - 1];
+  if (ended && ended.at !== undefined) {
+    runLogs = uiRunLogsAdd(runLogs, ended.at, buildRunLog());
+    uiRunLogsWrite(store, runLogs);
+  }
   scene = 'result';
   input.setEnabled(false);
   ui.hideCards();
@@ -53370,6 +54409,7 @@ function route(events) {
     if (event.type === 'cardsOffered') ui.showCards(state.cards.offer, { rerolls: state.cards.rerolls });
     haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
+    if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
   }
 }
 
@@ -53387,7 +54427,9 @@ function frame(now) {
     fps.elapsed = 0;
   }
   const simStart = performance.now();
-  if (scene === 'night' && state && !paused) {
+  // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)
+  const frozen = paused || Boolean(meet.open);
+  if (scene === 'night' && state && !frozen) {
     frameTimes.push(dt * 1000);
     if (frameTimes.length > 3600) frameTimes.shift();
     accumulator += dt;
@@ -53401,11 +54443,16 @@ function frame(now) {
       snapshotPositions(state); // v0.19 렌더 보간용 이전 위치
       stepNight(state, STEP, move);
       route(drainEvents(state));
+      hintPaceWatch(hintPace, state.tip, state.t); // v0.23 새 팁은 걸음마다 줄에 세운다(한 프레임에 여러 팁이 와도 놓치지 않게)
       accumulator -= STEP;
       steps++;
       if (state.phase === 'ended') break;
+      // v0.23 처음 보는 것: 띄울 카드가 생기면 바로 이 걸음에서 멈춘다(멈춘 화면이 만난 순간을 보여 준다)
+      if (meet.queue.length && meetTryOpen()) break;
     }
     if (steps === 6) accumulator = 0;
+    // 간격이 지났거나 창(레벨업 카드 · 상자)이 닫힌 뒤에 기다리던 카드
+    if (!meet.open && meet.queue.length) meetTryOpen();
     const hud = hudFor(state);
     ui.updateHud(hud);
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
@@ -53418,11 +54465,11 @@ function frame(now) {
   if (!shake) renderer.camera.trauma = 0;
   const renderStart = performance.now();
   // v0.19 렌더 보간: 계산 걸음 사이(남은 누적/STEP)만큼 이전 위치 쪽으로 옮겨 그린다(90·120Hz 화면에서 덜컥거림 제거)
-  const interpOn = scene === 'night' && state && !paused;
+  const interpOn = scene === 'night' && state && !paused && !meet.open;
   if (interpOn) applyInterpolation(state, accumulator / STEP);
   // v0.21 마을 화면은 불투명하게 화면을 덮고 자기 그림(마을 그림 칸)을 그리므로, 그동안 큰 캔버스는 쉰다(저사양 폰 배터리·열)
   if (scene !== 'village') {
-    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused ? 0 : dt, {
+    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt, {
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       nightWindows: profile.ferryWindows || 0,
@@ -53478,21 +54525,28 @@ globalThis.__afterlight = {
   // 테스트용: 봇이 입력을 대신한다(상태 주입 없이 같은 입력 경로).
   autoplay: (name = 'balanced', options = {}) => { autoBot = name ? createBot(STRATEGIES[name]) : null; autoCards = options.cards !== false; },
   // 테스트용: 시간을 빠르게 진행(입력 경로 동일, 렌더 생략)
+  // v0.23: 빨리 감기 동안은 처음 보는 것 카드 없이 흐른다(사건은 그대로 지나가고 본 것으로 치지 않는다)
   fastForward: seconds => {
     if (!state) return null;
     const steps = Math.round(seconds / STEP);
-    for (let i = 0; i < steps && state.phase !== 'ended'; i++) {
-      const move = autoBot ? autoBot.input(state) : input.vector();
-      if (state.phase === 'cards') {
-        if (autoBot && autoCards) pickCard(autoBot.pickCard(state));
-        else break;
+    meet.muted += 1;
+    try {
+      for (let i = 0; i < steps && state.phase !== 'ended'; i++) {
+        const move = autoBot ? autoBot.input(state) : input.vector();
+        if (state.phase === 'cards') {
+          if (autoBot && autoCards) pickCard(autoBot.pickCard(state));
+          else break;
+        }
+        if (state.phase === 'chest') {
+          if (autoBot && autoCards) claimChest(state);
+          else break;
+        }
+        stepNight(state, STEP, move);
+        route(drainEvents(state));
+        hintPaceWatch(hintPace, state.tip, state.t);
       }
-      if (state.phase === 'chest') {
-        if (autoBot && autoCards) claimChest(state);
-        else break;
-      }
-      stepNight(state, STEP, move);
-      route(drainEvents(state));
+    } finally {
+      meet.muted -= 1;
     }
     ui.updateHud(hudFor(state));
     if (state.phase === 'ended' && scene === 'night') endRun();
@@ -53513,8 +54567,32 @@ globalThis.__afterlight = {
     winAct: () => debugWinAct(),
     // v0.22: 1 · 2막을 넘기고 3막에서 장수풍뎅이를 부른다(사이의 창은 첫 카드 · 상자 받기) → { act, t, boss } | null
     toBoss: () => debugToBoss(),
+    // v0.23 처음 보는 것 카드 시험: 코어가 낸 것과 같은 모양의 meet 사건을 같은 길(route)로 넣는다(그 열쇠의 적이 있으면 그 적을 가리킨다).
+    // 줄에 섰으면 true(프로필에 본 적이 있거나 설정이 꺼졌으면 false). 다음 프레임에 'playing'이면 열린다
+    meet: key => {
+      if (!state || !UI_MEET_CARDS[key]) return false;
+      const enemy = state.enemies.find(item => !item.dead && meetEnemyKey(item) === key);
+      const P = state.player;
+      const ev = enemy ? { key, x: enemy.x, y: enemy.y, ref: 'enemy', id: enemy.id, r: enemy.radius || 12 } : { key, x: P.x, y: P.y, ref: key === 'goal' || key === 'trial' ? 'dom' : 'player', id: null, r: 30 };
+      const before = meet.queue.length;
+      route([{ type: 'meet', t: state.t, ...ev }]);
+      return meet.queue.length > before;
+    },
   },
-  resetProfile: () => { profile = loadProfile({ getItem: () => null }); saveProfile(store, profile); showTitle(); },
+  // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
+  meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
+  setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  runLogs: () => runLogs.map(item => ({ at: item.at, bytes: JSON.stringify(item.log).length })),
+  resetProfile: () => {
+    profile = loadProfile({ getItem: () => null });
+    saveProfile(store, profile);
+    // v0.23 프로필과 따로 둔 저장(처음 보는 것 · 판 기록)도 처음으로
+    meetData = uiMeetBlank();
+    uiMeetWrite(store, meetData);
+    runLogs = [];
+    uiRunLogsWrite(store, runLogs);
+    showTitle();
+  },
   // 캡처·측정용: 렌더 배율을 고정한다(인자 없으면 자동 조절로 되돌림).
   lockQuality: dpr => { quality.locked = Boolean(dpr); quality.dpr = dpr ? Math.min(2, dpr) : quality.max; resize(); return quality.dpr; },
   quality: () => ({ ...quality }),

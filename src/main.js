@@ -1,6 +1,6 @@
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
-import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, rerollCards, STEP } from './core/sim.js';
+import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
 import { createRenderer } from './render/renderer.js';
@@ -17,6 +17,12 @@ import { spawnMidboss } from './core/midboss.js';
 import { killEnemy } from './core/damage.js';
 import { spawnBoss } from './core/boss.js';
 import { armActBoss } from './core/director.js';
+// v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
+import { meetTarget, meetEnemyKey, MEET_BOSS_KEYS } from './core/meet.js';
+import { objectiveFor, objectivePace, createObjectivePace } from './core/objective.js';
+import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
+import { UI_MEET_CARDS, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
+import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
 
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
@@ -37,6 +43,23 @@ const store = {
 };
 
 let profile = loadProfile(store);
+// ── v0.23 처음 보는 것 카드(지시서 §2): 코어가 판에서 처음 만난 것마다 사건 meet을 내면, 프로필에 본 적이 없을 때 판을 멈추고 카드를 띄운다.
+// 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(meetCards.js). 봇(autoplay) · 빨리 감기(fastForward) · 디버그 도우미 동안은 카드 없이 흐른다(muted).
+// 카드 사이는 판 시간 MEET_GAP초(보스는 바로), 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2")
+let meetData = uiMeetRead(store);
+const meet = { queue: [], batch: [], index: 0, open: null, lastAt: -Infinity, muted: 0 };
+const MEET_GAP = 6;
+const MEET_FROM = 1.2;
+const MEET_BATCH = 2;
+// 대상이 지금 안 보이면(쓰러졌거나 지나감) 같은 열쇠의 것이 화면에 들 때까지 이만큼(판 시간 초) 기다리고, 넘으면 버린다(본 것으로 치지 않는다)
+const MEET_KEEP = 30;
+// 한꺼번에 여럿일 때 차례: 보스 → 규칙(사람 · 등대) → 적 · 사건 → 물건, 같은 무리는 들어온 차례
+const MEET_RANK = Object.freeze({ boss: 0, rule: 1, enemy: 2, event: 2, ferry: 2, thing: 3 });
+// v0.23 지금 할 일(core/objective.js) · 안내 줄 고르기(core/hintPace.js): 판마다 새로(startRun)
+let objMemo = createObjectivePace();
+let hintPace = createHintPace();
+// v0.23 판 기록 저장(runLog.js): 결과 화면을 닫아도 기록 화면 · 다시 연 결과에서 복사한다
+let runLogs = uiRunLogsRead(store);
 // v0.21 판 밖 성장 결과 { ok, profile, cost }를 받아 프로필을 바꾸고 저장한다(성공한 것만). 모양이 다른 반환(새 프로필만)도 받는다
 function commitGrowth(result) {
   const res = result && typeof result === 'object' && 'ok' in result ? result : { ok: Boolean(result), profile: result || null, cost: null };
@@ -127,6 +150,11 @@ const ui = createUI(root, {
     route(drainEvents(state));
   },
   onToggle: (key, value) => {
+    // v0.23 처음 보는 것 설명은 프로필 설정이 아니라 카드 저장(meetCards.js)에 둔다(프로필 정규화가 모르는 칸을 지운다)
+    if (key === 'meet') {
+      meetSetOn(Boolean(value));
+      return;
+    }
     profile.settings[key] = value;
     if (key === 'music') audio.setMusic(value);
     if (key === 'sfx') audio.setSfx(value);
@@ -138,11 +166,37 @@ const ui = createUI(root, {
     if (entry) {
       entry.answers = { ...answers };
       saveProfile(store, profile);
+      // v0.23 저장된 그 판 기록에도 답을 단다(나중에 기록 화면에서 복사해도 답이 실린다)
+      runLogs = uiRunLogAnswer(runLogs, entry.at, answers);
+      uiRunLogsWrite(store, runLogs);
     }
   },
   // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
-  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers, history: profile.history.slice(-12), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent }, null, 1),
+  // v0.23: 판이 끝날 때 저장해 둔 그 판 기록(없으면 지금 만든다)을 펼친다. history는 최근 12판 짧은 꼴(runLog.js). 머리 두 칸은 옛 꼴 그대로
+  getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, ...currentRunLog() }, null, 1),
+  // v0.23 기록 화면 · 다시 연 결과의 복사: 그 판(at) 저장 기록, 없으면(옛 판) 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴
+  getRunLog: at => {
+    const saved = uiRunLogFind(runLogs, at);
+    if (saved) return uiRunLogText(saved);
+    const entry = profile.history.find(item => item && item.at === at);
+    return entry ? uiRunLogText(uiRunLogFromHistory(profile, entry, deviceInfo())) : null;
+  },
+  // v0.23 처음 보는 것: "알겠어"(다음 카드 또는 판으로) · 도감이 읽는 본 카드 · 켜짐
+  onMeetDone: key => meetDone(key),
+  meetSeen: () => ({ ...meetData.seen }),
+  meetOn: () => meetData.on,
 });
+
+// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장하고(endRun), 질문 답은 나중에 단다(onAnswer)
+const deviceInfo = () => ({ screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent });
+// 마지막 판(결과 화면의 판) 기록: 저장해 둔 것, 없으면 지금 만든다
+function currentRunLog() {
+  const entry = profile.history[profile.history.length - 1];
+  return (entry && uiRunLogFind(runLogs, entry.at)) || buildRunLog();
+}
+function buildRunLog() {
+  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, ...deviceInfo() };
+}
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
 // v0.22 렌더 옵션 reduceMotion(Art: 절정 카메라 기울이기 폭을 줄인다): 화면 흔들림을 껐거나 기기의 동작 줄이기가 켜져 있으면 true.
@@ -158,10 +212,11 @@ const quality = { max: Math.min(1.5, devicePixelRatio || 1), dpr: Math.min(1.5, 
 function resize() {
   const rect = root.getBoundingClientRect();
   renderer.resize(Math.max(1, rect.width), Math.max(1, rect.height), quality.dpr);
+  meetReplace(); // v0.23 열린 처음 보는 것 카드의 고리 자리
 }
 
 function tuneQuality(dt, workMs) {
-  if (quality.locked || scene !== 'night' || paused) return;
+  if (quality.locked || scene !== 'night' || paused || meet.open) return;
   quality.frames += 1;
   quality.time += dt;
   quality.work += workMs;
@@ -205,6 +260,7 @@ function villageVillagers() {
 }
 
 function showTitle() {
+  meetReset();
   scene = 'title';
   paused = false;
   state = null;
@@ -255,6 +311,10 @@ function startRun(overrides = {}) {
   accumulator = 0;
   answers = {};
   frameTimes.length = 0;
+  // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
+  meetReset();
+  objMemo = createObjectivePace();
+  hintPace = createHintPace();
   ui.clearScreen();
   ui.hideCards();
   ui.showHud(true);
@@ -271,12 +331,13 @@ function pause(value) {
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
-    ui.showPause(profile.settings);
+    // v0.23 설정에 "처음 보는 것 설명"(카드 저장의 켜짐)
+    ui.showPause({ ...profile.settings, meet: meetData.on });
     audio.setFocus(true);
   } else {
     ui.clearScreen();
     audio.resume();
-    audio.setFocus(state.phase === 'cards' || state.phase === 'chest');
+    audio.setFocus(state.phase === 'cards' || state.phase === 'chest' || Boolean(meet.open));
   }
 }
 
@@ -288,6 +349,128 @@ function pickCard(id) {
   if (state.phase === 'cards') ui.showCards(state.cards.offer);
 }
 
+// ── v0.23 처음 보는 것 카드(멈춤) ──
+// 코어 사건 meet { key, x, y, ref, id, r } → 줄(queue). 'playing'이고 다른 창(레벨업 카드 · 상자 · 멈춤)이 없을 때 판을 멈추고 연다.
+// 카드는 멈춘 화면의 진짜 대상을 가리킨다(meetTarget로 지금 자리를 다시 찾고, 카메라로 화면 자리를 잰다). 대상이 사라졌으면 건너뛴다(본 것으로 치지 않는다)
+const meetIsBoss = ev => MEET_BOSS_KEYS.includes(ev.key);
+const meetRank = ev => (meetIsBoss(ev) ? 0 : MEET_RANK[(UI_MEET_CARDS[ev.key] || {}).group] ?? 2);
+function meetOffer(event) {
+  if (meet.muted || autoBot || !meetData.on || !event || !event.key) return;
+  const card = UI_MEET_CARDS[event.key];
+  if (!card || card.popup === false || meetData.seen[event.key]) return;
+  if (meet.queue.some(item => item.key === event.key) || meet.batch.some(item => item.ev.key === event.key)) return;
+  meet.queue.push(event);
+}
+
+// 대상의 화면 자리 { x, y, r, edge }(앱 안 CSS px). 화면 밖이면 가장자리에 붙이고 edge = 그쪽 각도. 못 찾으면 null
+function meetSpot(ev) {
+  if (!state || !ev) return null;
+  if (ev.ref === 'dom') {
+    const anchor = ui.meetAnchor(ev.key);
+    if (anchor) return { ...anchor, edge: null, dom: true };
+  }
+  const target = meetTarget(state, ev);
+  if (!target) return null;
+  const rect = root.getBoundingClientRect();
+  const width = rect.width || innerWidth;
+  const height = rect.height || innerHeight;
+  // 렌더러 카메라(마지막으로 그린 화면, 멈춘 동안은 움직이지 않는다) → 화면 자리(camera.worldToScreen과 같은 셈)
+  const cam = renderer.camera;
+  if (!cam || !(cam.zoom > 0)) return { x: width / 2, y: height / 2, r: 40, edge: null };
+  const sx = (target.x - cam.x + (cam.offsetX || 0)) * cam.zoom + (cam.viewW * cam.zoom) / 2;
+  const sy = (target.y - cam.y + (cam.offsetY || 0)) * cam.zoom + (cam.viewH * cam.zoom) / 2;
+  // 화면 밖 · 위쪽 HUD 밑이면 화면 층(ui.placeMeet)이 가장자리 고리 + 화살표로 바꾼다
+  return { x: sx, y: sy, r: Math.max(30, (target.r || 14) * cam.zoom + 16), edge: null, dom: false };
+}
+
+function meetReady() {
+  return scene === 'night' && Boolean(state) && !paused && !meet.open && meet.queue.length > 0 && state.phase === 'playing'
+    && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
+}
+
+// 띄울 수 있으면 띄운다(true). 보스 카드는 간격을 기다리지 않는다
+function meetTryOpen() {
+  if (!meetReady()) return false;
+  meet.queue = meet.queue.filter(ev => state.t - (ev.t ?? state.t) <= MEET_KEEP);
+  if (!meet.queue.length) return false;
+  if (!meet.queue.some(meetIsBoss) && state.t - meet.lastAt < MEET_GAP) return false;
+  const order = meet.queue.map((ev, i) => ({ ev, i })).sort((a, b) => meetRank(a.ev) - meetRank(b.ev) || a.i - b.i).map(item => item.ev);
+  // 판이 멈춰 있는 동안 대상은 움직이지 않으므로 한 번에 자리를 잰다. 지금 대상이 안 보이는 것은 줄에 남겨 기다린다("1/2" 수가 맞게)
+  const batch = [];
+  const rest = [];
+  for (const ev of order) {
+    const spot = batch.length < MEET_BATCH ? meetSpot(ev) : null;
+    if (spot) batch.push({ ev, spot });
+    else rest.push(ev);
+  }
+  if (!batch.length) return false;
+  meet.queue = rest;
+  meet.batch = batch;
+  meet.index = 0;
+  meetShow();
+  return true;
+}
+
+function meetShow() {
+  const item = meet.batch[meet.index];
+  meet.open = item.ev;
+  accumulator = 0;
+  input.reset();
+  ui.showMeet({ key: item.ev.key, char: characterOf(state), index: meet.index + 1, total: meet.batch.length, ...item.spot });
+  audio.setFocus(true);
+}
+
+// "알겠어": 본 것으로 적고(프로필당 한 번) 다음 카드, 다 봤으면 판으로. 입력을 비운다(조이스틱이 눌린 채로 남지 않게)
+function meetDone(key) {
+  if (!meet.open || meet.open.key !== key) return;
+  meetData.seen[key] = true;
+  uiMeetWrite(store, meetData);
+  input.reset();
+  meet.index += 1;
+  if (meet.index < meet.batch.length) meetShow();
+  else meetClose();
+}
+
+function meetClose() {
+  const was = Boolean(meet.open);
+  meet.open = null;
+  meet.batch = [];
+  meet.index = 0;
+  ui.hideMeet();
+  accumulator = 0;
+  if (state && was) {
+    meet.lastAt = state.t;
+    if (!paused) audio.setFocus(state.phase === 'cards' || state.phase === 'chest');
+  }
+}
+
+// 판이 바뀌거나 끝날 때: 줄 · 열린 카드를 비운다(본 것은 그대로)
+function meetReset() {
+  meet.queue = [];
+  meet.lastAt = -Infinity;
+  meetClose();
+}
+
+function meetSetOn(on) {
+  meetData.on = on;
+  uiMeetWrite(store, meetData);
+  if (!on) {
+    meet.queue = [];
+    if (meet.open) meetClose();
+  }
+}
+
+// 화면 크기가 바뀌면 고리 · 카드 자리를 다시 잰다
+function meetReplace() {
+  if (!meet.open) return;
+  const item = meet.batch[meet.index];
+  const spot = item ? meetSpot(item.ev) : null;
+  if (item && spot) {
+    item.spot = spot;
+    ui.placeMeet(spot);
+  }
+}
+
 // 화면에 주는 HUD. v0.22 코어 nightHud의 막 막대 칸 hud.night { act, acts, actProgress, bossAlive }가 옛 hud.night { id, name }을
 // 통째로 덮어써(sim.hudSnapshot이 nightHud를 뒤에 펼친다) 밤 이름표 · 밤 보스 그림이 밤을 잃었다. 설계 §12.3대로 같은 칸에 다시 얹는다
 // (코어가 id · name을 함께 주게 되면 그대로 지나간다)
@@ -295,6 +478,13 @@ function hudFor(st) {
   const hud = hudSnapshot(st);
   const bar = hud.night && typeof hud.night === 'object' ? hud.night : null;
   hud.night = { id: st.night.id, name: st.night.name, ...bar };
+  // v0.23 안내 줄: 코어 팁(state.tip, 마지막 것이 이긴다)을 고르기(hintPace)로 거른 것만 보인다(한 번 뜬 팁은 2.2초 남고 그사이 팁은 기다린다).
+  // 첫 판 안내 단계 글(tutorial.hint)은 이 줄이 아니라 "지금 할 일" 줄로 옮겼다(objectiveFor 1순위)
+  const tip = hintPaceAt(hintPace, st.t);
+  hud.hint = tip ? tip.text : null;
+  hud.hintSpeaker = tip ? tip.speaker || null : null;
+  hud.hintTone = tip ? tip.tone || null : null;
+  hud.objective = objectivePace(objMemo, objectiveFor(st), st.t);
   return hud;
 }
 
@@ -322,6 +512,14 @@ function debugCloseWindow() {
 // 막 선물). 막이 바뀌거나 카드 · 상자 창이 열리면 멈춘다(창은 부른 쪽이 닫는다). 판이 'playing'일 때만, 3막(장수풍뎅이) · 막이 없는 밤(나루)은 null
 function debugWinAct() {
   if (!state || scene !== 'night' || !state.night.acts || state.phase !== 'playing') return null;
+  meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
+  try {
+    return debugWinActRun();
+  } finally {
+    meet.muted -= 1;
+  }
+}
+function debugWinActRun() {
   const n = state.act || 1;
   const kind = DEBUG_ACT_BOSS[n];
   if (!kind) return null;
@@ -351,6 +549,14 @@ function debugWinAct() {
 // 지난 것으로). 남은 창도 닫아 보스가 있는 판(phase 'playing')으로 돌려준다. 막이 없는 밤(나루) · 판이 끝났으면 null
 function debugToBoss() {
   if (!state || scene !== 'night' || !state.night.acts) return null;
+  meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
+  try {
+    return debugToBossRun();
+  } finally {
+    meet.muted -= 1;
+  }
+}
+function debugToBossRun() {
   const last = state.night.acts.length;
   const live = () => scene === 'night' && ['playing', 'cards', 'chest'].includes(state.phase);
   for (let guard = 0; guard < 200 && live() && (state.act || 1) < last; guard++) {
@@ -374,11 +580,18 @@ function debugToBoss() {
 }
 
 function endRun() {
+  meetReset();
   const summary = runSummary(state);
   lastSummary = summary;
   const result = applyRun(profile, summary);
   profile = result.profile;
   saveProfile(store, profile);
+  // v0.23 판 기록 저장(결과 화면을 닫아도 기록 화면에서 다시 복사): 그 판 history 항목의 at으로 짝짓는다. 저장이 막혀도 게임은 이어진다
+  const ended = profile.history[profile.history.length - 1];
+  if (ended && ended.at !== undefined) {
+    runLogs = uiRunLogsAdd(runLogs, ended.at, buildRunLog());
+    uiRunLogsWrite(store, runLogs);
+  }
   scene = 'result';
   input.setEnabled(false);
   ui.hideCards();
@@ -425,6 +638,7 @@ function route(events) {
     if (event.type === 'cardsOffered') ui.showCards(state.cards.offer, { rerolls: state.cards.rerolls });
     haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
+    if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
   }
 }
 
@@ -442,7 +656,9 @@ function frame(now) {
     fps.elapsed = 0;
   }
   const simStart = performance.now();
-  if (scene === 'night' && state && !paused) {
+  // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)
+  const frozen = paused || Boolean(meet.open);
+  if (scene === 'night' && state && !frozen) {
     frameTimes.push(dt * 1000);
     if (frameTimes.length > 3600) frameTimes.shift();
     accumulator += dt;
@@ -456,11 +672,16 @@ function frame(now) {
       snapshotPositions(state); // v0.19 렌더 보간용 이전 위치
       stepNight(state, STEP, move);
       route(drainEvents(state));
+      hintPaceWatch(hintPace, state.tip, state.t); // v0.23 새 팁은 걸음마다 줄에 세운다(한 프레임에 여러 팁이 와도 놓치지 않게)
       accumulator -= STEP;
       steps++;
       if (state.phase === 'ended') break;
+      // v0.23 처음 보는 것: 띄울 카드가 생기면 바로 이 걸음에서 멈춘다(멈춘 화면이 만난 순간을 보여 준다)
+      if (meet.queue.length && meetTryOpen()) break;
     }
     if (steps === 6) accumulator = 0;
+    // 간격이 지났거나 창(레벨업 카드 · 상자)이 닫힌 뒤에 기다리던 카드
+    if (!meet.open && meet.queue.length) meetTryOpen();
     const hud = hudFor(state);
     ui.updateHud(hud);
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
@@ -473,11 +694,11 @@ function frame(now) {
   if (!shake) renderer.camera.trauma = 0;
   const renderStart = performance.now();
   // v0.19 렌더 보간: 계산 걸음 사이(남은 누적/STEP)만큼 이전 위치 쪽으로 옮겨 그린다(90·120Hz 화면에서 덜컥거림 제거)
-  const interpOn = scene === 'night' && state && !paused;
+  const interpOn = scene === 'night' && state && !paused && !meet.open;
   if (interpOn) applyInterpolation(state, accumulator / STEP);
   // v0.21 마을 화면은 불투명하게 화면을 덮고 자기 그림(마을 그림 칸)을 그리므로, 그동안 큰 캔버스는 쉰다(저사양 폰 배터리·열)
   if (scene !== 'village') {
-    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused ? 0 : dt, {
+    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt, {
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       nightWindows: profile.ferryWindows || 0,
@@ -533,21 +754,28 @@ globalThis.__afterlight = {
   // 테스트용: 봇이 입력을 대신한다(상태 주입 없이 같은 입력 경로).
   autoplay: (name = 'balanced', options = {}) => { autoBot = name ? createBot(STRATEGIES[name]) : null; autoCards = options.cards !== false; },
   // 테스트용: 시간을 빠르게 진행(입력 경로 동일, 렌더 생략)
+  // v0.23: 빨리 감기 동안은 처음 보는 것 카드 없이 흐른다(사건은 그대로 지나가고 본 것으로 치지 않는다)
   fastForward: seconds => {
     if (!state) return null;
     const steps = Math.round(seconds / STEP);
-    for (let i = 0; i < steps && state.phase !== 'ended'; i++) {
-      const move = autoBot ? autoBot.input(state) : input.vector();
-      if (state.phase === 'cards') {
-        if (autoBot && autoCards) pickCard(autoBot.pickCard(state));
-        else break;
+    meet.muted += 1;
+    try {
+      for (let i = 0; i < steps && state.phase !== 'ended'; i++) {
+        const move = autoBot ? autoBot.input(state) : input.vector();
+        if (state.phase === 'cards') {
+          if (autoBot && autoCards) pickCard(autoBot.pickCard(state));
+          else break;
+        }
+        if (state.phase === 'chest') {
+          if (autoBot && autoCards) claimChest(state);
+          else break;
+        }
+        stepNight(state, STEP, move);
+        route(drainEvents(state));
+        hintPaceWatch(hintPace, state.tip, state.t);
       }
-      if (state.phase === 'chest') {
-        if (autoBot && autoCards) claimChest(state);
-        else break;
-      }
-      stepNight(state, STEP, move);
-      route(drainEvents(state));
+    } finally {
+      meet.muted -= 1;
     }
     ui.updateHud(hudFor(state));
     if (state.phase === 'ended' && scene === 'night') endRun();
@@ -568,8 +796,32 @@ globalThis.__afterlight = {
     winAct: () => debugWinAct(),
     // v0.22: 1 · 2막을 넘기고 3막에서 장수풍뎅이를 부른다(사이의 창은 첫 카드 · 상자 받기) → { act, t, boss } | null
     toBoss: () => debugToBoss(),
+    // v0.23 처음 보는 것 카드 시험: 코어가 낸 것과 같은 모양의 meet 사건을 같은 길(route)로 넣는다(그 열쇠의 적이 있으면 그 적을 가리킨다).
+    // 줄에 섰으면 true(프로필에 본 적이 있거나 설정이 꺼졌으면 false). 다음 프레임에 'playing'이면 열린다
+    meet: key => {
+      if (!state || !UI_MEET_CARDS[key]) return false;
+      const enemy = state.enemies.find(item => !item.dead && meetEnemyKey(item) === key);
+      const P = state.player;
+      const ev = enemy ? { key, x: enemy.x, y: enemy.y, ref: 'enemy', id: enemy.id, r: enemy.radius || 12 } : { key, x: P.x, y: P.y, ref: key === 'goal' || key === 'trial' ? 'dom' : 'player', id: null, r: 30 };
+      const before = meet.queue.length;
+      route([{ type: 'meet', t: state.t, ...ev }]);
+      return meet.queue.length > before;
+    },
   },
-  resetProfile: () => { profile = loadProfile({ getItem: () => null }); saveProfile(store, profile); showTitle(); },
+  // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
+  meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
+  setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  runLogs: () => runLogs.map(item => ({ at: item.at, bytes: JSON.stringify(item.log).length })),
+  resetProfile: () => {
+    profile = loadProfile({ getItem: () => null });
+    saveProfile(store, profile);
+    // v0.23 프로필과 따로 둔 저장(처음 보는 것 · 판 기록)도 처음으로
+    meetData = uiMeetBlank();
+    uiMeetWrite(store, meetData);
+    runLogs = [];
+    uiRunLogsWrite(store, runLogs);
+    showTitle();
+  },
   // 캡처·측정용: 렌더 배율을 고정한다(인자 없으면 자동 조절로 되돌림).
   lockQuality: dpr => { quality.locked = Boolean(dpr); quality.dpr = dpr ? Math.min(2, dpr) : quality.max; resize(); return quality.dpr; },
   quality: () => ({ ...quality }),

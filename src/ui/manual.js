@@ -1,21 +1,45 @@
-// v0.22 설명서 5쪽(설계 2판 §8.3): 시작 화면과 일시 정지의 "설명서" 단추. 쪽마다 기존 아이콘 + 2~4줄(새 그림은 그리지 않는다).
-// ① 구하고 맡기기 ② 빛 머금기와 금빛 귀환 ③ 보스와 껍데기 · 붙잡힌 사람 ④ 카드: 무기 · 장비 · 진화 ⑤ 마을: 엽전 · 훈련장 · 대장간.
-// 글은 작가 GROWTH_COPY.v22.manual(없으면 v22copy.js 자리 표시 글). 순수 마크업, 넘기기는 ui.js가 붙인다.
+// 설명서 5쪽(v0.22 설계 2판 §8.3 → v0.23 「친절한 밤」 다시 씀, UI 팀 지시서 §4): 시작 화면과 일시 정지의 "설명서" 단추.
+// v0.23: 어둠 껍데기 · 작은 포획자는 없어졌다(코어 v0.23). 차례는 ① 할 일(구해서 등대로) ② 등대 · 빛 머금기 · 금빛 귀환 ③ 막과 보스
+// ④ 무기 · 카드 · 아이콘 누르기 ⑤ 성장(마을 · 대장간). 쪽마다 기존 아이콘 셋 + 3~4줄. 글은 코드로 사실을 확인했다(쪽마다 근거 주석).
+// 작가 v23 설명서(GROWTH_COPY.v23.manual, 다섯 쪽)가 생기면 그것을 먼저 읽는다. 옛 v22.manual(껍데기 쪽)은 더 읽지 않는다.
+// 도감(처음 보는 것 · 몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
 import { icon } from './icons.js';
 import { uiEsc, uiIconOr } from './bag.js';
-import { uiV22Manual, uiStarHtml, uiV22Text } from './v22copy.js';
+import { uiStarHtml, uiV22Text } from './v22copy.js';
+import { GROWTH_COPY } from '../core/growthCopy.js';
 
-// 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 하트 / 등불 → 빛탄 → 금빛 별 / 보스 → 자물쇠(껍데기) → 사람 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
+export const UI_MANUAL_PAGES = Object.freeze([
+  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 충전(LIGHTHOUSE.recharge) · 새벽 = 누리 + 구조 목표(mission.js)
+  Object.freeze({ title: '구해서 등대로', lines: Object.freeze(['길 잃은 사람 곁을 지나가면 줄을 서서 따라와.', '줄을 등대 빛 원 안으로 데려가면 맡겨져.', '맡기면 등대가 터져 둘레 적을 쓸어. 다시 차는 데 몇 초 걸려.', '구조 목표를 채우고 누리를 데려가면 새벽이야.']) }),
+  // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3, 충전된 맡기기) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창 · goldScale)
+  Object.freeze({ title: '빛 머금기와 금빛 귀환', lines: Object.freeze(['등대가 찼을 때 3명 이상 맡기면 하트가 차고 무기가 빛을 머금어.', '머금은 동안 무기가 더 세져. 꺼지기 전에 또 맡기면 오래가.', '사람 6명 이상, 둘레 적 12마리 이상일 때 맡기면 금빛 귀환.', '금빛이면 금빛 카드를 고르고, 더 오래 머금어.']) }),
+  // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 우리 열기(v0.23) · 누리(boss.defeatBoss) · 성남(ENRAGE)
+  Object.freeze({ title: '막과 보스', lines: Object.freeze(['밤은 세 막이야. 막마다 끝에 보스가 나와.', '보스를 쓰러뜨려야 다음 막으로 가. 등에 갇힌 사람도 풀려나.', '마지막 장수풍뎅이를 쓰러뜨리면 누리가 풀려나.', '보스를 오래 두면 성나서 빨라져.']) }),
+  // 카드(레벨업) · 진화(상자, 최대 단계 + 짝 장비) · 아이콘 설명(v0.22 §8.2) · 처음 보는 것 카드와 도감(v0.23)
+  Object.freeze({ title: '무기와 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라. 무기는 공격, 장비는 힘을 보태.', '다 키운 무기에 짝 장비가 있으면 상자에서 진화해.', '아이콘을 누르면 설명이 나와.', '처음 보는 것은 판을 멈추고 알려 줘. 도감에서 다시 봐.']) }),
+  // 엽전(쓰러져도) · 훈련장 · 대장간 봉인 풀기 · 벼리기(META.forge)
+  Object.freeze({ title: '마을과 대장간', lines: Object.freeze(['판이 끝나면 엽전을 받아. 쓰러져도 받아.', '훈련장에서 배운 건 다음 판에도 남아.', '대장간에서 봉인을 풀면 그 무기가 카드에 나와.', '벼린 무기는 빛을 더 잘 머금어.']) }),
+]);
+
+// 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 해(새벽) / 등대 → 빛 → 금빛 별 / 왕밤송이 → 왕거미 → 장수풍뎅이 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
 export const UI_MANUAL_ICONS = Object.freeze([
-  Object.freeze(['people', 'tower', 'heart']),
-  Object.freeze(['lamp', 'split', 'star']),
-  Object.freeze(['burr', 'lock', 'people']),
+  Object.freeze(['people', 'tower', 'sun']),
+  Object.freeze(['tower', 'mote', 'star']),
+  Object.freeze(['burr', 'queenSpider', 'beetle']),
   Object.freeze(['split', 'boots', 'evo-split']),
   Object.freeze(['coin', 'bld-training', 'bld-forge']),
 ]);
 
+// 쪽들: 작가 v23 설명서가 다섯 쪽 다 있으면 그것, 아니면 위 글. 줄은 4줄까지
 export function uiManualPages() {
-  return uiV22Manual();
+  const own = GROWTH_COPY.v23 && Array.isArray(GROWTH_COPY.v23.manual) ? GROWTH_COPY.v23.manual : null;
+  const pages = own && own.length >= UI_MANUAL_PAGES.length ? own : UI_MANUAL_PAGES;
+  return pages.map((page, i) => {
+    const fallback = UI_MANUAL_PAGES[i] || { title: '', lines: [] };
+    const title = page && typeof page.title === 'string' && page.title.trim() ? page.title : fallback.title;
+    const lines = (page && Array.isArray(page.lines) ? page.lines : fallback.lines).filter(line => typeof line === 'string' && line.trim()).slice(0, 4);
+    return { title, lines };
+  });
 }
 
 // 한 쪽(쪽 번호 0부터). 아래에 이전 · 쪽 점 · 다음.

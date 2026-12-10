@@ -6,6 +6,8 @@ import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON } from '.
 import { FOUND_MONSTERS, MONSTER_NAMES, formatTime, josa } from '../save.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
+// v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
+import { UI_MEET_CARDS, UI_MEET_RULE_ORDER, uiMeetCard, uiMeetLit, uiMeetArt } from './meetCards.js';
 
 export const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
@@ -565,9 +567,36 @@ export function uiFoundCounts(profile) {
 }
 export const uiFoundLine = counts => `진화 ${counts.evolutions.lit}/${counts.evolutions.total} · 몬스터 ${counts.monsters.lit}/${counts.monsters.total} · 아이템 ${counts.items.lit}/${counts.items.total}`;
 
-export function uiCodexView(profile) {
+// v0.23 도감(PM 추가 지시 1): 처음 보는 것 카드 글을 이 도감에 잇는다. 카드와 도감은 meetCards.js 한 표(UI_MEET_CARDS)를 읽는다.
+// - "규칙과 물건" 칸을 하나 더한다(사람 · 등대 · 규칙 · 물건 · 판 중 사건, 나루 것은 본 것만).
+// - 몬스터 칸은 한 줄씩: 만난 것은 이름 · 무엇 · 어떻게(카드와 같은 글), 못 만난 것은 "???" · "아직 못 만났어".
+//   만났다 = 프로필 기록(found.monsters, 지난 판에 쓰러뜨림) 또는 본 카드(opts.seen). 규칙은 본 카드 또는 프로필 흔적(meetCards.uiMeetLit).
+// opts: seen(본 카드 { 열쇠: true }) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
+export const UI_MEET_UNSEEN = '아직 못 만났어';
+function uiCodexMeetRow(key, lit, char, cat, fallbackName = '', fallbackIcon = 'moth') {
+  const card = uiMeetCard(key, char);
+  const name = card ? card.name : fallbackName;
+  if (!lit) return `<li class="cx-item cx-row cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${icon('question')}</i><span class="cx-text"><b>???</b><span class="cx-what">${UI_MEET_UNSEEN}</span></span></li>`;
+  const art = card ? uiMeetArt(card) : icon(fallbackIcon);
+  const lines = card ? `<span class="cx-what">${uiEsc(card.what)}</span><span class="cx-how">${uiEsc(card.how)}</span>` : '';
+  return `<li class="cx-item cx-row lit cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${art}</i><span class="cx-text"><b>${uiEsc(name)}</b>${lines}</span></li>`;
+}
+export function uiCodexMeetCounts(profile, seen = {}) {
   const found = (profile && profile.found) || {};
+  const rules = UI_MEET_RULE_ORDER.filter(key => UI_MEET_CARDS[key] && (UI_MEET_CARDS[key].group !== 'ferry' || uiMeetLit(key, profile, seen)));
+  const monsterLit = kind => Boolean((found.monsters && found.monsters[kind]) || (seen && seen[kind]));
+  return {
+    rules: { keys: rules, lit: rules.filter(key => uiMeetLit(key, profile, seen)).length, total: rules.length },
+    monsters: { lit: FOUND_MONSTERS.filter(monsterLit).length, total: FOUND_MONSTERS.length, isLit: monsterLit },
+  };
+}
+
+export function uiCodexView(profile, opts = {}) {
+  const found = (profile && profile.found) || {};
+  const seen = opts.seen && typeof opts.seen === 'object' ? opts.seen : {};
+  const char = opts.char || 'pio';
   const counts = uiFoundCounts(profile);
+  const meet = uiCodexMeetCounts(profile, seen);
   const cell = (lit, glyph, name, sub, cat) => `<li class="cx-item${lit ? ' lit' : ''} cat-${cat}"><i class="cx-glyph" aria-hidden="true">${lit ? icon(glyph) : icon('question')}</i><span class="cx-text"><b>${lit ? uiEsc(name) : '???'}</b>${sub ? `<small>${uiEsc(sub)}</small>` : ''}</span></li>`;
   const evolutions = ['pio', 'daol', 'dodam'].map(char => {
     const rows = EVOLUTIONS.filter(item => item.char === char).map(item => {
@@ -577,7 +606,8 @@ export function uiCodexView(profile) {
     }).join('');
     return `<li class="cx-sub"><span class="cx-char">${UI_CHAR_NAME[char]}</span><ul class="cx-grid">${rows}</ul></li>`;
   }).join('');
-  const monsters = FOUND_MONSTERS.map(kind => cell(Boolean(found.monsters && found.monsters[kind]), uiIconName(kind) || 'moth', MONSTER_NAMES[kind] || kind, '', 'monster')).join('');
+  const rules = meet.rules.keys.map(key => uiCodexMeetRow(key, uiMeetLit(key, profile, seen), char, UI_MEET_CARDS[key].group)).join('');
+  const monsters = FOUND_MONSTERS.map(kind => uiCodexMeetRow(kind, meet.monsters.isLit(kind), char, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth')).join('');
   const items = UI_CAT_ORDER.filter(cat => UI_FOUND_ITEMS.some(item => item.cat === cat)).map(cat => {
     const rows = UI_FOUND_ITEMS.filter(item => item.cat === cat).map(item => cell(Boolean(found.items && found.items[item.id]), uiItemIconName(item, cat), item.name, '', cat)).join('');
     return `<li class="cx-sub"><span class="cx-char cat-${cat}">${ITEM_CATS[cat].label}</span><ul class="cx-grid">${rows}</ul></li>`;
@@ -591,7 +621,11 @@ export function uiCodexView(profile) {
       : `${c.runs}판 · 새벽은 아직`;
     return `<li><b>${UI_CHAR_NAME[id]}</b><span>${uiEsc(text)}</span></li>`;
   }).join('');
-  return `<section class="cx-block"><h3 class="cx-head">기록</h3>
+  // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
+  const toggle = typeof opts.meetOn === 'boolean'
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 것 설명</span><i class="knob" aria-hidden="true"></i></button>`
+    : '';
+  return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">
         <span><b>${formatTime(rec.fastestDawn)}</b>가장 빠른 새벽</span>
         <span><b>${rec.goldReturns || 0}번</b>가장 많은 금빛</span>
@@ -599,7 +633,8 @@ export function uiCodexView(profile) {
       </div>
       <ul class="cx-chars">${charRows}</ul>
     </section>
+    <section class="cx-block" data-codex="rules"><h3 class="cx-head">규칙과 물건 <small>${meet.rules.lit}/${meet.rules.total}</small></h3>${toggle}<ul class="cx-list">${rules}</ul></section>
+    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${meet.monsters.lit}/${meet.monsters.total}</small></h3><ul class="cx-list">${monsters}</ul></section>
     <section class="cx-block" data-codex="evolutions"><h3 class="cx-head">진화 <small>${counts.evolutions.lit}/${counts.evolutions.total}</small></h3><ul class="cx-groups">${evolutions}</ul></section>
-    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${counts.monsters.lit}/${counts.monsters.total}</small></h3><ul class="cx-grid">${monsters}</ul></section>
     <section class="cx-block" data-codex="items"><h3 class="cx-head">아이템 <small>${counts.items.lit}/${counts.items.total}</small></h3><ul class="cx-groups">${items}</ul></section>`;
 }
