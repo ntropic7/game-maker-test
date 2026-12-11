@@ -1099,7 +1099,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       const view = camera.viewW / 2 - 90;
       const below = g.y + g.r + 24;
       const ly = below <= camera.y + camera.viewH / 2 - 150 ? below : g.y - g.r - 22;
-      pfLabel(ctx, '빙 둘러!', clamp(g.x, camera.x - view, camera.x + view), ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
+      pfLabel(ctx, '원 그리기', clamp(g.x, camera.x - view, camera.x + view), ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
     }
     if (badgeK <= 0.01 || badgeN <= 0) return;
     ctx.save();

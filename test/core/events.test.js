@@ -37,7 +37,7 @@ test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, 피오에게�
   const a = first(announced, 'eventAnnounce');
   assert.deepEqual({ id: a.id, host: a.host }, { id: 'market', host: 'rang' });
   const tip = announced.find(e => e.type === 'tip');
-  assert.equal(tip.text, '장날이다! 6명 모아 등대로 가자!'); // 검토 회의 P0-3: 행동 지시
+  assert.equal(tip.text, '장날이야! 6명 모아서 등대로 와 줘!'); // 검토 회의 P0-3: 행동 지시
   assert.equal(tip.speaker, 'rang');
   assert.equal(hudSnapshot(state).hintSpeaker, 'rang');
   // 피오(500,1000)에게서 가장 먼 구역의 먼 지점은 북쪽(500,120)
@@ -179,7 +179,7 @@ test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 구역 �
   const announced = jumpTo(state, EVENTS.announceAt);
   assert.equal(state.event.stage, 'announce');
   const tip = announced.find(e => e.type === 'tip' && e.speaker === 'bori');
-  assert.equal(tip.text, '손주 넷이 안 보여! 한꺼번에 데려와 다오');
+  assert.equal(tip.text, '손주 넷이 안 보여. 한꺼번에 데려와 주렴.');
   assert.equal(state.event.markers.length, 4);
   assert.ok(state.event.markers.every(m => m.kind === 'kid'));
   jumpTo(state, EVENTS.startAt);

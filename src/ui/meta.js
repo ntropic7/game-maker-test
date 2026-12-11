@@ -80,7 +80,7 @@ export function uiGiftLine(id, char) {
   const item = id ? ITEM_BY_ID[id] : null;
   if (!item) return '시작 선물 없이 출동';
   const desc = uiTextOf(itemDesc(item, char));
-  return desc ? `${item.name}: ${desc}` : `${item.name}을 들고 출동`;
+  return desc ? `${item.name}: ${desc}` : `${item.name} 들고 출동`;
 }
 
 // ── 도전 과제 ──
@@ -151,9 +151,9 @@ export function uiAchieveNew(achievements) {
 // ── 캐릭터 정보 시트: 플레이 요령 + 무기 다섯(설명 · 단계 수치 · v0.21 봉인 상태) + 무기마다 진화(이름 · 설명 · 짝 장비) ──
 // 요령: 다올·도담은 설명 카드 문장을 그대로, 피오는 새 문장(안내 목소리 반말)
 const UI_CHAR_TIPS = {
-  pio: ['빛탄은 가까운 적을 알아서 쏴. 너는 주민을 모아 등대로 달려.', '적을 줄줄이 끌고 와 맡기면 등대가 한꺼번에 터뜨려.'],
-  daol: [UI_INTRO_COPY.weaver ? UI_INTRO_COPY.weaver.line : '', '장판 위로 적을 몰아넣으면 오래 태울 수 있어.'],
-  dodam: [UI_INTRO_COPY.builder ? UI_INTRO_COPY.builder.line : '', '적이 몰려오는 길목에 멈춰 서서 포탑을 세워.'],
+  pio: ['빛탄은 가까운 적을 자동으로 쏴요. 주민을 모아 등대로 가세요.', '적을 끌고 와서 맡기면 등대가 한꺼번에 처치해요.'],
+  daol: [UI_INTRO_COPY.weaver ? UI_INTRO_COPY.weaver.line : '', '장판 위로 적을 몰아넣으면 오래 태울 수 있어요.'],
+  dodam: [UI_INTRO_COPY.builder ? UI_INTRO_COPY.builder.line : '', '적이 몰려오는 길목에 멈춰 서서 포탑을 세우세요.'],
 };
 export const uiCharTips = id => (UI_CHAR_TIPS[id] || []).filter(Boolean);
 // v0.21 무기 다섯(전설 포함): 프로필의 봉인 상태(growth.forgeWeapons — start · open · found · unknown)를 함께 보인다.

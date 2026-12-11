@@ -140,9 +140,8 @@ test('숨 고르기: 막이 바뀌면 10초 쉼표(actBreak {act, dur} · state.
   assert.ok(actBreakOn(state));
   const left = hudSnapshot(state).actBreak;
   assert.ok(left > 9.8 && left <= 10, `남은 ${left}`);
-  // 누리 한마디(작가 GROWTH_COPY.actBreak.nuri[캐릭터][막]) — 안내 줄에 누리 목소리로
-  const line = events.find(e => e.type === 'tip' && e.speaker === 'nuri');
-  assert.equal(line?.text, GROWTH_COPY.actBreak.nuri.pio[2]);
+  // v0.25: 막 사이 누리 한마디는 뺐다(판 중 말 줄이기). 쉼표 동안 누리 목소리 줄이 없다
+  assert.equal(events.find(e => e.type === 'tip' && e.speaker === 'nuri'), undefined);
   run(state, 5, s => { calmPick(s); return { x: 0, y: 0 }; });
   assert.ok(Math.abs(hudSnapshot(state).actBreak - (state.actBreak.until - state.t)) < 1e-9);
   const end = runUntil(state, 6, s => !s.actBreak, { x: 0, y: 0 });

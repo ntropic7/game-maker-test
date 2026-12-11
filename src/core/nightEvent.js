@@ -81,13 +81,13 @@ function announceEvent(state, event) {
     event.y = clamp(zone.far.y, 300, WORLD.height - 110);
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
-    announce(state, 'rang', `장날이다! ${goldThresholds(state).n}명 모아 등대로 가자!`, 3.4);
+    announce(state, 'rang', `장날이야! ${goldThresholds(state).n}명 모아서 등대로 와 줘!`, 3.4);
   } else if (event.id === 'fogBridge') {
     const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
     event.x = pontoon ? pontoon.cx : state.lighthouse.x;
     event.y = pontoon ? pontoon.y + pontoon.h / 2 : state.lighthouse.y;
     event.markers = [{ x: event.x, y: event.y, kind: 'bridge' }];
-    announce(state, 'neoul', '안개에 배다리가 풀렸구먼! 돌다리로 건너.', 3.4);
+    announce(state, 'neoul', '안개 때문에 배다리가 풀렸어. 돌다리로 건너와!', 3.4);
   } else {
     // 네 구역 끝에 한 명씩(맵 가장자리에서 조금 안쪽)
     event.spots = state.night.kidSpots
@@ -97,7 +97,7 @@ function announceEvent(state, event) {
     event.y = event.spots[0].y;
     event.markers = event.spots.map(spot => ({ x: spot.x, y: spot.y, kind: 'kid' }));
     if (state.line.some(villager => villager.named === 'bori')) say(state, 'bori', '얘들아, 어디 있니?', 2.6);
-    announce(state, 'bori', '손주 넷이 안 보여! 한꺼번에 데려와 다오', 3.4);
+    announce(state, 'bori', '손주 넷이 안 보여. 한꺼번에 데려와 주렴.', 3.4);
   }
   emit(state, 'eventAnnounce', { id: event.id, host: event.host, x: event.x, y: event.y });
 }
@@ -116,7 +116,7 @@ function startEvent(state, event) {
       villager.danceR = 46;
       state.lost.push(villager);
     }
-    showRuleTip(state, 'market', '나방도 몰고 와, 크게 터뜨리자!', 2.4, 'rang');
+    showRuleTip(state, 'market', '나방도 같이 데려와서 맡기면 크게 터져요', 2.4);
   } else if (event.id === 'fogBridge') {
     setCrossingOpen(state, EVENTS.fogBridge.crossing, false);
   } else {
@@ -126,7 +126,7 @@ function startEvent(state, event) {
       kid.kidIndex = index;
       state.lost.push(kid);
     });
-    showRuleTip(state, 'grandkids', '손주는 두 사람 몫이란다.', 2.4, 'bori');
+    showRuleTip(state, 'grandkids', '손주 1명은 주민 2명으로 쳐요', 2.4);
   }
   emit(state, 'eventStart', { id: event.id, x: event.x, y: event.y, r: event.r });
 }

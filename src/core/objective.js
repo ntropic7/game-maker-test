@@ -11,31 +11,31 @@ import { missionGoal } from './mission.js';
 
 // 첫 판 안내 단계(director STEPS) → 그 단계의 할 일. 'bank' 뒤(카드 · 자유 단계)는 보통 줄을 쓴다
 const OBJ_STEP = Object.freeze({
-  move: Object.freeze({ key: 'step:move', text: '손가락을 끌어서 움직여', tone: 'guide', icon: 'arrow' }),
-  moths: Object.freeze({ key: 'step:moths', text: '나방 곁에서 버텨. 무기가 알아서 쏴', tone: 'guide', icon: 'moth' }),
-  bori: Object.freeze({ key: 'step:bori', text: '보리 할머니 곁을 지나가', tone: 'guide', icon: 'people' }),
-  second: Object.freeze({ key: 'step:second', text: '한 명 더 줄에 세워', tone: 'guide', icon: 'people' }),
-  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대로 데려가서 맡겨', tone: 'guide', icon: 'tower' }),
+  move: Object.freeze({ key: 'step:move', text: '화면을 끌어서 이동하기', tone: 'guide', icon: 'arrow' }),
+  moths: Object.freeze({ key: 'step:moths', text: '나방 처치하기 · 무기는 자동 발사', tone: 'guide', icon: 'moth' }),
+  bori: Object.freeze({ key: 'step:bori', text: '보리 할머니에게 다가가기', tone: 'guide', icon: 'people' }),
+  second: Object.freeze({ key: 'step:second', text: '주민 1명 더 데려오기', tone: 'guide', icon: 'people' }),
+  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대에 주민 맡기기', tone: 'guide', icon: 'tower' }),
 });
 // 막 보스 → 쓰러뜨려야 하는 까닭(조사까지 붙인 글). 마지막 보스(장수풍뎅이 · 나루 해오라기)는 누리를 구한다
 const OBJ_BOSS = Object.freeze({
-  kingBurr: Object.freeze({ text: '왕밤송이를 쓰러뜨려야 2막', icon: 'burr' }),
-  queenSpider: Object.freeze({ text: '왕거미를 쓰러뜨려야 3막', icon: 'queenSpider' }),
-  beetle: Object.freeze({ text: '장수풍뎅이를 쓰러뜨려 누리를 구해', icon: 'beetle' }),
-  heron: Object.freeze({ text: '해오라기를 쓰러뜨려 누리를 구해', icon: 'heron' }),
+  kingBurr: Object.freeze({ text: '왕밤송이 처치하기', icon: 'burr' }),
+  queenSpider: Object.freeze({ text: '왕거미 처치하기', icon: 'queenSpider' }),
+  beetle: Object.freeze({ text: '장수풍뎅이 처치하기', icon: 'beetle' }),
+  heron: Object.freeze({ text: '해오라기 처치하기', icon: 'heron' }),
 });
 const OBJ_TEXT = Object.freeze({
-  owl: '부엉이를 쏘아 사람을 되찾아!',
-  owlSeal: '부엉이를 쏘아 상자를 되찾아!',
-  gnawer: '빛갉이가 등대를 갉아! 쫓아내!',
-  nuri: '누리를 등대로 데려가면 새벽!',
-  goal: '구조 목표까지 {n}명 더!',
-  enraged: '보스가 성났어! 서둘러',
-  wave: '적이 몰려와! 등대 곁에서 버텨',
-  infuseReady: '등대로! 3명 이상 맡기면 빛 머금기',
-  more: '사람을 더 모아서 등대로',
-  charging: '등대가 차는 중… 사람을 더 모아',
-  find: '길 잃은 사람을 찾아 줄에 세워',
+  owl: '부엉이를 처치해 주민 되찾기',
+  owlSeal: '부엉이를 처치해 상자 되찾기',
+  gnawer: '등대를 갉는 빛갉이 처치하기',
+  nuri: '누리를 등대로 데려가기',
+  goal: '주민 {n}명 더 구하기',
+  enraged: '분노한 보스 빨리 처치하기',
+  wave: '등대 근처에서 버티기',
+  infuseReady: '등대에 3명 이상 맡기기',
+  more: '주민을 더 모아 등대로 가기',
+  charging: '등대 충전 중 · 주민 더 모으기',
+  find: '길 잃은 주민 찾기',
 });
 // 빛 머금기 문턱(config INFUSION.minBank, 회복 문턱과 같다). 글에 숫자가 들어 있어 여기 둔다(값이 바뀌면 글도 바꾼다)
 const OBJ_INFUSE_MIN = 3;

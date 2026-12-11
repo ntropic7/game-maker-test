@@ -29,8 +29,8 @@ test('첫 판 안내 단계: 그 단계 글이 그 일을 할 때까지 남는�
     assert.ok(obj.text.length <= 20, obj.text);
     seen.push(obj.text);
   }
-  assert.deepEqual(seen.slice(0, 1), ['손가락을 끌어서 움직여']);
-  assert.equal(seen[4], '등대로 데려가서 맡겨');
+  assert.deepEqual(seen.slice(0, 1), ['화면을 끌어서 이동하기']);
+  assert.equal(seen[4], '등대에 주민 맡기기');
   // 맡긴 뒤(카드 · 자유 단계)는 보통 줄
   state.tutorial.step = 'free';
   assert.equal(objectiveFor(state).key.startsWith('step:'), false);
@@ -41,41 +41,41 @@ test('첫 판 안내 단계: 그 단계 글이 그 일을 할 때까지 남는�
 
 test('우선순위: 부엉이 → 빛갉이 → 구조 목표(누리가 기다림) → 누리 → 막 보스(성남) → 물결 → 줄 3명 + 등대 참 → 줄 1~2명 → 찾기', () => {
   const state = calm();
-  assert.equal(objectiveFor(state).text, '길 잃은 사람을 찾아 줄에 세워');
+  assert.equal(objectiveFor(state).text, '길 잃은 주민 찾기');
   giveLine(state, 2);
-  assert.equal(objectiveFor(state).text, '사람을 더 모아서 등대로');
+  assert.equal(objectiveFor(state).text, '주민을 더 모아 등대로 가기');
   state.lighthouse.charge = 0.4;
-  assert.equal(objectiveFor(state).text, '등대가 차는 중… 사람을 더 모아');
+  assert.equal(objectiveFor(state).text, '등대 충전 중 · 주민 더 모으기');
   giveLine(state, 1);
   assert.equal(keyOf(state), 'charging', '등대가 차는 중이면 3명이어도 모으기');
   state.lighthouse.charge = 1;
-  assert.equal(objectiveFor(state).text, '등대로! 3명 이상 맡기면 빛 머금기');
+  assert.equal(objectiveFor(state).text, '등대에 3명 이상 맡기기');
   state.line.push({ id: 1, seal: 'orbit', status: 'line' });
   assert.equal(keyOf(state), 'infuse', '봉인 상자는 사람이 아니다');
   state.wave.warningAt = state.t;
-  assert.equal(objectiveFor(state).text, '적이 몰려와! 등대 곁에서 버텨');
+  assert.equal(objectiveFor(state).text, '등대 근처에서 버티기');
   state.actBoss = { kind: 'kingBurr', enraged: false };
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['왕밤송이를 쓰러뜨려야 2막', 'boss']);
+  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['왕밤송이 처치하기', 'boss']);
   state.actBoss = { kind: 'queenSpider', enraged: false };
-  assert.equal(objectiveFor(state).text, '왕거미를 쓰러뜨려야 3막');
+  assert.equal(objectiveFor(state).text, '왕거미 처치하기');
   state.actBoss = { kind: 'beetle', enraged: false };
-  assert.equal(objectiveFor(state).text, '장수풍뎅이를 쓰러뜨려 누리를 구해');
+  assert.equal(objectiveFor(state).text, '장수풍뎅이 처치하기');
   state.actBoss.enraged = true;
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['보스가 성났어! 서둘러', 'danger']);
+  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['분노한 보스 빨리 처치하기', 'danger']);
   // 새벽 조건(PM 추가 지시 2): 누리가 줄에 서면 → 누리를 맡겼는데 목표가 모자라면
   state.nuri = { id: 91, status: 'line' };
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['누리를 등대로 데려가면 새벽!', 'gold']);
+  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['누리를 등대로 데려가기', 'gold']);
   state.stats.banked = MISSION.goal - 12;
   state.dawnBlocked = { since: state.t, need: 12 };
-  assert.equal(objectiveFor(state).text, '구조 목표까지 12명 더!');
+  assert.equal(objectiveFor(state).text, '주민 12명 더 구하기');
   state.stats.banked = MISSION.goal - 3;
-  assert.equal(objectiveFor(state).text, '구조 목표까지 3명 더!', '맡길 때마다 줄어든다');
+  assert.equal(objectiveFor(state).text, '주민 3명 더 구하기', '맡길 때마다 줄어든다');
   state.enemies.push({ id: 7, kind: 'gnawer', dead: false, state: 'gnaw' });
-  assert.equal(objectiveFor(state).text, '빛갉이가 등대를 갉아! 쫓아내!');
+  assert.equal(objectiveFor(state).text, '등대를 갉는 빛갉이 처치하기');
   state.enemies.push({ id: 8, kind: 'owl', dead: false, state: 'carry', carrying: { id: 3 } });
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['부엉이를 쏘아 사람을 되찾아!', 'danger']);
+  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['부엉이를 처치해 주민 되찾기', 'danger']);
   state.enemies[1].carrying = { id: 4, seal: 'orbit' };
-  assert.equal(objectiveFor(state).text, '부엉이를 쏘아 상자를 되찾아!');
+  assert.equal(objectiveFor(state).text, '부엉이를 처치해 상자 되찾기');
   state.phase = 'dawn';
   assert.equal(objectiveFor(state), null, '새벽 · 쓰러짐 · 끝에는 없다');
 });
@@ -83,7 +83,7 @@ test('우선순위: 부엉이 → 빛갉이 → 구조 목표(누리가 기다�
 test('목표 글은 모두 짧다(한 줄, 20자 안팎) · 막 보스가 없는 밤(나루)의 해오라기', () => {
   const state = calm();
   state.boss = { type: 'heron', state: 'walk' };
-  assert.equal(objectiveFor(state).text, '해오라기를 쓰러뜨려 누리를 구해');
+  assert.equal(objectiveFor(state).text, '해오라기 처치하기');
   state.boss = { type: 'beetle', state: 'dead' };
   assert.equal(keyOf(state), 'find', '쓰러진 보스는 목표가 아니다');
 });

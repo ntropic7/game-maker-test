@@ -76,7 +76,7 @@ export function stepNight(state, dt, input = ZERO) {
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
         // 새벽 끝 예고: 과수원은 강 건너 안개 나루, 나루는 먼 언덕(새벽 언덕).
-        const teaser = state.night.teaser || { place: '안개 나루', line: '저 강 건너도 불이 꺼졌대' };
+        const teaser = state.night.teaser || { place: '안개 나루', line: '강 건너 마을도 불이 꺼졌대' };
         say(state, 'nuri', teaser.line, 2.2);
         state.events.push({ type: 'dawnTeaser', t: state.t, x: state.lighthouse.x + 380, y: state.lighthouse.y - 420, place: teaser.place, night: state.night.id });
       }

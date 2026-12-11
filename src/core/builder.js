@@ -45,9 +45,9 @@ const BUILD_KINDS = Object.freeze(['turret', 'mine', 'totem', 'scarecrow']);
 const BUILD_LIST_KEY = Object.freeze({ turret: 'turrets', mine: 'mines', totem: 'totems', scarecrow: 'scarecrows' });
 // 첫 안내(프로필당 한 번, 키 builderStill). 문체: 짧은 반말 명령 + 도담의 의성어
 // 하라는 말만 띄운다. 칭찬("뚝딱!")은 처음 세울 때 캔버스 글자가 맡는다(새 문장 §11)
-const BUILDER_STILL_TIP = '손을 떼고 멈춰 봐';
+const BUILDER_STILL_TIP = '손을 떼고 멈춰 보세요';
 // 허수아비 구하기 첫 안내(작가가 다듬을 자리 표시 문장)
-const SCARECROW_RESCUE_TIP = '허수아비가 튀어나와 적을 끌어가!';
+const SCARECROW_RESCUE_TIP = '허수아비가 적을 끌어모아요';
 
 export function setupBuilder(state) {
   state.builds = {

@@ -15,7 +15,7 @@ export const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '
 export const UI_CAT_LABEL = { weapon: '무기', gear: '장비', lighthouse: '등대', caravan: '구조대', instant: '즉시', evolution: '진화', gift: '선물' };
 // 우두머리 이름(작가 제안·PM 결정: "큰 나방" 대신 "나방 대장")
 // v0.21 우두머리 3(큰 멧돼지)의 이름은 작가 글(GROWTH_COPY.eliteNames)에서
-export const UI_ELITE_NAMES = { moth: '나방 대장', lump: '재덩이 대장', burr: '밤송이 대장', ...GROWTH_COPY.eliteNames };
+export const UI_ELITE_NAMES = { moth: '나방 대장', lump: '잿덩이 대장', burr: '밤송이 대장', ...GROWTH_COPY.eliteNames };
 // 글 사이에 끼우는 작은 화살표·갖춤 아이콘(글꼴에 →·✓가 없다)
 export const uiArrow = () => `<i class="ic-arrow" aria-hidden="true">${icon('arrow')}</i>`;
 export const uiCheck = () => `<i class="ic-check" aria-hidden="true">${icon('check')}</i>`;
@@ -508,7 +508,7 @@ export function uiEvoSentence(reward) {
   const weaponId = (reward.evo && reward.evo.weapon) || (String(reward.id || '').startsWith('evo:') ? reward.id.slice(4) : null);
   const weapon = weaponId && ITEM_BY_ID[weaponId] ? ITEM_BY_ID[weaponId].name : '';
   const name = reward.name || (weaponId && EVOLUTION_BY_WEAPON[weaponId] ? EVOLUTION_BY_WEAPON[weaponId].name : '');
-  return weapon && name ? `${weapon}${josa(weapon, '이', '가')} ${uiToward(name)} 진화했어!` : `${name} 진화!`;
+  return weapon && name ? `${weapon}${josa(weapon, '이', '가')} ${uiToward(name)} 진화했어요!` : `${name} 진화!`;
 }
 
 export function uiChestMarkup(chest) {
@@ -542,7 +542,7 @@ export function uiChestMarkup(chest) {
   }).join(', ')}`;
   return `<div class="chest-panel">
       <p class="chest-title" id="chest-title">${title}</p>
-      <p class="chest-sub" id="chest-sub" aria-hidden="true">두근두근…</p>
+      <p class="chest-sub" id="chest-sub" aria-hidden="true">상자 여는 중…</p>
       <div class="chest-art" aria-hidden="true">
         <i class="chest-rays"></i>
         <svg class="chest-svg" viewBox="0 0 96 72"><g class="chest-lid"><path d="M10 30a38 22 0 0 1 76 0v4H10Z"/><path class="chest-band" d="M44 8.4h8V34h-8Z"/></g><path class="chest-body" d="M10 34h76v32a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4Z"/><path class="chest-band" d="M44 34h8v36h-8Z"/><rect class="chest-lock" x="42" y="38" width="12" height="11" rx="2.4"/></svg>
@@ -572,7 +572,7 @@ export const uiFoundLine = counts => `진화 ${counts.evolutions.lit}/${counts.e
 // - 몬스터 칸은 한 줄씩: 만난 것은 이름 · 무엇 · 어떻게(카드와 같은 글), 못 만난 것은 "???" · "아직 못 만났어".
 //   만났다 = 프로필 기록(found.monsters, 지난 판에 쓰러뜨림) 또는 본 카드(opts.seen). 규칙은 본 카드 또는 프로필 흔적(meetCards.uiMeetLit).
 // opts: seen(본 카드 { 열쇠: true }) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
-export const UI_MEET_UNSEEN = '아직 못 만났어';
+export const UI_MEET_UNSEEN = '아직 못 만났어요';
 function uiCodexMeetRow(key, lit, char, cat, fallbackName = '', fallbackIcon = 'moth') {
   const card = uiMeetCard(key, char);
   const name = card ? card.name : fallbackName;
@@ -623,7 +623,7 @@ export function uiCodexView(profile, opts = {}) {
   }).join('');
   // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
   const toggle = typeof opts.meetOn === 'boolean'
-    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 것 설명</span><i class="knob" aria-hidden="true"></i></button>`
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>새 적 안내</span><i class="knob" aria-hidden="true"></i></button>`
     : '';
   return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">

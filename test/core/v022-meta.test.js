@@ -34,8 +34,8 @@ function forgeProfile(shards = 2000) {
 }
 
 // ── 버전 ──
-test('버전: GAME_VERSION = 0.24.0이고 package.json·package-lock·기록 복사(main.js getLog)가 같은 값을 쓴다', () => {
-  assert.equal(GAME_VERSION, '0.24.0');
+test('버전: GAME_VERSION = 0.25.0이고 package.json·package-lock·기록 복사(main.js getLog)가 같은 값을 쓴다', () => {
+  assert.equal(GAME_VERSION, '0.25.0');
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.version, GAME_VERSION);
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8'));

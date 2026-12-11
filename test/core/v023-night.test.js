@@ -336,7 +336,7 @@ test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, 
   const stage = events.filter(e => e.type === 'tutorialStage');
   assert.equal(stage.length, 1);
   const want = GROWTH_COPY.v22.tutorial.boss;
-  assert.equal(want, '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!');
+  assert.equal(want, '보스를 처치하면 다음 막으로 넘어가요.');
   assert.deepEqual({ stage: stage[0].stage, index: stage[0].index, text: stage[0].text }, { stage: 'boss', index: 5, text: want });
   assert.ok(Math.abs(stage[0].t - spawn.t) <= 2 * STEP, '나오는 순간');
   assert.equal(state.tip.text, want, '안내 줄은 단계 글');

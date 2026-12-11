@@ -188,7 +188,7 @@ test('F19 회귀(고침): 나루 새벽 끝 예고는 새벽 언덕(place)과 �
   assert.notEqual(teaser.place, '안개 나루', `나루 새벽이 안개 나루를 예고한다(${teaser.place})`);
   assert.equal(teaser.place, '새벽 언덕');
   assert.equal(teaser.night, 'ferry');
-  assert.ok(events.some(e => e.type === 'bubble' && e.named === 'nuri' && /언덕 위도 불이 꺼졌대/.test(e.text)));
+  assert.ok(events.some(e => e.type === 'bubble' && e.named === 'nuri' && /언덕 위 마을도 불이 꺼졌대/.test(e.text)));
 });
 
 test('나루 손주들 판 끝까지(봇 2전략 × 2시드): 귀가 손주 모두 다리로, 물속 사람은 누리 생성 순간(F7)뿐, NaN·시간 초과 0', () => {

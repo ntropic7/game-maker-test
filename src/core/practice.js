@@ -105,7 +105,7 @@ function startPractice(state) {
     }
     practice.r = ring.guideR;
     // 할 일("빙 둘러!")은 연습 원 옆 캔버스 글자가 맡고, 힌트 줄은 결과만 말한다(새 문장·점검표 A08)
-    practice.tipText = state.experiment === 'weaver' ? '원을 닫으면 불 장판!' : '원을 닫으면 펑!';
+    practice.tipText = state.experiment === 'weaver' ? '원을 닫으면 불 장판!' : '원을 닫으면 폭발!';
     state.tip = { text: practice.tipText, until: state.t + 5, speaker: null, tone: 'info' };
   } else {
     // 통로 축은 피오에서 통로 가운데로. 두 줄은 축 양옆 28.
@@ -128,7 +128,7 @@ function startPractice(state) {
     practice.ay = Math.round(y - ay * half);
     practice.bx = Math.round(x + ax * (half + 30));
     practice.by = Math.round(y + ay * (half + 30));
-    practice.tipText = '나방 사이로 스쳐 가!';
+    practice.tipText = '나방 사이를 스치듯 지나가세요';
     state.tip = { text: practice.tipText, until: state.t + 5, speaker: null, tone: 'info' };
   }
   practice.count = ids.length;

@@ -63,7 +63,7 @@ test('봉인 드랍: 중간 보스는 어떤 kind든(enemy.midboss) 못 찾은 �
   const box = state.lost.find(item => item.seal === 'orbit');
   assert.ok(box);
   assert.deepEqual(pick(box, ['named', 'legend', 'status']), { named: null, legend: false, status: 'lost' });
-  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.seal.by.pio.drop, 'pio', 'gold'], '주인공 목소리');
+  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.seal.drop, null, 'gold'], 'v0.25: 주인공 혼잣말 없이 기본 한 줄');
   // 왕거미(Core-R)도 같은 길: kind만 다른 중간 보스
   const queen = { id: 9001, kind: 'queenSpider', midboss: true, dead: true, x: 600, y: 500, hp: 0, maxHp: 3500, radius: 40 };
   state.enemies.push(queen);
@@ -150,8 +150,8 @@ test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin �
   const joined = run(state, STEP);
   assert.equal(second.status, 'line');
   assert.ok(first(joined, 'sealJoin'), '사건은 그대로');
-  assert.deepEqual(all(joined, 'tip').map(e => e.text), [GROWTH_COPY.seal.by.pio.drop], '떨어질 때 줄만(줄에 설 때 줄 없음)');
-  assert.equal(GROWTH_COPY.seal.by.pio.join, undefined);
+  assert.deepEqual(all(joined, 'tip').map(e => e.text), [GROWTH_COPY.seal.drop], '떨어질 때 줄만(줄에 설 때 줄 없음)');
+  assert.equal(GROWTH_COPY.seal.join, undefined);
 });
 
 test('가장 긴 행렬 기록(maxLine)은 사람만 센다: 봉인 상자 뒤로 주민이 붙어도 상자는 빠진다', () => {
@@ -321,7 +321,7 @@ test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽
   assert.deepEqual(box.nest, { t: box.nest.t, life: META.nest.life });
   assert.equal(box.x, META.nest.inset, '서쪽 가장자리 안쪽');
   assert.equal(first(events, 'sealLost'), undefined, '둥지에 있는 동안은 잃지 않았다');
-  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.seal.by.pio.nestDrop, 'pio', 'gold']);
+  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.nest.drop.seal, null, 'gold']);
   assert.equal(runSummary(state).nested, 1);
   // 둥지 위 다른 부엉이는 그 상자를 노리지 않는다
   const owl2 = spawnEnemy(state, 'owl', box.x + 20, box.y);
@@ -335,7 +335,7 @@ test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽
   assert.ok(first(rescue, 'sealJoin'));
   assert.equal(box.nest, undefined);
   assert.equal(state.line.at(-1), box);
-  assert.equal(state.tip.text, GROWTH_COPY.seal.by.pio.nestRescue);
+  assert.equal(state.tip.text, GROWTH_COPY.nest.rescue.seal);
   assert.equal(runSummary(state).nestRescued, 1);
 });
 
@@ -400,7 +400,7 @@ test('봉인 도둑: 상자가 줄에 서면 3~4초 뒤 피오에서 가장 먼 
   assert.ok(Math.abs(owl.speed - ENEMIES.owl.speed * spec.speed) < 1e-9, '같은 몸에 더 빠르다(움직이는 줄을 따라잡게)');
   assert.ok(Math.abs(owl.maxHp - ENEMIES.owl.hp * hpCurveScale(state, 'owl') * spec.hp) < 1e-9, '체력 × hp');
   assert.equal(owl.radius, ENEMIES.owl.radius);
-  assert.deepEqual([state.tip.text, state.tip.tone], [GROWTH_COPY.seal.by.pio.thief || GROWTH_COPY.seal.thief, 'danger'], '경고 한 줄(주인공 목소리가 먼저)');
+  assert.deepEqual([state.tip.text, state.tip.tone], [GROWTH_COPY.seal.thief, 'danger'], '경고 한 줄(v0.25: 기본 한 줄)');
   assert.ok(sealThiefAlive(state, box));
   // 이 상자를 노리는 도둑이 살아 있고, 상자 하나에 한 번(perBox)이라 줄에서 떨어졌다 다시 서도 다시 부르지 않는다
   dropFrom(state, state.line.indexOf(box), 'biter');

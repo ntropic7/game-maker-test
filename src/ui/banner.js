@@ -35,23 +35,23 @@ export function uiBannerModel(event) {
   const sub = [];
   if (gold) {
     const named = !event.kidsAll && event.named ? UI_BANNER_NAMES[event.named] || '' : '';
-    if (event.kidsAll) main.push({ text: '손주 넷', cls: 'who' });
+    if (event.kidsAll) main.push({ text: '손주 4명', cls: 'who' });
     else if (named) main.push({ text: `${named}${josa(named, '과', '와')} 함께`, cls: 'who' });
     else {
       if (count) main.push({ text: `${count}명`, cls: 'n' });
       if (k) main.push({ text: `끌고 온 적 ${k}`, cls: 'k' });
     }
-    main.push({ text: tier === 'dazzling' ? '눈부신 귀환!' : '금빛 귀환!', cls: 'title' });
+    main.push({ text: tier === 'dazzling' ? '금빛 귀환 ×2!' : '금빛 귀환!', cls: 'title' });
     // 첫 줄에 숫자가 빠진 경우(주민·손주)에는 둘째 줄에 두 숫자를 다시 보여 준다(사람·적 두 숫자 문법 유지).
     if (event.kidsAll || named) {
       if (count) sub.push({ text: `${count}명`, cls: 'n' });
       if (k) sub.push({ text: `끌고 온 적 ${k}`, cls: 'k' });
     }
-    if (light) sub.push({ text: `+${light} 빛`, cls: 'l' });
+    if (light) sub.push({ text: `경험치 +${light}`, cls: 'l' });
   } else {
     if (count) main.push({ text: `${count}명 맡김`, cls: 'n' });
     if (charged && k) main.push({ text: `끌고 온 적 ${k}`, cls: 'k' });
-    if (light) main.push({ text: `+${light} 빛`, cls: 'l' });
+    if (light) main.push({ text: `경험치 +${light}`, cls: 'l' });
   }
   if (event.event === 'market') main.push({ text: '장날', cls: 'market' });
   const tags = [];

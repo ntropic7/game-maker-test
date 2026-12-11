@@ -41,7 +41,7 @@ export function blockDawn(state) {
   }
   emit(state, 'dawnBlocked', { x: state.lighthouse.x, y: state.lighthouse.y, need, goal });
   // 누리는 또래(피오·다올)에게 반말, 어른 도담에게는 해요(문체 지침 §10)
-  announce(state, 'nuri', itemChar(state) === 'dodam' ? `주민 ${need}명만 더 데려와 줘요!` : `주민 ${need}명만 더 데려와 줘!`, 3.2, 'info');
+  announce(state, 'nuri', itemChar(state) === 'dodam' ? `${need}명만 더 구해 주세요!` : `${need}명만 더 구해 줘!`, 3.2, 'info');
   return true;
 }
 
@@ -61,10 +61,10 @@ export function computeRank(state) {
   const evolutions = (s.evolutions || []).length;
   const parts = [
     { id: 'rescue', label: '구조', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
-    { id: 'dawn', label: '새벽', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '밝았어' : '못 봤어' },
+    { id: 'dawn', label: '새벽', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'gold', label: '금빛 귀환', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
     // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점
-    { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / (RANK.beaconLostFull || BEACON.hp)), note: out ? '꺼졌어' : `잃은 불빛 ${Math.round(s.beaconLost || 0)}` },
+    { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / (RANK.beaconLostFull || BEACON.hp)), note: out ? '꺼짐' : `잃은 불빛 ${Math.round(s.beaconLost || 0)}` },
     { id: 'safe', label: '무사', max: 10, score: Math.max(0, 10 - RANK.heartCost * s.heartsLost), note: `잃은 하트 ${s.heartsLost}` },
     { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` },
   ].map(part => ({ ...part, score: round1(part.score) }));

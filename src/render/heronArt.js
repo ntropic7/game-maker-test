@@ -166,7 +166,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
         hv.soakAt = clock;
         splash(event.x, event.y, 1.5);
         featherBurst(event.x, event.y - 20, 4, 150);
-        p.spawn({ kind: 'text', text: '젖었다! 지금이야!', x: insideX(event.x, event.y + 46), y: event.y + 46, size: 22, life: 1.6, color: '#bfe8ff', additive: false });
+        p.spawn({ kind: 'text', text: '기절!', x: insideX(event.x, event.y + 46), y: event.y + 46, size: 22, life: 1.6, color: '#bfe8ff', additive: false });
         addTrauma(camera, 0.7);
         addFlash(camera, 0.28, '#d8f0ff');
         return true;

@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.24.0';
+export const GAME_VERSION = '0.25.0';
 
 export const WORLD = Object.freeze({
   width: 1000,
@@ -547,17 +547,17 @@ export const CARDS = Object.freeze([
   { id: 'tailLantern', name: '꼬리 등불', line: '꼬리 3명이 주변 적을 태움', line2: '꼬리 5명이 주변 적을 태움', icon: 'tail' },
   { id: 'knot', name: '매듭', line: '맞아도 1명만 · 되찾기 7초', line2: '맞아도 1명만 · 되찾기 10초', icon: 'knot' },
   { id: 'longLine', name: '긴 행렬', line: '줄 최대 12 → 16명', line2: '줄 최대 16 → 20명', icon: 'long' },
-  { id: 'echo', name: '등대 메아리', line: '폭발 1번 더 (60% 위력)', line2: '폭발 2번 더 (60% 위력)', icon: 'echo' },
+  { id: 'echo', name: '등대 메아리', line: '폭발 1번 더 · 위력 60%', line2: '폭발 2번 더 · 위력 60%', icon: 'echo' },
   { id: 'wideLight', name: '넓은 등대', line: '등대 원 ×1.5 · 충전 7초', line2: '등대 원 ×2 · 충전 5초', icon: 'wide' },
 ]);
 
 // 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
 export const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '따뜻한 빵', line: '최대 하트 +1, 하트 가득' }, lines: ['거기 누구 없니…?', '아이고, 고맙구나.'], joinNote: 0 },
-  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 포', line: '등대를 지키는 포' }, lines: ['여기다, 여기!', '망치는 챙겼다.'], joinNote: 4 },
-  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '폭발 뒤 남은 적을 재우는 노래' }, lines: ['둥둥! 북소리 따라와!', '신난다, 같이 가자!'], joinNote: 7 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 포', line: '등대를 지키는 포' }, lines: ['여기야, 여기!', '고마워. 같이 가자.'], joinNote: 4 },
+  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '폭발 뒤 남은 적을 재우는 노래' }, lines: ['여기 누구 없어?', '살았다! 같이 가자!'], joinNote: 7 },
   // 안개 나루의 뱃사공(80초, 배다리 북쪽 동쪽 갈대밭). 선물 뱃노래: 배다리로 건너 맡기면 다음 충전이 빨라진다.
-  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리 건너 맡기면 충전 6초' }, lines: ['건너려면 배다리로 와.', '등불 고맙구먼.'], joinNote: 5 },
+  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리 건너 맡기면 충전 6초' }, lines: ['여기야, 배다리로 건너와.', '고맙네. 덕분에 살았어.'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
   // 맡기면 대장간이 열린다. 글은 작가의 GROWTH_COPY.moru(calls·join·joinBy·gift), 선물 담금질 수치는 META.moru.temper
   { id: 'moru', name: GROWTH_COPY.moru.name, at: 150, zone: 'north', gift: { id: 'temper', name: GROWTH_COPY.moru.gift.name, line: GROWTH_COPY.moru.gift.line }, lines: [GROWTH_COPY.moru.calls[0], GROWTH_COPY.moru.join], joinBy: GROWTH_COPY.moru.joinBy, joinNote: 2 },
@@ -565,11 +565,11 @@ export const NAMED = Object.freeze([
 
 // 누리의 말: 그 판의 주인공을 부른다(피오·다올은 또래라 이름, 어른 도담에게는 해요). 문체 지침 afterlight-v019-voice.md §10
 export const NURI_LINES = Object.freeze({
-  call: Object.freeze({ pio: '피오…! 여기야!', daol: '다올…! 여기야!', dodam: '여기예요…! 꺼내 줘요!' }),
+  call: Object.freeze({ pio: '피오! 여기야!', daol: '다올! 여기야!', dodam: '여기예요! 꺼내 주세요!' }),
   freed: Object.freeze({ pio: '피오! 올 줄 알았어!', daol: '다올! 올 줄 알았어!', dodam: '올 줄 알았어요!' }),
 });
 // 금빛 귀환 때 함께 온 이름 있는 주민의 한마디(등대 위 말풍선). 말투는 주민마다 다르다(문체 지침 §8)
-export const GOLD_RETURN_LINES = Object.freeze({ bori: '아이고, 눈부셔라!', dodam: '제대로 터졌군.', rang: '둥둥, 최고야!', neoul: '허허, 장관이구먼.', moru: GROWTH_COPY.moru.goldReturn });
+export const GOLD_RETURN_LINES = Object.freeze({ bori: '아이고, 눈부셔라!', dodam: '크게 터졌네.', rang: '최고야!', neoul: '허허, 대단하네.', moru: GROWTH_COPY.moru.goldReturn });
 
 export const GIFTS = Object.freeze({
   bread: { maxHeartBonus: 1 },
@@ -605,14 +605,14 @@ export const GOLD = Object.freeze({
 // 금빛 등불 카드: 진화 4장(기본 카드를 1장 이상 가졌을 때), 금빛 선물 3장(그 주민과 함께 금빛이거나 이미 선물을 고른 경우), 채움 1장.
 // 설명은 쉬운 말 한 줄(18자 안쪽, 검토 회의 P0-4). 세부 수치는 EVOLVE에 있다. v0.20 desc = 무엇이 달라지나 한두 문장(금빛 창 카드가 싣는다).
 export const GOLD_CARDS = Object.freeze([
-  { id: 'evo:split', base: 'split', kind: 'evolve', name: '별가루 부채', line: '꿰뚫고 별가루를 흩뿌리는 빛탄', desc: '빛탄이 적을 꿰뚫고, 다섯 번 맞힐 때마다 별가루가 흩어져.', icon: 'evo-split' },
-  { id: 'evo:tailLantern', base: 'tailLantern', kind: 'evolve', name: '불꼬리 혜성', line: '꼬리 노리는 적을 태우는 불꼬리', desc: '꼬리를 덮치려는 꼬리물이를 꼬리 주민들이 먼저 태워.', icon: 'evo-tail' },
-  { id: 'evo:knot', base: 'knot', kind: 'evolve', name: '은실 그물', line: '적을 묶는 그물, 혼자 돌아오는 주민', desc: '떨어진 자리에 그물이 펼쳐져 적을 묶고, 주민은 혼자 돌아와.', icon: 'evo-knot' },
-  { id: 'evo:echo', base: 'echo', kind: 'evolve', name: '소용돌이 등대', line: '폭발 뒤 적을 빨아들이는 소용돌이', desc: '등대가 터진 뒤 둘레 적을 빨아들이고, 마지막 메아리가 더 세게 터져.', icon: 'evo-echo' },
-  { id: 'gold:bread', gift: 'bread', from: 'bori', kind: 'goldGift', name: '잔칫상', line: '하트 +1, 목숨 한 번 더', desc: '최대 하트가 늘고 하트가 가득 차. 쓰러질 한 방은 목도리가 막아 줘.', icon: 'gold-bread' },
-  { id: 'gold:cannon', gift: 'cannon', from: 'dodam', kind: 'goldGift', name: '쌍둥이 포', line: '등대 포 두 문, 꼬리물이도 겨냥', desc: '등대 포가 두 문이 돼. 작은 포는 빛갉이 다음으로 꼬리물이를 노려.', icon: 'gold-cannon' },
-  { id: 'gold:lullaby', gift: 'lullaby', from: 'rang', kind: 'goldGift', name: '합창 자장가', line: '폭발 뒤 남은 적이 쿨쿨', desc: '등대 폭발에서 살아남은 적이 잠들고, 자는 동안 더 아프게 맞아.', icon: 'gold-lullaby' },
-  { id: 'wick', kind: 'wick', name: '금빛 심지', line: '하트 +1, 등대 바로 충전', desc: '최대 하트와 하트가 하나씩 늘고, 등대가 바로 다시 차.', icon: 'wick' },
+  { id: 'evo:split', base: 'split', kind: 'evolve', name: '별가루 부채', line: '꿰뚫고 별가루를 흩뿌리는 빛탄', desc: '빛탄이 적을 꿰뚫고, 5번 맞힐 때마다 별가루가 흩어져요.', icon: 'evo-split' },
+  { id: 'evo:tailLantern', base: 'tailLantern', kind: 'evolve', name: '불꼬리 혜성', line: '꼬리 노리는 적을 태우는 불꼬리', desc: '줄 끝을 노리는 꼬리물이를 줄 끝 주민들이 먼저 태워요.', icon: 'evo-tail' },
+  { id: 'evo:knot', base: 'knot', kind: 'evolve', name: '은실 그물', line: '적을 묶는 그물, 혼자 돌아오는 주민', desc: '주민이 떨어진 자리에 그물이 펼쳐져 적을 묶고, 주민은 혼자 돌아와요.', icon: 'evo-knot' },
+  { id: 'evo:echo', base: 'echo', kind: 'evolve', name: '소용돌이 등대', line: '폭발 뒤 적을 빨아들이는 소용돌이', desc: '등대가 터진 뒤 주변 적을 빨아들이고, 마지막 메아리가 더 세게 터져요.', icon: 'evo-echo' },
+  { id: 'gold:bread', gift: 'bread', from: 'bori', kind: 'goldGift', name: '잔칫상', line: '하트 +1, 목숨 한 번 더', desc: '최대 하트가 늘고 하트가 가득 차요. 쓰러질 공격 한 번은 목도리가 막아 줘요.', icon: 'gold-bread' },
+  { id: 'gold:cannon', gift: 'cannon', from: 'dodam', kind: 'goldGift', name: '쌍둥이 포', line: '등대 포 2문, 꼬리물이도 겨냥', desc: '등대 포가 2문이 돼요. 작은 포는 빛갉이 다음으로 꼬리물이를 노려요.', icon: 'gold-cannon' },
+  { id: 'gold:lullaby', gift: 'lullaby', from: 'rang', kind: 'goldGift', name: '합창 자장가', line: '폭발 뒤 남은 적이 잠들어요', desc: '등대 폭발에서 살아남은 적이 잠들고, 자는 동안 받는 피해가 커져요.', icon: 'gold-lullaby' },
+  { id: 'wick', kind: 'wick', name: '금빛 심지', line: '하트 +1, 등대 바로 충전', desc: '최대 하트와 하트가 1개씩 늘고, 등대가 바로 다시 차요.', icon: 'wick' },
 ]);
 // 도감 순서(결과 화면·저장): 진화 4 + 금빛 선물 3
 export const CODEX_GOLD = Object.freeze(['split', 'tailLantern', 'knot', 'echo', 'bread', 'cannon', 'lullaby']);
@@ -676,7 +676,7 @@ export const FERRY_ZONES = Object.freeze([
 export const NIGHTS = Object.freeze({
   // v0.19: 과수원은 1탄 장면표(beats = NIGHT_BEATS)를 쓴다. v0.20: 나루도 장면표(FERRY_BEATS)와 꺼진 등롱(lanternPosts)을 쓴다(Core-N).
   // v0.21: 과수원은 3막(acts = ACTS, Core-R). 막이 없는 밤(나루)은 판 내내 1막이다.
-  orchard: Object.freeze({ id: 'orchard', name: '불씨 과수원', world: WORLD, zones: ZONES, timeline: TIMELINE, beats: NIGHT_BEATS, acts: ACTS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']), teaser: Object.freeze({ place: '안개 나루', line: '저 강 건너도 불이 꺼졌대' }) }),
+  orchard: Object.freeze({ id: 'orchard', name: '불씨 과수원', world: WORLD, zones: ZONES, timeline: TIMELINE, beats: NIGHT_BEATS, acts: ACTS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']), teaser: Object.freeze({ place: '안개 나루', line: '강 건너 마을도 불이 꺼졌대' }) }),
   ferry: Object.freeze({
     id: 'ferry',
     name: '안개 나루',
@@ -697,7 +697,7 @@ export const NIGHTS = Object.freeze({
     }),
     boss: 'heron',
     events: Object.freeze(['fogBridge', 'grandkids']),
-    teaser: Object.freeze({ place: '새벽 언덕', line: '저 언덕 위도 불이 꺼졌대' }),
+    teaser: Object.freeze({ place: '새벽 언덕', line: '언덕 위 마을도 불이 꺼졌대' }),
     mothScale: 0.75, // 강이 한쪽 벽이 되어 피하기가 과수원보다 어렵다(봇 측정 0.85에서도 균형 외 전략 3~5/8): 나방 생성을 줄인다
     firstVisitEase: 0.8, // 처음 온 나루는 나방을 한 번 더 줄인다(0.85에서 균형 봇 첫 방문 70% → 과수원 85%에 가깝게)
     goldK: 8, // 강 때문에 따라오는 적이 적다: K 10에서도 유인 봇 금빛 1.27회/판(QA 30시드) → 8

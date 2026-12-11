@@ -22,7 +22,7 @@ export { uiToward };
 export const UI_SURVEY = [
   { id: 's1', kind: 'yn', text: '다른 서바이벌 게임과 다르다고 느꼈나요?' },
   { id: 'k1', kind: 'yn', text: '멈춰서 나오는 설명 카드가 도움이 됐나요?' },
-  { id: 's3', kind: 'yn', text: '맡긴 뒤 무기가 빛을 머금는 게 느껴졌나요?' },
+  { id: 's3', kind: 'yn', text: '맡긴 뒤 무기가 강해지는 게 느껴졌나요?' },
   { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
@@ -37,9 +37,9 @@ export const uiSurveyLabel = (answered, total) => (answered >= total ? '답해 �
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
-  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '빛탄을 마구 쏘는 등불 꼬마' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '빛실로 휘감아 태우는 아이' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈추면 포탑이 뚝딱' },
+  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '빛탄을 쉬지 않고 쏴요' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '빛실로 원을 그려 장판을 깔아요' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈추면 포탑을 세워요' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -150,14 +150,14 @@ export function uiCodexRow(profile) {
 
 // ── v0.20 랭크(작가 §5.3): 등급 도장(S·A·B·C·D) · 등급 제목 · 점수 · 신기록 · 항목 6개 막대 · 다음 판 한 줄 ──
 export const UI_RANK_GRADES = ['S', 'A', 'B', 'C', 'D'];
-export const UI_RANK_TITLE = { S: '눈부신 새벽이야!', A: '멋지게 해냈어!', B: '잘 버텼어!', C: '아슬아슬했어!', D: '긴 밤이었어…' };
+export const UI_RANK_TITLE = { S: '최고예요!', A: '훌륭해요!', B: '잘했어요!', C: '아슬아슬했어요', D: '아쉬워요' };
 const UI_RANK_TIPS = {
-  rescue: '주민을 더 많이 데려와 맡겨 봐.',
-  dawn: '구조 목표를 채우고 누리를 데려가야 새벽이 와.',
-  gold: '주민과 적을 함께 끌고 와 금빛 귀환을 노려.',
-  beacon: '빛갉이가 붙으면 먼저 떼어 내. 등대가 먼저야.',
-  safe: '빨간 예고가 보이면 먼저 비켜.',
-  growth: '상자를 열어 무기를 진화시켜 봐.',
+  rescue: '주민을 더 많이 데려와 맡겨 보세요.',
+  dawn: '구조 목표를 채우고 누리를 데려가야 새벽이 와요.',
+  gold: '주민과 적을 함께 끌고 와서 금빛 귀환을 노려 보세요.',
+  beacon: '빛갉이가 등대에 붙으면 먼저 처치하세요.',
+  safe: '빨간 예고가 보이면 먼저 피하세요.',
+  growth: '상자를 열어 무기를 진화시켜 보세요.',
 };
 // 다음 판 한 줄: 잃은 점수(max − score)가 가장 큰 항목 하나(같으면 앞 항목). S이거나 잃은 점수가 없으면 빈 글
 export function uiRankHint(rank) {
@@ -218,9 +218,9 @@ export function uiSummaryChar(summary) {
 
 // 끝난 까닭 제목(작가 문장): 새벽이 밝았어! / 등대가 꺼졌어… / 등불이 꺼졌어…(하트를 다 잃음)
 export function uiResultTitle(summary) {
-  if (summary.result === 'dawn') return '새벽이 밝았어!';
-  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌어…';
-  return '등불이 꺼졌어…';
+  if (summary.result === 'dawn') return '새벽이 밝았어요!';
+  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌어요';
+  return '쓰러졌어요';
 }
 
 // 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([무기 id]). 옛 요약(weapons)도 받는다.
@@ -289,7 +289,7 @@ function uiRunStats(summary, r) {
 
 // v0.23 판 기록 복사(오너 테스트 #4: 접힌 질문 안에 숨어 있어 잊고 닫았다): 결과 아래 단추 줄 위에 늘 보이는 한 줄 단추.
 // 기록에서 다시 연 결과(record)는 "이 판 기록 복사", 기록 화면은 "최근 판 기록 복사"(ui.js). 복사가 막히면 아래 칸(copy-text)에 글을 펼친다
-export const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '판이 끝난 뒤에도 여기서 복사할 수 있어.', done: '기록 복사 완료', hold: '길게 눌러 복사' });
+export const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '판이 끝난 뒤에도 여기서 복사할 수 있어요.', done: '기록 복사 완료', hold: '길게 눌러 복사' });
 export const uiCopyButton = (id, label) => `<button class="ghost copy-button" id="${id}" type="button"><i aria-hidden="true">${icon('copy')}</i><span>${uiEsc(label)}</span></button>`;
 export const uiCopyArea = id => `<textarea class="copy-fallback" id="${id}" readonly hidden aria-label="판 기록"></textarea>`;
 
@@ -413,7 +413,7 @@ function uiReachHead(summary, r, rankLabel) {
   const reach = uiReachLine(summary);
   const best = reach && uiReachBest(summary, r);
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
-  const sub = r.scene || (win ? `누리와 주민 ${banked}명이 돌아왔어 · ${time}` : reach ? '' : `${time}까지 버텼어.`);
+  const sub = r.scene || (win ? `누리와 주민 ${banked}명 구출 · ${time}` : reach ? '' : `${time} 동안 버텼어요.`);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
       <h2 id="result-title" tabindex="-1"><span class="result-sigil" aria-hidden="true">${icon(sigil)}</span>${uiEsc(uiResultTitle(summary))}</h2>

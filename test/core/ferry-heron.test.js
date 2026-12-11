@@ -171,7 +171,7 @@ test('물빠짐: 3초 기절 · soaked · 받는 피해 ×3(평소 ×0.4) · her
   assert.equal(boss.timer, HERON.soakTime);
   assert.ok(inWater(state, boss.x, boss.y), '물 위에서 젖은 채');
   assert.equal(all(out.events, 'heronSoaked').length, 1);
-  assert.ok(out.events.some(e => e.type === 'bubble' && e.named === 'neoul' && e.text === '옳지, 젖었다!'));
+  assert.ok(out.events.some(e => e.type === 'bubble' && e.named === 'neoul' && e.text === '옳지, 빠졌다!'));
   assert.equal(state.stats.stunned, 1);
   const before = boss.hp;
   const dealt = damageBoss(state, 100, 'shot');

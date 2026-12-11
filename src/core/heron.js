@@ -57,7 +57,7 @@ export function spawnHeron(state) {
   say(state, 'nuri', NURI_LINES.call[itemChar(state)] || NURI_LINES.call.pio, 2.2);
   // 첫 내리꽂기 전에 공략을 한 줄로(검토 게이트 P0). 너울이 줄에 있으면 너울이 말한다.
   const neoul = state.line.some(villager => villager.named === 'neoul');
-  showRuleTip(state, 'heronWater', neoul ? '물을 등지고 서! 놈이 물에 처박힐 게다.' : '물을 등지고 서!', 3.6, neoul ? 'neoul' : null, neoul ? null : 'danger');
+  showRuleTip(state, 'heronWater', '물을 등지고 서면 해오라기가 물에 처박혀요', 3.6, null, 'danger');
 }
 
 // 무대(등대 둘레) 안에 머물게 한다.
@@ -95,7 +95,7 @@ function heronBeginPlunge(state, boss, quick = false) {
   boss.facing = boss.dirX > 0 ? 1 : -1;
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
-    showTip(state, '물가에서 비켜!', 3, undefined, null, 'danger');
+    showTip(state, '물가에서 피하세요', 3, undefined, null, 'danger');
   }
   emit(state, 'heronTelegraph', { x1: boss.x1, y1: boss.y1, x2: boss.x2, y2: boss.y2, wet: boss.wet, dur: boss.timer, width: HERON.width });
   emit(state, 'telegraph', { kind: 'plunge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: HERON.width, length, dur: boss.timer });
@@ -232,7 +232,7 @@ export function updateHeron(state, dt) {
         boss.plungesLeft = 0;
         state.stats.stunned += 1;
         emit(state, 'heronSoaked', { x: boss.x, y: boss.y });
-        if ([...state.line, ...state.lost].some(villager => villager.named === 'neoul')) say(state, 'neoul', '옳지, 젖었다!', 1.8);
+        if ([...state.line, ...state.lost].some(villager => villager.named === 'neoul')) say(state, 'neoul', '옳지, 빠졌다!', 1.8);
       } else {
         boss.state = 'recover';
         boss.timer = HERON.riseTime;

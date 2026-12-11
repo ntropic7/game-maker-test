@@ -498,7 +498,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         axScarecrowSprite(false, false, 2);
         axScarecrowSprite(false, true, 2);
         for (const kind of AX_BUILD_KINDS) axIconSprite(kind);
-        pfTextSprite('뚝딱!', '#ffe6a8');
+        pfTextSprite('설치!', '#ffe6a8');
         for (const color of ['#ffd27a', '#ffb45a', '#6fb8ff', '#ff7a30']) glowSprite(color);
       });
     } else if (state.experiment === 'weaver') {
@@ -1729,7 +1729,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
 
   // 뚝딱!: 톡 튀어 커졌다가 살짝 떠오르며 사라진다(구운 글자 그림)
   function paintPops() {
-    const sprite = pfTextSprite('뚝딱!', '#ffe6a8');
+    const sprite = pfTextSprite('설치!', '#ffe6a8');
     ctx.globalCompositeOperation = 'source-over';
     for (const pp of pops) {
       if (!pp.on) continue;

@@ -30,9 +30,9 @@ import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
 // 첫 판 안내 문장. "줄이 길수록" 힌트는 아래에서 글자로 비교하므로 한 곳에 둔다(copy-audit §0-2).
-const TUTORIAL_TO_LIGHTHOUSE = '등대까지 데려가!';
-const TUTORIAL_BANK_AGAIN = '등대에 맡겨야 터져!';
-const TUTORIAL_FIND_MORE = '줄이 길수록 크게 터져!';
+const TUTORIAL_TO_LIGHTHOUSE = '주민을 등대로 데려가세요';
+const TUTORIAL_BANK_AGAIN = '등대에 맡겨야 폭발이 일어나요';
+const TUTORIAL_FIND_MORE = '줄이 길수록 폭발이 커져요';
 
 // [시각, 값] 표를 선형으로 읽는다(처음 앞·끝 뒤는 그 끝값)
 export function lerpTable(table, t) {
@@ -257,7 +257,7 @@ export function updateDirector(state, dt) {
   // 검토 게이트 P0: 40초는 늦었다. 첫 판 첫 행동 전에 "적은 돌다리로만"을 읽게 한다.
   if (state.terrain && !director.ferryTip && (state.stats.stalls > 0 || state.t > 8)) {
     director.ferryTip = true;
-    showRuleTip(state, 'ferryRule', '적은 돌다리로만 건너와.', 3.6);
+    showRuleTip(state, 'ferryRule', '적은 돌다리로만 건너와요', 3.6);
   }
   updateCaged(state, dt);
 }
@@ -411,11 +411,11 @@ export const TUTORIAL_STEPS = STEPS;
 // state.tutorial.stage(마지막으로 띄운 단계) · state.tutorial.stages { 단계: 띄운 시각 } · 사건 tutorialStage { stage, index, text }
 export const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'boss']);
 const TEACH_TEXT = Object.freeze({
-  rescue: '보리 할머니 곁을 지나가면 줄에 서.',
+  rescue: '보리 할머니에게 다가가면 뒤를 따라와요',
   bank: TUTORIAL_TO_LIGHTHOUSE,
-  infuse: '무기가 빛을 머금었어!',
-  card: '아이콘을 누르면 설명이 나와.',
-  boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!',
+  infuse: '빛 강화! 잠깐 무기가 강해져요',
+  card: '아이콘을 누르면 설명이 나와요',
+  boss: '보스를 처치하면 다음 막으로 넘어가요',
 });
 
 // 단계 글을 한 번만 낸다(이미 띄웠으면 null)

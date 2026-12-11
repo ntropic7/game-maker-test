@@ -77,7 +77,7 @@ export function updateHeat(state, dt, input) {
   recordFuse(state);
   const practice = state.practice;
   const practicing = practice && (practice.phase === 'show' || practice.phase === 'ready');
-  if (state.t >= EXPERIMENT.introAt && !practicing) showRuleTip(state, 'grazeIntro2', '적 곁을 스치면 불씨가 붙어!', 3.6);
+  if (state.t >= EXPERIMENT.introAt && !practicing) showRuleTip(state, 'grazeIntro2', '적 근처를 스치면 불씨가 붙어요', 3.6);
   const before = heat.value;
   grazeScan(state);
   // 식음: 마지막 스침 뒤 2초(주머니 3.5초)가 지나면 초당 −15
@@ -89,7 +89,7 @@ export function updateHeat(state, dt, input) {
     heat.readyAt = state.t;
     heat.hintAt = -1;
     emit(state, 'heatReady', { x: state.player.x, y: state.player.y });
-    if (!practicing) showRuleTip(state, 'grazeRelease2', '손을 떼면 지나온 길이 터져!', 3);
+    if (!practicing) showRuleTip(state, 'grazeRelease2', '손을 떼면 지나온 길이 터져요', 3);
   }
   if (!ready) heat.hintAt = -1;
   // 준비된 채 2.5초가 지나도 안 떼면 "손을 떼면 펑!"(준비 상태가 바뀔 때마다 다시 센다)
@@ -113,7 +113,7 @@ function fizzle(state) {
   emit(state, 'releaseFizzle', { x: state.player.x, y: state.player.y, heat: Math.round(heat.value), need: HEAT.ready });
   if (state.t - (heat.fizzleTipAt ?? -99) >= HEAT.fizzleTipGap) {
     heat.fizzleTipAt = state.t;
-    state.tip = { text: '불씨가 덜 모였어! 더 스쳐!', until: state.t + 2.2, speaker: null };
+    state.tip = { text: '불씨가 부족해요. 적을 더 스치세요', until: state.t + 2.2, speaker: null };
   }
 }
 

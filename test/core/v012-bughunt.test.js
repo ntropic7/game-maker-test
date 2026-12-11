@@ -231,13 +231,13 @@ test('G12 옛 첫 판 팁("사람 5 · 적 8", 옛 저장 키)을 본 플레이�
   placePlayer(first1, LH.x, LH.y + 90 + 150);
   addLine(first1, 5);
   const t1 = run(first1, 0.4).filter(e => e.type === 'tip' && e.key);
-  assert.equal(t1[0].text, '주민 6명, 적 12마리면 금빛!');
+  assert.equal(t1[0].text, '주민 6명, 적 12마리면 금빛 귀환!');
   const later = quietNight({ tipsSeen: { 'goldRule-5-8': true } });
   later.t = 100;
   placePlayer(later, LH.x, LH.y + 90 + 150);
   addLine(later, 6);
   const t2 = run(later, 0.4).filter(e => e.type === 'tip' && e.key);
-  assert.ok(t2.some(e => e.text === '주민 6명, 적 12마리면 금빛!'), '이후 밤 문턱 안내');
+  assert.ok(t2.some(e => e.text === '주민 6명, 적 12마리면 금빛 귀환!'), '이후 밤 문턱 안내');
 });
 
 // 검토 회의 P0-3: 3~4명씩 맡기는 사람도 보도록 문턱−3(최소 2명)부터 띄운다(첫 판 2명, 이후 밤 3명).

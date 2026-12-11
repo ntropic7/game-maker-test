@@ -283,7 +283,7 @@ test('금빛 선물은 이번 맡기기에 함께 온 이름 있는 주민이거
   const events = bankAndResolve(state);
   assert.deepEqual(first(events, 'goldReturn').named, ['dodam']);
   const bubble = state.bubbles.find(b => b.named === 'dodam');
-  assert.equal(bubble.text, '제대로 터졌군.');
+  assert.equal(bubble.text, '크게 터졌네.');
   assert.equal(bubble.x, LH.x);
   assert.ok(bubble.y < LH.y);
   untilCards(state);
@@ -694,7 +694,7 @@ test('예고 원: 첫 판 0~60초에는 숨기고(팁도 없음), 60초 뒤에�
   assert.ok(first(later, 'previewShow'));
   assert.ok(first(later, 'previewGold'));
   const tip = later.find(e => e.type === 'tip' && e.key === 'goldRule-6-12');
-  assert.equal(tip.text, '주민 6명, 적 12마리면 금빛!');
+  assert.equal(tip.text, '주민 6명, 적 12마리면 금빛 귀환!');
   assert.deepEqual(state.stats.tipsNew, ['goldRule-6-12']);
 });
 
@@ -814,10 +814,10 @@ test('아깝게 놓친 금빛: K≥문턱·n<문턱이면 nearMiss와 팁(판당
   const miss = first(near.events, 'nearMiss');
   assert.ok(miss, 'nearMiss');
   assert.equal(miss.need, 1);
-  assert.ok(near.events.some(e => e.type === 'tip' && e.text === '한 명만 더 있었으면 금빛!'));
+  assert.ok(near.events.some(e => e.type === 'tip' && e.text === '1명만 더 있었으면 금빛 귀환!'));
   const two = bankCase({ n: 4, k: 14 });
   assert.equal(first(two.events, 'nearMiss').need, 2);
-  assert.ok(two.events.some(e => e.type === 'tip' && e.text === '두 명만 더 있었으면 금빛!'));
+  assert.ok(two.events.some(e => e.type === 'tip' && e.text === '2명만 더 있었으면 금빛 귀환!'));
   assert.equal(first(bankCase({ n: 6, k: 14 }).events, 'nearMiss'), undefined, '금빛이면 없음');
   assert.equal(first(bankCase({ n: 5, k: 9 }).events, 'nearMiss'), undefined, 'K 미달이면 없음');
   // 판당 2번

@@ -174,7 +174,7 @@ test('풀린 배다리: 3:20 너울 예고(팁 줄) → 3:30 배다리 닫힘(cr
   const announce = tick(state, 0.3);
   const a = first(announce, 'eventAnnounce');
   assert.ok(a && a.id === 'fogBridge' && a.host === 'neoul');
-  assert.ok(announce.some(e => e.type === 'tip' && e.speaker === 'neoul' && /배다리가 풀렸구먼/.test(e.text)));
+  assert.ok(announce.some(e => e.type === 'tip' && e.speaker === 'neoul' && /배다리가 풀렸어/.test(e.text)));
   assert.equal(hudSnapshot(state).hintSpeaker, 'neoul');
   const baseRate = mothRate(state);
   const start = tick(state, 10, { x: 0, y: 0 }, { onTick: s => s.event.stage === 'active' });

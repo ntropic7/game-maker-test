@@ -106,7 +106,7 @@ export function updateThread(state, dt) {
     thread.hy = player.y;
     return;
   }
-  if (state.t >= EXPERIMENT.introAt && (!state.practice || state.practice.phase === 'done' || state.practice.phase === 'missed')) showRuleTip(state, 'threadIntro2', state.experiment === 'weaver' ? '적을 장판 위로 끌고 다녀!' : '크게 감을수록 많이 잡혀!', 3.6, null, 'info');
+  if (state.t >= EXPERIMENT.introAt && (!state.practice || state.practice.phase === 'done' || state.practice.phase === 'missed')) showRuleTip(state, 'threadIntro2', state.experiment === 'weaver' ? '적을 장판 위로 끌고 다니세요' : '크게 감을수록 많이 잡혀요', 3.6, null, 'info');
   // 실 점 쌓기: 걸은 만큼 늘리고, 상한을 넘는 오래된 점은 버린다.
   const points = thread.points;
   const last = points[points.length - 1];

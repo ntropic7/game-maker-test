@@ -130,7 +130,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
       bossWarned: false,
     },
     tutorial: firstNight
-      ? { step: 'move', stepAt: 0, hint: '끌어서 움직여 봐', moved: 0, done: false, flags: {} }
+      ? { step: 'move', stepAt: 0, hint: '화면을 끌어서 움직이세요', moved: 0, done: false, flags: {} }
       : { step: 'done', stepAt: 0, hint: null, moved: 0, done: true, flags: {} },
     bubbles: [],
     // v0.21 전설 무기 그림 상태(Core-W legend.js. 모양은 그 파일 머리 주석): 은하수 · 달무리 · 불꽃 요새

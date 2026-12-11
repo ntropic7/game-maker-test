@@ -108,7 +108,7 @@ test('v0.24 봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 �
 
 test('v0.24 봇 판: 남길 줄은 그대로 뜬다 — 장날 랑 첫 줄 · 구조 목표 달성 · 금빛 문턱 · 빛 머금기 규칙', () => {
   for (const r of runs()) {
-    assert.ok(r.tips.some(e => e.speaker === 'rang' && /^장날이다! \d+명 모아 등대로 가자!$/.test(e.text)), `${r.char}: 장날 첫 줄`);
+    assert.ok(r.tips.some(e => e.speaker === 'rang' && /^장날이야! \d+명 모아서 등대로 와 줘!$/.test(e.text)), `${r.char}: 장날 첫 줄`);
     assert.ok(r.tips.some(e => /^구조 목표 \d+명 달성!$/.test(e.text)), `${r.char}: 구조 목표 달성`);
     assert.ok(r.summary.tipsNew.some(key => key.startsWith('goldRule')), `${r.char}: 금빛 문턱(tipsNew ${r.summary.tipsNew.join(',')})`);
     assert.ok(r.summary.tipsNew.includes('seen-infuse'), `${r.char}: 빛 머금기 규칙`);
@@ -189,9 +189,9 @@ test('v0.24 작가 묶음: 뺀 줄의 글 칸은 지웠고, 다른 곳(UI 띠·�
   assert.equal(GROWTH_COPY.enemyTips, undefined, '짐승 안내 줄(12)');
   assert.ok(GROWTH_COPY.defeat && GROWTH_COPY.defeat.boar, '같은 묶음의 결과 화면 원인 한 줄(defeat)은 남긴다');
   assert.equal(GROWTH_COPY.seal.join, undefined, '봉인 상자 줄에 설 때(10)');
-  for (const char of ['pio', 'daol', 'dodam']) assert.equal(GROWTH_COPY.seal.by[char].join, undefined, `${char} 줄에 설 때(10)`);
+  for (const char of ['pio', 'daol', 'dodam']) assert.equal(GROWTH_COPY.seal.by[char], undefined, `${char} 판 중 혼잣말(v0.25에서 모두 뺐다)`);
   assert.equal(GROWTH_COPY.seal.grab, undefined, '부엉이가 상자를 처음 채 갈 때(13)');
-  assert.ok(GROWTH_COPY.seal.rule && GROWTH_COPY.seal.lost && GROWTH_COPY.seal.fell && GROWTH_COPY.seal.by.pio.lost, '봉인 규칙·잃음(UI 띠)·떨어짐은 남는다');
+  assert.ok(GROWTH_COPY.seal.rule && GROWTH_COPY.seal.lost && GROWTH_COPY.seal.fell, '봉인 규칙·잃음(UI 띠)·떨어짐은 남는다');
   assert.deepEqual(Object.keys(GROWTH_COPY.nest.gone), ['villager'], '둥지 사라짐: 주민 글(UI 띠)만 남는다(9)');
   assert.ok(GROWTH_COPY.nest.drop.villager && GROWTH_COPY.nest.drop.seal);
   const v22 = GROWTH_COPY.v22;

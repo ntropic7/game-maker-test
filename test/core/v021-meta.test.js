@@ -229,7 +229,7 @@ test('일어서기: revive 훈련이 있으면 마지막 하트를 잃는 순간
   assert.equal(far.kvx || 0, 0, '먼 적은 그대로');
   assert.equal(state.meta.revives, 0);
   assert.equal(hudSnapshot(state).revives, 0);
-  assert.deepEqual([state.tip.text, state.tip.speaker], [GROWTH_COPY.reviveBy.pio, 'pio'], '주인공 목소리(작가 reviveBy)');
+  assert.deepEqual([state.tip.text, state.tip.speaker], [GROWTH_COPY.revive, null], 'v0.25: 주인공 혼잣말 없이 기본 한 줄(reviveBy는 비었다)');
   assert.equal(runSummary(state).revived, 1);
   assert.equal(hurtPlayer(state, 'moth'), false, '3초 무적');
   // 두 번째로 마지막 하트를 잃으면 쓰러진다

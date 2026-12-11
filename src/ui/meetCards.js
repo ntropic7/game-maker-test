@@ -12,45 +12,45 @@ import { icon, faceSvg, UI_BOSS_NAME } from './icons.js';
 const UI_MEET_NAME = MONSTER_NAMES;
 export const UI_MEET_CARDS = Object.freeze({
   // ── 사람 · 등대 · 규칙 ──
-  lost: Object.freeze({ group: 'rule', name: '길 잃은 사람', icon: 'people', what: '곁을 지나가면 줄을 서서 따라와.', how: '줄을 등대로 데려가면 구조 끝.' }), // line.tryJoin · 맡기면 banked
-  bank: Object.freeze({ group: 'rule', name: '등대에 맡기기', icon: 'tower', what: '등대 빛 원 안에 들어가면 줄 선 사람을 맡겨.', how: '등대가 터져 둘레 적을 쓸어. 다시 차는 데 몇 초 걸려.' }), // lighthouse.startBank · 충전 10초(LIGHTHOUSE.recharge)
-  goal: Object.freeze({ group: 'rule', name: '구조 목표', icon: 'people', what: '위쪽 구조 숫자가 이번 밤 목표야.', how: '목표를 채우고 누리를 데려가야 새벽이 와.' }), // mission.js 새벽 = 누리 + goal명
-  infuse: Object.freeze({ group: 'rule', name: '빛 머금기', icon: 'mote', what: '등대가 찼을 때 3명 이상 맡기면 무기가 금빛으로 세져.', how: '많이 맡길수록 오래가. 꺼지기 전에 또 데려와.' }), // 충전된 맡기기 · INFUSION.minBank 3 · 1명당 perVillager초 · 남은 시간에 더함
-  gold: Object.freeze({ group: 'rule', name: '금빛 귀환', icon: 'star', what: '사람 6명 이상, 둘레 적 12마리 이상일 때 맡기면 돼.', how: '금빛 카드를 고르고, 빛도 더 오래 머금어.' }), // GOLD.n 6 · k 12 · 금빛 창 · INFUSION.goldScale
-  wave: Object.freeze({ group: 'rule', name: '몰려오는 적', icon: 'moth', what: '잠시 적이 한꺼번에 몰려와.', how: '등대 곁에서 맡겨서 한 번에 쓸어버려.' }), // director 물결(예고 → 시작)
-  nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '장수풍뎅이 등에 갇혀 있던 아이야.', how: '등대로 데려가면 새벽이 와. 구조 목표도 채워야 해.' }), // boss.defeatBoss → 줄 앞 · blockDawn
-  enrage: Object.freeze({ group: 'boss', name: '성난 보스', icon: 'crown', what: '보스를 오래 두면 성나서 빨라져.', how: '졸개도 늘어나니 그 전에 쓰러뜨려.' }), // ENRAGE speed · pace · crowd
+  lost: Object.freeze({ group: 'rule', name: '길 잃은 주민', icon: 'people', what: '곁을 지나가면 뒤를 따라와요.', how: '등대로 데려가면 구출돼요.' }), // line.tryJoin · 맡기면 banked
+  bank: Object.freeze({ group: 'rule', name: '등대에 맡기기', icon: 'tower', what: '등대 원 안에 들어가면 따라오던 주민을 맡겨요.', how: '등대가 터져 주변 적을 쓸어요. 다시 차려면 몇 초 걸려요.' }), // lighthouse.startBank · 충전 10초(LIGHTHOUSE.recharge)
+  goal: Object.freeze({ group: 'rule', name: '구조 목표', icon: 'people', what: '위쪽 구조 숫자가 이번 판 목표예요.', how: '목표를 채우고 누리를 등대로 데려가면 새벽이 와요.' }), // mission.js 새벽 = 누리 + goal명
+  infuse: Object.freeze({ group: 'rule', name: '빛 강화', icon: 'mote', what: '등대가 찼을 때 3명 이상 맡기면 잠깐 무기가 강해져요.', how: '많이 맡길수록 오래가요. 끝나기 전에 또 맡기면 늘어나요.' }), // 충전된 맡기기 · INFUSION.minBank 3 · 1명당 perVillager초 · 남은 시간에 더함
+  gold: Object.freeze({ group: 'rule', name: '금빛 귀환', icon: 'star', what: '주민 6명, 주변 적 12마리 이상일 때 맡기면 돼요.', how: '금빛 카드를 고르고, 빛 강화도 더 오래가요.' }), // GOLD.n 6 · k 12 · 금빛 창 · INFUSION.goldScale
+  wave: Object.freeze({ group: 'rule', name: '몰려오는 적', icon: 'moth', what: '잠깐 동안 적이 한꺼번에 몰려와요.', how: '등대 근처에서 맡기면 한 번에 쓸어 버릴 수 있어요.' }), // director 물결(예고 → 시작)
+  nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '장수풍뎅이 등에 갇혀 있던 아이예요.', how: '구조 목표를 채우고 누리를 데려가면 새벽이 와요.' }), // boss.defeatBoss → 줄 앞 · blockDawn
+  enrage: Object.freeze({ group: 'boss', name: '분노한 보스', icon: 'crown', what: '보스를 오래 두면 화가 나서 빨라져요.', how: '부하도 늘어나니 그 전에 처치하세요.' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
-  lantern: Object.freeze({ group: 'thing', name: '등롱', icon: 'lamp', what: '지나가면 켜져. 켜진 등롱 곁에선 나방이 느려져.', how: '켤 때마다 물건을 하나 떨궈.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
-  chest: Object.freeze({ group: 'thing', name: '등불 상자', icon: 'chest', what: '닿으면 열려. 무기나 장비 하나가 세져.', how: '다 키운 무기는 짝 장비가 있으면 진화해.' }), // ECONOMY.chest.levels 1 · 진화 먼저
-  seal: Object.freeze({ group: 'thing', name: '봉인 상자', icon: 'seal', what: '새 무기가 잠긴 상자야.', how: '줄에 세워 등대에 맡기면 대장간에서 풀 수 있어.' }), // meta 봉인 · bankSeals
-  trial: Object.freeze({ group: 'thing', name: '시험 칸', icon: 'bag', what: '이번 판에만 써 보는 무기야.', how: '대장간에서 풀면 다음 판부터 카드에 나와.' }), // 판에서 처음 맡긴 봉인(state.trial)
-  nest: Object.freeze({ group: 'thing', name: '부엉이 둥지', icon: 'nest', what: '부엉이가 채 간 사람이 여기 남아 있어.', how: '잠깐만 있으니 얼른 데려와.' }), // loot.nestDrop(달아난 부엉이가 남긴 것) · META.nest.life 25초
+  lantern: Object.freeze({ group: 'thing', name: '등롱', icon: 'lamp', what: '지나가면 켜져요. 켜진 등롱 근처에서는 나방이 느려져요.', how: '켤 때마다 아이템을 하나 떨어뜨려요.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
+  chest: Object.freeze({ group: 'thing', name: '등불 상자', icon: 'chest', what: '닿으면 열려요. 무기나 장비 하나가 강해져요.', how: '최대 단계 무기에 짝 장비가 있으면 진화해요.' }), // ECONOMY.chest.levels 1 · 진화 먼저
+  seal: Object.freeze({ group: 'thing', name: '봉인 상자', icon: 'seal', what: '새 무기가 들어 있는 상자예요.', how: '등대에 맡기면 대장간에서 풀 수 있어요.' }), // meta 봉인 · bankSeals
+  trial: Object.freeze({ group: 'thing', name: '시험 칸', icon: 'bag', what: '이번 판에만 써 보는 무기예요.', how: '대장간에서 풀면 다음 판부터 카드로 나와요.' }), // 판에서 처음 맡긴 봉인(state.trial)
+  nest: Object.freeze({ group: 'thing', name: '부엉이 둥지', icon: 'nest', what: '부엉이가 잡아간 주민이 여기 남아 있어요.', how: '잠깐만 남아 있으니 빨리 데려오세요.' }), // loot.nestDrop(달아난 부엉이가 남긴 것) · META.nest.life 25초
   // ── 판 중 사건 ──
-  market: Object.freeze({ group: 'event', name: '반딧불 장날', icon: 'drum', what: '춤추는 사람들한테 나방이 몰려들어.', how: '사람을 데려오면 나방도 따라와. 등대에서 터뜨려.' }), // nightEvent market(나방 goal market)
-  grandkids: Object.freeze({ group: 'event', name: '보리의 손주들', icon: 'child', what: '손주 넷이 맵 끝에 숨어 있어. 한 명이 두 사람 몫이야.', how: '넷을 한꺼번에 맡기면 금빛 귀환이야.' }), // EVENTS.grandkids weight 2 · kidsAll → 금빛
+  market: Object.freeze({ group: 'event', name: '반딧불 장날', icon: 'drum', what: '춤추는 주민들한테 나방이 몰려들어요.', how: '주민을 데려오면 나방도 따라와요. 등대에서 터뜨리세요.' }), // nightEvent market(나방 goal market)
+  grandkids: Object.freeze({ group: 'event', name: '보리의 손주들', icon: 'child', what: '손주 4명이 맵 끝에 숨어 있어요. 1명이 2명 몫이에요.', how: '4명을 한꺼번에 맡기면 금빛 귀환이에요.' }), // EVENTS.grandkids weight 2 · kidsAll → 금빛
   // ── 적(이름 = 도감 몬스터 칸) ──
-  moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '가장 흔한 적. 닿으면 하트가 줄어.', how: '무기는 알아서 쏴. 너는 움직이기만 해.',
-    by: Object.freeze({ daol: '빛실로 원을 닫으면 그 안이 불 장판이 돼.', dodam: '멈춰 서면 포탑이 서서 알아서 쏴.' }) }), // ENEMIES.moth damage 1 · 피오 자동 사격 · 다올 고리 · 도담 포탑
-  biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '줄 끝 사람을 노려 덮쳐. 보라 점선이 신호야.', how: '줄 끝을 휘둘러 피하거나 먼저 쓰러뜨려.' }), // biter telegraph(보라 점선, renderer)
-  lump: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.lump, icon: 'lump', what: '느리게 다가와 땅을 내려찍어.', how: '빨간 원이 차오르면 밖으로 피해.' }), // lump slamRadius 80
-  gnawer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gnawer, icon: 'gnawer', what: '등대로 기어가 불빛을 갉아. 너는 안 때려.', how: '등대에 붙기 전에 쓰러뜨려.' }), // 피오를 쫓지 않고 닿아도 아프지 않다
-  burr: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.burr, icon: 'burr', what: '거리를 두고 부풀었다가 가시를 사방으로 쏴.', how: '부풀면 가시 사이로 피해.' }), // keepMin · telegraph · spines 8
-  apple: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.apple, icon: 'apple', what: '쓰러뜨리면 애벌레 셋으로 갈라져.', how: '애벌레는 빠르지만 약해.' }), // apple worms 3
-  worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', what: '썩은 사과에서 나온 애벌레야.', how: '빠르게 달려들지만 금방 쓰러져.' }), // worm hp 8 · speed 95
-  owl: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.owl, icon: 'owl', what: '날아와서 사람을 채 가. 그림자 원이 신호야.', how: '채 가면 쏘아 떨어뜨려. 사람이 그 자리에 내려.' }), // owl mark · releaseCarried
-  spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어. 밟으면 느려져.', how: '거미줄은 밟지 말고 돌아가.' }), // spider webSlow
-  spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', what: '왕거미가 부르는 새끼 거미야.', how: '곧장 쫓아와. 약하니 먼저 쓰러뜨려.' }), // spiderling hp 12 · speed 112
-  wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가까이 오면 순간이동하고 곧 터져.', how: '고리가 보이면 밖으로 피하거나 먼저 쓰러뜨려.' }), // wisp blink · fuse ringR
-  boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와 곧게 돌진해. 줄도 끊어.', how: '예고선이 보이면 옆으로 꺾어.' }), // boar herd · charge · 줄 끊기
-  elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이야.', how: '쓰러뜨리면 등불 상자를 떨궈.' }), // ELITE hpMult · loot.dropChest
-  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스야. 쓰러뜨려야 2막으로 가.', how: '등에 갇힌 사람들도 풀려나. 가시 고리를 피해.' }), // 막 보스 · 우리 열기 · 가시 고리
-  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스야. 쓰러뜨려야 3막으로 가.', how: '새끼 거미를 부르고 거미줄로 끌어당겨.' }), // MIDBOSS.queenSpider summon · pull
-  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '마지막 보스야. 쓰러뜨리면 누리가 풀려나.', how: '돌진은 석등 뒤로 피해.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
+  moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '가장 흔한 적이에요. 닿으면 하트가 줄어요.', how: '무기는 자동으로 쏴요. 움직이기만 하세요.',
+    by: Object.freeze({ daol: '빛실로 원을 닫으면 그 안에 불 장판이 생겨요.', dodam: '멈춰 서면 포탑을 세워 자동으로 쏴요.' }) }), // ENEMIES.moth damage 1 · 피오 자동 사격 · 다올 고리 · 도담 포탑
+  biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '줄 맨 끝 주민을 노려요. 보라색 점선이 보이면 곧 덮쳐요.', how: '줄을 크게 돌려 피하거나 먼저 처치하세요.' }), // biter telegraph(보라 점선, renderer)
+  lump: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.lump, icon: 'lump', what: '느리게 다가와 땅을 내려찍어요.', how: '빨간 원이 차오르면 밖으로 피하세요.' }), // lump slamRadius 80
+  gnawer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gnawer, icon: 'gnawer', what: '등대로 기어가 불빛을 갉아 먹어요. 사람은 공격하지 않아요.', how: '등대에 붙기 전에 처치하세요.' }), // 피오를 쫓지 않고 닿아도 아프지 않다
+  burr: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.burr, icon: 'burr', what: '거리를 두고 부풀었다가 가시를 사방으로 쏴요.', how: '부풀면 가시 사이로 피하세요.' }), // keepMin · telegraph · spines 8
+  apple: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.apple, icon: 'apple', what: '처치하면 애벌레 3마리로 갈라져요.', how: '애벌레는 빠르지만 약해요.' }), // apple worms 3
+  worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', what: '썩은 사과에서 나온 애벌레예요.', how: '빠르게 달려들지만 금방 쓰러져요.' }), // worm hp 8 · speed 95
+  owl: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.owl, icon: 'owl', what: '날아와서 주민을 잡아가요. 그림자 원이 보이면 곧 내려와요.', how: '잡아가면 쏘아 떨어뜨리세요. 주민이 그 자리에 내려와요.' }), // owl mark · releaseCarried
+  spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어요. 밟으면 느려져요.', how: '거미줄은 밟지 말고 돌아가세요.' }), // spider webSlow
+  spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', what: '왕거미가 불러내는 새끼 거미예요.', how: '곧장 쫓아와요. 약하니 먼저 처치하세요.' }), // spiderling hp 12 · speed 112
+  wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가까이 오면 순간이동하고 곧 터져요.', how: '고리가 보이면 밖으로 피하거나 먼저 처치하세요.' }), // wisp blink · fuse ringR
+  boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와서 똑바로 돌진해요. 줄도 끊어요.', how: '예고선이 보이면 옆으로 피하세요.' }), // boar herd · charge · 줄 끊기
+  elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이에요.', how: '처치하면 등불 상자를 떨어뜨려요.' }), // ELITE hpMult · loot.dropChest
+  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스예요. 처치해야 2막으로 넘어가요.', how: '등에 갇힌 사람들도 풀려나요. 가시 고리를 피하세요.' }), // 막 보스 · 우리 열기 · 가시 고리
+  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스예요. 처치해야 3막으로 넘어가요.', how: '새끼 거미를 부르고 거미줄로 끌어당겨요.' }), // MIDBOSS.queenSpider summon · pull
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '마지막 보스예요. 처치하면 누리가 풀려나요.', how: '돌진은 석등 뒤로 피하세요.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
   // ── 나루(2탄, 보류 중) ──
-  river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '강은 다리로만 건너. 적은 돌다리로만 와.', how: '배다리는 사람만 건너. 적을 따돌리기 좋아.' }), // terrain: 돌다리 모두 · 배다리 사람만
-  fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어. 잠깐 사람도 돌다리로만 건너.', how: '사건이 끝나면 배다리가 다시 묶여.' }), // EVENTS.fogBridge
-  heron: Object.freeze({ group: 'ferry', name: UI_BOSS_NAME.heron, icon: 'heron', what: '나루의 보스야. 쓰러뜨리면 누리가 풀려나.', how: '물을 등지고 서면 강에 처박혀. 안개 원은 피해.' }), // heron plunge · mist · defeatBoss
+  river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '강은 다리로만 건널 수 있어요. 적은 돌다리로만 와요.', how: '배다리는 사람만 건너요. 적을 따돌리기 좋아요.' }), // terrain: 돌다리 모두 · 배다리 사람만
+  fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어요. 잠깐 사람도 돌다리로만 건너요.', how: '사건이 끝나면 배다리가 다시 이어져요.' }), // EVENTS.fogBridge
+  heron: Object.freeze({ group: 'ferry', name: UI_BOSS_NAME.heron, icon: 'heron', what: '나루의 보스예요. 처치하면 누리가 풀려나요.', how: '물을 등지고 서면 강에 처박혀요. 안개 원은 피하세요.' }), // heron plunge · mist · defeatBoss
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
@@ -113,12 +113,12 @@ export function uiMeetMarkup(card, { index = 1, total = 1 } = {}) {
       <i class="mc-tail" aria-hidden="true"></i>
       <header class="mc-head">
         <i class="mc-art${card.face ? ' face' : ''}" aria-hidden="true">${uiMeetArt(card)}</i>
-        <span class="mc-title"><small class="mc-eyebrow">처음 보는 것</small><b class="mc-name" id="meet-name">${uiMeetEsc(card.name)}</b></span>
+        <span class="mc-title"><small class="mc-eyebrow">새 적</small><b class="mc-name" id="meet-name">${uiMeetEsc(card.name)}</b></span>
         ${count}
       </header>
       <p class="mc-what" id="meet-what">${uiMeetEsc(card.what)}</p>
       <p class="mc-how" id="meet-how">${uiMeetEsc(card.how)}</p>
-      <button class="primary mc-ok" id="meet-ok" type="button" aria-label="알겠어. 설명을 닫고 계속해" disabled>알겠어</button>
+      <button class="primary mc-ok" id="meet-ok" type="button" aria-label="확인. 설명을 닫고 계속해요" disabled>확인</button>
     </section>`;
 }
 

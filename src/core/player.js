@@ -44,7 +44,7 @@ export function updatePlayer(state, dt, input) {
         player.onCrossing = crossing.id;
         state.stats.crossings[crossing.id] = (state.stats.crossings[crossing.id] || 0) + 1;
         if (!state.stats.firstCrossing) state.stats.firstCrossing = { id: crossing.id, t: Math.round(state.t) };
-        if (!crossing.ground) showRuleTip(state, 'pontoonPeople', '배다리는 사람만 건너.', 2.6);
+        if (!crossing.ground) showRuleTip(state, 'pontoonPeople', '배다리는 사람만 건널 수 있어요', 2.6);
       }
       player.lastCrossing = crossing.id;
       player.lastCrossingAt = state.t;
@@ -57,7 +57,7 @@ export function updatePlayer(state, dt, input) {
           const north = player.y < (crossing.y + crossing.h / 2);
           player.y = north ? crossing.y - 40 : crossing.y + crossing.h + 40;
           emit(state, 'pontoonSway', { x: player.x, y: player.y });
-          showRuleTip(state, 'pontoonSway', '출렁인다, 오래 못 서!', 2.6, 'neoul');
+          showRuleTip(state, 'pontoonSway', '배다리 위에는 오래 서 있을 수 없어요', 2.6);
         }
       } else {
         player.pontoonStill = 0;
@@ -82,7 +82,7 @@ export function hurtPlayer(state, cause) {
     player.hurt = 0.25;
     repel(state);
     emit(state, 'heatShield', { x: player.x, y: player.y, cause });
-    showRuleTip(state, 'heatShield', '불씨가 대신 맞았어!', 2.4);
+    showRuleTip(state, 'heatShield', '불씨가 대신 맞았어요', 2.4);
     return true;
   }
   // 빛실 올가미: 실이 240 이상이면 하트 대신 실이 끊어진다(방패)
@@ -91,7 +91,7 @@ export function hurtPlayer(state, cause) {
     player.hurt = 0.25;
     repel(state);
     emit(state, 'threadShield', { x: player.x, y: player.y, cause });
-    showRuleTip(state, 'threadShield', '빛실이 대신 끊어졌어!', 2.4);
+    showRuleTip(state, 'threadShield', '빛실이 대신 끊어졌어요', 2.4);
     return true;
   }
   // 잔칫상 목도리: 쓰러질 피격 1번을 대신 맞고 날아간다.

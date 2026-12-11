@@ -20,7 +20,7 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
-export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '재덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
+export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '잿덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 const FOUND_ITEMS = ITEMS.filter(item => !item.instant).map(item => item.id);
 const FOUND_EVOLUTIONS = EVOLUTIONS.map(item => item.weapon);
 const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
@@ -285,21 +285,21 @@ const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', ran
 const NAMED_SHORT = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울', moru: '모루' };
 // 결과 화면 얼굴 카드: 그 밤에서 기다리는 사람과 한마디
 const FACE_LINES = {
-  unlock: { named: 'neoul', line: '배다리 묶어 놨다. 건너와.' },
-  market: { named: 'rang', line: '장날 북, 다시 둥둥 울릴게!' },
+  unlock: { named: 'neoul', line: '배다리 다 묶어 놨어. 건너와.' },
+  market: { named: 'rang', line: '다음 장날에 또 북 칠게!' },
   grandkids: { named: 'bori', line: '손주들이 아직 안 보여…' },
-  fogBridge: { named: 'neoul', line: '안개가 짙구먼. 배다리는 손봐 두마.' },
-  ferry: { named: 'neoul', line: '등불 켜 두마. 또 와.' },
+  fogBridge: { named: 'neoul', line: '안개가 짙네. 배다리는 내가 고쳐 둘게.' },
+  ferry: { named: 'neoul', line: '등불 켜 둘게. 또 와.' },
   ferryRetry: { named: 'neoul', line: '안개가 짙었지. 다시 건너와.' },
-  orchardRetry: { named: 'bori', line: '괜찮다. 빵 데워 두마. 다시 가 보자.' },
-  orchard: { named: 'bori', line: '과수원에 빵 구워 놓으마.' },
+  orchardRetry: { named: 'bori', line: '괜찮아. 다시 가 보렴.' },
+  orchard: { named: 'bori', line: '빵 구워 놓을게. 또 오렴.' },
 };
 // 금빛 도감 칸: 이름과 "아직 어두울 때" 보여 줄 여는 방법
 const GOLD_INFO = {
-  split: { hint: '갈래 빛을 지닌 채 금빛 귀환' },
-  tailLantern: { hint: '꼬리 등불을 지닌 채 금빛 귀환' },
-  knot: { hint: '매듭을 지닌 채 금빛 귀환' },
-  echo: { hint: '등대 메아리를 지닌 채 금빛 귀환' },
+  split: { hint: '갈래 빛을 가진 채 금빛 귀환' },
+  tailLantern: { hint: '꼬리 등불을 가진 채 금빛 귀환' },
+  knot: { hint: '매듭을 가진 채 금빛 귀환' },
+  echo: { hint: '등대 메아리를 가진 채 금빛 귀환' },
   bread: { hint: '보리 할머니와 함께 금빛 귀환' },
   cannon: { hint: '도담과 함께 금빛 귀환' },
   lullaby: { hint: '랑과 함께 금빛 귀환' },
@@ -308,20 +308,20 @@ const goldName = id => (GOLD_CARDS.find(card => card.base === id || card.gift ==
 
 // 쓰러진 원인별 한 줄(새 문장 afterlight-v019-new-copy.md §14). 원인이 분명하면 캐릭터 힌트보다 먼저 쓴다(PM §13).
 const DEFEAT_HINT = {
-  biter: '꼬리물이는 줄 끝을 노려. 계속 움직여!',
-  biterDash: '꼬리물이는 줄 끝을 노려. 계속 움직여!',
-  slam: '빨간 원이 차기 전에 피해!',
-  ash: '빨간 원이 차기 전에 피해!',
-  spine: '부풀면 물러나. 가시는 사방으로 날아!',
-  burr: '부풀면 물러나. 가시는 사방으로 날아!',
-  apple: '썩은 사과가 터지면 애벌레가 쏟아져. 거리를 둬!',
-  worm: '썩은 사과가 터지면 애벌레가 쏟아져. 거리를 둬!',
-  kingBurrRoll: '왕밤송이가 구르면 옆으로 비켜!',
-  kingBurr: '왕밤송이가 구르면 옆으로 비켜!',
-  charge: '돌진은 석등 뒤로 피해!',
-  lighthouse: '빛갉이부터 잡아. 등대가 먼저야.',
-  plunge: '물을 등지고 서. 해오라기가 강에 처박혀!',
-  mist: '안개 원이 차기 전에 피해!',
+  biter: '꼬리물이는 줄 맨 끝 주민을 노려요. 계속 움직이세요.',
+  biterDash: '꼬리물이는 줄 맨 끝 주민을 노려요. 계속 움직이세요.',
+  slam: '빨간 원이 다 차기 전에 밖으로 피하세요.',
+  ash: '빨간 원이 다 차기 전에 밖으로 피하세요.',
+  spine: '밤송이가 부풀면 거리를 벌리세요. 가시가 사방으로 날아가요.',
+  burr: '밤송이가 부풀면 거리를 벌리세요. 가시가 사방으로 날아가요.',
+  apple: '썩은 사과를 처치하면 애벌레가 나와요. 거리를 두세요.',
+  worm: '썩은 사과를 처치하면 애벌레가 나와요. 거리를 두세요.',
+  kingBurrRoll: '왕밤송이가 구르면 옆으로 피하세요.',
+  kingBurr: '왕밤송이가 구르면 옆으로 피하세요.',
+  charge: '장수풍뎅이의 돌진은 석등 뒤로 피하세요.',
+  lighthouse: '빛갉이를 먼저 처치해서 등대를 지키세요.',
+  plunge: '물을 등지고 서면 해오라기가 강에 처박혀요.',
+  mist: '안개 원이 다 차기 전에 밖으로 피하세요.',
 };
 
 // 판 결과를 기억에 반영하고, 결과 화면의 세 줄(오늘 구한 사람 / 마을에서 달라진 것 / 다음 판 훅)을 만든다.
@@ -355,16 +355,16 @@ export function applyRun(profile, summary) {
     changes.push(`${list.join(', ')}${josa(list[list.length - 1], '이', '가')} 마을에 왔어요`);
   }
   if (afterWindows > beforeWindows) changes.push(`창문 ${afterWindows - beforeWindows}칸에 불이 켜졌어요`);
-  if (lineRecord) changes.push(`가장 긴 행렬 ${summary.maxLine}명`);
+  if (lineRecord) changes.push(`가장 긴 줄 ${summary.maxLine}명`);
   if (burstRecord && summary.maxBurstKills >= 5) changes.push(`가장 큰 폭발 ×${summary.maxBurstKills}`);
-  if (!changes.length) changes.push('마을이 조용히 당신을 기다려요');
+  if (!changes.length) changes.push('마을 주민들이 기다리고 있어요');
   let hook;
-  if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `마을 창문 ${WINDOW_TOTAL - afterWindows}칸이 아직 어두워요 · 더 많이 데려오면 밝아져요`;
-  else if (!next.met.dodam) hook = '동쪽 어둠에서 망치 소리가 들려요';
-  else if (!next.met.rang) hook = '서쪽 어둠에서 북소리가 들려요';
-  else if (summary.result !== 'dawn') hook = '돌등에 뿔을 박게 하면 장수풍뎅이가 쓰러져요';
+  if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `마을 창문 ${WINDOW_TOTAL - afterWindows}칸이 아직 어두워요. 더 많이 구하면 불이 켜져요`;
+  else if (!next.met.dodam) hook = '동쪽에서 망치 소리가 들려요';
+  else if (!next.met.rang) hook = '서쪽에서 북소리가 들려요';
+  else if (summary.result !== 'dawn') hook = '장수풍뎅이가 석등에 뿔을 박으면 기절해요';
   else if (summary.maxBurstKills < 40) hook = '적을 등대까지 끌고 오면 더 크게 터져요';
-  else hook = `더 빠른 새벽에 도전해 보세요 (최단 ${formatTime(next.records.fastestDawn)})`;
+  else hook = `최단 기록 ${formatTime(next.records.fastestDawn)} · 더 빨리 도전해 보세요`;
   next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
   const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
 
@@ -403,11 +403,11 @@ export function applyRun(profile, summary) {
     thread: '나방 무리를 빙 둘러 원을 닫아요 · 실이 길면 한 번은 실이 대신 끊어져요',
     graze: '나방 곁을 스쳐 지나온 길에 불씨를 붙이고, 둘러싸이기 전에 손을 떼요',
     // v0.17 다올 · v0.18 도담(UI 팀 보고: 일반 힌트가 나왔다)
-    weaver: '적을 장판 위로 끌고 다녀!',
-    builder: '길목에 멈춰 서서 포탑을 세워!',
+    weaver: '적을 장판 위로 끌고 다니세요',
+    builder: '길목에 멈춰 서서 포탑을 세우세요',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적을 등대까지 끌고 와서 터뜨려!';
+  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적을 등대까지 끌고 와서 터뜨리세요';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록, 열림, 얼굴 카드, 다른 밤 타일, 아깝다 1줄 ──
@@ -550,23 +550,23 @@ function nearMissOf(summary) {
   const who = best.named && best.named.find(id => id !== 'nuri');
   const name = who ? NAMED_SHORT[who] : null;
   const lack = best.needN ? `${best.needN}명` : `적 ${best.needK}마리`;
-  return `${formatTime(best.t)} ${name ? `${name}${josa(name, '과', '와')} 함께 ` : ''}${lack} 차이로 금빛을 놓쳤어`;
+  return `${formatTime(best.t)} ${name ? `${name}${josa(name, '과', '와')} 함께 ` : ''}${lack} 차이로 금빛 귀환을 놓쳤어요`;
 }
 
 // 오늘 밤의 장면 한 줄(우선순위: 눈부신 귀환 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발).
 function sceneLine(summary) {
   const log = summary.goldLog || [];
   const dazzling = log.find(entry => entry.tier === 'dazzling');
-  if (dazzling) return `${formatTime(dazzling.t)} 눈부신 귀환! 주민 ${dazzling.n}명, 끌고 온 적 ${dazzling.k}`;
+  if (dazzling) return `${formatTime(dazzling.t)} 금빛 귀환 ×2! 주민 ${dazzling.n}명, 끌고 온 적 ${dazzling.k}`;
   const withNamed = log.find(entry => entry.named && entry.named.length && !entry.kidsAll);
   if (withNamed) {
     const name = NAMED_SHORT[withNamed.named[0]];
     return `${formatTime(withNamed.t)} ${name}${josa(name, '과', '와')} 함께 금빛 귀환! 주민 ${withNamed.n}명`;
   }
-  if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 넷이 다 돌아왔어!';
-  if (summary.event?.id === 'market' && summary.event.success) return `장날에 적 ${summary.event.bestK}마리를 끌고 와 금빛으로 펑!`;
+  if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명이 모두 돌아왔어요!';
+  if (summary.event?.id === 'market' && summary.event.success) return `장날에 적 ${summary.event.bestK}마리를 끌고 와 금빛 귀환!`;
   if (log.length) return `${formatTime(log[0].t)} 금빛 귀환! 주민 ${log[0].n}명, 끌고 온 적 ${log[0].k}`;
-  if (summary.maxBurstKills >= 5) return `한 번에 적 ${summary.maxBurstKills}마리를 터뜨렸어!`;
+  if (summary.maxBurstKills >= 5) return `한 번에 적 ${summary.maxBurstKills}마리 처치!`;
   return null;
 }
 
@@ -579,7 +579,7 @@ function nextGoal(profile, codex, destination) {
       : { kind: 'event', id: 'grandkids', text: '다음 밤: 보리의 손주들이 숨어 있어요' };
   }
   const dark = codex.gold.find(item => !item.lit);
-  if (dark) return { kind: 'gold', id: dark.id, text: `어두운 금빛 등불 · ${dark.name} — ${dark.hint}` };
+  if (dark) return { kind: 'gold', id: dark.id, text: `어두운 금빛 등불 · ${dark.name} · ${dark.hint}` };
   if (plan.slot80 && !profile.met[plan.slot80]) return { kind: 'face', id: plan.slot80, text: `다음 밤엔 ${NAMED_NAME[plan.slot80]}${josa(NAMED_NAME[plan.slot80], '을', '를')} 만나요` };
   if (destination.open) return { kind: 'destination', id: destination.id, text: `${destination.name} · 강 건너 불빛이 보여요 · 곧 떠날 수 있어요` };
   return { kind: 'record', id: 'gold', text: `금빛 귀환 최고 ${profile.records.goldReturns}번 · 더 많이 노려 보세요` };

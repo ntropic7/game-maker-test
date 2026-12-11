@@ -587,7 +587,7 @@ export function createRenderer(canvas) {
         break;
       case 'bossStun':
         // 위쪽은 HUD·팁 자리라서 기절 문구는 보스 발밑에 띄운다.
-        p.spawn({ kind: 'text', text: '기절! 지금이야!', x: insideX(event.x, event.y + 46), y: event.y + 46, size: 22, life: 1.6, color: '#ffe08a', additive: false });
+        p.spawn({ kind: 'text', text: '기절!', x: insideX(event.x, event.y + 46), y: event.y + 46, size: 22, life: 1.6, color: '#ffe08a', additive: false });
         addTrauma(camera, 0.9);
         addFlash(camera, 0.35, '#ffe0a0');
         p.burst(event.stoneX, event.stoneY - 20, 26, { kind: 'shard', color: '#9a9c94', speed: 280, life: 0.8, size: 3.5, gravity: 420, spin: 9, additive: false });

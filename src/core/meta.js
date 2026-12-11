@@ -174,7 +174,7 @@ export function metaNoteSealBanked(state, box, x, y, dawn = false) {
 }
 
 // v0.22 시험 칸 안내 자리 표시 글(작가 GROWTH_COPY.v22.trial.got이 병합 뒤에 생기면 그것을 쓴다). 조사가 붙지 않게 쓴다
-export const TRIAL_GOT_PLACEHOLDER = '{weapon}, 이 판에서 바로 써 보자!';
+export const TRIAL_GOT_PLACEHOLDER = '{weapon} 봉인 획득! 이번 판에 바로 쓸 수 있어요';
 
 // 맡긴 봉인 안내 한 줄(여럿이면 전설이 먼저): "{weapon} 봉인 찾았다! 대장간에서 풀자." · 전설은 "전설 봉인을 지켜 냈어!"
 export function metaSayBanked(state, boxes) {

@@ -196,7 +196,7 @@ function goldRuleTip(state, n, th) {
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리면 금빛!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리면 금빛 귀환!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -328,7 +328,7 @@ function resolveBank(state) {
   // v0.22 빛 머금기(infusion.js): 충전된 맡기기에서 minBank명 이상(회복 문턱과 같다). 무기 쪽 적용은 Core-W(infusionOn)
   if (charged && n >= INFUSION.minBank) {
     startInfusion(state, { n, gold: tier === 'gold' || tier === 'dazzling', captives });
-    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '맡긴 만큼 무기가 빛을 머금어!'), 2.6, null, 'gold');
+    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '많이 맡길수록 빛 강화가 오래가요'), 2.6, null, 'gold');
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
@@ -361,8 +361,6 @@ function startDawn(state) {
   metaBankAllSeals(state);
 }
 
-// 안내에서 사람 수는 우리말로 센다(문체 지침 §6): 한 명, 두 명 … 열 명. 그보다 많으면 숫자.
-const LH_NATIVE_COUNT = Object.freeze(['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열']);
 // 아깝게 놓친 금빛(검토 회의 P0-3): 반경 안 적은 문턱 이상인데 사람이 모자랐다. "한 명만 더"를 판당 2번까지 알려 준다.
 function nearMiss(state, n, k) {
   const th = goldThresholds(state);
@@ -372,7 +370,7 @@ function nearMiss(state, n, k) {
   const need = th.n - n;
   const lighthouse = state.lighthouse;
   emit(state, 'nearMiss', { x: lighthouse.x, y: lighthouse.y, need, n, k });
-  announce(state, null, `${LH_NATIVE_COUNT[need] ? `${LH_NATIVE_COUNT[need]} 명` : `${need}명`}만 더 있었으면 금빛!`, 2.6, 'gold');
+  announce(state, null, `${need}명만 더 있었으면 금빛 귀환!`, 2.6, 'gold');
 }
 
 // 금빛 귀환: 금빛 창 예약, 주민 반응, 기록. 폭발(burst)보다 먼저 알린다(연출 순서).
@@ -624,7 +622,7 @@ function noteEvoReady(state) {
     at[evolution.weapon] = Object.keys(at).length + 1;
     emit(state, 'evoReady', { id: evolution.weapon, gear: evolution.gear, card: evolution.id, x: state.player.x, y: state.player.y });
     // v0.20 처음 보는 체계 안내(프로필 1회): 진화는 상자나 금빛 귀환에서 받는다
-    showRuleTip(state, 'evoReady', `${evolution.name} 준비! 상자나 금빛 귀환에서 진화해`, 3, null, 'gold');
+    showRuleTip(state, 'evoReady', `${evolution.name} 진화 준비 완료! 상자나 금빛 귀환에서 진화해요`, 3, null, 'gold');
   }
 }
 
