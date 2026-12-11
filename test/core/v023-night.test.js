@@ -291,7 +291,7 @@ test('맵 구석에서 쓰러져도 쏟아진 사람은 맵 안(피오가 닿는
 
 // ── 1:30 우두머리 ──
 
-test('1:30 우두머리는 포획자가 아니다: 보통 큰 나방(우리·껍데기·경고 줄 없음, 진행 막대 표식에도 없음)', () => {
+test('1:30 우두머리는 포획자가 아니다: 보통 큰 나방(우리·껍데기·경고 줄 없음, 진행 막대 표식에도 없음 · v0.24: 우두머리 안내 줄도 없음)', () => {
   const state = sceneNight();
   state.options.tipsSeen = {};
   state.t = 88;
@@ -305,7 +305,8 @@ test('1:30 우두머리는 포획자가 아니다: 보통 큰 나방(우리·껍
   assert.equal(elite.cages, undefined, '우리 없음');
   assert.equal(elite.shell, undefined, '껍데기 없음');
   assert.ok(!(state.director.shellOwners || []).includes(elite));
-  assert.ok(events.some(e => e.type === 'tip' && e.text === '졸개 부르기 전에 잡아!'), 'v0.21 우두머리 팁 그대로');
+  assert.ok(!events.some(e => e.type === 'tip' && e.text === '졸개 부르기 전에 잡아!'), 'v0.24: 우두머리 안내 줄(ELITE_TIPS)은 뺐다');
+  assert.ok(!state.stats.tipsNew.some(key => key.startsWith('elite-')));
   assert.ok(!events.some(e => e.type === 'tip' && /망태|껍데기|우리/.test(e.text || '')));
   state.director.quiet = true;
   elite.hp = elite.maxHp * 0.4;
@@ -316,7 +317,10 @@ test('1:30 우두머리는 포획자가 아니다: 보통 큰 나방(우리·껍
 
 // ── 첫 판 안내 ──
 
-test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, boss는 첫 막 보스(왕밤송이)가 나올 때 한 번(보스 경고 대신 단계 글)', () => {
+// v0.24(오너 테스트 #5): 막 보스 경고 줄(옛 shell.bossWarn "보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!")은 뺐다. 첫 판의 단계 글은 남는다.
+const OLD_BOSS_WARN = '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!';
+
+test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, boss는 첫 막 보스(왕밤송이)가 나올 때 한 번(v0.24: 그 밖의 보스 경고 줄은 없다)', () => {
   // 1·2단계(옛 단계 글, 가만히 있어도 넘어간다)
   const first = startNight({ seed: 3, firstNight: true });
   const stages = [];
@@ -336,8 +340,8 @@ test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, 
   assert.deepEqual({ stage: stage[0].stage, index: stage[0].index, text: stage[0].text }, { stage: 'boss', index: 5, text: want });
   assert.ok(Math.abs(stage[0].t - spawn.t) <= 2 * STEP, '나오는 순간');
   assert.equal(state.tip.text, want, '안내 줄은 단계 글');
-  assert.ok(!events.some(e => e.type === 'tip' && e.text === GROWTH_COPY.v22.shell.bossWarn), '첫 막 보스는 경고 줄 대신 단계 글');
-  // 왕밤송이를 쓰러뜨리면 다음 막. 왕거미가 나올 때는 단계 없이 보스 경고(새 글)
+  assert.ok(!events.some(e => e.type === 'tip' && e.text === OLD_BOSS_WARN), '첫 막 보스는 단계 글만');
+  // 왕밤송이를 쓰러뜨리면 다음 막. 왕거미가 나올 때는 단계도 경고 줄도 없다(v0.24)
   killEnemy(state, state.director.midboss, 'spark');
   events = runUntil(state, 240, (s, ev) => ev.some(e => e.type === 'midbossSpawn'));
   const queen = events.find(e => e.type === 'midbossSpawn');
@@ -345,15 +349,16 @@ test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, 
   events = events.concat(runUntil(state, 0.1, () => false));
   // (막 선물 카드 창이 열리면 card 단계는 뜰 수 있다. boss는 한 번뿐)
   assert.ok(!events.some(e => e.type === 'tutorialStage' && e.stage === 'boss'), 'boss 단계는 한 번');
-  assert.equal(GROWTH_COPY.v22.shell.bossWarn, '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!');
-  assert.ok(events.some(e => e.type === 'tip' && e.text === GROWTH_COPY.v22.shell.bossWarn && Math.abs(e.t - queen.t) <= 2 * STEP));
+  assert.equal(GROWTH_COPY.v22.shell.bossWarn, undefined, 'v0.24: 보스 경고 글 칸은 지웠다');
+  assert.ok(!events.some(e => e.type === 'tip' && e.text === OLD_BOSS_WARN), 'v0.24: 왕거미가 나와도 경고 줄 없음');
   assert.ok(Math.abs(state.tutorial.stages.boss - spawn.t) <= 2 * STEP);
-  // 보통 판: 단계 없이 보스 경고만
+  // 보통 판: 단계도 보스 경고 줄도 없다(v0.24). 보스는 "지금 할 일" 줄이 말한다
   const later = sceneNight();
   later.t = 168;
   const ev2 = runUntil(later, 5, (s, ev) => ev.some(e => e.type === 'midbossSpawn'));
+  assert.ok(ev2.some(e => e.type === 'midbossSpawn'));
   assert.ok(!ev2.some(e => e.type === 'tutorialStage'));
-  assert.equal(later.tip.text, GROWTH_COPY.v22.shell.bossWarn);
+  assert.ok(!ev2.some(e => e.type === 'tip' && e.text === OLD_BOSS_WARN), 'v0.24: 보스 경고 줄 없음');
 });
 
 // ── 봇 ──

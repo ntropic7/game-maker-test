@@ -12,7 +12,6 @@ import { clamp, distToSegment } from './math.js';
 import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
 import { addWeb } from './webs.js';
-import { beastTip } from './beasts.js';
 
 const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
 
@@ -116,14 +115,12 @@ function queenWalk(state, mb, dt) {
       mb.ty = mb.y + Math.sin(mb.aim) * spec.pullRange;
       setQueenState(mb, 'pullAim', spec.pullTelegraph);
       emit(state, 'midbossPullAim', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, dur: spec.pullTelegraph, width: spec.pullWidth, id: mb.id, kind: mb.kind });
-      beastTip(state, 'queenPull');
       return;
     }
     if (mb.summonCd <= 0) {
       mb.summonCd = mb.phase2 ? spec.summonEvery2 : spec.summonEvery;
       setQueenState(mb, 'summon', spec.summonTime);
       emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: spec.summonCount, dur: spec.summonTime, id: mb.id, kind: mb.kind });
-      beastTip(state, 'queenSummon');
       return;
     }
     if (mb.fanCd <= 0 && d < spec.reach) {
@@ -131,7 +128,6 @@ function queenWalk(state, mb, dt) {
       queenAimFan(state, mb, Math.atan2(dy, dx), d);
       setQueenState(mb, 'fanAim', spec.fanTelegraph);
       emit(state, 'midbossFanAim', { x: mb.x, y: mb.y, aim: mb.aim, targets: mb.targets, r: queenWebR(mb), dur: spec.fanTelegraph, id: mb.id, kind: mb.kind });
-      beastTip(state, 'queenFan');
       return;
     }
   }

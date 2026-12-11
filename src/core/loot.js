@@ -77,15 +77,12 @@ function scatterMotes(state, x, y, total) {
 }
 
 // 등불 상자(우두머리) · 금빛 상자(gold = true, 중간 보스). Core-C가 우두머리·중간 보스를 쓰러뜨리면 부른다.
-// 안내(문장: afterlight-v019-new-copy.md §8): 상자는 판당 1회, 금빛 상자는 매번.
+// v0.24(오너 테스트 #5): 떨어질 때의 안내 줄('상자가 떨어졌어!' · '금빛 상자가 떨어졌어!')은 뺐다. 상자는 땅에 보이고 사건 chestDropped가 그림·소리를 낸다.
 export function dropChest(state, x, y, gold = false) {
   const spot = lootGroundSpot(state, x, y, ECONOMY.chest.edge);
   const chest = addPickup(state, gold ? 'goldChest' : 'chest', spot.x, spot.y, 0);
   chest.gold = Boolean(gold);
   emit(state, 'chestDropped', { id: chest.id, x: spot.x, y: spot.y, gold: Boolean(gold) });
-  // 안내 색(hud.hintTone): 상자는 주우러 가라는 길 안내(info), 금빛 상자는 금빛(gold)
-  if (gold) announce(state, null, '금빛 상자가 떨어졌어!', 2.4, 'gold');
-  else showTip(state, '상자가 떨어졌어!', 2.4, 'chestDrop', null, 'info');
   return chest;
 }
 
@@ -185,13 +182,14 @@ export function nestDrop(state, owl, villager) {
   const seal = villager.seal || null;
   emit(state, 'nestDrop', { x: spot.x, y: spot.y, seal, id: villager.id, life: spec.life });
   // 안내 색: 봉인은 금빛(되찾을 보물), 주민은 위험(작가 GROWTH_COPY.nest)
+  // v0.24(오너 테스트 #5): 주민 둥지 줄은 판에 한 번만(열쇠 'nestDrop'). 그 뒤로는 둥지 그림과 UI 경고 띠(사건 nestDrop)가 알린다
   if (seal) metaSay(state, GROWTH_COPY.seal.by, 'nestDrop', GROWTH_COPY.nest.drop.seal, 2.6, 'gold');
-  else announce(state, null, GROWTH_COPY.nest.drop.villager, 2.6, 'danger');
+  else showTip(state, GROWTH_COPY.nest.drop.villager, 2.6, 'nestDrop', null, 'danger');
   return villager;
 }
 
 // 매 틱(line.updateLost): 시간이 다 된 둥지 것을 지운다. 봉인이면 sealLost(이 판에서 잃음), 주민이면 stats.stolen.
-// "부엉이가 주민을 채 갔어…" 안내는 이제 여기서 뜬다(예전 owlEscape 자리).
+// v0.24(오너 테스트 #5): 사라질 때의 안내 줄(nest.gone · seal.by[char].lost)은 뺐다. UI 경고 띠가 사건 nestGone(주민)·sealLost(봉인)로 알린다.
 export function expireNests(state) {
   const lost = state.lost;
   for (let i = lost.length - 1; i >= 0; i--) {
@@ -201,13 +199,8 @@ export function expireNests(state) {
     item.status = 'stolen';
     const seal = item.seal || null;
     emit(state, 'nestGone', { seal, id: item.id, x: item.x, y: item.y });
-    if (seal) {
-      metaNoteSealLost(state, item);
-      metaSay(state, GROWTH_COPY.seal.by, 'lost', GROWTH_COPY.nest.gone.seal, 2.6, 'danger');
-    } else {
-      state.stats.stolen = (state.stats.stolen || 0) + 1;
-      announce(state, null, GROWTH_COPY.nest.gone.villager, 2.6, 'danger');
-    }
+    if (seal) metaNoteSealLost(state, item);
+    else state.stats.stolen = (state.stats.stolen || 0) + 1;
   }
 }
 

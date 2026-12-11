@@ -232,6 +232,8 @@ const uiRestart = (el, cls) => {
 // 한 요소의 일회성 연출 클래스는 하나만 남긴다(남아 있으면 나중에 선언된 규칙이 이겨 다음 연출이 안 보인다).
 const UI_PILL_FX = ['bump', 'drop', 'lost', 'ding'];
 const UI_HEART_FX = ['hit', 'heal'];
+// v0.24 하트 한 줄에 둘 수(넘으면 두 줄)
+const UI_HEART_ROW = 6;
 const UI_MISSION_FX = ['bump', 'ding'];
 const uiFlash = (el, cls, group) => {
   el.classList.remove(...group);
@@ -459,14 +461,12 @@ export function createUI(root, handlers) {
     set('hearts', `${s.hearts}/${s.maxHearts}`, (value, before) => {
       const hearts = $('#hearts');
       const prev = before ? Number(before.split('/')[0]) : s.hearts;
-      // v0.21 훈련(튼튼한 몸 +3)과 장비가 겹치면 하트가 9개를 넘는다: 그때는 하트 하나 + "7/10"으로 줄인다(첫 줄 폭 지키기).
-      // 좁은 화면(380 미만)은 일어서기 표 · 목도리 · 구조 목표 칩까지 한 줄에 들어가야 해서 7개부터 줄인다
-      const compact = s.maxHearts >= (hud.clientWidth > 0 && hud.clientWidth < 380 ? 7 : 9);
-      hearts.innerHTML = compact
-        ? `<span class="heart ${s.hearts > 0 ? 'full' : 'empty'}${s.hearts < prev ? ' broke' : ''}">${HEART}</span><b class="hearts-n">${s.hearts}<small>/${s.maxHearts}</small></b>`
-        : Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${HEART}</span>`).join('');
-      hearts.classList.toggle('compact', compact);
-      hearts.classList.toggle('many', s.maxHearts > 6);
+      // v0.24(오너 테스트 #5 "하트를 그림표기할거면 그림표기하고 중간에 숫자로 바뀌면 헷갈리지"): 하트는 몇 개든 그림으로만 보인다.
+      // UI_HEART_ROW개를 넘으면(훈련 · 외투 · 심지가 겹칠 때) 두 줄로 쌓는다. 윗줄부터 차고, 잃으면 아랫줄 끝부터 빈다. 칸이 작아질 뿐 숫자로 바뀌지 않는다
+      const two = s.maxHearts > UI_HEART_ROW;
+      hearts.innerHTML = Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${HEART}</span>`).join('');
+      hearts.classList.toggle('two', two);
+      hearts.style.setProperty('--cols', String(two ? Math.ceil(s.maxHearts / 2) : s.maxHearts));
       hearts.classList.toggle('low', s.hearts <= 1);
       hearts.setAttribute('aria-label', `하트 ${s.hearts}/${s.maxHearts}`);
       if (s.hearts < prev) uiFlash(hearts, 'hit', UI_HEART_FX);
@@ -2297,6 +2297,8 @@ export function createUI(root, handlers) {
     hideMeet,
     meetOpen: () => meetKey,
     meetAnchor,
+    // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
+    hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
     // v0.23 도감(멈춤 · 하네스에서 바로 연다)
     openCodex: (profile, origin = null, char = null) => openCodex(profile || lastProfile, origin, char),
     // v0.20 열린 판: 'codex' | 'achv' | 'info:<캐릭터>' | null

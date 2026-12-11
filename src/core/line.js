@@ -172,7 +172,8 @@ function linePeople(state) {
 }
 
 // v0.21 봉인 상자가 줄 꼬리에 선다(loot.dropSeal). 사람이 아니라 합류·되찾기 기록(firstJoinAt·recovered·maxLine)에는 넣지 않는다.
-// 사건 sealJoin {weapon, legend, x, y, id}. 안내: 프로필에서 처음이면 규칙 한 줄(seal.rule "등대에 맡겨야 내 거야!"), 그 뒤에는 주인공 줄(seal.by[char].join).
+// 사건 sealJoin {weapon, legend, x, y, id}. 안내: 프로필에서 처음이면 규칙 한 줄(seal.rule "등대에 맡겨야 내 거야!")만 띄운다.
+// v0.24(오너 테스트 #5): 그 뒤 설 때마다 하던 주인공 줄(seal.by[char].join)은 뺐다.
 // 둥지에서 되찾은 것(fromNest)은 되찾은 한마디가 이미 떴으니 덮지 않는다.
 function joinSeal(state, box, fromNest = false) {
   box.status = 'line';
@@ -182,8 +183,7 @@ function joinSeal(state, box, fromNest = false) {
   state.line.push(box);
   emit(state, 'sealJoin', { weapon: box.seal, legend: Boolean(box.legend), x: box.x, y: box.y, id: box.id });
   if (fromNest) return;
-  const copy = GROWTH_COPY.seal;
-  if (!showRuleTip(state, 'sealRule', copy.rule, 2.6, null, 'gold')) metaSay(state, copy.by, 'join', copy.join, 2.2, 'gold');
+  showRuleTip(state, 'sealRule', GROWTH_COPY.seal.rule, 2.6, null, 'gold');
 }
 
 export function say(state, named, text, duration = 1.6, at = null) {

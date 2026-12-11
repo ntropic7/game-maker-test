@@ -91,12 +91,10 @@ export const GROWTH_COPY = Object.freeze({
   seal: Object.freeze({
     name: '봉인 상자', legendName: '전설 봉인',
     drop: '봉인 상자다! 등대까지 데려가!',
-    join: '상자가 따라와. 놓치지 마!',
     banked: '{weapon} 봉인 찾았다! 대장간에서 풀자.',
     lost: '부엉이가 봉인 상자를 채 갔어…',
     rule: '등대에 맡겨야 내 거야!', // 처음 줄에 섰을 때 한 번(판이 끝나기 전에 맡겨야 찾은 것이 된다)
     fell: '상자가 떨어졌어! 데리러 가!', // 맞아서 줄이 끊겨 상자가 그 자리에 떨어질 때
-    grab: '부엉이를 잡으면 상자가 떨어져!', // 부엉이가 상자를 처음 채 갈 때 한 번
     dropLegend: '전설 봉인이다! 누리랑 같이 데려가!',
     bankedLegend: '전설 봉인을 지켜 냈어!',
     allFound: '봉인은 다 찾았어! 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
@@ -109,7 +107,6 @@ export const GROWTH_COPY = Object.freeze({
     by: Object.freeze({
       pio: Object.freeze({
         drop: '봉인 상자다! 등대까지 데려갈게!',
-        join: '상자야, 꼭 붙어 와!',
         banked: '{weapon} 찾았다! 대장간 가자!',
         lost: '야, 그거 내 거야!',
         bankedLegend: '해냈다! 전설 봉인이야!',
@@ -119,7 +116,6 @@ export const GROWTH_COPY = Object.freeze({
       }),
       daol: Object.freeze({
         drop: '봉인 상자네. 등대까지 데려가자.',
-        join: '자, 상자도 실 따라와.',
         banked: '{weapon} 봉인이네. 대장간에 가 볼까.',
         lost: '아차, 놓쳤네.',
         bankedLegend: '후후, 전설이 무사히 왔네.',
@@ -129,7 +125,6 @@ export const GROWTH_COPY = Object.freeze({
       }),
       dodam: Object.freeze({
         drop: '봉인 상자다. 등대로 옮긴다.',
-        join: '챙겼다. 가자.',
         banked: '{weapon} 봉인. 대장간에서 풀지.',
         lost: '괘씸한 놈.',
         bankedLegend: '전설이군. 손이 근질거린다.',
@@ -157,13 +152,14 @@ export const GROWTH_COPY = Object.freeze({
     goldReturn: '하하, 시원하게 터졌네!',
   }),
   // 부엉이 둥지(설계 §5 D6): 부엉이가 채 간 봉인·주민이 가장자리 둥지에 25초 남는다. 봉인일 때 주인공 줄은 seal.by[char].nestDrop·nestRescue
-  // drop = nestDrop 안내(봉인 금빛·주민 위험), rescue = nestRescue 캔버스 글자(둥지 위), gone = nestGone 안내(주민은 예전 owlEscape 자리)
+  // drop = nestDrop 안내(봉인 금빛·주민 위험, 주민 줄은 v0.24부터 판에 한 번)와 UI 경고 띠, rescue = nestRescue 캔버스 글자(둥지 위),
+  // gone = nestGone UI 경고 띠(주민). v0.24: 사라질 때의 코어 안내 줄은 뺐다(봉인은 UI가 sealLost 띠로 seal.lost를 띄운다)
   nest: Object.freeze({
     name: '부엉이 둥지',
     aria: '부엉이 둥지, {n}초 남음',
     drop: Object.freeze({ villager: '부엉이 둥지에 주민이 있어! 서둘러!', seal: '부엉이 둥지에 상자가 있어! 서둘러!' }),
     rescue: Object.freeze({ villager: '구했다!', seal: '되찾았다!' }),
-    gone: Object.freeze({ villager: '부엉이가 주민을 채 갔어…', seal: '부엉이가 봉인 상자를 채 갔어…' }),
+    gone: Object.freeze({ villager: '부엉이가 주민을 채 갔어…' }),
     // 이름 있는 주민을 둥지에서 데려올 때 그 사람 말풍선(넣으면 좋다)
     namedRescue: Object.freeze({ bori: '아이고, 살았구나.', dodam: '고맙다.', rang: '둥둥, 살았다!', neoul: '허허, 살았구먼.' }),
   }),
@@ -206,16 +202,7 @@ export const GROWTH_COPY = Object.freeze({
     queenSpiderPhase2: '왕거미가 화났다!',
     queenSpiderKilled: '왕거미를 쓰러뜨렸다!',
   }),
-  // 판 중 안내(처음 한 번, 반말 명령). 색: queenFan·queenPull·spider·wisp·boar = 위험, wispLure·queenSummon = 안내
-  enemyTips: Object.freeze({
-    spider: '거미줄을 밟으면 느려져!',
-    wisp: '고리가 보이면 밖으로 빠져!',
-    wispLure: '터질 때 적도 휘말려!',
-    boar: '예고선 밖으로! 줄이 끊긴다!',
-    queenFan: '거미줄 덩이가 쏟아진다, 피해!',
-    queenPull: '실에 걸리면 끌려가! 옆으로!',
-    queenSummon: '새끼 거미부터 쓸어!',
-  }),
+  // v0.24(오너 테스트 #5): 판 중 짐승 안내 줄(enemyTips: 거미·도깨비불·멧돼지·왕거미 패턴)은 뺐다. 예고와 처음 보는 것 카드가 말한다.
   // 결과 화면 원인 한 줄(save.js DEFEAT_HINT에 더한다). 키 = hurtPlayer의 cause
   defeat: Object.freeze({
     spider: '거미줄을 피해 다녀. 걸리면 붙잡혀!',
@@ -305,39 +292,34 @@ export const GROWTH_COPY = Object.freeze({
       card: '무기는 공격을 늘리고, 장비는 힘을 보태. 아이콘을 누르면 설명이 나와.', // 첫 카드 창 부제
       boss: '보스를 쓰러뜨려야 다음 막으로 가. 갇힌 사람들도 풀려나!', // 첫 막 보스(왕밤송이)가 나올 때
     }),
-    // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이)
+    // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이). v0.24: 성난 보스 줄(enrage)은 뺐다(지금 할 일 줄과 경고 띠 boss.enrage가 말한다)
     firstSeen: Object.freeze({
       lantern: '등롱 곁에선 나방이 느려져. 물건도 나와!', // 처음 등롱을 켰을 때(켠 순간이라 "켜진"은 뺐다)
       seal: '봉인 상자다! 등대에 맡기면 이 판에 바로 써.',
       owl: '부엉이는 주민을 채 가. 잡으면 도로 떨궈!',
       trial: '대장간에서 풀어야 다음 판에도 나와.', // 시험 칸에 처음 들어온 뒤(trial.got 다음)
-      enrage: '오래 끌면 보스가 성나! 빨라지고 졸개도 늘어.',
       cracked: '금 간 껍데기는 조금씩 뚫려. 맡기면 바로 깨져!',
     }),
-    // 어둠 껍데기(§3.2). close·crack·break·captorWarn = 경고 띠(매번), closeHint·bossWarn = 안내, breakFlash = 깨진 자리 캔버스 글자
+    // 어둠 껍데기(§3.2). close·crack·break = 경고 띠(매번), breakFlash = 깨진 자리 캔버스 글자
+    // v0.24(오너 테스트 #5): 안내 줄 closeHint·bossWarn과 망태 대장 경고(captorWarn)는 뺐다
     shell: Object.freeze({
       close: '어둠 껍데기를 닫았다!',
-      closeHint: '등대로 끌고 와서 맡겨!',
       crack: '껍데기에 금이 갔다!',
       break: '껍데기가 깨졌다!',
       breakFlash: '쨍그랑!',
       breakBy: Object.freeze({ pio: '깨졌다! 이제 구할게!', daol: '후후, 깨졌네.', dodam: '쩍 갈라졌군.' }),
-      captorWarn: '망태 대장이 나타났다!', // 첫 판 뒤의 판(v0.23: 작은 포획자가 없어 쓰지 않는다)
-      bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // 막 보스가 나온 뒤 한 번(v0.23: 쓰러뜨리면 우리가 열린다)
     }),
     // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
     captorName: '망태 대장',
     // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2 "보스 들어옴"). 캔버스 글자는 할 일을 말한다
     preview: Object.freeze({ bossIn: '지금 맡겨!', bossInAria: '보스가 폭발 원 안에 있어' }),
-    // 붙잡힌 사람(§3.3). freed = 우리가 열릴 때 안내, moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리,
-    // banked = 붙잡혔던 사람을 맡겼을 때 안내(1명당 머금기 +0.5초), tag = 맡기기 배너 조각
+    // 붙잡힌 사람(§3.3). moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리, tag = 맡기기 배너 조각
+    // v0.24(오너 테스트 #5): 안내 줄 freed(우리가 열릴 때)·banked(붙잡혔던 사람을 맡겼을 때)는 뺐다
     captive: Object.freeze({
-      freed: '갇혔던 사람들이 풀려났어! 바로 맡겨!',
       moru: '하하, 숨 좀 쉬겠네! 따라가지.',
       moruBy: Object.freeze({ dodam: '도담이 왔네! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
       rang: '둥둥! 풀려났다, 같이 가자!',
       calls: Object.freeze({ moru: '여기 갇혔네! 이 녀석을 쓰러뜨려 주게!', rang: '둥둥! 여기야, 거미를 쓰러뜨려 줘!' }), // v0.23 PM: 껍데기가 빠져 '등대로'를 뺐다
-      banked: '갇혔던 사람들 덕에 더 오래 머금어!',
       tag: '갇혔던 {n}명',
     }),
     // 빛 머금기(§2). on = 켜질 때 캔버스 글자, label = HUD 막대 이름표, first = 처음 한 번 안내(규칙), by = 처음 머금을 때 주인공 말풍선

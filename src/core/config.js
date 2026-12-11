@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.23.0';
+export const GAME_VERSION = '0.24.0';
 
 export const WORLD = Object.freeze({
   width: 1000,

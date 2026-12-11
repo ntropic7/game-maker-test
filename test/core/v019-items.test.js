@@ -510,19 +510,18 @@ function touchChest(state, gold = false) {
   return { chest, events };
 }
 
-test('상자 떨어짐: chestDropped 사건과 안내(상자는 판당 1회·길 안내 색, 금빛 상자는 매번·금빛 색)', () => {
+test('상자 떨어짐: chestDropped 사건(v0.24: 안내 줄 "상자가 떨어졌어!"·"금빛 상자가 떨어졌어!"는 뺐다, 상자는 땅에 보인다)', () => {
   const state = charNight('pio');
-  const tips = () => drainEvents(state).filter(event => event.type === 'tip').map(event => event.text);
-  dropChest(state, 300, 300, false);
-  assert.deepEqual(tips(), ['상자가 떨어졌어!']);
-  assert.equal(hudSnapshot(state).hintTone, 'info');
-  dropChest(state, 320, 300, false);
-  assert.deepEqual(tips(), [], '보통 상자 안내는 판당 1회');
-  dropChest(state, 340, 300, true);
-  assert.deepEqual(tips(), ['금빛 상자가 떨어졌어!']);
-  assert.equal(hudSnapshot(state).hintTone, 'gold');
-  dropChest(state, 360, 300, true);
-  assert.deepEqual(tips(), ['금빛 상자가 떨어졌어!'], '금빛 상자는 매번');
+  const drained = () => drainEvents(state);
+  drained();
+  let events = [];
+  for (const [x, gold] of [[300, false], [320, false], [340, true], [360, true]]) {
+    dropChest(state, x, 300, gold);
+    events = events.concat(drained());
+  }
+  assert.deepEqual(events.filter(event => event.type === 'chestDropped').map(event => event.gold), [false, false, true, true], '사건은 매번');
+  assert.deepEqual(events.filter(event => event.type === 'tip').map(event => event.text), [], '안내 줄 없음');
+  assert.equal(hudSnapshot(state).hint, null);
   assert.equal(state.pickups.filter(p => p.kind === 'chest').length, 2);
   assert.equal(state.pickups.filter(p => p.kind === 'goldChest').length, 2);
 });

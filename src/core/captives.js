@@ -15,7 +15,7 @@
 // 순환 금지: damage.js가 이 모듈(shellHit)을 부르므로 피해 모듈(damage·enemies·midboss·boss·lighthouse)은 가져오지 않는다.
 import { SHELL, CAPTIVES } from './config.js';
 import { clamp, dist2 } from './math.js';
-import { emit, makeVillager, showRuleTip, announce } from './run.js';
+import { emit, makeVillager, showRuleTip } from './run.js';
 import { say } from './line.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { itemChar } from './items.js';
@@ -29,30 +29,17 @@ export function v22Text(state, group, key, fallback) {
   return typeof value === 'string' && value ? value : fallback;
 }
 
-// 자리 표시 글(작가 문장이 오면 쓰지 않는다)
-// 작가 묶음(GROWTH_COPY.v22)의 쓰임: shell.close·crack·break·captorWarn·boss.enrage는 UI 경고 띠(사건을 보고 매번),
-// 코어 안내 줄은 closeHint(닫힐 때)·bossWarn(막 보스가 나온 뒤 한 번)·captorWarn(첫 판 뒤 포획자가 나올 때)·captive.freed(우리가 열릴 때)·
-// captive.banked(맡겼을 때)·firstSeen.cracked·enrage(처음 한 번)만 띄운다(같은 글이 띠와 줄에 겹치지 않게).
+// 자리 표시 글(작가 문장이 오면 쓰지 않는다): 풀려난 이름 있는 사람의 말풍선(captive.moru·rang, 그 밖의 사람은 freed)
+// 이 파일이 띄우는 안내 줄은 firstSeen.cracked(처음 한 번, 껍데기가 닫혀야 나온다)뿐이다. 우리 안 부름(calls)·풀려난 사람은 말풍선(say)이다.
+// v0.24(오너 테스트 #5): 안내 줄 shell.closeHint·bossWarn·captorWarn과 captive.freed(우리가 열릴 때)·captive.banked(맡겼을 때)는 뺐다.
+// 우리가 열리는 것·맡긴 것은 사건 cageOpen·captiveBanked의 그림·소리가 보여 준다. 그래서 shellText(껍데기 자리 표시)도 지웠다.
 const PLACEHOLDER = Object.freeze({
-  shell: Object.freeze({
-    close: '어둠 껍데기를 닫았다!',
-    closeHint: '등대로 끌고 와서 맡겨!',
-    crack: '껍데기에 금이 갔다!',
-    break: '껍데기가 깨졌다!',
-    captorWarn: '우리를 진 큰 나방이야!',
-    bossWarn: '보스 등에 사람이 갇혔어! 쓰러뜨려서 구해!', // v0.23: 껍데기가 없어 쓰러뜨리면 우리가 열린다(옛 '껍데기를 깨서 구해!')
-  }),
   captive: Object.freeze({
     freed: '고마워!',
     moru: '살았다! 대장간 불 좀 지펴야겠어.',
     rang: '휴, 줄이 끊어졌네. 고마워!',
-    banked: '붙잡혔던 사람들이 빛을 보탰어!',
   }),
 });
-
-export function shellText(state, key) {
-  return v22Text(state, 'shell', key, PLACEHOLDER.shell[key]);
-}
 
 export function captiveText(state, key) {
   return v22Text(state, 'captive', key, PLACEHOLDER.captive[key]);
@@ -97,12 +84,12 @@ export function armShell(state, owner, { cages, perCage, named = null }) {
 }
 
 // 작은 포획자(장면표 우두머리에 captor: true): 우리 하나(2명), captorAt에서 껍데기. 사건 captorSpawn { id, kind, x, y }
-// v0.23: 장면표에서 captor를 뺐으므로 부르는 곳이 없다(director.updateBeats는 elite.captor일 때만 부른다). 첫 판 뒤 판은 나올 때 경고 한 줄(captorWarn).
+// v0.23: 장면표에서 captor를 뺐으므로 부르는 곳이 없다(director.updateBeats는 elite.captor일 때만 부른다).
+// v0.24: 나올 때 경고 한 줄(captorWarn)은 뺐다(죽은 길).
 export function armCaptor(state, enemy) {
   enemy.captor = true;
   armShell(state, enemy, { cages: CAPTIVES.captorCages, perCage: CAPTIVES.captorPerCage });
   emit(state, 'captorSpawn', { id: enemy.id, kind: enemy.kind, x: enemy.x, y: enemy.y });
-  if (!state.firstNight) announce(state, null, shellText(state, 'captorWarn'), 2.6, 'danger');
 }
 
 export function cagesLeft(owner) {
@@ -145,14 +132,7 @@ function closeShell(state, owner) {
   shellStats(state).closed += 1;
   guardStagger(state, owner);
   emit(state, 'shellClose', { bossKind: shellKind(owner), bossId: owner.id, index: shell.index, x: owner.x, y: owner.y });
-  shellCloseLine(state, owner);
-}
-
-// 닫힘 한 줄(경고 한 줄). v0.23: 첫 판 안내 단계(옛 captor·boss = 처음 닫힐 때)는 없앴다. 'boss' 단계는 첫 막 보스가 나올 때
-// director.armActBoss가 띄운다. 이후 판의 포획자는 나올 때 한 줄(captorWarn)로 끝이다.
-function shellCloseLine(state, owner) {
-  if (owner.captor) return;
-  announce(state, null, shellText(state, 'closeHint'), 2.4, 'danger');
+  // v0.24: 닫힘 안내 줄(closeHint)은 뺐다(v0.23부터 껍데기가 닫히지 않아 죽은 길이었다)
 }
 
 function crackShell(state, owner) {
@@ -228,7 +208,7 @@ export function breakShell(state, owner) {
     owner.stun = Math.max(owner.stun || 0, SHELL.stagger); // 포획자(보통 적 길): 기절로 멈춘다
   }
   emit(state, 'shellBreak', { bossKind: shellKind(owner), bossId: owner.id, index, x: owner.x, y: owner.y, damage: Math.round(damage) });
-  openCage(state, owner, null); // 안내 줄은 우리가 열릴 때(captive.freed). 깨진 경고 띠(shell.break)는 UI가 사건으로
+  openCage(state, owner, null); // 우리가 열리는 것은 사건 cageOpen(그림·소리)
   return damage;
 }
 
@@ -282,7 +262,6 @@ function openCage(state, owner, at) {
   const left = cages.filter(item => !item.open).length;
   const first = state.lost.find(villager => villager.id === ids[0]);
   emit(state, 'cageOpen', { bossKind: kind, bossId: owner.id, x: first ? first.x : cx, y: first ? first.y : cy, n, named, index, left, ids });
-  announce(state, null, captiveText(state, 'freed'), 2.2, 'gold');
   if (named) freeNamed(state, named, first);
   return cage;
 }
@@ -348,16 +327,12 @@ export function cageNamedFor(state, kind) {
   return namedStillCaged(state, id) ? id : null;
 }
 
-// 맡기기 안의 붙잡혔던 사람(lighthouse.resolveBank): 사건 captiveBanked { n, named: [] }
+// 맡기기 안의 붙잡혔던 사람(lighthouse.resolveBank): 사건 captiveBanked { n, named: [] }. v0.24: 처음 맡길 때의 안내 줄(captive.banked)은 뺐다
 export function noteCaptivesBanked(state, n, named) {
   if (!n) return;
   const stats = captiveStats(state);
   stats.banked += n;
   emit(state, 'captiveBanked', { n, named: [...named] });
-  if (!state.director.captiveBankLine) {
-    state.director.captiveBankLine = true;
-    announce(state, null, captiveText(state, 'banked'), 2.2, 'gold');
-  }
 }
 
 // 판 요약

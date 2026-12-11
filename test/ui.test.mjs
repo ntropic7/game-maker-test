@@ -2928,7 +2928,7 @@ for (const [width, height] of [[320, 568], [390, 844]]) {
 }
 
 for (const [width, height] of [[320, 568], [360, 640]]) {
-  test(`${width}×${height} 하네스 판 안(v0.21): 막 전환 큰 글씨(2초) · 숨 고르기 N · 막 선물 창 제목 · 누리 한마디 · 쉼 끝 경고 · 줄의 봉인 칩 · 봉인·둥지·일어서기 안내 · 하트 줄임, 겹침·가로 넘침 없음(둥지 방향은 캔버스)`, async () => {
+  test(`${width}×${height} 하네스 판 안(v0.21): 막 전환 큰 글씨(2초) · 숨 고르기 N · 막 선물 창 제목 · 누리 한마디 · 쉼 끝 경고 · 줄의 봉인 칩 · 봉인·둥지·일어서기 안내 · 하트 두 줄(v0.24, 숫자 없음), 겹침·가로 넘침 없음(둥지 방향은 캔버스)`, async () => {
     const env = await openHarness({ width, height });
     const { page } = env;
     const update = extra => page.evaluate(e => window.ui.updateHud(window.snap(e)), extra);
@@ -3014,13 +3014,23 @@ for (const [width, height] of [[320, 568], [360, 640]]) {
       await update({ seals: [], revives: 0 });
       await page.waitForFunction(() => document.querySelector('#revive-mark').hidden, null, { timeout: 2000 });
       assert.ok(!(await visible(page, '#seal-chip')));
-      // 하트가 9개를 넘으면 하나 + "7/10"으로 줄인다(첫 줄 폭)
-      await update({ hearts: 7, maxHearts: 10, guard: true, revives: 1, mission: { rescued: 61, goal: 90, done: false } });
-      assert.match(await page.getAttribute('#hearts', 'class'), /\bcompact\b/);
-      assert.equal((await page.textContent('#hearts')).trim(), '7/10');
-      assert.equal(await page.getAttribute('#hearts', 'aria-label'), '하트 7/10');
-      assertLayout(await rects(page, parts), width, height, '하트 열 개');
-      assert.deepEqual(await overflowX(page), [], '하트 열 개 가로 넘침');
+      // v0.24(오너 테스트 #5): 하트가 여섯을 넘어도 숫자로 바꾸지 않는다. 그림 그대로 두 줄로 쌓는다(윗줄부터, 잃으면 아랫줄 끝부터 빈다)
+      // 자리는 레이아웃 상자로 잰다(잃은 하트의 깨짐 연출이 잠깐 키우는 크기는 빼고)
+      const heartCells = () => page.evaluate(() => [...document.querySelectorAll('#hearts .heart')].map(h => ({ full: h.classList.contains('full'), y: h.offsetTop, w: h.offsetWidth, h: h.offsetHeight })));
+      for (const [now, max] of [[6, 6], [7, 10], [16, 16], [3, 13]]) {
+        await update({ hearts: now, maxHearts: max, guard: true, revives: 1, mission: { rescued: 61, goal: 90, done: false } });
+        const cells = await heartCells();
+        assert.equal((await page.textContent('#hearts')).trim(), '', `${now}/${max}: 숫자가 없다`);
+        assert.equal(cells.length, max, `${now}/${max}: 하트 그림 ${cells.length}개`);
+        assert.equal(cells.filter(c => c.full).length, now);
+        const rows = [...new Set(cells.map(c => c.y))];
+        assert.equal(rows.length, max > 6 ? 2 : 1, `${now}/${max}: ${rows.length}줄 ${JSON.stringify(cells)}`);
+        if (max > 6) assert.ok(cells.slice(0, Math.ceil(max / 2)).every(c => c.y === rows[0]) && cells[cells.length - 1].y > rows[0], '윗줄부터 찬다');
+        assert.ok(cells.every(c => c.w >= 8.5 && c.h >= 8.5), `${now}/${max}: 칸 크기 ${JSON.stringify(cells.map(c => Math.round(c.w)))}`);
+        assert.equal(await page.getAttribute('#hearts', 'aria-label'), `하트 ${now}/${max}`);
+        assertLayout(await rects(page, parts), width, height, `하트 ${max}개`);
+        assert.deepEqual(await overflowX(page), [], `하트 ${max}개 가로 넘침`);
+      }
       assert.deepEqual(env.errors, []);
     } finally {
       await env.close();
@@ -4051,39 +4061,51 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
   });
 }
 
-for (const [width, height] of [[320, 568], [412, 915]]) {
-  test(`${width}×${height} 통합 처음 보는 것(v0.23): 첫 판 나방이 화면에 들면 판이 멈추고 카드가 진짜 나방을 가리킨다 → "알겠어"(0.5초 뒤)로 다시 흐른다 · 같은 프로필은 두 번 안 뜬다 · 설정을 끄면 안 뜬다 · 지금 할 일 줄`, async () => {
+for (const [width, height] of [[320, 568], [412, 915], [749, 702]]) {
+  test(`${width}×${height} 통합 처음 보는 것(v0.24): 첫 판은 카드 없이 할 일 줄로 이끈다 · 보통 판에서 특수몹(꼬리물이)이 화면에 들면 판이 멈추고 카드가 진짜 그 적을 가리킨다 → "알겠어"(0.5초 뒤)로 다시 흐른다 · 같은 프로필은 두 번 안 뜬다 · 보스 · 보통 적 · 규칙은 카드가 없다 · 설정을 끄면 안 뜬다`, async () => {
     const env = await open({ width, height }, { meet: true });
     const { page } = env;
     const meetState = () => page.evaluate(() => window.__afterlight.meet());
     const now = () => page.evaluate(() => window.__afterlight.state.t);
-    try {
-      await page.click('#start-btn');
-      await page.waitForTimeout(300);
-      // 지금 할 일 줄: 위쪽 HUD 아래, 화면 안
-      const [objective] = await rects(page, ['#objective']);
-      assert.ok(!objective.missing && objective.y >= 0 && objective.bottom <= height * 0.32, `할 일 줄 ${JSON.stringify(objective)}`);
-      assert.match(await page.textContent('#objective'), /손가락을 끌어서 움직여/);
-      // 움직이면(안내 1단계) 느린 나방이 내려온다 → 화면에 들면 카드
-      await page.evaluate(() => window.__afterlight.setInput({ x: 0.2, y: -1 }));
-      await page.waitForTimeout(450);
-      await page.evaluate(() => window.__afterlight.setInput(null));
-      // 다른 카드가 먼저 뜨면(나방이 화면에 들기 전에 쓰러진 판) "알겠어"로 넘기며 나방 카드를 기다린다
+    // 다른 특수몹 카드가 먼저 뜨면(판이 그 적을 먼저 부른 경우) "알겠어"로 넘기며 기다린다
+    const waitCard = async key => {
       const others = [];
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 120; i++) {
         const open = (await meetState()).open;
-        if (open === 'moth') break;
+        if (open === key) break;
         if (open) {
           others.push(open);
           await page.waitForFunction(() => !document.querySelector('#meet-ok')?.disabled, null, { timeout: 3000 });
           await page.click('#meet-ok');
         }
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(150);
       }
-      assert.equal((await meetState()).open, 'moth', `나방 카드(먼저 뜬 카드 ${others.join(',')})`);
-      assert.equal(await page.textContent('#meet-name'), '나방');
+      assert.equal((await meetState()).open, key, `${key} 카드(먼저 뜬 카드 ${others.join(',')})`);
+    };
+    try {
+      await page.click('#start-btn');
+      await page.waitForTimeout(300);
+      // 지금 할 일 줄: 위쪽 HUD 아래, 화면 안
+      const [objective] = await rects(page, ['#objective']);
+      assert.ok(!objective.missing && objective.y >= 0 && objective.bottom <= height * 0.36, `할 일 줄 ${JSON.stringify(objective)}`);
+      assert.match(await page.textContent('#objective'), /손가락을 끌어서 움직여/);
+      // 첫 판: 나방이 내려와 코어가 알려도(사건 meet) 카드는 없다. 할 일 줄이 그 단계 글로 이끈다
+      await page.evaluate(() => window.__afterlight.setInput({ x: 0.2, y: -1 }));
+      await page.waitForTimeout(450);
+      await page.evaluate(() => window.__afterlight.setInput(null));
+      await page.waitForFunction(() => Boolean(window.__afterlight.state.meet && window.__afterlight.state.meet.done.moth), null, { timeout: 25000 });
+      await page.waitForTimeout(1500);
+      assert.equal((await meetState()).open, null, '첫 판 나방 카드 없음');
+      assert.deepEqual((await meetState()).queue, []);
       assert.match(await page.textContent('#objective'), /나방 곁에서 버텨|보리 할머니|한 명 더|등대로/, '할 일 줄은 그 단계 글');
-      // 고리 가운데 가까이에 진짜 나방이 있다(멈춘 화면의 카메라로 잰다)
+      // 보통 판: 꼬리물이를 화면 안에 부르면 코어(meet.js)가 찾아 카드를 낸다
+      await page.evaluate(() => { const a = window.__afterlight; a.title(); a.start({ firstNight: false, seed: 11 }); });
+      await page.waitForTimeout(1600);
+      const id = await page.evaluate(() => window.__afterlight.debug.spawn('biter', 50, -140));
+      assert.ok(id !== null, '꼬리물이를 불렀다');
+      await waitCard('biter');
+      assert.equal(await page.textContent('#meet-name'), '꼬리물이');
+      // 고리 가운데 가까이에 진짜 꼬리물이가 있다(멈춘 화면의 카메라로 잰다)
       const near = await page.evaluate(() => {
         const a = window.__afterlight;
         const cam = a.render().cam;
@@ -4091,10 +4113,10 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
         const mx = parseFloat(layer.style.getPropertyValue('--mx'));
         const my = parseFloat(layer.style.getPropertyValue('--my'));
         const mr = parseFloat(layer.style.getPropertyValue('--mr'));
-        const ds = a.state.enemies.filter(e => e.kind === 'moth' && !e.dead).map(e => Math.hypot((e.x - cam.x + cam.ox) * cam.zoom + cam.w * cam.zoom / 2 - mx, (e.y - cam.y + cam.oy) * cam.zoom + cam.h * cam.zoom / 2 - my));
+        const ds = a.state.enemies.filter(e => e.kind === 'biter' && !e.dead).map(e => Math.hypot((e.x - cam.x + cam.ox) * cam.zoom + cam.w * cam.zoom / 2 - mx, (e.y - cam.y + cam.oy) * cam.zoom + cam.h * cam.zoom / 2 - my));
         return { best: Math.min(...ds), mr };
       });
-      assert.ok(near.best <= near.mr, `고리 안에 나방 ${JSON.stringify(near)}`);
+      assert.ok(near.best <= near.mr, `고리 안에 꼬리물이 ${JSON.stringify(near)}`);
       // 판이 멈췄다(시뮬레이션 시각이 흐르지 않는다)
       const t0 = await now();
       await page.waitForTimeout(700);
@@ -4105,7 +4127,7 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       await page.mouse.move(width / 2, height * 0.2);
       await page.mouse.down();
       await page.mouse.move(width / 2 + 70, height * 0.2 - 50, { steps: 5 });
-      assert.equal((await meetState()).open, 'moth', '카드 밖을 눌러도 열려 있다');
+      assert.equal((await meetState()).open, 'biter', '카드 밖을 눌러도 열려 있다');
       await page.evaluate(() => document.querySelector('#meet-ok').click());
       await page.mouse.move(width / 2 + 120, height * 0.2 - 90, { steps: 5 });
       await page.waitForTimeout(700);
@@ -4116,17 +4138,17 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       assert.equal(resumed.moving, false, '카드 밖 누름은 조이스틱이 되지 않는다');
       assert.ok(!(await visible(page, '#meet')));
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('afterlight-meet-v1')));
-      assert.equal(saved.seen.moth, true, '본 카드는 프로필과 따로 저장');
-      // 같은 프로필: 첫 판을 다시 열어 나방 단계 → 나방이 화면에 들어도 카드 없이 흐른다
-      await page.evaluate(() => { const a = window.__afterlight; a.title(); a.start({ firstNight: true }); });
-      await page.evaluate(() => window.__afterlight.setInput({ x: 0.2, y: -1 }));
-      await page.waitForTimeout(450);
-      await page.evaluate(() => window.__afterlight.setInput(null));
-      // 코어는 이 판에서도 나방을 만났다고 알린다(state.meet) — 화면 층은 본 카드라 띄우지 않는다
-      await page.waitForFunction(() => Boolean(window.__afterlight.state.meet && window.__afterlight.state.meet.done.moth), null, { timeout: 25000 });
-      await page.waitForTimeout(1500);
-      assert.notEqual((await meetState()).open, 'moth', '같은 프로필에서는 두 번 안 뜬다');
-      assert.ok(!(await meetState()).queue.includes('moth'));
+      assert.equal(saved.seen.biter, true, '본 카드는 프로필과 따로 저장');
+      // 같은 프로필: 새 판에서 꼬리물이가 다시 화면에 들어도 카드 없이 흐른다
+      await page.evaluate(() => { const a = window.__afterlight; a.title(); a.start({ firstNight: false, seed: 12 }); });
+      await page.waitForTimeout(1600);
+      await page.evaluate(() => window.__afterlight.debug.spawn('biter', 50, -140));
+      await page.waitForFunction(() => Boolean(window.__afterlight.state.meet && window.__afterlight.state.meet.done.biter), null, { timeout: 5000 });
+      await page.waitForTimeout(800);
+      assert.notEqual((await meetState()).open, 'biter', '같은 프로필에서는 두 번 안 뜬다');
+      assert.ok(!(await meetState()).queue.includes('biter'));
+      // 보스 · 보이는 대로 피하는 적 · 규칙은 카드가 없다(코어가 알려도 줄에 서지 않는다)
+      for (const key of ['kingBurr', 'beetle', 'enrage', 'lump', 'moth', 'goal', 'lost']) assert.equal(await page.evaluate(k => window.__afterlight.debug.meet(k), key), false, `${key}: 카드 없음`);
       // 설정을 끄면 안 뜬다: 멈춤 → 설정 → 처음 보는 것 설명
       // (다른 카드가 떠 있어도) Esc로 멈춘다: 멈춤 화면은 카드 위에 뜬다
       await page.keyboard.press('Escape');
@@ -4143,10 +4165,10 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       assert.equal(await page.evaluate(() => window.__afterlight.debug.meet('wisp')), false, '꺼졌으면 줄에 서지 않는다');
       await page.waitForTimeout(600);
       assert.equal((await meetState()).open, null, '설정을 끄면 안 뜬다');
-      // 다시 켜면 본 적 없는 것은 뜬다(보스 카드는 간격을 기다리지 않는다)
+      // 다시 켜면 본 적 없는 특수몹은 뜬다(카드 사이는 판 시간 6초)
       await page.evaluate(() => window.__afterlight.setMeet(true));
-      assert.equal(await page.evaluate(() => window.__afterlight.debug.meet('kingBurr')), true);
-      await page.waitForFunction(() => window.__afterlight.meet().open === 'kingBurr', null, { timeout: 8000 });
+      assert.equal(await page.evaluate(() => window.__afterlight.debug.meet('owl')), true);
+      await page.waitForFunction(() => window.__afterlight.meet().open === 'owl', null, { timeout: 12000 });
       const [card] = await rects(page, ['#meet-card']);
       assert.ok(card.bottom <= height + 0.5 && card.y >= 0, `카드 화면 안 ${JSON.stringify(card)}`);
       assert.deepEqual(env.errors, []);

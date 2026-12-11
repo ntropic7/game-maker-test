@@ -594,7 +594,7 @@ function onSchedule(state) {
   else owner.hp = owner.maxHp; // 그 전에는 도깨비불 터짐 등에 휘말려 일찍 쓰러지지 않게
 }
 
-test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:30·5:40·8:20 · 빛갉이 1:50 · 밤송이 2:40 · 사과 2:15 · 중간 보스 2:40/2:50 왕밤송이 · 6:30/6:40 왕거미 · 막 3:40·7:20(쉼표 10초) · 부엉이·밤거미 3:50 · 도깨비불 5:10 · 멧돼지 7:30 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00', () => {
+test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 물결 1:00/2:15/5:10/7:50 · 우두머리 1:30·5:40·8:20 · 빛갉이 1:50 · 밤송이 2:40 · 사과 2:15 · 중간 보스 2:40/2:50 왕밤송이 · 6:30/6:40 왕거미 · 막 3:40·7:20(쉼표 10초) · 부엉이·밤거미 3:50 · 도깨비불 5:10 · 멧돼지 7:30 · 사건 4:10/4:20/4:52 · 보스 8:50/9:00 · v0.24: 빛갉이 안내 줄 없음', () => {
   const state = beatNight();
   const events = [];
   run(state, 541, s => { harmlessPick(s); onSchedule(s); return { x: 0, y: 0 }; }, e => events.push(e));
@@ -623,9 +623,8 @@ test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 
   const siege = groups.filter(g => g.siege);
   assert.ok(siege.length >= 2 && siege.every(g => g.t >= NIGHT_BEATS.gnawers.siegeFrom), '3막 빛갉이 포위(두 무리)');
   for (const e of spawns('gnawer')) assert.ok(e.x <= 0 || e.y <= 0 || e.x >= state.world.width || e.y >= state.world.height, `가장자리 ${e.x.toFixed(0)},${e.y.toFixed(0)}`);
-  const gnawTip = events.find(e => e.type === 'tip' && e.key === 'gnawer');
-  assert.deepEqual({ text: gnawTip?.text, key: gnawTip?.key }, { text: '빛갉이가 등대를 갉아먹어!', key: 'gnawer' }, '첫 무리 안내(프로필 1회)');
-  assert.ok(near(gnawTip.t, groups[0].t), `빛갉이 안내 ${gnawTip.t} = 첫 무리 ${groups[0].t}`);
+  // v0.24(오너 테스트 #5): 첫 무리 안내 줄('빛갉이가 등대를 갉아먹어!', 프로필 1회)과 갉힘 경보 줄은 뺐다. 지금 할 일 줄이 말한다
+  assert.ok(!events.some(e => e.type === 'tip' && (e.key === 'gnawer' || /빛갉이|갉히고/.test(e.text || ''))), 'v0.24: 빛갉이 안내 줄 없음');
   // 물결
   const warnings = all(events, 'waveWarning');
   const starts = all(events, 'waveStart');

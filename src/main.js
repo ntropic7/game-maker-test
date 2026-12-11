@@ -14,14 +14,15 @@ import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 import { spawnMidboss } from './core/midboss.js';
+import { spawnEnemy } from './core/enemies.js';
 import { killEnemy } from './core/damage.js';
 import { spawnBoss } from './core/boss.js';
 import { armActBoss } from './core/director.js';
 // v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
-import { meetTarget, meetEnemyKey, MEET_BOSS_KEYS } from './core/meet.js';
+import { meetTarget, meetEnemyKey } from './core/meet.js';
 import { objectiveFor, objectivePace, createObjectivePace } from './core/objective.js';
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
-import { UI_MEET_CARDS, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
+import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
 import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
 
 const root = document.querySelector('#app');
@@ -45,7 +46,8 @@ const store = {
 let profile = loadProfile(store);
 // ── v0.23 처음 보는 것 카드(지시서 §2): 코어가 판에서 처음 만난 것마다 사건 meet을 내면, 프로필에 본 적이 없을 때 판을 멈추고 카드를 띄운다.
 // 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(meetCards.js). 봇(autoplay) · 빨리 감기(fastForward) · 디버그 도우미 동안은 카드 없이 흐른다(muted).
-// 카드 사이는 판 시간 MEET_GAP초(보스는 바로), 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2")
+// 카드 사이는 판 시간 MEET_GAP초, 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2").
+// v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹 여섯(UI_MEET_POPUP)만. 보스 · 규칙 · 물건 · 사건 카드는 도감에만 있다
 let meetData = uiMeetRead(store);
 const meet = { queue: [], batch: [], index: 0, open: null, lastAt: -Infinity, muted: 0 };
 const MEET_GAP = 6;
@@ -53,9 +55,10 @@ const MEET_FROM = 1.2;
 const MEET_BATCH = 2;
 // 대상이 지금 안 보이면(쓰러졌거나 지나감) 같은 열쇠의 것이 화면에 들 때까지 이만큼(판 시간 초) 기다리고, 넘으면 버린다(본 것으로 치지 않는다)
 const MEET_KEEP = 30;
-// 한꺼번에 여럿일 때 차례: 보스 → 규칙(사람 · 등대) → 적 · 사건 → 물건, 같은 무리는 들어온 차례
-const MEET_RANK = Object.freeze({ boss: 0, rule: 1, enemy: 2, event: 2, ferry: 2, thing: 3 });
 // v0.23 지금 할 일(core/objective.js) · 안내 줄 고르기(core/hintPace.js): 판마다 새로(startRun)
+// v0.24 렌더러가 보스를 담을 때 쓰는 위쪽 HUD 높이(CSS px, ui.hudBottom)
+let hudInset = 0;
+let hudInsetTick = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
 // v0.23 판 기록 저장(runLog.js): 결과 화면을 닫아도 기록 화면 · 다시 연 결과에서 복사한다
@@ -352,12 +355,10 @@ function pickCard(id) {
 // ── v0.23 처음 보는 것 카드(멈춤) ──
 // 코어 사건 meet { key, x, y, ref, id, r } → 줄(queue). 'playing'이고 다른 창(레벨업 카드 · 상자 · 멈춤)이 없을 때 판을 멈추고 연다.
 // 카드는 멈춘 화면의 진짜 대상을 가리킨다(meetTarget로 지금 자리를 다시 찾고, 카메라로 화면 자리를 잰다). 대상이 사라졌으면 건너뛴다(본 것으로 치지 않는다)
-const meetIsBoss = ev => MEET_BOSS_KEYS.includes(ev.key);
-const meetRank = ev => (meetIsBoss(ev) ? 0 : MEET_RANK[(UI_MEET_CARDS[ev.key] || {}).group] ?? 2);
 function meetOffer(event) {
   if (meet.muted || autoBot || !meetData.on || !event || !event.key) return;
   const card = UI_MEET_CARDS[event.key];
-  if (!card || card.popup === false || meetData.seen[event.key]) return;
+  if (!card || !UI_MEET_POPUP.includes(event.key) || meetData.seen[event.key]) return;
   if (meet.queue.some(item => item.key === event.key) || meet.batch.some(item => item.ev.key === event.key)) return;
   meet.queue.push(event);
 }
@@ -388,13 +389,13 @@ function meetReady() {
     && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
 }
 
-// 띄울 수 있으면 띄운다(true). 보스 카드는 간격을 기다리지 않는다
+// 띄울 수 있으면 띄운다(true). 한꺼번에 여럿이면 들어온 차례
 function meetTryOpen() {
   if (!meetReady()) return false;
   meet.queue = meet.queue.filter(ev => state.t - (ev.t ?? state.t) <= MEET_KEEP);
   if (!meet.queue.length) return false;
-  if (!meet.queue.some(meetIsBoss) && state.t - meet.lastAt < MEET_GAP) return false;
-  const order = meet.queue.map((ev, i) => ({ ev, i })).sort((a, b) => meetRank(a.ev) - meetRank(b.ev) || a.i - b.i).map(item => item.ev);
+  if (state.t - meet.lastAt < MEET_GAP) return false;
+  const order = meet.queue;
   // 판이 멈춰 있는 동안 대상은 움직이지 않으므로 한 번에 자리를 잰다. 지금 대상이 안 보이는 것은 줄에 남겨 기다린다("1/2" 수가 맞게)
   const batch = [];
   const rest = [];
@@ -697,8 +698,14 @@ function frame(now) {
   const interpOn = scene === 'night' && state && !paused && !meet.open;
   if (interpOn) applyInterpolation(state, accumulator / STEP);
   // v0.21 마을 화면은 불투명하게 화면을 덮고 자기 그림(마을 그림 칸)을 그리므로, 그동안 큰 캔버스는 쉰다(저사양 폰 배터리·열)
+  // v0.24 위쪽 HUD 아래 끝(CSS px): 보스 막대 · 할 일 줄이 뜨고 지면 바뀐다. 레이아웃을 매 프레임 재지 않게 15프레임마다
+  if (scene === 'night' && ++hudInsetTick >= 15) {
+    hudInsetTick = 0;
+    hudInset = ui.hudBottom();
+  }
   if (scene !== 'village') {
     renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt, {
+      hudInset,
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       nightWindows: profile.ferryWindows || 0,
@@ -798,6 +805,12 @@ globalThis.__afterlight = {
     toBoss: () => debugToBoss(),
     // v0.23 처음 보는 것 카드 시험: 코어가 낸 것과 같은 모양의 meet 사건을 같은 길(route)로 넣는다(그 열쇠의 적이 있으면 그 적을 가리킨다).
     // 줄에 섰으면 true(프로필에 본 적이 있거나 설정이 꺼졌으면 false). 다음 프레임에 'playing'이면 열린다
+    // v0.24 처음 보는 것 통합 시험: 피오에게서 (dx, dy) 떨어진 자리에 적 하나를 부른다 → 코어 감지(meet.js)가 화면 안에서 찾아 카드를 낸다. 부른 적의 id | null
+    spawn: (kind, dx = 0, dy = -150) => {
+      if (!state || state.phase === 'ended') return null;
+      const enemy = spawnEnemy(state, kind, state.player.x + dx, state.player.y + dy);
+      return enemy ? enemy.id : null;
+    },
     meet: key => {
       if (!state || !UI_MEET_CARDS[key]) return false;
       const enemy = state.enemies.find(item => !item.dead && meetEnemyKey(item) === key);

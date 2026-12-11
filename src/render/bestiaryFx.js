@@ -888,11 +888,12 @@ function bxSpineSprite() {
   if (bxSpineCache) return bxSpineCache;
   const { canvas, g } = bxCanvas(22, 10, 4);
   g.translate(11, 5);
+  // v0.24 가시를 위협 색(빨강 · 분홍)으로: 갈색 · 주황은 과수원 열매와 도담의 불빛에 묻혀 안 보였다(오너 판의 쓰러진 까닭이 가시)
   const fill = g.createLinearGradient(-9, 0, 10, 0);
-  fill.addColorStop(0, '#7a3414');
-  fill.addColorStop(0.5, '#ff8a3a');
-  fill.addColorStop(1, '#fff6d0');
-  bxInk(g, fill, () => { g.moveTo(10.2, 0); g.lineTo(1.4, -2.1); g.lineTo(-9, -0.6); g.lineTo(-9, 0.6); g.lineTo(1.4, 2.1); g.closePath(); }, 1);
+  fill.addColorStop(0, '#9a1430');
+  fill.addColorStop(0.5, '#ff3d63');
+  fill.addColorStop(1, '#fff0f4');
+  bxInk(g, fill, () => { g.moveTo(10.2, 0); g.lineTo(1.4, -2.3); g.lineTo(-9, -0.7); g.lineTo(-9, 0.7); g.lineTo(1.4, 2.3); g.closePath(); }, 1.2);
   g.strokeStyle = 'rgba(255,250,220,0.95)';
   g.lineWidth = 0.7;
   g.beginPath();
@@ -1362,7 +1363,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       for (const key in L.eye) bxEyeSprite(L.eye[key], false, deep);
       bxIconCanvas(L.owlIcon);
       if (bxFontReady()) bxPlateSprite();
-      for (const color of ['#ffc860', '#fff4d0', '#ff7a3a', '#ff5a3a', '#ffd23f', '#ffc94a', '#ff6a4a', '#c9a2ff', '#b8e05a', '#ffe08a', '#9fd8ff', L.kingGlow]) glowSprite(color);
+      for (const color of ['#ffc860', '#fff4d0', '#ff7a3a', '#ff5a3a', '#ff2d55', '#ffd23f', '#ffc94a', '#ff6a4a', '#c9a2ff', '#b8e05a', '#ffe08a', '#9fd8ff', L.kingGlow]) glowSprite(color);
       if (deep) glowSprite('#ff2a3a', 128);
       glowSprite('#ff6a4a', 32);
       glowSprite('#ffd23f', 32);
@@ -2336,7 +2337,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const base = ctx.getTransform();
     const a0 = base.a;
     const spine = bxSpineSprite();
-    const halo = glowSprite('#ff5a3a');
+    const halo = glowSprite('#ff2d55');
     const L = BX_SPINE_LIFT;
     // 땅 그림자(맞는 자리)
     ctx.fillStyle = 'rgba(3,6,12,0.35)';
@@ -2351,19 +2352,19 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     for (const s of shots) {
       if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const r = s.r || 5;
-      ctx.globalAlpha = 0.7;
-      ctx.drawImage(halo, s.x - r * 2.6, s.y - L - r * 2.6, r * 5.2, r * 5.2);
+      ctx.globalAlpha = 0.95;
+      ctx.drawImage(halo, s.x - r * 3, s.y - L - r * 3, r * 6, r * 6);
     }
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = '#ff7a3a';
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = '#ff5a7a';
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (const s of shots) {
       if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const sp = Math.hypot(s.vx, s.vy) || 1;
       ctx.moveTo(s.x - (s.vx / sp) * 4, s.y - L - (s.vy / sp) * 4);
-      ctx.lineTo(s.x - (s.vx / sp) * 16, s.y - L - (s.vy / sp) * 16);
+      ctx.lineTo(s.x - (s.vx / sp) * 18, s.y - L - (s.vy / sp) * 18);
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -2376,7 +2377,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const k = (s.r || 5) / 5;
       // 기본 변환(카메라) × 회전: 탄마다 save/restore 없이 setTransform 한 번
       ctx.setTransform(a0 * c * k, a0 * sn * k, -a0 * sn * k, a0 * c * k, base.e + a0 * s.x, base.f + a0 * (s.y - L));
-      ctx.drawImage(spine, -11, -5, 22, 10);
+      ctx.drawImage(spine, -13, -6, 26, 12);
     }
     ctx.setTransform(base);
   }

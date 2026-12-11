@@ -2,14 +2,18 @@
 import { clamp, damp } from '../core/math.js';
 
 export const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드 크기(단위). 폰 폭이 달라도 보이는 범위가 같다.
+// v0.24 펼친 폴드처럼 세로가 짧은 화면(오너 기기 749×702, 앱 폭 560으로 묶여 560×702): 폭에만 맞추면 세로로 551만 보이고
+// 위쪽 HUD를 빼면 430쯤이라 적이 코앞에서 나타났다(세로 폰은 780~890). 세로로 적어도 이만큼은 보이게 줌을 낮춘다(그만큼 가로가 넓어진다).
+// 780 = 16:9 폰(360×640 · 320×568)이 폭 440에서 보는 세로. 그래서 세로 폰은 모두 그대로고, 세로가 그보다 짧은 화면만 바뀐다
+export const VIEW_MIN_HEIGHT = 780;
 
 export function createCamera() {
   return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
 }
 
 export function resizeCamera(camera, cssWidth, cssHeight) {
-  camera.zoom = cssWidth / VIEW_WIDTH;
-  camera.viewW = VIEW_WIDTH;
+  camera.zoom = Math.min(cssWidth / VIEW_WIDTH, cssHeight / VIEW_MIN_HEIGHT);
+  camera.viewW = cssWidth / camera.zoom;
   camera.viewH = cssHeight / camera.zoom;
 }
 

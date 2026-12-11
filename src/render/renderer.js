@@ -1069,6 +1069,14 @@ export function createRenderer(canvas) {
 
   // v0.22 절정 카메라: 껍데기 보스가 "보스 들어옴"이거나 막 깨졌으면 목표를 보스 쪽으로 옮긴다(signatureFx.leanCamera, 배율 그대로)
   const camGoal = { x: 0, y: 0 };
+  // v0.24 담을 막 보스(살아 있고 피오 둘레 화면 1.5배 안). 장수풍뎅이는 state.boss 길이 맡는다
+  function actBossNear(state) {
+    const ref = state.actBoss && state.director ? state.director.actBossRef : null;
+    if (!ref || ref.dead || ref.type === 'beetle' || !Number.isFinite(ref.x) || !Number.isFinite(ref.y)) return null;
+    const pl = state.player;
+    return Math.abs(ref.x - pl.x) <= camera.viewW * 0.75 && Math.abs(ref.y - pl.y) <= camera.viewH * 0.75 ? ref : null;
+  }
+
   function leaned(tx, ty, state, options) {
     const reduce = prefersReduced || shakeOff || Boolean(options && options.reduceMotion);
     if (sig.leanCamera(tx, ty, state, camera, reduce, leanAt)) {
@@ -2090,15 +2098,19 @@ export function createRenderer(canvas) {
         updateCamera(camera, { x: lerp(state.player.x, focusX, m), y: lerp(state.player.y, focusY, m) }, bounds, dt, 0, -20);
       } else {
         const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
-        if (boss) {
+        // v0.24 막 보스(왕밤송이 · 왕거미)도 가까이 있으면 담는다: 전에는 피오만 따라가 막 보스가 위쪽 HUD(보스 막대 · 할 일 줄) 밑에 반쯤 가려졌다
+        const act = boss ? null : actBossNear(state);
+        if (boss || act) {
           const pl = state.player;
-          const hudWorld = 165 / camera.zoom; // 상단 HUD 세 줄(하트·새벽 막대·보스 막대) 높이
+          const focus = boss || act;
+          // 상단 HUD 높이: main.js가 잰 실제 아래 끝(하트 · 막대 · 가방 · 보스 막대 · 할 일 줄) + 여유. 못 쟀으면 옛 짐작(세 줄 165)
+          const hudWorld = ((options.hudInset > 0 ? options.hudInset + 10 : 165)) / camera.zoom;
           // 해오라기는 날아 있으므로 몸(땅 위 고도)과 그림 맨 위를 기준으로 담는다.
-          const flying = boss.type === 'heron';
-          const bodyY = flying ? boss.y - heron.altitude() - 20 : boss.y - 50;
-          const headY = flying ? heron.top() : boss.y - 120;
-          let tx = lerp(pl.x, boss.x, 0.35);
-          let ty = lerp(pl.y, bodyY, 0.35);
+          const flying = Boolean(boss) && boss.type === 'heron';
+          const bodyY = act ? act.y : flying ? boss.y - heron.altitude() - 20 : boss.y - 50;
+          const headY = act ? act.y - (act.radius || 40) - 30 : flying ? heron.top() : boss.y - 120;
+          let tx = lerp(pl.x, focus.x, act ? 0.25 : 0.35);
+          let ty = lerp(pl.y, bodyY, act ? 0.25 : 0.35);
           // 보스 머리가 HUD 아래로 오도록 카메라 중심 상한, 피오가 화면 아래 90 안에 남도록 하한
           const maxY = headY + camera.viewH / 2 - hudWorld;
           const minY = pl.y - camera.viewH / 2 + 90;

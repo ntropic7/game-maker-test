@@ -7,7 +7,7 @@
 import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK } from './config.js';
 import { MOTE_VALUES } from './items.js';
 import { clamp, dist2 } from './math.js';
-import { emit, newId, lanternRadius, eventActive, showRuleTip, announce } from './run.js';
+import { emit, newId, lanternRadius, eventActive } from './run.js';
 import { dropFrom } from './line.js';
 import { blocked, settle, groundTarget, projectToLand, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { hurtPlayer } from './player.js';
@@ -16,7 +16,6 @@ import { tauntAt } from './builder.js';
 import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
-import { GROWTH_COPY } from './growthCopy.js';
 import { META } from './config.js';
 import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { updateWebs } from './webs.js';
@@ -919,7 +918,6 @@ function updateOwl(state, owl, dt, taunt) {
     owl.markY = target.y;
     owl.markR = spec.markR;
     emit(state, 'owlMark', { id: owl.id, x: target.x, y: target.y, targetId: target.id, r: spec.markR, dur: spec.mark });
-    showRuleTip(state, 'owlMark', '부엉이가 주민을 노려!', 2.4, null, 'danger');
     return;
   }
   // 부엉이는 날아서 장판에 느려지지 않는다
@@ -980,9 +978,7 @@ function owlGrab(state, owl) {
   owl.dirY = dir.y;
   hangCarried(owl);
   emit(state, 'owlGrab', { id: owl.id, x: owl.x, y: owl.y, villagerId: villager.id, fromLine, dirX: dir.x, dirY: dir.y, seal: villager.seal || null, thief: Boolean(owl.thief) });
-  // v0.21 봉인 상자를 처음 채 갈 때는 상자 안내(작가 GROWTH_COPY.seal.grab, 프로필 1회)
-  if (villager.seal) showRuleTip(state, 'owlGrabSeal', GROWTH_COPY.seal.grab, 2.4, null, 'danger');
-  else showRuleTip(state, 'owlGrab', '부엉이를 잡으면 주민이 떨어져!', 2.4, null, 'danger');
+  // v0.24(오너 테스트 #5): 노림·채 감 안내 줄(owlMark · owlGrab · owlGrabSeal)은 뺐다. 지금 할 일 줄이 "부엉이를 쏘아 사람을/상자를 되찾아!"를 말한다
   if (fromLine) state.lastDropAt = state.t; // HUD 줄 깜빡임(줄이 줄었다)
 }
 

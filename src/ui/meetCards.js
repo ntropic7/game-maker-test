@@ -1,7 +1,8 @@
 // v0.23 「친절한 밤」 처음 보는 것 카드와 도감 글(UI 팀, 지시서 v023-ui §2 · §4, PM 추가 지시 1 · 2).
 // 한 표(UI_MEET_CARDS)를 판 중 멈춤 카드(main.js → ui.showMeet)와 도감(bag.js uiCodexView: 시작 화면 · 멈춤 · 설명서)이 같이 읽는다.
 // 글: 이름(굵게) · 무엇 한 줄 · 어떻게 한 줄. 사실은 코드로 확인했다(줄 끝 주석이 근거). 폭 320 화면에서 한 줄은 두 줄을 넘지 않는다(UI 테스트).
-// 몬스터 이름은 save.js MONSTER_NAMES(도감 몬스터 칸과 같은 이름)를 쓴다. popup: false는 도감에만 있다(애벌레 · 새끼 거미는 사과 · 왕거미 카드가 맡는다).
+// 몬스터 이름은 save.js MONSTER_NAMES(도감 몬스터 칸과 같은 이름)를 쓴다.
+// v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹(UI_MEET_POPUP)만이다. 나머지 칸은 도감에만 있다.
 // group: rule(사람 · 등대 · 규칙) · thing(물건) · event(판 중 사건) · enemy · boss · ferry(나루, 보류 중이라 본 것만 도감에 보인다)
 // 저장: 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(UI_MEET_KEY). 프로필 정규화(save.normalizeProfile)가 모르는 칸을 지우므로 따로 두고,
 // 저장이 막혀도 게임은 멈추지 않는다(main.js store가 메모리로 받는다). 기존 tipsSeen과 따로다: 오너 저장에서도 카드는 모두 처음처럼 뜬다.
@@ -36,10 +37,10 @@ export const UI_MEET_CARDS = Object.freeze({
   gnawer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gnawer, icon: 'gnawer', what: '등대로 기어가 불빛을 갉아. 너는 안 때려.', how: '등대에 붙기 전에 쓰러뜨려.' }), // 피오를 쫓지 않고 닿아도 아프지 않다
   burr: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.burr, icon: 'burr', what: '거리를 두고 부풀었다가 가시를 사방으로 쏴.', how: '부풀면 가시 사이로 피해.' }), // keepMin · telegraph · spines 8
   apple: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.apple, icon: 'apple', what: '쓰러뜨리면 애벌레 셋으로 갈라져.', how: '애벌레는 빠르지만 약해.' }), // apple worms 3
-  worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', popup: false, what: '썩은 사과에서 나온 애벌레야.', how: '빠르게 달려들지만 금방 쓰러져.' }), // worm hp 8 · speed 95
+  worm: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.worm, icon: 'worm', what: '썩은 사과에서 나온 애벌레야.', how: '빠르게 달려들지만 금방 쓰러져.' }), // worm hp 8 · speed 95
   owl: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.owl, icon: 'owl', what: '날아와서 사람을 채 가. 그림자 원이 신호야.', how: '채 가면 쏘아 떨어뜨려. 사람이 그 자리에 내려.' }), // owl mark · releaseCarried
   spider: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spider, icon: 'spider', what: '거미줄 덩이를 뱉어. 밟으면 느려져.', how: '거미줄은 밟지 말고 돌아가.' }), // spider webSlow
-  spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', popup: false, what: '왕거미가 부르는 새끼 거미야.', how: '곧장 쫓아와. 약하니 먼저 쓰러뜨려.' }), // spiderling hp 12 · speed 112
+  spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', what: '왕거미가 부르는 새끼 거미야.', how: '곧장 쫓아와. 약하니 먼저 쓰러뜨려.' }), // spiderling hp 12 · speed 112
   wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가까이 오면 순간이동하고 곧 터져.', how: '고리가 보이면 밖으로 피하거나 먼저 쓰러뜨려.' }), // wisp blink · fuse ringR
   boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와 곧게 돌진해. 줄도 끊어.', how: '예고선이 보이면 옆으로 꺾어.' }), // boar herd · charge · 줄 끊기
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이야.', how: '쓰러뜨리면 등불 상자를 떨궈.' }), // ELITE hpMult · loot.dropChest
@@ -51,6 +52,11 @@ export const UI_MEET_CARDS = Object.freeze({
   fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어. 잠깐 사람도 돌다리로만 건너.', how: '사건이 끝나면 배다리가 다시 묶여.' }), // EVENTS.fogBridge
   heron: Object.freeze({ group: 'ferry', name: UI_BOSS_NAME.heron, icon: 'heron', what: '나루의 보스야. 쓰러뜨리면 누리가 풀려나.', how: '물을 등지고 서면 강에 처박혀. 안개 원은 피해.' }), // heron plunge · mist · defeatBoss
 });
+// v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
+// 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
+// 할 일은 위쪽 "지금 할 일" 줄(core/objective.js)이 늘 말한다. 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
+// 꼬리물이(줄 끝 사람을 떨군다) · 빛갉이(피오가 아니라 등대를 갉는다) · 부엉이(사람을 채 간다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
+export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례). 나루 것은 본 것만 보인다
 export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'river', 'fogBridge', 'heron']);
 // 카드 머리 색 무리
@@ -62,7 +68,7 @@ const uiMeetEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':
 export function uiMeetCard(key, char = 'pio') {
   const card = UI_MEET_CARDS[key];
   if (!card) return null;
-  return { key, group: card.group, name: card.name, icon: card.icon, face: card.face || null, what: card.what, how: (card.by && card.by[char]) || card.how, popup: card.popup !== false, tone: UI_MEET_TONE[card.group] || 'guide' };
+  return { key, group: card.group, name: card.name, icon: card.icon, face: card.face || null, what: card.what, how: (card.by && card.by[char]) || card.how, popup: UI_MEET_POPUP.includes(key), tone: UI_MEET_TONE[card.group] || 'guide' };
 }
 
 // 그림: 얼굴(누리)이 있으면 얼굴, 아니면 아이콘

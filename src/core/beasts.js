@@ -8,9 +8,8 @@
 // 공격은 0.7~0.9초 넘게 예고한다(규칙). 이 적들은 과수원 장면표에만 나온다(나루 지형은 보지 않는다, 맵 안으로만 막는다).
 // 이 파일은 enemies.js를 import하지 않는다(enemies.js가 이 파일을 읽는다: 순환 금지). 장판 느려짐은 부르는 쪽이 slow로 넘긴다.
 import { ENEMIES, PLAYER, LINE } from './config.js';
-import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
-import { emit, showRuleTip } from './run.js';
+import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
 import { dropFrom } from './line.js';
 import { damageEnemy } from './damage.js';
@@ -19,13 +18,8 @@ import { addWeb } from './webs.js';
 // 처음 상태(그림 계약의 문자열 phase). 다른 적의 phase는 흔들림용 숫자라 이 셋만 바꾼다.
 export const BEAST_PHASE = Object.freeze({ spider: 'walk', wisp: 'float', boar: 'walk' });
 
-// 프로필당 한 번 보이는 안내(작가 GROWTH_COPY.enemyTips). 색: 위협은 danger, 도깨비불 유인(wispLure)·새끼 거미(queenSummon)는 info.
-// 문장이 없으면 조용히 넘어간다. queenSpider.js도 이 도우미를 쓴다(키 queenFan·queenPull·queenSummon).
-const BEAST_TIP_INFO = new Set(['wispLure', 'queenSummon']);
-export function beastTip(state, key) {
-  const text = GROWTH_COPY.enemyTips && GROWTH_COPY.enemyTips[key];
-  if (text) showRuleTip(state, `v021-${key}`, text, 2.4, null, BEAST_TIP_INFO.has(key) ? 'info' : 'danger');
-}
+// v0.24(오너 테스트 #5): 프로필당 한 번 보이던 짐승 안내 줄(옛 beastTip, 작가 GROWTH_COPY.enemyTips · 왕거미 패턴 셋 포함)은 뺐다.
+// 피하기는 예고(거미줄 자리·고리·예고선)가 보여 주고, 처음 보는 짐승은 멈춤 카드(UI meet)가 설명한다.
 
 // 맵 안(여백 edge)으로 자리를 막는다
 function keepInside(state, enemy, edge = 20) {
@@ -50,7 +44,6 @@ export function updateSpider(state, spider, dt, taunt, slow = 1) {
     // 덩이가 날아가는 동안 거미는 서 있다. 떨어지면 거미줄 판(사건 webLand는 webs.addWeb).
     if (spider.t >= spec.flight) {
       addWeb(state, spider.tx, spider.ty, spec.webR, spec.webLife);
-      beastTip(state, 'spider');
       spider.phase = 'walk';
       spider.t = 0;
       spider.cooldown = spec.cooldown;
@@ -107,7 +100,6 @@ export function updateWisp(state, wisp, dt, taunt, slow = 1) {
       wisp.phase = 'fuse';
       wisp.t = 0;
       emit(state, 'wispBlink', { x: wisp.x, y: wisp.y, id: wisp.id, r: wisp.ringR });
-      beastTip(state, 'wisp');
     }
     return;
   }
@@ -153,7 +145,6 @@ function wispBoom(state, wisp) {
   emit(state, 'wispBoom', { x: wisp.x, y: wisp.y, r, id: wisp.id });
   const reach = r + PLAYER.hurtRadius * 0.5;
   if (dist2(player.x, player.y, wisp.x, wisp.y) < reach * reach) hurtPlayer(state, 'wisp');
-  let caught = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy === wisp || enemy.practice) continue;
     const er = r + enemy.radius * 0.5;
@@ -161,10 +152,7 @@ function wispBoom(state, wisp) {
     if (d2 >= er * er) continue;
     const d = Math.sqrt(d2) || 1;
     damageEnemy(state, enemy, spec.boomDamage, 'wisp', (enemy.x - wisp.x) / d, (enemy.y - wisp.y) / d, 10);
-    caught++;
   }
-  // 터짐에 적이 휘말린 첫 순간: 유인하면 좋다는 것을 알려 준다
-  if (caught > 0) beastTip(state, 'wispLure');
 }
 
 // ── 멧돼지: 걷기 → 예고선(aim) → 곧은 돌진(charge) → 쉬기(rest) ──
@@ -229,7 +217,6 @@ export function updateBoar(state, boar, dt, taunt, slow = 1) {
     boar.t = 0;
     boar.angle = Math.atan2(dy + state.player.vy * ahead, dx + state.player.vx * ahead);
     emit(state, 'boarAim', { x: boar.x, y: boar.y, angle: boar.angle, id: boar.id, dur: spec.telegraph, length: spec.chargeSpeed * spec.chargeTime });
-    beastTip(state, 'boar');
     return;
   }
   const step = Math.min(boar.speed * slow * dt, Math.max(0, d - (taunt ? boar.radius : 0)));

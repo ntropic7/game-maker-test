@@ -4,7 +4,7 @@
 //       state.lanterns = [{ id, x, y, litUntil, lit, lits, hint? }], state.chest = { id, gold, x, y, rewards, waited } | null (phase 'chest' 동안)
 import { ECONOMY, LANTERNS, PLAYER } from './config.js';
 import { gearMult } from './items.js';
-import { emit, addLight, showRuleTip } from './run.js';
+import { emit, addLight } from './run.js';
 import { clamp, dist2 } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
@@ -243,8 +243,9 @@ function lightLanternPost(state, lantern) {
   emit(state, 'lanternLit', { id: lantern.id, x: lantern.x, y: lantern.y, drop: kind, dropId: drop.id, dropX: x, dropY: y, until: lantern.litUntil });
 }
 
-// 0:15 첫 등롱 안내(프로필 1회, 문장: afterlight-v019-new-copy.md §7): 아직 하나도 밝히지 않았으면 가장 가까운 등롱이 반짝이고 한 줄 안내.
-// 첫 판은 첫 1분(규칙 5개 보호)과 안내가 끝난 뒤부터. 다른 안내(팁)가 떠 있거나 연습 중이면 기다리고, 15초 안에 못 띄우면 접는다(장날 예고 같은 안내를 덮지 않게).
+// 0:15 첫 등롱 안내: 아직 하나도 밝히지 않았으면 가장 가까운 등롱이 반짝인다(사건 lanternHint, 판에 한 번).
+// 첫 판은 첫 1분(규칙 5개 보호)과 안내가 끝난 뒤부터. 다른 안내(팁)가 떠 있거나 연습 중이면 기다리고, 15초 안에 못 띄우면 접는다.
+// v0.24(오너 테스트 #5): 반짝임과 함께 뜨던 한 줄('꺼진 등롱을 밝혀 봐!', 프로필 1회 lanternHint)은 뺐다. 반짝임만 남는다.
 function lanternHintOnce(state) {
   if (state.lanternHinted || state.stats.lanternsLit > 0) return;
   if (state.firstNight && !state.tutorial.done) return;
@@ -270,5 +271,4 @@ function lanternHintOnce(state) {
   if (!nearest) return;
   nearest.hint = true;
   emit(state, 'lanternHint', { id: nearest.id, x: nearest.x, y: nearest.y });
-  showRuleTip(state, 'lanternHint', '꺼진 등롱을 밝혀 봐!', 2.6, null, 'info');
 }

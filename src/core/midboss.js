@@ -8,10 +8,11 @@
 // 밀림(넉백·소용돌이·피격 밀림)은 받지 않고, 기절·얼음·그물·잠은 짧게(stunCap)만 걸린다.
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
+// v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
 import { ENEMIES, MIDBOSS, PLAYER, ENRAGE } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
-import { emit, showTip } from './run.js';
+import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
@@ -147,7 +148,6 @@ export function updateMidboss(state, dt) {
     if (queen) queenPhase2(state, mb);
     else mb.spiralCd = MIDBOSS.spiralFirst;
     emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
-    if (!queen) showTip(state, '가시 소용돌이다, 멀리 떨어져!', 2.4, undefined, null, 'danger');
   }
   // v0.22 껍데기가 깨지면 SHELL.stagger초 경직(기절 상한과 따로): 하던 패턴을 끊고 멈춘다
   if (shellStaggered(state, mb)) {
@@ -186,7 +186,6 @@ export function updateMidboss(state, dt) {
       if (mb.timer <= 0) {
         fireSpines(state, mb.x, mb.y, MIDBOSS.novaCount, mb.aim ?? 0, 'kingBurr');
         emit(state, 'midbossNova', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, id: mb.id });
-        showTip(state, '가시가 퍼진다, 물러나!', 2.2, undefined, null, 'danger');
         setMidbossState(mb, 'recover', MIDBOSS.novaRecover);
       }
       break;
@@ -348,7 +347,6 @@ function beginMidbossRoll(state, mb, dirX, dirY) {
   mb.chargeCd = MIDBOSS.chargeEvery;
   setMidbossState(mb, 'rollAim', MIDBOSS.chargeTelegraph);
   emit(state, 'midbossCharge', { x: mb.x, y: mb.y, tx: mb.aimX, ty: mb.aimY, dur: MIDBOSS.chargeTelegraph, width: mb.radius * 2, id: mb.id });
-  showTip(state, '굴러온다, 옆으로!', 2.2, undefined, null, 'danger');
   return true;
 }
 

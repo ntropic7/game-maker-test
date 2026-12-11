@@ -123,7 +123,7 @@ test('봉인 드랍: 이미 찾은 전설은 보스가 떨구지 않고, 찾은 
 });
 
 // ── 줄 ──
-test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin · hud.seals), 쏘지 않으며 맡기기 인원(lineN)·최대 줄 기록에 안 든다', () => {
+test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin · hud.seals), 쏘지 않으며 맡기기 인원(lineN)·최대 줄 기록에 안 든다 · v0.24: 두 번째부터는 줄에 설 때 안내 줄 없음', () => {
   const state = sealNight();
   placePlayer(state, 500, 1200);
   addLine(state, 12);
@@ -145,11 +145,13 @@ test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin �
   spawnEnemy(state, 'moth', 520, 1150, { speed: 0, scripted: true, hp: 999, maxHp: 999 });
   run(state, 1);
   assert.equal(box.fireCd, cd, '봉인 상자는 쏘지 않는다');
-  // 두 번째로 줄에 서면 주인공 줄
+  // v0.24(오너 테스트 #5): 두 번째로 줄에 서도 주인공 줄(옛 seal.by[char].join "상자야, 꼭 붙어 와!")은 없다. 처음 한 번의 규칙 줄만
   const second = dropSeal(state, state.player.x, state.player.y, 'meteor');
-  run(state, STEP);
+  const joined = run(state, STEP);
   assert.equal(second.status, 'line');
-  assert.equal(state.tip.text, GROWTH_COPY.seal.by.pio.join);
+  assert.ok(first(joined, 'sealJoin'), '사건은 그대로');
+  assert.deepEqual(all(joined, 'tip').map(e => e.text), [GROWTH_COPY.seal.by.pio.drop], '떨어질 때 줄만(줄에 설 때 줄 없음)');
+  assert.equal(GROWTH_COPY.seal.by.pio.join, undefined);
 });
 
 test('가장 긴 행렬 기록(maxLine)은 사람만 센다: 봉인 상자 뒤로 주민이 붙어도 상자는 빠진다', () => {
@@ -275,7 +277,7 @@ test('새벽이 오면 땅(둥지 포함)·줄의 봉인은 모두 맡긴 것으
 });
 
 // ── 부엉이 ──
-test('부엉이는 봉인 상자를 가장 먼저 노린다: 피오 곁 주민보다 먼 상자, 줄 가운데 선 상자도', () => {
+test('부엉이는 봉인 상자를 가장 먼저 노린다: 피오 곁 주민보다 먼 상자, 줄 가운데 선 상자도 · v0.24: 노림·채 감 안내 줄 없음', () => {
   const state = sealNight();
   placePlayer(state, 500, 1000);
   const near = makeVillager(state, 520, 980);
@@ -299,7 +301,10 @@ test('부엉이는 봉인 상자를 가장 먼저 노린다: 피오 곁 주민�
   assert.equal(first(marked2, 'owlMark')?.targetId, middle.id, '꼬리가 아니라 상자');
   const grabbed = runUntil(lineNight, 3, () => owl2.state === 'carry');
   assert.equal(first(grabbed, 'owlGrab')?.villagerId, middle.id);
-  assert.equal(lineNight.tip.text, GROWTH_COPY.seal.grab, '상자를 처음 채 가면 상자 안내(프로필 1회)');
+  // v0.24(오너 테스트 #5): 상자를 처음 채 갈 때의 안내 줄(옛 seal.grab, 프로필 1회)과 노림 줄은 뺐다. 지금 할 일 줄이 "부엉이를 쏘아 상자를 되찾아!"
+  const owlLines = ['부엉이가 주민을 노려!', '부엉이를 잡으면 주민이 떨어져!', '부엉이를 잡으면 상자가 떨어져!'];
+  assert.deepEqual([...marked, ...marked2, ...grabbed].filter(e => e.type === 'tip' && owlLines.includes(e.text)).map(e => e.text), []);
+  assert.ok(!lineNight.stats.tipsNew.some(key => ['owlMark', 'owlGrab', 'owlGrabSeal'].includes(key)));
 });
 
 test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽 둥지에 내려놓고(nestDrop) 25초 안에 닿으면 되찾는다(nestRescue), 다른 부엉이는 둥지를 노리지 않는다', () => {
@@ -334,7 +339,7 @@ test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽
   assert.equal(runSummary(state).nestRescued, 1);
 });
 
-test('부엉이 둥지: 25초가 지나면 사라진다(nestGone) — 봉인은 sealLost·요약 sealsLost, 주민은 stats.stolen(도둑 잡이 기준)과 예전 안내', () => {
+test('부엉이 둥지: 25초가 지나면 사라진다(nestGone) — 봉인은 sealLost·요약 sealsLost, 주민은 stats.stolen(도둑 잡이 기준) · v0.24: 사라질 때 안내 줄 없음(UI 띠가 사건으로)', () => {
   const state = sealNight();
   placePlayer(state, 500, 1300);
   const box = dropSeal(state, 500, 600, 'orbit');
@@ -352,7 +357,7 @@ test('부엉이 둥지: 25초가 지나면 사라진다(nestGone) — 봉인은 
   assert.ok(!state.lost.includes(box) && !state.lost.includes(villager));
   assert.deepEqual([box.status, villager.status], ['stolen', 'stolen']);
   assert.equal(state.stats.stolen, 1, '사라진 주민만 센다(봉인은 사람이 아니다)');
-  assert.equal(state.tip.text, GROWTH_COPY.nest.gone.villager, '예전 "채 갔어" 안내는 이제 사라질 때');
+  assert.deepEqual(all(events, 'tip').map(e => e.text), [], 'v0.24: 사라질 때 안내 줄(nest.gone · seal.by[char].lost)은 뺐다');
   const summary = runSummary(state);
   assert.deepEqual([summary.sealsLost, summary.seals, summary.stolen], [['orbit'], [], 1]);
 });

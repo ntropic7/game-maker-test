@@ -13,7 +13,7 @@
 import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
-import { emit, makeVillager, showTip, eventActive, announce } from './run.js';
+import { emit, makeVillager, eventActive, announce } from './run.js';
 import { itemChar } from './items.js';
 import { spawnAround, spawnEnemy, spawnElite } from './enemies.js';
 import { say } from './line.js';
@@ -24,14 +24,11 @@ import { spawnMidboss, midbossAlive, fleeMidboss, midbossMothScale, midbossName 
 import { setupNightLanterns } from './pickups.js';
 import { deepScale, deepGnawerExtra } from './difficulty.js';
 import { blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
-import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellText, shellsSummary, captivesSummary } from './captives.js';
+import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 
-// v0.19 안내 문장(작가 afterlight-v019-new-copy.md §1·§2·§5). 경고 띠 문장은 UI가 사건으로 띄운다.
-const WAVE_TIPS = Object.freeze({ ring: '틈으로 빠져나가!', surge: '등대로 끌고 가!', stream: '옆으로 비켜!', mixed: '꼬리를 지켜!' });
-const ELITE_TIPS = Object.freeze({ moth: '졸개 부르기 전에 잡아!', lump: '빨간 원 밖으로!', burr: '부풀면 물러나!' });
-// 물결 시작 안내 색: 몰려오는 물결(surge)은 "등대로 끌고 가"라는 길 안내(청록), 나머지는 위협(빨강)
-const WAVE_TIP_TONE = Object.freeze({ ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' });
+// v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
+// 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
 // 첫 판 안내 문장. "줄이 길수록" 힌트는 아래에서 글자로 비교하므로 한 곳에 둔다(copy-audit §0-2).
 const TUTORIAL_TO_LIGHTHOUSE = '등대까지 데려가!';
 const TUTORIAL_BANK_AGAIN = '등대에 맡겨야 터져!';
@@ -380,12 +377,12 @@ function enterFree(state, hint) {
   emit(state, 'clusterAppeared', { x: ONBOARDING.freeRight.x, y: ONBOARDING.freeRight.y, count: 1, zone: 'east' });
 }
 
-// 첫 판 전용 팁: 안내 단계가 끝난 뒤에도 핵심 규칙(꼬리 위험·되찾기, 등대 맡기기)을 한 번씩 보여 준다.
+// 첫 판 전용 팁: 안내 단계가 끝난 뒤에도 핵심 규칙(꼬리 위험, 등대 맡기기)을 한 번씩 보여 준다.
+// v0.24(오너 테스트 #5): '떨어진 주민을 데리러 가!' 줄은 뺐다(떨어진 주민 머리 위 되찾기 원형 타이머가 보여 준다).
 export function updateFirstNightTips(state) {
   const WORLD = state.world;
   if (!state.firstNight || state.phase !== 'playing') return;
   const flags = state.tutorial.flags;
-  if (state.stats.drops > 0) showTip(state, '떨어진 주민을 데리러 가!', 2.8, undefined, null, 'info');
   // 두 번째 맡기기 뒤 약한 꼬리물이 한 마리로 "꼬리를 지키며 키우는 긴장"을 한 번 겪게 한다.
   if (!flags.teachBiter && state.stats.banks >= 2 && state.t >= 50 && state.line.length >= 2 && !state.boss) {
     flags.teachBiter = true;
@@ -603,7 +600,8 @@ function rescheduleBeats(state, n) {
 // state.actBoss = { act, kind, id, spawnAt, enrageAt, enraged } | null. 주인 객체(중간 보스 적 또는 state.boss)는 director.actBossRef.
 // 나오면 우리 셋(각 3명)을 진다. 이름 있는 사람은 마지막 우리(왕밤송이 모루·왕거미 랑, captives.cageNamedFor).
 // v0.23: 껍데기는 닫지 않는다(config SHELL.at = []). 보스가 쓰러지면 그 자리에서 우리가 한꺼번에 열린다(captives.updateShells).
-// 나올 때 한 줄: 첫 판의 첫 막 보스는 안내 단계 boss(다음 막·풀려남을 함께 말한다, updateTeach가 띄운다), 그 밖은 보스 경고(shell.bossWarn).
+// 나올 때 한 줄: 첫 판의 첫 막 보스는 안내 단계 boss(다음 막·풀려남을 함께 말한다, updateTeach가 띄운다). 우리 안 이름 있는 사람은 부른다(cageCall).
+// v0.24(오너 테스트 #5): 그 밖의 보스 경고 줄(shell.bossWarn "보스 등에 사람이 갇혔어!")은 뺐다. 보스는 지금 할 일 줄이 말한다.
 export function armActBoss(state, owner) {
   const acts = state.night.acts;
   if (!acts || !owner) return;
@@ -614,21 +612,17 @@ export function armActBoss(state, owner) {
   armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
   const teachBoss = state.firstNight && !(state.tutorial.stages && state.tutorial.stages.boss !== undefined);
   if (teachBoss) state.director.teach = { stage: 'boss', at: state.t };
-  if (!beatsQuiet(state)) {
-    if (!teachBoss) announce(state, null, shellText(state, 'bossWarn'), 2.6, 'danger');
-    cageCall(state, owner);
-  }
+  if (!beatsQuiet(state)) cageCall(state, owner);
 }
 
 // 성난 보스: 걷기 ×ENRAGE.speed(중간 보스는 enemy.speed, 장수풍뎅이는 boss.js가 boss.enraged를 본다), 공격 간격 ×pace(각 패턴 파일),
-// 둘레 적(나방 생성) ×crowd(mothRate). 사건 bossEnrage { kind, id }. 처음 보는 것 한 줄(프로필당 한 번).
+// 둘레 적(나방 생성) ×crowd(mothRate). 사건 bossEnrage { kind, id }(UI 경고 띠 boss.enrage).
+// v0.24(오너 테스트 #5): 처음 보는 것 한 줄('seen-enrage')은 뺐다. 성남은 지금 할 일 줄과 경고 띠가 말한다.
 function enrageActBoss(state, ab, owner) {
   ab.enraged = true;
   owner.enraged = true;
   if (owner.type !== 'beetle' && owner.speed) owner.speed *= ENRAGE.speed;
   emit(state, 'bossEnrage', { kind: ab.kind, id: ab.id });
-  // 처음 보는 것 한 줄(프로필당 한 번). 매번 알리는 경고 띠(작가 boss.enrage)는 UI가 사건으로 띄운다
-  showRuleTip(state, 'seen-enrage', v22Text(state, 'firstSeen', 'enrage', '오래 끌면 보스가 성나! 빨라지고 졸개도 늘어.'), 2.8, null, 'danger');
 }
 
 // 막 보스의 명목 등장 시각(진행 막대): 1막·2막은 장면표 중간 보스(그 막 보스 종류), 3막은 TIMELINE.bossArrive
@@ -772,8 +766,6 @@ function updateWaves(state) {
     state.wave.warningAt = null;
     const detail = startWave(state, wave);
     emit(state, 'waveStart', { index: state.wave.index, kind: wave.kind, dur: wave.dur, ...detail });
-    // 시작 안내(판당 1회). 진행자를 멈춘 밤(장면 적이 나오지 않는 테스트)에서는 띄우지 않는다.
-    if (state.night.beats && WAVE_TIPS[wave.kind] && !beatsQuiet(state)) showTip(state, WAVE_TIPS[wave.kind], 2.4, `wave-${wave.kind}`, null, WAVE_TIP_TONE[wave.kind] || 'danger');
   }
 }
 
@@ -1001,12 +993,10 @@ function updateBeats(state) {
     if (!quiet) {
       const kind = elite.kinds[Math.abs(Math.floor(state.seed) || 0) % elite.kinds.length];
       const enemy = spawnElite(state, kind);
-      // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번. 경고 한 줄은 captives.armCaptor
+      // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번(v0.23 장면표에서 뺐다)
       if (enemy && elite.captor && state.night.acts) armCaptor(state, enemy);
-      else if (enemy && ELITE_TIPS[kind]) showRuleTip(state, `elite-${kind}`, ELITE_TIPS[kind], 2.4, null, 'danger');
     }
   }
-  if (state.phase === 'playing') gnawAlarm(state);
   updateMidbossBeats(state, beats, beat, t, quiet);
 }
 
@@ -1050,7 +1040,6 @@ function spawnGnawerGroup(state, count, first) {
     spawnEnemy(state, 'gnawer', x, y);
   }
   emit(state, 'gnawerGroup', { x: spot.x, y: spot.y, count, first });
-  if (first) showRuleTip(state, 'gnawer', '빛갉이가 등대를 갉아먹어!', 2.6, null, 'danger');
 }
 
 // v0.21 3막 빛갉이 포위: count마리를 맞은편 두 가장자리(피오에게서 먼 쪽 한 점과 그 맵 반대편 점)로 나눈다. 사건 gnawerGroup은 두 번(siege: true).
@@ -1094,18 +1083,6 @@ function spawnBoarHerd(state, count, first) {
     spawnEnemy(state, 'boar', x, y);
   }
   emit(state, 'boarHerd', { x: spot.x, y: spot.y, count, first });
-}
-
-// 빛갉이가 붙어 갉는데 피오가 등대에서 멀면 알린다(판당 2번까지, 30초 간격)
-function gnawAlarm(state) {
-  const beat = state.director.beat;
-  if ((beat.gnawAlarms || 0) >= 2 || state.t - (beat.gnawAlarmAt ?? -1e9) < 30) return;
-  const LH = state.lighthouse;
-  if (dist2(state.player.x, state.player.y, LH.x, LH.y) < 420 * 420) return;
-  if (!state.enemies.some(enemy => enemy.kind === 'gnawer' && enemy.state === 'gnaw' && !enemy.dead)) return;
-  beat.gnawAlarms = (beat.gnawAlarms || 0) + 1;
-  beat.gnawAlarmAt = state.t;
-  showTip(state, '등대가 갉히고 있어!', 2.4, `gnawAlarm-${beat.gnawAlarms}`, null, 'danger');
 }
 
 // 맵 가장자리 바깥 out 자리 한 점(둘레 길이에 비례해 고른다). horizontal = 위·아래 가장자리

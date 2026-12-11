@@ -5,7 +5,7 @@ import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
 import { dropFrom, say } from './line.js';
-import { showTip, showRuleTip } from './run.js';
+import { showRuleTip } from './run.js';
 import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { addHazard, spawnEnemy } from './enemies.js';
@@ -110,12 +110,12 @@ function beginTelegraph(state, boss, quick = false) {
   // 예고 띠는 실제로 달릴 거리(무대 끝 또는 최대 시간)와 같아야 공정하다.
   boss.chargeLength = Math.min(BOSS.chargeSpeed * BOSS.chargeMaxTime, arenaExit(boss));
   // 경로 위에서 가장 먼저 닿을 돌등. 첫 돌진에는 이 돌등을 강조해 "박게 하면 기절"을 보여 준다.
+  // v0.24(오너 테스트 #5): 첫 돌진의 안내 줄('석등 뒤로 숨어!')은 뺐다. 돌등 강조와 예고 띠가 말한다.
   boss.targetStone = stoneOnPath(state, boss);
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
     boss.hintStone = boss.targetStone;
     boss.hintUntil = state.t + boss.timer + 0.5;
-    showTip(state, '석등 뒤로 숨어!', 2.8, undefined, null, 'danger');
   } else {
     boss.hintStone = -1;
   }

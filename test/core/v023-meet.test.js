@@ -7,7 +7,7 @@ import { claimChest } from '../../src/core/pickups.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { MEET_KEYS, MEET_BOSS_KEYS, MEET_VIEW, meetScan, meetTarget, meetAllowed, meetEnemyKey, updateMeet } from '../../src/core/meet.js';
-import { UI_MEET_CARDS, uiMeetCard, uiMeetLit, uiMeetRead, uiMeetWrite } from '../../src/ui/meetCards.js';
+import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetCard, uiMeetLit, uiMeetRead, uiMeetWrite } from '../../src/ui/meetCards.js';
 import { night, clearWorld, giveLine, run } from './helpers.js';
 
 const meets = events => events.filter(e => e.type === 'meet');
@@ -167,13 +167,13 @@ test('결정론: 같은 시드 봇 판은 같고, 처음 보는 것 사건이 �
 test('카드 표(ui/meetCards.js): 감지기 열쇠마다 카드가 있고, 글은 짧고(두 줄 안) 꾸밈 기호가 없다 · 저장은 따로 둔 열쇠', () => {
   for (const key of MEET_KEYS) {
     const card = uiMeetCard(key);
-    assert.ok(card && card.popup, `${key} 카드`);
+    assert.ok(card, `${key} 카드`); // v0.24: 멈춤 카드(popup)는 특수몹만, 나머지는 도감 칸(test/core/v024-view.test.js)
     for (const line of [card.what, card.how]) {
       assert.ok(line && line.length <= 34, `${key}: "${line}" ${line && line.length}자`);
       assert.doesNotMatch(line, /[!?~♥★→✓]|\p{Extended_Pictographic}/u, `${key}: 꾸밈 기호 ${line}`);
     }
   }
-  for (const [key, card] of Object.entries(UI_MEET_CARDS)) if (card.popup !== false) assert.ok(MEET_KEYS.includes(key), `${key}: 감지기 열쇠`);
+  for (const key of UI_MEET_POPUP) assert.ok(MEET_KEYS.includes(key) && UI_MEET_CARDS[key], `${key}: 감지기 열쇠 · 카드`);
   assert.equal(uiMeetCard('moth', 'dodam').how, UI_MEET_CARDS.moth.by.dodam, '캐릭터마다 다른 줄');
   assert.equal(uiMeetLit('gold', { records: { goldReturns: 2 } }, {}), true);
   assert.equal(uiMeetLit('owl', { runs: 9 }, {}), false);
