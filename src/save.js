@@ -322,6 +322,8 @@ const DEFEAT_HINT = {
   lighthouse: '빛갉이를 먼저 처치해서 등대를 지키세요.',
   plunge: '물을 등지고 서면 해오라기가 강에 처박혀요.',
   mist: '안개 원이 다 차기 전에 밖으로 피하세요.',
+  // v0.26 나방 떼(오너 테스트 #6에서 쓰러진 까닭): 등대 불길(flare.js)로 이어 준다
+  moth: '나방 떼가 몰리면 주민을 데리고 등대로 가세요. 나방이 등대 불로 뛰어들어요.',
 };
 
 // 판 결과를 기억에 반영하고, 결과 화면의 세 줄(오늘 구한 사람 / 마을에서 달라진 것 / 다음 판 훅)을 만든다.
@@ -407,7 +409,7 @@ export function applyRun(profile, summary) {
     builder: '길목에 멈춰 서서 포탑을 세우세요',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적을 등대까지 끌고 와서 터뜨리세요';
+  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적을 등대까지 끌고 와서 한꺼번에 태우세요';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록, 열림, 얼굴 카드, 다른 밤 타일, 아깝다 1줄 ──
@@ -564,7 +566,8 @@ function sceneLine(summary) {
     return `${formatTime(withNamed.t)} ${name}${josa(name, '과', '와')} 함께 금빛 귀환! 주민 ${withNamed.n}명`;
   }
   if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명이 모두 돌아왔어요!';
-  if (summary.event?.id === 'market' && summary.event.success) return `장날에 적 ${summary.event.bestK}마리를 끌고 와 금빛 귀환!`;
+  // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
+  if (summary.event?.id === 'market' && summary.event.success) return '장터 사람 8명을 모두 데려왔어요!';
   if (log.length) return `${formatTime(log[0].t)} 금빛 귀환! 주민 ${log[0].n}명, 끌고 온 적 ${log[0].k}`;
   if (summary.maxBurstKills >= 5) return `한 번에 적 ${summary.maxBurstKills}마리 처치!`;
   return null;

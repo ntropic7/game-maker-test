@@ -3,7 +3,8 @@
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
-import { windowsLit, NAMED_NAMES, josa, isDeepUnlocked, MONSTER_NAMES } from '../save.js';
+import { windowsLit, NAMED_NAMES, josa, isDeepUnlocked, MONSTER_NAMES, formatTime } from '../save.js';
+import { uiOpenStory, UI_STORY_LABEL } from './story.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
 import { ITEM_BY_ID, EVOLUTION_BY_WEAPON } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -44,6 +45,12 @@ const UI_REMARKS = {
 };
 // 경고 띠(물결 예고·우두머리·중간 보스·보스 예고·등대 위험): 힌트 띠 자리에 짧게 한 줄. 문장은 작가 문서(afterlight-v019-new-copy.md) 그대로.
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
+// v0.26 보스가 붙잡고 있는 것(보스 띠 둘째 줄, 설계 v026 §4.2). 보스는 "사람을 가장 많이 붙잡고 있는 벌레"다
+const UI_BOSS_STAKES = Object.freeze({
+  kingBurr: '가시에 마을 사람들이 걸려 있어요',
+  queenSpider: '거미줄에 마을 사람들이 감겨 있어요',
+  beetle: '누리가 붙잡혀 있어요',
+});
 const UI_WAVE_TEXT = { ring: '나방 떼 포위!', surge: '나방 떼 습격!', stream: '나방 떼 돌진!', mixed: '대규모 습격!' };
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
@@ -91,9 +98,10 @@ const uiEventAlert = (event, ctx = {}) => {
     }
     case 'eliteKilled': return { key: `eliteKilled:${Math.round(event.x || 0)}`, text: '대장 처치!', tone: 'plain', glyph: 'crown' };
     // v0.21 중간 보스 2 왕거미: 같은 사건 이름에 kind가 붙는다(작가 enemyWarn). 왕밤송이는 예전 문장 그대로
+    // v0.26(오너: "왜 밤송이가 보스지?"): 보스 띠 아래에 무엇을 붙잡고 있는지 한 줄(이야기). 싸우는 법은 말하지 않는다(테스트 #5)
     case 'midbossWarning': return event.kind === 'queenSpider'
-      ? { key: 'midbossWarning:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpider, tone: 'danger', svg: uiQueenSvg() }
-      : { key: 'midbossWarning', text: '왕밤송이 등장!', tone: 'danger', glyph: 'burr' };
+      ? { key: 'midbossWarning:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpider, sub: UI_BOSS_STAKES.queenSpider, tone: 'danger', svg: uiQueenSvg(), ms: 3600 }
+      : { key: 'midbossWarning', text: '왕밤송이 등장!', sub: UI_BOSS_STAKES.kingBurr, tone: 'danger', glyph: 'burr', ms: 3600 };
     case 'midbossPhase2': return event.kind === 'queenSpider'
       ? { key: 'midbossPhase2:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpiderPhase2, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossPhase2', text: '왕밤송이 분노!', tone: 'danger', glyph: 'burr' };
@@ -103,7 +111,7 @@ const uiEventAlert = (event, ctx = {}) => {
     // 밤 보스 예고(사건 boss: 과수원 'beetle' · 나루 'heron'). 옛 문장은 장수풍뎅이뿐이라 나루에서도 "장수풍뎅이가 온다!"였다
     case 'bossWarning': return event.boss === 'heron'
       ? { key: 'bossWarning', text: '해오라기 등장!', tone: 'danger', svg: uiActBossIcon('heron') }
-      : { key: 'bossWarning', text: '장수풍뎅이 등장!', tone: 'danger', glyph: 'beetle' };
+      : { key: 'bossWarning', text: '장수풍뎅이 등장!', sub: UI_BOSS_STAKES.beetle, tone: 'danger', glyph: 'beetle', ms: 3600 };
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대 위험!', tone: 'danger', glyph: 'tower' };
     // v0.20 구조 목표(문장은 mission.js와 같다. 작가 문장이 오면 바꾼다). 코어 힌트(2.6초·3.2초)보다 조금 길게 띄워 같은 말이 두 번 보이지 않게 한다.
     case 'missionDone': return { key: 'missionDone', text: `구조 목표 ${event.goal}명 달성!`, tone: 'gold', glyph: 'check', ms: 2800 };
@@ -301,6 +309,7 @@ export function createUI(root, handlers) {
         <span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
       </div>
       <div class="objective" id="objective" role="status" aria-live="polite" aria-atomic="true" hidden><i class="obj-icon" aria-hidden="true"></i><span class="obj-text"></span></div>
+      <div class="quest" id="quest" role="status" hidden><div class="q-top" aria-hidden="true"><i class="q-icon"></i><b class="q-title"></b><span class="q-count"></span><span class="q-left"></span></div><div class="q-reward" aria-hidden="true"></div><i class="q-bar" aria-hidden="true"><em id="quest-fill"></em></i></div>
       <div class="hint" id="hint" aria-live="polite" hidden></div>
       <div class="wave-banner" id="wave-banner" role="status" hidden></div>
       <div class="night-card" id="night-card" role="status" hidden></div>
@@ -942,6 +951,26 @@ export function createUI(root, handlers) {
       if (before) uiRestart(el, 'swap');
     });
 
+    // v0.26 사건 칸(hud.quest { id, title, done, total, left, dur, reward }, 설계 v026 §5.1): "지금 할 일" 줄 바로 아래.
+    // 할 일과 진행(손주 찾기 2/4) · 남은 시간 · 보상 줄 · 줄어드는 막대. 칸이 뜨면 힌트 · 띠 자리가 그만큼 내려간다(.hud.quest-on → --qb)
+    const quest = s.quest && typeof s.quest === 'object' && s.quest.title && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.quest : null;
+    const questLeft = quest ? Math.ceil(Math.max(0, quest.left || 0)) : 0;
+    set('quest', quest ? `${quest.id}|${quest.title}|${quest.done}/${quest.total}|${questLeft}|${quest.reward || ''}` : '', (value, before) => {
+      const el = $('#quest');
+      el.hidden = !quest;
+      hud.classList.toggle('quest-on', Boolean(quest));
+      if (!quest) return;
+      el.className = `quest${questLeft <= 10 ? ' hurry' : ''}`;
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'grandkids' ? 'child' : quest.id === 'market' ? 'drum' : 'people', 'people');
+      el.querySelector('.q-title').textContent = quest.title;
+      el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
+      el.querySelector('.q-left').textContent = formatTime(questLeft);
+      el.querySelector('.q-reward').textContent = quest.reward || '';
+      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}, ${questLeft}초 남음. ${quest.reward || ''}`);
+      if (before && before.split('|')[0] !== quest.id) uiRestart(el, 'swap');
+    });
+    if (quest) $('#quest-fill').style.width = `${Math.max(0, Math.min(100, ((quest.left || 0) / Math.max(1, quest.dur || 1)) * 100)).toFixed(1)}%`;
+
     set('hint', `${speaker}|${s.hintTone || ''}|${hintText}`, () => {
       const hint = $('#hint');
       hint.hidden = !hintText;
@@ -977,7 +1006,10 @@ export function createUI(root, handlers) {
     const art = alert.face
       ? `<i class="wb-face" aria-hidden="true">${faceSvg(alert.face)}</i>`
       : `<i class="wb-icon" aria-hidden="true">${alert.svg || icon(alert.glyph || 'moth')}</i>`;
-    waveEl.innerHTML = `${art}<span>${uiEsc(alert.text)}</span>`;
+    // v0.26 둘째 줄(sub): 보스가 붙잡고 있는 것(이야기 한 줄)
+    waveEl.innerHTML = alert.sub
+      ? `${art}<span class="wb-lines"><span>${uiEsc(alert.text)}</span><small class="wb-sub">${uiEsc(alert.sub)}</small></span>`
+      : `${art}<span>${uiEsc(alert.text)}</span>`;
     waveEl.hidden = false;
     hud.classList.add('wave-on');
     hideNightCard();
@@ -1556,6 +1588,8 @@ export function createUI(root, handlers) {
     // v0.22 설명서(§8.3) · 판 기록(§9)
     $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget, 0, { replay: Boolean(profile.tutorialDone) }));
     $('#records-btn')?.addEventListener('click', event => openRecords(event.currentTarget, profile, 'title'));
+    // v0.26 이야기(줄거리 다섯 장)를 다시 본다
+    $('#story-btn')?.addEventListener('click', () => showStory('replay'));
 
     const say = $('#village-say');
     const speak = id => {
@@ -1661,8 +1695,27 @@ export function createUI(root, handlers) {
   }
 
   // ── v0.22 시작 화면 로고 아래 작은 단추 둘: 설명서 · 기록(첫 실행은 설명서만) ──
+  // ── v0.26 줄거리(story.js): 첫 실행 · 업데이트 뒤 한 번 · 시작 화면 "이야기" 단추. 열린 것은 하나뿐이다 ──
+  let storyClose = null;
+  function showStory(mode = 'replay', onDone = null) {
+    if (storyClose) storyClose(false);
+    storyClose = uiOpenStory(root, {
+      mode,
+      reducedMotion: uiReducedMotion(),
+      onDone: started => {
+        storyClose = null;
+        if (handlers.onStoryDone) handlers.onStoryDone(mode, started);
+        if (onDone) onDone(started);
+      },
+    });
+  }
+  function closeStory() {
+    if (storyClose) storyClose(false);
+  }
+
   function uiTitleTools(firstNight) {
-    return `<nav class="title-tools" id="title-tools" aria-label="${uiEsc(`${uiV22Text('manualUi.button')}, ${uiV22Text('records.button')}`)}">
+    return `<nav class="title-tools" id="title-tools" aria-label="${uiEsc(`${UI_STORY_LABEL.title}, ${uiV22Text('manualUi.button')}, ${uiV22Text('records.button')}`)}">
+        <button class="tool-btn" id="story-btn" type="button"><i aria-hidden="true">${icon('tower')}</i><span>${uiEsc(UI_STORY_LABEL.title)}</span></button>
         <button class="tool-btn" id="manual-btn" type="button"><i aria-hidden="true">${icon('question')}</i><span>${uiEsc(uiV22Text('manualUi.button'))}</span></button>
         ${firstNight ? '' : `<button class="tool-btn" id="records-btn" type="button"><i aria-hidden="true">${icon('moon')}</i><span>${uiEsc(uiV22Text('records.button'))}</span></button>`}
       </nav>`;
@@ -2145,6 +2198,9 @@ export function createUI(root, handlers) {
   }
 
   return {
+    showStory,
+    closeStory,
+    storyOpen: () => Boolean(storyClose),
     showHud(show) {
       hud.hidden = !show;
       hideMeet();

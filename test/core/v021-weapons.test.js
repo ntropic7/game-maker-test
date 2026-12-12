@@ -412,6 +412,7 @@ test('달무리: 원을 닫으면 뜬다(legendFire) → 1.5초 끌어모으고(
 
 test('달무리: 둘레에 적이 없으면 뜨지 않고 대기도 쓰지 않는다 · 단계가 없으면 아무 일도 없다 · 피오·도담 판에서는 뜨지 않는다', () => {
   const empty = quiet('daol', 4);
+  empty.lanterns.length = 0; // v0.26: (380, 330) 등롱이 원을 그리다 켜지면 작은 불길이 둘레 나방을 태운다. 달무리만 보려고 등롱을 치운다
   empty.cards.owned.moonHalo = 3;
   const events = closeLoop(empty, 500, 500, 70);
   assert.ok(first(events, 'loopClosed'));

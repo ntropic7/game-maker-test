@@ -57,6 +57,7 @@ const SOUND = {
   netCast: 'netCast',
   netRejoin: 'netRejoin',
   vortex: 'vortex',
+  flare: 'flare', // v0.26 등대 불길(끌기 시작)
   scarfSaved: 'scarfSaved',
   chorus: 'chorus',
   eventAnnounce: 'eventAnnounce',

@@ -2395,6 +2395,17 @@ export function createAudio(options = {}) {
       tone({ freq: noteHz(9), type: 'sine', dur: 0.45, vol: 0.035, attack: 0.012, pri: 1 });
       tone({ freq: noteHz(16), type: 'sine', dur: 0.5, vol: 0.022, attack: 0.012, delay: 0.07, pri: 1 });
     },
+    // v0.26 등대 불길: 나방이 불로 빨려 드는 바람(높은 대역이 안으로 좁혀 듦) + 낮게 이는 불 숨. 끌린 수가 많을수록 길고 조금 크다.
+    // 타는 소리는 따로 내지 않는다: 불에 닿아 쓰러지는 처치마다 보통 처치음(콤보로 음이 오른다)이 이어져 타닥타닥이 된다.
+    flare: detail => {
+      const n = Math.min(40, detail?.count || 0);
+      if (!n || !canPlay('flare', 300)) return;
+      const lamp = detail.source === 'lantern';
+      const dur = lamp ? 0.55 : 0.85 + n * 0.015;
+      const vol = lamp ? 0.035 : 0.05 + n * 0.001;
+      hiss({ dur, vol, type: 'bandpass', freq: 3200, to: 520, q: 1.1, attack: dur * 0.45, pri: 2 });
+      tone({ freq: lamp ? 150 : 82, to: lamp ? 210 : 124, type: 'sine', dur: dur * 0.8, vol: vol * 0.9, attack: dur * 0.4, pri: 2 });
+    },
     // 소용돌이 등대(2.5초): 높은 대역에서 낮은 대역으로 쓸려 내려가며(안으로 빨려 듦) 좌우로 도는 바람 + 낮은 울림, 끝에 부드러운 '쑥'.
     vortex: detail => {
       if (!canPlay('vortex', 1000)) return;

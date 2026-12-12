@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.25.0';
+export const GAME_VERSION = '0.26.0';
 
 export const WORLD = Object.freeze({
   width: 1000,
@@ -125,6 +125,23 @@ export const LIGHTHOUSE = Object.freeze({
   healPerExtraVillagers: 4, // 그 뒤 4명마다 하트 +1
   bossBurstDamagePerVillager: 25,
   bossStagger: 1.5,
+});
+
+// v0.26 등대 불길(설계 docs/design/afterlight-v026-story-flare.md §3): "밤 벌레는 불빛에 몰려들고, 불빛에 탄다".
+// - 폭발 피해 × 그때의 밤 세기(enemies.hpCurveScale, nightScale). 같은 사람 수로 밤 끝까지 같은 적을 잡는다(보스 피해는 그대로).
+// - 끌기: 폭발 반경 바깥, (폭발 반경 + pullExtra, 최대 pullMax, 금빛 귀환이면 goldPull) 안의 나방(우두머리 제외)이 speed로 등대 불에 날아들어
+//   burnR 안에 닿으면 탄다(처치 원인 'flare'). maxTime초 안에 못 닿으면 원래대로 피오를 쫓는다.
+// - 등롱: 꺼진 등롱을 밝히면 lantern.r 안 나방이 lantern.time초 동안 등롱으로 날아들어 탄다(처치 원인 'lantern').
+export const FLARE = Object.freeze({
+  nightScale: true,
+  pullExtra: 300, // v0.26 QA: 220이면 좋은 봇 등대 몫 16~21%(도담 9~12%) → 300
+  pullMax: 760,
+  goldPull: 760, // 금빛 귀환이면 끌기 반경이 바로 최대(줄을 길게 끌고 온 보상: 화면의 나방이 다 날아든다)
+  speed: 430,
+  burnR: 44,
+  maxTime: 1.6,
+  lampRise: 100, // 나방이 날아드는 불꽃 자리: 등대 몸 위 등불 높이(그림의 등불은 y−116)
+  lantern: Object.freeze({ r: 170, time: 1.2, burnR: 20, rise: 34 }),
 });
 
 // 누적 빛 임계값: Lv2..Lv9
@@ -420,11 +437,11 @@ export const TIMELINE = Object.freeze({
   firstNightLumpsFrom: 120, // (= lumpsFrom)
   // v0.21 QA: 2.2 → 2.8. PM(3차): 3.2. 첫 판은 구조 목표가 60이라 2.8이면 좋은 봇 튜토리얼 새벽이 35%였다(40시드) → 3.2면 18%.
   // 오너 요구 "기본 능력치로는 클리어가 안 되고 쌓으면 깨진다". 적은 1분 뒤 보통 판과 같고, 첫 판 보스만 조금 더 버틴다(설계 §3.5)
-  firstNightBossHp: 4.0, // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%). v0.23: 5.0 → 4.0(보통 판 3.6 + 0.4, PM 3차 규칙)
+  firstNightBossHp: 4.6, // v0.26: 보통 판 4.2 + 0.4(PM 3차 규칙 그대로) // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 3.2 → 5.0(보통 판 2.8 → 4.6과 같은 비율 +0.4. 튜토리얼 새벽 70% → 약 20%). v0.23: 5.0 → 4.0(보통 판 3.6 + 0.4, PM 3차 규칙)
   // 이후 밤: 1~2명씩 자주 맡기는 소극 전략이 쉽게 이기지 않게(오너가 '쉽다'고 하면 이 둘부터 조정)
   laterNightMoth: 1.1,
   // v0.21: 보스가 9:00에 오고 피오가 Lv25 넘게 자라 있어 ×1.15면 보스전이 15~40초였다(봇) → ×2.2(보스전 약 50~80초)
-  laterNightBossHp: 3.6, // v0.23(docs/qa/afterlight-v023-balance.md): 4.6 → 3.6(껍데기 깨기 12% × 3이 빠지자 ×5.0에서 피오 장수풍뎅이전이 중반 112초·초반 새벽 30%였다. 등껍질 ×0.4는 피오 탄에 걸리고 다올 고리에는 안 걸려 셋 차이가 크다. 3.6이면 중반 피오 92 · 다올 30 · 도담 28초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
+  laterNightBossHp: 4.2, // v0.26 QA: 등대 불길로 2막이 쉬워져 성장 0 새벽이 30%(목표 10~20%)였다 → 마지막 보스만 단단하게(3.6 → 4.2) // v0.23(docs/qa/afterlight-v023-balance.md): 4.6 → 3.6(껍데기 깨기 12% × 3이 빠지자 ×5.0에서 피오 장수풍뎅이전이 중반 112초·초반 새벽 30%였다. 등껍질 ×0.4는 피오 탄에 걸리고 다올 고리에는 안 걸려 셋 차이가 크다. 3.6이면 중반 피오 92 · 다올 30 · 도담 28초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.8 → 4.6(껍데기 깨기·머금기로 장수풍뎅이전 27~71초 → 목표 60~110초). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 2.2 → 2.8(성장 0 보스전 50~85초, 끝 단계 20~40초: 약한 손일수록 보스가 길다)
   event: Object.freeze({ announceAt: 250, startAt: 260, endAt: 292 }),
 });
 
@@ -557,7 +574,7 @@ export const NAMED = Object.freeze([
   { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 포', line: '등대를 지키는 포' }, lines: ['여기야, 여기!', '고마워. 같이 가자.'], joinNote: 4 },
   { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '폭발 뒤 남은 적을 재우는 노래' }, lines: ['여기 누구 없어?', '살았다! 같이 가자!'], joinNote: 7 },
   // 안개 나루의 뱃사공(80초, 배다리 북쪽 동쪽 갈대밭). 선물 뱃노래: 배다리로 건너 맡기면 다음 충전이 빨라진다.
-  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리 건너 맡기면 충전 6초' }, lines: ['여기야, 배다리로 건너와.', '고맙네. 덕분에 살았어.'], joinNote: 5 },
+  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리 건너 데려가면 충전 6초' }, lines: ['여기야, 배다리로 건너와.', '고맙네. 덕분에 살았어.'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
   // 맡기면 대장간이 열린다. 글은 작가의 GROWTH_COPY.moru(calls·join·joinBy·gift), 선물 담금질 수치는 META.moru.temper
   { id: 'moru', name: GROWTH_COPY.moru.name, at: 150, zone: 'north', gift: { id: 'temper', name: GROWTH_COPY.moru.gift.name, line: GROWTH_COPY.moru.gift.line }, lines: [GROWTH_COPY.moru.calls[0], GROWTH_COPY.moru.join], joinBy: GROWTH_COPY.moru.joinBy, joinNote: 2 },
@@ -567,6 +584,8 @@ export const NAMED = Object.freeze([
 export const NURI_LINES = Object.freeze({
   call: Object.freeze({ pio: '피오! 여기야!', daol: '다올! 여기야!', dodam: '여기예요! 꺼내 주세요!' }),
   freed: Object.freeze({ pio: '피오! 올 줄 알았어!', daol: '다올! 올 줄 알았어!', dodam: '올 줄 알았어요!' }),
+  // v0.26 새벽(이야기 끝): 누리가 등대 불을 다시 켠다(설계 v026 §4.4)
+  dawn: Object.freeze({ pio: '이제 등대 불 다시 켤게!', daol: '이제 등대 불 다시 켤게!', dodam: '이제 등대 불 다시 켤게요!' }),
 });
 // 금빛 귀환 때 함께 온 이름 있는 주민의 한마디(등대 위 말풍선). 말투는 주민마다 다르다(문체 지침 §8)
 export const GOLD_RETURN_LINES = Object.freeze({ bori: '아이고, 눈부셔라!', dodam: '크게 터졌네.', rang: '최고야!', neoul: '허허, 대단하네.', moru: GROWTH_COPY.moru.goldReturn });
@@ -634,11 +653,14 @@ export const EVENTS = Object.freeze({
   startAt: 260,
   endAt: 292,
   // 장날 나방: 고리로 몰리는 떼는 최대 swarmCap마리(넘치면 평소처럼 피오를 쫓는다). 떼가 한꺼번에 덮쳐 쓰러지는 판을 줄이려고 1.6→1.3(밸런스 600판).
-  market: { host: 'rang', name: '반딧불 장날', ringR: 90, villagers: 7, mothScale: 1.3, swarmCap: 36, retargetR: 300, killsPerLight: 2, recharge: 7, danceSpeed: 0.9 },
-  grandkids: { host: 'bori', name: '보리의 손주들', count: 4, weight: 2, homeSpeed: 60 },
+  // v0.26(설계 v026 §5): 사건마다 할 일 · 남은 시간 · 보상을 사건 칸에 보인다. duration초 안에 해내면 등대 앞에 금빛 상자(reward).
+  // 장날 성공 = 장터 사람(랑 포함 villagers + 1명) 모두 등대로, 손주 찾기 성공 = 손주 count명 모두 등대로(몇 번에 나눠도 된다).
+  market: { host: 'rang', name: '반딧불 장날', ringR: 90, villagers: 7, mothScale: 1.3, swarmCap: 36, retargetR: 300, killsPerLight: 2, recharge: 7, danceSpeed: 0.9, duration: 40, reward: 'goldChest' },
+  grandkids: { host: 'bori', name: '보리의 손주들', count: 4, weight: 2, homeSpeed: 60, duration: 45, reward: 'goldChest' },
   // 나루 전용: 안개에 배다리가 풀려 140~172초 동안 사람도 돌다리로만 건넌다(돌다리 싸움을 한 번 겪게).
   fogBridge: { host: 'neoul', name: '풀린 배다리', mothScale: 1.2, crossing: 'pontoon' },
   graceAfter: 8, // 사건이 끝난 뒤 이 시간 안에 시작한 맡기기도 사건 맡기기로 센다(장날 174초 눈부신 결함)
+  rewardDrop: Object.freeze({ dx: 0, dy: 118 }), // v0.26 성공 상자가 떨어지는 자리(등대 중심에서)
 });
 
 // 길 잃은 주민 무리가 나타나는 구역(등대 기준 방향). far는 더 위험하지만 1.5배.

@@ -108,7 +108,7 @@ test('v0.24 봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 �
 
 test('v0.24 봇 판: 남길 줄은 그대로 뜬다 — 장날 랑 첫 줄 · 구조 목표 달성 · 금빛 문턱 · 빛 머금기 규칙', () => {
   for (const r of runs()) {
-    assert.ok(r.tips.some(e => e.speaker === 'rang' && /^장날이야! \d+명 모아서 등대로 와 줘!$/.test(e.text)), `${r.char}: 장날 첫 줄`);
+    assert.ok(r.tips.some(e => e.speaker === 'rang' && e.text === '장날이야! 장터 사람들을 등대로 데려와 줘!'), `${r.char}: 장날 첫 줄(v0.26: 사람 수는 사건 칸이 보인다)`);
     assert.ok(r.tips.some(e => /^구조 목표 \d+명 달성!$/.test(e.text)), `${r.char}: 구조 목표 달성`);
     assert.ok(r.summary.tipsNew.some(key => key.startsWith('goldRule')), `${r.char}: 금빛 문턱(tipsNew ${r.summary.tipsNew.join(',')})`);
     assert.ok(r.summary.tipsNew.includes('seen-infuse'), `${r.char}: 빛 머금기 규칙`);

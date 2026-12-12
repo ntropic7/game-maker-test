@@ -133,7 +133,7 @@ export const ITEMS = Object.freeze([
       daol: '번개 장판과 천둥이 더 자주 쳐요.',
       dodam: '설치물이 더 빨리 준비되고, 포탑도 더 빨리 쏴요.',
     }),
-    details: descLines(['기다리는 시간 ×0.92', '기다리는 시간 ×0.84', '기다리는 시간 ×0.76']),
+    details: descLines(['쿨타임 ×0.92', '쿨타임 ×0.84', '쿨타임 ×0.76']),
     detailsBy: Object.freeze({
       pio: descLines(['빛탄 초당 5.4발', '빛탄 초당 6발', '빛탄 초당 6.6발']),
       dodam: descLines(['포탑 준비 2.8초', '포탑 준비 2.5초', '포탑 준비 2.3초']),
@@ -162,8 +162,8 @@ export const ITEMS = Object.freeze([
     details: descLines(['3.5초마다 · 사거리 300 · 피해 30', '2.5초마다 · 사거리 300 · 피해 30', '포 2문 · 2.5초마다 · 피해 30']),
   }),
   lh('wideLight', '넓은 등대', ['등대 원 1.5배, 충전 7초', '등대 원 2배, 충전 5초'], {
-    desc: '주민을 맡기는 원이 넓어지고, 등대가 더 빨리 다시 차요.',
-    details: descLines(['맡기는 원 반경 140 · 충전 7초', '맡기는 원 반경 180 · 충전 5초']),
+    desc: '등대 원이 넓어지고, 등대가 더 빨리 다시 차요.',
+    details: descLines(['등대 원 반경 140 · 충전 7초', '등대 원 반경 180 · 충전 5초']),
   }),
   lh('echo', '등대 메아리', ['폭발 한 번 더', '폭발 두 번 더'], {
     desc: '등대가 터진 뒤 메아리 폭발이 이어져 남은 적을 쓸어 버려요.',
@@ -193,7 +193,7 @@ export const ITEMS = Object.freeze([
       daol: Object.freeze(['주민마다 장판 더 뜨겁게', '주민마다 장판 훨씬 뜨겁게']),
       dodam: Object.freeze(['주민마다 설치 더 빨리', '주민마다 설치 훨씬 빨리']),
     }),
-    desc: '줄 선 주민들이 더 세게 도와줘요.',
+    desc: '줄에 선 주민들이 더 자주 쏴요.',
     descBy: Object.freeze({
       pio: '줄 선 주민들이 더 자주 쏴서 도와줘요.',
       daol: '줄 선 주민이 많을수록 장판 피해가 커져요.',

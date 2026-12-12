@@ -49,7 +49,7 @@ export function uiBannerModel(event) {
     }
     if (light) sub.push({ text: `경험치 +${light}`, cls: 'l' });
   } else {
-    if (count) main.push({ text: `${count}명 맡김`, cls: 'n' });
+    if (count) main.push({ text: `${count}명 구출`, cls: 'n' });
     if (charged && k) main.push({ text: `끌고 온 적 ${k}`, cls: 'k' });
     if (light) main.push({ text: `경험치 +${light}`, cls: 'l' });
   }

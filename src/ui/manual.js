@@ -10,9 +10,9 @@ import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 충전(LIGHTHOUSE.recharge) · 새벽 = 누리 + 구조 목표(mission.js)
-  Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 곁을 지나가면 뒤를 따라와요.', '등대 원 안으로 데려가면 주민을 맡겨요.', '맡기면 등대가 터져 주변 적을 쓸어 버려요. 다시 차려면 몇 초 걸려요.', '구조 목표를 채우고 누리를 데려가면 새벽이 와요.']) }),
+  Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 곁을 지나가면 뒤를 따라와요.', '등대 원 안으로 데려가면 구출돼요.', '등대가 터지고, 나방은 등대 불로 날아들어 타요. 다시 차려면 몇 초 걸려요.', '구조 목표를 채우고 누리를 데려가면 새벽이 와요.']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3, 충전된 맡기기) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창 · goldScale)
-  Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['등대가 찼을 때 3명 이상 맡기면 하트가 차고 무기가 강해져요.', '강화가 끝나기 전에 또 맡기면 더 오래가요.', '주민 6명 이상, 주변 적 12마리 이상일 때 맡기면 금빛 귀환이에요.', '금빛 귀환이면 금빛 카드를 고르고, 강화도 더 오래가요.']) }),
+  Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['등대가 찼을 때 3명 이상 데려가면 하트가 차고 무기가 강해져요.', '강화가 끝나기 전에 또 데려가면 더 오래가요.', '주민 6명과 적 12마리 이상을 함께 데려가면 금빛 귀환이에요.', '금빛 귀환이면 금빛 카드를 고르고, 강화도 더 오래가요.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 우리 열기(v0.23) · 누리(boss.defeatBoss) · 성남(ENRAGE)
   Object.freeze({ title: '막과 보스', lines: Object.freeze(['밤은 3막으로 나뉘어요. 막마다 끝에 보스가 나와요.', '보스를 처치해야 다음 막으로 넘어가요. 등에 갇힌 사람도 풀려나요.', '마지막 장수풍뎅이를 처치하면 누리가 풀려나요.', '보스를 오래 두면 화가 나서 빨라져요.']) }),
   // 카드(레벨업) · 진화(상자, 최대 단계 + 짝 장비) · 아이콘 설명(v0.22 §8.2) · 처음 보는 것 카드와 도감(v0.23, v0.24부터 특수몹만 멈춘다)

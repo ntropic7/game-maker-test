@@ -314,9 +314,10 @@ export const UI_CAUSE_ITEM = {
   ice: 'iceField', shard: 'iceField', zap: 'zapField', thunder: 'zapField',
   turret: 'turret', phoenix: 'turret', mine: 'mine', fire: 'mine', chainMine: 'mine', totem: 'totem', beacon: 'totem', scarecrow: 'scarecrow',
   cannon: 'cannon', tail: 'tailLantern', comet: 'tailLantern',
+  flare: 'burst', // v0.26 등대 불길로 탄 나방은 등대 몫
 };
 // 아이템이 아닌 원인(이름·그림)
-const UI_CAUSE_EXTRA = { burst: ['등대 폭발', 'tower', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'] };
+const UI_CAUSE_EXTRA = { burst: ['등대', 'tower', 'lighthouse'], lantern: ['등롱', 'lamp', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'] };
 
 export function uiCauseShare(byCause, limit = 4) {
   const totals = new Map();

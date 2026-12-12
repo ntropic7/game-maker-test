@@ -151,7 +151,7 @@ export function uiAchieveNew(achievements) {
 // ── 캐릭터 정보 시트: 플레이 요령 + 무기 다섯(설명 · 단계 수치 · v0.21 봉인 상태) + 무기마다 진화(이름 · 설명 · 짝 장비) ──
 // 요령: 다올·도담은 설명 카드 문장을 그대로, 피오는 새 문장(안내 목소리 반말)
 const UI_CHAR_TIPS = {
-  pio: ['빛탄은 가까운 적을 자동으로 쏴요. 주민을 모아 등대로 가세요.', '적을 끌고 와서 맡기면 등대가 한꺼번에 처치해요.'],
+  pio: ['빛탄은 가까운 적을 자동으로 쏴요. 주민을 모아 등대로 가세요.', '적을 끌고 등대로 가면 등대가 한꺼번에 처치해요.'],
   daol: [UI_INTRO_COPY.weaver ? UI_INTRO_COPY.weaver.line : '', '장판 위로 적을 몰아넣으면 오래 태울 수 있어요.'],
   dodam: [UI_INTRO_COPY.builder ? UI_INTRO_COPY.builder.line : '', '적이 몰려오는 길목에 멈춰 서서 포탑을 세우세요.'],
 };

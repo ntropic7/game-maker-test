@@ -657,8 +657,8 @@ test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 
   // v0.22: 막 보스는 떠나지 않는다(쓰러져야 막이 넘어간다). 여기서는 명목 막 시작에 쓰러뜨렸다
   assert.deepEqual(all(events, 'midbossLeave'), []);
   assert.deepEqual(all(events, 'midbossKilled').map(e => [Math.round(e.t), e.kind]), [[220, 'kingBurr'], [440, 'queenSpider']]);
-  // 판 중 사건(장날) 4:10 · 4:20 · 4:52
-  assert.deepEqual([at('eventAnnounce')[0], at('eventStart')[0], at('eventEnd')[0]], [EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt]);
+  // 판 중 사건(장날) 4:10 · 4:20 · 5:00(v0.26 장날 40초)
+  assert.deepEqual([at('eventAnnounce')[0], at('eventStart')[0], at('eventEnd')[0]], [EVENTS.announceAt, EVENTS.startAt, EVENTS.startAt + EVENTS.market.duration]);
   assert.deepEqual([EVENTS.announceAt, EVENTS.startAt, EVENTS.endAt], [250, 260, 292]);
   // 보스 8:50 예고 · 9:00 도착
   assert.deepEqual(at('bossWarning'), [530]);

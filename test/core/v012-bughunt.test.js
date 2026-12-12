@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepNight, drainEvents, chooseCard, forceGoldWindow, runSummary, STEP } from '../../src/core/sim.js';
 import { spawnBoss } from '../../src/core/boss.js';
-import { spawnEnemy } from '../../src/core/enemies.js';
+import { spawnEnemy, hpCurveScale } from '../../src/core/enemies.js';
 import { dropFrom } from '../../src/core/line.js';
 import { startBank } from '../../src/core/lighthouse.js';
 import { EVENTS, LINE, MISSION } from '../../src/core/config.js';
@@ -61,8 +61,8 @@ test('보스전에 손주 넷을 맡겨도 금빛(보스 6 포함 K), 잔칫상 
   untilCards(state);
   assert.equal(state.cards.offer[0].id, 'gold:bread');
   assert.equal(state.event.kidsHome, 4);
-  // 관찰(G16): 172초 eventEnd는 success=false였지만 뒤늦은 손주 넷 맡기기로 success가 true로 바뀐다
-  assert.equal(state.event.success, true);
+  // 관찰(G16)은 v0.26에서 닫혔다: 사건 성공(손주 넷 모두 등대로)은 사건이 진행 중일 때만 센다. 끝난 뒤 맡긴 손주는 금빛 귀환만 준다
+  assert.equal(state.event.success, false);
 });
 
 test('장날 나방: 사건이 끝나면 목표가 풀리고, 보스 격파 뒤에는 흩어진다', () => {
@@ -76,7 +76,7 @@ test('장날 나방: 사건이 끝나면 목표가 풀리고, 보스 격파 뒤�
   const moths = [0, 1, 2].map(i => spawnEnemy(state, 'moth', 200 + i * 300, 900, { goal: 'market', hp: 9999, maxHp: 9999 }));
   run(state, 0.5);
   assert.ok(moths.every(m => m.goal === 'market'));
-  state.t = EVENTS.endAt - 0.05;
+  state.t = state.event.endAt - 0.05; // v0.26 사건마다 길이(장날 40초)
   run(state, 0.2);
   assert.ok(moths.every(m => m.goal === null), '끝나면 피오를 쫓는다');
   spawnBoss(state);
@@ -190,7 +190,9 @@ test('G9 장날 중 메아리 폭발의 처치 빛도 2마리당 1이다(장날 
   state.cards.owned.echo = 1;
   addLine(state, 1); // 반경 170, 폭발 피해 55
   // 본 폭발은 견디고(체력 60) 메아리(33)에 쓰러지는 나방 8마리. 등대 한가운데에 두면 넉백이 0이라 메아리 반경 안에 남는다.
-  for (let i = 0; i < 8; i++) spawnEnemy(state, 'moth', LH.x, LH.y, { ...FROZEN, hp: 60, maxHp: 60 });
+  // v0.26: 등대 폭발 피해는 밤 세기(hpCurveScale)를 곱한다. 나방 체력도 같은 배율이면 옛 관계(본 폭발 견딤 · 메아리에 쓰러짐)가 그대로다
+  const hp = 60 * hpCurveScale(state, 'moth');
+  for (let i = 0; i < 8; i++) spawnEnemy(state, 'moth', LH.x, LH.y, { ...FROZEN, hp, maxHp: hp });
   const events = [];
   startBank(state);
   for (let i = 0; i < 3 * 60; i++) { stepNight(state, STEP, { x: 0, y: 0 }); events.push(...drainEvents(state)); }
@@ -200,21 +202,26 @@ test('G9 장날 중 메아리 폭발의 처치 빛도 2마리당 1이다(장날 
   assert.equal(echoLight, 8 / EVENTS.market.killsPerLight);
 });
 
-test('G10 장날 마지막 순간(171.5초)에 들어간 금빛 맡기기도 장날 금빛·성공으로 센다', () => {
+// v0.26: 장날 성공은 장터 사람 8명 모두를 시간 안에 등대로. 끝나기 0.5초 전에 들어간 맡기기는 정산(1초)이 끝 시각을 넘어도
+// 사건이 그 정산을 기다리므로(nightEvent.updateNightEvent) 성공으로 센다
+test('G10 장날 마지막 순간에 장터 사람 모두를 데리고 들어간 금빛 맡기기도 장날 금빛·성공으로 센다(사건 끝이 정산을 기다린다)', () => {
   const state = quietNight({ event: 'market' });
   state.level = 99;
-  state.t = EVENTS.endAt - 0.5;
+  state.t = state.event.endAt - 0.5;
   state.event.stage = 'active';
   farPlayer(state);
-  addLine(state, 6);
+  addLine(state, 8);
+  state.line.forEach(v => { v.crowd = true; });
   ringEnemies(state, 12, 120);
   const events = bankAndResolve(state);
   assert.equal(first(events, 'bankResult').tier, 'gold');
+  assert.ok(events.some(e => e.type === 'eventWin'), '정산이 끝 시각 뒤여도 성공');
   untilCards(state);
   while (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id);
   run(state, 1);
   assert.equal(state.event.stage, 'done');
   assert.equal(state.event.success, true);
+  assert.equal(state.event.golds, 1);
 });
 
 test('G11 state.stats.goldWindows는 0으로 시작하고 판 요약에 들어간다(계약 §2)', () => {
@@ -231,13 +238,13 @@ test('G12 옛 첫 판 팁("사람 5 · 적 8", 옛 저장 키)을 본 플레이�
   placePlayer(first1, LH.x, LH.y + 90 + 150);
   addLine(first1, 5);
   const t1 = run(first1, 0.4).filter(e => e.type === 'tip' && e.key);
-  assert.equal(t1[0].text, '주민 6명, 적 12마리면 금빛 귀환!');
+  assert.equal(t1[0].text, '주민 6명과 적 12마리를 함께 데려가면 금빛 귀환!');
   const later = quietNight({ tipsSeen: { 'goldRule-5-8': true } });
   later.t = 100;
   placePlayer(later, LH.x, LH.y + 90 + 150);
   addLine(later, 6);
   const t2 = run(later, 0.4).filter(e => e.type === 'tip' && e.key);
-  assert.ok(t2.some(e => e.text === '주민 6명, 적 12마리면 금빛 귀환!'), '이후 밤 문턱 안내');
+  assert.ok(t2.some(e => e.text === '주민 6명과 적 12마리를 함께 데려가면 금빛 귀환!'), '이후 밤 문턱 안내');
 });
 
 // 검토 회의 P0-3: 3~4명씩 맡기는 사람도 보도록 문턱−3(최소 2명)부터 띄운다(첫 판 2명, 이후 밤 3명).

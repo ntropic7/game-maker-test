@@ -2,7 +2,8 @@
 // 땅에 놓는 일(dropLoot·dropChest·dropMotes)은 loot.js. 상자 보상을 정하고 적용하는 일은 lighthouse.js(카드와 같은 규칙).
 // 상태: state.pickups = [{ id, kind: 'mote'|'heal'|'magnet'|'bomb'|'pouch'|'chest'|'goldChest', x, y, value, born, fly? }]
 //       state.lanterns = [{ id, x, y, litUntil, lit, lits, hint? }], state.chest = { id, gold, x, y, rewards, waited } | null (phase 'chest' 동안)
-import { ECONOMY, LANTERNS, PLAYER } from './config.js';
+import { ECONOMY, LANTERNS, PLAYER, FLARE } from './config.js';
+import { startFlare } from './flare.js';
 import { gearMult } from './items.js';
 import { emit, addLight } from './run.js';
 import { clamp, dist2 } from './math.js';
@@ -241,6 +242,9 @@ function lightLanternPost(state, lantern) {
   const y = clamp(lantern.y + uy * off, 30, state.world.height - 16);
   const drop = addPickup(state, kind, x, y, kind === 'heal' ? ECONOMY.pickups.heal : kind === 'pouch' ? ECONOMY.pickups.pouchLight : 0);
   emit(state, 'lanternLit', { id: lantern.id, x: lantern.x, y: lantern.y, drop: kind, dropId: drop.id, dropX: x, dropY: y, until: lantern.litUntil });
+  // v0.26 작은 불길: 둘레 나방이 잠깐 켜진 등롱 불로 날아들어 탄다(설계 v026 §3.1, flare.js). 불꽃 자리는 등롱 머리(그림 높이)
+  const spec = FLARE.lantern;
+  startFlare(state, lantern.x, lantern.y, 0, spec.r, { source: 'lantern', time: spec.time, burnR: spec.burnR, cause: 'lantern', ty: lantern.y - spec.rise });
 }
 
 // 0:15 첫 등롱 안내: 아직 하나도 밝히지 않았으면 가장 가까운 등롱이 반짝인다(사건 lanternHint, 판에 한 번).

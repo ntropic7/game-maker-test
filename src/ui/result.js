@@ -22,7 +22,7 @@ export { uiToward };
 export const UI_SURVEY = [
   { id: 's1', kind: 'yn', text: '다른 서바이벌 게임과 다르다고 느꼈나요?' },
   { id: 'k1', kind: 'yn', text: '멈춰서 나오는 설명 카드가 도움이 됐나요?' },
-  { id: 's3', kind: 'yn', text: '맡긴 뒤 무기가 강해지는 게 느껴졌나요?' },
+  { id: 's3', kind: 'yn', text: '주민을 데려간 뒤 무기가 강해지는 게 느껴졌나요?' },
   { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
@@ -152,7 +152,7 @@ export function uiCodexRow(profile) {
 export const UI_RANK_GRADES = ['S', 'A', 'B', 'C', 'D'];
 export const UI_RANK_TITLE = { S: '최고예요!', A: '훌륭해요!', B: '잘했어요!', C: '아슬아슬했어요', D: '아쉬워요' };
 const UI_RANK_TIPS = {
-  rescue: '주민을 더 많이 데려와 맡겨 보세요.',
+  rescue: '주민을 더 많이 데려가 보세요.',
   dawn: '구조 목표를 채우고 누리를 데려가야 새벽이 와요.',
   gold: '주민과 적을 함께 끌고 와서 금빛 귀환을 노려 보세요.',
   beacon: '빛갉이가 등대에 붙으면 먼저 처치하세요.',
@@ -489,6 +489,24 @@ function uiRankBlock(rank, summary, found) {
     </section>`;
 }
 
+// v0.26 이야기 갈고리(설계 v026 §4.4): 쓰러진 판이면 아직 남은 이야기 한 줄(누가 아직 붙잡혀 있나). 새벽 판 · 기록 다시 보기는 없다
+export const UI_STORY_HOOK = Object.freeze({
+  kingBurr: '왕밤송이 가시에 아직 마을 사람들이 걸려 있어요.',
+  queenSpider: '왕거미 거미줄에 아직 마을 사람들이 감겨 있어요.',
+  beetle: '누리가 아직 장수풍뎅이에게 붙잡혀 있어요.',
+  nuri: '누리를 구했어요. 주민을 조금만 더 데려오면 새벽이에요.',
+});
+export function uiStoryHook(summary) {
+  if (!summary || summary.result === 'dawn') return '';
+  const acts = summary.acts && Array.isArray(summary.acts.bossKilledAt) ? summary.acts.bossKilledAt : null;
+  if (summary.bossDefeatedAt != null) return UI_STORY_HOOK.nuri;
+  if (summary.night && summary.night !== 'orchard') return '';
+  const act = uiNum(summary.act) || 1;
+  if (act >= 3 || (acts && acts[1] != null)) return UI_STORY_HOOK.beetle;
+  if (act === 2 || (acts && acts[0] != null)) return UI_STORY_HOOK.queenSpider;
+  return UI_STORY_HOOK.kingBurr;
+}
+
 // 6. 다음 목표 한 줄(작가 §4, 하나만): 망루가 막 열림 → 이번 판 봉인을 지금 풀 수 있음 → 엽전이 모자람 → 배울 훈련 있음 → 쓰러진 자리(보스 · 3막 · 2막 · 1막)
 export function uiNextGoal(summary, result, growth) {
   const N = GROWTH_COPY.result.next;
@@ -584,12 +602,15 @@ export function uiResultMarkup({ summary, answers, result }) {
   const seq = uiResultSeq(growth);
   let next = '';
   if (!record) try { next = uiNextGoal(summary, r, growth); } catch { next = ''; }
+  let hook = '';
+  if (!record) try { hook = uiStoryHook(summary); } catch { hook = ''; }
   // 살 게 있으면 마을로가 빛난다(새 프로필 기준)
   let canBuy = 0;
   try { canBuy = r.profile ? affordableCount(r.profile) : 0; } catch { canBuy = 0; }
   return `<section class="result-screen ${win ? 'win' : 'lose'}${lighthouse ? ' lighthouse' : ''}${rank ? ` has-rank rank-${rank.grade}` : ''}${growth ? ' has-growth' : ''}${record ? ' record' : ''} char-${played}" style="--seq:${seq}s" data-seq="${seq}" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-rank-label">
       <div class="result-scroll" id="result-scroll">
         ${uiReachHead(summary, r, rankLabel)}
+        ${hook ? `<p class="result-hook" id="result-hook"><i aria-hidden="true">${icon('tower')}</i><span>${uiEsc(hook)}</span></p>` : ''}
         ${uiShardsBlock(growth)}
         ${uiGainsBlock(growth)}
         ${uiRankBlock(rank, summary, found)}

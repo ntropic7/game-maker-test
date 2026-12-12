@@ -513,6 +513,15 @@ export function createRenderer(canvas) {
       case 'burst':
         homecomingBurst(event, state);
         break;
+      case 'flare': {
+        // v0.26 등대 불길: 끌기 반경에서 불 쪽으로 좁혀 드는 고리(빛이 부른다). 등롱은 작게.
+        if (!event.count) break;
+        const lamp = event.source === 'lantern';
+        const fy = event.ty ?? event.y;
+        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r, endSize: lamp ? 16 : 60, life: lamp ? 0.5 : 0.75, color: '#ffc060', width: lamp ? 3 : 5 });
+        p.spawn({ kind: 'glow', x: event.x, y: fy, size: lamp ? 40 : 90, life: lamp ? 0.5 : 0.9, color: '#ffb050' });
+        break;
+      }
       // 빛 숫자는 맡기기 배너(UI)가 보여 준다. 캔버스에는 따로 띄우지 않는다.
       case 'hurtPulse':
         // 맞은 순간 등불이 번쩍이며 주변 적을 밀어낸다(연속 피격 방지의 시각 신호)
@@ -649,7 +658,8 @@ export function createRenderer(canvas) {
     // 실험 동작(올가미·떼기·불씨 고리)으로 한꺼번에 쓰러지는 적은 등대 폭발처럼 앞의 10마리만 온전히 그린다.
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
       || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause);
-    if ((event.cause === 'burst' || experimentKill) && ++burstKillsThisFrame > 10) {
+    const flareKill = event.cause === 'flare' || event.cause === 'lantern';
+    if ((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
       p.burst(x, y - 16, 3, { kind: 'shard', color: '#8a8086', speed: 90, life: 0.8, size: 2.2, gravity: 60, spin: 9, drag: 2.2, additive: false });
       p.burst(x, y - 16, 2, { kind: 'spark', color: '#ffb45a', speed: 150, life: 0.3, size: 2 });
@@ -722,7 +732,9 @@ export function createRenderer(canvas) {
       // 빛 꽃잎이 천천히 내려앉는다
       p.burst(event.x, event.y - 60, 40, { kind: 'glow', color: '#ffe6a0', speed: 300, life: 1.8, size: 4, drag: 2.4, gravity: 20 });
     }
-    if (event.kills >= 3) p.spawn({ kind: 'text', text: `×${event.kills}`, x: insideX(event.x, event.y - 166), y: event.y - 166, size: 24 + Math.min(22, event.kills / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.6 : 1.3, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
+    // v0.26: 불길로 끌려 탈 나방(pulled)까지 더한 수. 끌기는 1.6초 안에 거의 다 탄다
+    const total = (event.kills || 0) + (event.pulled || 0);
+    if (total >= 3) p.spawn({ kind: 'text', text: `×${total}`, x: insideX(event.x, event.y - 166), y: event.y - 166, size: 24 + Math.min(22, total / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.8 : 1.5, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
   }
 
   // ── 그리기 목록 ──
@@ -1319,6 +1331,7 @@ export function createRenderer(canvas) {
     const mothEye = mist ? 'mothMist' : 'moth';
     const biterGlow = glowSprite('#d050e0', 32);
     const hot = glowSprite('#fff0f6', 32);
+    const flameGlow = glowSprite('#ffa040', 32);
     const deepEyes = bestiary.deepNight(state); // v0.20 깊은 밤: 눈이 붉은 쪽으로 기운다
     const pl = state.player;
     // 나방이 피오에게 닿기 직전(이 거리 안)이면 눈이 하얗게 달아오른다(예고 P1).
@@ -1343,6 +1356,22 @@ export function createRenderer(canvas) {
         const f = Math.floor(((enemy.frozenUntil > state.t ? 0 : clock) + enemy.id * 0.13) * 14) % 8;
         ey += Math.sin((f / 8) * TAU) * 1.47;
         const fadeM = enemy.retreatUntil > state.t ? mothFade : 1;
+        if (enemy.flare) {
+          // v0.26 등대 불길: 불로 날아드는 나방은 몸에 불이 붙고 뒤로 불꼬리가 늘어진다(flare.js)
+          const fx = enemy.flare.x - enemy.x;
+          const fy = enemy.flare.y - enemy.y;
+          const fd = Math.hypot(fx, fy) || 1;
+          const ux = fx / fd;
+          const uy = fy / fd;
+          for (let k = 5; k >= 1; k--) {
+            const back = k * 8;
+            const size = 27 - k * 3.5;
+            ctx.globalAlpha = 0.66 - k * 0.1;
+            ctx.drawImage(flameGlow, enemy.x - ux * back - size / 2, ey + 8 - uy * back - size / 2, size, size);
+          }
+          ctx.globalAlpha = 1;
+          ctx.drawImage(flameGlow, enemy.x - 14, ey - 6, 28, 28);
+        }
         ctx.globalAlpha = 0.45 * fadeM;
         ctx.drawImage(mothGlow, enemy.x - 7, ey + 4, 14, 14);
         ctx.globalAlpha = fadeM;

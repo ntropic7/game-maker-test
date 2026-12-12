@@ -94,14 +94,14 @@ export const GROWTH_COPY = Object.freeze({
     drop: '봉인 상자를 등대로 가져가세요',
     banked: '{weapon} 봉인 획득!',
     lost: '부엉이가 봉인 상자를 가져갔어요',
-    rule: '봉인 상자는 등대에 맡겨야 얻어요', // 처음 줄에 섰을 때 한 번(판이 끝나기 전에 맡겨야 찾은 것이 된다)
+    rule: '봉인 상자는 등대로 가져가야 얻어요', // 처음 줄에 섰을 때 한 번(판이 끝나기 전에 맡겨야 찾은 것이 된다)
     fell: '봉인 상자를 떨어뜨렸어요', // 맞아서 줄이 끊겨 상자가 그 자리에 떨어질 때
     dropLegend: '전설 봉인을 등대로 가져가세요',
     bankedLegend: '전설 봉인 획득!',
     allFound: '봉인을 모두 찾았어요. 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
     // §5.1 봉인 도둑 부엉이가 가장 먼 가장자리에서 날아올 때(사건 sealThief, 위험). 주인공 목소리 by[char].thief가 먼저다
     thief: '부엉이가 봉인 상자를 노려요',
-    dawnBank: '남은 봉인 상자도 맡겼어요', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
+    dawnBank: '남은 봉인 상자도 등대로 옮겼어요', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
     chip: '봉인', chipAria: '줄에 봉인 상자 {n}개',
     // 떨구는 적(대장간 "어디서" 조각). 판 안에서 우두머리는 "○○ 대장"으로 불리므로 "대장"으로 쓴다
     sources: Object.freeze({ kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' }),
@@ -131,9 +131,10 @@ export const GROWTH_COPY = Object.freeze({
   nest: Object.freeze({
     name: '부엉이 둥지',
     aria: '부엉이 둥지, {n}초 남음',
-    drop: Object.freeze({ villager: '부엉이 둥지에서 주민을 데려오세요', seal: '부엉이 둥지에서 봉인 상자를 찾아오세요' }),
+    // v0.26(오너: "부엉이가 어쩌구는 뭐야? 안 구하면 뭐가 어떻게 되고"): 둥지에 남는 시간과 놓치면 잃는다는 것을 분명히 말한다
+    drop: Object.freeze({ villager: '둥지에 잡힌 주민을 25초 안에 구하세요', seal: '둥지에 떨어진 봉인 상자를 25초 안에 찾아오세요' }),
     rescue: Object.freeze({ villager: '구출!', seal: '되찾음!' }),
-    gone: Object.freeze({ villager: '부엉이가 주민을 데려갔어요' }),
+    gone: Object.freeze({ villager: '시간 초과. 둥지의 주민을 잃었어요' }),
     // 이름 있는 주민을 둥지에서 데려올 때 그 사람 말풍선(넣으면 좋다)
     namedRescue: Object.freeze({ bori: '아이고, 살았구나.', dodam: '고맙다.', rang: '살았다! 고마워!', neoul: '허허, 살았네.' }),
   }),
@@ -214,7 +215,7 @@ export const GROWTH_COPY = Object.freeze({
     sealItem: '{weapon} 봉인',
     toVillage: '마을로',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '맡긴 주민', time: '버틴 시간', kills: '처치한 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
+    parts: Object.freeze({ villagers: '구출한 주민', time: '버틴 시간', kills: '처치한 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
     // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
     //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
     next: Object.freeze({
@@ -262,7 +263,7 @@ export const GROWTH_COPY = Object.freeze({
     // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이). v0.24: 성난 보스 줄(enrage)은 뺐다(지금 할 일 줄과 경고 띠 boss.enrage가 말한다)
     firstSeen: Object.freeze({
       lantern: '켜진 등롱 근처에서는 나방이 느려져요.', // 처음 등롱을 켰을 때(켠 순간이라 "켜진"은 뺐다)
-      seal: '봉인 상자는 등대에 맡기면 바로 쓸 수 있어요.',
+      seal: '봉인 상자를 등대로 가져가면 바로 쓸 수 있어요.',
       owl: '부엉이를 처치하면 잡혀간 주민을 되찾아요.',
       trial: '대장간에서 풀어야 다음 판에도 나와요.', // 시험 칸에 처음 들어온 뒤(trial.got 다음)
       cracked: '금 간 껍데기는 맡기면 바로 깨져요.',
@@ -279,7 +280,7 @@ export const GROWTH_COPY = Object.freeze({
     // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
     captorName: '망태 대장',
     // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2 "보스 들어옴"). 캔버스 글자는 할 일을 말한다
-    preview: Object.freeze({ bossIn: '지금 맡기세요!', bossInAria: '보스가 폭발 범위 안에 있어요' }),
+    preview: Object.freeze({ bossIn: '지금 등대로!', bossInAria: '보스가 폭발 범위 안에 있어요' }),
     // 붙잡힌 사람(§3.3). moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리, tag = 맡기기 배너 조각
     // v0.24(오너 테스트 #5): 안내 줄 freed(우리가 열릴 때)·banked(붙잡혔던 사람을 맡겼을 때)는 뺐다
     captive: Object.freeze({
@@ -295,7 +296,7 @@ export const GROWTH_COPY = Object.freeze({
       onGold: '금빛 강화!',
       label: '빛 강화',
       aria: '빛 강화, {n}초 남음',
-      first: '3명 이상 맡기면 잠깐 무기가 강해져요',
+      first: '3명 이상 데려가면 잠깐 무기가 강해져요',
       by: Object.freeze({}),
     }),
     // 시험 칸(§5). got = 그 판 처음 맡긴 봉인이 시험 칸에 들어올 때(이때는 seal.banked 대신 이 줄), tag = 시험 칸 꼬리표
@@ -315,9 +316,9 @@ export const GROWTH_COPY = Object.freeze({
     }),
     // 설명서 5쪽(§8.3). 쪽마다 기존 아이콘 + 2~4줄
     manual: Object.freeze([
-      Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민에게 닿으면 뒤를 따라와요.', '등대 원에 들어가면 주민을 맡기고 주변에 폭발이 일어나요.', '많이 데려올수록 폭발이 커져요. 3명 이상이면 하트도 회복돼요.', '맡길 때마다 경험치가 쌓여 레벨이 올라요.']) }),
-      Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['3명 이상 맡기면 잠깐 무기가 더 강하고 빨라져요.', '많이 맡길수록 오래가요. 강화 중에 또 맡기면 시간이 늘어나요.', '주민과 적을 많이 모아서 맡기면 금빛 귀환이 돼요.', '금빛 귀환이면 강화가 더 오래가고, 금빛 카드도 골라요.']) }),
-      Object.freeze({ title: '보스', lines: Object.freeze(['보스를 처치해야 다음 막으로 넘어가요.', '보스 등에 갇힌 사람은 보스를 처치하면 풀려나요.', '보스를 오래 두면 화가 나서 빨라져요.']) }),
+      Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민에게 닿으면 뒤를 따라와요.', '등대 원에 들어가면 주민이 구출되고 등대가 터져요.', '나방은 등대 불로 날아들어 타요. 많이 데려올수록 더 멀리서 와요.', '3명 이상 데려가면 하트도 회복돼요.']) }),
+      Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['3명 이상 데려가면 잠깐 무기가 더 강하고 빨라져요.', '많이 데려갈수록 오래가요. 강화 중에 또 데려가면 시간이 늘어나요.', '주민 6명과 적 12마리 이상을 함께 데려가면 금빛 귀환이에요.', '금빛 귀환이면 강화가 더 오래가고, 금빛 카드도 골라요.']) }),
+      Object.freeze({ title: '보스', lines: Object.freeze(['보스를 처치해야 다음 막으로 넘어가요.', '보스에게 붙잡힌 사람은 보스를 처치하면 풀려나요.', '보스를 오래 두면 화가 나서 빨라져요.']) }),
       Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라요.', '무기는 새 공격을 더하고, 장비는 능력치를 올려요.', '최대 단계 무기에 짝 장비가 있으면 상자에서 진화해요.', '아이콘을 누르면 설명이 나와요.']) }),
       Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아요. 쓰러져도 받아요.', '훈련장에서 배운 능력은 다음 판에도 남아요.', '대장간에서 봉인을 풀면 그 무기가 카드로 나와요.', '강화한 무기는 빛 강화 효과가 커져요.']) }),
     ]),

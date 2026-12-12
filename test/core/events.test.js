@@ -37,7 +37,7 @@ test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, 피오에게�
   const a = first(announced, 'eventAnnounce');
   assert.deepEqual({ id: a.id, host: a.host }, { id: 'market', host: 'rang' });
   const tip = announced.find(e => e.type === 'tip');
-  assert.equal(tip.text, '장날이야! 6명 모아서 등대로 와 줘!'); // 검토 회의 P0-3: 행동 지시
+  assert.equal(tip.text, '장날이야! 장터 사람들을 등대로 데려와 줘!'); // 검토 회의 P0-3: 행동 지시(v0.26: 사람 수 대신 할 일, 숫자는 사건 칸이 보인다)
   assert.equal(tip.speaker, 'rang');
   assert.equal(hudSnapshot(state).hintSpeaker, 'rang');
   // 피오(500,1000)에게서 가장 먼 구역의 먼 지점은 북쪽(500,120)
@@ -125,7 +125,9 @@ test('장날 끝(172초): 고리가 사라지고 남은 주민은 그 자리의 
   const state = eventNight('market');
   jumpTo(state, EVENTS.startAt + 1);
   const moth = spawnEnemy(state, 'moth', 900, 1300, { goal: 'market', hp: 9999, maxHp: 9999 });
-  const ended = jumpTo(state, EVENTS.endAt);
+  // v0.26: 사건마다 길이가 있다(장날 40초). 끝 시각은 state.event.endAt
+  assert.equal(state.event.endAt, EVENTS.startAt + EVENTS.market.duration);
+  const ended = jumpTo(state, state.event.endAt);
   assert.equal(state.event.stage, 'done');
   assert.equal(state.event.r, 0);
   assert.deepEqual(state.event.markers, []);
@@ -141,35 +143,48 @@ test('장날 끝(172초): 고리가 사라지고 남은 주민은 그 자리의 
   assert.ok(state.line.includes(target), '끝난 뒤에도 합류 가능');
 });
 
-test('장날 성공 = 진행 중(140~172초) 금빛 1회 이상. 진행 전 금빛은 세지 않는다', () => {
-  const goldBank = state => {
+test('v0.26 장날 성공 = 진행 중 장터 사람 8명을 모두 등대로(몇 번에 나눠도 된다) → 금빛 상자 · 사건 칸 진행. 끝난 뒤 맡긴 것은 세지 않는다', () => {
+  const bringCrowd = (state, people) => {
     state.level = 99;
     farPlayer(state);
-    addLine(state, 6);
-    ringEnemies(state, 12, 120);
+    for (const v of people) {
+      const i = state.lost.indexOf(v);
+      if (i >= 0) state.lost.splice(i, 1);
+      v.status = 'following';
+      v.dancing = false;
+      state.line.push(v);
+    }
     state.lighthouse.charge = 1;
-    const result = first(bankAndResolve(state), 'bankResult');
-    // 금빛 창을 고르고 넘어간다(창이 열린 동안은 10% 속도)
+    const events = bankAndResolve(state);
     untilCards(state);
     while (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id);
-    return result;
+    return events;
   };
   const ok = eventNight('market');
   jumpTo(ok, EVENTS.startAt + 2);
-  assert.equal(goldBank(ok).tier, 'gold');
-  assert.equal(ok.event.golds, 1);
-  assert.equal(ok.event.bestK, 12);
-  ok.enemies.length = 0;
-  const end = jumpTo(ok, EVENTS.endAt);
-  assert.equal(first(end, 'eventEnd').success, true);
+  const crowd = ok.lost.filter(v => v.crowd);
+  assert.equal(crowd.length, 8);
+  assert.deepEqual(hudSnapshot(ok).quest, { id: 'market', title: '장터 사람 구하기', done: 0, total: 8, left: hudSnapshot(ok).quest.left, dur: EVENTS.market.duration, reward: '모두 데려오면 금빛 상자', tone: 'gold' });
+  bringCrowd(ok, crowd.slice(0, 5));
+  assert.equal(ok.event.crowdHome, 5);
+  assert.equal(hudSnapshot(ok).quest.done, 5);
+  assert.equal(ok.event.success, false);
+  const win = bringCrowd(ok, crowd.slice(5));
   assert.equal(ok.event.success, true);
-  const early = eventNight('market');
-  jumpTo(early, EVENTS.announceAt + 2);
-  assert.equal(goldBank(early).tier, 'gold');
-  assert.equal(early.event.golds, 0, '예고 단계 금빛은 사건 금빛이 아니다');
-  early.enemies.length = 0;
-  jumpTo(early, EVENTS.endAt);
-  assert.equal(early.event.success, false);
+  assert.ok(win.some(e => e.type === 'eventWin' && e.id === 'market'));
+  assert.ok(win.some(e => e.type === 'chestDropped' && e.gold), '등대 앞에 금빛 상자');
+  assert.equal(hudSnapshot(ok).quest, null, '성공하면 사건 칸이 닫힌다');
+  ok.enemies.length = 0;
+  const end = jumpTo(ok, ok.event.endAt);
+  assert.equal(first(end, 'eventEnd').success, true);
+  // 시간이 끝난 뒤 데려온 장터 사람은 성공에 세지 않는다
+  const late = eventNight('market');
+  jumpTo(late, EVENTS.startAt + 2);
+  const lateCrowd = late.lost.filter(v => v.crowd);
+  late.enemies.length = 0;
+  jumpTo(late, late.event.endAt);
+  bringCrowd(late, lateCrowd);
+  assert.equal(late.event.success, false);
 });
 
 // ── 보리의 손주들 ──
@@ -179,7 +194,7 @@ test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 구역 �
   const announced = jumpTo(state, EVENTS.announceAt);
   assert.equal(state.event.stage, 'announce');
   const tip = announced.find(e => e.type === 'tip' && e.speaker === 'bori');
-  assert.equal(tip.text, '손주 넷이 안 보여. 한꺼번에 데려와 주렴.');
+  assert.equal(tip.text, '손주 넷이 과수원에 숨었어. 찾아서 데려와 주렴.');
   assert.equal(state.event.markers.length, 4);
   assert.ok(state.event.markers.every(m => m.kind === 'kid'));
   jumpTo(state, EVENTS.startAt);
@@ -228,8 +243,10 @@ test('손주들 끝(172초): 남은 아이는 스스로 등대로 걸어가 kidH
     run(state, STEP);
   }
   placePlayer(state, 500, 1000);
-  const ended = jumpTo(state, EVENTS.endAt);
+  assert.equal(state.event.endAt, EVENTS.startAt + EVENTS.grandkids.duration); // v0.26 손주 찾기 45초
+  const ended = jumpTo(state, state.event.endAt);
   assert.equal(first(ended, 'eventEnd').success, false);
+  assert.ok(ended.some(e => e.type === 'tip' && e.text === '시간 종료. 남은 손주는 혼자 돌아가요.'), '끝나면 무엇이 됐는지 말한다');
   const walking = state.lost.filter(v => v.kid);
   assert.equal(walking.length, 2);
   assert.ok(walking.every(v => v.status === 'homing'));

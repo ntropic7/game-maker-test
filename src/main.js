@@ -24,6 +24,7 @@ import { objectiveFor, objectivePace, createObjectivePace } from './core/objecti
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
 import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
+import { uiStoryRead, uiStoryWrite } from './ui/story.js';
 
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
@@ -49,6 +50,8 @@ let profile = loadProfile(store);
 // 카드 사이는 판 시간 MEET_GAP초, 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2").
 // v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹 여섯(UI_MEET_POPUP)만. 보스 · 규칙 · 물건 · 사건 카드는 도감에만 있다
 let meetData = uiMeetRead(store);
+// v0.26 줄거리(ui/story.js)를 본 적 있나(프로필과 따로 저장). 처음 켰을 때와 업데이트 뒤 한 번, 시작 화면 위에 저절로 열린다
+let storySeen = uiStoryRead(store);
 const meet = { queue: [], batch: [], index: 0, open: null, lastAt: -Infinity, muted: 0 };
 const MEET_GAP = 6;
 const MEET_FROM = 1.2;
@@ -108,6 +111,12 @@ const ui = createUI(root, {
     if (!profile.startGift || !(char in profile.startGift)) return;
     profile.startGift[char] = id && unlockedStartGifts(profile).includes(id) ? id : null;
     saveProfile(store, profile);
+  },
+  // v0.26 줄거리를 닫았다: 본 것으로 적는다. 첫 실행(mode 'first')에서 끝 단추("출동")를 눌렀으면 바로 첫 판을 연다
+  onStoryDone: (mode, started) => {
+    storySeen = true;
+    uiStoryWrite(store, true);
+    if (mode === 'first' && started && scene === 'title') startRun({ startPath: 'story' });
   },
   onPause: () => pause(true),
   onResume: () => pause(false),
@@ -271,6 +280,8 @@ function showTitle() {
   ui.showHud(false);
   ui.hideCards();
   ui.showTitle(profile);
+  // v0.26 줄거리를 아직 안 봤으면 시작 화면 위에 연다(첫 실행이면 끝 단추가 "출동", 이미 해 본 저장이면 "닫기")
+  if (!storySeen && !ui.storyOpen()) ui.showStory(profile.runs ? 'auto' : 'first');
   renderer.setMode('title');
   audio.setNight?.('orchard');
   audio.music(SCENE_MUSIC.title);
@@ -318,6 +329,7 @@ function startRun(overrides = {}) {
   meetReset();
   objMemo = createObjectivePace();
   hintPace = createHintPace();
+  ui.closeStory(); // v0.26 줄거리 판이 열려 있었으면 닫는다(본 것으로 적힌다)
   ui.clearScreen();
   ui.hideCards();
   ui.showHud(true);
@@ -824,6 +836,9 @@ globalThis.__afterlight = {
   // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
   meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
   setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  // v0.26 테스트용: 줄거리 자동 열림을 끈다(false = 본 것으로 적고 열린 판을 닫는다) · 켠다(true = 안 본 것으로). 줄거리를 보는 테스트만 켠다
+  setStory: on => { storySeen = !on; uiStoryWrite(store, !on); if (!on) ui.closeStory(); return !storySeen; },
+  story: (mode = 'replay') => { ui.showStory(mode); return ui.storyOpen(); },
   runLogs: () => runLogs.map(item => ({ at: item.at, bytes: JSON.stringify(item.log).length })),
   resetProfile: () => {
     profile = loadProfile({ getItem: () => null });
@@ -831,6 +846,8 @@ globalThis.__afterlight = {
     // v0.23 프로필과 따로 둔 저장(처음 보는 것 · 판 기록)도 처음으로
     meetData = uiMeetBlank();
     uiMeetWrite(store, meetData);
+    storySeen = false; // v0.26 줄거리도 처음으로(새 사람)
+    uiStoryWrite(store, false);
     runLogs = [];
     uiRunLogsWrite(store, runLogs);
     showTitle();

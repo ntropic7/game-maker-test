@@ -1,6 +1,6 @@
 // 등대: 주민을 맡기면 하나씩 빨려 들어가고(흡수), 마지막에 등대가 터진다(귀환 폭발).
 // 데려온 사람이 많을수록, 끌고 온 적이 많을수록 크게 터지고 빛(경험치)도 많이 준다. 성장 경로는 이곳 하나뿐이다.
-import { LIGHTHOUSE, CARDS, NAMED, GIFTS, GOLD, GOLD_CARDS, EVOLVE, EVENTS, EXPERIMENT, XFORM_CARDS, VERB_CARDS, WEAPON_CARDS, BEACON, ECONOMY, GOLD_RETURN_LINES } from './config.js';
+import { LIGHTHOUSE, CARDS, NAMED, GIFTS, GOLD, GOLD_CARDS, EVOLVE, EVENTS, EXPERIMENT, XFORM_CARDS, VERB_CARDS, WEAPON_CARDS, BEACON, ECONOMY, GOLD_RETURN_LINES, NURI_LINES } from './config.js';
 import { applyThreadXform } from './thread.js';
 import { spendHeatOnBank, applyHeatXform } from './heat.js';
 import { dist2 } from './math.js';
@@ -23,6 +23,9 @@ import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
 import { INFUSION } from './config.js';
 import { startInfusion } from './infusion.js';
 import { shellsInReach, breakShell, noteCaptivesBanked, v22Text, shellKind } from './captives.js';
+import { startFlare, flareDamageScale, flarePullRadius } from './flare.js';
+import { FLARE } from './config.js';
+import { hpCurveScale } from './enemies.js';
 
 const caught = [];
 
@@ -196,7 +199,7 @@ function goldRuleTip(state, n, th) {
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리면 금빛 귀환!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명과 적 ${th.k}마리를 함께 데려가면 금빛 귀환!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -249,6 +252,7 @@ export function startBank(state) {
     count: weight, // 맡기기 인원 n(손주는 2명 몫)
     bodies: villagers.length,
     kids: villagers.filter(v => v.kid).length,
+    crowd: villagers.filter(v => v.crowd).length, // v0.26 장터 사람(사건 칸 진행 · 성공)
     named: villagers.filter(v => v.named).map(v => v.named),
     // v0.22 붙잡혔던 사람(captives.js): 머금기 +0.5초씩, 사건 captiveBanked
     captives: villagers.filter(v => v.captive).length,
@@ -262,7 +266,7 @@ export function startBank(state) {
 
 function resolveBank(state) {
   const lighthouse = state.lighthouse;
-  const { count: n, named, kids, entryK, eventId, promised, captives = 0, captiveNamed = [] } = lighthouse.pending;
+  const { count: n, named, kids, crowd = 0, entryK, eventId, promised, captives = 0, captiveNamed = [] } = lighthouse.pending;
   lighthouse.pending = null;
   lighthouse.absorbed = [];
   state.stats.banks += 1;
@@ -323,12 +327,12 @@ function resolveBank(state) {
   } else {
     emit(state, 'bankQuiet', { x: lighthouse.x, y: lighthouse.y, count: n });
   }
-  noteEventBank(state, { kids, charged, tier, k, eventId });
+  noteEventBank(state, { kids, charged, tier, k, eventId, crowd });
   if (tier === 'normal') nearMiss(state, n, k);
   // v0.22 빛 머금기(infusion.js): 충전된 맡기기에서 minBank명 이상(회복 문턱과 같다). 무기 쪽 적용은 Core-W(infusionOn)
   if (charged && n >= INFUSION.minBank) {
     startInfusion(state, { n, gold: tier === 'gold' || tier === 'dazzling', captives });
-    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '많이 맡길수록 빛 강화가 오래가요'), 2.6, null, 'gold');
+    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '많이 데려갈수록 빛 강화가 오래가요'), 2.6, null, 'gold');
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
@@ -357,6 +361,8 @@ function startDawn(state) {
   for (const enemy of state.enemies) enemy.dead = true;
   state.hazards.length = 0;
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
+  // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다(나루는 옛 장면 그대로)
+  if (state.night.id === 'orchard') say(state, 'nuri', NURI_LINES.dawn[itemChar(state)] || NURI_LINES.dawn.pio, 2.4, { x: lighthouse.x, y: lighthouse.y - 70 });
   // v0.21: 새벽빛이 땅·줄에 남은 봉인 상자도 데려온다(맡긴 것으로 친다, 부엉이가 나르는 중인 것만 빠진다)
   metaBankAllSeals(state);
 }
@@ -432,7 +438,8 @@ export function burst(state, n, scale, echo, gold = false, radiusScale = 1) {
   const radius = burstRadius(n) * radiusScale;
   const chorus = state.cards.goldGifts.lullaby;
   let slept = 0;
-  const damage = (LIGHTHOUSE.burstBaseDamage + LIGHTHOUSE.burstDamagePerVillager * n) * scale;
+  // v0.26 등대 불길(flare.js): 폭발 피해가 밤 세기(적 체력 곡선)를 따라간다. 보스 피해(아래 damageBoss)는 그대로다.
+  const damage = (LIGHTHOUSE.burstBaseDamage + LIGHTHOUSE.burstDamagePerVillager * n) * scale * flareDamageScale(hpCurveScale(state, 'moth'));
   let kills = 0;
   const r2 = radius * radius;
   for (const enemy of state.grid.query(lighthouse.x, lighthouse.y, radius + 24, caught)) {
@@ -470,12 +477,14 @@ export function burst(state, n, scale, echo, gold = false, radiusScale = 1) {
     lighthouse.vortex = { x: lighthouse.x, y: lighthouse.y, r: spec.radius, until: state.t + spec.duration };
     emit(state, 'vortex', { x: lighthouse.x, y: lighthouse.y, r: spec.radius, dur: spec.duration });
   }
+  // v0.26 불길로 끌기: 폭발 반경 바깥의 나방이 등대 불로 날아들어 탄다(메아리는 끌지 않는다)
+  const pulled = echo ? 0 : startFlare(state, lighthouse.x, lighthouse.y, radius, flarePullRadius(radius, gold), { source: 'bank', ty: lighthouse.y - FLARE.lampRise });
   // v0.19 등대 흡입: 폭발 반경 안 빛 방울(이번 폭발로 쓰러진 적의 방울 포함)은 모두 등대로 빨려 들어가 바로 빛이 된다
   suckMotes(state, lighthouse.x, lighthouse.y, radius);
   lighthouse.flash = 1;
   state.stats.burstKills += kills;
   state.stats.maxBurstKills = Math.max(state.stats.maxBurstKills, kills);
-  emit(state, 'burst', { x: lighthouse.x, y: lighthouse.y, radius, count: n, kills, echo, gold });
+  emit(state, 'burst', { x: lighthouse.x, y: lighthouse.y, radius, count: n, kills, echo, gold, pulled });
   return kills;
 }
 

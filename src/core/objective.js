@@ -1,7 +1,7 @@
 // v0.23 「지금 할 일」(UI 팀, 지시서 v023-ui §3 · PM 추가 지시 2): 판 상태 → 늘 보이는 목표 한 줄 { key, text, tone, icon } | null.
 // 순수 함수(상태를 읽기만 한다). main.js hudFor가 hud.objective에 싣고, UI는 위쪽 HUD 아래 고정 자리에 한 줄로 그린다.
 // 우선순위(위가 먼저):
-//   1 첫 판 안내 단계 → 2 부엉이가 사람을 들고 감 → 3 빛갉이가 등대에 붙음 → 4 누리를 데려가면 새벽 → 5 구조 목표까지 n명(누리가 기다림)
+//   1 첫 판 안내 단계 → 2 부엉이가 사람을 들고 감 → 2b 둥지에 잡힌 주민(v0.26) → 3 빛갉이가 등대에 붙음 → 4 누리를 데려가면 새벽 → 5 구조 목표까지 n명(누리가 기다림)
 //   → 6 막 보스(성났으면 서둘러) → 7 물결 예고 · 물결 중 → 8 줄 3명 이상 + 등대 참 → 9 줄 1~2명(등대가 차는 중) → 10 찾기
 // 새벽 조건(mission.js · lighthouse.resolveBank): 장수풍뎅이가 쓰러지면 누리가 줄에 서고, 누리를 맡기고 구조 목표도 채워야 새벽이다.
 // 목표가 모자라면 누리는 등대에서 기다리고(state.dawnBlocked), 목표를 채우는 맡기기에서 새벽이 온다.
@@ -15,7 +15,7 @@ const OBJ_STEP = Object.freeze({
   moths: Object.freeze({ key: 'step:moths', text: '나방 처치하기 · 무기는 자동 발사', tone: 'guide', icon: 'moth' }),
   bori: Object.freeze({ key: 'step:bori', text: '보리 할머니에게 다가가기', tone: 'guide', icon: 'people' }),
   second: Object.freeze({ key: 'step:second', text: '주민 1명 더 데려오기', tone: 'guide', icon: 'people' }),
-  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대에 주민 맡기기', tone: 'guide', icon: 'tower' }),
+  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '주민을 등대로 데려가기', tone: 'guide', icon: 'tower' }),
 });
 // 막 보스 → 쓰러뜨려야 하는 까닭(조사까지 붙인 글). 마지막 보스(장수풍뎅이 · 나루 해오라기)는 누리를 구한다
 const OBJ_BOSS = Object.freeze({
@@ -27,12 +27,13 @@ const OBJ_BOSS = Object.freeze({
 const OBJ_TEXT = Object.freeze({
   owl: '부엉이를 처치해 주민 되찾기',
   owlSeal: '부엉이를 처치해 상자 되찾기',
+  nest: '둥지에 잡힌 주민 {n}명 구하기', // v0.26: 늦으면 잃는다(loot.expireNests)
   gnawer: '등대를 갉는 빛갉이 처치하기',
   nuri: '누리를 등대로 데려가기',
   goal: '주민 {n}명 더 구하기',
   enraged: '분노한 보스 빨리 처치하기',
   wave: '등대 근처에서 버티기',
-  infuseReady: '등대에 3명 이상 맡기기',
+  infuseReady: '주민 3명 이상 등대로 데려가기',
   more: '주민을 더 모아 등대로 가기',
   charging: '등대 충전 중 · 주민 더 모으기',
   find: '길 잃은 주민 찾기',
@@ -50,6 +51,9 @@ export function objectiveFor(state) {
   // 2 부엉이가 무언가를 들고 가장자리로 난다
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
+  // 2b v0.26 부엉이 둥지에 잡힌 주민(25초 안에 못 구하면 잃는다). 봉인 상자 둥지는 사람이 아니라 빼고, 남은 초는 둥지 고리와 가장자리 화살표가 보인다
+  const nested = (state.lost || []).reduce((n, item) => n + (item.nest && !item.seal ? 1 : 0), 0);
+  if (nested) return objMake('nest', OBJ_TEXT.nest.replace('{n}', String(nested)), 'danger', 'nest');
   // 3 빛갉이가 등대에 붙어 갉는다
   if (enemies.some(enemy => enemy.kind === 'gnawer' && !enemy.dead && enemy.state === 'gnaw')) return objMake('gnawer', OBJ_TEXT.gnawer, 'danger', 'gnawer');
   // 4 누리가 풀려났는데 아직 안 맡겼다 · 5 누리를 맡겼는데 구조 목표가 모자라 등대에서 기다린다

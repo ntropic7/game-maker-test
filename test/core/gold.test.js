@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepNight, drainEvents, chooseCard, forceGoldWindow, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
-import { spawnEnemy } from '../../src/core/enemies.js';
+import { spawnEnemy, hpCurveScale } from '../../src/core/enemies.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { dropFrom } from '../../src/core/line.js';
 import { hurtPlayer } from '../../src/core/player.js';
@@ -176,6 +176,8 @@ test('손주는 2명 몫: 손주 3명이면 n=6(빛·반경·줄 칩 lineN 모�
 
 test('손주 넷을 한 번의 충전 맡기기로: K=0이어도 금빛, kidsAll·빛 +8·잔칫상 확정·사건 성공', () => {
   const state = quietNight({ event: 'grandkids' });
+  // v0.26: 사건 성공(손주 넷 모두 등대로)은 사건이 진행 중일 때만 센다
+  state.event.stage = 'active';
   farPlayer(state);
   for (let i = 0; i < 4; i++) addVillager(state, { kid: true });
   const events = bankAndResolve(state);
@@ -516,7 +518,8 @@ test('소용돌이 등대: 폭발 뒤 2.5초 동안 r300 안 적을 90px/s로 �
     state.cards.evolved.echo = evolved;
     addLine(state, 3);
     const center = spawnEnemy(state, 'moth', LH.x, LH.y, { ...FROZEN, hp: 9999, maxHp: 9999 });
-    const pulled = spawnEnemy(state, 'moth', LH.x + 290, LH.y, { ...FROZEN, hp: 9999, maxHp: 9999 });
+    // v0.26: 나방은 등대 불길(flare.js)에 끌려 타므로, 소용돌이가 끄는 것만 보려고 재덩이(나방 아님)를 둔다
+    const pulled = spawnEnemy(state, 'lump', LH.x + 290, LH.y, { ...FROZEN, hp: 9999, maxHp: 9999 });
     const hits = [];
     let last = center.hp;
     let vortexAt = null;
@@ -527,7 +530,8 @@ test('소용돌이 등대: 폭발 뒤 2.5초 동안 r300 안 적을 90px/s로 �
     for (let i = 0; i < 5 * 60; i++) {
       stepNight(state, STEP, { x: 0, y: 0 });
       for (const e of drainEvents(state)) {
-        if (e.type === 'burst') { hits.push({ echo: e.echo, dealt: Math.round((last - center.hp) * 10) / 10 }); last = center.hp; }
+        // v0.26: 폭발 피해는 그 순간 밤 세기(hpCurveScale)를 곱한다(판 초반이라 1에 아주 가깝다). 옛 값과 비교하려고 나눈다
+        if (e.type === 'burst') { hits.push({ echo: e.echo, dealt: Math.round(((last - center.hp) / hpCurveScale(state, 'moth')) * 10) / 10 }); last = center.hp; }
         if (e.type === 'vortex') vortexAt = { t: e.t, r: e.r, dur: e.dur };
       }
       if (vortexAt && dAtEnd === null && state.t >= vortexAt.t + EVOLVE.vortex.duration + 0.05) dAtEnd = pulled.x - LH.x;
@@ -694,7 +698,7 @@ test('예고 원: 첫 판 0~60초에는 숨기고(팁도 없음), 60초 뒤에�
   assert.ok(first(later, 'previewShow'));
   assert.ok(first(later, 'previewGold'));
   const tip = later.find(e => e.type === 'tip' && e.key === 'goldRule-6-12');
-  assert.equal(tip.text, '주민 6명, 적 12마리면 금빛 귀환!');
+  assert.equal(tip.text, '주민 6명과 적 12마리를 함께 데려가면 금빛 귀환!');
   assert.deepEqual(state.stats.tipsNew, ['goldRule-6-12']);
 });
 

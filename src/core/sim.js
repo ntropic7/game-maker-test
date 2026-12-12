@@ -11,7 +11,7 @@ import { updateBoss } from './boss.js';
 import { updateHeron } from './heron.js';
 import { setupNight, updateDirector, updateTutorial, updateFirstNightTips, bossArriveAt, nightHud, nightSummary } from './director.js';
 import { updateMidboss } from './midboss.js';
-import { setupNightEvent, updateNightEvent } from './nightEvent.js';
+import { setupNightEvent, updateNightEvent, questFor } from './nightEvent.js';
 import { say } from './line.js';
 import { setupTerrain } from './terrain.js';
 import { setupThread, updateThread } from './thread.js';
@@ -24,6 +24,7 @@ import { missionSnapshot, computeRank } from './mission.js';
 import { applyStartGift } from './loadout.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
 import { updatePickups, claimChest } from './pickups.js';
+import { updateFlares } from './flare.js';
 import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
 import { applyMeta, metaHud, metaSummary } from './meta.js';
 import { updateMoru } from './moru.js';
@@ -120,6 +121,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateLighthouse(state, scaled);
   updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
   updatePickups(state, scaled); // v0.19 빛 방울·상자·등롱
+  updateFlares(state); // v0.26 등대 불길: 끝난 끌기 정리(flareEnd)
   settleEnemyDeaths(state); // v0.19 처치 뒤처리(사과 갈라짐·부엉이 주민 되찾기·우두머리 상자)와 중간 보스 거울(state.midboss)
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
@@ -155,6 +157,7 @@ export function hudSnapshot(state) {
     lineN: lineWeight(state), // 맡기기 인원 n(손주는 2명 몫). 금빛 문턱 비교용
     droppedRecently: state.lastDropAt !== undefined && state.t - state.lastDropAt < 0.6,
     lineMax: lineMax(state),
+    quest: questFor(state), // v0.26 사건 칸(설계 v026 §5.1): 진행 중인 사건의 할 일 · 진행 · 남은 시간 · 보상, 없으면 null
     level: state.level,
     levelProgress: levelProgress(state),
     light: state.light,
@@ -239,6 +242,7 @@ export function runSummary(state) {
     banked: s.banked,
     maxLine: s.maxLine,
     burstKills: s.burstKills,
+    flareKills: s.flareKills || 0,
     maxBurstKills: s.maxBurstKills,
     drops: s.drops,
     recovered: s.recovered,

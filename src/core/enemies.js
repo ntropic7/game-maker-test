@@ -19,6 +19,7 @@ import { sealOnKill, nestDrop } from './loot.js';
 import { META } from './config.js';
 import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { updateWebs } from './webs.js';
+import { flareStep } from './flare.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -320,7 +321,8 @@ export function updateEnemies(state, dt) {
       }
     }
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead) {
+    // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare) {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -369,6 +371,8 @@ function updateNets(state) {
 
 function updateMoth(state, moth, dt, light2, taunt) {
   const { player } = state;
+  // v0.26 등대 불길(flare.js): 불에 끌리는 나방은 곧장 날아들어 탄다(다른 길보다 먼저)
+  if (moth.flare && flareStep(state, moth, dt)) return;
   if (moth.elite) eliteSummon(state, moth, dt);
   // v0.21 막 사이 숨 고르기(director.startActBreak): 쉼표 동안 나방은 빛을 피해 피오 바깥쪽으로 물러난다(그림은 흐리게)
   if (moth.retreatUntil > state.t) {

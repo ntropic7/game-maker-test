@@ -31,7 +31,7 @@ import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
 // 첫 판 안내 문장. "줄이 길수록" 힌트는 아래에서 글자로 비교하므로 한 곳에 둔다(copy-audit §0-2).
 const TUTORIAL_TO_LIGHTHOUSE = '주민을 등대로 데려가세요';
-const TUTORIAL_BANK_AGAIN = '등대에 맡겨야 폭발이 일어나요';
+const TUTORIAL_BANK_AGAIN = '등대로 데려가야 폭발이 일어나요';
 const TUTORIAL_FIND_MORE = '줄이 길수록 폭발이 커져요';
 
 // [시각, 값] 표를 선형으로 읽는다(처음 앞·끝 뒤는 그 끝값)

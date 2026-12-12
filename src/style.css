@@ -251,7 +251,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 @keyframes boss-hurt { 0% { filter: brightness(2.2); } }
 
 /* 큰 짧은 힌트: 상단 20% 안에만. 길면 두 줄로 고르게 접힌다(가로 넘침 없음) */
-.hint { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 7px 18px; border-radius: 22px; background: rgba(10, 18, 26, 0.86); box-shadow: 0 0 0 2px rgba(255, 214, 122, 0.6), 0 6px 18px rgba(0, 0, 0, 0.45); font-family: var(--font); font-size: clamp(16px, 5.4vw, 22px); font-weight: 800; line-height: 1.3; color: var(--gold); text-align: center; white-space: normal; word-break: keep-all; text-wrap: balance; }
+.hint { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 7px 18px; border-radius: 22px; background: rgba(10, 18, 26, 0.86); box-shadow: 0 0 0 2px rgba(255, 214, 122, 0.6), 0 6px 18px rgba(0, 0, 0, 0.45); font-family: var(--font); font-size: clamp(16px, 5.4vw, 22px); font-weight: 800; line-height: 1.3; color: var(--gold); text-align: center; white-space: normal; word-break: keep-all; text-wrap: balance; }
 /* 보스 체력 줄이 있으면 그 아래로 내린다 */
 .hud.boss-on .hint { padding: 5px 14px; font-size: clamp(15px, 4.8vw, 19px); }
 /* 맡기기 배너가 떠 있는 동안 힌트는 잠시 숨긴다(같은 띠에 글자 하나만) */
@@ -270,7 +270,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 @keyframes hint-pop { from { opacity: 0; transform: translate(-50%, -10px) scale(0.85); } }
 
 /* 판 시작 밤 이름표: 힌트 자리(상단 20% 안)에 잠깐. 힌트·배너가 오면 바로 물러난다(같은 띠에 글자 하나) */
-.night-card { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100% - 24px); padding: 6px 18px; border-radius: 99px; background: rgba(10, 18, 26, 0.8); box-shadow: 0 0 0 1.5px rgba(255, 214, 140, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45); font-family: var(--font); color: #fff1cf; white-space: nowrap; pointer-events: none; }
+.night-card { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100% - 24px); padding: 6px 18px; border-radius: 99px; background: rgba(10, 18, 26, 0.8); box-shadow: 0 0 0 1.5px rgba(255, 214, 140, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45); font-family: var(--font); color: #fff1cf; white-space: nowrap; pointer-events: none; }
 .night-card[hidden] { display: none; }
 .nc-name { font-size: clamp(18px, 5.6vw, 22px); font-weight: 800; line-height: 1.3; letter-spacing: 0.08em; text-shadow: 0 0 12px rgba(255, 200, 110, 0.55); }
 .nc-icon { display: grid; color: var(--gold); }
@@ -288,7 +288,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 /* ── 맡기기 배너: 화면 위쪽 띠(약 18~30%). 보통은 줄 길이(1~3 / 4~7 / 8+)에 따라 커지고,
    금빛·눈부신은 그 위 등급: 어두운 알약 대신 금빛 명판(어두운 글씨), 별, 빛 훑기, 더 오래.
    --fit: 화면 폭보다 길면 ui.js가 글자 배율을 줄인다(가로 넘침 방지) ── */
-.bank-banner { --fit: 1; position: absolute; left: 50%; top: max(19%, calc(var(--safe-t) + var(--band))); transform: translateX(-50%); display: grid; justify-items: center; gap: 5px; font-family: var(--font); text-align: center; pointer-events: none; white-space: nowrap; }
+.bank-banner { --fit: 1; position: absolute; left: 50%; top: max(19%, calc(var(--safe-t) + var(--band) + var(--qb, 0px))); transform: translateX(-50%); display: grid; justify-items: center; gap: 5px; font-family: var(--font); text-align: center; pointer-events: none; white-space: nowrap; }
 .bank-banner[hidden] { display: none; }
 .bb-line { display: flex; align-items: baseline; justify-content: center; gap: 0.32em; padding: 0.34em 0.9em; border-radius: 99px; background: rgba(10, 18, 26, 0.84); box-shadow: 0 0 0 1.5px rgba(255, 214, 122, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45); font-size: calc(18px * var(--fit)); font-weight: 800; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bb-sep { font-style: normal; color: rgba(255, 214, 140, 0.55); }
@@ -672,7 +672,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
   .hint.speech { padding: 3px 14px 3px 3px; }
   .hint-face { width: 30px; height: 30px; }
   .hud.boss-on .hint { font-size: clamp(15px, 4.6vw, 17px); }
-  .bank-banner { top: max(19%, calc(var(--safe-t) + var(--band))); gap: 4px; }
+  .bank-banner { top: max(19%, calc(var(--safe-t) + var(--band) + var(--qb, 0px))); gap: 4px; }
   .bb-tag { font-size: calc(12px * var(--fit)); padding: 2px 9px; }
   .title-screen { padding-top: calc(22px + var(--safe-t)); }
   .logo { font-size: clamp(34px, 11vw, 46px); margin: 4px 0 6px; }
@@ -927,7 +927,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .midboss-row.rage i { box-shadow: inset 0 0 0 1.5px #ff7a3a, 0 0 12px rgba(255, 120, 60, 0.6); }
 
 /* ── 물결 띠: 힌트 띠 자리에 위험색 한 줄. 예고 동안 깜빡이고, 시작하면 잠깐 머문다 ── */
-.wave-banner { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 6px 18px 6px 12px; border-radius: 99px; background: rgba(60, 12, 22, 0.9); box-shadow: 0 0 0 2px var(--danger), 0 0 24px rgba(255, 106, 122, 0.5); font-family: var(--font); font-size: clamp(17px, 5.4vw, 22px); font-weight: 800; line-height: 1.25; color: #ffe0e6; white-space: nowrap; pointer-events: none; }
+.wave-banner { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 6px 18px 6px 12px; border-radius: 99px; background: rgba(60, 12, 22, 0.9); box-shadow: 0 0 0 2px var(--danger), 0 0 24px rgba(255, 106, 122, 0.5); font-family: var(--font); font-size: clamp(17px, 5.4vw, 22px); font-weight: 800; line-height: 1.25; color: #ffe0e6; white-space: nowrap; pointer-events: none; }
 .wave-banner[hidden] { display: none; }
 .wb-icon { flex: none; display: grid; color: #ff9aa8; }
 .wb-icon svg { width: 22px; height: 22px; }
@@ -1962,7 +1962,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .line-pill.legend-seal { box-shadow: inset 0 0 0 2px var(--gold), 0 0 16px rgba(255, 210, 122, 0.6); }
 .line-pill.legend-seal .seal-chip { color: #fff3c4; filter: drop-shadow(0 0 5px rgba(255, 226, 122, 1)); }
 /* 막 전환: 화면 가운데 위쪽에 큰 글씨 2초(패널 없이, 누르는 것을 막지 않는다). 2막 달밤 = 푸른 달빛, 3막 동틀 녘 = 붉은 기운 */
-.act-banner { position: absolute; left: 50%; top: max(27%, calc(var(--safe-t) + var(--band) + 52px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); font-family: var(--font); text-align: center; white-space: nowrap; pointer-events: none; }
+.act-banner { position: absolute; left: 50%; top: max(27%, calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 52px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); font-family: var(--font); text-align: center; white-space: nowrap; pointer-events: none; }
 .act-banner[hidden] { display: none; }
 .ab-big { font-size: clamp(40px, 13vw, 58px); font-weight: 800; line-height: 1.05; letter-spacing: 0.04em; color: #fff3d6; text-shadow: 0 0 24px rgba(255, 210, 122, 0.7), 0 4px 0 rgba(0, 0, 0, 0.45), 0 0 4px rgba(0, 0, 0, 0.9); }
 .ab-sub { font-size: clamp(20px, 6.4vw, 28px); font-weight: 800; line-height: 1.2; color: #ffe2b8; text-shadow: 0 0 16px rgba(255, 190, 110, 0.6), 0 2px 4px rgba(0, 0, 0, 0.9); }
@@ -1976,7 +1976,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .act-banner.show { animation: act-banner 2s ease-out both; }
 @keyframes act-banner { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.86); } 14% { opacity: 1; transform: translate(-50%, 0) scale(1.04); } 24% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -8px); } }
 /* 숨 고르기: 힌트 띠 아래 작은 줄(남은 초). 맡기기 배너가 뜬 동안은 물러난다 */
-.breath-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 10px; border-radius: 99px; background: rgba(8, 30, 40, 0.86); box-shadow: inset 0 0 0 1.5px rgba(127, 232, 208, 0.6), 0 0 18px rgba(127, 232, 208, 0.25); font-family: var(--font); color: #d8fff4; white-space: nowrap; pointer-events: none; }
+.breath-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 10px; border-radius: 99px; background: rgba(8, 30, 40, 0.86); box-shadow: inset 0 0 0 1.5px rgba(127, 232, 208, 0.6), 0 0 18px rgba(127, 232, 208, 0.25); font-family: var(--font); color: #d8fff4; white-space: nowrap; pointer-events: none; }
 .breath-chip[hidden] { display: none; }
 .breath-chip span { font-size: 14px; font-weight: 800; line-height: 1; }
 .breath-chip b { min-width: 18px; font-size: 16px; font-weight: 800; line-height: 1; text-align: right; color: #fff; font-variant-numeric: tabular-nums; }
@@ -2201,7 +2201,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 @keyframes infuse-blink { 50% { opacity: 0.45; } }
 @keyframes infuse-on { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 /* 머금기 이름표 칩(위쪽 가운데, 숨 고르기 · 지금 맡겨! 자리 아래로 비켜 선다). 띠 · 힌트 · 맡기기 배너 · 막 큰 글씨가 뜬 동안은 물러난다 */
-.infuse-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px; border-radius: 99px; background: rgba(40, 26, 6, 0.86); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 122, 0.75), 0 0 16px rgba(255, 210, 122, 0.35); font-family: var(--font); color: #fff3c4; white-space: nowrap; pointer-events: none; }
+.infuse-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px; border-radius: 99px; background: rgba(40, 26, 6, 0.86); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 122, 0.75), 0 0 16px rgba(255, 210, 122, 0.35); font-family: var(--font); color: #fff3c4; white-space: nowrap; pointer-events: none; }
 .infuse-chip[hidden] { display: none; }
 .ifc-icon { display: grid; color: var(--gold); }
 .ifc-icon svg { width: 15px; height: 15px; fill: rgba(255, 210, 122, 0.5); }
@@ -2212,7 +2212,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .infuse-chip.gold { box-shadow: inset 0 0 0 2px var(--gold), 0 0 22px rgba(255, 226, 122, 0.7); }
 .infuse-chip.end { animation: infuse-blink 0.5s steps(2, end) infinite; }
 .infuse-chip.show { animation: fade-up 0.3s ease-out both; }
-.hud.breath-on .infuse-chip, .hud.boss-in-on .infuse-chip { top: calc(var(--safe-t) + var(--band) + 92px); }
+.hud.breath-on .infuse-chip, .hud.boss-in-on .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 92px); }
 .hud.banner-on .infuse-chip, .hud.wave-on .infuse-chip, .hud.act-on .infuse-chip, .hud.hint-on .infuse-chip { visibility: hidden; }
 /* 가방 줄 칸이 다섯(가진 무기 넷 + 시험 칸)이면 좁은 폭에서 칸을 줄인다. 320 폭은 우두머리 칩 하나만 */
 @media (max-width: 380px) {
@@ -2258,7 +2258,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .boss-row.enraged #boss-name { color: #ffb0a0; }
 
 /* 금빛 예고 원 안에 보스(지금 맡겨!): 위쪽 가운데 금빛 한 줄(숨 고르기 자리, 둘은 같이 뜨지 않는다) */
-.boss-in { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px 0 9px; border-radius: 99px; background: rgba(48, 30, 6, 0.9); box-shadow: inset 0 0 0 2px var(--gold), 0 0 20px rgba(255, 210, 122, 0.55); font-family: var(--font); font-size: 16px; font-weight: 800; color: #fff3c4; white-space: nowrap; pointer-events: none; }
+.boss-in { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px 0 9px; border-radius: 99px; background: rgba(48, 30, 6, 0.9); box-shadow: inset 0 0 0 2px var(--gold), 0 0 20px rgba(255, 210, 122, 0.55); font-family: var(--font); font-size: 16px; font-weight: 800; color: #fff3c4; white-space: nowrap; pointer-events: none; }
 .boss-in[hidden] { display: none; }
 .boss-in i { display: grid; color: #ffb09a; }
 .boss-in svg { width: 18px; height: 18px; }
@@ -2410,3 +2410,43 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
   .hud.obj-on.boss-on { --band: 162px; }
   .hud.obj-on.row3-on.boss-on { --band: 200px; }
 }
+
+/* v0.26 사건 칸(설계 v026 §5.1): "지금 할 일" 줄 바로 아래 두 줄 칸. 할 일 · 진행 · 남은 시간 / 보상 · 줄어드는 막대.
+   칸이 뜨면 힌트 · 띠 · 이름표 자리(--band)가 --qb만큼 내려간다 */
+.hud.quest-on { --qb: 60px; }
+.quest { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + 1px); transform: translateX(-50%); display: grid; gap: 2px; width: max-content; min-width: 196px; max-width: calc(100% - 28px); padding: 5px 12px 7px; border-radius: 12px; background: rgba(40, 26, 6, 0.86); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 122, 0.7), 0 4px 12px rgba(0, 0, 0, 0.4); font-family: var(--font); color: #fff3c4; white-space: nowrap; pointer-events: none; }
+.quest[hidden] { display: none; }
+.quest .q-top { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 800; line-height: 1.15; }
+.quest .q-icon { flex: none; display: grid; color: var(--gold); }
+.quest .q-icon svg { width: 16px; height: 16px; }
+.quest .q-title { color: var(--gold); }
+.quest .q-count { font-variant-numeric: tabular-nums; }
+.quest .q-left { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; color: #ffe6a8; }
+.quest .q-reward { font-size: 12px; font-weight: 700; line-height: 1.15; color: #f5deb0; }
+.quest .q-bar { position: relative; display: block; height: 4px; margin-top: 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.quest .q-bar em { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 3px; background: var(--gold); transition: width 0.25s linear; }
+.quest.hurry .q-left { color: #ffb4be; }
+.quest.hurry .q-bar em { background: #ff8a7a; }
+.quest.swap { animation: obj-swap 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .quest.swap, .quest .q-bar em { animation: none !important; transition: none !important; } }
+
+/* v0.26 줄거리(ui/story.js): 그림 한 장 + 한두 문장 + 넘기기. 그림 · 글을 눌러도 넘어간다(엄지 하나) */
+.story-sheet { position: absolute; inset: 0; z-index: 6; display: flex; padding: calc(14px + var(--safe-t)) calc(12px + var(--safe-r)) calc(14px + var(--safe-b)) calc(12px + var(--safe-l)); background: rgba(3, 5, 10, 0.9); font-family: var(--font); pointer-events: auto; animation: fade-in 0.25s ease-out; }
+.story-card { margin: auto; width: min(100%, 440px); max-height: 100%; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line), 0 20px 60px rgba(0, 0, 0, 0.6); }
+.story-art { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 46vh; background: #0b1030; cursor: pointer; }
+.story-text { margin: 0; padding: 16px 20px 6px; min-height: 4.6em; font-size: clamp(16px, 4.6vw, 18px); font-weight: 700; line-height: 1.55; color: var(--ink); text-align: center; word-break: keep-all; text-wrap: balance; cursor: pointer; }
+.story-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 14px 14px; }
+.story-skip { justify-self: start; min-height: 44px; padding: 0 12px; font-size: 14px; }
+.story-skip[hidden] { visibility: hidden; display: inline-flex; }
+.story-dots { display: flex; gap: 6px; }
+.story-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
+.story-dots i.on { background: var(--gold); }
+.story-next { justify-self: end; min-height: 44px; min-width: 96px; padding: 0 18px; }
+@media (prefers-reduced-motion: reduce) { .story-sheet { animation: none; } }
+/* v0.26 보스 띠 둘째 줄(붙잡고 있는 것) */
+.wave-banner .wb-lines { display: grid; gap: 1px; text-align: left; }
+.wave-banner .wb-sub { font-size: 13px; font-weight: 700; line-height: 1.2; color: #ffd6dc; white-space: normal; word-break: keep-all; }
+/* v0.26 결과 화면 이야기 갈고리(아직 붙잡혀 있는 사람) */
+.result-hook { display: flex; align-items: center; justify-content: center; gap: 7px; margin: -2px auto 8px; padding: 6px 14px; max-width: 100%; border-radius: 12px; background: rgba(255, 210, 122, 0.08); font-size: 14px; font-weight: 700; line-height: 1.4; color: #ffe6b8; word-break: keep-all; text-align: center; animation: fade-up 0.4s 0.35s ease-out both; }
+.result-hook i { flex: none; display: grid; color: var(--gold); }
+.result-hook svg { width: 16px; height: 16px; }

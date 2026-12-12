@@ -248,15 +248,16 @@ test('풀린 배다리 성공: 진행 중 금빛, 또는 끝난 뒤 8초 안에 
 });
 
 // v0.19(Core-C): 과수원 사건 시각이 3:20·3:30·4:02로 옮겨져 예전 130·140·172·174초를 EVENTS 기준(+2초 = 옛 174초)으로 바꿨다
-test('사건 유예(오너 사례): 장날이 끝난 뒤 174초에 장날 주민을 데리고 들어간 눈부신 맡기기는 장날 성공으로 센다', () => {
+// v0.26: 장날 성공은 "시간 안에 장터 사람 모두를 등대로"다(사건 칸). 끝난 뒤 유예 맡기기는 여전히 장날 맡기기(빛 · 금빛 기록)지만 성공은 아니다
+test('사건 유예(오너 사례): 장날이 끝난 뒤 장날 주민을 데리고 들어간 눈부신 맡기기는 장날 맡기기로 센다(v0.26: 성공은 아니다)', () => {
   const state = quietNight({ event: 'market', slot80: 'dodam' });
-  const graceAt = EVENTS.endAt + 2;
+  const graceAt = EVENTS.startAt + EVENTS.market.duration + 2;
   state.t = EVENTS.announceAt - 0.1;
   tick(state, 11.5); // 시작 1초 뒤: 장날 진행, 고리 주민 8명
   assert.equal(state.event.stage, 'active');
   const ring = state.lost.filter(v => v.cluster === 'market');
   assert.equal(ring.length, 8);
-  tick(state, EVENTS.endAt - EVENTS.startAt - 0.8); // 끝난 직후
+  tick(state, EVENTS.market.duration - 0.8); // 끝난 직후(v0.26 장날 40초)
   assert.equal(state.event.stage, 'done');
   assert.equal(state.event.success, false);
   assert.ok(state.lost.filter(v => v.cluster === 'market-left').length >= 1, '남은 고리 주민은 market-left');
@@ -276,12 +277,12 @@ test('사건 유예(오너 사례): 장날이 끝난 뒤 174초에 장날 주민
   assert.ok(log.t >= graceAt && log.t <= graceAt + 2, `맡기기 정산 t=${log.t}`);
   assert.equal(result.tier, 'dazzling');
   assert.equal(log.event, 'market', '유예 맡기기는 장날 맡기기');
-  assert.equal(state.event.success, true);
+  assert.equal(state.event.success, false, 'v0.26: 시간이 끝난 뒤라 성공은 아니다');
   assert.equal(state.event.golds, 1);
-  assert.equal(runSummary(state).event.success, true);
+  assert.equal(runSummary(state).event.success, false);
   // 장날 주민이 없으면 유예 대상이 아니다(같은 174초)
   const s2 = quietNight({ event: 'market', slot80: 'dodam' });
-  s2.t = EVENTS.endAt - 0.1;
+  s2.t = s2.event.endAt - 0.1;
   s2.event.stage = 'active';
   tick(s2, 2.1);
   for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; spawnEnemy(s2, 'moth', lh.x + Math.cos(a) * 150, lh.y + Math.sin(a) * 150, FROZEN); }

@@ -142,6 +142,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
       firstCrossing: null,
       kills: 0,
       burstKills: 0,
+      flareKills: 0, // v0.26 등대 불길로 탄 나방(맡기기 끌기만, 등롱 제외)
       maxBurstKills: 0,
       banks: 0,
       banked: 0,

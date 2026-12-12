@@ -4,9 +4,13 @@
 //   주민을 데려가면 나방 떼가 따라오므로, 등대까지 끌고 가 금빛으로 터뜨리는 장면이 저절로 생긴다.
 // - grandkids(보리의 손주들): 네 구역 끝에 아이가 한 명씩 숨어 있다. 아이는 2명 몫이고, 넷을 한 번에 맡기면 금빛이 확정이다.
 // 실패 벌칙은 없다. 남은 주민은 그대로 남고, 남은 아이는 스스로 등대로 걸어간다.
+// v0.26(설계 docs/design/afterlight-v026-story-flare.md §5): 사건마다 할 일 · 진행 · 남은 시간 · 보상이 사건 칸에 보인다(questFor).
+// 장날은 장터 사람 모두, 손주 찾기는 손주 넷 모두를 시간 안에 등대로 데려오면(몇 번에 나눠도 된다) 성공이고, 등대 앞에 금빛 상자가 떨어진다.
+// 손주 넷을 한 번에 맡기면 금빛 귀환이 되는 것(kidsAll)은 덤으로 그대로 둔다.
 import { EVENTS } from './config.js';
 import { clamp, dist2 } from './math.js';
-import { emit, makeVillager, announce, showRuleTip, goldThresholds } from './run.js';
+import { emit, makeVillager, announce, showRuleTip } from './run.js';
+import { dropChest } from './loot.js';
 import { say } from './line.js';
 import { routeTarget, settle, setCrossingOpen } from './terrain.js';
 
@@ -25,7 +29,12 @@ export function setupNightEvent(state) {
     stage: 'scheduled',
     announceAt: times.announceAt,
     startAt: times.startAt,
-    endAt: times.endAt,
+    // v0.26: 사건마다 길이(duration)가 있으면 시작 + 길이(장날 40초 · 손주 45초), 없으면 진행표 그대로(나루 풀린 배다리)
+    endAt: spec.duration ? times.startAt + spec.duration : times.endAt,
+    kidsBanked: 0, // v0.26 사건 중에 등대로 데려온 손주(사건 칸 진행 · 성공 판정)
+    crowdTotal: id === 'market' ? spec.villagers + 1 : 0, // v0.26 장터 사람(랑 포함)
+    crowdHome: 0,
+    rewarded: false,
     host: spec.host,
     x: WORLD.lighthouse.x,
     y: WORLD.lighthouse.y,
@@ -49,7 +58,9 @@ export function updateNightEvent(state, dt) {
   else if (event.stage === 'active') {
     if (event.id === 'market') updateMarket(state, event, dt);
     refreshMarkers(state, event);
-    if (state.t >= event.endAt) endEvent(state, event);
+    // v0.26: 끝나는 순간 등대가 빨아들이는 중인 맡기기(끝나기 전에 시작)가 있으면 그 정산까지 기다린다(1초 안). 성공 · 시간 종료가 뒤섞이지 않게
+    const pending = state.lighthouse && state.lighthouse.pending;
+    if (state.t >= event.endAt && !(pending && pending.startedAt <= event.endAt)) endEvent(state, event);
   }
   updateHoming(state, event, dt);
 }
@@ -81,7 +92,7 @@ function announceEvent(state, event) {
     event.y = clamp(zone.far.y, 300, WORLD.height - 110);
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
-    announce(state, 'rang', `장날이야! ${goldThresholds(state).n}명 모아서 등대로 와 줘!`, 3.4);
+    announce(state, 'rang', '장날이야! 장터 사람들을 등대로 데려와 줘!', 3.4);
   } else if (event.id === 'fogBridge') {
     const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
     event.x = pontoon ? pontoon.cx : state.lighthouse.x;
@@ -97,7 +108,7 @@ function announceEvent(state, event) {
     event.y = event.spots[0].y;
     event.markers = event.spots.map(spot => ({ x: spot.x, y: spot.y, kind: 'kid' }));
     if (state.line.some(villager => villager.named === 'bori')) say(state, 'bori', '얘들아, 어디 있니?', 2.6);
-    announce(state, 'bori', '손주 넷이 안 보여. 한꺼번에 데려와 주렴.', 3.4);
+    announce(state, 'bori', '손주 넷이 과수원에 숨었어. 찾아서 데려와 주렴.', 3.4);
   }
   emit(state, 'eventAnnounce', { id: event.id, host: event.host, x: event.x, y: event.y });
 }
@@ -112,11 +123,12 @@ function startEvent(state, event) {
       const angle = (i / total) * Math.PI * 2;
       const villager = makeVillager(state, event.x + Math.cos(angle) * 46, event.y + Math.sin(angle) * 46, { cluster: 'market', named: i === 0 ? 'rang' : null });
       villager.dancing = true;
+      villager.crowd = true; // v0.26 장터 사람 표시(부엉이에게 채였다 둥지에서 되찾아도 남는다): 사건 칸 진행 · 성공
       villager.danceAngle = angle;
       villager.danceR = 46;
       state.lost.push(villager);
     }
-    showRuleTip(state, 'market', '나방도 같이 데려와서 맡기면 크게 터져요', 2.4);
+    showRuleTip(state, 'market', '나방도 같이 끌고 가면 크게 터져요', 2.4);
   } else if (event.id === 'fogBridge') {
     setCrossingOpen(state, EVENTS.fogBridge.crossing, false);
   } else {
@@ -126,7 +138,7 @@ function startEvent(state, event) {
       kid.kidIndex = index;
       state.lost.push(kid);
     });
-    showRuleTip(state, 'grandkids', '손주 1명은 주민 2명으로 쳐요', 2.4);
+    // v0.26: "1명이 2명 몫" 줄은 뺐다. 할 일 · 남은 시간 · 보상은 사건 칸(questFor)이 늘 보여 준다
   }
   emit(state, 'eventStart', { id: event.id, x: event.x, y: event.y, r: event.r });
 }
@@ -165,12 +177,13 @@ function endEvent(state, event) {
       villager.dancing = false;
       villager.cluster = 'market-left';
     }
-    event.success = event.golds > 0;
+    if (!event.success) announce(state, null, '시간 종료. 남은 장터 사람은 그 자리에 있어요.', 2.8);
   } else {
     // 남은 아이는 스스로 등대로 걸어간다(잃는 사람은 없다).
     for (const villager of state.lost) {
       if (villager.kid) villager.status = 'homing';
     }
+    if (!event.success) announce(state, null, '시간 종료. 남은 손주는 혼자 돌아가요.', 2.8);
   }
   emit(state, 'eventEnd', { id: event.id, success: event.success });
 }
@@ -215,7 +228,7 @@ export function bankEventId(state, villagers) {
 }
 
 // 등대가 맡기기를 정산할 때 부른다. 반환값: 손주 넷을 한 번에 맡겼는지.
-export function noteEventBank(state, { kids, charged, tier, k, eventId }) {
+export function noteEventBank(state, { kids, charged, tier, k, eventId, crowd = 0 }) {
   const event = state.event;
   if (!event) return false;
   // 사건 진행 중에 들어간 맡기기면(정산이 끝난 뒤라도) 사건 기록에 센다.
@@ -223,12 +236,53 @@ export function noteEventBank(state, { kids, charged, tier, k, eventId }) {
     event.bestK = Math.max(event.bestK, k);
     if (tier === 'gold' || tier === 'dazzling') {
       event.golds += 1;
-      if (event.id !== 'grandkids') event.success = true;
+      // 나루 풀린 배다리는 옛 규칙 그대로(사건 중 금빛 귀환이면 성공)
+      if (event.id === 'fogBridge') event.success = true;
+    }
+    // v0.26 사건 성공: 장터 사람 모두 · 손주 넷 모두를 시간 안에 등대로(몇 번에 나눠도 된다). 끝난 뒤 여유(graceAfter) 맡기기는 세지 않는다
+    if (event.stage !== 'active') {
+      // 성공 판정 없음
+    } else if (event.id === 'market' && crowd > 0) {
+      event.crowdHome += crowd;
+      if (event.crowdHome >= event.crowdTotal) winEvent(state, event);
+    } else if (event.id === 'grandkids' && kids > 0) {
+      event.kidsBanked += kids;
+      if (event.kidsBanked >= event.kidsTotal) winEvent(state, event);
     }
   }
   if (event.id !== 'grandkids' || !kids) return false;
   event.kidsHome += kids;
-  const all = charged && kids >= event.kidsTotal;
-  if (all) event.success = true;
-  return all;
+  return charged && kids >= event.kidsTotal;
+}
+
+// v0.26 사건 성공: 등대 앞에 금빛 상자 + 알림 한 줄 + 진행자 말풍선(설계 v026 §5.2). 한 번만.
+function winEvent(state, event) {
+  if (event.success) return;
+  event.success = true;
+  const spec = EVENTS[event.id];
+  if (!event.rewarded && spec && spec.reward === 'goldChest') {
+    event.rewarded = true;
+    const drop = EVENTS.rewardDrop;
+    dropChest(state, state.lighthouse.x + drop.dx, state.lighthouse.y + drop.dy, true);
+  }
+  const lh = state.lighthouse;
+  if (event.id === 'grandkids') {
+    announce(state, null, '손주 4명 모두 찾음! 금빛 상자 획득', 3, 'gold');
+    say(state, 'bori', '고맙다, 얘야.', 2.4, { x: lh.x, y: lh.y - 70 });
+  } else if (event.id === 'market') {
+    announce(state, null, `장터 사람 ${event.crowdTotal}명 모두 구함! 금빛 상자 획득`, 3, 'gold');
+    say(state, 'rang', '고마워! 덕분에 장 잘 마쳤어.', 2.4, { x: lh.x, y: lh.y - 70 });
+  }
+  emit(state, 'eventWin', { id: event.id, x: lh.x, y: lh.y });
+}
+
+// v0.26 사건 칸(UI): 진행 중인 사건 하나 → { id, title, done, total, left, dur, reward, tone } | null
+export function questFor(state) {
+  const event = state.event;
+  if (!event || event.stage !== 'active' || event.success) return null;
+  const left = Math.max(0, event.endAt - state.t);
+  const dur = Math.max(1, event.endAt - event.startAt);
+  if (event.id === 'grandkids') return { id: 'grandkids', title: '손주 찾기', done: Math.min(event.kidsBanked, event.kidsTotal), total: event.kidsTotal, left, dur, reward: '모두 데려오면 금빛 상자', tone: 'gold' };
+  if (event.id === 'market') return { id: 'market', title: '장터 사람 구하기', done: Math.min(event.crowdHome, event.crowdTotal), total: event.crowdTotal, left, dur, reward: '모두 데려오면 금빛 상자', tone: 'gold' };
+  return null;
 }

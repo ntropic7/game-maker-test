@@ -94,7 +94,7 @@ test('금빛 규칙 팁: 판마다 1번, 프로필당 3번까지, 금빛을 본 
     return { state, tips };
   };
   const one = approach({});
-  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명, 적 12마리면 금빛 귀환!']]);
+  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명과 적 12마리를 함께 데려가면 금빛 귀환!']]);
   const summary = runSummary(one.state);
   assert.deepEqual(summary.tipsNew, ['goldRule-6-12']);
   const { profile } = applyRun(defaultProfile(), summaryOf({ tipsNew: summary.tipsNew }));
@@ -190,7 +190,7 @@ test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 �
   assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '2:48 랑과 함께 금빛 귀환! 주민 9명');
   assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '2:48 보리와 함께 금빛 귀환! 주민 9명');
   assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명이 모두 돌아왔어요!', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
-  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장날에 적 31마리를 끌고 와 금빛 귀환!');
+  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장터 사람 8명을 모두 데려왔어요!') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
   assert.equal(scene({ goldLog: [plain] }), '1:35 금빛 귀환! 주민 7명, 끌고 온 적 13');
   assert.equal(scene({ maxBurstKills: 22 }), '한 번에 적 22마리 처치!');
   assert.equal(scene({ maxBurstKills: 4 }), null);
@@ -204,7 +204,9 @@ test('패배 힌트는 사망 원인별 한 줄, 새벽이면 없음', () => {
   assert.match(hint('fallen', 'slam'), /빨간 원/);
   assert.match(hint('fallen', 'ash'), /빨간 원/);
   assert.match(hint('fallen', 'charge'), /석등 뒤로/);
-  assert.equal(hint('fallen', 'moth'), '적을 등대까지 끌고 와서 터뜨리세요');
+  // v0.26: 나방 떼에 쓰러지면 등대 불길(나방이 불로 뛰어든다)로 이어 준다. 원인이 없으면 기본 문장
+  assert.equal(hint('fallen', 'moth'), '나방 떼가 몰리면 주민을 데리고 등대로 가세요. 나방이 등대 불로 뛰어들어요.');
+  assert.equal(hint('fallen', 'unknownCause'), '적을 등대까지 끌고 와서 한꺼번에 태우세요');
 });
 
 test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루)와 누리 한마디, 그 뒤 0.8초에 판이 끝난다', () => {

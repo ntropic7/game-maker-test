@@ -30,7 +30,7 @@ test('첫 판 안내 단계: 그 단계 글이 그 일을 할 때까지 남는�
     seen.push(obj.text);
   }
   assert.deepEqual(seen.slice(0, 1), ['화면을 끌어서 이동하기']);
-  assert.equal(seen[4], '등대에 주민 맡기기');
+  assert.equal(seen[4], '주민을 등대로 데려가기');
   // 맡긴 뒤(카드 · 자유 단계)는 보통 줄
   state.tutorial.step = 'free';
   assert.equal(objectiveFor(state).key.startsWith('step:'), false);
@@ -49,7 +49,7 @@ test('우선순위: 부엉이 → 빛갉이 → 구조 목표(누리가 기다�
   giveLine(state, 1);
   assert.equal(keyOf(state), 'charging', '등대가 차는 중이면 3명이어도 모으기');
   state.lighthouse.charge = 1;
-  assert.equal(objectiveFor(state).text, '등대에 3명 이상 맡기기');
+  assert.equal(objectiveFor(state).text, '주민 3명 이상 등대로 데려가기');
   state.line.push({ id: 1, seal: 'orbit', status: 'line' });
   assert.equal(keyOf(state), 'infuse', '봉인 상자는 사람이 아니다');
   state.wave.warningAt = state.t;

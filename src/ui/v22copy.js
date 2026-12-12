@@ -31,7 +31,7 @@ export const UI_V22_FALLBACK = Object.freeze({
   // 빛 머금기(§2): label = HUD 막대 이름표, aria = 읽기 도우미(on · onGold는 캔버스 글자라 UI가 쓰지 않는다)
   infusion: Object.freeze({ label: '빛 강화', aria: '빛 강화, {n}초 남음' }),
   // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2): 할 일을 말한다
-  preview: Object.freeze({ bossIn: '지금 맡기세요!', bossInAria: '보스가 폭발 범위 안에 있어요' }),
+  preview: Object.freeze({ bossIn: '지금 등대로!', bossInAria: '보스가 폭발 범위 안에 있어요' }),
   // 막 보스(§3.1): enrage = bossEnrage 경고 띠(매번), gate = 막대가 보스 칸에서 기다릴 때 한 번
   boss: Object.freeze({ enrage: '보스 분노!', gate: '보스를 처치하면 다음 막으로 넘어가요' }),
 });

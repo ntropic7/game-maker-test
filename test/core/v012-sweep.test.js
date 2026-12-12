@@ -78,10 +78,11 @@ export function audit(strategy, seed, options = {}, hook = null, maxSeconds = 90
   if (state.event) {
     const bossBeforeAnnounce = state.stats.bossAt !== null && state.stats.bossAt < EVENTS.announceAt;
     if (!bossBeforeAnnounce) {
-      for (const [type, at] of [['eventAnnounce', EVENTS.announceAt], ['eventStart', EVENTS.startAt], ['eventEnd', EVENTS.endAt]]) {
+      // v0.26: 끝 시각은 사건마다(state.event.endAt, 장날 40초 · 손주 45초)이고, 등대가 빨아들이는 맡기기가 있으면 그 정산(1초)까지 기다린다
+      for (const [type, at, slack] of [['eventAnnounce', EVENTS.announceAt, 2 * STEP], ['eventStart', EVENTS.startAt, 2 * STEP], ['eventEnd', state.event.endAt, 1.1]]) {
         const list = lifecycle[type];
-        const reached = summary.time >= at + 1;
-        if (reached && (list.length !== 1 || list[0] < at || list[0] > at + 2 * STEP)) problems.push(`${type} ${list.map(t => t.toFixed(2))}`);
+        const reached = summary.time >= at + 1 + slack;
+        if (reached && (list.length !== 1 || list[0] < at || list[0] > at + slack)) problems.push(`${type} ${list.map(t => t.toFixed(2))}`);
         if (!reached && list.length > 1) problems.push(`${type} 중복`);
       }
     }
@@ -123,7 +124,7 @@ test('불변식 스캔: 5전략 × (장날·손주들) + 첫 판 2판, 위반 0�
 // 이제 모두 예고 전이라(보스가 있으면 사건이 열리지 않는다) 같은 세 구간을 사건 시각에 맞춰 잡는다.
 const DURING_ANNOUNCE = EVENTS.announceAt + 5;
 const DURING_ACTIVE = EVENTS.startAt + 10;
-const AFTER_END = EVENTS.endAt + 3;
+const AFTER_END = EVENTS.startAt + Math.max(EVENTS.market.duration, EVENTS.grandkids.duration) + 3; // v0.26 사건마다 길이
 test('사건 중·뒤 보스 강제 등장(예고 중·진행 중·끝난 뒤)과 장날 중 보스 격파에도 충돌·NaN·잠금 없이 끝난다', () => {
   const report = [];
   for (const event of ['market', 'grandkids']) {
@@ -137,7 +138,7 @@ test('사건 중·뒤 보스 강제 등장(예고 중·진행 중·끝난 뒤)�
       }, 1500);
       report.push(...problems.map(p => `${event}@${at}: ${p}`));
       assert.equal(state.phase, 'ended', `${event}@${at} 끝남(${summary.result} ${summary.time}s)`);
-      if (summary.time > EVENTS.endAt + 1) assert.equal(state.event.stage, 'done', `${event}@${at}: 사건이 끝까지 진행`);
+      if (summary.time > state.event.endAt + 2.2) assert.equal(state.event.stage, 'done', `${event}@${at}: 사건이 끝까지 진행`);
     }
   }
   // 장날 진행 중 보스를 쓰러뜨리면 남은 장날 나방도 흩어지고 새로 생기지 않는다

@@ -130,7 +130,7 @@ test('v0.23 수치 계약: 껍데기 문턱이 비었다 · 장면표에 작은 
   assert.deepEqual([...TEACH_STAGES], ['rescue', 'bank', 'infuse', 'card', 'boss']);
   assert.equal(GROWTH_COPY.v22.tutorial.captor, undefined, '작가 묶음에도 captor 단계가 없다');
   // v0.23 밸런스(docs/qa/afterlight-v023-balance.md): 껍데기 깨기(최대 체력 12% × 3)와 닫힌 동안 ×0.2가 빠진 만큼 다시 맞춘 보스 체력
-  assert.deepEqual([ENEMIES.kingBurr.hp, ENEMIES.queenSpider.hp, TIMELINE.laterNightBossHp, TIMELINE.firstNightBossHp, BOSS.beetleShellMultiplier], [1700, 6200, 3.6, 4.0, 0.7]);
+  assert.deepEqual([ENEMIES.kingBurr.hp, ENEMIES.queenSpider.hp, TIMELINE.laterNightBossHp, TIMELINE.firstNightBossHp, BOSS.beetleShellMultiplier], [1700, 6200, 4.2, 4.6, 0.7]); // v0.26 QA: 장수풍뎅이 3.6 → 4.2(첫 판 +0.4)
   assert.ok(Math.abs(TIMELINE.firstNightBossHp - TIMELINE.laterNightBossHp - 0.4) < 1e-9, '첫 판 보스는 보통 판 +0.4(PM 3차 규칙)');
 });
 
