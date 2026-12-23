@@ -4,10 +4,11 @@
 // v0.21(Core-R) 10분 과수원 새 적: 밤거미·도깨비불·멧돼지(행동은 beasts.js) · 새끼 거미(쫓기만) · 중간 보스 2 왕거미(midboss.js → queenSpider.js),
 // 거미줄 판(webs.js). 설계: afterlight-v021-growth.md §3.2
 // 예고 문법: 빨간 채움이 차오르면 피하기, 보라 점선은 꼬리를 노림. 공격 패턴은 0.9초 이상 예고한다(밤송이는 0.8초 부풂 + 가시가 날아오는 시간).
-import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK } from './config.js';
+import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS } from './config.js';
 import { MOTE_VALUES } from './items.js';
 import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive } from './run.js';
+import { gainEmber } from './emberState.js';
 import { dropFrom } from './line.js';
 import { blocked, settle, groundTarget, projectToLand, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { hurtPlayer } from './player.js';
@@ -33,6 +34,7 @@ const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpide
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 export function fieldSlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
+  if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 거미줄 발자국(불씨 능력)
   return enemy.emberUntil > t ? THREAD.ember.slow : 1;
 }
 
@@ -50,7 +52,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
   const growth = spec.hpGrowthPer90s ? Math.floor(Math.max(0, state.t - (spec.hpGrowthFrom || 0)) / 90) * spec.hpGrowthPer90s : 0;
   // v0.20 깊은 밤: 보통 적 체력 ×enemyHp(나방은 ×mothHp) · 걷는 속도 ×enemySpeed(직접 정한 체력·속도(overrides)는 부르는 쪽이 맞춘다. 중간 보스는 midboss.js)
   // v0.21: 밤이 깊어질수록 새로 나오는 적이 단단하다(진행표 hpCurve, 아래 hpCurveScale)
-  const hp = (state.difficulty === 'deep' ? (spec.hp + growth) * deepScale(state, kind === 'moth' ? 'mothHp' : 'enemyHp') : spec.hp + growth) * hpCurveScale(state, kind);
+  const hp = (spec.hp + growth) * deepScale(state, kind === 'moth' ? 'mothHp' : 'enemyHp') * hpCurveScale(state, kind);
   // 난수는 예전과 같은 순서로 뽑는다(첫 쿨다운 → 흔들림 위상): 옛 적의 시드별 판이 바뀌지 않게
   const cooldown = kind === 'biter' ? state.rng.range(0.6, 1.6) : spec.firstCooldown ? state.rng.range(spec.firstCooldown[0], spec.firstCooldown[1]) : 1;
   const wobble = state.rng.range(0, Math.PI * 2);
@@ -62,7 +64,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     radius: spec.radius,
     hp,
     maxHp: hp,
-    speed: (state.difficulty === 'deep' ? spec.speed * deepScale(state, 'enemySpeed') : spec.speed) * actSpeedScale(state),
+    speed: spec.speed * deepScale(state, 'enemySpeed') * actSpeedScale(state),
     state: ENEMY_START[kind] || 'walk',
     timer: 0,
     cooldown,
@@ -153,13 +155,13 @@ export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {})
 export function spawnElite(state, kind, minR = 430, maxR = 500) {
   const spec = ENEMIES[kind];
   // v0.20 깊은 밤: 우두머리도 보통 적 배율(DIFFICULTY.deep enemyHp · enemySpeed)
-  const hp = spec.hp * (ELITE.hpMult[kind] || 10) * (state.difficulty === 'deep' ? deepScale(state, 'enemyHp') : 1) * hpCurveScale(state, kind);
+  const hp = spec.hp * (ELITE.hpMult[kind] || 10) * deepScale(state, 'enemyHp') * hpCurveScale(state, kind);
   const enemy = spawnAround(state, kind, minR, maxR, {
     elite: true,
     hp,
     maxHp: hp,
     radius: spec.radius * ELITE.radiusMult,
-    speed: spec.speed * ELITE.speedMult * (state.difficulty === 'deep' ? deepScale(state, 'enemySpeed') : 1) * actSpeedScale(state),
+    speed: spec.speed * ELITE.speedMult * deepScale(state, 'enemySpeed') * actSpeedScale(state),
   });
   if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp });
   return enemy;
@@ -1085,6 +1087,7 @@ export function settleEnemyDeaths(state) {
       if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
       // 처치 공통 길: 금빛 상자(봉인 상자는 core-m이 이 자리에 붙인다). 빛 방울 50은 loot.dropLoot이 enemy.midboss를 보고 낸다(한 길만)
       dropChest(state, enemy.x, enemy.y, true);
+      gainEmber(state, enemy.kind, enemy.x, enemy.y); // v0.27 삼켰던 등대 불씨
       emit(state, 'midbossKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind });
     }
     // v0.21 봉인 상자(Core-M): 중간 보스(어떤 kind든)는 꼭, 우두머리는 25%. 중간 보스 수도 여기서 센다(엽전)

@@ -1,5 +1,6 @@
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
+import { gainPower } from './core/embers.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
@@ -8,7 +9,7 @@ import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
-import { loadProfile, saveProfile, applyRun, planNight, planRun, isDeepUnlocked, startGiftFor, unlockedStartGifts } from './save.js';
+import { loadProfile, saveProfile, applyRun, planNight, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions } from './save.js';
 import { WORLD } from './core/config.js';
 import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
@@ -89,7 +90,7 @@ let resultShownAt = 0;
 let resultToken = 0;
 let autoBot = null;
 let autoCards = true;
-const fps = { frames: 0, elapsed: 0, value: 60, samples: [], renderMs: 0, simMs: 0 };
+const fps = { frames: 0, elapsed: 0, value: 60, samples: [], renderMs: 0, simMs: 0, lastRender: 0 };
 // 밤 동안의 프레임 간격(ms) 기록: 오너 기기의 끊김을 판 기록으로 받는다.
 const frameTimes = [];
 function frameStats() {
@@ -101,8 +102,8 @@ function frameStats() {
 
 const ui = createUI(root, {
   // 얼굴 카드·밤 타일·다시 출동·출동 버튼이 부른다. night를 생략하면 추천 밤, path는 행동 기록용(card|tile|retry|title).
-  // v0.20 opts.difficulty: 'deep'(깊은 밤, 열린 밤만)
-  onStart: (night, path, experiment, opts = {}) => startRun({ night: night || undefined, startPath: path || (scene === 'result' ? 'retry' : 'title'), experiment: experiment || undefined, difficulty: opts.difficulty || undefined }),
+  // v0.27 opts.step: 스테이지 단계 1~5(열린 데까지)
+  onStart: (night, path, experiment, opts = {}) => startRun({ night: night || undefined, startPath: path || (scene === 'result' ? 'retry' : 'title'), experiment: experiment || undefined, step: opts.step || undefined }),
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
   // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
@@ -110,6 +111,13 @@ const ui = createUI(root, {
   onStartGift: (char, id) => {
     if (!profile.startGift || !(char in profile.startGift)) return;
     profile.startGift[char] = id && unlockedStartGifts(profile).includes(id) ? id : null;
+    saveProfile(store, profile);
+  },
+  // v0.27 단계 고르기(시작 화면): 고른 단계를 밤마다 저장한다
+  onStep: (night, step) => {
+    const steps = profile.steps[night];
+    if (!steps) return;
+    steps.sel = Math.max(1, Math.min(stepOpen(profile, night), step));
     saveProfile(store, profile);
   },
   // v0.26 줄거리를 닫았다: 본 것으로 적는다. 첫 실행(mode 'first')에서 끝 단추("출동")를 눌렀으면 바로 첫 판을 연다
@@ -121,7 +129,7 @@ const ui = createUI(root, {
   onPause: () => pause(true),
   onResume: () => pause(false),
   // 실험 판에서 "처음부터"는 같은 실험으로 다시 시작한다(UI 팀 보고: 보통 밤으로 바뀌던 결함).
-  onRestart: () => startRun(state && state.experiment ? { experiment: state.experiment } : {}),
+  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}) }),
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
   // v0.20 결과 화면 소리: UI가 랭크 도장이 닿을 때 { type: 'rankReveal', grade, delay? }, 새 도전 과제 알림 때 { type: 'achievementUnlocked', count }
@@ -153,7 +161,7 @@ const ui = createUI(root, {
     if (!state || state.phase !== 'cards' || paused) return;
     if (!rerollCards(state)) return;
     route(drainEvents(state));
-    ui.showCards(state.cards.offer, { rerolls: state.cards.rerolls });
+    ui.showCards(state.cards.offer, cardWindowOpts());
   },
   // v0.19 상자 "받기": 상자 창은 hud.phase === 'chest'를 보고 UI가 스스로 연다. 받은 뒤 밀린 카드 창이 바로 열릴 수 있다.
   claimChest: () => {
@@ -228,7 +236,7 @@ function resize() {
 }
 
 function tuneQuality(dt, workMs) {
-  if (quality.locked || scene !== 'night' || paused || meet.open) return;
+  if (quality.locked || scene !== 'night' || paused || meet.open || cineHolding()) return;
   quality.frames += 1;
   quality.time += dt;
   quality.work += workMs;
@@ -273,6 +281,7 @@ function villageVillagers() {
 
 function showTitle() {
   meetReset();
+  cineReset();
   scene = 'title';
   paused = false;
   state = null;
@@ -301,7 +310,10 @@ function startRun(overrides = {}) {
   else plan.experiment = null;
   // v0.20 깊은 밤: 그 밤에서 새벽을 한 번 맞았을 때만(튜토리얼은 언제나 보통). 시작 선물: 그 캐릭터에게 고른 해금 장비.
   const charId = plan.experiment === 'weaver' ? 'daol' : plan.experiment === 'builder' ? 'dodam' : 'pio';
-  plan.difficulty = plan.difficulty === 'deep' && !plan.firstNight && isDeepUnlocked(profile, plan.night) ? 'deep' : 'normal';
+  // v0.27 스테이지 단계: 고른 단계(열린 데까지). 조작 창구는 step을 그대로 줄 수 있다(plan.anyStep)
+  const wanted = Number(plan.step) || (plan.difficulty === 'deep' ? 5 : profile.steps[plan.night]?.sel || 1);
+  plan.step = plan.firstNight ? 1 : plan.anyStep ? wanted : Math.min(wanted, stepOpen(profile, plan.night));
+  plan.difficulty = plan.step === 5 ? 'deep' : 'normal';
   plan.startGift = plan.firstNight ? null : startGiftFor(profile, charId);
   const seed = overrides.seed ?? (Date.now() % 1000000) + profile.runs * 7919;
   const goldSeen = profile.records.goldReturns > 0 || Object.values(profile.gold).some(Boolean);
@@ -318,7 +330,7 @@ function startRun(overrides = {}) {
   resultShownAt = 0;
   // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
   const meta = metaFor(profile, charId);
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), forms: plan.forms === true, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;
@@ -327,6 +339,7 @@ function startRun(overrides = {}) {
   frameTimes.length = 0;
   // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
   meetReset();
+  cineReset(); // v0.27 보스 연출
   objMemo = createObjectivePace();
   hintPace = createHintPace();
   ui.closeStory(); // v0.26 줄거리 판이 열려 있었으면 닫는다(본 것으로 적힌다)
@@ -356,12 +369,23 @@ function pause(value) {
   }
 }
 
+// 카드 창에 넘기는 것: 남은 다시 뽑기 · v0.27 불씨 능력 창이면 어느 보스의 불씨인지, 몇 번째 창인지, 카드 그림 속 주인공
+function cardWindowOpts() {
+  const embers = state.embers;
+  return {
+    rerolls: state.cards.rerolls,
+    from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
+    n: embers.offers.length,
+    char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
+  };
+}
+
 function pickCard(id) {
   if (!state || state.phase !== 'cards' || paused) return;
   chooseCard(state, id);
   route(drainEvents(state));
   ui.hideCards();
-  if (state.phase === 'cards') ui.showCards(state.cards.offer);
+  if (state.phase === 'cards') ui.showCards(state.cards.offer, cardWindowOpts());
 }
 
 // ── v0.23 처음 보는 것 카드(멈춤) ──
@@ -397,7 +421,7 @@ function meetSpot(ev) {
 }
 
 function meetReady() {
-  return scene === 'night' && Boolean(state) && !paused && !meet.open && meet.queue.length > 0 && state.phase === 'playing'
+  return scene === 'night' && Boolean(state) && !paused && !meet.open && !cine.wait && !cineHolding() && meet.queue.length > 0 && state.phase === 'playing'
     && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
 }
 
@@ -592,8 +616,115 @@ function debugToBossRun() {
   return { act: state.act, t: state.t, boss: state.boss ? state.boss.type : null };
 }
 
+// ── v0.27 보스 연출(render/bossStage.js) ──
+// 막 보스가 나오면(사건 midbossSpawn · bossArrive) 판을 멈추고 등장을 보여 준다: 어둠 속으로 카메라가 가고, 포효하는 순간 이름 카드 · 소리 · 보스곡이 함께 온다.
+// 처음 만난 보스는 길게, 다시 만나면 짧게(본 것은 프로필과 따로 저장). 화면을 새로 누르면 넘긴다. 봇 · 빨리 감기 · 디버그 도우미에서는 나오지 않는다.
+const CINE_KEY = 'afterlight-cine-v1';
+const CINE_BOSS = Object.freeze(['kingBurr', 'queenSpider', 'beetle']);
+const cine = { seen: cineRead(), wait: null, arrive: null, boom: null, force: null };
+function cineRead() {
+  try {
+    const saved = JSON.parse(store.getItem(CINE_KEY) || '{}');
+    return saved && typeof saved === 'object' ? saved : {};
+  } catch {
+    return {};
+  }
+}
+function cineWrite() {
+  try { store.setItem(CINE_KEY, JSON.stringify(cine.seen)); } catch { /* 저장이 막혀도 게임은 이어진다 */ }
+}
+const cineLive = () => (cine.force === null ? !(meet.muted || autoBot) : cine.force && !meet.muted);
+const cineHolding = () => scene === 'night' && renderer.stage.holding();
+
+// 등장하는 막 보스면 true: 소리(징글 · 보스곡)는 포효하는 순간으로 미룬다
+function cineOffer(event) {
+  const kind = event.type === 'midbossSpawn' ? event.kind || 'kingBurr' : event.type === 'bossArrive' && state.boss && state.boss.type === 'beetle' ? 'beetle' : null;
+  if (!kind || !CINE_BOSS.includes(kind) || !state.night.acts || !cineLive()) return false;
+  const e = kind === 'beetle' ? state.boss : state.director.midboss;
+  if (!e) return false;
+  cine.wait = { kind, e };
+  cine.arrive = event;
+  renderer.stage.mute(false);
+  renderer.stage.wait(e);
+  cineTry();
+  return true;
+}
+// 카드 · 상자 · 멈춤이 없을 때 시작한다
+function cineTry() {
+  if (!cine.wait || scene !== 'night' || !state || paused || meet.open || state.phase !== 'playing' || ui.cardsVisible() || ui.chestVisible()) return false;
+  const { kind, e } = cine.wait;
+  cine.wait = null;
+  if (e.dead || !renderer.stage.intro(kind, e, !cine.seen[kind])) return false;
+  accumulator = 0;
+  return true;
+}
+// 연출이 내는 신호 → 이름 카드 · 소리 · HUD
+function cineTick() {
+  const signals = renderer.stage.drain();
+  if (signals) for (const signal of signals) cineSignal(signal);
+  if (cine.wait) cineTry();
+}
+function cineSignal(signal) {
+  const { type, kind } = signal;
+  const sound = (name, extra) => playCue(audio, { type: name, kind, ...extra }, state);
+  if (type === 'introStart') {
+    ui.cinema(true);
+    audio.setFocus(true);
+  } else if (type === 'land') {
+    sound('cineLand');
+    haptic({ type: 'cineLand' });
+  } else if (type === 'eyes') sound('cineEyes');
+  else if (type === 'eye') sound('cineEye', { i: signal.i });
+  else if (type === 'step') sound('cineStep', { i: signal.i });
+  else if (type === 'roar') {
+    audio.setFocus(false);
+    ui.bossCard(kind);
+    if (cine.arrive) playCue(audio, cine.arrive, state);
+    cine.arrive = null;
+    sound('cineRoar');
+    haptic({ type: 'cineRoar' });
+    if (!cine.seen[kind]) {
+      cine.seen[kind] = 1;
+      cineWrite();
+    }
+  } else if (type === 'introEnd') {
+    ui.bossCard(null);
+    ui.cinema(false);
+  } else if (type === 'deathStart') {
+    if (cineHolding()) ui.cinema(true);
+  } else if (type === 'crack') sound('cineCrack', { i: signal.i });
+  else if (type === 'boom') {
+    if (cine.boom) playCue(audio, cine.boom, state);
+    cine.boom = null;
+    haptic({ type: 'bossDefeated' });
+    if (!signal.n) ui.cinema(false);
+  } else if (type === 'emberFly') ui.cinema(false);
+  else if (type === 'emberGet') {
+    sound('emberGet', { n: signal.n });
+    ui.emberBand(signal.n);
+  } else if (type === 'emberHome') {
+    sound('emberHome', { n: signal.n });
+    haptic({ type: 'cineLand' });
+  } else if (type === 'deathEnd') ui.cinema(false);
+}
+// 판이 바뀌거나 끝날 때
+function cineReset() {
+  cine.wait = null;
+  cine.arrive = null;
+  cine.boom = null;
+  renderer.stage.drain();
+  ui.bossCard(null);
+  ui.cinema(false);
+}
+function cineSkip() {
+  if (scene !== 'night' || paused || !renderer.stage.introOn()) return false;
+  return renderer.stage.skip();
+}
+root.addEventListener('pointerdown', cineSkip, true);
+
 function endRun() {
   meetReset();
+  cineReset();
   const summary = runSummary(state);
   lastSummary = summary;
   const result = applyRun(profile, summary);
@@ -627,7 +758,7 @@ function endRun() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
@@ -644,12 +775,18 @@ function haptic(event) {
 
 // 사건 → 연출(renderer) · 소리(audio/cues.js) · UI
 function route(events) {
+  renderer.stage.mute(!cineLive());
   for (const event of events) {
+    const arriving = cineOffer(event); // v0.27 막 보스 등장(소리는 포효할 때)
     renderer.handleEvent(event, state);
-    playCue(audio, event, state);
+    if (event.type === 'midbossKilled' || event.type === 'bossDefeated') cineTick(); // HUD가 바로 물러나야 같은 순간의 띠들이 뒤로 미뤄진다
+    // 처치 소리도 몸이 떨리다 터지는 순간으로 미룬다. 등장 연출이 이미 포효했으면 코어의 포효 소리는 쉰다
+    const later = (event.type === 'midbossKilled' || event.type === 'bossDefeated') && cineHolding();
+    if (later) cine.boom = event;
+    else if (!arriving && !(event.type === 'bossRoar' && state.boss && renderer.stage.hasLanded(state.boss))) playCue(audio, event, state);
     if (event.type === 'bankResult') ui.bankBanner?.(event);
-    if (event.type === 'cardsOffered') ui.showCards(state.cards.offer, { rerolls: state.cards.rerolls });
-    haptic(event);
+    if (event.type === 'cardsOffered') ui.showCards(state.cards.offer, cardWindowOpts());
+    if (!later) haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
     if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
   }
@@ -670,7 +807,9 @@ function frame(now) {
   }
   const simStart = performance.now();
   // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)
-  const frozen = paused || Boolean(meet.open);
+  // v0.27 보스 연출이 판을 멈춘 동안도 같다(다만 렌더 시간은 흐른다)
+  cineTick();
+  const frozen = paused || Boolean(meet.open) || cineHolding();
   if (scene === 'night' && state && !frozen) {
     frameTimes.push(dt * 1000);
     if (frameTimes.length > 3600) frameTimes.shift();
@@ -689,12 +828,16 @@ function frame(now) {
       accumulator -= STEP;
       steps++;
       if (state.phase === 'ended') break;
+      if (cineHolding()) { // v0.27 보스 등장 · 처치: 이 걸음에서 멈춘다
+        accumulator = 0;
+        break;
+      }
       // v0.23 처음 보는 것: 띄울 카드가 생기면 바로 이 걸음에서 멈춘다(멈춘 화면이 만난 순간을 보여 준다)
       if (meet.queue.length && meetTryOpen()) break;
     }
     if (steps === 6) accumulator = 0;
     // 간격이 지났거나 창(레벨업 카드 · 상자)이 닫힌 뒤에 기다리던 카드
-    if (!meet.open && meet.queue.length) meetTryOpen();
+    if (!meet.open && !cineHolding() && meet.queue.length) meetTryOpen();
     const hud = hudFor(state);
     ui.updateHud(hud);
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
@@ -705,9 +848,11 @@ function frame(now) {
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;
   const shake = profile.settings.shake;
   if (!shake) renderer.camera.trauma = 0;
+  // v0.27 해상도 조절은 그리기 앞에: 캔버스 크기를 바꾸면 내용이 지워지므로, 그린 뒤에 바꾸면 그 프레임이 까맣게 번쩍였다
+  tuneQuality(dt, fps.lastRender + fps.simMs);
   const renderStart = performance.now();
   // v0.19 렌더 보간: 계산 걸음 사이(남은 누적/STEP)만큼 이전 위치 쪽으로 옮겨 그린다(90·120Hz 화면에서 덜컥거림 제거)
-  const interpOn = scene === 'night' && state && !paused && !meet.open;
+  const interpOn = scene === 'night' && state && !paused && !meet.open && !cineHolding();
   if (interpOn) applyInterpolation(state, accumulator / STEP);
   // v0.21 마을 화면은 불투명하게 화면을 덮고 자기 그림(마을 그림 칸)을 그리므로, 그동안 큰 캔버스는 쉰다(저사양 폰 배터리·열)
   // v0.24 위쪽 HUD 아래 끝(CSS px): 보스 막대 · 할 일 줄이 뜨고 지면 바뀐다. 레이아웃을 매 프레임 재지 않게 15프레임마다
@@ -728,7 +873,7 @@ function frame(now) {
   if (interpOn) restoreInterpolation();
   const renderMs = performance.now() - renderStart;
   fps.renderMs = fps.renderMs * 0.95 + renderMs * 0.05;
-  tuneQuality(dt, renderMs + fps.simMs);
+  fps.lastRender = renderMs;
   requestAnimationFrame(frame);
 }
 
@@ -742,6 +887,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('keydown', event => {
   if (event.code === 'Escape' && scene === 'night') pause(!paused);
+  if ((event.code === 'Space' || event.code === 'Enter') && cineSkip()) event.preventDefault();
   if (state?.phase === 'cards' && !paused && /^Digit[1-3]$/.test(event.code)) {
     const index = Number(event.code.slice(5)) - 1;
     const card = state.cards.offer?.[index];
@@ -823,6 +969,8 @@ globalThis.__afterlight = {
       const enemy = spawnEnemy(state, kind, state.player.x + dx, state.player.y + dy);
       return enemy ? enemy.id : null;
     },
+    // v0.27 불씨 능력 하나를 바로 쥔다(캡처 · 시험용)
+    ember: id => { if (!state) return false; const ok = gainPower(state, id); route(drainEvents(state)); return ok; },
     meet: key => {
       if (!state || !UI_MEET_CARDS[key]) return false;
       const enemy = state.enemies.find(item => !item.dead && meetEnemyKey(item) === key);
@@ -850,8 +998,13 @@ globalThis.__afterlight = {
     uiStoryWrite(store, false);
     runLogs = [];
     uiRunLogsWrite(store, runLogs);
+    cine.seen = {}; // v0.27 보스 등장도 처음부터 길게
+    cineWrite();
     showTitle();
   },
+  // v0.27 보스 연출 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통(봇 · 빨리 감기에서는 쉰다). 돌려주는 값은 지금 상태
+  setCine: value => { cine.force = value === null || value === undefined ? null : Boolean(value); return cine.force; },
+  cine: () => ({ holding: cineHolding(), intro: renderer.stage.introOn(), waiting: Boolean(cine.wait), seen: Object.keys(cine.seen) }),
   // 캡처·측정용: 렌더 배율을 고정한다(인자 없으면 자동 조절로 되돌림).
   lockQuality: dpr => { quality.locked = Boolean(dpr); quality.dpr = dpr ? Math.min(2, dpr) : quality.max; resize(); return quality.dpr; },
   quality: () => ({ ...quality }),

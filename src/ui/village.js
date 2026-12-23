@@ -135,7 +135,7 @@ export function uiVillageBuys(profile) {
 }
 
 // ── 조각 마크업 ──
-// 건물지기 한마디: 인사(hello) · 처음 열 때(helloFirst) · 그 캐릭터를 볼 때(helloBy) · 산 뒤(done · doneLegend) · 모자랄 때(short) · 깊은 밤 켤 때(deepOn)
+// 건물지기 한마디: 인사(hello) · 처음 열 때(helloFirst) · 그 캐릭터를 볼 때(helloBy) · 산 뒤(done · doneLegend) · 모자랄 때(short)
 function uiKeeper(building, mood = null, char = null, first = false) {
   const b = GROWTH_COPY.buildings[building];
   let line = b.hello;
@@ -344,10 +344,9 @@ function uiFarthest(profile, char) {
   return [actName, longest ? formatTime(longest) : ''].filter(Boolean).join(' · ') || T.none;
 }
 
-// 망루: 깊은 밤 켜기 · 기록(캐릭터마다 가장 멀리 · 최고 랭크) · 도전 과제 들어가기
+// 망루: 기록(캐릭터마다 가장 멀리 · 최고 랭크) · 도전 과제 들어가기
 function uiTowerPanel(profile, opts) {
   const T = GROWTH_COPY.ui.tower;
-  const deepOn = Boolean(opts.deep);
   const rows = UI_CHARS.map(c => {
     const rec = (profile && profile.characters && profile.characters[c.id]) || {};
     const grade = UI_RANK_GRADES.includes(rec.bestRank) ? rec.bestRank : null;
@@ -361,11 +360,6 @@ function uiTowerPanel(profile, opts) {
   const { done, total } = uiAchieveCount(profile);
   return `${uiKeeper('tower', opts.mood)}
     ${uiRoleLine(GROWTH_COPY.buildings.tower.role)}
-    <button class="tw-deep${deepOn ? ' on' : ''}" id="tower-deep" type="button" role="switch" aria-checked="${deepOn}">
-      <i class="tw-moon" aria-hidden="true">${icon('moon')}</i>
-      <span class="tw-text"><b>${uiEsc(T.deep)}</b><small>${uiEsc(T.deepLine)}</small></span>
-      <i class="knob" aria-hidden="true"></i>
-    </button>
     <section class="tw-records" aria-labelledby="tower-records-title">
       <h3 class="tw-head" id="tower-records-title">${uiEsc(T.records)}</h3>
       <table class="tw-table" id="tower-records">
@@ -389,7 +383,7 @@ export function uiRunsButton(profile, id = 'records-btn', cls = 'runs-btn') {
     </button>`;
 }
 
-// 고른 건물 안(잠겼으면 열리는 조건 한 줄). opts: tab · char(대장간) · group(훈련장 묶음) · pending · deep · mood(건물지기 한마디) · firstForge
+// 고른 건물 안(잠겼으면 열리는 조건 한 줄). opts: tab · char(대장간) · group(훈련장 묶음) · pending · mood(건물지기 한마디) · firstForge
 export function uiVillagePanel(profile, opts = {}) {
   const view = uiVillageView(profile);
   const tab = UI_VILLAGE_TABS.includes(opts.tab) ? opts.tab : 'training';
@@ -446,7 +440,7 @@ const uiVRestart = (el, cls) => {
 // ── 마을 화면을 host 안에 열고 눌림·그림을 맡는다. ctx:
 // onTrain(id)·onUnseal(char, id) → { ok, profile, cost } · v0.22 onForge(char, id) → { ok, profile, star, cost, reason }
 // · onLeave(profile) · onSeen(key) · onTab(id) · onChar(id) · onGroup(id)
-// cue(event) · toast(text) · openAchieve(origin, profile) · v0.22 openRecords(origin, profile) · deep { get(), set(on) } · tab · char · group
+// cue(event) · toast(text) · openAchieve(origin, profile) · v0.22 openRecords(origin, profile) · tab · char · group
 export function uiVillageMount(host, profile, ctx = {}) {
   let current = profile;
   let tab = UI_VILLAGE_TABS.includes(ctx.tab) ? ctx.tab : 'training';
@@ -457,20 +451,19 @@ export function uiVillageMount(host, profile, ctx = {}) {
   let countRaf = 0;
   let drawRaf = 0;
   let alive = true;
-  // 건물지기 한마디(산 뒤 · 모자랄 때 · 깊은 밤): 다른 건물로 가면 인사로 돌아간다
+  // 건물지기 한마디(산 뒤 · 모자랄 때): 다른 건물로 가면 인사로 돌아간다
   let mood = null;
   const seen0 = uiVillageView(profile).seen;
   const firstVisit = !seen0.village;
   // 대장간을 이번에 처음 열면 모루가 자기소개(helloFirst)를 한다(한 번만, 저장은 main이 seen.forge에)
   let firstForge = false;
-  const deepOn = () => Boolean(ctx.deep && ctx.deep.get && ctx.deep.get());
   // bought = 방금 배운 훈련 id(그 한 번 그릴 때만 단계 점이 튀어 오른다) · forged = 방금 벼린 무기 id(새 별이 튀어 오른다)
   let bought = null;
   let forged = null;
   // v0.22 마을 첫 안내(§8.4): 'train'(첫 판 뒤 처음: 훈련 하나 사 보기) · 'forge'(대장간이 처음 열렸을 때: 풀기와 강화). 한 번씩만(seen)
   let coach = null;
   const coachSeen = new Set(Object.keys(seen0).filter(key => seen0[key]));
-  const panelOpts = () => ({ tab, char, group, pending, mood, firstForge, bought, forged, coach, deep: deepOn() });
+  const panelOpts = () => ({ tab, char, group, pending, mood, firstForge, bought, forged, coach });
   const noteForge = () => {
     if (tab !== 'forge' || firstForge || !uiVillageView(current).buildings.forge || uiVillageView(current).seen.forge) return;
     firstForge = true;
@@ -752,12 +745,6 @@ export function uiVillageMount(host, profile, ctx = {}) {
       renderBody(false);
       focusId(`fchar-${char}`);
       if (ctx.onChar) ctx.onChar(char);
-    } else if (button.id === 'tower-deep') {
-      const on = !deepOn();
-      if (ctx.deep && ctx.deep.set) ctx.deep.set(on);
-      // 깊은 밤을 켜면 보리 할머니가 한마디(끄면 인사로)
-      mood = on ? 'deepOn' : null;
-      renderBody(true);
     } else if (button.id === 'tower-achv') {
       if (ctx.openAchieve) ctx.openAchieve(button, current);
     } else if (button.id === 'tower-runs') {

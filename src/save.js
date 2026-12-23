@@ -3,7 +3,8 @@
 import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
 import { ITEMS, EVOLUTIONS, ITEM_BY_ID } from './core/items.js';
 import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
-import { WEAPON_SEALS } from './core/config.js';
+import { WEAPON_SEALS, STEP_MAX } from './core/config.js';
+import { EMBER_LIST, EMBER_BY_ID, emberOpenIds } from './core/embers.js';
 import { GAME_VERSION } from './core/config.js';
 import { GROWTH_COPY } from './core/growthCopy.js';
 import { shardsFor, metaTrainLevels } from './core/meta.js';
@@ -60,6 +61,9 @@ export function defaultProfile() {
     startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, null])),
     title: null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
+    // v0.27 스테이지 단계(밤마다 best = 깬 가장 높은 단계 0~5, sel = 고른 단계)와 불씨 능력(last = 지난 판 첫 창에 나온 것, got = 골라 본 것)
+    steps: Object.fromEntries(NIGHT_IDS.map(id => [id, stepBlank()])),
+    embers: { last: [], got: {} },
     // v0.21 판 밖 성장(엽전·마을 식구·훈련·봉인 무기·건물)
     meta: saveMetaNormalize(null, {}),
   };
@@ -139,6 +143,32 @@ function saveGrowthRun(next, summary) {
   return { shards: earned, parts: shards.parts.map(part => ({ ...part })), people, newSeals, opened, balance: meta.shards, peopleTotal: meta.people };
 }
 
+// ── v0.27 스테이지 단계 ──
+const stepBlank = () => ({ best: 0, sel: 1 });
+// 옛 저장(단계 없음): 새벽을 맞은 적이 있으면 1단계를 깬 것, 깊은 밤 새벽이 있으면 5단계까지 깬 것으로 잇는다. 고른 단계는 새로 열린 단계
+function stepNormalize(raw, id) {
+  const whole = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.min(STEP_MAX, Math.floor(Number(value)))) : 0);
+  const old = raw.steps && raw.steps[id];
+  if (old && typeof old === 'object') {
+    const best = whole(old.best);
+    return { best, sel: Math.max(1, Math.min(best + 1, STEP_MAX, whole(old.sel) || 1)) };
+  }
+  const best = whole(raw.deep?.[id]?.clears) > 0 ? STEP_MAX : whole(raw.nights?.[id]?.clears) > 0 ? 1 : 0;
+  return { best, sel: Math.min(STEP_MAX, best + 1) };
+}
+// 열린 가장 높은 단계(1~5)
+export function stepOpen(profile, night = 'orchard') {
+  return Math.min(STEP_MAX, (profile.steps?.[night]?.best || 0) + 1);
+}
+export function stepCleared(profile, night = 'orchard') {
+  return profile.steps?.[night]?.best || 0;
+}
+// 이번 판의 불씨 능력 옵션(core/embers.js): 깬 단계만큼 열린 능력, 지난 판 첫 창에 나온 것은 되도록 뺀다
+export function emberOptions(profile, night = 'orchard') {
+  if (!profile.tutorialDone) return null;
+  return { open: emberOpenIds(stepCleared(profile, night)), avoid: [...(profile.embers?.last || [])] };
+}
+
 export function normalizeProfile(raw) {
   const base = defaultProfile();
   if (!raw || typeof raw !== 'object' || raw.version !== 1) return base;
@@ -188,6 +218,11 @@ export function normalizeProfile(raw) {
       const c = raw.characters?.[id] || {};
       return [id, { runs: num(c.runs), clears: num(c.clears), fastestDawn: c.fastestDawn == null ? null : num(c.fastestDawn, null), bestLevel: num(c.bestLevel), bestRank: RANK_ORDER.includes(c.bestRank) ? c.bestRank : null, bestScore: num(c.bestScore) }];
     })),
+    steps: Object.fromEntries(NIGHT_IDS.map(id => [id, stepNormalize(raw, id)])),
+    embers: {
+      last: Array.isArray(raw.embers?.last) ? raw.embers.last.filter(id => EMBER_BY_ID[id]).slice(0, 6) : [],
+      got: Object.fromEntries(Object.keys(raw.embers?.got || {}).filter(id => EMBER_BY_ID[id]).map(id => [id, Math.max(1, num(raw.embers.got[id], 1))])),
+    },
     // v0.21 성장: 옛 저장은 마을 식구 = totalRescued, 나머지 0(saveMetaNormalize)
     meta: saveMetaNormalize(raw.meta, raw),
   };
@@ -319,6 +354,8 @@ const DEFEAT_HINT = {
   kingBurrRoll: '왕밤송이가 구르면 옆으로 피하세요.',
   kingBurr: '왕밤송이가 구르면 옆으로 피하세요.',
   charge: '장수풍뎅이의 돌진은 석등 뒤로 피하세요.',
+  leap: '보스가 뛰어오르면 그림자가 따라와요. 빨간 원 밖으로 달리세요.',
+  skyStar: '별똥별은 빨간 원 자리에 떨어져요. 원이 보이면 옆으로 비키세요.', // v0.27 3단계 별똥별 밤
   lighthouse: '빛갉이를 먼저 처치해서 등대를 지키세요.',
   plunge: '물을 등지고 서면 해오라기가 강에 처박혀요.',
   mist: '안개 원이 다 차기 전에 밖으로 피하세요.',
@@ -446,13 +483,28 @@ export function applyRun(profile, summary) {
       deep.bestRank = summary.rank.grade;
     }
   }
+  // v0.27 스테이지 단계: 고른 단계에서 새벽을 맞으면 다음 단계가 열리고(그 단계가 골라진다), 새 불씨 능력이 열린다
+  const steps = next.steps[night];
+  const step = summary.step || 1;
+  const stepBefore = steps.best;
+  if (summary.result === 'dawn' && step > steps.best) {
+    steps.best = Math.min(STEP_MAX, step);
+    steps.sel = Math.min(STEP_MAX, steps.best + 1);
+  }
+  const stepUp = steps.best > stepBefore
+    ? { cleared: steps.best, opened: steps.best < STEP_MAX ? steps.best + 1 : null, embers: EMBER_LIST.filter(item => item.step > stepBefore && item.step <= steps.best).map(item => item.id) }
+    : null;
+  if (summary.embers) {
+    next.embers.last = (summary.embers.offers[0] || []).slice(0, 6);
+    for (const id of summary.embers.powers) next.embers.got[id] = (next.embers.got[id] || 0) + 1;
+  }
   const achievementsNew = recordAchievements(next, summary);
   // v0.21: 목록에서 숨긴 과제(보류 중인 나루)는 done·total 모두에서 뺀다(옛 저장에 달성 기록이 있어도 done이 total을 넘지 않게)
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
   const growth = saveGrowthRun(next, summary);
-  return { profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
+  return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
 }
 
 // v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.
@@ -635,6 +687,8 @@ function saveRunRecord(summary) {
     deathCause: summary.deathCause ?? null,
     night: summary.night ?? null,
     difficulty: summary.difficulty ?? null,
+    step: summary.step ?? null, // v0.27 스테이지 단계
+    embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }

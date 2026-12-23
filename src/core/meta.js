@@ -6,7 +6,7 @@
 // state.meta가 없으면(옛 판·실험 판·기존 테스트) 모든 무기가 열리고 곱은 1이다. 그때 이 모듈의 도우미는 상태를 바꾸지 않고 난수도 쓰지 않는다
 // (옛 판 재현이 한 틱도 어긋나지 않게).
 // 이 모듈은 config·items·run·growthCopy만 읽는다(loot·lighthouse·player·sim이 이 모듈을 읽으므로 순환을 막는다).
-import { META, WEAPON_SEALS } from './config.js';
+import { META, WEAPON_SEALS, STAGE_STEPS } from './config.js';
 import { GAME_VERSION } from './config.js';
 import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
@@ -294,9 +294,11 @@ export function shardsFor(summary) {
   if (s.firstNight) add('first', 1, spec.first);
   let total = 0;
   for (const part of parts) total += part.amount;
-  if (s.difficulty === 'deep') {
-    const bonus = Math.floor(total * spec.deep) - total;
-    add('deep', spec.deep, bonus);
+  // v0.27 스테이지 단계가 높을수록 엽전이 더 온다(옛 요약: 깊은 밤 = 5단계)
+  const mult = s.difficulty === 'deep' ? spec.deep : (STAGE_STEPS[(s.step || 1) - 1] || STAGE_STEPS[0]).shards;
+  if (mult > 1) {
+    const bonus = Math.floor(total * mult) - total;
+    add('deep', mult, bonus);
     total += Math.max(0, bonus);
   }
   return { total, parts };

@@ -16,7 +16,7 @@ export function spawnHeron(state) {
   const T = state.night.timeline;
   const lighthouse = state.lighthouse;
   // 나루 첫 방문은 보스 체력 1.0배. 다시 오면 밤 설정 laterBossHp(나루 1.0, QA 권고), 없으면 이후 밤 배율(1.15). v0.20 깊은 밤 ×1.3
-  const scale = (state.options.firstVisit ? 1 : (state.night.laterBossHp ?? T.laterNightBossHp)) * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
+  const scale = (state.options.firstVisit ? 1 : (state.night.laterBossHp ?? T.laterNightBossHp)) * deepScale(state, 'bossHp');
   state.boss = {
     id: newId(state),
     type: 'heron',

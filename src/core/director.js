@@ -10,7 +10,7 @@
 // 장면표 시각은 "명목 시각"이고 그 시각이 속한 막이 실제로 시작한 때로 옮겨 읽는다(beatAt). 적의 세기(나방 수·체력·속도 곡선)는
 // "밤 시계"(판 시간)로 읽는다: 막이 일찍 시작해도 뛰지 않고, 보스를 끌어도 멈추지 않는다. 막 보스(state.actBoss)·성난 보스·
 // 어둠 껍데기와 우리(captives.js)·빛 머금기(infusion.js)·첫 판 안내 6단계·처음 보는 것 한 줄.
-import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES } from './config.js';
+import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES, STEP_DIM } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
 import { emit, makeVillager, eventActive, announce } from './run.js';
@@ -22,7 +22,9 @@ import { spawnHeron } from './heron.js';
 import { showRuleTip } from './run.js';
 import { spawnMidboss, midbossAlive, fleeMidboss, midbossMothScale, midbossName } from './midboss.js';
 import { setupNightLanterns } from './pickups.js';
-import { deepScale, deepGnawerExtra } from './difficulty.js';
+import { deepScale, deepGnawerExtra, stepInfo } from './difficulty.js';
+import { queueEmber } from './embers.js';
+import { emberMult } from './emberMult.js';
 import { blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
@@ -61,8 +63,11 @@ export function mothRate(state) {
   if (midbossAlive(state)) rate *= midbossMothScale(state);
   if (eventActive(state, 'market')) rate *= EVENTS.market.mothScale;
   if (state.experiment) rate *= EXPERIMENT.mothRateByExp[state.experiment] ?? EXPERIMENT.mothRateScale;
-  if (state.difficulty === 'deep') rate *= deepScale(state, 'mothRate'); // v0.20 깊은 밤
+  rate *= deepScale(state, 'mothRate'); // v0.20 깊은 밤 · v0.27 단계
+  // v0.27 꺼져 가는 밤: 등대가 어두울수록 나방이 더 몰려든다
+  if (stepInfo(state).id === 'dim') rate *= 1 + STEP_DIM.crowd * (1 - state.lighthouse.hp / state.lighthouse.maxHp);
   if (state.actBoss && state.actBoss.enraged) rate *= ENRAGE.crowd; // v0.22 성난 보스: 둘레 적 ×1.3
+  rate *= emberMult(state, 'crowdRate'); // v0.27 욕심쟁이 등불
   return rate;
 }
 
@@ -607,7 +612,7 @@ export function armActBoss(state, owner) {
   if (!acts || !owner) return;
   const act = acts.find(item => item.n === (state.act || 1)) || acts[0];
   const kind = owner.type === 'beetle' ? 'beetle' : owner.kind;
-  state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: state.t + (act.enrageAfter ?? Infinity), enraged: false };
+  state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: stepInfo(state).id === 'moon' ? state.t + 1.5 : state.t + (act.enrageAfter ?? Infinity), enraged: false }; // v0.27 붉은 달 밤: 처음부터 분노
   state.director.actBossRef = owner;
   armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
   const teachBoss = state.firstNight && !(state.tutorial.stages && state.tutorial.stages.boss !== undefined);
@@ -666,8 +671,10 @@ function startActBreak(state, act) {
   const line = lines && lines[act.n];
   if (line) announce(state, 'nuri', line, 3, 'info');
   // 막 선물: 빛 없이 레벨업 카드 한 번(state.level은 그대로, 고를 카드 창만 하나 더)
-  state.cards.pendingLevels += 1;
-  emit(state, 'actGift', { act: act.n });
+  // v0.27: 불씨 능력이 있는 판은 레벨업 카드 대신 되찾은 불씨의 능력을 고른다(창이 두 번 겹쳐 열리지 않게)
+  const kinds = state.embers.kinds;
+  if (!queueEmber(state, kinds[kinds.length - 1] || null)) state.cards.pendingLevels += 1;
+  emit(state, 'actGift', { act: act.n, ember: Boolean(state.embers.open) });
 }
 
 // 지금 막 사이 쉼표인가

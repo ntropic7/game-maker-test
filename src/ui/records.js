@@ -94,6 +94,8 @@ export function uiRecordSummary(entry) {
   copy('act', uiRecNum(e.act));
   copy('night', e.night);
   copy('difficulty', e.difficulty);
+  copy('step', uiRecNum(e.step)); // v0.27 스테이지 단계 · 고른 불씨 능력
+  copy('embers', Array.isArray(e.embers) ? { powers: e.embers } : null);
   copy('deathCause', e.deathCause);
   copy('golds', e.golds);
   copy('kills', e.kills);
@@ -128,6 +130,8 @@ export function uiShortRun(entry) {
     rank: rank ?? undefined,
     shards: uiRecordShards(e) ?? undefined,
     version: e.version ?? undefined,
+    step: e.step ?? undefined,
+    embers: Array.isArray(e.embers) ? e.embers : undefined,
     answers: e.answers && typeof e.answers === 'object' ? e.answers : undefined,
   };
 }

@@ -3,7 +3,7 @@
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
-import { windowsLit, NAMED_NAMES, josa, isDeepUnlocked, MONSTER_NAMES, formatTime } from '../save.js';
+import { windowsLit, NAMED_NAMES, josa, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
 import { uiOpenStory, UI_STORY_LABEL } from './story.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
 import { ITEM_BY_ID, EVOLUTION_BY_WEAPON } from '../core/items.js';
@@ -11,9 +11,11 @@ import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory } from '../growth.js';
 import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
+import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
+import { uiEmberMarkup, uiEmberPlay, uiEmberIcon } from './emberCards.js';
 import { uiEsc, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiItemIconName, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
 import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
-import { uiStageTiles, uiStageOpen, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
+import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
 import { uiVillageMount } from './village.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 import { uiRecordsView, uiRecordSummary, uiShortLog } from './records.js';
@@ -45,12 +47,8 @@ const UI_REMARKS = {
 };
 // 경고 띠(물결 예고·우두머리·중간 보스·보스 예고·등대 위험): 힌트 띠 자리에 짧게 한 줄. 문장은 작가 문서(afterlight-v019-new-copy.md) 그대로.
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
-// v0.26 보스가 붙잡고 있는 것(보스 띠 둘째 줄, 설계 v026 §4.2). 보스는 "사람을 가장 많이 붙잡고 있는 벌레"다
-const UI_BOSS_STAKES = Object.freeze({
-  kingBurr: '가시에 마을 사람들이 걸려 있어요',
-  queenSpider: '거미줄에 마을 사람들이 감겨 있어요',
-  beetle: '누리가 붙잡혀 있어요',
-});
+// v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
+const UI_BOSS_NEAR = '보스 접근!';
 const UI_WAVE_TEXT = { ring: '나방 떼 포위!', surge: '나방 떼 습격!', stream: '나방 떼 돌진!', mixed: '대규모 습격!' };
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
@@ -100,8 +98,8 @@ const uiEventAlert = (event, ctx = {}) => {
     // v0.21 중간 보스 2 왕거미: 같은 사건 이름에 kind가 붙는다(작가 enemyWarn). 왕밤송이는 예전 문장 그대로
     // v0.26(오너: "왜 밤송이가 보스지?"): 보스 띠 아래에 무엇을 붙잡고 있는지 한 줄(이야기). 싸우는 법은 말하지 않는다(테스트 #5)
     case 'midbossWarning': return event.kind === 'queenSpider'
-      ? { key: 'midbossWarning:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpider, sub: UI_BOSS_STAKES.queenSpider, tone: 'danger', svg: uiQueenSvg(), ms: 3600 }
-      : { key: 'midbossWarning', text: '왕밤송이 등장!', sub: UI_BOSS_STAKES.kingBurr, tone: 'danger', glyph: 'burr', ms: 3600 };
+      ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
+      : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
     case 'midbossPhase2': return event.kind === 'queenSpider'
       ? { key: 'midbossPhase2:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpiderPhase2, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossPhase2', text: '왕밤송이 분노!', tone: 'danger', glyph: 'burr' };
@@ -111,7 +109,7 @@ const uiEventAlert = (event, ctx = {}) => {
     // 밤 보스 예고(사건 boss: 과수원 'beetle' · 나루 'heron'). 옛 문장은 장수풍뎅이뿐이라 나루에서도 "장수풍뎅이가 온다!"였다
     case 'bossWarning': return event.boss === 'heron'
       ? { key: 'bossWarning', text: '해오라기 등장!', tone: 'danger', svg: uiActBossIcon('heron') }
-      : { key: 'bossWarning', text: '장수풍뎅이 등장!', sub: UI_BOSS_STAKES.beetle, tone: 'danger', glyph: 'beetle', ms: 3600 };
+      : { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'beetle' };
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대 위험!', tone: 'danger', glyph: 'tower' };
     // v0.20 구조 목표(문장은 mission.js와 같다. 작가 문장이 오면 바꾼다). 코어 힌트(2.6초·3.2초)보다 조금 길게 띄워 같은 말이 두 번 보이지 않게 한다.
     case 'missionDone': return { key: 'missionDone', text: `구조 목표 ${event.goal}명 달성!`, tone: 'gold', glyph: 'check', ms: 2800 };
@@ -123,6 +121,7 @@ const uiEventAlert = (event, ctx = {}) => {
 const UI_HINT_TONE = { danger: 'danger', gold: 'golden', info: 'guide' };
 // 판 시작 밤 이름표·보스 이름표가 떠 있는 시간(ms). 결과 화면의 출발 단추가 켜지기까지의 시간(헛탭 방지, ms).
 const UI_NIGHT_CARD_MS = 2400;
+const UI_STEP_CARD_MS = 4200; // 단계 이름 + 규칙 한 줄
 const UI_BOSS_NAME_MS = 3000;
 // 힌트·배너에 막힌 이름표가 조용해지기를 기다리는 최대 시간(ms)
 const UI_LABEL_WAIT_MS = 8000;
@@ -161,7 +160,8 @@ function uiNightActsMarkup(n) {
     const k = i + 1;
     const state = n.done || k < n.act ? 'done' : k > n.act ? 'later' : n.bossAlive ? 'boss' : 'now';
     const fill = state === 'done' || state === 'boss' ? 100 : state === 'now' ? n.progress * 100 : 0;
-    return `<span class="dn-seg ${state}" data-act="${k}"><i class="dn-fill" style="width:${fill.toFixed(1)}%"></i><b class="dn-boss">${uiActBossIcon(UI_ACT_GATE[k])}</b></span>`;
+    // v0.27 보스를 쓰러뜨린 칸 끝에는 되찾은 불씨가 켜진다
+    return `<span class="dn-seg ${state}" data-act="${k}"><i class="dn-fill" style="width:${fill.toFixed(1)}%"></i><b class="dn-boss">${state === 'done' ? icon('ember') : uiActBossIcon(UI_ACT_GATE[k])}</b></span>`;
   }).join('');
 }
 function uiNightActsLabel(n) {
@@ -284,7 +284,7 @@ export function createUI(root, handlers) {
           <i class="bc-bar" aria-hidden="true"><em id="beacon-fill"></em></i>
           <b class="bc-gnaw" id="beacon-gnaw" aria-hidden="true" hidden></b>
         </div>
-        <span class="deep-chip" id="deep-chip" role="img" aria-label="깊은 밤" hidden>${icon('moon')}<b aria-hidden="true">깊은 밤</b></span>
+        <span class="deep-chip" id="deep-chip" role="img" aria-label="단계" hidden></span>
         <div class="dawn" id="dawn" role="img" aria-label="새벽까지">
           <div class="dawn-track">
             <i class="dawn-fill" id="dawn-fill"></i>
@@ -320,6 +320,8 @@ export function createUI(root, handlers) {
       <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><span class="ifc-label" aria-hidden="true"></span><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i><b class="ifc-left" id="infuse-chip-left" aria-hidden="true"></b></div>
       <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발!</b></div>
     </div>
+    <i class="cine-bar top" aria-hidden="true"></i><i class="cine-bar bottom" aria-hidden="true"></i>
+    <div class="boss-card" id="boss-card" role="status" hidden></div>
     <div class="cards" id="cards" hidden></div>
     <div class="chest-overlay" id="chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden></div>
     <section class="meet-layer" id="meet" role="dialog" aria-modal="true" aria-labelledby="meet-name" aria-describedby="meet-what meet-how" hidden></section>
@@ -352,6 +354,9 @@ export function createUI(root, handlers) {
   const sealChip = $('#seal-chip');
   const actBanner = $('#act-banner');
   const breathChip = $('#breath-chip');
+  const bossCardEl = $('#boss-card'); // v0.27 보스 이름 카드
+  let emberStop = null; // v0.27 불씨 능력 카드 그림 멈추기
+  let cineShown = false; // v0.27 보스 연출 중(HUD가 물러나 있다)
   let actTimer = 0;
   let reviveTimer = 0;
   let introToken = 0;
@@ -387,9 +392,9 @@ export function createUI(root, handlers) {
     eventSpot: null };
   // 시작 화면에서 고른 캐릭터(마을을 오가도 기억한다)
   let titleChar = null;
-  // v0.20(M2) 시작 화면에서 고른 밤 · 밤마다 깊은 밤 켬 · 캐릭터마다 고른 시작 선물(고르면 main도 저장한다)
+  // v0.20(M2) 시작 화면에서 고른 밤 · 고른 단계 · 캐릭터마다 고른 시작 선물(고르면 main도 저장한다)
   let titleNight = 'orchard';
-  const titleDeep = { orchard: false, ferry: false };
+  let titleStep = 0; // v0.27 고른 단계(0 = 프로필에 저장된 값)
   const titleGift = {};
   // 열린 판(도감 · 도전 과제 · 캐릭터 정보)의 종류, 마지막으로 받은 프로필(멈춤의 도전 과제 탭이 읽는다)
   let panelKind = null;
@@ -567,10 +572,14 @@ export function createUI(root, handlers) {
     // v0.20 구조 목표 칩(줄 칩에 붙은 작은 칸, 작가 §5.1): 진행 "구조 18/50"(사람 그림 + 얇은 막대),
     // 채우면 금빛 "달성"(체크) + "구조 53"(수는 계속 오른다), 누리가 먼저 와서 기다리면 누리 얼굴 + "7명만 더"가 청록으로 숨 쉰다.
     if (s.character) run.char = s.character;
-    // v0.20(M2) 깊은 밤 판이면 새벽 바 앞에 보랏빛 "깊은 밤" 칩(새벽 바의 달도 보랏빛)
-    set('deep', s.difficulty === 'deep', on => {
-      deepChip.hidden = !on;
-      hud.classList.toggle('deep-night', on);
+    // v0.27 2단계부터는 새벽 바 앞에 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
+    set('step', s.step || 1, step => {
+      const info = uiStepOf(step);
+      deepChip.hidden = step <= 1;
+      deepChip.className = `deep-chip s-${info.id}`;
+      deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
+      deepChip.setAttribute('aria-label', uiStepName(step));
+      hud.classList.toggle('deep-night', step === 5);
     });
     const mission = s.mission && typeof s.mission === 'object' && s.mission.goal > 0 ? s.mission : null;
     set('missionOn', Boolean(mission), on => {
@@ -642,8 +651,9 @@ export function createUI(root, handlers) {
       refreshRow3();
     });
     if (items) {
-      set('bagKey', uiBagKey(items), () => {
-        const model = uiBagStripModel(items, { trialTag: uiV22Text('trial.tag') });
+      const powers = s.embers ? s.embers.powers : [];
+      set('bagKey', uiBagKey(items) + powers.map(p => p.id).join(), () => {
+        const model = uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         $('#bag-body').innerHTML = model.html;
         run.stripLabel = model.label;
         bagStrip.setAttribute('aria-label', `${model.label}${run.infuseLabel}`);
@@ -831,7 +841,7 @@ export function createUI(root, handlers) {
       if (now > run.nightDue) run.nightDue = 0;
       else if (quiet) {
         run.nightDue = 0;
-        showNightCard(nightId, s.night?.name);
+        showNightCard(nightId, s.night?.name, s.step || 1);
       }
     }
 
@@ -942,7 +952,10 @@ export function createUI(root, handlers) {
     set('objective', obj ? `${obj.key}|${obj.text}|${obj.tone || ''}|${obj.icon || ''}` : '', (value, before) => {
       const el = $('#objective');
       el.hidden = !obj;
-      hud.classList.toggle('obj-on', Boolean(obj));
+      // v0.27 보스전: "왕밤송이 처치하기"는 보스 막대(이름)가 대신한다 → 위쪽 줄이 얇아져 보스가 덜 가린다
+      const bossLine = Boolean(obj && obj.tone === 'boss');
+      el.hidden = !obj || bossLine;
+      hud.classList.toggle('obj-on', Boolean(obj) && !bossLine);
       if (!obj) return;
       el.className = `objective tone-${obj.tone || 'guide'}`;
       el.querySelector('.obj-icon').innerHTML = uiIconOr(obj.icon || 'arrow', 'arrow');
@@ -998,6 +1011,11 @@ export function createUI(root, handlers) {
   function showAlert(alert) {
     if (!alert || hud.hidden) return;
     if (alert.key && alert.key === alertKey && !waveEl.hidden) return;
+    // v0.27 보스가 쓰러지고 불씨가 날아오는 동안 온 띠(봉인 상자 안내 등)는 불씨 띠와 카드 창 뒤로 미룬다. 위험 띠는 바로
+    if (cineShown && alert.tone !== 'danger') {
+      run.alertQueue = [...(run.alertQueue || []).slice(-1), { alert, at: performance.now() }];
+      return;
+    }
     if (alert.text) run.hintQuiet.set(alert.text, performance.now() + UI_HINT_QUIET_MS);
     clearTimeout(waveTimer);
     alertKey = alert.key || '';
@@ -1025,6 +1043,14 @@ export function createUI(root, handlers) {
     waveEl.hidden = true;
     waveEl.className = 'wave-banner';
     hud.classList.remove('wave-on');
+    flushAlerts();
+  }
+
+  // v0.27 미뤄 둔 띠: 띠 자리가 비고 카드 창이 없을 때 하나씩(12초 지난 것은 버린다)
+  function flushAlerts() {
+    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
+    const item = run.alertQueue.shift();
+    if (performance.now() - item.at < 12000) showAlert(item.alert);
   }
 
   // ── v0.21 막 전환 큰 글씨(actChange · banner.js): 화면 가운데 위쪽에 "2막" + "달밤"을 2초. 패널 없이 글자만(누르는 것을 막지 않는다) ──
@@ -1034,9 +1060,11 @@ export function createUI(root, handlers) {
     if (hud.hidden) return;
     const model = uiActBannerModel(event);
     // 카드 창이 떠 있으면 창이 닫힌 뒤로 미룬다(실제 판은 2막·3막 시작과 같은 순간 막 선물 창이 열린다: 가운데 큰 글씨가 카드 제목을 덮지 않게)
-    if (uiCardsOpen()) {
+    // v0.27 보스가 쓰러진 직후(불씨가 날아오는 동안)도 미룬다: 창이 닫힌 뒤, 창이 안 열리면 몇 초 뒤
+    if (uiCardsOpen() || cineShown || event.later) {
       run.bannerAct = model.act;
       run.bannerLater = { act: model.act, at: performance.now() };
+      if (event.later) setTimeout(flushActBanner, 5200);
       return;
     }
     run.bannerLater = null;
@@ -1063,7 +1091,7 @@ export function createUI(root, handlers) {
   // 미뤄 둔 막 큰 글씨: 카드 창이 모두 닫히면 띄운다(창이 너무 오래 열려 있었으면, 15초 넘게 지났으면 건너뛴다)
   function flushActBanner() {
     const later = run.bannerLater;
-    if (!later || hud.hidden || uiCardsOpen()) return;
+    if (!later || hud.hidden || uiCardsOpen() || cineShown) return;
     run.bannerLater = null;
     if (performance.now() - later.at <= 15000) showActBanner({ act: later.act });
   }
@@ -1100,15 +1128,20 @@ export function createUI(root, handlers) {
   }
 
   // ── 판 시작 밤 이름표: 힌트 자리에 "[밤 아이콘] 불씨 과수원"을 잠깐. 힌트·배너가 오면 바로 물러난다 ──
-  function showNightCard(night, name) {
+  // v0.27 2단계부터는 "2단계 바람 부는 밤" + 달라지는 규칙 한 줄(불씨 능력 창은 이것을 읽고 난 뒤에 열린다: core lighthouse EMBER_OPEN_STEP)
+  function showNightCard(night, name, step = 1) {
     const card = $('#night-card');
     if (!name) return;
-    card.innerHTML = `<i class="nc-line" aria-hidden="true"></i><span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span><i class="nc-line" aria-hidden="true"></i>`;
-    card.className = `night-card night-${night}`;
+    const info = uiStepOf(step);
+    const line = '<i class="nc-line" aria-hidden="true"></i>';
+    card.innerHTML = step > 1
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiEsc(uiStepRule(step))}</span>`
+      : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
+    card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
     uiRestart(card, 'show');
     clearTimeout(nightTimer);
-    nightTimer = setTimeout(hideNightCard, UI_NIGHT_CARD_MS);
+    nightTimer = setTimeout(hideNightCard, step > 1 ? UI_STEP_CARD_MS : UI_NIGHT_CARD_MS);
   }
 
   function hideNightCard() {
@@ -1197,13 +1230,16 @@ export function createUI(root, handlers) {
     }
     const token = cardToken;
     if (opts && Number.isFinite(opts.rerolls)) run.rerolls = opts.rerolls;
+    stopEmberArt();
+    const ember = offer.some(card => card.kind === 'ember'); // v0.27 불씨 능력 창
     const gold = offer.some(card => card.gold);
     const gift = offer.find(card => uiCatOf(card) === 'gift');
     // 무기 카드의 "진화 준비!"는 짝 장비를 이미 가졌는지로 정한다(마지막 HUD 값)
     const ctx = { gear: new Set((lastHud && lastHud.items && Array.isArray(lastHud.items.gear) ? lastHud.items.gear : []).filter(g => g && g.level > 0).map(g => g.id)) };
     let head;
     // v0.21 막 선물(D5): actGift 사건 뒤 처음 열린 창(또는 코어가 창에 표시를 달아 줄 때)
-    const actGift = !gold && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
+    if (ember) run.actGift = false; // 막 선물은 불씨 능력이 대신한다
+    const actGift = !gold && !ember && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
     const giftAct = actGift ? (Number.isFinite(opts.actGift) ? opts.actGift : run.actGift === true ? run.breathAct : run.actGift || run.breathAct) : 0;
     if (actGift) run.actGift = false;
     if (gold) {
@@ -1220,23 +1256,25 @@ export function createUI(root, handlers) {
       head = `<p class="cards-title gold-title"><span class="gt-text"><i class="gt-star" aria-hidden="true"></i>금빛 등불${order}<i class="gt-star" aria-hidden="true"></i></span><span class="cards-sub gold-sub">${subline}</span></p>`;
     } else if (actGift) {
       head = uiActGiftHead(giftAct);
-    } else {
+    } else if (!ember) {
       run.offers += 1;
       head = `<p class="cards-title">${gift ? '선물 도착!' : '레벨 업!'}</p>`;
     }
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
-    const teach = !gold && !actGift && run.firstNight && run.offers === 1;
+    const teach = !gold && !actGift && !ember && run.firstNight && run.offers === 1;
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
+    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
-    cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
+    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
+    else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
       ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card') || '경험치가 차면 카드를 하나 골라요')}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
+    if (ember) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
       if (locked) return;
@@ -1262,6 +1300,11 @@ export function createUI(root, handlers) {
     });
   }
 
+  function stopEmberArt() {
+    if (emberStop) emberStop();
+    emberStop = null;
+  }
+
   function hideCards() {
     cardToken += 1;
     clearTimeout(cardsLeaveTimer);
@@ -1269,15 +1312,18 @@ export function createUI(root, handlers) {
     // v0.21 막 선물을 고른 뒤 누리 한마디 · 미뤄 둔 막 큰 글씨(이어서 다른 카드 창이 열리면 그 창이 닫힌 뒤로 미룬다)
     if (run.nuriPending) setTimeout(sayBreathNuri, 380);
     if (run.bannerLater) setTimeout(flushActBanner, 380);
+    if (run.alertQueue && run.alertQueue.length) setTimeout(flushAlerts, run.bannerLater ? UI_ACT_BANNER_MS + 500 : 420);
     if (!cards.hidden && cards.classList.contains('chosen') && !uiReducedMotion()) {
       cards.classList.add('leaving');
       cardsLeaveTimer = setTimeout(() => {
+        stopEmberArt();
         cards.hidden = true;
         cards.innerHTML = '';
         cards.className = 'cards';
       }, 220);
       return;
     }
+    stopEmberArt();
     cards.hidden = true;
     cards.innerHTML = '';
     cards.className = 'cards';
@@ -1413,12 +1459,11 @@ export function createUI(root, handlers) {
   // 출발 단추 공통: 처음 하는 캐릭터(data-intro)면 설명 카드를 거치고, 아니면 바로 출발한다. started()가 참이면 아무것도 하지 않는다.
   function startFrom(button, started, start) {
     if (started()) return;
-    const { night, path, experiment, difficulty } = button.dataset;
+    const { night, path, experiment, step } = button.dataset;
     const go = () => {
       if (started()) return;
       start();
-      // v0.20 깊은 밤은 4번째 인자로(보통 밤은 예전처럼 세 인자)
-      handlers.onStart(night, path, experiment || undefined, ...(difficulty ? [{ difficulty }] : []));
+      handlers.onStart(night, path, experiment || undefined, ...(step ? [{ step: Number(step) }] : [])); // v0.27 단계는 4번째 인자로
     };
     if (experiment && button.dataset.intro === '1') openIntro(experiment, go, button);
     else go();
@@ -1521,17 +1566,14 @@ export function createUI(root, handlers) {
     // 첫 판은 언제나 피오의 튜토리얼 밤이다: 출동 단추 하나.
     if (!titleChar) titleChar = uiLastChar(profile);
     lastProfile = profile;
-    // v0.20(M2) 고른 밤이 잠겼거나 깊은 밤이 아직이면 되돌린다. v0.21: 2탄은 보류("준비 중"), 깊은 밤은 마을 망루가 열린 뒤에만
-    const towerOpen = uiVillageView(profile).buildings.tower;
+    // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
     if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
-    for (const night of Object.keys(titleDeep)) if (!isDeepUnlocked(profile, night) || !towerOpen) titleDeep[night] = false;
+    titleStep = Math.min(stepOpen(profile, titleNight), profile.steps?.[titleNight]?.sel || 1);
     const giftOf = char => (char in titleGift ? titleGift[char] : uiGiftPick(profile, char));
     const startOpts = () => ({
       night: titleNight,
-      deep: Boolean(titleDeep[titleNight]),
+      step: titleStep,
       gift: giftOf(titleChar),
-      // 2탄이나 깊은 밤을 고를 수 있으면 출발 단추에 무엇으로 나가는지 작게 적는다
-      showStage: uiStageOpen(profile, 'ferry') || (towerOpen && isDeepUnlocked(profile, 'orchard')),
     });
     // v0.21 "마을" 단추(첫 판 뒤): 가진 재화와, 새로 할 수 있는 게 있으면 금빛 점
     let canBuy = 0;
@@ -1552,7 +1594,6 @@ export function createUI(root, handlers) {
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
-        ${uiStageTiles(profile, { night: titleNight, deep: titleDeep, towerOpen })}
         <div class="title-links" id="title-links">${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
     closeIntro();
     closeCodex();
@@ -1608,7 +1649,7 @@ export function createUI(root, handlers) {
     const bindStart = () => {
       const button = $('#start-btn');
       if (button) button.addEventListener('click', () => startFrom(button, () => started, () => { started = true; }));
-      // 캐릭터 정보(i): 무기 넷과 진화. 다올·도담은 시트에서 움직이는 설명 카드로(설명 카드의 "출동"은 고른 밤·깊은 밤 그대로)
+      // 캐릭터 정보(i): 무기 넷과 진화. 다올·도담은 시트에서 움직이는 설명 카드로(설명 카드의 "출동"은 고른 단계 그대로)
       const info = $('#char-info');
       if (info) info.addEventListener('click', () => {
         if (started) return;
@@ -1616,8 +1657,7 @@ export function createUI(root, handlers) {
         openCharSheet(titleChar, info, exp ? () => openIntro(exp, () => {
           if (started) return;
           started = true;
-          const deep = Boolean(titleDeep[titleNight]);
-          handlers.onStart(titleNight, 'title', exp, ...(deep ? [{ difficulty: 'deep' }] : []));
+          handlers.onStart(titleNight, 'title', exp, { step: titleStep });
         }, info) : null);
       });
       // 시작 선물: 누르면 고르기만(main이 저장), 고른 칸이 이름을 펼친다
@@ -1629,35 +1669,24 @@ export function createUI(root, handlers) {
         showToast(uiGiftLine(id, titleChar));
         uiFocus($(`#gift-row [data-gift="${id || ''}"]`));
       }));
+      // v0.27 단계 칸: 누르면 고르기만(main이 저장). 잠긴 칸은 여는 법 한 줄
+      screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
+        const step = Number(node.dataset.step);
+        if (step > stepOpen(profile, titleNight)) {
+          showToast(`${step - 1}단계를 깨면 열려요`);
+          return;
+        }
+        titleStep = step;
+        handlers.onStep?.(titleNight, step);
+        renderStart();
+        uiFocus($(`#step-${step}`));
+      }));
     };
     const renderStart = () => {
       $('#char-start').innerHTML = uiStartBlock(profile, titleChar, startOpts());
       bindStart();
     };
-    // 스테이지 칸: 열린 밤을 누르면 고른다. 달 단추는 그 밤의 깊은 밤을 켜고 끈다(그 밤도 함께 고른다)
-    const bindStages = () => {
-      screen.querySelectorAll('#stage-row [data-stage]').forEach(tile => tile.addEventListener('click', () => {
-        titleNight = tile.dataset.stage;
-        renderStages(`#stage-${titleNight}`);
-      }));
-      screen.querySelectorAll('#stage-row [data-deep]').forEach(pill => pill.addEventListener('click', () => {
-        const night = pill.dataset.deep;
-        titleDeep[night] = !titleDeep[night];
-        titleNight = night;
-        renderStages(`#deep-${night}`);
-        showToast(titleDeep[night] ? '깊은 밤: 적이 강해지고 구조 목표가 늘어나요' : '보통 밤');
-      }));
-    };
-    const renderStages = focus => {
-      const row = $('#stage-row');
-      if (!row) return;
-      row.outerHTML = uiStageTiles(profile, { night: titleNight, deep: titleDeep, towerOpen });
-      bindStages();
-      renderStart();
-      if (focus) uiFocus($(focus));
-    };
     bindStart();
-    bindStages();
     const achvBtn = $('#achv-btn');
     if (achvBtn) achvBtn.addEventListener('click', () => openAchieve(profile, achvBtn));
     // v0.21 마을 단추: 마을 화면을 연다(사고 푸는 것은 마을 안에서)
@@ -1834,14 +1863,6 @@ export function createUI(root, handlers) {
       openAchieve: (origin, current) => openAchieve(current || lastProfile, origin),
       // v0.22 망루의 판 기록(§9): 돌아가기는 망루로
       openRecords: (origin, current) => openRecords(origin, current || lastProfile, 'tower'),
-      // 망루의 깊은 밤 = 시작 화면 1탄 칸의 달 단추와 같은 값(망루를 나가면 출발 단추에 "깊은 밤"이 붙는다)
-      deep: {
-        get: () => Boolean(titleDeep.orchard),
-        set: on => {
-          titleDeep.orchard = Boolean(on);
-          titleNight = 'orchard';
-        },
-      },
     });
     uiFocus(screen.querySelector('#village-title'));
     handlers.onVillage?.(true);
@@ -2268,6 +2289,8 @@ export function createUI(root, handlers) {
       run.breathAct = 0;
       run.bannerAct = 0;
       run.bannerLater = null;
+      run.emberKind = null;
+      run.alertQueue = [];
       run.nuriPending = false;
       run.hintQuiet = new Map();
       if (show) {
@@ -2284,6 +2307,18 @@ export function createUI(root, handlers) {
       }
     },
     // v0.21 이 판 캐릭터의 찾은 봉인 무기(growth.metaFor(...).found). showHud(true) 뒤에 부른다
+    // v0.27 보스 연출: HUD가 물러나고 위아래 띠가 들어온다 · 포효하는 순간의 이름 카드(null이면 닫는다) · 되찾은 불씨 띠
+    cinema(on) {
+      cineShown = Boolean(on);
+      root.classList.toggle('cine-on', cineShown);
+    },
+    bossCard(kind) {
+      const markup = kind ? uiBossCardMarkup(kind) : '';
+      bossCardEl.hidden = !markup;
+      bossCardEl.innerHTML = markup;
+      if (markup) uiRestart(bossCardEl, 'show');
+    },
+    emberBand: n => showAlert(uiEmberAlert(n)),
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },
@@ -2297,8 +2332,14 @@ export function createUI(root, handlers) {
       // v0.22 시험 칸(작가 v22.trial.got: 이때는 봉인 맡김 줄 대신): 같은 봉인의 맡김 띠가 바로 뒤에 와도 시험 칸 줄을 남긴다
       if (event.type === 'sealTrial') run.trialAt = { weapon: event.weapon, at: performance.now() };
       if (event.type === 'sealBanked' && run.trialAt && run.trialAt.weapon === event.weapon && performance.now() - run.trialAt.at < 1500) return;
+      // v0.27 막 보스 처치: "처치!" 띠 대신 불씨 띠(불씨가 주인공에게 닿을 때 main이 emberBand). 막 큰 글씨는 그 뒤로 미룬다
+      if (event.type === 'emberGained') {
+        run.emberKind = event.kind;
+        return;
+      }
+      if (event.type === 'midbossKilled' && run.emberKind === event.kind) return;
       if (event.type === 'actChange') {
-        showActBanner(event);
+        showActBanner({ ...event, later: Boolean(run.emberKind) });
         return;
       }
       if (event.type === 'actBreak') {
@@ -2309,8 +2350,8 @@ export function createUI(root, handlers) {
         const nuriLine = uiBreathLine(run.breathAct);
         if (nuriLine) run.hintQuiet.set(nuriLine, performance.now() + 120000);
         // 막 배너가 아직 없으면(actChange가 따로 오지 않으면) 같이 띄운다
-        if (actBanner.hidden || run.bannerAct !== run.breathAct) showActBanner({ act: run.breathAct });
-        setTimeout(sayBreathNuri, UI_ACT_BANNER_MS + 300);
+        if (!run.bannerLater && (actBanner.hidden || run.bannerAct !== run.breathAct)) showActBanner({ act: run.breathAct });
+        if (!run.bannerLater) setTimeout(sayBreathNuri, UI_ACT_BANNER_MS + 300);
         return;
       }
       if (event.type === 'actGift') {

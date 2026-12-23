@@ -72,9 +72,8 @@ export const GROWTH_COPY = Object.freeze({
       name: '망루', keeper: '보리 할머니',
       hello: '어서 오렴.',
       locked: '새벽까지 한 번 버티면 열려요.',
-      role: '깊은 밤과 지난 기록',
+      role: '지난 기록과 도전 과제',
       opened: '망루가 열렸어요!',
-      deepOn: '깊은 밤이구나. 조심하렴.', // 깊은 밤을 켤 때
     }),
   }),
   // 대장간 표시어. 무기 줄의 상태 꼬리표와 버튼. where = 아직 못 찾은 봉인이 어디서 나오나(안내 한 줄)
@@ -215,11 +214,12 @@ export const GROWTH_COPY = Object.freeze({
     sealItem: '{weapon} 봉인',
     toVillage: '마을로',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '구출한 주민', time: '버틴 시간', kills: '처치한 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '깊은 밤', sealCash: '봉인 대신' }),
+    parts: Object.freeze({ villagers: '구출한 주민', time: '버틴 시간', kills: '처치한 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '단계 보너스', sealCash: '봉인 대신' }),
     // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
     //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
     next: Object.freeze({
-      tower: '망루가 열렸어요. 깊은 밤에 도전할 수 있어요.',
+      tower: '망루가 열렸어요. 지난 기록을 모아 볼 수 있어요.',
+      step: '{n}단계 {name}에 도전해 보세요.', // v0.27 새 단계가 열린 판
       forge: '대장간에서 {weapon} 봉인을 풀 수 있어요.',
       forgeSave: '엽전 {n}개를 더 모으면 {weapon} 봉인을 풀 수 있어요.',
       train: '훈련장에서 더 강해질 수 있어요.',
@@ -240,7 +240,7 @@ export const GROWTH_COPY = Object.freeze({
     leave: '나가기', // 마을 화면 아래 단추
     locked: '잠김', // 잠긴 건물 탭 읽기 도우미
     canBuy: '새로 할 수 있는 것 {n}개', // 점이 붙은 곳(건물 탭 · 훈련 묶음 · 대장간 캐릭터 · 결과 마을로) 읽기 도우미
-    tower: Object.freeze({ deep: '깊은 밤', deepLine: '적이 강해지고 구조 목표가 늘어나요.', records: '기록', far: '가장 멀리', rank: '최고 랭크', dawn: '새벽', none: '아직', achv: '도전 과제' }),
+    tower: Object.freeze({ records: '기록', far: '가장 멀리', rank: '최고 랭크', dawn: '새벽', none: '아직', achv: '도전 과제' }),
     // 봉인 무기(대장간에서 아직 안 풂): 가방 · 캐릭터 정보 · 대장간. 찾았으면 sealedFound, 못 찾았으면 작가 forge.where 한 줄
     sealed: '봉인', // 읽기 도우미("회전 등불, 봉인, 찾음")
     sealedFound: '대장간에서 풀면 카드로 나와요.',

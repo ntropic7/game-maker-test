@@ -1,17 +1,25 @@
 // v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION(ferryGoal) · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
-import { DIFFICULTY, MISSION, RANK } from './config.js';
+import { DIFFICULTY, MISSION, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
+
+// v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
+export function stepInfo(state) {
+  return STAGE_STEPS[(state.step || 1) - 1] || STAGE_STEPS[0];
+}
 
 export function isDeepNight(state) {
   return state.difficulty === 'deep';
 }
 
-// 깊은 밤 배율: 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
+// 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
 export function deepScale(state, key) {
-  if (state.difficulty !== 'deep') return 1;
+  if (state.difficulty !== 'deep') {
+    const scale = stepInfo(state).scale;
+    return scale ? scale[key] ?? 1 : 1;
+  }
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key];
 }
@@ -27,7 +35,7 @@ export function deepGnawerExtra(state) {
 // mission.missionGoal(state)이 이 값을 돌려주도록 PM이 잇는다(mission.js는 Core-N 파일이 아니다).
 export function rescueGoalFor(state) {
   const base = state.firstNight ? MISSION.firstNightGoal : state.night && state.night.id === 'ferry' ? (MISSION.ferryGoal ?? MISSION.goal) : MISSION.goal;
-  return base + (state.difficulty === 'deep' ? DIFFICULTY.deep.goalAdd : 0);
+  return base + (state.difficulty === 'deep' ? DIFFICULTY.deep.goalAdd : stepInfo(state).goalAdd);
 }
 
 // 랭크 점수: 항목 합(raw, 0~100) × 깊은 밤 RANK.deepBonus → 반올림, 100 상한. 보통 판은 Math.round(raw) 그대로.

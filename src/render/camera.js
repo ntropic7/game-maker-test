@@ -8,13 +8,23 @@ export const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드
 export const VIEW_MIN_HEIGHT = 780;
 
 export function createCamera() {
-  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
+  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, baseZoom: 1, baseW: VIEW_WIDTH, baseH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
 }
 
 export function resizeCamera(camera, cssWidth, cssHeight) {
   camera.zoom = Math.min(cssWidth / VIEW_WIDTH, cssHeight / VIEW_MIN_HEIGHT);
   camera.viewW = cssWidth / camera.zoom;
   camera.viewH = cssHeight / camera.zoom;
+  camera.baseZoom = camera.zoom;
+  camera.baseW = camera.viewW;
+  camera.baseH = camera.viewH;
+}
+
+// v0.27 화면 크기로 정한 배율에 k를 곱한다(보스전 물러나기 · 등장 연출 당기기). 보이는 폭 · 높이도 함께 바뀐다
+export function zoomCamera(camera, k) {
+  camera.zoom = camera.baseZoom * k;
+  camera.viewW = camera.baseW / k;
+  camera.viewH = camera.baseH / k;
 }
 
 export function addTrauma(camera, amount) {

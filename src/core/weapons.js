@@ -4,13 +4,14 @@
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
 // v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
 // v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
-import { PIO_WEAPONS, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_KILL_CAUSES } from './config.js';
+import { PIO_WEAPONS, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS, WEAPON_KILL_CAUSES } from './config.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, isEvolved, itemChar, ITEMS, metaMult, metaAdd } from './items.js';
+import { gearMult, isEvolved, isFormB, itemChar, ITEMS, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
+import { tossOrbit, callBigStar, seedFrost } from './evoForms.js';
 
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
@@ -86,8 +87,9 @@ function launchFireflies(state, dt, level) {
     return;
   }
   fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'firefly');
-  const pierce = byLevel(spec.pierce, level);
+  const hop = isFormB(state, 'firefly') ? WEAPON_FORMS.firefly : null; // v0.27 튀는 반딧불
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'firefly') * (hop ? hop.damageScale : 1);
+  const pierce = hop ? 0 : byLevel(spec.pierce, level);
   const life = spec.life * gearMult(state, 'duration');
   for (let i = 0; i < count; i++) {
     const target = targets[i % targets.length];
@@ -95,6 +97,7 @@ function launchFireflies(state, dt, level) {
     const a = Math.atan2(target.y - player.y, target.x - player.x) + (i - (count - 1) / 2) * 0.7;
     const shot = { x: player.x, y: player.y - 14, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, life, damage, from: 'firefly', r: spec.r, pierce, hitId: 0, homing: true, target };
     if (evolved) shot.burst = true; // combat.updateShots가 맞힌 자리에서 fireflyBurst를 부른다
+    if (hop) shot.hops = hop.hops; // combat.updateShots가 맞힐 때마다 evoForms.hopFirefly를 부른다
     state.shots.push(shot);
   }
   emit(state, 'fireflies', { x: player.x, y: player.y - 14, count, evolved });
@@ -113,10 +116,13 @@ function steerFireflies(state, dt) {
     let diff = want - have;
     while (diff > Math.PI) diff -= TWO_PI;
     while (diff < -Math.PI) diff += TWO_PI;
-    const turn = Math.max(-spec.turn * dt, Math.min(spec.turn * dt, diff));
+    const nimble = shot.hops !== undefined; // 튀는 반딧불은 더 빠르고 잘 꺾는다(튄 뒤 과녁을 놓치지 않게)
+    const limit = spec.turn * (nimble ? 2 : 1) * dt;
+    const turn = Math.max(-limit, Math.min(limit, diff));
     const a = have + turn;
-    shot.vx = Math.cos(a) * spec.speed;
-    shot.vy = Math.sin(a) * spec.speed;
+    const speed = nimble ? WEAPON_FORMS.firefly.speed : spec.speed;
+    shot.vx = Math.cos(a) * speed;
+    shot.vy = Math.sin(a) * speed;
   }
 }
 
@@ -159,12 +165,16 @@ function spinOrbit(state, dt, level) {
   } else {
     fx.halo = null;
   }
-  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'orbit');
+  // v0.27 던지는 등불: 던지는 동안 반지름이 멀리까지 뻗었다 돌아오고, 그동안은 더 세고 크다
+  const toss = isFormB(state, 'orbit') ? tossOrbit(state, fx, dt, state.phase === 'playing') : null;
+  if (toss) radius += (WEAPON_FORMS.orbit.far * area - radius) * toss.k;
+  fx.toss = toss ? toss.k : 0; // 그림: 날아가는 등불의 꼬리
+  const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'orbit') * (toss ? toss.damage : 1);
   const knock = byLevel(spec.knock, level);
   // 같은 적을 다시 때리기까지(perEnemyCd)가 등불의 대기다: 빛을 머금은 동안 × weaponHaste
-  const hitGap = spec.perEnemyCd * weaponHaste(state);
+  const hitGap = (toss ? toss.gap : spec.perEnemyCd) * weaponHaste(state);
   // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
-  const hitR = byLevel(spec.hitR, level);
+  const hitR = toss ? toss.hitR * area : byLevel(spec.hitR, level);
   if (!state.orbiters) state.orbiters = [];
   const orbs = state.orbiters;
   if (orbs.length > count) orbs.length = count;
@@ -182,7 +192,7 @@ function spinOrbit(state, dt, level) {
       orbs.push({ x, y, a, r: hitR });
     }
     if (state.phase !== 'playing') continue;
-    for (const enemy of state.grid.query(x, y, hitR + 24, weaponQuery)) {
+    for (const enemy of state.grid.query(x, y, hitR + 60, weaponQuery)) {
       if (enemy.dead || enemy.practice) continue;
       const reach = hitR + enemy.radius;
       const d2 = dist2(enemy.x, enemy.y, x, y);
@@ -247,6 +257,10 @@ function updateMeteors(state, dt, level) {
   }
   if (!level || state.phase !== 'playing') return;
   const fx = weaponState(state);
+  if (isFormB(state, 'meteor')) {
+    callBigStar(state, fx, dt); // v0.27 큰 별
+    return;
+  }
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
   const spec = PIO_WEAPONS.meteor;
@@ -331,6 +345,7 @@ export function freezeInside(state, enemies, x, y) {
   if (count) {
     state.stats.exp.freezes = (state.stats.exp.freezes || 0) + count;
     emit(state, 'freeze', { x, y, count, evolved });
+    seedFrost(state, enemies); // v0.27 번지는 얼음(둘째 진화일 때만)
   }
   return count;
 }

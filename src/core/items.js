@@ -4,6 +4,7 @@
 // 이 파일은 다른 코어 모듈을 import하지 않는다(순환 방지). 다른 모듈이 이 파일을 읽는다. 읽는 것은 수치(config.js)와 문장(growthCopy.js)뿐이다
 // (둘 다 다른 코어 모듈을 import하지 않는다).
 // v0.21(Core-W): 무기는 5단계, 전설 무기 3개(legend: true). 전설 이름·설명은 작가 문장 growthCopy.js에서 읽는다(그 파일은 아무것도 import하지 않는다).
+import { emberMult } from './emberMult.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { INFUSION, META } from './config.js';
 import { infusionOn } from './infusion.js';
@@ -247,6 +248,28 @@ export const EVOLUTIONS = Object.freeze([
   evo('scarecrow', 'coat', 'dodam', '도깨비 허수아비', '두 번 터지고 불 고리까지', '훨씬 넓게 적을 끌어모으고, 2번 터진 뒤 불 고리를 남겨요.'),
 ]);
 export const EVOLUTION_BY_WEAPON = Object.freeze(Object.fromEntries(EVOLUTIONS.map(item => [item.weapon, item])));
+// v0.27 둘째 진화 12종: 조건(무기 최대 단계 + 짝 장비)은 첫째와 같고, 진화하는 순간 둘 중 하나를 고른다(설계 §6).
+// icon은 'evoB:무기'. 움직임은 evoForms.js, 수치는 config WEAPON_FORMS
+const evoB = (weapon, name, line, desc) => Object.freeze({ id: `evoB:${weapon}`, weapon, gear: EVOLUTION_BY_WEAPON[weapon].gear, char: EVOLUTION_BY_WEAPON[weapon].char, name, line, desc, icon: `evoB:${weapon}`, form: 'b' });
+export const EVOLUTIONS_B = Object.freeze([
+  evoB('split', '빛기둥', '한 줄로 끝까지 꿰뚫는 굵은 빛', '부챗살 대신 굵은 빛줄기를 쏴요. 한 줄에 선 적을 모두 꿰뚫어요.'),
+  evoB('firefly', '튀는 반딧불', '적에게서 적으로 튀는 반딧불', '맞힐 때마다 가까운 적에게 튀어요. 한 마리가 8번까지 맞혀요.'),
+  evoB('orbit', '던지는 등불', '멀리 날아갔다 돌아오는 등불', '등불 5개가 2초마다 멀리 날아갔다 돌아와요. 오가며 두 번 때려요.'),
+  evoB('meteor', '큰 별', '몰린 곳에 떨어지는 커다란 별', '적이 가장 많은 곳에 큰 별이 떨어져요. 떨어진 자리는 3초 동안 불타요.'),
+  evoB('silk', '질긴 빛실', '오래 남아 적을 묶는 빛실', '빛실이 훨씬 길게 남고, 실에 걸린 적은 잠깐 못 움직여요.'),
+  evoB('blaze', '불기둥', '장판에서 솟아오르는 불기둥', '장판마다 1초에 한 번 불기둥이 솟아 적을 크게 공격해요.'),
+  evoB('iceField', '번지는 얼음', '옆으로 옮겨 가며 어는 얼음', '언 적 둘레의 적도 차례로 얼어요. 얼 때마다 피해도 줘요.'),
+  evoB('zapField', '번개 그물', '장판과 장판을 잇는 번개', '장판 사이에 번개가 이어져 지나가는 적을 공격해요. 장판을 멀리 깔수록 넓어져요.'),
+  evoB('turret', '대포 포탑', '느리지만 크게 터지는 포탄', '적이 몰린 곳에 포탄을 쏴요. 시간이 지나도 무너지지 않아요.'),
+  evoB('mine', '튀는 지뢰', '터지면서 넷으로 갈라지는 지뢰', '터지면 작은 지뢰 4개가 튀어 나가 한 번 더 터져요.'),
+  evoB('totem', '회오리 토템', '적을 빨아들이는 회오리', '둘레의 적을 끌어모으며 불 고리를 내뿜어요. 2배 오래 서 있어요.'),
+  evoB('scarecrow', '걷는 허수아비', '적을 끌고 다니는 허수아비', '적이 많은 곳으로 걸어가 발을 굴러요. 마지막에는 더 크게 터져요.'),
+]);
+export const EVOLUTION_B_BY_WEAPON = Object.freeze(Object.fromEntries(EVOLUTIONS_B.map(item => [item.weapon, item])));
+// 고른 갈래의 진화 정의. form = 'a' | 'b'(없으면 첫째)
+export function evolutionOf(weaponId, form = 'a') {
+  return (form === 'b' ? EVOLUTION_B_BY_WEAPON : EVOLUTION_BY_WEAPON)[weaponId] || null;
+}
 
 // 빛 방울 값(처치한 적 종류별). 우두머리는 elite, 중간 보스는 midboss(왕밤송이·왕거미).
 // v0.21(Core-R) 새 적: 밤거미 4 · 새끼 거미 1 · 도깨비불 3 · 멧돼지 5(잡기 어려운 만큼).
@@ -312,8 +335,9 @@ export function metaAdd(state, key) {
 
 // 장비 배율: key = speed | damage | area | cooldown | duration | magnet. 없으면 1.
 // v0.21 판 밖 훈련 곱(damage·speed·cooldown·magnet, metaMult)을 함께 곱한다: 장비 × 훈련. 성장이 없는 판은 1에서 시작해 옛 값 그대로다.
+// v0.27 불씨 능력 배율(긴 줄의 힘 · 가벼운 발 · 유리 등불)도 여기서 함께 곱한다(emberMult.js)
 export function gearMult(state, key) {
-  let mult = metaMult(state, key);
+  let mult = metaMult(state, key) * emberMult(state, key);
   const owned = state.cards?.owned;
   if (!owned) return mult;
   for (const id in GEAR_STATS) {
@@ -331,8 +355,23 @@ export function gearCount(state) {
   return ITEMS.filter(item => item.cat === 'gear' && (owned[item.id] || 0) > 0).length;
 }
 
+// 첫째 진화(A)인가. 무기 코드와 그림의 진화 가지는 모두 이것을 읽는다: 둘째(B)를 고르면 거짓이라 5단계 모습 위에 B의 움직임이 얹힌다
 export function isEvolved(state, weaponId) {
   return Boolean(state.cards?.evolved?.[weaponId]);
+}
+// v0.27 둘째 진화(B)인가 / 어느 쪽이든 진화했나 / 고른 갈래('a' | 'b' | null)
+export function isFormB(state, weaponId) {
+  return Boolean(state.cards?.evolvedB?.[weaponId]);
+}
+export function hasEvolved(state, weaponId) {
+  return isEvolved(state, weaponId) || isFormB(state, weaponId);
+}
+export function formOf(state, weaponId) {
+  return isFormB(state, weaponId) ? 'b' : isEvolved(state, weaponId) ? 'a' : null;
+}
+// 진화는 받았는데 아직 갈래를 고르지 않았나(고르는 창이 밀려 있다)
+export function formWaiting(state, weaponId) {
+  return Boolean(state.cards?.formQueue?.some(item => item.weapon === weaponId));
 }
 
 // v0.21 해방된 무기인가: 봉인 무기는 대장간에서 풀어야 레벨업 카드·상자·금빛 귀환·진화에 나온다(state.meta.open, meta.applyMeta).
@@ -351,7 +390,8 @@ export function readyEvolutions(state) {
   return EVOLUTIONS.filter(item => item.char === char
     && (owned[item.weapon] || 0) >= ITEM_BY_ID[item.weapon].max
     && (owned[item.gear] || 0) > 0
-    && !isEvolved(state, item.weapon)
+    && !hasEvolved(state, item.weapon)
+    && !formWaiting(state, item.weapon)
     && isWeaponOpen(state, item.weapon));
 }
 

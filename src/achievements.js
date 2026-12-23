@@ -24,7 +24,7 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크', reward: { title: '명장' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // v0.21 안개 나루 보류(save.NIGHT_HOLD): 목록에서 숨긴다(hidden). 판정·저장된 달성 기록은 그대로 둔다(보류를 풀면 hidden만 지운다)
   { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루에서 새벽 맞이하기', reward: { title: '뱃길 안내자' }, hidden: true, check: s => s.result === 'dawn' && s.night === 'ferry' },
-  { id: 'deepDawn', name: '깊은 밤 새벽', line: '깊은 밤에서 새벽 맞이하기', reward: { title: '깊은 밤 생존자' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
+  { id: 'deepDawn', name: '붉은 달의 새벽', line: '5단계 붉은 달 밤에서 새벽 맞이하기', reward: { title: '붉은 달 생존자' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '모두 함께', line: '세 캐릭터 모두로 새벽 맞이하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '주민 누적 500명 구하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
   { id: 'rankA5', name: '꾸준한 구조대', line: 'A 랭크 이상 5번', reward: { title: '베테랑' }, check: (s, p) => (p.rankA || 0) >= 5, progress: p => [Math.min(5, p.rankA || 0), 5] },

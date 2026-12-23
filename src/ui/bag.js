@@ -6,6 +6,7 @@ import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON } from '.
 import { FOUND_MONSTERS, MONSTER_NAMES, formatTime, josa } from '../save.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
+import { EMBER_BY_ID } from '../core/embers.js';
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 import { UI_MEET_CARDS, UI_MEET_RULE_ORDER, uiMeetCard, uiMeetLit, uiMeetArt } from './meetCards.js';
 
@@ -286,12 +287,15 @@ export function uiBagStripModel(items, opts = {}) {
     ? `<i class="bs-slot w trial${uiIsLegend({ id: trial.id }) ? ' legend' : ''}" data-item="${uiEsc(trial.id)}" data-trial="1">${uiItemIcon(trialDef || { id: trial.id }, 'weapon')}<i class="bs-band" aria-hidden="true"></i>${uiPips(trialLevel, uiMaxOf(trialDef || { id: trial.id }))}</i>`
     : '';
   const empty = Array.from({ length: Math.max(0, 4 - gear.length) }, () => '<i class="bs-slot g empty"></i>').join('');
-  const html = `<span class="bs-group bs-weapons">${weapons.map(item => slot(item, 'w')).join('')}${trialSlot}</span><i class="bs-sep"></i><span class="bs-group bs-gear">${gear.map(item => slot(item, 'g')).join('')}${empty}</span>`;
+  // v0.27 이번 판에 고른 불씨 능력(많아야 셋): 줄 끝에 불빛 칩
+  const powers = Array.isArray(opts.powers) ? opts.powers : [];
+  const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
+  const html = `<span class="bs-group bs-weapons">${weapons.map(item => slot(item, 'w')).join('')}${trialSlot}</span><i class="bs-sep"></i><span class="bs-group bs-gear">${gear.map(item => slot(item, 'g')).join('')}${empty}</span>${embers}`;
   const owned = [...weapons.filter(item => item.level > 0), ...gear];
   const ready = weapons.filter(item => item.evoReady && !item.evolved).map(item => item.name);
   const trialWord = trial ? `, ${opts.trialTag || '시험'} ${trialDef ? trialDef.name : trial.id} ${trialLevel}단계` : '';
   const label = `가방 열기. ${owned.length ? owned.map(item => `${uiIsLegend(item) ? `${GROWTH_COPY.forge.legend} ` : ''}${item.name} ${uiLevelWord(item)}`).join(', ') : '아직 빈 가방'}${trialWord}${ready.length ? `. 진화 준비: ${ready.join(', ')}` : ''}`;
-  return { html, label, key: uiBagKey(items), ready: ready.length > 0, empty: !weapons.length && !gear.length && !trial, wide: weapons.length + (trial ? 1 : 0) > 4 };
+  return { html, label: powers.length ? `${label}. 불씨 능력 ${powers.map(p => p.name).join(', ')}` : label, key: uiBagKey(items), ready: ready.length > 0, empty: !weapons.length && !gear.length && !trial, wide: weapons.length + (trial ? 1 : 0) > 4 };
 }
 
 // 가방 줄을 다시 그릴지 가르는 열쇠(매 프레임 부르므로 글만 짧게 잇는다)
@@ -317,7 +321,9 @@ export const UI_CAUSE_ITEM = {
   flare: 'burst', // v0.26 등대 불길로 탄 나방은 등대 몫
 };
 // 아이템이 아닌 원인(이름·그림)
-const UI_CAUSE_EXTRA = { burst: ['등대', 'tower', 'lighthouse'], lantern: ['등롱', 'lamp', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'] };
+const UI_CAUSE_EXTRA = { burst: ['등대', 'tower', 'lighthouse'], lantern: ['등롱', 'lamp', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'], skyStar: ['별똥별', 'star', 'lighthouse'] };
+// v0.27 불씨 능력의 처치 원인 'em-<능력>'(core/emberRun.js)
+const uiCauseEmber = cause => (cause.startsWith('em-') ? EMBER_BY_ID[cause.slice(3)] : null);
 
 export function uiCauseShare(byCause, limit = 4) {
   const totals = new Map();
@@ -326,7 +332,7 @@ export function uiCauseShare(byCause, limit = 4) {
     const count = Number(raw);
     if (!Number.isFinite(count) || count <= 0) continue;
     all += count;
-    const id = ITEM_BY_ID[cause] ? cause : UI_CAUSE_ITEM[cause] || (UI_CAUSE_EXTRA[cause] ? cause : 'other');
+    const id = ITEM_BY_ID[cause] ? cause : UI_CAUSE_ITEM[cause] || (UI_CAUSE_EXTRA[cause] || uiCauseEmber(cause) ? cause : 'other');
     totals.set(id, (totals.get(id) || 0) + count);
   }
   if (!all) return [];
@@ -334,6 +340,8 @@ export function uiCauseShare(byCause, limit = 4) {
   const shown = rows.slice(0, limit);
   const rest = all - shown.reduce((sum, [, n]) => sum + n, 0);
   const entry = (id, count) => {
+    const power = uiCauseEmber(id);
+    if (power) return { id, count, name: power.name, icon: id, cat: 'ember', pct: Math.max(1, Math.round((count / all) * 100)) };
     const item = ITEM_BY_ID[id];
     const extra = UI_CAUSE_EXTRA[id];
     return { id, count, name: item ? item.name : extra ? extra[0] : '나머지', icon: item ? uiItemIconName(item, item.cat) : extra ? extra[1] : 'star', cat: item ? item.cat : extra ? extra[2] : 'other', pct: Math.round((count / all) * 100) };
@@ -477,8 +485,11 @@ export function uiBagView(hud, opts = {}) {
   const caravan = owned(items.caravan).map(item => uiBagRow(item, 'caravan', ctx));
   const special = [...(items.weapons || []).filter(item => item.evolved).map(uiEvoRow), ...(Array.isArray(items.gifts) ? items.gifts : []).map(uiGiftRow)].filter(Boolean);
   const share = uiShareMarkup(hud.byCause, { id: 'bag-share', limit: 5, title: '이번 판 처치' });
+  // v0.27 이번 판의 불씨 능력: 맨 위에(판의 성격을 정하는 것)
+  const powers = hud.embers && Array.isArray(hud.embers.powers) ? hud.embers.powers : [];
+  const emberRows = powers.map(p => `<li class="bag-ember" data-ember="${uiEsc(p.id)}"><span class="bg-icon" aria-hidden="true">${icon(`em-${p.id}`)}</span><div class="bg-body"><p class="bg-top"><b class="bg-name">${uiEsc(p.name)}</b></p><p class="bg-line"><span>${uiEsc(p.line)}</span></p><p class="bg-desc">${uiEsc(p.tip)}</p></div></li>`);
   const hint = opts.tapHint ? `<p class="bag-hint" id="bag-info-hint"><i aria-hidden="true">${icon('info')}</i>${uiEsc(opts.tapHint)}</p>` : '';
-  return `${hint}${group('weapon', '무기', weapons)}
+  return `${group('ember', '불씨 능력', emberRows)}${hint}${group('weapon', '무기', weapons)}
     ${gear.length ? group('gear', '장비', gear, gearNote) : `<section class="bag-group cat-gear" data-group="gear"><h3 class="bag-head"><i class="bag-dot"></i>장비${gearNote}</h3><p class="bag-none">비어 있음</p></section>`}
     ${group('lighthouse', '등대', lighthouse)}
     ${group('caravan', '구조대', caravan)}

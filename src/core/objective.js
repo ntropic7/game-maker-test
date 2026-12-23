@@ -67,7 +67,8 @@ export function objectiveFor(state) {
   const kind = ab ? ab.kind : state.boss && state.boss.state !== 'dead' ? (state.boss.type === 'heron' ? 'heron' : 'beetle') : null;
   if (kind) {
     const boss = OBJ_BOSS[kind] || OBJ_BOSS.beetle;
-    if (ab && ab.enraged) return objMake(`boss:${kind}:enraged`, OBJ_TEXT.enraged, 'danger', boss.icon);
+    // v0.27 5단계(붉은 달 밤)는 보스가 처음부터 분노해 있어 "빨리 처치하기"가 뜻이 없다
+    if (ab && ab.enraged && state.step !== 5) return objMake(`boss:${kind}:enraged`, OBJ_TEXT.enraged, 'danger', boss.icon);
     return objMake(`boss:${kind}`, boss.text, 'boss', boss.icon);
   }
   // 7 물결 예고 · 물결 중

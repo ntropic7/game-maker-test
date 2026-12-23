@@ -25,6 +25,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
+import { BA_R, baPoseSeen, baCenter } from './bossArt.js';
 
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';
@@ -389,26 +390,26 @@ function sgKindOf(e) {
 const SG_CAGE_STYLE = { king: 'husk', queen: 'cocoon', beetle: 'crate', moth: 'sack', other: 'crate' };
 // 몸 자리: 가운데(cx, cy), 반지름(rx, ry), 바라보는 쪽(dir). 각 모듈의 그림 크기와 맞춘 값(bestiaryFx 왕밤송이 ×1.15·발밑 위 40,
 // nightBeasts 왕거미 배 52·머리 30, sprites 장수풍뎅이 170×120 발밑 104, 우두머리 나방 ×1.6)
+const sgAt = { x: 0, y: 0 };
 function sgBody(e, kind, out) {
   const dir = e.facing < 0 ? -1 : 1;
   out.dir = dir;
-  if (kind === 'king') {
-    const s = ((e.radius || 36) / 36) * 1.15;
-    out.cx = e.x;
-    out.cy = e.y - 40 * s;
-    out.rx = 47 * s;
-    out.ry = 47 * s;
-  } else if (kind === 'queen') {
-    const s = clamp((e.radius || 42) / 42, 0.7, 1.6);
-    out.cx = e.x;
-    out.cy = e.y - 52 * s;
-    out.rx = 46 * s;
-    out.ry = 52 * s;
-  } else if (kind === 'beetle') {
-    out.cx = e.x + 2 * dir;
-    out.cy = e.y - 48;
-    out.rx = 78;
-    out.ry = 50;
+  if (kind === 'king' || kind === 'queen' || kind === 'beetle') {
+    // v0.27 막 보스 셋: 마지막으로 그린 자세(bossArt)에서 몸 가운데를 읽는다(떨어지는 중 · 웅크림 · 떨림을 우리와 테가 함께 따른다)
+    const art = kind === 'king' ? 'kingBurr' : kind === 'queen' ? 'queenSpider' : 'beetle';
+    const s = (e.radius || BA_R[art]) / BA_R[art];
+    const p = baPoseSeen(e);
+    if (p) baCenter(art, p, sgAt);
+    else {
+      sgAt.x = e.x;
+      sgAt.y = e.y - (kind === 'king' ? 66 : kind === 'queen' ? 112 : 84) * s;
+    }
+    out.cx = sgAt.x;
+    out.cy = sgAt.y;
+    out.s = s;
+    out.roll = p && kind === 'king' ? p.roll : 0;
+    out.rx = (kind === 'king' ? 62 : kind === 'queen' ? 70 : 88) * s;
+    out.ry = (kind === 'king' ? 62 : kind === 'queen' ? 74 : 76) * s;
   } else if (kind === 'moth') {
     const s = e.elite ? 1.6 : 1;
     out.cx = e.x;
@@ -426,26 +427,35 @@ function sgBody(e, kind, out) {
 }
 // 우리 자리(몸 자리 기준, i번째 우리): 왕밤송이는 껍질 위로 셋, 왕거미는 배 위에 셋, 장수풍뎅이는 등 위(가운데 누리 우리를 피해) 셋,
 // 작은 포획자는 몸 아래 매단 하나. s = 그림 배율
+const SG_KING_CAGE = [[-74, -26, -0.5], [74, -26, 0.5], [58, 46, 1.1]];
+const SG_QUEEN_CAGE = [[-66, -34, -0.3], [66, -34, 0.3], [0, -78, 0]];
+const SG_BEETLE_CAGE = [[-80, -28, -0.25], [80, -28, 0.25], [-46, -58, 0]];
 function sgCageSpot(kind, g, e, i, count, out) {
   if (kind === 'king') {
-    const a = -Math.PI / 2 + (i - (count - 1) / 2) * 0.62;
-    out.x = g.cx + Math.cos(a) * g.rx * 0.86;
-    out.y = g.cy + Math.sin(a) * g.ry * 0.86 + 8;
-    out.s = 0.78 * (g.rx / 54);
-    out.tilt = (i - (count - 1) / 2) * 0.32;
+    // 가시에 걸린 우리: 양어깨와 오른 아래(얼굴과 왕관을 가리지 않게). 구르면 몸과 함께 돈다
+    const spot = SG_KING_CAGE[i % 3];
+    const c = Math.cos(g.roll || 0);
+    const n = Math.sin(g.roll || 0);
+    const x = spot[0] * g.s;
+    const y = spot[1] * g.s;
+    out.x = g.cx + x * c - y * n;
+    out.y = g.cy + x * n + y * c + 15;
+    out.s = 0.92;
+    out.tilt = spot[2] + (g.roll || 0);
   } else if (kind === 'queen') {
-    const k = i - (count - 1) / 2;
-    out.x = g.cx + k * g.rx * 0.52;
-    out.y = g.cy - g.ry * (0.5 + (Math.abs(k) < 0.5 ? 0.16 : 0)) + 8;
-    out.s = 0.7 * (g.rx / 46);
-    out.tilt = k * 0.36;
+    // 배 둘레에 매단 고치 셋(불씨 무늬를 가리지 않게 양옆과 위)
+    const spot = SG_QUEEN_CAGE[i % 3];
+    out.x = g.cx + spot[0] * g.s;
+    out.y = g.cy + spot[1] * g.s;
+    out.s = 0.92;
+    out.tilt = spot[2];
   } else if (kind === 'beetle') {
-    const xs = [-50, -32, 24];
-    const ys = [-58, -76, -80];
-    out.x = e.x + xs[i % 3] * g.dir;
-    out.y = e.y + ys[i % 3];
-    out.s = 0.74;
-    out.tilt = 0;
+    // 양어깨 뒤 둘, 왼 뿔 갈래 아래 하나(오른 갈래는 누리 우리)
+    const spot = SG_BEETLE_CAGE[i % 3];
+    out.x = g.cx + spot[0] * g.s;
+    out.y = g.cy + spot[1] * g.s;
+    out.s = 0.88;
+    out.tilt = spot[2];
   } else {
     out.x = g.cx;
     out.y = g.cy + g.ry + 26;

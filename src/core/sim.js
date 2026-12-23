@@ -30,6 +30,10 @@ import { applyMeta, metaHud, metaSummary } from './meta.js';
 import { updateMoru } from './moru.js';
 import { updateSealThieves } from './sealThief.js';
 import { updateMeet } from './meet.js';
+import { createEmbers, embersHud, embersSummary } from './embers.js';
+import { updateEmbers } from './emberRun.js';
+import { updateForms } from './evoForms.js';
+import { updateStep } from './stepRules.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -43,6 +47,7 @@ export function startNight(options = {}) {
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
+  state.embers = createEmbers(options.embers, state.firstNight); // v0.27 불씨 능력(없으면 되찾은 불씨 수만 센다)
   if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
   // v0.21 판 밖 성장(growth.metaFor): 훈련·특기 곱과 더하기·하트·등대·다시 뽑기·일어서기·열린 무기·봉인 대기열·대장간. 없으면 옛 동작(모든 무기 열림, 곱 1)
   if (options.meta) applyMeta(state, options.meta);
@@ -111,11 +116,14 @@ export function stepNight(state, dt, input = ZERO) {
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
   updateShots(state, scaled);
+  updateForms(state, scaled); // v0.27 둘째 진화가 땅에 남긴 것(evoForms.js: 큰 별 · 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음)
+  updateEmbers(state, scaled); // v0.27 불씨 능력(emberRun.js)
   updateTailLantern(state, scaled);
   updateComet(state, scaled);
   updateCannon(state, scaled);
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
+  updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
   if (state.experiment === 'graze') updateHeat(state, scaled, input);
   if (state.experiment) updatePractice(state);
   updateLighthouse(state, scaled);
@@ -189,6 +197,7 @@ export function hudSnapshot(state) {
     firstNight: state.firstNight,
     night: { id: state.night.id, name: state.night.name },
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
+    step: state.step, // v0.27 스테이지 단계 1~5
     crossings: state.terrain ? state.terrain.crossings.map(item => ({ id: item.id, open: item.open })) : null,
     bossType: state.boss ? state.boss.type : null,
     banks: state.stats.banks,
@@ -221,6 +230,9 @@ export function hudSnapshot(state) {
     items: itemsHud(state),
     rerolls: state.cards.rerolls,
     canReroll: canReroll(state),
+    offerEmber: Boolean(state.cards.offerEmber), // v0.27 불씨 능력 창
+    offerForm: state.cards.offerForm || null, // v0.27 진화 갈래 창(무기 id)
+    embers: embersHud(state), // v0.27 되찾은 불씨 수 · 고른 능력
     chest: state.chest, // 상자 열림 창 { id, gold, x, y, rewards, waited } | null
     // v0.21 성장(Core-M): seals(줄에 선 봉인 무기 id) · revives(남은 일어서기)
     ...metaHud(state),
@@ -266,7 +278,9 @@ export function runSummary(state) {
     dazzling: s.dazzling,
     maxK: s.maxK,
     goldLog: s.goldLog,
-    evolved: Object.entries(state.cards.evolved).filter(([, on]) => on).map(([id]) => id),
+    // v0.27 둘째 진화도 "진화한 무기"다. 고른 갈래는 forms { 무기 id: 'b' }(첫째는 적지 않는다)
+    evolved: [...Object.entries(state.cards.evolved).filter(([, on]) => on).map(([id]) => id), ...Object.keys(state.cards.evolvedB || {}).filter(id => state.cards.evolvedB[id])],
+    forms: Object.fromEntries(Object.keys(state.cards.evolvedB || {}).filter(id => state.cards.evolvedB[id]).map(id => [id, 'b'])),
     goldGifts: Object.entries(state.cards.goldGifts).filter(([, on]) => on).map(([id]) => id),
     wicks: s.cards.filter(card => card.id === 'wick').length,
     goldWindows: s.goldWindows,
@@ -294,12 +308,14 @@ export function runSummary(state) {
     slot80: state.options.slot80,
     night: state.night.id,
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
+    step: state.step, // v0.27 스테이지 단계 1~5
     tipsNew: [...s.tipsNew],
     // v0.19 밤 장면: midbossAt · midbossDefeatedAt · elites(쓰러뜨린 우두머리 수) · stolen(부엉이가 채 간 주민) · gnawersKilled · beaconLost
     ...nightSummary(state),
     // v0.19 경제(Core-A): 이번 판 가방(단계 > 0), 진화 기록, 연 상자, 밝힌 등롱, 빛 방울로 모은 빛, 다시 뽑기
     items: Object.fromEntries(Object.entries(state.cards.owned).filter(([id, level]) => level > 0 && ITEM_BY_ID[id]).map(([id, level]) => [id, level])),
     evolutions: s.evolutions.map(item => ({ ...item })),
+    embers: embersSummary(state), // v0.27 불씨 능력: 고른 것 · 창마다 나온 것
     chests: s.chests,
     lanternsLit: s.lanternsLit,
     motes: s.motes,

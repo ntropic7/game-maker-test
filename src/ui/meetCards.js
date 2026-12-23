@@ -44,9 +44,9 @@ export const UI_MEET_CARDS = Object.freeze({
   wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '가짜 불빛으로 사람을 홀려요. 가까이 오면 순간이동해요.', how: '고리가 보이면 곧 터져요. 밖으로 피하거나 먼저 처치하세요.' }), // wisp blink · fuse ringR
   boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와서 똑바로 돌진해요. 줄도 끊어요.', how: '예고선이 보이면 옆으로 피하세요.' }), // boar herd · charge · 줄 끊기
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '크고 단단한 적이에요.', how: '처치하면 등불 상자를 떨어뜨려요.' }), // ELITE hpMult · loot.dropChest
-  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '가시에 마을 사람들이 걸린 큰 밤송이예요.', how: '처치하면 사람들이 풀려나고 2막이 열려요.' }), // 막 보스 · 우리 열기 · 가시 고리
-  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '마을 사람들을 거미줄로 감아 등에 지고 다녀요.', how: '처치하면 사람들이 풀려나고 3막이 열려요.' }), // MIDBOSS.queenSpider summon · pull
-  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '등대지기 누리를 붙잡아 간 장수풍뎅이예요.', how: '처치하면 누리가 풀려나요. 돌진은 석등 뒤로 피하세요.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
+  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '등대 불씨를 삼킨 밤송이예요. 사람들이 가시에 걸렸어요.', how: '처치하면 불씨를 되찾고 2막이 열려요.' }), // 막 보스 · 우리 열기 · 가시 고리
+  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '등대 불씨를 삼킨 거미예요. 사람들을 거미줄로 감았어요.', how: '처치하면 불씨를 되찾고 3막이 열려요.' }), // MIDBOSS.queenSpider summon · pull
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '등대를 들이받아 불씨를 깨뜨리고 누리를 잡아갔어요.', how: '마지막 불씨와 누리가 있어요. 돌진은 석등 뒤로 피하세요.' }), // boss.defeatBoss → 누리 · 석등(stones)에 박힌다
   // ── 나루(2탄, 보류 중) ──
   river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '강은 다리로만 건널 수 있어요. 적은 돌다리로만 와요.', how: '배다리는 사람만 건너요. 적을 따돌리기 좋아요.' }), // terrain: 돌다리 모두 · 배다리 사람만
   fogBridge: Object.freeze({ group: 'ferry', name: '풀린 배다리', icon: 'bridge', what: '안개에 배다리가 풀렸어요. 잠깐 사람도 돌다리로만 건너요.', how: '사건이 끝나면 배다리가 다시 이어져요.' }), // EVENTS.fogBridge

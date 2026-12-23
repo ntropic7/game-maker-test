@@ -2194,6 +2194,170 @@ export function createAudio(options = {}) {
       thump(70, 28, 0.45, 1.0);
       hiss({ dur: 0.9, vol: 0.12, type: 'lowpass', freq: 500, to: 90, pri: 2 });
     },
+    // ── v0.27 보스 연출(render/bossStage.js) ──
+    // 떨어져 내린다: 땅이 꺼지는 저음 두 겹 + 흙이 쏟아지는 소리. 거미는 가볍게 내려앉는다.
+    cineLand: detail => {
+      if (!canPlay('cineLand', 500)) return;
+      if (detail?.kind === 'queenSpider') {
+        thump(88, 36, 0.3, 0.6, 0, 3);
+        skitter(0.05, 0.5, 0.05);
+        return;
+      }
+      duck(0.6, 1.0);
+      thump(64, 22, 0.6, 1.3, 0, 3);
+      thump(130, 48, 0.3, 0.35, 0, 3);
+      hiss({ dur: 1.1, vol: 0.16, type: 'lowpass', freq: 900, to: 90, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.06, type: 'bandpass', freq: 2600, to: 900, q: 1.2, delay: 0.05, pri: 2 });
+    },
+    // 내려찍기: 웅크리며 조여드는 저음 · 솟구치는 바람(떨어지는 소리는 cineLand)
+    bossLeap: () => {
+      if (!canPlay('bossLeap', 800)) return;
+      tone({ freq: 58, to: 116, type: 'sawtooth', dur: 0.5, vol: 0.09, attack: 0.3, filter: { freq: 260, to: 700 }, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.05, type: 'bandpass', freq: 400, to: 1400, q: 1, attack: 0.42, pri: 2 });
+    },
+    bossLeapUp: () => {
+      if (!canPlay('bossLeapUp', 800)) return;
+      thump(120, 44, 0.32, 0.4, 0, 3);
+      hiss({ dur: 0.7, vol: 0.13, type: 'bandpass', freq: 500, to: 3400, q: 0.8, attack: 0.06, pri: 3 });
+      tone({ freq: 1500, to: 380, type: 'sine', dur: 1.0, vol: 0.025, attack: 0.3, delay: 0.95, pri: 2 });
+    },
+    // ── v0.27 불씨 능력: 자주 나는 소리라 작고 짧게, 능력마다 다른 재료로 ──
+    // 고른 순간: 불이 확 붙고 금빛 화음이 오른다
+    emberPick: () => {
+      hiss({ dur: 0.6, vol: 0.12, type: 'bandpass', freq: 420, to: 2400, q: 0.7, attack: 0.05, pri: 3 });
+      thump(130, 52, 0.22, 0.35, 0, 3);
+      [0, 7, 12, 16].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.55, vol: 0.055, attack: 0.004, delay: 0.05 + i * 0.07, pri: 3 }));
+    },
+    emberBlast: (detail, listenerX) => {
+      const kind = detail?.kind;
+      const pan = sidePan(detail, listenerX);
+      if (kind === 'popup') {
+        if (!canPlay('emberPop', 55)) return;
+        thump(vary(210, 0.12), 70, 0.13, 0.16, 0, 1);
+        hiss({ dur: 0.4, vol: 0.045, type: 'highpass', freq: vary(3200, 0.2), delay: 0.03, attack: 0.02, pan, pri: 1 });
+      } else if (kind === 'walker') {
+        if (!canPlay('emberPulse', 300)) return;
+        thump(96, 42, 0.16, 0.4, 0, 2);
+        tone({ freq: noteHz(-5), to: noteHz(-12), type: 'sine', dur: 0.5, vol: 0.05, attack: 0.01, pri: 1 });
+      } else {
+        if (!canPlay('emberBoom', 70)) return;
+        thump(vary(170, 0.1), 54, kind === 'friend' ? 0.1 : 0.14, 0.2, 0, 1);
+        hiss({ dur: 0.16, vol: 0.06, type: 'bandpass', freq: vary(1500, 0.15), to: 480, q: 0.8, pan, pri: 1 });
+      }
+    },
+    emberSpikes: () => {
+      if (!canPlay('emberSpikes', 200)) return;
+      hiss({ dur: 0.2, vol: 0.1, type: 'bandpass', freq: 3800, to: 1500, q: 1.4, pri: 2 });
+      tone({ freq: 520, to: 210, type: 'square', dur: 0.12, vol: 0.03, filter: { freq: 1600 }, pri: 2 });
+    },
+    // 걷는 등대: 등대 종 두 음 + 불이 도는 바람
+    emberWalk: () => {
+      [0, 7].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.9, vol: 0.075, attack: 0.004, delay: i * 0.12, pri: 2 }));
+      hiss({ dur: 0.9, vol: 0.05, type: 'bandpass', freq: 500, to: 1900, q: 0.8, attack: 0.3, pri: 2 });
+    },
+    emberBite: (detail, listenerX) => {
+      if (!canPlay('emberBite', 110)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.05, vol: 0.05, type: 'bandpass', freq: 2600, q: 2, pan, pri: 1 });
+      tone({ freq: vary(320, 0.1), to: 170, type: 'triangle', dur: 0.08, vol: 0.05, pan, pri: 1 });
+    },
+    emberFriend: (detail, listenerX) => {
+      if (!canPlay('emberFriend', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: noteHz(12), to: noteHz(19), type: 'triangle', dur: 0.2, vol: 0.035, pan, pri: 1 });
+    },
+    emberFire: () => {
+      if (!canPlay('emberFire', 900)) return;
+      hiss({ dur: 0.8, vol: 0.09, type: 'bandpass', freq: 380, to: 1500, q: 0.7, attack: 0.08, pri: 2 });
+    },
+    emberBounce: (detail, listenerX) => {
+      if (!canPlay('emberBounce', 260)) return;
+      thump(vary(150, 0.08), 70, 0.08, 0.14, 0, 1);
+      hiss({ dur: 0.05, vol: 0.03, type: 'bandpass', freq: 900, q: 1.4, pan: sidePan(detail, listenerX), pri: 1 });
+    },
+    // ── v0.27 스테이지 단계 ── 돌풍: 멀리서 일어나 화면을 훑고 지나간다 · 별똥별: 높은 데서 내려오는 휘파람과 유리알 부서지는 착지
+    windWarn: detail => {
+      const from = -Math.sign(detail?.dx || 1) * 0.5;
+      hiss({ dur: 1.7, vol: 0.07, type: 'bandpass', freq: 320, to: 900, q: 1.3, attack: 1.2, pan: from, pri: 2 });
+      tone({ freq: 330, to: 440, type: 'sine', dur: 1.5, vol: 0.014, attack: 1, vib: { rate: 3, depth: 16 }, pan: from, pri: 1 });
+    },
+    windBlow: detail => {
+      const from = -Math.sign(detail?.dx || 1) * 0.5;
+      const dur = Number(detail?.dur) || 5;
+      hiss({ dur, vol: 0.13, type: 'bandpass', freq: 700, to: 460, q: 0.8, attack: 0.5, pan: from, panTo: -from, wobble: { rate: 0.9, depth: 260 }, pri: 2 });
+      hiss({ dur: dur * 0.8, vol: 0.045, type: 'highpass', freq: 2600, delay: 0.2, attack: 0.9, pan: from, panTo: -from, pri: 1 });
+    },
+    starFall: (detail, listenerX) => {
+      if (!canPlay('starFall', 260)) return;
+      const lead = Math.max(0, (Number(detail?.dur) || 1.4) - 0.95);
+      tone({ freq: 2300, to: 560, type: 'sine', dur: 0.95, vol: 0.026, attack: 0.25, delay: lead, pan: sidePan(detail, listenerX), pri: 2 });
+    },
+    starHit: (detail, listenerX) => {
+      if (!canPlay('starHit', 90)) return;
+      const pan = sidePan(detail, listenerX);
+      thump(150, 44, 0.24, 0.35, 0, 2);
+      hiss({ dur: 0.3, vol: 0.08, type: 'highpass', freq: 2400, pan, pri: 2 });
+      [19, 24, 28].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.4, vol: 0.026, delay: 0.03 + i * 0.05, pan, pri: 1 }));
+    },
+    // 어둠 속에서 눈을 뜬다: 낮게 깔린 불협 두 음 + 불씨가 확 붙는 소리
+    cineEyes: () => {
+      if (!canPlay('cineEyes', 500)) return;
+      tone({ freq: noteHz(-26), type: 'sawtooth', dur: 0.7, vol: 0.07, attack: 0.02, filter: { freq: 300, to: 900 }, pri: 3 });
+      tone({ freq: noteHz(-20), type: 'sawtooth', dur: 0.7, vol: 0.05, attack: 0.02, filter: { freq: 300, to: 1100 }, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.08, type: 'bandpass', freq: 500, to: 1600, q: 0.8, attack: 0.05, pri: 3 });
+    },
+    // 여덟 눈이 하나씩: 유리알 같은 소리가 차례로 높아진다
+    cineEye: detail => {
+      const i = Math.max(0, Math.min(7, Number(detail?.i) || 0));
+      tone({ freq: noteHz([0, 1, 5, 6, 10, 11, 15, 18][i]), type: 'triangle', dur: 0.34, vol: 0.05 + i * 0.004, attack: 0.002, pan: (i % 2 ? 1 : -1) * 0.35, pri: 3 });
+      tone({ freq: noteHz([-24, -23, -19, -18, -14, -13, -9, -6][i]), type: 'sine', dur: 0.4, vol: 0.05, attack: 0.01, pri: 3 });
+    },
+    // 어둠 속 발소리: 한 걸음마다 더 크게
+    cineStep: detail => {
+      const k = 0.7 + 0.25 * (Number(detail?.i) || 0);
+      thump(74, 26, 0.42 * k, 0.8, 0, 3);
+      hiss({ dur: 0.5, vol: 0.1 * k, type: 'lowpass', freq: 700, to: 110, pri: 3 });
+      tone({ freq: 220, to: 150, type: 'square', dur: 0.06, vol: 0.02 * k, filter: { freq: 900 }, delay: 0.02, pri: 2 });
+    },
+    // 포효: 몸집마다 다르게(밤송이 거친 포효 · 거미 높은 비명 · 장수풍뎅이 깊은 울음) + 땅울림 + 불길
+    cineRoar: detail => {
+      if (!canPlay('cineRoar', 1000)) return;
+      const kind = detail?.kind;
+      if (kind === 'queenSpider') {
+        tone({ freq: 880, to: 420, type: 'sawtooth', dur: 1.1, vol: 0.07, attack: 0.04, filter: { type: 'bandpass', freq: 1700, to: 900, q: 1.6 }, vib: { rate: 19, depth: 70 }, pri: 3 });
+        tone({ freq: 1244, to: 587, type: 'sawtooth', dur: 0.95, vol: 0.04, attack: 0.05, filter: { type: 'bandpass', freq: 2400, to: 1200, q: 1.8 }, vib: { rate: 23, depth: 90 }, delay: 0.03, pri: 3 });
+        roar(0.7, 1.1);
+        skitter(0.1, 1.1, 0.05);
+      } else roar(1.15, kind === 'beetle' ? 0.72 : 1.2);
+      thump(44, 24, 0.5, 1.6, 0.02, 3);
+      hiss({ dur: 1.5, vol: 0.09, type: 'bandpass', freq: 380, to: 1500, q: 0.6, attack: 0.12, pri: 3 });
+    },
+    // 몸에 금이 가며 빛이 샌다(세 번, 점점 높게)
+    cineCrack: detail => {
+      const i = Math.max(0, Math.min(2, Number(detail?.i) || 0));
+      hiss({ dur: 0.07, vol: 0.14, type: 'bandpass', freq: 2000 + i * 700, q: 2, pri: 3 });
+      thump(150 + i * 40, 60, 0.24, 0.22, 0, 3);
+      tone({ freq: noteHz([-12, -5, 0][i]), to: noteHz([0, 7, 12][i]), type: 'triangle', dur: 0.5, vol: 0.06, attack: 0.02, delay: 0.03, pri: 3 });
+      if (i === 2) hiss({ dur: 0.4, vol: 0.07, type: 'highpass', freq: 600, to: 7000, attack: 0.36, delay: 0.02, pri: 3 });
+    },
+    // 불씨를 되찾았다: 따뜻한 종 셋이 화음으로, 모은 만큼 한 음씩 더 쌓인다
+    emberGet: detail => {
+      if (!canPlay('emberGet', 800)) return;
+      const n = Math.max(1, Math.min(3, Number(detail?.n) || 1));
+      duck(0.5, 1.6);
+      [[0, 7, 12], [0, 7, 12, 16], [0, 7, 12, 16, 19, 24]][n - 1].forEach((semi, i) => bell(semi, 0.085, 0.02 + i * 0.09, 1.4, 3));
+      hiss({ dur: 0.6, vol: 0.06, type: 'bandpass', freq: 700, to: 2600, q: 0.8, attack: 0.08, pri: 3 });
+      thump(120, 60, 0.2, 0.3, 0, 3);
+    },
+    // 새벽: 불씨가 하나씩 등대로 돌아간다(들어갈 때마다 한 음씩 위로)
+    emberHome: detail => {
+      const n = Math.max(1, Math.min(3, Number(detail?.n) || 1));
+      const semi = [0, 7, 12][n - 1];
+      bell(semi, 0.1, 0, 1.6, 3);
+      bell(semi + 12, 0.05, 0.05, 1.2, 3);
+      hiss({ dur: 0.35, vol: 0.05, type: 'bandpass', freq: 900 + n * 500, q: 0.9, attack: 0.03, pri: 3 });
+      thump(96 + n * 22, 48, 0.22, 0.34, 0, 3);
+    },
     bossRoar: () => {
       if (!canPlay('bossRoar', 1500)) return;
       roar(1, 1);

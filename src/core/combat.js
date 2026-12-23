@@ -1,21 +1,24 @@
 // 자동 사격: 피오와 행렬의 주민이 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
 import { villagersResting, heatFromKill } from './heat.js';
-import { PLAYER, LINE, GIFTS, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS } from './config.js';
+import { PLAYER, LINE, GIFTS, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
 import { emit, overdriveOn } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, isEvolved, itemLevel } from './items.js';
+import { gearMult, isEvolved, isFormB, itemLevel } from './items.js';
 import { metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { byLevel, fireflyBurst } from './weapons.js';
+import { firePillar, hopFirefly } from './evoForms.js';
 
-const MAX_ENEMY_RADIUS = 40; // v0.19 왕밤송이(36)·큰 재덩이(35)도 테두리에서 바로 맞게(Core-C 보고)
+const MAX_ENEMY_RADIUS = 60; // v0.19 왕밤송이·큰 재덩이도 테두리에서 바로 맞게(Core-C 보고). v0.27 막 보스 몸집 54·58
+// 큰 몸은 발밑이 아니라 몸 가운데(발에서 이만큼 위)를 겨누고 맞힌다
+const bodyLift = target => (target.kind === 'boss' || target.midboss ? 30 : 0);
 const nearby = [];
 // 탄 처치 원인(무기별 처치 몫, config WEAPON_KILL_CAUSES): 이 목록의 탄은 from을 그대로, 나머지(피오 빛탄)는 'shot'
 const SHOT_KILL_CAUSES = new Set(['cannon', 'firefly', 'turret', 'phoenix', 'iceShard', 'star', 'villager']);
 
 function bossTargetable(boss) {
-  return boss && boss.state !== 'dead' && boss.state !== 'enter';
+  return boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne;
 }
 
 // 실험: 자동 사격이 이 적을 지나치는가. v0.16: 연습 무리(조는 나방)만 지나친다(엄지 동작으로 잡는 과녁).
@@ -31,7 +34,7 @@ export function nearestEnemy(state, x, y, range) {
   let best = null;
   let bestD = range * range;
   for (const enemy of state.grid.query(x, y, range, nearby)) {
-    if (enemy.dead) continue;
+    if (enemy.dead || enemy.airborne) continue;
     if (shotsPassMoth(state, enemy)) continue;
     const d = dist2(x, y, enemy.x, enemy.y);
     if (d < bestD) {
@@ -48,7 +51,7 @@ export function nearestEnemy(state, x, y, range) {
 }
 
 function fire(state, x, y, target, damage, from, angleOffset = 0, radius = 0) {
-  const ty = target.kind === 'boss' ? target.y - 30 : target.y;
+  const ty = target.y - bodyLift(target);
   const angle = Math.atan2(ty - (y - 6), target.x - x) + angleOffset;
   const speed = from === 'pio' ? PLAYER.shotSpeed : PLAYER.shotSpeed * 0.86;
   // 별가루 부채(빛탄 진화): 피오의 탄이 적 1마리를 꿰뚫는다.
@@ -92,7 +95,9 @@ export function updateFiring(state, dt) {
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)
     const target = nearestEnemy(state, player.x, player.y, PLAYER.shotRange * metaMult(state, 'pioRange'));
-    if (target) {
+    if (target && isFormB(state, 'split')) {
+      player.fireCd += firePillar(state) || 0.1; // v0.27 빛기둥: 부챗살 대신 굵은 한 줄기(evoForms.js)
+    } else if (target) {
       // v0.19 빛탄은 1단계로 시작한다(1 = 한 줄기, 2 = 3갈래, 3 = 5갈래). 옛 카드 값(0~2)도 같게 읽는다(owned 0이면 1단계).
       // v0.21 단계표는 PIO_WEAPONS.split(4단계 7갈래, 5단계 굵은 탄). 1~3단계 값은 예전 그대로다.
       const splitSpec = PIO_WEAPONS.split;
@@ -146,22 +151,22 @@ export function updateShots(state, dt) {
     let hit = false;
     const boss = state.boss;
     if (bossTargetable(boss) && dist2(shot.x, shot.y, boss.x, boss.y - 30) < (boss.radius + shot.r) ** 2) {
-      damageBoss(state, shot.damage, shot.from === 'cannon' ? 'cannon' : 'shot');
+      damageBoss(state, shot.damage * (shot.hops === undefined ? 1 : WEAPON_FORMS.firefly.bossScale), shot.from === 'cannon' ? 'cannon' : 'shot');
       if (shot.burst) fireflyBurst(state, shot.x, shot.y); // 도깨비 반딧불
-      hit = true;
+      hit = !hopFirefly(state, shot, null); // v0.27 튀는 반딧불은 보스를 맞힌 뒤에도 다른 적으로 튄다
     } else {
       const fromLine = shot.from === 'pio' || shot.from === 'villager';
-      for (const enemy of state.grid.query(shot.x, shot.y, MAX_ENEMY_RADIUS + shot.r, nearby)) {
-        if (enemy.dead || enemy.id === shot.hitId) continue;
+      for (const enemy of state.grid.query(shot.x, shot.y, MAX_ENEMY_RADIUS + 30 + shot.r, nearby)) {
+        if (enemy.dead || enemy.airborne || enemy.id === shot.hitId) continue;
         if (enemy.practice) continue; // 연습 무리는 어떤 탄도 맞지 않는다(등대 포 포함)
         if (fromLine && shotsPassMoth(state, enemy)) continue; // 실험: 피오·주민 탄은 (끌려간) 나방을 지나친다
         const r = enemy.radius + shot.r;
-        if (dist2(shot.x, shot.y, enemy.x, enemy.y) > r * r) continue;
+        if (dist2(shot.x, shot.y, enemy.x, enemy.y - bodyLift(enemy)) > r * r) continue;
         const speed = Math.hypot(shot.vx, shot.vy) || 1;
         // 처치 원인: 등대 포·반딧불·포탑·불새 탄·얼음 조각·별 파편·줄 주민 탄은 따로 센다(무기별 처치 몫)
         // v0.21 탄이 원인을 직접 들고 오면 그것을 쓴다(은하수 별 부스러기: 그림은 별 파편 from 'star', 원인은 milkyDust)
         const cause = shot.cause || (SHOT_KILL_CAUSES.has(shot.from) ? shot.from : 'shot');
-        const killed = damageEnemy(state, enemy, shot.damage, cause, shot.vx / speed, shot.vy / speed);
+        const killed = damageEnemy(state, enemy, shot.damage * (shot.hops !== undefined && enemy.midboss ? WEAPON_FORMS.firefly.bossScale : 1), cause, shot.vx / speed, shot.vy / speed);
         // v0.16 불씨 심지: 피오 곁에서 사격으로 쓰러진 적도 심지에 불씨를 떨군다(사격과 떼기가 서로 먹여 준다)
         if (killed && state.heat && shot.from !== 'cannon') heatFromKill(state, enemy);
         if (shot.from === 'cannon') splash(state, shot.x, shot.y);
@@ -170,6 +175,7 @@ export function updateShots(state, dt) {
           state.starCount = (state.starCount || 0) + 1;
           if (state.starCount % EVOLVE.star.every === 0) starShards(state, shot.x, shot.y);
         }
+        if (hopFirefly(state, shot, enemy)) break; // v0.27 튀는 반딧불: 다음 적으로 꺾는다
         if (shot.pierce > 0) {
           // 꿰뚫고 계속 날아간다(같은 적을 두 번 맞히지 않게 기억).
           shot.pierce -= 1;
@@ -292,7 +298,7 @@ function fireLighthouseCannon(state, ox, oy, twin) {
   const boss = state.boss;
   if (!target && bossTargetable(boss) && dist2(boss.x, boss.y, lighthouse.x, lighthouse.y) < r2) target = boss;
   if (!target) return false;
-  const ty = target.kind === 'boss' ? target.y - 30 : target.y;
+  const ty = target.y - bodyLift(target);
   const angle = Math.atan2(ty - oy, target.x - ox);
   state.shots.push({ x: ox, y: oy, vx: Math.cos(angle) * spec.speed, vy: Math.sin(angle) * spec.speed, life: 1.1, damage: spec.damage, from: 'cannon', r: 7, pierce: 0, hitId: 0 });
   emit(state, 'cannon', { x: ox, y: oy, count: 1, twin, tx: target.x, ty, target: target.kind || null });

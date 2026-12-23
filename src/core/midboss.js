@@ -20,6 +20,7 @@ import { groundTarget, settle, blocked, sideOf, TERRAIN_GROUND } from './terrain
 import { deepScale } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
 import { shellStaggered } from './captives.js';
+import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
 
 // v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
 export function midbossPace(mb) {
@@ -67,7 +68,7 @@ export function spawnMidboss(state, kind = 'kingBurr') {
   const mspec = midbossSpec(kind);
   const { player, world, lighthouse } = state;
   // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
-  const hp = spec.hp * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
+  const hp = spec.hp * deepScale(state, 'bossHp');
   // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
   // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
   const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
@@ -149,6 +150,13 @@ export function updateMidboss(state, dt) {
     else mb.spiralCd = MIDBOSS.spiralFirst;
     emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
   }
+  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 기절도 경직도 없다
+  if (mb.airborne) {
+    mb.stun = 0;
+    leapStep(state, mb, dt);
+    holdMidboss(mb);
+    return;
+  }
   // v0.22 껍데기가 깨지면 SHELL.stagger초 경직(기절 상한과 따로): 하던 패턴을 끊고 멈춘다
   if (shellStaggered(state, mb)) {
     interruptMidboss(state, mb);
@@ -158,6 +166,14 @@ export function updateMidboss(state, dt) {
   if (midbossStunned(state, mb)) {
     holdMidboss(mb);
     return;
+  }
+  if (state.night.acts) {
+    leapWait(mb, dt, midbossPace(mb));
+    if (isLeaping(mb) || (mb.state === 'walk' && leapStart(state, mb))) {
+      leapStep(state, mb, dt);
+      holdMidboss(mb);
+      return;
+    }
   }
   const { player } = state;
   // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
@@ -365,6 +381,7 @@ function interruptMidboss(state, mb) {
   if (mb.state === 'walk' || mb.state === 'enter') return;
   if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
   mb.rolled = 0;
+  if (mb.state === 'leapCrouch') mb.leapCd = Math.max(mb.leapCd, 1.5);
   if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
   setMidbossState(mb, 'walk', 0);
 }

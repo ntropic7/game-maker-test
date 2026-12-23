@@ -355,7 +355,7 @@ test('왕밤송이: 등장(midbossSpawn, 체력 1800, 첫 판도 같다) · 거�
   assert.equal(mb.hp, ENEMIES.kingBurr.hp);
   assert.ok(state.enemies.includes(mb), '적 목록 안(모든 무기가 맞힌다)');
   assert.ok(state.midboss && state.midboss !== mb, '거울은 따로(보간이 두 번 옮기지 않게)');
-  assert.deepEqual({ x: state.midboss.x, y: state.midboss.y, hp: state.midboss.hp, radius: state.midboss.radius, state: state.midboss.state }, { x: mb.x, y: mb.y, hp: mb.hp, radius: 36, state: 'enter' });
+  assert.deepEqual({ x: state.midboss.x, y: state.midboss.y, hp: state.midboss.hp, radius: state.midboss.radius, state: state.midboss.state }, { x: mb.x, y: mb.y, hp: mb.hp, radius: ENEMIES.kingBurr.radius, state: 'enter' });
   const spawn = first(state.events, 'midbossSpawn');
   assert.ok(spawn && spawn.x === mb.x && spawn.y === mb.y);
   assert.ok(Math.abs(Math.hypot(mb.x - 500, mb.y - 1100) - MIDBOSS.spawnDistance) < 1, '피오에게서 320');

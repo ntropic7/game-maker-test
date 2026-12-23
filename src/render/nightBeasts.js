@@ -17,6 +17,7 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
+import { BA_R, baLeapPose, baPoseFor, drawBossBody, drawBossGlow } from './bossArt.js';
 
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const NB_INK = '#140f1f';
@@ -506,115 +507,6 @@ function nbBoarEye(pose, f, out) {
 }
 
 // ── 왕거미(queenSpider): 큰 배(금빛 왕관 무늬, 2단계에서 붉게 달아오른다) + 머리가슴(엄니) 두 장을 굽고 다리는 프레임마다 긋는다 ──
-// 배·머리 원점 = 그 부분의 가운데. 기준 크기 반지름 42.
-function nbDrawQueenAbdomen(g, hot) {
-  const belly = g.createRadialGradient(-9, -10, 2, 0, 0, 34);
-  belly.addColorStop(0, hot ? '#6a3a4a' : '#5a4a6e');
-  belly.addColorStop(0.5, hot ? '#3a1a2a' : '#2e2440');
-  belly.addColorStop(1, '#120c1a');
-  nbInk(g, belly, () => g.ellipse(0, 0, 31, 26, 0, 0, TAU), 2.2);
-  g.strokeStyle = hot ? 'rgba(255,150,120,0.45)' : 'rgba(176,190,255,0.45)';
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.ellipse(0, 0, 27.6, 22.6, 0, 3.5, 4.85);
-  g.stroke();
-  // 금빛 왕관 무늬(세 봉우리) + 양옆 점 줄
-  const crown = hot ? '#ff7a3a' : '#e8c060';
-  g.fillStyle = crown;
-  g.beginPath();
-  g.moveTo(-12, -2);
-  g.lineTo(-13, -13);
-  g.lineTo(-6, -7.6);
-  g.lineTo(0, -17);
-  g.lineTo(6, -7.6);
-  g.lineTo(13, -13);
-  g.lineTo(12, -2);
-  g.quadraticCurveTo(0, 2.6, -12, -2);
-  g.fill();
-  g.strokeStyle = NB_INK;
-  g.lineWidth = 1.1;
-  g.stroke();
-  g.fillStyle = hot ? '#ffe0a0' : '#fff2c0';
-  for (const [x, y, r] of [[-13, -13, 1.7], [0, -17, 2], [13, -13, 1.7], [0, -4, 2.2]]) {
-    g.beginPath();
-    g.arc(x, y, r, 0, TAU);
-    g.fill();
-  }
-  g.fillStyle = hot ? 'rgba(255,170,120,0.8)' : 'rgba(232,220,190,0.6)';
-  for (let i = 0; i < 4; i++) {
-    for (let s = -1; s <= 1; s += 2) {
-      g.beginPath();
-      g.arc(s * (17 - i * 1.6), 3 + i * 4.6, 1.5 - i * 0.18, 0, TAU);
-      g.fill();
-    }
-  }
-  if (hot) {
-    // 2단계: 무늬 둘레로 달아오른 금(갈라진 틈)
-    g.strokeStyle = 'rgba(255,110,60,0.75)';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(-20, 8); g.lineTo(-14, 12); g.lineTo(-16, 18);
-    g.moveTo(20, 6); g.lineTo(15, 11); g.lineTo(18, 17);
-    g.moveTo(-4, 12); g.lineTo(2, 16); g.lineTo(-1, 21);
-    g.stroke();
-  }
-}
-function nbDrawQueenHead(g, open) {
-  const head = g.createRadialGradient(-6, -6, 1, 0, 0, 20);
-  head.addColorStop(0, '#5a4c74');
-  head.addColorStop(1, '#16101f');
-  nbInk(g, head, () => g.ellipse(0, 0, 18.5, 14, 0, 0, TAU), 2);
-  // 짧은 털 결
-  g.strokeStyle = 'rgba(150,140,190,0.45)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  for (let i = 0; i < 14; i++) {
-    const a = Math.PI + (i / 13) * Math.PI;
-    const x = Math.cos(a) * 15;
-    const y = Math.sin(a) * 11;
-    g.moveTo(x, y);
-    g.lineTo(x * 1.12, y * 1.16);
-  }
-  g.stroke();
-  // 더듬이 다리(촉지) 둘
-  for (let s = -1; s <= 1; s += 2) nbInk(g, '#2e2440', () => g.ellipse(s * 9, 9.6, 3.4, 4.6, s * 0.3, 0, TAU), 1.2);
-  // 큰 엄니(벌리면 바깥으로)
-  for (let s = -1; s <= 1; s += 2) {
-    nbInk(g, '#efe2c2', () => {
-      g.moveTo(s * 2.6, 8);
-      g.quadraticCurveTo(s * (7 + open * 2.4), 13 + open, s * (3.4 + open * 2.2), 21 + open * 1.4);
-      g.quadraticCurveTo(s * (3.2 + open), 14, s * 0.6, 10);
-      g.closePath();
-    }, 1.2);
-    nbOval(g, s * (3.5 + open * 2.2), 20 + open * 1.4, 0.9, 0.9, '#fffaf0');
-  }
-}
-// 왕거미 눈 무리: 큰 눈 둘 + 작은 눈 여섯(조명 위, 붉은 빛). 깊은 밤에는 더 붉게 따로 굽는다.
-const nbQueenEyeCache = [null, null];
-function nbQueenEyes(deep) {
-  const key = deep ? 1 : 0;
-  if (nbQueenEyeCache[key]) return nbQueenEyeCache[key];
-  const { canvas, g } = nbCanvas(30, 18, 5);
-  g.translate(15, 10);
-  const main = deep ? '#ff2a3a' : '#ff3a5a';
-  const spots = [[-4.6, 0, 3.2], [4.6, 0, 3.2], [-9.4, -2.6, 1.6], [9.4, -2.6, 1.6], [-2, -5.4, 1.5], [2, -5.4, 1.5], [-7.2, 3.6, 1.3], [7.2, 3.6, 1.3]];
-  for (const [x, y, r] of spots) {
-    const grad = g.createRadialGradient(x, y, 0, x, y, r * 2);
-    grad.addColorStop(0, main);
-    grad.addColorStop(0.4, `${main}99`);
-    grad.addColorStop(1, `${main}00`);
-    g.fillStyle = grad;
-    g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
-  }
-  g.fillStyle = '#fff4fa';
-  for (const [x, y, r] of spots) {
-    g.beginPath();
-    g.ellipse(x, y, r * 0.45, r * 0.52, 0, 0, TAU);
-    g.fill();
-  }
-  nbQueenEyeCache[key] = canvas;
-  return canvas;
-}
 
 // ── 거미줄 판(땅): 바퀴살 열 + 처진 고리 다섯 + 이슬. 반지름 50으로 한 번 굽고 r에 맞춰 늘린다(변형 둘) ──
 const nbWebCache = [null, null];
@@ -777,32 +669,12 @@ const NB_SHEETS = {
   boar: nbSheet(72, 52, 44, 4, nbDrawBoar),
 };
 const NB_BIG_BOAR = nbSheet(72, 52, 44, 4, nbDrawBoar, NB_ELITE);
-const NB_QUEEN_BODY = { belly: [null, null], bellyWhite: [null, null], head: [null, null], headWhite: [null, null] };
-function nbQueenPart(part, variant, white) {
-  const list = white ? NB_QUEEN_BODY[`${part}White`] : NB_QUEEN_BODY[part];
-  if (list[variant]) return list[variant];
-  const belly = part === 'belly';
-  const w = belly ? 70 : 44;
-  const h = belly ? 60 : 50;
-  const { canvas, g } = nbCanvas(w, h, NB_PX);
-  g.translate(w / 2, belly ? h / 2 : 18);
-  if (belly) nbDrawQueenAbdomen(g, variant === 1);
-  else nbDrawQueenHead(g, variant);
-  if (white) {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = '#fff8ec';
-    g.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  list[variant] = canvas;
-  return canvas;
-}
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
 const NB_HEAD = { spider: 30, spiderling: 12, wisp: 46, boar: 34, queenSpider: 96 };
 // 기준 반지름: 코어 반지름이 이보다 크면 그림도 그만큼(최대 1.3배)
 const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18 };
 
-export function createNightBeasts({ ctx, camera, particles, sprites }) {
+export function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   const killCauses = new Set();
   let clock = 0;
   let busy = 0;
@@ -852,14 +724,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
       nbWebSprite(1);
       nbGlobSprite();
       for (const key in NB_EYE) nbEyeSprite(NB_EYE[key], false, deep);
-      // 왕거미 몸 조각(맞은 흰 조각까지: 네 장뿐이라 미리 굽는다, 첫 피격에 굽느라 멈칫하지 않게)
-      for (const white of [false, true]) {
-        nbQueenPart('belly', 0, white);
-        nbQueenPart('belly', 1, white);
-        nbQueenPart('head', 0, white);
-        nbQueenPart('head', 1, white);
-      }
-      nbQueenEyes(deep);
       for (const color of ['#cfd8ff', '#8ad8c4', '#6ab8a8', '#ff5a3a', '#ff6a4a', '#fff4d0', '#ffe85a', '#e8ecff', '#b8a8ff', '#ff3a5a', '#d8c0a0', '#e8fff4', '#b48aff', '#e8e0ff', '#c8b8ff', '#ffc94a']) glowSprite(color);
       glowSprite('#9a7ac8', 128);
       glowSprite('#9a7ac8');
@@ -1045,18 +909,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
         p.burst(x, y - 50, n(10), { kind: 'shard', color: '#3a2a4a', speed: 240, life: 0.8, size: 3, gravity: 320, spin: 9, additive: false });
         for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x, y: y - 40, size: 30, endSize: 210, life: 0.7, color: '#ff5a3a', width: 6, delay: i * 0.12 });
         return true;
-      case 'midbossKilled': {
-        addTrauma(camera, 0.9);
-        addFlash(camera, 0.55, '#fff0c0');
-        p.burst(x, y - 46, n(60), { kind: 'spark', color: '#ffd27a', speed: 500, life: 0.9, size: 3 });
-        p.burst(x, y - 46, n(30), { kind: 'shard', color: '#2e2440', speed: 360, life: 1.3, size: 3.6, gravity: 300, spin: 9, drag: 1.2, additive: false });
-        p.burst(x, y - 46, n(12), { kind: 'shard', color: '#e8c060', speed: 300, life: 1.2, size: 3.4, gravity: 340, spin: 8, additive: false });
-        p.burst(x, y - 40, n(16), { kind: 'dot', color: '#eef0ff', speed: 260, life: 1.4, size: 1.6, drag: 1.4, gravity: 40 });
-        p.burst(x, y - 40, n(10), { kind: 'smoke', color: 'rgba(60,50,80,0.5)', speed: 150, life: 1.2, size: 16, endSize: 34, additive: false, gravity: -20 });
-        p.spawn({ kind: 'ring', x, y, size: 30, endSize: 300, life: 0.8, color: '#ffd23f', width: 8 });
-        flash(x, y - 40, 320, 0.7, '#fff0c0');
+      case 'midbossKilled': // v0.27 처치 연출은 bossStage(renderer가 먼저 부른다)
         return true;
-      }
       case 'midbossLeave':
         p.burst(x, y - 30, n(14), { kind: 'smoke', color: 'rgba(60,50,80,0.5)', speed: 140, life: 0.9, size: 12, endSize: 26, additive: false, gravity: -30 });
         return true;
@@ -1197,7 +1051,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     let v = vis.get(e);
     const st = queenState(e, state);
     if (!v) { v = nbVis(); v.prev = st; vis.set(e, v); }
-    if (v.prev === 'enter' && st !== 'enter') {
+    if (v.prev === 'enter' && st !== 'enter' && !(stage && stage.hasLanded(e))) {
       // 내려앉기 끝: 쿵(먼지·실 가루·보랏빛 충격 고리)
       addTrauma(camera, 0.7);
       particles.burst(e.x, e.y - 6, 20, { kind: 'smoke', color: 'rgba(60,50,80,0.5)', speed: 220, life: 0.9, size: 12, endSize: 26, additive: false });
@@ -1313,7 +1167,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
         lighting.add(e.x, e.y - 18 * r.s, 44 * r.s, 0.55);
       } else if (r.kind === 'queen') {
         // 몸이 보이게 어둠만 걷고, 색 빛은 옅게(진하면 배가 연보라로 바래 2단계 붉은 배가 안 읽혔다)
-        lighting.add(e.x, e.y - 40 * r.s, 130 * r.s, 0.7, queenPhase2(e, state) ? '#ff5a3a' : '#b8a8ff', 0.07);
+        if (!(stage && stage.cue(e))) lighting.add(e.x, e.y - 62 * r.s, 176 * r.s, 0.76, queenPhase2(e, state) ? '#ff5a3a' : '#b8a8ff', 0.06);
       } else if (e.elite) lighting.add(e.x, e.y - 20 * r.s, 60 + 30 * r.s, 0.6);
     }
     for (const f of flashes) {
@@ -1449,168 +1303,88 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
     r.ox = 0;
   }
 
-  // 왕거미: 그림자 → 배 → 다리 여덟(선) → 머리가슴. 예고·눈은 조명 위.
+  // 왕거미(v0.27 새 그림 bossArt.js): 그림자 → 뒤 다리 → 배 → 앞 다리 → 머리가슴. 불씨·눈·예고는 조명 위.
   function paintQueen(e, t) {
     const state = lastState;
     const st = queenState(e, state);
-    const s = queenScale(e);
+    const s = (e.radius || BA_R.queenSpider) / BA_R.queenSpider;
     let v = vis.get(e);
     if (!v) { v = nbVis(); v.prev = st; vis.set(e, v); }
-    const hot = queenPhase2(e, state);
+    const cue = stage ? stage.cue(e) : null;
     const frozen = e.frozenUntil > t;
-    const time = frozen ? 0 : clock;
-    let alt = 0;
-    let lift = 0; // 배를 치켜드는 정도
-    let lunge = 0; // 몸을 앞으로 내미는 정도(아래쪽)
-    let crouch = 0;
+    const p = baPoseFor(e);
     let k = 0;
     let shake = 0;
-    if (st === 'enter') {
+    p.alt = 0;
+    p.open = 0;
+    p.crouch = 0;
+    p.k = 0;
+    p.mode = 'walk';
+    p.eyes = 1;
+    p.heat = 0.85 + 0.15 * Math.sin(clock * 4 + e.id);
+    p.sx = 1;
+    p.sy = 1;
+    if (cue) {
+      p.alt = cue.alt;
+      p.open = cue.open;
+      p.mode = cue.mode;
+      p.k = cue.k;
+      p.eyes = cue.eyes;
+      p.heat = cue.heat;
+      p.sx = cue.sx;
+      p.sy = cue.sy;
+    } else if (st === 'enter') {
       const tl = queenTele(e, state, NB_QUEEN_ENTER);
-      alt = 320 * (1 - tl.k) * (1 - tl.k);
+      if (!(stage && stage.hasLanded(e))) p.alt = 420 * (1 - tl.k) * (1 - tl.k);
+      p.mode = p.alt > 24 ? 'hang' : 'still';
     } else if (st === 'fanAim' || st === 'pullAim') {
       k = queenTele(e, state, st === 'pullAim' ? 1 : 0.9).k;
-      lift = 6 * k;
-      shake = Math.sin(clock * 55) * 1.6 * k;
+      p.mode = 'aim';
+      p.k = easeOutCubic(k);
+      p.open = k > 0.2 ? 1 : 0;
+      p.heat = 1 + 0.5 * k;
+      shake = Math.sin(clock * 55) * 2.2 * k;
     } else if (st === 'fan' || st === 'pull') {
-      lunge = 5;
+      p.mode = 'still';
+      p.crouch = 9;
+      p.open = 1;
     } else if (st === 'summon') {
       k = queenTele(e, state, 0.9).k;
-      lift = 9 + Math.sin(clock * 9) * 2;
+      p.mode = 'spread';
+      p.k = 0.75 + 0.25 * Math.sin(clock * 9);
+      p.open = 1;
+      p.heat = 1.4;
+    } else if (baLeapPose(e, p, state.t)) {
+      k = 0;
     } else if (st === 'recover') {
-      crouch = 6;
+      p.mode = 'still';
+      p.crouch = 8;
     }
-    if ((e.stun > 0 || e.stunned) && !frozen) shake += Math.sin(clock * 60) * 2;
+    if ((e.stun > 0 || e.stunned) && !frozen) shake += Math.sin(clock * 60) * 2.6;
+    if (frozen) p.mode = 'still';
     const hk = e.flash > 0 ? Math.min(1, e.flash * 10) : 0;
-    const x = e.x + shake;
-    const y = e.y - alt;
-    // 그림자(내려오는 동안은 작고 옅게 시작해 커진다)
-    const sh = alt > 0 ? clamp(1 - alt / 360, 0.3, 1) : 1;
-    ctx.fillStyle = 'rgba(3,6,12,0.45)';
-    ctx.globalAlpha = sh;
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y, 56 * s * sh, 15 * s * sh, 0, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    if (alt > 0) {
-      // 내려오는 실: 하늘(화면 위)에서 배 끝까지
-      ctx.strokeStyle = 'rgba(226,230,255,0.75)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x, camera.y - camera.viewH / 2 - 40);
-      ctx.lineTo(x, y - 76 * s);
-      ctx.stroke();
-    }
-    const breathe = st === 'walk' || st === 'recover' ? Math.sin(time * 3 + e.id) * 0.02 : 0;
-    const bx = x;
-    const bellyY = y + (-52 - lift + crouch) * s;
-    const headY = y + (-30 + lunge + crouch * 0.8) * s;
+    p.x = e.x + shake;
+    p.y = e.y;
+    p.s = s;
+    p.time = frozen ? 0 : clock;
+    p.phase2 = queenPhase2(e, state);
+    p.sx *= 1 + hk * 0.03;
+    p.sy *= 1 - hk * 0.025;
     // 맞은 흰빛은 옅게(최대 0.3, 맞은 느낌은 몸 움찔 hk가 맡는다): 피오의 연사에 계속 맞으면 몸이 늘 하얗게 떠서
     // 2단계(붉은 배)와 예고 자세가 안 읽혔다(진짜 판 사진: 상한 0.55에서도 연보라로 떴다)
-    const white = Math.min(0.3, hitWhite(e) * 0.4);
-    // 배
-    const belly = nbQueenPart('belly', hot ? 1 : 0, false);
-    const bw = 70 * s * (1 + breathe + hk * 0.05 + (st === 'summon' ? 0.05 + 0.03 * Math.sin(clock * 9) : 0));
-    const bh = 60 * s * (1 - breathe * 0.6 - hk * 0.04);
-    ctx.drawImage(belly, bx - bw / 2, bellyY - bh / 2, bw, bh);
-    if (white > 0) {
-      ctx.globalAlpha = white;
-      ctx.drawImage(nbQueenPart('belly', hot ? 1 : 0, true), bx - bw / 2, bellyY - bh / 2, bw, bh);
-      ctx.globalAlpha = 1;
+    p.white = Math.min(0.13, hitWhite(e) * 0.16);
+    if (p.alt > 0 && !cue) {
+      // 내려오는 실: 하늘(화면 위)에서 배 끝까지
+      ctx.strokeStyle = 'rgba(226,230,255,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x, camera.y - camera.viewH / 2 - 40);
+      ctx.lineTo(p.x, e.y - p.alt - 180 * s);
+      ctx.stroke();
     }
-    // 다리 여덟
-    paintQueenLegs(bx, y, s, st, k, crouch, lunge, time, alt > 0);
-    // 머리가슴(벌린 엄니: 겨눔·쏨)
-    const open = st === 'fanAim' || st === 'pullAim' || st === 'fan' || st === 'pull' || st === 'summon' ? 1 : 0;
-    const head = nbQueenPart('head', open, false);
-    const hw = 44 * s;
-    const hh = 50 * s;
-    ctx.drawImage(head, bx - hw / 2, headY - 18 * s, hw, hh);
-    if (white > 0) {
-      ctx.globalAlpha = white;
-      ctx.drawImage(nbQueenPart('head', open, true), bx - hw / 2, headY - 18 * s, hw, hh);
-      ctx.globalAlpha = 1;
-    }
-    v.cx = bx;
-    v.cy = headY;
-    v.s = s;
-    const r = note(e, 'queen', open, 0, 1, s, k, alt);
+    drawBossBody(ctx, 'queenSpider', p);
+    const r = note(e, 'queen', p.open ? 1 : 0, 0, 1, queenScale(e), k, p.alt);
     r.ox = shake;
-  }
-
-  // 왕거미 다리: 뿌리(머리가슴 옆) → 무릎(높이) → 발(땅). 걷기는 대각 네 다리씩, 겨눔은 앞다리를 치켜든다.
-  const NB_QL_KX = [34, 44, 46, 40];
-  const NB_QL_KY = [-52, -60, -60, -54];
-  const NB_QL_FX = [44, 58, 62, 52];
-  const NB_QL_FY = [6, 2, -4, -10];
-  function paintQueenLegs(x, y, s, st, k, crouch, lunge, time, hanging) {
-    const ph = time * 7;
-    ctx.beginPath();
-    for (let i = 3; i >= 0; i--) {
-      for (let side = -1; side <= 1; side += 2) {
-        const wave = ph + ((i + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-        const walking = st === 'walk';
-        const liftL = walking ? Math.max(0, Math.sin(wave)) * 6 : 0;
-        const slide = walking ? Math.cos(wave) * 2.4 : 0;
-        let kx = NB_QL_KX[i];
-        let ky = NB_QL_KY[i] + crouch * 1.3 - liftL * 0.5;
-        let fx = NB_QL_FX[i];
-        let fy = NB_QL_FY[i] - liftL + slide;
-        if (hanging) {
-          // 실에 매달려 내려올 때: 다리를 오므린다
-          kx *= 0.62;
-          ky = -44 - i * 2;
-          fx *= 0.42;
-          fy = -20 - i * 3;
-        } else if ((st === 'fanAim' || st === 'pullAim') && i === 0) {
-          // 앞다리를 높이 치켜든다(발동이 가까울수록 더)
-          kx = 30;
-          ky = -64 - 10 * k;
-          fx = 40 + 4 * k;
-          fy = -56 - 14 * k;
-        } else if ((st === 'fan' || st === 'pull') && i === 0) {
-          kx = 34;
-          ky = -48;
-          fx = 46;
-          fy = 10;
-        } else if (st === 'summon') {
-          kx *= 1.06;
-          fx *= 1.08;
-        } else if (st === 'recover') {
-          fx *= 0.9;
-        }
-        const rx = side * 12 * s;
-        const ry = (-27 + (i - 1.5) * 4 + lunge + crouch * 0.8) * s;
-        ctx.moveTo(x + rx, y + ry);
-        ctx.lineTo(x + side * kx * s, y + ky * s);
-        ctx.lineTo(x + side * fx * s, y + fy * s);
-      }
-    }
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = NB_INK;
-    ctx.lineWidth = 5.6 * s;
-    ctx.stroke();
-    ctx.strokeStyle = '#3e3456';
-    ctx.lineWidth = 3.2 * s;
-    ctx.stroke();
-    // 마디 띠(무릎): 옅은 금빛 고리
-    ctx.fillStyle = '#c8b070';
-    ctx.beginPath();
-    for (let i = 0; i < 4; i++) {
-      for (let side = -1; side <= 1; side += 2) {
-        if (hanging) continue;
-        const raised = (st === 'fanAim' || st === 'pullAim') && i === 0;
-        const walking = st === 'walk';
-        const wave = ph + ((i + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-        const liftL = walking ? Math.max(0, Math.sin(wave)) * 6 : 0;
-        const kx = raised ? 30 : NB_QL_KX[i] * (st === 'summon' ? 1.06 : 1);
-        const ky = raised ? -64 - 10 * k : NB_QL_KY[i] + crouch * 1.3 - liftL * 0.5;
-        ctx.moveTo(x + side * kx * s + 1.8 * s, y + ky * s);
-        ctx.arc(x + side * kx * s, y + ky * s, 1.8 * s, 0, TAU);
-      }
-    }
-    ctx.fill();
   }
 
   // ── 땅(조명 아래, 인물보다 먼저): 거미줄 판 ──
@@ -2233,17 +2007,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites }) {
         ey = eyeAt.y;
         break;
       }
-      case 'queen': {
-        const v = vis.get(e);
-        if (!v) return;
-        const eyes = nbQueenEyes(deepNow);
-        const w = 30 * v.s;
-        const h = 18 * v.s;
-        ctx.globalAlpha = queenPhase2(e, state) ? 1 : 0.92;
-        ctx.drawImage(eyes, v.cx + r.ox - w / 2, v.cy - 2 * v.s - h / 2, w, h);
-        ctx.globalAlpha = 1;
+      case 'queen':
+        // 배 속 불씨 · 여덟 눈(bossArt의 불빛 겹)
+        drawBossGlow(ctx, 'queenSpider', baPoseFor(e));
         return;
-      }
       default:
         return;
     }

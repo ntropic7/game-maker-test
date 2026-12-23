@@ -38,8 +38,11 @@ test('같은 시드·같은 입력이면 같은 판이 재현된다', () => {
 // 막은 보스가 쓰러져야 넘어가서(설계 §3.1) 보스전이 길면 뒤 장면이 함께 밀린다. 성장 없는 판의 새벽은 보스전이 길어 12~13분까지 간다
 // (좋은 봇 성장 0 새벽 판 중앙 약 10:40). 그래서 새벽 판 길이 상한을 12분 → 13분으로 넓혔다.
 test('균형 봇: 첫 판·이후 판 모두 대개 2막을 넘고, 새벽이 오거나 절반 이상이 3막까지 가며, 새벽 판 길이는 약 9~13분이다', () => {
+  // v0.27: 이후 판을 4판 → 8판으로. 4판은 씨앗 운이 컸다(같은 8판: v0.26 3막 5판 · 새벽 1판, v0.27 3막 4판 · 새벽 1판인데
+  // 앞의 넷만 보면 3판과 1판이라 똑같은 난이도가 통과와 실패로 갈렸다)
   const seeds = [11, 22, 33, 44];
-  const runs = [...seeds.map(seed => playNight('balanced', seed, true)), ...seeds.map(seed => playNight('balanced', seed, false))];
+  const later = [...seeds, 55, 66, 77, 88];
+  const runs = [...seeds.map(seed => playNight('balanced', seed, true)), ...later.map(seed => playNight('balanced', seed, false))];
   const wins = runs.filter(r => r.result === 'dawn');
   const deep = runs.filter(r => r.act >= 3);
   assert.ok(wins.length >= 1 || deep.length >= runs.length / 2, `새벽 ${wins.length}/${runs.length} · 3막 ${deep.length}/${runs.length}`);

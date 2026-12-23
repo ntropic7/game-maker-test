@@ -17,6 +17,7 @@ import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
 import { isWeaponOpen } from './items.js';
 import { forgeStar } from './items.js';
+import { evolutionOf, EVOLUTION_B_BY_WEAPON, formOf, formWaiting, hasEvolved } from './items.js';
 import { newId } from './run.js';
 import { dropChest } from './loot.js';
 import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
@@ -26,6 +27,7 @@ import { shellsInReach, breakShell, noteCaptivesBanked, v22Text, shellKind } fro
 import { startFlare, flareDamageScale, flarePullRadius } from './flare.js';
 import { FLARE } from './config.js';
 import { hpCurveScale } from './enemies.js';
+import { drawEmbers, emberPending, gainPower } from './embers.js';
 
 const caught = [];
 
@@ -45,7 +47,7 @@ export function updateLighthouse(state, dt) {
   // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정).
   const { player } = state;
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
-  const holdNuri = (state.cards.pendingGold > 0 || state.cards.pendingLevels > 0) && state.line.some(villager => villager.named === 'nuri');
+  const holdNuri = windowsPending(state) && state.line.some(villager => villager.named === 'nuri');
   // v0.21 봉인 상자는 주민보다 먼저 맡긴다(등불 상자 창이 열려 시간이 멈추고, 받은 뒤 주민 맡기기가 이어진다)
   if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal)
     && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
@@ -86,12 +88,12 @@ export function updateLighthouse(state, dt) {
   }
   // 메아리 폭발까지 다 터진 뒤에 카드를 연다(카드 뒤 슬로모션에서 터지지 않게). 금빛 창이 먼저다.
   const cards = state.cards;
-  if ((cards.pendingGold > 0 || cards.pendingLevels > 0) && !cards.offer && state.phase === 'playing' && !lighthouse.echoes.length && !lighthouse.pending) {
-    cards.openIn = (cards.openIn ?? (cards.pendingGold > 0 ? 0.6 : 0.45)) - dt;
+  const ember = emberPending(state); // v0.27 불씨 능력 창이 맨 먼저다
+  if (windowsPending(state) && !cards.offer && state.phase === 'playing' && !lighthouse.echoes.length && !lighthouse.pending && !cardsHeld(state)) {
+    cards.openIn = (cards.openIn ?? (cards.formQueue.length ? 0.3 : ember ? (state.step > 1 && !state.embers.offers.length ? EMBER_OPEN_STEP : EMBER_OPEN) : cards.pendingGold > 0 ? 0.6 : 0.45)) - dt;
     if (cards.openIn <= 0) {
       cards.openIn = undefined;
-      if (cards.pendingGold > 0) offerGold(state);
-      else offerCards(state);
+      openNextWindow(state);
     }
   }
 }
@@ -614,12 +616,22 @@ function offerGiftCard(state, gift) {
   return card;
 }
 
-function offerEvolutionCard(evolution) {
+function offerEvolutionCard(evolution, state) {
   const weapon = ITEM_BY_ID[evolution.weapon];
   return offerCardShape({
-    id: evolution.id, cat: 'evolution', name: evolution.name, icon: evolution.icon, kind: 'evolve', isNew: true, line: evolution.line, desc: evolution.desc || null,
+    id: evolution.id, cat: 'evolution', name: evolution.name, icon: evolution.icon, kind: 'evolve', isNew: true, line: evolution.line, desc: evolution.desc || null, ...evoChoiceText(state, evolution.weapon),
     evo: { weapon: evolution.weapon, gear: evolution.gear, item: evolution.weapon }, gold: true, note: `${weapon.name} 진화`,
   });
+}
+
+// v0.27 갈래를 고르는 판에서는 진화 카드 · 상자 보상이 무기 이름과 두 갈래를 보여 준다(무엇이 될지는 바로 뒤 창에서 고른다)
+function evoChoiceText(state, weaponId) {
+  if (!state.cards.forms || !EVOLUTION_B_BY_WEAPON[weaponId]) return {};
+  return {
+    name: `${ITEM_BY_ID[weaponId].name} 진화`,
+    line: `${evolutionOf(weaponId, 'a').name} 또는 ${evolutionOf(weaponId, 'b').name}`,
+    desc: '두 가지 진화 중 하나를 골라요.',
+  };
 }
 
 // 진화가 준비된 순서를 기록하고 사건을 낸다(상자는 먼저 준비된 진화부터, HUD 가방은 금빛 맥박)
@@ -631,7 +643,7 @@ function noteEvoReady(state) {
     at[evolution.weapon] = Object.keys(at).length + 1;
     emit(state, 'evoReady', { id: evolution.weapon, gear: evolution.gear, card: evolution.id, x: state.player.x, y: state.player.y });
     // v0.20 처음 보는 체계 안내(프로필 1회): 진화는 상자나 금빛 귀환에서 받는다
-    showRuleTip(state, 'evoReady', `${evolution.name} 진화 준비 완료! 상자나 금빛 귀환에서 진화해요`, 3, null, 'gold');
+    showRuleTip(state, 'evoReady', `${state.cards.forms ? ITEM_BY_ID[evolution.weapon].name : evolution.name} 진화 준비 완료! 상자나 금빛 귀환에서 진화해요`, 3, null, 'gold');
   }
 }
 
@@ -758,6 +770,86 @@ function offerPlaceCard(offer, card) {
   offer[best] = card;
 }
 
+// ───────── v0.27 불씨 능력 창(embers.js) ─────────
+// 카드 계약은 그대로 쓴다: kind 'ember', cat 'ember', line = 효과, desc = 어떻게 쓰나, from = 그 능력을 준 보스(없으면 null)
+const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
+const EMBER_OPEN_STEP = 2.8; // 2단계부터는 단계 이름과 규칙 한 줄을 먼저 읽고 나서
+function emberCards(state, exclude = null) {
+  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
+}
+function offerEmber(state) {
+  const cards = state.cards;
+  const offer = emberCards(state);
+  if (!offer.length) {
+    // 남은 능력이 없으면 창 없이 넘긴다
+    state.embers.queue.shift();
+    return;
+  }
+  cards.offer = offer;
+  cards.offerGold = false;
+  cards.offerEmber = true;
+  cards.fixedOffer = false;
+  state.embers.offers.push(offer.map(card => card.icon));
+  state.phase = 'cards';
+  state.timeScale = 0.1;
+  emit(state, 'cardsOffered', { cards: offer.map(card => card.id), level: state.level, gold: false, ember: true });
+}
+
+// ───────── v0.27 진화 갈래 창(items.js EVOLUTIONS · EVOLUTIONS_B, 움직임은 evoForms.js) ─────────
+// 진화를 받으면(상자 · 금빛 귀환) 바로 뒤에 여는 창: 같은 무기의 두 진화 가운데 하나를 고른다. 다시 뽑기는 없다.
+function formCard(weaponId, form) {
+  const evolution = evolutionOf(weaponId, form);
+  return offerCardShape({
+    id: `form:${weaponId}:${form}`, cat: 'evolution', kind: 'form', form, name: evolution.name, line: evolution.line, desc: evolution.desc || null, icon: evolution.icon, isNew: true, gold: true,
+    evo: { weapon: weaponId, gear: evolution.gear, item: weaponId }, note: `${ITEM_BY_ID[weaponId].name} 진화`,
+  });
+}
+function offerForm(state) {
+  const cards = state.cards;
+  const { weapon } = cards.formQueue[0];
+  cards.offer = [formCard(weapon, 'a'), formCard(weapon, 'b')];
+  cards.offerGold = false;
+  cards.offerEmber = false;
+  cards.offerForm = weapon;
+  cards.fixedOffer = true;
+  state.phase = 'cards';
+  state.timeScale = 0.1;
+  emit(state, 'cardsOffered', { cards: cards.offer.map(card => card.id), level: state.level, gold: false, form: weapon });
+}
+// 진화를 받았다(금빛 창 · 상자). 갈래를 고르는 판이면 창을 밀어 두고 null, 아니면 옛 규칙대로 첫째 진화가 바로 켜지고 무기 id
+function grantEvolution(state, id, card, via) {
+  const cards = state.cards;
+  if (cards.forms && EVOLUTION_B_BY_WEAPON[id]) {
+    cards.formQueue.push({ weapon: id, via });
+    return null;
+  }
+  cards.evolved[id] = true;
+  logItemEvolution(state, id, card, via);
+  return id;
+}
+function applyForm(state, card) {
+  const cards = state.cards;
+  const id = card.evo.weapon;
+  const from = cards.formQueue.find(item => item.weapon === id);
+  cards.formQueue = cards.formQueue.filter(item => item !== from);
+  if (card.form === 'b') cards.evolvedB[id] = true;
+  else cards.evolved[id] = true;
+  logItemEvolution(state, id, evolutionOf(id, card.form).id, from ? from.via : 'gold', card.form);
+  return id;
+}
+
+function windowsPending(state) {
+  const cards = state.cards;
+  return Boolean(cards.formQueue && cards.formQueue.length) || emberPending(state) || cards.pendingGold > 0 || cards.pendingLevels > 0;
+}
+// 밀린 창 하나: 진화 갈래 → 불씨 → 금빛 → 레벨업
+function openNextWindow(state) {
+  if (state.cards.formQueue && state.cards.formQueue.length) offerForm(state);
+  else if (emberPending(state)) offerEmber(state);
+  else if (state.cards.pendingGold > 0) offerGold(state);
+  else if (state.cards.pendingLevels > 0) offerCards(state);
+}
+
 function offerCards(state) {
   const cards = state.cards;
   let offer;
@@ -789,13 +881,24 @@ function offerCards(state) {
 export function canReroll(state) {
   const cards = state.cards;
   return state.phase === 'cards' && Boolean(cards.offer) && !cards.offerGold && cards.rerolls > 0 && itemsOn(state)
-    && !cards.fixedOffer && !cards.offer.some(card => card.kind === 'xform');
+    && !cards.fixedOffer && !cards.offerForm && !cards.offer.some(card => card.kind === 'xform');
 }
 
 // 다시 뽑기(판마다 2번): 지금 보통 창을 새로 뽑는다. 선물 카드는 그 자리에 그대로 둔다.
 export function rerollCards(state) {
   if (!canReroll(state)) return false;
   const cards = state.cards;
+  if (cards.offerEmber) {
+    const embers = state.embers;
+    const seen = embers.offers.pop() || [];
+    const again = emberCards(state, seen);
+    embers.offers.push([...seen, ...again.map(card => card.icon)]);
+    cards.offer = again;
+    cards.rerolls -= 1;
+    state.stats.rerollsUsed += 1;
+    emit(state, 'rerolled', { left: cards.rerolls, cards: again.map(card => card.id), level: state.level, ember: true });
+    return true;
+  }
   const gift = cards.offer.find(card => card.kind === 'gift') || null;
   const exclude = new Set(cards.offer.filter(card => card.kind === 'card').map(card => card.id));
   const offer = offerItemWindow(state, exclude);
@@ -829,7 +932,7 @@ function offerGold(state) {
   }
   // 무기 진화가 맨 앞(손주 넷이면 잔칫상 자리 하나는 남긴다)
   const feast = context.kidsAll ? ready.find(card => card.gift === 'bread') : null;
-  const evolutions = items ? readyEvolutionsInOrder(state).slice(0, feast ? 2 : 3).map(offerEvolutionCard) : [];
+  const evolutions = items ? readyEvolutionsInOrder(state).slice(0, feast ? 2 : 3).map(evolution => offerEvolutionCard(evolution, state)) : [];
   const offer = [];
   if (feast) offer.push(feast);
   const pick = (pool, limit) => {
@@ -919,8 +1022,8 @@ function shuffle(state, list) {
 
 // ───────── 고른 것 적용 ─────────
 // 진화 기록(결과 화면·QA)
-function logItemEvolution(state, id, card, via) {
-  state.stats.evolutions.push({ id, card, t: Math.round(state.t * 10) / 10, via });
+function logItemEvolution(state, id, card, via, form = 'a') {
+  state.stats.evolutions.push({ id, card, t: Math.round(state.t * 10) / 10, via, ...(form === 'b' ? { form } : {}) });
 }
 
 // 금빛 카드 적용. 금빛 선물은 기본 선물의 효과를 포함한다. 진화(무기 진화 포함)는 evolved[아이템 id] = true.
@@ -930,9 +1033,7 @@ function applyGold(state, card) {
   if (card.kind === 'evolve') {
     const base = card.id.slice(4);
     if (!cards.owned[base]) cards.owned[base] = 1;
-    cards.evolved[base] = true;
-    logItemEvolution(state, base, card.id, 'gold');
-    return base;
+    return grantEvolution(state, base, card.id, 'gold');
   }
   if (card.kind === 'goldGift') {
     const gift = card.id.slice(5);
@@ -1041,8 +1142,14 @@ export function chooseCard(state, id) {
   const card = cards.offer.find(item => item.id === id);
   if (!card) return false;
   const wasGold = cards.offerGold;
+  const wasEmber = Boolean(cards.offerEmber);
+  const wasForm = Boolean(cards.offerForm);
   let shown = null;
-  if (card.kind === 'evolve' || card.kind === 'goldGift' || card.kind === 'wick') {
+  if (card.kind === 'form') {
+    shown = applyForm(state, card);
+  } else if (card.kind === 'ember') {
+    gainPower(state, card.icon);
+  } else if (card.kind === 'evolve' || card.kind === 'goldGift' || card.kind === 'wick') {
     shown = applyGold(state, card);
   } else if (card.kind === 'xform') {
     if (state.experiment === 'thread' || state.experiment === 'weaver') applyThreadXform(state, id);
@@ -1062,18 +1169,20 @@ export function chooseCard(state, id) {
     if (gift && gift.offered >= 2) cards.giftQueue = cards.giftQueue.filter(item => item !== gift);
   }
   state.stats.cards.push({ id, level: state.level, t: Math.round(state.t * 10) / 10 });
-  if (wasGold) cards.pendingGold = Math.max(0, cards.pendingGold - 1);
+  if (wasForm) { /* 고를 차례(formQueue)는 applyForm이 비웠다 */ } else if (wasEmber) state.embers.queue.shift();
+  else if (wasGold) cards.pendingGold = Math.max(0, cards.pendingGold - 1);
   else cards.pendingLevels = Math.max(0, cards.pendingLevels - 1);
   cards.offer = null;
   cards.offerGold = false;
+  cards.offerEmber = false;
+  cards.offerForm = null;
   cards.fixedOffer = false;
   emit(state, 'cardChosen', { id, kind: card.kind, cat: card.cat, level: card.level, from: card.from || null, gold: wasGold });
-  if (shown) emit(state, 'evolved', { id: shown, card: id, x: state.player.x, y: state.player.y });
-  if (cards.pendingGold > 0) {
-    offerGold(state);
-  } else if (cards.pendingLevels > 0) {
-    offerCards(state);
-  } else {
+  if (shown) emit(state, 'evolved', { id: shown, card: card.kind === 'form' ? evolutionOf(shown, card.form).id : id, form: card.form || 'a', x: state.player.x, y: state.player.y });
+  if (windowsPending(state)) {
+    openNextWindow(state);
+  }
+  if (!cards.offer) {
     state.phase = 'playing';
     state.timeScale = 1;
   }
@@ -1105,7 +1214,7 @@ export function chestRewards(state, gold = false) {
   const ready = itemsOn(state) ? readyEvolutionsInOrder(state) : [];
   if (ready.length) {
     const evolution = ready[0];
-    rewards.push({ id: evolution.id, cat: 'evolution', kind: 'evolution', level: 1, max: 1, name: evolution.name, icon: evolution.icon, line: evolution.line, desc: evolution.desc || null, evo: { weapon: evolution.weapon, gear: evolution.gear, item: evolution.weapon } });
+    rewards.push({ id: evolution.id, cat: 'evolution', kind: 'evolution', level: 1, max: 1, name: evolution.name, icon: evolution.icon, line: evolution.line, desc: evolution.desc || null, ...evoChoiceText(state, evolution.weapon), evo: { weapon: evolution.weapon, gear: evolution.gear, item: evolution.weapon } });
     levels -= 1;
   }
   const char = itemChar(state);
@@ -1160,9 +1269,8 @@ export function applyChestRewards(state, rewards) {
   for (const reward of rewards) {
     if (reward.kind === 'evolution') {
       const id = reward.evo?.item || reward.id.slice(4);
-      if (cards.evolved[id]) continue;
-      cards.evolved[id] = true;
-      logItemEvolution(state, id, reward.id, 'chest');
+      if (hasEvolved(state, id) || formWaiting(state, id)) continue;
+      if (!grantEvolution(state, id, reward.id, 'chest')) continue; // v0.27 갈래를 고른 뒤에 진화 사건이 난다
       emit(state, 'evolved', { id, card: reward.id, x: state.player.x, y: state.player.y, via: 'chest' });
     } else if (reward.kind === 'level') {
       applyLevel(state, reward.id);
@@ -1173,17 +1281,21 @@ export function applyChestRewards(state, rewards) {
   noteEvoReady(state);
 }
 
+// v0.27 막 보스를 쓰러뜨린 직후에는 불씨가 날아오는 것을 본 다음 창을 연다(emberState.gainEmber가 정한 시각까지)
+function cardsHeld(state) {
+  return state.t < (state.cards.holdUntil || 0);
+}
+
 // 상자 창을 닫은 뒤: 밀린 카드 창이 있으면 바로 연다(맡기기·메아리가 진행 중이면 updateLighthouse가 늦게 연다).
 export function resumeAfterChest(state) {
   const cards = state.cards;
   const lighthouse = state.lighthouse;
   state.phase = 'playing';
   state.timeScale = 1;
-  if (lighthouse.pending || lighthouse.echoes.length || lighthouse.absorbing.length) return;
-  if (cards.pendingGold > 0 || cards.pendingLevels > 0) {
+  if (lighthouse.pending || lighthouse.echoes.length || lighthouse.absorbing.length || cardsHeld(state)) return;
+  if (windowsPending(state)) {
     cards.openIn = undefined;
-    if (cards.pendingGold > 0) offerGold(state);
-    else offerCards(state);
+    openNextWindow(state);
   }
 }
 
@@ -1197,7 +1309,10 @@ export function itemsHud(state) {
   const ready = new Set(itemsOn(state) ? readyEvolutions(state).map(item => item.weapon) : []);
   const entry = item => {
     const level = owned[item.id] || 0;
-    const evolution = EVOLUTION_BY_WEAPON[item.id] || null;
+    // v0.27 고른 갈래(form 'a' | 'b' | null). 아직 안 고른 무기는 두 갈래를 함께 알려 준다(evoAlt)
+    const form = formOf(state, item.id);
+    const evolution = evolutionOf(item.id, form || 'a');
+    const alt = !form && state.cards.forms ? evolutionOf(item.id, 'b') : null;
     return {
       id: item.id,
       cat: item.cat,
@@ -1212,7 +1327,9 @@ export function itemsHud(state) {
       detail: level > 0 ? itemDetail(item, level, char) : null,
       nextDetail: level < item.max ? itemDetail(item, level + 1, char) : null,
       evoDesc: evolution ? evolution.desc || evolution.line : null,
-      evolved: Boolean(evolved[item.id]),
+      evolved: Boolean(evolved[item.id]) || form !== null,
+      form,
+      evoAlt: alt ? alt.name : null,
       evoReady: ready.has(item.id),
       evoGear: evolution ? evolution.gear : null,
       evoName: evolution ? evolution.name : null,

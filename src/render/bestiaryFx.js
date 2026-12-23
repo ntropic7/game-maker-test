@@ -18,6 +18,7 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec } from './sprites.js';
+import { BA_R, baLeapPose, baPoseFor, baCenter, drawBossBody, drawBossGlow } from './bossArt.js';
 
 const BX_PX = 2; // 굽기 해상도(월드 1단위당 픽셀). 폰(390폭, 배율 2)은 약 1.77이라 조금 넉넉하다.
 const BX_INK = '#140f1f';
@@ -31,7 +32,6 @@ const BX_KING_NOVA = 1.0; // 왕밤송이 가시 고리 예고
 const BX_KING_CHARGE = 1.1; // 왕밤송이 굴러 돌진 예고
 const BX_KING_ROLL = 380 * 0.9; // 굴러 가는 거리(속도 × 시간)
 const BX_ELITE = 1.6; // 우두머리 몸 배율
-const BX_KING_ART = 1.15; // 왕밤송이 그림 배율(판정 반지름 36보다 조금 크게)
 const BX_RING_R = 46; // 등대 불빛 고리 반지름(= 등대 몸 반지름 44 바로 밖, 빛갉이 턱이 닿는 자리)
 const BX_RING_GAP = 0.62; // 등대 몸 뒤로 숨는 고리 위쪽 반각(라디안)
 const BX_PLATE_Y = 72; // 이름판 발밑(등대 발밑 기준 아래로). 불빛 고리(46) 앞이라 등대에 붙은 빛갉이에 가리지 않는다
@@ -239,12 +239,6 @@ const BX_BURR_ORCHARD = {
   gap: '#160a06', fringe: '#efe4c0', nut: ['#d8945a', '#8e4a22', '#4a2410'], teeth: '#f2e6c0', brow: '#2a2810',
   crown: '#f0c04a', crownBall: '#fff0a8', crack: ['rgba(255,96,32,0.7)', '#ffe0a0'], frost: null,
 };
-const BX_BURR_MIST = {
-  spine: '#9ab4bc', spineKing: '#86a2ac', spineCool: '#6e8890', tip: '#effbff', tipHot: '#8ff4ff', tipCool: '#a8c0c8',
-  ball: ['#94aeb6', '#55717c', '#18242a'], ballKing: ['#8aa4ae', '#4a6470', '#16222a'], ballCool: ['#7e98a0', '#45606a', '#16222a'], tick: 'rgba(14,30,40,0.7)',
-  gap: '#0a1418', fringe: '#d8eef4', nut: ['#c8946a', '#7a4a2a', '#3a2414'], teeth: '#e8f4f8', brow: '#16242a',
-  crown: '#cfe6ee', crownBall: '#ffffff', crack: ['rgba(80,220,235,0.7)', '#e8ffff'], frost: '#e8f8ff',
-};
 function bxDrawBurrBody(g, cy, s, pose, king, P = BX_BURR_ORCHARD) {
   const N = king ? 44 : 28;
   const r0 = (king ? 25 : 9) * s;
@@ -384,42 +378,6 @@ function bxDrawBurr(g, pose, f) {
   const s = pose === 1 ? 1.12 : pose === 2 ? 0.95 : 1;
   bxDrawBurrBody(g, cy, s, pose, false);
   bxDrawBurrFace(g, cy, s, pose, false);
-}
-
-// ── 왕밤송이(kingBurr): 큰 밤송이 + 금빛 가시 왕관, 이빨 난 틈. 굴러 갈 때 통째로 돈다(가운데가 원점). pose 0 보통, 1 2단계(금 간 껍질) ──
-function bxDrawKingBurr(g, pose, P = BX_BURR_ORCHARD) {
-  const phase2 = pose === 1;
-  // 왕관 가시(위쪽 다섯 개): 몸 가시보다 길고 굵은 금빛
-  const crown = [-0.52, -0.26, 0, 0.26, 0.52];
-  for (const da of crown) {
-    const a = -Math.PI / 2 + da;
-    const r1 = da === 0 ? 52 : Math.abs(da) < 0.3 ? 48 : 44;
-    bxInk(g, P.crown, () => {
-      g.moveTo(Math.cos(a - 0.11) * 24, Math.sin(a - 0.11) * 24);
-      g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      g.lineTo(Math.cos(a + 0.11) * 24, Math.sin(a + 0.11) * 24);
-      g.closePath();
-    }, 1.8);
-    bxInk(g, P.crownBall, () => g.arc(Math.cos(a) * r1, Math.sin(a) * r1, 2.2, 0, TAU), 1);
-  }
-  bxDrawBurrBody(g, 0, 1, phase2 ? 1 : 0, true, P);
-  if (phase2) {
-    // 2단계: 껍질이 갈라져 안쪽 불씨가 보인다
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    const cracks = [[[-22, -12], [-15, -8], [-17, 0], [-10, 5]], [[19, -14], [13, -9], [16, -2]], [[-4, -25], [-1, -18], [5, -20], [8, -14]], [[-18, 14], [-10, 17], [-6, 23]], [[20, 10], [13, 16]]];
-    for (const [w, color] of [[3.4, P.crack[0]], [1.3, P.crack[1]]]) {
-      g.strokeStyle = color;
-      g.lineWidth = w;
-      g.beginPath();
-      for (const c of cracks) {
-        g.moveTo(c[0][0], c[0][1]);
-        for (let i = 1; i < c.length; i++) g.lineTo(c[i][0], c[i][1]);
-      }
-      g.stroke();
-    }
-  }
-  bxDrawBurrFace(g, 0, 1, 0, true, P);
 }
 
 // ── 나루 밤송이 = 마름 열매(caltrop): 둥근 밤송이 대신 젖은 흑갈색 열매에 굽은 뿔 넷(위 둘은 소뿔처럼 크게, 아래 둘은 작게),
@@ -1286,7 +1244,7 @@ const BX_KINDS = { gnawer: true, burr: true, apple: true, worm: true, owl: true,
 const BX_HEAD = { moth: 33, biter: 22, lump: 43, gnawer: 24, burr: 33, apple: 31, worm: 12, owl: 20, kingBurr: 92 };
 
 // carried(v, x, y, swing, clock): v0.21 부엉이가 나르는 것이 봉인 상자면 그 그림을 대신 그리고 true(sealFx). 없으면 주민 그림.
-export function createBestiaryFx({ ctx, camera, particles, sprites, carried = null }) {
+export function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, stage = null }) {
   const killCauses = new Set();
   let clock = 0;
   let busy = 0;
@@ -1356,8 +1314,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       }
     }
     sprites.prewarm(() => {
-      bxFrame(L.king, 0, 0, false);
-      bxFrame(L.king, 1, 0, false);
       bxSpineSprite();
       bxCrownSprite();
       for (const key in L.eye) bxEyeSprite(L.eye[key], false, deep);
@@ -1556,20 +1512,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x, y, size: 30, endSize: 200, life: 0.7, color: '#ff5a2a', width: 6, delay: i * 0.12 });
         return true;
       }
-      case 'midbossKilled': {
-        const x = event.x;
-        const y = event.y - 36;
-        addTrauma(camera, 0.9);
-        addFlash(camera, 0.6, '#fff0c0');
-        p.burst(x, y, n(70), { kind: 'spark', color: '#ffd27a', speed: 520, life: 0.9, size: 3.2 });
-        p.burst(x, y, n(34), { kind: 'shard', color: look.puff.kingHusk, speed: 380, life: 1.4, size: 3.8, gravity: 300, spin: 9, drag: 1.2, additive: false });
-        p.burst(x, y, n(12), { kind: 'shard', color: '#8e4a22', speed: 300, life: 1.2, size: 4, gravity: 360, spin: 8, additive: false });
-        p.burst(x, y, n(10), { kind: 'smoke', color: 'rgba(70,60,50,0.5)', speed: 160, life: 1.2, size: 16, endSize: 34, additive: false, gravity: -20 });
-        p.burst(x, y - 20, n(20), { kind: 'glow', color: '#ffe08a', speed: 260, life: 1.6, size: 5, drag: 2.2, gravity: 20 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 30, endSize: 300, life: 0.8, color: '#ffd23f', width: 8 });
-        flash(x, y, 320, 0.7, '#fff0c0');
+      case 'midbossKilled': // v0.27 처치 연출은 bossStage(renderer가 먼저 부른다)
         return true;
-      }
       case 'waveWarning':
         if (event.kind === 'ring') {
           ringWarnUntil = clock + 5.2;
@@ -1799,7 +1743,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         const dy = e.y - v.ly;
         v.lx = e.x;
         v.ly = e.y;
-        if (v.prev === 'enter' && e.state !== 'enter') {
+        if (v.prev === 'enter' && e.state !== 'enter' && !(stage && stage.hasLanded(e))) {
           // 내려앉기 끝: 쿵(먼지·껍질 부스러기·금빛 충격 고리)
           addTrauma(camera, 0.7);
           particles.burst(e.x, e.y - 6, 22, { kind: 'smoke', color: 'rgba(70,60,40,0.5)', speed: 220, life: 0.9, size: 12, endSize: 26, additive: false });
@@ -1811,7 +1755,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         if (e.state === 'roll') {
           const step = Math.hypot(dx, dy);
           const sign = Math.abs(e.dirX || 0) > 0.2 ? Math.sign(e.dirX) : (e.dirY || 1) >= 0 ? 1 : -1;
-          v.ang += sign * step / Math.max(20, (e.radius || 36) * 0.95);
+          v.ang += sign * step / Math.max(20, (e.radius || 54) * 1.1);
           if (Math.random() < dt * 30 * rate) particles.spawn({ kind: 'smoke', x: e.x - (e.dirX || 0) * 30 + (Math.random() - 0.5) * 30, y: e.y + 2 - (e.dirY || 0) * 20, vx: -(e.dirX || 0) * 50, vy: -20 - (e.dirY || 0) * 30, size: 8, endSize: 20, life: 0.6, color: 'rgba(70,60,40,0.45)', additive: false });
         } else if (e.state === 'spiral' || e.state === 'spiralCharge') {
           // 소용돌이: 쏘는 방향으로 몸이 돈다(예고 중에는 천천히 감는다)
@@ -1891,7 +1835,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
           if (e.carrying) lighting.add(e.x, e.y - r.alt + 30, 56, 0.8);
           break;
         case 'king':
-          lighting.add(e.x, e.y - 36, 120, 0.7, e.phase2 ? look.kingLight[1] : look.kingLight[0], 0.22);
+          if (!(stage && stage.cue(e))) lighting.add(e.x, e.y - 60, 190, 0.78, e.phase2 ? look.kingLight[1] : look.kingLight[0], 0.12);
           break;
         default:
           break;
@@ -2098,72 +2042,85 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     note(e, 'old', pose, f, dir, scale, scale, ox, 0, 0, 0);
   }
 
-  // 왕밤송이: 그림자 → 몸(굴림 각만큼 회전) → 흰빛. 예고·눈은 조명 위에서.
-  // 자세: enter 하늘에서 내려앉기, novaCharge 부풂·떨림, rollAim 웅크림·떨림, roll 구르기(회전), spiralCharge·spiral 감기(회전),
-  //   recover 숨 고르기(살짝 처짐), 기절(stun)이면 떨린다.
+  // 왕밤송이(v0.27 새 그림 bossArt.js): 그림자 → 몸(굴림 각만큼 회전) → 흰빛. 불씨·눈·예고는 조명 위에서.
+  // 자세: enter 하늘에서 내려앉기(등장 연출을 봤으면 이미 땅), novaCharge 부풂·입 벌림, rollAim 웅크림·떨림, roll 구르기(회전),
+  //   spiralCharge·spiral 감기(회전), recover 숨 고르기(살짝 처짐), 기절(stun)이면 떨린다.
   function paintKing(e, t) {
     const st = e.state;
-    const scale = ((e.radius || 36) / 36) * BX_KING_ART;
+    const s = (e.radius || BA_R.kingBurr) / BA_R.kingBurr;
     let v = vis.get(e);
     if (!v) { v = bxVis(); v.lx = e.x; v.ly = e.y; v.prev = st; vis.set(e, v); }
+    const cue = stage ? stage.cue(e) : null;
     const frozen = e.frozenUntil > t;
-    let sx = scale;
-    let sy = scale;
+    const p = baPoseFor(e);
+    let sx = 1;
+    let sy = 1;
     let ox = 0;
-    let alt = 0;
-    if (st === 'enter') {
+    let open = 0;
+    p.alt = 0;
+    p.eyes = 1;
+    p.heat = 0.85 + 0.15 * Math.sin(clock * 5 + e.id);
+    p.y = e.y;
+    if (cue) {
+      sx = cue.sx;
+      sy = cue.sy;
+      open = cue.open;
+      p.alt = cue.alt;
+      p.eyes = cue.eyes;
+      p.heat = cue.heat;
+    } else if (st === 'enter') {
       const k = clamp((e.timer || 0) / (e.timerMax || 1.2), 0, 1);
-      alt = 300 * k * k;
+      if (!(stage && stage.hasLanded(e))) p.alt = 420 * k * k;
     } else if (st === 'novaCharge' || st === 'nova') {
       const k = tele(e, BX_KING_NOVA);
-      sx *= 1 + 0.12 * k;
-      sy *= 1 + 0.12 * k;
-      ox = Math.sin(clock * 50) * 1.6 * k;
+      sx = sy = 1 + 0.13 * k;
+      ox = Math.sin(clock * 50) * 2.2 * k;
+      open = 1;
+      p.heat = 1 + 0.6 * k;
     } else if (st === 'rollAim' || st === 'charge') {
       const k = tele(e, BX_KING_CHARGE);
-      sx *= 1 + 0.1 * k;
-      sy *= 1 - 0.14 * k;
-      ox = Math.sin(clock * 70) * 2.4 * k;
+      sx = 1 + 0.1 * k;
+      sy = 1 - 0.14 * k;
+      ox = Math.sin(clock * 70) * 3.2 * k;
     } else if (st === 'recover') {
-      sx *= 1.04;
-      sy *= 0.95;
-    } else if (st !== 'roll' && st !== 'spiral') {
+      sx = 1.04;
+      sy = 0.95;
+    } else if (st === 'spiral' || st === 'spiralCharge') {
+      open = 1;
+      p.heat = 1.4;
+    } else if (st !== 'roll') {
       const breathe = Math.sin(clock * 3 + e.id) * 0.025;
-      sx *= 1 + breathe;
-      sy *= 1 - breathe;
+      sx = 1 + breathe;
+      sy = 1 - breathe;
+      // 걸을 때 쿵쿵 뒤뚱거린다
+      p.y = e.y - Math.abs(Math.sin(clock * 4.4)) * 5 * s;
     }
-    if ((e.stun > 0 || e.stunned) && !frozen) ox += Math.sin(clock * 60) * 2;
+    if ((e.stun > 0 || e.stunned) && !frozen) ox += Math.sin(clock * 60) * 2.6;
+    // v0.27 내려찍기: 자세를 통째로 넘겨받는다
+    if (!cue && baLeapPose(e, p, t)) {
+      p.y = e.y;
+      sx = p.sx;
+      sy = p.sy;
+      open = p.open;
+    }
     const hk = hitSquash(e);
-    sx *= 1 + hk * 0.06;
-    sy *= 1 - hk * 0.05;
-    const cx = e.x + ox;
-    const cy = e.y - 40 * sy - alt;
-    // 그림자: 내려앉는 동안은 작고 옅게 시작해 커진다
-    const sh = alt > 0 ? clamp(1 - alt / 340, 0.35, 1) : 1;
-    ctx.fillStyle = 'rgba(3,6,12,0.45)';
-    ctx.globalAlpha = sh;
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y, 34 * scale * sh, 10 * scale * sh, 0, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    const pose = e.phase2 ? 1 : 0;
-    const body = bxFrame(look.king, pose, 0, false);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(v.ang);
-    ctx.scale(sx, sy);
-    ctx.drawImage(body, -56, -56, 112, 112);
-    if (e.flash > 0) {
-      ctx.globalAlpha = Math.min(0.85, e.flash * 8);
-      ctx.drawImage(bxFrame(look.king, pose, 0, true), -56, -56, 112, 112);
-      ctx.globalAlpha = 1;
-    }
-    ctx.restore();
-    v.cx = cx;
-    v.cy = cy;
-    v.sx = sx;
-    v.sy = sy;
+    p.x = e.x + ox;
+    p.s = s;
+    p.time = clock;
+    p.phase2 = Boolean(e.phase2);
+    p.open = open;
+    p.roll = v.ang;
+    p.sx = sx * (1 + hk * 0.04);
+    p.sy = sy * (1 - hk * 0.035);
+    p.white = e.flash > 0 ? Math.min(0.14, e.flash * 1.6) : 0; // v0.27 늘 맞는 큰 몸이라 흰 번쩍임은 옅게(색이 바래지 않게)
+    drawBossBody(ctx, 'kingBurr', p);
+    baCenter('kingBurr', p, bodyAt);
+    v.cx = bodyAt.x;
+    v.cy = bodyAt.y;
+    v.sx = s * p.sx;
+    v.sy = s * p.sy;
   }
+  const bodyAt = { x: 0, y: 0 };
 
   function drawEnemyOver(enemy, t) {}
 
@@ -2208,7 +2165,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         if (!v) continue;
         const nova = e.state === 'novaCharge' || e.state === 'nova' ? tele(e, BX_KING_NOVA) : e.state === 'spiral' ? 0.5 : e.state === 'spiralCharge' ? tele(e, 0.6) : 0;
         if (nova > 0 || e.phase2) {
-          const size = (50 + 20 * nova) * BX_KING_ART;
+          const size = (84 + 34 * nova) * v.sx;
           ctx.globalAlpha = 0.18 + 0.4 * nova + (e.phase2 ? 0.12 : 0);
           ctx.drawImage(glowSprite(nova > 0 ? '#ff7a3a' : look.kingGlow), v.cx - size, v.cy - size, size * 2, size * 2);
         }
@@ -2477,13 +2434,13 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   function drawKingTele(e, blinkOn) {
     const v = vis.get(e);
     if (!v) return;
-    const scale = (e.radius || 36) / 36;
+    const scale = (e.radius || BA_R.kingBurr) / BA_R.kingBurr;
     const st = e.state;
     const final = (e.timer || 0) < BX_TELE_FLASH;
     const white = final && blinkOn;
     if (st === 'novaCharge' || st === 'nova') {
       const k = tele(e, BX_KING_NOVA);
-      const r0 = 46 * scale * BX_KING_ART;
+      const r0 = 84 * scale;
       const r1 = r0 + 30 + 80 * k;
       const base = e.aim ?? e.fireAngle;
       if (base !== undefined) {
@@ -2527,8 +2484,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         dy = e.aimY - e.y;
       }
       const d = Math.hypot(dx, dy) || 1;
-      const length = (e.rollLength ?? BX_KING_ROLL) + (e.radius || 36);
-      const half = e.radius || 36; // 구르는 몸이 쓸고 가는 폭
+      const length = (e.rollLength ?? BX_KING_ROLL) + (e.radius || BA_R.kingBurr);
+      const half = e.radius || BA_R.kingBurr; // 구르는 몸이 쓸고 가는 폭
       ctx.save();
       ctx.translate(e.x, e.y - 14);
       ctx.rotate(Math.atan2(dy / d, dx / d));
@@ -2555,7 +2512,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const k = tele(e, 0.6);
       const arms = e.spiralArms || 2;
       const base = e.spiralAngle || 0;
-      const r0 = 46 * scale * BX_KING_ART;
+      const r0 = 84 * scale;
       const r1 = r0 + 40 + 90 * k;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -2614,25 +2571,10 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         ex = 0;
         ey = -6.3;
         break;
-      case 'king': {
-        const v = vis.get(e);
-        if (!v) return;
-        spec = look.eye.kingBurr;
-        const c = Math.cos(v.ang);
-        const sn = Math.sin(v.ang);
-        const lx = 0;
-        const ly = -1 * v.sy;
-        const eye = bxEyeSprite(spec, e.sleep > 0, deepNow);
-        const wx = v.cx + lx * c - ly * sn;
-        const wy = v.cy + lx * sn + ly * c;
-        const ks = v.sx;
-        ctx.save();
-        ctx.translate(wx, wy);
-        ctx.rotate(v.ang);
-        ctx.drawImage(eye.canvas, (-eye.w * ks) / 2, (-eye.h * ks) / 2, eye.w * ks, eye.h * ks);
-        ctx.restore();
+      case 'king':
+        // 삼킨 불씨 · 눈(bossArt의 불빛 겹)
+        drawBossGlow(ctx, 'kingBurr', baPoseFor(e));
         return;
-      }
       case 'old': {
         // 우두머리 나방·꼬리물이·재덩이: renderer와 같은 눈 자리 × 1.6
         const list = OLD_EYES[e.kind];
@@ -2959,7 +2901,6 @@ const BX_SHEETS = {
   worm: bxSheet(26, 18, 13, 1, bxDrawWorm),
   owl: bxSheet(66, 50, 25, 1, bxDrawOwl),
 };
-const BX_KING = bxSheet(112, 112, 56, 2, (g, pose) => bxDrawKingBurr(g, pose), true);
 // 나루(2탄) 생김새: 이끼 빛갉이, 마름 열매(밤송이 자리), 불은 자두, 물빛 애벌레, 해오라기(부엉이 자리), 물안개 왕밤송이
 const BX_SHEETS_FERRY = {
   gnawer: bxSheet(58, 48, 38, 2, (g, pose, f) => bxDrawGnawer(g, pose, f, BX_GNAW_MOSS)),
@@ -2968,16 +2909,15 @@ const BX_SHEETS_FERRY = {
   worm: bxSheet(26, 18, 13, 1, (g, pose, f) => bxDrawWorm(g, pose, f, BX_WORM_MIST)),
   owl: bxSheet(66, 50, 25, 1, bxDrawNightHeron),
 };
-const BX_KING_FERRY = bxSheet(112, 112, 56, 2, (g, pose) => bxDrawKingBurr(g, pose, BX_BURR_MIST), true);
 // 밤별 생김새 묶음: 그림·눈·옛 적 피부(renderer NIGHT_SKINS와 같은 값)·처치 조각 색·왕밤송이 빛·도둑 배지 아이콘. big = 우두머리 큰 그림 캐시
 const BX_NIGHT_LOOK = {
   orchard: {
-    sheets: BX_SHEETS, king: BX_KING, eye: BX_EYE, oldSkin: null, big: {}, owlIcon: 'owl',
+    sheets: BX_SHEETS, eye: BX_EYE, oldSkin: null, big: {}, owlIcon: 'owl',
     kingGlow: '#ff5a3a', kingSpark: '#ff8a3a', kingLight: ['#ffb04a', '#ff5a2a'],
     puff: { gnawer: '#2c3a5e', husk: '#a89e48', nut: '#8e4a22', fruit: '#8a2232', juice: '#d8ff8a', worm: '#f4c0b8', wormSpark: '#ff9ac0', feather: '#8a8ea8', featherLight: '#e2d6bc', owlSpark: '#ffc23a', kingHusk: '#a89e48', kingHuskDark: '#6c6830' },
   },
   ferry: {
-    sheets: BX_SHEETS_FERRY, king: BX_KING_FERRY, eye: BX_EYE_FERRY, oldSkin: { moth: 'mist', biter: 'reed', lump: 'mud' }, big: {}, owlIcon: 'heron',
+    sheets: BX_SHEETS_FERRY, eye: BX_EYE_FERRY, oldSkin: { moth: 'mist', biter: 'reed', lump: 'mud' }, big: {}, owlIcon: 'heron',
     kingGlow: '#7fe3e0', kingSpark: '#9ff0ff', kingLight: ['#9fe8ff', '#7fe3e0'],
     puff: { gnawer: '#43644a', husk: '#3a342e', nut: '#e4d8bc', fruit: '#5a6496', juice: '#bfe6f4', worm: '#bcd0da', wormSpark: '#9fe8ff', feather: '#7a8494', featherLight: '#f4f8fa', owlSpark: '#ff7a5a', kingHusk: '#86a2ac', kingHuskDark: '#45606a' },
   },

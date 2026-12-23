@@ -165,7 +165,7 @@ export const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 1700, speed: 60, radius: 36 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
+  kingBurr: { hp: 1700, speed: 60, radius: 54 }, // v0.27 몸집 36 → 54(오너 테스트 #7 웅장함). // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -182,7 +182,7 @@ export const ENEMIES = Object.freeze({
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
   boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
-  queenSpider: { hp: 6200, speed: 54, radius: 40 }, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
+  queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
 export const ENEMY_CAP = 200;
@@ -207,6 +207,49 @@ export const ELITE = Object.freeze({
 // ② 굴러 돌진(chargeEvery초마다 chargeTelegraph초 예고선 → chargeSpeed로 chargeTime초, 닿으면 하트 1) ③ 체력 phase2At 아래 가시 소용돌이
 // (spiralEvery초마다 spiralTelegraph초 예고 뒤 spiralTime초 동안 spiralGap초에 spiralArms갈래, 한 번에 spiralTurn 라디안씩 돈다). 살아 있는 동안 나방 생성 ×mothScale.
 // 밀림(넉백·소용돌이)은 받지 않고, 기절·얼음은 stunCap초까지만 걸리며 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다.
+// v0.27 보스 내려찍기(bossLeap.js): 막 보스 셋이 체력 절반 아래에서 쓴다. 자리가 굳은 뒤 drop초(예고 0.9초 규칙 이상) 안에 원 밖으로 나가면 된다
+// (피오 속도 185: 원 가운데에서 0.65초면 벗어난다)
+export const LEAP = Object.freeze({
+  first: 2.5, // 2단계에 들어가고 이만큼 뒤 첫 내려찍기
+  every: 11,
+  range: 460, // 피오가 이 안에 있을 때만
+  crouch: 0.5,
+  air: 1.15, // 뛰어오름 + 그림자가 따라오는 시간
+  rise: 0.35, // 그중 떠오르는 시간(이때는 자리가 그대로)
+  track: 330, // 그림자가 따라오는 빠르기
+  drop: 1.0, // 자리가 굳은 뒤 떨어지기까지(빨간 원)
+  r: 112,
+  recover: 1.0,
+});
+
+// v0.27 불씨 능력 수치(목록 · 글은 embers.js, 매 틱은 emberRun.js, 배율은 emberMult.js).
+// hit = 지금 나오는 나방 체력의 몇 배를 깎나(적이 단단해지는 만큼 저절로 따라간다). 보스에게는 hit × bossShare × 최대 체력.
+export const EMBER_POWERS = Object.freeze({
+  bossShare: 0.0032,
+  gearPow: 0.5, // 공격력 배율(장비 · 훈련)이 능력 피해에 얼마나 얹히나(제곱 지수)
+  trail: Object.freeze({ gap: 24, r: 27, life: 2.6, cap: 90, tick: 0.35, hit: 0.6 }),
+  crowd: Object.freeze({ per: 0.03, max: 0.6 }),
+  solo: Object.freeze({ damage: 1.4, speed: 1.15 }),
+  chain: Object.freeze({ chance: 0.18, r: 66, hit: 1.3, delay: 0.11, cap: 24 }),
+  posts: Object.freeze({ litScale: 2, every: 0.9, range: 310, speed: 360, r: 50, hit: 1.7, rise: 40 }),
+  walker: Object.freeze({ base: 5, per: 0.6, max: 13, every: 0.7, r: 138, hit: 1.5 }),
+  popup: Object.freeze({ count: 8, perAct: 2, r: 80, hit: 2.6, first: 0.34, gap: 0.07, halfW: 210, halfH: 360 }),
+  friend: Object.freeze({ chance: 0.14, max: 8, orbit: 58, wait: 1.1, range: 270, speed: 440, r: 52, hit: 1.9 }),
+  glass: Object.freeze({ hearts: 3, damage: 1.6 }),
+  greed: Object.freeze({ light: 1.6, enemies: 1.25 }),
+  stand: Object.freeze({ after: 0.45, from: 46, grow: 46, max: 172, fade: 260, tick: 0.4, hit: 0.62 }),
+  quick: Object.freeze({ recharge: 0.5 }),
+  spikes: Object.freeze({ every: 6, count: 14, hurtCount: 24, speed: 430, life: 0.8, r: 9, hit: 1.5, pierce: 3 }),
+  roller: Object.freeze({ r: 26, speed: 330, halfW: 185, halfH: 290, hit: 2.1, again: 0.45, knock: 26 }),
+  webs: Object.freeze({ gap: 58, r: 46, life: 6.5, cap: 26, slow: 0.5, hurt: 1.3 }),
+  brood: Object.freeze({ count: 3, range: 200, leap: 0.24, rest: 0.55, r: 30, hit: 1.7, follow: 7 }),
+});
+
+// v0.27 막 보스 체력이 녹지 않게(damage.js soakBoss): 1초에 최대 체력의 perSec까지는 그대로 깎이고 넘는 몫은 over배만 깎인다.
+// burst초어치까지는 한꺼번에 들어간다(크게 한 방 넣는 재미는 그대로). 등대 폭발 · 기절한 장수풍뎅이는 세지 않는다.
+// 오너 테스트 #7: 끝까지 키운 판에서 왕거미가 9초 만에 쓰러져 싸움이라 할 것이 없었다
+export const BOSS_SOAK = Object.freeze({ perSec: 0.05, burst: 3, over: 0.2 });
+
 export const MIDBOSS = Object.freeze({
   name: '왕밤송이',
   enterTime: 1.2,
@@ -506,14 +549,18 @@ export const BOSS = Object.freeze({
   arenaRadius: 320,
   lanternDistance: 210,
   lanternHits: 2,
-  radius: 46,
+  radius: 66, // v0.27 46 → 66(오너 테스트 #7 웅장함)
+  stoneRadius: 46, // 돌등에 부딪히는 몸 반지름(몸집이 커져도 기절 횟수는 그대로)
+  keep: 104, // 걷다가 피오와 이만큼 떨어지면 멈춘다(몸이 피오를 덮지 않게)
+  enterTime: 1.2, // 등장 걸음(초). v0.27 3.2 → 1.2: 보여 주는 일은 등장 연출(render/bossStage.js)이 맡는다
+  enterWalk: 192, // 그동안 걸어 나오는 거리
   speed: 46,
   chargeInterval: 6,
   chargeTelegraph: 1.2,
   chargeTelegraphPhase2: 1.0,
   chargeTelegraphQuick: 0.9, // 2연속 돌진의 두 번째도 0.9초 이상 예고한다
   chargeSpeed: 520,
-  chargeWidth: 70,
+  chargeWidth: 130, // v0.27 70 → 130: 예고 띠 폭이 부딪히는 몸(반지름 66)과 같아야 공정하다
   chargeMaxTime: 1.4,
   stunTime: 3,
   ashInterval: 9,
@@ -754,6 +801,24 @@ export const DIFFICULTY = Object.freeze({
     byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 2.2, mothHp: 2.2 }) }),
   }),
 });
+
+// ── v0.27 스테이지 단계(설계 docs/design/afterlight-v027-embers.md §5) ── 판 옵션 step 1~5(createRun → state.step). 한 단계를 깨면 다음이 열린다.
+// 단계마다 규칙이 하나씩 다르다(움직임은 stepRules.js). scale = 보통 밤에 곱하는 값(읽기는 difficulty.deepScale), 5단계는 옛 깊은 밤(DIFFICULTY.deep) 그대로.
+// 글: name · rule(한 줄). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
+export const STAGE_STEPS = Object.freeze([
+  Object.freeze({ n: 1, id: 'calm', name: '고요한 밤', rule: '', shards: 1, scale: null, goalAdd: 0 }),
+  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '돌풍이 불면 나도 적도 함께 밀려요', shards: 1.15, goalAdd: 5,
+    scale: Object.freeze({ enemyHp: 1.2, mothHp: 1.2, enemySpeed: 1.02, mothRate: 1.08, bossHp: 1.2 }) }),
+  Object.freeze({ n: 3, id: 'star', name: '별똥별 밤', rule: '별똥별이 떨어져요. 적도 맞으면 다쳐요', shards: 1.25, goalAdd: 10,
+    scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.05, mothRate: 1.18, bossHp: 1.4 }) }),
+  Object.freeze({ n: 4, id: 'dim', name: '꺼져 가는 밤', rule: '등대 불빛이 저절로 줄어요', shards: 1.35, goalAdd: 10,
+    scale: Object.freeze({ enemyHp: 1.65, mothHp: 1.65, enemySpeed: 1.08, mothRate: 1.25, bossHp: 1.65 }) }),
+  Object.freeze({ n: 5, id: 'moon', name: '붉은 달 밤', rule: '보스가 처음부터 분노해 있어요', shards: 1.5, goalAdd: 15, scale: null }),
+]);
+export const STEP_MAX = STAGE_STEPS.length;
+export const STEP_WIND = Object.freeze({ first: 26, gap: Object.freeze([15, 22]), warn: 1.6, dur: 5.5, player: 40, moth: 86, heavy: 30 });
+export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([6.5, 9.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2 });
+export const STEP_DIM = Object.freeze({ drain: 0.15, floor: 0.12, warnAt: 0.4, crowd: 0.4 });
 
 // ── 핵심 재미 실험: A 빛실 올가미(thread) · B 불씨 심지(graze). docs/design/afterlight-v015-verb-first.md ──
 // 같은 과수원·같은 적에서 엄지 동작만 다르게 해 오너가 비교한다. 수치는 모두 가정치다.
@@ -1065,21 +1130,39 @@ export const WEAPON_EVOLVE = Object.freeze({
   scarecrow: Object.freeze({ taunt: 260, secondDelay: 0.6, ringTime: 3, ringDps: 20 }), // 도깨비 허수아비: 두 번 터지고 불 고리
 });
 
+// v0.27 진화 갈래(설계 docs/design/afterlight-v027-embers.md §6): 무기마다 진화가 둘이고, 진화하는 순간 하나를 고른다.
+// 첫째(A)는 위 WEAPON_EVOLVE 그대로, 둘째(B)는 여기. 둘째는 5단계 무기 위에 얹혀 움직이는 법이 달라진다(evoForms.js).
+// 셈 기준: 5단계 무기의 1.7~2.2배 처치량(첫째와 같은 자리). 보스 한 마리에게 약한 것은 bossScale로 메운다
+export const WEAPON_FORMS = Object.freeze({
+  split: Object.freeze({ every: 0.5, length: 430, width: 34, damage: 40, bossScale: 2, tries: 10 }), // 빛기둥: 부채 대신 every초마다 굵은 한 줄기
+  firefly: Object.freeze({ hops: 7, hop: 190, speed: 340, damageScale: 1.15, bossScale: 2.5, life: 0.9 }), // 튀는 반딧불: 맞힐 때마다 hop 안 다음 적으로 튄다
+  orbit: Object.freeze({ every: 2.3, dur: 1.15, far: 250, damageScale: 1.7, hitR: 24, gap: 0.24 }), // 던지는 등불: every초마다 far까지 갔다 돌아온다
+  meteor: Object.freeze({ every: 2.8, warn: 0.85, range: 300, radius: 118, damage: 130, bossScale: 1.4, burn: 3, dps: 26, tries: 14 }), // 큰 별: 가장 몰린 곳에 하나, 불구덩이 burn초
+  silk: Object.freeze({ lifeMult: 1.7, capMult: 1.6, burnScale: 1.35, hold: 0.8, gap: 2.2 }), // 질긴 빛실: 오래 남고, 걸린 적은 hold초 묶인다(한 적은 gap초에 한 번)
+  blaze: Object.freeze({ every: 1.1, retry: 0.3, radius: 52, damage: 70, bossScale: 1.4, stun: 0.35 }), // 불기둥: 장판마다 every초에 하나 솟는다
+  iceField: Object.freeze({ radius: 84, delay: 0.24, gens: 3, gap: 3, damage: 24, seeds: 18, time: 1.6 }), // 번지는 얼음: 언 적 둘레가 delay초 뒤 차례로 언다(gens번)
+  zapField: Object.freeze({ every: 0.4, half: 26, damage: 26, bossScale: 1.2, reach: 640, hero: 460 }), // 번개 그물: 장판 가운데끼리(가까우면 다올까지) 잇는다
+  turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 66, bossScale: 1.6, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
+  mine: Object.freeze({ pieces: 4, reach: 92, delay: 0.42, radiusScale: 0.62, damageScale: 0.8 }), // 튀는 지뢰: 작은 지뢰 넷이 튀어 나가 한 번 더
+  totem: Object.freeze({ pull: 175, speed: 64, swirl: 46, heavy: 0.4, lifeMult: 2, damageScale: 1.15 }), // 회오리 토템: 끌어당기며 돌린다
+  scarecrow: Object.freeze({ speed: 60, look: 400, near: 118, stomp: 0.8, stompR: 60, stompDamage: 34, hpMult: 1.6, lifeAdd: 6, burstScale: 1.3, retarget: 0.6 }), // 걷는 허수아비
+});
+
 // v0.19 무기별 처치 원인(state.stats.byCause 키). 가방 화면 "무기별 몫"과 QA 처치 몫이 같은 표를 쓴다.
 // 얼음 장판은 진화 전에는 직접 처치가 없다(얼리기만 한다). 줄 주민 탄은 'villager', 망치는 'hammer', 등대는 'burst'·'cannon'.
 export const WEAPON_KILL_CAUSES = Object.freeze({
-  split: Object.freeze(['shot', 'star']),
+  split: Object.freeze(['shot', 'star', 'pillar']), // pillar부터 iceSpread·net·shell·stomp까지는 v0.27 둘째 진화(evoForms.js)
   firefly: Object.freeze(['firefly', 'fireflyBurst']),
   orbit: Object.freeze(['orbit', 'halo']),
-  meteor: Object.freeze(['meteor']),
+  meteor: Object.freeze(['meteor', 'crater']),
   silk: Object.freeze(['burn', 'starWrap']),
-  blaze: Object.freeze(['loop', 'ember', 'emberPool']),
-  iceField: Object.freeze(['iceShard']),
-  zapField: Object.freeze(['zap', 'thunder']),
-  turret: Object.freeze(['turret', 'phoenix']),
-  mine: Object.freeze(['mine', 'fire']),
+  blaze: Object.freeze(['loop', 'ember', 'emberPool', 'firePillar']),
+  iceField: Object.freeze(['iceShard', 'iceSpread']),
+  zapField: Object.freeze(['zap', 'thunder', 'net']),
+  turret: Object.freeze(['turret', 'phoenix', 'shell']),
+  mine: Object.freeze(['mine', 'fire', 'bomblet']),
   totem: Object.freeze(['totem']),
-  scarecrow: Object.freeze(['scarecrow']),
+  scarecrow: Object.freeze(['scarecrow', 'stomp']),
   // v0.21 전설(Core-W): 은하수 갈래 · 5단계 별 부스러기 / 달무리 내리치기 / 불꽃 요새 불꽃 탄
   milkyway: Object.freeze(['milkyway', 'milkyDust']),
   moonHalo: Object.freeze(['moonHalo']),

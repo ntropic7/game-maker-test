@@ -1,15 +1,17 @@
-// v0.20(M2) "한 판 더" 조각: 스테이지 고르기(2탄 · 깊은 밤), 시작 선물, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트.
+// v0.20(M2) "한 판 더" 조각: 스테이지 단계 고르기, 시작 선물, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트.
 // 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 설계: docs/design/afterlight-roadmap-release.md §M2
 // 주의: 이 모듈은 result.js를 import하지 않는다(result.js가 이 모듈을 읽는다. 순환 금지).
 import { icon, uiCharFace } from './icons.js';
 import { uiEsc, uiItemIconName, uiTextOf, uiSealedLook, uiLockMark } from './bag.js';
-import { isUnlocked, isDeepUnlocked, achievementList, unlockedStartGifts, startGiftFor } from '../save.js';
+import { isUnlocked, achievementList, unlockedStartGifts, startGiftFor, stepOpen, stepCleared } from '../save.js';
+import { STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTIONS, itemDesc, itemDetail } from '../core/items.js';
 import { UI_INTRO_COPY } from './intro.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { forgeWeapons } from '../growth.js';
 
-// ── 스테이지: 1탄 불씨 과수원 · 2탄 안개 나루. 열린 밤은 누르면 고르고, 깊은 밤이 열렸으면 달 단추로 켠다 ──
+// ── 스테이지: 1탄 불씨 과수원 · 2탄 안개 나루 ──
 // v0.21: 2탄은 보류(오너 테스트 #2 결정). 코드는 남기고 시작 화면에서는 언제나 "준비 중"으로 잠근다(soon).
 export const UI_STAGES = [
   { id: 'orchard', no: 1, name: '불씨 과수원', icon: 'tree' },
@@ -20,42 +22,58 @@ export const uiStageOpen = (profile, night) => {
   const stage = UI_STAGES.find(item => item.id === night);
   return Boolean(stage) && !stage.soon && isUnlocked(profile, night);
 };
-const UI_META_GRADES = ['S', 'A', 'B', 'C', 'D'];
 export const uiStageName = night => {
   const stage = UI_STAGES.find(item => item.id === night) || UI_STAGES[0];
   return `${stage.no}탄 ${stage.name}`;
 };
 
-// sel = { night, deep: { orchard: bool, ferry: bool }, towerOpen }. 잠긴 밤은 누를 수 없는 칸(열리는 조건 · 보류면 "준비 중")
-// v0.21: 깊은 밤 달 단추는 마을 망루가 열린 뒤에만(sel.towerOpen)
-export function uiStageTiles(profile, sel) {
-  const cells = UI_STAGES.map(stage => {
-    if (!uiStageOpen(profile, stage.id)) {
-      const lock = stage.lock || '';
-      return `<div class="stage-cell locked${stage.soon ? ' soon' : ''}">
-          <span class="stage-tile" id="stage-${stage.id}" role="img" aria-label="${uiEsc(stage.soon ? `${stage.no}탄 ${stage.name}, ${lock}` : `${stage.no}탄 ${stage.name}, 잠김. ${lock}`)}">
-            <i class="st-icon" aria-hidden="true">${icon('lock')}</i>
-            <span class="st-text" aria-hidden="true"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b><em>${uiEsc(lock)}</em></span>
-          </span>
-        </div>`;
-    }
-    const on = sel.night === stage.id;
-    const deepOpen = isDeepUnlocked(profile, stage.id) && sel.towerOpen !== false;
-    const deepOn = deepOpen && Boolean(sel.deep && sel.deep[stage.id]);
-    const best = profile.deep && profile.deep[stage.id] ? profile.deep[stage.id].bestRank : null;
-    const bestOk = UI_META_GRADES.includes(best) ? best : null;
-    const pill = deepOpen
-      ? `<button class="deep-pill${deepOn ? ' on' : ''}" id="deep-${stage.id}" type="button" role="switch" data-deep="${stage.id}" aria-checked="${deepOn}" aria-label="${uiEsc(`${stage.name} 깊은 밤${bestOk ? `, 최고 랭크 ${bestOk}` : ''}`)}"><i aria-hidden="true">${icon('moon')}</i><span aria-hidden="true">깊은 밤</span>${bestOk ? `<b class="dp-rank grade-${bestOk}" aria-hidden="true">${bestOk}</b>` : ''}</button>`
-      : '';
-    return `<div class="stage-cell${on ? ' on' : ''}${deepOn ? ' deep' : ''}${deepOpen ? ' has-deep' : ''}" data-night="${stage.id}">
-        <button class="stage-tile" id="stage-${stage.id}" type="button" data-stage="${stage.id}" aria-pressed="${on}" aria-label="${uiEsc(`${stage.no}탄 ${stage.name}${deepOn ? ', 깊은 밤' : ''}`)}">
-          <i class="st-icon" aria-hidden="true">${icon(stage.icon)}</i>
-          <span class="st-text" aria-hidden="true"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span>
-        </button>
-        ${pill}
-      </div>`;
+// ── v0.27 스테이지 단계 고르기(오너 테스트 #7: "스테이지별 어떤 단계를 만들어서 조절해야하나"): 다섯 칸 + 고른 단계의 이름 · 규칙 한 줄.
+// 깬 단계는 금빛 체크, 새로 열린 단계는 숨 쉬는 테, 아직이면 자물쇠(누르면 여는 법 한 줄, ui.js). sel = { night, step }
+export const UI_STEP_ICON = Object.freeze({ calm: 'moon', wind: 'wind', star: 'skyStar', dim: 'dimTower', moon: 'redMoon' });
+export const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.round(Number(n)) || 1)) - 1];
+export const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
+export const uiStepRule = n => uiStepOf(n).rule || '특별한 규칙이 없는 밤이에요';
+// 이 단계를 깨면 열리는 불씨 능력
+export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
+export function uiStepPick(profile, sel) {
+  const open = stepOpen(profile, sel.night);
+  const best = stepCleared(profile, sel.night);
+  const now = uiStepOf(Math.min(open, sel.step || 1));
+  const stage = UI_STAGES.find(item => item.id === sel.night) || UI_STAGES[0];
+  const nodes = STAGE_STEPS.map(step => {
+    const locked = step.n > open;
+    const done = step.n <= best;
+    const on = step.n === now.n;
+    const fresh = !done && !locked && step.n > 1;
+    const state = locked ? `잠김. ${step.n - 1}단계를 깨면 열려요` : done ? '깼어요' : '도전할 수 있어요';
+    return `<button class="step-node s-${step.id}${on ? ' on' : ''}${done ? ' done' : ''}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}" id="step-${step.n}" type="button" data-step="${step.n}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${uiEsc(`${step.n}단계 ${step.name}, ${state}`)}">
+        <i class="sn-icon" aria-hidden="true">${icon(locked ? 'lock' : UI_STEP_ICON[step.id])}</i><b class="sn-no" aria-hidden="true">${done ? icon('check') : step.n}</b>
+      </button>`;
   }).join('');
-  return `<div class="stage-row" id="stage-row" role="group" aria-label="스테이지">${cells}</div>`;
+  const prize = now.n > best ? uiStepPrize(now.n) : [];
+  return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
+      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row">${nodes}</div></div>
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b><span>${uiEsc(uiStepRule(now.n))}</span></p>
+      ${prize.length ? `<p class="sp-prize" id="step-prize"><i aria-hidden="true">${icon('ember')}</i>깨면 불씨 능력 ${prize.length}개가 새로 열려요</p>` : ''}
+    </section>`;
+}
+// 결과 화면: 새 단계가 열렸다(save.applyRun의 stepUp { cleared, opened, embers })
+export function uiStepUpBlock(stepUp) {
+  if (!stepUp) return '';
+  const next = stepUp.opened ? uiStepOf(stepUp.opened) : null;
+  const powers = (stepUp.embers || []).map(id => EMBER_BY_ID[id]).filter(Boolean);
+  const title = next ? `${next.n}단계가 열렸어요!` : '다섯 단계를 모두 깼어요!';
+  const chips = powers.length
+    ? `<p class="su-powers"><small>새 불씨 능력</small>${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i aria-hidden="true">${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</p>`
+    : '';
+  return `<section class="step-up s-${next ? next.id : 'moon'}" id="result-step">
+      <i class="su-icon" aria-hidden="true">${icon(next ? UI_STEP_ICON[next.id] : 'star')}</i>
+      <div class="su-body">
+        <p class="su-title">${uiEsc(title)}</p>
+        ${next ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
+        ${chips}
+      </div>
+    </section>`;
 }
 
 // ── 시작 선물: 고른 캐릭터가 판 시작 때 1단계로 들고 갈 장비 하나(도전 과제로 열린 것만) + "없음".

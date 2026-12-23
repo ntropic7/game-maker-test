@@ -7,16 +7,17 @@
 // 진화: 별 감기(silk, 장판 안에서 한 번 더 감으면 별 폭발) · 불바다(blaze, 꺼지는 장판이 불 웅덩이를 흩뿌림) · 눈보라·천둥 장판(weapons.js).
 // 옛 실험 thread(피오)는 옛 카드(threadLong·threadSharp·변신 카드)를 그대로 쓴다. 장비 배율(items.gearMult)은 둘 다 받는다.
 // v0.21(Core-W): 무기 5단계(빛실 4·5단계 굵은 실, 얼음 장판 5단계 서리) + 전설 달무리(legend.js: 원을 닫으면 뜬다).
-import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE } from './config.js';
+import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { clamp, dist2, pointInPolygon, polygonArea, polygonCentroid } from './math.js';
 import { addLight, openGoldWindows, emit, newId, showRuleTip, lineMax, lighthouseRecharge, addOverdrive } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
-import { gearMult, isEvolved, itemLevel, metaMult, metaAdd } from './items.js';
+import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower } from './items.js';
 import { settle } from './terrain.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
+import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
 
 const threadQuery = [];
 
@@ -80,7 +81,7 @@ export function threadLife(state) {
   const owned = state.cards?.owned?.threadLong || 0;
   // v0.21 다올 특기 긴 실(daolThread): 빛실 시간에 곱한다(meta 없으면 1)
   return (THREAD.lifetime + Math.min(THREAD.lifetimeVillagerMax, THREAD.lifetimePerVillager * state.line.length) + THREAD.lifetimePerLevel * owned
-    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread');
+    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread') * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.lifeMult : 1);
 }
 
 // 다올 빛실 단계 덤(1단계 = 0). 옛 실험 thread(피오)는 0
@@ -91,7 +92,11 @@ function silkBonus(state) {
 // 실 길이 어림 상한(최고 속도로 실 수명만큼 걸은 길이). 안내 원 크기와 봇이 쓴다. 다올은 ×1.08 빠르다(QA R3).
 export function threadMax(state) {
   const speed = PLAYER.speed * (state.experiment === 'weaver' ? WEAVER.speedScale : 1);
-  return Math.min(THREAD.hardCap, threadLife(state) * speed);
+  return Math.min(threadCap(state), threadLife(state) * speed);
+}
+// 실 길이 상한. v0.27 질긴 빛실(둘째 진화)은 상한도 늘어난다
+function threadCap(state) {
+  return THREAD.hardCap * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.capMult : 1);
 }
 
 export function updateThread(state, dt) {
@@ -120,7 +125,8 @@ export function updateThread(state, dt) {
   // 오래된 점(수명이 지난 점)과 길이 상한을 넘는 점을 버린다. 시각(t)이 없는 점(테스트가 직접 놓은 점)은 처음 본 때부터 센다.
   if (points[0].t === undefined) points[0].t = state.t;
   const life = threadLife(state);
-  while (points.length > 2 && (state.t - (points[0].t ?? state.t) > life || headD - points[0].d > THREAD.hardCap)) {
+  const cap = threadCap(state);
+  while (points.length > 2 && (state.t - (points[0].t ?? state.t) > life || headD - points[0].d > cap)) {
     points.shift();
     if (points[0].t === undefined) points[0].t = state.t;
   }
@@ -149,7 +155,8 @@ function updateTangle(state, dt) {
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
   // v0.22 무기 배율(기본 낮춤·★·빛 머금기, items.weaponPower)은 틱마다 싣는다(머금은 동안만 세게 탄다)
-  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * dt : 0;
+  const tough = weaver && isFormB(state, 'silk'); // v0.27 질긴 빛실: 걸린 적이 잠깐 묶인다
+  const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * (tough ? WEAPON_FORMS.silk.burnScale : 1) * dt : 0;
   for (let i = points.length - 1; i >= 0; i -= 2) {
     const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
@@ -161,6 +168,7 @@ function updateTangle(state, dt) {
       if (weaver && enemy.burnT !== state.t && !haloHeld(state, enemy)) {
         enemy.burnT = state.t;
         enemy.burnUntil = state.t + 0.2;
+        if (tough) silkHold(state, enemy);
         if (damageEnemy(state, enemy, burn, 'burn', 0, 0, 0)) weaverKill(state, 'trail');
       }
     }
@@ -563,6 +571,7 @@ function hitInside(state, enemies, damage, center) {
 function bossWrap(state, damage) {
   const thread = state.thread;
   const boss = state.boss;
+  if (boss.airborne) return; // v0.27 뛰어오른 보스는 고리에 안 걸린다(bossLeap.js)
   const spec = THREAD.bossWrap;
   damageBoss(state, damage * spec.damageScale, 'loop');
   thread.wraps = thread.wraps.filter(t => state.t - t <= spec.window);
@@ -605,6 +614,11 @@ function updateThreadEffects(state, dt) {
       // v0.19 천둥 장판(번개 장판 진화): 장판 안 모두에게 주기적으로. 쓰러뜨린 수는 장판 처치로 센다
       const thunderKills = thunderField(state, ring, inside, dt, bossIn);
       for (let k = 0; k < thunderKills; k++) fieldKill(state, ring);
+    }
+    // v0.27 불기둥(불 장판 둘째 진화): 장판마다 차례로 솟는다
+    if (ring.boss && isFormB(state, 'blaze')) {
+      const pillarKills = pillarField(state, ring, inside, dt, bossIn);
+      for (let k = 0; k < pillarKills; k++) fieldKill(state, ring);
     }
     // v0.21 얼음 장판 5단계 서리: 장판에 들어온 적도 잠깐 언다(한 적은 frostGap초에 한 번, 이미 언 적은 그대로)
     if (ring.ice && byLevel(DAOL_WEAPONS.iceField.frost, ring.ice)) frostField(state, ring, inside);
@@ -653,6 +667,8 @@ function updateThreadEffects(state, dt) {
     starSweep(state, sweep);
   }
   if (thread.pools && thread.pools.length) updateEmberPools(state, dt);
+  const netKills = netFields(state, dt); // v0.27 번개 그물(번개 장판 둘째 진화)
+  for (let k = 0; k < netKills; k++) fieldKill(state);
   shatterFrozen(state); // v0.19 눈보라: 언 채 쓰러진 적에서 얼음 조각
   updateMoonHalo(state, dt); // v0.21 전설 달무리: 끌어모으기 → 내리치기
 }
@@ -664,6 +680,7 @@ function frostField(state, ring, inside) {
   const time = spec.frostTime * gearMult(state, 'duration');
   const shatter = byLevel(spec.shatter, ring.ice);
   let count = 0;
+  const fresh = isFormB(state, 'iceField') ? [] : null; // v0.27 번지는 얼음의 씨앗
   for (const enemy of inside) {
     if (enemy.dead || enemy.practice || enemy.midboss || enemy.frozenUntil > state.t) continue;
     if (enemy.frostAt !== undefined && state.t - enemy.frostAt < spec.frostGap) continue;
@@ -671,9 +688,11 @@ function frostField(state, ring, inside) {
     enemy.stun = Math.max(enemy.stun || 0, time);
     enemy.frozenUntil = state.t + time;
     enemy.shatter = shatter;
+    if (fresh) fresh.push(enemy);
     count++;
   }
   if (!count) return;
+  if (fresh) seedFrost(state, fresh);
   state.stats.exp.freezes = (state.stats.exp.freezes || 0) + count;
   // 사건은 장판마다 0.5초에 한 번만(적이 하나씩 들어올 때마다 얼음 소리가 쏟아지지 않게)
   if (ring.frostEventAt !== undefined && state.t - ring.frostEventAt < 0.5) return;

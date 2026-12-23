@@ -12,12 +12,14 @@ import { addHazard, spawnEnemy } from './enemies.js';
 import { blocked, sideOf } from './terrain.js';
 import { deepScale } from './difficulty.js';
 import { dropBossSeal } from './loot.js';
+import { gainEmber } from './emberState.js';
+import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
 
 export function spawnBoss(state) {
   const TIMELINE = state.night.timeline;
   const lighthouse = state.lighthouse;
   // v0.20 깊은 밤: 보스 체력 ×1.3(difficulty.js, Core-N)
-  const hp = BOSS.hp * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * (state.difficulty === 'deep' ? deepScale(state, 'bossHp') : 1);
+  const hp = BOSS.hp * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * deepScale(state, 'bossHp');
   state.boss = {
     id: newId(state),
     type: 'beetle',
@@ -29,7 +31,7 @@ export function spawnBoss(state) {
     hp,
     maxHp: hp,
     state: 'enter',
-    timer: 3.2,
+    timer: BOSS.enterTime,
     chargeTimer: 3.5,
     ashTimer: 6,
     dirX: 0,
@@ -89,7 +91,7 @@ function stoneOnPath(state, boss) {
     const sy = stone.y - 10 - boss.y;
     const along = sx * boss.dirX + sy * boss.dirY;
     const off = Math.abs(sx * boss.dirY - sy * boss.dirX);
-    if (along > 0 && along < boss.chargeLength && off < stone.r + boss.radius && along < bestAlong) {
+    if (along > 0 && along < boss.chargeLength && off < stone.r + BOSS.stoneRadius && along < bestAlong) {
       bestAlong = along;
       best = index;
     }
@@ -135,7 +137,7 @@ export function updateBoss(state, dt) {
   if (!boss.phase2 && boss.hp <= boss.maxHp * BOSS.phase2At) enterPhase2(state, boss);
 
   if (boss.state === 'enter') {
-    boss.y += 60 * dt;
+    boss.y += (BOSS.enterWalk / BOSS.enterTime) * dt;
     boss.timer -= dt;
     if (boss.timer <= 0) {
       boss.state = 'walk';
@@ -143,10 +145,16 @@ export function updateBoss(state, dt) {
     }
     return;
   }
+  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 경직도 없다
+  if (boss.airborne) {
+    boss.stagger = 0;
+    leapStep(state, boss, dt, arenaClamp);
+    return;
+  }
   // 등대 폭발에 맞으면 잠시 경직(예고 중이던 돌진도 취소).
   if (boss.stagger > 0) {
     boss.stagger -= dt;
-    if (boss.state === 'telegraph' || boss.state === 'charge') {
+    if (boss.state === 'telegraph' || boss.state === 'charge' || boss.state === 'leapCrouch') {
       boss.state = 'walk';
       boss.chargeTimer = Math.max(boss.chargeTimer, 1.5);
     }
@@ -156,6 +164,13 @@ export function updateBoss(state, dt) {
   // (v0.22 보스 공격은 등대를 해치지 않는다: 돌진·잿불은 피오·줄만 맞힌다. 등대 불빛은 빛갉이만 깎는다)
   const pace = boss.enraged ? 1 / ENRAGE.pace : 1;
   const speed = BOSS.speed * (boss.enraged ? ENRAGE.speed : 1);
+  if (state.night.acts) {
+    leapWait(boss, dt, pace);
+    if (isLeaping(boss) || (boss.state === 'walk' && leapStart(state, boss))) {
+      leapStep(state, boss, dt, arenaClamp);
+      return;
+    }
+  }
   boss.ashTimer -= dt * pace;
   if (boss.ashTimer <= 0 && boss.state !== 'stun') {
     boss.ashTimer = BOSS.ashInterval;
@@ -165,7 +180,7 @@ export function updateBoss(state, dt) {
     const dx = state.player.x - boss.x;
     const dy = state.player.y - boss.y;
     const distance = Math.hypot(dx, dy) || 1;
-    if (distance > 70) {
+    if (distance > BOSS.keep) {
       boss.x += (dx / distance) * speed * dt;
       boss.y += (dy / distance) * speed * dt;
     }
@@ -194,7 +209,7 @@ export function updateBoss(state, dt) {
     boss.y += boss.dirY * step;
     const hitWall = arenaClamp(boss);
     chargeCollisions(state, boss, startX, startY);
-    const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + boss.radius) ** 2);
+    const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + BOSS.stoneRadius) ** 2);
     if (stone) {
       stone.hits += 1;
       stone.crack = 1;
@@ -270,6 +285,7 @@ function enterPhase2(state, boss) {
 export function defeatBoss(state, boss) {
   boss.state = 'dead';
   state.stats.bossDefeatedAt = state.t;
+  gainEmber(state, boss.type, boss.x, boss.y); // v0.27 마지막 불씨(누리와 함께 등대로)
   emit(state, 'bossDefeated', { x: boss.x, y: boss.y });
   // 남은 어둠은 한꺼번에 흩어진다(v0.19: 보상 없이 — 사과는 갈라지지 않고, 부엉이가 매단 주민은 그 자리에 내려선다).
   for (const enemy of state.enemies) {

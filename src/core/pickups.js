@@ -5,6 +5,7 @@
 import { ECONOMY, LANTERNS, PLAYER, FLARE } from './config.js';
 import { startFlare } from './flare.js';
 import { gearMult } from './items.js';
+import { emberMult } from './emberMult.js';
 import { emit, addLight } from './run.js';
 import { clamp, dist2 } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -217,7 +218,7 @@ function pickupLanterns(state) {
 function lightLanternPost(state, lantern) {
   const { player } = state;
   lantern.lit = true;
-  lantern.litUntil = state.t + LANTERNS.litTime;
+  lantern.litUntil = state.t + LANTERNS.litTime * emberMult(state, 'lantern'); // v0.27 등롱 포대는 두 배 오래
   lantern.lits = (lantern.lits || 0) + 1;
   lantern.hint = false;
   state.stats.lanternsLit += 1;

@@ -216,7 +216,7 @@ test('D2 판정: 공격 패턴 피해는 모두 같은 종류의 예고가 0.9�
   // 새 적의 몸통 접촉(밤송이·사과·애벌레·왕밤송이)은 접촉 피해다.
   // v0.21(Core-R): 도깨비불 터짐(wisp)은 심지 고리(wispBlink, 0.9초) 뒤, 멧돼지 돌진(boarCharge)은 예고선(boarAim, 0.9초) 뒤다.
   // 밤거미·새끼 거미·멧돼지(걷기)·왕거미의 몸통은 접촉 피해다(거미줄 판과 왕거미 실 당기기는 하트를 깎지 않는다).
-  const kindOf = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge' };
+  const kindOf = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge', leap: 'leap', skyStar: 'skyStar' }; // v0.27 leap = 막 보스 내려찍기(빨간 원 1초)
   const contact = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr', 'spider', 'spiderling', 'boar', 'queenSpider']);
   const pseudo = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge' };
   for (const seed of [101, 202, 303]) {

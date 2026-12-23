@@ -305,7 +305,7 @@ function waveHit(state, wave) {
     }
   }
   const boss = state.boss;
-  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.releaseHits?.has?.(wave.release) && dist2(boss.x, boss.y, wave.x, wave.y) < (wave.radius + boss.radius) ** 2) {
+  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && !boss.releaseHits?.has?.(wave.release) && dist2(boss.x, boss.y, wave.x, wave.y) < (wave.radius + boss.radius) ** 2) {
     boss.releaseHits = boss.releaseHits || new Set();
     boss.releaseHits.add(wave.release);
     damageBoss(state, wave.damage * HEAT.bossDamageScale, 'release');

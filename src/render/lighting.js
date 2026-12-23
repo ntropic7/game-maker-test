@@ -25,6 +25,7 @@ export function createLighting() {
   // 빛 목록은 객체를 재사용한다(프레임마다 빛 수십 개를 새로 만들지 않게). lightCount까지만 유효하다.
   const lights = [];
   let lightCount = 0;
+  let dimK = 1; // v0.27 보스 등장 동안 둘레 불빛을 낮춘다(어둠 속에 보스만 남게)
   // 모양 있는 구멍(v0.13 안개 띠): 미리 구운 캔버스의 투명도 그대로 어둠 막을 지운다(둥근 구멍 여러 개보다 싸고 모양이 산다).
   const shapes = [];
   let lastCount = 0; // 계측: 직전 프레임의 빛 수(구멍·가산)
@@ -48,13 +49,14 @@ export function createLighting() {
       light.x = x;
       light.y = y;
       light.radius = radius;
-      light.intensity = intensity;
+      light.intensity = intensity * dimK;
       light.warm = warm;
-      light.warmAlpha = warmAlpha;
+      light.warmAlpha = warmAlpha * dimK;
       lightCount++;
     },
+    dim(k) { dimK = k; },
     addShape(image, x, y, w, h, intensity = 1) {
-      shapes.push({ image, x, y, w, h, intensity });
+      shapes.push({ image, x, y, w, h, intensity: intensity * dimK });
     },
     // camera 변환 정보로 어둠 막을 그리고 main ctx(화면 좌표, setTransform 초기화 상태)에 합성한다.
     render(main, camera, pixelRatio, darkness, tint = '#050a18') {

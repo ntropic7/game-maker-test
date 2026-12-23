@@ -4,6 +4,7 @@ import { createRng } from './rng.js';
 import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, NIGHTS, GIFTS, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAPON_CARDS, BUILDER, BEACON, LANTERNS } from './config.js';
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
+import { emberMult } from './emberMult.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -15,7 +16,7 @@ export function newId(state) {
   return state.nextId;
 }
 
-export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = null, slot80 = 'dodam', codex = {}, tipsSeen = {}, goldSeen = false, night = 'orchard', firstVisit = false, experiment = null, difficulty = 'normal' } = {}) {
+export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = null, slot80 = 'dodam', codex = {}, tipsSeen = {}, goldSeen = false, night = 'orchard', firstVisit = false, experiment = null, difficulty = 'normal', step = 1, forms = false } = {}) {
   // v0.14 핵심 재미 실험: 튜토리얼 판이 아니면 과수원에서 사건 없이 연다(차이를 핵심 동작에만 둔다).
   const exp = !firstNight && EXPERIMENT.ids.includes(experiment) ? experiment : null;
   // v0.18 도담 판에는 80초 주민으로 대장장이 도담 대신 악사 랑이 온다(QA R1: 도담이 도담을 만났다)
@@ -38,7 +39,9 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     // main.js가 프로필에서 계산해 넘긴 판 계획(코어는 프로필을 직접 읽지 않는다)
     options: { event: firstNight ? null : event, slot80, codex: { ...codex }, tipsSeen: { ...tipsSeen }, goldSeen: Boolean(goldSeen), firstVisit: !firstNight && Boolean(firstVisit), experiment: exp },
     experiment: exp, // 'thread' | 'graze' | null
-    difficulty: !firstNight && difficulty === 'deep' ? 'deep' : 'normal', // v0.20 깊은 밤(Core-N, difficulty.js). 첫 판은 언제나 보통
+    // v0.27 스테이지 단계 1~5(config STEPS). 5단계 = 깊은 밤(difficulty 'deep'), 옛 옵션 difficulty: 'deep'도 5단계로 읽는다
+    step: firstNight ? 1 : difficulty === 'deep' ? 5 : Math.min(5, Math.max(1, Math.floor(step) || 1)),
+    difficulty: !firstNight && (difficulty === 'deep' || step === 5) ? 'deep' : 'normal', // v0.20 깊은 밤(Core-N, difficulty.js). 첫 판은 언제나 보통
     t: 0,
     timeScale: 1,
     phase: 'playing', // playing | cards | chest(v0.19 상자 열림, 시간 멈춤) | dawn | fallen | ended
@@ -101,6 +104,11 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
       goldQueue: [], // 금빛 창마다 맥락 {named[], kids}
       evolved: { split: false, tailLantern: false, knot: false, echo: false },
       goldGifts: { bread: false, cannon: false, lullaby: false },
+      // v0.27 진화 갈래(설계 §6): forms가 켜진 판은 진화할 때 둘 중 하나를 고른다. 첫째는 evolved, 둘째는 evolvedB, 고를 차례는 formQueue [{ weapon, via }]
+      forms: Boolean(forms),
+      evolvedB: {},
+      formQueue: [],
+      offerForm: null,
       rerolls: 2, // v0.19 다시 뽑기(판마다 2번)
       evoReadyAt: {}, // 진화가 준비된 순서(무기 id → 순번 1, 2, …). 상자는 먼저 준비된 진화부터 준다
     },
@@ -114,6 +122,8 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     chest: null, // 상자 열림 창(phase 'chest' 동안) { id, gold, x, y, rewards, waited }
     midboss: null,
     boss: null,
+    embers: { got: 0, kinds: [], open: null, avoid: [], powers: [], on: null, offers: [], queue: [], dead: [] }, // v0.27 되찾은 등대 불씨(emberState.js)와 불씨 능력(embers.js, startNight가 options.embers로 켠다)
+    formFx: { stars: [], craters: [], frost: [], shells: [], bomblets: [], net: null }, // v0.27 둘째 진화의 땅 위 물건(evoForms.js: 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음 · 번개 그물)
     event: null, // 판 중 사건(events.js)
     nets: [], // 은실 그물
     following: 0, // 피오를 쫓는 적 수(HUD "따라옴 N")
@@ -281,7 +291,7 @@ export function lighthouseRadius(state) {
 }
 
 export function lighthouseRecharge(state) {
-  let base = [10, 7, 5][state.cards.owned.wideLight];
+  let base = [10, 7, 5][state.cards.owned.wideLight] * emberMult(state, 'recharge'); // v0.27 빠른 등대
   // 뱃노래: 배다리로 건너 맡긴 다음 충전은 6초
   if (state.lighthouse.fastCharge) base = Math.min(base, GIFTS.song.recharge);
   // 장날에는 등대가 7초 만에 다시 찬다(큰 무리를 여러 번 터뜨리게).
@@ -319,6 +329,7 @@ export function addLight(state, amount, source, n = 0) {
   if (amount <= 0) return;
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
+  if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });
