@@ -5,6 +5,8 @@
 // 사용법(무거운 실행은 .work/tools/browser-lock.sh로 감싼다):
 //   node scripts/step-balance.mjs [--cells=0:1,early:1,early:2,mid:3,mid:4,end:5] [--chars=pio,daol,dodam] [--seeds=6] [--first=1]
 //     [--workers=2] [--no-embers] [--no-forms] [--src=src] [--json=경로] [--powers] [--budget=100]
+//     [--form=a|b|split:b,*:a]  진화 창에서 늘 첫째(a) · 둘째(b)만 고른다. 무기마다 따로도 된다(같은 시드로 갈래를 견줄 때)
+//     [--open=greed]  열린 불씨 능력을 이것만으로 바꾼다(하나만 적으면 첫 창에서 꼭 그것: 능력끼리 같은 시드로 견줄 때)
 //     [--log=경로.jsonl]  한 판 끝날 때마다 한 줄씩 덧붙인다(도는 중에도 --from으로 읽을 수 있다)
 //   --budget = 이만큼(초) 지나면 새 판을 시작하지 않고 그때까지 것으로 표를 낸다. --from=a.json,b.json = 나눠 돌린 것을 합쳐 표만 다시 낸다
 // 칸 = 성장단계:스테이지단계(성장단계는 meta-sim STAGES: none · 0 · early · mid · end)
@@ -19,10 +21,12 @@ const arg = (name, fallback) => {
   const hit = process.argv.find(item => item === `--${name}` || item.startsWith(`--${name}=`));
   return hit === undefined ? fallback : hit.includes('=') ? hit.slice(name.length + 3) : true;
 };
+// --form=a | b | split:b,*:a(무기마다, *는 나머지)
+const formArg = text => (typeof text === 'string' && text.includes(':') ? Object.fromEntries(text.split(',').map(part => part.split(':'))) : text);
 const med = list => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : null);
 
 async function worker() {
-  const { jobs, src, embers, forms, until } = workerData;
+  const { jobs, src, embers, forms, form, open, until } = workerData;
   const core = await loadCore(resolve(ROOT, src));
   const api = growthApi(core);
   const { emberOpenIds } = await import(pathToFileURL(resolve(ROOT, src, 'core/embers.js')).href).catch(() => ({ emberOpenIds: null }));
@@ -31,8 +35,8 @@ async function worker() {
     const stage = STAGES[job.stage];
     const meta = stage.meta === false ? null : api.metaFor(stageProfile(api, job.stage, job.char).profile, job.char);
     const plan = job.seed % 2 === 1 ? { event: 'market', slot80: 'dodam' } : { event: 'grandkids', slot80: job.seed % 4 === 0 ? 'rang' : 'dodam' };
-    const spec = { char: job.char, seed: job.seed, firstNight: false, ...plan, meta, step: job.step, difficulty: job.step === 5 ? 'deep' : 'normal', forms };
-    if (emberOpenIds) spec.embers = embers ? { open: emberOpenIds(job.step - 1), avoid: [] } : null;
+    const spec = { char: job.char, seed: job.seed, firstNight: false, ...plan, meta, step: job.step, difficulty: job.step === 5 ? 'deep' : 'normal', forms, form };
+    if (emberOpenIds) spec.embers = embers ? { open: open || emberOpenIds(job.step - 1), avoid: [] } : null;
     const { rec } = playNight(core, api, spec);
     parentPort.postMessage({ ...job, rec });
   }
@@ -59,7 +63,7 @@ async function main() {
     for (const r of results) if (!cells.some(c => c.stage === r.stage && c.step === r.step)) cells.push({ stage: r.stage, step: r.step });
   }
   if (!from) await Promise.all(Array.from({ length: count }, (_, w) => new Promise((done, fail) => {
-    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), forms: !arg('no-forms', false), until: started + Number(arg('budget', 100)) * 1000 } });
+    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), forms: !arg('no-forms', false), form: formArg(arg('form', null)), open: arg('open', null) ? String(arg('open', '')).split(',') : null, until: started + Number(arg('budget', 100)) * 1000 } });
     t.on('message', r => {
       results.push(r);
       if (log) appendFileSync(resolve(ROOT, log), `${JSON.stringify(r)}\n`);

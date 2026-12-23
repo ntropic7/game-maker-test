@@ -1681,6 +1681,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
   .title-screen.has-char.returning .promise, .title-screen.has-char.returning .village-lights { display: none; } /* v0.27 단계 고르기 자리 */
 }
 @media (max-height: 760px) {
+  .title-screen.has-char { padding-top: calc(24px + var(--safe-t)); } /* 펼친 폴드(702px)에서 5px 넘쳐 조금 스크롤되던 것 */
   .title-screen.has-char .village-say { display: none; }
   .title-screen.has-char .promise { display: none; }
   .title-screen.has-char .logo { margin: 6px 0 4px; }
@@ -2496,6 +2497,11 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 @media (prefers-reduced-motion: reduce) { .story-sheet { animation: none; } }
 /* v0.26 보스 띠 둘째 줄(붙잡고 있는 것) */
 .wave-banner .wb-lines { display: grid; gap: 1px; text-align: left; }
+.wave-banner.tight { font-size: clamp(14.5px, 4.3vw, 18px); }
+.wave-banner.tight > span:not(.wb-lines), .wave-banner.tight .wb-lines > span { white-space: normal; word-break: keep-all; }
+/* 두 줄 띠가 떠 있는 동안 바로 아래 표시(휴식 · 보스 곧 옴 · 머금은 빛)는 띠 높이만큼 더 내려간다 */
+.wave-banner.two ~ .breath-chip, .wave-banner.two ~ .boss-in, .wave-banner.two ~ .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 68px); }
+.hud.breath-on .wave-banner.two ~ .infuse-chip, .hud.boss-in-on .wave-banner.two ~ .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 110px); }
 .wave-banner .wb-sub { font-size: 13px; font-weight: 700; line-height: 1.2; color: #ffd6dc; white-space: normal; word-break: keep-all; }
 /* v0.26 결과 화면 이야기 갈고리(아직 붙잡혀 있는 사람) */
 .result-hook { display: flex; align-items: center; justify-content: center; gap: 7px; margin: -2px auto 8px; padding: 6px 14px; max-width: 100%; border-radius: 12px; background: rgba(255, 210, 122, 0.08); font-size: 14px; font-weight: 700; line-height: 1.4; color: #ffe6b8; word-break: keep-all; text-align: center; animation: fade-up 0.4s 0.35s ease-out both; }
@@ -2546,7 +2552,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .cards.ember { gap: 9px; padding-top: 18px; background: radial-gradient(130% 80% at 50% 100%, rgba(255, 130, 40, 0.3), transparent 72%), linear-gradient(180deg, rgba(14, 6, 2, 0), rgba(24, 11, 6, 0.93) 22px, rgba(14, 7, 6, 0.98)); }
 .cards.ember::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: linear-gradient(90deg, transparent, #ff9a3a 20%, #ffe9b0 50%, #ff9a3a 80%, transparent); box-shadow: 0 0 16px rgba(255, 150, 50, 0.9); }
 .ember-head { align-items: center; }
-.ember-title { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; color: #ffcf7a; }
+.ember-title { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; color: #ffcf7a; word-break: keep-all; }
 .em-title { font-size: 19px; }
 .ember-title .cards-sub { color: #ffe6cf; font-size: 13px; }
 .em-pips { display: flex; gap: 2px; margin-left: auto; }
@@ -2579,6 +2585,13 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
   .em-name { font-size: 17.5px; }
   .em-line { font-size: 13.5px; }
   .em-tip { font-size: 12px; }
+}
+/* 아주 좁은 화면(320px): 제목이 다시 뽑기 단추에 밀려 낱말 가운데서 끊기던 것 */
+@media (max-width: 350px) {
+  .em-title { font-size: 16px; letter-spacing: -0.03em; }
+  .ember-title .cards-sub { font-size: 12px; letter-spacing: -0.02em; }
+  .em-pips { gap: 0; }
+  .em-pips svg { width: 16px; height: 16px; }
 }
 @media (min-width: 640px) { .cards.ember .cards-head, .ember-list { width: min(100%, 560px); margin-inline: auto; } }
 @media (prefers-reduced-motion: reduce) { .cards.show .ember-card { animation: none; } }

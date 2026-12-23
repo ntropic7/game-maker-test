@@ -6,7 +6,7 @@ import { startNight, stepNight, drainEvents, chooseCard, claimChest, hudSnapshot
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { killEnemy } from '../../src/core/damage.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
-import { gearMult } from '../../src/core/items.js';
+import { gearMult, LIGHT_LEVELS } from '../../src/core/items.js';
 import { EMBER_LIST, EMBER_BY_ID, emberOpenIds, createEmbers, drawEmbers, gainPower, queueEmber } from '../../src/core/embers.js';
 import { emberMult } from '../../src/core/emberMult.js';
 import { hurtPlayer } from '../../src/core/player.js';
@@ -129,7 +129,7 @@ test('배율 능력: 긴 줄의 힘(최대 +60%) · 가벼운 발(줄이 빌 때
   assert.equal(emberMult(solo, 'damage'), 1);
   assert.equal(emberMult(solo, 'speed'), 1);
   const greed = quiet(['greed']);
-  assert.ok(near(emberMult(greed, 'mote'), 1.6) && near(emberMult(greed, 'crowdRate'), 1.25));
+  assert.ok(near(emberMult(greed, 'mote'), 1.6) && near(emberMult(greed, 'crowdRate'), 1.12));
   assert.ok(near(emberMult(quiet(['quick']), 'recharge'), 0.5));
   assert.ok(near(emberMult(quiet(['posts']), 'lantern'), 2));
 });
@@ -199,6 +199,14 @@ test('레벨업 폭죽: 레벨이 오르면 폭죽이 쏟아진다', () => {
   for (let i = 0; i < 12; i++) dummy(state, OPEN.x + Math.cos(i) * 150, OPEN.y + Math.sin(i) * 150);
   step(state, 0.1);
   state.level += 1;
+  assert.ok(count(step(state, 2), 'emberBlast', 'popup') >= EMBER_POWERS.popup.count);
+  // 끝 레벨에 닿은 뒤에도 빛을 한 레벨만큼 더 모으면 터진다(마지막 보스전에서 멎지 않게)
+  const last = LIGHT_LEVELS.length;
+  state.level = last + 1;
+  state.light = LIGHT_LEVELS[last - 1];
+  step(state, 2); // 끝 레벨로 오르며 터지는 것은 흘려보낸다
+  assert.equal(count(step(state, 2), 'emberBlast', 'popup'), 0);
+  state.light += LIGHT_LEVELS[last - 1] - LIGHT_LEVELS[last - 2];
   assert.ok(count(step(state, 2), 'emberBlast', 'popup') >= EMBER_POWERS.popup.count);
 });
 

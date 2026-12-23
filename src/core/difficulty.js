@@ -1,7 +1,7 @@
 // v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION(ferryGoal) · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
-import { DIFFICULTY, MISSION, RANK, STAGE_STEPS } from './config.js';
+import { DIFFICULTY, EMBER_NIGHT, MISSION, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
 
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
@@ -16,12 +16,18 @@ export function isDeepNight(state) {
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
 export function deepScale(state, key) {
+  const extra = emberScale(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
-    return scale ? scale[key] ?? 1 : 1;
+    return (scale ? scale[key] ?? 1 : 1) * extra;
   }
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
-  return own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key];
+  return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
+}
+// v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
+function emberScale(state, key) {
+  const n = state.embers && state.embers.powers ? state.embers.powers.length : 0;
+  return n ? 1 + ((EMBER_NIGHT[itemChar(state)] || EMBER_NIGHT.pio)[key] || 0) * n : 1;
 }
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)

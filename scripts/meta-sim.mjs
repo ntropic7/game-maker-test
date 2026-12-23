@@ -475,7 +475,8 @@ export function playNight(core, api, spec) {
     ? [...Object.entries(state.meta.mult || {}).filter(([, v]) => v !== 1), ...Object.entries(state.meta.add || {}).filter(([, v]) => v !== 0)]
       .map(([k]) => k).filter(k => SPEC_KEYS.has(k) && !own.has(k))
     : [];
-  const bot = core.bot.createBot(core.bot.STRATEGIES[first ? 'balanced' : C.bot]);
+  const strategy = core.bot.STRATEGIES[first ? 'balanced' : C.bot];
+  const bot = core.bot.createBot(spec.form ? { ...strategy, form: spec.form } : strategy); // v0.27 form: 진화 갈래 강제('a' | 'b')
   const m = {
     levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0, carry: [], fromDrop: [] }, revives: 0, hud: null, nan: null,
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)

@@ -33,6 +33,8 @@ export const UI_STEP_ICON = Object.freeze({ calm: 'moon', wind: 'wind', star: 's
 export const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.round(Number(n)) || 1)) - 1];
 export const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
 export const uiStepRule = n => uiStepOf(n).rule || '특별한 규칙이 없는 밤이에요';
+// 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
+export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 +${Math.round((uiStepOf(n).shards - 1) * 100)}%` : '');
 // 이 단계를 깨면 열리는 불씨 능력
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
 export function uiStepPick(profile, sel) {

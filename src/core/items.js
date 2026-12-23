@@ -254,7 +254,7 @@ export const EVOLUTION_BY_WEAPON = Object.freeze(Object.fromEntries(EVOLUTIONS.m
 // icon은 'evoB:무기'. 움직임은 evoForms.js, 수치는 config WEAPON_FORMS
 const evoB = (weapon, name, line, desc) => Object.freeze({ id: `evoB:${weapon}`, weapon, gear: EVOLUTION_BY_WEAPON[weapon].gear, char: EVOLUTION_BY_WEAPON[weapon].char, name, line, desc, icon: `evoB:${weapon}`, form: 'b' });
 export const EVOLUTIONS_B = Object.freeze([
-  evoB('split', '빛기둥', '한 줄로 끝까지 꿰뚫는 굵은 빛', '부챗살 대신 굵은 빛줄기를 쏴요. 한 줄에 선 적을 모두 꿰뚫어요.'),
+  evoB('split', '빛기둥', '등대처럼 빙 도는 굵은 빛', '부챗살 대신 굵은 빛줄기가 내 둘레를 돌아요. 닿은 적을 모두 꿰뚫고 밀어내요.'),
   evoB('firefly', '튀는 반딧불', '적에게서 적으로 튀는 반딧불', '맞힐 때마다 가까운 적에게 튀어요. 한 마리가 8번까지 맞혀요.'),
   evoB('orbit', '던지는 등불', '멀리 날아갔다 돌아오는 등불', '등불 5개가 2초마다 멀리 날아갔다 돌아와요. 오가며 두 번 때려요.'),
   evoB('meteor', '큰 별', '몰린 곳에 떨어지는 커다란 별', '적이 가장 많은 곳에 큰 별이 떨어져요. 떨어진 자리는 3초 동안 불타요.'),

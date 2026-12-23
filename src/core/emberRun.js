@@ -5,7 +5,7 @@
 // 사건: emberBlast { x, y, r, kind } · emberSpikes { x, y, n } · emberWalk { x, y, dur } · emberBite { x, y } · emberFriend { x, y }
 import { EMBER_POWERS, ENEMIES } from './config.js';
 import { clamp, dist2 } from './math.js';
-import { emit, newId } from './run.js';
+import { emit, newId, levelThresholds } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
 import { hpCurveScale } from './enemies.js';
@@ -74,7 +74,7 @@ function ebSetup(embers, state) {
   embers.walkTick = 0;
   embers.spikeCd = 1.5;
   embers.at = { x: player.x, y: player.y, webX: player.x, webY: player.y };
-  embers.seen = { banks: state.stats.banks, level: state.level, hurt: state.stats.heartsLost };
+  embers.seen = { banks: state.stats.banks, level: ebLevels(state), hurt: state.stats.heartsLost };
   embers.pass = 0;
 }
 
@@ -97,7 +97,7 @@ export function updateEmbers(state, dt) {
   if (on.brood) ebUpdateBrood(state, embers, on.brood, dt);
   if (embers.blasts.length) ebUpdateBlasts(state, embers);
   embers.seen.banks = state.stats.banks;
-  embers.seen.level = state.level;
+  embers.seen.level = ebLevels(state);
   embers.seen.hurt = state.stats.heartsLost;
 }
 
@@ -248,9 +248,17 @@ function ebUpdateWalker(state, embers, spec, dt) {
   emit(state, 'emberBlast', { x: state.player.x, y: state.player.y - 10, r, kind: 'walker' });
 }
 
+// 레벨업 폭죽이 세는 레벨. 레벨은 30에서 끝나는데 봇은 대개 8분쯤 닿아서 마지막 보스전 내내 폭죽이 멎었다.
+// 끝 레벨 뒤에는 마지막 한 레벨만큼 빛을 더 모을 때마다 한 번 오른 것으로 센다(카드는 없다)
+function ebLevels(state) {
+  const steps = levelThresholds(state);
+  const last = steps[steps.length - 1];
+  return state.level <= steps.length ? state.level : state.level + Math.floor((state.light - last) / (last - steps[steps.length - 2]));
+}
+
 // 레벨업 폭죽: 화면 안 적에게 하나씩, 모자라면 아무 데나
 function ebUpdatePopup(state, embers, spec) {
-  if (state.level <= embers.seen.level) return;
+  if (ebLevels(state) <= embers.seen.level) return;
   const { player } = state;
   const inView = [];
   for (const enemy of state.enemies) if (!enemy.dead && !enemy.practice && Math.abs(enemy.x - player.x) < spec.halfW && Math.abs(enemy.y - player.y) < spec.halfH) inView.push(enemy);

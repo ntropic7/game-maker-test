@@ -10,7 +10,7 @@ import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, canUnseal, unsealCost, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
-import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepUpBlock } from './meta.js';
+import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
 
@@ -126,7 +126,7 @@ export function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night === 'ferry' ? 'ferry' : 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(uiStepName(step))}</small>` : '';
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepName(step)} · ${uiStepGain(step)}`)}</small>` : '';
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>

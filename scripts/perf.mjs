@@ -101,6 +101,7 @@ async function session(throttle, night = 'orchard') {
     await page.evaluate(() => { window.__afterlight.resetProfile(); localStorage.setItem('afterlight-lantern-v1', JSON.stringify({ version: 1, runs: 1, tutorialDone: true })); });
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__afterlight && document.querySelector('#start-btn'));
+    await page.evaluate(() => window.__afterlight.setStory?.(false)); // v0.26부터 업데이트 뒤 한 번 이야기가 시작 화면을 덮는다
     // 기본 상한(렌더 배율 1.5)에 고정해 잰다. 실제 게임은 프레임이 밀리면 배율을 1까지 자동으로 낮춘다.
     await page.evaluate(dpr => window.__afterlight.lockQuality(dpr), Number(process.env.PERF_DPR || 1.5));
     const begin = () => page.evaluate(opts => { if (opts) window.__afterlight.start(opts); }, setup.start);

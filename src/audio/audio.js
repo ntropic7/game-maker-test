@@ -2277,11 +2277,10 @@ export function createAudio(options = {}) {
     },
     // ── v0.27 둘째 진화 ── 자주 나는 것(빛기둥 · 튀는 반딧불)은 짧고 작게, 가끔 나는 것(큰 별 · 포탄)은 묵직하게
     formBeam: (detail, listenerX) => {
-      if (!canPlay('formBeam', 150)) return;
+      if (!canPlay('formBeam', 500)) return; // 빛줄기가 반 바퀴 돌 때마다 한 번: 쏘는 소리가 아니라 크게 휘두르는 바람 소리
       const pan = sidePan(detail, listenerX) * 0.4;
-      tone({ freq: vary(1180, 0.04), to: 360, type: 'sawtooth', dur: 0.17, vol: 0.026, attack: 0.002, filter: { freq: 3200, to: 900 }, pan, pri: 1 });
-      tone({ freq: noteHz(7), to: noteHz(-5), type: 'triangle', dur: 0.2, vol: 0.04, attack: 0.002, pan, pri: 1 });
-      hiss({ dur: 0.12, vol: 0.03, type: 'bandpass', freq: 3400, to: 1200, q: 0.9, pan, pri: 0 });
+      hiss({ dur: 0.6, vol: 0.03, type: 'bandpass', freq: 460, to: 1500, q: 0.9, attack: 0.22, pan, pri: 0 });
+      tone({ freq: noteHz(-5), to: noteHz(0), type: 'triangle', dur: 0.42, vol: 0.02, attack: 0.14, pan, pri: 0 });
     },
     formHop: (detail, listenerX) => {
       if (!canPlay('formHop', 75)) return;

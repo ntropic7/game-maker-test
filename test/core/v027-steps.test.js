@@ -11,6 +11,7 @@ import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { deepScale, rescueGoalFor, stepInfo } from '../../src/core/difficulty.js';
 import { windNow } from '../../src/core/stepRules.js';
 import { emberOpenIds } from '../../src/core/embers.js';
+import { shardsFor } from '../../src/core/meta.js';
 import { STAGE_STEPS, STEP_WIND, STEP_STAR, STEP_DIM, DIFFICULTY, MISSION, ENEMIES } from '../../src/core/config.js';
 import { defaultProfile, normalizeProfile, applyRun, stepOpen, stepCleared, emberOptions, planRun } from '../../src/save.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
@@ -220,4 +221,24 @@ test('봇으로 단계마다 90초: 같은 시드면 같은 판이고, 단계가
     };
     assert.equal(play(), play(), `${n}단계`);
   }
+});
+
+// 판 요약(runSummary)이 단계를 넘기지 않아 2~4단계를 깨도 엽전이 1단계와 같았다. 화면에 뜨는 것도 저장되는 것도 이 요약의 엽전이다
+test('엽전: 단계가 오를수록 판 요약의 엽전이 더 많고, 밖에서 다시 센 값과 같다. 욕심쟁이 등불을 들면 1.5배', () => {
+  const totals = STAGE_STEPS.map(info => {
+    const state = quiet(info.n);
+    Object.assign(state.stats, { banked: 100, kills: 3000 });
+    const summary = runSummary(state);
+    assert.deepEqual(summary.shards, shardsFor(summary), `${info.n}단계`);
+    return summary.shards.total;
+  });
+  assert.ok(totals[0] > 100);
+  STAGE_STEPS.forEach((info, i) => assert.equal(totals[i], Math.floor(totals[0] * info.shards), `${info.n}단계`));
+  const greedy = quiet(2, { embers: { open: ['greed'] } });
+  Object.assign(greedy.stats, { banked: 100, kills: 3000 });
+  greedy.embers.powers.push('greed');
+  const summary = runSummary(greedy);
+  assert.equal(summary.shards.total, Math.floor(totals[1] * 1.5));
+  assert.equal(summary.shards.parts.at(-1).id, 'greed');
+  assert.deepEqual(summary.shards, shardsFor(summary));
 });

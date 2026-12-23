@@ -8,7 +8,7 @@ import { gearMult, isEvolved, isFormB, itemLevel } from './items.js';
 import { metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { byLevel, fireflyBurst } from './weapons.js';
-import { firePillar, hopFirefly } from './evoForms.js';
+import { sweepPillar, hopFirefly } from './evoForms.js';
 
 const MAX_ENEMY_RADIUS = 60; // v0.19 왕밤송이·큰 재덩이도 테두리에서 바로 맞게(Core-C 보고). v0.27 막 보스 몸집 54·58
 // 큰 몸은 발밑이 아니라 몸 가운데(발에서 이만큼 위)를 겨누고 맞힌다
@@ -91,17 +91,18 @@ export function updateFiring(state, dt) {
   // 실험 판 자동 사격 스위치(v0.15 false: 사격 없음 → v0.16 true: 기본 판 그대로 + 탄막 폭주).
   if (state.experiment && (!EXPERIMENT.autoFire || EXPERIMENT.noFire.includes(state.experiment))) return; // v0.17 다올: 사격 없음
   if (state.stats.exp && overdriveOn(state)) state.stats.exp.overdriveTime = (state.stats.exp.overdriveTime || 0) + dt;
+  // v0.27 빛기둥(빛탄 둘째 진화): 등대처럼 도는 빛줄기(evoForms.js). 부챗살은 접고 가장 가까운 적만 가는 빛탄(shots단계)으로 막는다
+  const sweeping = isFormB(state, 'split');
+  if (sweeping) sweepPillar(state, dt);
   player.fireCd -= dt;
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)
     const target = nearestEnemy(state, player.x, player.y, PLAYER.shotRange * metaMult(state, 'pioRange'));
-    if (target && isFormB(state, 'split')) {
-      player.fireCd += firePillar(state) || 0.1; // v0.27 빛기둥: 부챗살 대신 굵은 한 줄기(evoForms.js)
-    } else if (target) {
+    if (target) {
       // v0.19 빛탄은 1단계로 시작한다(1 = 한 줄기, 2 = 3갈래, 3 = 5갈래). 옛 카드 값(0~2)도 같게 읽는다(owned 0이면 1단계).
       // v0.21 단계표는 PIO_WEAPONS.split(4단계 7갈래, 5단계 굵은 탄). 1~3단계 값은 예전 그대로다.
       const splitSpec = PIO_WEAPONS.split;
-      const splitLevel = state.cards.owned.split || 1;
+      const splitLevel = sweeping ? WEAPON_FORMS.split.shots : state.cards.owned.split || 1;
       // v0.21 피오 특기 부채살(pioExtra 1 이상): 모든 단계에서 빛탄 +1발(같은 부채 폭 안에 고르게 다시 편다)
       const offsets = splitFan(byLevel(splitSpec.spread, splitLevel), metaAdd(state, 'pioExtra') >= 1 ? 1 : 0);
       // v0.19 부싯돌(피해 장비)·등잔 기름(재사용 장비)이 빛탄에도 붙는다(줄 주민 탄은 장비를 받지 않는다)

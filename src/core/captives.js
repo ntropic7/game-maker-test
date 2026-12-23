@@ -141,7 +141,7 @@ function crackShell(state, owner) {
   emit(state, 'shellCrack', { bossId: owner.id });
   // 처음 보는 것: 금 간 껍데기(프로필당 한 번), 그 뒤로는 짧은 한 줄
   // 처음 보는 것: 금 간 껍데기(프로필당 한 번). 매번 알리는 경고 띠(shell.crack)는 UI가 사건으로 띄운다
-  showRuleTip(state, 'seen-cracked', v22Text(state, 'firstSeen', 'cracked', '금 간 껍데기는 맡기면 바로 깨져요'), 2.6, null, 'info');
+  showRuleTip(state, 'seen-cracked', v22Text(state, 'firstSeen', 'cracked', '금 간 껍데기는 등대로 데려가면 바로 깨져요'), 2.6, null, 'info');
 }
 
 // 매 틱(director.updateDirector): 닫기·금 가기·경직 면역, 쓰러지거나 떠난 주인의 남은 우리 열기.

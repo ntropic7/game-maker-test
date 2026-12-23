@@ -28,39 +28,58 @@ function faLine(g, x0, y0, x1, y1, width, color, alpha) {
   g.stroke();
   g.restore();
 }
-// 굵은 빛줄기: (x, y)에서 a쪽으로 length. 앞은 뾰족하고 가운데가 하얗다(판 안 빛기둥도 같은 그림)
-export function faBeam(g, x, y, a, length, width, alpha) {
-  if (alpha <= 0.01 || width <= 0.5) return;
-  const canvas = eaBake('beam', 200, 40, 2, c => {
-    const paint = (half, from, to, color) => {
-      const fill = c.createLinearGradient(-100, 0, 100, 0);
-      fill.addColorStop(0, color(0.55));
-      fill.addColorStop(0.12, color(1));
-      fill.addColorStop(0.78, color(0.95));
-      fill.addColorStop(1, color(0));
+// 등대 불빛 한 줄기(오른쪽으로): 등불에서 좁게 나와 넓어지고 가장자리와 끝이 부드럽게 사라진다. 칼날처럼 보이지 않게 한 줄씩 칠한다
+function faRaySprite() {
+  return eaBake('beamRay', 200, 44, 2, c => {
+    for (let x = 0; x < 200; x++) {
+      const half = 20 * (0.42 + 0.58 * easeOutCubic(clamp(x / 70, 0, 1)));
+      const k = easeOutCubic(clamp(x / 18, 0, 1)) * (1 - clamp((x - 128) / 72, 0, 1) ** 1.6);
+      const fill = c.createLinearGradient(0, -half, 0, half);
+      for (const [at, color, alpha] of [[0, '255,140,40', 0], [0.16, '255,160,54', 0.22], [0.3, '255,200,90', 0.6], [0.42, '255,240,190', 0.95], [0.5, '255,255,244', 1]]) {
+        fill.addColorStop(at, `rgba(${color},${alpha * k})`);
+        if (at < 0.5) fill.addColorStop(1 - at, `rgba(${color},${alpha * k})`);
+      }
       c.fillStyle = fill;
+      c.fillRect(x - 100, -half, 1.06, half * 2);
+    }
+  });
+}
+// 도는 빛줄기의 뒷빛: 방금 지나온 부채꼴이 옅게 남는다(오른쪽으로 뻗은 줄기 기준, 돌아온 쪽 = 위)
+const FA_WAKE = 0.62; // 부채꼴 폭(라디안)
+function faWakeSprite() {
+  return eaBake('beamWake', 200, 200, 1.5, c => {
+    const cut = 26;
+    for (let i = 0; i < cut; i++) {
+      const fade = (1 - i / cut) ** 1.7;
+      const light = c.createRadialGradient(0, 0, 6, 0, 0, 98);
+      light.addColorStop(0, `rgba(255,206,110,${0.5 * fade})`);
+      light.addColorStop(0.7, `rgba(255,176,70,${0.32 * fade})`);
+      light.addColorStop(1, 'rgba(255,150,40,0)');
+      c.fillStyle = light;
       c.beginPath();
-      c.moveTo(from, -half * 0.45);
-      c.quadraticCurveTo(from + 16, -half, from + 40, -half);
-      c.lineTo(to - 46, -half);
-      c.quadraticCurveTo(to - 14, -half * 0.7, to, 0);
-      c.quadraticCurveTo(to - 14, half * 0.7, to - 46, half);
-      c.lineTo(from + 40, half);
-      c.quadraticCurveTo(from + 16, half, from, half * 0.45);
+      c.moveTo(0, 0);
+      c.arc(0, 0, 98, -((i + 1.06) / cut) * FA_WAKE, -(i / cut) * FA_WAKE);
       c.closePath();
       c.fill();
-    };
-    paint(19, -100, 100, k => `rgba(255,150,40,${0.34 * k})`);
-    paint(13, -100, 99, k => `rgba(255,204,96,${0.7 * k})`);
-    paint(7, -98, 97, k => `rgba(255,252,232,${k})`);
+    }
   });
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha *= Math.min(1, alpha);
-  g.translate(x, y);
-  g.rotate(a);
-  g.drawImage(canvas, 0, -width / 2, length, width);
-  g.restore();
+}
+// 등대처럼 도는 빛기둥: 앞뒤 두 줄기와 지나온 자리의 뒷빛. a = 지금 각도, width = 맞는 폭, from = 몸에서 띄우는 거리(피오가 빛에 묻히지 않게)
+export function faSweep(g, x, y, a, length, width, alpha = 1, from = 0) {
+  if (alpha <= 0.01) return;
+  const wake = faWakeSprite();
+  const ray = faRaySprite();
+  for (const side of [a, a + Math.PI]) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha *= alpha;
+    g.translate(x, y);
+    g.rotate(side);
+    g.drawImage(ray, from, -width * 0.95, length * 1.12 - from, width * 1.9);
+    g.globalAlpha *= 0.8;
+    g.drawImage(wake, -length, -length, length * 2, length * 2);
+    g.restore();
+  }
 }
 // 장판(누운 타원): 불 · 얼음 · 번개
 const FA_FIELD = Object.freeze({
@@ -282,17 +301,21 @@ const FA_SCENES = {
     faHero(g, char, time);
   },
   'split:b'(g, time, char) {
-    const t = eaLoop(time, 1.15);
+    // 피오가 가운데 서고 빛줄기가 등대처럼 돈다. 줄기가 지나간 자리의 적이 차례로 쓰러진다
+    const turn = 1.5; // 반 바퀴에 걸리는 초
+    const start = -1.45;
+    const a = start + (time / turn) * Math.PI;
     eaBack(g, '#7a4a1c');
-    const a = -0.76;
-    const at = d => [24 + Math.cos(a) * d, 74 + Math.sin(a) * d];
-    [26, 44, 62, 80].forEach((d, i) => { const [x, y] = at(d); faFoe(g, x, y + 5, 0.42, time, i, t, 0.3); });
-    faFoe(g, 86, 74, 0.38, time, 6, 1);
-    faFoe(g, 22, 26, 0.38, time, 7, 1);
-    const k = eaPulse(t, 0.24, 0.5);
-    if (k > 0) faBeam(g, 24, 74, a, 118, 26 * (1 - k * 0.7), 1.2 * (1 - k * k));
-    else eaGlow(g, '#ffd45a', 26, 72, 6 + 52 * t, 0.8);
-    faHero(g, char, time);
+    [-1.05, -0.3, 0.42, 1.12].forEach((dir, i) => {
+      for (const side of [0, Math.PI]) {
+        // 줄기가 이 적을 지난 뒤 흐른 시간: 0이면 막 맞았고, 한 박자 쉬었다가 다시 나타난다
+        const since = eaLoop(time - ((dir - start) / Math.PI) * turn, turn);
+        const d = 34 + ((i * 7 + (side ? 5 : 0)) % 11);
+        faFoe(g, 50 + Math.cos(dir + side) * d, 54 + Math.sin(dir + side) * d * 0.92 + 5, 0.4, time, i + (side ? 4 : 0), since < 0.12 ? 9 + since : since < 0.55 ? 99 : since - 0.55, 9);
+      }
+    });
+    faSweep(g, 50, 54, a, 60, 14, 1);
+    faHero(g, char, time, 50, 70);
   },
   'firefly:a'(g, time, char) {
     const t = eaLoop(time, 1.7);
@@ -739,7 +762,7 @@ const FA_SCENES = {
 };
 // 움직임 줄이기: 그 갈래가 가장 잘 보이는 순간 한 장
 const FA_STILL = Object.freeze({
-  'split:a': 0.55, 'split:b': 0.34, 'firefly:a': 0.5, 'firefly:b': 1.3, 'orbit:a': 0.6, 'orbit:b': 0.8, 'meteor:a': 1, 'meteor:b': 0.6, 'silk:a': 1.6, 'silk:b': 2.3,
+  'split:a': 0.55, 'split:b': 0.62, 'firefly:a': 0.5, 'firefly:b': 1.3, 'orbit:a': 0.6, 'orbit:b': 0.8, 'meteor:a': 1, 'meteor:b': 0.6, 'silk:a': 1.6, 'silk:b': 2.3,
   'blaze:a': 1.7, 'blaze:b': 0.55, 'iceField:a': 1.35, 'iceField:b': 1.4, 'zapField:a': 0.58, 'zapField:b': 0.5, 'turret:a': 0.55, 'turret:b': 0.5, 'mine:a': 0.95, 'mine:b': 0.8,
   'totem:a': 0.35, 'totem:b': 1.1, 'scarecrow:a': 1.4, 'scarecrow:b': 1.45,
 });

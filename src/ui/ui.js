@@ -67,6 +67,11 @@ const uiQueenSvg = () => uiIconOr('queenSpider', 'crown');
 // 사건 → 경고 띠(main.js route()가 ui.handleEvent(event)로 넘긴다). 물결 예고는 HUD(hud.wave)만으로도 뜬다.
 // v0.21 캐릭터별 봉인 줄: 그 판 캐릭터 줄이 있으면 그것, 없으면 기본(안내) 줄(작가 §0)
 const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] && GROWTH_COPY.seal.by[char][kind]) || GROWTH_COPY.seal[kind] || '', vars);
+// "○○ 봉인 획득! 이번 판에 바로 쓸 수 있어요"처럼 긴 글은 느낌표 뒤를 작은 둘째 줄로 내린다(접은 폴드 411px에서 오른쪽이 잘렸다)
+const uiTwoLines = line => {
+  const at = String(line).indexOf('! ');
+  return at > 0 ? { text: line.slice(0, at + 1), sub: line.slice(at + 2) } : { text: line };
+};
 const uiEventAlert = (event, ctx = {}) => {
   const char = ctx.char || 'pio';
   switch (event.type) {
@@ -88,7 +93,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'revive': return { key: `revive:${Math.round(event.x || 0)}`, text: (GROWTH_COPY.reviveBy && GROWTH_COPY.reviveBy[char]) || GROWTH_COPY.revive, tone: 'gold', glyph: 'sun', ms: 2400 };
     // v0.22 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신). v0.23: 어둠 껍데기 띠(shellClose · shellCrack · shellBreak)는 지웠다
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2800 };
-    case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, text: uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
+    case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, ...uiTwoLines(uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) })), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: UI_WAVE_TEXT[event.kind] || UI_WAVE_TEXT.surge, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
     case 'eliteSpawn': {
       // v0.23: 작은 포획자(망태 대장)는 없어졌다. 옛 사건에 captor가 붙어 와도 보통 우두머리 띠로 띄운다
@@ -1020,7 +1025,7 @@ export function createUI(root, handlers) {
     if (alert.text) run.hintQuiet.set(alert.text, performance.now() + UI_HINT_QUIET_MS);
     clearTimeout(waveTimer);
     alertKey = alert.key || '';
-    waveEl.className = `wave-banner tone-${alert.tone || 'danger'}${alert.hold ? ' warn' : ' go'}`;
+    waveEl.className = `wave-banner tone-${alert.tone || 'danger'}${alert.hold ? ' warn' : ' go'}${alert.sub ? ' two' : ''}`; // two = 두 줄(아래 표시들이 더 내려간다)
     // 그림: 얼굴(누리 등) · 이미 그린 그림(v0.21 봉인·무기, svg) · 아이콘 이름(glyph)
     const art = alert.face
       ? `<i class="wb-face" aria-hidden="true">${faceSvg(alert.face)}</i>`
@@ -1033,6 +1038,7 @@ export function createUI(root, handlers) {
     hud.classList.add('wave-on');
     hideNightCard();
     endBossName();
+    if (waveEl.scrollWidth > waveEl.clientWidth + 1) waveEl.classList.add('tight'); // 좁은 화면에서 넘치면 글자를 줄이고 줄을 바꾼다
     uiRestart(waveEl, 'show');
     // 물결 예고는 HUD가 예고를 끝낼 때 닫는다(없으면 길게 두었다 닫는다)
     waveTimer = setTimeout(hideWave, alert.hold ? 6000 : alert.ms || UI_ALERT_MS);

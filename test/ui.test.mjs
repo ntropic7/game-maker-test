@@ -2152,7 +2152,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       assert.equal(await nodes(), 'done done open* lock lock');
       assert.equal(await t('#step-line'), '3단계 별똥별 밤별똥별이 떨어져요. 적도 맞으면 다쳐요');
       assert.match(await t('#step-prize'), /^깨면 불씨 능력 \d개가 새로 열려요$/);
-      assert.equal(await t('#start-btn .sb-sub'), '3단계 별똥별 밤');
+      assert.equal(await t('#start-btn .sb-sub'), '3단계 별똥별 밤 · 엽전 +25%');
       assert.equal(await page.getAttribute('#start-btn', 'data-step'), '3');
       // 시작 선물: 없음 + 열린 셋(짚신 · 기름 · 누비옷), 피오는 짚신(고른 칸만 이름을 펼친다)
       assert.deepEqual(await page.$$eval('#gift-row [data-gift]', l => l.map(b => [b.dataset.gift, b.getAttribute('aria-pressed')])), [['', 'false'], ['boots', 'true'], ['oil', 'false'], ['coat', 'false']]);
@@ -3802,7 +3802,7 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       // 시험 칸: 봉인 맡김 띠 대신 "{무기}, 이번 판에 바로 써!"(맡김이 바로 뒤에 와도)
       await event({ type: 'sealTrial', weapon: 'orbit' });
       await event({ type: 'sealBanked', weapon: 'orbit', legend: false });
-      assert.equal(await band(), '회전 등불 봉인 획득! 이번 판에 바로 쓸 수 있어요');
+      assert.deepEqual(await page.$$eval('#wave-banner .wb-lines > *', l => l.map(el => el.textContent)), ['회전 등불 봉인 획득!', '이번 판에 바로 쓸 수 있어요'], '두 줄 띠');
       // v0.23 작은 포획자(망태 대장)는 없어졌다: 옛 사건에 captor가 붙어 와도 보통 우두머리 띠
       await event({ type: 'eliteSpawn', kind: 'moth', captor: true, x: 3, y: 3 });
       assert.equal(await band(), '나방 대장 등장!');
@@ -4352,6 +4352,50 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await page.waitForTimeout(400);
       assert.deepEqual(await calls(page), [['card', 'form:scarecrow:b']]);
       assert.deepEqual(env.errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}
+
+for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) {
+  test(`v0.27 경고 띠 ${width}×${height}: 어떤 사건 · 무기 · 캐릭터의 글도 띠 안에 다 들어가고 화면을 넘지 않는다`, async () => {
+    const env = await openHarness({ width, height });
+    const { page, errors } = env;
+    try {
+      const bad = await page.evaluate(async () => {
+        const { ITEMS } = await import('/src/core/items.js');
+        const { GROWTH_COPY } = await import('/src/core/growthCopy.js');
+        const weapons = [...new Set([...ITEMS.filter(i => i.cat === 'weapon').map(i => i.id), ...Object.keys(GROWTH_COPY.legends || {})])];
+        const events = [
+          ...['surge', 'mixed', 'ring', 'rush'].map((kind, index) => ({ type: 'waveWarning', kind, index })),
+          ...['moth', 'burr', 'spider', 'lump', 'boar'].map((kind, x) => ({ type: 'eliteSpawn', kind, x: x + 1 })),
+          { type: 'eliteKilled', x: 1 }, { type: 'midbossWarning' }, { type: 'midbossWarning', kind: 'queenSpider' }, { type: 'midbossPhase2' }, { type: 'midbossPhase2', kind: 'queenSpider' },
+          { type: 'midbossKilled' }, { type: 'midbossKilled', kind: 'queenSpider' }, { type: 'bossWarning' }, { type: 'lighthouseLow' }, { type: 'missionDone', goal: 105 }, { type: 'dawnBlocked', need: 12 },
+          { type: 'nestDrop', seal: true, x: 1, y: 1 }, { type: 'nestDrop', x: 2, y: 2 }, { type: 'nestGone', x: 1 }, { type: 'revive', x: 1 },
+          ...['kingBurr', 'queenSpider', 'beetle'].map((kind, id) => ({ type: 'bossEnrage', kind, id })),
+          ...weapons.flatMap(weapon => [{ type: 'sealDrop', weapon, x: 1 }, { type: 'sealDrop', weapon, legend: true, x: 2 }, { type: 'sealBanked', weapon }, { type: 'sealBanked', weapon, legend: true }, { type: 'sealLost', weapon }, { type: 'sealTrial', weapon }]),
+        ];
+        const el = document.querySelector('#wave-banner');
+        const out = [];
+        let shown = 0;
+        for (const experiment of [undefined, 'weaver', 'builder']) {
+          window.ui.showHud(true);
+          window.ui.updateHud(window.snap(experiment ? { experiment } : {}));
+          for (const event of events) {
+            window.ui.alert('-', 'plain');
+            window.ui.handleEvent(event);
+            if (el.hidden || el.textContent.trim() === '-') continue;
+            shown++;
+            const r = el.getBoundingClientRect();
+            if (el.scrollWidth > el.clientWidth + 1 || r.left < 0 || r.right > innerWidth || r.height > 84) out.push([el.innerText.replace(/\s+/g, ' '), el.scrollWidth - el.clientWidth, Math.round(r.height)]);
+          }
+        }
+        return { out, shown };
+      });
+      assert.ok(bad.shown > 100, `띄운 띠 ${bad.shown}`);
+      assert.deepEqual(bad.out, []);
+      assert.deepEqual(errors, []);
     } finally {
       await env.close();
     }

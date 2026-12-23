@@ -1971,6 +1971,7 @@ export function createRenderer(canvas) {
     const w = cssWidth;
     const h = cssHeight;
     if (state && !stage.quiet()) { // v0.27 보스 연출 동안 말풍선 · 화살표는 쉰다
+      const under = (options.hudInset || 0) + 6; // 위쪽 HUD(보스 체력 막대 · 할 일 줄) 아래 끝: 말풍선 몸통은 이 아래로만 뜬다
       for (const bubble of state.bubbles) {
         // 자리가 정해진 말풍선(예: 금빛 귀환 때 등대 위)은 그 자리에 띄운다.
         // 새벽 장면의 말풍선(예: 누리 "저 강 건너도 불이 꺼졌대")은 등대 앞 모임에 선 그 주민 위에 띄운다.
@@ -1990,9 +1991,10 @@ export function createRenderer(canvas) {
         const tw = ctx.measureText(label).width + 18;
         // 화면 가장자리에서 잘리지 않게 말풍선 몸통만 안쪽으로 당긴다(꼬리는 주인 위치 그대로).
         const bx = clamp(s.x, tw / 2 + 6, w - tw / 2 - 6);
+        const by = Math.max(s.y - 26, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
         ctx.beginPath();
-        ctx.roundRect(bx - tw / 2, s.y - 26, tw, 24, 12);
-        ctx.moveTo(s.x - 5, s.y - 3); ctx.lineTo(s.x, s.y + 4); ctx.lineTo(s.x + 5, s.y - 3);
+        ctx.roundRect(bx - tw / 2, by, tw, 24, 12);
+        if (by <= s.y - 26) { ctx.moveTo(s.x - 5, s.y - 3); ctx.lineTo(s.x, s.y + 4); ctx.lineTo(s.x + 5, s.y - 3); }
         // 밝은 금빛 효과 위에서도 말풍선이 떠 보이도록 어두운 테를 두른다.
         ctx.strokeStyle = 'rgba(40,26,22,0.55)';
         ctx.lineWidth = 3;
@@ -2002,7 +2004,7 @@ export function createRenderer(canvas) {
         ctx.fillStyle = '#3a2c2a';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, bx, s.y - 14);
+        ctx.fillText(label, bx, by + 12);
       }
       if (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
         golden.drawScreen(state, w, h);

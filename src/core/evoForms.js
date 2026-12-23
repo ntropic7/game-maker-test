@@ -1,7 +1,7 @@
 // v0.27 둘째 진화 12종의 움직임(설계 docs/design/afterlight-v027-embers.md §6). 수치는 config WEAPON_FORMS, 이름 · 설명은 items.js EVOLUTIONS_B.
 // 오너 테스트 #7 "캐릭터별 두세 판 하면 새로운 맛이 안 난다": 같은 캐릭터라도 어느 갈래로 진화했는지에 따라 후반 싸움이 달라지게 한다.
 // 둘째(B)는 5단계 무기 위에 얹힌다: 무기 코드(combat · weapons · thread · builder)가 정해진 자리에서 여기 함수를 부르고,
-// 땅 위에 남는 것(state.formFx: 큰 별 · 불구덩이 · 번지는 얼음 · 포탄 · 작은 지뢰)은 updateForms가 매 틱 돌린다.
+// 땅 위에 남는 것(state.formFx: 큰 별 · 불구덩이 · 번지는 얼음 · 포탄 · 작은 지뢰)은 updateForms가 매 틱 돌린다. formFx.beam = 도는 빛기둥.
 // 난수는 쓰지 않는다: 자리는 적이 몰린 곳이나 좌표에서 정해 같은 판이 그대로 재현된다. 그림은 render/formFx.js.
 import { WEAPON_FORMS, PLAYER, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
@@ -67,54 +67,60 @@ function evCrowded(state, x, y, range, r, tries) {
 }
 
 // ───────── 피오 ─────────
-// 빛기둥(빛탄): 부채 대신 every초마다 굵은 한 줄기. 가까운 후보 몇 곳에 대 보고 가장 많이 꿰는 쪽으로 쏜다. 반환: 다음 발사까지(초), 과녁이 없으면 0
-export function firePillar(state) {
+// 빛기둥(빛탄): 부챗살 대신 굵은 빛줄기 한 쌍(앞뒤)이 등대처럼 내 둘레를 돈다. 닿은 적을 모두 꿰뚫고 바깥으로 크게 밀어낸다(push).
+// 미는 힘이 이 갈래의 목숨줄이다. 부챗살은 1초에 서른 발 넘게 맞히며 코앞의 나방을 계속 밀어내는데, 처음 만든 '겨눠 쏘는 한 줄기'와
+// 살짝만 미는 도는 빛은 처치 수가 같아도 더 많이 맞아서 봇이 곧 쓰러졌다(같은 시드 스무 짝: 부챗살 15승 · 한 줄기 5승). 피해를 올려도 같았다.
+export function sweepPillar(state, dt) {
+  if (state.phase !== 'playing') return;
   const spec = WEAPON_FORMS.split;
   const { player } = state;
-  const y0 = player.y - 8;
-  const reachMult = metaMult(state, 'pioRange');
-  const range = PLAYER.shotRange * reachMult;
-  const length = spec.length * reachMult;
+  const fx = state.formFx;
+  const beam = fx.beam || (fx.beam = { a: -Math.PI / 2, x: 0, y: 0, length: 0, width: 0, rate: 0, turn: 0, hits: 0, kills: 0, hitAt: state.t, bossAt: -9 });
+  beam.x = player.x;
+  beam.y = player.y - 8;
+  beam.length = spec.length * metaMult(state, 'pioRange');
   // 피오 특기 부채살(pioExtra)은 갈래 대신 굵기로 바뀐다
-  const half = (spec.width / 2) * gearMult(state, 'area') * (1 + 0.15 * metaAdd(state, 'pioExtra'));
-  evNear.length = 0;
-  for (const enemy of state.grid.query(player.x, player.y, length + 40, evQuery)) {
-    if (!evHits(enemy)) continue;
-    const lift = enemy.midboss ? 30 : 0;
-    evNear.push({ enemy, x: enemy.x - player.x, y: enemy.y - lift - y0, r: enemy.radius, w: enemy.midboss ? 6 : 1, d2: dist2(enemy.x, enemy.y, player.x, player.y) });
-  }
-  const boss = evBoss(state);
-  if (boss) evNear.push({ enemy: null, x: boss.x - player.x, y: boss.y - 30 - y0, r: boss.radius, w: 6, d2: Math.max(0, Math.sqrt(dist2(boss.x, boss.y, player.x, player.y)) - boss.radius) ** 2 });
-  evNear.sort((a, b) => a.d2 - b.d2);
-  if (!evNear.length || evNear[0].d2 > range * range) return 0;
-  const on = (item, cos, sin) => {
-    const along = item.x * cos + item.y * sin;
-    return along > -item.r && along < length + item.r && Math.abs(item.y * cos - item.x * sin) < half + item.r * 0.7;
-  };
-  let angle = 0;
-  let bestN = -1;
-  for (let i = 0; i < evNear.length && i < spec.tries && evNear[i].d2 <= range * range; i++) {
-    const a = Math.atan2(evNear[i].y, evNear[i].x);
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    let n = 0;
-    for (const item of evNear) if (on(item, cos, sin)) n += item.w;
-    if (n > bestN) {
-      bestN = n;
-      angle = a;
+  beam.width = spec.width * gearMult(state, 'area') * (1 + 0.15 * metaAdd(state, 'pioExtra'));
+  beam.rate = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
+  beam.a = (beam.a + beam.rate * dt) % EV_TWO_PI;
+  const cos = Math.cos(beam.a);
+  const sin = Math.sin(beam.a);
+  const half = beam.width / 2;
+  const gap = (Math.PI / beam.rate) * 0.6; // 한 번 지나갈 때 한 번만 맞는다(앞뒤 두 줄기라 반 바퀴마다 다시)
+  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'split');
+  const on = (x, y, r) => Math.abs(x * cos + y * sin) < beam.length + r * 0.7 && Math.abs(y * cos - x * sin) < half + r * 0.7;
+  for (const enemy of state.grid.query(player.x, player.y, beam.length + 40, evQuery)) {
+    if (!evHits(enemy) || (enemy.beamAt !== undefined && state.t - enemy.beamAt < gap)) continue;
+    const x = enemy.x - beam.x;
+    const y = enemy.y - (enemy.midboss ? 30 : 0) - beam.y;
+    if (!on(x, y, enemy.radius)) continue;
+    enemy.beamAt = state.t;
+    beam.hitAt = state.t;
+    beam.hits++;
+    const d = Math.hypot(x, y) || 1;
+    if (damageEnemy(state, enemy, damage * (enemy.midboss ? spec.bossScale : 1), 'pillar', x / d, y / d, 0)) beam.kills++;
+    else if (!enemy.midboss) {
+      // 순간이동처럼 튀지 않게 속도로 민다(합쳐서 push ÷ 6만큼 밀린다). 도는 쪽으로도 조금 쓸려 간다. 우두머리는 덜 밀린다
+      const push = spec.push * (enemy.elite ? 0.4 : 1);
+      enemy.kvx = (x / d - (y / d) * 0.3) * push;
+      enemy.kvy = (y / d + (x / d) * 0.3) * push;
     }
   }
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'split');
-  const hit = evNear.filter(item => on(item, cos, sin));
-  let kills = 0;
-  for (const item of hit) {
-    if (!item.enemy) damageBoss(state, damage * spec.bossScale, 'shot');
-    else if (damageEnemy(state, item.enemy, damage * (item.enemy.midboss ? spec.bossScale : 1), 'pillar', cos, sin, 5)) kills++;
+  const boss = evBoss(state);
+  if (boss && state.t - beam.bossAt >= gap && on(boss.x - beam.x, boss.y - 30 - beam.y, boss.radius)) {
+    beam.bossAt = state.t;
+    beam.hitAt = state.t;
+    beam.hits++;
+    damageBoss(state, damage * spec.bossScale, 'shot');
   }
-  emit(state, 'pillar', { x: player.x, y: y0, a: angle, length, width: half * 2, hits: hit.length, kills });
-  return spec.every * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state);
+  // 반 바퀴마다 한 번 알린다(소리 · 불티)
+  beam.turn += beam.rate * dt;
+  if (beam.turn >= Math.PI) {
+    beam.turn -= Math.PI;
+    emit(state, 'pillar', { x: Math.round(beam.x), y: Math.round(beam.y), a: beam.a, length: Math.round(beam.length), width: Math.round(beam.width), hits: beam.hits, kills: beam.kills });
+    beam.hits = 0;
+    beam.kills = 0;
+  }
 }
 
 // 튀는 반딧불: 방금 맞힌 적에게서 가장 가까운 다른 적으로 곧장 꺾는다. 반환: 튀었나(아니면 부르는 쪽이 탄을 없앤다)

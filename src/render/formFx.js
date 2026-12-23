@@ -6,11 +6,10 @@
 import { TAU, clamp, lerp } from '../core/math.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { eaGlow, eaFlame, eaBurst, eaRingWave } from './emberArt.js';
-import { faBeam, faPillar, faSwirl, faShell, faBigStar } from './formArt.js';
+import { faSweep, faPillar, faSwirl, faShell, faBigStar } from './formArt.js';
 import { rxBolt, rxCrystalSprite, rxLanternSprite } from './rosterFx.js';
 
 const FF_MAX = 60;
-const FF_BEAM = 0.3;
 const FF_HOP = 0.24;
 const FF_PILLAR = 0.62;
 const FF_FROST = 0.6;
@@ -18,12 +17,14 @@ const FF_TAIL = 7; // 던지는 등불 꼬리 표본 수
 
 export function createFormFx({ ctx, camera, particles }) {
   let clock = 0;
-  let items = []; // { kind: beam | hop | burst | pillar | frost | wave, t, dur, … }
+  let items = []; // { kind: hop | burst | pillar | frost | wave, t, dur, … }
   let tails = []; // 던지는 등불: 등불마다 지난 자리 [{ x, y }]
+  let sweep = null; // 도는 빛기둥 { a, k }: 계산(1/60초)보다 자주 그려도 끊기지 않게 각도를 스스로 돌린다
 
   function reset() {
     items = [];
     tails = [];
+    sweep = null;
   }
   function push(item) {
     if (items.length >= FF_MAX) items.shift();
@@ -35,9 +36,7 @@ export function createFormFx({ ctx, camera, particles }) {
   function handle(event, state) {
     switch (event.type) {
       case 'pillar':
-        push({ kind: 'beam', dur: FF_BEAM, x: event.x, y: event.y, a: event.a, length: event.length, width: event.width });
-        particles.burst(event.x + Math.cos(event.a) * 26, event.y + Math.sin(event.a) * 26, 4, { kind: 'spark', speed: 220, life: 0.22, size: 2.4, color: '#ffe08a' });
-        return true;
+        return true; // 반 바퀴마다 한 번(소리만). 줄기는 state.formFx.beam을 보고 늘 그린다
       case 'fireflyHop':
         if (near((event.x0 + event.x1) / 2, (event.y0 + event.y1) / 2, 100)) push({ kind: 'hop', dur: FF_HOP, x0: event.x0, y0: event.y0, x1: event.x1, y1: event.y1 });
         return true;
@@ -94,6 +93,17 @@ export function createFormFx({ ctx, camera, particles }) {
     for (let i = items.length - 1; i >= 0; i--) {
       items[i].t += dt;
       if (items[i].t >= items[i].dur) items.splice(i, 1);
+    }
+    const beam = state && state.formFx && state.formFx.beam;
+    if (!beam) sweep = null;
+    else {
+      if (!sweep) sweep = { a: beam.a, k: 0 };
+      // 싸우는 동안은 환하게, 닿는 적이 없으면 옅게, 판이 끝나면(새벽 · 쓰러짐) 사라진다
+      const live = state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest';
+      sweep.k += clamp((live ? (state.t - beam.hitAt < 1.6 ? 1 : 0.38) : 0) - sweep.k, -dt * 1.6, dt * 3);
+      if (state.phase === 'playing') sweep.a += beam.rate * dt;
+      const off = Math.atan2(Math.sin(beam.a - sweep.a), Math.cos(beam.a - sweep.a));
+      sweep.a += Math.abs(off) > 0.6 ? off : off * Math.min(1, dt * 14);
     }
     // 던지는 등불의 지난 자리
     const fx = state && state.weaponFx;
@@ -158,16 +168,18 @@ export function createFormFx({ ctx, camera, particles }) {
     for (const item of items) {
       if (used >= 10) break;
       const k = 1 - item.t / item.dur;
-      if (item.kind === 'beam') {
-        for (let i = 1; i <= 3; i++) lighting.add(item.x + Math.cos(item.a) * item.length * 0.27 * i, item.y + Math.sin(item.a) * item.length * 0.27 * i, 74, 0.7 * k, '#ffd98a', 0.2 * k);
-        used += 2;
-      } else if (item.kind === 'burst') lighting.add(item.x, item.y, item.r * 1.6, 0.85 * k, item.color, 0.3 * k);
+      if (item.kind === 'burst') lighting.add(item.x, item.y, item.r * 1.6, 0.85 * k, item.color, 0.3 * k);
       else if (item.kind === 'pillar') lighting.add(item.x, item.y - 24, 120, 0.9 * k, '#ff9a4a', 0.32 * k);
       else continue;
       used++;
     }
     const form = state.formFx;
     if (!form) return;
+    if (sweep && form.beam) {
+      for (const side of [0, Math.PI]) for (const q of [0.38, 0.78]) {
+        lighting.add(state.player.x + Math.cos(sweep.a + side) * form.beam.length * q, state.player.y - 8 + Math.sin(sweep.a + side) * form.beam.length * q, 66, 0.6 * sweep.k, '#ffd98a', 0.16 * sweep.k);
+      }
+    }
     for (const crater of form.craters) lighting.add(crater.x, crater.y, crater.r * 1.5, 0.8 * clamp((crater.until - state.t) / 0.5, 0, 1), '#ffbc62', 0.25);
     for (const star of form.stars) lighting.add(star.x, star.y - 10, star.r * 1.3, 0.55, '#ffd98a', 0.2);
     for (let i = 0; i < form.shells.length && i < 6; i++) lighting.add(form.shells[i].x, form.shells[i].y, 40, 0.4, '#ffb45a', 0.12);
@@ -281,14 +293,14 @@ export function createFormFx({ ctx, camera, particles }) {
   }
 
   // 폭발 층
-  function drawFx() {
+  function drawFx(state) {
+    const beam = state && state.formFx && state.formFx.beam;
+    if (sweep && beam && sweep.k > 0.01) {
+      faSweep(ctx, state.player.x, state.player.y - 8, sweep.a, beam.length * Math.min(1, 0.4 + 1.5 * sweep.k), beam.width, 0.9 * sweep.k, 15);
+    }
     for (const item of items) {
       const k = item.t / item.dur;
       switch (item.kind) {
-        case 'beam':
-          faBeam(ctx, item.x, item.y, item.a, item.length, item.width * 1.5 * (1 - 0.75 * k), 1.25 * (1 - k * k));
-          eaGlow(ctx, '#ffe6a0', item.x + Math.cos(item.a) * 18, item.y + Math.sin(item.a) * 18, 32 * (1 - k), 0.9 * (1 - k));
-          break;
         case 'hop': {
           const mx = lerp(item.x0, item.x1, Math.min(1, k * 2.2));
           const my = lerp(item.y0, item.y1, Math.min(1, k * 2.2));

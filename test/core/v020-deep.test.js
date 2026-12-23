@@ -1,6 +1,6 @@
 // v0.20 깊은 밤(어려움, Core-N): 판 옵션 difficulty 'deep' → state.difficulty. 보통 적 체력 ×1.4(나방도 ×1.4)·속도 ×1.08(우두머리 포함),
 // 나방 ×1.25, 빛갉이 무리 +1, 보스·중간 보스·해오라기 체력 ×1.3, 구조 목표 +10, 랭크 점수 ×1.1(100 상한). 첫 판(튜토리얼)은 언제나 보통.
-// 캐릭터별 값(DIFFICULTY.deep.byChar): 도담은 빛갉이 추가 없음, 다올은 적·나방 체력 ×2.8(v0.21 QA 3차. 옛 도담 나방 체력·적 속도 ×1 면제는 없앴다).
+// 캐릭터별 값(DIFFICULTY.deep.byChar): 도담은 빛갉이 추가 없음, 다올은 적·나방 체력이 조금 더 크다(v0.27 ×2.6. 옛 도담 나방 체력·적 속도 ×1 면제는 없앴다).
 // 근거: docs/design/afterlight-roadmap-release.md §M2-3. 배율은 config DIFFICULTY, 도우미는 src/core/difficulty.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,13 +39,13 @@ test('깊은 밤 옵션: createRun difficulty → state.difficulty · 첫 판은
 const DEEP_KEYS = ['enemyHp', 'mothHp', 'enemySpeed', 'mothRate', 'bossHp'];
 
 // v0.21(Core-R): 10분 판이라 구조 목표가 90으로 늘어 깊은 밤 더하기도 +10 → +15(설계 §3.4)
-test('깊은 밤 배율 표(v0.22 QA 2차): 체력 ×2.0 · 나방 체력 ×2.0 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 빛갉이 +0 · 다올은 체력 ×2.2', () => {
+test('깊은 밤(5단계) 배율 표(v0.27): 체력 ×2.4 · 나방 체력 ×2.4 · 속도 ×1.12 · 나방 ×1.5 · 빛갉이 +1 · 보스 ×2.2 · 목표 +15 · 랭크 ×1.1 (보통 판은 모두 1·0) · 도담은 빛갉이 +0 · 다올은 체력 ×2.2', () => {
   const { byChar, ...base } = DEEP;
-  // v0.22 QA 2차: 체력 곡선 ×1.25가 깊은 밤에도 곱해져 2.2 → 2.0, 다올 2.8 → 2.2
-  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 2.0, mothHp: 2.0, enemySpeed: 1.12, mothRate: 1.5, gnawerExtra: 1, bossHp: 2.0, goalAdd: 15 });
+  // v0.22 QA 2차: 체력 곡선 ×1.25가 깊은 밤에도 곱해져 2.2 → 2.0, 다올 2.8 → 2.2. v0.27: 다 키우면 5단계가 4단계보다 쉬워서 2.0 → 2.4, 다올 2.6
+  assert.deepEqual(base, { name: '깊은 밤', enemyHp: 2.4, mothHp: 2.4, enemySpeed: 1.12, mothRate: 1.5, gnawerExtra: 1, bossHp: 2.2, goalAdd: 15 });
   // v0.20 PM: 도담은 깊은 밤에도 빛갉이를 더 보내지 않는다(나루 깊은 밤 도담 33% → 목표 안)
   // v0.21 QA 3차: 3차 도담은 면제 그대로 끝+깊은 밤 100%라 나방 체력·속도 면제를 없앴다. 다올은 2.2에서 90%라 체력 ×2.8
-  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { gnawerExtra: 0 }, daol: { enemyHp: 2.2, mothHp: 2.2 } });
+  assert.deepEqual(JSON.parse(JSON.stringify(byChar)), { dodam: { gnawerExtra: 0 }, daol: { enemyHp: 2.6, mothHp: 2.6 } });
   assert.equal(RANK.deepBonus, 1.1);
   for (const experiment of [null, 'weaver', 'builder']) {
     const normal = night({ experiment });

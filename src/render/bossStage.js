@@ -359,7 +359,7 @@ export function createBossStage({ ctx, camera, particles }) {
     clock += dt;
     if (intro) updateIntro(dt);
     if (death) updateDeath(dt, state);
-    if (home) updateHome(dt);
+    if (home) updateHome(dt, state && state.player);
     // 되찾은 수는 코어(state.embers)가 정하고, 날아오는 중인 것만 늦게 센다
     const got = state && state.embers ? state.embers.got : 0;
     if (!death && gained !== got) gained = got;
@@ -480,12 +480,29 @@ export function createBossStage({ ctx, camera, particles }) {
     }
   }
   // 새벽: 되찾은 불씨가 하나씩 등대 등실로 날아 들어간다. 들어갈 때마다 등대가 한 번씩 크게 밝아진다(판은 멈추지 않는다)
-  const homeK = i => clamp((home.t - 0.1 - i * 0.28) / 0.6, 0, 1);
+  // 불씨 셋이 피오를 떠나 등대 꼭대기 둘레를 크게 돌다가 하나씩 등실로 빨려 든다. 맡기기 폭발의 빛이 걷힌 뒤에 들어가야 보인다
+  const HOME = { out: 0.55, first: 0.8, gap: 0.34, dive: 0.42, ring: 96 };
+  const homeK = i => clamp((home.t - HOME.first - i * HOME.gap) / HOME.dive, 0, 1);
+  function homeAt(i, pl) {
+    const lift = easeInOutSine(clamp(home.t / HOME.out, 0, 1));
+    const dive = homeK(i) ** 2;
+    const orbit = clock * 1.5 + (i / home.n) * TAU;
+    const a = orbit + home.t * 3.4 + dive * 1.6;
+    const ring = HOME.ring * (1 - dive);
+    const x = lerp(pl.x + Math.cos(orbit) * 27, home.x + Math.cos(a) * ring, lift);
+    const y = lerp(pl.y - 20 + Math.sin(orbit) * 9, home.y + 6 + Math.sin(a) * ring * 0.42, lift) - Math.sin(lift * Math.PI) * 24;
+    return { x, y, r: lerp(3.8, 13, lift) * (1 - 0.35 * dive) };
+  }
   function goHome(x, y) {
     if (gained > 0 && !home) home = { x, y, t: 0, n: gained, in: 0 };
   }
-  function updateHome(dt) {
+  function updateHome(dt, pl) {
     home.t += dt;
+    // 꼬리: 큰 불씨가 지나간 자리에 잔불
+    if (pl) for (let i = home.in; i < home.n; i++) {
+      const at = homeAt(i, pl);
+      particles.spawn({ kind: 'glow', x: at.x, y: at.y, size: at.r * 0.62, life: 0.34, color: '#ff9a3a', gravity: 30 });
+    }
     while (home.in < home.n && homeK(home.in) >= 1) {
       home.in++;
       addFlash(camera, reduce ? 0.12 : 0.24, '#ffe2a0');
@@ -505,12 +522,8 @@ export function createBossStage({ ctx, camera, particles }) {
     if (home) {
       if (!front) return;
       for (let i = home.in; i < home.n; i++) {
-        const k = homeK(i);
-        const e = easeInOutSine(k);
-        const a = clock * 1.5 + (i / home.n) * TAU;
-        const x = lerp(pl.x + Math.cos(a) * 27, home.x, e);
-        const y = lerp(pl.y - 20 + Math.sin(a) * 9, home.y, e) - Math.sin(e * Math.PI) * 60;
-        bsDrawEmber(ctx, x, y, 4 + 7 * Math.sin(k * Math.PI) + 2 * k, clock + i * 1.7, 1);
+        const at = homeAt(i, pl);
+        bsDrawEmber(ctx, at.x, at.y, at.r, clock + i * 1.7, 1);
       }
       return;
     }

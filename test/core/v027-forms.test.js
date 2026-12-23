@@ -146,18 +146,25 @@ test('v0.27 요약 · HUD: 고른 갈래가 가방(form)과 요약(evolved · fo
   assert.deepEqual(summary.forms, { blaze: 'b' });
 });
 
-test('피오 빛기둥: 부챗살 대신 0.5초마다 굵은 한 줄기, 한 줄에 선 적을 모두 꿰뚫고 옆의 적은 그대로', () => {
+test('피오 빛기둥: 앞뒤 두 줄기가 둘레를 돈다. 사방의 적이 반 바퀴에 한 번씩 맞고 밀려나며, 가까운 적은 가는 빛탄이 막는다', () => {
   const state = withForm('pio', 'split');
-  const row = [80, 150, 220, 300, 380].map(d => dummy(state, OPEN.x + d, OPEN.y - 8));
-  const aside = dummy(state, OPEN.x - 200, OPEN.y + 120);
+  const ring = Array.from({ length: 12 }, (_, i) => dummy(state, OPEN.x + Math.cos((i / 12) * Math.PI * 2) * 150, OPEN.y - 8 + Math.sin((i / 12) * Math.PI * 2) * 150));
+  const away = dummy(state, OPEN.x + 380, OPEN.y - 8);
+  const spec = WEAPON_FORMS.split;
+  const start = ring.map(enemy => Math.hypot(enemy.x - OPEN.x, enemy.y - OPEN.y + 8));
+  const events = step(state, Math.PI / spec.spin + 0.1);
+  for (const enemy of ring) assert.ok(lost(enemy) > 0, '사방이 모두 맞는다');
+  const once = Math.min(...ring.map(lost));
+  assert.ok(ring.filter(enemy => lost(enemy) > once * 1.5).length <= 2, '한 번 지나갈 때 한 번');
+  assert.ok(ring.filter((enemy, i) => Math.hypot(enemy.x - OPEN.x, enemy.y - OPEN.y + 8) > start[i]).length >= 10, '바깥으로 밀린다');
+  assert.equal(lost(away), 0, '닿지 않는 먼 적');
+  assert.equal(count(events, 'pillar'), 1, '반 바퀴마다 한 번 알린다');
+  // 코앞은 가는 빛탄이 맡는다: 5단계 부챗살(7갈래)이 아니라 shots단계(1 = 한 줄기, 2 = 세 갈래)로 쏜다
+  assert.equal(state.shots.filter(shot => shot.from === 'pio').length, 0, '여기까지는 사격을 꺼 두었다');
   state.player.fireCd = 0;
-  const events = step(state, 1.05);
-  const beams = events.filter(e => e.type === 'pillar');
-  assert.ok(beams.length >= 2 && beams.length <= 3, `1초에 ${beams.length}번`);
-  assert.equal(beams[0].hits, 5);
-  for (const enemy of row) assert.ok(lost(enemy) > 0);
-  assert.equal(lost(aside), 0, '줄 밖');
-  assert.equal(state.shots.filter(s => s.kind !== 'villager').length, 0, '부챗살 탄은 나가지 않는다');
+  step(state, STEP);
+  assert.equal(state.shots.filter(shot => shot.from === 'pio').length, spec.shots === 1 ? 1 : 3);
+  assert.ok(state.formFx.beam.length > 200 && state.formFx.beam.rate > 2);
 });
 
 test('피오 튀는 반딧불: 한 마리가 적에게서 적으로 튀며 여러 번 맞힌다(처음 + 7번까지)', () => {

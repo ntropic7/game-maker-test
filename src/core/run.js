@@ -123,7 +123,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     midboss: null,
     boss: null,
     embers: { got: 0, kinds: [], open: null, avoid: [], powers: [], on: null, offers: [], queue: [], dead: [] }, // v0.27 되찾은 등대 불씨(emberState.js)와 불씨 능력(embers.js, startNight가 options.embers로 켠다)
-    formFx: { stars: [], craters: [], frost: [], shells: [], bomblets: [], net: null }, // v0.27 둘째 진화의 땅 위 물건(evoForms.js: 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음 · 번개 그물)
+    formFx: { stars: [], craters: [], frost: [], shells: [], bomblets: [], net: null, beam: null }, // v0.27 둘째 진화의 땅 위 물건(evoForms.js: 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음 · 번개 그물)
     event: null, // 판 중 사건(events.js)
     nets: [], // 은실 그물
     following: 0, // 피오를 쫓는 적 수(HUD "따라옴 N")
