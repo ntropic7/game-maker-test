@@ -1923,6 +1923,8 @@ const ITEM_CATS = Object.freeze({
 });
 
 const GEAR_SLOTS = 4; // 장비는 최대 4종(가진 장비의 다음 단계는 계속 나온다)
+// v0.27 마을 칸: 등대 · 구조대 아이템은 합쳐서 네 종류까지. 아홉 종을 모두 끝까지 올리면 판마다 같은 꼴로 끝났다(오너 테스트 #7)
+const VILLAGE_SLOTS = 4;
 const WEAPON_SLOTS = 4; // 무기 칸. v0.21 전설이 더해져 캐릭터 무기가 다섯이 되면서 실제로 걸린다(lighthouse.offerItemPool·chestRewards)
 
 // chars: 이 아이템이 나오는 캐릭터('pio' | 'daol' | 'dodam'). 없으면 모두.
@@ -2255,6 +2257,13 @@ function gearMult(state, key) {
 function gearCount(state) {
   const owned = state.cards?.owned || {};
   return ITEMS.filter(item => item.cat === 'gear' && (owned[item.id] || 0) > 0).length;
+}
+
+// 가진 마을 아이템(등대 · 구조대) 종류 수
+const isVillageItem = item => item.cat === 'lighthouse' || item.cat === 'caravan';
+function villageCount(state) {
+  const owned = state.cards?.owned || {};
+  return ITEMS.filter(item => isVillageItem(item) && (owned[item.id] || 0) > 0).length;
 }
 
 // 첫째 진화(A)인가. 무기 코드와 그림의 진화 가지는 모두 이것을 읽는다: 둘째(B)를 고르면 거짓이라 5단계 모습 위에 B의 움직임이 얹힌다
@@ -2867,6 +2876,7 @@ function createGrid(width, height, cellSize = 64) {
   const cols = Math.max(1, Math.ceil(width / cellSize));
   const rows = Math.max(1, Math.ceil(height / cellSize));
   const cells = Array.from({ length: cols * rows }, () => []);
+  const used = []; // 이번 틱에 하나라도 든 칸. 1,000칸을 매 틱 모두 비우면 판 계산의 5분의 1을 거기 쓴다(v0.27 실측)
   const cellOf = (x, y) => {
     const cx = Math.min(cols - 1, Math.max(0, Math.floor(x / cellSize)));
     const cy = Math.min(rows - 1, Math.max(0, Math.floor(y / cellSize)));
@@ -2874,10 +2884,13 @@ function createGrid(width, height, cellSize = 64) {
   };
   return {
     clear() {
-      for (const cell of cells) cell.length = 0;
+      for (let i = 0; i < used.length; i++) used[i].length = 0;
+      used.length = 0;
     },
     insert(item) {
-      cells[cellOf(item.x, item.y)].push(item);
+      const cell = cells[cellOf(item.x, item.y)];
+      if (!cell.length) used.push(cell);
+      cell.push(item);
     },
     // 반경 안 후보를 out 배열에 담는다(정확한 거리 검사는 호출자가 한다).
     query(x, y, radius, out = []) {
@@ -5890,9 +5903,6 @@ function stepCraters(state, dt) {
   }
   state.formFx.craters = state.formFx.craters.filter(crater => state.t < crater.until);
 }
-
-// 실이 지나간 자리 다각형 안인지(테스트 · 봇이 쓰는 얇은 도우미)
-const evInField = (ring, x, y) => pointInPolygon(x, y, ring.poly);
 
 // ── src/core/weapons.js ──
 // v0.19 무기(캐릭터 안의 다양화). 피오(탄막): 반딧불(유도탄) · 회전 등불 · 별똥 + 진화(도깨비 반딧불 · 해무리 · 유성우).
@@ -11065,6 +11075,7 @@ function evoChoiceText(state, weaponId) {
     name: `${ITEM_BY_ID[weaponId].name} 진화`,
     line: `${evolutionOf(weaponId, 'a').name} 또는 ${evolutionOf(weaponId, 'b').name}`,
     desc: '두 가지 진화 중 하나를 골라요.',
+    choice: true, // 상자 화면: "○○이 ○○로 진화했어요" 대신 두 갈래 이름을 보인다
   };
 }
 
@@ -11098,12 +11109,14 @@ function offerItemPool(state, exclude = null) {
   const char = itemChar(state);
   const gearFull = gearCount(state) >= GEAR_SLOTS;
   const weaponFull = weaponCount(state) >= WEAPON_SLOTS; // v0.21 무기 칸 4(전설이 더해져 무기가 다섯이 됐다)
+  const villageFull = villageCount(state) >= VILLAGE_SLOTS; // v0.27 등대 · 구조대는 합쳐서 네 종류
   const spec = ECONOMY.offer;
   const pool = [];
   for (const item of ITEMS) {
     if (item.instant || !itemFor(item, char)) continue;
     const level = owned[item.id] || 0;
     if (level >= item.max || (item.cat === 'gear' && gearFull && level === 0)) continue;
+    if (villageFull && level === 0 && isVillageItem(item)) continue;
     if (item.cat === 'weapon' && (!isWeaponOpen(state, item.id) || (weaponFull && level === 0))) continue;
     if (exclude && exclude.has(item.id)) continue;
     if (!legendOfferable(state, item, level, weaponFull)) continue;
@@ -13930,7 +13943,7 @@ function updateActs(state) {
       state.actBoss = null;
       director.actBossRef = null;
       const next = acts.find(item => item.n === ab.act + 1);
-      if (next) startAct(state, next);
+      if (next) startAct(state, next, ab.kind);
     } else if (!ab.enraged && state.t >= ab.enrageAt) {
       enrageActBoss(state, ab, owner);
     }
@@ -13938,7 +13951,8 @@ function updateActs(state) {
 }
 
 // 다음 막을 연다(보스가 쓰러진 틱 다음): state.act·actAt, 사건 actChange, 그 막 장면 타이머, 숨 고르기·막 선물
-function startAct(state, act) {
+// from = 방금 쓰러진 막 보스의 종류(불씨 능력 창이 그 보스의 능력을 꼭 하나 넣는다)
+function startAct(state, act, from = null) {
   const director = state.director;
   state.act = act.n;
   state.actAt = state.t;
@@ -13946,7 +13960,7 @@ function startAct(state, act) {
   const copy = GROWTH_COPY.acts && GROWTH_COPY.acts[act.n];
   emit(state, 'actChange', { act: act.n, name: copy ? copy.name : null, banner: copy ? copy.banner : null });
   rescheduleBeats(state, act.n);
-  if (act.n >= 2) startActBreak(state, act);
+  if (act.n >= 2) startActBreak(state, act, from);
 }
 
 // 그 막에서 처음 나오는 장면(밤거미·도깨비불·부엉이·멧돼지 등)의 첫 시각을 실제 막 시작에 맞춘다
@@ -14009,7 +14023,7 @@ function actBossNominal(state, n) {
 // - 쉼표 안에 올 차례였던 장면 타이머는 dur만큼 미룬다(쉼표가 끝나는 순간 한꺼번에 쏟아지지 않게, 간격은 그대로).
 // - 중간 보스가 아직 살아 있어도 쉼표는 미루지 않는다(PM 결정): 새 적만 멈추고 중간 보스와는 계속 싸운다.
 // 진행자를 멈춘 테스트(beatsQuiet)에서는 쉼표를 두지 않는다(막 번호만 바뀐다).
-function startActBreak(state, act) {
+function startActBreak(state, act, from = null) {
   if (beatsQuiet(state)) return;
   const dur = ACT_BREAK.dur;
   const until = state.t + dur; // v0.22: 막은 보스가 쓰러진 때 시작한다(명목 at이 아니라 지금)
@@ -14034,8 +14048,8 @@ function startActBreak(state, act) {
   if (line) announce(state, 'nuri', line, 3, 'info');
   // 막 선물: 빛 없이 레벨업 카드 한 번(state.level은 그대로, 고를 카드 창만 하나 더)
   // v0.27: 불씨 능력이 있는 판은 레벨업 카드 대신 되찾은 불씨의 능력을 고른다(창이 두 번 겹쳐 열리지 않게)
-  const kinds = state.embers.kinds;
-  if (!queueEmber(state, kinds[kinds.length - 1] || null)) state.cards.pendingLevels += 1;
+  // (막은 보스가 쓰러진 틱에 넘어가고 불씨 수는 그 뒤에 센다. 그래서 어느 보스인지는 막이 알려 준다)
+  if (!queueEmber(state, from)) state.cards.pendingLevels += 1;
   emit(state, 'actGift', { act: act.n, ember: Boolean(state.embers.open) });
 }
 
@@ -16399,6 +16413,11 @@ function cardTier(state, card, strategy) {
   return 3;
 }
 function pickByPreference(state, offer, order, strategy = {}) {
+  // v0.27 진화 갈래 창: 시드와 무기로 갈라 두 갈래가 고르게 시험된다(strategy.form 'a' | 'b'면 그것만)
+  if (offer[0]?.kind === 'form') {
+    const want = strategy.form || ((state.seed + offer[0].evo.weapon.length) % 2 ? 'b' : 'a');
+    return (offer.find(card => card.form === want) || offer[0]).id;
+  }
   const ranked = offer.map((card, index) => ({ card, index, tier: cardTier(state, card, strategy), pref: order.indexOf(card.id) }));
   ranked.sort((a, b) => a.tier - b.tier || a.pref - b.pref || a.index - b.index);
   return ranked[0]?.card.id;
@@ -19164,144 +19183,6 @@ function drawLump(ctx, f, pose, skin) {
   ctx.fill();
 }
 
-// ── 보스: 잿불 장수풍뎅이(옆모습, 오른쪽을 봄). pose 0 걷기, 1 돌진 자세(머리 숙임), 2 기절(딱지 열림·핵 노출). phase2: 균열 더 붉고 많음 ──
-function drawBeetleBoss(ctx, f, pose, phase2) {
-  const phase = (f / SPRITE_FRAMES) * TAU;
-  spShadow(ctx, 62, 0.5);
-  const charge = pose === 1;
-  const stun = pose === 2;
-  const pulse = 0.65 + Math.sin(phase * 2) * 0.35;
-  const crackColor = phase2 ? '#ff4a1a' : '#ff8a2a';
-  ctx.save();
-  if (charge) ctx.rotate(0.07);
-  if (stun) ctx.rotate(-0.05);
-  // 다리 3쌍(가까운 쪽만 굵게)
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let i = 0; i < 3; i++) {
-    const kick = charge ? -6 : stun ? 3 : Math.sin(phase + i * 2.1) * 4;
-    const bx = -18 + i * 20;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(bx, -24);
-    ctx.lineTo(bx - 10 + kick, -14);
-    ctx.lineTo(bx - 14 + kick * 1.4, 0);
-    ctx.stroke();
-    ctx.strokeStyle = '#2e1c22';
-    ctx.lineWidth = 4.4;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffb060';
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.5;
-    ctx.beginPath();
-    ctx.moveTo(bx - 10 + kick, -14);
-    ctx.lineTo(bx - 7 + kick, -17);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-  // 머리·가슴(앞쪽) + 큰 뿔
-  ctx.save();
-  ctx.translate(36, -40);
-  ctx.rotate(charge ? 0.55 : stun ? 0.35 : 0);
-  spInk(ctx, '#2a1820', () => { ctx.ellipse(6, 4, 17, 14, 0.2, 0, TAU); }, 2);
-  ctx.fillStyle = 'rgba(255,160,90,0.18)';
-  ctx.beginPath();
-  ctx.ellipse(2, -3, 10, 4.5, 0.2, 0, TAU);
-  ctx.fill();
-  // 큰 뿔: 앞으로 뻗었다가 위로 휜다(돌진 때는 정면으로 겨눈다)
-  spInk(ctx, '#e6c08a', () => {
-    ctx.moveTo(14, 0);
-    ctx.quadraticCurveTo(30, -2, 38, -18);
-    ctx.quadraticCurveTo(40, -24, 37, -28);
-    ctx.quadraticCurveTo(36, -18, 26, -10);
-    ctx.quadraticCurveTo(20, -6, 13, -7);
-    ctx.closePath();
-  }, 1.8);
-  ctx.fillStyle = '#fff0c8';
-  ctx.beginPath();
-  ctx.moveTo(18, -4); ctx.quadraticCurveTo(30, -6, 36, -20); ctx.quadraticCurveTo(30, -10, 18, -6);
-  ctx.fill();
-  // 작은 뿔
-  spInk(ctx, '#c89a6a', () => { ctx.moveTo(0, -8); ctx.quadraticCurveTo(6, -22, 14, -22); ctx.quadraticCurveTo(8, -16, 7, -7); ctx.closePath(); }, 1.4);
-  ctx.restore();
-  // 딱지날개(등껍질)
-  if (stun) {
-    // 기절: 딱지가 양옆으로 들려 불씨 핵이 드러난다.
-    const core = ctx.createRadialGradient(-4, -46, 2, -4, -44, 26);
-    core.addColorStop(0, '#fffbe0');
-    core.addColorStop(0.35, '#ffd060');
-    core.addColorStop(0.8, '#ff6a1a');
-    core.addColorStop(1, 'rgba(120,30,10,0.9)');
-    spInk(ctx, core, () => { ctx.ellipse(-4, -42, 30, 22, 0, 0, TAU); }, 2);
-    ctx.strokeStyle = 'rgba(255,255,230,0.8)';
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + phase * 0.2;
-      ctx.beginPath();
-      ctx.moveTo(-4 + Math.cos(a) * 6, -42 + Math.sin(a) * 4);
-      ctx.lineTo(-4 + Math.cos(a) * 16, -42 + Math.sin(a) * 11);
-      ctx.stroke();
-    }
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(-4 + side * 6, -54);
-      ctx.rotate(side * 0.9);
-      spInk(ctx, '#3a2028', () => { ctx.ellipse(side * 14, -8, 30, 13, 0, 0, TAU); }, 2);
-      ctx.strokeStyle = crackColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(side * -6, -8); ctx.lineTo(side * 10, -12); ctx.lineTo(side * 26, -6);
-      ctx.stroke();
-      ctx.restore();
-    }
-  } else {
-    const shell = ctx.createRadialGradient(-20, -66, 6, -6, -42, 52);
-    shell.addColorStop(0, phase2 ? '#6a2e2a' : '#5a3440');
-    shell.addColorStop(0.6, phase2 ? '#3a1618' : '#2e1a24');
-    shell.addColorStop(1, '#120a0e');
-    spInk(ctx, shell, () => {
-      ctx.moveTo(-50, -26);
-      ctx.quadraticCurveTo(-56, -64, -14, -74);
-      ctx.quadraticCurveTo(26, -74, 34, -46);
-      ctx.quadraticCurveTo(36, -22, 18, -18);
-      ctx.quadraticCurveTo(-20, -12, -50, -26);
-      ctx.closePath();
-    }, 2.2);
-    // 하이라이트
-    ctx.fillStyle = 'rgba(255,200,170,0.12)';
-    ctx.beginPath();
-    ctx.ellipse(-18, -62, 20, 6, -0.15, 0, TAU);
-    ctx.fill();
-    // 딱지 이음선
-    ctx.strokeStyle = '#0e070a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-48, -30); ctx.quadraticCurveTo(-8, -40, 30, -44);
-    ctx.stroke();
-    // 불씨 균열(맥동)
-    const cracks = [
-      [[-40, -48], [-30, -44], [-24, -54], [-12, -50], [-4, -60]],
-      [[-22, -30], [-10, -36], [2, -30], [14, -38], [26, -32]],
-      [[-6, -70], [-2, -62], [8, -64], [16, -56]],
-    ];
-    if (phase2) cracks.push([[-46, -34], [-36, -28], [-28, -34]], [[20, -64], [24, -54], [30, -52]], [[-30, -64], [-20, -66], [-16, -58]]);
-    for (const [w, color, a] of [[5, crackColor, 0.4 * pulse], [2, '#ffd890', pulse]]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
-      ctx.globalAlpha = Math.min(1, a + (charge ? 0.3 : 0));
-      ctx.beginPath();
-      for (const crack of cracks) {
-        ctx.moveTo(crack[0][0], crack[0][1]);
-        for (let i = 1; i < crack.length; i++) ctx.lineTo(crack[i][0], crack[i][1]);
-      }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
-  ctx.restore();
-}
-
 // ── 과수원 나무: 둥근 수관 + 불씨 열매. variant 3 이상은 가장자리 숲(짙은 침엽수) ──
 function drawOrchardTree(ctx, variant) {
   if (variant >= 4 && variant <= 6) {
@@ -19891,7 +19772,6 @@ const SPEC = {
   moth: { w: 44, h: 46, foot: 42, art: 1.05, draw: (ctx, f, o) => drawAshMoth(ctx, f, o.skin) },
   biter: { w: 66, h: 40, foot: 34, art: 1.05, draw: (ctx, f, o) => drawBiter(ctx, f, o.variant || 0, o.skin) },
   lump: { w: 62, h: 70, foot: 62, art: 1.15, draw: (ctx, f, o) => drawLump(ctx, f, o.variant || 0, o.skin) },
-  boss: { w: 170, h: 120, foot: 104, art: 1.1, draw: (ctx, f, o) => drawBeetleBoss(ctx, f, (o.variant || 0) % 10, (o.variant || 0) >= 10) },
   tree: { w: 70, h: 82, foot: 76, art: 1.1, static: true, draw: (ctx, f, o) => drawOrchardTree(ctx, o.variant || 0) },
   rock: { w: 30, h: 26, foot: 22, art: 1, static: true, draw: (ctx, f, o) => drawRock(ctx, o.variant || 0) },
   bush: { w: 36, h: 30, foot: 26, art: 1, static: true, draw: (ctx, f, o) => drawBush(ctx, o.variant || 0) },
@@ -26000,7 +25880,11 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
     aims.set(t.id, aim);
     const py = t.y - RX_TURRET_PIVOT * base / RX_TURRET_SCALE;
     const bs = pop * (level >= 3 || bird ? 1.08 : 1);
-    if (level >= 5 && !bird) {
+    if (t.cannon) {
+      // v0.27 대포 포탑: 굵은 포신 하나. 쏘는 순간 크게 물러난다
+      const kick = t.shellAt === undefined ? 0 : clamp(1 - (state.t - t.shellAt) / 0.22, 0, 1);
+      paintBarrel(t.x, py - 1, aim, kick * 2.4, pop * 1.72, alpha, 1);
+    } else if (level >= 5 && !bird) {
       // v0.21 5단계(세 발씩 부채꼴): 세 포신. 양쪽은 조금 벌어지고 가운데가 앞으로 나온다
       const ox = -Math.sin(aim) * 4.4 * bs;
       const oy = Math.cos(aim) * 4.4 * bs;
@@ -26247,6 +26131,7 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // 회전 등불 단계: 1 = 작은 종이 등 둘, 2 = 더 큰 등 셋·짙은 궤적, 3 = 큰 등 넷·등 위 불꽃·바깥으로 밀어내는 고리 맥박.
   function drawOrbiters(state) {
+    if (state.weaponFx && state.weaponFx.toss > 0.02) return; // v0.27 던지는 등불이 날아가는 동안은 formFx.js가 그린다
     if (rxEvolved(state, 'orbit')) {
       paintHalo(state);
       return;
@@ -35738,15 +35623,17 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
 
   // ── 진화 변신: 상태를 지켜보다 켜지는 순간 무기 자리마다 빛이 모였다 터진다 ──
   function watchEvolutions(state) {
-    const evo = state.cards && state.cards.evolved;
-    if (!evo) return;
+    const first = state.cards && state.cards.evolved;
+    if (!first) return;
+    const second = state.cards.evolvedB || {}; // v0.27 둘째 진화도 같은 변신 연출
+    const evo = id => (first[id] || second[id] ? 1 : 0);
     if (!evoReady) {
-      for (let i = 0; i < AX_WEAPONS.length; i++) evoFlags[i] = evo[AX_WEAPONS[i]] ? 1 : 0;
+      for (let i = 0; i < AX_WEAPONS.length; i++) evoFlags[i] = evo(AX_WEAPONS[i]);
       evoReady = true;
       return;
     }
     for (let i = 0; i < AX_WEAPONS.length; i++) {
-      const on = evo[AX_WEAPONS[i]] ? 1 : 0;
+      const on = evo(AX_WEAPONS[i]);
       if (on && !evoFlags[i]) startFlourish(i, state);
       evoFlags[i] = on;
     }
@@ -36013,9 +35900,13 @@ function createArsenalFx({ ctx, camera, particles, sprites }) {
     const rot = scareRot(sc, state, rec);
     const lamps = scareLamps(state, evo);
     const canvas = axScarecrowSprite(evo, false, lamps);
+    // v0.27 걷는 허수아비: 한 발로 콩콩 뛰고, 발을 구르는 순간 납작해진다
+    const hop = sc.walking ? Math.abs(Math.sin(clock * 7 + sc.id)) : 0;
+    const stomp = sc.stompedAt === undefined ? 0 : clamp(1 - (state.t - sc.stompedAt) / 0.2, 0, 1);
     ctx.save();
-    ctx.translate(sc.x, sc.y);
-    ctx.rotate(rot);
+    ctx.translate(sc.x, sc.y - hop * 7);
+    ctx.rotate(rot + (sc.walking ? Math.sin(clock * 7 + sc.id) * 0.13 : 0));
+    if (stomp > 0) ctx.scale(1 + 0.18 * stomp, 1 - 0.2 * stomp);
     ctx.drawImage(canvas, -(AX_SCARE_W / 2) * s, -AX_SCARE_FOOT * s, AX_SCARE_W * s, AX_SCARE_H * s);
     if (white > 0.01) {
       ctx.globalAlpha = white;
@@ -42833,6 +42724,1115 @@ function createEmberFx({ ctx, camera, particles }) {
   return { reset, handle, update, drawUnder, addLights, drawWorld, drawFx };
 }
 
+// ── src/render/formArt.js ──
+// v0.27 진화 갈래 그림(설계 docs/design/afterlight-v027-embers.md §6): 진화를 고르는 창(ui/formCards.js)의 움직이는 그림 24장.
+// 글을 읽지 않아도 두 갈래가 어떻게 다른지 보여야 한다: 같은 무기 · 같은 주인공 · 같은 적을 놓고 공격하는 모양만 바꾼다.
+// 100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). 조각은 emberArt.js와 무기 그림(rosterFx · arsenalFx)을 그대로 쓴다. 상태는 모른다.
+
+
+
+
+
+
+// ── 조각 ──
+// 적 하나: at초에 맞아 사라지고, 고리가 다시 돌면 톡 나타난다
+function faFoe(g, x, y, s, clock, seed, now, at = 99) {
+  const back = clamp(now / 0.25, 0, 1);
+  if (now >= at + 0.12) return;
+  eaEnemy(g, x, y, s * (0.4 + 0.6 * easeOutCubic(back)), clock, seed, now >= at ? 0.55 : 0);
+  if (now >= at) eaGlow(g, '#ffffff', x, y - 8 * s, 16 * s + 4, 0.9);
+}
+function faLine(g, x0, y0, x1, y1, width, color, alpha) {
+  if (alpha <= 0.01) return;
+  g.save();
+  g.globalAlpha *= alpha;
+  g.lineCap = 'round';
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.beginPath();
+  g.moveTo(x0, y0);
+  g.lineTo(x1, y1);
+  g.stroke();
+  g.restore();
+}
+// 굵은 빛줄기: (x, y)에서 a쪽으로 length. 앞은 뾰족하고 가운데가 하얗다(판 안 빛기둥도 같은 그림)
+function faBeam(g, x, y, a, length, width, alpha) {
+  if (alpha <= 0.01 || width <= 0.5) return;
+  const canvas = eaBake('beam', 200, 40, 2, c => {
+    const paint = (half, from, to, color) => {
+      const fill = c.createLinearGradient(-100, 0, 100, 0);
+      fill.addColorStop(0, color(0.55));
+      fill.addColorStop(0.12, color(1));
+      fill.addColorStop(0.78, color(0.95));
+      fill.addColorStop(1, color(0));
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(from, -half * 0.45);
+      c.quadraticCurveTo(from + 16, -half, from + 40, -half);
+      c.lineTo(to - 46, -half);
+      c.quadraticCurveTo(to - 14, -half * 0.7, to, 0);
+      c.quadraticCurveTo(to - 14, half * 0.7, to - 46, half);
+      c.lineTo(from + 40, half);
+      c.quadraticCurveTo(from + 16, half, from, half * 0.45);
+      c.closePath();
+      c.fill();
+    };
+    paint(19, -100, 100, k => `rgba(255,150,40,${0.34 * k})`);
+    paint(13, -100, 99, k => `rgba(255,204,96,${0.7 * k})`);
+    paint(7, -98, 97, k => `rgba(255,252,232,${k})`);
+  });
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha *= Math.min(1, alpha);
+  g.translate(x, y);
+  g.rotate(a);
+  g.drawImage(canvas, 0, -width / 2, length, width);
+  g.restore();
+}
+// 장판(누운 타원): 불 · 얼음 · 번개
+const FA_FIELD = Object.freeze({
+  fire: Object.freeze({ in: 'rgba(255,140,50,0.62)', out: 'rgba(200,60,20,0.3)', rim: '#ffb45a' }),
+  ice: Object.freeze({ in: 'rgba(170,226,255,0.55)', out: 'rgba(70,140,220,0.32)', rim: '#dff4ff' }),
+  zap: Object.freeze({ in: 'rgba(255,232,130,0.5)', out: 'rgba(140,100,230,0.34)', rim: '#ffe27a' }),
+});
+function faField(g, x, y, rx, kind, t, alpha = 1) {
+  const look = FA_FIELD[kind];
+  const ry = rx * 0.62;
+  g.save();
+  g.globalAlpha *= alpha;
+  const fill = g.createRadialGradient(x, y, 1, x, y, rx);
+  fill.addColorStop(0, look.in);
+  fill.addColorStop(1, look.out);
+  g.fillStyle = fill;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, 0, 0, TAU);
+  g.fill();
+  g.strokeStyle = look.rim;
+  g.lineWidth = 1.7 + 0.4 * Math.sin(t * 6);
+  g.stroke();
+  g.restore();
+}
+function faBolt(g, x0, y0, x1, y1, seed, alpha, wide = 1) {
+  if (alpha <= 0.02) return;
+  const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 9));
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  for (const [width, color, a] of [[5.2, '#8a6cff', 0.5], [2.6, '#ffe27a', 0.95], [1.1, '#ffffff', 1]]) {
+    g.globalAlpha = Math.min(1, alpha) * a;
+    g.lineWidth = width * wide;
+    g.strokeStyle = color;
+    g.beginPath();
+    rxBolt(g, x0, y0, x1, y1, n, 4.4, seed, false);
+    g.stroke();
+  }
+  g.restore();
+}
+function faStar(g, x, y, s, turn, tint = 'gold') {
+  const canvas = starSprite(tint, Math.floor(eaLoop(turn, 1) * 6) % 6);
+  g.drawImage(canvas, x - s, y - s, s * 2, s * 2);
+}
+function faLantern(g, x, y, s) {
+  eaGlow(g, '#ffc860', x, y, 11 * s, 0.85);
+  g.drawImage(rxLanternSprite(), x - 7 * s, y - 9 * s, 14 * s, 18 * s);
+}
+function faWisp(g, x, y, a, s) {
+  eaGlow(g, '#5ff0ff', x, y, 10 * s, 0.7);
+  eaPut(g, rxWispSprite(false), x, y, 24 * s, 14 * s, a);
+}
+// 포탑: 받침 + 포신. fat이면 굵은 대포
+function faTurret(g, x, y, s, aim, fat, kick = 0) {
+  eaSprite(g, 'turretBase', x, y, s);
+  g.save();
+  g.translate(x - Math.cos(aim) * kick * 3, y - 14 * s - Math.sin(aim) * kick * 3);
+  g.rotate(aim);
+  if (Math.cos(aim) < 0) g.scale(1, -1);
+  eaSprite(g, 'cannon', 0, 0, s * (fat ? 1.55 : 0.95), { variant: 1 });
+  g.restore();
+}
+function faScarecrow(g, x, y, s, rot, evil) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.drawImage(axScarecrowSprite(evil, false, 2), -18 * s, -55 * s, 36 * s, 60 * s);
+  g.restore();
+}
+function faMine(g, x, y, s, t, seed) {
+  eaSprite(g, 'mineEgg', x, y, s);
+  eaGlow(g, '#ff9a3a', x, y - 13 * s, 8 * s + 3, 0.55 + 0.4 * Math.sin(t * 9 + seed));
+}
+// 언 적: 적 위에 푸른 얼음 덩이
+function faIced(g, x, y, s, t, seed, k) {
+  eaEnemy(g, x, y, s, k > 0 ? 0 : t, seed);
+  if (k <= 0) return;
+  g.save();
+  g.globalAlpha *= Math.min(1, k * 1.4);
+  g.fillStyle = 'rgba(150,214,255,0.55)';
+  g.strokeStyle = '#eefaff';
+  g.lineWidth = 1.1;
+  g.lineJoin = 'round';
+  const w = 13 * s * (0.6 + 0.4 * easeOutCubic(Math.min(1, k)));
+  g.beginPath();
+  g.moveTo(x, y - 25 * s); g.lineTo(x + w * 0.8, y - 19 * s); g.lineTo(x + w, y - 7 * s); g.lineTo(x + w * 0.5, y + 2 * s);
+  g.lineTo(x - w * 0.6, y + 2 * s); g.lineTo(x - w, y - 8 * s); g.lineTo(x - w * 0.7, y - 20 * s);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.restore();
+  if (k < 1) eaGlow(g, '#dff6ff', x, y - 10 * s, 22 * s * k + 6, 1 - k);
+}
+// 불기둥: 땅에서 솟은 높은 불길(판 안에서도 쓴다). k = 0~1(솟았다 사그라든다)
+function faPillar(g, x, y, r, h, k, t) {
+  if (k <= 0 || k >= 1) return;
+  const up = easeOutCubic(clamp(k / 0.24, 0, 1));
+  const fade = 1 - clamp((k - 0.55) / 0.45, 0, 1);
+  const tall = h * up;
+  eaGlow(g, '#ff8a2a', x, y - tall * 0.35, r * 1.5 + tall * 0.35, 0.75 * fade);
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const fill = g.createLinearGradient(0, y, 0, y - tall);
+  fill.addColorStop(0, 'rgba(255,250,214,0.95)');
+  fill.addColorStop(0.35, 'rgba(255,190,84,0.8)');
+  fill.addColorStop(0.75, 'rgba(255,110,34,0.42)');
+  fill.addColorStop(1, 'rgba(255,80,20,0)');
+  g.globalAlpha *= fade;
+  g.fillStyle = fill;
+  const w = r * 0.5 * (1 - 0.35 * k);
+  const sway = Math.sin(t * 11) * r * 0.08;
+  g.beginPath();
+  g.moveTo(x - w, y);
+  g.bezierCurveTo(x - w * 1.2, y - tall * 0.4, x - w * 0.5 + sway, y - tall * 0.7, x + sway, y - tall);
+  g.bezierCurveTo(x + w * 0.5 + sway, y - tall * 0.7, x + w * 1.2, y - tall * 0.4, x + w, y);
+  g.closePath();
+  g.fill();
+  g.restore();
+  for (let i = 0; i < 5; i++) eaFlame(g, x + (i - 2) * r * 0.34, y + 2 + (i % 2) * 2, h * 0.36 * up * (1 - Math.abs(i - 2) * 0.13), t, i, fade);
+}
+// 회오리: (x, y) 둘레를 안쪽으로 감기며 도는 바람 줄기(판 안에서도 쓴다)
+function faSwirl(g, x, y, r, t, alpha) {
+  if (alpha <= 0.02) return;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.translate(x, y);
+  g.scale(1, 0.62);
+  g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const k = eaLoop(t * 0.55 + i / 6, 1); // 0 = 바깥, 1 = 가운데
+    const d = r * (1 - k * 0.86);
+    const a = i * 1.9 + t * 3.4 + k * 2.6;
+    g.globalAlpha = alpha * Math.sin(k * Math.PI) * 0.85;
+    for (const [width, color] of [[4.6, '#ff8a3a'], [1.9, '#ffe2a0']]) {
+      g.strokeStyle = color;
+      g.lineWidth = width * (0.5 + 0.5 * (1 - k)) * Math.max(0.5, r / 60);
+      g.beginPath();
+      for (let j = 0; j <= 8; j++) {
+        const q = j / 8;
+        const px = Math.cos(a - q * 1.5) * (d + q * r * 0.13);
+        const py = Math.sin(a - q * 1.5) * (d + q * r * 0.13);
+        if (j) g.lineTo(px, py);
+        else g.moveTo(px, py);
+      }
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+// 대포알: 검은 쇠공과 타는 심지
+function faShell(g, x, y, r, t) {
+  eaGlow(g, '#ff9a3a', x, y, r * 2.6, 0.75);
+  const canvas = eaBake('shell', 24, 24, 4, c => {
+    const body = c.createRadialGradient(-3, -4, 1, 0, 0, 10);
+    body.addColorStop(0, '#8a8496');
+    body.addColorStop(0.5, '#3a3446');
+    body.addColorStop(1, '#17121f');
+    c.fillStyle = body;
+    c.beginPath();
+    c.arc(0, 0, 9.4, 0, TAU);
+    c.fill();
+    c.strokeStyle = '#0d0912';
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.strokeStyle = '#ffb45a';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 6.6, 0.5, 2.3);
+    c.stroke();
+  });
+  eaPut(g, canvas, x, y, r * 2.5, r * 2.5, t * 7);
+}
+
+// 큰 별 하나가 비스듬히 떨어진다(k = 0~1)
+function faBigStar(g, x, y, r, k, t) {
+  const e = k * k;
+  const hx = lerp(x + r * 1.5, x, e);
+  const hy = lerp(y - r * 4.2, y - r * 0.3, e);
+  const a = Math.atan2(r * 3.9, -r * 1.5);
+  const s = r * (0.5 + 0.28 * e);
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha *= 0.5 + 0.5 * k;
+  g.translate(hx, hy);
+  g.rotate(a);
+  g.drawImage(axStreakSprite('warm'), -r * 3.4, -s * 1.15, r * 3.4, s * 2.3);
+  g.restore();
+  eaGlow(g, '#ffc04a', hx, hy, s * 2.3, 0.9);
+  faStar(g, hx, hy, s * 1.45, t * 1.6);
+}
+
+const FA_FOES = Object.freeze([[62, 30], [82, 44], [88, 70], [70, 54]]);
+// 주인공 자리: 왼쪽 아래에서 오른쪽 위를 본다
+const faHero = (g, char, t, x = 20, y = 90, moving = false) => eaHero(g, char, x, y, 0.56, t, moving);
+
+const FA_SCENES = {
+  'split:a'(g, time, char) {
+    const t = eaLoop(time, 1.6);
+    eaBack(g, '#7a4a1c');
+    for (let i = 0; i < 5; i++) {
+      const a = -0.92 + (i - 2) * 0.27;
+      const k = eaPulse(t, 0.1, 0.62);
+      const d = 12 + k * 82;
+      const x = 24 + Math.cos(a) * d;
+      const y = 72 + Math.sin(a) * d;
+      if (k > 0 && k < 1) {
+        faLine(g, x - Math.cos(a) * 15, y - Math.sin(a) * 15, x, y, 3.6, '#ffc24a', 0.9);
+        eaGlow(g, '#ffd45a', x, y, 9, 0.9);
+      }
+      // 꿰뚫은 자리에서 별가루가 흩어진다
+      const s = eaPulse(t, 0.42 + i * 0.05, 0.7);
+      if (s > 0 && s < 1) for (let j = 0; j < 3; j++) {
+        const q = a + (j - 1) * 1.1 + i;
+        faStar(g, 24 + Math.cos(a) * 52 + Math.cos(q) * s * 22, 72 + Math.sin(a) * 52 + Math.sin(q) * s * 22, 4.6 * (1 - s), time + j / 3);
+      }
+    }
+    FA_FOES.forEach(([x, y], i) => faFoe(g, x, y, 0.42, time, i, t, 0.36 + i * 0.08));
+    faHero(g, char, time);
+  },
+  'split:b'(g, time, char) {
+    const t = eaLoop(time, 1.15);
+    eaBack(g, '#7a4a1c');
+    const a = -0.76;
+    const at = d => [24 + Math.cos(a) * d, 74 + Math.sin(a) * d];
+    [26, 44, 62, 80].forEach((d, i) => { const [x, y] = at(d); faFoe(g, x, y + 5, 0.42, time, i, t, 0.3); });
+    faFoe(g, 86, 74, 0.38, time, 6, 1);
+    faFoe(g, 22, 26, 0.38, time, 7, 1);
+    const k = eaPulse(t, 0.24, 0.5);
+    if (k > 0) faBeam(g, 24, 74, a, 118, 26 * (1 - k * 0.7), 1.2 * (1 - k * k));
+    else eaGlow(g, '#ffd45a', 26, 72, 6 + 52 * t, 0.8);
+    faHero(g, char, time);
+  },
+  'firefly:a'(g, time, char) {
+    const t = eaLoop(time, 1.7);
+    eaBack(g, '#1c4a62');
+    [[64, 28, 0], [84, 54, 0.12], [58, 62, 0.24], [86, 84, 0.36]].forEach(([x, y, d], i) => {
+      const k = eaPulse(t, 0.1 + d, 0.5);
+      faFoe(g, x, y + 6, 0.42, time, i, t, 0.6 + d);
+      if (k > 0 && k < 1) {
+        const px = lerp(24, x, k);
+        const py = lerp(68, y, k) - Math.sin(k * Math.PI) * 14;
+        faWisp(g, px, py, Math.atan2(y - 68, x - 24) + (0.5 - k) * 0.8, 0.8);
+      }
+      eaBurst(g, x, y, 19, (t - 0.6 - d) / 0.45, '#5ff0ff');
+    });
+    faHero(g, char, time);
+  },
+  // 튀는 반딧불은 판 안에서처럼 연둣빛이다(푸른 도깨비불은 첫째 진화의 것)
+  'firefly:b'(g, time, char) {
+    const t = eaLoop(time, 2.5);
+    eaBack(g, '#2c5230');
+    const path = [[24, 66], [44, 44], [66, 60], [58, 26], [84, 36], [82, 66], [62, 86]];
+    const leg = 0.24;
+    path.forEach(([x, y], i) => { if (i) faFoe(g, x, y + 6, 0.42, time, i, t, 0.2 + i * leg); });
+    const run = clamp((t - 0.2) / leg, 0, path.length - 1);
+    const n = Math.min(path.length - 2, Math.floor(run));
+    // 지나온 길이 꺾인 선으로 남는다
+    for (let i = 0; i <= n; i++) {
+      const end = i === n ? run - n : 1;
+      const [x0, y0] = path[i];
+      const [x1, y1] = path[i + 1];
+      const fade = clamp(1 - (run - i - 1) * 0.16, 0.25, 1) * clamp((2.35 - t) / 0.4, 0, 1);
+      faLine(g, x0, y0, lerp(x0, x1, end), lerp(y0, y1, end), 3.4, '#86d834', 0.55 * fade);
+      faLine(g, x0, y0, lerp(x0, x1, end), lerp(y0, y1, end), 1.3, '#f6ffdc', 0.9 * fade);
+    }
+    if (run < path.length - 1) {
+      const [x0, y0] = path[n];
+      const [x1, y1] = path[n + 1];
+      const fx = lerp(x0, x1, run - n);
+      const fy = lerp(y0, y1, run - n);
+      eaGlow(g, '#b8ff5a', fx, fy, 13, 0.95);
+      eaGlow(g, '#ffffff', fx, fy, 5, 1);
+    }
+    faHero(g, char, time);
+  },
+  'orbit:a'(g, time, char) {
+    const t = eaLoop(time, 2.4);
+    eaBack(g, '#7a3a1c');
+    const r = 25 + 13 * Math.sin((t / 2.4) * TAU);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = '#ff9a3a';
+    g.globalAlpha = 0.55;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(50, 58, r, 0, TAU);
+    g.stroke();
+    g.strokeStyle = '#ffe8a8';
+    g.globalAlpha = 0.85;
+    g.lineWidth = 1.8;
+    g.stroke();
+    g.restore();
+    [[14, 30], [86, 28], [90, 82], [12, 86]].forEach(([x, y], i) => faFoe(g, x, y + 5, 0.38, time, i, t, 0.55));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + time * 2.6;
+      const x = 50 + Math.cos(a) * r;
+      const y = 58 + Math.sin(a) * r;
+      eaFlame(g, x, y - 3, 13, time, i, 1);
+      faLantern(g, x, y, 0.66);
+    }
+    eaHero(g, char, 50, 74, 0.5, time);
+  },
+  'orbit:b'(g, time, char) {
+    const t = eaLoop(time, 1.9);
+    eaBack(g, '#7a3a1c');
+    const k = Math.sin(eaPulse(t, 0.35, 1.2) * Math.PI);
+    const r = 15 + 34 * k;
+    [[10, 24], [90, 22], [94, 80], [8, 86], [50, 10]].forEach(([x, y], i) => faFoe(g, x, y + 5, 0.38, time, i, t, 0.72));
+    for (let i = 0; i < 5; i++) {
+      const at = q => {
+        const kk = Math.sin(eaPulse(t - q, 0.35, 1.2) * Math.PI);
+        const a = (i / 5) * TAU + (time - q) * 2.2;
+        return [50 + Math.cos(a) * (15 + 34 * kk), 58 + Math.sin(a) * (15 + 34 * kk)];
+      };
+      // 날아가는 등불 뒤로 끌리는 빛 꼬리
+      for (let j = 5; j >= 1; j--) {
+        const [x0, y0] = at(j * 0.045);
+        const [x1, y1] = at((j - 1) * 0.045);
+        faLine(g, x0, y0, x1, y1, 5.4 - j * 0.7, '#ffb44a', (0.75 - j * 0.12) * (0.35 + 0.65 * k));
+      }
+      const [x, y] = at(0);
+      faLantern(g, x, y, 0.72 + 0.34 * k);
+    }
+    if (r > 0) eaHero(g, char, 50, 74, 0.5, time);
+  },
+  'meteor:a'(g, time, char) {
+    eaBack(g, '#3a2a62');
+    const len = 1.5;
+    for (let i = 0; i < 8; i++) {
+      const t = eaLoop(time + i * 0.187, len);
+      const x = [30, 74, 52, 90, 14, 64, 40, 84][i];
+      const y = [40, 34, 62, 66, 74, 84, 90, 90][i];
+      const k = eaPulse(t, 0, 0.42);
+      if (k > 0 && k < 1) {
+        const e = k * k;
+        const hx = lerp(x + 20, x, e);
+        const hy = lerp(y - 62, y, e);
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        g.translate(hx, hy);
+        g.rotate(Math.atan2(62, -20));
+        g.drawImage(axStreakSprite('cool'), -34, -3.4, 34, 6.8);
+        g.restore();
+        faStar(g, hx, hy, 5.4, time * 2 + i, 'silver');
+      }
+      eaBurst(g, x, y, 11, (t - 0.42) / 0.4, '#bfd4ff', 7);
+      if (i < 5) faFoe(g, x + 6, y + 8, 0.34, time, i, t, 0.42);
+    }
+    eaHero(g, char, 50, 94, 0.44, time);
+  },
+  'meteor:b'(g, time) {
+    const t = eaLoop(time, 2.9);
+    eaBack(g, '#5a2c1c');
+    const land = 0.75;
+    // 타는 구덩이
+    const burn = clamp((t - land) / 0.15, 0, 1) * clamp((2.75 - t) / 0.4, 0, 1);
+    if (burn > 0) {
+      g.save();
+      g.globalAlpha = 0.7 * burn;
+      g.fillStyle = '#1a0a0c';
+      g.beginPath();
+      g.ellipse(50, 70, 31, 17, 0, 0, TAU);
+      g.fill();
+      g.restore();
+      eaGlow(g, '#ff7a2a', 50, 68, 40, 0.6 * burn);
+    }
+    [[34, 62], [52, 56], [68, 64], [42, 78], [62, 80]].forEach(([x, y], i) => faFoe(g, x, y + 3, 0.42, time, i, t, land));
+    if (burn > 0) for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU;
+      eaFlame(g, 50 + Math.cos(a) * 24, 72 + Math.sin(a) * 11, 13 + (i % 3) * 4, time, i, burn);
+    }
+    if (t < land) {
+      g.save();
+      g.globalAlpha = 0.35 + 0.4 * (t / land);
+      g.strokeStyle = '#ffd45a';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(50, 70, 32, 18, 0, 0, TAU);
+      g.stroke();
+      g.restore();
+      faBigStar(g, 50, 70, 17, t / land, time);
+    }
+    eaBurst(g, 50, 64, 50, (t - land) / 0.6, '#ffc04a', 14);
+  },
+  'silk:a'(g, time, char) {
+    const t = eaLoop(time, 2.6);
+    eaBack(g, '#4a2a72');
+    faField(g, 50, 60, 27, 'fire', time, 1);
+    [[42, 58], [58, 62], [50, 70], [88, 38], [12, 42], [88, 86]].forEach(([x, y], i) => faFoe(g, x, y, 0.38, time, i, t, i < 3 ? 1.3 : 1.55));
+    // 장판 안을 한 번 더 감는다
+    const k = clamp(t / 1.25, 0, 1);
+    if (t < 1.3) {
+      g.save();
+      g.strokeStyle = '#d8b0ff';
+      g.lineWidth = 3;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.ellipse(50, 60, 17, 10.5, 0, -Math.PI / 2, -Math.PI / 2 + k * TAU);
+      g.stroke();
+      g.restore();
+      const a = -Math.PI / 2 + k * TAU;
+      eaHero(g, char, 50 + Math.cos(a) * 17, 62 + Math.sin(a) * 10.5, 0.42, time, true, Math.sin(a) > 0);
+    } else eaHero(g, char, 50, 52, 0.42, time);
+    const b = (t - 1.3) / 0.8;
+    if (b > 0 && b < 1) for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      const d = 8 + 50 * easeOutCubic(b);
+      faStar(g, 50 + Math.cos(a) * d, 60 + Math.sin(a) * d * 0.8, 6.4 * (1 - b * 0.7), time + i / 6);
+    }
+    eaBurst(g, 50, 60, 44, b, '#d8b0ff', 12);
+  },
+  'silk:b'(g, time, char) {
+    const t = eaLoop(time, 3.6);
+    eaBack(g, '#4a2a72');
+    const at = q => [50 + Math.sin(q * 1.9) * 33, 82 - q * 17 + Math.sin(q * 3.1) * 5];
+    const head = Math.min(3.9, t * 1.7);
+    g.save();
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [width, color, alpha] of [[6.5, '#8a4cff', 0.4], [3, '#d8b0ff', 0.95], [1.1, '#ffffff', 0.9]]) {
+      g.strokeStyle = color;
+      g.globalAlpha = alpha * clamp((3.5 - t) / 0.3, 0, 1);
+      g.lineWidth = width;
+      g.beginPath();
+      for (let q = 0; q <= head; q += 0.08) {
+        const [x, y] = at(q);
+        if (q) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    g.restore();
+    // 실에 걸린 적은 감겨서 멈춘다
+    [0.5, 1.25, 2.1, 2.95].forEach((q, i) => {
+      const [x, y] = at(q);
+      const caught = head > q + 0.2;
+      eaEnemy(g, x, y + 5, 0.42, caught ? i * 2 + Math.sin(time * 26) * 0.05 : time, i);
+      if (caught) {
+        g.save();
+        g.strokeStyle = '#e8d0ff';
+        g.lineWidth = 1.4;
+        for (let j = 0; j < 3; j++) {
+          g.beginPath();
+          g.ellipse(x, y - 6 + j * 4.4, 7.4, 2.5, 0.18 * (j % 2 ? 1 : -1), 0, TAU);
+          g.stroke();
+        }
+        g.restore();
+      }
+    });
+    const [hx, hy] = at(head);
+    eaHero(g, char, hx, hy + 7, 0.44, time, head < 3.9, Math.cos(head * 1.9) < 0);
+  },
+  'blaze:a'(g, time) {
+    const t = eaLoop(time, 2.8);
+    eaBack(g, '#7a2c16');
+    const live = clamp((1.05 - t) / 0.2, 0, 1);
+    if (live > 0) {
+      faField(g, 50, 60, 26, 'fire', time, live);
+      for (let i = 0; i < 6; i++) eaFlame(g, 50 + Math.cos(i * 1.05) * 17, 64 + Math.sin(i * 1.05) * 9, 13, time, i, live);
+    }
+    [[20, 38], [82, 44], [52, 88]].forEach(([x, y], i) => {
+      const k = eaPulse(t, 1, 0.3);
+      if (k > 0 && k < 1) eaFlame(g, lerp(50, x, k), lerp(60, y, k) - Math.sin(k * Math.PI) * 16, 12, time, i, 1);
+      const on = clamp((t - 1.3) / 0.15, 0, 1) * clamp((2.7 - t) / 0.3, 0, 1);
+      faFoe(g, x, y + 3, 0.4, time, i, t, 1.75);
+      if (on > 0) {
+        faField(g, x, y, 15, 'fire', time, on);
+        for (let j = 0; j < 5; j++) eaFlame(g, x + Math.cos(j * 1.26) * 9, y + 3 + Math.sin(j * 1.26) * 5, 13, time, j + i, on);
+      }
+    });
+  },
+  'blaze:b'(g, time) {
+    const t = eaLoop(time, 2);
+    eaBack(g, '#7a2c16');
+    faField(g, 50, 72, 38, 'fire', time, 1);
+    for (let i = 0; i < 7; i++) eaFlame(g, 50 + Math.cos(i * 0.9) * 31, 75 + Math.sin(i * 0.9) * 15, 8, time, i, 0.7);
+    [[33, 70, 0.3], [64, 78, 1.2]].forEach(([x, y, at], i) => {
+      faFoe(g, x - 7, y, 0.4, time, i, t, at + 0.05);
+      faFoe(g, x + 7, y + 4, 0.4, time, i + 3, t, at + 0.05);
+      faPillar(g, x, y + 4, 17, 66, (t - at) / 0.75, time);
+    });
+  },
+  'iceField:a'(g, time) {
+    const t = eaLoop(time, 2.2);
+    eaBack(g, '#1c4a72');
+    faField(g, 50, 60, 33, 'ice', time, 1);
+    const spots = [[36, 56], [60, 52], [50, 72]];
+    spots.forEach(([x, y], i) => {
+      const at = 1 + i * 0.16;
+      if (t < at) faIced(g, x, y, 0.44, time, i, eaPulse(t, 0.25, 0.3));
+      const k = (t - at) / 0.65;
+      if (k > 0 && k < 1) for (let j = 0; j < 7; j++) {
+        const a = (j / 7) * TAU + i;
+        const d = 5 + 42 * easeOutCubic(k);
+        g.save();
+        g.globalAlpha = 1 - k * k;
+        eaPut(g, axShardSprite(), x + Math.cos(a) * d, y - 6 + Math.sin(a) * d, 13, 5, a);
+        g.restore();
+      }
+      eaBurst(g, x, y - 6, 15, (t - at) / 0.35, '#dff4ff', 7);
+    });
+    for (let i = 0; i < 9; i++) {
+      const k = eaLoop(time * 0.42 + i * 0.111, 1);
+      g.globalAlpha = Math.sin(k * Math.PI);
+      const s = 3.4 + (i % 3);
+      g.drawImage(rxSnowSprite(), ((i * 37) % 100) + Math.sin(time + i) * 5 - s, k * 104 - s, s * 2, s * 2);
+    }
+    g.globalAlpha = 1;
+  },
+  'iceField:b'(g, time) {
+    const t = eaLoop(time, 2.7);
+    eaBack(g, '#1c4a72');
+    const spots = [[50, 56, 0], [34, 44, 1, 0], [66, 46, 1, 0], [50, 76, 1, 0], [16, 32, 2, 1], [16, 62, 2, 1], [84, 30, 2, 2], [86, 60, 2, 2], [30, 88, 2, 3], [74, 88, 2, 3]];
+    const at = gen => 0.3 + gen * 0.45;
+    const melt = clamp((2.6 - t) / 0.2, 0, 1);
+    // 얼음이 옮겨 가는 길
+    for (const [x, y, gen, from] of spots) {
+      if (from === undefined) continue;
+      const k = eaPulse(t, at(gen) - 0.22, 0.22) * melt;
+      if (k <= 0) continue;
+      const [fx, fy] = spots[from];
+      faLine(g, fx, fy, lerp(fx, x, k), lerp(fy, y, k), 5, '#6fb8ff', 0.4);
+      faLine(g, fx, fy, lerp(fx, x, k), lerp(fy, y, k), 1.7, '#f0fbff', 0.95);
+      const cs = 9 * k;
+      g.drawImage(rxCrystalSprite(), (fx + x) / 2 - cs / 2, (fy + y) / 2 - cs * 0.8, cs, cs * 1.14);
+    }
+    spots.forEach(([x, y, gen], i) => faIced(g, x, y + 5, 0.4, time, i, eaPulse(t, at(gen), 0.25) * melt));
+  },
+  'zapField:a'(g, time) {
+    const t = eaLoop(time, 1.6);
+    eaBack(g, '#3c2c72');
+    const hit = 0.5;
+    faField(g, 50, 70, 34, 'zap', time, 1);
+    [[36, 66], [60, 64], [50, 80], [70, 78], [28, 78]].forEach(([x, y], i) => faFoe(g, x, y, 0.4, time, i, t, hit));
+    const k = (t - hit) / 0.36;
+    if (k > 0 && k < 1) {
+      faBolt(g, 62, -4, 50, 70, Math.floor(t * 24), 1.1 - k, 1.9);
+      faBolt(g, 40, -4, 50, 70, Math.floor(t * 24) + 5, 0.7 - k, 1);
+      eaGlow(g, '#fff0c0', 50, 68, 46, 1 - k);
+    }
+    eaRingWave(g, 50, 70, 40, (t - hit) / 0.5, '#ffe27a');
+  },
+  'zapField:b'(g, time) {
+    eaBack(g, '#3c2c72');
+    const nodes = [[22, 34], [80, 28], [54, 82]];
+    const t = eaLoop(time, 1.8);
+    for (const [x, y] of nodes) faField(g, x, y, 15, 'zap', time, 1);
+    [[50, 34], [38, 58], [68, 56]].forEach(([x, y], i) => faFoe(g, x, y + 5, 0.4, time, i, t, 0.55 + i * 0.12));
+    const beat = 0.75 + 0.25 * Math.sin(time * 19);
+    nodes.forEach(([x, y], i) => {
+      const [bx, by] = nodes[(i + 1) % 3];
+      faBolt(g, x, y, bx, by, Math.floor(time * 13) + i * 7, beat, 1.25);
+      eaGlow(g, '#fff0b0', x, y, 13, 0.9);
+    });
+  },
+  'turret:a'(g, time) {
+    const t = eaLoop(time, 1.3);
+    eaBack(g, '#7a3a1c');
+    const a = -0.42;
+    [40, 60, 80].forEach((d, i) => faFoe(g, 26 + Math.cos(a) * d, 70 + Math.sin(a) * d + 6, 0.42, time, i, t, 0.12 + d / 118));
+    faFoe(g, 80, 80, 0.36, time, 5, 1);
+    const k = t / 0.95;
+    if (k < 1) {
+      const d = 14 + k * 96;
+      const x = 26 + Math.cos(a) * d;
+      const y = 70 + Math.sin(a) * d;
+      faLine(g, x - Math.cos(a) * 30, y - Math.sin(a) * 30, x, y, 7, '#ff7a2a', 0.45);
+      eaGlow(g, '#ff9a3a', x, y, 19, 0.9);
+      eaPut(g, rxFirebirdSprite(Math.floor(time * 12) % 2), x, y, 38, 26, a);
+    }
+    faTurret(g, 26, 90, 1.05, a, false, clamp(1 - t / 0.12, 0, 1));
+    eaFlame(g, 14, 78, 15, time, 1, 0.9);
+    eaFlame(g, 38, 80, 13, time, 4, 0.9);
+  },
+  'turret:b'(g, time) {
+    const t = eaLoop(time, 1.8);
+    eaBack(g, '#7a3a1c');
+    const fly = eaPulse(t, 0.12, 0.62);
+    const tx = 74;
+    const ty = 54;
+    [[62, 50], [76, 44], [86, 58], [68, 66], [80, 72]].forEach(([x, y], i) => faFoe(g, x, y, 0.4, time, i, t, 0.74));
+    faTurret(g, 24, 92, 1.12, -0.86, true, clamp(1 - Math.abs(t - 0.16) / 0.1, 0, 1));
+    if (t > 0.1 && t < 0.3) eaGlow(g, '#ffd27a', 37, 60, 17, 1 - (t - 0.1) / 0.2);
+    if (fly > 0 && fly < 1) faShell(g, lerp(36, tx, fly), lerp(62, ty, fly) - Math.sin(fly * Math.PI) * 34, 5.4, time);
+    eaBurst(g, tx, ty, 34, (t - 0.74) / 0.55, '#ff9a3a', 12);
+    eaRingWave(g, tx, ty, 30, (t - 0.74) / 0.5, '#ffc860');
+  },
+  'mine:a'(g, time) {
+    const t = eaLoop(time, 2.6);
+    eaBack(g, '#7a3a1c');
+    const spots = [[18, 76], [40, 56], [64, 66], [86, 48]];
+    for (let i = 1; i < spots.length; i++) faLine(g, spots[i - 1][0], spots[i - 1][1] - 4, spots[i][0], spots[i][1] - 4, 1.6, '#c89a5a', t < 0.5 + i * 0.22 ? 0.8 : 0);
+    spots.forEach(([x, y], i) => {
+      const at = 0.5 + i * 0.22;
+      faFoe(g, x + 5, y - 14, 0.36, time, i, t, at);
+      if (t < at) faMine(g, x, y, 1.05, time, i);
+      const fire = clamp((t - at - 0.1) / 0.15, 0, 1) * clamp((2.45 - t) / 0.4, 0, 1);
+      if (fire > 0) for (let j = 0; j < 4; j++) eaFlame(g, x + (j - 1.5) * 6.5, y + 2 + (j % 2) * 3, 14, time, j + i, fire);
+      eaBurst(g, x, y - 5, 25, (t - at) / 0.45, '#ff9a3a', 10);
+    });
+  },
+  'mine:b'(g, time) {
+    const t = eaLoop(time, 2.1);
+    eaBack(g, '#7a3a1c');
+    const boom = 0.45;
+    const pop = 1.05;
+    const spots = [[20, 34], [82, 36], [84, 88], [18, 88]];
+    if (t < boom) faMine(g, 50, 66, 1.3, time, 0);
+    faFoe(g, 52, 48, 0.4, time, 9, t, boom);
+    eaBurst(g, 50, 60, 26, (t - boom) / 0.4, '#ff9a3a', 10);
+    spots.forEach(([x, y], i) => {
+      const at = pop + i * 0.06;
+      faFoe(g, x, y - 2, 0.4, time, i, t, at);
+      const k = eaPulse(t, boom, 0.42);
+      if (k > 0 && t < at) faMine(g, lerp(50, x, k), lerp(64, y, k) - Math.sin(k * Math.PI) * 20, 0.72, time, i);
+      eaBurst(g, x, y - 5, 21, (t - at) / 0.42, '#ffb04a', 8);
+    });
+  },
+  'totem:a'(g, time) {
+    const t = eaLoop(time, 1.3);
+    eaBack(g, '#7a4a18');
+    [[14, 44], [86, 42], [12, 86], [88, 88]].forEach(([x, y], i) => faFoe(g, x, y, 0.38, time, i, t, 0.42));
+    eaRingWave(g, 50, 76, 52, t / 0.8, '#ff9a3a');
+    eaRingWave(g, 50, 76, 40, (t - 0.18) / 0.8, '#ffd27a');
+    g.drawImage(rxBeaconSprite(), 50 - 17, 82 - 62, 34, 66);
+    eaGlow(g, '#ffb04a', 50, 26, 34, 0.8);
+    for (let i = 0; i < 4; i++) eaFlame(g, 50 + (i - 1.5) * 6, 31, 27 - Math.abs(i - 1.5) * 6, time, i, 1);
+  },
+  'totem:b'(g, time) {
+    const t = eaLoop(time, 2.4);
+    eaBack(g, '#7a4a18');
+    faSwirl(g, 50, 74, 50, time, 1);
+    // 적이 소용돌이를 따라 빨려 든다
+    for (let i = 0; i < 6; i++) {
+      const k = clamp(t / 2, 0, 1);
+      const a = (i / 6) * TAU + k * 3.4;
+      const d = lerp(47, 12, k * k);
+      faFoe(g, 50 + Math.cos(a) * d, 76 + Math.sin(a) * d * 0.62, 0.38, time, i, t, 2.02);
+    }
+    eaSprite(g, 'totem', 50, 80, 1.12);
+    for (let i = 0; i < 3; i++) eaFlame(g, 50 + (i - 1) * 6, 38, 22 - Math.abs(i - 1) * 6, time, i, 1);
+    eaBurst(g, 50, 70, 30, (t - 2) / 0.4, '#ff9a3a', 10);
+  },
+  'scarecrow:a'(g, time) {
+    const t = eaLoop(time, 2.4);
+    eaBack(g, '#1c3a6a');
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + 0.5;
+      const k = clamp(t / 1, 0, 1);
+      const d = lerp(46, 17, k);
+      faFoe(g, 50 + Math.cos(a) * d, 74 + Math.sin(a) * d * 0.6, 0.38, time, i, t, 1.2);
+    }
+    if (t < 1.2) {
+      faScarecrow(g, 50, 84, 1.1, Math.sin(time * 30) * 0.05 * clamp((t - 0.7) * 3, 0, 1), true);
+      eaGlow(g, '#6fb8ff', 50, 50, 34, 0.5);
+    }
+    eaBurst(g, 50, 62, 34, (t - 1.2) / 0.4, '#7fc8ff', 12);
+    eaBurst(g, 50, 62, 48, (t - 1.55) / 0.5, '#7fc8ff', 14);
+    const fire = clamp((t - 1.6) / 0.15, 0, 1) * clamp((2.3 - t) / 0.3, 0, 1);
+    if (fire > 0) for (let i = 0; i < 12; i++) eaFlame(g, 50 + Math.cos((i / 12) * TAU) * 34, 74 + Math.sin((i / 12) * TAU) * 19, 14, time, i, fire);
+  },
+  'scarecrow:b'(g, time) {
+    const t = eaLoop(time, 2.8);
+    eaBack(g, '#7a4a18');
+    const x = lerp(14, 84, t / 2.8);
+    const hop = Math.abs(Math.sin(t * TAU * 1.07));
+    const step = Math.floor(t / 0.467);
+    const land = t - step * 0.467;
+    // 쿵쿵 걸으며 발을 구르고, 적이 뒤를 따라온다
+    [[36, 62], [58, 92], [74, 60]].forEach(([fx, fy], i) => faFoe(g, fx, fy, 0.38, time, i, t, 0.7 + i * 0.72));
+    for (let i = 0; i < 3; i++) eaEnemy(g, x - 15 - i * 11 + Math.sin(time * 3 + i) * 2, 74 + (i % 2) * 12, 0.36, time, i + 4);
+    if (step > 0 && land < 0.35) eaRingWave(g, lerp(14, 84, (step * 0.467) / 2.8), 84, 30, land / 0.35, '#ffd27a');
+    faScarecrow(g, x, 86 - hop * 7, 1.05, Math.sin(t * TAU * 1.07) * 0.16, false);
+  },
+};
+// 움직임 줄이기: 그 갈래가 가장 잘 보이는 순간 한 장
+const FA_STILL = Object.freeze({
+  'split:a': 0.55, 'split:b': 0.34, 'firefly:a': 0.5, 'firefly:b': 1.3, 'orbit:a': 0.6, 'orbit:b': 0.8, 'meteor:a': 1, 'meteor:b': 0.6, 'silk:a': 1.6, 'silk:b': 2.3,
+  'blaze:a': 1.7, 'blaze:b': 0.55, 'iceField:a': 1.35, 'iceField:b': 1.4, 'zapField:a': 0.58, 'zapField:b': 0.5, 'turret:a': 0.55, 'turret:b': 0.5, 'mine:a': 0.95, 'mine:b': 0.8,
+  'totem:a': 0.35, 'totem:b': 1.1, 'scarecrow:a': 1.4, 'scarecrow:b': 1.45,
+});
+const FA_IDS = Object.freeze(Object.keys(FA_SCENES));
+// size×size 칸에 갈래 그림 한 장을 그린다. id = '무기:a' | '무기:b', t = 초(null이면 멈춘 한 장)
+function faDraw(g, id, size, t = null, char = 'pio') {
+  const scene = FA_SCENES[id];
+  if (!scene) return;
+  g.save();
+  g.scale(size / 100, size / 100);
+  g.beginPath();
+  g.rect(0, 0, 100, 100);
+  g.clip();
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  scene(g, t === null ? FA_STILL[id] : t, char);
+  g.restore();
+}
+
+// ── src/render/formFx.js ──
+// v0.27 둘째 진화 12종을 판 안에 그린다(움직임은 core/evoForms.js, 큰 조각은 고르는 창과 같은 formArt.js).
+// 고른 뒤 화면이 정말 달라져야 한다: 첫째 진화는 원래 그림 그대로 두고, 둘째만 여기서 덧그린다.
+// 적의 공격 예고는 빨강이라 이쪽 표시는 늘 금 · 주황 · 하늘 · 보라다. 겹고리는 과녁처럼 보여 쓰지 않는다(오너 테스트 #4).
+// 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · drawUnder(state)
+//   · addLights(lighting, state) · drawWorld(state)(조명 위) · drawFx(state)(폭발 층). 상태는 읽기만 한다.
+
+
+
+
+
+
+const FF_MAX = 60;
+const FF_BEAM = 0.3;
+const FF_HOP = 0.24;
+const FF_PILLAR = 0.62;
+const FF_FROST = 0.6;
+const FF_TAIL = 7; // 던지는 등불 꼬리 표본 수
+
+function createFormFx({ ctx, camera, particles }) {
+  let clock = 0;
+  let items = []; // { kind: beam | hop | burst | pillar | frost | wave, t, dur, … }
+  let tails = []; // 던지는 등불: 등불마다 지난 자리 [{ x, y }]
+
+  function reset() {
+    items = [];
+    tails = [];
+  }
+  function push(item) {
+    if (items.length >= FF_MAX) items.shift();
+    item.t = 0;
+    items.push(item);
+  }
+  const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
+
+  function handle(event, state) {
+    switch (event.type) {
+      case 'pillar':
+        push({ kind: 'beam', dur: FF_BEAM, x: event.x, y: event.y, a: event.a, length: event.length, width: event.width });
+        particles.burst(event.x + Math.cos(event.a) * 26, event.y + Math.sin(event.a) * 26, 4, { kind: 'spark', speed: 220, life: 0.22, size: 2.4, color: '#ffe08a' });
+        return true;
+      case 'fireflyHop':
+        if (near((event.x0 + event.x1) / 2, (event.y0 + event.y1) / 2, 100)) push({ kind: 'hop', dur: FF_HOP, x0: event.x0, y0: event.y0, x1: event.x1, y1: event.y1 });
+        return true;
+      case 'orbitToss':
+        tails = [];
+        return true;
+      case 'bigStarWarn':
+        return true;
+      case 'bigStarFall':
+        push({ kind: 'burst', dur: 0.6, x: event.x, y: event.y - 8, r: event.r * 1.05, color: '#ffc04a', spokes: 16 });
+        if (near(event.x, event.y, event.r)) {
+          addTrauma(camera, 0.16);
+          particles.burst(event.x, event.y - 10, 16, { kind: 'spark', speed: 330, life: 0.45, size: 3, color: '#ffd98a', gravity: 260 });
+        }
+        return true;
+      case 'firePillar':
+        push({ kind: 'pillar', dur: FF_PILLAR, x: event.x, y: event.y, r: event.r });
+        if (near(event.x, event.y)) particles.burst(event.x, event.y - 20, 6, { speed: 110, life: 0.6, size: 3.2, color: '#ff9a40', gravity: -150 });
+        return true;
+      case 'iceSpread':
+        for (const p of event.points) if (near(p.x, p.y, 80)) push({ kind: 'frost', dur: FF_FROST, x0: event.x, y0: event.y, x1: p.x, y1: p.y });
+        return true;
+      case 'netZap':
+        return true;
+      case 'shellShot':
+        if (near(event.x, event.y)) {
+          particles.spawn({ kind: 'glow', x: event.x, y: event.y, size: 26, life: 0.14, color: '#ffd27a' });
+          particles.burst(event.x, event.y, 3, { kind: 'smoke', color: 'rgba(120,104,104,0.4)', speed: 40, life: 0.5, size: 6, endSize: 13, additive: false, gravity: -30 });
+        }
+        return true;
+      case 'shellBoom':
+        push({ kind: 'burst', dur: 0.44, x: event.x, y: event.y - 8, r: event.r * 0.92, color: '#ff9a3a', spokes: 11 });
+        if (near(event.x, event.y, event.r)) {
+          if (event.kills > 2) addTrauma(camera, 0.06);
+          particles.burst(event.x, event.y - 8, 5, { kind: 'spark', speed: 240, life: 0.35, size: 2.6, color: '#ffc870', gravity: 200 });
+        }
+        return true;
+      case 'bomblets':
+        return true;
+      case 'bombletBoom':
+        push({ kind: 'burst', dur: 0.36, x: event.x, y: event.y - 6, r: event.r * 0.95, color: '#ffb04a', spokes: 7 });
+        return true;
+      case 'crowStomp':
+        push({ kind: 'wave', dur: 0.36, x: event.x, y: event.y, r: event.r, color: '#ffd27a' });
+        if (near(event.x, event.y)) particles.burst(event.x, event.y, 5, { kind: 'smoke', color: 'rgba(150,130,96,0.42)', speed: 90, life: 0.42, size: 5, endSize: 12, additive: false });
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function update(dt, state) {
+    clock += dt;
+    for (let i = items.length - 1; i >= 0; i--) {
+      items[i].t += dt;
+      if (items[i].t >= items[i].dur) items.splice(i, 1);
+    }
+    // 던지는 등불의 지난 자리
+    const fx = state && state.weaponFx;
+    const orbs = state && state.orbiters;
+    if (!fx || !(fx.toss > 0.02) || !orbs || !orbs.length) {
+      if (tails.length) tails = [];
+      return;
+    }
+    for (let i = 0; i < orbs.length; i++) {
+      const tail = tails[i] || (tails[i] = []);
+      tail.push({ x: orbs[i].x, y: orbs[i].y });
+      if (tail.length > FF_TAIL) tail.shift();
+    }
+  }
+
+  // 인물 아래: 큰 별이 떨어질 자리와 구덩이 · 회오리 · 포탄 그림자 · 발 구른 자리
+  function drawUnder(state) {
+    const form = state.formFx;
+    if (form) {
+      for (const crater of form.craters) {
+        if (!near(crater.x, crater.y, crater.r)) continue;
+        const k = clamp((state.t - crater.at) / 0.12, 0, 1) * clamp((crater.until - state.t) / 0.5, 0, 1);
+        ctx.globalAlpha = 0.6 * k;
+        ctx.fillStyle = '#170a0c';
+        ctx.beginPath();
+        ctx.ellipse(crater.x, crater.y, crater.r, crater.r * 0.72, 0, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        eaGlow(ctx, '#ffae3c', crater.x, crater.y, crater.r * 1.25, 0.5 * k); // 붉은 원은 적의 공격이라 내 불은 호박빛으로
+      }
+      for (const star of form.stars) {
+        if (!near(star.x, star.y, star.r)) continue;
+        const k = clamp((state.t - star.at) / (star.impactAt - star.at), 0, 1);
+        ctx.globalAlpha = 0.16 + 0.12 * k;
+        ctx.fillStyle = '#ffc04a';
+        ctx.beginPath();
+        ctx.ellipse(star.x, star.y, star.r * (0.35 + 0.65 * k), star.r * 0.72 * (0.35 + 0.65 * k), 0, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      for (const shell of form.shells) shadow(shell, state.t, 9);
+      for (const piece of form.bomblets) shadow(piece, state.t, 6);
+    }
+    if (state.builds) for (const totem of state.builds.totems) if (totem.swirl > 1 && near(totem.x, totem.y, totem.swirl)) faSwirl(ctx, totem.x, totem.y, totem.swirl * 0.8, clock, 0.62 * clamp((totem.until - state.t) / 0.6, 0, 1));
+    for (const item of items) if (item.kind === 'wave' && near(item.x, item.y)) eaRingWave(ctx, item.x, item.y, item.r, item.t / item.dur, item.color);
+  }
+  function shadow(shot, t, r) {
+    const k = clamp((t - shot.at) / (shot.hitAt - shot.at), 0, 1);
+    const x = lerp(shot.x0, shot.x, k);
+    const y = lerp(shot.y0 + (shot.y0 === shot.y ? 0 : 12), shot.y, k);
+    if (!near(x, y, 20)) return;
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#05060c';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.45, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function addLights(lighting, state) {
+    let used = 0;
+    for (const item of items) {
+      if (used >= 10) break;
+      const k = 1 - item.t / item.dur;
+      if (item.kind === 'beam') {
+        for (let i = 1; i <= 3; i++) lighting.add(item.x + Math.cos(item.a) * item.length * 0.27 * i, item.y + Math.sin(item.a) * item.length * 0.27 * i, 74, 0.7 * k, '#ffd98a', 0.2 * k);
+        used += 2;
+      } else if (item.kind === 'burst') lighting.add(item.x, item.y, item.r * 1.6, 0.85 * k, item.color, 0.3 * k);
+      else if (item.kind === 'pillar') lighting.add(item.x, item.y - 24, 120, 0.9 * k, '#ff9a4a', 0.32 * k);
+      else continue;
+      used++;
+    }
+    const form = state.formFx;
+    if (!form) return;
+    for (const crater of form.craters) lighting.add(crater.x, crater.y, crater.r * 1.5, 0.8 * clamp((crater.until - state.t) / 0.5, 0, 1), '#ffbc62', 0.25);
+    for (const star of form.stars) lighting.add(star.x, star.y - 10, star.r * 1.3, 0.55, '#ffd98a', 0.2);
+    for (let i = 0; i < form.shells.length && i < 6; i++) lighting.add(form.shells[i].x, form.shells[i].y, 40, 0.4, '#ffb45a', 0.12);
+    if (form.net) for (const link of form.net.links) for (const q of [0.25, 0.75]) lighting.add(lerp(link.x0, link.x1, q), lerp(link.y0, link.y1, q), 64, 0.5, '#d8c4ff', 0.16);
+  }
+
+  function airborne(shot, t, lift) {
+    const k = clamp((t - shot.at) / (shot.hitAt - shot.at), 0, 1);
+    return { k, x: lerp(shot.x0, shot.x, k), y: lerp(shot.y0, shot.y - 6, k) - Math.sin(k * Math.PI) * lift };
+  }
+
+  // 조명 위(어둠에 묻히지 않게)
+  function drawWorld(state) {
+    if (state.phase === 'fallen') return;
+    const form = state.formFx;
+    if (form) {
+      for (const crater of form.craters) {
+        if (!near(crater.x, crater.y, crater.r)) continue;
+        const k = clamp((state.t - crater.at) / 0.15, 0, 1) * clamp((crater.until - state.t) / 0.5, 0, 1);
+        for (let i = 0; i < 11; i++) {
+          const a = i * 2.4 + crater.id;
+          const d = crater.r * (0.25 + 0.62 * ((i * 0.618) % 1));
+          eaFlame(ctx, crater.x + Math.cos(a) * d, crater.y + Math.sin(a) * d * 0.72 + 6, (22 + (i % 3) * 7) * k, clock, i + crater.id, 0.92);
+        }
+      }
+      if (form.net && form.net.links.length) paintNet(form.net, state);
+      for (const piece of form.bomblets) {
+        const at = airborne(piece, state.t, 34);
+        if (near(at.x, at.y, 20)) faShell(ctx, at.x, at.y, 4.6, clock + piece.x);
+      }
+      for (const shell of form.shells) {
+        const at = airborne(shell, state.t, 74);
+        if (near(at.x, at.y, 30)) faShell(ctx, at.x, at.y, 7.6, clock);
+      }
+      for (const star of form.stars) {
+        const k = clamp((state.t - star.at) / (star.impactAt - star.at), 0, 1);
+        if (k > 0.2 && near(star.x, star.y, 260)) faBigStar(ctx, star.x, star.y, 46, (k - 0.2) / 0.8, clock);
+      }
+    }
+    if (state.experiment === 'weaver') paintWraps(state);
+    if (tails.length) paintToss(state);
+  }
+
+  // 번개 그물: 장판과 장판(그리고 다올) 사이에 늘 흐르는 번개. 때리는 순간 굵고 환하다
+  function paintNet(net, state) {
+    const kick = clamp(1 - (state.t - net.hitAt) / 0.2, 0, 1);
+    const flick = Math.floor(clock * 15);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [width, color, alpha] of [[13, '#7a5cff', 0.2 + 0.16 * kick], [5.4, '#b69aff', 0.42 + 0.3 * kick], [2.2, '#fff4c0', 0.8 + 0.2 * kick]]) {
+      ctx.lineWidth = width * (1 + 0.55 * kick);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      net.links.forEach((link, i) => {
+        const len = Math.hypot(link.x1 - link.x0, link.y1 - link.y0);
+        rxBolt(ctx, link.x0, link.y0, link.x1, link.y1, Math.max(4, Math.round(len / 26)), 13, flick + i * 11, false);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+    for (const link of net.links) eaGlow(ctx, '#ffe9a8', link.x0, link.y0, 20 + 8 * kick, 0.7);
+  }
+
+  // 질긴 빛실에 걸린 적: 보랏빛 실 세 가닥이 몸을 감는다
+  function paintWraps(state) {
+    let shown = 0;
+    for (const enemy of state.enemies) {
+      if (enemy.dead || !(enemy.silkUntil > state.t) || shown >= 30 || !near(enemy.x, enemy.y, 20)) continue;
+      shown++;
+      const r = enemy.radius * 1.15;
+      ctx.strokeStyle = '#e6ccff';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const y = enemy.y - enemy.radius * (0.25 + i * 0.62);
+        ctx.moveTo(enemy.x + r, y);
+        ctx.ellipse(enemy.x, y, r, r * 0.34, (i % 2 ? 0.2 : -0.2), 0, TAU);
+      }
+      ctx.stroke();
+      eaGlow(ctx, '#c08cff', enemy.x, enemy.y - enemy.radius * 0.8, r * 1.7, 0.4);
+    }
+  }
+
+  // 던지는 등불: 지나온 자리에 굵은 빛 꼬리, 등불은 커진다
+  function paintToss(state) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const tail of tails) {
+      for (let i = 1; i < tail.length; i++) {
+        const k = i / tail.length;
+        ctx.globalAlpha = 0.62 * k;
+        ctx.strokeStyle = '#ffb04a';
+        ctx.lineWidth = 3 + 9 * k;
+        ctx.beginPath();
+        ctx.moveTo(tail[i - 1].x, tail[i - 1].y);
+        ctx.lineTo(tail[i].x, tail[i].y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    const orbs = state.orbiters || [];
+    const s = 1.35 + 0.35 * (state.weaponFx ? state.weaponFx.toss : 0);
+    for (const orb of orbs) {
+      eaGlow(ctx, '#ffd27a', orb.x, orb.y, 25 * s, 0.85);
+      ctx.drawImage(rxLanternSprite(), orb.x - 7 * s, orb.y - 9.6 * s, 14 * s, 18 * s);
+    }
+  }
+
+  // 폭발 층
+  function drawFx() {
+    for (const item of items) {
+      const k = item.t / item.dur;
+      switch (item.kind) {
+        case 'beam':
+          faBeam(ctx, item.x, item.y, item.a, item.length, item.width * 1.5 * (1 - 0.75 * k), 1.25 * (1 - k * k));
+          eaGlow(ctx, '#ffe6a0', item.x + Math.cos(item.a) * 18, item.y + Math.sin(item.a) * 18, 32 * (1 - k), 0.9 * (1 - k));
+          break;
+        case 'hop': {
+          const mx = lerp(item.x0, item.x1, Math.min(1, k * 2.2));
+          const my = lerp(item.y0, item.y1, Math.min(1, k * 2.2));
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.lineCap = 'round';
+          for (const [width, color, alpha] of [[6, '#7cd02c', 0.4], [2, '#f4ffd8', 0.85]]) {
+            ctx.globalAlpha = alpha * (1 - k);
+            ctx.lineWidth = width;
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(item.x0, item.y0);
+            ctx.lineTo(mx, my);
+            ctx.stroke();
+          }
+          ctx.restore();
+          break;
+        }
+        case 'pillar':
+          if (near(item.x, item.y, 140)) faPillar(ctx, item.x, item.y + 6, item.r * 0.95, 150, clamp(k, 0.001, 0.999), clock);
+          break;
+        case 'frost': {
+          const grow = Math.min(1, k * 4);
+          const fade = 1 - clamp((k - 0.4) / 0.6, 0, 1);
+          const x = lerp(item.x0, item.x1, grow);
+          const y = lerp(item.y0, item.y1, grow);
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (const [width, color, alpha] of [[9, '#4fa8f0', 0.32], [2.6, '#f0fbff', 0.9]]) {
+            ctx.globalAlpha = alpha * fade;
+            ctx.lineWidth = width;
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(item.x0, item.y0 - 4);
+            ctx.lineTo(x, y - 4);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = fade;
+          const s = 17 * grow;
+          ctx.drawImage(rxCrystalSprite(), (item.x0 + x) / 2 - s / 2, (item.y0 + y) / 2 - s * 0.95, s, s * 1.14);
+          ctx.restore();
+          break;
+        }
+        case 'burst':
+          if (near(item.x, item.y, item.r)) eaBurst(ctx, item.x, item.y, item.r, clamp(k, 0.001, 0.999), item.color, item.spokes);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  return { reset, handle, update, drawUnder, addLights, drawWorld, drawFx, killCauses: new Set(['pillar', 'crater', 'firePillar', 'iceSpread', 'net', 'shell', 'bomblet', 'stomp']) };
+}
+
 // ── src/render/stepFx.js ──
 // v0.27 스테이지 단계의 규칙을 그린다(움직임은 core/stepRules.js): 돌풍 · 별똥별 · 꺼져 가는 등대.
 // 규칙은 글로 설명하기 전에 보여야 한다: 바람은 부는 쪽으로 잎과 바람결이 흐르고, 별은 떨어질 자리(빨간 원)로 내려오고, 등대는 정말로 어두워진다.
@@ -43705,6 +44705,7 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
 const NAMED_LABEL = { bori: '보리', dodam: '도담', rang: '랑', nuri: '누리', neoul: '너울', moru: '모루' };
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
@@ -43855,6 +44856,7 @@ function createRenderer(canvas) {
   // v0.22 시그니처: 빛 머금기 · 보스 어둠 껍데기 · 우리 · 작은 포획자 · 성난 보스 · 예고 원 "보스 들어옴" · 진화 번쩍임
   const sig = createSignatureFx({ ctx, camera, particles, sprites });
   const emberFx = createEmberFx({ ctx, camera, particles }); // v0.27 불씨 능력
+  const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -44036,6 +45038,7 @@ function createRenderer(canvas) {
     actSky.reset();
     sig.reset();
     emberFx.reset();
+    formFx.reset();
     stepFx.reset();
     stage.reset();
     cineBase.on = false;
@@ -44166,7 +45169,7 @@ function createRenderer(canvas) {
     const p = particles;
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
-    if (state && emberFx.handle(event, state)) return; // v0.27 불씨 능력(이 모듈만 쓰는 사건)
+    if (state && (emberFx.handle(event, state) || formFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
     if (state && sig.handle(event, state)) return; // v0.22 머금기·껍데기·우리·성난 보스(evolved는 기록만 하고 golden이 이어 받는다)
     if (state && (golden.handle(event, state) || festival.handle(event, state))) return;
     // 나루: 해오라기(보스 사건·내리꽂기·안개 숨)와 장소 사건(배다리 풀림·서성임)
@@ -44385,7 +45388,7 @@ function createRenderer(canvas) {
     }
     // 실험 동작(올가미·떼기·불씨 고리)으로 한꺼번에 쓰러지는 적은 등대 폭발처럼 앞의 10마리만 온전히 그린다.
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
-      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause);
+      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause) || formFx.killCauses.has(event.cause);
     const flareKill = event.cause === 'flare' || event.cause === 'lantern';
     if ((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
@@ -45092,6 +46095,7 @@ function createRenderer(canvas) {
     legend.addLights(lighting, state);
     seals.addLights(lighting, state);
     emberFx.addLights(lighting, state); // v0.27 불씨 능력
+    formFx.addLights(lighting, state); // v0.27 둘째 진화
     stepFx.addLights(lighting, state);
     sig.addLights(lighting, state); // v0.22 껍데기 깨짐·우리 열림·머금기 빛
     v21Ms += performance.now() - t21;
@@ -45900,6 +46904,7 @@ function createRenderer(canvas) {
       t21 = performance.now();
       sig.update(dt, state, busy);
       emberFx.update(dt, state);
+      formFx.update(dt, state);
       stepFx.update(dt, state);
       heroLook = sig.lookKey(state);
       if (heroLook !== warmedLook) warmHeroLook(state, heroLook);
@@ -46000,7 +47005,7 @@ function createRenderer(canvas) {
     }
     particles.draw(ctx, 'under');
     if (night) {
-      thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
+      thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
       t21 = performance.now();
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
@@ -46100,6 +47105,7 @@ function createRenderer(canvas) {
       t21 = performance.now();
       stepFx.drawWorld(state); // v0.27 단계 규칙: 바람결 · 떨어지는 별
       emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 거미줄 · 밤송이 · 불나방 …)
+      formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
       sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
       v22Ms += performance.now() - t21;
       lap('expWorld');
@@ -46123,6 +47129,7 @@ function createRenderer(canvas) {
       graze.drawFx(state);
       roster.drawFx(state);
       emberFx.drawFx(state);
+      formFx.drawFx(state);
       bestiary.drawFx(state);
       arsenal.drawFx(state);
       pickupFx.drawFx(state);
@@ -48519,6 +49526,70 @@ function createAudio(options = {}) {
       thump(vary(150, 0.08), 70, 0.08, 0.14, 0, 1);
       hiss({ dur: 0.05, vol: 0.03, type: 'bandpass', freq: 900, q: 1.4, pan: sidePan(detail, listenerX), pri: 1 });
     },
+    // ── v0.27 둘째 진화 ── 자주 나는 것(빛기둥 · 튀는 반딧불)은 짧고 작게, 가끔 나는 것(큰 별 · 포탄)은 묵직하게
+    formBeam: (detail, listenerX) => {
+      if (!canPlay('formBeam', 150)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      tone({ freq: vary(1180, 0.04), to: 360, type: 'sawtooth', dur: 0.17, vol: 0.026, attack: 0.002, filter: { freq: 3200, to: 900 }, pan, pri: 1 });
+      tone({ freq: noteHz(7), to: noteHz(-5), type: 'triangle', dur: 0.2, vol: 0.04, attack: 0.002, pan, pri: 1 });
+      hiss({ dur: 0.12, vol: 0.03, type: 'bandpass', freq: 3400, to: 1200, q: 0.9, pan, pri: 0 });
+    },
+    formHop: (detail, listenerX) => {
+      if (!canPlay('formHop', 75)) return;
+      const left = Math.max(0, Math.min(8, Number(detail?.left) || 0));
+      tone({ freq: noteHz(penta(6 + (8 - left))), type: 'sine', dur: 0.07, vol: 0.016, attack: 0.002, pan: sidePan({ x: detail?.x1 }, listenerX) * 0.6, pri: 0 });
+    },
+    formToss: () => {
+      if (!canPlay('formToss', 500)) return;
+      hiss({ dur: 0.95, vol: 0.05, type: 'bandpass', freq: 420, to: 1300, q: 1, attack: 0.3, pri: 1 });
+      tone({ freq: noteHz(0), to: noteHz(7), type: 'triangle', dur: 0.4, vol: 0.026, attack: 0.05, pri: 0 });
+    },
+    formStarWarn: (detail, listenerX) => {
+      if (!canPlay('formStarWarn', 300)) return;
+      tone({ freq: 1500, to: 420, type: 'sine', dur: 0.8, vol: 0.026, attack: 0.2, pan: sidePan(detail, listenerX) * 0.7, pri: 1 });
+    },
+    formStarFall: (detail, listenerX) => {
+      if (!canPlay('formStarFall', 200)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      thump(120, 32, 0.3, 0.6, 0, 2);
+      hiss({ dur: 0.7, vol: 0.09, type: 'lowpass', freq: 2200, to: 160, attack: 0.01, pan, pri: 2 });
+      [12, 19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.5, vol: 0.028, delay: 0.03 + i * 0.05, pan, pri: 1 }));
+    },
+    formFlame: (detail, listenerX) => {
+      if (!canPlay('formFlame', 160)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      hiss({ dur: 0.42, vol: 0.065, type: 'bandpass', freq: 320, to: 1900, q: 0.8, attack: 0.05, trem: { rate: 21, depth: 0.4 }, pan, pri: 1 });
+      thump(vary(140, 0.08), 56, 0.1, 0.2, 0, 1);
+    },
+    formFrost: (detail, listenerX) => {
+      if (!canPlay('formFrost', 130)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      const up = Math.max(0, Math.min(3, (Number(detail?.gen) || 1) - 1)) * 4;
+      [0, 0.04, 0.08].forEach((d, i) => tone({ freq: vary(noteHz(19 + up + i * 4), 0.02), type: 'sine', dur: 0.16, vol: 0.022, attack: 0.002, delay: d, pan: pan + (i - 1) * 0.25, pri: 0 }));
+      hiss({ dur: 0.09, vol: 0.026, type: 'highpass', freq: 5200, pan, pri: 0 });
+    },
+    formShot: (detail, listenerX) => {
+      if (!canPlay('formShot', 120)) return;
+      thump(vary(128, 0.08), 46, 0.13, 0.18, 0, 1);
+      hiss({ dur: 0.09, vol: 0.035, type: 'lowpass', freq: 1200, to: 300, pan: sidePan(detail, listenerX) * 0.6, pri: 0 });
+    },
+    formShell: (detail, listenerX) => {
+      if (!canPlay('formShell', 110)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      thump(vary(150, 0.08), 40, 0.17, 0.32, 0, 1);
+      hiss({ dur: 0.3, vol: 0.06, type: 'lowpass', freq: 1900, to: 220, pan, pri: 1 });
+    },
+    formPop: (detail, listenerX) => {
+      if (!canPlay('formPop', 140)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      [0, 0.05, 0.1].forEach((d, i) => tone({ freq: vary(520 + i * 90, 0.06), to: 260, type: 'sine', dur: 0.08, vol: 0.03, delay: d, pan: pan + (i - 1) * 0.3, pri: 0 }));
+    },
+    formStomp: (detail, listenerX) => {
+      if (!canPlay('formStomp', 240)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      thump(98, 40, 0.13, 0.2, 0, 1);
+      tone({ freq: vary(240, 0.08), to: 150, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1100 }, delay: 0.01, pan, pri: 0 });
+    },
     // ── v0.27 스테이지 단계 ── 돌풍: 멀리서 일어나 화면을 훑고 지나간다 · 별똥별: 높은 데서 내려오는 휘파람과 유리알 부서지는 착지
     windWarn: detail => {
       const from = -Math.sign(detail?.dx || 1) * 0.5;
@@ -50738,6 +51809,20 @@ const SOUND = {
   windStart: 'windBlow',
   starFall: 'starFall',
   starHit: 'starHit',
+  // v0.27 둘째 진화(core/evoForms.js)
+  pillar: 'formBeam',
+  fireflyHop: 'formHop',
+  orbitToss: 'formToss',
+  bigStarWarn: 'formStarWarn',
+  bigStarFall: 'formStarFall',
+  firePillar: 'formFlame',
+  iceSpread: 'formFrost',
+  netZap: 'fieldZap',
+  shellShot: 'formShot',
+  shellBoom: 'formShell',
+  bomblets: 'formPop',
+  bombletBoom: 'emberBlast',
+  crowStomp: 'formStomp',
   ashRain: 'ashRain',
   cagedVillagers: 'caged',
   dawn: 'dawn',
@@ -51282,7 +52367,8 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
 const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '잿덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 const FOUND_ITEMS = ITEMS.filter(item => !item.instant).map(item => item.id);
-const FOUND_EVOLUTIONS = EVOLUTIONS.map(item => item.weapon);
+// v0.27 둘째 진화는 '무기:b'(첫째는 예전 열쇠 그대로라 옛 저장이 이어진다)
+const FOUND_EVOLUTIONS = [...EVOLUTIONS.map(item => item.weapon), ...EVOLUTIONS_B.map(item => `${item.weapon}:b`)];
 const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
 const charBlank = () => ({ runs: 0, clears: 0, fastestDawn: null, bestLevel: 0, bestRank: null, bestScore: 0 });
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S'];
@@ -51778,12 +52864,13 @@ function recordFound(next, summary) {
   for (const entry of summary.evolutions || []) {
     // Core-A 요약: [{ id(무기 id), card('evo:…'), t, via }] (문자열 목록도 받는다)
     const weapon = typeof entry === 'string' ? entry : entry?.id || String(entry?.card || '').replace(/^evo:/, '');
-    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
-    if (evo) light('evolutions', weapon, evo.name);
+    const form = entry?.form === 'b' ? 'b' : 'a'; // v0.27 고른 갈래
+    const evo = evolutionOf(weapon, form);
+    if (evo) light('evolutions', form === 'b' ? `${weapon}:b` : weapon, evo.name);
   }
-  // 옛 금빛 진화 기록(evolved: split 등)도 같은 무기면 켠다
+  // 옛 금빛 진화 기록(evolved: split 등)도 같은 무기면 켠다. 둘째를 고른 무기는 위에서 이미 켰다
   for (const weapon of summary.evolved || []) {
-    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
+    const evo = summary.forms && summary.forms[weapon] === 'b' ? null : evolutionOf(weapon, 'a');
     if (evo) light('evolutions', weapon, evo.name);
   }
   for (const [kind, count] of Object.entries(summary.kinds || {})) if (count > 0) light('monsters', kind, MONSTER_NAMES[kind] || kind);
@@ -52785,6 +53872,19 @@ const ICONS = {
   repair: '<path d="M7.6 21h6l-1.1-10h-3.8Z"/><path d="M7.2 11h6.8M9.2 11V7.6h2.8V11M10.6 7.6V5.4"/><path d="M18.6 3.6v6.2M15.5 6.7h6.2"/>',
   firework: '<path d="M4.5 20 12.6 11.9"/><path d="M15 3v3M15 12v3M11 8.2H8.2M22 8.2h-2.8M12.2 5.4l1.4 1.4M17.8 11l-1.4-1.4M12.2 11l1.4-1.4M17.8 5.4l-1.4 1.4"/>',
   pouch: '<path d="M9 7.6c-3 2-5 5.4-5 8.6A4 4 0 0 0 8 20.2h8a4 4 0 0 0 4-4c0-3.2-2-6.6-5-8.6"/><path d="M9 7.6h6M9.5 7.6 8 3.6h8l-1.5 4"/><path d="M12 11.4l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9Z"/>',
+  // ── v0.27 둘째 진화 12종(이름은 core/items.js EVOLUTIONS_B의 icon 그대로 'evoB:무기') ──
+  'evoB:split': '<path d="M4.6 19.4 18.2 5.8"/><path d="M8.6 21 21 8.6M3 15.4 15.4 3"/><path d="M20.8 2.4v2.8M19.4 3.8h2.8"/>',
+  'evoB:firefly': '<path d="M3.6 17.4 8.8 8l5.8 8.4 5-10"/><circle cx="8.8" cy="7.4" r="1.9"/><circle cx="14.6" cy="16.8" r="1.9"/><circle cx="20" cy="4.8" r="1.7"/>',
+  'evoB:orbit': '<circle cx="17.6" cy="6.2" r="3.2"/><path d="M3.6 20.4C3.8 12.6 8 7.4 13.4 6.4"/><path d="M19.6 10.2C18.6 15.6 14.6 19 9 19.6"/><path d="m11.6 16.8-2.8 2.8 3 2.4"/>',
+  'evoB:meteor': '<path d="m9.2 9.6 1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.9 2 .8-4.3-3.1-3 4.3-.6Z"/><path d="M14 8.8 20.8 2M17.4 12.2 22 7.6M10.8 5.8l3.4-3.4"/>',
+  'evoB:silk': '<circle cx="12" cy="12" r="6"/><path d="M6.4 9.8 17.2 7.6M6 13.4l12-2.6M7.2 16.4l10.4-2.2"/><path d="M2.2 21c1.6-2.6 3.2-3.8 5.4-4.4M21.8 3c-1.8.8-3.2 2-4.4 3.8"/>',
+  'evoB:blaze': '<ellipse cx="12" cy="19.8" rx="8.8" ry="2"/><path d="M12 16.8c-3.2 0-4.8-2.2-4.2-5 .5-2.2 2.2-3.2 2.2-5.6 1.4.6 2.2 1.6 2.4 3 .8-1.8.8-4.2 0-6.6 3.2 1.8 4.8 5.4 4.4 9.2-.4 3.2-2 5-4.8 5Z"/>',
+  'evoB:iceField': '<path d="M12 8.4v7.2M8.9 10.2l6.2 3.6M15.1 10.2l-6.2 3.6"/><circle cx="12" cy="3.4" r="1.7"/><circle cx="19.8" cy="16.6" r="1.7"/><circle cx="4.2" cy="16.6" r="1.7"/><path d="M12 5.2v1M18.3 15.7l-.9-.5M5.7 15.7l.9-.5"/>',
+  'evoB:zapField': '<circle cx="4.6" cy="5" r="2"/><circle cx="19.4" cy="6" r="2"/><circle cx="11.6" cy="19.6" r="2"/><path d="m6.6 5.2 3.6 2 1.2-3.4 2.8 3.4 3.2-1M18.2 7.8l-3.4 2.8 2.6 1.8-4.6 5.2M10.6 17.8l-2.4-3 1.8-2.4L5.8 6.8"/>',
+  'evoB:turret': '<circle cx="7.4" cy="16.4" r="3.4"/><path d="M5.6 19.4 4 21.8M9.4 19.4l1.6 2.4"/><path d="m8.2 11.6 4.2-4.2 4 4-4.2 4.2"/><path d="M16.2 6.8c.6-1.6 1.6-2.8 3-3.6"/><circle cx="19.8" cy="8.8" r="1.9"/>',
+  'evoB:mine': '<circle cx="12" cy="12" r="2.8"/><circle cx="4.8" cy="4.8" r="2"/><circle cx="19.2" cy="4.8" r="2"/><circle cx="4.8" cy="19.2" r="2"/><circle cx="19.2" cy="19.2" r="2"/><path d="M9.6 9.6 7.2 7.2M14.4 9.6l2.4-2.4M9.6 14.4l-2.4 2.4M14.4 14.4l2.4 2.4"/>',
+  'evoB:totem': '<path d="M3.4 4h17.2M5.2 7.8h13.2M7.4 11.6h9.8M9.2 15.4h6M11.2 19.2h2.2"/><path d="M20.6 4c.8 1.6-.2 3-2.2 3.8M3.4 4c-.8 1.6.2 3 1.8 3.8"/>',
+  'evoB:scarecrow': '<circle cx="14" cy="4.8" r="2.4"/><path d="M14 7.2v7.2M8.2 10h11.4M14 14.4l-3.2 6.4M14 14.4l3.6 2.8v3.6"/><path d="M2.4 7.6h3M2 12h3.6M2.4 16.4h3"/>',
   // ── v0.19 무기 진화 11종(별가루 부채는 위 evo-split. 별 감기·불바다는 옛 그림을 잇는다) ──
   'evo-firefly': '<circle cx="9" cy="14.4" r="3"/><path d="M9 7.6V9.2M9 19.6v1.6M2.4 14.4H4M14 14.4h1.6M4.4 9.8l1.1 1.1M12.5 17.9l1.1 1.1M4.4 19l1.1-1.1"/><circle cx="18.2" cy="5.8" r="2.2"/><path d="M16.4 7.4c-1.4 1-2.4 2.3-3 3.8"/>',
   'evo-orbit': '<circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.8"/><circle cx="19.1" cy="16.1" r="1.8"/><circle cx="4.9" cy="16.1" r="1.8"/>',
@@ -53087,6 +54187,7 @@ function uiEmberAlert(n) {
 
 
 
+
 const UI_EMBER_ART = 104; // 그림 칸 한 변(CSS px, style.css .em-art와 같게)
 // 창 머리: 어느 불씨에서 온 능력인지. from = null(판 시작) | 보스 종류
 const UI_EMBER_HEAD = Object.freeze({
@@ -53124,7 +54225,7 @@ function uiEmberMarkup(offer, opts = {}) {
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 
-// 카드 그림을 돌린다. 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
+// 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
 function uiEmberPlay(host, char = 'pio', still = false) {
   const list = [...host.querySelectorAll('canvas.em-art')];
   const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
@@ -53139,7 +54240,8 @@ function uiEmberPlay(host, char = 'pio', still = false) {
       const g = canvas.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
-      eaDraw(g, canvas.dataset.ember, size, t, char);
+      if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
+      else eaDraw(g, canvas.dataset.ember, size, t, char);
     }
   };
   if (still) {
@@ -53159,6 +54261,44 @@ function uiEmberPlay(host, char = 'pio', still = false) {
   paint(0);
   frame = requestAnimationFrame(loop);
   return () => cancelAnimationFrame(frame);
+}
+
+// ── src/ui/formCards.js ──
+// v0.27 진화 갈래를 고르는 창(설계 docs/design/afterlight-v027-embers.md §6): 같은 무기의 두 진화를 나란히 세운다.
+// 카드 위쪽 절반은 그 진화가 싸우는 모습(render/formArt.js)이다. 글을 읽기 전에 그림으로 고를 수 있어야 한다.
+// 글은 셋뿐: 이름 · 한 줄 · 무엇이 달라지나(core/items.js EVOLUTIONS · EVOLUTIONS_B).
+
+
+// 창과 카드 테두리의 빛: 무기마다 하나(빨강은 적의 공격이라 쓰지 않는다)
+const UI_FORM_TINT = Object.freeze({
+  split: '255, 212, 90', firefly: '110, 236, 255', orbit: '255, 180, 84', meteor: '190, 176, 255',
+  silk: '210, 164, 255', blaze: '255, 160, 84', iceField: '160, 220, 255', zapField: '255, 226, 122',
+  turret: '255, 176, 96', mine: '255, 186, 104', totem: '255, 196, 110', scarecrow: '150, 206, 255',
+});
+const uiFmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+// card = 카드 계약 그대로 { id: 'form:split:a', kind: 'form', form, name, line, desc, evo: { weapon } }
+function uiFormCard(card, index) {
+  const weapon = card.evo ? card.evo.weapon : '';
+  const label = `${index + 1}번, ${card.name}. ${card.line}. ${card.desc || ''}`;
+  return `<button class="form-card" type="button" style="--i:${index}" data-card="${uiFmEsc(card.id)}" data-cat="evolution" data-form="${uiFmEsc(card.form)}" aria-label="${uiFmEsc(label)}">
+      <canvas class="em-art fm-art" data-art="${uiFmEsc(`${weapon}:${card.form}`)}" aria-hidden="true"></canvas>
+      <span class="fm-body" aria-hidden="true">
+        <b class="fm-name">${uiFmEsc(card.name)}</b>
+        <span class="fm-line">${uiFmEsc(card.line)}</span>
+        ${card.desc ? `<span class="fm-tip">${uiFmEsc(card.desc)}</span>` : ''}
+      </span>
+      <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
+    </button>`;
+}
+// 창 머리 글: 어느 무기인지는 코어가 note("빛탄 진화")로 넘긴다
+const uiFormTitle = offer => (offer[0] && offer[0].note) || '진화';
+function uiFormMarkup(offer) {
+  const weapon = offer[0] && offer[0].evo ? offer[0].evo.weapon : '';
+  return `<div class="form-box" style="--fm: ${UI_FORM_TINT[weapon] || '255, 212, 90'}">
+      <div class="cards-head form-head"><p class="cards-title form-title"><i aria-hidden="true">${icon(weapon) || ''}</i><span class="em-title">${uiFmEsc(uiFormTitle(offer))}</span><span class="cards-sub">하나를 고르세요</span></p></div>
+      <div class="card-list form-list">${offer.map(uiFormCard).join('')}</div>
+    </div>`;
 }
 
 // ── src/ui/meetCards.js ──
@@ -53426,6 +54566,8 @@ function uiItemIconName(item, cat = null) {
   return uiIconName(item.icon) || uiIconName(item.id) || (evoWeapon ? uiIconName(`evo-${evoWeapon}`) : null) || UI_CAT_ICON[cat || uiCatOf(item)] || 'star';
 }
 const uiItemIcon = (item, cat = null) => icon(uiItemIconName(item, cat));
+// v0.27 진화한 무기의 그림: 고른 갈래(item.form 'a' | 'b')의 것
+const uiEvoIconName = item => uiIconName(item.form === 'b' ? `evoB:${item.id}` : `evo-${item.id}`);
 
 // 최대 단계: 카드 max → 아이템 정의 → 0(모름)
 const uiMaxOf = item => (Number.isFinite(item?.max) && item.max > 0 ? item.max : Number.isFinite(ITEM_BY_ID[item?.id]?.max) ? ITEM_BY_ID[item.id].max : 0);
@@ -53589,7 +54731,7 @@ function uiBagStripModel(items, opts = {}) {
     const max = uiMaxOf(item);
     const level = Math.max(0, item.level || 0);
     const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : '', kind === 'w' && uiIsLegend(item) ? 'legend' : '', kind === 'w' ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
-    const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
+    const glyph = item.evolved && uiEvoIconName(item) ? icon(uiEvoIconName(item)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
     return `<i class="${cls}" data-item="${uiEsc(item.id)}">${glyph}${item.evolved ? '' : uiPips(level, max)}</i>`;
   };
   // 시험 칸: 무기 그림 + 단계 점 + 아래쪽 봉인 띠(빨강 · 금 종이 띠)
@@ -53615,7 +54757,7 @@ function uiBagKey(items) {
   let key = '';
   for (const list of [items && items.weapons, items && items.gear]) {
     if (!Array.isArray(list)) continue;
-    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? 'e' : ''}${item.star ? `*${item.star}` : ''}${item.sealed ? 's' : ''}|`;
+    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? (item.form === 'b' ? 'f' : 'e') : ''}${item.star ? `*${item.star}` : ''}${item.sealed ? 's' : ''}|`;
     key += '/';
   }
   // v0.22 시험 칸
@@ -53696,7 +54838,9 @@ function uiBagRow(item, cat, ctx) {
   const max = uiMaxOf(item);
   const level = Math.max(0, item.level || 0);
   const none = level <= 0;
-  const evo = cat === 'weapon' ? EVOLUTION_BY_WEAPON[item.id] : null;
+  const evo = cat === 'weapon' ? evolutionOf(item.id, item.form || 'a') : null;
+  const other = evo && !item.evolved && item.evoAlt ? item.evoAlt : ''; // v0.27 아직 안 고른 무기: 둘째 진화 이름도 함께
+  const evoNames = evo ? (other ? `${evo.name} 또는 ${other}` : evo.name) : '';
   const ready = Boolean(item.evoReady && !item.evolved);
   const top = max > 0 && level >= max;
   const pips = max > 0 && !item.evolved ? `<span class="bg-pips" role="img" aria-label="${max}단계 중 ${level}단계">${Array.from({ length: max }, (_, i) => `<i${i < level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
@@ -53733,12 +54877,12 @@ function uiBagRow(item, cat, ctx) {
     const gear = ITEM_BY_ID[gearId];
     const has = ctx.gear.has(gearId);
     const gearName = gear ? gear.name : gearId;
-    lines.push(`<p class="bg-evo${ready ? ' ready' : ''}" aria-label="${uiEsc(`진화 짝 ${gearName}, ${has ? '갖춤' : '아직'}. 진화하면 ${evo.name}`)}"><span class="bg-k" aria-hidden="true">진화 짝</span><span class="bg-recipe" aria-hidden="true"><span class="bg-need${has ? ' ok' : ''}"><i class="bg-mini">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gearName)}${has ? uiCheck() : '<small class="bg-not">아직</small>'}</span>${uiArrow()}<b>${uiEsc(evo.name)}</b></span></p>`);
+    lines.push(`<p class="bg-evo${ready ? ' ready' : ''}" aria-label="${uiEsc(`진화 짝 ${gearName}, ${has ? '갖춤' : '아직'}. 진화하면 ${evoNames}`)}"><span class="bg-k" aria-hidden="true">진화 짝</span><span class="bg-recipe" aria-hidden="true"><span class="bg-need${has ? ' ok' : ''}"><i class="bg-mini">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gearName)}${has ? uiCheck() : '<small class="bg-not">아직</small>'}</span>${uiArrow()}<b>${uiEsc(evoNames)}</b></span></p>`);
     const evoDesc = uiTextOf(item.evoDesc);
-    if (evoDesc) lines.push(`<p class="bg-desc evo">${uiEsc(evo.name)}: ${uiEsc(evoDesc)}</p>`);
+    if (evoDesc && !other) lines.push(`<p class="bg-desc evo">${uiEsc(evo.name)}: ${uiEsc(evoDesc)}</p>`);
     if (ready) lines.push('<p class="bg-help">상자나 금빛 귀환에서 진화</p>');
   }
-  const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, cat);
+  const glyph = item.evolved && uiEvoIconName(item) ? icon(uiEvoIconName(item)) : uiItemIcon(item, cat);
   const name = item.evolved && evo ? `${uiEsc(evo.name)}<small>${uiEsc(item.name)}에서 진화</small>` : uiEsc(item.name);
   // v0.22 시험 칸 꼬리표 · 강화 별(★가 있을 때만, 글꼴에 ★가 없어 아이콘)
   const trialTag = item.trial ? `<em class="bg-tag trial">${uiEsc(ctx.trialTag || '시험')}</em>` : '';
@@ -53767,7 +54911,7 @@ function uiGiftRow(item) {
 }
 
 function uiEvoRow(item) {
-  const evo = EVOLUTION_BY_WEAPON[item.id];
+  const evo = evolutionOf(item.id, item.form || 'a');
   if (!evo) return '';
   return `<li class="bg-item cat-evolution evolved" data-item="${uiEsc(evo.id)}">
       <span class="bg-icon" aria-hidden="true">${icon(uiItemIconName(evo, 'evolution'))}</span>
@@ -53795,6 +54939,8 @@ function uiBagView(hud, opts = {}) {
   const gearNote = `<small class="bag-count">${gearList.length}/4</small>`;
   const lighthouse = owned(items.lighthouse).map(item => uiBagRow(item, 'lighthouse', ctx));
   const caravan = owned(items.caravan).map(item => uiBagRow(item, 'caravan', ctx));
+  // v0.27 등대 · 구조대는 합쳐서 네 종류까지(items.VILLAGE_SLOTS): 앞에 나오는 묶음 머리에 한 번만 적는다
+  const villageNote = `<small class="bag-count">${lighthouse.length ? '구조대와' : '등대와'} 합쳐 ${lighthouse.length + caravan.length}/${VILLAGE_SLOTS}종류</small>`;
   const special = [...(items.weapons || []).filter(item => item.evolved).map(uiEvoRow), ...(Array.isArray(items.gifts) ? items.gifts : []).map(uiGiftRow)].filter(Boolean);
   const share = uiShareMarkup(hud.byCause, { id: 'bag-share', limit: 5, title: '이번 판 처치' });
   // v0.27 이번 판의 불씨 능력: 맨 위에(판의 성격을 정하는 것)
@@ -53803,8 +54949,8 @@ function uiBagView(hud, opts = {}) {
   const hint = opts.tapHint ? `<p class="bag-hint" id="bag-info-hint"><i aria-hidden="true">${icon('info')}</i>${uiEsc(opts.tapHint)}</p>` : '';
   return `${group('ember', '불씨 능력', emberRows)}${hint}${group('weapon', '무기', weapons)}
     ${gear.length ? group('gear', '장비', gear, gearNote) : `<section class="bag-group cat-gear" data-group="gear"><h3 class="bag-head"><i class="bag-dot"></i>장비${gearNote}</h3><p class="bag-none">비어 있음</p></section>`}
-    ${group('lighthouse', '등대', lighthouse)}
-    ${group('caravan', '구조대', caravan)}
+    ${group('lighthouse', '등대', lighthouse, villageNote)}
+    ${group('caravan', '구조대', caravan, lighthouse.length ? '' : villageNote)}
     ${group('evolution', '받은 것', special)}
     ${share}`;
 }
@@ -53829,6 +54975,7 @@ function uiRewardLevel(reward) {
 }
 // 진화 보상의 한 줄: "반딧불이 도깨비 반딧불로 진화했어!"(작가 문장)
 function uiEvoSentence(reward) {
+  if (reward.choice) return uiTextOf(reward.line); // v0.27 갈래는 바로 뒤 창에서 고른다: 두 이름만 보인다
   const weaponId = (reward.evo && reward.evo.weapon) || (String(reward.id || '').startsWith('evo:') ? reward.id.slice(4) : null);
   const weapon = weaponId && ITEM_BY_ID[weaponId] ? ITEM_BY_ID[weaponId].name : '';
   const name = reward.name || (weaponId && EVOLUTION_BY_WEAPON[weaponId] ? EVOLUTION_BY_WEAPON[weaponId].name : '');
@@ -53877,14 +55024,16 @@ function uiChestMarkup(chest) {
     </div>`;
 }
 
-// ── 도감(시작 화면): 진화 12 · 몬스터 · 아이템(한 번 제외). 아직 못 본 것은 "???"(진화는 만드는 법을 귀띔한다) ──
+// v0.27 도감 진화 24칸: 무기마다 첫째 · 둘째가 나란히(열쇠는 save.js FOUND_EVOLUTIONS와 같다: 무기 · '무기:b')
+const UI_FOUND_EVOS = EVOLUTIONS.flatMap(item => { const second = EVOLUTIONS_B.find(other => other.weapon === item.weapon); return second ? [[item.weapon, item], [`${item.weapon}:b`, second]] : [[item.weapon, item]]; });
+// ── 도감(시작 화면): 진화 24 · 몬스터 · 아이템(한 번 제외). 아직 못 본 것은 "???"(진화는 만드는 법을 귀띔한다) ──
 const UI_FOUND_ITEMS = ITEMS.filter(item => !item.instant);
 const UI_CHAR_NAME = { pio: '피오', daol: '다올', dodam: '도담' };
 function uiFoundCounts(profile) {
   const found = profile && profile.found;
   const count = (map, ids) => ({ lit: ids.filter(id => map && map[id]).length, total: ids.length });
   return {
-    evolutions: count(found && found.evolutions, EVOLUTIONS.map(item => item.weapon)),
+    evolutions: count(found && found.evolutions, UI_FOUND_EVOS.map(([key]) => key)),
     monsters: count(found && found.monsters, FOUND_MONSTERS),
     items: count(found && found.items, UI_FOUND_ITEMS.map(item => item.id)),
   };
@@ -53923,8 +55072,8 @@ function uiCodexView(profile, opts = {}) {
   const meet = uiCodexMeetCounts(profile, seen);
   const cell = (lit, glyph, name, sub, cat) => `<li class="cx-item${lit ? ' lit' : ''} cat-${cat}"><i class="cx-glyph" aria-hidden="true">${lit ? icon(glyph) : icon('question')}</i><span class="cx-text"><b>${lit ? uiEsc(name) : '???'}</b>${sub ? `<small>${uiEsc(sub)}</small>` : ''}</span></li>`;
   const evolutions = ['pio', 'daol', 'dodam'].map(char => {
-    const rows = EVOLUTIONS.filter(item => item.char === char).map(item => {
-      const lit = Boolean(found.evolutions && found.evolutions[item.weapon]);
+    const rows = UI_FOUND_EVOS.filter(([, item]) => item.char === char).map(([key, item]) => {
+      const lit = Boolean(found.evolutions && found.evolutions[key]);
       const recipe = `${ITEM_BY_ID[item.weapon]?.name || item.weapon} + ${ITEM_BY_ID[item.gear]?.name || item.gear}`;
       return cell(lit, uiItemIconName(item, 'evolution'), item.name, recipe, 'evolution');
     }).join('');
@@ -54381,11 +55530,13 @@ function uiCharSheet(char, profile = null) {
       const detail = uiTextOf(itemDetail(item, i + 1, char.id));
       return `<li><span class="iw-lv">${i + 1}단계</span><span class="iw-text"><span>${uiEsc(item.levels[i] || '')}</span>${detail ? `<small>${uiEsc(detail)}</small>` : ''}</span></li>`;
     }).join('');
-    const evo = EVOLUTIONS.find(entry => entry.weapon === item.id);
+    // v0.27 진화는 두 갈래(짝 장비는 같다): 이름과 하는 일을 나란히 보인다
+    const evo = evolutionOf(item.id, 'a');
+    const evos = [evo, evolutionOf(item.id, 'b')].filter(Boolean);
     const gear = evo ? ITEM_BY_ID[evo.gear] : null;
     const evoBlock = evo
-      ? `<div class="iw-evo"><p class="iw-evo-head"><i aria-hidden="true">${icon(uiItemIconName(evo, 'evolution'))}</i><b>${uiEsc(evo.name)}</b><span class="iw-tag">진화</span></p>
-          <p class="iw-evo-desc">${uiEsc(uiTextOf(evo.desc) || evo.line || '')}</p>
+      ? `<div class="iw-evo">${evos.map((form, i) => `<p class="iw-evo-head"><i aria-hidden="true">${icon(uiItemIconName(form, 'evolution'))}</i><b>${uiEsc(form.name)}</b><span class="iw-tag">${evos.length > 1 ? `진화 ${i + 1}` : '진화'}</span></p>
+          <p class="iw-evo-desc">${uiEsc(uiTextOf(form.desc) || form.line || '')}</p>`).join('')}
           ${gear ? `<p class="iw-pair"><span>짝 장비</span><i aria-hidden="true">${icon(uiItemIconName(gear, 'gear'))}</i><b>${uiEsc(gear.name)}</b></p>` : ''}</div>`
       : '';
     const start = item.start && item.start[char.id] ? '<span class="iw-start">처음부터</span>' : '';
@@ -54686,16 +55837,18 @@ function uiResultTitle(summary) {
   return '쓰러졌어요';
 }
 
-// 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([무기 id]). 옛 요약(weapons)도 받는다.
+// 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([{ id, card, t, via, form? }] 또는 [무기 id]). 옛 요약(weapons)도 받는다.
 // 무기·장비는 단계 점이 있는 칸, 등대·구조대는 작은 칸, 진화는 금빛 이름표로.
 function uiRunBagParts(summary) {
   const items = summary && summary.items && typeof summary.items === 'object' ? summary.items : (summary && summary.weapons) || {};
-  const evolved = new Set(Array.isArray(summary && summary.evolutions) ? summary.evolutions : []);
+  const evolved = new Set((Array.isArray(summary && summary.evolutions) ? summary.evolutions : []).map(entry => (typeof entry === 'string' ? entry : entry && entry.id)).filter(Boolean));
   const parts = Object.entries(items)
     .filter(([id, level]) => ITEM_BY_ID[id] && Number(level) > 0 && !ITEM_BY_ID[id].instant)
     .map(([id, level]) => ({ id, item: ITEM_BY_ID[id], cat: ITEM_BY_ID[id].cat, level: Math.min(Number(level), ITEM_BY_ID[id].max), evolved: evolved.has(id) }));
   parts.sort((a, b) => UI_CAT_ORDER.indexOf(a.cat) - UI_CAT_ORDER.indexOf(b.cat));
-  const evolutions = [...evolved].map(id => EVOLUTION_BY_WEAPON[id]).filter(Boolean);
+  const forms = (summary && summary.forms) || {}; // v0.27 고른 갈래 { 무기: 'b' }
+  const evolutions = [...evolved].map(id => evolutionOf(id, forms[id])).filter(Boolean);
+  for (const part of parts) if (part.evolved) part.evo = evolutionOf(part.id, forms[part.id]);
   return { parts, evolutions };
 }
 
@@ -54714,7 +55867,7 @@ function uiRunBagMarkup(summary) {
   if (!parts.length && !evolutions.length) return '';
   const slot = part => {
     const max = part.item.max;
-    const glyph = part.evolved && EVOLUTION_BY_WEAPON[part.id] ? icon(uiItemIconName(EVOLUTION_BY_WEAPON[part.id], 'evolution')) : uiItemIcon(part.item, part.cat);
+    const glyph = part.evo ? icon(uiItemIconName(part.evo, 'evolution')) : uiItemIcon(part.item, part.cat);
     const pips = part.evolved ? '<span class="rb-star"></span>' : `<span class="bs-pips${max >= 5 ? ' p5' : ''}">${Array.from({ length: max }, (_, i) => `<i${i < part.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
     return `<i class="rb-slot cat-${part.cat}${part.evolved ? ' evolved' : ''}${part.cat === 'weapon' && uiIsLegend(part.item) ? ' legend' : ''}" data-item="${part.id}">${glyph}${pips}</i>`;
   };
@@ -54736,7 +55889,10 @@ function uiFoundStrip(found) {
   const newly = found && Array.isArray(found.newly) ? [...found.newly].sort((a, b) => (UI_FOUND_ORDER[a.type] ?? 3) - (UI_FOUND_ORDER[b.type] ?? 3)) : [];
   if (!newly.length) return '';
   const glyph = entry => {
-    if (entry.type === 'evolutions') return icon(uiItemIconName(EVOLUTION_BY_WEAPON[entry.id] || { id: `evo:${entry.id}` }, 'evolution'));
+    if (entry.type === 'evolutions') {
+      const [weapon, form] = String(entry.id).split(':'); // '무기' | '무기:b'(v0.27)
+      return icon(uiItemIconName(evolutionOf(weapon, form) || { id: `evo:${weapon}` }, 'evolution'));
+    }
     if (entry.type === 'items') return uiItemIcon(ITEM_BY_ID[entry.id] || { id: entry.id }, ITEM_BY_ID[entry.id] ? uiCatOf(ITEM_BY_ID[entry.id]) : 'weapon');
     return icon(['burr', 'kingBurr', 'gnawer', 'moth', 'crown', 'beetle'].includes(entry.id) ? entry.id : entry.id === 'elite' ? 'crown' : 'moth');
   };
@@ -56742,7 +57898,7 @@ function uiItemInfo(item, ctx = {}) {
   const max = uiInfoNum(item.max) || uiInfoNum(ITEM_BY_ID[item.id] && ITEM_BY_ID[item.id].max);
   const weapon = cat === 'weapon';
   const legend = weapon && uiIsLegend(item);
-  const evo = weapon ? EVOLUTION_BY_WEAPON[item.id] : null;
+  const evo = weapon ? evolutionOf(item.id, item.form || 'a') : null; // v0.27 고른 갈래(아직이면 첫째, 둘째는 evoAlt로 함께 적는다)
   const star = weapon ? uiInfoNum(item.star) : 0;
   const tags = [
     `<em class="ii-tag cat-${uiEsc(cat)}">${uiEsc(uiCatLabel(cat, item))}</em>`,
@@ -56782,9 +57938,13 @@ function uiItemInfo(item, ctx = {}) {
     const gearId = item.evoGear || evo.gear;
     const gear = ITEM_BY_ID[gearId];
     const has = Boolean(ctx.gear && ctx.gear.has(gearId)) || Boolean(item.evoHas);
-    rows.push(`<p class="ii-row ii-pair"><span class="ii-k">${uiEsc(I('pair'))}</span><span class="ii-v ii-recipe"><span class="ii-need${has ? ' ok' : ''}"><i aria-hidden="true">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gear ? gear.name : gearId)}${has ? uiCheck() : '<small>아직</small>'}</span>${uiArrow()}<b>${uiEsc(evo.name)}</b></span></p>`);
+    rows.push(`<p class="ii-row ii-pair"><span class="ii-k">${uiEsc(I('pair'))}</span><span class="ii-v ii-recipe"><span class="ii-need${has ? ' ok' : ''}"><i aria-hidden="true">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gear ? gear.name : gearId)}${has ? uiCheck() : '<small>아직</small>'}</span>${uiArrow()}<b>${uiEsc(item.evoAlt ? `${evo.name} 또는 ${item.evoAlt}` : evo.name)}</b></span></p>`);
     const evoDesc = uiTextOf(item.evoDesc) || uiTextOf(evo.desc);
-    if (evoDesc) rows.push(`<p class="ii-desc evo">${uiEsc(evoDesc)}</p>`);
+    if (item.evoAlt) {
+      // v0.27 두 갈래: 이름과 한 줄씩(고르는 것은 진화할 때)
+      const second = evolutionOf(item.id, 'b');
+      for (const form of [evo, second]) rows.push(`<p class="ii-desc evo"><b>${uiEsc(form.name)}</b> ${uiEsc(uiTextOf(form.desc) || form.line || '')}</p>`);
+    } else if (evoDesc) rows.push(`<p class="ii-desc evo">${uiEsc(evoDesc)}</p>`);
   }
   if (weapon) rows.push(`<p class="ii-row ii-star"><span class="ii-k">${uiEsc(I('star'))}</span><span class="ii-v">${uiInfoStars(star)}<small>${uiEsc(uiV22Text('forge.star', { n: star }))}</small></span></p>`);
   return `<div class="item-info cat-${uiEsc(cat)}${legend ? ' legend' : ''}${item.trial ? ' trial' : ''}${star ? ` star-${uiStarTier(star)}` : ''}" id="item-info" data-item="${uiEsc(item.id)}">
@@ -56921,6 +58081,7 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
+
 
 
 
@@ -58150,14 +59311,15 @@ function createUI(root, handlers) {
     if (opts && Number.isFinite(opts.rerolls)) run.rerolls = opts.rerolls;
     stopEmberArt();
     const ember = offer.some(card => card.kind === 'ember'); // v0.27 불씨 능력 창
-    const gold = offer.some(card => card.gold);
+    const form = offer.some(card => card.kind === 'form'); // v0.27 진화 갈래 창(둘 중 하나)
+    const gold = !form && offer.some(card => card.gold);
     const gift = offer.find(card => uiCatOf(card) === 'gift');
     // 무기 카드의 "진화 준비!"는 짝 장비를 이미 가졌는지로 정한다(마지막 HUD 값)
     const ctx = { gear: new Set((lastHud && lastHud.items && Array.isArray(lastHud.items.gear) ? lastHud.items.gear : []).filter(g => g && g.level > 0).map(g => g.id)) };
     let head;
     // v0.21 막 선물(D5): actGift 사건 뒤 처음 열린 창(또는 코어가 창에 표시를 달아 줄 때)
     if (ember) run.actGift = false; // 막 선물은 불씨 능력이 대신한다
-    const actGift = !gold && !ember && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
+    const actGift = !gold && !ember && !form && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
     const giftAct = actGift ? (Number.isFinite(opts.actGift) ? opts.actGift : run.actGift === true ? run.breathAct : run.actGift || run.breathAct) : 0;
     if (actGift) run.actGift = false;
     if (gold) {
@@ -58174,25 +59336,26 @@ function createUI(root, handlers) {
       head = `<p class="cards-title gold-title"><span class="gt-text"><i class="gt-star" aria-hidden="true"></i>금빛 등불${order}<i class="gt-star" aria-hidden="true"></i></span><span class="cards-sub gold-sub">${subline}</span></p>`;
     } else if (actGift) {
       head = uiActGiftHead(giftAct);
-    } else if (!ember) {
+    } else if (!ember && !form) {
       run.offers += 1;
       head = `<p class="cards-title">${gift ? '선물 도착!' : '레벨 업!'}</p>`;
     }
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
-    const teach = !gold && !actGift && !ember && run.firstNight && run.offers === 1;
+    const teach = !gold && !actGift && !ember && !form && run.firstNight && run.offers === 1;
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${form ? ' form' : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
+    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : form ? `${uiFormTitle(offer)} 고르기` : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
     if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
+    else if (form) cards.innerHTML = uiFormMarkup(offer);
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
       ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card') || '경험치가 차면 카드를 하나 골라요')}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
-    if (ember) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
+    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
       if (locked) return;
@@ -58857,7 +60020,7 @@ function createUI(root, handlers) {
     const gear = new Set((items.gear || []).filter(g => g && g.level > 0).map(g => g.id));
     const body = uiItemInfo(item, { gear, found: run.sealFound });
     const secret = item.sealed && !item.trial && uiIsLegend(item) && !run.sealFound.has(item.id);
-    const evo = item.evolved ? EVOLUTION_BY_WEAPON[item.id] : null;
+    const evo = item.evolved ? evolutionOf(item.id, item.form || 'a') : null;
     openPanel({ kind: `item:${item.id}`, title: secret ? GROWTH_COPY.ui.secret : evo ? evo.name : item.name, glyph: 'info', body, origin });
     if (fromStrip) {
       const close = codex.querySelector('#codex-close');
@@ -59835,7 +60998,7 @@ function startRun(overrides = {}) {
   resultShownAt = 0;
   // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
   const meta = metaFor(profile, charId);
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), forms: plan.forms === true, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : !plan.firstNight, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;

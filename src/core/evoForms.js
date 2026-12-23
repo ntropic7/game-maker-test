@@ -4,7 +4,7 @@
 // 땅 위에 남는 것(state.formFx: 큰 별 · 불구덩이 · 번지는 얼음 · 포탄 · 작은 지뢰)은 updateForms가 매 틱 돌린다.
 // 난수는 쓰지 않는다: 자리는 적이 몰린 곳이나 좌표에서 정해 같은 판이 그대로 재현된다. 그림은 render/formFx.js.
 import { WEAPON_FORMS, PLAYER, PIO_WEAPONS } from './config.js';
-import { dist2, distToSegment, pointInPolygon, clamp } from './math.js';
+import { dist2, distToSegment, clamp } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
@@ -487,6 +487,3 @@ function stepCraters(state, dt) {
   }
   state.formFx.craters = state.formFx.craters.filter(crater => state.t < crater.until);
 }
-
-// 실이 지나간 자리 다각형 안인지(테스트 · 봇이 쓰는 얇은 도우미)
-export const evInField = (ring, x, y) => pointInPolygon(x, y, ring.poly);

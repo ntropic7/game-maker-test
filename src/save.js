@@ -1,7 +1,7 @@
 // 판 사이 기억: 숫자 영구 강화 없이 "누가 마을에 돌아왔는지"와 기록만 남긴다. 자리 비움 수입은 없다(사용자 결정).
 // localStorage가 막혀도(사생활 보호 창·아티팩트 미리보기) 게임은 정상 진행되고 저장만 생략된다.
 import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
-import { ITEMS, EVOLUTIONS, ITEM_BY_ID } from './core/items.js';
+import { ITEMS, EVOLUTIONS, EVOLUTIONS_B, ITEM_BY_ID, evolutionOf } from './core/items.js';
 import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
 import { WEAPON_SEALS, STEP_MAX } from './core/config.js';
 import { EMBER_LIST, EMBER_BY_ID, emberOpenIds } from './core/embers.js';
@@ -23,7 +23,8 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
 export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '잿덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '우두머리', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 const FOUND_ITEMS = ITEMS.filter(item => !item.instant).map(item => item.id);
-const FOUND_EVOLUTIONS = EVOLUTIONS.map(item => item.weapon);
+// v0.27 둘째 진화는 '무기:b'(첫째는 예전 열쇠 그대로라 옛 저장이 이어진다)
+const FOUND_EVOLUTIONS = [...EVOLUTIONS.map(item => item.weapon), ...EVOLUTIONS_B.map(item => `${item.weapon}:b`)];
 const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
 const charBlank = () => ({ runs: 0, clears: 0, fastestDawn: null, bestLevel: 0, bestRank: null, bestScore: 0 });
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S'];
@@ -519,12 +520,13 @@ function recordFound(next, summary) {
   for (const entry of summary.evolutions || []) {
     // Core-A 요약: [{ id(무기 id), card('evo:…'), t, via }] (문자열 목록도 받는다)
     const weapon = typeof entry === 'string' ? entry : entry?.id || String(entry?.card || '').replace(/^evo:/, '');
-    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
-    if (evo) light('evolutions', weapon, evo.name);
+    const form = entry?.form === 'b' ? 'b' : 'a'; // v0.27 고른 갈래
+    const evo = evolutionOf(weapon, form);
+    if (evo) light('evolutions', form === 'b' ? `${weapon}:b` : weapon, evo.name);
   }
-  // 옛 금빛 진화 기록(evolved: split 등)도 같은 무기면 켠다
+  // 옛 금빛 진화 기록(evolved: split 등)도 같은 무기면 켠다. 둘째를 고른 무기는 위에서 이미 켰다
   for (const weapon of summary.evolved || []) {
-    const evo = EVOLUTIONS.find(item => item.weapon === weapon);
+    const evo = summary.forms && summary.forms[weapon] === 'b' ? null : evolutionOf(weapon, 'a');
     if (evo) light('evolutions', weapon, evo.name);
   }
   for (const [kind, count] of Object.entries(summary.kinds || {})) if (count > 0) light('monsters', kind, MONSTER_NAMES[kind] || kind);

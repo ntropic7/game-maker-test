@@ -144,7 +144,7 @@ function axOval(g, x, y, rx, ry, fill) {
 // evil(도깨비 허수아비) = 쪽빛 셔츠, 뿔 두 개, 푸른 도깨비불 등불, 빛나는 실눈과 송곳니 웃음. white = 맞을 때 덮는 흰 실루엣(그림자 없음).
 // lamps 2(2단계부터) = 왼팔 끝에도 등불을 하나 더 단다(단계가 오른 것이 한눈에 보이게).
 const axScareCache = [null, null, null, null, null, null, null, null];
-function axScarecrowSprite(evil, white, lamps = 1) {
+export function axScarecrowSprite(evil, white, lamps = 1) {
   const key = (evil ? 1 : 0) + (white ? 2 : 0) + (lamps > 1 ? 4 : 0);
   if (axScareCache[key]) return axScareCache[key];
   const { canvas, g } = axCanvas(AX_SCARE_W, AX_SCARE_H, 4);
@@ -396,7 +396,7 @@ function axIconSprite(kind) {
 
 // 별똥별 꼬리(가로 128×24): 오른쪽 끝(머리)이 가장 밝고 왼쪽(꼬리)으로 사라진다. 돌려서 그린다.
 const axStreakCache = {};
-function axStreakSprite(tint) {
+export function axStreakSprite(tint) {
   if (axStreakCache[tint]) return axStreakCache[tint];
   const w = 128;
   const h = 24;
@@ -430,7 +430,7 @@ function axStreakSprite(tint) {
 
 // 얼음 조각(16×6): 길쭉한 마름모, 푸른 결 + 흰 테. 오른쪽이 날아가는 쪽.
 let axShardCache = null;
-function axShardSprite() {
+export function axShardSprite() {
   if (axShardCache) return axShardCache;
   const { canvas, g } = axCanvas(16, 6, 4);
   g.translate(8, 3);
@@ -807,15 +807,17 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
 
   // ── 진화 변신: 상태를 지켜보다 켜지는 순간 무기 자리마다 빛이 모였다 터진다 ──
   function watchEvolutions(state) {
-    const evo = state.cards && state.cards.evolved;
-    if (!evo) return;
+    const first = state.cards && state.cards.evolved;
+    if (!first) return;
+    const second = state.cards.evolvedB || {}; // v0.27 둘째 진화도 같은 변신 연출
+    const evo = id => (first[id] || second[id] ? 1 : 0);
     if (!evoReady) {
-      for (let i = 0; i < AX_WEAPONS.length; i++) evoFlags[i] = evo[AX_WEAPONS[i]] ? 1 : 0;
+      for (let i = 0; i < AX_WEAPONS.length; i++) evoFlags[i] = evo(AX_WEAPONS[i]);
       evoReady = true;
       return;
     }
     for (let i = 0; i < AX_WEAPONS.length; i++) {
-      const on = evo[AX_WEAPONS[i]] ? 1 : 0;
+      const on = evo(AX_WEAPONS[i]);
       if (on && !evoFlags[i]) startFlourish(i, state);
       evoFlags[i] = on;
     }
@@ -1082,9 +1084,13 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const rot = scareRot(sc, state, rec);
     const lamps = scareLamps(state, evo);
     const canvas = axScarecrowSprite(evo, false, lamps);
+    // v0.27 걷는 허수아비: 한 발로 콩콩 뛰고, 발을 구르는 순간 납작해진다
+    const hop = sc.walking ? Math.abs(Math.sin(clock * 7 + sc.id)) : 0;
+    const stomp = sc.stompedAt === undefined ? 0 : clamp(1 - (state.t - sc.stompedAt) / 0.2, 0, 1);
     ctx.save();
-    ctx.translate(sc.x, sc.y);
-    ctx.rotate(rot);
+    ctx.translate(sc.x, sc.y - hop * 7);
+    ctx.rotate(rot + (sc.walking ? Math.sin(clock * 7 + sc.id) * 0.13 : 0));
+    if (stomp > 0) ctx.scale(1 + 0.18 * stomp, 1 - 0.2 * stomp);
     ctx.drawImage(canvas, -(AX_SCARE_W / 2) * s, -AX_SCARE_FOOT * s, AX_SCARE_W * s, AX_SCARE_H * s);
     if (white > 0.01) {
       ctx.globalAlpha = white;

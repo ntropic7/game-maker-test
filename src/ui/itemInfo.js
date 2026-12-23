@@ -1,7 +1,7 @@
 // v0.22 아이콘을 누르면 설명(설계 2판 §8.2): 판 안 화면 위 가방 줄의 무기 · 장비 아이콘을 누르면 게임이 멈추고 설명 카드가 뜬다.
 // 일시 정지 가방의 줄을 눌러도 같은 카드. 카드: 이름 · 지금 단계(단계 점) · 강화 별 · 하는 일 · 지금 효과 · 다음 단계 · 진화 짝(+ 시험 칸 · 봉인).
 // 데이터는 HUD 가방(hud.items: 무기 · 장비 · 등대 · 구조대 · 선물 · v0.22 trial)과 아이템 정의(items.js). 순수 마크업.
-import { ITEM_BY_ID, EVOLUTION_BY_WEAPON, itemLine, itemDesc, itemDetail } from '../core/items.js';
+import { ITEM_BY_ID, evolutionOf, itemLine, itemDesc, itemDetail } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { icon } from './icons.js';
 import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiCatLabel, uiTextOf, uiIsLegend, uiSealedLook, uiLockMark, uiCheck, uiArrow } from './bag.js';
@@ -51,7 +51,7 @@ export function uiItemInfo(item, ctx = {}) {
   const max = uiInfoNum(item.max) || uiInfoNum(ITEM_BY_ID[item.id] && ITEM_BY_ID[item.id].max);
   const weapon = cat === 'weapon';
   const legend = weapon && uiIsLegend(item);
-  const evo = weapon ? EVOLUTION_BY_WEAPON[item.id] : null;
+  const evo = weapon ? evolutionOf(item.id, item.form || 'a') : null; // v0.27 고른 갈래(아직이면 첫째, 둘째는 evoAlt로 함께 적는다)
   const star = weapon ? uiInfoNum(item.star) : 0;
   const tags = [
     `<em class="ii-tag cat-${uiEsc(cat)}">${uiEsc(uiCatLabel(cat, item))}</em>`,
@@ -91,9 +91,13 @@ export function uiItemInfo(item, ctx = {}) {
     const gearId = item.evoGear || evo.gear;
     const gear = ITEM_BY_ID[gearId];
     const has = Boolean(ctx.gear && ctx.gear.has(gearId)) || Boolean(item.evoHas);
-    rows.push(`<p class="ii-row ii-pair"><span class="ii-k">${uiEsc(I('pair'))}</span><span class="ii-v ii-recipe"><span class="ii-need${has ? ' ok' : ''}"><i aria-hidden="true">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gear ? gear.name : gearId)}${has ? uiCheck() : '<small>아직</small>'}</span>${uiArrow()}<b>${uiEsc(evo.name)}</b></span></p>`);
+    rows.push(`<p class="ii-row ii-pair"><span class="ii-k">${uiEsc(I('pair'))}</span><span class="ii-v ii-recipe"><span class="ii-need${has ? ' ok' : ''}"><i aria-hidden="true">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gear ? gear.name : gearId)}${has ? uiCheck() : '<small>아직</small>'}</span>${uiArrow()}<b>${uiEsc(item.evoAlt ? `${evo.name} 또는 ${item.evoAlt}` : evo.name)}</b></span></p>`);
     const evoDesc = uiTextOf(item.evoDesc) || uiTextOf(evo.desc);
-    if (evoDesc) rows.push(`<p class="ii-desc evo">${uiEsc(evoDesc)}</p>`);
+    if (item.evoAlt) {
+      // v0.27 두 갈래: 이름과 한 줄씩(고르는 것은 진화할 때)
+      const second = evolutionOf(item.id, 'b');
+      for (const form of [evo, second]) rows.push(`<p class="ii-desc evo"><b>${uiEsc(form.name)}</b> ${uiEsc(uiTextOf(form.desc) || form.line || '')}</p>`);
+    } else if (evoDesc) rows.push(`<p class="ii-desc evo">${uiEsc(evoDesc)}</p>`);
   }
   if (weapon) rows.push(`<p class="ii-row ii-star"><span class="ii-k">${uiEsc(I('star'))}</span><span class="ii-v">${uiInfoStars(star)}<small>${uiEsc(uiV22Text('forge.star', { n: star }))}</small></span></p>`);
   return `<div class="item-info cat-${uiEsc(cat)}${legend ? ' legend' : ''}${item.trial ? ' trial' : ''}${star ? ` star-${uiStarTier(star)}` : ''}" id="item-info" data-item="${uiEsc(item.id)}">

@@ -21,6 +21,8 @@ export const ITEM_CATS = Object.freeze({
 });
 
 export const GEAR_SLOTS = 4; // 장비는 최대 4종(가진 장비의 다음 단계는 계속 나온다)
+// v0.27 마을 칸: 등대 · 구조대 아이템은 합쳐서 네 종류까지. 아홉 종을 모두 끝까지 올리면 판마다 같은 꼴로 끝났다(오너 테스트 #7)
+export const VILLAGE_SLOTS = 4;
 export const WEAPON_SLOTS = 4; // 무기 칸. v0.21 전설이 더해져 캐릭터 무기가 다섯이 되면서 실제로 걸린다(lighthouse.offerItemPool·chestRewards)
 
 // chars: 이 아이템이 나오는 캐릭터('pio' | 'daol' | 'dodam'). 없으면 모두.
@@ -353,6 +355,13 @@ export function gearMult(state, key) {
 export function gearCount(state) {
   const owned = state.cards?.owned || {};
   return ITEMS.filter(item => item.cat === 'gear' && (owned[item.id] || 0) > 0).length;
+}
+
+// 가진 마을 아이템(등대 · 구조대) 종류 수
+export const isVillageItem = item => item.cat === 'lighthouse' || item.cat === 'caravan';
+export function villageCount(state) {
+  const owned = state.cards?.owned || {};
+  return ITEMS.filter(item => isVillageItem(item) && (owned[item.id] || 0) > 0).length;
 }
 
 // 첫째 진화(A)인가. 무기 코드와 그림의 진화 가지는 모두 이것을 읽는다: 둘째(B)를 고르면 거짓이라 5단계 모습 위에 B의 움직임이 얹힌다

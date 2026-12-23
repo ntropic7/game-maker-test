@@ -5,7 +5,7 @@
 //   그 아래 진 까닭 한 줄 · 도전 과제 · 새로 발견 · 이번 판 가방 · 무기별 처치 · 상자·등롱 · 도감 · 질문.
 //   단추 둘(마을로 · 다시 출동)은 시트 아래에 붙어 늘 보인다(살 게 있으면 마을로가 금빛 점으로 빛난다).
 import { formatTime } from '../save.js';
-import { ITEM_BY_ID, EVOLUTION_BY_WEAPON } from '../core/items.js';
+import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, canUnseal, unsealCost, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
@@ -225,16 +225,18 @@ export function uiResultTitle(summary) {
   return '쓰러졌어요';
 }
 
-// 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([무기 id]). 옛 요약(weapons)도 받는다.
+// 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([{ id, card, t, via, form? }] 또는 [무기 id]). 옛 요약(weapons)도 받는다.
 // 무기·장비는 단계 점이 있는 칸, 등대·구조대는 작은 칸, 진화는 금빛 이름표로.
 export function uiRunBagParts(summary) {
   const items = summary && summary.items && typeof summary.items === 'object' ? summary.items : (summary && summary.weapons) || {};
-  const evolved = new Set(Array.isArray(summary && summary.evolutions) ? summary.evolutions : []);
+  const evolved = new Set((Array.isArray(summary && summary.evolutions) ? summary.evolutions : []).map(entry => (typeof entry === 'string' ? entry : entry && entry.id)).filter(Boolean));
   const parts = Object.entries(items)
     .filter(([id, level]) => ITEM_BY_ID[id] && Number(level) > 0 && !ITEM_BY_ID[id].instant)
     .map(([id, level]) => ({ id, item: ITEM_BY_ID[id], cat: ITEM_BY_ID[id].cat, level: Math.min(Number(level), ITEM_BY_ID[id].max), evolved: evolved.has(id) }));
   parts.sort((a, b) => UI_CAT_ORDER.indexOf(a.cat) - UI_CAT_ORDER.indexOf(b.cat));
-  const evolutions = [...evolved].map(id => EVOLUTION_BY_WEAPON[id]).filter(Boolean);
+  const forms = (summary && summary.forms) || {}; // v0.27 고른 갈래 { 무기: 'b' }
+  const evolutions = [...evolved].map(id => evolutionOf(id, forms[id])).filter(Boolean);
+  for (const part of parts) if (part.evolved) part.evo = evolutionOf(part.id, forms[part.id]);
   return { parts, evolutions };
 }
 
@@ -253,7 +255,7 @@ function uiRunBagMarkup(summary) {
   if (!parts.length && !evolutions.length) return '';
   const slot = part => {
     const max = part.item.max;
-    const glyph = part.evolved && EVOLUTION_BY_WEAPON[part.id] ? icon(uiItemIconName(EVOLUTION_BY_WEAPON[part.id], 'evolution')) : uiItemIcon(part.item, part.cat);
+    const glyph = part.evo ? icon(uiItemIconName(part.evo, 'evolution')) : uiItemIcon(part.item, part.cat);
     const pips = part.evolved ? '<span class="rb-star"></span>' : `<span class="bs-pips${max >= 5 ? ' p5' : ''}">${Array.from({ length: max }, (_, i) => `<i${i < part.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
     return `<i class="rb-slot cat-${part.cat}${part.evolved ? ' evolved' : ''}${part.cat === 'weapon' && uiIsLegend(part.item) ? ' legend' : ''}" data-item="${part.id}">${glyph}${pips}</i>`;
   };
@@ -275,7 +277,10 @@ function uiFoundStrip(found) {
   const newly = found && Array.isArray(found.newly) ? [...found.newly].sort((a, b) => (UI_FOUND_ORDER[a.type] ?? 3) - (UI_FOUND_ORDER[b.type] ?? 3)) : [];
   if (!newly.length) return '';
   const glyph = entry => {
-    if (entry.type === 'evolutions') return icon(uiItemIconName(EVOLUTION_BY_WEAPON[entry.id] || { id: `evo:${entry.id}` }, 'evolution'));
+    if (entry.type === 'evolutions') {
+      const [weapon, form] = String(entry.id).split(':'); // '무기' | '무기:b'(v0.27)
+      return icon(uiItemIconName(evolutionOf(weapon, form) || { id: `evo:${weapon}` }, 'evolution'));
+    }
     if (entry.type === 'items') return uiItemIcon(ITEM_BY_ID[entry.id] || { id: entry.id }, ITEM_BY_ID[entry.id] ? uiCatOf(ITEM_BY_ID[entry.id]) : 'weapon');
     return icon(['burr', 'kingBurr', 'gnawer', 'moth', 'crown', 'beetle'].includes(entry.id) ? entry.id : entry.id === 'elite' ? 'crown' : 'moth');
   };

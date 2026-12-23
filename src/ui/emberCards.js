@@ -2,6 +2,7 @@
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
 // 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
 import { eaDraw } from '../render/emberArt.js';
+import { faDraw } from '../render/formArt.js';
 import { icon } from './icons.js';
 
 const UI_EMBER_ART = 104; // 그림 칸 한 변(CSS px, style.css .em-art와 같게)
@@ -41,7 +42,7 @@ export function uiEmberMarkup(offer, opts = {}) {
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 
-// 카드 그림을 돌린다. 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
+// 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
 export function uiEmberPlay(host, char = 'pio', still = false) {
   const list = [...host.querySelectorAll('canvas.em-art')];
   const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
@@ -56,7 +57,8 @@ export function uiEmberPlay(host, char = 'pio', still = false) {
       const g = canvas.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
-      eaDraw(g, canvas.dataset.ember, size, t, char);
+      if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
+      else eaDraw(g, canvas.dataset.ember, size, t, char);
     }
   };
   if (still) {

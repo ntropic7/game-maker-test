@@ -3,6 +3,7 @@ export function createGrid(width, height, cellSize = 64) {
   const cols = Math.max(1, Math.ceil(width / cellSize));
   const rows = Math.max(1, Math.ceil(height / cellSize));
   const cells = Array.from({ length: cols * rows }, () => []);
+  const used = []; // 이번 틱에 하나라도 든 칸. 1,000칸을 매 틱 모두 비우면 판 계산의 5분의 1을 거기 쓴다(v0.27 실측)
   const cellOf = (x, y) => {
     const cx = Math.min(cols - 1, Math.max(0, Math.floor(x / cellSize)));
     const cy = Math.min(rows - 1, Math.max(0, Math.floor(y / cellSize)));
@@ -10,10 +11,13 @@ export function createGrid(width, height, cellSize = 64) {
   };
   return {
     clear() {
-      for (const cell of cells) cell.length = 0;
+      for (let i = 0; i < used.length; i++) used[i].length = 0;
+      used.length = 0;
     },
     insert(item) {
-      cells[cellOf(item.x, item.y)].push(item);
+      const cell = cells[cellOf(item.x, item.y)];
+      if (!cell.length) used.push(cell);
+      cell.push(item);
     },
     // 반경 안 후보를 out 배열에 담는다(정확한 거리 검사는 호출자가 한다).
     query(x, y, radius, out = []) {

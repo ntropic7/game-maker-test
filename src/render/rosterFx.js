@@ -306,7 +306,7 @@ function rxBakeFlame(haloStops, tongues) {
 
 // 회전 등불(14×18): 작은 종이 등(손잡이 고리·위아래 뚜껑·붉은 술). 가운데가 기준점.
 let rxLanternCache = null;
-function rxLanternSprite() {
+export function rxLanternSprite() {
   if (rxLanternCache) return rxLanternCache;
   const { canvas, g } = rxCanvas(14, 18, 4);
   g.translate(7, 9);
@@ -347,7 +347,7 @@ function rxLanternSprite() {
 // v0.19 도깨비 반딧불(반딧불 진화): 푸른 도깨비불 한 점(24×14). 오른쪽이 머리(날아가는 쪽), 왼쪽으로 꼬리가 흩날린다. 머리에 작은 두 눈.
 let rxWispCache = null;
 let rxGoldWispCache = null;
-function rxWispSprite(gold = false) {
+export function rxWispSprite(gold = false) {
   if (gold) {
     if (!rxGoldWispCache) rxGoldWispCache = rxBakeWisp(['rgba(255,226,120,0.6)', 'rgba(255,180,40,0)'], ['rgba(255,170,30,0.85)', 'rgba(255,224,90,0.95)', 'rgba(255,252,226,1)'], '#5a3a08');
     return rxGoldWispCache;
@@ -385,7 +385,7 @@ function rxBakeWisp(haloStops, tongues, eye) {
 
 // v0.19 불새 포탑 탄(포탑 진화): 불새 한 마리(26×18). 오른쪽이 부리, 뒤로 젖힌 불꽃 날개 두 장과 갈라진 꼬리. frame 0/1 = 날개 올림/내림.
 const rxBirdCache = [null, null];
-function rxFirebirdSprite(frame) {
+export function rxFirebirdSprite(frame) {
   if (rxBirdCache[frame]) return rxBirdCache[frame];
   const { canvas, g } = rxCanvas(26, 18, 4);
   g.translate(17, 9);
@@ -447,7 +447,7 @@ const RX_BEACON_H = 66;
 const RX_BEACON_FOOT = 62;
 const RX_BEACON_TOP = 53; // 발밑에서 화로 숯까지
 let rxBeaconCache = null;
-function rxBeaconSprite() {
+export function rxBeaconSprite() {
   if (rxBeaconCache) return rxBeaconCache;
   const { canvas, g } = rxCanvas(RX_BEACON_W, RX_BEACON_H, 4);
   g.translate(RX_BEACON_W / 2, RX_BEACON_FOOT);
@@ -1101,7 +1101,11 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     aims.set(t.id, aim);
     const py = t.y - RX_TURRET_PIVOT * base / RX_TURRET_SCALE;
     const bs = pop * (level >= 3 || bird ? 1.08 : 1);
-    if (level >= 5 && !bird) {
+    if (t.cannon) {
+      // v0.27 대포 포탑: 굵은 포신 하나. 쏘는 순간 크게 물러난다
+      const kick = t.shellAt === undefined ? 0 : clamp(1 - (state.t - t.shellAt) / 0.22, 0, 1);
+      paintBarrel(t.x, py - 1, aim, kick * 2.4, pop * 1.72, alpha, 1);
+    } else if (level >= 5 && !bird) {
       // v0.21 5단계(세 발씩 부채꼴): 세 포신. 양쪽은 조금 벌어지고 가운데가 앞으로 나온다
       const ox = -Math.sin(aim) * 4.4 * bs;
       const oy = Math.cos(aim) * 4.4 * bs;
@@ -1348,6 +1352,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // 회전 등불 단계: 1 = 작은 종이 등 둘, 2 = 더 큰 등 셋·짙은 궤적, 3 = 큰 등 넷·등 위 불꽃·바깥으로 밀어내는 고리 맥박.
   function drawOrbiters(state) {
+    if (state.weaponFx && state.weaponFx.toss > 0.02) return; // v0.27 던지는 등불이 날아가는 동안은 formFx.js가 그린다
     if (rxEvolved(state, 'orbit')) {
       paintHalo(state);
       return;

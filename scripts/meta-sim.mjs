@@ -455,12 +455,16 @@ const mean = list => (list.length ? list.reduce((sum, v) => sum + v, 0) / list.l
 
 // ───────── 한 판 ─────────
 // spec: { char, seed, firstNight, event, slot80, difficulty, meta(null이면 넘기지 않음) }
+// v0.27 더함: step(스테이지 단계 1~5) · embers({ open: [능력 id…] } | null) · forms(진화 갈래 고르기) — scripts/step-balance.mjs가 쓴다
 export function playNight(core, api, spec) {
   const { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, hudSnapshot, STEP } = core.sim;
   const C = CHARS[spec.char];
   const first = Boolean(spec.firstNight);
   const options = { seed: spec.seed, night: 'orchard', firstNight: first, event: first ? null : spec.event ?? null, slot80: spec.slot80 || 'dodam', experiment: first ? null : C.experiment, difficulty: spec.difficulty || 'normal' };
   if (spec.meta) options.meta = spec.meta;
+  if (spec.step) options.step = spec.step;
+  if (spec.embers !== undefined) options.embers = first ? null : spec.embers;
+  if (spec.forms !== undefined) options.forms = !first && Boolean(spec.forms);
   const state = startNight(options);
   const sig = createSignatureTracker();
   sig.start(state);
@@ -602,6 +606,8 @@ export function playNight(core, api, spec) {
     stuck, nan: m.nan,
     // v0.22 §12.4·§13 시그니처(요약 필드가 먼저, 없으면 상태·사건으로 잰 값, 둘 다 없으면 null)
     sig: sig.finish(state, s),
+    // v0.27 단계 · 고른 불씨 능력 · 진화 갈래 · 진화 기록
+    step: s.step ?? 1, embers: s.embers ? s.embers.powers : null, forms: s.forms || {}, evolutions: (s.evolutions || []).map(e => ({ id: e.id, t: e.t, form: e.form || 'a' })),
   };
   return { rec, summary: s, killedAt };
 }
@@ -1388,7 +1394,8 @@ async function main() {
   } else console.log(render(data, out));
 }
 
-if (!isMainThread) {
+// workerData.opts가 있을 때만 이 파일의 일꾼이다(step-balance.mjs가 자기 일꾼 안에서 이 파일을 불러 쓴다)
+if (!isMainThread && workerData && workerData.opts) {
   const core = await loadCore(workerData.src);
   const api = growthApi(core);
   if (workerData.opts.determinism) parentPort.postMessage({ kind: 'determinism', det: determinism(core, api) });

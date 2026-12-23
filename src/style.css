@@ -1732,7 +1732,6 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .tv-shards b { font-size: 14.5px; font-weight: 800; color: var(--gold); }
 .title-village .cr-chev { margin-right: 2px; }
 .title-village .vb-dot { top: -3px; right: -3px; }
-.stage-cell.soon .st-text em { color: #9fb0b8; font-weight: 800; }
 
 /* ── 마을 화면: 위 그림 칸(엽전 · 이름 · 식구) · 가운데 건물 안(스크롤) · 아래 나가기 + 건물 탭(엄지 자리) ── */
 .screen.village-on { z-index: 3; }
@@ -2583,3 +2582,29 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 }
 @media (min-width: 640px) { .cards.ember .cards-head, .ember-list { width: min(100%, 560px); margin-inline: auto; } }
 @media (prefers-reduced-motion: reduce) { .cards.show .ember-card { animation: none; } }
+
+/* ── v0.27 진화 갈래 고르기(ui/formCards.js): 카드 둘을 나란히, 위에 큰 그림. --fm = 그 무기의 빛 ── */
+.form-box { display: grid; gap: 10px; width: min(100%, 580px); margin-inline: auto; }
+.form-head { align-items: center; justify-content: center; }
+.form-title { flex-wrap: nowrap; align-items: center; justify-content: center; gap: 8px; color: rgb(var(--fm)); }
+.form-title > i { display: grid; }
+.form-title > i svg { width: 24px; height: 24px; }
+.form-title .cards-sub { color: #fff6e6; font-size: 13.5px; }
+.form-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 7px 7px 12px; border-radius: 20px; text-align: center; color: var(--ink); background: linear-gradient(180deg, rgba(var(--fm), 0.24), rgba(22, 18, 34, 0.97) 62%); box-shadow: inset 0 0 0 2px rgba(var(--fm), 0.75), 0 10px 26px rgba(0, 0, 0, 0.4); }
+.cards.show .form-card { animation: card-in 0.44s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; animation-delay: calc(var(--i) * 110ms); }
+.form-card:active { transform: scale(0.98); }
+@media (hover: hover) { .form-card:hover { box-shadow: inset 0 0 0 2.5px rgb(var(--fm)), 0 0 24px rgba(var(--fm), 0.4); } }
+.fm-art { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
+.fm-body { display: grid; gap: 4px; padding: 0 3px; }
+.fm-name { font-size: 20px; font-weight: 800; line-height: 1.15; color: rgb(var(--fm)); text-shadow: 0 0 14px rgba(var(--fm), 0.45); word-break: keep-all; }
+.fm-line { font-size: 14px; font-weight: 700; line-height: 1.32; color: #fff6e6; word-break: keep-all; }
+.fm-tip { font-size: 13px; line-height: 1.36; color: #d9cfe0; word-break: keep-all; }
+.form-card.lit { box-shadow: inset 0 0 0 3px #fff8dc, 0 0 36px rgba(var(--fm), 0.85); transform: scale(1.03); z-index: 1; }
+.cards.chosen .form-card:not(.lit) { opacity: 0.22; transform: translateY(6px); }
+@media (max-width: 350px) {
+  .fm-name { font-size: 17px; }
+  .fm-line { font-size: 13px; }
+  .fm-tip { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .cards.show .form-card { animation: none; } }

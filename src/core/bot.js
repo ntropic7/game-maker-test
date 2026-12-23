@@ -303,6 +303,11 @@ function cardTier(state, card, strategy) {
   return 3;
 }
 export function pickByPreference(state, offer, order, strategy = {}) {
+  // v0.27 진화 갈래 창: 시드와 무기로 갈라 두 갈래가 고르게 시험된다(strategy.form 'a' | 'b'면 그것만)
+  if (offer[0]?.kind === 'form') {
+    const want = strategy.form || ((state.seed + offer[0].evo.weapon.length) % 2 ? 'b' : 'a');
+    return (offer.find(card => card.form === want) || offer[0]).id;
+  }
   const ranked = offer.map((card, index) => ({ card, index, tier: cardTier(state, card, strategy), pref: order.indexOf(card.id) }));
   ranked.sort((a, b) => a.tier - b.tier || a.pref - b.pref || a.index - b.index);
   return ranked[0]?.card.id;

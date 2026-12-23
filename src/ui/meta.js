@@ -6,7 +6,7 @@ import { uiEsc, uiItemIconName, uiTextOf, uiSealedLook, uiLockMark } from './bag
 import { isUnlocked, achievementList, unlockedStartGifts, startGiftFor, stepOpen, stepCleared } from '../save.js';
 import { STAGE_STEPS, STEP_MAX } from '../core/config.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
-import { ITEMS, ITEM_BY_ID, EVOLUTIONS, itemDesc, itemDetail } from '../core/items.js';
+import { ITEMS, ITEM_BY_ID, evolutionOf, itemDesc, itemDetail } from '../core/items.js';
 import { UI_INTRO_COPY } from './intro.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { forgeWeapons } from '../growth.js';
@@ -206,11 +206,13 @@ export function uiCharSheet(char, profile = null) {
       const detail = uiTextOf(itemDetail(item, i + 1, char.id));
       return `<li><span class="iw-lv">${i + 1}단계</span><span class="iw-text"><span>${uiEsc(item.levels[i] || '')}</span>${detail ? `<small>${uiEsc(detail)}</small>` : ''}</span></li>`;
     }).join('');
-    const evo = EVOLUTIONS.find(entry => entry.weapon === item.id);
+    // v0.27 진화는 두 갈래(짝 장비는 같다): 이름과 하는 일을 나란히 보인다
+    const evo = evolutionOf(item.id, 'a');
+    const evos = [evo, evolutionOf(item.id, 'b')].filter(Boolean);
     const gear = evo ? ITEM_BY_ID[evo.gear] : null;
     const evoBlock = evo
-      ? `<div class="iw-evo"><p class="iw-evo-head"><i aria-hidden="true">${icon(uiItemIconName(evo, 'evolution'))}</i><b>${uiEsc(evo.name)}</b><span class="iw-tag">진화</span></p>
-          <p class="iw-evo-desc">${uiEsc(uiTextOf(evo.desc) || evo.line || '')}</p>
+      ? `<div class="iw-evo">${evos.map((form, i) => `<p class="iw-evo-head"><i aria-hidden="true">${icon(uiItemIconName(form, 'evolution'))}</i><b>${uiEsc(form.name)}</b><span class="iw-tag">${evos.length > 1 ? `진화 ${i + 1}` : '진화'}</span></p>
+          <p class="iw-evo-desc">${uiEsc(uiTextOf(form.desc) || form.line || '')}</p>`).join('')}
           ${gear ? `<p class="iw-pair"><span>짝 장비</span><i aria-hidden="true">${icon(uiItemIconName(gear, 'gear'))}</i><b>${uiEsc(gear.name)}</b></p>` : ''}</div>`
       : '';
     const start = item.start && item.start[char.id] ? '<span class="iw-start">처음부터</span>' : '';

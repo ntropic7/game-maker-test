@@ -2,7 +2,7 @@
 // 데이터 계약은 docs/design/afterlight-v019-stage1.md §4·§5.2·§4.8. 이벤트 연결·타이머·DOM 갱신은 ui.js가 맡는다.
 // 종류(무기·장비·등대·구조대·즉시·진화·선물)마다 색(ITEM_CATS)·띠 이름·받침 모양이 다르다. 카드 글은 짧은 명사구.
 // 글꼴(Noto Sans KR 부분 글꼴)에 → ✓ ★ ● ○ ♥ ✕가 없다: 화살표·갖춤·별·단계 점은 글자 대신 아이콘·CSS 모양으로 그린다.
-import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON } from '../core/items.js';
+import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTIONS_B, EVOLUTION_BY_WEAPON, VILLAGE_SLOTS, evolutionOf } from '../core/items.js';
 import { FOUND_MONSTERS, MONSTER_NAMES, formatTime, josa } from '../save.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -114,6 +114,8 @@ export function uiItemIconName(item, cat = null) {
   return uiIconName(item.icon) || uiIconName(item.id) || (evoWeapon ? uiIconName(`evo-${evoWeapon}`) : null) || UI_CAT_ICON[cat || uiCatOf(item)] || 'star';
 }
 export const uiItemIcon = (item, cat = null) => icon(uiItemIconName(item, cat));
+// v0.27 진화한 무기의 그림: 고른 갈래(item.form 'a' | 'b')의 것
+const uiEvoIconName = item => uiIconName(item.form === 'b' ? `evoB:${item.id}` : `evo-${item.id}`);
 
 // 최대 단계: 카드 max → 아이템 정의 → 0(모름)
 const uiMaxOf = item => (Number.isFinite(item?.max) && item.max > 0 ? item.max : Number.isFinite(ITEM_BY_ID[item?.id]?.max) ? ITEM_BY_ID[item.id].max : 0);
@@ -277,7 +279,7 @@ export function uiBagStripModel(items, opts = {}) {
     const max = uiMaxOf(item);
     const level = Math.max(0, item.level || 0);
     const cls = ['bs-slot', kind, level <= 0 ? 'none' : '', item.evoReady && !item.evolved ? 'ready' : '', item.evolved ? 'evolved' : '', kind === 'w' && uiIsLegend(item) ? 'legend' : '', kind === 'w' ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
-    const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
+    const glyph = item.evolved && uiEvoIconName(item) ? icon(uiEvoIconName(item)) : uiItemIcon(item, kind === 'w' ? 'weapon' : 'gear');
     return `<i class="${cls}" data-item="${uiEsc(item.id)}">${glyph}${item.evolved ? '' : uiPips(level, max)}</i>`;
   };
   // 시험 칸: 무기 그림 + 단계 점 + 아래쪽 봉인 띠(빨강 · 금 종이 띠)
@@ -303,7 +305,7 @@ export function uiBagKey(items) {
   let key = '';
   for (const list of [items && items.weapons, items && items.gear]) {
     if (!Array.isArray(list)) continue;
-    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? 'e' : ''}${item.star ? `*${item.star}` : ''}${item.sealed ? 's' : ''}|`;
+    for (const item of list) if (item) key += `${item.id}:${item.level || 0}${item.evoReady ? 'r' : ''}${item.evolved ? (item.form === 'b' ? 'f' : 'e') : ''}${item.star ? `*${item.star}` : ''}${item.sealed ? 's' : ''}|`;
     key += '/';
   }
   // v0.22 시험 칸
@@ -384,7 +386,9 @@ function uiBagRow(item, cat, ctx) {
   const max = uiMaxOf(item);
   const level = Math.max(0, item.level || 0);
   const none = level <= 0;
-  const evo = cat === 'weapon' ? EVOLUTION_BY_WEAPON[item.id] : null;
+  const evo = cat === 'weapon' ? evolutionOf(item.id, item.form || 'a') : null;
+  const other = evo && !item.evolved && item.evoAlt ? item.evoAlt : ''; // v0.27 아직 안 고른 무기: 둘째 진화 이름도 함께
+  const evoNames = evo ? (other ? `${evo.name} 또는 ${other}` : evo.name) : '';
   const ready = Boolean(item.evoReady && !item.evolved);
   const top = max > 0 && level >= max;
   const pips = max > 0 && !item.evolved ? `<span class="bg-pips" role="img" aria-label="${max}단계 중 ${level}단계">${Array.from({ length: max }, (_, i) => `<i${i < level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
@@ -421,12 +425,12 @@ function uiBagRow(item, cat, ctx) {
     const gear = ITEM_BY_ID[gearId];
     const has = ctx.gear.has(gearId);
     const gearName = gear ? gear.name : gearId;
-    lines.push(`<p class="bg-evo${ready ? ' ready' : ''}" aria-label="${uiEsc(`진화 짝 ${gearName}, ${has ? '갖춤' : '아직'}. 진화하면 ${evo.name}`)}"><span class="bg-k" aria-hidden="true">진화 짝</span><span class="bg-recipe" aria-hidden="true"><span class="bg-need${has ? ' ok' : ''}"><i class="bg-mini">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gearName)}${has ? uiCheck() : '<small class="bg-not">아직</small>'}</span>${uiArrow()}<b>${uiEsc(evo.name)}</b></span></p>`);
+    lines.push(`<p class="bg-evo${ready ? ' ready' : ''}" aria-label="${uiEsc(`진화 짝 ${gearName}, ${has ? '갖춤' : '아직'}. 진화하면 ${evoNames}`)}"><span class="bg-k" aria-hidden="true">진화 짝</span><span class="bg-recipe" aria-hidden="true"><span class="bg-need${has ? ' ok' : ''}"><i class="bg-mini">${icon(uiItemIconName(gear || { id: gearId }, 'gear'))}</i>${uiEsc(gearName)}${has ? uiCheck() : '<small class="bg-not">아직</small>'}</span>${uiArrow()}<b>${uiEsc(evoNames)}</b></span></p>`);
     const evoDesc = uiTextOf(item.evoDesc);
-    if (evoDesc) lines.push(`<p class="bg-desc evo">${uiEsc(evo.name)}: ${uiEsc(evoDesc)}</p>`);
+    if (evoDesc && !other) lines.push(`<p class="bg-desc evo">${uiEsc(evo.name)}: ${uiEsc(evoDesc)}</p>`);
     if (ready) lines.push('<p class="bg-help">상자나 금빛 귀환에서 진화</p>');
   }
-  const glyph = item.evolved && uiIconName(`evo-${item.id}`) ? icon(uiIconName(`evo-${item.id}`)) : uiItemIcon(item, cat);
+  const glyph = item.evolved && uiEvoIconName(item) ? icon(uiEvoIconName(item)) : uiItemIcon(item, cat);
   const name = item.evolved && evo ? `${uiEsc(evo.name)}<small>${uiEsc(item.name)}에서 진화</small>` : uiEsc(item.name);
   // v0.22 시험 칸 꼬리표 · 강화 별(★가 있을 때만, 글꼴에 ★가 없어 아이콘)
   const trialTag = item.trial ? `<em class="bg-tag trial">${uiEsc(ctx.trialTag || '시험')}</em>` : '';
@@ -455,7 +459,7 @@ function uiGiftRow(item) {
 }
 
 function uiEvoRow(item) {
-  const evo = EVOLUTION_BY_WEAPON[item.id];
+  const evo = evolutionOf(item.id, item.form || 'a');
   if (!evo) return '';
   return `<li class="bg-item cat-evolution evolved" data-item="${uiEsc(evo.id)}">
       <span class="bg-icon" aria-hidden="true">${icon(uiItemIconName(evo, 'evolution'))}</span>
@@ -483,6 +487,8 @@ export function uiBagView(hud, opts = {}) {
   const gearNote = `<small class="bag-count">${gearList.length}/4</small>`;
   const lighthouse = owned(items.lighthouse).map(item => uiBagRow(item, 'lighthouse', ctx));
   const caravan = owned(items.caravan).map(item => uiBagRow(item, 'caravan', ctx));
+  // v0.27 등대 · 구조대는 합쳐서 네 종류까지(items.VILLAGE_SLOTS): 앞에 나오는 묶음 머리에 한 번만 적는다
+  const villageNote = `<small class="bag-count">${lighthouse.length ? '구조대와' : '등대와'} 합쳐 ${lighthouse.length + caravan.length}/${VILLAGE_SLOTS}종류</small>`;
   const special = [...(items.weapons || []).filter(item => item.evolved).map(uiEvoRow), ...(Array.isArray(items.gifts) ? items.gifts : []).map(uiGiftRow)].filter(Boolean);
   const share = uiShareMarkup(hud.byCause, { id: 'bag-share', limit: 5, title: '이번 판 처치' });
   // v0.27 이번 판의 불씨 능력: 맨 위에(판의 성격을 정하는 것)
@@ -491,8 +497,8 @@ export function uiBagView(hud, opts = {}) {
   const hint = opts.tapHint ? `<p class="bag-hint" id="bag-info-hint"><i aria-hidden="true">${icon('info')}</i>${uiEsc(opts.tapHint)}</p>` : '';
   return `${group('ember', '불씨 능력', emberRows)}${hint}${group('weapon', '무기', weapons)}
     ${gear.length ? group('gear', '장비', gear, gearNote) : `<section class="bag-group cat-gear" data-group="gear"><h3 class="bag-head"><i class="bag-dot"></i>장비${gearNote}</h3><p class="bag-none">비어 있음</p></section>`}
-    ${group('lighthouse', '등대', lighthouse)}
-    ${group('caravan', '구조대', caravan)}
+    ${group('lighthouse', '등대', lighthouse, villageNote)}
+    ${group('caravan', '구조대', caravan, lighthouse.length ? '' : villageNote)}
     ${group('evolution', '받은 것', special)}
     ${share}`;
 }
@@ -517,6 +523,7 @@ export function uiRewardLevel(reward) {
 }
 // 진화 보상의 한 줄: "반딧불이 도깨비 반딧불로 진화했어!"(작가 문장)
 export function uiEvoSentence(reward) {
+  if (reward.choice) return uiTextOf(reward.line); // v0.27 갈래는 바로 뒤 창에서 고른다: 두 이름만 보인다
   const weaponId = (reward.evo && reward.evo.weapon) || (String(reward.id || '').startsWith('evo:') ? reward.id.slice(4) : null);
   const weapon = weaponId && ITEM_BY_ID[weaponId] ? ITEM_BY_ID[weaponId].name : '';
   const name = reward.name || (weaponId && EVOLUTION_BY_WEAPON[weaponId] ? EVOLUTION_BY_WEAPON[weaponId].name : '');
@@ -565,14 +572,16 @@ export function uiChestMarkup(chest) {
     </div>`;
 }
 
-// ── 도감(시작 화면): 진화 12 · 몬스터 · 아이템(한 번 제외). 아직 못 본 것은 "???"(진화는 만드는 법을 귀띔한다) ──
+// v0.27 도감 진화 24칸: 무기마다 첫째 · 둘째가 나란히(열쇠는 save.js FOUND_EVOLUTIONS와 같다: 무기 · '무기:b')
+const UI_FOUND_EVOS = EVOLUTIONS.flatMap(item => { const second = EVOLUTIONS_B.find(other => other.weapon === item.weapon); return second ? [[item.weapon, item], [`${item.weapon}:b`, second]] : [[item.weapon, item]]; });
+// ── 도감(시작 화면): 진화 24 · 몬스터 · 아이템(한 번 제외). 아직 못 본 것은 "???"(진화는 만드는 법을 귀띔한다) ──
 const UI_FOUND_ITEMS = ITEMS.filter(item => !item.instant);
 const UI_CHAR_NAME = { pio: '피오', daol: '다올', dodam: '도담' };
 export function uiFoundCounts(profile) {
   const found = profile && profile.found;
   const count = (map, ids) => ({ lit: ids.filter(id => map && map[id]).length, total: ids.length });
   return {
-    evolutions: count(found && found.evolutions, EVOLUTIONS.map(item => item.weapon)),
+    evolutions: count(found && found.evolutions, UI_FOUND_EVOS.map(([key]) => key)),
     monsters: count(found && found.monsters, FOUND_MONSTERS),
     items: count(found && found.items, UI_FOUND_ITEMS.map(item => item.id)),
   };
@@ -611,8 +620,8 @@ export function uiCodexView(profile, opts = {}) {
   const meet = uiCodexMeetCounts(profile, seen);
   const cell = (lit, glyph, name, sub, cat) => `<li class="cx-item${lit ? ' lit' : ''} cat-${cat}"><i class="cx-glyph" aria-hidden="true">${lit ? icon(glyph) : icon('question')}</i><span class="cx-text"><b>${lit ? uiEsc(name) : '???'}</b>${sub ? `<small>${uiEsc(sub)}</small>` : ''}</span></li>`;
   const evolutions = ['pio', 'daol', 'dodam'].map(char => {
-    const rows = EVOLUTIONS.filter(item => item.char === char).map(item => {
-      const lit = Boolean(found.evolutions && found.evolutions[item.weapon]);
+    const rows = UI_FOUND_EVOS.filter(([, item]) => item.char === char).map(([key, item]) => {
+      const lit = Boolean(found.evolutions && found.evolutions[key]);
       const recipe = `${ITEM_BY_ID[item.weapon]?.name || item.weapon} + ${ITEM_BY_ID[item.gear]?.name || item.gear}`;
       return cell(lit, uiItemIconName(item, 'evolution'), item.name, recipe, 'evolution');
     }).join('');

@@ -2275,6 +2275,70 @@ export function createAudio(options = {}) {
       thump(vary(150, 0.08), 70, 0.08, 0.14, 0, 1);
       hiss({ dur: 0.05, vol: 0.03, type: 'bandpass', freq: 900, q: 1.4, pan: sidePan(detail, listenerX), pri: 1 });
     },
+    // ── v0.27 둘째 진화 ── 자주 나는 것(빛기둥 · 튀는 반딧불)은 짧고 작게, 가끔 나는 것(큰 별 · 포탄)은 묵직하게
+    formBeam: (detail, listenerX) => {
+      if (!canPlay('formBeam', 150)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      tone({ freq: vary(1180, 0.04), to: 360, type: 'sawtooth', dur: 0.17, vol: 0.026, attack: 0.002, filter: { freq: 3200, to: 900 }, pan, pri: 1 });
+      tone({ freq: noteHz(7), to: noteHz(-5), type: 'triangle', dur: 0.2, vol: 0.04, attack: 0.002, pan, pri: 1 });
+      hiss({ dur: 0.12, vol: 0.03, type: 'bandpass', freq: 3400, to: 1200, q: 0.9, pan, pri: 0 });
+    },
+    formHop: (detail, listenerX) => {
+      if (!canPlay('formHop', 75)) return;
+      const left = Math.max(0, Math.min(8, Number(detail?.left) || 0));
+      tone({ freq: noteHz(penta(6 + (8 - left))), type: 'sine', dur: 0.07, vol: 0.016, attack: 0.002, pan: sidePan({ x: detail?.x1 }, listenerX) * 0.6, pri: 0 });
+    },
+    formToss: () => {
+      if (!canPlay('formToss', 500)) return;
+      hiss({ dur: 0.95, vol: 0.05, type: 'bandpass', freq: 420, to: 1300, q: 1, attack: 0.3, pri: 1 });
+      tone({ freq: noteHz(0), to: noteHz(7), type: 'triangle', dur: 0.4, vol: 0.026, attack: 0.05, pri: 0 });
+    },
+    formStarWarn: (detail, listenerX) => {
+      if (!canPlay('formStarWarn', 300)) return;
+      tone({ freq: 1500, to: 420, type: 'sine', dur: 0.8, vol: 0.026, attack: 0.2, pan: sidePan(detail, listenerX) * 0.7, pri: 1 });
+    },
+    formStarFall: (detail, listenerX) => {
+      if (!canPlay('formStarFall', 200)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      thump(120, 32, 0.3, 0.6, 0, 2);
+      hiss({ dur: 0.7, vol: 0.09, type: 'lowpass', freq: 2200, to: 160, attack: 0.01, pan, pri: 2 });
+      [12, 19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.5, vol: 0.028, delay: 0.03 + i * 0.05, pan, pri: 1 }));
+    },
+    formFlame: (detail, listenerX) => {
+      if (!canPlay('formFlame', 160)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      hiss({ dur: 0.42, vol: 0.065, type: 'bandpass', freq: 320, to: 1900, q: 0.8, attack: 0.05, trem: { rate: 21, depth: 0.4 }, pan, pri: 1 });
+      thump(vary(140, 0.08), 56, 0.1, 0.2, 0, 1);
+    },
+    formFrost: (detail, listenerX) => {
+      if (!canPlay('formFrost', 130)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      const up = Math.max(0, Math.min(3, (Number(detail?.gen) || 1) - 1)) * 4;
+      [0, 0.04, 0.08].forEach((d, i) => tone({ freq: vary(noteHz(19 + up + i * 4), 0.02), type: 'sine', dur: 0.16, vol: 0.022, attack: 0.002, delay: d, pan: pan + (i - 1) * 0.25, pri: 0 }));
+      hiss({ dur: 0.09, vol: 0.026, type: 'highpass', freq: 5200, pan, pri: 0 });
+    },
+    formShot: (detail, listenerX) => {
+      if (!canPlay('formShot', 120)) return;
+      thump(vary(128, 0.08), 46, 0.13, 0.18, 0, 1);
+      hiss({ dur: 0.09, vol: 0.035, type: 'lowpass', freq: 1200, to: 300, pan: sidePan(detail, listenerX) * 0.6, pri: 0 });
+    },
+    formShell: (detail, listenerX) => {
+      if (!canPlay('formShell', 110)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      thump(vary(150, 0.08), 40, 0.17, 0.32, 0, 1);
+      hiss({ dur: 0.3, vol: 0.06, type: 'lowpass', freq: 1900, to: 220, pan, pri: 1 });
+    },
+    formPop: (detail, listenerX) => {
+      if (!canPlay('formPop', 140)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      [0, 0.05, 0.1].forEach((d, i) => tone({ freq: vary(520 + i * 90, 0.06), to: 260, type: 'sine', dur: 0.08, vol: 0.03, delay: d, pan: pan + (i - 1) * 0.3, pri: 0 }));
+    },
+    formStomp: (detail, listenerX) => {
+      if (!canPlay('formStomp', 240)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      thump(98, 40, 0.13, 0.2, 0, 1);
+      tone({ freq: vary(240, 0.08), to: 150, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1100 }, delay: 0.01, pan, pri: 0 });
+    },
     // ── v0.27 스테이지 단계 ── 돌풍: 멀리서 일어나 화면을 훑고 지나간다 · 별똥별: 높은 데서 내려오는 휘파람과 유리알 부서지는 착지
     windWarn: detail => {
       const from = -Math.sign(detail?.dx || 1) * 0.5;

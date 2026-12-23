@@ -11,7 +11,7 @@ import { say } from './line.js';
 import { noteEventBank, bankEventId } from './nightEvent.js';
 import { repairLighthouse } from './beacon.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTION_BY_WEAPON, GEAR_SLOTS, itemChar, itemFor, itemLine, itemsOn, readyEvolutions, gearCount, gearPairWeapon, charWeapons, itemDesc, itemDetail } from './items.js';
-import { WEAPON_SLOTS, itemCardWeight, legendOpen, weaponCount } from './items.js';
+import { WEAPON_SLOTS, VILLAGE_SLOTS, isVillageItem, itemCardWeight, legendOpen, villageCount, weaponCount } from './items.js';
 import { suckMotes } from './loot.js';
 import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
@@ -631,6 +631,7 @@ function evoChoiceText(state, weaponId) {
     name: `${ITEM_BY_ID[weaponId].name} 진화`,
     line: `${evolutionOf(weaponId, 'a').name} 또는 ${evolutionOf(weaponId, 'b').name}`,
     desc: '두 가지 진화 중 하나를 골라요.',
+    choice: true, // 상자 화면: "○○이 ○○로 진화했어요" 대신 두 갈래 이름을 보인다
   };
 }
 
@@ -664,12 +665,14 @@ export function offerItemPool(state, exclude = null) {
   const char = itemChar(state);
   const gearFull = gearCount(state) >= GEAR_SLOTS;
   const weaponFull = weaponCount(state) >= WEAPON_SLOTS; // v0.21 무기 칸 4(전설이 더해져 무기가 다섯이 됐다)
+  const villageFull = villageCount(state) >= VILLAGE_SLOTS; // v0.27 등대 · 구조대는 합쳐서 네 종류
   const spec = ECONOMY.offer;
   const pool = [];
   for (const item of ITEMS) {
     if (item.instant || !itemFor(item, char)) continue;
     const level = owned[item.id] || 0;
     if (level >= item.max || (item.cat === 'gear' && gearFull && level === 0)) continue;
+    if (villageFull && level === 0 && isVillageItem(item)) continue;
     if (item.cat === 'weapon' && (!isWeaponOpen(state, item.id) || (weaponFull && level === 0))) continue;
     if (exclude && exclude.has(item.id)) continue;
     if (!legendOfferable(state, item, level, weaponFull)) continue;

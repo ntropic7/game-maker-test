@@ -568,7 +568,7 @@ function updateActs(state) {
       state.actBoss = null;
       director.actBossRef = null;
       const next = acts.find(item => item.n === ab.act + 1);
-      if (next) startAct(state, next);
+      if (next) startAct(state, next, ab.kind);
     } else if (!ab.enraged && state.t >= ab.enrageAt) {
       enrageActBoss(state, ab, owner);
     }
@@ -576,7 +576,8 @@ function updateActs(state) {
 }
 
 // 다음 막을 연다(보스가 쓰러진 틱 다음): state.act·actAt, 사건 actChange, 그 막 장면 타이머, 숨 고르기·막 선물
-function startAct(state, act) {
+// from = 방금 쓰러진 막 보스의 종류(불씨 능력 창이 그 보스의 능력을 꼭 하나 넣는다)
+function startAct(state, act, from = null) {
   const director = state.director;
   state.act = act.n;
   state.actAt = state.t;
@@ -584,7 +585,7 @@ function startAct(state, act) {
   const copy = GROWTH_COPY.acts && GROWTH_COPY.acts[act.n];
   emit(state, 'actChange', { act: act.n, name: copy ? copy.name : null, banner: copy ? copy.banner : null });
   rescheduleBeats(state, act.n);
-  if (act.n >= 2) startActBreak(state, act);
+  if (act.n >= 2) startActBreak(state, act, from);
 }
 
 // 그 막에서 처음 나오는 장면(밤거미·도깨비불·부엉이·멧돼지 등)의 첫 시각을 실제 막 시작에 맞춘다
@@ -647,7 +648,7 @@ function actBossNominal(state, n) {
 // - 쉼표 안에 올 차례였던 장면 타이머는 dur만큼 미룬다(쉼표가 끝나는 순간 한꺼번에 쏟아지지 않게, 간격은 그대로).
 // - 중간 보스가 아직 살아 있어도 쉼표는 미루지 않는다(PM 결정): 새 적만 멈추고 중간 보스와는 계속 싸운다.
 // 진행자를 멈춘 테스트(beatsQuiet)에서는 쉼표를 두지 않는다(막 번호만 바뀐다).
-function startActBreak(state, act) {
+function startActBreak(state, act, from = null) {
   if (beatsQuiet(state)) return;
   const dur = ACT_BREAK.dur;
   const until = state.t + dur; // v0.22: 막은 보스가 쓰러진 때 시작한다(명목 at이 아니라 지금)
@@ -672,8 +673,8 @@ function startActBreak(state, act) {
   if (line) announce(state, 'nuri', line, 3, 'info');
   // 막 선물: 빛 없이 레벨업 카드 한 번(state.level은 그대로, 고를 카드 창만 하나 더)
   // v0.27: 불씨 능력이 있는 판은 레벨업 카드 대신 되찾은 불씨의 능력을 고른다(창이 두 번 겹쳐 열리지 않게)
-  const kinds = state.embers.kinds;
-  if (!queueEmber(state, kinds[kinds.length - 1] || null)) state.cards.pendingLevels += 1;
+  // (막은 보스가 쓰러진 틱에 넘어가고 불씨 수는 그 뒤에 센다. 그래서 어느 보스인지는 막이 알려 준다)
+  if (!queueEmber(state, from)) state.cards.pendingLevels += 1;
   emit(state, 'actGift', { act: act.n, ember: Boolean(state.embers.open) });
 }
 

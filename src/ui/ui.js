@@ -6,13 +6,14 @@
 import { windowsLit, NAMED_NAMES, josa, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
 import { uiOpenStory, UI_STORY_LABEL } from './story.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
-import { ITEM_BY_ID, EVOLUTION_BY_WEAPON } from '../core/items.js';
+import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory } from '../growth.js';
 import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
 import { uiEmberMarkup, uiEmberPlay, uiEmberIcon } from './emberCards.js';
+import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiEsc, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiItemIconName, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
 import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
@@ -1232,14 +1233,15 @@ export function createUI(root, handlers) {
     if (opts && Number.isFinite(opts.rerolls)) run.rerolls = opts.rerolls;
     stopEmberArt();
     const ember = offer.some(card => card.kind === 'ember'); // v0.27 불씨 능력 창
-    const gold = offer.some(card => card.gold);
+    const form = offer.some(card => card.kind === 'form'); // v0.27 진화 갈래 창(둘 중 하나)
+    const gold = !form && offer.some(card => card.gold);
     const gift = offer.find(card => uiCatOf(card) === 'gift');
     // 무기 카드의 "진화 준비!"는 짝 장비를 이미 가졌는지로 정한다(마지막 HUD 값)
     const ctx = { gear: new Set((lastHud && lastHud.items && Array.isArray(lastHud.items.gear) ? lastHud.items.gear : []).filter(g => g && g.level > 0).map(g => g.id)) };
     let head;
     // v0.21 막 선물(D5): actGift 사건 뒤 처음 열린 창(또는 코어가 창에 표시를 달아 줄 때)
     if (ember) run.actGift = false; // 막 선물은 불씨 능력이 대신한다
-    const actGift = !gold && !ember && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
+    const actGift = !gold && !ember && !form && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
     const giftAct = actGift ? (Number.isFinite(opts.actGift) ? opts.actGift : run.actGift === true ? run.breathAct : run.actGift || run.breathAct) : 0;
     if (actGift) run.actGift = false;
     if (gold) {
@@ -1256,25 +1258,26 @@ export function createUI(root, handlers) {
       head = `<p class="cards-title gold-title"><span class="gt-text"><i class="gt-star" aria-hidden="true"></i>금빛 등불${order}<i class="gt-star" aria-hidden="true"></i></span><span class="cards-sub gold-sub">${subline}</span></p>`;
     } else if (actGift) {
       head = uiActGiftHead(giftAct);
-    } else if (!ember) {
+    } else if (!ember && !form) {
       run.offers += 1;
       head = `<p class="cards-title">${gift ? '선물 도착!' : '레벨 업!'}</p>`;
     }
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
-    const teach = !gold && !actGift && !ember && run.firstNight && run.offers === 1;
+    const teach = !gold && !actGift && !ember && !form && run.firstNight && run.offers === 1;
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${form ? ' form' : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
+    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : form ? `${uiFormTitle(offer)} 고르기` : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
     if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
+    else if (form) cards.innerHTML = uiFormMarkup(offer);
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
       ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card') || '경험치가 차면 카드를 하나 골라요')}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
-    if (ember) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
+    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
       if (locked) return;
@@ -1939,7 +1942,7 @@ export function createUI(root, handlers) {
     const gear = new Set((items.gear || []).filter(g => g && g.level > 0).map(g => g.id));
     const body = uiItemInfo(item, { gear, found: run.sealFound });
     const secret = item.sealed && !item.trial && uiIsLegend(item) && !run.sealFound.has(item.id);
-    const evo = item.evolved ? EVOLUTION_BY_WEAPON[item.id] : null;
+    const evo = item.evolved ? evolutionOf(item.id, item.form || 'a') : null;
     openPanel({ kind: `item:${item.id}`, title: secret ? GROWTH_COPY.ui.secret : evo ? evo.name : item.name, glyph: 'info', body, origin });
     if (fromStrip) {
       const close = codex.querySelector('#codex-close');

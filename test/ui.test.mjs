@@ -49,6 +49,8 @@ const forwardToEnd = page => page.evaluate(fall => {
   const a = window.__afterlight;
   a.autoplay('balanced');
   for (let i = 0; i < 800 && a.scene === 'night'; i++) a.fastForward(1);
+  // 마지막 보스를 잡은 뒤에는 적이 없다(누리를 데려다주는 일만 남는다). 손을 떼면 쓰러질 수 없으니 봇이 마저 데려다준다
+  for (let i = 0; i < 240 && a.scene === 'night' && a.state.boss && a.state.boss.state === 'dead'; i++) a.fastForward(1);
   a.autoplay(null);
   // eslint-disable-next-line no-new-func
   new Function('a', fall)(a);
@@ -868,10 +870,10 @@ test('순수 함수(v0.19): 조사, 질문 5개, 캐릭터 기록 줄, 종류·�
     assert.ok(ICONS[name] || ICONS[UI_ICON_ALIAS[name]], `${item.id}: 그림 ${name}`);
     assert.notEqual(name, 'heart', `${item.id}: 하트로 떨어지지 않음`);
   }
-  // 도감 수: 진화 12 · 몬스터 16(v0.21 2·3막 새 적 5: 밤거미 · 새끼 거미 · 도깨비불 · 멧돼지 · 왕거미) · 아이템 31(한 번 제외, v0.21 전설 무기 3)
+  // 도감 수: 진화 24(v0.27 무기마다 둘) · 몬스터 16(v0.21 2·3막 새 적 5: 밤거미 · 새끼 거미 · 도깨비불 · 멧돼지 · 왕거미) · 아이템 31(한 번 제외, v0.21 전설 무기 3)
   const counts = uiFoundCounts({ found: { evolutions: { split: true }, monsters: { moth: true, beetle: true }, items: { split: true, rice: true } } });
-  assert.deepEqual(counts, { evolutions: { lit: 1, total: 12 }, monsters: { lit: 2, total: 16 }, items: { lit: 1, total: 31 } });
-  assert.equal(uiFoundLine(counts), '진화 1/12 · 몬스터 2/16 · 아이템 1/31');
+  assert.deepEqual(counts, { evolutions: { lit: 1, total: 24 }, monsters: { lit: 2, total: 16 }, items: { lit: 1, total: 31 } });
+  assert.equal(uiFoundLine(counts), '진화 1/24 · 몬스터 2/16 · 아이템 1/31');
   assert.deepEqual(uiFoundCounts(null).items, { lit: 0, total: 31 });
   // 캐릭터 기록 줄(시작 화면 칸)
   assert.deepEqual(uiCharRecordLines({ runs: 3, clears: 2, fastestDawn: 291 }), ['새벽 2번', '최고 4:51']);
@@ -1136,7 +1138,7 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assert.equal(await page.locator('#title-village .vb-dot').count(), 0);
       assert.match(await text('#step-line'), /^1단계 고요한 밤/, '고른 단계의 이름');
       assert.equal(await page.locator('.deep-pill, #gift-row, #stage-ferry').count(), 0, '옛 깊은 밤 단추 · 준비 중인 2탄 칸은 없고, 시작 선물은 아직 없다');
-      assert.match(await text('#codex-btn'), /도감.*진화 ?0\/12.*몬스터 ?0\/16.*아이템 ?0\/31/, 'v0.21 새 적 5 · 전설 무기 3');
+      assert.match(await text('#codex-btn'), /도감.*진화 ?0\/24.*몬스터 ?0\/16.*아이템 ?0\/31/, 'v0.21 새 적 5 · 전설 무기 3');
       assert.equal(await page.locator('#lab, #night-tile, #night-locked, #title-codex, .face-card, .records').count(), 0, '옛 밤 카드·도감 띠·기록 줄 없음(기록은 도감 안)');
       const list = await rects(page, ['#char-pio', '#char-daol', '#char-dodam', '#start-btn', '#char-info', '#stage-row', '#codex-btn', '#achv-btn', '#title-village']);
       // 스테이지 줄은 누르는 곳이 아니다(알림판): 터치 크기 검사에서 뺀다
@@ -1222,15 +1224,15 @@ test('하네스 시작 화면: 칸을 누르면 고르기만 하고, 출발 단�
   }
 });
 
-test('하네스 도감: 도감 줄 → 기록 · 규칙과 물건(v0.23) · 몬스터 16(만난 것은 카드와 같은 글) · 진화 12(못 본 것은 ???, 만드는 법 귀띔) · 아이템 31, 닫기·Esc', async () => {
+test('하네스 도감: 도감 줄 → 기록 · 규칙과 물건(v0.23) · 몬스터 16(만난 것은 카드와 같은 글) · 진화 24(못 본 것은 ???, 만드는 법 귀띔) · 아이템 31, 닫기·Esc', async () => {
   const env = await openHarness({ width: 360, height: 640 });
   const { page } = env;
   try {
     await showHarnessTitle(page, expHistory(null), {
       records: { fastestDawn: 291, maxLine: 12, maxBurstKills: 40, goldReturns: 3, maxK: 20 },
-      found: { evolutions: { split: true }, monsters: { moth: true, gnawer: true }, items: { split: true, flint: true } },
+      found: { evolutions: { split: true, 'split:b': true }, monsters: { moth: true, gnawer: true }, items: { split: true, flint: true } },
     });
-    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /진화1\/12몬스터2\/16아이템2\/31/);
+    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /진화2\/24몬스터2\/16아이템2\/31/);
     await page.click('#codex-btn');
     assert.equal(await page.evaluate(() => window.ui.codexOpen()), true);
     const info = await page.evaluate(() => {
@@ -1248,8 +1250,9 @@ test('하네스 도감: 도감 줄 → 기록 · 규칙과 물건(v0.23) · 몬�
         scroll: (() => { const b = document.querySelector('#codex-body'); return b.scrollHeight > b.clientHeight; })(),
       };
     });
-    assert.deepEqual([info.evo, info.evoLit, info.mon, info.item, info.itemLit], [12, 1, 16, 31, 2]);
+    assert.deepEqual([info.evo, info.evoLit, info.mon, info.item, info.itemLit], [24, 2, 16, 31, 2]);
     assert.match(info.evoText, /별가루 부채/);
+    assert.match(info.evoText, /빛기둥/, 'v0.27 둘째 갈래도 따로 남는다');
     assert.match(info.evoText, /\?\?\?/);
     assert.match(info.evoText, /반딧불 \+ 긴 심지/, '아직 못 본 진화도 만드는 법은 보인다');
     assert.deepEqual(info.monLit, ['나방', '빛갉이']);
@@ -1390,7 +1393,7 @@ test('하네스 멈춤: 가방 탭(종류별 묶음 · 지금/다음 · 진화 �
         groups: [...document.querySelectorAll('#pane-bag .bag-group')].map(g => g.dataset.group),
         split: t(row('split')), firefly: t(row('firefly')), orbit: t(row('orbit')), meteor: t(row('meteor')), flint: t(row('flint')),
         orbitNone: row('orbit').classList.contains('none'), splitReady: row('split').classList.contains('ready'),
-        gearCount: t(document.querySelector('[data-group="gear"] .bag-count')),
+        gearCount: t(document.querySelector('[data-group="gear"] .bag-count')), villageCount: [...document.querySelectorAll('[data-group="lighthouse"] .bag-count, [data-group="caravan"] .bag-count')].map(t),
         share: [...document.querySelectorAll('#bag-share .ks-row')].map(r => t(r.querySelector('.ks-name'))),
       };
     });
@@ -1406,6 +1409,7 @@ test('하네스 멈춤: 가방 탭(종류별 묶음 · 지금/다음 · 진화 �
     assert.deepEqual(pairs, [[true, true, '진화 짝 부싯돌, 갖춤. 진화하면 별가루 부채'], [false, true, '진화 짝 긴 심지, 아직. 진화하면 도깨비 반딧불']]);
     assert.doesNotMatch(await page.textContent('#pane-bag'), /[→✓★●○♥✕]/, '글꼴에 없는 글자를 쓰지 않는다');
     assert.equal(bag.gearCount, '2/4');
+    assert.deepEqual(bag.villageCount, ['구조대와 합쳐 2/4종류'], 'v0.27 등대 · 구조대는 합쳐서 네 종류까지');
     assert.deepEqual(bag.share, ['빛탄', '반딧불', '등대', '별똥별']);
     for (const sel of ['#resume-btn', '#restart-btn', '#quit-btn']) assert.ok(await visible(page, sel), `${sel} 가방 탭에서도 보인다`);
     const list = await rects(page, ['.pause-sheet', '#resume-btn', '#restart-btn', '#quit-btn']);
@@ -4268,3 +4272,88 @@ test('v0.27 보스 등장: 왕밤송이가 나오면 판이 멈추고 이름 카
   }
 });
 
+
+// v0.27 고르는 창 둘(불씨 능력 셋 가운데 하나 · 진화 갈래 둘 가운데 하나): 접은 폰 · 펼친 폰 · 작은 폰에서 잘리지 않고, 그림이 실제로 그려지고, 누르면 그 카드가 간다
+const canvasInk = page => page.$$eval('#cards canvas.em-art', list => list.map(c => {
+  const d = c.width ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : [];
+  const colors = new Set();
+  for (let i = 0; i < d.length; i += 44) if (d[i + 3] > 200) colors.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+  return colors.size;
+}));
+const pickCards = (page, selector) => page.$$eval(selector, list => list.map(b => {
+  const r = b.getBoundingClientRect();
+  return {
+    id: b.dataset.card, label: b.getAttribute('aria-label'), text: b.innerText.replace(/\s+/g, ' ').trim(), box: { x: r.left, y: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height },
+    spill: [...b.querySelectorAll('*')].some(el => { const e = el.getBoundingClientRect(); return e.width > 0 && (e.right > r.right + 1 || e.bottom > r.bottom + 1); }),
+  };
+}));
+for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) {
+  test(`${width}×${height} v0.27 불씨 능력 창: 판이 시작되면 저절로 세 장이 뜬다. 그림 · 이름 · 두 줄이 카드 안에 있고, 고르면 그 능력이 켜져 HUD에 남는다`, async () => {
+    const env = await open({ width, height });
+    const { page } = env;
+    try {
+      // 첫 판(튜토리얼)에는 능력이 없다: 튜토리얼을 마친 프로필로
+      await page.evaluate(() => { const a = window.__afterlight; a.profile.tutorialDone = true; a.setMeet(false); a.start({ seed: 21, firstNight: false, event: null, slot80: 'dodam', night: 'orchard' }); });
+      await page.waitForSelector('#cards .ember-card', { timeout: 8000 });
+      await page.waitForTimeout(700);
+      assert.match(await page.textContent('#cards .em-title'), /불씨 능력 고르기/);
+      const cards = await pickCards(page, '#cards .ember-card');
+      assert.equal(cards.length, 3);
+      for (const [k, c] of cards.entries()) {
+        assert.match(c.id, /^ember:/);
+        assert.ok(c.box.y >= 0 && c.box.bottom <= height + 0.5 && c.box.x >= -0.5 && c.box.right <= width + 0.5, `${c.id} 화면 안 ${JSON.stringify(c.box)}`);
+        assert.ok(c.box.h >= 56 && c.box.w >= 140, `${c.id} 터치 크기`);
+        assert.ok(!c.spill, `${c.id} 글과 그림이 카드 안에`);
+        assert.ok(c.label.length > 12, c.label);
+        for (const other of cards.slice(k + 1)) assert.ok(!overlap(c.box, other.box), '겹치지 않는다');
+      }
+      for (const n of await canvasInk(page)) assert.ok(n >= 6, `그림이 그려졌다(색 ${n}가지)`);
+      assert.deepEqual(await overflowX(page), [], '가로 넘침');
+      await page.click(`[data-card="${cards[1].id}"]`);
+      await page.waitForFunction(() => window.__afterlight.state.phase === 'playing', null, { timeout: 5000 });
+      const got = await page.evaluate(() => window.__afterlight.state.embers.powers);
+      assert.deepEqual(got, [cards[1].id.replace('ember:', '')]);
+      // 멈춤 창에도 무슨 능력인지 남는다
+      await page.evaluate(() => window.__afterlight.pause(true));
+      await page.waitForSelector(`[data-ember="${got[0]}"]`, { timeout: 4000 });
+      assert.deepEqual(env.errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+  test(`${width}×${height} v0.27 진화 갈래 창: 같은 무기의 두 진화가 나란히 뜬다. 그림 · 이름 · 설명이 잘리지 않고 다시 뽑기는 없다`, async () => {
+    const env = await openHarness({ width, height });
+    const { page } = env;
+    try {
+      const { EVOLUTION_BY_WEAPON, EVOLUTION_B_BY_WEAPON, ITEM_BY_ID } = await import('../src/core/items.js');
+      const offerOf = weapon => [['a', EVOLUTION_BY_WEAPON[weapon]], ['b', EVOLUTION_B_BY_WEAPON[weapon]]].map(([form, e]) => ({
+        id: `form:${weapon}:${form}`, cat: 'evolution', kind: 'form', form, name: e.name, line: e.line, desc: e.desc, icon: e.icon, isNew: true, gold: true, evo: { weapon, gear: e.gear, item: weapon }, note: `${ITEM_BY_ID[weapon].name} 진화`,
+      }));
+      await page.evaluate(() => { window.ui.showHud(true); window.ui.updateHud(window.snap({ phase: 'cards', rerolls: 2 })); });
+      for (const [weapon, char] of [['split', 'pio'], ['zapField', 'daol'], ['scarecrow', 'dodam']]) {
+        const offer = offerOf(weapon);
+        await page.evaluate(([o, c]) => window.ui.showCards(o, { char: c }), [offer, char]);
+        await page.waitForTimeout(600);
+        assert.match(await page.textContent('#cards .form-title'), new RegExp(`${ITEM_BY_ID[weapon].name} 진화`));
+        const cards = await pickCards(page, '#cards .form-card');
+        assert.deepEqual(cards.map(c => c.id), offer.map(c => c.id));
+        for (const [k, c] of cards.entries()) {
+          assert.ok(c.text.includes(offer[k].name) && c.text.includes(offer[k].line), c.text);
+          assert.ok(c.box.y >= 0 && c.box.bottom <= height + 0.5 && c.box.x >= -0.5 && c.box.right <= width + 0.5, `${c.id} 화면 안 ${JSON.stringify(c.box)}`);
+          assert.ok(!c.spill, `${c.id} 글과 그림이 카드 안에`);
+        }
+        assert.ok(!overlap(cards[0].box, cards[1].box));
+        for (const n of await canvasInk(page)) assert.ok(n >= 6, `그림이 그려졌다(색 ${n}가지)`);
+        assert.equal(await visible(page, '#reroll-btn'), false, '다시 뽑기 없음');
+        assert.deepEqual(await overflowX(page), [], '가로 넘침');
+      }
+      await clearCalls(page);
+      await page.click('[data-card="form:scarecrow:b"]');
+      await page.waitForTimeout(400);
+      assert.deepEqual(await calls(page), [['card', 'form:scarecrow:b']]);
+      assert.deepEqual(env.errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}

@@ -32,6 +32,7 @@ import { createSealFx } from './sealFx.js';
 import { createActSky } from './actSky.js';
 import { createSignatureFx, sgInfused } from './signatureFx.js';
 import { createEmberFx } from './emberFx.js';
+import { createFormFx } from './formFx.js';
 import { createStepFx } from './stepFx.js';
 import { BA_R, BA_TOP, baLeapPose, baPoseFor, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
 import { createBossStage } from './bossStage.js';
@@ -187,6 +188,7 @@ export function createRenderer(canvas) {
   // v0.22 시그니처: 빛 머금기 · 보스 어둠 껍데기 · 우리 · 작은 포획자 · 성난 보스 · 예고 원 "보스 들어옴" · 진화 번쩍임
   const sig = createSignatureFx({ ctx, camera, particles, sprites });
   const emberFx = createEmberFx({ ctx, camera, particles }); // v0.27 불씨 능력
+  const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -368,6 +370,7 @@ export function createRenderer(canvas) {
     actSky.reset();
     sig.reset();
     emberFx.reset();
+    formFx.reset();
     stepFx.reset();
     stage.reset();
     cineBase.on = false;
@@ -498,7 +501,7 @@ export function createRenderer(canvas) {
     const p = particles;
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
-    if (state && emberFx.handle(event, state)) return; // v0.27 불씨 능력(이 모듈만 쓰는 사건)
+    if (state && (emberFx.handle(event, state) || formFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
     if (state && sig.handle(event, state)) return; // v0.22 머금기·껍데기·우리·성난 보스(evolved는 기록만 하고 golden이 이어 받는다)
     if (state && (golden.handle(event, state) || festival.handle(event, state))) return;
     // 나루: 해오라기(보스 사건·내리꽂기·안개 숨)와 장소 사건(배다리 풀림·서성임)
@@ -717,7 +720,7 @@ export function createRenderer(canvas) {
     }
     // 실험 동작(올가미·떼기·불씨 고리)으로 한꺼번에 쓰러지는 적은 등대 폭발처럼 앞의 10마리만 온전히 그린다.
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
-      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause);
+      || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause) || formFx.killCauses.has(event.cause);
     const flareKill = event.cause === 'flare' || event.cause === 'lantern';
     if ((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
@@ -1424,6 +1427,7 @@ export function createRenderer(canvas) {
     legend.addLights(lighting, state);
     seals.addLights(lighting, state);
     emberFx.addLights(lighting, state); // v0.27 불씨 능력
+    formFx.addLights(lighting, state); // v0.27 둘째 진화
     stepFx.addLights(lighting, state);
     sig.addLights(lighting, state); // v0.22 껍데기 깨짐·우리 열림·머금기 빛
     v21Ms += performance.now() - t21;
@@ -2232,6 +2236,7 @@ export function createRenderer(canvas) {
       t21 = performance.now();
       sig.update(dt, state, busy);
       emberFx.update(dt, state);
+      formFx.update(dt, state);
       stepFx.update(dt, state);
       heroLook = sig.lookKey(state);
       if (heroLook !== warmedLook) warmHeroLook(state, heroLook);
@@ -2332,7 +2337,7 @@ export function createRenderer(canvas) {
     }
     particles.draw(ctx, 'under');
     if (night) {
-      thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
+      thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
       t21 = performance.now();
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
@@ -2432,6 +2437,7 @@ export function createRenderer(canvas) {
       t21 = performance.now();
       stepFx.drawWorld(state); // v0.27 단계 규칙: 바람결 · 떨어지는 별
       emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 거미줄 · 밤송이 · 불나방 …)
+      formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
       sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
       v22Ms += performance.now() - t21;
       lap('expWorld');
@@ -2455,6 +2461,7 @@ export function createRenderer(canvas) {
       graze.drawFx(state);
       roster.drawFx(state);
       emberFx.drawFx(state);
+      formFx.drawFx(state);
       bestiary.drawFx(state);
       arsenal.drawFx(state);
       pickupFx.drawFx(state);

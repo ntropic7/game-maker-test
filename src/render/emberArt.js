@@ -11,7 +11,7 @@ import { rxFlameSprite } from './rosterFx.js';
 const EA_INK = '#1a0f12';
 const eaBaked = new Map();
 // w×h 칸(가운데가 원점)을 px배로 한 번만 굽는다
-function eaBake(key, w, h, px, draw) {
+export function eaBake(key, w, h, px, draw) {
   let canvas = eaBaked.get(key);
   if (canvas) return canvas;
   canvas = document.createElement('canvas');
@@ -26,7 +26,7 @@ function eaBake(key, w, h, px, draw) {
   eaBaked.set(key, canvas);
   return canvas;
 }
-function eaPut(g, canvas, x, y, w, h, a = 0, flip = false) {
+export function eaPut(g, canvas, x, y, w, h, a = 0, flip = false) {
   g.save();
   g.translate(x, y);
   if (a) g.rotate(a);
@@ -332,7 +332,7 @@ export function eaRingWave(g, x, y, r, k, color = '#ffc860') {
 }
 
 // ───────── 카드 속 작은 그림 ─────────
-function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
+export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
   const spec = spriteSpec(kind);
   if (!spec) return;
   g.save();
@@ -343,14 +343,14 @@ function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
   spec.draw(g, frame, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
   g.restore();
 }
-function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
+export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
   const frame = Math.floor(t * 10) % 8;
   eaGlow(g, '#ffdc96', x + (flip ? -6 : 6) * s, y - 26 * s, 34 * s, 0.55);
   if (char === 'dodam') eaSprite(g, 'dodam', x, y, s * 0.82, { moving }, frame, flip);
   else eaSprite(g, 'pio', x, y, s, { moving, variant: char === 'daol' ? 2 : 0 }, frame, flip);
 }
 // 적 나방(판 안 그림 그대로). hurt > 0이면 하얗게 번쩍이며 사라진다
-function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
+export function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
   if (hurt >= 1) return;
   g.save();
   g.globalAlpha *= 1 - hurt;
@@ -364,7 +364,7 @@ function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
   g.restore();
 }
 // 밤 바탕: 가운데가 따뜻하다. 능력마다 warm 색만 조금 다르다
-function eaBack(g, warm = '#7a3a1c', ground = true) {
+export function eaBack(g, warm = '#7a3a1c', ground = true) {
   const sky = g.createLinearGradient(0, 0, 0, 100);
   sky.addColorStop(0, '#121735');
   sky.addColorStop(0.6, '#241b3f');
@@ -384,8 +384,8 @@ function eaBack(g, warm = '#7a3a1c', ground = true) {
   g.ellipse(50, 88, 66, 24, 0, 0, TAU);
   g.fill();
 }
-const eaLoop = (t, len) => ((t % len) + len) % len;
-const eaPulse = (t, at, dur) => clamp((t - at) / dur, 0, 1);
+export const eaLoop = (t, len) => ((t % len) + len) % len;
+export const eaPulse = (t, at, dur) => clamp((t - at) / dur, 0, 1);
 
 const EA_SCENES = {
   trail(g, t, char) {
