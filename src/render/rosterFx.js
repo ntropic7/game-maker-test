@@ -1759,15 +1759,17 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const glow = glowSprite(color);
     const len = RX_TRAIL_LEN * RX_FLY_TRAIL[level - 1];
     const body = RX_FLY_BODY[level - 1];
-    const size = 11 + body * 0.75;
+    const size = 7 + body * 0.42; // 몸 폭 22~27(전에는 37~45: 주인공 키만 한 벌레 아홉 마리가 주인공을 덮었다)
+    const pl = state.player;
+    const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
     ctx.globalCompositeOperation = 'source-over';
-    for (const [k, color2, w, alpha] of [[0.8, P[1], 4.4, 0.45], [0.62, P[2], 2.8, 0.85], [0.34, P[3], 1.5, 1]]) {
+    for (const [k, color2, w, alpha] of [[0.8, P[1], 3.4, 0.45], [0.62, P[2], 2.2, 0.85], [0.34, P[3], 1.2, 1]]) {
       ctx.strokeStyle = color2;
-      ctx.lineWidth = w + (level >= 3 ? 0.8 : 0);
+      ctx.lineWidth = w + (level >= 3 ? 0.5 : 0);
       ctx.globalAlpha = alpha;
       ctx.beginPath();
       for (const shot of state.shots) {
-        if (shot.from !== 'firefly') continue;
+        if (shot.from !== 'firefly' || off(shot) < 0.7) continue;
         const tr = trails.get(shot);
         if (tr && tr.n >= 2) trailPath(shot, tr, len * k);
       }
@@ -1779,10 +1781,11 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       const ph = tr ? tr.phase : 0;
       const pulse = 0.78 + 0.22 * Math.sin(clock * 22 + ph);
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.72 * pulse;
+      const clear = off(shot);
+      ctx.globalAlpha = 0.72 * pulse * clear;
       ctx.drawImage(glow, shot.x - size * 1.15, shot.y - size * 1.15, size * 2.3, size * 2.3);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = clear;
       const left = shot.vx < 0;
       ctx.save();
       ctx.translate(shot.x, shot.y);

@@ -4,7 +4,7 @@
 // 그리는 함수는 모두 (g, pose, f, 색 묶음) 꼴이고 원점은 발밑 가운데(부엉이만 몸 가운데), 오른쪽을 본다. 굽기 · 자리 · 눈빛은 부르는 쪽
 // (sprites.js · bestiaryFx.js · nightBeasts.js)이 맡고, 눈 자리는 여기 함수(mb…Eye)로 알려 준다.
 import { TAU } from '../core/math.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penGlow, penBall, penSpike } from './pen.js';
+import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike } from './pen.js';
 
 const MB_FRAMES = 8;
 const MB_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']); // 뿔 · 발톱 · 엄니(보스와 같은 금빛 뼈)

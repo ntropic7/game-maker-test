@@ -921,6 +921,7 @@ globalThis.__afterlight = {
   audio: () => audio.status(),
   fps: () => ({ ...fps, samples: fps.samples.slice(-20) }),
   render: () => renderer.stats(),
+  camera: () => ({ ...renderer.camera }), // 확인 도구가 화면에서 주인공 · 적의 자리를 찾는다
   // 테스트용: {night, event, firstNight, slot80, seed}로 판을 강제할 수 있다(생략하면 프로필 계획).
   start: (options = {}) => startRun(options),
   plan: (night = null) => planRun(profile, night),

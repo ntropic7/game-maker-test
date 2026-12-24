@@ -1,6 +1,7 @@
 // v0.28 칠한 아이콘: 무기 · 속성 · 장비 · 마을 아이템을 선이 아니라 물건 그대로 그린다(카드 · 가방 · HUD · 진화 연출이 같은 그림을 쓴다).
 // 64×64 칸에 그리고 캔버스로 한 번만 굽는다. 진화한 무기는 뒤에 속성 색 빛과 조각이 붙는다.
 import { TAU } from '../core/math.js';
+import { KIT_WEAPONS } from '../core/kit.js';
 import { eaGlow, eaFlame } from './emberArt.js';
 import { taBee, taBoomerang, taChain, taColor, taFlail, taFleck, taGong, taHive, taHoop, taMine, taSwatter, taTop, taWhirl, taCoilBase, taBomb } from './toolArt.js';
 
@@ -820,6 +821,8 @@ export function kiCanvas(id, el = null, px = 128) {
   kiCache.set(key, canvas);
   return canvas;
 }
+// 미리 굽기: 첫 무기 창 · 레벨 업 창에 뜰 무기와 속성(진화한 그림은 진화할 때 굽는다)
+export const kiWarmList = () => [...KIT_WEAPONS.map(weapon => weapon.icon), ...Object.keys(KI_DRAW).filter(id => id.startsWith('el-'))].map(id => () => kiImg(id));
 // HTML에 넣는 그림(데이터 주소). 없는 것은 빈 글자
 const kiUrls = new Map();
 export function kiImg(id, el = null) {

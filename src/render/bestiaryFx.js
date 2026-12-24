@@ -20,7 +20,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, ENEMY_EYES } from './sprites.js';
 import { bdBadge, bdDraw } from './markerArt.js';
 import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeSprite, mbGnawPose, mbMothBob, mbWormEye } from './mobArt.js';
-import { vxBand, vxHitState, vxWhiten } from './vfxArt.js';
+import { vxHitState, vxWhiten } from './vfxArt.js';
 import { BA_R, baLeapPose, baPoseFor, baCenter, drawBossBody, drawBossGlow } from './bossArt.js';
 
 const BX_PX = 2; // 굽기 해상도(월드 1단위당 픽셀). 폰(390폭, 배율 2)은 약 1.77이라 조금 넉넉하다.

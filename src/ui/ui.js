@@ -480,6 +480,8 @@ export function createUI(root, handlers) {
   function updateHud(s) {
     lastHud = s;
     run.firstNight = Boolean(s.firstNight);
+    // v0.29 판이 끝나는 순간 HUD가 물러난다: 새벽은 해돋이가 보이게, 졌을 때는 마지막 하트를 잠깐 본 뒤에
+    set('endView', s.phase === 'dawn' ? 'dawn-on' : s.phase === 'fallen' ? 'lost-on' : '', name => { for (const c of ['dawn-on', 'lost-on']) root.classList.toggle(c, c === name); });
     set('hearts', `${s.hearts}/${s.maxHearts}`, (value, before) => {
       const hearts = $('#hearts');
       const prev = before ? Number(before.split('/')[0]) : s.hearts;

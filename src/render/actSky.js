@@ -201,10 +201,6 @@ export function createActSky() {
       // 예고(빨간 띠·고리)가 묻히지 않을 만큼만: 가장 짙은 오른쪽 위 끝도 가산 0.5를 넘지 않는다
       ctx.globalAlpha = (0.32 + 0.18 * p) * e * quiet;
       ctx.drawImage(akEastSprite(), w - band, 0, band, h);
-      // 가장자리 한 줄 새벽빛(숨 쉬듯)
-      ctx.globalAlpha = (0.25 + 0.1 * Math.sin(nowT(state) * 1.3)) * e;
-      ctx.fillStyle = '#ffc890';
-      ctx.fillRect(w - 2, 0, 2, h);
     }
     ctx.restore();
   }

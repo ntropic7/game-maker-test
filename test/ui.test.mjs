@@ -3714,6 +3714,7 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.ok(!(await visible(page, '#boss-in')), '원 밖이면 지금 맡기세요! 없음');
       await update({ night: night(1, 1, true), infusion: { left: 1.2, dur: 12, gold: true } });
       assert.ok(await visible(page, '#infusion'), '보스가 없으면 가방 줄 위 막대가 돌아온다');
+      assert.ok(!(await visible(page, '#infuse-chip')), '가방 줄에 막대가 보이면 가운데 칩은 없다');
       assert.match(await page.getAttribute('#bag-strip', 'class'), /\binfuse-gold\b.*\binfuse-end\b|\binfuse-end\b.*\binfuse-gold\b/);
       assertLayout(await rects(page, HUD_PARTS), width, height, '빛 강화');
       await update({ night: night(2, 0.1, false), infusion: null });
@@ -4501,3 +4502,31 @@ for (const [width, height] of [[320, 568], [411, 829], [749, 702]]) {
     }
   });
 }
+
+test('411×829 v0.29 판이 끝나는 순간 HUD가 물러난다: 새벽은 바로, 졌을 때는 마지막 하트를 잠깐 본 뒤에. 다음 판에는 돌아온다', async () => {
+  const env = await openHarness({ width: 411, height: 829 });
+  const { page } = env;
+  const update = extra => page.evaluate(e => window.ui.updateHud(window.snap(e)), extra);
+  const shown = () => page.evaluate(() => Number(getComputedStyle(document.querySelector('#hud')).opacity));
+  try {
+    await page.evaluate(() => window.ui.showHud(true));
+    await update({});
+    await page.waitForTimeout(300);
+    assert.equal(await shown(), 1);
+    await update({ phase: 'dawn' });
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), 0, '새벽: 해돋이가 보이게 물러난다');
+    await page.evaluate(() => { window.ui.showHud(false); window.ui.showHud(true); });
+    await update({});
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), 1, '다음 판에는 돌아온다');
+    await update({ phase: 'fallen', hearts: 0 });
+    await page.waitForTimeout(250);
+    assert.equal(await shown(), 1, '졌을 때: 빈 하트를 먼저 본다');
+    await page.waitForTimeout(1100);
+    assert.equal(await shown(), 0);
+    assert.deepEqual(env.errors, []);
+  } finally {
+    await env.close();
+  }
+});

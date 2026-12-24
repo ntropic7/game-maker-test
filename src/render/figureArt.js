@@ -5,7 +5,7 @@
 //   · 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
 // 모든 함수는 (g, f, …) 꼴. 원점은 발밑 가운데, 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
 import { TAU, clamp } from '../core/math.js';
-import { PEN_INK, penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penGlow, penSpike } from './pen.js';
+import { penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penFill, penShadow, penGlow } from './pen.js';
 
 const FIG_FRAMES = 8;
 const FIG_EYE = '#2a1a30';

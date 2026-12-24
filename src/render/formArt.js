@@ -5,7 +5,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { eaGlow, eaFlame, eaBurst, eaRingWave, eaSprite, eaHero, eaEnemy, eaBack, eaLoop, eaPulse, eaBake, eaPut } from './emberArt.js';
 import { rxBolt, rxSnowSprite, rxCrystalSprite, rxFirebirdSprite, rxLanternSprite, rxBeaconSprite, rxWispSprite } from './rosterFx.js';
 import { axScarecrowSprite, axShardSprite } from './arsenalFx.js';
-import { vxBoom, vxDrawBolt, vxHitFrames, vxSwoosh } from './vfxArt.js';
+import { vxDrawBolt, vxSwoosh } from './vfxArt.js';
 import { starSprite } from './golden.js';
 
 // ── 조각 ──

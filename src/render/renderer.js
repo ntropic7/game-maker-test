@@ -14,7 +14,7 @@ import { createLighting } from './lighting.js';
 import { createSprites, ENEMY_EYES } from './sprites.js';
 import { MB_EYES, mbEyeSprite, mbMothBob } from './mobArt.js';
 import { buildWorld } from './world.js';
-import { bdDraw } from './markerArt.js';
+import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
 import { vxBand, vxBoom, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
 import { createDawnScene } from './dawn.js';
@@ -37,7 +37,9 @@ import { createSignatureFx, sgInfused } from './signatureFx.js';
 import { createEmberFx } from './emberFx.js';
 import { createFormFx } from './formFx.js';
 import { createToolFx } from './toolFx.js';
-import { kiCanvas } from './kitIcon.js';
+import { gdCurve } from './groundArt.js';
+import { kiCanvas, kiWarmList } from './kitIcon.js';
+import { prDrawTower } from './propArt.js';
 import { taColor } from './toolArt.js';
 import { nextFuse } from '../core/fuse.js';
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID } from '../core/kit.js';
@@ -86,7 +88,7 @@ export function createRenderer(canvas) {
   let ferryBuild = null;
   let skins = NIGHT_SKINS.orchard;
   let garlandFor = null;
-  const dawnScene = createDawnScene();
+  const dawnScene = createDawnScene(y => dawnRoad(y));
   const golden = createGoldenFx({ ctx, camera, particles, sprites });
   const festival = createFestivalFx({ ctx, camera, particles });
   const heron = createHeronArt({ ctx, camera, particles, sprites, insideX: (x, y) => insideX(x, y) });
@@ -130,6 +132,7 @@ export function createRenderer(canvas) {
   const pushArsenal = (y, ref, a = 0, b = 0) => pushDraw(y, 15, ref, a, b);
   const pushPickup = (y, ref, a = 0, b = 0) => pushDraw(y, 16, ref, a, b);
   const pushLegend = (y, ref, a = 0, b = 0) => pushDraw(y, 17, ref, a, b);
+  const pushTool = (y, ref, a = 0, b = 0) => pushDraw(y, 18, ref, a, b);
 
   // 유휴 프레임 미리 굽기: 밤 첫 프레임에 한꺼번에 구워지던 피오와 나루 소품을 타이틀·결과 화면에서 미리 굽는다.
   function queueIdleWarm(builtWorld) {
@@ -175,8 +178,8 @@ export function createRenderer(canvas) {
       fx: createFerryFx({ ctx, camera, particles, sprites, world: builtWorld }),
     };
   }
-  // 계측: 나루 땅 굽기 단계별 시간(ms). 유휴 프레임에 나눠 구웠는지, 판 시작에 몰아 구웠는지(sync) 함께 남긴다.
-  const buildLog = { steps: [], sync: 0 };
+  // 계측: 나루 땅을 판 시작에 몰아 구운 시간(ms)
+  const buildLog = { sync: 0 };
   // 밤 장면 고르기: 나루 땅이 아직이면 남은 단계를 지금 끝낸다.
   function sceneFor(id) {
     if (id !== 'ferry') return scenes.orchard;
@@ -191,22 +194,25 @@ export function createRenderer(canvas) {
     }
     return scenes.ferry;
   }
-  // 유휴 프레임(타이틀·결과 화면): 나루 땅을 한 단계씩 굽는다(판 시작 순간의 긴 프레임을 없앤다).
-  // 시작 화면에서 쉬는 동안: 판 그림은 그리지 않고, 첫 판에 쓸 것만 조금씩 미리 굽는다
+  // 시작 화면에서 쉬는 동안: 판 그림은 그리지 않고, 첫 판에 쓸 것만 조금씩 미리 굽는다(주인공 · 이펙트 · 주민 · 흔한 몹 · 카드에 뜨는 무기 그림).
+  // v0.29: 여기서 굽던 나루 땅은 뺐다(2탄은 아직 못 간다. 가게 되면 sceneFor가 그 자리에서 굽는다)
+  let titleWarm = false;
   function idle(dt) {
     clock += dt;
     sprites.beginFrame();
-    if (clock > 1.2) queuePioWarm();
-    sprites.pump(PREWARM_MS);
-    if (clock > 1.2) idleBuild(); // 페이지가 막 뜬 첫 1.2초는 글꼴 · DOM 준비와 겹치므로 비워 둔다
-  }
-  function idleBuild() {
-    if (scenes.ferry) return;
-    if (!ferryBuild) ferryBuild = ferryWorldSteps();
-    const t0 = performance.now();
-    const step = ferryBuild.next();
-    if (step.done) finishFerry(step.value);
-    buildLog.steps.push(Math.round((performance.now() - t0) * 10) / 10);
+    if (clock > 1.2) { // 페이지가 막 뜬 첫 1.2초는 글꼴 · DOM 준비와 겹치므로 비워 둔다
+      queuePioWarm();
+      if (!titleWarm) {
+        titleWarm = true;
+        for (const bake of kiWarmList()) sprites.prewarm(bake);
+        for (let f = 0; f < 8; f++) for (const white of [false, true]) sprites.prewarm('moth', f, { skin: NIGHT_SKINS.orchard.moth, white });
+        for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) for (const flip of [false, true]) {
+          sprites.prewarm('villager', f, { variant, moving: false, pose: 'crouch', lit: false, flip });
+          sprites.prewarm('villager', f, { variant, moving: true, lit: true, flip });
+        }
+      }
+    }
+    if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2) vxWarmup();
   }
   // 바쁜 정도(0~1): 물결·장날·적 밀집 때 1로 다가가며 비필수 입자·탄 잔상을 옅게 해 적이 묻히지 않게 한다.
   let busy = 0;
@@ -607,6 +613,7 @@ export function createRenderer(canvas) {
         addTrauma(camera, 1);
         addFlash(camera, 0.95, '#fff4d0');
         bursts.push({ x: event.x, y: event.y + 20, radius: 760, t: 0, dur: 1.4, tier: 3, echo: false, count: 12, boss: true });
+        dawnScene.prepare(cssWidth, cssHeight, pixelRatio, scene.id === 'ferry' ? 'hill' : 'ferry', bake => sprites.prewarm(bake));
         p.burst(event.x, event.y - 50, 110, { kind: 'spark', color: '#ffd27a', speed: 560, life: 1, size: 3.2 });
         if (!(state && state.boss && state.boss.type === 'heron')) {
           // 해오라기는 깃털·안개로 흩어진다(heronArt). 잿빛 조각·연기는 장수풍뎅이만.
@@ -627,7 +634,6 @@ export function createRenderer(canvas) {
         if (!stage.homing()) startDawn(state);
         break;
       case 'dawnTeaser':
-        // 새벽 끝 예고: 과수원은 강 건너 안개 나루 실루엣, 나루는 먼 언덕(새벽 언덕) 위 불빛 하나.
         dawnScene.teaser(clock, (event.night || scene.id) === 'ferry' ? 'hill' : 'ferry');
         break;
       case 'fallen':
@@ -637,6 +643,20 @@ export function createRenderer(canvas) {
       default:
         break;
     }
+  }
+
+  // 새벽 화면(카메라가 등대에 멎은 뒤)에서 북쪽 길이 화면 높이 y와 만나는 x: 해돋이 띠의 둑길이 여기서 이어진다
+  const DAWN_CROWD = new Set([2, 4, 5, 7, 11]);
+  function dawnRoad(y) {
+    const path = scene.world.paths && scene.world.paths[0];
+    if (!path || scene.id === 'ferry') return null;
+    const worldY = towerY - 54 + (y - cssHeight / 2) / camera.baseZoom;
+    let best = path.from;
+    for (let t = 0; t <= 1; t += 0.02) {
+      const at = gdCurve(path, t);
+      if (Math.abs(at.y - worldY) < Math.abs(best.y - worldY)) best = at;
+    }
+    return { x: cssWidth / 2 + (best.x - towerX) * camera.baseZoom, half: 25 * camera.baseZoom };
   }
 
   function startDawn(state) {
@@ -689,6 +709,8 @@ export function createRenderer(canvas) {
     return x + (clamped - s.x) / camera.zoom;
   }
 
+  let bankText = null; // 마지막 귀환 숫자(×N)
+  let hudInsetNow = 0; // 위쪽 HUD의 아래 끝(px, main.js가 잰다)
   function homecomingBurst(event, state) {
     const p = particles;
     const gold = Boolean(event.gold) && !event.echo;
@@ -725,7 +747,12 @@ export function createRenderer(canvas) {
     }
     // v0.26: 불길로 끌려 탈 나방(pulled)까지 더한 수. 끌기는 1.6초 안에 거의 다 탄다
     const total = (event.kills || 0) + (event.pulled || 0);
-    if (total >= 3) p.spawn({ kind: 'text', text: `×${total}`, x: insideX(event.x, event.y - 166), y: event.y - 166, size: 24 + Math.min(22, total / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.8 : 1.5, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
+    // 메아리 폭발 · 바로 이은 귀환의 숫자가 앞 숫자에 겹쳐 둘 다 못 읽던 것: 앞의 것을 지운다
+    if (total >= 3 && bankText && bankText.kind === 'text' && bankText.text[0] === '×') bankText.alpha = 0;
+    // 위쪽 "+5명" · "대폭발" 글자(HUD 아래 90px)와 겹치지 않게 그 아래에서 시작한다
+    const low = hudInsetNow + 118 - worldToScreen(camera, event.x, event.y - 166).y;
+    const textY = event.y - 166 + Math.max(0, low) / camera.zoom;
+    if (total >= 3) bankText = p.spawn({ kind: 'text', text: `×${total}`, x: insideX(event.x, textY), y: textY, size: 24 + Math.min(22, total / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.8 : 1.5, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
   }
 
   // ── 그리기 목록 ──
@@ -767,11 +794,16 @@ export function createRenderer(canvas) {
         pushDraw(pos.y + 200, 6, villager, pos.k);
       }
     }
-    pushDraw(state.player.y, 7, state.player);
+    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock) : state.player;
+    pushDraw(hero.y, 7, hero);
     for (const enemy of state.enemies) {
       // v0.21 막 보스는 몸·다리가 커서(v0.27 다리 끝 ±155, 배 위로 200) 가장자리에서 툭 나타나지 않게 넉넉히 본다
       if (!isOnScreen(camera, enemy.x, enemy.y, enemy.midboss ? 260 : 50)) continue;
       pushDraw(enemy.y, 8, enemy);
+    }
+    if (dawnScene.active()) {
+      dawnScene.collect(pushDraw, clock);
+      return;
     }
     const boss = state.boss;
     // 해오라기는 땅에 있을 때(젖어 기절·부리 박힘·쓰러져 퇴장 시작)만 깊이 정렬, 날 때는 인물 위에 따로 그린다.
@@ -782,7 +814,7 @@ export function createRenderer(canvas) {
     arsenal.collect(pushArsenal, state); // v0.19 type 15
     pickupFx.collect(pushPickup, state); // v0.19 type 16
     legend.collect(pushLegend, state); // v0.21 type 17(불꽃 요새)
-    if (state.result === 'dawn' || state.phase === 'dawn') dawnScene.collect(pushDraw, clock);
+    if (fallenAt < 0) toolFx.collect(pushTool, state); // v0.29 type 18(굴렁쇠 · 팽이 · 부메랑)
   }
 
   // 흡수: 맡긴 순서대로 한 명씩 아치를 그리며 등불실로 날아든다(도착 시각 = 흡수 사건 시각).
@@ -802,7 +834,8 @@ export function createRenderer(canvas) {
     return absorbPos;
   }
 
-  function drawItem(item, state) {
+  // top = 조명과 이펙트 위에 한 번 더 그리는 때(drawCaravanTop): 몸만 그린다
+  function drawItem(item, state, top = false) {
     const ref = item.ref;
     switch (item.type) {
       case 1:
@@ -853,6 +886,11 @@ export function createRenderer(canvas) {
           });
           break;
         }
+        if (dawnScene.active()) {
+          // 아직 못 데려온 주민도 해가 뜨면 일어나 팔을 흔든다
+          sprites.draw(ctx, 'villager', ref.x, ref.y - Math.max(0, Math.sin(clock * 6 + ref.id * 1.7)) * 5, { time: clock + ref.id * 0.37, moving: false, variant: ref.variant, named: ref.named, pose: 'cheer', lit: true, flip: (ref.id % 2) === 1 });
+          break;
+        }
         const crouched = ref.status !== 'hiding';
         if (ref.captive && sig.dropOffset(ref, dropAt)) {
           // v0.22 우리에서 쏟아지는 중: 포물선 위에서 팔을 들고 날아 내려앉는다
@@ -896,11 +934,11 @@ export function createRenderer(canvas) {
         }
         // variant 1 = 잔칫상 목도리(보리의 금빛 선물)를 두른 피오
         const weaverLook = state.experiment === 'weaver' ? 2 : 0; // v0.17 다올: 보라 망토
-        if (!down && weaverLook) drawBarrier(player);
+        if (!down && !top && weaverLook) drawBarrier(player);
         // v0.19 피오·다올 몸짓: 걷는 쪽으로 기울고 딛을 때 눌리며, 서 있으면 숨을 쉰다(rosterFx.drawRunner, 그림은 같은 'pio')
         // v0.22 외형 열쇠(무기마다 큰 모습: 등불 지팡이·별 모자·별빛 망토·달무리 머리띠)와 진화 번쩍임(0.5초 흰빛)
         roster.drawRunner(player, state, blink ? 0.45 : 1, down, (player.guard && !down ? 1 : 0) + weaverLook, clock, heroLook, sig.heroGlow());
-        if (!down) drawOverdriveRing(state, player);
+        if (!down && !top) drawOverdriveRing(state, player);
         break;
       }
       case 8:
@@ -930,6 +968,9 @@ export function createRenderer(canvas) {
         break;
       case 17:
         legend.drawItem(item, state);
+        break;
+      case 18:
+        toolFx.drawItem(item, state);
         break;
       default:
         break;
@@ -1223,13 +1264,18 @@ export function createRenderer(canvas) {
   function drawLineThread(state) {
     if (!state.line.length) return;
     // 피오와 주민을 잇는 금빛 실(행렬이 하나로 읽히게)
-    ctx.strokeStyle = 'rgba(255,214,140,0.5)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([4, 6]);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([4, 7]);
     ctx.lineDashOffset = -clock * 30;
     ctx.beginPath();
     ctx.moveTo(state.player.x, state.player.y - 10);
     for (const villager of state.line) ctx.lineTo(villager.x, villager.y - 10);
+    ctx.strokeStyle = 'rgba(21,12,29,0.5)';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd98a';
+    ctx.lineWidth = 2.2;
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -1238,19 +1284,27 @@ export function createRenderer(canvas) {
     const lh = state.lighthouse;
     const ready = lh.charge >= 1;
     const pulse = 0.5 + Math.sin(clock * 4) * 0.5;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 8]);
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([13, 10]);
     ctx.lineDashOffset = -clock * 20;
-    ctx.strokeStyle = ready ? `rgba(255,214,122,${0.55 + pulse * 0.3})` : 'rgba(120,200,190,0.4)';
     ctx.beginPath();
     ctx.arc(lh.x, lh.y, lh.radius, 0, TAU);
+    ctx.lineWidth = 6.5;
+    ctx.strokeStyle = 'rgba(21,12,29,0.42)';
+    ctx.stroke();
+    ctx.lineWidth = 3.6;
+    ctx.strokeStyle = ready ? `rgba(255,214,122,${0.62 + pulse * 0.3})` : 'rgba(120,200,190,0.5)';
     ctx.stroke();
     ctx.setLineDash([]);
     if (!ready) {
-      ctx.strokeStyle = 'rgba(159,240,220,0.85)';
-      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(lh.x, lh.y, lh.radius, -Math.PI / 2, -Math.PI / 2 + TAU * lh.charge);
+      ctx.strokeStyle = 'rgba(21,12,29,0.6)';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.strokeStyle = '#8ff0da';
+      ctx.lineWidth = 5;
       ctx.stroke();
     } else if (state.line.length) {
       ctx.fillStyle = `rgba(255,214,122,${0.05 + pulse * 0.06})`;
@@ -1501,10 +1555,19 @@ export function createRenderer(canvas) {
         ctx.drawImage(mistSwirlSprite(), -rr, -rr, rr * 2, rr * 2);
         ctx.restore();
       }
-      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
-      ctx.lineWidth = final && blinkOn ? 5 : 3;
+      // 차오르는 가장자리 한 줄, 그리고 먹 밑줄 위의 굵은 테: 밝은 이펙트 위에서도 어디까지인지 보인다
+      ctx.strokeStyle = 'rgba(255,150,130,0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
+      ctx.stroke();
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r, 0, TAU);
+      ctx.strokeStyle = 'rgba(44,6,18,0.6)';
+      ctx.lineWidth = 7.5;
+      ctx.stroke();
+      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
+      ctx.lineWidth = final && blinkOn ? 5 : 3.6;
       ctx.stroke();
     }
     for (const enemy of state.enemies) {
@@ -1563,17 +1626,33 @@ export function createRenderer(canvas) {
     }
   }
 
+  // v0.29 주인공과 줄은 늘 우리 무기 위에: 무기 다섯이 진화하면 굴렁쇠 · 반딧불 · 폭발 · 연기가 주인공을 덮어 어디 있는지 보이지 않았다.
+  // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
+  // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
+  const caravanCovers = [];
+  function drawCaravanTop(state) {
+    caravanCovers.length = 0;
+    for (let i = 0; i < drawCount; i++) {
+      const item = drawPool[i];
+      const ref = item.ref;
+      if (item.type === 2) caravanCovers.push([towerX, towerY, 26, 128]);
+      else if (item.type === 1 && (ref.kind === 'tree' || ref.kind === 'house' || ref.kind === 'fhouse' || ref.kind === 'nest')) caravanCovers.push([ref.x, ref.y, 30, 40]);
+      else if (item.type === 10) caravanCovers.push([ref.x, ref.y + 10, 90, 130]);
+      else if (item.type === 8 && ref.midboss) caravanCovers.push([ref.x, ref.y + 8, 70, 110]);
+    }
+    for (let i = 0; i < drawCount; i++) {
+      const item = drawPool[i];
+      if (item.type !== 5 && item.type !== 7) continue;
+      const { x, y } = item.ref;
+      if (caravanCovers.some(([cx, cy, w, h]) => cy > y && cy - y < h && Math.abs(cx - x) < w)) continue;
+      drawItem(item, state, true);
+    }
+  }
+
   // 피오가 예고 장판 안에 있거나 보스·나무 뒤에 가려지면, 맨 위에 반투명 실루엣을 한 번 더 그려 항상 위치가 보이게 한다.
   function drawPlayerGhost(state) {
     const pl = state.player;
     let hidden = false;
-    // 큰 귀환 폭발 직후(0.9초) 피오가 폭발 반경 안이면 섬광에 묻히지 않게 위에 한 번 더 그린다.
-    for (const burst of bursts) {
-      if (burst.tier < 2 || burst.t > 0.9) continue;
-      const dx = pl.x - burst.x;
-      const dy = pl.y - burst.y;
-      if (dx * dx + dy * dy < burst.radius * burst.radius) { hidden = true; break; }
-    }
     for (const hazard of state.hazards) {
       if (!hazard.resolved && Math.abs(pl.x - hazard.x) < hazard.r + 10 && Math.abs(pl.y - hazard.y) < hazard.r + 10) { hidden = true; break; }
     }
@@ -1590,6 +1669,7 @@ export function createRenderer(canvas) {
       const side = Math.abs(-dx * boss.dirY + dy * boss.dirX);
       if (along > 0 && along < boss.chargeLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
     }
+    if (!hidden && towerY > pl.y && towerY - pl.y < 128 && Math.abs(towerX - pl.x) < 26) hidden = true; // v0.29 등대 뒤
     if (!hidden) {
       for (let i = 0; i < drawCount; i++) {
         const item = drawPool[i];
@@ -1618,7 +1698,7 @@ export function createRenderer(canvas) {
       if (villager.netUntil !== undefined) {
         // 은실 그물: 스스로 돌아올 때까지 은빛 고리가 차오른다(줄어드는 금빛 타이머와 반대 방향 = "돌아오는 중").
         const back = clamp(1 - (villager.netUntil - state.t) / EVOLVE.net.rejoinAfter, 0, 1);
-        ctx.fillStyle = 'rgba(20,22,36,0.45)';
+        ctx.fillStyle = 'rgba(21,12,29,0.8)';
         ctx.beginPath();
         ctx.arc(x, y, 22 * pulse, 0, TAU);
         ctx.arc(x, y, 15 * pulse, 0, TAU, true);
@@ -1632,7 +1712,7 @@ export function createRenderer(canvas) {
         continue;
       }
       const k = clamp(villager.timer / (villager.timerMax || 4), 0, 1);
-      ctx.fillStyle = 'rgba(20,12,24,0.45)';
+      ctx.fillStyle = 'rgba(21,12,29,0.8)';
       ctx.beginPath();
       ctx.arc(x, y, 22 * pulse, 0, TAU);
       ctx.arc(x, y, 15 * pulse, 0, TAU, true);
@@ -1829,7 +1909,7 @@ export function createRenderer(canvas) {
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const w = cssWidth;
     const h = cssHeight;
-    if (state && !stage.quiet()) { // v0.27 보스 연출 동안 말풍선 · 화살표는 쉰다
+    if (state && !stage.quiet() && !(dawnScene.active() && dawnScene.progress(clock) > 0.4)) { // v0.27 보스 연출 동안 말풍선 · 화살표는 쉰다. 해가 떠도 쉰다(새벽에는 판의 시계가 멈춰 마지막 말풍선이 끝까지 남았다)
       const under = (options.hudInset || 0) + 6; // 위쪽 HUD(보스 체력 막대 · 할 일 줄) 아래 끝: 말풍선 몸통은 이 아래로만 뜬다
       for (const bubble of state.bubbles) {
         // 자리가 정해진 말풍선(예: 금빛 귀환 때 등대 위)은 그 자리에 띄운다.
@@ -1845,25 +1925,12 @@ export function createRenderer(canvas) {
         if (!owner) continue;
         const s = worldToScreen(camera, owner.x, owner.y - 50);
         if (s.x < 10 || s.x > w - 10 || s.y < 40 || s.y > h - 10) continue;
-        ctx.font = '700 13px Afterlight, "Noto Sans KR", sans-serif';
         const label = `${bubble.text}`;
-        const tw = ctx.measureText(label).width + 18;
+        const tw = bdBubbleWidth(ctx, label) + 6;
         // 화면 가장자리에서 잘리지 않게 말풍선 몸통만 안쪽으로 당긴다(꼬리는 주인 위치 그대로).
         const bx = clamp(s.x, tw / 2 + 6, w - tw / 2 - 6);
-        const by = Math.max(s.y - 26, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
-        ctx.beginPath();
-        ctx.roundRect(bx - tw / 2, by, tw, 24, 12);
-        if (by <= s.y - 26) { ctx.moveTo(s.x - 5, s.y - 3); ctx.lineTo(s.x, s.y + 4); ctx.lineTo(s.x + 5, s.y - 3); }
-        // 밝은 금빛 효과 위에서도 말풍선이 떠 보이도록 어두운 테를 두른다.
-        ctx.strokeStyle = 'rgba(40,26,22,0.55)';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255,250,236,0.96)';
-        ctx.fill();
-        ctx.fillStyle = '#3a2c2a';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, bx, by + 12);
+        const by = Math.max(s.y - 27, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
+        bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
       if (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
         golden.drawScreen(state, w, h);
@@ -1876,34 +1943,16 @@ export function createRenderer(canvas) {
       }
     }
     const stick = options.stick;
-    if (stick && stick.active) {
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = 'rgba(255,240,210,0.6)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(stick.ox, stick.oy, stick.radius, 0, TAU);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,214,122,0.55)';
-      ctx.beginPath();
-      ctx.arc(stick.kx, stick.ky, 20, 0, TAU);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
+    if (stick && stick.active) bdStick(ctx, stick.ox, stick.oy, stick.kx, stick.ky, stick.radius);
     if (state && state.tutorial.step === 'move' && !(stick && stick.active)) {
-      const t = (clock % 1.6) / 1.6;
-      const cx = w / 2 + Math.sin(t * TAU) * 46;
+      // 첫 판: 손이 조이스틱을 쥐고 양옆으로 끈다
+      const t = (clock % 2) / 2;
       const cy = h * 0.72;
-      ctx.globalAlpha = 0.85 * Math.sin(t * Math.PI) + 0.15;
-      ctx.strokeStyle = 'rgba(255,240,210,0.5)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(w / 2, cy, 58, 0, TAU);
-      ctx.stroke();
-      ctx.fillStyle = '#fff6e0';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 16, 0, TAU);
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      const kx = w / 2 + Math.sin(t * TAU) * 44;
+      const ky = cy - Math.abs(Math.cos(t * TAU)) * 6;
+      const show = clamp(0.3 + Math.sin(t * Math.PI) * 1.2, 0, 1);
+      bdStick(ctx, w / 2, cy, kx, ky, 56, show);
+      bdHand(ctx, kx + 2, ky + 4, show);
     }
     if (hurtVignette > 0) {
       const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
@@ -1988,15 +2037,56 @@ export function createRenderer(canvas) {
   }
 
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
-  function drawFallenOverlay() {
-    const k = clamp((clock - fallenAt) / 1.6, 0, 1);
+  // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
+  // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118] }); // [중심 높이, 밝은 반지름](세계 단위)
+  let darkTower = null;
+  // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
+  function drawDarkTower(k) {
+    if (!darkTower) {
+      darkTower = document.createElement('canvas');
+      darkTower.width = 240;
+      darkTower.height = 340;
+      const g = darkTower.getContext('2d');
+      g.scale(2, 2);
+      g.translate(60, 156);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      prDrawTower(g);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(13,15,40,0.72)';
+      g.fillRect(-60, -156, 120, 170);
+    }
+    ctx.globalAlpha = k;
+    ctx.drawImage(darkTower, towerX - 60, towerY + 2 - 156, 120, 170);
+    ctx.globalAlpha = 1;
+    if (Math.random() < 0.3) particles.spawn({ kind: 'smoke', x: towerX + (Math.random() - 0.5) * 8, y: towerY - 118, vx: 6, vy: -26, size: 5, endSize: 15, life: 1.4, color: 'rgba(150,146,176,0.5)', additive: false });
+  }
+  function drawFallenOverlay(state) {
+    const k = clamp((clock - fallenAt) / 0.9, 0, 1);
+    const tower = state.lighthouse.hp <= 0;
+    const [up, r] = tower ? FALLEN_SPOT.tower : FALLEN_SPOT.hero;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'saturation';
     ctx.globalAlpha = k * 0.85;
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = k;
+    applyCameraTransform(ctx, camera, pixelRatio);
+    const cx = tower ? towerX : state.player.x;
+    const cy = (tower ? towerY : state.player.y) + up;
+    const dim = ctx.createRadialGradient(cx, cy, r, cx, cy, r * 3.4);
+    dim.addColorStop(0, 'rgba(9,8,26,0)');
+    dim.addColorStop(1, 'rgba(9,8,26,0.8)');
+    ctx.fillStyle = dim;
+    ctx.fillRect(camera.x - camera.viewW, camera.y - camera.viewH, camera.viewW * 2, camera.viewH * 2);
     ctx.globalAlpha = 1;
+    for (let i = 0; i < drawCount; i++) {
+      const item = drawPool[i];
+      if (tower ? item.type === 2 || item.type === 8 && item.ref.kind === 'gnawer' && Math.hypot(item.ref.x - towerX, item.ref.y - towerY) < 90 : item.type === 7) drawItem(item, state, true);
+      if (tower && item.type === 2) drawDarkTower(k);
+    }
     if (Math.random() < 0.5) {
       const vx = camera.x + (Math.random() - 0.5) * camera.viewW;
       const vy = camera.y - camera.viewH / 2 + Math.random() * camera.viewH * 0.4;
@@ -2014,6 +2104,7 @@ export function createRenderer(canvas) {
     burstKillsThisFrame = 0;
     villageLitNow = options.villageLit ?? 0;
     lastStateT = state ? state.t : 0;
+    hudInsetNow = options.hudInset || 0;
     v21Ms = 0;
     v22Ms = 0;
     if (camera.kick > 0) {
@@ -2049,6 +2140,7 @@ export function createRenderer(canvas) {
     if (night && fallenAt < 0 && (state.phase === 'fallen' || state.result === 'fallen')) fallenAt = clock;
     if (night && !dawnScene.active() && !stage.homing() && (state.phase === 'dawn' || state.result === 'dawn')) startDawn(state);
     const dawnK = night ? dawnScene.progress(clock) : 0;
+    const fight = night && !dawnScene.active() && fallenAt < 0; // v0.29 새벽이 오거나 쓰러지면 무기 · 탄 · 떨어진 것 · 예고는 모두 걷힌다(사람과 몹만 남는다)
     if (night && boss && boss.state === 'dead') ashTurn = Math.min(1, ashTurn + dt * 0.5);
     if (ashTimer > 0) ashTimer -= dt;
     if (night) {
@@ -2099,9 +2191,11 @@ export function createRenderer(canvas) {
         // 새벽: 카메라가 등대 앞 모임 쪽으로 천천히 옮겨 간다. 나루는 배다리(해오라기의 등불)와 건넛마을도 함께 담는다.
         const lh = state.lighthouse;
         const focusX = scene.fx ? (lh.x + FERRY_GEOM.pontoonX) / 2 + 10 : lh.x;
-        const focusY = scene.fx ? FERRY_GEOM.bottom + 20 : lh.y + 30;
+        const focusY = scene.fx ? FERRY_GEOM.bottom + 20 : lh.y - 34; // 위 1/3은 해돋이가 덮는다: 등대가 화면 가운데보다 조금 아래에 선다
         const m = clamp(dawnK * 1.5, 0, 1);
         updateCamera(camera, { x: lerp(state.player.x, focusX, m), y: lerp(state.player.y, focusY, m) }, bounds, dt, 0, -20);
+      } else if (fallenAt >= 0 && state.lighthouse.hp <= 0) {
+        updateCamera(camera, { x: towerX, y: towerY - 60 }, bounds, dt, 0, 0); // 등대가 꺼져서 졌으면 등대를 보여 준다
       } else {
         const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
         // v0.24 막 보스(왕밤송이 · 왕거미)도 가까이 있으면 담는다: 전에는 피오만 따라가 막 보스가 위쪽 HUD(보스 막대 · 할 일 줄) 밑에 반쯤 가려졌다
@@ -2173,7 +2267,7 @@ export function createRenderer(canvas) {
       lap('water');
     }
     particles.draw(ctx, 'under');
-    if (night) {
+    if (fight) {
       golden.drawUnder(state, busy); thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); toolFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
       t21 = performance.now();
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
@@ -2193,7 +2287,7 @@ export function createRenderer(canvas) {
       drawPool[j + 1] = item;
     }
     lap('collect');
-    for (let i = 0; i < drawCount; i++) drawItem(drawPool[i], state);
+    for (let i = 0; i < drawCount; i++) drawItem(drawPool[i], state, night && !fight); // 싸움이 끝나면 몸만(보호막 · 고리 없이)
     if (night) stage.drawBody(); // v0.27 처치 중인 보스 몸
     if (night && state.boss && state.boss.type === 'heron') heron.draw(state, true); // 나는 해오라기는 인물·소품 위
     if (night && scene.fx && dawnK > 0) heron.drawDawn(scene.fx.dawnTime(), scene.fx.pontoonLamp(), () => scene.fx.lanternDropped());
@@ -2222,7 +2316,7 @@ export function createRenderer(canvas) {
       if (dawnK > 0) {
         // 새벽: 어둠 막 자체가 남색 → 복숭앗빛으로 바뀌며 옅어진다(추가 전체 화면 합성 없이 따뜻해진다).
         // v0.21: 지금 막의 어둠 색(3막이면 붉은 보랏빛)에서 이어서 바뀐다.
-        darkness = lerp(darkness, 0.2, dawnK);
+        darkness = lerp(darkness, scene.fx ? 0.2 : 0.07, dawnK);
         tr = lerp(tr, 210, dawnK);
         tg = lerp(tg, 120, dawnK);
         tb = lerp(tb, 80, dawnK);
@@ -2247,8 +2341,8 @@ export function createRenderer(canvas) {
     scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6));
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5));
     lap('beam');
-    if (night) {
-      if (dawnK <= 0 && fallenAt < 0) drawLighthouseRing(state);
+    if (fight) {
+      drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -2290,7 +2384,7 @@ export function createRenderer(canvas) {
     lap('shots');
     drawBursts(dt);
     drawPillars(dt, night ? state : null);
-    if (night) {
+    if (fight) {
       golden.drawFxOver(state);
       thread.drawFx(state);
       graze.drawFx(state);
@@ -2310,13 +2404,14 @@ export function createRenderer(canvas) {
     }
     lap('bursts');
     particles.draw(ctx, 'over');
+    if (fight) golden.drawOverParticles(state);
     if (night) {
-      golden.drawOverParticles(state);
+      if (!bossShot && fight && cine.dark <= 0) drawCaravanTop(state);
       stage.drawOrbit(state, false);
       stage.drawOrbit(state, true);
     }
     lap('particles');
-    if (night) {
+    if (fight) {
       drawEyes(state);
       lap('eyes');
       drawStunMarks(state);
@@ -2345,16 +2440,20 @@ export function createRenderer(canvas) {
       v21Ms += performance.now() - t21;
       lap('expTop');
     } else lap('eyesTele');
-    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera);
-    if (night && fallenAt >= 0) drawFallenOverlay();
+    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera, () => {
+      // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다
+      applyCameraTransform(ctx, camera, pixelRatio);
+      for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type)) drawItem(drawPool[i], state, true);
+    });
+    if (night && fallenAt >= 0) drawFallenOverlay(state);
     drawScreenLayer(night ? state : null, options);
     lap('screen');
-    // 미리 굽기: 밤에는 대기열을 조금씩, 결과 화면에서는 나루 땅을 한 단계씩(시작 화면은 idle)
-    if (night && state.phase !== 'ended') { sprites.pump(PREWARM_MS); vxWarmup(); }
+    // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
+    // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
+    if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0) vxWarmup(); }
     else if (night) {
       queuePioWarm();
       sprites.pump(PREWARM_MS);
-      idleBuild();
     }
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;

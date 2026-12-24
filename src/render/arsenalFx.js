@@ -21,6 +21,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
 import { rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
 import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
+import { kiCanvas } from './kitIcon.js';
 
 const AX_INK = '#140f1f';
 const AX_WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
@@ -56,7 +57,6 @@ const AX_LANTERN_X = 12.4; // 허수아비 등불(오른팔 끝) 자리, 발밑 
 const AX_LANTERN_Y = -18.8;
 const AX_METEOR_WARN = 0.5; // 별똥별 그림자 예고(설계 0.5초)
 const AX_BUILD_KINDS = ['turret', 'totem', 'scarecrow', 'mine'];
-const AX_KIND_RIM = { turret: '#ffb45a', totem: '#ff7a30', scarecrow: '#ffd27a', mine: '#ff9a3a', hammer: '#e8dcc8' };
 
 function axLevel(state, id) {
   const owned = state.cards && state.cards.owned;
@@ -326,69 +326,21 @@ export function axScarecrowSprite(evil, white, lamps = 1) {
   return canvas;
 }
 
-// 준비 아이콘(22×22): 어두운 둥근 받침 + 종류 색 테 + 설치물 모양. 도담 머리 위에 작게 띄운다(HUD 대신).
+// 준비 아이콘(24×24): 금색 판(지금 할 수 있는 것) + 칠한 무기 그림. 도담 머리 위에 작게 띄운다(HUD 대신).
 const axIconCache = new Map();
 function axIconSprite(kind) {
   let canvas = axIconCache.get(kind);
   if (canvas) return canvas;
-  const made = axCanvas(22, 22, 4);
+  const made = axCanvas(24, 24, 4);
   canvas = made.canvas;
   const g = made.g;
-  g.lineCap = 'round';
-  g.fillStyle = 'rgba(22,15,12,0.88)';
-  g.beginPath();
-  g.roundRect(1.6, 1.6, 18.8, 18.8, 5.4);
-  g.fill();
-  g.strokeStyle = AX_KIND_RIM[kind] || AX_KIND_RIM.hammer;
-  g.lineWidth = 1.5;
-  g.stroke();
-  if (kind === 'turret') {
-    axInk(g, '#8a5a32', () => g.roundRect(6.2, 11.6, 9.6, 6.4, 1.6), 0.9);
-    g.fillStyle = '#4a4656';
-    g.fillRect(6.2, 13.6, 9.6, 1.2);
-    g.save();
-    g.translate(11, 11.4);
-    g.rotate(-0.55);
-    axInk(g, '#3a3846', () => g.roundRect(-0.6, -2.1, 8.4, 4.2, 1.1), 0.9);
-    g.fillStyle = '#c9884a';
-    g.fillRect(6.4, -2.3, 1.6, 4.6);
-    g.restore();
-    axOval(g, 11, 11.4, 1.6, 1.6, '#e8b880');
-  } else if (kind === 'totem') {
-    axInk(g, '#8a5a34', () => g.roundRect(8.6, 8.4, 4.8, 9.8, 1.2), 0.9);
-    axOval(g, 10, 11.6, 0.8, 0.6, '#ffb45a');
-    axOval(g, 12, 11.6, 0.8, 0.6, '#ffb45a');
-    axInk(g, '#4a4656', () => { g.moveTo(7.2, 8.4); g.lineTo(14.8, 8.4); g.lineTo(13.4, 6.6); g.lineTo(8.6, 6.6); g.closePath(); }, 0.8);
-    g.fillStyle = '#ff7a30';
-    g.beginPath(); g.moveTo(11, 1.8); g.quadraticCurveTo(14.4, 5, 13, 7); g.lineTo(9, 7); g.quadraticCurveTo(7.6, 5, 11, 1.8); g.fill();
-    g.fillStyle = '#ffe08a';
-    g.beginPath(); g.moveTo(11, 3.8); g.quadraticCurveTo(12.6, 5.6, 12, 7); g.lineTo(10, 7); g.quadraticCurveTo(9.4, 5.6, 11, 3.8); g.fill();
-  } else if (kind === 'scarecrow') {
-    axInk(g, '#7a5230', () => g.roundRect(10.2, 12, 1.6, 7, 0.5), 0.7);
-    axInk(g, '#7a5230', () => g.roundRect(4.6, 12.4, 12.8, 1.6, 0.5), 0.7);
-    axInk(g, '#cf4f36', () => { g.moveTo(8.2, 12); g.lineTo(13.8, 12); g.lineTo(14.8, 17.4); g.lineTo(7.2, 17.4); g.closePath(); }, 0.8);
-    axInk(g, '#e8cc92', () => g.arc(11, 9.4, 2.9, 0, TAU), 0.8);
-    axOval(g, 10, 9.2, 0.45, 0.55, '#2a1a24');
-    axOval(g, 12, 9.2, 0.45, 0.55, '#2a1a24');
-    axInk(g, '#e4c47c', () => g.ellipse(11, 6.6, 5.6, 1.5, 0, 0, TAU), 0.8);
-    axInk(g, '#e4c47c', () => { g.moveTo(8.4, 6.4); g.quadraticCurveTo(8.6, 3.2, 11, 3.1); g.quadraticCurveTo(13.4, 3.2, 13.6, 6.4); g.closePath(); }, 0.8);
-    axOval(g, 17, 15, 1.2, 1.5, '#ffcf6a');
-  } else if (kind === 'mine') {
-    axInk(g, '#5e3c32', () => g.ellipse(11, 12.6, 4.4, 5.2, 0, 0, TAU), 0.9);
-    g.fillStyle = '#5a5664';
-    g.fillRect(6.7, 11.4, 8.6, 1.5);
-    axInk(g, '#3a3846', () => g.roundRect(9.6, 6.2, 2.8, 2.2, 0.7), 0.7);
-    axOval(g, 11, 5.2, 1.5, 1.5, '#ffb45a');
-    axOval(g, 11, 5.2, 0.7, 0.7, '#fff0c0');
-  } else {
-    // 모르는 종류: 망치
-    g.save();
-    g.translate(11, 11);
-    g.rotate(-0.6);
-    axInk(g, '#8a5a32', () => g.roundRect(-0.9, -2, 1.8, 9.6, 0.6), 0.7);
-    axInk(g, '#7a8088', () => g.roundRect(-4, -6, 8, 4.4, 0.9), 0.8);
-    g.restore();
+  for (const [x, y, w, h, r, color] of [[0.6, 0.6, 22.8, 22.8, 6.6, '#0e0a20'], [2.4, 2.4, 19.2, 19.2, 5, '#fff0b0'], [2.4, 3.8, 19.2, 17.8, 5, '#d98a1e'], [2.4, 3.8, 19.2, 15.6, 5, '#ffc83e']]) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    g.fill();
   }
+  g.drawImage(kiCanvas(kind) || kiCanvas('turret'), 2, 2, 20, 20);
   axIconCache.set(kind, canvas);
   return canvas;
 }

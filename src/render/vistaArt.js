@@ -250,3 +250,15 @@ export function vsNight(g, w, h, t, { px = 2, dim = 0, ...over } = {}) {
     g.fillRect(0, 0, w, h);
   }
 }
+
+// 새벽 장면(render/dawn.js)이 쓰는 조각: 하늘 · 구름 · 능선 · 앞 둑을 따로 그려 그 사이로 해가 떠오르게 한다. level = 강 건너 기슭의 높이
+function vsAtDawn(draw) {
+  const keep = vsC;
+  vsC = VS_DAWN;
+  draw(VS_DAWN);
+  vsC = keep;
+}
+export const vsDawnSky = (g, w, h, level) => vsAtDawn(C => vsSky(g, w, h, level, 1, { moon: [0.5, -9, 1], halo: [], clouds: [] }, C));
+export const vsDawnCloud = (g, x, y, s) => vsAtDawn(() => vsCloud(g, x, y, s));
+export const vsDawnRidge = (g, w, level, amp) => vsAtDawn(C => vsRidge(g, w, level, amp, 9, 3, [C.far, C.farLight, C.farDark], [0.5, 0.34, 0.86]));
+export const vsDawnBank = (g, w, h, top, s) => vsAtDawn(() => vsGround(g, w, h, top, 5, s));

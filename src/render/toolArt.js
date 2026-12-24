@@ -368,7 +368,9 @@ export function taHoop(g, x, y, r, t, dx, el = null, alpha = 1) {
   const lean = clamp(dx * 0.35, -0.35, 0.35);
   const a = t * 9 * (dx < 0 ? -1 : 1);
   const P = vxPalette(el ? taColor(el) : '#f0ae3e');
-  const R = r * 0.93;
+  // 테 굵기: 작을 때는 반지름을 따르고, 커지면 거의 그대로 둔다(진화한 큰 굴렁쇠 넷이 겹치면 굵은 관이 화면을 메웠다)
+  const w = Math.min(r * 0.2, 3.2 + r * 0.045);
+  const R = r - w * 0.7;
   g.save();
   g.globalAlpha *= alpha;
   g.translate(x, y);
@@ -377,26 +379,26 @@ export function taHoop(g, x, y, r, t, dx, el = null, alpha = 1) {
   const base = g.globalAlpha;
   const arc = (d, a0, a1, w, color) => { g.beginPath(); g.arc(0, 0, d, a0, a1); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
   if (el) {
-    g.globalAlpha = base * 0.3;
-    arc(R, 0, TAU, r * 0.62, P[2]);
+    g.globalAlpha = base * 0.26;
+    arc(R, 0, TAU, w * 2.8, P[2]);
     g.globalAlpha = base;
   }
-  arc(R, 0, TAU, r * 0.33, TA_INK);
-  arc(R, 0, TAU, r * 0.2, P[2]);
+  arc(R, 0, TAU, w * 1.65, TA_INK);
+  arc(R, 0, TAU, w, P[2]);
   g.lineCap = 'butt';
-  arc(R + r * 0.045, -0.5, 2.2, r * 0.11, P[1]); // 오른쪽 아래 그늘
-  arc(R - r * 0.02, 2.7, 5.1, r * 0.09, P[4]); // 왼쪽 위 빛
+  arc(R + w * 0.23, -0.5, 2.2, w * 0.55, P[1]); // 오른쪽 아래 그늘
+  arc(R - w * 0.1, 2.7, 5.1, w * 0.45, P[4]); // 왼쪽 위 빛
   // 고리에 달린 방울 셋(도는 것이 보이게)
   for (let i = 0; i < 3; i++) {
     const q = a + (i / 3) * TAU;
     const bx = Math.cos(q) * R;
     const by = Math.sin(q) * R;
     g.fillStyle = TA_INK;
-    g.beginPath(); g.arc(bx, by, r * 0.205, 0, TAU); g.fill();
+    g.beginPath(); g.arc(bx, by, w * 1.02, 0, TAU); g.fill();
     g.fillStyle = '#ffc744';
-    g.beginPath(); g.arc(bx, by, r * 0.145, 0, TAU); g.fill();
+    g.beginPath(); g.arc(bx, by, w * 0.72, 0, TAU); g.fill();
     g.fillStyle = '#fff6cc';
-    g.beginPath(); g.arc(bx - r * 0.045, by - r * 0.05, r * 0.06, 0, TAU); g.fill();
+    g.beginPath(); g.arc(bx - w * 0.22, by - w * 0.25, w * 0.3, 0, TAU); g.fill();
   }
   g.restore();
   if (el) for (let i = 0; i < 4; i++) {

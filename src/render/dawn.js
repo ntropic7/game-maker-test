@@ -1,218 +1,89 @@
-// 새벽 연출(감정의 보상): 지평선(화면 위)부터 하늘이 따뜻해지고 어둠이 걷히며,
+// 새벽 연출(감정의 보상): 화면 위에 해돋이가 펼쳐지고 어둠이 걷히며,
 // 이번 밤에 구한 주민과 누리가 등대 문에서 한 명씩 나와 등대 앞에 모여 손을 흔든다.
 // 판이 끝나 결과 화면이 떠도 뒤에서 계속 이어진다(렌더러 시계 기준).
-// v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse). 나루의 새벽 끝 예고는 먼 언덕(새벽 언덕) 위 불빛 하나.
-import { TAU, clamp, easeOutCubic } from '../core/math.js';
-import { glowSprite } from './particles.js';
+// v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse). 나루의 새벽에는 강 대신 먼 언덕(새벽 언덕) 위에 불 켜진 집이 보인다.
+import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
+import { PEN_INK } from './pen.js';
+import { prDrawBush, prDrawHouse, prDrawTower, prDrawTree } from './propArt.js';
+import { vsDawnBank, vsDawnCloud, vsDawnRidge, vsDawnSky } from './vistaArt.js';
 
 const DAWN_RISE = 3.0; // 어둠이 다 걷히는 데 걸리는 초
 const MAX_GATHER = 16;
-const TEASER_W = 236; // 새벽 끝 예고(안개 나루) 그림 크기(CSS px)
-const TEASER_H = 128;
+const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
+const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
 
-// 새벽 끝 예고: 강 건너 먼 기슭의 작은 부두 등대(아직 꺼져 있다)와 잔잔한 물. 화면 좌표로 한 번만 굽는다.
-// 실루엣은 검정이 아니라 새벽빛에 물든 보랏빛이라 무섭지 않고 "가 볼 곳"으로 읽힌다.
-function buildTeaser(pixelRatio) {
+// v0.29 해돋이(설계 docs/art/afterlight-v029-art-direction.md §5): 화면 위 1/3에 시작 화면 · 결과 화면과 같은 화풍의 아침 풍경을 펼친다.
+// 전에는 오른쪽 위에 보랏빛 그림자 나루가 타원 안에 떠 있었고(옛 화풍, 오른쪽 끝도 잘려 보였다) 해는 빛 번짐뿐이었다.
+// 겹: 하늘 → 볕 · 해 → 구름 → 능선 · 강 · 다음 장소(부두 등대 | 언덕 위 집) → 물비늘 · 나룻배 → 앞 둑과 나무(세상 땅과 만나는 선을 가린다) → 새 → 글자
+const dwBand = h => clamp(Math.round(h * 0.345), 180, 300);
+
+function dwLayer(w, h, px, draw) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(TEASER_W * pixelRatio);
-  canvas.height = Math.ceil(TEASER_H * pixelRatio);
-  const c = canvas.getContext('2d');
-  c.scale(pixelRatio, pixelRatio);
-  c.translate(TEASER_W - 228, 4);
-  const W = 210;
-  // 새벽 안개 띠(왼쪽으로 갈수록 사라진다)
-  // 새벽 물안개: 뒤의 나무·집을 덮어 실루엣이 깨끗한 배경 위에 서게 한다(가운데 거의 불투명 → 가장자리 투명).
-  c.save();
-  c.translate(W * 0.66, 62);
-  c.scale(1, 0.62);
-  const haze = c.createRadialGradient(0, 0, 4, 0, 0, W * 0.6);
-  haze.addColorStop(0, 'rgba(255,228,200,0.96)');
-  haze.addColorStop(0.5, 'rgba(255,214,182,0.8)');
-  haze.addColorStop(0.8, 'rgba(255,204,168,0.35)');
-  haze.addColorStop(1, 'rgba(255,200,160,0)');
-  c.fillStyle = haze;
-  c.fillRect(-W, -W, W * 2, W * 2);
-  c.restore();
-  // 먼 기슭(낮은 언덕 선)
-  const shoreY = 66;
-  const hill = c.createLinearGradient(20, 0, W, 0);
-  hill.addColorStop(0, 'rgba(120,104,140,0)');
-  hill.addColorStop(0.3, 'rgba(120,104,140,0.75)');
-  hill.addColorStop(1, 'rgba(112,96,134,0.95)');
-  c.fillStyle = hill;
-  c.beginPath();
-  c.moveTo(20, shoreY);
-  c.quadraticCurveTo(60, shoreY - 7, 96, shoreY - 4);
-  c.quadraticCurveTo(140, shoreY - 1, 166, shoreY - 12);
-  c.quadraticCurveTo(190, shoreY - 18, W, shoreY - 14);
-  c.lineTo(W, shoreY + 3);
-  c.lineTo(20, shoreY + 3);
-  c.closePath();
-  c.fill();
-  // 부두: 물 위로 뻗은 널판과 말뚝
-  const tone = '#665880';
-  c.fillStyle = tone;
-  c.fillRect(132, shoreY - 2, 44, 3.2);
-  for (const x of [134, 146, 158, 170]) c.fillRect(x, shoreY, 2, 7);
-  // 부두 등대: 가늘고 작은 탑, 꺼진 등실, 뾰족 지붕. 뒤에 새벽빛 무리를 두어 눈이 먼저 간다.
-  const bx = 178;
-  const by = shoreY - 9;
-  const halo = c.createRadialGradient(bx, by - 34, 2, bx, by - 34, 46);
-  halo.addColorStop(0, 'rgba(255,236,206,0.9)');
-  halo.addColorStop(0.5, 'rgba(255,214,176,0.35)');
-  halo.addColorStop(1, 'rgba(255,206,170,0)');
-  c.fillStyle = halo;
-  c.fillRect(bx - 50, by - 84, 100, 100);
-  c.fillStyle = tone;
-  c.beginPath();
-  c.moveTo(bx - 7, by + 6);
-  c.lineTo(bx - 4.6, by - 40);
-  c.lineTo(bx + 4.6, by - 40);
-  c.lineTo(bx + 7, by + 6);
-  c.closePath();
-  c.fill();
-  c.fillStyle = 'rgba(255,214,190,0.22)';
-  c.fillRect(bx - 5.2, by - 26, 10.4, 2.4);
-  c.fillRect(bx - 6, by - 10, 12, 2.4);
-  c.fillStyle = tone;
-  c.fillRect(bx - 7.5, by - 43, 15, 3);
-  c.fillStyle = '#4e4466';
-  c.fillRect(bx - 5, by - 53, 10, 10);
-  c.fillStyle = 'rgba(255,230,210,0.18)';
-  c.fillRect(bx - 3.6, by - 51.6, 7.2, 7.2);
-  c.fillStyle = tone;
-  c.beginPath();
-  c.moveTo(bx - 7, by - 53);
-  c.lineTo(bx, by - 61);
-  c.lineTo(bx + 7, by - 53);
-  c.closePath();
-  c.fill();
-  // 물: 기슭 아래 옅은 띠
-  const water = c.createLinearGradient(0, shoreY + 3, 0, shoreY + 34);
-  water.addColorStop(0, 'rgba(255,214,186,0.5)');
-  water.addColorStop(1, 'rgba(255,214,186,0)');
-  const fade = c.createLinearGradient(30, 0, W, 0);
-  c.fillStyle = water;
-  c.globalAlpha = 1;
-  c.fillRect(30, shoreY + 3, W - 30, 31);
-  c.globalCompositeOperation = 'destination-in';
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(0.25, 'rgba(0,0,0,1)');
-  fade.addColorStop(1, 'rgba(0,0,0,1)');
-  c.fillStyle = fade;
-  c.fillRect(0, 0, W, TEASER_H);
-  // 사각형 테두리가 보이지 않게 전체를 타원형으로 부드럽게 지운다(가장자리 → 투명).
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.globalCompositeOperation = 'destination-in';
-  const cw = canvas.width;
-  const ch = canvas.height;
-  c.translate(cw * 0.64, ch * 0.5);
-  c.scale(cw * 0.64, ch * 0.5);
-  const mask = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  mask.addColorStop(0, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.55, 'rgba(0,0,0,1)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = mask;
-  c.fillRect(-1.2, -1.2, 2.4, 2.4);
+  canvas.width = Math.max(1, Math.ceil(w * px));
+  canvas.height = Math.max(1, Math.ceil(h * px));
+  const g = canvas.getContext('2d');
+  g.scale(px, px);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
   return canvas;
 }
-
-// 나루 새벽 끝 예고: 먼 언덕 실루엣과 그 꼭대기의 불빛 하나(아직 아무도 가 보지 않은 다음 장소). 글자 없이 그림만.
-function buildHillTeaser(pixelRatio) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(TEASER_W * pixelRatio);
-  canvas.height = Math.ceil(TEASER_H * pixelRatio);
-  const c = canvas.getContext('2d');
-  c.scale(pixelRatio, pixelRatio);
-  c.translate(TEASER_W - 228, 4);
-  const W = 210;
-  c.save();
-  c.translate(W * 0.62, 66);
-  c.scale(1, 0.6);
-  const haze = c.createRadialGradient(0, 0, 4, 0, 0, W * 0.6);
-  haze.addColorStop(0, 'rgba(255,226,198,0.95)');
-  haze.addColorStop(0.5, 'rgba(255,212,180,0.78)');
-  haze.addColorStop(0.8, 'rgba(255,204,168,0.32)');
-  haze.addColorStop(1, 'rgba(255,200,160,0)');
-  c.fillStyle = haze;
-  c.fillRect(-W, -W, W * 2, W * 2);
-  c.restore();
-  // 겹친 언덕 두 줄(먼 것이 옅다). 가운데 높은 언덕 꼭대기에 작은 집과 불빛 하나.
-  const far = c.createLinearGradient(20, 0, W, 0);
-  far.addColorStop(0, 'rgba(150,128,162,0)');
-  far.addColorStop(0.3, 'rgba(150,128,162,0.6)');
-  far.addColorStop(1, 'rgba(146,124,160,0.75)');
-  c.fillStyle = far;
-  c.beginPath();
-  c.moveTo(24, 76);
-  c.quadraticCurveTo(70, 58, 104, 66);
-  c.quadraticCurveTo(150, 74, 196, 56);
-  c.lineTo(W, 60);
-  c.lineTo(W, 86);
-  c.lineTo(24, 86);
-  c.closePath();
-  c.fill();
-  const near = c.createLinearGradient(30, 0, W, 0);
-  near.addColorStop(0, 'rgba(112,94,132,0)');
-  near.addColorStop(0.28, 'rgba(112,94,132,0.85)');
-  near.addColorStop(1, 'rgba(104,88,126,0.95)');
-  c.fillStyle = near;
-  const peakX = 138;
-  const peakY = 34;
-  c.beginPath();
-  c.moveTo(30, 92);
-  c.quadraticCurveTo(84, 84, 112, 52);
-  c.quadraticCurveTo(peakX, peakY - 2, 162, 50);
-  c.quadraticCurveTo(186, 70, W, 74);
-  c.lineTo(W, 100);
-  c.lineTo(30, 100);
-  c.closePath();
-  c.fill();
-  // 꼭대기: 작은 집 실루엣과 불빛 하나
-  c.fillStyle = '#5e4e78';
-  c.fillRect(peakX - 7, peakY - 7, 14, 9);
-  c.beginPath();
-  c.moveTo(peakX - 9, peakY - 6); c.lineTo(peakX, peakY - 14); c.lineTo(peakX + 9, peakY - 6);
-  c.closePath();
-  c.fill();
-  const halo = c.createRadialGradient(peakX + 2, peakY - 3, 0, peakX + 2, peakY - 3, 24);
-  halo.addColorStop(0, 'rgba(255,224,160,0.95)');
-  halo.addColorStop(0.35, 'rgba(255,200,130,0.4)');
-  halo.addColorStop(1, 'rgba(255,190,120,0)');
-  c.fillStyle = halo;
-  c.fillRect(peakX - 24, peakY - 28, 52, 52);
-  c.fillStyle = '#ffe6b0';
-  c.fillRect(peakX, peakY - 4.5, 3.4, 3.4);
-  // 언덕으로 오르는 작은 길(점선)
-  c.strokeStyle = 'rgba(255,220,190,0.35)';
-  c.lineWidth = 1;
-  c.setLineDash([2, 3]);
-  c.beginPath();
-  c.moveTo(70, 92); c.quadraticCurveTo(110, 80, 120, 62); c.quadraticCurveTo(126, 48, peakX - 4, peakY + 2);
-  c.stroke();
-  c.setLineDash([]);
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.globalCompositeOperation = 'destination-in';
-  const cw = canvas.width;
-  const ch = canvas.height;
-  c.translate(cw * 0.64, ch * 0.5);
-  c.scale(cw * 0.64, ch * 0.5);
-  const mask = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  mask.addColorStop(0, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.55, 'rgba(0,0,0,1)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = mask;
-  c.fillRect(-1.2, -1.2, 2.4, 2.4);
-  return canvas;
+function dwAt(g, x, y, s, draw) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  draw(g);
+  g.restore();
+}
+// 다음 장소: 과수원의 새벽에는 강 건너 부두 등대(아직 불이 꺼져 있다), 나루의 새벽에는 언덕 위 불 켜진 집
+function dwNext(g, w, art, next) {
+  const { s, level } = art;
+  const x = w * 0.84;
+  const shore = (rx, ry, y) => {
+    g.fillStyle = '#7e5478';
+    g.beginPath(); g.ellipse(x, y, rx * s, ry * s, 0, Math.PI, TAU); g.fill();
+    g.fillStyle = '#b06f80';
+    g.beginPath(); g.ellipse(x - 3 * s, y, rx * 0.86 * s, ry * 0.72 * s, 0, Math.PI, TAU); g.fill();
+  };
+  if (next === 'hill') {
+    shore(52, 40, level + 1);
+    dwAt(g, x, level - 36 * s, 0.24 * s, c => prDrawHouse(c, 1, 1));
+    return;
+  }
+  shore(46, 11, level + 1.5);
+  for (const [grow, color] of [[1.5, PEN_INK], [0, '#b97a5c']]) {
+    g.fillStyle = color;
+    g.fillRect(x - 58 * s - grow, level - 2.6 * s - grow, 30 * s + grow * 2, 3.2 * s + grow * 2);
+    for (const dx of [-55, -45, -35]) g.fillRect(x + dx * s - grow, level, 2.4 * s + grow * 2, 7 * s + grow);
+  }
+  dwAt(g, x, level - 7 * s, 0.4 * s, prDrawTower);
+}
+function dwWord(px) {
+  return dwLayer(190, 76, px, g => {
+    g.font = '800 54px Afterlight, "Noto Sans KR", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.strokeStyle = PEN_INK;
+    g.lineWidth = 12;
+    g.strokeText('클리어', 95, 43);
+    g.strokeText('클리어', 95, 39);
+    const fill = g.createLinearGradient(0, 14, 0, 62);
+    fill.addColorStop(0, '#fffbe2');
+    fill.addColorStop(0.46, '#ffe071');
+    fill.addColorStop(0.5, '#ffc83a');
+    fill.addColorStop(1, '#ff9a2c');
+    g.fillStyle = fill;
+    g.fillText('클리어', 95, 39);
+  });
 }
 
-export function createDawnScene() {
+// roadAt(y) = 북쪽 길이 화면 높이 y와 만나는 자리 { x, half } | null
+export function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let teaserKind = 'ferry';
-  let teaserCanvas = null;
-  let teaserRatio = 0;
-  let teaserBuilt = '';
+  let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
+  const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
   const figures = [];
 
@@ -240,114 +111,241 @@ export function createDawnScene() {
       const r = row === 0 ? 74 : 104;
       fig.tx = lh.x + Math.cos(a) * r * 1.25;
       fig.ty = lh.y + 8 + Math.sin(a) * r * 0.75;
-      fig.appear = 0.35 + order[i] * 0.16;
+      fig.appear = 0.3 + order[i] * 0.1;
       fig.id = i;
       fig.inRow = inRow;
     });
     figures.push(...list);
   }
 
-  // 나룻배: 작은 배, 노 젓는 사공, 장대 끝 켜진 등불(희망의 신호). 물결에 따라 흔들린다.
-  function drawFerry(ctx, x, y, clock, alpha) {
-    const bob = Math.sin(clock * 1.7) * 1.4;
-    const tilt = Math.sin(clock * 1.3) * 0.05;
+  // 구울 조각들: 굽는 순서대로 함수 목록(보스가 쓰러질 때부터 조금씩 구워 새벽이 시작될 때 멈칫하지 않는다)
+  function dwPlan(w, h, ratio, next) {
+    const px = Math.min(2, Math.max(1.5, ratio));
+    const band = dwBand(h);
+    const s = clamp(Math.min(w / 411, band / 286), 0.7, 1.3);
+    const level = Math.round(band * 0.6); // 강 건너 기슭
+    const bank = level + Math.round(band * 0.15); // 이쪽 둑
+    const made = { key: `${w}x${h}:${next}`, w, band, s, level, bank, todo: [] };
+    const pad = 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼
+    made.deep = band + pad;
+    made.todo.push(
+      () => { made.sky = dwLayer(w, band, px, g => vsDawnSky(g, w, band, level)); },
+      () => { made.cloud = dwLayer(76, 34, px * 1.3, g => vsDawnCloud(g, 33, 24, 1.1)); },
+      () => {
+        made.mid = dwLayer(w, band, px, g => {
+          g.save();
+          g.beginPath(); g.rect(0, 0, w, level); g.clip();
+          vsDawnRidge(g, w, level, level * 0.42);
+          g.restore();
+          // 강: 납작한 색 띠 셋과 또렷한 물결
+          for (const [y, color] of [[0, '#f2a27e'], [0.3, '#d9878a'], [0.68, '#b06f8e']]) { g.fillStyle = color; g.fillRect(0, level + (bank - level) * y, w, (bank - level) * (1 - y) + 8 * s); }
+          g.fillStyle = '#ffcf9a';
+          for (let i = 0; i < 16; i++) {
+            const y = level + 4 + ((i * 7) % 11) / 11 * (bank - level - 4);
+            const long = (10 + ((i * 13) % 17)) * s;
+            g.beginPath(); g.roundRect(((i * 0.618) % 1) * w, y, long, 1.7, 0.85); g.fill();
+          }
+        });
+      },
+      () => { const g = made.mid.getContext('2d'); dwNext(g, w, made, next); },
+      () => {
+        made.front = dwLayer(w, made.deep, px, g => {
+          vsDawnBank(g, w, made.deep, bank, s);
+          // 마을의 북쪽 길이 둑을 넘어 강가까지 이어진다
+          const road = roadAt(made.deep);
+          if (road) {
+            const endX = lerp(road.x, w * 0.5, 0.35);
+            for (const [k, color] of [[1.18, '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
+              g.fillStyle = color;
+              g.beginPath();
+              g.moveTo(road.x - road.half * k, made.deep + 2);
+              g.bezierCurveTo(road.x - road.half * 0.9 * k, band - 12, endX - 14 * k * s, bank + 26 * s, endX - 5 * k * s, bank + 2);
+              g.lineTo(endX + 5 * k * s, bank + 2);
+              g.bezierCurveTo(endX + 10 * k * s, bank + 26 * s, road.x + road.half * 0.9 * k, band - 12, road.x + road.half * k, made.deep + 2);
+              g.closePath();
+              g.fill();
+            }
+          }
+          // 둑이 세상 땅으로 옅게 녹아든다(그 선은 나무가 가린다)
+          g.globalCompositeOperation = 'destination-in';
+          const fade = g.createLinearGradient(0, bank, 0, made.deep);
+          fade.addColorStop(0, '#000');
+          fade.addColorStop(0.42, '#000');
+          fade.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = fade;
+          g.fillRect(0, 0, w, made.deep);
+        });
+      },
+    );
+    // 앞줄 나무: 가운데(등대 지붕 자리)는 비우고 양옆으로 갈수록 크다. 뒤에서 앞으로 그린다
+    const trees = [];
+    const n = Math.max(10, Math.round(w / 32));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const side = Math.abs(u - 0.5) * 2;
+      if (side < 0.16) continue;
+      const bush = side < 0.4 || i % 3 === 1;
+      trees.push({ x: u * w + Math.sin(i * 2.4) * 7 * s, y: band - 10 * s + ((i * 5) % 7) * 2.4 * s + side * 12 * s, k: (bush ? 0.62 + side * 0.3 : 0.44 + side * 0.4 + (i % 2) * 0.07) * s, bush, v: i % 3 });
+    }
+    trees.sort((p, q) => p.y - q.y);
+    for (let i = 0; i < trees.length; i += 3) {
+      made.todo.push(() => {
+        // 판 안 나무(밤 빛깔)를 따로 그려 아침 볕으로 물들인 뒤 둑에 얹는다: 위쪽은 노랗게, 아래쪽은 옅게
+        const some = trees.slice(i, i + 3);
+        const grove = dwLayer(w, made.deep, px, c => {
+          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (tree.bush ? prDrawBush(b, tree.v) : prDrawTree(b, tree.v)));
+          c.globalCompositeOperation = 'source-atop';
+          const warm = c.createLinearGradient(0, band - 62 * s, 0, made.deep);
+          warm.addColorStop(0, 'rgba(255,214,110,0.46)');
+          warm.addColorStop(0.6, 'rgba(236,206,110,0.24)');
+          warm.addColorStop(1, 'rgba(220,180,110,0.12)');
+          c.fillStyle = warm;
+          c.fillRect(0, 0, w, made.deep);
+        });
+        const g = made.front.getContext('2d');
+        g.globalCompositeOperation = 'source-over';
+        g.drawImage(grove, 0, 0, w, made.deep);
+      });
+    }
+    made.todo.push(() => { made.word = dwWord(px); });
+    return made;
+  }
+  function dwFinish(made) {
+    while (made.todo.length) made.todo.shift()();
+    return made;
+  }
+
+  // 나룻배: 사공과 등불. 물결에 흔들리며 왼쪽으로 간다
+  function dwBoat(ctx, x, y, s, clock, alpha) {
     ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.rotate(tilt);
+    ctx.translate(x, y + Math.sin(clock * 1.7) * 1.2 * s);
+    ctx.rotate(Math.sin(clock * 1.3) * 0.05);
+    ctx.scale(s, s);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#62567e';
-    ctx.beginPath();
-    ctx.moveTo(-18, -3);
-    ctx.quadraticCurveTo(-14, 4, 0, 4);
-    ctx.quadraticCurveTo(14, 4, 19, -4);
-    ctx.lineTo(-18, -3);
-    ctx.closePath();
-    ctx.fill();
-    // 사공(삿갓 실루엣)과 삿대
-    ctx.fillRect(-3, -12, 5, 9);
-    ctx.beginPath();
-    ctx.moveTo(-6.5, -12);
-    ctx.lineTo(-0.5, -17);
-    ctx.lineTo(5.5, -12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#62567e';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(2, -9);
-    ctx.lineTo(-12, 10);
-    ctx.moveTo(12, -3);
-    ctx.lineTo(12, -16);
-    ctx.stroke();
-    // 등불
-    ctx.fillStyle = '#ffd27a';
-    ctx.fillRect(10.4, -19.5, 3.2, 4);
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = alpha * (0.75 + 0.25 * Math.sin(clock * 3.3));
-    ctx.drawImage(glowSprite('#ffc870', 32), 12 - 11, -17.5 - 11, 22, 22);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const hull = () => { ctx.beginPath(); ctx.moveTo(-18, -4); ctx.quadraticCurveTo(-13, 5, 0, 5); ctx.quadraticCurveTo(14, 5, 19, -5); ctx.closePath(); };
+    const hat = () => { ctx.beginPath(); ctx.moveTo(-9, -13); ctx.lineTo(-1, -19); ctx.lineTo(7, -13); ctx.closePath(); };
+    ctx.strokeStyle = PEN_INK;
+    ctx.fillStyle = PEN_INK;
+    ctx.lineWidth = 4;
+    hull(); ctx.stroke();
+    hat(); ctx.stroke();
+    ctx.fillRect(-5.4, -14, 9, 11);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(4, -9); ctx.lineTo(-11, 11); ctx.moveTo(13, -4); ctx.lineTo(13, -18); ctx.stroke();
+    ctx.fillStyle = '#a8644a'; hull(); ctx.fill();
+    ctx.fillStyle = '#d99a62'; ctx.fillRect(-16, -5, 33, 2.6);
+    ctx.fillStyle = '#4a6a9c'; ctx.fillRect(-4, -13, 6.4, 9);
+    ctx.fillStyle = '#e8c878'; hat(); ctx.fill();
+    ctx.fillStyle = PEN_INK; ctx.beginPath(); ctx.arc(13, -20, 4.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe58a'; ctx.beginPath(); ctx.arc(13, -20, 2.7, 0, TAU); ctx.fill();
     ctx.restore();
   }
 
-  function drawTeaser(ctx, w, pixelRatio, clock) {
-    const k = easeOutCubic(clamp((clock - teaserAt) / 0.8, 0, 1));
-    if (k <= 0) return;
-    if (!teaserCanvas || teaserRatio !== pixelRatio || teaserBuilt !== teaserKind) {
-      teaserCanvas = teaserKind === 'hill' ? buildHillTeaser(pixelRatio) : buildTeaser(pixelRatio);
-      teaserRatio = pixelRatio;
-      teaserBuilt = teaserKind;
-    }
-    // 오른쪽 위 지평선(상단 HUD 두 줄 아래). 떠오르며 서서히 나타난다.
-    // 캔버스 오른쪽 끝은 화면 밖까지 두고(잘린 테두리가 보이지 않게) 그림은 안쪽으로 당겨 그렸다.
-    const x = w - TEASER_W + 4;
-    const y = 100 + (1 - k) * 8;
-    const ox = x + (TEASER_W - 228);
-    ctx.globalAlpha = k;
-    ctx.drawImage(teaserCanvas, x, y, TEASER_W, TEASER_H);
-    // 물빛 반짝임(짧은 가로줄) — 강이 있는 나루 예고만
-    ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = '#ffe8d0';
-    for (let i = 0; i < (teaserKind === 'hill' ? 0 : 5); i++) {
-      const sx = ox + 74 + i * 26 + Math.sin(clock * 0.9 + i) * 6;
-      const sy = y + 78 + (i % 3) * 7;
-      ctx.globalAlpha = k * (0.25 + 0.25 * Math.sin(clock * 2.4 + i * 1.7));
-      ctx.fillRect(sx, sy, 12 - (i % 2) * 4, 1.2);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    // 새 세 마리가 강 쪽으로 날아간다.
-    ctx.strokeStyle = '#6c5e86';
-    ctx.lineWidth = 1.3;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = k * 0.9;
+  function dwScene(ctx, w, h, pixelRatio, clock, t) {
+    const key = `${w}x${h}:${teaserKind}`;
+    if (!art || art.key !== key) art = dwPlan(w, h, pixelRatio, teaserKind);
+    if (art.todo.length) dwFinish(art);
+    const { band, deep, s, level, bank } = art;
+    const slide = easeOutCubic(clamp(t / DW_SLIDE, 0, 1));
+    const top = -(1 - slide) * (deep + 6);
+    const rise = easeOutCubic(clamp((t - 0.35) / 2, 0, 1));
+    const sunX = w / 2;
+    const sunR = 34 * s;
+    const sunY = level + sunR * 1.1 - rise * sunR * 2.05;
+    ctx.save();
+    ctx.translate(0, top);
+    ctx.drawImage(art.sky, 0, 0, w, band);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, w, level + 1); ctx.clip();
+    // 볕: 경계가 또렷한 갈래가 천천히 돈다
+    const beam = ctx.createRadialGradient(sunX, sunY, sunR, sunX, sunY, w * 0.62);
+    beam.addColorStop(0, `rgba(255,248,208,${0.62 * rise})`);
+    beam.addColorStop(1, 'rgba(255,236,170,0)');
+    ctx.fillStyle = beam;
     ctx.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const bx = ox + 70 + i * 16 + ((clock - teaserAt) * 9) % 40;
-      const by = y + 26 + (i % 2) * 7 + Math.sin(clock * 2 + i) * 1.5;
-      const flap = 2.2 + Math.sin(clock * 9 + i * 2) * 1.4;
-      ctx.moveTo(bx - 4, by - flap);
-      ctx.quadraticCurveTo(bx - 1.5, by - 0.5, bx, by);
-      ctx.quadraticCurveTo(bx + 1.5, by - 0.5, bx + 4, by - flap);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU + clock * 0.09;
+      ctx.moveTo(sunX, sunY);
+      ctx.arc(sunX, sunY, w * 0.62, a, a + 0.2);
+      ctx.closePath();
     }
-    ctx.stroke();
-    if (teaserKind === 'hill') {
-      // 언덕 꼭대기 불빛이 숨 쉬듯 깜빡인다.
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = k * (0.55 + 0.35 * Math.sin(clock * 2.6));
-      ctx.drawImage(glowSprite('#ffd890', 32), ox + 138 + 2 - 12, y + 4 + 34 - 3 - 12, 24, 24);
-      ctx.globalCompositeOperation = 'source-over';
-    } else {
-      drawFerry(ctx, ox + 112, y + 88, clock, k);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,180,0.26)';
+    for (const k of [1.72, 1.34]) { ctx.beginPath(); ctx.arc(sunX, sunY, sunR * k, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff3b8'; ctx.beginPath(); ctx.arc(sunX - sunR * 0.1, sunY - sunR * 0.1, sunR * 0.86, 0, TAU); ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 4; i++) {
+      const k = (0.7 + (i % 3) * 0.26) * s;
+      const x = ((i * 0.29 + 0.03 + clock * 0.004 * (1 + i % 2)) % 1.2 - 0.1) * w;
+      ctx.drawImage(art.cloud, x - 38 * k, level * (0.2 + ((i * 3) % 4) * 0.13) - 17 * k, 76 * k, 34 * k);
+    }
+    ctx.drawImage(art.mid, 0, 0, w, band);
+    // 해 아래 물비늘
+    ctx.fillStyle = '#fff3b8';
+    for (let i = 0; i < 6; i++) {
+      const wide = (15 + i * 5 + Math.sin(clock * 3 + i * 1.9) * 5) * s * rise;
+      ctx.globalAlpha = 0.95 - i * 0.09;
+      ctx.beginPath(); ctx.roundRect(sunX - wide + Math.sin(clock * 1.7 + i * 2.2) * 3 * s, level + 3 + i * (bank - level - 4) / 6, wide * 2, 2.4 * s, 1.2 * s); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    if (teaserAt >= 0 && teaserKind !== 'hill') {
+      const k = easeOutCubic(clamp((clock - teaserAt) / 0.7, 0, 1));
+      dwBoat(ctx, w * 0.62 - (clock - teaserAt) * 6 * s, level + (bank - level) * 0.56, 0.82 * s, clock, k);
+    }
+    ctx.drawImage(art.front, 0, 0, w, deep);
+    // 새 떼
+    ctx.strokeStyle = '#4a3558';
+    ctx.lineWidth = 2.2 * s;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const x = w * (0.1 + i * 0.05) + t * 17 * s;
+      const y = level * (0.62 - (i % 2 ? 0.1 : 0) - i * 0.025) - t * 3 + Math.sin(clock * 2 + i) * 1.6;
+      const flap = (3.4 + Math.sin(clock * 9 + i * 2) * 2.6) * s;
+      ctx.moveTo(x - 6.4 * s, y - flap);
+      ctx.quadraticCurveTo(x - 2.4 * s, y - 1, x, y + 0.6);
+      ctx.quadraticCurveTo(x + 2.4 * s, y - 1, x + 6.4 * s, y - flap);
+    }
+    ctx.stroke();
+    const pop = clamp((t - DW_WORD) / 0.38, 0, 1);
+    if (pop > 0) {
+      const k = (0.55 + 0.45 * easeOutBack(pop)) * clamp(s, 0.84, 1.16);
+      ctx.globalAlpha = Math.min(1, pop * 3);
+      ctx.drawImage(art.word, w / 2 - 95 * k, band * 0.225 - 39 * k, 190 * k, 76 * k);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    return top + band;
   }
 
   return {
     start,
     reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
     active: () => startAt >= 0,
-    // 새벽 끝 예고(dawnTeaser 사건)를 켠다. 결과 화면이 뜬 뒤에도 뒤에서 그대로 남는다. kind: 'ferry'(과수원) | 'hill'(나루)
+    // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). next: 'ferry'(과수원) | 'hill'(나루)
+    prepare(w, h, ratio, next, bake) {
+      teaserKind = next;
+      if (art && art.key === `${w}x${h}:${next}`) return;
+      const made = art = dwPlan(w, h, ratio, next);
+      for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
+    },
+    // 새벽 끝 예고(dawnTeaser 사건, 뱃고동): 강에 나룻배가 들어온다. 결과 화면이 뜬 뒤에도 뒤에서 그대로 남는다
     teaser(clock, kind = 'ferry') {
       if (teaserAt < 0) teaserAt = clock;
       teaserKind = kind;
+    },
+    // 주인공은 모임 맨 앞으로 걸어 나와 함께 뛴다(판의 자리는 그대로 두고 그리는 자리만 옮긴다)
+    hero(player, clock) {
+      const t = clock - startAt;
+      const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
+      const y = lerp(player.y, lh.y + 126, k);
+      Object.assign(lead, player, { x: lerp(player.x, lh.x, k), moving: k > 0 && k < 1, facing: player.x > lh.x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
+      lead.y = y - (k < 1 ? 0 : Math.max(0, Math.sin(clock * 6.4)) * 9);
+      return lead;
     },
     // 말풍선 위치: 새벽 모임에 선 이름 있는 주민(예: 누리)의 자리
     figure(named) {
@@ -374,52 +372,56 @@ export function createDawnScene() {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
-      sprites.draw(ctx, 'villager', fig.x, fig.y, {
+      const hop = fig.walking ? 0 : Math.max(0, Math.sin(clock * 6.4 + fig.id * 1.9)) * 6;
+      sprites.draw(ctx, 'villager', fig.x, fig.y - hop, {
         time: clock * (fig.walking ? 1.6 : 1) + fig.id * 0.29, moving: fig.walking, named: fig.named, variant: fig.variant, lit: true,
         pose: fig.walking ? 'walk' : 'cheer', flip: fig.tx < lh.x, alpha: fig.alpha,
       });
     },
-    // 하늘빛(화면 좌표): 위쪽 지평선에서 번지는 주황·금빛, 해 빛무리, 느린 빛살, 땅을 데우는 부드러운 빛
-    drawSky(ctx, w, h, pixelRatio, clock, particles, camera) {
+    // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 사람들(crowd: 제 빛깔 그대로 한 번 더) → 빛살 → 해돋이 띠
+    drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd) {
       const t = clock - startAt;
       const k = easeOutCubic(clamp(t / DAWN_RISE, 0, 1));
+      const low = dwBand(h);
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, `rgba(255,150,100,${0.55 * k})`);
-      g.addColorStop(0.16, `rgba(255,190,140,${0.25 * k})`);
-      g.addColorStop(0.45, `rgba(255,215,170,${0.04 * k})`);
-      g.addColorStop(1, 'rgba(255,225,180,0)');
+      // 밤에 칠한 땅 빛깔을 아침으로: 부드러운 빛 합성으로 채도와 밝기를 함께 올린다(이 장면 몇 초 동안만)
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = 0.9 * k;
+      ctx.fillStyle = '#ffd95e';
+      ctx.fillRect(0, low * 0.8, w, h - low * 0.8);
+      ctx.globalCompositeOperation = 'source-over';
+      const g = ctx.createLinearGradient(0, low * 0.8, 0, h);
+      g.addColorStop(0, `rgba(255,214,120,${0.24 * k})`);
+      g.addColorStop(0.35, `rgba(255,220,130,${0.07 * k})`);
+      g.addColorStop(1, 'rgba(255,225,150,0)');
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+      crowd();
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
-      // 해 빛무리(위쪽 가운데, 서서히 떠오른다)
-      const sunY = -h * 0.08 + (1 - k) * h * 0.1;
-      ctx.globalAlpha = 0.4 * k;
-      ctx.drawImage(glowSprite('#ffc890', 128), w / 2 - w * 0.8, sunY - w * 0.8, w * 1.6, w * 1.6);
-      // 빛살
-      ctx.globalAlpha = 0.06 * k;
-      ctx.fillStyle = '#ffe8c8';
+      ctx.globalAlpha = 0.09 * k;
+      ctx.fillStyle = '#ffe8b0';
       for (let i = 0; i < 7; i++) {
-        const a = Math.PI / 2 + (i - 3) * 0.24 + Math.sin(clock * 0.3 + i) * 0.04;
-        const len = h * 1.3;
+        const a = Math.PI / 2 + (i - 3) * 0.26 + Math.sin(clock * 0.3 + i) * 0.04;
         const wa = 0.05 + (i % 3) * 0.02;
         ctx.beginPath();
-        ctx.moveTo(w / 2, sunY);
-        ctx.lineTo(w / 2 + Math.cos(a - wa) * len, sunY + Math.sin(a - wa) * len);
-        ctx.lineTo(w / 2 + Math.cos(a + wa) * len, sunY + Math.sin(a + wa) * len);
+        ctx.moveTo(w / 2, low * 0.4);
+        ctx.lineTo(w / 2 + Math.cos(a - wa) * h * 1.3, low * 0.4 + Math.sin(a - wa) * h * 1.3);
+        ctx.lineTo(w / 2 + Math.cos(a + wa) * h * 1.3, low * 0.4 + Math.sin(a + wa) * h * 1.3);
         ctx.closePath();
         ctx.fill();
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
+      dwScene(ctx, w, h, pixelRatio, clock, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;
         const r = 40 + Math.random() * 160;
         particles.spawn({ kind: 'glow', x: lh.x + Math.cos(a) * r, y: lh.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
       }
-      if (teaserAt >= 0) drawTeaser(ctx, w, pixelRatio, clock);
       if (camera) camera.trauma = Math.min(camera.trauma, 0.2);
     },
   };

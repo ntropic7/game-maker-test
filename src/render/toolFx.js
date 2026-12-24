@@ -233,6 +233,30 @@ export function createToolFx({ ctx, camera, particles }) {
     if (coilK > 0.1) lighting.add(player.x, player.y - 8, tools.coil.r * 1.1, 0.5 * coilK, taColor(fusedEl(state, 'coil')) || '#d8f0d0', 0.08);
   }
 
+  // ── 판 위의 물건(깊이 정렬, renderer type 18): 굴렁쇠 · 팽이 · 부메랑 ──
+  // v0.29: 조명 위에 얹어 그리던 것을 몹 · 나무와 같은 줄에 세웠다. 여럿이 돌면 몹도 주인공도 다 덮었다
+  function collect(push, state) {
+    const { tools } = state;
+    if (!state.draft || !tools || state.phase === 'fallen') return;
+    for (const hoop of tools.hoop.list) if (near(hoop.x, hoop.y)) push(hoop.y, hoop, 0);
+    for (const top of tools.top.list) if (near(top.x, top.y)) push(top.y, top, 1);
+    for (const b of tools.boomerang.list) if (near(b.x, b.y)) push(b.y + 6, b, 2);
+  }
+  // 우리 무기가 주인공 몸에 겹치면 옅게(갓 던진 것 · 돌아온 것이 주인공 자리에 쌓인다)
+  const offHero = (player, x, y, inner, span) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, 0.25, 1);
+  function drawItem(item, state) {
+    const ref = item.ref;
+    if (item.a === 0) {
+      const born = offHero(state.player, ref.x, ref.y, ref.r * 0.3, ref.r * 0.9);
+      taHoop(ctx, ref.x, ref.y - 4, ref.r * (0.62 + 0.38 * born), clock, ref.vx / 265, fusedEl(state, 'hoop'), born * clamp((ref.until - state.t) / 0.2, 0, 1));
+      return;
+    }
+    ctx.globalAlpha = offHero(state.player, ref.x, ref.y, 8, 26);
+    if (item.a === 1) taTop(ctx, ref.x, ref.y, ref.r, clock, ref.id * 2.1, fusedEl(state, 'top'));
+    else taBoomerang(ctx, ref.x, ref.y, ref.r, clock, ref.id, fusedEl(state, 'boomerang'));
+    ctx.globalAlpha = 1;
+  }
+
   // ── 조명 위 ──
   function drawWorld(state) {
     if (!state.draft || state.phase === 'fallen') return;
@@ -259,18 +283,6 @@ export function createToolFx({ ctx, camera, particles }) {
       const el = fusedEl(state, 'spray');
       taSpray(ctx, player.x, player.y - 12, tools.spray.a, tools.spray.range, tools.spray.half, clock, el, sprayK);
     }
-    {
-      const el = fusedEl(state, 'hoop');
-      for (const hoop of tools.hoop.list) if (near(hoop.x, hoop.y)) taHoop(ctx, hoop.x, hoop.y - 4, hoop.r, clock, hoop.vx / 265, el, clamp((hoop.until - state.t) / 0.2, 0, 1));
-    }
-    {
-      const el = fusedEl(state, 'top');
-      for (const top of tools.top.list) if (near(top.x, top.y)) taTop(ctx, top.x, top.y, top.r, clock, top.id * 2.1, el);
-    }
-    {
-      const el = fusedEl(state, 'boomerang');
-      for (const b of tools.boomerang.list) if (near(b.x, b.y)) taBoomerang(ctx, b.x, b.y, b.r, clock, b.id, el);
-    }
     if (cards.flail) {
       const el = fusedEl(state, 'flail');
       tools.flail.balls.forEach((ball, i) => {
@@ -289,7 +301,12 @@ export function createToolFx({ ctx, camera, particles }) {
     if (cards.hive) {
       const el = fusedEl(state, 'hive');
       taHive(ctx, player.x + 22, player.y - 34 + Math.sin(clock * 2.2) * 1.6, 0.62);
-      for (const bee of tools.hive.bees) if (near(bee.x, bee.y)) taBee(ctx, bee.x, bee.y, 0.78, clock, bee.id, bee.stuck ? bee.id % 2 === 0 : bee.vx < 0, el);
+      for (const bee of tools.hive.bees) {
+        if (!near(bee.x, bee.y)) continue;
+        ctx.globalAlpha = offHero(player, bee.x, bee.y, 10, 26);
+        taBee(ctx, bee.x, bee.y, 0.78, clock, bee.id, bee.stuck ? bee.id % 2 === 0 : bee.vx < 0, el);
+      }
+      ctx.globalAlpha = 1;
     }
     // 파리채: 들어 올리는 동안
     if (tools.swatter.swings.length) {
@@ -512,6 +529,6 @@ export function createToolFx({ ctx, camera, particles }) {
     ctx.restore();
   }
 
-  return { reset, handle, update, drawUnder, addLights, drawWorld, drawFx, drawTop, fusing: () => fusing };
+  return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx, drawTop, fusing: () => fusing };
 }
 export const TF_ELEMENT_IDS = Object.freeze(KIT_ELEMENTS.map(item => item.id));

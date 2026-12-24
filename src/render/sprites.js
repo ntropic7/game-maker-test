@@ -1,7 +1,7 @@
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
-import { TAU, clamp } from '../core/math.js';
+import { TAU } from '../core/math.js';
 import { penMirror } from './pen.js';
 import { vxWhiten } from './vfxArt.js';
 import { figDrawDaol, figDrawDodam, figDrawHammer, figDrawKid, figDrawPerson, figDrawPio } from './figureArt.js';

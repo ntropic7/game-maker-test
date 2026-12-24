@@ -2,7 +2,7 @@
 // 전에는 민무늬 주황 점이라 주울 것과 헷갈렸고, 무엇이 거기 있는지 알 수 없었다.
 // 배지(그림)는 돌리지 않고 꼬리만 방향으로 돌린다. 둘 다 처음 쓸 때 한 번 굽는다. 단위는 CSS 픽셀.
 import { TAU } from '../core/math.js';
-import { penBlob, penDot, penFigure, penLine, penPart } from './pen.js';
+import { penBlob, penDot, penFigure, penLimb, penLine, penPart } from './pen.js';
 import { figDrawKid, figDrawPerson } from './figureArt.js';
 import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
 import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestSprite, itLanternSprite, itSealSprite } from './itemArt.js';
@@ -144,3 +144,100 @@ export function bdDraw(ctx, kind, color, x, y, angle, scale = 1) {
   ctx.restore();
   ctx.drawImage(bdBadge(kind, color), x - s / 2, y - s / 2, s, s);
 }
+
+// ── 조이스틱: 폰에서는 판 내내 엄지 밑에 보인다. 전에는 얇은 원 하나와 민무늬 점이었다 ──
+const BD_STICK = 72; // 바탕 판 반변(중심에서)
+const BD_KNOB = 30;
+function bdBake(key, half, draw) {
+  let c = bdCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = half * 6;
+  const g = c.getContext('2d');
+  g.scale(3, 3);
+  g.translate(half, half);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
+  bdCache.set(key, c);
+  return c;
+}
+const bdRing = (g, r, w, color, a0 = 0, a1 = TAU) => { g.beginPath(); g.arc(0, 0, r, a0, a1); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
+const bdStickBase = r => bdBake(`stick|${r}`, BD_STICK, g => {
+  g.fillStyle = 'rgba(16,20,56,0.34)';
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(120,150,235,0.13)';
+  g.beginPath(); g.arc(0, 0, r * 0.6, 0, TAU); g.fill();
+  bdRing(g, r, 7, 'rgba(21,12,29,0.72)');
+  bdRing(g, r, 3, '#7f94d8');
+  bdRing(g, r, 3, '#cfdcff', Math.PI * 0.86, Math.PI * 1.62);
+  for (let i = 0; i < 4; i++) {
+    g.save();
+    g.rotate((i / 4) * TAU);
+    bdInk(g, '#aebcf0', () => { g.moveTo(r * 0.83, 0); g.lineTo(r * 0.68, -5); g.lineTo(r * 0.68, 5); g.closePath(); }, 1.4);
+    g.restore();
+  }
+});
+const bdStickArrow = r => bdBake(`arrow|${r}`, BD_STICK, g => bdInk(g, '#ffd23f', () => { g.moveTo(r + 9.5, 0); g.lineTo(r - 4, -9); g.quadraticCurveTo(r - 0.4, 0, r - 4, 9); g.closePath(); }, 2));
+const bdStickKnob = () => bdBake('knob', BD_KNOB, g => penFigure(g, () => {
+  // 푸른색: 금빛 탄 · 엽전과 헷갈리지 않는다
+  penBlob(g, '#7fa4f4', 0, 0, 20, 20, 0, { shade: '#4b6ccb', light: '#dce8ff', sx: 4, sy: 5, lx: 2, ly: 2.4, line: 0 });
+  penBlob(g, '#9dbcff', 0, -0.4, 11, 11, 0, { shade: '#dce8ff', light: '#4b6ccb', sx: 1.6, sy: 2, lx: 1.6, ly: 2, line: 0.8 });
+}, 2.6));
+// o = 누른 자리, k = 엄지 자리. alpha = 전체 옅기
+export function bdStick(ctx, ox, oy, kx, ky, radius, alpha = 1) {
+  const put = (c, x, y, half) => ctx.drawImage(c, x - half, y - half, half * 2, half * 2);
+  const far = Math.hypot(kx - ox, ky - oy);
+  ctx.globalAlpha = 0.62 * alpha;
+  put(bdStickBase(radius), ox, oy, BD_STICK);
+  if (far > 9) {
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(Math.atan2(ky - oy, kx - ox));
+    ctx.globalAlpha = 0.9 * alpha * Math.min(1, (far - 9) / 14);
+    put(bdStickArrow(radius), 0, 0, BD_STICK);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 0.86 * alpha;
+  put(bdStickKnob(), kx, ky, BD_KNOB);
+  ctx.globalAlpha = 1;
+}
+// 첫 판의 끌기 안내: 조이스틱을 쥔 장갑 손. 손끝이 (x, y)
+const BD_HAND = 46;
+const bdHandArt = () => bdBake('hand', BD_HAND, g => {
+  g.translate(-18, -30);
+  penFigure(g, () => {
+    penPart(g, '#3f6fd0', p => { p.moveTo(8, 52); p.lineTo(32, 48); p.lineTo(37, 68); p.lineTo(13, 73); p.closePath(); }, { shade: '#2a4a98', light: '#8fb4ff', sx: 3, sy: 0 });
+    penPart(g, '#fff6e6', p => { p.moveTo(3, 34); p.quadraticCurveTo(-1, 48, 9, 54); p.quadraticCurveTo(22, 58, 31, 50); p.quadraticCurveTo(37, 41, 33, 30); p.quadraticCurveTo(20, 24, 6, 28); p.closePath(); }, { shade: '#d6bdb0', sx: 3.4, sy: 3, line: 0 });
+    for (const [x, y, r] of [[29, 30, 5.4], [21.6, 26.4, 5.8], [13.6, 25, 6]]) penBlob(g, '#fff6e6', x, y, r, r + 1.4, 0, { shade: '#d6bdb0', sx: 1.8, sy: 1.6, line: 0.9 });
+    penLimb(g, '#fff6e6', 10.4, p => { p.moveTo(5.4, 32); p.lineTo(0.6, 4); }, { shade: '#d6bdb0', light: '#ffffff' });
+    penLimb(g, '#fff6e6', 8.6, p => { p.moveTo(6, 44); p.quadraticCurveTo(-5, 40, -8, 31); }, { shade: '#d6bdb0', light: '#ffffff' });
+  }, 2.6);
+});
+export function bdHand(ctx, x, y, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(bdHandArt(), x - BD_HAND + 18, y - BD_HAND + 30, BD_HAND * 2, BD_HAND * 2);
+  ctx.globalAlpha = 1;
+}
+// 말풍선: 먹 테 + 또렷한 그림자. (tx, ty) = 꼬리 끝, y = 몸통 위. 몸통이 아래로 밀렸으면(tail = false) 꼬리를 그리지 않는다
+export function bdBubble(ctx, text, x, y, tx, ty, tail) {
+  ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif';
+  const wide = ctx.measureText(text).width + 20;
+  const body = (dy, grow) => {
+    ctx.beginPath();
+    ctx.roundRect(x - wide / 2 - grow, y + dy - grow, wide + grow * 2, 25 + grow * 2, 11 + grow);
+    if (tail) { ctx.moveTo(tx - 6.5 - grow, y + 23 + dy); ctx.lineTo(tx, ty + dy + grow * 1.5); ctx.lineTo(tx + 6.5 + grow, y + 23 + dy); ctx.closePath(); }
+    ctx.fill();
+  };
+  ctx.fillStyle = 'rgba(21,12,29,0.45)';
+  body(3, 2.4);
+  ctx.fillStyle = '#150c1d';
+  body(0, 2.4);
+  ctx.fillStyle = '#fffaf0';
+  body(0, 0);
+  ctx.fillStyle = '#2a1a2c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 13);
+}
+export const bdBubbleWidth = (ctx, text) => { ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif'; return ctx.measureText(text).width + 20; };

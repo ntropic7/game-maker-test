@@ -301,7 +301,11 @@ export function createFormFx({ ctx, camera, particles }) {
           break;
         }
         case 'pillar':
-          if (near(item.x, item.y, 140)) faPillar(ctx, item.x, item.y + 6, item.r * 0.95, 150, clamp(k, 0.001, 0.999), clock);
+          if (near(item.x, item.y, 140)) {
+            ctx.globalAlpha = 0.9;
+            faPillar(ctx, item.x, item.y + 6, item.r * 0.88, 112, clamp(k, 0.001, 0.999), clock); // v0.29 150 → 112: 등대와 주인공을 통째로 가렸다
+            ctx.globalAlpha = 1;
+          }
           break;
         case 'frost': {
           const grow = Math.min(1, k * 4);

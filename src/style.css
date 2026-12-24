@@ -1854,7 +1854,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 @keyframes infuse-on { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 /* 머금기 이름표 칩(위쪽 가운데, 숨 고르기 · 지금 맡겨! 자리 아래로 비켜 선다). 띠 · 힌트 · 맡기기 배너 · 막 큰 글씨가 뜬 동안은 물러난다 */
 .infuse-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-family: var(--font); white-space: nowrap; pointer-events: none; }
-.infuse-chip[hidden] { display: none; }
+.infuse-chip[hidden], .hud:not(.boss-on) .infuse-chip { display: none; } /* 무기 칸 위 금빛 막대가 보이는 동안은 가운데 칩이 같은 말을 또 한다 */
 .ifc-icon { display: grid; color: var(--gold); }
 .ifc-icon svg { fill: rgba(255, 210, 122, 0.5); }
 .ifc-bar { display: block; }
@@ -2090,8 +2090,9 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 /* ── v0.27 보스 연출(render/bossStage.js · main.js cineSignal): HUD가 물러나고 위아래 검은 띠가 들어온다.
    이름 카드는 포효하는 순간 화면 아래쪽에 크게(몸을 가리지 않게) ── */
 .hud { transition: opacity 0.22s ease; }
-.cine-on .hud { opacity: 0; }
-.cine-on .hud * { pointer-events: none !important; }
+.cine-on .hud, .dawn-on .hud, .lost-on .hud { opacity: 0; }
+.lost-on .hud { transition: opacity 0.4s ease 0.7s; }
+.cine-on .hud *, .dawn-on .hud *, .lost-on .hud * { pointer-events: none !important; }
 .cine-bar { position: absolute; left: 0; right: 0; height: calc(7.5% + var(--safe-t)); background: #212952; pointer-events: none; transform: scaleY(0); transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1); }
 .cine-bar.top { top: 0; transform-origin: top; }
 .cine-bar.bottom { bottom: 0; transform-origin: bottom; }
