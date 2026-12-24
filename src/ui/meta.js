@@ -60,7 +60,7 @@ export function uiStepPick(profile, sel) {
   const guns = now.n > best ? uiStepWeapons(now.n) : [];
   const rule = uiStepRule(now.n);
   return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
-      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row">${nodes}</div></div>
+      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row" style="--go:${(open - 1) / (STEP_MAX - 1)}">${nodes}</div></div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${rule ? `<span>${uiEsc(rule)}</span>` : ''}</p>
       ${prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>클리어 보상</small>${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;
@@ -121,12 +121,12 @@ export function uiAchieveCount(profile) {
   const list = achievementList(profile);
   return { done: list.filter(item => item.done).length, total: list.length };
 }
-// 시작 화면 도감 줄 옆의 작은 단추: 트로피 + "도전" + 3/20
+// 시작 화면 맨 아래 줄의 칸: 트로피 + "도전" + 3/20
 export function uiAchieveBtn(profile) {
   const { done, total } = uiAchieveCount(profile);
-  return `<button class="achv-btn" id="achv-btn" type="button" aria-label="${uiEsc(`도전 과제 열기. ${total}개 중 ${done}개 달성`)}">
-      <i aria-hidden="true">${icon('trophy')}</i>
-      <span aria-hidden="true"><small>도전</small><b>${done}<i>/${total}</i></b></span>
+  return `<button class="nav-tile achv-btn" id="achv-btn" type="button" aria-label="${uiEsc(`도전 과제 열기. ${total}개 중 ${done}개 달성`)}">
+      <i class="nt-icon" aria-hidden="true">${icon('trophy')}</i>
+      <span class="nt-text" aria-hidden="true"><small>도전</small><b>${done}<i>/${total}</i></b></span>
     </button>`;
 }
 // 진행도가 퍼센트인 과제(도감 절반)
@@ -147,7 +147,7 @@ export function uiAchieveView(profile) {
     const kind = item.reward && item.reward.gift ? 'gift' : 'title';
     const label = `${item.name}. ${item.line}. ${item.done ? '달성' : progress ? `${progress[0]}${unit}/${progress[1]}${unit}` : '아직'}. ${uiRewardText(item.reward, false)}`;
     return `<li class="av-item ${item.done ? 'done' : 'todo'}" data-achv="${uiEsc(item.id)}" aria-label="${uiEsc(label)}">
-        <i class="av-mark" aria-hidden="true">${icon(item.done ? 'check' : 'trophy')}</i>
+        <i class="av-mark" aria-hidden="true">${icon('trophy')}${item.done ? `<em class="av-check">${icon('check')}</em>` : ''}</i>
         <span class="av-body" aria-hidden="true"><b>${uiEsc(item.name)}</b><span class="av-line">${uiEsc(item.line)}</span>${bar}<em class="av-reward ${kind}">${uiEsc(uiRewardText(item.reward, false))}</em></span>
       </li>`;
   }).join('');

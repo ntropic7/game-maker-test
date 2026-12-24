@@ -9,8 +9,9 @@ import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
-import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
+import { uiEsc, uiGx, uiItemIcon, uiItemIconName, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
@@ -115,12 +116,12 @@ export function uiCharTiles(profile, selected) {
       ? `<span class="ct-rec">${lines.filter(Boolean).map(line => `<span>${uiEsc(line)}</span>`).join('')}</span>`
       : '<span class="ct-rec fresh"><i class="ct-star"></i>아직 안 함</span>';
     const label = `${char.name}, ${char.kind}. ${char.desc}. ${lines ? lines.filter(Boolean).join(', ') : '아직 안 함'}${record.bestRank ? `. 최고 랭크 ${record.bestRank}, ${record.bestScore}점` : ''}`;
-    // v0.20 그 캐릭터의 최고 랭크: 이름 옆 작은 도장(글자만). 아직 없으면 그리지 않는다
+    // v0.20 그 캐릭터의 최고 랭크: 작은 도장(글자만). v0.29 칸 오른쪽 위에, 무기 갈래(em)는 왼쪽 위에 앉는다(CSS). 아직 없으면 그리지 않는다
     const best = record.bestRank ? `<b class="ct-rank grade-${record.bestRank}">${record.bestRank}</b>` : '';
     return `<button class="char-tile char-${char.id}${on ? ' on' : ''}${lines ? '' : ' fresh'}" id="char-${char.id}" type="button" data-char="${char.id}" aria-pressed="${on}" aria-label="${uiEsc(label)}">
         <i class="ct-art" aria-hidden="true"><img src="${ptBust(char.id)}" alt=""></i>
-        <span class="ct-name" aria-hidden="true">${uiEsc(char.name)}${best}<em>${uiEsc(char.kind)}</em></span>
-        <span aria-hidden="true">${rec}</span>
+        <span class="ct-plate"><span class="ct-name" aria-hidden="true">${uiEsc(char.name)}${best}<em>${uiEsc(char.kind)}</em></span>
+        <span aria-hidden="true">${rec}</span></span>
       </button>`;
   }).join('');
 }
@@ -142,15 +143,13 @@ export function uiStartBlock(profile, selected, opts = {}) {
       </div>`;
 }
 
-// 도감 줄(누르면 도감 화면): 진화 · 몬스터 · 아이템 개수
+// 도감 칸(누르면 도감 화면): 찾은 것 전부의 수. 진화 · 몬스터 · 아이템으로 나눈 수는 도감 안과 읽기 도우미 글에
 export function uiCodexRow(profile) {
   const counts = uiFoundCounts(profile);
-  const cell = (key, name) => `<span class="cr-cell"><small>${name}</small><b>${counts[key].lit}<i>/${counts[key].total}</i></b></span>`;
-  return `<button class="codex-row" id="codex-btn" type="button" aria-label="${uiEsc(`도감 열기. ${uiFoundLine(counts)}`)}">
-      <i class="cr-icon" aria-hidden="true">${icon('book')}</i>
-      <span class="cr-title" aria-hidden="true">도감</span>
-      <span class="cr-cells" aria-hidden="true">${cell('evolutions', '진화')}${cell('monsters', '몬스터')}${cell('items', '아이템')}</span>
-      <i class="cr-chev" aria-hidden="true"></i>
+  const all = Object.values(counts).reduce((sum, part) => ({ lit: sum.lit + part.lit, total: sum.total + part.total }), { lit: 0, total: 0 });
+  return `<button class="nav-tile codex-row" id="codex-btn" type="button" aria-label="${uiEsc(`도감 열기. ${uiFoundLine(counts)}`)}">
+      <i class="nt-icon" aria-hidden="true">${icon('book')}</i>
+      <span class="nt-text" aria-hidden="true"><small>도감</small><b>${all.lit}<i>/${all.total}</i></b></span>
     </button>`;
 }
 
@@ -270,8 +269,9 @@ function uiFoundStrip(found) {
       return KIT_WEAPON_BY_ID[weapon] ? kiImg(KIT_WEAPON_BY_ID[weapon].icon, el) : icon('star');
     }
     if (entry.type === 'items' && (KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id])) return kiImg((KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id]).icon);
-    if (entry.type === 'items') return uiItemIcon(ITEM_BY_ID[entry.id] || { id: entry.id }, ITEM_BY_ID[entry.id] ? uiCatOf(ITEM_BY_ID[entry.id]) : 'weapon');
-    return icon(['burr', 'kingBurr', 'gnawer', 'moth', 'crown', 'beetle'].includes(entry.id) ? entry.id : entry.id === 'elite' ? 'crown' : 'moth');
+    if (entry.type === 'items') return uiKitIcon(ITEM_BY_ID[entry.id] || { id: entry.id });
+    const picture = cdxPicture(entry.id); // 판에서 만난 그 몹의 그림
+    return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : icon('moth');
   };
   const label = `새로 발견: ${newly.map(entry => `${UI_FOUND_WORD[entry.type] || ''} ${entry.name}`).join(', ')}`;
   return `<section class="found-new${newly.some(entry => entry.type === 'evolutions' || entry.type === 'fusions') ? ' has-evo' : ''}" id="found-new" role="img" aria-label="${uiEsc(label)}">
@@ -423,7 +423,7 @@ function uiReachHead(summary, r, rankLabel) {
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
-      <h2 id="result-title" tabindex="-1">${uiEsc(uiResultTitle(summary))}</h2>
+      <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
       ${sub ? `<p class="result-sub" id="result-scene">${uiEsc(sub)}</p>` : ''}
       <span class="sr-only" id="result-rank-label">${uiEsc(rankLabel)}</span>

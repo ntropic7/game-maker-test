@@ -4,7 +4,7 @@
 import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { kaDraw, kaHas } from '../render/kitArt.js';
 import { kiCanvas, kiImg, kiName } from '../render/kitIcon.js';
-import { uiArrow, uiEsc, uiIsLegend, uiItemIcon } from './bag.js';
+import { uiArrow, uiEsc, uiGx, uiIsLegend, uiItemIcon } from './bag.js';
 import { faceSvg } from './icons.js';
 
 // 칠한 아이콘(없으면 옛 선 그림)
@@ -68,7 +68,7 @@ export function uiKitWindow(offer) {
 const UI_KIT_TITLE = { start: '무기 고르기', fuse: '진화', gold: '황금 카드', level: '레벨 업' };
 export function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
-  return `<div class="cards-head kc-head"><p class="kc-title">${title}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
+  return `<div class="cards-head kc-head${reroll ? ' side' : ''}"><p class="kc-title">${uiGx(title)}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
     <div class="kc-list count-${offer.length}">${offer.map(uiKitCard).join('')}</div>`;
 }
 export const uiKitAria = mode => (mode === 'start' ? '무기 고르기' : mode === 'fuse' ? '진화 고르기' : mode === 'gold' ? '황금 카드 고르기' : '레벨 업 카드 고르기');

@@ -71,7 +71,7 @@ function uiRecordRow(entry, index) {
 // 목록(판 기록 판 몸통). 없으면 한 줄
 export function uiRecordsView(list) {
   const rows = (Array.isArray(list) ? list : []).filter(entry => entry && typeof entry === 'object');
-  if (!rows.length) return `<p class="rec-empty" id="records-empty"><i aria-hidden="true">${icon('moon')}</i>${uiEsc(uiV22Text('records.empty'))}</p>`;
+  if (!rows.length) return `<p class="rec-empty" id="records-empty"><i aria-hidden="true">${icon('record')}</i>${uiEsc(uiV22Text('records.empty'))}</p>`;
   return `<ul class="rec-list" id="records-list">${rows.map(uiRecordRow).join('')}</ul>`;
 }
 

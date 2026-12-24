@@ -944,7 +944,7 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.match(html, /<b class="rank-score" id="rank-score" data-score="63">63<\/b>점/);
   // 맨 위 제목(#result-title)은 어떻게 끝났나
   assert.doesNotMatch(html, /grade-title|rank-title|rank-hint/);
-  assert.match(html, /<h2 id="result-title" tabindex="-1">클리어<\/h2>/);
+  assert.match(html, /<h2 id="result-title" tabindex="-1"><span class="gx" data-t="클리어">클리어<\/span><\/h2>/);
   assert.match(html, /<canvas class="rh-art" id="result-art" data-kind="win" data-char="pio"/, 'v0.29 머리 그림: 어떻게 끝났나 + 그 캐릭터');
   assert.match(html, /<i class="rb-star"><\/i>최고 기록/);
   assert.match(html, /<span class="rank-before" id="rank-before">지난 최고 C<\/span>/);
@@ -1125,7 +1125,8 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assert.equal(await page.locator('#title-village .vb-dot').count(), 0);
       assert.match(await text('#step-line'), /^1단계 고요한 밤/, '고른 단계의 이름');
       assert.equal(await page.locator('.deep-pill, #gift-row, #stage-ferry').count(), 0, '옛 깊은 밤 단추 · 준비 중인 2탄 칸은 없고, 시작 선물은 아직 없다');
-      assert.match(await text('#codex-btn'), /도감.*진화 ?0\/114.*몬스터 ?0\/16.*아이템 ?0\/44/, 'v0.28 진화 = 무기 19 × 속성 6');
+      assert.match(await text('#codex-btn'), /^도감 ?0\/174$/, 'v0.29 단추에는 모은 수 하나만(진화 114 + 몬스터 16 + 아이템 44)');
+      assert.match(await page.getAttribute('#codex-btn', 'aria-label'), /진화 ?0\/114.*몬스터 ?0\/16.*아이템 ?0\/44/, '읽기 도우미에는 갈래마다');
       assert.equal(await page.locator('#lab, #night-tile, #night-locked, #title-codex, .face-card, .records').count(), 0, '옛 밤 카드·도감 띠·기록 줄 없음(기록은 도감 안)');
       const list = await rects(page, ['#char-pio', '#char-daol', '#char-dodam', '#start-btn', '#char-info', '#stage-row', '#codex-btn', '#achv-btn', '#title-village']);
       // 스테이지 줄은 누르는 곳이 아니다(알림판): 터치 크기 검사에서 뺀다
@@ -1133,8 +1134,8 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assertLayout(list, width, height, `${width}×${height} 시작 화면`);
       assert.deepEqual(await overflowX(page), [], '가로 넘침');
       const [pio, , , start, , stage, codexRow, achv, villageRow] = list;
-      assert.ok(villageRow.bottom <= pio.y && pio.bottom <= stage.y && stage.bottom <= start.y && start.bottom <= codexRow.y, '마을 → 칸 → 단계 → 출발 → 도감 순서');
-      assert.ok(Math.abs(achv.y - codexRow.y) <= 1 && achv.x >= codexRow.right, '도전 과제 단추는 도감 줄 오른쪽');
+      assert.ok(pio.bottom <= stage.y && stage.bottom <= start.y && start.bottom <= villageRow.y, '칸 → 단계 → 출발 → 마을 · 도감 · 도전 줄');
+      assert.ok(Math.abs(achv.y - codexRow.y) <= 1 && Math.abs(villageRow.y - codexRow.y) <= 1 && codexRow.x >= villageRow.right && achv.x >= codexRow.right, 'v0.29 맨 아랫줄: 마을 · 도감 · 도전');
       // 첫 실행은 그대로: 출동 단추 하나(피오의 튜토리얼 밤), 캐릭터 고르기 없음
       await page.evaluate(() => { const p = window.makeProfile([]); p.runs = 0; p.tutorialDone = false; window.ui.showTitle(p); });
       assert.equal(await page.locator('#char-pick').count(), 0);
@@ -1220,7 +1221,7 @@ test('하네스 도감(v0.28): 도감 줄 → 진화 114칸(무기 19 × 속성 
       records: { fastestDawn: 291, maxLine: 12, maxBurstKills: 40, goldReturns: 3, maxK: 20 },
       found: { fusions: { 'split:thunder': true, 'split:frost': true, 'top:blast': true }, monsters: { moth: true, gnawer: true }, items: { split: true, flint: true, top: true } },
     });
-    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /진화3\/114몬스터2\/16아이템3\/44/);
+    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /^도감8\/174$/);
     await page.click('#codex-btn');
     assert.equal(await page.evaluate(() => window.ui.codexOpen()), true);
     const info = await page.evaluate(() => {
@@ -1606,7 +1607,7 @@ const OFFER_EVO = [
 ];
 for (const [width, height] of [[320, 568], [360, 640], [360, 740], [412, 915]]) {
   test(`${width}×${height} 하네스 카드(v0.20): 세로 넓은 카드 · 종류 띠 · 단계 변화 · 설명 · 수치(지금 → 고른 뒤) · 진화 짝, 빈 설명은 숨김, 다시 뽑기(N), 가로 넘침 없음`, async () => {
-    const { ICONS } = await import('../src/ui/icons.js');
+    const { icon } = await import('../src/ui/icons.js');
     const env = await openHarness({ width, height });
     const { page } = env;
     const paths = markup => [...markup.matchAll(/ d="([^"]+)"/g)].map(m => m[1]);
@@ -1652,7 +1653,7 @@ for (const [width, height] of [[320, 568], [360, 640], [360, 740], [412, 915]]) 
       assert.match(cards[0].base, /polygon/, '무기 받침은 칼날 모양');
       const [lh] = await rects(page, ['#lh-chip']);
       for (const [k, c] of cards.entries()) {
-        assert.deepEqual(c.d, paths(ICONS[OFFER_MIXED[k].icon]), `${c.id}: 제 그림`);
+        assert.deepEqual(c.d, paths(icon(OFFER_MIXED[k].icon)), `${c.id}: 제 그림`);
         assert.ok(c.box.y >= lh.bottom && c.box.bottom <= height + 0.5, `${c.id} HUD 첫 두 줄 아래, 화면 안 ${JSON.stringify(c.box)}`);
         assert.ok(c.box.x >= -0.5 && c.box.right <= width + 0.5 && c.box.w >= width - 40 && c.box.h >= 56, `${c.id} 넓은 카드·터치 크기 ${JSON.stringify(c.box)}`);
         assert.ok(!c.spill, `${c.id}: 글이 카드 밖으로 새지 않는다`);
@@ -1685,7 +1686,7 @@ for (const [width, height] of [[320, 568], [360, 640], [360, 740], [412, 915]]) 
       assert.deepEqual(cards.map(c => [c.desc, c.line, c.next]), [[null, '빛탄이 꿰뚫고 별가루가 흩어짐', null], [null, '더 자주 쏨', null], [null, '길 잃은 주민이 먼저 다가옴', null]], '빈 설명·수치는 숨긴다');
       assert.equal(await page.locator('#cards .lc-desc, #cards .lc-nums').count(), 0);
       assert.ok(cards[0].from, '진화 카드: 원래 무기(빛탄) 그림 → 진화 그림');
-      assert.deepEqual(cards[0].d, paths(ICONS['evo-split']));
+      assert.deepEqual(cards[0].d, paths(icon('evo-split')));
       assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.lantern-card.cat-evolution')).boxShadow), /255, 226, 122/, '진화 카드 금테');
       for (const c of cards) assert.ok(c.box.y >= lh.bottom && c.box.bottom <= height + 0.5 && !c.spill, `${c.id} 자리 ${JSON.stringify(c.box)}`);
       // 고르면 점화 뒤 onCard
@@ -2070,7 +2071,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
   });
 }
 
-test('하네스 시작 화면(v0.20): 캐릭터 이름 옆에 최고 랭크 작은 도장(없으면 없음), 읽기 도우미에도 최고 랭크·점수', async () => {
+test('하네스 시작 화면(v0.20): 캐릭터 칸 오른쪽 위에 최고 랭크 작은 도장(없으면 없음), 읽기 도우미에도 최고 랭크·점수', async () => {
   const env = await openHarness({ width: 360, height: 640 });
   const { page } = env;
   try {
@@ -2080,17 +2081,15 @@ test('하네스 시작 화면(v0.20): 캐릭터 이름 옆에 최고 랭크 작�
     assert.match(await page.getAttribute('#char-pio', 'aria-label'), /최고 랭크 S, 92점$/);
     assert.doesNotMatch(await page.getAttribute('#char-dodam', 'aria-label'), /랭크/);
     assert.match((await page.textContent('#char-pio .ct-rec')).replace(/\s+/g, ' ').trim(), /^클리어 2번 ?최고 4:51$/, '기록 줄은 그대로');
-    // 도장은 이름 바로 옆(같은 줄, 오른쪽), 칸 안에 들고 기록 줄을 가리지 않는다
+    // v0.29 도장은 칸 오른쪽 위 모서리: 칸 안에 들고 이름과 기록 줄을 가리지 않는다
     const box = await page.evaluate(() => [...document.querySelectorAll('.char-tile .ct-rank')].map(badge => {
       const tile = badge.closest('.char-tile').getBoundingClientRect();
       const b = badge.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(badge.parentElement.firstChild);
-      const name = range.getBoundingClientRect();
+      const name = badge.closest('.char-tile').querySelector('.ct-name').getBoundingClientRect();
       const rec = badge.closest('.char-tile').querySelector('.ct-rec').getBoundingClientRect();
-      return { inside: b.left >= tile.left - 0.5 && b.right <= tile.right + 0.5, besideName: b.left >= name.right - 1 && b.left - name.right <= 8 && Math.abs((b.top + b.bottom) / 2 - (name.top + name.bottom) / 2) <= 4, overRec: b.bottom > rec.top && b.top < rec.bottom };
+      return { inside: b.left >= tile.left - 0.5 && b.right <= tile.right + 0.5 && b.top >= tile.top - 0.5, corner: tile.right - b.right <= 10 && b.top - tile.top <= 10, overText: b.bottom > Math.min(name.top, rec.top) };
     }));
-    assert.deepEqual(box, [{ inside: true, besideName: true, overRec: false }, { inside: true, besideName: true, overRec: false }]);
+    assert.deepEqual(box, [{ inside: true, corner: true, overText: false }, { inside: true, corner: true, overText: false }]);
     assert.deepEqual(await overflowX(page), [], '가로 넘침');
     assert.deepEqual(env.errors, []);
   } finally {

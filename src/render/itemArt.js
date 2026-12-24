@@ -361,11 +361,19 @@ export function itChestSprite(gold, open) {
   const key = (gold ? 2 : 0) + (open ? 1 : 0);
   if (itChestCache[key]) return itChestCache[key];
   const { canvas, g } = itCanvas(IT_CHEST_W, IT_CHEST_H);
+  itChestInto(g, gold, open);
+  itChestCache[key] = canvas;
+  return canvas;
+}
+function itChestInto(g, gold, open) {
   g.translate(IT_CHEST_W / 2, IT_CHEST_FOOT);
   penShadow(g, 19, 4.8, 0.42, 1.6, 0.6);
-  const tone = gold ? IT_GOLD : IT_WOOD;
-  penFigure(g, () => (open ? itChestOpen : itChestShut)(g, gold, tone), 2.1);
-  itChestCache[key] = canvas;
+  penFigure(g, () => (open ? itChestOpen : itChestShut)(g, gold, gold ? IT_GOLD : IT_WOOD), 2.1);
+}
+// 상자를 여는 창에 띄우는 큰 그림(판의 상자는 작게 구워 크게 늘리면 흐리다)
+export function itChestLarge(gold, open) {
+  const { canvas, g } = itCanvas(IT_CHEST_W, IT_CHEST_H, IT_PX * 2);
+  itChestInto(g, gold, open);
   return canvas;
 }
 

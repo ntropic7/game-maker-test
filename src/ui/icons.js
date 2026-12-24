@@ -1,6 +1,7 @@
 // UI 아이콘과 얼굴: 아이콘은 인라인 SVG 문자열, 얼굴은 portraitArt.js가 구운 그림(외부 파일·폰트 없음).
 // 카드 아이콘 문법(v0.11): 24×24, 선만(fill 없음), 굵기 2, 둥근 끝. 금빛 등불·도감·사건 아이콘도 같은 문법을 따른다.
 import { ptFace } from '../render/portraitArt.js';
+import { picHas, picIcon } from './paintIcons.js';
 
 export const ICONS = {
   split: '<path d="M12 20V9M12 9 6 3M12 9l6-6M12 9V2" />',
@@ -277,7 +278,7 @@ export const UI_TRAIN_ICON = {
   dodamReady: 'exp-builder', dodamLife: 'turret', dodamExtra: 'totem',
 };
 export const UI_BUILDING_ICON = { training: 'bld-training', forge: 'bld-forge', tower: 'bld-tower' };
-export const uiHasIcon = name => Boolean(ICONS[name] || ICONS[UI_ICON_ALIAS[name]]);
+export const uiHasIcon = name => Boolean(ICONS[name] || picHas(name) || ICONS[UI_ICON_ALIAS[name]]);
 
 // v0.15 "손을 떼면 펑!" 엄지 그림(색을 칠한 손가락 끝, 손톱이 보이는 쪽). 24×46 안에 그리고, 끝(아래)이 화면에 닿는 자리다.
 // HUD 큰 안내(UI_LIFT_ICON)와 B 설명 그림의 엄지가 같은 모양을 쓴다.
@@ -302,8 +303,13 @@ export const UI_HILL = '<svg viewBox="0 0 56 44" aria-hidden="true"><path d="M0 
 // 잠긴 안개 나루 실루엣(회색): 강물 띠, 나룻배를 이은 배다리, 꺼진 등롱 기둥, 안개 한 줄
 export const UI_FERRY_LOCKED = '<svg viewBox="0 0 64 44" aria-hidden="true"><ellipse cx="22" cy="21" rx="20" ry="3.2" fill="#5c6a74" opacity=".22"/><ellipse cx="44" cy="18.5" rx="16" ry="2.6" fill="#5c6a74" opacity=".18"/><path d="M0 26h64v18H0Z" fill="#1d2832"/><path d="M4 31q4-2 8 0t8 0M38 37q4-2 8 0t8 0" fill="none" stroke="#33434f" stroke-width="1.4" stroke-linecap="round"/><path d="M14 27.5h36" stroke="#4d5a65" stroke-width="2.2" stroke-linecap="round"/><path d="M15 28.6h8l-1.4 3.4h-5.2ZM28 28.6h8l-1.4 3.4h-5.2ZM41 28.6h8l-1.4 3.4h-5.2Z" fill="#3d4954"/><path d="M54 27V11.5M54 12.5h-5" fill="none" stroke="#4d5a65" stroke-width="1.7" stroke-linecap="round"/><path d="M49 12.8v1.4" stroke="#4d5a65" stroke-width="1"/><path d="M47.4 14.4h3.2l-.4 4.6h-2.4Z" fill="#46535e"/></svg>';
 
-export const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS[UI_ICON_ALIAS[name]] || ICONS.heart}</svg>`;
-export const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5-8-11.2A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8 3.2C20 16 12 21 12 21Z"/></svg>';
+// v0.29: 그림이 있으면 그림(paintIcons.js), 부호(화살표 · 닫기 · 복사)와 옛 이름은 선 그대로
+export const icon = name => {
+  const real = ICONS[name] || picHas(name) ? name : UI_ICON_ALIAS[name] || 'heart';
+  return picIcon(real) || `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[real] || ICONS.heart}</svg>`;
+};
+export const HEART = icon('heart');
+export const HEART_EMPTY = icon('heart-empty');
 
 // 잔칫상 목도리(하트 옆 표식): 보리 할머니 수건과 같은 주황, 색을 칠한 작은 그림.
 export const UI_SCARF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 8.4c5 3.4 11.8 3.4 16.8 0l.6 3.9c-5.4 3.7-12.6 3.7-18 0Z" fill="#ff9466" stroke="#ffe2cf" stroke-width="1.2" stroke-linejoin="round"/><path d="M14.2 13.6l.9 7.3 3.3-.9-1.4-7.2Z" fill="#e8704a" stroke="#ffe2cf" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.4 10.6l.4 2.9M11 11.4v2.8M14.6 11.2l-.3 2.9" stroke="#c8553a" stroke-width="1.3" stroke-linecap="round"/></svg>';

@@ -783,6 +783,12 @@ const MB_WHOLE = Object.freeze({
   wisp: [mbDrawWisp, () => mbPutAt(0, MB_WISP_EYE.y)],
   boar: [mbDrawBoar, (pose, f) => mbBoarEye(pose, f, mbAt)],
 });
+// 몸 가운데 높이 · 두르는 테 반지름 · 정수리 높이(판 단위, 발밑이 0). 감기는 실 · 묶는 그물 · 잠든 음표처럼 몸에 맞춰 얹는 이펙트가 쓴다
+export const MB_BODY = Object.freeze({
+  moth: Object.freeze([21, 13.5, 37]), biter: Object.freeze([16, 19, 38]), lump: Object.freeze([27, 27, 58]), gnawer: Object.freeze([12, 16, 28]), burr: Object.freeze([17, 19, 40]), apple: Object.freeze([18, 17, 44]),
+  worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
+  kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
+});
 export function mbDrawWhole(g, kind, pose = 0, f = 0) {
   const [body, eyeAt] = MB_WHOLE[kind];
   g.save();

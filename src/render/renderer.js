@@ -1487,7 +1487,7 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,255,255,0.65)' : 'rgba(255,70,60,0.45)';
+      ctx.fillStyle = final && blinkOn ? 'rgba(255,238,230,0.4)' : 'rgba(255,70,60,0.45)'; // 마지막 깜박임이 발밑을 하얗게 덮지 않게(테두리가 희게 바뀌는 것으로 충분하다)
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
       ctx.fill();

@@ -9,6 +9,7 @@ import { EVOLVE } from '../core/config.js';
 import { lineWeight, goldThresholds } from '../core/run.js';
 import { glowSprite } from './particles.js';
 import { worldToScreen, addFlash, addTrauma, isOnScreen } from './camera.js';
+import { MB_BODY } from './mobArt.js';
 import { vxColumn } from './vfxArt.js';
 
 const GFX_GOLD = '#ffd45a';
@@ -693,8 +694,9 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     let any = false;
     for (const enemy of state.enemies) {
       if (!(enemy.netted > state.t) || !isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
-      const cy = enemy.y - (enemy.kind === 'moth' ? 18 : enemy.kind === 'lump' ? 22 : 10);
-      const s = enemy.kind === 'lump' ? 14 : 9;
+      const body = MB_BODY[enemy.kind] || MB_BODY.moth;
+      const cy = enemy.y - body[0];
+      const s = body[1] * 0.7;
       ctx.moveTo(enemy.x - s, cy - s); ctx.lineTo(enemy.x + s, cy + s * 0.8);
       ctx.moveTo(enemy.x + s, cy - s); ctx.lineTo(enemy.x - s, cy + s * 0.8);
       let best = null;
@@ -968,7 +970,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       any = true;
       const phase = (clock * 0.85 + enemy.id * 0.37) % 1;
-      const head = enemy.kind === 'moth' ? 34 : enemy.kind === 'lump' ? 48 : 26;
+      const head = (MB_BODY[enemy.kind] || MB_BODY.moth)[2];
       const x = enemy.x + 8 + Math.sin(phase * TAU) * 3;
       const y = enemy.y - head - phase * 16;
       ctx.globalAlpha = Math.sin(phase * Math.PI) * Math.min(1, enemy.sleep / 0.4);

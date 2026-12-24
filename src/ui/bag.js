@@ -4,13 +4,15 @@
 // 글꼴(Noto Sans KR 부분 글꼴)에 → ✓ ★ ● ○ ♥ ✕가 없다: 화살표·갖춤·별·단계 점은 글자 대신 아이콘·CSS 모양으로 그린다.
 import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON, VILLAGE_SLOTS, evolutionOf } from '../core/items.js';
 import { FOUND_FUSIONS, FOUND_ITEMS, FOUND_MONSTERS, MONSTER_NAMES, formatTime } from '../save.js';
-import { cdxCoin } from '../render/codexArt.js';
+import { cdxChest, cdxCoin } from '../render/codexArt.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 import { UI_MEET_CARDS, UI_MEET_RULE_ORDER, uiMeetCard, uiMeetLit, uiMeetArt } from './meetCards.js';
 
+// v0.29 큰 게임 글자(style.css .gx): 먹 테 + 노랑에서 주황으로 바뀌는 속. 테와 속은 ::before · ::after가 data-t로 그린다
+export const uiGx = (text, cls = '') => `<span class="gx${cls ? ` ${cls}` : ''}" data-t="${uiEsc(text)}">${uiEsc(text)}</span>`;
 export const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // 띠 글(PM 결정: 즉시 아이템은 "즉시"). items.js ITEM_CATS의 색은 그대로 쓴다.
@@ -562,11 +564,11 @@ export function uiChestMarkup(chest, kit = null) {
     return detail ? `${head}, ${detail}` : head;
   }).join(', ')}`;
   return `<div class="chest-panel">
-      <p class="chest-title" id="chest-title">${title}</p>
+      <p class="chest-title" id="chest-title">${uiGx(title)}</p>
       <p class="chest-sub" id="chest-sub" aria-hidden="true"></p>
       <div class="chest-art" aria-hidden="true">
         <i class="chest-rays"></i>
-        <svg class="chest-svg" viewBox="0 0 96 72"><g class="chest-lid"><path d="M10 30a38 22 0 0 1 76 0v4H10Z"/><path class="chest-band" d="M44 8.4h8V34h-8Z"/></g><path class="chest-body" d="M10 34h76v32a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4Z"/><path class="chest-band" d="M44 34h8v36h-8Z"/><rect class="chest-lock" x="42" y="38" width="12" height="11" rx="2.4"/></svg>
+        <span class="chest-pic">${cdxChest(gold)}</span>
       </div>
       <div class="chest-rewards count-${rewards.length}${hasEvo ? ' has-evo' : ''}">${slots}</div>
       <p class="chest-sr" id="chest-sr" aria-live="polite"></p>

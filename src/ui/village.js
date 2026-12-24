@@ -14,7 +14,7 @@ import { trainCost, unsealCost, canUnseal, forgeWeapons, forgeCost, canForge, ru
 import { uiV22Text } from './v22copy.js';
 import { drawVillage } from './villageArt.js';
 import { icon, faceSvg, uiCharFace } from './icons.js';
-import { uiEsc, uiFill, uiIsLegend, uiIconOr, uiShardIcon, uiSentences } from './bag.js';
+import { uiEsc, uiGx, uiFill, uiIsLegend, uiIconOr, uiShardIcon, uiSentences } from './bag.js';
 import { uiKitIcon } from './kitCards.js';
 import { UI_CHARS, UI_RANK_GRADES, uiVillageView } from './result.js';
 import { uiAchieveCount } from './meta.js';
@@ -24,10 +24,10 @@ const UI_V_CHAR_IDS = ['pio', 'daol', 'dodam'];
 // 훈련장 안 묶음: 공통 9종(모두) · 캐릭터 특기(§2.2b) 3종씩
 export const UI_TRAIN_GROUPS = ['common', 'pio', 'daol', 'dodam'];
 // 그림 팀 그림이 오기 전 쓰는 그림: 건물(building-<id>) · 훈련(train-<id>)
-const UI_V_BUILDING_ICON = { training: 'drum', forge: 'exp-builder', tower: 'moon' };
+const UI_V_BUILDING_ICON = { training: 'bld-training', forge: 'bld-forge', tower: 'bld-tower' };
 const UI_V_TRAIN_ICON = {
-  heart: 'heart', power: 'flint', swift: 'boots', haste: 'fieldTime', reach: 'ringPull', study: 'mote', beacon: 'repair', reroll: 'reroll', revive: 'sun',
-  pioRate: 'heatFast', pioReach: 'wide', pioExtra: 'split', daolThread: 'silk', daolField: 'fieldPower', daolExtra: 'fieldCount', dodamReady: 'exp-builder', dodamLife: 'sturdy', dodamExtra: 'turret',
+  heart: 'train-heart', power: 'train-power', swift: 'train-swift', haste: 'train-haste', reach: 'train-reach', study: 'train-study', beacon: 'train-beacon', reroll: 'reroll', revive: 'train-revive',
+  pioRate: 'split', pioReach: 'long', pioExtra: 'evo-split', daolThread: 'silk', daolField: 'wide', daolExtra: 'fieldCount', dodamReady: 'exp-builder', dodamLife: 'sturdy', dodamExtra: 'turret',
 };
 // 특기 id는 캐릭터 id로 시작한다(설계 §2.2b: pioRate · daolThread · dodamReady …). 그 밖은 공통
 export const uiTrainGroupOf = id => UI_V_CHAR_IDS.find(char => id.length > char.length && id.startsWith(char) && id[char.length] === id[char.length].toUpperCase()) || 'common';
@@ -317,7 +317,7 @@ export function uiRunsButton(profile, id = 'records-btn', cls = 'runs-btn') {
   try { n = runHistory(profile).length; } catch { n = 0; }
   const title = uiV22Text('records.title');
   return `<button class="${cls}" id="${id}" type="button" aria-label="${uiEsc(`${title} ${n}`)}">
-      <i aria-hidden="true">${icon('moon')}</i><span aria-hidden="true">${uiEsc(title)}</span><b aria-hidden="true">${n}</b><i class="cr-chev" aria-hidden="true"></i>
+      <i aria-hidden="true">${icon('record')}</i><span aria-hidden="true">${uiEsc(title)}</span><b aria-hidden="true">${n}</b><i class="cr-chev" aria-hidden="true"></i>
     </button>`;
 }
 
@@ -355,7 +355,7 @@ export function uiVillageMarkup(profile, opts = {}) {
         <canvas class="vl-canvas" id="village-art" aria-hidden="true"></canvas>
         <header class="vl-top">
           <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${view.shards}</b></span>
-          <h2 class="vl-title" id="village-title" tabindex="-1">${uiEsc(V.name)}</h2>
+          <h2 class="vl-title" id="village-title" tabindex="-1">${uiGx(V.name)}</h2>
           <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${view.people}</b></span>
         </header>
       </div>

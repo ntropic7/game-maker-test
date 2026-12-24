@@ -20181,11 +20181,19 @@ function itChestSprite(gold, open) {
   const key = (gold ? 2 : 0) + (open ? 1 : 0);
   if (itChestCache[key]) return itChestCache[key];
   const { canvas, g } = itCanvas(IT_CHEST_W, IT_CHEST_H);
+  itChestInto(g, gold, open);
+  itChestCache[key] = canvas;
+  return canvas;
+}
+function itChestInto(g, gold, open) {
   g.translate(IT_CHEST_W / 2, IT_CHEST_FOOT);
   penShadow(g, 19, 4.8, 0.42, 1.6, 0.6);
-  const tone = gold ? IT_GOLD : IT_WOOD;
-  penFigure(g, () => (open ? itChestOpen : itChestShut)(g, gold, tone), 2.1);
-  itChestCache[key] = canvas;
+  penFigure(g, () => (open ? itChestOpen : itChestShut)(g, gold, gold ? IT_GOLD : IT_WOOD), 2.1);
+}
+// 상자를 여는 창에 띄우는 큰 그림(판의 상자는 작게 구워 크게 늘리면 흐리다)
+function itChestLarge(gold, open) {
+  const { canvas, g } = itCanvas(IT_CHEST_W, IT_CHEST_H, IT_PX * 2);
+  itChestInto(g, gold, open);
   return canvas;
 }
 
@@ -23287,6 +23295,12 @@ const MB_WHOLE = Object.freeze({
   wisp: [mbDrawWisp, () => mbPutAt(0, MB_WISP_EYE.y)],
   boar: [mbDrawBoar, (pose, f) => mbBoarEye(pose, f, mbAt)],
 });
+// 몸 가운데 높이 · 두르는 테 반지름 · 정수리 높이(판 단위, 발밑이 0). 감기는 실 · 묶는 그물 · 잠든 음표처럼 몸에 맞춰 얹는 이펙트가 쓴다
+const MB_BODY = Object.freeze({
+  moth: Object.freeze([21, 13.5, 37]), biter: Object.freeze([16, 19, 38]), lump: Object.freeze([27, 27, 58]), gnawer: Object.freeze([12, 16, 28]), burr: Object.freeze([17, 19, 40]), apple: Object.freeze([18, 17, 44]),
+  worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
+  kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
+});
 function mbDrawWhole(g, kind, pose = 0, f = 0) {
   const [body, eyeAt] = MB_WHOLE[kind];
   g.save();
@@ -25940,6 +25954,7 @@ function createDawnScene() {
 
 
 
+
 const GFX_GOLD = '#ffd45a';
 const GFX_GOLD_DEEP = '#ffb340';
 const GFX_SILVER = '#e4ecf8';
@@ -26622,8 +26637,9 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     let any = false;
     for (const enemy of state.enemies) {
       if (!(enemy.netted > state.t) || !isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
-      const cy = enemy.y - (enemy.kind === 'moth' ? 18 : enemy.kind === 'lump' ? 22 : 10);
-      const s = enemy.kind === 'lump' ? 14 : 9;
+      const body = MB_BODY[enemy.kind] || MB_BODY.moth;
+      const cy = enemy.y - body[0];
+      const s = body[1] * 0.7;
       ctx.moveTo(enemy.x - s, cy - s); ctx.lineTo(enemy.x + s, cy + s * 0.8);
       ctx.moveTo(enemy.x + s, cy - s); ctx.lineTo(enemy.x - s, cy + s * 0.8);
       let best = null;
@@ -26897,7 +26913,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       any = true;
       const phase = (clock * 0.85 + enemy.id * 0.37) % 1;
-      const head = enemy.kind === 'moth' ? 34 : enemy.kind === 'lump' ? 48 : 26;
+      const head = (MB_BODY[enemy.kind] || MB_BODY.moth)[2];
       const x = enemy.x + 8 + Math.sin(phase * TAU) * 3;
       const y = enemy.y - head - phase * 16;
       ctx.globalAlpha = Math.sin(phase * Math.PI) * Math.min(1, enemy.sleep / 0.4);
@@ -30874,6 +30890,7 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
 
 
 
+
 const THR_MINT = [159, 240, 220];
 const THR_MINT_DEEP = [70, 205, 190];
 const THR_CORE = [236, 255, 248];
@@ -30882,12 +30899,7 @@ const THR_GOLD_DEEP = [255, 170, 50];
 const THR_HOT = [255, 246, 196];
 const THR_KIND_COLOR = { snare: '#9ff0dc', ember: '#ff9a4a', pull: '#cdb8ff', spiral: '#ffe08a' };
 const THR_KILL_CAUSES = new Set(['loop', 'snare', 'ember', 'pull', 'spiral', 'wrap', 'emberRing', 'star']);
-// 미리 보기 테: 종류별 몸 가운데 높이(발에서 위로)와 테 반지름
-// v0.19 새 적(빛갉이·밤송이·썩은 사과·애벌레·도둑 부엉이·왕밤송이). 우두머리(enemy.elite)는 ×1.6(thrBodyScale).
-const THR_BODY = {
-  moth: [21, 12.5], biter: [12, 19], lump: [30, 27],
-  gnawer: [11, 15], burr: [14, 16], apple: [15, 17], worm: [7, 9], owl: [30, 17], kingBurr: [38, 42],
-};
+// 몸 크기는 mobArt의 MB_BODY(가운데 높이 · 테 반지름). 우두머리(enemy.elite)는 ×1.6
 function thrBodyScale(e) {
   return e.elite ? 1.6 : 1;
 }
@@ -31565,7 +31577,7 @@ function createThreadFx({ ctx, camera, particles }) {
       const ember = glowSprite('#ff7a30');
       for (const e of state.enemies) {
         if (!(e.emberUntil > state.t)) continue;
-        const body = THR_BODY[e.kind] || THR_BODY.moth;
+        const body = MB_BODY[e.kind] || MB_BODY.moth;
         const bs = thrBodyScale(e);
         const s = (16 * (body[1] / 12.5) + 3 * Math.sin(clock * 15 + e.id)) * bs;
         ctx.globalAlpha = 0.32;
@@ -31851,7 +31863,7 @@ function createThreadFx({ ctx, camera, particles }) {
     ctx.globalAlpha = 0.32 + 0.18 * beat;
     for (const e of state.enemies) {
       if (!e.inPreview || e.dead) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const s = body[1] * 1.6 * bs;
       ctx.drawImage(glow, e.x - s, e.y - body[0] * bs - s, s * 2, s * 2);
@@ -31860,7 +31872,7 @@ function createThreadFx({ ctx, camera, particles }) {
     ctx.beginPath();
     for (const e of state.enemies) {
       if (!e.inPreview || e.dead) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const r = body[1] * bs + beat * 1.5;
       ctx.moveTo(e.x + r, e.y - body[0] * bs);
@@ -31882,7 +31894,7 @@ function createThreadFx({ ctx, camera, particles }) {
     for (const e of state.enemies) {
       if (!(e.tangledUntil > now) || e.dead || e.inPreview) continue;
       // 몸 크기만큼(나방 기준 반지름 12.5 → 가닥 폭 11) 늘린다. 새 적·우두머리도 몸에 맞게 감긴다.
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const k = (body[1] / 12.5) * thrBodyScale(e);
       const cx = e.x + Math.sin(clock * 55 + e.id) * 1.2;
       const cy = e.y - body[0] * thrBodyScale(e);
@@ -31904,7 +31916,7 @@ function createThreadFx({ ctx, camera, particles }) {
     ctx.globalAlpha = 0.4;
     for (const e of state.enemies) {
       if (!(e.tangledUntil > now) || e.dead || e.inPreview) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const gs = 15 * (body[1] / 12.5) * bs;
       ctx.drawImage(glow, e.x - gs, e.y - body[0] * bs - gs, gs * 2, gs * 2);
@@ -49867,7 +49879,7 @@ function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,255,255,0.65)' : 'rgba(255,70,60,0.45)';
+      ctx.fillStyle = final && blinkOn ? 'rgba(255,238,230,0.4)' : 'rgba(255,70,60,0.45)'; // 마지막 깜박임이 발밑을 하얗게 덮지 않게(테두리가 희게 바뀌는 것으로 충분하다)
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
       ctx.fill();
@@ -57821,9 +57833,177 @@ function ptBust(id) {
   return ptCache.get(key);
 }
 
+// ── src/ui/paintIcons.js ──
+// v0.29 그림 아이콘(설계 docs/art/afterlight-v029-art-direction.md §6): 판 안 그림과 같은 먹선 윤곽 + 두세 톤.
+// 전에는 24×24 칸에 가는 선 하나로 그려, 인물 · 무기는 게임 그림인데 단추와 막대만 웹 화면처럼 보였다.
+// icons.js의 icon(이름)이 여기 그림이 있으면 이것을 쓰고, 없으면 옛 선 그림을 쓴다(화살표 · 닫기 같은 부호는 선 그대로).
+// 층 하나 = [색, 경로, 선 굵기?]. 굵기가 있으면 선이고 없으면 면. 색 앞의 '+'는 안쪽 무늬라 윤곽에 넣지 않는다.
+const PIC_INK = '#150c1d';
+const PIC_EDGE = 2.7; // 윤곽 굵기(양쪽 합): 24칸을 18px로 줄여도 1px쯤 남는다
+const picN = v => Math.round(v * 100) / 100;
+const picE = (x, y, rx, ry = rx) => `M${picN(x - rx)} ${y}a${rx} ${ry} 0 1 0 ${picN(2 * rx)} 0a${rx} ${ry} 0 1 0 ${picN(-2 * rx)} 0Z`;
+const picR = (x, y, w, h, r = 1) => `M${picN(x + r)} ${y}h${picN(w - 2 * r)}a${r} ${r} 0 0 1 ${r} ${r}v${picN(h - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${r}h${picN(2 * r - w)}a${r} ${r} 0 0 1 ${-r} ${-r}v${picN(2 * r - h)}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
+const picStar = (x, y, ro, ri, n = 5, turn = -90) => `M${Array.from({ length: n * 2 }, (_, i) => {
+  const a = ((turn + (i * 180) / n) * Math.PI) / 180;
+  const r = i % 2 ? ri : ro;
+  return `${picN(x + Math.cos(a) * r)} ${picN(y + Math.sin(a) * r)}`;
+}).join('L')}Z`;
+
+const PIC_HEART = 'M12 20.8C6.4 16.9 2.8 13.4 2.8 9.2A5 5 0 0 1 12 6.4a5 5 0 0 1 9.2 2.8c0 4.2-3.6 7.7-9.2 11.6Z';
+const PIC_PLUS = 'M17.7 13.6h2.6v2.6h2.6v2.6h-2.6v2.6h-2.6v-2.6h-2.6v-2.6h2.6Z';
+const PIC_DROP = 'M12 2.6c3.4 4.4 6.4 7.7 6.4 11.8a6.4 6.4 0 0 1-12.8 0C5.6 10.3 8.6 7 12 2.6Z';
+const PIC_FLAME = 'M12.4 2.2c.7 3.3 5.9 5.9 5.9 11.3a6.4 6.4 0 0 1-12.8 0c0-2.5 1.3-4.2 2.6-5.5.2 1.5.8 2.4 1.8 2.9-.3-3.5.5-6.5 2.5-8.7Z';
+// 등대(탑 · 이야기 · 단계): 색만 바꿔 여러 번 쓴다
+const picTower = (body, stripe, lamp, roof, shade) => [
+  ['#8b92aa', picR(6.2, 18.6, 11.6, 2.6, 0.9)],
+  [body, 'M8.4 18.8 9.8 9.6h4.4l1.4 9.2Z'], [`+${shade}`, 'M12.9 9.6h1.3l1.4 9.2h-2.2Z'],
+  [`+${stripe}`, 'M9.4 12.3h5.2l.4 2.7H9Z'],
+  [lamp, 'M9.4 6.2h5.2v3.6H9.4Z'], ['#6b4a34', 'M8.4 9.2h7.2v1.3H8.4Z'],
+  [roof, 'M8 6.4C9 4 10.8 3 12 2.4c1.2.6 3 1.6 4 4Z'],
+];
+// 빛탄: 꼬리는 뾰족하고 머리는 둥글다(판에서 날아가는 그 모양)
+const picDart = (x0, y0, x1, y1, w) => {
+  const l = Math.hypot(x1 - x0, y1 - y0);
+  const nx = (-(y1 - y0) / l) * w;
+  const ny = ((x1 - x0) / l) * w;
+  return `M${x0} ${y0}L${picN(x1 + nx)} ${picN(y1 + ny)}A${w} ${w} 0 0 0 ${picN(x1 - nx)} ${picN(y1 - ny)}Z`;
+};
+const picBolt = (x0, y0, x1, y1, w = 2.6) => [['#ff9a2e', picDart(x0, y0, x1, y1, w)], ['+#ffe9a0', picDart(picN(x0 + (x1 - x0) * 0.3), picN(y0 + (y1 - y0) * 0.3), x1, y1, picN(w * 0.52))]];
+// 훈련 "+1"류: 본 그림 오른쪽 아래에 초록 더하기
+const PIC_ADD = [['#7fe08a', PIC_PLUS]];
+
+const PIC = {
+  heart: [['#ff5468', PIC_HEART], ['+#cc2f52', 'M21.2 9.2c0 4.2-3.6 7.7-9.2 11.6-1.7-1.2-3.2-2.4-4.5-3.5C14 18 19 13.6 18.6 5.2c1.6.9 2.6 2.3 2.6 4Z'], ['+#ffd3d6', 'M5.7 9.5c0-1.9 1.1-3 2.7-3.1', 2]],
+  'heart-empty': [['#4a3354', PIC_HEART], ['+#35233f', 'M21.2 9.2c0 4.2-3.6 7.7-9.2 11.6-5.6-3.9-9.2-7.4-9.2-11.6 0-1 .3-1.9.8-2.7C4.4 12 8 15.6 12 18.2c4-2.6 7.6-6.2 8.4-11.7.5.8.8 1.7.8 2.7Z']],
+  'train-heart': [['#ff5468', 'M10 19.6C5.2 16.2 2.2 13.2 2.2 9.6A4.3 4.3 0 0 1 10 7.2a4.3 4.3 0 0 1 7.8 2.4c0 3.6-3 6.6-7.8 10Z'], ['+#ffd3d6', 'M4.8 9.8c0-1.5.9-2.4 2.2-2.5', 1.8], ...PIC_ADD],
+  tower: picTower('#f4e8d8', '#e2604e', '#ffd45e', '#3d9a90', '#cbb9ae'),
+  'train-beacon': [...picTower('#f4e8d8', '#e2604e', '#ffd45e', '#3d9a90', '#cbb9ae'), ...PIC_ADD],
+  dimTower: [...picTower('#767c98', '#4c4f6e', '#2e2c48', '#3f4668', '#5a5f7c'), ['#8fa0ff', 'M18.6 3l.5 1.9 1.9.5-1.9.5-.5 1.9-.5-1.9-1.9-.5 1.9-.5Z']],
+  lamp: [['#c98a3e', 'M12 1.8v2.6', 2], ['#7a4a2c', 'M8.4 4.4h7.2l1.2 2.6H7.2Z'], ['#ffc94a', 'M7.6 7h8.8l-1 10H8.6Z'], ['+#fff3b8', 'M9.8 8.4h2.8l-.5 7.2h-1.9Z'], ['#7a4a2c', 'M7.4 16.8h9.2l.8 3.2H6.6Z']],
+  mote: [['#36c9a6', PIC_DROP], ['+#1f8f86', 'M18.4 14.4a6.4 6.4 0 0 1-11.3 4.1c4.9.6 8.3-2.5 8.7-9.3 1.5 1.7 2.6 3.3 2.6 5.2Z'], ['+#d8fff2', 'M8.6 14.6c0-1.6.8-2.9 1.8-4.3', 2]],
+  'train-study': [['#36c9a6', PIC_DROP], ['+#1f8f86', 'M18.4 14.4a6.4 6.4 0 0 1-11.3 4.1c4.9.6 8.3-2.5 8.7-9.3 1.5 1.7 2.6 3.3 2.6 5.2Z'], ['+#d8fff2', 'M8.6 14.6c0-1.6.8-2.9 1.8-4.3', 2], ...PIC_ADD],
+  ember: [['#ff7a2e', PIC_FLAME], ['+#ffd45e', 'M12.3 9.6c.4 2 2.8 3 2.8 5.5a3.1 3.1 0 0 1-6.2 0c0-1.5.7-2.3 1.5-3 .2.7.5 1 1 1.2-.1-1.4.1-2.7.9-3.7Z'], ['+#fff6cf', picE(12, 16.2, 1.3, 1.7)]],
+  sun: [['#ff9a2e', picStar(12, 12, 10, 6.6, 8)], ['+#ffd45e', picE(12, 12, 5.4)], ['+#fff3b8', 'M9 11.4c.3-1.4 1.2-2.2 2.5-2.3', 1.7]],
+  moon: [['#ffdf8a', 'M14.6 2.8a9.3 9.3 0 1 0 6.6 12.6A7.6 7.6 0 0 1 14.6 2.8Z'], ['+#e0a94e', 'M21.2 15.4a9.3 9.3 0 0 1-15.7 2.7c5.8 1.9 11.6.8 13.3-3.3.7.4 1.5.6 2.4.6Z'], ['#fff3c4', picStar(18.7, 6.4, 2.7, 1.1, 4)]],
+  redMoon: [['#e8584e', picE(12, 12, 9.2)], ['+#b03046', 'M20.6 8.7a9.2 9.2 0 0 1-14 10.8c6.2 1.2 13.3-2.6 14-10.8Z'], ['+#b03046', picE(9.2, 9, 2)], ['+#b03046', picE(14, 13.6, 1.5)], ['+#ffb09a', 'M5.4 10.8c.5-2.2 1.7-3.7 3.6-4.6', 1.6]],
+  wind: [['#9fe6ff', 'M2.8 8.6h10.4a2.9 2.9 0 1 0-2.7-3.9', 2.6], ['#e8fbff', 'M2.8 12.8h15a3.1 3.1 0 1 1-2.9 4.2', 2.6], ['#9fe6ff', 'M4.8 17h5.2a2.3 2.3 0 1 1-2.1 3.2', 2.4]],
+  skyStar: [['#7fc4ff', 'M20.8 3.2 13 11M20.6 8.6l-4.8 4.8M15.4 3.2l-4.8 4.8', 2], ['#ffc83e', picStar(8.6, 15.4, 7, 3.3, 5, -100)], ['+#fff3b8', picStar(8.3, 15, 3.6, 1.8, 5, -100)]],
+  people: [['#4fb98a', 'M2.4 21c0-4.4 2.2-7 5.4-7s5.4 2.6 5.4 7Z'], ['#e88a4e', 'M11.4 21c0-4.1 2-6.4 4.9-6.4s4.9 2.3 4.9 6.4Z'], ['#ffdcb8', picE(7.8, 9.6, 4.3)], ['#ffdcb8', picE(16.3, 10.8, 3.8)], ['+#6b4230', 'M3.5 9.6a4.3 4.3 0 0 1 8.6 0c-2.4-.2-3.8-1-4.6-2.2-.8 1.2-2.2 2-4 2.2Z'], ['+#a8502e', 'M12.5 10.8a3.8 3.8 0 0 1 7.6 0c-2 .1-5.4-.4-6-1.9-.3 1-.9 1.6-1.6 1.9Z']],
+  // 줄에 선 주민: 밀짚모자 쓴 얼굴
+  villager: [['#ffdcb8', picE(12, 14.2, 7, 6.6)], ['+#6b4230', 'M5 14.6c-.2-3.6 1.6-6 7-6s7.2 2.4 7 6c-1.4-1-2-2.2-2.2-3.6H7.2C7 12.4 6.4 13.6 5 14.6Z'], ['+#2a1420', picE(9.3, 15.1, 1.1, 1.5)], ['+#2a1420', picE(14.7, 15.1, 1.1, 1.5)], ['+#ff9a86', picE(7.2, 17.3, 1.2, 0.8)], ['+#ff9a86', picE(16.8, 17.3, 1.2, 0.8)], ['+#c8503e', 'M10.8 17.7c.8.8 1.6.8 2.4 0', 1.2], ['#f2c45a', picE(12, 9.8, 10.4, 3)], ['#ffd97a', 'M6.2 9.6c0-4.6 2.2-7 5.8-7s5.8 2.4 5.8 7c-3.4 1.3-8.2 1.3-11.6 0Z'], ['+#e2604e', 'M6.3 8.2c3.4 1.3 8 1.3 11.4 0l.1 1.9c-3.4 1.3-8.2 1.3-11.6 0Z'], ['+#fff3c4', 'M8.4 6c.4-1 1.1-1.6 2-1.8', 1.3]],
+  house: [['#f2ddb8', picR(4.8, 10.6, 14.4, 10.2, 0.8)], ['+#cdb088', 'M14.6 10.6h4.6v10.2h-4.6Z'], ['#4a78c8', 'M12 2.6 22 11.6H2Z'], ['+#8fb4f0', 'M12 4.2 5 10.5', 1.6], ['+#7a4a2c', picR(9.8, 14.4, 4.4, 6.4, 0.6)]],
+  star: [['#ffc83e', picStar(12, 12.8, 10.4, 5)], ['+#e08e20', 'M12 12.8 18.2 21.2 12 17.8Z'], ['+#e08e20', 'M12 12.8 21.9 9.6 14.9 8.8Z'], ['+#fff0b0', 'M10.8 7.8 9.4 10.6 6.2 11', 1.7]],
+  trophy: [['#e0962a', 'M6.6 5.6H3.4c0 3.8 1.6 6 4.4 6.2M17.4 5.6h3.2c0 3.8-1.6 6-4.4 6.2', 2], ['#8a5a34', picR(7.4, 18.6, 9.2, 2.8, 0.9)], ['#d98a1e', 'M10.6 13.6h2.8v5.2h-2.8Z'], ['#ffc83e', 'M6.2 3h11.6v5.4c0 4-2.4 6.8-5.8 6.8s-5.8-2.8-5.8-6.8Z'], ['+#fff0b0', 'M8.7 5.4v3.4c0 1.5.5 2.6 1.3 3.5', 1.8]],
+  book: [['#f6ead0', picR(4.6, 4.2, 15.4, 17, 1.6)], ['#3f9a8e', picR(3.4, 2.6, 15.4, 16.4, 1.6)], ['+#2a7470', 'M3.4 4.2a1.6 1.6 0 0 1 1.6-1.6h1.8V19H5a1.6 1.6 0 0 1-1.6-1.6Z'], ['+#ffd45e', picStar(12.7, 10.4, 3.9, 1.7, 4)], ['+#9fe8d6', 'M8.6 4.9h8', 1.3]],
+  lock: [['#b9c2d8', 'M7.8 11V8.2a4.2 4.2 0 0 1 8.4 0V11', 2.5], ['#d99a34', picR(4.8, 10.4, 14.4, 10.8, 2.2)], ['+#ffd98a', 'M7 12.7h7.6', 1.7], ['+#5a3418', 'M12 14.2a1.7 1.7 0 0 1 .9 3.1l.4 1.7h-2.6l.4-1.7a1.7 1.7 0 0 1 .9-3.1Z']],
+  check: [['#7fe08a', 'M4.6 12.8l4.9 4.9L19.6 6.8', 3.7], ['+#d6ffd0', 'M5.2 12.6l4.2 4.2', 1.2]],
+  question: [['#5a8ee6', picE(12, 12, 9.4)], ['+#8fb8f8', 'M5 10.4a7.4 7.4 0 0 1 5.6-5.2', 1.5], ['+#ffffff', 'M9.2 9.8a2.9 2.9 0 1 1 4.2 2.6c-1 .5-1.4 1-1.4 2', 2.2], ['+#ffffff', picE(12, 17.3, 1.3)]],
+  info: [['#5a8ee6', picE(12, 12, 9.4)], ['+#8fb8f8', 'M5 10.4a7.4 7.4 0 0 1 5.6-5.2', 1.5], ['+#ffffff', 'M12 11.2v5.6', 2.5], ['+#ffffff', picE(12, 7.6, 1.4)]],
+  soundOn: [['#dfe5f5', 'M3 9.2h4l5.2-4.6v14.8L7 14.8H3Z'], ['+#a5b0ce', 'M9.6 6.9l2.6-2.3v14.8l-2.6-2.3Z'], ['#ffc83e', 'M15.4 9.2a3.9 3.9 0 0 1 0 5.6M18 6.4a7.8 7.8 0 0 1 0 11.2', 2.2]],
+  soundOff: [['#8b92aa', 'M3 9.2h4l5.2-4.6v14.8L7 14.8H3Z'], ['+#6a708a', 'M9.6 6.9l2.6-2.3v14.8l-2.6-2.3Z'], ['#ff7a86', 'm15.6 9.4 5.2 5.2M20.8 9.4l-5.2 5.2', 2.4]],
+  bag: [['#7a4a2c', 'M8.6 8V6a3.4 3.4 0 0 1 6.8 0v2', 2.2], ['#b87a44', picR(3.4, 7.6, 17.2, 13.2, 3)], ['+#d8a066', 'M3.4 10.6a3 3 0 0 1 3-3h11.2a3 3 0 0 1 3 3v2.2c-2.6 1.6-5.6 2.4-8.6 2.4s-6-.8-8.6-2.4Z'], ['+#ffd45e', picR(10, 12.8, 4, 4.2, 0.9)]],
+  crown: [['#ffc83e', 'M3 7.6 7.4 11 12 4.2 16.6 11 21 7.6 19.2 18H4.8Z'], ['+#e08e20', 'M12 4.2 16.6 11 21 7.6 19.2 18H12Z'], ['#e0962a', picR(4.4, 16.6, 15.2, 3.6, 1)], ['+#8f6cf0', picE(12, 18.4, 1.3)], ['+#fff0b0', 'M6.6 12.4l.8 3', 1.5]],
+  chest: [['#a8683a', picR(3, 10, 18, 11, 1.6)], ['+#7a4a2c', 'M3 16.4h18v3a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 19.4Z'], ['#c98a4e', 'M3 11.4C3 6.4 5.4 4 8 4h8c2.6 0 5 2.4 5 7.4Z'], ['+#ffc83e', 'M10 4h4v17h-4Z'], ['+#7a4a2c', picE(12, 13, 1.4, 1.7)]],
+  seal: [['#8a5ad0', picR(4, 6, 16, 14.6, 1.6)], ['+#6a3fae', 'M4 14.6h16v4.4a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19Z'], ['#a878ec', picR(3, 3.8, 18, 4.8, 1.3)], ['+#ffe9b0', 'M5.4 6.2 18.6 20M18.6 6.2 5.4 20', 2.3], ['+#4fd8c0', picE(12, 13.1, 2.3)]],
+  nest: [['#ffe9c8', picE(9, 9.4, 3.7, 4.6)], ['#ffd9a0', picE(15, 9.4, 3.7, 4.6)], ['#a8743e', 'M2.6 12.4h18.8c0 5-4 8.2-9.4 8.2s-9.4-3.2-9.4-8.2Z'], ['+#7a4a2c', 'M4.8 15.2l5 1.6M12.6 14.4l-3 4M19 15l-5 2.4M15.6 18.4l-4.4 1', 1.5]],
+  tree: [['#8a5a38', 'M10.4 14h3.2l.8 7H9.6Z'], ['#4fa862', 'M7 16.2a4.7 4.7 0 0 1-1.9-8.9 7 7 0 0 1 13.8 0A4.7 4.7 0 0 1 17 16.2Z'], ['+#8fdc7a', 'M7.3 8.6A5 5 0 0 1 11 4.7', 2], ['+#ff6a5a', picE(9.4, 12, 1.6)], ['+#ff6a5a', picE(15, 9.6, 1.6)]],
+  drum: [['#c98a4e', 'M4 2.6 8.4 8M20 2.6 15.6 8', 2], ['#e8584e', 'M4 10.4h16v6.4c0 2.3-3.6 4-8 4s-8-1.7-8-4Z'], ['+#ffd45e', 'M4.8 13.6 8 18.2l4-4.2 4 4.2 3.2-4.6', 1.6], ['#fff0d8', picE(12, 10.4, 8, 3)]],
+  child: [['#ffc83e', 'M12 2.8c5 0 8 3.6 8 8.6 0 5.2-3.4 8.8-8 8.8s-8-3.6-8-8.8c0-5 3-8.6 8-8.6Z'], ['+#ffdcb8', picE(12, 12.8, 5.6, 5.2)], ['+#6b4230', 'M6.6 11.8c.4-3 2.6-4.6 5.4-4.6s5 1.6 5.4 4.6c-2.4-.2-4-1-5-2.4-1.2 1.4-3.2 2.3-5.8 2.4Z'], ['+#2a1420', picE(9.9, 13.4, 0.9, 1.2)], ['+#2a1420', picE(14.1, 13.4, 0.9, 1.2)], ['+#e8705a', 'M10.9 16c.7.6 1.5.6 2.2 0', 1.1]],
+  // 몹과 보스의 얼굴(막대 · 도장 · 띠)
+  moth: [['#6a3f9a', 'M11 11.4C7.6 5 2.8 4.2 2.2 5.4c-.7 1.6 0 7.4 3.8 8.6-2.2 1.4-2.2 4.2-1 5 1.6 1 5-.8 7-4.6 2 3.8 5.4 5.6 7 4.6 1.2-.8 1.2-3.6-1-5 3.8-1.2 4.5-7 3.8-8.6C21.2 4.2 16.4 5 13 11.4Z'], ['+#a874dc', 'M4.3 7.2c1.7.4 3.5 1.9 4.7 4.1M19.7 7.2c-1.7.4-3.5 1.9-4.7 4.1', 1.7], ['#3a2058', picE(12, 12.4, 2.7, 5)], ['+#ff6ab0', picE(10.9, 9.8, 1, 1.3)], ['+#ff6ab0', picE(13.1, 9.8, 1, 1.3)]],
+  burr: [['#a08a34', picStar(12, 12, 10.4, 6.6, 12)], ['+#6a5c24', picE(12, 12.4, 6.4)], ['+#ffb03a', 'M7.6 9.6l3.6 1.7-2.7 1.3ZM16.4 9.6l-3.6 1.7 2.7 1.3Z'], ['+#ffd98a', 'M8.2 15.4h7.6l-1.2 2-1.3-1.2-1.3 1.3-1.3-1.3-1.3 1.2Z']],
+  spider: [['#5a4a96', 'M7.6 9.6 3.6 6.4 2.4 11M7 12.6l-4.6.6-.2 5M16.4 9.6l4-3.2L21.6 11M17 12.6l4.6.6.2 5', 1.9], ['#6b58b0', picE(12, 8.6, 5.6, 5)], ['#4a3a80', picE(12, 14.8, 4.6, 4)], ['+#c4b4ff', 'M8.6 7.4c.6-1.3 1.6-2 3-2.1', 1.5], ['+#ff5a8a', picE(10.2, 15, 1.2)], ['+#ff5a8a', picE(13.8, 15, 1.2)], ['+#fff', 'M10.8 18l.5 1.7M13.2 18l-.5 1.7', 1]],
+  queenSpider: [['#5a4a96', 'M7.4 10.4 3.4 7 2.2 12M6.8 13.4l-4.6.8-.2 5M16.6 10.4l4-3.4L21.8 12M17.2 13.4l4.6.8.2 5', 1.9], ['#6b58b0', picE(12, 10.4, 5.6, 5)], ['#4a3a80', picE(12, 16.2, 4.6, 4)], ['#ffc83e', 'M7.6 1.8 10 4.4 12 1.4l2 3 2.4-2.6-.8 5.2H8.4Z'], ['+#ff5a8a', picE(10.2, 16.4, 1.2)], ['+#ff5a8a', picE(13.8, 16.4, 1.2)]],
+  beetle: [['#e2a85a', 'M12 9.8V6.8M12 6.8 8.4 3.4M12 6.8l3.6-3.4', 2.4], ['#8f3a2e', picE(12, 14.6, 7, 6.8)], ['+#ff8a3a', 'M12 9.6v11.4M8.4 11.4l1.4 3-1.6 3M15.6 11.4l-1.4 3 1.6 3', 1.5], ['#5e2430', 'M7 11.6c0-3.4 2.2-5 5-5s5 1.6 5 5c-3.2 1.3-6.8 1.3-10 0Z'], ['+#ffd45e', 'M8.6 9.4l2.6.7-1.5 1.1ZM15.4 9.4l-2.6.7 1.5 1.1Z']],
+  gnawer: [['#3f62b8', picE(6.4, 15.6, 4.2)], ['#3f62b8', picE(11.4, 14.2, 4.8)], ['#ffc83e', picE(10.4, 10.4, 3.6, 3)], ['#24386e', picE(17, 14, 4.4)], ['+#ffb03a', 'M15.6 11.8l3.8 1.3-2.7 1.3Z'], ['+#fff0d0', 'M18.6 16.6l2.4.2-1.4 1.8Z']],
+  biter: [['#8a2f6a', 'M2.6 18.4C6 18 6.4 9.6 12.4 9.6c5.4 0 8.8 3 8.8 6.2 0 3-2.8 4-6.6 4-3.2 0-4.2-1.6-6.2-1.6-1.8 0-3.2 1-5.8.2Z'], ['+#ffb03a', 'M14 12.2l4.4 1-3.2 1.8Z'], ['+#fff0d0', 'M14.8 17.2l1 1.9 1.3-1.9 1.2 1.7.8-2Z']],
+  lump: [['#7c7488', 'M4 20.2 2.6 13l3.6-6.6L12.6 4l6 3 3 6.6-1.8 6.6Z'], ['+#ff8a3a', 'M8 13.4l3.6 1.6-2.8 1.5ZM16 13.4l-3.6 1.6 2.8 1.5ZM11 5.6l1.2 2.9-1.6 2.5', 0], ['+#a49cb0', 'M7 7.6 12.4 5.6', 1.7]],
+  owl: [['#3f5fae', 'M4.6 3.6 9 5.8h6l4.4-2.2c1.4 6 .8 17-7.4 17S3.2 9.6 4.6 3.6Z'], ['+#fff0d0', picE(8.8, 10.2, 3.3)], ['+#fff0d0', picE(15.2, 10.2, 3.3)], ['+#ff9a2e', picE(8.9, 10.3, 1.9)], ['+#ff9a2e', picE(15.1, 10.3, 1.9)], ['+#150c1d', picE(9.1, 10.4, 0.9)], ['+#150c1d', picE(14.9, 10.4, 0.9)], ['+#ffc83e', 'M10.7 12.8h2.6L12 15.4Z']],
+  wisp: [['#4fc4e8', PIC_FLAME], ['+#c8f6ff', 'M12.3 9.6c.4 2 2.8 3 2.8 5.5a3.1 3.1 0 0 1-6.2 0c0-1.5.7-2.3 1.5-3 .2.7.5 1 1 1.2-.1-1.4.1-2.7.9-3.7Z'], ['+#1c3a6a', picE(10.3, 14.8, 0.9, 1.4)], ['+#1c3a6a', picE(13.9, 14.8, 0.9, 1.4)]],
+  boar: [['#8a5a3e', 'M3.6 12.6C3.6 8 7 5.6 12 5.6s8.4 2.4 8.4 7-3.4 7.6-8.4 7.6-8.4-3-8.4-7.6Z'], ['#5e3a2c', 'M4.8 9.4 4 4.4l4 2.4M19.2 9.4l.8-5-4 2.4'], ['+#ffb03a', 'M6.8 10l3.8 1.6-2.8 1.2ZM17.2 10l-3.8 1.6 2.8 1.2Z'], ['#d8a084', picE(12, 15.6, 3.8, 2.9)], ['+#5e3a2c', picE(10.7, 15.6, 0.8, 1.1)], ['+#5e3a2c', picE(13.3, 15.6, 0.8, 1.1)], ['#fff0d0', 'M7.6 17.4c-1.4-.4-2-1.6-1.8-3M16.4 17.4c1.4-.4 2-1.6 1.8-3', 1.6]],
+  apple: [['#d8483e', 'M12 6.6c5.2-2.6 9 .8 9 6s-3.4 8.6-9 8.6-9-3.4-9-8.6 3.8-8.6 9-6Z'], ['#8a5a38', 'M12 6.6c0-2 .8-3.2 2-4', 2], ['+#ffb03a', 'M7 10.8l3.8 1.5-2.8 1.2ZM17 10.8l-3.8 1.5 2.8 1.2Z'], ['+#fff0d0', 'M7.6 15.8h8.8l-1.4 2.4-1.4-1.4-1.6 1.6-1.6-1.6-1.4 1.4Z']],
+  worm: [['#8fc44e', picE(5.8, 17, 3.6)], ['#8fc44e', picE(10.2, 15.4, 3.9)], ['#a8dc62', picE(15.8, 11.8, 5.6)], ['+#150c1d', picE(14.6, 11.2, 1.1, 1.5)], ['+#150c1d', picE(18.6, 11.2, 1.1, 1.5)], ['+#d8483e', 'M14.6 14.6h4l-1 1.8-1-1-1 1Z']],
+  // 시작 선물 · 장비
+  boots: [['#a8683a', 'M7.2 4.8h6.6v7.8l5 1.9c1.7.7 2.4 1.9 2.4 3.7v1H7.2Z'], ['+#d8a066', 'M9.2 8v7', 1.8], ['#f6ead0', picR(6.2, 2.8, 8.6, 3.6, 1.3)], ['#5a3a28', picR(6.4, 18.2, 15, 2.9, 1)]],
+  bell: [['#ffc83e', 'M12 3.2c4 0 6 2.8 6 6.6 0 3.8 1 5.4 2.8 6.8H3.2C5 15.2 6 13.6 6 9.8c0-3.8 2-6.6 6-6.6Z'], ['+#fff0b0', 'M8.8 11c0-2.6.6-4.3 2.2-5.2', 1.9], ['+#e08e20', 'M13.8 3.5c2.9.7 4.2 3.2 4.2 6.3 0 3.8 1 5.4 2.8 6.8h-5.2c-1.6-4-.6-8.9-1.8-13.1Z'], ['#c97a22', picR(2.6, 15.8, 18.8, 2.4, 1.2)], ['#c97a22', picE(12, 19.8, 2, 1.8)]],
+  bottle: [['#7fd8ec', 'M9.6 4.8h4.8v4c3 1.3 4.6 3.5 4.6 6.5 0 3.9-2.7 5.9-7 5.9s-7-2-7-5.9c0-3 1.6-5.2 4.6-6.5Z'], ['+#36a8cc', 'M5.2 14.2c3 1.7 4.7-1 7.3 0 2.3.9 4 1.1 6.3-.4.1 5.4-2.6 7.4-6.8 7.4-4.6 0-7.3-2.2-6.8-7Z'], ['+#f0ffff', 'M8 14.2c.3-1.5 1-2.5 2.3-3.3', 1.7], ['#b27a48', picR(9, 2.2, 6, 3.4, 0.9)]],
+  coat: [['#4f8fe0', 'M8.2 3.4h7.6l5.6 4-2 4.8-2-.9V21H6.6v-9.7l-2 .9-2-4.8Z'], ['+#2f62b4', 'M6.6 14.4h10.8M6.6 17.8h10.8', 1.5], ['#fff0d8', 'M8.2 3.4c1 2.2 2.3 3.3 3.8 3.3s2.8-1.1 3.8-3.3', 2.2], ['+#ffd45e', 'M12 7.8V21', 1.5]],
+  sturdy: [['#8fb0dc', 'M12 2.6c2.8 1.8 5.6 2.7 8.4 2.7 0 8-2.3 13-8.4 16.1-6.1-3.1-8.4-8.1-8.4-16.1 2.8 0 5.6-.9 8.4-2.7Z'], ['+#5a7cb4', 'M12 2.6c2.8 1.8 5.6 2.7 8.4 2.7 0 8-2.3 13-8.4 16.1Z'], ['+#ffd45e', picStar(12, 11.6, 4.3, 2)]],
+  whistle: [['#ffc83e', 'M2.6 7.4h13.6a6 6 0 1 1-6 7.6L9.6 12H2.6Z'], ['+#e08e20', 'M9.6 12h12.3a6 6 0 1 1-11.7 3Z'], ['+#5a3418', picE(16, 13.4, 2.3)], ['#7fc4ff', 'M17 4.6V2.2M20.4 5.6l1.5-1.9', 1.8]],
+  rice: [['#fffaf0', 'M12 3c1.5 0 2.5.9 3.3 2.2l5.5 10c1.4 2.6.2 5.4-2.9 5.4H6.1c-3.1 0-4.3-2.8-2.9-5.4l5.5-10C9.5 3.9 10.5 3 12 3Z'], ['+#d8d0dc', 'M15.3 5.2l5.5 10c1.4 2.6.2 5.4-2.9 5.4h-3.7c4-2.9 4-9.6 1.1-15.4Z'], ['+#2f4a3e', picR(8.2, 13.6, 7.6, 7, 0.8)]],
+  flint: [['#9aa2ba', 'M3 16.6 8.6 6l8 1.4L21 15l-6 5.6H7Z'], ['+#c8d0e4', 'M8.6 6l8 1.4-5 4.6Z'], ['+#6a7290', 'M21 15l-6 5.6-3.4-8.6 5-4.6Z'], ['#ffc83e', picStar(18, 5, 3.4, 1.3, 4)]],
+  oil: [['#ffb43a', 'M8.8 6.8h6.4l2.4 4v8.4a2 2 0 0 1-2 2H8.4a2 2 0 0 1-2-2v-8.4Z'], ['+#fff0b0', 'M9 12.2v5', 1.9], ['+#7a4a2c', 'M10.4 13.6h5.2v4.4h-5.2Z'], ['#b27a48', picR(9, 2.4, 6, 4.2, 0.9)]],
+  brave: [['#ff8a3a', PIC_FLAME], ['+#ffe08a', 'M12 18.4c-2.6-1.7-4-3-4-4.8a2.2 2.2 0 0 1 4-1.3 2.2 2.2 0 0 1 4 1.3c0 1.8-1.4 3.1-4 4.8Z']],
+  repair: [['#b27a48', 'M4 20 13 11', 3.2], ['#c4ccde', 'M11.6 5.6 15 2.2l6.8 6.8-3.4 3.4c-1.7-.2-2.7-.6-3.4-1.3s-1.3-1.9-1.6-3.5Z'], ['+#eef2fa', 'M14.6 5l4.2 4.2', 1.6]],
+  pouch: [['#b8683e', 'M8 8.4h8c3.2 2.6 5 5.6 5 8.3 0 3-2.6 4.5-9 4.5s-9-1.5-9-4.5c0-2.7 1.8-5.7 5-8.3Z'], ['+#ffd45e', picE(12, 15, 2.9)], ['#8a4a2c', 'M7 3.6c1.7 1 3.3 1 5 0 1.7 1 3.3 1 5 0L16 8.6H8Z']],
+  firework: [['#ff6a9a', picStar(12, 9.6, 7.8, 2.7, 8)], ['+#ffe08a', picE(12, 9.6, 2.3)], ['#c98a4e', 'M12 15v6.4', 2.2]],
+  bigEmber: [['#ff7a2e', PIC_FLAME], ['+#ffe08a', picE(12, 14.8, 3.3, 4)]],
+  // 훈련(마을): 하는 일이 그림으로 보이게
+  'train-power': [['#dfe5f5', 'M9 12.4 18.6 2.8l3-.6-.6 3-9.6 9.6Z'], ['+#a5b0ce', 'M10.2 13.6 21 5.2l-9.6 9.6Z'], ['#ffc83e', 'M6.2 11.6l6.2 6.2', 2.8], ['#a8683a', 'M8 16 4.6 19.4', 3], ['#ffc83e', picE(3.9, 20.1, 1.7)]],
+  'train-swift': [['#bfeaff', 'M1.8 8.6h4M1.8 12.8h3.4M2.2 17h3', 1.8], ['#e8703e', 'M9 4.6h5.8v7.6l4.6 1.9c1.6.7 2.3 1.8 2.3 3.5v1.2H9Z'], ['+#ffb08a', 'M11 7.8v6.4', 1.7], ['#f6ead0', picR(8, 2.8, 7.8, 3.4, 1.2)], ['#5a3a28', picR(8.2, 17.8, 13.8, 2.9, 1)]],
+  'train-haste': [['#ffc83e', picR(10.3, 1.8, 3.4, 4, 0.9)], ['#ffc83e', 'M18.2 6.8l1.7-1.7', 2.6], ['#ffc83e', picE(12, 13.4, 8.2)], ['+#fff6dc', picE(12, 13.4, 5.9)], ['+#e2604e', 'M12 13.4V9.2a4.2 4.2 0 0 1 4.2 4.2Z'], ['+#150c1d', 'M12 9.6v3.9l2.7 1.6', 1.6]],
+  'train-reach': [['#5f74e8', 'M4.2 3.8h5.2v9a2.6 2.6 0 0 0 5.2 0v-9h5.2v9.4a7.8 7.8 0 0 1-15.6 0Z'], ['+#a9b6ff', 'M6 9.6v3.6c0 1.9.6 3.3 1.7 4.4', 1.6], ['+#f4f6ff', 'M4.2 3.8h5.2v3.8H4.2ZM14.6 3.8h5.2v3.8h-5.2Z']],
+  'train-reroll': [['#f7ead0', picR(3.4, 3.4, 17.2, 17.2, 4)], ['+#d8bf98', 'M3.4 15.6h17.2v1a4 4 0 0 1-4 4H7.4a4 4 0 0 1-4-4Z'], ['+#e2604e', picE(12, 11.8, 2.2)], ['+#3a2a3a', picE(7.8, 7.6, 1.6)], ['+#3a2a3a', picE(16.2, 7.6, 1.6)], ['+#3a2a3a', picE(7.8, 16, 1.6)], ['+#3a2a3a', picE(16.2, 16, 1.6)]],
+  'train-revive': [['#ffffff', 'M8.4 12.6C5 12.6 2 10 1.8 4.6c3 .2 6.2 1.6 8 4.2ZM15.6 12.6c3.4 0 6.4-2.6 6.6-8-3 .2-6.2 1.6-8 4.2Z'], ['+#b8cdf0', 'M4 7.4c1.2 2 2.8 3 4.7 3.2M20 7.4c-1.2 2-2.8 3-4.7 3.2', 1.4], ['#ff5468', 'M12 21.2c-4-2.7-6.2-5-6.2-7.7a3.4 3.4 0 0 1 6.2-1.9 3.4 3.4 0 0 1 6.2 1.9c0 2.7-2.2 5-6.2 7.7Z'], ['+#ffd3d6', 'M8.2 13.7c0-1.2.7-1.9 1.7-2', 1.6]],
+  // 캐릭터 특기
+  split: [...picBolt(12, 21.4, 12, 5), ...picBolt(8.4, 21, 4.6, 8.6, 2.4), ...picBolt(15.6, 21, 19.4, 8.6, 2.4)],
+  long: [['#8fd0ff', 'M2.4 15.4 6.8 11M8.6 21.6l4.4-4.4', 1.8], ...picBolt(3.6, 20.4, 17.6, 6.4, 4)],
+  'evo-split': [...picBolt(12, 21.6, 12, 4.4, 2.2), ...picBolt(9.6, 21.4, 6.8, 6.4, 2), ...picBolt(14.4, 21.4, 17.2, 6.4, 2), ...picBolt(7.4, 21.4, 3.2, 11.6, 1.8), ...picBolt(16.6, 21.4, 20.8, 11.6, 1.8)],
+  silk: [['#c98a4e', picR(5, 2.8, 14, 3.6, 1.3)], ['#c98a4e', picR(5, 17.6, 14, 3.6, 1.3)], ['#9a6cf0', picR(6.8, 6, 10.4, 12, 1.4)], ['+#d8c2ff', 'M7.6 8.6l8.8 1.4M7.6 11.8l8.8 1.4M7.6 15l8.8 1.4', 1.5], ['#d8c2ff', 'M17 16c2.6.4 4 2 4.4 5', 1.8]],
+  wide: [['#5a34b0', picE(12, 13.4, 10, 6.8)], ['+#9a6cf0', picE(12, 13, 7.6, 4.8)], ['+#5a34b0', picE(12, 13.4, 4.4, 2.5)], ['#ff9a2e', 'M12 3.4c.3 1.9 2.9 3 2.9 5.6a2.9 2.9 0 0 1-5.8 0C9.1 6.6 11.3 5.6 12 3.4Z']],
+  fieldCount: [['#5a34b0', picE(8.6, 16, 6.8, 4.7)], ['+#9a6cf0', picE(8.6, 15.7, 4.3, 2.7)], ['#2f7ab8', picE(15.6, 8.6, 6.8, 4.7)], ['+#8fd0ff', picE(15.6, 8.3, 4.3, 2.7)]],
+  'exp-builder': [['#a8683a', 'M5 20.4 13.4 12', 3.3], ['+#d8a066', 'M5.2 19.6l5-5', 1.1], ['#b9c2d8', 'M9.8 6.2 14.6 1.8l8 8-4.4 4.8-2.8-2.8-1.6 1Z'], ['+#eef2fa', 'M13 6l5.4 5.4', 1.8]],
+  turret: [['#8a5a38', 'M12 14 6.4 21M12 14l5.6 7M12 14v6.6', 2.3], ['#5c6fae', 'M4.2 10.2 15.6 3.4l3 5L7.2 15.2Z'], ['#ffc83e', 'M15 2.6l4 6.6', 2.9], ['+#a9b8ec', 'M7 10.7l7.4-4.4', 1.6], ['#ffc83e', picE(12, 13.4, 2.3)]],
+  totem: [['#a8683a', picR(7, 6.8, 10, 14.4, 1.6)], ['+#7a4a2c', 'M7 14h10', 1.5], ['+#ffe08a', picE(9.9, 10.6, 1.2)], ['+#ffe08a', picE(14.1, 10.6, 1.2)], ['+#ffe08a', 'M9.6 17.2h4.8', 1.7], ['#ff7a2e', 'M12 1.6c.4 2 3.2 2.8 3.2 5.2h-6.4c0-1.3.7-2 1.4-2.8.3.7.6.9 1 1-.1-1.3.1-2.5.8-3.4Z']],
+  // 마을 건물
+  'bld-training': [['#f7ead0', picE(12, 12, 9.6)], ['+#e2604e', picE(12, 12, 7.2)], ['+#f7ead0', picE(12, 12, 4.7)], ['+#e2604e', picE(12, 12, 2.3)], ['#8a5a38', 'M12 12 20.6 3.4', 1.9], ['#7fc4ff', 'M18.4 2l.4 3.2 3.2.4-2.2 2.2-2.6-.6-.6-2.6Z']],
+  'bld-forge': [['#8b92aa', 'M2.6 12.4h14.8c1.3 0 2.6-.4 4-1.2 0 3.4-2 5-5 5.2l.8 4.6H6.8l.8-4.2c-2.8-.4-4.6-1.8-5-4.4Z'], ['+#c4ccde', 'M5 13.9h10.6', 1.5], ['#a8683a', 'M12.6 9.6 17 5.2', 2.6], ['#e2a848', 'M8.2 6.2 12 2.4l4 4-3.8 3.8Z']],
+  'bld-tower': [['#8a5a38', 'M7.6 11.6 5.2 21.2M16.4 11.6l2.4 9.6M6.8 16.6h10.4', 2.1], ['#d8a066', picR(5.4, 8.4, 13.2, 4, 0.9)], ['#ffd45e', 'M8 6.2h8v3H8Z'], ['#4fa862', 'M12 1.8 20 6.8H4Z'], ['+#8fdc7a', 'M11.6 3.2 7 6.1', 1.4]],
+  // 보스 능력(고른 뒤 무기 줄 · 가방 · 결과)
+  'em-trail': [['#a8683a', picE(7.6, 8.8, 3.3, 4.8)], ['#a8683a', picE(8.2, 17, 2.5, 2.4)], ['+#d8a066', picE(7, 7.6, 1.2, 2.2)], ['#ff7a2e', 'M16.2 5.4c.5 2.4 4.4 4.2 4.4 8.3a4.7 4.7 0 0 1-9.4 0c0-1.9 1-3.1 2-4 .1 1.1.5 1.7 1.2 2.1-.2-2.5.4-4.8 1.8-6.4Z'], ['+#ffe08a', picE(16, 14.4, 2, 2.6)]],
+  'em-crowd': [['#c97a22', 'M7 13.4l1.6 6.4h3.4l-1.2-5.4Z'], ['#ffc83e', 'M2.4 9.6 15.4 3.4v14.8L2.4 13.6Z'], ['+#e08e20', 'M2.4 11.8l13 1.8v4.6L2.4 13.6Z'], ['#e2604e', picE(15.8, 10.8, 2.5, 7.6)], ['+#ffb8a4', picE(15.8, 10.8, 1.1, 4.6)], ['#fff0b0', 'M20.4 6.8l1.5-1M20.8 10.8h1.6M20.4 14.8l1.5 1', 1.7]],
+  'em-solo': [['#7f9cc8', 'M2.8 21.2 9 15', 2], ['#dff1ff', 'M21 3C12.2 2.4 5.4 8.4 5.8 17.8 15 18.2 21.4 12 21 3Z'], ['+#a4c4ee', 'M21 3c.4 9-6 15.2-15.2 14.8Z'], ['+#7f9cc8', 'M5.8 17.8 15.4 8.2', 1.4]],
+  'em-chain': [['#ff7a2e', picStar(8.6, 8.8, 7.2, 4.3, 8)], ['#ffb43a', picStar(16.4, 16.2, 5.9, 3.5, 8, -70)], ['+#ffe08a', picE(8.6, 8.8, 3.2)], ['+#fff6cf', picE(16.4, 16.2, 2.3)]],
+  'em-posts': [['#c98a3e', 'M8.2 2.2v2.4', 2], ['#7a4a2c', 'M5 4.4h6.4l1.2 2.5H3.8Z'], ['#ffc94a', 'M4.2 6.9h8l-1 9.4H5.2Z'], ['+#fff3b8', 'M6.2 8.3h2.4l-.4 6.5H6.7Z'], ['#7a4a2c', 'M4 16.3h8.4l.7 3.2H3.3Z'], ['#ff7a2e', 'M14.4 11.3c1.3-3.5 4-4.7 7.2-3.5.6 3-.4 6.3-3.5 6.6-1.9.2-3.2-1.3-3.7-3.1Z'], ['+#ffe08a', picE(18.9, 10.6, 1.7)]],
+  'em-walker': [['#7a4a2c', 'M9.8 17v4M14.2 17v4', 2.6], ['#7a4a2c', 'M9 21.2h2.6M13.4 21.2H16', 2], ['#f4e8d8', 'M8.4 17.6 9.8 9.4h4.4l1.4 8.2Z'], ['+#e2604e', 'M9.3 12h5.4l.4 2.6H8.9Z'], ['#ffd45e', 'M9.4 6.2h5.2v3.4H9.4Z'], ['#3d9a90', 'M8 6.4C9 4 10.8 3 12 2.4c1.2.6 3 1.6 4 4Z'], ['#ffc83e', 'M5.6 6.2 3 4.8M5.4 9.2H2.6M18.4 6.2 21 4.8M18.6 9.2h2.8', 1.7]],
+  'em-popup': [['#9a6cf0', 'M2.8 21.2 7.6 9.6l6.8 6.8Z'], ['+#ffd45e', 'M5.2 15.4l3.4 3.4M7 11.2l5.8 5.8', 1.5], ['#ff6a9a', 'M12.4 9.2c-.2-2.8 1-4.8 3.2-6', 2], ['#4fd8c0', 'M14.8 11.6c2.8.2 4.8-.8 6.2-3', 2], ['#ffc83e', picStar(18.8, 4.6, 2.8, 1.2, 4)], ['#ffc83e', picE(17.6, 15.6, 1.5)], ['#7fc4ff', picE(9.6, 4.8, 1.5)]],
+  'em-friend': [['#2f9a88', 'M10.2 12.4C7 6.4 2.6 5.8 2 6.9c-.7 1.5 0 6.9 3.6 8-2.1 1.3-2.1 3.9-.9 4.7 1.5.9 4.6-.7 6.5-4.3 1.9 3.6 5 5.2 6.5 4.3 1.2-.8 1.2-3.4-.9-4.7 3.6-1.1 4.3-6.5 3.6-8-.6-1.1-5-.5-8.2 5.5Z'], ['+#8fe8d0', 'M4 8.6c1.6.4 3.2 1.7 4.3 3.7M18.4 8.6c-1.6.4-3.2 1.7-4.3 3.7', 1.7], ['#1c5a56', picE(11.2, 13.4, 2.5, 4.6)], ['+#fff', picE(10.2, 11, 0.9, 1.2)], ['+#fff', picE(12.2, 11, 0.9, 1.2)], ['#ff6a86', 'M18 7.6c-2.2-1.5-3.4-2.7-3.4-4.2a1.9 1.9 0 0 1 3.4-1.1 1.9 1.9 0 0 1 3.4 1.1c0 1.5-1.2 2.7-3.4 4.2Z']],
+  'em-glass': [['#7fd8f4', 'M6.4 3.8h11.2l4.2 5.8L12 21.2 2.2 9.6Z'], ['+#d8f8ff', 'M6.4 3.8h5.2L8.4 9.6H2.2Z'], ['+#3fa4d0', 'M8.4 9.6h7.2L12 21.2Z'], ['+#bdeefc', 'M15.6 9.6h6.2L12 21.2Z'], ['+#150c1d', 'M13.4 3.8l-1.6 3.6 2.6 2.2-2.2 3.8', 1.2]],
+  'em-greed': [['#e08e20', picE(12, 14, 8.8, 7.8)], ['#ffc83e', picE(12, 12, 8.8, 7.8)], ['+#e08e20', picE(12, 12, 6.3, 5.5)], ['+#ffdc78', picE(12, 12, 5.3, 4.5)], ['+#7a4a12', picR(9.9, 10, 4.2, 4, 0.5)], ['#fff6cf', picStar(19.6, 4.4, 2.7, 1.1, 4)]],
+  'em-stand': [['#8a5a38', 'M4 20.6 20 16M20 20.6 4 16', 3], ['#ff7a2e', 'M12.3 2.4c.6 2.9 5.1 5.1 5.1 9.9a5.5 5.5 0 0 1-11 0c0-2.2 1.1-3.7 2.3-4.8.1 1.3.6 2.1 1.5 2.5-.2-3 .4-5.7 2.1-7.6Z'], ['+#ffe08a', picE(12, 13.4, 2.5, 3.2)]],
+  'em-quick': [['#ffd43a', 'M13.8 1.8 4.6 13.6h5.8L8.8 22.2 19.6 9.8h-6.2Z'], ['+#e09a1e', 'M13.4 9.8h6.2L8.8 22.2l3.6-8.6Z'], ['+#fff6c0', 'M11.8 5.6 8 10.6', 1.7]],
+  'em-spikes': [['#c4ccde', picStar(12, 12, 10.4, 5.6, 8, -67.5)], ['+#8b92aa', 'M12 12 21.6 16 16 21.6 12 17.6Z'], ['#a8683a', picE(12, 12, 4.9)], ['+#ffd45e', picE(12, 12, 2)], ['+#d8a066', 'M9 10.8c.5-1.3 1.3-2 2.5-2.2', 1.3]],
+  'em-roller': [['#ff7a2e', 'M9 5.4c-3.4.6-6 1.8-7.4 3.8 1.6-.2 2.6 0 3.2.6-1.7 1.1-2.7 2.7-2.9 4.9 1.3-.9 2.3-1.1 3.1-.6-.4 2.3 1 4.7 4 5.7Z'], ['#a08a34', picStar(14, 12.4, 8.2, 5.3, 11)], ['+#6a5c24', picE(14, 12.6, 5)], ['+#ffb03a', 'M10.6 10.4l2.8 1.3-2.1 1ZM17.4 10.4l-2.8 1.3 2.1 1Z'], ['+#ffd98a', 'M11 15h6l-1 1.6-1-.9-1 1-1-1-1 .9Z']],
+  'em-webs': [['#4a3a86', picE(12, 12, 9.8)], ['+#e6deff', 'M12 2.8v18.4M3.8 7.8l16.4 8.4M20.2 7.8 3.8 16.2', 1.3], ['+#e6deff', 'M12 6.6q2.2 2 4.9 2.9-.8 2.5 0 5-2.7.9-4.9 2.9-2.2-2-4.9-2.9.8-2.5 0-5Q9.8 8.6 12 6.6Z', 1.3]],
+  'em-brood': [['#5a4a96', 'M4.2 7.2 2 5.2M4 10.2H1.6M10.8 7.2 13 5.2M11 10.2h2.4M13.4 14 11.2 12.4M13.2 17.6h-2.4M20.8 14l1.6-1.6M21 17.6h1.6', 1.7], ['#6b58b0', picE(7.5, 8.8, 4.6, 4.2)], ['#6b58b0', picE(17, 16, 4.6, 4.2)], ['+#ff5a8a', picE(6, 9.2, 1.1)], ['+#ff5a8a', picE(9, 9.2, 1.1)], ['+#ff5a8a', picE(15.5, 16.4, 1.1)], ['+#ff5a8a', picE(18.5, 16.4, 1.1)]],
+  // 이야기책 · 기록장(시작 화면)
+  story: [['#e8d2a4', 'M2.2 5.2c3.6-1.3 7-1.2 9.8.6 2.8-1.8 6.2-1.9 9.8-.6v14c-3.6-1.2-7-1-9.8.8-2.8-1.8-6.2-2-9.8-.8Z'], ['+#fff6dc', 'M3.9 6.7c2.7-.8 4.9-.5 7.1.7v10.7c-2.2-1-4.5-1.2-7.1-.6ZM20.1 6.7c-2.7-.8-4.9-.5-7.1.7v10.7c2.2-1 4.5-1.2 7.1-.6Z'], ['+#c8743a', 'M5.9 10h3.3M5.9 13h3.3M14.8 10h3.3M14.8 13h3.3', 1.3]],
+  record: [['#c98a4e', picR(4, 3.6, 16, 17.8, 2)], ['+#fff6dc', picR(6.2, 6.2, 11.6, 13, 1)], ['+#4fb98a', 'M8.4 10.2l1.2 1.2 2-2.4M8.4 15l1.2 1.2 2-2.4', 1.5], ['+#a5907a', 'M13.6 10.6h2.6M13.6 15.4h2.6', 1.5], ['#b9c2d8', picR(8.6, 1.9, 6.8, 3.5, 1.1)]],
+};
+// 이름 → <svg>. 그림이 없으면 ''(부르는 쪽이 선 아이콘으로 돌아간다). 같은 이름은 한 번만 짓는다
+const picCache = new Map();
+const picLayer = (color, d, w, ink) => (w
+  ? `<path d="${d}" fill="none" stroke="${ink ? PIC_INK : color}" stroke-width="${ink ? picN(w + PIC_EDGE) : w}"/>`
+  : `<path d="${d}" fill="${ink ? PIC_INK : color}" stroke="${ink ? PIC_INK : 'none'}"${ink ? ` stroke-width="${PIC_EDGE}"` : ''}/>`);
+PIC.reroll = PIC['train-reroll'];
+const picHas = name => Boolean(PIC[name]);
+function picIcon(name) {
+  const art = PIC[name];
+  if (!art) return '';
+  let svg = picCache.get(name);
+  if (!svg) {
+    const outer = art.filter(([color]) => color[0] !== '+');
+    svg = `<svg viewBox="0 0 24 24" class="pic" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">${outer.map(([c, d, w]) => picLayer(c, d, w, true)).join('')}${art.map(([c, d, w]) => picLayer(c[0] === '+' ? c.slice(1) : c, d, w, false)).join('')}</svg>`;
+    picCache.set(name, svg);
+  }
+  return svg;
+}
+const PIC_NAMES = Object.freeze(Object.keys(PIC));
+
 // ── src/ui/icons.js ──
 // UI 아이콘과 얼굴: 아이콘은 인라인 SVG 문자열, 얼굴은 portraitArt.js가 구운 그림(외부 파일·폰트 없음).
 // 카드 아이콘 문법(v0.11): 24×24, 선만(fill 없음), 굵기 2, 둥근 끝. 금빛 등불·도감·사건 아이콘도 같은 문법을 따른다.
+
 
 
 const ICONS = {
@@ -58101,7 +58281,7 @@ const UI_TRAIN_ICON = {
   dodamReady: 'exp-builder', dodamLife: 'turret', dodamExtra: 'totem',
 };
 const UI_BUILDING_ICON = { training: 'bld-training', forge: 'bld-forge', tower: 'bld-tower' };
-const uiHasIcon = name => Boolean(ICONS[name] || ICONS[UI_ICON_ALIAS[name]]);
+const uiHasIcon = name => Boolean(ICONS[name] || picHas(name) || ICONS[UI_ICON_ALIAS[name]]);
 
 // v0.15 "손을 떼면 펑!" 엄지 그림(색을 칠한 손가락 끝, 손톱이 보이는 쪽). 24×46 안에 그리고, 끝(아래)이 화면에 닿는 자리다.
 // HUD 큰 안내(UI_LIFT_ICON)와 B 설명 그림의 엄지가 같은 모양을 쓴다.
@@ -58126,8 +58306,13 @@ const UI_HILL = '<svg viewBox="0 0 56 44" aria-hidden="true"><path d="M0 44V31Q1
 // 잠긴 안개 나루 실루엣(회색): 강물 띠, 나룻배를 이은 배다리, 꺼진 등롱 기둥, 안개 한 줄
 const UI_FERRY_LOCKED = '<svg viewBox="0 0 64 44" aria-hidden="true"><ellipse cx="22" cy="21" rx="20" ry="3.2" fill="#5c6a74" opacity=".22"/><ellipse cx="44" cy="18.5" rx="16" ry="2.6" fill="#5c6a74" opacity=".18"/><path d="M0 26h64v18H0Z" fill="#1d2832"/><path d="M4 31q4-2 8 0t8 0M38 37q4-2 8 0t8 0" fill="none" stroke="#33434f" stroke-width="1.4" stroke-linecap="round"/><path d="M14 27.5h36" stroke="#4d5a65" stroke-width="2.2" stroke-linecap="round"/><path d="M15 28.6h8l-1.4 3.4h-5.2ZM28 28.6h8l-1.4 3.4h-5.2ZM41 28.6h8l-1.4 3.4h-5.2Z" fill="#3d4954"/><path d="M54 27V11.5M54 12.5h-5" fill="none" stroke="#4d5a65" stroke-width="1.7" stroke-linecap="round"/><path d="M49 12.8v1.4" stroke="#4d5a65" stroke-width="1"/><path d="M47.4 14.4h3.2l-.4 4.6h-2.4Z" fill="#46535e"/></svg>';
 
-const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS[UI_ICON_ALIAS[name]] || ICONS.heart}</svg>`;
-const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5-8-11.2A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8 3.2C20 16 12 21 12 21Z"/></svg>';
+// v0.29: 그림이 있으면 그림(paintIcons.js), 부호(화살표 · 닫기 · 복사)와 옛 이름은 선 그대로
+const icon = name => {
+  const real = ICONS[name] || picHas(name) ? name : UI_ICON_ALIAS[name] || 'heart';
+  return picIcon(real) || `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[real] || ICONS.heart}</svg>`;
+};
+const HEART = icon('heart');
+const HEART_EMPTY = icon('heart-empty');
 
 // 잔칫상 목도리(하트 옆 표식): 보리 할머니 수건과 같은 주황, 색을 칠한 작은 그림.
 const UI_SCARF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 8.4c5 3.4 11.8 3.4 16.8 0l.6 3.9c-5.4 3.7-12.6 3.7-18 0Z" fill="#ff9466" stroke="#ffe2cf" stroke-width="1.2" stroke-linejoin="round"/><path d="M14.2 13.6l.9 7.3 3.3-.9-1.4-7.2Z" fill="#e8704a" stroke="#ffe2cf" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.4 10.6l.4 2.9M11 11.4v2.8M14.6 11.2l-.3 2.9" stroke="#c8553a" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -58147,6 +58332,109 @@ const faceSvg = (id, known = true) => {
 // 캐릭터 id(피오 'pio' · 다올 'weaver' · 도담 'builder')의 얼굴. 예전 실험(A·B)처럼 얼굴이 없으면 빈 문자열(아이콘을 대신 쓴다).
 const UI_HERO_FACE_ID = { pio: 'pio', weaver: 'daol', builder: 'dodam' };
 const uiCharFace = id => (UI_HERO_FACE_ID[id] ? faceSvg(UI_HERO_FACE_ID[id]) : '');
+
+// ── src/render/codexArt.js ──
+// v0.29 도감과 새 적 카드의 그림(설계 docs/art/afterlight-v029-art-direction.md §6). 전에는 한 줄 선으로 그린 아이콘이라 판에서 만난 몹과 이어지지 않았다.
+// 판 안 그림을 그대로 크게 세운다. 뒤는 몹 몸 색과 갈리는 두 색 빛살. cdxPicture(열쇠) → data URL(한 번만 굽는다). 그림이 없는 열쇠나 캔버스가 없는 곳은 ''.
+
+
+
+
+
+
+
+
+
+
+const CDX_PX = 176;
+const CDX_BG = Object.freeze({
+  sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
+  amber: Object.freeze(['#f6c46a', '#8f4f26']), ember: Object.freeze(['#f08a54', '#6a2030']), night: Object.freeze(['#6a5ab4', '#1c1446']),
+});
+const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
+const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
+const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
+// [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
+const CDX_ART = Object.freeze({
+  moth: [0, -27, 29, 'sea', g => mbDrawWhole(g, 'moth', 0, 0)],
+  biter: [-4, -18, 32, 'amber', g => mbDrawWhole(g, 'biter', 1, 1)],
+  lump: [0, -29, 41, 'sky', g => mbDrawWhole(g, 'lump', 0, 1)],
+  gnawer: [4, -13, 28, 'amber', g => mbDrawWhole(g, 'gnawer', 1, 2)],
+  burr: [0, -16, 23, 'dusk', g => mbDrawWhole(g, 'burr', 0, 1)],
+  apple: [0, -16, 24, 'sky', g => mbDrawWhole(g, 'apple', 0, 0)],
+  worm: [2.6, -6.4, 16, 'dusk', g => mbDrawWhole(g, 'worm', 0, 1)],
+  owl: [0, -3, 28, 'amber', g => mbDrawWhole(g, 'owl', 0, 1)],
+  spider: [0, -14, 27, 'leaf', g => mbDrawWhole(g, 'spider', 0, 1)],
+  spiderling: [0, -8, 15, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
+  wisp: [0, -21, 26, 'night', g => mbDrawWhole(g, 'wisp', 0, 1)],
+  boar: [2, -19, 32, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
+  elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
+  kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
+  queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
+  beetle: [0, -92, 120, 'ember', g => cdxBoss(g, 'beetle')],
+  // 규칙과 물건
+  lost: [0, -20, 26, 'leaf', g => cdxPerson(g, -1, 2, 1, 2)],
+  bank: [0, -88, 88, 'night', g => prDrawTower(g)],
+  goal: [0, -19, 28, 'sea', g => { cdxPerson(g, -15, -3, 0.86, 1); cdxPerson(g, 15, -3, 0.86, 3); cdxPerson(g, 0, 3, 1, 0, 'nuri'); }],
+  infuse: [0, 0, 30, 'ember', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[0], 74, 74, 37, 37); cdxPerson(g, 0, 20, 1, 4, null, 'cheer'); }],
+  gold: [0, -88, 88, 'dusk', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 210, 210, 105, 190); prDrawTower(g); }],
+  wave: [0, -30, 40, 'sea', g => { for (const [x, y, k, f] of [[-20, -26, 0.72, 2], [20, -24, 0.76, 6], [0, -2, 1.05, 0]]) { g.save(); g.translate(x, y); g.scale(k, k); mbDrawWhole(g, 'moth', 0, f); g.restore(); } }],
+  enrage: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr', { open: 1, phase2: true })],
+  lantern: [2, -38, 44, 'night', g => cdxStamp(g, itLanternSprite(true), IT_LANTERN.w, IT_LANTERN.h, IT_LANTERN.ox, IT_LANTERN.oy)],
+  chest: [0, -17, 27, 'dusk', g => cdxStamp(g, itChestSprite(false, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],
+  seal: [0, -14, 21, 'amber', g => cdxStamp(g, itSealSprite(false, '#7fe8d0'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
+  trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
+  nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
+  market: [0, -20, 27, 'ember', g => cdxPerson(g, -1, 3, 1, 0, 'rang')],
+  // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
+  flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
+  // 설명서의 마을 쪽
+  coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
+  training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],
+  forge: [0, -28, 37, 'amber', g => figDrawDodam(g, 1, false, null, false, '')],
+  grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
+});
+const cdxCache = new Map();
+function cdxPicture(key) {
+  const art = CDX_ART[key];
+  if (!art || typeof document === 'undefined') return '';
+  if (cdxCache.has(key)) return cdxCache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = CDX_PX;
+  const g = canvas.getContext('2d');
+  const half = CDX_PX / 2;
+  const [cx, cy, r, bg, draw] = art;
+  ptBackdrop(g, half, half, half * 1.24, CDX_BG[bg], 9);
+  // 발밑의 어두운 자리: 떠 보이지 않게
+  g.fillStyle = 'rgba(10,8,24,0.28)';
+  g.beginPath();
+  g.ellipse(half, CDX_PX * 0.93, half * 0.95, half * 0.22, 0, 0, TAU);
+  g.fill();
+  const k = half / r;
+  g.translate(half - cx * k, half - cy * k);
+  g.scale(k, k);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
+  cdxCache.set(key, canvas.toDataURL('image/png'));
+  return cdxCache.get(key);
+}
+const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
+// 상자를 여는 창의 상자: 닫힌 그림 위에 열린 그림이 겹쳐 있고, 열리는 순간 CSS(.chest-overlay.stage-*)가 바꿔 보인다
+const cdxChests = {};
+function cdxChest(gold) {
+  if (typeof document === 'undefined') return '';
+  const key = gold ? 'gold' : 'wood';
+  if (!cdxChests[key]) cdxChests[key] = [false, true].map(open => `<img class="${open ? 'ch-open' : 'ch-shut'}" src="${itChestLarge(gold, open).toDataURL('image/png')}" alt="" draggable="false">`).join('');
+  return cdxChests[key];
+}
+// 엽전 아이콘(마을 · 결과 · 기록): 판에서 줍는 그 동전. 캔버스가 없는 곳은 ''
+let cdxCoinUrl = '';
+function cdxCoin() {
+  if (typeof document === 'undefined') return '';
+  if (!cdxCoinUrl) cdxCoinUrl = itCoinSprite().toDataURL('image/png');
+  return `<img class="coin-ic" src="${cdxCoinUrl}" alt="" draggable="false">`;
+}
 
 // ── src/ui/titleArt.js ──
 // v0.29 시작 화면 그림(설계 docs/art/afterlight-v029-art-direction.md §6). 전에는 판 그림을 어둡게 깔고 그 위에 단추만 쌓아,
@@ -58466,696 +58754,6 @@ function uiBannerModel(event, { waitNote = true } = {}) {
   return { tier, gold, size, main, sub, tags, label, duration: UI_BANNER_MS[gold ? tier : size] };
 }
 
-// ── src/ui/bossCard.js ──
-// v0.27 보스 이름 카드 · 불씨 띠(설계 docs/design/afterlight-v027-embers.md §2 · §3).
-// 오너 테스트 #7 "보스몹들이 왜 그 몹이어야 하지?": 보스마다 왜 커졌는지(불씨를 삼킨 까닭) 한 줄을 등장할 때 말한다. 싸우는 법은 말하지 않는다.
-
-
-const UI_BOSS_CARD = Object.freeze({
-  kingBurr: Object.freeze({ n: 1, name: '왕밤송이', why: '등대 불을 먹고 커진 밤송이' }),
-  queenSpider: Object.freeze({ n: 2, name: '왕거미', why: '등대 불을 먹고 커진 거미' }),
-  beetle: Object.freeze({ n: 3, name: '잿불 장수풍뎅이', why: '등대를 들이받은 놈' }),
-});
-const UI_EMBER_TOTAL = 3;
-
-function uiBossCardMarkup(kind) {
-  const card = UI_BOSS_CARD[kind];
-  if (!card) return '';
-  return `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span><b class="bk-name">${card.name}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${card.why}</span>`;
-}
-
-// 되찾은 불씨 띠(ui.showAlert 꼴)
-function uiEmberAlert(n) {
-  return { key: `ember:${n}`, text: `등대 불 ${n}/${UI_EMBER_TOTAL}`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
-}
-
-// ── src/ui/emberCards.js ──
-// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
-// 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
-// 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
-
-
-
-
-const UI_EMBER_ART = 104; // 그림 칸 한 변(CSS px, style.css .em-art와 같게)
-// 창 머리: 어느 불씨에서 온 능력인지. from = null(판 시작) | 보스 종류
-const UI_EMBER_HEAD = Object.freeze({
-  start: Object.freeze({ title: '능력 고르기', sub: '' }),
-  kingBurr: Object.freeze({ title: '왕밤송이 처치', sub: '보스 능력 고르기' }),
-  queenSpider: Object.freeze({ title: '왕거미 처치', sub: '보스 능력 고르기' }),
-});
-const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
-const UI_EMBER_SLOTS = 3;
-
-const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const uiEmberIcon = id => icon(`em-${id}`);
-
-// card = 카드 계약 그대로 { id: 'ember:trail', icon: 'trail', name, line, desc, from }
-function uiEmberCard(card, index) {
-  const from = UI_EMBER_FROM[card.from];
-  const label = `${index + 1}번, ${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
-  return `<button class="ember-card${from ? ' from-boss' : ''}" type="button" style="--i:${index}" data-card="${uiEmEsc(card.id)}" data-cat="ember" aria-label="${uiEmEsc(label)}">
-      <canvas class="em-art" data-ember="${uiEmEsc(card.icon)}" aria-hidden="true"></canvas>
-      <span class="em-body" aria-hidden="true">
-        ${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}
-        <b class="em-name">${uiEmEsc(card.name)}</b>
-        <span class="em-line">${uiEmEsc(card.line)}</span>
-        ${card.desc ? `<span class="em-tip">${uiEmEsc(card.desc)}</span>` : ''}
-      </span>
-      <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
-    </button>`;
-}
-// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업) }
-function uiEmberMarkup(offer, opts = {}) {
-  const head = UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
-  const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
-  const pips = Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('');
-  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
-    <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
-}
-
-// 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
-function uiEmberPlay(host, char = 'pio', still = false) {
-  const list = [...host.querySelectorAll('canvas.em-art')];
-  const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
-  let frame = 0;
-  let start = null;
-  let last = -1;
-  const paint = t => {
-    for (const canvas of list) {
-      const size = Math.round((canvas.clientWidth || UI_EMBER_ART) * ratio);
-      if (!size) continue;
-      if (canvas.width !== size) canvas.width = canvas.height = size;
-      const g = canvas.getContext('2d');
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = 1;
-      if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
-      else eaDraw(g, canvas.dataset.ember, size, t, char);
-    }
-  };
-  if (still) {
-    paint(null);
-    return () => {};
-  }
-  const loop = now => {
-    if (!host.isConnected) return;
-    if (start === null) start = now;
-    // 초당 30장이면 충분하다(판은 뒤에서 느리게 계속 그려지고 있다)
-    if (now - last >= 30) {
-      last = now;
-      paint((now - start) / 1000);
-    }
-    frame = requestAnimationFrame(loop);
-  };
-  paint(0);
-  frame = requestAnimationFrame(loop);
-  return () => cancelAnimationFrame(frame);
-}
-
-// ── src/ui/formCards.js ──
-// v0.27 진화 갈래를 고르는 창(설계 docs/design/afterlight-v027-embers.md §6): 같은 무기의 두 진화를 나란히 세운다.
-// 카드 위쪽 절반은 그 진화가 싸우는 모습(render/formArt.js)이다. 글을 읽기 전에 그림으로 고를 수 있어야 한다.
-// 글은 셋뿐: 이름 · 한 줄 · 무엇이 달라지나(core/items.js EVOLUTIONS · EVOLUTIONS_B).
-
-
-// 창과 카드 테두리의 빛: 무기마다 하나(빨강은 적의 공격이라 쓰지 않는다)
-const UI_FORM_TINT = Object.freeze({
-  split: '255, 212, 90', firefly: '110, 236, 255', orbit: '255, 180, 84', meteor: '190, 176, 255',
-  silk: '210, 164, 255', blaze: '255, 160, 84', iceField: '160, 220, 255', zapField: '255, 226, 122',
-  turret: '255, 176, 96', mine: '255, 186, 104', totem: '255, 196, 110', scarecrow: '150, 206, 255',
-});
-const uiFmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-
-// card = 카드 계약 그대로 { id: 'form:split:a', kind: 'form', form, name, line, desc, evo: { weapon } }
-function uiFormCard(card, index) {
-  const weapon = card.evo ? card.evo.weapon : '';
-  const label = `${index + 1}번, ${card.name}. ${card.line}. ${card.desc || ''}`;
-  return `<button class="form-card" type="button" style="--i:${index}" data-card="${uiFmEsc(card.id)}" data-cat="evolution" data-form="${uiFmEsc(card.form)}" aria-label="${uiFmEsc(label)}">
-      <canvas class="em-art fm-art" data-art="${uiFmEsc(`${weapon}:${card.form}`)}" aria-hidden="true"></canvas>
-      <span class="fm-body" aria-hidden="true">
-        <b class="fm-name">${uiFmEsc(card.name)}</b>
-        <span class="fm-line">${uiFmEsc(card.line)}</span>
-        ${card.desc ? `<span class="fm-tip">${uiFmEsc(card.desc)}</span>` : ''}
-      </span>
-      <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
-    </button>`;
-}
-// 창 머리 글: 어느 무기인지는 코어가 note("빛탄 진화")로 넘긴다
-const uiFormTitle = offer => (offer[0] && offer[0].note) || '진화';
-function uiFormMarkup(offer) {
-  const weapon = offer[0] && offer[0].evo ? offer[0].evo.weapon : '';
-  return `<div class="form-box" style="--fm: ${UI_FORM_TINT[weapon] || '255, 212, 90'}">
-      <div class="cards-head form-head"><p class="cards-title form-title"><i aria-hidden="true">${icon(weapon) || ''}</i><span class="em-title">${uiFmEsc(uiFormTitle(offer))}</span></p></div>
-      <div class="card-list form-list">${offer.map(uiFormCard).join('')}</div>
-    </div>`;
-}
-
-// ── src/render/kitArt.js ──
-// v0.28 카드 속 움직이는 그림: 무기 열아홉 · 속성 여섯 · 진화한 무기(무기 × 속성). 고르는 순간 글보다 그림이 먼저 말하게 한다.
-// 100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). 조각은 판 안 그림(toolArt · formArt · emberArt)을 그대로 쓴다. 상태는 모른다.
-
-
-
-
-
-
-
-const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
-const kaBack = (g, el) => eaBack(g, KA_WARM[el] || '#4a5a92');
-
-// 맞은 자리의 짧은 별(판 안 particles.hit과 같은 그림)
-function kaPop(g, x, y, k) {
-  if (k < 0 || k >= 1) return;
-  g.drawImage(vxHitFrames('#ffcf6a')[Math.min(3, Math.floor(k * 4))], x - 15, y - 15, 30, 30);
-}
-// 적 [x, y, at]: at초에 맞는다. 속성이 있으면 맞은 뒤의 모습이 속성마다 다르다(타고 · 얼고 · 중독되고 …)
-const KA_LINGER = Object.freeze({ flame: 0.55, frost: 0.7, venom: 0.75, thunder: 0.14, gust: 0.3, blast: 0.1 });
-function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
-  const list = [...foes].sort((a, b) => a[1] - b[1]);
-  for (const [x, y, at] of list) {
-    const seed = x * 0.7 + y;
-    const back = easeOutCubic(clamp(now / 0.25, 0, 1));
-    const size = s * (0.4 + 0.6 * back);
-    const past = now - at;
-    const stay = el ? KA_LINGER[el] : 0.12;
-    if (past < 0) {
-      eaEnemy(g, x, y, size, clock, seed);
-      continue;
-    }
-    if (el === 'frost' && past < stay + 0.18) {
-      if (past < stay) faIced(g, x, y, size, clock, seed, clamp(past / 0.16, 0.05, 1));
-      else eaBurst(g, x, y - 6, 15, (past - stay) / 0.18, '#bfeaff', 7);
-      continue;
-    }
-    if (past < stay) eaEnemy(g, x, y, size, clock, seed, el === 'flame' || el === 'venom' ? 0.15 + 0.6 * (past / stay) : 0.55);
-    if (past < 0.14 && el) eaGlow(g, taColor(el), x, y - 8 * s, 16 * s + 5, 0.6);
-    if (el === 'flame' && past < stay + 0.2) for (let i = 0; i < 3; i++) eaFlame(g, x + (i - 1) * 5, y + 2, 15 - Math.abs(i - 1) * 4, clock, seed + i, 1 - clamp((past - stay) / 0.2, 0, 1));
-    else if (el === 'venom' && past < stay + 0.3) {
-      taPool(g, x, y, 13, clock, seed, false, 0.9 * (1 - clamp((past - stay) / 0.3, 0, 1)));
-      for (let i = 0; i < 3; i++) taFleck(g, 'venom', x + (i - 1) * 6, y - 12 - eaLoop(clock * 1.4 + i * 0.4, 1) * 14, 3.4, clock, i);
-    } else if (el === 'gust' && past < 0.6) taWhirl(g, x, y + 2, 26, clock, 1 - past / 0.6, seed);
-    else if (el === 'blast') eaBurst(g, x, y - 5, 23, past / 0.4, '#ff8ad6', 9);
-    else if (!el) kaPop(g, x, y - 6, past / 0.28);
-  }
-  // 번개는 맞은 적에서 다음 적으로 튄다
-  if (el === 'thunder') foes.forEach(([x, y, at], i) => {
-    const k = (now - at) / 0.3;
-    if (k < 0 || k >= 1) return;
-    const [nx, ny] = foes[(i + 1) % foes.length];
-    taZap(g, [{ x, y: y - 6 }, { x: nx, y: ny - 6 }], k, i + 1 + Math.floor(now * 20), 0.62);
-  });
-}
-const kaHero = (g, char, t, x = 20, y = 90, moving = false, flip = false) => eaHero(g, char, x, y, 0.56, t, moving, flip);
-// 옛 무기가 진화한 모습: 판 안(toolFx.drawFusedOld)처럼 옛 그림 위에 속성 빛과 조각
-const kaTint = (g, el, x, y, r, t, seed = 0) => {
-  if (!el) return;
-  eaGlow(g, taColor(el), x, y, r * 2, 0.75);
-  taFleck(g, el, x + Math.cos(t * 6 + seed) * r * 0.8, y + Math.sin(t * 6 + seed) * r * 0.8, Math.max(3, r * 0.5), t, seed);
-};
-
-const KA_SCENES = {
-  swatter(g, time, char, el) {
-    const t = eaLoop(time, 1.5);
-    kaBack(g, el);
-    kaFoes(g, [[58, 52, 0.5], [76, 64, 0.5], [84, 46, 0.52]], t, time, el);
-    kaHero(g, char, time, 22, 90);
-    if (t > 0.12 && t < 0.95) taSwatter(g, 71, 55, -0.5, 25, clamp((t - 0.22) / 0.28, 0, 1) ** 2, time, el, 1 - clamp((t - 0.72) / 0.23, 0, 1));
-  },
-  coil(g, time, char, el) {
-    const t = eaLoop(time, 2.6);
-    kaBack(g, el);
-    taCoil(g, 50, 60, 38, time, el, 1);
-    const into = (x, y, at) => [lerp(x, 50, 0.32 * clamp(t / at, 0, 1)), lerp(y, 62, 0.32 * clamp(t / at, 0, 1)), at];
-    kaFoes(g, [into(10, 52, 1.1), into(92, 42, 1.6), into(84, 92, 2.1)], t, time, el);
-    kaHero(g, char, time, 50, 76);
-    taCoilBase(g, 34, 80, time, 0.42);
-  },
-  spray(g, time, char, el) {
-    const t = eaLoop(time, 2);
-    kaBack(g, el);
-    kaFoes(g, [[24, 58, 0.55], [12, 76, 0.85], [32, 82, 1.15]], t, time, el);
-    taSpray(g, 68, 64, Math.PI + 0.06, 62, 0.42, time, el, clamp(t / 0.2, 0, 1) * (1 - clamp((t - 1.6) / 0.3, 0, 1)));
-    kaHero(g, char, time, 78, 84, true);
-  },
-  top(g, time, char, el) {
-    const len = 2.4;
-    const t = eaLoop(time, len);
-    kaBack(g, el);
-    const path = [[14, 84], [48, 26], [88, 60], [56, 92], [14, 84]];
-    const at = q => {
-      const u = eaLoop(q / len, 1) * 4;
-      const i = Math.min(3, Math.floor(u));
-      return [lerp(path[i][0], path[i + 1][0], u - i), lerp(path[i][1], path[i + 1][1], u - i)];
-    };
-    kaFoes(g, [[48, 28, 0.55], [84, 60, 1.15], [58, 90, 1.75]], t, time, el);
-    kaHero(g, char, time, 40, 74);
-    for (const off of [0, 1.2]) {
-      const [x, y] = at(t + off);
-      taTop(g, x, y, 11, time, off, el);
-    }
-  },
-  boomerang(g, time, char, el) {
-    const t = eaLoop(time, 1.7);
-    kaBack(g, el);
-    kaFoes(g, [[50, 42, 0.36], [84, 38, 0.72], [62, 80, 1.1]], t, time, el);
-    kaHero(g, char, time, 20, 90);
-    const k = clamp((t - 0.08) / 1.4, 0, 1);
-    if (k > 0 && k < 1) {
-      const a = k * TAU;
-      taBoomerang(g, 55 - Math.cos(a) * 33 + Math.sin(a) * 4, 60 - Math.sin(a) * 25 + Math.cos(a) * 6, 13, time, 0, el);
-    }
-  },
-  hoop(g, time, char, el) {
-    const t = eaLoop(time, 1.7);
-    kaBack(g, el);
-    kaFoes(g, [[46, 76, 0.42], [66, 68, 0.68], [86, 62, 0.94]], t, time, el);
-    kaHero(g, char, time, 15, 92, true);
-    const k = clamp((t - 0.05) / 1.3, 0, 1);
-    if (k > 0 && k < 1) taHoop(g, lerp(20, 116, k), lerp(74, 46, k), 15, time, 1, el, 1);
-  },
-  flail(g, time, char, el) {
-    const turn = 4.4;
-    const len = TAU / turn;
-    const t = eaLoop(time, len);
-    kaBack(g, el);
-    const spot = at => [50 + Math.cos(at * turn) * 34, 60 + Math.sin(at * turn) * 29];
-    const foes = [0.22, 0.6, 1.02].map(at => [...spot(at), at]);
-    kaFoes(g, foes.map(([x, y, at]) => [x, y + 6, at]), t, time, el);
-    kaHero(g, char, time, 50, 76, true);
-    const [x, y] = spot(t);
-    taChain(g, 50, 60, x, y, el);
-    taFlail(g, x, y, 13, t * turn, 1, time, el);
-  },
-  gong(g, time, char, el) {
-    const t = eaLoop(time, 2);
-    kaBack(g, el);
-    const r = 48 * easeOutCubic(clamp((t - 0.35) / 0.5, 0, 1));
-    const foes = [[-0.5, 0.52], [0.75, 0.52], [2.3, 0.52], [3.7, 0.52]].map(([a, at]) => {
-      const d = 25 + 17 * easeOutCubic(clamp((t - at) / 0.35, 0, 1));
-      return [50 + Math.cos(a) * d, 62 + Math.sin(a) * d * 0.86, el ? at : 1.15];
-    });
-    kaFoes(g, foes, t, time, el);
-    kaHero(g, char, time, 50, 78);
-    taGong(g, 36, 52, 0.62, clamp(1 - Math.abs(t - 0.4) / 0.25, 0, 1), el);
-    if (r > 1 && t < 0.95) taWave(g, 50, 60, r, 48, time, el);
-  },
-  hive(g, time, char, el) {
-    const t = eaLoop(time, 2.6);
-    kaBack(g, el);
-    kaFoes(g, [[72, 66, 2]], t, time, el, 0.78);
-    kaHero(g, char, time, 20, 90);
-    taHive(g, 34, 50, 0.6);
-    if (t < 2.05) for (let i = 0; i < 5; i++) {
-      const k = clamp((t - 0.1 - i * 0.09) / 0.55, 0, 1);
-      if (k <= 0) continue;
-      const a = i * 1.31 + time * 5;
-      const x = lerp(34, 72 + Math.cos(a) * 12, k);
-      const y = lerp(48, 54 + Math.sin(a) * 10, k) - Math.sin(k * Math.PI) * 14;
-      taBee(g, x, y, 0.66, time, i, k < 1 ? false : i % 2 === 0, el);
-    }
-  },
-  landmine(g, time, char, el) {
-    const t = eaLoop(time, 2.2);
-    kaBack(g, el);
-    const boom = 1.05;
-    const walk = clamp(t / boom, 0, 1);
-    if (t < boom) taMine(g, 40, 74, time, true, 0, el, 1.1);
-    taMine(g, 64, 84, time, t > 0.4, 2, el, 1.1);
-    kaFoes(g, [[lerp(4, 38, walk), 74, boom], [lerp(-8, 26, walk), 62, boom], [lerp(0, 34, walk), 90, boom + 0.04]], t, time, el);
-    kaHero(g, char, time, lerp(64, 84, clamp(t / 1.4, 0, 1)), 88, true);
-    if (t > boom) eaBurst(g, 40, 70, 32, (t - boom) / 0.42, taColor(el) || '#ffb04a', 10);
-  },
-  firefly(g, time, char, el) {
-    const t = eaLoop(time, 1.7);
-    kaBack(g, el || 'gust');
-    const foes = [[62, 30, 0.6], [84, 56, 0.72], [60, 74, 0.84], [86, 88, 0.96]];
-    kaFoes(g, foes, t, time, el);
-    kaHero(g, char, time);
-    foes.forEach(([x, y, at], i) => {
-      const k = eaPulse(t, at - 0.5, 0.5);
-      if (k <= 0 || k >= 1) return;
-      const px = lerp(24, x, k) + Math.sin(k * Math.PI) * (i % 2 ? 10 : -10);
-      const py = lerp(68, y - 6, k) - Math.sin(k * Math.PI) * 14;
-      eaGlow(g, taColor(el) || '#ffe27a', px, py, 13, 0.7);
-      rxFly(g, px, py, 10.5, taColor(el) || '#ffd84a', time, Math.atan2(y - 74, x - 24));
-      if (el) taFleck(g, el, px - 9, py + 3, 3.6, time, i);
-    });
-  },
-  orbit(g, time, char, el) {
-    const turn = 3;
-    const len = TAU / 3 / turn * 2;
-    const t = eaLoop(time, len);
-    kaBack(g, el);
-    const spot = a => [50 + Math.cos(a) * 34, 60 + Math.sin(a) * 28];
-    kaFoes(g, [0.3, 0.62, 0.95].map((at, i) => {
-      const [x, y] = spot(at * turn + (i * TAU) / 3);
-      return [x, y + 6, at];
-    }), t, time, el);
-    kaHero(g, char, time, 50, 78);
-    for (let i = 0; i < 3; i++) {
-      const [x, y] = spot(t * turn + (i / 3) * TAU);
-      faLantern(g, x, y, 0.92);
-      kaTint(g, el, x, y, 9, time, i);
-    }
-  },
-  meteor(g, time, char, el) {
-    const t = eaLoop(time, 1.9);
-    kaBack(g, el);
-    const hit = 0.85;
-    const k = clamp(t / hit, 0, 1);
-    if (t < hit) {
-      g.fillStyle = `rgba(6,8,14,${0.5 * k})`;
-      g.beginPath();
-      g.ellipse(66, 66, 24 * k, 15 * k, 0, 0, TAU);
-      g.fill();
-    }
-    kaFoes(g, [[54, 62, hit], [74, 58, hit], [66, 80, hit]], t, time, el);
-    kaHero(g, char, time);
-    if (t < hit) {
-      faBigStar(g, 66, 66, 17, k, time);
-      if (el) taFleck(g, el, lerp(92, 66, k * k), lerp(-6, 58, k * k), 9, time, 1);
-    } else eaBurst(g, 66, 62, 34, (t - hit) / 0.45, taColor(el) || '#ffc04a', 11);
-  },
-  split(g, time, char, el) {
-    const t = eaLoop(time, 1.4);
-    kaBack(g, el);
-    const foes = [[60, 30, 0.42], [82, 44, 0.5], [88, 70, 0.52], [66, 58, 0.36]];
-    kaFoes(g, foes, t, time, el);
-    for (let i = 0; i < 5; i++) {
-      const a = -0.66 + (i - 2) * 0.3;
-      const k = eaPulse(t, 0.08, 0.62);
-      if (k <= 0 || k >= 1) continue;
-      const d = 18 + k * 80;
-      const x = 24 + Math.cos(a) * d;
-      const y = 72 + Math.sin(a) * d;
-      vxDrawBolt(g, x, y, Math.cos(a), Math.sin(a), 4.5 * Math.min(1, 0.3 + k * 4), taColor(el) || 'gold');
-      if (el) taFleck(g, el, x - Math.cos(a) * 11, y - Math.sin(a) * 11, 4.2, time, i);
-    }
-    kaHero(g, char, time);
-  },
-  silk(g, time, char, el) {
-    kaBack(g, el);
-    const len = 3;
-    const t = eaLoop(time, len);
-    const at = q => [50 + Math.cos((q / len) * TAU) * 33, 64 + Math.sin((q / len) * TAU) * 22];
-    kaFoes(g, [0.45, 1.25, 2.05].map((q, i) => {
-      const [x, y] = at(q);
-      return [x + (i - 1) * 2, y + 5, q + 0.32];
-    }), t, time, el);
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    for (const [width, color] of [[7.4, '#2a1428'], [4.6, taColor(el) || '#ff8a3c'], [1.7, '#fff3cc']]) {
-      g.strokeStyle = color;
-      g.lineWidth = width;
-      g.beginPath();
-      for (let i = 0; i <= 26; i++) {
-        const [x, y] = at(t - i * 0.062);
-        if (i) g.lineTo(x, y);
-        else g.moveTo(x, y);
-      }
-      g.stroke();
-    }
-    for (let i = 2; i < 26; i += 3) {
-      const [x, y] = at(t - i * 0.062);
-      if (el) taFleck(g, el, x, y - 2, 4.6, time, i, 1 - i / 34);
-      else eaFlame(g, x, y + 2, 12 * (1 - i / 34), time, i);
-    }
-    const [hx, hy] = at(t);
-    kaHero(g, char, time, hx, hy + 5, true, Math.sin((t / len) * TAU) > 0);
-  },
-  blaze(g, time, char, el) {
-    const t = eaLoop(time, 2.7);
-    kaBack(g, el);
-    const ring = 1.05;
-    const at = q => [54 + Math.cos(q * TAU - 1.9) * 33, 60 + Math.sin(q * TAU - 1.9) * 24];
-    const lit = clamp((t - ring) / 0.2, 0, 1) * (1 - clamp((t - 2.35) / 0.3, 0, 1));
-    if (lit > 0) {
-      g.globalAlpha = 0.42 * lit;
-      g.fillStyle = taColor(el) || '#ff5a1e';
-      g.beginPath();
-      g.ellipse(54, 60, 33, 24, 0, 0, TAU);
-      g.fill();
-      g.globalAlpha = 1;
-    }
-    kaFoes(g, [[42, 56, 1.4], [64, 52, 1.55], [56, 74, 1.7]], t, time, el);
-    if (lit > 0) for (let i = 0; i < 11; i++) {
-      const a = i * 2.4;
-      const d = 0.28 + 0.62 * ((i * 37) % 11) / 11;
-      const x = 54 + Math.cos(a) * 33 * d;
-      const y = 62 + Math.sin(a) * 24 * d;
-      if (el && i % 2) taFleck(g, el, x, y, 5.4, time, i, lit);
-      else eaFlame(g, x, y, 15, time, i, lit);
-    }
-    const drawn = clamp(t / ring, 0, 1);
-    g.lineCap = 'round';
-    g.globalAlpha = t < ring ? 1 : lit;
-    g.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const [x, y] = at((i / 40) * drawn);
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
-    }
-    for (const [width, color] of [[6.4, '#2a1428'], [3.8, t < ring ? '#ff9a4a' : taColor(el) || '#ff7a2c'], [1.4, '#ffe6b0']]) {
-      g.strokeStyle = color;
-      g.lineWidth = width;
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-    const [hx, hy] = at(drawn);
-    kaHero(g, char, time, hx, hy + 4, t < ring, hx > 54 && t < ring);
-  },
-  turret(g, time, char, el) {
-    const t = eaLoop(time, 1.3);
-    kaBack(g, el);
-    const foes = [[70, 34, 0.4], [86, 58, 0.72], [72, 82, 1.0]];
-    kaFoes(g, foes, t, time, el);
-    const on = foes.findIndex(foe => t < foe[2] + 0.05);
-    const target = foes[on < 0 ? 0 : on];
-    const aim = Math.atan2(target[1] - 6 - 58, target[0] - 26);
-    faTurret(g, 26, 72, 1.05, aim, false, clamp(1 - Math.abs(t - target[2] + 0.24) / 0.1, 0, 1));
-    foes.forEach(([x, y, at], i) => {
-      const k = eaPulse(t, at - 0.24, 0.24);
-      if (k <= 0 || k >= 1) return;
-      const px = lerp(32, x, k);
-      const py = lerp(56, y - 6, k);
-      vxDrawBolt(g, px, py, x - 32, y - 6 - 56, 5, taColor(el) || '#ffb04a');
-      if (el) taFleck(g, el, px, py - 5, 4, time, i);
-    });
-    if (el) kaTint(g, el, 26, 58, 11, time, 3);
-    kaHero(g, 'dodam', time, 12, 96);
-  },
-  totem(g, time, char, el) {
-    const t = eaLoop(time, 1.6);
-    kaBack(g, el);
-    const r = 42 * easeOutCubic(clamp((t - 0.3) / 0.5, 0, 1));
-    kaFoes(g, [[22, 58, 0.55], [80, 50, 0.58], [76, 86, 0.62]], t, time, el);
-    for (let i = 0; r > 2 && t < 1 && i < 14; i++) {
-      const a = (i / 14) * TAU;
-      const x = 50 + Math.cos(a) * r;
-      const y = 68 + Math.sin(a) * r * 0.74;
-      if (el && i % 2) taFleck(g, el, x, y, 5.4, time, i, 1 - clamp((t - 0.75) / 0.25, 0, 1));
-      else eaFlame(g, x, y + 3, 15, time, i, 1 - clamp((t - 0.75) / 0.25, 0, 1));
-    }
-    eaSprite(g, 'totem', 50, 80, 1.05);
-    eaFlame(g, 50, 40, 15, time, 1);
-    if (el) kaTint(g, el, 50, 56, 12, time, 1);
-    kaHero(g, 'dodam', time, 14, 97);
-  },
-  scarecrow(g, time, char, el) {
-    const t = eaLoop(time, 1.85);
-    kaBack(g, el);
-    const boom = 1.35;
-    const k = easeOutCubic(clamp(t / 1.1, 0, 1));
-    const foes = [[8, 44], [96, 40], [92, 92], [16, 90]].map(([x, y], i) => [lerp(x, 54 + Math.cos(i * 1.57 + 0.6) * 13, k), lerp(y, 62 + Math.sin(i * 1.57 + 0.6) * 11, k), boom + i * 0.02]);
-    kaFoes(g, foes, t, time, el);
-    if (t < boom) faScarecrow(g, 54, 78, 0.9, Math.sin(time * 14) * 0.05 * k, false); // 몰려든 몹 위로 솟아 보이게 마지막에
-    if (el && t < boom) kaTint(g, el, 54, 52, 10, time, 1);
-    if (t > boom) eaBurst(g, 54, 60, 38, (t - boom) / 0.45, taColor(el) || '#ffb04a', 11);
-  },
-  // ── 속성 혼자 있을 때 ──
-  'el-thunder'(g, time, char) {
-    const t = eaLoop(time, 1.7);
-    kaBack(g, 'thunder');
-    const foes = [[52, 58, 0.25], [80, 46, 0.6], [72, 84, 0.95]];
-    kaFoes(g, foes, t, time, 'thunder');
-    kaHero(g, char, time);
-    foes.forEach(([x, y, at], i) => {
-      const k = (t - at) / 0.32;
-      if (k >= 0 && k < 1) taZap(g, [{ x: x + 8, y: -6 }, { x, y: y - 4 }], k, i + 3 + Math.floor(t * 18), 1.05);
-    });
-  },
-  'el-flame'(g, time, char) {
-    const t = eaLoop(time, 2.2);
-    kaBack(g, 'flame');
-    const on = clamp((t - 0.25) / 0.2, 0, 1) * (1 - clamp((t - 1.8) / 0.3, 0, 1));
-    kaFoes(g, [[56, 50, 0.6], [74, 60, 0.75], [62, 76, 0.9], [88, 44, 1.05]], t, time, 'flame');
-    if (on > 0) taFire(g, 68, 62, 27, time, 3, on);
-    kaHero(g, char, time);
-  },
-  'el-frost'(g, time, char) {
-    const t = eaLoop(time, 2);
-    kaBack(g, 'frost');
-    kaFoes(g, [[22, 50, 0.45], [78, 42, 0.5], [84, 80, 0.52], [18, 88, 0.48]], t, time, 'frost');
-    taFrostWave(g, 50, 64, 46, clamp((t - 0.2) / 0.55, 0, 1));
-    kaHero(g, char, time, 50, 78);
-  },
-  'el-venom'(g, time, char) {
-    const t = eaLoop(time, 2.4);
-    kaBack(g, 'venom');
-    const hx = lerp(22, 88, clamp(t / 2.2, 0, 1));
-    for (let i = 0; i < 4; i++) {
-      const x = 20 + i * 18;
-      if (x < hx - 6) taPool(g, x, 78 + (i % 2) * 5, 14, time, i, false, 0.9);
-    }
-    kaFoes(g, [[lerp(-4, 26, clamp(t / 0.9, 0, 1)), 74, 0.9], [lerp(4, 40, clamp(t / 1.3, 0, 1)), 88, 1.3], [lerp(-2, 54, clamp(t / 1.7, 0, 1)), 70, 1.7]], t, time, 'venom');
-    kaHero(g, char, time, hx, 86, true);
-  },
-  'el-gust'(g, time, char) {
-    const t = eaLoop(time, 2.4);
-    kaBack(g, 'gust');
-    const k = easeOutCubic(clamp((t - 0.2) / 1.2, 0, 1));
-    const foes = [0.3, 1.9, 3.4, 4.9].map((a, i) => {
-      const d = lerp(40, 9, k);
-      const q = a + k * 3.4;
-      return [64 + Math.cos(q) * d, 60 + Math.sin(q) * d * 0.72, 1.6 + i * 0.05];
-    });
-    kaFoes(g, foes, t, time, null);
-    taWhirl(g, 64, 76, 44, time, clamp(t / 0.25, 0, 1) * (1 - clamp((t - 2) / 0.35, 0, 1)), 1);
-    kaHero(g, char, time, 16, 92);
-  },
-  'el-blast'(g, time, char) {
-    const t = eaLoop(time, 1.8);
-    kaBack(g, 'blast');
-    const boom = 0.75;
-    const k = clamp((t - 0.1) / (boom - 0.1), 0, 1);
-    kaFoes(g, [[58, 48, boom], [78, 54, boom], [66, 70, boom]], t, time, 'blast');
-    kaHero(g, char, time);
-    if (t < boom) taBomb(g, lerp(26, 67, k), lerp(70, 56, k) - Math.sin(k * Math.PI) * 34, time, 1);
-    else {
-      eaBurst(g, 67, 56, 38, (t - boom) / 0.5, '#ff8ad6', 13);
-      for (let i = 0; i < 8; i++) {
-        const q = clamp((t - boom) / 0.7, 0, 1);
-        const a = (i / 8) * TAU + 0.3;
-        taFleck(g, 'blast', 67 + Math.cos(a) * 36 * easeOutCubic(q), 56 + Math.sin(a) * 30 * easeOutCubic(q) + q * q * 9, 6 * (1 - q), time, i, 1 - q);
-      }
-    }
-  },
-};
-const KA_STILL = Object.freeze({
-  swatter: 0.5, coil: 0.9, spray: 0.6, top: 0.62, boomerang: 0.46, hoop: 0.66, flail: 0.62, gong: 0.6, hive: 1, landmine: 1.12, firefly: 0.5, orbit: 0.42, meteor: 0.62, split: 0.44,
-  silk: 1.7, blaze: 1.5, turret: 0.5, totem: 0.62, scarecrow: 1.2, 'el-thunder': 0.68, 'el-flame': 0.9, 'el-frost': 0.6, 'el-venom': 1.6, 'el-gust': 1, 'el-blast': 0.86,
-});
-const kaHas = id => Boolean(KA_SCENES[id]);
-
-// (0, 0)~(size, size)에 그림 한 장. id = 무기 id 또는 'el-<속성>', el = 진화한 속성. t = 초(null이면 멈춘 그림)
-function kaDraw(g, id, size, t = null, char = 'pio', el = null) {
-  const scene = KA_SCENES[id];
-  if (!scene) return false;
-  g.save();
-  g.beginPath();
-  g.rect(0, 0, size, size);
-  g.clip();
-  g.scale(size / 100, size / 100);
-  scene(g, t === null ? KA_STILL[id] ?? 0.5 : t, char, el);
-  g.restore();
-  return true;
-}
-
-// ── src/render/codexArt.js ──
-// v0.29 도감과 새 적 카드의 그림(설계 docs/art/afterlight-v029-art-direction.md §6). 전에는 한 줄 선으로 그린 아이콘이라 판에서 만난 몹과 이어지지 않았다.
-// 판 안 그림을 그대로 크게 세운다. 뒤는 몹 몸 색과 갈리는 두 색 빛살. cdxPicture(열쇠) → data URL(한 번만 굽는다). 그림이 없는 열쇠나 캔버스가 없는 곳은 ''.
-
-
-
-
-
-
-
-
-
-
-const CDX_PX = 176;
-const CDX_BG = Object.freeze({
-  sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
-  amber: Object.freeze(['#f6c46a', '#8f4f26']), ember: Object.freeze(['#f08a54', '#6a2030']), night: Object.freeze(['#6a5ab4', '#1c1446']),
-});
-const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
-const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
-const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
-// [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
-const CDX_ART = Object.freeze({
-  moth: [0, -27, 29, 'sea', g => mbDrawWhole(g, 'moth', 0, 0)],
-  biter: [-4, -18, 32, 'amber', g => mbDrawWhole(g, 'biter', 1, 1)],
-  lump: [0, -29, 41, 'sky', g => mbDrawWhole(g, 'lump', 0, 1)],
-  gnawer: [4, -13, 28, 'amber', g => mbDrawWhole(g, 'gnawer', 1, 2)],
-  burr: [0, -16, 23, 'dusk', g => mbDrawWhole(g, 'burr', 0, 1)],
-  apple: [0, -16, 24, 'sky', g => mbDrawWhole(g, 'apple', 0, 0)],
-  worm: [2.6, -6.4, 16, 'dusk', g => mbDrawWhole(g, 'worm', 0, 1)],
-  owl: [0, -3, 28, 'amber', g => mbDrawWhole(g, 'owl', 0, 1)],
-  spider: [0, -14, 27, 'leaf', g => mbDrawWhole(g, 'spider', 0, 1)],
-  spiderling: [0, -8, 15, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
-  wisp: [0, -21, 26, 'night', g => mbDrawWhole(g, 'wisp', 0, 1)],
-  boar: [2, -19, 32, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
-  elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
-  kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
-  queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
-  beetle: [0, -92, 120, 'ember', g => cdxBoss(g, 'beetle')],
-  // 규칙과 물건
-  lost: [0, -20, 26, 'leaf', g => cdxPerson(g, -1, 2, 1, 2)],
-  bank: [0, -88, 88, 'night', g => prDrawTower(g)],
-  goal: [0, -19, 28, 'sea', g => { cdxPerson(g, -15, -3, 0.86, 1); cdxPerson(g, 15, -3, 0.86, 3); cdxPerson(g, 0, 3, 1, 0, 'nuri'); }],
-  infuse: [0, 0, 30, 'ember', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[0], 74, 74, 37, 37); cdxPerson(g, 0, 20, 1, 4, null, 'cheer'); }],
-  gold: [0, -88, 88, 'dusk', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 210, 210, 105, 190); prDrawTower(g); }],
-  wave: [0, -30, 40, 'sea', g => { for (const [x, y, k, f] of [[-20, -26, 0.72, 2], [20, -24, 0.76, 6], [0, -2, 1.05, 0]]) { g.save(); g.translate(x, y); g.scale(k, k); mbDrawWhole(g, 'moth', 0, f); g.restore(); } }],
-  enrage: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr', { open: 1, phase2: true })],
-  lantern: [2, -38, 44, 'night', g => cdxStamp(g, itLanternSprite(true), IT_LANTERN.w, IT_LANTERN.h, IT_LANTERN.ox, IT_LANTERN.oy)],
-  chest: [0, -17, 27, 'dusk', g => cdxStamp(g, itChestSprite(false, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],
-  seal: [0, -14, 21, 'amber', g => cdxStamp(g, itSealSprite(false, '#7fe8d0'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
-  trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
-  nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
-  market: [0, -20, 27, 'ember', g => cdxPerson(g, -1, 3, 1, 0, 'rang')],
-  // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
-  flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
-  // 설명서의 마을 쪽
-  coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
-  training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],
-  forge: [0, -28, 37, 'amber', g => figDrawDodam(g, 1, false, null, false, '')],
-  grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
-});
-const cdxCache = new Map();
-function cdxPicture(key) {
-  const art = CDX_ART[key];
-  if (!art || typeof document === 'undefined') return '';
-  if (cdxCache.has(key)) return cdxCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = CDX_PX;
-  const g = canvas.getContext('2d');
-  const half = CDX_PX / 2;
-  const [cx, cy, r, bg, draw] = art;
-  ptBackdrop(g, half, half, half * 1.24, CDX_BG[bg], 9);
-  // 발밑의 어두운 자리: 떠 보이지 않게
-  g.fillStyle = 'rgba(10,8,24,0.28)';
-  g.beginPath();
-  g.ellipse(half, CDX_PX * 0.93, half * 0.95, half * 0.22, 0, 0, TAU);
-  g.fill();
-  const k = half / r;
-  g.translate(half - cx * k, half - cy * k);
-  g.scale(k, k);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  draw(g);
-  cdxCache.set(key, canvas.toDataURL('image/png'));
-  return cdxCache.get(key);
-}
-const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
-// 엽전 아이콘(마을 · 결과 · 기록): 판에서 줍는 그 동전. 캔버스가 없는 곳은 ''
-let cdxCoinUrl = '';
-function cdxCoin() {
-  if (typeof document === 'undefined') return '';
-  if (!cdxCoinUrl) cdxCoinUrl = itCoinSprite().toDataURL('image/png');
-  return `<img class="coin-ic" src="${cdxCoinUrl}" alt="" draggable="false">`;
-}
-
 // ── src/ui/meetCards.js ──
 // v0.23 「친절한 밤」 처음 보는 것 카드와 도감 글(UI 팀, 지시서 v023-ui §2 · §4, PM 추가 지시 1 · 2).
 // 한 표(UI_MEET_CARDS)를 판 중 멈춤 카드(main.js → ui.showMeet)와 도감(bag.js uiCodexView: 시작 화면 · 멈춤 · 설명서)이 같이 읽는다.
@@ -59323,6 +58921,8 @@ function uiMeetWrite(store, data) {
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 
 
+// v0.29 큰 게임 글자(style.css .gx): 먹 테 + 노랑에서 주황으로 바뀌는 속. 테와 속은 ::before · ::after가 data-t로 그린다
+const uiGx = (text, cls = '') => `<span class="gx${cls ? ` ${cls}` : ''}" data-t="${uiEsc(text)}">${uiEsc(text)}</span>`;
 const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // 띠 글(PM 결정: 즉시 아이템은 "즉시"). items.js ITEM_CATS의 색은 그대로 쓴다.
@@ -59874,11 +59474,11 @@ function uiChestMarkup(chest, kit = null) {
     return detail ? `${head}, ${detail}` : head;
   }).join(', ')}`;
   return `<div class="chest-panel">
-      <p class="chest-title" id="chest-title">${title}</p>
+      <p class="chest-title" id="chest-title">${uiGx(title)}</p>
       <p class="chest-sub" id="chest-sub" aria-hidden="true"></p>
       <div class="chest-art" aria-hidden="true">
         <i class="chest-rays"></i>
-        <svg class="chest-svg" viewBox="0 0 96 72"><g class="chest-lid"><path d="M10 30a38 22 0 0 1 76 0v4H10Z"/><path class="chest-band" d="M44 8.4h8V34h-8Z"/></g><path class="chest-body" d="M10 34h76v32a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4Z"/><path class="chest-band" d="M44 34h8v36h-8Z"/><rect class="chest-lock" x="42" y="38" width="12" height="11" rx="2.4"/></svg>
+        <span class="chest-pic">${cdxChest(gold)}</span>
       </div>
       <div class="chest-rewards count-${rewards.length}${hasEvo ? ' has-evo' : ''}">${slots}</div>
       <p class="chest-sr" id="chest-sr" aria-live="polite"></p>
@@ -59957,6 +59557,602 @@ function uiCodexView(profile, opts = {}) {
     <section class="cx-block" data-codex="items"><h3 class="cx-head">아이템 <small>${counts.items.lit}/${counts.items.total}</small></h3>${opts.items || ''}</section>`;
 }
 
+// ── src/ui/bossCard.js ──
+// v0.27 보스 이름 카드 · 불씨 띠(설계 docs/design/afterlight-v027-embers.md §2 · §3).
+// 오너 테스트 #7 "보스몹들이 왜 그 몹이어야 하지?": 보스마다 왜 커졌는지(불씨를 삼킨 까닭) 한 줄을 등장할 때 말한다. 싸우는 법은 말하지 않는다.
+
+
+
+const UI_BOSS_CARD = Object.freeze({
+  kingBurr: Object.freeze({ n: 1, name: '왕밤송이', why: '등대 불을 먹고 커진 밤송이' }),
+  queenSpider: Object.freeze({ n: 2, name: '왕거미', why: '등대 불을 먹고 커진 거미' }),
+  beetle: Object.freeze({ n: 3, name: '잿불 장수풍뎅이', why: '등대를 들이받은 놈' }),
+});
+const UI_EMBER_TOTAL = 3;
+
+function uiBossCardMarkup(kind) {
+  const card = UI_BOSS_CARD[kind];
+  if (!card) return '';
+  return `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span><b class="bk-name">${uiGx(card.name, 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${card.why}</span>`;
+}
+
+// 되찾은 불씨 띠(ui.showAlert 꼴)
+function uiEmberAlert(n) {
+  return { key: `ember:${n}`, text: `등대 불 ${n}/${UI_EMBER_TOTAL}`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
+}
+
+// ── src/ui/emberCards.js ──
+// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
+// 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
+// 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
+
+
+
+
+const UI_EMBER_ART = 104; // 그림 칸 한 변(CSS px, style.css .em-art와 같게)
+// 창 머리: 어느 불씨에서 온 능력인지. from = null(판 시작) | 보스 종류
+const UI_EMBER_HEAD = Object.freeze({
+  start: Object.freeze({ title: '능력 고르기', sub: '' }),
+  kingBurr: Object.freeze({ title: '왕밤송이 처치', sub: '보스 능력 고르기' }),
+  queenSpider: Object.freeze({ title: '왕거미 처치', sub: '보스 능력 고르기' }),
+});
+const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
+const UI_EMBER_SLOTS = 3;
+
+const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const uiEmberIcon = id => icon(`em-${id}`);
+
+// card = 카드 계약 그대로 { id: 'ember:trail', icon: 'trail', name, line, desc, from }
+function uiEmberCard(card, index) {
+  const from = UI_EMBER_FROM[card.from];
+  const label = `${index + 1}번, ${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
+  return `<button class="ember-card${from ? ' from-boss' : ''}" type="button" style="--i:${index}" data-card="${uiEmEsc(card.id)}" data-cat="ember" aria-label="${uiEmEsc(label)}">
+      <canvas class="em-art" data-ember="${uiEmEsc(card.icon)}" aria-hidden="true"></canvas>
+      <span class="em-body" aria-hidden="true">
+        ${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}
+        <b class="em-name">${uiEmEsc(card.name)}</b>
+        <span class="em-line">${uiEmEsc(card.line)}</span>
+        ${card.desc ? `<span class="em-tip">${uiEmEsc(card.desc)}</span>` : ''}
+      </span>
+      <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
+    </button>`;
+}
+// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업) }
+function uiEmberMarkup(offer, opts = {}) {
+  const head = UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
+  const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
+  const pips = Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('');
+  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title gx hot" data-t="${head.title}">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
+    <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
+}
+
+// 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
+function uiEmberPlay(host, char = 'pio', still = false) {
+  const list = [...host.querySelectorAll('canvas.em-art')];
+  const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
+  let frame = 0;
+  let start = null;
+  let last = -1;
+  const paint = t => {
+    for (const canvas of list) {
+      const size = Math.round((canvas.clientWidth || UI_EMBER_ART) * ratio);
+      if (!size) continue;
+      if (canvas.width !== size) canvas.width = canvas.height = size;
+      const g = canvas.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
+      else eaDraw(g, canvas.dataset.ember, size, t, char);
+    }
+  };
+  if (still) {
+    paint(null);
+    return () => {};
+  }
+  const loop = now => {
+    if (!host.isConnected) return;
+    if (start === null) start = now;
+    // 초당 30장이면 충분하다(판은 뒤에서 느리게 계속 그려지고 있다)
+    if (now - last >= 30) {
+      last = now;
+      paint((now - start) / 1000);
+    }
+    frame = requestAnimationFrame(loop);
+  };
+  paint(0);
+  frame = requestAnimationFrame(loop);
+  return () => cancelAnimationFrame(frame);
+}
+
+// ── src/ui/formCards.js ──
+// v0.27 진화 갈래를 고르는 창(설계 docs/design/afterlight-v027-embers.md §6): 같은 무기의 두 진화를 나란히 세운다.
+// 카드 위쪽 절반은 그 진화가 싸우는 모습(render/formArt.js)이다. 글을 읽기 전에 그림으로 고를 수 있어야 한다.
+// 글은 셋뿐: 이름 · 한 줄 · 무엇이 달라지나(core/items.js EVOLUTIONS · EVOLUTIONS_B).
+
+
+// 창과 카드 테두리의 빛: 무기마다 하나(빨강은 적의 공격이라 쓰지 않는다)
+const UI_FORM_TINT = Object.freeze({
+  split: '255, 212, 90', firefly: '110, 236, 255', orbit: '255, 180, 84', meteor: '190, 176, 255',
+  silk: '210, 164, 255', blaze: '255, 160, 84', iceField: '160, 220, 255', zapField: '255, 226, 122',
+  turret: '255, 176, 96', mine: '255, 186, 104', totem: '255, 196, 110', scarecrow: '150, 206, 255',
+});
+const uiFmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+// card = 카드 계약 그대로 { id: 'form:split:a', kind: 'form', form, name, line, desc, evo: { weapon } }
+function uiFormCard(card, index) {
+  const weapon = card.evo ? card.evo.weapon : '';
+  const label = `${index + 1}번, ${card.name}. ${card.line}. ${card.desc || ''}`;
+  return `<button class="form-card" type="button" style="--i:${index}" data-card="${uiFmEsc(card.id)}" data-cat="evolution" data-form="${uiFmEsc(card.form)}" aria-label="${uiFmEsc(label)}">
+      <canvas class="em-art fm-art" data-art="${uiFmEsc(`${weapon}:${card.form}`)}" aria-hidden="true"></canvas>
+      <span class="fm-body" aria-hidden="true">
+        <b class="fm-name">${uiFmEsc(card.name)}</b>
+        <span class="fm-line">${uiFmEsc(card.line)}</span>
+        ${card.desc ? `<span class="fm-tip">${uiFmEsc(card.desc)}</span>` : ''}
+      </span>
+      <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
+    </button>`;
+}
+// 창 머리 글: 어느 무기인지는 코어가 note("빛탄 진화")로 넘긴다
+const uiFormTitle = offer => (offer[0] && offer[0].note) || '진화';
+function uiFormMarkup(offer) {
+  const weapon = offer[0] && offer[0].evo ? offer[0].evo.weapon : '';
+  return `<div class="form-box" style="--fm: ${UI_FORM_TINT[weapon] || '255, 212, 90'}">
+      <div class="cards-head form-head"><p class="cards-title form-title"><i aria-hidden="true">${icon(weapon) || ''}</i><span class="em-title">${uiFmEsc(uiFormTitle(offer))}</span></p></div>
+      <div class="card-list form-list">${offer.map(uiFormCard).join('')}</div>
+    </div>`;
+}
+
+// ── src/render/kitArt.js ──
+// v0.28 카드 속 움직이는 그림: 무기 열아홉 · 속성 여섯 · 진화한 무기(무기 × 속성). 고르는 순간 글보다 그림이 먼저 말하게 한다.
+// 100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). 조각은 판 안 그림(toolArt · formArt · emberArt)을 그대로 쓴다. 상태는 모른다.
+
+
+
+
+
+
+
+const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
+const kaBack = (g, el) => eaBack(g, KA_WARM[el] || '#4a5a92');
+
+// 맞은 자리의 짧은 별(판 안 particles.hit과 같은 그림)
+function kaPop(g, x, y, k) {
+  if (k < 0 || k >= 1) return;
+  g.drawImage(vxHitFrames('#ffcf6a')[Math.min(3, Math.floor(k * 4))], x - 15, y - 15, 30, 30);
+}
+// 적 [x, y, at]: at초에 맞는다. 속성이 있으면 맞은 뒤의 모습이 속성마다 다르다(타고 · 얼고 · 중독되고 …)
+const KA_LINGER = Object.freeze({ flame: 0.55, frost: 0.7, venom: 0.75, thunder: 0.14, gust: 0.3, blast: 0.1 });
+function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
+  const list = [...foes].sort((a, b) => a[1] - b[1]);
+  for (const [x, y, at] of list) {
+    const seed = x * 0.7 + y;
+    const back = easeOutCubic(clamp(now / 0.25, 0, 1));
+    const size = s * (0.4 + 0.6 * back);
+    const past = now - at;
+    const stay = el ? KA_LINGER[el] : 0.12;
+    if (past < 0) {
+      eaEnemy(g, x, y, size, clock, seed);
+      continue;
+    }
+    if (el === 'frost' && past < stay + 0.18) {
+      if (past < stay) faIced(g, x, y, size, clock, seed, clamp(past / 0.16, 0.05, 1));
+      else eaBurst(g, x, y - 6, 15, (past - stay) / 0.18, '#bfeaff', 7);
+      continue;
+    }
+    if (past < stay) eaEnemy(g, x, y, size, clock, seed, el === 'flame' || el === 'venom' ? 0.15 + 0.6 * (past / stay) : 0.55);
+    if (past < 0.14 && el) eaGlow(g, taColor(el), x, y - 8 * s, 16 * s + 5, 0.6);
+    if (el === 'flame' && past < stay + 0.2) for (let i = 0; i < 3; i++) eaFlame(g, x + (i - 1) * 5, y + 2, 15 - Math.abs(i - 1) * 4, clock, seed + i, 1 - clamp((past - stay) / 0.2, 0, 1));
+    else if (el === 'venom' && past < stay + 0.3) {
+      taPool(g, x, y, 13, clock, seed, false, 0.9 * (1 - clamp((past - stay) / 0.3, 0, 1)));
+      for (let i = 0; i < 3; i++) taFleck(g, 'venom', x + (i - 1) * 6, y - 12 - eaLoop(clock * 1.4 + i * 0.4, 1) * 14, 3.4, clock, i);
+    } else if (el === 'gust' && past < 0.6) taWhirl(g, x, y + 2, 26, clock, 1 - past / 0.6, seed);
+    else if (el === 'blast') eaBurst(g, x, y - 5, 23, past / 0.4, '#ff8ad6', 9);
+    else if (!el) kaPop(g, x, y - 6, past / 0.28);
+  }
+  // 번개는 맞은 적에서 다음 적으로 튄다
+  if (el === 'thunder') foes.forEach(([x, y, at], i) => {
+    const k = (now - at) / 0.3;
+    if (k < 0 || k >= 1) return;
+    const [nx, ny] = foes[(i + 1) % foes.length];
+    taZap(g, [{ x, y: y - 6 }, { x: nx, y: ny - 6 }], k, i + 1 + Math.floor(now * 20), 0.62);
+  });
+}
+const kaHero = (g, char, t, x = 20, y = 90, moving = false, flip = false) => eaHero(g, char, x, y, 0.56, t, moving, flip);
+// 옛 무기가 진화한 모습: 판 안(toolFx.drawFusedOld)처럼 옛 그림 위에 속성 빛과 조각
+const kaTint = (g, el, x, y, r, t, seed = 0) => {
+  if (!el) return;
+  eaGlow(g, taColor(el), x, y, r * 2, 0.75);
+  taFleck(g, el, x + Math.cos(t * 6 + seed) * r * 0.8, y + Math.sin(t * 6 + seed) * r * 0.8, Math.max(3, r * 0.5), t, seed);
+};
+
+const KA_SCENES = {
+  swatter(g, time, char, el) {
+    const t = eaLoop(time, 1.5);
+    kaBack(g, el);
+    kaFoes(g, [[58, 52, 0.5], [76, 64, 0.5], [84, 46, 0.52]], t, time, el);
+    kaHero(g, char, time, 22, 90);
+    if (t > 0.12 && t < 0.95) taSwatter(g, 71, 55, -0.5, 25, clamp((t - 0.22) / 0.28, 0, 1) ** 2, time, el, 1 - clamp((t - 0.72) / 0.23, 0, 1));
+  },
+  coil(g, time, char, el) {
+    const t = eaLoop(time, 2.6);
+    kaBack(g, el);
+    taCoil(g, 50, 60, 38, time, el, 1);
+    const into = (x, y, at) => [lerp(x, 50, 0.32 * clamp(t / at, 0, 1)), lerp(y, 62, 0.32 * clamp(t / at, 0, 1)), at];
+    kaFoes(g, [into(10, 52, 1.1), into(92, 42, 1.6), into(84, 92, 2.1)], t, time, el);
+    kaHero(g, char, time, 50, 76);
+    taCoilBase(g, 34, 80, time, 0.42);
+  },
+  spray(g, time, char, el) {
+    const t = eaLoop(time, 2);
+    kaBack(g, el);
+    kaFoes(g, [[24, 58, 0.55], [12, 76, 0.85], [32, 82, 1.15]], t, time, el);
+    taSpray(g, 68, 64, Math.PI + 0.06, 62, 0.42, time, el, clamp(t / 0.2, 0, 1) * (1 - clamp((t - 1.6) / 0.3, 0, 1)));
+    kaHero(g, char, time, 78, 84, true);
+  },
+  top(g, time, char, el) {
+    const len = 2.4;
+    const t = eaLoop(time, len);
+    kaBack(g, el);
+    const path = [[14, 84], [48, 26], [88, 60], [56, 92], [14, 84]];
+    const at = q => {
+      const u = eaLoop(q / len, 1) * 4;
+      const i = Math.min(3, Math.floor(u));
+      return [lerp(path[i][0], path[i + 1][0], u - i), lerp(path[i][1], path[i + 1][1], u - i)];
+    };
+    kaFoes(g, [[48, 28, 0.55], [84, 60, 1.15], [58, 90, 1.75]], t, time, el);
+    kaHero(g, char, time, 40, 74);
+    for (const off of [0, 1.2]) {
+      const [x, y] = at(t + off);
+      taTop(g, x, y, 11, time, off, el);
+    }
+  },
+  boomerang(g, time, char, el) {
+    const t = eaLoop(time, 1.7);
+    kaBack(g, el);
+    kaFoes(g, [[50, 42, 0.36], [84, 38, 0.72], [62, 80, 1.1]], t, time, el);
+    kaHero(g, char, time, 20, 90);
+    const k = clamp((t - 0.08) / 1.4, 0, 1);
+    if (k > 0 && k < 1) {
+      const a = k * TAU;
+      taBoomerang(g, 55 - Math.cos(a) * 33 + Math.sin(a) * 4, 60 - Math.sin(a) * 25 + Math.cos(a) * 6, 13, time, 0, el);
+    }
+  },
+  hoop(g, time, char, el) {
+    const t = eaLoop(time, 1.7);
+    kaBack(g, el);
+    kaFoes(g, [[46, 76, 0.42], [66, 68, 0.68], [86, 62, 0.94]], t, time, el);
+    kaHero(g, char, time, 15, 92, true);
+    const k = clamp((t - 0.05) / 1.3, 0, 1);
+    if (k > 0 && k < 1) taHoop(g, lerp(20, 116, k), lerp(74, 46, k), 15, time, 1, el, 1);
+  },
+  flail(g, time, char, el) {
+    const turn = 4.4;
+    const len = TAU / turn;
+    const t = eaLoop(time, len);
+    kaBack(g, el);
+    const spot = at => [50 + Math.cos(at * turn) * 34, 60 + Math.sin(at * turn) * 29];
+    const foes = [0.22, 0.6, 1.02].map(at => [...spot(at), at]);
+    kaFoes(g, foes.map(([x, y, at]) => [x, y + 6, at]), t, time, el);
+    kaHero(g, char, time, 50, 76, true);
+    const [x, y] = spot(t);
+    taChain(g, 50, 60, x, y, el);
+    taFlail(g, x, y, 13, t * turn, 1, time, el);
+  },
+  gong(g, time, char, el) {
+    const t = eaLoop(time, 2);
+    kaBack(g, el);
+    const r = 48 * easeOutCubic(clamp((t - 0.35) / 0.5, 0, 1));
+    const foes = [[-0.5, 0.52], [0.75, 0.52], [2.3, 0.52], [3.7, 0.52]].map(([a, at]) => {
+      const d = 25 + 17 * easeOutCubic(clamp((t - at) / 0.35, 0, 1));
+      return [50 + Math.cos(a) * d, 62 + Math.sin(a) * d * 0.86, el ? at : 1.15];
+    });
+    kaFoes(g, foes, t, time, el);
+    kaHero(g, char, time, 50, 78);
+    taGong(g, 36, 52, 0.62, clamp(1 - Math.abs(t - 0.4) / 0.25, 0, 1), el);
+    if (r > 1 && t < 0.95) taWave(g, 50, 60, r, 48, time, el);
+  },
+  hive(g, time, char, el) {
+    const t = eaLoop(time, 2.6);
+    kaBack(g, el);
+    kaFoes(g, [[72, 66, 2]], t, time, el, 0.78);
+    kaHero(g, char, time, 20, 90);
+    taHive(g, 34, 50, 0.6);
+    if (t < 2.05) for (let i = 0; i < 5; i++) {
+      const k = clamp((t - 0.1 - i * 0.09) / 0.55, 0, 1);
+      if (k <= 0) continue;
+      const a = i * 1.31 + time * 5;
+      const x = lerp(34, 72 + Math.cos(a) * 12, k);
+      const y = lerp(48, 54 + Math.sin(a) * 10, k) - Math.sin(k * Math.PI) * 14;
+      taBee(g, x, y, 0.66, time, i, k < 1 ? false : i % 2 === 0, el);
+    }
+  },
+  landmine(g, time, char, el) {
+    const t = eaLoop(time, 2.2);
+    kaBack(g, el);
+    const boom = 1.05;
+    const walk = clamp(t / boom, 0, 1);
+    if (t < boom) taMine(g, 40, 74, time, true, 0, el, 1.1);
+    taMine(g, 64, 84, time, t > 0.4, 2, el, 1.1);
+    kaFoes(g, [[lerp(4, 38, walk), 74, boom], [lerp(-8, 26, walk), 62, boom], [lerp(0, 34, walk), 90, boom + 0.04]], t, time, el);
+    kaHero(g, char, time, lerp(64, 84, clamp(t / 1.4, 0, 1)), 88, true);
+    if (t > boom) eaBurst(g, 40, 70, 32, (t - boom) / 0.42, taColor(el) || '#ffb04a', 10);
+  },
+  firefly(g, time, char, el) {
+    const t = eaLoop(time, 1.7);
+    kaBack(g, el || 'gust');
+    const foes = [[62, 30, 0.6], [84, 56, 0.72], [60, 74, 0.84], [86, 88, 0.96]];
+    kaFoes(g, foes, t, time, el);
+    kaHero(g, char, time);
+    foes.forEach(([x, y, at], i) => {
+      const k = eaPulse(t, at - 0.5, 0.5);
+      if (k <= 0 || k >= 1) return;
+      const px = lerp(24, x, k) + Math.sin(k * Math.PI) * (i % 2 ? 10 : -10);
+      const py = lerp(68, y - 6, k) - Math.sin(k * Math.PI) * 14;
+      eaGlow(g, taColor(el) || '#ffe27a', px, py, 13, 0.7);
+      rxFly(g, px, py, 10.5, taColor(el) || '#ffd84a', time, Math.atan2(y - 74, x - 24));
+      if (el) taFleck(g, el, px - 9, py + 3, 3.6, time, i);
+    });
+  },
+  orbit(g, time, char, el) {
+    const turn = 3;
+    const len = TAU / 3 / turn * 2;
+    const t = eaLoop(time, len);
+    kaBack(g, el);
+    const spot = a => [50 + Math.cos(a) * 34, 60 + Math.sin(a) * 28];
+    kaFoes(g, [0.3, 0.62, 0.95].map((at, i) => {
+      const [x, y] = spot(at * turn + (i * TAU) / 3);
+      return [x, y + 6, at];
+    }), t, time, el);
+    kaHero(g, char, time, 50, 78);
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = spot(t * turn + (i / 3) * TAU);
+      faLantern(g, x, y, 0.92);
+      kaTint(g, el, x, y, 9, time, i);
+    }
+  },
+  meteor(g, time, char, el) {
+    const t = eaLoop(time, 1.9);
+    kaBack(g, el);
+    const hit = 0.85;
+    const k = clamp(t / hit, 0, 1);
+    if (t < hit) {
+      g.fillStyle = `rgba(6,8,14,${0.5 * k})`;
+      g.beginPath();
+      g.ellipse(66, 66, 24 * k, 15 * k, 0, 0, TAU);
+      g.fill();
+    }
+    kaFoes(g, [[54, 62, hit], [74, 58, hit], [66, 80, hit]], t, time, el);
+    kaHero(g, char, time);
+    if (t < hit) {
+      faBigStar(g, 66, 66, 17, k, time);
+      if (el) taFleck(g, el, lerp(92, 66, k * k), lerp(-6, 58, k * k), 9, time, 1);
+    } else eaBurst(g, 66, 62, 34, (t - hit) / 0.45, taColor(el) || '#ffc04a', 11);
+  },
+  split(g, time, char, el) {
+    const t = eaLoop(time, 1.4);
+    kaBack(g, el);
+    const foes = [[60, 30, 0.42], [82, 44, 0.5], [88, 70, 0.52], [66, 58, 0.36]];
+    kaFoes(g, foes, t, time, el);
+    for (let i = 0; i < 5; i++) {
+      const a = -0.66 + (i - 2) * 0.3;
+      const k = eaPulse(t, 0.08, 0.62);
+      if (k <= 0 || k >= 1) continue;
+      const d = 18 + k * 80;
+      const x = 24 + Math.cos(a) * d;
+      const y = 72 + Math.sin(a) * d;
+      vxDrawBolt(g, x, y, Math.cos(a), Math.sin(a), 4.5 * Math.min(1, 0.3 + k * 4), taColor(el) || 'gold');
+      if (el) taFleck(g, el, x - Math.cos(a) * 11, y - Math.sin(a) * 11, 4.2, time, i);
+    }
+    kaHero(g, char, time);
+  },
+  silk(g, time, char, el) {
+    kaBack(g, el);
+    const len = 3;
+    const t = eaLoop(time, len);
+    const at = q => [50 + Math.cos((q / len) * TAU) * 33, 64 + Math.sin((q / len) * TAU) * 22];
+    kaFoes(g, [0.45, 1.25, 2.05].map((q, i) => {
+      const [x, y] = at(q);
+      return [x + (i - 1) * 2, y + 5, q + 0.32];
+    }), t, time, el);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [width, color] of [[7.4, '#2a1428'], [4.6, taColor(el) || '#ff8a3c'], [1.7, '#fff3cc']]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      for (let i = 0; i <= 26; i++) {
+        const [x, y] = at(t - i * 0.062);
+        if (i) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    for (let i = 2; i < 26; i += 3) {
+      const [x, y] = at(t - i * 0.062);
+      if (el) taFleck(g, el, x, y - 2, 4.6, time, i, 1 - i / 34);
+      else eaFlame(g, x, y + 2, 12 * (1 - i / 34), time, i);
+    }
+    const [hx, hy] = at(t);
+    kaHero(g, char, time, hx, hy + 5, true, Math.sin((t / len) * TAU) > 0);
+  },
+  blaze(g, time, char, el) {
+    const t = eaLoop(time, 2.7);
+    kaBack(g, el);
+    const ring = 1.05;
+    const at = q => [54 + Math.cos(q * TAU - 1.9) * 33, 60 + Math.sin(q * TAU - 1.9) * 24];
+    const lit = clamp((t - ring) / 0.2, 0, 1) * (1 - clamp((t - 2.35) / 0.3, 0, 1));
+    if (lit > 0) {
+      g.globalAlpha = 0.42 * lit;
+      g.fillStyle = taColor(el) || '#ff5a1e';
+      g.beginPath();
+      g.ellipse(54, 60, 33, 24, 0, 0, TAU);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    kaFoes(g, [[42, 56, 1.4], [64, 52, 1.55], [56, 74, 1.7]], t, time, el);
+    if (lit > 0) for (let i = 0; i < 11; i++) {
+      const a = i * 2.4;
+      const d = 0.28 + 0.62 * ((i * 37) % 11) / 11;
+      const x = 54 + Math.cos(a) * 33 * d;
+      const y = 62 + Math.sin(a) * 24 * d;
+      if (el && i % 2) taFleck(g, el, x, y, 5.4, time, i, lit);
+      else eaFlame(g, x, y, 15, time, i, lit);
+    }
+    const drawn = clamp(t / ring, 0, 1);
+    g.lineCap = 'round';
+    g.globalAlpha = t < ring ? 1 : lit;
+    g.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const [x, y] = at((i / 40) * drawn);
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    }
+    for (const [width, color] of [[6.4, '#2a1428'], [3.8, t < ring ? '#ff9a4a' : taColor(el) || '#ff7a2c'], [1.4, '#ffe6b0']]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    const [hx, hy] = at(drawn);
+    kaHero(g, char, time, hx, hy + 4, t < ring, hx > 54 && t < ring);
+  },
+  turret(g, time, char, el) {
+    const t = eaLoop(time, 1.3);
+    kaBack(g, el);
+    const foes = [[70, 34, 0.4], [86, 58, 0.72], [72, 82, 1.0]];
+    kaFoes(g, foes, t, time, el);
+    const on = foes.findIndex(foe => t < foe[2] + 0.05);
+    const target = foes[on < 0 ? 0 : on];
+    const aim = Math.atan2(target[1] - 6 - 58, target[0] - 26);
+    faTurret(g, 26, 72, 1.05, aim, false, clamp(1 - Math.abs(t - target[2] + 0.24) / 0.1, 0, 1));
+    foes.forEach(([x, y, at], i) => {
+      const k = eaPulse(t, at - 0.24, 0.24);
+      if (k <= 0 || k >= 1) return;
+      const px = lerp(32, x, k);
+      const py = lerp(56, y - 6, k);
+      vxDrawBolt(g, px, py, x - 32, y - 6 - 56, 5, taColor(el) || '#ffb04a');
+      if (el) taFleck(g, el, px, py - 5, 4, time, i);
+    });
+    if (el) kaTint(g, el, 26, 58, 11, time, 3);
+    kaHero(g, 'dodam', time, 12, 96);
+  },
+  totem(g, time, char, el) {
+    const t = eaLoop(time, 1.6);
+    kaBack(g, el);
+    const r = 42 * easeOutCubic(clamp((t - 0.3) / 0.5, 0, 1));
+    kaFoes(g, [[22, 58, 0.55], [80, 50, 0.58], [76, 86, 0.62]], t, time, el);
+    for (let i = 0; r > 2 && t < 1 && i < 14; i++) {
+      const a = (i / 14) * TAU;
+      const x = 50 + Math.cos(a) * r;
+      const y = 68 + Math.sin(a) * r * 0.74;
+      if (el && i % 2) taFleck(g, el, x, y, 5.4, time, i, 1 - clamp((t - 0.75) / 0.25, 0, 1));
+      else eaFlame(g, x, y + 3, 15, time, i, 1 - clamp((t - 0.75) / 0.25, 0, 1));
+    }
+    eaSprite(g, 'totem', 50, 80, 1.05);
+    eaFlame(g, 50, 40, 15, time, 1);
+    if (el) kaTint(g, el, 50, 56, 12, time, 1);
+    kaHero(g, 'dodam', time, 14, 97);
+  },
+  scarecrow(g, time, char, el) {
+    const t = eaLoop(time, 1.85);
+    kaBack(g, el);
+    const boom = 1.35;
+    const k = easeOutCubic(clamp(t / 1.1, 0, 1));
+    const foes = [[8, 44], [96, 40], [92, 92], [16, 90]].map(([x, y], i) => [lerp(x, 54 + Math.cos(i * 1.57 + 0.6) * 13, k), lerp(y, 62 + Math.sin(i * 1.57 + 0.6) * 11, k), boom + i * 0.02]);
+    kaFoes(g, foes, t, time, el);
+    if (t < boom) faScarecrow(g, 54, 78, 0.9, Math.sin(time * 14) * 0.05 * k, false); // 몰려든 몹 위로 솟아 보이게 마지막에
+    if (el && t < boom) kaTint(g, el, 54, 52, 10, time, 1);
+    if (t > boom) eaBurst(g, 54, 60, 38, (t - boom) / 0.45, taColor(el) || '#ffb04a', 11);
+  },
+  // ── 속성 혼자 있을 때 ──
+  'el-thunder'(g, time, char) {
+    const t = eaLoop(time, 1.7);
+    kaBack(g, 'thunder');
+    const foes = [[52, 58, 0.25], [80, 46, 0.6], [72, 84, 0.95]];
+    kaFoes(g, foes, t, time, 'thunder');
+    kaHero(g, char, time);
+    foes.forEach(([x, y, at], i) => {
+      const k = (t - at) / 0.32;
+      if (k >= 0 && k < 1) taZap(g, [{ x: x + 8, y: -6 }, { x, y: y - 4 }], k, i + 3 + Math.floor(t * 18), 1.05);
+    });
+  },
+  'el-flame'(g, time, char) {
+    const t = eaLoop(time, 2.2);
+    kaBack(g, 'flame');
+    const on = clamp((t - 0.25) / 0.2, 0, 1) * (1 - clamp((t - 1.8) / 0.3, 0, 1));
+    kaFoes(g, [[56, 50, 0.6], [74, 60, 0.75], [62, 76, 0.9], [88, 44, 1.05]], t, time, 'flame');
+    if (on > 0) taFire(g, 68, 62, 27, time, 3, on);
+    kaHero(g, char, time);
+  },
+  'el-frost'(g, time, char) {
+    const t = eaLoop(time, 2);
+    kaBack(g, 'frost');
+    kaFoes(g, [[22, 50, 0.45], [78, 42, 0.5], [84, 80, 0.52], [18, 88, 0.48]], t, time, 'frost');
+    taFrostWave(g, 50, 64, 46, clamp((t - 0.2) / 0.55, 0, 1));
+    kaHero(g, char, time, 50, 78);
+  },
+  'el-venom'(g, time, char) {
+    const t = eaLoop(time, 2.4);
+    kaBack(g, 'venom');
+    const hx = lerp(22, 88, clamp(t / 2.2, 0, 1));
+    for (let i = 0; i < 4; i++) {
+      const x = 20 + i * 18;
+      if (x < hx - 6) taPool(g, x, 78 + (i % 2) * 5, 14, time, i, false, 0.9);
+    }
+    kaFoes(g, [[lerp(-4, 26, clamp(t / 0.9, 0, 1)), 74, 0.9], [lerp(4, 40, clamp(t / 1.3, 0, 1)), 88, 1.3], [lerp(-2, 54, clamp(t / 1.7, 0, 1)), 70, 1.7]], t, time, 'venom');
+    kaHero(g, char, time, hx, 86, true);
+  },
+  'el-gust'(g, time, char) {
+    const t = eaLoop(time, 2.4);
+    kaBack(g, 'gust');
+    const k = easeOutCubic(clamp((t - 0.2) / 1.2, 0, 1));
+    const foes = [0.3, 1.9, 3.4, 4.9].map((a, i) => {
+      const d = lerp(40, 9, k);
+      const q = a + k * 3.4;
+      return [64 + Math.cos(q) * d, 60 + Math.sin(q) * d * 0.72, 1.6 + i * 0.05];
+    });
+    kaFoes(g, foes, t, time, null);
+    taWhirl(g, 64, 76, 44, time, clamp(t / 0.25, 0, 1) * (1 - clamp((t - 2) / 0.35, 0, 1)), 1);
+    kaHero(g, char, time, 16, 92);
+  },
+  'el-blast'(g, time, char) {
+    const t = eaLoop(time, 1.8);
+    kaBack(g, 'blast');
+    const boom = 0.75;
+    const k = clamp((t - 0.1) / (boom - 0.1), 0, 1);
+    kaFoes(g, [[58, 48, boom], [78, 54, boom], [66, 70, boom]], t, time, 'blast');
+    kaHero(g, char, time);
+    if (t < boom) taBomb(g, lerp(26, 67, k), lerp(70, 56, k) - Math.sin(k * Math.PI) * 34, time, 1);
+    else {
+      eaBurst(g, 67, 56, 38, (t - boom) / 0.5, '#ff8ad6', 13);
+      for (let i = 0; i < 8; i++) {
+        const q = clamp((t - boom) / 0.7, 0, 1);
+        const a = (i / 8) * TAU + 0.3;
+        taFleck(g, 'blast', 67 + Math.cos(a) * 36 * easeOutCubic(q), 56 + Math.sin(a) * 30 * easeOutCubic(q) + q * q * 9, 6 * (1 - q), time, i, 1 - q);
+      }
+    }
+  },
+};
+const KA_STILL = Object.freeze({
+  swatter: 0.5, coil: 0.9, spray: 0.6, top: 0.62, boomerang: 0.46, hoop: 0.66, flail: 0.62, gong: 0.6, hive: 1, landmine: 1.12, firefly: 0.5, orbit: 0.42, meteor: 0.62, split: 0.44,
+  silk: 1.7, blaze: 1.5, turret: 0.5, totem: 0.62, scarecrow: 1.2, 'el-thunder': 0.68, 'el-flame': 0.9, 'el-frost': 0.6, 'el-venom': 1.6, 'el-gust': 1, 'el-blast': 0.86,
+});
+const kaHas = id => Boolean(KA_SCENES[id]);
+
+// (0, 0)~(size, size)에 그림 한 장. id = 무기 id 또는 'el-<속성>', el = 진화한 속성. t = 초(null이면 멈춘 그림)
+function kaDraw(g, id, size, t = null, char = 'pio', el = null) {
+  const scene = KA_SCENES[id];
+  if (!scene) return false;
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, size, size);
+  g.clip();
+  g.scale(size / 100, size / 100);
+  scene(g, t === null ? KA_STILL[id] ?? 0.5 : t, char, el);
+  g.restore();
+  return true;
+}
+
 // ── src/ui/kitCards.js ──
 // v0.28 고르기 창(첫 무기 · 레벨 업 · 금빛 등불 · 진화): 카드 셋을 나란히 놓고 그림이 먼저 말한다.
 // 새로 얻는 무기 · 속성은 움직이는 그림(render/kitArt.js), 이미 가진 것은 칠한 아이콘 + 단계 점. 글은 한 카드에 이름과 한두 줄뿐이다.
@@ -60028,7 +60224,7 @@ function uiKitWindow(offer) {
 const UI_KIT_TITLE = { start: '무기 고르기', fuse: '진화', gold: '황금 카드', level: '레벨 업' };
 function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
-  return `<div class="cards-head kc-head"><p class="kc-title">${title}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
+  return `<div class="cards-head kc-head${reroll ? ' side' : ''}"><p class="kc-title">${uiGx(title)}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
     <div class="kc-list count-${offer.length}">${offer.map(uiKitCard).join('')}</div>`;
 }
 const uiKitAria = mode => (mode === 'start' ? '무기 고르기' : mode === 'fuse' ? '진화 고르기' : mode === 'gold' ? '황금 카드 고르기' : '레벨 업 카드 고르기');
@@ -60342,7 +60538,7 @@ function uiStepPick(profile, sel) {
   const guns = now.n > best ? uiStepWeapons(now.n) : [];
   const rule = uiStepRule(now.n);
   return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
-      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row">${nodes}</div></div>
+      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row" style="--go:${(open - 1) / (STEP_MAX - 1)}">${nodes}</div></div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${rule ? `<span>${uiEsc(rule)}</span>` : ''}</p>
       ${prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>클리어 보상</small>${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;
@@ -60403,12 +60599,12 @@ function uiAchieveCount(profile) {
   const list = achievementList(profile);
   return { done: list.filter(item => item.done).length, total: list.length };
 }
-// 시작 화면 도감 줄 옆의 작은 단추: 트로피 + "도전" + 3/20
+// 시작 화면 맨 아래 줄의 칸: 트로피 + "도전" + 3/20
 function uiAchieveBtn(profile) {
   const { done, total } = uiAchieveCount(profile);
-  return `<button class="achv-btn" id="achv-btn" type="button" aria-label="${uiEsc(`도전 과제 열기. ${total}개 중 ${done}개 달성`)}">
-      <i aria-hidden="true">${icon('trophy')}</i>
-      <span aria-hidden="true"><small>도전</small><b>${done}<i>/${total}</i></b></span>
+  return `<button class="nav-tile achv-btn" id="achv-btn" type="button" aria-label="${uiEsc(`도전 과제 열기. ${total}개 중 ${done}개 달성`)}">
+      <i class="nt-icon" aria-hidden="true">${icon('trophy')}</i>
+      <span class="nt-text" aria-hidden="true"><small>도전</small><b>${done}<i>/${total}</i></b></span>
     </button>`;
 }
 // 진행도가 퍼센트인 과제(도감 절반)
@@ -60429,7 +60625,7 @@ function uiAchieveView(profile) {
     const kind = item.reward && item.reward.gift ? 'gift' : 'title';
     const label = `${item.name}. ${item.line}. ${item.done ? '달성' : progress ? `${progress[0]}${unit}/${progress[1]}${unit}` : '아직'}. ${uiRewardText(item.reward, false)}`;
     return `<li class="av-item ${item.done ? 'done' : 'todo'}" data-achv="${uiEsc(item.id)}" aria-label="${uiEsc(label)}">
-        <i class="av-mark" aria-hidden="true">${icon(item.done ? 'check' : 'trophy')}</i>
+        <i class="av-mark" aria-hidden="true">${icon('trophy')}${item.done ? `<em class="av-check">${icon('check')}</em>` : ''}</i>
         <span class="av-body" aria-hidden="true"><b>${uiEsc(item.name)}</b><span class="av-line">${uiEsc(item.line)}</span>${bar}<em class="av-reward ${kind}">${uiEsc(uiRewardText(item.reward, false))}</em></span>
       </li>`;
   }).join('');
@@ -60494,6 +60690,7 @@ const uiStarHtml = text => uiEsc(text).split('★').join(`<i class="ic-star" ari
 //   얼마나 갔나(막 · 시간) → 받은 엽전(항목별로 하나씩) → 마을 식구 +N · 열린 건물 → 찾은 봉인 → 랭크 도장 → 다음 목표 한 줄
 //   그 아래 진 까닭 한 줄 · 도전 과제 · 새로 발견 · 이번 판 가방 · 무기별 처치 · 상자·등롱 · 도감 · 질문.
 //   단추 둘(마을로 · 다시 출동)은 시트 아래에 붙어 늘 보인다(살 게 있으면 마을로가 금빛 점으로 빛난다).
+
 
 
 
@@ -60605,12 +60802,12 @@ function uiCharTiles(profile, selected) {
       ? `<span class="ct-rec">${lines.filter(Boolean).map(line => `<span>${uiEsc(line)}</span>`).join('')}</span>`
       : '<span class="ct-rec fresh"><i class="ct-star"></i>아직 안 함</span>';
     const label = `${char.name}, ${char.kind}. ${char.desc}. ${lines ? lines.filter(Boolean).join(', ') : '아직 안 함'}${record.bestRank ? `. 최고 랭크 ${record.bestRank}, ${record.bestScore}점` : ''}`;
-    // v0.20 그 캐릭터의 최고 랭크: 이름 옆 작은 도장(글자만). 아직 없으면 그리지 않는다
+    // v0.20 그 캐릭터의 최고 랭크: 작은 도장(글자만). v0.29 칸 오른쪽 위에, 무기 갈래(em)는 왼쪽 위에 앉는다(CSS). 아직 없으면 그리지 않는다
     const best = record.bestRank ? `<b class="ct-rank grade-${record.bestRank}">${record.bestRank}</b>` : '';
     return `<button class="char-tile char-${char.id}${on ? ' on' : ''}${lines ? '' : ' fresh'}" id="char-${char.id}" type="button" data-char="${char.id}" aria-pressed="${on}" aria-label="${uiEsc(label)}">
         <i class="ct-art" aria-hidden="true"><img src="${ptBust(char.id)}" alt=""></i>
-        <span class="ct-name" aria-hidden="true">${uiEsc(char.name)}${best}<em>${uiEsc(char.kind)}</em></span>
-        <span aria-hidden="true">${rec}</span>
+        <span class="ct-plate"><span class="ct-name" aria-hidden="true">${uiEsc(char.name)}${best}<em>${uiEsc(char.kind)}</em></span>
+        <span aria-hidden="true">${rec}</span></span>
       </button>`;
   }).join('');
 }
@@ -60632,15 +60829,13 @@ function uiStartBlock(profile, selected, opts = {}) {
       </div>`;
 }
 
-// 도감 줄(누르면 도감 화면): 진화 · 몬스터 · 아이템 개수
+// 도감 칸(누르면 도감 화면): 찾은 것 전부의 수. 진화 · 몬스터 · 아이템으로 나눈 수는 도감 안과 읽기 도우미 글에
 function uiCodexRow(profile) {
   const counts = uiFoundCounts(profile);
-  const cell = (key, name) => `<span class="cr-cell"><small>${name}</small><b>${counts[key].lit}<i>/${counts[key].total}</i></b></span>`;
-  return `<button class="codex-row" id="codex-btn" type="button" aria-label="${uiEsc(`도감 열기. ${uiFoundLine(counts)}`)}">
-      <i class="cr-icon" aria-hidden="true">${icon('book')}</i>
-      <span class="cr-title" aria-hidden="true">도감</span>
-      <span class="cr-cells" aria-hidden="true">${cell('evolutions', '진화')}${cell('monsters', '몬스터')}${cell('items', '아이템')}</span>
-      <i class="cr-chev" aria-hidden="true"></i>
+  const all = Object.values(counts).reduce((sum, part) => ({ lit: sum.lit + part.lit, total: sum.total + part.total }), { lit: 0, total: 0 });
+  return `<button class="nav-tile codex-row" id="codex-btn" type="button" aria-label="${uiEsc(`도감 열기. ${uiFoundLine(counts)}`)}">
+      <i class="nt-icon" aria-hidden="true">${icon('book')}</i>
+      <span class="nt-text" aria-hidden="true"><small>도감</small><b>${all.lit}<i>/${all.total}</i></b></span>
     </button>`;
 }
 
@@ -60760,8 +60955,9 @@ function uiFoundStrip(found) {
       return KIT_WEAPON_BY_ID[weapon] ? kiImg(KIT_WEAPON_BY_ID[weapon].icon, el) : icon('star');
     }
     if (entry.type === 'items' && (KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id])) return kiImg((KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id]).icon);
-    if (entry.type === 'items') return uiItemIcon(ITEM_BY_ID[entry.id] || { id: entry.id }, ITEM_BY_ID[entry.id] ? uiCatOf(ITEM_BY_ID[entry.id]) : 'weapon');
-    return icon(['burr', 'kingBurr', 'gnawer', 'moth', 'crown', 'beetle'].includes(entry.id) ? entry.id : entry.id === 'elite' ? 'crown' : 'moth');
+    if (entry.type === 'items') return uiKitIcon(ITEM_BY_ID[entry.id] || { id: entry.id });
+    const picture = cdxPicture(entry.id); // 판에서 만난 그 몹의 그림
+    return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : icon('moth');
   };
   const label = `새로 발견: ${newly.map(entry => `${UI_FOUND_WORD[entry.type] || ''} ${entry.name}`).join(', ')}`;
   return `<section class="found-new${newly.some(entry => entry.type === 'evolutions' || entry.type === 'fusions') ? ' has-evo' : ''}" id="found-new" role="img" aria-label="${uiEsc(label)}">
@@ -60913,7 +61109,7 @@ function uiReachHead(summary, r, rankLabel) {
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
-      <h2 id="result-title" tabindex="-1">${uiEsc(uiResultTitle(summary))}</h2>
+      <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
       ${sub ? `<p class="result-sub" id="result-scene">${uiEsc(sub)}</p>` : ''}
       <span class="sr-only" id="result-rank-label">${uiEsc(rankLabel)}</span>
@@ -61564,10 +61760,10 @@ const UI_V_CHAR_IDS = ['pio', 'daol', 'dodam'];
 // 훈련장 안 묶음: 공통 9종(모두) · 캐릭터 특기(§2.2b) 3종씩
 const UI_TRAIN_GROUPS = ['common', 'pio', 'daol', 'dodam'];
 // 그림 팀 그림이 오기 전 쓰는 그림: 건물(building-<id>) · 훈련(train-<id>)
-const UI_V_BUILDING_ICON = { training: 'drum', forge: 'exp-builder', tower: 'moon' };
+const UI_V_BUILDING_ICON = { training: 'bld-training', forge: 'bld-forge', tower: 'bld-tower' };
 const UI_V_TRAIN_ICON = {
-  heart: 'heart', power: 'flint', swift: 'boots', haste: 'fieldTime', reach: 'ringPull', study: 'mote', beacon: 'repair', reroll: 'reroll', revive: 'sun',
-  pioRate: 'heatFast', pioReach: 'wide', pioExtra: 'split', daolThread: 'silk', daolField: 'fieldPower', daolExtra: 'fieldCount', dodamReady: 'exp-builder', dodamLife: 'sturdy', dodamExtra: 'turret',
+  heart: 'train-heart', power: 'train-power', swift: 'train-swift', haste: 'train-haste', reach: 'train-reach', study: 'train-study', beacon: 'train-beacon', reroll: 'reroll', revive: 'train-revive',
+  pioRate: 'split', pioReach: 'long', pioExtra: 'evo-split', daolThread: 'silk', daolField: 'wide', daolExtra: 'fieldCount', dodamReady: 'exp-builder', dodamLife: 'sturdy', dodamExtra: 'turret',
 };
 // 특기 id는 캐릭터 id로 시작한다(설계 §2.2b: pioRate · daolThread · dodamReady …). 그 밖은 공통
 const uiTrainGroupOf = id => UI_V_CHAR_IDS.find(char => id.length > char.length && id.startsWith(char) && id[char.length] === id[char.length].toUpperCase()) || 'common';
@@ -61857,7 +62053,7 @@ function uiRunsButton(profile, id = 'records-btn', cls = 'runs-btn') {
   try { n = runHistory(profile).length; } catch { n = 0; }
   const title = uiV22Text('records.title');
   return `<button class="${cls}" id="${id}" type="button" aria-label="${uiEsc(`${title} ${n}`)}">
-      <i aria-hidden="true">${icon('moon')}</i><span aria-hidden="true">${uiEsc(title)}</span><b aria-hidden="true">${n}</b><i class="cr-chev" aria-hidden="true"></i>
+      <i aria-hidden="true">${icon('record')}</i><span aria-hidden="true">${uiEsc(title)}</span><b aria-hidden="true">${n}</b><i class="cr-chev" aria-hidden="true"></i>
     </button>`;
 }
 
@@ -61895,7 +62091,7 @@ function uiVillageMarkup(profile, opts = {}) {
         <canvas class="vl-canvas" id="village-art" aria-hidden="true"></canvas>
         <header class="vl-top">
           <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${view.shards}</b></span>
-          <h2 class="vl-title" id="village-title" tabindex="-1">${uiEsc(V.name)}</h2>
+          <h2 class="vl-title" id="village-title" tabindex="-1">${uiGx(V.name)}</h2>
           <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${view.people}</b></span>
         </header>
       </div>
@@ -62377,7 +62573,7 @@ function uiRecordRow(entry, index) {
 // 목록(판 기록 판 몸통). 없으면 한 줄
 function uiRecordsView(list) {
   const rows = (Array.isArray(list) ? list : []).filter(entry => entry && typeof entry === 'object');
-  if (!rows.length) return `<p class="rec-empty" id="records-empty"><i aria-hidden="true">${icon('moon')}</i>${uiEsc(uiV22Text('records.empty'))}</p>`;
+  if (!rows.length) return `<p class="rec-empty" id="records-empty"><i aria-hidden="true">${icon('record')}</i>${uiEsc(uiV22Text('records.empty'))}</p>`;
   return `<ul class="rec-list" id="records-list">${rows.map(uiRecordRow).join('')}</ul>`;
 }
 
@@ -63204,6 +63400,7 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 
 
 
+
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 
 
@@ -63316,6 +63513,16 @@ const UI_BOSS_MARK = 0.84;
 // 막 보스 그림 · 이름(hud.actBoss.kind): 1막 왕밤송이 · 2막 왕거미 · 3막 장수풍뎅이(나루는 해오라기)
 const UI_ACT_BOSS_ICON = { kingBurr: 'burr', burr: 'burr', queenSpider: 'queenSpider', beetle: 'beetle', heron: 'heron' };
 const uiActBossIcon = kind => uiIconOr(UI_ACT_BOSS_ICON[kind] || kind || 'beetle', 'crown');
+// v0.29 보스 막대의 얼굴: 판에서 만난 그 그림(해오라기처럼 그림이 없으면 아이콘)
+const uiBossFace = kind => {
+  const art = cdxPicture(kind);
+  return art ? `<img src="${art}" alt="" draggable="false">` : uiActBossIcon(kind);
+};
+// 체력 막대: 앞 칸이 먼저 줄고, 뒤의 밝은 칸(--w)이 뒤따라 줄어 방금 깎은 만큼이 보인다
+const uiBarFill = (fill, percent) => {
+  fill.style.width = `${percent}%`;
+  fill.parentElement.style.setProperty('--w', `${percent}%`);
+};
 const uiActBossName = kind => UI_BOSS_NAME[kind] || MONSTER_NAMES[kind] || (kind === 'queenSpider' ? '왕거미' : '보스');
 // 막 막대 칸 끝의 보스 그림(막 번호 → 보스)
 const UI_ACT_GATE = { 1: 'kingBurr', 2: 'queenSpider', 3: 'beetle' };
@@ -63434,11 +63641,11 @@ function createUI(root, handlers) {
         <div class="hud-life">
           <div class="hearts" id="hearts" role="img" aria-label="하트"></div>
           <span class="guard-mark" id="guard-mark" role="img" aria-label="목도리: 한 번 버틴다" hidden>${UI_SCARF}</span>
-          <span class="revive-mark" id="revive-mark" role="img" aria-label="" hidden>${icon('sun')}<b aria-hidden="true"></b></span>
+          <span class="revive-mark" id="revive-mark" role="img" aria-label="" hidden>${icon('train-revive')}<b aria-hidden="true"></b></span>
         </div>
         <div class="pill-group" id="pill-group">
           <div class="line-pill" id="line-pill" role="img" aria-label="줄 인원">
-            <span class="lp-main"><span class="line-lamp" aria-hidden="true"></span><span class="seal-chip" id="seal-chip" aria-hidden="true" hidden>${uiSealSvg()}<b></b></span><span class="line-tag" aria-hidden="true">줄</span><b id="line-count">0</b><small id="line-max"></small></span>
+            <span class="lp-main"><span class="line-lamp" aria-hidden="true">${icon('villager')}</span><span class="seal-chip" id="seal-chip" aria-hidden="true" hidden>${uiSealSvg()}<b></b></span><span class="line-tag" aria-hidden="true">줄</span><b id="line-count">0</b><small id="line-max"></small></span>
             <span class="lp-sub" id="line-sub" aria-hidden="true" hidden></span>
           </div>
           <div class="mission-chip" id="mission-chip" role="img" aria-label="구조 목표" hidden>
@@ -63465,11 +63672,11 @@ function createUI(root, handlers) {
           <div class="dawn-track">
             <i class="dawn-fill" id="dawn-fill"></i>
             <span class="dawn-marks" id="dawn-marks" aria-hidden="true"></span>
-            <span class="dawn-moon" aria-hidden="true"></span>
+            <span class="dawn-moon" id="dawn-moon" aria-hidden="true">${icon('moon')}</span>
             <span class="dawn-event" id="dawn-event" aria-hidden="true" hidden></span>
             <span class="dawn-boss" id="dawn-boss" style="left:${UI_BOSS_MARK * 100}%" aria-hidden="true">${icon(UI_BOSS_ICON.beetle)}</span>
             <span class="dn-acts" id="dawn-acts" aria-hidden="true" hidden></span>
-            <span class="dawn-sun" aria-hidden="true"></span>
+            <span class="dawn-sun" aria-hidden="true">${icon('sun')}</span>
           </div>
         </div>
       </div>
@@ -63656,7 +63863,7 @@ function createUI(root, handlers) {
       // v0.24(오너 테스트 #5 "하트를 그림표기할거면 그림표기하고 중간에 숫자로 바뀌면 헷갈리지"): 하트는 몇 개든 그림으로만 보인다.
       // UI_HEART_ROW개를 넘으면(훈련 · 외투 · 심지가 겹칠 때) 두 줄로 쌓는다. 윗줄부터 차고, 잃으면 아랫줄 끝부터 빈다. 칸이 작아질 뿐 숫자로 바뀌지 않는다
       const two = s.maxHearts > UI_HEART_ROW;
-      hearts.innerHTML = Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${HEART}</span>`).join('');
+      hearts.innerHTML = Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${i < s.hearts ? HEART : HEART_EMPTY}</span>`).join('');
       hearts.classList.toggle('two', two);
       hearts.style.setProperty('--cols', String(two ? Math.ceil(s.maxHearts / 2) : s.maxHearts));
       hearts.classList.toggle('low', s.hearts <= 1);
@@ -63758,6 +63965,7 @@ function createUI(root, handlers) {
       deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
       deepChip.setAttribute('aria-label', uiStepName(step));
       hud.classList.toggle('deep-night', step === 5);
+      $('#dawn-moon').innerHTML = icon(step === 5 ? 'redMoon' : 'moon');
     });
     const mission = s.mission && typeof s.mission === 'object' && s.mission.goal > 0 ? s.mission : null;
     set('missionOn', Boolean(mission), on => {
@@ -63994,7 +64202,7 @@ function createUI(root, handlers) {
       const glyph = uiActBossIcon(value);
       $('#dawn-boss').innerHTML = glyph;
       $('#dawn-boss').classList.toggle('heron', value === 'heron');
-      $('#boss-icon').innerHTML = glyph;
+      $('#boss-icon').innerHTML = uiBossFace(value);
       $('#boss-name').textContent = uiActBossName(value);
       $('#boss-row').dataset.boss = value;
     });
@@ -64036,7 +64244,7 @@ function createUI(root, handlers) {
     if (bossVisible) {
       const bossRatio = actBoss ? Math.max(0, Math.min(1, (Number(actBoss.hp) || 0) / Math.max(1, Number(actBoss.maxHp) || 1))) : s.bossHp;
       set('bossFill', Math.round(bossRatio * 400), value => {
-        $('#boss-fill').style.width = `${value / 4}%`;
+        uiBarFill($('#boss-fill'), value / 4);
         uiRestart($('#boss-row'), 'hurt');
       });
       set('bossPhase2', actBoss ? Boolean(actBoss.enraged) : s.bossPhase2, value => { $('#boss-row').classList.toggle('rage', Boolean(value)); });
@@ -64083,10 +64291,10 @@ function createUI(root, handlers) {
       // v0.21 중간 보스 종류(hud.midboss.kind): 왕거미면 막대 앞 그림을 바꾼다
       set('midKind', mid.kind || 'kingBurr', value => {
         midRow.dataset.kind = value;
-        midRow.querySelector('.boss-icon').innerHTML = value === 'queenSpider' ? uiQueenSvg() : icon('burr');
+        midRow.querySelector('.boss-icon').innerHTML = uiBossFace(value === 'queenSpider' ? value : 'kingBurr');
       });
       set('midFill', Math.round(Math.max(0, Math.min(1, mid.hp ?? 1)) * 400), (value, before) => {
-        $('#midboss-fill').style.width = `${value / 4}%`;
+        uiBarFill($('#midboss-fill'), value / 4);
         if (before !== undefined) uiRestart(midRow, 'hurt');
       });
       set('midPhase2', Boolean(mid.phase2), value => midRow.classList.toggle('rage', value));
@@ -64238,7 +64446,7 @@ function createUI(root, handlers) {
     }
     run.bannerLater = null;
     clearTimeout(actTimer);
-    actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiEsc(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
+    actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
     actBanner.className = `act-banner act-${model.act}`;
     actBanner.setAttribute('aria-label', model.label);
     actBanner.hidden = false;
@@ -64345,11 +64553,10 @@ function createUI(root, handlers) {
     // 글꼴에 ♥가 없어 회복은 하트 아이콘, 등대 회복은 등대 아이콘을 앞에 붙인다
     const tagIcon = { heal: 'heart', repair: 'tower' };
     const tags = model.tags.map(item => `<span class="bb-tag ${item.cls}">${tagIcon[item.cls] ? `<i class="bb-ic" aria-hidden="true">${icon(tagIcon[item.cls])}</i>` : ''}${uiEsc(item.text)}</span>`).join('');
-    const star = '<i class="bb-star" aria-hidden="true"></i>';
     banner.className = `bank-banner ${model.gold ? `gold ${model.tier}` : `tier-${model.size}`}${model.tier === 'quiet' ? ' idle' : ''}`;
     // 눈부신 귀환: 명판 둘레에 별이 번갈아 터진다(금빛과 한눈에 구분).
     const sparks = model.tier === 'dazzling' ? [1, 2, 3, 4].map(n => `<i class="bb-spark s${n}" aria-hidden="true"></i>`).join('') : '';
-    banner.innerHTML = `<p class="bb-line">${model.gold ? star : ''}${model.main.map(part).join(sep)}${model.gold ? star : ''}</p>${subline || tags ? `<p class="bb-tags">${subline}${tags}</p>` : ''}${sparks}`;
+    banner.innerHTML = `<p class="bb-line">${model.main.map(item => `<span class="bb-${item.cls}">${uiGx(item.text)}</span>`).join(sep)}</p>${subline || tags ? `<p class="bb-tags">${subline}${tags}</p>` : ''}${sparks}`;
     banner.hidden = false;
     run.goldBannerUntil = model.gold ? performance.now() + model.duration : 0;
     fitBanner(banner);
@@ -64765,12 +64972,11 @@ function createUI(root, handlers) {
     let canBuy = 0;
     try { canBuy = affordableCount(profile); } catch { canBuy = 0; }
     const shards = uiVillageView(profile).shards;
-    const villageRow = firstNight ? '' : `<button class="title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
-          <i class="tv-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
-          <span class="tv-name" aria-hidden="true">${uiEsc(GROWTH_COPY.village.button)}</span>
-          <span class="tv-shards" aria-hidden="true"><i>${uiShardIcon()}</i><b>${shards}</b></span>
+    // v0.29 마을 · 도감 · 도전은 맨 아래 한 줄에 나란히(전에는 마을이 주인공 바로 아래 한 줄을 다 써서 주인공이 작았다)
+    const villageRow = firstNight ? '' : `<button class="nav-tile title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
+          <i class="nt-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${shards}</b></span>
           ${canBuy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}
-          <i class="cr-chev" aria-hidden="true"></i>
         </button>`;
     const start = firstNight
       ? `<div class="start-block"><button class="primary start-button" id="start-btn" type="button" data-night="orchard" data-path="title">출동</button></div>
@@ -64780,7 +64986,7 @@ function createUI(root, handlers) {
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
-        <div class="title-links" id="title-links">${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
+        <div class="title-links" id="title-links">${villageRow}${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
     closeIntro();
     closeCodex();
     closeVillage();
@@ -64803,7 +65009,6 @@ function createUI(root, handlers) {
         <p class="village-say" id="village-say" aria-live="polite"></p>
       </section>
       <div class="title-bottom">
-        ${villageRow}
         ${start}
       </div>
     </section>`;
@@ -64940,9 +65145,9 @@ function createUI(root, handlers) {
 
   function uiTitleTools(firstNight) {
     return `<nav class="title-tools" id="title-tools" aria-label="${uiEsc(`${UI_STORY_LABEL.title}, ${uiV22Text('manualUi.button')}, ${uiV22Text('records.button')}`)}">
-        <button class="tool-btn" id="story-btn" type="button"><i aria-hidden="true">${icon('tower')}</i><span>${uiEsc(UI_STORY_LABEL.title)}</span></button>
+        <button class="tool-btn" id="story-btn" type="button"><i aria-hidden="true">${icon('story')}</i><span>${uiEsc(UI_STORY_LABEL.title)}</span></button>
         <button class="tool-btn" id="manual-btn" type="button"><i aria-hidden="true">${icon('question')}</i><span>${uiEsc(uiV22Text('manualUi.button'))}</span></button>
-        ${firstNight ? '' : `<button class="tool-btn" id="records-btn" type="button"><i aria-hidden="true">${icon('moon')}</i><span>${uiEsc(uiV22Text('records.button'))}</span></button>`}
+        ${firstNight ? '' : `<button class="tool-btn" id="records-btn" type="button"><i aria-hidden="true">${icon('record')}</i><span>${uiEsc(uiV22Text('records.button'))}</span></button>`}
       </nav>`;
   }
 

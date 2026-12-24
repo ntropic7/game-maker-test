@@ -14,6 +14,7 @@
 import { TAU, clamp, lerp, easeOutCubic, damp } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { starSprite } from './golden.js';
+import { MB_BODY } from './mobArt.js';
 import { vxBoom } from './vfxArt.js';
 import { addFlash, addTrauma } from './camera.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
@@ -28,12 +29,7 @@ const THR_GOLD_DEEP = [255, 170, 50];
 const THR_HOT = [255, 246, 196];
 const THR_KIND_COLOR = { snare: '#9ff0dc', ember: '#ff9a4a', pull: '#cdb8ff', spiral: '#ffe08a' };
 const THR_KILL_CAUSES = new Set(['loop', 'snare', 'ember', 'pull', 'spiral', 'wrap', 'emberRing', 'star']);
-// 미리 보기 테: 종류별 몸 가운데 높이(발에서 위로)와 테 반지름
-// v0.19 새 적(빛갉이·밤송이·썩은 사과·애벌레·도둑 부엉이·왕밤송이). 우두머리(enemy.elite)는 ×1.6(thrBodyScale).
-const THR_BODY = {
-  moth: [21, 12.5], biter: [12, 19], lump: [30, 27],
-  gnawer: [11, 15], burr: [14, 16], apple: [15, 17], worm: [7, 9], owl: [30, 17], kingBurr: [38, 42],
-};
+// 몸 크기는 mobArt의 MB_BODY(가운데 높이 · 테 반지름). 우두머리(enemy.elite)는 ×1.6
 function thrBodyScale(e) {
   return e.elite ? 1.6 : 1;
 }
@@ -711,7 +707,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       const ember = glowSprite('#ff7a30');
       for (const e of state.enemies) {
         if (!(e.emberUntil > state.t)) continue;
-        const body = THR_BODY[e.kind] || THR_BODY.moth;
+        const body = MB_BODY[e.kind] || MB_BODY.moth;
         const bs = thrBodyScale(e);
         const s = (16 * (body[1] / 12.5) + 3 * Math.sin(clock * 15 + e.id)) * bs;
         ctx.globalAlpha = 0.32;
@@ -997,7 +993,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     ctx.globalAlpha = 0.32 + 0.18 * beat;
     for (const e of state.enemies) {
       if (!e.inPreview || e.dead) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const s = body[1] * 1.6 * bs;
       ctx.drawImage(glow, e.x - s, e.y - body[0] * bs - s, s * 2, s * 2);
@@ -1006,7 +1002,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     ctx.beginPath();
     for (const e of state.enemies) {
       if (!e.inPreview || e.dead) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const r = body[1] * bs + beat * 1.5;
       ctx.moveTo(e.x + r, e.y - body[0] * bs);
@@ -1028,7 +1024,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     for (const e of state.enemies) {
       if (!(e.tangledUntil > now) || e.dead || e.inPreview) continue;
       // 몸 크기만큼(나방 기준 반지름 12.5 → 가닥 폭 11) 늘린다. 새 적·우두머리도 몸에 맞게 감긴다.
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const k = (body[1] / 12.5) * thrBodyScale(e);
       const cx = e.x + Math.sin(clock * 55 + e.id) * 1.2;
       const cy = e.y - body[0] * thrBodyScale(e);
@@ -1050,7 +1046,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     ctx.globalAlpha = 0.4;
     for (const e of state.enemies) {
       if (!(e.tangledUntil > now) || e.dead || e.inPreview) continue;
-      const body = THR_BODY[e.kind] || THR_BODY.moth;
+      const body = MB_BODY[e.kind] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const gs = 15 * (body[1] / 12.5) * bs;
       ctx.drawImage(glow, e.x - gs, e.y - body[0] * bs - gs, gs * 2, gs * 2);

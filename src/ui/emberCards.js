@@ -38,7 +38,7 @@ export function uiEmberMarkup(offer, opts = {}) {
   const head = UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
   const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
   const pips = Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('');
-  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
+  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title gx hot" data-t="${head.title}">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 

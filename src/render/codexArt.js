@@ -3,7 +3,7 @@
 import { TAU } from '../core/math.js';
 import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
 import { figDrawDodam, figDrawKid, figDrawPerson, figDrawPio } from './figureArt.js';
-import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
+import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestLarge, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
 import { ptBackdrop } from './portraitArt.js';
@@ -84,6 +84,14 @@ export function cdxPicture(key) {
   return cdxCache.get(key);
 }
 export const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
+// 상자를 여는 창의 상자: 닫힌 그림 위에 열린 그림이 겹쳐 있고, 열리는 순간 CSS(.chest-overlay.stage-*)가 바꿔 보인다
+const cdxChests = {};
+export function cdxChest(gold) {
+  if (typeof document === 'undefined') return '';
+  const key = gold ? 'gold' : 'wood';
+  if (!cdxChests[key]) cdxChests[key] = [false, true].map(open => `<img class="${open ? 'ch-open' : 'ch-shut'}" src="${itChestLarge(gold, open).toDataURL('image/png')}" alt="" draggable="false">`).join('');
+  return cdxChests[key];
+}
 // 엽전 아이콘(마을 · 결과 · 기록): 판에서 줍는 그 동전. 캔버스가 없는 곳은 ''
 let cdxCoinUrl = '';
 export function cdxCoin() {

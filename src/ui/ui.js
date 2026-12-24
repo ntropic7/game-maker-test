@@ -3,24 +3,25 @@
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
-import { windowsLit, NAMED_NAMES, josa, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
+import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
 import { uiOpenStory, UI_STORY_LABEL } from './story.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory } from '../growth.js';
-import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
+import { icon, HEART, HEART_EMPTY, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { ptStand, ptStandBox } from '../render/portraitArt.js';
 import { ttLogo, ttMount } from './titleArt.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
-import { uiEmberMarkup, uiEmberPlay, uiEmberIcon } from './emberCards.js';
+import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
 import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
 import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
-import { uiEsc, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiItemIconName, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
-import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
+import { uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
+import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
 import { uiVillageMount } from './village.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
@@ -135,6 +136,16 @@ const UI_BOSS_MARK = 0.84;
 // 막 보스 그림 · 이름(hud.actBoss.kind): 1막 왕밤송이 · 2막 왕거미 · 3막 장수풍뎅이(나루는 해오라기)
 const UI_ACT_BOSS_ICON = { kingBurr: 'burr', burr: 'burr', queenSpider: 'queenSpider', beetle: 'beetle', heron: 'heron' };
 const uiActBossIcon = kind => uiIconOr(UI_ACT_BOSS_ICON[kind] || kind || 'beetle', 'crown');
+// v0.29 보스 막대의 얼굴: 판에서 만난 그 그림(해오라기처럼 그림이 없으면 아이콘)
+const uiBossFace = kind => {
+  const art = cdxPicture(kind);
+  return art ? `<img src="${art}" alt="" draggable="false">` : uiActBossIcon(kind);
+};
+// 체력 막대: 앞 칸이 먼저 줄고, 뒤의 밝은 칸(--w)이 뒤따라 줄어 방금 깎은 만큼이 보인다
+const uiBarFill = (fill, percent) => {
+  fill.style.width = `${percent}%`;
+  fill.parentElement.style.setProperty('--w', `${percent}%`);
+};
 const uiActBossName = kind => UI_BOSS_NAME[kind] || MONSTER_NAMES[kind] || (kind === 'queenSpider' ? '왕거미' : '보스');
 // 막 막대 칸 끝의 보스 그림(막 번호 → 보스)
 const UI_ACT_GATE = { 1: 'kingBurr', 2: 'queenSpider', 3: 'beetle' };
@@ -253,11 +264,11 @@ export function createUI(root, handlers) {
         <div class="hud-life">
           <div class="hearts" id="hearts" role="img" aria-label="하트"></div>
           <span class="guard-mark" id="guard-mark" role="img" aria-label="목도리: 한 번 버틴다" hidden>${UI_SCARF}</span>
-          <span class="revive-mark" id="revive-mark" role="img" aria-label="" hidden>${icon('sun')}<b aria-hidden="true"></b></span>
+          <span class="revive-mark" id="revive-mark" role="img" aria-label="" hidden>${icon('train-revive')}<b aria-hidden="true"></b></span>
         </div>
         <div class="pill-group" id="pill-group">
           <div class="line-pill" id="line-pill" role="img" aria-label="줄 인원">
-            <span class="lp-main"><span class="line-lamp" aria-hidden="true"></span><span class="seal-chip" id="seal-chip" aria-hidden="true" hidden>${uiSealSvg()}<b></b></span><span class="line-tag" aria-hidden="true">줄</span><b id="line-count">0</b><small id="line-max"></small></span>
+            <span class="lp-main"><span class="line-lamp" aria-hidden="true">${icon('villager')}</span><span class="seal-chip" id="seal-chip" aria-hidden="true" hidden>${uiSealSvg()}<b></b></span><span class="line-tag" aria-hidden="true">줄</span><b id="line-count">0</b><small id="line-max"></small></span>
             <span class="lp-sub" id="line-sub" aria-hidden="true" hidden></span>
           </div>
           <div class="mission-chip" id="mission-chip" role="img" aria-label="구조 목표" hidden>
@@ -284,11 +295,11 @@ export function createUI(root, handlers) {
           <div class="dawn-track">
             <i class="dawn-fill" id="dawn-fill"></i>
             <span class="dawn-marks" id="dawn-marks" aria-hidden="true"></span>
-            <span class="dawn-moon" aria-hidden="true"></span>
+            <span class="dawn-moon" id="dawn-moon" aria-hidden="true">${icon('moon')}</span>
             <span class="dawn-event" id="dawn-event" aria-hidden="true" hidden></span>
             <span class="dawn-boss" id="dawn-boss" style="left:${UI_BOSS_MARK * 100}%" aria-hidden="true">${icon(UI_BOSS_ICON.beetle)}</span>
             <span class="dn-acts" id="dawn-acts" aria-hidden="true" hidden></span>
-            <span class="dawn-sun" aria-hidden="true"></span>
+            <span class="dawn-sun" aria-hidden="true">${icon('sun')}</span>
           </div>
         </div>
       </div>
@@ -475,7 +486,7 @@ export function createUI(root, handlers) {
       // v0.24(오너 테스트 #5 "하트를 그림표기할거면 그림표기하고 중간에 숫자로 바뀌면 헷갈리지"): 하트는 몇 개든 그림으로만 보인다.
       // UI_HEART_ROW개를 넘으면(훈련 · 외투 · 심지가 겹칠 때) 두 줄로 쌓는다. 윗줄부터 차고, 잃으면 아랫줄 끝부터 빈다. 칸이 작아질 뿐 숫자로 바뀌지 않는다
       const two = s.maxHearts > UI_HEART_ROW;
-      hearts.innerHTML = Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${HEART}</span>`).join('');
+      hearts.innerHTML = Array.from({ length: s.maxHearts }, (_, i) => `<span class="heart ${i < s.hearts ? 'full' : 'empty'}${i === s.hearts && s.hearts < prev ? ' broke' : ''}">${i < s.hearts ? HEART : HEART_EMPTY}</span>`).join('');
       hearts.classList.toggle('two', two);
       hearts.style.setProperty('--cols', String(two ? Math.ceil(s.maxHearts / 2) : s.maxHearts));
       hearts.classList.toggle('low', s.hearts <= 1);
@@ -577,6 +588,7 @@ export function createUI(root, handlers) {
       deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
       deepChip.setAttribute('aria-label', uiStepName(step));
       hud.classList.toggle('deep-night', step === 5);
+      $('#dawn-moon').innerHTML = icon(step === 5 ? 'redMoon' : 'moon');
     });
     const mission = s.mission && typeof s.mission === 'object' && s.mission.goal > 0 ? s.mission : null;
     set('missionOn', Boolean(mission), on => {
@@ -813,7 +825,7 @@ export function createUI(root, handlers) {
       const glyph = uiActBossIcon(value);
       $('#dawn-boss').innerHTML = glyph;
       $('#dawn-boss').classList.toggle('heron', value === 'heron');
-      $('#boss-icon').innerHTML = glyph;
+      $('#boss-icon').innerHTML = uiBossFace(value);
       $('#boss-name').textContent = uiActBossName(value);
       $('#boss-row').dataset.boss = value;
     });
@@ -855,7 +867,7 @@ export function createUI(root, handlers) {
     if (bossVisible) {
       const bossRatio = actBoss ? Math.max(0, Math.min(1, (Number(actBoss.hp) || 0) / Math.max(1, Number(actBoss.maxHp) || 1))) : s.bossHp;
       set('bossFill', Math.round(bossRatio * 400), value => {
-        $('#boss-fill').style.width = `${value / 4}%`;
+        uiBarFill($('#boss-fill'), value / 4);
         uiRestart($('#boss-row'), 'hurt');
       });
       set('bossPhase2', actBoss ? Boolean(actBoss.enraged) : s.bossPhase2, value => { $('#boss-row').classList.toggle('rage', Boolean(value)); });
@@ -902,10 +914,10 @@ export function createUI(root, handlers) {
       // v0.21 중간 보스 종류(hud.midboss.kind): 왕거미면 막대 앞 그림을 바꾼다
       set('midKind', mid.kind || 'kingBurr', value => {
         midRow.dataset.kind = value;
-        midRow.querySelector('.boss-icon').innerHTML = value === 'queenSpider' ? uiQueenSvg() : icon('burr');
+        midRow.querySelector('.boss-icon').innerHTML = uiBossFace(value === 'queenSpider' ? value : 'kingBurr');
       });
       set('midFill', Math.round(Math.max(0, Math.min(1, mid.hp ?? 1)) * 400), (value, before) => {
-        $('#midboss-fill').style.width = `${value / 4}%`;
+        uiBarFill($('#midboss-fill'), value / 4);
         if (before !== undefined) uiRestart(midRow, 'hurt');
       });
       set('midPhase2', Boolean(mid.phase2), value => midRow.classList.toggle('rage', value));
@@ -1057,7 +1069,7 @@ export function createUI(root, handlers) {
     }
     run.bannerLater = null;
     clearTimeout(actTimer);
-    actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiEsc(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
+    actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
     actBanner.className = `act-banner act-${model.act}`;
     actBanner.setAttribute('aria-label', model.label);
     actBanner.hidden = false;
@@ -1164,11 +1176,10 @@ export function createUI(root, handlers) {
     // 글꼴에 ♥가 없어 회복은 하트 아이콘, 등대 회복은 등대 아이콘을 앞에 붙인다
     const tagIcon = { heal: 'heart', repair: 'tower' };
     const tags = model.tags.map(item => `<span class="bb-tag ${item.cls}">${tagIcon[item.cls] ? `<i class="bb-ic" aria-hidden="true">${icon(tagIcon[item.cls])}</i>` : ''}${uiEsc(item.text)}</span>`).join('');
-    const star = '<i class="bb-star" aria-hidden="true"></i>';
     banner.className = `bank-banner ${model.gold ? `gold ${model.tier}` : `tier-${model.size}`}${model.tier === 'quiet' ? ' idle' : ''}`;
     // 눈부신 귀환: 명판 둘레에 별이 번갈아 터진다(금빛과 한눈에 구분).
     const sparks = model.tier === 'dazzling' ? [1, 2, 3, 4].map(n => `<i class="bb-spark s${n}" aria-hidden="true"></i>`).join('') : '';
-    banner.innerHTML = `<p class="bb-line">${model.gold ? star : ''}${model.main.map(part).join(sep)}${model.gold ? star : ''}</p>${subline || tags ? `<p class="bb-tags">${subline}${tags}</p>` : ''}${sparks}`;
+    banner.innerHTML = `<p class="bb-line">${model.main.map(item => `<span class="bb-${item.cls}">${uiGx(item.text)}</span>`).join(sep)}</p>${subline || tags ? `<p class="bb-tags">${subline}${tags}</p>` : ''}${sparks}`;
     banner.hidden = false;
     run.goldBannerUntil = model.gold ? performance.now() + model.duration : 0;
     fitBanner(banner);
@@ -1584,12 +1595,11 @@ export function createUI(root, handlers) {
     let canBuy = 0;
     try { canBuy = affordableCount(profile); } catch { canBuy = 0; }
     const shards = uiVillageView(profile).shards;
-    const villageRow = firstNight ? '' : `<button class="title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
-          <i class="tv-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
-          <span class="tv-name" aria-hidden="true">${uiEsc(GROWTH_COPY.village.button)}</span>
-          <span class="tv-shards" aria-hidden="true"><i>${uiShardIcon()}</i><b>${shards}</b></span>
+    // v0.29 마을 · 도감 · 도전은 맨 아래 한 줄에 나란히(전에는 마을이 주인공 바로 아래 한 줄을 다 써서 주인공이 작았다)
+    const villageRow = firstNight ? '' : `<button class="nav-tile title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
+          <i class="nt-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${shards}</b></span>
           ${canBuy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}
-          <i class="cr-chev" aria-hidden="true"></i>
         </button>`;
     const start = firstNight
       ? `<div class="start-block"><button class="primary start-button" id="start-btn" type="button" data-night="orchard" data-path="title">출동</button></div>
@@ -1599,7 +1609,7 @@ export function createUI(root, handlers) {
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
-        <div class="title-links" id="title-links">${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
+        <div class="title-links" id="title-links">${villageRow}${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
     closeIntro();
     closeCodex();
     closeVillage();
@@ -1622,7 +1632,6 @@ export function createUI(root, handlers) {
         <p class="village-say" id="village-say" aria-live="polite"></p>
       </section>
       <div class="title-bottom">
-        ${villageRow}
         ${start}
       </div>
     </section>`;
@@ -1759,9 +1768,9 @@ export function createUI(root, handlers) {
 
   function uiTitleTools(firstNight) {
     return `<nav class="title-tools" id="title-tools" aria-label="${uiEsc(`${UI_STORY_LABEL.title}, ${uiV22Text('manualUi.button')}, ${uiV22Text('records.button')}`)}">
-        <button class="tool-btn" id="story-btn" type="button"><i aria-hidden="true">${icon('tower')}</i><span>${uiEsc(UI_STORY_LABEL.title)}</span></button>
+        <button class="tool-btn" id="story-btn" type="button"><i aria-hidden="true">${icon('story')}</i><span>${uiEsc(UI_STORY_LABEL.title)}</span></button>
         <button class="tool-btn" id="manual-btn" type="button"><i aria-hidden="true">${icon('question')}</i><span>${uiEsc(uiV22Text('manualUi.button'))}</span></button>
-        ${firstNight ? '' : `<button class="tool-btn" id="records-btn" type="button"><i aria-hidden="true">${icon('moon')}</i><span>${uiEsc(uiV22Text('records.button'))}</span></button>`}
+        ${firstNight ? '' : `<button class="tool-btn" id="records-btn" type="button"><i aria-hidden="true">${icon('record')}</i><span>${uiEsc(uiV22Text('records.button'))}</span></button>`}
       </nav>`;
   }
 
