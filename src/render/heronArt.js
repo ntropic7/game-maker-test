@@ -224,7 +224,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
         if (!isHeron(boss)) return false;
         hv.phase2Seen = true;
         // 겁에 질려 깃을 곤두세운다(빨간 포효 대신 차가운 섬광과 깃털)
-        for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y - hv.alt, size: 20, endSize: 230, life: 0.7, color: i === 1 ? '#ffd27a' : '#cfe4ee', width: 4, delay: i * 0.14 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - hv.alt, size: 20, endSize: 230, life: 0.7, color: '#cfe4ee', width: 9 });
         featherBurst(event.x, event.y - hv.alt, 12, 260);
         addTrauma(camera, 0.7);
         addFlash(camera, 0.3, '#dcefff');
@@ -257,7 +257,6 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
   function splash(x, y, s) {
     const p = particles;
     p.spawn({ kind: 'ring', x, y, size: 10 * s, endSize: 56 * s, life: 0.5, color: '#9fd0e0', width: 3 });
-    p.spawn({ kind: 'ring', x, y, size: 6 * s, endSize: 92 * s, life: 0.8, color: '#5f98ac', width: 2, delay: 0.12 });
     p.burst(x, y - 10, Math.round(16 * s), { kind: 'dot', color: '#dff2f8', speed: 240 * s, life: 0.75, size: 2, gravity: 520, additive: false, alpha: 0.9, angle: -Math.PI / 2, spread: 2 });
     p.burst(x, y - 6, Math.round(5 * s), { kind: 'spark', color: '#ffffff', speed: 200 * s, life: 0.3, size: 1.8, angle: -Math.PI / 2, spread: 1.5 });
     p.spawn({ kind: 'glow', x, y: y - 20, size: 34 * s, life: 0.28, color: '#bfe6f4' });

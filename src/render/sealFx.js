@@ -13,38 +13,16 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxEdgeSpot, bxEdgeBadge, bxEdgeBudget } from './bestiaryFx.js';
+import { vxColumn } from './vfxArt.js';
+import { IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itCoinSprite, itNestSprite, itSealSprite } from './itemArt.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
-const SL_PX = 3;
-const SL_INK = '#140f1f';
-const SL_W = 30; // 상자 그림 크기(월드 단위)
-const SL_H = 32;
-const SL_FOOT = 29;
+const SL_INK = '#150c1d';
 const SL_DROP = 0.62; // 떨어지는 상자가 튀어 올랐다 내려앉는 시간
 // 무기 → 캐릭터 색(부적 가운데 보석): 피오 청록 · 다올 보라 · 도담 주황. 모르면 호박빛.
 const SL_CHAR = { split: 0, firefly: 0, orbit: 0, meteor: 0, milkyway: 0, silk: 1, blaze: 1, iceField: 1, zapField: 1, moonHalo: 1, turret: 2, mine: 2, totem: 2, scarecrow: 2, fireTower: 2 };
 const SL_GEM = ['#5fe3c4', '#b48aff', '#ff9a3a', '#ffd27a'];
 
-function slCanvas(w, h, px) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * px);
-  canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
-  g.scale(px, px);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  return { canvas, g };
-}
-function slInk(g, fill, path, line = 1.1) {
-  g.beginPath();
-  path();
-  g.fillStyle = fill;
-  g.fill();
-  g.lineWidth = line;
-  g.strokeStyle = SL_INK;
-  g.lineJoin = 'round';
-  g.stroke();
-}
 // 둥지 남은 몫(1 → 0). 코어는 nest.t에 내려앉은 '판 시각'을 적는다(loot.js { t: state.t, life }, 사라짐 = state.t ≥ t + life).
 // 경과 시간으로 읽으면 판 중반엔 늘 0이 되어 고리가 처음부터 붉게 깜빡였다. main.js nestMarks와 같은 읽기(옛 경과값도 받아 준다).
 function slNestLeft(state, nest) {
@@ -64,192 +42,6 @@ function slRescueText(seal) {
 function slTone(v) {
   const c = SL_CHAR[v.seal];
   return c === undefined ? 3 : c;
-}
-
-// ── 봉인 상자(30×32, 발밑 = 아래 가운데): 옻칠한 함 + 놋쇠 귀 + 엇갈린 부적 두 장 + 붉은 인장(가운데 캐릭터 색 보석) ──
-// 뚜껑 틈으로 안의 무기 빛이 샌다. 전설은 금빛 함 · 흰 금 부적 · 붉은 보석 인장.
-const slBoxCache = [];
-function slBoxSprite(legend, tone) {
-  const key = (legend ? 4 : 0) + tone;
-  if (slBoxCache[key]) return slBoxCache[key];
-  const { canvas, g } = slCanvas(SL_W, SL_H, SL_PX);
-  g.translate(SL_W / 2, SL_FOOT);
-  const wood = legend ? ['#fff0a0', '#e8b030', '#9a6010'] : ['#8a3e30', '#5e241c', '#341210'];
-  const lidTone = legend ? ['#fff6c8', '#f0c040'] : ['#a04a38', '#6e2c22'];
-  // 몸통
-  const body = g.createLinearGradient(0, -17, 0, 0);
-  body.addColorStop(0, wood[0]);
-  body.addColorStop(0.45, wood[1]);
-  body.addColorStop(1, wood[2]);
-  slInk(g, body, () => g.roundRect(-10.5, -16.5, 21, 15.5, 1.6), 1.3);
-  // 뚜껑(조금 넓다) + 틈으로 새는 빛
-  const lid = g.createLinearGradient(0, -22, 0, -16);
-  lid.addColorStop(0, lidTone[0]);
-  lid.addColorStop(1, lidTone[1]);
-  slInk(g, lid, () => g.roundRect(-12, -21.6, 24, 6, 1.8), 1.3);
-  g.strokeStyle = legend ? '#ffffff' : '#ffe6a0';
-  g.lineWidth = 1.1;
-  g.beginPath();
-  g.moveTo(-10, -15.4);
-  g.lineTo(10, -15.4);
-  g.stroke();
-  // 놋쇠 귀(모서리 장식)
-  g.fillStyle = legend ? '#fff8d8' : '#d8b060';
-  for (const [x, y, sx, sy] of [[-10.5, -1, 1, -1], [10.5, -1, -1, -1], [-10.5, -15.6, 1, 1], [10.5, -15.6, -1, 1]]) {
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + sx * 4, y);
-    g.lineTo(x, y + sy * 4);
-    g.closePath();
-    g.fill();
-  }
-  // 부적 두 장(엇갈려 상자를 묶는다): 누런 종이 + 붉은 글씨 획
-  const paper = legend ? '#fffbe6' : '#f2dc8a';
-  const ink = legend ? '#d89a20' : '#c83a2a';
-  for (const rot of [0.62, -0.62]) {
-    g.save();
-    g.translate(0, -10.6);
-    g.rotate(rot);
-    slInk(g, paper, () => g.rect(-2.2, -11.6, 4.4, 23.2), 0.8);
-    g.strokeStyle = ink;
-    g.lineWidth = 0.7;
-    g.beginPath();
-    for (let i = -3; i <= 3; i++) {
-      if (i === 0) continue;
-      const y = i * 3;
-      g.moveTo(-1.3, y - 0.6);
-      g.lineTo(1.3, y + 0.4);
-      if (i % 2) {
-        g.moveTo(0, y - 1.2);
-        g.lineTo(0, y + 1.1);
-      }
-    }
-    g.stroke();
-    g.restore();
-  }
-  // 인장(붉은 원) + 캐릭터 색 보석
-  slInk(g, legend ? '#ff4a6a' : '#d8483a', () => g.arc(0, -10.6, 3.6, 0, TAU), 1);
-  slInk(g, SL_GEM[tone], () => g.arc(0, -10.6, 1.7, 0, TAU), 0.7);
-  g.fillStyle = 'rgba(255,255,255,0.85)';
-  g.beginPath();
-  g.arc(-0.6, -11.2, 0.6, 0, TAU);
-  g.fill();
-  if (legend) {
-    // 전설: 뚜껑 위 금 꼭지와 반짝 테
-    slInk(g, '#ffe27a', () => g.roundRect(-3, -24.4, 6, 3, 1), 0.9);
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.fillRect(-9.4, -14.6, 1.2, 11);
-  }
-  slBoxCache[key] = canvas;
-  return canvas;
-}
-
-// ── 부엉이 둥지(48×24, 발밑 = 가운데 아래): 뒤(그릇 안쪽·뒷가지)와 앞(앞 테두리 가지·깃털) 두 장. 그 사이에 상자·주민을 앉힌다 ──
-const slNestCache = [null, null];
-function slNestSprite(front) {
-  const key = front ? 1 : 0;
-  if (slNestCache[key]) return slNestCache[key];
-  const { canvas, g } = slCanvas(52, 28, SL_PX);
-  g.translate(26, 22);
-  const twig = (x0, y0, x1, y1, w, color) => {
-    g.strokeStyle = SL_INK;
-    g.lineWidth = w + 1.2;
-    g.beginPath();
-    g.moveTo(x0, y0);
-    g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - 1.5, x1, y1);
-    g.stroke();
-    g.strokeStyle = color;
-    g.lineWidth = w;
-    g.stroke();
-  };
-  if (!front) {
-    g.fillStyle = 'rgba(3,6,12,0.45)';
-    g.beginPath();
-    g.ellipse(0, 2, 24, 5.4, 0, 0, TAU);
-    g.fill();
-    // 그릇 안쪽(어두운 깃털 바닥)
-    slInk(g, '#3a2a1e', () => g.ellipse(0, -4, 18, 6.4, 0, 0, TAU), 1.2);
-    g.fillStyle = '#5a4a5e';
-    g.beginPath();
-    g.ellipse(0, -3.4, 13, 4, 0, 0, TAU);
-    g.fill();
-    for (let i = 0; i < 7; i++) twig(-20 + i * 6, -7 - (i % 2) * 1.5, -14 + i * 6, -10 + (i % 3), 1.6, i % 2 ? '#8a6a44' : '#6e5234');
-  } else {
-    // 앞 테두리: 엇갈린 가지 여럿 + 삐져나온 잔가지 + 깃털 둘
-    for (let i = 0; i < 8; i++) {
-      const x = -22 + i * 6;
-      twig(x, -1 - (i % 2) * 2.4, x + 9, -4 + (i % 3) * 1.4, 2, i % 2 ? '#9a7a50' : '#7a5a38');
-    }
-    twig(-23, -2, -19, 3, 1.8, '#7a5a38');
-    twig(23, -3, 19, 3, 1.8, '#8a6a44');
-    twig(-14, 1, 12, 2.4, 2.2, '#6e5234');
-    g.strokeStyle = '#a88a60';
-    g.lineWidth = 0.8;
-    g.beginPath();
-    g.moveTo(-18, -2); g.lineTo(-24, -7);
-    g.moveTo(16, -3); g.lineTo(23, -9);
-    g.moveTo(4, 1); g.lineTo(7, 5);
-    g.stroke();
-    // 깃털(부엉이가 두고 간)
-    for (const [x, y, a] of [[-12, -4, -0.6], [13, -5, 0.7]]) {
-      g.save();
-      g.translate(x, y);
-      g.rotate(a);
-      slInk(g, '#8a8ea8', () => g.ellipse(0, -4, 1.8, 4.6, 0, 0, TAU), 0.7);
-      g.strokeStyle = '#e2d6bc';
-      g.lineWidth = 0.5;
-      g.beginPath();
-      g.moveTo(0, -8);
-      g.lineTo(0, 0);
-      g.stroke();
-      g.restore();
-    }
-  }
-  slNestCache[key] = canvas;
-  return canvas;
-}
-
-// 세로 빛기둥(아래가 밝고 위로 사라진다): 한 번 구워 늘려 그린다. 상자 빛기둥과 결은 같고 색만 봉인 쪽(흰 금 · 전설 금)
-// 엽전(놋쇠 동전, 네모 구멍): 봉인을 다 찾은 뒤 중간 보스가 떨구는 엽전 연출에 쓴다(아이콘 icons.js 'coin'과 같은 생김새)
-let slCoinCache = null;
-function slCoinSprite() {
-  if (slCoinCache) return slCoinCache;
-  const { canvas, g } = slCanvas(16, 16, SL_PX);
-  g.translate(8, 8);
-  slInk(g, '#e0a63a', () => g.arc(0, 0, 6.6, 0, TAU), 1.2);
-  g.strokeStyle = '#ffe39a';
-  g.lineWidth = 1;
-  g.beginPath();
-  g.arc(0, 0, 4.6, Math.PI * 1.05, Math.PI * 1.75);
-  g.stroke();
-  slInk(g, '#5a3a1a', () => g.rect(-1.9, -1.9, 3.8, 3.8), 0.8);
-  slCoinCache = canvas;
-  return canvas;
-}
-
-const slPillarCache = [null, null];
-function slPillarSprite(gold) {
-  const key = gold ? 1 : 0;
-  if (slPillarCache[key]) return slPillarCache[key];
-  const c = document.createElement('canvas');
-  c.width = 16;
-  c.height = 128;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(255,240,200,0)');
-  grad.addColorStop(0.55, gold ? 'rgba(255,214,90,0.35)' : 'rgba(255,236,190,0.26)');
-  grad.addColorStop(1, gold ? 'rgba(255,236,150,0.9)' : 'rgba(255,248,224,0.7)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 16, 128);
-  g.globalCompositeOperation = 'destination-in';
-  const edge = g.createLinearGradient(0, 0, 16, 0);
-  edge.addColorStop(0, 'rgba(0,0,0,0.1)');
-  edge.addColorStop(0.5, 'rgba(0,0,0,1)');
-  edge.addColorStop(1, 'rgba(0,0,0,0.1)');
-  g.fillStyle = edge;
-  g.fillRect(0, 0, 16, 128);
-  slPillarCache[key] = c;
-  return c;
 }
 
 export function createSealFx({ ctx, camera, particles, sprites }) {
@@ -278,13 +70,11 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
   function prewarm() {
     sprites.prewarm(() => {
       for (let tone = 0; tone < 4; tone++) {
-        slBoxSprite(false, tone);
-        slBoxSprite(true, tone);
+        itSealSprite(false, SL_GEM[tone]);
+        itSealSprite(true, SL_GEM[tone]);
       }
-      slNestSprite(false);
-      slNestSprite(true);
-      slPillarSprite(false);
-      slPillarSprite(true);
+      itNestSprite(false);
+      itNestSprite(true);
       for (const color of ['#ffd23f', '#ffe6a0', '#fff0c0', '#c9a2ff', '#ffc94a']) glowSprite(color);
     });
   }
@@ -356,7 +146,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         p.burst(lx, ly, n(14), { kind: 'shard', color: gold ? '#fffbe6' : '#f2dc8a', speed: 260, life: 1.4, size: 3.4, gravity: 120, spin: 6, drag: 1.6, additive: false });
         p.burst(lx, ly, n(6), { kind: 'shard', color: '#d8483a', speed: 200, life: 1.2, size: 2.4, gravity: 140, spin: 8, drag: 1.6, additive: false });
         p.burst(lx, ly, n(gold ? 50 : 30), { kind: 'spark', color: gold ? '#ffd23f' : '#fff0c0', speed: gold ? 460 : 340, life: 0.8, size: 3 });
-        for (let i = 0; i < (gold ? 3 : 2); i++) p.spawn({ kind: 'ring', x: lx, y: ly, size: 16, endSize: gold ? 240 : 160, life: 0.7, color: gold ? '#ffd23f' : '#ffe6a0', width: 6, delay: i * 0.14 });
+        p.spawn({ kind: 'ring', x: lx, y: ly, size: 16, endSize: gold ? 240 : 160, life: 0.7, color: gold ? '#ffd23f' : '#ffe6a0', width: gold ? 14 : 10 });
         light(lx, ly, gold ? 320 : 220, 1.1, gold ? '#ffd23f' : '#fff0c0');
         addFlash(camera, gold ? 0.55 : 0.3, gold ? '#ffe08a' : '#fff4d0');
         addTrauma(camera, gold ? 0.5 : 0.3);
@@ -375,7 +165,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         const x = event.x;
         const y = event.y;
         if (x === undefined || !isOnScreen(camera, x, y, 120)) return true;
-        const coin = slCoinSprite();
+        const coin = itCoinSprite();
         const count = n(12);
         for (let i = 0; i < count; i++) {
           const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
@@ -480,17 +270,17 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
 
   // 상자 한 장: 발밑 (x, y)에서 lift만큼 띄우고 rot만큼 기울인다
   function paintBox(v, x, y, lift, rot, scale = 1) {
-    const img = slBoxSprite(Boolean(v.legend), slTone(v));
-    const w = SL_W * scale;
-    const h = SL_H * scale;
+    const img = itSealSprite(Boolean(v.legend), SL_GEM[slTone(v)]);
+    const w = IT_SEAL_W * scale;
+    const h = IT_SEAL_H * scale;
     if (!rot) {
-      ctx.drawImage(img, x - w / 2, y - lift - SL_FOOT * scale, w, h);
+      ctx.drawImage(img, x - w / 2, y - lift - IT_SEAL_FOOT * scale, w, h);
       return;
     }
     ctx.save();
     ctx.translate(x, y - lift - 9 * scale);
     ctx.rotate(rot);
-    ctx.drawImage(img, -w / 2, -(SL_FOOT - 9) * scale, w, h);
+    ctx.drawImage(img, -w / 2, -(IT_SEAL_FOOT - 9) * scale, w, h);
     ctx.restore();
   }
   function shadow(x, y, w) {
@@ -552,12 +342,10 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
 
   // 둥지: 뒤 → (상자 또는 웅크린 주민) → 앞 테두리. 상자는 그릇에 반쯤 잠긴다.
   function drawNest(v) {
-    const back = slNestSprite(false);
-    const front = slNestSprite(true);
-    ctx.drawImage(back, v.x - 26, v.y - 22, 52, 28);
+    ctx.drawImage(itNestSprite(false), v.x - IT_NEST.ox, v.y - IT_NEST.oy, IT_NEST.w, IT_NEST.h);
     if (v.seal) paintBox(v, v.x, v.y - 3, 0, Math.sin(clock * 1.3 + v.id) * 0.04, 0.92);
     else sprites.draw(ctx, v.kid ? 'kid' : 'villager', v.x, v.y - 3, { time: clock + v.id * 0.37, moving: false, variant: v.variant, named: v.named, pose: 'crouch', lit: false, flip: (v.id % 2) === 1, scale: v.kid ? 0.75 : 1 });
-    ctx.drawImage(front, v.x - 26, v.y - 22, 52, 28);
+    ctx.drawImage(itNestSprite(true), v.x - IT_NEST.ox, v.y - IT_NEST.oy, IT_NEST.w, IT_NEST.h);
   }
 
   // 등대로 빨려 드는 상자: 작아지며 날아든다(renderer 흡수 경로가 자리·진행 k를 준다)
@@ -596,9 +384,9 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
       if (!v.nest) {
         // 빛기둥(멀리서도 보인다): 상자와 같은 결, 전설은 굵은 금빛
         // 기둥 밑동은 뚜껑 위에서 끝낸다(상자 몸까지 덮으면 부적 띠·보석이 하얗게 날아갔다: 진짜 판 사진)
-        const w = gold ? 24 : 16;
-        ctx.globalAlpha = pulse;
-        ctx.drawImage(slPillarSprite(gold), v.x - w / 2, v.y - 262, w, 236);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        vxColumn(ctx, v.x, v.y - 26, gold ? 28 : 19, gold ? 220 : 180, gold ? 'gold' : 'light', 0.62 * pulse);
         // 발밑 맥박 고리("주워 가")
         const ring = (clock * 0.8 + v.id * 0.3) % 1;
         ctx.globalAlpha = (1 - ring) * 0.7;
@@ -609,6 +397,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         ctx.stroke();
       }
       // 빛 무리는 뚜껑 위로 올려(가운데 y-40) 상자 그림이 보이게 한다
+      ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = (v.nest ? 0.5 : 0.42) * pulse;
       ctx.drawImage(glowSprite(gold ? '#ffd23f' : '#fff0c0'), v.x - 22, v.y - 62, 44, 44);
       sparkle(v, gold ? 4 : 3, 18, gold);

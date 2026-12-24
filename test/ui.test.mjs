@@ -944,7 +944,8 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.match(html, /<b class="rank-score" id="rank-score" data-score="63">63<\/b>점/);
   // 맨 위 제목(#result-title)은 어떻게 끝났나
   assert.doesNotMatch(html, /grade-title|rank-title|rank-hint/);
-  assert.match(html, /<h2 id="result-title" tabindex="-1"><span class="result-sigil"[^]*?<\/span>클리어<\/h2>/);
+  assert.match(html, /<h2 id="result-title" tabindex="-1">클리어<\/h2>/);
+  assert.match(html, /<canvas class="rh-art" id="result-art" data-kind="win" data-char="pio"/, 'v0.29 머리 그림: 어떻게 끝났나 + 그 캐릭터');
   assert.match(html, /<i class="rb-star"><\/i>최고 기록/);
   assert.match(html, /<span class="rank-before" id="rank-before">지난 최고 C<\/span>/);
   assert.equal((html.match(/class="rk-part/g) || []).length, 6);
@@ -954,7 +955,7 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.doesNotMatch(html.replace(/<[^>]+>/g, ''), /[→✓★●○♥✕]/);
   const old = uiResultMarkup({ summary: { result: 'dawn', time: 300, banked: 40, character: 'pio' }, answers: {}, result: {} });
   assert.doesNotMatch(old, /rank-stamp|rank-parts|rank-score/);
-  assert.match(old, /result-sigil/);
+  assert.match(old, /id="result-art" data-kind="win"/);
 });
 
 test('360×640 나루 HUD: 밤 이름표 → 너울 말풍선 → 배다리 ✕(줄 칩 둘째 줄) → 해오라기 막대 이름표, 겹침·가로 넘침 없음', async () => {
@@ -971,7 +972,7 @@ test('360×640 나루 HUD: 밤 이름표 → 너울 말풍선 → 배다리 ✕(
     // v0.23 안내 줄은 고르기(2.2초)를 거쳐 뜬다: 화면의 말풍선(너울)을 기다린다
     const announce = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.phase === "playing" && !document.querySelector("#hint").hidden && document.querySelector("#hint").classList.contains("speech") && /너울/.test(document.querySelector("#hint").textContent)' });
     assert.ok(announce.ok, `너울 예고를 못 찾음 ${JSON.stringify(announce.hud && { t: announce.hud.t, hint: announce.hud.hint })}`);
-    const tip = await page.evaluate(() => ({ speech: document.querySelector('#hint').classList.contains('speech'), face: Boolean(document.querySelector('#hint .hint-face svg path')), text: document.querySelector('#hint').textContent, card: document.querySelector('#night-card').hidden }));
+    const tip = await page.evaluate(() => ({ speech: document.querySelector('#hint').classList.contains('speech'), face: Boolean(document.querySelector('#hint .hint-face svg image')), text: document.querySelector('#hint').textContent, card: document.querySelector('#night-card').hidden }));
     assert.ok(tip.speech && tip.face, `너울 얼굴 ${JSON.stringify(tip)}`);
     assert.match(tip.text, /너울/);
     assert.ok(tip.card, '힌트가 뜨면 밤 이름표는 물러나 있다');
@@ -1449,9 +1450,20 @@ test('하네스 멈춤: 가방 탭(종류별 묶음 · 지금/다음 · 진화 �
 });
 
 // 설명 카드: 320~411 폭에서 카드·그림·버튼이 화면 안에 들고(스크롤 없이), 버튼은 크고, 가로로 넘치지 않는다.
-// 그림은 움직이고(애니메이션), 동작 줄이기 설정이면 멈춘 한 장(방향 표시 포함)이 된다. 시작 화면의 "?"로 연다.
-// 그림마다 꼭 있어야 하는 부품: 다올(빛실 그림) = 등불·나방·실, 도담 = 도담·나방·포탑 머리·탄(v0.28: 지뢰는 함께 쓰는 무기가 되어 그림에서 뺐다)
-const INTRO_PARTS = { weaver: ['.xi-pio', '.xi-moth', '.xi-thread'], builder: ['.xd-dodam', '.xd-moth', '.xd-t-head', '.xd-shot'] };
+// 그림(v0.29 introArt.js, 캔버스)은 판 안 캐릭터가 움직이고, 동작 줄이기 설정이면 멈춘 한 장이 된다. 시작 화면의 "?"로 연다.
+const introFrame = page => page.evaluate(() => {
+  const c = document.querySelector('#exp-intro .xi-art');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let hash = 0;
+  let solid = 0;
+  const seen = new Set();
+  for (let i = 0; i < d.length; i += 52) {
+    hash = (hash * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) >>> 0;
+    solid += d[i + 3] === 255 ? 1 : 0;
+    seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+  }
+  return { hash, solid: solid / Math.ceil(d.length / 52), colors: seen.size };
+});
 const INTRO_CHAR = { weaver: 'daol', builder: 'dodam' };
 const openIntroFor = async (page, id) => {
   await page.click(`#char-${INTRO_CHAR[id]}`);
@@ -1467,20 +1479,23 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829]]) {
       for (const id of ['weaver', 'builder']) {
         await openIntroFor(page, id);
         await page.waitForTimeout(400);
-        const info = await page.evaluate(parts => {
+        const first = await introFrame(page);
+        const info = await page.evaluate(() => {
           const card = document.querySelector('.xi-card');
           const stage = document.querySelector('.xi-stage').getBoundingClientRect();
           return {
             scroll: card.scrollHeight - card.clientHeight,
             stage: { w: stage.width, h: stage.height },
-            anims: document.getAnimations().filter(a => a.effect?.target?.closest?.('#exp-intro svg') && a.playState === 'running').length,
-            parts: parts.map(sel => document.querySelectorAll(`#exp-intro ${sel}`).length),
+            label: document.querySelector('.xi-stage').getAttribute('aria-label') || '',
           };
-        }, INTRO_PARTS[id]);
+        });
         assert.ok(info.scroll <= 1, `${id}: 카드가 스크롤 없이 들어온다(${info.scroll}px)`);
         assert.ok(info.stage.w >= 200 && info.stage.h >= 120, `${id}: 그림 크기 ${JSON.stringify(info.stage)}`);
-        assert.ok(info.anims >= 8, `${id}: 그림이 움직인다(애니메이션 ${info.anims}개)`);
-        assert.ok(info.parts.every(n => n >= 1), `${id}: 그림 부품 ${INTRO_PARTS[id].join(' ')} ${JSON.stringify(info.parts)}`);
+        await page.waitForTimeout(350);
+        const later = await introFrame(page);
+        assert.ok(first.solid > 0.999 && first.colors > 60, `${id}: 그림이 칸을 채운다 ${JSON.stringify(first)}`);
+        assert.notEqual(first.hash, later.hash, `${id}: 그림이 움직인다`);
+        assert.match(info.label, id === 'weaver' ? /실.*불탄다/ : /포탑.*망치/, `${id}: 그림 설명 글`);
         const list = await rects(page, ['.xi-title', '.xi-stage', '#exp-intro-line', '#exp-intro-rule', '#exp-intro-back', '#exp-intro-start']);
         assertLayout(list, width, height, `${width}×${height} 설명 카드 ${id}`);
         const [back, go] = list.slice(-2);
@@ -1489,42 +1504,18 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829]]) {
         assert.deepEqual(await overflowX(page), [], `${id}: 가로 넘침`);
         await page.click('#exp-intro-back');
       }
-      // 동작 줄이기: 그림 애니메이션 없음, 다올(빛실 그림)은 다 그린 고리 + 방향 표시
+      // 동작 줄이기: 멈춘 한 장. 두 캐릭터의 그림은 서로 다르다
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await openIntroFor(page, 'weaver');
-      const still = await page.evaluate(() => ({
-        anims: document.getAnimations().filter(a => a.effect?.target?.closest?.('#exp-intro svg')).length,
-        chev: getComputedStyle(document.querySelector('.xi-chev')).display,
-        dash: getComputedStyle(document.querySelector('.xi-thread')).strokeDashoffset,
-        moth: getComputedStyle(document.querySelector('.xi-moth')).opacity,
-      }));
-      assert.equal(still.anims, 0, `다올 정지 그림 ${JSON.stringify(still)}`);
-      assert.notEqual(still.chev, 'none', '다올 방향 표시');
-      assert.match(still.dash, /^0(px)?$/, `고리를 다 그린 채 ${still.dash}`);
-      assert.equal(still.moth, '1');
-      await page.click('#exp-intro-back');
-      // 도담 정지 그림: 다 걸은 도담 + 발자취 + 포탑 둘(크기 그대로) + 날아가는 탄 + 방향 표시
-      await openIntroFor(page, 'builder');
-      const stillD = await page.evaluate(() => {
-        const css = sel => getComputedStyle(document.querySelector(`#exp-intro ${sel}`));
-        const box = sel => { const r = document.querySelector(`#exp-intro ${sel}`).getBoundingClientRect(); return { w: r.width, h: r.height }; };
-        return {
-          anims: document.getAnimations().filter(a => a.effect?.target?.closest?.('#exp-intro svg')).length,
-          chev: css('.xd-chev').display,
-          dash: css('.xd-trail').strokeDashoffset,
-          moths: [...document.querySelectorAll('#exp-intro .xd-moth')].map(m => getComputedStyle(m).opacity),
-          builds: [...document.querySelectorAll('#exp-intro .xd-pop')].map(el => el.getBoundingClientRect().height),
-          shot: css('.xd-shot').opacity,
-          dodam: box('.xd-dodam'),
-        };
-      });
-      assert.equal(stillD.anims, 0, `도담 정지 그림 ${JSON.stringify(stillD)}`);
-      assert.notEqual(stillD.chev, 'none', '도담 방향 표시');
-      assert.match(stillD.dash, /^0(px)?$/, `발자취를 다 그린 채 ${stillD.dash}`);
-      assert.deepEqual(stillD.moths, ['1', '1'], '나방 둘');
-      assert.ok(stillD.builds.length === 2 && stillD.builds.every(h => h >= 6), `포탑 둘이 보인다 ${JSON.stringify(stillD.builds)}`);
-      assert.equal(stillD.shot, '1', '탄이 보인다');
-      assert.ok(stillD.dodam.w >= 20 && stillD.dodam.h >= 30, `도담 크기 ${JSON.stringify(stillD.dodam)}`);
+      const still = {};
+      for (const id of ['weaver', 'builder']) {
+        await openIntroFor(page, id);
+        still[id] = await introFrame(page);
+        await page.waitForTimeout(300);
+        assert.equal((await introFrame(page)).hash, still[id].hash, `${id}: 정지 그림`);
+        assert.ok(still[id].solid > 0.999 && still[id].colors > 60, `${id}: 정지 그림도 칸을 채운다 ${JSON.stringify(still[id])}`);
+        await page.click('#exp-intro-back');
+      }
+      assert.notEqual(still.weaver.hash, still.builder.hash);
       assert.deepEqual(env.errors, []);
     } finally {
       await env.close();
@@ -2025,7 +2016,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
         score: t('#rank-score'), best: t('#rank-new'), before: t('#rank-before'), goal: t('.rank-goal'), goalMet: Boolean(document.querySelector('.rank-goal.met')),
         parts: [...document.querySelectorAll('#rank-parts .rk-part')].map(el => [el.dataset.part, el.querySelector('.rk-label').textContent.trim(), el.querySelector('.rk-score').textContent.replace(/\s+/g, ''), el.querySelector('.rk-note')?.textContent.trim() || null, el.querySelector('.rk-bar em').style.getPropertyValue('--w')]),
         partsLabel: document.querySelector('#rank-parts .rank-parts')?.getAttribute('aria-label') || null,
-        rankLabel: t('#result-rank-label'), sigil: document.querySelectorAll('.result-sigil').length,
+        rankLabel: t('#result-rank-label'), art: (c => { const at = (x, y) => [...c.getContext('2d').getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data]; return { kind: c.dataset.kind, painted: c.width > 100 && at(0.5, 0.5)[3] === 255 && at(0.05, 0.1)[3] === 255 }; })(document.querySelector('#result-art')),
       };
     });
     try {
@@ -2043,7 +2034,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
       assert.deepEqual(r.parts, [['rescue', '구조', '32.3/35', '83명', '92%'], ['dawn', '새벽', '20/20', '새벽 맞음', '100%'], ['gold', '금빛 귀환', '15/15', '3번', '100%'], ['beacon', '등대', '9/10', '불빛 27/30', '90%'], ['safe', '무사', '8/10', '하트 1개 잃음', '80%'], ['growth', '성장', '9.5/10', '진화 2 · 레벨 16', '95%']]);
       assert.equal(r.partsLabel, '구조 32.3/35 · 83명, 새벽 20/20 · 새벽 맞음, 금빛 귀환 15/15 · 3번, 등대 9/10 · 불빛 27/30, 무사 8/10 · 하트 1개 잃음, 성장 9.5/10 · 진화 2 · 레벨 16');
       assert.equal(r.rankLabel, '랭크 S, 94점. 최고 기록. 지난 최고 A.');
-      assert.equal(r.sigil, 1, '어떻게 끝났나 줄의 작은 그림');
+      assert.deepEqual(r.art, { kind: 'win', painted: true }, 'v0.29 머리 그림(클리어: 새벽과 주민)');
       // v0.21 차례: 맨 위는 어떻게 끝났나(막 줄 · 제목), 도장은 그 아래(엽전 뒤). 항목 막대는 그 아래,
       // 단추 둘은 시트 아래에 붙어 첫 화면 안. 엽전 없는 이 요약에서는 도장도 첫 화면에 든다
       const [stamp, side, partsBox, again, head] = await rects(page, ['#rank-stamp', '#rank-new', '#rank-parts', '#char-go .char-go', '#result-title']);
@@ -2061,6 +2052,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
       r = await read();
       assert.deepEqual([r.grade, r.sparks, r.best, r.before, r.goal, r.goalMet, r.rankLabel], ['C', 0, null, '지난 최고 B', '구조 목표 32/50', false, '랭크 C, 46점. 지난 최고 B.']);
       assert.deepEqual([r.words, r.outcome], [0, '등대가 꺼졌다']);
+      assert.deepEqual(r.art, { kind: 'tower', painted: true }, '진 판의 머리 그림은 까닭을 따른다(불 꺼진 등대)');
       assert.match(r.cls, /lose lighthouse has-rank rank-C/);
       assert.equal((await page.textContent('.result-defeat')).trim(), '빛갉이가 등대에 붙으면 먼저 떼어 내', '진 까닭 한 줄은 그대로');
       assert.deepEqual(await overflowX(page), [], 'C 결과 가로 넘침');
@@ -3015,7 +3007,7 @@ for (const [width, height] of [[320, 568], [360, 640]]) {
       // 코어 안내 줄: 주인공 말은 캐릭터 얼굴(피오 청록 후드)과 이름으로
       await update({ seals: ['orbit'], revives: 1, hint: '상자야, 꼭 붙어 와!', hintSpeaker: 'pio', hintTone: 'gold' });
       assert.match((await page.textContent('#hint')).replace(/\s+/g, ' ').trim(), /^피오: ?상자야, 꼭 붙어 와!$/);
-      assert.ok(await page.evaluate(() => Boolean(document.querySelector('#hint .hint-face svg [fill="#2fa596"]'))), '피오 얼굴(청록 후드)');
+      assert.ok(await page.evaluate(() => Boolean(document.querySelector('#hint .hint-face svg[data-face="pio"] image'))), '피오 얼굴(청록 후드)');
       await update({ seals: ['orbit'], revives: 1, hint: null, hintSpeaker: null });
       // 봉인이 둥지에서 사라질 때는 sealLost가 맡는다(둥지 사라짐 띠는 주민만)
       await page.evaluate(() => window.ui.alert('-', 'plain'));
@@ -3370,14 +3362,12 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
     try {
       const profile = await v22Profile(page);
       await page.evaluate(p => window.ui.showTitle(p), profile);
-      // 로고 아래 작은 단추 둘(설명서 · 기록): 44px 이상, 다른 칸과 겹치지 않고 화면 안.
-      // 아주 낮은 화면(600px 이하)은 영문 머리글 자리, 소리 단추와 같은 줄 왼쪽(로고 위)
+      // 맨 윗줄 작은 단추(이야기 · 설명서 · 기록): 44px 이상, 소리 단추와 같은 줄 왼쪽, 로고 위. 다른 칸과 겹치지 않고 화면 안(v0.29: 로고 아래는 주인공 그림 자리)
       const top = await rects(page, ['#manual-btn', '#records-btn', '#title-village', '#char-pio', '#start-btn', '#stage-row', '#codex-btn', '#achv-btn', '#sound-btn']);
       for (const r of top.slice(0, 2)) assert.ok(!r.missing && r.h >= 44 && r.w >= 44, `${r.sel} 터치 크기 ${JSON.stringify(r)}`);
       assertLayout(top, width, height, `${width}×${height} 시작 화면 + 설명서 · 기록`);
       const [logo, sound] = await rects(page, ['#title-logo', '#sound-btn']);
-      if (height > 600) assert.ok(top[0].y >= logo.bottom - 0.5 && top[1].y >= logo.bottom - 0.5, '설명서 · 기록은 로고 아래');
-      else assert.ok(top[1].right <= sound.x && Math.abs(top[0].y - sound.y) < 1 && top[0].bottom <= logo.y + 0.5, `낮은 화면: 소리 단추 줄 왼쪽 ${JSON.stringify([top[0], top[1], sound, logo])}`);
+      assert.ok(top[1].right <= sound.x && Math.abs(top[0].y - sound.y) < 1 && top[0].bottom <= logo.y + 0.5, `소리 단추 줄 왼쪽 ${JSON.stringify([top[0], top[1], sound, logo])}`);
       assert.deepEqual(await overflowX(page), [], '시작 화면 가로 넘침');
       assert.equal(await t('#records-btn'), '기록');
       await page.click('#records-btn');

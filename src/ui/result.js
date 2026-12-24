@@ -9,6 +9,7 @@ import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
+import { ptBust } from '../render/portraitArt.js';
 import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
@@ -117,7 +118,7 @@ export function uiCharTiles(profile, selected) {
     // v0.20 그 캐릭터의 최고 랭크: 이름 옆 작은 도장(글자만). 아직 없으면 그리지 않는다
     const best = record.bestRank ? `<b class="ct-rank grade-${record.bestRank}">${record.bestRank}</b>` : '';
     return `<button class="char-tile char-${char.id}${on ? ' on' : ''}${lines ? '' : ' fresh'}" id="char-${char.id}" type="button" data-char="${char.id}" aria-pressed="${on}" aria-label="${uiEsc(label)}">
-        <i class="ct-face" aria-hidden="true">${uiCharArt(char.id)}</i>
+        <i class="ct-art" aria-hidden="true"><img src="${ptBust(char.id)}" alt=""></i>
         <span class="ct-name" aria-hidden="true">${uiEsc(char.name)}${best}<em>${uiEsc(char.kind)}</em></span>
         <span aria-hidden="true">${rec}</span>
       </button>`;
@@ -413,7 +414,6 @@ function uiReachHead(summary, r, rankLabel) {
   const act = uiNum(summary.act);
   const known = act >= 1 && Boolean(GROWTH_COPY.acts[act]);
   const lighthouse = !win && summary.deathCause === 'lighthouse';
-  const sigil = win ? 'sun' : lighthouse ? 'tower' : 'lamp';
   const time = formatTime(summary.time);
   const banked = summary.banked || 0;
   const reach = uiReachLine(summary);
@@ -421,8 +421,9 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
-      <h2 id="result-title" tabindex="-1"><span class="result-sigil" aria-hidden="true">${icon(sigil)}</span>${uiEsc(uiResultTitle(summary))}</h2>
+      <h2 id="result-title" tabindex="-1">${uiEsc(uiResultTitle(summary))}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
       ${sub ? `<p class="result-sub" id="result-scene">${uiEsc(sub)}</p>` : ''}
       <span class="sr-only" id="result-rank-label">${uiEsc(rankLabel)}</span>

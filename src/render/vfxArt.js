@@ -1,0 +1,442 @@
+// v0.29 이펙트 공통 조각(설계 docs/art/afterlight-v029-art-direction.md §5): 터짐 · 맞은 별 · 연기 · 충격 띠 · 빛기둥 · 빛탄.
+// 전 이펙트는 거의 모두 흰빛을 겹쳐 더하는(lighter) 원과 가는 선이라, 여럿이 겹치면 화면이 하얗게 타서 무기도 적도 보이지 않았다.
+// 이제 이펙트도 그림이다: 먹선 테 + 두세 톤 색 덩어리가 짧게 커졌다가 조각나 사라진다. 빛 더하기는 작은 번짐에만 쓴다.
+// 규칙: 한 사건에 고리는 하나 · 흰색은 가운데 한 점만 · 우리 이펙트는 적의 붉은 예고보다 옅거나 짧게.
+// 프레임은 처음 쓸 때 색마다 한 번 굽고, 판에서는 drawImage만 한다.
+import { TAU } from '../core/math.js';
+import { penHash } from './pen.js';
+
+// 색 다섯 단: 테 · 진한 · 바탕 · 밝은 · 심지. 이름 없는 색(#rrggbb, rgba())은 그 색에서 자동으로 만든다
+const VX_THEMES = Object.freeze({
+  light: ['#7c3a12', '#ee8c30', '#ffc452', '#ffeaa8', '#fffdf2'],
+  gold: ['#74400a', '#e6981e', '#ffcb3e', '#fff0a4', '#fffdf2'],
+  fire: ['#5c1710', '#dc4a1c', '#ff8a2c', '#ffcf58', '#fff6d2'],
+  mint: ['#0e4450', '#1f9a90', '#58dcc2', '#c4fff0', '#ffffff'],
+  shade: ['#1c0f2c', '#4a2c6e', '#8257b4', '#c9a2ee', '#f4e6ff'],
+  ash: ['#221a2a', '#564e64', '#8f879e', '#cfc9da', '#f2eef6'],
+  dust: ['#2c2430', '#74686e', '#ab9e98', '#dfd4c6', '#f7f1e6'],
+});
+const vxPaletteCache = new Map();
+function vxParse(color) {
+  if (color[0] === '#') {
+    const v = parseInt(color.length === 4 ? color.slice(1).replace(/./g, '$&$&') : color.slice(1, 7), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  const m = color.match(/[\d.]+/g);
+  return m ? m.slice(0, 3).map(Number) : [255, 210, 120];
+}
+const vxHex = c => `#${c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+const vxMix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+export function vxPalette(color) {
+  const named = VX_THEMES[color];
+  if (named) return named;
+  let P = vxPaletteCache.get(color);
+  if (!P) {
+    const base = vxParse(color);
+    const deep = vxMix(base.map(v => v * 0.66), [90, 30, 90], 0.16);
+    P = [vxHex(vxMix(deep.map(v => v * 0.42), [21, 12, 29], 0.35)), vxHex(deep), vxHex(base), vxHex(vxMix(base, [255, 255, 255], 0.56)), vxHex(vxMix(base, [255, 255, 255], 0.9))];
+    vxPaletteCache.set(color, P);
+  }
+  return P;
+}
+const vxFrames = new Map();
+function vxBake(key, count, w, h, draw) {
+  let list = vxFrames.get(key);
+  if (list) return list;
+  list = [];
+  for (let i = 0; i < count; i++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.translate(w / 2, h / 2);
+    draw(g, i);
+    list.push(canvas);
+  }
+  vxFrames.set(key, list);
+  return list;
+}
+// 먹선 테를 두른 채움: 테를 먼저 두껍게 긋고 그 위에 칠한다
+function vxShape(g, path, fill, ink, line) {
+  g.beginPath();
+  path(g);
+  if (line > 0) {
+    g.strokeStyle = ink;
+    g.lineWidth = line * 2;
+    g.stroke();
+  }
+  g.fillStyle = fill;
+  g.fill();
+}
+// 삐죽삐죽한 별. 가시마다 길이가 조금씩 다르다
+function vxSpikes(p, n, ro, ri, turn, seed) {
+  for (let i = 0; i < n * 2; i++) {
+    const a = turn + (i / (n * 2)) * TAU;
+    const r = i % 2 ? ri * (0.92 + penHash(i, seed) * 0.16) : ro * (0.74 + penHash(i, seed + 2) * 0.26);
+    if (i === 0) p.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else p.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  p.closePath();
+}
+// 이미 칠한 그림의 속을 k만큼 비운다
+function vxHollow(g, path, k) {
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = `rgba(0,0,0,${k})`;
+  g.beginPath();
+  path(g);
+  g.fill();
+  g.globalCompositeOperation = 'source-over';
+}
+// 연기 송이: 여러 원이 한 덩어리로 뭉친다. 테 → 그늘 → 바탕(왼쪽 위로 민 덩어리) → 빛 초승달
+function vxLobes(g, list, P, line, lift = 0.26) {
+  const all = (dx, dy, k) => { g.beginPath(); for (const [x, y, r] of list) { const q = r * k; g.moveTo(x + dx * r + q, y + dy * r); g.arc(x + dx * r, y + dy * r, q, 0, TAU); } };
+  g.fillStyle = P[0];
+  g.beginPath();
+  for (const [x, y, r] of list) { g.moveTo(x + r + line, y); g.arc(x, y, r + line, 0, TAU); }
+  g.fill();
+  g.fillStyle = P[1];
+  all(0, 0, 1);
+  g.fill();
+  g.save();
+  g.clip();
+  g.fillStyle = P[2];
+  all(-lift * 0.7, -lift * 1.15, 1);
+  g.fill();
+  // 송이마다 왼쪽 위에 빛 초승달: 밝은 원을 깔고 살짝 민 바탕 원으로 덮는다
+  for (const [x, y, r] of list) {
+    if (r < 6) continue;
+    g.fillStyle = P[3];
+    g.beginPath(); g.arc(x - r * 0.16, y - r * 0.24, r * 0.74, 0, TAU); g.fill();
+    g.fillStyle = P[2];
+    g.beginPath(); g.arc(x + r * 0.02, y + r * 0.02, r * 0.76, 0, TAU); g.fill();
+  }
+  g.restore();
+}
+
+// ── 터짐(7장): 번쩍 → 가시 돋친 불덩이 → 고리로 벌어짐 → 조각과 연기 송이로 흩어짐. 반지름 1 = VX_BOOM_R 픽셀 ──
+const VX_BOOM_R = 88;
+const VX_BOOM_SIDE = 208;
+export function vxBoomFrames(color, soot = 0.34) {
+  return vxBake(`boom|${color}|${soot}`, 7, VX_BOOM_SIDE, VX_BOOM_SIDE, (g, i) => {
+    const P = vxPalette(color);
+    const R = VX_BOOM_R;
+    if (i === 0) {
+      vxShape(g, p => vxSpikes(p, 8, R * 0.62, R * 0.26, 0.2, 1), P[3], P[1], 5);
+      vxShape(g, p => p.arc(0, 0, R * 0.24, 0, TAU), P[4], P[3], 0);
+      return;
+    }
+    if (i <= 2) {
+      const k = i === 1 ? 0.94 : 1;
+      vxShape(g, p => vxSpikes(p, 12, R * k, R * 0.66 * k, 0.1 + i * 0.13, 3 + i), P[1], P[0], 4.5);
+      vxShape(g, p => vxSpikes(p, 12, R * 0.82 * k, R * 0.56 * k, 0.1 + i * 0.13, 3 + i), P[2], P[0], 0);
+      vxShape(g, p => vxSpikes(p, 10, R * (i === 1 ? 0.64 : 0.54), R * (i === 1 ? 0.42 : 0.38), 0.4, 6), P[3], P[0], 0);
+      if (i === 1) vxShape(g, p => p.arc(0, 0, R * 0.3, 0, TAU), P[4], P[0], 0);
+      else vxHollow(g, p => vxSpikes(p, 10, R * 0.54, R * 0.38, 0.4, 6), 0.45); // 가운데부터 비쳐 맞는 몹이 보인다
+      return;
+    }
+    // 별이 고리로 벌어지고(3) → 끊겨 조각나고(4) → 조각이 날아가며(5 · 6) 연기 송이 몇이 남는다.
+    // 같은 크기 연기 송이를 빙 둘러 세웠을 때는 감자가 늘어선 것처럼 보였다. 맞은 별(vxHitFrames)과 같은 쐐기 조각으로 말을 맞춘다
+    const k = i - 3; // 0..3
+    if (k > 0) {
+      // 연기는 어떤 색 터짐이든 회보라: 주황을 조금만 식히면 갈색 덩어리가 된다
+      const cool = Math.min(0.94, 0.72 + soot * 0.3);
+      const Q = [vxHex(vxMix(vxParse(P[0]), [34, 25, 46], cool)), vxHex(vxMix(vxParse(P[1]), [84, 74, 100], cool)), vxHex(vxMix(vxParse(P[2]), [143, 134, 160], cool)), vxHex(vxMix(vxParse(P[3]), [214, 208, 226], cool))];
+      const bites = [];
+      const list = [];
+      for (let j = 0; j < 4; j++) {
+        const a = 0.7 + j * 1.62 + penHash(j, 41) * 0.5;
+        const d = R * (0.56 + penHash(j, 43) * 0.16 + k * 0.05);
+        const z = (R / 88) * (0.92 + penHash(j, 45) * 0.36) * [0, 1, 0.94, 0.78][k];
+        const x = Math.cos(a) * d;
+        const y = Math.sin(a) * d - k * 3;
+        list.push([x - 9 * z, y + 4 * z, 11 * z], [x + 9 * z, y + 5 * z, 10 * z], [x, y - 6 * z, 13 * z], [x + z, y + 5 * z, 10 * z]);
+        if (k > 1) bites.push([x + 8 * z, y + 9 * z, [0, 0, 14, 21][k] * z]);
+      }
+      vxLobes(g, list, Q, 2.6);
+      if (bites.length) {
+        g.globalCompositeOperation = 'destination-out';
+        g.beginPath();
+        for (const [x, y, r] of bites) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+        g.fill();
+        g.globalCompositeOperation = 'source-over';
+      }
+    }
+    if (!k) {
+      // 별 모양 고리: 가운데는 뚫려 맞는 몹이 보인다
+      vxShape(g, p => vxSpikes(p, 12, R * 1.02, R * 0.755, 0.36, 5), P[1], P[0], 4);
+      vxShape(g, p => vxSpikes(p, 12, R * 0.95, R * 0.714, 0.36, 5), P[2], P[0], 0);
+      g.globalCompositeOperation = 'destination-out';
+      g.beginPath();
+      vxSpikes(g, 12, R * 0.7, R * 0.53, 0.36, 5);
+      g.fill();
+      g.globalCompositeOperation = 'source-atop';
+      g.strokeStyle = P[0];
+      g.lineWidth = 6;
+      g.stroke();
+      g.globalCompositeOperation = 'source-over';
+      return;
+    }
+    for (let j = 0; j < 9; j++) {
+      const a = (j / 9) * TAU + 0.2 + penHash(j, 25) * 0.44;
+      const d = R * ([0, 0.74, 0.88, 0.98][k] + penHash(j, 27) * 0.08);
+      const len = R * [0, 0.32, 0.2, 0.1][k] * (0.66 + penHash(j, 29) * 0.6);
+      const w = len * [0, 0.27, 0.3, 0.34][k];
+      vxShape(g, p => {
+        p.moveTo(Math.cos(a) * (d + len), Math.sin(a) * (d + len));
+        p.lineTo(Math.cos(a) * d - Math.sin(a) * w, Math.sin(a) * d + Math.cos(a) * w);
+        p.lineTo(Math.cos(a) * (d - len * 0.3), Math.sin(a) * (d - len * 0.3));
+        p.lineTo(Math.cos(a) * d + Math.sin(a) * w, Math.sin(a) * d - Math.cos(a) * w);
+        p.closePath();
+      }, k === 1 ? P[3] : P[2], P[0], [0, 2.6, 2, 1.6][k]);
+    }
+  });
+}
+// 진행도 k(0~1) → 프레임 · 진하기. 가시 돋친 순간은 또렷하게, 연기는 뒤의 몹이 비치게 옅어지며 끝난다
+const VX_BOOM_AT = [0.07, 0.21, 0.37, 0.52, 0.67, 0.83, 9];
+const VX_BOOM_ALPHA = [1, 0.97, 0.94, 0.9, 0.82, 0.7, 0.5];
+export function vxBoomStep(k) {
+  let f = 0;
+  while (k >= VX_BOOM_AT[f]) f++;
+  return f;
+}
+export function vxBoomAlpha(f) {
+  return VX_BOOM_ALPHA[f];
+}
+export function vxBoom(ctx, x, y, r, k, color, soot) {
+  if (k < 0 || k >= 1) return;
+  const frames = vxBoomFrames(color, soot);
+  const f = vxBoomStep(k);
+  const s = (r * VX_BOOM_SIDE) / VX_BOOM_R;
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * VX_BOOM_ALPHA[f];
+  ctx.drawImage(frames[f], x - s / 2, y - s / 2, s, s);
+  ctx.globalAlpha = base;
+}
+// 넓은 터짐: 작은 터짐 여럿이 가운데에서 바깥으로 번지고 충격 띠가 끝을 알린다. 한 장을 늘리면 납작한 종이 별이 되고 인물까지 덮는다
+export function vxBlast(ctx, x, y, r, k, color, soot, turn = 0) {
+  if (k < 0 || k >= 1) return;
+  if (r < 62) {
+    vxBoom(ctx, x, y, r, k, color, soot);
+    return;
+  }
+  const n = r > 150 ? 9 : 7;
+  for (let i = 0; i < n; i++) {
+    const a = turn + i * 2.4;
+    const far = r * (0.42 + (i % 3) * 0.15);
+    vxBoom(ctx, x + Math.cos(a) * far, y + Math.sin(a) * far, r * (0.2 + (i % 2) * 0.06), (k - i * 0.055) / 0.62, color, soot);
+  }
+  const e = 1 - (1 - Math.min(1, k * 1.5)) ** 3;
+  vxBand(ctx, x, y, r * (0.3 + 0.7 * e), r * 0.075 * (1 - k) + 1.2, color, (1 - k) * 0.95);
+}
+
+// ── 맞은 별(4장): 네 갈래 별이 번쩍 → 떨어져 나가는 쐐기 넷 ──
+export function vxHitFrames(color) {
+  return vxBake(`hit|${color}`, 4, 72, 72, (g, i) => {
+    const P = vxPalette(color);
+    const star = (ro, ri, turn, fill, line) => vxShape(g, p => {
+      for (let j = 0; j < 8; j++) { const a = turn + (j / 8) * TAU; const r = j % 2 ? ri : ro * (j % 4 ? 0.72 : 1); if (j === 0) p.moveTo(Math.cos(a) * r, Math.sin(a) * r); else p.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      p.closePath();
+    }, fill, P[0], line);
+    if (i === 0) { star(24, 8, 0.3, P[3], 2.4); star(13, 5, 0.3, P[4], 0); return; }
+    if (i === 1) { star(32, 7, 0.3, P[2], 2.4); star(22, 5, 0.3, P[4], 0); return; }
+    for (let j = 0; j < 4; j++) {
+      const a = 0.3 + (j / 4) * TAU + 0.78;
+      const d0 = i === 2 ? 15 : 24;
+      const d1 = i === 2 ? 32 : 33;
+      const w = i === 2 ? 3 : 1.7;
+      vxShape(g, p => { p.moveTo(Math.cos(a) * d1, Math.sin(a) * d1); p.lineTo(Math.cos(a + 0.24) * d0 * 0.98, Math.sin(a + 0.24) * d0 * 0.98); p.lineTo(Math.cos(a) * (d0 - w * 2), Math.sin(a) * (d0 - w * 2)); p.lineTo(Math.cos(a - 0.24) * d0 * 0.98, Math.sin(a - 0.24) * d0 * 0.98); p.closePath(); }, P[i === 2 ? 3 : 2], P[0], 1.6);
+    }
+  });
+}
+
+// ── 연기 송이(6장): 부풀었다가 오른쪽 아래부터 파먹히며 사라진다 ──
+// 연기 색 값은 거의 다 어둡고 옅은 번짐용(rgba(60,50,60,0.5))이라 송이로 그리면 새까맣다 → 결은 두고 밝기만 중간까지 올린다
+function vxSmokeTint(color) {
+  if (VX_THEMES[color]) return color;
+  const c = vxParse(color);
+  const lift = Math.max(1, 164 / Math.max(1, ...c));
+  return vxHex(vxMix(c.map(v => v * lift), [156, 146, 160], 0.3));
+}
+export function vxPuffFrames(color) {
+  return vxBake(`puff|${color}`, 6, 72, 72, (g, i) => {
+    const P = vxPalette(vxSmokeTint(color));
+    const s = [0.62, 0.88, 1, 1, 0.98, 0.9][i];
+    vxLobes(g, [[-9 * s, 4 * s, 13 * s], [10 * s, 5 * s, 12 * s], [0, -7 * s, 15 * s], [1 * s, 6 * s, 12 * s]], P, 2.2);
+    if (i < 3) return;
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    const r = [15, 23, 28][i - 3];
+    g.arc([12, 9, 6][i - 3], [14, 11, 8][i - 3], r, 0, TAU);
+    g.fill();
+    if (i === 5) { g.beginPath(); g.arc(-14, 8, 9, 0, TAU); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+  });
+}
+
+// ── 충격 띠: 고리 하나를 굵은 띠로. 바깥에 어두운 테, 안쪽에 밝은 줄 ──
+export function vxBand(ctx, x, y, r, w, color, alpha = 1) {
+  if (alpha <= 0.02 || r <= 0.5) return;
+  const P = vxPalette(color);
+  const base = ctx.globalAlpha;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.globalAlpha = base * alpha * 0.42;
+  ctx.strokeStyle = P[0];
+  ctx.lineWidth = w + 3.4;
+  ctx.stroke();
+  ctx.globalAlpha = base * alpha;
+  ctx.strokeStyle = P[2];
+  ctx.lineWidth = w;
+  ctx.stroke();
+  // 가는 띠에 밝은 심까지 넣으면 두 줄 고리처럼 보인다: 굵을 때만
+  if (w > 4) {
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0.3, r - w * 0.12), 0, TAU);
+    ctx.strokeStyle = P[3];
+    ctx.lineWidth = w * 0.42;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = base;
+}
+
+// ── 휘두른 자국: a0(꼬리, 뾰족) → a1(머리, 굵기 w)로 굵어지는 초승달. 가는 선 꼬리 대신 쓴다
+export function vxSwoosh(g, x, y, r, a0, a1, w, color, alpha) {
+  if (alpha <= 0.02) return;
+  const n = 9;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const path = extra => {
+    g.beginPath();
+    for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; const d = r + (w * 0.5 + extra) * (i / n); if (i) g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); else g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
+    for (let i = n; i >= 0; i--) { const a = a0 + ((a1 - a0) * i) / n; const d = r - (w * 0.5 + extra) * (i / n); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
+    g.closePath();
+  };
+  g.globalAlpha = base * alpha * 0.4;
+  g.fillStyle = P[0];
+  path(1.3);
+  g.fill();
+  g.globalAlpha = base * alpha;
+  g.fillStyle = P[3];
+  path(0);
+  g.fill();
+  g.globalAlpha = base;
+}
+
+// ── 빛기둥: 밑동은 또렷하고 위로 갈수록 사라지는 색 띠(흰빛으로 채우지 않는다). x = 가운데, y = 바닥 ──
+function vxColumnSprite(color) {
+  return vxBake(`column|${color}`, 1, 96, 320, g => {
+    const P = vxPalette(color);
+    g.translate(0, -160);
+    const fade = (c, a) => { const v = vxParse(c); const grad = g.createLinearGradient(0, 0, 0, 320); grad.addColorStop(0, `rgba(${v},0)`); grad.addColorStop(0.35, `rgba(${v},${a * 0.45})`); grad.addColorStop(1, `rgba(${v},${a})`); return grad; };
+    const bar = (w, c, a) => { g.fillStyle = fade(c, a); g.beginPath(); g.moveTo(-w, 0); g.lineTo(w, 0); g.lineTo(w, 306); g.quadraticCurveTo(0, 306 + w * 0.36, -w, 306); g.closePath(); g.fill(); };
+    bar(44, P[1], 0.34);
+    bar(33, P[2], 0.6);
+    bar(19, P[3], 0.8);
+    bar(7, P[4], 0.9);
+  })[0];
+}
+export function vxColumn(ctx, x, y, w, h, color, alpha = 1) {
+  if (alpha <= 0.02 || w <= 0.4) return;
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * alpha;
+  ctx.drawImage(vxColumnSprite(color), x - w / 2, y - h, w, h);
+  ctx.globalAlpha = base;
+}
+
+// ── 빛탄: 오른쪽으로 나는 물방울. 어두운 테 · 진한 꼬리 · 밝은 머리. 길이 1 = 머리 반지름 ──
+export function vxBolt(color) {
+  return vxBake(`bolt|${color}`, 1, 96, 40, g => {
+    const P = vxPalette(color);
+    const drop = (r, len, fill, ink, line) => vxShape(g, p => { p.moveTo(28 - len, 0); p.quadraticCurveTo(28 - len * 0.4, -r * 0.86, 28, -r); p.arc(28, 0, r, -Math.PI / 2, Math.PI / 2); p.quadraticCurveTo(28 - len * 0.4, r * 0.86, 28 - len, 0); p.closePath(); }, fill, ink, line);
+    drop(13, 70, P[1], P[0], 2.4);
+    drop(10.6, 54, P[2], P[0], 0);
+    drop(7.4, 32, P[3], P[0], 0);
+    vxShape(g, p => p.ellipse(28.6, -0.6, 5, 4.4, 0, 0, TAU), P[4], P[0], 0);
+  })[0];
+}
+export function vxDrawBolt(ctx, x, y, vx, vy, r, color, stretch = 1) {
+  const sprite = vxBolt(color);
+  const k = r / 13;
+  const v = Math.hypot(vx, vy) || 1;
+  const c = vx / v;
+  const s = vy / v;
+  ctx.save();
+  ctx.transform(c * k * stretch, s * k * stretch, -s * k, c * k, x, y);
+  ctx.drawImage(sprite, -76, -20);
+  ctx.restore();
+}
+
+// ── 처치: 몹마다 몸 색으로 터진다 ── [몸 가운데 높이, 반지름, 색, 조각 색들]
+export const VX_KILL = Object.freeze({
+  moth: [20, 23, 'shade', ['#7a52ac', '#c9a2ee']],
+  biter: [16, 28, '#a04ac8', ['#7d3fb0', '#f0dca8']],
+  lump: [34, 46, 'fire', ['#6c6470', '#8f8794']],
+  gnawer: [15, 24, '#5c8ae0', ['#3f5e9e', '#ffd27a']],
+  burr: [19, 28, '#b8a94a', ['#8f8a3c', '#8e4a22']],
+  apple: [19, 26, '#ff9a5a', ['#c23a44', '#f6e2b0']],
+  worm: [6, 13, '#b4e05a', ['#8cc84a']],
+  owl: [40, 32, '#7f9ae0', ['#5a74bc', '#e8dcc0']],
+  spider: [22, 31, 'shade', ['#3a2a5c', '#7a52ac']],
+  spiderling: [8, 14, 'shade', ['#5a4486']],
+  wisp: [26, 27, '#5aa8ff', ['#a8dcff']],
+  boar: [24, 38, 'dust', ['#6a4630', '#f0dca8']],
+});
+export const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반지름 × 이 값
+
+// ── 맞는 순간의 번쩍임: 첫 방은 또렷하게 0.11초, 연달아 맞으면(불 · 모기향 · 벌) 옅게. 떼가 통째로 하얘지지 않게 한다 ──
+const vxHits = new WeakMap(); // 적 → { f 직전 값, at 맞은 시각, soft, age, white }
+const VX_NO_HIT = Object.freeze({ age: 9, white: 0 });
+// 한 방에 여럿이 맞으면(등대 폭발 · 달무리 · 진화) 다섯까지만 또렷하게 번쩍이고 나머지는 옅게: 화면 가운데가 흰 덩어리가 되지 않게 한다
+const VX_WHITE_MAX = 5;
+let vxWhiteNow = 0;
+let vxWhiteLast = 0;
+let vxFrame = 0;
+// 프레임마다 한 번(렌더러가 부른다)
+export function vxHitBeat() {
+  vxWhiteLast = vxWhiteNow;
+  vxWhiteNow = 0;
+  vxFrame++;
+}
+export function vxHitState(enemy, clock) {
+  let hit = vxHits.get(enemy);
+  if (!hit) {
+    if (!(enemy.flash > 0)) return VX_NO_HIT;
+    hit = { f: 0, at: -9, soft: false, age: 9, white: 0, frame: -1, share: 1 };
+    vxHits.set(enemy, hit);
+  }
+  if (enemy.flash > hit.f + 0.004) {
+    hit.soft = clock - hit.at < 0.45;
+    hit.at = clock;
+  }
+  hit.f = enemy.flash;
+  hit.age = clock - hit.at;
+  hit.white = hit.age < 0.11 && hit.age >= 0 ? (hit.soft ? 0.34 : 0.92) * (hit.age < 0.05 ? 1 : 1 - (hit.age - 0.05) / 0.06) : 0;
+  if (hit.white > 0 && !hit.soft) {
+    if (hit.frame !== vxFrame) {
+      hit.frame = vxFrame;
+      vxWhiteNow++;
+      const crowd = Math.max(vxWhiteLast, vxWhiteNow);
+      hit.share = crowd > VX_WHITE_MAX ? Math.max(0.34, VX_WHITE_MAX / crowd) : 1;
+    }
+    hit.white *= hit.share;
+  }
+  return hit;
+}
+// 번쩍임 그림: 흰 실루엣이 아니라 밝게 바랜 그림(눈 · 먹선이 비쳐 누구인지 남는다)
+export function vxWhiten(g, w, h) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(255,244,218,0.84)';
+  g.fillRect(0, 0, w, h);
+}
+
+// 자주 쓰는 색은 미리 굽는다(판이 열릴 때 조금씩 부른다). 남은 일이 있으면 true
+const VX_WARMUP = Object.freeze([() => vxHitFrames('#ffb45a'), ...Object.values(VX_KILL).map(look => () => vxBoomFrames(look[2])), () => vxBoomFrames('light'), () => vxBoomFrames('fire'), () => vxHitFrames('light'), () => vxPuffFrames('ash'), () => vxPuffFrames('dust'), () => vxBolt('light')]);
+let vxWarmed = 0;
+export function vxWarmup() {
+  if (vxWarmed >= VX_WARMUP.length) return false;
+  VX_WARMUP[vxWarmed++]();
+  return vxWarmed < VX_WARMUP.length;
+}

@@ -8,6 +8,7 @@
 // 저장: 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(UI_MEET_KEY). 프로필 정규화(save.normalizeProfile)가 모르는 칸을 지우므로 따로 두고,
 // 저장이 막혀도 게임은 멈추지 않는다(main.js store가 메모리로 받는다). 기존 tipsSeen과 따로다: 오너 저장에서도 카드는 모두 처음처럼 뜬다.
 import { MONSTER_NAMES } from '../save.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { icon, faceSvg, UI_BOSS_NAME } from './icons.js';
 
 const UI_MEET_NAME = MONSTER_NAMES;
@@ -71,8 +72,12 @@ export function uiMeetCard(key) {
   return { key, group: card.group, name: card.name, icon: card.icon, face: card.face || null, what: card.what, how: card.how, popup: UI_MEET_POPUP.includes(key), tone: UI_MEET_TONE[card.group] || 'guide' };
 }
 
-// 그림: 얼굴(누리)이 있으면 얼굴, 아니면 아이콘
-export const uiMeetArt = card => (card && card.face ? faceSvg(card.face) : icon((card && card.icon) || 'question'));
+// 그림: 얼굴(누리)이 있으면 얼굴, 판 안 그림이 있으면(render/codexArt.js, v0.29) 그 그림, 없으면 아이콘
+export function uiMeetArt(card) {
+  if (card && card.face) return faceSvg(card.face);
+  const picture = card ? cdxPicture(card.key) : '';
+  return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : icon((card && card.icon) || 'question');
+}
 
 // 도감에서 이 칸을 "만났다"로 볼까: 본 카드(seen) 또는 프로필 기록(지난 판의 흔적). 몬스터 칸은 bag.js가 found.monsters를 함께 본다
 export function uiMeetLit(key, profile, seen) {
@@ -112,7 +117,7 @@ export function uiMeetMarkup(card, { index = 1, total = 1 } = {}) {
     <section class="meet-card tone-${card.tone}" id="meet-card" data-meet="${uiMeetEsc(card.key)}">
       <i class="mc-tail" aria-hidden="true"></i>
       <header class="mc-head">
-        <i class="mc-art${card.face ? ' face' : ''}" aria-hidden="true">${uiMeetArt(card)}</i>
+        <i class="mc-art${card.face ? ' face' : ''}" aria-hidden="true" data-art="${uiMeetEsc(card.key)}">${uiMeetArt(card)}</i>
         <span class="mc-title"><small class="mc-eyebrow">새 적</small><b class="mc-name" id="meet-name">${uiMeetEsc(card.name)}</b></span>
         ${count}
       </header>

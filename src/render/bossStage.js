@@ -7,6 +7,7 @@
 import { TAU, clamp, lerp, easeOutCubic, easeInCubic, easeInOutSine } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash } from './camera.js';
+import { VX_BOOM_FIT, vxBoomFrames } from './vfxArt.js';
 import { BA_R, BA_TOP, BA_CORE, baPose, baPoseFor, drawBossBody, drawBossGlow } from './bossArt.js';
 
 // 등장 시간(초): pan 카메라 이동, reveal 어둠 속 등장, hold 포효 뒤 이름 읽기, out 돌아오기. 처음 만난 보스는 길게, 다시 만나면 짧게
@@ -225,7 +226,7 @@ export function createBossStage({ ctx, camera, particles }) {
         const cy = sc.y + BA_CORE[sc.kind].y * sc.s;
         addTrauma(camera, 1);
         addFlash(camera, 0.42, '#ff9a4a');
-        for (let i = 0; i < 3; i++) particles.spawn({ kind: 'ring', x: cx, y: cy, size: 40, endSize: 420, life: 0.75, color: i % 2 ? '#ffd27a' : '#ff7a2a', width: 9 - i * 2, delay: i * 0.11 });
+        particles.spawn({ kind: 'ring', x: cx, y: cy, size: 40, endSize: 420, life: 0.75, color: '#ff8a3a', width: 20 });
         particles.burst(cx, cy, 46, { kind: 'spark', color: '#ffb04a', speed: 520, life: 0.8, size: 3 });
         dustRing(sc.x, sc.y, 18, 330);
         signal('roar', sc.kind, { long: sc.long });
@@ -273,12 +274,19 @@ export function createBossStage({ ctx, camera, particles }) {
       addTrauma(camera, 1);
       addFlash(camera, reduce ? 0.35 : 0.8, '#fff0c0');
       const shell = d.kind === 'kingBurr' ? ['#7a6a34', '#4c3f1a'] : d.kind === 'queenSpider' ? ['#3a2b58', '#e0a84a'] : ['#542832', '#ffb27a'];
-      particles.burst(cx, cy, 90, { kind: 'spark', color: '#ffd27a', speed: 640, life: 1, size: 3.4 });
+      // 몸 곳곳이 차례로 터지고 가운데가 마지막에 크게 터진다
+      const tone = d.kind === 'queenSpider' ? '#b48aff' : d.kind === 'kingBurr' ? '#ffb43c' : 'fire';
+      for (let i = 0; i < 10; i++) {
+        const last = i === 9;
+        const far = last ? 0 : (44 + (i % 3) * 24) * d.s;
+        particles.spawn({ kind: 'anim', frames: vxBoomFrames(i % 3 === 1 ? 'light' : tone), x: cx + Math.cos(i * 2.4) * far, y: cy + Math.sin(i * 2.4) * far * 0.8, size: (last ? 118 : 46 + (i % 4) * 9) * d.s * VX_BOOM_FIT, life: last ? 0.7 : 0.48, delay: i * 0.08 });
+      }
+      particles.burst(cx, cy, 60, { kind: 'spark', color: '#ffd27a', speed: 640, life: 1, size: 3.4 });
       particles.burst(cx, cy, 40, { kind: 'shard', color: shell[0], speed: 460, life: 1.5, size: 5, gravity: 320, spin: 9, drag: 1.1, additive: false });
       particles.burst(cx, cy, 18, { kind: 'shard', color: shell[1], speed: 380, life: 1.4, size: 4.2, gravity: 340, spin: 9, additive: false });
       particles.burst(cx, cy, 16, { kind: 'smoke', color: 'rgba(80,66,70,0.5)', speed: 190, life: 1.4, size: 20, endSize: 44, additive: false, gravity: -20 });
       particles.burst(cx, cy, 30, { kind: 'glow', color: '#ffe08a', speed: 300, life: 1.8, size: 5.4, drag: 2, gravity: 16 });
-      for (let i = 0; i < 3; i++) particles.spawn({ kind: 'ring', x: cx, y: cy, size: 40, endSize: 520 - i * 90, life: 0.9, color: ['#fff0c0', '#ffd23f', '#ff7a2a'][i], width: 11 - i * 2, delay: i * 0.1 });
+      particles.spawn({ kind: 'ring', x: cx, y: cy, size: 40, endSize: 520, life: 0.9, color: '#ffc23a', width: 24 });
       signal('boom', d.kind, { n: d.n });
     });
     if (d.n) beat(d, 2, shake + rise, () => signal('emberFly', d.kind, { n: d.n }));
@@ -339,7 +347,7 @@ export function createBossStage({ ctx, camera, particles }) {
       addTrauma(camera, 1);
       addFlash(camera, reduce ? 0.1 : 0.22, '#ff9a4a');
       const r = event.r || 112;
-      for (let i = 0; i < 3; i++) particles.spawn({ kind: 'ring', x, y, size: r * 0.4, endSize: r * (1.25 + i * 0.4), life: 0.5 + i * 0.1, color: ['#fff0c0', '#ffb04a', '#ff6a2a'][i], width: 10 - i * 2, delay: i * 0.05 });
+      particles.spawn({ kind: 'ring', x, y, size: r * 0.4, endSize: r * 1.7, life: 0.6, color: '#ff9a3a', width: 18 });
       dustRing(x, y, 30, 360);
       particles.burst(x, y - 6, 26, { kind: 'shard', color: '#6a5a48', speed: 380, life: 0.9, size: 4, gravity: 520, spin: 9, additive: false });
       particles.burst(x, y - 20, 34, { kind: 'spark', color: '#ffb04a', speed: 440, life: 0.55, size: 2.8 });
@@ -507,7 +515,7 @@ export function createBossStage({ ctx, camera, particles }) {
       home.in++;
       addFlash(camera, reduce ? 0.12 : 0.24, '#ffe2a0');
       addTrauma(camera, 0.3);
-      for (let j = 0; j < 2; j++) particles.spawn({ kind: 'ring', x: home.x, y: home.y, size: 14, endSize: 110 + home.in * 46 + j * 40, life: 0.6, color: j ? '#ffb04a' : '#fff0c0', width: 7 - j * 2, delay: j * 0.06 });
+      particles.spawn({ kind: 'ring', x: home.x, y: home.y, size: 14, endSize: 130 + home.in * 46, life: 0.6, color: '#ffc05a', width: 11 });
       particles.burst(home.x, home.y, 22, { kind: 'spark', color: '#ffd27a', speed: 300, life: 0.7, size: 2.8 });
       out.push({ type: 'emberHome', n: home.in });
     }

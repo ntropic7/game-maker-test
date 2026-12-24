@@ -6,7 +6,9 @@
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { spriteSpec } from './sprites.js';
 import { glowSprite } from './particles.js';
+import { mbDrawWhole } from './mobArt.js';
 import { rxFlameSprite } from './rosterFx.js';
+import { vxBand, vxBlast } from './vfxArt.js';
 
 const EA_INK = '#1a0f12';
 const eaBaked = new Map();
@@ -39,7 +41,7 @@ export function eaGlow(g, color, x, y, r, alpha) {
   const was = g.globalCompositeOperation;
   const base = g.globalAlpha;
   g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = base * Math.min(1, alpha);
+  g.globalAlpha = base * Math.min(1, alpha) * 0.62; // v0.29 번짐은 모양을 거들기만 한다(겹쳐도 하얗게 타지 않게)
   g.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   g.globalAlpha = base;
   g.globalCompositeOperation = was;
@@ -281,54 +283,18 @@ export function eaBall(g, x, y, a, s) {
   eaPut(g, canvas, x, y, 48 * s, 22 * s, a);
 }
 
-// ── 터지는 순간 하나(k 0 → 1): 가운데 흰 빛, 퍼지는 고리, 튀는 불티
+// ── 터지는 순간 하나(k 0 → 1)
+// v0.29 빛 고리 + 바큇살 대신 먹선 테를 두른 터짐 그림(vfxArt.js). spokes는 옛 부르는 쪽을 위해 받기만 한다
 export function eaBurst(g, x, y, r, k, color = '#ffb04a', spokes = 9) {
   if (k <= 0 || k >= 1) return;
-  const e = easeOutCubic(k);
-  eaGlow(g, '#fff0c4', x, y, r * (0.65 + 0.35 * e), (1 - k) ** 1.4);
-  eaGlow(g, color, x, y, r * (0.8 + 0.6 * e), (1 - k) * 0.9);
-  const base = g.globalAlpha;
-  const was = g.globalCompositeOperation;
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = base * (1 - k);
-  g.strokeStyle = color;
-  g.lineWidth = Math.max(0.6, r * 0.13 * (1 - k));
-  g.beginPath();
-  g.arc(x, y, r * (0.3 + 0.7 * e), 0, TAU);
-  g.stroke();
-  g.strokeStyle = '#ffe6a6';
-  g.lineWidth = Math.max(0.5, r * 0.06);
-  g.beginPath();
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * TAU + 0.4;
-    const from = r * (0.45 + 0.75 * e);
-    g.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from);
-    g.lineTo(x + Math.cos(a) * (from + r * 0.3 * (1 - k)), y + Math.sin(a) * (from + r * 0.3 * (1 - k)));
-  }
-  g.stroke();
-  g.globalAlpha = base;
-  g.globalCompositeOperation = was;
+  if (k < 0.5) eaGlow(g, color, x, y, r * 1.35, (1 - k * 2) * 0.7);
+  vxBlast(g, x, y, r * 1.04, k, color, spokes > 10 ? 0.2 : 0.34, x * 0.1);
 }
 
-// 넓게 퍼지는 빛 고리(걷는 등대): 가운데를 채우지 않아 인물과 적이 그대로 보인다
+// 넓게 퍼지는 빛 띠(걷는 등대): 가운데를 채우지 않아 인물과 적이 그대로 보인다
 export function eaRingWave(g, x, y, r, k, color = '#ffc860') {
   if (k <= 0 || k >= 1) return;
-  const e = easeOutCubic(k);
-  const base = g.globalAlpha;
-  const was = g.globalCompositeOperation;
-  g.globalCompositeOperation = 'lighter';
-  g.beginPath();
-  g.arc(x, y, r * (0.22 + 0.78 * e), 0, TAU);
-  g.globalAlpha = base * 0.26 * (1 - k);
-  g.strokeStyle = color;
-  g.lineWidth = r * 0.2 * (1 - k * 0.6);
-  g.stroke();
-  g.globalAlpha = base * 0.8 * (1 - k);
-  g.strokeStyle = '#ffe9b4';
-  g.lineWidth = 3 * (1 - k) + 0.8;
-  g.stroke();
-  g.globalAlpha = base;
-  g.globalCompositeOperation = was;
+  vxBand(g, x, y, r * (0.22 + 0.78 * easeOutCubic(k)), r * 0.09 * (1 - k) + 1.4, color, (1 - k) * 0.9);
 }
 
 // ───────── 카드 속 작은 그림 ─────────
@@ -354,35 +320,59 @@ export function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
   if (hurt >= 1) return;
   g.save();
   g.globalAlpha *= 1 - hurt;
-  const by = y + Math.sin(t * 6 + seed) * 1.2;
-  eaSprite(g, 'moth', x, by, s, {}, Math.floor(t * 13 + seed * 2) % 8);
-  g.fillStyle = '#ffc4dc';
-  g.beginPath();
-  g.arc(x - 3.6 * s, by - 15 * s, 1.7 * s, 0, TAU);
-  g.arc(x + 3.6 * s, by - 15 * s, 1.7 * s, 0, TAU);
-  g.fill();
+  g.translate(x, y + Math.sin(t * 6 + seed) * 1.2);
+  g.scale(s, s);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  mbDrawWhole(g, 'moth', 0, Math.floor(t * 13 + seed * 2) % 8);
   g.restore();
 }
 // 밤 바탕: 가운데가 따뜻하다. 능력마다 warm 색만 조금 다르다
-export function eaBack(g, warm = '#7a3a1c', ground = true) {
-  const sky = g.createLinearGradient(0, 0, 0, 100);
-  sky.addColorStop(0, '#121735');
-  sky.addColorStop(0.6, '#241b3f');
-  sky.addColorStop(1, '#161a1e');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, 100, 100);
-  const heat = g.createRadialGradient(50, 58, 4, 50, 58, 62);
-  heat.addColorStop(0, warm);
-  heat.addColorStop(1, 'rgba(20,16,30,0)');
-  g.globalAlpha = 0.75;
-  g.fillStyle = heat;
-  g.fillRect(0, 0, 100, 100);
-  g.globalAlpha = 1;
-  if (!ground) return;
-  g.fillStyle = 'rgba(16,24,18,0.62)';
-  g.beginPath();
-  g.ellipse(50, 88, 66, 24, 0, 0, TAU);
-  g.fill();
+// 카드 속 땅: 판 안과 같은 달빛 풀밭 한 조각에 무기 · 속성 색(warm)을 섞는다(v0.29. 전에는 어두운 보라 하늘 밑 타원이라 판 안과 다른 곳 같았다)
+const eaBackCache = new Map();
+const eaRgb = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+export function eaBack(g, warm = '#7a3a1c') {
+  let art = eaBackCache.get(warm);
+  if (!art) {
+    art = document.createElement('canvas');
+    art.width = art.height = 300;
+    const c = art.getContext('2d');
+    c.scale(3, 3);
+    const W = eaRgb(warm);
+    const mix = (base, k, gain = 1) => `rgb(${eaRgb(base).map((v, i) => Math.min(255, Math.round((v + (W[i] - v) * k) * gain))).join(',')})`;
+    c.fillStyle = mix('#2f666a', 0.5);
+    c.fillRect(0, 0, 100, 100);
+    const patch = (color, x, y, rx, ry, rot) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, rot, 0, TAU);
+      c.fill();
+    };
+    patch(mix('#2f666a', 0.5, 1.28), 52, 62, 46, 33, -0.06);
+    patch(mix('#2f666a', 0.5, 0.82), 10, 18, 30, 12, -0.2);
+    patch(mix('#2f666a', 0.5, 0.82), 90, 97, 34, 11, 0.1);
+    patch(mix('#2f666a', 0.5, 1.5), 62, 46, 22, 7, -0.12);
+    patch(mix('#2f666a', 0.5, 1.5), 32, 78, 20, 6.4, 0.14);
+    // 풀포기 몇: 땅으로 읽히게
+    for (const [x, y, s] of [[8, 40, 1], [93, 24, 0.9], [36, 16, 0.8], [90, 78, 1], [10, 95, 0.9], [44, 95, 0.8]]) {
+      for (const [dx, h, lean] of [[-2.4, 5, -1.8], [2.2, 5.4, 1.8], [0, 7.4, 0.3]]) {
+        c.fillStyle = dx ? mix('#4d8f7e', 0.4, 1.1) : mix('#6bae92', 0.4, 1.3);
+        c.beginPath();
+        c.moveTo(x + (dx - 1.2) * s, y);
+        c.lineTo(x + (dx + lean) * s, y - h * s);
+        c.lineTo(x + (dx + 1.2) * s, y);
+        c.closePath();
+        c.fill();
+      }
+    }
+    const edge = c.createRadialGradient(50, 54, 38, 50, 54, 78);
+    edge.addColorStop(0, 'rgba(9,14,28,0)');
+    edge.addColorStop(1, 'rgba(9,14,28,0.7)');
+    c.fillStyle = edge;
+    c.fillRect(0, 0, 100, 100);
+    eaBackCache.set(warm, art);
+  }
+  g.drawImage(art, 0, 0, 100, 100);
 }
 export const eaLoop = (t, len) => ((t % len) + len) % len;
 export const eaPulse = (t, at, dur) => clamp((t - at) / dur, 0, 1);

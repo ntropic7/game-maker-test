@@ -1,0 +1,91 @@
+// v0.29 도감과 새 적 카드의 그림(설계 docs/art/afterlight-v029-art-direction.md §6). 전에는 한 줄 선으로 그린 아이콘이라 판에서 만난 몹과 이어지지 않았다.
+// 판 안 그림을 그대로 크게 세운다. 뒤는 몹 몸 색과 갈리는 두 색 빛살. cdxPicture(열쇠) → data URL(한 번만 굽는다). 그림이 없는 열쇠나 캔버스가 없는 곳은 ''.
+import { TAU } from '../core/math.js';
+import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
+import { figDrawDodam, figDrawKid, figDrawPerson, figDrawPio } from './figureArt.js';
+import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
+import { kiCanvas } from './kitIcon.js';
+import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
+import { ptBackdrop } from './portraitArt.js';
+import { prDrawTower } from './propArt.js';
+import { vxBoomFrames } from './vfxArt.js';
+
+const CDX_PX = 176;
+const CDX_BG = Object.freeze({
+  sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
+  amber: Object.freeze(['#f6c46a', '#8f4f26']), ember: Object.freeze(['#f08a54', '#6a2030']), night: Object.freeze(['#6a5ab4', '#1c1446']),
+});
+const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
+const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
+const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
+// [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
+const CDX_ART = Object.freeze({
+  moth: [0, -27, 29, 'sea', g => mbDrawWhole(g, 'moth', 0, 0)],
+  biter: [-4, -18, 32, 'amber', g => mbDrawWhole(g, 'biter', 1, 1)],
+  lump: [0, -29, 41, 'sky', g => mbDrawWhole(g, 'lump', 0, 1)],
+  gnawer: [4, -13, 28, 'amber', g => mbDrawWhole(g, 'gnawer', 1, 2)],
+  burr: [0, -16, 23, 'dusk', g => mbDrawWhole(g, 'burr', 0, 1)],
+  apple: [0, -16, 24, 'sky', g => mbDrawWhole(g, 'apple', 0, 0)],
+  worm: [2.6, -6.4, 16, 'dusk', g => mbDrawWhole(g, 'worm', 0, 1)],
+  owl: [0, -3, 28, 'amber', g => mbDrawWhole(g, 'owl', 0, 1)],
+  spider: [0, -14, 27, 'leaf', g => mbDrawWhole(g, 'spider', 0, 1)],
+  spiderling: [0, -8, 15, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
+  wisp: [0, -21, 26, 'night', g => mbDrawWhole(g, 'wisp', 0, 1)],
+  boar: [2, -19, 32, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
+  elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
+  kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
+  queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
+  beetle: [0, -92, 120, 'ember', g => cdxBoss(g, 'beetle')],
+  // 규칙과 물건
+  lost: [0, -20, 26, 'leaf', g => cdxPerson(g, -1, 2, 1, 2)],
+  bank: [0, -88, 88, 'night', g => prDrawTower(g)],
+  goal: [0, -19, 28, 'sea', g => { cdxPerson(g, -15, -3, 0.86, 1); cdxPerson(g, 15, -3, 0.86, 3); cdxPerson(g, 0, 3, 1, 0, 'nuri'); }],
+  infuse: [0, 0, 30, 'ember', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[0], 74, 74, 37, 37); cdxPerson(g, 0, 20, 1, 4, null, 'cheer'); }],
+  gold: [0, -88, 88, 'dusk', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 210, 210, 105, 190); prDrawTower(g); }],
+  wave: [0, -30, 40, 'sea', g => { for (const [x, y, k, f] of [[-20, -26, 0.72, 2], [20, -24, 0.76, 6], [0, -2, 1.05, 0]]) { g.save(); g.translate(x, y); g.scale(k, k); mbDrawWhole(g, 'moth', 0, f); g.restore(); } }],
+  enrage: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr', { open: 1, phase2: true })],
+  lantern: [2, -38, 44, 'night', g => cdxStamp(g, itLanternSprite(true), IT_LANTERN.w, IT_LANTERN.h, IT_LANTERN.ox, IT_LANTERN.oy)],
+  chest: [0, -17, 27, 'dusk', g => cdxStamp(g, itChestSprite(false, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],
+  seal: [0, -14, 21, 'amber', g => cdxStamp(g, itSealSprite(false, '#7fe8d0'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
+  trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
+  nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
+  market: [0, -20, 27, 'ember', g => cdxPerson(g, -1, 3, 1, 0, 'rang')],
+  // 설명서의 마을 쪽
+  coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
+  training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],
+  forge: [0, -28, 37, 'amber', g => figDrawDodam(g, 1, false, null, false, '')],
+  grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
+});
+const cdxCache = new Map();
+export function cdxPicture(key) {
+  const art = CDX_ART[key];
+  if (!art || typeof document === 'undefined') return '';
+  if (cdxCache.has(key)) return cdxCache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = CDX_PX;
+  const g = canvas.getContext('2d');
+  const half = CDX_PX / 2;
+  const [cx, cy, r, bg, draw] = art;
+  ptBackdrop(g, half, half, half * 1.24, CDX_BG[bg], 9);
+  // 발밑의 어두운 자리: 떠 보이지 않게
+  g.fillStyle = 'rgba(10,8,24,0.28)';
+  g.beginPath();
+  g.ellipse(half, CDX_PX * 0.93, half * 0.95, half * 0.22, 0, 0, TAU);
+  g.fill();
+  const k = half / r;
+  g.translate(half - cx * k, half - cy * k);
+  g.scale(k, k);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
+  cdxCache.set(key, canvas.toDataURL('image/png'));
+  return cdxCache.get(key);
+}
+export const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
+// 엽전 아이콘(마을 · 결과 · 기록): 판에서 줍는 그 동전. 캔버스가 없는 곳은 ''
+let cdxCoinUrl = '';
+export function cdxCoin() {
+  if (typeof document === 'undefined') return '';
+  if (!cdxCoinUrl) cdxCoinUrl = itCoinSprite().toDataURL('image/png');
+  return `<img class="coin-ic" src="${cdxCoinUrl}" alt="" draggable="false">`;
+}

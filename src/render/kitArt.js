@@ -2,32 +2,20 @@
 // 100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). 조각은 판 안 그림(toolArt · formArt · emberArt)을 그대로 쓴다. 상태는 모른다.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { eaBack, eaBurst, eaEnemy, eaFlame, eaGlow, eaHero, eaLoop, eaPulse, eaSprite } from './emberArt.js';
-import { faBigStar, faIced, faLantern, faLine, faScarecrow, faTurret, faWisp } from './formArt.js';
+import { faBigStar, faIced, faLantern, faScarecrow, faTurret } from './formArt.js';
+import { rxFly } from './rosterFx.js';
+import { vxDrawBolt, vxHitFrames } from './vfxArt.js';
 import {
   taBee, taBomb, taBoomerang, taChain, taCoil, taCoilBase, taColor, taFire, taFlail, taFleck, taFrostWave, taGong, taHive, taHoop, taMine, taPool, taSpray, taSwatter, taTop, taWave, taWhirl, taZap,
 } from './toolArt.js';
 
-const KA_WARM = Object.freeze({ thunder: '#6a5616', flame: '#7a3414', frost: '#1c4a66', venom: '#35561a', gust: '#1e5a50', blast: '#6a2858' });
-const kaBack = (g, el) => eaBack(g, KA_WARM[el] || '#5a3c22');
+const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
+const kaBack = (g, el) => eaBack(g, KA_WARM[el] || '#4a5a92');
 
-// 맞은 자리의 짧은 불티
+// 맞은 자리의 짧은 별(판 안 particles.hit과 같은 그림)
 function kaPop(g, x, y, k) {
   if (k < 0 || k >= 1) return;
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha *= 1 - k * k;
-  g.strokeStyle = '#ffdf9a';
-  g.lineWidth = 2.2 * (1 - k) + 0.5;
-  g.lineCap = 'round';
-  g.beginPath();
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TAU + x;
-    const d = 5 + 11 * easeOutCubic(k);
-    g.moveTo(x + Math.cos(a) * d * (0.45 + 0.4 * k), y + Math.sin(a) * d * (0.45 + 0.4 * k));
-    g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-  }
-  g.stroke();
-  g.restore();
+  g.drawImage(vxHitFrames('#ffcf6a')[Math.min(3, Math.floor(k * 4))], x - 15, y - 15, 30, 30);
 }
 // 적 [x, y, at]: at초에 맞는다. 속성이 있으면 맞은 뒤의 모습이 속성마다 다르다(타고 · 얼고 · 중독되고 …)
 const KA_LINGER = Object.freeze({ flame: 0.55, frost: 0.7, venom: 0.75, thunder: 0.14, gust: 0.3, blast: 0.1 });
@@ -49,7 +37,7 @@ function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
       continue;
     }
     if (past < stay) eaEnemy(g, x, y, size, clock, seed, el === 'flame' || el === 'venom' ? 0.15 + 0.6 * (past / stay) : 0.55);
-    if (past < 0.14) eaGlow(g, taColor(el) || '#ffffff', x, y - 8 * s, 16 * s + 5, 0.95);
+    if (past < 0.14 && el) eaGlow(g, taColor(el), x, y - 8 * s, 16 * s + 5, 0.6);
     if (el === 'flame' && past < stay + 0.2) for (let i = 0; i < 3; i++) eaFlame(g, x + (i - 1) * 5, y + 2, 15 - Math.abs(i - 1) * 4, clock, seed + i, 1 - clamp((past - stay) / 0.2, 0, 1));
     else if (el === 'venom' && past < stay + 0.3) {
       taPool(g, x, y, 13, clock, seed, false, 0.9 * (1 - clamp((past - stay) / 0.3, 0, 1)));
@@ -197,8 +185,9 @@ const KA_SCENES = {
       if (k <= 0 || k >= 1) return;
       const px = lerp(24, x, k) + Math.sin(k * Math.PI) * (i % 2 ? 10 : -10);
       const py = lerp(68, y - 6, k) - Math.sin(k * Math.PI) * 14;
-      faWisp(g, px, py, Math.atan2(y - 74, x - 24), 0.9);
-      kaTint(g, el, px, py, 6, time, i);
+      eaGlow(g, taColor(el) || '#ffe27a', px, py, 13, 0.7);
+      rxFly(g, px, py, 10.5, taColor(el) || '#ffd84a', time, Math.atan2(y - 74, x - 24));
+      if (el) taFleck(g, el, px - 9, py + 3, 3.6, time, i);
     });
   },
   orbit(g, time, char, el) {
@@ -223,10 +212,12 @@ const KA_SCENES = {
     kaBack(g, el);
     const hit = 0.85;
     const k = clamp(t / hit, 0, 1);
-    g.fillStyle = `rgba(6,8,14,${0.5 * k})`;
-    g.beginPath();
-    g.ellipse(66, 66, 24 * k, 15 * k, 0, 0, TAU);
-    g.fill();
+    if (t < hit) {
+      g.fillStyle = `rgba(6,8,14,${0.5 * k})`;
+      g.beginPath();
+      g.ellipse(66, 66, 24 * k, 15 * k, 0, 0, TAU);
+      g.fill();
+    }
     kaFoes(g, [[54, 62, hit], [74, 58, hit], [66, 80, hit]], t, time, el);
     kaHero(g, char, time);
     if (t < hit) {
@@ -243,12 +234,11 @@ const KA_SCENES = {
       const a = -0.66 + (i - 2) * 0.3;
       const k = eaPulse(t, 0.08, 0.62);
       if (k <= 0 || k >= 1) continue;
-      const d = 12 + k * 84;
+      const d = 18 + k * 80;
       const x = 24 + Math.cos(a) * d;
       const y = 72 + Math.sin(a) * d;
-      faLine(g, x - Math.cos(a) * 14, y - Math.sin(a) * 14, x, y, 3.8, taColor(el) || '#ffc24a', 0.9);
-      eaGlow(g, '#ffe08a', x, y, 9, 0.9);
-      if (el) taFleck(g, el, x, y, 4.6, time, i);
+      vxDrawBolt(g, x, y, Math.cos(a), Math.sin(a), 4.5 * Math.min(1, 0.3 + k * 4), taColor(el) || 'gold');
+      if (el) taFleck(g, el, x - Math.cos(a) * 11, y - Math.sin(a) * 11, 4.2, time, i);
     }
     kaHero(g, char, time);
   },
@@ -263,7 +253,7 @@ const KA_SCENES = {
     }), t, time, el);
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    for (const [width, color] of [[4.6, taColor(el) || '#ff8a3c'], [1.7, '#fff3cc']]) {
+    for (const [width, color] of [[7.4, '#2a1428'], [4.6, taColor(el) || '#ff8a3c'], [1.7, '#fff3cc']]) {
       g.strokeStyle = color;
       g.lineWidth = width;
       g.beginPath();
@@ -289,8 +279,8 @@ const KA_SCENES = {
     const at = q => [54 + Math.cos(q * TAU - 1.9) * 33, 60 + Math.sin(q * TAU - 1.9) * 24];
     const lit = clamp((t - ring) / 0.2, 0, 1) * (1 - clamp((t - 2.35) / 0.3, 0, 1));
     if (lit > 0) {
-      g.globalAlpha = 0.55 * lit;
-      g.fillStyle = taColor(el) || '#ff7a2a';
+      g.globalAlpha = 0.42 * lit;
+      g.fillStyle = taColor(el) || '#ff5a1e';
       g.beginPath();
       g.ellipse(54, 60, 33, 24, 0, 0, TAU);
       g.fill();
@@ -307,8 +297,6 @@ const KA_SCENES = {
     }
     const drawn = clamp(t / ring, 0, 1);
     g.lineCap = 'round';
-    g.strokeStyle = t < ring ? '#ffd9a0' : taColor(el) || '#ffb45a';
-    g.lineWidth = 2.6;
     g.globalAlpha = t < ring ? 1 : lit;
     g.beginPath();
     for (let i = 0; i <= 40; i++) {
@@ -316,7 +304,11 @@ const KA_SCENES = {
       if (i) g.lineTo(x, y);
       else g.moveTo(x, y);
     }
-    g.stroke();
+    for (const [width, color] of [[6.4, '#2a1428'], [3.8, t < ring ? '#ff9a4a' : taColor(el) || '#ff7a2c'], [1.4, '#ffe6b0']]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+    }
     g.globalAlpha = 1;
     const [hx, hy] = at(drawn);
     kaHero(g, char, time, hx, hy + 4, t < ring, hx > 54 && t < ring);
@@ -335,8 +327,8 @@ const KA_SCENES = {
       if (k <= 0 || k >= 1) return;
       const px = lerp(32, x, k);
       const py = lerp(56, y - 6, k);
-      faLine(g, lerp(32, x, Math.max(0, k - 0.3)), lerp(56, y - 6, Math.max(0, k - 0.3)), px, py, 3.8, taColor(el) || '#ffc24a', 0.9);
-      kaTint(g, el, px, py, 5, time, i);
+      vxDrawBolt(g, px, py, x - 32, y - 6 - 56, 5, taColor(el) || '#ffb04a');
+      if (el) taFleck(g, el, px, py - 5, 4, time, i);
     });
     if (el) kaTint(g, el, 26, 58, 11, time, 3);
     kaHero(g, 'dodam', time, 12, 96);
@@ -364,8 +356,8 @@ const KA_SCENES = {
     const boom = 1.35;
     const k = easeOutCubic(clamp(t / 1.1, 0, 1));
     const foes = [[8, 44], [96, 40], [92, 92], [16, 90]].map(([x, y], i) => [lerp(x, 54 + Math.cos(i * 1.57 + 0.6) * 13, k), lerp(y, 62 + Math.sin(i * 1.57 + 0.6) * 11, k), boom + i * 0.02]);
-    if (t < boom) faScarecrow(g, 54, 74, 0.74, Math.sin(time * 14) * 0.05 * k, false);
     kaFoes(g, foes, t, time, el);
+    if (t < boom) faScarecrow(g, 54, 78, 0.9, Math.sin(time * 14) * 0.05 * k, false); // 몰려든 몹 위로 솟아 보이게 마지막에
     if (el && t < boom) kaTint(g, el, 54, 52, 10, time, 1);
     if (t > boom) eaBurst(g, 54, 60, 38, (t - boom) / 0.45, taColor(el) || '#ffb04a', 11);
   },

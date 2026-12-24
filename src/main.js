@@ -10,7 +10,6 @@ import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planNight, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
-import { WORLD } from './core/config.js';
 import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
@@ -283,12 +282,6 @@ const unlock = () => {
 };
 addEventListener('pointerdown', unlock, true);
 addEventListener('keydown', unlock, true);
-
-function villageVillagers() {
-  const lh = WORLD.lighthouse;
-  const spots = { bori: [-70, 60], dodam: [80, 70], rang: [-110, 110], nuri: [30, 105], neoul: [120, 120] };
-  return Object.entries(spots).filter(([id]) => profile.met[id]).map(([id, [dx, dy]]) => ({ named: id, x: lh.x + dx, y: lh.y + dy, flip: dx > 0 }));
-}
 
 function showTitle() {
   meetReset();
@@ -878,7 +871,6 @@ function frame(now) {
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       nightWindows: profile.ferryWindows || 0,
-      villagers: villageVillagers(),
       reduceMotion: !profile.settings.shake || Boolean(reducedMotionQuery && reducedMotionQuery.matches),
     });
   }

@@ -1,5 +1,6 @@
-// UI 아이콘과 얼굴: 전부 인라인 SVG 문자열(외부 파일·폰트 없음).
+// UI 아이콘과 얼굴: 아이콘은 인라인 SVG 문자열, 얼굴은 portraitArt.js가 구운 그림(외부 파일·폰트 없음).
 // 카드 아이콘 문법(v0.11): 24×24, 선만(fill 없음), 굵기 2, 둥근 끝. 금빛 등불·도감·사건 아이콘도 같은 문법을 따른다.
+import { ptFace } from '../render/portraitArt.js';
 
 export const ICONS = {
   split: '<path d="M12 20V9M12 9 6 3M12 9l6-6M12 9V2" />',
@@ -286,7 +287,7 @@ export const UI_LIFT_ICON = `<svg viewBox="0 0 44 56" aria-hidden="true"><ellips
 
 // 밤 → 아이콘, 보스 → 아이콘·이름(보스 막대 이름표와 새벽 바 표식)
 // 실험 id → 아이콘 이름
-export const UI_EXP_ICON = { thread: 'exp-thread', graze: 'exp-graze', weaver: 'exp-thread', builder: 'exp-builder' };
+export const UI_EXP_ICON = { weaver: 'exp-thread', builder: 'exp-builder' };
 // 실험 판·캐릭터 무기 카드의 아이콘 이름. config.js VERB_CARDS·XFORM_CARDS·WEAPON_CARDS의 icon과 같다(테스트가 빠짐을 본다).
 export const UI_EXP_CARD_ICONS = ['threadLong', 'threadSharp', 'fuseLong', 'heatFast', 'ringEmber', 'ringPull', 'spiral', 'chainEmber', 'fireLane', 'emberPouch', 'fieldTime', 'fieldPower', 'fieldCount', 'trailBurn',
   'firefly', 'orbit', 'iceField', 'zapField', 'turret', 'mine', 'totem'];
@@ -313,25 +314,12 @@ export const UI_EYES = '<svg viewBox="0 0 16 10" aria-hidden="true"><circle cx="
 export const UI_CODEX_ICON = { split: 'evo-split', tailLantern: 'evo-tail', knot: 'evo-knot', echo: 'evo-echo', bread: 'gold-bread', cannon: 'gold-cannon', lullaby: 'gold-lullaby' };
 export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child', fogBridge: 'bridge' };
 
-// 이름 있는 주민 얼굴(코드로 그린 작은 초상). 실루엣 차이: 보리=수건, 도담=머리띠, 랑=베레모, 누리=머리 묶음, 너울=삿갓과 흰 수염.
-const UI_FACE_BASE = '<circle cx="16" cy="18" r="10" fill="#f6d2ad"/><circle cx="12.4" cy="18.6" r="1.3" fill="#3a2418"/><circle cx="19.6" cy="18.6" r="1.3" fill="#3a2418"/><circle cx="10.4" cy="21.6" r="1.7" fill="#f09a96" opacity=".7"/><circle cx="21.6" cy="21.6" r="1.7" fill="#f09a96" opacity=".7"/><path d="M14 22.6q2 1.6 4 0" stroke="#3a2418" fill="none" stroke-width="1.2" stroke-linecap="round"/>';
-const UI_FACE_HAIR = {
-  bori: '<path d="M6.5 19q-1-7 4-9" stroke="#cfd3d8" stroke-width="2.4" fill="none"/><path d="M4.6 17.5Q5 6 16 6t11.4 11.5Q23 12 16 12T4.6 17.5Z" fill="#d9744f"/><path d="M25.5 15.5l4.2 1.6-3.2 2.6Z" fill="#d9744f"/>',
-  dodam: '<path d="M5.8 17Q6 7 16 7t10.2 10Q23 12.4 16 12.4T5.8 17Z" fill="#5a3a22"/><rect x="5.8" y="13.4" width="20.4" height="3" rx="1.5" fill="#7fb0d0"/>',
-  rang: '<path d="M6 21q-1-6 2-9M26 21q1-6-2-9" stroke="#2c2236" stroke-width="2.6" fill="none"/><path d="M4.5 14.5Q6 6 16.5 6.5T27.5 13Q22 11 16 11.2T4.5 14.5Z" fill="#7a5ac8"/><circle cx="17" cy="5.6" r="1.7" fill="#7a5ac8"/>',
-  nuri: '<circle cx="16" cy="6.2" r="3.6" fill="#f2c24a"/><path d="M5.8 18Q6 7.6 16 7.6T26.2 18Q24 12.6 20 12q-2.4 3-8.4 3-4 0-5.8 3Z" fill="#f2c24a"/>',
-  // 너울: 넓은 삿갓(대살 무늬) + 덥수룩한 흰 수염·콧수염 + 흰 눈썹. 수염이 입을 덮고 볼과 눈은 그대로 둬 따뜻하게 웃는 얼굴로 읽힌다.
-  // 모루(v0.21, 대장간 건물지기): 흰 상투와 놋 동곳, 이마의 검은 망건, 흰 눈썹, 입을 덮고 늘어진 흰 수염(도담의 파란 머리띠·갈색 머리와 다르다)
-  moru: '<path d="M6 17.4Q6 8 16 8t10 9.4Q22.4 13 16 13T6 17.4Z" fill="#dedad2"/><ellipse cx="16" cy="6.6" rx="3.4" ry="2.8" fill="#dedad2" stroke="#b8b2a6" stroke-width=".6"/><path d="M11.6 6l8.8.8" stroke="#d8b060" stroke-width="1.2" stroke-linecap="round"/><rect x="6" y="13.2" width="20" height="2.6" rx="1.3" fill="#1e1a20"/><path d="M10.2 16.8q2-1.1 4 0M17.8 16.8q2-1.1 4 0" stroke="#f0ece4" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M9.6 21.2q-.4 7.2 6.4 10.4 6.8-3.2 6.4-10.4-2 2.6-4.4 2.1-1.4-.9-2-.9t-2 .9q-2.4.5-4.4-2.1Z" fill="#f0ece4" stroke="#c9c1b2" stroke-width=".7"/><path d="M12.4 22.6q1.8-1.7 3.6-.5 1.8-1.2 3.6.5-1.8 1.1-3.6.4-1.8.7-3.6-.4Z" fill="#dcd6ca"/>',
-  neoul: '<path d="M7 20.4q-.4 7.6 9 10.2 9.4-2.6 9-10.2-2.2 3.2-5 2.7-2.6-1.6-4-1.6t-4 1.6q-2.8.5-5-2.7Z" fill="#ece7dc" stroke="#c9c1b2" stroke-width=".7"/><path d="M12.2 23.4q1.9-1.9 3.8-.6 1.9-1.3 3.8.6-1.9 1.3-3.8.5-1.9.8-3.8-.5Z" fill="#d8d0c1"/><path d="M1.4 14.6 16 2.8l14.6 11.8q-14.6 3.2-29.2 0Z" fill="#d6b066"/><path d="M16 2.8 8.6 15.8M16 2.8l7.4 13M16 2.8v13.6" stroke="#a88442" stroke-width=".9" opacity=".75"/><path d="M1.4 14.6q14.6 3.2 29.2 0" stroke="#8a6630" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="16" cy="3" r="1.1" fill="#8a6630"/>',
+// 이름 있는 주민과 주인공의 얼굴. v0.29: 화면마다 따로 그리던 점 눈 얼굴을 버리고 판 안 그림을 당겨 구운 얼굴(portraitArt.js)을 쓴다.
+// 자리 크기는 전처럼 감싸는 칸의 svg 규칙이 정한다. known이 거짓이면 아직 못 만난 사람의 그림자
+export const faceSvg = (id, known = true) => {
+  const art = ptFace(id, known);
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" data-face="${id}">${art ? `<image href="${art}" width="32" height="32"/>` : ''}</svg>`;
 };
-const UI_UNKNOWN_FACE = '<circle cx="16" cy="18" r="10" fill="#1b2733"/><path d="M5.8 17Q6 7.6 16 7.6T26.2 17" fill="#1b2733"/><path d="M13.2 15.6a2.9 2.9 0 1 1 4.2 2.6c-1 .5-1.4 1.1-1.4 2.2" stroke="#6f8796" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="16" cy="24" r="1.2" fill="#6f8796"/>';
-export const faceSvg = (id, known = true) => `<svg viewBox="0 0 32 32" aria-hidden="true">${known ? `${UI_FACE_BASE}${UI_FACE_HAIR[id] || ''}` : UI_UNKNOWN_FACE}</svg>`;
-
-// ── v0.18 캐릭터 얼굴(시작 화면 캐릭터 패널·실험 결과 버튼) ──
-// 피오와 다올은 같은 몸에 후드 색만 다르다(게임 그림과 같다: 피오 청록, 다올 보라). 뾰족한 후드 끝의 불씨 방울과 주황 목도리도 같다.
-// 도담은 마을 얼굴(파란 머리띠)을 그대로 써서, 같은 화면 마을 줄의 도담과 같은 사람으로 읽히게 한다.
-const UI_HOOD = { pio: ['#2fa596', '#5fd0bd'], weaver: ['#8c5fd0', '#bd98f2'] };
-const uiHoodFace = ([cloak, light]) => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9.6 9.4Q5.4 3.8 2.4 5.6q2.8 1 4.4 4.8Z" fill="${cloak}"/><circle cx="2.8" cy="5.6" r="2.3" fill="#ffb04a"/><circle cx="16" cy="17.6" r="13" fill="${cloak}"/>${UI_FACE_BASE}<path d="M7.2 16Q9 10.2 16 10.2T24.8 16Q21.4 13.2 16 14.2T7.2 16Z" fill="#3a2a2a"/><path d="M4 19Q3.6 6.2 16 6.2T28 19Q26.2 10 16 10T4 19Z" fill="${cloak}"/><path d="M10.6 8q3.4-1.5 7.6-.9" fill="none" stroke="${light}" stroke-width="1.6" stroke-linecap="round"/><path d="M7.2 27.6q8.8 4 17.6 0l-.6 4.4H7.8Z" fill="#f39a32"/></svg>`;
 // 캐릭터 id(피오 'pio' · 다올 'weaver' · 도담 'builder')의 얼굴. 예전 실험(A·B)처럼 얼굴이 없으면 빈 문자열(아이콘을 대신 쓴다).
-export const uiCharFace = id => (UI_HOOD[id] ? uiHoodFace(UI_HOOD[id]) : id === 'builder' ? faceSvg('dodam') : '');
+const UI_HERO_FACE_ID = { pio: 'pio', weaver: 'daol', builder: 'dodam' };
+export const uiCharFace = id => (UI_HERO_FACE_ID[id] ? faceSvg(UI_HERO_FACE_ID[id]) : '');

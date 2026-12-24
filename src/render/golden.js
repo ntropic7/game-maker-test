@@ -9,6 +9,7 @@ import { EVOLVE } from '../core/config.js';
 import { lineWeight, goldThresholds } from '../core/run.js';
 import { glowSprite } from './particles.js';
 import { worldToScreen, addFlash, addTrauma, isOnScreen } from './camera.js';
+import { vxColumn } from './vfxArt.js';
 
 const GFX_GOLD = '#ffd45a';
 const GFX_GOLD_DEEP = '#ffb340';
@@ -31,22 +32,32 @@ export function starSprite(tint = 'gold', frame = 0) {
   canvas = gfxCanvas(size, size);
   const c = canvas.getContext('2d');
   const m = size / 2;
+  const [halo, edge, body, core] = tint === 'silver' ? ['200,220,255', '#2b3270', '#a9beff', '#ffffff'] : tint === 'warm' ? ['255,170,90', '#7a2a12', '#ff9a4a', '#fff0d0'] : ['255,200,90', '#7c4708', '#ffcb3e', '#fffbe0'];
   const glow = c.createRadialGradient(m, m, 0, m, m, m);
-  const halo = tint === 'silver' ? '200,220,255' : tint === 'warm' ? '255,170,90' : '255,200,90';
-  glow.addColorStop(0, `rgba(${halo},0.75)`);
-  glow.addColorStop(0.28, `rgba(${halo},0.28)`);
+  glow.addColorStop(0, `rgba(${halo},0.42)`);
+  glow.addColorStop(0.4, `rgba(${halo},0.16)`);
   glow.addColorStop(1, `rgba(${halo},0)`);
   c.fillStyle = glow;
   c.fillRect(0, 0, size, size);
   const turn = (frame / 6) * (Math.PI / 2);
-  c.fillStyle = tint === 'silver' ? '#f4f8ff' : '#fffbe6';
-  c.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const r = i % 2 ? size * 0.085 : size * 0.44;
-    const a = turn - Math.PI / 2 + (i * Math.PI) / 4;
-    c.lineTo(m + Math.cos(a) * r, m + Math.sin(a) * r);
-  }
-  c.closePath();
+  const star = (far, near) => {
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = size * (i % 2 ? near : far);
+      const a = turn - Math.PI / 2 + (i * Math.PI) / 4;
+      c.lineTo(m + Math.cos(a) * r, m + Math.sin(a) * r);
+    }
+    c.closePath();
+  };
+  c.lineJoin = 'round';
+  star(0.4, 0.13);
+  c.strokeStyle = edge;
+  c.lineWidth = 4.4;
+  c.stroke();
+  c.fillStyle = body;
+  c.fill();
+  star(0.29, 0.085);
+  c.fillStyle = core;
   c.fill();
   frames[frame] = canvas;
   return canvas;
@@ -130,8 +141,8 @@ function webSprite() {
     }
   };
   c.lineCap = 'round';
-  c.strokeStyle = 'rgba(170,200,255,0.22)';
-  c.lineWidth = 4.2;
+  c.strokeStyle = 'rgba(28,30,64,0.6)';
+  c.lineWidth = 4;
   path();
   c.stroke();
   c.strokeStyle = 'rgba(16,20,36,0.45)';
@@ -152,42 +163,6 @@ function webSprite() {
     }
   }
   return gfxWeb;
-}
-
-// 빛기둥 결: 가로는 가운데가 밝고 가장자리가 투명, 세로는 아래(등불실)가 가장 밝고 위로 갈수록 옅어진다.
-const gfxPillarCache = new Map();
-function pillarSprite(kind) {
-  let canvas = gfxPillarCache.get(kind);
-  if (canvas) return canvas;
-  const w = 64;
-  const h = 256;
-  canvas = gfxCanvas(w, h);
-  const c = canvas.getContext('2d');
-  const across = c.createLinearGradient(0, 0, w, 0);
-  if (kind === 'core') {
-    across.addColorStop(0, 'rgba(255,250,232,0)');
-    across.addColorStop(0.3, 'rgba(255,250,232,0.55)');
-    across.addColorStop(0.5, 'rgba(255,255,248,1)');
-    across.addColorStop(0.7, 'rgba(255,250,232,0.55)');
-    across.addColorStop(1, 'rgba(255,250,232,0)');
-  } else {
-    across.addColorStop(0, 'rgba(255,190,70,0)');
-    across.addColorStop(0.25, 'rgba(255,196,80,0.32)');
-    across.addColorStop(0.5, 'rgba(255,214,110,0.8)');
-    across.addColorStop(0.75, 'rgba(255,196,80,0.32)');
-    across.addColorStop(1, 'rgba(255,190,70,0)');
-  }
-  c.fillStyle = across;
-  c.fillRect(0, 0, w, h);
-  c.globalCompositeOperation = 'destination-in';
-  const up = c.createLinearGradient(0, 0, 0, h);
-  up.addColorStop(0, 'rgba(0,0,0,0.25)');
-  up.addColorStop(0.55, 'rgba(0,0,0,0.75)');
-  up.addColorStop(1, 'rgba(0,0,0,1)');
-  c.fillStyle = up;
-  c.fillRect(0, 0, w, h);
-  gfxPillarCache.set(kind, canvas);
-  return canvas;
 }
 
 export function createGoldenFx({ ctx, camera, particles, sprites }) {
@@ -261,12 +236,11 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
         const dazzling = event.tier === 'dazzling';
         goldFx.push({ x: event.x, y: event.y, t: 0, dur: dazzling ? 2.6 : 2.2, tier: event.tier, carry: 0, rain: 0 });
         // soft: 실험의 새 동작 금빛(goldMove)은 등대 귀환보다 한 단계 작게 흔든다.
-        addFlash(camera, event.soft ? 0.55 : dazzling ? 0.95 : 0.85, '#ffd98a');
+        addFlash(camera, event.soft ? 0.3 : dazzling ? 0.55 : 0.45, '#ffd98a');
         addTrauma(camera, event.soft ? 0.55 : 1);
         const lampY = event.y - 116;
         p.burst(event.x, lampY, dazzling ? 46 : 30, { kind: 'spark', color: GFX_GOLD, speed: 600, life: 0.9, size: 3.2 });
         p.burst(event.x, lampY, 6, { kind: 'glow', color: '#ffe08a', speed: 260, life: 0.9, size: 8, gravity: -40 });
-        p.spawn({ kind: 'ring', x: event.x, y: lampY, size: 20, endSize: 150, life: 0.55, color: '#ffd45a', width: 7 });
         if (dazzling) {
           for (let i = 0; i < 16; i++) {
             const a = Math.random() * TAU;
@@ -300,7 +274,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       case 'vortex':
         // 바깥에서 안으로 조여 드는 금 고리(끌어당김의 시작)
         p.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r || 300, endSize: 24, life: 0.6, color: GFX_GOLD, width: 5 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: (event.r || 300) * 0.7, endSize: 12, life: 0.7, color: '#fff2c4', width: 3, delay: 0.12 });
         return true;
       case 'scarfSaved': {
         const facing = state.player.facing || 1;
@@ -547,6 +520,10 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     drawVortex(state);
     drawNets(state);
     drawTethers(state);
+  }
+
+  // ── 땅(인물 아래): 불꼬리 혜성의 불길. 전에는 인물 위에 빛으로 더해 발목이 탔다 ──
+  function drawUnder(state, busy) {
     drawComet(state, busy);
   }
 
@@ -584,12 +561,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     if (g > 0.01) {
       ctx.beginPath();
       ctx.arc(lh.x, lh.y, r, 0, TAU);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = a * g * (0.16 + 0.08 * breathe + pv.goldFlash * 0.3);
-      ctx.strokeStyle = '#ffc94a';
-      ctx.lineWidth = 16;
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = a * g * 0.55;
       ctx.strokeStyle = 'rgba(40,24,8,0.7)';
       ctx.lineWidth = 5.4;
@@ -599,14 +570,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       ctx.lineWidth = 3.4;
       ctx.stroke();
       if (pv.dazzling > 0.05) {
-        // 눈부신 귀환 예고: 바깥 고리 하나와 둘레를 도는 별
-        ctx.globalAlpha = a * pv.dazzling * (0.5 + 0.3 * breathe);
-        ctx.strokeStyle = '#fff6d8';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(lh.x, lh.y, r + 9, 0, TAU);
-        ctx.stroke();
-        ctx.globalCompositeOperation = 'lighter';
+        // 눈부신 귀환 예고: 둘레를 도는 별(고리는 하나만)
         for (let i = 0; i < 8; i++) {
           const ang = clock * 0.5 + (i / 8) * TAU;
           const sx = lh.x + Math.cos(ang) * r;
@@ -615,7 +579,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
           ctx.globalAlpha = a * pv.dazzling;
           ctx.drawImage(starSprite('gold', (i + Math.floor(clock * 8)) % 6), sx - 9, sy - 9, 18, 18);
         }
-        ctx.globalCompositeOperation = 'source-over';
       }
     }
     if (pv.ringPulse > 0) {
@@ -649,39 +612,44 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     }
   }
 
-  // 금빛 소용돌이: 다섯 갈래 나선 팔(두 번 겹쳐 빛번짐) + 안으로 빨려 드는 빛 알갱이
+  // 금빛 소용돌이: 바깥은 뾰족하고 안으로 갈수록 굵어지며 감겨 드는 띠 다섯 + 안으로 빨려 드는 별 부스러기.
+  // v0.29: 번진 선 두 겹을 더하던 것을 테 두른 띠로(가운데 등대가 하얗게 타지 않는다)
   function swirl(x, y, r, alpha, speed) {
     if (alpha <= 0.01) return;
     const rot = clock * speed;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    for (const [w, color, aa] of [[11, '#ffb340', 0.16], [3.2, '#ffe9a0', 0.55]]) {
-      ctx.globalAlpha = alpha * aa;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
+    const arms = (extra, from, to) => {
       ctx.beginPath();
       for (let arm = 0; arm < 5; arm++) {
         const base = (arm / 5) * TAU + rot;
-        for (let j = 0; j <= 16; j++) {
-          const u = j / 16;
-          const rr = r * (1 - u) + 18 * u;
-          const ang = base + u * 2.7;
-          const px = x + Math.cos(ang) * rr;
-          const py = y + Math.sin(ang) * rr * 0.92;
-          if (j === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+        for (let side = 0; side < 2; side++) {
+          for (let j = 0; j <= 12; j++) {
+            const u = from + (to - from) * (side ? 1 - j / 12 : j / 12);
+            const half = (0.6 + 6.4 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.5) * (u > 0.86 ? (1 - u) / 0.14 : 1) + extra) * (r > 120 ? 1.25 : 0.8);
+            const rr = r * (1 - u) + 24 * u + (side ? -half : half);
+            const ang = base + u * 2.5;
+            const px = x + Math.cos(ang) * rr;
+            const py = y + Math.sin(ang) * rr * 0.92;
+            if (!side && j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
         }
+        ctx.closePath();
       }
-      ctx.stroke();
-    }
-    const mote = glowSprite(GFX_GOLD, 32);
-    for (let i = 0; i < 22; i++) {
-      const f = (clock * 0.8 + i / 22) % 1;
-      const rr = r * (1 - f) + 14;
+      ctx.fill();
+    };
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.fillStyle = '#74400a';
+    arms(1.7, 0, 1);
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.fillStyle = '#ffcb3e';
+    arms(0, 0, 1);
+    for (let i = 0; i < 14; i++) {
+      const f = (clock * 0.8 + i / 14) % 1;
+      const rr = r * (1 - f) + 18;
       const ang = i * 2.39 + rot * 1.2 + f * 4;
       ctx.globalAlpha = alpha * Math.sin(f * Math.PI);
-      ctx.drawImage(mote, x + Math.cos(ang) * rr - 5, y + Math.sin(ang) * rr * 0.92 - 5, 10, 10);
+      ctx.drawImage(starSprite('gold', (i + Math.floor(clock * 9)) % 6), x + Math.cos(ang) * rr - 6, y + Math.sin(ang) * rr * 0.92 - 6, 12, 12);
     }
     ctx.restore();
   }
@@ -820,7 +788,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     const ny = dx;
     const dim = 1 - busy * 0.3;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const anchor = from > 0 ? line[from - 1] : state.player;
@@ -829,7 +796,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       ctx.moveTo((anchor.x + line[from].x) / 2, (anchor.y + line[from].y) / 2 - lift);
       for (let i = from; i < n; i++) ctx.lineTo(line[i].x, line[i].y - lift);
     };
-    for (const [w, color, a] of [[14, '#ff5a14', 0.14], [6, '#ffa040', 0.3], [2.2, '#fff0c0', 0.55]]) {
+    for (const [w, color, a] of [[17, '#5c1710', 0.5], [13, '#dc4a1c', 0.85], [8, '#ff8a2c', 0.95], [3.4, '#ffd258', 1]]) {
       path();
       ctx.globalAlpha = a * dim * (0.9 + 0.1 * Math.sin(clock * 21));
       ctx.strokeStyle = color;
@@ -837,7 +804,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       ctx.stroke();
     }
     // 마지막 주민 뒤 불꼬리(물방울 모양 두 겹)
-    for (const [wid, color, a] of [[8, '#ff7a2a', 0.45], [4, '#ffd27a', 0.6]]) {
+    for (const [wid, color, a] of [[10.4, '#5c1710', 0.55], [8.6, '#dc4a1c', 0.9], [6, '#ff8a2c', 1], [3, '#ffd258', 1]]) {
       const w = wid * (0.85 + 0.15 * flare);
       ctx.globalAlpha = a * dim;
       ctx.fillStyle = color;
@@ -859,8 +826,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
         const bx = lerp(points[i].x, points[i + 1].x, u);
         const by = lerp(points[i].y, points[i + 1].y, u) - 12;
         ctx.globalAlpha = 1 - clamp((showTail.t - 0.7) / 0.2, 0, 1);
-        ctx.drawImage(glowSprite('#ffb347'), bx - 26, by - 26, 52, 52);
-        ctx.drawImage(glowSprite('#fff0c0'), bx - 10, by - 10, 20, 20);
+        ctx.drawImage(starSprite('warm', Math.floor(clock * 14) % 6), bx - 22, by - 22, 44, 44);
       }
     }
     ctx.restore();
@@ -892,46 +858,25 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     }
   }
 
+  // 금빛 귀환의 기둥. v0.29: 흰 심지를 겹쳐 더하던 것을 금빛 띠 하나로(vfxArt.vxColumn). 눈부신 귀환은 가는 띠 둘이 감긴다
   function drawGoldPillar(fx) {
     const t = fx.t;
     const dazzling = fx.tier === 'dazzling';
-    const y0 = fx.y - 116;
+    const y0 = fx.y - 108;
     const sky = camera.y - camera.viewH / 2 - 80;
     if (sky >= y0) return;
-    const top = lerp(y0, sky, easeOutCubic(clamp(t / 0.3, 0, 1)));
+    const height = (y0 - sky) * easeOutCubic(clamp(t / 0.3, 0, 1));
     const grow = clamp(t / 0.12, 0, 1);
-    const fade = t > 1.1 ? Math.max(0, 1 - (t - 1.1) / (fx.dur - 1.1)) : 1;
-    const W = (dazzling ? 70 : 50) * grow * (0.35 + 0.65 * fade) * (1 + 0.05 * Math.sin(clock * 31));
-    const height = y0 - top + 26;
-    const outer = pillarSprite('gold');
-    const core = pillarSprite('core');
-    // 눈부신 귀환은 0.4초 뒤 넓은 빛을 절반으로 낮춘다(배너·숫자·피오가 흰 번짐에 묻히지 않게, 검토 회의 P0-5).
-    const calm = dazzling && t > 0.4 ? 0.5 : 1;
+    const fade = t > 0.9 ? Math.max(0, 1 - (t - 0.9) / (fx.dur - 0.9)) : 1;
+    const w = (dazzling ? 84 : 64) * grow * (0.3 + 0.7 * fade) * (1 + 0.04 * Math.sin(clock * 31));
+    if (dazzling) for (const side of [-1, 1]) vxColumn(ctx, fx.x + side * Math.cos(t * 3.4) * 36, y0 + 2, 18, height, 'gold', 0.7 * fade);
+    vxColumn(ctx, fx.x, y0 + 6, w, height, 'gold', 0.9 * fade);
+    // 등실의 번짐(맥동)
+    const flare = (dazzling ? 120 : 96) * (0.9 + 0.1 * Math.sin(clock * 18));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    if (dazzling) {
-      // 이중 기둥: 넓은 바깥 빛 + 서로 감기는 두 가는 기둥
-      ctx.globalAlpha = 0.4 * fade * calm;
-      ctx.drawImage(outer, fx.x - W * 1.9, top, W * 3.8, height);
-      for (const side of [-1, 1]) {
-        const sx = fx.x + side * Math.cos(t * 3.4) * 30;
-        ctx.globalAlpha = 0.8 * fade;
-        ctx.drawImage(core, sx - 9, top, 18, height);
-      }
-    }
-    ctx.globalAlpha = 0.85 * fade;
-    ctx.drawImage(outer, fx.x - W, top, W * 2, height);
-    ctx.globalAlpha = 0.95 * fade;
-    ctx.drawImage(core, fx.x - W * 0.34, top, W * 0.68, height);
-    // 등불실의 빛 꽃(맥동)
-    const flare = (dazzling ? 160 : 120) * (0.8 + 0.2 * Math.sin(clock * 18)) * (0.4 + 0.6 * fade);
-    ctx.globalAlpha = 0.85 * fade * calm;
+    ctx.globalAlpha = 0.4 * fade;
     ctx.drawImage(glowSprite('#ffcf5a', 128), fx.x - flare / 2, y0 - flare / 2, flare, flare);
-    // 기둥 꼭대기 하늘의 빛 번짐(솟는 동안만)
-    if (t < 0.6) {
-      ctx.globalAlpha = (1 - t / 0.6) * 0.8;
-      ctx.drawImage(glowSprite('#fff4d0', 128), fx.x - 70, top - 70, 140, 140);
-    }
     ctx.restore();
   }
 
@@ -1131,6 +1076,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     update,
     addLights,
     drawTowerExtras,
+    drawUnder,
     drawWorldOver,
     drawFxOver,
     drawOverParticles,

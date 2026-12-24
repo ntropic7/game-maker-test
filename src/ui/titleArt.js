@@ -1,0 +1,270 @@
+// v0.29 시작 화면 그림(설계 docs/art/afterlight-v029-art-direction.md §6). 전에는 판 그림을 어둡게 깔고 그 위에 단추만 쌓아,
+// 켜자마자 보이는 화면에 주인공이 없었다. 이제 큰 달 앞에 고른 주인공이 서고, 산 너머로 장수풍뎅이의 그림자가 불빛 눈을 뜨고,
+// 오른쪽 언덕에는 등대가 서 있다. 구한 주민은 HTML 단추(ui.js .villager)로 주인공 양옆에 선다.
+// 움직이지 않는 것(하늘 · 산 · 땅 · 등대 · 보스 그림자)은 한 장으로 굽고, 주인공 · 등대 빛 · 눈빛 · 별만 매번 그린다.
+import { TAU, clamp } from '../core/math.js';
+import { spriteSpec } from '../render/sprites.js';
+import { glowSprite } from '../render/particles.js';
+import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
+import { figDrawDaol, figDrawDodam, figDrawPio } from '../render/figureArt.js';
+import { penGlow } from '../render/pen.js';
+import { vsNight } from '../render/vistaArt.js';
+
+const TT_DRAW = Object.freeze({ pio: figDrawPio, daol: figDrawDaol, dodam: (g, f, moving, pose) => figDrawDodam(g, f, moving, pose, false, '') });
+const TT_TALL = 68; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
+const TT_BOSS = 205; // 장수풍뎅이 그림의 키(발끝에서 뿔 끝까지)
+const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
+const TT_STEP = 1 / 40; // 초당 40장까지만
+
+function ttSprite(g, kind, x, y, scale, opts) {
+  const spec = spriteSpec(kind);
+  if (!spec) return;
+  g.save();
+  g.translate(x, y);
+  g.scale(spec.art * scale, spec.art * scale);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  spec.draw(g, 0, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
+  g.restore();
+}
+// 산 너머 보스 그림자: 몸은 한 색 그림자, 갈라진 틈과 눈만 불빛(따로 구워 밝기를 숨 쉬게 한다)
+function ttTitan(w, h, px, boss) {
+  const layer = draw => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * px);
+    canvas.height = Math.round(h * px);
+    const g = canvas.getContext('2d');
+    g.scale(px, px);
+    draw(g);
+    return canvas;
+  };
+  const pose = baPose({ x: boss.x, y: boss.y, s: boss.s, time: 1.2, mode: 'idle', k: 0, eyes: 1, heat: 1, shadow: 0 });
+  const body = layer(g => {
+    drawBossBody(g, 'beetle', pose);
+    g.globalCompositeOperation = 'source-in';
+    const tone = g.createLinearGradient(0, boss.y - 190 * boss.s, 0, boss.y);
+    tone.addColorStop(0, '#0b1030');
+    tone.addColorStop(1, '#18234c');
+    g.fillStyle = tone;
+    g.fillRect(0, 0, w, h);
+  });
+  const glow = layer(g => drawBossGlow(g, 'beetle', pose, 1));
+  return { body, glow };
+}
+
+// ── 로고: 글자마다 살짝 기울여 둥글게 세우고, 인물과 같은 먹선 · 두 톤으로 칠한다. 앞 세 글자는 새벽빛(금), 뒤 세 글자는 구조대 옷 빛깔(민트) ──
+// 글꼴이 늦게 오면 온 뒤에 한 번 더 굽는다. 크기는 CSS(.logo canvas)가 정한다
+const TT_LOGO = Object.freeze([['새', -6, 5], ['벽', -3, 1.4], ['빛', -1, -0.6], ['구', 1, -0.6], ['조', 3, 1.4], ['대', 6, 5]]);
+const TT_LOGO_VIEW = Object.freeze([372, 84]);
+const TT_GOLD = Object.freeze(['#fff7cc', '#ffd460', '#ff9a33', '#a8481c']);
+const TT_MINT = Object.freeze(['#ffffff', '#b8f6e2', '#4fd0ae', '#1c7a72']);
+export function ttLogo(canvas) {
+  const bake = () => {
+    const [vw, vh] = TT_LOGO_VIEW;
+    const px = Math.min(3, (globalThis.devicePixelRatio || 1) * 1.4);
+    canvas.width = Math.round(vw * px);
+    canvas.height = Math.round(vh * px);
+    const g = canvas.getContext('2d');
+    g.scale(px, px);
+    g.font = '800 58px Afterlight, "Noto Sans KR", sans-serif';
+    g.textAlign = 'center';
+    g.lineJoin = 'round';
+    const at = i => 32 + i * 58 + (i > 2 ? 17 : 0);
+    const each = draw => TT_LOGO.forEach(([ch, turn, drop], i) => {
+      g.save();
+      g.translate(at(i), 59 + drop);
+      g.rotate((turn * Math.PI) / 180);
+      draw(ch, i < 3 ? TT_GOLD : TT_MINT);
+      g.restore();
+    });
+    // 먹선(아래로 두껍게) → 옆면 → 앞면 두 톤 → 위쪽 빛
+    each(ch => { g.strokeStyle = '#150c1d'; g.lineWidth = 13; g.strokeText(ch, 0, 5); g.strokeText(ch, 0, 0); });
+    each((ch, c) => { g.fillStyle = c[3]; g.strokeStyle = c[3]; g.lineWidth = 2.4; g.strokeText(ch, 0, 4); g.fillText(ch, 0, 4); });
+    each((ch, c) => {
+      const tone = g.createLinearGradient(0, -48, 0, 6);
+      tone.addColorStop(0, c[0]);
+      tone.addColorStop(0.44, c[1]);
+      tone.addColorStop(0.46, c[1]);
+      tone.addColorStop(1, c[2]);
+      g.fillStyle = tone;
+      g.strokeStyle = tone;
+      g.lineWidth = 2;
+      g.strokeText(ch, 0, 0);
+      g.fillText(ch, 0, 0);
+    });
+    // '빛' 옆에서 반짝이는 별
+    for (const [x, y, r] of [[at(2) + 27, 15, 11], [at(2) + 14, 5.5, 5]]) {
+      g.beginPath();
+      for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU; const q = j % 2 ? r * 0.27 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      g.closePath();
+      g.strokeStyle = '#150c1d';
+      g.lineWidth = 4;
+      g.stroke();
+      g.fillStyle = '#fffbe2';
+      g.fill();
+    }
+  };
+  bake();
+  document.fonts?.load?.('800 58px Afterlight', '새벽빛구조대').then(bake, () => {});
+}
+
+// canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
+// asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
+export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => false, reducedMotion = false }) {
+  let raf = 0;
+  let stopped = false;
+  let last = -1;
+  let scene = null; // 크기가 바뀔 때만 다시 굽는 것
+  let shown = char();
+  let popAt = -9;
+  const t0 = performance.now();
+
+  function layout() {
+    // offset 값은 스크롤과 등장 움직임(transform)에 흔들리지 않는다: 화면을 밀어도 다시 굽지 않는다
+    const w = canvas.offsetWidth;
+    const h = canvas.offsetHeight;
+    if (!(w > 0) || !(h > 0)) return null;
+    const px = Math.min(2, globalThis.devicePixelRatio || 1);
+    const feet = stage.offsetTop + stage.offsetHeight - 6;
+    const room = stage.offsetHeight;
+    const windows = clamp(Math.round(lit()) || 0, 0, 16);
+    const key = `${w}x${h}@${px}:${feet}:${room}:${windows}`;
+    if (scene && scene.key === key) return scene;
+    canvas.width = Math.round(w * px);
+    canvas.height = Math.round(h * px);
+    const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
+    stage.style.setProperty('--u', Math.min(tall / TT_TALL * 0.62, w / 235).toFixed(3)); // 주민의 배율(ui.js .villager)
+    stage.classList.toggle('low', tall < TT_LOW);
+    const horizon = feet - clamp(tall * 0.42, 22, 64);
+    const s = w / 411;
+    const lamp = { x: w * 0.865, y: 0, k: clamp(tall / 150, 0.5, 1.05) * Math.min(1.2, s) };
+    const towerFoot = horizon + 13 * s;
+    if (lamp.x - 30 * lamp.k < w / 2 + 186) lamp.k = Math.min(lamp.k, (towerFoot - stage.offsetTop + 8) / 159); // 등실이 로고에 가리지 않게
+    lamp.y = towerFoot - 116 * lamp.k;
+    // 보스 그림자. 하늘이 넓은 첫 화면: 주인공 머리 위로 크게 솟아 달을 등진다(포스터처럼). 단추가 많은 돌아온 화면: 왼쪽 능선 위에 작게
+    const air = horizon - stage.offsetTop - 6;
+    const poster = air > 250;
+    const loom = poster ? Math.min(air * 0.72, w * 0.8) : Math.max(84, air * 0.86);
+    const boss = poster ? { x: w * 0.5, y: feet - tall - 14 * s + loom * 0.26 } : { x: w * 0.2, y: horizon - Math.max(16 * s, (air - loom) * 0.9) };
+    boss.s = loom / TT_BOSS;
+    const ground = horizon / h;
+    const moonAt = poster ? Math.max(boss.y - loom * 0.74, stage.offsetTop + loom * 0.38) : feet - tall * 0.66; // 로고 뒤로 숨지 않게
+    const moon = [0.5, clamp(moonAt / horizon, 0.2, 0.95), (poster ? loom * 0.36 : tall * 0.46) / (Math.min(w, h * 1.6) / 380)];
+    const vista = { px, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
+    const titan = ttTitan(w, Math.ceil(feet), px, boss);
+    const front = document.createElement('canvas');
+    front.width = canvas.width;
+    front.height = canvas.height;
+    const g = front.getContext('2d');
+    g.scale(px, px);
+    vsNight(g, w, h, 0, { ...vista, part: 'front' });
+    // 언덕 위의 등대와 집 몇 채
+    // 집 넷의 창문 열여섯은 지금까지 구한 만큼 켜진다
+    const homes = [[0.71, 12, 0.5, 1], [0.985, 17, 0.56, 0], [0.13, 11, 0.5, 2], [0.24, 15, 0.54, 3]];
+    homes.forEach(([x, y, k, variant], i) => ttSprite(g, 'house', w * x, horizon + y * s, k * lamp.k, { variant, lit: clamp(windows - i * 4, 0, 4) }));
+    ttSprite(g, 'tree', w * 0.035, horizon + 20 * s, 0.72 * lamp.k, { variant: 1 });
+    ttSprite(g, 'tree', w * 0.3, horizon + 9 * s, 0.46 * lamp.k, { variant: 2 });
+    ttSprite(g, 'tower', lamp.x, towerFoot, lamp.k, {});
+    // 아래로 갈수록 어두운 밤: 단추 · 글이 읽히게
+    const dark = g.createLinearGradient(0, feet - 6, 0, Math.min(h, feet + 150));
+    dark.addColorStop(0, 'rgba(7,14,24,0)');
+    dark.addColorStop(0.3, 'rgba(7,14,24,0.55)');
+    dark.addColorStop(1, 'rgba(7,14,24,0.86)');
+    g.fillStyle = dark;
+    g.fillRect(0, feet - 6, w, h - feet + 6);
+    scene = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
+    return scene;
+  }
+
+  function paint(t) {
+    const S = layout();
+    if (!S) return;
+    const g = canvas.getContext('2d');
+    g.setTransform(S.px, 0, 0, S.px, 0, 0);
+    vsNight(g, S.w, S.h, t, { ...S.vista, part: 'back' });
+    // 보스 그림자: 느리게 숨 쉬고 가끔 눈을 깜빡인다
+    const th = Math.ceil(S.feet);
+    const breathe = Math.sin(t * 0.9) * 1.6;
+    g.drawImage(S.titan.body, 0, breathe, S.w, th);
+    const blink = t % 5.2 < 0.16 ? 0.15 : 1;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = (0.66 + 0.2 * Math.sin(t * 2.1)) * blink;
+    g.drawImage(S.titan.glow, 0, breathe, S.w, th);
+    g.restore();
+    g.drawImage(S.front, 0, 0, S.w, S.h);
+    // 등대 빛줄기 둘과 등실의 불
+    const L = S.lamp;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const side of [0, Math.PI]) {
+      const a = Math.PI * 1.08 + side + Math.sin(t * 0.35) * 0.32;
+      const far = S.w * 0.95;
+      const beam = g.createRadialGradient(L.x, L.y, 4, L.x, L.y, far);
+      beam.addColorStop(0, 'rgba(255,236,176,0.4)');
+      beam.addColorStop(1, 'rgba(255,220,140,0)');
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(L.x, L.y);
+      g.arc(L.x, L.y, far, a - 0.085, a + 0.085);
+      g.closePath();
+      g.fill();
+    }
+    const flick = 1 + 0.05 * Math.sin(t * 6.3) + 0.03 * Math.sin(t * 11);
+    const r = 30 * L.k * flick;
+    g.globalAlpha = 0.7;
+    g.drawImage(glowSprite('#ffc860'), L.x - r, L.y - r, r * 2, r * 2);
+    g.restore();
+    if (S.tall < TT_LOW) return;
+    const id = char();
+    if (id !== shown) { shown = id; popAt = t; }
+    const pop = clamp((t - popAt) / 0.34, 0, 1);
+    const bounce = pop < 1 ? 1 + Math.sin(pop * Math.PI) * 0.09 * (1 - pop) : 1; // 다른 캐릭터를 고르면 폴짝
+    const hop = pop < 1 ? Math.sin(pop * Math.PI) * S.tall * 0.09 : 0;
+    g.save();
+    g.translate(S.x - 2 * S.k, S.feet - hop);
+    penGlow(g, 6 * S.k, -30 * S.k, 46 * S.k, '#ffd98a', 0.24);
+    g.scale(S.k / bounce, S.k * bounce);
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    // 8장 한 숨을 천천히 이어 그린다(그림 함수가 소수 프레임을 받는다). 눈 깜빡임(5번 장)만 따로 짧게
+    const f = (t * 3) % 8;
+    (TT_DRAW[id] || figDrawPio)(g, t % 3.7 < 0.13 ? 5 : f === 5 ? 5.01 : f, false, null, false, '');
+    g.restore();
+    // 떠다니는 불티
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 9; i++) {
+      const k = (t * (0.05 + 0.012 * (i % 4)) + i * 0.37) % 1;
+      const x = S.w * (0.06 + 0.88 * ((i * 0.618) % 1)) + Math.sin(t * 0.8 + i * 2) * 12;
+      const y = S.feet - k * S.tall * 1.25;
+      g.globalAlpha = Math.sin(k * Math.PI) * 0.8;
+      const q = 3 + (i % 3);
+      g.drawImage(glowSprite('#ffe08a'), x - q, y - q, q * 2, q * 2);
+    }
+    g.restore();
+  }
+
+  const repaint = () => {
+    if (stopped) return;
+    if (!canvas.isConnected) stop(); // 다른 화면으로 넘어가 그림 칸이 사라졌다
+    else if (!asleep()) paint(reducedMotion ? 0.6 : (performance.now() - t0) / 1000);
+  };
+  const frame = now => {
+    const t = (now - t0) / 1000;
+    if (t - last >= TT_STEP) {
+      last = t;
+      repaint();
+    }
+    if (!stopped) raf = requestAnimationFrame(frame);
+  };
+  function stop() {
+    stopped = true;
+    cancelAnimationFrame(raf);
+    removeEventListener('resize', repaint);
+  }
+  paint(0.6);
+  if (!reducedMotion) raf = requestAnimationFrame(frame);
+  addEventListener('resize', repaint);
+  return { repaint, stop };
+}

@@ -1,6 +1,6 @@
 // v0.21 전설 무기 3종(아트): 은하수(피오) · 달무리(다올) · 불꽃 요새(도담). 설계: docs/design/afterlight-v021-growth.md §4·§8·§10.2.
-// "화면을 바꾸는 한 방"이 목표다. 다만 적·탄·예고가 늘 먼저 읽혀야 하므로: 빛줄기·무리·불빛은 가산(어두운 곳을 밝히기만 한다),
-//   몸통을 덮는 불투명 그림은 요새 성채 하나뿐이다. 그리는 순서는 조명 위 · 탄과 적 눈 · 예고 아래(renderer drawWorld/drawFx).
+// "화면을 바꾸는 한 방"이 목표다. 다만 적·탄·예고가 늘 먼저 읽혀야 한다: v0.29부터 빛을 겹쳐 더하는 대신 테를 두른 그림으로 그리되
+//   별 강은 사이사이가 비치고, 달빛 띠는 하나만, 몸통을 덮는 불투명 그림은 요새 성채뿐이다. 그리는 순서는 조명 위 · 탄과 적 눈 · 예고 아래(renderer drawWorld/drawFx).
 // 읽는 상태(core-w): state.legend = {
 //   milkyway: { angle, arms, len, width, level } | null,                         // 피오를 축으로 도는 별 강(갈래 = arms)
 //   moonHalo: [{ x, y, r, phase 'pull'|'slam', t(흐른 초), tMax }],               // 원 위에 뜬 달무리 → 끌어모음 → 내리침
@@ -15,16 +15,20 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
-import { rxFlameSprite } from './rosterFx.js';
+import { rxFlameSprite, rxPutFlame } from './rosterFx.js';
+import { penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penShadow, penGlow } from './pen.js';
+import { vxBand, vxBlast, vxBoom, vxBoomFrames, vxBolt, vxDrawBolt, vxSwoosh } from './vfxArt.js';
 
-const LG_PX = 2;
-const LG_INK = '#140f1f';
-const LG_MW_STARS = 10; // 갈래마다 흐르는 별 수
+const LG_PX = 3;
+const LG_MW_STARS = 6; // 갈래마다 흐르는 별 수
 const LG_HALO_H = 96; // 달이 떠 있는 높이(당길 때)
 const LG_TOWER_TOP = 68; // 요새 화로 높이(발밑 위)
 const LG_TOWER_RISE = 0.45; // 세울 때 땅에서 솟아오르는 시간
 const LG_BUILD_RIM = '#ffb45a';
 const LG_MW_LIGHTS = [0.42, 0.86]; // 은하수 갈래마다 땅을 밝히는 자리(길이 비율, 구멍 둘이면 띠 아래 땅이 충분히 보인다)
+const LG_RIVER = '#7f8cff'; // 은하수 자국
+const LG_MOONLIGHT = '#b9c8ff'; // 달빛 띠 · 터짐
+const LG_SLAM_FALL = 0.1; // 달이 떨어지는 시간(초)
 const LG_DASH = [5, 5];
 const LG_NO_DASH = [];
 
@@ -38,223 +42,140 @@ function lgCanvas(w, h, px) {
   g.lineCap = 'round';
   return { canvas, g };
 }
-function lgInk(g, fill, path, line = 1.2) {
-  g.beginPath();
-  path();
-  g.fillStyle = fill;
-  g.fill();
-  g.lineWidth = line;
-  g.strokeStyle = LG_INK;
-  g.stroke();
-}
 function lgHash(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
 
-// ── 은하수 띠(256×48): 가로 = 피오 → 끝, 세로 = 띠 폭. 남보라 안개 → 하늘빛 → 옅은 흰 심, 안에 별가루와 어두운 먼지 줄.
-// 레이저처럼 하얀 심이 서지 않게 심을 낮추고 안개를 넓혔다(별이 흐르는 강으로 읽히게). 피오 쪽 1/5은 비워 피오가 빛에 묻히지 않는다. ──
+// ── 은하수 갈래(270×60, 가로 = 피오 → 끝): 물길 세 갈래가 꼬이는 별 강 ──
+// v0.29: 번진 빛 띠에 흰 심이 서서 레이저로 읽혔다. 남보라 바닥에 먹선 테를 두르고, 밝은 물길은 가늘게 갈라 사이로 적이 비친다.
+const LG_BAND_W = 270;
+const LG_BAND_H = 60;
 let lgBandCache = null;
 function lgBandSprite() {
   if (lgBandCache) return lgBandCache;
-  const W = 256;
-  const H = 48;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  const cross = g.createLinearGradient(0, 0, 0, H);
-  cross.addColorStop(0, 'rgba(80,70,200,0)');
-  cross.addColorStop(0.16, 'rgba(96,86,226,0.2)');
-  cross.addColorStop(0.32, 'rgba(126,140,255,0.4)');
-  cross.addColorStop(0.44, 'rgba(186,212,255,0.58)');
-  cross.addColorStop(0.5, 'rgba(232,242,255,0.7)');
-  cross.addColorStop(0.56, 'rgba(186,212,255,0.58)');
-  cross.addColorStop(0.68, 'rgba(126,140,255,0.4)');
-  cross.addColorStop(0.84, 'rgba(96,86,226,0.2)');
-  cross.addColorStop(1, 'rgba(80,70,200,0)');
-  g.fillStyle = cross;
-  g.fillRect(0, 0, W, H);
-  // 어두운 먼지 줄(심 옆을 따라 구불구불): 은하수의 결
+  const { canvas, g } = lgCanvas(LG_BAND_W, LG_BAND_H, 1.6);
+  const cy = LG_BAND_H / 2;
+  // 물길 하나: 피오 쪽은 뾰족, 가운데가 가장 굵고, 끝에서 다시 모인다
+  const stream = (x0, x1, off, w, wave, phase, grow = 0) => {
+    const n = 28;
+    const edge = side => {
+      const list = [];
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const swell = Math.sin(Math.min(1, u * 1.3 + 0.02) * Math.PI * 0.5) * (1 - Math.max(0, u - 0.68) / 0.32 * 0.78);
+        const mid = cy + off * Math.sin(u * Math.PI) + Math.sin(u * 10 + phase) * wave * Math.sin(u * Math.PI);
+        list.push([x0 + (x1 - x0) * u, mid + side * (w * swell + grow)]);
+      }
+      return list;
+    };
+    g.moveTo(x0 - grow * 3, cy);
+    for (const [x, y] of edge(-1)) g.lineTo(x, y);
+    g.lineTo(x1 + grow * 2, cy);
+    for (const [x, y] of edge(1).reverse()) g.lineTo(x, y);
+    g.closePath();
+  };
+  const fill = (color, ...args) => { g.beginPath(); stream(...args); g.fillStyle = color; g.fill(); };
+  fill('rgba(23,16,58,0.86)', 34, 262, 0, 19, 1.6, 0.4, 2.2);
   g.globalCompositeOperation = 'destination-out';
-  g.strokeStyle = 'rgba(0,0,0,0.45)';
-  g.lineWidth = 3.2;
-  g.beginPath();
-  for (let x = 0; x <= W; x += 8) {
-    const y = H * 0.4 + Math.sin(x * 0.05) * 3 + Math.sin(x * 0.13) * 1.4;
-    if (x === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  }
-  g.stroke();
+  fill('rgba(0,0,0,0.36)', 34, 262, 0, 19, 1.6, 0.4);
   g.globalCompositeOperation = 'source-over';
-  // 별가루(띠 안에 박힌 점, 큰 별 몇은 금빛)
-  for (let i = 0; i < 150; i++) {
-    const x = lgHash(i, 1) * W;
-    const y = H / 2 + (lgHash(i, 2) - 0.5) * H * 0.72;
-    const r = 0.35 + lgHash(i, 3) * (lgHash(i, 5) < 0.12 ? 1.6 : 0.8);
-    g.fillStyle = lgHash(i, 4) < 0.22 ? 'rgba(255,232,180,0.95)' : 'rgba(255,255,255,0.92)';
+  fill('rgba(74,62,190,0.6)', 34, 262, 0, 19, 1.6, 0.4);
+  fill('rgba(112,126,246,0.94)', 40, 256, -9.4, 5, 2.6, 0.2);
+  fill('rgba(112,126,246,0.94)', 40, 256, 9.8, 4.6, 2.4, 2.4);
+  fill('rgba(168,196,255,0.96)', 46, 258, 0.4, 4.2, 3.4, 1.2);
+  fill('#e8f1ff', 62, 236, -0.6, 1.5, 3.4, 1.2);
+  // 별가루: 또렷한 점과 작은 네모별. 큰 별 몇은 금빛
+  for (let i = 0; i < 46; i++) {
+    const u = 0.1 + lgHash(i, 1) * 0.84;
+    const x = 34 + u * 226;
+    const y = cy + (lgHash(i, 2) - 0.5) * 32 * Math.sin(Math.min(1, u * 1.3) * Math.PI * 0.5) * (1 - Math.max(0, u - 0.7));
+    const r = lgHash(i, 5) < 0.2 ? 2.3 : 0.6 + lgHash(i, 3) * 0.7;
+    g.fillStyle = lgHash(i, 4) < 0.3 ? '#ffe28a' : '#ffffff';
     g.beginPath();
-    g.arc(x, y, r, 0, TAU);
+    if (r > 2) { for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU; const q = j % 2 ? r * 0.36 : r * 1.35; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); } else g.arc(x, y, r, 0, TAU);
     g.fill();
   }
-  // 길이 방향: 피오 쪽 1/5은 비우고 차오르다 끝에서 사라진다
-  g.globalCompositeOperation = 'destination-in';
-  const along = g.createLinearGradient(0, 0, W, 0);
-  along.addColorStop(0, 'rgba(0,0,0,0)');
-  along.addColorStop(0.1, 'rgba(0,0,0,0.12)');
-  along.addColorStop(0.24, 'rgba(0,0,0,1)');
-  along.addColorStop(0.78, 'rgba(0,0,0,0.92)');
-  along.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = along;
-  g.fillRect(0, 0, W, H);
-  lgBandCache = c;
-  return c;
+  lgBandCache = canvas;
+  return canvas;
 }
 
-// ── 달(40×40): 옅은 크림빛 둥근 달 + 흐린 바다 무늬 + 둘레 빛 ──
+// ── 달(40×40): 윤곽이 또렷한 크림빛 보름달 + 분화구 + 오른쪽 아래 그늘 ──
 let lgMoonCache = null;
 function lgMoonSprite() {
   if (lgMoonCache) return lgMoonCache;
   const { canvas, g } = lgCanvas(40, 40, 4);
   g.translate(20, 20);
-  const halo = g.createRadialGradient(0, 0, 8, 0, 0, 20);
-  halo.addColorStop(0, 'rgba(230,240,255,0.55)');
-  halo.addColorStop(1, 'rgba(180,200,255,0)');
-  g.fillStyle = halo;
-  g.fillRect(-20, -20, 40, 40);
-  const disc = g.createRadialGradient(-3, -3, 1, 0, 0, 11);
-  disc.addColorStop(0, '#fffef6');
-  disc.addColorStop(0.7, '#f2ecd6');
-  disc.addColorStop(1, '#d8d0b8');
-  g.fillStyle = disc;
-  g.beginPath();
-  g.arc(0, 0, 10.5, 0, TAU);
-  g.fill();
-  g.fillStyle = 'rgba(170,165,150,0.45)';
-  for (const [x, y, r] of [[-3.4, -2, 2.6], [2.8, 2.6, 2], [3.6, -3.4, 1.4], [-1.6, 4.2, 1.2]]) {
-    g.beginPath();
-    g.arc(x, y, r, 0, TAU);
-    g.fill();
-  }
+  penGlow(g, 0, 0, 20, '#b8ccff', 0.55);
+  penFigure(g, () => {
+    penBlob(g, '#f3ebcf', 0, 0, 12.4, 12.4, 0, { shade: '#b4acc6', light: '#fffef4', sx: 4, sy: 4.6, lx: 1.5, ly: 1.7, line: 0 });
+    penOnly(() => {
+      for (const [x, y, r] of [[-4, -3.4, 3], [3.6, 2.6, 2.5], [4.2, -5, 1.6], [-3, 5, 1.7], [-7.6, 1.6, 1.1]]) {
+        penDot(g, '#c9bfa8', x, y, r, r * 0.94);
+        penDot(g, '#ddd3ba', x + r * 0.2, y + r * 0.24, r * 0.72, r * 0.66);
+      }
+    });
+  }, 1.9, 1.2, '#7f94f0');
   lgMoonCache = canvas;
   return canvas;
 }
 
-// ── 불꽃 요새(72×104, 발밑 = 아래 가운데): 봉수대처럼 둥근 돌 성채 → 단청 띠 → 여장(총안이 난 성가퀴) → 가운데 쇠 화로, 뒤쪽 깃대에 오방색 깃발.
-// 큰 무기라 몸집을 키우되 키는 낮게(뒤의 적을 덜 가리게) 했다. 불꽃은 조명 위에서 따로 그린다(밝고 일렁여야 한다). ──
+// ── 불꽃 요새(72×104, 발밑 = 아래 가운데): 둥근 돌 성채 → 청록 띠 → 성가퀴 → 가운데 쇠 화로, 뒤쪽 깃발 둘 ──
+// 큰 무기라 몸집을 키우되 키는 낮게(뒤의 적을 덜 가리게) 했다. 불꽃은 조명 위에서 따로 그린다(밝고 일렁여야 한다).
+// v0.29: 등대 · 집과 같은 붓(pen.js)으로 다시. 붉은 깃발과 붉은 무늬는 뺐다(붉은색은 적의 공격만 쓴다)
 const LG_FORT_W = 72;
 const LG_FORT_H = 104;
 const LG_FORT_FOOT = 98;
 const LG_VEIL_X = 44; // 요새 가운데가 등대 가운데에서 이만큼(월드 단위) 안이면 등대 몸(반폭 42)을 가린다고 본다
+const LG_STONE = Object.freeze({ base: '#8b92aa', light: '#ccd4e6', shade: '#535a78' });
 let lgFortCache = null;
 function lgFortSprite() {
   if (lgFortCache) return lgFortCache;
   const { canvas, g } = lgCanvas(LG_FORT_W, LG_FORT_H, LG_PX);
+  const S = LG_STONE;
   g.translate(LG_FORT_W / 2, LG_FORT_FOOT);
-  g.fillStyle = 'rgba(3,6,12,0.45)';
-  g.beginPath();
-  g.ellipse(0, 0, 33, 8.4, 0, 0, TAU);
-  g.fill();
-  // 뒤쪽 깃대 둘(성채 뒤에서 솟는다)
-  const flag = (x, dir, colors) => {
-    g.strokeStyle = LG_INK;
-    g.lineWidth = 2.4;
-    g.beginPath();
-    g.moveTo(x, -54);
-    g.lineTo(x, -90);
-    g.stroke();
-    g.strokeStyle = '#8a6a44';
-    g.lineWidth = 1.2;
-    g.stroke();
-    colors.forEach((color, i) => {
-      lgInk(g, color, () => { g.moveTo(x, -89 + i * 6.4); g.lineTo(x + dir * 11, -86.6 + i * 6.4); g.lineTo(x, -83.6 + i * 6.4); g.closePath(); }, 0.8);
-    });
-  };
-  flag(-19, -1, ['#3a6ad8', '#e84a3a']);
-  flag(19, 1, ['#f2c23a', '#f4f0e6']);
-  // 돌 성채(위가 좁은 둥근 통): 왼쪽이 밝고 오른쪽이 어둡다
-  const stone = g.createLinearGradient(-27, 0, 27, 0);
-  stone.addColorStop(0, '#a8a296');
-  stone.addColorStop(0.5, '#827d72');
-  stone.addColorStop(1, '#4e4a44');
-  lgInk(g, stone, () => {
-    g.moveTo(-27, -3);
-    g.lineTo(-23, -50);
-    g.quadraticCurveTo(0, -44, 23, -50);
-    g.lineTo(27, -3);
-    g.quadraticCurveTo(0, 5, -27, -3);
-    g.closePath();
-  }, 1.6);
-  // 돌 쌓은 줄(앞으로 휜 띠)과 엇갈린 이음
-  g.strokeStyle = 'rgba(40,36,34,0.55)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  for (let i = 1; i < 6; i++) {
-    const y = -3 - i * 8;
-    const hw = 27 - (i * 8 / 47) * 4;
-    g.moveTo(-hw, y);
-    g.quadraticCurveTo(0, y + 6.4, hw, y);
-    for (let j = 0; j < 5; j++) {
-      const x = -hw + ((j + (i % 2 ? 0.5 : 0)) / 5) * hw * 2 + 4;
-      if (Math.abs(x) > hw - 2) continue;
-      const yy = y + 6.4 * (1 - (x / hw) ** 2) * 0.5;
-      g.moveTo(x, yy);
-      g.lineTo(x, yy + 7.4);
+  penShadow(g, 32, 5.6, 0.46, 2, 0);
+  penFigure(g, () => {
+    for (const [x, dir, base, shade] of [[-18, -1, '#54bda8', '#22706c'], [18, 1, '#eab94e', '#a0701f']]) {
+      penLimb(g, '#8f6242', 1.9, p => { p.moveTo(x, -50); p.lineTo(x, -88); }, { inner: 0.6 });
+      penPart(g, base, p => { p.moveTo(x, -87.4); p.quadraticCurveTo(x + dir * 7, -89, x + dir * 14, -84.6); p.lineTo(x + dir * 9.4, -81); p.lineTo(x + dir * 13.4, -75.8); p.quadraticCurveTo(x + dir * 6, -77, x, -74.6); p.closePath(); }, { shade, sx: 1.4, sy: 2.4, line: 0.7 });
+      penBlob(g, '#e2a848', x, -89.6, 1.9, 1.9, 0, { line: 0.6 });
     }
-  }
-  g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.12)';
-  g.fillRect(-21, -46, 3, 40);
-  // 아치 문(나무 문짝 + 쇠 징)
-  lgInk(g, '#2a1e18', () => { g.moveTo(-8, 1); g.lineTo(-8, -12); g.quadraticCurveTo(0, -22, 8, -12); g.lineTo(8, 1); g.quadraticCurveTo(0, 2.4, -8, 1); g.closePath(); }, 1.3);
-  lgInk(g, '#6e4a2e', () => { g.moveTo(-6.4, 1.2); g.lineTo(-6.4, -11.4); g.quadraticCurveTo(0, -19, 6.4, -11.4); g.lineTo(6.4, 1.2); g.closePath(); }, 0.9);
-  g.strokeStyle = 'rgba(30,18,10,0.6)';
-  g.lineWidth = 0.7;
-  g.beginPath();
-  g.moveTo(0, 1.6);
-  g.lineTo(0, -17.4);
-  g.stroke();
-  g.fillStyle = '#c8b080';
-  for (const [x, y] of [[-3.4, -9], [3.4, -9], [-3.4, -3], [3.4, -3]]) {
-    g.beginPath();
-    g.arc(x, y, 0.8, 0, TAU);
-    g.fill();
-  }
-  // 단청 띠(초록 바탕에 붉은 마름모): 시골 성채의 빛깔
-  lgInk(g, '#2f6e6a', () => { g.moveTo(-23.4, -47); g.quadraticCurveTo(0, -41, 23.4, -47); g.lineTo(23.2, -51); g.quadraticCurveTo(0, -45, -23.2, -51); g.closePath(); }, 1);
-  g.fillStyle = '#d8483a';
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 6.2;
-    const y = -47 + 3 * (1 - (x / 23) ** 2) - 2;
-    g.beginPath();
-    g.moveTo(x, y - 1.4);
-    g.lineTo(x + 1.4, y);
-    g.lineTo(x, y + 1.4);
-    g.lineTo(x - 1.4, y);
-    g.closePath();
-    g.fill();
-  }
-  // 성 위 바닥(돌판)
-  lgInk(g, '#8a857a', () => g.ellipse(0, -51, 23.6, 5.6, 0, 0, TAU), 1.2);
-  // 가운데 쇠 화로(받침 + 그릇) + 숯
-  lgInk(g, '#3a3434', () => g.rect(-3, -58, 6, 6), 1);
-  lgInk(g, '#3a3434', () => { g.moveTo(-12, -66); g.quadraticCurveTo(-10, -57, 0, -57); g.quadraticCurveTo(10, -57, 12, -66); g.closePath(); }, 1.4);
-  const coal = g.createRadialGradient(0, -66, 0, 0, -66, 11);
-  coal.addColorStop(0, '#fff0b0');
-  coal.addColorStop(0.4, '#ff9a3a');
-  coal.addColorStop(1, '#a8301a');
-  g.fillStyle = coal;
-  g.beginPath();
-  g.ellipse(0, -66, 11, 3.2, 0, 0, TAU);
-  g.fill();
-  // 앞쪽 여장(성가퀴): 돌판 앞 테두리에 선 낮은 담 다섯 칸, 칸마다 총안
-  for (let i = -2; i <= 2; i++) {
-    const x = i * 9.2;
-    const base = -47.6 + 3.4 * (1 - (x / 24) ** 2);
-    lgInk(g, i % 2 ? '#8e897e' : '#9c968a', () => g.rect(x - 3.6, base - 8, 7.2, 8), 1.1);
-    g.fillStyle = '#2a2420';
-    g.fillRect(x - 1, base - 5.6, 2, 2.6);
-  }
+    // 돌 성채: 아래가 넓은 둥근 통. 큰 돌 몇 개만 또렷하게
+    penPart(g, S.base, p => { p.moveTo(-27, -3); p.lineTo(-23, -51); p.quadraticCurveTo(0, -45, 23, -51); p.lineTo(27, -3); p.quadraticCurveTo(0, 5, -27, -3); p.closePath(); }, {
+      shade: S.shade, light: S.light, sx: 9, sy: 1, lx: 2.2, ly: 0.4,
+      inside: c => {
+        for (const [x, y, w, h, tone] of [[-22, -37, 11, 7, 0], [-13, -27, 9, 6, 1], [11, -36, 9, 6.4, 1], [-23.4, -16, 10, 7.4, 0], [13.6, -20, 9, 7, 1], [12, -9, 10, 6, 0], [-12, -41, 8, 5, 1]]) {
+          c.fillStyle = tone ? 'rgba(83,90,120,0.55)' : 'rgba(204,212,230,0.5)';
+          c.beginPath(); c.roundRect(x, y, w, h, 1.6); c.fill();
+        }
+      },
+    });
+    // 문: 돌 아치 → 나무 문짝 → 쇠띠
+    penPart(g, '#2b2438', p => { p.moveTo(-9.4, 1.4); p.lineTo(-9.4, -12); p.quadraticCurveTo(-8.6, -21.6, 0, -21.8); p.quadraticCurveTo(8.6, -21.6, 9.4, -12); p.lineTo(9.4, 1.4); p.quadraticCurveTo(0, 2.8, -9.4, 1.4); p.closePath(); }, { line: 0.8 });
+    penPart(g, '#8f6242', p => { p.moveTo(-7, 1.4); p.lineTo(-7, -11.6); p.quadraticCurveTo(-6.4, -18.8, 0, -19); p.quadraticCurveTo(6.4, -18.8, 7, -11.6); p.lineTo(7, 1.4); p.closePath(); }, {
+      shade: '#573625', light: '#c4925f', sx: 2.6, sy: 0, lx: 1, ly: 0.6,
+      inside: c => { c.fillStyle = '#59627a'; c.fillRect(-8, -12.4, 16, 2.2); c.fillRect(-8, -4.6, 16, 2.2); },
+    });
+    penLine(g, 'rgba(30,16,20,0.7)', 0.9, p => { p.moveTo(0, 1.6); p.lineTo(0, -18.6); });
+    // 청록 띠와 금빛 마름모
+    penPart(g, '#2f8a84', p => { p.moveTo(-23.6, -46); p.quadraticCurveTo(0, -40, 23.6, -46); p.lineTo(23.2, -51.6); p.quadraticCurveTo(0, -45.6, -23.2, -51.6); p.closePath(); }, {
+      shade: '#1c4f58', light: '#7fd0be', sx: 6, sy: 1.2, lx: 0, ly: 1, line: 0.8,
+      inside: c => { c.fillStyle = '#ffd36a'; for (let i = -3; i <= 3; i++) { const x = i * 6.3; const y = -45.8 + 3 * (1 - (x / 23) ** 2); c.beginPath(); c.moveTo(x, y - 1.8); c.lineTo(x + 1.7, y); c.lineTo(x, y + 1.8); c.lineTo(x - 1.7, y); c.closePath(); c.fill(); } },
+    });
+    penBlob(g, S.light, 0, -51.6, 24.2, 6, 0, { shade: S.base, sx: 2.4, sy: 2, line: 0.8 });
+    // 쇠 화로와 숯
+    penPart(g, '#59627a', p => p.rect(-3.4, -59, 6.8, 7), { shade: '#323950', sx: 2, sy: 0, line: 0.7 });
+    penPart(g, '#59627a', p => { p.moveTo(-13, -67); p.quadraticCurveTo(-11, -57, 0, -56.8); p.quadraticCurveTo(11, -57, 13, -67); p.closePath(); }, { shade: '#323950', light: '#a5b1cc', sx: 4, sy: 1.8, lx: 1, ly: 1, line: 0.9 });
+    penBlob(g, '#ff8a2c', 0, -66.8, 11.6, 3.4, 0, { shade: '#dc4a1c', light: '#ffd258', sx: 2, sy: 1.2, lx: 1.4, ly: 1, line: 0.8 });
+    // 앞쪽 성가퀴 다섯 칸
+    for (let i = -2; i <= 2; i++) {
+      const x = i * 9.4;
+      const base = -47 + 3.4 * (1 - (x / 24) ** 2);
+      penPart(g, i % 2 ? '#7f86a0' : '#99a1ba', p => p.roundRect(x - 4, base - 9, 8, 9.4, 1.2), { shade: S.shade, light: '#dfe6f4', sx: 2, sy: 1.2, lx: 0.9, ly: 1.1, line: 0.8 });
+      penDot(g, '#2b2438', x, base - 4.8, 1.1, 1.9);
+    }
+  }, 2);
   lgFortCache = canvas;
   return canvas;
 }
@@ -296,9 +217,10 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
       lgFortSprite();
       rxFlameSprite();
       for (let i = 0; i < 6; i++) { starSprite('silver', i); starSprite('gold', i); }
-      for (const color of ['#cfe0ff', '#9fb8ff', '#e8f0ff', '#ff9a3a', '#ffb45a', '#fff0c0', '#ffd27a', '#b8c8ff']) glowSprite(color);
-      glowSprite('#b8c8ff', 128);
+      for (const color of ['#cfe0ff', '#ffb45a', '#ffd27a']) glowSprite(color);
       glowSprite('#ff9a3a', 128);
+      vxBoomFrames(LG_MOONLIGHT, 0.2);
+      vxBolt('light');
     });
   }
 
@@ -444,7 +366,7 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     p.burst(h.x, h.y - 6, n(12), { kind: 'shard', color: '#cfd8ff', speed: 260, life: 0.8, size: 2.8, gravity: 320, spin: 9, additive: false });
     p.burst(h.x, h.y, n(10), { kind: 'smoke', color: 'rgba(70,74,100,0.45)', speed: 150, life: 0.9, size: 12, endSize: 26, additive: false });
     addTrauma(camera, 0.45);
-    addFlash(camera, 0.16, '#e8f0ff');
+    addFlash(camera, 0.1, '#cfdcff');
   }
   function buildFx(tw) {
     particles.burst(tw.x, tw.y - 4, 16, { kind: 'smoke', color: 'rgba(80,66,52,0.5)', speed: 140, life: 0.7, size: 9, endSize: 20, additive: false });
@@ -562,18 +484,16 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
   function drawWorld(state) {
     const L = legendOf(state);
     if (!L) return;
-    ctx.globalCompositeOperation = 'lighter';
     if (L.milkyway) paintMilkyway(L.milkyway, state);
     if (Array.isArray(L.moonHalo)) {
-      for (const h of L.moonHalo) paintHalo(h);
       paintHeld(state);
+      for (const h of L.moonHalo) paintHalo(h);
     }
     if (Array.isArray(L.fireTower)) for (const tw of L.fireTower) paintTowerFire(tw);
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
-  // 은하수: 갈래마다 (1) 회전 뒤쪽으로 끌리는 옅은 잔광 (2) 본 띠 (3) 띠를 따라 바깥으로 흐르는 별 (4) 끝의 큰 별
+  // 은하수: 갈래마다 (1) 지나온 쪽으로 끌리는 초승달 자국 (2) 별 강 (3) 강을 따라 바깥으로 흐르는 별 (4) 끝의 큰 별
   function paintMilkyway(mw, state) {
     const pl = state.player;
     const cx = pl.x;
@@ -583,118 +503,82 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     const width = Math.max(16, mw.width || 34);
     const level = mw.level || 1;
     const band = lgBandSprite();
-    const dim = 1 - busy * 0.3; // 바쁠 때 조금 옅게(적이 먼저)
-    // 축: 피오 둘레 옅은 푸른 빛(피오가 묻히지 않게 약하게)
-    ctx.globalAlpha = 0.2 * dim;
-    ctx.drawImage(glowSprite('#b8c8ff', 128), cx - 50, cy - 50, 100, 100);
+    const dim = 1 - busy * 0.24; // 바쁠 때 조금 옅게(적이 먼저)
     const frame = Math.floor(clock * 10) % 6;
+    const tall = width * 1.72;
     for (let i = 0; i < arms; i++) {
       const a = mw.angle + (i / arms) * TAU;
+      ctx.globalAlpha = 1;
+      vxSwoosh(ctx, cx, cy, len * 0.9, a - mwDir * 0.5, a, width * 0.95, LG_RIVER, 0.46 * dim);
+      if (busy < 0.6) vxSwoosh(ctx, cx, cy, len * 0.58, a - mwDir * 0.46, a, width * 0.8, LG_RIVER, 0.3 * dim);
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(a - mwDir * 0.13);
-      if (busy < 0.5) {
-        // 회전 뒤쪽 잔광(바쁠 때는 빼서 적이 먼저 읽히고 그리기도 가볍게)
-        ctx.globalAlpha = 0.3 * dim;
-        ctx.drawImage(band, len * 0.12, -width * 0.8, len * 0.78, width * 1.6);
-      }
-      ctx.rotate(mwDir * 0.13);
-      ctx.globalAlpha = (0.58 + 0.06 * level) * dim;
-      ctx.drawImage(band, 0, -width * 0.6, len, width * 1.2);
-      // 흐르는 별(안쪽 → 바깥, 옆으로 살짝 일렁인다)
+      ctx.rotate(a);
+      ctx.globalAlpha = (0.8 + 0.03 * level) * dim;
+      ctx.drawImage(band, 0, -tall / 2, len, tall);
       for (let j = 0; j < LG_MW_STARS; j++) {
-        const u = (clock * (0.22 + 0.05 * (j % 3)) + j / LG_MW_STARS + i * 0.13) % 1;
-        if (u < 0.14) continue; // 피오 곁은 비운다
+        const u = (clock * (0.26 + 0.05 * (j % 3)) + j / LG_MW_STARS + i * 0.13) % 1;
+        if (u < 0.2) continue; // 피오 곁은 비운다
         const x = u * len;
-        const y = Math.sin(clock * 2 + j * 2.3 + i) * width * 0.32;
-        const sz = (6 + 6 * lgHash(j, i)) * (1 - u * 0.3);
-        ctx.globalAlpha = Math.sin(u * Math.PI) * dim;
+        const y = Math.sin(clock * 2 + j * 2.3 + i) * width * 0.34;
+        const sz = (5.5 + 4 * lgHash(j, i)) * (1 - u * 0.25);
+        ctx.globalAlpha = Math.min(1, Math.sin(u * Math.PI) * 1.5) * dim;
         ctx.drawImage(starSprite(j % 3 === 0 ? 'gold' : 'silver', (frame + j) % 6), x - sz, y - sz, sz * 2, sz * 2);
       }
       // 끝의 큰 별(갈래 머리)
-      const tip = 13 + level * 1.4;
-      ctx.globalAlpha = 0.9 * dim;
+      const tip = 14 + level * 1.4;
+      ctx.globalAlpha = dim;
       ctx.drawImage(starSprite('silver', frame), len - tip, -tip, tip * 2, tip * 2);
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 
-  // 달무리: 당길 때 = 원 위로 달이 떠오르고, 땅에 달무리 고리(바깥 푸른빛 · 안쪽 옅은 금빛)가 조여들며, 바깥에서 안쪽으로 빛줄이 빨려 든다.
-  // 내리칠 때 = 달이 떨어져 원 가운데를 때린다(충격 고리는 drawFx).
-  // 달무리: 당길 때 = 원 위로 달이 떠오르고, 끄는 범위(h.r) 가장자리에서 빛줄이 안쪽으로 빨려 들며, 내리칠 자리(h.slamR)에 달무리 고리가 조여든다.
-  // 내리칠 때 = 달이 떨어져 원 가운데를 때린다(충격 고리는 drawFx, 코어가 r을 내리치는 범위로 바꾼다).
+  // 달무리: 당길 때 = 달이 떠오르고, 내리칠 자리(h.slamR)에 달빛 띠 하나가 조여들며, 끄는 범위(h.r)에서 초승달 자국이 감겨 든다.
+  // 내리칠 때 = 달이 떨어져 원 가운데를 때린다(터짐은 drawFx, 코어가 r을 내리치는 범위로 바꾼다).
   function paintHalo(h) {
     const r = h.r || 120;
     if (!isOnScreen(camera, h.x, h.y - LG_HALO_H, r + LG_HALO_H)) return;
-    const tMax = h.tMax || (h.phase === 'slam' ? 0.45 : 1.5);
-    const k = clamp((h.t || 0) / tMax, 0, 1);
     const slam = h.phase === 'slam';
-    const ring = slam ? r : h.slamR > 0 ? h.slamR : r; // 달무리 고리 = 내리칠 자리
-    const R = slam ? ring * (0.96 - 0.2 * k) : ring * (1.08 - 0.1 * easeOutCubic(k));
-    const appear = slam ? 1 : clamp((h.t || 0) / 0.25, 0, 1);
-    ctx.lineCap = 'round';
-    if (!slam && h.slamR > 0 && r > h.slamR + 20) {
-      // 끄는 범위 가장자리(옅은 점선 고리): 이 안의 적이 붙잡혀 끌려온다
-      ctx.setLineDash(LG_DASH);
-      ctx.lineDashOffset = clock * 20;
-      ctx.globalAlpha = 0.32 * appear;
-      ctx.strokeStyle = '#cfe0ff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, r, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash(LG_NO_DASH);
+    const t = h.t || 0;
+    if (slam) {
+      // 땅에 박힌 달은 터짐 속으로 짧게 사라진다
+      const q = t / 0.12;
+      if (q < 1) paintMoon(h.x, h.y - 14, 46 * (1 + 0.2 * q), 1 - q, 0.4 * (1 - q), h.y);
+      return;
     }
-    // 땅의 달무리 고리
-    ctx.globalAlpha = 0.22 * appear;
-    ctx.strokeStyle = '#9fb8ff';
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, R, 0, TAU);
-    ctx.stroke();
-    ctx.globalAlpha = 0.85 * appear;
-    ctx.strokeStyle = '#e8f0ff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.globalAlpha = 0.45 * appear;
-    ctx.strokeStyle = '#ffd8a0';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, Math.max(4, R - 6), 0, TAU);
-    ctx.stroke();
-    if (!slam) {
-      // 끄는 범위 가장자리에서 달무리 쪽으로 빨려 드는 빛줄(끌어모음)
-      ctx.strokeStyle = '#cfe0ff';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      const outer = Math.max(r, ring * 1.3);
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * TAU + clock * 0.3;
-        const u = (clock * 1.3 + lgHash(i, 7)) % 1;
-        const rr = outer - (outer - ring * 0.7) * u;
-        const len = 14 + 10 * (1 - u);
-        ctx.moveTo(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr);
-        ctx.lineTo(h.x + Math.cos(a) * (rr - len), h.y + Math.sin(a) * (rr - len));
-      }
-      ctx.globalAlpha = 0.55 * appear;
-      ctx.stroke();
+    const k = clamp(t / (h.tMax || 1.5), 0, 1);
+    const appear = clamp(t / 0.25, 0, 1);
+    const ring = h.slamR > 0 ? h.slamR : r;
+    const outer = Math.max(r, ring * 1.3);
+    ctx.globalAlpha = 1;
+    vxBand(ctx, h.x, h.y, ring * (1.12 - 0.12 * easeOutCubic(k)), 3.8 + 1.8 * k, LG_MOONLIGHT, 0.82 * appear);
+    for (let i = 0; i < 12; i++) {
+      const u = (clock * 0.95 + lgHash(i, 7)) % 1;
+      const rr = outer - (outer - ring * 0.86) * u;
+      const a = (i / 12) * TAU + clock * 1.1 + u * 1.3;
+      const swell = Math.sin(u * Math.PI);
+      vxSwoosh(ctx, h.x, h.y, rr, a - 0.24 - 26 / rr, a, 4 + 9 * swell, LG_MOONLIGHT, 0.9 * appear * swell);
     }
-    // 달과 달빛 기둥
-    const lift = slam ? LG_HALO_H * (1 - k * k) : LG_HALO_H * (0.7 + 0.3 * easeOutCubic(k));
-    const mx = h.x;
-    const my = h.y - lift;
-    ctx.globalAlpha = (slam ? 0.35 : 0.18 + 0.12 * k) * appear;
-    ctx.drawImage(glowSprite('#cfe0ff', 128), mx - 26, my, 52, lift + 6);
-    const ms = (slam ? 30 : 26 + 6 * k) * (1 + 0.04 * Math.sin(clock * 6));
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = appear;
-    ctx.drawImage(lgMoonSprite(), mx - ms, my - ms, ms * 2, ms * 2);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (0.14 + 0.14 * k) * appear;
-    ctx.drawImage(glowSprite('#e8f0ff', 128), mx - ms * 2.4, my - ms * 2.4, ms * 4.8, ms * 4.8);
+    // 마지막 0.3초는 부르르 떨며 내리칠 것을 알린다
+    const shake = k > 0.8 ? Math.sin(clock * 70) * 1.6 : 0;
+    // 코어는 끄는 시간이 끝나는 순간 피해를 준다: 달도 그때 땅에 닿게 마지막 0.1초에 떨어진다
+    const drop = clamp((t - (h.tMax || 1.5)) / LG_SLAM_FALL + 1, 0, 1);
+    const lift = 14 + LG_HALO_H * (0.55 + 0.45 * easeOutCubic(k)) * (1 - drop * drop);
+    paintMoon(h.x + shake, h.y - lift, 34 + 12 * k, appear, 0.22 + 0.14 * k, h.y);
+  }
+  function paintMoon(x, y, half, alpha, shadow, ground) {
+    ctx.globalAlpha = shadow * alpha;
+    ctx.fillStyle = '#150c1d';
+    ctx.beginPath();
+    ctx.ellipse(x, ground, half * 0.62, half * 0.2, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(lgMoonSprite(), x - half, y - half, half * 2, half * 2);
+    ctx.globalAlpha = 1;
   }
 
-  // 달무리에 붙잡힌 적(enemy.haloHeldUntil > t, 코어 legend.pullHalo): 발밑 달빛 고리와 가운데 쪽으로 끌리는 빛 꼬리
+  // 달무리에 붙잡힌 적(enemy.haloHeldUntil > t, 코어 legend.pullHalo): 끌리는 쪽 반대로 남는 짧은 자국. 한 경로로 모아 두 번만 긋는다
   function paintHeld(state) {
     const L = state.legend;
     if (!L || !Array.isArray(L.moonHalo) || !L.moonHalo.length) return;
@@ -702,10 +586,8 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     for (const h of L.moonHalo) if (h.phase === 'pull') { pulling = h; break; }
     if (!pulling) return;
     const t = state.t;
-    const glow = glowSprite('#cfe0ff');
     let n = 0;
-    ctx.strokeStyle = '#e8f0ff';
-    ctx.lineWidth = 1.6;
+    ctx.beginPath();
     for (const e of state.enemies) {
       if (!(e.haloHeldUntil > t) || e.dead || !isOnScreen(camera, e.x, e.y, 20)) continue;
       if (++n > 40) break;
@@ -718,14 +600,20 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
       const dx = hx - e.x;
       const dy = hy - e.y;
       const d = Math.hypot(dx, dy) || 1;
-      ctx.globalAlpha = 0.5;
-      ctx.drawImage(glow, e.x - 10, e.y - 6, 20, 12);
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath();
-      ctx.moveTo(e.x - (dx / d) * 4, e.y - 8 - (dy / d) * 4);
-      ctx.lineTo(e.x - (dx / d) * 16, e.y - 8 - (dy / d) * 16);
-      ctx.stroke();
+      ctx.moveTo(e.x - (dx / d) * 14, e.y - 8 - (dy / d) * 14);
+      ctx.lineTo(e.x - (dx / d) * 27, e.y - 8 - (dy / d) * 27);
     }
+    if (!n) return;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#1c1a44';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#d5e0ff';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   // 요새 불꽃: 화로 위 불꽃 혀 셋(단계가 오르면 크게) + 불빛 무리 + 오르는 불티
@@ -740,18 +628,18 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     const fy = tw.y - (LG_TOWER_TOP - 2) * s;
     const flame = rxFlameSprite();
     const big = (1 + 0.12 * (level - 1)) * fade;
-    ctx.globalAlpha = 0.5 * fade;
-    ctx.drawImage(glowSprite('#ff9a3a', 128), fx - 40 * big, fy - 52 * big, 80 * big, 80 * big);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.34 * fade;
+    ctx.drawImage(glowSprite('#ff9a3a', 128), fx - 36 * big, fy - 48 * big, 72 * big, 72 * big);
+    ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 3; i++) {
       const fl = 0.85 + 0.15 * Math.sin(clock * (13 + i * 3) + i * 1.7);
       const w = (i === 1 ? 18 : 13) * big * fl;
       const hgt = (i === 1 ? 34 : 24) * big * fl;
       const ox = (i - 1) * 6 * s;
       ctx.globalAlpha = 0.95 * fade;
-      ctx.drawImage(flame, fx + ox - w / 2, fy - hgt * 0.92, w, hgt);
+      rxPutFlame(ctx, flame, fx + ox - w / 2, fy - hgt * 0.92, w, hgt);
     }
-    ctx.globalAlpha = 0.9 * fade;
-    ctx.drawImage(glowSprite('#fff0c0'), fx - 8, fy - 14, 16, 16);
     if (Math.random() < 0.4 * (1 - busy * 0.6)) particles.spawn({ kind: 'spark', x: fx + (Math.random() - 0.5) * 14, y: fy - 16, vx: (Math.random() - 0.5) * 30, vy: -70 - Math.random() * 50, size: 2, life: 0.6, color: Math.random() < 0.5 ? '#ffb45a' : '#ffe08a', drag: 0.8 });
   }
 
@@ -798,18 +686,8 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
         const gx0 = moving ? gx - (sh.tx - ox) * 0.09 : ox + (sh.tx - ox) * k0;
         const gy0 = moving ? gy - (sh.ty - oy) * 0.09 : oy + (sh.ty - oy) * k0;
         const h0 = (1 - k0) * top + Math.sin(k0 * Math.PI) * arc;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = '#ff9a3a';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(gx0, gy0 - h0);
-        ctx.lineTo(gx, gy - h);
-        ctx.stroke();
-        ctx.globalAlpha = 0.9;
-        ctx.drawImage(glowSprite('#ff9a3a'), gx - 11, gy - h - 11, 22, 22);
-        ctx.drawImage(glowSprite('#fff0c0'), gx - 4.5, gy - h - 4.5, 9, 9);
-        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        vxDrawBolt(ctx, gx, gy - h, gx - gx0, gy - h - (gy0 - h0), 8.6, 'light', 0.62);
         // 땅 그림자
         ctx.globalAlpha = 0.3;
         ctx.fillStyle = '#03060c';
@@ -821,50 +699,14 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     }
   }
 
-  // ── 효과: 달무리 내리침 충격(달빛 고리 두 겹 + 섬광), 불꽃 탄 터짐(주황 고리 + 불꽃 무리) ──
+  // ── 효과: 달무리 내리침(달이 땅에 닿은 뒤 번지는 터짐), 불꽃 탄 터짐 ──
+  // v0.29: 흰 고리 두 겹 + 큰 섬광을 겹쳐 더하던 것을 그림 터짐(vfxArt)으로. 고리는 하나만
   function drawFx() {
-    let any = false;
-    for (const b of booms) if (b.on) { any = true; break; }
-    if (!any) return;
-    ctx.globalCompositeOperation = 'lighter';
     for (const b of booms) {
       if (!b.on) continue;
-      const k = b.t / b.dur;
-      const fade = 1 - k;
-      if (b.kind === 1) {
-        const rr = b.r * (0.25 + 1.1 * easeOutCubic(k));
-        ctx.globalAlpha = fade * 0.9;
-        ctx.strokeStyle = '#e8f0ff';
-        ctx.lineWidth = 10 * fade + 2;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, rr, 0, TAU);
-        ctx.stroke();
-        ctx.globalAlpha = fade * 0.6;
-        ctx.strokeStyle = '#9fb8ff';
-        ctx.lineWidth = 5 * fade + 1;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, rr * 0.78, 0, TAU);
-        ctx.stroke();
-        if (k < 0.35) {
-          ctx.globalAlpha = (1 - k / 0.35) * 0.7;
-          ctx.drawImage(glowSprite('#e8f0ff', 128), b.x - b.r, b.y - b.r * 0.8, b.r * 2, b.r * 1.6);
-        }
-      } else {
-        const rr = b.r * (0.3 + 0.8 * easeOutCubic(k));
-        ctx.globalAlpha = fade * 0.85;
-        ctx.strokeStyle = '#ffb45a';
-        ctx.lineWidth = 6 * fade + 1;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, rr, 0, TAU);
-        ctx.stroke();
-        if (k < 0.4) {
-          ctx.globalAlpha = (1 - k / 0.4) * 0.75;
-          ctx.drawImage(glowSprite('#ff9a3a', 128), b.x - b.r * 0.7, b.y - b.r * 0.9, b.r * 1.4, b.r * 1.4);
-        }
-      }
+      if (b.kind === 1) vxBlast(ctx, b.x, b.y, b.r, b.t / b.dur, LG_MOONLIGHT, 0.2, b.x);
+      else vxBoom(ctx, b.x, b.y - 6, b.r * 0.86, b.t / b.dur, 'fire', 0.32);
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   return { killCauses, reset, prewarm, handle, update, addLights, collect, drawItem, drawUnder, drawWorld, drawShots, drawFx };

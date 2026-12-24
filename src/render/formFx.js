@@ -7,7 +7,8 @@ import { TAU, clamp, lerp } from '../core/math.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { eaGlow, eaFlame, eaBurst, eaRingWave } from './emberArt.js';
 import { faSweep, faPillar, faSwirl, faShell, faBigStar } from './formArt.js';
-import { rxBolt, rxCrystalSprite, rxLanternSprite } from './rosterFx.js';
+import { rxCrystalSprite, rxLanternSprite } from './rosterFx.js';
+import { taZap } from './toolArt.js';
 
 const FF_MAX = 60;
 const FF_HOP = 0.24;
@@ -227,23 +228,7 @@ export function createFormFx({ ctx, camera, particles }) {
   function paintNet(net, state) {
     const kick = clamp(1 - (state.t - net.hitAt) / 0.2, 0, 1);
     const flick = Math.floor(clock * 15);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    for (const [width, color, alpha] of [[13, '#7a5cff', 0.2 + 0.16 * kick], [5.4, '#b69aff', 0.42 + 0.3 * kick], [2.2, '#fff4c0', 0.8 + 0.2 * kick]]) {
-      ctx.lineWidth = width * (1 + 0.55 * kick);
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      net.links.forEach((link, i) => {
-        const len = Math.hypot(link.x1 - link.x0, link.y1 - link.y0);
-        rxBolt(ctx, link.x0, link.y0, link.x1, link.y1, Math.max(4, Math.round(len / 26)), 13, flick + i * 11, false);
-      });
-      ctx.stroke();
-    }
-    ctx.restore();
-    for (const link of net.links) eaGlow(ctx, '#ffe9a8', link.x0, link.y0, 20 + 8 * kick, 0.7);
+    net.links.forEach((link, i) => taZap(ctx, [{ x: link.x0, y: link.y0 }, { x: link.x1, y: link.y1 }], 0.3 * (1 - kick), 17 + flick * 31 + i * 7, 0.7 + 0.5 * kick));
   }
 
   // 질긴 빛실에 걸린 적: 보랏빛 실 세 가닥이 몸을 감는다
@@ -266,28 +251,36 @@ export function createFormFx({ ctx, camera, particles }) {
     }
   }
 
-  // 던지는 등불: 지나온 자리에 굵은 빛 꼬리, 등불은 커진다
+  // 던지는 등불: 지나온 자리에 굵어지는 불빛 띠, 등불은 커진다
   function paintToss(state) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
     for (const tail of tails) {
-      for (let i = 1; i < tail.length; i++) {
-        const k = i / tail.length;
-        ctx.globalAlpha = 0.62 * k;
-        ctx.strokeStyle = '#ffb04a';
-        ctx.lineWidth = 3 + 9 * k;
+      if (tail.length < 3) continue;
+      for (const [w, color, alpha] of [[8.6, '#74400a', 0.42], [6.6, '#ffb53a', 0.85], [2.6, '#fff0a4', 0.95]]) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(tail[i - 1].x, tail[i - 1].y);
-        ctx.lineTo(tail[i].x, tail[i].y);
-        ctx.stroke();
+        for (let side = 0; side < 2; side++) {
+          for (let j = 0; j < tail.length; j++) {
+            const i = side ? tail.length - 1 - j : j;
+            const p = tail[Math.max(0, i - 1)];
+            const q = tail[Math.min(tail.length - 1, i + 1)];
+            const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+            const half = ((i / (tail.length - 1)) * w) * (side ? -1 : 1);
+            const px = tail[i].x - ((q.y - p.y) / d) * half;
+            const py = tail[i].y + ((q.x - p.x) / d) * half;
+            if (!side && j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+        }
+        ctx.closePath();
+        ctx.fill();
       }
     }
-    ctx.restore();
+    ctx.globalAlpha = 1;
     const orbs = state.orbiters || [];
     const s = 1.35 + 0.35 * (state.weaponFx ? state.weaponFx.toss : 0);
     for (const orb of orbs) {
-      eaGlow(ctx, '#ffd27a', orb.x, orb.y, 25 * s, 0.85);
+      eaGlow(ctx, '#ffd27a', orb.x, orb.y, 22 * s, 0.45);
       ctx.drawImage(rxLanternSprite(), orb.x - 7 * s, orb.y - 9.6 * s, 14 * s, 18 * s);
     }
   }
@@ -304,19 +297,7 @@ export function createFormFx({ ctx, camera, particles }) {
         case 'hop': {
           const mx = lerp(item.x0, item.x1, Math.min(1, k * 2.2));
           const my = lerp(item.y0, item.y1, Math.min(1, k * 2.2));
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.lineCap = 'round';
-          for (const [width, color, alpha] of [[6, '#7cd02c', 0.4], [2, '#f4ffd8', 0.85]]) {
-            ctx.globalAlpha = alpha * (1 - k);
-            ctx.lineWidth = width;
-            ctx.strokeStyle = color;
-            ctx.beginPath();
-            ctx.moveTo(item.x0, item.y0);
-            ctx.lineTo(mx, my);
-            ctx.stroke();
-          }
-          ctx.restore();
+          taZap(ctx, [{ x: item.x0, y: item.y0 }, { x: mx, y: my }], k * 0.8, 23 + Math.round(item.x0 + item.y0), 0.8);
           break;
         }
         case 'pillar':

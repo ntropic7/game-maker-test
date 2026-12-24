@@ -11,6 +11,8 @@ import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory } from '../growth.js';
 import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
+import { ptStand, ptStandBox } from '../render/portraitArt.js';
+import { ttLogo, ttMount } from './titleArt.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
 import { uiEmberMarkup, uiEmberPlay, uiEmberIcon } from './emberCards.js';
@@ -28,6 +30,8 @@ import { uiItemInfo, uiFindBagItem, uiTrialItem } from './itemInfo.js';
 import { uiV22Text } from './v22copy.js';
 // v0.22 판 기록 데이터: Core-M 계약(§12.6 runHistory) 임시 대체. 병합 때 '../growth.js'로 바꾼다(PM)
 import { uiIntroMarkup } from './intro.js';
+import { xsMount } from './introArt.js';
+import { rvMount } from './resultArt.js';
 import { AUDIO_CHEST } from '../audio/audio.js';
 // v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
@@ -43,6 +47,11 @@ const uiSpeakerFace = id => (UI_HERO_FACE[id] ? uiCharFace(UI_HERO_FACE[id]) : f
 const UI_HINT_QUIET_MS = 15000;
 const UI_WAIT_NOTES = 2;
 // 마을에 돌아온 주민의 한 마디 / 아직 못 만난 주민이 있는 곳(다음 판의 작은 목표)
+// v0.29 시작 화면에 서는 자리 [가로 %, 한 걸음 뒤]: 넷일 때 · 너울까지 다섯일 때
+const UI_STAND_SPOT = [
+  { bori: [8, 0], rang: [22, 1], dodam: [81, 1], nuri: [94, 0] },
+  { bori: [6, 0], neoul: [20, 1], dodam: [77, 1], rang: [87, 0], nuri: [97, 0] },
+];
 const UI_REMARKS = {
   bori: ['어젯밤엔 고마웠다, 얘야.', '과수원 길가'],
   dodam: ['등대에 대포 달아 뒀어요.', '과수원 동쪽'],
@@ -348,6 +357,7 @@ export function createUI(root, handlers) {
   let reviveTimer = 0;
   let introToken = 0;
   let introKey = null;
+  let introStop = null;
   let codexKey = null;
   const last = {};
   let toastTimer = 0;
@@ -1410,6 +1420,8 @@ export function createUI(root, handlers) {
       removeEventListener('keydown', introKey, true);
       introKey = null;
     }
+    if (introStop) introStop();
+    introStop = null;
     if (intro.hidden) return;
     introToken += 1;
     intro.hidden = true;
@@ -1426,9 +1438,10 @@ export function createUI(root, handlers) {
     }
     closeIntro();
     const token = ++introToken;
-    intro.className = id === 'weaver' ? 'exp-intro exp-weaver exp-thread' : `exp-intro exp-${id}`; // 다올은 빛실 그림(움직임)을 같이 쓴다
+    intro.className = `exp-intro exp-${id}`;
     intro.innerHTML = markup;
     intro.hidden = false;
+    introStop = xsMount(intro.querySelector('.xi-art'), id, matchMedia('(prefers-reduced-motion: reduce)').matches);
     let done = false;
     intro.querySelector('#exp-intro-start').addEventListener('click', () => {
       if (done || token !== introToken) return;
@@ -1551,12 +1564,10 @@ export function createUI(root, handlers) {
   function showTitle(profile) {
     // 너울은 나루가 열렸거나 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
     const people = profile.met?.neoul ? UI_VILLAGE_ORDER : UI_VILLAGE_ORDER.filter(id => id !== 'neoul');
-    const met = people.filter(id => profile.met?.[id]);
     const lit = profile.windows ?? windowsLit(profile.totalRescued);
     const soundOn = Boolean(profile.settings.music || profile.settings.sfx);
-    const latest = [...people].reverse().find(id => profile.met?.[id]) || 'bori';
     const firstNight = !profile.runs;
-    const houses = Array.from({ length: 4 }, (_, h) => `<span class="house">${Array.from({ length: 4 }, (_, w) => `<i class="${h * 4 + w < lit ? 'lit' : ''}"></i>`).join('')}</span>`).join('');
+    const spots = UI_STAND_SPOT[people.length > 4 ? 1 : 0];
     // 첫 판은 언제나 피오의 튜토리얼 밤이다: 출동 단추 하나.
     if (!titleChar) titleChar = uiLastChar(profile);
     lastProfile = profile;
@@ -1594,28 +1605,24 @@ export function createUI(root, handlers) {
     closeVillage();
     screen.className = 'screen';
     screen.innerHTML = `<section class="title-screen${firstNight ? ' first' : ' returning has-char'}" aria-labelledby="title-logo">
+      <canvas class="title-art" id="title-art" aria-hidden="true"></canvas>
       <button class="icon-button sound-btn" id="sound-btn" type="button" aria-pressed="${soundOn}" aria-label="소리">${icon(soundOn ? 'soundOn' : 'soundOff')}</button>
+      ${uiTitleTools(firstNight)}
       <header class="title-top">
         <p class="eyebrow">AFTERLIGHT CARAVAN</p>
-        <h1 class="logo" id="title-logo">새벽빛 구조대</h1>
-        <p class="promise">주민을 모아 등대로.<br>많을수록 크게 터진다.</p>
-        ${uiTitleTools(firstNight)}
+        <h1 class="logo" id="title-logo"><canvas id="title-logo-art" aria-hidden="true"></canvas><span>새벽빛 구조대</span></h1>
       </header>
+      <section class="title-stage" id="title-stage" aria-label="등대 마을 사람들" data-char="${titleChar}">
+        ${people.map(id => {
+          const known = Boolean(profile.met?.[id]);
+          const [, , wide, high] = ptStandBox(id);
+          const [x, back] = spots[id];
+          return `<button class="villager${known ? ' met' : ''}${back ? ' back' : ''}" type="button" data-villager="${id}" aria-pressed="false" aria-label="${known ? NAMED_NAMES[id] : '아직 못 만난 주민'}" style="--x:${x};--w:${wide};--h:${high}"><img src="${ptStand(id, known)}" alt=""></button>`;
+        }).join('')}
+        <p class="village-say" id="village-say" aria-live="polite"></p>
+      </section>
       <div class="title-bottom">
-        <section class="village" aria-label="등대 마을">
-          <div class="village-people">
-            ${people.map(id => {
-              const known = Boolean(profile.met?.[id]);
-              return `<button class="villager${known ? ' met' : ''}${id === latest ? ' on' : ''}" type="button" data-villager="${id}" aria-pressed="${id === latest}" aria-label="${known ? NAMED_NAMES[id] : '아직 못 만난 주민'}">${faceSvg(id, known)}</button>`;
-            }).join('')}
-          </div>
-          <p class="village-say" id="village-say" aria-live="polite"></p>
-          <div class="village-lights" aria-label="창문 불빛 ${lit}/16">
-            <span class="houses" aria-hidden="true">${houses}</span>
-            <span class="lights-label">창문 <b>${lit}</b>/16 · 만난 주민 <b>${met.length}</b>/${people.length}</span>
-          </div>
-          ${villageRow}
-        </section>
+        ${villageRow}
         ${start}
       </div>
     </section>`;
@@ -1626,18 +1633,31 @@ export function createUI(root, handlers) {
     // v0.26 이야기(줄거리 다섯 장)를 다시 본다
     $('#story-btn')?.addEventListener('click', () => showStory('replay'));
 
+    // v0.29 시작 화면 그림(titleArt.js): 고른 캐릭터가 큰 달 앞에 서고, 구한 주민은 양옆에 선다. 창문은 구한 만큼 켜진다
+    const stage = $('#title-stage');
+    ttLogo($('#title-logo-art'));
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, lit: () => lit, asleep: () => Boolean(village), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
+    // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {
       const known = Boolean(profile.met?.[id]);
       say.className = `village-say${known ? '' : ' unknown'}`;
       say.innerHTML = known ? `<b>${NAMED_NAMES[id]}</b>${UI_REMARKS[id][0]}` : `<b>못 만난 주민</b>${UI_REMARKS[id][1]}`;
+      let who = null;
       screen.querySelectorAll('[data-villager]').forEach(button => {
         const on = button.dataset.villager === id;
-        button.classList.toggle('on', on);
         button.setAttribute('aria-pressed', String(on));
+        if (on) who = button;
       });
+      const half = say.offsetWidth / 2;
+      const x = Math.max(half, Math.min(stage.clientWidth - half, who.offsetLeft)); // 주민의 offsetLeft는 몸 가운데(CSS translateX(-50%))
+      say.style.left = `${x}px`;
+      say.style.bottom = `${stage.clientHeight - who.offsetTop + 7}px`;
+      say.style.setProperty('--tip', `${who.offsetLeft - x}px`);
+      say.classList.add('go');
     };
-    speak(latest);
+    const greeter = [...people].reverse().find(id => profile.met?.[id] && id !== titleChar);
+    if (greeter && stage.clientHeight > 90) speak(greeter); // 칸이 낮으면 말풍선이 주인공을 가린다
     screen.querySelectorAll('[data-villager]').forEach(button => button.addEventListener('click', () => speak(button.dataset.villager)));
     let started = false;
     const bindStart = () => {
@@ -1689,6 +1709,7 @@ export function createUI(root, handlers) {
     // 캐릭터 칸: 누르면 고르기만 한다(출발은 아래 단추). 고른 캐릭터의 한 줄과 출발 단추가 바뀐다.
     screen.querySelectorAll('.char-tile').forEach(tile => tile.addEventListener('click', () => {
       titleChar = tile.dataset.char;
+      stage.dataset.char = titleChar; // 도담을 고르면 주민 자리의 도담은 비킨다
       screen.querySelectorAll('.char-tile').forEach(other => {
         const on = other === tile;
         other.classList.toggle('on', on);
@@ -1802,6 +1823,20 @@ export function createUI(root, handlers) {
     }
   }
 
+  // 결과 머리 그림(resultArt.js): 제목 바로 위에 주인공이 선다. 캔버스가 화면에서 빠지면 스스로 멈춘다
+  function mountResultArt() {
+    const canvas = $('#result-art');
+    const scroller = $('#result-scroll');
+    if (!canvas) return;
+    rvMount(canvas, {
+      char: canvas.dataset.char,
+      kind: canvas.dataset.kind,
+      feet: $('#result-title').offsetTop - 3,
+      reduced: uiReducedMotion(),
+      hidden: () => scroller.scrollTop > canvas.offsetHeight,
+    });
+  }
+
   function showRecord(entry, profile, from, index) {
     if (!entry) return;
     closeCodex();
@@ -1812,6 +1847,7 @@ export function createUI(root, handlers) {
     const { summary, result } = uiRecordSummary(entry);
     screen.className = 'screen dim result-dim record-dim';
     screen.innerHTML = uiResultMarkup({ summary, answers: {}, result });
+    mountResultArt();
     uiFocus($('#result-title'));
     // v0.23 이 판 기록 복사(저장된 그 판 기록, 없으면 그 판 history 항목과 최근 12판 짧은 꼴)
     $('#record-copy').addEventListener('click', () => copyLog(recordLogText(profile, entry), $('#record-copy-text'), $('#result-scroll')));
@@ -1999,6 +2035,7 @@ export function createUI(root, handlers) {
     hideChest();
     screen.className = 'screen dim result-dim';
     screen.innerHTML = uiResultMarkup({ summary, answers, village, result, lines });
+    mountResultArt();
     // v0.20 소리(main의 handlers.playCue): 도장이 종이에 닿는 순간(UI_STAMP_HIT초 뒤) 랭크 소리, 새 도전 과제 띠가 뜨는 순간 달성 소리.
     // 동작 줄이기면 도장은 바로 놓이므로 지금 울리고, 달성 소리는 0.6초 떨어뜨린다
     const still = uiReducedMotion();
@@ -2382,7 +2419,7 @@ export function createUI(root, handlers) {
     showVillage: openVillage,
     villageOpen: () => (village ? village.tab() : null),
     // 설명 카드가 열려 있으면 그 실험 id(테스트·화면 검토용), 아니면 null.
-    introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder|thread|graze)/) || [])[1] || null), // 다올은 exp-thread도 달고 있어 weaver를 먼저 본다
+    introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder)/) || [])[1] || null),
     codexOpen: () => !codex.hidden && panelKind === 'codex',
     // v0.23 처음 보는 것 카드(main.js가 판을 멈추고 연다) · 자리 다시 잡기(화면 크기 바뀜) · 닫기 · 열린 카드 열쇠 · 화면(DOM) 대상 자리
     showMeet,

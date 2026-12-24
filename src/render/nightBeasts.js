@@ -18,6 +18,8 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, drawBossBody, drawBossGlow } from './bossArt.js';
+import { MB_EYES, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY } from './mobArt.js';
+import { vxHitState, vxWhiten } from './vfxArt.js';
 
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const NB_INK = '#140f1f';
@@ -65,31 +67,6 @@ function nbCanvas(w, h, px) {
   g.lineCap = 'round';
   return { canvas, g };
 }
-function nbInk(g, fill, path, line = 1.2) {
-  g.beginPath();
-  path();
-  g.fillStyle = fill;
-  g.fill();
-  g.lineWidth = line;
-  g.strokeStyle = NB_INK;
-  g.lineJoin = 'round';
-  g.stroke();
-}
-function nbOval(g, x, y, rx, ry, fill) {
-  g.fillStyle = fill;
-  g.beginPath();
-  g.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
-  g.fill();
-}
-// 초승달 무늬(밤거미 등): 바깥 곡선과 안쪽 곡선 두 개로
-function nbCrescent(g, x, y, r, fill) {
-  g.fillStyle = fill;
-  g.beginPath();
-  g.moveTo(x + r * 0.35, y - r);
-  g.quadraticCurveTo(x - r * 1.45, y, x + r * 0.35, y + r);
-  g.quadraticCurveTo(x - r * 0.55, y, x + r * 0.35, y - r);
-  g.fill();
-}
 
 // 그림 묶음: 자세 × 8프레임, 피격 흰 실루엣은 처음 맞을 때 굽는다. scale은 우두머리처럼 같은 그림을 크게 구울 때.
 function nbSheet(w, h, foot, poses, draw, scale = 1) {
@@ -111,9 +88,7 @@ function nbBakeWhite(sheet, pose, f) {
   canvas.height = base.height;
   const g = canvas.getContext('2d');
   g.drawImage(base, 0, 0);
-  g.globalCompositeOperation = 'source-in';
-  g.fillStyle = '#fff8ec';
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  vxWhiten(g, canvas.width, canvas.height);
   return canvas;
 }
 function nbFrame(sheet, pose, f, white) {
@@ -125,385 +100,6 @@ function nbFrame(sheet, pose, f, white) {
     list[i] = c;
   }
   return c;
-}
-
-// ── 밤거미(spider): 앞모습. 등에 옅은 초승달 무늬, 다리 여덟. pose 0 걷기, 1 겨눔(배를 치켜들고 앞다리를 든다), 2 뱉음(움찔) ──
-const NB_SP_FOOT_X = [12.5, 16.5, 17.5, 14.5];
-const NB_SP_FOOT_Y = [2.2, 0.4, -1.6, -3.6];
-const NB_SP_KNEE_X = [9.5, 12.5, 13.5, 11];
-const NB_SP_KNEE_Y = [-15, -17.5, -18, -16.5];
-// 몸 높이(걷기는 프레임마다 살짝 출렁인다): 눈 자리 계산이 같은 값을 쓴다
-function nbSpiderBob(pose, f) {
-  if (pose === 2) return 1.4;
-  if (pose === 1) return 0;
-  return -Math.abs(Math.sin((f / NB_FRAMES) * TAU)) * 0.6;
-}
-function nbSpiderHeadY(pose, f) {
-  return (pose === 1 ? -10.8 : pose === 2 ? -8.4 : -9.6) + nbSpiderBob(pose, f);
-}
-function nbSpiderLegs(g, pose, ph, by, width, color, joint) {
-  g.beginPath();
-  for (let i = 3; i >= 0; i--) {
-    for (let s = -1; s <= 1; s += 2) {
-      // 걷기: 대각 네 다리씩 번갈아 든다
-      const wave = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
-      const lift = pose === 0 ? Math.max(0, Math.sin(wave)) * 2.6 : 0;
-      const slide = pose === 0 ? Math.cos(wave) * 0.9 : 0;
-      let fx = s * NB_SP_FOOT_X[i];
-      let fy = NB_SP_FOOT_Y[i] - lift + slide;
-      let kx = s * NB_SP_KNEE_X[i];
-      let ky = NB_SP_KNEE_Y[i] - lift * 0.5 + by;
-      if (pose === 1 && i === 0) {
-        // 겨눔: 앞다리를 치켜들어 "뭔가 한다"가 먼저 읽힌다
-        fx = s * 10.5;
-        fy = -17 + by;
-        kx = s * 12.5;
-        ky = -23 + by;
-      } else if (pose === 1) fx *= 1.05;
-      if (pose === 2) {
-        fx *= 1.12;
-        ky += 2;
-      }
-      g.moveTo(s * 4.2, -9.6 + (i - 1.5) * 1.5 + by);
-      g.lineTo(kx, ky);
-      g.lineTo(fx, fy);
-    }
-  }
-  g.strokeStyle = NB_INK;
-  g.lineWidth = width;
-  g.stroke();
-  g.strokeStyle = color;
-  g.lineWidth = width * 0.52;
-  g.stroke();
-  if (joint) {
-    // 무릎 마디의 옅은 띠(다리가 어둠에 묻히지 않게)
-    g.fillStyle = joint;
-    g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      for (let s = -1; s <= 1; s += 2) {
-        if (pose === 1 && i === 0) continue;
-        const wave = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
-        const lift = pose === 0 ? Math.max(0, Math.sin(wave)) * 2.6 : 0;
-        const kx = s * NB_SP_KNEE_X[i];
-        const ky = NB_SP_KNEE_Y[i] - lift * 0.5 + by + (pose === 2 ? 2 : 0);
-        g.moveTo(kx + 1, ky);
-        g.arc(kx, ky, 1, 0, TAU);
-      }
-    }
-    g.fill();
-  }
-}
-function nbDrawSpider(g, pose, f) {
-  const ph = (f / NB_FRAMES) * TAU;
-  const by = nbSpiderBob(pose, f);
-  g.fillStyle = 'rgba(3,6,12,0.4)';
-  g.beginPath();
-  g.ellipse(0, 0, 15, 4.2, 0, 0, TAU);
-  g.fill();
-  // 배(뒤): 겨눔이면 치켜들어 실젖을 내민다
-  const ay = (pose === 1 ? -21.5 : pose === 2 ? -15.6 : -17) + by;
-  const arx = pose === 1 ? 8.8 : 9.6;
-  const ary = pose === 1 ? 9.4 : pose === 2 ? 7.4 : 8.2;
-  const belly = g.createRadialGradient(-3, ay - 3.5, 0.8, 0, ay, arx * 1.15);
-  belly.addColorStop(0, '#6a5a92');
-  belly.addColorStop(0.55, '#33284f');
-  belly.addColorStop(1, '#150f24');
-  nbInk(g, belly, () => g.ellipse(0, ay, arx, ary, 0, 0, TAU), 1.4);
-  g.strokeStyle = 'rgba(176,190,255,0.5)'; // 달빛 테
-  g.lineWidth = 0.9;
-  g.beginPath();
-  g.ellipse(0, ay, arx - 1.4, ary - 1.4, 0, 3.55, 4.75);
-  g.stroke();
-  nbCrescent(g, -0.6, ay - 1.6, 4.2, 'rgba(240,232,200,0.9)');
-  nbOval(g, -4.8, ay + 3.2, 1, 0.8, 'rgba(240,232,200,0.5)');
-  nbOval(g, 4.8, ay + 3.2, 1, 0.8, 'rgba(240,232,200,0.5)');
-  if (pose === 1) nbInk(g, '#dfe2f4', () => g.ellipse(0, ay - ary + 0.6, 2.2, 1.6, 0, 0, TAU), 0.8); // 실젖에 맺힌 실
-  nbSpiderLegs(g, pose, ph, by, 2.5, '#40365c', 'rgba(150,140,190,0.8)');
-  // 머리가슴
-  const hy = nbSpiderHeadY(pose, f);
-  const head = g.createRadialGradient(-2, hy - 2.4, 0.5, 0, hy, 7.4);
-  head.addColorStop(0, '#5a4c7e');
-  head.addColorStop(1, '#1a1330');
-  nbInk(g, head, () => g.ellipse(0, hy, 6.4, 5.2, 0, 0, TAU), 1.3);
-  // 작은 홑눈 넷(어두운 붉은 점). 발광 눈 둘은 조명 위에서.
-  nbOval(g, -3.6, hy - 2.6, 0.7, 0.7, '#7a2a3a');
-  nbOval(g, 3.6, hy - 2.6, 0.7, 0.7, '#7a2a3a');
-  nbOval(g, -1.3, hy - 3.6, 0.6, 0.6, '#7a2a3a');
-  nbOval(g, 1.3, hy - 3.6, 0.6, 0.6, '#7a2a3a');
-  // 엄니
-  const open = pose === 2 ? 1.2 : pose === 1 ? 0.6 : 0;
-  for (let s = -1; s <= 1; s += 2) {
-    nbInk(g, '#e8dcc0', () => {
-      g.moveTo(s * 1.2, hy + 3.4);
-      g.quadraticCurveTo(s * (2.8 + open), hy + 5.4, s * (1.4 + open * 0.6), hy + 7.6);
-      g.lineTo(s * 0.6, hy + 4.2);
-      g.closePath();
-    }, 0.8);
-  }
-}
-
-// ── 새끼 거미(spiderling): 작고 빠른 옅은 보랏빛 거미. 프레임마다 다리를 재게 놀린다 ──
-function nbDrawSpiderling(g, pose, f) {
-  const ph = (f / NB_FRAMES) * TAU;
-  g.fillStyle = 'rgba(3,6,12,0.38)';
-  g.beginPath();
-  g.ellipse(0, 0, 7.5, 2.2, 0, 0, TAU);
-  g.fill();
-  g.beginPath();
-  for (let i = 0; i < 4; i++) {
-    for (let s = -1; s <= 1; s += 2) {
-      const wave = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
-      const lift = Math.max(0, Math.sin(wave)) * 1.4;
-      const fx = s * [5.6, 7.4, 7.8, 6.4][i];
-      const fy = [1, 0.2, -0.8, -1.8][i] - lift;
-      g.moveTo(s * 1.8, -4.4 + (i - 1.5) * 0.7);
-      g.lineTo(s * [4.4, 5.6, 6, 5][i], -8.2 - lift * 0.4);
-      g.lineTo(fx, fy);
-    }
-  }
-  g.strokeStyle = NB_INK;
-  g.lineWidth = 1.7;
-  g.stroke();
-  g.strokeStyle = '#7a6c9a';
-  g.lineWidth = 0.8;
-  g.stroke();
-  const body = g.createRadialGradient(-1, -9, 0.3, 0, -8, 4.6);
-  body.addColorStop(0, '#b8a8d8');
-  body.addColorStop(1, '#4a3e66');
-  nbInk(g, body, () => g.ellipse(0, -8, 4, 3.4, 0, 0, TAU), 1);
-  nbInk(g, '#3a2e52', () => g.ellipse(0, -4.6, 2.8, 2.3, 0, 0, TAU), 0.9);
-  nbOval(g, -1.4, -8.8, 0.9, 0.7, 'rgba(255,250,236,0.5)');
-}
-
-// ── 도깨비불(wisp): 탁한 청록·보라 불꽃 몸에 하얀 심지, 잉크 테두리, 빈 눈구멍과 일그러진 입(발광 눈은 조명 위).
-// 피오의 "도깨비 반딧불"(맑은 파란 불, 얼굴 없음)과 한눈에 갈리게: 색이 탁하고, 테두리와 얼굴이 있고, 눈이 붉다.
-// pose 0 불꽃, 1 심지(동그랗게 뭉친 불덩이 + 머리의 하얀 심지). 원점 = 불꽃 밑동. 떠 있는 높이(NB_WISP_ALT)만큼 올려 그린다. ──
-function nbFlame(g, cx, base, w, top, sway) {
-  g.beginPath();
-  g.moveTo(cx + sway, top);
-  g.bezierCurveTo(cx + w * 0.35 + sway * 0.5, top + (base - top) * 0.35, cx + w, base - w * 1.1, cx + w * 0.8, base - w * 0.35);
-  g.quadraticCurveTo(cx, base + w * 0.35, cx - w * 0.8, base - w * 0.35);
-  g.bezierCurveTo(cx - w, base - w * 1.1, cx - w * 0.35 + sway * 0.5, top + (base - top) * 0.35, cx + sway, top);
-  g.closePath();
-}
-function nbDrawWisp(g, pose, f) {
-  const ph = (f / NB_FRAMES) * TAU;
-  if (pose === 1) {
-    // 심지: 불이 동그랗게 뭉치고 머리에 하얀 심지가 선다(심지 끝 불똥은 조명 위에서 깜빡인다)
-    const halo = g.createRadialGradient(0, -12, 2, 0, -12, 15);
-    halo.addColorStop(0, 'rgba(120,200,180,0.5)');
-    halo.addColorStop(1, 'rgba(90,60,140,0)');
-    g.fillStyle = halo;
-    g.fillRect(-16, -28, 32, 30);
-    const orb = g.createRadialGradient(-2.4, -14.4, 1, 0, -12, 10.5);
-    orb.addColorStop(0, '#e8fff6');
-    orb.addColorStop(0.4, '#5fb0a0');
-    orb.addColorStop(1, '#4a2e78');
-    g.fillStyle = orb;
-    g.beginPath();
-    g.arc(0, -12 + Math.sin(ph * 2) * 0.4, 9.6, 0, TAU);
-    g.fill();
-    g.strokeStyle = NB_INK;
-    g.lineWidth = 1.3;
-    g.stroke();
-    g.strokeStyle = NB_INK; // 하얀 심지(잉크 테 + 흰 심)
-    g.lineWidth = 2.6;
-    g.beginPath();
-    g.moveTo(0, -21.4);
-    g.quadraticCurveTo(1.6, -24.4, 0.6, -27);
-    g.stroke();
-    g.strokeStyle = '#f4fff8';
-    g.lineWidth = 1.3;
-    g.stroke();
-    // 겁먹은 얼굴: 눈구멍 둘과 동그란 입
-    nbOval(g, -2.6, -13, 2, 2.3, 'rgba(16,10,30,0.75)');
-    nbOval(g, 2.6, -13, 2, 2.3, 'rgba(16,10,30,0.75)');
-    nbOval(g, 0, -8.6, 1.4, 1.2, 'rgba(16,10,30,0.8)');
-    return;
-  }
-  const sway = Math.sin(ph) * 1.8;
-  const lean = Math.sin(ph + 1.3) * 1.1;
-  // 어깨의 작은 혀 둘(보라)이 엇갈려 일렁인다
-  for (let s = -1; s <= 1; s += 2) {
-    const k = Math.sin(ph * 2 + (s > 0 ? 1.7 : 0));
-    nbFlame(g, s * 7.4, -9, 3.6, -20 - k * 2.2, s * 1.2);
-    g.fillStyle = 'rgba(96,62,150,0.92)';
-    g.fill();
-    g.strokeStyle = NB_INK;
-    g.lineWidth = 1;
-    g.stroke();
-  }
-  // 겉불(탁한 보라) → 속불(탁한 청록) → 하얀 심
-  nbFlame(g, 0, -2, 11.4, -40 + Math.sin(ph * 2) * 1.8, sway);
-  g.fillStyle = 'rgba(86,56,140,0.95)';
-  g.fill();
-  g.strokeStyle = NB_INK;
-  g.lineWidth = 1.4;
-  g.stroke();
-  nbFlame(g, lean * 0.4, -3.4, 8.6, -32 + Math.sin(ph * 2 + 1) * 1.4, sway * 0.7 + lean);
-  g.fillStyle = 'rgba(70,150,134,0.95)';
-  g.fill();
-  nbFlame(g, lean * 0.5, -5, 4.6, -22 + Math.sin(ph * 2 + 2) * 1, sway * 0.4 + lean);
-  g.fillStyle = 'rgba(232,255,246,1)';
-  g.fill();
-  // 하얀 심지(초 심지처럼 불 밑동에 선다)
-  g.strokeStyle = '#f4fff8';
-  g.lineWidth = 1.2;
-  g.beginPath();
-  g.moveTo(lean * 0.5, -3);
-  g.lineTo(lean * 0.5 + sway * 0.2, -9);
-  g.stroke();
-  // 얼굴: 빈 눈구멍 둘과 비뚤어진 웃음(도깨비)
-  nbOval(g, -3.2, -16.6, 2.3, 2.7, 'rgba(16,10,30,0.72)');
-  nbOval(g, 3.2, -16.6, 2.3, 2.7, 'rgba(16,10,30,0.72)');
-  g.strokeStyle = 'rgba(16,10,30,0.8)';
-  g.lineWidth = 1.3;
-  g.beginPath();
-  g.moveTo(-3.4, -10.6);
-  g.quadraticCurveTo(-1.6, -8.4, 0, -10);
-  g.quadraticCurveTo(1.6, -8.2, 3.6, -10.8);
-  g.stroke();
-}
-
-// ── 멧돼지(boar): 옆모습(오른쪽을 본다). 뻣뻣한 갈기, 흰 엄니, 짧은 다리.
-// pose 0 걷기, 1 겨눔(머리를 숙이고 앞발로 땅을 긁는다), 2 돌진(전속력, 귀를 젖힌다), 3 쉬기(헐떡임) ──
-function nbBoarHeadDrop(pose) {
-  return pose === 1 ? 4 : pose === 3 ? 5 : pose === 2 ? 2 : 0;
-}
-function nbBoarBob(pose, f) {
-  const ph = (f / NB_FRAMES) * TAU;
-  return pose === 0 ? Math.abs(Math.sin(ph)) * 1.2 : pose === 2 ? Math.abs(Math.sin(ph)) * 2.2 : pose === 3 ? Math.sin(ph) * 0.6 : 0;
-}
-function nbDrawBoar(g, pose, f) {
-  const ph = (f / NB_FRAMES) * TAU;
-  const bob = nbBoarBob(pose, f);
-  const lean = pose === 1 ? -2.2 : pose === 2 ? 1.5 : 0;
-  const drop = nbBoarHeadDrop(pose);
-  g.fillStyle = 'rgba(3,6,12,0.42)';
-  g.beginPath();
-  g.ellipse(0, 0, 21, 4.8, 0, 0, TAU);
-  g.fill();
-  // 다리: 먼 쪽 짝(어둡게) → 몸 → 가까운 쪽 짝
-  const leg = (x, phase, far) => {
-    let hx = x;
-    let lift = 0;
-    if (pose === 0) {
-      hx += Math.sin(ph + phase) * 3.4;
-      lift = Math.max(0, Math.cos(ph + phase)) * 2.2;
-    } else if (pose === 2) {
-      // 질주: 앞다리 둘·뒷다리 둘이 함께 앞뒤로 쭉 뻗는다
-      const front = x > 0;
-      const k = Math.sin(ph + (front ? 0 : Math.PI));
-      hx += k * 6.4;
-      lift = Math.max(0, -k) * 3.4;
-    } else if (pose === 1 && x > 0 && !far) {
-      // 앞발로 땅을 긁는다
-      hx += Math.sin(ph * 2) * 3.6 - 1.6;
-      lift = Math.max(0, Math.sin(ph * 2)) * 2.6;
-    }
-    const top = -12 - bob + (x > 0 ? 0 : 0.5);
-    g.strokeStyle = NB_INK;
-    g.lineWidth = 5.2;
-    g.beginPath();
-    g.moveTo(x + lean * 0.4, top);
-    g.lineTo(hx, -1.6 - lift);
-    g.stroke();
-    g.strokeStyle = far ? '#2a1f19' : '#4a382c';
-    g.lineWidth = 3.2;
-    g.stroke();
-    nbOval(g, hx + 0.6, -1 - lift, 2.3, 1.3, '#141010');
-  };
-  leg(-8.6, Math.PI, true);
-  leg(8.8, 0, true);
-  // 몸통(통 모양)
-  const bx = -2 + lean;
-  const by = -18 - bob;
-  const body = g.createRadialGradient(bx - 5, by - 6, 1, bx, by, 19);
-  body.addColorStop(0, '#7a6050');
-  body.addColorStop(0.55, '#4a382c');
-  body.addColorStop(1, '#231915');
-  nbInk(g, body, () => g.ellipse(bx, by, 17, 11, pose === 2 ? -0.06 : 0, 0, TAU), 1.6);
-  // 배 아래 옅은 털
-  nbOval(g, bx + 1, by + 7.4, 10, 2.4, 'rgba(150,120,96,0.35)');
-  // 꼬리(돌진 땐 뒤로 곧게)
-  g.strokeStyle = NB_INK;
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.moveTo(bx - 16.4, by - 3);
-  if (pose === 2) g.lineTo(bx - 22, by - 5);
-  else g.quadraticCurveTo(bx - 21, by - 6 + (pose === 1 ? -3 : 0), bx - 19.4, by - 1);
-  g.stroke();
-  // 갈기: 등을 따라 뻣뻣한 털(어두운 톱니 + 끝이 옅다)
-  g.beginPath();
-  g.moveTo(bx - 14, by - 7.4);
-  for (let i = 0; i <= 9; i++) {
-    const x = bx - 14 + i * 2.6;
-    const ridge = by - 9.4 - Math.sin((i / 9) * Math.PI) * 2.6;
-    g.lineTo(x + 1.3, ridge - (i % 2 ? 2.8 : 4.6));
-    g.lineTo(x + 2.6, ridge);
-  }
-  g.lineTo(bx + 11, by - 6);
-  g.closePath();
-  g.fillStyle = '#231a14';
-  g.fill();
-  g.strokeStyle = 'rgba(200,170,140,0.55)';
-  g.lineWidth = 0.7;
-  g.beginPath();
-  for (let i = 0; i <= 9; i += 2) {
-    const x = bx - 14 + i * 2.6 + 1.3;
-    const ridge = by - 9.4 - Math.sin((i / 9) * Math.PI) * 2.6 - 4.2;
-    g.moveTo(x, ridge);
-    g.lineTo(x + 0.6, ridge + 2.2);
-  }
-  g.stroke();
-  // 머리(쐐기꼴) + 주둥이 원판 + 엄니
-  const hx = bx + 11;
-  const hy = by - 2 + drop * 0.5;
-  const head = g.createLinearGradient(hx, hy - 8, hx + 14, hy + 6);
-  head.addColorStop(0, '#5a4434');
-  head.addColorStop(1, '#2a1e18');
-  nbInk(g, head, () => {
-    g.moveTo(hx - 3, hy - 9);
-    g.quadraticCurveTo(hx + 7, hy - 8 + drop * 0.4, hx + 14.4, hy - 1.6 + drop);
-    g.lineTo(hx + 15, hy + 4.4 + drop);
-    g.quadraticCurveTo(hx + 7, hy + 7.4 + drop * 0.5, hx - 2, hy + 6);
-    g.closePath();
-  }, 1.5);
-  nbInk(g, '#b08a78', () => g.ellipse(hx + 14.8, hy + 1.4 + drop, 1.9, 3.1, 0, 0, TAU), 1);
-  nbOval(g, hx + 15.2, hy + 0.4 + drop, 0.5, 0.6, '#3a2420');
-  nbOval(g, hx + 15.2, hy + 2.4 + drop, 0.5, 0.6, '#3a2420');
-  nbInk(g, '#f4ead0', () => {
-    g.moveTo(hx + 10.4, hy + 4 + drop);
-    g.quadraticCurveTo(hx + 14.6, hy + 3.6 + drop, hx + 13.6, hy - 2.6 + drop);
-    g.quadraticCurveTo(hx + 12.4, hy + 2 + drop, hx + 10, hy + 2.4 + drop);
-    g.closePath();
-  }, 0.8);
-  // 귀(돌진이면 뒤로 젖힌다)
-  if (pose === 2) nbInk(g, '#3a2c22', () => { g.moveTo(hx - 1, hy - 8); g.lineTo(hx - 7.4, hy - 10.6); g.lineTo(hx - 2.2, hy - 5.4); g.closePath(); }, 1);
-  else nbInk(g, '#3a2c22', () => { g.moveTo(hx - 1.6, hy - 8.4); g.lineTo(hx - 3.4, hy - 14.6); g.lineTo(hx + 2.4, hy - 8.2); g.closePath(); }, 1);
-  // 눈구멍(발광 눈은 조명 위)
-  nbOval(g, hx + 6.4, hy - 3.6 + drop * 0.7, 1.8, 1.3, '#120c0a');
-  leg(-11.4, 0, false);
-  leg(11.2, Math.PI, false);
-  if (pose === 3) {
-    // 쉬기: 벌린 입(헐떡임)
-    g.strokeStyle = '#120c0a';
-    g.lineWidth = 1.1;
-    g.beginPath();
-    g.moveTo(hx + 9, hy + 5.6 + drop);
-    g.lineTo(hx + 13.4, hy + 6.2 + drop);
-    g.stroke();
-  }
-}
-// 멧돼지 눈 자리(오른쪽을 볼 때, 발밑 기준): 그림과 같은 식
-function nbBoarEye(pose, f, out) {
-  const lean = pose === 1 ? -2.2 : pose === 2 ? 1.5 : 0;
-  const drop = nbBoarHeadDrop(pose);
-  const hx = -2 + lean + 11;
-  const hy = -18 - nbBoarBob(pose, f) - 2 + drop * 0.5;
-  out.x = hx + 6.4;
-  out.y = hy - 3.6 + drop * 0.7;
-  return out;
 }
 
 // ── 왕거미(queenSpider): 큰 배(금빛 왕관 무늬, 2단계에서 붉게 달아오른다) + 머리가슴(엄니) 두 장을 굽고 다리는 프레임마다 긋는다 ──
@@ -604,73 +200,16 @@ function nbGlobSprite() {
   return canvas;
 }
 
-// ── 발광 눈 한 쌍(조명 위). renderer·bestiaryFx와 같은 문법. 깊은 밤에는 붉은 쪽으로 60% 섞은 색으로 따로 굽는다 ──
-function nbEye(color, r, spread, slant) {
-  return { color, r, spread, slant, c: null, cd: null, z: null, zd: null, deep: null };
-}
-const NB_EYE = {
-  spider: nbEye('#ff3a5a', 1.9, 2.2, true),
-  spiderling: nbEye('#ff5a6a', 1.1, 1.2, false),
-  wisp: nbEye('#ff5a3a', 2.2, 3.2, false),
-  wispFuse: nbEye('#ff8a4a', 2, 2.6, false),
-  boar: nbEye('#ff6040', 2, 1.7, true),
-};
-function nbDeepColor(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (c, t) => Math.round(c * 0.4 + t * 0.6);
-  return `#${((1 << 24) | (mix((n >> 16) & 255, 255) << 16) | (mix((n >> 8) & 255, 42) << 8) | mix(n & 255, 42)).toString(16).slice(1)}`;
-}
-function nbEyeSprite(spec, sleep, deep) {
-  const cached = deep ? (sleep ? spec.zd : spec.cd) : sleep ? spec.z : spec.c;
-  if (cached) return cached;
-  if (deep && !spec.deep) spec.deep = nbDeepColor(spec.color);
-  const color = deep ? spec.deep : spec.color;
-  const r = spec.r;
-  const w = spec.spread * 2 + r * 4;
-  const h = r * 4;
-  const { canvas, g } = nbCanvas(w, h, 5);
-  for (let side = -1; side <= 1; side += 2) {
-    const cx = w / 2 + side * spec.spread;
-    const cy = h / 2;
-    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r * 2);
-    grad.addColorStop(0, sleep ? `${color}88` : color);
-    grad.addColorStop(sleep ? 1 : 0.4, sleep ? `${color}00` : `${color}99`);
-    if (!sleep) grad.addColorStop(1, `${color}00`);
-    g.fillStyle = grad;
-    g.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
-    if (sleep) {
-      g.strokeStyle = '#fff4fa';
-      g.lineWidth = r * 0.32;
-      g.beginPath();
-      g.arc(cx, cy - r * 0.35, r * 0.55, 0.25 * Math.PI, 0.75 * Math.PI);
-      g.stroke();
-    } else {
-      g.fillStyle = '#fff4fa';
-      g.beginPath();
-      if (spec.slant) g.ellipse(cx, cy, r * 0.62, r * 0.32, side * -0.35, 0, TAU);
-      else g.ellipse(cx, cy, r * 0.42, r * 0.5, 0, 0, TAU);
-      g.fill();
-    }
-  }
-  const entry = { canvas, w, h };
-  if (deep) {
-    if (sleep) spec.zd = entry;
-    else spec.cd = entry;
-  } else if (sleep) spec.z = entry;
-  else spec.c = entry;
-  return entry;
-}
-
 // 그림 묶음(종류별). 큰 멧돼지(우두머리)는 같은 그리기 함수로 1.6배 해상도에 따로 굽는다(늘리지 않아 또렷하다).
 const NB_SHEETS = {
-  spider: nbSheet(50, 44, 33, 3, nbDrawSpider),
-  spiderling: nbSheet(22, 18, 12, 1, nbDrawSpiderling),
-  wisp: nbSheet(40, 50, 46, 2, nbDrawWisp),
-  boar: nbSheet(72, 52, 44, 4, nbDrawBoar),
+  spider: nbSheet(58, 52, 42, 3, mbDrawSpider),
+  spiderling: nbSheet(30, 24, 17, 1, mbDrawSpiderling),
+  wisp: nbSheet(46, 56, 50, 2, mbDrawWisp),
+  boar: nbSheet(86, 66, 56, 4, mbDrawBoar),
 };
-const NB_BIG_BOAR = nbSheet(72, 52, 44, 4, nbDrawBoar, NB_ELITE);
+const NB_BIG_BOAR = nbSheet(86, 66, 56, 4, mbDrawBoar, NB_ELITE);
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const NB_HEAD = { spider: 30, spiderling: 12, wisp: 46, boar: 34, queenSpider: 96 };
+const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96 };
 // 기준 반지름: 코어 반지름이 이보다 크면 그림도 그만큼(최대 1.3배)
 const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18 };
 
@@ -723,7 +262,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       nbWebSprite(0);
       nbWebSprite(1);
       nbGlobSprite();
-      for (const key in NB_EYE) nbEyeSprite(NB_EYE[key], false, deep);
+      for (const key of ['spider', 'spiderling', 'wisp', 'wispFuse', 'boar']) mbEyeSprite(MB_EYES[key], false, deep);
       for (const color of ['#cfd8ff', '#8ad8c4', '#6ab8a8', '#ff5a3a', '#ff6a4a', '#fff4d0', '#ffe85a', '#e8ecff', '#b8a8ff', '#ff3a5a', '#d8c0a0', '#e8fff4', '#b48aff', '#e8e0ff', '#c8b8ff', '#ffc94a']) glowSprite(color);
       glowSprite('#9a7ac8', 128);
       glowSprite('#9a7ac8');
@@ -811,7 +350,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       case 'wispBoom': {
         const r = event.r || NB_WISP_RING;
         p.spawn({ kind: 'ring', x: event.x, y: event.y, size: r * 0.3, endSize: r * 1.1, life: 0.38, color: '#c8f0e4', width: 6 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: r * 0.2, endSize: r * 0.95, life: 0.3, color: '#ff8a5a', width: 3, delay: 0.04 });
         p.burst(event.x, event.y - 10, n(22), { kind: 'spark', color: '#8ad8c4', speed: 300, life: 0.45, size: 2.6 });
         p.burst(event.x, event.y - 10, n(10), { kind: 'spark', color: '#b48aff', speed: 240, life: 0.4, size: 2.2 });
         p.burst(event.x, event.y - 10, n(8), { kind: 'glow', color: '#e8fff4', speed: 140, life: 0.5, size: 6 });
@@ -899,7 +437,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         }
         return true;
       case 'midbossSpawn':
-        for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x, y, size: 100, endSize: 34, life: 0.5, color: '#c8b8ff', width: 3, delay: i * 0.3 });
+        for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x, y, size: 100, endSize: 34, life: 0.45, color: '#c8b8ff', width: 5, delay: i * 0.45 });
         addTrauma(camera, 0.15);
         return true;
       case 'midbossPhase2':
@@ -907,7 +445,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         addFlash(camera, 0.28, '#ff6a4a');
         p.burst(x, y - 50, n(36), { kind: 'spark', color: '#ff7a4a', speed: 340, life: 0.6, size: 2.6 });
         p.burst(x, y - 50, n(10), { kind: 'shard', color: '#3a2a4a', speed: 240, life: 0.8, size: 3, gravity: 320, spin: 9, additive: false });
-        for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x, y: y - 40, size: 30, endSize: 210, life: 0.7, color: '#ff5a3a', width: 6, delay: i * 0.12 });
+        p.spawn({ kind: 'ring', x, y: y - 40, size: 30, endSize: 210, life: 0.7, color: '#ff5a3a', width: 14 });
         return true;
       case 'midbossKilled': // v0.27 처치 연출은 bossStage(renderer가 먼저 부른다)
         return true;
@@ -935,36 +473,23 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const n = count => Math.max(1, Math.round(count * q));
     const big = event.elite ? 1.5 : 1;
     switch (event.kind) {
+      // v0.29: 터지는 모양과 몸 조각은 rosterFx.onKillPop이 몹 몸 색으로 그린다
       case 'spider':
-        p.burst(x, y - 14, n(8), { kind: 'shard', color: '#33284f', speed: 190, life: 0.7, size: 2.8 * big, gravity: 340, spin: 9, additive: false });
-        p.burst(x, y - 14, n(6), { kind: 'dot', color: '#e8ecff', speed: 140, life: 0.6, size: 1.5, drag: 1.6 });
-        p.burst(x, y - 14, n(6), { kind: 'spark', color: '#ff7a8a', speed: 180, life: 0.3, size: 2 });
+        p.burst(x, y - 14, n(5), { kind: 'dot', color: '#e8ecff', speed: 130, life: 0.6, size: 1.7, drag: 1.6, additive: false });
         if (!many) flash(x, y - 12, 60, 0.16, '#c8b8ff');
         break;
       case 'spiderling':
-        p.burst(x, y - 6, n(4), { kind: 'shard', color: '#4a3e66', speed: 120, life: 0.45, size: 1.8, gravity: 300, spin: 9, additive: false });
-        p.burst(x, y - 6, n(3), { kind: 'spark', color: '#ff8a9a', speed: 110, life: 0.22, size: 1.5 });
         break;
       case 'wisp': {
         const v = vis.get(findAny(state, event.id));
-        const fuse = v && v.phase === 'fuse';
         const yy = y - NB_WISP_ALT;
-        if (fuse) {
-          // 심지 중에 잡았다: 불이 꺼지며 연기(터지지 않았다는 것이 보이게)
-          p.burst(x, yy, n(8), { kind: 'smoke', color: 'rgba(60,80,120,0.5)', speed: 60, life: 0.8, size: 7, endSize: 16, additive: false, gravity: -40 });
-          p.spawn({ kind: 'ring', x, y, size: (v.ring || NB_WISP_RING) * 0.9, endSize: 8, life: 0.35, color: '#8ad8c4', width: 3 });
-        } else {
-          p.burst(x, yy, n(12), { kind: 'spark', color: '#8ad8c4', speed: 200, life: 0.4, size: 2.2 });
-          p.burst(x, yy, n(5), { kind: 'glow', color: '#6ab8a8', speed: 70, life: 0.6, size: 5, gravity: -70 });
-        }
-        if (!many) flash(x, yy, 70, 0.2, '#6ab8a8');
+        // 심지 중에 잡으면 불이 꺼지며 연기만 난다(터지지 않았다는 것이 보이게)
+        if (v && v.phase === 'fuse') p.burst(x, yy, n(5), { kind: 'smoke', color: 'rgba(96,120,170,0.5)', speed: 60, life: 0.8, size: 8, endSize: 14, gravity: -40 });
+        if (!many) flash(x, yy, 70, 0.2, '#6ab8ff');
         break;
       }
       case 'boar':
-        p.burst(x, y - 16, n(10), { kind: 'shard', color: '#3a2c22', speed: 220, life: 0.8, size: 3.2 * big, gravity: 380, spin: 9, additive: false });
-        p.burst(x, y - 16, n(6), { kind: 'shard', color: '#f4ead0', speed: 160, life: 0.6, size: 2, gravity: 360, spin: 10, additive: false });
-        p.burst(x, y - 4, n(6), { kind: 'smoke', color: 'rgba(90,70,50,0.45)', speed: 80, life: 0.8, size: 10 * big, endSize: 20 * big, additive: false, gravity: -20 });
-        p.burst(x, y - 16, n(10), { kind: 'spark', color: '#ff9a3c', speed: 240, life: 0.4, size: 2.4 });
+        p.burst(x, y - 4, n(5), { kind: 'smoke', color: 'rgba(150,120,90,0.5)', speed: 80, life: 0.7, size: 9 * big, endSize: 16 * big, gravity: -20 });
         if (!many) {
           flash(x, y - 14, 90 * big, 0.2, '#ffb45a');
           addTrauma(camera, 0.12);
@@ -1208,7 +733,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   }
 
   function hitWhite(e) {
-    return e.flash > 0 ? Math.min(1, e.flash * 12) : 0;
+    return vxHitState(e, clock).white;
   }
   function bodyScale(e) {
     const base = NB_BASE_R[e.kind] || 14;
@@ -1989,20 +1514,20 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     let s = r.s;
     switch (r.kind) {
       case 'spider':
-        spec = NB_EYE.spider;
-        ey = nbSpiderHeadY(r.pose, r.f) - 0.8;
+        spec = MB_EYES.spider;
+        ey = mbSpiderHeadY(r.pose, r.f) + 0.2;
         break;
       case 'spiderling':
-        spec = NB_EYE.spiderling;
-        ey = -5;
+        spec = MB_EYES.spiderling;
+        ey = -7;
         break;
       case 'wisp':
-        spec = r.pose === 1 ? NB_EYE.wispFuse : NB_EYE.wisp;
-        ey = (r.pose === 1 ? -13 : -16.6) - r.alt / s;
+        spec = r.pose === 1 ? MB_EYES.wispFuse : MB_EYES.wisp;
+        ey = -15 - r.alt / s;
         break;
       case 'boar': {
-        spec = NB_EYE.boar;
-        nbBoarEye(r.pose, r.f, eyeAt);
+        spec = MB_EYES.boar;
+        mbBoarEye(r.pose, r.f, eyeAt);
         ex = eyeAt.x;
         ey = eyeAt.y;
         break;
@@ -2014,7 +1539,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       default:
         return;
     }
-    const eye = nbEyeSprite(spec, sleep, deepNow);
+    const eye = mbEyeSprite(spec, sleep, deepNow);
     const wx = e.x + r.ox + r.dir * ex * s;
     const wy = e.y + ey * s;
     const w = eye.w * s;

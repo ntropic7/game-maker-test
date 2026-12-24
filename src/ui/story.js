@@ -7,6 +7,8 @@ import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
 import { bsDrawEmber } from '../render/bossStage.js';
+import { mbDrawWhole } from '../render/mobArt.js';
+import { vsNight } from '../render/vistaArt.js';
 import { TAU, clamp, lerp, easeInCubic, easeOutCubic, easeInOutSine } from '../core/math.js';
 
 export const UI_STORY_KEY = 'afterlight-story-v3'; // 이야기가 바뀌면 숫자를 올린다: 예전에 본 사람에게도 한 번 더(v0.28)
@@ -61,35 +63,10 @@ function usGlow(g, color, x, y, r, alpha) {
   g.restore();
 }
 
-// 하늘 · 별 · 땅. dim(0~1)이 크면 더 어둡다(등대 불이 약해진 장면)
-function usBackdrop(g, w, h, t, dim = 0) {
-  const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, dim > 0.5 ? '#06070f' : '#0b1030');
-  sky.addColorStop(0.62, dim > 0.5 ? '#141022' : '#2a2148');
-  sky.addColorStop(1, dim > 0.5 ? '#0c0a12' : '#1a1428');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#f4ecd8';
-  for (let i = 0; i < 34; i++) {
-    const x = (((i * 73 + 17) % 101) / 101) * w;
-    const y = (((i * 41 + 7) % 53) / 53) * h * 0.55;
-    g.globalAlpha = (0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * (0.8 + (i % 5) * 0.3) + i))) * (1 - dim * 0.4);
-    g.fillRect(x, y, i % 3 === 0 ? 1.6 : 1, i % 3 === 0 ? 1.6 : 1);
-  }
-  g.globalAlpha = 1;
-  const ground = g.createLinearGradient(0, h * 0.7, 0, h);
-  ground.addColorStop(0, dim > 0.5 ? '#141810' : '#1e2a1a');
-  ground.addColorStop(1, dim > 0.5 ? '#0a0c08' : '#101810');
-  g.fillStyle = ground;
-  g.beginPath();
-  g.moveTo(0, h * 0.74);
-  g.quadraticCurveTo(w * 0.3, h * 0.7, w * 0.55, h * 0.74);
-  g.quadraticCurveTo(w * 0.8, h * 0.78, w, h * 0.72);
-  g.lineTo(w, h);
-  g.lineTo(0, h);
-  g.closePath();
-  g.fill();
-}
+// 하늘 · 별 · 땅(vistaArt.js, 시작 화면과 같은 풍경). dim(0~1)이 크면 더 어둡다(등대 불이 약해진 장면)
+const US_VISTA = Object.freeze({ px: 2, ground: 0.76, moon: Object.freeze([0.13, 0.32, 17]) });
+const US_SUN = Object.freeze([0.3, 0.82, 30]);
+const usBackdrop = (g, w, h, t, dim = 0) => vsNight(g, w, h, t, { ...US_VISTA, dim });
 
 // 나방 한 마리(날개 그림 + 불씨 몸 + 두 눈). trail이면 불꼬리(불로 날아드는 중)
 function usMoth(g, x, y, s, t, i, trailTo = null) {
@@ -100,13 +77,13 @@ function usMoth(g, x, y, s, t, i, trailTo = null) {
     for (let k = 4; k >= 1; k--) usGlow(g, '#ffa040', x - (dx / d) * k * 7 * s, y - 10 * s - (dy / d) * k * 7 * s, (14 - k * 2) * s, 0.5 - k * 0.09);
     usGlow(g, '#ffa040', x, y - 10 * s, 14 * s, 0.85);
   }
-  usSprite(g, 'moth', x, y + Math.sin(t * 9 + i) * 1.5 * s, s, {}, Math.floor(t * 14 + i) % 8);
-  usGlow(g, '#ff9a4a', x, y - 8 * s, 7 * s, 0.5);
-  g.fillStyle = '#ffd6e8';
-  g.beginPath();
-  g.arc(x - 4 * s, y - 15 * s, 1.5 * s, 0, TAU);
-  g.arc(x + 4 * s, y - 15 * s, 1.5 * s, 0, TAU);
-  g.fill();
+  g.save();
+  g.translate(x, y + Math.sin(t * 9 + i) * 1.5 * s);
+  g.scale(s, s);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  mbDrawWhole(g, 'moth', 0, Math.floor(t * 14 + i) % 8);
+  g.restore();
 }
 
 function usTree(g, x, y, s, v) {
@@ -239,13 +216,14 @@ const US_SCENES = {
       g.lineTo(x0 + (i ? -slant : -4), h);
       g.closePath();
       g.clip();
+      usBackdrop(g, w, h, t, 0.3);
       const sky = g.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, cell.sky[0]);
       sky.addColorStop(1, cell.sky[1]);
+      g.globalAlpha = 0.66;
       g.fillStyle = sky;
       g.fillRect(x0 - slant * 2, 0, cw + slant * 4, h);
-      g.fillStyle = '#0c0a12';
-      g.fillRect(x0 - slant * 2, h * 0.9, cw + slant * 4, h * 0.1);
+      g.globalAlpha = 1;
       const at = 0.5 + i * 0.45; // 왼쪽부터 차례로
       const fall = clamp((t - at) / 0.7, 0, 1);
       const gulp = at + 0.7;
@@ -316,20 +294,16 @@ const US_SCENES = {
     const dawn = easeInOutSine(clamp((t - 3.5) / 1.6, 0, 1)) * (1 - clamp((t - 6.9) / 0.5, 0, 1));
     usBackdrop(g, w, h, t, 0.3 * (1 - dawn));
     if (dawn > 0) {
-      const sky = g.createLinearGradient(0, 0, 0, h * 0.8);
-      sky.addColorStop(0, 'rgba(255,170,120,0.25)');
-      sky.addColorStop(1, 'rgba(255,214,140,0.95)');
       g.save();
-      g.globalAlpha = dawn * 0.85;
-      g.fillStyle = sky;
-      g.fillRect(0, 0, w, h * 0.76);
+      g.globalAlpha = dawn;
+      vsNight(g, w, h, t, { ...US_VISTA, moon: US_SUN, tone: 'dawn' });
       g.restore();
-      usGlow(g, '#ffe0a0', w * 0.3, h * 0.74, 150 * s * dawn, 0.8 * dawn);
+      usGlow(g, '#ffd08a', w * US_SUN[0], h * 0.6, 90 * s * dawn, 0.4 * dawn);
     }
     const tx = w * 0.79;
     const ty = h * 0.88;
     const lamp = usLamp(tx, ty, s * 0.9);
-    usGlow(g, '#ffc060', lamp.x, lamp.y, (22 + 34 * landed) * s, 0.3 + 0.2 * landed);
+    usGlow(g, '#ffc060', lamp.x, lamp.y, (22 + 26 * landed) * s, (0.3 + 0.2 * landed) * (1 - 0.5 * dawn));
     usTree(g, w * 0.05, h * 0.9, s * 0.8, 2);
     usSprite(g, 'tower', tx, ty, s * 0.9);
     if (landed > 0) bsDrawEmber(g, lamp.x, lamp.y + 2 * s, (4 + 3.6 * landed) * s, t, 1);

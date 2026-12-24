@@ -4,7 +4,8 @@
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { eaGlow, eaFlame, eaBurst, eaRingWave, eaSprite, eaHero, eaEnemy, eaBack, eaLoop, eaPulse, eaBake, eaPut } from './emberArt.js';
 import { rxBolt, rxSnowSprite, rxCrystalSprite, rxFirebirdSprite, rxLanternSprite, rxBeaconSprite, rxWispSprite } from './rosterFx.js';
-import { axScarecrowSprite, axStreakSprite, axShardSprite } from './arsenalFx.js';
+import { axScarecrowSprite, axShardSprite } from './arsenalFx.js';
+import { vxBoom, vxDrawBolt, vxHitFrames, vxSwoosh } from './vfxArt.js';
 import { starSprite } from './golden.js';
 
 // ── 조각 ──
@@ -175,64 +176,53 @@ export function faIced(g, x, y, s, t, seed, k) {
   if (k < 1) eaGlow(g, '#dff6ff', x, y - 10 * s, 22 * s * k + 6, 1 - k);
 }
 // 불기둥: 땅에서 솟은 높은 불길(판 안에서도 쓴다). k = 0~1(솟았다 사그라든다)
+// v0.29: 흰빛 그라디언트를 더하던 기둥을 네 톤 불길로. 사라질 때는 옅어지지 않고 가늘어진다
 export function faPillar(g, x, y, r, h, k, t) {
   if (k <= 0 || k >= 1) return;
-  const up = easeOutCubic(clamp(k / 0.24, 0, 1));
-  const fade = 1 - clamp((k - 0.55) / 0.45, 0, 1);
-  const tall = h * up;
-  eaGlow(g, '#ff8a2a', x, y - tall * 0.35, r * 1.5 + tall * 0.35, 0.75 * fade);
+  const out = clamp((k - 0.55) / 0.45, 0, 1);
+  const tall = h * easeOutCubic(clamp(k / 0.24, 0, 1)) * (1 + 0.08 * out);
+  eaGlow(g, '#ff8a2a', x, y - tall * 0.35, r * 1.3 + tall * 0.25, 0.3 * (1 - out));
+  const tongue = (w, top, lean) => {
+    const sway = Math.sin(t * 11 + lean) * r * 0.1;
+    g.beginPath();
+    g.moveTo(x - w, y);
+    g.bezierCurveTo(x - w * 1.4, y - top * 0.36, x - w * 0.3 + sway, y - top * 0.6, x + sway + lean, y - top);
+    g.bezierCurveTo(x + w * 0.8 + sway, y - top * 0.64, x + w * 1.4, y - top * 0.4, x + w, y);
+    g.quadraticCurveTo(x, y + w * 0.44, x - w, y);
+    g.closePath();
+  };
+  const w = r * 0.56 * (1 - 0.8 * out);
   g.save();
-  g.globalCompositeOperation = 'lighter';
-  const fill = g.createLinearGradient(0, y, 0, y - tall);
-  fill.addColorStop(0, 'rgba(255,250,214,0.95)');
-  fill.addColorStop(0.35, 'rgba(255,190,84,0.8)');
-  fill.addColorStop(0.75, 'rgba(255,110,34,0.42)');
-  fill.addColorStop(1, 'rgba(255,80,20,0)');
-  g.globalAlpha *= fade;
-  g.fillStyle = fill;
-  const w = r * 0.5 * (1 - 0.35 * k);
-  const sway = Math.sin(t * 11) * r * 0.08;
-  g.beginPath();
-  g.moveTo(x - w, y);
-  g.bezierCurveTo(x - w * 1.2, y - tall * 0.4, x - w * 0.5 + sway, y - tall * 0.7, x + sway, y - tall);
-  g.bezierCurveTo(x + w * 0.5 + sway, y - tall * 0.7, x + w * 1.2, y - tall * 0.4, x + w, y);
-  g.closePath();
-  g.fill();
+  g.lineJoin = 'round';
+  tongue(w, tall, r * 0.16);
+  g.strokeStyle = '#5c1710';
+  g.lineWidth = Math.max(1.4, r * 0.09);
+  g.stroke();
+  for (const [wide, top, lean, color] of [[1, 1, 0.16, '#dc4a1c'], [0.78, 0.84, 0.1, '#ff8a2c'], [0.52, 0.62, 0.02, '#ffcf58'], [0.26, 0.38, 0, '#fff6d2']]) {
+    tongue(w * wide, tall * top, r * lean);
+    g.fillStyle = color;
+    g.fill();
+  }
   g.restore();
-  for (let i = 0; i < 5; i++) eaFlame(g, x + (i - 2) * r * 0.34, y + 2 + (i % 2) * 2, h * 0.36 * up * (1 - Math.abs(i - 2) * 0.13), t, i, fade);
+  const low = 1 - out;
+  for (let i = 0; i < 5; i++) eaFlame(g, x + (i - 2) * r * 0.36, y + 2 + (i % 2) * 2, h * 0.34 * low * (1 - Math.abs(i - 2) * 0.13), t, i, Math.min(1, low * 1.6));
 }
-// 회오리: (x, y) 둘레를 안쪽으로 감기며 도는 바람 줄기(판 안에서도 쓴다)
+// 회오리: (x, y) 둘레를 안쪽으로 감기며 도는 불바람(판 안에서도 쓴다). 초승달 자국 여섯이 번갈아 감겨 든다
 export function faSwirl(g, x, y, r, t, alpha) {
   if (alpha <= 0.02) return;
   g.save();
-  g.globalCompositeOperation = 'lighter';
   g.translate(x, y);
   g.scale(1, 0.62);
-  g.lineCap = 'round';
   for (let i = 0; i < 6; i++) {
     const k = eaLoop(t * 0.55 + i / 6, 1); // 0 = 바깥, 1 = 가운데
-    const d = r * (1 - k * 0.86);
     const a = i * 1.9 + t * 3.4 + k * 2.6;
-    g.globalAlpha = alpha * Math.sin(k * Math.PI) * 0.85;
-    for (const [width, color] of [[4.6, '#ff8a3a'], [1.9, '#ffe2a0']]) {
-      g.strokeStyle = color;
-      g.lineWidth = width * (0.5 + 0.5 * (1 - k)) * Math.max(0.5, r / 60);
-      g.beginPath();
-      for (let j = 0; j <= 8; j++) {
-        const q = j / 8;
-        const px = Math.cos(a - q * 1.5) * (d + q * r * 0.13);
-        const py = Math.sin(a - q * 1.5) * (d + q * r * 0.13);
-        if (j) g.lineTo(px, py);
-        else g.moveTo(px, py);
-      }
-      g.stroke();
-    }
+    vxSwoosh(g, 0, 0, r * (1 - k * 0.8), a - 1.35, a, (3 + r * 0.13) * (0.45 + 0.55 * (1 - k)), 'fire', Math.min(1, alpha * 1.3) * Math.sin(k * Math.PI));
   }
   g.restore();
 }
 // 대포알: 검은 쇠공과 타는 심지
 export function faShell(g, x, y, r, t) {
-  eaGlow(g, '#ff9a3a', x, y, r * 2.6, 0.75);
+  eaGlow(g, '#ff9a3a', x, y, r * 2.3, 0.4);
   const canvas = eaBake('shell', 24, 24, 4, c => {
     const body = c.createRadialGradient(-3, -4, 1, 0, 0, 10);
     body.addColorStop(0, '#8a8496');
@@ -262,13 +252,10 @@ export function faBigStar(g, x, y, r, k, t) {
   const a = Math.atan2(r * 3.9, -r * 1.5);
   const s = r * (0.5 + 0.28 * e);
   g.save();
-  g.globalCompositeOperation = 'lighter';
   g.globalAlpha *= 0.5 + 0.5 * k;
-  g.translate(hx, hy);
-  g.rotate(a);
-  g.drawImage(axStreakSprite('warm'), -r * 3.4, -s * 1.15, r * 3.4, s * 2.3);
+  vxDrawBolt(g, hx, hy, Math.cos(a), Math.sin(a), s * 0.9, 'gold', 1.4);
   g.restore();
-  eaGlow(g, '#ffc04a', hx, hy, s * 2.3, 0.9);
+  eaGlow(g, '#ffc04a', hx, hy, s * 2, 0.6);
   faStar(g, hx, hy, s * 1.45, t * 1.6);
 }
 
@@ -422,12 +409,7 @@ const FA_SCENES = {
         const e = k * k;
         const hx = lerp(x + 20, x, e);
         const hy = lerp(y - 62, y, e);
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        g.translate(hx, hy);
-        g.rotate(Math.atan2(62, -20));
-        g.drawImage(axStreakSprite('cool'), -34, -3.4, 34, 6.8);
-        g.restore();
+        vxDrawBolt(g, hx, hy, -20, 62, 3.4, '#8fb0ff', 1.2);
         faStar(g, hx, hy, 5.4, time * 2 + i, 'silver');
       }
       eaBurst(g, x, y, 11, (t - 0.42) / 0.4, '#bfd4ff', 7);

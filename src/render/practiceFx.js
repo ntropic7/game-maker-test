@@ -267,7 +267,6 @@ export function createPracticeFx({ ctx, camera, particles }) {
     const word = PF_WORD[event.kind] || '성공';
     words.push({ text: word, sub: event.kills > 1 ? `×${event.kills}` : '', x, y: y - 8, t: 0, dur: 1.25, size: event.kind === 'graze' ? 54 : 46 });
     p.spawn({ kind: 'ring', x, y, size: 12, endSize: 124, life: 0.55, color: '#ffd45a', width: 7 });
-    p.spawn({ kind: 'ring', x, y, size: 8, endSize: 86, life: 0.42, color: '#fff3c4', width: 3, delay: 0.07 });
     p.spawn({ kind: 'glow', x, y, size: 100, life: 0.36, color: '#fff0b0', alpha: 0.85 });
     p.burst(x, y, 26, { kind: 'spark', color: '#ffd45a', speed: 440, life: 0.45, size: 2.8 });
     p.burst(x, y, 10, { kind: 'glow', color: '#ffe08a', speed: 120, life: 0.9, size: 5, gravity: -70, drag: 1.6 });

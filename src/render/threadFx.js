@@ -14,9 +14,10 @@
 import { TAU, clamp, lerp, easeOutCubic, damp } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { starSprite } from './golden.js';
+import { vxBoom } from './vfxArt.js';
 import { addFlash, addTrauma } from './camera.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
-import { rxCrystalSprite, rxFlameSprite, rxSnowSprite } from './rosterFx.js';
+import { rxCrystalSprite, rxFlameSprite, rxPutFlame, rxSnowSprite } from './rosterFx.js';
 import { sgInfused } from './signatureFx.js';
 
 const THR_MINT = [159, 240, 220];
@@ -301,7 +302,6 @@ export function createThreadFx({ ctx, camera, particles }) {
         const x = event.x;
         const y = event.y - 22;
         p.spawn({ kind: 'ring', x, y, size: 10, endSize: 54, life: 0.34, color: '#e8fff8', width: 4 });
-        p.spawn({ kind: 'ring', x, y, size: 6, endSize: 34, life: 0.26, color: '#9ff0dc', width: 2.5, delay: 0.05 });
         p.spawn({ kind: 'glow', x, y, size: 48, life: 0.24, color: '#9ff0dc' });
         p.burst(x, y, 12, { kind: 'spark', color: '#e8fff8', speed: 220, life: 0.3, size: 2.2 });
         addLightFlash(x, y, 120, 0.3, '#9ff0dc');
@@ -330,7 +330,6 @@ export function createThreadFx({ ctx, camera, particles }) {
     // 중심에서 퍼지는 고리 + 섬광
     p.spawn({ kind: 'ring', x: cx, y: cy, size: r * 0.15, endSize: r * 1.15, life: 0.42, color: accent, width: 4 + pw * 2 });
     p.spawn({ kind: 'glow', x: cx, y: cy, size: r * (0.6 + pw * 0.12), life: 0.3, color: gold ? '#ffd45a' : '#e8fff8', alpha: gold ? 0.7 : 1 });
-    if (chain >= 3 || gold) p.spawn({ kind: 'ring', x: cx, y: cy, size: r * 0.1, endSize: r * 1.5, life: 0.55, color: gold ? '#ffe08a' : '#fff0b0', width: 3, delay: 0.07 });
     // 안쪽 반짝임: 고리 안 임의의 점에서 불티가 튄다(처치 수만큼)
     const kills = Math.max(0, event.kills || 0);
     const n = Math.min(16, 3 + Math.round(kills * 1.2));
@@ -581,20 +580,18 @@ export function createThreadFx({ ctx, camera, particles }) {
       for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(pts[i].x, pts[i].y);
       if (b === bands - 1 && head) ctx.lineTo(head.x, head.y);
       if (!over) {
-        ctx.strokeStyle = thrRgba(halo, 0.36 * age);
-        ctx.lineWidth = 11 * pulse * taper;
+        ctx.strokeStyle = `rgba(28,14,40,${0.55 * age})`;
+        ctx.lineWidth = 8.4 * pulse * taper;
         ctx.stroke();
-        ctx.strokeStyle = thrRgba(thrMix(silk.mid, THR_GOLD, heat), 0.75 * age);
-        ctx.lineWidth = 4.2 * pulse * taper;
+        ctx.strokeStyle = thrRgba(thrMix(halo, thrMix(silk.mid, THR_GOLD, heat), 0.55), 0.95 * age);
+        ctx.lineWidth = 5 * pulse * taper;
         ctx.stroke();
         ctx.strokeStyle = thrRgba(core, 0.95 * age);
-        ctx.lineWidth = 1.6 * taper;
+        ctx.lineWidth = 1.8 * taper;
         ctx.stroke();
       } else {
-        ctx.strokeStyle = thrRgba(halo, 0.16 * age * pulse);
-        ctx.lineWidth = 7 * taper * pulse;
-        ctx.stroke();
-        ctx.strokeStyle = thrRgba(core, 0.82 * age);
+        // 조명 위에는 심만 한 번 더(어두운 데서도 실이 끊겨 보이지 않게)
+        ctx.strokeStyle = thrRgba(core, 0.8 * age);
         ctx.lineWidth = 1.7 * taper;
         ctx.stroke();
       }
@@ -605,7 +602,6 @@ export function createThreadFx({ ctx, camera, particles }) {
     const th = state.thread;
     if (!th || !th.points || th.points.length < 2) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ribbon(th.points, state.player, nearK, false, thrSilk(state), th.silkWidth || 1);
@@ -618,7 +614,6 @@ export function createThreadFx({ ctx, camera, particles }) {
     if (!th && !rings.size) return;
     const pl = state.player;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (th && th.points && th.points.length > 1) {
@@ -640,18 +635,18 @@ export function createThreadFx({ ctx, camera, particles }) {
         used++;
         const age = 0.3 + 0.7 * (i / n);
         const flow = 0.5 + 0.5 * Math.sin(d * 0.11 - clock * 8);
-        const size = 6 + flow * 5;
+        const size = 4.6 + flow * 3.4;
         ctx.globalAlpha = age * (0.35 + 0.55 * flow);
         if (starBeads && (used & 1)) ctx.drawImage(starSprite('gold', (starFrame + used) % 6), pts[i].x - size * 1.1, pts[i].y - size * 1.1, size * 2.2, size * 2.2);
         else ctx.drawImage(nearK > 0.5 ? goldGlow : mintGlow, pts[i].x - size, pts[i].y - size, size * 2, size * 2);
       }
       ctx.globalAlpha = 1;
       // 머리(피오 발치) 빛
-      const hs = 13 + nearK * 10 + Math.sin(clock * 9) * 1.5;
-      ctx.globalAlpha = 0.85;
+      const hs = 11 + nearK * 8 + Math.sin(clock * 9) * 1.5;
+      ctx.globalAlpha = 0.5;
       ctx.drawImage(mintGlow, pl.x - hs, pl.y - hs, hs * 2, hs * 2);
       if (nearK > 0.02) {
-        ctx.globalAlpha = nearK;
+        ctx.globalAlpha = nearK * 0.55;
         ctx.drawImage(goldGlow, pl.x - hs * 1.3, pl.y - hs * 1.3, hs * 2.6, hs * 2.6);
       }
       ctx.globalAlpha = 1;
@@ -672,7 +667,7 @@ export function createThreadFx({ ctx, camera, particles }) {
         ctx.stroke();
         // 후보점 이음매: 안으로 조여드는 고리 + 맥박치는 빛
         const joint = 15 + beat * 8 * (0.5 + nearK);
-        ctx.globalAlpha = 0.5 + 0.5 * nearK;
+        ctx.globalAlpha = 0.3 + 0.3 * nearK;
         ctx.drawImage(goldGlow, nx - joint * 1.6, ny - joint * 1.6, joint * 3.2, joint * 3.2);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = thrRgba(THR_HOT, 0.5 + 0.5 * nearK);
@@ -680,11 +675,10 @@ export function createThreadFx({ ctx, camera, particles }) {
         ctx.beginPath();
         ctx.arc(nx, ny, lerp(30, 9, nearK) + beat * 2, 0, TAU);
         ctx.stroke();
-        ctx.strokeStyle = thrRgba(THR_GOLD, 0.8);
-        ctx.lineWidth = 3;
+        ctx.fillStyle = thrRgba(THR_GOLD, 0.9);
         ctx.beginPath();
-        ctx.arc(nx, ny, 7 + beat * 3, 0, TAU);
-        ctx.stroke();
+        ctx.arc(nx, ny, 4 + beat * 1.6, 0, TAU);
+        ctx.fill();
         if (nearK > 0.55) {
           ctx.globalAlpha = (nearK - 0.55) / 0.45;
           const ss = 11 + beat * 4;
@@ -706,7 +700,7 @@ export function createThreadFx({ ctx, camera, particles }) {
         const body = THR_BODY[e.kind] || THR_BODY.moth;
         const bs = thrBodyScale(e);
         const s = (16 * (body[1] / 12.5) + 3 * Math.sin(clock * 15 + e.id)) * bs;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.32;
         ctx.drawImage(ember, e.x - s, e.y - body[0] * 0.8 * bs - s, s * 2, s * 2);
       }
       ctx.globalAlpha = 1;
@@ -733,8 +727,14 @@ export function createThreadFx({ ctx, camera, particles }) {
     const gold = field && sgInfused(state);
     ctx.beginPath();
     thrPoly(ctx, poly);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (field ? (sea ? 0.42 : 0.26 + 0.04 * level) : 0.07) * k * flick;
+    ctx.globalCompositeOperation = 'source-over';
+    if (field) {
+      // 그을린 바닥 위에 불기: 빛을 더하지 않아 겹친 장판 속의 적도 그대로 보인다
+      ctx.globalAlpha = (sea ? 0.42 : 0.3) * k;
+      ctx.fillStyle = '#3a100e';
+      ctx.fill();
+    }
+    ctx.globalAlpha = (field ? (sea ? 0.34 : 0.2 + 0.025 * level) : 0.07) * k * flick;
     ctx.fillStyle = sea ? '#ff4a1e' : field ? '#ff6e3c' : '#ff7832';
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -742,20 +742,20 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.save();
       ctx.clip();
       // 안쪽 불씨(다올 장판의 보랏빛, 불바다는 붉은빛)
-      const inner = glowSprite(sea ? '#ff7a30' : '#c97bff');
+      const inner = glowSprite(sea ? '#ff7a30' : '#ff9448');
       const spots = Math.min(10, Math.max(3, Math.round(ring.r / 14)));
       for (let i = 0; i < spots; i++) {
         const a = i * 2.39996 + clock * 0.6;
         const d = ring.r * 0.75 * Math.sqrt((i + 0.5) / spots);
         const s = 14 + 6 * Math.sin(clock * 5 + i * 1.3);
-        ctx.globalAlpha = 0.42 * k;
+        ctx.globalAlpha = 0.34 * k;
         ctx.drawImage(inner, ring.cx + Math.cos(a) * d - s, ring.cy + Math.sin(a) * d - s, s * 2, s * 2);
       }
       if (level >= 3 || sea) {
         // 가운데 열기(흰 금빛)
         const hs = ring.r * (sea ? 1.1 : 0.85) * (0.92 + 0.08 * Math.sin(clock * 7 + ring.cx));
-        ctx.globalAlpha = (sea ? 0.32 : 0.28) * k;
-        ctx.drawImage(glowSprite('#ffd27a', 128), ring.cx - hs, ring.cy - hs, hs * 2, hs * 2);
+        ctx.globalAlpha = (sea ? 0.26 : 0.2) * k;
+        ctx.drawImage(glowSprite('#ffb04a', 128), ring.cx - hs, ring.cy - hs, hs * 2, hs * 2);
       }
       if (sea) {
         // 불바다: 가운데서 바깥으로 번지는 불 물결 두 줄 + 안쪽 곳곳 불꽃
@@ -775,7 +775,7 @@ export function createThreadFx({ ctx, camera, particles }) {
           const d = ring.r * 0.62 * Math.sqrt((i + 0.4) / n);
           const fh = (13 + 4 * (i % 3)) * (0.7 + 0.3 * Math.sin(clock * (11 + i) + i * 2.3)) * k;
           ctx.globalAlpha = 0.9 * k;
-          ctx.drawImage(flame, ring.cx + Math.cos(a) * d - fh * 0.33, ring.cy + Math.sin(a) * d * 0.85 - fh * 0.9, fh * 0.66, fh);
+          rxPutFlame(ctx, flame, ring.cx + Math.cos(a) * d - fh * 0.33, ring.cy + Math.sin(a) * d * 0.85 - fh * 0.9, fh * 0.66, fh);
         }
       }
       if (ring.ice) drawFrost(ring, poly, k, state);
@@ -784,17 +784,17 @@ export function createThreadFx({ ctx, camera, particles }) {
       thrPoly(ctx, poly);
     }
     const edge = (sea ? 1.35 : level >= 3 ? 1.2 : 1) * (gold ? 1.15 : 1);
-    ctx.lineWidth = 11 * edge;
-    ctx.globalAlpha = (gold ? 0.24 : 0.16) * k * flick * (sea ? 1.5 : 1);
-    ctx.strokeStyle = gold ? '#ffb000' : sea ? '#ff3a12' : '#ff5a1e';
+    ctx.lineWidth = 8.4 * edge;
+    ctx.globalAlpha = 0.6 * k;
+    ctx.strokeStyle = gold ? '#5c340a' : '#4a140e';
     ctx.stroke();
-    ctx.lineWidth = 4.2 * edge;
-    ctx.globalAlpha = 0.65 * k * flick;
-    ctx.strokeStyle = gold ? '#ffd23f' : '#ff963c';
+    ctx.lineWidth = 5 * edge;
+    ctx.globalAlpha = 0.95 * k;
+    ctx.strokeStyle = gold ? '#ffc53a' : sea ? '#f0501c' : '#ff7a2c';
     ctx.stroke();
-    ctx.lineWidth = 1.4;
-    ctx.globalAlpha = 0.85 * k;
-    ctx.strokeStyle = gold ? '#fffbe0' : '#ffecaa';
+    ctx.lineWidth = 1.8;
+    ctx.globalAlpha = 0.9 * k;
+    ctx.strokeStyle = gold ? '#fffbe0' : '#ffd98a';
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (field && ring.zap) drawCharge(ring, poly, k, state);
@@ -804,8 +804,8 @@ export function createThreadFx({ ctx, camera, particles }) {
     const count = Math.min(14, Math.round(total / 38));
     for (let i = 0; i < count; i++) {
       const q = thrPointAt(poly, ring.cum, ((i / count) * total + clock * 22) % total);
-      const s = 8 + 5 * (0.5 + 0.5 * Math.sin(clock * 12 + i * 1.7));
-      ctx.globalAlpha = 0.7 * k;
+      const s = 7 + 4 * (0.5 + 0.5 * Math.sin(clock * 12 + i * 1.7));
+      ctx.globalAlpha = 0.5 * k;
       ctx.drawImage(glow, q.x - s, q.y - s - 3, s * 2, s * 2);
     }
     if (field && (level >= 2 || sea)) {
@@ -816,7 +816,7 @@ export function createThreadFx({ ctx, camera, particles }) {
         const q = thrPointAt(poly, ring.cum, ((i + 0.5) / tongues) * total);
         const fh = (sea ? 17 : level >= 3 ? 15 : 12) * (0.65 + 0.35 * Math.sin(clock * (12 + (i % 4)) + i * 1.9)) * k;
         ctx.globalAlpha = 0.9 * k;
-        ctx.drawImage(flame, q.x - fh * 0.33, q.y - fh * 0.9, fh * 0.66, fh);
+        rxPutFlame(ctx, flame, q.x - fh * 0.33, q.y - fh * 0.9, fh * 0.66, fh);
       }
     }
     ctx.globalAlpha = 1;
@@ -858,7 +858,6 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.globalAlpha = (0.75 + 0.25 * Math.sin(clock * 3 + i * 2.1)) * k;
       ctx.drawImage(crystal, x - 7 * s, y - 13.5 * s, 14 * s, 16 * s);
     }
-    ctx.globalCompositeOperation = 'lighter';
     const glint = glowSprite('#e8fff8');
     for (let i = 0; i < n; i++) {
       const tw = Math.sin(clock * (4.2 + level * 0.6) + i * 2.7);
@@ -1053,7 +1052,6 @@ export function createThreadFx({ ctx, camera, particles }) {
   function drawFx(state) {
     if (!loops.length && !pulls.length && !bursts.length && !wraps.length && !snaps.length) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const L of loops) drawLoop(L);
@@ -1171,27 +1169,30 @@ export function createThreadFx({ ctx, camera, particles }) {
     const kk = Math.min(1, t / 0.25);
     const head = total * kk;
     if (kk < 1) {
-      const widths = [[0.45, 7, 0.22], [0.22, 4.6, 0.5], [0.08, 2.6, 1]];
+      const widths = [[0.45, 8, 0.5], [0.4, 5, 0.9], [0.16, 2.6, 1]];
       for (const [len, w, alpha] of widths) {
         ctx.beginPath();
         thrPathRange(ctx, poly, L.cum, head - total * len, head);
-        ctx.strokeStyle = thrRgba(len > 0.2 ? accent : THR_HOT, alpha);
+        ctx.strokeStyle = len === 0.45 ? `rgba(28,14,40,${alpha})` : thrRgba(len > 0.2 ? accent : THR_HOT, alpha);
         ctx.lineWidth = w * (0.85 + 0.15 * L.pw);
         ctx.stroke();
       }
       const hp = thrPointAt(poly, L.cum, head);
-      const hs = 20 * L.pw;
-      ctx.drawImage(glowSprite(L.gold ? '#fff0b0' : '#e8fff8'), hp.x - hs, hp.y - hs, hs * 2, hs * 2);
+      const hs = 15 * L.pw;
+      ctx.drawImage(starSprite('gold', Math.floor(clock * 20) % 6), hp.x - hs, hp.y - hs, hs * 2, hs * 2);
     } else {
       // 한 바퀴 돈 뒤: 고리 전체가 밝게 남았다가 사라진다
       const fade = clamp(1 - (t - 0.25) / 0.5, 0, 1);
       ctx.beginPath();
       thrPoly(ctx, poly);
-      ctx.strokeStyle = thrRgba(accent, 0.45 * fade * fade);
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = `rgba(28,14,40,${0.5 * fade})`;
+      ctx.lineWidth = 9 * fade + 1;
       ctx.stroke();
-      ctx.strokeStyle = thrRgba(THR_HOT, 0.95 * fade * fade);
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = thrRgba(accent, 0.95 * fade);
+      ctx.lineWidth = 5.4 * fade + 0.6;
+      ctx.stroke();
+      ctx.strokeStyle = thrRgba(THR_HOT, 0.9 * fade * fade);
+      ctx.lineWidth = 2 * fade;
       ctx.stroke();
     }
     // 달팽이: 안쪽으로 감기는 나선 두 갈래
@@ -1259,9 +1260,9 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.globalAlpha = 1;
     }
     // 모이는 중심의 빛이 점점 커진다
-    const s = 14 + 46 * e;
-    ctx.globalAlpha = 0.35 + 0.6 * e;
-    ctx.drawImage(glowSprite('#e6dcff'), cx - s, cy - s, s * 2, s * 2);
+    const s = 14 + 30 * e;
+    ctx.globalAlpha = 0.2 + 0.35 * e;
+    ctx.drawImage(glowSprite('#cdb8ff'), cx - s, cy - s, s * 2, s * 2);
     ctx.globalAlpha = 1;
   }
 
@@ -1281,11 +1282,8 @@ export function createThreadFx({ ctx, camera, particles }) {
       ctx.drawImage(beam, 0, -w, len, w * 2);
       ctx.restore();
     }
-    // 중심의 흰 번쩍임
-    const s = 48 * (1 - t / b.dur) + 14;
-    ctx.globalAlpha = fade;
-    ctx.drawImage(glowSprite('#fff0b0'), b.x - s, b.y - s, s * 2, s * 2);
     ctx.globalAlpha = 1;
+    vxBoom(ctx, b.x, b.y, 46, Math.min(0.999, t / Math.min(b.dur, 0.5)), 'light', 0.14);
   }
 
   // 보스 감기: 실이 보스 몸을 조여 오는 타원 고리 세 줄
@@ -1299,16 +1297,19 @@ export function createThreadFx({ ctx, camera, particles }) {
       const yy = w.y + 26 - i * 28 + Math.sin(kk * 6 + i) * 2;
       ctx.beginPath();
       ctx.ellipse(w.x, yy, rx, rx * 0.38, 0, 0, TAU);
-      ctx.strokeStyle = thrRgba(col, 0.7 * fade);
+      ctx.strokeStyle = `rgba(28,14,40,${0.55 * fade})`;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = thrRgba(col, 0.95 * fade);
       ctx.lineWidth = 4;
       ctx.stroke();
       ctx.strokeStyle = thrRgba(THR_HOT, 0.95 * fade);
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
     }
-    const s = 30 + 70 * (1 - k);
-    ctx.globalAlpha = 0.8 * fade;
-    ctx.drawImage(glowSprite(w.second ? '#fff0b0' : '#e8fff8'), w.x - s, w.y - s, s * 2, s * 2);
+    const s = 24 + 36 * (1 - k);
+    ctx.globalAlpha = 0.3 * fade;
+    ctx.drawImage(glowSprite(w.second ? '#ffd45a' : '#9ff0dc'), w.x - s, w.y - s, s * 2, s * 2);
     ctx.globalAlpha = 1;
   }
 

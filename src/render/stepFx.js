@@ -7,6 +7,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { windNow } from '../core/stepRules.js';
 import { stepInfo } from '../core/difficulty.js';
 import { eaGlow } from './emberArt.js';
+import { vxDrawBolt } from './vfxArt.js';
 
 const SF_STREAKS = 30;
 const SF_LEAVES = 26;
@@ -154,8 +155,7 @@ export function createStepFx({ ctx, camera, particles }) {
   function drawScars() {
     for (const scar of scars) {
       const k = 1 - scar.t / 1.8;
-      eaGlow(ctx, '#b9a2ff', scar.x, scar.y, scar.r * (0.9 + 0.2 * k), 0.5 * k);
-      eaGlow(ctx, '#fff0c0', scar.x, scar.y, scar.r * 0.42, 0.8 * k * k);
+      eaGlow(ctx, '#b9a2ff', scar.x, scar.y, scar.r * (0.9 + 0.2 * k), 0.4 * k);
     }
   }
   function drawStars(state) {
@@ -165,30 +165,21 @@ export function createStepFx({ ctx, camera, particles }) {
       if (!star || !isOnScreen(camera, star.x, star.y, 160)) continue;
       const dx = 230;
       const dy = -560;
-      const d = Math.hypot(dx, dy);
       const tail = 150 * easeOutCubic(star.k) + 40;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.lineCap = 'round';
-      for (const [width, color, part] of [[13, 'rgba(150,120,255,0.28)', 1], [6, 'rgba(214,196,255,0.6)', 0.72], [2.4, 'rgba(255,250,226,0.95)', 0.45]]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(star.x, star.y);
-        ctx.lineTo(star.x + (dx / d) * tail * part, star.y + (dy / d) * tail * part);
-        ctx.stroke();
-      }
-      ctx.restore();
-      eaGlow(ctx, '#c9b4ff', star.x, star.y, 40, 0.9);
-      eaGlow(ctx, '#fff6d8', star.x, star.y, 19, 1);
-      sfStarShape(star.x, star.y, 10, clock * 7);
+      // 보랏빛 별똥별: 테 두른 꼬리 한 장 + 도는 별(전에는 흰빛 선 세 겹이라 흰 막대로 보였다)
+      vxDrawBolt(ctx, star.x, star.y, -dx, -dy, 13, '#b48cff', 0.9 + tail / 130);
+      eaGlow(ctx, '#c9b4ff', star.x, star.y, 34, 0.5);
+      sfStarShape(star.x, star.y, 13, clock * 7);
     }
   }
   function sfStarShape(x, y, r, a) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(a);
-    ctx.fillStyle = '#fffdf0';
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#fff4c8';
+    ctx.strokeStyle = '#2f1c5a';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
       const q = (i / 10) * TAU - Math.PI / 2;
@@ -196,6 +187,7 @@ export function createStepFx({ ctx, camera, particles }) {
       ctx.lineTo(Math.cos(q) * rr, Math.sin(q) * rr);
     }
     ctx.closePath();
+    ctx.stroke();
     ctx.fill();
     ctx.restore();
   }

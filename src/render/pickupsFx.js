@@ -3,31 +3,24 @@
 // 인터페이스(renderer.js가 부른다): reset · prewarm · handle(event, state) → 처리했으면 true · onKill(event) · update(dt, state, busy)
 //   · addLights(lighting, state) · collect(pushDraw, state)(깊이 정렬, type 16) · drawItem(item, state)
 //   · drawEnemy(enemy, t) → 그렸으면 true · drawEnemyOver · drawUnder · drawWorld · drawShots · drawFx · drawTop · drawScreen(state, w, h)
-// 빛 방울은 많다(동시 120 + 자석으로 날아오는 것): 값 단계별로 한 번 구운 빛 구슬을 조명 위에 가산으로 drawImage 한 번씩만 그린다.
+// 빛 방울은 많다(동시 120 + 자석으로 날아오는 것): 값 단계별로 한 번 구운 물방울(itemArt)을 조명 위에 drawImage 한 번씩만 그린다.
 // 땅 물건·상자·등롱은 깊이 정렬(조명 아래)로 그리고, 작은 빛(조명 구멍)과 조명 위 반짝임을 덧붙여 어둠 속에서도 보이게 한다.
 // v0.20: 나루(state.night.id 'ferry')의 등롱은 물가 석등(PK_LANTERN_LOOKS)이다(빛 중심·불빛 색이 다르다).
-import { TAU, easeOutCubic } from '../core/math.js';
+import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxEdgeSpot, bxEdgeBadge, bxEdgeBudget } from './bestiaryFx.js';
 import { taColor } from './toolArt.js';
 import { kiCanvas } from './kitIcon.js';
+import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxColumn } from './vfxArt.js';
+import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_ITEM_FOOT, IT_ITEM_H, IT_ITEM_W, IT_KINDS, IT_LANTERN, IT_MOTE_BOX, itChestSprite, itGlintSprite, itHeartSprite, itItemSprite, itLanternSprite, itMoteSprite } from './itemArt.js';
 
 const PK_PX = 3; // 작은 물건 굽기 해상도
 const PK_INK = '#140f1f';
-const PK_MOTE_SIZE = [10, 12, 15, 19, 25]; // 빛 방울 단계별 그리기 크기(월드 단위, 빛 번짐 포함)
-const PK_MOTE_TONE = [
-  ['#f4fffb', '#a8f4e0', '#5fe3c4'], // 1: 민트(기본 빛)
-  ['#f4fdff', '#b8ecff', '#6cc8ff'], // 2~3: 하늘
-  ['#fffdf0', '#ffe9a0', '#ffc94a'], // 4~9: 금
-  ['#fffbe8', '#ffd27a', '#ff9a3a'], // 10~29: 짙은 금(합쳐진 방울)
-  ['#ffffff', '#fff2c8', '#ffb0d8'], // 30~: 큰 방울(중간 보스 등) 분홍 금빛 + 빛살
-];
+const PK_ITEM_GLOW = { heal: '#ffb8cf', magnet: '#8fb0ff', bomb: '#c79cff', pouch: '#9ff0dc' };
 const PK_LIT_WARN = 8; // 켜진 등롱이 꺼지기 전 깜빡이는 시간(초)
 const PK_DROP_HOP = 0.42; // 물건이 튀어나와 떨어지는 시간
 const PK_CHEST_FALL = 0.55; // 상자가 하늘에서 떨어지는 시간
-const PK_LANTERN_X = 9; // 등롱 몸 위치(기둥 기준)
-const PK_LANTERN_Y = -36;
 
 function pkTier(value) {
   return value <= 1 ? 0 : value <= 3 ? 1 : value <= 9 ? 2 : value <= 29 ? 3 : 4;
@@ -61,366 +54,6 @@ function pkCanvas(w, h, px) {
   g.lineJoin = 'round';
   g.lineCap = 'round';
   return { canvas, g };
-}
-
-// ── 빛 방울: 밝은 심 + 색 번짐(가산으로 그린다). 큰 단계는 네 갈래 반짝임 ──
-const pkMoteCache = [];
-function pkMoteSprite(tier) {
-  let c = pkMoteCache[tier];
-  if (c) return c;
-  const S = 48;
-  c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const tone = PK_MOTE_TONE[tier];
-  const m = S / 2;
-  const halo = g.createRadialGradient(m, m, 0, m, m, m);
-  halo.addColorStop(0, tone[0]);
-  halo.addColorStop(0.16, tone[1]);
-  halo.addColorStop(0.36, `${tone[2]}aa`);
-  halo.addColorStop(0.62, `${tone[2]}33`);
-  halo.addColorStop(1, `${tone[2]}00`);
-  g.fillStyle = halo;
-  g.fillRect(0, 0, S, S);
-  // 구슬 윤곽(작은 단계도 "방울"로 읽히게)
-  g.strokeStyle = tone[1];
-  g.globalAlpha = 0.75;
-  g.lineWidth = 1.5;
-  g.beginPath();
-  g.arc(m, m, S * 0.17, 0, TAU);
-  g.stroke();
-  g.globalAlpha = 1;
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.arc(m - S * 0.05, m - S * 0.05, S * 0.055, 0, TAU);
-  g.fill();
-  if (tier >= 2) {
-    g.strokeStyle = tone[0];
-    g.lineWidth = tier >= 4 ? 2 : 1.4;
-    g.globalAlpha = 0.85;
-    const L = S * (tier >= 4 ? 0.48 : 0.38);
-    g.beginPath();
-    g.moveTo(m - L, m);
-    g.lineTo(m + L, m);
-    g.moveTo(m, m - L);
-    g.lineTo(m, m + L);
-    g.stroke();
-    if (tier >= 4) {
-      g.lineWidth = 1;
-      const D = L * 0.55;
-      g.beginPath();
-      g.moveTo(m - D, m - D);
-      g.lineTo(m + D, m + D);
-      g.moveTo(m + D, m - D);
-      g.lineTo(m - D, m + D);
-      g.stroke();
-    }
-  }
-  pkMoteCache[tier] = c;
-  return c;
-}
-
-// ── 땅 물건(24×24, 발밑 = 아래 가운데) ──
-// 주먹밥: 세모 밥에 김 띠, 웃는 얼굴
-function pkDrawRice(g) {
-  pkInk(g, '#fbf8ee', () => {
-    g.moveTo(0, -18.6);
-    g.quadraticCurveTo(2.6, -18.8, 9.4, -6.4);
-    g.quadraticCurveTo(11.2, -2.4, 7.6, -1.4);
-    g.lineTo(-7.6, -1.4);
-    g.quadraticCurveTo(-11.2, -2.4, -9.4, -6.4);
-    g.quadraticCurveTo(-2.6, -18.8, 0, -18.6);
-    g.closePath();
-  }, 1.2);
-  g.save();
-  g.beginPath();
-  g.rect(-6.4, -8.4, 12.8, 7.2);
-  g.clip();
-  pkInk(g, '#1e2e24', () => g.rect(-6.4, -8.4, 12.8, 7.6), 1);
-  g.restore();
-  g.fillStyle = 'rgba(90,140,90,0.6)';
-  g.fillRect(-5.6, -7.6, 11.2, 0.9);
-  g.fillStyle = 'rgba(200,190,160,0.8)';
-  for (const [x, y] of [[-3.2, -13.6], [2.8, -12.8], [-0.4, -15.6], [4.6, -9.8], [-4.8, -10.4]]) g.fillRect(x, y, 0.9, 0.6);
-  pkOval(g, -2.6, -11.2, 0.8, 0.95, PK_INK);
-  pkOval(g, 2.6, -11.2, 0.8, 0.95, PK_INK);
-  pkOval(g, -4.4, -9.8, 1.4, 0.8, 'rgba(255,140,150,0.6)');
-  pkOval(g, 4.4, -9.8, 1.4, 0.8, 'rgba(255,140,150,0.6)');
-  g.strokeStyle = PK_INK;
-  g.lineWidth = 0.8;
-  g.beginPath();
-  g.arc(0, -10.6, 1.3, 0.2, Math.PI - 0.2);
-  g.stroke();
-}
-// 자석: 빨간 말굽 + 은빛 끝
-function pkDrawMagnet(g) {
-  g.save();
-  g.translate(0, -10);
-  g.rotate(-0.5);
-  g.lineCap = 'butt';
-  const arc = () => { g.beginPath(); g.moveTo(-5.2, 6.4); g.lineTo(-5.2, 0); g.arc(0, 0, 5.2, Math.PI, 0); g.lineTo(5.2, 6.4); };
-  arc();
-  g.strokeStyle = PK_INK;
-  g.lineWidth = 6.6;
-  g.stroke();
-  arc();
-  g.strokeStyle = '#e8403a';
-  g.lineWidth = 4.4;
-  g.stroke();
-  g.strokeStyle = 'rgba(255,190,180,0.8)';
-  g.lineWidth = 1;
-  g.beginPath();
-  g.arc(0, 0, 6.2, Math.PI * 1.15, Math.PI * 1.6);
-  g.stroke();
-  for (const x of [-5.2, 5.2]) pkInk(g, '#e8eef4', () => g.rect(x - 2.2, 4.4, 4.4, 3.8), 1);
-  g.restore();
-}
-// 폭죽: 빨간 통 세 개 묶음 + 금띠 + 심지
-function pkDrawBomb(g) {
-  for (const [x, h, tilt] of [[-5, 13, -0.18], [5, 13, 0.18], [0, 15.5, 0]]) {
-    g.save();
-    g.translate(x, -1.4);
-    g.rotate(tilt);
-    pkInk(g, '#e84a3a', () => g.roundRect(-2.8, -h, 5.6, h, 1.4), 1.1);
-    g.fillStyle = '#ffd23f';
-    g.fillRect(-2.8, -h * 0.62, 5.6, 1.6);
-    g.fillStyle = 'rgba(255,200,190,0.5)';
-    g.fillRect(-1.8, -h + 1.4, 1.1, h - 3);
-    g.strokeStyle = '#6a4a2a';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(0, -h);
-    g.quadraticCurveTo(1.6, -h - 2.4, 0.6, -h - 4);
-    g.stroke();
-    g.restore();
-  }
-  pkInk(g, '#ffd23f', () => g.roundRect(-8.4, -7.6, 16.8, 2.6, 1), 0.9);
-}
-// 빛 주머니: 푸른 천 주머니 + 금 끈, 주둥이에서 민트 빛
-function pkDrawPouch(g) {
-  const glow = g.createRadialGradient(0, -14, 0, 0, -14, 9);
-  glow.addColorStop(0, 'rgba(220,255,245,0.95)');
-  glow.addColorStop(0.5, 'rgba(120,240,210,0.5)');
-  glow.addColorStop(1, 'rgba(95,227,196,0)');
-  g.fillStyle = glow;
-  g.fillRect(-9, -23, 18, 18);
-  pkInk(g, '#4a8ab8', () => {
-    g.moveTo(-4.4, -13.4);
-    g.quadraticCurveTo(-9.6, -9, -8.4, -4.4);
-    g.quadraticCurveTo(-7.2, -0.8, 0, -0.8);
-    g.quadraticCurveTo(7.2, -0.8, 8.4, -4.4);
-    g.quadraticCurveTo(9.6, -9, 4.4, -13.4);
-    g.closePath();
-  }, 1.2);
-  pkInk(g, '#5a9ccc', () => { g.moveTo(-4.4, -13.4); g.lineTo(-5.6, -16.8); g.quadraticCurveTo(0, -15.2, 5.6, -16.8); g.lineTo(4.4, -13.4); g.closePath(); }, 1);
-  pkOval(g, 0, -16.4, 4.4, 1.3, '#d8fff4');
-  g.strokeStyle = '#ffd23f';
-  g.lineWidth = 1.3;
-  g.beginPath();
-  g.moveTo(-4.6, -13.2);
-  g.quadraticCurveTo(0, -12, 4.6, -13.2);
-  g.moveTo(1.4, -12.6);
-  g.quadraticCurveTo(4, -9.4, 2.6, -7.6);
-  g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.beginPath();
-  g.ellipse(-4, -6, 1.6, 3, 0.3, 0, TAU);
-  g.fill();
-  // 작은 별 무늬
-  g.fillStyle = '#fff4b0';
-  g.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? 0.9 : 2.1;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    g.lineTo(2.2 + Math.cos(a) * r, -5.8 + Math.sin(a) * r);
-  }
-  g.closePath();
-  g.fill();
-}
-const PK_ITEM_DRAW = { heal: pkDrawRice, magnet: pkDrawMagnet, bomb: pkDrawBomb, pouch: pkDrawPouch };
-const PK_ITEM_GLOW = { heal: '#ffc8d8', magnet: '#ff9a8a', bomb: '#ffb45a', pouch: '#9ff0dc' };
-const pkItemCache = {};
-function pkItemSprite(kind) {
-  let c = pkItemCache[kind];
-  if (c) return c;
-  const { canvas, g } = pkCanvas(24, 24, PK_PX);
-  g.translate(12, 23);
-  (PK_ITEM_DRAW[kind] || pkDrawPouch)(g);
-  pkItemCache[kind] = canvas;
-  return canvas;
-}
-
-// ── 등불 상자·금빛 상자(34×34, 발밑 = 아래 가운데). open이면 뚜껑이 젖혀지고 안에서 빛 ──
-const pkChestCache = {};
-function pkChestSprite(gold, open) {
-  const key = (gold ? 2 : 0) + (open ? 1 : 0);
-  let c = pkChestCache[key];
-  if (c) return c;
-  const { canvas, g } = pkCanvas(34, 34, PK_PX);
-  g.translate(17, 32);
-  const wood = gold ? ['#ffe27a', '#e8b030', '#a86a10'] : ['#b8824a', '#8a5a30', '#5a3a1e'];
-  const band = gold ? '#fff0b0' : '#4a4a56';
-  const bandDark = gold ? '#c88a20' : '#2e2e38';
-  g.fillStyle = 'rgba(3,6,12,0.45)';
-  g.beginPath();
-  g.ellipse(0, 0, 15, 4.4, 0, 0, TAU);
-  g.fill();
-  if (open) {
-    // 젖혀진 뚜껑(뒤) + 안쪽 빛
-    const lid = g.createLinearGradient(0, -27, 0, -15);
-    lid.addColorStop(0, wood[0]);
-    lid.addColorStop(1, wood[2]);
-    pkInk(g, lid, () => { g.moveTo(-13, -14); g.lineTo(-11.6, -26.4); g.quadraticCurveTo(0, -30, 11.6, -26.4); g.lineTo(13, -14); g.closePath(); }, 1.2);
-    const inner = g.createRadialGradient(0, -14, 0, 0, -14, 12);
-    inner.addColorStop(0, '#ffffff');
-    inner.addColorStop(0.4, gold ? '#fff0a0' : '#ffe8a0');
-    inner.addColorStop(1, 'rgba(255,200,90,0.2)');
-    pkInk(g, inner, () => g.ellipse(0, -14, 12.6, 3.6, 0, 0, TAU), 1);
-  }
-  // 몸통
-  const body = g.createLinearGradient(0, -14, 0, 0);
-  body.addColorStop(0, wood[0]);
-  body.addColorStop(0.5, wood[1]);
-  body.addColorStop(1, wood[2]);
-  pkInk(g, body, () => g.roundRect(-13, -14, 26, 13.4, 2), 1.3);
-  g.strokeStyle = gold ? 'rgba(150,90,20,0.5)' : 'rgba(50,30,14,0.55)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  g.moveTo(-12, -9.4);
-  g.lineTo(12, -9.4);
-  g.moveTo(-12, -5);
-  g.lineTo(12, -5);
-  g.stroke();
-  if (!open) {
-    // 둥근 뚜껑 + 틈으로 새는 빛
-    const lid = g.createLinearGradient(0, -24, 0, -14);
-    lid.addColorStop(0, wood[0]);
-    lid.addColorStop(1, wood[1]);
-    pkInk(g, lid, () => { g.moveTo(-13, -14); g.quadraticCurveTo(-13, -24.4, 0, -24.4); g.quadraticCurveTo(13, -24.4, 13, -14); g.closePath(); }, 1.3);
-    g.strokeStyle = '#fff2b0';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(-12, -14.2);
-    g.lineTo(12, -14.2);
-    g.stroke();
-  }
-  // 띠(쇠·금)와 자물쇠
-  for (const x of [-8.6, 8.6]) {
-    pkInk(g, band, () => g.rect(x - 1.6, -14, 3.2, 13.4), 0.9);
-    if (!open) pkInk(g, band, () => { g.moveTo(x - 1.6, -14); g.lineTo(x - 1.6, -22.4 + Math.abs(x) * 0.3); g.lineTo(x + 1.6, -22.6 + Math.abs(x) * 0.3); g.lineTo(x + 1.6, -14); g.closePath(); }, 0.9);
-  }
-  g.fillStyle = bandDark;
-  for (const x of [-8.6, 8.6]) for (const y of [-11.6, -3.6]) { g.beginPath(); g.arc(x, y, 0.6, 0, TAU); g.fill(); }
-  pkInk(g, gold ? '#ff4a6a' : '#ffd23f', () => g.roundRect(-2.6, -15.6, 5.2, 5.6, 1.2), 1);
-  pkOval(g, 0, -12.4, 0.8, 1.2, PK_INK);
-  if (gold) {
-    // 금빛 상자: 보석 박힌 띠 + 반짝 테
-    pkInk(g, '#7ad8ff', () => g.arc(-4.6, -7.4, 1.3, 0, TAU), 0.7);
-    pkInk(g, '#7ad8ff', () => g.arc(4.6, -7.4, 1.3, 0, TAU), 0.7);
-    g.fillStyle = 'rgba(255,255,255,0.7)';
-    g.fillRect(-11.4, -13.2, 1.2, 10);
-  }
-  pkChestCache[key] = canvas;
-  return canvas;
-}
-
-// ── 등롱 기둥(30×62, 발밑 = 아래 가운데): 돌 받침 + 나무 기둥 + 작은 갓 + 매단 종이 등롱. lit면 따뜻한 빛 ──
-const pkLanternCache = [null, null];
-function pkLanternSprite(lit) {
-  const key = lit ? 1 : 0;
-  if (pkLanternCache[key]) return pkLanternCache[key];
-  const { canvas, g } = pkCanvas(30, 62, PK_PX);
-  g.translate(11, 60);
-  g.fillStyle = 'rgba(3,6,12,0.42)';
-  g.beginPath();
-  g.ellipse(0, 0, 8.6, 2.8, 0, 0, TAU);
-  g.fill();
-  pkInk(g, '#6e6e68', () => g.roundRect(-5.6, -5.4, 11.2, 5.4, 1.4), 1.1);
-  pkInk(g, '#7e7e76', () => g.rect(-4.6, -7.4, 9.2, 2.4), 1);
-  pkInk(g, '#5e4632', () => g.rect(-1.5, -50, 3, 43), 1);
-  g.strokeStyle = 'rgba(30,20,12,0.5)';
-  g.lineWidth = 0.6;
-  g.beginPath();
-  g.moveTo(0, -46);
-  g.lineTo(0, -12);
-  g.stroke();
-  // 팔과 갓
-  pkInk(g, '#5e4632', () => g.rect(-1, -47.6, PK_LANTERN_X + 2.4, 2.2), 0.9);
-  pkInk(g, '#4a3a2e', () => { g.moveTo(-5, -49.4); g.quadraticCurveTo(0, -55.4, 5, -49.4); g.closePath(); }, 1);
-  g.strokeStyle = '#3a2a1e';
-  g.lineWidth = 0.9;
-  g.beginPath();
-  g.moveTo(PK_LANTERN_X, -45.6);
-  g.lineTo(PK_LANTERN_X, -44);
-  g.stroke();
-  const lx = PK_LANTERN_X;
-  const ly = PK_LANTERN_Y;
-  if (lit) {
-    const halo = g.createRadialGradient(lx, ly, 0, lx, ly, 13);
-    halo.addColorStop(0, 'rgba(255,226,150,0.7)');
-    halo.addColorStop(1, 'rgba(255,190,110,0)');
-    g.fillStyle = halo;
-    g.fillRect(lx - 13, ly - 13, 26, 26);
-    const paper = g.createRadialGradient(lx - 1, ly - 1, 0.5, lx, ly, 8);
-    paper.addColorStop(0, '#fffbe8');
-    paper.addColorStop(0.45, '#ffd070');
-    paper.addColorStop(1, '#e8782e');
-    pkInk(g, paper, () => g.ellipse(lx, ly, 6.4, 7.6, 0, 0, TAU), 1.1);
-  } else {
-    const paper = g.createLinearGradient(lx - 6, 0, lx + 6, 0);
-    paper.addColorStop(0, '#8a7c6c');
-    paper.addColorStop(1, '#5a5048');
-    pkInk(g, paper, () => g.ellipse(lx, ly, 6.4, 7.6, 0, 0, TAU), 1.1);
-  }
-  g.strokeStyle = lit ? 'rgba(160,70,20,0.55)' : 'rgba(40,30,24,0.55)';
-  g.lineWidth = 0.7;
-  g.beginPath();
-  for (const dy of [-4, 0, 4]) {
-    const w = 6.4 * Math.sqrt(1 - (dy / 7.6) ** 2);
-    g.moveTo(lx - w, ly + dy);
-    g.lineTo(lx + w, ly + dy);
-  }
-  g.stroke();
-  pkInk(g, '#3a2a1e', () => g.roundRect(lx - 3.6, ly - 8.6, 7.2, 2, 0.8), 0.8);
-  pkInk(g, '#3a2a1e', () => g.roundRect(lx - 3.2, ly + 6.8, 6.4, 1.8, 0.8), 0.8);
-  g.strokeStyle = '#d8483a';
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(lx, ly + 8.6);
-  g.lineTo(lx, ly + 11.6);
-  g.stroke();
-  pkLanternCache[key] = canvas;
-  return canvas;
-}
-
-// 세로 빛기둥 띠(아래가 밝고 위로 사라진다): 한 번 구워 늘려 그린다(상자 빛기둥·열림 기둥)
-const pkPillarCache = {};
-function pkPillarSprite(gold, open) {
-  const key = (gold ? 2 : 0) + (open ? 1 : 0);
-  let c = pkPillarCache[key];
-  if (c) return c;
-  c = document.createElement('canvas');
-  c.width = 16;
-  c.height = 128;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, 'rgba(255,240,200,0)');
-  if (open) {
-    grad.addColorStop(0.6, gold ? 'rgba(255,214,90,0.45)' : 'rgba(255,240,190,0.38)');
-    grad.addColorStop(1, 'rgba(255,255,240,0.85)');
-  } else grad.addColorStop(1, gold ? 'rgba(255,210,63,0.5)' : 'rgba(255,224,138,0.38)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 16, 128);
-  // 가장자리는 옅게(둥근 기둥)
-  g.globalCompositeOperation = 'destination-in';
-  const edge = g.createLinearGradient(0, 0, 16, 0);
-  edge.addColorStop(0, 'rgba(0,0,0,0.15)');
-  edge.addColorStop(0.5, 'rgba(0,0,0,1)');
-  edge.addColorStop(1, 'rgba(0,0,0,0.15)');
-  g.fillStyle = edge;
-  g.fillRect(0, 0, 16, 128);
-  pkPillarCache[key] = c;
-  return c;
 }
 
 // ── 나루 등롱 = 물가 석등(30×58, 발밑 = 아래 가운데): 두 단 받침 → 기둥(이끼·물때) → 받침돌 → 불 창이 난 화사석 → 휜 지붕돌 → 보주.
@@ -487,7 +120,7 @@ function pkStoneLanternSprite(lit) {
 
 // 밤별 등롱 생김새: 그림·빛 중심(lx, ly)·그림 자리(ox, oy, w, h)·불빛 색. 과수원 = 매단 종이 등롱, 나루 = 물가 석등.
 const PK_LANTERN_LOOKS = {
-  orchard: { sprite: pkLanternSprite, lx: PK_LANTERN_X, ly: PK_LANTERN_Y, ox: 11, oy: 60, w: 30, h: 62, glow: '#ffc860', light: '#ffcf7a' },
+  orchard: { ...IT_LANTERN, sprite: itLanternSprite, glow: '#ffc860', light: '#ffcf7a' },
   ferry: { sprite: pkStoneLanternSprite, lx: 0, ly: -36, ox: 15, oy: 56, w: 30, h: 58, glow: '#ffb36a', light: '#ffb36a' },
 };
 
@@ -526,9 +159,11 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     pickLantern(state);
     const L = LL;
     sprites.prewarm(() => {
-      for (let t = 0; t < PK_MOTE_TONE.length; t++) pkMoteSprite(t);
-      for (const kind in PK_ITEM_DRAW) pkItemSprite(kind);
-      for (const gold of [false, true]) for (const open of [false, true]) pkChestSprite(gold, open);
+      for (let t = 0; t < IT_MOTE_BOX.length; t++) itMoteSprite(t);
+      for (const kind of IT_KINDS) itItemSprite(kind);
+      itGlintSprite();
+      itHeartSprite();
+      for (const gold of [false, true]) for (const open of [false, true]) itChestSprite(gold, open);
       L.sprite(false);
       L.sprite(true);
       for (const color of ['#ffc860', '#fff0c0', '#ffd23f', '#9ff0dc', '#ff9ac8', '#ffc8d8', '#ff9a8a', '#ffb45a', '#cfe8ff', '#ffe08a', '#ff6a8a', '#8ff5e4']) glowSprite(color);
@@ -560,12 +195,12 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     const n = count => Math.max(1, Math.round(count * q));
     switch (event.type) {
       case 'moteGain': {
-        // 빛 방울 먹기(0.1초 묶음): 피오 등불에서 작은 민트 고리와 반짝임. 많이 먹을수록 조금 크게.
+        // 빛 방울 먹기(0.1초 묶음): 등불 옆에서 반짝 하나. 고리는 두지 않는다(줍는 내내 겹겹이 퍼져 과녁처럼 보였다)
         if (clock - lastMoteFx < 0.07) return true;
         lastMoteFx = clock;
         const pl = state.player;
         const big = (event.amount || 1) >= 10;
-        p.spawn({ kind: 'ring', x: pl.x + 8, y: pl.y - 22, size: 3, endSize: big ? 22 : 13, life: big ? 0.32 : 0.22, color: big ? '#ffe08a' : '#a8f4e0', width: big ? 2.6 : 1.8 });
+        p.spawn({ kind: 'image', image: itGlintSprite(), x: pl.x + 10, y: pl.y - 26, size: big ? 13 : 8, endSize: 2, life: big ? 0.26 : 0.18, additive: false });
         p.burst(pl.x + 8, pl.y - 22, big ? 5 : 2, { kind: 'spark', color: big ? '#ffe9a0' : '#c8fff0', speed: 120, life: 0.22, size: 1.6 });
         return true;
       }
@@ -608,18 +243,15 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         hintAt.delete(event.id);
         p.spawn({ kind: 'glow', x: lx, y: ly, size: 40, life: 0.35, color: '#fff0c0' });
         p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 8, endSize: 90, life: 0.6, color: '#ffcf7a', width: 4 });
-        p.spawn({ kind: 'ring', x: lx, y: ly, size: 4, endSize: 26, life: 0.35, color: '#fff0c0', width: 2.5 });
         p.burst(lx, ly, n(14), { kind: 'spark', color: '#ffd27a', speed: 160, life: 0.5, size: 2, gravity: -60 });
         p.burst(lx, ly, n(6), { kind: 'glow', color: '#ffb45a', speed: 50, life: 1, size: 3, gravity: -70 });
         light(lx, ly, 150, 0.7, '#ffcf7a');
         return true;
       }
       case 'lanternHint': {
-        // 첫 등롱 안내: 그 등롱이 크게 반짝이고 고리가 두어 번 퍼진다(그 뒤로도 꺼진 동안 반짝임이 잦다)
+        // 첫 등롱 안내: 그 등롱 둘레로 고리가 한 번 퍼진다(그 뒤로도 꺼진 동안 반짝임이 잦다)
         hintAt.set(event.id, clock);
-        const lx = event.x + LL.lx;
-        const ly = event.y + LL.ly;
-        for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x: lx, y: ly, size: 6, endSize: 40, life: 0.6, color: '#ffe08a', width: 3, delay: i * 0.35 });
+        p.spawn({ kind: 'ring', x: event.x + LL.lx, y: event.y + LL.ly, size: 6, endSize: 44, life: 0.6, color: '#ffe08a', width: 5 });
         return true;
       }
       case 'moteSuck': {
@@ -633,7 +265,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
           const pt = pts[i];
           const fly = 0.32 + (i % 5) * 0.03;
           const tier = pkTier(pt.value || 1);
-          p.spawn({ kind: 'image', image: pkMoteSprite(tier), x: pt.x, y: pt.y - 8, vx: (tx - pt.x) / fly, vy: (ty - pt.y + 8) / fly, size: PK_MOTE_SIZE[tier] * 0.5, endSize: 2, life: fly, drag: 0, delay: (i % 6) * 0.02 });
+          p.spawn({ kind: 'image', image: itMoteSprite(tier), x: pt.x, y: pt.y - 8, vx: (tx - pt.x) / fly, vy: (ty - pt.y + 8) / fly, size: IT_MOTE_BOX[tier] * 0.5, endSize: 2, life: fly, drag: 0, additive: false, delay: (i % 6) * 0.02 });
         }
         return true;
       }
@@ -660,7 +292,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     const y = event.y;
     switch (event.kind) {
       case 'heal':
-        p.burst(pl.x, pl.y - 26, n(6), { kind: 'text', text: '♥', color: '#ff8aa0', speed: 60, life: 0.9, size: 11, gravity: -70, additive: false });
+        p.burst(pl.x, pl.y - 26, n(5), { kind: 'text', text: '♥', speed: 60, life: 0.9, size: 12, gravity: -70, additive: false });
         p.spawn({ kind: 'ring', x: pl.x, y: pl.y - 14, size: 6, endSize: 34, life: 0.4, color: '#ffc8d8', width: 3 });
         p.burst(x, y - 8, n(6), { kind: 'shard', color: '#fbf8ee', speed: 90, life: 0.5, size: 1.6, gravity: 260, spin: 8, additive: false });
         break;
@@ -671,16 +303,16 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         s.t = 0;
         s.x = pl.x;
         s.y = pl.y;
-        p.burst(pl.x, pl.y - 16, n(16), { kind: 'spark', color: '#ff9a8a', speed: 260, life: 0.45, size: 2.2 });
+        p.burst(pl.x, pl.y - 16, n(12), { kind: 'spark', color: '#8fb0ff', speed: 260, life: 0.45, size: 2.2 });
         p.burst(pl.x, pl.y - 16, n(10), { kind: 'spark', color: '#cfe8ff', speed: 260, life: 0.45, size: 2.2 });
         addTrauma(camera, 0.12);
         break;
       }
       case 'bomb': {
-        // 폭죽: 피오 둘레 여러 곳에서 색 불꽃이 차례로 터진다(반지름 200)
+        // 폭탄: 둘레 여러 곳이 차례로 펑펑 터진다(반지름 200)
         addTrauma(camera, 0.35);
-        addFlash(camera, 0.22, '#fff0d0');
-        const colors = ['#ff6a8a', '#ffd23f', '#8ff5e4', '#c9a2ff', '#ffb45a'];
+        addFlash(camera, 0.16, '#fff0d0');
+        const colors = ['#ffb45a', '#c9a2ff', '#ffd23f', '#8ff5e4', '#ffb45a', '#c9a2ff'];
         const shots = Math.max(3, Math.round(6 * (1 - busy * 0.4)));
         for (let i = 0; i < shots; i++) {
           const a = (i / shots) * TAU + Math.random() * 0.6;
@@ -689,9 +321,8 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
           const by = pl.y - 20 + Math.sin(a) * d * 0.8;
           const color = colors[i % colors.length];
           const delay = i * 0.07;
-          p.burst(bx, by, n(18), { kind: 'spark', color, speed: 300, life: 0.6, size: 2.6, delay, drag: 2 });
-          p.spawn({ kind: 'ring', x: bx, y: by, size: 6, endSize: 50, life: 0.4, color, width: 3, delay });
-          p.spawn({ kind: 'glow', x: bx, y: by, size: 34, life: 0.25, color, delay });
+          p.spawn({ kind: 'anim', frames: vxBoomFrames(color), x: bx, y: by, size: (i === 0 ? 74 : 54) * VX_BOOM_FIT, life: 0.42, delay });
+          p.burst(bx, by, n(9), { kind: 'spark', color, speed: 300, life: 0.5, size: 2.6, delay, drag: 2 });
           light(bx, by, 140, 0.5, color);
         }
         break;
@@ -785,7 +416,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     if (item.a === 1) paintLantern(item.ref, state);
     else if (item.a === 2) {
       const o = item.ref;
-      ctx.drawImage(pkChestSprite(o.gold, true), o.x - 17, o.y - 32, 34, 34);
+      ctx.drawImage(itChestSprite(o.gold, true), o.x - IT_CHEST_W / 2, o.y - IT_CHEST_FOOT, IT_CHEST_W, IT_CHEST_H);
     } else paintPickup(item.ref, state);
   }
 
@@ -821,9 +452,9 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         lift = Math.sin(k * Math.PI) * 6;
         sq = 1 + 0.12 * (1 - k);
       }
-      const w = 34 * sq;
-      const h = 34 / sq;
-      ctx.drawImage(pkChestSprite(pk.kind === 'goldChest', false), pk.x - w / 2, pk.y - 32 / sq - lift, w, h);
+      const w = IT_CHEST_W * sq;
+      const h = IT_CHEST_H / sq;
+      ctx.drawImage(itChestSprite(pk.kind === 'goldChest', false), pk.x - w / 2, pk.y - IT_CHEST_FOOT / sq - lift, w, h);
       return;
     }
     // 땅 물건: 둥실 떠 있고(그림자는 땅에), 처음엔 톡 튀어나온다(등롱이 떨군 것은 등롱에서 포물선으로)
@@ -845,10 +476,9 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     const bob = Math.sin(clock * 3 + pk.id) * 1.6;
     ctx.fillStyle = 'rgba(3,6,12,0.35)';
     ctx.beginPath();
-    ctx.ellipse(x, y, 7.5 * s, 2.6 * s, 0, 0, TAU);
+    ctx.ellipse(x, y, 10 * s, 3.2 * s, 0, 0, TAU);
     ctx.fill();
-    const size = 24 * s;
-    ctx.drawImage(pkItemSprite(pk.kind), x - size / 2, y - 5 - hop + bob - size * (23 / 24), size, size);
+    ctx.drawImage(itItemSprite(pk.kind), x - (IT_ITEM_W / 2) * s, y - 4 - hop + bob - IT_ITEM_FOOT * s, IT_ITEM_W * s, IT_ITEM_H * s);
   }
 
   function drawEnemy() {
@@ -887,9 +517,11 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       const age = t - (pk.born ?? -9);
       if (age < PK_CHEST_FALL) continue;
       const pulse = 0.75 + 0.25 * Math.sin(clock * 3);
-      ctx.globalAlpha = pulse;
-      ctx.drawImage(pkPillarSprite(gold, false), pk.x - (gold ? 11 : 8), pk.y - 230, gold ? 22 : 16, 220);
-      ctx.globalAlpha = 0.55 * pulse;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      vxColumn(ctx, pk.x, pk.y - 18, gold ? 26 : 18, gold ? 210 : 170, pk.el ? taColor(pk.el) : gold ? 'gold' : 'light', 0.62 * pulse);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.34 * pulse;
       ctx.drawImage(glowSprite(pk.el ? taColor(pk.el) : '#ffd23f'), pk.x - (pk.el ? 40 : 26), pk.y - (pk.el ? 54 : 40), pk.el ? 80 : 52, pk.el ? 80 : 52);
       // v0.28 속성을 지닌 대장이 떨군 상자: 안에 든 속성 그림이 위에 떠 있다
       if (pk.el) {
@@ -907,23 +539,23 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         ctx.drawImage(glowSprite('#fff0c0'), sx - 3.5, sy - 3.5, 7, 7);
       }
     }
-    // 땅 물건: 종류 색 후광 + 가끔 반짝
+    // 땅 물건: 종류 색 후광(옅게) + 가끔 반짝
     for (const pk of state.pickups) {
       if (pk.kind === 'mote' || pk.kind === 'chest' || pk.kind === 'goldChest' || !isOnScreen(camera, pk.x, pk.y, 30)) continue;
       const bob = Math.sin(clock * 3 + pk.id) * 1.6;
-      ctx.globalAlpha = 0.4 + 0.15 * Math.sin(clock * 4 + pk.id);
-      ctx.drawImage(glowSprite(PK_ITEM_GLOW[pk.kind] || '#ffe08a'), pk.x - 16, pk.y - 26 + bob, 32, 32);
+      ctx.globalAlpha = 0.2 + 0.08 * Math.sin(clock * 4 + pk.id);
+      ctx.drawImage(glowSprite(PK_ITEM_GLOW[pk.kind] || '#ffe08a'), pk.x - 22, pk.y - 38 + bob, 44, 44);
       const tw = (clock * 0.7 + pk.id * 0.37) % 1;
       if (tw < 0.16) {
         const k = Math.sin((tw / 0.16) * Math.PI);
-        ctx.globalAlpha = k;
-        ctx.drawImage(pkMoteSprite(4), pk.x + 5 - 6 * k, pk.y - 22 + bob - 6 * k, 12 * k, 12 * k);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(itGlintSprite(), pk.x + 8 - 8 * k, pk.y - 24 + bob - 8 * k, 16 * k, 16 * k);
       }
       if (pk.kind === 'bomb') {
         // 심지 불꽃
         const fl = 0.6 + 0.4 * Math.sin(clock * 30 + pk.id);
         ctx.globalAlpha = fl;
-        ctx.drawImage(glowSprite('#ffb45a'), pk.x - 5, pk.y - 28 + bob, 10, 10);
+        ctx.drawImage(glowSprite('#ffb45a'), pk.x + 4, pk.y - 33 + bob, 13, 13);
       }
     }
     // 등롱: 켜진 불꽃, 꺼진 등롱의 "밝혀 봐" 반짝임
@@ -937,17 +569,15 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
           const warn = left < PK_LIT_WARN && pkHash(Math.floor(clock * 8), lt.id) < 0.28;
           if (warn) continue;
           const fl = 0.85 + 0.15 * Math.sin(clock * 13 + lt.id) * Math.sin(clock * 7.7);
-          ctx.globalAlpha = 0.6 * fl;
-          ctx.drawImage(glowSprite(LL.glow, 128), lx - 26, ly - 26, 52, 52);
-          ctx.globalAlpha = 0.9 * fl;
-          ctx.drawImage(glowSprite('#fff0c0'), lx - 6, ly - 6, 12, 12);
+          ctx.globalAlpha = 0.4 * fl;
+          ctx.drawImage(glowSprite(LL.glow, 128), lx - 30, ly - 30, 60, 60);
         } else {
           const hinted = lt.hint || hintAt.has(lt.id);
           const tw = (clock * (hinted ? 1.2 : 0.45) + lt.id * 0.29) % 1;
           if (tw < 0.22) {
             const k = Math.sin((tw / 0.22) * Math.PI) * (hinted ? 1.6 : 1);
             ctx.globalAlpha = Math.min(1, 0.85 * k);
-            ctx.drawImage(pkMoteSprite(2), lx - 7 * k, ly - 7 * k, 14 * k, 14 * k);
+            ctx.drawImage(itGlintSprite(), lx - 9 * k, ly - 9 * k, 18 * k, 18 * k);
           }
           ctx.globalAlpha = hinted ? 0.35 + 0.2 * Math.sin(clock * 6) : 0.14;
           ctx.drawImage(glowSprite(LL.glow), lx - 8, ly - 8, 16, 16);
@@ -955,7 +585,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       }
     }
     // 빛 방울
-    const moteSz = PK_MOTE_SIZE;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     let flying = 0;
     for (const pk of state.pickups) {
@@ -972,8 +602,8 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       }
       if (pk.fly) flying++;
       else lift += Math.sin(clock * 2.6 + pk.id * 1.3) * 1.6;
-      const size = moteSz[tier] * s * (1 + 0.08 * Math.sin(clock * 5 + pk.id));
-      ctx.drawImage(pkMoteSprite(tier), pk.x - size / 2, pk.y - lift - size / 2, size, size);
+      const size = IT_MOTE_BOX[tier] * s * (1 + 0.06 * Math.sin(clock * 5 + pk.id));
+      ctx.drawImage(itMoteSprite(tier), pk.x - size / 2, pk.y - lift - size / 2, size, size);
     }
     // 날아오는 방울 꼬리(피오 쪽으로 빨려 든다)
     if (flying) {
@@ -992,21 +622,13 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       }
       ctx.stroke();
     }
-    // 자석 물결: 피오에서 넓게 퍼지는 빨강·파랑 두 겹 고리
-    for (const s of sweeps) {
-      if (!s.on) continue;
-      const k = s.t / 0.9;
-      const r = 20 + easeOutCubic(k) * 520;
-      ctx.globalAlpha = (1 - k) * 0.8;
-      ctx.lineWidth = 8 * (1 - k) + 2;
-      ctx.strokeStyle = '#ff8a7a';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y - 14, r, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = '#9fd8ff';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y - 14, r * 0.92, 0, TAU);
-      ctx.stroke();
+    // 자석 물결: 넓게 퍼지는 띠 하나
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (const sw of sweeps) {
+      if (!sw.on) continue;
+      const k = sw.t / 0.9;
+      vxBand(ctx, sw.x, sw.y - 14, 20 + easeOutCubic(k) * 520, 9 * (1 - k) + 2, '#7f9dff', (1 - k) * 0.8);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1014,37 +636,18 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
 
   function drawShots() {}
 
-  // ── 효과: 열린 상자의 빛기둥(하늘로)과 빛살 ──
+  // ── 효과: 열린 상자의 터짐과 빛기둥(기둥은 1.6초 안에 가늘어진다: 카드를 고르고 나오면 싸움이 보여야 한다) ──
   function drawFx(state) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
     for (const o of opens) {
       if (!o.on) continue;
-      const k = o.t / 3.2;
-      const rise = easeOutCubic(Math.min(1, o.t / 0.35));
-      const fade = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
-      const w = (o.gold ? 34 : 26) * (1 - k * 0.5);
-      const top = o.y - 16 - 900 * rise;
-      ctx.globalAlpha = fade;
-      if (o.y - 16 - top > 1) ctx.drawImage(pkPillarSprite(o.gold, true), o.x - w / 2, top, w, o.y - 16 - top);
-      // 빛살(천천히 돈다)
-      ctx.globalAlpha = 0.28 * fade;
-      ctx.fillStyle = o.tint || (o.gold ? '#ffd23f' : '#fff2c4');
-      const rays = o.gold ? 12 : 8;
-      const len = 120 * rise;
-      for (let i = 0; i < rays; i++) {
-        const a = clock * 0.6 + (i / rays) * TAU;
-        ctx.beginPath();
-        ctx.moveTo(o.x, o.y - 18);
-        ctx.lineTo(o.x + Math.cos(a - 0.06) * len, o.y - 18 + Math.sin(a - 0.06) * len * 0.6);
-        ctx.lineTo(o.x + Math.cos(a + 0.06) * len, o.y - 18 + Math.sin(a + 0.06) * len * 0.6);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.globalAlpha = 0.7 * fade;
-      ctx.drawImage(glowSprite(o.gold ? '#ffd23f' : '#fff0c0'), o.x - 40, o.y - 58, 80, 80);
+      const color = o.tint || (o.gold ? 'gold' : 'light');
+      const fade = 1 - clamp((o.t - 0.7) / 0.9, 0, 1);
+      ctx.globalAlpha = 1;
+      if (fade > 0) vxColumn(ctx, o.x, o.y - 14, (o.gold ? 52 : 40) * (0.35 + 0.65 * fade), 330 * easeOutCubic(Math.min(1, o.t / 0.3)), color, 0.88 * fade);
+      if (o.t < 0.5) vxBoom(ctx, o.x, o.y - 20, o.gold ? 58 : 44, o.t / 0.5, color, 0.08);
     }
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   function drawTop() {}

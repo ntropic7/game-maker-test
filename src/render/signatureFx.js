@@ -586,7 +586,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
         infuseGold = Boolean(event.gold);
         const big = infuseGold ? 1.3 : 1;
         p.spawn({ kind: 'ring', x: pl.x, y: pl.y - 16, size: 14, endSize: 96 * big, life: 0.5, color: SG_GOLD, width: 5 });
-        p.spawn({ kind: 'ring', x: pl.x, y: pl.y - 16, size: 8, endSize: 60 * big, life: 0.4, color: '#fff6d0', width: 3, delay: 0.08 });
         p.spawn({ kind: 'glow', x: pl.x, y: pl.y - 20, size: 54 * big, life: 0.4, color: '#ffe08a' });
         p.burst(pl.x, pl.y - 20, n(16 * big), { kind: 'spark', color: SG_GOLD, speed: 260, life: 0.5, size: 2.4 });
         if (infuseGold) {
@@ -665,7 +664,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
         p.burst(g.cx, g.cy, n(26), { kind: 'spark', color: SG_GOLD, speed: 420, life: 0.6, size: 2.8 });
         p.burst(g.cx, g.cy, n(10), { kind: 'spark', color: '#fff6d0', speed: 300, life: 0.45, size: 2.2 });
         p.spawn({ kind: 'ring', x: g.cx, y: g.cy, size: R * 0.8, endSize: R * 3.6, life: 0.55, color: SG_GOLD, width: 7 });
-        p.spawn({ kind: 'ring', x: g.cx, y: g.cy, size: R * 0.5, endSize: R * 2.4, life: 0.45, color: '#fffbe8', width: 4, delay: 0.06 });
         p.spawn({ kind: 'glow', x: g.cx, y: g.cy, size: R * 2.6, life: 0.4, color: '#fff0c0' });
         light(g.cx, g.cy, 340, 0.75, '#ffe08a');
         addFlash(camera, 0.45, '#fff0c0');
@@ -1018,10 +1016,9 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
         const age = clock - t0;
         const fade = clamp((SG_CAPTIVE_SHOW - age) / 1, 0, 1);
         const pulse = 0.7 + 0.3 * Math.sin(clock * 6 + v.id);
-        // 몸 뒤 분홍 빛 한 장 + 발밑 고리 + 머리 위 금별(떨어진 주민 되찾기 타이머 고리에 묻히지 않게 몸 쪽을 밝힌다)
-        ctx.globalAlpha = 0.42 * fade * pulse;
-        ctx.drawImage(ring, v.x - 17, v.y - 34, 34, 38);
-        ctx.globalAlpha = 0.6 * fade * pulse;
+        // 발밑 분홍 자리 + 머리 위 금별. 몸을 덮는 빛은 두지 않는다(열 명이 한자리에 쏟아지면 겹쳐서 하얗게 탔다)
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 0.5 * fade * pulse;
         ctx.drawImage(ring, v.x - 18, v.y - 7, 36, 14);
         ctx.globalAlpha = 0.95 * fade;
         const bob = Math.sin(clock * 4 + v.id) * 2;

@@ -3,6 +3,7 @@
 // 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
 import { icon } from './icons.js';
 import { uiEsc, uiIconOr } from './bag.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiStarHtml, uiV22Text } from './v22copy.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -20,15 +21,20 @@ export const UI_MANUAL_PAGES = Object.freeze([
   Object.freeze({ title: '마을', lines: Object.freeze(['실패해도 엽전을 받는다', '훈련장은 능력치, 대장간은 무기 강화', '단계를 클리어하면 새 무기가 카드에 섞인다']) }),
 ]);
 
-// 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 해(새벽) / 등대 → 빛 → 금빛 별 / 왕밤송이 → 왕거미 → 장수풍뎅이 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
+// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 엽전 → 훈련장 → 대장간
 export const UI_MANUAL_ICONS = Object.freeze([
-  Object.freeze(['people', 'tower', 'sun']),
-  Object.freeze(['tower', 'mote', 'star']),
-  Object.freeze(['burr', 'queenSpider', 'beetle']),
+  Object.freeze(['lost', 'bank', 'goal']),
+  Object.freeze(['bank', 'infuse', 'gold']),
+  Object.freeze(['kingBurr', 'queenSpider', 'beetle']),
   Object.freeze(['kit:flail', 'kit:el-flame', 'kit:flail:flame']), // 그린 아이콘(render/kitIcon.js): 무기 + 속성 = 진화한 무기
-  Object.freeze(['coin', 'bld-training', 'bld-forge']),
+  Object.freeze(['coin', 'training', 'forge']),
 ]);
 
+function uiManualArt(name) {
+  if (name.startsWith('kit:')) return kiImg(...name.split(':').slice(1));
+  const picture = cdxPicture(name);
+  return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : uiIconOr(name, 'star');
+}
 // 쪽들: 작가 v23 설명서가 다섯 쪽 다 있으면 그것, 아니면 위 글. 줄은 4줄까지
 export function uiManualPages() {
   const own = GROWTH_COPY.v23 && Array.isArray(GROWTH_COPY.v23.manual) ? GROWTH_COPY.v23.manual : null;
@@ -48,7 +54,7 @@ export function uiManualView(page = 0, opts = {}) {
   const n = pages.length;
   const at = Math.max(0, Math.min(n - 1, Math.round(Number(page) || 0)));
   const p = pages[at];
-  const icons = (UI_MANUAL_ICONS[at] || []).map(name => `<i class="mn-icon" aria-hidden="true">${name.startsWith('kit:') ? kiImg(...name.split(':').slice(1)) : uiIconOr(name, 'star')}</i>`).join('');
+  const icons = (UI_MANUAL_ICONS[at] || []).map(name => `<i class="mn-icon" aria-hidden="true">${uiManualArt(name)}</i>`).join('');
   const dots = pages.map((_, i) => `<i class="mn-dot${i === at ? ' on' : ''}"></i>`).join('');
   return `<div class="manual" id="manual" data-page="${at}">
       <section class="mn-page" id="manual-page" aria-live="polite" aria-label="${uiEsc(`${uiV22Text('manualUi.page', { n: at + 1, total: n })}, ${p.title}`)}">

@@ -19,13 +19,13 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
-import { rxFlameSprite, rxSnowSprite, rxBolt, RX_HERO_SCALE } from './rosterFx.js';
+import { rxBolt, rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
+import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt } from './vfxArt.js';
 
 const AX_INK = '#140f1f';
 const AX_WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
 const AX_DAOL = 4; // AX_WEAPONS 앞 넷은 피오, 다음 넷은 다올(장판), 끝 넷은 도담(설치)
 const AX_DASH = [7, 7]; // 점선(프레임마다 배열을 새로 만들지 않게)
-const AX_DASH_FINE = [3, 6];
 const AX_DASH_FUSE = [4, 5];
 const AX_NO_DASH = [];
 // 진화 변신 색: a = 고리·불티, b = 심·섬광, star = 별 조각 빛깔
@@ -393,40 +393,6 @@ function axIconSprite(kind) {
   return canvas;
 }
 
-// 별똥별 꼬리(가로 128×24): 오른쪽 끝(머리)이 가장 밝고 왼쪽(꼬리)으로 사라진다. 돌려서 그린다.
-const axStreakCache = {};
-export function axStreakSprite(tint) {
-  if (axStreakCache[tint]) return axStreakCache[tint];
-  const w = 128;
-  const h = 24;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const c = canvas.getContext('2d');
-  const halo = c.createLinearGradient(0, 0, 0, h);
-  const rgb = tint === 'cool' ? '170,190,255' : '255,200,110';
-  halo.addColorStop(0, `rgba(${rgb},0)`);
-  halo.addColorStop(0.5, `rgba(${rgb},0.75)`);
-  halo.addColorStop(1, `rgba(${rgb},0)`);
-  c.fillStyle = halo;
-  c.fillRect(0, 0, w, h);
-  const core = c.createLinearGradient(0, h * 0.38, 0, h * 0.62);
-  core.addColorStop(0, 'rgba(255,252,236,0)');
-  core.addColorStop(0.5, 'rgba(255,255,250,1)');
-  core.addColorStop(1, 'rgba(255,252,236,0)');
-  c.fillStyle = core;
-  c.fillRect(0, h * 0.38, w, h * 0.24);
-  c.globalCompositeOperation = 'destination-in';
-  const fade = c.createLinearGradient(0, 0, w, 0);
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(0.7, 'rgba(0,0,0,0.7)');
-  fade.addColorStop(1, 'rgba(0,0,0,1)');
-  c.fillStyle = fade;
-  c.fillRect(0, 0, w, h);
-  axStreakCache[tint] = canvas;
-  return canvas;
-}
-
 // 얼음 조각(16×6): 길쭉한 마름모, 푸른 결 + 흰 테. 오른쪽이 날아가는 쪽.
 let axShardCache = null;
 export function axShardSprite() {
@@ -504,8 +470,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       });
     } else {
       sprites.prewarm(() => {
-        axStreakSprite('warm');
-        axStreakSprite('cool');
         for (const color of ['#ffe08a', '#fff4c8', '#bfd4ff', '#7ff8ff']) glowSprite(color);
         glowSprite('#ffe08a', 128);
       });
@@ -589,15 +553,13 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     it.r = r;
     it.evolved = evo;
     it.level = level;
-    it.seed = Math.random() * TAU;
+    it.color = rxFusedColor(state, 'meteor') || (evo ? '#9fb8ff' : 'gold');
     const q = 1 - busy * 0.5;
     // v0.23 PM: 불티 (10 + 단계×4) → (4 + 단계), 날리는 금별 (2 + 단계)개 → 단계 3부터 1개, 검은 파편·연기는 뺐다(적을 가렸다)
     if (evo) {
       p.burst(x, y - 6, Math.round(3 * q), { kind: 'spark', color: '#dfe8ff', speed: 200, life: 0.22, size: 1.8 });
-      p.spawn({ kind: 'glow', x, y: y - 6, size: r * 0.45, life: 0.1, color: '#bfd4ff' });
     } else {
       p.burst(x, y - 6, Math.round((4 + level) * q), { kind: 'spark', color: '#ffe08a', speed: 220 + level * 20, life: 0.28, size: 2 });
-      p.spawn({ kind: 'glow', x, y: y - 8, size: r * 0.6, life: 0.14, color: '#fff4c8' });
       if (level >= 3 && q === 1) {
         const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
         p.spawn({ kind: 'image', image: starSprite('gold', Math.floor(Math.random() * 6)), x, y: y - 8, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, size: 6, endSize: 1, life: 0.4, drag: 2.2, gravity: 200 });
@@ -613,8 +575,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   function onFireflyBurst(event) {
     const p = particles;
     const q = busy > 0.5 ? 0.6 : 1;
-    p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: (event.r || 36) * 0.8, life: 0.18, color: '#7ff8ff', width: 1.8 });
-    p.spawn({ kind: 'glow', x: event.x, y: event.y, size: 16, life: 0.12, color: '#bff8ff' });
+    p.spawn({ kind: 'anim', frames: vxBoomFrames('#5fe0f0'), x: event.x, y: event.y, size: (event.r || 36) * 0.62 * VX_BOOM_FIT, life: 0.3 });
     p.burst(event.x, event.y, Math.round(4 * q), { kind: 'spark', color: '#c8fbff', speed: 180, life: 0.22, size: 1.8 });
   }
 
@@ -668,9 +629,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     th.a = event.x + (Math.random() - 0.5) * 70; // 벼락이 시작하는 하늘 자리
     const p = particles;
     p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 10, endSize: th.r, life: 0.32, color: '#ffe27a', width: 5 });
-    p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: th.r * 0.8, life: 0.28, color: '#c8b4ff', width: 2.5, delay: 0.04 });
     p.burst(event.x, event.y - 10, busy > 0.5 ? 8 : 16, { kind: 'spark', color: '#fff2c4', speed: 340, life: 0.3, size: 2.4 });
-    p.spawn({ kind: 'glow', x: event.x, y: event.y - 12, size: 70, life: 0.18, color: '#fff0c0' });
     // 장판마다 자주 내리치므로 화면 번쩍임은 아주 옅게, 흔들림은 없다
     addFlash(camera, 0.05, '#efe6ff');
   }
@@ -724,7 +683,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     p.burst(event.x, event.y - 22, Math.round(18 * q), { kind: 'spark', color: fire, speed: 320, life: 0.45, size: 2.6 });
     p.burst(event.x, event.y - 18, Math.round(10 * q), { kind: 'glow', color: evo ? '#5fb0ff' : '#ff8a3d', speed: 110, life: 0.7, size: 6, gravity: -110 });
     p.burst(event.x, event.y - 10, 5, { kind: 'smoke', color: 'rgba(56,44,44,0.5)', speed: 70, life: 0.9, size: 10, endSize: 22, additive: false, gravity: -30 });
-    p.spawn({ kind: 'glow', x: event.x, y: event.y - 18, size: r * 1.2, life: 0.22, color: evo ? '#d8f0ff' : '#fff0c0' });
     addTrauma(camera, Math.min(0.26, 0.12 + (event.kills || 0) * 0.015));
   }
 
@@ -1268,35 +1226,20 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       const flick = 0.65 + 0.35 * Math.sin(clock * (12 + i * 1.7) + seed + i);
       const fh = (12 + 4 * i) * flick * k;
       ctx.globalAlpha = 0.9 * k;
-      ctx.drawImage(flame, fx - fh * 0.33, fy - fh * 0.92, fh * 0.66, fh);
+      rxPutFlame(ctx, flame, fx - fh * 0.33, fy - fh * 0.92, fh * 0.66, fh);
     }
   }
 
   // 도깨비 허수아비 불 고리(builds.fires kind 'ring', 3초): 푸른 도깨비불 혀가 둘레를 따라 일렁인다
   function paintScareRing(x, y, R, k, seed) {
     if (k <= 0.01 || !isOnScreen(camera, x, y, R + 30)) return;
-    ctx.globalAlpha = 0.3 * k;
-    ctx.strokeStyle = '#3a7aff';
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.arc(x, y, R, 0, TAU);
-    ctx.stroke();
-    ctx.globalAlpha = 0.8 * k;
-    ctx.strokeStyle = '#bfe8ff';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    const glow = glowSprite('#6fb8ff');
-    const core = glowSprite('#e0f4ff');
+    const flame = rxFlameSprite('blue');
     const n = busy > 0.5 ? 9 : 14;
+    ctx.globalAlpha = k;
     for (let i = 0; i < n; i++) {
       const a = seed + (i / n) * TAU + clock * 0.4;
-      const fx = x + Math.cos(a) * R;
-      const fy = y + Math.sin(a) * R;
-      const s = (7 + 4 * Math.sin(clock * 9 + i * 1.9)) * k;
-      ctx.globalAlpha = 0.85 * k;
-      ctx.drawImage(glow, fx - s, fy - s * 1.6, s * 2, s * 2.4);
-      ctx.globalAlpha = 0.7 * k;
-      ctx.drawImage(core, fx - s * 0.35, fy - s * 0.9, s * 0.7, s * 0.9);
+      const h = (21 + 5 * Math.sin(clock * 9 + i * 1.9)) * k;
+      rxPutFlame(ctx, flame, x + Math.cos(a) * R - h * 0.33, y + Math.sin(a) * R - h * 0.86, h * 0.66, h);
     }
     ctx.globalAlpha = 1;
   }
@@ -1323,22 +1266,18 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       ctx.arc(sc.x, sc.y, taunt, 0, TAU);
       ctx.stroke();
       ctx.setLineDash(AX_NO_DASH);
-      // 맥박: 바깥에서 안으로 조여 드는 고리 두 줄(끌어당김)
-      for (let j = 0; j < 2; j++) {
-        const ph = (clock * 0.8 + sc.id * 0.37 + j * 0.5) % 1;
-        const rr = lerp(taunt, 26, easeOutCubic(ph));
-        ctx.globalAlpha = 0.42 * Math.sin(ph * Math.PI);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(sc.x, sc.y, rr, 0, TAU);
-        ctx.stroke();
-      }
+      // 맥박: 바깥에서 안으로 조여 드는 고리 한 줄(끌어당김)
+      const ph = (clock * 0.7 + sc.id * 0.37) % 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      vxBand(ctx, sc.x, sc.y, lerp(taunt, 26, easeOutCubic(ph)), 4, tint, 0.45 * Math.sin(ph * Math.PI));
+      ctx.globalCompositeOperation = 'lighter';
       // 등불(허수아비와 같은 기울기로 돌린 자리). 2단계부터 왼팔 등불도.
       const rot = scareRot(sc, state, rec);
       const cr = Math.cos(rot);
       const sr = Math.sin(rot);
       const lamps = scareLamps(state, evo);
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.5;
       for (let i = 0; i < lamps; i++) {
         const ax = i ? -AX_LANTERN_X : AX_LANTERN_X;
         const lx = sc.x + (ax * cr - AX_LANTERN_Y * sr) * s;
@@ -1356,7 +1295,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
           const fy = sc.y - (16 + (i % 2) * 8) * s;
           const fh = (10 + 8 * burn) * (0.7 + 0.3 * Math.sin(clock * (13 + i * 2) + i)) * s;
           ctx.globalAlpha = burn;
-          ctx.drawImage(flame, fx - fh * 0.33, fy - fh * 0.92, fh * 0.66, fh);
+          rxPutFlame(ctx, flame, fx - fh * 0.33, fy - fh * 0.92, fh * 0.66, fh);
         }
       }
       // 체력 눈금(다쳤을 때만): 발밑 작은 막대
@@ -1388,10 +1327,10 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const hx = pl.x + Math.cos(end) * 25;
     const hy = pl.y + 1 + Math.sin(end) * 10;
     const hs = 8 + 6 * k;
-    ctx.globalAlpha = 0.9;
-    ctx.drawImage(glowSprite('#fff0c0'), hx - hs, hy - hs, hs * 2, hs * 2);
+    ctx.globalAlpha = 0.6;
+    ctx.drawImage(glowSprite('#ffcf6a'), hx - hs, hy - hs, hs * 2, hs * 2);
     if (k > 0.85) {
-      ctx.globalAlpha = (k - 0.85) / 0.15 * 0.5;
+      ctx.globalAlpha = (k - 0.85) / 0.15 * 0.3;
       ctx.drawImage(glowSprite('#ffd27a'), pl.x - 34, pl.y - 14, 68, 30);
     }
     ctx.globalAlpha = 1;
@@ -1405,18 +1344,18 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     if (state.experiment === 'weaver') for (const shot of state.shots) if (shot.from === 'iceShard') { ice = true; break; }
     if (!hasMeteors && !axAny(warns) && !ice) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     if (ice) paintIceShots(state);
     const evoAll = axEvolved(state, 'meteor');
+    const color = rxFusedColor(state, 'meteor') || (evoAll ? '#9fb8ff' : 'gold');
     const level = axLevel(state, 'meteor') || 1;
-    if (hasMeteors) for (const m of meteors) if (m.impactAt > state.t) paintFallingStar(m.x, m.y, meteorK(m, state.t), Boolean(m.evolved) || evoAll, level, m.id || 0);
-    for (const w of warns) if (w.on) paintFallingStar(w.x, w.y, w.t / w.dur, w.evolved, w.level, w.seed);
+    if (hasMeteors) for (const m of meteors) if (m.impactAt > state.t) paintFallingStar(m.x, m.y, meteorK(m, state.t), Boolean(m.evolved) || evoAll, level, m.id || 0, color);
+    for (const w of warns) if (w.on) paintFallingStar(w.x, w.y, w.t / w.dur, w.evolved, w.level, w.seed, color);
     ctx.restore();
   }
 
   // 떨어지는 별: 오른쪽 위 하늘에서 가속하며 내려온다. 꼬리는 미리 구운 줄기를 돌려 그린다.
   // 단계: 1 금빛 작은 별 → 2 꼬리 둘(쌍둥이 줄기) → 3 큰 별·긴 꼬리. 유성우(진화)는 가늘고 푸른 별비.
-  function paintFallingStar(x, y, k, evo, level, id) {
+  function paintFallingStar(x, y, k, evo, level, id, color) {
     // 오른쪽 위 하늘(별똥별마다 조금씩 다른 각도)에서 과녁으로. 너무 높이서 오면 화면 밖에서만 떨어지므로 280 위에서 시작한다.
     // v0.23 PM: 280 위 → 170 위(화면을 가로지르는 긴 줄이 여럿 겹치던 것을 줄인다). 예고 앞 35% 동안은 아직 그리지 않는다
     if (k < 0.35) return;
@@ -1429,22 +1368,10 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const hx = lerp(sx, ex, e);
     const hy = lerp(sy, ey, e);
     if (!isOnScreen(camera, hx, hy, 80)) return;
-    const ang = Math.atan2(ey - sy, ex - sx);
     // v0.21 4·5단계 별똥이 더 크다. v0.23 PM: 크기 차 1~1.55 → 1~1.2, 꼬리 (50 + 90k) → (26 + 40k), 굵기 14 → 9
     const size = evo ? 0.75 : level >= 5 ? 1.2 : level >= 4 ? 1.16 : level >= 3 ? 1.12 : level >= 2 ? 1.05 : 1;
-    const len = (26 + 40 * k) * size * (evo ? 1.2 : 1);
-    const w = (evo ? 6 : 9) * size;
-    const streak = axStreakSprite(evo ? 'cool' : 'warm');
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(ang);
-    ctx.globalAlpha = 0.3 + 0.4 * k; // v0.23 PM: 0.5~1 → 0.3~0.7. 쌍둥이 둘째 꼬리(2단계~)는 뺐다
-    ctx.drawImage(streak, -len, -w / 2, len, w);
-    ctx.restore();
-    const hs = (evo ? 4.5 : 6) * size * (0.85 + 0.15 * Math.sin(clock * 30 + id));
-    ctx.globalAlpha = 0.8;
-    ctx.drawImage(glowSprite(evo ? '#bfd4ff' : '#ffe08a'), hx - hs * 1.3, hy - hs * 1.3, hs * 2.6, hs * 2.6);
-    ctx.globalAlpha = 1;
+    vxDrawBolt(ctx, hx, hy, ex - sx, ey - sy, (evo ? 5 : 6.4) * size, color, (evo ? 1.2 : 1) * (0.9 + 0.7 * k));
+    const hs = (evo ? 6 : 9) * size * (0.92 + 0.08 * Math.sin(clock * 30 + id));
     ctx.drawImage(starSprite(evo ? 'silver' : 'gold', Math.floor(clock * 16 + id) % 6), hx - hs, hy - hs, hs * 2, hs * 2);
   }
 
@@ -1453,7 +1380,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const any = axAny(impacts) || axAny(scareBursts) || axAny(thunders) || axAny(flourishes) || axAny(sparkles);
     if (!any) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const it of impacts) if (it.on) paintImpact(it);
@@ -1464,85 +1390,36 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
+  // v0.29: 번쩍임과 고리 둘 → 작은 터짐 그림 하나(짧게: 떨어진 자리의 몹이 바로 다시 보여야 한다)
   function paintImpact(it) {
-    const k = clamp(it.t / it.dur, 0, 1);
-    const fade = 1 - k;
-    const r = it.r;
-    // v0.23 PM: 번쩍임 (반지름 r×0.9, 진하기 0.8) → (r×0.5, 0.45), 고리 굵기 10 → 4·진하기 0.45 → 0.28, 네 갈래 빛살은 뺐다
-    if (k < 0.35) {
-      const s = r * (0.5 - 0.25 * k);
-      ctx.globalAlpha = (1 - k / 0.35) * 0.45;
-      ctx.drawImage(glowSprite(it.evolved ? '#e8f0ff' : '#fff4c8', 128), it.x - s, it.y - 6 - s, s * 2, s * 2);
-    }
-    // 유성우(초당 4개)는 바깥 고리를 그리지 않고 안쪽 가는 고리만 작게(r×0.6까지)
-    const rr = Math.max(1, r * (0.3 + (it.evolved ? 0.3 : 0.7) * easeOutCubic(k)));
-    ctx.beginPath();
-    ctx.arc(it.x, it.y, rr, 0, TAU);
-    if (!it.evolved) {
-      ctx.globalAlpha = 0.28 * fade;
-      ctx.strokeStyle = '#ff9a3a';
-      ctx.lineWidth = 4 * fade + 1;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = (it.evolved ? 0.4 : 0.6) * fade;
-    ctx.strokeStyle = it.evolved ? '#e8f0ff' : '#fff2c4';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+    vxBoom(ctx, it.x, it.y - 4, it.r * (it.evolved ? 0.5 : 0.68), clamp(it.t / it.dur, 0, 0.999), it.color, 0.4);
   }
 
   // 허수아비 불타 터짐: 불꽃 혀가 둘레를 따라 서서 퍼지는 고리 + 안쪽 섬광
   function paintScareBurst(b) {
-    const k = clamp(b.t / b.dur, 0, 1);
+    const k = clamp(b.t / b.dur, 0, 0.999);
     const fade = 1 - k;
     const rr = lerp(16, b.r, easeOutCubic(Math.min(1, k * 1.4)));
-    if (k < 0.45) {
-      const s = b.r * (0.8 + 0.3 * k);
-      ctx.globalAlpha = (1 - k / 0.45) * 0.75;
-      ctx.drawImage(glowSprite(b.evolved ? '#bfe8ff' : '#ffd27a', 128), b.x - s, b.y - 14 - s, s * 2, s * 2);
-    }
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, rr, 0, TAU);
-    ctx.globalAlpha = 0.4 * fade;
-    ctx.strokeStyle = b.evolved ? '#3a7aff' : '#ff5a1a';
-    ctx.lineWidth = 14 * fade + 3;
-    ctx.stroke();
-    ctx.globalAlpha = 0.9 * fade;
-    ctx.strokeStyle = b.evolved ? '#cfeeff' : '#ffc46a';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    const flame = b.evolved ? null : rxFlameSprite();
-    const glow = glowSprite('#6fb8ff');
+    const color = b.evolved ? '#5fb4ff' : 'fire';
+    vxBand(ctx, b.x, b.y, rr, 12 * fade + 1.6, color, Math.min(1, fade * 1.5) * 0.85);
+    vxBoom(ctx, b.x, b.y - 16, b.r * 0.66, Math.min(0.999, k * 1.3), color, 0.34);
+    const flame = rxFlameSprite(b.evolved ? 'blue' : false);
     const n = busy > 0.5 ? 8 : 12;
-    ctx.globalAlpha = 0.85 * fade;
+    ctx.globalAlpha = Math.min(1, fade * 1.6);
     for (let i = 0; i < n; i++) {
       const a = b.seed + (i / n) * TAU;
-      const fx = b.x + Math.cos(a) * rr;
-      const fy = b.y + Math.sin(a) * rr;
-      const fh = 15 * (0.7 + 0.3 * axHash(i, b.seed)) * (0.55 + 0.45 * fade);
-      if (flame) ctx.drawImage(flame, fx - fh * 0.31, fy - fh * 0.92, fh * 0.62, fh);
-      else ctx.drawImage(glow, fx - fh * 0.4, fy - fh * 0.9, fh * 0.8, fh * 1.1);
+      const fh = 19 * (0.7 + 0.3 * axHash(i, b.seed)) * (0.5 + 0.5 * fade);
+      ctx.drawImage(flame, b.x + Math.cos(a) * rr - fh * 0.31, b.y + Math.sin(a) * rr - fh * 0.92, fh * 0.62, fh);
     }
+    ctx.globalAlpha = 1;
   }
 
   // 눈보라 얼음 조각(코어 탄 from 'iceShard'): 날아가는 쪽으로 돌린 얼음 조각 + 짧은 서리 꼬리
   function paintIceShots(state) {
     const sprite = axShardSprite();
-    const glint = glowSprite('#dff4ff');
-    ctx.beginPath();
     for (const shot of state.shots) {
       if (shot.from !== 'iceShard') continue;
-      const sp = Math.hypot(shot.vx, shot.vy) || 1;
-      ctx.moveTo(shot.x, shot.y);
-      ctx.lineTo(shot.x - (shot.vx / sp) * 16, shot.y - (shot.vy / sp) * 16);
-    }
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = '#9fdcff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    for (const shot of state.shots) {
-      if (shot.from !== 'iceShard') continue;
-      ctx.drawImage(glint, shot.x - 7, shot.y - 7, 14, 14);
+      vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 3.4, '#8fd8ff', 1);
       ctx.save();
       ctx.translate(shot.x, shot.y);
       ctx.rotate(Math.atan2(shot.vy, shot.vx));
@@ -1560,105 +1437,41 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     ctx.beginPath();
     rxBolt(ctx, th.a, top, th.x, th.y - 10, 14, 26, th.seed + flick * 11, true);
     rxBolt(ctx, th.x, th.y - 10, th.x + th.r * 0.7 * Math.cos(th.seed), th.y + th.r * 0.5 * Math.sin(th.seed), 4, 8, th.seed + 5 + flick, false);
-    ctx.globalAlpha = 0.3 * fade;
-    ctx.strokeStyle = '#9a6aff';
-    ctx.lineWidth = 16;
-    ctx.stroke();
-    ctx.globalAlpha = 0.8 * fade;
-    ctx.strokeStyle = '#ffe27a';
-    ctx.lineWidth = 5;
-    ctx.stroke();
+    // 보랏빛 어두운 테 → 진한 노랑 → 밝은 심
     ctx.globalAlpha = fade;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // 장판 둘레 전기 고리(지직이는 점선)
-    ctx.setLineDash(AX_DASH_FINE);
-    ctx.lineDashOffset = -clock * 160;
-    ctx.globalAlpha = 0.7 * fade;
-    ctx.strokeStyle = '#fff2b0';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(th.x, th.y, th.r * (0.85 + 0.15 * fade), 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash(AX_NO_DASH);
-    const s = 24 + 30 * fade;
-    ctx.globalAlpha = fade;
-    ctx.drawImage(glowSprite('#fff0c0'), th.x - s, th.y - 10 - s, s * 2, s * 2);
+    for (const [w, color] of [[11, 'rgba(66,26,104,0.6)'], [6.4, '#ffcf2e'], [2.6, '#fffbd8']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
+    if (t < 0.3) vxBoom(ctx, th.x, th.y - 8, 34, t / 0.3, '#ffd83a', 0.2);
   }
 
   function paintSparkle(s) {
     const k = clamp(s.t / s.dur, 0, 1);
-    const fade = 1 - k;
-    ctx.globalAlpha = 0.85 * fade;
-    ctx.strokeStyle = '#ffe08a';
-    ctx.lineWidth = 3 * fade + 1;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y - 12, 8 + 26 * easeOutCubic(k), 0, TAU);
-    ctx.stroke();
-    // 십자 반짝(고쳐졌다)
-    const cs = 10 * Math.sin(Math.min(1, k * 2) * Math.PI) + 2;
-    ctx.globalAlpha = fade;
-    ctx.strokeStyle = '#fffbe8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(s.x - cs, s.y - 30); ctx.lineTo(s.x + cs, s.y - 30);
-    ctx.moveTo(s.x, s.y - 30 - cs); ctx.lineTo(s.x, s.y - 30 + cs);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    vxBand(ctx, s.x, s.y - 12, 8 + 26 * easeOutCubic(k), 5 * (1 - k) + 0.6, 'gold', (1 - k) * 0.9);
   }
 
-  // 진화 변신: (0~0.32초) 바깥에서 고리와 빛 알갱이가 빙글 돌며 모인다 → 터지며 빛살 여덟 갈래와 고리가 퍼진다.
+  // 진화 변신: (0~0.32초) 바깥에서 띠 하나와 빛 알갱이가 빙글 돌며 모인다 → 터지며 띠 하나가 퍼진다.
   function paintFlourish(f) {
     const look = AX_EVO_LOOK[f.kind];
     const R = f.main ? 96 : 54;
-    const glowA = glowSprite(look.a);
     if (f.t < AX_EVO_BANG) {
       const k = f.t / AX_EVO_BANG;
       const rr = lerp(R, 10, easeOutCubic(k));
-      ctx.globalAlpha = 0.3 + 0.6 * k;
-      ctx.strokeStyle = look.a;
-      ctx.lineWidth = 3 + 3 * k;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, rr, 0, TAU);
-      ctx.stroke();
+      vxBand(ctx, f.x, f.y, rr, 3 + 3 * k, look.a, 0.4 + 0.5 * k);
       const n = f.main ? 8 : 5;
       for (let i = 0; i < n; i++) {
         const a = f.seed + (i / n) * TAU + k * 3;
-        const s = 5 + 4 * k;
-        ctx.drawImage(glowA, f.x + Math.cos(a) * rr - s, f.y + Math.sin(a) * rr - s, s * 2, s * 2);
+        const s = 6 + 4 * k;
+        ctx.drawImage(starSprite(look.star === 'silver' ? 'silver' : 'gold', (i + Math.floor(clock * 12)) % 6), f.x + Math.cos(a) * rr - s, f.y + Math.sin(a) * rr - s, s * 2, s * 2);
       }
-      const cs = (14 + 26 * k) * (f.main ? 1 : 0.6);
-      ctx.globalAlpha = k;
-      ctx.drawImage(glowSprite(look.b), f.x - cs, f.y - cs, cs * 2, cs * 2);
     } else {
-      const k = clamp((f.t - AX_EVO_BANG) / (f.dur - AX_EVO_BANG), 0, 1);
-      const fade = 1 - k;
-      const len = R * (0.8 + 1.1 * easeOutCubic(Math.min(1, k * 2)));
-      ctx.globalAlpha = 0.5 * fade * fade;
-      ctx.fillStyle = look.b;
-      for (let i = 0; i < 8; i++) {
-        const a = f.seed + (i * TAU) / 8 + k * 0.6;
-        const wa = 0.06 + (i % 2) * 0.03;
-        ctx.beginPath();
-        ctx.moveTo(f.x, f.y);
-        ctx.lineTo(f.x + Math.cos(a - wa) * len, f.y + Math.sin(a - wa) * len);
-        ctx.lineTo(f.x + Math.cos(a + wa) * len, f.y + Math.sin(a + wa) * len);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.globalAlpha = 0.8 * fade;
-      ctx.strokeStyle = look.a;
-      ctx.lineWidth = 8 * fade + 1.5;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, R * (0.3 + 0.9 * easeOutCubic(k)), 0, TAU);
-      ctx.stroke();
-      const s = (f.main ? 60 : 34) * (1 - k * 0.6);
-      ctx.globalAlpha = fade;
-      ctx.drawImage(glowSprite(look.b), f.x - s, f.y - s, s * 2, s * 2);
+      const k = clamp((f.t - AX_EVO_BANG) / (f.dur - AX_EVO_BANG), 0, 0.999);
+      vxBand(ctx, f.x, f.y, R * (0.3 + 0.9 * easeOutCubic(k)), 12 * (1 - k) + 1.2, look.a, 1 - k);
+      vxBoom(ctx, f.x, f.y, R * 0.62, Math.min(0.999, k * 1.5), look.a, 0.14);
     }
-    ctx.globalAlpha = 1;
   }
 
   // ── 맨 위(월드): 도담 머리 위 준비 아이콘 ──
@@ -1682,7 +1495,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const bob = Math.sin(clock * 3.2) * 1.4;
     const size = 20;
     const gap = 22;
-    const y = pl.y - 88 * RX_HERO_SCALE - 4 + bob; // 주인공 그림 배율(rosterFx)에 맞춘 머리 위
+    const y = pl.y - 72 + bob; // 머리 위
     let x = pl.x - ((n - 1) * gap) / 2;
     ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < n; i++, x += gap) {

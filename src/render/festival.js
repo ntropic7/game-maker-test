@@ -103,13 +103,13 @@ export function createFestivalFx({ ctx, camera, particles }) {
         if (event.id === 'fogBridge') {
           // 풀린 배다리 예고(130초): 배다리 자리에 물빛 고리 세 겹
           markerPulse.bridge = clock;
-          for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 14, endSize: 110, life: 0.9, color: '#9fd8e8', width: 3, delay: i * 0.3 });
+          for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 14, endSize: 110, life: 0.7, color: '#9fd8e8', width: 6, delay: i * 0.7 });
           return true;
         }
         if (event.id === 'market') {
           market.pulseAt = clock;
           markerPulse.market = clock;
-          for (let i = 0; i < 3; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 16, endSize: 120, life: 0.9, color: '#7fe8d0', width: 4, delay: i * 0.3 });
+          for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 16, endSize: 120, life: 0.7, color: '#7fe8d0', width: 6, delay: i * 0.7 });
         } else {
           kidPulseAt = clock;
           for (const marker of state.event?.markers || []) {
@@ -155,7 +155,7 @@ export function createFestivalFx({ ctx, camera, particles }) {
       }
       case 'kidsAll': {
         // 손주 넷이 한 번에 돌아옴: 네 아이 색의 고리와 하트, 꽃가루
-        for (let i = 0; i < 4; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y - 40, size: 20, endSize: 150 + i * 30, life: 0.8, color: FEST_KID_COLORS[i], width: 4, delay: i * 0.12 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 40, size: 20, endSize: 200, life: 0.8, color: FEST_KID_COLORS[1], width: 9 });
         for (let i = 0; i < 10; i++) p.spawn({ kind: 'text', text: '♥', x: event.x + (Math.random() - 0.5) * 80, y: event.y - 60 - Math.random() * 30, vy: -40 - Math.random() * 30, size: 10 + (i % 3) * 2, life: 1.3, color: i % 2 ? '#ff9ab0' : '#ffc0d0', delay: i * 0.05, additive: false });
         for (let i = 0; i < 4; i++) p.burst(event.x, event.y - 80, 8, { kind: 'shard', color: FEST_KID_COLORS[i], speed: 300, life: 1.2, size: 3, gravity: 220, spin: 9, drag: 1.4, additive: false });
         return true;

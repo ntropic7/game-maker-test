@@ -1,8 +1,12 @@
 // 밤 조명: 저해상도 어둠 막에 빛 스프라이트로 구멍을 내고(destination-out), 장면 위에 덮는다.
-// 그 위에 따뜻한 색 빛을 가산 합성해 "등불이 밝힌 밤" 분위기를 낸다. 그라디언트를 매 프레임 만들지 않아 모바일에서도 가볍다.
+// 그 위에 따뜻한 색 빛을 더해 "등불이 밝힌 밤" 분위기를 낸다. 그라디언트를 매 프레임 만들지 않아 모바일에서도 가볍다.
+// v0.29: 따뜻한 빛을 화면에 하나씩 가산하면 등대 · 등불 · 탄이 겹친 자리가 하얗게 타서 그림이 지워졌다.
+// 이제 검은 판(저해상도)에 먼저 모아 섞고(겹쳐도 그 빛의 색까지만 밝아진다) 화면에는 한 번만 더한다. 화면 크기 가산이 한 번이라 더 가볍기도 하다.
 import { glowSprite } from './particles.js';
 
 const LIGHT_SCALE = 0.5; // 어둠 막 해상도 비율
+const WARM_SCALE = 0.25; // 따뜻한 빛 판의 해상도 비율(번짐이라 거칠어도 된다)
+const WARM_CAP = 0.5; // 빛이 아무리 겹쳐도 화면에 더하는 양의 위 끝(그 빛 색의 비율)
 
 function makeHoleSprite(size = 128) {
   const canvas = document.createElement('canvas');
@@ -22,6 +26,8 @@ export function createLighting() {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const hole = makeHoleSprite();
+  const warmCanvas = document.createElement('canvas');
+  const warmCtx = warmCanvas.getContext('2d', { alpha: false });
   // 빛 목록은 객체를 재사용한다(프레임마다 빛 수십 개를 새로 만들지 않게). lightCount까지만 유효하다.
   const lights = [];
   let lightCount = 0;
@@ -38,6 +44,8 @@ export function createLighting() {
       height = Math.max(1, Math.round(pixelHeight * LIGHT_SCALE));
       canvas.width = width;
       canvas.height = height;
+      warmCanvas.width = Math.max(1, Math.round(pixelWidth * WARM_SCALE));
+      warmCanvas.height = Math.max(1, Math.round(pixelHeight * WARM_SCALE));
     },
     // 월드 좌표의 빛을 등록한다. warm: 가산할 색(없으면 구멍만), intensity 0~1
     add(x, y, radius, intensity = 1, warm = null, warmAlpha = 0.35) {
@@ -101,20 +109,33 @@ export function createLighting() {
       main.globalCompositeOperation = 'source-over';
       main.globalAlpha = 1;
       main.drawImage(canvas, 0, 0, main.canvas.width, main.canvas.height);
-      // 따뜻한 빛 번짐(가산)
-      const fullScale = camera.zoom * pixelRatio;
-      const fx = (camera.viewW / 2 - camera.x + camera.offsetX) * fullScale;
-      const fy = (camera.viewH / 2 - camera.y + camera.offsetY) * fullScale;
-      main.globalCompositeOperation = 'lighter';
+      // 따뜻한 빛 번짐: 검은 판에 섞어 모은 뒤 한 번만 더한다
+      const ws = camera.zoom * pixelRatio * WARM_SCALE;
+      const wx = (camera.viewW / 2 - camera.x + camera.offsetX) * ws;
+      const wy = (camera.viewH / 2 - camera.y + camera.offsetY) * ws;
+      const ww = warmCanvas.width;
+      const wh = warmCanvas.height;
+      let warmed = false;
       for (let i = 0; i < lightCount; i++) {
         const light = lights[i];
         if (!light.warm) continue;
-        const r = light.radius * fullScale * 0.85;
-        const x = light.x * fullScale + fx;
-        const y = light.y * fullScale + fy;
-        if (x + r < 0 || y + r < 0 || x - r > main.canvas.width || y - r > main.canvas.height) continue;
-        main.globalAlpha = light.warmAlpha * Math.min(1, light.intensity);
-        main.drawImage(glowSprite(light.warm, 128), x - r, y - r, r * 2, r * 2);
+        const r = light.radius * ws * 0.85;
+        const x = light.x * ws + wx;
+        const y = light.y * ws + wy;
+        if (x + r < 0 || y + r < 0 || x - r > ww || y - r > wh) continue;
+        if (!warmed) {
+          warmed = true;
+          warmCtx.globalAlpha = 1;
+          warmCtx.fillStyle = '#000';
+          warmCtx.fillRect(0, 0, ww, wh);
+        }
+        warmCtx.globalAlpha = Math.min(1, (light.warmAlpha * Math.min(1, light.intensity)) / WARM_CAP);
+        warmCtx.drawImage(glowSprite(light.warm, 128), x - r, y - r, r * 2, r * 2);
+      }
+      if (warmed) {
+        main.globalCompositeOperation = 'lighter';
+        main.globalAlpha = WARM_CAP;
+        main.drawImage(warmCanvas, 0, 0, main.canvas.width, main.canvas.height);
       }
       main.globalAlpha = 1;
       main.globalCompositeOperation = 'source-over';

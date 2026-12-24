@@ -365,7 +365,6 @@ export function createGrazeFx({ ctx, camera, particles }) {
         const big = lastWave.big;
         const index = hits.length;
         if (index % 2 === 0) p.spawn({ kind: 'ring', x: event.x, y: event.y - 6, size: R * 0.25, endSize: R, life: 0.32, color, width: big ? 6 : 4.5 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y - 6, size: R * 0.08, endSize: R * 0.55, life: 0.2, color: '#fff8e0', width: 2 });
         p.spawn({ kind: 'glow', x: event.x, y: event.y - 8, size: R * 0.8, life: 0.26, color, alpha: 0.5 });
         p.burst(event.x, event.y - 8, big ? 8 : 6, { kind: 'spark', color: T >= 3 ? '#fff8e0' : color, speed: R * 5, life: 0.3, size: 2.6 });
         p.burst(event.x, event.y - 8, 2, { kind: 'dot', color: '#ffd27a', speed: 70, life: 0.7, size: 1.8, gravity: -60 });

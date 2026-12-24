@@ -10,8 +10,9 @@ import { kiCanvas, kiName } from './kitIcon.js';
 import { pfTextSprite } from './practiceFx.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { eaGlow, eaBurst } from './emberArt.js';
+import { vxBand, vxBoom } from './vfxArt.js';
 import {
-  taBee, taBomb, taBoomerang, taChain, taCoil, taCoilBase, taColor, taFire, taFlail, taFleck, taFrostWave, taGong, taHive, taHoop, taHot, taIceStar, taMine, taPool,
+  taBee, taBomb, taBoomerang, taChain, taCoil, taCoilBase, taColor, taFire, taFlail, taFleck, taFrostWave, taGong, taHive, taHoop, taIceStar, taMine, taPool,
   taSpray, taSwatter, taTop, taWave, taWhirl, taZap,
 } from './toolArt.js';
 
@@ -87,7 +88,7 @@ export function createToolFx({ ctx, camera, particles }) {
       case 'toolHit':
       case 'beeSting': {
         const id = event.type === 'beeSting' ? 'hive' : event.id;
-        if (near(event.x, event.y, 20)) particles.burst(event.x, event.y, 2, { kind: 'spark', speed: 170, life: 0.18, size: 2.2, color: taColor(fusedEl(state, id)) || '#fff0c0' });
+        if (near(event.x, event.y, 20)) particles.hit(event.x, event.y, 13, taColor(fusedEl(state, id)) || 'light');
         return true;
       }
       case 'elZap':
@@ -122,10 +123,9 @@ export function createToolFx({ ctx, camera, particles }) {
       case 'fuseWipe': {
         const color = taColor(event.el);
         push({ kind: 'wipe', dur: 0.85, x: event.x, y: event.y, r: event.r, el: event.el });
-        addFlash(camera, 0.4, color);
+        addFlash(camera, 0.24, color);
         addTrauma(camera, 0.55);
         particles.burst(event.x, event.y - 12, 46, { kind: TF_SHAPES[event.el], speed: 520, life: 0.9, size: 4, color, drag: 1.8 });
-        particles.burst(event.x, event.y - 12, 18, { speed: 260, life: 1.1, size: 4.4, color: '#ffffff', gravity: -40 });
         return true;
       }
       case 'chestGain': { // 보통 상자: 창 없이 바로 받는다. 받은 것이 상자에서 솟아 피오에게 간다
@@ -166,7 +166,7 @@ export function createToolFx({ ctx, camera, particles }) {
       if (!el) continue;
       for (let i = 0; i < list.length && i < 3; i++) {
         const p = list[i];
-        if (near(p.x, p.y, 30)) particles.spawn({ kind: 'glow', x: p.x, y: p.y, vx: 0, vy: el === 'flame' ? -40 : 0, life: 0.34, size: (p.r || 16) * 1.5, endSize: 3, color: taColor(el), alpha: 0.5 });
+        if (near(p.x, p.y, 30)) particles.spawn({ kind: 'dot', additive: false, x: p.x + (Math.random() - 0.5) * (p.r || 16), y: p.y + (Math.random() - 0.5) * (p.r || 16), vx: 0, vy: el === 'flame' ? -46 : -8, life: 0.42, size: 3.2, endSize: 0.4, color: taColor(el), alpha: 0.9 });
       }
     }
   }
@@ -314,16 +314,8 @@ export function createToolFx({ ctx, camera, particles }) {
         if (!e || shown >= 70 || !near(shot.x, shot.y, 20)) continue;
         shown++;
         const v = Math.hypot(shot.vx, shot.vy) || 1;
-        ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = taColor(e);
-        ctx.lineWidth = shot.r * 1.1;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(shot.x - (shot.vx / v) * 26, shot.y - (shot.vy / v) * 26);
-        ctx.lineTo(shot.x, shot.y);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        taFleck(ctx, e, shot.x - (shot.vx / v) * 9, shot.y - (shot.vy / v) * 9, shot.r * 1.05, clock, shown);
+        if (shown % 2) continue;
+        taFleck(ctx, e, shot.x - (shot.vx / v) * 13, shot.y - (shot.vy / v) * 13, shot.r * 1.05, clock, shown);
       }
     }
     const orbit = el('orbit');
@@ -413,7 +405,6 @@ export function createToolFx({ ctx, camera, particles }) {
         case 'swat':
           if (near(it.x, it.y, it.r)) {
             taSwatter(ctx, it.x, it.y, it.a, it.r, 1, clock, it.el, clamp((1 - k) * 1.6, 0, 1));
-            eaGlow(ctx, taColor(it.el) || '#fff0c0', it.x, it.y, it.r * 1.2, 0.5 * (1 - k));
           }
           break;
         case 'boom':
@@ -476,22 +467,7 @@ export function createToolFx({ ctx, camera, particles }) {
   function drawWipe(it, k) {
     const e = 1 - (1 - k) ** 2.4;
     const r = it.r * (0.06 + 0.98 * e);
-    const color = taColor(it.el);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.5 * (1 - k);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 74 * (1 - k * 0.7);
-    ctx.beginPath();
-    ctx.arc(it.x, it.y, Math.max(1, r - 26), 0, TAU);
-    ctx.stroke();
-    ctx.globalAlpha = 1 - k;
-    ctx.strokeStyle = taHot(it.el);
-    ctx.lineWidth = 7 * (1 - k) + 1;
-    ctx.beginPath();
-    ctx.arc(it.x, it.y, r, 0, TAU);
-    ctx.stroke();
-    ctx.restore();
+    vxBand(ctx, it.x, it.y, r, 34 * (1 - k * 0.8), taColor(it.el), (1 - k) * 0.9);
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * TAU + it.r;
       taFleck(ctx, it.el, it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 15 * (1 - k * 0.5), clock, i, 1 - k);
@@ -521,7 +497,7 @@ export function createToolFx({ ctx, camera, particles }) {
     }
     const grow = k < 0.62 ? 0.75 + 0.25 * (k / 0.62) : 1 + 0.55 * Math.sin(clamp((k - 0.62) / 0.38, 0, 1) * Math.PI * 0.5);
     eaGlow(ctx, color, x, cy, 60 + 90 * k, 0.9 * (1 - out));
-    eaGlow(ctx, '#ffffff', x, cy, 26 + 60 * clamp((k - 0.55) / 0.45, 0, 1), 0.85 * clamp((k - 0.5) / 0.3, 0, 1) * (1 - out));
+    if (k > 0.55 && out < 1) vxBoom(ctx, x, cy, 74, clamp((t - TF_FUSE * 0.55) / 0.46, 0, 0.999), color, 0.1);
     const image = icon && icon(weapon);
     if (image) {
       const s = 84 * grow * (1 + out * 0.5);
