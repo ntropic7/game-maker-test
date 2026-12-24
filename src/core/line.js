@@ -7,7 +7,6 @@ import { settle, projectToLand } from './terrain.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { showRuleTip, announce } from './run.js';
 import { expireNests } from './loot.js';
-import { metaSay } from './meta.js';
 import { itemChar } from './items.js';
 import { webSlowAt } from './webs.js';
 
@@ -129,7 +128,6 @@ export function joinLost(state, i) {
     villager.nest = undefined;
     state.stats.nestRescued = (state.stats.nestRescued || 0) + 1;
     emit(state, 'nestRescue', { seal: villager.seal || null, id: villager.id, x: villager.x, y: villager.y });
-    if (villager.seal) metaSay(state, GROWTH_COPY.seal.by, 'nestRescue', GROWTH_COPY.nest.rescue.seal, 2, 'gold');
   }
   if (villager.seal) {
     joinSeal(state, villager, fromNest);
@@ -187,6 +185,7 @@ function joinSeal(state, box, fromNest = false) {
 }
 
 export function say(state, named, text, duration = 1.6, at = null) {
+  if (!text) return;
   // 말풍선은 동시에 2개까지만 남긴다(텍스트 과밀 방지). at이 있으면 그 자리(예: 등대 위)에 띄운다.
   state.bubbles = state.bubbles.filter(bubble => bubble.named !== named);
   state.bubbles.push({ named, text, until: state.t + duration, x: at ? at.x : null, y: at ? at.y : null });

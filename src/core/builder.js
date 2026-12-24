@@ -22,6 +22,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
+import { KIT_BUILD_EVERY, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
 import { blocked } from './terrain.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -46,9 +47,9 @@ const BUILD_KINDS = Object.freeze(['turret', 'mine', 'totem', 'scarecrow']);
 const BUILD_LIST_KEY = Object.freeze({ turret: 'turrets', mine: 'mines', totem: 'totems', scarecrow: 'scarecrows' });
 // 첫 안내(프로필당 한 번, 키 builderStill). 문체: 짧은 반말 명령 + 도담의 의성어
 // 하라는 말만 띄운다. 칭찬("뚝딱!")은 처음 세울 때 캔버스 글자가 맡는다(새 문장 §11)
-const BUILDER_STILL_TIP = '손을 떼고 멈춰 보세요';
+const BUILDER_STILL_TIP = '멈추면 포탑을 세운다';
 // 허수아비 구하기 첫 안내(작가가 다듬을 자리 표시 문장)
-const SCARECROW_RESCUE_TIP = '허수아비가 적을 끌어모아요';
+const SCARECROW_RESCUE_TIP = '';
 
 export function setupBuilder(state) {
   state.builds = {
@@ -204,7 +205,7 @@ function raiseBuild(state, kind, still = true) {
   if (!level) return;
   const list = builds[BUILD_LIST_KEY[kind]];
   const near = nearestOwn(list, player.x, player.y, BUILDER[kind].spacing || 40);
-  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state);
+  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state) * ((state.draft && KIT_BUILD_EVERY[kind]) || 1);
   builds.readyAt[kind] = null;
   refreshReady(builds);
   if (still) {
@@ -275,8 +276,10 @@ function buildMax(state, kind, level) {
   const max = byLevel(BUILDER[kind].max, level);
   // v0.21 도담 특기 하나 더(dodamExtra): 1단계 포탑 최대 +1, 2단계 토템·지뢰 최대 +1
   const extra = metaAdd(state, 'dodamExtra');
-  const bonus = kind === 'turret' ? (extra >= 1 ? 1 : 0) : kind === 'totem' || kind === 'mine' ? (extra >= 2 ? 1 : 0) : 0;
-  return (kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max) + bonus;
+  // v0.28 지뢰는 함께 쓰는 무기라 따로다(tools.js). 2단계는 토템 · 허수아비
+  const second = state.draft ? kind === 'totem' || kind === 'scarecrow' : kind === 'totem' || kind === 'mine';
+  const bonus = kind === 'turret' ? (extra >= 1 ? 1 : 0) : second ? (extra >= 2 ? 1 : 0) : 0;
+  return (kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max) + bonus + fuseExtra(state, kind, 'max', 0); // v0.28 진화하면 하나 더
 }
 
 // 고쳐 세우기: 수명을 처음으로(허수아비는 체력도), repairedAt으로 반짝인다
@@ -408,7 +411,7 @@ function buildBlast(state, x, y, r, damage, cause) {
     if (damageEnemy(state, enemy, damage, cause, 0, 0, 0)) kills++;
   }
   const boss = state.boss;
-  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage, 'loop');
+  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage, 'loop', cause);
   return kills;
 }
 
@@ -462,7 +465,7 @@ function updateTurrets(state, dt, live) {
     for (let s = 0; s < shots; s++) {
       // 두 발은 ±0.06, v0.21 5단계 세 발은 −0.12 · 0 · +0.12(가운데를 기준으로 0.12 간격)
       const a = aim + (s - (shots - 1) / 2) * 0.12;
-      state.shots.push({ x: turret.x + Math.cos(a) * 12, y: turret.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * spec.shotSpeed, vy: Math.sin(a) * spec.shotSpeed, life: spec.range / spec.shotSpeed + 0.15, damage, from: evolved ? 'phoenix' : 'turret', r: evolved ? evo.shotR : 5, pierce: evolved ? evo.pierce : 0, hitId: 0 });
+      state.shots.push({ x: turret.x + Math.cos(a) * 12, y: turret.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * spec.shotSpeed, vy: Math.sin(a) * spec.shotSpeed, life: spec.range / spec.shotSpeed + 0.15, damage, from: evolved ? 'phoenix' : 'turret', r: evolved ? evo.shotR : 5, pierce: evolved ? evo.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, level) + fuseExtra(state, 'turret', 'pierce', 0) : 0, hitId: 0 });
     }
     emit(state, 'turretShot', { id: turret.id, x: turret.x, y: turret.y - 14, aim, evolved });
   }
@@ -514,7 +517,7 @@ function updateMines(state) {
         enemy.kvy = ((enemy.y - mine.y) / d) * spec.knock;
       }
     }
-    if (bossLive && dist2(boss.x, boss.y, mine.x, mine.y) < (radius + boss.radius) ** 2) damageBoss(state, damage, 'loop');
+    if (bossLive && dist2(boss.x, boss.y, mine.x, mine.y) < (radius + boss.radius) ** 2) damageBoss(state, damage, 'loop', 'mine');
     if (evolved) {
       // 연쇄: 둘레 지뢰를 줄줄이 터뜨린다(조금씩 늦게 터져 줄줄이 보인다)
       const reach = evo.chainRange * area;
@@ -533,7 +536,7 @@ function updateMines(state) {
 // 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
 function totemRadius(state) {
   const level = weaponLevel(state, 'totem') || 1;
-  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area');
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * fuseExtra(state, 'totem', 'radius', 1);
 }
 
 function updateTotems(state, dt) {
@@ -542,8 +545,7 @@ function updateTotems(state, dt) {
   const evo = WEAPON_EVOLVE.totem;
   const level = weaponLevel(state, 'totem') || 1;
   const evolved = isEvolved(state, 'totem');
-  const area = gearMult(state, 'area');
-  const radius = (evolved ? evo.radius : byLevel(spec.radius, level)) * area;
+  const radius = totemRadius(state);
   const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state);
   const whirl = isFormB(state, 'totem'); // v0.27 회오리 토템
   const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'totem') * (whirl ? WEAPON_FORMS.totem.damageScale : 1);
@@ -580,7 +582,7 @@ function updateTotems(state, dt) {
       if (damageEnemy(state, enemy, damage, 'totem', 0, 0, 0)) exp.totemKills += 1;
     }
     const boss = state.boss;
-    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, totem.x, totem.y) < (radius + boss.radius) ** 2) damageBoss(state, damage, 'loop');
+    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, totem.x, totem.y) < (radius + boss.radius) ** 2) damageBoss(state, damage, 'loop', 'totem');
     emit(state, 'totemPulse', { id: totem.id, x: totem.x, y: totem.y, r: radius, evolved });
   }
 }
@@ -626,7 +628,7 @@ function burstScarecrow(state, crow, level, second = false) {
   const spec = BUILDER.scarecrow;
   const evo = WEAPON_EVOLVE.scarecrow;
   const exp = state.stats.exp;
-  const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area');
+  const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area') * fuseExtra(state, 'scarecrow', 'radius', 1);
   const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.burstScale : 1);
   const kills = buildBlast(state, crow.x, crow.y, r, damage, 'scarecrow');
   exp.scarecrowBursts += 1;

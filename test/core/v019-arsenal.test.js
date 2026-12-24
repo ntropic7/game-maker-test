@@ -793,14 +793,14 @@ test('불씨 지뢰(v0.19): 걷는 동안(속도 60 이상)만 떨군다 · 가�
   for (let i = 1; i < drops.length; i++) assert.ok(near(drops[i].t - drops[i - 1].t, BUILDER.mine.every[0], 1.5 * STEP));
 });
 
-test('도담 첫 안내: 처음 설치물이 준비되면 "손을 떼고 멈춰 봐" 팁(builderStill, 16초까지) · 처음 멈춰 세운 설치물은 2초 빛나고(glowUntil · first) 팁은 곧 내린다 · 본 프로필은 팁 없음', () => {
+test('도담 첫 안내: 처음 설치물이 준비되면 "멈추면 포탑을 세운다" 팁(builderStill, 16초까지) · 처음 멈춰 세운 설치물은 2초 빛나고(glowUntil · first) 팁은 곧 내린다 · 본 프로필은 팁 없음', () => {
   const state = quiet('dodam');
   placePlayer(state, 150, 1300);
   const events = tick(state, 2, { x: 0, y: -1 });
   const tip = all(events, 'tip').find(e => e.key === 'builderStill');
   assert.ok(tip, '팁');
   assert.ok(near(tip.t, BUILDER.turret.firstAt, 2 * STEP));
-  assert.ok(tip.text.includes('멈춰'), tip.text);
+  assert.equal(tip.text, '멈추면 포탑을 세운다');
   assert.ok(state.tip && state.tip.text === tip.text && state.tip.until >= BUILDER.still.tipUntil - 1e-6);
   const placed = untilEvent(state, 'buildPlaced', 2);
   assert.equal(placed.first, true);

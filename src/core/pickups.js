@@ -163,7 +163,7 @@ function usePickupItem(state, pickup) {
 // 상자 열기: 보상을 정하고 시간을 멈춘다(phase 'chest', timeScale 0). UI는 chestOpened로 룰렛 연출 → "받기"가 claimChest.
 // v0.21: 창 여는 일은 lighthouse.openChestWindow 한 길(봉인 상자를 맡길 때도 같은 창을 연다)
 function openChestPickup(state, pickup) {
-  openChestWindow(state, pickup.id, pickup.x, pickup.y, pickup.kind === 'goldChest');
+  openChestWindow(state, pickup.id, pickup.x, pickup.y, pickup.kind === 'goldChest', pickup.el ? { el: pickup.el } : null);
 }
 
 // 상자 창 기다리기: 받기를 누르지 않으면 실제 autoClaim초 뒤 저절로 받는다(봇·테스트 루프가 멈춰 서지 않게)

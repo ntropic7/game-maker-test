@@ -11,6 +11,7 @@ import { GAME_VERSION } from './config.js';
 import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
 import { GROWTH_COPY } from './growthCopy.js';
+import { KIT_LATE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitForgeIds, kitOpen } from './kit.js';
 
 // 훈련 단계를 0~최대로 다듬는다(모르는 id·잘못된 값은 0). 판 옵션·저장 정규화가 함께 쓴다.
 export function metaTrainLevels(raw) {
@@ -86,6 +87,12 @@ export function applyMeta(state, meta) {
   const fresh = seal => !found.has(seal.id) && !unsealed.has(seal.id);
   const sealQueue = def.seals.filter(seal => !seal.legend && fresh(seal)).map(seal => seal.id);
   const legend = def.seals.find(seal => seal.legend && fresh(seal));
+  // v0.28 주워 쓰는 판: 봉인 상자에는 아직 안 열린 함께 쓰는 무기가 든다(KIT_LATE 차례). 전설만 대장간에서 푼다. ★는 무기마다 하나(캐릭터가 함께 쓴다)
+  if (state.draft) {
+    sealQueue.length = 0;
+    sealQueue.push(...KIT_LATE.filter(id => !kitOpen(state, id)));
+    open.push(...kitForgeIds(char).filter(id => id !== KIT_LEGENDS[char] && !open.includes(id)));
+  }
   const { mult, add } = metaEffects(train, char);
   // 대장간: 옛 판 옵션은 forge가 불(열렸나), v0.22 metaFor는 forge(불) + stars(★). forge에 ★ 객체를 넘기면 열린 것으로 본다
   const forgeOpen = typeof meta.forgeOpen === 'boolean' ? meta.forgeOpen : meta.forge && typeof meta.forge === 'object' ? true : Boolean(meta.forge);
@@ -143,7 +150,7 @@ export function metaSealLog(state) {
 
 // 무기 이름(안내 {weapon} 자리): ITEMS 이름, 아직 ITEMS에 없는 전설은 작가의 GROWTH_COPY.legends 이름
 export function metaWeaponName(id) {
-  return ITEM_BY_ID[id]?.name || GROWTH_COPY.legends?.[id]?.name || id;
+  return KIT_WEAPON_BY_ID[id]?.name || ITEM_BY_ID[id]?.name || GROWTH_COPY.legends?.[id]?.name || id;
 }
 
 // 안내 한 줄(작가 규칙): 그 판 주인공 줄(byTable[char][key])이 있으면 주인공 목소리(말하는 사람 = 캐릭터 id 'pio'·'daol'·'dodam'),
@@ -166,31 +173,11 @@ export function metaNoteSealBanked(state, box, x, y, dawn = false) {
   metaSealLog(state).banked.push(box.seal);
   emit(state, 'sealBanked', { weapon: box.seal, legend: Boolean(box.legend), x, y, id: box.id, ...(dawn ? { dawn: true } : {}) });
   // v0.22 시험 칸(§5, Core-W): 그 판에서 처음 맡긴 봉인의 무기가 다섯째 칸에 1단계로 들어온다(새벽에 맡긴 것은 판이 끝나 넣지 않는다).
-  // box.trial = 이 상자가 시험 칸에 들어갔다(metaSayBanked가 seal.banked 대신 시험 칸 줄을 띄운다)
+  // box.trial = 이 상자가 시험 칸에 들어갔다(UI 띠가 seal.banked 대신 시험 칸 줄을 띄운다)
   if (!dawn && !state.trial && addTrialWeapon(state, box.seal)) {
     box.trial = true;
     emit(state, 'sealTrial', { weapon: box.seal });
   }
-}
-
-// v0.22 시험 칸 안내 자리 표시 글(작가 GROWTH_COPY.v22.trial.got이 병합 뒤에 생기면 그것을 쓴다). 조사가 붙지 않게 쓴다
-export const TRIAL_GOT_PLACEHOLDER = '{weapon} 봉인 획득! 이번 판에 바로 쓸 수 있어요';
-
-// 맡긴 봉인 안내 한 줄(여럿이면 전설이 먼저): "{weapon} 봉인 찾았다! 대장간에서 풀자." · 전설은 "전설 봉인을 지켜 냈어!"
-export function metaSayBanked(state, boxes) {
-  if (!boxes.length) return;
-  // v0.22 시험 칸(PM): 그 판에서 처음 맡긴 봉인이 시험 칸에 들어가면 시험 칸 줄(GROWTH_COPY.v22.trial.got, 주인공 줄 by 먼저)만 띄운다.
-  // 같은 순간 seal.banked 줄과 겹치지 않게 이번 맡기기에서는 그 줄 하나뿐이다. 두 번째부터 맡긴 봉인은 아래 그대로 seal.banked
-  const trial = boxes.find(box => box.trial);
-  if (trial) {
-    const copy = GROWTH_COPY.v22?.trial;
-    metaSay(state, copy?.by, 'got', copy?.got || TRIAL_GOT_PLACEHOLDER, 3, 'gold', { weapon: metaWeaponName(trial.seal) });
-    return;
-  }
-  const legend = boxes.find(box => box.legend);
-  const copy = GROWTH_COPY.seal;
-  if (legend) metaSay(state, copy.by, 'bankedLegend', copy.bankedLegend, 3, 'gold');
-  else metaSay(state, copy.by, 'banked', copy.banked, 3, 'gold', { weapon: metaWeaponName(boxes[0].seal) });
 }
 
 // 새벽이 오면(lighthouse.startDawn) 땅(둥지 포함)에 있거나 줄에 선 봉인은 모두 맡긴 것으로 친다(PM 결정: 구조 목표를 채운 판에서
@@ -207,9 +194,6 @@ export function metaBankAllSeals(state) {
   if (!boxes.length) return 0;
   const { x, y } = state.lighthouse;
   for (const box of boxes) metaNoteSealBanked(state, box, x, y, true);
-  // 누리가 새벽빛이 상자도 데려왔다고 말한다(작가 GROWTH_COPY.seal.nuri.dawnBank)
-  const line = GROWTH_COPY.seal.nuri?.dawnBank?.[itemChar(state)];
-  if (line) announce(state, 'nuri', line, 3, 'gold');
   return boxes.length;
 }
 

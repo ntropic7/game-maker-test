@@ -8,7 +8,7 @@ import { spawnEnemy } from '../../src/core/enemies.js';
 import { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { offerItemPool, itemsHud, chestRewards } from '../../src/core/lighthouse.js';
-import { metaNoteSealBanked, metaSayBanked, TRIAL_GOT_PLACEHOLDER } from '../../src/core/meta.js';
+import { metaNoteSealBanked } from '../../src/core/meta.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
 import { INFUSION, META, PLAYER, BUILDER, LEGEND, PIO_WEAPONS } from '../../src/core/config.js';
 import { ITEM_BY_ID, WEAPON_SLOTS, forgeStar, weaponPower, weaponHaste, addTrialWeapon, weaponCount, isWeaponOpen, readyEvolutions } from '../../src/core/items.js';
@@ -334,21 +334,16 @@ test('봉인 맡기기 한 줄(meta.js): 판에서 처음 맡긴 봉인 → 시�
   assert.equal(dawn.trial, undefined);
 });
 
-test('시험 칸 안내(PM): 처음 맡긴 봉인은 시험 칸 줄(GROWTH_COPY.v22.trial.got, 주인공 줄 먼저)만 · 둘째부터는 seal.banked 그대로', () => {
+test('시험 칸 안내(v0.28): 판 안에서 말로 설명하지 않는다. 처음 맡긴 상자는 sealTrial 사건으로 띠가 뜨고, 둘째부터는 sealBanked만', () => {
   const state = withMeta(quiet('dodam'), { open: ['turret', 'mine'] });
-  const box = { seal: 'totem', id: 911 };
-  metaNoteSealBanked(state, box, 0, 0);
-  metaSayBanked(state, [box]);
-  const copy = GROWTH_COPY.v22?.trial;
-  // 작가 키는 병합 뒤에 생긴다. 없으면 meta.js 자리 표시 글
-  const trialLine = (copy?.by?.dodam?.got || copy?.got || TRIAL_GOT_PLACEHOLDER).split('{weapon}').join(ITEM_BY_ID.totem.name);
-  assert.equal(state.tip.text, trialLine);
-  const second = { seal: 'scarecrow', id: 912 };
-  metaNoteSealBanked(state, second, 0, 0);
-  metaSayBanked(state, [second]);
-  const bankedLine = (GROWTH_COPY.seal.by?.dodam?.banked || GROWTH_COPY.seal.banked).split('{weapon}').join(ITEM_BY_ID.scarecrow.name);
-  assert.equal(state.tip.text, bankedLine, '둘째 봉인은 seal.banked');
-  assert.notEqual(trialLine, bankedLine);
+  drainEvents(state);
+  metaNoteSealBanked(state, { seal: 'totem', id: 911 }, 0, 0);
+  metaNoteSealBanked(state, { seal: 'scarecrow', id: 912 }, 0, 0);
+  const events = drainEvents(state);
+  assert.deepEqual(all(events, 'sealBanked').map(e => e.weapon), ['totem', 'scarecrow']);
+  assert.deepEqual(all(events, 'sealTrial').map(e => e.weapon), ['totem']);
+  assert.equal(all(events, 'tip').length, 0, '안내 줄은 없다');
+  assert.equal(GROWTH_COPY.v22.trial.got, '새 무기 {weapon}');
 });
 
 // 같은 시드·같은 입력·같은 머금기 일정(정해진 시각에 켠다)·같은 ★면 같은 판이 나온다

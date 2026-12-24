@@ -13,8 +13,8 @@ import { starSprite } from './golden.js';
 import { addFlash, addTrauma } from './camera.js';
 
 const PF_FONT = 'Afterlight, "Noto Sans KR", system-ui, sans-serif';
-const PF_WORD = { thread: '좋아요!', graze: '폭발!' };
-const PF_LABEL = { thread: '원 그리기', graze: '스치며 지나가기' };
+const PF_WORD = { thread: '성공', graze: '성공' };
+const PF_LABEL = { thread: '원 그리기', graze: '사이로 지나가기' };
 const PF_LAP = 1.5; // A 혜성이 원을 한 바퀴 도는 시간(초)
 const PF_LAP_HOLD = 0.34; // 한 바퀴를 채운 뒤 고리가 금빛으로 남는 시간
 const PF_LAP_GAP = 0.45; // 다음 바퀴까지 쉼
@@ -264,7 +264,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
     const p = particles;
     const x = event.x;
     const y = event.y - 18;
-    const word = PF_WORD[event.kind] || '좋아요!';
+    const word = PF_WORD[event.kind] || '성공';
     words.push({ text: word, sub: event.kills > 1 ? `×${event.kills}` : '', x, y: y - 8, t: 0, dur: 1.25, size: event.kind === 'graze' ? 54 : 46 });
     p.spawn({ kind: 'ring', x, y, size: 12, endSize: 124, life: 0.55, color: '#ffd45a', width: 7 });
     p.spawn({ kind: 'ring', x, y, size: 8, endSize: 86, life: 0.42, color: '#fff3c4', width: 3, delay: 0.07 });
@@ -539,7 +539,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
   function drawTop(state) {
     if (!words.length && labelK <= 0.01) return;
     ctx.save();
-    if (labelK > 0.01 && kind) {
+    if (labelK > 0.01 && kind && !(state && state.phase === 'cards')) { // 고르기 창 뒤로 글자가 비치지 않게
       const pulse = Math.sin(clock * 4.2);
       const text = PF_LABEL[kind];
       const size = (kind === 'graze' ? 20 : 22) * (1 + 0.035 * pulse);

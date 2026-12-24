@@ -30,7 +30,7 @@ export const uiFormTitle = offer => (offer[0] && offer[0].note) || '진화';
 export function uiFormMarkup(offer) {
   const weapon = offer[0] && offer[0].evo ? offer[0].evo.weapon : '';
   return `<div class="form-box" style="--fm: ${UI_FORM_TINT[weapon] || '255, 212, 90'}">
-      <div class="cards-head form-head"><p class="cards-title form-title"><i aria-hidden="true">${icon(weapon) || ''}</i><span class="em-title">${uiFmEsc(uiFormTitle(offer))}</span><span class="cards-sub">하나를 고르세요</span></p></div>
+      <div class="cards-head form-head"><p class="cards-title form-title"><i aria-hidden="true">${icon(weapon) || ''}</i><span class="em-title">${uiFmEsc(uiFormTitle(offer))}</span></p></div>
       <div class="card-list form-list">${offer.map(uiFormCard).join('')}</div>
     </div>`;
 }

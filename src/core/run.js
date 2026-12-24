@@ -5,6 +5,7 @@ import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, 
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
+import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft } from './kit.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -16,7 +17,7 @@ export function newId(state) {
   return state.nextId;
 }
 
-export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = null, slot80 = 'dodam', codex = {}, tipsSeen = {}, goldSeen = false, night = 'orchard', firstVisit = false, experiment = null, difficulty = 'normal', step = 1, forms = false } = {}) {
+export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = null, slot80 = 'dodam', codex = {}, tipsSeen = {}, goldSeen = false, night = 'orchard', firstVisit = false, experiment = null, difficulty = 'normal', step = 1, forms = false, draft = null } = {}) {
   // v0.14 핵심 재미 실험: 튜토리얼 판이 아니면 과수원에서 사건 없이 연다(차이를 핵심 동작에만 둔다).
   const exp = !firstNight && EXPERIMENT.ids.includes(experiment) ? experiment : null;
   // v0.18 도담 판에는 80초 주민으로 대장장이 도담 대신 악사 랑이 온다(QA R1: 도담이 도담을 만났다)
@@ -122,6 +123,9 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     chest: null, // 상자 열림 창(phase 'chest' 동안) { id, gold, x, y, rewards, waited }
     midboss: null,
     boss: null,
+    draft: exp === 'thread' || exp === 'graze' ? null : createDraft(draft), // v0.28 판마다 주워 쓰는 무기 · 속성 · 진화(kit.js). 없으면 v0.27 규칙 그대로
+    tools: null, // v0.28 새 무기가 화면에 둔 것(tools.js)
+    elems: null, // v0.28 속성이 화면에 둔 것(elements.js)
     embers: { got: 0, kinds: [], open: null, avoid: [], powers: [], on: null, offers: [], queue: [], dead: [] }, // v0.27 되찾은 등대 불씨(emberState.js)와 불씨 능력(embers.js, startNight가 options.embers로 켠다)
     formFx: { stars: [], craters: [], frost: [], shells: [], bomblets: [], net: null, beam: null }, // v0.27 둘째 진화의 땅 위 물건(evoForms.js: 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음 · 번개 그물)
     event: null, // 판 중 사건(events.js)
@@ -140,13 +144,14 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
       bossWarned: false,
     },
     tutorial: firstNight
-      ? { step: 'move', stepAt: 0, hint: '화면을 끌어서 움직이세요', moved: 0, done: false, flags: {} }
+      ? { step: 'move', stepAt: 0, hint: null, moved: 0, done: false, flags: {} }
       : { step: 'done', stepAt: 0, hint: null, moved: 0, done: true, flags: {} },
     bubbles: [],
     // v0.21 전설 무기 그림 상태(Core-W legend.js. 모양은 그 파일 머리 주석): 은하수 · 달무리 · 불꽃 요새
     legend: { milkyway: null, moonHalo: [], fireTower: [] },
     combo: { count: 0, timer: 0 },
     stats: {
+      byWeapon: {}, // v0.28 무기 · 속성마다 { dmg, kills }(damage.js가 센다. 결과 화면 · 재는 틀)
       byCause: {}, // v0.18 처치 원인별 수(shot·firefly·orbit·loop·ember·burn·zap·turret·mine·totem·hammer·burst …)
       crossings: { stone: 0, pontoon: 0 }, // 피오가 다리에 올라선 횟수(나루)
       firstCrossing: null,
@@ -208,6 +213,7 @@ function ownedAtStart(exp) {
     if (item.instant) continue;
     owned[item.id] = item.start?.[char] || owned[item.id] || 0;
   }
+  for (const item of [...KIT_WEAPONS, ...KIT_ELEMENTS]) owned[item.id] = owned[item.id] || 0;
   return owned;
 }
 
@@ -232,6 +238,7 @@ export function makeVillager(state, x, y, { named = null, variant = null, cluste
 // · 'info'(길 안내: 등롱·상자·도담 멈춤·맡기기) · null(보통). sim.js가 hud.hintTone으로 넘기고 UI가 색을 고른다(copy-audit §0-1).
 // 짧은 한 줄 팁. 같은 문구는 한 판에 한 번만 띄운다(텍스트 과밀 방지).
 export function showTip(state, text, duration = 2.6, key = text, speaker = null, tone = null) {
+  if (!text) return false;
   state.tipsShown = state.tipsShown || {};
   if (state.tipsShown[key]) return false;
   state.tipsShown[key] = true;
@@ -242,6 +249,7 @@ export function showTip(state, text, duration = 2.6, key = text, speaker = null,
 
 // 프로필당 한 번만 보이는 "나중에 드러나는 규칙" 팁. 본 적 있으면 띄우지 않는다.
 export function showRuleTip(state, key, text, duration = 2.2, speaker = null, tone = null) {
+  if (!text) return false;
   if (state.options.tipsSeen[key] || state.stats.tipsNew.includes(key)) return false;
   state.stats.tipsNew.push(key);
   state.tip = { text, until: state.t + duration, speaker, tone };
@@ -251,6 +259,7 @@ export function showRuleTip(state, key, text, duration = 2.2, speaker = null, to
 
 // 사건 진행자의 한마디(화면 밖에 있어도 보이도록 팁 줄로 띄운다).
 export function announce(state, speaker, text, duration = 2.6, tone = null) {
+  if (!text) return;
   state.tip = { text, until: state.t + duration, speaker, tone };
   emit(state, 'tip', { text, speaker });
 }
@@ -321,6 +330,7 @@ export function overdriveOn(state) {
 // 첫 판(튜토리얼)은 첫 문턱만 낮은 FIRST_NIGHT_LIGHT_LEVELS(첫 맡기기에서 첫 카드 창, 온보딩 그대로).
 export function levelThresholds(state) {
   if (state.experiment === 'thread' || state.experiment === 'graze') return LEVEL_THRESHOLDS;
+  if (state.draft) return state.firstNight ? KIT_FIRST_LIGHT_LEVELS : KIT_LIGHT_LEVELS; // v0.28 상한 없는 완만한 곡선
   return state.firstNight ? FIRST_NIGHT_LIGHT_LEVELS : LIGHT_LEVELS;
 }
 

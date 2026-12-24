@@ -1,352 +1,255 @@
-// v0.21 성장(마을·훈련·봉인·막·새 적·전설 무기) 문장을 한곳에 둔다. 설계: docs/design/afterlight-v021-growth.md §9
-// 작가가 이 파일의 글만 고친다. 다른 모듈은 읽기만 한다(키 이름은 바꾸지 않는다).
-// 문체: afterlight-v025-copy.md(안내·설명은 해요체, 알림 띠는 명사, 이름 있는 사람 말풍선만 그 사람 말). v0.19 반말 안내 목소리는 v0.25에서 버렸다
-// 이 파일은 아무것도 import하지 않는다(코어·UI 어디서든 읽을 수 있게).
-// 자리 표시: {weapon} 무기 이름 · {n} 수 · {act} 막 이름 · {time} 시간(m:ss) · {name} 캐릭터 이름. 읽는 쪽이 바꿔 넣는다.
-//   받침에 따라 조사가 바뀌지 않게, 자리 표시 바로 뒤에는 조사를 붙이지 않았다("{weapon} 봉인을"처럼 고정 낱말을 사이에 둔다).
-// 캐릭터별 표(by·reviveBy·helloBy·nuri·actBreak)는 그 판 캐릭터(pio·daol·dodam) 줄이 있으면 그 줄을, 없으면 바로 위 기본 줄을 쓴다.
-// v0.25: 판 중 주인공 혼잣말(seal.by · reviveBy · infusion.by · shell.breakBy · actBreak.by/nuri)은 비웠다. 기본 줄만 뜬다.
+// 화면에 보이는 글을 한곳에 둔다(마을 · 훈련 · 대장간 · 막 · 결과 · 안내). 다른 모듈은 읽기만 한다.
+// v0.28 문체(오너 테스트 #8 "아직 멘트들이 너무 AI같아"):
+//   - 판 안에서는 이름과 숫자만. 문장을 쓰지 않는다. 규칙은 짧은 "~한다" 한 줄.
+//   - 해요체 설명 · 비유 · 응원 · 같은 말 두 번을 쓰지 않는다. 흔한 게임 말을 쓴다(체력 · 쿨타임 · 획득 범위 · 해금 · 클리어).
+// 이 파일은 아무것도 import하지 않는다(코어 · UI 어디서든 읽는다).
+// 자리 표시: {weapon} 무기 이름 · {n} 수 · {act} 막 이름 · {time} 시간 · {name} 캐릭터 이름. 읽는 쪽이 바꿔 넣는다(받침이 걸리지 않게 뒤에 조사를 붙이지 않는다).
 
-export const GROWTH_COPY = Object.freeze({
-  // 재화. "빛"은 이미 경험치(+12 빛, 빛 방울)라 "빛 조각"이면 훈련 "얻는 빛 +8%"가 재화로도 읽힌다. 옛 시골 장날의 돈으로 바꿨다.
-  currency: Object.freeze({ id: 'shards', name: '엽전', unit: '개' }),
-  // 마을 사람(쓰지 않는 누적 수). 판 안의 "주민"이 마을에 오면 "식구"가 된다.
-  people: Object.freeze({ name: '마을 주민', unit: '명' }),
-  village: Object.freeze({
+const gcFreeze = value => {
+  if (value && typeof value === 'object') Object.values(value).forEach(gcFreeze);
+  return Object.freeze(value);
+};
+
+export const GROWTH_COPY = gcFreeze({
+  currency: { id: 'shards', name: '엽전', unit: '개' },
+  people: { name: '마을 주민', unit: '명' },
+  village: {
     name: '등대 마을',
-    button: '마을', // 시작 화면 버튼
-    buttonAria: '마을, 새로 할 수 있는 것 {n}개',
-    firstVisit: '구해 온 주민들이 마을에 모였어요.', // 첫 방문 한 줄(안내)
+    button: '마을',
+    buttonAria: '마을, 살 수 있는 것 {n}개',
+    firstVisit: '',
     pictureAria: '마을 그림, 불 켜진 집 {n}채',
-  }),
-  // 훈련(공통 기본 능력치, 세 캐릭터 모두). line = 한 단계 효과(숫자 포함, 카드 한 줄 규칙), desc = 무엇이 좋아지나(안내 반말, 숫자 없이)
-  train: Object.freeze({
-    heart: Object.freeze({ name: '체력', line: '최대 하트 +1', desc: '판을 시작할 때 하트가 더 많아요.' }),
-    power: Object.freeze({ name: '공격력', line: '공격력 +8%', desc: '무기 피해가 커져요. 등대 폭발은 그대로예요.' }),
-    swift: Object.freeze({ name: '이동 속도', line: '이동 속도 +4%', desc: '더 빨리 움직여요.' }),
-    haste: Object.freeze({ name: '쿨타임', line: '쿨타임 −4%', desc: '무기를 더 자주 써요.' }),
-    reach: Object.freeze({ name: '획득 범위', line: '획득 범위 +20%', desc: '경험치 구슬을 더 멀리서 주워요.' }),
-    study: Object.freeze({ name: '경험치', line: '경험치 +8%', desc: '레벨이 더 빨리 올라요.' }),
-    beacon: Object.freeze({ name: '등대 불빛', line: '등대 불빛 최대 +5', desc: '빛갉이가 갉아도 등대가 더 오래 버텨요.' }),
-    reroll: Object.freeze({ name: '다시 뽑기', line: '판마다 다시 뽑기 +1', desc: '레벨 업 카드를 다시 뽑을 수 있어요.' }),
-    revive: Object.freeze({ name: '부활', line: '쓰러지면 하트 2개로 부활', desc: '판마다 한 번 다시 일어나요.' }),
-    // 캐릭터 특기(설계 §2.2b, 그 캐릭터 판에서만). 이름은 그 캐릭터의 동작(쏘기·엮기·뚝딱)이 들리게 지었다.
-    // 단계마다 효과가 다른 것은 levels[i] = (i+1)단계 줄(line은 1단계와 같다)
-    pioRate: Object.freeze({ name: '연사', line: '피오 무기 쿨타임 −5%', desc: '빛탄과 반딧불이 더 자주 나가요.' }),
-    pioReach: Object.freeze({ name: '사거리', line: '빛탄과 반딧불 사거리 +8%', desc: '더 먼 적까지 맞혀요.' }),
-    pioExtra: Object.freeze({ name: '탄 추가', line: '빛탄 +1발', levels: Object.freeze(['빛탄 +1발', '반딧불 +1마리']), desc: '단계마다 빛탄이나 반딧불이 늘어요.' }),
-    daolThread: Object.freeze({ name: '긴 빛실', line: '빛실 지속 시간 +8%', desc: '지나간 길에 빛실이 더 오래 남아요.' }),
-    daolField: Object.freeze({ name: '넓은 장판', line: '장판 반경 +6%', desc: '원을 닫으면 장판이 더 넓게 깔려요.' }),
-    daolExtra: Object.freeze({ name: '장판 추가', line: '장판 최대 +1', desc: '장판을 1개 더 깔 수 있어요.' }),
-    dodamReady: Object.freeze({ name: '빠른 설치', line: '설치 준비 시간 −6%', desc: '설치물이 더 빨리 준비돼요.' }),
-    dodamLife: Object.freeze({ name: '오래 버티기', line: '설치물 지속 시간 +10%', desc: '포탑과 토템이 더 오래 남아요.' }),
-    dodamExtra: Object.freeze({ name: '설치물 추가', line: '포탑 최대 +1', levels: Object.freeze(['포탑 최대 +1', '토템과 지뢰 최대 +1']), desc: '단계마다 세울 수 있는 설치물이 늘어요.' }),
-  }),
-  // 훈련장 탭: 공통과 그 캐릭터 특기. {name} = 캐릭터 이름(피오·다올·도담)
-  trainTabs: Object.freeze({ common: '공통', char: '{name} 전용', charNote: '{name} 전용 훈련이에요.' }),
-  // 건물. keeper = 지키는 사람 이름표, hello = 탭을 열 때 그 사람 목소리, locked = 잠김(안내 목소리, 할 일을 시킨다),
-  // role = 탭 아래 한 줄, opened = 처음 열릴 때 알림, done = 사고 난 뒤 한마디(넣으면 좋다).
-  buildings: Object.freeze({
-    training: Object.freeze({
-      name: '훈련장', keeper: '악사 랑',
-      hello: '어서 와. 오늘은 뭘 배울래?',
-      locked: '한 번 출동하면 열려요.',
-      role: '모든 캐릭터가 함께 강해져요.',
-      opened: '훈련장이 열렸어요!',
-      done: '좋아, 잘 익혔어!',
-    }),
-    // 대장장이 모루: 도담의 스승. 도담이 구조대로 나간 뒤 대장간을 지킨다(도담은 플레이 캐릭터라 새 사람).
-    forge: Object.freeze({
-      name: '대장간', keeper: '대장장이 모루',
-      hello: '어서 와. 뭘 풀어 줄까?',
-      helloFirst: '난 도담의 스승 모루야. 봉인 무기는 나한테 가져와.', // 대장간을 처음 열 때 한 번. 도담을 골랐으면 helloBy.dodam이 먼저다(제자에게 자기소개는 어색하다)
-      helloBy: Object.freeze({ dodam: '왔구나, 도담아.' }),
-      locked: '대장장이 모루를 구하면 열려요.', // PM 결정: 판 안에서 모루를 구해 맡기면 열린다
-      role: '봉인 무기를 풀 수 있어요.',
-      opened: '대장간이 열렸어요!',
-      done: '다 풀었어. 잘 써.',
-      doneLegend: '이런 무기는 처음 보네.',
-      short: '엽전이 좀 모자라네.',
-    }),
-    tower: Object.freeze({
+  },
+  // 훈련: line = 한 단계 효과(숫자), desc = 숫자만으로 모자랄 때만
+  train: {
+    heart: { name: '체력', line: '최대 하트 +1', desc: '' },
+    power: { name: '공격력', line: '무기 공격력 +8%', desc: '' },
+    swift: { name: '이동 속도', line: '이동 속도 +4%', desc: '' },
+    haste: { name: '쿨타임', line: '무기 쿨타임 −4%', desc: '' },
+    reach: { name: '획득 범위', line: '구슬 획득 범위 +20%', desc: '' },
+    study: { name: '경험치', line: '경험치 +8%', desc: '' },
+    beacon: { name: '등대 체력', line: '등대 체력 +5', desc: '' },
+    reroll: { name: '다시 뽑기', line: '한 판에 +1번', desc: '' },
+    revive: { name: '부활', line: '한 판에 1번, 하트 2개로', desc: '' },
+    // 캐릭터 전용: 그 캐릭터의 기본 무기만 세진다. 단계마다 다르면 levels[i] = (i+1)단계
+    pioRate: { name: '연사', line: '탄환 간격 −5%', desc: '' },
+    pioReach: { name: '사거리', line: '탄환 사거리 +8%', desc: '' },
+    pioExtra: { name: '탄환 강화', line: '탄환 +1발', levels: ['탄환 +1발', '탄환 관통 +1'], desc: '' },
+    daolThread: { name: '긴 실', line: '실 지속 시간 +8%', desc: '' },
+    daolField: { name: '넓은 장판', line: '장판 크기 +6%', desc: '' },
+    daolExtra: { name: '장판 추가', line: '장판 최대 +1', desc: '' },
+    dodamReady: { name: '빠른 설치', line: '설치 시간 −6%', desc: '' },
+    dodamLife: { name: '튼튼한 설치', line: '설치물 지속 시간 +10%', desc: '' },
+    dodamExtra: { name: '설치 추가', line: '포탑 최대 +1', levels: ['포탑 최대 +1', '토템 · 허수아비 최대 +1'], desc: '' },
+  },
+  trainTabs: { common: '공통', char: '{name}', charNote: '{name} 전용' },
+  // hello · done · short = 건물지기 한마디, locked = 여는 방법, role = 탭 아래 한 줄
+  buildings: {
+    training: {
+      name: '훈련장', keeper: '랑',
+      hello: '왔어? 몸부터 풀자.',
+      locked: '한 판 하면 열린다',
+      role: '세 캐릭터 모두 적용',
+      opened: '훈련장 해금',
+      done: '오, 금방 배우네.',
+    },
+    forge: {
+      name: '대장간', keeper: '모루',
+      hello: '뭘 두드려 줄까.',
+      helloFirst: '여기가 내 대장간이다. 엽전 가져오면 무기 손봐 주마.',
+      helloBy: { dodam: '도담이 왔냐.' },
+      locked: '판에서 대장장이 모루를 구하면 열린다',
+      role: '',
+      opened: '대장간 해금',
+      done: '됐다. 가져가라.',
+      doneLegend: '이런 물건은 나도 처음 본다.',
+      short: '엽전이 모자란데.',
+    },
+    tower: {
       name: '망루', keeper: '보리 할머니',
-      hello: '어서 오렴.',
-      locked: '새벽까지 한 번 버티면 열려요.',
-      role: '지난 기록과 도전 과제',
-      opened: '망루가 열렸어요!',
-    }),
-  }),
-  // 대장간 표시어. 무기 줄의 상태 꼬리표와 버튼. where = 아직 못 찾은 봉인이 어디서 나오나(안내 한 줄)
-  forge: Object.freeze({
-    open: '풀림', found: '찾음', unknown: '못 찾음', legend: '전설', unseal: '봉인 풀기',
-    start: '기본', // 처음부터 가진 무기
-    where: Object.freeze({
-      seal: '왕밤송이와 왕거미가 떨어뜨려요. 대장도 가끔 떨어뜨려요.',
-      legend: '장수풍뎅이를 처치하면 나와요.',
-    }),
-  }),
-  // 사기 버튼(마을 화면). 한 번 누르면 확인, 한 번 더 누르면 산다(설계 §6)
-  shop: Object.freeze({ confirmTrain: '배울까요?', confirmUnseal: '풀까요?', short: '엽전 부족', max: '최대', level: '{n}단계' }),
-  // 봉인 상자 안내. 기본 줄은 안내 목소리, by[char]는 그 판 주인공 목소리(피오·다올 반말, 도담 어른).
-  seal: Object.freeze({
-    name: '봉인 상자', legendName: '전설 봉인',
-    drop: '봉인 상자를 등대로 가져가세요',
-    banked: '{weapon} 봉인 획득!',
-    lost: '부엉이가 봉인 상자를 가져갔어요',
-    rule: '봉인 상자는 등대로 가져가야 얻어요', // 처음 줄에 섰을 때 한 번(판이 끝나기 전에 맡겨야 찾은 것이 된다)
-    fell: '봉인 상자를 떨어뜨렸어요', // 맞아서 줄이 끊겨 상자가 그 자리에 떨어질 때
-    dropLegend: '전설 봉인을 등대로 가져가세요',
-    bankedLegend: '전설 봉인 획득!',
-    allFound: '봉인을 모두 찾았어요. 엽전 +{n}', // 중간 보스가 봉인 대신 엽전을 줄 때
-    // §5.1 봉인 도둑 부엉이가 가장 먼 가장자리에서 날아올 때(사건 sealThief, 위험). 주인공 목소리 by[char].thief가 먼저다
-    thief: '부엉이가 봉인 상자를 노려요',
-    dawnBank: '남은 봉인 상자도 등대로 옮겼어요', // 새벽 맡기기 때 땅에 남은 봉인이 함께 맡겨질 때(누리 얼굴을 못 쓰면 이 줄)
-    chip: '봉인', chipAria: '줄에 봉인 상자 {n}개',
-    // 떨구는 적(대장간 "어디서" 조각). 판 안에서 우두머리는 "○○ 대장"으로 불리므로 "대장"으로 쓴다
-    sources: Object.freeze({ kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' }),
-    // v0.25: 판 중 주인공 혼잣말은 뺐다(오너 테스트 #6 전 "문구 싹 바꿔"). 모두 위 기본 줄을 쓴다
-    by: Object.freeze({}),
-    // 장수풍뎅이가 쓰러지면 누리가 풀려나고 전설 봉인이 떨어진다. 누리가 상자를 챙기라고 말한다(어른 도담에게는 해요)
-    nuri: Object.freeze({
-      legendDrop: Object.freeze({ pio: '피오, 저 상자도 챙겨 가자!', daol: '다올, 저 상자도 챙겨 가자!', dodam: '저 상자도 챙겨 가요!' }),
-      dawnBank: Object.freeze({ pio: '피오, 상자도 같이 챙겼어!', daol: '다올, 상자도 같이 챙겼어!', dodam: '상자도 같이 챙겼어요!' }),
-    }),
-  }),
-  // 대장장이 모루가 판 안에서 이름 있는 주민으로 나올 때(PM 결정: 모루를 구해 맡기면 대장간이 열린다, D1). 말투는 건물지기와 같다("~네", 망치질할 때 "깡")
-  // calls = 어둠 속에서 부르는 소리 둘(말풍선, NAMED lines[0] 자리), join = 줄에 섰을 때(lines[1] 자리), joinBy = 그 판 주인공별(도담은 제자),
-  // banked = 등대에 맡겼을 때(대장간 불을 지핀다 = 대장간이 열린다), gift = 판 안 선물(수치는 PM이 맞춘다), goldReturn = 금빛 귀환 한마디(GOLD_RETURN_LINES 자리)
-  moru: Object.freeze({
+      hello: '왔니.',
+      locked: '한 번 클리어하면 열린다',
+      role: '',
+      opened: '망루 해금',
+    },
+  },
+  // 대장간. where = 닫힌 무기를 여는 방법
+  forge: {
+    open: '해금', found: '찾음', unknown: '못 찾음', legend: '전설', unseal: '해금', ask: '한 번 더', up: '강화', top: '최대',
+    start: '기본',
+    where: {
+      seal: '못 연 무기는 보스와 대장이 떨구는 무기 상자에서도 나온다',
+      legend: '장수풍뎅이가 떨군다',
+      step: '{n}단계 클리어',
+    },
+    refund: '무기가 바뀌어 엽전 {n}개를 돌려받았다',
+  },
+  shop: { confirmTrain: '한 번 더', confirmUnseal: '한 번 더', short: '엽전 부족', max: '최대', level: '{n}단계' },
+  // 무기 상자(보스 · 대장이 떨군다). 등대로 가져가면 그 판부터 쓴다
+  seal: {
+    name: '무기 상자', legendName: '전설 상자',
+    drop: '무기 상자',
+    banked: '새 무기 {weapon}',
+    lost: '무기 상자 빼앗김',
+    rule: '',
+    fell: '무기 상자를 떨어뜨림',
+    dropLegend: '전설 상자',
+    bankedLegend: '전설 상자 획득',
+    allFound: '엽전 +{n}',
+    thief: '부엉이가 상자를 노린다',
+    dawnBank: '',
+    chip: '상자', chipAria: '줄에 무기 상자 {n}개',
+    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' },
+    by: {},
+    nuri: { legendDrop: {}, dawnBank: {} },
+  },
+  // 대장장이 모루: 왕밤송이 우리에 갇혀 있다. 구하면 대장간이 열린다
+  moru: {
     name: '대장장이 모루',
-    calls: Object.freeze(['여기 사람 있어!', '이쪽이야, 이쪽!']),
-    join: '살았다! 고맙다.',
-    joinBy: Object.freeze({ dodam: '도담이구나! 역시 내 제자야.' }),
-    banked: '마을에 가서 대장간을 열어야겠네.',
-    gift: Object.freeze({ name: '담금질', line: '모든 무기 공격력 +10%' }),
-    goldReturn: '와, 크게 터졌네!',
-  }),
-  // 부엉이 둥지(설계 §5 D6): 부엉이가 채 간 봉인·주민이 가장자리 둥지에 25초 남는다. 봉인일 때 주인공 줄은 seal.by[char].nestDrop·nestRescue
-  // drop = nestDrop 안내(봉인 금빛·주민 위험, 주민 줄은 v0.24부터 판에 한 번)와 UI 경고 띠, rescue = nestRescue 캔버스 글자(둥지 위),
-  // gone = nestGone UI 경고 띠(주민). v0.24: 사라질 때의 코어 안내 줄은 뺐다(봉인은 UI가 sealLost 띠로 seal.lost를 띄운다)
-  nest: Object.freeze({
+    calls: ['누구 없냐!', '여기다, 여기!'],
+    join: '어휴, 죽는 줄 알았네.',
+    joinBy: { dodam: '도담아!' },
+    banked: '대장간 문 열어 놓으마.',
+    gift: { name: '담금질', line: '모든 무기 공격력 +10%' },
+    goldReturn: '시원하네!',
+  },
+  // 부엉이 둥지: 채 간 주민 · 상자가 가장자리에 25초 남는다
+  nest: {
     name: '부엉이 둥지',
     aria: '부엉이 둥지, {n}초 남음',
-    // v0.26(오너: "부엉이가 어쩌구는 뭐야? 안 구하면 뭐가 어떻게 되고"): 둥지에 남는 시간과 놓치면 잃는다는 것을 분명히 말한다
-    drop: Object.freeze({ villager: '둥지에 잡힌 주민을 25초 안에 구하세요', seal: '둥지에 떨어진 봉인 상자를 25초 안에 찾아오세요' }),
-    rescue: Object.freeze({ villager: '구출!', seal: '되찾음!' }),
-    gone: Object.freeze({ villager: '시간 초과. 둥지의 주민을 잃었어요' }),
-    // 이름 있는 주민을 둥지에서 데려올 때 그 사람 말풍선(넣으면 좋다)
-    namedRescue: Object.freeze({ bori: '아이고, 살았구나.', dodam: '고맙다.', rang: '살았다! 고마워!', neoul: '허허, 살았네.' }),
-  }),
-  // acts[n] = n막(0은 비움). name = 하늘과 맞춘 이름, banner = 가운데 큰 글씨,
-  // sub = 그 막에 새로 오는 위협 한 줄. 숨 고르기(actBreak) 동안은 새 적이 없으므로, 쉼이 끝나 적이 다시 나올 때 경고 띠로 띄운다
-  acts: Object.freeze([
+    drop: { villager: '주민 납치 · 25초', seal: '무기 상자 도난 · 25초' },
+    rescue: { villager: '구출', seal: '되찾음' },
+    gone: { villager: '구출 실패' },
+    namedRescue: {},
+  },
+  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적
+  acts: [
     null,
-    Object.freeze({ n: 1, name: '초저녁', banner: '1막 · 초저녁', sub: null }),
-    Object.freeze({ n: 2, name: '달밤', banner: '2막 · 달밤', sub: '거미 등장!' }),
-    Object.freeze({ n: 3, name: '동틀 녘', banner: '3막 · 동틀 녘', sub: '멧돼지 떼 등장!' }),
-  ]),
-  // 막 사이 숨 고르기(설계 §5 D5): 막이 바뀌면 약 10초 새 적이 없고, 막 선물 카드를 한 번 고른다.
-  // label·line = 쉼표 표시, gift* = 막 선물 카드 창({act} = 새 막 이름). by·nuri[char][n] = n막이 열릴 때 한마디(0·1은 비움).
-  // 권장은 누리 줄(멀리서 들리는 목소리, 보스전 "여기야!"까지 이야기를 잇는다). 누리 얼굴을 못 쓰면 by(주인공 말풍선).
-  actBreak: Object.freeze({
+    { n: 1, name: '1막', banner: '1막', sub: null },
+    { n: 2, name: '2막', banner: '2막', sub: '거미 출현' },
+    { n: 3, name: '3막', banner: '3막', sub: '멧돼지 떼 출현' },
+  ],
+  actBreak: {
     label: '휴식',
-    line: '잠깐 쉬어 가요',
+    line: '',
     aria: '휴식, {n}초 남음',
-    giftTitle: '{act} 선물!',
-    giftSub: '하나를 고르세요',
+    giftTitle: '{act} 선물',
+    giftSub: '',
     giftAria: '{act} 선물 고르기',
-    // v0.25: 막 사이 한마디(주인공 · 누리)는 뺐다. 판 중 말을 줄인다(오너 테스트 #5 · #6 전)
-    by: Object.freeze({}),
-    nuri: Object.freeze({}),
-  }),
-  enemies: Object.freeze({ spider: '밤거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' }),
-  // 우두머리 3(큰 멧돼지)의 판 안 이름. 기존 "나방 대장·재덩이 대장·밤송이 대장"과 같은 꼴(bag.js UI_ELITE_NAMES에 더한다)
-  eliteNames: Object.freeze({ boar: '멧돼지 대장' }),
-  // 경고 띠(굵은 한 줄, "~다!"). 밤거미·멧돼지는 처음 나오는 순간(숨 고르기 끝)에 막 sub가 알리므로 따로 두지 않았다
-  enemyWarn: Object.freeze({
-    wisp: '도깨비불 등장!',
-    queenSpider: '왕거미 등장!',
-    queenSpiderPhase2: '왕거미 분노!',
-    queenSpiderKilled: '왕거미 처치!',
-  }),
-  // v0.24(오너 테스트 #5): 판 중 짐승 안내 줄(enemyTips: 거미·도깨비불·멧돼지·왕거미 패턴)은 뺐다. 예고와 처음 보는 것 카드가 말한다.
-  // 결과 화면 원인 한 줄(save.js DEFEAT_HINT에 더한다). 키 = hurtPlayer의 cause
-  defeat: Object.freeze({
-    spider: '거미줄에 걸리면 잠깐 움직일 수 없어요.',
-    spiderling: '새끼 거미는 모이기 전에 처치하세요.',
-    wisp: '도깨비불은 터지기 전에 처치하거나 멀리 피하세요.',
-    boar: '멧돼지가 돌진하기 전에 예고선 옆으로 피하세요.',
-    boarCharge: '멧돼지가 돌진하기 전에 예고선 옆으로 피하세요.',
-    queenSpider: '왕거미의 실이 보이면 옆으로 피하세요.',
-  }),
-  // 전설 무기. desc = 무엇을 하나(안내 반말, 숫자 없이), levels[i] = (i+1)단계 한 줄(카드 "이번 단계"·가방 "지금 효과")
-  // 수치는 core-w가 정한다. 값이 오면 PM이 levels에 숫자를 맞춘다(문장 뼈대는 그대로).
-  legends: Object.freeze({
-    milkyway: Object.freeze({
+    by: {},
+    nuri: {},
+  },
+  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' },
+  eliteNames: { boar: '대장 멧돼지' },
+  enemyWarn: {
+    wisp: '도깨비불',
+    queenSpider: '왕거미',
+    queenSpiderPhase2: '왕거미 분노',
+    queenSpiderKilled: '왕거미 처치',
+  },
+  // 결과 화면: 왜 쓰러졌나(save.js DEFEAT_HINT에 더한다)
+  defeat: {
+    spider: '거미줄에 걸리면 잠깐 못 움직인다',
+    spiderling: '새끼 거미는 뭉치기 전에 잡는다',
+    wisp: '도깨비불은 터지기 전에 잡거나 멀리 피한다',
+    boar: '멧돼지는 빨간 줄 옆으로 피한다',
+    boarCharge: '멧돼지는 빨간 줄 옆으로 피한다',
+    queenSpider: '왕거미 실은 옆으로 피한다',
+  },
+  legends: {
+    milkyway: {
       name: '은하수',
-      desc: '별빛 줄기가 주변을 돌며 닿는 적을 모두 꿰뚫어요.',
-      levels: Object.freeze(['주변을 도는 별빛 줄기 2개', '별빛 줄기 길이 증가', '관통 피해 증가', '길이와 피해 증가', '별빛 줄기 3개, 파편 추가']),
-    }),
-    moonHalo: Object.freeze({
+      desc: '빛줄기가 내 둘레를 돌며 적을 뚫는다',
+      levels: ['빛줄기 2개', '길이 증가', '공격력 증가', '길이 · 공격력 증가', '빛줄기 3개'],
+    },
+    moonHalo: {
       name: '달무리',
-      desc: '원을 닫으면 달무리가 생겨요. 주변 적을 끌어모은 뒤 한꺼번에 내리쳐요.',
-      levels: Object.freeze(['적을 끌어모아 내리치는 달무리', '끌어모으는 범위 증가', '피해 증가', '더 자주 생김', '범위와 피해 최대']),
-    }),
-    // "불꽃 망루"에서 바꿨다: 마을 건물 "망루"(보리 할머니)와 이름이 겹친다
-    fireTower: Object.freeze({
+      desc: '실로 원을 그리면 적을 끌어모아 내리친다',
+      levels: ['끌어모아 내리침', '범위 증가', '공격력 증가', '쿨타임 감소', '범위 · 공격력 증가'],
+    },
+    fireTower: {
       name: '불꽃 요새',
-      desc: '조금 더 오래 멈춰 있으면 큰 요새를 세워요. 여러 적에게 불꽃 탄을 쏴요.',
-      levels: Object.freeze(['불꽃 탄을 쏘는 큰 요새', '노리는 적 수 증가', '폭발 범위 증가', '지속 시간 증가', '노리는 적 수 최대']),
-    }),
-  }),
-  // 카드 조각(전설). 첫 등장 꼬리표와 종류 띠
-  cards: Object.freeze({ legendNew: '전설 무기!', legendBand: '전설' }),
-  // 결과 화면. 순서(설계 §6): 도달한 막·시간 → 엽전 항목 → 마을 식구 → 찾은 봉인 → 랭크 도장 → 다음 목표 한 줄
-  result: Object.freeze({
-    reached: '{n}막 {act} · {time}',
-    // 쓰러진 막별(0은 비움). 1막은 "까지 왔어"가 어색해 버틴 시간을 칭찬한다
-    reachedBy: Object.freeze([null, '1막 초저녁 · {time}', '2막 달밤 · {time}', '3막 동틀 녘 · {time}']),
-    best: '최고 기록!', // 도달한 막·시간이 지난 최고보다 멀 때
-    shardsTitle: '받은 엽전',
+      desc: '오래 멈추면 세운다. 여러 적을 쏜다',
+      levels: ['요새 1개', '노리는 적 증가', '폭발 범위 증가', '지속 시간 증가', '노리는 적 증가'],
+    },
+  },
+  cards: { legendNew: '전설 무기', legendBand: '전설' },
+  result: {
+    reached: '{act} · {time}',
+    reachedBy: [null, '1막 · {time}', '2막 · {time}', '3막 · {time}'],
+    best: '최고 기록',
+    shardsTitle: '엽전',
     people: '마을 주민 +{n}',
-    seals: '찾은 봉인',
-    sealsNew: '새 무기 발견!',
-    sealItem: '{weapon} 봉인',
-    toVillage: '마을로',
+    seals: '찾은 상자',
+    sealsNew: '새 무기',
+    sealItem: '{weapon}',
+    toVillage: '마을',
     again: '다시 출동',
-    parts: Object.freeze({ villagers: '구출한 주민', time: '버틴 시간', kills: '처치한 적', midboss: '막 보스', boss: '보스', dawn: '새벽', first: '첫 출동', deep: '단계 보너스', greed: '욕심쟁이 등불', sealCash: '봉인 대신' }),
-    // 다음 목표 한 줄(하나만 고른다). 권장 순서: tower(첫 새벽) → forge(이번에 찾은 봉인을 지금 풀 수 있음) → forgeSave(엽전 모자람)
-    //   → train(살 수 있는 훈련 있음) → 쓰러진 자리(boss·act3·act2·act1)
-    next: Object.freeze({
-      tower: '망루가 열렸어요. 지난 기록을 모아 볼 수 있어요.',
-      step: '{n}단계 {name}에 도전해 보세요.', // v0.27 새 단계가 열린 판
-      forge: '대장간에서 {weapon} 봉인을 풀 수 있어요.',
-      forgeSave: '엽전 {n}개를 더 모으면 {weapon} 봉인을 풀 수 있어요.',
-      train: '훈련장에서 더 강해질 수 있어요.',
-      boss: '장수풍뎅이만 처치하면 새벽이에요.',
-      act3: '새벽이 얼마 안 남았어요.',
-      act2: '다음엔 3막 동틀 녘까지 가 보세요.',
-      act1: '다음엔 2막 달밤까지 가 보세요.',
-    }),
-  }),
-  // 일어서기(훈련 오뚝이). revive = 기본 한마디, reviveBy = 주인공 말풍선, reviveFlash = 캔버스 글자, reviveAria = HUD 읽기 도우미
-  revive: '부활!',
-  reviveBy: Object.freeze({}),
-  reviveFlash: '부활!',
+    parts: { villagers: '구한 주민', time: '버틴 시간', kills: '처치', midboss: '막 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', deep: '단계 보너스', greed: '욕심', sealCash: '무기 상자' },
+    // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
+    next: {
+      tower: '망루에서 기록과 도전 과제를 볼 수 있다',
+      step: '{n}단계 {name} 해금',
+      forge: '대장간에서 {weapon} 해금 가능',
+      forgeUp: '대장간에서 {weapon} 강화 가능',
+      forgeSave: '엽전 {n}개 더 모으면 {weapon} 해금',
+      train: '훈련장에서 배울 게 있다',
+      boss: '남은 건 장수풍뎅이뿐',
+      act3: '3막 끝에 장수풍뎅이가 있다',
+      act2: '왕거미를 잡으면 3막',
+      act1: '왕밤송이를 잡으면 2막',
+    },
+  },
+  revive: '부활',
+  reviveBy: {},
+  reviveFlash: '부활',
   reviveAria: '부활 {n}번 남음',
-  // ── UI 팀이 더한 화면 글(v0.21 시작·마을 망루). 작가 키에 없는 것만 둔다. 작가가 다듬는다 ──
-  ui: Object.freeze({
-    soon: '준비 중', // 시작 화면 2탄 칸(보류)
-    leave: '나가기', // 마을 화면 아래 단추
-    locked: '잠김', // 잠긴 건물 탭 읽기 도우미
-    canBuy: '새로 할 수 있는 것 {n}개', // 점이 붙은 곳(건물 탭 · 훈련 묶음 · 대장간 캐릭터 · 결과 마을로) 읽기 도우미
-    tower: Object.freeze({ records: '기록', far: '가장 멀리', rank: '최고 랭크', dawn: '새벽', none: '아직', achv: '도전 과제' }),
-    // 봉인 무기(대장간에서 아직 안 풂): 가방 · 캐릭터 정보 · 대장간. 찾았으면 sealedFound, 못 찾았으면 작가 forge.where 한 줄
-    sealed: '봉인', // 읽기 도우미("회전 등불, 봉인, 찾음")
-    sealedFound: '대장간에서 풀면 카드로 나와요.',
-    secret: '???', // 못 찾은 전설 무기 이름(그림자, 도감의 못 본 진화와 같은 표시)
-  }),
-  // ── v0.22 「빛을 잇는 밤」(작가). 설계: docs/design/afterlight-v022-signature.md §8·§10·§12, 문장표와 까닭: afterlight-v022-copy.md ──
-  // v0.25: 안내는 해요체, 알림 띠는 명사(afterlight-v025-copy.md). 주인공 by[char] 줄은 비웠다. 자리 표시·조사 규칙은 이 파일 머리 주석 그대로.
-  // "셋 이상 맡기면"은 회복 문턱(LIGHTHOUSE.healMinVillagers)과 빛 머금기 문턱이 같아서 한 말로 묶었다. 숫자가 바뀌면 이 글도 바꾼다.
-  v22: Object.freeze({
-    // 첫 판 안내 단계(§8.1). 막히지 않는다. move = 1단계 앞 손가락 안내(지금 run.js 글과 같다)
-    // v0.23: 껍데기·작은 포획자를 없애 captor 단계를 뺐다(5단계). boss는 첫 막 보스가 나올 때(옛: 왕밤송이가 처음 껍데기를 닫을 때)
-    tutorial: Object.freeze({
-      move: '화면을 끌어서 움직이세요',
-      rescue: '할머니에게 다가가세요. 닿으면 뒤를 따라와요.',
-      bank: '주민을 등대로 데려가세요. 3명 이상이면 하트도 회복돼요.',
-      infuse: '빛 강화! 잠깐 무기가 더 강하고 빨라져요.',
-      card: '카드를 하나 고르세요. 아이콘을 누르면 설명이 나와요.', // 첫 카드 창 부제
-      boss: '보스를 처치하면 다음 막으로 넘어가요.', // 첫 막 보스(왕밤송이)가 나올 때
-    }),
-    // 처음 보는 것 한 줄(프로필에 한 번, 판과 상관없이). v0.24: 성난 보스 줄(enrage)은 뺐다(지금 할 일 줄과 경고 띠 boss.enrage가 말한다)
-    firstSeen: Object.freeze({
-      lantern: '켜진 등롱 근처에서는 나방이 느려져요.', // 처음 등롱을 켰을 때(켠 순간이라 "켜진"은 뺐다)
-      seal: '봉인 상자를 등대로 가져가면 바로 쓸 수 있어요.',
-      owl: '부엉이를 처치하면 잡혀간 주민을 되찾아요.',
-      trial: '대장간에서 풀어야 다음 판에도 나와요.', // 시험 칸에 처음 들어온 뒤(trial.got 다음)
-      cracked: '금 간 껍데기는 등대로 데려가면 바로 깨져요.',
-    }),
-    // 어둠 껍데기(§3.2). close·crack·break = 경고 띠(매번), breakFlash = 깨진 자리 캔버스 글자
-    // v0.24(오너 테스트 #5): 안내 줄 closeHint·bossWarn과 망태 대장 경고(captorWarn)는 뺐다
-    shell: Object.freeze({
-      close: '어둠 껍데기!',
-      crack: '껍데기에 금이 갔어요',
-      break: '껍데기 파괴!',
-      breakFlash: '파괴!',
-      breakBy: Object.freeze({}),
-    }),
-    // 작은 포획자(§3.4, 1:30 첫 우두머리). 망태 할아버지(아이를 망태에 담아 간다는 옛이야기)에서 왔다. 판 안 "○○ 대장" 꼴
-    captorName: '망태 대장',
-    // 금빛 예고 원 안에 보스가 들어왔을 때(§3.2 "보스 들어옴"). 캔버스 글자는 할 일을 말한다
-    preview: Object.freeze({ bossIn: '지금 등대로!', bossInAria: '보스가 폭발 범위 안에 있어요' }),
-    // 붙잡힌 사람(§3.3). moru·rang = 풀려날 때 그 사람 말풍선, calls = 보스 등 우리에서 부르는 소리, tag = 맡기기 배너 조각
-    // v0.24(오너 테스트 #5): 안내 줄 freed(우리가 열릴 때)·banked(붙잡혔던 사람을 맡겼을 때)는 뺐다
-    captive: Object.freeze({
-      moru: '살았다! 같이 가자.',
-      moruBy: Object.freeze({ dodam: '도담이구나! 역시 내 제자야.' }), // 도담 판에서는 제자를 알아본다
-      rang: '풀려났다! 같이 가자!',
-      calls: Object.freeze({ moru: '여기 갇혀 있어! 이 녀석을 쓰러뜨려 줘!', rang: '여기야! 거미를 쓰러뜨려 줘!' }), // v0.23 PM: 껍데기가 빠져 '등대로'를 뺐다
+  ui: {
+    soon: '준비 중',
+    leave: '나가기',
+    locked: '잠김',
+    canBuy: '살 수 있는 것 {n}개',
+    tower: { records: '기록', far: '최고 도달', rank: '최고 랭크', dawn: '클리어', none: '-', achv: '도전 과제' },
+    sealed: '잠김',
+    sealedFound: '대장간에서 해금',
+    secret: '???',
+  },
+  v22: {
+    // 첫 판 안내: 할 일만. 막히지 않는다
+    tutorial: {
+      move: '화면을 끌어 이동',
+      rescue: '할머니에게 가기',
+      bank: '등대로 데려가기',
+      infuse: '3명 이상 데려가면 무기 폭주',
+      card: '',
+      boss: '보스를 잡으면 2막',
+    },
+    firstSeen: {},
+    // 보스 우리에 갇힌 사람: calls = 우리에서 부르는 소리, 나머지 = 풀려날 때
+    captive: {
+      moru: '어휴, 죽는 줄 알았네.',
+      moruBy: { dodam: '도담아!' },
+      rang: '살았다! 고마워!',
+      calls: { moru: '여기다, 여기!', rang: '나 여기 있어!' },
       tag: '갇혔던 {n}명',
-    }),
-    // 빛 머금기(§2). on = 켜질 때 캔버스 글자, label = HUD 막대 이름표, first = 처음 한 번 안내(규칙), by = 처음 머금을 때 주인공 말풍선
-    infusion: Object.freeze({
-      on: '빛 강화!',
-      onGold: '금빛 강화!',
-      label: '빛 강화',
-      aria: '빛 강화, {n}초 남음',
-      first: '3명 이상 데려가면 잠깐 무기가 강해져요',
-      by: Object.freeze({}),
-    }),
-    // 시험 칸(§5). got = 그 판 처음 맡긴 봉인이 시험 칸에 들어올 때(이때는 seal.banked 대신 이 줄), tag = 시험 칸 꼬리표
-    trial: Object.freeze({ got: '{weapon} 봉인 획득! 이번 판에 바로 쓸 수 있어요', tag: '이번 판만' }),
-    // 대장간 강화(§6). 단추는 오너 말 "강화", 대장간 말은 "벼리다". line = 강화 칸 위 한 줄, perStar = 별 하나의 효과(수치는 PM이 맞춘다)
-    forge: Object.freeze({
-      title: '무기 강화',
+    },
+    // 주민 3명 이상 데려간 뒤 몇 초: 무기가 세고 빨라진다
+    infusion: { on: '폭주', onGold: '대폭주', label: '폭주', aria: '무기 폭주, {n}초 남음', first: '', by: {} },
+    trial: { got: '새 무기 {weapon}', tag: '새 무기' },
+    forge: {
       star: '별 {n}개',
-      enhance: '강화',
-      max: '최대',
-      line: '강화할수록 피해와 빛 강화 시간이 늘어요.',
-      perStar: '피해 +{damage}% · 빛 강화 +{infusion}%', // PM: 수치는 META.forge.perStarDamage·perStarInfusion에서 채운다(UI)
-      confirm: '강화할까요?',
-      done: '다 됐다. 한결 좋아졌네.', // 모루
-      maxLine: '이제 더 손볼 데가 없네.', // 모루, 별 다섯
-      role: '봉인을 풀고 무기를 강화해요.', // 대장간 탭 아래 한 줄(v0.21 buildings.forge.role 대신)
-    }),
-    // 설명서 5쪽(§8.3). 쪽마다 기존 아이콘 + 2~4줄
-    manual: Object.freeze([
-      Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민에게 닿으면 뒤를 따라와요.', '등대 원에 들어가면 주민이 구출되고 등대가 터져요.', '나방은 등대 불로 날아들어 타요. 많이 데려올수록 더 멀리서 와요.', '3명 이상 데려가면 하트도 회복돼요.']) }),
-      Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['3명 이상 데려가면 잠깐 무기가 더 강하고 빨라져요.', '많이 데려갈수록 오래가요. 강화 중에 또 데려가면 시간이 늘어나요.', '주민 6명과 적 12마리 이상을 함께 데려가면 금빛 귀환이에요.', '금빛 귀환이면 강화가 더 오래가고, 금빛 카드도 골라요.']) }),
-      Object.freeze({ title: '보스', lines: Object.freeze(['보스를 처치해야 다음 막으로 넘어가요.', '보스에게 붙잡힌 사람은 보스를 처치하면 풀려나요.', '보스를 오래 두면 화가 나서 빨라져요.']) }),
-      Object.freeze({ title: '무기와 장비 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라요.', '무기는 새 공격을 더하고, 장비는 능력치를 올려요.', '최대 단계 무기에 짝 장비가 있으면 상자에서 진화해요.', '아이콘을 누르면 설명이 나와요.']) }),
-      Object.freeze({ title: '마을과 엽전', lines: Object.freeze(['판이 끝나면 엽전을 받아요. 쓰러져도 받아요.', '훈련장에서 배운 능력은 다음 판에도 남아요.', '대장간에서 봉인을 풀면 그 무기가 카드로 나와요.', '강화한 무기는 빛 강화 효과가 커져요.']) }),
-    ]),
-    manualUi: Object.freeze({ button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 안내 다시 하기', replayNote: '피오로 첫 판 안내를 다시 해요. 훈련과 엽전은 그대로 남아요.' }),
-    // 아이콘을 누르면 나오는 설명 카드(§8.2). level·next는 가방과 같은 이름표("지금", "다음"), star = 강화 별 줄 이름표
-    icons: Object.freeze({ tapHint: '아이콘을 누르면 설명이 나와요.', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' }),
-    // 마을 첫 안내(§8.4): 그 건물지기 목소리(훈련장 랑 "~자!", 대장간 모루 "~네")
-    village: Object.freeze({
-      firstTrain: '엽전으로 훈련을 하나 배워 보세요.',
-      firstForge: '여기서 봉인을 풀고 무기를 강화할 수 있어요.',
-    }),
-    // 판 기록(§9). act·time·rescued는 값이 들어간 꼴, 나머지는 이름표
-    records: Object.freeze({
-      button: '기록',
-      title: '판 기록',
-      empty: '아직 기록이 없어요.',
-      dawn: '새벽',
-      fallen: '쓰러짐',
-      act: '{n}막',
-      time: '{time}',
-      rescued: '구조 {n}명',
-      rank: '랭크',
-      shards: '엽전',
-      back: '뒤로',
-      open: '이 판 다시 보기', // 줄 단추 읽기 도우미
-      recent: '최근 {n}판',
-    }),
-    // 막 보스(§3.1). enrage = bossEnrage 경고 띠(매번), gate = 밤 막대가 보스 칸에서 기다릴 때 한 번
-    boss: Object.freeze({ enrage: '보스 분노!', gate: '보스를 처치하면 다음 막으로 넘어가요' }),
-  }),
+      perStar: '별마다 공격력 +{damage}% · 카드에 더 자주 나온다',
+      done: '됐다. 가져가라.',
+      maxLine: '더 두드릴 데가 없다.',
+    },
+    preview: { bossIn: '지금 등대로', bossInAria: '보스가 폭발 범위 안에 있음' },
+    manualUi: { button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 다시 하기', replayNote: '피오로 첫 판을 다시 한다. 엽전과 훈련은 그대로.' },
+    icons: { tapHint: '', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' },
+    village: { firstTrain: '훈련 하나 고르기', firstForge: '강화할 무기 고르기' },
+    records: {
+      button: '기록', title: '판 기록', empty: '기록 없음', dawn: '클리어', fallen: '실패', act: '{n}막', time: '{time}',
+      rescued: '구조 {n}명', rank: '랭크', shards: '엽전', back: '뒤로', open: '이 판 보기', recent: '최근 {n}판',
+    },
+    boss: { enrage: '보스 분노', gate: '보스를 잡으면 다음 막' },
+  },
 });

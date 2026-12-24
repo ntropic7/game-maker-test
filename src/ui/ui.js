@@ -7,6 +7,7 @@ import { windowsLit, NAMED_NAMES, josa, MONSTER_NAMES, formatTime, stepOpen } fr
 import { uiOpenStory, UI_STORY_LABEL } from './story.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
+import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory } from '../growth.js';
 import { icon, HEART, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
@@ -14,6 +15,8 @@ import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
 import { uiEmberMarkup, uiEmberPlay, uiEmberIcon } from './emberCards.js';
 import { uiFormMarkup, uiFormTitle } from './formCards.js';
+import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
+import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
 import { uiEsc, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiItemIconName, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
 import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiResultGrowth, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
@@ -38,19 +41,21 @@ const UI_HERO_FACE = { pio: 'pio', daol: 'weaver' };
 const uiSpeakerFace = id => (UI_HERO_FACE[id] ? uiCharFace(UI_HERO_FACE[id]) : faceSvg(id));
 // 경고 띠에 띄운 말은 그동안(과 카드 창 · 멈춤으로 판 시간이 멈춘 사이) 힌트 줄에 다시 띄우지 않는다(코어 안내 줄과 같은 말이 두 번 보이지 않게)
 const UI_HINT_QUIET_MS = 15000;
-// 마을에 돌아온 주민의 한 마디 / 아직 못 만난 주민이 있는 곳(다음 판의 작은 목표). 말투는 캐릭터마다 다르다(설계 §10).
+const UI_WAIT_NOTES = 2;
+// 마을에 돌아온 주민의 한 마디 / 아직 못 만난 주민이 있는 곳(다음 판의 작은 목표)
 const UI_REMARKS = {
-  bori: ['어젯밤엔 고마웠다, 얘야.', '과수원 길가에 누군가 웅크리고 있어요'],
-  dodam: ['등대에 포를 달아 뒀어. 좀 든든할 거야.', '동쪽에서 망치 소리가 들려요'],
-  rang: ['등대에서 북 치고 있을게.', '서쪽에서 북소리가 들려요'],
-  nuri: ['피오, 오늘 밤도 같이 가자!', '장수풍뎅이 등에 누군가 갇혀 있어요'],
-  neoul: ['나루에 등불 켜 둘게. 또 와.', '강 건너에서 노 젓는 소리가 들려요'],
+  bori: ['어젯밤엔 고마웠다, 얘야.', '과수원 길가'],
+  dodam: ['등대에 대포 달아 뒀어요.', '과수원 동쪽'],
+  rang: ['북 치면서 기다릴게!', '과수원 서쪽'],
+  nuri: ['오늘도 같이 가자!', '장수풍뎅이 등 위'],
+  neoul: ['또 오게.', '강 건너 나루'],
 };
 // 경고 띠(물결 예고·우두머리·중간 보스·보스 예고·등대 위험): 힌트 띠 자리에 짧게 한 줄. 문장은 작가 문서(afterlight-v019-new-copy.md) 그대로.
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
-const UI_BOSS_NEAR = '보스 접근!';
-const UI_WAVE_TEXT = { ring: '나방 떼 포위!', surge: '나방 떼 습격!', stream: '나방 떼 돌진!', mixed: '대규모 습격!' };
+const UI_BOSS_NEAR = '보스 접근';
+const UI_WAVE_NAME = '나방 떼';
+const UI_WAVE_BIG = '대습격'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
@@ -60,66 +65,42 @@ const UI_ACHV_SHOW = 1.3;
 const UI_MARK_ICON = { wave: 'moth', elite: 'crown', midboss: 'burr' };
 // v0.21 봉인 상자 그림(그림 팀 'seal'이 오면 그것, 아직이면 상자) · 무기 그림 · 무기 이름(전설은 작가 글)
 const uiSealSvg = () => uiIconOr('seal', 'chest');
-const uiWeaponSvg = id => icon(uiItemIconName(ITEM_BY_ID[id] || { id, icon: id }, 'weapon'));
-const uiWeaponName = id => (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || '';
+// v0.28 그린 아이콘 · 새 무기 이름(core/kit.js)이 먼저다
+const uiWeaponSvg = id => uiKitIcon({ ...(ITEM_BY_ID[id] || {}), id, icon: id, cat: 'weapon' });
+const uiWeaponName = id => (KIT_WEAPON_BY_ID[id] && KIT_WEAPON_BY_ID[id].name) || (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || '';
 // v0.21 왕거미 그림(그림 팀 'queenSpider'가 오면 그것, 아직이면 왕관)
 const uiQueenSvg = () => uiIconOr('queenSpider', 'crown');
 // 사건 → 경고 띠(main.js route()가 ui.handleEvent(event)로 넘긴다). 물결 예고는 HUD(hud.wave)만으로도 뜬다.
 // v0.21 캐릭터별 봉인 줄: 그 판 캐릭터 줄이 있으면 그것, 없으면 기본(안내) 줄(작가 §0)
 const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] && GROWTH_COPY.seal.by[char][kind]) || GROWTH_COPY.seal[kind] || '', vars);
-// "○○ 봉인 획득! 이번 판에 바로 쓸 수 있어요"처럼 긴 글은 느낌표 뒤를 작은 둘째 줄로 내린다(접은 폴드 411px에서 오른쪽이 잘렸다)
-const uiTwoLines = line => {
-  const at = String(line).indexOf('! ');
-  return at > 0 ? { text: line.slice(0, at + 1), sub: line.slice(at + 2) } : { text: line };
-};
+// v0.28(오너 테스트 #8 "게임중간중간나오는 메세지도 … 다 AI메세지같아"): 띠에는 이름과 숫자만 둔다. 느낌표 · 문장 · 두 번째 줄이 없다.
+// 눈으로 바로 보이는 일(대장 처치 · 보스 처치 · 보스 2단계 · 부활)은 띠를 띄우지 않는다: 상자 · 불 조각 · 화면 연출이 말한다
+// 황금 상자 안에서 돌아갈 그림: 무기와 속성
+const UI_KIT_REEL = [...KIT_WEAPONS.filter(item => !item.chars), ...KIT_ELEMENTS];
 const uiEventAlert = (event, ctx = {}) => {
   const char = ctx.char || 'pio';
+  const at = `${Math.round(event.x || 0)}:${Math.round(event.y || 0)}`;
   switch (event.type) {
-    // v0.21 봉인 상자(§2.4, 작가 §2.3): 떨굼(금빛) · 맡김(무기 이름, 금빛) · 잃음(위험). 전설이 떨어지면 막 풀려난 누리가 말한다.
-    // 코어 안내 줄보다 조금 길게 띄워 같은 말이 두 번 보이지 않게 한다(띠가 떠 있는 동안 힌트는 숨는다)
-    case 'sealDrop':
-      if (event.legend) return { key: `sealDrop:${event.weapon || ''}`, text: (GROWTH_COPY.seal.nuri.legendDrop && GROWTH_COPY.seal.nuri.legendDrop[char]) || GROWTH_COPY.seal.dropLegend, tone: 'gold', face: 'nuri', ms: 3400 };
-      return { key: `sealDrop:${event.weapon || ''}:${Math.round(event.x || 0)}`, text: uiSealLine('drop', char), tone: 'gold', svg: uiSealSvg(), ms: 3000 };
-    case 'sealBanked':
-      if (event.legend) return { key: `sealBanked:${event.weapon || ''}`, text: uiSealLine('bankedLegend', char), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
-      return { key: `sealBanked:${event.weapon || ''}`, text: uiSealLine('banked', char, { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
-    case 'sealLost': return { key: `sealLost:${event.weapon || ''}`, text: uiSealLine('lost', char), tone: 'danger', svg: uiSealSvg(), ms: 3000 };
-    // v0.21 부엉이 둥지(D6, 작가 §2.6): 채 간 것이 둥지에 25초 남는다 → 데리러 가라. 되찾음은 캔버스 글자(그림 팀),
-    // 봉인이 사라질 때는 sealLost가 같이 오므로 주민일 때만 띠를 띄운다
-    // 봉인은 코어 안내 줄과 같은 말(그 판 주인공 nestDrop 줄이 있으면 그것, loot.js metaSay)
-    case 'nestDrop': return { key: `nestDrop:${Math.round(event.x || 0)}:${Math.round(event.y || 0)}`, text: event.seal ? ((GROWTH_COPY.seal.by[char] && GROWTH_COPY.seal.by[char].nestDrop) || GROWTH_COPY.nest.drop.seal) : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : icon('people'), ms: 3400 };
-    case 'nestGone': return event.seal ? null : { key: `nestGone:${Math.round(event.x || 0)}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2800 };
-    // v0.21 일어서기(§2.6): 그 판 주인공 말
-    case 'revive': return { key: `revive:${Math.round(event.x || 0)}`, text: (GROWTH_COPY.reviveBy && GROWTH_COPY.reviveBy[char]) || GROWTH_COPY.revive, tone: 'gold', glyph: 'sun', ms: 2400 };
-    // v0.22 성난 보스(v22.boss.enrage) · 시험 칸(v22.trial.got, 이때는 봉인 맡김 줄 대신). v0.23: 어둠 껍데기 띠(shellClose · shellCrack · shellBreak)는 지웠다
-    case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2800 };
-    case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, ...uiTwoLines(uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) })), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3400 };
-    case 'waveWarning': return { key: `wave:${event.index}`, text: UI_WAVE_TEXT[event.kind] || UI_WAVE_TEXT.surge, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
-    case 'eliteSpawn': {
-      // v0.23: 작은 포획자(망태 대장)는 없어졌다. 옛 사건에 captor가 붙어 와도 보통 우두머리 띠로 띄운다
-      const name = UI_ELITE_NAMES[event.kind] || '대장';
-      return { key: `elite:${event.kind}:${Math.round(event.x || 0)}`, text: `${name} 등장!`, tone: 'danger', glyph: 'crown' };
-    }
-    case 'eliteKilled': return { key: `eliteKilled:${Math.round(event.x || 0)}`, text: '대장 처치!', tone: 'plain', glyph: 'crown' };
-    // v0.21 중간 보스 2 왕거미: 같은 사건 이름에 kind가 붙는다(작가 enemyWarn). 왕밤송이는 예전 문장 그대로
-    // v0.26(오너: "왜 밤송이가 보스지?"): 보스 띠 아래에 무엇을 붙잡고 있는지 한 줄(이야기). 싸우는 법은 말하지 않는다(테스트 #5)
+    // 무기 상자: 떨어짐 · 맡김(무기 이름) · 빼앗김
+    case 'sealDrop': return { key: `sealDrop:${event.weapon || ''}:${at}`, text: event.legend ? GROWTH_COPY.seal.dropLegend : uiSealLine('drop', char), tone: 'gold', svg: uiSealSvg(), ms: 2600 };
+    case 'sealBanked': return { key: `sealBanked:${event.weapon || ''}`, text: event.legend ? uiSealLine('bankedLegend', char) : uiSealLine('banked', char, { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3000 };
+    case 'sealTrial': return { key: `sealTrial:${event.weapon || ''}`, text: uiV22Text('trial.got', { weapon: uiWeaponName(event.weapon) }), tone: 'gold', svg: event.weapon ? uiWeaponSvg(event.weapon) : uiSealSvg(), ms: 3000 };
+    case 'sealLost': return { key: `sealLost:${event.weapon || ''}`, text: uiSealLine('lost', char), tone: 'danger', svg: uiSealSvg(), ms: 2600 };
+    // 보통 상자는 창 없이 바로 준다(lighthouse.openChestWindow): 무엇을 얻었는지 그림 + 이름
+    case 'chestGain': return event.reward ? { key: `chestGain:${event.id ?? at}`, text: uiKitGainText(event.reward), tone: 'gold', svg: uiKitIcon(event.reward), ms: 1800 } : null;
+    // 부엉이 둥지(25초 안에 데려오지 못하면 잃는다)
+    case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
+    case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
+    case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
+    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: UI_ELITE_NAMES[event.kind] || '대장', tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return event.kind === 'queenSpider'
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
-    case 'midbossPhase2': return event.kind === 'queenSpider'
-      ? { key: 'midbossPhase2:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpiderPhase2, tone: 'danger', svg: uiQueenSvg() }
-      : { key: 'midbossPhase2', text: '왕밤송이 분노!', tone: 'danger', glyph: 'burr' };
-    case 'midbossKilled': return event.kind === 'queenSpider'
-      ? { key: 'midbossKilled:queenSpider', text: GROWTH_COPY.enemyWarn.queenSpiderKilled, tone: 'plain', svg: uiQueenSvg() }
-      : { key: 'midbossKilled', text: '왕밤송이 처치!', tone: 'plain', glyph: 'burr' };
-    // 밤 보스 예고(사건 boss: 과수원 'beetle' · 나루 'heron'). 옛 문장은 장수풍뎅이뿐이라 나루에서도 "장수풍뎅이가 온다!"였다
-    case 'bossWarning': return event.boss === 'heron'
-      ? { key: 'bossWarning', text: '해오라기 등장!', tone: 'danger', svg: uiActBossIcon('heron') }
-      : { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'beetle' };
-    case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대 위험!', tone: 'danger', glyph: 'tower' };
-    // v0.20 구조 목표(문장은 mission.js와 같다. 작가 문장이 오면 바꾼다). 코어 힌트(2.6초·3.2초)보다 조금 길게 띄워 같은 말이 두 번 보이지 않게 한다.
-    case 'missionDone': return { key: 'missionDone', text: `구조 목표 ${event.goal}명 달성!`, tone: 'gold', glyph: 'check', ms: 2800 };
-    case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `${event.need}명만 더 구해 ${ctx.char === 'dodam' ? '주세요' : '줘'}!`, tone: 'info', face: 'nuri', ms: 3400 };
+    case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
+    case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대 위험', tone: 'danger', glyph: 'tower' };
+    case 'missionDone': return { key: 'missionDone', text: '구조 목표 달성', tone: 'gold', glyph: 'check', ms: 2400 };
+    case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민 ${event.need}명 부족`, tone: 'info', face: 'nuri', ms: 3000 };
     default: return null;
   }
 };
@@ -171,15 +152,14 @@ function uiNightActsMarkup(n) {
   }).join('');
 }
 function uiNightActsLabel(n) {
-  const name = GROWTH_COPY.acts[n.act] ? GROWTH_COPY.acts[n.act].name : '';
-  if (n.done) return '새벽까지 거의 다 왔어요';
-  const boss = n.act < n.acts ? uiV22Text('boss.gate') : '보스 등장';
-  return `${n.act}막 ${name}, ${n.bossAlive ? boss : `보스까지 ${Math.round(n.progress * 100)}%`}`;
+  if (n.done) return '클리어 직전';
+  const boss = n.act < n.acts ? uiV22Text('boss.gate') : '보스전';
+  return `${n.act}막, ${n.bossAlive ? boss : `보스까지 ${Math.round(n.progress * 100)}%`}`;
 }
 // 새벽 바 읽기 도우미의 사건 몫(옛 새벽 바 문장 그대로): 없으면 ''
 function uiDawnEventLabel(ev) {
   if (!ev) return '';
-  if (ev.stage === 'scheduled') return '밤 중간에 사건이 일어나요';
+  if (ev.stage === 'scheduled') return '사건 예정';
   const name = ev.name || EVENTS[ev.id]?.name || '';
   return `사건 ${name}${ev.stage === 'active' ? ' 진행 중' : ev.stage === 'done' ? ' 끝남' : ''}`;
 }
@@ -263,7 +243,7 @@ export function createUI(root, handlers) {
       <div class="hud-row">
         <div class="hud-life">
           <div class="hearts" id="hearts" role="img" aria-label="하트"></div>
-          <span class="guard-mark" id="guard-mark" role="img" aria-label="잔칫상 목도리: 한 번은 쓰러지지 않아요" hidden>${UI_SCARF}</span>
+          <span class="guard-mark" id="guard-mark" role="img" aria-label="목도리: 한 번 버틴다" hidden>${UI_SCARF}</span>
           <span class="revive-mark" id="revive-mark" role="img" aria-label="" hidden>${icon('sun')}<b aria-hidden="true"></b></span>
         </div>
         <div class="pill-group" id="pill-group">
@@ -285,7 +265,7 @@ export function createUI(root, handlers) {
           <i class="lh-bar" aria-hidden="true"><em id="level-fill"></em></i>
           <span class="lh-next" id="lh-next" aria-hidden="true">${icon('lamp')}</span>
         </div>
-        <div class="beacon-chip" id="beacon" role="img" aria-label="등대 불빛" hidden>
+        <div class="beacon-chip" id="beacon" role="img" aria-label="등대 체력" hidden>
           <span class="bc-tower" aria-hidden="true">${icon('tower')}</span>
           <i class="bc-bar" aria-hidden="true"><em id="beacon-fill"></em></i>
           <b class="bc-gnaw" id="beacon-gnaw" aria-hidden="true" hidden></b>
@@ -305,7 +285,7 @@ export function createUI(root, handlers) {
       </div>
       <div class="hud-row hud-row3" id="hud-row3">
         <button class="bag-strip" id="bag-strip" type="button" aria-label="가방 열기" hidden><span class="bs-body" id="bag-body"></span><i class="bs-infuse" id="infusion" aria-hidden="true" hidden><em id="infusion-fill"></em></i></button>
-        <span class="elite-chips" id="elites" role="img" aria-label="우두머리 체력" hidden></span>
+        <span class="elite-chips" id="elites" role="img" aria-label="대장 체력" hidden></span>
       </div>
       <div class="boss-row midboss-row" id="midboss-row" role="img" aria-label="중간 보스 체력" hidden>
         <span class="boss-icon">${icon('burr')}</span><span class="boss-name mb-name" id="midboss-name" aria-hidden="true">왕밤송이</span><i><em id="midboss-fill"></em></i>
@@ -323,8 +303,8 @@ export function createUI(root, handlers) {
       <div class="act-banner" id="act-banner" role="status" hidden></div>
       <div class="breath-chip" id="breath-chip" role="status" hidden></div>
       <div class="boss-in" id="boss-in" role="status" hidden></div>
-      <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><span class="ifc-label" aria-hidden="true"></span><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i><b class="ifc-left" id="infuse-chip-left" aria-hidden="true"></b></div>
-      <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발!</b></div>
+      <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i></div>
+      <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발</b></div>
     </div>
     <i class="cine-bar top" aria-hidden="true"></i><i class="cine-bar bottom" aria-hidden="true"></i>
     <div class="boss-card" id="boss-card" role="status" hidden></div>
@@ -332,7 +312,7 @@ export function createUI(root, handlers) {
     <div class="chest-overlay" id="chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden></div>
     <section class="meet-layer" id="meet" role="dialog" aria-modal="true" aria-labelledby="meet-name" aria-describedby="meet-what meet-how" hidden></section>
     <div class="screen" id="screen"></div>
-    <section class="exp-intro" id="exp-intro" role="dialog" aria-modal="true" aria-labelledby="exp-intro-title" aria-describedby="exp-intro-line exp-intro-rule" hidden></section>
+    <section class="exp-intro" id="exp-intro" role="dialog" aria-modal="true" aria-labelledby="exp-intro-title" aria-describedby="exp-intro-line" hidden></section>
     <section class="codex-sheet" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-title" hidden></section>
     <div class="toast" id="toast" role="status" hidden></div>`);
 
@@ -362,6 +342,7 @@ export function createUI(root, handlers) {
   const breathChip = $('#breath-chip');
   const bossCardEl = $('#boss-card'); // v0.27 보스 이름 카드
   let emberStop = null; // v0.27 불씨 능력 카드 그림 멈추기
+  let panelStop = null; // v0.28 설명 창의 움직이는 그림 멈추기
   let cineShown = false; // v0.27 보스 연출 중(HUD가 물러나 있다)
   let actTimer = 0;
   let reviveTimer = 0;
@@ -392,8 +373,8 @@ export function createUI(root, handlers) {
   // sealFound: 이 판 캐릭터의 찾은 봉인 무기 id(판 시작 때 main.js가 setRunSeals로 넣고, 판 안에서 맡기면 더한다) — 가방의 봉인 무기 줄
   // hintQuiet: 경고 띠에 띄운 말 → 이 시각까지 힌트 줄에 같은 말을 다시 띄우지 않는다
   const run = { firstNight: false, offers: 0, goldChain: null, followAt: -1e9, follow: 0, nightDue: 0, bossNameDue: 0, bossNameT: 0, rerolls: null, chestKey: null, actGift: false, breathUntil: 0, breathAct: 0, sealFound: new Set(), hintQuiet: new Map(), nuriPending: false,
-    // v0.22: stripLabel · infuseLabel(가방 줄 읽기 도우미) · gateSaid(막 문 한 줄은 판에 한 번) · pendingInfo(가방 줄 아이콘을 눌러 멈췄을 때 열 설명) · trialAt(시험 칸 맡김)
-    stripLabel: '', infuseLabel: '', gateSaid: false, pendingInfo: null, trialAt: null,
+    // v0.22: stripLabel · infuseLabel(가방 줄 읽기 도우미) · pendingInfo(가방 줄 아이콘을 눌러 멈췄을 때 열 설명) · trialAt(시험 칸 맡김)
+    stripLabel: '', infuseLabel: '', pendingInfo: null, trialAt: null,
     // v0.22 PM 2차: eventSpot(막 막대 안 사건 표식 자리, 사건이 시작되면 그 자리에 머문다)
     eventSpot: null };
   // 시작 화면에서 고른 캐릭터(마을을 오가도 기억한다)
@@ -463,7 +444,7 @@ export function createUI(root, handlers) {
   }
 
   function lineLabel(s, sub) {
-    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 따라오는 적 ${sub.slice(7)}` : sub === 'bridge:closed' ? ', 배다리 닫힘' : '';
+    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 적 ${sub.slice(7)}` : sub === 'bridge:closed' ? ', 배다리 닫힘' : '';
     const seals = Array.isArray(s.seals) ? s.seals.filter(Boolean).length : 0;
     return `줄 ${s.line}명, 최대 ${s.lineMax}명${extra}${seals ? `, ${uiFill(GROWTH_COPY.seal.chipAria, { n: seals })}` : ''}`;
   }
@@ -565,7 +546,7 @@ export function createUI(root, handlers) {
         el.innerHTML = `<i class="ls-icon" aria-hidden="true">${icon('child')}</i><span>손주 <b>${found}</b>/${total}</span>`;
       } else if (value.startsWith('follow:')) {
         el.className = 'lp-sub follow';
-        el.innerHTML = `<i class="ls-eyes" aria-hidden="true">${UI_EYES}</i><span>따라옴 <b>${value.slice(7)}</b></span>`;
+        el.innerHTML = `<i class="ls-eyes" aria-hidden="true">${UI_EYES}</i><b>${value.slice(7)}</b>`;
       } else if (value === 'bridge:closed') {
         el.className = 'lp-sub bridge';
         el.innerHTML = `<i class="ls-icon" aria-hidden="true">${icon('bridge')}</i><span>배다리</span><i class="ls-x" aria-hidden="true">${icon('cross')}</i>`;
@@ -603,10 +584,10 @@ export function createUI(root, handlers) {
         missionChip.classList.toggle('waiting', waiting);
         $('#mission-top').innerHTML = waiting ? '' : done ? `<i class="mc-check">${icon('check')}</i>달성` : `<i class="mc-ic">${icon('people')}</i>구조`;
         $('#mission-main').innerHTML = waiting
-          ? `<b>${need}</b><small>명만 더</small>`
+          ? `<b>${need}</b><small>명 더</small>`
           : done ? `<small>구조</small><b>${rescued}</b>` : `<b>${rescued}</b><small>/${goal}</small>`;
         $('#mission-fill').style.width = `${Math.min(100, Math.round((rescued / goal) * 100))}%`;
-        missionChip.setAttribute('aria-label', waiting ? `누리가 등대에서 기다려요. 주민 ${need}명 더 필요해요` : done ? `구조 ${rescued}명, 목표 달성` : `구조 ${rescued}명, 목표 ${goal}명`);
+        missionChip.setAttribute('aria-label', waiting ? `주민 ${need}명 더 필요` : done ? `구조 ${rescued}명, 목표 달성` : `구조 ${rescued}명, 목표 ${goal}명`);
         // 처음 채운 순간에만 반짝(판이 바뀌면 다시)
         if (done && !run.missionDone && before !== undefined) uiFlash(missionChip, 'ding', UI_MISSION_FX);
         else if (before !== undefined && !done && rescued > Number(String(before).split('/')[0])) uiFlash(missionChip, 'bump', UI_MISSION_FX);
@@ -646,7 +627,7 @@ export function createUI(root, handlers) {
         if (value > (before || 0)) uiRestart(badge, 'pop');
       });
       set('beaconLabel', `${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}/${gnawers}/${beacon.low ? 1 : 0}`, () => {
-        beaconEl.setAttribute('aria-label', `등대 불빛 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 빛갉이 ${gnawers}마리가 갉아 먹는 중` : ''}${beacon.low ? ', 곧 꺼져요' : ''}`);
+        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 빛갉이 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
       });
     }
 
@@ -658,8 +639,10 @@ export function createUI(root, handlers) {
     });
     if (items) {
       const powers = s.embers ? s.embers.powers : [];
-      set('bagKey', uiBagKey(items) + powers.map(p => p.id).join(), () => {
-        const model = uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
+      const kit = uiKitOn(items);
+      set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
+        const model = kit ? uiKitStrip(items, { powers }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
+        bagStrip.classList.toggle('kit', kit);
         $('#bag-body').innerHTML = model.html;
         run.stripLabel = model.label;
         bagStrip.setAttribute('aria-label', `${model.label}${run.infuseLabel}`);
@@ -675,16 +658,14 @@ export function createUI(root, handlers) {
     const infDur = inf ? Math.max(infLeft, Number(inf.dur) || 0, 0.1) : 1;
     set('infusion', inf ? `${Math.round((infLeft / infDur) * 200)}|${inf.gold ? 1 : 0}|${infLeft <= UI_INFUSE_BLINK ? 1 : 0}|${Math.ceil(infLeft)}` : '', (value, before) => {
       $('#infusion').hidden = !inf;
-      // 이름표 칩(작가 v22.infusion.label "빛 머금기" + 막대 + 남은 초): 위쪽 가운데, 띠 · 힌트 · 막 큰 글씨가 뜬 동안은 물러난다
+      // 폭주 칩(그림 + 줄어드는 막대, 글 없음): 위쪽 가운데, 띠 · 힌트 · 막 큰 글씨가 뜬 동안은 물러난다
       const chipEl = $('#infuse-chip');
       chipEl.hidden = !inf;
       chipEl.classList.toggle('gold', Boolean(inf && inf.gold));
       chipEl.classList.toggle('end', Boolean(inf && infLeft <= UI_INFUSE_BLINK));
       hud.classList.toggle('infuse-on', Boolean(inf));
       if (inf) {
-        chipEl.querySelector('.ifc-label').textContent = uiV22Text('infusion.label');
         $('#infuse-chip-fill').style.width = `${Math.min(100, (infLeft / infDur) * 100).toFixed(1)}%`;
-        $('#infuse-chip-left').textContent = String(Math.ceil(infLeft));
         chipEl.setAttribute('aria-label', uiV22Text('infusion.aria', { n: Math.ceil(infLeft) }));
         if (!before) uiRestart(chipEl, 'show');
       }
@@ -702,7 +683,7 @@ export function createUI(root, handlers) {
     set('elites', elites.map(e => `${e.kind}:${Math.round((e.hp ?? 1) * 40)}`).join('|'), value => {
       elitesEl.hidden = !value;
       elitesEl.innerHTML = elites.map(e => `<i class="elite-chip" data-kind="${uiEsc(e.kind)}"><span class="ec-crown">${icon('crown')}</span><b><em style="width:${Math.max(0, Math.min(100, Math.round((e.hp ?? 1) * 100)))}%"></em></b></i>`).join('');
-      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.kind] || '우두머리'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '우두머리 체력');
+      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.kind] || '대장'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '대장 체력');
       refreshRow3();
     });
 
@@ -716,13 +697,6 @@ export function createUI(root, handlers) {
       dawn.classList.toggle('acts', Boolean(nightActs));
       el.hidden = !nightActs;
       el.innerHTML = nightActs ? uiNightActsMarkup(nightActs) : '';
-      // 막 문 한 줄은 다음 막이 있을 때만(3막 장수풍뎅이 뒤는 새벽)
-      if (nightActs && nightActs.bossAlive && !nightActs.done && nightActs.act < nightActs.acts && !run.gateSaid && s.phase === 'playing') {
-        run.gateSaid = true;
-        // v0.23: 지금 할 일 줄이 있으면 그 줄이 보스 목표("왕밤송이를 쓰러뜨려야 2막")를 늘 보이므로 같은 말을 띠로 다시 띄우지 않는다
-        // (할 일 줄이 보스로 바뀌기까지 0.25~1초 걸려 그 순간의 목표 열쇠로는 거를 수 없다). 할 일 줄이 없는 HUD는 예전처럼 띠 한 번
-        if (!s.objective) showAlert({ key: 'bossGate', text: uiV22Text('boss.gate'), tone: 'info', svg: uiActBossIcon(UI_ACT_GATE[nightActs.act]), ms: 3000 });
-      }
     });
     const wave = s.wave && typeof s.wave === 'object' ? s.wave : null;
     // 보스 오는 시각(v0.19 hud.bossDue: 보통 5:00, 첫 판 4:30). 없으면 밤 설정값. 보스 표식은 도착 15초 전부터 숨 쉰다.
@@ -775,7 +749,7 @@ export function createUI(root, handlers) {
     });
     // 새벽 바 읽기 도우미: 막 막대면 막 · 보스까지, 사건이 있으면 그 몫을 붙인다(옛 새벽 바는 "새벽까지, …")
     const evLabel = uiDawnEventLabel(ev);
-    set('dawnLabel', nightActs ? [uiNightActsLabel(nightActs), evLabel].filter(Boolean).join(', ') : evLabel ? `새벽까지, ${evLabel}` : '새벽까지', value => {
+    set('dawnLabel', nightActs ? [uiNightActsLabel(nightActs), evLabel].filter(Boolean).join(', ') : evLabel ? `진행, ${evLabel}` : '진행', value => {
       $('#dawn').setAttribute('aria-label', value);
     });
 
@@ -796,10 +770,7 @@ export function createUI(root, handlers) {
       breathChip.hidden = !value;
       hud.classList.toggle('breath-on', Boolean(value));
       if (!value) {
-        // 쉼이 끝나 적이 다시 나오는 순간 그 막의 새 위협을 경고 띠로(작가 §2.5: acts[n].sub)
-        const act = run.breathAct || (s.act && s.act.n) || 0;
-        const sub = before > 0 && act && GROWTH_COPY.acts[act] ? GROWTH_COPY.acts[act].sub : null;
-        if (sub && s.phase === 'playing') showAlert({ key: `actSub:${act}`, text: sub, tone: 'danger', glyph: 'moth', ms: 2600 });
+        // v0.28 쉼이 끝날 때 새 적을 한 번 더 알리던 띠는 뺐다(쉼이 시작될 때 "2막 · 거미 출현"을 이미 크게 보였다)
         run.breathUntil = 0;
         run.breathAct = 0;
         run.nuriPending = false;
@@ -964,7 +935,7 @@ export function createUI(root, handlers) {
       hud.classList.toggle('obj-on', Boolean(obj) && !bossLine);
       if (!obj) return;
       el.className = `objective tone-${obj.tone || 'guide'}`;
-      el.querySelector('.obj-icon').innerHTML = uiIconOr(obj.icon || 'arrow', 'arrow');
+      el.querySelector('.obj-icon').innerHTML = obj.fuse ? uiFuseBadge(obj.fuse.weapon, obj.fuse.el) : uiIconOr(obj.icon || 'arrow', 'arrow'); // v0.28 진화 준비: 진화할 무기 그림
       el.querySelector('.obj-text').textContent = obj.text;
       el.setAttribute('aria-label', `지금 할 일: ${obj.text}`);
       if (before) uiRestart(el, 'swap');
@@ -1172,7 +1143,9 @@ export function createUI(root, handlers) {
     if (!banner || hud.hidden) return;
     hideNightCard();
     endBossName();
-    const model = uiBannerModel(event);
+    // v0.28 "충전 중"은 한 판에 두 번까지만(그 뒤로는 등대 둘레의 충전 원이 말한다)
+    if (event.charged === false) run.waitNotes = (run.waitNotes || 0) + 1;
+    const model = uiBannerModel(event, { waitNote: (run.waitNotes || 0) <= UI_WAIT_NOTES });
     // 눈부신 귀환은 금빛 창이 두 번 열린다(창 제목에 1/2, 2/2).
     run.goldChain = model.gold ? { total: model.tier === 'dazzling' ? 2 : 1, shown: 0 } : run.goldChain;
     const sep = '<i class="bb-sep" aria-hidden="true">·</i>';
@@ -1182,7 +1155,7 @@ export function createUI(root, handlers) {
     const tagIcon = { heal: 'heart', repair: 'tower' };
     const tags = model.tags.map(item => `<span class="bb-tag ${item.cls}">${tagIcon[item.cls] ? `<i class="bb-ic" aria-hidden="true">${icon(tagIcon[item.cls])}</i>` : ''}${uiEsc(item.text)}</span>`).join('');
     const star = '<i class="bb-star" aria-hidden="true"></i>';
-    banner.className = `bank-banner ${model.gold ? `gold ${model.tier}` : `tier-${model.size}`}${model.tier === 'quiet' ? ' idle' : ''}${event.record ? ' record' : ''}`;
+    banner.className = `bank-banner ${model.gold ? `gold ${model.tier}` : `tier-${model.size}`}${model.tier === 'quiet' ? ' idle' : ''}`;
     // 눈부신 귀환: 명판 둘레에 별이 번갈아 터진다(금빛과 한눈에 구분).
     const sparks = model.tier === 'dazzling' ? [1, 2, 3, 4].map(n => `<i class="bb-spark s${n}" aria-hidden="true"></i>`).join('') : '';
     banner.innerHTML = `<p class="bb-line">${model.gold ? star : ''}${model.main.map(part).join(sep)}${model.gold ? star : ''}</p>${subline || tags ? `<p class="bb-tags">${subline}${tags}</p>` : ''}${sparks}`;
@@ -1246,44 +1219,47 @@ export function createUI(root, handlers) {
     const ctx = { gear: new Set((lastHud && lastHud.items && Array.isArray(lastHud.items.gear) ? lastHud.items.gear : []).filter(g => g && g.level > 0).map(g => g.id)) };
     let head;
     // v0.21 막 선물(D5): actGift 사건 뒤 처음 열린 창(또는 코어가 창에 표시를 달아 줄 때)
-    if (ember) run.actGift = false; // 막 선물은 불씨 능력이 대신한다
+    const kit = ember || form ? null : uiKitWindow(offer); // v0.28 주워 쓰는 판의 창: start · level · gold · fuse
+    if (ember || kit) run.actGift = false; // 막 선물은 불씨 능력이 대신한다
     const actGift = !gold && !ember && !form && Boolean(run.actGift || opts.actGift || offer.some(card => card && card.actGift));
     const giftAct = actGift ? (Number.isFinite(opts.actGift) ? opts.actGift : run.actGift === true ? run.breathAct : run.actGift || run.breathAct) : 0;
     if (actGift) run.actGift = false;
-    if (gold) {
+    if (kit) {
+      if (kit === 'level') run.offers += 1;
+    } else if (gold) {
       const chain = run.goldChain;
       let order = '';
-      let subline = '금빛 귀환 보상';
       if (chain && chain.shown < chain.total) {
         chain.shown += 1;
         if (chain.total > 1) {
           order = `<span class="gt-order">${chain.shown}/${chain.total}</span>`;
-          subline = chain.shown === 1 ? '두 번 고를 수 있어요' : '한 번 더 고르세요';
         }
       }
-      head = `<p class="cards-title gold-title"><span class="gt-text"><i class="gt-star" aria-hidden="true"></i>금빛 등불${order}<i class="gt-star" aria-hidden="true"></i></span><span class="cards-sub gold-sub">${subline}</span></p>`;
+      head = `<p class="cards-title gold-title"><span class="gt-text"><i class="gt-star" aria-hidden="true"></i>황금 카드${order}<i class="gt-star" aria-hidden="true"></i></span></p>`;
     } else if (actGift) {
       head = uiActGiftHead(giftAct);
     } else if (!ember && !form) {
       run.offers += 1;
-      head = `<p class="cards-title">${gift ? '선물 도착!' : '레벨 업!'}</p>`;
+      head = `<p class="cards-title">${gift ? '선물' : '레벨 업'}</p>`;
     }
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
-    const teach = !gold && !actGift && !ember && !form && run.firstNight && run.offers === 1;
+    const teach = !gold && !actGift && !ember && !form && !kit && run.firstNight && run.offers === 1 && Boolean(uiV22Text('tutorial.card'));
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${form ? ' form' : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? '불씨 능력 고르기' : form ? `${uiFormTitle(offer)} 고르기` : gold ? '금빛 등불 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '등불 카드 고르기');
+    cards.setAttribute('aria-label', ember ? '보스 능력 고르기' : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
     if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
+    else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse' });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
-      ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card') || '경험치가 차면 카드를 하나 골라요')}</p>` : ''}
+      ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card'))}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
     if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
+    else if (kit) emberStop = uiKitPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
       if (locked) return;
@@ -1294,6 +1270,12 @@ export function createUI(root, handlers) {
       // 불이 붙는 순간을 잠깐 보여 준 뒤 고른다(게임은 10% 속도라 0.24초는 체감 지연이 아니다).
       setTimeout(() => { if (token === cardToken) handlers.onCard(id); }, uiReducedMotion() ? 0 : 240);
     }));
+    const laterBtn = cards.querySelector('#kc-later'); // v0.28 진화 창: 지금은 합치지 않는다
+    if (laterBtn) laterBtn.addEventListener('click', () => {
+      if (locked) return;
+      locked = true;
+      if (handlers.onFuseLater) handlers.onFuseLater();
+    });
     const rerollBtn = cards.querySelector('#reroll-btn');
     if (rerollBtn) rerollBtn.addEventListener('click', () => {
       if (locked || rerollBtn.hidden) return;
@@ -1351,7 +1333,7 @@ export function createUI(root, handlers) {
     const token = chestToken;
     run.chestKey = key;
     const rewards = (data.rewards || []).slice(0, 3);
-    chest.innerHTML = uiChestMarkup(data);
+    chest.innerHTML = uiChestMarkup(data, lastHud && uiKitOn(lastHud.items) ? { draw: item => uiKitIcon(item, item.el || null), lines: text => text.split(' · ').map(uiKitText).join('<br>'), pool: UI_KIT_REEL } : null);
     chest.className = `chest-overlay${data.gold ? ' gold' : ''}${rewards.some(r => r.kind === 'evolution' || uiCatOf(r) === 'evolution') ? ' has-evo' : ''}`;
     chest.hidden = false;
     hideNightCard();
@@ -1375,7 +1357,7 @@ export function createUI(root, handlers) {
       const sub = chest.querySelector('#chest-sub');
       const evo = rewards.some(r => r.kind === 'evolution' || uiCatOf(r) === 'evolution');
       if (sub) {
-        sub.textContent = evo ? '진화!' : '';
+        sub.textContent = evo ? '진화' : '';
         sub.classList.toggle('evo', evo);
       }
       chestTimers.push(setTimeout(arm, uiReducedMotion() ? 0 : UI_CHEST_ARM_MS));
@@ -1486,6 +1468,8 @@ export function createUI(root, handlers) {
       removeEventListener('keydown', codexKey, true);
       codexKey = null;
     }
+    if (panelStop) panelStop();
+    panelStop = null;
     if (codex.hidden) return;
     codex.hidden = true;
     codex.innerHTML = '';
@@ -1520,7 +1504,7 @@ export function createUI(root, handlers) {
   // 하네스처럼 없으면 빈 값(스위치 없음). 시작 화면 도감 줄 · 멈춤의 "도감" · 설명서 머리의 "도감"이 모두 이 판을 연다
   function openCodex(profile, origin, char = null) {
     const meetOn = typeof handlers.meetOn === 'function' ? Boolean(handlers.meetOn()) : undefined;
-    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn }), origin });
+    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn, fusions: uiKitCodexFusions(profile && profile.found), items: uiKitCodexItems(profile && profile.found) }), origin });
     const toggle = codex.querySelector('#codex-meet-toggle');
     if (toggle) toggle.addEventListener('click', () => {
       const value = toggle.getAttribute('aria-checked') !== 'true';
@@ -1533,6 +1517,7 @@ export function createUI(root, handlers) {
   function openCharSheet(charId, origin, onIntro) {
     const char = uiCharById(charId);
     openPanel({ kind: `info:${char.id}`, title: `${char.name} 정보`, glyph: 'info', body: uiCharSheet(char, lastProfile), origin });
+    panelStop = uiKitPlay(codex, char.id, uiReducedMotion());
     const more = codex.querySelector('#info-intro');
     if (more && onIntro) more.addEventListener('click', () => {
       closeCodex();
@@ -1597,9 +1582,9 @@ export function createUI(root, handlers) {
         </button>`;
     const start = firstNight
       ? `<div class="start-block"><button class="primary start-button" id="start-btn" type="button" data-night="orchard" data-path="title">출동</button></div>
-         <p class="first-tip"><b>화면을 끌어서</b> 피오를 움직이세요.</p>`
+         <p class="first-tip">화면을 끌어 이동 · 공격은 자동</p>`
       : `<section class="char-pick" id="char-pick" aria-labelledby="char-title">
-          <h2 class="char-head" id="char-title">캐릭터<small>누구로 할까요?</small></h2>
+          <h2 class="char-head" id="char-title">캐릭터</h2>
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
@@ -1613,7 +1598,7 @@ export function createUI(root, handlers) {
       <header class="title-top">
         <p class="eyebrow">AFTERLIGHT CARAVAN</p>
         <h1 class="logo" id="title-logo">새벽빛 구조대</h1>
-        <p class="promise">주민들을 모아 등대로 데려가세요.<br>많이 데려갈수록 등대가 크게 터져요.</p>
+        <p class="promise">주민을 모아 등대로.<br>많을수록 크게 터진다.</p>
         ${uiTitleTools(firstNight)}
       </header>
       <div class="title-bottom">
@@ -1645,7 +1630,7 @@ export function createUI(root, handlers) {
     const speak = id => {
       const known = Boolean(profile.met?.[id]);
       say.className = `village-say${known ? '' : ' unknown'}`;
-      say.innerHTML = known ? `<b>${NAMED_NAMES[id]}</b>${UI_REMARKS[id][0]}` : UI_REMARKS[id][1];
+      say.innerHTML = known ? `<b>${NAMED_NAMES[id]}</b>${UI_REMARKS[id][0]}` : `<b>못 만난 주민</b>${UI_REMARKS[id][1]}`;
       screen.querySelectorAll('[data-villager]').forEach(button => {
         const on = button.dataset.villager === id;
         button.classList.toggle('on', on);
@@ -1682,7 +1667,7 @@ export function createUI(root, handlers) {
       screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
         const step = Number(node.dataset.step);
         if (step > stepOpen(profile, titleNight)) {
-          showToast(`${step - 1}단계를 깨면 열려요`);
+          showToast(`${step - 1}단계를 먼저 클리어`);
           return;
         }
         titleStep = step;
@@ -1853,7 +1838,7 @@ export function createUI(root, handlers) {
     village = uiVillageMount(screen, profile, {
       tab: villageMemo.tab,
       group: villageMemo.group,
-      char: villageMemo.char || titleChar || 'pio',
+      char: villageMemo.char || 'common', // v0.28 함께 쓰는 무기 열셋부터(캐릭터 무기는 옆 탭)
       onTrain: id => (handlers.onTrain ? handlers.onTrain(id) : null),
       onUnseal: (char, id) => (handlers.onUnseal ? handlers.onUnseal(char, id) : null),
       // v0.22 대장간 강화 ★(§6): main이 growth.forgeWeapon을 불러 { ok, profile, star, cost, reason }을 돌려준다
@@ -1898,7 +1883,7 @@ export function createUI(root, handlers) {
           <button class="ps-tab" id="tab-set" type="button" role="tab" aria-selected="${tab === 'set'}" aria-controls="pane-set"><i aria-hidden="true">${icon('soundOn')}</i>설정</button>
         </div>
       </header>
-      <div class="ps-pane bag-pane" id="pane-bag" role="tabpanel" aria-labelledby="tab-bag" tabindex="0"${tab === 'bag' ? '' : ' hidden'}>${uiBagView(lastHud, bagOpts)}</div>
+      <div class="ps-pane bag-pane" id="pane-bag" role="tabpanel" aria-labelledby="tab-bag" tabindex="0"${tab === 'bag' ? '' : ' hidden'}>${hasBag && uiKitOn(lastHud.items) ? uiKitBagView(lastHud) : uiBagView(lastHud, bagOpts)}</div>
       ${achv ? `<div class="ps-pane achv-pane" id="pane-achv" role="tabpanel" aria-labelledby="tab-achv" tabindex="0" hidden>${uiAchieveView(lastProfile)}</div>` : ''}
       <div class="ps-pane set-pane" id="pane-set" role="tabpanel" aria-labelledby="tab-set"${tab === 'set' ? '' : ' hidden'}>${switchesBlock(settings)}</div>
       <div class="ps-foot">
@@ -1943,13 +1928,15 @@ export function createUI(root, handlers) {
   // ── v0.22 아이콘 설명 카드(§8.2): 가방 항목(hud.items)으로 그린다. fromStrip(판 위 아이콘을 눌러 멈춤)이면 닫기 단추가 "계속하기"(판으로) ──
   function openItemInfo(id, origin = null, fromStrip = false) {
     const items = lastHud && lastHud.items;
-    const item = items ? uiFindBagItem(items, id, run.char || 'pio') : null;
+    const kit = uiKitOn(items);
+    const item = kit ? uiKitFind(items, id) : items ? uiFindBagItem(items, id, run.char || 'pio') : null;
     if (!item) return false;
     const gear = new Set((items.gear || []).filter(g => g && g.level > 0).map(g => g.id));
-    const body = uiItemInfo(item, { gear, found: run.sealFound });
+    const body = kit ? uiKitItemInfo(item) : uiItemInfo(item, { gear, found: run.sealFound });
     const secret = item.sealed && !item.trial && uiIsLegend(item) && !run.sealFound.has(item.id);
-    const evo = item.evolved ? evolutionOf(item.id, item.form || 'a') : null;
+    const evo = item.evolved && !kit ? evolutionOf(item.id, item.form || 'a') : null;
     openPanel({ kind: `item:${item.id}`, title: secret ? GROWTH_COPY.ui.secret : evo ? evo.name : item.name, glyph: 'info', body, origin });
+    if (kit) panelStop = uiKitPlay(codex, run.char || 'pio', uiReducedMotion());
     if (fromStrip) {
       const close = codex.querySelector('#codex-close');
       const resume = close.cloneNode(false);
@@ -2265,7 +2252,6 @@ export function createUI(root, handlers) {
       hud.classList.remove('obj-on');
       run.stripLabel = '';
       run.infuseLabel = '';
-      run.gateSaid = false;
       run.pendingInfo = null;
       run.trialAt = null;
       run.eventSpot = null;
@@ -2302,6 +2288,7 @@ export function createUI(root, handlers) {
       run.alertQueue = [];
       run.nuriPending = false;
       run.hintQuiet = new Map();
+      run.waitNotes = 0;
       if (show) {
         for (const key of Object.keys(last)) delete last[key];
         run.offers = 0;

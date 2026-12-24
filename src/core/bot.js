@@ -9,6 +9,7 @@ import { burstRadius, countK } from './lighthouse.js';
 import { routeTarget, sideOf, blocked } from './terrain.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
+import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -166,6 +167,8 @@ export function createBot(strategy = STRATEGIES.balanced) {
         goal = best;
         if (inLine >= 3 && state.lighthouse.charge >= 1) goal = LH;
       }
+      // v0.28 진화 준비: 줄이 비었어도 등대로 간다(보스가 돌진하는 동안은 위에서 고른 자리를 지킨다)
+      if (!goal && state.draft && state.draft.readyAt !== null && !state.draft.skip) goal = LH;
       if (!goal) {
         // v0.22 머금기: 3명(INFUSION.minBank) 이상 모아 맡기는 쪽을 고른다(겁쟁이 bankAt 2도 3으로)
         // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked: 장수풍뎅이가 쓰러졌는데 목표 미달) 1명이라도 맡긴다(머금기보다 새벽이 먼저)
@@ -302,7 +305,26 @@ function cardTier(state, card, strategy) {
   if (card.evoFor) return 2.5;
   return 3;
 }
+// v0.28 주워 쓰는 판: 진화를 되도록 빨리 여러 번 하는 사람처럼 고른다. 첫 무기와 진화 짝은 시드로 돌려 모두 고르게 시험한다.
+// 진화 준비가 되는 카드 > 속성(키울 무기가 있을 때) > 가장 많이 키운 무기 > 새 무기(셋까지) > 진화한 무기 > 장비 · 마을
+function kitTier(state, card) {
+  if (card.fuse) return 0.2;
+  const owned = state.cards.owned;
+  const level = owned[card.id] || 0;
+  if (card.cat === 'element') {
+    const any = Object.keys(owned).some(id => owned[id] > 0 && KIT_ELEMENT_BY_ID[id]);
+    return level ? 1 : any ? 2.4 : 1.1;
+  }
+  if (card.cat === 'weapon') {
+    if (card.plus) return 2.1;
+    const others = KIT_WEAPONS.filter(item => !item.signature && owned[item.id] > 0).length;
+    return level ? 1.4 - level * 0.05 : others < 3 ? 1.5 : 2.6;
+  }
+  return 3;
+}
 export function pickByPreference(state, offer, order, strategy = {}) {
+  if (offer[0]?.kind === 'fuse') return offer[(state.seed + state.draft.fusions.length) % offer.length].id;
+  if (offer[0]?.start) return (offer.find(card => card.id === strategy.start) || offer[state.seed % offer.length]).id;
   // v0.27 진화 갈래 창: 시드와 무기로 갈라 두 갈래가 고르게 시험된다(strategy.form 'a' | 'b'면 그것만, { split: 'b', '*': 'a' }면 무기마다)
   if (offer[0]?.kind === 'form') {
     const { weapon } = offer[0].evo;
@@ -310,7 +332,7 @@ export function pickByPreference(state, offer, order, strategy = {}) {
     const want = own || ((state.seed + weapon.length) % 2 ? 'b' : 'a');
     return (offer.find(card => card.form === want) || offer[0]).id;
   }
-  const ranked = offer.map((card, index) => ({ card, index, tier: cardTier(state, card, strategy), pref: order.indexOf(card.id) }));
+  const ranked = offer.map((card, index) => ({ card, index, tier: card.kit && card.kind === 'card' && !card.legend && !(strategy.noWeapons && strategy.noWeapons.includes(card.id)) ? kitTier(state, card) : cardTier(state, card, strategy), pref: order.indexOf(card.id) }));
   ranked.sort((a, b) => a.tier - b.tier || a.pref - b.pref || a.index - b.index);
   return ranked[0]?.card.id;
 }

@@ -336,7 +336,7 @@ test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, 
   const stage = events.filter(e => e.type === 'tutorialStage');
   assert.equal(stage.length, 1);
   const want = GROWTH_COPY.v22.tutorial.boss;
-  assert.equal(want, '보스를 처치하면 다음 막으로 넘어가요.');
+  assert.equal(want, '보스를 잡으면 2막');
   assert.deepEqual({ stage: stage[0].stage, index: stage[0].index, text: stage[0].text }, { stage: 'boss', index: 5, text: want });
   assert.ok(Math.abs(stage[0].t - spawn.t) <= 2 * STEP, '나오는 순간');
   assert.equal(state.tip.text, want, '안내 줄은 단계 글');
@@ -349,7 +349,7 @@ test('첫 판 안내 5단계: rescue → bank → infuse → card는 그대로, 
   events = events.concat(runUntil(state, 0.1, () => false));
   // (막 선물 카드 창이 열리면 card 단계는 뜰 수 있다. boss는 한 번뿐)
   assert.ok(!events.some(e => e.type === 'tutorialStage' && e.stage === 'boss'), 'boss 단계는 한 번');
-  assert.equal(GROWTH_COPY.v22.shell.bossWarn, undefined, 'v0.24: 보스 경고 글 칸은 지웠다');
+  assert.equal(GROWTH_COPY.v22.shell, undefined, 'v0.28: 옛 껍데기 글 묶음은 지웠다(보스 경고 글도)');
   assert.ok(!events.some(e => e.type === 'tip' && e.text === OLD_BOSS_WARN), 'v0.24: 왕거미가 나와도 경고 줄 없음');
   assert.ok(Math.abs(state.tutorial.stages.boss - spawn.t) <= 2 * STEP);
   // 보통 판: 단계도 보스 경고 줄도 없다(v0.24). 보스는 "지금 할 일" 줄이 말한다

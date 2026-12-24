@@ -95,7 +95,7 @@ test('장면표 시각(설계 §3.1): 중간 보스 2:40→2:50 왕밤송이(QA 
   assert.equal(NIGHT_BEATS.firstNight, undefined);
 });
 
-test('막 전환(v0.22: 막 보스가 쓰러진 다음 틱): 2막(달밤), 3막(동틀 녘) — state.act·actAt, 사건 actChange {act, name}, hud.act {n, name, t}, 요약 act', () => {
+test('막 전환(v0.22: 막 보스가 쓰러진 다음 틱): 2막, 3막 — state.act·actAt, 사건 actChange {act, name}, hud.act {n, name, t}, 요약 act', () => {
   const state = sceneNight();
   assert.deepEqual([state.act, state.actAt], [1, 0]);
   assert.deepEqual(hudSnapshot(state).act, { n: 1, name: GROWTH_COPY.acts[1].name, t: 0 });
@@ -103,19 +103,19 @@ test('막 전환(v0.22: 막 보스가 쓰러진 다음 틱): 2막(달밤), 3막(
   endAct(state);
   const events = run(state, 0.2, s => { calmPick(s); return { x: 0, y: 0 }; });
   const change = first(events, 'actChange');
-  assert.ok(change && change.act === 2 && change.name === GROWTH_COPY.acts[2].name && change.name === '달밤', `actChange ${JSON.stringify(change)}`);
+  assert.ok(change && change.act === 2 && change.name === GROWTH_COPY.acts[2].name && change.name === '2막', `actChange ${JSON.stringify(change)}`);
   assert.ok(near(change.t, 220));
   assert.equal(state.act, 2);
   assert.ok(near(state.actAt, 220));
   const hud = hudSnapshot(state);
   assert.equal(hud.act.n, 2);
-  assert.equal(hud.act.name, '달밤');
+  assert.equal(hud.act.name, '2막');
   assert.ok(hud.act.t > 0 && hud.act.t < 0.3, `막 안 시간 ${hud.act.t}`);
   assert.equal(runSummary(state).act, 2);
   state.t = 439.99;
   endAct(state);
   const later = run(state, 0.2, s => { calmPick(s); return { x: 0, y: 0 }; });
-  assert.deepEqual(all(later, 'actChange').map(e => [e.act, e.name]), [[3, '동틀 녘']]);
+  assert.deepEqual(all(later, 'actChange').map(e => [e.act, e.name]), [[3, '3막']]);
   assert.equal(runSummary(state).act, 3);
   // 막이 없는 밤(나루)은 판 내내 1막이다
   const ferry = startNight({ seed: 3, firstNight: false, night: 'ferry', event: null, slot80: 'neoul' });
@@ -384,7 +384,7 @@ test('멧돼지 떼: 3막에 맵 가장자리 한 곳에서 3~5마리(boarHerd) 
   const elite = spawnElite(state, 'boar');
   assert.ok(Math.abs(elite.maxHp - ENEMIES.boar.hp * ELITE.hpMult.boar * hpCurveScale(state, 'boar')) < 1e-6);
   assert.equal(elite.phase, 'walk');
-  assert.equal(GROWTH_COPY.eliteNames.boar, '멧돼지 대장');
+  assert.equal(GROWTH_COPY.eliteNames.boar, '대장 멧돼지');
 });
 
 test('새 적 공통: 체력 성장(처음 나오는 시각부터 90초마다) · 진행표 체력 곡선 · 막 속도 · 깊은 밤 배율 · 빛 방울 값 · 종류별 처치', () => {

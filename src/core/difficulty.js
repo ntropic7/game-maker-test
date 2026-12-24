@@ -3,6 +3,7 @@
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
 import { DIFFICULTY, EMBER_NIGHT, MISSION, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
+import { KIT_NIGHT } from './kit.js';
 
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 export function stepInfo(state) {
@@ -16,7 +17,7 @@ export function isDeepNight(state) {
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
 export function deepScale(state, key) {
-  const extra = emberScale(state, key);
+  const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
     return (scale ? scale[key] ?? 1 : 1) * extra;
@@ -28,6 +29,19 @@ export function deepScale(state, key) {
 function emberScale(state, key) {
   const n = state.embers && state.embers.powers ? state.embers.powers.length : 0;
   return n ? 1 + ((EMBER_NIGHT[itemChar(state)] || EMBER_NIGHT.pio)[key] || 0) * n : 1;
+}
+
+// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). 'mothHp' · 'enemyHp'는 같은 표
+function draftScale(state, key) {
+  const table = KIT_NIGHT[key === 'mothHp' || key === 'enemyHp' ? 'hp' : key];
+  if (!table) return 1;
+  const { t } = state;
+  for (let i = 0; i < table.length - 1; i++) {
+    const [t0, v0] = table[i];
+    const [t1, v1] = table[i + 1];
+    if (t < t1) return v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0);
+  }
+  return table[table.length - 1][1];
 }
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)

@@ -21,6 +21,7 @@ import { META } from './config.js';
 import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
+import { KIT_SLOW } from './kit.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -35,6 +36,8 @@ const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpide
 export function fieldSlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
   if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 거미줄 발자국(불씨 능력)
+  if (enemy.chillUntil > t) return KIT_SLOW.chill; // v0.28 얼음 속성
+  if (enemy.coilUntil > t) return enemy.emberUntil > t ? THREAD.ember.slow : KIT_SLOW.coil; // v0.28 모기향 연기
   return enemy.emberUntil > t ? THREAD.ember.slow : 1;
 }
 
@@ -152,18 +155,20 @@ export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {})
 }
 
 // v0.19 우두머리: 그 종류의 큰 녀석(체력 ×hpMult, 반지름 ×1.6, 속도 ×0.9). 머리 위 체력 막대·금빛 테는 enemy.elite로 그린다.
-export function spawnElite(state, kind, minR = 430, maxR = 500) {
+// v0.28 aura = 품은 속성(쓰러뜨리면 그 속성이 든 상자. 색은 그림이 enemy.aura를 읽는다)
+export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null) {
   const spec = ENEMIES[kind];
   // v0.20 깊은 밤: 우두머리도 보통 적 배율(DIFFICULTY.deep enemyHp · enemySpeed)
   const hp = spec.hp * (ELITE.hpMult[kind] || 10) * deepScale(state, 'enemyHp') * hpCurveScale(state, kind);
   const enemy = spawnAround(state, kind, minR, maxR, {
     elite: true,
+    aura,
     hp,
     maxHp: hp,
     radius: spec.radius * ELITE.radiusMult,
     speed: spec.speed * ELITE.speedMult * deepScale(state, 'enemySpeed') * actSpeedScale(state),
   });
-  if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp });
+  if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
   return enemy;
 }
 
@@ -1077,8 +1082,8 @@ export function settleEnemyDeaths(state) {
     else if (enemy.kind === 'gnawer') state.stats.gnawersKilled = (state.stats.gnawersKilled || 0) + 1;
     if (enemy.elite) {
       state.stats.elites = (state.stats.elites || 0) + 1;
-      dropChest(state, enemy.x, enemy.y, false);
-      emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id });
+      dropChest(state, enemy.x, enemy.y, false, enemy.aura || null);
+      emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id, aura: enemy.aura || null });
     }
     if (enemy.midboss) {
       // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.

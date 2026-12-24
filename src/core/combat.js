@@ -9,6 +9,7 @@ import { metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { byLevel, fireflyBurst } from './weapons.js';
 import { sweepPillar, hopFirefly } from './evoForms.js';
+import { KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
 
 const MAX_ENEMY_RADIUS = 60; // v0.19 왕밤송이·큰 재덩이도 테두리에서 바로 맞게(Core-C 보고). v0.27 막 보스 몸집 54·58
 // 큰 몸은 발밑이 아니라 몸 가운데(발에서 이만큼 위)를 겨누고 맞힌다
@@ -55,7 +56,7 @@ function fire(state, x, y, target, damage, from, angleOffset = 0, radius = 0) {
   const angle = Math.atan2(ty - (y - 6), target.x - x) + angleOffset;
   const speed = from === 'pio' ? PLAYER.shotSpeed : PLAYER.shotSpeed * 0.86;
   // 별가루 부채(빛탄 진화): 피오의 탄이 적 1마리를 꿰뚫는다.
-  const pierce = from === 'pio' && isEvolved(state, 'split') ? EVOLVE.star.pierce : 0;
+  const pierce = from !== 'pio' ? 0 : isEvolved(state, 'split') ? EVOLVE.star.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, state.cards.owned.split || 1) + fuseExtra(state, 'split', 'pierce', 0) + (metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) : 0; // v0.28 진화한 탄환은 하나 더 꿰뚫는다
   // v0.21 빛탄 5단계는 굵은 탄(radius). 0이면 예전 크기(피오 5 · 주민 4). 피오 특기 멀리 쏘기(pioRange)는 사거리만큼 탄 수명도 늘린다
   const life = from === 'pio' ? PLAYER.shotLife * metaMult(state, 'pioRange') : PLAYER.shotLife;
   state.shots.push({ x, y: y - 6, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life, damage, from, r: radius || (from === 'pio' ? 5 : 4), pierce, hitId: 0 });
@@ -108,7 +109,7 @@ export function updateFiring(state, dt) {
       // v0.19 부싯돌(피해 장비)·등잔 기름(재사용 장비)이 빛탄에도 붙는다(줄 주민 탄은 장비를 받지 않는다)
       // v0.22 무기 배율(기본 낮춤·대장간 ★·빛 머금기)도 쏘는 순간에 싣는다(줄 주민 탄은 무기가 아니라 받지 않는다)
       const damage = PLAYER.shotDamage * byLevel(splitSpec.damageScale, splitLevel) * (state.experiment ? EXPERIMENT.shotDamageScale : 1) * gearMult(state, 'damage') * weaponPower(state, 'split');
-      const radius = byLevel(splitSpec.r, splitLevel);
+      const radius = byLevel(splitSpec.r, splitLevel) * fuseExtra(state, 'split', 'r', 1);
       // v0.16 탄막 폭주: 발사 ×2, 양옆 두 발 더
       const surge = overdriveOn(state);
       for (const offset of offsets) fire(state, player.x, player.y, target, damage, 'pio', offset, radius);
@@ -152,7 +153,7 @@ export function updateShots(state, dt) {
     let hit = false;
     const boss = state.boss;
     if (bossTargetable(boss) && dist2(shot.x, shot.y, boss.x, boss.y - 30) < (boss.radius + shot.r) ** 2) {
-      damageBoss(state, shot.damage * (shot.hops === undefined ? 1 : WEAPON_FORMS.firefly.bossScale), shot.from === 'cannon' ? 'cannon' : 'shot');
+      damageBoss(state, shot.damage * (shot.hops === undefined ? 1 : WEAPON_FORMS.firefly.bossScale), shot.from === 'cannon' ? 'cannon' : 'shot', shot.cause || (SHOT_KILL_CAUSES.has(shot.from) ? shot.from : 'shot'));
       if (shot.burst) fireflyBurst(state, shot.x, shot.y); // 도깨비 반딧불
       hit = !hopFirefly(state, shot, null); // v0.27 튀는 반딧불은 보스를 맞힌 뒤에도 다른 적으로 튄다
     } else {

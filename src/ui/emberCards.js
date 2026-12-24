@@ -8,9 +8,9 @@ import { icon } from './icons.js';
 const UI_EMBER_ART = 104; // 그림 칸 한 변(CSS px, style.css .em-art와 같게)
 // 창 머리: 어느 불씨에서 온 능력인지. from = null(판 시작) | 보스 종류
 export const UI_EMBER_HEAD = Object.freeze({
-  start: Object.freeze({ title: '불씨 능력 고르기', sub: '이번 판 끝까지 이어져요' }),
-  kingBurr: Object.freeze({ title: '왕밤송이의 불씨', sub: '능력을 하나 더 고르세요' }),
-  queenSpider: Object.freeze({ title: '왕거미의 불씨', sub: '능력을 하나 더 고르세요' }),
+  start: Object.freeze({ title: '능력 고르기', sub: '' }),
+  kingBurr: Object.freeze({ title: '왕밤송이 처치', sub: '보스 능력 고르기' }),
+  queenSpider: Object.freeze({ title: '왕거미 처치', sub: '보스 능력 고르기' }),
 });
 const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
 export const UI_EMBER_SLOTS = 3;
@@ -38,7 +38,7 @@ export function uiEmberMarkup(offer, opts = {}) {
   const head = UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
   const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
   const pips = Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('');
-  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title">${head.title}</span><span class="cards-sub">${head.sub}</span></p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
+  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 

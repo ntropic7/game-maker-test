@@ -8,6 +8,7 @@ import { emberMult } from './emberMult.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { INFUSION, META } from './config.js';
 import { infusionOn } from './infusion.js';
+import { KIT_BASE, KIT_WEAPON_BY_ID, draftPower } from './kit.js';
 
 // 종류별 표시 정보(UI·아트가 같은 색을 쓴다)
 export const ITEM_CATS = Object.freeze({
@@ -111,113 +112,36 @@ export const ITEMS = Object.freeze([
   legendItem('fireTower', ['dodam'], ['불꽃 탄을 퍼붓는 큰 요새', '더 많은 적을 노리는 요새', '더 크게 터지는 불꽃 탄', '더 오래 버티는 요새', '가장 많은 적에게 불꽃 비'],
     ['1.2초마다 4발 · 폭발 반경 46 · 20초', '1.2초마다 5발 · 폭발 반경 46 · 20초', '1.2초마다 6발 · 폭발 반경 58 · 20초', '1.2초마다 6발 · 폭발 반경 58 · 30초', '1.2초마다 8발 · 폭발 반경 62 · 32초']),
   // ── 장비(공통) ── 수치: GEAR_STATS(아래), PLAYER.speed·WEAVER.speedScale, ECONOMY.motes.pickR
-  g('boots', '날쌘 짚신', ['이동 속도 +8%', '이동 속도 +16%', '이동 속도 +24%'], {
-    desc: '이동 속도가 빨라져요. 적을 따돌리기 쉬워요.',
-    details: descLines(['걷는 속도 200', '걷는 속도 215', '걷는 속도 229']),
-    detailsBy: Object.freeze({ daol: descLines(['걷는 속도 216', '걷는 속도 232', '걷는 속도 248']) }),
-  }),
-  g('flint', '부싯돌', ['공격력 +10%', '공격력 +20%', '공격력 +30%'], {
-    desc: '무기 피해가 커져요. 등대 폭발은 그대로예요.',
-    details: descLines(['주는 피해 ×1.1', '주는 피해 ×1.2', '주는 피해 ×1.3']),
-  }),
-  g('bigEmber', '큰 불씨', ['공격 범위 +12%', '공격 범위 +24%', '공격 범위 +36%'], {
-    desc: '폭발과 범위 공격이 넓어져요.',
-    descBy: Object.freeze({
-      pio: '회전 등불이 더 넓게 돌고, 별똥별 폭발이 커져요.',
-      daol: '빛실의 폭과 번개가 튀는 거리가 넓어져요.',
-      dodam: '지뢰 폭발, 토템 불 고리, 허수아비가 끌어모으는 범위가 넓어져요.',
-    }),
-    details: descLines(['공격 범위 ×1.12', '공격 범위 ×1.24', '공격 범위 ×1.36']),
-  }),
-  g('oil', '등잔 기름', ['쿨타임 −8%', '쿨타임 −16%', '쿨타임 −24%'], {
-    desc: '무기를 더 자주 써요.',
-    descBy: Object.freeze({
-      pio: '빛탄, 반딧불, 별똥별이 더 자주 나가요.',
-      daol: '번개 장판과 천둥이 더 자주 쳐요.',
-      dodam: '설치물이 더 빨리 준비되고, 포탑도 더 빨리 쏴요.',
-    }),
-    details: descLines(['쿨타임 ×0.92', '쿨타임 ×0.84', '쿨타임 ×0.76']),
-    detailsBy: Object.freeze({
-      pio: descLines(['빛탄 초당 5.4발', '빛탄 초당 6발', '빛탄 초당 6.6발']),
-      dodam: descLines(['포탑 준비 2.8초', '포탑 준비 2.5초', '포탑 준비 2.3초']),
-    }),
-  }),
-  g('bottle', '긴 심지', ['지속 시간 +15%', '지속 시간 +30%', '지속 시간 +45%'], {
-    desc: '무기 효과가 더 오래가요.',
-    descBy: Object.freeze({
-      pio: '반딧불이 더 오래 날아다니며 적을 쫓아요.',
-      daol: '장판이 더 오래 타고, 얼리는 시간도 길어져요.',
-      dodam: '포탑, 토템, 허수아비가 더 오래 버텨요.',
-    }),
-    details: descLines(['지속 시간 ×1.15', '지속 시간 ×1.3', '지속 시간 ×1.45']),
-  }),
-  g('bell', '바람 방울', ['획득 범위 +50%', '획득 범위 +100%', '획득 범위 +150%'], {
-    desc: '경험치 구슬을 더 멀리서 끌어와요.',
-    details: descLines(['획득 반경 60', '획득 반경 80', '획득 반경 100']),
-  }),
-  g('coat', '솜 누비옷', ['최대 하트 +1', '최대 하트 +2'], {
-    desc: '최대 하트가 늘고, 고를 때마다 하트를 1개 채워요.',
-    details: descLines(['최대 하트 +1 · 하트 1개 회복', '최대 하트 +2 · 하트 1개 회복']),
-  }),
+  g('boots', '장화', ['이동 속도 +8%', '이동 속도 +16%', '이동 속도 +24%']),
+  g('flint', '숫돌', ['공격력 +10%', '공격력 +20%', '공격력 +30%']),
+  g('bigEmber', '돋보기', ['공격 범위 +12%', '공격 범위 +24%', '공격 범위 +36%']),
+  g('oil', '톱니바퀴', ['쿨타임 −8%', '쿨타임 −16%', '쿨타임 −24%']),
+  g('bottle', '모래시계', ['지속 시간 +15%', '지속 시간 +30%', '지속 시간 +45%']),
+  g('bell', '자석', ['획득 범위 +50%', '획득 범위 +100%', '획득 범위 +150%']),
+  g('coat', '패딩', ['최대 하트 +1', '최대 하트 +2'], { desc: '하트 1개도 회복한다' }),
   // ── 등대 ── 수치: ECONOMY.cannon, run.js(맡기는 원·충전), LIGHTHOUSE(메아리), BEACON
-  lh('cannon', '등대 포', ['등대를 지키는 포', '더 자주 쏘는 포', '포 두 문'], {
-    desc: '등대에 포를 달아요. 빛갉이를 먼저 쏴서 등대를 지켜요.',
-    details: descLines(['3.5초마다 · 사거리 300 · 피해 30', '2.5초마다 · 사거리 300 · 피해 30', '포 2문 · 2.5초마다 · 피해 30']),
-  }),
-  lh('wideLight', '넓은 등대', ['등대 원 1.5배, 충전 7초', '등대 원 2배, 충전 5초'], {
-    desc: '등대 원이 넓어지고, 등대가 더 빨리 다시 차요.',
-    details: descLines(['등대 원 반경 140 · 충전 7초', '등대 원 반경 180 · 충전 5초']),
-  }),
-  lh('echo', '등대 메아리', ['폭발 한 번 더', '폭발 두 번 더'], {
-    desc: '등대가 터진 뒤 메아리 폭발이 이어져 남은 적을 쓸어 버려요.',
-    details: descLines(['0.6초 뒤 1번 더 · 위력 60%', '0.6초 간격 2번 더 · 위력 60%']),
-  }),
-  lh('sturdy', '튼튼한 등대', ['등대 불빛 +10, 천천히 회복', '등대 불빛 +20, 빠르게 회복'], {
-    desc: '등대 불빛 최대치가 늘고, 시간이 지나면 조금씩 회복돼요.',
-    details: descLines(['불빛 최대 40 · 초당 0.15 회복', '불빛 최대 50 · 초당 0.3 회복']),
-  }),
-  // ── 구조대 ── 수치: run.js(줄·되찾기), combat.js(꼬리 등불), LINE·PIO_WEAPONS·WEAVER·BUILDER(용감한 주민), ECONOMY.whistle
-  cv('longLine', '긴 행렬', ['줄 최대 16명', '줄 최대 20명'], {
-    desc: '줄이 더 길어져요. 주민을 더 많이 모아 한 번에 크게 터뜨릴 수 있어요.',
-    details: descLines(['줄 최대 16명 · 4명 더', '줄 최대 20명 · 8명 더']),
-  }),
-  cv('knot', '매듭', ['맞아도 한 명만 떨어지는 줄', '되찾는 시간 더 길게'], {
-    desc: '맞아도 뒤쪽 줄이 다 떨어지지 않고 1명만 떨어져요. 되찾을 시간도 늘어나요.',
-    details: descLines(['한 명만 떨어짐 · 되찾기 7초', '한 명만 떨어짐 · 되찾기 10초']),
-  }),
-  cv('tailLantern', '꼬리 등불', ['둘레를 태우는 꼬리 3명', '둘레를 태우는 꼬리 5명'], {
-    desc: '줄 끝 주민들이 등불로 주변 적을 태워요.',
-    details: descLines(['꼬리 3명 · 0.5초마다 6 · 반경 40', '꼬리 5명 · 0.5초마다 6 · 반경 40']),
-  }),
-  cv('brave', '용감한 주민', ['더 힘내는 주민들', '훨씬 힘내는 주민들'], {
-    // 캐릭터마다 주민이 돕는 방식이 다르다(카드·가방은 이 줄을 쓴다)
+  lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙는 빛갉이부터 쏜다' }),
+  lh('wideLight', '등대 확장', ['등대 원 1.5배 · 충전 7초', '등대 원 2배 · 충전 5초']),
+  lh('echo', '연속 폭발', ['등대 폭발 1번 더', '등대 폭발 2번 더']),
+  lh('sturdy', '등대 보강', ['등대 체력 +10 · 조금씩 회복', '등대 체력 +20 · 더 빨리 회복']),
+  // ── 구조대 ── 수치: run.js(줄·되찾기), combat.js(꼬리 등불), LINE·PIO_WEAPONS·WEAVER·BUILDER(주민 무장), ECONOMY.whistle
+  cv('longLine', '긴 줄', ['줄 최대 16명', '줄 최대 20명']),
+  cv('knot', '매듭', ['맞아도 1명만 떨어진다', '떨어진 주민이 10초 기다린다']),
+  cv('tailLantern', '꼬리 등불', ['맨 뒤 3명이 둘레를 태운다', '맨 뒤 5명이 둘레를 태운다']),
+  cv('brave', '주민 무장', ['주민 0.6초마다 발사', '주민 0.4초마다 발사'], {
+    // 캐릭터마다 주민이 돕는 방식이 다르다
     levelsBy: Object.freeze({
-      pio: Object.freeze(['더 자주 쏘는 주민들', '훨씬 자주 쏘는 주민들']),
-      daol: Object.freeze(['주민마다 장판 더 뜨겁게', '주민마다 장판 훨씬 뜨겁게']),
-      dodam: Object.freeze(['주민마다 설치 더 빨리', '주민마다 설치 훨씬 빨리']),
-    }),
-    desc: '줄에 선 주민들이 더 자주 쏴요.',
-    descBy: Object.freeze({
-      pio: '줄 선 주민들이 더 자주 쏴서 도와줘요.',
-      daol: '줄 선 주민이 많을수록 장판 피해가 커져요.',
-      dodam: '줄 선 주민이 많을수록 설치물이 더 빨리 준비돼요.',
-    }),
-    details: descLines(['주민 0.6초마다 · 피해 8', '주민 0.4초마다 · 피해 8']),
-    detailsBy: Object.freeze({
-      pio: descLines(['주민 0.6초마다 · 피해 8', '주민 0.4초마다 · 피해 8']),
-      daol: descLines(['주민 1명당 장판 +9% · 최대 +90%', '주민 1명당 장판 +12% · 최대 +120%']),
-      dodam: descLines(['주민 1명당 준비 −6% · 최대 −50%', '주민 1명당 준비 −8% · 최대 −50%']),
+      pio: Object.freeze(['주민 0.6초마다 발사', '주민 0.4초마다 발사']),
+      daol: Object.freeze(['주민 1명당 장판 피해 +9%', '주민 1명당 장판 피해 +12%']),
+      dodam: Object.freeze(['주민 1명당 설치 시간 −6%', '주민 1명당 설치 시간 −8%']),
     }),
   }),
-  cv('whistle', '호루라기', ['가까이 가면 먼저 오는 주민', '더 멀리서도 먼저 오는 주민'], {
-    desc: '근처에 있는 길 잃은 주민이 먼저 다가와 줄을 서요.',
-    details: descLines(['부르는 반경 150', '부르는 반경 250']),
-  }),
+  cv('whistle', '호루라기', ['가까운 주민이 먼저 온다', '먼 주민도 먼저 온다']),
   // ── 즉시 ── 수치는 카드 줄에 있다(ECONOMY.offer)
-  once('rice', '주먹밥', '하트 2개 회복', { desc: '먹으면 바로 하트를 채워요.' }),
-  once('repair', '등대 수리', '등대 불빛 가득', { desc: '등대를 고쳐 불빛을 한 번에 가득 채워요.' }),
-  once('firework', '불꽃놀이', '보이는 적 모두에게 폭발', { desc: '화면에 보이는 모든 적에게 불꽃을 터뜨려요.' }),
-  once('pouch', '빛 주머니', '빛 한 움큼', { desc: '다음 레벨까지 필요한 경험치의 절반을 한 번에 얻어요.' }),
+  once('rice', '주먹밥', '하트 2개 회복', {}),
+  once('repair', '등대 수리', '등대 체력 전부 회복', {}),
+  once('firework', '불꽃놀이', '화면의 적 전부 공격', {}),
+  once('pouch', '경험치 주머니', '경험치 50%', {}),
 ]);
 
 export const ITEM_BY_ID = Object.freeze(Object.fromEntries(ITEMS.map(item => [item.id, item])));
@@ -467,7 +391,8 @@ export function weaponPower(state, weaponId) {
   const star = forgeStar(state, weaponId);
   const forge = META.forge || FORGE_STAR_DEFAULT;
   const perDamage = forge.perStarDamage ?? FORGE_STAR_DEFAULT.perStarDamage;
-  let mult = INFUSION.baseScale * (1 + perDamage * star);
+  // v0.28 주워 쓰는 판: 기본 낮춤은 KIT_BASE, 진화한 무기는 × draftPower(한 방 배율 + 진화한 뒤 단계)
+  let mult = (state.draft ? KIT_BASE * draftPower(state, weaponId) : INFUSION.baseScale) * (1 + perDamage * star);
   if (infusionOn(state)) {
     const perInfusion = forge.perStarInfusion ?? FORGE_STAR_DEFAULT.perStarInfusion;
     mult *= 1 + (INFUSION.mult - 1) * (1 + perInfusion * star);
@@ -483,8 +408,16 @@ export function weaponHaste(state) {
 // 시험 칸(§5): 그 판에서 처음 맡긴 봉인 상자의 무기를 다섯째 칸에 1단계로 넣는다(state.trial = { weapon }). 단계는 카드 단계 표 그대로
 // (state.cards.owned). 이미 시험 칸이 있거나, 그 캐릭터 무기가 아니거나, 벌써 가진 무기면 넣지 않는다(false). 사건 sealTrial은 부르는 쪽(meta.js)
 export function addTrialWeapon(state, weaponId) {
-  const item = ITEM_BY_ID[weaponId];
   const owned = state.cards?.owned;
+  const kit = state.draft ? KIT_WEAPON_BY_ID[weaponId] : null; // v0.28 함께 쓰는 무기
+  if (kit) {
+    if (!state.draft.open?.includes(weaponId)) state.draft.open?.push(weaponId); // 이 판 카드에도 바로 나온다
+    if (state.trial || (owned[weaponId] || 0) > 0) return false;
+    state.trial = { weapon: weaponId };
+    owned[weaponId] = 1;
+    return true;
+  }
+  const item = ITEM_BY_ID[weaponId];
   if (state.trial || !owned || !item || item.cat !== 'weapon' || !itemFor(item, itemChar(state)) || (owned[weaponId] || 0) > 0) return false;
   state.trial = { weapon: weaponId };
   owned[weaponId] = 1;

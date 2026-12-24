@@ -1,24 +1,23 @@
-// 설명서 5쪽(v0.22 설계 2판 §8.3 → v0.23 「친절한 밤」 다시 씀, UI 팀 지시서 §4): 시작 화면과 일시 정지의 "설명서" 단추.
-// v0.23: 어둠 껍데기 · 작은 포획자는 없어졌다(코어 v0.23). 차례는 ① 할 일(구해서 등대로) ② 등대 · 빛 머금기 · 금빛 귀환 ③ 막과 보스
-// ④ 무기 · 카드 · 아이콘 누르기 ⑤ 성장(마을 · 대장간). 쪽마다 기존 아이콘 셋 + 3~4줄. 글은 코드로 사실을 확인했다(쪽마다 근거 주석).
-// 작가 v23 설명서(GROWTH_COPY.v23.manual, 다섯 쪽)가 생기면 그것을 먼저 읽는다. 옛 v22.manual(껍데기 쪽)은 더 읽지 않는다.
-// 도감(처음 보는 것 · 몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
+// 설명서 5쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 구출 ② 폭주와 대폭발 ③ 막과 보스 ④ 무기와 진화 ⑤ 마을. 쪽마다 그림 셋 + 줄 셋.
+// v0.28(오너 테스트 #8): 규칙만 "~한다" 한 줄씩. 사실은 코드로 확인했다(쪽마다 근거 주석).
+// 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
 import { icon } from './icons.js';
 import { uiEsc, uiIconOr } from './bag.js';
+import { kiImg } from '../render/kitIcon.js';
 import { uiStarHtml, uiV22Text } from './v22copy.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UI_MANUAL_PAGES = Object.freeze([
-  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 충전(LIGHTHOUSE.recharge) · 새벽 = 누리 + 구조 목표(mission.js)
-  Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 곁을 지나가면 뒤를 따라와요.', '등대 원 안으로 데려가면 구출돼요.', '등대가 터지고, 나방은 등대 불로 날아들어 타요. 다시 차려면 몇 초 걸려요.', '구조 목표를 채우고 누리를 데려가면 새벽이 와요.']) }),
-  // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3, 충전된 맡기기) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창 · goldScale)
-  Object.freeze({ title: '빛 강화와 금빛 귀환', lines: Object.freeze(['등대가 찼을 때 3명 이상 데려가면 하트가 차고 무기가 강해져요.', '강화가 끝나기 전에 또 데려가면 더 오래가요.', '주민 6명과 적 12마리 이상을 함께 데려가면 금빛 귀환이에요.', '금빛 귀환이면 금빛 카드를 고르고, 강화도 더 오래가요.']) }),
-  // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 우리 열기(v0.23) · 누리(boss.defeatBoss) · 성남(ENRAGE)
-  Object.freeze({ title: '막과 보스', lines: Object.freeze(['밤은 3막으로 나뉘어요. 막마다 끝에 보스가 나와요.', '보스를 처치해야 다음 막으로 넘어가요. 등에 갇힌 사람도 풀려나요.', '마지막 장수풍뎅이를 처치하면 누리가 풀려나요.', '보스를 오래 두면 화가 나서 빨라져요.']) }),
-  // 카드(레벨업) · 진화(상자, 최대 단계 + 짝 장비) · 아이콘 설명(v0.22 §8.2) · 처음 보는 것 카드와 도감(v0.23, v0.24부터 특수몹만 멈춘다)
-  Object.freeze({ title: '무기와 카드', lines: Object.freeze(['레벨이 오르면 카드를 하나 골라요. 무기는 공격을, 장비는 능력치를 올려요.', '최대 단계 무기에 짝 장비가 있으면 상자에서 진화해요.', '아이콘을 누르면 설명이 나와요.', '처음 보는 특이한 적은 판을 멈추고 알려 줘요. 도감에서 다시 볼 수 있어요.']) }),
-  // 엽전(쓰러져도) · 훈련장 · 대장간 봉인 풀기 · 벼리기(META.forge)
-  Object.freeze({ title: '마을과 대장간', lines: Object.freeze(['판이 끝나면 엽전을 받아요. 쓰러져도 받아요.', '훈련장에서 배운 능력은 다음 판에도 남아요.', '대장간에서 봉인을 풀면 그 무기가 카드로 나와요.', '강화한 무기는 빛 강화 효과가 커져요.']) }),
+  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구조 목표(mission.js)
+  Object.freeze({ title: '구출', lines: Object.freeze(['주민 옆을 지나가면 따라온다', '등대에 데려가면 구출되고, 등대가 터진다', '구조 목표를 채우고 누리를 데려가면 클리어']) }),
+  // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
+  Object.freeze({ title: '폭주와 대폭발', lines: Object.freeze(['한 번에 주민 3명 이상: 하트 회복 + 무기 폭주', '한 번에 주민 6명 + 적 12마리: 대폭발 + 황금 카드', '황금 카드는 두 단계씩 오른다']) }),
+  // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
+  Object.freeze({ title: '막과 보스', lines: Object.freeze(['막마다 보스가 나온다. 잡아야 다음 막', '1막, 2막 보스를 잡으면 보스 능력을 하나 고른다', '오래 끌면 보스가 분노한다']) }),
+  // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
+  Object.freeze({ title: '무기와 진화', lines: Object.freeze(['무기 5단계 + 속성 3단계가 되면 등대에서 진화', '어떤 무기든 어떤 속성과 합칠 수 있다', '진화하면 속성 칸이 비어 또 진화할 수 있다']) }),
+  // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
+  Object.freeze({ title: '마을', lines: Object.freeze(['실패해도 엽전을 받는다', '훈련장은 능력치, 대장간은 무기 강화', '단계를 클리어하면 새 무기가 카드에 섞인다']) }),
 ]);
 
 // 쪽마다 그림(있는 아이콘만): 사람 → 등대 → 해(새벽) / 등대 → 빛 → 금빛 별 / 왕밤송이 → 왕거미 → 장수풍뎅이 / 무기 → 장비 → 진화 / 엽전 → 훈련장 → 대장간
@@ -26,7 +25,7 @@ export const UI_MANUAL_ICONS = Object.freeze([
   Object.freeze(['people', 'tower', 'sun']),
   Object.freeze(['tower', 'mote', 'star']),
   Object.freeze(['burr', 'queenSpider', 'beetle']),
-  Object.freeze(['split', 'boots', 'evo-split']),
+  Object.freeze(['kit:flail', 'kit:el-flame', 'kit:flail:flame']), // 그린 아이콘(render/kitIcon.js): 무기 + 속성 = 진화한 무기
   Object.freeze(['coin', 'bld-training', 'bld-forge']),
 ]);
 
@@ -49,7 +48,7 @@ export function uiManualView(page = 0, opts = {}) {
   const n = pages.length;
   const at = Math.max(0, Math.min(n - 1, Math.round(Number(page) || 0)));
   const p = pages[at];
-  const icons = (UI_MANUAL_ICONS[at] || []).map(name => `<i class="mn-icon" aria-hidden="true">${uiIconOr(name, 'star')}</i>`).join('');
+  const icons = (UI_MANUAL_ICONS[at] || []).map(name => `<i class="mn-icon" aria-hidden="true">${name.startsWith('kit:') ? kiImg(...name.split(':').slice(1)) : uiIconOr(name, 'star')}</i>`).join('');
   const dots = pages.map((_, i) => `<i class="mn-dot${i === at ? ' on' : ''}"></i>`).join('');
   return `<div class="manual" id="manual" data-page="${at}">
       <section class="mn-page" id="manual-page" aria-live="polite" aria-label="${uiEsc(`${uiV22Text('manualUi.page', { n: at + 1, total: n })}, ${p.title}`)}">

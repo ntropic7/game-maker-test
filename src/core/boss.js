@@ -5,7 +5,6 @@ import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
 import { dropFrom, say } from './line.js';
-import { showRuleTip } from './run.js';
 import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { addHazard, spawnEnemy } from './enemies.js';
@@ -52,7 +51,6 @@ export function spawnBoss(state) {
   emit(state, 'bossArrive', { x: state.boss.x, y: state.boss.y });
   say(state, 'nuri', NURI_LINES.call[itemChar(state)] || NURI_LINES.call.pio, 2.2);
   // v0.19 QA: 다올은 보스를 감아야 크게 깎인다(감지 않으면 보스전이 끝나지 않는 판이 있었다). 프로필당 한 번 알려 준다.
-  if (state.experiment === 'weaver') showRuleTip(state, 'weaverBoss', '장수풍뎅이 둘레로 원을 그리세요', 3.2, null, 'danger');
 }
 
 function arenaClamp(boss) {

@@ -40,11 +40,11 @@ const dummy = (state, x, y, extra = {}) => spawnEnemy(state, 'moth', x, y, { ...
 const lost = enemy => HP - enemy.hp;
 const count = (events, type, kind = null) => events.filter(e => e.type === type && (!kind || e.kind === kind)).length;
 
-test('능력 목록: 열여섯. 이름 · 효과 · 쓰는 법이 있고, 단계로 여는 것은 단계 순서대로 늘어난다', () => {
+test('능력 목록: 열여섯. 이름 · 효과 한 줄이 있고(덧붙일 것이 있을 때만 둘째 줄), 단계로 여는 것은 단계 순서대로 늘어난다', () => {
   assert.equal(EMBER_LIST.length, 16);
   assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 16);
   for (const item of EMBER_LIST) {
-    assert.ok(item.line && item.tip && EMBER_POWERS[item.id], item.id);
+    assert.ok(item.line && typeof item.tip === 'string' && EMBER_POWERS[item.id], item.id);
     assert.ok(item.line.length <= 30 && item.tip.length <= 30, `${item.id} 글 길이`);
   }
   const open = [0, 1, 2, 3, 4, 5].map(n => emberOpenIds(n).length);

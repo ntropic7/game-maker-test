@@ -2,11 +2,11 @@
 // 줍기·효과는 pickups.js. 설계: afterlight-v019-stage1.md §5.
 // 땅 물건 state.pickups = [{ id, kind: 'mote'|'heal'|'magnet'|'bomb'|'pouch'|'chest'|'goldChest', x, y, value, born, fly?, merged? }]
 import { ECONOMY, META } from './config.js';
-import { MOTE_VALUES, itemsOn, itemChar } from './items.js';
-import { emit, newId, addLight, showTip, announce, makeVillager } from './run.js';
+import { MOTE_VALUES, itemsOn } from './items.js';
+import { emit, newId, addLight, announce, makeVillager } from './run.js';
 import { clamp, dist2 } from './math.js';
 import { blocked, projectToLand } from './terrain.js';
-import { metaTakeSeal, metaSealLog, metaIsLegend, metaNoteSealLost, metaSay } from './meta.js';
+import { metaTakeSeal, metaSealLog, metaIsLegend, metaNoteSealLost } from './meta.js';
 import { GROWTH_COPY } from './growthCopy.js';
 
 // 땅 위 자리 맞추기: 맵 안으로, 나루면 물 밖 기슭으로(주울 수 없는 자리에 떨어지지 않게)
@@ -78,11 +78,13 @@ function scatterMotes(state, x, y, total) {
 
 // 등불 상자(우두머리) · 금빛 상자(gold = true, 중간 보스). Core-C가 우두머리·중간 보스를 쓰러뜨리면 부른다.
 // v0.24(오너 테스트 #5): 떨어질 때의 안내 줄('상자가 떨어졌어!' · '금빛 상자가 떨어졌어!')은 뺐다. 상자는 땅에 보이고 사건 chestDropped가 그림·소리를 낸다.
-export function dropChest(state, x, y, gold = false) {
+// v0.28 el = 그 속성이 든 상자(속성을 품은 대장)
+export function dropChest(state, x, y, gold = false, el = null) {
   const spot = lootGroundSpot(state, x, y, ECONOMY.chest.edge);
   const chest = addPickup(state, gold ? 'goldChest' : 'chest', spot.x, spot.y, 0);
   chest.gold = Boolean(gold);
-  emit(state, 'chestDropped', { id: chest.id, x: spot.x, y: spot.y, gold: Boolean(gold) });
+  chest.el = el;
+  emit(state, 'chestDropped', { id: chest.id, x: spot.x, y: spot.y, gold: Boolean(gold), el });
   return chest;
 }
 
@@ -104,11 +106,7 @@ export function dropSeal(state, x, y, weaponId, byBoss = false) {
   state.lost.push(box);
   metaSealLog(state).dropped.push(weaponId);
   emit(state, 'sealDrop', { weapon: weaponId, legend, x: spot.x, y: spot.y, id: box.id, fromX: x, fromY: y });
-  const copy = GROWTH_COPY.seal;
-  const nuri = byBoss ? copy.nuri?.legendDrop?.[itemChar(state)] : null;
-  if (nuri) announce(state, 'nuri', nuri, 3, 'gold');
-  else if (legend) announce(state, null, copy.dropLegend, 2.6, 'gold');
-  else metaSay(state, copy.by, 'drop', copy.drop, 2.6, 'gold');
+  // v0.28 글은 UI 알림 띠 하나만(사건 sealDrop). 코어 안내 줄까지 같은 말을 두 번 하지 않는다
   return box;
 }
 
@@ -181,10 +179,6 @@ export function nestDrop(state, owl, villager) {
   state.stats.nested = (state.stats.nested || 0) + 1;
   const seal = villager.seal || null;
   emit(state, 'nestDrop', { x: spot.x, y: spot.y, seal, id: villager.id, life: spec.life });
-  // 안내 색: 봉인은 금빛(되찾을 보물), 주민은 위험(작가 GROWTH_COPY.nest)
-  // v0.24(오너 테스트 #5): 주민 둥지 줄은 판에 한 번만(열쇠 'nestDrop'). 그 뒤로는 둥지 그림과 UI 경고 띠(사건 nestDrop)가 알린다
-  if (seal) metaSay(state, GROWTH_COPY.seal.by, 'nestDrop', GROWTH_COPY.nest.drop.seal, 2.6, 'gold');
-  else showTip(state, GROWTH_COPY.nest.drop.villager, 2.6, 'nestDrop', null, 'danger');
   return villager;
 }
 

@@ -1,0 +1,336 @@
+// v0.28 카드 뽑기(레벨업 창 · 첫 창 · 금빛 창 · 상자)와 단계 올리기, 가방. draft가 켜진 판만 쓴다(목록 · 무게 kit.js, 창 열기 · 고르기 lighthouse.js).
+// 규칙: ① 처음 세 창은 새 무기 한 장 ② 속성이 없으면 셋째 창부터 속성 한 장 ③ 가진 무기 · 속성의 다음 단계가 두 창 넘게 안 나오면 꼭 한 장
+// ④ 장비 · 마을 카드는 한 창에 두 장까지 ⑤ 한 번 쓰는 카드(주먹밥 등)는 하트 · 등대가 모자랄 때만. 진화한 무기는 끝없이 오르므로 고를 것이 바닥나지 않는다.
+// 카드 모양은 lighthouse.js 계약을 따르고 { kit: true, el(속성 id), was(지금 단계), plus(진화한 뒤 단계), fuse(이 카드로 진화 준비가 된다) }를 더한다.
+import { ECONOMY, GOLD_CARDS, NAMED } from './config.js';
+import {
+  KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_OFFER, KIT_TOP, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, FUSE_SPEC,
+  KIT_SHARED, draftWeaponCount, fuseGain, fusedEl, fusePlus, isElement, kitDef, kitFor, kitLine, kitName, kitNow, kitOpen, ownedElements,
+} from './kit.js';
+import { ITEMS, ITEM_BY_ID, forgeStar, gearCount, isVillageItem, itemChar, itemFor, itemLine, legendOpen, villageCount } from './items.js';
+import { fusePairs } from './fuse.js';
+
+const kdOwned = state => state.cards.owned;
+
+// 지금 단계와 끝 단계(진화한 무기는 끝이 없다)
+export function kitLevelOf(state, id) {
+  const level = kdOwned(state)[id] || 0;
+  if (fusedEl(state, id)) return KIT_WEAPON_MAX + fusePlus(state, id);
+  if (KIT_TOP[id]) return level + (state.cards.evolved[id] ? 1 : 0);
+  return level;
+}
+export function kitMaxOf(state, id) {
+  const def = kitDef(id);
+  if (def) return fusedEl(state, id) ? Infinity : def.max;
+  return ITEM_BY_ID[id].max + (KIT_TOP[id] ? 1 : 0);
+}
+
+// 단계 올리기(카드 · 금빛 · 상자가 모두 이 길로). 올린 뒤 단계를 돌려준다
+export function kitLevelUp(state, id, by = 1) {
+  const owned = kdOwned(state);
+  for (let i = 0; i < by; i++) {
+    if (kitLevelOf(state, id) >= kitMaxOf(state, id)) break;
+    if (fusedEl(state, id)) state.draft.fused[id].plus += 1;
+    else if (!kitDef(id) && (owned[id] || 0) >= ITEM_BY_ID[id].max) state.cards.evolved[id] = true;
+    else owned[id] = (owned[id] || 0) + 1;
+    if (id === 'coat') {
+      state.player.maxHearts += 1;
+      state.player.hearts = Math.min(state.player.maxHearts, state.player.hearts + 1);
+    }
+  }
+  return kitLevelOf(state, id);
+}
+
+// 카드 한 줄
+function kdLine(state, id, was, level) {
+  if (fusedEl(state, id)) return `공격력 +${Math.round(FUSE_SPEC.perLevel * 100 * (level - was))}%`;
+  const def = kitDef(id);
+  if (def) return kitLine(def, level, was);
+  if (KIT_TOP[id] && level > ITEM_BY_ID[id].max) return KIT_TOP[id];
+  if (was < 1 && ITEM_BY_ID[id].legend) return ITEM_BY_ID[id].desc; // 전설도 처음 나온 카드에는 하는 일을 적는다("빛줄기 2개"만으로는 모른다)
+  return itemLine(ITEM_BY_ID[id], level, itemChar(state));
+}
+
+const KD_CARD = Object.freeze({ kind: 'card', level: 1, max: 1, isNew: false, now: null, from: null, evoFor: null, evo: null, gold: false, desc: null, detail: null, nowDetail: null, kit: true });
+export function kitCard(state, id, gain = 1, extra = {}) {
+  const def = kitDef(id);
+  const item = def || ITEM_BY_ID[id];
+  const was = kitLevelOf(state, id);
+  const max = kitMaxOf(state, id);
+  const level = Math.min(max, was + gain);
+  const el = isElement(id) ? id : fusedEl(state, id);
+  const card = { ...KD_CARD, id, cat: item.cat, name: def ? kitName(state, id) : item.name, icon: item.icon, level, was, max: max === Infinity ? KIT_WEAPON_MAX : max, isNew: was === 0, line: kdLine(state, id, was, level), ...extra };
+  if (item.cat === 'weapon') card.weapon = true;
+  if (item.legend) card.legend = true;
+  if (el) card.el = el;
+  if (max === Infinity) card.plus = level - KIT_WEAPON_MAX;
+  if (kdMakesReady(state, id, level)) card.fuse = true;
+  return card;
+}
+// 이 카드를 고르면 새로 진화할 수 있게 되나
+function kdMakesReady(state, id, level) {
+  const owned = kdOwned(state);
+  if (isElement(id)) return level >= KIT_ELEMENT_MAX && KIT_WEAPONS.some(item => (owned[item.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, item.id));
+  const def = kitDef(id);
+  return Boolean(def) && !fusedEl(state, id) && level >= KIT_WEAPON_MAX && KIT_ELEMENTS.some(item => (owned[item.id] || 0) >= KIT_ELEMENT_MAX);
+}
+
+// 후보 [{ id, group, weight }]. taken = 이미 뽑은 id
+function kdPool(state, exclude = null) {
+  const owned = kdOwned(state);
+  const char = itemChar(state);
+  const w = KIT_OFFER.weights;
+  const out = [];
+  const add = (id, group, scale = 1) => {
+    if (!(exclude && exclude.has(id))) out.push({ id, group, weight: w[group] * scale });
+  };
+  const slots = KIT_WEAPON_SLOTS - draftWeaponCount(state, char) - kdLegends(state, char);
+  for (const def of KIT_WEAPONS) {
+    if (!kitFor(def, char)) continue;
+    const level = owned[def.id] || 0;
+    if (!level) {
+      if (slots > 0 && kitOpen(state, def.id)) add(def.id, 'newWeapon', 1 + KIT_OFFER.starPull * forgeStar(state, def.id)); // 대장간에서 벼린 무기가 더 잘 나온다
+    } else if (fusedEl(state, def.id)) add(def.id, 'fused', 1 / (1 + 0.12 * fusePlus(state, def.id)));
+    else if (level < def.max) add(def.id, 'ownWeapon', level >= 3 ? 1.3 : 1); // 거의 다 키운 것이 조금 더 나온다
+  }
+  for (const item of ITEMS) {
+    if (!item.legend || !itemFor(item, char)) continue;
+    const level = owned[item.id] || 0;
+    if (level ? level < item.max : slots > 0 && legendOpen(state, item.id)) add(item.id, level ? 'ownWeapon' : 'newWeapon', level ? 1 : 0.5);
+  }
+  const elements = ownedElements(state);
+  const waiting = KIT_WEAPONS.some(def => (owned[def.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, def.id)); // 속성만 기다리는 무기가 있다
+  for (const def of KIT_ELEMENTS) {
+    const level = owned[def.id] || 0;
+    if (!level) {
+      if (elements.length < KIT_ELEMENT_SLOTS) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
+    } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : 1);
+  }
+  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
+  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
+  for (const item of ITEMS) {
+    if (item.cat !== 'gear' && !isVillageItem(item)) continue;
+    const level = kitLevelOf(state, item.id);
+    if (level >= kitMaxOf(state, item.id)) continue;
+    if (item.cat === 'gear') {
+      if (level || !gearFull) add(item.id, level ? 'ownGear' : 'newGear');
+    } else if (level || !villageFull) add(item.id, level ? 'ownVillage' : 'newVillage');
+  }
+  return out;
+}
+// 전설도 네 칸 가운데 하나를 쓴다(시험 칸은 빼고)
+function kdLegends(state, char) {
+  const owned = kdOwned(state);
+  return ITEMS.filter(item => item.legend && itemFor(item, char) && (owned[item.id] || 0) > 0 && state.trial?.weapon !== item.id).length;
+}
+
+// 무게 뽑기: 뽑은 것은 pool에서 뺀다. groups가 있으면 그 묶음에서만. 없으면 null
+function kdDraw(state, pool, groups = null) {
+  let total = 0;
+  for (const entry of pool) if (!groups || groups.includes(entry.group)) total += entry.weight;
+  if (total <= 0) return null;
+  let roll = state.rng.next() * total;
+  let pick = -1;
+  for (let i = 0; i < pool.length; i++) {
+    if (groups && !groups.includes(pool[i].group)) continue;
+    pick = i;
+    roll -= pool[i].weight;
+    if (roll < 0) break;
+  }
+  return pool.splice(pick, 1)[0];
+}
+const KD_SIDE = ['ownGear', 'newGear', 'ownVillage', 'newVillage'];
+const KD_OWN = ['ownWeapon', 'ownElement'];
+function kdShuffle(state, list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = state.rng.int(0, i);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// ───────── 첫 창 ───────── 함께 쓰는 무기 셋. 지난 판 첫 창에 나온 것은 뒤로 미룬다(판마다 시작이 다르게)
+export function kitStartWindow(state, exclude = null) {
+  const draft = state.draft;
+  const late = new Set([...draft.avoid, ...(exclude || [])]);
+  const open = kdShuffle(state, KIT_SHARED.filter(id => kitOpen(state, id) && !kdOwned(state)[id]));
+  open.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0));
+  const picks = open.slice(0, 3);
+  draft.startOffer = [...new Set([...draft.startOffer, ...picks])];
+  return picks.map(id => kitCard(state, id, 1, { start: true }));
+}
+
+// ───────── 레벨업 창 ───────── exclude(다시 뽑기) = 방금 본 것
+export function kitWindow(state, exclude = null) {
+  const draft = state.draft;
+  if (!exclude) draft.windows += 1;
+  const n = draft.windows;
+  let pool = kdPool(state, exclude);
+  if (pool.length < 3 && exclude) pool = kdPool(state);
+  const picks = [];
+  const take = groups => {
+    const entry = kdDraw(state, pool, groups);
+    if (entry) picks.push(entry);
+    return entry;
+  };
+  const elements = ownedElements(state);
+  if (n <= KIT_OFFER.freshWeaponUntil) take(['newWeapon']);
+  if (n >= KIT_OFFER.elementFrom && !elements.length) take(['newElement']);
+  else if (draft.dry.element >= KIT_OFFER.dryMax) take(['ownElement']);
+  if (picks.length < 3 && draft.dry.weapon >= KIT_OFFER.dryMax) take(['ownWeapon']);
+  if (picks.length < 3 && n > 1 && !picks.some(entry => KD_OWN.includes(entry.group))) take(KD_OWN);
+  while (picks.length < 3) {
+    const side = picks.filter(entry => KD_SIDE.includes(entry.group)).length >= KIT_OFFER.sideMax;
+    const entry = side ? kdDraw(state, pool, ['ownWeapon', 'ownElement', 'newWeapon', 'newElement', 'fused']) || kdDraw(state, pool) : kdDraw(state, pool);
+    if (!entry) break;
+    picks.push(entry);
+  }
+  draft.dry.element = elements.some(item => item.level < KIT_ELEMENT_MAX) && !picks.some(entry => entry.group === 'ownElement') ? draft.dry.element + 1 : 0;
+  draft.dry.weapon = picks.some(entry => entry.group === 'ownWeapon') ? 0 : draft.dry.weapon + 1;
+  const offer = kdShuffle(state, picks).map(entry => kitCard(state, entry.id));
+  kdNeedy(state, offer);
+  return offer;
+}
+// 하트 · 등대가 모자랄 때만 한 번 쓰는 카드가 장비 · 마을 자리(없으면 마지막 자리)를 바꾼다
+function kdNeedy(state, offer) {
+  const spec = ECONOMY.offer;
+  const { player, lighthouse } = state;
+  const swap = [];
+  if (player.hearts <= player.maxHearts * spec.lowHearts && state.rng.chance(spec.instantChance)) swap.push('rice');
+  if (lighthouse.hp <= lighthouse.maxHp * spec.lowBeacon && state.rng.chance(spec.instantChance)) swap.push('repair');
+  for (const id of swap) {
+    const card = kitInstantCard(id);
+    if (offer.length < 3) offer.push(card);
+    else {
+      let at = offer.findIndex(item => item.cat === 'gear' || item.cat === 'lighthouse' || item.cat === 'caravan');
+      if (at < 0) at = offer.findIndex(item => item.kind === 'card' && !item.fuse);
+      if (at >= 0) offer[at] = card;
+    }
+  }
+}
+export function kitInstantCard(id, gold = false) {
+  const item = ITEM_BY_ID[id];
+  return { ...KD_CARD, id, cat: 'instant', kind: 'instant', name: item.name, icon: item.icon, line: item.levels[0], gold };
+}
+
+// ───────── 금빛 창 ───────── 이름 있는 주민의 금빛 선물(있으면 한 장) + 두 단계씩 오르는 카드
+export function kitGoldWindow(state, context, goldCard) {
+  const { cards, stats } = state;
+  const offer = [];
+  const gifts = GOLD_CARDS.filter(card => card.kind === 'goldGift' && !cards.goldGifts[card.gift]
+    && (context.named.includes(card.from) || cards.gifts[card.gift] || (context.kidsAll && card.gift === 'bread'))
+    && !(card.gift === 'cannon' && (cards.owned.cannon || 0) >= ITEM_BY_ID.cannon.max));
+  const feast = context.kidsAll ? gifts.find(card => card.gift === 'bread') : null;
+  if (feast) offer.push(goldCard(state, feast));
+  else if (gifts.length) offer.push(goldCard(state, gifts[state.rng.int(0, gifts.length - 1)]));
+  else if (stats.cards.filter(item => item.id === 'wick').length < 2 && state.rng.chance(0.4)) offer.push(goldCard(state, GOLD_CARDS.find(card => card.kind === 'wick')));
+  const pool = kdPool(state);
+  const own = kdDraw(state, pool, KD_OWN);
+  if (own) offer.push(kitCard(state, own.id, KIT_OFFER.goldGain, { gold: true }));
+  while (offer.length < 3) {
+    const entry = kdDraw(state, pool);
+    if (!entry) break;
+    offer.push(kitCard(state, entry.id, KIT_OFFER.goldGain, { gold: true }));
+  }
+  while (offer.length < 3) offer.push(kitInstantCard(offer.length === 2 ? 'rice' : 'firework', true));
+  return offer;
+}
+
+// ───────── 상자 ───────── 가진 것의 다음 단계 1개(금빛 3개). 속성을 품은 대장의 상자(el)는 그 속성부터
+export function kitChest(state, gold = false, el = null) {
+  const spec = ECONOMY.chest;
+  const total = gold ? spec.goldLevels : spec.levels;
+  const rewards = [];
+  const ahead = {}; // 이 상자에서 이미 준 단계
+  const levelOf = id => kitLevelOf(state, id) + (ahead[id] || 0);
+  const give = id => {
+    const def = kitDef(id);
+    const item = def || ITEM_BY_ID[id];
+    const was = levelOf(id);
+    const max = kitMaxOf(state, id);
+    ahead[id] = (ahead[id] || 0) + 1;
+    const owned = isElement(id) ? id : fusedEl(state, id);
+    rewards.push({
+      kit: true, id, cat: item.cat, kind: 'level', level: was + 1, was, max: max === Infinity ? KIT_WEAPON_MAX : max, name: def ? kitName(state, id) : item.name, icon: item.icon, line: kdLine(state, id, was, was + 1), now: null, desc: null, detail: null,
+      ...(owned ? { el: owned } : {}), ...(max === Infinity ? { plus: was + 1 - KIT_WEAPON_MAX } : {}), ...(item.legend ? { legend: true } : {}), isNew: was === 0,
+    });
+  };
+  if (el && levelOf(el) < KIT_ELEMENT_MAX && (levelOf(el) > 0 || ownedElements(state).length < KIT_ELEMENT_SLOTS)) give(el);
+  while (rewards.length < total) {
+    const pool = kdPool(state).filter(entry => !entry.group.startsWith('new') && levelOf(entry.id) < kitMaxOf(state, entry.id));
+    for (const entry of pool) entry.weight = (entry.group === 'ownWeapon' || entry.group === 'fused' ? spec.weaponWeight : entry.group === 'ownElement' ? 1.6 : 1) / (1 + (ahead[entry.id] || 0));
+    const entry = kdDraw(state, pool);
+    if (!entry) break;
+    give(entry.id);
+  }
+  if (!rewards.length) for (const id of ['rice', 'pouch']) rewards.push({ id, cat: 'instant', kind: 'instant', level: 1, max: 1, name: ITEM_BY_ID[id].name, icon: ITEM_BY_ID[id].icon, line: ITEM_BY_ID[id].levels[0], desc: null });
+  return rewards;
+}
+
+// ───────── 진화 창 카드 ─────────
+export function kitFuseCard(state, { weapon, el }) {
+  const def = kitDef(weapon);
+  const element = kitDef(el);
+  return { ...KD_CARD, id: `fuse:${weapon}:${el}`, kind: 'fuse', cat: 'evolution', name: `${element.name} ${def.name}`, icon: def.icon, el, line: [element.fused, ...fuseGain(weapon, el)].join(' · '), isNew: true, gold: true, weapon: true, pair: { weapon, el } };
+}
+
+// 속성을 품은 대장이 고르는 속성: 키우던 것이 먼저, 칸이 비면 새것도
+export function kitAura(state) {
+  const elements = ownedElements(state);
+  const pool = [];
+  for (const def of KIT_ELEMENTS) {
+    const own = elements.find(item => item.id === def.id);
+    if (own ? own.level < KIT_ELEMENT_MAX : elements.length < KIT_ELEMENT_SLOTS) pool.push({ id: def.id, group: 'x', weight: own ? 3 : 1 });
+  }
+  if (!pool.length) for (const def of KIT_ELEMENTS) pool.push({ id: def.id, group: 'x', weight: 1 });
+  return kdDraw(state, pool).id;
+}
+
+// ───────── HUD 가방 ─────────
+// 항목은 옛 모양(id · cat · name · icon · level · max · line · next · evolved · star · legend)에 el · plus · fused · ready · signature를 더한다
+export function kitHud(state) {
+  const char = itemChar(state);
+  const owned = kdOwned(state);
+  const pairs = fusePairs(state);
+  const entry = id => {
+    const def = kitDef(id);
+    const item = def || ITEM_BY_ID[id];
+    const level = kitLevelOf(state, id);
+    const max = kitMaxOf(state, id);
+    const el = isElement(id) ? id : fusedEl(state, id);
+    const fused = Boolean(def) && def.cat === 'weapon' && Boolean(el);
+    return {
+      id, kit: true, cat: item.cat, name: def ? kitName(state, id) : item.name, icon: item.icon, level: fused ? KIT_WEAPON_MAX : level, max: max === Infinity ? KIT_WEAPON_MAX : max,
+      line: level > 0 ? (def ? kitNow(def, Math.min(level, def.max)) : kdLine(state, id, Math.max(1, level - 1), level)) : null,
+      next: level < max ? kdLine(state, id, level, level + 1) : null,
+      desc: def ? def.what : item.legend ? item.desc : null, detail: null, nextDetail: null, evoDesc: null,
+      el, fused, plus: fused ? fusePlus(state, id) : 0, evolved: fused || Boolean(KIT_TOP[id] && state.cards.evolved[id]), form: null, evoAlt: null,
+      evoReady: pairs.some(pair => pair.weapon === id || pair.el === id), evoGear: null, evoName: null, evoHas: false,
+      sealed: false, legend: Boolean(item.legend), signature: Boolean(def && def.signature === char),
+      ...(item.cat === 'weapon' ? { star: forgeStar(state, id) } : {}),
+    };
+  };
+  const has = id => (owned[id] || 0) > 0;
+  const weapons = [...KIT_WEAPONS.filter(def => kitFor(def, char) && has(def.id)).sort((a, b) => (a.signature === char ? 0 : 1) - (b.signature === char ? 0 : 1)).map(def => def.id), ...ITEMS.filter(item => item.legend && has(item.id)).map(item => item.id)];
+  const itemsOf = cat => ITEMS.filter(item => item.cat === cat && has(item.id)).map(item => entry(item.id));
+  const gifts = [];
+  for (const info of NAMED) {
+    const gift = info.gift;
+    if (!state.cards.gifts[gift.id]) continue;
+    const golden = Boolean(state.cards.goldGifts[gift.id]);
+    const gold = golden ? GOLD_CARDS.find(card => card.kind === 'goldGift' && card.gift === gift.id) : null;
+    gifts.push({ id: gift.id, cat: 'gift', name: gold ? gold.name : gift.name, icon: gold ? gold.icon : gift.id, level: 1, max: 1, line: gold ? gold.line : gift.line, next: null, evolved: golden, evoReady: false, evoGear: null, evoName: null, evoHas: false, from: info.id });
+  }
+  return {
+    kit: true,
+    weapons: weapons.map(entry),
+    elements: ownedElements(state).map(item => entry(item.id)),
+    gear: itemsOf('gear'),
+    lighthouse: itemsOf('lighthouse'),
+    caravan: itemsOf('caravan'),
+    gifts,
+    slots: { weapon: KIT_WEAPON_SLOTS, element: KIT_ELEMENT_SLOTS, gear: KIT_GEAR_SLOTS, village: KIT_VILLAGE_SLOTS, used: draftWeaponCount(state, char) + kdLegends(state, char) },
+    fuse: pairs, // 지금 등대에서 합칠 수 있는 짝
+    trial: state.trial ? { id: state.trial.weapon, level: owned[state.trial.weapon] || 0 } : null,
+  };
+}

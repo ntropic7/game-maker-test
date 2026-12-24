@@ -129,7 +129,7 @@ export function updateMilkyway(state, dt) {
         const across = Math.abs(dx * milkySin[k] - dy * milkyCos[k]);
         if (along < -boss.radius || across > half + boss.radius) continue;
         fx.milkyBossAt = state.t;
-        damageBoss(state, damage * spec.bossScale, 'shot');
+        damageBoss(state, damage * spec.bossScale, 'shot', 'milkyway');
         break;
       }
     }
@@ -254,7 +254,7 @@ function slamHalo(state, halo) {
   }
   const boss = state.boss;
   // 다올 무기처럼 보스에게는 껍질과 상관없는 고정 피해(cause 'loop')
-  if (legendBossLive(boss) && dist2(boss.x, boss.y - 30, halo.x, halo.y) < (r + boss.radius) ** 2) damageBoss(state, damage * spec.bossScale, 'loop');
+  if (legendBossLive(boss) && dist2(boss.x, boss.y - 30, halo.x, halo.y) < (r + boss.radius) ** 2) damageBoss(state, damage * spec.bossScale, 'loop', 'moonHalo');
   halo.phase = 'slam';
   halo.r = r;
   halo.t = 0;
@@ -426,7 +426,7 @@ function flyShells(state, tower, dt) {
       if (damageEnemy(state, enemy, damage, 'fireTower', (enemy.x - shell.tx) / d, (enemy.y - shell.ty) / d, spec.knock)) kills++;
     }
     const boss = state.boss;
-    if (legendBossLive(boss) && dist2(boss.x, boss.y - 30, shell.tx, shell.ty) < (r + boss.radius) ** 2) damageBoss(state, damage * spec.bossScale, 'loop');
+    if (legendBossLive(boss) && dist2(boss.x, boss.y - 30, shell.tx, shell.ty) < (r + boss.radius) ** 2) damageBoss(state, damage * spec.bossScale, 'loop', 'fireTower');
     emit(state, 'fireTowerShell', { id: tower.id, x: shell.tx, y: shell.ty, r, kills });
   }
   shells.length = keep;

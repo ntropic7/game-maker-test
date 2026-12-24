@@ -7,23 +7,26 @@
 import { formatTime } from '../save.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { affordableCount, canUnseal, unsealCost, trainCost } from '../growth.js';
+import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { uiEsc, uiItemIcon, uiItemIconName, uiCatOf, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
+import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
+import { kiImg } from '../render/kitIcon.js';
+import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
+import { uiKitIcon } from './kitCards.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// v0.22 오너 테스트 #4 질문(설계 afterlight-v022-signature.md §16): 다르다(s1) / 껍데기 깨기(s2) / 빛 머금기(s3) + 빠져듦(x1) · 한 판 더(x3).
-// v0.21의 m1~m3과 뜻이 달라 id를 새로 쓴다. x1·x3 문구는 v0.14부터 그대로다(판 기록 비교). 캐릭터와 상관없이 같은 질문을 쓴다.
-// v0.23(UI 팀, PM 판단 요청): 껍데기가 없어져 s2(껍데기 깨기)를 이번 판의 약속을 묻는 k1(멈춤 설명 카드)로 바꿨다. 뜻이 달라 id를 새로 쓴다.
+// v0.28 오너 테스트 #9 질문: 무기가 판마다 다른가(w1) · 진화가 세졌나(w2) · 글(w3) + 빠져듦(x1) · 한 판 더(x3).
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x1 · x3 문구는 v0.14부터 그대로다
 export const UI_SURVEY = [
-  { id: 's1', kind: 'yn', text: '다른 서바이벌 게임과 다르다고 느꼈나요?' },
-  { id: 'k1', kind: 'yn', text: '멈춰서 나오는 설명 카드가 도움이 됐나요?' },
-  { id: 's3', kind: 'yn', text: '주민을 데려간 뒤 무기가 강해지는 게 느껴졌나요?' },
+  { id: 'w1', kind: 'yn', text: '판마다 다른 무기로 싸우는 맛이 있었나요?' },
+  { id: 'w2', kind: 'yn', text: '진화한 무기가 확실히 세졌나요?' },
+  { id: 'w3', kind: 'yn', text: '아직도 AI 같은 글이 있었나요?' },
   { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
@@ -33,14 +36,14 @@ export const uiSurveyAnswered = (answers, survey = UI_SURVEY) => survey.filter(q
   : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
 // 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
 // 아주 좁은 화면(≤340)에서는 "답하기"를 감춰 개수 칩과 겹치지 않게 한다(글은 남아 읽기 도우미·복사에 그대로).
-export const uiSurveyLabel = (answered, total) => (answered >= total ? '답해 줘서 고마워요' : `질문 ${total}개<span class="st-verb"> 답하기</span> <small>· 10초</small>`);
+export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' : `질문 ${total}개<span class="st-verb"> 답하기</span> <small>· 10초</small>`);
 
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
-  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '빛탄을 쉬지 않고 쏴요' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '빛실로 원을 그려 장판을 깔아요' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈추면 포탑을 세워요' },
+  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏜다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '실로 두르면 안쪽이 불탄다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈추면 포탑을 세운다' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -77,8 +80,8 @@ export function uiCharRecord(profile, id) {
 // 캐릭터 칸의 짧은 기록 두 줄: 새벽을 봤으면 "새벽 2번" / "최고 4:51", 아니면 "3판" / "최고 레벨 9". 처음이면 null.
 export function uiCharRecordLines(record) {
   if (!record || !record.runs) return null;
-  if (record.clears > 0) return [`새벽 ${record.clears}번`, record.fastestDawn != null ? `최고 ${formatTime(record.fastestDawn)}` : ''];
-  return [`${record.runs}판`, record.bestLevel ? `최고 레벨 ${record.bestLevel}` : '새벽은 아직'];
+  if (record.clears > 0) return [`클리어 ${record.clears}번`, record.fastestDawn != null ? `최고 ${formatTime(record.fastestDawn)}` : ''];
+  return [`${record.runs}판`, record.bestLevel ? `최고 레벨 ${record.bestLevel}` : '클리어 없음'];
 }
 
 // 마지막으로 한 캐릭터(시작 화면이 처음 고른 채로 보여 줄 캐릭터)
@@ -110,7 +113,7 @@ export function uiCharTiles(profile, selected) {
     const rec = lines
       ? `<span class="ct-rec">${lines.filter(Boolean).map(line => `<span>${uiEsc(line)}</span>`).join('')}</span>`
       : '<span class="ct-rec fresh"><i class="ct-star"></i>아직 안 함</span>';
-    const label = `${char.name}, ${char.kind}. ${char.desc}. ${lines ? lines.filter(Boolean).join(', ') : '아직 안 해 봄'}${record.bestRank ? `. 최고 랭크 ${record.bestRank}, ${record.bestScore}점` : ''}`;
+    const label = `${char.name}, ${char.kind}. ${char.desc}. ${lines ? lines.filter(Boolean).join(', ') : '아직 안 함'}${record.bestRank ? `. 최고 랭크 ${record.bestRank}, ${record.bestScore}점` : ''}`;
     // v0.20 그 캐릭터의 최고 랭크: 이름 옆 작은 도장(글자만). 아직 없으면 그리지 않는다
     const best = record.bestRank ? `<b class="ct-rank grade-${record.bestRank}">${record.bestRank}</b>` : '';
     return `<button class="char-tile char-${char.id}${on ? ' on' : ''}${lines ? '' : ' fresh'}" id="char-${char.id}" type="button" data-char="${char.id}" aria-pressed="${on}" aria-label="${uiEsc(label)}">
@@ -150,27 +153,8 @@ export function uiCodexRow(profile) {
     </button>`;
 }
 
-// ── v0.20 랭크(작가 §5.3): 등급 도장(S·A·B·C·D) · 등급 제목 · 점수 · 신기록 · 항목 6개 막대 · 다음 판 한 줄 ──
+// ── v0.20 랭크(작가 §5.3): 등급 도장(S·A·B·C·D) · 점수 · 최고 기록 · 항목 6개 막대. v0.28 등급 칭찬과 충고 줄은 뺐다(막대가 말한다) ──
 export const UI_RANK_GRADES = ['S', 'A', 'B', 'C', 'D'];
-export const UI_RANK_TITLE = { S: '최고예요!', A: '훌륭해요!', B: '잘했어요!', C: '아슬아슬했어요', D: '아쉬워요' };
-const UI_RANK_TIPS = {
-  rescue: '주민을 더 많이 데려가 보세요.',
-  dawn: '구조 목표를 채우고 누리를 데려가야 새벽이 와요.',
-  gold: '주민과 적을 함께 끌고 와서 금빛 귀환을 노려 보세요.',
-  beacon: '빛갉이가 등대에 붙으면 먼저 처치하세요.',
-  safe: '빨간 예고가 보이면 먼저 피하세요.',
-  growth: '상자를 열어 무기를 진화시켜 보세요.',
-};
-// 다음 판 한 줄: 잃은 점수(max − score)가 가장 큰 항목 하나(같으면 앞 항목). S이거나 잃은 점수가 없으면 빈 글
-export function uiRankHint(rank) {
-  if (!rank || rank.grade === 'S' || !Array.isArray(rank.parts)) return '';
-  let pick = null;
-  for (const part of rank.parts) {
-    const lost = (Number(part.max) || 0) - (Number(part.score) || 0);
-    if (lost > 0.05 && (!pick || lost > pick.lost)) pick = { id: part.id, lost };
-  }
-  return pick ? UI_RANK_TIPS[pick.id] || '' : '';
-}
 const uiScoreText = value => (Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10));
 // 항목 한 줄(작가 형식): "구조 28/35 · 72명"
 export const uiRankPartText = part => `${part.label} ${uiScoreText(Number(part.score) || 0)}/${part.max}${part.note ? ` · ${part.note}` : ''}`;
@@ -201,11 +185,9 @@ function uiRankParts(rank) {
         ${part.note ? `<span class="rk-note">${uiEsc(part.note)}</span>` : ''}
       </li>`;
   }).join('');
-  const hint = uiRankHint(rank);
   const label = rank.parts.map(uiRankPartText).join(', ');
   return `<section class="rank-parts-block" id="rank-parts" aria-label="점수 항목">
       <ol class="rank-parts" role="img" aria-label="${uiEsc(label)}">${rows}</ol>
-      ${hint ? `<p class="rank-hint" id="rank-hint"><i class="rh-icon" aria-hidden="true">${icon('lamp')}</i><span><b>다음 판</b> ${uiEsc(hint)}</span></p>` : ''}
     </section>`;
 }
 
@@ -218,11 +200,11 @@ export function uiSummaryChar(summary) {
   return uiCharById(id || 'pio').id;
 }
 
-// 끝난 까닭 제목(작가 문장): 새벽이 밝았어! / 등대가 꺼졌어… / 등불이 꺼졌어…(하트를 다 잃음)
+// 끝난 까닭 제목
 export function uiResultTitle(summary) {
-  if (summary.result === 'dawn') return '새벽이 밝았어요!';
-  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌어요';
-  return '쓰러졌어요';
+  if (summary.result === 'dawn') return '클리어';
+  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌다';
+  return '쓰러졌다';
 }
 
 // 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([{ id, card, t, via, form? }] 또는 [무기 id]). 옛 요약(weapons)도 받는다.
@@ -245,12 +227,13 @@ function uiRunEmbers(summary) {
   const ids = summary.embers && Array.isArray(summary.embers.powers) ? summary.embers.powers : [];
   const powers = ids.map(id => EMBER_BY_ID[id]).filter(Boolean);
   if (!powers.length) return '';
-  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`이번 판 불씨 능력: ${powers.map(item => item.name).join(', ')}`)}">
-      <p class="rb-title" aria-hidden="true">불씨 능력</p>
+  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`보스 능력: ${powers.map(item => item.name).join(', ')}`)}">
+      <p class="rb-title" aria-hidden="true">보스 능력</p>
       <span class="re-list" aria-hidden="true">${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i>${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</span>
     </section>`;
 }
 function uiRunBagMarkup(summary) {
+  if (Array.isArray(summary && summary.fusions)) return uiKitRunBag(summary); // v0.28 주워 쓰는 판
   const { parts, evolutions } = uiRunBagParts(summary);
   if (!parts.length && !evolutions.length) return '';
   const slot = part => {
@@ -271,8 +254,8 @@ function uiRunBagMarkup(summary) {
 }
 
 // 새로 발견(result.found.newly, 진화 먼저): 처음 본 진화·몬스터·아이템 이름표
-const UI_FOUND_ORDER = { evolutions: 0, monsters: 1, items: 2 };
-const UI_FOUND_WORD = { evolutions: '진화', monsters: '몬스터', items: '아이템' };
+const UI_FOUND_ORDER = { fusions: 0, evolutions: 0, items: 1, monsters: 2 };
+const UI_FOUND_WORD = { fusions: '진화', evolutions: '진화', monsters: '몬스터', items: '아이템' };
 function uiFoundStrip(found) {
   const newly = found && Array.isArray(found.newly) ? [...found.newly].sort((a, b) => (UI_FOUND_ORDER[a.type] ?? 3) - (UI_FOUND_ORDER[b.type] ?? 3)) : [];
   if (!newly.length) return '';
@@ -281,11 +264,16 @@ function uiFoundStrip(found) {
       const [weapon, form] = String(entry.id).split(':'); // '무기' | '무기:b'(v0.27)
       return icon(uiItemIconName(evolutionOf(weapon, form) || { id: `evo:${weapon}` }, 'evolution'));
     }
+    if (entry.type === 'fusions') { // '무기:속성'
+      const [weapon, el] = String(entry.id).split(':');
+      return KIT_WEAPON_BY_ID[weapon] ? kiImg(KIT_WEAPON_BY_ID[weapon].icon, el) : icon('star');
+    }
+    if (entry.type === 'items' && (KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id])) return kiImg((KIT_WEAPON_BY_ID[entry.id] || KIT_ELEMENT_BY_ID[entry.id]).icon);
     if (entry.type === 'items') return uiItemIcon(ITEM_BY_ID[entry.id] || { id: entry.id }, ITEM_BY_ID[entry.id] ? uiCatOf(ITEM_BY_ID[entry.id]) : 'weapon');
     return icon(['burr', 'kingBurr', 'gnawer', 'moth', 'crown', 'beetle'].includes(entry.id) ? entry.id : entry.id === 'elite' ? 'crown' : 'moth');
   };
   const label = `새로 발견: ${newly.map(entry => `${UI_FOUND_WORD[entry.type] || ''} ${entry.name}`).join(', ')}`;
-  return `<section class="found-new${newly.some(entry => entry.type === 'evolutions') ? ' has-evo' : ''}" id="found-new" role="img" aria-label="${uiEsc(label)}">
+  return `<section class="found-new${newly.some(entry => entry.type === 'evolutions' || entry.type === 'fusions') ? ' has-evo' : ''}" id="found-new" role="img" aria-label="${uiEsc(label)}">
       <p class="fn-title" aria-hidden="true"><i class="fn-star"></i>새로 발견</p>
       <span class="fn-list" aria-hidden="true">${newly.map((entry, i) => `<span class="fn-chip type-${entry.type}" style="--d:${i}"><i>${glyph(entry)}</i>${uiEsc(entry.name)}</span>`).join('')}</span>
     </section>`;
@@ -297,16 +285,16 @@ function uiRunStats(summary, r) {
   if (summary.chests > 0) parts.push(['chest', `상자 ${summary.chests}개`]);
   if (summary.lanternsLit > 0) parts.push(['lamp', `등롱 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
-  if (golds > 0) parts.push(['star', `금빛 귀환 ${golds}번`]);
+  if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
   if (summary.midbossDefeatedAt != null) parts.push(['burr', `왕밤송이 ${formatTime(summary.midbossDefeatedAt)}`]);
-  if (summary.stolen > 0) parts.push(['moth', `부엉이에게 빼앗긴 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push(['moth', `빼앗긴 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
-  return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('<i class="rs-sep" aria-hidden="true">·</i>')}</p>`;
+  return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }
 
 // v0.23 판 기록 복사(오너 테스트 #4: 접힌 질문 안에 숨어 있어 잊고 닫았다): 결과 아래 단추 줄 위에 늘 보이는 한 줄 단추.
 // 기록에서 다시 연 결과(record)는 "이 판 기록 복사", 기록 화면은 "최근 판 기록 복사"(ui.js). 복사가 막히면 아래 칸(copy-text)에 글을 펼친다
-export const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '판이 끝난 뒤에도 여기서 복사할 수 있어요.', done: '기록 복사 완료', hold: '길게 눌러 복사' });
+export const UI_COPY_LABEL = Object.freeze({ result: '판 기록 복사', record: '이 판 기록 복사', recent: '최근 판 기록 복사', note: '', done: '기록 복사 완료', hold: '길게 눌러 복사' });
 export const uiCopyButton = (id, label) => `<button class="ghost copy-button" id="${id}" type="button"><i aria-hidden="true">${icon('copy')}</i><span>${uiEsc(label)}</span></button>`;
 export const uiCopyArea = id => `<textarea class="copy-fallback" id="${id}" readonly hidden aria-label="판 기록"></textarea>`;
 
@@ -431,7 +419,7 @@ function uiReachHead(summary, r, rankLabel) {
   const reach = uiReachLine(summary);
   const best = reach && uiReachBest(summary, r);
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
-  const sub = r.scene || (win ? `누리와 주민 ${banked}명 구출 · ${time}` : reach ? '' : `${time} 동안 버텼어요.`);
+  const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
       <h2 id="result-title" tabindex="-1"><span class="result-sigil" aria-hidden="true">${icon(sigil)}</span>${uiEsc(uiResultTitle(summary))}</h2>
@@ -458,7 +446,7 @@ function uiShardsBlock(growth) {
 }
 
 // 3·4. 마을 식구 +N · 열린 건물 · 찾은 봉인(칸마다 "{weapon} 봉인", 전설은 금빛)
-const uiSealName = id => (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || id;
+const uiSealName = id => (KIT_WEAPON_BY_ID[id] && KIT_WEAPON_BY_ID[id].name) || (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || id;
 const uiSealLegend = id => uiIsLegend({ id }) || Boolean(GROWTH_COPY.legends[id]);
 function uiGainsBlock(growth) {
   if (!growth) return '';
@@ -474,7 +462,7 @@ function uiGainsBlock(growth) {
     const sealAt = uiSealAt(growth);
     const chips = growth.seals.map((id, i) => {
       const legend = uiSealLegend(id);
-      return `<span class="sf-chip${legend ? ' legend' : ''}" data-weapon="${uiEsc(id)}" style="--d:${(sealAt + i * UI_SEAL_STEP).toFixed(2)}s"><i>${icon(uiItemIconName(ITEM_BY_ID[id] || { id, icon: id }, 'weapon'))}</i>${uiEsc(uiFill(R.sealItem, { weapon: uiSealName(id) }))}</span>`;
+      return `<span class="sf-chip${legend ? ' legend' : ''}" data-weapon="${uiEsc(id)}" style="--d:${(sealAt + i * UI_SEAL_STEP).toFixed(2)}s"><i>${uiKitIcon({ ...(ITEM_BY_ID[id] || {}), id, icon: id, cat: 'weapon' })}</i>${uiEsc(uiFill(R.sealItem, { weapon: uiSealName(id) }))}</span>`;
     }).join('');
     seals = `<section class="seal-found" id="result-seals" role="img" aria-label="${uiEsc(`${R.sealsNew} ${growth.seals.map(id => uiFill(R.sealItem, { weapon: uiSealName(id) })).join(', ')}`)}" style="--d:${sealAt.toFixed(2)}s">
         <p class="sf-title" aria-hidden="true">${uiEsc(R.sealsNew)}</p>
@@ -493,7 +481,7 @@ function uiRankBlock(rank, summary, found) {
   const beforeGrade = before && UI_RANK_GRADES.includes(before) ? before : null;
   const tags = [
     uiSummaryStep(summary) > 1 ? `<span class="rank-deep" id="rank-deep">${uiEsc(uiStepName(uiSummaryStep(summary)))}</span>` : '',
-    found.rankRecord ? `<span class="rank-new" id="rank-new"><i class="rb-star"></i>신기록!</span>` : '',
+    found.rankRecord ? `<span class="rank-new" id="rank-new"><i class="rb-star"></i>최고 기록</span>` : '',
     beforeGrade ? `<span class="rank-before" id="rank-before">지난 최고 ${beforeGrade}</span>` : '',
     summary.mission && summary.mission.goal ? `<span class="rank-goal${summary.mission.done || rank.missionMet ? ' met' : ''}">구조 목표 ${Math.round(summary.mission.rescued ?? summary.banked ?? 0)}/${summary.mission.goal}</span>` : '',
   ].filter(Boolean).join('');
@@ -501,7 +489,6 @@ function uiRankBlock(rank, summary, found) {
       <div class="rank-head">
         ${uiRankStamp(rank)}
         <div class="rk-text">
-          <p class="grade-title" id="rank-title">${uiEsc(UI_RANK_TITLE[rank.grade])}</p>
           ${tags ? `<p class="rank-tags">${tags}</p>` : ''}
         </div>
       </div>
@@ -509,25 +496,7 @@ function uiRankBlock(rank, summary, found) {
     </section>`;
 }
 
-// v0.26 이야기 갈고리(설계 v026 §4.4): 쓰러진 판이면 아직 남은 이야기 한 줄(누가 아직 붙잡혀 있나). 새벽 판 · 기록 다시 보기는 없다
-export const UI_STORY_HOOK = Object.freeze({
-  kingBurr: '첫 번째 불씨는 왕밤송이가 삼키고 있어요.',
-  queenSpider: '다음 불씨는 왕거미가 삼키고 있어요.',
-  beetle: '마지막 불씨는 장수풍뎅이가 삼키고 있어요. 누리도 거기 있어요.',
-  nuri: '불씨 셋을 다 찾았어요. 주민을 조금만 더 데려오면 새벽이에요.',
-});
-export function uiStoryHook(summary) {
-  if (!summary || summary.result === 'dawn') return '';
-  const acts = summary.acts && Array.isArray(summary.acts.bossKilledAt) ? summary.acts.bossKilledAt : null;
-  if (summary.bossDefeatedAt != null) return UI_STORY_HOOK.nuri;
-  if (summary.night && summary.night !== 'orchard') return '';
-  const act = uiNum(summary.act) || 1;
-  if (act >= 3 || (acts && acts[1] != null)) return UI_STORY_HOOK.beetle;
-  if (act === 2 || (acts && acts[0] != null)) return UI_STORY_HOOK.queenSpider;
-  return UI_STORY_HOOK.kingBurr;
-}
-
-// 6. 다음 목표 한 줄(작가 §4, 하나만): 망루가 막 열림 → 이번 판 봉인을 지금 풀 수 있음 → 엽전이 모자람 → 배울 훈련 있음 → 쓰러진 자리(보스 · 3막 · 2막 · 1막)
+// 6. 다음 목표 한 줄(하나만): 망루가 막 열림 → 이번 판에 쓴 무기를 강화할 수 있음 → 전설 무기 해금 → 배울 훈련 있음 → 쓰러진 자리(보스 · 3막 · 2막 · 1막)
 export function uiNextGoal(summary, result, growth) {
   const N = GROWTH_COPY.result.next;
   const r = result || {};
@@ -535,18 +504,17 @@ export function uiNextGoal(summary, result, growth) {
   const char = uiSummaryChar(summary);
   if (r.stepUp && r.stepUp.opened) return ''; // v0.27 새 단계 묶음이 다음 목표를 말한다
   if (growth && growth.opened.includes('tower')) return N.tower;
-  if (profile && growth && growth.seals.length) {
-    const ready = growth.seals.find(id => canUnseal(profile, char, id));
-    if (ready) return uiFill(N.forge, { weapon: uiSealName(ready) });
-    const view = uiVillageView(profile);
-    const want = growth.seals
-      .map(id => ({ id, cost: unsealCost(char, id) }))
-      .filter(item => item.cost != null && view.shards < item.cost)
-      .sort((a, b) => a.cost - b.cost)[0];
-    if (want && view.buildings.forge) return uiFill(N.forgeSave, { n: want.cost - view.shards, weapon: uiSealName(want.id) });
-  }
   if (profile) {
     const view = uiVillageView(profile);
+    if (view.buildings.forge) {
+      const list = forgeWeapons(profile, char);
+      const used = summary.items || {};
+      const hurt = id => ((summary.byWeapon && summary.byWeapon[id] && summary.byWeapon[id].dmg) || 0);
+      const up = list.filter(entry => entry.canForge && used[entry.id]).sort((a, b) => hurt(b.id) - hurt(a.id))[0];
+      if (up) return uiFill(N.forgeUp, { weapon: uiSealName(up.id) });
+      const legend = list.find(entry => entry.legend && entry.canUnseal);
+      if (legend) return uiFill(N.forge, { weapon: uiSealName(legend.id) });
+    }
     const canTrain = view.buildings.training && Object.keys(GROWTH_COPY.train).some(id => {
       const cost = trainCost(profile, id);
       return cost != null && view.shards >= cost;
@@ -572,7 +540,7 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
   }).join('');
   return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
       ${rows}
-      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>고마워요! 아래 단추로 기록을 복사해 보내 주세요.</p>
+      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>아래 단추로 기록 복사</p>
     </div>`;
 }
 
@@ -618,20 +586,17 @@ export function uiResultMarkup({ summary, answers, result }) {
   const found = r.found || {};
   const before = found.rankBefore && typeof found.rankBefore === 'object' ? found.rankBefore.grade : found.rankBefore;
   const beforeGrade = before && UI_RANK_GRADES.includes(before) ? before : null;
-  const rankLabel = rank ? `랭크 ${rank.grade}, ${rank.score}점.${found.rankRecord ? ' 신기록!' : ''}${beforeGrade ? ` 지난 최고 ${beforeGrade}.` : ''}` : '';
+  const rankLabel = rank ? `랭크 ${rank.grade}, ${rank.score}점.${found.rankRecord ? ' 최고 기록.' : ''}${beforeGrade ? ` 지난 최고 ${beforeGrade}.` : ''}` : '';
   const growth = uiResultGrowth(summary, r);
   const seq = uiResultSeq(growth);
   let next = '';
   if (!record) try { next = uiNextGoal(summary, r, growth); } catch { next = ''; }
-  let hook = '';
-  if (!record) try { hook = uiStoryHook(summary); } catch { hook = ''; }
   // 살 게 있으면 마을로가 빛난다(새 프로필 기준)
   let canBuy = 0;
   try { canBuy = r.profile ? affordableCount(r.profile) : 0; } catch { canBuy = 0; }
   return `<section class="result-screen ${win ? 'win' : 'lose'}${lighthouse ? ' lighthouse' : ''}${rank ? ` has-rank rank-${rank.grade}` : ''}${growth ? ' has-growth' : ''}${record ? ' record' : ''} char-${played}" style="--seq:${seq}s" data-seq="${seq}" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-rank-label">
       <div class="result-scroll" id="result-scroll">
         ${uiReachHead(summary, r, rankLabel)}
-        ${hook ? `<p class="result-hook" id="result-hook"><i aria-hidden="true">${icon('tower')}</i><span>${uiEsc(hook)}</span></p>` : ''}
         ${record ? '' : uiStepUpBlock(r.stepUp)}
         ${uiShardsBlock(growth)}
         ${uiGainsBlock(growth)}
@@ -642,7 +607,7 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${uiFoundStrip(r.found)}
         ${uiRunEmbers(summary)}
         ${uiRunBagMarkup(summary)}
-        ${uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
+        ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
         ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}

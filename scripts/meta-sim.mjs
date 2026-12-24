@@ -465,6 +465,7 @@ export function playNight(core, api, spec) {
   if (spec.step) options.step = spec.step;
   if (spec.embers !== undefined) options.embers = first ? null : spec.embers;
   if (spec.forms !== undefined) options.forms = !first && Boolean(spec.forms);
+  if (spec.draft) options.draft = spec.draft; // v0.28 주워 쓰는 판
   const state = startNight(options);
   const sig = createSignatureTracker();
   sig.start(state);
@@ -476,8 +477,9 @@ export function playNight(core, api, spec) {
       .map(([k]) => k).filter(k => SPEC_KEYS.has(k) && !own.has(k))
     : [];
   const strategy = core.bot.STRATEGIES[first ? 'balanced' : C.bot];
-  const bot = core.bot.createBot(spec.form ? { ...strategy, form: spec.form } : strategy); // v0.27 form: 진화 갈래 강제('a' | 'b')
+  const bot = core.bot.createBot(spec.form || spec.start ? { ...strategy, form: spec.form, start: spec.start } : strategy); // v0.27 form: 진화 갈래 강제('a' | 'b')
   const m = {
+    windows: [], // v0.28 [시각, 종류, 고른 카드, 즉시 카드뿐인 창, 즉시 카드를 골랐나]
     levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0, carry: [], fromDrop: [] }, revives: 0, hud: null, nan: null,
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)
     brk: { list: [], gifts: 0, picks: [], spawns: {} },
@@ -502,9 +504,14 @@ export function playNight(core, api, spec) {
     if (state.t > GUARD_SECONDS || steps++ > 60 * GUARD_SECONDS * 2) break;
     if (state.phase === 'cards') {
       const pick = bot.pickCard(state);
+      const card = state.cards.offer.find(item => item.id === pick);
+      m.windows.push([r1(state.t), state.cards.offerKit || (state.cards.offerGold ? 'gold' : state.cards.offerEmber ? 'ember' : 'level'), pick, state.cards.offer.every(item => item.kind === 'instant') ? 1 : 0, card && card.kind === 'instant' ? 1 : 0]);
       if (giftPending) { m.brk.picks.push(pick); giftPending = false; } // 막 선물 뒤 처음 열린 카드 창에서 고른 것
       chooseCard(state, pick);
-    } else if (state.phase === 'chest') claimChest(state);
+    } else if (state.phase === 'chest') {
+      m.windows.push([r1(state.t), 'chest', '', 0, 0]);
+      claimChest(state);
+    }
     const input = bot.input(state);
     const t0 = performance.now();
     stepNight(state, STEP, input);
@@ -608,7 +615,9 @@ export function playNight(core, api, spec) {
     // v0.22 §12.4·§13 시그니처(요약 필드가 먼저, 없으면 상태·사건으로 잰 값, 둘 다 없으면 null)
     sig: sig.finish(state, s),
     // v0.27 단계 · 고른 불씨 능력 · 진화 갈래 · 진화 기록
-    step: s.step ?? 1, embers: s.embers ? s.embers.powers : null, forms: s.forms || {}, evolutions: (s.evolutions || []).map(e => ({ id: e.id, t: e.t, form: e.form || 'a' })),
+    step: s.step ?? 1, embers: s.embers ? s.embers.powers : null, forms: s.forms || {}, evolutions: (s.evolutions || []).map(e => ({ id: e.id, t: e.t, form: e.form || 'a', ...(e.el ? { el: e.el } : {}) })),
+    // v0.28 주워 쓰는 판: 진화 · 무기마다 준 피해와 처치 · 창
+    fusions: s.fusions || null, byWeapon: s.byWeapon || null, startOffer: s.startOffer || null, windows: m.windows, items: s.items || null,
   };
   return { rec, summary: s, killedAt };
 }

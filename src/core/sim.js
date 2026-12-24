@@ -25,7 +25,7 @@ import { applyStartGift } from './loadout.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
 import { updatePickups, claimChest } from './pickups.js';
 import { updateFlares } from './flare.js';
-import { rerollCards, canReroll, itemsHud } from './lighthouse.js';
+import { rerollCards, canReroll, itemsHud, declineFuse } from './lighthouse.js';
 import { applyMeta, metaHud, metaSummary } from './meta.js';
 import { updateMoru } from './moru.js';
 import { updateSealThieves } from './sealThief.js';
@@ -34,6 +34,11 @@ import { createEmbers, embersHud, embersSummary } from './embers.js';
 import { updateEmbers } from './emberRun.js';
 import { updateForms } from './evoForms.js';
 import { updateStep } from './stepRules.js';
+import { KIT_WEAPONS, KIT_ELEMENTS, fusedName, kitName } from './kit.js';
+import { nextFuse } from './fuse.js';
+import { updateTools } from './tools.js';
+import { updateElements } from './elements.js';
+import { kitLevelOf } from './kitDraft.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -47,7 +52,7 @@ export function startNight(options = {}) {
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
-  state.embers = createEmbers(options.embers, state.firstNight); // v0.27 불씨 능력(없으면 되찾은 불씨 수만 센다)
+  state.embers = createEmbers(options.embers, state.firstNight, state.draft); // v0.27 불씨 능력(없으면 되찾은 불씨 수만 센다)
   if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
   // v0.21 판 밖 성장(growth.metaFor): 훈련·특기 곱과 더하기·하트·등대·다시 뽑기·일어서기·열린 무기·봉인 대기열·대장간. 없으면 옛 동작(모든 무기 열림, 곱 1)
   if (options.meta) applyMeta(state, options.meta);
@@ -82,7 +87,7 @@ export function stepNight(state, dt, input = ZERO) {
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
         // 새벽 끝 예고: 과수원은 강 건너 안개 나루, 나루는 먼 언덕(새벽 언덕).
-        const teaser = state.night.teaser || { place: '안개 나루', line: '강 건너 마을도 불이 꺼졌대' };
+        const teaser = state.night.teaser || { place: '안개 나루', line: '' };
         say(state, 'nuri', teaser.line, 2.2);
         state.events.push({ type: 'dawnTeaser', t: state.t, x: state.lighthouse.x + 380, y: state.lighthouse.y - 420, place: teaser.place, night: state.night.id });
       }
@@ -116,6 +121,8 @@ export function stepNight(state, dt, input = ZERO) {
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
   updateShots(state, scaled);
+  updateTools(state, scaled); // v0.28 함께 쓰는 새 무기(tools.js)
+  updateElements(state, scaled); // v0.28 속성과 진화한 무기의 효과(elements.js). 이 틱에 맞힌 것(draft.hits)을 비운다
   updateForms(state, scaled); // v0.27 둘째 진화가 땅에 남긴 것(evoForms.js: 큰 별 · 불구덩이 · 포탄 · 작은 지뢰 · 번지는 얼음)
   updateEmbers(state, scaled); // v0.27 불씨 능력(emberRun.js)
   updateTailLantern(state, scaled);
@@ -140,9 +147,16 @@ export function stepNight(state, dt, input = ZERO) {
 
 // v0.18 캐릭터: 다올(weaver) · 도담(builder) · 피오(그 밖)
 // v0.19 무기 = ITEMS의 weapon(빛탄·별똥별·빛실·불 장판·허수아비 포함). 옛 WEAPON_CARDS만 세면 새 무기가 빠졌다(Core-B 보고).
-const WEAPON_IDS = ITEMS.filter(item => item.cat === 'weapon').map(item => item.id);
+// v0.28 함께 쓰는 무기(kit.js)까지
+const WEAPON_IDS = [...new Set([...ITEMS.filter(item => item.cat === 'weapon').map(item => item.id), ...KIT_WEAPONS.map(item => item.id)])];
+const KIT_IDS = new Set([...KIT_WEAPONS, ...KIT_ELEMENTS].map(item => item.id));
 export function characterOf(state) {
   return state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio';
+}
+
+function fuseHud(state) {
+  const pair = nextFuse(state);
+  return pair ? { ...pair, name: fusedName(pair.weapon, pair.el) } : null;
 }
 
 export function drainEvents(state) {
@@ -151,7 +165,7 @@ export function drainEvents(state) {
   return events;
 }
 
-export { chooseCard, forceGoldWindow, claimChest, rerollCards };
+export { chooseCard, forceGoldWindow, claimChest, rerollCards, declineFuse };
 
 // 화면 상단 HUD와 테스트가 함께 읽는 요약.
 export function hudSnapshot(state) {
@@ -232,6 +246,10 @@ export function hudSnapshot(state) {
     canReroll: canReroll(state),
     offerEmber: Boolean(state.cards.offerEmber), // v0.27 불씨 능력 창
     offerForm: state.cards.offerForm || null, // v0.27 진화 갈래 창(무기 id)
+    // v0.28 주워 쓰는 판: 창 종류('start' 첫 무기 | 'fuse' 진화 | 'level') · 지금 진화할 수 있는 첫 짝 { weapon, el, name } | null
+    offerKit: state.cards.offerKit || null,
+    fuse: fuseHud(state),
+    byWeapon: state.draft ? state.stats.byWeapon : null, // 무기별 피해(가방)
     embers: embersHud(state), // v0.27 되찾은 불씨 수 · 고른 능력
     chest: state.chest, // 상자 열림 창 { id, gold, x, y, rewards, waited } | null
     // v0.21 성장(Core-M): seals(줄에 선 봉인 무기 id) · revives(남은 일어서기)
@@ -313,9 +331,13 @@ export function runSummary(state) {
     // v0.19 밤 장면: midbossAt · midbossDefeatedAt · elites(쓰러뜨린 우두머리 수) · stolen(부엉이가 채 간 주민) · gnawersKilled · beaconLost
     ...nightSummary(state),
     // v0.19 경제(Core-A): 이번 판 가방(단계 > 0), 진화 기록, 연 상자, 밝힌 등롱, 빛 방울로 모은 빛, 다시 뽑기
-    items: Object.fromEntries(Object.entries(state.cards.owned).filter(([id, level]) => level > 0 && ITEM_BY_ID[id]).map(([id, level]) => [id, level])),
+    items: Object.fromEntries(Object.entries(state.cards.owned).filter(([id, level]) => level > 0 && (ITEM_BY_ID[id] || KIT_IDS.has(id))).map(([id, level]) => [id, state.draft ? kitLevelOf(state, id) : level])),
     evolutions: s.evolutions.map(item => ({ ...item })),
     embers: embersSummary(state), // v0.27 불씨 능력: 고른 것 · 창마다 나온 것
+    // v0.28 주워 쓰는 판: 진화한 순서 [{ weapon, el, t, plus, name }] · 첫 창에 나온 무기 · 무기마다 준 피해와 처치(큰 순서)
+    fusions: state.draft ? state.draft.fusions.map(item => ({ ...item, plus: state.draft.fused[item.weapon].plus, name: kitName(state, item.weapon) })) : null,
+    startOffer: state.draft ? [...state.draft.startOffer] : null,
+    byWeapon: Object.fromEntries(Object.entries(s.byWeapon || {}).sort((a, b) => b[1].dmg - a[1].dmg).map(([id, row]) => [id, { dmg: Math.round(row.dmg), kills: row.kills }])),
     chests: s.chests,
     lanternsLit: s.lanternsLit,
     motes: s.motes,

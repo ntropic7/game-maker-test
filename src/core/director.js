@@ -10,7 +10,7 @@
 // 장면표 시각은 "명목 시각"이고 그 시각이 속한 막이 실제로 시작한 때로 옮겨 읽는다(beatAt). 적의 세기(나방 수·체력·속도 곡선)는
 // "밤 시계"(판 시간)로 읽는다: 막이 일찍 시작해도 뛰지 않고, 보스를 끌어도 멈추지 않는다. 막 보스(state.actBoss)·성난 보스·
 // 어둠 껍데기와 우리(captives.js)·빛 머금기(infusion.js)·첫 판 안내 6단계·처음 보는 것 한 줄.
-import { ENEMIES, CLUSTER, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES, STEP_DIM } from './config.js';
+import { ENEMIES, CLUSTER, LINE, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES, STEP_DIM } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
 import { emit, makeVillager, eventActive, announce } from './run.js';
@@ -28,13 +28,15 @@ import { emberMult } from './emberMult.js';
 import { blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
+import { KIT_ELITES } from './kit.js';
+import { kitAura } from './kitDraft.js';
 
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
 // 첫 판 안내 문장. "줄이 길수록" 힌트는 아래에서 글자로 비교하므로 한 곳에 둔다(copy-audit §0-2).
-const TUTORIAL_TO_LIGHTHOUSE = '주민을 등대로 데려가세요';
-const TUTORIAL_BANK_AGAIN = '등대로 데려가야 폭발이 일어나요';
-const TUTORIAL_FIND_MORE = '줄이 길수록 폭발이 커져요';
+const TUTORIAL_TO_LIGHTHOUSE = '등대로 데려가기';
+const TUTORIAL_BANK_AGAIN = '등대로 데려가면 터진다';
+const TUTORIAL_FIND_MORE = '줄이 길수록 크게 터진다';
 
 // [시각, 값] 표를 선형으로 읽는다(처음 앞·끝 뒤는 그 끝값)
 export function lerpTable(table, t) {
@@ -83,6 +85,12 @@ export function setupNight(state) {
       state.line.push(villager);
     }
     state.stats.maxLine = 2;
+    // v0.28 첫 창(무기 고르기)이 열린 동안은 서 있다. 지나온 길이 없으면 주민이 모두 주인공 자리에 겹쳐 선다: 아래쪽에서 걸어온 길을 깔아 둔다
+    if (state.draft) {
+      const { player } = state;
+      state.trail = [];
+      for (let back = LINE.spacing * 3; back >= 0; back -= 3) state.trail.push({ x: player.x, y: player.y + back });
+    }
     for (let i = 0; i < CLUSTER.activeZones; i++) spawnCluster(state);
   }
 }
@@ -262,7 +270,7 @@ export function updateDirector(state, dt) {
   // 검토 게이트 P0: 40초는 늦었다. 첫 판 첫 행동 전에 "적은 돌다리로만"을 읽게 한다.
   if (state.terrain && !director.ferryTip && (state.stats.stalls > 0 || state.t > 8)) {
     director.ferryTip = true;
-    showRuleTip(state, 'ferryRule', '적은 돌다리로만 건너와요', 3.6);
+    showRuleTip(state, 'ferryRule', '적은 돌다리로만 건넌다', 3.6);
   }
   updateCaged(state, dt);
 }
@@ -416,11 +424,11 @@ export const TUTORIAL_STEPS = STEPS;
 // state.tutorial.stage(마지막으로 띄운 단계) · state.tutorial.stages { 단계: 띄운 시각 } · 사건 tutorialStage { stage, index, text }
 export const TEACH_STAGES = Object.freeze(['rescue', 'bank', 'infuse', 'card', 'boss']);
 const TEACH_TEXT = Object.freeze({
-  rescue: '보리 할머니에게 다가가면 뒤를 따라와요',
+  rescue: '할머니에게 가기',
   bank: TUTORIAL_TO_LIGHTHOUSE,
-  infuse: '빛 강화! 잠깐 무기가 강해져요',
-  card: '아이콘을 누르면 설명이 나와요',
-  boss: '보스를 처치하면 다음 막으로 넘어가요',
+  infuse: '3명 이상 데려가면 무기 폭주',
+  card: '',
+  boss: '보스를 잡으면 2막',
 });
 
 // 단계 글을 한 번만 낸다(이미 띄웠으면 null)
@@ -743,12 +751,17 @@ function setupBeats(state) {
   // v0.22: at은 명목 시각(nominal)을 지금 예상으로 옮긴 값이다(nightHud가 매번 beatEta로 다시 잰다)
   const marks = director.waves.map((wave, i) => ({ kind: 'wave', at: wave.at, nominal: wave.at, index: i + 1, wave: wave.kind }));
   if (beats) {
-    for (const elite of beats.elites) marks.push({ kind: 'elite', at: elite.at, nominal: elite.at, ...(elite.captor ? { captor: true } : null) });
+    for (const elite of elitesOf(state, beats)) marks.push({ kind: 'elite', at: elite.at, nominal: elite.at, ...(elite.captor ? { captor: true } : null) });
     for (const mb of beatMidbosses(beats)) marks.push({ kind: 'midboss', at: mb.at, nominal: mb.at, midboss: mb.kind });
   }
   marks.push({ kind: 'boss', at: state.night.timeline.bossArrive, nominal: state.night.timeline.bossArrive });
   marks.sort((a, b) => a.at - b.at);
   director.marks = marks;
+}
+
+// v0.28 주워 쓰는 판(과수원)은 속성을 품은 대장 다섯(kit.js KIT_ELITES). 첫 판과 나루는 원래 시각에 속성만 품는다
+function elitesOf(state, beats) {
+  return state.draft && state.night.acts && !state.firstNight ? KIT_ELITES : beats.elites;
 }
 
 // 물결: 예고(waveWarning) → 시작(waveStart). index는 몇 번째 물결인지(1부터).
@@ -995,12 +1008,12 @@ function updateBeats(state) {
     }
   }
   // 우두머리(v0.21: 3번, 첫 판도 같다)
-  const elite = beats.elites[beat.elitesDone];
+  const elite = elitesOf(state, beats)[beat.elitesDone];
   if (elite && t >= beatAt(state, elite.at)) {
     beat.elitesDone += 1;
     if (!quiet) {
       const kind = elite.kinds[Math.abs(Math.floor(state.seed) || 0) % elite.kinds.length];
-      const enemy = spawnElite(state, kind);
+      const enemy = state.draft ? spawnElite(state, kind, 430, 500, kitAura(state)) : spawnElite(state, kind);
       // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번(v0.23 장면표에서 뺐다)
       if (enemy && elite.captor && state.night.acts) armCaptor(state, enemy);
     }

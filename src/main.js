@@ -1,7 +1,7 @@
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
 import { gainPower } from './core/embers.js';
-import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, rerollCards, STEP, characterOf } from './core/sim.js';
+import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
 import { createRenderer } from './render/renderer.js';
@@ -9,7 +9,7 @@ import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
-import { loadProfile, saveProfile, applyRun, planNight, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions } from './save.js';
+import { loadProfile, saveProfile, applyRun, planNight, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
 import { WORLD } from './core/config.js';
 import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
@@ -30,7 +30,7 @@ import { uiStoryRead, uiStoryWrite } from './ui/story.js';
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).
 root.classList.add('app');
-root.innerHTML = '<canvas class="stage" id="stage" aria-label="불씨 과수원의 밤"></canvas>';
+root.innerHTML = '<canvas class="stage" id="stage" aria-label="게임 화면"></canvas>';
 const canvas = root.querySelector('#stage');
 const storage = (() => {
   try {
@@ -132,6 +132,12 @@ const ui = createUI(root, {
   onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}) }),
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
+  // v0.28 진화 창 "나중에": 원 밖으로 나갔다 오면 다시 묻는다
+  onFuseLater: () => {
+    if (!state || paused || !declineFuse(state)) return;
+    route(drainEvents(state));
+    ui.hideCards();
+  },
   // v0.20 결과 화면 소리: UI가 랭크 도장이 닿을 때 { type: 'rankReveal', grade, delay? }, 새 도전 과제 알림 때 { type: 'achievementUnlocked', count }
   // v0.21 마을: 훈련 { type: 'train', id, level } · 해방 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
   playCue: event => {
@@ -145,6 +151,11 @@ const ui = createUI(root, {
   onForge: (char, id) => commitGrowth(forgeWeapon(profile, char, id)),
   // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
   onSeen: key => {
+    if (key === 'refund') { // v0.28 돌려준 엽전 안내를 봤다
+      profile = clearRefund(profile);
+      saveProfile(store, profile);
+      return;
+    }
     const meta = profile.meta && typeof profile.meta === 'object' ? profile.meta : {};
     profile.meta = { ...meta, seen: { ...(meta.seen || {}), [key]: true } };
     saveProfile(store, profile);
@@ -330,7 +341,7 @@ function startRun(overrides = {}) {
   resultShownAt = 0;
   // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
   const meta = metaFor(profile, charId);
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : !plan.firstNight, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), draft: plan.draft !== undefined ? plan.draft : draftOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : false, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;
@@ -374,6 +385,7 @@ function cardWindowOpts() {
   const embers = state.embers;
   return {
     rerolls: state.cards.rerolls,
+    level: state.level,
     from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
     n: embers.offers.length,
     char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
@@ -758,7 +770,7 @@ function endRun() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];

@@ -10,6 +10,8 @@ import { TAU, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxEdgeSpot, bxEdgeBadge, bxEdgeBudget } from './bestiaryFx.js';
+import { taColor } from './toolArt.js';
+import { kiCanvas } from './kitIcon.js';
 
 const PK_PX = 3; // 작은 물건 굽기 해상도
 const PK_INK = '#140f1f';
@@ -580,6 +582,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         light(event.x, event.y - 20, gold ? 150 : 110, 0.9, gold ? '#ffd23f' : '#ffcf7a');
         return true;
       }
+      case 'chestGain': // v0.28 보통 상자는 창 없이 바로 받는다(받은 것은 toolFx가 띄운다)
       case 'chestOpened': {
         let o = opens.find(item => !item.on) || opens[0];
         o.on = true;
@@ -587,11 +590,13 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         o.x = event.x;
         o.y = event.y;
         o.gold = Boolean(event.gold);
-        p.burst(event.x, event.y - 18, n(o.gold ? 40 : 26), { kind: 'spark', color: o.gold ? '#ffd23f' : '#ffe08a', speed: 360, life: 0.6, size: 2.6 });
+        const tint = event.el ? taColor(event.el) : null;
+        o.tint = tint;
+        p.burst(event.x, event.y - 18, n(o.gold ? 40 : 26), { kind: 'spark', color: tint || (o.gold ? '#ffd23f' : '#ffe08a'), speed: 360, life: 0.6, size: 2.6 });
         p.burst(event.x, event.y - 20, n(14), { kind: 'glow', color: o.gold ? '#fff0a8' : '#fff4d0', speed: 140, life: 1.4, size: 4, gravity: -90, drag: 1.4 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y - 4, size: 10, endSize: 90, life: 0.55, color: o.gold ? '#ffd23f' : '#ffe08a', width: 5 });
-        light(event.x, event.y - 30, o.gold ? 240 : 180, 1.6, o.gold ? '#ffd23f' : '#ffe08a');
-        addFlash(camera, 0.25, o.gold ? '#ffe9a0' : '#fff4d0');
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 4, size: 10, endSize: 90, life: 0.55, color: tint || (o.gold ? '#ffd23f' : '#ffe08a'), width: 5 });
+        light(event.x, event.y - 30, o.gold ? 240 : 180, 1.6, tint || (o.gold ? '#ffd23f' : '#ffe08a'));
+        if (event.type === 'chestOpened') addFlash(camera, 0.25, o.gold ? '#ffe9a0' : '#fff4d0');
         return true;
       }
       case 'lanternLit': {
@@ -885,7 +890,15 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       ctx.globalAlpha = pulse;
       ctx.drawImage(pkPillarSprite(gold, false), pk.x - (gold ? 11 : 8), pk.y - 230, gold ? 22 : 16, 220);
       ctx.globalAlpha = 0.55 * pulse;
-      ctx.drawImage(glowSprite('#ffd23f'), pk.x - 26, pk.y - 40, 52, 52);
+      ctx.drawImage(glowSprite(pk.el ? taColor(pk.el) : '#ffd23f'), pk.x - (pk.el ? 40 : 26), pk.y - (pk.el ? 54 : 40), pk.el ? 80 : 52, pk.el ? 80 : 52);
+      // v0.28 속성을 지닌 대장이 떨군 상자: 안에 든 속성 그림이 위에 떠 있다
+      if (pk.el) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const s = 27 + 1.6 * Math.sin(clock * 4);
+        ctx.drawImage(kiCanvas(`el-${pk.el}`), pk.x - s / 2, pk.y - 62 + Math.sin(clock * 2.4) * 3 - s / 2, s, s);
+        ctx.globalCompositeOperation = 'lighter';
+      }
       for (let i = 0; i < (gold ? 4 : 3); i++) {
         const a = clock * 1.8 + (i * TAU) / (gold ? 4 : 3);
         const sx = pk.x + Math.cos(a) * 18;
@@ -1015,7 +1028,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       if (o.y - 16 - top > 1) ctx.drawImage(pkPillarSprite(o.gold, true), o.x - w / 2, top, w, o.y - 16 - top);
       // 빛살(천천히 돈다)
       ctx.globalAlpha = 0.28 * fade;
-      ctx.fillStyle = o.gold ? '#ffd23f' : '#fff2c4';
+      ctx.fillStyle = o.tint || (o.gold ? '#ffd23f' : '#fff2c4');
       const rays = o.gold ? 12 : 8;
       const len = 120 * rise;
       for (let i = 0; i < rays; i++) {
@@ -1074,7 +1087,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
   function chestBadge(pk, w, h) {
     if (!bxEdgeSpot(camera, w, h, pk.x, pk.y - 14, spot)) return false;
     const gold = pk.kind === 'goldChest';
-    bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, gold ? 'goldChest' : 'chest', gold ? '#ffd23f' : '#ffcf7a', true, false, clock);
+    bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, gold ? 'goldChest' : 'chest', pk.el ? taColor(pk.el) : gold ? '#ffd23f' : '#ffcf7a', true, false, clock);
     return true;
   }
 

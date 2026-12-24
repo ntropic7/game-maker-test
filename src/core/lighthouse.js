@@ -20,7 +20,7 @@ import { forgeStar } from './items.js';
 import { evolutionOf, EVOLUTION_B_BY_WEAPON, formOf, formWaiting, hasEvolved } from './items.js';
 import { newId } from './run.js';
 import { dropChest } from './loot.js';
-import { metaNoteSealBanked, metaSayBanked, metaBankAllSeals } from './meta.js';
+import { metaNoteSealBanked, metaBankAllSeals } from './meta.js';
 import { INFUSION } from './config.js';
 import { startInfusion } from './infusion.js';
 import { shellsInReach, breakShell, noteCaptivesBanked, v22Text, shellKind } from './captives.js';
@@ -28,6 +28,8 @@ import { startFlare, flareDamageScale, flarePullRadius } from './flare.js';
 import { FLARE } from './config.js';
 import { hpCurveScale } from './enemies.js';
 import { drawEmbers, emberPending, gainPower } from './embers.js';
+import { kitChest, kitFuseCard, kitGoldWindow, kitHud, kitLevelUp, kitStartWindow, kitWindow } from './kitDraft.js';
+import { applyFuse, fuseChoices, fusePending, noteFuseReady, skipFuse, updateFuse } from './fuse.js';
 
 const caught = [];
 
@@ -86,11 +88,13 @@ export function updateLighthouse(state, dt) {
       addLight(state, Math.floor(kills / perLight), 'echo');
     }
   }
+  // v0.28 진화: 준비된 채 원에 들어오면 진화 창이 열린다(fuse.js). 맡기기가 먼저 끝나야 열리므로 들어온 것을 기억해 둔다
+  if (state.draft) updateFuse(state, dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius);
   // 메아리 폭발까지 다 터진 뒤에 카드를 연다(카드 뒤 슬로모션에서 터지지 않게). 금빛 창이 먼저다.
   const cards = state.cards;
   const ember = emberPending(state); // v0.27 불씨 능력 창이 맨 먼저다
   if (windowsPending(state) && !cards.offer && state.phase === 'playing' && !lighthouse.echoes.length && !lighthouse.pending && !cardsHeld(state)) {
-    cards.openIn = (cards.openIn ?? (cards.formQueue.length ? 0.3 : ember ? (state.step > 1 && !state.embers.offers.length ? EMBER_OPEN_STEP : EMBER_OPEN) : cards.pendingGold > 0 ? 0.6 : 0.45)) - dt;
+    cards.openIn = (cards.openIn ?? (startPending(state) ? (state.step > 1 ? EMBER_OPEN_STEP : EMBER_OPEN) : fusePending(state) ? 0.12 : cards.formQueue.length ? 0.3 : ember ? (state.step > 1 && !state.embers.offers.length ? EMBER_OPEN_STEP : EMBER_OPEN) : cards.pendingGold > 0 ? 0.6 : 0.45)) - dt;
     if (cards.openIn <= 0) {
       cards.openIn = undefined;
       openNextWindow(state);
@@ -201,7 +205,7 @@ function goldRuleTip(state, n, th) {
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명과 적 ${th.k}마리를 함께 데려가면 금빛 귀환!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명 + 적 ${th.k}마리 = 대폭발`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -222,7 +226,6 @@ function bankSeals(state) {
     else dropChest(state, lighthouse.x + (index % 2 ? -1 : 1) * 46, lighthouse.y + 60, false);
   });
   // 안내는 상자 뒤에(땅 상자의 첫 안내가 덮지 않게): "{weapon} 봉인 찾았다! 대장간에서 풀자."(주인공 줄 먼저, 전설은 전설 줄)
-  metaSayBanked(state, boxes);
   return boxes.length;
 }
 
@@ -334,7 +337,7 @@ function resolveBank(state) {
   // v0.22 빛 머금기(infusion.js): 충전된 맡기기에서 minBank명 이상(회복 문턱과 같다). 무기 쪽 적용은 Core-W(infusionOn)
   if (charged && n >= INFUSION.minBank) {
     startInfusion(state, { n, gold: tier === 'gold' || tier === 'dazzling', captives });
-    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', '많이 데려갈수록 빛 강화가 오래가요'), 2.6, null, 'gold');
+    if (!state.firstNight) showRuleTip(state, 'seen-infuse', v22Text(state, 'infusion', 'first', ''), 2.6, null, 'gold');
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
@@ -378,7 +381,6 @@ function nearMiss(state, n, k) {
   const need = th.n - n;
   const lighthouse = state.lighthouse;
   emit(state, 'nearMiss', { x: lighthouse.x, y: lighthouse.y, need, n, k });
-  announce(state, null, `${need}명만 더 있었으면 금빛 귀환!`, 2.6, 'gold');
 }
 
 // 금빛 귀환: 금빛 창 예약, 주민 반응, 기록. 폭발(burst)보다 먼저 알린다(연출 순서).
@@ -397,10 +399,9 @@ function startGoldReturn(state, { n, k, tier, named, kidsAll, promised = false }
   if (kidsAll) {
     state.stats.kidsAll = true;
     emit(state, 'kidsAll', { x: lighthouse.x, y: lighthouse.y });
-    announce(state, 'bori', '아이고, 다 왔구나…', 2.6);
   } else if (helpers.length) {
     // 함께 온 이름 있는 주민이 등대 위에서 기뻐한다.
-    say(state, helpers[0], GOLD_RETURN_LINES[helpers[0]] || '해냈다!', 2, { x: lighthouse.x, y: lighthouse.y - 70 });
+    say(state, helpers[0], GOLD_RETURN_LINES[helpers[0]] || '', 2, { x: lighthouse.x, y: lighthouse.y - 70 });
   }
 }
 
@@ -630,7 +631,7 @@ function evoChoiceText(state, weaponId) {
   return {
     name: `${ITEM_BY_ID[weaponId].name} 진화`,
     line: `${evolutionOf(weaponId, 'a').name} 또는 ${evolutionOf(weaponId, 'b').name}`,
-    desc: '두 가지 진화 중 하나를 골라요.',
+    desc: '진화 고르기',
     choice: true, // 상자 화면: "○○이 ○○로 진화했어요" 대신 두 갈래 이름을 보인다
   };
 }
@@ -644,7 +645,7 @@ function noteEvoReady(state) {
     at[evolution.weapon] = Object.keys(at).length + 1;
     emit(state, 'evoReady', { id: evolution.weapon, gear: evolution.gear, card: evolution.id, x: state.player.x, y: state.player.y });
     // v0.20 처음 보는 체계 안내(프로필 1회): 진화는 상자나 금빛 귀환에서 받는다
-    showRuleTip(state, 'evoReady', `${state.cards.forms ? ITEM_BY_ID[evolution.weapon].name : evolution.name} 진화 준비 완료! 상자나 금빛 귀환에서 진화해요`, 3, null, 'gold');
+    if (!state.draft) showRuleTip(state, 'evoReady', `${state.cards.forms ? ITEM_BY_ID[evolution.weapon].name : evolution.name} 진화 가능 · 상자나 대폭발에서`, 3, null, 'gold');
   }
 }
 
@@ -841,13 +842,29 @@ function applyForm(state, card) {
   return id;
 }
 
+// v0.28 첫 창(무기 고르기)이 밀려 있나. 첫 판은 첫 레벨업 창이 그 몫을 한다
+const startPending = state => Boolean(state.draft && state.draft.start && !state.firstNight);
+function openKitWindow(state, offer, kind) {
+  const cards = state.cards;
+  cards.offer = offer;
+  cards.offerGold = false;
+  cards.offerEmber = false;
+  cards.offerKit = kind; // 'start' | 'fuse' | 'level'
+  cards.fixedOffer = kind === 'fuse';
+  state.phase = 'cards';
+  state.timeScale = 0.1;
+  emit(state, 'cardsOffered', { cards: offer.map(card => card.id), level: state.level, gold: false, kit: kind });
+}
+
 function windowsPending(state) {
   const cards = state.cards;
-  return Boolean(cards.formQueue && cards.formQueue.length) || emberPending(state) || cards.pendingGold > 0 || cards.pendingLevels > 0;
+  return startPending(state) || fusePending(state) || Boolean(cards.formQueue && cards.formQueue.length) || emberPending(state) || cards.pendingGold > 0 || cards.pendingLevels > 0;
 }
 // 밀린 창 하나: 진화 갈래 → 불씨 → 금빛 → 레벨업
 function openNextWindow(state) {
-  if (state.cards.formQueue && state.cards.formQueue.length) offerForm(state);
+  if (startPending(state)) openKitWindow(state, kitStartWindow(state), 'start');
+  else if (fusePending(state)) openKitWindow(state, fuseChoices(state).map(pair => kitFuseCard(state, pair)), 'fuse');
+  else if (state.cards.formQueue && state.cards.formQueue.length) offerForm(state);
   else if (emberPending(state)) offerEmber(state);
   else if (state.cards.pendingGold > 0) offerGold(state);
   else if (state.cards.pendingLevels > 0) offerCards(state);
@@ -856,14 +873,19 @@ function openNextWindow(state) {
 function offerCards(state) {
   const cards = state.cards;
   let offer;
-  if (itemsOn(state)) {
+  cards.offerKit = null;
+  if (state.draft) {
+    // 첫 판의 첫 창 = 무기 고르기(판이 시작되자마자 묻지 않고 첫 등대에서 묻는다)
+    cards.offerKit = state.draft.start ? 'start' : 'level';
+    offer = state.draft.start ? kitStartWindow(state) : kitWindow(state);
+  } else if (itemsOn(state)) {
     offer = offerItemWindow(state);
   } else {
     cards.fixedOffer = state.firstNight && cards.offersMade === 0;
     offer = legacyCardOffer(state);
   }
   const gift = cards.giftQueue[0];
-  if (gift && !(state.firstNight && cards.offersMade === 0)) {
+  if (gift && !(state.firstNight && cards.offersMade === 0) && cards.offerKit !== 'start') {
     const card = offerGiftCard(state, gift);
     // 옛 실험 판은 예전처럼 마지막 자리를 바꾼다(옛 판 재현 유지)
     if (itemsOn(state)) offerPlaceCard(offer, card);
@@ -877,7 +899,7 @@ function offerCards(state) {
   cards.offersMade += 1;
   state.phase = 'cards';
   state.timeScale = 0.1;
-  emit(state, 'cardsOffered', { cards: offer.map(card => card.id), level: state.level, gold: false });
+  emit(state, 'cardsOffered', { cards: offer.map(card => card.id), level: state.level, gold: false, ...(cards.offerKit ? { kit: cards.offerKit } : {}) });
 }
 
 // 다시 뽑기가 되는 창인가: v0.19 아이템 판의 보통 레벨업 창(금빛 창·첫 판 정해진 창·변신 창은 안 된다)
@@ -904,7 +926,7 @@ export function rerollCards(state) {
   }
   const gift = cards.offer.find(card => card.kind === 'gift') || null;
   const exclude = new Set(cards.offer.filter(card => card.kind === 'card').map(card => card.id));
-  const offer = offerItemWindow(state, exclude);
+  const offer = cards.offerKit === 'start' ? kitStartWindow(state, new Set([...state.draft.startOffer])) : state.draft ? kitWindow(state, exclude) : offerItemWindow(state, exclude);
   if (gift) offerPlaceCard(offer, gift);
   cards.offer = offer;
   cards.rerolls -= 1;
@@ -921,6 +943,12 @@ function offerGold(state) {
   const cards = state.cards;
   const items = itemsOn(state);
   const context = cards.goldQueue.shift() || { named: [], kidsAll: false };
+  if (state.draft) {
+    cards.offer = kitGoldWindow(state, context, offerGoldCard);
+    cards.offerKit = 'level';
+    openedGold(state);
+    return;
+  }
   const codex = state.options.codex || {};
   const codexKey = card => card.base || card.gift || card.id;
   const ready = [];
@@ -975,6 +1003,10 @@ function offerGold(state) {
     }
   }
   cards.offer = [...evolutions, ...offer.map(card => offerGoldCard(state, card)), ...extras];
+  openedGold(state);
+}
+function openedGold(state) {
+  const cards = state.cards;
   cards.offerGold = true;
   cards.fixedOffer = false;
   cards.offersMade += 1;
@@ -1147,8 +1179,13 @@ export function chooseCard(state, id) {
   const wasGold = cards.offerGold;
   const wasEmber = Boolean(cards.offerEmber);
   const wasForm = Boolean(cards.offerForm);
+  const kit = cards.offerKit || null;
   let shown = null;
-  if (card.kind === 'form') {
+  if (card.kind === 'fuse') {
+    applyFuse(state, card.pair.weapon, card.pair.el);
+  } else if (card.kit && card.kind === 'card') {
+    kitLevelUp(state, id, card.level - card.was);
+  } else if (card.kind === 'form') {
     shown = applyForm(state, card);
   } else if (card.kind === 'ember') {
     gainPower(state, card.icon);
@@ -1164,7 +1201,8 @@ export function chooseCard(state, id) {
   } else {
     applyLevel(state, id);
   }
-  noteEvoReady(state);
+  if (state.draft) noteFuseReady(state);
+  else noteEvoReady(state);
   // 고르지 않은 선물은 다음 레벨업에 한 번 더 나오고, 두 번 지나가면 사라진다.
   const skipped = cards.offer.find(item => item.kind === 'gift' && item.id !== id);
   if (skipped) {
@@ -1172,23 +1210,44 @@ export function chooseCard(state, id) {
     if (gift && gift.offered >= 2) cards.giftQueue = cards.giftQueue.filter(item => item !== gift);
   }
   state.stats.cards.push({ id, level: state.level, t: Math.round(state.t * 10) / 10 });
-  if (wasForm) { /* 고를 차례(formQueue)는 applyForm이 비웠다 */ } else if (wasEmber) state.embers.queue.shift();
-  else if (wasGold) cards.pendingGold = Math.max(0, cards.pendingGold - 1);
+  if (wasForm || kit === 'fuse') { /* 고를 차례(formQueue · draft.want)는 applyForm · applyFuse가 비웠다 */ } else if (kit === 'start' && startPending(state)) state.draft.start = false;
+  else if (wasEmber) state.embers.queue.shift();
+  else if (wasGold) {
+    cards.pendingGold = Math.max(0, cards.pendingGold - 1);
+    if (state.draft && cards.pendingLevels > 0) cards.pendingLevels -= 1; // v0.28 금빛 창은 밀린 레벨업 창 하나를 대신한다(두 단계짜리 레벨업)
+  }
   else cards.pendingLevels = Math.max(0, cards.pendingLevels - 1);
   cards.offer = null;
   cards.offerGold = false;
   cards.offerEmber = false;
   cards.offerForm = null;
+  cards.offerKit = null;
   cards.fixedOffer = false;
-  emit(state, 'cardChosen', { id, kind: card.kind, cat: card.cat, level: card.level, from: card.from || null, gold: wasGold });
+  if (kit === 'start') state.draft.start = false; // 첫 판: 첫 레벨업 창에서 고른 무기
+  emit(state, 'cardChosen', { id, kind: card.kind, cat: card.cat, level: card.level, from: card.from || null, gold: wasGold, ...(card.el ? { el: card.el } : {}) });
   if (shown) emit(state, 'evolved', { id: shown, card: card.kind === 'form' ? evolutionOf(shown, card.form).id : id, form: card.form || 'a', x: state.player.x, y: state.player.y });
-  if (windowsPending(state)) {
+  if (windowsPending(state) && !cardsHeld(state)) {
     openNextWindow(state);
   }
   if (!cards.offer) {
     state.phase = 'playing';
     state.timeScale = 1;
   }
+  return true;
+}
+
+// v0.28 진화 창 "나중에": 아무것도 합치지 않고 닫는다. 원 밖으로 나갔다 오면 다시 묻는다
+export function declineFuse(state) {
+  const cards = state.cards;
+  if (state.phase !== 'cards' || cards.offerKit !== 'fuse') return false;
+  skipFuse(state);
+  cards.offer = null;
+  cards.offerKit = null;
+  cards.fixedOffer = false;
+  cards.openIn = undefined;
+  state.phase = 'playing';
+  state.timeScale = 1;
+  emit(state, 'fuseLater', {});
   return true;
 }
 
@@ -1250,7 +1309,14 @@ export function chestRewards(state, gold = false) {
 // 상자 열림 창(phase 'chest', 시간 멈춤): 보상을 정하고 chestOpened를 낸다. UI는 룰렛 연출 뒤 "받기"(pickups.claimChest).
 // 땅 상자를 주울 때(pickups.js)와 v0.21 봉인 상자를 맡길 때(bankSeals, extra = { seal }) 같은 길을 쓴다.
 export function openChestWindow(state, id, x, y, gold = false, extra = null) {
-  const rewards = chestRewards(state, gold);
+  const rewards = state.draft ? kitChest(state, gold, extra && extra.el) : chestRewards(state, gold);
+  // v0.28 보통 상자(한 가지)는 창을 띄우지 않고 그 자리에서 얻는다: 한 판에 창이 마흔 번 넘게 떠 흐름이 끊겼다. 무엇이 올랐는지는 화면 위 줄로 알린다
+  if (state.draft && !gold && rewards.length === 1 && rewards[0].kit) {
+    state.stats.chests += 1;
+    applyChestRewards(state, rewards);
+    emit(state, 'chestGain', { id, x, y, reward: rewards[0], ...(extra || {}) });
+    return;
+  }
   state.chest = { id, gold, x, y, rewards, waited: 0, ...(extra || {}) };
   state.phase = 'chest';
   state.timeScale = 0;
@@ -1270,7 +1336,9 @@ function chestWeaponCount(sim, char, trial = null) {
 export function applyChestRewards(state, rewards) {
   const cards = state.cards;
   for (const reward of rewards) {
-    if (reward.kind === 'evolution') {
+    if (reward.kit) {
+      kitLevelUp(state, reward.id);
+    } else if (reward.kind === 'evolution') {
       const id = reward.evo?.item || reward.id.slice(4);
       if (hasEvolved(state, id) || formWaiting(state, id)) continue;
       if (!grantEvolution(state, id, reward.id, 'chest')) continue; // v0.27 갈래를 고른 뒤에 진화 사건이 난다
@@ -1281,7 +1349,8 @@ export function applyChestRewards(state, rewards) {
       applyInstant(state, reward.id);
     }
   }
-  noteEvoReady(state);
+  if (state.draft) noteFuseReady(state);
+  else noteEvoReady(state);
 }
 
 // v0.27 막 보스를 쓰러뜨린 직후에는 불씨가 날아오는 것을 본 다음 창을 연다(emberState.gainEmber가 정한 시각까지)
@@ -1306,6 +1375,7 @@ export function resumeAfterChest(state) {
 // 항목 { id, name, icon, level, max, line(지금 효과, 0단계면 null), next(다음 단계, 최대면 null), evolved, evoReady, evoGear, evoName, evoHas }
 // weapons: 그 캐릭터 무기 4개(ITEMS 순서, 0단계 포함) · gear/lighthouse/caravan: 가진 것만 · gifts: 받은 선물(금빛이면 evolved true)
 export function itemsHud(state) {
+  if (state.draft) return kitHud(state); // v0.28
   const char = itemChar(state);
   const owned = state.cards.owned;
   const evolved = state.cards.evolved;

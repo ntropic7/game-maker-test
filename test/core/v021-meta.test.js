@@ -18,6 +18,8 @@ import { GROWTH_COPY } from '../../src/core/growthCopy.js';
 import { defaultProfile, normalizeProfile, applyRun, isUnlocked, NIGHT_HOLD, planRun, recommendNight, FOUND_MONSTERS, MONSTER_NAMES } from '../../src/save.js';
 import { achievementList, ACHIEVEMENTS } from '../../src/achievements.js';
 import { metaFor, trainCost, buyTraining, unsealCost, canUnseal, unsealWeapon, affordableCount, forgeWeapons, shardsFor as growthShardsFor } from '../../src/growth.js';
+import { KIT_LATE, KIT_SHARED, kitForgeIds } from '../../src/core/kit.js';
+import { draftOptions } from '../../src/save.js';
 import { run } from './helpers.js';
 import { quietNight, untilCards, first, all } from './helpers12.js';
 
@@ -229,7 +231,7 @@ test('일어서기: revive 훈련이 있으면 마지막 하트를 잃는 순간
   assert.equal(far.kvx || 0, 0, '먼 적은 그대로');
   assert.equal(state.meta.revives, 0);
   assert.equal(hudSnapshot(state).revives, 0);
-  assert.deepEqual([state.tip.text, state.tip.speaker], [GROWTH_COPY.revive, null], 'v0.25: 주인공 혼잣말 없이 기본 한 줄(reviveBy는 비었다)');
+  assert.ok(!state.tip, 'v0.28: 안내 줄 없이 화면 연출만(글이 비면 띄우지 않는다)');
   assert.equal(runSummary(state).revived, 1);
   assert.equal(hurtPlayer(state, 'moth'), false, '3초 무적');
   // 두 번째로 마지막 하트를 잃으면 쓰러진다
@@ -336,7 +338,8 @@ test('저장 정규화: 망가진 meta를 안전하게(음수·소수·최대 �
   assert.deepEqual(pick(meta, ['shards', 'earnedTotal', 'spentTotal', 'people']), { shards: 0, earnedTotal: 12, spentTotal: 0, people: 3 });
   assert.deepEqual(pick(meta.train, ['heart', 'power', 'pioRate']), { heart: 3, power: 2, pioRate: 2 });
   assert.equal('nope' in meta.train, false);
-  assert.deepEqual(meta.weapons.pio, { found: ['orbit', 'meteor', 'milkyway'], open: ['milkyway'] }, '표 순서, 중복·남의 봉인 제거, 푼 무기는 찾은 무기');
+  assert.deepEqual(meta.weapons.pio, { found: ['milkyway'], open: ['milkyway'] }, 'v0.28: 캐릭터 칸에는 전설만 남고, 푼 전설은 찾은 전설');
+  assert.deepEqual(meta.pool, ['meteor'], '상자로 찾은 함께 쓰는 무기는 pool(처음부터 열린 orbit·없어진 iceField·숫자는 뺀다)');
   assert.deepEqual(meta.weapons.daol, { found: [], open: [] });
   assert.deepEqual(meta.buildings, { training: true, forge: true, tower: true });
   assert.deepEqual(meta.seen, { village: true, intro: false });
@@ -346,25 +349,25 @@ test('저장 정규화: 망가진 meta를 안전하게(음수·소수·최대 �
 
 test('applyRun → growth: 빛 조각(요약 shards)·마을 사람·찾은 봉인(그 캐릭터 표만)·건물 열림, 프로필에 쌓인다', () => {
   const summaryOf = extra => ({ result: 'fallen', time: 360, banked: 40, kills: 600, maxLine: 8, maxBurstKills: 10, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], event: null, tipsNew: [], deathCause: 'moth', firstNight: true, night: 'orchard', character: 'pio', level: 9, heartsLost: 5, kinds: {}, evolutions: [], midbossKills: 1, ...extra });
-  const first = summaryOf({ seals: ['orbit', 'iceField'] });
+  const first = summaryOf({ seals: ['hoop', 'iceField', 'moonHalo'] });
   first.shards = shardsFor(first);
   const r1 = applyRun(defaultProfile(), first);
   // v0.21 QA 엽전 공식(12초·60마리·중간 보스 20): 40 + 30 + 10 + 20 + 첫 판 30 = 130
-  assert.deepEqual(r1.growth, { shards: 130, parts: first.shards.parts, people: 40, newSeals: ['orbit'], opened: ['training'], balance: 130, peopleTotal: 40 });
+  assert.deepEqual(r1.growth, { shards: 130, parts: first.shards.parts, people: 40, newSeals: ['hoop'], opened: ['training'], balance: 130, peopleTotal: 40 });
   assert.equal(r1.profile.meta.buildings.forge, false, '봉인을 찾아도 대장간은 모루를 구해야 열린다(발견 기록은 남는다)');
   assert.deepEqual(pick(r1.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 130, earnedTotal: 130, people: 40 });
-  assert.deepEqual(r1.profile.meta.weapons.pio, { found: ['orbit'], open: [] });
-  assert.deepEqual(r1.profile.meta.weapons.daol, { found: [], open: [] }, '다른 캐릭터 봉인은 기록하지 않는다');
+  assert.deepEqual(r1.profile.meta.pool, ['hoop'], 'v0.28: 무기 상자의 무기는 세 캐릭터가 함께 쓰는 pool에 든다');
+  assert.deepEqual(r1.profile.meta.weapons, { pio: { found: [], open: [] }, daol: { found: [], open: [] }, dodam: { found: [], open: [] } }, '다른 캐릭터 전설은 기록하지 않는다');
   // 둘째 판: 새벽(망루 열림), 이미 찾은 봉인은 새것이 아니다. 요약에 shards가 없으면 같은 계산으로 센다
-  const second = summaryOf({ result: 'dawn', firstNight: false, banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, seals: ['orbit', 'meteor'], moruRescued: true, named: ['moru'] });
+  const second = summaryOf({ result: 'dawn', firstNight: false, banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, seals: ['hoop', 'meteor', 'milkyway'], moruRescued: true, named: ['moru'] });
   const r2 = applyRun(r1.profile, second);
   assert.equal(r2.growth.shards, 315); // 90 + 50 + 25 + 40 + 60 + 50
-  assert.deepEqual(r2.growth.newSeals, ['meteor']);
+  assert.deepEqual(r2.growth.newSeals, ['meteor', 'milkyway']);
   assert.deepEqual(r2.growth.opened, ['forge', 'tower'], '모루를 맡긴 판에 대장간, 새벽에 망루');
   assert.equal(r2.profile.met.moru, true);
   assert.ok(r2.lines.changes.includes('대장장이 모루'), r2.lines.changes);
   assert.deepEqual(pick(r2.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 445, earnedTotal: 445, people: 130 });
-  assert.deepEqual(r2.profile.meta.weapons.pio.found, ['orbit', 'meteor']);
+  assert.deepEqual([r2.profile.meta.pool, r2.profile.meta.weapons.pio.found], [['hoop', 'meteor'], ['milkyway']], '무기는 pool, 전설은 그 캐릭터');
   // 옛 요약(성장 필드 없음)도 깨지지 않는다
   const r3 = applyRun(r2.profile, summaryOf({ seals: undefined, midbossKills: undefined, character: undefined, moruRescued: undefined }));
   assert.deepEqual(r3.growth.newSeals, []);
@@ -405,21 +408,24 @@ test('안개 나루 보류: 조건을 채워도 잠김 · 추천·계획은 과�
 });
 
 // ── growth.js(§10.3) ──
-test('growth.metaFor → startNight(meta): 훈련 단계, 찾은 봉인은 대기열에서 빠지고 푼 봉인은 열린다(그 캐릭터 것만)', () => {
+test('growth.metaFor → startNight(meta): 훈련 단계, 이미 열린 함께 쓰는 무기는 상자로 나오지 않고 푼 전설이 열린다(그 캐릭터 것만)', () => {
   const profile = defaultProfile();
   Object.assign(profile.meta.train, { power: 2, daolField: 1 });
-  profile.meta.weapons.pio = { found: ['orbit', 'meteor'], open: ['orbit'] };
+  profile.meta.weapons.pio = { found: ['milkyway'], open: ['milkyway'] };
+  profile.meta.pool = ['hoop'];
   const meta = metaFor(profile, 'pio');
   // v0.22: 대장간 ★(stars)도 싣는다(설계 v022 §6)
-  assert.deepEqual(meta, { char: 'pio', train: { ...profile.meta.train }, found: ['orbit', 'meteor'], open: ['orbit'], forge: false, stars: {} });
-  const state = startNight({ seed: 4, firstNight: false, meta });
-  assert.deepEqual(state.meta.open.sort(), ['firefly', 'orbit', 'split']);
-  assert.deepEqual(state.meta.sealQueue, [], '찾은 meteor는 다시 떨어지지 않는다');
-  assert.equal(state.meta.legendSeal, 'milkyway');
+  assert.deepEqual(meta, { char: 'pio', train: { ...profile.meta.train }, found: ['milkyway'], open: ['milkyway'], forge: false, stars: {} });
+  const state = startNight({ seed: 4, firstNight: false, meta, draft: draftOptions(profile) });
+  assert.ok(state.meta.open.includes('milkyway'), '푼 전설');
+  assert.deepEqual(state.meta.sealQueue, KIT_LATE.filter(id => id !== 'hoop'), '상자에는 아직 안 열린 무기만 든다');
+  assert.equal(state.meta.legendSeal, null, '푼 전설은 보스가 떨구지 않는다');
   assert.equal(metaMult(state, 'damage'), 1.16);
   assert.equal(metaMult(state, 'daolField'), 1, '다른 캐릭터 특기는 반영하지 않는다');
   assert.deepEqual(metaFor(profile, 'nobody').char, 'pio', '모르는 캐릭터는 피오');
   assert.deepEqual(metaFor(null, 'daol'), { char: 'daol', train: defaultProfile().meta.train, found: [], open: [], forge: false, stars: {} });
+  const daol = startNight({ seed: 4, firstNight: false, experiment: 'weaver', meta: metaFor(profile, 'daol'), draft: draftOptions(profile) });
+  assert.equal(daol.meta.legendSeal, 'moonHalo', '다올의 전설은 아직이다');
   // v0.22: 판 안 대장간이 열렸나는 forgeOpen, forge는 ★ 객체(닫혀 있으면 null)
   assert.deepEqual([state.meta.forgeOpen, state.meta.forge], [false, null]);
   profile.meta.buildings.forge = true;
@@ -465,36 +471,36 @@ test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·�
   assert.equal(all.meta.spentTotal, META.train.reduce((sum, item) => sum + item.cost.reduce((a, b) => a + b, 0), 0));
 });
 
-test('growth 무기 해방: unsealCost(표) · canUnseal(찾아야, 대장간이 열려야, 엽전, 이미 풂) · unsealWeapon → 판에서 열린다', () => {
-  assert.equal(unsealCost('pio', 'orbit'), 100);
-  assert.equal(unsealCost('pio', 'meteor'), 140);
+test('growth 전설 해방(v0.28): 대장간에서 푸는 것은 전설뿐 · canUnseal(찾아야, 대장간이 열려야, 엽전, 이미 풂) · unsealWeapon → 판에서 열린다', () => {
+  assert.equal(unsealCost('pio', 'milkyway'), 400);
   assert.equal(unsealCost('dodam', 'fireTower'), 400);
-  assert.equal(unsealCost('pio', 'split'), null, '처음 열린 무기는 해방하지 않는다');
-  assert.equal(unsealCost('pio', 'iceField'), null, '다른 캐릭터 무기');
+  for (const id of ['orbit', 'meteor', 'split', 'iceField', 'moonHalo']) assert.equal(unsealCost('pio', id), null, `${id}: 대장간에서 풀지 않는다`);
   const profile = defaultProfile();
-  profile.meta.shards = 150;
-  assert.equal(canUnseal(profile, 'pio', 'orbit'), false, '아직 못 찾음');
-  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'orbit'), ['ok', 'reason']), { ok: false, reason: 'notFound' });
-  profile.meta.weapons.pio.found = ['orbit', 'meteor'];
-  assert.equal(canUnseal(profile, 'pio', 'orbit'), false, '대장간이 닫혀 있다(모루를 아직 못 구함)');
-  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'orbit'), ['ok', 'reason']), { ok: false, reason: 'locked' });
+  profile.meta.shards = 450;
+  assert.equal(canUnseal(profile, 'pio', 'milkyway'), false, '아직 못 찾음');
+  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'notFound' });
+  profile.meta.weapons.pio.found = ['milkyway'];
+  assert.equal(canUnseal(profile, 'pio', 'milkyway'), false, '대장간이 닫혀 있다(모루를 아직 못 구함)');
+  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'locked' });
   profile.meta.buildings.forge = true;
-  assert.equal(canUnseal(profile, 'pio', 'orbit'), true);
-  const done = unsealWeapon(profile, 'pio', 'orbit');
-  assert.deepEqual(pick(done, ['ok', 'cost']), { ok: true, cost: 100 });
-  assert.deepEqual(done.profile.meta.weapons.pio, { found: ['orbit', 'meteor'], open: ['orbit'] });
-  assert.deepEqual(pick(done.profile.meta, ['shards', 'spentTotal']), { shards: 50, spentTotal: 100 });
-  assert.equal(canUnseal(done.profile, 'pio', 'orbit'), false, '이미 풂');
-  assert.deepEqual(pick(unsealWeapon(done.profile, 'pio', 'orbit'), ['ok', 'reason']), { ok: false, reason: 'open' });
-  assert.deepEqual(pick(unsealWeapon(done.profile, 'pio', 'meteor'), ['ok', 'reason', 'cost']), { ok: false, reason: 'shards', cost: 140 });
-  assert.deepEqual(pick(unsealWeapon(done.profile, 'zed', 'orbit'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
+  assert.equal(canUnseal(profile, 'pio', 'milkyway'), true);
+  const done = unsealWeapon(profile, 'pio', 'milkyway');
+  assert.deepEqual(pick(done, ['ok', 'cost']), { ok: true, cost: 400 });
+  assert.deepEqual(done.profile.meta.weapons.pio, { found: ['milkyway'], open: ['milkyway'] });
+  assert.deepEqual(pick(done.profile.meta, ['shards', 'spentTotal']), { shards: 50, spentTotal: 400 });
+  assert.equal(canUnseal(done.profile, 'pio', 'milkyway'), false, '이미 풂');
+  assert.deepEqual(pick(unsealWeapon(done.profile, 'pio', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'open' });
+  profile.meta.shards = 399;
+  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason', 'cost']), { ok: false, reason: 'shards', cost: 400 });
+  assert.deepEqual(pick(unsealWeapon(done.profile, 'zed', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
   assert.deepEqual(profile.meta.weapons.pio.open, [], '원본 그대로');
-  const state = startNight({ seed: 6, firstNight: false, meta: metaFor(done.profile, 'pio') });
-  assert.equal(isWeaponOpen(state, 'orbit'), true);
-  assert.equal(isWeaponOpen(state, 'meteor'), false);
+  const state = startNight({ seed: 6, firstNight: false, meta: metaFor(done.profile, 'pio'), draft: draftOptions(done.profile) });
+  assert.equal(isWeaponOpen(state, 'milkyway'), true);
+  const locked = startNight({ seed: 6, firstNight: false, meta: metaFor(profile, 'pio'), draft: draftOptions(profile) });
+  assert.equal(isWeaponOpen(locked, 'milkyway'), false);
 });
 
-test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 봉인) · forgeWeapons(처음 열림·풂·찾음·모름)', () => {
+test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전설 + 벼릴 수 있는 무기) · forgeWeapons(열림·잠김·찾음·모름)', () => {
   const profile = defaultProfile();
   assert.equal(affordableCount(profile), 0);
   profile.meta.shards = 30;
@@ -502,20 +508,26 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 봉�
   profile.runs = 1;
   // 30으로 살 수 있는 것: 힘 30 · 발걸음 25 · 끌림 20 · 등대 돌보기 30 + 특기 멀리 쏘기·넓은 장판·튼튼한 설치 30
   assert.equal(affordableCount(profile), 7);
-  profile.meta.shards = 100;
-  profile.meta.weapons.daol.found = ['iceField'];
-  const cheap = META.train.filter(item => item.cost[0] <= 100).length;
-  assert.equal(affordableCount(profile), cheap, '대장간이 닫혀 있으면 봉인은 세지 않는다');
+  profile.meta.shards = 400;
+  profile.meta.weapons.daol.found = ['moonHalo'];
+  const cheap = META.train.filter(item => item.cost[0] <= 400).length;
+  assert.equal(affordableCount(profile), cheap, '대장간이 닫혀 있으면 무기는 세지 않는다');
   profile.meta.buildings.forge = true;
-  // v0.22: 대장간이 열리면 처음 무기 6개(세 캐릭터 × 2)도 ★1(60)로 벼릴 수 있어 함께 센다(설계 v022 §6)
-  assert.equal(affordableCount(profile), cheap + 1 + 6, '풀 수 있는 얼음 장판 하나 + 벼릴 수 있는 처음 무기 여섯');
+  // v0.28: ★는 무기마다 하나라 함께 쓰는 무기는 한 번만 센다. 처음부터 열린 함께 쓰는 무기 + 캐릭터마다 자기 무기
+  const shared = KIT_SHARED.filter(id => !KIT_LATE.includes(id)).length;
+  assert.equal(affordableCount(profile), cheap + 1 + shared + 6, '풀 수 있는 달무리 하나 + 벼릴 수 있는 무기(함께 쓰는 것 + 자기 무기 여섯)');
   const list = forgeWeapons(profile, 'daol');
-  assert.deepEqual(list.map(item => [item.id, item.state]), [['silk', 'start'], ['blaze', 'start'], ['iceField', 'found'], ['zapField', 'unknown'], ['moonHalo', 'unknown']]);
-  // v0.22 PM: 다올 얼음 장판 해방 값은 100 → 60(config가 정한다)
-  assert.deepEqual(pick(list[2], ['cost', 'legend', 'canUnseal']), { cost: WEAPON_SEALS.daol.seals[0].cost, legend: false, canUnseal: true });
-  assert.equal(list[4].legend, true);
-  const opened = unsealWeapon(profile, 'daol', 'iceField').profile;
-  assert.equal(forgeWeapons(opened, 'daol')[2].state, 'open');
+  assert.deepEqual(list.map(item => item.id), kitForgeIds('daol'), '자기 무기 → 함께 쓰는 무기 → 전설');
+  assert.deepEqual(list.filter(item => item.group === 'own').map(item => item.id), ['silk', 'blaze']);
+  assert.deepEqual(list.filter(item => item.state === 'locked').map(item => [item.id, item.step]), [['hoop', 1], ['flail', 1], ['hive', 2], ['meteor', 3]], '아직 안 열린 무기는 어느 단계에서 열리는지 안다');
+  assert.deepEqual(pick(list.at(-1), ['id', 'state', 'cost', 'legend', 'canUnseal']), { id: 'moonHalo', state: 'found', cost: 400, legend: true, canUnseal: true });
+  assert.equal(forgeWeapons(profile, 'pio').at(-1).state, 'unknown', '못 찾은 전설');
+  const opened = unsealWeapon(profile, 'daol', 'moonHalo').profile;
+  assert.equal(forgeWeapons(opened, 'daol').at(-1).state, 'open');
+  // 단계를 깨거나 무기 상자로 데려오면 열린다
+  opened.steps = { orchard: { best: 1, sel: 2 } };
+  opened.meta.pool = ['meteor'];
+  assert.deepEqual(forgeWeapons(opened, 'daol').filter(item => item.state === 'locked').map(item => item.id), ['hive']);
 });
 
 test('성장 판 재현: 같은 시드·같은 meta면 판이 똑같다(결정적)', () => {

@@ -9,9 +9,8 @@
 // 손주 넷을 한 번에 맡기면 금빛 귀환이 되는 것(kidsAll)은 덤으로 그대로 둔다.
 import { EVENTS } from './config.js';
 import { clamp, dist2 } from './math.js';
-import { emit, makeVillager, announce, showRuleTip } from './run.js';
+import { emit, makeVillager, announce } from './run.js';
 import { dropChest } from './loot.js';
-import { say } from './line.js';
 import { routeTarget, settle, setCrossingOpen } from './terrain.js';
 
 export function setupNightEvent(state) {
@@ -92,13 +91,13 @@ function announceEvent(state, event) {
     event.y = clamp(zone.far.y, 300, WORLD.height - 110);
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
-    announce(state, 'rang', '장날이야! 장터 사람들을 등대로 데려와 줘!', 3.4);
+    announce(state, 'rang', '장터 사람 8명 구출', 3);
   } else if (event.id === 'fogBridge') {
     const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
     event.x = pontoon ? pontoon.cx : state.lighthouse.x;
     event.y = pontoon ? pontoon.y + pontoon.h / 2 : state.lighthouse.y;
     event.markers = [{ x: event.x, y: event.y, kind: 'bridge' }];
-    announce(state, 'neoul', '안개 때문에 배다리가 풀렸어. 돌다리로 건너와!', 3.4);
+    announce(state, 'neoul', '배다리 끊김 · 돌다리로', 3);
   } else {
     // 네 구역 끝에 한 명씩(맵 가장자리에서 조금 안쪽)
     event.spots = state.night.kidSpots
@@ -107,8 +106,7 @@ function announceEvent(state, event) {
     event.x = event.spots[0].x;
     event.y = event.spots[0].y;
     event.markers = event.spots.map(spot => ({ x: spot.x, y: spot.y, kind: 'kid' }));
-    if (state.line.some(villager => villager.named === 'bori')) say(state, 'bori', '얘들아, 어디 있니?', 2.6);
-    announce(state, 'bori', '손주 넷이 과수원에 숨었어. 찾아서 데려와 주렴.', 3.4);
+    announce(state, 'bori', '보리 할머니 손주 4명 찾기', 3);
   }
   emit(state, 'eventAnnounce', { id: event.id, host: event.host, x: event.x, y: event.y });
 }
@@ -128,7 +126,6 @@ function startEvent(state, event) {
       villager.danceR = 46;
       state.lost.push(villager);
     }
-    showRuleTip(state, 'market', '나방도 같이 끌고 가면 크게 터져요', 2.4);
   } else if (event.id === 'fogBridge') {
     setCrossingOpen(state, EVENTS.fogBridge.crossing, false);
   } else {
@@ -177,13 +174,13 @@ function endEvent(state, event) {
       villager.dancing = false;
       villager.cluster = 'market-left';
     }
-    if (!event.success) announce(state, null, '시간 종료. 남은 장터 사람은 그 자리에 있어요.', 2.8);
+    if (!event.success) announce(state, null, '시간 초과', 2);
   } else {
     // 남은 아이는 스스로 등대로 걸어간다(잃는 사람은 없다).
     for (const villager of state.lost) {
       if (villager.kid) villager.status = 'homing';
     }
-    if (!event.success) announce(state, null, '시간 종료. 남은 손주는 혼자 돌아가요.', 2.8);
+    if (!event.success) announce(state, null, '시간 초과', 2);
   }
   emit(state, 'eventEnd', { id: event.id, success: event.success });
 }
@@ -267,11 +264,9 @@ function winEvent(state, event) {
   }
   const lh = state.lighthouse;
   if (event.id === 'grandkids') {
-    announce(state, null, '손주 4명 모두 찾음! 금빛 상자 획득', 3, 'gold');
-    say(state, 'bori', '고맙다, 얘야.', 2.4, { x: lh.x, y: lh.y - 70 });
+    announce(state, null, '황금 상자 획득', 2.6, 'gold');
   } else if (event.id === 'market') {
-    announce(state, null, `장터 사람 ${event.crowdTotal}명 모두 구함! 금빛 상자 획득`, 3, 'gold');
-    say(state, 'rang', '고마워! 덕분에 장 잘 마쳤어.', 2.4, { x: lh.x, y: lh.y - 70 });
+    announce(state, null, '황금 상자 획득', 2.6, 'gold');
   }
   emit(state, 'eventWin', { id: event.id, x: lh.x, y: lh.y });
 }
@@ -282,7 +277,7 @@ export function questFor(state) {
   if (!event || event.stage !== 'active' || event.success) return null;
   const left = Math.max(0, event.endAt - state.t);
   const dur = Math.max(1, event.endAt - event.startAt);
-  if (event.id === 'grandkids') return { id: 'grandkids', title: '손주 찾기', done: Math.min(event.kidsBanked, event.kidsTotal), total: event.kidsTotal, left, dur, reward: '모두 데려오면 금빛 상자', tone: 'gold' };
-  if (event.id === 'market') return { id: 'market', title: '장터 사람 구하기', done: Math.min(event.crowdHome, event.crowdTotal), total: event.crowdTotal, left, dur, reward: '모두 데려오면 금빛 상자', tone: 'gold' };
+  if (event.id === 'grandkids') return { id: 'grandkids', title: '손주', done: Math.min(event.kidsBanked, event.kidsTotal), total: event.kidsTotal, left, dur, reward: '황금 상자', tone: 'gold' };
+  if (event.id === 'market') return { id: 'market', title: '장터 사람', done: Math.min(event.crowdHome, event.crowdTotal), total: event.crowdTotal, left, dur, reward: '황금 상자', tone: 'gold' };
   return null;
 }

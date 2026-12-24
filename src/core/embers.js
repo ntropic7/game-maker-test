@@ -9,22 +9,22 @@ import { emit } from './run.js';
 // 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
 const ebDef = (id, name, line, tip, extra = {}) => Object.freeze({ id, name, line, tip, boss: null, step: 0, ...extra });
 export const EMBER_LIST = Object.freeze([
-  ebDef('trail', '불 발자국', '걸어간 자리에 불길이 남아요', '쉬지 않고 움직일수록 좋아요'),
-  ebDef('crowd', '긴 줄의 힘', '줄에 선 주민 1명마다 공격력 +3%', '많이 데리고 다닐수록 강해져요. 최대 +60%'),
-  ebDef('solo', '가벼운 발', '줄이 비면 공격력 +40%, 이동 속도 +15%', '주민을 등대로 빨리 데려갈수록 좋아요'),
-  ebDef('chain', '연쇄 폭발', '처치한 적이 가끔 폭발해요', '적이 몰려 있을수록 크게 번져요'),
-  ebDef('posts', '등롱 포대', '밝힌 등롱이 불덩이를 쏴요', '등롱이 2배 오래 켜져 있어요'),
-  ebDef('walker', '걷는 등대', '주민을 등대로 데려가면 잠시 내 둘레가 계속 폭발해요', '많이 데려갈수록 오래가요'),
-  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 폭죽이 쏟아져요', '빛 방울을 부지런히 모으세요'),
-  ebDef('friend', '불나방 친구', '처치한 나방이 가끔 내 편이 돼요', '내 둘레를 돌다가 적에게 날아가 폭발해요', { step: 1 }),
-  ebDef('glass', '유리 등불', '공격력 +60%, 대신 최대 하트가 3개', '맞지 않을 자신이 있을 때 고르세요', { step: 1 }),
-  ebDef('greed', '욕심쟁이 등불', '경험치 +60%, 엽전 +50%. 대신 적이 늘어요', '적이 12% 더 나와요. 빨리 크는 만큼 위험해요', { step: 2 }),
-  ebDef('stand', '모닥불', '멈춰 서면 둘레에 불 고리가 퍼져요', '오래 서 있을수록 커져요', { step: 3 }),
-  ebDef('quick', '빠른 등대', '등대가 2배 빨리 충전돼요', '적게라도 자주 데려가세요', { step: 4 }),
-  ebDef('spikes', '가시 갑옷', '6초마다, 그리고 맞을 때 가시가 사방으로 나가요', '적 한가운데로 들어가도 돼요', { boss: 'kingBurr' }),
-  ebDef('roller', '구르는 밤송이', '불붙은 밤송이가 화면 안을 튕겨 다녀요', '부딪힌 적을 밀어내요', { boss: 'kingBurr' }),
-  ebDef('webs', '거미줄 발자국', '지나간 자리에 거미줄이 남아 적이 느려져요', '걸린 적은 피해를 30% 더 받아요', { boss: 'queenSpider' }),
-  ebDef('brood', '아기 거미', '아기 거미 셋이 따라다니며 적을 물어요', '가까운 적부터 덮쳐요', { boss: 'queenSpider' }),
+  ebDef('trail', '불 발자국', '걸어간 자리가 불탄다', ''),
+  ebDef('crowd', '응원', '줄에 선 주민 1명당 공격력 +3%', '최대 +60%'),
+  ebDef('solo', '홀가분', '줄이 비면 공격력 +40% · 이동 속도 +15%', ''),
+  ebDef('chain', '연쇄 폭발', '죽은 적이 가끔 터진다', ''),
+  ebDef('posts', '등롱 대포', '켜 둔 등롱이 적을 쏜다', '등롱이 2배 오래 켜진다'),
+  ebDef('walker', '움직이는 등대', '주민을 데려가면 몇 초 동안 내 둘레가 터진다', '많이 데려갈수록 길다'),
+  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 둘레가 터진다', ''),
+  ebDef('friend', '길들인 나방', '죽은 나방이 가끔 내 편이 된다', '둘레를 돌다 적에게 박는다', { step: 1 }),
+  ebDef('glass', '유리 몸', '공격력 +60% · 최대 하트 3개', '', { step: 1 }),
+  ebDef('greed', '욕심', '경험치 +60% · 엽전 +50% · 적 +12%', '', { step: 2 }),
+  ebDef('stand', '모닥불', '멈춰 있으면 둘레에 불이 번진다', '오래 있을수록 넓다', { step: 3 }),
+  ebDef('quick', '빠른 충전', '등대 충전 속도 2배', '', { step: 4 }),
+  ebDef('spikes', '가시 갑옷', '6초마다 가시가 사방으로 나간다', '맞아도 나간다', { boss: 'kingBurr' }),
+  ebDef('roller', '구르는 밤송이', '불붙은 밤송이가 화면을 튕겨 다닌다', '', { boss: 'kingBurr' }),
+  ebDef('webs', '거미줄', '걸어간 자리에 거미줄이 남는다', '걸린 적은 느려지고 피해 +30%', { boss: 'queenSpider' }),
+  ebDef('brood', '새끼 거미', '새끼 거미 셋이 따라다니며 문다', '', { boss: 'queenSpider' }),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries(EMBER_LIST.map(item => [item.id, item])));
 
@@ -34,7 +34,8 @@ export function emberOpenIds(cleared = 0) {
 }
 
 // 판 시작에 만든 상태(run.createRun). open이 있으면 시작하자마자 첫 창이 밀려 있다
-export function createEmbers(options, firstNight) {
+// v0.28 draft: 첫 창은 무기 고르기(kitDraft.js)가 가져간다. 능력은 막 보스를 잡은 뒤 두 번 고른다
+export function createEmbers(options, firstNight, draft = null) {
   const open = !firstNight && options && Array.isArray(options.open) ? options.open.filter(id => EMBER_BY_ID[id]) : null;
   return {
     got: 0, // 되찾은 등대 불씨 수(emberState.js)
@@ -44,7 +45,7 @@ export function createEmbers(options, firstNight) {
     powers: [], // 고른 능력(차례대로)
     on: null, // { id: config 수치 }: 배율 · 갱신이 바로 읽는다
     offers: [], // 보여 준 창마다 [id…]
-    queue: open && open.length ? [{ from: null }] : [],
+    queue: open && open.length && !draft ? [{ from: null }] : [],
     dead: [], // 쓰러진 적의 자리(damage.killEnemy가 적고 emberRun.readDead가 비운다)
   };
 }

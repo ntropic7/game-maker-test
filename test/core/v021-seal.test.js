@@ -18,7 +18,7 @@ import { armActBoss } from '../../src/core/director.js';
 import { updateSealThieves, sealThiefAlive } from '../../src/core/sealThief.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
-import { TRIAL_GOT_PLACEHOLDER } from '../../src/core/meta.js';
+import { KIT_LATE, kitOpenIds } from '../../src/core/kit.js';
 import { applyRun, defaultProfile } from '../../src/save.js';
 import { metaFor } from '../../src/growth.js';
 import { run } from './helpers.js';
@@ -63,7 +63,7 @@ test('봉인 드랍: 중간 보스는 어떤 kind든(enemy.midboss) 못 찾은 �
   const box = state.lost.find(item => item.seal === 'orbit');
   assert.ok(box);
   assert.deepEqual(pick(box, ['named', 'legend', 'status']), { named: null, legend: false, status: 'lost' });
-  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.seal.drop, null, 'gold'], 'v0.25: 주인공 혼잣말 없이 기본 한 줄');
+  assert.ok(!state.tip, 'v0.28: 안내 줄은 없고 화면 위 띠(ui.js)가 사건으로 알린다');
   // 왕거미(Core-R)도 같은 길: kind만 다른 중간 보스
   const queen = { id: 9001, kind: 'queenSpider', midboss: true, dead: true, x: 600, y: 500, hp: 0, maxHp: 3500, radius: 40 };
   state.enemies.push(queen);
@@ -109,7 +109,6 @@ test('봉인 드랍: 우두머리는 25%(떨굴 봉인이 있을 때만 난수�
   const drop = state.events.find(e => e.type === 'sealDrop');
   assert.deepEqual(pick(drop, ['weapon', 'legend']), { weapon: 'milkyway', legend: true });
   assert.ok(state.lost.some(item => item.seal === 'milkyway' && item.legend));
-  assert.deepEqual([state.tip.text, state.tip.speaker], [GROWTH_COPY.seal.nuri.legendDrop.pio, 'nuri']);
   assert.equal(state.meta.legendSeal, null, '한 판에 한 번');
 });
 
@@ -139,8 +138,7 @@ test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin �
   const hud = hudSnapshot(state);
   assert.deepEqual([hud.seals, hud.line, hud.lineN], [['orbit'], 13, 12]);
   assert.equal(state.stats.maxLine, maxLine);
-  assert.equal(state.tip.text, GROWTH_COPY.seal.rule, '처음 줄에 서면 규칙 한 줄(프로필 1회)');
-  assert.ok(state.stats.tipsNew.includes('sealRule'));
+  assert.ok(!state.tip && !state.stats.tipsNew.includes('sealRule'), 'v0.28: 줄에 서도 설명이 없다');
   const cd = box.fireCd;
   spawnEnemy(state, 'moth', 520, 1150, { speed: 0, scripted: true, hp: 999, maxHp: 999 });
   run(state, 1);
@@ -150,7 +148,7 @@ test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin �
   const joined = run(state, STEP);
   assert.equal(second.status, 'line');
   assert.ok(first(joined, 'sealJoin'), '사건은 그대로');
-  assert.deepEqual(all(joined, 'tip').map(e => e.text), [GROWTH_COPY.seal.drop], '떨어질 때 줄만(줄에 설 때 줄 없음)');
+  assert.deepEqual(all(joined, 'tip').map(e => e.text), [], '떨어질 때도 줄에 설 때도 안내 줄은 없다');
   assert.equal(GROWTH_COPY.seal.join, undefined);
 });
 
@@ -214,7 +212,7 @@ test('봉인 맡기기: 등대 원에 들어가면 주민보다 먼저 sealBanke
   // v0.22(PM): 그 판에서 처음 맡긴 봉인은 시험 칸에 들어가 시험 칸 줄(GROWTH_COPY.v22.trial.got, 없으면 meta.js 자리 표시 글)만 뜬다.
   // 둘째부터 맡긴 봉인이 seal.banked(그 줄은 v022-weapons 테스트가 본다)
   const trial = GROWTH_COPY.v22?.trial;
-  assert.equal(state.tip.text, (trial?.by?.pio?.got || trial?.got || TRIAL_GOT_PLACEHOLDER).replace('{weapon}', '회전 등불'));
+  assert.ok(trial.got, '띠에 쓰는 글(ui.js)');
   assert.deepEqual(state.trial, { weapon: 'orbit' }, '처음 맡긴 봉인은 시험 칸(1단계)');
   claimChest(state);
   const after = runUntil(state, 3, (s, list) => list.some(e => e.type === 'bankResult'));
@@ -272,7 +270,6 @@ test('새벽이 오면 땅(둥지 포함)·줄의 봉인은 모두 맡긴 것으
   assert.ok(!state.line.some(item => item.seal) && !state.lost.some(item => item.seal));
   assert.equal(onGround.status, 'banked');
   assert.equal(carried.status, 'carried');
-  assert.deepEqual([state.tip.text, state.tip.speaker], [GROWTH_COPY.seal.nuri.dawnBank.daol, 'nuri']);
   assert.deepEqual(runSummary(state).seals.sort(), ['iceField', 'moonHalo', 'zapField']);
 });
 
@@ -321,7 +318,7 @@ test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽
   assert.deepEqual(box.nest, { t: box.nest.t, life: META.nest.life });
   assert.equal(box.x, META.nest.inset, '서쪽 가장자리 안쪽');
   assert.equal(first(events, 'sealLost'), undefined, '둥지에 있는 동안은 잃지 않았다');
-  assert.deepEqual([state.tip.text, state.tip.speaker, state.tip.tone], [GROWTH_COPY.nest.drop.seal, null, 'gold']);
+  assert.ok(!state.tip, '안내 줄은 없고 띠(ui.js)가 알린다');
   assert.equal(runSummary(state).nested, 1);
   // 둥지 위 다른 부엉이는 그 상자를 노리지 않는다
   const owl2 = spawnEnemy(state, 'owl', box.x + 20, box.y);
@@ -335,7 +332,7 @@ test('부엉이 둥지(D6): 가장자리를 넘으면 나르던 봉인을 안쪽
   assert.ok(first(rescue, 'sealJoin'));
   assert.equal(box.nest, undefined);
   assert.equal(state.line.at(-1), box);
-  assert.equal(state.tip.text, GROWTH_COPY.nest.rescue.seal);
+  assert.ok(!state.tip);
   assert.equal(runSummary(state).nestRescued, 1);
 });
 
@@ -349,7 +346,7 @@ test('부엉이 둥지: 25초가 지나면 사라진다(nestGone) — 봉인은 
   owlSteal(state, villager);
   assert.ok(villager.nest && state.lost.includes(villager));
   assert.equal(state.stats.stolen || 0, 0, '둥지에 있는 동안은 잃지 않았다');
-  assert.equal(state.tip.text, GROWTH_COPY.nest.drop.villager);
+  assert.ok(!state.tip);
   const events = runUntil(state, META.nest.life + 1, () => !state.lost.includes(villager));
   const gone = all(events, 'nestGone');
   assert.deepEqual(gone.map(e => e.seal), ['orbit', null]);
@@ -645,8 +642,8 @@ test('모루는 성장 없는 판·대장간이 열린 프로필에는 나오지
 });
 
 // ── 한 판 전체(봇): 기록이 서로 맞는다 ──
-test('봇 한 판(성장 판): 맡긴 봉인은 모두 떨어졌던 것이고 잃은 것과 겹치지 않으며, applyRun이 그 캐릭터의 찾은 봉인으로 남긴다', () => {
-  const state = startNight({ seed: 11, firstNight: false, meta: { char: 'pio', train: { revive: 1 } } });
+test('봇 한 판(성장 판): 맡긴 상자는 모두 떨어졌던 것이고 잃은 것과 겹치지 않으며, applyRun이 무기는 pool·전설은 그 캐릭터에 남긴다', () => {
+  const state = startNight({ seed: 11, firstNight: false, meta: { char: 'pio', train: { revive: 1 } }, draft: { open: kitOpenIds(0, []) } });
   const bot = createBot(STRATEGIES.balanced);
   for (let i = 0; i < 700 * 60 && state.phase !== 'ended'; i++) {
     if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
@@ -661,7 +658,8 @@ test('봇 한 판(성장 판): 맡긴 봉인은 모두 떨어졌던 것이고 �
   assert.ok(!log.dropped.some(id => state.meta.sealQueue.includes(id)), '떨어진 봉인은 대기열에 없다');
   if (summary.result === 'dawn') assert.ok(!state.line.some(item => item.seal) && !state.lost.some(item => item.seal), '새벽이면 남은 봉인이 없다');
   const profile = applyRun(defaultProfile(), summary).profile;
-  assert.deepEqual(profile.meta.weapons.pio.found, ['orbit', 'meteor', 'milkyway'].filter(id => summary.seals.includes(id)));
+  assert.deepEqual(profile.meta.pool, KIT_LATE.filter(id => summary.seals.includes(id)));
+  assert.deepEqual(profile.meta.weapons.pio.found, ['milkyway'].filter(id => summary.seals.includes(id)));
   assert.equal(profile.meta.shards, summary.shards.total);
   assert.ok(WORLD.width > 0);
 });

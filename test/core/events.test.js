@@ -37,7 +37,7 @@ test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, 피오에게�
   const a = first(announced, 'eventAnnounce');
   assert.deepEqual({ id: a.id, host: a.host }, { id: 'market', host: 'rang' });
   const tip = announced.find(e => e.type === 'tip');
-  assert.equal(tip.text, '장날이야! 장터 사람들을 등대로 데려와 줘!'); // 검토 회의 P0-3: 행동 지시(v0.26: 사람 수 대신 할 일, 숫자는 사건 칸이 보인다)
+  assert.equal(tip.text, '장터 사람 8명 구출'); // v0.28: 할 일만
   assert.equal(tip.speaker, 'rang');
   assert.equal(hudSnapshot(state).hintSpeaker, 'rang');
   // 피오(500,1000)에게서 가장 먼 구역의 먼 지점은 북쪽(500,120)
@@ -164,7 +164,7 @@ test('v0.26 장날 성공 = 진행 중 장터 사람 8명을 모두 등대로(�
   jumpTo(ok, EVENTS.startAt + 2);
   const crowd = ok.lost.filter(v => v.crowd);
   assert.equal(crowd.length, 8);
-  assert.deepEqual(hudSnapshot(ok).quest, { id: 'market', title: '장터 사람 구하기', done: 0, total: 8, left: hudSnapshot(ok).quest.left, dur: EVENTS.market.duration, reward: '모두 데려오면 금빛 상자', tone: 'gold' });
+  assert.deepEqual(hudSnapshot(ok).quest, { id: 'market', title: '장터 사람', done: 0, total: 8, left: hudSnapshot(ok).quest.left, dur: EVENTS.market.duration, reward: '황금 상자', tone: 'gold' });
   bringCrowd(ok, crowd.slice(0, 5));
   assert.equal(ok.event.crowdHome, 5);
   assert.equal(hudSnapshot(ok).quest.done, 5);
@@ -194,7 +194,7 @@ test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 구역 �
   const announced = jumpTo(state, EVENTS.announceAt);
   assert.equal(state.event.stage, 'announce');
   const tip = announced.find(e => e.type === 'tip' && e.speaker === 'bori');
-  assert.equal(tip.text, '손주 넷이 과수원에 숨었어. 찾아서 데려와 주렴.');
+  assert.equal(tip.text, '보리 할머니 손주 4명 찾기');
   assert.equal(state.event.markers.length, 4);
   assert.ok(state.event.markers.every(m => m.kind === 'kid'));
   jumpTo(state, EVENTS.startAt);
@@ -246,7 +246,7 @@ test('손주들 끝(172초): 남은 아이는 스스로 등대로 걸어가 kidH
   assert.equal(state.event.endAt, EVENTS.startAt + EVENTS.grandkids.duration); // v0.26 손주 찾기 45초
   const ended = jumpTo(state, state.event.endAt);
   assert.equal(first(ended, 'eventEnd').success, false);
-  assert.ok(ended.some(e => e.type === 'tip' && e.text === '시간 종료. 남은 손주는 혼자 돌아가요.'), '끝나면 무엇이 됐는지 말한다');
+  assert.ok(ended.some(e => e.type === 'tip' && e.text === '시간 초과'), '끝나면 끝났다고 알린다');
   const walking = state.lost.filter(v => v.kid);
   assert.equal(walking.length, 2);
   assert.ok(walking.every(v => v.status === 'homing'));

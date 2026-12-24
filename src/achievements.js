@@ -8,27 +8,28 @@ const rankAtLeast = (summary, grade) => ['D', 'C', 'B', 'A', 'S'].indexOf(summar
 
 // check(summary, profile) → true면 달성. progress(profile)는 누적 과제의 [지금, 목표].
 export const ACHIEVEMENTS = Object.freeze([
-  { id: 'firstDawn', name: '첫 새벽', line: '새벽을 처음 맞이하기', reward: { gift: 'boots' }, check: s => s.result === 'dawn' },
-  { id: 'firstEvo', name: '첫 진화', line: '무기를 처음 진화시키기', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length > 0 },
-  { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명 구하기', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
-  { id: 'gold3', name: '금빛 귀환 3번', line: '한 판에 금빛 귀환 3번', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
-  { id: 'evo3', name: '진화 3개', line: '한 판에 진화 3개', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length >= 3 },
-  { id: 'beaconKeeper', name: '등대지기', line: '등대 불빛을 잃지 않고 새벽까지', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
-  { id: 'noHit', name: '무사 귀환', line: '하트를 잃지 않고 새벽까지', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
-  { id: 'owlGuard', name: '도둑 잡이', line: '부엉이에게 주민을 뺏기지 않고 새벽까지', reward: { title: '도둑 잡이' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
-  { id: 'midbossFast', name: '밤송이 털기', line: '왕밤송이를 40초 안에 처치하기', reward: { title: '밤송이 털이' }, check: s => s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
-  { id: 'line20', name: '긴 꼬리', line: '줄을 20명까지 늘리기', reward: { title: '긴 꼬리' }, check: s => s.maxLine >= 20 },
-  { id: 'burst60', name: '큰 폭발', line: '등대 폭발 한 번에 적 60마리 처치하기', reward: { title: '폭발 장인' }, check: s => s.maxBurstKills >= 60 },
-  { id: 'pioS', name: '피오 S', line: '피오로 S 랭크', reward: { title: '빛탄 명사수' }, check: s => s.character === 'pio' && rankAtLeast(s, 'S') },
+  { id: 'firstDawn', name: '첫 새벽', line: '처음 클리어', reward: { gift: 'boots' }, check: s => s.result === 'dawn' },
+  { id: 'firstEvo', name: '첫 진화', line: '무기 첫 진화', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length + (s.fusions || []).length > 0 },
+  { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
+  { id: 'gold3', name: '대폭발 3번', line: '한 판에 대폭발 3번', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
+  // v0.28 한 판에 네댓 번 진화하는 규칙이 되어 다섯으로 올렸다(이미 받은 저장은 그대로)
+  { id: 'evo3', name: '진화 5번', line: '한 판에 진화 5번', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 5 },
+  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
+  { id: 'noHit', name: '무사 귀환', line: '하트를 잃지 않고 클리어', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
+  { id: 'owlGuard', name: '도둑 잡이', line: '주민을 뺏기지 않고 클리어', reward: { title: '도둑 잡이' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
+  { id: 'midbossFast', name: '밤송이 털기', line: '왕밤송이를 40초 안에 처치', reward: { title: '밤송이 털이' }, check: s => s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
+  { id: 'line20', name: '긴 꼬리', line: '줄 20명', reward: { title: '긴 꼬리' }, check: s => s.maxLine >= 20 },
+  { id: 'burst60', name: '큰 폭발', line: '한 번에 적 60마리', reward: { title: '폭발 장인' }, check: s => s.maxBurstKills >= 60 },
+  { id: 'pioS', name: '피오 S', line: '피오로 S 랭크', reward: { title: '명사수' }, check: s => s.character === 'pio' && rankAtLeast(s, 'S') },
   { id: 'daolS', name: '다올 S', line: '다올로 S 랭크', reward: { title: '장판 달인' }, check: s => s.character === 'daol' && rankAtLeast(s, 'S') },
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크', reward: { title: '명장' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // v0.21 안개 나루 보류(save.NIGHT_HOLD): 목록에서 숨긴다(hidden). 판정·저장된 달성 기록은 그대로 둔다(보류를 풀면 hidden만 지운다)
-  { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루에서 새벽 맞이하기', reward: { title: '뱃길 안내자' }, hidden: true, check: s => s.result === 'dawn' && s.night === 'ferry' },
-  { id: 'deepDawn', name: '붉은 달의 새벽', line: '5단계 붉은 달 밤에서 새벽 맞이하기', reward: { title: '붉은 달 생존자' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
-  { id: 'allChars', name: '모두 함께', line: '세 캐릭터 모두로 새벽 맞이하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
-  { id: 'rescued500', name: '주민 500명', line: '주민 누적 500명 구하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
+  { id: 'ferryDawn', name: '강 건너 새벽', line: '안개 나루 클리어', reward: { title: '뱃길 안내자' }, hidden: true, check: s => s.result === 'dawn' && s.night === 'ferry' },
+  { id: 'deepDawn', name: '붉은 달의 새벽', line: '5단계 클리어', reward: { title: '붉은 달 생존자' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
+  { id: 'allChars', name: '모두 함께', line: '세 캐릭터 모두 클리어', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
+  { id: 'rescued500', name: '주민 500명', line: '누적 500명 구출', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
   { id: 'rankA5', name: '꾸준한 구조대', line: 'A 랭크 이상 5번', reward: { title: '베테랑' }, check: (s, p) => (p.rankA || 0) >= 5, progress: p => [Math.min(5, p.rankA || 0), 5] },
-  { id: 'codexHalf', name: '도감 절반', line: '도감을 절반 넘게 채우기', reward: { title: '수집가' }, check: (s, p) => codexRatio(p) >= 0.5, progress: p => [Math.round(codexRatio(p) * 100), 50] },
+  { id: 'codexHalf', name: '도감 절반', line: '도감 50%', reward: { title: '수집가' }, check: (s, p) => codexRatio(p) >= 0.5, progress: p => [Math.round(codexRatio(p) * 100), 50] },
 ]);
 
 function codexRatio(profile) {
@@ -36,7 +37,7 @@ function codexRatio(profile) {
   if (!found) return 0;
   let lit = 0;
   let total = 0;
-  for (const group of ['evolutions', 'monsters', 'items']) {
+  for (const group of ['fusions', 'monsters', 'items']) {
     const flags = Object.values(found[group] || {});
     total += flags.length;
     lit += flags.filter(Boolean).length;

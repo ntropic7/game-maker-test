@@ -9,13 +9,13 @@ import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
 import { bsDrawEmber } from '../render/bossStage.js';
 import { TAU, clamp, lerp, easeInCubic, easeOutCubic, easeInOutSine } from '../core/math.js';
 
-export const UI_STORY_KEY = 'afterlight-story-v2'; // v0.27 이야기가 바뀌었으니 예전에 본 사람에게도 한 번 더
+export const UI_STORY_KEY = 'afterlight-story-v3'; // 이야기가 바뀌면 숫자를 올린다: 예전에 본 사람에게도 한 번 더(v0.28)
 export const UI_STORY_PAGES = Object.freeze([
-  Object.freeze({ scene: 'ember', text: '과수원 마을 등대에는 밤새 꺼지지 않는 큰 불씨가 있었어요.' }),
-  Object.freeze({ scene: 'crash', text: '어느 밤, 불빛에 홀린 장수풍뎅이가 등대를 들이받았어요. 불씨는 세 조각으로 깨졌어요.' }),
-  Object.freeze({ scene: 'swallow', text: '밤송이, 거미, 장수풍뎅이가 한 조각씩 삼켰어요. 불씨를 삼킨 셋은 집채만큼 커졌어요.' }),
-  Object.freeze({ scene: 'lost', text: '등대가 어두워지자 마을 사람들은 길을 잃었어요. 등대지기 누리는 장수풍뎅이에게 잡혀갔어요.' }),
-  Object.freeze({ scene: 'hope', text: '사람들을 구하고 불씨 셋을 되찾으면 아침이 와요. 피오가 등불을 들고 길을 나서요.' }),
+  Object.freeze({ scene: 'ember', text: '산골 과수원 마을에는 등대가 있다. 불을 켜 두면 밤에 벌레가 얼씬도 못 한다.' }),
+  Object.freeze({ scene: 'crash', text: '어젯밤 장수풍뎅이가 그 불에 홀려 등대를 들이받았다. 불이 세 동강 났다.' }),
+  Object.freeze({ scene: 'swallow', text: '한 조각씩 주워 먹은 밤송이, 거미, 장수풍뎅이는 집채만 해졌다.' }),
+  Object.freeze({ scene: 'lost', text: '등대가 꺼지자 벌레 떼가 몰려왔다. 마을 사람들은 산으로 달아났고, 등대지기 누리는 잡혀갔다.' }),
+  Object.freeze({ scene: 'hope', text: '피오가 등불을 들고 나선다. 사람도 찾고 불도 되찾아야 한다.' }),
 ]);
 export const UI_STORY_LABEL = Object.freeze({ title: '이야기', next: '다음', start: '출동', close: '닫기', skip: '건너뛰기', aria: '이야기 {i}/{n}' });
 // 움직임 줄이기: 장마다 가장 많이 말하는 순간 한 장

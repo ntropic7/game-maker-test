@@ -6,15 +6,41 @@ import { resetDropTimers } from './line.js';
 import { settle } from './terrain.js';
 import { dropLoot } from './loot.js';
 import { shellHit } from './captives.js';
+import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
+
+// v0.28 무기마다 준 피해를 세고(결과 화면 · 재는 틀), 진화한 무기가 맞힌 것을 줄 세운다(elements.js가 같은 틱에 비운다).
+// 속성은 같은 적에게 again초마다 한 번만 불리되, 그 사이 모인 피해를 한꺼번에 들고 간다: 자주 때리는 무기도 느린 무기도 같은 몫을 받는다.
+// 속성이 준 피해('el:무기')는 그 무기 몫으로만 세고 다시 줄에 서지 않는다.
+function noteHit(state, target, amount, real, cause, source, dead, boss) {
+  const key = source || cause;
+  const from = KIT_CAUSE_WEAPON[key] || key;
+  const element = from.startsWith('el:');
+  const id = element ? from.slice(3) : from;
+  const all = state.stats.byWeapon;
+  const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
+  row.dmg += real;
+  if (dead) row.kills += 1;
+  const fused = element ? null : state.draft.fused[id];
+  if (!fused) return;
+  const memo = target.fuseHit || (target.fuseHit = {});
+  const rec = memo[id] || (memo[id] = { sum: 0, at: -9 });
+  rec.sum += amount;
+  if (!dead && state.t - rec.at < ELEMENT_SPEC[fused.el].fuse.again) return;
+  state.draft.hits.push({ enemy: target, amount: rec.sum, weapon: id, el: fused.el, x: target.x, y: target.y - (boss || target.midboss ? 30 : 0), dead, boss });
+  rec.sum = 0;
+  rec.at = state.t;
+}
 
 // v0.27 막 보스가 순식간에 녹지 않게 넘치는 피해를 줄인다(config BOSS_SOAK). 새는 통: 찬 만큼이 초마다 비워진다
-function soakBoss(state, b, amount) {
-  const cap = b.maxHp * BOSS_SOAK.perSec;
+// v0.28 주워 쓰는 판은 상한이 더 낮다(kit.KIT_SOAK). loose = 기절처럼 더 받는 때의 배율
+function soakBoss(state, b, amount, loose = 1) {
+  const spec = state.draft ? KIT_SOAK : BOSS_SOAK;
+  const cap = b.maxHp * spec.perSec * loose;
   b.soak = Math.max(0, (b.soak || 0) - cap * (state.t - (b.soakAt ?? state.t)));
   b.soakAt = state.t;
-  const full = Math.min(amount, Math.max(0, cap * BOSS_SOAK.burst - b.soak));
+  const full = Math.min(amount, Math.max(0, cap * spec.burst - b.soak));
   b.soak += full;
-  return full + (amount - full) * BOSS_SOAK.over;
+  return full + (amount - full) * spec.over;
 }
 
 export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, knockback = 6) {
@@ -33,6 +59,7 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.midboss && cause !== 'burst' && state.night.acts) amount = soakBoss(state, enemy, amount);
   enemy.hp -= amount;
   enemy.flash = 0.08;
+  if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);
   if (knockback && enemy.kind !== 'lump') {
     const ox = enemy.x;
     const oy = enemy.y;
@@ -74,7 +101,8 @@ export function killEnemy(state, enemy, cause) {
 }
 
 // 등껍질 상태 40%(장수풍뎅이는 v0.23부터 70%), 돌등 충돌 기절 중 300%. 등대 폭발(burst)은 등껍질과 무관한 고정 피해다.
-export function damageBoss(state, amount, cause) {
+// v0.28 source = 때린 무기 id나 처치 원인(cause의 'shot' · 'loop'는 껍질 배율만 정한다). 없으면 cause로 센다
+export function damageBoss(state, amount, cause, source = null) {
   const boss = state.boss;
   if (!boss || boss.state === 'dead' || boss.state === 'enter' || boss.airborne) return 0;
   // 등대 폭발은 언제나 고정 피해(v0.12와 같다, QA X0). 빛실 고리·떼기 파도는 껍질과 상관없는 고정 피해이고 기절 중이면 3배.
@@ -84,8 +112,10 @@ export function damageBoss(state, amount, cause) {
   const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : shellMul;
   // v0.22 어둠 껍데기(captives.js): 등껍질·기절 배율 위에 ×0.2(금 간 뒤 ×0.6)를 더 곱한다. 등대 폭발(껍데기가 깨지는 피해 포함)은 그대로.
   let dealt = amount * multiplier * (boss.shell && boss.shell.on && cause !== 'burst' ? shellHit(state, boss) : 1);
-  if (cause !== 'burst' && boss.state !== 'stun' && state.night.acts) dealt = soakBoss(state, boss, dealt);
+  const stunned = boss.state === 'stun';
+  if (cause !== 'burst' && state.night.acts && (!stunned || state.draft)) dealt = soakBoss(state, boss, dealt, (state.draft ? KIT_SOAK.last : 1) * (stunned ? KIT_SOAK.stun : 1));
   boss.hp = Math.max(0, boss.hp - dealt);
+  if (state.draft) noteHit(state, boss, dealt, dealt, cause, source, false, true);
   boss.flash = 0.08;
   boss.damageTaken += dealt;
   emit(state, 'bossHit', { x: boss.x, y: boss.y - 40, amount: Math.round(dealt), cause, stunned: boss.state === 'stun' });

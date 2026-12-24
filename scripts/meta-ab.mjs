@@ -45,7 +45,7 @@ async function run() {
     const { rec } = playNight(core, api, { char: job.char, seed: job.seed, firstNight: false, ...planFor(job.index), difficulty: STAGES[stageId].difficulty || 'normal', meta });
     const row = {
       stage: stageId, char: job.char, variant: job.variant, index: job.index, spent: sp.spent, setupFails: sp.fails,
-      open: meta?.open ?? null, forge: sp.profile.meta?.forge?.[job.char] ?? null, metaForge: rec.sig?.keys?.state?.metaForge ?? false,
+      open: meta?.open ?? null, forge: sp.profile.meta?.forge ?? null, metaForge: rec.sig?.keys?.state?.metaForge ?? false,
       result: rec.result, time: rec.time, kills: rec.kills, banked: rec.banked, hits: rec.hits, byCause: rec.byCause, deathCause: rec.deathCause,
       infusion: rec.sig?.infusion ?? null,
     };

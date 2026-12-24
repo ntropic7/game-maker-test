@@ -362,7 +362,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       }
     }
     if (chain >= 2) {
-      p.spawn({ kind: 'text', text: `${chain}연속!`, x: cx, y: cy - 8, size: 16 + Math.min(10, chain * 1.4), life: 1.0, color: chain >= 4 || gold ? '#ffd45a' : '#e8fff8', additive: false });
+      p.spawn({ kind: 'text', text: `${chain}연속`, x: cx, y: cy - 8, size: 16 + Math.min(10, chain * 1.4), life: 1.0, color: chain >= 4 || gold ? '#ffd45a' : '#e8fff8', additive: false });
     }
     addLightFlash(cx, cy, r * 1.5, gold ? 0.6 : 0.4, gold ? '#ffd45a' : accent);
     addFlash(camera, clamp(0.1 + 0.04 * chain + (gold ? 0.22 : 0), 0, 0.55), gold ? '#ffe9a8' : kind === 'pull' ? '#e6dcff' : '#d8fff4');
@@ -1093,7 +1093,7 @@ export function createThreadFx({ ctx, camera, particles }) {
   function drawTop(state) {
     const th = state.thread;
     if (!th) return;
-    if (guideK > 0.02 && guideShape) {
+    if (guideK > 0.02 && guideShape && state.phase !== 'cards') { // 고르기 창 뒤로 비치지 않게
       // 글자는 원 아래. 아래쪽 HTML 안내·조이스틱 자리에 걸리면 원 위로 올린다.
       const g = guideShape;
       const view = camera.viewW / 2 - 90;

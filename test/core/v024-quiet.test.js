@@ -3,6 +3,7 @@
 // - 뺀 것(지시서 1~16): 보이는 예고(빨간 원·예고선)를 말로 되풀이하는 줄, "지금 할 일" 줄(objective.js)과 겹치는 줄, 자주 반복되는 상태 알림.
 // - 남는 것: 사건 진행자 첫 줄·사건 규칙, 핵심 규칙(금빛 문턱·빛 머금기·진화 준비·봉인 규칙), 캐릭터 조작, 이정표·이야기, 첫 판 튜토리얼, 나루.
 // - 안내 줄은 판에 영향이 없다(같은 시드 → 같은 판). 뺀 줄 자리의 사건(그림·소리·UI 띠)은 그대로 나온다.
+// v0.28(오너 테스트 #8 "게임중간중간나오는 메세지도 똑같아. 다 AI메세지같아"): 남기던 줄도 거의 뺐다. 지금 규칙(draft · embers)으로 돌려 센다.
 // 봇 판은 줄 수의 증거일 뿐 재미의 증거가 아니다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +11,9 @@ import { createHash } from 'node:crypto';
 import { startNight, stepNight, drainEvents, runSummary, chooseCard, claimChest, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
-import { WEAPON_SEALS, META } from '../../src/core/config.js';
+import { META } from '../../src/core/config.js';
 import { defaultProfile } from '../../src/save.js';
-import { metaFor, buyTraining, unsealWeapon } from '../../src/growth.js';
+import { metaFor, buyTraining } from '../../src/growth.js';
 import { dropChest, nestDrop } from '../../src/core/loot.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { makeVillager } from '../../src/core/run.js';
@@ -46,19 +47,16 @@ const GONE_KEYS = Object.freeze(['elite-moth', 'elite-lump', 'elite-burr', 'v021
 const tipsOf = events => events.filter(e => e.type === 'tip');
 const goneIn = events => tipsOf(events).filter(e => GONE_SET.has(e.text)).map(e => e.text);
 
-// 메타 단계 '초반'(scripts/meta-sim.mjs STAGES.early와 같은 꼴): 하트1·힘2·발걸음1·손놀림1 + 그 캐릭터 첫 봉인 해방, 대장간 열림
+// 메타 단계 '초반'(scripts/meta-sim.mjs STAGES.early와 같은 꼴): 하트1·힘2·발걸음1·손놀림1, 대장간 열림
 function earlyMeta(char) {
   let profile = defaultProfile();
   profile.tutorialDone = true;
   profile.runs = 1;
   profile.meta.shards = 1e6;
   profile.meta.buildings = { ...profile.meta.buildings, training: true, forge: true };
-  const seal = WEAPON_SEALS[char].seals[0].id;
-  profile.meta.weapons[char].found = [seal];
   for (const [id, n] of [['heart', 1], ['power', 2], ['swift', 1], ['haste', 1]]) {
     for (let i = 0; i < n; i++) profile = buyTraining(profile, id).profile;
   }
-  profile = unsealWeapon(profile, char, seal).profile;
   return metaFor(profile, char);
 }
 
@@ -71,7 +69,7 @@ const CHARS = Object.freeze({
 });
 function botNight(char, seed, event, tipsSeen = {}) {
   const C = CHARS[char];
-  const state = startNight({ seed, night: 'orchard', firstNight: false, event, slot80: 'dodam', experiment: C.experiment, difficulty: 'normal', tipsSeen, meta: earlyMeta(char) });
+  const state = startNight({ seed, night: 'orchard', firstNight: false, event, slot80: 'dodam', experiment: C.experiment, difficulty: 'normal', tipsSeen, meta: earlyMeta(char), draft: { open: null }, embers: { open: null } });
   const bot = createBot(STRATEGIES[C.bot]);
   const tips = [];
   const types = new Set();
@@ -89,15 +87,15 @@ function botNight(char, seed, event, tipsSeen = {}) {
   return { char, seed, state, tips, types, hash: hash.digest('hex'), summary: runSummary(state) };
 }
 
-// 장날 판 셋(피오·다올·도담, 신규 프로필). 지시서 기준: 판당 안내 줄(사건 tip) 20 아래(v0.23 봇 판 평균 56).
+// 장날 판 셋(피오·다올·도담, 신규 프로필). 판당 안내 줄(사건 tip) 6 아래(v0.23 봇 판 평균 56, v0.24 기준 20).
 let runsMemo = null;
 const runs = () => runsMemo || (runsMemo = ['pio', 'daol', 'dodam'].map(char => botNight(char, 1001, 'market')));
 
-test('v0.24 봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 안내 줄 20 아래 · 뺀 줄(1~16)은 한 번도 안 뜬다 · 뺀 규칙 열쇠는 tipsNew에 없다', () => {
+test('봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 안내 줄 6 아래 · 뺀 줄(1~16)은 한 번도 안 뜬다 · 뺀 규칙 열쇠는 tipsNew에 없다', () => {
   const list = runs();
   const counts = list.map(r => r.tips.length);
   const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-  assert.ok(mean < 20, `판당 안내 줄 ${counts.join(' · ')} (평균 ${mean.toFixed(1)})`);
+  assert.ok(mean < 6, `판당 안내 줄 ${counts.join(' · ')} (평균 ${mean.toFixed(1)})`);
   for (const r of list) {
     assert.ok(r.state.t > 300, `${r.char}: 장날 뒤까지 간다(${Math.round(r.state.t)}초)`);
     assert.deepEqual(goneIn(r.tips), [], `${r.char}: 뺀 줄`);
@@ -106,12 +104,14 @@ test('v0.24 봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 �
   }
 });
 
-test('v0.24 봇 판: 남길 줄은 그대로 뜬다 — 장날 랑 첫 줄 · 구조 목표 달성 · 금빛 문턱 · 빛 머금기 규칙', () => {
+test('봇 판: 남은 줄은 사건 이름표와 보상뿐이고, 모두 짧은 명사다(문장 · 느낌표 · \'~해요\' 없음)', () => {
   for (const r of runs()) {
-    assert.ok(r.tips.some(e => e.speaker === 'rang' && e.text === '장날이야! 장터 사람들을 등대로 데려와 줘!'), `${r.char}: 장날 첫 줄(v0.26: 사람 수는 사건 칸이 보인다)`);
-    assert.ok(r.tips.some(e => /^구조 목표 \d+명 달성!$/.test(e.text)), `${r.char}: 구조 목표 달성`);
-    assert.ok(r.summary.tipsNew.some(key => key.startsWith('goldRule')), `${r.char}: 금빛 문턱(tipsNew ${r.summary.tipsNew.join(',')})`);
-    assert.ok(r.summary.tipsNew.includes('seen-infuse'), `${r.char}: 빛 머금기 규칙`);
+    assert.ok(r.tips.some(e => e.speaker === 'rang' && e.text === '장터 사람 8명 구출'), `${r.char}: 장날(남은 사람 수는 사건 칸이 보인다)`);
+    assert.ok(r.summary.tipsNew.some(key => key.startsWith('goldRule')), `${r.char}: 대폭발 조건(tipsNew ${r.summary.tipsNew.join(',')})`);
+    for (const { text } of r.tips) {
+      assert.ok(text.length <= 24, `${r.char}: "${text}" ${text.length}자`);
+      assert.doesNotMatch(text, /[!?…~]|요$|니다$/u, `${r.char}: "${text}"`);
+    }
   }
 });
 
@@ -126,7 +126,7 @@ test('v0.24 본 팁이 다 있는 프로필로 같은 시드를 다시: 판 요�
   const fresh = runs()[0];
   const seen = Object.fromEntries(fresh.summary.tipsNew.map(key => [key, true]));
   const again = botNight('pio', 1001, 'market', seen);
-  assert.ok(again.tips.length < fresh.tips.length, `본 규칙 줄은 다시 안 뜬다(${fresh.tips.length} → ${again.tips.length})`);
+  assert.ok(again.tips.length <= fresh.tips.length, `본 규칙 줄이 더 뜨지는 않는다(${fresh.tips.length} → ${again.tips.length})`);
   assert.ok(again.summary.tipsNew.every(key => key.startsWith('goldRule')), `금빛 문턱만 다시 센다(#2): ${again.summary.tipsNew.join(',')}`);
   const strip = summary => ({ ...summary, tipsNew: null });
   assert.deepEqual(strip(again.summary), strip(fresh.summary));
@@ -145,7 +145,7 @@ test('v0.24 상자 떨어짐(8): 사건 chestDropped만 내고 안내 줄은 없
   assert.deepEqual(tipsOf(events), []);
 });
 
-test('v0.24 부엉이 둥지(9): 주민 둥지 줄은 판에 한 번(열쇠 nestDrop) · 사라질 때 줄은 없다(사건 nestGone·stats.stolen은 그대로)', () => {
+test('부엉이 둥지(9): 떨어질 때도 사라질 때도 안내 줄은 없다(사건 nestGone·stats.stolen은 그대로)', () => {
   const state = quietNight();
   placePlayer(state, 500, 1300);
   state.player.fireCd = 1e9;
@@ -155,7 +155,7 @@ test('v0.24 부엉이 둥지(9): 주민 둥지 줄은 판에 한 번(열쇠 nest
   nestDrop(state, owl, makeVillager(state, 500, 640));
   const dropped = drainEvents(state);
   assert.equal(dropped.filter(e => e.type === 'nestDrop').length, 2, '사건은 매번');
-  assert.deepEqual(tipsOf(dropped).map(e => e.text), [GROWTH_COPY.nest.drop.villager], '줄은 한 번');
+  assert.deepEqual(tipsOf(dropped).map(e => e.text), [], 'v0.28: 안내 줄은 없고 띠(ui.js)와 목표 줄이 알린다');
   const later = run(state, META.nest.life + 1);
   assert.deepEqual(later.filter(e => e.type === 'nestGone').map(e => e.seal), [null, null]);
   assert.equal(state.stats.stolen, 2);
@@ -191,12 +191,12 @@ test('v0.24 작가 묶음: 뺀 줄의 글 칸은 지웠고, 다른 곳(UI 띠·�
   assert.equal(GROWTH_COPY.seal.join, undefined, '봉인 상자 줄에 설 때(10)');
   for (const char of ['pio', 'daol', 'dodam']) assert.equal(GROWTH_COPY.seal.by[char], undefined, `${char} 판 중 혼잣말(v0.25에서 모두 뺐다)`);
   assert.equal(GROWTH_COPY.seal.grab, undefined, '부엉이가 상자를 처음 채 갈 때(13)');
-  assert.ok(GROWTH_COPY.seal.rule && GROWTH_COPY.seal.lost && GROWTH_COPY.seal.fell, '봉인 규칙·잃음(UI 띠)·떨어짐은 남는다');
+  assert.ok(GROWTH_COPY.seal.lost && GROWTH_COPY.seal.fell && !GROWTH_COPY.seal.rule, '잃음(UI 띠)·떨어짐은 남고 줄에 설 때 설명은 뺐다(v0.28)');
   assert.deepEqual(Object.keys(GROWTH_COPY.nest.gone), ['villager'], '둥지 사라짐: 주민 글(UI 띠)만 남는다(9)');
   assert.ok(GROWTH_COPY.nest.drop.villager && GROWTH_COPY.nest.drop.seal);
   const v22 = GROWTH_COPY.v22;
-  for (const key of ['closeHint', 'captorWarn', 'bossWarn']) assert.equal(v22.shell[key], undefined, `shell.${key}(6·7)`);
-  for (const key of ['freed', 'banked']) assert.equal(v22.captive[key], undefined, `captive.${key}(7)`);
-  assert.equal(v22.firstSeen.enrage, undefined, '성난 보스 첫 줄(14)');
-  assert.ok(v22.firstSeen.cracked && v22.boss.enrage && v22.captive.calls.moru && v22.captive.moru && v22.tutorial.boss, '남는 글');
+  for (const key of ['closeHint', 'captorWarn', 'bossWarn']) assert.equal(v22.shell?.[key], undefined, `shell.${key}(6·7)`);
+  for (const key of ['freed', 'banked']) assert.equal(v22.captive?.[key], undefined, `captive.${key}(7)`);
+  assert.equal(v22.firstSeen?.enrage, undefined, '성난 보스 첫 줄(14)');
+  assert.ok(v22.boss.enrage && v22.captive.calls.moru && v22.captive.moru, '남는 글');
 });

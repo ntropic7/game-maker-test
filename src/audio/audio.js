@@ -530,7 +530,7 @@ export function createAudio(options = {}) {
       const element = new MediaElement(TRACK_URLS[name]);
       element.loop = true;
       element.preload = 'auto';
-      element.addEventListener('error', () => { lastError = '음악 파일을 불러오지 못했어요.'; });
+      element.addEventListener('error', () => { lastError = '음악 파일 없음'; });
       elements[name] = element;
     }
     return elements[name];
@@ -607,7 +607,7 @@ export function createAudio(options = {}) {
       const media = elementFor(name);
       media.currentTime = 0;
       media.volume = musicVolume * (focus ? 0.45 : 1);
-      media.play().catch(() => { lastError = '음악 재생을 눌러 주세요.'; });
+      media.play().catch(() => { lastError = '음악 재생 막힘'; });
       playing = { name, element: media, gain, startedAt: now };
       for (const [other, otherElement] of Object.entries(elements)) if (other !== name) otherElement.pause();
     }
@@ -2337,6 +2337,62 @@ export function createAudio(options = {}) {
       const pan = sidePan(detail, listenerX) * 0.7;
       thump(98, 40, 0.13, 0.2, 0, 1);
       tone({ freq: vary(240, 0.08), to: 150, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1100 }, delay: 0.01, pan, pri: 0 });
+    },
+    // ── v0.28 줍는 무기 · 속성 · 진화 ── 무기가 넷이라 소리가 겹친다: 휘두르고 던지는 소리는 짧고 작게, 진화만 크게
+    toolSwat: (detail, listenerX) => {
+      if (!canPlay('toolSwat', 260)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      hiss({ dur: 0.1, vol: 0.035, type: 'bandpass', freq: 900, to: 3000, q: 1, attack: 0.03, pan, pri: 0 });
+      thump(vary(210, 0.08), 90, 0.06, 0.16, 0.07, 0);
+      hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2200, delay: 0.07, pan, pri: 0 });
+    },
+    toolGong: () => {
+      if (!canPlay('toolGong', 700)) return;
+      thump(130, 70, 0.1, 0.16, 0, 0);
+      [[174, 1.1, 0.034], [262, 0.8, 0.018], [471, 0.55, 0.012], [733, 0.3, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 5, depth: 2 }, pri: 0 }));
+    },
+    toolThrow: (detail, listenerX) => {
+      const id = detail?.id || 'top';
+      if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      if (id === 'spray') hiss({ dur: 0.22, vol: 0.022, type: 'highpass', freq: 3600, to: 5200, attack: 0.02, pan, pri: 0 });
+      else hiss({ dur: 0.16, vol: 0.026, type: 'bandpass', freq: id === 'hoop' ? 500 : 800, to: id === 'boomerang' ? 2200 : 1500, q: 1.1, attack: 0.05, pan, pri: 0 });
+    },
+    elZap: (detail, listenerX) => {
+      if (!canPlay('elZap', detail?.solo ? 90 : 170)) return;
+      const pan = sidePan(detail?.points?.[0], listenerX) * 0.5;
+      tone({ freq: vary(110, 0.1), type: 'sawtooth', dur: 0.08, vol: detail?.solo ? 0.034 : 0.022, filter: { type: 'bandpass', freq: 1800, q: 3 }, pan, pri: 0 });
+      hiss({ dur: 0.05, vol: detail?.solo ? 0.045 : 0.026, type: 'highpass', freq: 3400, pan, pri: 0 });
+    },
+    elPop: (detail, listenerX) => {
+      if (!canPlay('elPop', detail?.solo ? 120 : 180)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      thump(vary(165, 0.08), 52, 0.12, detail?.solo ? 0.28 : 0.17, 0, 0);
+      hiss({ dur: 0.18, vol: detail?.solo ? 0.05 : 0.03, type: 'lowpass', freq: 2100, to: 300, pan, pri: 0 });
+    },
+    elPull: (detail, listenerX) => {
+      if (!canPlay('elPull', 420)) return;
+      hiss({ dur: 0.32, vol: 0.024, type: 'bandpass', freq: 1500, to: 520, q: 1.2, attack: 0.1, spin: { rate: 2.6, depth: 0.4 }, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
+    },
+    // 진화: 0.5초 빛이 모이고(transformSynth) 화면을 쓸어내는 순간(fuseWipe)에 크게 터진다. 속성마다 마지막 음색이 다르다
+    fused: detail => {
+      if (!canPlay('fused', 600)) return;
+      duck(0.7, 2.6);
+      if (!playSting('evolve', { sfx: true, gain: 0.9, delay: 0.02 })) goldReveal(0);
+      transformSynth(0.02);
+      const d = 0.72;
+      if (detail?.el === 'thunder') for (let i = 0; i < 4; i++) tone({ freq: 90 + i * 30, type: 'sawtooth', dur: 0.09, vol: 0.04, delay: d + i * 0.07, filter: { type: 'bandpass', freq: 1700 + i * 300, q: 3 }, pan: (i % 2 ? 0.5 : -0.5), pri: 2 });
+      else if (detail?.el === 'flame') hiss({ dur: 0.9, vol: 0.075, type: 'lowpass', freq: 300, to: 2300, attack: 0.2, delay: d, trem: { rate: 16, depth: 0.4 }, pri: 2 });
+      else if (detail?.el === 'frost') [24, 28, 31, 36].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.4, vol: 0.028, delay: d + i * 0.05, pan: (i - 1.5) * 0.3, pri: 2 }));
+      else if (detail?.el === 'venom') for (let i = 0; i < 5; i++) tone({ freq: vary(300 + i * 60, 0.05), to: 620 + i * 70, type: 'sine', dur: 0.1, vol: 0.035, delay: d + i * 0.08, pan: (i - 2) * 0.25, pri: 2 });
+      else if (detail?.el === 'gust') hiss({ dur: 1, vol: 0.075, type: 'bandpass', freq: 500, to: 2400, q: 1.2, attack: 0.3, delay: d, spin: { rate: 2.2, depth: 0.8 }, pri: 2 });
+      else [0, 0.09, 0.2].forEach((t, i) => thump(160 - i * 20, 44, 0.18, 0.36, d + t, 2));
+    },
+    fuseWipe: () => {
+      if (!canPlay('fuseWipe', 600)) return;
+      thump(96, 28, 0.55, 0.85, 0, 3);
+      hiss({ dur: 0.9, vol: 0.14, type: 'lowpass', freq: 3200, to: 160, attack: 0.006, pri: 3 });
+      [0, 7, 12, 16, 19].forEach((semi, i) => bell(semi, 0.045, 0.05 + i * 0.05, 0.9, 3));
     },
     // ── v0.27 스테이지 단계 ── 돌풍: 멀리서 일어나 화면을 훑고 지나간다 · 별똥별: 높은 데서 내려오는 휘파람과 유리알 부서지는 착지
     windWarn: detail => {

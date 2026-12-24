@@ -15,10 +15,8 @@ export const UI_INTRO_COPY = {
     em: '',
     title: '다올',
     kicker: '장판',
-    line: '지나간 자리에 빛실이 남아요. 한 바퀴 돌아 원을 닫으면 그 안에 불 장판이 생겨요.',
-    rule: ['한 바퀴면 충분해.', '원을 닫으면 불 장판'],
-    ruleIcon: 'fieldPower',
-    art: '그림: 다올이 나방 무리를 빙 둘러 원을 그려요. 원이 닫히면 안쪽에 불 장판이 생겨요.',
+    line: '걸어간 자리에 실이 남는다. 한 바퀴 두르면 안쪽이 불탄다.',
+    art: '다올이 나방 무리를 실로 한 바퀴 두르자 안쪽이 불탄다',
   },
   // v0.19 도담(설치) 「멈추면 뚝딱」: 손을 떼고 멈춰 서면 포탑을 세우고, 걷는 동안엔 지뢰를 떨군다(설계 §3.3)
   builder: {
@@ -26,26 +24,22 @@ export const UI_INTRO_COPY = {
     em: '',
     title: '도담',
     kicker: '설치',
-    line: '손을 떼고 멈춰 서면 그 자리에 포탑을 세워요. 걷는 동안에는 지뢰를 놓고, 가까이 온 적은 망치로 밀어내요.',
-    rule: ['튼튼하게 세워 줄게.', '멈추면 포탑, 걸으면 지뢰'],
-    ruleIcon: 'turret',
-    art: '그림: 도담이 멈춰 서면 포탑이 생기고, 걷는 동안에는 지뢰를 놓아요. 포탑이 나방을 쏘고, 다가온 나방은 지뢰에 터져요.',
+    line: '손을 떼고 멈추면 포탑을 세운다. 가까이 온 적은 망치로 친다.',
+    art: '도담이 멈춘 자리마다 포탑이 서고, 포탑이 나방을 쏜다',
   },
   thread: {
     letter: 'A',
     title: '빛실 올가미',
     kicker: '원 그려 잡기',
-    line: '걸어온 길이 5초 동안 빛실로 남아요. 적을 빙 둘러 원을 닫으면 안쪽이 한꺼번에 터지고, 몇 초 동안 탄막이 두 배가 돼요.',
-    rule: ['자동 사격은 그대로예요', '원을 닫으면 탄막 ×2'],
-    art: '그림: 등불이 나방 다섯 마리를 빙 둘러 원을 그려요. 원이 닫히는 순간 번쩍이며 안쪽 나방이 한꺼번에 사라져요.',
+    line: '걸어온 길이 5초 동안 실로 남는다. 원을 닫으면 안쪽이 터지고 몇 초 동안 탄막이 두 배.',
+    art: '나방 다섯 마리를 한 바퀴 두르자 안쪽이 터진다',
   },
   graze: {
     letter: 'B',
     title: '불씨 심지',
     kicker: '스치고 떼기',
-    line: '적 곁을 스치면 지나온 길에 불씨가 붙어요. 불씨가 모이면 손을 떼서 그 길을 터뜨려요(가득 차면 저절로). 터지면 몇 초 동안 탄막이 두 배가 돼요.',
-    rule: ['자동 사격은 그대로예요', '손을 떼면 폭발, 탄막 ×2'],
-    art: '그림: 등불이 나방 사이를 누비며 불씨 길을 남겨요. 엄지를 떼면 그 길이 머리부터 꼬리까지 터지며 나방이 사라져요.',
+    line: '적을 스치면 지나온 길에 불씨가 붙는다. 손을 떼면 그 길이 터지고 몇 초 동안 탄막이 두 배.',
+    art: '나방 사이를 지나간 길이 손을 떼자 차례로 터진다',
   },
 };
 
@@ -121,12 +115,12 @@ function uiXiGrazeArt() {
 }
 
 // ── v0.18 도담 설치 그림(280×200, 3.2초 반복): 도담이 왼쪽에서 오른쪽으로 걸어가고(발자취가 남는다), 지나간 자리에
-// 포탑 A(17%) → 불씨 지뢰(34%) → 포탑 B(51%)가 차례로 솟는다. 포탑 A가 왼쪽 나방을 두 발 쏘아 맞히고(23~37%),
-// 가운데 나방이 내려와 지뢰를 밟으면 펑(53%), 포탑 B가 오른쪽 나방을 맞힌다(57~71%). 86% 뒤 흐려지고 다시.
+// 포탑 A(17%) → 포탑 B(51%)가 차례로 솟는다. 포탑 A가 왼쪽 나방을 두 발 쏘아 맞히고(23~37%), 포탑 B가 오른쪽 나방을 맞힌다(57~71%).
+// 86% 뒤 흐려지고 다시. v0.28: 지뢰는 주워 쓰는 무기가 되어 그림에서 뺐다.
 // 정지 그림(동작 줄이기·기본 스타일) = 다 걸은 도담 + 발자취 + 설치물 셋 + 날아가는 탄 + 방향 표시.
 // 탄의 시작점은 포신 끝(포탑 머리 중심에서 18만큼, 포신 각도 방향), 끝점은 노리는 나방이다(style.css xd-shot-* 키프레임과 같은 수).
 const UI_XD_TRAIL = 'M34 152Q138 156 242 148';
-const UI_XD_MOTHS = { a: [66, 64], b: [138, 40], c: [214, 72] };
+const UI_XD_MOTHS = { a: [66, 64], c: [214, 72] };
 // 포탑: 받침 중심(x, y), 포신 각도(도, 위가 0·시계 방향 +, 머리 중심에서 나방을 겨눈 각). 머리 중심은 받침에서 15.5 위다.
 const UI_XD_HEAD = 15.5;
 const UI_XD_TIP = 18;
@@ -161,7 +155,6 @@ const UI_XD_DODAM = `<ellipse class="xd-shadow" cy="1" rx="11" ry="3.2"/>
 
 function uiXiBuilderArt() {
   const [ax, ay] = UI_XD_MOTHS.a;
-  const [bx, by] = UI_XD_MOTHS.b;
   const [cx, cy] = UI_XD_MOTHS.c;
   const hit = (key, x, y) => `<g transform="translate(${x} ${y})"><path class="xd-hit xd-hit-${key}" d="${UI_XI_STAR}"/></g>`;
   return `<svg class="xi-svg" viewBox="0 0 280 200" aria-hidden="true" focusable="false">
@@ -169,19 +162,12 @@ function uiXiBuilderArt() {
     <path class="xd-trail" d="${UI_XD_TRAIL}" pathLength="100"/>
     <path class="xi-static-only xd-chev" d="M214 142.6 220.6 148.4 214 154.2"/>
     ${uiXdTurret('a', UI_XD_TURRETS.a)}
-    <g transform="translate(138 152)"><g class="xd-pop xd-pop-m">
-      <path class="xd-m-dome" d="M-11 0A11 8.6 0 0 1 11 0Z"/><circle class="xd-m-light" cy="-4.2" r="2.6"/>
-    </g></g>
     ${uiXdTurret('c', UI_XD_TURRETS.c)}
     ${uiXiMoth(ax, ay, 'xd-moth xd-moth-a')}
-    <g class="xd-dive">${uiXiMoth(bx, by, 'xd-moth xd-moth-b')}</g>
     ${uiXiMoth(cx, cy, 'xd-moth xd-moth-c')}
     ${uiXdShots('a', UI_XD_TURRETS.a)}
     ${uiXdShots('c', UI_XD_TURRETS.c)}
     ${hit('a', ax, ay)}${hit('c', cx, cy)}
-    <g transform="translate(138 147)"><circle class="xd-burst" r="24"/></g>
-    <g transform="translate(138 145) scale(1.5)"><path class="xd-flash" d="${UI_XI_STAR}"/></g>
-    <text class="xd-boom" x="154" y="124">펑!</text>
     <g class="xd-dodam">${UI_XD_DODAM}</g>
   </svg>`;
 }
@@ -194,11 +180,10 @@ export function uiIntroMarkup(id) {
   return `<div class="xi-card">
       <header class="xi-head">
         <p class="xi-kicker"><i aria-hidden="true">${icon(UI_EXP_ICON[id])}</i>${copy.kicker}</p>
-        <h2 class="xi-title" id="exp-intro-title">${copy.em === '' ? '' : `<em>${copy.em || `실험 ${copy.letter}`}</em> · `}${copy.title}</h2>
+        <h2 class="xi-title" id="exp-intro-title">${copy.em === '' ? '' : `<em>${copy.em || copy.letter}</em> · `}${copy.title}</h2>
       </header>
       <div class="xi-stage" role="img" aria-label="${copy.art}">${art}</div>
       <p class="xi-line" id="exp-intro-line">${copy.line}</p>
-      <p class="xi-rule" id="exp-intro-rule"><i class="xi-rule-icon" aria-hidden="true">${icon(copy.ruleIcon || 'split')}</i><span class="xi-rule-text"><span>${copy.rule[0]}</span><span class="xi-rule-sep"> · </span><b>${copy.rule[1]}</b></span></p>
       <div class="xi-actions">
         <button class="ghost xi-back" id="exp-intro-back" type="button">뒤로</button>
         <button class="primary xi-go" id="exp-intro-start" type="button">출동<i aria-hidden="true">${icon('arrow')}</i></button>

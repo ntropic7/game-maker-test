@@ -9,13 +9,13 @@ import { starSprite } from './golden.js';
 
 // ── 조각 ──
 // 적 하나: at초에 맞아 사라지고, 고리가 다시 돌면 톡 나타난다
-function faFoe(g, x, y, s, clock, seed, now, at = 99) {
+export function faFoe(g, x, y, s, clock, seed, now, at = 99) {
   const back = clamp(now / 0.25, 0, 1);
   if (now >= at + 0.12) return;
   eaEnemy(g, x, y, s * (0.4 + 0.6 * easeOutCubic(back)), clock, seed, now >= at ? 0.55 : 0);
   if (now >= at) eaGlow(g, '#ffffff', x, y - 8 * s, 16 * s + 4, 0.9);
 }
-function faLine(g, x0, y0, x1, y1, width, color, alpha) {
+export function faLine(g, x0, y0, x1, y1, width, color, alpha) {
   if (alpha <= 0.01) return;
   g.save();
   g.globalAlpha *= alpha;
@@ -125,16 +125,16 @@ function faStar(g, x, y, s, turn, tint = 'gold') {
   const canvas = starSprite(tint, Math.floor(eaLoop(turn, 1) * 6) % 6);
   g.drawImage(canvas, x - s, y - s, s * 2, s * 2);
 }
-function faLantern(g, x, y, s) {
+export function faLantern(g, x, y, s) {
   eaGlow(g, '#ffc860', x, y, 11 * s, 0.85);
   g.drawImage(rxLanternSprite(), x - 7 * s, y - 9 * s, 14 * s, 18 * s);
 }
-function faWisp(g, x, y, a, s) {
+export function faWisp(g, x, y, a, s) {
   eaGlow(g, '#5ff0ff', x, y, 10 * s, 0.7);
   eaPut(g, rxWispSprite(false), x, y, 24 * s, 14 * s, a);
 }
 // 포탑: 받침 + 포신. fat이면 굵은 대포
-function faTurret(g, x, y, s, aim, fat, kick = 0) {
+export function faTurret(g, x, y, s, aim, fat, kick = 0) {
   eaSprite(g, 'turretBase', x, y, s);
   g.save();
   g.translate(x - Math.cos(aim) * kick * 3, y - 14 * s - Math.sin(aim) * kick * 3);
@@ -143,7 +143,7 @@ function faTurret(g, x, y, s, aim, fat, kick = 0) {
   eaSprite(g, 'cannon', 0, 0, s * (fat ? 1.55 : 0.95), { variant: 1 });
   g.restore();
 }
-function faScarecrow(g, x, y, s, rot, evil) {
+export function faScarecrow(g, x, y, s, rot, evil) {
   g.save();
   g.translate(x, y);
   g.rotate(rot);
@@ -155,7 +155,7 @@ function faMine(g, x, y, s, t, seed) {
   eaGlow(g, '#ff9a3a', x, y - 13 * s, 8 * s + 3, 0.55 + 0.4 * Math.sin(t * 9 + seed));
 }
 // 언 적: 적 위에 푸른 얼음 덩이
-function faIced(g, x, y, s, t, seed, k) {
+export function faIced(g, x, y, s, t, seed, k) {
   eaEnemy(g, x, y, s, k > 0 ? 0 : t, seed);
   if (k <= 0) return;
   g.save();

@@ -19,7 +19,6 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
-import { pfTextSprite } from './practiceFx.js';
 import { rxFlameSprite, rxSnowSprite, rxBolt, RX_HERO_SCALE } from './rosterFx.js';
 
 const AX_INK = '#140f1f';
@@ -467,7 +466,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   const pools = axPool(18); // 불바다 불 웅덩이(상태 state.thread.pools가 없을 때만 사건으로)
   const bornAt = new WeakMap(); // 상태 물건(불 웅덩이·불 고리) → 처음 본 렌더 시각(켜지는 연출)
   const thunders = axPool(8); // 천둥 벼락
-  const pops = axPool(6); // 뚝딱 글자
   const sparkles = axPool(6); // 고쳐 세움 반짝임
   const scareSeen = new Map(); // 허수아비 id → { born, hp, hitAt }(세워지는 톡 효과·맞는 떨림)
   const readySince = new Map(); // 준비 아이콘 종류 → 나타난 시각(톡 튀어나옴)
@@ -475,18 +473,16 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   let lastScareX = 0;
   let lastScareY = 0;
   let lastCharge = -9;
-  let lastPopAt = -9;
   // 처치를 여럿 내는 새 무기·진화(렌더러가 한 프레임 처치 연출 수를 제한한다). 코어 WEAPON_KILL_CAUSES와 같은 이름.
   const killCauses = new Set(['meteor', 'halo', 'fireflyBurst', 'starWrap', 'emberPool', 'iceShard', 'thunder', 'phoenix', 'scarecrow']);
 
   function reset() {
-    for (const pool of [impacts, warns, flourishes, scareBursts, scareGhosts, pools, thunders, pops, sparkles]) for (const item of pool) item.on = false;
+    for (const pool of [impacts, warns, flourishes, scareBursts, scareGhosts, pools, thunders, sparkles]) for (const item of pool) item.on = false;
     scareSeen.clear();
     readySince.clear();
     evoReady = false;
     lastScareFx = -9;
     lastCharge = -9;
-    lastPopAt = -9;
   }
 
   // 판 시작 미리 굽기: 캐릭터에 맞는 그림만
@@ -498,7 +494,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         axScarecrowSprite(false, false, 2);
         axScarecrowSprite(false, true, 2);
         for (const kind of AX_BUILD_KINDS) axIconSprite(kind);
-        pfTextSprite('설치!', '#ffe6a8');
         for (const color of ['#ffd27a', '#ffb45a', '#6fb8ff', '#ff7a30']) glowSprite(color);
       });
     } else if (state.experiment === 'weaver') {
@@ -548,9 +543,8 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         onBuildCharge(event, state);
         return true;
       case 'buildPlaced':
-        // 먼지·망치 내려치기는 rosterFx가 먼저 그리고 넘겨준다. 여기서는 뚝딱 글자(지뢰는 걸으며 떨구는 것이라 뺀다).
+        // 먼지·망치 내려치기는 rosterFx가 먼저 그리고 넘겨준다. 여기서는 첫 설치 고리(지뢰는 걸으며 떨구는 것이라 뺀다).
         if (event.kind === 'scarecrow') onScarePlaced(event, state);
-        if (event.kind !== 'mine') addPop(event.x, event.y, Boolean(event.first));
         if (event.first) {
           // 판의 첫 「멈추면 뚝딱」(연습 성공): 금빛 고리가 크게 퍼진다(설치물 빛은 glowUntil 동안 paintFirstGlow)
           particles.spawn({ kind: 'ring', x: event.x, y: event.y - 10, size: 12, endSize: 120, life: 0.6, color: '#ffe08a', width: 5 });
@@ -741,19 +735,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     particles.spawn({ kind: 'ring', x: pl.x, y: pl.y, size: 30, endSize: 14, life: 0.22, color: '#ffe2a8', width: 2.5 });
   }
 
-  function addPop(x, y, big = false) {
-    if (clock - lastPopAt < 0.2 && !big) return;
-    lastPopAt = clock;
-    const pp = axTake(pops);
-    pp.on = true;
-    pp.t = 0;
-    pp.dur = big ? 1.1 : 0.75;
-    pp.x = x;
-    pp.y = y - 46;
-    pp.level = big ? 2 : 1;
-    pp.seed = (Math.random() - 0.5) * 0.3;
-  }
-
   function onBuildRepair(event) {
     const s = axTake(sparkles);
     s.on = true;
@@ -768,7 +749,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       p.spawn({ kind: 'image', image: starSprite('gold', i % 6), x: event.x + (i - 2) * 6, y: event.y - 22, vx: Math.cos(a) * 50, vy: -70 - i * 8, size: 6 + (i % 2) * 2, endSize: 1, life: 0.7, drag: 1.4, delay: i * 0.04 });
     }
     p.burst(event.x, event.y - 18, 6, { kind: 'spark', color: '#ffe8a8', speed: 160, life: 0.3, size: 2 });
-    addPop(event.x, event.y);
   }
 
   // 처치 강조(렌더러가 한꺼번에 쓰러지는 무기 처치에만 부른다): 원인마다 작은 표시 하나
@@ -920,7 +900,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     axAge(scareGhosts, dt);
     axAge(pools, dt);
     axAge(thunders, dt);
-    axAge(pops, dt);
     axAge(sparkles, dt);
     for (const f of flourishes) {
       if (!f.on) continue;
@@ -1682,14 +1661,13 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     ctx.globalAlpha = 1;
   }
 
-  // ── 맨 위(월드): 도담 머리 위 준비 아이콘, 뚝딱 글자 ──
+  // ── 맨 위(월드): 도담 머리 위 준비 아이콘 ──
   function drawTop(state) {
     const builds = state.builds;
     const showIcons = builds && state.experiment === 'builder' && state.phase === 'playing';
-    if (!showIcons && !axAny(pops)) return;
+    if (!showIcons) return;
     ctx.save();
-    if (showIcons) paintReady(builds, state);
-    if (axAny(pops)) paintPops();
+    paintReady(builds, state);
     ctx.restore();
   }
 
@@ -1728,30 +1706,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         ctx.globalAlpha = 1 - since / 0.3;
         ctx.drawImage(glowSprite('#ffe08a'), x - 14, y - 14, 28, 28);
         ctx.globalCompositeOperation = 'source-over';
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // 뚝딱!: 톡 튀어 커졌다가 살짝 떠오르며 사라진다(구운 글자 그림)
-  function paintPops() {
-    const sprite = pfTextSprite('설치!', '#ffe6a8');
-    ctx.globalCompositeOperation = 'source-over';
-    for (const pp of pops) {
-      if (!pp.on) continue;
-      const k = pp.t / pp.dur;
-      const pop = k < 0.18 ? easeOutCubic(k / 0.18) * 1.3 : k < 0.32 ? 1.3 - 0.3 * ((k - 0.18) / 0.14) : 1;
-      const size = (pp.level > 1 ? 21 : 15) * pop;
-      const y = pp.y - 12 * easeOutCubic(k);
-      ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      if (sprite) {
-        const w = sprite.w * size;
-        const h = sprite.h * size;
-        ctx.save();
-        ctx.translate(pp.x, y);
-        ctx.rotate(pp.seed);
-        ctx.drawImage(sprite.canvas, -w / 2, -h / 2, w, h);
-        ctx.restore();
       }
     }
     ctx.globalAlpha = 1;

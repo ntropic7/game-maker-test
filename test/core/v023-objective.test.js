@@ -1,11 +1,13 @@
-// v0.23 「지금 할 일」(UI 팀, src/core/objective.js) · 안내 줄 고르기(src/core/hintPace.js): 순수 함수.
-// 우선순위(첫 판 안내 → 부엉이 → 빛갉이 → 누리/구조 목표(새벽 조건) → 막 보스 → 물결 → 줄) · 1초 안에 흔들리지 않기 · 팁 2.2초 · 위협 팁 먼저
+// 「지금 할 일」(src/core/objective.js) · 안내 줄 고르기(src/core/hintPace.js): 순수 함수.
+// v0.28: 늘 떠 있던 줄을 없앴다. 지금 안 하면 잃는 것과 판을 끝내는 데 필요한 것만 명사로 뜬다(그 밖에는 null).
+// 우선순위(첫 판 안내 → 납치 → 둥지 → 빛갉이 → 진화 → 구조 목표 → 누리) · 1초 안에 흔들리지 않기 · 팁 2.2초 · 위협 팁 먼저
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight } from '../../src/core/sim.js';
 import { MISSION } from '../../src/core/config.js';
 import { objectiveFor, objectivePace, createObjectivePace, OBJ_HOLD, OBJ_SETTLE } from '../../src/core/objective.js';
 import { createHintPace, hintPaceWatch, hintPaceAt, HINT_MIN, HINT_WAIT_MAX } from '../../src/core/hintPace.js';
+import { createDraft } from '../../src/core/kit.js';
 import { night, clearWorld, giveLine } from './helpers.js';
 
 function calm() {
@@ -29,63 +31,58 @@ test('첫 판 안내 단계: 그 단계 글이 그 일을 할 때까지 남는�
     assert.ok(obj.text.length <= 20, obj.text);
     seen.push(obj.text);
   }
-  assert.deepEqual(seen.slice(0, 1), ['화면을 끌어서 이동하기']);
-  assert.equal(seen[4], '주민을 등대로 데려가기');
-  // 맡긴 뒤(카드 · 자유 단계)는 보통 줄
+  assert.deepEqual(seen, ['화면을 끌어 이동', '나방 잡기', '할머니에게 가기', '주민 1명 더', '등대로 데려가기']);
+  // 맡긴 뒤(카드 · 자유 단계)와 안내가 끝난 뒤에는 단계 글이 없다
   state.tutorial.step = 'free';
-  assert.equal(objectiveFor(state).key.startsWith('step:'), false);
+  assert.equal(keyOf(state), null);
   state.tutorial.step = 'move';
   state.tutorial.done = true;
-  assert.equal(objectiveFor(state).key.startsWith('step:'), false, '안내가 끝나면 단계 글은 없다');
+  assert.equal(keyOf(state), null);
 });
 
-test('우선순위: 부엉이 → 빛갉이 → 구조 목표(누리가 기다림) → 누리 → 막 보스(성남) → 물결 → 줄 3명 + 등대 참 → 줄 1~2명 → 찾기', () => {
+test('보통 때는 비어 있다: 주민 찾기 · 더 모으기 · 물결 · 보스 처치 같은 줄은 뜨지 않는다(오너 테스트 #8)', () => {
   const state = calm();
-  assert.equal(objectiveFor(state).text, '길 잃은 주민 찾기');
-  giveLine(state, 2);
-  assert.equal(objectiveFor(state).text, '주민을 더 모아 등대로 가기');
+  assert.equal(objectiveFor(state), null, '아무 일 없을 때');
+  giveLine(state, 5);
+  assert.equal(objectiveFor(state), null, '줄이 길 때');
   state.lighthouse.charge = 0.4;
-  assert.equal(objectiveFor(state).text, '등대 충전 중 · 주민 더 모으기');
-  giveLine(state, 1);
-  assert.equal(keyOf(state), 'charging', '등대가 차는 중이면 3명이어도 모으기');
-  state.lighthouse.charge = 1;
-  assert.equal(objectiveFor(state).text, '주민 3명 이상 등대로 데려가기');
-  state.line.push({ id: 1, seal: 'orbit', status: 'line' });
-  assert.equal(keyOf(state), 'infuse', '봉인 상자는 사람이 아니다');
   state.wave.warningAt = state.t;
-  assert.equal(objectiveFor(state).text, '등대 근처에서 버티기');
-  state.actBoss = { kind: 'kingBurr', enraged: false };
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['왕밤송이 처치하기', 'boss']);
-  state.actBoss = { kind: 'queenSpider', enraged: false };
-  assert.equal(objectiveFor(state).text, '왕거미 처치하기');
-  state.actBoss = { kind: 'beetle', enraged: false };
-  assert.equal(objectiveFor(state).text, '장수풍뎅이 처치하기');
-  state.actBoss.enraged = true;
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['분노한 보스 빨리 처치하기', 'danger']);
-  // 새벽 조건(PM 추가 지시 2): 누리가 줄에 서면 → 누리를 맡겼는데 목표가 모자라면
+  assert.equal(objectiveFor(state), null, '충전 중 · 나방 떼');
+  for (const kind of ['kingBurr', 'queenSpider', 'beetle']) {
+    state.actBoss = { kind, enraged: kind === 'beetle' };
+    assert.equal(objectiveFor(state), null, `${kind}: 보스는 화면에 이름과 체력이 있다`);
+  }
+  state.boss = { type: 'heron', state: 'walk' };
+  assert.equal(objectiveFor(state), null);
+});
+
+test('우선순위: 납치 → 둥지 → 빛갉이 → 진화 → 구조 목표 → 누리 · 글은 짧은 명사', () => {
+  const state = calm();
+  const look = () => { const obj = objectiveFor(state); assert.ok(obj.text.length <= 20 && !/[요!]$/.test(obj.text), obj.text); return [obj.key, obj.text, obj.tone]; };
   state.nuri = { id: 91, status: 'line' };
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['누리를 등대로 데려가기', 'gold']);
+  assert.deepEqual(look(), ['nuri', '누리를 등대로', 'gold']);
   state.stats.banked = MISSION.goal - 12;
   state.dawnBlocked = { since: state.t, need: 12 };
-  assert.equal(objectiveFor(state).text, '주민 12명 더 구하기');
+  assert.deepEqual(look(), ['goal', '주민 12명 더', 'gold']);
   state.stats.banked = MISSION.goal - 3;
-  assert.equal(objectiveFor(state).text, '주민 3명 더 구하기', '맡길 때마다 줄어든다');
+  assert.equal(look()[1], '주민 3명 더', '맡길 때마다 줄어든다');
+  // 진화 준비(v0.28): 무기 5단계 + 속성 3단계
+  state.draft = createDraft({});
+  state.cards.owned.split = 5;
+  state.cards.owned.flame = 3;
+  state.draft.readyAt = state.t;
+  assert.deepEqual(look(), ['fuse:split:flame', '등대에서 진화', 'gold']);
+  assert.deepEqual(objectiveFor(state).fuse, { weapon: 'split', el: 'flame', name: '화염 탄환' });
   state.enemies.push({ id: 7, kind: 'gnawer', dead: false, state: 'gnaw' });
-  assert.equal(objectiveFor(state).text, '등대를 갉는 빛갉이 처치하기');
+  assert.deepEqual(look(), ['gnawer', '등대를 갉는 빛갉이 처치', 'danger']);
+  state.lost.push({ id: 50, nest: { until: state.t + 25 } }, { id: 51, nest: { until: state.t + 25 } });
+  assert.deepEqual(look(), ['nest', '납치된 주민 구출', 'danger']);
   state.enemies.push({ id: 8, kind: 'owl', dead: false, state: 'carry', carrying: { id: 3 } });
-  assert.deepEqual([objectiveFor(state).text, objectiveFor(state).tone], ['부엉이를 처치해 주민 되찾기', 'danger']);
+  assert.deepEqual(look(), ['owl', '납치된 주민 구출', 'danger']);
   state.enemies[1].carrying = { id: 4, seal: 'orbit' };
-  assert.equal(objectiveFor(state).text, '부엉이를 처치해 상자 되찾기');
+  assert.deepEqual(look(), ['owl:seal', '빼앗긴 상자 되찾기', 'danger']);
   state.phase = 'dawn';
   assert.equal(objectiveFor(state), null, '새벽 · 쓰러짐 · 끝에는 없다');
-});
-
-test('목표 글은 모두 짧다(한 줄, 20자 안팎) · 막 보스가 없는 밤(나루)의 해오라기', () => {
-  const state = calm();
-  state.boss = { type: 'heron', state: 'walk' };
-  assert.equal(objectiveFor(state).text, '해오라기 처치하기');
-  state.boss = { type: 'beetle', state: 'dead' };
-  assert.equal(keyOf(state), 'find', '쓰러진 보스는 목표가 아니다');
 });
 
 test('objectivePace: 처음은 바로 · 바뀌려면 새 목표가 0.25초 이어지고 지금 목표가 1초 넘게 보였어야 한다(1초 안에 흔들리지 않는다)', () => {

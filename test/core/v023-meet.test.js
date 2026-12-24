@@ -168,13 +168,14 @@ test('카드 표(ui/meetCards.js): 감지기 열쇠마다 카드가 있고, 글�
   for (const key of MEET_KEYS) {
     const card = uiMeetCard(key);
     assert.ok(card, `${key} 카드`); // v0.24: 멈춤 카드(popup)는 특수몹만, 나머지는 도감 칸(test/core/v024-view.test.js)
+    assert.ok(card.what, `${key}: 무엇인가`); // v0.28: 둘째 줄(how)은 알아야 할 것이 더 있을 때만
     for (const line of [card.what, card.how]) {
-      assert.ok(line && line.length <= 34, `${key}: "${line}" ${line && line.length}자`);
+      assert.ok(line.length <= 34, `${key}: "${line}" ${line.length}자`);
+      assert.doesNotMatch(line, /요\b|요[.]?$/u, `${key}: 설명은 짧은 "~한다" 한 줄 ${line}`);
       assert.doesNotMatch(line, /[!?~♥★→✓]|\p{Extended_Pictographic}/u, `${key}: 꾸밈 기호 ${line}`);
     }
   }
   for (const key of UI_MEET_POPUP) assert.ok(MEET_KEYS.includes(key) && UI_MEET_CARDS[key], `${key}: 감지기 열쇠 · 카드`);
-  assert.equal(uiMeetCard('moth', 'dodam').how, UI_MEET_CARDS.moth.by.dodam, '캐릭터마다 다른 줄');
   assert.equal(uiMeetLit('gold', { records: { goldReturns: 2 } }, {}), true);
   assert.equal(uiMeetLit('owl', { runs: 9 }, {}), false);
   assert.equal(uiMeetLit('owl', {}, { owl: true }), true);

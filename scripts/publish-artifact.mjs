@@ -30,7 +30,7 @@ const page = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="dark">
 <title>Afterlight Caravan</title>
-<meta name="claude:search" content="한 손으로 하는 세로형 구조 액션 게임. 밤의 과수원에서 길 잃은 주민을 줄줄이 이끌고 새벽 등대로 돌아오며, 판이 끝나면 마을에서 훈련하고 봉인 무기를 풀어 다시 나간다. 어두운 밤하늘과 금빛 등불의 그림체이며, 서바이벌 탄막 장르와 닮았다.">
+<meta name="claude:search" content="한 손으로 하는 세로형 구조 액션 게임. 밤의 과수원에서 길 잃은 주민을 줄줄이 이끌고 등대로 데려간다. 판마다 다른 무기 열아홉 가지를 주워 속성 여섯 가지와 합쳐 진화시키고, 판이 끝나면 마을에서 훈련과 무기 강화를 한다. 어두운 밤하늘과 금빛 등불의 그림체이며, 서바이벌 탄막 장르와 닮았다.">
 <link rel="stylesheet" href="src/style.css">
 <style>
   :root { color-scheme: dark; }
@@ -41,8 +41,8 @@ const page = `<!DOCTYPE html>
 <body>
 <main id="app" class="app">
   <section class="launch-help">
-    <strong>Afterlight Caravan을 불러오는 중입니다.</strong>
-    <p>잠시만 기다려 주세요.</p>
+    <strong>불러오는 중</strong>
+    <p>오래 멈춰 있으면 새로고침</p>
   </section>
 </main>
 <script defer src="src/bundle.js"></script>

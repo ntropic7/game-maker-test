@@ -379,7 +379,7 @@ test('다리 선택 기록: 돌다리로 북쪽에 갔다가 배다리로 돌아
   assert.ok(side(state, state.player.y) === 'south', '남쪽으로 돌아옴');
 });
 
-test('첫 나루 안내: 8초에 강 규칙 팁(프로필당 1회, 본 적 있으면 없음) · 해오라기 등장 때 물빠짐 팁', () => {
+test('첫 나루 안내: 8초에 강 규칙 팁(프로필당 1회, 본 적 있으면 없음) · 보스 규칙은 말하지 않는다(v0.28)', () => {
   const state = ferryNight({ seed: 5 });
   const keys = [];
   tick(state, 10, { x: 0, y: 0 }, { onTick: (s, events) => { for (const e of events) if (e.type === 'tip' && e.key) keys.push([e.key, Math.round(s.t)]); } });
@@ -391,7 +391,5 @@ test('첫 나루 안내: 8초에 강 규칙 팁(프로필당 1회, 본 적 있�
   const boss = quietFerry();
   boss.t = 220;
   spawnHeron(boss);
-  const tip = drainEvents(boss).find(e => e.type === 'tip' && e.key === 'heronWater');
-  assert.ok(tip, '해오라기 등장 팁');
-  assert.match(tip.text, /물/);
+  assert.equal(drainEvents(boss).some(e => e.type === 'tip'), false);
 });

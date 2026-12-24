@@ -1140,7 +1140,7 @@ export function bxEdgeBadge(ctx, x, y, angle, kind, ring, pulse, subtle, clockNo
   ctx.globalAlpha = 1;
 }
 
-// ── 이름판 "새벽 등대" (작은 나무 간판, 금빛 테) ──
+// ── 이름판 "등대" (작은 나무 간판, 금빛 테) ──
 const BX_FONT = 'Afterlight, "Noto Sans KR", system-ui, sans-serif';
 let bxPlateCache = null;
 let bxFontOk = false;
@@ -1185,7 +1185,7 @@ function bxPlateSprite() {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#fff0c8';
-  g.fillText('새벽 등대', 0, -12.2);
+  g.fillText('등  대', 0, -12.2);
   bxPlateCache = canvas;
   return canvas;
 }

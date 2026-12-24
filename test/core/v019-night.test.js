@@ -784,7 +784,7 @@ test('HUD·요약 계약: wave·threats·elites·midboss·bossDue·marks와 요�
   // v0.21: 중간 보스 표식은 둘(종류는 midboss 칸), 우두머리 셋, 보스 9:00
   assert.deepEqual(hud.marks.map(m => [m.kind, m.at]), [['wave', 60], ['elite', 90], ['wave', 135], ['midboss', 170], ['wave', 310], ['elite', 340], ['midboss', 400], ['wave', 470], ['elite', 500], ['boss', 540]]);
   assert.deepEqual(hud.marks.filter(m => m.kind === 'midboss').map(m => m.midboss), ['kingBurr', 'queenSpider']);
-  assert.deepEqual(hud.act, { n: 1, name: '초저녁', t: 0 });
+  assert.deepEqual(hud.act, { n: 1, name: '1막', t: 0 });
   assert.equal(hud.actBreak, null);
   const summary = runSummary(state);
   for (const key of ['midbossAt', 'midbossDefeatedAt']) assert.equal(summary[key], null, key);

@@ -35,9 +35,9 @@ export function v22Text(state, group, key, fallback) {
 // 우리가 열리는 것·맡긴 것은 사건 cageOpen·captiveBanked의 그림·소리가 보여 준다. 그래서 shellText(껍데기 자리 표시)도 지웠다.
 const PLACEHOLDER = Object.freeze({
   captive: Object.freeze({
-    freed: '고마워!',
-    moru: '살았다! 고마워.',
-    rang: '휴, 살았다. 고마워!',
+    freed: '살았다!',
+    moru: '어휴, 죽는 줄 알았네.',
+    rang: '살았다! 고마워!',
   }),
 });
 
@@ -141,7 +141,7 @@ function crackShell(state, owner) {
   emit(state, 'shellCrack', { bossId: owner.id });
   // 처음 보는 것: 금 간 껍데기(프로필당 한 번), 그 뒤로는 짧은 한 줄
   // 처음 보는 것: 금 간 껍데기(프로필당 한 번). 매번 알리는 경고 띠(shell.crack)는 UI가 사건으로 띄운다
-  showRuleTip(state, 'seen-cracked', v22Text(state, 'firstSeen', 'cracked', '금 간 껍데기는 등대로 데려가면 바로 깨져요'), 2.6, null, 'info');
+  showRuleTip(state, 'seen-cracked', v22Text(state, 'firstSeen', 'cracked', ''), 2.6, null, 'info');
 }
 
 // 매 틱(director.updateDirector): 닫기·금 가기·경직 면역, 쓰러지거나 떠난 주인의 남은 우리 열기.

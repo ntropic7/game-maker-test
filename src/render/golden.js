@@ -1065,30 +1065,33 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const label = `×${pv.K}`;
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(14,10,24,0.88)';
-    ctx.strokeText(label, x, y);
-    ctx.fillStyle = ready ? GFX_GOLD : '#ffffff';
-    ctx.fillText(label, x, y);
-    // 금빛 문턱까지 남은 정도(글자 없는 작은 막대). 다 차면 금색.
-    const bw = 42;
-    const fill = clamp(pv.K / Math.max(1, pv.kGold), 0, 1);
-    ctx.fillStyle = 'rgba(14,10,24,0.78)';
-    ctx.beginPath();
-    ctx.roundRect(x - bw / 2 - 2, y + 16, bw + 4, 8, 4);
-    ctx.fill();
-    ctx.fillStyle = ready ? GFX_GOLD : 'rgba(255,255,255,0.88)';
-    if (fill > 0) {
+    // 원 안에 적이 하나도 없으면 숫자와 막대는 쉰다("×0"은 읽을 것이 없다). 모자란 사람 수만 남긴다
+    if (pv.K > 0) {
+      const label = `×${pv.K}`;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(14,10,24,0.88)';
+      ctx.strokeText(label, x, y);
+      ctx.fillStyle = ready ? GFX_GOLD : '#ffffff';
+      ctx.fillText(label, x, y);
+      // 금빛 문턱까지 남은 정도(글자 없는 작은 막대). 다 차면 금색.
+      const bw = 42;
+      const fill = clamp(pv.K / Math.max(1, pv.kGold), 0, 1);
+      ctx.fillStyle = 'rgba(14,10,24,0.78)';
       ctx.beginPath();
-      ctx.roundRect(x - bw / 2, y + 18, Math.max(4, bw * fill), 4, 2);
+      ctx.roundRect(x - bw / 2 - 2, y + 16, bw + 4, 8, 4);
       ctx.fill();
+      ctx.fillStyle = ready ? GFX_GOLD : 'rgba(255,255,255,0.88)';
+      if (fill > 0) {
+        ctx.beginPath();
+        ctx.roundRect(x - bw / 2, y + 18, Math.max(4, bw * fill), 4, 2);
+        ctx.fill();
+      }
     }
     // 금빛까지 무엇이 모자란지 한 줄: 사람이 먼저(사람 +1), 그다음 적(적 +3). 다 차면 "금빛!".
     // 장날에는 적이 저절로 차고 사람 1명이 모자란 경우가 대부분이라, 이 한 줄이 "1명만 더" 결정을 만든다.
     const needN = Math.max(0, (pv.nGold || 6) - pv.n);
     const needK = Math.max(0, pv.kGold - pv.K);
-    const hint = pv.isGold ? '금빛!' : needN > 0 ? `주민 +${needN}` : needK > 0 ? `적 +${needK}` : '금빛!';
+    const hint = pv.isGold ? '대폭발' : needN > 0 ? `주민 +${needN}` : needK > 0 ? `적 +${needK}` : '대폭발';
     ctx.font = '800 15px Afterlight, "Noto Sans KR", sans-serif';
     const tw = ctx.measureText(hint).width + 16;
     ctx.fillStyle = pv.isGold ? 'rgba(255,201,74,0.95)' : 'rgba(14,10,24,0.82)';

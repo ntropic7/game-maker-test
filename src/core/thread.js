@@ -9,12 +9,13 @@
 // v0.21(Core-W): 무기 5단계(빛실 4·5단계 굵은 실, 얼음 장판 5단계 서리) + 전설 달무리(legend.js: 원을 닫으면 뜬다).
 import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { clamp, dist2, pointInPolygon, polygonArea, polygonCentroid } from './math.js';
-import { addLight, openGoldWindows, emit, newId, showRuleTip, lineMax, lighthouseRecharge, addOverdrive } from './run.js';
+import { addLight, openGoldWindows, emit, newId, lineMax, lighthouseRecharge, addOverdrive } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
 import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower } from './items.js';
+import { KIT_RING, fuseExtra } from './kit.js';
 import { settle } from './terrain.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
@@ -111,7 +112,6 @@ export function updateThread(state, dt) {
     thread.hy = player.y;
     return;
   }
-  if (state.t >= EXPERIMENT.introAt && (!state.practice || state.practice.phase === 'done' || state.practice.phase === 'missed')) showRuleTip(state, 'threadIntro2', state.experiment === 'weaver' ? '적을 장판 위로 끌고 다니세요' : '크게 감을수록 많이 잡혀요', 3.6, null, 'info');
   // 실 점 쌓기: 걸은 만큼 늘리고, 상한을 넘는 오래된 점은 버린다.
   const points = thread.points;
   const last = points[points.length - 1];
@@ -150,13 +150,14 @@ function updateTangle(state, dt) {
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
   // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
-  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) : 1;
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) : 1;
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
   // v0.22 무기 배율(기본 낮춤·★·빛 머금기, items.weaponPower)은 틱마다 싣는다(머금은 동안만 세게 탄다)
   const tough = weaver && isFormB(state, 'silk'); // v0.27 질긴 빛실: 걸린 적이 잠깐 묶인다
   const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * (tough ? WEAPON_FORMS.silk.burnScale : 1) * dt : 0;
+  const bigBurn = weaver ? fuseExtra(state, 'silk', 'big', 1) : 1;
   for (let i = points.length - 1; i >= 0; i -= 2) {
     const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
@@ -169,7 +170,8 @@ function updateTangle(state, dt) {
         enemy.burnT = state.t;
         enemy.burnUntil = state.t + 0.2;
         if (tough) silkHold(state, enemy);
-        if (damageEnemy(state, enemy, burn, 'burn', 0, 0, 0)) weaverKill(state, 'trail');
+        // v0.28 진화한 실은 몸집이 큰 적(대장 · 막 보스)을 더 세게 죈다: 떼에게만 세지고 보스 앞에서는 그대로였다(재는 틀)
+        if (damageEnemy(state, enemy, enemy.midboss || enemy.elite ? burn * bigBurn : burn, 'burn', 0, 0, 0)) weaverKill(state, 'trail');
       }
     }
   }
@@ -183,7 +185,7 @@ function updateTangle(state, dt) {
     const bodyY = boss.type === 'heron' ? boss.y - 20 : boss.y - 30;
     for (let i = points.length - 1; i >= 0; i -= 4) {
       if (dist2(boss.x, bodyY, points[i].x, points[i].y) > reach) continue;
-      damageBoss(state, burn * WEAVER.trailBossScale, 'loop');
+      damageBoss(state, burn * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
       break;
     }
   }
@@ -214,7 +216,7 @@ function weaverFieldDps(state) {
 }
 function weaverFieldMax(state) {
   // v0.21 다올 특기 장판 하나 더(daolExtra): 장판 최대 개수에 더한다
-  return WEAVER.fieldMax + WEAVER.fieldCountPerLevel * (state.cards?.owned?.fieldCount || 0) + byLevel(DAOL_WEAPONS.blaze.countAdd, weaponLevel(state, 'blaze')) + metaAdd(state, 'daolExtra');
+  return WEAVER.fieldMax + WEAVER.fieldCountPerLevel * (state.cards?.owned?.fieldCount || 0) + byLevel(DAOL_WEAPONS.blaze.countAdd, weaponLevel(state, 'blaze')) + metaAdd(state, 'daolExtra') + fuseExtra(state, 'blaze', 'max', 0);
 }
 
 // v0.21 다올 특기 넓은 장판(daolField): 장판(불·얼음·번개)을 닫은 원의 중심에서 그 배율만큼 넓힌다(닫는 순간 안쪽 판정은 원 그대로)
@@ -428,7 +430,7 @@ function closeLoop(state, poly, area) {
   // v0.19 별 감기(다올 빛실 진화): 지금 타는 장판 안에서 한 번 더 감으면(새 고리 중심이 장판 안) 별 폭발. 새 장판을 깔기 전에 본다.
   const weaver = state.experiment === 'weaver';
   // v0.22 무기 배율: 고리 처치 원인 loop는 불 장판(blaze) 몫이라(config WEAPON_KILL_CAUSES) 불 장판 배율, 별 감기 쓸기(starWrap)는 빛실(silk) 배율
-  const damage = raw * weaponPower(state, 'blaze');
+  const damage = raw * weaponPower(state, 'blaze') * (weaver && state.draft ? byLevel(KIT_RING, weaponLevel(state, 'blaze') || 1) : 1);
   const wrap = weaver && isEvolved(state, 'silk') && thread.loops.some(ring => ring.kind === 'ember' && pointInPolygon(center.x, center.y, ring.poly));
   // 달팽이 감기: 직전 고리 안에서 3.5초 안에 한 번 더 닫았나
   const spiral = wrap || (thread.spiral && state.t <= thread.spiralUntil && thread.lastPoly && pointInPolygon(center.x, center.y, thread.lastPoly));
@@ -607,7 +609,7 @@ function updateThreadEffects(state, dt) {
     // 다올 장판은 보스도 태운다(껍질 무시, 초당 × 1.5)
     const bossIn = Boolean(ring.boss && boss && boss.state !== 'dead' && boss.state !== 'enter' && pointInPolygon(boss.x, boss.y, ring.poly));
     // 해오라기는 불 장판 위를 낮게 날며 날개가 그슬린다(따로 배율, Core-N: 다올 해오라기전이 다른 캐릭터의 2배였다)
-    if (bossIn) damageBoss(state, dps * (boss.type === 'heron' ? WEAVER.fieldHeronScale : WEAVER.fieldBossScale) * dt, 'loop');
+    if (bossIn) damageBoss(state, dps * (boss.type === 'heron' ? WEAVER.fieldHeronScale : WEAVER.fieldBossScale) * dt, 'loop', 'ember');
     const inside = enemiesInside(state, ring.poly, { x: ring.cx, y: ring.cy }, ring.r);
     if (ring.zap) {
       zapField(state, ring, inside, dt); // v0.18 번개 장판
@@ -766,7 +768,7 @@ function updateEmberPools(state, dt) {
       enemy.emberUntil = state.t + 0.15;
       if (!haloHeld(state, enemy) && damageEnemy(state, enemy, pool.dps * power * dt, 'emberPool', 0, 0, 0)) fieldKill(state);
     }
-    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * power * WEAVER.fieldBossScale * dt, 'loop');
+    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, pool.x, pool.y) < (pool.r + boss.radius) ** 2) damageBoss(state, pool.dps * power * WEAVER.fieldBossScale * dt, 'loop', 'emberPool');
   }
 }
 

@@ -12,6 +12,7 @@ import { gearMult, isEvolved, isFormB, itemChar, ITEMS, metaMult, metaAdd } from
 import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
 import { tossOrbit, callBigStar, seedFrost } from './evoForms.js';
+import { KIT_FIREFLY, fuseExtra } from './kit.js';
 
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
@@ -73,14 +74,14 @@ function nearestTargets(state, x, y, range, count) {
 
 // ── 반딧불 ──
 function launchFireflies(state, dt, level) {
-  const spec = PIO_WEAPONS.firefly;
+  const spec = state.draft ? KIT_FIREFLY : PIO_WEAPONS.firefly;
   const fx = weaponState(state);
   fx.fireflyCd -= dt;
   if (fx.fireflyCd > 0) return;
   const { player } = state;
   const evolved = isEvolved(state, 'firefly');
   // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
-  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (metaAdd(state, 'pioExtra') >= 2 ? 1 : 0);
+  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) + (evolved ? 0 : fuseExtra(state, 'firefly', 'count', 0)); // v0.28 진화하면 두 마리 더
   const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
   if (!targets.length) {
     fx.fireflyCd = 0.3;
@@ -139,7 +140,7 @@ export function fireflyBurst(state, x, y) {
     if (damageEnemy(state, enemy, damage, 'fireflyBurst', 0, 0, 0)) kills++;
   }
   const boss = state.boss;
-  if (bossHittable(boss) && dist2(boss.x, boss.y - 30, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage, 'shot');
+  if (bossHittable(boss) && dist2(boss.x, boss.y - 30, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage, 'shot', 'fireflyBurst');
   emit(state, 'fireflyBurst', { x: Math.round(x), y: Math.round(y), r, kills });
   return kills;
 }
@@ -153,8 +154,8 @@ function spinOrbit(state, dt, level) {
   const evolved = isEvolved(state, 'orbit');
   const area = gearMult(state, 'area');
   fx.orbitAngle = (fx.orbitAngle + spec.spin * dt * (state.phase === 'cards' ? 0.1 : 1)) % TWO_PI;
-  let count = byLevel(spec.count, level);
-  let radius = byLevel(spec.radius, level) * area;
+  let count = byLevel(spec.count, level) + fuseExtra(state, 'orbit', 'count', 0);
+  let radius = byLevel(spec.radius, level) * area * fuseExtra(state, 'orbit', 'radius', 1);
   if (evolved) {
     // 해무리: 등불 6개, 반지름이 rMin ↔ rMax로 breath초마다 한 번 숨쉰다(판 시각 기준이라 결정적)
     const halo = WEAPON_EVOLVE.orbit;
@@ -174,7 +175,7 @@ function spinOrbit(state, dt, level) {
   // 같은 적을 다시 때리기까지(perEnemyCd)가 등불의 대기다: 빛을 머금은 동안 × weaponHaste
   const hitGap = (toss ? toss.gap : spec.perEnemyCd) * weaponHaste(state);
   // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
-  const hitR = toss ? toss.hitR * area : byLevel(spec.hitR, level);
+  const hitR = (toss ? toss.hitR * area : byLevel(spec.hitR, level)) * fuseExtra(state, 'orbit', 'hitR', 1);
   if (!state.orbiters) state.orbiters = [];
   const orbs = state.orbiters;
   if (orbs.length > count) orbs.length = count;
@@ -209,7 +210,7 @@ function spinOrbit(state, dt, level) {
     const boss = state.boss;
     if (bossHittable(boss) && state.t - fx.orbitBossAt >= hitGap && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
       fx.orbitBossAt = state.t;
-      damageBoss(state, damage, 'shot');
+      damageBoss(state, damage, 'shot', 'orbit');
     }
   }
 }
@@ -274,8 +275,8 @@ function updateMeteors(state, dt, level) {
     return;
   }
   fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
-  const count = evolved ? 1 : byLevel(spec.count, level);
-  const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
+  const count = (evolved ? 1 : byLevel(spec.count, level)) + fuseExtra(state, 'meteor', 'count', 0);
+  const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area') * fuseExtra(state, 'meteor', 'radius', 1);
   // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
   for (let i = 0; i < count && pool.length; i++) {
@@ -315,7 +316,7 @@ function meteorImpact(state, meteor) {
     if (damageEnemy(state, enemy, meteor.damage, 'meteor', (enemy.x - meteor.x) / d, (enemy.y - meteor.y) / d, PIO_WEAPONS.meteor.knock)) kills++;
   }
   const boss = state.boss;
-  if (bossHittable(boss) && dist2(boss.x, boss.y - 30, meteor.x, meteor.y) < (meteor.r + boss.radius) ** 2) damageBoss(state, meteor.damage, 'shot');
+  if (bossHittable(boss) && dist2(boss.x, boss.y - 30, meteor.x, meteor.y) < (meteor.r + boss.radius) ** 2) damageBoss(state, meteor.damage, 'shot', 'meteor');
   emit(state, 'meteorFall', { id: meteor.id, x: meteor.x, y: meteor.y, r: meteor.r, kills, evolved: meteor.evolved });
 }
 
@@ -450,7 +451,7 @@ export function thunderField(state, ring, inside, dt, bossInside = false) {
     if (damageEnemy(state, enemy, damage, 'thunder', 0, 0, 0)) kills++;
   }
   if (bossInside) {
-    damageBoss(state, damage, 'loop');
+    damageBoss(state, damage, 'loop', 'thunder');
     hits++;
   }
   if (hits) {

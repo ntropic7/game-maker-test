@@ -94,7 +94,7 @@ test('금빛 규칙 팁: 판마다 1번, 프로필당 3번까지, 금빛을 본 
     return { state, tips };
   };
   const one = approach({});
-  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명과 적 12마리를 함께 데려가면 금빛 귀환!']]);
+  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명 + 적 12마리 = 대폭발']]);
   const summary = runSummary(one.state);
   assert.deepEqual(summary.tipsNew, ['goldRule-6-12']);
   const { profile } = applyRun(defaultProfile(), summaryOf({ tipsNew: summary.tipsNew }));
@@ -158,25 +158,25 @@ test('"다음에 열 것"은 어떤 프로필 상태에서도 빈 줄이 아니�
 
 test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 만난 얼굴 > 목적지 > 기록', () => {
   const fresh = applyRun(defaultProfile(), summaryOf());
-  assert.deepEqual(fresh.next, { kind: 'event', id: 'market', text: '다음 밤: 반딧불 장날이 열려요 · 악사 랑이 기다려요' });
+  assert.deepEqual(fresh.next, { kind: 'event', id: 'market', text: '다음 판: 장날' });
   const afterMarket = applyRun(fresh.profile, summaryOf({ event: { id: 'market', success: false } }));
-  assert.deepEqual(afterMarket.next, { kind: 'event', id: 'grandkids', text: '다음 밤: 보리의 손주들이 숨어 있어요' });
+  assert.deepEqual(afterMarket.next, { kind: 'event', id: 'grandkids', text: '다음 판: 손주 찾기' });
   const afterKids = applyRun(afterMarket.profile, summaryOf({ event: { id: 'grandkids', success: false } }));
   assert.equal(afterKids.next.kind, 'gold');
   assert.equal(afterKids.next.id, 'split');
-  assert.equal(afterKids.next.text, '어두운 금빛 등불 · 별가루 부채 · 갈래 빛을 가진 채 금빛 귀환');
+  assert.equal(afterKids.next.text, '별 탄환 · 탄환을 갖고 대폭발');
   const allLit = { ...afterKids.profile, gold: Object.fromEntries(CODEX_GOLD.map(id => [id, true])), met: { bori: true, dodam: false, rang: true, nuri: true } };
   const face = applyRun(allLit, summaryOf({ event: { id: 'market', success: false } }));
   assert.equal(face.next.kind, 'face');
-  assert.equal(face.next.text, '다음 밤엔 대장장이 도담을 만나요');
+  assert.equal(face.next.text, '다음 판: 대장장이 도담');
   const metAll = { ...face.profile, met: { bori: true, dodam: true, rang: true, nuri: true } };
   const dest = applyRun(metAll, summaryOf({ event: { id: 'grandkids', success: false } }));
   // v0.21(Core-M): 안개 나루 보류 중에는 목적지 대신 기록 줄. 남겨 둔 목적지 규칙은 보류를 잠시 풀고 검사한다
-  assert.deepEqual(dest.next, { kind: 'record', id: 'gold', text: '금빛 귀환 최고 0번 · 더 많이 노려 보세요' });
+  assert.deepEqual(dest.next, { kind: 'record', id: 'gold', text: '대폭발 최고 0번' });
   NIGHT_HOLD.ferry = false;
   const destOpen = applyRun(metAll, summaryOf({ event: { id: 'grandkids', success: false } }));
   NIGHT_HOLD.ferry = true;
-  assert.deepEqual(destOpen.next, { kind: 'destination', id: 'ferry', text: '안개 나루 · 강 건너 불빛이 보여요 · 곧 떠날 수 있어요' });
+  assert.deepEqual(destOpen.next, { kind: 'destination', id: 'ferry', text: '안개 나루' });
 });
 
 test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발 > 없음', () => {
@@ -185,31 +185,31 @@ test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 �
   const plain = { t: 95, n: 7, k: 13, tier: 'gold', named: [], kidsAll: false };
   const kids = { t: 160, n: 8, k: 0, tier: 'gold', named: ['bori'], kidsAll: true };
   const scene = extra => applyRun(defaultProfile(), summaryOf(extra)).scene;
-  assert.equal(scene({ goldLog: [plain, named, dazzling], event: { id: 'market', success: true, bestK: 30 } }), '3:21 금빛 귀환 ×2! 주민 11명, 끌고 온 적 27');
-  assert.equal(scene({ goldLog: [plain, named], event: { id: 'market', success: true, bestK: 30 } }), '2:48 도담과 함께 금빛 귀환! 주민 9명');
-  assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '2:48 랑과 함께 금빛 귀환! 주민 9명');
-  assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '2:48 보리와 함께 금빛 귀환! 주민 9명');
-  assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명이 모두 돌아왔어요!', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
-  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장터 사람 8명을 모두 데려왔어요!') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
-  assert.equal(scene({ goldLog: [plain] }), '1:35 금빛 귀환! 주민 7명, 끌고 온 적 13');
-  assert.equal(scene({ maxBurstKills: 22 }), '한 번에 적 22마리 처치!');
+  assert.equal(scene({ goldLog: [plain, named, dazzling], event: { id: 'market', success: true, bestK: 30 } }), '3:21 대폭발 ×2 · 주민 11 · 적 27');
+  assert.equal(scene({ goldLog: [plain, named], event: { id: 'market', success: true, bestK: 30 } }), '2:48 대폭발 · 주민 9 · 적 18');
+  assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
+  assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
+  assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명 전원 구출', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
+  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장터 사람 8명 전원 구출') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
+  assert.equal(scene({ goldLog: [plain] }), '1:35 대폭발 · 주민 7 · 적 13');
+  assert.equal(scene({ maxBurstKills: 22 }), '한 번에 적 22마리');
   assert.equal(scene({ maxBurstKills: 4 }), null);
 });
 
 test('패배 힌트는 사망 원인별 한 줄, 새벽이면 없음', () => {
   const hint = (result, deathCause) => applyRun(defaultProfile(), summaryOf({ result, deathCause })).defeatHint;
   assert.equal(hint('dawn', null), null);
-  assert.match(hint('fallen', 'biterDash'), /줄 맨 끝 주민을 노려요/);
-  assert.match(hint('fallen', 'biter'), /줄 맨 끝 주민을 노려요/);
+  assert.match(hint('fallen', 'biterDash'), /줄 맨 끝을 노린다/);
+  assert.match(hint('fallen', 'biter'), /줄 맨 끝을 노린다/);
   assert.match(hint('fallen', 'slam'), /빨간 원/);
   assert.match(hint('fallen', 'ash'), /빨간 원/);
-  assert.match(hint('fallen', 'charge'), /석등 뒤로/);
+  assert.match(hint('fallen', 'charge'), /석등에 박으면/);
   // v0.26: 나방 떼에 쓰러지면 등대 불길(나방이 불로 뛰어든다)로 이어 준다. 원인이 없으면 기본 문장
-  assert.equal(hint('fallen', 'moth'), '나방 떼가 몰리면 주민을 데리고 등대로 가세요. 나방이 등대 불로 뛰어들어요.');
-  assert.equal(hint('fallen', 'unknownCause'), '적을 등대까지 끌고 와서 한꺼번에 태우세요');
+  assert.equal(hint('fallen', 'moth'), '나방은 등대로 끌고 가면 한 번에 잡힌다');
+  assert.equal(hint('fallen', 'unknownCause'), '적은 등대로 끌고 가면 한 번에 잡힌다');
 });
 
-test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루)와 누리 한마디, 그 뒤 0.8초에 판이 끝난다', () => {
+test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루, v0.28: 말풍선 없이 그림만), 그 뒤 0.8초에 판이 끝난다', () => {
   const state = quietNight();
   state.stats.banked = MISSION.goal; // v0.20 새벽 조건(구조 목표)은 채운 상태로 본다
   placePlayer(state, LH.x, LH.y + 30);
@@ -222,7 +222,7 @@ test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루)와 누리 �
   assert.ok(dawn && teaser && end);
   assert.equal(teaser.place, '안개 나루');
   assert.ok(teaser.x > LH.x && teaser.y < LH.y, '지평선 오른쪽 위');
-  assert.ok(events.some(e => e.type === 'bubble' && e.named === 'nuri' && e.text === '강 건너 마을도 불이 꺼졌대'));
+  assert.deepEqual(events.filter(e => e.type === 'bubble').map(e => e.text), ['불 켠다!'], '누리는 불을 켤 때 한 번만 말한다');
   assert.equal(all(events, 'dawnTeaser').length, 1);
   // 새벽 연출 시간(state.t는 멈춤)이 아니라 프레임으로 잰다: 2.6초 뒤 예고, 3.4초 뒤 끝
   let endTimer = null;

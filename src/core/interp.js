@@ -4,7 +4,9 @@
 const INTERP_TELEPORT = 80; // 한 걸음에 이보다 많이 움직였으면(되부름·순간이동) 보간하지 않는다
 
 function interpLists(state) {
-  return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters];
+  const { tools, elems } = state; // v0.28 새 무기 · 회오리
+  return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters,
+    tools && tools.top.list, tools && tools.boomerang.list, tools && tools.hoop.list, tools && tools.flail.balls, tools && tools.hive.bees, elems && elems.whirls];
 }
 
 function interpSingles(state) {

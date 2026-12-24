@@ -4,9 +4,6 @@ import { gearMult } from './items.js';
 import { clamp, damp } from './math.js';
 import { emit, showRuleTip } from './run.js';
 import { META } from './config.js';
-import { announce } from './run.js';
-import { GROWTH_COPY } from './growthCopy.js';
-import { itemChar } from './items.js';
 import { loseHeat, heatShield } from './heat.js';
 import { threadShield } from './thread.js';
 
@@ -44,7 +41,7 @@ export function updatePlayer(state, dt, input) {
         player.onCrossing = crossing.id;
         state.stats.crossings[crossing.id] = (state.stats.crossings[crossing.id] || 0) + 1;
         if (!state.stats.firstCrossing) state.stats.firstCrossing = { id: crossing.id, t: Math.round(state.t) };
-        if (!crossing.ground) showRuleTip(state, 'pontoonPeople', '배다리는 사람만 건널 수 있어요', 2.6);
+        if (!crossing.ground) showRuleTip(state, 'pontoonPeople', '배다리는 사람만 건넌다', 2.6);
       }
       player.lastCrossing = crossing.id;
       player.lastCrossingAt = state.t;
@@ -57,7 +54,7 @@ export function updatePlayer(state, dt, input) {
           const north = player.y < (crossing.y + crossing.h / 2);
           player.y = north ? crossing.y - 40 : crossing.y + crossing.h + 40;
           emit(state, 'pontoonSway', { x: player.x, y: player.y });
-          showRuleTip(state, 'pontoonSway', '배다리 위에는 오래 서 있을 수 없어요', 2.6);
+          showRuleTip(state, 'pontoonSway', '배다리에서는 오래 못 선다', 2.6);
         }
       } else {
         player.pontoonStill = 0;
@@ -82,7 +79,7 @@ export function hurtPlayer(state, cause) {
     player.hurt = 0.25;
     repel(state);
     emit(state, 'heatShield', { x: player.x, y: player.y, cause });
-    showRuleTip(state, 'heatShield', '불씨가 대신 맞았어요', 2.4);
+    showRuleTip(state, 'heatShield', '불씨가 대신 맞았다', 2.4);
     return true;
   }
   // 빛실 올가미: 실이 240 이상이면 하트 대신 실이 끊어진다(방패)
@@ -91,7 +88,7 @@ export function hurtPlayer(state, cause) {
     player.hurt = 0.25;
     repel(state);
     emit(state, 'threadShield', { x: player.x, y: player.y, cause });
-    showRuleTip(state, 'threadShield', '빛실이 대신 끊어졌어요', 2.4);
+    showRuleTip(state, 'threadShield', '실이 대신 끊어졌다', 2.4);
     return true;
   }
   // 잔칫상 목도리: 쓰러질 피격 1번을 대신 맞고 날아간다.
@@ -137,10 +134,6 @@ function revivePlayer(state, cause) {
   player.hurt = 0.6;
   repel(state, spec.pushR, false);
   emit(state, 'revive', { x: player.x, y: player.y, r: spec.pushR, hearts: player.hearts, cause });
-  // 주인공 목소리(작가 GROWTH_COPY.reviveBy[캐릭터], 말하는 사람 = 캐릭터 id). 없으면 기본 줄
-  const char = itemChar(state);
-  const own = GROWTH_COPY.reviveBy?.[char];
-  announce(state, own ? char : null, own || GROWTH_COPY.revive, 2.4, 'gold');
 }
 
 // 맞은 순간 등불이 번쩍이며 가까운 적을 밀어내 숨 돌릴 틈을 만든다. pulse가 false면 hurtPulse 사건을 내지 않는다(일어서기는 revive 사건이 그린다).

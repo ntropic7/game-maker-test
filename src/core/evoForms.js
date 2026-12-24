@@ -34,7 +34,7 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
     else if (onHit) onHit(enemy);
   }
   const boss = evBoss(state);
-  if (boss && dist2(boss.x, boss.y - 20, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage * bossScale, 'loop');
+  if (boss && dist2(boss.x, boss.y - 20, x, y) < (r + boss.radius) ** 2) damageBoss(state, damage * bossScale, 'loop', cause);
   return kills;
 }
 
@@ -111,7 +111,7 @@ export function sweepPillar(state, dt) {
     beam.bossAt = state.t;
     beam.hitAt = state.t;
     beam.hits++;
-    damageBoss(state, damage * spec.bossScale, 'shot');
+    damageBoss(state, damage * spec.bossScale, 'shot', 'pillar');
   }
   // 반 바퀴마다 한 번 알린다(소리 · 불티)
   beam.turn += beam.rate * dt;
@@ -489,7 +489,7 @@ function stepCraters(state, dt) {
       enemy.burnUntil = Math.max(enemy.burnUntil || 0, state.t + 0.2);
       damageEnemy(state, enemy, dps * dt, 'crater', 0, 0, 0);
     }
-    if (boss && dist2(boss.x, boss.y - 10, crater.x, crater.y) < (crater.r + boss.radius * 0.6) ** 2) damageBoss(state, dps * dt, 'loop');
+    if (boss && dist2(boss.x, boss.y - 10, crater.x, crater.y) < (crater.r + boss.radius * 0.6) ** 2) damageBoss(state, dps * dt, 'loop', 'crater');
   }
   state.formFx.craters = state.formFx.craters.filter(crater => state.t < crater.until);
 }

@@ -148,8 +148,8 @@ test('판 결과는 마을 기억으로 남고 숫자 영구 강화나 자리 �
   assert.equal(next.clears, 1);
   assert.equal(next.records.fastestDawn, 280);
   assert.ok(next.met.dodam && next.met.nuri && !next.met.rang);
-  assert.ok(lines.changes.includes('마을에 왔어요'));
-  assert.match(lines.hook, /북소리/);
+  assert.ok(lines.changes.includes('합류'));
+  assert.equal(lines.hook, '과수원 서쪽에 누가 있다');
   assert.equal(windowsLit(30), 12);
   assert.ok(!('materials' in next) && !('lastSeenAt' in next), '재화·자리 비움 시각 없음');
   assert.deepEqual(normalizeProfile({ version: 99 }), defaultProfile());
