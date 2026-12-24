@@ -2,7 +2,8 @@
 // 판 안 그림을 그대로 크게 세운다. 뒤는 몹 몸 색과 갈리는 두 색 빛살. cdxPicture(열쇠) → data URL(한 번만 굽는다). 그림이 없는 열쇠나 캔버스가 없는 곳은 ''.
 import { TAU } from '../core/math.js';
 import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
-import { figDrawDodam, figDrawKid, figDrawPerson, figDrawPio } from './figureArt.js';
+import { figDrawKid, figDrawPerson } from './figureArt.js';
+import { heroDrawDodam, heroDrawPio } from './heroArt.js';
 import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestLarge, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
@@ -54,8 +55,8 @@ const CDX_ART = Object.freeze({
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
-  training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],
-  forge: [0, -28, 37, 'amber', g => figDrawDodam(g, 1, false, null, false, '')],
+  training: [3, -34, 39, 'leaf', g => heroDrawPio(g, 1, false, null, false, '')],
+  forge: [4, -32, 39, 'amber', g => heroDrawDodam(g, 1, false, null, false, '')],
   grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
 });
 const cdxCache = new Map();
@@ -83,7 +84,6 @@ export function cdxPicture(key) {
   cdxCache.set(key, canvas.toDataURL('image/png'));
   return cdxCache.get(key);
 }
-export const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
 // 상자를 여는 창의 상자: 닫힌 그림 위에 열린 그림이 겹쳐 있고, 열리는 순간 CSS(.chest-overlay.stage-*)가 바꿔 보인다
 const cdxChests = {};
 export function cdxChest(gold) {

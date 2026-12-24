@@ -4,16 +4,17 @@
 //   ptBust(id)         캐릭터 칸의 상반신(손에 든 무기까지)
 // 둘 다 한 번 구워 data URL로 돌려준다. 캔버스가 없는 곳(노드 테스트)에서는 빈 문자열.
 import { TAU } from '../core/math.js';
-import { figDrawPio, figDrawDaol, figDrawDodam, figDrawPerson } from './figureArt.js';
+import { figDrawPerson } from './figureArt.js';
+import { heroDrawDaol, heroDrawDodam, heroDrawPio } from './heroArt.js';
 
 const PT_FACE_PX = 160;
 const PT_BUST_W = 504; // 넓은 칸(펼친 폴드)에서도 얼굴이 글자 위에 오게 가로로 넓게 굽고, 좁은 칸은 양옆을 잘라 쓴다
 const PT_BUST_H = 288;
 // cx · cy: 얼굴 그림의 가운데(인물 좌표, 발밑이 0), r: 그 반지름에 들어오는 만큼 · bg: 뒷배경(가운데 → 가장자리)
 const PT_LOOK = Object.freeze({
-  pio: { draw: (g, pose) => figDrawPio(g, 1, false, pose, false, ''), cx: 2.4, cy: -40.6, r: 20.6, bg: ['#ffd079', '#d5702c'] },
-  daol: { draw: (g, pose) => figDrawDaol(g, 1, false, pose, false, ''), cx: 2.6, cy: -41, r: 20.8, bg: ['#7fe3d2', '#1f7c84'] },
-  dodam: { draw: (g, pose) => figDrawDodam(g, 1, false, pose, false, ''), cx: 3.4, cy: -39, r: 20.4, bg: ['#ffc06a', '#c25a26'] },
+  pio: { draw: (g, pose) => heroDrawPio(g, 1, false, pose, false, ''), cx: 1.6, cy: -47.4, r: 20.4, bg: ['#ffd079', '#d5702c'] },
+  daol: { draw: (g, pose) => heroDrawDaol(g, 1, false, pose, false, ''), cx: 0.6, cy: -47.6, r: 21.4, bg: ['#7fe3d2', '#1f7c84'] },
+  dodam: { draw: (g, pose) => heroDrawDodam(g, 1, false, pose, false, ''), cx: 2.6, cy: -42.6, r: 21, bg: ['#ffc06a', '#c25a26'] },
   bori: { person: 'bori', cx: 3.4, cy: -25.4, r: 17.6, bg: ['#a8d88a', '#3d7a52'] },
   rang: { person: 'rang', cx: 1.2, cy: -30, r: 18.4, bg: ['#ffd77e', '#c67c2e'] },
   nuri: { person: 'nuri', cx: 0.8, cy: -23.8, r: 16.6, bg: ['#a6e2ff', '#3d84bc'] },
@@ -22,9 +23,9 @@ const PT_LOOK = Object.freeze({
 });
 const PT_ALIAS = Object.freeze({ weaver: 'daol', builder: 'dodam' });
 const PT_BUST = Object.freeze({
-  pio: { cx: 6, top: -61.6, h: 63, bg: ['#2f9c8c', '#123f4c'], glow: '#ffe08a' },
-  daol: { cx: 3.4, top: -65.4, h: 65, bg: ['#7a56cc', '#2c1a58'], glow: '#b8fff0' },
-  dodam: { cx: 0, top: -61.4, h: 63, bg: ['#d8743a', '#5a2420'], glow: '#ffd98a' },
+  pio: { cx: 6, top: -73, h: 66, bg: ['#2f9c8c', '#123f4c'], glow: '#ffe08a' },
+  daol: { cx: 2, top: -73, h: 66, bg: ['#7a56cc', '#2c1a58'], glow: '#b8fff0' },
+  dodam: { cx: 5, top: -70, h: 66, bg: ['#d8743a', '#5a2420'], glow: '#ffd98a' },
 });
 const ptCache = new Map();
 
@@ -119,7 +120,7 @@ export function ptFace(id, known = true) {
 }
 // 서 있는 주민(시작 화면). 배경 없이 온몸. known이 거짓이면 어두운 그림자 + 물음표
 // 칸 [왼쪽, 위, 폭, 높이](인물 단위, 발끝 가운데가 0,0): 사람마다 몸에 꼭 맞게 잘라야 화면에서 서로 붙여 세울 수 있다
-const PT_STAND = Object.freeze({ bori: [-16, -43, 37, 47], dodam: [-33, -63, 53, 67], rang: [-15, -54, 37, 58], nuri: [-17, -39, 35, 43], neoul: [-32, -66, 55, 70], moru: [-16, -49, 45, 53] });
+const PT_STAND = Object.freeze({ bori: [-16, -43, 37, 47], dodam: [-25, -58, 58, 62], rang: [-15, -54, 37, 58], nuri: [-17, -39, 35, 43], neoul: [-32, -66, 55, 70], moru: [-16, -49, 45, 53] });
 export const ptStandBox = id => PT_STAND[id] || PT_STAND.bori;
 export function ptStand(id, known = true) {
   const look = PT_LOOK[PT_ALIAS[id] || id];

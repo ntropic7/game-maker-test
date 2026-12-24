@@ -1583,6 +1583,7 @@ export function createUI(root, handlers) {
     const spots = UI_STAND_SPOT[people.length > 4 ? 1 : 0];
     // 첫 판은 언제나 피오의 튜토리얼 밤이다: 출동 단추 하나.
     if (!titleChar) titleChar = uiLastChar(profile);
+    handlers.onTitleChar?.(titleChar);
     lastProfile = profile;
     // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
     if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
@@ -1645,9 +1646,10 @@ export function createUI(root, handlers) {
     $('#story-btn')?.addEventListener('click', () => showStory('replay'));
 
     // v0.29 시작 화면 그림(titleArt.js): 고른 캐릭터가 큰 달 앞에 서고, 구한 주민은 양옆에 선다. 창문은 구한 만큼 켜진다
+    // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, lit: () => lit, asleep: () => Boolean(village), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {
@@ -1720,6 +1722,7 @@ export function createUI(root, handlers) {
     // 캐릭터 칸: 누르면 고르기만 한다(출발은 아래 단추). 고른 캐릭터의 한 줄과 출발 단추가 바뀐다.
     screen.querySelectorAll('.char-tile').forEach(tile => tile.addEventListener('click', () => {
       titleChar = tile.dataset.char;
+      handlers.onTitleChar?.(titleChar);
       stage.dataset.char = titleChar; // 도담을 고르면 주민 자리의 도담은 비킨다
       screen.querySelectorAll('.char-tile').forEach(other => {
         const on = other === tile;

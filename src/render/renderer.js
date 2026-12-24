@@ -146,27 +146,29 @@ export function createRenderer(canvas) {
     }
     for (let variant = 0; variant < 4; variant++) sprites.prewarm('pboat', 0, { variant });
   }
-  let pioWarm = false;
-  // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습 프레임을 미리 굽기 대기열에 넣는다(바뀌는 순간 한꺼번에 굽지 않게)
+  // 주인공 그림(걷는 여덟 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 열여섯 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
+  function warmHero(char, look = '', done = null) {
+    const jobs = [];
+    for (const variant of char === 'dodam' ? [0, 1] : [char === 'daol' ? 2 : 0]) {
+      for (const moving of [true, false]) for (let f = 0; f < 8; f++) jobs.push([char === 'dodam' ? 'dodam' : 'pio', f, { moving, variant, look }, null]);
+      if (done && jobs.length === 16) jobs.push(done);
+    }
+    sprites.prewarmFirst(jobs);
+  }
+  const heroOf = state => (state.experiment === 'builder' ? 'dodam' : state.experiment === 'weaver' ? 'daol' : 'pio');
+  // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습을 다 구운 다음에 갈아입는다(바뀌는 순간 한꺼번에 굽지 않게)
   function warmHeroLook(state, look) {
     warmedLook = look;
-    const builder = state.experiment === 'builder';
-    const variant = state.experiment === 'weaver' ? 2 : 0;
-    for (let f = 0; f < 8; f++) {
-      for (const moving of [false, true]) {
-        for (const flip of [false, true]) {
-          if (builder) for (const v of [0, 1]) sprites.prewarm('dodam', f, { moving, flip, variant: v, look });
-          else sprites.prewarm('pio', f, { moving, flip, variant, look });
-        }
-      }
-    }
+    warmHero(heroOf(state), look, () => {
+      if (warmedLook !== look) return;
+      if (look.split('E')[1] !== heroLook.split('E')[1]) sig.glowHero(); // 진화한 빛깔이 드는 순간
+      heroLook = look;
+      sprites.dropLooks(look);
+    });
   }
-
-  function queuePioWarm() {
-    if (pioWarm) return;
-    pioWarm = true;
-    for (let f = 0; f < 8; f++) for (const moving of [false, true]) for (const flip of [false, true]) sprites.prewarm('pio', f, { moving, flip });
-  }
+  // 시작 화면에서 고른 캐릭터(main.js가 알려 준다)
+  let titleHero = 'pio';
+  let titleHeroWarm = '';
 
   function finishFerry(builtWorld) {
     ferryBuild = null;
@@ -201,7 +203,10 @@ export function createRenderer(canvas) {
     clock += dt;
     sprites.beginFrame();
     if (clock > 1.2) { // 페이지가 막 뜬 첫 1.2초는 글꼴 · DOM 준비와 겹치므로 비워 둔다
-      queuePioWarm();
+      if (titleHeroWarm !== titleHero) {
+        titleHeroWarm = titleHero;
+        warmHero(titleHero);
+      }
       if (!titleWarm) {
         titleWarm = true;
         for (const bake of kiWarmList()) sprites.prewarm(bake);
@@ -403,6 +408,14 @@ export function createRenderer(canvas) {
     sig.prewarm(state);
     // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
     if (state.night && state.night.acts) for (const kind of ['kingBurr', 'queenSpider', 'beetle']) for (const bake of bossArtWarm(kind)) sprites.prewarm(bake);
+    const char = heroOf(state);
+    for (let f = 0; f < 2; f++) { // 쓰러진 자세(지는 순간 끊기지 않게)
+      if (char === 'dodam') sprites.prewarm('dodam', f, { moving: false, pose: 'crouch', variant: 0 });
+      else sprites.prewarm('pio', f, { moving: false, pose: 'down', variant: char === 'daol' ? 2 : 0 });
+    }
+    heroLook = '';
+    warmedLook = '';
+    warmHero(char);
   }
 
   // v0.27 보스 사건을 연출(bossStage)로. 처치 자리의 몸은 마지막으로 본 보스 객체의 자세를 그대로 쓴다
@@ -2169,8 +2182,8 @@ export function createRenderer(canvas) {
       formFx.update(dt, state);
       toolFx.update(dt, state);
       stepFx.update(dt, state);
-      heroLook = sig.lookKey(state);
-      if (heroLook !== warmedLook) warmHeroLook(state, heroLook);
+      const look = sig.lookKey(state);
+      if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
       festival.update(dt, state);
       heron.update(dt, state);
@@ -2451,10 +2464,7 @@ export function createRenderer(canvas) {
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
     if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0) vxWarmup(); }
-    else if (night) {
-      queuePioWarm();
-      sprites.pump(PREWARM_MS);
-    }
+    else if (night) sprites.pump(PREWARM_MS);
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;
     timingRaw.v21 = v21Ms;
@@ -2497,10 +2507,11 @@ export function createRenderer(canvas) {
     stage, // v0.27 보스 연출(main.js가 등장을 부르고, 판을 멈출지 묻고, 소리 신호를 읽는다)
     resize,
     setMode,
+    setTitleHero(char) { titleHero = char || 'pio'; },
     handleEvent,
     render,
     get world() { return scene.world; },
     night: () => scene.id,
-    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22 }),
+    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22, look: heroLook }),
   };
 }

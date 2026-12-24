@@ -5,6 +5,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { eaEnemy, eaFlame, eaGlow, eaHero, eaSprite } from '../render/emberArt.js';
 import { faTurret } from '../render/formArt.js';
 import { gdPaintScene } from '../render/groundArt.js';
+import { HERO_GRIP } from '../render/heroArt.js';
 import { VX_KILL, vxBoom, vxDrawBolt, vxHitFrames, vxSwoosh } from '../render/vfxArt.js';
 
 const XS_W = 240;
@@ -134,7 +135,7 @@ function xsDodam(g, clock) {
     if (swing < 0) return;
     const th = lerp(-Math.PI / 2 - 1.05, 0.62, clamp(swing / 0.7, 0, 1) ** 2);
     g.save();
-    g.translate(hx + dir * 2.4, hy - 20);
+    g.translate(hx + dir * HERO_GRIP.x, hy + HERO_GRIP.y);
     g.rotate((dir < 0 ? Math.PI - th : th) + Math.PI / 2);
     eaSprite(g, 'smithHammer', 0, 0, 1);
     g.restore();

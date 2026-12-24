@@ -12,7 +12,8 @@ import { TAU, clamp } from '../core/math.js';
 import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { penBlob, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penShadow } from '../render/pen.js';
-import { figHammerHead, figLantern } from '../render/figureArt.js';
+import { figLantern } from '../render/figureArt.js';
+import { heroHammerHead } from '../render/heroArt.js';
 import { vsNight } from '../render/vistaArt.js';
 
 const VA_HOUSES = 24;
@@ -167,7 +168,7 @@ function vaForge(g) {
     g.translate(-12, -66);
     g.rotate(-0.5);
     penLimb(g, VA_WOOD.base, 4.4, p => { p.moveTo(0, 0); p.lineTo(0, 25); }, { light: VA_WOOD.light });
-    figHammerHead(g, 1.15);
+    heroHammerHead(g, 0.56, 0);
     g.restore();
     // 물통
     penPart(g, VA_WOOD.base, p => { p.moveTo(33, -13); p.lineTo(46, -13); p.lineTo(44.4, 0); p.lineTo(34.6, 0); p.closePath(); }, { shade: VA_WOOD.shade, light: VA_WOOD.light, sx: 3, sy: 0, lx: 1.2, ly: 0 });

@@ -26,6 +26,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
 import { BA_R, baPoseSeen, baCenter } from './bossArt.js';
+import { HERO_ELEMENTS } from './heroArt.js';
 
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';
@@ -1198,21 +1199,23 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
 
   // 주인공 외형 열쇠(sprites.js 'pio'·'dodam' 캐시 열쇠): 카드 단계·진화가 바뀔 때만 새 문자열을 만든다.
   // 피오: 빛탄 단계(등불 지팡이 크기)·진화(금테·날개), 별똥별(별 모자)·진화(꼬리별), 은하수(별빛 망토).
-  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷).
+  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷). 셋 다: 마지막으로 진화시킨 무기의 속성(등불 · 바늘 · 망치의 빛깔)
   function lookKey(state) {
     const owned = state.cards && state.cards.owned;
     if (!owned) return '';
     const evo = state.cards.evolved || {};
     const exp = state.experiment;
+    const fused = state.draft ? state.draft.fusions : null;
+    const el = fused && fused.length ? HERO_ELEMENTS.indexOf(fused[fused.length - 1].el) + 1 : 0;
     let sig;
     if (exp === 'builder') sig = 5000000 + (owned.fireTower > 0 ? 1 : 0);
     else if (exp === 'weaver') sig = 6000000 + (owned.moonHalo > 0 ? 1 : 0);
     else {
       const staff = clamp(owned.split || 1, 1, 5);
-      sig = staff * 10000 + (evo.split ? 1000 : 0) + Math.min(5, owned.meteor || 0) * 100 + (evo.meteor ? 10 : 0) + (owned.milkyway > 0 ? 1 : 0);
+      sig = staff * 10000 + (evo.split || (state.draft && state.draft.fused.split) ? 1000 : 0) + Math.min(5, owned.meteor || 0) * 100 + (evo.meteor ? 10 : 0) + (owned.milkyway > 0 ? 1 : 0);
     }
-    if (sig === lookSig) return lookStr;
-    lookSig = sig;
+    if (sig + el * 1e8 === lookSig) return lookStr;
+    lookSig = sig + el * 1e8;
     if (exp === 'builder') lookStr = sig % 10 ? 'A' : '';
     else if (exp === 'weaver') lookStr = sig % 10 ? 'H' : '';
     else {
@@ -1225,8 +1228,11 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
       // 기본 모습(빛탄 1단계만)은 빈 열쇠: 옛 캐시·미리 굽기와 같은 그림
       if (lookStr === 'S1') lookStr = '';
     }
+    if (el) lookStr += `E${el}`;
     return lookStr;
   }
+  // 새 모습으로 갈아입는 순간 번쩍인다(renderer가 새 그림이 다 구워졌을 때 부른다)
+  function glowHero() { evoAt = clock; }
 
-  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, lookKey, leanCamera };
+  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, glowHero, lookKey, leanCamera };
 }

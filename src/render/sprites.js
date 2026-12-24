@@ -4,7 +4,8 @@
 import { TAU } from '../core/math.js';
 import { penMirror } from './pen.js';
 import { vxWhiten } from './vfxArt.js';
-import { figDrawDaol, figDrawDodam, figDrawHammer, figDrawKid, figDrawPerson, figDrawPio } from './figureArt.js';
+import { figDrawKid, figDrawPerson } from './figureArt.js';
+import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio, heroSteps } from './heroArt.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
 import { MB_BITER, MB_BITER_EYES, MB_LUMP, MB_LUMP_EYES, MB_MOTH, MB_MOTH_EYE, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 
@@ -165,19 +166,20 @@ function drawPontoonBoat(ctx, variant) {
   ctx.stroke();
 }
 
+// hero = 주인공 그림(한 장에 획이 수백 개): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓰고(장수가 절반), 미리 굽기는 토막 내어 여러 프레임에 나눈다
 const SPEC = {
   // variant 0 피오, 1 피오+목도리, 2 다올(보라 망토), 3 다올+목도리(v0.17 새 캐릭터: 같은 몸에 보라 팔레트)
   // look = v0.22 외형 열쇠(무기마다 큰 모습). 눕는 그림(pose 'down')은 등불을 내려놓고 무릎을 꿇는다
-  pio: { w: 110, h: 80, foot: 70, art: 0.8, draw: (ctx, f, o) => (o.variant >= 2 ? figDrawDaol : figDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
+  pio: { w: 110, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => (o.variant >= 2 ? heroDrawDaol : heroDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
   villager: { w: 56, h: 64, foot: 57, art: 0.78, draw: (ctx, f, o) => figDrawPerson(ctx, f, o.moving, o, o.pose || 'walk', o.lit) },
   kid: { w: 52, h: 50, foot: 43, art: 0.9, draw: (ctx, f, o) => figDrawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
   cannon: { w: 44, h: 20, foot: 10, art: 1, static: true, draw: (ctx, f, o) => prDrawCannon(ctx, o.variant || 0) },
   // 도담(설치 캐릭터). variant 1 = 망치 휘두르는 중(등 망치 없음), look 'A' = 불꽃 요새 갑옷, pose crouch = 쓰러짐
-  dodam: { w: 78, h: 78, foot: 67, art: 0.8, draw: (ctx, f, o) => figDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
+  dodam: { w: 90, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
   turretBase: { w: 34, h: 28, foot: 21, art: 1, static: true, draw: ctx => prDrawTurretBase(ctx) },
   mineEgg: { w: 20, h: 24, foot: 19, art: 1, static: true, draw: (ctx, f, o) => prDrawMine(ctx, o.variant === 1) },
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
-  smithHammer: { w: 29, h: 48, foot: 41, art: 0.8, static: true, draw: ctx => figDrawHammer(ctx) },
+  smithHammer: { w: 40, h: 56, foot: 42, art: 0.8, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
   moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
   biter: { w: 84, h: 54, foot: 44, art: SP_MOB_ART.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
@@ -221,8 +223,11 @@ export function createSprites() {
   // 미리 굽기 대기열: [kind, frame, opts] 또는 함수(다른 모듈의 캐시 굽기). 프레임마다 정해진 시간만큼 처리한다.
   const queue = [];
   const queued = new Set();
+  let baking = null; // 토막 내어 굽는 중인 주인공 한 장(제너레이터)
+  const heroSheets = [null, null];
+  let firsts = new Set();
 
-  function build(kind, spec, frame, opts, flip) {
+  function blank(spec, flip) {
     const sprite = document.createElement('canvas');
     sprite.width = Math.ceil(spec.w * pixelScale);
     sprite.height = Math.ceil(spec.h * pixelScale);
@@ -231,6 +236,19 @@ export function createSprites() {
     sctx.translate(spec.w / 2, spec.foot);
     if (flip) sctx.scale(-1, 1);
     sctx.scale(spec.art, spec.art);
+    return [sprite, sctx];
+  }
+
+  function build(kind, spec, frame, opts, flip) {
+    const [sprite, sctx] = blank(spec, flip);
+    // 하얗게 번쩍이는 그림은 이미 구운 같은 자세가 있으면 그것을 하얗게 만든다
+    const base = opts.white ? cache.get(keyOf(kind, frame, { ...opts, white: false }, opts.lit, flip)) : null;
+    if (base) {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.drawImage(base, 0, 0);
+      vxWhiten(sctx, sprite.width, sprite.height);
+      return sprite;
+    }
     penMirror(flip);
     spec.draw(sctx, frame, opts);
     penMirror(0);
@@ -240,6 +258,9 @@ export function createSprites() {
     return sprite;
   }
 
+  // 주민으로 나오는 도담도 주인공 도담 그림을 조금 작게 쓴다(figureArt figDrawPerson과 같은 크기). 쓰러진 자세는 두 장(등불이 깜빡일 뿐)이면 된다
+  const spFriend = o => ({ ...o, named: null, lit: 0, variant: 0, pose: o.pose === 'crouch' ? 'crouch' : null, scale: (o.scale || 1) * 0.741 });
+  const spStep = (spec, frame, o) => (spec.static ? 0 : spec.hero && o.pose ? frame % 2 : frame % SPRITE_FRAMES);
   function keyOf(kind, frame, o, lit, flip) {
     // 이름 있는 주민은 외형이 이름으로 정해져 variant를 쓰지 않는다: 키에서 빼야 미리 구운 그림이 그대로 맞는다.
     const variant = kind === 'villager' && o.named ? 0 : o.variant || 0;
@@ -251,16 +272,26 @@ export function createSprites() {
     return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null, look: o.look || '' };
   }
 
-  // 미리 굽기 하나: 이미 있으면 건너뛴다.
+  // 미리 굽기 하나: 이미 있으면 건너뛴다. 주인공 그림이면 남은 토막(제너레이터)을 돌려준다.
   function warm(kind, frame, o) {
+    if (kind === 'villager' && o.named === 'dodam') return warm('dodam', frame, spFriend(o));
     const spec = SPEC[kind];
-    if (!spec) return;
+    if (!spec) return null;
     const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-    const flip = o.flip ? 1 : 0;
-    const f = spec.static ? 0 : frame % SPRITE_FRAMES;
+    const flip = o.flip && !spec.hero ? 1 : 0;
+    const f = spStep(spec, frame, o);
     const key = keyOf(kind, f, o, lit, flip);
-    if (cache.has(key)) return;
+    if (cache.has(key)) return null;
+    if (spec.hero && !o.white) return bakeHero(spec, f, buildOpts(o, lit), key);
     cache.set(key, build(kind, spec, f, buildOpts(o, lit), flip));
+    return null;
+  }
+  function* bakeHero(spec, frame, opts, key) {
+    const into = cache; // 굽는 사이에 배율이 바뀌면 버린다
+    const [sprite, sctx] = blank(spec, 0);
+    const steps = heroSteps(() => spec.draw(sctx, frame, opts), heroSheets);
+    while (steps && !steps.next().done) yield;
+    if (into === cache && !cache.has(key)) cache.set(key, sprite);
   }
 
   return {
@@ -283,22 +314,31 @@ export function createSprites() {
     },
     // 카메라 변환이 적용된 ctx에 그린다. time은 초, flip은 좌우 반전(캐시에 구움), scale은 추가 배율.
     // pose(사람): walk|idle|crouch|cheer|down, named: 이름 있는 주민 외형, skin: 적 팔레트(나루 mist·reed·mud)
-    draw(ctx, kind, x, y, opts) {
+    draw(ctx, name, x, y, opts) {
+      let kind = name;
+      let o = opts || {};
+      if (kind === 'villager' && o.named === 'dodam') {
+        kind = 'dodam';
+        o = spFriend(o);
+      }
       const spec = SPEC[kind];
       if (!spec) return;
-      const o = opts || {};
-      const frame = spec.static ? 0 : Math.floor((o.time || 0) * (o.frameRate || 9)) % SPRITE_FRAMES;
+      const frame = spStep(spec, Math.floor((o.time || 0) * (o.frameRate || 9)), o);
       const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-      const flip = o.flip ? 1 : 0;
+      const flip = o.flip && !spec.hero ? 1 : 0;
       const key = keyOf(kind, frame, o, lit, flip);
       let sprite = cache.get(key);
       if (!sprite) {
-        const old = stale && spentMs > BUILD_BUDGET_MS ? stale.get(key) : null;
+        let old = stale && (spec.hero || spentMs > BUILD_BUDGET_MS) ? stale.get(key) : null;
+        // 주인공은 다음 걸음이 아직 안 구워졌으면 가까운 앞 걸음으로 한두 프레임 버틴다
+        if (!old && spec.hero && !o.white) for (let i = 1; i < SPRITE_FRAMES && !old; i++) old = cache.get(keyOf(kind, (frame + SPRITE_FRAMES - i) % SPRITE_FRAMES, o, lit, flip));
+        // 목도리를 막 두른 피오 · 다올: 두른 그림이 될 때까지 두르기 전 그림으로 버틴다
+        if (!old && kind === 'pio' && o.variant % 2 && !o.white) old = cache.get(keyOf(kind, frame, { ...o, variant: o.variant - 1 }, lit, flip));
         if (old) {
           sprite = old;
           if (!queued.has(key)) {
             queued.add(key);
-            queue.push([kind, frame, { ...o, lit }, key]);
+            queue[spec.hero ? 'unshift' : 'push']([kind, frame, { ...o, lit }, key]);
           }
         } else {
           const t0 = performance.now();
@@ -315,7 +355,13 @@ export function createSprites() {
       if (alpha !== 1) ctx.globalAlpha = alpha;
       const w = spec.w * scale;
       const h = spec.h * scale;
-      ctx.drawImage(sprite, x - w / 2, y - spec.foot * scale, w, h);
+      if (spec.hero && o.flip) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sprite, -w / 2, -spec.foot * scale, w, h);
+        ctx.restore();
+      } else ctx.drawImage(sprite, x - w / 2, y - spec.foot * scale, w, h);
       if (alpha !== 1) ctx.globalAlpha = 1;
     },
     // 미리 굽기 예약: 스프라이트 한 장(kind, frame, opts) 또는 함수 하나
@@ -323,24 +369,43 @@ export function createSprites() {
       if (typeof kind === 'function') queue.push(kind);
       else queue.push([kind, frame, opts, null]);
     },
+    // 줄 맨 앞에 세운다(주인공: 지금 당장 화면에 있는 그림). jobs = [kind, frame, opts] 또는 함수의 목록.
+    // 앞서 세운 것이 남아 있으면 버린다: 그사이 모습이 또 바뀌었으니 이제 쓰지 않는다
+    prewarmFirst(jobs) {
+      if (firsts.size) for (let i = queue.length - 1; i >= 0; i--) if (firsts.has(queue[i])) queue.splice(i, 1);
+      firsts = new Set(jobs);
+      queue.unshift(...jobs);
+    },
     // 대기열을 ms만큼만 처리한다(판 시작 직후 가벼운 프레임들에 나눠 굽는다).
     pump(ms) {
-      if (!queue.length) return 0;
+      if (!queue.length && !baking) return 0;
       const end = performance.now() + ms;
       let done = 0;
-      while (queue.length && (done === 0 || performance.now() < end)) {
+      while ((baking || queue.length) && (done === 0 || performance.now() < end)) {
+        done++;
+        if (baking) {
+          if (baking.next().done) baking = null;
+          continue;
+        }
         const job = queue.shift();
         if (typeof job === 'function') job();
         else {
-          warm(job[0], job[1], job[2]);
+          baking = warm(job[0], job[1], job[2]);
           if (job[3]) queued.delete(job[3]);
         }
-        done++;
       }
       return done;
     },
+    // 주인공의 지난 모습을 버린다(무기가 자랄 때마다 열여섯 장씩 쌓인다). 기본 모습은 시작 화면과 주민이 쓰니 남긴다
+    dropLooks(keep) {
+      for (const key of cache.keys()) {
+        if (!key.startsWith('pio|') && !key.startsWith('dodam|') && !key.startsWith('smithHammer|')) continue;
+        const look = key.slice(key.lastIndexOf('|') + 1); // 열쇠의 마지막 칸(keyOf)
+        if (look && look !== keep) cache.delete(key);
+      }
+    },
     clearQueue() { queue.length = 0; queued.clear(); },
-    pending: () => queue.length,
+    pending: () => queue.length + (baking ? 1 : 0),
     size: () => cache.size,
     // 계측(성능 프로브용): 판 시작 뒤 즉석 굽기 누적·한 프레임 최대. resetCounters로 구간을 나눈다.
     counters: () => ({ demand: demandBuilds, peak: Math.max(peakBuilds, frameBuilds) }),

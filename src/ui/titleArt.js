@@ -6,12 +6,11 @@ import { TAU, clamp } from '../core/math.js';
 import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
-import { figDrawDaol, figDrawDodam, figDrawPio } from '../render/figureArt.js';
+import { heroShot } from '../render/heroArt.js';
 import { penGlow } from '../render/pen.js';
 import { vsNight } from '../render/vistaArt.js';
 
-const TT_DRAW = Object.freeze({ pio: figDrawPio, daol: figDrawDaol, dodam: (g, f, moving, pose) => figDrawDodam(g, f, moving, pose, false, '') });
-const TT_TALL = 68; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
+const TT_TALL = 70; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
 const TT_BOSS = 205; // 장수풍뎅이 그림의 키(발끝에서 뿔 끝까지)
 const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
 const TT_STEP = 1 / 40; // 초당 40장까지만
@@ -227,9 +226,9 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     g.scale(S.k / bounce, S.k * bounce);
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    // 8장 한 숨을 천천히 이어 그린다(그림 함수가 소수 프레임을 받는다). 눈 깜빡임(5번 장)만 따로 짧게
+    // 구워 둔 여덟 장을 천천히 이어 붙인다. 5번 장에 막 들어선 잠깐만 눈을 감는다(두 숨에 한 번)
     const f = (t * 3) % 8;
-    (TT_DRAW[id] || figDrawPio)(g, t % 3.7 < 0.13 ? 5 : f === 5 ? 5.01 : f, false, null, false, '');
+    heroShot(g, id, f >= 5 && f < 5.42 && Math.floor((t * 3) / 8) % 2 === 0 ? 5 : f, S.k * S.px);
     g.restore();
     // 떠다니는 불티
     g.save();

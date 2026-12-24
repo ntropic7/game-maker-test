@@ -41,6 +41,18 @@ export function penFigure(g, draw, line = 2, halo = 0, haloColor = '') {
   [penStage, penGrow, penTint, penFlip] = saved;
 }
 
+// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroArt.js)
+export function penOutline(g, draw, line, color = PEN_INK) {
+  const saved = [penStage, penGrow, penTint];
+  penStage = 1;
+  penGrow = line;
+  penTint = color;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw();
+  [penStage, penGrow, penTint] = saved;
+}
+
 // 모양 바깥(왼쪽 위로 민 자리)만 남겨 초승달 그늘 · 빛을 만든다. 이미 그 모양으로 오려 둔(clip) 상태에서 부른다
 function penCrescent(g, path, color, dx, dy) {
   g.save();
@@ -182,12 +194,6 @@ export function penGlow(g, x, y, r, color, alpha = 1) {
 }
 export function penBall(g, x, y, r, stops) {
   const grad = g.createRadialGradient(x - r * 0.38 * penFlip, y - r * 0.46, r * 0.08, x, y, r * 1.12);
-  const n = stops.length - 1;
-  stops.forEach((color, i) => grad.addColorStop(i / n, color));
-  return grad;
-}
-export function penDown(g, y0, y1, stops, x0 = 0, x1 = 0) {
-  const grad = g.createLinearGradient(x0, y0, x1, y1);
   const n = stops.length - 1;
   stops.forEach((color, i) => grad.addColorStop(i / n, color));
   return grad;

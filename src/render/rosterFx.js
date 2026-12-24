@@ -12,6 +12,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { sgInfused } from './signatureFx.js';
+import { HERO_GRIP } from './heroArt.js';
 import { VX_BOOM_FIT, VX_KILL, vxBand, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
@@ -606,14 +607,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // 판 시작 미리 굽기: 캐릭터에 맞는 스프라이트·캔버스만 대기열에 넣는다.
   function prewarm(state) {
     if (state.experiment === 'builder') {
-      for (let f = 0; f < 8; f++) {
-        for (const moving of [false, true]) {
-          for (const flip of [false, true]) {
-            sprites.prewarm('dodam', f, { moving, flip });
-            sprites.prewarm('dodam', f, { moving, flip, variant: 1 });
-          }
-        }
-      }
       sprites.prewarm('turretBase');
       sprites.prewarm('totem');
       sprites.prewarm('mineEgg', 0, { variant: 0 });
@@ -1293,14 +1286,14 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
         const th = lerp(0.62, -Math.PI / 2 - 1.05, easeOutCubic(windK));
         angle = hd < 0 ? Math.PI - th : th;
       }
-      ctx.translate(hd * 2.4, -20.6);
+      ctx.translate(hd * HERO_GRIP.x, HERO_GRIP.y);
       ctx.rotate(angle + Math.PI / 2);
-      sprites.draw(ctx, 'smithHammer', 0, 0, { alpha });
+      sprites.draw(ctx, 'smithHammer', 0, 0, { alpha, look });
       if (windK > 0.85) {
         // 다 치켜들면 망치 머리가 반짝(곧 내려친다)
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = (windK - 0.85) / 0.15;
-        ctx.drawImage(glowSprite('#fff0c0'), -12, -40, 24, 24);
+        ctx.drawImage(glowSprite('#fff0c0'), -13, -39, 26, 26);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -1964,14 +1957,14 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   function paintSwing(state) {
     const pl = state.player;
     const dir = swing.dir;
-    const gx = pl.x + dir * 3;
-    const gy = pl.y - 25;
+    const gx = pl.x + dir * HERO_GRIP.x;
+    const gy = pl.y + HERO_GRIP.y;
     const th0 = rxSwingAngle(0, dir);
     const th = rxSwingAngle(Math.min(swing.t, RX_SWING_HIT), dir);
     const fade = swing.t < RX_SWING_HIT ? 1 : clamp(1 - (swing.t - RX_SWING_HIT) / 0.15, 0, 1);
     if (fade <= 0.01) return;
     ctx.beginPath();
-    ctx.arc(gx, gy, 34, th0, th, dir < 0);
+    ctx.arc(gx, gy, 29, th0, th, dir < 0);
     ctx.globalAlpha = 0.3 * fade;
     ctx.strokeStyle = '#ffb45a';
     ctx.lineWidth = 13;

@@ -19641,6 +19641,18 @@ function penFigure(g, draw, line = 2, halo = 0, haloColor = '') {
   [penStage, penGrow, penTint, penFlip] = saved;
 }
 
+// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroArt.js)
+function penOutline(g, draw, line, color = PEN_INK) {
+  const saved = [penStage, penGrow, penTint];
+  penStage = 1;
+  penGrow = line;
+  penTint = color;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw();
+  [penStage, penGrow, penTint] = saved;
+}
+
 // 모양 바깥(왼쪽 위로 민 자리)만 남겨 초승달 그늘 · 빛을 만든다. 이미 그 모양으로 오려 둔(clip) 상태에서 부른다
 function penCrescent(g, path, color, dx, dy) {
   g.save();
@@ -19782,12 +19794,6 @@ function penGlow(g, x, y, r, color, alpha = 1) {
 }
 function penBall(g, x, y, r, stops) {
   const grad = g.createRadialGradient(x - r * 0.38 * penFlip, y - r * 0.46, r * 0.08, x, y, r * 1.12);
-  const n = stops.length - 1;
-  stops.forEach((color, i) => grad.addColorStop(i / n, color));
-  return grad;
-}
-function penDown(g, y0, y1, stops, x0 = 0, x1 = 0) {
-  const grad = g.createLinearGradient(x0, y0, x1, y1);
   const n = stops.length - 1;
   stops.forEach((color, i) => grad.addColorStop(i / n, color));
   return grad;
@@ -21250,13 +21256,1457 @@ function createLighting() {
   };
 }
 
+// ── src/render/heroArt.js ──
+// v0.29 조종하는 세 사람(피오 · 다올 · 도담). 오너 12-25: "내가 컨트롤하는 캐릭터들 디자인이 간이디자인같아 좀 더 신경써줘".
+// 전 그림은 종 모양 옷 한 벌에 점 눈, 뭉툭한 손이었다. 이제는
+//   · 팔다리 · 손 · 허리가 보이는 몸에 옷을 겹쳐 입고, 머리카락 · 옷자락이 바람을 탄다
+//   · 눈은 흰자 · 눈동자 · 속눈썹까지 있고, 쓰는 물건은 쇠 · 나무 · 천이 저마다 다르게 칠해진다
+//   · 다 그린 뒤 한 번 더 빛을 얹는다: 등불 쪽은 따뜻하게, 반대쪽 아래는 푸르게(chStage)
+// 판에서의 키와 밝은 색 덩어리는 전과 같다(작은 화면에서 먼저 읽히는 것은 모양과 색이다).
+// 좌표: 발밑 가운데가 원점, 키 120. 부르는 쪽은 키 60을 기대하므로 chStage가 반으로 줄여 놓는다. 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
+
+
+
+const CH_FRAMES = 8;
+const CH_WAIST = 5; // 다리가 보이게 윗몸을 들어 올린 높이
+const CH_SIZE = 0.486; // 키 120 → 60. 판에서의 키는 전 그림과 같다(더 크면 맞는 자리와 어긋난다)
+const CH_SKIN = Object.freeze({ base: '#ffdab4', shade: '#eda27c', deep: '#c9714f', light: '#fff0da', blush: '#ff8f7c', ink: '#8c4632' });
+const CH_GOLD = Object.freeze({ base: '#f6b93f', light: '#fff2b0', shade: '#b0701c', ink: '#5c3410' });
+const CH_WOOD = Object.freeze({ base: '#9c6238', light: '#d99c62', shade: '#5f3820', ink: '#3a2014' });
+const CH_LEATHER = Object.freeze({ base: '#8f5630', light: '#d08f58', shade: '#56301b', ink: '#321a10' });
+
+// ───────────── 모양 만들기 ─────────────
+// 점 목록 [x, y, b]를 잇는다. b = 바로 앞 점에서 이 점까지의 선이 바깥(시계 방향으로 돌 때)으로 부푸는 정도
+function chPoly(p, pts, closed = true) {
+  const n = pts.length;
+  p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < (closed ? n + 1 : n); i++) {
+    const a = pts[i - 1];
+    const b = pts[i % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const d = Math.hypot(dx, dy) || 1;
+    const bend = b[2] || 0;
+    if (bend) p.quadraticCurveTo((a[0] + b[0]) / 2 + (dy / d) * bend, (a[1] + b[1]) / 2 - (dx / d) * bend, b[0], b[1]);
+    else p.lineTo(b[0], b[1]);
+  }
+  if (closed) p.closePath();
+}
+// 점들을 매끈하게 지나는 선. [x, y, 1]은 모서리
+function chCurve(p, pts, closed = true) {
+  const n = pts.length;
+  const at = i => pts[(i + n) % n];
+  const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  p.moveTo(pts[0][0], pts[0][1]);
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.36;
+    const da = a[2] || (!closed && i === 0) ? dir(a, b) : dir(at(i - 1), b);
+    const db = b[2] || (!closed && i === last - 1) ? dir(a, b) : dir(a, at(i + 2));
+    p.bezierCurveTo(a[0] + da[0] * len, a[1] + da[1] * len, b[0] - db[0] * len, b[1] - db[1] * len, b[0], b[1]);
+  }
+  if (closed) p.closePath();
+}
+const chPart = (g, fill, pts, o) => penPart(g, fill, p => chPoly(p, pts), o);
+const chSoft = (g, fill, pts, o) => penPart(g, fill, p => chCurve(p, pts), o);
+// 붓 자국처럼 끝이 가늘어지는 획(머리결 · 옷 주름 · 눈썹). from/to = 양 끝의 굵기 비율
+const chQuad = (out, ax, ay, cx, cy, bx, by, first, steps = 7) => {
+  for (let k = first ? 0 : 1; k <= steps; k++) {
+    const u = k / steps;
+    out.push([(1 - u) * (1 - u) * ax + 2 * u * (1 - u) * cx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * cy + u * u * by]);
+  }
+};
+function chRibbon(g, color, width, line, from, to) {
+  const n = line.length - 1;
+  const left = [];
+  const right = [];
+  line.forEach((q, i) => {
+    const a = line[Math.max(0, i - 1)];
+    const b = line[Math.min(n, i + 1)];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const t = i / n;
+    const w = (width / 2) * Math.max(t < 0.5 ? lerp(from, 1, Math.sin(t * Math.PI)) : lerp(to, 1, Math.sin(t * Math.PI)), 0.02);
+    const nx = ((b[1] - a[1]) / d) * w;
+    const ny = (-(b[0] - a[0]) / d) * w;
+    left.push([q[0] + nx, q[1] + ny]);
+    right.push([q[0] - nx, q[1] - ny]);
+  });
+  g.fillStyle = color;
+  g.beginPath();
+  left.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+  for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
+  g.closePath();
+  g.fill();
+}
+function chStroke(g, color, width, pts, from = 0, to = 0) {
+  penOnly(() => {
+    const line = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const d = Math.hypot(dx, dy) || 1;
+      const bend = b[2] || 0;
+      chQuad(line, a[0], a[1], (a[0] + b[0]) / 2 + (dy / d) * bend, (a[1] + b[1]) / 2 - (dx / d) * bend, b[0], b[1], i === 0);
+    }
+    chRibbon(g, color, width, line, from, to);
+  });
+}
+// 머리카락 한 가닥: 뿌리(반폭 w)에서 끝으로 가늘어진다. 옆선은 뿌리로 갈수록 사라져 머리 덩어리에 녹아든다.
+// C = { hair, hairLight, hairShade, hairInk } · bend = 휘는 쪽 · o.gleam = 윤기 자리(0~1, 0이면 없음) · o.fat = 배가 부푼 정도
+function chLock(g, C, x0, y0, x1, y1, w, bend, o = {}) {
+  const { gleam = 0.3, fat = 1, ink = 1.9, fill = C.hair, shade = C.hairShade, light = C.hairLight } = o;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = dy / d;
+  const ny = -dx / d;
+  const mx = x0 + dx * 0.5 + nx * bend;
+  const my = y0 + dy * 0.5 + ny * bend;
+  const side = s => [x0 + nx * w * s, y0 + ny * w * s, mx + nx * w * fat * s, my + ny * w * fat * s];
+  const A = side(1);
+  const B = side(-1);
+  penPart(g, fill, p => {
+    p.moveTo(A[0], A[1]);
+    p.quadraticCurveTo(A[2], A[3], x1, y1);
+    p.quadraticCurveTo(B[2], B[3], B[0], B[1]);
+    p.quadraticCurveTo(x0 - (dx / d) * w * 0.9, y0 - (dy / d) * w * 0.9, A[0], A[1]);
+    p.closePath();
+  }, { shade, sx: Math.min(3, w * 0.34), sy: Math.min(3, w * 0.34), line: 0 });
+  penOnly(() => {
+    for (const q of [A, B]) {
+      const line = [];
+      chQuad(line, q[0], q[1], q[2], q[3], x1, y1, true, 9);
+      chRibbon(g, C.hairInk, ink, line, 0, 0.7);
+    }
+    if (gleam > 0) {
+      const line = [];
+      chQuad(line, x0, y0, mx, my, x1, y1, true, 12);
+      const i = Math.round(gleam * 12);
+      chRibbon(g, light, w * 0.4, line.slice(Math.max(0, i - 3), i + 4).map(([x, y]) => [x - w * 0.26, y - w * 0.12]), 0, 0);
+      if (w > 7) chRibbon(g, light, w * 0.2, line.slice(Math.max(0, i - 2), i + 2).map(([x, y]) => [x + w * 0.2, y - w * 0.1]), 0, 0);
+    }
+  });
+}
+
+// 번진 빛: 안쪽에서 빨리 옅어진다(고르게 옅어지면 뒤에 둥근 판을 세운 것처럼 보인다)
+const CH_FADE = Object.freeze([[0, 'ff'], [0.18, 'a4'], [0.42, '46'], [0.7, '16'], [1, '00']]);
+function chGlow(g, x, y, r, color, alpha) {
+  penOnly(() => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    for (const [at, a] of CH_FADE) grad.addColorStop(at, color + a);
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    g.globalAlpha *= alpha;
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+    g.restore();
+  });
+}
+
+// ───────────── 무대: 따로 한 장에 그린 뒤 빛을 얹어 옮긴다 ─────────────
+// 빛은 인물 안에만 스민다(배경에 바로 그리는 화면에서도 둘레가 물들지 않는다)
+const CH_BOX = Object.freeze({ x: -112, y: -150, w: 242, h: 172 });
+function chSheet(canvas, w, h) {
+  const c = canvas || document.createElement('canvas');
+  if (c.width < w || c.height < h) {
+    c.width = Math.max(c.width, w);
+    c.height = Math.max(c.height, h);
+  }
+  const g = c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, w, h);
+  return [c, g];
+}
+// 등불(오른쪽 위)은 따뜻하게, 반대쪽 발치는 밤빛으로. rim = 등불을 받는 가장자리의 가는 빛 테
+const CH_LIGHT = Object.freeze({
+  id: 'lamp',
+  wash: [{ x: -66, y: 14, r: 100, color: '#5a62c8', mode: 'multiply', alpha: 0.28 }, { x: 52, y: -80, r: 92, color: '#ffb648', mode: 'soft-light', alpha: 0.66 }],
+  rim: { x: 50, y: -76, r: 80, color: '#ffcf82', dx: 1, dy: -0.3, alpha: 0.8 },
+});
+// 다올은 등불 대신 은바늘 · 빛실: 오른쪽 위에서 푸른 달빛이 스민다
+const CH_MOON = Object.freeze({
+  id: 'moon',
+  wash: [{ x: -66, y: 14, r: 100, color: '#5a50c0', mode: 'multiply', alpha: 0.24 }, { x: 44, y: -112, r: 100, color: '#c8f4ff', mode: 'soft-light', alpha: 0.6 }],
+  rim: { x: 40, y: -96, r: 84, color: '#d2fbff', dx: 1, dy: -0.3, alpha: 0.7 },
+});
+// 한 장에 획이 수백 개라 토막 내어 구울 수 있게 한다: paint는 제너레이터이고 yield마다 쉬어 갈 수 있다.
+// 그냥 부르면 끝까지 한 번에 돌고, heroSteps(() => 그리기, 밑종이)로 부르면 다음 토막을 그리는 next()를 돌려준다(sprites.js의 미리 굽기).
+// 밑종이 = [null, null]. 굽는 쪽마다 제 것을 넘겨야 토막 사이에 다른 그림과 섞이지 않는다
+let chSlow = null;
+const chNowSheets = [null, null];
+function heroSteps(draw, sheets) {
+  chSlow = sheets;
+  try { return draw() || null; } finally { chSlow = null; }
+}
+function chStage(g, paint, light = CH_LIGHT, box = CH_BOX) {
+  const bake = chBake(g, paint, light, box, chSlow || chNowSheets);
+  if (chSlow) return bake;
+  while (!bake.next().done);
+  return null;
+}
+function* chRun(steps, wrap) {
+  let done = false;
+  while (!done) {
+    wrap(() => { done = steps.next().done; });
+    if (!done) yield;
+  }
+}
+function* chBake(g, paint, light, box, sheets) {
+  g.save();
+  g.scale(CH_SIZE, CH_SIZE);
+  const m = g.getTransform();
+  const px = Math.hypot(m.a, m.b) || 1;
+  const line = clamp(4.3 - px * 0.5, 3, 4); // 크게 그리는 화면에서는 먹선을 조금 가늘게
+  const xs = [];
+  const ys = [];
+  for (const [x, y] of [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]]) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+  const ox = Math.max(0, Math.floor(Math.min(...xs)));
+  const oy = Math.max(0, Math.floor(Math.min(...ys)));
+  const w = Math.min(g.canvas.width, Math.ceil(Math.max(...xs))) - ox;
+  const h = Math.min(g.canvas.height, Math.ceil(Math.max(...ys))) - oy;
+  if (w > 0 && h > 0) {
+    const [layer, c] = chSheet(sheets[0], w, h);
+    sheets[0] = layer;
+    const place = q => q.setTransform(m.a, m.b, m.c, m.d, m.e - ox, m.f - oy);
+    place(c);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    yield* chRun(paint(c), step => step());
+    // 칠한 자리에만 빛 한 겹. cut이면 그만큼 민 자기 모양을 빼서 가장자리만 남긴다
+    const pour = (L, mode, cut) => {
+      const [tint, t] = chSheet(sheets[1], w, h);
+      sheets[1] = tint;
+      t.drawImage(layer, 0, 0, w, h, 0, 0, w, h);
+      if (cut) {
+        t.globalCompositeOperation = 'destination-out';
+        t.drawImage(layer, 0, 0, w, h, -(m.a * L.dx + m.c * L.dy), -(m.b * L.dx + m.d * L.dy), w, h);
+      }
+      t.globalCompositeOperation = 'source-in';
+      place(t);
+      const grad = t.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+      grad.addColorStop(0, L.color);
+      grad.addColorStop(cut ? 0.5 : 0, L.color);
+      grad.addColorStop(1, `${L.color.slice(0, 7)}00`);
+      t.fillStyle = grad;
+      t.fillRect(box.x - 40, box.y - 40, box.w + 80, box.h + 80);
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = mode;
+      c.globalAlpha = L.alpha;
+      c.drawImage(tint, 0, 0, w, h, 0, 0, w, h);
+      c.restore();
+    };
+    for (const L of light.wash) { yield; pour(L, L.mode, false); }
+    if (light.rim) { yield; pour(light.rim, 'source-atop', true); }
+    yield;
+    c.globalCompositeOperation = 'destination-over';
+    yield* chRun(paint(c), step => penOutline(c, step, line));
+    c.globalCompositeOperation = 'source-over';
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(layer, 0, 0, w, h, ox, oy, w, h);
+  }
+  g.restore();
+}
+
+// ───────────── 몸짓 ─────────────
+function chStride(f, moving, step, lift, hop) {
+  const ph = (f / CH_FRAMES) * TAU;
+  const run = moving ? 1 : 0;
+  return {
+    ph, run,
+    bob: moving ? Math.abs(Math.sin(ph)) * hop : 0.6 + Math.sin(ph) * 1.1,
+    flap: moving ? Math.sin(ph * 2) * 5 : Math.sin(ph) * 2.2,
+    late: moving ? Math.sin(ph * 2 - 1.1) * 5 : Math.sin(ph - 0.9) * 2.2, // 끝자락은 한 박자 늦다
+    foot(o) { return moving ? { dx: Math.cos(ph + o) * step, up: Math.max(0, Math.sin(ph + o)) * lift, turn: Math.sin(ph + o) > 0 ? 0.5 * Math.sin(ph + o) : -0.14 * Math.cos(ph + o) } : { dx: 0, up: 0, turn: 0 }; },
+  };
+}
+// 두 마디 다리: 엉덩이와 발목 사이에서 무릎이 앞(오른쪽)으로 꺾인다
+function chKnee(hx, hy, ax, ay, len) {
+  const dx = ax - hx;
+  const dy = ay - hy;
+  const d = Math.min(len * 2 - 0.1, Math.hypot(dx, dy) || 1);
+  const out = Math.sqrt(Math.max(0, len * len - (d / 2) * (d / 2)));
+  return [hx + dx / 2 + (dy / d) * out, hy + dy / 2 - (dx / d) * out];
+}
+
+// ───────────── 얼굴 조각 ─────────────
+// 눈 하나: 흰자 → 눈동자(위는 짙고 아래는 맑다) → 반짝임 → 위 속눈썹. side = 1이면 먼 쪽 눈(조금 좁다)
+function chEye(g, x, y, rx, ry, o) {
+  const { iris, deep, glint = '#ffffff', lash = '#26121c', look = 0.6, droop = 0, side = 1 } = o;
+  penOnly(() => {
+    const lid = p => {
+      p.moveTo(x - rx, y + ry * (0.1 + droop * 0.4));
+      p.bezierCurveTo(x - rx * 0.96, y - ry * (0.8 - droop), x - rx * 0.4, y - ry * (1.02 - droop), x + rx * 0.1, y - ry * (1 - droop));
+      p.bezierCurveTo(x + rx * 0.7, y - ry * (0.98 - droop), x + rx, y - ry * (0.6 - droop * 0.6), x + rx, y - ry * 0.05);
+      p.bezierCurveTo(x + rx, y + ry * 0.62, x + rx * 0.6, y + ry * 0.98, x, y + ry * 0.98);
+      p.bezierCurveTo(x - rx * 0.6, y + ry * 0.98, x - rx * 0.96, y + ry * 0.66, x - rx, y + ry * (0.1 + droop * 0.4));
+      p.closePath();
+    };
+    g.save();
+    g.beginPath();
+    lid(g);
+    g.fillStyle = '#fffdf8';
+    g.fill();
+    g.clip();
+    const grad = g.createLinearGradient(0, y - ry, 0, y + ry);
+    grad.addColorStop(0, deep);
+    grad.addColorStop(0.42, deep);
+    grad.addColorStop(1, iris);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.ellipse(x + look, y + ry * 0.1, rx * 0.8, ry * 0.92, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#160a18';
+    g.beginPath();
+    g.ellipse(x + look, y + ry * 0.02, rx * 0.4, ry * 0.5, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.34)';
+    g.beginPath();
+    g.ellipse(x + look, y + ry * 0.72, rx * 0.5, ry * 0.24, 0, 0, TAU);
+    g.fill();
+    // 눈꺼풀 그늘
+    g.fillStyle = 'rgba(70,30,60,0.32)';
+    g.fillRect(x - rx * 2, y - ry * 1.1, rx * 4, ry * 0.42);
+    g.restore();
+    g.fillStyle = glint;
+    g.beginPath();
+    g.ellipse(x + look - rx * 0.3, y - ry * 0.4, rx * 0.34, ry * 0.3, -0.3, 0, TAU);
+    g.ellipse(x + look + rx * 0.4, y + ry * 0.42, rx * 0.17, ry * 0.14, 0, 0, TAU);
+    g.fill();
+  });
+  chStroke(g, lash, 3.1, [[x - rx * 1.08, y + ry * (0.12 + droop * 0.4)], [x - rx * 0.1, y - ry * (1.02 - droop), rx * 0.42], [x + rx * 1.12, y - ry * (0.42 - droop * 0.6), rx * 0.42]], side > 0 ? 0.3 : 0.7, side > 0 ? 0.75 : 0.3);
+}
+// 감은 눈
+const chShut = (g, x, y, rx, up = 1) => chStroke(g, '#26121c', 2.8, [[x - rx, y], [x + rx, y, up * rx * 0.7]], 0.3, 0.3);
+
+// ── 외형 열쇠(signatureFx.lookKey): 'S{빛탄 단계}{e=진화}M{별똥별 단계}{e}C(은하수)H(달무리)' · 도담 'A'(불꽃 요새 갑옷) · 'E{번호}'(마지막으로 진화시킨 속성) ──
+// 진화한 속성은 쓰는 물건에 밴다: 피오는 등불, 다올은 바늘과 빛실, 도담은 망치와 화덕. 번호 = HERO_ELEMENTS의 차례 + 1
+const HERO_ELEMENTS = Object.freeze(['thunder', 'flame', 'frost', 'venom', 'gust', 'blast']);
+const chGlowOf = (core, mid, edge, glow) => Object.freeze({ core, mid, edge, glow });
+const CH_GLOWS = Object.freeze([
+  null,
+  chGlowOf('#fffff0', '#ffec5c', '#c8901c', '#ffe95c'),
+  chGlowOf('#fff2c0', '#ff9a34', '#d8401a', '#ff7a2c'),
+  chGlowOf('#ffffff', '#9fe8ff', '#3a8fd8', '#8fe3ff'),
+  chGlowOf('#fbffdc', '#a6e84f', '#4a8a1c', '#a6e84f'),
+  chGlowOf('#ffffff', '#b4fbe4', '#3f9f8c', '#a8ffe6'),
+  chGlowOf('#fff4fc', '#ff9de0', '#b83a8c', '#ff9de0'),
+]);
+// 몸에 드는 빛도 그 색으로
+const chLit = new Map();
+function chLight(base, el) {
+  if (!el) return base;
+  const key = `${base.id}${el.glow}`;
+  if (!chLit.has(key)) chLit.set(key, { id: key, wash: base.wash.map(L => (L.mode === 'soft-light' ? { ...L, color: el.glow } : L)), rim: { ...base.rim, color: el.core === '#ffffff' ? el.mid : el.core, alpha: 0.9 } });
+  return chLit.get(key);
+}
+const CH_STAFF = [1, 1.1, 1.2, 1.3, 1.42];
+function chLook(look) {
+  const out = { staff: 1, staffEvo: false, star: 0, starEvo: false, cape: false, halo: false, el: null };
+  if (!look) return out;
+  const sm = /S(\d)(e?)/.exec(look);
+  if (sm) { out.staff = clamp(Number(sm[1]) || 1, 1, 5); out.staffEvo = sm[2] === 'e'; }
+  const mm = /M(\d)(e?)/.exec(look);
+  if (mm) { out.star = Number(mm[1]) || 0; out.starEvo = mm[2] === 'e'; }
+  out.cape = look.includes('C');
+  out.halo = look.includes('H');
+  const em = /E(\d)/.exec(look);
+  if (em) out.el = CH_GLOWS[Number(em[1])] || null;
+  return out;
+}
+const chStarPath = (x, y, r, rot, inner = 0.5) => p => { for (let i = 0; i < 10; i++) { const a = rot + (i / 10) * TAU; const q = i % 2 ? r * inner : r; if (i) p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else p.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } p.closePath(); };
+const chMoon = (x, y, r, rot, h = 0.62, bite = 0.44) => p => {
+  const cx = x + Math.cos(rot) * r * bite;
+  const cy = y + Math.sin(rot) * r * bite;
+  const horn = s => [x + Math.cos(rot + h * s) * r, y + Math.sin(rot + h * s) * r];
+  const q = Math.hypot(horn(1)[0] - cx, horn(1)[1] - cy);
+  const a = s => Math.atan2(horn(s)[1] - cy, horn(s)[0] - cx);
+  p.arc(x, y, r, rot + h, rot - h + TAU);
+  p.arc(cx, cy, q, a(-1), a(1), true);
+  p.closePath();
+};
+function chStar(g, x, y, r, evo, rot = -Math.PI / 2) {
+  chGlow(g, x, y, r * 2, '#ffd75a', evo ? 0.7 : 0.4);
+  penPart(g, evo ? '#ffe85e' : '#ffd23e', chStarPath(x, y, r, rot), { shade: '#e29420', light: '#fffbdc', sx: r * 0.16, sy: r * 0.2, lx: r * 0.1, ly: r * 0.14, line: 1.6, ink: '#6e4310' });
+}
+
+// 큰 등불(원점 = 고리). w 폭 · h 키. 처마가 들린 청록 옻칠 지붕, 놋쇠 창틀, 밑에 달린 술
+function chLamp(g, w, h, o = {}) {
+  const gold = o.gold;
+  const M = gold ? { base: '#f8c447', light: '#fff6c0', shade: '#b8761e', ink: '#5c3410' } : { base: '#e0a03c', light: '#ffe49a', shade: '#93591c', ink: '#4a260e' };
+  const R = gold ? M : { base: '#1f8f86', light: '#8cf0d8', shade: '#0d5058', ink: '#08313a' };
+  const line = { line: 1.6, ink: M.ink };
+  const el = o.el;
+  chGlow(g, 0, h * 0.56, w * (el ? 2.1 : 1.9), el ? el.glow : '#ffb03c', Math.min(1, (o.glow ?? 0.5) + (el ? 0.4 : 0.15)));
+  penLimb(g, M.shade, 2.2, p => { p.arc(0, 1.2, 3.4, 0, TAU); }, { inner: 0 });
+  // 술(바닥에 내려놓은 등불에는 없다)
+  const sway = o.sway || 0;
+  if (!o.grounded) penLimb(g, M.shade, 1.6, p => { p.moveTo(0, h); p.lineTo(sway * 0.4, h * 1.13); }, { inner: 0.8, ink: M.ink });
+  if (!o.grounded) penPart(g, '#ff8f3a', p => { p.moveTo(sway * 0.4 - 2.6, h * 1.12); p.lineTo(sway * 0.4 + 2.6, h * 1.12); p.lineTo(sway + 4, h * 1.36); p.lineTo(sway + 1.2, h * 1.33); p.lineTo(sway - 0.4, h * 1.38); p.lineTo(sway - 4, h * 1.33); p.closePath(); }, { shade: '#c4551c', light: '#ffd08a', sx: 1.2, sy: 1, lx: 0.8, ly: 0.8, line: 1.3, ink: '#6a2a0c' });
+  // 유리: 안에서 타는 빛
+  penPart(g, el ? el.mid : '#ffb52e', p => { p.moveTo(-w * 0.38, h * 0.27); p.lineTo(w * 0.38, h * 0.27); p.lineTo(w * 0.44, h * 0.84); p.lineTo(-w * 0.44, h * 0.84); p.closePath(); }, {
+    line: 0,
+    inside: c => {
+      const grad = c.createRadialGradient(0, h * 0.6, 0, 0, h * 0.6, w * 0.62);
+      grad.addColorStop(0, '#fffef2'); grad.addColorStop(0.3, el ? el.core : '#fff0a8'); grad.addColorStop(0.66, el ? el.mid : '#ffc23e'); grad.addColorStop(1, el ? el.edge : '#ee7a1c');
+      c.fillStyle = grad; c.fillRect(-w, 0, w * 2, h);
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.moveTo(0, h * 0.36); c.quadraticCurveTo(w * 0.2, h * 0.56, w * 0.13, h * 0.7); c.quadraticCurveTo(0, h * 0.82, -w * 0.13, h * 0.7); c.quadraticCurveTo(-w * 0.2, h * 0.56, 0, h * 0.36); c.fill();
+    },
+  });
+  // 창살 · 기둥
+  penLine(g, M.shade, 1.9, p => { p.moveTo(-w * 0.4, h * 0.43); p.lineTo(w * 0.4, h * 0.43); for (const k of [-0.2, 0.2]) { p.moveTo(w * k, h * 0.28); p.lineTo(w * k * 1.05, h * 0.43); } });
+  for (const s of [-1, 1]) penPart(g, M.base, p => { p.moveTo(s * w * 0.32, h * 0.25); p.lineTo(s * w * 0.43, h * 0.25); p.lineTo(s * w * 0.51, h * 0.86); p.lineTo(s * w * 0.38, h * 0.86); p.closePath(); }, { shade: M.shade, sx: s > 0 ? w * 0.05 : 0, sy: 0, light: M.light, lx: w * 0.03, ly: 0, ...line });
+  // 받침
+  penPart(g, M.base, p => { p.roundRect(-w * 0.57, h * 0.82, w * 1.14, h * 0.13, 1.6); }, { shade: M.shade, light: M.light, sx: w * 0.12, sy: 1.6, lx: 1, ly: 1.2, ...line });
+  if (!o.grounded) penPart(g, M.shade, p => { p.moveTo(-w * 0.2, h * 0.95); p.lineTo(w * 0.2, h * 0.95); p.lineTo(w * 0.09, h * 1.04); p.lineTo(-w * 0.09, h * 1.04); p.closePath(); }, { light: M.base, lx: w * 0.14, ly: 0, ...line });
+  // 지붕: 처마 끝이 들렸고, 처마를 따라 놋쇠 띠가 돈다
+  const roof = p => { p.moveTo(-w * 0.14, h * 0.05); p.lineTo(w * 0.14, h * 0.05); p.quadraticCurveTo(w * 0.3, h * 0.2, w * 0.72, h * 0.15); p.quadraticCurveTo(w * 0.64, h * 0.29, w * 0.52, h * 0.32); p.lineTo(-w * 0.52, h * 0.32); p.quadraticCurveTo(-w * 0.64, h * 0.29, -w * 0.72, h * 0.15); p.quadraticCurveTo(-w * 0.3, h * 0.2, -w * 0.14, h * 0.05); p.closePath(); };
+  penPart(g, R.base, roof, {
+    shade: R.shade, light: R.light, sx: w * 0.12, sy: h * 0.05, lx: 1.4, ly: 1.7, line: 1.7, ink: R.ink,
+    inside: c => { c.strokeStyle = M.base; c.lineWidth = h * 0.12; c.beginPath(); c.moveTo(-w * 0.76, h * 0.14); c.quadraticCurveTo(-w * 0.64, h * 0.3, -w * 0.52, h * 0.33); c.lineTo(w * 0.52, h * 0.33); c.quadraticCurveTo(w * 0.64, h * 0.3, w * 0.76, h * 0.14); c.stroke(); },
+  });
+  penPart(g, M.base, p => { p.roundRect(-w * 0.15, h * 0.01, w * 0.3, h * 0.09, 1.2); }, { shade: M.shade, light: M.light, sx: w * 0.1, sy: 0, lx: 0.8, ly: 0.8, ...line });
+  chGlow(g, 0, h * 0.6, w * 0.5, el ? el.core : '#fff0b0', 0.5);
+}
+
+// 장화 한 짝(원점 = 발목, 발끝은 오른쪽). s 크기
+function chBoot(g, C, s = 1, o = {}) {
+  g.save();
+  g.scale(s, s);
+  // 밑창
+  penPart(g, C.sole || '#3b2318', p => { p.moveTo(-8, 8.4); p.lineTo(13.4, 8.4); p.quadraticCurveTo(15.4, 11.6, 12.4, 12); p.lineTo(-7.6, 12); p.quadraticCurveTo(-9.4, 11.4, -8, 8.4); p.closePath(); }, { line: 0 });
+  penPart(g, C.boot, p => {
+    p.moveTo(-6.6, -9); p.lineTo(5.4, -9);
+    p.quadraticCurveTo(5.2, -2, 8, -0.4); p.quadraticCurveTo(15.6, 1.4, 14.4, 9.4);
+    p.lineTo(-7.6, 9.4); p.quadraticCurveTo(-9, 0, -6.6, -9); p.closePath();
+  }, { shade: C.bootShade, light: C.bootLight, sx: 2, sy: 3.4, lx: 1.6, ly: 1.8, line: 1.6, ink: C.bootInk || '#2e170e' });
+  if (o.shoe) {
+    penPart(g, o.shoe.base, p => { p.moveTo(-8.6, 3.4); p.quadraticCurveTo(-3, 8.6, 4.6, 4.6); p.quadraticCurveTo(11, 3.4, 15.4, -1.4); p.quadraticCurveTo(18.4, 6, 13.6, 11.8); p.lineTo(-7.8, 11.8); p.quadraticCurveTo(-10, 8, -8.6, 3.4); p.closePath(); }, { shade: o.shoe.shade, light: o.shoe.light, sx: 1.4, sy: 2.6, lx: 1, ly: 1.6, line: 1.6, ink: o.shoe.ink });
+    penBlob(g, CH_GOLD.base, 11, 5.4, 1.9, 1.9, 0, { line: 1, ink: CH_GOLD.ink });
+  } else if (o.steel) penPart(g, '#a9b4cc', p => { p.moveTo(5.6, 1); p.quadraticCurveTo(15.6, 1.6, 14.4, 9.4); p.lineTo(5.4, 9.4); p.quadraticCurveTo(7.4, 5, 5.6, 1); p.closePath(); }, { shade: '#5f6a88', light: '#f2f6ff', sx: 1.6, sy: 2.6, lx: 1, ly: 1.4, line: 1.4, ink: '#2a3048' });
+  else {
+    // 발등 끈과 쇠고리
+    penPart(g, C.strap || '#5b321d', p => { p.moveTo(-7.8, 0.6); p.quadraticCurveTo(0, 3.6, 8.2, 0.2); p.lineTo(9.8, 3.4); p.quadraticCurveTo(0, 7, -8.2, 4); p.closePath(); }, { line: 1.1, ink: '#24120a' });
+    penBlob(g, CH_GOLD.base, 3.6, 3.6, 2, 2, 0, { line: 0.9, ink: CH_GOLD.ink });
+  }
+  // 접어 내린 목
+  if (o.cuff !== false) penPart(g, C.cuff, p => { p.moveTo(-8.8, -13.4); p.quadraticCurveTo(-1, -10.6, 7.4, -13.4); p.lineTo(7, -7.4); p.lineTo(3.4, -8.8); p.lineTo(0.6, -5.6); p.lineTo(-3, -8.2); p.lineTo(-7.6, -5.8); p.closePath(); }, { shade: C.cuffShade, light: '#ffffff', sx: 1.6, sy: 2, lx: 0.8, ly: 0.9, line: 1.4, ink: C.cuffInk || '#6e4a34' });
+  g.restore();
+}
+// 다리 한 짝: 엉덩이(hx, hy) → 발목. C = 바지 색 · 장화 색. 뒤쪽 다리는 어둡다
+function chLeg(g, hx, hy, st, C, o = {}) {
+  const { len = 12.6, wide = 12.4, ankle = 10.6, boot = 0.92, x = hx } = o;
+  const ax = x + st.dx;
+  const ay = -ankle - st.up;
+  const [kx, ky] = chKnee(hx, hy, ax, ay - 2, len);
+  const w = wide / 2;
+  // 무릎에서 부풀었다가 장화 속으로 조여 드는 바지
+  penPart(g, C.cloth, p => chCurve(p, [
+    [hx - w * 1.04, hy, 1], [kx - w * 1.12, ky + 1], [ax - w * 0.8, ay - 7, 1], [ax + w * 0.8, ay - 7, 1], [kx + w * 1.1, ky - 1], [hx + w * 1.04, hy, 1],
+  ]), { shade: C.clothShade, light: C.clothLight, sx: 2.6, sy: 1.4, lx: 1.6, ly: 0.6, line: 1.6, ink: C.clothInk });
+  chStroke(g, C.clothShade, 2, [[kx + w * 0.7, ky - 3], [kx - w * 0.3, ky + 1.4, -1.6]], 0.2, 0);
+  g.save();
+  g.translate(ax, ay);
+  g.rotate(st.turn);
+  chBoot(g, C, boot, o);
+  g.restore();
+}
+// 손: 주먹(장갑). turn만큼 돌린다. 손가락 마디 넷
+function chFist(g, x, y, r, C, turn = 0) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  penPart(g, C.base, p => { p.roundRect(-r, -r * 0.9, r * 2, r * 1.8, r * 0.72); }, { shade: C.shade, light: C.light, sx: r * 0.3, sy: r * 0.4, lx: r * 0.2, ly: r * 0.26, line: 1.6, ink: C.ink });
+  chStroke(g, C.ink, 1.3, [[-r * 0.1, -r * 0.24], [r * 0.95, -r * 0.3]], 0.5, 0);
+  chStroke(g, C.ink, 1.3, [[-r * 0.1, r * 0.26], [r * 0.95, r * 0.24]], 0.5, 0);
+  g.restore();
+}
+
+// ───────────── 피오: 헝클어진 밤색 머리 · 어깨를 두른 민트 망토 · 주황 목도리 · 처마 달린 큰 등불 지팡이 ─────────────
+const CH_PIO = Object.freeze({
+  cape: '#35c9a0', capeLight: '#b2f9dc', capeShade: '#1a8a7c', capeDeep: '#0f5a5c', capeInk: '#0a3c42', lining: '#14616a',
+  trim: '#fff1c4', trimShade: '#d9a860',
+  scarf: '#ff9a35', scarfLight: '#ffd894', scarfShade: '#d65f1e', scarfInk: '#7a2e10',
+  hair: '#b8622c', hairLight: '#ffb866', hairShade: '#7c3a1a', hairInk: '#431a0c',
+  shirt: '#fff0d4', shirtShade: '#e0b88c', shirtInk: '#80573a',
+  cloth: '#3f6382', clothLight: '#7ea6c4', clothShade: '#263e5c', clothInk: '#13213a',
+  boot: '#a86236', bootLight: '#e6a266', bootShade: '#6a361e', cuff: '#fff0d4', cuffShade: '#dcb48a',
+  iris: '#43e0bd', irisDeep: '#0b5a5c',
+});
+const CH_PIO_STAR = Object.freeze({ ...CH_PIO, cape: '#4a5fd8', capeLight: '#c2d2ff', capeShade: '#2a3798', capeDeep: '#161f5e', capeInk: '#0c1240', lining: '#1c2670', trim: '#e6eeff', trimShade: '#8ea2e0' });
+const chDim = C => ({ ...C, cloth: C.clothShade, clothLight: C.cloth, clothShade: C.clothInk, boot: C.bootShade, bootLight: C.boot, bootShade: C.bootInk || '#3e1e10', cuff: C.cuffShade, cuffShade: C.cuffInk || '#a87c58' });
+
+// 등 뒤로 날리는 망토. 끝이 세 갈래로 갈라지고 단에 불꽃 무늬가 든다
+function chPioCape(g, P, K, starry) {
+  const r = K.run;
+  const a = K.flap;
+  const b = K.late;
+  const pts = [
+    [2, -66], [-20, -66, 2], [-42 - r * 14, -50 - r * 12 + a * 0.4, 5],
+    [-62 - r * 26, -22 - r * 30 + b * 1.4, 4], // 위 갈래 끝
+    [-50 - r * 16, -21 - r * 16 + b, -2],
+    [-52 - r * 18, -4 - r * 18 + b * 1.7, 3], // 가운데 갈래 끝
+    [-37 - r * 9, -11 - r * 7 + b, -2],
+    [-31 - r * 6, 0 - r * 5 + b, 3], // 아래 갈래 끝
+    [-14, -14, -2], [4, -34, 2],
+  ];
+  chPart(g, P.cape, pts, {
+    shade: P.capeShade, light: P.capeLight, sx: 5, sy: 7, lx: 2.4, ly: 3, line: 1.8, ink: P.capeInk,
+    inside: c => {
+      // 몸 뒤 그늘
+      const grad = c.createLinearGradient(-6, -46, -40, -30);
+      grad.addColorStop(0, P.capeDeep); grad.addColorStop(1, `${P.capeDeep}00`);
+      c.fillStyle = grad; c.fillRect(-60, -80, 80, 90);
+      // 단을 따라 도는 띠와 그 위로 타오르는 불꽃 무늬
+      const hem = pts.slice(3, 8);
+      c.lineJoin = 'miter';
+      c.strokeStyle = P.trimShade; c.lineWidth = 13; c.beginPath(); chPoly(c, hem, false); c.stroke();
+      c.strokeStyle = P.trim; c.lineWidth = 9.4; c.beginPath(); chPoly(c, hem, false); c.stroke();
+      c.lineJoin = 'round';
+      c.fillStyle = P.trim;
+      const flame = (x, y, ang, k) => { c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k); c.beginPath(); c.moveTo(-5, 4); c.quadraticCurveTo(-7, -5, -1, -9); c.quadraticCurveTo(-1.4, -5, 1.4, -4); c.quadraticCurveTo(1, -11, 6, -15); c.quadraticCurveTo(4.6, -8, 7, -5); c.quadraticCurveTo(9.6, -1, 6, 4); c.closePath(); c.fill(); c.restore(); };
+      for (const [i, j, ang, k] of [[3, 5, 0.9, 0.9], [5, 7, 0.6, 0.86]]) flame((pts[i][0] + pts[j][0]) / 2 + 9 + r * 3, (pts[i][1] + pts[j][1]) / 2 - 7 + r * 2, ang - r * 0.2, k);
+      if (starry) for (const [x, y, q] of [[-26, -52, 1.6], [-38 - r * 10, -40 - r * 10, 2], [-20, -38, 1.4], [-48 - r * 16, -32 - r * 18, 1.6], [-30 - r * 6, -22, 1.8]]) { c.fillStyle = q > 1.6 ? '#ffe08a' : '#fff'; c.beginPath(); chStarPath(x, y, q * 1.7, -Math.PI / 2, 0.4)(c); c.fill(); }
+    },
+  });
+  chStroke(g, P.capeInk, 2.2, [[-12, -56], [-46 - r * 16, -21 - r * 14 + b, 5]], 0.2, 0);
+  chStroke(g, P.capeInk, 2, [[-8, -44], [-35 - r * 8, -11 - r * 6 + b, 4]], 0.2, 0);
+}
+// 목도리 끝자락 두 가닥
+function chPioScarfTail(g, S, K) {
+  const r = K.run;
+  const tail = (y, w, long, up, wave) => [
+    [-8, y - w * 0.4], [-28 - r * 8, y - 8 - r * 4 + wave, 4], [-long - r * 18, y + up - r * 14 + wave * 1.6, -3],
+    [-long + 3 - r * 18, y + up + w * 0.62 - r * 13 + wave * 1.6], [-long + 7 - r * 17, y + up + w * 0.5 - r * 13 + wave * 1.4], [-long + 6 - r * 17, y + up + w * 1.2 - r * 12 + wave * 1.4],
+    [-28 - r * 8, y + w * 0.42 - r * 4 + wave, 3], [-8, y + w * 0.6, -4],
+  ];
+  chPart(g, S.shade, tail(-60, 9, 44, 16, K.late), { line: 1.6, ink: S.ink });
+  chPart(g, S.base, tail(-65, 11, 54, 3, K.flap), { shade: S.shade, light: S.light, sx: 1.6, sy: 4, lx: 1, ly: 2, line: 1.6, ink: S.ink });
+}
+// 뒷머리: 바람에 눕는 여섯 가닥(뒤 가닥일수록 어둡다)
+function chPioBackHair(g, P, K) {
+  const w = K.late * 0.4 - K.run * 2;
+  const back = { fill: P.hairShade, shade: P.hairInk, light: P.hair, gleam: 0.62 };
+  penPart(g, P.hairShade, p => { p.ellipse(-4, -6, 24, 27, 0, 0, TAU); p.closePath(); }, { line: 0 });
+  for (const [x0, y0, x1, y1, q, b] of [
+    [-10, 8, -24 + w * 0.6, 27, 8, -8], [-10, 4, -42 + w, 17 + w * 0.4, 9.4, -10], [-2, -22, -13 + w * 0.2, -43 + w * 0.2, 7, 7],
+    [-10, -2, -38 + w, 1 + w * 0.5, 9, -7], [-8, -15, -38 + w * 0.7, -35 + w * 0.3, 9, 9], [-8, -9, -49 + w, -17 + w * 0.4, 11, -10],
+  ]) chLock(g, P, x0, y0, x1, y1, q, b, back);
+}
+// 앞머리: 정수리에서 이마로 쏟아지는 가닥들. 가운데 가닥이 맨 위에 온다
+function chPioFrontHair(g, P, K) {
+  const w = K.late * 0.24;
+  // 삐친 한 올
+  chPart(g, P.hair, [[2, -30], [3 + w, -41, 2], [12 + w * 1.6, -46.6 + w * 0.4, 3], [19 + w * 1.8, -42 + w * 0.4, 1.6], [11 + w * 0.8, -40.6, -1.6], [12, -30, -2.4]], { shade: P.hairShade, light: P.hairLight, sx: 1.6, sy: 2, lx: 1.2, ly: 1.4, line: 1.8, ink: P.hairInk });
+  // 정수리 덩어리
+  chPart(g, P.hair, [[-23, 2], [-26.4, -10, 2], [-20, -25, 3], [-3, -34.6, 3.4], [14, -33.4, 2.4], [24.6, -24.6, 2.4], [28, -10, 2], [27, -2], [20, -14, -2], [2, -20, -2], [-12, -12, -2], [-16, 2, 1]], { shade: P.hairShade, light: P.hairLight, sx: 3, sy: 2, lx: 1.6, ly: 2, line: 1.8, ink: P.hairInk });
+  for (const [x0, y0, x1, y1, q, b, o] of [
+    [-10, -22, -31 + w * 0.6, -30, 8, 5, { gleam: 0.34 }], [-4, -26, -19 + w * 0.5, -42, 7, 4.4, { gleam: 0.4 }],
+    [-14, -17, -17 + w * 0.4, 17.4, 6.6, -5, { gleam: 0.24 }], // 귀 앞 옆머리
+    [20, -19, 27.4 + w * 0.3, 8, 5.6, 4.6, { gleam: 0.26 }], [17, -23, 33.6 + w * 0.4, -4, 7, 6, { gleam: 0.3 }],
+    [-9, -25, -14 + w * 0.2, 0.6, 7.6, -5.4, { gleam: 0.26 }], [13, -26, 20 + w * 0.2, -0.8, 7, 4, { gleam: 0.24 }],
+    [-2, -28, -3.4 + w * 0.2, -1.4, 7.8, -4, { gleam: 0.24 }], [6, -28.6, 9.4 + w * 0.2, -1.6, 8, 2.6, { gleam: 0.22 }],
+  ]) chLock(g, P, x0, y0, x1, y1, q, b, { ink: 2.1, ...o });
+}
+// 얼굴(원점 = 머리 가운데). soft = 속눈썹이 길고 눈썹이 가는 얼굴(다올)
+function chFace(g, P, o) {
+  const { mood = 'brave', blink = false, run = 0, soft = false } = o;
+  const brow = P.brow || P.hairInk;
+  // 귀
+  penPart(g, CH_SKIN.base, p => { p.ellipse(-18.4, 3.4, 5.4, 6.8, -0.2, 0, TAU); p.closePath(); }, { shade: CH_SKIN.shade, sx: 1, sy: 1.8, line: 1.6, ink: CH_SKIN.ink });
+  penDot(g, CH_SKIN.shade, -18.6, 3.8, 2.4, 3.6, -0.2);
+  chSoft(g, CH_SKIN.base, [[-17, -10], [-17.4, 3], [-12.6, 13.6], [-2, 21], [8.4, 23.4], [17, 20], [22.6, 11.4], [24, 1], [22.4, -12], [12, -22], [-8, -22]], {
+    light: CH_SKIN.light, lx: 1.4, ly: 1, line: 1.8, ink: CH_SKIN.ink,
+    inside: c => {
+      // 앞머리와 턱 밑 그늘
+      c.fillStyle = CH_SKIN.shade;
+      c.beginPath(); chPoly(c, [[-26, -30], [30, -30], [28, -7], [21, -2], [16, -9, -1], [10, 0, 1], [5.6, -10, -1], [-3, -1, 1], [-7, -10, -1], [-13, 1, 1], [-14, 8], [-20, 14]]); c.fill();
+      c.beginPath(); c.moveTo(-18, 9); c.quadraticCurveTo(-6, 25, 9, 21.4); c.quadraticCurveTo(20, 20, 24, 8); c.lineTo(30, 30); c.lineTo(-24, 30); c.closePath(); c.fill();
+    },
+  });
+  penOnly(() => {
+    // 볼
+    g.fillStyle = CH_SKIN.blush; g.globalAlpha = 0.62;
+    g.beginPath(); g.ellipse(-9, 12.2, 4.4, 2.5, 0.1, 0, TAU); g.ellipse(20, 11.6, 3, 2.3, -0.1, 0, TAU); g.fill();
+    g.globalAlpha = 1;
+  });
+  const E = { iris: P.iris, deep: P.irisDeep, look: 0.9 };
+  if (blink) { chShut(g, -2.6, 5, 5.4, -1); chShut(g, 15.2, 4.6, 4.4, -1); }
+  else {
+    chEye(g, -2.6, 3.2, 5.7, soft ? 7.8 : 7.4, E);
+    chEye(g, 15.2, 3, 4.5, soft ? 7.4 : 7, { ...E, side: -1, look: 0.7 });
+    if (soft) { // 눈꼬리에서 올라간 속눈썹
+      chStroke(g, '#26121c', 3, [[-7.4, 2.4], [-12.4, -1.8, 0.8]], 0.9, 0);
+      chStroke(g, '#26121c', 2.2, [[19, 0.6], [22.2, -3, -0.5]], 0.8, 0);
+    }
+  }
+  // 눈썹
+  if (soft && mood !== 'sad') { chStroke(g, brow, 2.2, [[-9, -7.6], [2.4, -7.6, 1.8]], 0.2, 0.4); chStroke(g, brow, 2, [[11.6, -7.8], [20.4, -7.8, 1.6]], 0.4, 0.2); }
+  else if (mood === 'sad') { chStroke(g, brow, 2.8, [[-8.6, -6], [2.4, -9.4, 0.8]], 0.4, 0.2); chStroke(g, brow, 2.6, [[11.4, -9.6], [20.4, -6.4, 0.8]], 0.2, 0.4); }
+  else { chStroke(g, brow, 3.4, [[-9.4, -8.6], [3, -5.8, 1.2]], 0.3, 0.55); chStroke(g, brow, 3.1, [[11.2, -6], [21, -9, 1.2]], 0.55, 0.3); }
+  // 코 · 입
+  chStroke(g, CH_SKIN.deep, 1.7, [[9.4, 9.6], [11.4, 11.4, -0.8]], 0.2, 0.4);
+  penOnly(() => {
+    if (mood === 'sad') return;
+    if (run) {
+      g.fillStyle = '#7d2433';
+      g.beginPath(); g.moveTo(2.6, 14.2); g.quadraticCurveTo(8.6, 15.8, 13.8, 13.6); g.quadraticCurveTo(12.6, 20, 7.8, 19.8); g.quadraticCurveTo(3.8, 19.4, 2.6, 14.2); g.fill();
+      g.fillStyle = '#ff8a86'; g.beginPath(); g.ellipse(8.2, 18.6, 2.8, 1.3, 0, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(3.4, 14.4); g.quadraticCurveTo(8.6, 15.8, 13, 13.9); g.lineTo(12.6, 15.3); g.quadraticCurveTo(8.4, 17, 4, 15.8); g.fill();
+    }
+  });
+  if (mood === 'sad') chStroke(g, '#8c3a34', 2, [[4.4, 16.6], [11.6, 16.4, 1.6]], 0.2, 0.2);
+  else if (!run && soft) chStroke(g, '#a03c56', 2.2, [[4.6, 14.4], [12.4, 13.8, -2.8]], 0.25, 0.25);
+  else if (!run) { chStroke(g, '#8c3a34', 2.2, [[2.6, 14], [13.4, 13.2, -3.2]], 0.25, 0.4); chStroke(g, '#8c3a34', 1.4, [[13, 12.4], [14.8, 13.8, 0.4]], 0.2, 0.2); }
+}
+// 등불 지팡이(원점 = 쥔 손)
+function chPioStaff(g, P, K, L) {
+  const k = CH_STAFF[L.staff - 1];
+  const gold = L.staffEvo;
+  const W = gold ? { base: '#e9b34a', light: '#fff0b0', shade: '#a86f1c', ink: '#5c3410' } : CH_WOOD;
+  const far = 17 + (k - 1) * 14;
+  // 자루
+  penPart(g, W.base, p => { p.moveTo(-3, 44); p.lineTo(-2.6, -44); p.lineTo(2.6, -44); p.lineTo(2.6, 44); p.closePath(); }, { shade: W.shade, light: W.light, sx: 1.8, sy: 0, lx: 1.2, ly: 0, line: 1.6, ink: W.ink });
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-3.8, 38, 7.6, 7, 1.6); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 2, sy: 1, lx: 1, ly: 1, line: 1.5, ink: CH_GOLD.ink });
+  // 손잡이에 감은 천
+  penPart(g, P.capeShade, p => { p.rect(-3.6, 6, 7.2, 13); }, { light: P.cape, lx: 3.4, ly: 0, line: 1.4, ink: P.capeInk });
+  penLine(g, P.capeInk, 1.1, p => { for (const y of [8.6, 12, 15.4]) { p.moveTo(-3.6, y + 1.6); p.lineTo(3.6, y - 1.6); } });
+  // 갈고리: 앞으로 굽은 쇠목
+  penLimb(g, gold ? '#f6c04a' : CH_GOLD.shade, 4, p => { p.moveTo(0, -44); p.bezierCurveTo(1, -56, far * 0.5, -60, far - 1, -53); p.quadraticCurveTo(far + 1.4, -50.6, far, -47.4); }, { light: gold ? '#fff6c8' : '#f0bc5a', inner: 1.5, ink: CH_GOLD.ink });
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-4.4, -48, 8.8, 8, 2); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 2.4, sy: 1.4, lx: 1.2, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
+  // 꼭대기의 초승달
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-6.4, -62); p.bezierCurveTo(-8.6, -52, 4, -48.6, 7.4, -57); p.bezierCurveTo(3, -53.6, -3.6, -55.6, -6.4, -62); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.2, lx: 0.8, ly: 1, line: 1.5, ink: CH_GOLD.ink });
+  if (L.fallen) return;
+  // 매달린 등불
+  g.save();
+  g.translate(far, -46.6);
+  g.rotate(Math.sin(K.ph * (K.run ? 2 : 1) + 0.6) * (K.run ? 0.2 : 0.06));
+  chLamp(g, 22 * k, 30 * k, { gold, el: L.el, glow: gold ? 0.7 : 0.5, sway: -K.late * 0.5 - K.run * 2 });
+  if (gold) for (const s of [-1, 1]) penPart(g, '#fff6d0', p => { const a = s * 13 * k; const y = 9 * k; p.moveTo(a, y + 6); p.quadraticCurveTo(a + s * 9, y - 1, a + s * 17, y - 10); p.quadraticCurveTo(a + s * 17, y + 2, a + s * 12, y + 5); p.quadraticCurveTo(a + s * 12, y + 10, a + s * 7, y + 11); p.quadraticCurveTo(a + s * 5, y + 13, a, y + 12); p.closePath(); }, { shade: '#f2bc52', sx: s * 1.4, sy: 2.4, line: 1.5, ink: CH_GOLD.ink });
+  g.restore();
+}
+function chPioBody(g, P, K, S) {
+  // 셔츠
+  chPart(g, P.shirt, [[-13, -62], [-16.4, -46, 1], [-14, -32, -1], [14, -32], [16.6, -46, -1], [14, -62, 1]], { shade: P.shirtShade, sx: 4, sy: 2.4, line: 1.6, ink: P.shirtInk });
+  // 허리 아래로 내려온 셔츠 자락
+  const w = K.flap * 0.36;
+  chPart(g, P.shirt, [[-15, -36], [-20.6 - K.run * 3, -24.6 + w, 1], [-13, -22.6 + w, 0.6], [-7.6, -27], [-1.4, -20.6 + w * 0.5, 0.6], [7, -22.6, 0.6], [10.6, -28], [17.6 - K.run * 2, -24 + w * 0.4, 0.6], [15, -36, 1]], { shade: P.shirtShade, light: '#ffffff', sx: 2.6, sy: 3.4, lx: 1, ly: 1, line: 1.6, ink: P.shirtInk, inside: c => { c.strokeStyle = P.cape; c.lineWidth = 3; c.beginPath(); chPoly(c, [[-22 - K.run * 3, -24.6 + w], [-13, -22.6 + w, 0.6], [-7.6, -27], [-1.4, -20.6 + w * 0.5, 0.6], [7, -22.6, 0.6], [10.6, -28], [20 - K.run * 2, -24 + w * 0.4, 0.6]], false); c.stroke(); } });
+  // 어깨끈 · 허리띠 · 버클 · 주머니
+  penPart(g, CH_LEATHER.base, p => { p.moveTo(9.4, -62); p.lineTo(14.6, -60); p.lineTo(-9.6, -34); p.lineTo(-14.6, -37); p.closePath(); }, { shade: CH_LEATHER.shade, light: CH_LEATHER.light, sx: 1.2, sy: 1.6, lx: 0.8, ly: 1, line: 1.5, ink: CH_LEATHER.ink });
+  penPart(g, '#6e3d22', p => { p.moveTo(-16, -38); p.quadraticCurveTo(0, -33.6, 16, -38); p.lineTo(16, -31.6); p.quadraticCurveTo(0, -27, -16, -31.6); p.closePath(); }, { shade: '#40200f', light: '#b87a48', sx: 1.4, sy: 2, lx: 0.8, ly: 1.2, line: 1.6, ink: '#2a130a' });
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-0.6, -37.6, 9.4, 8.4, 2); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.6, sy: 1.6, lx: 1, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
+  penPart(g, '#6e3d22', p => { p.roundRect(2, -35, 4.2, 3.4, 0.8); }, { line: 0 });
+  // 허리에 건 구조용 밧줄
+  const sag = K.bob * 0.16;
+  const loop = (rx, ry) => { const q = []; for (let i = 0; i < 18; i++) q.push([13 + Math.cos((i / 18) * TAU) * rx, -26.6 + sag + Math.sin((i / 18) * TAU) * ry]); return q; };
+  for (const [rx, ry, col, dark] of [[5.8, 8.8, '#c98f4c', '#7c4e22'], [3, 6, '#ebbd7a', '#9a642e']]) {
+    penLimb(g, col, 3.2, p => { chCurve(p, loop(rx, ry)); }, { inner: 1.3, ink: '#5a3416' });
+    penLine(g, dark, 0.9, p => { for (const [x, y] of loop(rx, ry)) { p.moveTo(x - 1.3, y + 1.1); p.lineTo(x + 1.3, y - 1.1); } });
+  }
+  penPart(g, '#b87a3c', p => { p.roundRect(10.6, -37.6 + sag, 5.4, 7.6, 1.6); }, { shade: '#7c4a1e', light: '#e8b070', sx: 1.4, sy: 1, lx: 0.8, ly: 0.8, line: 1.4, ink: '#4a2810' });
+}
+// 어깨 망토(두른 후드가 두툼한 깃이 된다)와 목도리
+function chPioMantle(g, P, K, S, starry) {
+  const w = K.flap * 0.3;
+  const hem = [[-31 - K.run * 2, -45 + w], [-26, -38 + w, 1], [-20, -43], [-13, -34.6 + w * 0.6, 1.2], [-8, -42], [-1, -38, 1], [5, -49, -1]];
+  chPart(g, P.cape, [[-20, -70], [-31 - K.run * 2, -45 + w, 5], ...hem.slice(1), [13, -46, -1], [20, -39, 1], [24, -45], [29, -43, 0.6], [25, -60, 3], [18, -70, 1]], {
+    shade: P.capeShade, light: P.capeLight, sx: 3.4, sy: 4, lx: 2, ly: 2.6, line: 1.8, ink: P.capeInk,
+    inside: c => {
+      c.strokeStyle = P.trimShade; c.lineWidth = 9; c.beginPath(); chPoly(c, hem, false); chPoly(c, [[13, -46], [20, -39, 1], [24, -45], [30, -43, 0.6]], false); c.stroke();
+      c.strokeStyle = P.trim; c.lineWidth = 6.4; c.beginPath(); chPoly(c, hem, false); chPoly(c, [[13, -46], [20, -39, 1], [24, -45], [30, -43, 0.6]], false); c.stroke();
+      if (starry) for (const [x, y] of [[-22, -54], [-12, -50], [22, -53]]) { c.fillStyle = '#ffe9a0'; c.beginPath(); chStarPath(x, y, 2.6, -Math.PI / 2, 0.4)(c); c.fill(); }
+    },
+  });
+  chStroke(g, P.capeInk, 1.9, [[-18, -62], [-21, -47, 1.4]], 0.2, 0);
+  chStroke(g, P.capeInk, 1.7, [[19, -61], [20.6, -48, -1]], 0.2, 0);
+  // 내려 쓴 후드(깃) → 안쪽 감은 목도리 → 바깥 감은 목도리
+  chSoft(g, P.capeShade, [[-23, -78], [-31, -68], [-26, -57.6], [-10, -51], [4, -49.4], [19, -52.4], [29.6, -60], [30, -71], [22, -79], [0, -72]], { light: P.cape, lx: 3, ly: 4.4, line: 1.8, ink: P.capeInk });
+  chStroke(g, P.capeInk, 1.7, [[-27, -66], [-9, -54.6, -2.6]], 0.2, 0);
+  chSoft(g, S.base, [[-19, -77], [-22, -69], [-12, -62], [3, -59.6], [16, -62.4], [23, -70], [19, -78], [2, -70]], { shade: S.shade, light: S.light, sx: 1.4, sy: 3, lx: 1.2, ly: 2, line: 1.7, ink: S.ink });
+  chSoft(g, S.base, [[-24, -70], [-22, -62], [-8, -55.8], [6, -54.4], [19, -57.6], [26, -65], [22, -70.6], [8, -64.4], [-8, -65.4]], { shade: S.shade, light: S.light, sx: 2, sy: 3.6, lx: 1.4, ly: 2.2, line: 1.8, ink: S.ink });
+  chStroke(g, S.ink, 1.6, [[-18, -64.6], [4, -58.6, -2]], 0.1, 0);
+  chStroke(g, S.ink, 1.4, [[20, -62.6], [8, -59, 1]], 0.1, 0);
+  // 두 겹을 한 번 돌려 묶은 자리
+  chPart(g, S.base, [[-24.4, -72], [-14.6, -72.4, 1.6], [-11.4, -64, 1.4], [-13.6, -53.6, 1.6], [-21.4, -56.4, 1], [-26.4, -63.6, 1.6]], { shade: S.shade, light: S.light, sx: 2.2, sy: 2.2, lx: 1.4, ly: 1.6, line: 1.8, ink: S.ink });
+  chStroke(g, S.ink, 1.6, [[-22.6, -67.4], [-14, -60, -1.6]], 0.2, 0);
+  chStroke(g, S.ink, 1.3, [[-22, -62.6], [-15.4, -56.8, -1]], 0.2, 0);
+  // 놋쇠 여밈
+  penBlob(g, CH_GOLD.base, 5.4, -50.4, 5.4, 5.2, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.4, sy: 1.6, lx: 1, ly: 1.2, line: 1.6, ink: CH_GOLD.ink });
+  penFill(g, '#fff8dc', chStarPath(5.4, -50.4, 3.2, -Math.PI / 2, 0.36));
+}
+// 몸 앞쪽 팔: 뛰면 흔들고, 서면 허리에 짚는다
+function chPioNearArm(g, P, K) {
+  const s = Math.sin(K.ph + Math.PI) * K.run;
+  const ex = K.run ? -31 - s * 4 : -34;
+  const ey = K.run ? -43 - Math.abs(s) * 2 : -44;
+  const wx = K.run ? -20 + s * 15 : -17;
+  const wy = K.run ? -34 - Math.max(0, s) * 8 : -35;
+  // 팔뚝 보호대(놋쇠 테) → 소매 → 주먹
+  const ux = wx - ex;
+  const uy = wy - ey;
+  const ud = Math.hypot(ux, uy) || 1;
+  const ax = ux / ud;
+  const ay = uy / ud;
+  const at = (t, side) => [ex + ux * t - ay * side, ey + uy * t + ax * side];
+  penLimb(g, CH_LEATHER.base, 9.4, p => { p.moveTo(...at(0.3, 0)); p.lineTo(wx, wy); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
+  chSoft(g, P.shirt, [[-14, -60], [-24, -62.4], [ex - 5.6, ey - 7.6], [...at(-0.34, 7.4)], [...at(0.14, 9)], [...at(0.42, 6.4), 1], [...at(0.34, -5.4), 1], [ex + 7.4, ey - 7]], { shade: P.shirtShade, light: '#ffffff', sx: 2.6, sy: 3.4, lx: 1.2, ly: 1.4, line: 1.8, ink: P.shirtInk });
+  chStroke(g, P.shirtShade, 2.6, [[...at(0.36, 1)], [...at(-0.1, 4), 1.6]], 0.5, 0);
+  chStroke(g, P.shirtInk, 1.5, [[...at(0.36, -2.4)], [...at(0, -1.4), 1]], 0.5, 0);
+  chStroke(g, P.shirtInk, 1.4, [[ex + 6.4, ey - 7], [ex + 1, ey - 1.4, 1.2]], 0.5, 0);
+  penLimb(g, CH_GOLD.base, 3, p => { p.moveTo(...at(0.42, -5.4)); p.lineTo(...at(0.46, 5.6)); }, { inner: 1.4, ink: CH_GOLD.ink, light: CH_GOLD.light });
+  chFist(g, wx, wy, 6.2, CH_LEATHER, K.run ? 0.5 * s : 0.5);
+}
+// 쓰러짐: 한쪽 무릎을 꿇고 고개를 숙인다. 등불은 옆에 내려놓여 가물거린다
+function chPioDown(g, f, P, S) {
+  const K = chStride(f, false, 0, 0, 0);
+  penShadow(g, 21, 5, 0.42);
+  return chStage(g, function* (g2) {
+    g2.save(); g2.translate(14, -4.6); g2.rotate(1.53); g2.scale(-1, 1); chPioStaff(g2, P, K, { staff: 1, staffEvo: false, fallen: true }); g2.restore();
+    g2.save(); g2.translate(66, -30); chLamp(g2, 24, 32, { grounded: true, glow: 0.24 + (Math.floor(f) % 2) * 0.14 }); g2.restore();
+    const hem = [[28, -2], [4, 1, 1], [-20, -3, 1], [-44, -1, 1.4]];
+    chPart(g2, P.cape, [[-30, -40], [-12, -50, 3], [10, -46, 2], [24, -30, 3], [...hem[0], 3], hem[1], hem[2], hem[3], [-39, -22, 4]], { shade: P.capeShade, light: P.capeLight, sx: 5, sy: 5, lx: 2.4, ly: 3, line: 1.8, ink: P.capeInk, inside: c => { c.strokeStyle = P.trimShade; c.lineWidth = 11; c.beginPath(); chPoly(c, hem, false); c.stroke(); c.strokeStyle = P.trim; c.lineWidth = 7.6; c.beginPath(); chPoly(c, hem, false); c.stroke(); } });
+    chStroke(g2, P.capeInk, 2, [[-22, -36], [-31, -6, 2]], 0.2, 0);
+    // 짚은 팔
+    penLimb(g2, P.shirt, 11, p => { p.moveTo(-18, -38); p.quadraticCurveTo(-31, -30, -27, -18); }, { inner: 1.7, ink: P.shirtInk });
+    penLimb(g2, CH_LEATHER.base, 9, p => { p.moveTo(-27, -18); p.lineTo(-22, -8); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
+    chFist(g2, -20.6, -5.6, 6.2, CH_LEATHER, 1.2);
+    // 앞팔은 망토 아래에서 나온다
+    penLimb(g2, CH_LEATHER.base, 9, p => { p.moveTo(16, -42); p.lineTo(23, -29); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
+    g2.save(); g2.translate(4, 24); g2.rotate(0.12); chPioMantle(g2, P, K, S, false); g2.restore();
+    // 세운 무릎과 그 위에 얹은 손
+    chSoft(g2, P.cloth, [[-4, -16], [12, -27], [27, -25], [30, -12, 1], [17, -9, 1], [2, -6]], { shade: P.clothShade, light: P.clothLight, sx: 3, sy: 4, lx: 1.6, ly: 2, line: 1.7, ink: P.clothInk });
+    g2.save(); g2.translate(24, -11); chBoot(g2, P, 0.92); g2.restore();
+    chFist(g2, 22.4, -25.4, 6.4, CH_LEATHER, 0.3);
+    g2.save();
+    g2.translate(14, -65);
+    g2.rotate(0.3);
+    g2.scale(0.95, 0.95);
+    chPioBackHair(g2, P, K);
+    chFace(g2, P, { mood: 'sad', blink: true });
+    chPioFrontHair(g2, P, K);
+    g2.restore();
+  });
+}
+function heroDrawPio(g, f, moving, pose, guard, look = '') {
+  const L = chLook(look);
+  const P = L.cape ? CH_PIO_STAR : CH_PIO;
+  const S = guard ? { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' } : { base: P.scarf, light: P.scarfLight, shade: P.scarfShade, ink: P.scarfInk };
+  if (pose === 'down') return chPioDown(g, f, P, S);
+  const K = chStride(f, moving, 15, 9, 5);
+  const r = K.run;
+  if (pose !== 'bust') penShadow(g, 14.6, 4.4, 0.42);
+  const paint = function* (g2) {
+    const D = chDim(P);
+    g2.save();
+    g2.rotate(r * 0.1);
+    g2.translate(0, -K.bob - CH_WAIST);
+    chPioCape(g2, P, K, L.cape);
+    chPioScarfTail(g2, S, K);
+    g2.save();
+    g2.translate(3 + r * 3, -90.6);
+    g2.rotate(r * -0.05 + Math.sin(K.ph) * 0.02);
+    g2.scale(0.95, 0.95);
+    chPioBackHair(g2, P, K);
+    g2.restore();
+    g2.restore();
+    yield;
+    if (pose !== 'bust') {
+      chLeg(g2, 6.6 + r * 3, -35 - K.bob, K.foot(Math.PI), D, { x: 8.6 });
+      chLeg(g2, -6 + r * 3, -35 - K.bob, K.foot(0), P, { x: -7 });
+    }
+    g2.save();
+    g2.rotate(r * 0.1);
+    g2.translate(0, -K.bob - CH_WAIST);
+    chPioBody(g2, P, K, S);
+    yield;
+    if (pose !== 'bust') {
+      // 앞으로 뻗은 팔과 지팡이
+      const hx = 33;
+      const hy = -45 + Math.sin(K.ph) * (r ? 2 : 0.8);
+      penLimb(g2, P.shirtShade, 9.6, p => { p.moveTo(17, -55); p.quadraticCurveTo(23, -46, 28, hy + 1); }, { inner: 1.6, ink: P.shirtInk, light: P.shirt });
+      g2.save();
+      g2.translate(hx, hy);
+      g2.rotate(0.06 + r * 0.08 + Math.sin(K.ph) * (moving ? 0.05 : 0.012));
+      chPioStaff(g2, P, K, L);
+      g2.restore();
+      chFist(g2, hx - 0.4, hy, 6.2, CH_LEATHER, -0.1);
+    }
+    yield;
+    if (pose !== 'bust') chPioNearArm(g2, P, K);
+    chPioMantle(g2, P, K, S, L.cape);
+    yield;
+    // 머리
+    g2.save();
+    g2.translate(3 + r * 3, -90.6);
+    g2.rotate(r * -0.05 + Math.sin(K.ph) * 0.02);
+    g2.scale(0.95, 0.95);
+    chFace(g2, P, { blink: !moving && Math.abs(f - 5) < 0.01, run: r });
+    chPioFrontHair(g2, P, K);
+    if (L.star > 0) chStar(g2, -21, -22, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 - 0.3);
+    g2.restore();
+    g2.restore();
+  };
+  return chStage(g, paint, chLight(CH_LIGHT, L.el));
+}
+
+// ───────────── 다올: 은빛 올림머리와 긴 땋은 머리 · 보라 저고리와 겹치마 · 초승달 날밑이 달린 은바늘 · 빛실 ─────────────
+const CH_DAOL = Object.freeze({
+  hair: '#d8cbfb', hairLight: '#ffffff', hairShade: '#9c88de', hairInk: '#3d2a7a', brow: '#7a63c0',
+  top: '#9161f4', topLight: '#dcc9ff', topShade: '#5c34b8', topInk: '#2a1462',
+  skirt: '#4c3db2', skirtLight: '#9a8af4', skirtShade: '#2b1f74', skirtInk: '#150d40',
+  mint: '#7ff3d8', mintLight: '#ecfffa', mintShade: '#34ab9c', mintInk: '#0e565a',
+  cream: '#fff5e4', creamShade: '#d4bfe2', creamInk: '#5f4584',
+  cloth: '#40348a', clothLight: '#8575dc', clothShade: '#241a58', clothInk: '#120b34',
+  boot: '#f1eaff', bootLight: '#ffffff', bootShade: '#b7a6e6', bootInk: '#6a55a8', cuff: '#a583fa', cuffShade: '#6a44c4', cuffInk: '#2a1462', sole: '#1f7f78',
+  iris: '#cf9dff', irisDeep: '#4d2a9e',
+});
+const CH_HAND = Object.freeze({ base: CH_SKIN.base, light: CH_SKIN.light, shade: CH_SKIN.shade, ink: CH_SKIN.ink });
+const CH_STEEL = Object.freeze({ base: '#dbe6fb', light: '#ffffff', shade: '#8c9dd0', ink: '#2c3568' });
+const chBez = (a, b, c, d, t) => { const u = 1 - t; return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]]; };
+
+// 땋은 머리: 마디마다 두 갈래가 엇갈린다. 끝에 민트 댕기와 금구슬
+function chDaolBraid(g, P, K) {
+  const r = K.run;
+  const a = [-13, -88];
+  const b = [-34 - r * 6, -92 - r * 4];
+  const c = [-34 - r * 20, -58 - r * 22 + K.flap * 0.6];
+  const d = [-49 - r * 30, -31 - r * 38 + K.late * 1.8];
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.4) / n;
+    const [x, y] = chBez(a, b, c, d, t);
+    const [x2, y2] = chBez(a, b, c, d, t + 0.02);
+    const ang = Math.atan2(y2 - y, x2 - x);
+    const q = lerp(8.4, 5.2, t);
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    for (const s of i % 2 ? [1, -1] : [-1, 1]) penPart(g, P.hair, p => { p.moveTo(-q * 0.7, s * q * 0.96); p.quadraticCurveTo(q * 0.5, s * q * 1.1, q * 1.16, -s * q * 0.12); p.quadraticCurveTo(q * 0.1, -s * q * 0.34, -q * 0.7, s * q * 0.96); p.closePath(); }, { shade: P.hairShade, light: P.hairLight, sx: 1.3, sy: 1.7, lx: 1, ly: 1.2, line: 1.5, ink: P.hairInk });
+    g.restore();
+  }
+  // 댕기
+  const [ex, ey] = d;
+  const f = K.late * 0.6;
+  const M = { shade: P.mintShade, light: P.mintLight, sx: 1.6, sy: 2, lx: 1, ly: 1.4, line: 1.6, ink: P.mintInk };
+  g.save();
+  g.translate(ex, ey);
+  g.rotate(r * 0.9);
+  g.scale(0.86, 0.86);
+  chLock(g, P, 0, 0, -7, 17 + f, 5, -3, { gleam: 0.3 });
+  chPart(g, P.mint, [[-1, 0], [-15, -5 + f * 0.4, 3], [-24, 5 + f, 2], [-17, 5 + f], [-16, 11 + f], [-7, 6, 1]], M);
+  chPart(g, P.mint, [[0, 1], [-4, 14, 2], [-1, 25 + f, 1.6], [3, 19 + f], [8, 21 + f], [7, 9, 2], [3, 0, 1]], M);
+  penBlob(g, CH_GOLD.base, 0, 0, 4.8, 4.4, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.4, lx: 0.9, ly: 1.1, line: 1.5, ink: CH_GOLD.ink });
+  g.restore();
+}
+// 허리 뒤에 비껴 멘 큰 실패
+function chDaolSpool(g, P, K) {
+  g.save();
+  g.translate(-24 - K.run * 2, -47);
+  g.rotate(-0.5 + Math.sin(K.ph) * 0.03);
+  const W = { base: '#eabf80', light: '#fff0c8', shade: '#a8743c', ink: '#54331a' };
+  const disc = x => penBlob(g, W.base, x, 0, 4, 14, 0, { shade: W.shade, light: W.light, sx: 1.4, sy: 2.6, lx: 1, ly: 1.6, line: 1.6, ink: W.ink });
+  disc(13);
+  penPart(g, P.mint, p => { p.roundRect(-12, -9.6, 24, 19.2, 4); }, {
+    shade: P.mintShade, light: P.mintLight, sx: 0, sy: 5, lx: 0, ly: 3, line: 1.6, ink: P.mintInk,
+    inside: c => { c.strokeStyle = P.mintShade; c.lineWidth = 1.5; c.beginPath(); for (let i = -4; i <= 4; i++) { c.moveTo(i * 3 - 1.2, -11); c.lineTo(i * 3 + 1.2, 11); } c.stroke(); },
+  });
+  chGlow(g, 0, 0, 22, '#5cf0cc', 0.34);
+  disc(-13);
+  penBlob(g, W.shade, -13.4, 0, 1.6, 5, 0, { line: 1.1, ink: W.ink });
+  g.restore();
+}
+// 은바늘(원점 = 쥔 손, 위가 바늘끝). 초승달 날밑과 바늘귀
+function chDaolNeedle(g, P, el = null) {
+  const S = { shade: CH_STEEL.shade, light: CH_STEEL.light, sx: 1.8, sy: 0, lx: 1.2, ly: 0, line: 1.6, ink: CH_STEEL.ink };
+  chGlow(g, 0, -70, el ? 24 : 15, el ? el.glow : '#bfe8ff', el ? 1 : 0.8);
+  penPart(g, CH_STEEL.base, p => {
+    p.moveTo(0, -72);
+    p.quadraticCurveTo(3, -44, 3.6, -16); p.lineTo(4.2, 22);
+    p.quadraticCurveTo(4.6, 38, 0, 38); p.quadraticCurveTo(-4.6, 38, -4.2, 22);
+    p.lineTo(-3.6, -16); p.quadraticCurveTo(-3, -44, 0, -72); p.closePath();
+  }, S);
+  if (el) penOnly(() => { chStroke(g, el.edge, 4.4, [[0, 12], [0, -66]], 0.7, 0); chStroke(g, el.mid, 3, [[0, 11], [0, -64]], 0.7, 0); chStroke(g, el.core, 1.3, [[0, 8], [0, -60]], 0.6, 0); });
+  penPart(g, '#2c3568', p => { p.ellipse(0, 28, 1.7, 5.4, 0, 0, TAU); p.closePath(); }, { line: 0 });
+  // 날밑: 위로 벌어진 초승달과 옥구슬
+  penPart(g, CH_GOLD.base, chMoon(0, -24.6, 14.6, -Math.PI / 2, 0.86, 0.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.6, sy: 1.8, lx: 1.4, ly: 1.8, line: 1.6, ink: CH_GOLD.ink });
+  penBlob(g, el ? el.mid : P.mint, 0, -13.6, 4, 4, 0, { shade: el ? el.edge : P.mintShade, light: el ? el.core : P.mintLight, sx: 1, sy: 1.2, lx: 0.9, ly: 1, line: 1.4, ink: CH_GOLD.ink });
+  // 손잡이에 감은 띠
+  penPart(g, P.topShade, p => { p.rect(-4.4, -8, 8.8, 17); }, { light: P.top, lx: 4, ly: 0, line: 1.4, ink: P.topInk });
+  penLine(g, P.topInk, 1.1, p => { for (const y of [-4, 0.6, 5.2]) { p.moveTo(-4.4, y + 1.6); p.lineTo(4.4, y - 1.6); } });
+  penFill(g, '#ffffff', p => { p.moveTo(0, -80); p.quadraticCurveTo(0.7, -71.4, 8, -70.6); p.quadraticCurveTo(0.7, -69.8, 0, -61); p.quadraticCurveTo(-0.7, -69.8, -8, -70.6); p.quadraticCurveTo(-0.7, -71.4, 0, -80); p.closePath(); });
+}
+// 뒤로 길게 늘어진 겉옷 자락(다리 뒤)
+function chDaolTail(g, P, K) {
+  const r = K.run;
+  const w = K.flap;
+  const hem = [[-41 - r * 20, -7 - r * 15 + K.late * 1.4], [-28 - r * 12, -10 - r * 7 + w * 0.6, 1], [-22 - r * 9, -1 - r * 6 + w, 1.6], [-10, -10], [8, -4, 1.6], [20 - r * 6, -12, 1]];
+  chPart(g, P.topShade, [[-10, -46], [-24 - r * 8, -30 - r * 3, 4], ...hem.map((q, i) => (i ? q : [...q, 3])), [10, -46, 1]], { shade: P.topInk, light: P.top, sx: 3, sy: 3, lx: 2.4, ly: 2.6, line: 1.7, ink: P.topInk, inside: c => { c.strokeStyle = P.mintShade; c.lineWidth = 6; c.beginPath(); chPoly(c, hem, false); c.stroke(); } });
+}
+// 겹치마: 짠 무늬 단을 두른 속치마 위로 앞이 트인 겉자락 두 폭
+function chDaolSkirt(g, P, K) {
+  const r = K.run;
+  const w = K.flap * 0.5;
+  const hem = [[-24 - r * 7, -17 + w], [-15 - r * 4, -14 + w, 1.4], [-6, -13 + w * 0.6, 1], [4, -13.4 + w * 0.4, 1], [13, -15 + w * 0.3, 1], [20 - r * 2, -19 + w * 0.3, 0.8]];
+  chPart(g, P.skirt, [[-11, -45], [-16 - r * 2, -31, 1.4], ...hem.map((q, i) => (i ? q : [...q, 1.6])), [15, -32, 1.6], [11, -45, 1]], {
+    shade: P.skirtShade, light: P.skirtLight, sx: 4, sy: 2, lx: 2, ly: 1.6, line: 1.7, ink: P.skirtInk,
+    inside: c => {
+      c.strokeStyle = P.mintShade; c.lineWidth = 11; c.beginPath(); chPoly(c, hem, false); c.stroke();
+      c.strokeStyle = P.mint; c.lineWidth = 8.6; c.beginPath(); chPoly(c, hem, false); c.stroke();
+      // 단에 짠 세모 무늬
+      c.fillStyle = P.skirtShade;
+      for (let i = -5; i <= 4; i++) { const x = i * 5 - r * 2 + 1; const y = -13.4 + w * 0.5 - Math.abs(i + 0.4) * 0.5; c.beginPath(); c.moveTo(x - 2, y); c.lineTo(x, y - 3.6); c.lineTo(x + 2, y); c.closePath(); c.fill(); }
+      c.strokeStyle = P.skirtShade; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-6, -40); c.quadraticCurveTo(-9, -30, -12 - r * 2, -20); c.moveTo(1, -40); c.quadraticCurveTo(1, -30, 0, -19); c.moveTo(7, -40); c.quadraticCurveTo(9, -30, 10, -20); c.stroke();
+    },
+  });
+  const over = { shade: P.topShade, light: P.topLight, sx: 3, sy: 3, lx: 1.8, ly: 2, line: 1.7, ink: P.topInk };
+  const trim = q => c => { c.strokeStyle = P.mintShade; c.lineWidth = 6; c.beginPath(); chPoly(c, q, false); c.stroke(); c.strokeStyle = P.mint; c.lineWidth = 4; c.beginPath(); chPoly(c, q, false); c.stroke(); };
+  const left = [[-36 - r * 14, -16 - r * 8 + K.flap * 0.8], [-23 - r * 5, -20 - r * 2 + w, 0.6], [-6, -42, 3]];
+  chPart(g, P.top, [[-13, -46], [-24 - r * 5, -33, 2.4], [...left[0], 2.4], left[1], left[2]], { ...over, inside: trim(left) });
+  const right = [[7, -42], [17, -24 + w * 0.4, 2.4], [27 - r * 5, -23 + w * 0.6, 0.6]];
+  chPart(g, P.top, [right[0], right[1], right[2], [20, -36, 2], [13, -46, 1]], { ...over, inside: trim(right) });
+}
+// 저고리 · 동정 · 허리띠 · 노리개
+function chDaolTop(g, P, K, guard) {
+  chPart(g, P.top, [[-13, -66], [-17.4, -54, 1.4], [-13, -42, -1], [12.4, -42], [17, -54, -1], [13.6, -66, 1.4]], { shade: P.topShade, light: P.topLight, sx: 4, sy: 2.4, lx: 1.6, ly: 1.6, line: 1.7, ink: P.topInk });
+  // 허리띠
+  chPart(g, P.cream, [[-14, -48], [13.4, -48, -2.4], [13.6, -40.4], [-14.6, -40.4, 2.6]], { shade: P.creamShade, light: '#ffffff', sx: 1.6, sy: 2.4, lx: 0.8, ly: 1, line: 1.6, ink: P.creamInk });
+  chStroke(g, CH_GOLD.base, 1.8, [[-13.6, -43.6], [13, -43.6, -2.4]], 1, 1);
+  // 엇갈린 깃
+  const band = (x0, y0, x1, y1, b) => penLimb(g, P.cream, 4.6, p => { p.moveTo(x0, y0); p.quadraticCurveTo((x0 + x1) / 2 + b, (y0 + y1) / 2, x1, y1); }, { inner: 1.4, ink: P.creamInk, cap: 'butt' });
+  band(14, -68, 3.6, -55.6, 1.4);
+  band(-9, -69, 9.4, -49.6, -3);
+  if (guard) return;
+  // 고름: 가슴에서 흘러내린 긴 띠 둘
+  const f = K.late * 0.5 - K.run * 5;
+  const M = { shade: P.mintShade, light: P.mintLight, sx: 1.4, sy: 1.8, lx: 0.9, ly: 1.2, line: 1.5, ink: P.mintInk };
+  chPart(g, P.mint, [[4, -51], [3 + f * 0.5, -36, 1.4], [-1 + f, -22, 1], [6.4 + f, -23.6], [9 + f * 0.6, -36, 1], [9, -51]], M);
+  chPart(g, P.mint, [[6, -51], [11 + f * 0.3, -40, 1.4], [11 + f * 0.8, -28, 1], [17 + f * 0.7, -30.6], [16 + f * 0.3, -42, 1.4], [10.4, -52, 1]], M);
+  chPart(g, P.mint, [[2.6, -53.4], [11.6, -54.4, 1.4], [12.6, -48.6, 0.8], [3.6, -47.4, 1.4]], M);
+}
+// 넓은 소매 한 쪽: 어깨 → 손목. 민트 끝동과 흰 거들지
+function chDaolSleeve(g, P, sx, sy, wx, wy, wide, o = {}) {
+  const dx = wx - sx;
+  const dy = wy - sy;
+  const d = Math.hypot(dx, dy) || 1;
+  const ax = dx / d;
+  const ay = dy / d;
+  const at = (t, k) => [sx + dx * t - ay * k, sy + dy * t + ax * k];
+  const drop = o.drop ?? 1; // 소맷부리는 아래로 처진다
+  const top = -wide * 0.42;
+  const low = wide * drop;
+  const mouth = [at(1, top), at(1.02, low)];
+  chPart(g, P.top, [at(0, -6.4), [...mouth[0], 1.6], [...mouth[1], -1], [...at(0.5, wide * 0.72), 2], [...at(0.02, 7), 1.6]], {
+    shade: P.topShade, light: P.topLight, sx: 2.6, sy: 3, lx: 1.6, ly: 2, line: 1.8, ink: P.topInk,
+    inside: c => {
+      const cuff = (t, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.moveTo(...at(t, top - 6)); c.lineTo(...at(t + 0.02, low + 8)); c.stroke(); };
+      cuff(0.84, 11, P.mintShade); cuff(0.86, 9, P.mint); cuff(0.98, 4, P.cream);
+      c.lineCap = 'round';
+    },
+  });
+  chStroke(g, P.topInk, 1.6, [[...at(0.62, wide * 0.5)], [...at(0.16, 2), -1.4]], 0.4, 0);
+  chStroke(g, P.topInk, 1.4, [[...at(0.5, wide * 0.16)], [...at(0.2, -2), -1]], 0.4, 0);
+}
+// 올림머리(머리 뒤쪽 위): 두 겹으로 튼 쪽과 가로지른 비녀
+function chDaolBun(g, P, K) {
+  const H = { shade: P.hairShade, light: P.hairLight, sx: 2.6, sy: 3, lx: 1.8, ly: 2.2, line: 1.8, ink: P.hairInk };
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-33, -30.4); p.lineTo(-31.6, -26.6); p.lineTo(5, -43.4); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 0.8, sy: 1, lx: 0.6, ly: 0.8, line: 1.5, ink: CH_GOLD.ink });
+  penBlob(g, P.hair, -13, -35, 14.6, 12.6, -0.4, H);
+  chStroke(g, P.hairShade, 2.6, [[-24, -32], [-12, -42, 4], [-3, -36, 3]], 0.1, 0.1);
+  chStroke(g, P.hairInk, 1.7, [[-21, -28], [-13, -36, 3], [-6, -31, 2.4]], 0.1, 0.2);
+  // 비녀 머리: 초승달과 늘어진 구슬
+  const sw = K.late * 0.5;
+  penPart(g, CH_GOLD.base, chMoon(-36, -29, 9.6, -2.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.4, sy: 1.6, lx: 1, ly: 1.3, line: 1.6, ink: CH_GOLD.ink });
+  penLine(g, CH_GOLD.ink, 1.4, p => { p.moveTo(-34, -20); p.lineTo(-35 + sw, -11); });
+  penBlob(g, P.mint, -35 + sw, -9.4, 3, 3.8, 0, { shade: P.mintShade, light: P.mintLight, sx: 0.9, sy: 1.1, lx: 0.8, ly: 0.9, line: 1.4, ink: P.mintInk });
+}
+function chDaolFrontHair(g, P, K) {
+  const w = K.late * 0.24;
+  // 정수리 덩어리
+  chPart(g, P.hair, [[-23, 4], [-26.4, -10, 2], [-20, -25, 3], [-3, -34, 3.4], [13, -33, 2.4], [24.4, -24.6, 2.4], [28, -10, 2], [27, 0], [20, -14, -2], [2, -20, -2], [-12, -12, -2], [-16, 4, 1]], { shade: P.hairShade, light: P.hairLight, sx: 3, sy: 2, lx: 1.6, ly: 2, line: 1.8, ink: P.hairInk });
+  for (const [x0, y0, x1, y1, q, b, o] of [
+    [21, -18, 25 + w * 0.6, 35, 5.4, 5, { gleam: 0.2 }], // 먼 쪽 긴 옆머리
+    [-15, -17, -20 + w * 0.7, 40, 7, -6, { gleam: 0.18 }], // 귀 앞 긴 옆머리
+    [-15, -13, -9 + w * 0.6, 24, 4.4, -4, { gleam: 0.24 }],
+    [17, -24, 24 + w * 0.2, 1.4, 7, 5, { gleam: 0.26 }], [-7, -26, -15 + w * 0.2, 1, 8.4, -6.4, { gleam: 0.26 }],
+    [12, -28, 16.6 + w * 0.2, -2.6, 7, 3.6, { gleam: 0.24 }], [-0.6, -29, -5 + w * 0.2, -1.6, 7.6, -4.6, { gleam: 0.24 }], [7, -30, 6.4 + w * 0.2, -3.4, 7.2, -1.6, { gleam: 0.22 }],
+  ]) chLock(g, P, x0, y0, x1, y1, q, b, { ink: 2, ...o });
+}
+// 쓰러짐: 치마를 펼치고 주저앉아 두 손을 모은다. 바늘은 옆에 눕는다
+function chDaolDown(g, f) {
+  const P = CH_DAOL;
+  const K = chStride(f, false, 0, 0, 0);
+  const M = { shade: P.topShade, light: P.topLight, sx: 3, sy: 3, lx: 1.8, ly: 2, line: 1.7, ink: P.topInk };
+  penShadow(g, 21, 5, 0.42);
+  return chStage(g, function* (g2) {
+    g2.save(); g2.translate(26, -5); g2.rotate(1.52); chDaolNeedle(g2, P); g2.restore();
+    g2.save(); g2.translate(-3, 27); chDaolBraid(g2, P, K); g2.restore();
+    const hem = [[-42, -2], [-22, 1, 1], [0, -1, 1], [22, 1, 1], [40, -3, 1]];
+    chPart(g2, P.skirt, [[-13, -36], [-30, -24, 3], [...hem[0], 3], ...hem.slice(1), [28, -24, 3], [12, -36, 3]], {
+      shade: P.skirtShade, light: P.skirtLight, sx: 5, sy: 3, lx: 2, ly: 2, line: 1.8, ink: P.skirtInk,
+      inside: c => { for (const [col, w] of [[P.mintShade, 13], [P.mint, 10]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); chPoly(c, hem, false); c.stroke(); } c.fillStyle = P.skirtShade; for (let i = -7; i <= 7; i++) { c.beginPath(); c.moveTo(i * 5.4 - 2, -1); c.lineTo(i * 5.4, -4.8); c.lineTo(i * 5.4 + 2, -1); c.closePath(); c.fill(); } },
+    });
+    for (const [a, b, c2, d] of [[[-13, -37], [-34, -15, 4], [-15, -10, 1], [-5, -34, 2]], [[8, -34], [17, -10, 2], [33, -16, 1], [13, -37, 4]]]) chPart(g2, P.top, [a, b, c2, d], { ...M, inside: c => { c.strokeStyle = P.mint; c.lineWidth = 4.4; c.beginPath(); chPoly(c, [a, b, c2, d].slice(1, 3), false); c.stroke(); } });
+    g2.save(); g2.translate(1, 25); chDaolTop(g2, P, K, false); g2.restore();
+    chFist(g2, 3, -13, 5.2, CH_HAND, 0.2);
+    chDaolSleeve(g2, P, 15, -34, 9, -17, 9, { drop: 0.9 });
+    chDaolSleeve(g2, P, -15, -34, -4, -16, 10, { drop: 0.9 });
+    g2.save();
+    g2.translate(9, -65);
+    g2.rotate(0.24);
+    g2.scale(0.95, 0.95);
+    chDaolBun(g2, P, K);
+    penPart(g2, P.hairShade, p => { p.ellipse(-2, 0, 24, 26, 0, 0, TAU); p.closePath(); }, { line: 1.8, ink: P.hairInk });
+    chFace(g2, P, { mood: 'sad', blink: true, soft: true });
+    chDaolFrontHair(g2, P, K);
+    g2.restore();
+  }, CH_MOON);
+}
+function heroDrawDaol(g, f, moving, pose, guard, look = '') {
+  if (pose === 'down') return chDaolDown(g, f);
+  const L = chLook(look);
+  const P = CH_DAOL;
+  const K = chStride(f, moving, 12, 7, 4);
+  const r = K.run;
+  if (pose !== 'bust') penShadow(g, 14, 4.2, 0.42);
+  const D = chDim(P);
+  const shoe = { base: P.mint, light: P.mintLight, shade: P.mintShade, ink: P.mintInk };
+  const headAt = (g2, fn) => { g2.save(); g2.translate(3 + r * 3, -90.6); g2.rotate(r * -0.04 + Math.sin(K.ph) * 0.02); g2.scale(0.95, 0.95); fn(); g2.restore(); };
+  const lift = g2 => { g2.save(); g2.rotate(r * 0.08); g2.translate(0, -K.bob - CH_WAIST); };
+  // 빛실: 바늘귀에서 몸 뒤를 돌아 손끝으로
+  const thread = p => { p.moveTo(29.6, -15); p.bezierCurveTo(48, 0 + K.flap, 14, 6 - K.flap, -10, 0 + K.flap); p.bezierCurveTo(-46 - r * 8, -8, -54 - r * 10, -30 + K.flap, -25, -33); };
+  const paint = function* (g2) {
+    lift(g2);
+    if (L.halo) chHalo(g2, 1 + r * 3, -94);
+    chDaolSpool(g2, P, K);
+    chDaolTail(g2, P, K);
+    chDaolBraid(g2, P, K);
+    yield;
+    if (pose !== 'bust') {
+      penLine(g2, L.el ? `${L.el.glow}99` : 'rgba(96,240,210,0.5)', L.el ? 6 : 5.2, thread);
+      penLine(g2, L.el ? L.el.core : '#e6fff8', 2, thread);
+    }
+    headAt(g2, () => {
+      chDaolBun(g2, P, K);
+      penPart(g2, P.hairShade, p => { p.ellipse(-2, 0, 24, 26, 0, 0, TAU); p.closePath(); }, { line: 1.8, ink: P.hairInk });
+    });
+    g2.restore();
+    if (pose !== 'bust') {
+      chLeg(g2, 6 + r * 3, -33 - K.bob, K.foot(Math.PI), D, { x: 8, wide: 10.4, boot: 0.86, shoe: { base: P.mintShade, light: P.mint, shade: '#1f7f78', ink: P.mintInk } });
+      chLeg(g2, -5 + r * 3, -33 - K.bob, K.foot(0), P, { x: -6, wide: 10.4, boot: 0.86, shoe });
+    }
+    yield;
+    lift(g2);
+    chDaolSkirt(g2, P, K);
+    chDaolTop(g2, P, K, guard);
+    yield;
+    if (pose !== 'bust') {
+      const hx = 32;
+      const hy = -44 + Math.sin(K.ph) * (r ? 2 : 0.8);
+      g2.save();
+      g2.translate(hx, hy);
+      g2.rotate(0.1 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.05 : 0.012));
+      chDaolNeedle(g2, P, L.el);
+      g2.restore();
+      chDaolSleeve(g2, P, 14, -58, 27, hy, 11, { drop: 1.1 });
+      chFist(g2, hx - 1, hy, 5.4, CH_HAND, -0.1);
+      // 몸 앞쪽 팔: 서면 실을 고르고, 뛰면 흔든다
+      const s = Math.sin(K.ph + Math.PI) * r;
+      const wx = r ? -27 + s * 13 : -27;
+      const wy = r ? -40 - Math.abs(s) * 3 : -38;
+      chFist(g2, wx + (r ? 1.6 : 2.6), wy + 3, 5.2, CH_HAND, 0.9);
+      chDaolSleeve(g2, P, -15, -59, wx, wy, 11.6, { drop: 1.05 });
+    }
+    if (guard) chMuffler(g2, K, { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' });
+    yield;
+    headAt(g2, () => {
+      chFace(g2, P, { blink: !moving && Math.abs(f - 5) < 0.01, run: r, soft: true });
+      chDaolFrontHair(g2, P, K);
+      if (L.star > 0) chStar(g2, 18, -26, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 + 0.3);
+    });
+    g2.restore();
+  };
+  return chStage(g, paint, chLight(CH_MOON, L.el));
+}
+
+// ───────────── 도담: 끝이 숯불처럼 달아오른 땋은 수염 · 무쇠 팔뚝 · 등에 진 화덕 · 양 끝이 벌건 쇠망치 ─────────────
+const CH_DODAM = Object.freeze({
+  hair: '#63382c', hairLight: '#c07c50', hairShade: '#38190f', hairInk: '#210d0c',
+  skin: '#f4b98c', skinLight: '#ffe0ba', skinShade: '#cf8259', skinInk: '#6e3322',
+  shirt: '#4d76a6', shirtLight: '#a8d0f0', shirtShade: '#2c4670', shirtInk: '#14213e',
+  apron: '#c2603a', apronLight: '#f8a878', apronShade: '#84351f', apronInk: '#3e140c', guard: '#7d5236', guardLight: '#c48f62', guardShade: '#4c2e1e', guardInk: '#23120b',
+  iron: '#8492b8', ironLight: '#e8f0ff', ironShade: '#48527a', ironInk: '#1b2142',
+  band: '#e8503e', bandLight: '#ffa88c', bandShade: '#9a2230', bandInk: '#521020',
+  cloth: '#454668', clothLight: '#8486b0', clothShade: '#282a44', clothInk: '#131426',
+  boot: '#8a5434', bootLight: '#d0905c', bootShade: '#54301e', bootInk: '#2a140c', cuff: '#6c4a86', cuffShade: '#442c5a', cuffInk: '#22122e', sole: '#2e1c16',
+  iris: '#ffc04e', irisDeep: '#8a3c10',
+});
+const CH_IRON = Object.freeze({ base: CH_DODAM.iron, light: CH_DODAM.ironLight, shade: CH_DODAM.ironShade, ink: CH_DODAM.ironInk });
+const chIron = (sx, sy, lx = 1.2, ly = 1.6, line = 1.7) => ({ shade: CH_IRON.shade, light: CH_IRON.light, sx, sy, lx, ly, line, ink: CH_IRON.ink });
+const chBrass = (sx = 1.4, sy = 1.6, line = 1.5) => ({ shade: CH_GOLD.shade, light: CH_GOLD.light, sx, sy, lx: 1, ly: 1.2, line, ink: CH_GOLD.ink });
+const chFlame = (x, y, w, h) => p => { p.moveTo(x, y - h); p.bezierCurveTo(x + w * 0.2, y - h * 0.72, x + w * 0.62, y - h * 0.5, x + w * 0.5, y - h * 0.2); p.bezierCurveTo(x + w * 0.44, y + h * 0.06, x - w * 0.44, y + h * 0.06, x - w * 0.5, y - h * 0.2); p.bezierCurveTo(x - w * 0.54, y - h * 0.44, x - w * 0.2, y - h * 0.5, x - w * 0.18, y - h * 0.66); p.bezierCurveTo(x - w * 0.06, y - h * 0.6, x + w * 0.02, y - h * 0.8, x, y - h); p.closePath(); };
+
+// 쇠망치 머리(원점 = 가운데, 자루는 아래로). 양 끝 때리는 면이 벌겋게 달았다
+function heroHammerHead(g, s, hot = 0.5, el = null) {
+  g.save();
+  g.scale(s, s);
+  penPart(g, CH_IRON.base, p => { p.rect(-20, -14.4, 40, 28.8); }, chIron(2, 7, 1.4, 3));
+  for (const q of [-1, 1]) {
+    penPart(g, CH_IRON.base, p => { p.moveTo(q * 15, -17); p.lineTo(q * 23, -18.4); p.lineTo(q * 28, -13); p.lineTo(q * 28, 13); p.lineTo(q * 23, 18.4); p.lineTo(q * 15, 17); p.closePath(); }, {
+      ...chIron(q > 0 ? 3 : 1, 7, q > 0 ? 1.2 : 2, 3),
+      inside: c => { const grad = c.createLinearGradient(q * 18, 0, q * 28, 0); grad.addColorStop(0, `${el ? el.glow : '#ff7a26'}00`); grad.addColorStop(0.6, el ? el.mid : '#ff8a2ecc'); grad.addColorStop(1, el ? el.core : '#ffe08a'); c.fillStyle = grad; c.fillRect(-30, -20, 60, 40); },
+    });
+    for (const y of [-11, 11]) penBlob(g, CH_GOLD.base, q * 18.6, y, 1.8, 1.8, 0, { line: 1.1, ink: CH_GOLD.ink });
+  }
+  // 가운데 놋쇠 띠와 불꽃 문장
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-9, -18.6); p.lineTo(9, -18.6); p.lineTo(7.6, 0); p.lineTo(9, 18.6); p.lineTo(-9, 18.6); p.lineTo(-7.6, 0); p.closePath(); }, chBrass(2.4, 3, 1.7));
+  penFill(g, el ? el.edge : '#7a2c12', chFlame(0, 10.4, 11.4, 20));
+  penFill(g, el ? el.mid : '#ff8a2e', chFlame(0, 9.4, 9, 16.4));
+  penFill(g, el ? el.core : '#ffe694', chFlame(0.4, 8.4, 5, 9));
+  if (hot > 0) for (const q of [-1, 1]) chGlow(g, q * 28, 0, el ? 24 : 20, el ? el.glow : '#ff8a2e', el ? hot + 0.35 : hot);
+  g.restore();
+}
+// 손에 든 망치(원점 = 쥔 손, 머리는 위). long = 자루 길이
+function chHammer(g, long, s, hot, el = null) {
+  penPart(g, CH_WOOD.base, p => { p.moveTo(-3.6, 20); p.lineTo(-3, -long); p.lineTo(3, -long); p.lineTo(3.6, 20); p.closePath(); }, { shade: CH_WOOD.shade, light: CH_WOOD.light, sx: 2, sy: 0, lx: 1.4, ly: 0, line: 1.7, ink: CH_WOOD.ink });
+  penPart(g, CH_DODAM.band, p => { p.rect(-4.2, -12, 8.4, 24); }, { shade: CH_DODAM.bandShade, light: CH_DODAM.bandLight, sx: 2, sy: 0, lx: 1.4, ly: 0, line: 1.5, ink: CH_DODAM.bandInk });
+  penLine(g, CH_DODAM.bandInk, 1.2, p => { for (const y of [-8, -3, 2, 7]) { p.moveTo(-4.2, y + 1.8); p.lineTo(4.2, y - 1.8); } });
+  penBlob(g, CH_GOLD.base, 0, 20, 5, 4.4, 0, chBrass());
+  g.save();
+  g.translate(0, -long);
+  heroHammerHead(g, s, hot, el);
+  g.restore();
+}
+// 판에서 망치를 쥔 자리(발밑 기준, 월드 단위. rosterFx와 소개 그림이 이 점을 축으로 망치를 돌린다)
+const HERO_GRIP = Object.freeze({ x: 3, y: -17.4 });
+// 휘두르는 망치: 자루를 쥔 두 손까지 한 그림(어느 각도로 돌려도 손이 자루에 붙어 있다). 원점 = 두 손 사이
+function heroDrawHammer(g, look = '') {
+  const { el } = chLook(look);
+  chStage(g, function* (c) {
+    chHammer(c, 66, 1, 0.5, el);
+    for (const y of [9, -6]) chFist(c, 0, y, 8, CH_GLOVE);
+  }, CH_FORGE);
+}
+// 등에 진 화덕: 무쇠 통 · 벌건 아궁이 · 굴뚝에서 오르는 불티
+function chDodamForge(g, P, K, fire = 1, el = null) {
+  const jog = Math.sin(K.ph * 2) * K.run * 0.8;
+  g.save();
+  g.translate(-34 - K.run * 2, -50 + jog);
+  g.rotate(-0.08 - K.run * 0.05);
+  // 굴뚝
+  penPart(g, CH_IRON.base, p => { p.rect(-11.4, -52, 10.6, 28); }, chIron(3.4, 0, 1.8, 0));
+  penPart(g, CH_IRON.base, p => { p.roundRect(-14, -57, 15.8, 7, 2); }, chIron(3, 2, 1.4, 1.4));
+  penFill(g, el ? el.mid : '#ff9a3a', p => { p.ellipse(-6.2, -56.4, 5.4, 1.5, 0, 0, TAU); });
+  // 통
+  penPart(g, CH_IRON.base, p => { p.moveTo(-18, -22); p.quadraticCurveTo(-17, -30, -6, -30); p.lineTo(14, -30); p.lineTo(16, 24); p.lineTo(-12, 24); p.quadraticCurveTo(-19, 22, -19, 12); p.closePath(); }, chIron(4, 4, 2, 2.6, 1.8));
+  // 아궁이: 안에서 타는 불과 쇠창살
+  penPart(g, el ? el.mid : '#ffb02e', p => { p.moveTo(-14.4, 13); p.lineTo(-14.4, -6); p.quadraticCurveTo(-13.4, -16, -4.6, -16); p.quadraticCurveTo(4, -16, 5, -6); p.lineTo(5, 13); p.closePath(); }, {
+    line: 2.2, ink: CH_IRON.ink,
+    inside: c => { const grad = c.createLinearGradient(0, 14, 0, -16); grad.addColorStop(0, el ? el.core : '#fff6c4'); grad.addColorStop(0.4, el ? el.mid : '#ffbe3c'); grad.addColorStop(1, el ? el.edge : '#e8501c'); c.fillStyle = grad; c.fillRect(-20, -20, 30, 36); },
+  });
+  penLine(g, CH_IRON.ink, 2.4, p => { for (const x of [-9.6, -4.7, 0.2]) { p.moveTo(x, -15); p.lineTo(x, 13); } p.moveTo(-14, 1); p.lineTo(5, 1); });
+  chGlow(g, -5, -1, el ? 34 : 30, el ? el.glow : '#ff8a2e', (0.6 + Math.sin(K.ph * 3) * 0.06) * fire);
+  for (const [x, y] of [[-14, -23], [10, -24], [-13, 19], [10, 19]]) penBlob(g, CH_GOLD.base, x, y, 1.8, 1.8, 0, { line: 1.1, ink: CH_GOLD.ink });
+  // 굴뚝 위로 오르는 불티(여덟 장을 돌면 처음으로 이어진다)
+  if (fire >= 1) for (const [i, x] of [[0, -9], [1, -3], [2, -6]]) {
+    const t = ((K.ph / TAU) + i / 3) % 1;
+    penOnly(() => { g.globalAlpha = 1 - t; g.fillStyle = el ? (i === 1 ? el.core : el.mid) : i === 1 ? '#ffe08a' : '#ff9a3a'; g.beginPath(); g.arc(x - 6.2 - t * (6 + K.run * 16) + Math.sin(t * 7 + i) * 2, -60 - t * 22 * (1 - K.run * 0.5), 2.3 * (1 - t * 0.6), 0, TAU); g.fill(); g.globalAlpha = 1; });
+  }
+  g.restore();
+}
+// 몸통: 단단한 어깨와 가죽 앞치마, 쇠징 박은 가슴판
+function chDodamBody(g, P, K, armor) {
+  const w = K.flap * 0.4;
+  chPart(g, P.shirt, [[-19, -68], [-29, -54, 3], [-24, -28, 2.4], [23, -28], [28, -54, 2.4], [20, -68, 3]], { shade: P.shirtShade, light: P.shirtLight, sx: 5, sy: 4, lx: 2.2, ly: 2.6, line: 1.8, ink: P.shirtInk });
+  // 앞치마
+  const hem = [[-21 - K.run * 3, -13 + w], [-9, -8.6 + w, 1.4], [6, -8.6 + w * 0.6, 1], [21 - K.run * 2, -14 + w * 0.4, 1.6]];
+  chPart(g, P.apron, [[-13, -58], [-14, -44, -1], [-21, -33, 1], ...hem, [22, -33, 1], [17, -44, 1], [17, -58, -1]], {
+    shade: P.apronShade, light: P.apronLight, sx: 4, sy: 4, lx: 1.8, ly: 2, line: 1.8, ink: P.apronInk,
+    inside: c => {
+      c.strokeStyle = P.apronShade; c.lineWidth = 5; c.beginPath(); chPoly(c, hem, false); c.stroke();
+      c.strokeStyle = P.apronLight; c.lineWidth = 1.3; c.setLineDash([3.4, 2.6]); c.beginPath(); chPoly(c, hem.map(([x, y, b]) => [x * 0.94, y - 4.6, b]), false); c.stroke(); c.setLineDash([]);
+      // 불똥에 그을린 자리
+      c.fillStyle = 'rgba(58,24,12,0.5)';
+      for (const [x, y, q] of [[-12, -20, 2.4], [15, -23, 1.8], [-7, -17, 1.3]]) { c.beginPath(); c.ellipse(x, y, q, q * 0.8, 0, 0, TAU); c.fill(); }
+    },
+  });
+  // 주머니에 꽂은 집게
+  penLimb(g, CH_IRON.base, 2.6, p => { p.moveTo(9, -22); p.quadraticCurveTo(6.6, -31, 8.4, -36); p.moveTo(13, -22); p.quadraticCurveTo(15.6, -31, 13.8, -36); }, { inner: 1.3, ink: CH_IRON.ink, light: CH_IRON.light });
+  penPart(g, P.guard, p => { p.roundRect(3.6, -27, 14.6, 11.6, 2.4); }, { shade: P.guardShade, light: P.guardLight, sx: 1.6, sy: 2.4, lx: 1, ly: 1.4, line: 1.5, ink: P.apronInk });
+  // 가슴판
+  if (armor) {
+    const stone = { shade: '#5d6480', light: '#f0f3ff', sx: 3, sy: 3, lx: 1.4, ly: 1.8, line: 1.8, ink: '#262b44' };
+    penPart(g, '#a4abc4', p => { p.moveTo(-17, -40); p.lineTo(-17, -62); for (let i = 0; i < 4; i++) { const x = -17 + i * 9.4; p.lineTo(x, -66); p.lineTo(x + 5.4, -66); p.lineTo(x + 5.4, -61); p.lineTo(x + 9.4, -61); } p.lineTo(20.6, -40); p.quadraticCurveTo(2, -31, -17, -40); p.closePath(); }, stone);
+    penLine(g, '#5d6480', 1.5, p => { p.moveTo(-17, -52); p.lineTo(20, -52); p.moveTo(-8, -61); p.lineTo(-8, -52); p.moveTo(12, -61); p.lineTo(12, -52); p.moveTo(-12, -52); p.lineTo(-12, -39); p.moveTo(16, -52); p.lineTo(16, -39); });
+    penPart(g, '#ff8a2e', chFlame(2, -38, 14, 23), { light: '#ffe694', lx: 1.6, ly: 5, line: 1.7, ink: '#7a2c12' });
+    chGlow(g, 2, -46, 20, '#ff9a3a', 0.4);
+  }
+  // 허리띠
+  penPart(g, '#5a3220', p => { p.moveTo(-24.6, -37); p.quadraticCurveTo(0, -31, 24, -37); p.lineTo(23.6, -29.6); p.quadraticCurveTo(0, -23.6, -23.8, -29.6); p.closePath(); }, { shade: '#341a10', light: '#a86e46', sx: 2, sy: 2.4, lx: 0.8, ly: 1.4, line: 1.7, ink: '#200e08' });
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-6.6, -38.6, 14, 12, 2.6); }, chBrass(2, 2.2, 1.7));
+  penPart(g, '#5a3220', chFlame(0.4, -28.8, 5.6, 8.6), { line: 0 });
+}
+// 굵은 팔 하나: 어깨 → 팔꿈치 → 손목. 맨 윗팔에 쇠고리, 팔뚝에 징 박은 가죽 보호대
+const CH_GLOVE = Object.freeze({ base: '#d79a5a', light: '#ffdca4', shade: '#8f5a2c', ink: '#3a1c0e' });
+function chDodamArm(g, P, sx, sy, ex, ey, wx, wy, dim, turn) {
+  const skin = dim ? P.skinShade : P.skin;
+  const o = { inner: 1.8, ink: P.skinInk, light: dim ? P.skin : P.skinLight };
+  penLimb(g, skin, 13, p => { p.moveTo(sx, sy); p.quadraticCurveTo((sx + ex) / 2 - (dim ? -2 : 4), (sy + ey) / 2, ex, ey); }, o);
+  const dx = wx - ex;
+  const dy = wy - ey;
+  const d = Math.hypot(dx, dy) || 1;
+  const ax = dx / d;
+  const ay = dy / d;
+  const at = (t, k) => [ex + dx * t - ay * k, ey + dy * t + ax * k];
+  // 팔뚝: 손목보다 굵다
+  chPart(g, P.guard, [at(-0.16, -7), [...at(0.36, -9.4), 1], [...at(1, -6), 1], [...at(1, 6), 1], [...at(0.36, 9.4), 1], [...at(-0.16, 7), 1]], { shade: P.guardShade, light: P.guardLight, sx: 2.4, sy: 3, lx: 1.6, ly: 1.8, line: 1.8, ink: P.guardInk });
+  for (const t of [0.12, 0.72]) penLimb(g, CH_IRON.base, 3.4, p => { p.moveTo(...at(t, -8.4)); p.lineTo(...at(t, 8.4)); }, { inner: 1.4, ink: CH_IRON.ink, light: CH_IRON.light, cap: 'butt' });
+  chFist(g, wx + ax * 5, wy + ay * 5, 7.8, CH_GLOVE, turn);
+}
+// 어깨: 걷어붙인 소매, 갑옷이면 성벽 모양 돌 어깨
+function chDodamShoulder(g, P, x, y, s, armor) {
+  if (!armor) {
+    const o = { shade: P.shirtShade, light: P.shirtLight, sx: 2.6, sy: 3, lx: 1.6, ly: 2, line: 1.8, ink: P.shirtInk };
+    chSoft(g, P.shirt, [[x - s * 10, y - 6], [x + s * 1, y - 10], [x + s * 11, y - 3], [x + s * 13, y + 8, 1], [x - s * 4, y + 11, 1]], o);
+    chPart(g, P.shirtLight, [[x + s * 14.4, y + 5], [x + s * 14, y + 10.4, s], [x - s * 5.6, y + 14, s * 2], [x - s * 5, y + 8]], { shade: P.shirt, sx: 1, sy: 2, line: 1.6, ink: P.shirtInk });
+    chStroke(g, P.shirtInk, 1.6, [[x + s * 7, y + 6], [x + s * 4, y - 3, s * 1.4]], 0.4, 0);
+    return;
+  }
+  penPart(g, '#a4abc4', p => { p.moveTo(x - 14, y + 8); p.lineTo(x - 13, y - 7); for (let i = 0; i < 3; i++) { const q = x - 13 + i * 9.4; p.lineTo(q, y - 13); p.lineTo(q + 6, y - 13); p.lineTo(q + 6, y - 8); p.lineTo(q + 9.4, y - 8); } p.lineTo(x + 13, y + 8); p.quadraticCurveTo(x, y + 13, x - 14, y + 8); p.closePath(); }, { shade: '#5d6480', light: '#f0f3ff', sx: 3, sy: 3, lx: 1.4, ly: 1.8, line: 1.8, ink: '#262b44' });
+  penPart(g, '#ff8a2e', chFlame(x, y - 9, 11, 19), { light: '#ffe694', lx: 1.4, ly: 4, line: 1.6, ink: '#7a2c12' });
+  chGlow(g, x, y - 16, 17, '#ff9a3a', 0.45);
+}
+function chDodamHead(g, P, K, o) {
+  const { blink = false, mood = 'brave', run = 0 } = o;
+  const b = K.late * 0.3;
+  const B = { shade: P.bandShade, light: P.bandLight, sx: 1, sy: 2.6, lx: 0.8, ly: 1.6, line: 1.7, ink: P.bandInk };
+  // 머리띠 꼬리
+  for (const [y, k, long] of [[-6, 0, 30], [-9, 1, 36]]) chPart(g, k ? P.band : P.bandShade, [[-19, y - 5], [-30, y - 8 + b, 2], [-long - run * 12, y + 6 - run * 10 + b * 2, 2], [-long + 5 - run * 11, y + 7 - run * 9 + b * 2], [-long + 6 - run * 10, y + 13 - run * 9 + b * 2], [-28, y + 2 + b, -2], [-18, y + 5, -1]], B);
+  // 상투와 뒷머리
+  const H = { shade: P.hairShade, light: P.hairLight, sx: 2, sy: 2.4, lx: 1.4, ly: 1.8, line: 1.8, ink: P.hairInk };
+  for (const [x1, y1, q, w] of [[-31, -33, 8, 6], [-26, -45, 7, 6.4], [-13, -50, 5, 6.4], [-1, -46, -3, 5.4]]) chLock(g, P, -5, -27, x1 + b - run * 5, y1 + b * 0.6 + run * 4, w, q, { gleam: 0.5, ink: 2 });
+  penPart(g, P.band, p => { p.roundRect(-13, -31.6, 16, 6.4, 2.6); }, B);
+  chPart(g, P.hair, [[-24, 8], [-28, -8, 3], [-19, -24, 4], [2, -30, 3.4], [20, -24, 3], [27, -10, 2], [26, 6, 1], [-6, 12]], H);
+  for (const [x0, y0, x1, y1, q] of [[-6, -29, -20, -14, -3], [0, -29.6, 2, -20, 0], [5, -29, 18, -17, 3]]) chStroke(g, P.hairLight, 2.4, [[x0, y0], [x1, y1, q]], 0, 0);
+  // 귀와 귀고리
+  penPart(g, P.skin, p => { p.ellipse(-18.6, 2, 5.6, 7, -0.2, 0, TAU); p.closePath(); }, { shade: P.skinShade, sx: 1, sy: 2, line: 1.7, ink: P.skinInk });
+  penLimb(g, CH_GOLD.base, 1.8, p => { p.arc(-19.4, 11, 3.2, 0, TAU); }, { inner: 1.1, ink: CH_GOLD.ink });
+  chSoft(g, P.skin, [[-17, -10], [-17, 4], [-12, 16], [2, 21], [16, 18], [23, 8], [24.4, -2], [22, -12], [12, -20], [-8, -20]], {
+    light: P.skinLight, lx: 1.4, ly: 1, line: 1.8, ink: P.skinInk,
+    inside: c => { c.fillStyle = P.skinShade; c.beginPath(); c.moveTo(-24, -24); c.lineTo(30, -24); c.lineTo(28, -8); c.quadraticCurveTo(4, -13, -20, -5); c.closePath(); c.fill(); },
+  });
+  // 수염: 두툼한 덩어리에서 세 갈래로 땋아 내린다. 끝은 숯불처럼 달았다
+  chPart(g, P.hair, [[-19.6, -6], [-25, 10, 3], [-24, 26 + b, 2], [-17, 38 + b, 1.6], [-11, 31 + b, -1], [-5, 47 + b, 2], [2.6, 50 + b, 1], [9, 45 + b, 1], [12.6, 31 + b, 1], [20, 36 + b, -1], [26, 24 + b, 2], [28, 8, 2], [25.6, -6, 2], [22.6, 5, -2], [9, 9, -2], [-9, 9, 2], [-16.4, 3, -1.6]], {
+    ...H, sx: 3, sy: 4, lx: 1.8, ly: 2.4,
+    inside: c => { const grad = c.createLinearGradient(0, 20 + b, 0, 49 + b); grad.addColorStop(0, '#ff6a1e00'); grad.addColorStop(0.4, '#ff6a1ecc'); grad.addColorStop(0.72, '#ff9a34'); grad.addColorStop(1, '#ffe48c'); c.fillStyle = grad; c.fillRect(-34, 14, 70, 44); },
+  });
+  chGlow(g, 3, 42 + b, 20, '#ff8a2e', 0.5);
+  for (const [x0, y0, x1, y1, q, w] of [[-13, 14, -17, 33, 3, 2.4], [-6, 16, -3.6, 42, 3, 2.4], [5, 17, 6.6, 42, -2, 2.4], [14, 15, 19.6, 32, -3, 2.4], [-20, 6, -21.4, 24, 2, 2]]) chStroke(g, P.hairInk, w, [[x0, y0], [x1, y1 + b, q]], 0.1, 0);
+  for (const [x0, y0, x1, y1, q] of [[-9.6, 15, -11, 27, 2], [0, 17, 1, 30, 1], [10, 16, 13, 27, -2]]) chStroke(g, P.hairLight, 2.6, [[x0, y0], [x1, y1 + b, q]], 0, 0);
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-6, 33 + b, 16.4, 6, 2.4); }, chBrass(2, 1.6, 1.6));
+  // 입: 콧수염 밑으로 드러난 이
+  penOnly(() => {
+    if (mood === 'sad') return;
+    g.fillStyle = '#6e1f2a'; g.beginPath(); g.moveTo(0.6, 15); g.quadraticCurveTo(9.6, 17, 19, 14); g.quadraticCurveTo(17, 23, 9.4, 23); g.quadraticCurveTo(2, 22.4, 0.6, 15); g.fill();
+    g.fillStyle = '#fffaf0'; g.beginPath(); g.moveTo(1.6, 15.2); g.quadraticCurveTo(9.6, 17, 18, 14.4); g.lineTo(17.2, 17.8); g.quadraticCurveTo(9.6, 20.4, 2.6, 18.6); g.fill();
+  });
+  // 콧수염: 양 끝이 말려 올라간다
+  for (const [x1, y1, x2, y2, q] of [[-8, 16, -15.4, 8.6, 1], [22, 14.4, 28.4, 6.4, -1]]) chPart(g, P.hair, [[9.4, 7.4], [x1 + q * 6, 7 + (q > 0 ? 1 : 0.4), -q * 1.4], [x2, y2, q * 3], [x1, y1 + 2.4, -q * 4], [9.4, 14.4, -q * 3.4]], { ...H, sx: 1.6, sy: 2.4, lx: 1, ly: 1.4 });
+  // 눈 · 눈썹 · 코
+  const E = { iris: P.iris, deep: P.irisDeep, look: 0.7, droop: 0.12 };
+  if (blink) { chShut(g, -3, 0.6, 4.8, -1); chShut(g, 15.4, 0.4, 4, -1); }
+  else { chEye(g, -3, -0.8, 4.8, 5.8, E); chEye(g, 15.4, -1, 4, 5.4, { ...E, side: -1 }); }
+  penBlob(g, P.skin, 9, 5.6, 5.8, 4.6, 0, { shade: '#e8815c', light: P.skinLight, sx: 1.6, sy: 2, lx: 1.2, ly: 1.4, line: 1.6, ink: P.skinInk });
+  if (mood === 'sad') { chStroke(g, P.hairInk, 6, [[-10, -7], [3, -10.6, 1.4]], 0.4, 0.3); chStroke(g, P.hairInk, 5.4, [[11, -10.8], [22, -7.4, 1.4]], 0.3, 0.4); }
+  else { chStroke(g, P.hairInk, 7, [[-11.6, -11], [4, -6.6, 1.8]], 0.35, 0.6); chStroke(g, P.hairInk, 6.4, [[10.6, -6.8], [23, -11.4, 1.8]], 0.6, 0.35); chStroke(g, P.hair, 3, [[-10, -10.4], [2.4, -7.2, 1.6]], 0.2, 0.4); chStroke(g, P.hair, 2.8, [[12, -7.4], [21.6, -10.8, 1.6]], 0.4, 0.2); }
+  // 머리띠와 물안경
+  chPart(g, P.band, [[-22, -7], [-23.4, -17, 1], [2, -23.6, 3.4], [26, -17, 3.4], [26, -8, 1], [2, -14, -3]], B);
+  for (const [x, y, q] of [[-6, -18.6, 8.4], [12.6, -19.2, 7.8]]) {
+    penBlob(g, CH_GOLD.base, x, y, q, q * 0.92, 0, chBrass(1.8, 2, 1.7));
+    penBlob(g, '#2f7fa8', x, y, q * 0.64, q * 0.58, 0, { shade: '#164a72', light: '#bff2ff', sx: 1.4, sy: 1.6, lx: 1, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
+    penFill(g, '#ffffff', p => { p.ellipse(x - q * 0.24, y - q * 0.24, q * 0.2, q * 0.13, -0.6, 0, TAU); });
+  }
+  penPart(g, CH_GOLD.shade, p => { p.rect(1.6, -20.6, 4, 3.4); }, { line: 1.3, ink: CH_GOLD.ink });
+}
+// 화덕 불빛은 등 쪽(왼쪽)에서, 달군 망치 빛은 오른쪽 위에서
+const CH_FORGE = Object.freeze({
+  id: 'forge',
+  wash: [{ x: 66, y: 20, r: 96, color: '#5a62c8', mode: 'multiply', alpha: 0.24 }, { x: -46, y: -48, r: 70, color: '#ff9a3a', mode: 'soft-light', alpha: 0.6 }, { x: 60, y: -96, r: 66, color: '#ffb860', mode: 'soft-light', alpha: 0.5 }],
+  rim: { x: -50, y: -56, r: 66, color: '#ffb25a', dx: -1, dy: -0.2, alpha: 0.75 },
+});
+// 쓰러짐: 망치를 거꾸로 짚고 버틴다. 화덕 불도 사그라든다
+function chDodamDown(g, f) {
+  const P = CH_DODAM;
+  const K = chStride(f, false, 0, 0, 0);
+  penShadow(g, 23, 5.4, 0.44);
+  return chStage(g, function* (g2) {
+    g2.save(); g2.translate(0, 25); chDodamForge(g2, P, K, 0.35 + (Math.floor(f) % 2) * 0.15); g2.restore();
+    for (const [x, C] of [[14, chDim(P)], [-9, P]]) { g2.save(); g2.translate(x, -13.4); chBoot(g2, C, 1.14, { steel: true }); g2.restore(); }
+    g2.save(); g2.translate(41, -62); g2.rotate(Math.PI + 0.05); chHammer(g2, 46, 0.86, 0.15); g2.restore();
+    chDodamArm(g2, P, 21, -44, 29, -36, 34, -48, true, -0.2);
+    chDodamShoulder(g2, P, 21, -46, 1, false);
+    g2.save(); g2.translate(0, 13); chDodamBody(g2, P, K, false); g2.restore();
+    g2.save();
+    g2.translate(9, -67);
+    g2.rotate(0.22);
+    g2.scale(0.95, 0.95);
+    chDodamHead(g2, P, K, { mood: 'sad', blink: true });
+    g2.restore();
+    chDodamArm(g2, P, -23, -44, -26, -27, -4, -20, false, 0.2);
+    chDodamShoulder(g2, P, -24, -46, -1, false);
+  }, CH_FORGE);
+}
+function heroDrawDodam(g, f, moving, pose, swinging, look = '', guard = false) {
+  if (pose === 'crouch' || pose === 'down') return chDodamDown(g, f);
+  const P = CH_DODAM;
+  const armor = look.includes('A');
+  const { el } = chLook(look);
+  const K = chStride(f, moving, 13, 8, 4.4);
+  const r = K.run;
+  if (pose !== 'bust') penShadow(g, 18, 5, 0.44);
+  const D = chDim(P);
+  const lift = g2 => { g2.save(); g2.rotate(r * 0.09); g2.translate(0, -K.bob - 1); };
+  const paint = function* (g2) {
+    lift(g2);
+    chDodamForge(g2, P, K, 1, el);
+    g2.restore();
+    if (pose !== 'bust') {
+      chLeg(g2, 9 + r * 2, -30 - K.bob, K.foot(Math.PI), D, { x: 11.4, wide: 16, len: 11, boot: 1.14, ankle: 13, steel: true });
+      chLeg(g2, -9 + r * 2, -30 - K.bob, K.foot(0), P, { x: -10, wide: 16, len: 11, boot: 1.14, ankle: 13, steel: true });
+    }
+    yield;
+    lift(g2);
+    const s = Math.sin(K.ph + Math.PI) * r;
+    if (swinging) {
+      // 두 손을 배 앞에 모은다. 망치와 쥔 손은 rosterFx가 HERO_GRIP에서 돌려 그린다
+      chDodamArm(g2, P, 20, -60, 28, -50, 15, -45, true, -0.4);
+    } else if (pose !== 'bust') {
+      const hy = -44 + Math.sin(K.ph) * (r ? 1.8 : 0.7);
+      g2.save();
+      g2.translate(35, hy);
+      g2.rotate(0.34 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.04 : 0.012));
+      chHammer(g2, 50, 0.9, 0.5, el);
+      g2.restore();
+      chDodamArm(g2, P, 20, -59, 25, -48, 30, hy + 1, true, -0.1);
+    }
+    chDodamShoulder(g2, P, 21, -61, 1, armor);
+    yield;
+    chDodamBody(g2, P, K, armor);
+    if (guard) chMuffler(g2, K, { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' });
+    yield;
+    g2.save();
+    g2.translate(4 + r * 2, -86);
+    g2.rotate(r * -0.04 + Math.sin(K.ph) * 0.016);
+    g2.scale(0.95, 0.95);
+    chDodamHead(g2, P, K, { blink: !moving && Math.abs(f - 5) < 0.01, run: r });
+    g2.restore();
+    yield;
+    if (pose !== 'bust') {
+      if (swinging) chDodamArm(g2, P, -23, -58, -25, -46, 0, -44, false, 0.2);
+      else chDodamArm(g2, P, -25, -58, r ? -37 - s * 4 : -39, r ? -44 : -45, r ? -25 + s * 15 : -26, r ? -33 - Math.max(0, s) * 8 : -33, false, r ? 0.5 * s : 0.6);
+    }
+    chDodamShoulder(g2, P, -24, -60, -1, armor);
+    g2.restore();
+  };
+  return chStage(g, paint, chLight(CH_FORGE, el));
+}
+// 목에 두른 목도리(호위 표시). 피오는 제 목도리가 붉어지고, 나머지 둘은 이것을 덧두른다
+function chMuffler(g, K, S) {
+  const o = { shade: S.shade, light: S.light, sx: 2, sy: 3.4, lx: 1.4, ly: 2, line: 1.8, ink: S.ink };
+  const f = K.late * 0.5;
+  chPart(g, S.base, [[-18, -64], [-23 - K.run * 6, -50, 1.4], [-22 - K.run * 10 + f, -36, 1], [-16 - K.run * 10 + f, -38.6], [-11 - K.run * 8 + f, -35.4], [-10, -50, 1.4], [-9, -62]], o);
+  chSoft(g, S.base, [[-24, -71], [-22, -63], [-8, -57], [6, -55.6], [19, -58.8], [26, -66], [21, -72], [8, -67], [-8, -67.4]], o);
+  chStroke(g, S.ink, 1.6, [[-18, -66], [4, -60, -2]], 0.1, 0);
+}
+// 달무리(전설): 머리 뒤에 뜬 초승달 빛
+function chHalo(g, x, y) {
+  chGlow(g, x, y, 52, '#aebcff', 0.5);
+  penPart(g, '#eef3ff', p => { p.arc(x, y, 39, Math.PI * 0.86, Math.PI * 1.94); p.bezierCurveTo(x + 27, y - 38, x - 28, y - 42, x - 35.4, y + 16.6); p.closePath(); }, { shade: '#aab8f4', sx: 1.4, sy: 1.6, line: 1.5, ink: '#4a55a4' });
+  for (const [a, q] of [[-2.7, 3.4], [-1.57, 4.6], [-0.5, 3.4]]) penFill(g, '#fff6c8', chStarPath(x + Math.cos(a) * 44, y + Math.sin(a) * 44, q, -Math.PI / 2, 0.4));
+}
+
+// ───────────── 큰 그림(시작 화면 · 결과): 여덟 장을 한 번씩만 구워 두고 사이를 섞는다 ─────────────
+// 크게 그리면 한 장에 획이 수백 개라, 매 장 새로 그리던 시작 화면이 가장 무거운 화면이 된다. f는 소수도 된다. px = 그림 단위 하나가 차지하는 화면 점 수
+// 처음 한 장만 바로 굽고, 나머지는 부를 때마다 한 토막씩 구우며 그동안은 가까운 앞 장으로 버틴다
+const CH_WHO = Object.freeze({ pio: heroDrawPio, daol: heroDrawDaol, dodam: heroDrawDodam });
+const CH_SHOTS = 20;
+const chShots = new Map();
+const chShotSheets = [null, null];
+let chWait = null; // 토막 내어 굽는 중인 한 장 { set, id, canvas, steps }
+let chMix = null;
+const chShotF = i => (i === 5 ? 5.02 : i); // 꼭 5번 장일 때만 눈을 감는다
+function chShotNew(set, who, f, px, pose, slow) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(CH_BOX.w * CH_SIZE * px);
+  canvas.height = Math.ceil(CH_BOX.h * CH_SIZE * px);
+  const g = canvas.getContext('2d');
+  g.setTransform(px, 0, 0, px, -CH_BOX.x * CH_SIZE * px, -CH_BOX.y * CH_SIZE * px);
+  const draw = () => CH_WHO[who](g, f, false, pose, false, '');
+  const id = `${set}|${f}`;
+  if (slow) chWait = { set, id, canvas, steps: heroSteps(draw, chShotSheets) };
+  else { draw(); chShotKeep(id, canvas); }
+  return canvas;
+}
+function chShotKeep(id, canvas) {
+  chShots.delete(id);
+  if (chShots.size >= CH_SHOTS) chShots.delete(chShots.keys().next().value);
+  chShots.set(id, canvas);
+}
+function chShotHad(id) {
+  const had = chShots.get(id);
+  if (had) chShotKeep(id, had); // 최근에 쓴 것이 남는다
+  return had || null;
+}
+function heroShot(g, who, f, px, pose = null) {
+  const name = CH_WHO[who] ? who : 'pio';
+  const q = Math.min(12, px);
+  const set = `${name}|${q.toFixed(2)}|${pose || ''}`;
+  if (chWait && chWait.set !== set) chWait = null;
+  if (chWait && (!chWait.steps || chWait.steps.next().done)) { chShotKeep(chWait.id, chWait.canvas); chWait = null; }
+  const i = Math.floor(f) % CH_FRAMES;
+  let mix = f - Math.floor(f);
+  const need = k => {
+    const had = chShotHad(`${set}|${k}`);
+    if (!had && !chWait) chShotNew(set, name, k, q, pose, true);
+    return had;
+  };
+  let a = need(mix > 0.01 ? chShotF(i) : i);
+  if (!a) {
+    mix = 0;
+    for (let k = 1; k < CH_FRAMES && !a; k++) a = chShotHad(`${set}|${chShotF((i + CH_FRAMES - k) % CH_FRAMES)}`);
+    if (!a) { chWait = null; a = chShotNew(set, name, chShotF(i), q, pose, false); }
+  }
+  let shot = a;
+  const b = mix > 0.01 ? need(chShotF((i + 1) % CH_FRAMES)) : null;
+  if (b) {
+    const [canvas, c] = chSheet(chMix, a.width, a.height);
+    chMix = canvas;
+    c.globalAlpha = 1 - mix;
+    c.drawImage(a, 0, 0);
+    c.globalCompositeOperation = 'lighter'; // 두 장의 몫을 더해 정확히 한 장이 되게(빛 번짐이 아니다)
+    c.globalAlpha = mix;
+    c.drawImage(b, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    shot = canvas;
+  }
+  g.drawImage(shot, 0, 0, a.width, a.height, CH_BOX.x * CH_SIZE, CH_BOX.y * CH_SIZE, a.width / q, a.height / q);
+}
+
 // ── src/render/figureArt.js ──
-// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주인공 셋(피오 · 다올 · 도담)과 주민 · 아이 · 이름 있는 이웃.
-// 전 그림은 앞을 보고 똑바로 선 스티커였다(셋의 얼굴 · 몸이 같고 망토 색만 달랐다). 이제는
-//   · 비스듬히 오른쪽을 보고, 걸으면 몸이 앞으로 쏠리고 자락 · 목도리 · 머리가 뒤로 날린다
-//   · 주인공마다 멀리서 갈리는 물건 하나: 피오 = 긴 후드 꼬리와 큰 등불 지팡이, 다올 = 제 키만 한 바늘과 실타래, 도담 = 머리보다 큰 망치와 등에 진 화덕
-//   · 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
+// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroArt.js.
+// 비스듬히 오른쪽을 보고, 걸으면 몸이 앞으로 쏠리고 자락이 뒤로 날린다. 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
 // 모든 함수는 (g, f, …) 꼴. 원점은 발밑 가운데, 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
+
 
 
 
@@ -21315,30 +22765,9 @@ function figEyes(g, hx, hy, s, o) {
     else penLine(g, '#8a4034', 1 * s, p => { p.moveTo(mx - 1.6 * s, hy + 3.9 * s); p.quadraticCurveTo(mx + 0.3 * s, hy + 5.6 * s, mx + 2.1 * s, hy + 3.5 * s); });
   });
 }
-// 장화 한 짝
-function figBoot(g, x, y, s, C) {
-  penPart(g, C.boot, p => {
-    p.moveTo(x - 3.2 * s, y - 7.4 * s); p.lineTo(x + 2.6 * s, y - 7.4 * s); p.quadraticCurveTo(x + 2.8 * s, y - 4.4 * s, x + 5.8 * s, y - 3.4 * s); p.quadraticCurveTo(x + 7 * s, y + 0.4, x + 3 * s, y + 0.4); p.lineTo(x - 3 * s, y + 0.4);
-    p.quadraticCurveTo(x - 4.6 * s, y - 3 * s, x - 3.2 * s, y - 7.4 * s); p.closePath();
-  }, { shade: C.bootShade, light: C.bootLight, sx: 1 * s, sy: 1.8 * s, lx: 0.8 * s, ly: 1 * s, line: 0.8 });
-}
 // 다섯 갈래 별
 function figStar(g, x, y, r, fill, rot = -Math.PI / 2, o = {}) {
   penPart(g, fill, p => { for (let i = 0; i < 10; i++) { const a = rot + (i / 10) * TAU; const rr = i % 2 ? r * 0.48 : r; if (i === 0) p.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else p.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } p.closePath(); }, { line: 0.7, ...o });
-}
-
-// ── 주인공 외형 열쇠(signatureFx.lookKey): 'S{빛탄 단계}{e=진화}M{별똥별 단계}{e}C(은하수)H(달무리)' · 도담 'A'(불꽃 요새 갑옷) ──
-const FIG_STAFF = [1, 1.12, 1.24, 1.36, 1.5];
-function figLook(look) {
-  const out = { staff: 1, staffEvo: false, star: 0, starEvo: false, cape: false, halo: false };
-  if (!look) return out;
-  const sm = /S(\d)(e?)/.exec(look);
-  if (sm) { out.staff = clamp(Number(sm[1]) || 1, 1, 5); out.staffEvo = sm[2] === 'e'; }
-  const mm = /M(\d)(e?)/.exec(look);
-  if (mm) { out.star = Number(mm[1]) || 0; out.starEvo = mm[2] === 'e'; }
-  out.cape = look.includes('C');
-  out.halo = look.includes('H');
-  return out;
 }
 // 걸음 · 숨: 인물 모두가 같은 박자를 쓴다
 function figStride(f, moving, step, lift, hop) {
@@ -21350,397 +22779,6 @@ function figStride(f, moving, step, lift, hop) {
     back: moving ? 1 : 0,
     foot(o) { return moving ? { dx: Math.sin(ph + o) * step, up: Math.max(0, Math.cos(ph + o)) * lift } : { dx: 0, up: 0 }; },
   };
-}
-
-// ───────────── 피오: 긴 후드 꼬리 끝의 불씨 방울 · 갈라진 주황 목도리 · 갈고리 지팡이에 매단 큰 등불 ─────────────
-const FIG_PIO = Object.freeze({ cloak: '#3ccb98', light: '#b4f7d8', shade: '#1b7f70', inner: '#0f3f45', hem: '#ffd36a', hemShade: '#c98a2c', scarf: '#ff9a35', scarfLight: '#ffd592', scarfShade: '#cc5a20', hair: '#6e3f26', hairLight: '#a96a3e', iris: '#1f9a86', boot: '#8a5232', bootShade: '#55301f', bootLight: '#c08455', glove: '#a0663c', gloveShade: '#6b4024', bobble: '#ffb23e' });
-const FIG_PIO_STAR = Object.freeze({ ...FIG_PIO, cloak: '#3c4fb8', light: '#a9c2ff', shade: '#1c2566', inner: '#0c1236', hem: '#cfe0ff', hemShade: '#7a92d8' });
-function figPioScarfTails(g, P, K, guard) {
-  // 목도리 두 가닥: 달리면 뒤로 길게 뻗는다
-  const reach = 7 * K.back;
-  const C = guard ? { a: '#e0483e', s: '#93202c', l: '#ff9a80' } : { a: P.scarf, s: P.scarfShade, l: P.scarfLight };
-  penPart(g, C.s, p => { p.moveTo(-5, -29); p.quadraticCurveTo(-16 - reach, -27 - K.flap, -24 - reach, -18 - K.flap * 1.4 + (1 - K.back) * 5); p.lineTo(-21 - reach, -15 + (1 - K.back) * 5); p.lineTo(-19 - reach, -13 - K.flap + (1 - K.back) * 5); p.quadraticCurveTo(-13, -21, -3, -24); p.closePath(); }, { line: 0.8 });
-  penPart(g, C.a, p => { p.moveTo(-4, -31); p.quadraticCurveTo(-17 - reach, -34 + K.flap, -28 - reach * 1.3, -27 + K.flap * 1.5 + (1 - K.back) * 7); p.lineTo(-25 - reach * 1.2, -23.6 + K.flap + (1 - K.back) * 7); p.lineTo(-25 - reach * 1.1, -20 + K.flap * 1.2 + (1 - K.back) * 7); p.quadraticCurveTo(-15 - reach * 0.6, -27 + K.flap * 0.6, -3, -25); p.closePath(); }, { shade: C.s, light: C.l, sx: 0, sy: 2.4, lx: 0.4, ly: 1.3, line: 0.8 });
-}
-function figPioHoodTail(g, P, K, L) {
-  const r = 5 * K.back;
-  const tx = -33 - r;
-  const ty = -45 + K.flap * 1.7 + (1 - K.back) * 3;
-  penPart(g, P.cloak, p => {
-    p.moveTo(-12, -49);
-    p.quadraticCurveTo(-20 - r * 0.4, -57 + K.flap * 0.5, -27 - r, -51 + K.flap);
-    p.quadraticCurveTo(-31 - r, -48 + K.flap * 1.2, tx, ty);
-    p.quadraticCurveTo(-37 - r, -56 + K.flap, -27 - r, -62 + K.flap * 0.6);
-    p.quadraticCurveTo(-15, -69, 1, -60);
-    p.closePath();
-  }, { shade: P.shade, light: P.light, sx: 0.6, sy: 3, lx: 0.8, ly: 1.8 });
-  if (L.star > 0) figStar(g, tx, ty + 1, L.starEvo ? 9.4 : 6.4 + L.star * 0.5, L.starEvo ? '#ffe75e' : '#ffd440', -Math.PI / 2 + 0.25, { shade: '#e09a24', light: '#fffbe0', sx: 1.2, sy: 1.6, lx: 0.7, ly: 1 });
-  else {
-    penBlob(g, P.bobble, tx, ty + 1.4, 3.7, 3.7, 0, { shade: '#e0701e', light: '#fff3c0', sx: 1.1, sy: 1.4, lx: 0.9, ly: 1.1, line: 0.7 });
-    penGlow(g, tx, ty + 1.4, 9, '#ffb03e', 0.5);
-  }
-}
-function figHoodedHead(g, P, o) {
-  // 원점 = 머리 가운데. 얼굴은 오른쪽으로 치우친 후드 구멍 안에 있다
-  const { blink, mood, L, round = 0 } = o;
-  penPart(g, P.cloak, p => {
-    p.moveTo(-14.5, 6);
-    p.quadraticCurveTo(-19 - round, -5, -12.4, -13);
-    p.quadraticCurveTo(-5, -19.4, 5, -17.4);
-    p.quadraticCurveTo(17, -14.6, 16.6, -1.4);
-    p.quadraticCurveTo(16.4, 8, 10, 12.4);
-    p.quadraticCurveTo(0, 16.4, -9.4, 13);
-    p.closePath();
-  }, { shade: P.shade, light: P.light, sx: 2.2, sy: 3.4, lx: 1.8, ly: 2.6 });
-  penBlob(g, P.inner, 4.4, 0.8, 11.2, 11, 0, { line: 0 });
-  penLine(g, L && L.starEvo ? '#ffd23f' : P.light, 2.1, p => { p.ellipse(4.4, 0.8, 11.6, 11.4, 0, Math.PI * 0.86, Math.PI * 2.1); });
-  penBlob(g, FIG_SKIN.base, 5.2, 2, 9.7, 9.2, 0, { shade: FIG_SKIN.shade, sx: 0.4, sy: 2, line: 0 });
-  penFill(g, P.hair, p => { p.moveTo(-4.8, 2.4); p.quadraticCurveTo(-6, -9.6, 5, -10); p.quadraticCurveTo(15.4, -9.6, 15.2, 0.4); p.lineTo(12.2, -4.2); p.lineTo(9.8, -0.4); p.lineTo(6.8, -5); p.lineTo(2.6, 0.2); p.lineTo(0.2, -4.4); p.lineTo(-2.4, 2.2); p.closePath(); });
-  penLine(g, P.hairLight, 1.2, p => { p.moveTo(-0.4, -6.6); p.quadraticCurveTo(4, -8.8, 9.6, -7); });
-  figEyes(g, 5.6, 3.4, 1.06, { iris: P.iris, mood, blink, brow: P.hair, gap: 8.4 });
-}
-function figPioCloak(g, P, K, starry) {
-  const s = K.back;
-  penPart(g, P.cloak, p => {
-    p.moveTo(-7, -30);
-    p.quadraticCurveTo(-14, -20, -16.4 - s * 3.4 - K.flap * 0.5, -10.4 + K.flap * 0.4);
-    p.quadraticCurveTo(-9, -5.4, -4, -8.4);
-    p.quadraticCurveTo(2, -5, 7, -8);
-    p.quadraticCurveTo(11, -6, 14.4 - s * 1.6, -10);
-    p.quadraticCurveTo(13, -21, 8.4, -30);
-    p.closePath();
-  }, {
-    shade: P.shade, light: P.light, sx: 3.2, sy: 2.6, lx: 1.4, ly: 1.4,
-    inside: c => {
-      // 금빛 단과 주름
-      c.strokeStyle = P.hemShade; c.lineWidth = 4.4;
-      const hem = () => { c.beginPath(); c.moveTo(-18 - s * 3.4, -10 + K.flap * 0.4); c.quadraticCurveTo(-9, -4.8, -4, -7.8); c.quadraticCurveTo(2, -4.4, 7, -7.4); c.quadraticCurveTo(11, -5.4, 16, -9.6); };
-      hem(); c.stroke();
-      c.strokeStyle = P.hem; c.lineWidth = 2.8; hem(); c.stroke();
-      c.strokeStyle = P.shade; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-6, -24); c.quadraticCurveTo(-9, -16, -9.6 - s, -9); c.moveTo(4.4, -20); c.quadraticCurveTo(5.4, -14, 5, -10); c.stroke();
-      if (starry) { for (const [x, y, r, col] of [[-9, -18, 1, '#fff'], [3, -22, 1.1, '#ffe08a'], [-4, -13.6, 0.9, '#fff'], [9, -16, 0.9, '#cfe0ff'], [-12, -13, 0.8, '#ffe08a']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } }
-    },
-  });
-  // 여밈: 잎 모양 금단추
-  penPart(g, P.hem, p => { p.moveTo(2, -25.4); p.quadraticCurveTo(6, -23.6, 2.4, -19.4); p.quadraticCurveTo(-1.6, -22.4, 2, -25.4); p.closePath(); }, { shade: P.hemShade, sx: 0.6, sy: 0.8, line: 0.6 });
-}
-function figPioStaff(g, P, K, L) {
-  const k = FIG_STAFF[L.staff - 1];
-  const far = 14.4 + (k - 1) * 13; // 등불이 커질수록 갈고리가 앞으로 나가 얼굴을 비운다
-  penLimb(g, L.staffEvo ? '#e8b84e' : '#9a6238', 3, p => { p.moveTo(-3.6, 17); p.quadraticCurveTo(1, -8, 2.6, -25); p.quadraticCurveTo(4, -35.4, far - 3, -34.4); p.quadraticCurveTo(far + 1.4, -33.4, far, -28.4); }, { light: L.staffEvo ? '#fff0b0' : '#d09a62' });
-  const lw = 10.6 * k;
-  const lh = 13 * k;
-  g.save();
-  g.translate(far, -28);
-  g.rotate(Math.sin(K.ph * (K.back ? 2 : 1) + 0.6) * (K.back ? 0.2 : 0.06));
-  figLantern(g, 0, 0, lw, lh, 1, L.staffEvo);
-  if (L.staffEvo) {
-    for (const [s, m] of [[-1, 0.55], [1, 1]]) penPart(g, '#fff3c0', p => { const a = s * lw * 0.5; p.moveTo(a, lh * 0.4); p.quadraticCurveTo(a + s * 7 * m, lh * 0.06, a + s * 9 * m, -2.4); p.quadraticCurveTo(a + s * 7 * m, lh * 0.4, a + s * 6.4 * m, lh * 0.64); p.quadraticCurveTo(a + s * 2 * m, lh * 0.56, a, lh * 0.66); p.closePath(); }, { shade: '#e8c060', sx: 0.6, sy: 1.6, line: 0.6 });
-  }
-  g.restore();
-  if (L.staffEvo) figStar(g, 8, -38.4, 4, '#ffd440', -Math.PI / 2, { light: '#fffbe0', lx: 0.6, ly: 0.8 });
-}
-function figDrawPio(g, f, moving, pose, guard, look = '') {
-  const L = figLook(look);
-  const P = L.cape ? FIG_PIO_STAR : FIG_PIO;
-  if (pose === 'down') return figRunnerDown(g, f, P, 'pio');
-  const K = figStride(f, moving, 7.4, 5.4, 2.6);
-  const blink = !moving && f === 5;
-  penShadow(g, 14, 4.4, 0.42);
-  const paint = () => {
-    g.save();
-    g.translate(0, -K.bob);
-    if (L.cape) penPart(g, P.shade, p => { p.moveTo(-6, -30); p.quadraticCurveTo(-20 - K.back * 6, -24 + K.flap, -27 - K.back * 8, -7 + K.flap * 1.4); p.quadraticCurveTo(-18, -2, -6, -6); p.closePath(); }, { light: '#5a74e0', lx: 1, ly: 2, inside: c => { for (const [x, y, r, col] of [[-16, -16, 1.1, '#fff'], [-22, -9, 1, '#ffe08a'], [-12, -9, 0.9, '#fff'], [-19, -12.6, 0.7, '#cfe0ff']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y + K.flap * 0.6, r, 0, TAU); c.fill(); } } });
-    figPioScarfTails(g, P, K, guard);
-    figPioHoodTail(g, P, K, L);
-    // 뒤쪽 팔(걸으면 흔든다)
-    const swing = moving ? Math.sin(K.ph) * 5 : 0;
-    penLimb(g, P.shade, 5.6, p => { p.moveTo(-6.4, -27); p.quadraticCurveTo(-12.6, -23, -13.6 - swing * 0.8, -17 - Math.abs(swing) * 0.2); });
-    penBlob(g, P.glove, -14 - swing * 0.9, -14.8 - Math.abs(swing) * 0.2, 3.3, 3.1, 0, { shade: P.gloveShade, sx: 1, sy: 1.1, line: 0.7 });
-    g.restore();
-    // 다리
-    for (const [x, o, back] of [[-4.4, Math.PI, true], [4.6, 0, false]]) {
-      const s = K.foot(o);
-      const fx = x + s.dx;
-      penLimb(g, back ? '#234a52' : '#2f6068', 5, p => { p.moveTo(x * 0.8, -13 - K.bob); p.quadraticCurveTo((x + fx) / 2 + 1.6, -9 - s.up * 0.6, fx - 0.4, -6 - s.up); });
-      figBoot(g, fx, -s.up, 1, back ? { boot: P.bootShade, bootShade: '#3c2016', bootLight: P.boot } : P);
-    }
-    g.save();
-    g.translate(0, -K.bob);
-    g.rotate(K.back * 0.05);
-    figPioCloak(g, P, K, L.cape);
-    // 목도리 감긴 자리
-    const S = guard ? { a: '#e0483e', s: '#93202c', l: '#ff9a80' } : { a: P.scarf, s: P.scarfShade, l: P.scarfLight };
-    penPart(g, S.a, p => { p.moveTo(-10, -31.6); p.quadraticCurveTo(0, -35, 11.6, -31.4); p.quadraticCurveTo(13.4, -27, 9.4, -25.4); p.quadraticCurveTo(0, -22.6, -8.6, -25.8); p.quadraticCurveTo(-12.4, -28, -10, -31.6); p.closePath(); }, { shade: S.s, light: S.l, sx: 1, sy: 2.4, lx: 0.6, ly: 1.5, inside: guard ? c => { c.strokeStyle = '#ffd36a'; c.lineWidth = 1.2; c.beginPath(); for (let x = -9; x < 12; x += 4) { c.moveTo(x, -34); c.lineTo(x + 2, -23); } c.stroke(); } : null });
-    g.save();
-    g.translate(1.4, -42.4);
-    g.rotate(K.back * 0.03 + Math.sin(K.ph) * 0.02);
-    figHoodedHead(g, P, { blink, mood: 'brave', L });
-    g.restore();
-    if (pose === 'bust') { g.restore(); return; } // 얼굴 그림(portraitArt.js): 손물건을 뺀다
-    // 지팡이와 앞팔
-    g.save();
-    g.translate(15.4, -18.6);
-    g.rotate(K.back * 0.1 + Math.sin(K.ph) * (moving ? 0.07 : 0.015));
-    figPioStaff(g, P, K, L);
-    g.restore();
-    penLimb(g, P.cloak, 6.2, p => { p.moveTo(7.6, -27); p.quadraticCurveTo(12.4, -25.6, 14.4, -21); }, { light: P.light });
-    penBlob(g, P.glove, 15.4, -18.4, 3.8, 3.6, 0, { shade: P.gloveShade, light: '#d29a66', sx: 1.1, sy: 1.3, lx: 0.7, ly: 0.9, line: 0.7 });
-    g.restore();
-  };
-  penFigure(g, paint, 2);
-}
-
-// ───────────── 다올: 제 키만 한 은바늘 · 등에 멘 실타래 · 어깨로 내린 은빛 땋은 머리 ─────────────
-const FIG_DAOL = Object.freeze({ cloak: '#9a6cf0', light: '#e0ccff', shade: '#5a349e', inner: '#24123f', hem: '#8ff5e0', hemShade: '#3fae9e', scarf: '#5b3aa8', scarfLight: '#a98af0', scarfShade: '#371f70', hair: '#c9bce8', hairLight: '#ffffff', iris: '#8a5ae0', boot: '#4a3578', bootShade: '#2c1c4e', bootLight: '#8a70c4', glove: '#f0e8ff', gloveShade: '#a894d0', bobble: '#8ff5e0' });
-function figSpool(g, x, y, s, turn) {
-  // 실타래: 나무 원판 둘 사이에 빛실이 감겼다
-  g.save();
-  g.translate(x, y);
-  g.rotate(-0.42);
-  penPart(g, '#8ff5e0', p => { p.rect(-6.4 * s, -5.6 * s, 12.8 * s, 11.2 * s); }, { shade: '#3fae9e', light: '#eafff8', sx: 1, sy: 3, lx: 0.6, ly: 1.6, line: 0.7, inside: c => { c.strokeStyle = 'rgba(30,110,104,0.7)'; c.lineWidth = 0.9; c.beginPath(); for (let i = -4; i <= 4; i++) { c.moveTo(i * 1.7 * s - 1.4, -6 * s); c.lineTo(i * 1.7 * s + 1.4 + turn, 6 * s); } c.stroke(); } });
-  for (const k of FIG_SIDES) penPart(g, '#e2ae5e', p => { p.ellipse(k * 7.4 * s, 0, 2.5 * s, 8.4 * s, 0, 0, TAU); p.closePath(); }, { shade: '#9a6426', light: '#ffe6ac', sx: 0.8, sy: 1.8, lx: 0.6, ly: 1.4, line: 0.7 });
-  penGlow(g, 0, 0, 13 * s, '#6ff0d8', 0.32);
-  g.restore();
-}
-function figNeedle(g, len) {
-  // 원점 = 손. 위로 뾰족하고 아래쪽에 실구멍
-  penPart(g, '#e6eefc', p => { p.moveTo(-0.6, 17); p.quadraticCurveTo(-3.4, 13, -2.4, 6); p.lineTo(-1.5, -len * 0.6); p.lineTo(0.4, -len); p.lineTo(2.1, -len * 0.6); p.lineTo(2.6, 6); p.quadraticCurveTo(2.6, 13, -0.6, 17); p.closePath(); }, { shade: '#8c9cc8', light: '#ffffff', sx: 1.3, sy: 0, lx: 0.8, ly: 0, line: 0.8 });
-  penFill(g, '#24123f', p => { p.ellipse(0, 10.6, 0.95, 3.2, 0, 0, TAU); });
-  // 끝은 네 갈래 반짝임으로: 먹선만 남아 어둡게 묻히지 않게
-  penGlow(g, 0.4, -len, 9, '#bfe8ff', 0.5);
-  penFill(g, '#ffffff', p => { for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const r = i % 2 ? 1.3 : i % 4 ? 3.6 : 6.4; if (i) p.lineTo(0.4 + Math.sin(a) * r, -len - Math.cos(a) * r); else p.moveTo(0.4, -len - r); } p.closePath(); });
-}
-function figDrawDaol(g, f, moving, pose, guard, look = '') {
-  const L = figLook(look);
-  const P = FIG_DAOL;
-  if (pose === 'down') return figRunnerDown(g, f, P, 'daol');
-  const K = figStride(f, moving, 5.8, 3.6, 2.2);
-  const blink = !moving && f === 5;
-  const r = K.back;
-  penShadow(g, 14, 4.4, 0.42);
-  const thread = p => { p.moveTo(15.8 - r * 0.6, -7.4); p.bezierCurveTo(24, -2 + K.flap, 2, -1 - K.flap, -9, -6 + K.flap); p.bezierCurveTo(-22 - r * 5, -11, -30 - r * 7, -20 + K.flap * 1.4, -17, -25); };
-  const paint = () => {
-    g.save();
-    g.translate(0, -K.bob);
-    // 뒤로 날리는 후드 띠 둘
-    for (const [k, y, c] of [[1, 0, P.hemShade], [0, -5, P.hem]]) penPart(g, c, p => { const reach = 8 * r; const d = (1 - r) * 8; p.moveTo(-9, -44 + y); p.quadraticCurveTo(-22 - reach, -48 + y + K.flap * (k ? -1 : 1), -31 - reach, -38 + y + d + K.flap * 1.4); p.lineTo(-27.6 - reach, -36 + y + d + K.flap); p.lineTo(-28 - reach, -32 + y + d + K.flap); p.quadraticCurveTo(-18 - reach * 0.5, -40 + y + d * 0.5, -8, -39 + y); p.closePath(); }, { shade: k ? null : P.hemShade, sx: 0, sy: 1.8, line: 0.7 });
-    figSpool(g, -14.6, -25.4, 1, Math.sin(K.ph) * 1.4);
-    // 뒤쪽 팔
-    const swing = moving ? Math.sin(K.ph) * 4 : 0;
-    penLimb(g, P.shade, 6.2, p => { p.moveTo(-6, -27); p.quadraticCurveTo(-11, -22, -11.6 - swing * 0.7, -16.4); });
-    penBlob(g, FIG_SKIN.base, -11.8 - swing * 0.8, -13.8, 2.8, 2.7, 0, { shade: FIG_SKIN.shade, sx: 0.8, sy: 1, line: 0.7 });
-    g.restore();
-    for (const [x, o, back] of [[-3.8, Math.PI, true], [4.4, 0, false]]) {
-      const s = K.foot(o);
-      figBoot(g, x + s.dx, -s.up, 0.92, back ? { boot: P.bootShade, bootShade: '#1c1034', bootLight: P.boot } : P);
-    }
-    g.save();
-    g.translate(0, -K.bob * 0.8);
-    g.rotate(r * 0.045);
-    // 긴 옷: 허리가 잘록하고 아래로 넓게 퍼진다. 짠 무늬 단
-    penPart(g, P.cloak, p => {
-      p.moveTo(-6.4, -30);
-      p.quadraticCurveTo(-8, -22, -11, -15);
-      p.quadraticCurveTo(-14, -9, -17.4 - r * 3 - K.flap * 0.6, -4.4 + K.flap * 0.3);
-      p.quadraticCurveTo(-9, -0.6, 0, -3);
-      p.quadraticCurveTo(8, -0.6, 14.4 - r, -4.4);
-      p.quadraticCurveTo(12, -14, 8, -22);
-      p.quadraticCurveTo(8.4, -26, 7.6, -30);
-      p.closePath();
-    }, {
-      shade: P.shade, light: P.light, sx: 3.4, sy: 2.2, lx: 1.4, ly: 1.4,
-      inside: c => {
-        const hem = d => { c.beginPath(); c.moveTo(-20 - r * 3, -5 - d + K.flap * 0.3); c.quadraticCurveTo(-9, -1.4 - d, 0, -3.8 - d); c.quadraticCurveTo(8, -1.4 - d, 17, -5 - d); };
-        c.strokeStyle = P.hemShade; c.lineWidth = 4.8; hem(0.6); c.stroke();
-        c.strokeStyle = P.hem; c.lineWidth = 3; hem(0.8); c.stroke();
-        // 단 위 세모 무늬
-        c.fillStyle = P.shade;
-        for (let i = -3; i <= 3; i++) { const x = i * 4.4; c.beginPath(); c.moveTo(x - 1.5, -3); c.lineTo(x, -5.4); c.lineTo(x + 1.5, -3); c.closePath(); c.fill(); }
-        c.strokeStyle = P.shade; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-5, -20); c.quadraticCurveTo(-7, -12, -10 - r, -6); c.moveTo(3.6, -18); c.quadraticCurveTo(5, -12, 5.4, -7); c.stroke();
-      },
-    });
-    // 허리띠와 작은 등불
-    penPart(g, P.scarf, p => { p.moveTo(-9.4, -19); p.quadraticCurveTo(0, -16.4, 9.2, -19.4); p.lineTo(9.8, -15.8); p.quadraticCurveTo(0, -12.6, -10.8, -15.4); p.closePath(); }, { shade: P.scarfShade, light: P.scarfLight, sx: 1, sy: 1.6, lx: 0.4, ly: 1, line: 0.7 });
-    figLantern(g, -6.4, -15.4 + Math.abs(K.flap) * 0.1, 5.8, 7.4, 1, true);
-    // 어깨에 두른 숄(두 겹 세모)
-    penPart(g, guard ? '#e0483e' : P.scarf, p => { p.moveTo(-10.6, -31); p.quadraticCurveTo(0, -34.6, 11.6, -31); p.quadraticCurveTo(13.6, -26.4, 9, -23.4); p.lineTo(2.4, -18.4); p.lineTo(-5, -23); p.quadraticCurveTo(-13, -25.6, -10.6, -31); p.closePath(); }, { shade: guard ? '#93202c' : P.scarfShade, light: guard ? '#ff9a80' : P.scarfLight, sx: 1.4, sy: 2.4, lx: 0.8, ly: 1.4, inside: c => { c.strokeStyle = guard ? '#ffd36a' : P.hem; c.lineWidth = 1; c.beginPath(); c.moveTo(-9, -26.4); c.lineTo(2.6, -21); c.lineTo(11, -26); c.stroke(); } });
-    // 머리: 둥근 후드 + 이마의 초승달 장식
-    g.save();
-    g.translate(1.4, -42.6);
-    g.rotate(r * 0.03 + Math.sin(K.ph) * 0.02);
-    figHoodedHead(g, P, { blink, mood: 'brave', L, round: 1.4 });
-    // 후드 꼭대기의 부드러운 주름 끝
-    penPart(g, P.cloak, p => { p.moveTo(-9, -15); p.quadraticCurveTo(-7, -23, 1, -21.6); p.quadraticCurveTo(6, -20.6, 7, -16.4); p.quadraticCurveTo(-1, -19.6, -9, -15); p.closePath(); }, { light: P.light, lx: 0.8, ly: 1.6, line: 0 });
-    penPart(g, '#fff4c8', p => { p.arc(3.6, -12.4, 4.2, Math.PI * 0.1, Math.PI * 1.16); p.quadraticCurveTo(2.6, -9.6, 7.6, -11); p.closePath(); }, { shade: '#e0b860', sx: 0.6, sy: 0.9, line: 0.7 });
-    g.restore();
-    // 땋은 머리(왼 어깨 앞으로)
-    for (let i = 0; i < 4; i++) penBlob(g, P.hair, -7.4 - i * 0.9 - r * i * 0.7, -29.6 + i * 4 + K.flap * 0.12 * i, 3.1 - i * 0.24, 2.8, 0.5, { shade: '#8b7cc0', light: P.hairLight, sx: 0.8, sy: 1.1, lx: 0.6, ly: 0.9, line: 0.6 });
-    penBlob(g, P.hem, -11 - r * 2.4, -14.4 + K.flap * 0.5, 2, 2.4, 0, { shade: P.hemShade, sx: 0.6, sy: 0.8, line: 0.6 });
-    if (pose === 'bust') { g.restore(); return; }
-    // 바늘과 앞팔
-    g.save();
-    g.translate(15, -19);
-    g.rotate(0.16 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.06 : 0.014));
-    figNeedle(g, 44);
-    g.restore();
-    penLimb(g, P.cloak, 6.8, p => { p.moveTo(7.4, -27.4); p.quadraticCurveTo(12.4, -26, 14, -21.6); }, { light: P.light });
-    penBlob(g, FIG_SKIN.base, 15, -18.6, 3.3, 3.2, 0, { shade: FIG_SKIN.shade, sx: 0.9, sy: 1.1, line: 0.7 });
-    // 빛실: 바늘귀에서 몸을 감아 실타래로
-    penLine(g, 'rgba(110,240,216,0.45)', 3, thread);
-    penLine(g, '#e2fff6', 1.1, thread);
-    if (L.halo) {
-      penLimb(g, '#eef2ff', 1.8, p => { p.ellipse(1.6, -65.4, 11.4, 3.6, 0, 0, TAU); }, { inner: 0.8 });
-      penGlow(g, 1.6, -65.4, 15, '#c8d6ff', 0.4);
-    }
-    g.restore();
-  };
-  penFigure(g, paint, 2);
-}
-// 쓰러짐(피오 · 다올): 무릎을 꿇고 고개를 숙인다. 등불은 땅에서 깜빡인다
-function figRunnerDown(g, f, P, who) {
-  penShadow(g, 18, 4.8, 0.42);
-  penFigure(g, () => {
-    if (who === 'daol') { figSpool(g, -17, -8.4, 0.9, 0); g.save(); g.translate(22, -3.4); g.rotate(1.5); figNeedle(g, 32); g.restore(); }
-    else penLimb(g, '#9a6238', 2.8, p => { p.moveTo(8, -2); p.lineTo(28, -3); });
-    penPart(g, P.cloak, p => { p.moveTo(-17, -1); p.quadraticCurveTo(-16, -17, -4, -21); p.quadraticCurveTo(9, -21, 14, -1); p.quadraticCurveTo(0, 1.4, -17, -1); p.closePath(); }, { shade: P.shade, light: P.light, sx: 3, sy: 3, lx: 1.4, ly: 1.6, inside: c => { c.strokeStyle = P.hem; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-18, -2); c.quadraticCurveTo(0, 0.6, 15, -2); c.stroke(); } });
-    penPart(g, P.scarf, p => { p.ellipse(0, -21, 9, 3.4, 0.1, 0, TAU); p.closePath(); }, { shade: P.scarfShade, sx: 0.6, sy: 1.6, line: 0.8 });
-    if (who === 'pio') { penPart(g, P.cloak, p => { p.moveTo(-9, -36); p.quadraticCurveTo(-20, -42, -25, -28); p.quadraticCurveTo(-24, -22, -22, -20); p.quadraticCurveTo(-20, -30, -9, -28); p.closePath(); }, { shade: P.shade, sx: 0.6, sy: 2 }); penBlob(g, P.bobble, -22, -18.6, 3.2, 3.2, 0, { shade: '#e0701e', sx: 1, sy: 1.2, line: 0.7 }); }
-    g.save();
-    g.translate(4, -29);
-    g.rotate(0.3);
-    g.scale(0.94, 0.94);
-    figHoodedHead(g, P, { blink: true, mood: 'sad', L: null });
-    g.restore();
-    figLantern(g, 24, -12, 9, 11, 0.3 + (f % 2) * 0.16);
-  }, 2);
-}
-
-// ───────────── 도담: 머리보다 큰 망치 · 등에 진 화덕(굴뚝에서 불티) · 두꺼운 팔과 가죽 장갑 ─────────────
-const FIG_DODAM = Object.freeze({ shirt: '#5f7f9c', shirtLight: '#a9c6dc', shirtShade: '#36506a', apron: '#a86a3a', apronLight: '#dba068', apronShade: '#69391e', band: '#e2503e', bandLight: '#ff9c80', bandShade: '#96263a', hair: '#3a2420', hairLight: '#7a5038', iron: '#59627a', ironLight: '#a5b1cc', ironShade: '#323950', boot: '#5d3b2a', bootShade: '#38211a', bootLight: '#94684a', glove: '#c08248', gloveShade: '#7c4a26', iris: '#a85a22' });
-function figHammerHead(g, s, hot = 0) {
-  // 원점 = 자루 끝(머리 가운데). 네모난 쇠머리 + 금테
-  penPart(g, '#7d88a6', p => { p.moveTo(-13 * s, -7.4 * s); p.lineTo(-10 * s, -9 * s); p.lineTo(10 * s, -9 * s); p.lineTo(13 * s, -7.4 * s); p.lineTo(13 * s, 6.4 * s); p.lineTo(10 * s, 8 * s); p.lineTo(-10 * s, 8 * s); p.lineTo(-13 * s, 6.4 * s); p.closePath(); }, { shade: '#454e6a', light: '#d2dcf0', sx: 2.4 * s, sy: 3.4 * s, lx: 1.2 * s, ly: 2 * s });
-  penPart(g, '#f0b84a', p => { p.rect(-3.6 * s, -9.6 * s, 7.2 * s, 18.2 * s); }, { shade: '#a86c1e', light: '#fff0b8', sx: 1.4 * s, sy: 1.6 * s, lx: 0.8 * s, ly: 1 * s, line: 0.8 });
-  penOnly(() => { for (const k of FIG_SIDES) penLine(g, 'rgba(30,34,56,0.6)', 0.9 * s, p => { p.moveTo(k * 9.4 * s, -8.6 * s); p.lineTo(k * 9.4 * s, 7.6 * s); }); });
-  if (hot > 0) penGlow(g, 0, 0, 20 * s, '#ff9a3a', hot);
-}
-function figDrawHammer(g) {
-  // 손에 든 망치(휘두르기용): 원점 = 손, 머리는 위
-  penFigure(g, () => {
-    penLimb(g, '#9a6238', 3.4, p => { p.moveTo(0, 4); p.lineTo(0, -30); }, { light: '#d09a62' });
-    penLimb(g, '#5a3220', 4.2, p => { p.moveTo(0, 2); p.lineTo(0, -5); }, { inner: 0.6 });
-    g.save(); g.translate(0, -34); figHammerHead(g, 1.06); g.restore();
-  }, 1.9);
-}
-function figDrawDodam(g, f, moving, pose, swinging, look = '') {
-  const P = FIG_DODAM;
-  const armor = look === 'A';
-  const K = figStride(f, moving, 6.4, 4.2, 2.4);
-  const blink = !moving && f === 5;
-  const r = K.back;
-  const down = pose === 'crouch' || pose === 'down';
-  penShadow(g, 17.5, 5, 0.44);
-  if (down) {
-    penFigure(g, () => {
-      g.save(); g.translate(22, -8); g.rotate(1.2); figHammerHead(g, 1); g.restore();
-      penLimb(g, '#9a6238', 3.2, p => { p.moveTo(18, -9); p.lineTo(-2, -4); });
-      penPart(g, P.shirt, p => { p.moveTo(-16, -1); p.quadraticCurveTo(-18, -20, 0, -22); p.quadraticCurveTo(17, -20, 15, -1); p.closePath(); }, { shade: P.shirtShade, light: P.shirtLight, sx: 3, sy: 3, lx: 1.4, ly: 1.8 });
-      penPart(g, P.apron, p => { p.moveTo(-7, -17); p.lineTo(9, -17); p.lineTo(12, -1); p.lineTo(-10, -1); p.closePath(); }, { shade: P.apronShade, light: P.apronLight, sx: 1.6, sy: 2, lx: 1, ly: 1.2 });
-      g.save(); g.translate(3, -29); g.rotate(0.24); figDodamHead(g, P, K, true, 'sad'); g.restore();
-      for (const s of FIG_SIDES) penBlob(g, P.glove, s * 11 + 1, -4, 4.6, 4, 0, { shade: P.gloveShade, sx: 1.2, sy: 1.4, line: 0.8 });
-    }, 2);
-    return;
-  }
-  penFigure(g, () => {
-    g.save();
-    g.translate(0, -K.bob);
-    g.rotate(r * 0.05);
-    // 등에 진 화덕: 쇠통 + 굴뚝 + 벌건 창살
-    penPart(g, P.iron, p => { p.rect(-20.4, -51 + Math.sin(K.ph) * 0.3, 5.4, 15); }, { shade: P.ironShade, light: P.ironLight, sx: 1.6, sy: 0, lx: 1, ly: 0 });
-    penPart(g, P.ironLight, p => { p.rect(-21.8, -52.6, 8.2, 3); }, { shade: P.iron, sx: 1.6, sy: 0.6, line: 0.8 });
-    penPart(g, P.iron, p => { p.roundRect(-24, -37, 17, 24, 4); }, { shade: P.ironShade, light: P.ironLight, sx: 2, sy: 3, lx: 1.4, ly: 2 });
-    penFill(g, '#ff8a2e', p => { p.roundRect(-22, -30, 9, 9.6, 2); });
-    penFill(g, '#ffe08a', p => { p.roundRect(-21, -26.4, 7, 5, 1.4); });
-    penLine(g, P.ironShade, 1.3, p => { for (const x of [-19.8, -17.4, -15]) { p.moveTo(x, -31); p.lineTo(x, -19.6); } });
-    penGlow(g, -17.6, -25, 13, '#ff9a3a', 0.4 + Math.sin(K.ph) * 0.06);
-    // 어깨에 멘 망치
-    if (!swinging && pose !== 'bust') {
-      g.save();
-      g.translate(-11.4, -46.4 + Math.sin(K.ph) * 0.4);
-      g.rotate(-0.62);
-      penLimb(g, '#9a6238', 3.8, p => { p.moveTo(0, 0); p.lineTo(0, 36); }, { light: '#d09a62' });
-      g.translate(0, -6);
-      figHammerHead(g, 1.34);
-      g.restore();
-    }
-    g.restore();
-    for (const [x, o, back] of [[-6.4, Math.PI, true], [6.4, 0, false]]) {
-      const s = K.foot(o);
-      const fx = x + s.dx;
-      penLimb(g, back ? '#3a2c3c' : '#4d3c4c', 7, p => { p.moveTo(x * 0.8, -13 - K.bob); p.lineTo(fx, -7 - s.up); });
-      figBoot(g, fx, -s.up, 1.24, back ? { boot: P.bootShade, bootShade: '#26140f', bootLight: P.boot } : P);
-    }
-    g.save();
-    g.translate(0, -K.bob);
-    g.rotate(r * 0.05);
-    const swing = moving ? Math.sin(K.ph) * 4 : 0;
-    // 뒤쪽 팔
-    if (!swinging) {
-      penLimb(g, P.shirtShade, 7.4, p => { p.moveTo(-10, -27); p.quadraticCurveTo(-16, -23, -16.4 - swing * 0.6, -17); });
-      penBlob(g, P.glove, -16.8 - swing * 0.7, -13.4, 5, 4.6, 0, { shade: P.gloveShade, light: '#eab27a', sx: 1.4, sy: 1.6, lx: 0.9, ly: 1.1 });
-    }
-    // 몸통: 항아리처럼 넓다
-    penPart(g, P.shirt, p => { p.moveTo(-11, -30); p.quadraticCurveTo(-16.4, -22, -14.4, -11); p.quadraticCurveTo(0, -5.6, 14.8, -11); p.quadraticCurveTo(16.6, -22, 11.6, -30); p.quadraticCurveTo(0, -34, -11, -30); p.closePath(); }, { shade: P.shirtShade, light: P.shirtLight, sx: 3.4, sy: 3, lx: 1.6, ly: 2 });
-    if (armor) {
-      // 불꽃 요새 갑옷: 성벽 이빨 모양 돌 가슴판 + 불꽃 문장
-      penPart(g, '#9aa0b4', p => { p.moveTo(-10, -27); for (let i = 0; i < 4; i++) { const x = -10 + i * 5.6; p.lineTo(x, -30.6); p.lineTo(x + 3, -30.6); p.lineTo(x + 3, -27); p.lineTo(x + 5.6, -27); } p.lineTo(12.4, -10.6); p.quadraticCurveTo(1, -6.4, -10, -10.6); p.closePath(); }, { shade: '#5c627a', light: '#e2e6f2', sx: 2.4, sy: 2.4, lx: 1.2, ly: 1.6 });
-      penLine(g, '#5c627a', 1, p => { p.moveTo(-9, -20.6); p.lineTo(11.6, -20.6); p.moveTo(-3, -26); p.lineTo(-3, -20.6); p.moveTo(5, -20.6); p.lineTo(5, -12); });
-      penPart(g, '#ff8a2e', p => { p.moveTo(1, -26); p.quadraticCurveTo(6.4, -19, 4, -14); p.quadraticCurveTo(1, -11.6, -2, -14); p.quadraticCurveTo(-4.4, -19, 1, -26); p.closePath(); }, { light: '#ffe08a', lx: 1, ly: 2.6, line: 0.8 });
-    } else {
-      penPart(g, P.apron, p => { p.moveTo(-6.4, -28.6); p.lineTo(9.4, -28.6); p.lineTo(9, -20); p.quadraticCurveTo(13, -14, 12, -7.4); p.quadraticCurveTo(1, -3.6, -9.6, -7.4); p.quadraticCurveTo(-10.4, -14, -6.6, -20); p.closePath(); }, { shade: P.apronShade, light: P.apronLight, sx: 2.4, sy: 2.4, lx: 1.2, ly: 1.4, inside: c => { c.strokeStyle = P.apronShade; c.lineWidth = 1; c.setLineDash([2, 1.6]); c.strokeRect(-2.6, -16.6, 8.4, 6); c.setLineDash([]); } });
-    }
-    // 허리띠 · 쇠 버클 · 작은 등불
-    penPart(g, '#4a2a1e', p => { p.moveTo(-14.6, -14.6); p.quadraticCurveTo(0, -10, 15, -14.6); p.lineTo(14.8, -11); p.quadraticCurveTo(0, -6.4, -14.6, -11); p.closePath(); }, { light: '#8a5a3c', lx: 0.4, ly: 1, line: 0.7 });
-    penPart(g, '#f0b84a', p => { p.rect(-1.4, -13.4, 5.2, 5); }, { shade: '#a86c1e', sx: 1, sy: 1, line: 0.7 });
-    figLantern(g, -9.6, -11 + Math.abs(K.flap) * 0.1, 6, 7.6, 1);
-    // 머리
-    g.save();
-    g.translate(2.4, -40);
-    g.rotate(r * 0.03 + Math.sin(K.ph) * 0.015);
-    figDodamHead(g, P, K, blink, 'brave');
-    g.restore();
-    // 앞팔: 걷어 올린 소매 · 두꺼운 팔뚝 · 가죽 장갑
-    if (swinging) {
-      for (const [sx, hx, hy] of [[-10, 0, -27], [10.6, 6, -24]]) {
-        penLimb(g, P.shirt, 7.6, p => { p.moveTo(sx, -27); p.quadraticCurveTo((sx + hx) / 2 + 4, -33, hx, hy); }, { light: P.shirtLight });
-        penBlob(g, P.glove, hx, hy, 5, 4.6, 0, { shade: P.gloveShade, light: '#eab27a', sx: 1.4, sy: 1.6, lx: 0.9, ly: 1.1 });
-      }
-    } else {
-      penLimb(g, P.shirt, 8, p => { p.moveTo(11, -27.4); p.quadraticCurveTo(16.4, -25, 16, -20); }, { light: P.shirtLight });
-      penLimb(g, FIG_SKIN.base, 5.8, p => { p.moveTo(16, -20); p.lineTo(12.6, -17.4); });
-      penBlob(g, P.glove, 11.4, -17.6, 5.2, 4.8, 0, { shade: P.gloveShade, light: '#eab27a', sx: 1.4, sy: 1.6, lx: 0.9, ly: 1.1 });
-    }
-    if (armor) penBlob(g, '#aab0c4', 11.6, -28.6, 6.6, 5.2, -0.3, { shade: '#5c627a', light: '#eef0f8', sx: 1.8, sy: 2, lx: 1, ly: 1.4 });
-    g.restore();
-  }, 2.1);
-}
-function figDodamHead(g, P, K, blink, mood) {
-  // 원점 = 머리 가운데. 붉은 머리띠 · 이마 위 물안경 · 네모난 수염
-  for (const [y, k] of [[-3, 1], [0.6, -1]]) penPart(g, k > 0 ? P.band : P.bandShade, p => { const reach = 6 * K.back; p.moveTo(-10.6, y - 2.4); p.quadraticCurveTo(-18 - reach, y - 5 + K.flap * k, -23 - reach, y - 0.6 + K.flap * k + (1 - K.back) * 3); p.lineTo(-20 - reach, y + 2 + K.flap * k + (1 - K.back) * 3); p.quadraticCurveTo(-15, y + 1, -10, y + 1.6); p.closePath(); }, { shade: k > 0 ? P.bandShade : null, sx: 0, sy: 1.6, line: 0.7 });
-  // 머리칼(뒤 · 위로 삐죽)
-  penPart(g, P.hair, p => { p.moveTo(-12.6, 4); p.quadraticCurveTo(-16, -6, -11.6, -12); p.lineTo(-9.6, -16.4); p.lineTo(-5.4, -14.6); p.lineTo(-1.6, -19.4); p.lineTo(3, -15.6); p.lineTo(8, -18.4); p.lineTo(10.4, -13); p.quadraticCurveTo(14.4, -9, 14, -2); p.lineTo(6, 2); p.closePath(); }, { light: P.hairLight, lx: 1, ly: 1.8 });
-  penBlob(g, FIG_SKIN.base, 2, 1, 12.6, 11.4, 0, { shade: FIG_SKIN.shade, light: FIG_SKIN.light, sx: 1.4, sy: 2.4, lx: 0.8, ly: 1.2 });
-  // 수염: 턱을 덮는 네모난 수염과 콧수염
-  penPart(g, P.hair, p => { p.moveTo(-10.6, 2.4); p.quadraticCurveTo(-11, 12.6, -3.4, 16.4); p.lineTo(2, 14.6); p.lineTo(7, 16.8); p.quadraticCurveTo(14.4, 12.4, 14.6, 2.4); p.quadraticCurveTo(11.4, 6.4, 7.4, 6.2); p.quadraticCurveTo(3.6, 4.4, 0, 6.2); p.quadraticCurveTo(-6.6, 6.6, -10.6, 2.4); p.closePath(); }, { light: P.hairLight, lx: 0.8, ly: 1.4 });
-  penOnly(() => { if (mood === 'sad') penLine(g, '#c06a50', 1.2, p => { p.moveTo(1.4, 10); p.quadraticCurveTo(3.6, 8.6, 5.8, 10); }); else penFill(g, '#fff4e4', p => { p.moveTo(0.4, 8.6); p.quadraticCurveTo(3.8, 12, 7.6, 8.4); p.closePath(); }); });
-  figEyes(g, 3.4, 0.6, 1, { iris: P.iris, mood: blink ? 'none' : 'none', blink, gap: 9 });
-  // 두꺼운 눈썹
-  penLine(g, P.hair, 2.3, p => { if (mood === 'sad') { p.moveTo(-3.4, -4.2); p.lineTo(1.4, -5.4); p.moveTo(7, -5.4); p.lineTo(11.4, -4.2); } else { p.moveTo(-3.8, -5.6); p.lineTo(1.8, -4); p.moveTo(7.2, -4); p.lineTo(12, -5.6); } });
-  // 머리띠
-  penPart(g, P.band, p => { p.moveTo(-11.8, -5.4); p.quadraticCurveTo(1, -11.4, 13.8, -6.4); p.lineTo(14.2, -10.6); p.quadraticCurveTo(1, -16, -12, -10.4); p.closePath(); }, { shade: P.bandShade, light: P.bandLight, sx: 1, sy: 1.8, lx: 0.4, ly: 1.2, line: 0.8 });
-  // 물안경
-  for (const x of [-2.2, 7]) { penBlob(g, '#e2ae5e', x, -12.6, 4.3, 3.8, 0, { shade: '#8a5a20', sx: 1, sy: 1.2, line: 0.7 }); penBlob(g, '#5a7ea8', x, -12.6, 2.7, 2.4, 0, { light: '#d6ecff', lx: 0.8, ly: 1, line: 0 }); }
 }
 
 // ───────────── 주민: 키(h) · 폭(w) · 머리 · 모자 · 소품이 한 사람씩 다르다 ─────────────
@@ -21764,7 +22802,6 @@ const FIG_NAMED = Object.freeze({
   neoul: { w: 1.06, h: 1, coat: '#4a78b0', light: '#a4cdf4', shade: '#284872', trim: '#dcaa58', hair: '#f4f0e8', head: 'satgat', hat: '#e8c676', hatShade: '#a27c36', beard: 'bushy', prop: 'oar', elder: true },
   moru: { w: 1.14, h: 0.96, coat: '#85644e', light: '#c4a083', shade: '#523a2e', trim: '#2c2028', hair: '#ece8e0', head: 'topknot', hat: '#2c2836', hatShade: '#171420', apron: '#3e3440', beard: 'long', prop: 'tongs', stoop: 1, elder: true },
 });
-const figIsNamed = name => Boolean(FIG_NAMED[name]);
 function figHat(g, L, hx, hy, f) {
   // 원점 그대로, 머리 가운데 (hx, hy), 머리 반지름 10 × 9.4
   switch (L.head) {
@@ -21840,7 +22877,7 @@ function figDrawPerson(g, f, moving, opts, pose, lit) {
     // 주민으로 서 있는 도담(주인공보다 조금 작게): 같은 그림
     g.save();
     g.scale(0.76, 0.76);
-    figDrawDodam(g, f, moving, pose === 'crouch' ? 'crouch' : null, false, '');
+    heroDrawDodam(g, f, moving, pose === 'crouch' ? 'crouch' : null, false, '');
     g.restore();
     return;
   }
@@ -23330,6 +24367,7 @@ function mbDrawCrown(g) {
 
 
 
+
 const SPRITE_FRAMES = 8;
 const INK = '#150c1d'; // 나루 소품의 외곽선(pen.js 먹색과 같다)
 
@@ -23487,19 +24525,20 @@ function drawPontoonBoat(ctx, variant) {
   ctx.stroke();
 }
 
+// hero = 주인공 그림(한 장에 획이 수백 개): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓰고(장수가 절반), 미리 굽기는 토막 내어 여러 프레임에 나눈다
 const SPEC = {
   // variant 0 피오, 1 피오+목도리, 2 다올(보라 망토), 3 다올+목도리(v0.17 새 캐릭터: 같은 몸에 보라 팔레트)
   // look = v0.22 외형 열쇠(무기마다 큰 모습). 눕는 그림(pose 'down')은 등불을 내려놓고 무릎을 꿇는다
-  pio: { w: 110, h: 80, foot: 70, art: 0.8, draw: (ctx, f, o) => (o.variant >= 2 ? figDrawDaol : figDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
+  pio: { w: 110, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => (o.variant >= 2 ? heroDrawDaol : heroDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
   villager: { w: 56, h: 64, foot: 57, art: 0.78, draw: (ctx, f, o) => figDrawPerson(ctx, f, o.moving, o, o.pose || 'walk', o.lit) },
   kid: { w: 52, h: 50, foot: 43, art: 0.9, draw: (ctx, f, o) => figDrawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
   cannon: { w: 44, h: 20, foot: 10, art: 1, static: true, draw: (ctx, f, o) => prDrawCannon(ctx, o.variant || 0) },
   // 도담(설치 캐릭터). variant 1 = 망치 휘두르는 중(등 망치 없음), look 'A' = 불꽃 요새 갑옷, pose crouch = 쓰러짐
-  dodam: { w: 78, h: 78, foot: 67, art: 0.8, draw: (ctx, f, o) => figDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
+  dodam: { w: 90, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
   turretBase: { w: 34, h: 28, foot: 21, art: 1, static: true, draw: ctx => prDrawTurretBase(ctx) },
   mineEgg: { w: 20, h: 24, foot: 19, art: 1, static: true, draw: (ctx, f, o) => prDrawMine(ctx, o.variant === 1) },
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
-  smithHammer: { w: 29, h: 48, foot: 41, art: 0.8, static: true, draw: ctx => figDrawHammer(ctx) },
+  smithHammer: { w: 40, h: 56, foot: 42, art: 0.8, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
   moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
   biter: { w: 84, h: 54, foot: 44, art: SP_MOB_ART.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
@@ -23543,8 +24582,11 @@ function createSprites() {
   // 미리 굽기 대기열: [kind, frame, opts] 또는 함수(다른 모듈의 캐시 굽기). 프레임마다 정해진 시간만큼 처리한다.
   const queue = [];
   const queued = new Set();
+  let baking = null; // 토막 내어 굽는 중인 주인공 한 장(제너레이터)
+  const heroSheets = [null, null];
+  let firsts = new Set();
 
-  function build(kind, spec, frame, opts, flip) {
+  function blank(spec, flip) {
     const sprite = document.createElement('canvas');
     sprite.width = Math.ceil(spec.w * pixelScale);
     sprite.height = Math.ceil(spec.h * pixelScale);
@@ -23553,6 +24595,19 @@ function createSprites() {
     sctx.translate(spec.w / 2, spec.foot);
     if (flip) sctx.scale(-1, 1);
     sctx.scale(spec.art, spec.art);
+    return [sprite, sctx];
+  }
+
+  function build(kind, spec, frame, opts, flip) {
+    const [sprite, sctx] = blank(spec, flip);
+    // 하얗게 번쩍이는 그림은 이미 구운 같은 자세가 있으면 그것을 하얗게 만든다
+    const base = opts.white ? cache.get(keyOf(kind, frame, { ...opts, white: false }, opts.lit, flip)) : null;
+    if (base) {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.drawImage(base, 0, 0);
+      vxWhiten(sctx, sprite.width, sprite.height);
+      return sprite;
+    }
     penMirror(flip);
     spec.draw(sctx, frame, opts);
     penMirror(0);
@@ -23562,6 +24617,9 @@ function createSprites() {
     return sprite;
   }
 
+  // 주민으로 나오는 도담도 주인공 도담 그림을 조금 작게 쓴다(figureArt figDrawPerson과 같은 크기). 쓰러진 자세는 두 장(등불이 깜빡일 뿐)이면 된다
+  const spFriend = o => ({ ...o, named: null, lit: 0, variant: 0, pose: o.pose === 'crouch' ? 'crouch' : null, scale: (o.scale || 1) * 0.741 });
+  const spStep = (spec, frame, o) => (spec.static ? 0 : spec.hero && o.pose ? frame % 2 : frame % SPRITE_FRAMES);
   function keyOf(kind, frame, o, lit, flip) {
     // 이름 있는 주민은 외형이 이름으로 정해져 variant를 쓰지 않는다: 키에서 빼야 미리 구운 그림이 그대로 맞는다.
     const variant = kind === 'villager' && o.named ? 0 : o.variant || 0;
@@ -23573,16 +24631,26 @@ function createSprites() {
     return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null, look: o.look || '' };
   }
 
-  // 미리 굽기 하나: 이미 있으면 건너뛴다.
+  // 미리 굽기 하나: 이미 있으면 건너뛴다. 주인공 그림이면 남은 토막(제너레이터)을 돌려준다.
   function warm(kind, frame, o) {
+    if (kind === 'villager' && o.named === 'dodam') return warm('dodam', frame, spFriend(o));
     const spec = SPEC[kind];
-    if (!spec) return;
+    if (!spec) return null;
     const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-    const flip = o.flip ? 1 : 0;
-    const f = spec.static ? 0 : frame % SPRITE_FRAMES;
+    const flip = o.flip && !spec.hero ? 1 : 0;
+    const f = spStep(spec, frame, o);
     const key = keyOf(kind, f, o, lit, flip);
-    if (cache.has(key)) return;
+    if (cache.has(key)) return null;
+    if (spec.hero && !o.white) return bakeHero(spec, f, buildOpts(o, lit), key);
     cache.set(key, build(kind, spec, f, buildOpts(o, lit), flip));
+    return null;
+  }
+  function* bakeHero(spec, frame, opts, key) {
+    const into = cache; // 굽는 사이에 배율이 바뀌면 버린다
+    const [sprite, sctx] = blank(spec, 0);
+    const steps = heroSteps(() => spec.draw(sctx, frame, opts), heroSheets);
+    while (steps && !steps.next().done) yield;
+    if (into === cache && !cache.has(key)) cache.set(key, sprite);
   }
 
   return {
@@ -23605,22 +24673,31 @@ function createSprites() {
     },
     // 카메라 변환이 적용된 ctx에 그린다. time은 초, flip은 좌우 반전(캐시에 구움), scale은 추가 배율.
     // pose(사람): walk|idle|crouch|cheer|down, named: 이름 있는 주민 외형, skin: 적 팔레트(나루 mist·reed·mud)
-    draw(ctx, kind, x, y, opts) {
+    draw(ctx, name, x, y, opts) {
+      let kind = name;
+      let o = opts || {};
+      if (kind === 'villager' && o.named === 'dodam') {
+        kind = 'dodam';
+        o = spFriend(o);
+      }
       const spec = SPEC[kind];
       if (!spec) return;
-      const o = opts || {};
-      const frame = spec.static ? 0 : Math.floor((o.time || 0) * (o.frameRate || 9)) % SPRITE_FRAMES;
+      const frame = spStep(spec, Math.floor((o.time || 0) * (o.frameRate || 9)), o);
       const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-      const flip = o.flip ? 1 : 0;
+      const flip = o.flip && !spec.hero ? 1 : 0;
       const key = keyOf(kind, frame, o, lit, flip);
       let sprite = cache.get(key);
       if (!sprite) {
-        const old = stale && spentMs > BUILD_BUDGET_MS ? stale.get(key) : null;
+        let old = stale && (spec.hero || spentMs > BUILD_BUDGET_MS) ? stale.get(key) : null;
+        // 주인공은 다음 걸음이 아직 안 구워졌으면 가까운 앞 걸음으로 한두 프레임 버틴다
+        if (!old && spec.hero && !o.white) for (let i = 1; i < SPRITE_FRAMES && !old; i++) old = cache.get(keyOf(kind, (frame + SPRITE_FRAMES - i) % SPRITE_FRAMES, o, lit, flip));
+        // 목도리를 막 두른 피오 · 다올: 두른 그림이 될 때까지 두르기 전 그림으로 버틴다
+        if (!old && kind === 'pio' && o.variant % 2 && !o.white) old = cache.get(keyOf(kind, frame, { ...o, variant: o.variant - 1 }, lit, flip));
         if (old) {
           sprite = old;
           if (!queued.has(key)) {
             queued.add(key);
-            queue.push([kind, frame, { ...o, lit }, key]);
+            queue[spec.hero ? 'unshift' : 'push']([kind, frame, { ...o, lit }, key]);
           }
         } else {
           const t0 = performance.now();
@@ -23637,7 +24714,13 @@ function createSprites() {
       if (alpha !== 1) ctx.globalAlpha = alpha;
       const w = spec.w * scale;
       const h = spec.h * scale;
-      ctx.drawImage(sprite, x - w / 2, y - spec.foot * scale, w, h);
+      if (spec.hero && o.flip) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sprite, -w / 2, -spec.foot * scale, w, h);
+        ctx.restore();
+      } else ctx.drawImage(sprite, x - w / 2, y - spec.foot * scale, w, h);
       if (alpha !== 1) ctx.globalAlpha = 1;
     },
     // 미리 굽기 예약: 스프라이트 한 장(kind, frame, opts) 또는 함수 하나
@@ -23645,24 +24728,43 @@ function createSprites() {
       if (typeof kind === 'function') queue.push(kind);
       else queue.push([kind, frame, opts, null]);
     },
+    // 줄 맨 앞에 세운다(주인공: 지금 당장 화면에 있는 그림). jobs = [kind, frame, opts] 또는 함수의 목록.
+    // 앞서 세운 것이 남아 있으면 버린다: 그사이 모습이 또 바뀌었으니 이제 쓰지 않는다
+    prewarmFirst(jobs) {
+      if (firsts.size) for (let i = queue.length - 1; i >= 0; i--) if (firsts.has(queue[i])) queue.splice(i, 1);
+      firsts = new Set(jobs);
+      queue.unshift(...jobs);
+    },
     // 대기열을 ms만큼만 처리한다(판 시작 직후 가벼운 프레임들에 나눠 굽는다).
     pump(ms) {
-      if (!queue.length) return 0;
+      if (!queue.length && !baking) return 0;
       const end = performance.now() + ms;
       let done = 0;
-      while (queue.length && (done === 0 || performance.now() < end)) {
+      while ((baking || queue.length) && (done === 0 || performance.now() < end)) {
+        done++;
+        if (baking) {
+          if (baking.next().done) baking = null;
+          continue;
+        }
         const job = queue.shift();
         if (typeof job === 'function') job();
         else {
-          warm(job[0], job[1], job[2]);
+          baking = warm(job[0], job[1], job[2]);
           if (job[3]) queued.delete(job[3]);
         }
-        done++;
       }
       return done;
     },
+    // 주인공의 지난 모습을 버린다(무기가 자랄 때마다 열여섯 장씩 쌓인다). 기본 모습은 시작 화면과 주민이 쓰니 남긴다
+    dropLooks(keep) {
+      for (const key of cache.keys()) {
+        if (!key.startsWith('pio|') && !key.startsWith('dodam|') && !key.startsWith('smithHammer|')) continue;
+        const look = key.slice(key.lastIndexOf('|') + 1); // 열쇠의 마지막 칸(keyOf)
+        if (look && look !== keep) cache.delete(key);
+      }
+    },
     clearQueue() { queue.length = 0; queued.clear(); },
-    pending: () => queue.length,
+    pending: () => queue.length + (baking ? 1 : 0),
     size: () => cache.size,
     // 계측(성능 프로브용): 판 시작 뒤 즉석 굽기 누적·한 프레임 최대. resetCounters로 구간을 나눈다.
     counters: () => ({ demand: demandBuilds, peak: Math.max(peakBuilds, frameBuilds) }),
@@ -28021,6 +29123,7 @@ function createPracticeFx({ ctx, camera, particles }) {
 
 
 
+
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';
 const SG_GOLD = '#ffd23f';
@@ -29192,21 +30295,23 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
 
   // 주인공 외형 열쇠(sprites.js 'pio'·'dodam' 캐시 열쇠): 카드 단계·진화가 바뀔 때만 새 문자열을 만든다.
   // 피오: 빛탄 단계(등불 지팡이 크기)·진화(금테·날개), 별똥별(별 모자)·진화(꼬리별), 은하수(별빛 망토).
-  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷).
+  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷). 셋 다: 마지막으로 진화시킨 무기의 속성(등불 · 바늘 · 망치의 빛깔)
   function lookKey(state) {
     const owned = state.cards && state.cards.owned;
     if (!owned) return '';
     const evo = state.cards.evolved || {};
     const exp = state.experiment;
+    const fused = state.draft ? state.draft.fusions : null;
+    const el = fused && fused.length ? HERO_ELEMENTS.indexOf(fused[fused.length - 1].el) + 1 : 0;
     let sig;
     if (exp === 'builder') sig = 5000000 + (owned.fireTower > 0 ? 1 : 0);
     else if (exp === 'weaver') sig = 6000000 + (owned.moonHalo > 0 ? 1 : 0);
     else {
       const staff = clamp(owned.split || 1, 1, 5);
-      sig = staff * 10000 + (evo.split ? 1000 : 0) + Math.min(5, owned.meteor || 0) * 100 + (evo.meteor ? 10 : 0) + (owned.milkyway > 0 ? 1 : 0);
+      sig = staff * 10000 + (evo.split || (state.draft && state.draft.fused.split) ? 1000 : 0) + Math.min(5, owned.meteor || 0) * 100 + (evo.meteor ? 10 : 0) + (owned.milkyway > 0 ? 1 : 0);
     }
-    if (sig === lookSig) return lookStr;
-    lookSig = sig;
+    if (sig + el * 1e8 === lookSig) return lookStr;
+    lookSig = sig + el * 1e8;
     if (exp === 'builder') lookStr = sig % 10 ? 'A' : '';
     else if (exp === 'weaver') lookStr = sig % 10 ? 'H' : '';
     else {
@@ -29219,10 +30324,13 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
       // 기본 모습(빛탄 1단계만)은 빈 열쇠: 옛 캐시·미리 굽기와 같은 그림
       if (lookStr === 'S1') lookStr = '';
     }
+    if (el) lookStr += `E${el}`;
     return lookStr;
   }
+  // 새 모습으로 갈아입는 순간 번쩍인다(renderer가 새 그림이 다 구워졌을 때 부른다)
+  function glowHero() { evoAt = clock; }
 
-  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, lookKey, leanCamera };
+  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, glowHero, lookKey, leanCamera };
 }
 
 // ── src/render/rosterFx.js ──
@@ -29235,6 +30343,7 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
 //   세우기·사라짐·포탑 탄(무쇠 불씨 탄)·지뢰 폭발·불 고리.
 // 성능: 사건 연출은 고정 크기 풀(슬롯 재사용)에 담고, 눈송이·얼음 껍질·불꽃·종이 등은 한 번 구운 캔버스를 drawImage로 그린다.
 //   색은 고정 문자열 + globalAlpha로 바꿔 프레임마다 문자열·객체를 새로 만들지 않는다. 바쁠 때(busy) 입자 수를 줄인다.
+
 
 
 
@@ -29834,14 +30943,6 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
   // 판 시작 미리 굽기: 캐릭터에 맞는 스프라이트·캔버스만 대기열에 넣는다.
   function prewarm(state) {
     if (state.experiment === 'builder') {
-      for (let f = 0; f < 8; f++) {
-        for (const moving of [false, true]) {
-          for (const flip of [false, true]) {
-            sprites.prewarm('dodam', f, { moving, flip });
-            sprites.prewarm('dodam', f, { moving, flip, variant: 1 });
-          }
-        }
-      }
       sprites.prewarm('turretBase');
       sprites.prewarm('totem');
       sprites.prewarm('mineEgg', 0, { variant: 0 });
@@ -30521,14 +31622,14 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
         const th = lerp(0.62, -Math.PI / 2 - 1.05, easeOutCubic(windK));
         angle = hd < 0 ? Math.PI - th : th;
       }
-      ctx.translate(hd * 2.4, -20.6);
+      ctx.translate(hd * HERO_GRIP.x, HERO_GRIP.y);
       ctx.rotate(angle + Math.PI / 2);
-      sprites.draw(ctx, 'smithHammer', 0, 0, { alpha });
+      sprites.draw(ctx, 'smithHammer', 0, 0, { alpha, look });
       if (windK > 0.85) {
         // 다 치켜들면 망치 머리가 반짝(곧 내려친다)
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = (windK - 0.85) / 0.15;
-        ctx.drawImage(glowSprite('#fff0c0'), -12, -40, 24, 24);
+        ctx.drawImage(glowSprite('#fff0c0'), -13, -39, 26, 26);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -31192,14 +32293,14 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
   function paintSwing(state) {
     const pl = state.player;
     const dir = swing.dir;
-    const gx = pl.x + dir * 3;
-    const gy = pl.y - 25;
+    const gx = pl.x + dir * HERO_GRIP.x;
+    const gy = pl.y + HERO_GRIP.y;
     const th0 = rxSwingAngle(0, dir);
     const th = rxSwingAngle(Math.min(swing.t, RX_SWING_HIT), dir);
     const fade = swing.t < RX_SWING_HIT ? 1 : clamp(1 - (swing.t - RX_SWING_HIT) / 0.15, 0, 1);
     if (fade <= 0.01) return;
     ctx.beginPath();
-    ctx.arc(gx, gy, 34, th0, th, dir < 0);
+    ctx.arc(gx, gy, 29, th0, th, dir < 0);
     ctx.globalAlpha = 0.3 * fade;
     ctx.strokeStyle = '#ffb45a';
     ctx.lineWidth = 13;
@@ -38268,6 +39369,7 @@ const BX_NIGHT_LOOK = {
 
 
 
+
 const EA_INK = '#1a0f12';
 const eaBaked = new Map();
 // w×h 칸(가운데가 원점)을 px배로 한 번만 굽는다
@@ -38556,16 +39658,42 @@ function eaRingWave(g, x, y, r, k, color = '#ffc860') {
 }
 
 // ───────── 카드 속 작은 그림 ─────────
+// 카드 · 소개 · 줄거리 속 인물과 몹은 한 장씩 구워 두고 붙인다. 획부터 매번 그리면 카드 창 하나에서 한 번에 스무 마리 가까이 그려져,
+// 판에서 가장 먼저 뜨는 무기 창이 무거웠다. 칸 크기와 화면 배율이 제각각이라 굽는 배율은 √2 계단으로 올린다(늘 줄여 붙이니 흐려지지 않는다)
+const EA_ACTORS = 260;
+const EA_MOTH = Object.freeze({ w: 70, h: 64, foot: 55, art: 1 }); // 눈까지 갖춘 나방 한 마리의 칸
+const eaActors = new Map();
+function eaActor(g, key, spec, scale, flip, draw) {
+  const m = g.getTransform();
+  const px = Math.min(5, 2 ** (Math.ceil(Math.log2(Math.max(1, Math.hypot(m.a, m.b) * scale)) * 2 - 0.02) / 2));
+  const id = `${key}|${flip ? 1 : 0}|${px.toFixed(2)}`;
+  let canvas = eaActors.get(id);
+  if (canvas) return canvas;
+  if (eaActors.size >= EA_ACTORS) eaActors.delete(eaActors.keys().next().value); // 넘치면 먼저 구운 것부터
+  canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(spec.w * px);
+  canvas.height = Math.ceil(spec.h * px);
+  const c = canvas.getContext('2d');
+  c.scale(px, px);
+  c.translate(spec.w / 2, spec.foot);
+  if (flip) c.scale(-1, 1);
+  c.scale(spec.art, spec.art);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  penMirror(flip ? 1 : 0); // 뒤집어도 달빛은 같은 쪽에서
+  draw(c);
+  penMirror(0);
+  eaActors.set(id, canvas);
+  return canvas;
+}
+const eaStand = (g, canvas, spec, x, y, scale) => g.drawImage(canvas, x - (spec.w / 2) * scale, y - spec.foot * scale, spec.w * scale, spec.h * scale);
 function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
   const spec = spriteSpec(kind);
   if (!spec) return;
-  g.save();
-  g.translate(x, y);
-  g.scale(spec.art * scale * (flip ? -1 : 1), spec.art * scale);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  spec.draw(g, frame, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
-  g.restore();
+  const o = { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts };
+  const f = spec.static ? 0 : Math.floor(frame) % 8;
+  const key = `${kind}|${f}|${o.moving ? 1 : 0}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
+  eaStand(g, eaActor(g, key, spec, scale, flip, c => spec.draw(c, f, o)), spec, x, y, scale);
 }
 function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
   const frame = Math.floor(t * 10) % 8;
@@ -38576,14 +39704,12 @@ function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
 // 적 나방(판 안 그림 그대로). hurt > 0이면 하얗게 번쩍이며 사라진다
 function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
   if (hurt >= 1) return;
-  g.save();
-  g.globalAlpha *= 1 - hurt;
-  g.translate(x, y + Math.sin(t * 6 + seed) * 1.2);
-  g.scale(s, s);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  mbDrawWhole(g, 'moth', 0, Math.floor(t * 13 + seed * 2) % 8);
-  g.restore();
+  const f = Math.floor(t * 13 + seed * 2) % 8;
+  const canvas = eaActor(g, `whole-moth|${f}`, EA_MOTH, s, false, c => mbDrawWhole(c, 'moth', 0, f));
+  const was = g.globalAlpha;
+  g.globalAlpha = was * (1 - hurt);
+  eaStand(g, canvas, EA_MOTH, x, y + Math.sin(t * 6 + seed) * 1.2, s);
+  g.globalAlpha = was;
 }
 // 밤 바탕: 가운데가 따뜻하다. 능력마다 warm 색만 조금 다르다
 // 카드 속 땅: 판 안과 같은 달빛 풀밭 한 조각에 무기 · 속성 색(warm)을 섞는다(v0.29. 전에는 어두운 보라 하늘 밑 타원이라 판 안과 다른 곳 같았다)
@@ -48880,27 +50006,29 @@ function createRenderer(canvas) {
     }
     for (let variant = 0; variant < 4; variant++) sprites.prewarm('pboat', 0, { variant });
   }
-  let pioWarm = false;
-  // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습 프레임을 미리 굽기 대기열에 넣는다(바뀌는 순간 한꺼번에 굽지 않게)
+  // 주인공 그림(걷는 여덟 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 열여섯 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
+  function warmHero(char, look = '', done = null) {
+    const jobs = [];
+    for (const variant of char === 'dodam' ? [0, 1] : [char === 'daol' ? 2 : 0]) {
+      for (const moving of [true, false]) for (let f = 0; f < 8; f++) jobs.push([char === 'dodam' ? 'dodam' : 'pio', f, { moving, variant, look }, null]);
+      if (done && jobs.length === 16) jobs.push(done);
+    }
+    sprites.prewarmFirst(jobs);
+  }
+  const heroOf = state => (state.experiment === 'builder' ? 'dodam' : state.experiment === 'weaver' ? 'daol' : 'pio');
+  // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습을 다 구운 다음에 갈아입는다(바뀌는 순간 한꺼번에 굽지 않게)
   function warmHeroLook(state, look) {
     warmedLook = look;
-    const builder = state.experiment === 'builder';
-    const variant = state.experiment === 'weaver' ? 2 : 0;
-    for (let f = 0; f < 8; f++) {
-      for (const moving of [false, true]) {
-        for (const flip of [false, true]) {
-          if (builder) for (const v of [0, 1]) sprites.prewarm('dodam', f, { moving, flip, variant: v, look });
-          else sprites.prewarm('pio', f, { moving, flip, variant, look });
-        }
-      }
-    }
+    warmHero(heroOf(state), look, () => {
+      if (warmedLook !== look) return;
+      if (look.split('E')[1] !== heroLook.split('E')[1]) sig.glowHero(); // 진화한 빛깔이 드는 순간
+      heroLook = look;
+      sprites.dropLooks(look);
+    });
   }
-
-  function queuePioWarm() {
-    if (pioWarm) return;
-    pioWarm = true;
-    for (let f = 0; f < 8; f++) for (const moving of [false, true]) for (const flip of [false, true]) sprites.prewarm('pio', f, { moving, flip });
-  }
+  // 시작 화면에서 고른 캐릭터(main.js가 알려 준다)
+  let titleHero = 'pio';
+  let titleHeroWarm = '';
 
   function finishFerry(builtWorld) {
     ferryBuild = null;
@@ -48935,7 +50063,10 @@ function createRenderer(canvas) {
     clock += dt;
     sprites.beginFrame();
     if (clock > 1.2) { // 페이지가 막 뜬 첫 1.2초는 글꼴 · DOM 준비와 겹치므로 비워 둔다
-      queuePioWarm();
+      if (titleHeroWarm !== titleHero) {
+        titleHeroWarm = titleHero;
+        warmHero(titleHero);
+      }
       if (!titleWarm) {
         titleWarm = true;
         for (const bake of kiWarmList()) sprites.prewarm(bake);
@@ -49137,6 +50268,14 @@ function createRenderer(canvas) {
     sig.prewarm(state);
     // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
     if (state.night && state.night.acts) for (const kind of ['kingBurr', 'queenSpider', 'beetle']) for (const bake of bossArtWarm(kind)) sprites.prewarm(bake);
+    const char = heroOf(state);
+    for (let f = 0; f < 2; f++) { // 쓰러진 자세(지는 순간 끊기지 않게)
+      if (char === 'dodam') sprites.prewarm('dodam', f, { moving: false, pose: 'crouch', variant: 0 });
+      else sprites.prewarm('pio', f, { moving: false, pose: 'down', variant: char === 'daol' ? 2 : 0 });
+    }
+    heroLook = '';
+    warmedLook = '';
+    warmHero(char);
   }
 
   // v0.27 보스 사건을 연출(bossStage)로. 처치 자리의 몸은 마지막으로 본 보스 객체의 자세를 그대로 쓴다
@@ -50903,8 +52042,8 @@ function createRenderer(canvas) {
       formFx.update(dt, state);
       toolFx.update(dt, state);
       stepFx.update(dt, state);
-      heroLook = sig.lookKey(state);
-      if (heroLook !== warmedLook) warmHeroLook(state, heroLook);
+      const look = sig.lookKey(state);
+      if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
       festival.update(dt, state);
       heron.update(dt, state);
@@ -51185,10 +52324,7 @@ function createRenderer(canvas) {
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
     if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0) vxWarmup(); }
-    else if (night) {
-      queuePioWarm();
-      sprites.pump(PREWARM_MS);
-    }
+    else if (night) sprites.pump(PREWARM_MS);
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;
     timingRaw.v21 = v21Ms;
@@ -51231,11 +52367,12 @@ function createRenderer(canvas) {
     stage, // v0.27 보스 연출(main.js가 등장을 부르고, 판을 멈출지 묻고, 소리 신호를 읽는다)
     resize,
     setMode,
+    setTitleHero(char) { titleHero = char || 'pio'; },
     handleEvent,
     render,
     get world() { return scene.world; },
     night: () => scene.id,
-    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22 }),
+    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22, look: heroLook }),
   };
 }
 
@@ -57212,18 +58349,8 @@ function uiStoryWrite(store, seen = true) {
 
 const usEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
-// ── 그림: 판 안 그림 하나를 발밑 (x, y)에 scale로(flip이면 좌우 반전) ──
-function usSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
-  const spec = spriteSpec(kind);
-  if (!spec) return;
-  g.save();
-  g.translate(x, y);
-  g.scale(spec.art * scale * (flip ? -1 : 1), spec.art * scale);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  spec.draw(g, frame, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
-  g.restore();
-}
+// ── 그림: 판 안 그림 하나를 발밑 (x, y)에 scale로(flip이면 좌우 반전). 구워 둔 그림을 붙인다(emberArt.js) ──
+const usSprite = eaSprite;
 
 function usGlow(g, color, x, y, r, alpha) {
   g.save();
@@ -57260,13 +58387,37 @@ function usTree(g, x, y, s, v) {
   usSprite(g, 'tree', x, y, s, { variant: v });
 }
 
+// 식은 몸은 따로 한 장에 그린 뒤 통째로 물을 뺀다. 색 필터를 켠 채 바로 그리면 몸 조각마다 화면만 한 층이 하나씩 생겨
+// 이 두 장(들이받기 · 삼키기)만 초당 서너 장으로 떨어졌다
+const US_COLD_R = 262; // 발밑에서 뿔 끝까지(기울어도 잘리지 않는 반지름, 보스 1배 기준)
+let usColdLayer = null;
+function usColdBody(g, kind, p, cold) {
+  const m = g.getTransform();
+  const px = Math.hypot(m.a, m.b) || 1;
+  const r = US_COLD_R * p.s;
+  const size = Math.max(2, Math.ceil(r * 2 * px));
+  if (!usColdLayer) usColdLayer = document.createElement('canvas');
+  if (usColdLayer.width < size) {
+    usColdLayer.width = size;
+    usColdLayer.height = size;
+  }
+  const c = usColdLayer.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, usColdLayer.width, usColdLayer.height);
+  c.setTransform(px, 0, 0, px, r * px, r * px);
+  drawBossBody(c, kind, { ...p, x: 0, y: 0 });
+  g.save();
+  g.filter = `grayscale(${(0.7 * cold).toFixed(2)}) brightness(${(1 - 0.25 * cold).toFixed(2)})`;
+  g.drawImage(usColdLayer, 0, 0, size, size, p.x - r, p.y - r, r * 2, r * 2);
+  g.restore();
+}
+
 // 보스 한 마리(판 안 보스 그림을 그대로): (x, y) 발밑, grow 0 = 작은 벌레(불씨 없음) ~ 1 = 불씨를 삼킨 큰 몸
 // cold = 아직 불씨를 삼키지 않은 보통 벌레(색이 식어 있다. filter를 모르는 브라우저에서는 그냥 같은 색)
 function usBoss(g, kind, x, y, s, over = {}, glow = 1, cold = 0) {
   const p = baPose({ x, y, s, ...over });
-  if (cold > 0.01) g.filter = `grayscale(${(0.7 * cold).toFixed(2)}) brightness(${(1 - 0.25 * cold).toFixed(2)})`;
-  drawBossBody(g, kind, p);
-  if (cold > 0.01) g.filter = 'none';
+  if (cold > 0.01) usColdBody(g, kind, p, cold);
+  else drawBossBody(g, kind, p);
   if (glow > 0.01) {
     g.save();
     g.globalAlpha *= Math.min(1, glow);
@@ -57851,14 +59002,15 @@ function runHistory(profile) {
 
 
 
+
 const PT_FACE_PX = 160;
 const PT_BUST_W = 504; // 넓은 칸(펼친 폴드)에서도 얼굴이 글자 위에 오게 가로로 넓게 굽고, 좁은 칸은 양옆을 잘라 쓴다
 const PT_BUST_H = 288;
 // cx · cy: 얼굴 그림의 가운데(인물 좌표, 발밑이 0), r: 그 반지름에 들어오는 만큼 · bg: 뒷배경(가운데 → 가장자리)
 const PT_LOOK = Object.freeze({
-  pio: { draw: (g, pose) => figDrawPio(g, 1, false, pose, false, ''), cx: 2.4, cy: -40.6, r: 20.6, bg: ['#ffd079', '#d5702c'] },
-  daol: { draw: (g, pose) => figDrawDaol(g, 1, false, pose, false, ''), cx: 2.6, cy: -41, r: 20.8, bg: ['#7fe3d2', '#1f7c84'] },
-  dodam: { draw: (g, pose) => figDrawDodam(g, 1, false, pose, false, ''), cx: 3.4, cy: -39, r: 20.4, bg: ['#ffc06a', '#c25a26'] },
+  pio: { draw: (g, pose) => heroDrawPio(g, 1, false, pose, false, ''), cx: 1.6, cy: -47.4, r: 20.4, bg: ['#ffd079', '#d5702c'] },
+  daol: { draw: (g, pose) => heroDrawDaol(g, 1, false, pose, false, ''), cx: 0.6, cy: -47.6, r: 21.4, bg: ['#7fe3d2', '#1f7c84'] },
+  dodam: { draw: (g, pose) => heroDrawDodam(g, 1, false, pose, false, ''), cx: 2.6, cy: -42.6, r: 21, bg: ['#ffc06a', '#c25a26'] },
   bori: { person: 'bori', cx: 3.4, cy: -25.4, r: 17.6, bg: ['#a8d88a', '#3d7a52'] },
   rang: { person: 'rang', cx: 1.2, cy: -30, r: 18.4, bg: ['#ffd77e', '#c67c2e'] },
   nuri: { person: 'nuri', cx: 0.8, cy: -23.8, r: 16.6, bg: ['#a6e2ff', '#3d84bc'] },
@@ -57867,9 +59019,9 @@ const PT_LOOK = Object.freeze({
 });
 const PT_ALIAS = Object.freeze({ weaver: 'daol', builder: 'dodam' });
 const PT_BUST = Object.freeze({
-  pio: { cx: 6, top: -61.6, h: 63, bg: ['#2f9c8c', '#123f4c'], glow: '#ffe08a' },
-  daol: { cx: 3.4, top: -65.4, h: 65, bg: ['#7a56cc', '#2c1a58'], glow: '#b8fff0' },
-  dodam: { cx: 0, top: -61.4, h: 63, bg: ['#d8743a', '#5a2420'], glow: '#ffd98a' },
+  pio: { cx: 6, top: -73, h: 66, bg: ['#2f9c8c', '#123f4c'], glow: '#ffe08a' },
+  daol: { cx: 2, top: -73, h: 66, bg: ['#7a56cc', '#2c1a58'], glow: '#b8fff0' },
+  dodam: { cx: 5, top: -70, h: 66, bg: ['#d8743a', '#5a2420'], glow: '#ffd98a' },
 });
 const ptCache = new Map();
 
@@ -57964,7 +59116,7 @@ function ptFace(id, known = true) {
 }
 // 서 있는 주민(시작 화면). 배경 없이 온몸. known이 거짓이면 어두운 그림자 + 물음표
 // 칸 [왼쪽, 위, 폭, 높이](인물 단위, 발끝 가운데가 0,0): 사람마다 몸에 꼭 맞게 잘라야 화면에서 서로 붙여 세울 수 있다
-const PT_STAND = Object.freeze({ bori: [-16, -43, 37, 47], dodam: [-33, -63, 53, 67], rang: [-15, -54, 37, 58], nuri: [-17, -39, 35, 43], neoul: [-32, -66, 55, 70], moru: [-16, -49, 45, 53] });
+const PT_STAND = Object.freeze({ bori: [-16, -43, 37, 47], dodam: [-25, -58, 58, 62], rang: [-15, -54, 37, 58], nuri: [-17, -39, 35, 43], neoul: [-32, -66, 55, 70], moru: [-16, -49, 45, 53] });
 const ptStandBox = id => PT_STAND[id] || PT_STAND.bori;
 function ptStand(id, known = true) {
   const look = PT_LOOK[PT_ALIAS[id] || id];
@@ -58533,6 +59685,7 @@ const uiCharFace = id => (UI_HERO_FACE_ID[id] ? faceSvg(UI_HERO_FACE_ID[id]) : '
 
 
 
+
 const CDX_PX = 176;
 const CDX_BG = Object.freeze({
   sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
@@ -58577,8 +59730,8 @@ const CDX_ART = Object.freeze({
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
-  training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],
-  forge: [0, -28, 37, 'amber', g => figDrawDodam(g, 1, false, null, false, '')],
+  training: [3, -34, 39, 'leaf', g => heroDrawPio(g, 1, false, null, false, '')],
+  forge: [4, -32, 39, 'amber', g => heroDrawDodam(g, 1, false, null, false, '')],
   grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
 });
 const cdxCache = new Map();
@@ -58606,7 +59759,6 @@ function cdxPicture(key) {
   cdxCache.set(key, canvas.toDataURL('image/png'));
   return cdxCache.get(key);
 }
-const CDX_KEYS = Object.freeze(Object.keys(CDX_ART));
 // 상자를 여는 창의 상자: 닫힌 그림 위에 열린 그림이 겹쳐 있고, 열리는 순간 CSS(.chest-overlay.stage-*)가 바꿔 보인다
 const cdxChests = {};
 function cdxChest(gold) {
@@ -58636,8 +59788,7 @@ function cdxCoin() {
 
 
 
-const TT_DRAW = Object.freeze({ pio: figDrawPio, daol: figDrawDaol, dodam: (g, f, moving, pose) => figDrawDodam(g, f, moving, pose, false, '') });
-const TT_TALL = 68; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
+const TT_TALL = 70; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
 const TT_BOSS = 205; // 장수풍뎅이 그림의 키(발끝에서 뿔 끝까지)
 const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
 const TT_STEP = 1 / 40; // 초당 40장까지만
@@ -58853,9 +60004,9 @@ function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => false, red
     g.scale(S.k / bounce, S.k * bounce);
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    // 8장 한 숨을 천천히 이어 그린다(그림 함수가 소수 프레임을 받는다). 눈 깜빡임(5번 장)만 따로 짧게
+    // 구워 둔 여덟 장을 천천히 이어 붙인다. 5번 장에 막 들어선 잠깐만 눈을 감는다(두 숨에 한 번)
     const f = (t * 3) % 8;
-    (TT_DRAW[id] || figDrawPio)(g, t % 3.7 < 0.13 ? 5 : f === 5 ? 5.01 : f, false, null, false, '');
+    heroShot(g, id, f >= 5 && f < 5.42 && Math.floor((t * 3) / 8) % 2 === 0 ? 5 : f, S.k * S.px);
     g.restore();
     // 떠다니는 불티
     g.save();
@@ -61508,6 +62659,7 @@ function uiResultMarkup({ summary, answers, result }) {
 
 
 
+
 const VA_HOUSES = 24;
 // 집터: [가로 비율, 세로 비율, 배율, 켜지는 순서]. 뒷줄이 작고 앞줄이 크다. 켜지는 순서는 등대 가까운 가운데에서 바깥으로.
 const VA_SLOTS = [
@@ -61660,7 +62812,7 @@ function vaForge(g) {
     g.translate(-12, -66);
     g.rotate(-0.5);
     penLimb(g, VA_WOOD.base, 4.4, p => { p.moveTo(0, 0); p.lineTo(0, 25); }, { light: VA_WOOD.light });
-    figHammerHead(g, 1.15);
+    heroHammerHead(g, 0.56, 0);
     g.restore();
     // 물통
     penPart(g, VA_WOOD.base, p => { p.moveTo(33, -13); p.lineTo(46, -13); p.lineTo(44.4, 0); p.lineTo(34.6, 0); p.closePath(); }, { shade: VA_WOOD.shade, light: VA_WOOD.light, sx: 3, sy: 0, lx: 1.2, ly: 0 });
@@ -63069,6 +64221,7 @@ function uiIntroMarkup(id) {
 
 
 
+
 const XS_W = 240;
 const XS_H = 240 * 5 / 7;
 const xsPop = (g, x, y, r, k) => { if (k >= 0 && k < 1) g.drawImage(vxHitFrames('#ffcf6a')[Math.min(3, Math.floor(k * 4))], x - r, y - r, r * 2, r * 2); };
@@ -63196,7 +64349,7 @@ function xsDodam(g, clock) {
     if (swing < 0) return;
     const th = lerp(-Math.PI / 2 - 1.05, 0.62, clamp(swing / 0.7, 0, 1) ** 2);
     g.save();
-    g.translate(hx + dir * 2.4, hy - 20);
+    g.translate(hx + dir * HERO_GRIP.x, hy + HERO_GRIP.y);
     g.rotate((dir < 0 ? Math.PI - th : th) + Math.PI / 2);
     eaSprite(g, 'smithHammer', 0, 0, 1);
     g.restore();
@@ -63285,8 +64438,8 @@ function xsMount(canvas, id, reduced) {
 
 
 
-const RV_HERO = Object.freeze({ pio: figDrawPio, daol: figDrawDaol, dodam: (g, f, moving, pose) => figDrawDodam(g, f, moving, pose, false, '') });
-const RV_TALL = 62; // 주인공 키(인물 단위)
+
+const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
@@ -63343,7 +64496,7 @@ function rvStage(w, h, px, feet, k, kind) {
   return canvas;
 }
 
-function rvWin(g, t, f, w, feet, k, char) {
+function rvWin(g, t, f, w, feet, k, char, px) {
   const cx = w * 0.5;
   // 해에서 뻗는 볕: 천천히 돈다(땅에 닿기 전에 옅어진다)
   const cy = feet - 26 * k;
@@ -63368,20 +64521,20 @@ function rvWin(g, t, f, w, feet, k, char) {
   ];
   for (const [x, y, s, off, draw] of people) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, draw);
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
-  rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => RV_HERO[char](c, f, false, null, false, ''));
+  rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => heroShot(c, char, f, k * px));
 }
-function rvDown(g, t, f, w, feet, k, char) {
+function rvDown(g, t, f, w, feet, k, char, px) {
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
   for (const [i, off] of [[0, 0], [1, 2.1]]) {
     const a = t * 0.8 + off;
     rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + i * 3) % 8));
   }
-  rvAt(g, cx, feet + 3 * k, k * 1.08, c => RV_HERO[char](c, f, false, 'down', false, ''));
+  rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
   const a = t * 0.8 + 4.2;
   rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char) {
+function rvTower(g, t, f, w, feet, k, char, px) {
   const tx = w * 0.66;
   const s = (feet - 6) / RV_TOWER;
   // 꺼진 등실에서 오르는 연기
@@ -63400,7 +64553,7 @@ function rvTower(g, t, f, w, feet, k, char) {
   g.globalAlpha = 1;
   for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
-  rvAt(g, w * 0.33, feet + 4 * k, k, c => RV_HERO[char](c, f, false, null, false, ''));
+  rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
@@ -63420,7 +64573,7 @@ function rvMount(canvas, { char = 'pio', kind = 'win', feet, reduced = false, hi
     g.globalAlpha = 1;
     g.drawImage(stage, 0, 0);
     g.setTransform(px, 0, 0, px, 0, 0);
-    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, RV_HERO[char] ? char : 'pio');
+    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px);
   };
   paint(0.2);
   if (reduced) return null;
@@ -65147,6 +66300,7 @@ function createUI(root, handlers) {
     const spots = UI_STAND_SPOT[people.length > 4 ? 1 : 0];
     // 첫 판은 언제나 피오의 튜토리얼 밤이다: 출동 단추 하나.
     if (!titleChar) titleChar = uiLastChar(profile);
+    handlers.onTitleChar?.(titleChar);
     lastProfile = profile;
     // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
     if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
@@ -65209,9 +66363,10 @@ function createUI(root, handlers) {
     $('#story-btn')?.addEventListener('click', () => showStory('replay'));
 
     // v0.29 시작 화면 그림(titleArt.js): 고른 캐릭터가 큰 달 앞에 서고, 구한 주민은 양옆에 선다. 창문은 구한 만큼 켜진다
+    // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, lit: () => lit, asleep: () => Boolean(village), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {
@@ -65284,6 +66439,7 @@ function createUI(root, handlers) {
     // 캐릭터 칸: 누르면 고르기만 한다(출발은 아래 단추). 고른 캐릭터의 한 줄과 출발 단추가 바뀐다.
     screen.querySelectorAll('.char-tile').forEach(tile => tile.addEventListener('click', () => {
       titleChar = tile.dataset.char;
+      handlers.onTitleChar?.(titleChar);
       stage.dataset.char = titleChar; // 도담을 고르면 주민 자리의 도담은 비킨다
       screen.querySelectorAll('.char-tile').forEach(other => {
         const on = other === tile;
@@ -66259,6 +67415,8 @@ const ui = createUI(root, {
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
   // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
+  // 시작 화면에서 고른 캐릭터: 판에서 쓸 그림을 미리 굽는다
+  onTitleChar: char => renderer.setTitleHero(char),
   // v0.20 시작 선물 고르기(캐릭터마다, 해금된 장비 id 또는 null)
   onStartGift: (char, id) => {
     if (!profile.startGift || !(char in profile.startGift)) return;

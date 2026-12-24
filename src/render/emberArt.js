@@ -4,6 +4,7 @@
 //    100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). char = 'pio' | 'daol' | 'dodam': 카드 속 주인공도 지금 고른 사람이다.
 // 이 파일은 상태를 바꾸지 않는다. 판 안에 놓는 일은 emberFx.js.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
+import { penMirror } from './pen.js';
 import { spriteSpec } from './sprites.js';
 import { glowSprite } from './particles.js';
 import { mbDrawWhole } from './mobArt.js';
@@ -298,16 +299,42 @@ export function eaRingWave(g, x, y, r, k, color = '#ffc860') {
 }
 
 // ───────── 카드 속 작은 그림 ─────────
+// 카드 · 소개 · 줄거리 속 인물과 몹은 한 장씩 구워 두고 붙인다. 획부터 매번 그리면 카드 창 하나에서 한 번에 스무 마리 가까이 그려져,
+// 판에서 가장 먼저 뜨는 무기 창이 무거웠다. 칸 크기와 화면 배율이 제각각이라 굽는 배율은 √2 계단으로 올린다(늘 줄여 붙이니 흐려지지 않는다)
+const EA_ACTORS = 260;
+const EA_MOTH = Object.freeze({ w: 70, h: 64, foot: 55, art: 1 }); // 눈까지 갖춘 나방 한 마리의 칸
+const eaActors = new Map();
+function eaActor(g, key, spec, scale, flip, draw) {
+  const m = g.getTransform();
+  const px = Math.min(5, 2 ** (Math.ceil(Math.log2(Math.max(1, Math.hypot(m.a, m.b) * scale)) * 2 - 0.02) / 2));
+  const id = `${key}|${flip ? 1 : 0}|${px.toFixed(2)}`;
+  let canvas = eaActors.get(id);
+  if (canvas) return canvas;
+  if (eaActors.size >= EA_ACTORS) eaActors.delete(eaActors.keys().next().value); // 넘치면 먼저 구운 것부터
+  canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(spec.w * px);
+  canvas.height = Math.ceil(spec.h * px);
+  const c = canvas.getContext('2d');
+  c.scale(px, px);
+  c.translate(spec.w / 2, spec.foot);
+  if (flip) c.scale(-1, 1);
+  c.scale(spec.art, spec.art);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  penMirror(flip ? 1 : 0); // 뒤집어도 달빛은 같은 쪽에서
+  draw(c);
+  penMirror(0);
+  eaActors.set(id, canvas);
+  return canvas;
+}
+const eaStand = (g, canvas, spec, x, y, scale) => g.drawImage(canvas, x - (spec.w / 2) * scale, y - spec.foot * scale, spec.w * scale, spec.h * scale);
 export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
   const spec = spriteSpec(kind);
   if (!spec) return;
-  g.save();
-  g.translate(x, y);
-  g.scale(spec.art * scale * (flip ? -1 : 1), spec.art * scale);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  spec.draw(g, frame, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
-  g.restore();
+  const o = { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts };
+  const f = spec.static ? 0 : Math.floor(frame) % 8;
+  const key = `${kind}|${f}|${o.moving ? 1 : 0}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
+  eaStand(g, eaActor(g, key, spec, scale, flip, c => spec.draw(c, f, o)), spec, x, y, scale);
 }
 export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
   const frame = Math.floor(t * 10) % 8;
@@ -318,14 +345,12 @@ export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
 // 적 나방(판 안 그림 그대로). hurt > 0이면 하얗게 번쩍이며 사라진다
 export function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
   if (hurt >= 1) return;
-  g.save();
-  g.globalAlpha *= 1 - hurt;
-  g.translate(x, y + Math.sin(t * 6 + seed) * 1.2);
-  g.scale(s, s);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  mbDrawWhole(g, 'moth', 0, Math.floor(t * 13 + seed * 2) % 8);
-  g.restore();
+  const f = Math.floor(t * 13 + seed * 2) % 8;
+  const canvas = eaActor(g, `whole-moth|${f}`, EA_MOTH, s, false, c => mbDrawWhole(c, 'moth', 0, f));
+  const was = g.globalAlpha;
+  g.globalAlpha = was * (1 - hurt);
+  eaStand(g, canvas, EA_MOTH, x, y + Math.sin(t * 6 + seed) * 1.2, s);
+  g.globalAlpha = was;
 }
 // 밤 바탕: 가운데가 따뜻하다. 능력마다 warm 색만 조금 다르다
 // 카드 속 땅: 판 안과 같은 달빛 풀밭 한 조각에 무기 · 속성 색(warm)을 섞는다(v0.29. 전에는 어두운 보라 하늘 밑 타원이라 판 안과 다른 곳 같았다)

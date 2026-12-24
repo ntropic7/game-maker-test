@@ -3,7 +3,7 @@
 // 되찾으면 아침. 글보다 그림이 먼저 말하게 장마다 짧은 움직임이 되풀이된다. 처음 켰을 때(또는 이야기가 바뀐 뒤) 한 번, 그 뒤로는 "이야기" 단추.
 // 그림은 판 안 그림(sprites.js 정의 · bossArt.js)을 캔버스에 직접 그린다(새 그림 파일 없음).
 // 저장: 본 적 있음(UI_STORY_KEY)은 프로필과 따로 둔다(프로필 정규화가 모르는 칸을 지운다, meetCards와 같은 까닭).
-import { spriteSpec } from '../render/sprites.js';
+import { eaSprite } from '../render/emberArt.js';
 import { glowSprite } from '../render/particles.js';
 import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
 import { bsDrawEmber } from '../render/bossStage.js';
@@ -42,18 +42,8 @@ export function uiStoryWrite(store, seen = true) {
 
 const usEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
-// ── 그림: 판 안 그림 하나를 발밑 (x, y)에 scale로(flip이면 좌우 반전) ──
-function usSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
-  const spec = spriteSpec(kind);
-  if (!spec) return;
-  g.save();
-  g.translate(x, y);
-  g.scale(spec.art * scale * (flip ? -1 : 1), spec.art * scale);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  spec.draw(g, frame, { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts });
-  g.restore();
-}
+// ── 그림: 판 안 그림 하나를 발밑 (x, y)에 scale로(flip이면 좌우 반전). 구워 둔 그림을 붙인다(emberArt.js) ──
+const usSprite = eaSprite;
 
 function usGlow(g, color, x, y, r, alpha) {
   g.save();
@@ -90,13 +80,37 @@ function usTree(g, x, y, s, v) {
   usSprite(g, 'tree', x, y, s, { variant: v });
 }
 
+// 식은 몸은 따로 한 장에 그린 뒤 통째로 물을 뺀다. 색 필터를 켠 채 바로 그리면 몸 조각마다 화면만 한 층이 하나씩 생겨
+// 이 두 장(들이받기 · 삼키기)만 초당 서너 장으로 떨어졌다
+const US_COLD_R = 262; // 발밑에서 뿔 끝까지(기울어도 잘리지 않는 반지름, 보스 1배 기준)
+let usColdLayer = null;
+function usColdBody(g, kind, p, cold) {
+  const m = g.getTransform();
+  const px = Math.hypot(m.a, m.b) || 1;
+  const r = US_COLD_R * p.s;
+  const size = Math.max(2, Math.ceil(r * 2 * px));
+  if (!usColdLayer) usColdLayer = document.createElement('canvas');
+  if (usColdLayer.width < size) {
+    usColdLayer.width = size;
+    usColdLayer.height = size;
+  }
+  const c = usColdLayer.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, usColdLayer.width, usColdLayer.height);
+  c.setTransform(px, 0, 0, px, r * px, r * px);
+  drawBossBody(c, kind, { ...p, x: 0, y: 0 });
+  g.save();
+  g.filter = `grayscale(${(0.7 * cold).toFixed(2)}) brightness(${(1 - 0.25 * cold).toFixed(2)})`;
+  g.drawImage(usColdLayer, 0, 0, size, size, p.x - r, p.y - r, r * 2, r * 2);
+  g.restore();
+}
+
 // 보스 한 마리(판 안 보스 그림을 그대로): (x, y) 발밑, grow 0 = 작은 벌레(불씨 없음) ~ 1 = 불씨를 삼킨 큰 몸
 // cold = 아직 불씨를 삼키지 않은 보통 벌레(색이 식어 있다. filter를 모르는 브라우저에서는 그냥 같은 색)
 function usBoss(g, kind, x, y, s, over = {}, glow = 1, cold = 0) {
   const p = baPose({ x, y, s, ...over });
-  if (cold > 0.01) g.filter = `grayscale(${(0.7 * cold).toFixed(2)}) brightness(${(1 - 0.25 * cold).toFixed(2)})`;
-  drawBossBody(g, kind, p);
-  if (cold > 0.01) g.filter = 'none';
+  if (cold > 0.01) usColdBody(g, kind, p, cold);
+  else drawBossBody(g, kind, p);
   if (glow > 0.01) {
     g.save();
     g.globalAlpha *= Math.min(1, glow);

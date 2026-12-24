@@ -2,14 +2,14 @@
 // 클리어 = 떠오르는 해 앞에서 주인공과 누리, 주민이 뛴다. 쓰러짐 = 밤 풀밭에 주인공이 주저앉고 나방이 맴돈다. 등대가 꺼짐 = 불 꺼진 등대와 빛갉이.
 // 풍경은 시작 화면 · 이야기와 같은 것(render/vistaArt.js), 사람과 몹은 판 안 그림이다. rvMount(...) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp } from '../core/math.js';
-import { figDrawDaol, figDrawDodam, figDrawKid, figDrawPerson, figDrawPio } from '../render/figureArt.js';
+import { figDrawKid, figDrawPerson } from '../render/figureArt.js';
+import { heroShot } from '../render/heroArt.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
 import { vsNight } from '../render/vistaArt.js';
 
-const RV_HERO = Object.freeze({ pio: figDrawPio, daol: figDrawDaol, dodam: (g, f, moving, pose) => figDrawDodam(g, f, moving, pose, false, '') });
-const RV_TALL = 62; // 주인공 키(인물 단위)
+const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
@@ -66,7 +66,7 @@ function rvStage(w, h, px, feet, k, kind) {
   return canvas;
 }
 
-function rvWin(g, t, f, w, feet, k, char) {
+function rvWin(g, t, f, w, feet, k, char, px) {
   const cx = w * 0.5;
   // 해에서 뻗는 볕: 천천히 돈다(땅에 닿기 전에 옅어진다)
   const cy = feet - 26 * k;
@@ -91,20 +91,20 @@ function rvWin(g, t, f, w, feet, k, char) {
   ];
   for (const [x, y, s, off, draw] of people) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, draw);
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
-  rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => RV_HERO[char](c, f, false, null, false, ''));
+  rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => heroShot(c, char, f, k * px));
 }
-function rvDown(g, t, f, w, feet, k, char) {
+function rvDown(g, t, f, w, feet, k, char, px) {
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
   for (const [i, off] of [[0, 0], [1, 2.1]]) {
     const a = t * 0.8 + off;
     rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + i * 3) % 8));
   }
-  rvAt(g, cx, feet + 3 * k, k * 1.08, c => RV_HERO[char](c, f, false, 'down', false, ''));
+  rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
   const a = t * 0.8 + 4.2;
   rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char) {
+function rvTower(g, t, f, w, feet, k, char, px) {
   const tx = w * 0.66;
   const s = (feet - 6) / RV_TOWER;
   // 꺼진 등실에서 오르는 연기
@@ -123,7 +123,7 @@ function rvTower(g, t, f, w, feet, k, char) {
   g.globalAlpha = 1;
   for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
-  rvAt(g, w * 0.33, feet + 4 * k, k, c => RV_HERO[char](c, f, false, null, false, ''));
+  rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
@@ -143,7 +143,7 @@ export function rvMount(canvas, { char = 'pio', kind = 'win', feet, reduced = fa
     g.globalAlpha = 1;
     g.drawImage(stage, 0, 0);
     g.setTransform(px, 0, 0, px, 0, 0);
-    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, RV_HERO[char] ? char : 'pio');
+    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px);
   };
   paint(0.2);
   if (reduced) return null;
