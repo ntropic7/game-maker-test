@@ -50,6 +50,8 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [0, -20, 27, 'ember', g => cdxPerson(g, -1, 3, 1, 0, 'rang')],
+  // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
+  flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
   training: [0, -28, 36, 'leaf', g => figDrawPio(g, 1, false, null, false, '')],

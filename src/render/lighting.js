@@ -133,7 +133,8 @@ export function createLighting() {
         warmCtx.drawImage(glowSprite(light.warm, 128), x - r, y - r, r * 2, r * 2);
       }
       if (warmed) {
-        main.globalCompositeOperation = 'lighter';
+        // v0.29 더하기(lighter) → 스크린: 밝은 돌바닥에 빛이 겹쳐도 하얗게 타지 않고 바닥 무늬가 남는다(드는 값은 같다)
+        main.globalCompositeOperation = 'screen';
         main.globalAlpha = WARM_CAP;
         main.drawImage(warmCanvas, 0, 0, main.canvas.width, main.canvas.height);
       }

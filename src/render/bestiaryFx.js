@@ -18,6 +18,7 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, ENEMY_EYES } from './sprites.js';
+import { bdBadge, bdDraw } from './markerArt.js';
 import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeSprite, mbGnawPose, mbMothBob, mbWormEye } from './mobArt.js';
 import { vxBand, vxHitState, vxWhiten } from './vfxArt.js';
 import { BA_R, baLeapPose, baPoseFor, baCenter, drawBossBody, drawBossGlow } from './bossArt.js';
@@ -253,146 +254,6 @@ function bxSpineSprite() {
 // ── 가장자리 표시(배지 + 꼬리): 위협(부엉이·빛갉이·왕밤송이)과 물건(상자·등롱)이 함께 쓴다 ──
 // 이번 프레임에 그린 수(위협이 먼저 그리고, 물건은 남은 자리만 쓴다). 렌더러가 drawScreen을 위협 → 물건 순으로 부른다.
 export const bxEdgeBudget = { used: 0, max: BX_EDGE_MAX };
-const BX_ICON = {}; // 종류 → 구운 배지 아이콘(28px, 2배 해상도)
-function bxIconCanvas(kind) {
-  let c = BX_ICON[kind];
-  if (c) return c;
-  const { canvas, g } = bxCanvas(28, 28, 3);
-  g.translate(14, 14);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  if (kind === 'owl') {
-    bxInk(g, '#5a6080', () => g.ellipse(0, 1.5, 7.4, 8.6, 0, 0, TAU), 1.1);
-    for (const side of [-1, 1]) bxInk(g, '#454a66', () => { g.moveTo(side * 2.4, -5.4); g.lineTo(side * 7.4, -10); g.lineTo(side * 6.6, -3.6); g.closePath(); }, 0.9);
-    g.fillStyle = '#e2d6bc';
-    g.beginPath();
-    g.arc(-2.8, -1.4, 3.4, 0, TAU);
-    g.arc(2.8, -1.4, 3.4, 0, TAU);
-    g.fill();
-    g.fillStyle = '#16101c';
-    g.fillRect(-6.6, -3.2, 13.2, 3.6);
-    bxOval(g, -2.8, -1.4, 1.5, 1.5, '#ffc23a');
-    bxOval(g, 2.8, -1.4, 1.5, 1.5, '#ffc23a');
-    bxInk(g, '#f2b84a', () => { g.moveTo(-1.1, 0.8); g.lineTo(1.1, 0.8); g.lineTo(0, 2.8); g.closePath(); }, 0.6);
-  } else if (kind === 'heron') {
-    // 나루 도둑(해오라기): 흰 뺨, 검푸른 머리깃, 흰 댕기, 붉은 눈, 단검 부리
-    bxInk(g, '#5a6476', () => g.ellipse(0, 2.4, 7.2, 8.2, 0, 0, TAU), 1.1);
-    bxOval(g, 0, 0.6, 5.4, 3.8, '#eef2f6');
-    bxInk(g, '#18222e', () => { g.moveTo(-6.4, -0.4); g.quadraticCurveTo(-6.2, -7.6, 0, -7.8); g.quadraticCurveTo(6.2, -7.6, 6.4, -0.4); g.quadraticCurveTo(0, -3.4, -6.4, -0.4); g.closePath(); }, 0.9);
-    g.strokeStyle = '#f4f8fa';
-    g.lineWidth = 1.3;
-    g.beginPath();
-    g.moveTo(4.6, -5.6);
-    g.quadraticCurveTo(9, -7, 11.4, -4.4);
-    g.stroke();
-    bxOval(g, -2.6, -0.6, 1.4, 1.4, '#ff5a4a');
-    bxOval(g, 2.6, -0.6, 1.4, 1.4, '#ff5a4a');
-    bxInk(g, '#2c3036', () => { g.moveTo(-1, 1.2); g.lineTo(1, 1.2); g.lineTo(0.3, 6.4); g.closePath(); }, 0.6);
-  } else if (kind === 'gnaw') {
-    for (let i = 0; i < 4; i++) bxInk(g, '#34446a', () => g.arc(-6.6 + i * 4, 2.6 - (i === 3 ? 1.4 : 0), 3.4, 0, TAU), 0.9);
-    bxInk(g, '#ffd060', () => g.ellipse(-2.6, -1.4, 4.4, 2.8, 0, 0, TAU), 0.8);
-    bxInk(g, '#1e2640', () => g.arc(7, 0.4, 3.4, 0, TAU), 0.9);
-    bxOval(g, 8, -0.4, 0.9, 0.9, '#ff7a5a');
-    bxInk(g, '#efe0b8', () => { g.moveTo(9.4, 0.4); g.lineTo(12, -0.4); g.lineTo(10.4, 2.2); g.closePath(); }, 0.6);
-  } else if (kind === 'king') {
-    g.fillStyle = '#a89e48';
-    g.strokeStyle = BX_INK;
-    g.lineWidth = 0.9;
-    g.beginPath();
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * TAU;
-      g.moveTo(Math.cos(a - 0.2) * 6, 1 + Math.sin(a - 0.2) * 6);
-      g.lineTo(Math.cos(a) * 10.4, 1 + Math.sin(a) * 10.4);
-      g.lineTo(Math.cos(a + 0.2) * 6, 1 + Math.sin(a + 0.2) * 6);
-    }
-    g.stroke();
-    g.fill();
-    bxInk(g, '#6c6830', () => g.arc(0, 1, 6.6, 0, TAU), 1);
-    bxOval(g, 0, 2.4, 4, 2, '#160a06');
-    bxOval(g, -1.6, 1.8, 0.9, 0.9, '#ff5a2a');
-    bxOval(g, 1.6, 1.8, 0.9, 0.9, '#ff5a2a');
-    g.save();
-    g.scale(0.55, 0.55);
-    g.translate(-10, -30);
-    g.drawImage(bxCrownSprite(), 0, 0, 20, 16);
-    g.restore();
-  } else if (kind === 'chest' || kind === 'goldChest') {
-    const gold = kind === 'goldChest';
-    bxInk(g, gold ? '#e8b830' : '#8a5a32', () => g.roundRect(-8, -2, 16, 9, 1.6), 1.1);
-    bxInk(g, gold ? '#ffd860' : '#a8703e', () => { g.moveTo(-8, -2); g.quadraticCurveTo(0, -9.4, 8, -2); g.closePath(); }, 1.1);
-    g.fillStyle = gold ? '#a86a10' : '#4a3020';
-    g.fillRect(-1.8, -6.2, 3.6, 13);
-    bxInk(g, gold ? '#ff4a6a' : '#ffd23f', () => g.roundRect(-2.2, -1.6, 4.4, 4, 1), 0.7);
-    g.fillStyle = 'rgba(255,240,170,0.9)';
-    g.fillRect(-7, -2.8, 14, 1);
-  } else if (kind === 'lantern') {
-    g.strokeStyle = '#8a6a4a';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(0, -10);
-    g.lineTo(0, -7);
-    g.stroke();
-    bxInk(g, '#7a6a58', () => g.ellipse(0, 0, 5.4, 6.6, 0, 0, TAU), 1);
-    g.strokeStyle = 'rgba(40,30,24,0.7)';
-    g.lineWidth = 0.7;
-    g.beginPath();
-    for (const y of [-3.4, 0, 3.4]) { g.moveTo(-5, y); g.lineTo(5, y); }
-    g.stroke();
-    g.fillStyle = '#3a2a1e';
-    g.fillRect(-3.2, -7.6, 6.4, 1.6);
-    g.fillRect(-3.2, 6, 6.4, 1.6);
-    bxOval(g, 0, 0.4, 1.4, 1.6, 'rgba(255,200,120,0.8)');
-  } else if (kind === 'queen') {
-    // v0.21 왕거미: 큰 배(금빛 왕관 무늬) + 다리 여덟 + 붉은 눈
-    g.strokeStyle = BX_INK;
-    g.lineWidth = 2.2;
-    g.beginPath();
-    for (let i = 0; i < 4; i++) {
-      for (let side = -1; side <= 1; side += 2) {
-        g.moveTo(side * 2.6, 2.4 + i * 0.9);
-        g.lineTo(side * (7.4 + i * 0.6), -3.4 + i * 1.6);
-        g.lineTo(side * (10.6 + i * 0.4), 5.4 + i * 1.8);
-      }
-    }
-    g.stroke();
-    g.strokeStyle = '#6a5a8a';
-    g.lineWidth = 1.1;
-    g.stroke();
-    bxInk(g, '#3e3456', () => g.ellipse(0, -3.4, 6.6, 5.6, 0, 0, TAU), 1);
-    g.fillStyle = '#e8c060';
-    g.beginPath();
-    g.moveTo(-3, -3);
-    g.lineTo(-3.4, -6.4);
-    g.lineTo(-1.4, -4.8);
-    g.lineTo(0, -7.6);
-    g.lineTo(1.4, -4.8);
-    g.lineTo(3.4, -6.4);
-    g.lineTo(3, -3);
-    g.closePath();
-    g.fill();
-    bxInk(g, '#2a2236', () => g.ellipse(0, 3.4, 4.4, 3.4, 0, 0, TAU), 1);
-    bxOval(g, -1.5, 3, 0.9, 0.9, '#ff3a5a');
-    bxOval(g, 1.5, 3, 0.9, 0.9, '#ff3a5a');
-  } else if (kind === 'seal' || kind === 'sealGold') {
-    // v0.21 봉인 상자(부적 띠를 두른 작은 상자, 전설은 금빛). 둥지 방향은 UI 화살표(남은 초)가 맡아 여기 없다
-    const gold = kind === 'sealGold';
-    const oy = 0;
-    bxInk(g, gold ? '#e8b830' : '#8a6a4a', () => g.roundRect(-6.4, -6 + oy, 12.8, 10, 1.6), 1.1);
-    bxInk(g, gold ? '#ffe27a' : '#a8845a', () => g.roundRect(-7.2, -8.4 + oy, 14.4, 3.4, 1.2), 1);
-    // 부적 띠(엇갈린 두 장)
-    g.fillStyle = gold ? '#fff4c0' : '#f2dc8a';
-    g.save();
-    g.translate(0, -2 + oy);
-    g.rotate(0.5);
-    g.fillRect(-1.3, -7.4, 2.6, 14.8);
-    g.rotate(-1);
-    g.fillRect(-1.3, -7.4, 2.6, 14.8);
-    g.restore();
-    bxOval(g, 0, -2 + oy, 2, 2, gold ? '#ff4a6a' : '#d8483a');
-  }
-  BX_ICON[kind] = canvas;
-  return canvas;
-}
 // 월드 → 화면(할당 없이). 화면 안이면 false. 밖이면 out에 가장자리 자리·각을 채운다(renderer.drawIndicators와 같은 규칙).
 const BX_EDGE_MARGIN = 30;
 const BX_EDGE_TOP = 70;
@@ -412,40 +273,10 @@ export function bxEdgeSpot(camera, w, h, wx, wy, out) {
   out.d2 = dx * dx + dy * dy;
   return true;
 }
-// 배지 표시: 둥근 판 + 색 테 + 아이콘 + 대상 쪽 꼬리. subtle이면 작고 옅게(등롱).
+// 배지 표시: 그림은 등대 · 주민 표시와 같은 배지(markerArt.js). pulse면 콩닥거리고 subtle이면 작고 옅게(등롱).
 export function bxEdgeBadge(ctx, x, y, angle, kind, ring, pulse, subtle, clockNow) {
-  const pop = pulse ? 1 + 0.12 * Math.sin(clockNow * 9) : 1;
-  const s = (subtle ? 0.74 : 1) * pop;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s, s);
-  ctx.globalAlpha = subtle ? 0.62 : 1;
-  if (!subtle) {
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.45 + (pulse ? 0.2 * Math.sin(clockNow * 9) : 0);
-    ctx.drawImage(glowSprite(ring, 32), -22, -22, 44, 44);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-  }
-  ctx.save();
-  ctx.rotate(angle);
-  ctx.fillStyle = ring;
-  ctx.beginPath();
-  ctx.moveTo(21, 0);
-  ctx.lineTo(13, -6);
-  ctx.lineTo(13, 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = 'rgba(20,14,30,0.9)';
-  ctx.strokeStyle = ring;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 13, 0, TAU);
-  ctx.fill();
-  ctx.stroke();
-  ctx.drawImage(bxIconCanvas(kind), -12, -12, 24, 24);
-  ctx.restore();
+  ctx.globalAlpha = subtle ? 0.72 : 1;
+  bdDraw(ctx, kind, ring, x, y, angle, (subtle ? 0.8 : 1) * (pulse ? 1 + 0.1 * Math.sin(clockNow * 9) : 1));
   ctx.globalAlpha = 1;
 }
 
@@ -627,7 +458,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       bxSpineSprite();
       bxCrownSprite();
       for (const key in L.eye) mbEyeSprite(L.eye[key], false, deep);
-      bxIconCanvas(L.owlIcon);
+      bdBadge(L.owlIcon, '#c9a2ff');
       if (bxFontReady()) bxPlateSprite();
       for (const color of ['#ffc860', '#fff4d0', '#ff7a3a', '#ff5a3a', '#ff2d55', '#ffd23f', '#ffc94a', '#ff6a4a', '#c9a2ff', '#b8e05a', '#ffe08a', '#9fd8ff', L.kingGlow]) glowSprite(color);
       if (deep) glowSprite('#ff2a3a', 128);
@@ -1436,7 +1267,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
 
   // ── 조명 위(탄 아래): 빛 주머니·부푼 가시·우두머리 기운·물결 예고 고리 ──
   function drawWorld(state, busyNow) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < recN; i++) {
       const r = recs[i];
       const e = r.e;
@@ -1494,7 +1325,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const vh = camera.viewH;
     const cx = camera.x;
     const cy = camera.y;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     const R = vw * 0.95;
     ctx.globalAlpha = 0.24 + 0.03 * Math.sin(clock * 0.7);
     ctx.drawImage(glowSprite('#ff2a3a', 128), cx + vw * 0.46 - R, cy - vh * 0.56 - R, R * 2, R * 2);
@@ -1527,7 +1358,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const ny = dx;
     const half = Math.max(camera.viewW, camera.viewH) * 0.6;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#b47aff';
     ctx.lineWidth = 2.2;
@@ -1572,7 +1403,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.setLineDash([]);
     } else {
       const k = ringFlashT / 0.9;
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 1 - k;
       ctx.strokeStyle = '#d8a0ff';
       ctx.lineWidth = 10 * (1 - k) + 2;
@@ -1601,7 +1432,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.ellipse(s.x, s.y, 3.4, 1.3, 0, 0, TAU);
     }
     ctx.fill();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (const s of shots) {
       if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
       const r = s.r || 5;
@@ -1648,7 +1479,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       else if (r.kind === 'owl' && e.state === 'mark') drawOwlMark(e, state, blinkOn);
       else if (r.kind === 'king') drawKingTele(e, blinkOn);
     }
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < recN; i++) drawEyes(recs[i], state);
     ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < recN; i++) {
@@ -1967,7 +1798,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.beginPath();
       ctx.arc(cx, cy, R, front - lit, front + lit);
       // 번짐만 가산, 띠는 보통 합성(밝은 광장 위에서도 하얗게 날지 않고 금빛·주황·빨강이 유지된다)
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.strokeStyle = color;
       ctx.globalAlpha = 0.3 * blink;
       ctx.lineWidth = 12;
@@ -2001,7 +1832,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         }
       }
       ctx.stroke();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
     }
     // 수리: 고리를 따라 빛이 한 바퀴 훑는다
     if (beacon.repairT < 0.6) {
@@ -2033,7 +1864,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.arc(cx, cy, R, a - 0.09, a + 0.09);
       ctx.stroke();
     }
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < gnawN; i++) {
       const a = gnawAngles[i];
       if (bxBehindTower(a)) continue;
@@ -2135,7 +1966,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(streamDirY, streamDirX));
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.5 * pulse;
     ctx.drawImage(glowSprite('#c9a2ff', 32), -30, -30, 60, 60);
     ctx.globalCompositeOperation = 'source-over';

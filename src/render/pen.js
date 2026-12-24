@@ -170,7 +170,7 @@ export function penShadow(g, rx, ry, alpha = 0.4, x = 0, y = 0) {
 export function penGlow(g, x, y, r, color, alpha = 1) {
   if (penStage === 1) return;
   g.save();
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.globalAlpha *= alpha;
   const grad = g.createRadialGradient(x, y, 0, x, y, r);
   grad.addColorStop(0, color);

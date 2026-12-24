@@ -5,6 +5,7 @@ import { ITEMS, ITEM_BY_ID } from '../core/items.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { kaHas } from '../render/kitArt.js';
 import { kiImg } from '../render/kitIcon.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { uiEsc, uiIsLegend, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
 import { uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
@@ -95,6 +96,9 @@ export function uiKitItemInfo(item) {
 
 // ── 무기별 피해(결과 화면 · 가방) ──
 const UI_KB_SOURCE = { burst: ['등대', 'tower'], cannon: ['등대 대포', 'cannon'], lantern: ['등롱', 'lamp'], villager: ['주민', 'people'], fuse: ['진화 폭발', 'star'], tail: ['꼬리 등불', 'lamp'], comet: ['꼬리 등불', 'lamp'], hammer: ['망치', 'exp-builder'], firework: ['불꽃놀이', 'star'], bomb: ['폭탄', 'star'], wisp: ['도깨비불', 'star'], skyStar: ['별똥별', 'star'] };
+const UI_KB_PICTURE = { burst: 'bank', cannon: 'bank', lantern: 'lantern', villager: 'lost', fuse: 'flash', chain: 'flash', firework: 'flash', bomb: 'flash', skyStar: 'flash', wisp: 'wisp', hammer: 'forge', other: 'flash' };
+// 그림을 그릴 수 없는 곳(테스트)에서는 선 아이콘
+const uiKbGlyph = (id, name) => { const picture = cdxPicture(UI_KB_PICTURE[id] || ''); return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : icon(name); };
 export function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
@@ -108,8 +112,8 @@ export function uiKitShareRows(byWeapon, limit = 6) {
     const power = EMBER_BY_ID[id] || EMBER_BY_ID[id.replace(/^em-/, '')];
     if (weapon) rows.push({ id, name: weapon.name, glyph: uiKitIcon({ ...weapon, cat: 'weapon' }), dmg });
     else if (element) rows.push({ id, name: element.name, glyph: kiImg(element.icon), dmg, el: id });
-    else if (power) rows.push({ id, name: power.name, glyph: icon(`em-${power.id}`), dmg });
-    else if (UI_KB_SOURCE[id]) rows.push({ id, name: UI_KB_SOURCE[id][0], glyph: icon(UI_KB_SOURCE[id][1]), dmg });
+    else if (power) rows.push({ id, name: power.name, glyph: uiKbGlyph(power.id, `em-${power.id}`), dmg });
+    else if (UI_KB_SOURCE[id]) rows.push({ id, name: UI_KB_SOURCE[id][0], glyph: uiKbGlyph(id, UI_KB_SOURCE[id][1]), dmg });
     else rest += dmg;
   }
   if (!all) return [];
@@ -117,7 +121,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
   for (const row of rows.slice(limit)) rest += row.dmg;
   const shown = rows.slice(0, limit).map(row => ({ ...row, pct: Math.round((row.dmg / all) * 100) })).filter(row => row.pct > 0);
   const pct = Math.round((rest / all) * 100);
-  if (pct > 0) shown.push({ id: 'rest', name: '나머지', glyph: icon('star'), pct });
+  if (pct > 0) shown.push({ id: 'rest', name: '나머지', glyph: uiKbGlyph('other', 'star'), pct });
   return shown;
 }
 export function uiKitShare(byWeapon, { id = '', fused = {} } = {}) {

@@ -282,7 +282,7 @@ function vaLive(ctx, w, h, t, lit, open) {
   // 등대 빛줄기(천천히 돈다)
   const lx = w * 0.86;
   const ly = h * 0.66 - 116 * 0.52;
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'screen';
   for (let i = 0; i < 2; i++) {
     const a = t * 0.6 + i * Math.PI;
     const len = w * 0.9;
@@ -338,7 +338,7 @@ function vaLive(ctx, w, h, t, lit, open) {
         ctx.arc(cx + Math.sin(t * 0.8 + j + i) * 3 * k + k * 6, cy - k * 22, 2 + k * 4, 0, TAU);
         ctx.fill();
       }
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
     }
   }
   // 대장간: 화덕 불빛 맥박 + 굴뚝 연기 + 오르는 불티
@@ -363,7 +363,7 @@ function vaLive(ctx, w, h, t, lit, open) {
       ctx.arc(fxp + 14 + k * 8, fyp - 58 - k * 26, 2.4 + k * 5, 0, TAU);
       ctx.fill();
     }
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
   }
   // 훈련장 횃불 둘
   if (open.training) {

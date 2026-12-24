@@ -980,7 +980,7 @@ export function drawBossBody(g, kind, p) {
 // ② 불빛(어둠 막 위, 더하기 합성). heat 0~1.6 = 불씨 세기(맥박)
 export function drawBossGlow(g, kind, p, heat = p.heat) {
   g.save();
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.translate(p.x, p.y);
   g.scale(p.s, p.s);
   g.translate(0, -p.alt / p.s);

@@ -376,7 +376,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
 
   // ── 조명 위(탄 아래): 떨어진 상자의 빛기둥·반짝임, 줄 상자의 새는 빛 ──
   function drawWorld(state) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (const v of state.lost) {
       if (!v.seal || !isOnScreen(camera, v.x, v.y - 100, 160)) continue;
       const gold = Boolean(v.legend);
@@ -397,7 +397,7 @@ export function createSealFx({ ctx, camera, particles, sprites }) {
         ctx.stroke();
       }
       // 빛 무리는 뚜껑 위로 올려(가운데 y-40) 상자 그림이 보이게 한다
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = (v.nest ? 0.5 : 0.42) * pulse;
       ctx.drawImage(glowSprite(gold ? '#ffd23f' : '#fff0c0'), v.x - 22, v.y - 62, 44, 44);
       sparkle(v, gold ? 4 : 3, 18, gold);

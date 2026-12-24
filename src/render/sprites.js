@@ -13,7 +13,10 @@ const INK = '#150c1d'; // 나루 소품의 외곽선(pen.js 먹색과 같다)
 
 // 적 눈 위치(월드 단위, 발밑 기준, 오른쪽을 볼 때). 눈은 조명 위 레이어에서 따로 그려 어둠 속에서도 읽힌다.
 // pose별 값: 꼬리물이 0 걷기/1 웅크림/2 돌진, 잿덩이 0 걷기/1 두 주먹 치켜듦
-export const ENEMY_EYES = { moth: [MB_MOTH_EYE], biter: MB_BITER_EYES, lump: MB_LUMP_EYES };
+// 판에서의 크기: 나방은 백 마리씩 모이고 잿덩이는 넓어서, 그린 크기 그대로 두면 서로 덮고 맞는 자리보다 훨씬 커 보인다
+const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93 });
+const spEyes = (kind, list) => list.map(eye => ({ x: eye.x * SP_MOB_ART[kind], y: eye.y * SP_MOB_ART[kind], spread: eye.spread * SP_MOB_ART[kind] }));
+export const ENEMY_EYES = { moth: spEyes('moth', [MB_MOTH_EYE]), biter: spEyes('biter', MB_BITER_EYES), lump: spEyes('lump', MB_LUMP_EYES) };
 
 function spShadow(ctx, w, alpha = 0.42) {
   ctx.fillStyle = `rgba(3,6,12,${alpha})`;
@@ -176,9 +179,9 @@ const SPEC = {
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
   smithHammer: { w: 29, h: 48, foot: 41, art: 0.8, static: true, draw: ctx => figDrawHammer(ctx) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
-  moth: { w: 62, h: 58, foot: 50, art: 1, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
-  biter: { w: 84, h: 54, foot: 44, art: 1, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
-  lump: { w: 98, h: 90, foot: 80, art: 1, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, o.skin ? MB_LUMP.mud : MB_LUMP.ash) },
+  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
+  biter: { w: 84, h: 54, foot: 44, art: SP_MOB_ART.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
+  lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, o.skin ? MB_LUMP.mud : MB_LUMP.ash) },
   tree: { w: 78, h: 90, foot: 80, art: 1.04, static: true, draw: (ctx, f, o) => prDrawTree(ctx, o.variant || 0) },
   rock: { w: 36, h: 26, foot: 20, art: 1, static: true, draw: (ctx, f, o) => prDrawRock(ctx, o.variant || 0) },
   bush: { w: 40, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => prDrawBush(ctx, o.variant || 0) },

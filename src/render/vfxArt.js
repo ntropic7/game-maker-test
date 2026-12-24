@@ -324,6 +324,80 @@ export function vxSwoosh(g, x, y, r, a0, a1, w, color, alpha) {
   g.globalAlpha = base;
 }
 
+// ── 번개 한 줄기: 위는 가늘고 맞는 쪽이 굵은 지그재그. 어두운 테 · 진한 몸 · 흰 심(빛을 더하지 않아 여럿이 쳐도 줄기가 남는다) ──
+export function vxLightning(g, x0, y0, x1, y1, w0, w1, seed, P, forks = 0) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const n = Math.max(3, Math.min(9, Math.round(len / 24)));
+  const amp = Math.min(15, len * 0.13);
+  const knots = [];
+  for (let i = 0; i <= n; i++) {
+    const off = i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * (0.3 + 0.7 * penHash(i, seed)) * amp;
+    const m = i === 0 || i === n ? i / n : (i + (penHash(i, seed + 5) - 0.5) * 0.5) / n;
+    knots.push([x0 + dx * m + nx * off, y0 + dy * m + ny * off, w0 + (w1 - w0) * m]);
+  }
+  const strands = [knots];
+  for (let f = 0; f < forks; f++) {
+    const from = knots[Math.min(n - 1, 1 + Math.floor((n - 1) * (0.35 + 0.4 * penHash(f, seed + 9))))];
+    const side = penHash(f, seed + 3) < 0.5 ? -1 : 1;
+    const step = 15 + 7 * penHash(f, seed + 4);
+    const twig = [[from[0], from[1], from[2] * 0.7]];
+    for (let i = 1; i <= 3; i++) twig.push([from[0] + (dx / len) * step * i * 0.75 + nx * side * (step * i * 0.62 + (i % 2 ? 4 : -3)), from[1] + (dy / len) * step * i * 0.75 + ny * side * (step * i * 0.62 + (i % 2 ? 4 : -3)), from[2] * 0.7 * (1 - i / 3)]);
+    strands.push(twig);
+  }
+  const body = (k, extra, color) => {
+    g.beginPath();
+    for (const list of strands) {
+      for (let i = 0; i < list.length; i++) g[i ? 'lineTo' : 'moveTo'](list[i][0] + nx * (list[i][2] * 0.5 * k + extra), list[i][1] + ny * (list[i][2] * 0.5 * k + extra));
+      for (let i = list.length - 1; i >= 0; i--) g.lineTo(list[i][0] - nx * (list[i][2] * 0.5 * k + extra), list[i][1] - ny * (list[i][2] * 0.5 * k + extra));
+      g.closePath();
+    }
+    g.fillStyle = color;
+    g.fill();
+  };
+  const base = g.globalAlpha;
+  g.globalAlpha = base * 0.75;
+  body(1, 1.8, P[0]);
+  g.globalAlpha = base;
+  body(1, 0, P[2]);
+  body(0.46, 0, P[4]);
+}
+
+// 감겨 드는 바람 한 줄기: 바깥 끝은 뾰족하고 안으로 갈수록 굵어진다. r0 → r1로 조여든다
+export function vxCurl(g, x, y, r0, r1, a0, a1, w, color, alpha, squash = 1) {
+  if (alpha <= 0.02) return;
+  const n = Math.max(8, Math.min(30, Math.ceil(Math.abs(a1 - a0) * Math.sqrt(Math.max(r0, r1)))));
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const path = extra => {
+    g.beginPath();
+    for (let side = 1; side >= -1; side -= 2) {
+      for (let j = 0; j <= n; j++) {
+        const u = side > 0 ? j / n : 1 - j / n;
+        const half = w * 0.5 * Math.sin(Math.min(1, u * 1.2) * Math.PI * 0.5) * (u > 0.84 ? (1 - u) / 0.16 : 1) + extra * Math.min(1, u * 6);
+        const d = r0 + (r1 - r0) * u + side * half;
+        const a = a0 + (a1 - a0) * u;
+        const px = x + Math.cos(a) * d;
+        const py = y + Math.sin(a) * d * squash;
+        if (side > 0 && !j) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+    }
+    g.closePath();
+    g.fill();
+  };
+  g.globalAlpha = base * alpha * 0.45;
+  g.fillStyle = P[0];
+  path(1.4);
+  g.globalAlpha = base * alpha;
+  g.fillStyle = P[3];
+  path(0);
+  g.globalAlpha = base;
+}
+
 // ── 빛기둥: 밑동은 또렷하고 위로 갈수록 사라지는 색 띠(흰빛으로 채우지 않는다). x = 가운데, y = 바닥 ──
 function vxColumnSprite(color) {
   return vxBake(`column|${color}`, 1, 96, 320, g => {
@@ -346,25 +420,28 @@ export function vxColumn(ctx, x, y, w, h, color, alpha = 1) {
 }
 
 // ── 빛탄: 오른쪽으로 나는 물방울. 어두운 테 · 진한 꼬리 · 밝은 머리. 길이 1 = 머리 반지름 ──
-export function vxBolt(color) {
-  return vxBake(`bolt|${color}`, 1, 96, 40, g => {
-    const P = vxPalette(color);
-    const drop = (r, len, fill, ink, line) => vxShape(g, p => { p.moveTo(28 - len, 0); p.quadraticCurveTo(28 - len * 0.4, -r * 0.86, 28, -r); p.arc(28, 0, r, -Math.PI / 2, Math.PI / 2); p.quadraticCurveTo(28 - len * 0.4, r * 0.86, 28 - len, 0); p.closePath(); }, fill, ink, line);
-    drop(13, 70, P[1], P[0], 2.4);
-    drop(10.6, 54, P[2], P[0], 0);
-    drop(7.4, 32, P[3], P[0], 0);
-    vxShape(g, p => p.ellipse(28.6, -0.6, 5, 4.4, 0, 0, TAU), P[4], P[0], 0);
-  })[0];
-}
+const vxPaintBolt = (g, color) => {
+  const P = vxPalette(color);
+  const drop = (r, len, fill, ink, line) => vxShape(g, p => { p.moveTo(28 - len, 0); p.quadraticCurveTo(28 - len * 0.4, -r * 0.86, 28, -r); p.arc(28, 0, r, -Math.PI / 2, Math.PI / 2); p.quadraticCurveTo(28 - len * 0.4, r * 0.86, 28 - len, 0); p.closePath(); }, fill, ink, line);
+  drop(13, 70, P[1], P[0], 2.4);
+  drop(10.6, 54, P[2], P[0], 0);
+  drop(7.4, 32, P[3], P[0], 0);
+  vxShape(g, p => p.ellipse(28.6, -0.6, 5, 4.4, 0, 0, TAU), P[4], P[0], 0);
+};
+export const vxBolt = color => vxBake(`bolt|${color}`, 1, 96, 40, g => vxPaintBolt(g, color))[0];
 export function vxDrawBolt(ctx, x, y, vx, vy, r, color, stretch = 1) {
-  const sprite = vxBolt(color);
   const k = r / 13;
   const v = Math.hypot(vx, vy) || 1;
   const c = vx / v;
   const s = vy / v;
   ctx.save();
   ctx.transform(c * k * stretch, s * k * stretch, -s * k, c * k, x, y);
-  ctx.drawImage(sprite, -76, -20);
+  if (r > 11) {
+    // 별똥별처럼 큰 것은 한둘뿐이라 바로 그린다(작은 그림을 늘리면 흐릿하다)
+    ctx.lineJoin = 'round';
+    ctx.translate(-28, 0);
+    vxPaintBolt(ctx, color);
+  } else ctx.drawImage(vxBolt(color), -76, -20);
   ctx.restore();
 }
 
@@ -418,7 +495,7 @@ export function vxHitState(enemy, clock) {
       hit.frame = vxFrame;
       vxWhiteNow++;
       const crowd = Math.max(vxWhiteLast, vxWhiteNow);
-      hit.share = crowd > VX_WHITE_MAX ? Math.max(0.34, VX_WHITE_MAX / crowd) : 1;
+      hit.share = crowd > VX_WHITE_MAX ? Math.max(0.2, (VX_WHITE_MAX / crowd) ** 1.5) : 1;
     }
     hit.white *= hit.share;
   }

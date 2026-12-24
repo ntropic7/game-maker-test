@@ -307,7 +307,7 @@ export function createEmberFx({ ctx, camera, particles }) {
         if (b.kind === 'popup') {
           // 하늘에서 떨어지는 불꽃 한 줄기
           const y = lerp(b.y - 330, b.y, k * k);
-          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalCompositeOperation = 'screen';
           ctx.globalAlpha = 0.9 * k;
           ctx.strokeStyle = '#ffe9b0';
           ctx.lineWidth = 2.6;

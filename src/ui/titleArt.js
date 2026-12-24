@@ -188,7 +188,7 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     g.drawImage(S.titan.body, 0, breathe, S.w, th);
     const blink = t % 5.2 < 0.16 ? 0.15 : 1;
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     g.globalAlpha = (0.66 + 0.2 * Math.sin(t * 2.1)) * blink;
     g.drawImage(S.titan.glow, 0, breathe, S.w, th);
     g.restore();
@@ -196,7 +196,7 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     // 등대 빛줄기 둘과 등실의 불
     const L = S.lamp;
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     for (const side of [0, Math.PI]) {
       const a = Math.PI * 1.08 + side + Math.sin(t * 0.35) * 0.32;
       const far = S.w * 0.95;
@@ -233,7 +233,7 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     g.restore();
     // 떠다니는 불티
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     for (let i = 0; i < 9; i++) {
       const k = (t * (0.05 + 0.012 * (i % 4)) + i * 0.37) % 1;
       const x = S.w * (0.06 + 0.88 * ((i * 0.618) % 1)) + Math.sin(t * 0.8 + i * 2) * 12;

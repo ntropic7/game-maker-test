@@ -32,7 +32,7 @@ export function createAmbience(world, look = {}) {
     },
     // 조명 위에 그린다. night: 1=한밤, 0=새벽(반딧불이 사라진다)
     drawOver(ctx, camera, clock, dt, particles, night) {
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       const fly = glowSprite('#d8ff9a', 32);
       const warm = glowSprite('#ffae5a', 32);
       const teal = glowSprite('#5fe3c4', 32);

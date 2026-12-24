@@ -282,7 +282,7 @@ export function createDawnScene() {
     // 등불
     ctx.fillStyle = '#ffd27a';
     ctx.fillRect(10.4, -19.5, 3.2, 4);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = alpha * (0.75 + 0.25 * Math.sin(clock * 3.3));
     ctx.drawImage(glowSprite('#ffc870', 32), 12 - 11, -17.5 - 11, 22, 22);
     ctx.restore();
@@ -304,7 +304,7 @@ export function createDawnScene() {
     ctx.globalAlpha = k;
     ctx.drawImage(teaserCanvas, x, y, TEASER_W, TEASER_H);
     // 물빛 반짝임(짧은 가로줄) — 강이 있는 나루 예고만
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.fillStyle = '#ffe8d0';
     for (let i = 0; i < (teaserKind === 'hill' ? 0 : 5); i++) {
       const sx = ox + 74 + i * 26 + Math.sin(clock * 0.9 + i) * 6;
@@ -330,7 +330,7 @@ export function createDawnScene() {
     ctx.stroke();
     if (teaserKind === 'hill') {
       // 언덕 꼭대기 불빛이 숨 쉬듯 깜빡인다.
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = k * (0.55 + 0.35 * Math.sin(clock * 2.6));
       ctx.drawImage(glowSprite('#ffd890', 32), ox + 138 + 2 - 12, y + 4 + 34 - 3 - 12, 24, 24);
       ctx.globalCompositeOperation = 'source-over';
@@ -392,7 +392,7 @@ export function createDawnScene() {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       // 해 빛무리(위쪽 가운데, 서서히 떠오른다)
       const sunY = -h * 0.08 + (1 - k) * h * 0.1;
       ctx.globalAlpha = 0.4 * k;

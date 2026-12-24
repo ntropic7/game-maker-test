@@ -57,7 +57,7 @@ function usSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
 
 function usGlow(g, color, x, y, r, alpha) {
   g.save();
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.globalAlpha = alpha;
   g.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   g.restore();
@@ -119,7 +119,7 @@ const US_SCENES = {
     const lamp = usLamp(gx, gy, s);
     // 등대 불빛 두 줄기(천천히 돈다)
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     for (const side of [-1, 1]) {
       const a = side * (0.95 + 0.22 * Math.sin(t * 0.7)) - Math.PI / 2;
       const grad = g.createRadialGradient(lamp.x, lamp.y, 6, lamp.x, lamp.y, w * 0.62);

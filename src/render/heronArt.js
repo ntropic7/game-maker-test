@@ -852,7 +852,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
   function drawStreaks(boss, ox, oy) {
     // 내리꽂는 동안 몸 뒤로 바람 줄 세 가닥
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     const bx = -boss.dirX;
     const by = -boss.dirY - 0.25;
@@ -876,7 +876,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
   function drawEyes(state) {
     const boss = state.boss;
     if (!isHeron(boss)) return;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     if (hv.lantern.on) {
       ctx.globalAlpha = 0.6 + 0.15 * Math.sin(clock * 6.3);
       ctx.drawImage(glowSprite('#ffcf7a', 64), hv.lantern.x - 16, hv.lantern.y - 16, 32, 32);
@@ -916,7 +916,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
           ctx.fillStyle = '#cfeefa';
           ctx.fill();
         }
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
       } else {
         // 발광 눈 두 개: 흰 머리 위에서도 보이게 어두운 테 + 호박색 홍채 + 흰 점, 그 위에 빛무리(가산)
         const hot = boss.state === 'telegraph' ? 1 : 0.75;
@@ -934,7 +934,7 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
           ctx.arc(ex, y, 1.25, 0, TAU);
           ctx.fill();
         }
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         for (const side of [-1, 1]) {
           const ex = x + side * 2.3;
           ctx.globalAlpha = hot;

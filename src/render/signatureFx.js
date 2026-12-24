@@ -858,7 +858,7 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
 
   // ── 조명 위: 껍데기 테·금빛 금, 성난 보스 기운, 예고 원 "보스 들어옴", 머금기 고리·줄 등불, 붙잡혔던 사람 고리 ──
   function drawWorld(state) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 껍데기 테와 금(보스는 많아야 둘: 막 보스·작은 포획자)
     const boss = state.boss;
     if (boss && boss.shell && boss.shell.on && boss.state !== 'dead') paintRim(boss);
@@ -912,7 +912,7 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     ctx.strokeStyle = '#ff4a3a';
     ctx.lineWidth = 2.6;
     ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 1;
   }
 
@@ -1037,7 +1037,7 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     const pulse = 0.5 + 0.5 * Math.sin((clock * TAU) / 0.45);
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.18 + 0.2 * pulse;
     ctx.strokeStyle = '#ffc94a';
     ctx.lineWidth = 12 + 6 * pulse;

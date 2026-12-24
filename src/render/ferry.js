@@ -990,7 +990,7 @@ export function createFerryFx({ ctx, camera, particles, sprites, world }) {
   // ── 조명 위: 물빛 반짝임, 새벽 창 그림자, 금빛 배다리 ──
   function drawOverDark(state, night) {
     if (!riverVisible(20)) return;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     if (night > 0.05) {
       const glint = fyGlintSprite();
       for (const g of glints) {

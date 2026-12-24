@@ -617,13 +617,14 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
   function swirl(x, y, r, alpha, speed) {
     if (alpha <= 0.01) return;
     const rot = clock * speed;
+    const steps = r > 120 ? 30 : 16; // 크게 돌 때 마디가 적으면 각져 보인다
     const arms = (extra, from, to) => {
       ctx.beginPath();
       for (let arm = 0; arm < 5; arm++) {
         const base = (arm / 5) * TAU + rot;
         for (let side = 0; side < 2; side++) {
-          for (let j = 0; j <= 12; j++) {
-            const u = from + (to - from) * (side ? 1 - j / 12 : j / 12);
+          for (let j = 0; j <= steps; j++) {
+            const u = from + (to - from) * (side ? 1 - j / steps : j / steps);
             const half = (0.6 + 6.4 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.5) * (u > 0.86 ? (1 - u) / 0.14 : 1) + extra) * (r > 120 ? 1.25 : 0.8);
             const rr = r * (1 - u) + 24 * u + (side ? -half : half);
             const ang = base + u * 2.5;
@@ -757,7 +758,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       // 실을 타고 흐르는 반짝임
       const tx = lerp(anchor.x, v.x, 1 - k);
       const ty = lerp(anchor.y, v.y, 1 - k) - 12;
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.drawImage(starSprite('silver', 3), tx - 8, ty - 8, 16, 16);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -847,7 +848,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       const dir = pl.facing < 0 ? -1 : 1;
       const k = (clock % 1.4) / 1.4;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.35 + 0.15 * Math.sin(clock * 4);
       ctx.drawImage(glowSprite('#ff9a7a', 32), pl.x - 14, pl.y - 40, 28, 22);
       if (k < 0.3) {
@@ -874,7 +875,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     // 등실의 번짐(맥동)
     const flare = (dazzling ? 120 : 96) * (0.9 + 0.1 * Math.sin(clock * 18));
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.4 * fade;
     ctx.drawImage(glowSprite('#ffcf5a', 128), fx.x - flare / 2, y0 - flare / 2, flare, flare);
     ctx.restore();
@@ -888,7 +889,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       ctx.translate(s.x, s.y);
       ctx.rotate(s.rot);
       // 펄럭이는 띠(붉은 목도리 + 크림 줄무늬). 따뜻한 빛무리 위에 그려 밝은 섬광 속에서도 보인다.
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.drawImage(glowSprite('#ffb08a', 32), -26, -20, 52, 40);
       ctx.globalCompositeOperation = 'source-over';
       const wave = s.t * 14;
@@ -926,7 +927,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
         if (k < at || k > at + 0.5) continue;
         const u = (k - at) / 0.5;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = 1 - u;
         const sy = py - 20 - easeOutCubic(u) * 90;
         ctx.drawImage(starSprite('gold', Math.floor(k * 20) % 6), px - 12, sy - 12, 24, 24);
@@ -937,7 +938,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
       // 목에 감긴 목도리(또는 심지 불꽃)가 한동안 따뜻하게 빛난다.
       const pl = state.player;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = clamp((1.5 - k) / 0.6, 0, 1) * (0.6 + 0.3 * Math.sin(clock * 10));
       ctx.drawImage(glowSprite(show.id === 'bread' ? '#ffb08a' : '#ffd45a'), pl.x - 30, pl.y - 56, 60, 60);
       ctx.restore();
@@ -999,7 +1000,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     const a = pv.alpha;
     ctx.save();
     if (pv.gold > 0.02) {
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = a * pv.gold * (0.5 + 0.25 * breathe + pv.goldFlash * 0.4);
       ctx.drawImage(glowSprite('#ffc94a', 64), x - 52, y - 40, 104, 74);
       ctx.globalCompositeOperation = 'source-over';

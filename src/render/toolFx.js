@@ -10,7 +10,7 @@ import { kiCanvas, kiName } from './kitIcon.js';
 import { pfTextSprite } from './practiceFx.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { eaGlow, eaBurst } from './emberArt.js';
-import { vxBand, vxBoom } from './vfxArt.js';
+import { vxBand, vxBoom, vxCurl, vxHitFrames } from './vfxArt.js';
 import {
   taBee, taBomb, taBoomerang, taChain, taCoil, taCoilBase, taColor, taFire, taFlail, taFleck, taFrostWave, taGong, taHive, taHoop, taIceStar, taMine, taPool,
   taSpray, taSwatter, taTop, taWave, taWhirl, taZap,
@@ -39,6 +39,8 @@ export function createToolFx({ ctx, camera, particles }) {
   function push(item) {
     if (items.length >= TF_MAX) items.shift();
     item.t = 0;
+    // 연쇄 폭발: 큰 터짐은 한 번에 넷까지만. 그 뒤는 작은 별 하나로 줄여 아래의 몹과 주인공이 보인다(열다섯이 겹치면 화면이 분홍 벽이 됐다)
+    if (item.kind === 'boom') item.small = items.reduce((n, it) => n + (it.kind === 'boom' && !it.small && it.t < 0.26 ? 1 : 0), 0) >= 4;
     items.push(item);
   }
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
@@ -83,7 +85,8 @@ export function createToolFx({ ctx, camera, particles }) {
       case 'toolDrop':
       case 'elFire':
       case 'elPull':
-        if (event.type === 'elPull' && near(event.x, event.y, event.r)) push({ kind: 'pull', dur: 0.3, x: event.x, y: event.y, r: event.r, seed: Math.random() * TAU });
+        // 한자리에서 잇달아 빨아들이면 줄기가 겹쳐 머리카락처럼 보인다: 앞의 것이 돌고 있으면 새로 띄우지 않는다
+        if (event.type === 'elPull' && near(event.x, event.y, event.r) && !items.some(it => it.kind === 'pull' && it.t < 0.2 && Math.hypot(it.x - event.x, it.y - event.y) < 46)) push({ kind: 'pull', dur: 0.3, x: event.x, y: event.y, r: event.r, seed: Math.random() * TAU });
         return true;
       case 'toolHit':
       case 'beeSting': {
@@ -206,10 +209,10 @@ export function createToolFx({ ctx, camera, particles }) {
     const { tools, elems, player } = state;
     for (let i = 0, used = 0; i < items.length && used < 8; i++) {
       const it = items[i];
-      if (it.kind !== 'boom' && it.kind !== 'zap' && it.kind !== 'wipe') continue;
+      if ((it.kind !== 'boom' && it.kind !== 'zap' && it.kind !== 'wipe') || it.small) continue;
       const k = 1 - it.t / it.dur;
       if (it.kind === 'zap') lighting.add(it.points[1].x, it.points[1].y, 90, 0.8 * k, '#ffe95c', 0.3 * k);
-      else lighting.add(it.x, it.y, it.r * 1.4, (it.kind === 'wipe' ? 1 : 0.8) * k, it.color || taColor(it.el), 0.35 * k);
+      else lighting.add(it.x, it.y, it.r * 1.4, (it.kind === 'wipe' ? 1 : 0.8) * k, it.color || taColor(it.el), 0.24 * k);
       used++;
     }
     if (elems) {
@@ -408,7 +411,10 @@ export function createToolFx({ ctx, camera, particles }) {
           }
           break;
         case 'boom':
-          if (near(it.x, it.y, it.r)) eaBurst(ctx, it.x, it.y, it.r, k, it.color, it.spokes);
+          if (!near(it.x, it.y, it.r)) break;
+          if (it.small) {
+            if (k < 0.8) ctx.drawImage(vxHitFrames(it.color)[Math.floor(k * 5)], it.x - it.r * 0.62, it.y - it.r * 0.62, it.r * 1.24, it.r * 1.24);
+          } else eaBurst(ctx, it.x, it.y, it.r, k, it.color, it.spokes);
           break;
         case 'zap':
           taZap(ctx, it.points, k, it.seed + Math.floor(it.t * 24), it.wide);
@@ -446,22 +452,13 @@ export function createToolFx({ ctx, camera, particles }) {
     eaGlow(ctx, taColor(it.el) || '#ffe08a', x, y, s * 0.95, 0.85);
     ctx.drawImage(kiCanvas(it.icon), x - s / 2, y - s / 2, s, s);
   }
-  // 바람: 바깥에서 안으로 빨려 드는 짧은 줄기들
+  // 바람: 바깥에서 안으로 감겨 드는 굵은 줄기 넷
   function drawPull(it, k) {
-    ctx.save();
-    ctx.globalAlpha = 0.75 * Math.sin(k * Math.PI);
-    ctx.strokeStyle = '#d6fff0';
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < 7; i++) {
-      const a = it.seed + (i / 7) * TAU + k * 1.6;
-      const d = it.r * (1 - k * 0.75);
-      ctx.moveTo(it.x + Math.cos(a) * d, it.y + Math.sin(a) * d);
-      ctx.quadraticCurveTo(it.x + Math.cos(a + 0.35) * d * 0.86, it.y + Math.sin(a + 0.35) * d * 0.86, it.x + Math.cos(a + 0.6) * d * 0.66, it.y + Math.sin(a + 0.6) * d * 0.66);
+    const d = it.r * (1.02 - k * 0.6);
+    for (let i = 0; i < 4; i++) {
+      const a = it.seed + (i / 4) * TAU + k * 2.2;
+      vxCurl(ctx, it.x, it.y, d, d * 0.42, a, a + 1.25, 7, taColor('gust'), 0.85 * Math.sin(k * Math.PI));
     }
-    ctx.stroke();
-    ctx.restore();
   }
   // 진화한 순간 화면을 쓸어 가는 물결: 속성 색 띠 하나 + 그 위를 달리는 속성 조각
   function drawWipe(it, k) {

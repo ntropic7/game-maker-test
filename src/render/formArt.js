@@ -72,7 +72,7 @@ export function faSweep(g, x, y, a, length, width, alpha = 1, from = 0) {
   const ray = faRaySprite();
   for (const side of [a, a + Math.PI]) {
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     g.globalAlpha *= alpha;
     g.translate(x, y);
     g.rotate(side);
@@ -109,7 +109,7 @@ function faBolt(g, x0, y0, x1, y1, seed, alpha, wide = 1) {
   if (alpha <= 0.02) return;
   const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 9));
   g.save();
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.lineJoin = 'round';
   g.lineCap = 'round';
   for (const [width, color, a] of [[5.2, '#8a6cff', 0.5], [2.6, '#ffe27a', 0.95], [1.1, '#ffffff', 1]]) {
@@ -352,7 +352,7 @@ const FA_SCENES = {
     eaBack(g, '#7a3a1c');
     const r = 25 + 13 * Math.sin((t / 2.4) * TAU);
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     g.strokeStyle = '#ff9a3a';
     g.globalAlpha = 0.55;
     g.lineWidth = 6;

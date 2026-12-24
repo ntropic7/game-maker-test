@@ -52,8 +52,15 @@ const THR_SILK = [
   { deep: [168, 118, 255], mid: [255, 214, 120], core: [255, 250, 236], w: 1.12, bead: '#ffe08a' },
 ];
 const THR_ZAP_DASH = [6, 10]; // 번개 장판 테두리 전기 점선(프레임마다 배열을 새로 만들지 않게)
-const THR_ZAP_DASH_INNER = [3, 9];
 const THR_NO_DASH = [];
+// 장판 생김새: fill = 바깥에서 안으로 세 단, edge = 어두운 테 · 진한 띠 · 밝은 심
+const THR_FIELD = Object.freeze({
+  fire: Object.freeze({ fill: ['#a83a18', '#f0702a', '#ffb450'], edge: ['#4a140e', '#ff7a2c', '#ffd98a'] }),
+  sea: Object.freeze({ fill: ['#a02812', '#f0521c', '#ffa03c'], edge: ['#4a140e', '#f0501c', '#ffd98a'] }),
+  zap: Object.freeze({ fill: ['#3a2f9c', '#6a5cf0', '#a8a0ff'], edge: ['#1a1450', '#8a7cff', '#f0ecff'] }),
+  ice: Object.freeze({ fill: ['#235f94', '#4fa8e8', '#a4dcff'], edge: ['#123a5c', '#7cd0ff', '#f4fcff'] }),
+  gold: Object.freeze({ edge: ['#5c340a', '#ffc53a', '#fffbe0'] }),
+});
 // 두 수로 만드는 0~1 고정 난수(번개 장판의 지직이는 자리를 할당 없이 정한다)
 function thrHash(a, b) {
   const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -554,7 +561,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       // 둘레에는 구멍만(싸다), 따뜻한 번짐은 중심 한 곳만(전체 해상도 가산은 비싸다)
       const stepN = Math.max(1, Math.ceil(poly.length / 5));
       for (let i = 0; i < poly.length; i += stepN) lighting.add(poly[i].x, poly[i].y - 6, 46, 0.55 * k);
-      lighting.add(ring.cx, ring.cy - 4, ring.r * 0.95, 0.35 * k, '#ff7a30', 0.15 * k);
+      lighting.add(ring.cx, ring.cy - 4, ring.r * 1.15, 0.75 * k, ring.zap && !state.cards?.owned?.blaze ? '#8a9cff' : '#ff9a50', 0.1 * k); // 장판 바닥이 어둠 막 아래에 있으니 가운데를 밝혀 준다
     }
     for (const b of bursts) lighting.add(b.x, b.y - 4, 160, 1 - b.t / b.dur, '#ffd45a', 0.2 * (1 - b.t / b.dur));
   }
@@ -600,6 +607,13 @@ export function createThreadFx({ ctx, camera, particles }) {
 
   function drawUnder(state) {
     const th = state.thread;
+    if (rings.size) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const ring of rings.values()) drawRingFloor(ring, state);
+      ctx.restore();
+    }
     if (!th || !th.points || th.points.length < 2) return;
     ctx.save();
     ctx.lineCap = 'round';
@@ -692,7 +706,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       drawTangled(state);
     }
     // 불씨 고리: 땅에서 타는 고리. 안에서 느려진 적(emberUntil)은 몸이 달아오른다.
-    for (const ring of rings.values()) drawRing(ring, state);
+    for (const ring of rings.values()) drawRingTop(ring, state);
     if (rings.size) {
       const ember = glowSprite('#ff7a30');
       for (const e of state.enemies) {
@@ -714,110 +728,112 @@ export function createThreadFx({ ctx, camera, particles }) {
   // 2 = 더 진한 채움 + 둘레에 선 불꽃 혀, 3 = 가운데 흰 금빛 열기 + 촘촘한 불꽃 혀 + 굵은 테.
   // 불바다(진화) = 검붉은 채움 위로 물결처럼 번지는 불 고리 둘 + 안쪽 곳곳 불꽃(꺼질 때 불 웅덩이는 arsenalFx).
   // 색은 고정 문자열 + globalAlpha(장판마다 매 프레임 색 문자열을 만들지 않는다).
-  function drawRing(ring, state) {
+  // 장판 바닥은 인물 아래(drawUnder)에 깔고, 앞쪽 불꽃 혀만 인물 위(drawWorld)에 그린다. 채움이 위에 있으면 적과 다올이 묻힌다.
+  function ringLook(ring, state) {
     const left = ring.until != null ? ring.until - state.t : 9;
     const k = ring.ended ? ring.ended / 0.4 : left < 1.5 ? clamp(left / 1.5, 0, 1) * (0.75 + 0.25 * Math.sin(clock * 34)) : 1;
-    const flick = 0.8 + 0.2 * Math.sin(clock * 21 + ring.cx);
     const poly = ring.poly;
     const field = state.experiment === 'weaver';
-    const owned = state.cards && state.cards.owned;
-    const level = field ? Math.min(5, Math.max(1, (owned && owned.blaze) || 1)) : 1;
-    const sea = field && Boolean(state.cards && state.cards.evolved && state.cards.evolved.blaze);
+    const cards = state.cards;
+    const blaze = field && cards && cards.owned ? cards.owned.blaze || 0 : 0;
+    const level = Math.min(5, Math.max(1, blaze || 1));
+    const sea = field && Boolean(cards && cards.evolved && cards.evolved.blaze);
+    // 불 장판 없이 번개나 얼음만 쥐었으면 장판도 그 색이다(전에는 언제나 불그스름한 흙빛이었다)
+    const base = !field || blaze || sea ? (sea ? 'sea' : 'fire') : ring.zap ? 'zap' : ring.ice ? 'ice' : 'fire';
+    const look = THR_FIELD[base];
+    const hot = base === 'fire' || base === 'sea';
     // v0.22 빛을 머금은 동안 장판 가장자리(테·타는 점·불꽃 혀)가 금빛: 같은 그림을 금빛 색·미리 구운 금빛 불꽃으로 그린다
     const gold = field && sgInfused(state);
+    return { k, poly, field, level, sea, base, look, hot, gold };
+  }
+  function drawRingFloor(ring, state) {
+    const { k, poly, field, level, sea, base, look, hot, gold } = ringLook(ring, state);
+    const edges = gold ? THR_FIELD.gold.edge : look.edge;
     ctx.beginPath();
     thrPoly(ctx, poly);
     ctx.globalCompositeOperation = 'source-over';
-    if (field) {
-      // 그을린 바닥 위에 불기: 빛을 더하지 않아 겹친 장판 속의 적도 그대로 보인다
-      ctx.globalAlpha = (sea ? 0.42 : 0.3) * k;
-      ctx.fillStyle = '#3a100e';
-      ctx.fill();
-    }
-    ctx.globalAlpha = (field ? (sea ? 0.34 : 0.2 + 0.025 * level) : 0.07) * k * flick;
-    ctx.fillStyle = sea ? '#ff4a1e' : field ? '#ff6e3c' : '#ff7832';
+    ctx.globalAlpha = (field ? 0.5 : 0.1) * k;
+    ctx.fillStyle = look.fill[0];
     ctx.fill();
     ctx.globalAlpha = 1;
     if (field) {
       ctx.save();
       ctx.clip();
-      // 안쪽 불씨(다올 장판의 보랏빛, 불바다는 붉은빛)
-      const inner = glowSprite(sea ? '#ff7a30' : '#ff9448');
-      const spots = Math.min(10, Math.max(3, Math.round(ring.r / 14)));
-      for (let i = 0; i < spots; i++) {
-        const a = i * 2.39996 + clock * 0.6;
-        const d = ring.r * 0.75 * Math.sqrt((i + 0.5) / spots);
-        const s = 14 + 6 * Math.sin(clock * 5 + i * 1.3);
-        ctx.globalAlpha = 0.34 * k;
-        ctx.drawImage(inner, ring.cx + Math.cos(a) * d - s, ring.cy + Math.sin(a) * d - s, s * 2, s * 2);
-      }
-      if (level >= 3 || sea) {
-        // 가운데 열기(흰 금빛)
-        const hs = ring.r * (sea ? 1.1 : 0.85) * (0.92 + 0.08 * Math.sin(clock * 7 + ring.cx));
-        ctx.globalAlpha = (sea ? 0.26 : 0.2) * k;
-        ctx.drawImage(glowSprite('#ffb04a', 128), ring.cx - hs, ring.cy - hs, hs * 2, hs * 2);
-      }
-      if (sea) {
-        // 불바다: 가운데서 바깥으로 번지는 불 물결 두 줄 + 안쪽 곳곳 불꽃
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = '#ffb45a';
-        for (let j = 0; j < 2; j++) {
-          const ph = (clock * 0.7 + j * 0.5 + ring.cx * 0.01) % 1;
-          ctx.globalAlpha = 0.45 * (1 - ph) * k;
-          ctx.beginPath();
-          ctx.arc(ring.cx, ring.cy, Math.max(1, ring.r * 1.1 * ph), 0, TAU);
-          ctx.stroke();
+      // 안으로 갈수록 밝아지는 세 단(경계가 또렷하다): 빛을 더하지 않아 장판 속의 적이 그대로 보인다
+      for (let step = 1; step < 3; step++) {
+        const wave = (step === 1 ? 0.84 : 0.55) + 0.03 * Math.sin(clock * 3.4 + ring.cx + step * 1.9);
+        ctx.beginPath();
+        for (let i = 0; i < poly.length; i++) {
+          const m = wave * (1 + 0.035 * Math.sin(i * 1.7 + clock * 4));
+          const x = ring.cx + (poly[i].x - ring.cx) * m;
+          const y = ring.cy + (poly[i].y - ring.cy) * m;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
         }
-        const flame = rxFlameSprite();
-        const n = Math.min(7, Math.max(3, Math.round(ring.r / 16)));
+        ctx.closePath();
+        ctx.globalAlpha = (step === 1 ? 0.44 : 0.3 + 0.03 * level) * k;
+        ctx.fillStyle = look.fill[step];
+        ctx.fill();
+      }
+      if (hot) {
+        // 안쪽 곳곳에 선 불꽃(단계가 오르면 는다)
+        const flame = rxFlameSprite(gold);
+        const n = Math.min(sea ? 9 : 2 + level, Math.max(2, Math.round(ring.r / (sea ? 14 : 20))));
         for (let i = 0; i < n; i++) {
           const a = i * 2.39996 + ring.id * 0.7;
-          const d = ring.r * 0.62 * Math.sqrt((i + 0.4) / n);
-          const fh = (13 + 4 * (i % 3)) * (0.7 + 0.3 * Math.sin(clock * (11 + i) + i * 2.3)) * k;
-          ctx.globalAlpha = 0.9 * k;
+          const d = ring.r * 0.6 * Math.sqrt((i + 0.4) / n);
+          const fh = (sea ? 17 : 13 + (i % 3) * 2) * (0.75 + 0.25 * Math.sin(clock * (11 + i) + i * 2.3)) * k;
+          ctx.globalAlpha = 0.95 * k;
           rxPutFlame(ctx, flame, ring.cx + Math.cos(a) * d - fh * 0.33, ring.cy + Math.sin(a) * d * 0.85 - fh * 0.9, fh * 0.66, fh);
         }
       }
-      if (ring.ice) drawFrost(ring, poly, k, state);
+      if (sea) {
+        // 불바다: 가운데서 바깥으로 번지는 불 물결
+        const ph = (clock * 0.7 + ring.cx * 0.01) % 1;
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#ffb45a';
+        ctx.globalAlpha = 0.5 * (1 - ph) * k;
+        ctx.beginPath();
+        ctx.arc(ring.cx, ring.cy, Math.max(1, ring.r * 1.1 * ph), 0, TAU);
+        ctx.stroke();
+      }
+      if (ring.ice) drawFrost(ring, poly, k, state, base === 'ice');
       ctx.restore();
       ctx.beginPath();
       thrPoly(ctx, poly);
     }
     const edge = (sea ? 1.35 : level >= 3 ? 1.2 : 1) * (gold ? 1.15 : 1);
     ctx.lineWidth = 8.4 * edge;
-    ctx.globalAlpha = 0.6 * k;
-    ctx.strokeStyle = gold ? '#5c340a' : '#4a140e';
+    ctx.globalAlpha = 0.7 * k;
+    ctx.strokeStyle = edges[0];
     ctx.stroke();
     ctx.lineWidth = 5 * edge;
-    ctx.globalAlpha = 0.95 * k;
-    ctx.strokeStyle = gold ? '#ffc53a' : sea ? '#f0501c' : '#ff7a2c';
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = edges[1];
     ctx.stroke();
     ctx.lineWidth = 1.8;
     ctx.globalAlpha = 0.9 * k;
-    ctx.strokeStyle = gold ? '#fffbe0' : '#ffd98a';
+    ctx.strokeStyle = edges[2];
     ctx.stroke();
     ctx.globalAlpha = 1;
-    if (field && ring.zap) drawCharge(ring, poly, k, state);
-    // 타는 점(둘레를 따라 일렁이는 불꽃 덩이)
+    if (field && ring.zap) drawCharge(ring, poly, k, state, base === 'zap');
+    if (hot) ringTongues(ring, poly, k, level, sea, gold, false);
+  }
+  function drawRingTop(ring, state) {
+    const { k, poly, level, sea, hot, gold } = ringLook(ring, state);
+    if (hot) ringTongues(ring, poly, k, level, sea, gold, true);
+  }
+  // 둘레에 선 불꽃 혀(3단계·불바다는 촘촘하고 높게). front = 앞쪽(아래) 반만 인물 위에. 머금는 동안 금빛 불꽃
+  function ringTongues(ring, poly, k, level, sea, gold, front) {
     const total = ring.cum[poly.length];
-    const glow = glowSprite(gold ? '#ffcc22' : '#ff9a4a');
-    const count = Math.min(14, Math.round(total / 38));
-    for (let i = 0; i < count; i++) {
-      const q = thrPointAt(poly, ring.cum, ((i / count) * total + clock * 22) % total);
-      const s = 7 + 4 * (0.5 + 0.5 * Math.sin(clock * 12 + i * 1.7));
-      ctx.globalAlpha = 0.5 * k;
-      ctx.drawImage(glow, q.x - s, q.y - s - 3, s * 2, s * 2);
-    }
-    if (field && (level >= 2 || sea)) {
-      // 2단계부터 둘레에 불꽃 혀가 선다(3단계·불바다는 촘촘하고 높게). 머금는 동안 금빛 불꽃
-      const flame = rxFlameSprite(gold);
-      const tongues = Math.min(sea ? 20 : level >= 3 ? 16 : 11, Math.round(total / (sea ? 22 : level >= 3 ? 26 : 34)));
-      for (let i = 0; i < tongues; i++) {
-        const q = thrPointAt(poly, ring.cum, ((i + 0.5) / tongues) * total);
-        const fh = (sea ? 17 : level >= 3 ? 15 : 12) * (0.65 + 0.35 * Math.sin(clock * (12 + (i % 4)) + i * 1.9)) * k;
-        ctx.globalAlpha = 0.9 * k;
-        rxPutFlame(ctx, flame, q.x - fh * 0.33, q.y - fh * 0.9, fh * 0.66, fh);
-      }
+    const flame = rxFlameSprite(gold);
+    const tongues = Math.min(sea ? 20 : level >= 3 ? 16 : 11, Math.round(total / (sea ? 22 : level >= 3 ? 26 : 34)));
+    for (let i = 0; i < tongues; i++) {
+      const q = thrPointAt(poly, ring.cum, ((i + 0.5) / tongues) * total);
+      if (q.y > ring.cy !== front) continue;
+      const fh = (sea ? 19 : level >= 3 ? 17 : 14) * (0.7 + 0.3 * Math.sin(clock * (12 + (i % 4)) + i * 1.9)) * k;
+      ctx.globalAlpha = 0.95 * k;
+      rxPutFlame(ctx, flame, q.x - fh * 0.33, q.y - fh * 0.9, fh * 0.66, fh);
     }
     ctx.globalAlpha = 1;
   }
@@ -825,19 +841,19 @@ export function createThreadFx({ ctx, camera, particles }) {
   // v0.18 얼음 장판(장판 안쪽, clip 안에서 부른다): 둘레 안쪽을 따라 푸른 서리 띠(굵게 그은 테두리의 안쪽 절반만 남는다)와
   // 얼음 결정이 반짝인다. 주황 불 채움과 바깥 불 테는 그대로라 "불 + 얼음"이 함께 읽힌다.
   // v0.19 단계(ring.ice): 2 = 띠가 굵고 차가운 안개, 3 = 더 굵고 결정이 크다. 눈보라(진화) = 흰 띠 + 안에서 두 겹으로 도는 눈송이.
-  function drawFrost(ring, poly, k, state) {
+  function drawFrost(ring, poly, k, state, only = false) {
     const level = Math.min(5, Math.max(1, ring.ice || 1));
     const storm = Boolean(state && state.cards && state.cards.evolved && state.cards.evolved.iceField);
     ctx.globalCompositeOperation = 'source-over';
     ctx.beginPath();
     thrPoly(ctx, poly);
-    if (level >= 2 || storm) {
+    if (!only && (level >= 2 || storm)) {
       // 차가운 안개(장판 안쪽을 옅게 덮는다)
       ctx.globalAlpha = (storm ? 0.16 : 0.1) * k;
       ctx.fillStyle = '#dff4ff';
       ctx.fill();
     }
-    ctx.globalAlpha = 0.34 * k;
+    ctx.globalAlpha = (only ? 0.2 : 0.4) * k;
     ctx.strokeStyle = storm ? '#bfe6ff' : '#4fb0ff';
     ctx.lineWidth = 18 + 4 * (level - 1) + (storm ? 6 : 0);
     ctx.stroke();
@@ -884,54 +900,48 @@ export function createThreadFx({ ctx, camera, particles }) {
 
   // v0.18 번개 장판: 테두리를 따라 전기가 흐른다(움직이는 점선 하늘빛 + 푸른 번짐) + 둘레에서 지직이는 작은 전기.
   // v0.19 단계(ring.zap): 2 = 더 빨리 흐르고 지직임 셋, 3 = 안쪽에 둘째 전기 고리 + 지직임 넷. 천둥 장판(진화) = 금빛 전기 + 보랏빛 번짐.
-  function drawCharge(ring, poly, k, state) {
+  function drawCharge(ring, poly, k, state, only = false) {
     const level = Math.min(5, Math.max(1, ring.zap || 1));
     const thunder = Boolean(state && state.cards && state.cards.evolved && state.cards.evolved.zapField);
-    ctx.save();
-    ctx.setLineDash(THR_ZAP_DASH);
-    ctx.lineDashOffset = -clock * (90 + 40 * (level - 1));
-    ctx.globalAlpha = (0.22 + 0.04 * level) * k;
-    ctx.strokeStyle = thunder ? '#9a6aff' : '#5a9cff';
-    ctx.lineWidth = 7 + level;
-    ctx.stroke();
-    ctx.globalAlpha = 0.75 * k;
-    ctx.strokeStyle = thunder ? '#ffe9a0' : '#cfe6ff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (level >= 3 || thunder) {
-      // 안쪽 둘째 고리(가운데로 줄인 장판 모양, 반대로 흐른다)
-      ctx.beginPath();
-      for (let i = 0; i < poly.length; i++) {
-        const x = ring.cx + (poly[i].x - ring.cx) * 0.84;
-        const y = ring.cy + (poly[i].y - ring.cy) * 0.84;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.setLineDash(THR_ZAP_DASH_INNER);
-      ctx.lineDashOffset = clock * 120;
-      ctx.globalAlpha = 0.6 * k;
-      ctx.strokeStyle = thunder ? '#ffd45a' : '#a8d4ff';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    ctx.setLineDash(THR_NO_DASH);
     const total = ring.cum[poly.length];
-    const flick = Math.floor(clock / 0.07);
-    const sparks = level + 1 + (thunder ? 1 : 0);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (!only) {
+      // 불 장판에 얹혔을 때: 테두리를 따라 전기가 흐른다
+      ctx.setLineDash(THR_ZAP_DASH);
+      ctx.lineDashOffset = -clock * (90 + 40 * (level - 1));
+      ctx.globalAlpha = 0.85 * k;
+      ctx.strokeStyle = thunder ? '#ffe45a' : '#cfe0ff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash(THR_NO_DASH);
+    }
+    // 테에서 테로 장판을 가로지르는 번개(잠깐씩 자리를 바꾼다): 어두운 테 · 진한 줄기 · 흰 심
+    const flick = Math.floor(clock / 0.09);
+    const bolts = Math.min(4, 1 + Math.floor(level / 2) + (thunder ? 1 : 0));
     ctx.beginPath();
-    for (let j = 0; j < sparks; j++) {
-      const q = thrPointAt(poly, ring.cum, thrHash(ring.id * 3 + j, flick) * total);
-      let x = q.x;
-      let y = q.y;
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 3; s++) {
-        x += (thrHash(flick + s, j * 11 + ring.id) - 0.5) * 14;
-        y += -4 - thrHash(j * 5 + s, flick) * 7;
-        ctx.lineTo(x, y);
+    for (let j = 0; j < bolts; j++) {
+      const at = thrHash(ring.id * 3 + j, flick + j);
+      const from = { ...thrPointAt(poly, ring.cum, at * total) }; // 돌려주는 점은 하나를 돌려쓴다
+      const to = thrPointAt(poly, ring.cum, ((at + 0.3 + 0.4 * thrHash(j * 7 + 1, flick)) % 1) * total);
+      const steps = Math.max(3, Math.min(8, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 16)));
+      ctx.moveTo(from.x, from.y);
+      for (let i = 1; i <= steps; i++) {
+        const m = i / steps;
+        const off = i === steps ? 0 : 15;
+        ctx.lineTo(lerp(from.x, to.x, m) + (thrHash(flick + i, j * 11 + ring.id) - 0.5) * off, lerp(from.y, to.y, m) + (thrHash(j * 5 + i, flick) - 0.5) * off);
       }
     }
-    ctx.globalAlpha = 0.9 * k;
-    ctx.strokeStyle = thunder ? '#fff2b0' : '#f2f8ff';
+    ctx.globalAlpha = 0.6 * k;
+    ctx.strokeStyle = thunder ? '#4a2c08' : '#1a1450';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = thunder ? '#ffd23e' : '#9a8cff';
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
@@ -1103,7 +1113,7 @@ export function createThreadFx({ ctx, camera, particles }) {
     ctx.save();
     // 이음매(여기서 닫는다): 밝은 점 + 바깥으로 퍼지는 고리
     const beat = (clock * 1.9) % 1;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = badgeK;
     ctx.drawImage(glowSprite('#fff0b0'), badge.nx - 13, badge.ny - 13, 26, 26);
     ctx.strokeStyle = thrRgba(THR_GOLD, (1 - beat) * 0.95);

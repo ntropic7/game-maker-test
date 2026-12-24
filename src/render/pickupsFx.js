@@ -509,7 +509,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
   function drawWorld(state, busyNow) {
     const pl = state.player;
     const t = state.t;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 상자: 멀리서도 보이는 옅은 빛기둥 + 도는 반짝임
     for (const pk of state.pickups) {
       if ((pk.kind !== 'chest' && pk.kind !== 'goldChest') || !isOnScreen(camera, pk.x, pk.y - 100, 140)) continue;
@@ -520,7 +520,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       vxColumn(ctx, pk.x, pk.y - 18, gold ? 26 : 18, gold ? 210 : 170, pk.el ? taColor(pk.el) : gold ? 'gold' : 'light', 0.62 * pulse);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.34 * pulse;
       ctx.drawImage(glowSprite(pk.el ? taColor(pk.el) : '#ffd23f'), pk.x - (pk.el ? 40 : 26), pk.y - (pk.el ? 54 : 40), pk.el ? 80 : 52, pk.el ? 80 : 52);
       // v0.28 속성을 지닌 대장이 떨군 상자: 안에 든 속성 그림이 위에 떠 있다
@@ -529,7 +529,7 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
         ctx.globalAlpha = 1;
         const s = 27 + 1.6 * Math.sin(clock * 4);
         ctx.drawImage(kiCanvas(`el-${pk.el}`), pk.x - s / 2, pk.y - 62 + Math.sin(clock * 2.4) * 3 - s / 2, s, s);
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
       }
       for (let i = 0; i < (gold ? 4 : 3); i++) {
         const a = clock * 1.8 + (i * TAU) / (gold ? 4 : 3);

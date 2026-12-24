@@ -151,7 +151,7 @@ function gzThumbLift(ctx, x, y, s, t, alpha) {
   ctx.stroke();
   // 누를 때: 손끝 아래 작은 물결
   if (press > 0.05) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = alpha * press * 0.8;
     ctx.strokeStyle = '#ffd27a';
     ctx.lineWidth = 1.6 * s;
@@ -192,7 +192,7 @@ function gzThumbLift(ctx, x, y, s, t, alpha) {
     const k = (t - 0.5) / 0.5;
     const e = easeOutCubic(Math.min(1, k * 1.7));
     const fade = 1 - k * k;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = alpha * fade;
     const g = (10 + 12 * e) * s;
     ctx.drawImage(glowSprite('#ffb030'), x - g, y - g, g * 2, g * 2);
@@ -603,7 +603,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
     const pl = state.player;
     if (heat.path && heat.path.length && state.phase !== 'fallen') {
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       fuseBands(heat.path, pl, heat.value || 0, heat.ready, false);
@@ -616,7 +616,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
     const col = GZ_TIER_RGB[T];
     const core = GZ_TIER_CORE[T];
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 맥박: 발밑에서 퍼지는 링(게이지가 주 신호라 옅게)
     const r = 14 + 22 * easeOutCubic(beat);
     ctx.strokeStyle = gzRgba(col, (1 - beat) * (0.5 + 0.06 * T));
@@ -655,7 +655,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
     const pl = state.player;
     const T = tier;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (heat.path && heat.path.length && state.phase !== 'fallen') drawFuseOver(heat, pl, busy);
@@ -792,7 +792,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
   function drawFx() {
     if (!waves.length) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const w of waves) {
@@ -854,7 +854,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
       const s = liftS * pulse;
       const y = pl.y - GZ_GAUGE_LIFT - GZ_GAUGE_R - 12 - 4 * s;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = liftK * (0.32 + 0.14 * Math.sin(clock * 7));
       const g = 28 * s;
       ctx.drawImage(glowSprite('#ffb030'), pl.x - g, y - g * 1.15, g * 2, g * 2);
@@ -888,7 +888,7 @@ export function createGrazeFx({ ctx, camera, particles }) {
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, TAU);
     ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = gaugeK;
     ctx.strokeStyle = 'rgba(255,196,130,0.2)';
     ctx.lineWidth = 4.4;

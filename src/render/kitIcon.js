@@ -146,7 +146,7 @@ const KI_DRAW = {
   },
   meteor(g) {
     g.save();
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     g.fillStyle = kiGrad(g, 60, 2, 24, 42, 'rgba(255,150,60,0)', 'rgba(255,190,90,0.95)');
     g.beginPath();
     g.moveTo(62, 2);

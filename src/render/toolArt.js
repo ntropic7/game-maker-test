@@ -165,25 +165,30 @@ export function taSwatter(g, x, y, a, r, k, t, el = null, alpha = 1) {
 }
 
 // ── 모기향 연기: 몽글몽글한 연기 송이가 고리를 이루고 천천히 돈다(가운데는 비워 인물이 보인다) ──
-const taSmoke = () => eaBake('ta-smoke', 270, 270, 1, c => {
+const taSmoke = el => eaBake(`ta-smoke${el || ''}`, 270, 270, 1.5, c => {
+  // 진화하면 연기도 속성 색으로 짙어진다(전에는 둘레에 색 점만 돌아 진화한 티가 나지 않았다).
+  // 연기 고리는 빙빙 도니 왼쪽 위 달빛 대신 가운데 등불을 받는다: 안쪽이 밝고 바깥이 어둡다
+  const P = el ? vxPalette(taColor(el)) : ['#2f5a54', '#5f8a78', '#a4cdb0', '#dcf5dc'];
   const list = [];
-  for (let i = 0; i < 17; i++) {
-    const a = (i / 17) * TAU;
-    const d = 98 + Math.sin(i * 5.3) * 9;
-    list.push([Math.cos(a) * d, Math.sin(a) * d, 21 + Math.sin(i * 3.1) * 5]);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU + Math.sin(i * 2.3) * 0.05;
+    list.push([a, 100 + Math.sin(i * 5.3) * 6, 23 + Math.sin(i * 3.1) * 7]);
+    list.push([a + 0.2, 84 + Math.sin(i * 1.7) * 6, 15 + Math.sin(i * 4.1) * 4]);
   }
-  const all = (dx, dy, k) => { c.beginPath(); for (const [x, y, r] of list) { c.moveTo(x + dx + r * k, y + dy); c.arc(x + dx, y + dy, r * k, 0, TAU); } c.fill(); };
-  c.fillStyle = '#5f8a78';
-  all(0, 0, 1);
-  c.save();
-  c.beginPath();
-  for (const [x, y, r] of list) { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); }
-  c.clip();
-  c.fillStyle = '#a4cdb0';
-  all(-2.6, -4.4, 1);
-  c.fillStyle = '#dcf5dc';
-  all(-6, -9.4, 0.62);
-  c.restore();
+  const puff = (color, inward, k, extra = 0) => {
+    c.fillStyle = color;
+    c.beginPath();
+    for (const [a, d, r] of list) {
+      const x = Math.cos(a) * (d - r * inward);
+      const y = Math.sin(a) * (d - r * inward);
+      c.moveTo(x + r * k + extra, y);
+      c.arc(x, y, r * k + extra, 0, TAU);
+    }
+    c.fill();
+  };
+  puff(P[0], 0, 1, 2.2);
+  puff(P[1], 0, 1);
+  puff(el === 'flame' ? '#ffa850' : P[2], 0.26, 0.9); // 밝은 면끼리 이어져야 구름이다. 송이마다 밝은 점을 찍으면 공처럼 보인다
 });
 const taSpiral = () => eaBake('ta-coil', 60, 60, 3, c => {
   const path = p => {
@@ -204,14 +209,10 @@ export function taCoil(g, x, y, r, t, el = null, alpha = 1) {
   g.translate(x, y);
   g.globalAlpha *= alpha;
   if (el) eaGlow(g, taColor(el), 0, 0, r * 1.15, 0.28);
-  for (let i = 0; i < 2; i++) {
-    const s = (r / 119) * (i ? 0.8 : 1) * (1 + 0.03 * Math.sin(t * 1.7 + i * 2));
-    g.save();
-    g.globalAlpha *= i ? 0.2 : 0.4;
-    g.rotate(t * (i ? -0.32 : 0.4) + i);
-    g.drawImage(taSmoke(), -135 * s, -135 * s, 270 * s, 270 * s);
-    g.restore();
-  }
+  const s = (r / 124) * (1 + 0.03 * Math.sin(t * 1.7));
+  g.globalAlpha *= el === 'flame' ? 0.7 : el ? 0.62 : 0.5; // 주황은 청록 땅에 비치면 갈색이 된다
+  g.rotate(t * 0.4);
+  g.drawImage(taSmoke(el), -135 * s, -135 * s, 270 * s, 270 * s);
   g.restore();
   if (el) for (let i = 0; i < 7; i++) {
     const a = t * 0.7 + (i / 7) * TAU;

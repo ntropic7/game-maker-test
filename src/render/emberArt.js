@@ -40,7 +40,7 @@ export function eaGlow(g, color, x, y, r, alpha) {
   if (alpha <= 0.01 || r <= 0) return;
   const was = g.globalCompositeOperation;
   const base = g.globalAlpha;
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.globalAlpha = base * Math.min(1, alpha) * 0.62; // v0.29 번짐은 모양을 거들기만 한다(겹쳐도 하얗게 타지 않게)
   g.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   g.globalAlpha = base;
@@ -672,7 +672,7 @@ export function eaBeams(g, x, y, length, a, alpha) {
   if (alpha <= 0.02) return;
   const was = g.globalCompositeOperation;
   const base = g.globalAlpha;
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.globalAlpha = base * alpha;
   const grad = g.createRadialGradient(x, y, length * 0.06, x, y, length);
   grad.addColorStop(0, 'rgba(255,240,190,0.85)');
@@ -697,7 +697,7 @@ export function eaFirework(g, x, y, r, k, color) {
   eaGlow(g, '#ffffff', x, y, r * 0.55 * (1 - k), 1 - k);
   const was = g.globalCompositeOperation;
   const base = g.globalAlpha;
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   g.lineCap = 'round';
   g.globalAlpha = base * (1 - k * k);
   for (let ring = 0; ring < 2; ring++) {

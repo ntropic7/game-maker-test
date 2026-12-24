@@ -628,7 +628,7 @@ export function createLegendFx({ ctx, camera, particles, sprites }) {
     const fy = tw.y - (LG_TOWER_TOP - 2) * s;
     const flame = rxFlameSprite();
     const big = (1 + 0.12 * (level - 1)) * fade;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.34 * fade;
     ctx.drawImage(glowSprite('#ff9a3a', 128), fx - 36 * big, fy - 48 * big, 72 * big, 72 * big);
     ctx.globalCompositeOperation = 'source-over';

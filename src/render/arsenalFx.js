@@ -19,8 +19,8 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
-import { rxBolt, rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
-import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt } from './vfxArt.js';
+import { rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
+import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
 
 const AX_INK = '#140f1f';
 const AX_WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
@@ -1111,7 +1111,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     ctx.lineJoin = 'round';
     if (hasMeteors) for (const m of meteors) if (m.impactAt > state.t - 0.02) paintMeteorWarn(m.x, m.y, m.r || 44, meteorK(m, state.t), Boolean(m.evolved) || axEvolved(state, 'meteor'), axLevel(state, 'meteor') || 1, m.id || 0);
     for (const w of warns) if (w.on) paintMeteorWarn(w.x, w.y, w.r, w.t / w.dur, w.evolved, w.level, w.seed);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     if (chainMines) paintFuses(builds.mines, state);
     if (statePools) {
       for (const pl of statePools) paintPool(pl.x, pl.y, pl.r || 30, stateFade(pl, state.t), pl.id || 0);
@@ -1165,7 +1165,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     ctx.beginPath();
     ctx.ellipse(x, y, sr, sr * 0.5, 0, 0, TAU);
     ctx.fill();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 가운데 반짝 점(별이 떨어질 자리)
     const gs = (evo ? 2.5 : 3) + 3 * k + (level >= 3 ? 1 : 0);
     ctx.globalAlpha = 0.3 + 0.4 * k;
@@ -1267,11 +1267,11 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       ctx.stroke();
       ctx.setLineDash(AX_NO_DASH);
       // 맥박: 바깥에서 안으로 조여 드는 고리 한 줄(끌어당김)
-      const ph = (clock * 0.7 + sc.id * 0.37) % 1;
+      const ph = (Math.max(0, clock - (rec ? rec.born : -9) - 0.7) * 0.7) % 1; // 세운 순간의 고리가 걷힌 뒤부터
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       vxBand(ctx, sc.x, sc.y, lerp(taunt, 26, easeOutCubic(ph)), 4, tint, 0.45 * Math.sin(ph * Math.PI));
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       // 등불(허수아비와 같은 기울기로 돌린 자리). 2단계부터 왼팔 등불도.
       const rot = scareRot(sc, state, rec);
       const cr = Math.cos(rot);
@@ -1307,7 +1307,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         ctx.fillRect(sc.x - w / 2 - 1, sc.y + 5, w + 2, 4.4);
         ctx.fillStyle = hpK > 0.5 ? (evo ? '#7fd8ff' : '#ffcf6a') : hpK > 0.25 ? '#ff9a3a' : '#ff5a4a';
         ctx.fillRect(sc.x - w / 2, sc.y + 6, w * hpK, 2.4);
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
       }
     }
     ctx.globalAlpha = 1;
@@ -1434,16 +1434,10 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const fade = t < 0.06 ? 1 : clamp(1 - (t - 0.06) / (th.dur - 0.06), 0, 1);
     const flick = Math.floor(t / 0.05);
     const top = camera.y - camera.viewH / 2 - 40;
-    ctx.beginPath();
-    rxBolt(ctx, th.a, top, th.x, th.y - 10, 14, 26, th.seed + flick * 11, true);
-    rxBolt(ctx, th.x, th.y - 10, th.x + th.r * 0.7 * Math.cos(th.seed), th.y + th.r * 0.5 * Math.sin(th.seed), 4, 8, th.seed + 5 + flick, false);
-    // 보랏빛 어두운 테 → 진한 노랑 → 밝은 심
-    ctx.globalAlpha = fade;
-    for (const [w, color] of [[11, 'rgba(66,26,104,0.6)'], [6.4, '#ffcf2e'], [2.6, '#fffbd8']]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
-      ctx.stroke();
-    }
+    ctx.globalAlpha = Math.min(1, fade * 1.6);
+    const w = 0.45 + 0.55 * fade;
+    vxLightning(ctx, th.a, top, th.x, th.y - 10, 3 * w, 15 * w, th.seed + flick * 11, vxPalette('gold'), 2);
+    vxLightning(ctx, th.x, th.y - 10, th.x + th.r * 0.7 * Math.cos(th.seed), th.y + th.r * 0.5 * Math.sin(th.seed), 6 * w, 1, th.seed + 5 + flick, vxPalette('gold'));
     ctx.globalAlpha = 1;
     if (t < 0.3) vxBoom(ctx, th.x, th.y - 8, 34, t / 0.3, '#ffd83a', 0.2);
   }
@@ -1515,7 +1509,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
         ctx.stroke();
       }
       if (since < 0.3) {
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = 1 - since / 0.3;
         ctx.drawImage(glowSprite('#ffe08a'), x - 14, y - 14, 28, 28);
         ctx.globalCompositeOperation = 'source-over';

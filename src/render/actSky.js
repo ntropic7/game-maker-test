@@ -174,7 +174,7 @@ export function createActSky() {
     if (m <= 0.01 && e <= 0.01) return;
     ctx.save();
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     const quiet = 1 - busy * 0.25; // 물결·밀집 때 조금 덜(적이 먼저)
     if (m > 0.06) {
       // 달빛: 왼쪽 위에서 비스듬히 드는 차가운 빛(넓고 옅게). 거의 진 달(3막 끝)은 그리지 않는다(큰 가산 채우기를 아낀다)
@@ -192,7 +192,7 @@ export function createActSky() {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 0.92 * m;
       ctx.drawImage(akMoonSprite(deep), mx - ms, my - ms, ms * 2, ms * 2);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
     }
     if (e > 0.01) {
       // 동쪽 붉은 기운: 오른쪽 가장자리 띠가 막이 흐를수록 안쪽으로 넓어지고, 오른쪽 위(지평선 쪽)가 더 짙다
@@ -227,7 +227,7 @@ export function createActSky() {
     const cx = lh.x;
     const cy = lh.y;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     for (let i = 0; i < AK_RINGS; i++) {
       const k = (since - i * AK_RING_GAP) / AK_RING_LIFE;

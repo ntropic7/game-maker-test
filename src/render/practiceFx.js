@@ -386,7 +386,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
   function drawWorld(state) {
     if (showK <= 0.01 || !kind) return;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (kind === 'thread') drawRingGuide(state);
@@ -452,7 +452,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
       ctx.globalAlpha = a * demo;
       ctx.drawImage(glowSprite('#e8fff8'), hx - hs, hy - hs, hs * 2, hs * 2);
       pfArrowHead(ctx, hx, hy, -Math.sin(head), Math.cos(head), 1.05, a * demo);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 1;
     } else if (gold > 0) {
       // 닫힌 이음매: 출발점이 금빛으로 맥박친다
@@ -531,7 +531,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
     }
     // 화살촉(출구)
     pfArrowHead(ctx, bx - ux * 4, by - uy * 4, ux, uy, 1.45, a, '#ffecc0');
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
   }
 
   // ── 맨 위(월드): 안내 글자와 칭찬 글자(입자·적 눈 위에 그려 항상 읽힌다) ──
@@ -570,7 +570,7 @@ export function createPracticeFx({ ctx, camera, particles }) {
     const w = sprite ? sprite.tw * size : pfTextWidth(ctx, word.text, size);
     const x = clamp(word.x, camera.x - view + w / 2, camera.x + view - w / 2);
     const y = word.y - rise;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.7 * fade;
     const gw = w * 0.9 + 30;
     const gh = size * 1.2;

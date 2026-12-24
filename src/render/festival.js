@@ -6,6 +6,7 @@ import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { worldToScreen, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
+import { bdDraw } from './markerArt.js';
 
 const FEST_FLIES = 32; // 반딧불 고리 입자 수(설계 상한 40)
 const FEST_POLES = 6;
@@ -244,7 +245,7 @@ export function createFestivalFx({ ctx, camera, particles }) {
   function drawBeacon(event) {
     const pulse = 0.65 + 0.35 * Math.sin(clock * 5);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.55 * pulse;
     ctx.drawImage(festBeamSprite(), event.x - 22, event.y - 330, 44, 330);
     ctx.globalAlpha = 0.9 * pulse;
@@ -329,12 +330,12 @@ export function createFestivalFx({ ctx, camera, particles }) {
     if (show > 0) {
       ctx.globalAlpha = show;
       ctx.drawImage(garland.body, garland.left, garland.top, garland.w, garland.h);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = show * (0.62 + 0.08 * Math.sin(clock * 2.3)) * (1 - busy * 0.3);
       ctx.drawImage(garland.glow, garland.left, garland.top, garland.w, garland.h);
     }
     // 반딧불 고리: 춤추는 원 둘레를 돌며 깜빡인다. 물결과 겹치면 조금 옅게.
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     const warm = glowSprite('#ffe08a', 32);
     const green = glowSprite('#e8ff9a', 32);
     const spread = 1 + scatter * 1.6;
@@ -357,7 +358,7 @@ export function createFestivalFx({ ctx, camera, particles }) {
       if (!isOnScreen(camera, villager.x, villager.y, 30)) continue;
       if (!any) {
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         any = true;
       }
       // 작은 등불 신호가 깜빡인다(어둠 속에서 아이를 찾게).
@@ -414,37 +415,9 @@ export function createFestivalFx({ ctx, camera, particles }) {
     ctx.restore();
   }
 
-  function drawMarketMarker(x, y, angle, pop) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(pop, pop);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.5;
-    ctx.drawImage(glowSprite('#5fe3c4', 32), -22, -22, 44, 44);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    pointer(angle, 14, '#7fe8d0');
-    ctx.fillStyle = '#0f2a2a';
-    ctx.strokeStyle = '#7fe8d0';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    // 북 모양: 몸통 + 윗면 + 지그재그 줄
-    ctx.fillStyle = '#e8583e';
-    ctx.fillRect(-6.5, -3, 13, 8);
-    ctx.fillStyle = '#fff0d8';
-    ctx.beginPath();
-    ctx.ellipse(0, -3, 6.5, 2.4, 0, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = '#ffd45a';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-6, 0.5); ctx.lineTo(-3, 4.5); ctx.lineTo(0, 0.5); ctx.lineTo(3, 4.5); ctx.lineTo(6, 0.5);
-    ctx.stroke();
-    ctx.restore();
-  }
+  // 장날은 짐장수 얼굴, 손주는 아이 얼굴(등대 · 주민 표시와 같은 배지)
+  const drawMarketMarker = (x, y, angle, pop) => bdDraw(ctx, 'rang', '#7fe8d0', x, y, angle, pop);
+  const drawKidMarker = (x, y, angle, pop) => bdDraw(ctx, 'kid', '#ffc8a0', x, y, angle, pop);
 
   // 풀린 배다리 표시: 물빛 원 안에 작은 배 두 척(풀렸으면 사이가 벌어지고 판자가 없다)
   function drawBridgeMarker(x, y, angle, pop, loose) {
@@ -476,35 +449,6 @@ export function createFestivalFx({ ctx, camera, particles }) {
       ctx.moveTo(-4, -8); ctx.lineTo(4, 8);
       ctx.stroke();
     }
-    ctx.restore();
-  }
-
-  function drawKidMarker(x, y, angle, pop) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(pop, pop);
-    pointer(angle, 11, '#ffc8a0');
-    ctx.fillStyle = '#ffc8a0';
-    ctx.strokeStyle = 'rgba(40,20,20,0.8)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    // 아이 얼굴: 머리 + 눈 + 붉은 목도리
-    ctx.fillStyle = '#f6cba3';
-    ctx.beginPath();
-    ctx.arc(0, -1, 5.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#5a3a28';
-    ctx.beginPath();
-    ctx.arc(0, -2.4, 5.4, Math.PI, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#241a2c';
-    ctx.fillRect(-2.4, -0.6, 1.3, 1.6);
-    ctx.fillRect(1.1, -0.6, 1.3, 1.6);
-    ctx.fillStyle = '#d9483a';
-    ctx.fillRect(-4, 4, 8, 2.2);
     ctx.restore();
   }
 

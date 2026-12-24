@@ -940,7 +940,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function drawWorld(state) {
     const webs = state.webs;
     if (webs && webs.length) {
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       const sheen = glowSprite('#cfd8ff');
       const dew = glowSprite('#e8ecff');
       for (const w of webs) {
@@ -1046,7 +1046,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     }
     const x = e.x;
     const y = e.y - NB_WISP_ALT + bob;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = (ph === 'fuse' ? 0.55 : 0.4) * alpha;
     const halo = glowSprite('#9a7ac8', 128);
     const hs = (ph === 'fuse' ? 30 : 26) * s;
@@ -1060,7 +1060,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     if (ph === 'fuse') {
       // 심지 불똥(머리 위에서 깜빡인다)
       const fl = 0.6 + 0.4 * Math.sin(clock * 40 + e.id);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = fl;
       ctx.drawImage(glowSprite('#ffe85a'), x - 6, y - 33 * s - 6, 12, 12);
       ctx.globalAlpha = 1;
@@ -1074,7 +1074,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       ctx.globalAlpha = 0.18 + 0.5 * k;
       blit(nbFrame(sheet, 0, (r.f + 3) % NB_FRAMES, false), sheet, gx, gy, 1, s * (0.7 + 0.3 * k), s * (0.7 + 0.3 * k), 1, 1);
       ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.25 + 0.35 * k;
       ctx.drawImage(glowSprite('#9a7ac8'), gx - 20, gy - 30, 40, 40);
       // 흰 심지 불씨가 먼저 켜진다(어두운 몸은 어둠에 묻혀 안 보였다: 도깨비불의 표식인 흰 심지로 "여기 나타난다"를 읽힌다)
@@ -1090,7 +1090,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const e = r.e;
     const rad = (e.radius || 18 * NB_ELITE) * 1.25;
     const pulse = 0.75 + 0.25 * Math.sin(clock * 4 + e.id);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.28 * pulse;
     ctx.drawImage(glowSprite('#ffc94a'), e.x - rad * 1.4, e.y - rad * 0.6, rad * 2.8, rad * 1.2);
     ctx.globalAlpha = 0.7 * pulse;
@@ -1257,7 +1257,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     lobPath(e.x, sy, tx, ty, 40 + Math.min(70, Math.hypot(tx - e.x, ty - e.y) * 0.2), k);
     webTarget(tx, ty, e.webR || NB_WEB_R, k, white);
     // 실젖에 맺히는 덩이(커진다)
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.5 + 0.5 * k;
     const gs = 6 + 10 * k;
     ctx.drawImage(glowSprite('#e8ecff'), e.x + r.ox - gs, sy - gs, gs * 2, gs * 2);
@@ -1297,7 +1297,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.strokeStyle = '#c8f0e4';
     ctx.lineWidth = 3.4;
     ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     const fx = x + Math.cos(a1) * R;
     const fy = y + Math.sin(a1) * R;
     ctx.globalAlpha = 0.9;
@@ -1468,7 +1468,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     } else if (st === 'summon') {
       // 알주머니 여섯이 둘레에서 부풀어 오른다(새끼 거미가 나올 자리)
       const tl = queenTele(e, state, 0.9);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + 0.4;
         const px = e.x + Math.cos(a) * 64 * s;
@@ -1484,7 +1484,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
 
   // ── 맨 위: 몸 윤곽 빛, 발광 눈, 큰 멧돼지 왕관·체력 막대 ──
   function drawTop(state) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 어둠 속 몸집: 밤거미는 옅은 보랏빛, 멧돼지는 옅은 흙빛(겨누면 더 밝다). 눈만 떠 보이지 않고 덩치가 읽히게.
     const lav = glowSprite('#b8a8ff', 32);
     const soil = glowSprite('#ffb07a', 32);

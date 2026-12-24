@@ -133,7 +133,7 @@ export function createParticles(capacity = 1800) {
       const alpha = p.alpha * (p.kind === 'text' ? (t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25) : 1 - t * t);
       if (alpha <= 0.01 || size <= 0.05) continue;
       ctx.globalAlpha = alpha;
-      ctx.globalCompositeOperation = p.additive && (p.kind === 'glow' || p.kind === 'dot') ? 'lighter' : 'source-over';
+      ctx.globalCompositeOperation = p.additive && (p.kind === 'glow' || p.kind === 'dot') ? 'screen' : 'source-over';
       if (p.kind === 'glow') {
         ctx.globalAlpha = alpha * 0.66;
         const sprite = glowSprite(p.color);

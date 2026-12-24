@@ -940,15 +940,9 @@ export function createRenderer(canvas) {
   function drawBarrier(player) {
     const pulse = 0.55 + 0.25 * Math.sin(clock * 3.2);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(190,150,255,${0.32 * pulse})`;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.ellipse(player.x, player.y - 4, 34, 24, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(225,205,255,${0.5 * pulse})`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.translate(player.x, player.y - 4);
+    ctx.scale(1, 0.7);
+    vxBand(ctx, 0, 0, 34, 4.4, '#b48cff', 0.6 * pulse);
     ctx.restore();
   }
 
@@ -958,21 +952,22 @@ export function createRenderer(canvas) {
     if (!state.experiment || state.t >= until) return;
     const left = until - state.t;
     const frac = Math.max(0, Math.min(1, left / (state.overdriveSpan || 1)));
-    const tint = state.experiment === 'graze' ? '255,176,80' : '120,245,224';
-    const pulse = 0.75 + 0.25 * Math.sin(clock * 12);
+    const tint = state.experiment === 'graze' ? '#ffb050' : '#78f5e0';
     const fade = left < 1 && Math.floor(clock * 10) % 2 === 0 ? 0.4 : 1;
     const cx = player.x;
     const cy = player.y - 16;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    // 어두운 홈 위에 남은 시간만큼 찬 띠: 밝은 이펙트 위에서도 얼마 남았는지 읽힌다
     ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(${tint},${0.18 * pulse * fade})`;
-    ctx.lineWidth = 9;
+    ctx.globalAlpha = 0.55 * fade;
+    ctx.strokeStyle = '#150c1d';
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.arc(cx, cy, 40, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = `rgba(${tint},${0.9 * fade})`;
-    ctx.lineWidth = 3.5;
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 3.8;
     ctx.beginPath();
     ctx.arc(cx, cy, 40, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
     ctx.stroke();
@@ -1200,7 +1195,7 @@ export function createRenderer(canvas) {
       if (shot.from !== 'pio') continue;
       if (!isOnScreen(camera, shot.x, shot.y, 30)) continue;
       if (glows++ < 24) {
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = 0.34;
         ctx.drawImage(glowSprite(el ? color : '#ffb84a'), shot.x - 15, shot.y - 15, 30, 30);
         ctx.globalAlpha = 1;
@@ -1274,7 +1269,7 @@ export function createRenderer(canvas) {
     const flicker = fallenK > 0 ? 0.6 + Math.sin(clock * 31) * 0.2 + Math.sin(clock * 13) * 0.2 : 1;
     // 열기(실험 B)가 오르면 등불 색이 호박색 → 주황빛 붉은색 → 흰 금빛으로 바뀐다(열기가 없으면 기본 등불 그대로).
     const lamp = graze.pioLight();
-    lighting.add(player.x, player.y - 16, (150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.32 * flicker * lamp.a);
+    lighting.add(player.x, player.y - 16, (150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.4 * flicker * lamp.a);
     // 줄 주민은 구멍만 낸다(따뜻한 번짐은 피오 빛이 덮는다: 전체 해상도 가산 그리기를 줄여 성능 확보)
     for (const villager of state.line) lighting.add(villager.x, villager.y - 12, 64, 0.9);
     for (const villager of state.lost) {
@@ -1285,14 +1280,14 @@ export function createRenderer(canvas) {
     const beacon = (0.55 + 0.45 * bestiary.beamLevel(state)) * stepFx.beaconK(state); // v0.19 불빛이 위험하면 등대 빛도 깜빡이며 줄어든다
     // 금빛 귀환 중에는 등대 섬광 빛을 금빛으로 낮춰 칠한다(금 기둥이 주인공, 화면이 하얗게 날지 않게).
     if (golden.goldActive()) lighting.add(lh.x, lh.y - 60, 250 + lh.flash * 140, 1 - fallenK * 0.4, '#ffc94a', 0.18 + lh.flash * 0.12);
-    else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.4) * beacon);
+    else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.16) * beacon);
     lighting.add(lh.x, lh.y - 116, 90 * beacon, beacon, '#fff0c0', 0.4 * beacon);
     for (const shot of state.shots) if (shot.from === 'cannon') lighting.add(shot.x, shot.y, 50, 0.5);
     for (const burst of bursts) {
       const k = burst.t / burst.dur;
       // 금빛 귀환은 흰빛 대신 금빛으로 밝힌다(겹쳐도 하얗게 날지 않게).
       if (burst.gold) lighting.add(burst.x, burst.y, burst.radius * (0.4 + k), 1 - k, '#ffc94a', 0.22 * (1 - k));
-      else lighting.add(burst.x, burst.y, burst.radius * (0.4 + k), 1 - k, '#fff4d0', 0.35 * (1 - k));
+      else lighting.add(burst.x, burst.y, burst.radius * (0.4 + k), 1 - k, '#ffdc94', 0.2 * (1 - k)); // 흰빛을 세게 더하면 밝은 돌바닥이 하얗게 탔다
     }
     for (const flash of flashes) lighting.add(flash.x, flash.y - 8, flash.r, flash.life / flash.max, '#ffcf7a', 0.25 * (flash.life / flash.max));
     golden.addLights(lighting, state);
@@ -1343,7 +1338,7 @@ export function createRenderer(canvas) {
   // ── 조명 위 레이어 ──
   // 적 눈 + 몸의 불씨 빛. 눈은 2개가 항상 보인다(화면 원칙 5).
   function drawEyes(state) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     const ember = glowSprite('#ff9a4a', 32);
     // 물안개 나방은 배의 불씨 대신 차가운 물빛으로 빛난다(눈은 그대로 두 개가 발광).
     const mist = skins.moth === 'mist';
@@ -1374,7 +1369,7 @@ export function createRenderer(canvas) {
         ctx.globalAlpha = 1;
       } else if (enemy.kind === 'moth') {
         const f = Math.floor(((enemy.frozenUntil > state.t ? 0 : clock) + enemy.id * 0.13) * 14) % 8;
-        ey += mbMothBob(f);
+        ey += mbMothBob(f) * 0.9;
         const fadeM = enemy.retreatUntil > state.t ? mothFade : 1;
         if (enemy.flare) {
           // v0.26 등대 불길: 불로 날아드는 나방은 몸에 불이 붙고 뒤로 불꼬리가 늘어진다(flare.js)
@@ -1677,7 +1672,7 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
       if (k < 0.3) {
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = 1 - k / 0.3;
         ctx.drawImage(glowSprite('#ffd0a0'), mx - 14, my - 14, 28, 28);
         ctx.globalAlpha = 1;
@@ -1692,7 +1687,7 @@ export function createRenderer(canvas) {
       // 포옹: 양팔 같은 두 호가 감싸며 닫히고, 따뜻한 빛이 번진다.
       const close = easeOutCubic(Math.min(1, k * 1.8));
       const r = 26 - close * 10;
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.6 * (1 - k);
       ctx.drawImage(glowSprite('#ffc890'), h.x - 40, h.y - 54, 80, 80);
       ctx.globalAlpha = 1 - k * 0.8;
@@ -1759,7 +1754,7 @@ export function createRenderer(canvas) {
         ctx.fill();
       }
       // 번짐은 아주 옅게 한 번: 둘레가 환해지는 만큼만
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = fade * fade * (burst.gold ? 0.14 : burst.tier === 0 ? 0.08 : 0.12 + burst.tier * 0.02);
       ctx.drawImage(glowSprite(burst.gold ? '#ffc94a' : '#ffdf9a', 128), lx - r, cy - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over';
@@ -1780,7 +1775,7 @@ export function createRenderer(canvas) {
         if (bk < 1) vxBoom(ctx, lx, ly, 40 + burst.tier * 20, bk, color, 0.12);
       }
     }
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     for (let i = roars.length - 1; i >= 0; i--) {
       const roar = roars[i];
       roar.t += dt;
@@ -1802,7 +1797,7 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalAlpha = level;
     ctx.translate(lh.x, lh.y - 116);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     // 빛줄기 모양은 고정 그라디언트로 한 번 만들고 회전만 한다.
     ctx.fillStyle = beamGradient();
     for (const offset of [0, Math.PI]) {
@@ -1975,7 +1970,7 @@ export function createRenderer(canvas) {
       const y = Math.abs(x - cx) < 150 ? Math.max(cy + dy * scale, 148) : cy + dy * scale;
       const pulse = item.pulse ? 1 + Math.sin(clock * (item.danger ? 14 : 8)) * (item.danger ? 0.24 : 0.18) : 1;
       if (item.danger || item.gold) {
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = item.danger ? 0.5 + 0.4 * Math.sin(clock * 14) : 0.45 + 0.35 * Math.sin(clock * 8);
         ctx.drawImage(glowSprite(item.danger ? '#ff6a4a' : '#ffc94a', 32), x - 30, y - 30, 60, 60);
         ctx.globalCompositeOperation = 'source-over';
@@ -2374,21 +2369,9 @@ export function createRenderer(canvas) {
     const lh = state.lighthouse;
     if (state.tutorial.flags?.beam) {
       const pulse = 0.7 + Math.sin(clock * 5) * 0.3;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       const top = camera.y - camera.viewH / 2 - 40;
-      const gradient = ctx.createLinearGradient(0, top, 0, lh.y - 100);
-      gradient.addColorStop(0, 'rgba(159,240,220,0)');
-      gradient.addColorStop(1, `rgba(200,255,236,${0.32 * pulse})`);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(lh.x - 26, top, 52, lh.y - 100 - top);
-      ctx.globalAlpha = 0.5 * pulse;
-      ctx.strokeStyle = '#bff8e8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(lh.x, lh.y, lh.radius + Math.sin(clock * 4) * 6, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      vxColumn(ctx, lh.x, lh.y - 100, 58, Math.max(60, lh.y - 100 - top), 'mint', 0.62 * pulse);
+      vxBand(ctx, lh.x, lh.y, lh.radius + Math.sin(clock * 4) * 6, 5, 'mint', 0.8 * pulse);
     }
     const boss = state.boss;
     if (boss && boss.hintStone >= 0 && state.t < boss.hintUntil) {
@@ -2396,7 +2379,7 @@ export function createRenderer(canvas) {
       if (stone && !stone.broken) {
         const pulse = 0.6 + Math.sin(clock * 9) * 0.4;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = pulse;
         ctx.strokeStyle = '#ffe08a';
         ctx.lineWidth = 4;

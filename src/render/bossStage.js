@@ -25,7 +25,7 @@ export function bsDrawEmber(g, x, y, r, time, alpha = 1) {
   if (alpha <= 0.01) return;
   const was = g.globalCompositeOperation;
   const base = g.globalAlpha;
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   const flick = 1 + Math.sin(time * 11) * 0.07 + Math.sin(time * 23.7) * 0.05;
   g.globalAlpha = base * alpha * 0.55;
   const halo = r * 4.4 * flick;
@@ -445,7 +445,7 @@ export function createBossStage({ ctx, camera, particles }) {
       const since = intro.t - intro.tm.pan - intro.tm.reveal;
       if (since >= 0) {
         const k = 1 - clamp(since / (intro.tm.hold * 0.8), 0, 1);
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         bsRays(ctx, intro.x, intro.y + BA_CORE[intro.kind].y * intro.s, 16, 400 * intro.s, 0.03, clock * 0.35, 0.34 * k, 'rgba(255,170,70,0.75)', 'rgba(255,90,20,0)');
         ctx.globalCompositeOperation = 'source-over';
       } else if (intro.kind === 'queenSpider' && c.alt > 2) {
@@ -465,11 +465,11 @@ export function createBossStage({ ctx, camera, particles }) {
       const cy = d.y + BA_CORE[d.kind].y * d.s;
       if (d.t < BS_DEATH.shake) {
         const k = d.t / BS_DEATH.shake;
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         bsRays(ctx, cx, cy, 4 + Math.floor(k * 9), (150 + 420 * k) * d.s, 0.045 + 0.05 * k, d.t * 1.3, 0.35 + 0.65 * k, 'rgba(255,236,170,0.95)', 'rgba(255,120,30,0)');
         ctx.globalCompositeOperation = 'source-over';
         drawBossGlow(ctx, d.kind, d.pose, d.pose.heat);
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalCompositeOperation = 'screen';
         const r = (30 + 120 * k * k) * d.s;
         ctx.globalAlpha = 0.5 + 0.5 * k;
         ctx.drawImage(glowSprite('#fff0c0', 128), cx - r, cy - r, r * 2, r * 2);
@@ -479,7 +479,7 @@ export function createBossStage({ ctx, camera, particles }) {
         const t = d.t - BS_DEATH.shake;
         const big = t < BS_DEATH.rise ? 14 + 16 * Math.sin(clamp(t / BS_DEATH.rise, 0, 1) * Math.PI * 0.62) : lerp(28, 9, (t - BS_DEATH.rise) / BS_DEATH.fly);
         if (t < BS_DEATH.rise) {
-          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalCompositeOperation = 'screen';
           bsRays(ctx, d.ex, d.ey, 10, 210, 0.06, clock * 0.8, 0.55 * (1 - t / BS_DEATH.rise), 'rgba(255,220,130,0.9)', 'rgba(255,140,40,0)');
           ctx.globalCompositeOperation = 'source-over';
         }
