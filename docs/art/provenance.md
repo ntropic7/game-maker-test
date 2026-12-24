@@ -1,5 +1,7 @@
 # Moment Menders 자산 출처 기록
 
+> 2026-12-25: 게임이 쓰지 않는 그림(`assets/art` · `assets/decor` · `assets/icons`), 굵기 700 글꼴, `archive/`를 폴더에서 지웠다. 아래 기록은 git 기록(`ad9e8b0`까지)에 남은 파일의 출처다.
+
 - `assets/art/*.svg`, `assets/icons/gesture-*.svg`, `assets/decor/{fountain-sparkle,alley-wind,birthday-confetti}.svg`: 2026-08-20, 저장소 안에서 원본 SVG 도형으로 작성. 외부 자산, 다운로드 음원, 상표·캐릭터 참조 없음.
 - `src/audio.js`: Web Audio 표준 오실레이터와 게인 노드만 사용한 합성음. 외부 오디오 파일 없음.
 - `assets/art/{frozen-fountain-square,windless-bakery-alley,birthday-second-plaza}.png`: 2026-08-20 OpenAI 내장 ImageGen으로 이 프로젝트에서 새로 생성. 입력·참조 이미지는 없으며, 특정 작가·게임·프랜차이즈 스타일을 요청하지 않았다. 각 프롬프트는 세로 2:3 스토리북 구아슈·종이 오리기형 2.5D, 모바일 큰 형태, UI·텍스트·로고·워터마크 금지, 수리·청소·골동품·숨은그림·저작권 캐릭터 회피를 공통 조건으로 사용했다. 생성 실행 ID는 `exec-28d3c7f0-8320-4ef3-9e0d-0293eeac9085`, `exec-896689f0-aeb5-4e08-b9dc-2514d85dd2de`, `exec-e826d784-6821-4acb-98d0-1daa4617bb92`이다.

@@ -651,4 +651,4 @@ v0.10은 "만들다 만 것 같고, 어렵고, 뭘 하는지 모르겠다"는 �
 - [밸런스 보고](docs/qa/afterlight-v011-balance.md)
 - [판 흐름 기록(봇)](docs/qa/afterlight-v011-playlog.md)
 
-이전 버전은 `archive/`에 보존되어 있습니다. v0.10은 `archive/afterlight-v010-rescue-caravan/`(커밋 `c979c27`)에, Moment Menders는 그 옆 폴더들에 있습니다.
+이전 버전(v0.10과 Moment Menders)과 그때 쓰던 배경 · 인물 그림은 용량을 줄이려고 2026-12-25에 폴더에서 지웠습니다. git 기록에는 남아 있어 `git checkout ad9e8b0 -- archive assets/art`로 되살립니다.
