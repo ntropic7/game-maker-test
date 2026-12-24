@@ -1853,7 +1853,8 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 @keyframes infuse-blink { 50% { opacity: 0.45; } }
 @keyframes infuse-on { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
 /* 머금기 이름표 칩(위쪽 가운데, 숨 고르기 · 지금 맡겨! 자리 아래로 비켜 선다). 띠 · 힌트 · 맡기기 배너 · 막 큰 글씨가 뜬 동안은 물러난다 */
-.infuse-chip { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 50px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-family: var(--font); white-space: nowrap; pointer-events: none; }
+/* v0.29 보스전에만 뜨는 무기 폭주 막대: 가운데 있으면 보스 얼굴을 가려서 보스 줄 아래 오른쪽 구석에 작게 둔다 */
+.infuse-chip { position: absolute; right: 9px; top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 2px); display: flex; align-items: center; gap: 4px; font-family: var(--font); white-space: nowrap; pointer-events: none; }
 .infuse-chip[hidden], .hud:not(.boss-on) .infuse-chip { display: none; } /* 무기 칸 위 금빛 막대가 보이는 동안은 가운데 칩이 같은 말을 또 한다 */
 .ifc-icon { display: grid; color: var(--gold); }
 .ifc-icon svg { fill: rgba(255, 210, 122, 0.5); }
@@ -1862,7 +1863,6 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 
 .infuse-chip.end { animation: infuse-blink 0.5s steps(2, end) infinite; }
 .infuse-chip.show { animation: fade-up 0.3s ease-out both; }
-.hud.breath-on .infuse-chip, .hud.boss-in-on .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 92px); }
 .hud.banner-on .infuse-chip, .hud.wave-on .infuse-chip, .hud.act-on .infuse-chip, .hud.hint-on .infuse-chip { visibility: hidden; }
 /* 가방 줄 칸이 다섯(가진 무기 넷 + 시험 칸)이면 좁은 폭에서 칸을 줄인다. 320 폭은 우두머리 칩 하나만 */
 @media (max-width: 380px) {
@@ -2082,8 +2082,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .wave-banner.tight { font-size: clamp(14.5px, 4.3vw, 18px); }
 .wave-banner.tight > span:not(.wb-lines), .wave-banner.tight .wb-lines > span { white-space: normal; word-break: keep-all; }
 /* 두 줄 띠가 떠 있는 동안 바로 아래 표시(휴식 · 보스 곧 옴 · 머금은 빛)는 띠 높이만큼 더 내려간다 */
-.wave-banner.two ~ .breath-chip, .wave-banner.two ~ .boss-in, .wave-banner.two ~ .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 68px); }
-.hud.breath-on .wave-banner.two ~ .infuse-chip, .hud.boss-in-on .wave-banner.two ~ .infuse-chip { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 110px); }
+.wave-banner.two ~ .breath-chip, .wave-banner.two ~ .boss-in { top: calc(var(--safe-t) + var(--band) + var(--qb, 0px) + 68px); }
 .wave-banner .wb-sub { font-size: 13px; font-weight: 700; line-height: 1.2; white-space: normal; word-break: keep-all; }
 /* v0.26 결과 화면 이야기 갈고리(아직 붙잡혀 있는 사람) */
 
@@ -2628,9 +2627,10 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .boss-in svg { width: 26px; height: 26px; }
 @keyframes boss-in-glow { 50% { filter: brightness(1.2); } }
 .bc-glow { box-shadow: 0 0 0 2px var(--ink2); }
+.infuse-chip { height: 24px; padding: 0 8px 1px 4px; border-radius: 9px; }
 .infuse-chip.gold { box-shadow: var(--gold-sh); background: #e09a2a; }
-.ifc-icon svg { width: 24px; height: 24px; }
-.ifc-bar { width: 58px; height: 11px; border-radius: 4px; }
+.ifc-icon svg { width: 18px; height: 18px; }
+.ifc-bar { width: 46px; height: 8px; border-radius: 3px; }
 .ifc-bar em { border-radius: 0 2px 2px 0; background: linear-gradient(180deg, #fff3b8 0 38%, #ffc23a 38%); }
 .lift-cue { padding: 5px 20px 9px 10px; border-radius: 18px; background: #e8742e; box-shadow: inset 0 2.5px 0 #ffc88a, inset 0 -5px 0 #a8421a, 0 0 0 3px var(--ink2), 0 6px 0 0 rgba(14, 10, 32, 0.5); }
 .lift-text { color: #fff; text-shadow: var(--txo2); }
