@@ -4,7 +4,8 @@
 //    100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). char = 'pio' | 'daol' | 'dodam': 카드 속 주인공도 지금 고른 사람이다.
 // 이 파일은 상태를 바꾸지 않는다. 판 안에 놓는 일은 emberFx.js.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { penMirror } from './pen.js';
+import { penAir, penMirror } from './pen.js';
+import { hopPose } from './gait.js';
 import { spriteSpec } from './sprites.js';
 import { HERO_WALK, chTurn } from './heroLook.js';
 import { glowSprite } from './particles.js';
@@ -332,11 +333,11 @@ const eaStand = (g, canvas, spec, x, y, scale) => g.drawImage(canvas, x - (spec.
 export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = false) {
   const spec = spriteSpec(kind);
   if (!spec) return;
-  const o = { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts };
+  const o = { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', air: false, ...opts };
   const pace = spec.hero && o.moving ? HERO_WALK / 8 : 1; // 세 사람의 걸음은 장이 더 촘촘하다
   const f = spec.static ? 0 : chTurn(Math.floor(frame * pace), 8 * pace) / pace;
-  const key = `${kind}|${f}|${o.moving ? 1 : 0}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
-  eaStand(g, eaActor(g, key, spec, scale, flip, c => spec.draw(c, f, o)), spec, x, y, scale);
+  const key = `${kind}|${f}|${o.moving ? 1 : 0}${o.air ? 'a' : ''}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
+  eaStand(g, eaActor(g, key, spec, scale, flip, c => { penAir(o.air); spec.draw(c, f, o); penAir(false); }), spec, x, y, scale);
 }
 // 사람이 지금 보일 장: 서 있을 때 눈은 네 바퀴에 한 번만 감는다(sprites.js spStep과 같은 박자)
 export function eaBeat(t, moving) {
@@ -344,11 +345,25 @@ export function eaBeat(t, moving) {
   const n = Math.floor(t * 10);
   return chTurn(n, 8) === 5 && Math.floor(n / 8) % 4 ? 4 : chTurn(n, 8);
 }
-export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
+// hop = 0~1이면 제자리에서 한 번 뛴다(그림자는 땅에 두고 몸만 굽혔다 뜬다)
+export function eaHero(g, char, x, y, s, t, moving = false, flip = false, hop = 0) {
   const frame = eaBeat(t, moving);
+  const air = hop > 0 && hop < 1;
   eaGlow(g, '#ffdc96', x + (flip ? -6 : 6) * s, y - 26 * s, 34 * s, 0.55);
-  if (char === 'dodam') eaSprite(g, 'dodam', x, y, s * 0.82, { moving }, frame, flip);
-  else eaSprite(g, 'pio', x, y, s, { moving, variant: char === 'daol' ? 2 : 0 }, frame, flip);
+  g.save();
+  g.translate(x, y);
+  if (air) {
+    const h = hopPose(hop, 13 * s);
+    g.fillStyle = 'rgba(4,6,15,0.42)';
+    g.beginPath();
+    g.ellipse(0, 0, 13 * s * h.shadow, 4 * s * h.shadow, 0, 0, TAU);
+    g.fill();
+    g.translate(0, -h.up);
+    g.scale(h.sx, h.sy);
+  }
+  if (char === 'dodam') eaSprite(g, 'dodam', 0, 0, s * 0.82, { moving, air }, frame, flip);
+  else eaSprite(g, 'pio', 0, 0, s, { moving, air, variant: char === 'daol' ? 2 : 0 }, frame, flip);
+  g.restore();
 }
 // 적 나방(판 안 그림 그대로). hurt > 0이면 하얗게 번쩍이며 사라진다
 export function eaEnemy(g, x, y, s, t, seed, hurt = 0) {

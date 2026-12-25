@@ -33,7 +33,7 @@ def pack(who, st, book, quality):
     for n, (im, x, y, _) in book.c.items(): px, py = at[n]; h, w = im.shape[:2]; sh[py:py + h, px:px + w] = im; f[n] = [px, py, w, h, x, y]
     path = f'assets/figures/{who}-{st}.webp'; os.makedirs(f'{ROOT}/assets/figures', exist_ok=True); Image.fromarray(sh, 'RGBA').save(f'{ROOT}/{path}', 'WEBP', quality=quality, method=6, alpha_quality=88); odd = {n: v for n, v in ks.items() if v != k}
     print(f'{who}-{st}: {len(f)}장 {W}x{H} 채움 {area / W / H:.2f} {os.path.getsize(f"{ROOT}/{path}") / 1024:.0f} KB', flush=True); return dict(src=path, k=k, f=f, **({'odd': odd} if odd else {}), **({'pin': book.pin} if book.pin else {}))
-INK_PLAY, INK_BIG, BOX = .78, .2, (-40, -80, 42, 8)
+INK_PLAY, INK_BIG, BOX = .78, .2, (-48, -86, 56, 8)
 HEAD, LIT = 1.15, (.74, 1.2)  # 판에서는 작게 보이므로 머리를 조금 키우고 밝고 또렷하게 굽는다(크게 그리는 장은 원화 그대로)
 bighead = lambda P: {**P, 'head': {**P.get('head', {}), 'sx': HEAD, 'sy': HEAD}}
 PLAINLESS = ('head', 'headS', 'hand', 'fistA', 'fistB', 'wings', 'prop', 'pin', 'scarf', *(f'staff{i}' for i in range(7)), *(f'swing{i}' for i in range(7)))  # 잔선을 덜어 내지 않는 층

@@ -17,11 +17,12 @@
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
-import { spriteSpec, ENEMY_EYES } from './sprites.js';
+import { spriteSpec, SP_MOB_ART } from './sprites.js';
+import { mobFlap, mobPose } from './mobGait.js';
 import { bdBadge, bdDraw } from './markerArt.js';
-import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeSprite, mbGnawPose, mbMothBob, mbWormEye } from './mobArt.js';
+import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_STEPS, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
 import { vxHitState, vxWhiten } from './vfxArt.js';
-import { BA_R, baLeapPose, baPoseFor, baCenter, drawBossBody, drawBossGlow } from './bossArt.js';
+import { BA_R, baLeapPose, baPoseFor, baCenter, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 
 const BX_PX = 2; // 굽기 해상도(월드 1단위당 픽셀). 폰(390폭, 배율 2)은 약 1.77이라 조금 넉넉하다.
 const BX_INK = '#140f1f';
@@ -81,22 +82,24 @@ function bxCanvas(w, h, px) {
 }
 
 // 종류별 그림 묶음: 자세 × 8프레임(정적이면 프레임 1장), 피격 흰 실루엣은 처음 맞을 때 굽는다.
-function bxSheet(w, h, foot, poses, draw, still = false) {
-  return { w, h, foot, poses, draw, still, frames: new Array(poses * BX_FRAMES).fill(null), whites: new Array(poses * BX_FRAMES).fill(null) };
+// steps = 한 바퀴를 몇 장으로 굽나(mobArt MB_STEPS). 그리는 함수는 장 수와 상관없이 한 바퀴를 0~8로 받는다
+function bxSheet(w, h, foot, poses, draw, still = false, steps = BX_FRAMES) {
+  return { w, h, foot, poses, draw, still, steps, frames: [], whites: [] };
 }
 function bxBake(sheet, pose, f, white) {
   const { canvas, g } = bxCanvas(sheet.w, sheet.h, BX_PX);
   g.translate(sheet.w / 2, sheet.foot);
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  sheet.draw(g, pose, f);
+  sheet.draw(g, pose, (f * 8) / sheet.steps);
   if (white) {
     vxWhiten(g, canvas.width, canvas.height);
   }
   return canvas;
 }
-function bxFrame(sheet, pose, f, white) {
-  const i = pose * BX_FRAMES + (sheet.still ? 0 : f);
+function bxFrame(sheet, pose, at, white) {
+  const f = white ? at - (at & 1) : at; // 번쩍이는 흰 그림은 한 장 걸러 굽는다
+  const i = pose * sheet.steps + (sheet.still ? 0 : f);
   const list = white ? sheet.whites : sheet.frames;
   let c = list[i];
   if (!c) {
@@ -354,7 +357,7 @@ function bxBigSheet(kind, look) {
   const base = look.sheets[kind];
   let sheet = null;
   if (base) {
-    sheet = bxSheet(Math.ceil(base.w * k), Math.ceil(base.h * k), base.foot * k, base.poses, (g, pose, f) => { g.scale(k, k); base.draw(g, pose, f); });
+    sheet = bxSheet(Math.ceil(base.w * k), Math.ceil(base.h * k), base.foot * k, base.poses, (g, pose, f) => { g.scale(k, k); base.draw(g, pose, f); }, false, base.steps);
   } else {
     const spec = spriteSpec(kind);
     if (spec) {
@@ -362,7 +365,7 @@ function bxBigSheet(kind, look) {
       sheet = bxSheet(Math.ceil(spec.w * k), Math.ceil(spec.h * k), spec.foot * k, poses, (g, pose, f) => {
         g.scale(spec.art * k, spec.art * k);
         spec.draw(g, f, { variant: pose, skin: (look.oldSkin && look.oldSkin[kind]) || null, moving: false, lit: 0, named: null, pose: null, white: false });
-      });
+      }, false, spec.steps);
     }
   }
   look.big[kind] = sheet;
@@ -451,7 +454,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) {
       const sheet = L.sheets[kind];
       for (let pose = 0; pose < sheet.poses; pose++) {
-        for (let f = 0; f < BX_FRAMES; f++) sprites.prewarm(() => { bxFrame(sheet, pose, f, false); });
+        for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { bxFrame(sheet, pose, f, false); });
       }
     }
     sprites.prewarm(() => {
@@ -557,7 +560,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       case 'eliteSpawn': {
         // 우두머리 등장(화면 밖): 그 종류 큰 그림을 미리 굽기 대기열에 넣는다
         const big = bxBigSheet(event.kind, look);
-        if (big) for (let pose = 0; pose < big.poses; pose++) for (let f = 0; f < BX_FRAMES; f++) sprites.prewarm(() => { bxFrame(big, pose, f, false); });
+        if (big) for (let pose = 0; pose < big.poses; pose++) for (let f = 0; f < big.steps; f++) sprites.prewarm(() => { bxFrame(big, pose, f, false); });
         // 우두머리 등장: 금빛 고리 두 겹 + 섬광 + 금 불티
         const r = 30;
         p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 10, endSize: r * 3, life: 0.6, color: '#ffd23f', width: 5 });
@@ -883,13 +886,15 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
           const sign = Math.abs(e.dirX || 0) > 0.2 ? Math.sign(e.dirX) : (e.dirY || 1) >= 0 ? 1 : -1;
           v.ang += sign * step / Math.max(20, (e.radius || 54) * 1.1);
           if (Math.random() < dt * 30 * rate) particles.spawn({ kind: 'smoke', x: e.x - (e.dirX || 0) * 30 + (Math.random() - 0.5) * 30, y: e.y + 2 - (e.dirY || 0) * 20, vx: -(e.dirX || 0) * 50, vy: -20 - (e.dirY || 0) * 30, size: 8, endSize: 20, life: 0.6, color: 'rgba(70,60,40,0.45)', additive: false });
+        } else if (e.state === 'leapAir' || e.state === 'leapDrop') {
+          v.ang += dt * 15; // 몸을 말아 돌면서 뛰어오르고 떨어진다
         } else if (e.state === 'spiral' || e.state === 'spiralCharge') {
           // 소용돌이: 쏘는 방향으로 몸이 돈다(예고 중에는 천천히 감는다)
           v.ang += dt * (e.state === 'spiral' ? 3.5 : 1.4 * tele(e, 0.6));
         } else {
           // 구르지 않을 때는 얼굴이 위로 오도록 가장 가까운 바른 자세로 돌아온다
           const target = Math.round(v.ang / TAU) * TAU;
-          v.ang += (target - v.ang) * Math.min(1, dt * 6);
+          v.ang += (target - v.ang) * Math.min(1, dt * 9);
         }
         if (e.phase2 && Math.random() < dt * 6 * rate) particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * 40, y: e.y - 36 + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 30, vy: -60 - Math.random() * 40, size: 2, life: 0.5, color: look.kingSpark, drag: 1 });
       }
@@ -1005,7 +1010,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   function note(e, kind, pose, f, dir, sx, sy, ox, oy, k, alt) {
     let r = recs[recN];
     if (!r) {
-      r = { e: null, kind: '', pose: 0, f: 0, dir: 1, sx: 1, sy: 1, ox: 0, oy: 0, k: 0, alt: 0, s: 1, glow: 0 };
+      r = { e: null, kind: '', pose: 0, f: 0, dir: 1, sx: 1, sy: 1, ox: 0, oy: 0, k: 0, alt: 0, s: 1, glow: 0, tilt: 0 };
       recs[recN] = r;
     }
     r.e = e;
@@ -1020,9 +1025,22 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     r.k = k;
     r.alt = alt;
     r.s = e.elite ? BX_ELITE : 1;
+    r.tilt = 0;
     const v = vis.get(e);
     r.glow = v ? v.glow : 0.4;
     recN++;
+    return r;
+  }
+  // 몸을 기준으로 한 자리(ex, ey)를 월드로: 몸이 기울면 눈 · 빛 주머니도 함께 돈다
+  const onBody = { x: 0, y: 0 };
+  function spotOn(r, ex, ey) {
+    const x = ex * r.sx;
+    const y = ey * r.sy;
+    const c = Math.cos(r.tilt);
+    const n = Math.sin(r.tilt);
+    onBody.x = r.e.x + r.ox + r.dir * (x * c - y * n);
+    onBody.y = r.e.y + r.oy + x * n + y * c;
+    return onBody;
   }
 
   // 예고 진행(0→1): timer = 예고 남은 초(꼬리물이와 같은 규칙)
@@ -1063,40 +1081,35 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   function paintCritter(e, sheet, t) {
     const kind = e.kind;
     const frozen = e.frozenUntil > t;
-    const time = frozen ? e.id * 0.13 : clock + e.id * 0.13;
     let pose = 0;
-    let rate = 9;
     let k = 0;
-    if (kind === 'gnawer') {
-      pose = e.state === 'gnaw' ? 1 : 0;
-      rate = pose ? 12 : 8;
-    } else if (kind === 'burr') {
+    if (kind === 'gnawer') pose = e.state === 'gnaw' ? 1 : 0;
+    else if (kind === 'burr') {
       pose = e.state === 'charge' ? 1 : e.state === 'cool' || (e.state === 'walk' && e.cooldown > BX_BURR_COOL - 0.55) ? 2 : 0;
-      rate = 6;
       if (pose === 1) k = clamp(1 - (e.timer || 0) / BX_BURR_CHARGE, 0, 1);
-    } else if (kind === 'apple') rate = 9;
-    else if (kind === 'worm') rate = 16;
-    else if (kind === 'owl') rate = e.state === 'mark' ? 16 : e.state === 'carry' ? 13 : 10;
-    const f = Math.floor(time * rate) % BX_FRAMES;
-    let dir = e.facing < 0 ? -1 : 1;
+    }
+    let want = e.facing < 0 ? -1 : 1;
     if (kind === 'gnawer' && pose === 1 && lastState) {
       const dx = lastState.lighthouse.x - e.x;
-      if (Math.abs(dx) > 3) dir = dx < 0 ? -1 : 1;
+      if (Math.abs(dx) > 3) want = dx < 0 ? -1 : 1;
     }
     const s = e.elite ? BX_ELITE : 1;
+    const m = mobPose(e, kind, kind === 'owl' ? (e.state === 'mark' ? 1 : e.state === 'carry' ? 2 : 0) : pose, want, clock, frozen, s);
     const hk = hitSquash(e);
-    let sx = s * (1 + hk * 0.14 + k * 0.16);
-    let sy = s * (1 - hk * 0.1 + k * 0.16);
-    let ox = 0;
-    let oy = 0;
+    const sx = s * (1 + hk * 0.14 + k * 0.16) * m.wide;
+    const sy = s * (1 - hk * 0.1 + k * 0.16) * m.tall;
+    let ox = m.ox;
+    let oy = m.oy;
     if (!frozen) {
       if (k > 0) ox += Math.sin(clock * 60 + e.id) * 1.3 * k;
       if (e.tangledUntil > t) ox += Math.sin(clock * 55 + e.id) * 1.2;
+      if (m.thud && kind === 'apple' && isOnScreen(camera, e.x, e.y, 10)) thudDust(e.x + ox, e.y + oy, s);
     }
     let alt = 0;
     if (kind === 'owl') {
+      // 날개를 내리칠 때 몸이 솟는다. 노릴 때는 제자리에서 빠르게 퍼덕인다
       const v = vis.get(e);
-      alt = (v ? v.alt : 50) + Math.sin(clock * (e.state === 'mark' ? 7 : 3) + e.id) * (e.state === 'mark' ? 1.6 : 3);
+      alt = (v ? v.alt : 50) + mobFlap(m.f) * (e.state === 'mark' ? 2 : 4);
       oy = -alt;
       if (e.carrying) paintCarried(e, alt, t);
     }
@@ -1108,21 +1121,34 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const big = e.elite ? bxBigSheet(kind, look) : null;
     const use = big || sheet;
     const ds = big ? s : 1;
-    blit(bxFrame(use, pose, f, false), use, x, y, dir, sx / ds, sy / ds, 1);
-    if (vxHitState(e, clock).white > 0) blit(bxFrame(use, pose, f, true), use, x, y, dir, sx / ds, sy / ds, vxHitState(e, clock).white);
-    note(e, kind, pose, f, dir, sx, sy, ox, oy, k, alt);
-    if (kind === 'gnawer' && pose === 1) recs[recN - 1].glow = e.gnawAt !== undefined ? clamp(0.45 + (t - e.gnawAt) * 0.12, 0.45, 1) : recs[recN - 1].glow;
+    const white = vxHitState(e, clock).white;
+    blit(bxFrame(use, pose, m.frame, false), use, x, y, m.dir, sx / ds, sy / ds, 1, m.tilt);
+    if (white > 0) blit(bxFrame(use, pose, m.frame, true), use, x, y, m.dir, sx / ds, sy / ds, white, m.tilt);
+    const r = note(e, kind, pose, m.f, m.dir, sx, sy, ox, oy, k, alt);
+    r.tilt = m.tilt;
+    if (kind === 'gnawer' && pose === 1 && e.gnawAt !== undefined) r.glow = clamp(0.45 + (t - e.gnawAt) * 0.12, 0.45, 1);
   }
 
-  function blit(canvas, sheet, x, y, dir, sx, sy, alpha) {
+  // 무거운 몸이 땅을 디딜 때 발밑에 이는 먼지
+  function thudDust(x, y, s) {
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      particles.spawn({ kind: 'smoke', x: x + side * 7 * s, y: y + 1, vx: side * (26 + Math.random() * 18), vy: -8 - Math.random() * 8, size: 2.6 * s, endSize: 8 * s, life: 0.32 + Math.random() * 0.1, color: 'rgba(150,136,120,0.36)', additive: false });
+    }
+  }
+
+  // tilt = 보는 쪽 기준의 기울기(+는 머리를 숙임)
+  function blit(canvas, sheet, x, y, dir, sx, sy, alpha, tilt = 0) {
     const w = sheet.w;
     const h = sheet.h;
     if (alpha !== 1) ctx.globalAlpha = alpha;
-    if (dir > 0 && sx === 1 && sy === 1) ctx.drawImage(canvas, x - w / 2, y - sheet.foot, w, h);
+    if (dir > 0 && sx === 1 && sy === 1 && Math.abs(tilt) < 0.01) ctx.drawImage(canvas, x - w / 2, y - sheet.foot, w, h);
     else {
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(dir * sx, sy);
+      ctx.scale(dir, 1);
+      if (tilt) ctx.rotate(tilt);
+      ctx.scale(sx, sy);
       ctx.drawImage(canvas, -w / 2, -sheet.foot, w, h);
       ctx.restore();
     }
@@ -1148,25 +1174,19 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const kind = e.kind;
     const frozen = e.frozenUntil > t;
     const pose = kind === 'biter' ? (e.state === 'telegraph' ? 1 : e.state === 'dash' ? 2 : 0) : kind === 'lump' ? (e.state === 'telegraph' ? 1 : 0) : 0;
-    const rate = kind === 'biter' ? (pose === 2 ? 20 : 13) : kind === 'moth' ? 14 : 6;
-    const time = frozen ? e.id * 0.13 : clock + e.id * 0.13;
-    const dir = kind !== 'moth' && e.facing < 0 ? -1 : 1;
-    let ox = 0;
+    const m = mobPose(e, kind, pose, kind !== 'moth' && e.facing < 0 ? -1 : 1, clock, frozen, BX_ELITE);
+    let ox = m.ox;
     if (!frozen && e.state === 'telegraph') ox += Math.sin(clock * 70) * 2.2;
-    const hk = hitSquash(e);
-    const scale = BX_ELITE * (1 + hk * 0.08);
-    const f = Math.floor(time * rate) % BX_FRAMES;
+    if (m.thud && !frozen && isOnScreen(camera, e.x, e.y, 10)) thudDust(e.x + ox + m.foot * 18, e.y + m.oy, BX_ELITE);
+    const scale = BX_ELITE * (1 + hitSquash(e) * 0.08);
     const big = bxBigSheet(kind, look);
-    if (big) {
-      // 1.6배 해상도로 따로 구운 그림(늘리지 않아 또렷하다)
-      const sq = scale / BX_ELITE;
-      blit(bxFrame(big, pose, f, false), big, e.x + ox, e.y, dir, sq, sq, 1);
-      if (vxHitState(e, clock).white > 0) blit(bxFrame(big, pose, f, true), big, e.x + ox, e.y, dir, sq, sq, vxHitState(e, clock).white);
-    } else {
-      sprites.draw(ctx, kind, e.x + ox, e.y, { time, flip: dir < 0, variant: pose, frameRate: rate, scale });
-      if (vxHitState(e, clock).white > 0) sprites.draw(ctx, kind, e.x + ox, e.y, { time, flip: dir < 0, variant: pose, frameRate: rate, white: true, alpha: vxHitState(e, clock).white, scale });
-    }
-    note(e, 'old', pose, f, dir, scale, scale, ox, 0, 0, 0);
+    const white = vxHitState(e, clock).white;
+    // 1.6배 해상도로 따로 구운 그림(늘리지 않아 또렷하다)
+    const sx = (scale / BX_ELITE) * m.wide;
+    const sy = (scale / BX_ELITE) * m.tall;
+    blit(bxFrame(big, pose, m.frame, false), big, e.x + ox, e.y + m.oy, m.dir, sx, sy, 1, m.tilt);
+    if (white > 0) blit(bxFrame(big, pose, m.frame, true), big, e.x + ox, e.y + m.oy, m.dir, sx, sy, white, m.tilt);
+    note(e, 'old', pose, m.f, m.dir, scale * m.wide, scale * m.tall, ox, m.oy, 0, 0).tilt = m.tilt;
   }
 
   // 왕밤송이(v0.27 새 그림 bossArt.js): 그림자 → 몸(굴림 각만큼 회전) → 흰빛. 불씨·눈·예고는 조명 위에서.
@@ -1185,9 +1205,14 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     let ox = 0;
     let open = 0;
     p.alt = 0;
+    p.lean = 0;
+    p.crouch = 0;
     p.eyes = 1;
     p.heat = 0.85 + 0.15 * Math.sin(clock * 5 + e.id);
     p.y = e.y;
+    p.s = s;
+    const landed = baWalk(e, p, clock, 74);
+    if (st === 'roll') { p.hop = Math.abs(Math.sin(v.ang * 1.5)) * 8; p.sway = 0; } // 가시로 통통 튀며 구른다
     if (cue) {
       sx = cue.sx;
       sy = cue.sy;
@@ -1196,8 +1221,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       p.eyes = cue.eyes;
       p.heat = cue.heat;
     } else if (st === 'enter') {
-      const k = clamp((e.timer || 0) / (e.timerMax || 1.2), 0, 1);
-      if (!(stage && stage.hasLanded(e))) p.alt = 420 * k * k;
+      const k = 1 - clamp((e.timer || 0) / (e.timerMax || 1.2), 0, 1);
+      if (!(stage && stage.hasLanded(e))) p.alt = 420 * (1 - k * k); // 떨어질수록 빨라진다
     } else if (st === 'novaCharge' || st === 'nova') {
       const k = tele(e, BX_KING_NOVA);
       sx = sy = 1 + 0.13 * k;
@@ -1216,11 +1241,15 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       open = 1;
       p.heat = 1.4;
     } else if (st !== 'roll') {
-      const breathe = Math.sin(clock * 3 + e.id) * 0.025;
-      sx = 1 + breathe;
-      sy = 1 - breathe;
-      // 걸을 때 쿵쿵 뒤뚱거린다
-      p.y = e.y - Math.abs(Math.sin(clock * 4.4)) * 5 * s;
+      // 서 있으면 숨을 쉬고, 걸으면 디딘 발 쪽으로 기울었다가 쿵 눌린다(발은 땅에 남고 몸만 오르내린다)
+      const breathe = Math.sin(clock * 3 + e.id) * 0.025 * (1 - p.go);
+      const u = (p.walk * 2) % 1;
+      const press = (u < 0.16 ? 1 - u / 0.16 : 0) * 0.07 * p.go;
+      sx = 1 + breathe + press;
+      sy = 1 - breathe - press;
+      p.lean = -Math.sin(p.walk * TAU) * 0.075 * p.go;
+      p.hop *= 1.5;
+      if (landed && busy < 0.9) thudDust(e.x + (Math.floor(p.walk * 2) % 2 ? 22 : -22) * s, e.y, 2.6);
     }
     if ((e.stun > 0 || e.stunned) && !frozen) ox += Math.sin(clock * 60) * 2.6;
     // v0.27 내려찍기: 자세를 통째로 넘겨받는다
@@ -1274,8 +1303,9 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       if (r.kind === 'gnawer') {
         if (hiddenByTower(e)) continue;
         const s = mbGnawPose(r.pose, r.f);
-        const lx = e.x + r.ox + r.dir * (s.x[2] - 0.6) * r.sx;
-        const ly = e.y + r.oy + (s.y[2] - MB_GNAW_R[2] + 0.6) * r.sy;
+        const at = spotOn(r, s.x[2] - 0.6, s.y[2] - MB_GNAW_R[2] + 0.6);
+        const lx = at.x;
+        const ly = at.y;
         const flick = 0.85 + 0.15 * Math.sin(clock * 9 + e.id);
         const size = (16 + 10 * r.glow) * r.s * flick;
         ctx.globalAlpha = 0.55 + 0.3 * r.glow;
@@ -1685,7 +1715,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       case 'apple': {
         const hop = mbAppleHop(r.f);
         ex = 0;
-        ey = -14 - hop.hop - 4 * hop.sy;
+        ey = hop.cy - 4 * hop.sy;
         break;
       }
       case 'worm': {
@@ -1704,28 +1734,24 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         return;
       case 'old': {
         // 우두머리 나방·꼬리물이·재덩이: renderer와 같은 눈 자리 × 1.6
-        const list = ENEMY_EYES[e.kind];
-        if (!list) return;
-        const sp = list[Math.min(r.pose, list.length - 1)];
-        ex = sp.x;
-        ey = sp.y;
-        if (e.kind === 'moth') ey += mbMothBob(r.f);
+        const art = SP_MOB_ART[e.kind];
+        if (!art) return;
+        const at = mbEyeAt(e.kind, r.pose, r.f);
+        const w0 = spotOn(r, at.x * art, at.y * art);
         const eye = mbEyeSprite(spec, e.sleep > 0, deepNow);
-        const k = r.sx;
-        const w = eye.w * k * 0.9;
-        const h = eye.h * k * 0.9;
-        ctx.drawImage(eye.canvas, e.x + r.ox + ex * r.dir * k - w / 2, e.y + ey * k - h / 2, w, h);
+        const w = eye.w * r.sx * 0.9;
+        const h = eye.h * r.sy * 0.9;
+        ctx.drawImage(eye.canvas, w0.x - w / 2, w0.y - h / 2, w, h);
         return;
       }
       default:
         return;
     }
     const eye = mbEyeSprite(spec, e.sleep > 0, deepNow);
-    const wx = e.x + r.ox + r.dir * ex * r.sx;
-    const wy = e.y + r.oy + ey * r.sy;
+    const at = spotOn(r, ex, ey);
     const w = eye.w * scale;
     const h = eye.h * scale;
-    ctx.drawImage(eye.canvas, wx - w / 2, wy - h / 2, w, h);
+    ctx.drawImage(eye.canvas, at.x - w / 2, at.y - h / 2, w, h);
   }
 
   function drawCrown(r) {
@@ -2015,19 +2041,19 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
 }
 
 const BX_SHEETS = {
-  gnawer: bxSheet(66, 56, 44, 2, mbDrawGnawer),
-  burr: bxSheet(66, 68, 50, 3, mbDrawBurr),
-  apple: bxSheet(50, 68, 60, 1, mbDrawApple),
-  worm: bxSheet(36, 24, 17, 1, mbDrawWorm),
-  owl: bxSheet(80, 66, 34, 1, mbDrawOwl),
+  gnawer: bxSheet(68, 58, 46, 2, mbDrawGnawer, false, MB_STEPS.gnawer),
+  burr: bxSheet(66, 68, 50, 3, mbDrawBurr, false, MB_STEPS.burr),
+  apple: bxSheet(54, 70, 61, 1, mbDrawApple, false, MB_STEPS.apple),
+  worm: bxSheet(40, 26, 19, 1, mbDrawWorm, false, MB_STEPS.worm),
+  owl: bxSheet(80, 66, 34, 1, mbDrawOwl, false, MB_STEPS.owl),
 };
 // 나루(2탄) 생김새: 이끼 빛갉이, 마름 열매(밤송이 자리), 불은 자두, 물빛 애벌레, 해오라기(부엉이 자리), 물안개 왕밤송이
 const BX_SHEETS_FERRY = {
-  gnawer: bxSheet(66, 56, 44, 2, (g, pose, f) => mbDrawGnawer(g, pose, f, MB_GNAWER.moss)),
-  burr: bxSheet(66, 68, 50, 3, (g, pose, f) => mbDrawBurr(g, pose, f, MB_BURR.caltrop)),
-  apple: bxSheet(50, 68, 60, 1, (g, pose, f) => mbDrawApple(g, pose, f, MB_APPLE.drowned)),
-  worm: bxSheet(36, 24, 17, 1, (g, pose, f) => mbDrawWorm(g, pose, f, MB_WORM.mist)),
-  owl: bxSheet(66, 50, 25, 1, bxDrawNightHeron),
+  gnawer: bxSheet(68, 58, 46, 2, (g, pose, f) => mbDrawGnawer(g, pose, f, MB_GNAWER.moss), false, MB_STEPS.gnawer),
+  burr: bxSheet(66, 68, 50, 3, (g, pose, f) => mbDrawBurr(g, pose, f, MB_BURR.caltrop), false, MB_STEPS.burr),
+  apple: bxSheet(54, 70, 61, 1, (g, pose, f) => mbDrawApple(g, pose, f, MB_APPLE.drowned), false, MB_STEPS.apple),
+  worm: bxSheet(40, 26, 19, 1, (g, pose, f) => mbDrawWorm(g, pose, f, MB_WORM.mist), false, MB_STEPS.worm),
+  owl: bxSheet(66, 50, 25, 1, bxDrawNightHeron, false, MB_STEPS.owl),
 };
 // 눈빛(mobArt MB_EYES)을 밤별로 묶는다
 const BX_EYE = { gnawer: MB_EYES.gnawer, burr: MB_EYES.burr, apple: MB_EYES.apple, worm: MB_EYES.worm, owl: MB_EYES.owl, moth: MB_EYES.moth, biter: MB_EYES.biter, lump: MB_EYES.lump };

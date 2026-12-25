@@ -27,10 +27,13 @@ def build(src, look='', f=None, trim=None, plain=False):
 STAND = 'legR legL shirt bib belt hood armR head staff hand'.split()
 MOVE = 'run2 run1 shirt bib belt hood armR head staff hand'.split()
 SWING = 'run2 run1 shirt bib belt hood head armM armR'.split(); REST = 'legR legL shirt bib belt hood head armM armR'.split()
-def run(A, p, swing=False):
-    P = {'hip': dict(r=-3), 'chest': dict(r=-7 + 1.5 * S(2 * p, .1)), 'head': dict(r=5 - 2 * S(2 * p, .1), y=2.5 * S(2 * p, .5)), 'armR': dict(r=24 * S(p, .75)), 'foreR': dict(r=20 + 12 * S(p, .7)), 'staff': dict(r=6 + 4 * S(p, .2), y=-8 + 4 * S(2 * p, .4))}
+C = lambda t, a=0.0: S(t, a + .25)
+def run(A, p, swing=False):  # 망치를 어깨에 걸치고 뛴다
+    a, up = C(p), C(2 * p, -.86); hip, chest = -9 + 4 * a, -16 + 3.5 * C(2 * p, -.3)
+    P = {'hip': dict(r=hip, x=4 * a), 'chest': dict(r=chest, sy=1 + .05 * up), 'head': dict(r=15 - 4 * C(2 * p, -.42), y=-3 - 7 * C(2 * p, -.95)),
+         'armR': dict(r=-10 + 30 * a, x=10 * a, sy=.94), 'foreR': dict(r=106 + 24 * a, sy=.84), 'staff': dict(r=5 + 5 * C(p, -.1) + 4 * C(2 * p, -.1) - hip - chest, x=-6 * a, y=-10 - 9 * C(2 * p, -.98))}
     if swing: grab(P)
-    return stride(A, P, p, [('ft1', 172, 812), ('ft1', 292, 812), ('ft2', 248, 804), ('ft2', 368, 804)], 1.12, 20)
+    return stride(A, P, p, [('ft1', 172, 812), ('ft1', 292, 812), ('ft2', 248, 804), ('ft2', 368, 804)], 1.12)
 def grab(P): P['armR'] = dict(r=-14, sy=.92); P['foreR'] = dict(r=-92, sy=.62); P['armM'] = dict(r=22, sy=.92); P['foreM'] = dict(r=74, sy=.62); return P  # 두 손을 배 앞에
 def idle(A, t, swing=False):
     b = S(t); P = {'chest': dict(y=-3 * b, sy=1 + .006 * b), 'head': dict(y=-2 * S(t, -.08), r=.9 * S(t, -.12)), 'armR': dict(r=1.6 * S(t, -.1)), 'staff': dict(r=1.2 * S(t, -.15), y=-1.5 * S(t, -.05))}

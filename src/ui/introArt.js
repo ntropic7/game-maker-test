@@ -79,9 +79,9 @@ function xsDaol(g, clock) {
     g.restore();
   }
   const [hx, hy] = xsLoopAt(q);
-  const hop = t > L.close ? Math.max(0, Math.sin(clamp((t - L.close) / 0.42, 0, 1) * Math.PI)) * 9 : 0;
+  const hop = t > L.close ? clamp((t - L.close) / 0.5, 0, 1) : 0; // 고리를 이으면 폴짝
   const [nx] = xsLoopAt(Math.min(1, q + 0.02));
-  const hero = () => { eaHero(g, 'daol', hx, hy + 3 - hop, 1, clock, q > 0 && q < 1, q > 0 && q < 1 ? nx < hx : false); };
+  const hero = () => { eaHero(g, 'daol', hx, hy + 3, 1, clock, q > 0 && q < 1, q > 0 && q < 1 ? nx < hx : false, hop); };
   // 불에 타는 나방은 하나씩 터진다. 새로 도는 동안 다음 무리가 모여든다
   const items = XS_CROWD.map(([x, y], i) => [y, () => {
     const at = L.close + 0.35 + i * 0.11;

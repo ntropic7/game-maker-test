@@ -212,10 +212,10 @@ test('첫 귀환 폭발 뒤 카드 셋이 아래쪽 창에 나란히 열리고, 
     const buttons = await page.$$eval('#cards [data-card]', list => list.map(b => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width }; }));
     const [lh] = await rects(page, ['#lh-chip']);
     assert.ok(buttons.length >= 2, `카드 ${buttons.length}장`);
-    // v0.28: 그림이 먼저 말하는 카드 셋을 나란히 놓는다. 위쪽 40%는 판이 보이고, HUD 첫 두 줄(하트·줄·레벨·새벽 바)은 덮지 않는다
+    // v0.30: 가로로 넓은 카드 셋을 위아래로 쌓는다. 위쪽 40%는 판이 보이고, HUD 첫 두 줄(하트·줄·레벨·새벽 바)은 덮지 않는다
     assert.ok(buttons[0].top >= height * 0.4, `첫 카드 윗변 ${buttons[0].top}: 화면 위쪽 40%는 판이 보인다`);
-    for (const b of buttons) assert.ok(b.top >= lh.bottom && b.bottom <= height + 0.5 && b.h >= 120 && b.w >= 96, `카드 자리·크기 ${JSON.stringify(b)}`);
-    for (let i = 1; i < buttons.length; i++) assert.ok(buttons[i].left >= buttons[i - 1].right - 0.5 && Math.abs(buttons[i].top - buttons[0].top) <= 1, '카드는 왼쪽에서 오른쪽으로 나란히');
+    for (const b of buttons) assert.ok(b.top >= lh.bottom && b.bottom <= height + 0.5 && b.h >= 84 && b.w >= 280, `카드 자리·크기 ${JSON.stringify(b)}`);
+    for (let i = 1; i < buttons.length; i++) assert.ok(buttons[i].top >= buttons[i - 1].bottom + 6 && Math.abs(buttons[i].left - buttons[0].left) <= 1, '카드는 위에서 아래로');
     assert.ok(panel.bottom <= height + 0.5);
     await page.click('#cards [data-card]');
     // 등불 점화 연출(0.24초) 뒤에 선택이 반영된다.
@@ -581,7 +581,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       for (const card of cards) {
         assert.ok(card.gold, `${card.id} 금테`);
         assert.ok(card.top >= height * 0.35 - 0.5 && card.bottom <= height + 0.5, `${card.id} 아래쪽 창 ${card.top}~${card.bottom}`);
-        assert.ok(card.w >= 90 && card.h >= 110, `${card.id} 크기 ${card.w}×${card.h}`);
+        assert.ok(card.w >= width - 40 && card.h >= 84, `${card.id} 크기 ${card.w}×${card.h}`);
         if (card.id.startsWith('gold:')) assert.equal(card.tag, '선물', `${card.id} 띠 ${card.tag}`);
         else assert.equal(card.fresh, 2, `${card.id}: 두 단계씩 오른다`);
       }
@@ -2437,7 +2437,7 @@ test('통합: 도담 칸 → 출동 → 설명 카드 → 도담 판, 첫 무기
     assert.ok(first.length === 3 && first.every(c => c[1] === 'weapon' && !['turret', 'totem', 'scarecrow', 'split', 'silk', 'blaze'].includes(c[0])), JSON.stringify(first));
     await page.evaluate(() => window.__afterlight.card(0));
     await page.waitForFunction(() => window.__afterlight.state.phase === 'playing', null, { timeout: 5000 });
-    // 레벨 업 창: 포탑은 1단계로 시작해 점 하나가 켜져 있고 하나가 새로 켜진다. 새 무기에는 "새 무기" 띠
+    // 레벨 업 창: 포탑은 1단계로 시작해 점 하나가 켜져 있고 하나가 새로 켜진다. 종류(무기 · 속성)는 가진 것에도 적힌다
     const offered = await page.evaluate(() => {
       const a = window.__afterlight;
       const s = a.state;
@@ -2456,7 +2456,7 @@ test('통합: 도담 칸 → 출동 → 설명 카드 → 도담 판, 첫 무기
     for (const [id, cat, tag, on, fresh] of await plates()) {
       const level = await page.evaluate(i => window.__afterlight.state.cards.owned[i] || 0, id);
       if (cat !== 'weapon' && cat !== 'element') continue;
-      assert.equal(tag, level ? '' : cat === 'weapon' ? '새 무기' : '새 속성', `${id} 띠 "${tag}"`);
+      assert.equal(tag, cat === 'weapon' ? '무기' : '속성', `${id} 종류 "${tag}"`);
       if (level) assert.deepEqual([on, fresh], [level, 1], `${id}: 지금 ${level}단계 + 새 점 하나`);
     }
     assert.deepEqual(env.errors, []);
@@ -4223,7 +4223,7 @@ const canvasInk = (page, selector = '#cards canvas.em-art') => page.$$eval(selec
 const pickCards = (page, selector) => page.$$eval(selector, list => list.map(b => {
   const r = b.getBoundingClientRect();
   return {
-    id: b.dataset.card, label: b.getAttribute('aria-label'), text: b.innerText.replace(/\s+/g, ' ').trim(), box: { x: r.left, y: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height },
+    id: b.dataset.card, tag: b.querySelector('.kc-tag')?.textContent.trim() || '', name: b.querySelector('.kc-name')?.textContent.trim() || '', label: b.getAttribute('aria-label'), text: b.innerText.replace(/\s+/g, ' ').trim(), box: { x: r.left, y: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height },
     spill: [...b.querySelectorAll('*')].some(el => { const e = el.getBoundingClientRect(); return e.width > 0 && (e.right > r.right + 1 || e.bottom > r.bottom + 1); }),
   };
 }));
@@ -4350,18 +4350,22 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
 }
 
 // ───────────────────────── v0.28 「줍는 무기」(오너 테스트 #8) ─────────────────────────
-// 고르기 창 넷(첫 무기 · 레벨 업 · 황금 카드 · 진화): 카드 셋을 나란히, 그림이 먼저 말하고 글은 이름과 한두 줄뿐이다.
+// 고르기 창 넷(첫 무기 · 레벨 업 · 황금 카드 · 진화): 가로로 넓은 카드를 위아래로 쌓는다(v0.30, 테스트 #9). 카드마다 종류와 이름이 있고 글은 한두 줄뿐이다.
+const KIT_TAG = /^(전설 )?(무기|속성|장비|등대|구조대|즉시|선물|진화)$/;
 // 접은 폰 · 펼친 폰 · 작은 폰에서 화면을 넘지 않고, 그림이 실제로 그려지고, 설명하는 말투(…요 · 느낌표)가 없다.
 async function kitWindow(page, width, height, label) {
   await page.waitForTimeout(600);
   const cards = await pickCards(page, '#cards .kc-card');
   for (const [k, c] of cards.entries()) {
     assert.ok(c.box.y >= height * 0.3 && c.box.bottom <= height + 0.5 && c.box.x >= -0.5 && c.box.right <= width + 0.5, `${label}: ${c.id} 화면 안(위쪽은 판이 보인다) ${JSON.stringify(c.box)}`);
-    assert.ok(c.box.w >= 90 && c.box.h >= 110, `${label}: ${c.id} 크기 ${JSON.stringify(c.box)}`);
+    assert.ok(c.box.h >= 84, `${label}: ${c.id} 크기 ${JSON.stringify(c.box)}`);
     assert.ok(!c.spill, `${label}: ${c.id} 글과 그림이 카드 안에`);
     assert.doesNotMatch(c.text, /[→✓★●○♥✕]|[!…]|요(\s|$)/, `${label}: ${c.id} "${c.text}"`);
     assert.match(c.label, /^\d번, .+/, `${label}: 읽기 도우미`);
-    if (k) assert.ok(c.box.x >= cards[k - 1].box.right - 0.5 && Math.abs(c.box.y - cards[0].box.y) <= 1, `${label}: 나란히`);
+    assert.match(c.tag, KIT_TAG, `${label}: ${c.id} 종류 "${c.tag}"`);
+    assert.ok(c.name, `${label}: ${c.id} 이름`);
+    assert.ok(c.box.w >= Math.min(width - 32, 500) && c.box.h <= 150, `${label}: ${c.id} 가로로 넓다 ${JSON.stringify(c.box)}`);
+    if (k) assert.ok(c.box.y >= cards[k - 1].box.bottom + 6 && Math.abs(c.box.x - cards[0].box.x) <= 1, `${label}: 위아래로 쌓인다`);
   }
   for (const n of await canvasInk(page, '#cards canvas.kc-art')) assert.ok(n >= 5, `${label}: 그림이 그려졌다(색 ${n}가지)`);
   assert.deepEqual(await overflowX(page), [], `${label}: 가로 넘침`);

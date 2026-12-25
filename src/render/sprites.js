@@ -2,23 +2,21 @@
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
 import { TAU } from '../core/math.js';
-import { penMirror } from './pen.js';
+import { penAir, penMirror } from './pen.js';
+import { hopPose } from './gait.js';
 import { vxWhiten } from './vfxArt.js';
 import { FIG_BEAT, figDrawKid, figDrawPerson } from './figureArt.js';
 import { HERO_WALK } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio } from './heroFigure.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
-import { MB_BITER, MB_BITER_EYES, MB_LUMP, MB_LUMP_EYES, MB_MOTH, MB_MOTH_EYE, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
+import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 
 const SPRITE_FRAMES = 8;
 const INK = '#150c1d'; // 나루 소품의 외곽선(pen.js 먹색과 같다)
 
-// 적 눈 위치(월드 단위, 발밑 기준, 오른쪽을 볼 때). 눈은 조명 위 레이어에서 따로 그려 어둠 속에서도 읽힌다.
-// pose별 값: 꼬리물이 0 걷기/1 웅크림/2 돌진, 잿덩이 0 걷기/1 두 주먹 치켜듦
 // 판에서의 크기: 나방은 백 마리씩 모이고 잿덩이는 넓어서, 그린 크기 그대로 두면 서로 덮고 맞는 자리보다 훨씬 커 보인다
-const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93 });
-const spEyes = (kind, list) => list.map(eye => ({ x: eye.x * SP_MOB_ART[kind], y: eye.y * SP_MOB_ART[kind], spread: eye.spread * SP_MOB_ART[kind] }));
-export const ENEMY_EYES = { moth: spEyes('moth', [MB_MOTH_EYE]), biter: spEyes('biter', MB_BITER_EYES), lump: spEyes('lump', MB_LUMP_EYES) };
+// 눈은 조명 위에서 따로 그리므로 이 배율을 renderer도 읽는다(자리는 mobArt의 mbEyeAt)
+export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93 });
 
 function spShadow(ctx, w, alpha = 0.42) {
   ctx.fillStyle = `rgba(3,6,12,${alpha})`;
@@ -183,9 +181,9 @@ const SPEC = {
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
   smithHammer: { w: 44, h: 62, foot: 48, art: 0.88, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
-  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
-  biter: { w: 84, h: 54, foot: 44, art: SP_MOB_ART.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
-  lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, o.skin ? MB_LUMP.mud : MB_LUMP.ash) },
+  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
+  biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
+  lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, o.skin ? MB_LUMP.mud : MB_LUMP.ash) },
   tree: { w: 78, h: 90, foot: 80, art: 1.04, static: true, draw: (ctx, f, o) => prDrawTree(ctx, o.variant || 0) },
   rock: { w: 36, h: 26, foot: 20, art: 1, static: true, draw: (ctx, f, o) => prDrawRock(ctx, o.variant || 0) },
   bush: { w: 40, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => prDrawBush(ctx, o.variant || 0) },
@@ -226,6 +224,7 @@ export function createSprites() {
   const queue = [];
   const queued = new Set();
   let firsts = new Set();
+  let shadeArt = null;
 
   function blank(spec, flip) {
     const sprite = document.createElement('canvas');
@@ -250,7 +249,9 @@ export function createSprites() {
       return sprite;
     }
     penMirror(flip);
+    penAir(opts.air);
     spec.draw(sctx, spPhase(spec, frame, opts), opts);
+    penAir(false);
     penMirror(0);
     if (opts.white) {
       vxWhiten(sctx, sprite.width, sprite.height); // 피격 번쩍임
@@ -264,6 +265,7 @@ export function createSprites() {
   // 눈은 네 바퀴(약 3.6초)에 한 번, 한 장 동안만 감는다. 바퀴마다 감으면 1초에 한두 번이라 눈이 떨리는 것처럼 보인다
   const spStep = (spec, frame, o) => {
     if (spec.static) return 0;
+    if (spec.steps) return ((frame % spec.steps) + spec.steps) % spec.steps - (o.white ? frame & 1 : 0); // 번쩍이는 흰 그림은 한 장 걸러 굽는다
     if (spec.hero && o.pose) return frame % 2;
     if (spec.hero && o.moving) return frame % HERO_WALK;
     const f = frame % SPRITE_FRAMES;
@@ -276,7 +278,7 @@ export function createSprites() {
     if (o.pose === 'crouch') return (f % FIG_BEAT) & 2; // 웅크림도 숨도 두 장
     return f < 4 ? 0 : 6;
   };
-  const spCycle = (spec, o) => (spec.hero && o.moving && !o.pose ? HERO_WALK : SPRITE_FRAMES);
+  const spCycle = (spec, o) => spec.steps || (spec.hero && o.moving && !o.pose ? HERO_WALK : SPRITE_FRAMES);
   // 그림 함수는 어느 인물이든 한 걸음을 0~8로 받는다
   const spPhase = (spec, frame, o) => (frame * SPRITE_FRAMES) / spCycle(spec, o);
   function keyOf(kind, frame, o, lit, flip) {
@@ -285,11 +287,11 @@ export function createSprites() {
     // 웅크리거나 만세할 때는 걸음이 없고, 'walk' · 'idle'은 자세를 적지 않은 것과 같은 그림이다
     const still = o.pose === 'crouch' || o.pose === 'cheer' || o.pose === 'down';
     // v0.22 look = 주인공 외형 열쇠(무기마다 큰 모습, signatureFx.lookKey). 같은 열쇠면 같은 그림이라 캐시를 같이 쓴다
-    return `${kind}|${frame}|${o.moving && !still ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${still ? o.pose : ''}|${flip}|${o.white ? 1 : 0}|${o.skin || ''}|${o.look || ''}`;
+    return `${kind}|${frame}|${o.moving && !still ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${still ? o.pose : ''}|${flip}|${o.white ? 1 : 0}${o.air ? 'a' : ''}|${o.skin || ''}|${o.look || ''}`;
   }
 
   function buildOpts(o, lit) {
-    return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null, look: o.look || '' };
+    return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, air: !!o.air, skin: o.skin || null, look: o.look || '' };
   }
 
   // 미리 굽기 하나: 이미 있으면 건너뛴다.
@@ -334,7 +336,8 @@ export function createSprites() {
       const spec = SPEC[kind];
       if (!spec) return;
       const cycle = spCycle(spec, o);
-      const frame = spStep(spec, Math.floor(((o.time || 0) * (o.frameRate || 9) * cycle) / SPRITE_FRAMES), o);
+      // turn = 걸음이 돈 바퀴 수(gait.js: 나아간 거리), 없으면 시계(time)로 돈다
+      const frame = spStep(spec, Math.floor(o.turn === undefined ? ((o.time || 0) * (o.frameRate || 9) * cycle) / SPRITE_FRAMES : o.turn * cycle), o);
       const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
       const flip = o.flip && !spec.fine ? 1 : 0;
       const key = keyOf(kind, frame, o, lit, flip);
@@ -375,6 +378,33 @@ export function createSprites() {
         ctx.restore();
       } else ctx.drawImage(sprite, x - w / 2, y - spec.foot * scale, w, h);
       if (alpha !== 1) ctx.globalAlpha = 1;
+    },
+    // 뜬 몸 밑에 남는 바닥 그림자. w = 반너비(월드)
+    shade(ctx, x, y, w, alpha = 0.4) {
+      if (!shadeArt) {
+        shadeArt = document.createElement('canvas');
+        shadeArt.width = 64;
+        shadeArt.height = 24;
+        const g = shadeArt.getContext('2d');
+        g.fillStyle = '#04060f';
+        g.beginPath();
+        g.ellipse(32, 12, 31, 11, 0, 0, TAU);
+        g.fill();
+      }
+      const keep = ctx.globalAlpha;
+      ctx.globalAlpha = keep * alpha;
+      ctx.drawImage(shadeArt, x - w, y - w * 0.34, w * 2, w * 0.68);
+      ctx.globalAlpha = keep;
+    },
+    // 제자리 뛰기(k 0~1): 그림자는 땅에 두고 몸만 굽혔다 뜬다
+    hop(ctx, name, x, y, k, height, opts) {
+      const p = hopPose(k, height);
+      this.shade(ctx, x, y, (name === 'kid' ? 8 : 10.5) * (opts.scale || 1) * p.shadow, 0.4 * (opts.alpha ?? 1));
+      ctx.save();
+      ctx.translate(x, y - p.up);
+      ctx.scale(p.sx, p.sy);
+      this.draw(ctx, name, 0, 0, { ...opts, air: true });
+      ctx.restore();
     },
     // 미리 굽기 예약: 스프라이트 한 장(kind, frame, opts) 또는 함수 하나
     prewarm(kind, frame = 0, opts = {}) {

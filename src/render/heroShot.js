@@ -2,6 +2,8 @@
 // 조종하는 세 사람은 두 장 사이를 섞어 숨이 매끄럽다. px = 그림 단위 하나가 차지하는 화면 점 수
 import { CH_FRAMES, chTurn } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawPio } from './heroFigure.js';
+import { penAir } from './pen.js';
+import { hopPose } from './gait.js';
 
 const CH_WHO = Object.freeze({ pio: heroDrawPio, daol: heroDrawDaol, dodam: heroDrawDodam });
 const CH_SHOT_BOX = Object.freeze({ x: -54, y: -73, w: 118, h: 84 });
@@ -26,12 +28,12 @@ function chShotOf(set, f, px, box, draw) {
   chShots.set(id, canvas); // 최근에 쓴 것이 남는다
   return canvas;
 }
-// f는 소수도 된다
-export function heroShot(g, who, f, px, pose = null) {
+// f는 소수도 된다. air = 발밑 그림자 없이(뛰는 동안: 그림자는 shotHop이 땅에 따로 놓는다)
+export function heroShot(g, who, f, px, pose = null, air = false) {
   const name = CH_WHO[who] ? who : 'pio';
   const q = Math.min(12, px);
-  const set = `${name}|${q.toFixed(2)}|${pose || ''}`;
-  const draw = (c, k) => CH_WHO[name](c, k, false, pose, false, '');
+  const set = `${name}|${q.toFixed(2)}|${pose || ''}${air ? 'a' : ''}`;
+  const draw = (c, k) => { penAir(air); CH_WHO[name](c, k, false, pose, false, ''); penAir(false); };
   const box = CH_SHOT_BOX;
   const shut = Math.abs(f - 5) < 0.01; // 꼭 5일 때만 눈을 감는다
   const i = chTurn(Math.floor(f / 2), CH_BREATH);
@@ -54,8 +56,24 @@ export function heroShot(g, who, f, px, pose = null) {
   g.drawImage(shot, box.x, box.y, a.width / q, a.height / q);
 }
 // 이웃 한 사람(figureArt.js). id = 누구 · 어떤 자세, frames = 한 바퀴의 장수
-export function folkShot(g, id, frames, f, px, box, draw) {
+export function folkShot(g, id, frames, f, px, box, draw, air = false) {
   const q = Math.min(12, px);
-  const shot = chShotOf(`${id}|${q.toFixed(2)}`, chTurn(Math.floor(f), frames), q, box, draw);
+  const shot = chShotOf(`${id}|${q.toFixed(2)}${air ? 'a' : ''}`, chTurn(Math.floor(f), frames), q, box, (c, i) => { penAir(air); draw(c, i); penAir(false); });
   g.drawImage(shot, box.x, box.y, shot.width / q, shot.height / q);
+}
+// 제자리 뛰기(k 0~1): 그림자는 땅에 남고 몸만 무릎을 굽혔다가 뜬다. 원점은 발밑, s = 그림 배율, draw(g)는 그림자 없는(air) 그림
+export function shotHop(g, x, y, s, k, high, draw) {
+  const h = hopPose(k, high);
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = 'rgba(5,7,20,0.36)';
+  g.beginPath();
+  g.ellipse(0, 0, 13 * s * h.shadow, 3.8 * s * h.shadow, 0, 0, Math.PI * 2);
+  g.fill();
+  g.translate(0, -h.up);
+  g.scale(s * h.sx, s * h.sy);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
+  g.restore();
 }

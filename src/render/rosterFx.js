@@ -13,6 +13,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
+import { hopPose } from './gait.js';
 import { VX_BOOM_FIT, VX_KILL, vxBand, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
@@ -568,7 +569,7 @@ function rxEvolved(state, id) {
   return Boolean(evolved && evolved[id]);
 }
 // 주인공 몸짓(피오·다올·도담 하나뿐): 걷는 쪽으로 기울기, 딛는 순간 눌림·뜨는 순간 늘어남, 서 있을 때 숨쉬기
-const rxPose = { lean: 0, sx: 1, sy: 1 };
+const rxPose = { lean: 0, side: 1, turn: 0, foot: -1, stop: 1, on: false };
 
 // 무기와 합친 속성의 색(없으면 null)
 export function rxFusedColor(state, id) {
@@ -592,16 +593,13 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
   let popsThisFrame = 0; // 처치 팡: 한 프레임 상한(큰 폭발에 하얗게 날지 않게)
-  let stepFrame = -1; // 주인공 발 디딤 먼지(걷기 그림 프레임이 바뀔 때)
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
     aims.clear();
     swing.on = false;
     builtAt.clear();
-    rxPose.lean = 0;
-    rxPose.sx = 1;
-    rxPose.sy = 1;
+    Object.assign(rxPose, { lean: 0, side: 1, turn: 0, foot: -1, stop: 1, on: false });
   }
 
   // 판 시작 미리 굽기: 캐릭터에 맞는 스프라이트·캔버스만 대기열에 넣는다.
@@ -941,35 +939,59 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     }
   }
 
-  // 주인공 몸짓: 기울기는 속도를 부드럽게 따라가고(급히 돌면 반대로 넘어가며), 걷기 그림 프레임에 맞춰 딛을 때 눌리고 뜰 때 늘어난다.
-  // 서 있으면 천천히 숨을 쉰다. 디딜 때마다 발 뒤에 작은 흙먼지(초당 두어 번).
+  // 주인공 몸짓(오너 테스트 #9 "그림이 그냥 좌우로 움직이는 것 같다"): 다리는 나아간 거리만큼 돌고(gait.js), 발을 디딜 때마다 흙먼지가 뒤로 튄다.
+  // 구운 달리기는 앞으로 숙인 자세라 위아래로 갈 때는 세워 준다. 멈추면 몸이 뒤로 젖혀지며 한 번 눌렸다 펴진다.
   function updatePose(state, dt) {
     const pl = state.player;
     const down = state.phase === 'fallen' || state.result === 'fallen';
-    const target = pl.moving && !down ? clamp(pl.vx / 190, -1, 1) * 0.085 : 0;
-    rxPose.lean += (target - rxPose.lean) * Math.min(1, dt * 10);
-    if (pl.moving && !down) {
-      const f = Math.floor(clock * 9) % 8;
-      if (f % 4 === 0 && f !== stepFrame && busy < 0.7 && state.phase === 'playing') {
-        const back = pl.facing < 0 ? 1 : -1;
-        particles.spawn({ kind: 'smoke', x: pl.x + back * 5, y: pl.y - 1, vx: back * 18, vy: -10, size: 3, endSize: 8, life: 0.36, color: 'rgba(130,112,96,0.3)', additive: false });
-      }
-      stepFrame = f;
-    } else stepFrame = -1;
+    const on = pl.moving && !down;
+    const dir = pl.facing < 0 ? -1 : 1;
+    const speed = Math.hypot(pl.vx, pl.vy);
+    const side = speed > 1 ? Math.abs(pl.vx) / speed : 1;
+    rxPose.side += ((on ? side : 1) - rxPose.side) * Math.min(1, dt * 12);
+    if (rxPose.on && !on && !down) {
+      rxPose.stop = 0;
+      if (busy < 0.7) for (let i = 0; i < 3; i++) footDust(pl, dir, 7 + i * 2, 1.15);
+    } else if (!rxPose.on && on && busy < 0.7) for (let i = 0; i < 2; i++) footDust(pl, dir, -5, 1.2);
+    rxPose.on = on;
+    rxPose.stop = Math.min(1, rxPose.stop + dt / 0.24);
+    const target = on ? dir * (0.05 * rxPose.side - 0.19 * (1 - rxPose.side)) : 0;
+    rxPose.lean += (target - rxPose.lean) * Math.min(1, dt * 12);
+    if (!on) { rxPose.foot = -1; return; }
+    // 한 바퀴에 두 번 디딘다
+    const foot = Math.floor(rxPose.turn * 2 + 0.06);
+    if (foot !== rxPose.foot && rxPose.foot >= 0 && busy < 0.8 && state.phase === 'playing') for (let i = 0; i < 2; i++) footDust(pl, dir, 6, 1);
+    rxPose.foot = foot;
   }
-
-  // 그림 시각(time)의 걷기 프레임에 맞춘 눌림·늘어남(딛는 프레임 0·4는 눌리고 뜨는 프레임 2·6은 늘어난다), 서 있으면 숨쉬기.
-  // 그리는 쪽이 쓰는 시계를 그대로 받아 그림 프레임과 어긋나지 않게 한다.
-  function strideScale(time, moving) {
-    if (moving) {
-      const f = Math.floor(time * 9) % 8;
-      rxPose.sx = f % 4 === 0 ? 1.035 : f % 4 === 2 ? 0.985 : 1;
-      rxPose.sy = f % 4 === 0 ? 0.965 : f % 4 === 2 ? 1.025 : 1;
-    } else {
-      const br = Math.sin(time * 2.3);
-      rxPose.sx = 1 - 0.012 * br;
-      rxPose.sy = 1 + 0.02 * br;
+  function footDust(pl, dir, ahead, k) {
+    particles.spawn({
+      kind: 'smoke', x: pl.x + dir * ahead * rxPose.side + (Math.random() - 0.5) * 5, y: pl.y + 1 + (Math.random() - 0.5) * 3,
+      vx: -pl.vx * 0.16 + (Math.random() - 0.5) * 26, vy: -pl.vy * 0.12 - 9 - Math.random() * 12, size: 3.2 * k, endSize: 9.5 * k, life: 0.34 + Math.random() * 0.12, color: 'rgba(176,160,134,0.42)', additive: false,
+    });
+  }
+  // 그리기 직전의 몸: 달릴 때의 눌림은 구운 장에 들어 있다. 여기서는 위아래로 갈 때의 몸 너비와, 멈춘 순간의 눌림, 서서 쉬는 숨만 얹는다
+  function heroBody(player, turn, time) {
+    rxPose.turn = turn;
+    const dir = player.facing < 0 ? -1 : 1;
+    ctx.translate(player.x, player.y);
+    if (player.hop !== undefined) {
+      // 새벽 만세(dawn.js가 뛰는 때를 준다): 그림자는 땅에 두고 몸만 뜬다
+      const h = hopPose(player.hop, 15);
+      sprites.shade(ctx, 0, 0, 13 * h.shadow, 0.42);
+      ctx.translate(0, -h.up);
+      ctx.scale(h.sx, h.sy);
+      return;
     }
+    if (rxPose.on) {
+      ctx.rotate(rxPose.lean);
+      ctx.scale(0.9 + 0.1 * rxPose.side, 1);
+      return;
+    }
+    const e = 1 - rxPose.stop;
+    const br = Math.sin(time * 2.3);
+    ctx.rotate(rxPose.lean - dir * 0.15 * e * e);
+    const dip = Math.sin(rxPose.stop * Math.PI) * e;
+    ctx.scale(1 - 0.012 * br + 0.1 * dip, 1 + 0.02 * br - 0.14 * dip);
   }
 
   // 설치물 처음 본 시각 기록(포탑·토템). 사라진 것은 몇 프레임마다 지운다.
@@ -1263,19 +1285,16 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   //   고리가 차면 buildPlaced에서 그대로 내려친다(휘두르기 그림이 치켜든 자세에서 시작하므로 이어진다).
   //   걷는 쪽으로 기울고 딛을 때 눌리며, 서 있을 때 숨을 쉰다(rxPose).
   // look = v0.22 외형 열쇠(signatureFx.lookKey: 'A' = 불꽃 요새 돌 갑옷), glow = 진화 번쩍임(0~1, 흰 실루엣을 겹친다)
-  function drawHero(player, state, alpha, down, look = '', glow = 0) {
+  // turn = 걸음이 돈 바퀴 수(gait.js)
+  function drawHero(player, state, alpha, down, look = '', glow = 0, turn = 0) {
     const swinging = swing.on && swing.t < RX_SWING_HOLD && !down;
     const ch = state.builds && state.builds.charge;
     const windK = !swinging && !down && ch && ch.k > 0 ? clamp(ch.k, 0, 1) : 0;
     const dir = player.facing < 0 ? -1 : 1;
     ctx.save();
-    ctx.translate(player.x, player.y);
-    if (!down) {
-      strideScale(clock, player.moving);
-      ctx.rotate(rxPose.lean);
-      ctx.scale(rxPose.sx, rxPose.sy);
-    }
-    const heroOpts = { time: clock, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
+    if (down) ctx.translate(player.x, player.y);
+    else heroBody(player, turn, clock);
+    const heroOpts = { time: clock, air: player.hop !== undefined, turn: player.moving && !down ? turn : undefined, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
     sprites.draw(ctx, 'dodam', 0, 0, heroOpts);
     if (glow > 0 && !down) rxHeroGlow('dodam', heroOpts, glow);
     if (swinging || windK > 0) {
@@ -1304,7 +1323,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // ── 주인공 피오·다올(renderer type 7이 부른다): 같은 피오 그림에 기울기·딛기·숨쉬기를 얹는다. variant는 sprites.js 'pio'와 같다. ──
   // time: 렌더러 시계(반투명 겹쳐 그리기 drawPlayerGhost와 같은 걷기 프레임이 되게 그대로 받는다)
   // look = v0.22 외형 열쇠(무기마다 큰 모습: 등불 지팡이·별 모자·별빛 망토·달무리 머리띠), glow = 진화 번쩍임(0~1)
-  function drawRunner(player, state, alpha, down, variant, time = clock, look = '', glow = 0) {
+  function drawRunner(player, state, alpha, down, variant, time = clock, look = '', glow = 0, turn = 0) {
     if (down) {
       ctx.save();
       ctx.translate(player.x, player.y);
@@ -1312,25 +1331,24 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       ctx.restore();
       return;
     }
-    strideScale(time, player.moving);
     ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(rxPose.lean);
-    ctx.scale(rxPose.sx, rxPose.sy);
-    const runOpts = { time, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant, look };
+    heroBody(player, turn, time);
+    const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant, look };
     sprites.draw(ctx, 'pio', 0, 0, runOpts);
     if (glow > 0) rxHeroGlow('pio', runOpts, glow);
     ctx.restore();
   }
 
   // v0.22 진화 순간 0.5초: 같은 그림의 흰 실루엣을 겹쳐 주인공이 빛난다(뒤에 금빛 한 장). 새 모습은 그 아래서 드러난다
-  const rxGlowOpts = { time: 0, moving: false, flip: false, alpha: 1, pose: null, variant: 0, look: '', white: true };
+  const rxGlowOpts = { time: 0, air: false, turn: undefined, moving: false, flip: false, alpha: 1, pose: null, variant: 0, look: '', white: true };
   function rxHeroGlow(kind, opts, glow) {
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.7 * glow;
     ctx.drawImage(glowSprite('#ffe08a'), -34, -58, 68, 68);
     ctx.globalCompositeOperation = 'source-over';
     rxGlowOpts.time = opts.time;
+    rxGlowOpts.turn = opts.turn;
+    rxGlowOpts.air = opts.air;
     rxGlowOpts.moving = opts.moving;
     rxGlowOpts.flip = opts.flip;
     rxGlowOpts.pose = opts.pose;

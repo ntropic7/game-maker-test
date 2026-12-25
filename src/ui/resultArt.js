@@ -3,7 +3,7 @@
 // 풍경은 시작 화면 · 이야기와 같은 것(render/vistaArt.js), 사람과 몹은 판 안 그림이다. rvMount(...) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp } from '../core/math.js';
 import { FIG_BEAT, FIG_BOX, figDrawKid, figDrawPerson } from '../render/figureArt.js';
-import { folkShot, heroShot } from '../render/heroShot.js';
+import { folkShot, heroShot, shotHop } from '../render/heroShot.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
@@ -22,7 +22,7 @@ function rvAt(g, x, y, s, draw, flip = false) {
   draw(g);
   g.restore();
 }
-const rvHop = (t, off, high) => Math.max(0, Math.sin((t * 1.5 + off) * TAU)) * high;
+const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
 function rvStage(w, h, px, feet, k, kind) {
@@ -90,9 +90,9 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
     g.closePath();
   }
   g.fill();
-  for (const [x, y, s, off, n, id, draw] of RV_CROWD) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, c => folkShot(c, id, FIG_BEAT, f + n, s * k * px, FIG_BOX, draw));
+  for (const [x, y, s, off, n, id, draw] of RV_CROWD) shotHop(g, cx + x * k, feet + y * k, s * k, rvHop(t, off), 8 * k, c => folkShot(c, id, FIG_BEAT, f + n, s * k * px, FIG_BOX, draw, true));
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
-  rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => heroShot(c, char, f, k * px));
+  shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
 function rvDown(g, t, f, w, feet, k, char, px) {
   const cx = w * 0.5;

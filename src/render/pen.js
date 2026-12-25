@@ -160,7 +160,11 @@ export function penFill(g, color, path) {
   g.fill();
 }
 // 땅 그림자(인물보다 먼저, 윤곽 없이)
+// penAir(true) 동안은 바닥 그림자를 긋지 않는다(뜬 몸: 그림자는 땅에 따로 남긴다)
+let penAloft = false;
+export function penAir(on) { penAloft = on; }
 export function penShadow(g, rx, ry, alpha = 0.4, x = 0, y = 0) {
+  if (penAloft) return;
   g.fillStyle = `rgba(4,6,16,${alpha})`;
   g.beginPath();
   g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, TAU);

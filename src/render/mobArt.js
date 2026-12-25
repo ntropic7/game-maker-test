@@ -16,13 +16,13 @@ export const MB_MOTH = Object.freeze({
   mist: { wing: '#86b2c4', wingLight: '#cdeaf0', wingShade: '#4f7c94', band: '#2b4e66', low: '#5f91a6', lowShade: '#39647a', ring: '#f2fff8', core: '#5fd6cc', fur: '#eef8f8', furShade: '#a3c4cc', belly: '#5f8390', bellyDark: '#3c5b68', head: '#2f4b5a', ant: '#dcf2f4', halo: '#3f6d80' },
 });
 const mbUp = f => Math.sin((f / MB_FRAMES) * TAU);
-export const mbMothBob = f => mbUp(f) * 1.5;
+export const mbMothBob = f => mbUp(f - 0.7) * 3.4 - 2.4; // 날개를 내리칠 때 몸이 솟는다(그림자는 땅에)
 export const MB_MOTH_EYE = Object.freeze({ x: 0, y: -25.4, spread: 3 });
 export function mbDrawMoth(g, pose, f, P = MB_MOTH.ash) {
   const up = mbUp(f);
-  const tx = 24.5 - Math.abs(up) * 1.6;
-  const ty = -32 - up * 8;
-  penShadow(g, 10.5 + up, 3.4, 0.36);
+  const tx = 24.8 - up * up * 4.4;
+  const ty = -31 - up * 12.5;
+  penShadow(g, 10 + up * 1.4, 3.3, 0.36);
   g.translate(0, mbMothBob(f));
   penFigure(g, () => {
     for (const s of MB_SIDES) penSide(g, s, () => {
@@ -98,30 +98,56 @@ export const MB_BITER = Object.freeze({
 });
 const MB_BITER_HEAD = [[15, -15], [10, -11.5], [20, -14]];
 const MB_BITER_OPEN = [0.2, 0.62, 0.5];
-export function mbBiterEye(pose) {
-  const [hx, hy] = MB_BITER_HEAD[pose];
-  return { x: hx + 3.2, y: hy - 5.2, spread: 0 };
+// 몸통의 자리(할당 없이): rise = 땅에서 뜬 높이, tilt = 앞뒤로 까딱이는 각, long = 늘어남(돌진)
+const mbBiterOut = { rise: 0, tilt: 0, long: 1 };
+function mbBiterBody(pose, f) {
+  const ph = (f / MB_FRAMES) * TAU;
+  const o = mbBiterOut;
+  o.rise = pose === 1 ? 0 : pose === 2 ? 3 + Math.abs(Math.sin(ph)) * 4 : 2.6 + Math.abs(Math.sin(ph)) * 2.4;
+  o.tilt = pose === 1 ? 0 : pose === 2 ? Math.sin(ph + 0.9) * 0.11 : Math.sin(ph * 2 + 0.6) * 0.045;
+  o.long = pose === 2 ? 1 + Math.sin(ph) * 0.07 : 1;
+  return o;
 }
-export const MB_BITER_EYES = Object.freeze([0, 1, 2].map(pose => Object.freeze({ ...mbBiterEye(pose), spread: 2.7 })));
+export function mbBiterEye(pose, f = 0, out = { x: 0, y: 0 }) {
+  const [hx, hy] = MB_BITER_HEAD[pose];
+  const { rise, tilt, long } = mbBiterBody(pose, f);
+  const x = (hx + 3.2) * long;
+  const y = hy - 5.2;
+  out.x = x * Math.cos(tilt) - y * Math.sin(tilt);
+  out.y = x * Math.sin(tilt) + y * Math.cos(tilt) - rise;
+  return out;
+}
+export const MB_BITER_SPREAD = 2.7;
 export function mbDrawBiter(g, pose, f, P = MB_BITER.night) {
   const ph = (f / MB_FRAMES) * TAU;
   const [hx, hy] = MB_BITER_HEAD[pose];
-  const bob = pose === 0 ? Math.abs(Math.sin(ph)) * 1.2 : 0;
+  const { rise, tilt, long } = mbBiterBody(pose, f);
   const back = pose === 1 ? -20 : pose === 2 ? -16 : -19;
-  const tailUp = pose === 1 ? 9 : pose === 2 ? -2 : Math.sin(ph) * 3;
+  const tailUp = pose === 1 ? 9 : pose === 2 ? -2 + Math.sin(ph + 2.4) * 5 : Math.sin(ph + 1) * 6;
   const tailX = pose === 2 ? -36 : pose === 1 ? -26 : -31;
-  const open = MB_BITER_OPEN[pose] + (pose === 0 ? Math.max(0, Math.sin(ph)) * 0.1 : pose === 1 ? Math.sin(ph * 2) * 0.05 : 0);
-  penShadow(g, pose === 2 ? 25 : 21, 4.6, 0.4, -3);
+  const open = MB_BITER_OPEN[pose] + (pose === 0 ? Math.max(0, Math.sin(ph)) * 0.16 : pose === 1 ? Math.sin(ph * 2) * 0.05 : Math.sin(ph) * 0.08);
+  const bob = 0;
+  penShadow(g, (pose === 2 ? 25 : 21) - rise * 0.5, 4.6 - rise * 0.12, 0.4, -3);
   penFigure(g, () => {
-    // 먼 쪽 다리
-    const step = (o, r) => (pose === 1 ? 0 : Math.sin(ph + o) * r);
-    const leg = (x, y, o, color) => {
-      const dx = step(o, pose === 2 ? 6 : 3.4);
-      const lift = pose === 1 ? 0 : Math.max(0, Math.cos(ph + o)) * 2.2;
-      penLimb(g, color, 4.4, p => { p.moveTo(x, y); p.lineTo(x + dx * 0.5 + 1, y + 4); p.lineTo(x + dx + 2.4, -1.6 - lift); });
+    // 다리: 걸을 때는 대각선 두 발씩, 돌진할 때는 앞발과 뒷발이 함께 벌어졌다 모인다. 발은 땅을 딛는 동안 뒤로 밀린다
+    const leg = (x, front, near, color) => {
+      const o = pose === 2 ? (front ? 0 : Math.PI) + (near ? 0 : 0.5) : front === near ? 0 : Math.PI;
+      const amp = pose === 1 ? 0 : pose === 2 ? 12 : 7.4;
+      const dx = Math.sin(ph + o) * amp;
+      const lift = pose === 1 ? 0 : Math.max(0, Math.cos(ph + o)) * (pose === 2 ? 7 : 5);
+      const hipY = -7.5 - rise * 0.8;
+      const kx = x + dx * 0.35 + (front ? -2.6 : 2.8);
+      penLimb(g, color, 4.8, p => { p.moveTo(x * long, hipY); p.lineTo(kx, hipY * 0.52 - lift * 0.55); });
+      penLimb(g, color, 4, p => { p.moveTo(kx, hipY * 0.52 - lift * 0.55); p.lineTo(x + dx + 1, -1.8 - lift); });
+      penLimb(g, color, 3.6, p => { p.moveTo(x + dx + 0.6, -1.7 - lift); p.lineTo(x + dx + 4.2, -1.4 - lift * 0.8); });
+      if (near) penOnly(() => { for (const k of [0, 1.7]) penLine(g, '#fff6e4', 1.1, p => { p.moveTo(x + dx + 4.2 + k * 0.6, -1.8 - lift * 0.8 + k * 0.5); p.lineTo(x + dx + 6.2 + k * 0.6, -0.7 - lift * 0.8 + k * 0.5); }); });
     };
-    leg(6, -8, 2.2, P.shade);
-    leg(-12, -8, 5.2, P.shade);
+    leg(7, true, false, P.shade);
+    leg(-12, false, false, P.shade);
+    g.save();
+    g.translate(0, -rise);
+    g.rotate(tilt);
+    g.scale(long, 1 / long);
     // 꼬리 끝(빛나는 갈고리)
     penPart(g, P.tail, p => {
       p.moveTo(tailX + 3, -13 - tailUp); p.quadraticCurveTo(tailX - 6, -17 - tailUp, tailX - 5, -25 - tailUp);
@@ -146,10 +172,13 @@ export function mbDrawBiter(g, pose, f, P = MB_BITER.night) {
       shade: P.shade, light: P.light, sx: 1, sy: 4.4, lx: 0.6, ly: 1.8,
       inside: c => { c.fillStyle = P.belly; c.beginPath(); c.ellipse(0, -2, 17, 4.4, -0.06, 0, TAU); c.fill(); },
     });
-    // 가까운 쪽 다리
-    leg(8, -7, 0, P.body);
-    leg(-9, -7, 3.1, P.body);
-    penOnly(() => { for (const [x, o] of [[8, 0], [-9, 3.1]]) { const dx = step(o, pose === 2 ? 6 : 3.4); const lift = pose === 1 ? 0 : Math.max(0, Math.cos(ph + o)) * 2.2; for (const k of [0, 1.7]) penLine(g, '#fff0cc', 1, p => { p.moveTo(x + dx + 2.6 + k, -1.4 - lift); p.lineTo(x + dx + 4.2 + k, -0.4 - lift); }); } });
+    g.restore();
+    leg(9, true, true, P.body);
+    leg(-9, false, true, P.body);
+    g.save();
+    g.translate(0, -rise);
+    g.rotate(tilt);
+    g.scale(long, 1 / long);
     // 아래턱(벌어지는 만큼 돈다)
     g.save();
     g.translate(hx - 5, hy + 3 - bob);
@@ -180,6 +209,7 @@ export function mbDrawBiter(g, pose, f, P = MB_BITER.night) {
     penDot(g, '#2a0d3c', 18.6, -4.4, 0.9, 0.7);
     penSpike(g, 3.6, -9.6, -Math.PI * 0.72, 10.6, 2.8, 2.4, MB_BONE, { line: 0.8 });
     g.restore();
+    g.restore();
   }, 1.9, 0.9, P.halo);
 }
 
@@ -188,7 +218,31 @@ export const MB_LUMP = Object.freeze({
   ash: { rock: '#8d7a88', light: '#c9b6bd', shade: '#574658', dark: '#3b2d40', crack: '#ff8a2e', hot: '#ffe08a', ash: '#e4dad8', halo: '#5c4a60' },
   mud: { rock: '#7c7460', light: '#b9ae8c', shade: '#4c4636', dark: '#312d22', crack: '#ff8a2e', hot: '#ffe08a', ash: '#8fb06a', halo: '#55503c' },
 });
-export const MB_LUMP_EYES = Object.freeze([Object.freeze({ x: 1.5, y: -36.4, spread: 6.2 }), Object.freeze({ x: 1.5, y: -34.4, spread: 6.2 })]);
+export const MB_LUMP_SPREAD = 6.2;
+// 걸음의 몸(할당 없이): side = 디딘 발 쪽(-1 · 1), up = 뜬 발의 높이(0~1), tilt · x · y = 몸통, press = 디딜 때의 눌림
+const mbLumpOut = { side: 1, up: 0, tilt: 0, x: 0, y: 0, press: 0 };
+function mbLumpBody(pose, f) {
+  const o = mbLumpOut;
+  if (pose === 1) { o.side = 1; o.up = 0; o.tilt = 0; o.x = 0; o.y = 2; o.press = 0; return o; }
+  const u = ((f / MB_FRAMES) * 2) % 2;
+  const k = u % 1;
+  o.side = u < 1 ? 1 : -1;
+  o.up = k < 0.68 ? Math.sin((k / 0.68) * Math.PI) : 0; // 들었다가 빨리 내려놓고 잠깐 버틴다
+  o.press = k < 0.68 ? 0 : Math.sin(((k - 0.68) / 0.32) * Math.PI);
+  const lean = Math.sin(Math.min(1, k / 0.68) * Math.PI);
+  o.tilt = o.side * lean * 0.1;
+  o.x = o.side * lean * 4;
+  o.y = -lean * 3 + o.press * 2.6;
+  return o;
+}
+export function mbLumpEye(pose, f = 0, out = { x: 0, y: 0 }) {
+  const { tilt, x, y, press } = mbLumpBody(pose, f);
+  const ex = 1.5 * (1 + press * 0.05);
+  const ey = -36.4 * (1 - press * 0.06);
+  out.x = x + ex * Math.cos(tilt) - ey * Math.sin(tilt);
+  out.y = y + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+  return out;
+}
 function mbRock(g, x, y, r, seed, P, o) {
   penPart(g, P.rock, p => {
     for (let i = 0; i < 8; i++) {
@@ -202,21 +256,23 @@ function mbRock(g, x, y, r, seed, P, o) {
 }
 export function mbDrawLump(g, pose, f, P = MB_LUMP.ash) {
   const ph = (f / MB_FRAMES) * TAU;
-  const sway = pose === 0 ? Math.sin(ph) : 0;
-  const lift = pose === 0 ? Math.abs(Math.cos(ph)) * 1.6 : 0;
-  const by = pose === 1 ? 2 : -lift;
-  penShadow(g, 25, 6.4, 0.45);
+  const w = mbLumpBody(pose, f);
+  const { side, up, tilt, press } = w;
+  const wx = w.x;
+  const wy = w.y;
+  penShadow(g, 25 + press * 2 - up * 1.5, 6.4, 0.45);
   penFigure(g, () => {
-    // 발
-    for (const s of MB_SIDES) mbRock(g, s * 11 + sway * 1.4, -5 - Math.max(0, sway * s) * 3, 7, 0.3 + s * 0.4, P, {});
+    // 발: 디딘 발은 그대로, 다른 발은 번쩍 들었다 내려놓는다
+    for (const q of MB_SIDES) { const lifts = pose === 0 && q !== side ? up : 0; mbRock(g, q * 12 + (lifts ? -q * lifts * 1.6 : 0), -5 - lifts * 8.5, 7.4, 0.3 + q * 0.4, P, {}); }
     // 뒤 주먹(치켜들면 머리 위)
     if (pose === 1) for (const s of MB_SIDES) {
       penLimb(g, P.shade, 10, p => { p.moveTo(s * 19, -32); p.quadraticCurveTo(s * 34, -37, s * 30, -52); }, { light: P.rock });
     }
     // 몸통: 어깨가 넓은 바윗덩이
     g.save();
-    g.translate(sway * 1.6, by);
-    g.rotate(sway * 0.05);
+    g.translate(wx, wy);
+    g.rotate(tilt);
+    g.scale(1 + press * 0.05, 1 - press * 0.06);
     penPart(g, P.rock, p => {
       p.moveTo(-9, -53); p.lineTo(6, -55); p.lineTo(18, -48); p.lineTo(25, -33); p.lineTo(23, -16); p.lineTo(14, -6); p.lineTo(-4, -4); p.lineTo(-18, -8);
       p.lineTo(-25, -22); p.lineTo(-23, -38); p.lineTo(-17, -47); p.closePath();
@@ -253,10 +309,13 @@ export function mbDrawLump(g, pose, f, P = MB_LUMP.ash) {
         penLine(g, P.hot, 0.8, p => { p.moveTo(x - 5, -57.6); p.lineTo(x - 1, -54.4); p.lineTo(x + 4, -57.2); });
       }
     } else for (const s of MB_SIDES) {
-      const swing = Math.sin(ph + (s > 0 ? 0 : Math.PI)) * 3;
-      penLimb(g, P.shade, 8, p => { p.moveTo(s * 21 + sway, -32); p.quadraticCurveTo(s * 31, -24, s * 27, -14 + swing * 0.4); });
-      mbRock(g, s * 27, -10 - Math.max(0, swing) * 0.8, 9.4, 0.4 + s * 0.5, P, {});
-      penLine(g, P.crack, 1.4, p => { p.moveTo(s * 27 - 4, -12); p.lineTo(s * 27, -8.6); p.lineTo(s * 27 + 3.6, -11.6); });
+      // 주먹은 발과 엇갈려 앞뒤로 흔들리고, 디딜 때 함께 처진다
+      const swing = (s === side ? 1 : -0.7) * up;
+      const fx = s * 27 + wx * 0.8 - s * Math.max(0, swing) * 3.4;
+      const fy = -10 + wy * 0.6 - Math.max(0, swing) * 9 + press * 1.6;
+      penLimb(g, P.shade, 8, p => { p.moveTo(s * 21 + wx, -32 + wy); p.quadraticCurveTo(s * 31 + wx, -24 + wy, fx, fy - 4); });
+      mbRock(g, fx, fy, 9.8, 0.4 + s * 0.5, P, {});
+      penLine(g, P.crack, 1.4, p => { p.moveTo(fx - 4, fy - 2); p.lineTo(fx, fy + 1.4); p.lineTo(fx + 3.6, fy - 1.6); });
     }
   }, 2.2, 1, P.halo);
 }
@@ -277,7 +336,10 @@ export function mbGnawPose(pose, f) {
   for (let i = 0; i < 5; i++) {
     const r = MB_GNAW_R[i];
     s.x[i] = -15 + i * 5.6;
-    if (pose === 0) s.y[i] = -r + 0.6 - Math.max(0, Math.sin(ph - i * 1.15)) * 3.4;
+    if (pose === 0) {
+      s.y[i] = -r + 0.6 - Math.max(0, Math.sin(ph - i * 1.15)) * 6;
+      s.x[i] += Math.cos(ph - i * 1.15) * 1.9; // 솟은 마디 쪽으로 몸이 모였다가 펴진다
+    }
     else {
       s.x[i] += MB_GNAW_PUSH[i];
       s.y[i] = -r + 0.6 - MB_GNAW_REAR[i] - Math.sin(ph * 2) * (i >= 3 ? 1.3 : 0.3);
@@ -334,7 +396,8 @@ export const MB_BURR = Object.freeze({
   orchard: { back: ['#4a4a18', '#8a8a2c', '#e6dc7a'], front: ['#6c6a22', '#b4b23e', '#fff3a4'], hot: ['#8a4a14', '#f0a030', '#fff2b0'], shell: '#8c8a30', shellShade: '#4e4e1c', shellLight: '#d2ce62', gap: '#2a1408', nut: '#a4561f', nutLight: '#f0a860', nutShade: '#5e2a10', cap: '#e8c896', mouth: '#2a0f08', halo: '#6a6a24' },
   caltrop: { back: ['#20343e', '#46707e', '#bfe6ee'], front: ['#2e4c58', '#6a9caa', '#e8fbff'], hot: ['#8a4a14', '#f0a030', '#fff2b0'], shell: '#5a8492', shellShade: '#2c4a56', shellLight: '#a8d4de', gap: '#0c1a20', nut: '#d8ceb0', nutLight: '#fffbe8', nutShade: '#8f866c', cap: '#6a5f4a', mouth: '#14242a', halo: '#40707e' },
 });
-export const mbBurrCenter = (pose, f) => (pose === 1 ? -17 : pose === 2 ? -15 : -16 - mbUp(f) * 0.7);
+export const mbBurrCenter = (pose, f) => (pose === 1 ? -17 : pose === 2 ? -15 : -17.4 - Math.abs(mbUp(f / 2)) * 1.6);
+const MB_BURR_TURN = TAU / 6; // 한 바퀴(여덟 장)에 도는 각: 가시 무늬가 셋마다 같아 이만큼 돌면 처음 그림으로 이어진다
 export function mbDrawBurr(g, pose, f, P = MB_BURR.orchard) {
   const cy = mbBurrCenter(pose, f);
   const ph = (f / MB_FRAMES) * TAU;
@@ -342,12 +405,13 @@ export function mbDrawBurr(g, pose, f, P = MB_BURR.orchard) {
   const droop = pose === 2 ? 0.34 : 0;
   penShadow(g, 13.5 * puff, 4, 0.42);
   penFigure(g, () => {
-    // 짧은 발
-    for (const s of MB_SIDES) penLimb(g, P.nutShade, 3.4, p => { p.moveTo(s * 5, cy + 11); p.lineTo(s * 6.4 + Math.sin(ph) * s * 1.2, -1.4 - (pose === 0 ? Math.max(0, Math.sin(ph + (s > 0 ? 0 : Math.PI))) * 2 : 0)); }, { inner: 0.6 });
+    // 짧은 발(쉴 때만 내민다: 다닐 때는 구른다)
+    if (pose === 2) for (const s of MB_SIDES) penLimb(g, P.nutShade, 3.4, p => { p.moveTo(s * 5, cy + 11); p.lineTo(s * 6.4 + Math.sin(ph) * s * 1.2, -1.4); });
     // 뒤 가시(윤곽)
-    const n = 17;
+    const n = 18;
+    const roll = pose === 0 ? (f / MB_FRAMES) * MB_BURR_TURN : 0;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + 0.1;
+      const a = (i / n) * TAU + 0.1 + roll;
       const down = Math.max(0, Math.sin(a + Math.PI / 2 + Math.PI)); // 위쪽 가시일수록 처진다
       const side = Math.cos(a) >= 0 ? 1 : -1;
       const len = (8.6 + (i % 3) * 2.2) * puff;
@@ -356,8 +420,8 @@ export function mbDrawBurr(g, pose, f, P = MB_BURR.orchard) {
     // 껍질 공
     penBlob(g, P.shell, 0, cy, 13.4 * puff, 12.8 * puff, 0, { shade: P.shellShade, light: P.shellLight, sx: 3.6, sy: 3.8, lx: 1.6, ly: 2, line: 0.9 });
     // 앞 가시(얼굴 둘레)
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * TAU + 0.24;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + 0.24 + roll;
       const r = 10.6 * puff;
       penSpike(g, Math.cos(a) * r, cy + Math.sin(a) * r * 0.96, a + (Math.sin(a) < 0 ? droop * (Math.cos(a) >= 0 ? 1 : -1) : 0), 6.8 * puff, 2.4, 0, pose === 1 ? P.hot : P.front, { line: 0.55 });
     }
@@ -378,25 +442,33 @@ export const MB_APPLE = Object.freeze({
   drowned: { skin: '#6f7fc4', light: '#c4d0ff', shade: '#3a4482', rot: '#3f8a72', rotDark: '#235a4a', rotLight: '#8fe0c0', maw: '#141632', flesh: '#dfe8f4', stem: '#3e4a4a', leaf: '#4a8a70', worm: '#d8eef4', fume: '#9fe8ee', halo: '#46549a' },
 });
 // 깡충 뛰기: 뜬 높이와 납작 눌림(할당 없이 같은 자리에 돌려준다)
-const mbHopOut = { hop: 0, sx: 1, sy: 1 };
+const mbHopOut = { hop: 0, sx: 1, sy: 1, cy: 0 };
 export function mbAppleHop(f) {
-  const s = mbUp(f);
-  mbHopOut.hop = Math.max(0, s) * 4.6;
-  mbHopOut.sx = 1 + Math.max(0, -s) * 0.1;
-  mbHopOut.sy = 1 - Math.max(0, -s) * 0.12;
-  return mbHopOut;
+  const k = (((f / MB_FRAMES) % 1) + 1) % 1;
+  const o = mbHopOut;
+  if (k < 0.2) { const e = Math.sin((k / 0.2) * Math.PI * 0.5); o.hop = 0; o.sx = 1 + 0.17 * e; o.sy = 1 - 0.23 * e; }
+  else if (k < 0.84) { const u = (k - 0.2) / 0.64; const fast = Math.abs(1 - 2 * u); o.hop = 4 * u * (1 - u) * 15; o.sx = 1.03 - 0.13 * fast; o.sy = 0.97 + 0.17 * fast; }
+  else { const e = 1 - (k - 0.84) / 0.16; o.hop = 0; o.sx = 1 + 0.2 * e; o.sy = 1 - 0.22 * e; }
+  o.cy = -13.6 * o.sy - o.hop; // 몸 가운데: 눌려도 바닥은 땅에 붙는다
+  return o;
+}
+// 뛰거나 성큼 딛는 몸은 땅에 붙은 동안 제자리에 있고 뜬 동안 나아간다. 코어의 자리는 고르게 가므로 그 차이를 한 바퀴 거리의 몫으로 돌려준다
+export function mbHopSlip(kind, k) {
+  if (kind === 'apple') return k < 0.2 ? 0.02 - k : k < 0.84 ? 0.02 + (k - 0.2) / 0.64 - k : 1.02 - k; // 땅: 0.84 → 다음 0.2
+  const u = (k * 2) % 1; // 잿덩이: 한 바퀴에 두 걸음, 발을 든 0.68 동안만 나아간다
+  return ((u < 0.68 ? u / 0.68 : 1) - u - 0.12) * 0.5;
 }
 export function mbDrawApple(g, pose, f, P = MB_APPLE.rot) {
-  const { hop, sx, sy } = mbAppleHop(f);
+  const { hop, sx, sy, cy } = mbAppleHop(f);
   const ph = (f / MB_FRAMES) * TAU;
-  penShadow(g, 13 - hop * 0.7, 4 - hop * 0.2, 0.42);
+  penShadow(g, 13.4 * sx - hop * 0.34, 4.2 - hop * 0.09, 0.42 - hop * 0.008);
   // 썩은 김(위로 꼬불꼬불)
   g.save();
   g.globalAlpha = 0.7;
-  for (const [x, o] of [[-6, 0], [6.4, 2.4]]) penLine(g, P.fume, 1.5, p => { const y = -32 - hop; p.moveTo(x, y); p.quadraticCurveTo(x + 3.4 + Math.sin(ph + o), y - 3.6, x, y - 7); p.quadraticCurveTo(x - 3.4 + Math.sin(ph + o), y - 10.4, x + 0.6, y - 13.6); });
+  for (const [x, o] of [[-6, 0], [6.4, 2.4]]) penLine(g, P.fume, 1.5, p => { const y = -32 + (13.6 + cy) * 0.8; p.moveTo(x, y); p.quadraticCurveTo(x + 3.4 + Math.sin(ph + o), y - 3.6, x, y - 7); p.quadraticCurveTo(x - 3.4 + Math.sin(ph + o), y - 10.4, x + 0.6, y - 13.6); });
   g.restore();
   g.save();
-  g.translate(0, -14 - hop);
+  g.translate(0, cy);
   g.scale(sx, sy);
   penFigure(g, () => {
     // 꼭지와 시든 잎
@@ -419,7 +491,7 @@ export function mbDrawApple(g, pose, f, P = MB_APPLE.rot) {
     });
     penDot(g, 'rgba(255,255,255,0.72)', 5.6, -10.4, 2.8, 1.3, 0.4);
     // 갈라진 큰 입: 이빨은 하얀 과육
-    const jaw = 1 + Math.max(0, Math.sin(ph)) * 1.8;
+    const jaw = 1 + Math.min(1, hop / 9) * 3.4; // 뜬 동안 입을 쩍 벌린다
     penPart(g, P.maw, p => { p.moveTo(-10.6, 2.6); p.quadraticCurveTo(0, 5, 10.8, 1.6); p.quadraticCurveTo(9.4, 9.6 + jaw, 0.4, 10 + jaw); p.quadraticCurveTo(-8, 9.6 + jaw, -10.6, 2.6); p.closePath(); }, { line: 0.8 });
     penFill(g, P.flesh, p => { for (let i = 0; i < 5; i++) { const x = -8 + i * 3.9; const y = 3.5 + Math.sin((i / 4) * Math.PI) * 0.9; p.moveTo(x - 1.8, y); p.lineTo(x, y + 3.8); p.lineTo(x + 1.8, y); } });
     penFill(g, P.flesh, p => { for (let i = 0; i < 3; i++) { const x = -4 + i * 4.2; const y = 9.6 + jaw - Math.abs(i - 1) * 0.9; p.moveTo(x - 1.7, y); p.lineTo(x, y - 3.4); p.lineTo(x + 1.7, y); } });
@@ -446,8 +518,8 @@ export function mbDrawWorm(g, pose, f, P = MB_WORM.lime) {
     let hx = 0;
     let hy = 0;
     for (let i = 0; i < 4; i++) {
-      const lift = Math.max(0, Math.sin(ph * 2 - i * 1.3)) * 2.4;
-      const x = -8.4 + i * 4.1;
+      const lift = Math.max(0, Math.sin(ph * 2 - i * 1.3)) * 3.8;
+      const x = -8.4 + i * 4.1 + Math.cos(ph * 2 - i * 1.3) * 1.3;
       const y = -R[i] + 0.2 - lift;
       penBlob(g, P.body, x, y, R[i], R[i], 0, { shade: P.shade, light: P.light, sx: 1, sy: 1.4, lx: 0.7, ly: 1.1, line: 0.7 });
       if (i === 3) { hx = x + 4.4; hy = y - 0.8; }
@@ -459,8 +531,8 @@ export function mbDrawWorm(g, pose, f, P = MB_WORM.lime) {
 }
 export function mbWormEye(f, out) {
   const ph = (f / MB_FRAMES) * TAU;
-  const lift = Math.max(0, Math.sin(ph * 2 - 3 * 1.3)) * 2.4;
-  out.x = -8.4 + 3 * 4.1 + 4.4;
+  const lift = Math.max(0, Math.sin(ph * 2 - 3 * 1.3)) * 3.8;
+  out.x = -8.4 + 3 * 4.1 + 4.4 + Math.cos(ph * 2 - 3 * 1.3) * 1.3;
   out.y = -4 + 0.2 - lift - 0.8;
   return out;
 }
@@ -505,30 +577,30 @@ export function mbDrawOwl(g, pose, f) {
 }
 
 // ───────────── 거미(spider): 앞모습. 마디 굵은 다리 여덟이 몸보다 높이 꺾인다. pose 0 걷기, 1 겨눔(앞다리를 치켜든다), 2 뱉음 ─────────────
-const MB_SP_FOOT = Object.freeze([[9.4, 3.4], [16.4, 1.6], [21, -2.6], [19.4, -7.6]]);
-const MB_SP_KNEE = Object.freeze([[10.4, -14], [16.6, -19.4], [19, -23.4], [15.4, -25.4]]);
+const MB_SP_FOOT = Object.freeze([[14, 4], [22.6, 2.2], [27, -3], [23.4, -8.6]]);
+const MB_SP_KNEE = Object.freeze([[10, -17], [15.6, -22.6], [17.8, -25], [13.8, -27.4]]);
 export function mbSpiderBob(pose, f) {
   if (pose === 2) return 1.4;
   if (pose === 1) return 0;
-  return -Math.abs(mbUp(f)) * 0.8;
+  return -Math.abs(mbUp(f)) * 2.2;
 }
 export const mbSpiderHeadY = (pose, f) => (pose === 1 ? -11.4 : pose === 2 ? -8.8 : -10) + mbSpiderBob(pose, f);
 function mbSpiderLeg(g, i, s, pose, ph, by) {
-  // 대각 네 다리씩 번갈아 든다
+  // 대각 네 다리씩 번갈아 들어 앞으로 뻗고, 디딘 다리는 몸 쪽으로 당긴다
   const wave = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
-  const lift = pose === 0 ? Math.max(0, Math.sin(wave)) * 3 : 0;
-  const slide = pose === 0 ? Math.cos(wave) * 1.2 : 0;
-  let fx = s * MB_SP_FOOT[i][0];
-  let fy = MB_SP_FOOT[i][1] - lift + slide * 0.4;
-  let kx = s * MB_SP_KNEE[i][0];
-  let ky = MB_SP_KNEE[i][1] - lift * 0.5 + by;
+  const lift = pose === 0 ? Math.max(0, Math.sin(wave)) * 7 : 0;
+  const slide = pose === 0 ? Math.cos(wave) * -3.2 : 0;
+  let fx = s * (MB_SP_FOOT[i][0] + slide);
+  let fy = MB_SP_FOOT[i][1] - lift - slide * 0.5;
+  let kx = s * (MB_SP_KNEE[i][0] + slide * 0.4);
+  let ky = MB_SP_KNEE[i][1] - lift * 0.55 + by;
   if (pose === 1 && i === 0) { fx = s * 13; fy = -26 + by; kx = s * 17.6; ky = -16 + by; }
   else if (pose === 2) { fx *= 1.1; ky += 2.4; }
   const ax = s * 5.4;
   const ay = -11 + (i - 1.5) * -1.2 + by;
   // 허벅지는 굵고 정강이는 가늘다. 무릎에 금빛 띠
   penLimb(g, '#5d439c', 3.6, p => { p.moveTo(ax, ay); p.lineTo(kx, ky); }, { inner: 0.6, light: '#9c80dc' });
-  penLimb(g, '#3f2c6e', 2.2, p => { p.moveTo(kx, ky); p.quadraticCurveTo(kx + s * 2.2, (ky + fy) / 2, fx, fy); }, { inner: 0.5 });
+  penLimb(g, '#3f2c6e', 2.4, p => { p.moveTo(kx, ky); p.quadraticCurveTo(kx + (fx - kx) * 0.86, ky + (fy - ky) * 0.34, fx, fy); }, { inner: 0.5, light: '#7459b4' });
   penBlob(g, '#e8bc62', kx, ky, 2, 1.8, 0, { line: 0.6 });
 }
 export function mbDrawSpider(g, pose, f) {
@@ -536,7 +608,7 @@ export function mbDrawSpider(g, pose, f) {
   const by = mbSpiderBob(pose, f);
   const headY = mbSpiderHeadY(pose, f);
   const ay = (pose === 1 ? -23 : -19) + by;
-  penShadow(g, 21, 5.6, 0.42);
+  penShadow(g, 23, 6, 0.42);
   penFigure(g, () => {
     // 뒤쪽 다리 → 배 → 앞쪽 다리 → 머리
     for (const i of [3, 2]) for (const s of MB_SIDES) mbSpiderLeg(g, i, s, pose, ph, by);
@@ -553,14 +625,17 @@ export function mbDrawSpider(g, pose, f) {
   }, 1.9, 0.9, '#5a4296');
 }
 // ───────────── 새끼 거미(spiderling): 눈이 큰 털공 ─────────────
+export const mbSpiderlingBob = f => -Math.abs(mbUp(f)) * 2.4;
 export function mbDrawSpiderling(g, pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
   penShadow(g, 8.4, 2.6, 0.36);
-  const by = -Math.abs(Math.sin(ph)) * 1;
+  const by = mbSpiderlingBob(f);
   penFigure(g, () => {
     for (let i = 0; i < 3; i++) for (const s of MB_SIDES) {
-      const w = Math.sin(ph + i * 2 + (s > 0 ? 1.6 : 0));
-      penLimb(g, '#5b429a', 1.7, p => { p.moveTo(s * 3, -6 + by); p.lineTo(s * (7.6 + i * 1.1), -9.4 + i * 1.8 + by); p.lineTo(s * (8.8 + i * 1.3), -0.8 - Math.max(0, w) * 1.8 + (i - 1) * 0.9); }, { inner: 0.4 });
+      const w = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
+      const up = Math.max(0, Math.sin(w)) * 3.8;
+      const out = Math.cos(w) * -1.9;
+      penLimb(g, '#5b429a', 1.8, p => { p.moveTo(s * 3, -6 + by); p.lineTo(s * (7 + i * 1.1 + out * 0.4), -10.4 + i * 1.8 + by - up * 0.4); p.lineTo(s * (9.4 + i * 1.5 + out), -0.8 - up + (i - 1) * 1.1); }, { inner: 0.4 });
     }
     penBlob(g, '#8a68d6', 0, -7 + by, 6.4, 6, 0, { shade: '#4b3288', light: '#d6c0ff', sx: 1.6, sy: 1.9, lx: 0.9, ly: 1.4 });
     penDot(g, '#1c0f33', 0, -6.4 + by, 4.8, 2.9);
@@ -603,39 +678,56 @@ export const MB_WISP_EYE = Object.freeze({ y: -15, spread: 5 });
 // ───────────── 멧돼지(boar): 어깨가 산처럼 솟은 돌진꾼. 옆모습. pose 0 걷기, 1 겨눔(고개를 숙이고 땅을 긁는다), 2 돌진, 3 헐떡임 ─────────────
 export const mbBoarDrop = pose => (pose === 1 ? 4 : pose === 3 ? 5 : pose === 2 ? 2 : 0);
 export const mbBoarLean = pose => (pose === 1 ? -2.2 : pose === 2 ? 1.5 : 0);
-export function mbBoarBob(pose, f) {
+// 몸통의 자리(할당 없이): rise = 뜬 높이, tilt = 앞뒤로 까딱이는 각, long = 늘어남. 축은 몸 가운데(0, -20)
+const mbBoarOut = { rise: 0, tilt: 0, long: 1 };
+function mbBoarBody(pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
-  return pose === 0 ? Math.abs(Math.sin(ph)) * 1.2 : pose === 2 ? Math.abs(Math.sin(ph)) * 2.2 : pose === 3 ? Math.sin(ph) * 0.6 : 0;
+  const o = mbBoarOut;
+  o.rise = pose === 0 ? Math.abs(Math.sin(ph)) * 3 : pose === 2 ? 1 + Math.abs(Math.sin(ph)) * 6 : pose === 3 ? Math.sin(ph) * 0.9 : 0;
+  o.tilt = pose === 0 ? Math.sin(ph * 2 + 0.5) * 0.045 : pose === 2 ? Math.sin(ph + 0.9) * 0.13 : 0;
+  o.long = pose === 2 ? 1 + Math.sin(ph) * 0.08 : 1;
+  return o;
 }
 // 눈 자리(오른쪽을 볼 때, 발밑 기준)
 export function mbBoarEye(pose, f, out) {
   const drop = mbBoarDrop(pose);
   const a = drop * 0.06;
   // 머리는 (9 + lean, …)에서 a만큼 돌려 그린다. 눈구멍 가운데 = (6.6, -3.6)
-  out.x = 9 + mbBoarLean(pose) + Math.cos(a) * 6.6 + Math.sin(a) * 3.6;
-  out.y = -20 - mbBoarBob(pose, f) + drop * 0.5 + Math.sin(a) * 6.6 - Math.cos(a) * 3.6;
+  const { rise, tilt, long } = mbBoarBody(pose, f);
+  const x = (9 + mbBoarLean(pose) + Math.cos(a) * 6.6 + Math.sin(a) * 3.6) * long;
+  const y = (drop * 0.5 + Math.sin(a) * 6.6 - Math.cos(a) * 3.6) / long;
+  out.x = x * Math.cos(tilt) - y * Math.sin(tilt);
+  out.y = x * Math.sin(tilt) + y * Math.cos(tilt) - 20 - rise;
   return out;
 }
 export function mbDrawBoar(g, pose, f) {
-  const bob = mbBoarBob(pose, f);
+  const { rise, tilt, long } = mbBoarBody(pose, f);
+  const bob = 0;
   const drop = mbBoarDrop(pose);
   const lean = mbBoarLean(pose);
   const ph = (f / MB_FRAMES) * TAU;
   const C = { body: '#9a6242', light: '#e0a272', shade: '#5a3024', leg: '#4a271e', mane: ['#3a1a18', '#7c3a22', '#ffb03a'], snout: '#d88a7a', snoutDark: '#7a3a36' };
-  penShadow(g, pose === 2 ? 27 : 23, 5.4, 0.42, -2);
+  penShadow(g, (pose === 2 ? 27 : 23) - rise * 0.6, 5.4 - rise * 0.16, 0.42, -2);
+  const bodyIn = () => { g.save(); g.translate(0, -20 - rise); g.rotate(tilt); g.scale(long, 1 / long); g.translate(0, 20); };
   penFigure(g, () => {
-    const leg = (x, o, color, front) => {
-      const amp = pose === 2 ? 9 : pose === 0 ? 4 : 0;
+    const leg = (x, front, near, color) => {
+      // 걷기: 대각선 두 발씩. 돌진: 앞 두 발과 뒤 두 발이 벌어졌다 모인다
+      const o = pose === 2 ? (front ? 0 : Math.PI) + (near ? 0 : 0.55) : (front === near ? 0 : Math.PI) + (near ? 0 : 0.35);
+      const amp = pose === 2 ? 14 : pose === 0 ? 7.6 : 0;
       let dx = Math.sin(ph + o) * amp;
-      let lift = amp ? Math.max(0, Math.cos(ph + o)) * (pose === 2 ? 5 : 2.4) : 0;
-      if (pose === 1 && front) { dx = -4 + Math.sin(ph * 2) * 4.4; lift = Math.max(0, Math.sin(ph * 2 + 1)) * 2.4; }
+      let lift = amp ? Math.max(0, Math.cos(ph + o)) * (pose === 2 ? 8.4 : 5) : 0;
+      if (pose === 1 && front && near) { dx = -4 + Math.sin(ph * 2) * 7; lift = Math.max(0, Math.sin(ph * 2 + 1)) * 4; }
+      const top = -14 - rise + x * tilt;
+      const kx = x + dx * 0.42 + (front ? 1.6 : -0.6) + lift * (front ? 0.4 : -0.2);
+      const ky = -8.6 - rise * 0.4 - lift * 0.62;
       // 허벅지는 굵고 발목은 가늘다. 갈라진 발굽
-      penLimb(g, color, 7, p => { p.moveTo(x + lean, -14 - bob); p.lineTo(x + dx * 0.4 + 0.9, -9 - lift * 0.5); });
-      penLimb(g, color, 4.4, p => { p.moveTo(x + dx * 0.4 + 0.9, -9 - lift * 0.5); p.lineTo(x + dx, -3.2 - lift); });
+      penLimb(g, color, 7.2, p => { p.moveTo((x + lean) * long, top); p.lineTo(kx, ky); });
+      penLimb(g, color, 4.6, p => { p.moveTo(kx, ky); p.lineTo(x + dx, -3.2 - lift); });
       penPart(g, '#2c1816', p => { const hx = x + dx; const hy = -lift; p.moveTo(hx - 2.8, hy - 3.8); p.lineTo(hx + 2.6, hy - 3.8); p.lineTo(hx + 4.6, hy + 0.2); p.lineTo(hx - 3, hy + 0.2); p.closePath(); }, { light: '#7a5a50', lx: 0.6, ly: 1, line: 0.6 });
     };
-    leg(-13, 2.5, C.leg, false);
-    leg(9, 5.4, C.leg, false);
+    leg(-13, false, false, C.leg);
+    leg(9, true, false, C.leg);
+    bodyIn();
     // 꼬리
     penLimb(g, C.shade, 2, p => { p.moveTo(-22 + lean, -22 - bob); p.quadraticCurveTo(-30, -25 - bob + Math.sin(ph * 2) * 2, -28, -18 - bob); });
     // 갈기: 불씨가 붙은 뻣뻣한 털
@@ -654,8 +746,10 @@ export function mbDrawBoar(g, pose, f) {
       p.quadraticCurveTo(-3, -8.4 - bob, 14 + lean, -13 - bob);
       p.closePath();
     }, { shade: C.shade, light: C.light, sx: 1.6, sy: 6.4, lx: 1, ly: 2.4, inside: c => { c.strokeStyle = 'rgba(70,32,24,0.55)'; c.lineWidth = 1.3; c.beginPath(); for (const [x, y] of [[-12, -22], [-5, -27], [-15, -16], [-3, -18], [3, -30]]) { c.moveTo(x + lean, y - bob); c.lineTo(x - 3.4 + lean, y + 3 - bob); } c.stroke(); } });
-    leg(-9, 0, C.shade, false);
-    leg(13, 3.1, C.shade, true);
+    g.restore();
+    leg(-9, false, true, C.shade);
+    leg(13, true, true, C.shade);
+    bodyIn();
     // 머리
     const hx = 9 + lean;
     const hy = -20 - bob + drop * 0.5;
@@ -678,6 +772,7 @@ export function mbDrawBoar(g, pose, f) {
     penFill(g, '#2a0f12', p => { p.moveTo(2, -6.6); p.quadraticCurveTo(7, -6.6, 11, -2.4); p.quadraticCurveTo(6.4, -0.6, 3, -2.6); p.closePath(); });
     // 콧김
     if (pose !== 0) penOnly(() => { for (const [x, y, r] of [[24.6, 4, 2.4], [28, 2.4, 1.7]]) penDot(g, `rgba(236,226,232,${0.5 + 0.3 * Math.sin(ph * 2)})`, x + Math.sin(ph * 2) * 1.6, y, r); });
+    g.restore();
     g.restore();
   }, 2.1, 1, '#6a3a2a');
 }
@@ -771,18 +866,25 @@ const mbAt = { x: 0, y: 0 };
 const mbPutAt = (x, y) => { mbAt.x = x; mbAt.y = y; };
 const MB_WHOLE = Object.freeze({
   moth: [mbDrawMoth, (pose, f) => mbPutAt(MB_MOTH_EYE.x, MB_MOTH_EYE.y + mbMothBob(f))],
-  biter: [mbDrawBiter, pose => mbPutAt(MB_BITER_EYES[pose].x, MB_BITER_EYES[pose].y)],
-  lump: [mbDrawLump, pose => mbPutAt(MB_LUMP_EYES[pose].x, MB_LUMP_EYES[pose].y)],
+  biter: [mbDrawBiter, (pose, f) => mbBiterEye(pose, f, mbAt)],
+  lump: [mbDrawLump, (pose, f) => mbLumpEye(pose, f, mbAt)],
   gnawer: [mbDrawGnawer, (pose, f) => { const s = mbGnawPose(pose, f); mbPutAt(s.hx + 2.6, s.hy - 0.6); }],
   burr: [mbDrawBurr, (pose, f) => mbPutAt(0, mbBurrCenter(pose, f) - 0.8)],
-  apple: [mbDrawApple, (pose, f) => { const { hop, sy } = mbAppleHop(f); mbPutAt(0, -14 - hop - 4 * sy); }],
+  apple: [mbDrawApple, (pose, f) => { const { cy, sy } = mbAppleHop(f); mbPutAt(0, cy - 4 * sy); }],
   worm: [mbDrawWorm, (pose, f) => { mbWormEye(f, mbAt); mbAt.x += 0.6; }],
   owl: [mbDrawOwl, () => mbPutAt(0, -7.4)],
   spider: [mbDrawSpider, (pose, f) => mbPutAt(0, mbSpiderHeadY(pose, f) + 0.2)],
-  spiderling: [mbDrawSpiderling, () => mbPutAt(0, -7)],
+  spiderling: [mbDrawSpiderling, (pose, f) => mbPutAt(0, -7 + mbSpiderlingBob(f) * 0.9)],
   wisp: [mbDrawWisp, () => mbPutAt(0, MB_WISP_EYE.y)],
   boar: [mbDrawBoar, (pose, f) => mbBoarEye(pose, f, mbAt)],
 });
+// 그 자세 · 그 장의 눈 자리(발밑 기준, 오른쪽을 볼 때). 돌려주는 자리는 하나를 되쓴다
+export function mbEyeAt(kind, pose, f) {
+  MB_WHOLE[kind][1](pose, f);
+  return mbAt;
+}
+// 한 바퀴를 몇 장으로 굽나(느리게 도는 몸은 장이 많아야 매끈하다). 그리는 함수의 f는 언제나 0~8이다
+export const MB_STEPS = Object.freeze({ moth: 8, biter: 12, lump: 12, gnawer: 12, burr: 8, apple: 16, worm: 8, owl: 12, spider: 12, spiderling: 8, wisp: 12, boar: 12 });
 // 몸 가운데 높이 · 두르는 테 반지름 · 정수리 높이(판 단위, 발밑이 0). 감기는 실 · 묶는 그물 · 잠든 음표처럼 몸에 맞춰 얹는 이펙트가 쓴다
 export const MB_BODY = Object.freeze({
   moth: Object.freeze([21, 13.5, 37]), biter: Object.freeze([16, 19, 38]), lump: Object.freeze([27, 27, 58]), gnawer: Object.freeze([12, 16, 28]), burr: Object.freeze([17, 19, 40]), apple: Object.freeze([18, 17, 44]),

@@ -72,8 +72,10 @@ class Doll:  # 칠이 끝난 사람(Fig)에서 층을 떼어 낸다
 def keys(p, table):  # 한 바퀴(0~1)의 열쇠 자세를 매끈하게 잇는다
     t = np.array([q[0] for q in table]); v = np.array([q[1:] for q in table], float); n = len(t); p = p % 1; i = int(np.searchsorted(t, p, 'right') - 1); j = (i + 1) % n; t1 = t[j] + (j == 0); u = (p - t[i]) / (t1 - t[i]); h = i - 1; k = (j + 1) % n
     th = t[h] - (h < 0); tk = t[k] + (1 if k <= i and t[k] < t1 else 0); m0 = (v[j] - v[h]) / (t1 - th); m1 = (v[k] - v[i]) / (tk - t[i]); d = t1 - t[i]; return (2 * u ** 3 - 3 * u ** 2 + 1) * v[i] + (u ** 3 - 2 * u ** 2 + u) * d * m0 + (-2 * u ** 3 + 3 * u ** 2) * v[j] + (u ** 3 - u ** 2) * d * m1
-# 뛰는 다리 한 짝: [때, 허벅지, 정강이, 발]. 0 = 앞발이 닿는 순간
-RUN = [[0, 30, -8, 6], [.12, 14, -26, 10], [.25, -8, -20, 12], [.38, -30, -14, -8], [.5, -32, -52, -22], [.62, -6, -86, -14], [.75, 30, -84, 0], [.88, 42, -42, 8]]
+# 뛰는 다리 한 짝: [때, 허벅지, 정강이, 발]. 0 = 앞발이 닿는 순간, LIFT에서 땅을 차고 뜬다(두 발이 다 뜨는 때가 한 걸음의 1/3)
+LIFT = .34
+RUN = [[0, 36, -20, 2], [.1, 20, -40, 18], [.22, -10, -26, 14], [.34, -40, -14, -30], [.45, -38, -58, -34], [.57, -10, -112, -22], [.69, 34, -112, -8], [.8, 64, -84, 4], [.91, 58, -40, 8]]
+# 걷는 다리: 한 발은 늘 땅에 있다(줄에 선 주민이 천천히 갈 때)
 def shut(a, w=1.0):  # 바깥에 먹선 한 겹(판에서 몹과 같은 굵기로 또렷하게)
     n = int(np.ceil(w)) + 1; k = np.zeros((2 * n + 1,) * 2, np.float32); yy, xx = np.mgrid[-n:n + 1, -n:n + 1]; k = np.clip(w + 0.5 - np.hypot(xx, yy), 0, 1); return cv2.dilate(a, (k > 0.35).astype(np.uint8))
 def inked(p, w):  # p = 알파를 곱한 색
@@ -98,9 +100,17 @@ S = lambda t, a=0.0: np.sin(2 * np.pi * (t + a))
 def leg(n, hip, knee, ankle):  # 골반 → 허벅지 → 정강이 → 발
     a, b, c = span((hip[0], hip[1] - 26), (hip[0], hip[1] + 34)), span((knee[0], knee[1] - 26), (knee[0], knee[1] + 26)), span((ankle[0], ankle[1] - 14), (ankle[0], ankle[1] + 14)); return [('hip', inv(a)), ('th' + n, both(a, inv(b))), ('sh' + n, both(b, inv(c))), ('ft' + n, c)]
 def limb(n, hip, knee, ankle): return {'th' + n: ('hip', *hip), 'sh' + n: ('th' + n, *knee), 'ft' + n: ('sh' + n, *ankle)}
-def stride(A, P, p, soles, tall=1.0, bounce=20, reach=1.0):  # 두 다리를 놓고, 낮은 쪽 발이 땅에 닿게 몸을 올리고 내린다
-    for i, q in (('1', keys(p, RUN)), ('2', keys(p + .5, RUN))): P['th' + i] = dict(r=q[0] * reach, sy=tall); P['sh' + i] = dict(r=q[1] * reach, sy=tall); P['ft' + i] = dict(r=q[2])
-    P['root'] = dict(y=A.ground - low(bones(A.tree, P), soles) - bounce * max(0, np.cos(4 * np.pi * (p + .06)))); return P
+def stride(A, P, p, soles, tall=1.0, hop=30, reach=1.0, table=RUN, lift=LIFT, legs='12'):  # 두 다리를 놓는다. 디딘 발은 땅에 붙어 있고(몸이 눌렸다 펴진다), 차고 나가면 몸이 떠서 다음 발로 내려온다
+    def pose(p):
+        Q = dict(P); Q.pop('root', None)
+        for i, q in ((legs[0], keys(p, table)), (legs[1], keys(p + .5, table))): Q['th' + i] = dict(r=q[0] * reach, sy=tall); Q['sh' + i] = dict(r=q[1] * reach, sy=tall); Q['ft' + i] = dict(r=q[2])
+        return Q
+    foot = lambda i: [q for q in soles if q[0] == 'ft' + i]
+    def plant(p, i): M = bones(A.tree, pose(p)); q = foot(i); m = sum(np.array([x, y, 1.0]) for _, x, y in q) / len(q); return low(M, q), (M['ft' + i] @ m)[0]  # 디딘 발의 가장 낮은 자리 · 발 가운데 x
+    p = p % 1; h = p % .5; i, j = (legs[0], legs[1]) if p < .5 else (legs[1], legs[0]); p0 = p - h; y0, x0 = plant(p0, i); y1, x1 = plant(p0 + lift, i); A.span = (x0 - x1) / lift / A.px  # 한 바퀴에 나아가는 거리(그림 단위)
+    if h < lift: y, x = plant(p, i); rx = x0 - (x0 - x1) * h / lift - x; ry = A.ground - y
+    else: u = (h - lift) / (.5 - lift); y2, _ = plant(p0 + .5, j); rx = 0; ry = A.ground - (y1 + (y2 - y1) * u) - hop * 4 * u * (1 - u); ry = min(ry, A.ground - low(bones(A.tree, pose(p)), soles))
+    Q = pose(p); Q['root'] = dict(x=rx, y=ry); P.update(Q); return P
 def sheet(frames, path, col=6, bg='#3f6b52'):
     from PIL import Image
     h, w = frames[0].shape[:2]; S_ = Image.new('RGBA', (w * col, h * -(-len(frames) // col)), bg)

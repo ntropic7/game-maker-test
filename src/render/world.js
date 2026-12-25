@@ -5,10 +5,11 @@ import { BOSS, WORLD, ZONES } from '../core/config.js';
 import { createRng } from '../core/rng.js';
 import { dist, clamp } from '../core/math.js';
 import { gdCurve, gdPaintOrchard } from './groundArt.js';
+import { buildOutskirts } from './outskirts.js';
 
 const GROUND_SCALE = 1.5; // 땅 캔버스 해상도(월드 1단위당 픽셀). 폰 화면(1.5배)에서 1:1에 가깝다.
 const PLAZA_R = 122; // 등대 돌바닥 반지름
-const GROUND_MARGIN = 72; // 맵 밖으로 더 칠하는 폭(카메라가 40까지 밖을 보여 주고, 화면이 흔들리면 조금 더 보인다)
+const GROUND_MARGIN = 72; // 맵 밖으로 더 칠하는 폭(테두리 숲이 서는 자리). 그 너머는 outskirts.js의 숲
 
 export function buildWorld() {
   const rng = createRng(20261224);
@@ -55,17 +56,17 @@ export function buildWorld() {
     if (i !== 1) props.push({ kind: 'fence', x: f.x + 24 + i * 41, y: f.y + f.h + 18, variant: 0 });
   }
 
-  // 테두리 숲(맵 끝을 자연스럽게 막는다). 두 겹이라 화면 밖 빈 땅이 보이지 않는다. 길이 나가는 자리는 비운다
+  // 테두리 숲(맵 끝을 자연스럽게 막는다). 길이 나가는 자리는 비운다. 주인공은 맵 끝 20까지 가므로 나무는 그 바깥에 세워 몸을 가리지 않게 한다(그 너머는 outskirts.js)
   const edgeTree = (x, y, pine) => { if (!nearPath(x, y, 46)) props.push({ kind: 'tree', x, y, variant: rng.next() < pine ? 3 : rng.int(0, 2), edge: true }); };
   for (let x = -40; x < width + 60; x += 44) {
     edgeTree(x + rng.range(-8, 8), 28 + rng.range(-6, 6), 0.6);
     edgeTree(x + 22 + rng.range(-8, 8), -10 + rng.range(-5, 5), 0.85);
-    edgeTree(x + rng.range(-8, 8), height - 4 + rng.range(-6, 6), 0.6);
-    edgeTree(x + 22 + rng.range(-8, 8), height + 36 + rng.range(-5, 5), 0.85);
+    edgeTree(x + rng.range(-8, 8), height + 52 + rng.range(-6, 6), 0.6);
+    edgeTree(x + 22 + rng.range(-8, 8), height + 90 + rng.range(-5, 5), 0.85);
   }
-  for (let y = 70; y < height - 20; y += 48) for (const s of [-1, 1]) {
-    edgeTree((s < 0 ? 4 : width - 4) + rng.range(-6, 6), y + rng.range(-9, 9), 0.6);
-    edgeTree((s < 0 ? -34 : width + 34) + rng.range(-5, 5), y + 24 + rng.range(-9, 9), 0.85);
+  for (let y = 70; y < height + 40; y += 48) for (const s of [-1, 1]) {
+    edgeTree((s < 0 ? -22 : width + 22) + rng.range(-6, 6), y + rng.range(-9, 9), 0.6);
+    edgeTree((s < 0 ? -60 : width + 60) + rng.range(-5, 5), y + 24 + rng.range(-9, 9), 0.85);
   }
 
   const clearOf = (x, y, gap) => {
@@ -100,6 +101,15 @@ export function buildWorld() {
 
   gdPaintOrchard(ctx, { width, height, margin: GROUND_MARGIN, lh, paths, houses, fields, props, stoneR: BOSS.lanternDistance, plazaR: PLAZA_R });
 
+  // 길 네 갈래가 숲으로 사라지는 자리와 방향
+  const exits = paths.map(path => {
+    const a = gdCurve(path, 0.96);
+    const b = gdCurve(path, 1);
+    const d = dist(a.x, a.y, b.x, b.y) || 1;
+    return { x: b.x, y: b.y, dx: (b.x - a.x) / d, dy: (b.y - a.y) / d };
+  });
+  const outside = buildOutskirts({ width, height, trees: [3, 3, 0, 3, 1, 3, 2], soil: '#12231d', seam: 8 - GROUND_MARGIN, exits, road: 'rgba(34,44,58,0.95)' });
+
   // 화면에 보이는 땅 부분만 잘라 그린다.
   function drawGround(target, camera) {
     const halfW = camera.viewW / 2 + 40;
@@ -109,6 +119,7 @@ export function buildWorld() {
     const ex = clamp(camera.x + halfW, -GROUND_MARGIN, width + GROUND_MARGIN);
     const ey = clamp(camera.y + halfH, -GROUND_MARGIN, height + GROUND_MARGIN);
     if (ex > sx && ey > sy) target.drawImage(canvas, (sx + GROUND_MARGIN) * GROUND_SCALE, (sy + GROUND_MARGIN) * GROUND_SCALE, (ex - sx) * GROUND_SCALE, (ey - sy) * GROUND_SCALE, sx, sy, ex - sx, ey - sy);
+    outside.draw(target, camera);
   }
   return { canvas, scale: GROUND_SCALE, props, houses, paths, drawGround };
 }

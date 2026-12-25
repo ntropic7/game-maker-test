@@ -1051,23 +1051,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
-  // 금빛 귀환 동안 카메라가 등대 쪽을 함께 담도록 끌어당기는 지점과 세기(0~0.6). 흡수 동안 피오가 멀어져도
-  // 빛기둥이 화면에 들어온다. 피오를 화면 안에 두는 범위 제한은 렌더러가 한다.
-  const focus = { x: 0, y: 0, w: 0 };
-  function cameraFocus() {
-    focus.w = 0;
-    for (const fx of goldFx) {
-      const t = fx.t;
-      const w = (t < 0.2 ? t / 0.2 : t < 1.3 ? 1 : Math.max(0, 1 - (t - 1.3) / 0.7)) * 0.6;
-      if (w > focus.w) {
-        focus.w = w;
-        focus.x = fx.x;
-        focus.y = fx.y - 100;
-      }
-    }
-    return focus;
-  }
-
   // 등대 화살표 금빛 판정: 충전됐고 맡기기 인원 n이 금빛 문턱 이상
   function lighthouseGoldReady(state) {
     return state.lighthouse.charge >= 1 && lineWeight(state) >= goldThresholds(state).n;
@@ -1086,7 +1069,6 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     drawSleep,
     drawScreen,
     lighthouseGoldReady,
-    cameraFocus,
     goldActive: () => goldFx.length > 0,
   };
 }

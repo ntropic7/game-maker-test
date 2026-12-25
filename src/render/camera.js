@@ -1,5 +1,5 @@
-// 카메라: 플레이어를 부드럽게 따라가고 이동 방향으로 조금 앞을 보여 준다. 충격(trauma)의 제곱에 비례해 흔들린다.
-import { clamp, damp } from '../core/math.js';
+// 카메라: 언제나 주인공을 화면 가운데에 둔다. 충격(trauma)의 제곱에 비례해 흔들린다.
+import { damp } from '../core/math.js';
 
 export const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드 크기(단위). 폰 폭이 달라도 보이는 범위가 같다.
 // v0.24 펼친 폴드처럼 세로가 짧은 화면(오너 기기 749×702, 앱 폭 560으로 묶여 560×702): 폭에만 맞추면 세로로 551만 보이고
@@ -38,24 +38,16 @@ export function addFlash(camera, amount, color = '#fff3c4') {
   camera.flashColor = color;
 }
 
-export function snapCamera(camera, x, y, world) {
-  camera.x = clampAxis(x, camera.viewW, world.width);
-  camera.y = clampAxis(y, camera.viewH, world.height);
+export function snapCamera(camera, x, y) {
+  camera.x = x;
+  camera.y = y;
 }
 
-function clampAxis(value, view, size) {
-  // 월드가 화면보다 작으면 가운데 고정, 크면 가장자리 밖을 보여 주지 않는다(살짝 여유를 둔다).
-  const margin = 40;
-  if (size + margin * 2 <= view) return size / 2;
-  return clamp(value, view / 2 - margin, size - view / 2 + margin);
-}
-
-export function updateCamera(camera, target, world, dt, lookX = 0, lookY = 0) {
+// v0.30 맵 끝에서도 멈추지 않는다: 화면 가운데는 언제나 따라가는 대상이다(맵 밖은 outskirts.js의 숲이 채운다). rate = 초당 따라붙는 빠르기
+export function updateCamera(camera, x, y, dt, rate = 6) {
   camera.time += dt;
-  const tx = clampAxis(target.x + lookX, camera.viewW, world.width);
-  const ty = clampAxis(target.y + lookY, camera.viewH, world.height);
-  camera.x = damp(camera.x, tx, 6, dt);
-  camera.y = damp(camera.y, ty, 6, dt);
+  camera.x = damp(camera.x, x, rate, dt);
+  camera.y = damp(camera.y, y, rate, dt);
   camera.trauma = Math.max(0, camera.trauma - dt * 1.7);
   camera.flash = Math.max(0, camera.flash - dt * 3.2);
   const shake = camera.trauma * camera.trauma;

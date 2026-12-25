@@ -17,7 +17,6 @@
 // 인터페이스(renderer.js): reset · prewarm(state) · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state, busy)
 //   · addLights(lighting, state) · drawBossOver(e, state)(깊이 정렬 패스, 보스 몸 바로 뒤) · drawWorld(state)(조명 위) · drawTop(state)
 //   · dropOffset(v, out) → 쏟아지는 중이면 true · heroGlow() · lookKey(state)
-//   · leanCamera(tx, ty, state, camera, reduce, out) → 절정 카메라 기울이기(아래 7). 기울이는 중이면 true(out에 옮긴 카메라 중심)
 // 7) 절정 카메라(PM 2차): 껍데기를 닫은 막 보스·포획자가 "보스 들어옴"(shell.inRange · preview.bossIn · 사건 bossInRange)이면 카메라 중심을
 //    피오와 그 보스의 가운데 쪽으로 부드럽게 옮긴다(보스가 화면 안쪽 여백에 들어오는 만큼만, 배율은 그대로, 피오는 늘 화면 안).
 //    깨지면(shellBreak) 그 자리를 1초 붙잡았다가 피오로 돌아온다. 움직임 줄이기면 옮기는 폭을 반으로. 카메라 값만 바꾼다(그리기 비용 없음).
@@ -36,10 +35,6 @@ const SG_CLOSE = 0.38; // 껍데기가 닫히는 연출 시간
 const SG_ARC = 0.62; // 우리에서 쏟아진 사람이 날아 내려앉는 시간
 const SG_CAPTIVE_SHOW = 6; // 붙잡혔던 사람을 구분해 보이는 시간(초)
 const SG_LINE_STEP = 0.035; // 시작 번쩍임이 줄을 따라 한 사람씩 넘어가는 간격
-const SG_LEAN_HOLD = 1; // 껍데기가 깨진 뒤 그 자리를 붙잡는 시간(초)
-const SG_LEAN_IN = 5; // 기울이기 무게가 오르는 빠르기(1/초, 약 0.4초)
-const SG_LEAN_OUT = 3; // 돌아오는 빠르기(1/초, 약 0.7초)
-const SG_HUD_CSS = 210; // 위쪽 HUD(하트·막대·보스 막대 세 줄 ~165px)와 그 아래 알림 띠(~205px) 높이(CSS px): 보스는 그 아래, 피오도 그 아래에 둔다
 
 // 머금기 켜짐(계약 §12.1: 켜짐은 state.t < until). 코어의 infusionOn(state)과 같은 읽기(코어 도우미가 없어도 그림이 돈다)
 export function sgInfused(state) {
@@ -491,15 +486,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
   let lookSig = -1;
   let lookStr = '';
   let steamAcc = 0;
-  // 절정 카메라: 무게(0~1), 보는 보스, bossInRange 시각, 깨진 뒤 붙잡는 끝 시각과 그 자리(깨진 순간 몸 자리)
-  let leanW = 0;
-  let leanBoss = null;
-  let leanId = -1;
-  let inRangeAt = -9;
-  let holdUntil = -9;
-  const leanHold = { cx: 0, cy: 0, rx: 0, ry: 0, top: 0 };
-  const leanLast = { cx: 0, cy: 0, rx: 0, ry: 0, top: 0 }; // 마지막으로 본 자리(대상이 사라진 뒤 그 쪽에서 부드럽게 풀린다)
-
   function reset() {
     infuseAt = -9;
     lineFlashAt = -9;
@@ -512,12 +498,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     lookSig = -1;
     lookStr = '';
     lastState = null;
-    leanW = 0;
-    leanBoss = null;
-    leanId = -1;
-    inRangeAt = -9;
-    holdUntil = -9;
-    leanLast.rx = 0;
   }
 
   // 판 시작에 미리 굽는다(껍데기 두 장·테·금, 우리 네 모양, 금빛 빛 무리 색)
@@ -650,13 +630,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
         if (boss) shellVis.delete(boss.id);
         const g = boss ? sgBody(boss, sgKindOf(boss), geo) : { cx: event.x, cy: event.y - 40, rx: 50, ry: 50 };
         const R = Math.max(g.rx, g.ry);
-        // 절정 카메라: 깨진 자리를 1초 붙잡는다(우리가 열려 사람이 쏟아지는 것까지 화면 안에)
-        holdUntil = clock + SG_LEAN_HOLD;
-        leanHold.cx = g.cx;
-        leanHold.cy = g.cy;
-        leanHold.rx = g.rx;
-        leanHold.ry = g.ry;
-        leanHold.top = g.ry * (boss && boss.cages && boss.cages.length ? 1.4 : 1);
         for (let i = 0; i < n(18); i++) {
           const a = (i / 18) * TAU + Math.random() * 0.35;
           const sp = 240 + Math.random() * 220;
@@ -709,8 +682,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
         // 껍데기를 닫은 보스가 등대 폭발 반경 안으로 들어온 순간(소리와 같은 때): 보스 둘레 금빛 고리 한 번 + 불티. 원의 고동은 preview.bossIn이 맡는다
         const boss = findBoss(state, event.bossId);
         if (!boss) return true;
-        leanId = boss.id;
-        inRangeAt = clock;
         const g = sgBody(boss, sgKindOf(boss), geo);
         if (!isOnScreen(camera, g.cx, g.cy, 120)) return true;
         const R = Math.max(g.rx, g.ry);
@@ -737,11 +708,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     clock += dt;
     busy = busyNow;
     lastState = state;
-    // 절정 카메라: 붙잡는 중이거나 기울일 보스가 있으면 무게를 올리고, 없으면 내린다
-    leanBoss = state && clock >= holdUntil ? leanOwner(state) : null;
-    const want = clock < holdUntil || leanBoss ? 1 : 0;
-    leanW += (want - leanW) * (1 - Math.exp(-dt * (want > leanW ? SG_LEAN_IN : SG_LEAN_OUT)));
-    if (leanW < 0.002 && !want) leanW = 0;
     for (const l of lights) if (l.on && (l.t += dt) >= l.dur) l.on = false;
     // 다 내려앉은 포물선, 오래된 풀려남 기록은 지운다
     if (arcs.size) for (const [id, a] of arcs) if (clock - a.t0 > SG_ARC) arcs.delete(id);
@@ -1108,74 +1074,6 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     return ab ? findBoss(state, ab.id) : null;
   }
 
-  // 기울일 보스: 껍데기를 닫았고 지금 맡기면 깨지는 거리 안(코어 shell.inRange, 없으면 preview.bossIn이면 등대에 가장 가까운 껍데기 보스).
-  // bossInRange 사건 직후 0.8초는 그 보스를 붙든다(반경 가장자리에서 들락날락해도 카메라가 떨지 않게)
-  function leanOwner(state) {
-    if (state.phase !== 'playing') return null;
-    const owners = state.director && state.director.shellOwners;
-    const lh = state.lighthouse;
-    let best = null;
-    let bestD = Infinity;
-    const consider = e => {
-      if (!e || e.dead || !(e.shell && e.shell.on)) return;
-      const held = e.id === leanId && clock - inRangeAt < 0.8;
-      if (!(e.shell.inRange || held)) return;
-      const d = (e.x - lh.x) ** 2 + (e.y - lh.y) ** 2;
-      if (d < bestD) { bestD = d; best = e; }
-    };
-    if (owners && owners.length) for (const e of owners) consider(e);
-    if (best) return best;
-    // 코어가 inRange를 안 쓰는 판(옛 계약): 예고 원이 "보스 들어옴"이면 등대에 가장 가까운 껍데기 보스
-    const pv = lh.preview;
-    if (pv && pv.bossIn) return bossInPreview(state, pv.R || lh.radius);
-    return null;
-  }
-
-  // 카메라 중심(tx, ty)을 보스가 화면 안쪽 여백에 들어오는 만큼만 옮긴다. 피오와 보스의 가운데를 넘지 않고, 피오는 늘 화면 안(HUD 아래)에 남는다.
-  // 배율은 건드리지 않는다. reduce = 움직임 줄이기(옮기는 폭 절반). 기울이는 중이면 true, out = 옮긴 중심
-  function leanCamera(tx, ty, state, cam, reduce, out) {
-    if (leanW <= 0) return false;
-    let g = null;
-    if (clock < holdUntil) g = leanHold;
-    else if (leanBoss && !leanBoss.dead) {
-      g = sgBody(leanBoss, sgKindOf(leanBoss), geo);
-      g.top = g.ry * (leanBoss.cages && leanBoss.cages.length ? 1.4 : 1); // 등의 우리까지 담는다
-    }
-    if (g) {
-      leanLast.cx = g.cx;
-      leanLast.cy = g.cy;
-      leanLast.rx = g.rx;
-      leanLast.ry = g.ry;
-      leanLast.top = g.top;
-    } else if (leanLast.rx > 0) g = leanLast; // 깨진 뒤나 반경을 벗어난 뒤 돌아오는 동안은 마지막 자리 쪽에서 풀린다
-    if (!g) return false;
-    const pl = state.player;
-    const hw = cam.viewW / 2;
-    const hh = cam.viewH / 2;
-    const hud = SG_HUD_CSS / cam.zoom;
-    // 보스 몸(우리 포함)이 들어오는 카메라 범위: 좌우 여백 26, 위는 HUD 아래 10, 아래 여백 60
-    const loX = g.cx + g.rx - hw + 26;
-    const hiX = g.cx - g.rx + hw - 26;
-    const loY = g.cy + g.ry - hh + 60;
-    const hiY = g.cy - g.top + hh - hud - 10;
-    let lx = clamp(tx, Math.min(loX, hiX), Math.max(loX, hiX));
-    let ly = clamp(ty, Math.min(loY, hiY), Math.max(loY, hiY));
-    // 피오와 보스의 가운데까지만
-    const midX = (pl.x + g.cx) / 2;
-    const midY = (pl.y + g.cy) / 2;
-    if (lx < tx) lx = Math.max(lx, Math.min(tx, midX));
-    else if (lx > tx) lx = Math.min(lx, Math.max(tx, midX));
-    if (ly < ty) ly = Math.max(ly, Math.min(ty, midY));
-    else if (ly > ty) ly = Math.min(ly, Math.max(ty, midY));
-    // 피오는 늘 화면 안(좌우 60, 위는 HUD 아래 40, 아래 100)
-    lx = clamp(lx, pl.x - hw + 60, pl.x + hw - 60);
-    ly = clamp(ly, pl.y - hh + 100, pl.y + hh - hud - 40);
-    const k = leanW * (reduce ? 0.5 : 1);
-    out.x = lerp(tx, lx, k);
-    out.y = lerp(ty, ly, k);
-    return true;
-  }
-
   function drawTop() {}
 
   // 우리에서 쏟아지는 사람: 날아 내려앉는 동안 그릴 자리 차이(out.x, out.y). 쏟아지는 중이 아니면 false
@@ -1187,7 +1085,10 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
     if (k >= 1) return false;
     const e = easeOutCubic(k);
     out.x = lerp(a.sx, v.x, e) - v.x;
-    out.y = lerp(a.sy, v.y, k) - v.y - Math.sin(k * Math.PI) * a.h;
+    out.up = 4 * k * (1 - k) * a.h; // 뜬 높이(그림자는 땅에 남는다)
+    out.y = lerp(a.sy, v.y, k) - v.y - out.up;
+    out.fast = Math.abs(1 - 2 * k);
+    out.spin = (1 - k) * (a.sx < v.x ? -0.5 : 0.5);
     return true;
   }
 
@@ -1234,5 +1135,5 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
   // 새 모습으로 갈아입는 순간 번쩍인다(renderer가 새 그림이 다 구워졌을 때 부른다)
   function glowHero() { evoAt = clock; }
 
-  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, glowHero, lookKey, leanCamera };
+  return { reset, prewarm, handle, update, addLights, drawBossOver, drawWorld, drawTop, dropOffset, heroGlow, glowHero, lookKey };
 }

@@ -435,6 +435,8 @@ const KA_STILL = Object.freeze({
   silk: 1.7, blaze: 1.5, turret: 0.5, totem: 0.62, scarecrow: 1.2, 'el-thunder': 0.68, 'el-flame': 0.9, 'el-frost': 0.6, 'el-venom': 1.6, 'el-gust': 1, 'el-blast': 0.86,
 });
 export const kaHas = id => Boolean(KA_SCENES[id]);
+// 그림이 시작하는 때: 창이 열리자마자 무기가 보여야 한다(0초부터 돌리면 아직 아무것도 안 나온 빈 바닥이 먼저 보였다)
+export const kaStart = id => (KA_STILL[id] ?? 0.5) - 0.12;
 
 // (0, 0)~(size, size)에 그림 한 장. id = 무기 id 또는 'el-<속성>', el = 진화한 속성. t = 초(null이면 멈춘 그림)
 export function kaDraw(g, id, size, t = null, char = 'pio', el = null) {

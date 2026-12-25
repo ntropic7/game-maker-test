@@ -21,7 +21,7 @@ def hooded(src, hair, cloak, pants, boot=None, vest=None, knot=None, roll=None, 
     f = Fig('scout', src); f.ramp('hair', hair, rim=.4).ramp(['hood', 'cloak', 'tunic'], cloak, rim=.6).ramp('pants', pants, rim=.6); (f.ramp('boot', boot, rim=.5) if boot else f.lift('boot', 1.25, .84)); (f.ramp('vest', vest, rim=.5) if vest else None); (f.ramp('knot', knot, rim=.4) if knot else None); (f.ramp(['roll', 'sack'], roll, rim=.6) if roll else None); (f.ramp('leaf', leaf, rim=.2) if leaf else None); f.lift('leather', 1.2, .88); return doll_scout.build(f, trim, mid(cloak, 0))
 def on_head(d, w, name='hat'): im, at = w.out(); d.A.add(name, im, 'head', at)
 def on_body(d, w, name, bone): im, at = w.out(); d.A.add(name, im, bone, at)
-BASE = {'smith': ('legR legL shirt bib belt hood armM armR head', 'run2 run1 shirt bib belt hood armM armR head'), 'lady': ('feet skirt apron belt top strap bag armL neck head armR', 'run2 run1 skirt apron belt top strap bag armL neck head armR'),
+BASE = {'smith': ('legR legL shirt bib belt hood armM armR head', 'run2 run1 shirt bib belt hood armM armR head'), 'lady': ('feet skirt apron belt top strap bag armL neck head armR', 'run2 run1 skirtR apronR belt top strap bag armL neck head armR'),
         'pio': ('tail legR legL torso armM armR front scarf head', 'tail run2 run1 torso armM armR front scarf head'), 'scout': ('back pack legR legL torso armL shL head armR shR', 'back pack run2 run1 torso armL shL head armR shR')}
 HAND = {'smith': ('foreR', 388, 606), 'lady': ('foreR', 410, 560), 'pio': ('foreR', 548, 652), 'scout': ('hip', 428, 452)}  # 등불을 드는 자리
 class Man:
@@ -66,11 +66,13 @@ def order(m, move=False):
 def pose(m, kind, p):  # kind = walk · idle · crouch · cheer, p = 한 바퀴의 자리
     A, b = m.A, S(p); st = getattr(m, 'stoop', 0); trousers = m.base != 'lady'; up = m.base == 'scout'; P = {'chest': dict(r=-st, y=-3 * b, sy=1 + .006 * b), 'head': dict(r=st * .6 + .8 * S(p, -.1), y=-2 * S(p, -.08))}
     if kind == 'walk':
-        P = {'hip': dict(r=-2), 'chest': dict(r=-5 - st + 1.2 * S(2 * p, .1)), 'head': dict(r=4 + st * .6 - 1.6 * S(2 * p, .1), y=2.4 * S(2 * p, .5)), 'armR': dict(r=16 * S(p, .75) + 10), 'foreR': dict(r=22 + 8 * S(p, .7)), 'armM': dict(r=20 * S(p, .25)), 'foreM': dict(r=18), 'armL': dict(r=2 * S(2 * p, .3)), 'bag': dict(r=-6 + 5 * S(2 * p, -.1)),
-             'tail': dict(r=-26 + 6 * S(2 * p, .05)), 'tail2': dict(r=-14 + 12 * S(2 * p, -.15)), 'flap': dict(r=-7 + 4 * S(2 * p, .2)), 'back': dict(r=-5 + 2 * S(2 * p)), 'back2': dict(r=-8 + 7 * S(2 * p, -.18)), 'hem': dict(k=.08 + .05 * S(2 * p), sx=1.02 + .03 * S(2 * p, .25)), 'hem2': dict(k=.13 + .13 * S(2 * p, -.18), sy=.95 + .05 * S(2 * p, .1))}
-        if up: P['armR'] = dict(r=-4 + 3 * S(2 * p, .2))
+        C = lambda t, a=0.0: S(t, a + .25); a, up = C(p), C(2 * p, -.86)  # 0 = 가까운 발이 닿는 순간: 등불 든 먼 팔이 앞으로, 가까운 팔은 뒤로
+        P = {'hip': dict(r=-6 + 3 * a, x=3 * a), 'chest': dict(r=-10 - st + 2.5 * C(2 * p, -.3), sy=1 + .045 * up), 'head': dict(r=9 + st * .7 - 3 * C(2 * p, -.42), y=-2 - 6 * C(2 * p, -.95)), 'armR': dict(r=4 + 24 * a, x=8 * a), 'foreR': dict(r=44 + 16 * a), 'armM': dict(r=-4 - 34 * a, x=-8 * a), 'foreM': dict(r=70 - 22 * a), 'armL': dict(r=-6 * a, x=-5 * a, y=-3 * up), 'bag': dict(r=-13 + 11 * C(2 * p, -.3), y=-7 * C(2 * p, -.05)),
+             'tail': dict(r=-34 + 9 * C(2 * p, -.05)), 'tail2': dict(r=-10 + 20 * C(2 * p, -.24)), 'flap': dict(r=-10 + 7 * C(2 * p, -.12)), 'back': dict(r=-9 + 3 * C(2 * p, -.1)), 'back2': dict(r=-14 + 13 * C(2 * p, -.26))}
+        if m.base == 'lady': t1, t2 = keys(p, RUN)[0], keys(p + .5, RUN)[0]; P.update({'armR': dict(r=-2 + 20 * a, x=7 * a), 'foreR': dict(r=30 + 12 * a), 'hem': dict(r=4 + .10 * (t1 + t2), sx=1.03 + .03 * C(2 * p, .42)), 'hemF': dict(r=.36 * max(t1, t2)), 'hemB': dict(r=.17 * min(t1, t2) - 5 * C(2 * p, -.2))})
+        if m.base == 'scout': P['armR'] = dict(r=-4 + 4 * C(2 * p, -.2), x=6 * a)
         soles = {'smith': [('ft1', 172, 812), ('ft1', 292, 812), ('ft2', 248, 804), ('ft2', 368, 804)], 'pio': [('ft1', 330, 866), ('ft1', 450, 866), ('ft2', 406, 870), ('ft2', 526, 870)], 'lady': [('ft1', 196, 832), ('ft1', 296, 832), ('ft2', 256, 824), ('ft2', 356, 824)], 'scout': [('ft1', 282, 780), ('ft1', 396, 792), ('ft2', 348, 774), ('ft2', 462, 786)]}[m.base]
-        stride(A, P, p, soles, {'smith': 1.12, 'pio': 1.06, 'lady': 1.0, 'scout': 1.05}[m.base], 14, .84)
+        stride(A, P, p, soles, {'smith': 1.12, 'pio': 1.06, 'lady': 1.04, 'scout': 1.05}[m.base], 24, .86 if m.base != 'lady' else .78)
     elif kind == 'idle': P.update({'armR': dict(r=(0 if up else 6) + 1.4 * S(p, -.1)), 'foreR': dict(r=18), 'armM': dict(r=-1.4 * S(p, -.1)), 'tail': dict(r=2 * S(p, -.2)), 'tail2': dict(r=3 * S(p, -.3)), 'back2': dict(r=1.6 * S(p, -.2))})
     elif kind == 'cheer':
         a = 5 * S(2 * p); P['chest'] = dict(r=1.5 * b, y=-4 - 4 * abs(b)); P['head'] = dict(r=5 + 2 * b, y=-2 * abs(b)); P['armR'] = dict(r=20 + a if up else 128 + a); P['foreR'] = dict(r=22 - a); P['armM'] = dict(r=-140 - a); P['foreM'] = dict(r=-14 + a); P['tail'] = dict(r=6 + 3 * b); P['back2'] = dict(r=4 * b); P['bag'] = dict(r=4 * b)
@@ -84,7 +86,7 @@ def pose(m, kind, p):  # kind = walk · idle · crouch · cheer, p = 한 바퀴�
 def order(m, kind):
     o = BASE[m.base][1 if kind in ('walk', 'crouch') else 0].split(); i = o.index('head'); o[i + 1:i + 1] = m.over; b = getattr(m, 'behind', [])
     if kind == 'crouch' and m.base == 'lady': o = [n for n in o if n not in ('run1', 'run2')]
-    if b: j = 0 if 'oar' in b else (o.index('skirt') if 'skirt' in o else 0); o[j:j] = b
+    if b: j = 0 if 'oar' in b else next((i for i, n in enumerate(o) if n in ('skirt', 'skirtR')), 0); o[j:j] = b
     for n in getattr(m, 'belly', []): o.insert(o.index('armM'), n)
     for n in getattr(m, 'under_bag', []): o.insert(o.index('bag'), n)
     if kind == 'cheer':  # 든 팔은 머리 뒤로
@@ -97,7 +99,7 @@ def ready(m):  # 등불과 머리 크기를 붙인다
 DIM = np.array([.80, .82, .95, 1])  # 구조를 기다리는 사람은 등불이 꺼져 밤빛만 받는다
 def bake(who):  # 한 사람의 모든 장: w0~w7 걷기 · i0 i1 숨 · h0~h3 만세 · c0 c1 웅크림 · ib cb 감은 눈. big = 크게 그리는 장(서기)
     import bake as B
-    C = Cast(); play, big, face = B.Book(2.7), B.Book(4.6), {}; box = (-34, -80, 36, 7)
+    C = Cast(); play, big, face = B.Book(2.7), B.Book(4.6), {}; box = (-42, -84, 44, 7)
     for n in who:
         m = getattr(C, n)(); m.lamp = C.lamp; ready(m); fine = m.A; rough = fine.plain(keep=('head', 'headS', 'hat', 'lampB', 'lampD'))
         def shot(book, name, kind, p, blink=None):

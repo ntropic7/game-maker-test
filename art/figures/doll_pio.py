@@ -35,9 +35,12 @@ def build(src, look='', f=None, trim=None, plain=False):  # f = 따로 칠한 �
     w, cx, cy = props.wings(); A.add('wings', w, 'staff', (160 - cx, 196 - cy)); return d
 STAND = 'tail capeL legR legL torso armR armL front scarf head staff hand'.split()
 MOVE = 'tail capeL run2 run1 torso armR armL front scarf head staff hand'.split()
-def run(A, p):  # p = 한 바퀴(두 걸음)
-    P = {'hip': dict(r=-3), 'chest': dict(r=-7 + 1.5 * S(2 * p, .1)), 'head': dict(r=5 - 2 * S(2 * p, .1), y=2.5 * S(2 * p, .5)), 'armR': dict(r=26 * S(p, .75)), 'foreR': dict(r=16 + 12 * S(p, .7)), 'armL': dict(r=3 * S(p, .25), y=2 * S(2 * p, .4)), 'staff': dict(r=9 + 3 * S(p, .2)),
-         'tail': dict(x=-196, y=-30, r=-50 + 7 * S(2 * p, .05)), 'tail2': dict(r=-10 + 15 * S(2 * p, -.15)), 'flap': dict(r=-9 + 4 * S(2 * p, .2))}
+C = lambda t, a=0.0: S(t, a + .25)
+def run(A, p):  # p = 한 바퀴(두 걸음). 0 = 가까운 발이 닿는 순간: 먼 팔이 앞으로, 지팡이 든 팔은 뒤로
+    a, up = C(p), C(2 * p, -.86); hip, chest = -9 + 4 * a, -15 + 3.5 * C(2 * p, -.3); armL = -2 - 9 * a
+    P = {'hip': dict(r=hip, x=4 * a), 'chest': dict(r=chest, sy=1 + .05 * up), 'head': dict(r=15 - 4 * C(2 * p, -.42), y=-3 - 7 * C(2 * p, -.95)),
+         'armR': dict(r=-4 + 32 * a, x=10 * a, sy=.94), 'foreR': dict(r=104 + 24 * a, sy=.88), 'armL': dict(r=armL, x=-7 * a, y=-4 * C(2 * p, -.98)), 'staff': dict(r=17 + 5 * C(p, -.1) + 3 * C(2 * p, -.1) - hip - chest - armL),
+         'tail': dict(x=-190, y=-40, r=-62 + 9 * C(2 * p, -.05), sx=1.06, sy=1.06), 'tail2': dict(r=-6 + 24 * C(2 * p, -.24)), 'flap': dict(r=-13 + 8 * C(2 * p, -.12))}
     return stride(A, P, p, [('ft1', 330, 866), ('ft1', 450, 866), ('ft2', 406, 870), ('ft2', 526, 870)], 1.06)
 def idle(A, t):
     b = S(t); return {'chest': dict(y=-3.2 * b, sy=1 + .006 * b), 'head': dict(y=-2.2 * S(t, -.08), r=.9 * S(t, -.12)), 'armR': dict(r=1.6 * S(t, -.1)), 'armL': dict(y=-1.2 * S(t, -.05)), 'staff': dict(r=1.0 * S(t, -.15)), 'flap': dict(r=1.2 * S(t, -.2)), 'tail': dict(r=2.4 * S(t, -.2)), 'tail2': dict(r=3.6 * S(t, -.32))}

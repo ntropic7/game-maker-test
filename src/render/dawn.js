@@ -6,8 +6,11 @@ import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../c
 import { PEN_INK } from './pen.js';
 import { prDrawBush, prDrawHouse, prDrawTower, prDrawTree } from './propArt.js';
 import { vsDawnBank, vsDawnCloud, vsDawnRidge, vsDawnSky } from './vistaArt.js';
+import { GAIT_STRIDE, gaitTurn } from './gait.js';
 
 const DAWN_RISE = 3.0; // 어둠이 다 걷히는 데 걸리는 초
+// 만세 뛰기 한 번(0~1): 0.95초마다 뛰고 잠깐 선다
+const dwHop = (clock, lag) => clamp((((clock + lag) / 0.95) % 1) / 0.74, 0, 1);
 const MAX_GATHER = 16;
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
 const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
@@ -344,7 +347,8 @@ export function createDawnScene(roadAt) {
       const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
       const y = lerp(player.y, lh.y + 126, k);
       Object.assign(lead, player, { x: lerp(player.x, lh.x, k), moving: k > 0 && k < 1, facing: player.x > lh.x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
-      lead.y = y - (k < 1 ? 0 : Math.max(0, Math.sin(clock * 6.4)) * 9);
+      lead.y = y;
+      lead.hop = k < 1 ? undefined : dwHop(clock, 0); // 몸만 뜬다(그림자는 땅에)
       return lead;
     },
     // 말풍선 위치: 새벽 모임에 선 이름 있는 주민(예: 누리)의 자리
@@ -372,11 +376,9 @@ export function createDawnScene(roadAt) {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
-      const hop = fig.walking ? 0 : Math.max(0, Math.sin(clock * 6.4 + fig.id * 1.9)) * 6;
-      sprites.draw(ctx, 'villager', fig.x, fig.y - hop, {
-        time: clock * (fig.walking ? 1.6 : 1) + fig.id * 0.29, moving: fig.walking, named: fig.named, variant: fig.variant, lit: true,
-        pose: fig.walking ? 'walk' : 'cheer', flip: fig.tx < lh.x, alpha: fig.alpha,
-      });
+      const look = { time: clock + fig.id * 0.29, named: fig.named, variant: fig.variant, lit: true, flip: fig.tx < lh.x, alpha: fig.alpha };
+      if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
+      else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
     },
     // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 사람들(crowd: 제 빛깔 그대로 한 번 더) → 빛살 → 해돋이 띠
     drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd) {

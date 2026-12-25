@@ -9,6 +9,7 @@ import { createRng } from '../core/rng.js';
 import { TAU, dist, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { isOnScreen } from './camera.js';
+import { OK_NIGHT, buildOutskirts } from './outskirts.js';
 
 const FY = NIGHTS.ferry;
 const FY_W = FY.world.width;
@@ -349,13 +350,13 @@ export function* ferryWorldSteps() {
     if (nearPath(x, y, pad) || nearBridge(x, y, 30 + pad)) return false;
     return props.every(prop => dist(x, y, prop.x, prop.y) > (prop.kind === 'tree' || prop.kind === 'fhouse' ? Math.max(44, gap) : gap));
   };
-  // 가장자리 숲(강이 닿는 좌우 끝은 비운다)
+  // 가장자리 숲(강이 닿는 좌우 끝은 비운다). 주인공이 갈 수 있는 끝보다 바깥이라 몸을 가리지 않는다
   for (let x = 20; x < width; x += 46) {
-    for (const y of [26, height - 6]) props.push({ kind: 'tree', x: x + rng.range(-10, 10), y: y + rng.range(-6, 6), variant: rng.next() < 0.65 ? 7 : rng.int(4, 6), edge: true });
+    for (const y of [26, height + 50]) props.push({ kind: 'tree', x: x + rng.range(-10, 10), y: y + rng.range(-6, 6), variant: rng.next() < 0.65 ? 7 : rng.int(4, 6), edge: true });
   }
-  for (let y = 70; y < height - 20; y += 50) {
+  for (let y = 70; y < height + 40; y += 50) {
     if (y > FY_TOP - 50 && y < FY_BOTTOM + 50) continue;
-    for (const x of [8, width - 8]) props.push({ kind: 'tree', x: x + rng.range(-6, 6), y: y + rng.range(-10, 10), variant: rng.next() < 0.65 ? 7 : rng.int(4, 6), edge: true });
+    for (const x of [-20, width + 20]) props.push({ kind: 'tree', x: x + rng.range(-6, 6), y: y + rng.range(-10, 10), variant: rng.next() < 0.65 ? 7 : rng.int(4, 6), edge: true });
   }
   // 건넛마을 기둥 집(과수원 집 재채색): 강에 가까운 집부터 창이 켜진다.
   for (const [x, y] of [[340, 476], [646, 470], [744, 520], [356, 336], [624, 322], [372, 200], [604, 204]]) {
@@ -445,6 +446,10 @@ export function* ferryWorldSteps() {
   const walk = fyBakePlanks(rng);
   yield 8;
 
+  // 9) 맵 밖의 숲(강은 비워 두고 drawFarRiver가 잇는다)
+  const outside = buildOutskirts({ width, height, trees: [7, 7, 4, 7, 5, 7, 6], soil: '#0c1c20', seam: 0, water: [FY_TOP, FY_BOTTOM] });
+  yield 9;
+
   function drawGround(target, camera) {
     const halfW = camera.viewW / 2 + 40;
     const halfH = camera.viewH / 2 + 40;
@@ -453,6 +458,7 @@ export function* ferryWorldSteps() {
     const ex = clamp(camera.x + halfW, 0, width);
     const ey = clamp(camera.y + halfH, 0, height);
     if (ex > sx && ey > sy) target.drawImage(canvas, sx * FY_SCALE, sy * FY_SCALE, (ex - sx) * FY_SCALE, (ey - sy) * FY_SCALE, sx, sy, ex - sx, ey - sy);
+    outside.draw(target, camera);
   }
   return { id: 'ferry', canvas, scale: FY_SCALE, props, houses, paths: FY_PATHS, puddles, drawGround, ripple, fogTiles, deck, walk };
 }
@@ -828,8 +834,8 @@ export function createFerryFx({ ctx, camera, particles, sprites, world }) {
     if (!riverVisible()) return;
     const left = camera.x - camera.viewW / 2 - 20;
     const right = camera.x + camera.viewW / 2 + 20;
-    if (left < 0) drawOffMapRiver(left, 0);
-    if (right > FY_W) drawOffMapRiver(FY_W, right);
+    if (left < 0) drawFarRiver(-1);
+    if (right > FY_W) drawFarRiver(1);
     const tile = world.ripple;
     for (const [speed, alpha, phase] of [[9, 0.6, 0], [-5, 0.38, 137]]) {
       const off = ((((clock * speed + phase) % tile.w) + tile.w) % tile.w);
@@ -839,26 +845,41 @@ export function createFerryFx({ ctx, camera, particles, sprites, world }) {
       }
     }
     ctx.globalAlpha = 1;
+    if (left < -40) drawFarNight(-1);
+    if (right > FY_W + 40) drawFarNight(1);
     drawFog(state, left, right);
     const deck = world.deck;
     if (deck.x + deck.w > left && deck.x < right) ctx.drawImage(deck.canvas, deck.x, deck.y, deck.w, deck.h);
     if (FY_PONT_CX + 70 > left && FY_PONT_CX - 70 < right) drawPontoon();
   }
 
-  // 맵 밖(가장자리 너머)으로 이어지는 강: 땅 캔버스는 맵 안만 담으므로 보이는 구간만 단순하게 채운다.
-  function drawOffMapRiver(x0, x1) {
+  // 맵 밖으로 이어지는 강(side −1 서쪽 · 1 동쪽): 땅 캔버스는 맵 안만 담으므로 단순하게 채우고, 멀어질수록 밤에 잠긴다
+  function drawFarRiver(side) {
+    const x0 = side < 0 ? 0 : FY_W;
+    const far = x0 + side * 372; // outskirts.js가 칠한 끝
+    const x = Math.min(x0, far);
+    const w = Math.abs(far - x0);
     const t0 = fyTopEdge(x0);
     const b0 = fyBottomEdge(x0);
     ctx.fillStyle = 'rgba(40,46,40,0.92)';
-    ctx.fillRect(x0, t0 - 12, x1 - x0, 12);
-    ctx.fillRect(x0, b0, x1 - x0, 12);
+    ctx.fillRect(x, t0 - 12, w, 12);
+    ctx.fillRect(x, b0, w, 12);
     ctx.fillStyle = '#0f2a36';
-    ctx.fillRect(x0, t0, x1 - x0, b0 - t0);
+    ctx.fillRect(x, t0, w, b0 - t0);
     ctx.fillStyle = 'rgba(4,16,24,0.42)';
-    ctx.fillRect(x0, FY_TOP + 30, x1 - x0, FY_BOTTOM - FY_TOP - 60);
+    ctx.fillRect(x, FY_TOP + 30, w, FY_BOTTOM - FY_TOP - 60);
     ctx.fillStyle = 'rgba(184,222,228,0.42)';
-    ctx.fillRect(x0, t0 - 0.6, x1 - x0, 1.3);
-    ctx.fillRect(x0, b0 - 0.6, x1 - x0, 1.3);
+    ctx.fillRect(x, t0 - 0.6, w, 1.3);
+    ctx.fillRect(x, b0 - 0.6, w, 1.3);
+  }
+  // 물결까지 그린 뒤에 덮는 밤(강 끝이 잘려 보이지 않게)
+  function drawFarNight(side) {
+    const x0 = side < 0 ? 0 : FY_W;
+    const fade = ctx.createLinearGradient(x0 + side * 40, 0, x0 + side * 330, 0);
+    fade.addColorStop(0, 'rgba(11,22,32,0)');
+    fade.addColorStop(1, OK_NIGHT);
+    ctx.fillStyle = fade;
+    ctx.fillRect(side < 0 ? x0 - 420 : x0 + 40, FY_TOP - 14, 380, FY_BOTTOM - FY_TOP + 28);
   }
 
   function drawFog(state, left, right) {

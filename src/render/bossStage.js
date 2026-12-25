@@ -16,7 +16,8 @@ export const BS_INTRO = Object.freeze({
   short: Object.freeze({ pan: 0.35, reveal: 0.72, hold: 1.08, out: 0.35 }),
 });
 // 처치 시간(초): shake 떨림(판 멈춤), rise 불씨가 떠오름, fly 주인공에게 날아옴
-export const BS_DEATH = Object.freeze({ shake: 1.0, rise: 0.75, fly: 0.62, tail: 0.5 });
+// 처치: 떨림(shake) → 터짐 · 불씨가 솟음(rise) → 주인공에게 날아감(fly). back = 터진 뒤 카메라가 주인공에게 돌아오는 시간(그동안도 판은 멈춰 있다)
+export const BS_DEATH = Object.freeze({ shake: 1.0, back: 0.42, rise: 0.75, fly: 0.62, tail: 0.5 });
 const BS_FIGHT_ZOOM = 0.9; // 보스전 동안 카메라가 이만큼 물러난다(큰 몸과 넓은 싸움터)
 const BS_WIDTH = Object.freeze({ kingBurr: 230, queenSpider: 316, beetle: 262 }); // 그림 폭(1배): 등장 때 화면에 꽉 차게
 
@@ -87,7 +88,7 @@ export function createBossStage({ ctx, camera, particles }) {
   let gained = 0; // 주인공 둘레를 도는 불씨 수(날아와 닿은 것만)
   let home = null; // 새벽에 등대로 돌아가는 불씨 { x, y(등실), t, n, in(들어간 수) }
   const out = [];
-  const cueNow = { alt: 0, eyes: 1, heat: 1, open: 0, mode: 'still', k: 0, sx: 1, sy: 1, dy: 0, lean: 0, shadow: 1 };
+  const cueNow = { alt: 0, eyes: 1, heat: 1, open: 0, mode: 'still', k: 0, sx: 1, sy: 1, dy: 0, lean: 0, shadow: 1, walk: 0, go: 0 };
   const hidden = { ...cueNow, alt: 6000, eyes: 0, heat: 0, shadow: 0 };
   const viewNow = { on: false, follow: 0, x: 0, y: 0, zoom: 1, dark: 0, fight: 1 };
 
@@ -156,6 +157,8 @@ export function createBossStage({ ctx, camera, particles }) {
     c.dy = 0;
     c.lean = 0;
     c.shadow = 1;
+    c.walk = 0;
+    c.go = 0;
     const at = k => pan + reveal * k;
     if (sc.kind === 'kingBurr') {
       // 하늘에서 떨어진다 → 쿵 → 눈을 뜬다
@@ -197,7 +200,10 @@ export function createBossStage({ ctx, camera, particles }) {
       const walked = clamp((Math.floor(step) + easeOutCubic(clamp(k * 1.7, 0, 1))) / 3, 0, 1);
       c.dy = -150 * (1 - walked) * sc.s;
       c.mode = 'walk';
-      c.lean = Math.sin(step * Math.PI) * 0.035;
+      // 한 걸음마다 두 무리의 다리가 번갈아 디딘다: 발을 옮기는 동안만 몸이 나아간다
+      c.walk = walked * 1.5;
+      c.go = 1;
+      c.lean = Math.sin(walked * 3 * Math.PI) * 0.035;
       c.eyes = clamp((p1 - 0.12) / 0.2, 0, 1);
       c.heat = 0.35 + 0.65 * p1;
       for (let i = 0; i < 3; i++) {
@@ -244,9 +250,9 @@ export function createBossStage({ ctx, camera, particles }) {
     if (!BA_R[kind]) return;
     const last = baPoseFor(e);
     const s = (e.radius || BA_R[kind]) / BA_R[kind];
-    const pose = baPose({ ...last, x: e.x, y: e.y, s, alt: 0, roll: 0, sx: 1, sy: 1, open: 1, eyes: 1, white: 0, crouch: 0, mode: kind === 'queenSpider' ? 'spread' : 'still', k: 1, phase2: true });
+    const pose = baPose({ ...last, x: e.x, y: e.y, s, alt: 0, roll: 0, sx: 1, sy: 1, open: 1, eyes: 1, white: 0, crouch: 0, go: 0, hop: 0, sway: 0, mode: kind === 'queenSpider' ? 'spread' : 'still', k: 1, phase2: true });
     intro = null;
-    death = { kind, x: e.x, y: e.y, s, t: muted ? BS_DEATH.shake : 0, pose, n, fired: 0, ex: 0, ey: 0, gone: false };
+    death = { kind, x: e.x, y: e.y, s, t: muted ? BS_DEATH.shake : 0, held: !muted, pose, n, fired: 0, ex: 0, ey: 0, gone: false };
     signal('deathStart', kind, { n });
   }
   function updateDeath(dt, state) {
@@ -354,9 +360,10 @@ export function createBossStage({ ctx, camera, particles }) {
     }
   }
 
-  // main.js가 판을 멈춰야 하는 동안(등장 전체 · 처치의 떨림)
+  // main.js가 판을 멈춰야 하는 동안(등장 전체 · 처치의 떨림부터 카메라가 주인공에게 돌아올 때까지).
+  // 카메라가 주인공을 떠나 있는 동안에는 판이 흐르지 않는다(안 보이는 데서 맞지 않게)
   function holding() {
-    return Boolean(intro) || Boolean(death && death.t < BS_DEATH.shake);
+    return Boolean(intro) || Boolean(death && death.held && death.t < BS_DEATH.shake + BS_DEATH.back);
   }
   const introOn = () => Boolean(intro);
   // 말풍선 · 숫자가 물러나 있어야 하는 동안(등장 · 처치 · 불씨가 주인공에게 닿을 때까지)
@@ -398,10 +405,10 @@ export function createBossStage({ ctx, camera, particles }) {
       const push = since < 0 ? lerp(0.86, 1, clamp((sc.t - pan) / reveal, 0, 1)) : since < 0.12 ? lerp(1, 0.84, since / 0.12) : lerp(0.84, 0.94, easeOutCubic(clamp((since - 0.12) / hold, 0, 1)));
       v.zoom = reduce ? lerp(1, full * 0.86, v.follow) : lerp(1, full * push, v.follow);
       v.dark = since < 0 ? p0 : lerp(1, 0.18, clamp(since / 0.14, 0, 1)) * (1 - p3);
-    } else if (death && death.t < BS_DEATH.shake + BS_DEATH.rise) {
+    } else if (death && death.held && death.t < BS_DEATH.shake + BS_DEATH.back) {
       const d = death;
       const inK = easeOutCubic(clamp(d.t / 0.35, 0, 1));
-      const outK = easeInOutSine(clamp((d.t - BS_DEATH.shake - 0.25) / (BS_DEATH.rise - 0.25), 0, 1));
+      const outK = easeInOutSine(clamp((d.t - BS_DEATH.shake - 0.1) / (BS_DEATH.back - 0.1), 0, 1));
       v.on = true;
       v.follow = inK * (1 - outK) * 0.82;
       v.x = d.x;

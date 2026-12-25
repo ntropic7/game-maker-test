@@ -6,7 +6,7 @@ import { TAU, clamp } from '../core/math.js';
 import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
-import { heroShot } from '../render/heroShot.js';
+import { heroShot, shotHop } from '../render/heroShot.js';
 import { penGlow } from '../render/pen.js';
 import { vsNight } from '../render/vistaArt.js';
 
@@ -217,19 +217,22 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     if (S.tall < TT_LOW) return;
     const id = char();
     if (id !== shown) { shown = id; popAt = t; }
-    const pop = clamp((t - popAt) / 0.34, 0, 1);
-    const bounce = pop < 1 ? 1 + Math.sin(pop * Math.PI) * 0.09 * (1 - pop) : 1; // 다른 캐릭터를 고르면 폴짝
-    const hop = pop < 1 ? Math.sin(pop * Math.PI) * S.tall * 0.09 : 0;
-    g.save();
-    g.translate(S.x - 2 * S.k, S.feet - hop);
-    penGlow(g, 6 * S.k, -30 * S.k, 46 * S.k, '#ffd98a', 0.24);
-    g.scale(S.k / bounce, S.k * bounce);
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
+    const pop = clamp((t - popAt) / 0.46, 0, 1); // 다른 캐릭터를 고르면 폴짝
+    const x0 = S.x - 2 * S.k;
+    penGlow(g, x0 + 6 * S.k, S.feet - 30 * S.k, 46 * S.k, '#ffd98a', 0.24);
     // 구워 둔 여덟 장을 천천히 이어 붙인다. 5번 장에 막 들어선 잠깐만 눈을 감는다(두 숨에 한 번)
     const f = (t * 3) % 8;
-    heroShot(g, id, f >= 5 && f < 5.42 && Math.floor((t * 3) / 8) % 2 === 0 ? 5 : f, S.k * S.px);
-    g.restore();
+    const shot = f >= 5 && f < 5.42 && Math.floor((t * 3) / 8) % 2 === 0 ? 5 : f;
+    if (pop < 1) shotHop(g, x0, S.feet, S.k, pop, S.tall * 0.1, c => heroShot(c, id, shot, S.k * S.px, null, true));
+    else {
+      g.save();
+      g.translate(x0, S.feet);
+      g.scale(S.k, S.k);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      heroShot(g, id, shot, S.k * S.px);
+      g.restore();
+    }
     // 떠다니는 불티
     g.save();
     g.globalCompositeOperation = 'screen';

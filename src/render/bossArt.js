@@ -6,6 +6,7 @@
 // 굽는 해상도는 렌더 배율을 따른다(setScale): 늘려서 흐려지지 않게. 다리처럼 움직이는 것만 매 프레임 그린다.
 import { TAU, clamp, lerp } from '../core/math.js';
 import { glowSprite } from './particles.js';
+import { gaitSpeed } from './gait.js';
 
 export const BA_R = Object.freeze({ kingBurr: 54, queenSpider: 58, beetle: 66 });
 const BA_INK = '#0d0710';
@@ -368,23 +369,80 @@ const BA_QL = Object.freeze([
   Object.freeze({ rx: 24, ry: -68, kx: 78, ky: -168, ax: 116, ay: -112, fx: 134, fy: -52 }),
 ]);
 const baLegPts = { rx: 0, ry: 0, kx: 0, ky: 0, ax: 0, ay: 0, fx: 0, fy: 0 };
+// 걷는 발 하나(할당 없음). 발은 두 무리(set 0 · 1)가 번갈아 디딘다: 디딘 동안(BA_STANCE)은 땅에 붙어 몸이 지나가는 만큼 뒤로 밀리고, 나머지 동안 들어서 앞으로 옮긴다.
+// p.walk = 걸음이 돈 바퀴 수, p.go = 걷는 정도(0 섬), p.ux · p.uy = 가는 쪽, p.reach = 디딘 동안 몸이 지나가는 거리(1배 단위)
+const BA_STANCE = 0.58;
+const baStep = { x: 0, y: 0, up: 0 };
+function baStepAt(p, set, high) {
+  const w = p.walk + set * 0.5;
+  const k = w - Math.floor(w);
+  let along;
+  baStep.up = 0;
+  if (k < BA_STANCE) along = 0.5 - k / BA_STANCE;
+  else {
+    const u = (k - BA_STANCE) / (1 - BA_STANCE);
+    along = u * u * (3 - 2 * u) - 0.5;
+    baStep.up = Math.sin(u * Math.PI) * high * p.go;
+  }
+  baStep.x = p.ux * along * p.reach * p.go;
+  baStep.y = p.uy * along * p.reach * p.go * 0.8;
+  return baStep;
+}
+// 보스의 걸음을 자세 p에 적는다. stride = 한 바퀴(두 걸음)에 나아가는 거리(월드). 발이 막 땅에 닿았으면 true
+export function baWalk(e, p, now, stride) {
+  const g = gaitSpeed(e, now);
+  if (g.at !== now) {
+    const dt = g.at === undefined ? 0 : Math.min(0.1, now - g.at);
+    if (g.go === undefined) { g.go = 0; g.ux = 0; g.uy = 1; }
+    g.at = now;
+    const before = Math.floor(g.p * 2);
+    g.p += g.step / stride;
+    g.step = 0;
+    g.go += (Math.min(1, g.v / 24) - g.go) * Math.min(1, dt * 8);
+    if (g.v > 8) {
+      const k = Math.min(1, dt * 7);
+      g.ux += (g.dx / g.v - g.ux) * k;
+      g.uy += (g.dy / g.v - g.uy) * k;
+    }
+    g.thud = g.go > 0.4 && Math.floor(g.p * 2) !== before;
+  }
+  p.walk = g.p;
+  p.go = g.go;
+  p.ux = g.ux;
+  p.uy = g.uy;
+  p.reach = (stride / p.s) * BA_STANCE;
+  const w = g.p * TAU;
+  p.hop = Math.abs(Math.sin(w)) * 6 * g.go;
+  p.sway = Math.sin(w) * 4 * g.go;
+  return g.thud;
+}
+// 연출(bossStage)이 걸음을 정할 때: 화면 앞쪽으로 걸어 나온다. stride = 한 바퀴에 나아가는 거리(월드)
+export function baWalkCue(p, cue, stride) {
+  p.walk = cue.walk;
+  p.go = cue.go;
+  p.ux = 0;
+  p.uy = 1;
+  p.reach = (stride / p.s) * BA_STANCE;
+  p.hop = Math.abs(Math.sin(cue.walk * TAU)) * 7 * cue.go;
+  p.sway = Math.sin(cue.walk * TAU) * 5 * cue.go;
+}
 // 걷기는 대각 네 다리씩. mode: 'walk' | 'aim'(앞다리를 치켜든다, k) | 'hang'(실에 매달려 오므린다) | 'spread'(포효 · 소환: 활짝, k) | 'still'
-function baQueenLeg(i, side, mode, k, time, crouch) {
+function baQueenLeg(i, side, p, mode, k, time, crouch) {
   const q = BA_QL[i];
   const out = baLegPts;
-  const wave = time * 6 + ((i + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-  const walking = mode === 'walk';
-  const lift = walking ? Math.max(0, Math.sin(wave)) * 13 : 0;
-  const slide = walking ? Math.cos(wave) * 7 : 0;
-  const sway = Math.sin(time * 1.8 + i * 1.3 + side) * 1.6;
-  out.rx = q.rx;
-  out.ry = q.ry + crouch;
-  out.kx = q.kx + slide * 0.4;
-  out.ky = q.ky + crouch * 1.5 - lift * 0.8 + sway;
-  out.ax = q.ax + slide * 0.8;
-  out.ay = q.ay + crouch * 0.8 - lift;
-  out.fx = q.fx + slide;
-  out.fy = q.fy - lift;
+  const foot = baStepAt(p, (i + (side > 0 ? 1 : 0)) % 2, 30);
+  const { up } = foot;
+  const ox = foot.x * side; // 다리는 side를 곱해 그리므로 가는 쪽은 되돌려 놓는다
+  const oy = foot.y;
+  const breathe = Math.sin(time * 1.8 + i * 1.3 + side) * 1.6;
+  out.rx = q.rx + p.sway * side;
+  out.ry = q.ry + crouch - p.hop;
+  out.kx = q.kx + ox * 0.5 + p.sway * side * 0.6 - up * 0.16;
+  out.ky = q.ky + oy * 0.4 + crouch * 1.5 - up * 0.72 - p.hop * 0.6 + breathe;
+  out.ax = q.ax + ox * 0.86;
+  out.ay = q.ay + oy * 0.8 + crouch * 0.8 - up * 1.02;
+  out.fx = q.fx + ox;
+  out.fy = q.fy + oy - up;
   if (mode === 'hang') {
     out.kx *= 0.62;
     out.ky = q.ky * 0.8 - 12;
@@ -426,11 +484,12 @@ function baLimb(p, x0, y0, x1, y1, w0, w1, bulge) {
   p.quadraticCurveTo(mx - nx * mw, my - ny * mw, x0 - nx * w0, y0 - ny * w0);
   p.closePath();
 }
-function baQueenLegs(g, back, mode, k, time, crouch) {
+function baQueenLegs(g, back, p) {
+  const { mode, k, time, crouch } = p;
   // 뒤 다리(3 · 2)는 배보다 먼저, 앞 다리(1 · 0)는 나중에
   for (const i of back ? [3, 2] : [1, 0]) {
     for (const side of [-1, 1]) {
-      const q = baQueenLeg(i, side, mode, k, time, crouch);
+      const q = baQueenLeg(i, side, p, mode, k, time, crouch);
       const shade = i >= 2 ? '#1d1330' : '#2f2148';
       const lite = i >= 2 ? '#3a2b58' : '#5c4888';
       g.lineJoin = 'round';
@@ -689,24 +748,33 @@ const BA_BL = Object.freeze([
   Object.freeze({ rx: 46, ry: -46, kx: 92, ky: -62, fx: 104, fy: -6 }),
   Object.freeze({ rx: 48, ry: -58, kx: 100, ky: -88, fx: 122, fy: -26 }),
 ]);
-function baBeetleLegs(g, time, mode) {
+function baBeetleLegs(g, p) {
+  const hang = p.mode === 'hang';
   for (const i of [2, 1, 0]) {
-    const q = BA_BL[i];
+    const o = BA_BL[i];
     for (const side of [-1, 1]) {
-      const wave = time * 5 + ((i + (side > 0 ? 1 : 0)) % 2) * Math.PI;
-      const lift = mode === 'walk' ? Math.max(0, Math.sin(wave)) * 10 : 0;
-      const slide = mode === 'walk' ? Math.cos(wave) * 4 : mode === 'charge' ? -6 : 0;
+      // 세 다리씩 번갈아 딛는다. 뜬 동안은 발을 배 밑으로 모아 늘어뜨리고, 내려앉으면 옆으로 버틴다(crouch)
+      const foot = baStepAt(p, (i + (side > 0 ? 1 : 0)) % 2, p.mode === 'charge' ? 24 : 18);
+      const ox = foot.x * side;
+      const kick = hang ? Math.sin(p.time * 9 + i * 2 + side) * 4 : 0;
+      const q = baLegPts;
+      q.rx = o.rx;
+      q.ry = o.ry + p.crouch - p.hop;
+      q.kx = hang ? o.kx * 0.86 : o.kx + ox * 0.5 + p.crouch * 0.6;
+      q.ky = hang ? o.ky + 16 + kick : o.ky + foot.y * 0.4 + p.crouch * 0.9 - foot.up * 0.8 - p.hop * 0.5;
+      q.fx = hang ? o.fx * 0.6 + i * 4 : o.fx + ox + p.crouch * 0.5;
+      q.fy = hang ? o.fy + 18 - i * 4 + kick : o.fy + foot.y - foot.up;
       const dark = i === 2 ? '#1c0c12' : '#331620';
       g.lineJoin = 'round';
       g.strokeStyle = BA_INK;
       g.lineWidth = 2.8;
       g.fillStyle = dark;
       g.beginPath();
-      baLimb(g, side * q.rx, q.ry, side * (q.kx + slide), q.ky - lift, 9, 8, 1.2);
+      baLimb(g, side * q.rx, q.ry, side * q.kx, q.ky, 9, 8, 1.2);
       g.fill();
       g.stroke();
       g.beginPath();
-      baLimb(g, side * (q.kx + slide), q.ky - lift, side * (q.fx + slide), q.fy - lift, 8.6, 3, 1.1);
+      baLimb(g, side * q.kx, q.ky, side * q.fx, q.fy, 8.6, 3, 1.1);
       g.fill();
       g.stroke();
       // 톱니 가시 둘
@@ -714,8 +782,8 @@ function baBeetleLegs(g, time, mode) {
       g.lineWidth = 1.6;
       g.beginPath();
       for (const m of [0.34, 0.62]) {
-        const x = lerp(q.kx, q.fx, m) + slide;
-        const y = lerp(q.ky, q.fy, m) - lift;
+        const x = lerp(q.kx, q.fx, m);
+        const y = lerp(q.ky, q.fy, m);
         g.moveTo(side * (x + 5), y - 6);
         g.lineTo(side * (x + 19), y - 3);
         g.lineTo(side * (x + 5), y + 5);
@@ -725,9 +793,9 @@ function baBeetleLegs(g, time, mode) {
       // 발톱
       g.fillStyle = '#ffd890';
       g.beginPath();
-      g.moveTo(side * (q.fx + slide - 5), q.fy - lift - 4);
-      g.lineTo(side * (q.fx + slide + 9), q.fy - lift + 5);
-      g.lineTo(side * (q.fx + slide - 4), q.fy - lift + 3);
+      g.moveTo(side * (q.fx - 5), q.fy - 4);
+      g.lineTo(side * (q.fx + 9), q.fy + 5);
+      g.lineTo(side * (q.fx - 4), q.fy + 3);
       g.closePath();
       g.fill();
       g.stroke();
@@ -749,7 +817,8 @@ const baParts = {
   kingGlow01: baPart(-60, -58, 120, 120, g => baKingGlow(g, 0, 1)),
   kingGlow10: baPart(-60, -58, 120, 120, g => baKingGlow(g, 1, 0)),
   kingGlow11: baPart(-60, -58, 120, 120, g => baKingGlow(g, 1, 1)),
-  kingFeet: baPart(-44, -20, 88, 28, g => { baKingFoot(g, -1); baKingFoot(g, 1); }),
+  kingFootL: baPart(-44, -20, 44, 28, g => baKingFoot(g, -1)),
+  kingFootR: baPart(0, -20, 44, 28, g => baKingFoot(g, 1)),
   belly0: baPart(-82, -206, 164, 150, g => baQueenAbdomen(g, false)),
   belly1: baPart(-82, -206, 164, 150, g => baQueenAbdomen(g, true)),
   bellyGlow0: baPart(-70, -180, 140, 92, g => baQueenAbdomenGlow(g, false)),
@@ -818,7 +887,7 @@ function baDraw(g, name, white = 0) {
 }
 // 미리 굽기 목록(한 번에 하나씩: 등장 순간 프레임이 튀지 않게 renderer가 판 초반에 나눠 굽는다)
 const BA_WARM = Object.freeze({
-  kingBurr: ['kingFeet', 'king00', 'king01', 'kingGlow00', 'kingGlow01', 'king10', 'king11', 'kingGlow10', 'kingGlow11'],
+  kingBurr: ['kingFootL', 'kingFootR', 'king00', 'king01', 'kingGlow00', 'kingGlow01', 'king10', 'king11', 'kingGlow10', 'kingGlow11'],
   queenSpider: ['belly0', 'qhead0', 'qhead1', 'bellyGlow0', 'qeyes', 'belly1', 'bellyGlow1'],
   beetle: ['shellL0', 'shellR0', 'front0', 'frontGlow', 'shellGlowL0', 'shellGlowR0', 'shellL1', 'shellR1', 'front1', 'shellGlowL1', 'shellGlowR1'],
 });
@@ -829,7 +898,8 @@ export function bossArtWarm(kind) {
 // ───────────────────────── 한 마리 그리기 ─────────────────────────
 // pose = { x, y(발밑), s(배율), time, phase2, open 0~1(입 · 등껍질 · 앞다리), roll(구르기 각), squash, lean(기울기), mode, k, crouch, alt(떠 있는 높이), white, shade }
 // eyes 0~1 = 눈이 켜진 정도(등장: 어둠 속에서 하나씩), heat = 불씨 세기(1 보통, 포효 1.6)
-const baPoseDefaults = { x: 0, y: 0, s: 1, time: 0, phase2: false, open: 0, roll: 0, sx: 1, sy: 1, lean: 0, mode: 'walk', k: 0, crouch: 0, alt: 0, loom: 0, white: 0, shadow: 1, eyes: 1, heat: 1 };
+// walk · go · ux · uy · reach = 걸음(baWalk), hop · sway = 걸음에 맞춘 몸의 오르내림과 흔들림(발은 땅에 남는다)
+const baPoseDefaults = { x: 0, y: 0, s: 1, time: 0, phase2: false, open: 0, roll: 0, sx: 1, sy: 1, lean: 0, mode: 'walk', k: 0, crouch: 0, alt: 0, loom: 0, white: 0, shadow: 1, eyes: 1, heat: 1, walk: 0, go: 0, ux: 0, uy: 1, reach: 0, hop: 0, sway: 0 };
 export function baPose(over) {
   return Object.assign({}, baPoseDefaults, over);
 }
@@ -853,20 +923,22 @@ export function baLeapPose(e, p, t) {
   p.loom = 0;
   if (st === 'leapCrouch') {
     const k = clamp(1 - e.timer / (e.timerMax || 1), 0, 1);
-    p.crouch = 16 * k;
-    p.sx = 1 + 0.15 * k;
-    p.sy = 1 - 0.2 * k;
+    p.crouch = 18 * k;
+    p.sx = 1 + 0.17 * k + Math.sin(t * 60) * 0.012 * k;
+    p.sy = 1 - 0.23 * k;
     p.heat = 1 + 0.6 * k;
     p.open = 0;
     p.mode = 'still';
     return true;
   }
   if (st === 'leapAir') {
+    // 박차고 뜬다: 처음부터 빠르고, 떠나는 순간 가장 길게 늘어난다
     const past = (e.timerMax || 1) - e.timer;
     const up = clamp(past / 0.34, 0, 1);
-    p.alt = BA_SKY * up * up;
-    p.sx = 0.9;
-    p.sy = 1.14;
+    p.alt = BA_SKY * (0.5 * up + 0.5 * up * up);
+    const pull = 1 - clamp(past / 0.2, 0, 1);
+    p.sx = 0.9 - 0.12 * pull;
+    p.sy = 1.12 + 0.2 * pull;
     p.open = 1;
     p.heat = 1.5;
     p.mode = 'hang';
@@ -874,10 +946,11 @@ export function baLeapPose(e, p, t) {
     return true;
   }
   if (st === 'leapDrop') {
-    const k = clamp(e.timer / 0.2, 0, 1);
-    p.alt = BA_SKY * k * k;
-    p.sx = 0.92;
-    p.sy = 1.12;
+    // 떨어질수록 빨라져 가장 빠를 때 땅을 친다(전에는 땅 가까이에서 느려져 사뿐히 내려앉았다)
+    const k = 1 - clamp(e.timer / 0.26, 0, 1);
+    p.alt = BA_SKY * (1 - k * k);
+    p.sx = 0.92 - 0.08 * k;
+    p.sy = 1.1 + 0.16 * k;
     p.open = 1;
     p.heat = 1.5;
     p.mode = 'hang';
@@ -887,9 +960,9 @@ export function baLeapPose(e, p, t) {
   const since = e.leapAt === undefined ? 9 : t - e.leapAt;
   if (st === 'recover' && since >= 0 && since < 0.9) {
     const spring = Math.exp(-since * 5) * Math.cos(since * 15);
-    p.sy = 1 - 0.32 * spring;
-    p.sx = 1 + 0.26 * spring;
-    p.crouch = 8;
+    p.sy = 1 - 0.34 * spring;
+    p.sx = 1 + 0.28 * spring;
+    p.crouch = 8 + 16 * Math.max(0, spring);
     p.open = since < 0.4 ? 1 : 0;
     p.heat = 1.3;
     p.mode = 'still';
@@ -901,7 +974,7 @@ export function baLeapPose(e, p, t) {
 export function baCenter(kind, p, out) {
   const cy = kind === 'kingBurr' ? BA_KING_CY : kind === 'queenSpider' ? -112 : -84;
   out.x = p.x;
-  out.y = p.y + cy * p.s * p.sy - p.alt;
+  out.y = p.y + (cy * p.sy - p.hop) * p.s - p.alt;
   return out;
 }
 function baShadow(g, rx, ry, alpha) {
@@ -912,6 +985,17 @@ function baShadow(g, rx, ry, alpha) {
   g.ellipse(0, 0, rx, ry, 0, 0, TAU);
   g.fill();
   g.restore();
+}
+
+// 배는 걸음보다 조금 늦게 출렁이고, 등은 디디는 쪽으로 기운다(몸과 불빛이 같은 자리에 오도록 함께 쓴다)
+function baBellyMove(g, p) {
+  const late = Math.sin(p.walk * TAU - 0.9) * p.go;
+  g.translate(p.sway + late * 3 - p.ux * 5 * p.go, p.crouch * 0.8 - p.open * 5 + Math.sin(p.time * 2.4) * 1.6 - p.hop - Math.abs(late) * 4);
+  g.rotate(late * 0.045 - p.ux * 0.05 * p.go);
+}
+function baBeetleMove(g, p) {
+  g.translate(p.sway, Math.sin(p.time * 2.2) * 1.4 + p.crouch - p.hop);
+  g.rotate((p.sway / 4) * 0.028);
 }
 
 // ① 몸(어둠 막 아래)
@@ -929,27 +1013,33 @@ export function drawBossBody(g, kind, p) {
   if (p.lean) g.rotate(p.lean);
   if (kind === 'kingBurr') {
     const pose = p.phase2 ? 1 : 0;
-    if (!p.roll) baDraw(g, 'kingFeet', p.white);
-    g.translate(0, BA_KING_CY * p.sy);
+    // 구르거나 뜬 동안은 발을 몸속에 넣는다
+    if (Math.abs(p.roll) < 0.2 && p.alt < 40) for (const side of [-1, 1]) {
+      const foot = baStepAt(p, side < 0 ? 0 : 1, 15);
+      g.save();
+      g.translate(foot.x + side * p.crouch * 0.4, foot.y * 0.6 - foot.up);
+      baDraw(g, side < 0 ? 'kingFootL' : 'kingFootR', p.white);
+      g.restore();
+    }
+    g.translate(p.sway, BA_KING_CY * p.sy - p.hop + p.crouch * 0.4);
+    g.scale(p.sx, p.sy); // 눌림은 땅을 기준으로, 그다음에 구른다
     if (p.roll) g.rotate(p.roll);
-    g.scale(p.sx, p.sy);
     baDraw(g, `king${pose}${p.open > 0.5 ? 1 : 0}`, p.white);
   } else if (kind === 'queenSpider') {
     g.scale(p.sx, p.sy);
-    baQueenLegs(g, true, p.mode, p.k, p.time, p.crouch);
+    baQueenLegs(g, true, p);
     g.save();
-    g.translate(0, p.crouch * 0.8 - p.open * 5 + Math.sin(p.time * 2.4) * 1.6);
+    baBellyMove(g, p);
     baDraw(g, p.phase2 ? 'belly1' : 'belly0', p.white);
     g.restore();
-    baQueenLegs(g, false, p.mode, p.k, p.time, p.crouch);
-    g.translate(0, p.crouch);
+    baQueenLegs(g, false, p);
+    g.translate(p.sway, p.crouch - p.hop);
     baDraw(g, p.open > 0.4 ? 'qhead1' : 'qhead0', p.white);
   } else {
     g.scale(p.sx, p.sy);
-    baBeetleLegs(g, p.time, p.mode);
+    baBeetleLegs(g, p);
     const hot = p.phase2 ? 1 : 0;
-    const bob = Math.sin(p.time * 2.2) * 1.4 + p.crouch;
-    g.translate(0, bob);
+    baBeetleMove(g, p);
     // 등껍질 속(벌어지면 보이는 불씨)
     if (p.open > 0.02) {
       g.fillStyle = baRadial(g, 0, -92, 4, 0, -88, 62, [[0, '#fff6c8'], [0.35, '#ffb040'], [0.75, '#c83a0c'], [1, '#2a0804']]);
@@ -993,9 +1083,9 @@ export function drawBossGlow(g, kind, p, heat = p.heat) {
     g.globalAlpha = base;
   };
   if (kind === 'kingBurr') {
-    g.translate(0, BA_KING_CY * p.sy);
+    g.translate(p.sway, BA_KING_CY * p.sy - p.hop + p.crouch * 0.4);
+    g.scale(p.sx, p.sy); // 눌림은 땅을 기준으로, 그다음에 구른다
     if (p.roll) g.rotate(p.roll);
-    g.scale(p.sx, p.sy);
     halo(0, 24, 62 + 10 * heat, p.phase2 ? '#ff5a1e' : '#ff8a2a', 0.42 * heat);
     g.globalAlpha = base * Math.min(1, 0.75 + 0.25 * heat) * p.eyes;
     if (p.eyes < 0.98) {
@@ -1006,13 +1096,13 @@ export function drawBossGlow(g, kind, p, heat = p.heat) {
   } else if (kind === 'queenSpider') {
     g.scale(p.sx, p.sy);
     g.save();
-    g.translate(0, p.crouch * 0.8 - p.open * 5 + Math.sin(p.time * 2.4) * 1.6);
+    baBellyMove(g, p);
     halo(core.x, core.y, 74 + 14 * heat, p.phase2 ? '#ff5a1e' : '#ff8a3a', (p.phase2 ? 0.6 : 0.42) * heat);
     g.globalAlpha = base * Math.min(1, 0.6 + 0.4 * heat);
     baDraw(g, p.phase2 ? 'bellyGlow1' : 'bellyGlow0');
     g.globalAlpha = base;
     g.restore();
-    g.translate(0, p.crouch);
+    g.translate(p.sway, p.crouch - p.hop);
     if (p.eyes >= 0.98) baDraw(g, 'qeyes');
     else {
       // 여덟 눈이 하나씩 켜진다(큰 눈 둘이 마지막)
@@ -1030,8 +1120,7 @@ export function drawBossGlow(g, kind, p, heat = p.heat) {
     }
   } else {
     g.scale(p.sx, p.sy);
-    const bob = Math.sin(p.time * 2.2) * 1.4 + p.crouch;
-    g.translate(0, bob);
+    baBeetleMove(g, p);
     const hot = p.phase2 ? 1 : 0;
     if (p.open > 0.02) {
       const flick = Math.sin(p.time * 13);

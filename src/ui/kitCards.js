@@ -1,8 +1,9 @@
-// v0.28 고르기 창(첫 무기 · 레벨 업 · 금빛 등불 · 진화): 카드 셋을 나란히 놓고 그림이 먼저 말한다.
-// 새로 얻는 무기 · 속성은 움직이는 그림(render/kitArt.js), 이미 가진 것은 칠한 아이콘 + 단계 점. 글은 한 카드에 이름과 한두 줄뿐이다.
+// 고르기 창(첫 무기 · 레벨 업 · 금빛 등불 · 진화): 가로로 넓은 카드 셋을 아래쪽에 쌓는다.
+// v0.28에는 작은 카드 셋을 나란히 놓았는데 오너가 "카드크기는 이전이 좋다, 카드의 종류가 표기되면 좋겠다"고 했다(테스트 #9).
+// 왼쪽은 그림(무기 · 속성은 움직인다), 오른쪽은 종류 + 단계 / 이름 / 하는 일 한두 줄. 종류는 이미 가진 것에도 빠짐없이 적는다.
 // 카드 모양은 core/kitDraft.js { kit, id, cat, name, icon, level, was, max, isNew, line, el, plus, fuse, pair, kind }.
 import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
-import { kaDraw, kaHas } from '../render/kitArt.js';
+import { kaDraw, kaHas, kaStart } from '../render/kitArt.js';
 import { kiCanvas, kiImg, kiName } from '../render/kitIcon.js';
 import { uiArrow, uiEsc, uiGx, uiIsLegend, uiItemIcon } from './bag.js';
 import { faceSvg } from './icons.js';
@@ -21,39 +22,43 @@ export function uiKitPips(level, was, max) {
   return `<span class="kc-pips">${Array.from({ length: max }, (_, i) => `<i class="${i < was ? 'on' : i < level ? 'on new' : ''}"></i>`).join('')}</span>`;
 }
 
+const UI_KIT_CAT = { weapon: '무기', element: '속성', gear: '장비', lighthouse: '등대', caravan: '구조대', instant: '즉시', evolution: '진화' };
+const uiKitGift = card => card.kind === 'gift' || card.kind === 'goldGift';
 const uiKitTag = card => {
-  if (card.kind === 'fuse') return '';
-  if (card.kind === 'instant') return '즉시';
-  if (card.kind === 'gift' || card.kind === 'goldGift') return '선물';
-  if (uiIsLegend(card)) return '전설';
-  if (!card.isNew) return '';
-  return { weapon: '새 무기', element: '새 속성', gear: '장비', lighthouse: '등대', caravan: '구조대' }[card.cat] || '';
+  if (uiKitGift(card)) return '선물';
+  const cat = UI_KIT_CAT[card.cat] || '';
+  return uiIsLegend(card) ? `전설 ${cat}` : cat;
 };
-const UI_KIT_TONE = { weapon: 'w', element: 'e', gear: 'g', lighthouse: 'v', caravan: 'v', instant: 'i', evolution: 'f' };
+const UI_KIT_TONE = { weapon: 'w', element: 'e', gear: 'g', lighthouse: 'l', caravan: 'c', instant: 'i', evolution: 'f' };
+const uiKitTone = card => (uiKitGift(card) ? 'f' : UI_KIT_TONE[card.cat] || 'w');
 const uiHexRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
 
 function uiKitCard(card, index) {
   const fuse = card.kind === 'fuse';
   const legend = uiIsLegend(card);
   const art = fuse ? card.pair.weapon : card.cat === 'element' ? `el-${card.id}` : card.id;
-  const demo = (fuse || card.isNew) && kaHas(art);
+  const demo = kaHas(art);
   const el = fuse ? card.el : card.cat === 'weapon' ? card.el || null : null;
   const pic = demo
     ? `<canvas class="kc-art" data-art="${uiEsc(art)}"${el ? ` data-el="${uiEsc(el)}"` : ''}></canvas>`
     : `<span class="kc-icon">${uiKitIcon(card, el)}</span>${card.from ? `<span class="kc-face">${faceSvg(card.from)}</span>` : ''}`;
   const tag = uiKitTag(card);
-  const level = card.plus ? `<span class="kc-plus">+${card.plus}</span>` : fuse || card.kind === 'instant' || card.kind === 'goldGift' ? '' : uiKitPips(card.level, card.was || 0, card.max);
+  const steps = !fuse && card.kind !== 'instant' && card.kind !== 'goldGift';
+  const level = card.plus ? `<span class="kc-plus">+${card.plus}</span>` : steps && (!card.isNew || card.level > 1) ? `${uiKitPips(card.level, card.was || 0, card.max)}<span class="kc-lv">${card.level}단계</span>` : '';
+  const fresh = steps && card.isNew && !card.start ? '<em class="kc-new">NEW</em>' : '';
   const parts = fuse
     ? `<span class="kc-sum">${kiImg(KIT_WEAPON_BY_ID[card.pair.weapon].icon)}<i class="kc-op">+</i>${kiImg(KIT_ELEMENT_BY_ID[card.el].icon)}</span>`
     : '';
-  const lines = String(card.line || '').split(' · ').filter(Boolean);
+  const said = String(card.line || '').split(' · ').filter(Boolean);
+  const lines = fuse && said.length > 2 ? [said[0], said.slice(1).join(' · ')] : said; // 진화 카드는 수치를 한 줄에 모은다: 셋이 한 화면에 다 들어가야 한다
   const ready = card.fuse ? '<span class="kc-ready">진화 가능</span>' : '';
-  const label = [`${index + 1}번`, tag, card.name, card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
+  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
   const color = card.el ? KIT_ELEMENT_BY_ID[card.el].color : null;
-  const cls = ['kc-card', `kc-${UI_KIT_TONE[card.cat] || 'w'}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : ''].filter(Boolean).join(' ');
-  return `<button class="${cls}" type="button" data-card="${uiEsc(card.id)}" data-cat="${uiEsc(card.cat)}" style="--i:${index}${color ? `;--kc:${uiHexRgb(color)}` : ''}" aria-label="${uiEsc(label)}">
-      <span class="kc-pic" aria-hidden="true">${pic}${tag ? `<em class="kc-tag">${tag}</em>` : ''}</span>
-      <span class="kc-body" aria-hidden="true">${parts}<b class="kc-name">${uiEsc(card.name)}</b>${level}<span class="kc-lines">${lines.map(line => `<span>${uiKitText(line)}</span>`).join('')}</span></span>${ready}
+  const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : ''].filter(Boolean).join(' ');
+  return `<button class="${cls}" type="button" data-card="${uiEsc(card.id)}" data-cat="${uiEsc(card.cat)}" style="--i:${index}${color ? `;--ke:${uiHexRgb(color)}` : ''}" aria-label="${uiEsc(label)}">
+      <span class="kc-pic" aria-hidden="true">${pic}</span>
+      <span class="kc-body" aria-hidden="true"><span class="kc-top"><em class="kc-tag">${tag}</em>${parts}${fresh}${level}</span>
+        <span class="kc-row"><b class="kc-name">${uiEsc(card.name)}</b>${ready}</span><span class="kc-lines">${lines.map(line => `<span>${uiKitText(line)}</span>`).join('')}</span></span>
       <kbd class="kc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }
@@ -75,12 +80,12 @@ export const uiKitAria = mode => (mode === 'start' ? '무기 고르기' : mode =
 
 // 카드 속 그림을 움직인다. 멈추는 함수를 돌려준다. 동작 줄이기면 한 장만 그린다
 export function uiKitPlay(root, char, reduced) {
-  const list = [...root.querySelectorAll('canvas.kc-art')].map((canvas, i) => {
+  const list = [...root.querySelectorAll('canvas.kc-art')].map(canvas => {
     const side = Math.max(60, canvas.clientWidth || 110);
     const px = Math.round(side * Math.min(2, window.devicePixelRatio || 1));
     canvas.width = px;
     canvas.height = px;
-    return { g: canvas.getContext('2d'), px, id: canvas.dataset.art, el: canvas.dataset.el || null, off: i * 0.45 };
+    return { g: canvas.getContext('2d'), px, id: canvas.dataset.art, el: canvas.dataset.el || null, off: kaStart(canvas.dataset.art) };
   });
   if (!list.length) return null;
   const paint = t => list.forEach(item => kaDraw(item.g, item.id, item.px, t === null ? null : t + item.off, char, item.el));
