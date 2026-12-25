@@ -1,6 +1,7 @@
 // 「지금 할 일」 한 줄(main.js hudFor가 hud.objective에 싣고, UI가 위쪽 HUD 아래에 그린다). 순수 함수(상태를 읽기만 한다).
-// v0.28(오너 테스트 #8 "게임중간중간나오는 메세지도 똑같아. 다 AI메세지같아"): 늘 떠 있던 줄(주민 찾기 · 더 모으기 · 보스 처치하기 …)을 없앴다.
-// 지금 안 하면 잃는 것과 판을 끝내는 데 필요한 것만, 명사로 짧게 띄운다. 위에 있는 것이 먼저다:
+// v0.28(오너 테스트 #8): 늘 떠 있던 줄(주민 찾기 · 더 모으기 · 보스 처치하기 …)을 없앴다. 지금 안 하면 잃는 것과 판을 끝내는 데 필요한 것만 띄운다.
+// v0.30(오너 테스트 #9 "중간중간 미션메세지도 그렇고"): "~하기 · ~구출"로 자른 말을 보통 게임이 미션을 시키는 말("~하세요!")로 바꿨다.
+// 위에 있는 것이 먼저다:
 //   첫 판 안내 → 납치 중인 주민 · 상자 → 둥지에 잡힌 주민 → 등대를 갉는 빛갉이 → 진화 준비 → 누리 · 모자란 주민
 // tone: guide(청록, 첫 판 안내) · danger(빨강, 잃기 직전) · gold(금빛, 진화 · 끝내기)
 import { missionGoal } from './mission.js';
@@ -8,20 +9,20 @@ import { fusedName } from './kit.js';
 import { nextFuse } from './fuse.js';
 
 const OBJ_STEP = Object.freeze({
-  move: Object.freeze({ key: 'step:move', text: '화면을 끌어 이동', tone: 'guide', icon: 'arrow' }),
-  moths: Object.freeze({ key: 'step:moths', text: '나방 잡기', tone: 'guide', icon: 'moth' }),
-  bori: Object.freeze({ key: 'step:bori', text: '할머니에게 가기', tone: 'guide', icon: 'people' }),
-  second: Object.freeze({ key: 'step:second', text: '주민 1명 더', tone: 'guide', icon: 'people' }),
-  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대로 데려가기', tone: 'guide', icon: 'tower' }),
+  move: Object.freeze({ key: 'step:move', text: '화면을 끌어서 움직이세요', tone: 'guide', icon: 'arrow' }),
+  moths: Object.freeze({ key: 'step:moths', text: '나방을 잡으세요', tone: 'guide', icon: 'moth' }),
+  bori: Object.freeze({ key: 'step:bori', text: '할머니를 구하세요', tone: 'guide', icon: 'people' }),
+  second: Object.freeze({ key: 'step:second', text: '주민을 한 명 더 구하세요', tone: 'guide', icon: 'people' }),
+  toLighthouse: Object.freeze({ key: 'step:toLighthouse', text: '등대로 데려가세요', tone: 'guide', icon: 'tower' }),
 });
 const OBJ_TEXT = Object.freeze({
-  owl: '납치된 주민 구출',
-  owlSeal: '빼앗긴 상자 되찾기',
-  nest: '납치된 주민 구출', // 채 가는 동안과 같은 말로(남은 시간은 둥지 둘레의 원이 보인다, loot.expireNests)
-  gnawer: '등대를 갉는 빛갉이 처치',
-  fuse: '등대에서 진화',
-  nuri: '누리를 등대로',
-  goal: '주민 {n}명 더',
+  owl: '납치된 주민을 구하세요!',
+  owlSeal: '빼앗긴 상자를 되찾으세요!',
+  nest: '납치된 주민을 구하세요!', // 잡혀가는 동안과 같은 말로(남은 시간은 둥지 둘레의 원이 보인다, loot.expireNests)
+  gnawer: '등대벌레부터 잡으세요!',
+  fuse: '등대로 가서 진화하세요!',
+  nuri: '누리를 등대로 데려가세요!',
+  goal: '주민을 {n}명 더 데려오세요!',
 });
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
@@ -57,7 +58,7 @@ export function objectivePace(memo, next, t) {
     memo.candKey = '';
     return memo.shown;
   }
-  // 진화를 고른 순간에는 바로 치운다(판 시간이 멎은 동안 "등대에서 진화"가 남아 있었다)
+  // 진화를 고른 순간에는 바로 치운다(판 시간이 멎은 동안 진화하라는 줄이 남아 있었다)
   if (memo.shown && memo.shown.fuse && !(next && next.fuse)) {
     memo.shown = next;
     memo.since = t;

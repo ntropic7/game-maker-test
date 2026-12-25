@@ -6,7 +6,7 @@ import { uiGx } from './bag.js';
 export const UI_BOSS_CARD = Object.freeze({
   kingBurr: Object.freeze({ n: 1, name: '왕밤송이', why: '등대 불을 먹고 커진 밤송이' }),
   queenSpider: Object.freeze({ n: 2, name: '왕거미', why: '등대 불을 먹고 커진 거미' }),
-  beetle: Object.freeze({ n: 3, name: '잿불 장수풍뎅이', why: '등대를 들이받은 놈' }),
+  beetle: Object.freeze({ n: 3, name: '장수풍뎅이', why: '등대를 들이받은 범인' }),
 });
 export const UI_EMBER_TOTAL = 3;
 
@@ -18,5 +18,5 @@ export function uiBossCardMarkup(kind) {
 
 // 되찾은 불씨 띠(ui.showAlert 꼴)
 export function uiEmberAlert(n) {
-  return { key: `ember:${n}`, text: `등대 불 ${n}/${UI_EMBER_TOTAL}`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
+  return { key: `ember:${n}`, text: `등대 불을 되찾았습니다! (${n}/${UI_EMBER_TOTAL})`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
 }

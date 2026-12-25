@@ -170,8 +170,8 @@ test('카드 표(ui/meetCards.js): 감지기 열쇠마다 카드가 있고, 글�
     assert.ok(card, `${key} 카드`); // v0.24: 멈춤 카드(popup)는 특수몹만, 나머지는 도감 칸(test/core/v024-view.test.js)
     assert.ok(card.what, `${key}: 무엇인가`); // v0.28: 둘째 줄(how)은 알아야 할 것이 더 있을 때만
     for (const line of [card.what, card.how]) {
-      assert.ok(line.length <= 34, `${key}: "${line}" ${line.length}자`);
-      assert.doesNotMatch(line, /요\b|요[.]?$/u, `${key}: 설명은 짧은 "~한다" 한 줄 ${line}`);
+      assert.ok(line.length <= 40, `${key}: "${line}" ${line.length}자`); // 폭 320에서도 두 줄 안(화면 검사가 다시 본다)
+      assert.match(line || '없습니다.', /(니다|세요)\.$/u, `${key}: 설명은 "~합니다", 시키는 말은 "~하세요" ${line}`); // v0.30
       assert.doesNotMatch(line, /[!?~♥★→✓]|\p{Extended_Pictographic}/u, `${key}: 꾸밈 기호 ${line}`);
     }
   }

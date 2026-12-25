@@ -1,5 +1,6 @@
-// 설명서 5쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 구출 ② 폭주와 대폭발 ③ 막과 보스 ④ 무기와 진화 ⑤ 마을. 쪽마다 그림 셋 + 줄 셋.
-// v0.28(오너 테스트 #8): 규칙만 "~한다" 한 줄씩. 사실은 코드로 확인했다(쪽마다 근거 주석).
+// 설명서 5쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 마을. 쪽마다 그림 셋 + 두세 줄.
+// v0.30(오너 테스트 #9 "설명서애 있는 문구도 그렇고"): 보통 게임 도움말처럼 "~합니다 · ~하세요"로 쓴다. 쪽마다 줄 수와 길이를 억지로 맞추지 않고,
+// "A + B"나 쌍점으로 잇지 않는다. 사실은 코드로 확인했다(쪽마다 근거 주석).
 // 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
 import { icon } from './icons.js';
 import { uiEsc, uiIconOr } from './bag.js';
@@ -9,16 +10,16 @@ import { uiStarHtml, uiV22Text } from './v22copy.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UI_MANUAL_PAGES = Object.freeze([
-  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구조 목표(mission.js)
-  Object.freeze({ title: '구출', lines: Object.freeze(['주민 옆을 지나가면 따라온다', '등대에 데려가면 구출되고, 등대가 터진다', '구조 목표를 채우고 누리를 데려가면 클리어']) }),
+  // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
+  Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대로 데려가면 구출됩니다. 이때 등대가 폭발하니 적을 몰고 가면 같이 잡을 수 있습니다.', '구출 목표를 채우고 누리를 등대로 데려가면 클리어입니다.']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '폭주와 대폭발', lines: Object.freeze(['한 번에 주민 3명 이상: 하트 회복 + 무기 폭주', '한 번에 주민 6명 + 적 12마리: 대폭발 + 황금 카드', '황금 카드는 두 단계씩 오른다']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['한 번에 3명 이상 데려가면 하트가 회복되고, 무기가 잠깐 폭주합니다.', '6명 이상 데려갔는데 근처에 적이 12마리 이상 있으면 대폭발이 일어납니다. 대폭발이 나면 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
-  Object.freeze({ title: '막과 보스', lines: Object.freeze(['막마다 보스가 나온다. 잡아야 다음 막', '1막, 2막 보스를 잡으면 보스 능력을 하나 고른다', '오래 끌면 보스가 분노한다']) }),
+  Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 나옵니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 특수 능력을 하나 고를 수 있습니다.', '너무 오래 끌면 보스가 화나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
-  Object.freeze({ title: '무기와 진화', lines: Object.freeze(['무기 5단계 + 속성 3단계가 되면 등대에서 진화', '어떤 무기든 어떤 속성과 합칠 수 있다', '진화하면 속성 칸이 비어 또 진화할 수 있다']) }),
+  Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '어떤 무기에 어떤 속성을 붙일지는 자유입니다.', '진화하면 속성 칸이 비니까, 속성을 새로 키워서 다른 무기도 진화시켜 보세요.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
-  Object.freeze({ title: '마을', lines: Object.freeze(['실패해도 엽전을 받는다', '훈련장은 능력치, 대장간은 무기 강화', '단계를 클리어하면 새 무기가 카드에 섞인다']) }),
+  Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 쓰러져도 받습니다.', '엽전으로 훈련장에서 능력치를 올리고, 대장간에서 무기를 강화하세요.', '단계를 클리어하면 새 무기가 열립니다.']) }),
 ]);
 
 // 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 엽전 → 훈련장 → 대장간

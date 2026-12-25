@@ -21,6 +21,7 @@ import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from 
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
 import { mobPose } from './mobGait.js';
 import { VX_BOOM_FIT, VX_FOE, vxBoomFrames, vxHitState, vxWhiten } from './vfxArt.js';
+import { drawFoeLanes } from './foeLanes.js';
 import { brushKeep, brushMob } from './brush.js';
 
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
@@ -230,6 +231,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   const drawn = new Set();
   // 화면 밖 적의 예고용 임시 기록(그린 적 기록과 같은 모양)
   const scratch = { e: null, kind: '', pose: 0, f: 0, dir: 1, s: 1, k: 0, alt: 0, ox: 0 };
+  const boarLanes = []; // 이번 프레임에 예고 중인 멧돼지 돌진 띠
   // 적마다 렌더 쪽 시각 상태(상태는 건드리지 않는다)
   const vis = new WeakMap();
   // 날아가는 거미줄 덩이(사건 spiderSpit → webLand). 고정 슬롯 재사용.
@@ -1168,6 +1170,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   // ── 예고(맨 위 월드 레이어, 피오 반투명 실루엣보다 먼저) ──
   function drawTele(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
+    boarLanes.length = 0;
     for (let i = 0; i < recN; i++) teleOne(recs[i], state, blinkOn);
     // 몸이 화면 밖이라 안 그린 적도 예고는 그린다(왕거미 부채 과녁·실 띠, 멧돼지 돌진 띠, 거미줄 과녁이 화면 안으로 들어온다).
     // 기존 문법(renderer의 깨물이 노림선·장판)도 적이 보이는지와 상관없이 그린다. 예고가 닿을 수 있는 거리 안만 본다.
@@ -1176,6 +1179,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (!isOnScreen(camera, e.x, e.y, NB_TELE_REACH)) continue;
       teleOne(teleScratch(e), state, blinkOn);
     }
+    drawFoeLanes(ctx, boarLanes);
   }
   function teleOne(r, state, blinkOn) {
     const e = r.e;
@@ -1340,38 +1344,17 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.setLineDash(NB_NO_DASH);
     ctx.globalAlpha = 1;
   }
-  // 멧돼지 돌진 예고선(장수풍뎅이와 같은 문법): 돌진할 띠가 차오르고, 화살촉이 방향을 가리킨다
+  // 멧돼지 돌진 예고(장수풍뎅이와 같은 문법): 돌진할 띠가 차오르고, 화살촉이 방향을 가리킨다. 떼로 오므로 모아서 한꺼번에 그린다
   function teleBoar(e, r, blinkOn) {
-    const k = r.k;
-    const left = NB_BOAR_AIM - (e.t || 0);
-    const white = left < NB_FLASH && blinkOn;
-    const angle = typeof e.angle === 'number' ? e.angle : e.facing < 0 ? Math.PI : 0;
-    const half = (e.radius || 18) * 1.05;
-    const length = (e.runLength || NB_BOAR_RUN) + (e.radius || 18);
-    ctx.save();
-    ctx.translate(e.x, e.y - 8);
-    ctx.rotate(angle);
-    ctx.fillStyle = VX_FOE.area;
-    ctx.fillRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
-    ctx.fillRect(0, -half, length * k, half * 2);
-    ctx.strokeStyle = 'rgba(30,6,6,0.5)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(0, -half, length, half * 2);
-    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
-    ctx.lineWidth = 2.6;
-    ctx.strokeRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
-    ctx.beginPath();
-    for (let i = 1; i <= 3; i++) {
-      const ax = length * (i / 4);
-      ctx.moveTo(ax + 10, 0);
-      ctx.lineTo(ax - 4, -10);
-      ctx.lineTo(ax - 4, 10);
-      ctx.closePath();
-    }
-    ctx.fill();
-    ctx.restore();
+    boarLanes.push({
+      x: e.x,
+      y: e.y - 8,
+      a: typeof e.angle === 'number' ? e.angle : e.facing < 0 ? Math.PI : 0,
+      len: (e.runLength || NB_BOAR_RUN) + (e.radius || 18),
+      half: (e.radius || 18) * 1.05,
+      k: r.k,
+      hot: NB_BOAR_AIM - (e.t || 0) < NB_FLASH && blinkOn,
+    });
   }
 
   // 왕거미 예고: 부채(덩이 다섯이 떨어질 은빛 과녁과 포물선) · 실 당기기(빨간 띠 + 은실 + 갈고리) · 소환(알 자리)

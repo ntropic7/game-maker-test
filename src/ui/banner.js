@@ -29,8 +29,8 @@ export function uiBannerModel(event, { waitNote = true } = {}) {
   const sub = [];
   if (gold) {
     main.push({ text: tier === 'dazzling' ? '대폭발 ×2' : '대폭발', cls: 'title' });
-    if (count) sub.push({ text: `주민 ${count}`, cls: 'n' });
-    if (k) sub.push({ text: `적 ${k}`, cls: 'k' });
+    if (count) sub.push({ text: `주민 ${count}명`, cls: 'n' });
+    if (k) sub.push({ text: `적 ${k}마리`, cls: 'k' });
   } else if (count) main.push({ text: `+${count}명`, cls: 'n' });
   const tags = [];
   if (charged && event.healed > 0) tags.push({ text: `하트 +${event.healed}`, cls: 'heal' });

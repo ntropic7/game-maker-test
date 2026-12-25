@@ -205,7 +205,7 @@ function goldRuleTip(state, n, th) {
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명 + 적 ${th.k}마리 = 대폭발`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -601,7 +601,7 @@ function offerItemCard(state, item, extra = {}) {
 
 function offerInstantCard(id, gold = false) {
   const item = ITEM_BY_ID[id];
-  return offerCardShape({ id, cat: 'instant', name: gold ? `금빛 ${item.name}` : item.name, icon: item.icon, kind: 'instant', line: item.levels[0], desc: item.desc || null, gold });
+  return offerCardShape({ id, cat: 'instant', name: gold ? `황금 ${item.name}` : item.name, icon: item.icon, kind: 'instant', line: item.levels[0], desc: item.desc || null, gold });
 }
 
 function offerGiftCard(state, gift) {
@@ -645,7 +645,7 @@ function noteEvoReady(state) {
     at[evolution.weapon] = Object.keys(at).length + 1;
     emit(state, 'evoReady', { id: evolution.weapon, gear: evolution.gear, card: evolution.id, x: state.player.x, y: state.player.y });
     // v0.20 처음 보는 체계 안내(프로필 1회): 진화는 상자나 금빛 귀환에서 받는다
-    if (!state.draft) showRuleTip(state, 'evoReady', `${state.cards.forms ? ITEM_BY_ID[evolution.weapon].name : evolution.name} 진화 가능 · 상자나 대폭발에서`, 3, null, 'gold');
+    if (!state.draft) showRuleTip(state, 'evoReady', `${state.cards.forms ? ITEM_BY_ID[evolution.weapon].name : evolution.name} 진화 가능! 상자나 대폭발에서 진화합니다`, 3, null, 'gold');
   }
 }
 
@@ -989,7 +989,7 @@ function offerGold(state) {
       const pool = offerItemPool(state);
       while (filled() < 3 && pool.length) {
         const item = econDrawWeighted(state, pool);
-        extras.push(offerItemCard(state, item, { name: `금빛 ${item.name}`, gold: true, note: '한 단계 더' }));
+        extras.push(offerItemCard(state, item, { name: `황금 ${item.name}`, gold: true, note: '한 단계 더' }));
       }
       if (filled() < 3) extras.push({ ...offerInstantCard('rice', true), note: null }); // v0.21(Core-R): 없는 이름 instantCard를 부르던 결함(10분 판에서 아이템이 바닥나면 멈췄다)
     } else {
@@ -997,9 +997,9 @@ function offerGold(state) {
       shuffle(state, stackable);
       for (const card of stackable) {
         if (filled() >= 3) break;
-        extras.push(legacyCardOf(state, card, { name: `금빛 ${card.name}`, gold: true, note: '한 단계 더' }));
+        extras.push(legacyCardOf(state, card, { name: `황금 ${card.name}`, gold: true, note: '한 단계 더' }));
       }
-      if (filled() < 3) extras.push(offerCardShape({ id: 'rest', name: '금빛 주먹밥', line: '하트 2개 회복', icon: 'heart', kind: 'card', cat: 'instant', gold: true, note: null }));
+      if (filled() < 3) extras.push(offerCardShape({ id: 'rest', name: '황금 주먹밥', line: '하트 2개 회복', icon: 'heart', kind: 'card', cat: 'instant', gold: true, note: null }));
     }
   }
   cards.offer = [...evolutions, ...offer.map(card => offerGoldCard(state, card)), ...extras];

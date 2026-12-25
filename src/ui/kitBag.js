@@ -89,7 +89,7 @@ export function uiKitItemInfo(item) {
   if (item.line) rows.push(`<ul class="kb-stats">${uiKbStats(item.line)}</ul>`);
   if (el) rows.push(`<p class="kb-next"><b>진화</b><span>${fuseGain(item.id, el, item.plus).map(uiKitText).join(' · ')}</span></p>`);
   if (item.next) rows.push(`<p class="kb-next"><b>다음 단계</b><span>${uiKitText(item.next)}</span></p>`);
-  if (item.cat === 'weapon' && !item.fused && !item.legend) rows.push('<p class="kb-next"><b>진화</b><span>무기 5단계 + 속성 3단계, 등대에서</span></p>');
+  if (item.cat === 'weapon' && !item.fused && !item.legend) rows.push('<p class="kb-next"><b>진화</b><span>5단계까지 올리고, 3단계 속성과 함께 등대로 가세요</span></p>');
   return `<div class="kb-info" id="item-info" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <div class="kb-side"><p class="kb-name">${uiKbLevel(item)}${uiKbStars(item.star)}</p>${rows.join('')}</div>
@@ -97,7 +97,7 @@ export function uiKitItemInfo(item) {
 }
 
 // ── 무기별 피해(결과 화면 · 가방) ──
-const UI_KB_SOURCE = { burst: ['등대', 'tower'], cannon: ['등대 대포', 'cannon'], lantern: ['등롱', 'lamp'], villager: ['주민', 'people'], fuse: ['진화 폭발', 'star'], tail: ['꼬리 등불', 'lamp'], comet: ['꼬리 등불', 'lamp'], hammer: ['망치', 'exp-builder'], firework: ['불꽃놀이', 'star'], bomb: ['폭탄', 'star'], wisp: ['도깨비불', 'star'], skyStar: ['별똥별', 'star'] };
+const UI_KB_SOURCE = { burst: ['등대', 'tower'], cannon: ['등대 대포', 'cannon'], lantern: ['가로등', 'lamp'], villager: ['주민', 'people'], fuse: ['진화 폭발', 'star'], tail: ['꼬리 등불', 'lamp'], comet: ['꼬리 등불', 'lamp'], hammer: ['망치', 'exp-builder'], firework: ['불꽃놀이', 'star'], bomb: ['폭탄', 'star'], wisp: ['도깨비불', 'star'], skyStar: ['별똥별', 'star'] };
 const UI_KB_PICTURE = { burst: 'bank', cannon: 'bank', lantern: 'lantern', villager: 'lost', fuse: 'flash', chain: 'flash', firework: 'flash', bomb: 'flash', skyStar: 'flash', wisp: 'wisp', hammer: 'forge', other: 'flash' };
 // 그림을 그릴 수 없는 곳(테스트)에서는 선 아이콘
 const uiKbGlyph = (id, name) => { const picture = cdxPicture(UI_KB_PICTURE[id] || ''); return picture ? `<img class="cdx-art" src="${picture}" alt="" draggable="false">` : icon(name); };
@@ -123,7 +123,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
   for (const row of rows.slice(limit)) rest += row.dmg;
   const shown = rows.slice(0, limit).map(row => ({ ...row, pct: Math.round((row.dmg / all) * 100) })).filter(row => row.pct > 0);
   const pct = Math.round((rest / all) * 100);
-  if (pct > 0) shown.push({ id: 'rest', name: '나머지', glyph: uiKbGlyph('other', 'star'), pct });
+  if (pct > 0) shown.push({ id: 'rest', name: '기타', glyph: uiKbGlyph('other', 'star'), pct });
   return shown;
 }
 export function uiKitShare(byWeapon, { id = '', fused = {} } = {}) {
@@ -191,7 +191,7 @@ export function uiKitCharWeapons(entries) {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
-    const what = secret ? '장수풍뎅이를 잡으면 나온다' : def.what || def.desc || '';
+    const what = secret ? '장수풍뎅이를 잡으면 나옵니다' : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
         <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
@@ -203,8 +203,8 @@ export function uiKitCharWeapons(entries) {
   const own = entries.filter(entry => entry.group !== 'shared');
   const shared = entries.filter(entry => entry.group === 'shared');
   return `<section class="info-weapons" aria-label="기본 무기"><h3>기본 무기</h3><ul class="kb-infos">${own.map(big).join('')}</ul></section>
-    <section class="info-weapons" aria-label="줍는 무기"><h3>줍는 무기 <small>${shared.filter(entry => entry.state === 'open').length}/${shared.length}</small></h3><ul class="kb-grid">${shared.map(tile).join('')}</ul></section>`;
+    <section class="info-weapons" aria-label="판에서 얻는 무기"><h3>판에서 얻는 무기 <small>${shared.filter(entry => entry.state === 'open').length}/${shared.length}</small></h3><ul class="kb-grid">${shared.map(tile).join('')}</ul></section>`;
 }
 
 // 상자에서 바로 얻은 것(화면 위 한 줄): "팽이 3단계 · 피해 48 → 60"
-export const uiKitGainText = reward => (reward.plus ? `${reward.name} +${reward.plus}` : reward.isNew ? reward.name : `${reward.name} ${reward.level}단계`);
+export const uiKitGainText = reward => (reward.plus ? `${reward.name} +${reward.plus}` : reward.isNew ? `${reward.name} 획득!` : `${reward.name} ${reward.level}단계`);

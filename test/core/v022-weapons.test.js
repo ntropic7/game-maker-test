@@ -343,7 +343,7 @@ test('시험 칸 안내(v0.28): 판 안에서 말로 설명하지 않는다. 처
   assert.deepEqual(all(events, 'sealBanked').map(e => e.weapon), ['totem', 'scarecrow']);
   assert.deepEqual(all(events, 'sealTrial').map(e => e.weapon), ['totem']);
   assert.equal(all(events, 'tip').length, 0, '안내 줄은 없다');
-  assert.equal(GROWTH_COPY.v22.trial.got, '새 무기 {weapon}');
+  assert.equal(GROWTH_COPY.v22.trial.got, '{weapon} 획득!');
 });
 
 // 같은 시드·같은 입력·같은 머금기 일정(정해진 시각에 켠다)·같은 ★면 같은 판이 나온다

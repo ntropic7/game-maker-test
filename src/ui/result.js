@@ -23,13 +23,13 @@ import { uiKitIcon } from './kitCards.js';
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// v0.28 오너 테스트 #9 질문: 무기가 판마다 다른가(w1) · 진화가 세졌나(w2) · 글(w3) + 빠져듦(x1) · 한 판 더(x3).
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x1 · x3 문구는 v0.14부터 그대로다
+// v0.30 오너 테스트 #10 질문: 움직임(y1) · 내 공격과 적 공격 구분(y2) · 진화(y3) · 글(y4) + 한 판 더(x3).
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
 export const UI_SURVEY = [
-  { id: 'w1', kind: 'yn', text: '판마다 다른 무기로 싸우는 맛이 있었나요?' },
-  { id: 'w2', kind: 'yn', text: '진화한 무기가 확실히 세졌나요?' },
-  { id: 'w3', kind: 'yn', text: '아직도 AI 같은 글이 있었나요?' },
-  { id: 'x1', kind: 'yn', text: '하는 내내 빠져들었나요?' },
+  { id: 'y1', kind: 'yn', text: '캐릭터 움직임이 자연스러웠나요?' },
+  { id: 'y2', kind: 'yn', text: '내 공격과 적 공격이 구분됐나요?' },
+  { id: 'y3', kind: 'yn', text: '진화했을 때 무기가 달라진 느낌이 났나요?' },
+  { id: 'y4', kind: 'yn', text: '아직도 AI가 쓴 것 같은 글이 있었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
 // 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
@@ -43,9 +43,9 @@ export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 �
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
-  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏜다' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '실로 두르면 안쪽이 불탄다' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈추면 포탑을 세운다' },
+  { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '실로 두른 곳을 태웁니다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈춰 서면 포탑을 세웁니다' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -202,9 +202,9 @@ export function uiSummaryChar(summary) {
 
 // 끝난 까닭 제목
 export function uiResultTitle(summary) {
-  if (summary.result === 'dawn') return '클리어';
-  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌다';
-  return '쓰러졌다';
+  if (summary.result === 'dawn') return '클리어!';
+  if (summary.deathCause === 'lighthouse') return '등대가 꺼졌습니다';
+  return '쓰러졌습니다';
 }
 
 // 이번 판 가방: summary.items({id: 단계}) + summary.evolutions([{ id, card, t, via, form? }] 또는 [무기 id]). 옛 요약(weapons)도 받는다.
@@ -284,11 +284,11 @@ function uiFoundStrip(found) {
 function uiRunStats(summary, r) {
   const parts = [];
   if (summary.chests > 0) parts.push(['chest', `상자 ${summary.chests}개`]);
-  if (summary.lanternsLit > 0) parts.push(['lamp', `등롱 ${summary.lanternsLit}개`]);
+  if (summary.lanternsLit > 0) parts.push(['lamp', `가로등 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
   if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
   if (summary.midbossDefeatedAt != null) parts.push(['burr', `왕밤송이 ${formatTime(summary.midbossDefeatedAt)}`]);
-  if (summary.stolen > 0) parts.push(['moth', `빼앗긴 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push(['moth', `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }
@@ -484,7 +484,7 @@ function uiRankBlock(rank, summary, found) {
     uiSummaryStep(summary) > 1 ? `<span class="rank-deep" id="rank-deep">${uiEsc(uiStepName(uiSummaryStep(summary)))}</span>` : '',
     found.rankRecord ? `<span class="rank-new" id="rank-new"><i class="rb-star"></i>최고 기록</span>` : '',
     beforeGrade ? `<span class="rank-before" id="rank-before">지난 최고 ${beforeGrade}</span>` : '',
-    summary.mission && summary.mission.goal ? `<span class="rank-goal${summary.mission.done || rank.missionMet ? ' met' : ''}">구조 목표 ${Math.round(summary.mission.rescued ?? summary.banked ?? 0)}/${summary.mission.goal}</span>` : '',
+    summary.mission && summary.mission.goal ? `<span class="rank-goal${summary.mission.done || rank.missionMet ? ' met' : ''}">구출 목표 ${Math.round(summary.mission.rescued ?? summary.banked ?? 0)}/${summary.mission.goal}</span>` : '',
   ].filter(Boolean).join('');
   return `<section class="rank-block" id="result-rank">
       <div class="rank-head">
@@ -541,7 +541,7 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
   }).join('');
   return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
       ${rows}
-      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>아래 단추로 기록 복사</p>
+      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>감사합니다! 아래 버튼으로 기록을 복사해 주세요.</p>
     </div>`;
 }
 

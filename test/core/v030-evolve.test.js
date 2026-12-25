@@ -59,11 +59,11 @@ test('진화하는 순간: 새 모습이 보일 만큼 멎고(1초 넘게), 그 
 
 test('진화를 고르면 "등대에서 진화" 줄은 바로 사라진다(멎은 동안 남아 있지 않는다)', () => {
   const memo = createObjectivePace();
-  const ready = { key: 'fuse:top:thunder', text: '등대에서 진화', fuse: { weapon: 'top', el: 'thunder' } };
+  const ready = { key: 'fuse:top:thunder', text: '등대로 가서 진화하세요!', fuse: { weapon: 'top', el: 'thunder' } };
   assert.equal(objectivePace(memo, ready, 10), ready);
   assert.equal(objectivePace(memo, null, 10), null);
   // 다른 줄은 예전처럼 1초는 보인다
-  const goal = { key: 'nuri', text: '누리를 등대로' };
+  const goal = { key: 'nuri', text: '누리를 등대로 데려가세요!' };
   const pace = createObjectivePace();
   objectivePace(pace, goal, 10);
   assert.equal(objectivePace(pace, null, 10.2), goal);

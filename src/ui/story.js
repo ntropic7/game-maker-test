@@ -1,27 +1,31 @@
-// v0.26 줄거리, v0.27 다시 씀(설계 docs/design/afterlight-v027-embers.md §2). 오너 테스트 #7: "스토리라인은 어느정도 봤는데 아직 이해가
-// 되진 않아. 보스몹들이 왜 그 몹이어야 하지?" → 이야기를 한 줄기로 묶는다: 등대 불씨가 셋으로 깨졌다 → 셋이 하나씩 삼키고 커졌다(보스) →
-// 되찾으면 아침. 글보다 그림이 먼저 말하게 장마다 짧은 움직임이 되풀이된다. 처음 켰을 때(또는 이야기가 바뀐 뒤) 한 번, 그 뒤로는 "이야기" 단추.
-// 그림은 판 안 그림(sprites.js 정의 · bossArt.js)을 캔버스에 직접 그린다(새 그림 파일 없음).
+// 줄거리: 그림 다섯 장 + 피오가 하는 말 한두 마디(설계 docs/design/afterlight-v027-embers.md §2, 문구 기준 docs/design/afterlight-v030-copy.md).
+// 등대 불이 셋으로 깨졌다 → 셋이 하나씩 먹고 커졌다(보스) → 사람도 불도 되찾으러 간다. 글보다 그림이 먼저 말하게 장마다 짧은 움직임이 되풀이된다.
+// v0.30(오너 테스트 #9 "스토리 문구들이 읽으면 누가봐도 AI문구야"): 해설자가 읽어 주던 글을 없앴다. 끝말만 바꿔서는 세 번 다 같은 소리를 들었다
+// (~있었어요 → ~다). 옛이야기 해설 투 자체가 문제라서, 이 마을 아이인 피오가 자기 일을 말로 들려준다(판 중 말풍선과 같은 얼굴 · 이름).
+// 처음 켰을 때(또는 이야기가 바뀐 뒤) 한 번, 그 뒤로는 "이야기" 단추. 그림은 판 안 그림(sprites.js 정의 · bossArt.js)을 캔버스에 직접 그린다.
 // 저장: 본 적 있음(UI_STORY_KEY)은 프로필과 따로 둔다(프로필 정규화가 모르는 칸을 지운다, meetCards와 같은 까닭).
-import { eaSprite } from '../render/emberArt.js';
+import { eaBeat, eaSprite } from '../render/emberArt.js';
+import { GAIT_STRIDE, hopPose } from '../render/gait.js';
 import { glowSprite } from '../render/particles.js';
-import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
+import { baPose, baWalkCue, drawBossBody, drawBossGlow } from '../render/bossArt.js';
 import { bsDrawEmber } from '../render/bossStage.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { vsNight } from '../render/vistaArt.js';
 import { TAU, clamp, lerp, easeInCubic, easeOutCubic, easeInOutSine } from '../core/math.js';
+import { faceSvg } from './icons.js';
 
-export const UI_STORY_KEY = 'afterlight-story-v3'; // 이야기가 바뀌면 숫자를 올린다: 예전에 본 사람에게도 한 번 더(v0.28)
+export const UI_STORY_KEY = 'afterlight-story-v4'; // 이야기가 바뀌면 숫자를 올린다: 예전에 본 사람에게도 한 번 더(v0.30)
+export const UI_STORY_WHO = Object.freeze({ id: 'pio', name: '피오' }); // 말하는 사람
 export const UI_STORY_PAGES = Object.freeze([
-  Object.freeze({ scene: 'ember', text: '산골 과수원 마을에는 등대가 있다. 불을 켜 두면 밤에 벌레가 얼씬도 못 한다.' }),
-  Object.freeze({ scene: 'crash', text: '어젯밤 장수풍뎅이가 그 불에 홀려 등대를 들이받았다. 불이 세 동강 났다.' }),
-  Object.freeze({ scene: 'swallow', text: '한 조각씩 주워 먹은 밤송이, 거미, 장수풍뎅이는 집채만 해졌다.' }),
-  Object.freeze({ scene: 'lost', text: '등대가 꺼지자 벌레 떼가 몰려왔다. 마을 사람들은 산으로 달아났고, 등대지기 누리는 잡혀갔다.' }),
-  Object.freeze({ scene: 'hope', text: '피오가 등불을 들고 나선다. 사람도 찾고 불도 되찾아야 한다.' }),
+  Object.freeze({ scene: 'ember', text: '여기가 우리 마을이야. 밤에는 등대를 켜 놔. 그래야 벌레가 안 들어와.' }),
+  Object.freeze({ scene: 'crash', text: '근데 어젯밤에 장수풍뎅이가 등대를 들이받았어. 등대 불이 깨져서 여기저기 떨어졌어.' }),
+  Object.freeze({ scene: 'swallow', text: '그걸 밤송이랑 거미랑 장수풍뎅이가 주워 먹었어. 먹더니 갑자기 엄청 커졌어.' }),
+  Object.freeze({ scene: 'lost', text: '불이 꺼지니까 벌레가 막 몰려왔어. 다들 산으로 도망갔는데, 등대 지키던 누리는 잡혀갔어.' }),
+  Object.freeze({ scene: 'hope', text: '산에 있는 사람들부터 데려올게. 누리도 구하고, 불도 찾아올 거야.' }),
 ]);
 export const UI_STORY_LABEL = Object.freeze({ title: '이야기', next: '다음', start: '출동', close: '닫기', skip: '건너뛰기', aria: '이야기 {i}/{n}' });
 // 움직임 줄이기: 장마다 가장 많이 말하는 순간 한 장
-const US_STILL = Object.freeze({ ember: 1.2, crash: 1.75, swallow: 4.2, lost: 1.2, hope: 4.6 });
+const US_STILL = Object.freeze({ ember: 1.2, crash: 1.75, swallow: 4.2, lost: 1.2, hope: 5.3 });
 
 export function uiStoryRead(store) {
   try {
@@ -107,8 +111,10 @@ function usColdBody(g, kind, p, cold) {
 
 // 보스 한 마리(판 안 보스 그림을 그대로): (x, y) 발밑, grow 0 = 작은 벌레(불씨 없음) ~ 1 = 불씨를 삼킨 큰 몸
 // cold = 아직 불씨를 삼키지 않은 보통 벌레(색이 식어 있다. filter를 모르는 브라우저에서는 그냥 같은 색)
-function usBoss(g, kind, x, y, s, over = {}, glow = 1, cold = 0) {
+// step = 걷는 중(usWalk + stride): 발은 땅에 붙어 있고 몸만 걸음에 맞춰 오르내린다
+function usBoss(g, kind, x, y, s, over = {}, glow = 1, cold = 0, step = null) {
   const p = baPose({ x, y, s, ...over });
+  if (step) baWalkCue(p, step, step.stride);
   if (cold > 0.01) usColdBody(g, kind, p, cold);
   else drawBossBody(g, kind, p);
   if (glow > 0.01) {
@@ -117,6 +123,27 @@ function usBoss(g, kind, x, y, s, over = {}, glow = 1, cold = 0) {
     drawBossGlow(g, kind, p, p.heat);
     g.restore();
   }
+}
+// 걷다가 멈춘다: speed(그림 단위/초)로 T초, 마지막 stop초에 느려진다. dist = 나아간 거리, go = 걷는 정도(1 → 0)
+function usWalk(t, T, speed, stop) {
+  const u = Math.min(t, T);
+  const slow = Math.max(0, u - (T - stop)) / stop;
+  return { dist: speed * (u - (stop / 2) * slow * slow), full: speed * (T - stop / 2), go: 1 - slow };
+}
+// 사람 하나: 걷는 동안은 나아간 거리만큼 다리가 돌고(그 자리에서 달리는 것처럼 보이지 않게), 서면 숨을 쉬고, hop 0~1이면 한 번 뛴다(그림자는 땅에)
+function usPerson(g, kind, x, y, s, opts, { walk = null, stride = GAIT_STRIDE.folk, t = 0, hop = 0, flip = false } = {}) {
+  if (walk && walk.go > 0.02) return usSprite(g, kind, x, y, s, { ...opts, moving: true }, (walk.dist / (stride * s)) * 8, flip);
+  if (!(hop > 0 && hop < 1)) return usSprite(g, kind, x, y, s, opts, eaBeat(t, false), flip);
+  const p = hopPose(hop, 11 * s);
+  g.save();
+  g.fillStyle = 'rgba(4,6,15,0.4)';
+  g.beginPath();
+  g.ellipse(x, y, 11 * s * p.shadow, 3.6 * s * p.shadow, 0, 0, TAU);
+  g.fill();
+  g.translate(x, y - p.up);
+  g.scale(p.sx, p.sy);
+  usSprite(g, kind, 0, 0, s, { ...opts, air: true }, 0, flip);
+  g.restore();
 }
 const usBump = (t, at, dur) => (t < at || t > at + dur ? 0 : Math.sin(((t - at) / dur) * Math.PI));
 // 등대 등실 자리(등대 그림 발밑 기준)
@@ -154,8 +181,8 @@ const US_SCENES = {
     usSprite(g, 'house', w * 0.77, h * 0.91, s * 0.78, { variant: 2, lit: 4 }, 0, true);
     usSprite(g, 'tower', gx, gy, s);
     bsDrawEmber(g, lamp.x, lamp.y + 2 * s, 15 * s, t, 1);
-    usSprite(g, 'villager', w * 0.37, h * 0.97, s * 0.8, { variant: 2, pose: 'idle', lit: 1 });
-    usSprite(g, 'villager', w * 0.63, h * 0.97, s * 0.8, { named: 'nuri', pose: 'idle', lit: 1 }, 0, true);
+    usPerson(g, 'villager', w * 0.37, h * 0.97, s * 0.8, { variant: 2, pose: 'idle', lit: 1 }, { t });
+    usPerson(g, 'villager', w * 0.63, h * 0.97, s * 0.8, { named: 'nuri', pose: 'idle', lit: 1 }, { t: t + 0.7, flip: true });
   },
   // 2 들이받는 순간: 날아온다(0~0.9) → 쾅 → 세 조각이 흩어지고 등대가 어두워진다 → 되풀이
   crash(g, w, h, time) {
@@ -265,21 +292,25 @@ const US_SCENES = {
       }
     });
   },
-  // 4 어두워진 마을: 길 잃은 사람들, 멀어지는 장수풍뎅이의 뿔에 매달린 우리 속 누리
+  // 4 어두워진 마을: 길 잃은 사람들, 장수풍뎅이가 뿔에 누리의 우리를 매달고 등대에서 멀어진다(8초 걷고 멈춰 선다).
+  // v0.30 전에는 다리를 세워 둔 채 몸만 좌우로 미끄러졌다(오너 테스트 #9 "그림이 그냥 좌우로 상하로 움직이는것같은 모션들")
   lost(g, w, h, t) {
     usBackdrop(g, w, h, t, 0.85);
     const s = h / 235;
     // 불 꺼진 등대(멀리)
     usSprite(g, 'tower', w * 0.13, h * 0.8, s * 0.5);
     usGlow(g, '#ff9a40', w * 0.13, h * 0.8 - 58 * s, 13 * s, 0.25 + 0.15 * Math.sin(t * 7));
-    const bx = w * 0.56 + Math.sin(t * 0.5) * 7 * s;
-    const by = h * 0.83 - Math.abs(Math.sin(t * 2.2)) * 2.5 * s;
-    usBoss(g, 'beetle', bx, by, 0.66 * s, { time: t, mode: 'walk', heat: 0.9 + 0.15 * Math.sin(t * 5) }, 1);
+    const pace = usWalk(t, 8, 11 * s, 0.7);
+    const step = { walk: pace.dist / (34 * s), go: pace.go, ux: 1, uy: 0, stride: 34 * s };
+    const bx = w * 0.46 + pace.dist;
+    const by = h * 0.83;
+    usBoss(g, 'beetle', bx, by, 0.66 * s, { time: t, mode: 'walk', heat: 0.9 + 0.15 * Math.sin(t * 5) }, 1, 0, step);
+    const lift = Math.abs(Math.sin(step.walk * TAU)) * 4.6 * s * step.go; // 몸이 걸음에 맞춰 오르내린 만큼(baWalkCue)
     // 큰 뿔 끝에 사슬로 매달린 우리: 몸 옆으로 크게 빼서 누리가 바로 보이게
-    const hx = bx + 27 * s;
-    const hy = by - 118 * s;
+    const hx = bx + 27 * s + Math.sin(step.walk * TAU) * 3.3 * s * step.go;
+    const hy = by - 118 * s - lift;
     const cx = bx + 74 * s + Math.sin(t * 2.3) * 5 * s;
-    const cy = by - 62 * s;
+    const cy = by - 62 * s - lift * 0.7;
     g.strokeStyle = '#120a08';
     g.lineWidth = 3.6 * s;
     g.beginPath();
@@ -295,17 +326,17 @@ const US_SCENES = {
     usSprite(g, 'cageFront', cx, cy, s * 1.45);
     usTree(g, w * 0.97, h * 0.93, s * 0.95, 2);
     // 길 잃은 사람들(머리 위 물음표 대신 웅크린 몸)
-    usSprite(g, 'villager', w * 0.2, h * 0.97, s * 0.85, { variant: 1, pose: 'crouch' });
-    usSprite(g, 'villager', w * 0.34, h * 0.99, s * 0.85, { variant: 3, pose: 'crouch' }, 0, true);
-    usSprite(g, 'villager', w * 0.85, h * 0.99, s * 0.85, { variant: 2, pose: 'crouch' }, 0, true);
+    usPerson(g, 'villager', w * 0.2, h * 0.97, s * 0.85, { variant: 1, pose: 'crouch' }, { t });
+    usPerson(g, 'villager', w * 0.34, h * 0.99, s * 0.85, { variant: 3, pose: 'crouch' }, { t: t + 0.4, flip: true });
+    usPerson(g, 'villager', w * 0.85, h * 0.99, s * 0.85, { variant: 2, pose: 'crouch' }, { t: t + 0.9, flip: true });
     [[0.27, 0.42], [0.43, 0.6], [0.1, 0.62]].forEach(([mx, my], i) => usMoth(g, w * mx + Math.sin(t * 1.3 + i) * 8 * s, h * my + Math.cos(t * 1.1 + i * 2) * 5 * s, s * 0.7, t, i));
   },
-  // 5 불씨 셋이 하나씩 등대로 돌아가면 하늘이 밝아진다. 앞에는 등불을 든 피오와 구한 사람들
-  hope(g, w, h, time) {
-    const t = time % 7.4;
+  // 5 피오가 구한 사람들을 데리고 걸어 들어온다. 불씨 셋이 하나씩 등대로 돌아가면 하늘이 밝아지고 다 같이 뛰며 기뻐한다.
+  // 되풀이하지 않고 밝은 하늘에서 머문다(v0.30 전에는 다섯이 제자리에서 달리기만 하다가 처음으로 돌아갔다)
+  hope(g, w, h, t) {
     const s = h / 235;
     const landed = [1.3, 2.4, 3.5].reduce((n, at) => n + clamp((t - at) / 0.35, 0, 1), 0);
-    const dawn = easeInOutSine(clamp((t - 3.5) / 1.6, 0, 1)) * (1 - clamp((t - 6.9) / 0.5, 0, 1));
+    const dawn = easeInOutSine(clamp((t - 3.5) / 1.6, 0, 1));
     usBackdrop(g, w, h, t, 0.3 * (1 - dawn));
     if (dawn > 0) {
       g.save();
@@ -329,12 +360,13 @@ const US_SCENES = {
       const y = lerp(h * ey, lamp.y, k) - Math.sin(k * Math.PI) * 26 * s;
       bsDrawEmber(g, x, y + Math.sin(t * 2 + i) * 2.5 * s, 9 * s, t + i * 1.3, clamp(t / 0.3, 0, 1));
     });
-    const step = Math.floor(t * 9) % 8;
-    const px = w * 0.5;
+    const walk = usWalk(t, 2.8, 62 * s, 0.4);
+    const px = w * 0.5 - (walk.full - walk.dist);
     const py = h * 0.97;
+    const glad = i => (t < 3.9 ? 0 : (((t - 3.9) * 1.1 + i * 0.31) % 1) / 0.72); // 불 셋이 다 돌아온 뒤 저마다 뛴다
     usGlow(g, '#ffe6a0', px + 10 * s, py - 30 * s, 46 * s, 0.55);
-    for (let i = 3; i >= 1; i--) usSprite(g, 'villager', px - i * 32 * s, py + (i % 2) * 2 * s, s * 0.88, { variant: i, moving: true, lit: 1 }, (step + i * 2) % 8);
-    usSprite(g, 'pio', px, py, s * 1.05, { moving: true }, step);
+    for (let i = 3; i >= 1; i--) usPerson(g, 'villager', px - i * 32 * s, py + (i % 2) * 2 * s, s * 0.88, { variant: i, lit: 1, pose: t < 3.9 ? null : 'cheer' }, { walk, t: t + i * 0.6, hop: glad(i) });
+    usPerson(g, 'pio', px, py, s * 1.05, {}, { walk, stride: GAIT_STRIDE.pio, t, hop: glad(0) });
   },
 };
 // 거미줄(가운데 칸 위)
@@ -380,7 +412,10 @@ export function uiStoryMarkup(index, mode) {
   const dots = UI_STORY_PAGES.map((_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('');
   return `<div class="story-card" role="document">
       <canvas class="story-art" id="story-art" aria-hidden="true"></canvas>
-      <p class="story-text" id="story-text">${usEsc(page.text)}</p>
+      <div class="story-text" id="story-text">
+        <span class="story-face" aria-hidden="true">${faceSvg(UI_STORY_WHO.id)}</span>
+        <p class="story-say"><b class="story-who">${usEsc(UI_STORY_WHO.name)}</b><span>${usEsc(page.text)}</span></p>
+      </div>
       <div class="story-foot">
         <button class="ghost story-skip" id="story-skip" type="button"${last ? ' hidden' : ''}>${usEsc(UI_STORY_LABEL.skip)}</button>
         <span class="story-dots" aria-hidden="true">${dots}</span>

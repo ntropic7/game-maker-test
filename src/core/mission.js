@@ -56,7 +56,7 @@ export function computeRank(state) {
   const progress = Math.min(1, state.t / bossDueOf(state));
   const evolutions = (s.evolutions || []).length;
   const parts = [
-    { id: 'rescue', label: '구조', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
+    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
     { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'gold', label: '대폭발', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
     // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점

@@ -2,7 +2,7 @@
 // 판 안 그림(인물 · 나방 · 불꽃 · 포탑 · 땅)을 그대로 써서 한 번 싸우는 모습을 되풀이한다. 넘치는 연출 없이 "무엇을 하면 무엇이 되는가"만.
 // 그림 좌표는 판 단위 240×171(7:5). xsMount(canvas, id, reduced) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { eaBeat, eaEnemy, eaFlame, eaGlow, eaHero, eaSprite } from '../render/emberArt.js';
+import { eaBeat, eaEnemy, eaFlame, eaGlow, eaHero, eaSprite, eaTurn } from '../render/emberArt.js';
 import { faTurret } from '../render/formArt.js';
 import { gdPaintScene } from '../render/groundArt.js';
 import { HERO_GRIP } from '../render/heroFigure.js';
@@ -29,7 +29,7 @@ function xsMoth(g, clock, t, [x0, y0, x1, y1, on, at], s = 0.6) {
 }
 
 // ── 다올: 나방 무리를 실로 한 바퀴 두르면 안쪽이 불탄다 ──
-const XS_LOOP = Object.freeze({ x: 124, y: 105, rx: 86, ry: 47, from: 2.5, go: 0.3, close: 2.15, out: 3.35, end: 3.9 });
+const XS_LOOP = Object.freeze({ x: 124, y: 105, rx: 86, ry: 47, from: 2.5, go: 0.3, close: 2.95, out: 4.15, end: 4.7, round: 436 }); // round = 한 바퀴의 길이(다리는 이만큼 돈다)
 const XS_CROWD = Object.freeze([[124, 92], [90, 106], [160, 104], [108, 128], [146, 130], [126, 112]]);
 const XS_FIRE = Object.freeze(Array.from({ length: 17 }, (_, i) => {
   const a = i * 2.4;
@@ -81,7 +81,7 @@ function xsDaol(g, clock) {
   const [hx, hy] = xsLoopAt(q);
   const hop = t > L.close ? clamp((t - L.close) / 0.5, 0, 1) : 0; // 고리를 이으면 폴짝
   const [nx] = xsLoopAt(Math.min(1, q + 0.02));
-  const hero = () => { eaHero(g, 'daol', hx, hy + 3, 1, clock, q > 0 && q < 1, q > 0 && q < 1 ? nx < hx : false, hop); };
+  const hero = () => { eaHero(g, 'daol', hx, hy + 3, 1, clock, q > 0 && q < 1 ? eaTurn(q * L.round, 'daol', 1) : false, q > 0 && q < 1 ? nx < hx : false, hop); };
   // 불에 타는 나방은 하나씩 터진다. 새로 도는 동안 다음 무리가 모여든다
   const items = XS_CROWD.map(([x, y], i) => [y, () => {
     const at = L.close + 0.35 + i * 0.11;
@@ -131,7 +131,7 @@ function xsDodam(g, clock) {
   const dir = blow === 4 || (t > 3.8 && t < 4.6) ? -1 : 1;
   items.push([hy, () => {
     eaGlow(g, '#ffb060', hx, hy - 20, 34, 0.35);
-    eaSprite(g, 'dodam', hx, hy, 0.95, { moving, variant: swing >= 0 ? 1 : 0 }, eaBeat(clock, moving), dir < 0);
+    eaSprite(g, 'dodam', hx, hy, 0.95, { moving, variant: swing >= 0 ? 1 : 0 }, eaBeat(clock, moving && eaTurn(hx - ax, 'dodam', 0.95)), dir < 0);
     if (swing < 0) return;
     const th = lerp(-Math.PI / 2 - 1.05, 0.62, clamp(swing / 0.7, 0, 1) ** 2);
     g.save();
@@ -159,7 +159,7 @@ function xsDodam(g, clock) {
   if (seam > 0.01) { g.save(); g.globalAlpha = seam; g.fillStyle = '#16303a'; g.fillRect(0, 0, XS_W, XS_H); g.restore(); }
 }
 
-const XS_SCENE = Object.freeze({ weaver: [xsDaol, 2.62, 11], builder: [xsDodam, 4.14, 23] }); // [그리기, 멈춘 그림의 때, 땅 씨앗]
+const XS_SCENE = Object.freeze({ weaver: [xsDaol, 3.42, 11], builder: [xsDodam, 4.14, 23] }); // [그리기, 멈춘 그림의 때, 땅 씨앗]
 export function xsMount(canvas, id, reduced) {
   const [draw, still, seed] = XS_SCENE[id];
   const w = Math.max(200, canvas.clientWidth || 320);

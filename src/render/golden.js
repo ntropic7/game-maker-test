@@ -1035,11 +1035,12 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
         ctx.fill();
       }
     }
-    // 금빛까지 무엇이 모자란지 한 줄: 사람이 먼저(사람 +1), 그다음 적(적 +3). 다 차면 "금빛!".
+    // 금빛까지 무엇이 모자란지 한 줄: 사람이 먼저(주민 1명 더), 그다음 적(적 3마리 더). 다 차면 "대폭발".
+    // v0.30 "주민 +1"은 얻었다는 뜻으로 읽혀서 "더"로 바꿨다.
     // 장날에는 적이 저절로 차고 사람 1명이 모자란 경우가 대부분이라, 이 한 줄이 "1명만 더" 결정을 만든다.
     const needN = Math.max(0, (pv.nGold || 6) - pv.n);
     const needK = Math.max(0, pv.kGold - pv.K);
-    const hint = pv.isGold ? '대폭발' : needN > 0 ? `주민 +${needN}` : needK > 0 ? `적 +${needK}` : '대폭발';
+    const hint = pv.isGold ? '대폭발' : needN > 0 ? `주민 ${needN}명 더` : needK > 0 ? `적 ${needK}마리 더` : '대폭발';
     ctx.font = '800 15px Afterlight, "Noto Sans KR", sans-serif';
     const tw = ctx.measureText(hint).width + 16;
     ctx.fillStyle = pv.isGold ? 'rgba(255,201,74,0.95)' : 'rgba(14,10,24,0.82)';

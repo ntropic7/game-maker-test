@@ -31,7 +31,7 @@ test('첫 판 안내 단계: 그 단계 글이 그 일을 할 때까지 남는�
     assert.ok(obj.text.length <= 20, obj.text);
     seen.push(obj.text);
   }
-  assert.deepEqual(seen, ['화면을 끌어 이동', '나방 잡기', '할머니에게 가기', '주민 1명 더', '등대로 데려가기']);
+  assert.deepEqual(seen, ['화면을 끌어서 움직이세요', '나방을 잡으세요', '할머니를 구하세요', '주민을 한 명 더 구하세요', '등대로 데려가세요']);
   // 맡긴 뒤(카드 · 자유 단계)와 안내가 끝난 뒤에는 단계 글이 없다
   state.tutorial.step = 'free';
   assert.equal(keyOf(state), null);
@@ -56,31 +56,31 @@ test('보통 때는 비어 있다: 주민 찾기 · 더 모으기 · 물결 · �
   assert.equal(objectiveFor(state), null);
 });
 
-test('우선순위: 납치 → 둥지 → 빛갉이 → 진화 → 구조 목표 → 누리 · 글은 짧은 명사', () => {
+test('우선순위: 납치 → 둥지 → 빛갉이 → 진화 → 구조 목표 → 누리 · 글은 짧게 시키는 말', () => {
   const state = calm();
-  const look = () => { const obj = objectiveFor(state); assert.ok(obj.text.length <= 20 && !/[요!]$/.test(obj.text), obj.text); return [obj.key, obj.text, obj.tone]; };
+  const look = () => { const obj = objectiveFor(state); assert.ok(obj.text.length <= 20 && /요!?$/.test(obj.text), obj.text); return [obj.key, obj.text, obj.tone]; };
   state.nuri = { id: 91, status: 'line' };
-  assert.deepEqual(look(), ['nuri', '누리를 등대로', 'gold']);
+  assert.deepEqual(look(), ['nuri', '누리를 등대로 데려가세요!', 'gold']);
   state.stats.banked = MISSION.goal - 12;
   state.dawnBlocked = { since: state.t, need: 12 };
-  assert.deepEqual(look(), ['goal', '주민 12명 더', 'gold']);
+  assert.deepEqual(look(), ['goal', '주민을 12명 더 데려오세요!', 'gold']);
   state.stats.banked = MISSION.goal - 3;
-  assert.equal(look()[1], '주민 3명 더', '맡길 때마다 줄어든다');
+  assert.equal(look()[1], '주민을 3명 더 데려오세요!', '맡길 때마다 줄어든다');
   // 진화 준비(v0.28): 무기 5단계 + 속성 3단계
   state.draft = createDraft({});
   state.cards.owned.split = 5;
   state.cards.owned.flame = 3;
   state.draft.readyAt = state.t;
-  assert.deepEqual(look(), ['fuse:split:flame', '등대에서 진화', 'gold']);
+  assert.deepEqual(look(), ['fuse:split:flame', '등대로 가서 진화하세요!', 'gold']);
   assert.deepEqual(objectiveFor(state).fuse, { weapon: 'split', el: 'flame', name: '화염 광선' });
   state.enemies.push({ id: 7, kind: 'gnawer', dead: false, state: 'gnaw' });
-  assert.deepEqual(look(), ['gnawer', '등대를 갉는 빛갉이 처치', 'danger']);
+  assert.deepEqual(look(), ['gnawer', '등대벌레부터 잡으세요!', 'danger']);
   state.lost.push({ id: 50, nest: { until: state.t + 25 } }, { id: 51, nest: { until: state.t + 25 } });
-  assert.deepEqual(look(), ['nest', '납치된 주민 구출', 'danger']);
+  assert.deepEqual(look(), ['nest', '납치된 주민을 구하세요!', 'danger']);
   state.enemies.push({ id: 8, kind: 'owl', dead: false, state: 'carry', carrying: { id: 3 } });
-  assert.deepEqual(look(), ['owl', '납치된 주민 구출', 'danger']);
+  assert.deepEqual(look(), ['owl', '납치된 주민을 구하세요!', 'danger']);
   state.enemies[1].carrying = { id: 4, seal: 'orbit' };
-  assert.deepEqual(look(), ['owl:seal', '빼앗긴 상자 되찾기', 'danger']);
+  assert.deepEqual(look(), ['owl:seal', '빼앗긴 상자를 되찾으세요!', 'danger']);
   state.phase = 'dawn';
   assert.equal(objectiveFor(state), null, '새벽 · 쓰러짐 · 끝에는 없다');
 });

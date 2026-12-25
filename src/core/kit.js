@@ -146,9 +146,9 @@ export const KIT_ELITES = Object.freeze([
 
 // 마을 아이템의 마지막 단계(v0.27까지는 금빛 진화였다). 켜면 cards.evolved[id]
 export const KIT_TOP = Object.freeze({
-  tailLantern: '줄 끝을 노리는 적을 먼저 태운다',
-  echo: '폭발 뒤 적을 등대로 빨아들인다',
-  knot: '떨어진 주민이 알아서 돌아온다',
+  tailLantern: '줄 뒤를 노리는 적부터 태웁니다',
+  echo: '폭발한 뒤 적을 등대로 빨아들입니다',
+  knot: '떨어진 주민이 알아서 돌아옵니다',
 });
 
 // 느려짐(enemies.fieldSlow): 얼음 속성 · 모기향 연기
@@ -173,34 +173,34 @@ export const KIT_BASE = 0.8;
 const kitFreeze = def => Object.freeze(def);
 const kitW = (id, name, what, extra = {}) => kitFreeze({ id, cat: 'weapon', name, icon: id, max: KIT_WEAPON_MAX, what, chars: null, signature: null, ...extra });
 // 단위 없는 길이(크기 · 거리 · 속도)는 처음 단계의 몇 %인지로 보인다: "크기 54 → 60"은 아무 뜻이 없다
-const KIT_PCT = new Set(['크기', '거리', '속도', '사슬', '끄는 거리', '길이감']);
-const kitStat = (key, label, values, unit = '', extra = {}) => kitFreeze({ key, label, values, unit, pct: KIT_PCT.has(label) && !unit, lower: label === '간격', gain: null, ...extra });
+const KIT_PCT = new Set(['크기', '범위', '폭발 범위', '거리', '속도', '사슬 길이', '유인 범위']);
+const kitStat = (key, label, values, unit = '', extra = {}) => kitFreeze({ key, label, values, unit, pct: KIT_PCT.has(label) && !unit, lower: label === '쿨타임', gain: null, ...extra });
 const toolStat = (id, key, label, unit = '', extra = {}) => kitStat(key, label, TOOL_SPEC[id][key], unit, extra);
 
 // 무기 목록. step = 그 단계를 깨면 열린다(0 = 처음부터). what = 처음 얻을 때 카드 한 줄. stats = 단계마다 바뀌는 수치(카드 글이 여기서 나온다)
 export const KIT_WEAPONS = Object.freeze([
   // ── 함께 쓰는 무기 13 ──
-  kitW('swatter', '파리채', '가까운 적을 크게 내리친다', { step: 0, stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '크기'), toolStat('swatter', 'every', '간격', '초')] }),
-  kitW('coil', '모기향', '둘레에 연기를 피운다', { step: 0, stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '크기')] }),
-  kitW('spray', '분무기', '걷는 반대쪽으로 뿌린다', { step: 0, stats: [toolStat('spray', 'damage', '피해'), toolStat('spray', 'range', '거리'), toolStat('spray', 'on', '뿌리는 시간', '초')] }),
-  kitW('top', '팽이', '적과 화면 끝에 부딪혀 튕긴다', { step: 0, stats: [toolStat('top', 'count', '팽이', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
-  kitW('boomerang', '부메랑', '던지면 돌아온다', { step: 0, stats: [toolStat('boomerang', 'count', '부메랑', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '간격', '초')] }),
-  kitW('hoop', '굴렁쇠', '걷는 쪽으로 굴러가며 뚫는다', { step: 1, stats: [toolStat('hoop', 'count', '굴렁쇠', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '간격', '초')] }),
-  kitW('flail', '철퇴', '빨리 휘두를수록 아프다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '사슬')] }),
-  kitW('gong', '징', '울리면 둘레의 적이 밀려난다', { step: 0, stats: [toolStat('gong', 'rings', '울림', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '크기'), toolStat('gong', 'every', '간격', '초')] }),
-  kitW('hive', '벌집', '벌이 가장 튼튼한 적에게 붙는다', { step: 2, stats: [toolStat('hive', 'count', '벌', '마리'), toolStat('hive', 'damage', '피해')] }),
-  kitW('landmine', '지뢰', '걸을 때 발밑에 놓는다', { step: 0, stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '크기'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '간격', '초')] }),
-  kitW('firefly', '반딧불', '적을 쫓아간다', { step: 0, stats: [kitStat('count', '반딧불', KIT_FIREFLY.count, '마리'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '간격', KIT_FIREFLY.interval, '초')] }),
-  kitW('orbit', '회전 등불', '내 둘레를 돈다', { step: 0, stats: [kitStat('count', '등불', PIO_WEAPONS.orbit.count, '개'), kitStat('damage', '피해', kitTuned('orbit', PIO_WEAPONS.orbit.damage)), kitStat('hitR', '크기', PIO_WEAPONS.orbit.hitR), kitStat('radius', '거리', PIO_WEAPONS.orbit.radius)] }),
-  kitW('meteor', '운석', '그림자가 생긴 자리에 떨어진다', { step: 3, stats: [kitStat('count', '운석', PIO_WEAPONS.meteor.count, '개'), kitStat('radius', '크기', PIO_WEAPONS.meteor.radius), kitStat('interval', '간격', PIO_WEAPONS.meteor.interval, '초')] }),
+  kitW('swatter', '파리채', '가까운 적을 파리채로 내리칩니다', { step: 0, stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '크기'), toolStat('swatter', 'every', '쿨타임', '초')] }),
+  kitW('coil', '모기향', '주변에 모기향 연기를 피웁니다', { step: 0, stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
+  kitW('spray', '분무기', '등 뒤로 벌레약을 뿌립니다', { step: 0, stats: [toolStat('spray', 'damage', '피해'), toolStat('spray', 'range', '거리'), toolStat('spray', 'on', '뿌리는 시간', '초')] }),
+  kitW('top', '팽이', '여기저기 튕기면서 적을 때립니다', { step: 0, stats: [toolStat('top', 'count', '팽이', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
+  kitW('boomerang', '부메랑', '던지면 적을 때리고 돌아옵니다', { step: 0, stats: [toolStat('boomerang', 'count', '부메랑', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
+  kitW('hoop', '굴렁쇠', '걷는 방향으로 굴러가며 적을 뚫습니다', { step: 1, stats: [toolStat('hoop', 'count', '굴렁쇠', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
+  kitW('flail', '철퇴', '빨리 움직일수록 세게 때립니다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '사슬 길이')] }),
+  kitW('gong', '징', '징을 울려 주변 적을 밀어냅니다', { step: 0, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
+  kitW('hive', '벌집', '벌이 체력 많은 적부터 공격합니다', { step: 2, stats: [toolStat('hive', 'count', '벌', '마리'), toolStat('hive', 'damage', '피해')] }),
+  kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { step: 0, stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
+  kitW('firefly', '반딧불', '적을 끝까지 쫓아갑니다', { step: 0, stats: [kitStat('count', '반딧불', KIT_FIREFLY.count, '마리'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
+  kitW('orbit', '회전 등불', '내 주위를 돌면서 적을 때립니다', { step: 0, stats: [kitStat('count', '등불', PIO_WEAPONS.orbit.count, '개'), kitStat('damage', '피해', kitTuned('orbit', PIO_WEAPONS.orbit.damage)), kitStat('hitR', '크기', PIO_WEAPONS.orbit.hitR), kitStat('radius', '거리', PIO_WEAPONS.orbit.radius)] }),
+  kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { step: 3, stats: [kitStat('count', '운석', PIO_WEAPONS.meteor.count, '개'), kitStat('radius', '폭발 범위', PIO_WEAPONS.meteor.radius), kitStat('interval', '쿨타임', PIO_WEAPONS.meteor.interval, '초')] }),
   // ── 캐릭터 기본 무기(처음부터 갖고 있고 네 칸에 세지 않는다) ──
-  kitW('split', '탄환', '가까운 적을 쏜다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '갈래', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
-  kitW('silk', '실', '걸어간 길에 불붙은 실이 남는다', { chars: ['daol'], signature: 'daol', stats: [kitStat('damage', '피해', [0, 1, 2, 3, 4].map(i => Math.round(WEAVER.trailDps * (1 + DAOL_WEAPONS.silk.burnPerLevel * i))), '/초'), kitStat('life', '길이', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
-  kitW('blaze', '장판', '실로 한 바퀴 두르면 안쪽이 불탄다', { chars: ['daol'], signature: 'daol', stats: [kitStat('max', '장판', DAOL_WEAPONS.blaze.countAdd.map(v => WEAVER.fieldMax + v), '개'), kitStat('damage', '피해', DAOL_WEAPONS.blaze.power.map(v => Math.round(WEAVER.fieldDps * (1 + v))), '/초'), kitStat('time', '시간', DAOL_WEAPONS.blaze.timeAdd.map(v => WEAVER.fieldTime + v), '초')] }),
-  kitW('turret', '포탑', '멈추면 세운다. 가까운 적을 쏜다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '간격', BUILDER.turret.fire, '초'), kitStat('life', '수명', BUILDER.turret.life, '초')] }),
+  kitW('split', '탄환', '가까운 적을 자동으로 쏩니다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '탄환', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
+  kitW('silk', '실', '지나간 길에 불붙은 실을 남깁니다', { chars: ['daol'], signature: 'daol', stats: [kitStat('damage', '피해', [0, 1, 2, 3, 4].map(i => Math.round(WEAVER.trailDps * (1 + DAOL_WEAPONS.silk.burnPerLevel * i))), '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
+  kitW('blaze', '장판', '실로 한 바퀴 두르면 안쪽이 불탑니다', { chars: ['daol'], signature: 'daol', stats: [kitStat('max', '장판', DAOL_WEAPONS.blaze.countAdd.map(v => WEAVER.fieldMax + v), '개'), kitStat('damage', '피해', DAOL_WEAPONS.blaze.power.map(v => Math.round(WEAVER.fieldDps * (1 + v))), '/초'), kitStat('time', '지속 시간', DAOL_WEAPONS.blaze.timeAdd.map(v => WEAVER.fieldTime + v), '초')] }),
+  kitW('turret', '포탑', '멈춰 서면 포탑을 세웁니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
   // ── 도담만 나오는 무기(네 칸에 든다) ──
-  kitW('totem', '토템', '멈추면 세운다. 둘레로 불을 뿜는다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '크기', BUILDER.totem.radius), kitStat('slow', '느려짐', BUILDER.totem.slow, '', { gain: '맞은 적이 느려진다' })] }),
-  kitW('scarecrow', '허수아비', '적을 끌어모았다가 터진다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발', BUILDER.scarecrow.burstDamage), kitStat('taunt', '끄는 거리', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
+  kitW('totem', '토템', '멈춰 서면 불을 뿜는 토템을 세웁니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
+  kitW('scarecrow', '허수아비', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', BUILDER.scarecrow.burstDamage), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
 ]);
 export const KIT_WEAPON_BY_ID = Object.freeze(Object.fromEntries(KIT_WEAPONS.map(item => [item.id, item])));
 export const KIT_SHARED = Object.freeze(KIT_WEAPONS.filter(item => !item.chars).map(item => item.id));
@@ -220,39 +220,40 @@ const kitE = (id, name, color, dark, what, fused, stats) => kitFreeze({ id, cat:
 const soloStat = (id, key, label, unit = '') => kitStat(key, label, ELEMENT_SPEC[id].solo[key], unit);
 // 속성: what = 혼자 있을 때, fused = 무기와 합쳤을 때
 export const KIT_ELEMENTS = Object.freeze([
-  kitE('thunder', '번개', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어진다', '맞은 적에서 옆으로 번개가 튄다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '간격', '초')]),
-  kitE('flame', '화염', '#ff8a3c', '#a03a10', '적이 몰린 곳에 불이 난다', '맞은 적이 타고, 옆으로 불이 옮는다', [soloStat('flame', 'r', '크기'), soloStat('flame', 'life', '시간', '초')]),
-  kitE('frost', '얼음', '#8fe3ff', '#2a6f9a', '둘레의 적이 느려진다', '맞은 적이 느려지다 언다', [soloStat('frost', 'r', '크기'), soloStat('frost', 'freeze', '얼림', '초'), soloStat('frost', 'every', '간격', '초')]),
-  kitE('venom', '독', '#a6e84f', '#4a7a1c', '걸어간 자리에 독이 남는다', '맞을 때마다 독이 쌓인다', [soloStat('venom', 'r', '크기'), soloStat('venom', 'life', '시간', '초')]),
-  kitE('gust', '바람', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들인다', '맞은 자리로 적이 끌려온다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
-  kitE('blast', '폭발', '#ff9de0', '#a0367a', '적이 몰린 곳에 폭죽을 던진다', '맞은 자리가 터진다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '크기'), soloStat('blast', 'every', '간격', '초')]),
+  kitE('thunder', '번개', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어집니다', '맞은 적 옆으로 번개가 튑니다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '쿨타임', '초')]),
+  kitE('flame', '화염', '#ff8a3c', '#a03a10', '적이 모인 곳에 불이 납니다', '맞은 적에게 불이 붙고 옆으로 번집니다', [soloStat('flame', 'r', '범위'), soloStat('flame', 'life', '지속 시간', '초')]),
+  kitE('frost', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞은 적이 느려지다가 얼어붙습니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
+  kitE('venom', '독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '맞을 때마다 독이 쌓입니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
+  kitE('gust', '바람', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '맞은 곳으로 적이 끌려옵니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
+  kitE('blast', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭죽을 던집니다', '맞은 자리에서 폭발이 일어납니다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
 ]);
 export const KIT_ELEMENT_BY_ID = Object.freeze(Object.fromEntries(KIT_ELEMENTS.map(item => [item.id, item])));
 
 // v0.30 진화한 무기: 무기마다 새 이름 · 새 모습 · 새 움직임이 하나씩 있다(오너 테스트 #9 "진화하면 좀 더 진화하는 느낌을").
 // 속성은 그 위에 색과, 맞은 적에게 하는 일을 얹는다: 벌집 + 번개 = 번개 여왕벌.
+// 이름은 몹 이름과도 겹치지 않게 짓는다(반딧불의 진화가 몹 도깨비불과 이름이 같아 요정으로 바꿨다).
 // what = 카드 · 가방의 한 줄. form = 옛 진화 움직임을 함께 켜는 표시('a' = WEAPON_EVOLVE, 'b' = WEAPON_FORMS). 나머지는 EVO_SPEC
 const kitEvo = (name, what, form = null) => kitFreeze({ name, what, form });
 export const KIT_EVOLVED = Object.freeze({
-  swatter: kitEvo('쌍파리채', '파리채 둘이 마주친다'),
-  coil: kitEvo('먹구름', '구름에서 비가 쏟아진다'),
-  spray: kitEvo('스프링클러', '돌면서 사방으로 뿌린다'),
-  top: kitEvo('왕팽이', '커다란 팽이가 적을 뚫고 다닌다'),
-  boomerang: kitEvo('표창', '날아간 자리에 머물며 벤다'),
-  hoop: kitEvo('수레바퀴', '굴러갔다가 되돌아온다'),
-  flail: kitEvo('쌍철퇴', '철퇴 둘이 저절로 돈다'),
-  gong: kitEvo('범종', '울림이 퍼졌다가 되돌아온다'),
-  hive: kitEvo('여왕벌', '여왕벌이 적을 뚫고 날아다닌다'),
-  landmine: kitEvo('지뢰밭', '셋씩 깔리고 이어서 터진다'),
-  firefly: kitEvo('도깨비불', '맞힌 뒤 다음 적으로 튄다', 'b'),
-  orbit: kitEvo('풍등', '돌면서 멀리 퍼져 나간다'),
-  meteor: kitEvo('유성우', '운석이 쉬지 않고 쏟아진다'),
-  split: kitEvo('광선', '빛줄기 둘이 돌며 모두 꿰뚫는다', 'b'),
-  silk: kitEvo('가시덩굴', '닿은 적이 덩굴에 묶인다', 'b'),
-  blaze: kitEvo('분수', '장판 안에서 기둥이 솟는다', 'b'),
-  turret: kitEvo('박격포', '적이 몰린 곳에 포탄을 쏜다', 'b'),
-  totem: kitEvo('장승', '둘레의 적을 끌어당긴다', 'b'),
-  scarecrow: kitEvo('로봇', '걸어 다니며 적을 밟는다', 'b'),
+  swatter: kitEvo('쌍파리채', '파리채 두 개로 양쪽에서 내리칩니다'),
+  coil: kitEvo('먹구름', '구름이 따라다니며 비를 쏟아붓습니다'),
+  spray: kitEvo('스프링클러', '빙글빙글 돌면서 사방에 뿌립니다'),
+  top: kitEvo('왕팽이', '커다란 팽이가 적을 뚫고 다닙니다'),
+  boomerang: kitEvo('표창', '날아간 자리에 머물면서 계속 벱니다'),
+  hoop: kitEvo('수레바퀴', '굴러갔다가 다시 돌아옵니다'),
+  flail: kitEvo('쌍철퇴', '철퇴 두 개가 저절로 돌아갑니다'),
+  gong: kitEvo('범종', '종소리가 퍼졌다가 되돌아옵니다'),
+  hive: kitEvo('여왕벌', '여왕벌이 적을 뚫고 날아다닙니다'),
+  landmine: kitEvo('지뢰밭', '세 개씩 깔리고 연달아 터집니다'),
+  firefly: kitEvo('요정', '적을 맞히면 다음 적에게 튑니다', 'b'),
+  orbit: kitEvo('풍등', '돌면서 점점 멀리 퍼집니다'),
+  meteor: kitEvo('유성우', '운석이 쉬지 않고 쏟아집니다'),
+  split: kitEvo('광선', '빛줄기 두 개가 돌면서 적을 꿰뚫습니다', 'b'),
+  silk: kitEvo('가시덩굴', '닿은 적을 덩굴로 묶습니다', 'b'),
+  blaze: kitEvo('분수', '장판 안에서 기둥이 솟아오릅니다', 'b'),
+  turret: kitEvo('박격포', '적이 모인 곳에 포탄을 쏩니다', 'b'),
+  totem: kitEvo('장승', '주변 적을 끌어당깁니다', 'b'),
+  scarecrow: kitEvo('로봇', '걸어 다니면서 적을 밟습니다', 'b'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다

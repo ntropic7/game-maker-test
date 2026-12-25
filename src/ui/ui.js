@@ -54,18 +54,18 @@ const UI_STAND_SPOT = [
   { bori: [6, 0], neoul: [20, 1], dodam: [77, 1], rang: [87, 0], nuri: [97, 0] },
 ];
 const UI_REMARKS = {
-  bori: ['어젯밤엔 고마웠다, 얘야.', '과수원 길가'],
+  bori: ['어젯밤엔 정말 고마웠다.', '과수원 길가'],
   dodam: ['등대에 대포 달아 뒀어요.', '과수원 동쪽'],
   rang: ['북 치면서 기다릴게!', '과수원 서쪽'],
-  nuri: ['오늘도 같이 가자!', '장수풍뎅이 등 위'],
-  neoul: ['또 오게.', '강 건너 나루'],
+  nuri: ['이번엔 안 잡혀갈게!', '장수풍뎅이 등 위'],
+  neoul: ['또 놀러 오세요!', '강 건너 나루'],
 };
 // 경고 띠(물결 예고·우두머리·중간 보스·보스 예고·등대 위험): 힌트 띠 자리에 짧게 한 줄. 문장은 작가 문서(afterlight-v019-new-copy.md) 그대로.
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
-const UI_BOSS_NEAR = '보스 접근';
-const UI_WAVE_NAME = '나방 떼';
-const UI_WAVE_BIG = '대습격'; // 여러 종류가 한꺼번에(kind mixed)
+const UI_BOSS_NEAR = '보스 등장!';
+const UI_WAVE_NAME = '나방 떼가 몰려옵니다!';
+const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
@@ -83,7 +83,8 @@ const uiQueenSvg = () => uiIconOr('queenSpider', 'crown');
 // 사건 → 경고 띠(main.js route()가 ui.handleEvent(event)로 넘긴다). 물결 예고는 HUD(hud.wave)만으로도 뜬다.
 // v0.21 캐릭터별 봉인 줄: 그 판 캐릭터 줄이 있으면 그것, 없으면 기본(안내) 줄(작가 §0)
 const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] && GROWTH_COPY.seal.by[char][kind]) || GROWTH_COPY.seal[kind] || '', vars);
-// v0.28(오너 테스트 #8 "게임중간중간나오는 메세지도 … 다 AI메세지같아"): 띠에는 이름과 숫자만 둔다. 느낌표 · 문장 · 두 번째 줄이 없다.
+// v0.28(오너 테스트 #8): 띠의 수를 줄이고 두 번째 줄을 없앴다. v0.30(오너 테스트 #9): 이름만 덩그러니 띄우던 것을 보통 게임 알림처럼
+// "보스 등장!", "나방 떼가 몰려옵니다!"로 쓴다.
 // 눈으로 바로 보이는 일(대장 처치 · 보스 처치 · 보스 2단계 · 부활)은 띠를 띄우지 않는다: 상자 · 불 조각 · 화면 연출이 말한다
 // 황금 상자 안에서 돌아갈 그림: 무기와 속성
 const UI_KIT_REEL = [...KIT_WEAPONS.filter(item => !item.chars), ...KIT_ELEMENTS];
@@ -103,14 +104,14 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: UI_ELITE_NAMES[event.kind] || '대장', tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return event.kind === 'queenSpider'
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
-    case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대 위험', tone: 'danger', glyph: 'tower' };
-    case 'missionDone': return { key: 'missionDone', text: '구조 목표 달성', tone: 'gold', glyph: 'check', ms: 2400 };
-    case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민 ${event.need}명 부족`, tone: 'info', face: 'nuri', ms: 3000 };
+    case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
+    case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
+    case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
     default: return null;
   }
 };
@@ -271,9 +272,9 @@ export function createUI(root, handlers) {
             <span class="lp-main"><span class="line-lamp" aria-hidden="true">${icon('villager')}</span><span class="seal-chip" id="seal-chip" aria-hidden="true" hidden>${uiSealSvg()}<b></b></span><span class="line-tag" aria-hidden="true">줄</span><b id="line-count">0</b><small id="line-max"></small></span>
             <span class="lp-sub" id="line-sub" aria-hidden="true" hidden></span>
           </div>
-          <div class="mission-chip" id="mission-chip" role="img" aria-label="구조 목표" hidden>
+          <div class="mission-chip" id="mission-chip" role="img" aria-label="구출 목표" hidden>
             <i class="mc-face" id="mission-face" aria-hidden="true">${faceSvg('nuri')}</i>
-            <span class="mc-text" aria-hidden="true"><span class="mc-top" id="mission-top">구조</span><span class="mc-main" id="mission-main"></span></span>
+            <span class="mc-text" aria-hidden="true"><span class="mc-top" id="mission-top">구출</span><span class="mc-main" id="mission-main"></span></span>
             <i class="mc-bar" aria-hidden="true"><em id="mission-fill"></em></i>
           </div>
         </div>
@@ -465,7 +466,7 @@ export function createUI(root, handlers) {
   }
 
   function lineLabel(s, sub) {
-    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 적 ${sub.slice(7)}` : sub === 'bridge:closed' ? ', 배다리 닫힘' : '';
+    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 적 ${sub.slice(7)}` : sub === 'bridge:closed' ? ', 나무다리 닫힘' : '';
     const seals = Array.isArray(s.seals) ? s.seals.filter(Boolean).length : 0;
     return `줄 ${s.line}명, 최대 ${s.lineMax}명${extra}${seals ? `, ${uiFill(GROWTH_COPY.seal.chipAria, { n: seals })}` : ''}`;
   }
@@ -572,7 +573,7 @@ export function createUI(root, handlers) {
         el.innerHTML = `<i class="ls-eyes" aria-hidden="true">${UI_EYES}</i><b>${value.slice(7)}</b>`;
       } else if (value === 'bridge:closed') {
         el.className = 'lp-sub bridge';
-        el.innerHTML = `<i class="ls-icon" aria-hidden="true">${icon('bridge')}</i><span>배다리</span><i class="ls-x" aria-hidden="true">${icon('cross')}</i>`;
+        el.innerHTML = `<i class="ls-icon" aria-hidden="true">${icon('bridge')}</i><span>나무다리</span><i class="ls-x" aria-hidden="true">${icon('cross')}</i>`;
       } else {
         el.innerHTML = '';
       }
@@ -606,12 +607,12 @@ export function createUI(root, handlers) {
       set('mission', `${rescued}/${goal}/${done ? 1 : 0}/${waiting ? 1 : 0}/${need}`, (value, before) => {
         missionChip.classList.toggle('done', done);
         missionChip.classList.toggle('waiting', waiting);
-        $('#mission-top').innerHTML = waiting ? '' : done ? `<i class="mc-check">${icon('check')}</i>달성` : `<i class="mc-ic">${icon('people')}</i>구조`;
+        $('#mission-top').innerHTML = waiting ? '' : done ? `<i class="mc-check">${icon('check')}</i>달성` : `<i class="mc-ic">${icon('people')}</i>구출`;
         $('#mission-main').innerHTML = waiting
           ? `<b>${need}</b><small>명 더</small>`
-          : done ? `<small>구조</small><b>${rescued}</b>` : `<b>${rescued}</b><small>/${goal}</small>`;
+          : done ? `<small>구출</small><b>${rescued}</b>` : `<b>${rescued}</b><small>/${goal}</small>`;
         $('#mission-fill').style.width = `${Math.min(100, Math.round((rescued / goal) * 100))}%`;
-        missionChip.setAttribute('aria-label', waiting ? `주민 ${need}명 더 필요` : done ? `구조 ${rescued}명, 목표 달성` : `구조 ${rescued}명, 목표 ${goal}명`);
+        missionChip.setAttribute('aria-label', waiting ? `주민 ${need}명 더 필요` : done ? `구출 ${rescued}명, 목표 달성` : `구출 ${rescued}명, 목표 ${goal}명`);
         // 처음 채운 순간에만 반짝(판이 바뀌면 다시)
         if (done && !run.missionDone && before !== undefined) uiFlash(missionChip, 'ding', UI_MISSION_FX);
         else if (before !== undefined && !done && rescued > Number(String(before).split('/')[0])) uiFlash(missionChip, 'bump', UI_MISSION_FX);
@@ -651,7 +652,7 @@ export function createUI(root, handlers) {
         if (value > (before || 0)) uiRestart(badge, 'pop');
       });
       set('beaconLabel', `${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}/${gnawers}/${beacon.low ? 1 : 0}`, () => {
-        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 빛갉이 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
+        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 등대벌레 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
       });
     }
 
@@ -1554,7 +1555,7 @@ export function createUI(root, handlers) {
   // ── 소리 설정 스위치 ──
   // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
-    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('meet' in settings ? [['meet', '새 적 안내']] : [])];
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('meet' in settings ? [['meet', '새 몬스터 안내']] : [])];
     return `<div class="switches">
       ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">
@@ -1606,7 +1607,7 @@ export function createUI(root, handlers) {
         </button>`;
     const start = firstNight
       ? `<div class="start-block"><button class="primary start-button" id="start-btn" type="button" data-night="orchard" data-path="title">출동</button></div>
-         <p class="first-tip">화면을 끌어 이동 · 공격은 자동</p>`
+         <p class="first-tip">화면을 끌어서 움직이세요. 공격은 자동입니다.</p>`
       : `<section class="char-pick" id="char-pick" aria-labelledby="char-title">
           <h2 class="char-head" id="char-title">캐릭터</h2>
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
@@ -1708,7 +1709,7 @@ export function createUI(root, handlers) {
       screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
         const step = Number(node.dataset.step);
         if (step > stepOpen(profile, titleNight)) {
-          showToast(`${step - 1}단계를 먼저 클리어`);
+          showToast(`${step - 1}단계를 먼저 클리어하세요`);
           return;
         }
         titleStep = step;
@@ -2227,7 +2228,7 @@ export function createUI(root, handlers) {
     meetKey = card.key;
     meetLayer.innerHTML = uiMeetMarkup(card, { index: view.index || 1, total: view.total || 1 });
     meetLayer.className = `meet-layer group-${card.group}`;
-    meetLayer.setAttribute('aria-label', `새 적: ${card.name}`);
+    meetLayer.setAttribute('aria-label', `새 몬스터: ${card.name}`);
     meetLayer.hidden = false;
     placeMeet(view);
     uiRestart(meetLayer.querySelector('#meet-card'), 'show');

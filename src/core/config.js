@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.29.0';
+export const GAME_VERSION = '0.30.0';
 
 export const WORLD = Object.freeze({
   width: 1000,
@@ -618,11 +618,11 @@ export const CARDS = Object.freeze([
 
 // 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
 export const NAMED = Object.freeze([
-  { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1 · 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
-  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙는 빛갉이부터 쏜다' }, lines: ['여기 사람 있어요!', '고마워요. 같이 가요.'], joinNote: 4 },
-  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대 폭발 뒤 남은 적이 잠든다' }, lines: ['누구 없어요?', '살았다! 고마워!'], joinNote: 7 },
+  { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 등대벌레부터 쏩니다' }, lines: ['여기 사람 있어요!', '고마워요. 같이 가요.'], joinNote: 4 },
+  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['누구 없어요?', '살았다! 고마워!'], joinNote: 7 },
   // 안개 나루의 뱃사공(80초, 배다리 북쪽 동쪽 갈대밭). 선물 뱃노래: 배다리로 건너 맡기면 다음 충전이 빨라진다.
-  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배다리로 데려가면 충전 6초' }, lines: ['이보게, 배다리로 오게!', '고맙네.'], joinNote: 5 },
+  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '나무다리로 데려가면 등대 충전 6초' }, lines: ['나무다리로 오세요!', '고마워요!'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
   // 맡기면 대장간이 열린다. 글은 작가의 GROWTH_COPY.moru(calls·join·joinBy·gift), 선물 담금질 수치는 META.moru.temper
   { id: 'moru', name: GROWTH_COPY.moru.name, at: 150, zone: 'north', gift: { id: 'temper', name: GROWTH_COPY.moru.gift.name, line: GROWTH_COPY.moru.gift.line }, lines: [GROWTH_COPY.moru.calls[0], GROWTH_COPY.moru.join], joinBy: GROWTH_COPY.moru.joinBy, joinNote: 2 },
@@ -673,13 +673,13 @@ export const GOLD = Object.freeze({
 // 금빛 등불 카드: 진화 4장(기본 카드를 1장 이상 가졌을 때), 금빛 선물 3장(그 주민과 함께 금빛이거나 이미 선물을 고른 경우), 채움 1장.
 // 설명은 한 줄(18자 안쪽). 세부 수치는 EVOLVE에 있다.
 export const GOLD_CARDS = Object.freeze([
-  { id: 'evo:split', base: 'split', kind: 'evolve', name: '별 탄환', line: '적을 뚫고 별이 튄다', icon: 'evo-split' },
-  { id: 'evo:tailLantern', base: 'tailLantern', kind: 'evolve', name: '불꼬리', line: '줄 끝에 다가온 적이 탄다', icon: 'evo-tail' },
-  { id: 'evo:knot', base: 'knot', kind: 'evolve', name: '그물', line: '주민이 떨어진 자리의 적이 묶인다', icon: 'evo-knot' },
-  { id: 'evo:echo', base: 'echo', kind: 'evolve', name: '소용돌이 등대', line: '폭발 뒤에 적을 끌어당긴다', icon: 'evo-echo' },
-  { id: 'gold:bread', gift: 'bread', from: 'bori', kind: 'goldGift', name: '잔칫상', line: '최대 하트 +1 · 죽을 때 1번 버틴다', icon: 'gold-bread' },
+  { id: 'evo:split', base: 'split', kind: 'evolve', name: '별 탄환', line: '탄환이 적을 뚫고 별이 튑니다', icon: 'evo-split' },
+  { id: 'evo:tailLantern', base: 'tailLantern', kind: 'evolve', name: '불꼬리', line: '줄 끝에 다가온 적이 불탑니다', icon: 'evo-tail' },
+  { id: 'evo:knot', base: 'knot', kind: 'evolve', name: '그물', line: '주민이 떨어진 자리의 적을 묶습니다', icon: 'evo-knot' },
+  { id: 'evo:echo', base: 'echo', kind: 'evolve', name: '소용돌이 등대', line: '폭발한 뒤 적을 끌어당깁니다', icon: 'evo-echo' },
+  { id: 'gold:bread', gift: 'bread', from: 'bori', kind: 'goldGift', name: '잔칫상', line: '최대 하트 +1, 쓰러질 때 1번 버팁니다', icon: 'gold-bread' },
   { id: 'gold:cannon', gift: 'cannon', from: 'dodam', kind: 'goldGift', name: '쌍둥이 대포', line: '등대 대포 2문', icon: 'gold-cannon' },
-  { id: 'gold:lullaby', gift: 'lullaby', from: 'rang', kind: 'goldGift', name: '긴 자장가', line: '등대 폭발에 맞은 적이 잠든다', icon: 'gold-lullaby' },
+  { id: 'gold:lullaby', gift: 'lullaby', from: 'rang', kind: 'goldGift', name: '긴 자장가', line: '등대 폭발에 맞은 적이 잠듭니다', icon: 'gold-lullaby' },
   { id: 'wick', kind: 'wick', name: '양초', line: '최대 하트 +1 · 등대 즉시 충전', icon: 'wick' },
 ]);
 // 도감 순서(결과 화면·저장): 진화 4 + 금빛 선물 3
@@ -707,7 +707,7 @@ export const EVENTS = Object.freeze({
   market: { host: 'rang', name: '장날', ringR: 90, villagers: 7, mothScale: 1.3, swarmCap: 36, retargetR: 300, killsPerLight: 2, recharge: 7, danceSpeed: 0.9, duration: 40, reward: 'goldChest' },
   grandkids: { host: 'bori', name: '손주 찾기', count: 4, weight: 2, homeSpeed: 60, duration: 45, reward: 'goldChest' },
   // 나루 전용: 안개에 배다리가 풀려 140~172초 동안 사람도 돌다리로만 건넌다(돌다리 싸움을 한 번 겪게).
-  fogBridge: { host: 'neoul', name: '풀린 배다리', mothScale: 1.2, crossing: 'pontoon' },
+  fogBridge: { host: 'neoul', name: '떠내려간 다리', mothScale: 1.2, crossing: 'pontoon' },
   graceAfter: 8, // 사건이 끝난 뒤 이 시간 안에 시작한 맡기기도 사건 맡기기로 센다(장날 174초 눈부신 결함)
   rewardDrop: Object.freeze({ dx: 0, dy: 118 }), // v0.26 성공 상자가 떨어지는 자리(등대 중심에서)
 });
@@ -762,7 +762,7 @@ export const NIGHTS = Object.freeze({
       crossings: Object.freeze([
         // 돌다리는 등대 바로 앞 큰길(적 떼까지 함께 건너는 지름길), 배다리는 동쪽으로 돌아가는 사람만의 길.
         { id: 'stone', name: '돌다리', x: 470, y: 590, w: 80, h: 160, ground: true },
-        { id: 'pontoon', name: '배다리', x: 810, y: 590, w: 80, h: 160, ground: false },
+        { id: 'pontoon', name: '나무다리', x: 810, y: 590, w: 80, h: 160, ground: false },
       ]),
       stallTime: 0.8, // 땅 적이 배다리 앞에서 서성이는 시간(그 뒤 돌다리로 돌아간다)
     }),
@@ -809,14 +809,14 @@ export const DIFFICULTY = Object.freeze({
 // 단계마다 규칙이 하나씩 다르다(움직임은 stepRules.js). scale = 보통 밤에 곱하는 값(읽기는 difficulty.deepScale), 5단계는 옛 깊은 밤 자리(DIFFICULTY.deep).
 // 글: name · rule(한 줄). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
 export const STAGE_STEPS = Object.freeze([
-  Object.freeze({ n: 1, id: 'calm', name: '고요한 밤', rule: '', shards: 1, scale: null, goalAdd: 0 }),
-  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '돌풍에 나도 적도 밀린다', shards: 1.15, goalAdd: 5,
+  Object.freeze({ n: 1, id: 'calm', name: '맑은 밤', rule: '', shards: 1, scale: null, goalAdd: 0 }),
+  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '가끔 돌풍이 불어 나도 적도 밀려납니다', shards: 1.15, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.2, mothHp: 1.2, enemySpeed: 1.02, mothRate: 1.08, bossHp: 1.2 }) }),
-  Object.freeze({ n: 3, id: 'star', name: '별똥별 밤', rule: '별똥별이 떨어진다. 적도 맞는다', shards: 1.25, goalAdd: 10,
+  Object.freeze({ n: 3, id: 'star', name: '별똥별 밤', rule: '별똥별이 떨어집니다. 적도 맞습니다', shards: 1.25, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.05, mothRate: 1.18, bossHp: 1.4 }) }),
-  Object.freeze({ n: 4, id: 'dim', name: '꺼져 가는 밤', rule: '등대 체력이 계속 준다', shards: 1.35, goalAdd: 10,
+  Object.freeze({ n: 4, id: 'dim', name: '깜깜한 밤', rule: '등대 체력이 조금씩 줄어듭니다', shards: 1.35, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 1.55, mothHp: 1.55, enemySpeed: 1.08, mothRate: 1.25, bossHp: 1.6 }) }),
-  Object.freeze({ n: 5, id: 'moon', name: '붉은 달 밤', rule: '보스가 처음부터 분노 상태다', shards: 1.5, goalAdd: 15, scale: null }),
+  Object.freeze({ n: 5, id: 'moon', name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', shards: 1.5, goalAdd: 15, scale: null }),
 ]);
 export const STEP_MAX = STAGE_STEPS.length;
 // v0.27 불씨 능력을 얻은 만큼 밤도 세진다(능력 하나마다 더하는 비율, difficulty.deepScale에 곱한다). 불씨가 밝아질수록 벌레가 더 몰려온다는 이야기와도 맞다.

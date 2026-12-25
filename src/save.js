@@ -23,7 +23,7 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
-export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '꼬리물이', lump: '잿덩이', gnawer: '빛갉이', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '대장', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
+export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '이빨벌레', lump: '돌덩이', gnawer: '등대벌레', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '대장', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 // v0.28 써 본 아이템 = 주워 쓰는 무기 · 속성 · 장비 · 마을 아이템 · 전설(v0.27까지의 옛 무기 iceField · zapField · mine은 없어졌다)
 export const FOUND_ITEMS = Object.freeze([
   ...KIT_WEAPONS.map(item => item.id), ...KIT_ELEMENTS.map(item => item.id),
@@ -367,21 +367,21 @@ export const WINDOW_TOTAL = 16;
 const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', rang: '악사 랑', nuri: '누리', neoul: '뱃사공 너울', moru: GROWTH_COPY.moru.name };
 // 결과 화면 얼굴 카드: 그 밤에서 기다리는 사람과 한마디
 const FACE_LINES = {
-  unlock: { named: 'neoul', line: '배다리 묶어 놨네. 건너오게.' },
-  market: { named: 'rang', line: '다음 장날에 또 북 칠게!' },
-  grandkids: { named: 'bori', line: '손주들이 아직 안 보이네.' },
-  fogBridge: { named: 'neoul', line: '배다리는 내가 고쳐 두겠네.' },
-  ferry: { named: 'neoul', line: '또 오게.' },
-  ferryRetry: { named: 'neoul', line: '다시 건너오게.' },
-  orchardRetry: { named: 'bori', line: '괜찮다. 다시 가 보렴.' },
-  orchard: { named: 'bori', line: '빵 구워 놓으마.' },
+  unlock: { named: 'neoul', line: '나무다리 고쳐 놨어요. 건너오세요.' },
+  market: { named: 'rang', line: '다음 장날에도 놀러 와!' },
+  grandkids: { named: 'bori', line: '우리 손주들이 아직 안 보이네.' },
+  fogBridge: { named: 'neoul', line: '다리는 제가 고쳐 놓을게요.' },
+  ferry: { named: 'neoul', line: '또 놀러 오세요.' },
+  ferryRetry: { named: 'neoul', line: '다시 건너오세요.' },
+  orchardRetry: { named: 'bori', line: '괜찮아. 다시 가 보자.' },
+  orchard: { named: 'bori', line: '빵 구워 놓을게.' },
 };
 // 금빛 도감 칸: 이름과 "아직 어두울 때" 보여 줄 여는 방법
 const GOLD_INFO = {
-  split: { hint: '탄환을 갖고 대폭발' },
-  tailLantern: { hint: '꼬리 등불을 갖고 대폭발' },
-  knot: { hint: '매듭을 갖고 대폭발' },
-  echo: { hint: '연속 폭발을 갖고 대폭발' },
+  split: { hint: '탄환이 있을 때 대폭발' },
+  tailLantern: { hint: '꼬리 등불이 있을 때 대폭발' },
+  knot: { hint: '매듭이 있을 때 대폭발' },
+  echo: { hint: '연속 폭발이 있을 때 대폭발' },
   bread: { hint: '보리 할머니와 대폭발' },
   cannon: { hint: '도담과 대폭발' },
   lullaby: { hint: '랑과 대폭발' },
@@ -390,24 +390,24 @@ const goldName = id => (GOLD_CARDS.find(card => card.base === id || card.gift ==
 
 // 쓰러진 원인별 한 줄(새 문장 afterlight-v019-new-copy.md §14). 원인이 분명하면 캐릭터 힌트보다 먼저 쓴다(PM §13).
 const DEFEAT_HINT = {
-  biter: '꼬리물이는 줄 맨 끝을 노린다',
-  biterDash: '꼬리물이는 줄 맨 끝을 노린다',
-  slam: '빨간 원이 다 차면 터진다',
-  ash: '빨간 원이 다 차면 터진다',
-  spine: '밤송이는 부풀면 가시를 쏜다',
-  burr: '밤송이는 부풀면 가시를 쏜다',
-  apple: '썩은 사과가 죽으면 애벌레 3마리가 나온다',
-  worm: '썩은 사과가 죽으면 애벌레 3마리가 나온다',
-  kingBurrRoll: '왕밤송이는 구를 때 옆이 빈다',
-  kingBurr: '왕밤송이는 구를 때 옆이 빈다',
-  charge: '장수풍뎅이는 석등에 박으면 기절한다',
-  leap: '뛰어오르면 빨간 원이 따라온다',
-  skyStar: '별똥별은 빨간 원에 떨어진다', // v0.27 3단계 별똥별 밤
-  lighthouse: '빛갉이가 등대를 갉는다',
-  plunge: '해오라기는 강에 빠지면 기절한다',
-  mist: '안개 원이 다 차면 터진다',
+  biter: '이빨벌레는 줄 맨 뒤 주민을 노립니다.',
+  biterDash: '이빨벌레는 줄 맨 뒤 주민을 노립니다.',
+  slam: '빨간 원이 다 차기 전에 빠져나오세요.',
+  ash: '빨간 원이 다 차기 전에 빠져나오세요.',
+  spine: '밤송이가 부풀면 곧 가시를 쏩니다.',
+  burr: '밤송이가 부풀면 곧 가시를 쏩니다.',
+  apple: '썩은 사과를 잡으면 애벌레 3마리가 튀어나옵니다.',
+  worm: '썩은 사과를 잡으면 애벌레 3마리가 튀어나옵니다.',
+  kingBurrRoll: '왕밤송이가 구를 때는 옆으로 피하세요.',
+  kingBurr: '왕밤송이가 구를 때는 옆으로 피하세요.',
+  charge: '장수풍뎅이는 석등에 부딪히면 기절합니다.',
+  leap: '보스가 뛰어오르면 멈추지 말고 달리세요.',
+  skyStar: '별똥별은 빨간 원 안에 떨어집니다.', // v0.27 3단계 별똥별 밤
+  lighthouse: '등대벌레가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
+  plunge: '해오라기는 강에 빠지면 기절합니다.',
+  mist: '원이 다 차기 전에 빠져나오세요.',
   // v0.26 나방 떼(오너 테스트 #6에서 쓰러진 까닭): 등대 불길(flare.js)로 이어 준다
-  moth: '나방은 등대로 끌고 가면 한 번에 잡힌다',
+  moth: '나방이 많으면 등대로 끌고 가서 한 번에 잡으세요.',
 };
 
 // 판 결과를 기억에 반영하고, 결과 화면의 세 줄(오늘 구한 사람 / 마을에서 달라진 것 / 다음 판 훅)을 만든다.
@@ -440,15 +440,15 @@ export function applyRun(profile, summary) {
     const list = newlyMet.map(id => NAMED_NAME[id]);
     changes.push(`${list.join(', ')} 합류`);
   }
-  if (afterWindows > beforeWindows) changes.push(`창문 +${afterWindows - beforeWindows}`);
-  if (lineRecord) changes.push(`가장 긴 줄 ${summary.maxLine}명`);
-  if (burstRecord && summary.maxBurstKills >= 5) changes.push(`가장 큰 폭발 ×${summary.maxBurstKills}`);
+  if (afterWindows > beforeWindows) changes.push(`불 켜진 집 +${afterWindows - beforeWindows}`);
+  if (lineRecord) changes.push(`최고 기록: 한 번에 ${summary.maxLine}명`);
+  if (burstRecord && summary.maxBurstKills >= 5) changes.push(`최고 기록: 폭발 한 번에 ${summary.maxBurstKills}마리`);
   let hook;
-  if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `마을 창문 ${WINDOW_TOTAL - afterWindows}칸 남음`;
-  else if (!next.met.dodam) hook = '과수원 동쪽에 누가 있다';
-  else if (!next.met.rang) hook = '과수원 서쪽에 누가 있다';
-  else if (summary.result !== 'dawn') hook = '장수풍뎅이는 석등에 박으면 기절한다';
-  else if (summary.maxBurstKills < 40) hook = '적을 등대로 끌고 가면 더 많이 잡힌다';
+  if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `불 꺼진 집이 ${WINDOW_TOTAL - afterWindows}채 남았습니다`;
+  else if (!next.met.dodam) hook = '과수원 동쪽에 누가 있는 것 같습니다';
+  else if (!next.met.rang) hook = '과수원 서쪽에 누가 있는 것 같습니다';
+  else if (summary.result !== 'dawn') hook = '장수풍뎅이는 석등에 부딪히면 기절합니다';
+  else if (summary.maxBurstKills < 40) hook = '적을 등대로 끌고 가면 한 번에 많이 잡을 수 있습니다';
   else hook = `최단 기록 ${formatTime(next.records.fastestDawn)}`;
   next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
   const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
@@ -485,14 +485,14 @@ export function applyRun(profile, summary) {
   const nextLine = nextGoal(next, codex, destination);
   // 실험 판은 그 실험의 핵심 동작으로 힌트를 준다(나방은 사격으로 안 잡힌다)
   const EXP_HINT = {
-    thread: '실이 길면 한 번은 실이 대신 끊어진다',
-    graze: '불씨가 모이면 손을 뗀다',
+    thread: '실이 길면 한 번은 실이 대신 끊어집니다.',
+    graze: '불씨가 모이면 손을 떼세요.',
     // v0.17 다올 · v0.18 도담(UI 팀 보고: 일반 힌트가 나왔다)
-    weaver: '장판 위로 적을 끌고 다닌다',
-    builder: '포탑은 길목에 세운다',
+    weaver: '적을 장판 위로 끌고 다니세요.',
+    builder: '포탑은 적이 오는 길에 세우세요.',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적은 등대로 끌고 가면 한 번에 잡힌다';
+  const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록, 열림, 얼굴 카드, 다른 밤 타일, 아깝다 1줄 ──
@@ -662,7 +662,7 @@ function nearMissOf(summary) {
   }
   if (!best) return null;
   const lack = best.needN ? `${best.needN}명` : `적 ${best.needK}마리`;
-  return `${formatTime(best.t)} 대폭발까지 ${lack} 부족`;
+  return `${formatTime(best.t)} 대폭발까지 ${lack} 모자랐습니다`;
 }
 
 // 오늘 밤의 장면 한 줄(우선순위: 눈부신 귀환 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발).
@@ -672,11 +672,11 @@ function sceneLine(summary) {
   if (dazzling) return `${formatTime(dazzling.t)} 대폭발 ×2 · 주민 ${dazzling.n} · 적 ${dazzling.k}`;
   const withNamed = log.find(entry => entry.named && entry.named.length && !entry.kidsAll);
   if (withNamed) return `${formatTime(withNamed.t)} 대폭발 · 주민 ${withNamed.n} · 적 ${withNamed.k}`;
-  if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 전원 구출';
+  if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 모두 구출';
   // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
-  if (summary.event?.id === 'market' && summary.event.success) return '장터 사람 8명 전원 구출';
+  if (summary.event?.id === 'market' && summary.event.success) return '장 보러 간 주민 8명 모두 구출';
   if (log.length) return `${formatTime(log[0].t)} 대폭발 · 주민 ${log[0].n} · 적 ${log[0].k}`;
-  if (summary.maxBurstKills >= 5) return `한 번에 적 ${summary.maxBurstKills}마리`;
+  if (summary.maxBurstKills >= 5) return `폭발 한 번에 ${summary.maxBurstKills}마리 처치`;
   return null;
 }
 

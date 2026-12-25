@@ -91,13 +91,13 @@ function announceEvent(state, event) {
     event.y = clamp(zone.far.y, 300, WORLD.height - 110);
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
-    announce(state, 'rang', '장터 사람 8명 구출', 3);
+    announce(state, 'rang', '장 보러 간 사람 8명이 길을 잃었어!', 3.4);
   } else if (event.id === 'fogBridge') {
     const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
     event.x = pontoon ? pontoon.cx : state.lighthouse.x;
     event.y = pontoon ? pontoon.y + pontoon.h / 2 : state.lighthouse.y;
     event.markers = [{ x: event.x, y: event.y, kind: 'bridge' }];
-    announce(state, 'neoul', '배다리 끊김 · 돌다리로', 3);
+    announce(state, 'neoul', '나무다리가 떠내려갔어요. 돌다리로 건너세요.', 3.4);
   } else {
     // 네 구역 끝에 한 명씩(맵 가장자리에서 조금 안쪽)
     event.spots = state.night.kidSpots
@@ -106,7 +106,7 @@ function announceEvent(state, event) {
     event.x = event.spots[0].x;
     event.y = event.spots[0].y;
     event.markers = event.spots.map(spot => ({ x: spot.x, y: spot.y, kind: 'kid' }));
-    announce(state, 'bori', '보리 할머니 손주 4명 찾기', 3);
+    announce(state, 'bori', '우리 손주 넷 좀 찾아 줘.', 3.2);
   }
   emit(state, 'eventAnnounce', { id: event.id, host: event.host, x: event.x, y: event.y });
 }
@@ -174,13 +174,13 @@ function endEvent(state, event) {
       villager.dancing = false;
       villager.cluster = 'market-left';
     }
-    if (!event.success) announce(state, null, '시간 초과', 2);
+    if (!event.success) announce(state, null, '시간 초과!', 2);
   } else {
     // 남은 아이는 스스로 등대로 걸어간다(잃는 사람은 없다).
     for (const villager of state.lost) {
       if (villager.kid) villager.status = 'homing';
     }
-    if (!event.success) announce(state, null, '시간 초과', 2);
+    if (!event.success) announce(state, null, '시간 초과!', 2);
   }
   emit(state, 'eventEnd', { id: event.id, success: event.success });
 }
@@ -264,9 +264,9 @@ function winEvent(state, event) {
   }
   const lh = state.lighthouse;
   if (event.id === 'grandkids') {
-    announce(state, null, '황금 상자 획득', 2.6, 'gold');
+    announce(state, null, '모두 구출! 등대 앞에 황금 상자가 나왔습니다', 3, 'gold');
   } else if (event.id === 'market') {
-    announce(state, null, '황금 상자 획득', 2.6, 'gold');
+    announce(state, null, '모두 구출! 등대 앞에 황금 상자가 나왔습니다', 3, 'gold');
   }
   emit(state, 'eventWin', { id: event.id, x: lh.x, y: lh.y });
 }
@@ -278,6 +278,6 @@ export function questFor(state) {
   const left = Math.max(0, event.endAt - state.t);
   const dur = Math.max(1, event.endAt - event.startAt);
   if (event.id === 'grandkids') return { id: 'grandkids', title: '손주', done: Math.min(event.kidsBanked, event.kidsTotal), total: event.kidsTotal, left, dur, reward: '황금 상자', tone: 'gold' };
-  if (event.id === 'market') return { id: 'market', title: '장터 사람', done: Math.min(event.crowdHome, event.crowdTotal), total: event.crowdTotal, left, dur, reward: '황금 상자', tone: 'gold' };
+  if (event.id === 'market') return { id: 'market', title: '장 보러 간 주민', done: Math.min(event.crowdHome, event.crowdTotal), total: event.crowdTotal, left, dur, reward: '황금 상자', tone: 'gold' };
   return null;
 }

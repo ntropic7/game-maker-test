@@ -30,10 +30,11 @@ const KA_SCENES = {
   },
   spray(g, time, char) {
     const t = eaLoop(time, 2);
-    kaBack(g);
+    const run = Math.max(0, time) * 48; // 달아나면서 등 뒤로 뿌린다
+    kaBack(g, null, run);
     kaFoes(g, [[24, 58, 0.55], [12, 76, 0.85], [32, 82, 1.15]], t, time);
     taSpray(g, 68, 64, Math.PI + 0.06, 62, 0.42, time, null, clamp(t / 0.2, 0, 1) * (1 - clamp((t - 1.6) / 0.3, 0, 1)));
-    kaHero(g, char, time, 78, 84, true);
+    kaHero(g, char, time, 78, 84, run);
   },
   top(g, time, char) {
     const len = 2.4;
@@ -67,7 +68,7 @@ const KA_SCENES = {
     const t = eaLoop(time, 1.7);
     kaBack(g);
     kaFoes(g, [[46, 76, 0.42], [66, 68, 0.68], [86, 62, 0.94]], t, time);
-    kaHero(g, char, time, 15, 92, true);
+    kaHero(g, char, time, 15, 92);
     const k = clamp((t - 0.05) / 1.3, 0, 1);
     if (k > 0 && k < 1) taHoop(g, lerp(20, 116, k), lerp(74, 46, k), 15, time, 1, null, 1);
   },
@@ -79,7 +80,7 @@ const KA_SCENES = {
     const spot = at => [50 + Math.cos(at * turn) * 34, 60 + Math.sin(at * turn) * 29];
     const foes = [0.22, 0.6, 1.02].map(at => [...spot(at), at]);
     kaFoes(g, foes.map(([x, y, at]) => [x, y + 6, at]), t, time);
-    kaHero(g, char, time, 50, 76, true);
+    kaHero(g, char, time, 50, 76);
     const [x, y] = spot(t);
     taChain(g, 50, 60, x, y);
     taFlail(g, x, y, 13, t * turn, 1, time);
@@ -120,7 +121,8 @@ const KA_SCENES = {
     if (t < boom) taMine(g, 40, 74, time, true, 0, null, 1.1);
     taMine(g, 64, 84, time, t > 0.4, 2, null, 1.1);
     kaFoes(g, [[lerp(4, 38, walk), 74, boom], [lerp(-8, 26, walk), 62, boom], [lerp(0, 34, walk), 90, boom + 0.04]], t, time);
-    kaHero(g, char, time, lerp(64, 84, clamp(t / 1.4, 0, 1)), 88, true);
+    const step = lerp(0, 28, clamp(t / 1.4, 0, 1)); // 지나가면서 지뢰를 놓는다
+    kaHero(g, char, time, 56 + step, 88, t < 1.4 ? step : null);
     if (t > boom) eaBurst(g, 40, 70, 32, (t - boom) / 0.42, '#ffb04a', 10);
   },
   firefly(g, time, char) {
@@ -214,14 +216,14 @@ const KA_SCENES = {
       eaFlame(g, x, y + 2, 12 * (1 - i / 34), time, i);
     }
     const [hx, hy] = at(t);
-    kaHero(g, char, time, hx, hy + 5, true, Math.sin((t / len) * TAU) > 0);
+    kaHero(g, char, time, hx, hy + 5, (t / len) * 181, Math.sin((t / len) * TAU) > 0);
   },
   blaze(g, time, char) {
-    const t = eaLoop(time, 2.7);
+    const t = eaLoop(time, 3.2);
     kaBack(g);
-    const ring = 1.05;
+    const ring = 1.55; // 1.05초에 한 바퀴를 돌면 다리가 따라가지 못한다
     const at = q => [54 + Math.cos(q * TAU - 1.9) * 33, 60 + Math.sin(q * TAU - 1.9) * 24];
-    const lit = clamp((t - ring) / 0.2, 0, 1) * (1 - clamp((t - 2.35) / 0.3, 0, 1));
+    const lit = clamp((t - ring) / 0.2, 0, 1) * (1 - clamp((t - 2.85) / 0.3, 0, 1));
     if (lit > 0) {
       g.globalAlpha = 0.42 * lit;
       g.fillStyle = '#ff5a1e';
@@ -230,7 +232,7 @@ const KA_SCENES = {
       g.fill();
       g.globalAlpha = 1;
     }
-    kaFoes(g, [[42, 56, 1.4], [64, 52, 1.55], [56, 74, 1.7]], t, time);
+    kaFoes(g, [[42, 56, 1.9], [64, 52, 2.05], [56, 74, 2.2]], t, time);
     if (lit > 0) for (let i = 0; i < 11; i++) {
       const a = i * 2.4;
       const d = 0.28 + 0.62 * ((i * 37) % 11) / 11;
@@ -254,7 +256,7 @@ const KA_SCENES = {
     }
     g.globalAlpha = 1;
     const [hx, hy] = at(drawn);
-    kaHero(g, char, time, hx, hy + 4, t < ring, hx > 54 && t < ring);
+    kaHero(g, char, time, hx, hy + 4, t < ring ? drawn * 181 : null, hx > 54 && t < ring);
   },
   turret(g, time, char) {
     const t = eaLoop(time, 1.3);
@@ -335,7 +337,7 @@ const KA_SCENES = {
       if (x < hx - 6) taPool(g, x, 78 + (i % 2) * 5, 14, time, i, false, 0.9);
     }
     kaFoes(g, [[lerp(-4, 26, clamp(t / 0.9, 0, 1)), 74, 0.9], [lerp(4, 40, clamp(t / 1.3, 0, 1)), 88, 1.3], [lerp(-2, 54, clamp(t / 1.7, 0, 1)), 70, 1.7]], t, time, 'venom');
-    kaHero(g, char, time, hx, 86, true);
+    kaHero(g, char, time, hx, 86, t < 2.2 ? hx - 22 : null);
   },
   'el-gust'(g, time, char) {
     const t = eaLoop(time, 2.4);

@@ -267,7 +267,7 @@ test('전설도 다른 무기처럼 하는 일이 적힌다(처음 나온 카드
   for (const [char, id] of Object.entries(KIT_LEGENDS)) {
     const state = quietNight({ seed: 5, experiment: EXP[char], draft: { open: null } });
     const { desc, levels } = ITEM_BY_ID[id];
-    assert.ok(desc && desc.length <= 24, `${id} ${desc}`);
+    assert.ok(desc && desc.length <= 44, `${id} ${desc}`);
     assert.equal(kitCard(state, id).line, desc, `${id} 처음 나온 카드`);
     state.cards.owned[id] = 1;
     assert.equal(kitCard(state, id).line, levels[1], `${id} 2단계 카드는 달라지는 것`);

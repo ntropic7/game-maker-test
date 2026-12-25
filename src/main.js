@@ -5,6 +5,7 @@ import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
 import { createRenderer } from './render/renderer.js';
+import { createQuality } from './render/quality.js';
 import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
@@ -231,7 +232,7 @@ function currentRunLog() {
   return (entry && uiRunLogFind(runLogs, entry.at)) || buildRunLog();
 }
 function buildRunLog() {
-  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max }, ...deviceInfo() };
+  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max, log: quality.log.map(row => row.join(' ')) }, ...deviceInfo() };
 }
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
@@ -241,13 +242,8 @@ const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: red
 audio.setMusic(profile.settings.music);
 audio.setSfx(profile.settings.sfx);
 
-// 적응형 해상도: 프레임이 밀리면 렌더 배율을 0.25씩 낮추고(최저 1), 여유가 이어지면 다시 올린다.
-// 조명 합성 비용은 화면 픽셀 수에 비례하므로 저사양 폰에서 가장 효과가 크다.
-// v0.29 위쪽 한계 1.5 → 2: 외곽선 그림은 배율이 낮으면 선이 번져 보인다. 1.5에서 시작하고 여유가 보이면 한 번에 끝까지 올린다.
-// 대신 1.5 위에서는 이 기기의 가장 빠른 간격(best)보다 뚜렷이 느려지기만 해도 내려오고, 그 배율로는 다시 올리지 않는다
-// (120Hz 폰은 21ms 선에 걸리기 한참 전에 이미 뚝뚝 끊겨 보인다).
-const QUALITY_BASE = 1.5;
-const quality = { max: Math.min(2, devicePixelRatio || 1), dpr: Math.min(QUALITY_BASE, devicePixelRatio || 1), locked: false, frames: 0, time: 0, work: 0, calm: 0, best: Infinity };
+// 적응형 해상도(render/quality.js): 1.5배에서 시작해 여유가 있으면 2배까지 올린다
+const quality = createQuality(Math.min(2, devicePixelRatio || 1));
 
 function resize() {
   const rect = root.getBoundingClientRect();
@@ -257,35 +253,7 @@ function resize() {
 
 function tuneQuality(dt, workMs) {
   if (quality.locked || scene !== 'night' || paused || meet.open || cineHolding()) return;
-  quality.frames += 1;
-  quality.time += dt;
-  quality.work += workMs;
-  if (quality.time < 2) return;
-  const frameMs = (quality.time / quality.frames) * 1000;
-  const work = quality.work / quality.frames;
-  quality.frames = 0;
-  quality.time = 0;
-  quality.work = 0;
-  quality.best = Math.min(quality.best, frameMs);
-  const sharp = quality.dpr > QUALITY_BASE;
-  if (sharp && (frameMs > quality.best * 1.35 || work > 9)) {
-    quality.dpr = quality.max = Math.max(QUALITY_BASE, quality.dpr - 0.25);
-    quality.calm = 0;
-    resize();
-  } else if ((frameMs > 21 || work > 12) && quality.dpr > 1) {
-    quality.dpr = Math.max(1, quality.dpr - 0.25);
-    quality.calm = 0;
-    resize();
-  } else if (frameMs < 18 && work < 6 && quality.dpr < quality.max) {
-    quality.calm += 1;
-    if (quality.calm >= 4) {
-      quality.dpr = quality.dpr < QUALITY_BASE ? Math.min(quality.max, quality.dpr + 0.25) : quality.max;
-      quality.calm = 0;
-      resize();
-    }
-  } else {
-    quality.calm = 0;
-  }
+  if (quality.sample(dt, workMs)) resize();
 }
 addEventListener('resize', resize);
 resize();
@@ -1031,6 +999,6 @@ globalThis.__afterlight = {
   setCine: value => { cine.force = value === null || value === undefined ? null : Boolean(value); return cine.force; },
   cine: () => ({ holding: cineHolding(), intro: renderer.stage.introOn(), waiting: Boolean(cine.wait), seen: Object.keys(cine.seen) }),
   // 캡처·측정용: 렌더 배율을 고정한다(인자 없으면 자동 조절로 되돌림).
-  lockQuality: dpr => { quality.locked = Boolean(dpr); quality.dpr = dpr ? Math.min(2, dpr) : quality.max; resize(); return quality.dpr; },
-  quality: () => ({ ...quality }),
+  lockQuality: dpr => { quality.lock(dpr); resize(); return quality.dpr; },
+  quality: () => ({ dpr: quality.dpr, max: quality.max, locked: quality.locked, best: quality.best, log: quality.log.slice() }),
 };

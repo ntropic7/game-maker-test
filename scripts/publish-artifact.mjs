@@ -52,7 +52,7 @@ const page = `<!DOCTYPE html>
 <main id="app" class="app">
   <section class="launch-help">
     <strong>불러오는 중</strong>
-    <p>오래 멈춰 있으면 새로고침</p>
+    <p>오래 걸리면 새로고침해 주세요.</p>
   </section>
 </main>
 <script defer src="src/bundle.js"></script>

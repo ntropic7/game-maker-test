@@ -104,13 +104,13 @@ test('봇 판(피오·다올·도담, 장날, 신규 프로필): 판당 안내 �
   }
 });
 
-test('봇 판: 남은 줄은 사건 이름표와 보상뿐이고, 모두 짧은 명사다(문장 · 느낌표 · \'~해요\' 없음)', () => {
+test('봇 판: 남은 줄은 사건 · 대폭발 조건 · 보상뿐이고, 모두 짧은 한 줄이다', () => {
   for (const r of runs()) {
-    assert.ok(r.tips.some(e => e.speaker === 'rang' && e.text === '장터 사람 8명 구출'), `${r.char}: 장날(남은 사람 수는 사건 칸이 보인다)`);
+    assert.ok(r.tips.some(e => e.speaker === 'rang' && e.text === '장 보러 간 사람 8명이 길을 잃었어!'), `${r.char}: 장날(남은 사람 수는 사건 칸이 보인다)`);
     assert.ok(r.summary.tipsNew.some(key => key.startsWith('goldRule')), `${r.char}: 대폭발 조건(tipsNew ${r.summary.tipsNew.join(',')})`);
     for (const { text } of r.tips) {
-      assert.ok(text.length <= 24, `${r.char}: "${text}" ${text.length}자`);
-      assert.doesNotMatch(text, /[!?…~]|요$|니다$/u, `${r.char}: "${text}"`);
+      assert.ok(text.length <= 28, `${r.char}: "${text}" ${text.length}자`);
+      assert.doesNotMatch(text, /[…~]/u, `${r.char}: "${text}"`);
     }
   }
 });

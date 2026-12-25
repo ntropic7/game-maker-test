@@ -5,7 +5,7 @@
 // 이 파일은 상태를 바꾸지 않는다. 판 안에 놓는 일은 emberFx.js.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { penAir, penMirror } from './pen.js';
-import { hopPose } from './gait.js';
+import { GAIT_STRIDE, hopPose } from './gait.js';
 import { spriteSpec } from './sprites.js';
 import { HERO_WALK, chTurn } from './heroLook.js';
 import { glowSprite } from './particles.js';
@@ -344,15 +344,20 @@ export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = fals
   const key = `${kind}|${f}|${o.moving ? 1 : 0}${o.air ? 'a' : ''}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
   eaStand(g, eaActor(g, key, spec, scale, flip, c => { penAir(o.air); spec.draw(c, f, o); penAir(false); }), spec, x, y, scale);
 }
-// 사람이 지금 보일 장: 서 있을 때 눈은 네 바퀴에 한 번만 감는다(sprites.js spStep과 같은 박자)
+// 사람이 지금 보일 장: 서 있을 때 눈은 네 바퀴에 한 번만 감는다(sprites.js spStep과 같은 박자).
+// v0.30 moving에 수를 넘기면 걸음이 돈 바퀴 수다(eaTurn). 시계로만 다리를 돌리면 그림이 땅 위를 미끄러진다(오너 테스트 #9)
 export function eaBeat(t, moving) {
+  if (typeof moving === 'number') return chTurn(moving * 8, 8);
   if (moving) return chTurn(t * 10, 8);
   const n = Math.floor(t * 10);
   return chTurn(n, 8) === 5 && Math.floor(n / 8) % 4 ? 4 : chTurn(n, 8);
 }
-// hop = 0~1이면 제자리에서 한 번 뛴다(그림자는 땅에 두고 몸만 굽혔다 뜬다)
-export function eaHero(g, char, x, y, s, t, moving = false, flip = false, hop = 0) {
-  const frame = eaBeat(t, moving);
+// 나아간 거리 dist(그림 단위)만큼 다리가 돈 바퀴 수. s = 그 그림에서 사람의 배율
+export const eaTurn = (dist, char, s) => dist / ((GAIT_STRIDE[char] || GAIT_STRIDE.pio) * s);
+// hop = 0~1이면 제자리에서 한 번 뛴다(그림자는 땅에 두고 몸만 굽혔다 뜬다). moving = 걷는가, 또는 걸음이 돈 바퀴 수(eaTurn)
+export function eaHero(g, char, x, y, s, t, walk = false, flip = false, hop = 0) {
+  const frame = eaBeat(t, walk);
+  const moving = walk === 0 || Boolean(walk);
   const air = hop > 0 && hop < 1;
   eaGlow(g, '#ffdc96', x + (flip ? -6 : 6) * s, y - 26 * s, 34 * s, 0.55);
   g.save();
@@ -384,8 +389,10 @@ export function eaEnemy(g, x, y, s, t, seed, hurt = 0) {
 // 카드 속 땅: 판 안과 같은 달빛 풀밭 한 조각에 무기 · 속성 색(warm)을 섞는다(v0.29. 전에는 어두운 보라 하늘 밑 타원이라 판 안과 다른 곳 같았다)
 const eaBackCache = new Map();
 const eaRgb = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
-export function eaBack(g, warm = '#7a3a1c') {
-  let art = eaBackCache.get(warm);
+// edge = 가장자리를 어둡게(멈춘 땅). false면 땅만: 옆으로 흐르는 땅(eaBackRoll)이 이어 붙인다
+function eaGround(warm, edged = true) {
+  const key = edged ? warm : `${warm}~`;
+  let art = eaBackCache.get(key);
   if (!art) {
     art = document.createElement('canvas');
     art.width = art.height = 300;
@@ -418,14 +425,32 @@ export function eaBack(g, warm = '#7a3a1c') {
         c.fill();
       }
     }
-    const edge = c.createRadialGradient(50, 54, 38, 50, 54, 78);
-    edge.addColorStop(0, 'rgba(9,14,28,0)');
-    edge.addColorStop(1, 'rgba(9,14,28,0.7)');
-    c.fillStyle = edge;
-    c.fillRect(0, 0, 100, 100);
-    eaBackCache.set(warm, art);
+    if (edged) eaEdge(c);
+    eaBackCache.set(key, art);
   }
-  g.drawImage(art, 0, 0, 100, 100);
+  return art;
+}
+function eaEdge(c) {
+  const edge = c.createRadialGradient(50, 54, 38, 50, 54, 78);
+  edge.addColorStop(0, 'rgba(9,14,28,0)');
+  edge.addColorStop(1, 'rgba(9,14,28,0.7)');
+  c.fillStyle = edge;
+  c.fillRect(0, 0, 100, 100);
+}
+export function eaBack(g, warm = '#7a3a1c') {
+  g.drawImage(eaGround(warm), 0, 0, 100, 100);
+}
+// 주인공은 가운데 두고 땅이 뒤로 흐른다(달리는 모습). shift = 나아간 거리. 한 장과 그 거울상을 번갈아 이어 붙이면 이음매가 없다
+export function eaBackRoll(g, warm, shift) {
+  const art = eaGround(warm, false);
+  const x = -eaLoop(shift, 200);
+  for (let i = 0; i < 3; i++) {
+    g.save();
+    if (i % 2) { g.translate(x + i * 100 + 100, 0); g.scale(-1, 1); } else g.translate(x + i * 100, 0);
+    g.drawImage(art, 0, 0, 100, 100);
+    g.restore();
+  }
+  eaEdge(g);
 }
 export const eaLoop = (t, len) => ((t % len) + len) % len;
 export const eaPulse = (t, at, dur) => clamp((t - at) / dur, 0, 1);
@@ -442,7 +467,7 @@ const EA_SCENES = {
       eaGlow(g, '#ff8a3a', p.x, p.y, 15, 0.45 * (1 - i / 18));
     }
     const h = at(now);
-    items.push({ y: h.y + 0.5, draw: () => eaHero(g, char, h.x, h.y + 3, 0.5, t, true, Math.sin(now) > 0) });
+    items.push({ y: h.y + 0.5, draw: () => eaHero(g, char, h.x, h.y + 3, 0.5, t, eaTurn(now * 26, char, 0.5), Math.sin(now) > 0) });
     items.sort((a, b) => a.y - b.y).forEach(item => item.draw());
   },
   crowd(g, time, char) {
@@ -455,17 +480,19 @@ const EA_SCENES = {
       const k = clamp(n - (i - 1), 0, 1);
       if (k <= 0) continue;
       const x = 72 - i * 13.4;
-      eaSprite(g, 'villager', x, 86 + (i % 2) * 2 - (1 - k) * 10, 0.5 * k, { variant: i, moving: true, lit: 1 }, Math.floor(t * 9 + i * 2) % 8);
+      eaSprite(g, 'villager', x, 86 + (i % 2) * 2 - (1 - k) * 10, 0.5 * k, { variant: i, lit: 1 }, eaBeat(time + i * 0.4, false));
       eaGlow(g, '#ffd27a', x, 72, 9 * k, 0.6);
     }
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * TAU + t * 1.6;
       eaFlame(g, 72 + Math.cos(a) * (13 + 5 * power), 84 + Math.sin(a) * 5, (5 + 13 * power), t, i, 0.35 + 0.65 * power);
     }
-    eaHero(g, char, 72, 87, 0.56, t, true);
+    eaHero(g, char, 72, 87, 0.56, time);
   },
   solo(g, t, char) {
-    eaBack(g, '#1c4a62');
+    const run = t * 118; // 혼자면 빠르다: 땅이 뒤로 흐르는 만큼 다리가 돈다
+    const turn = eaTurn(run, char, 0.62);
+    eaBackRoll(g, '#1c4a62', run);
     const x = 58;
     g.strokeStyle = 'rgba(190,240,255,0.65)';
     g.lineCap = 'round';
@@ -483,11 +510,11 @@ const EA_SCENES = {
     for (let i = 3; i >= 1; i--) {
       g.save();
       g.globalAlpha = 0.3 - i * 0.07;
-      eaHero(g, char, x - i * 12, 86, 0.62, t - i * 0.06, true);
+      eaHero(g, char, x - i * 12, 86, 0.62, t, Math.max(0, turn - i * 0.1));
       g.restore();
     }
     eaGlow(g, '#7fe6ff', x, 84, 24, 0.6);
-    eaHero(g, char, x, 86, 0.62, t, true);
+    eaHero(g, char, x, 86, 0.62, t, turn);
   },
   chain(g, time) {
     const t = eaLoop(time, 2.4);
@@ -525,7 +552,7 @@ const EA_SCENES = {
     eaBeams(g, 50, 60, 58, time * 1.7, 0.7);
     [[14, 44], [88, 50], [22, 90], [82, 92]].forEach(([x, y], i) => eaEnemy(g, x, y, 0.36, time, i, clamp((t - 0.5) * 3, 0, 1) * (t < 1.2 ? 1 : 0)));
     eaBurst(g, 50, 62, 47, t / 0.85, '#ffc860', 14);
-    eaHero(g, char, 50, 82, 0.6, time, true);
+    eaHero(g, char, 50, 82, 0.6, time);
   },
   popup(g, time) {
     const t = eaLoop(time, 2.2);
@@ -688,8 +715,9 @@ const EA_SCENES = {
     });
   },
   webs(g, t, char) {
-    eaBack(g, '#6a4a1c');
-    const drift = eaLoop(t * 15, 30);
+    const run = t * 40;
+    eaBackRoll(g, '#6a4a1c', run);
+    const drift = eaLoop(run, 30); // 지나온 자리의 거미줄은 땅과 함께 뒤로 간다
     for (let i = 0; i < 4; i++) {
       const x = 72 - i * 30 - drift + 30;
       eaWeb(g, x, 74 + (i % 2) * 7, 18, clamp((x + 14) / 26, 0, 0.95) * clamp((84 - x) / 16, 0, 1), i);
@@ -698,7 +726,7 @@ const EA_SCENES = {
       const x = 48 - i * 30 - drift + 24;
       eaEnemy(g, x + Math.sin(t * 22 + i) * 1.1, 74 + i * 6, s, t * 0.35, i, clamp((14 - x) / 14, 0, 1));
     });
-    eaHero(g, char, 80, 86, 0.6, t, true);
+    eaHero(g, char, 80, 86, 0.6, t, eaTurn(run, char, 0.6));
   },
   brood(g, time, char) {
     const t = eaLoop(time, 1.5);

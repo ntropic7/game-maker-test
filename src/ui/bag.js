@@ -16,10 +16,10 @@ export const uiGx = (text, cls = '') => `<span class="gx${cls ? ` ${cls}` : ''}"
 export const uiEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 // 띠 글(PM 결정: 즉시 아이템은 "즉시"). items.js ITEM_CATS의 색은 그대로 쓴다.
-export const UI_CAT_LABEL = { weapon: '무기', gear: '장비', lighthouse: '등대', caravan: '구조대', instant: '즉시', evolution: '진화', gift: '선물' };
+export const UI_CAT_LABEL = { weapon: '무기', element: '속성', gear: '장비', lighthouse: '등대', caravan: '주민', instant: '소모품', evolution: '진화', gift: '선물' };
 // 우두머리 이름(작가 제안·PM 결정: "큰 나방" 대신 "나방 대장")
 // v0.21 우두머리 3(큰 멧돼지)의 이름은 작가 글(GROWTH_COPY.eliteNames)에서
-export const UI_ELITE_NAMES = { moth: '대장 나방', lump: '대장 잿덩이', burr: '대장 밤송이', ...GROWTH_COPY.eliteNames };
+export const UI_ELITE_NAMES = { moth: '대장 나방', lump: '대장 돌덩이', burr: '대장 밤송이', ...GROWTH_COPY.eliteNames };
 // 글 사이에 끼우는 작은 화살표·갖춤 아이콘(글꼴에 →·✓가 없다)
 export const uiArrow = () => `<i class="ic-arrow" aria-hidden="true">${icon('arrow')}</i>`;
 export const uiCheck = () => `<i class="ic-check" aria-hidden="true">${icon('check')}</i>`;
@@ -87,7 +87,7 @@ export const UI_CAT_ORDER = ['weapon', 'gear', 'lighthouse', 'caravan', 'instant
 // 카드·보상·가방 항목의 종류. cat이 있으면 그대로, 없으면 옛 kind → 아이템 정의 → 무기 표시 순으로 짐작한다.
 export function uiCatOf(card) {
   if (!card) return 'caravan';
-  if (ITEM_CATS[card.cat]) return card.cat;
+  if (ITEM_CATS[card.cat] || card.cat === 'element') return card.cat; // 속성(v0.28)은 items.js 분류표에 없다
   if (UI_KIND_CAT[card.kind]) return UI_KIND_CAT[card.kind];
   if (card.id === 'rest') return 'instant';
   if (String(card.id || '').startsWith('evo:')) return 'evolution';
@@ -199,7 +199,7 @@ export function uiCardMarkup(card, index, ctx = {}) {
   const legend = cat === 'weapon' && uiIsLegend(card);
   let lv = uiLevelInfo(card, cat);
   if (legend && lv && lv.step === 'new') lv = { ...lv, text: GROWTH_COPY.cards.legendNew, html: `<i class="lv-star"></i>${uiEsc(GROWTH_COPY.cards.legendNew)}` };
-  const tag = legend ? GROWTH_COPY.cards.legendBand : gold && cat !== 'evolution' && cat !== 'gift' ? '덤' : uiCatLabel(cat, card);
+  const tag = legend ? GROWTH_COPY.cards.legendBand : gold && cat !== 'evolution' && cat !== 'gift' ? '보너스' : uiCatLabel(cat, card);
   const pair = cat === 'gear' ? uiPairName(card) : '';
   const evoMate = cat === 'weapon' && lv && lv.top && EVOLUTION_BY_WEAPON[card.id];
   const ready = Boolean(evoMate && ctx.gear && ctx.gear.has(evoMate.gear));
@@ -327,7 +327,7 @@ export const UI_CAUSE_ITEM = {
   flare: 'burst', // v0.26 등대 불길로 탄 나방은 등대 몫
 };
 // 아이템이 아닌 원인(이름·그림)
-const UI_CAUSE_EXTRA = { burst: ['등대', 'tower', 'lighthouse'], lantern: ['등롱', 'lamp', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'], skyStar: ['별똥별', 'star', 'lighthouse'] };
+const UI_CAUSE_EXTRA = { burst: ['등대', 'tower', 'lighthouse'], lantern: ['가로등', 'lamp', 'lighthouse'], hammer: ['망치', 'exp-builder', 'weapon'], villager: ['주민', 'people', 'caravan'], skyStar: ['별똥별', 'star', 'lighthouse'] };
 // v0.27 불씨 능력의 처치 원인 'em-<능력>'(core/emberRun.js)
 const uiCauseEmber = cause => (cause.startsWith('em-') ? EMBER_BY_ID[cause.slice(3)] : null);
 
@@ -350,10 +350,10 @@ export function uiCauseShare(byCause, limit = 4) {
     if (power) return { id, count, name: power.name, icon: id, cat: 'ember', pct: Math.max(1, Math.round((count / all) * 100)) };
     const item = ITEM_BY_ID[id];
     const extra = UI_CAUSE_EXTRA[id];
-    return { id, count, name: item ? item.name : extra ? extra[0] : '나머지', icon: item ? uiItemIconName(item, item.cat) : extra ? extra[1] : 'star', cat: item ? item.cat : extra ? extra[2] : 'other', pct: Math.round((count / all) * 100) };
+    return { id, count, name: item ? item.name : extra ? extra[0] : '기타', icon: item ? uiItemIconName(item, item.cat) : extra ? extra[1] : 'star', cat: item ? item.cat : extra ? extra[2] : 'other', pct: Math.round((count / all) * 100) };
   };
   const list = shown.map(([id, count]) => entry(id, count));
-  if (rest > 0) list.push({ ...entry('other', rest), name: '나머지' });
+  if (rest > 0) list.push({ ...entry('other', rest), name: '기타' });
   return list;
 }
 
@@ -492,7 +492,7 @@ export function uiBagView(hud, opts = {}) {
   const lighthouse = owned(items.lighthouse).map(item => uiBagRow(item, 'lighthouse', ctx));
   const caravan = owned(items.caravan).map(item => uiBagRow(item, 'caravan', ctx));
   // v0.27 등대 · 구조대는 합쳐서 네 종류까지(items.VILLAGE_SLOTS): 앞에 나오는 묶음 머리에 한 번만 적는다
-  const villageNote = `<small class="bag-count">${lighthouse.length ? '구조대와' : '등대와'} 합쳐 ${lighthouse.length + caravan.length}/${VILLAGE_SLOTS}종류</small>`;
+  const villageNote = `<small class="bag-count">${lighthouse.length ? '주민과' : '등대와'} 합쳐 ${lighthouse.length + caravan.length}/${VILLAGE_SLOTS}종류</small>`;
   const special = [...(items.weapons || []).filter(item => item.evolved).map(uiEvoRow), ...(Array.isArray(items.gifts) ? items.gifts : []).map(uiGiftRow)].filter(Boolean);
   const share = uiShareMarkup(hud.byCause, { id: 'bag-share', limit: 5, title: '이번 판 처치' });
   // v0.27 이번 판의 불씨 능력: 맨 위에(판의 성격을 정하는 것)
@@ -502,7 +502,7 @@ export function uiBagView(hud, opts = {}) {
   return `${hint}${group('ember', '보스 능력', emberRows)}${group('weapon', '무기', weapons)}
     ${gear.length ? group('gear', '장비', gear, gearNote) : `<section class="bag-group cat-gear" data-group="gear"><h3 class="bag-head"><i class="bag-dot"></i>장비${gearNote}</h3><p class="bag-none">비어 있음</p></section>`}
     ${group('lighthouse', '등대', lighthouse, villageNote)}
-    ${group('caravan', '구조대', caravan, lighthouse.length ? '' : villageNote)}
+    ${group('caravan', '주민', caravan, lighthouse.length ? '' : villageNote)}
     ${group('evolution', '받은 것', special)}
     ${share}`;
 }
@@ -631,7 +631,7 @@ export function uiCodexView(profile, opts = {}) {
   }).join('');
   // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
   const toggle = typeof opts.meetOn === 'boolean'
-    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>새 적 안내</span><i class="knob" aria-hidden="true"></i></button>`
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>새 몬스터 안내</span><i class="knob" aria-hidden="true"></i></button>`
     : '';
   return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">

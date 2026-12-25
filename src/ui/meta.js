@@ -51,7 +51,7 @@ export function uiStepPick(profile, sel) {
     const done = step.n <= best;
     const on = step.n === now.n;
     const fresh = !done && !locked && step.n > 1;
-    const state = locked ? `잠김. ${step.n - 1}단계를 먼저 클리어` : done ? '클리어' : '도전 가능';
+    const state = locked ? `잠김. ${step.n - 1}단계를 먼저 클리어하세요` : done ? '클리어' : '도전 가능';
     return `<button class="step-node s-${step.id}${on ? ' on' : ''}${done ? ' done' : ''}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}" id="step-${step.n}" type="button" data-step="${step.n}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${uiEsc(`${step.n}단계 ${step.name}, ${state}`)}">
         <i class="sn-icon" aria-hidden="true">${icon(locked ? 'lock' : UI_STEP_ICON[step.id])}</i><b class="sn-no" aria-hidden="true">${done ? icon('check') : step.n}</b>
       </button>`;
@@ -70,7 +70,7 @@ export function uiStepUpBlock(stepUp) {
   if (!stepUp) return '';
   const next = stepUp.opened ? uiStepOf(stepUp.opened) : null;
   const powers = (stepUp.embers || []).map(id => EMBER_BY_ID[id]).filter(Boolean);
-  const title = next ? `${next.n}단계 해금` : '모든 단계 클리어';
+  const title = next ? `${next.n}단계 해금!` : '모든 단계 클리어!';
   const guns = uiStepWeapons(stepUp.cleared || (next ? next.n - 1 : STEP_MAX));
   const arms = guns.length ? `<p class="su-powers"><small>새 무기</small>${uiWeaponChips(guns)}</p>` : '';
   const chips = powers.length

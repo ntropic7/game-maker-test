@@ -294,7 +294,7 @@ export const UI_EXP_CARD_ICONS = ['threadLong', 'threadSharp', 'fuseLong', 'heat
   'firefly', 'orbit', 'iceField', 'zapField', 'turret', 'mine', 'totem'];
 export const UI_NIGHT_ICON = { orchard: 'tree', ferry: 'boat' };
 export const UI_BOSS_ICON = { beetle: 'beetle', heron: 'heron' };
-export const UI_BOSS_NAME = { beetle: '잿불 장수풍뎅이', heron: '안개 해오라기' };
+export const UI_BOSS_NAME = { beetle: '장수풍뎅이', heron: '해오라기' };
 // 밤마다의 보스(보스가 나오기 전 새벽 바 표식용). 코어의 밤 정의와 같다.
 export const UI_NIGHT_BOSS = { orchard: 'beetle', ferry: 'heron' };
 

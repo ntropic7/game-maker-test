@@ -13,8 +13,8 @@ import { starSprite } from './golden.js';
 import { addFlash, addTrauma } from './camera.js';
 
 const PF_FONT = 'Afterlight, "Noto Sans KR", system-ui, sans-serif';
-const PF_WORD = { thread: '성공', graze: '성공' };
-const PF_LABEL = { thread: '원 그리기', graze: '사이로 지나가기' };
+const PF_WORD = { thread: '성공!', graze: '성공!' };
+const PF_LABEL = { thread: '원을 그리세요', graze: '사이로 지나가세요' };
 const PF_LAP = 1.5; // A 혜성이 원을 한 바퀴 도는 시간(초)
 const PF_LAP_HOLD = 0.34; // 한 바퀴를 채운 뒤 고리가 금빛으로 남는 시간
 const PF_LAP_GAP = 0.45; // 다음 바퀴까지 쉼

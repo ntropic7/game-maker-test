@@ -417,12 +417,12 @@ export function baWalk(e, p, now, stride) {
   p.sway = Math.sin(w) * 4 * g.go;
   return g.thud;
 }
-// 연출(bossStage)이 걸음을 정할 때: 화면 앞쪽으로 걸어 나온다. stride = 한 바퀴에 나아가는 거리(월드)
+// 연출(bossStage · 이야기 그림)이 걸음을 정할 때. cue = { walk 돈 바퀴 수, go 걷는 정도, ux · uy 가는 쪽(없으면 화면 앞쪽) }. stride = 한 바퀴에 나아가는 거리(월드)
 export function baWalkCue(p, cue, stride) {
   p.walk = cue.walk;
   p.go = cue.go;
-  p.ux = 0;
-  p.uy = 1;
+  p.ux = cue.ux ?? 0;
+  p.uy = cue.uy ?? 1;
   p.reach = (stride / p.s) * BA_STANCE;
   p.hop = Math.abs(Math.sin(cue.walk * TAU)) * 7 * cue.go;
   p.sway = Math.sin(cue.walk * TAU) * 5 * cue.go;

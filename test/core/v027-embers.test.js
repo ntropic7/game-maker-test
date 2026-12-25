@@ -45,7 +45,7 @@ test('능력 목록: 열여섯. 이름 · 효과 한 줄이 있고(덧붙일 것
   assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 16);
   for (const item of EMBER_LIST) {
     assert.ok(item.line && typeof item.tip === 'string' && EMBER_POWERS[item.id], item.id);
-    assert.ok(item.line.length <= 30 && item.tip.length <= 30, `${item.id} 글 길이`);
+    assert.ok(item.line.length <= 34 && item.tip.length <= 30, `${item.id} 글 길이`);
   }
   const open = [0, 1, 2, 3, 4, 5].map(n => emberOpenIds(n).length);
   for (let i = 1; i < 5; i++) assert.ok(open[i] > open[i - 1], `${i}단계를 깨면 새 능력`);

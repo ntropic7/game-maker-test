@@ -203,7 +203,7 @@ export const EV_SCENES = Object.freeze({
     for (let i = 34; i >= 0; i--) { const [x, y] = at(t - i * 0.058); pts.push({ x, y }); }
     evVine(g, pts, 7, time, el);
     const [hx, hy] = at(t);
-    kaHero(g, char, time, hx, hy + 5, true, Math.sin((t / len) * TAU) > 0);
+    kaHero(g, char, time, hx, hy + 5, (t / len) * 181, Math.sin((t / len) * TAU) > 0);
   },
   blaze(g, time, char, el) {
     const t = eaLoop(time, 2);

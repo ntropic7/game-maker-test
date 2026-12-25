@@ -94,7 +94,7 @@ test('금빛 규칙 팁: 판마다 1번, 프로필당 3번까지, 금빛을 본 
     return { state, tips };
   };
   const one = approach({});
-  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명 + 적 12마리 = 대폭발']]);
+  assert.deepEqual(one.tips.map(t => [t.key, t.text]), [['goldRule-6-12', '주민 6명, 적 12마리가 모이면 대폭발!']]);
   const summary = runSummary(one.state);
   assert.deepEqual(summary.tipsNew, ['goldRule-6-12']);
   const { profile } = applyRun(defaultProfile(), summaryOf({ tipsNew: summary.tipsNew }));
@@ -164,7 +164,7 @@ test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 
   const afterKids = applyRun(afterMarket.profile, summaryOf({ event: { id: 'grandkids', success: false } }));
   assert.equal(afterKids.next.kind, 'gold');
   assert.equal(afterKids.next.id, 'split');
-  assert.equal(afterKids.next.text, '별 탄환 · 탄환을 갖고 대폭발');
+  assert.equal(afterKids.next.text, '별 탄환 · 탄환이 있을 때 대폭발');
   const allLit = { ...afterKids.profile, gold: Object.fromEntries(CODEX_GOLD.map(id => [id, true])), met: { bori: true, dodam: false, rang: true, nuri: true } };
   const face = applyRun(allLit, summaryOf({ event: { id: 'market', success: false } }));
   assert.equal(face.next.kind, 'face');
@@ -189,24 +189,24 @@ test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 �
   assert.equal(scene({ goldLog: [plain, named], event: { id: 'market', success: true, bestK: 30 } }), '2:48 대폭발 · 주민 9 · 적 18');
   assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
   assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
-  assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명 전원 구출', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
-  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장터 사람 8명 전원 구출') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
+  assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명 모두 구출', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
+  assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장 보러 간 주민 8명 모두 구출') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
   assert.equal(scene({ goldLog: [plain] }), '1:35 대폭발 · 주민 7 · 적 13');
-  assert.equal(scene({ maxBurstKills: 22 }), '한 번에 적 22마리');
+  assert.equal(scene({ maxBurstKills: 22 }), '폭발 한 번에 22마리 처치');
   assert.equal(scene({ maxBurstKills: 4 }), null);
 });
 
 test('패배 힌트는 사망 원인별 한 줄, 새벽이면 없음', () => {
   const hint = (result, deathCause) => applyRun(defaultProfile(), summaryOf({ result, deathCause })).defeatHint;
   assert.equal(hint('dawn', null), null);
-  assert.match(hint('fallen', 'biterDash'), /줄 맨 끝을 노린다/);
-  assert.match(hint('fallen', 'biter'), /줄 맨 끝을 노린다/);
+  assert.match(hint('fallen', 'biterDash'), /줄 맨 뒤 주민을 노립니다/);
+  assert.match(hint('fallen', 'biter'), /줄 맨 뒤 주민을 노립니다/);
   assert.match(hint('fallen', 'slam'), /빨간 원/);
   assert.match(hint('fallen', 'ash'), /빨간 원/);
-  assert.match(hint('fallen', 'charge'), /석등에 박으면/);
+  assert.match(hint('fallen', 'charge'), /석등에 부딪히면/);
   // v0.26: 나방 떼에 쓰러지면 등대 불길(나방이 불로 뛰어든다)로 이어 준다. 원인이 없으면 기본 문장
-  assert.equal(hint('fallen', 'moth'), '나방은 등대로 끌고 가면 한 번에 잡힌다');
-  assert.equal(hint('fallen', 'unknownCause'), '적은 등대로 끌고 가면 한 번에 잡힌다');
+  assert.equal(hint('fallen', 'moth'), '나방이 많으면 등대로 끌고 가서 한 번에 잡으세요.');
+  assert.equal(hint('fallen', 'unknownCause'), '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.');
 });
 
 test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루, v0.28: 말풍선 없이 그림만), 그 뒤 0.8초에 판이 끝난다', () => {

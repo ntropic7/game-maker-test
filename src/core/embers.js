@@ -9,22 +9,22 @@ import { emit } from './run.js';
 // 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
 const ebDef = (id, name, line, tip, extra = {}) => Object.freeze({ id, name, line, tip, boss: null, step: 0, ...extra });
 export const EMBER_LIST = Object.freeze([
-  ebDef('trail', '불 발자국', '걸어간 자리가 불탄다', ''),
-  ebDef('crowd', '응원', '줄에 선 주민 1명당 공격력 +3%', '최대 +60%'),
-  ebDef('solo', '홀가분', '줄이 비면 공격력 +40% · 이동 속도 +15%', ''),
-  ebDef('chain', '연쇄 폭발', '죽은 적이 가끔 터진다', ''),
-  ebDef('posts', '등롱 대포', '켜 둔 등롱이 적을 쏜다', '등롱이 2배 오래 켜진다'),
-  ebDef('walker', '움직이는 등대', '주민을 데려가면 몇 초 동안 내 둘레가 터진다', '많이 데려갈수록 길다'),
-  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 둘레가 터진다', ''),
-  ebDef('friend', '길들인 나방', '죽은 나방이 가끔 내 편이 된다', '둘레를 돌다 적에게 박는다', { step: 1 }),
-  ebDef('glass', '유리 몸', '공격력 +60% · 최대 하트 3개', '', { step: 1 }),
-  ebDef('greed', '욕심', '경험치 +60% · 엽전 +50% · 적 +12%', '', { step: 2 }),
-  ebDef('stand', '모닥불', '멈춰 있으면 둘레에 불이 번진다', '오래 있을수록 넓다', { step: 3 }),
-  ebDef('quick', '빠른 충전', '등대 충전 속도 2배', '', { step: 4 }),
-  ebDef('spikes', '가시 갑옷', '6초마다 가시가 사방으로 나간다', '맞아도 나간다', { boss: 'kingBurr' }),
-  ebDef('roller', '구르는 밤송이', '불붙은 밤송이가 화면을 튕겨 다닌다', '', { boss: 'kingBurr' }),
-  ebDef('webs', '거미줄', '걸어간 자리에 거미줄이 남는다', '걸린 적은 느려지고 피해 +30%', { boss: 'queenSpider' }),
-  ebDef('brood', '새끼 거미', '새끼 거미 셋이 따라다니며 문다', '', { boss: 'queenSpider' }),
+  ebDef('trail', '불 발자국', '지나간 자리가 불탑니다', ''),
+  ebDef('crowd', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
+  ebDef('solo', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
+  ebDef('chain', '연쇄 폭발', '죽은 적이 가끔 폭발합니다', ''),
+  ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
+  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변도 폭발합니다', '많이 구출할수록 오래갑니다'),
+  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
+  ebDef('friend', '길들인 나방', '죽은 나방이 가끔 내 편이 됩니다', '내 주위를 돌다가 적에게 돌진합니다', { step: 1 }),
+  ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
+  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적 +12%', '', { step: 2 }),
+  ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
+  ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
+  ebDef('spikes', '가시 갑옷', '6초마다 사방으로 가시를 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
+  ebDef('roller', '구르는 밤송이', '불붙은 밤송이가 화면을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
+  ebDef('webs', '거미줄', '지나간 자리에 거미줄을 남깁니다', '걸린 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
+  ebDef('brood', '새끼 거미', '새끼 거미 세 마리가 따라다니면서 적을 뭅니다', '', { boss: 'queenSpider' }),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries(EMBER_LIST.map(item => [item.id, item])));
 

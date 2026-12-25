@@ -1,12 +1,13 @@
 // 카드 속 움직이는 그림의 바탕: 땅 · 적 · 주인공(100×100 칸). 무기 그림 kitArt.js와 진화 그림 evoScenes.js가 함께 쓴다.
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
-import { eaBack, eaBurst, eaEnemy, eaFlame, eaGlow, eaHero, eaLoop } from './emberArt.js';
+import { eaBack, eaBackRoll, eaBurst, eaEnemy, eaFlame, eaGlow, eaHero, eaLoop, eaTurn } from './emberArt.js';
 import { faIced } from './formArt.js';
 import { taColor, taFleck, taPool, taWhirl, taZap } from './toolArt.js';
 import { vxHitFrames } from './vfxArt.js';
 
 const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
-export const kaBack = (g, el) => eaBack(g, KA_WARM[el] || '#4a5a92');
+// run = 달린 거리: 주인공은 그 자리에 두고 땅이 뒤로 흐른다(kaHero에도 같은 거리를 넘긴다)
+export const kaBack = (g, el, run = null) => (run === null ? eaBack : eaBackRoll)(g, KA_WARM[el] || '#4a5a92', run);
 
 // 맞은 자리의 짧은 별(판 안 particles.hit과 같은 그림)
 function kaPop(g, x, y, k) {
@@ -50,4 +51,5 @@ export function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
     taZap(g, [{ x, y: y - 6 }, { x: nx, y: ny - 6 }], k, i + 1 + Math.floor(now * 20), 0.62);
   });
 }
-export const kaHero = (g, char, t, x = 20, y = 90, moving = false, flip = false) => eaHero(g, char, x, y, 0.56, t, moving, flip);
+// moving = 걸은 거리(그림 단위): 그만큼 다리가 돈다. 안 걷는 장면은 넘기지 않는다(제자리에서 달리는 그림을 만들지 않는다)
+export const kaHero = (g, char, t, x = 20, y = 90, walked = null, flip = false) => eaHero(g, char, x, y, 0.56, t, walked === null ? false : eaTurn(walked, char, 0.56), flip);

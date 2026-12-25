@@ -15,8 +15,8 @@ export const ITEM_CATS = Object.freeze({
   weapon: Object.freeze({ id: 'weapon', label: '무기', color: '#ff9a4a' }),
   gear: Object.freeze({ id: 'gear', label: '장비', color: '#6cc8ff' }),
   lighthouse: Object.freeze({ id: 'lighthouse', label: '등대', color: '#ffd66b' }),
-  caravan: Object.freeze({ id: 'caravan', label: '구조대', color: '#7be3a1' }),
-  instant: Object.freeze({ id: 'instant', label: '즉시', color: '#ff9ec7' }),
+  caravan: Object.freeze({ id: 'caravan', label: '주민', color: '#7be3a1' }),
+  instant: Object.freeze({ id: 'instant', label: '소모품', color: '#ff9ec7' }),
   evolution: Object.freeze({ id: 'evolution', label: '진화', color: '#ffe27a' }),
   gift: Object.freeze({ id: 'gift', label: '선물', color: '#ffb3a1' }),
 });
@@ -55,7 +55,7 @@ export const ITEMS = Object.freeze([
     desc: '적을 끝까지 쫓아가는 반딧불을 날려요.',
     details: descLines(['2마리 · 1.4초마다 · 피해 10', '3마리 · 1.2초마다 · 피해 10', '4마리 · 1.2초마다 · 피해 12 · 꿰뚫음', '5마리 · 1.1초마다 · 피해 12 · 꿰뚫음', '6마리 · 1초마다 · 피해 14 · 두 번 꿰뚫음']),
   }),
-  w('orbit', '회전 등불', ['pio'], ['둘레를 도는 등불 2개', '등불 3개, 더 넓게', '밀어내는 등불 4개', '등불 5개, 더 세게', '더 크고 넓게 도는 등불'], {
+  w('orbit', '회전 등불', ['pio'], ['주변을 도는 등불 2개', '등불 3개, 더 넓게', '밀어내는 등불 4개', '등불 5개, 더 세게', '더 크고 넓게 도는 등불'], {
     desc: '주변을 도는 등불이 닿는 적을 때려요. 적 사이를 지나가면 더 잘 맞아요.',
     details: descLines(['2개 · 반경 60 · 피해 18', '3개 · 반경 66 · 피해 18', '4개 · 반경 74 · 피해 22 · 밀쳐냄', '5개 · 반경 80 · 피해 24 · 밀쳐냄', '큰 등불 5개 · 반경 86 · 피해 26']),
   }),
@@ -118,30 +118,30 @@ export const ITEMS = Object.freeze([
   g('oil', '톱니바퀴', ['쿨타임 −8%', '쿨타임 −16%', '쿨타임 −24%']),
   g('bottle', '모래시계', ['지속 시간 +15%', '지속 시간 +30%', '지속 시간 +45%']),
   g('bell', '자석', ['획득 범위 +50%', '획득 범위 +100%', '획득 범위 +150%']),
-  g('coat', '패딩', ['최대 하트 +1', '최대 하트 +2'], { desc: '하트 1개도 회복한다' }),
+  g('coat', '패딩', ['최대 하트 +1', '최대 하트 +2'], { desc: '하트도 1개 회복합니다' }),
   // ── 등대 ── 수치: ECONOMY.cannon, run.js(맡기는 원·충전), LIGHTHOUSE(메아리), BEACON
-  lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙는 빛갉이부터 쏜다' }),
-  lh('wideLight', '등대 확장', ['등대 원 1.5배 · 충전 7초', '등대 원 2배 · 충전 5초']),
-  lh('echo', '연속 폭발', ['등대 폭발 1번 더', '등대 폭발 2번 더']),
-  lh('sturdy', '등대 보강', ['등대 체력 +10 · 조금씩 회복', '등대 체력 +20 · 더 빨리 회복']),
+  lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙은 등대벌레부터 쏩니다' }),
+  lh('wideLight', '등대 확장', ['등대 원 1.5배, 충전 시간 7초', '등대 원 2배, 충전 시간 5초']),
+  lh('echo', '연속 폭발', ['등대가 1번 더 폭발합니다', '등대가 2번 더 폭발합니다']),
+  lh('sturdy', '등대 보강', ['등대 체력 +10, 조금씩 회복', '등대 체력 +20, 더 빨리 회복']),
   // ── 구조대 ── 수치: run.js(줄·되찾기), combat.js(꼬리 등불), LINE·PIO_WEAPONS·WEAVER·BUILDER(주민 무장), ECONOMY.whistle
-  cv('longLine', '긴 줄', ['줄 최대 16명', '줄 최대 20명']),
-  cv('knot', '매듭', ['맞아도 1명만 떨어진다', '떨어진 주민이 10초 기다린다']),
-  cv('tailLantern', '꼬리 등불', ['맨 뒤 3명이 둘레를 태운다', '맨 뒤 5명이 둘레를 태운다']),
-  cv('brave', '주민 무장', ['주민 0.6초마다 발사', '주민 0.4초마다 발사'], {
+  cv('longLine', '긴 줄', ['주민이 16명까지 따라옵니다', '주민이 20명까지 따라옵니다']),
+  cv('knot', '매듭', ['맞아도 1명만 떨어집니다', '떨어진 주민이 10초 기다립니다']),
+  cv('tailLantern', '꼬리 등불', ['맨 뒤 3명이 주변 적을 태웁니다', '맨 뒤 5명이 주변 적을 태웁니다']),
+  cv('brave', '주민 무장', ['주민이 0.6초마다 공격합니다', '주민이 0.4초마다 공격합니다'], {
     // 캐릭터마다 주민이 돕는 방식이 다르다
     levelsBy: Object.freeze({
-      pio: Object.freeze(['주민 0.6초마다 발사', '주민 0.4초마다 발사']),
-      daol: Object.freeze(['주민 1명당 장판 피해 +9%', '주민 1명당 장판 피해 +12%']),
-      dodam: Object.freeze(['주민 1명당 설치 시간 −6%', '주민 1명당 설치 시간 −8%']),
+      pio: Object.freeze(['주민이 0.6초마다 공격합니다', '주민이 0.4초마다 공격합니다']),
+      daol: Object.freeze(['따라오는 주민 1명당 장판 피해 +9%', '따라오는 주민 1명당 장판 피해 +12%']),
+      dodam: Object.freeze(['따라오는 주민 1명당 설치 시간 −6%', '따라오는 주민 1명당 설치 시간 −8%']),
     }),
   }),
-  cv('whistle', '호루라기', ['가까운 주민이 먼저 온다', '먼 주민도 먼저 온다']),
+  cv('whistle', '호루라기', ['가까운 주민이 알아서 찾아옵니다', '멀리 있는 주민도 찾아옵니다']),
   // ── 즉시 ── 수치는 카드 줄에 있다(ECONOMY.offer)
   once('rice', '주먹밥', '하트 2개 회복', {}),
-  once('repair', '등대 수리', '등대 체력 전부 회복', {}),
-  once('firework', '불꽃놀이', '화면의 적 전부 공격', {}),
-  once('pouch', '경험치 주머니', '경험치 50%', {}),
+  once('repair', '등대 수리', '등대 체력 모두 회복', {}),
+  once('firework', '불꽃놀이', '화면에 있는 적을 모두 공격합니다', {}),
+  once('pouch', '경험치 주머니', '다음 레벨까지 절반 채우기', {}),
 ]);
 
 export const ITEM_BY_ID = Object.freeze(Object.fromEntries(ITEMS.map(item => [item.id, item])));

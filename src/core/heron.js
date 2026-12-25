@@ -95,7 +95,7 @@ function heronBeginPlunge(state, boss, quick = false) {
   boss.facing = boss.dirX > 0 ? 1 : -1;
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
-    showTip(state, '물가 위험', 3, undefined, null, 'danger');
+    showTip(state, '물가를 조심하세요!', 3, undefined, null, 'danger');
   }
   emit(state, 'heronTelegraph', { x1: boss.x1, y1: boss.y1, x2: boss.x2, y2: boss.y2, wet: boss.wet, dur: boss.timer, width: HERON.width });
   emit(state, 'telegraph', { kind: 'plunge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: HERON.width, length, dur: boss.timer });

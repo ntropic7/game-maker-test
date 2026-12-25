@@ -22,7 +22,7 @@ export function uiKitPips(level, was, max) {
   return `<span class="kc-pips">${Array.from({ length: max }, (_, i) => `<i class="${i < was ? 'on' : i < level ? 'on new' : ''}"></i>`).join('')}</span>`;
 }
 
-const UI_KIT_CAT = { weapon: '무기', element: '속성', gear: '장비', lighthouse: '등대', caravan: '구조대', instant: '즉시', evolution: '진화' };
+const UI_KIT_CAT = { weapon: '무기', element: '속성', gear: '장비', lighthouse: '등대', caravan: '주민', instant: '소모품', evolution: '진화' };
 const uiKitGift = card => card.kind === 'gift' || card.kind === 'goldGift';
 const uiKitTag = card => {
   if (uiKitGift(card)) return '선물';
@@ -69,7 +69,7 @@ export function uiKitWindow(offer) {
   if (offer.some(card => card.start)) return 'start';
   return offer.some(card => card.gold) ? 'gold' : 'level';
 }
-const UI_KIT_TITLE = { start: '무기 고르기', fuse: '진화', gold: '황금 카드', level: '레벨 업' };
+const UI_KIT_TITLE = { start: '무기를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
 export function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
   return `<div class="cards-head kc-head${reroll ? ' side' : ''}"><p class="kc-title">${uiGx(title)}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>

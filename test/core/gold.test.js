@@ -695,7 +695,7 @@ test('예고 원: 첫 판 0~60초에는 숨기고(팁도 없음), 60초 뒤에�
   assert.ok(first(later, 'previewShow'));
   assert.ok(first(later, 'previewGold'));
   const tip = later.find(e => e.type === 'tip' && e.key === 'goldRule-6-12');
-  assert.equal(tip.text, '주민 6명 + 적 12마리 = 대폭발');
+  assert.equal(tip.text, '주민 6명, 적 12마리가 모이면 대폭발!');
   assert.deepEqual(state.stats.tipsNew, ['goldRule-6-12']);
 });
 

@@ -81,7 +81,7 @@ test('오너 실제 프로필(2판·도감 5칸·장날만): v0.13을 켜는 순
   const after = applyRun(profile, summaryOf({ night: 'ferry', event: null, maxK: 22, golds: 1 }));
   assert.equal(after.unlockedNow, null);
   assert.equal(after.profile.unlocked.ferry, true);
-  assert.deepEqual(after.faceCard, { night: 'orchard', nightName: '과수원 마을', named: 'bori', line: '손주들이 아직 안 보이네.', isNew: false, event: 'grandkids', eventName: '손주 찾기' });
+  assert.deepEqual(after.faceCard, { night: 'orchard', nightName: '과수원 마을', named: 'bori', line: '우리 손주들이 아직 안 보이네.', isNew: false, event: 'grandkids', eventName: '손주 찾기' });
   assert.equal(after.otherNight.night, 'ferry');
   assert.equal(after.otherNight.record, '최대 ×22');
   assert.equal(after.otherNight.event, 'fogBridge', '두 번째 나루는 풀린 배다리');
@@ -140,7 +140,7 @@ test('얼굴 카드 우선순위 ① 방금 열림: 4번째 금빛 도감을 켠
   assert.deepEqual(result.unlockedNow, { id: 'ferry', name: '안개 나루' });
   assert.equal(result.faceCard.night, 'ferry');
   assert.equal(result.faceCard.named, 'neoul');
-  assert.equal(result.faceCard.line, '배다리 묶어 놨네. 건너오게.');
+  assert.equal(result.faceCard.line, '나무다리 고쳐 놨어요. 건너오세요.');
   assert.equal(result.faceCard.isNew, true);
   assert.equal(result.faceCard.event, null, '첫 나루는 사건 없음');
   assert.equal(result.otherNight.night, 'orchard');
@@ -161,17 +161,17 @@ test('얼굴 카드 우선순위 ② 갈 수 있는 밤의 안 본 사건(과수
   const ferryUnseen = applyRun(profileWith({ runs: 4, gold: 5, events: { market: true, grandkids: true }, unlocked: true, lastEvent: 'grandkids', nights: { ferry: { runs: 1, clears: 1 } }, history: [{ night: 'orchard' }] }), summaryOf({ night: 'orchard', event: { id: 'grandkids', success: false } }));
   assert.equal(ferryUnseen.faceCard.night, 'ferry');
   assert.equal(ferryUnseen.faceCard.event, 'fogBridge');
-  assert.equal(ferryUnseen.faceCard.line, '배다리는 내가 고쳐 두겠네.');
+  assert.equal(ferryUnseen.faceCard.line, '다리는 제가 고쳐 놓을게요.');
   // ③ 모든 사건을 봤고 나루를 2판 연속 → 과수원
   const seen = { market: true, grandkids: true, fogBridge: true };
   const twoFerry = applyRun(profileWith({ runs: 6, gold: 5, events: seen, unlocked: true, nights: { ferry: { runs: 2, lastEvent: 'grandkids' } }, history: [{ night: 'orchard' }, { night: 'ferry' }] }), summaryOf({ night: 'ferry', event: { id: 'fogBridge', success: true } }));
   assert.equal(twoFerry.faceCard.night, 'orchard');
-  assert.equal(twoFerry.faceCard.line, '빵 구워 놓으마.');
+  assert.equal(twoFerry.faceCard.line, '빵 구워 놓을게.');
   assert.equal(twoFerry.otherNight.night, 'ferry');
   // 과수원 2판 연속 → 나루
   const twoOrchard = applyRun(profileWith({ runs: 6, gold: 5, events: seen, unlocked: true, nights: { ferry: { runs: 1 } }, history: [{ night: 'ferry' }, { night: 'orchard' }] }), summaryOf({ night: 'orchard', event: { id: 'market', success: false } }));
   assert.equal(twoOrchard.faceCard.night, 'ferry');
-  assert.equal(twoOrchard.faceCard.line, '또 오게.');
+  assert.equal(twoOrchard.faceCard.line, '또 놀러 오세요.');
   // ④ 번갈아 했으면 추천 밤(직전과 다른 밤)
   const alt = applyRun(profileWith({ runs: 6, gold: 5, events: seen, unlocked: true, nights: { ferry: { runs: 2 } }, history: [{ night: 'orchard' }] }), summaryOf({ night: 'ferry', event: { id: 'grandkids', success: false } }));
   assert.equal(alt.faceCard.night, 'orchard', '직전이 나루면 과수원');
@@ -196,24 +196,24 @@ test('다른 밤 타일: 얼굴 카드의 반대 밤, 그 밤의 다음 사건·
 test('아깝다 1줄(과수원 6·12, 첫 판도 6·12 — v0.21 QA): "m:ss 대폭발까지 적 k마리/1명 부족" · 가장 가까운 것 · 없으면 null', () => {
   const line = (bankLog, extra = {}) => applyRun(defaultProfile(), summaryOf({ bankLog, ...extra })).nearMissLine;
   const bank = (t, n, k, named = [], tier = 'normal', burst = true) => ({ t, n, k, named, tier, burst, kills: k, light: 0, event: null, promised: false });
-  assert.equal(line([bank(90, 9, 11, ['dodam'])]), '1:30 대폭발까지 적 1마리 부족');
-  assert.equal(line([bank(65, 5, 14)]), '1:05 대폭발까지 1명 부족');
-  assert.equal(line([bank(65, 5, 14, ['rang'])]), '1:05 대폭발까지 1명 부족');
-  assert.equal(line([bank(70, 7, 9), bank(120, 8, 11, ['bori'])]), '2:00 대폭발까지 적 1마리 부족', '가장 가까운 것');
+  assert.equal(line([bank(90, 9, 11, ['dodam'])]), '1:30 대폭발까지 적 1마리 모자랐습니다');
+  assert.equal(line([bank(65, 5, 14)]), '1:05 대폭발까지 1명 모자랐습니다');
+  assert.equal(line([bank(65, 5, 14, ['rang'])]), '1:05 대폭발까지 1명 모자랐습니다');
+  assert.equal(line([bank(70, 7, 9), bank(120, 8, 11, ['bori'])]), '2:00 대폭발까지 적 1마리 모자랐습니다', '가장 가까운 것');
   assert.equal(line([bank(70, 7, 8)]), null, 'K 4 모자람은 아깝지 않다');
   assert.equal(line([bank(70, 4, 12)]), null, '사람 2 모자람은 아깝지 않다');
   assert.equal(line([bank(70, 9, 11, [], 'gold')]), null, '금빛은 제외');
   assert.equal(line([bank(70, 9, 11, [], 'quiet', false)]), null, '충전 안 된 맡기기 제외');
-  assert.equal(line([bank(70, 6, 11)], { firstNight: true }), '1:10 대폭발까지 적 1마리 부족', '첫 판 6·12');
-  assert.equal(line([bank(70, 9, 11, ['nuri'])]), '1:10 대폭발까지 적 1마리 부족', '누리는 이름에 쓰지 않는다');
+  assert.equal(line([bank(70, 6, 11)], { firstNight: true }), '1:10 대폭발까지 적 1마리 모자랐습니다', '첫 판 6·12');
+  assert.equal(line([bank(70, 9, 11, ['nuri'])]), '1:10 대폭발까지 적 1마리 모자랐습니다', '누리는 이름에 쓰지 않는다');
 });
 
 test('F14 나루의 K 문턱(10)이 아깝다 1줄에 반영되지 않는다(save.js가 6·12로 고정)', () => {
   assert.equal(NIGHTS.ferry.goldK, 8); // QA 권고로 10 → 8
   const line = bankLog => applyRun(normalizeProfile(OWNER_V012), summaryOf({ night: 'ferry', bankLog })).nearMissLine;
   const bank = (t, n, k) => ({ t, n, k, named: [], tier: 'normal', burst: true, kills: k, light: 0, event: null, promised: false });
-  assert.equal(line([bank(90, 6, 7)]), '1:30 대폭발까지 적 1마리 부족', '나루 K 7 = 1마리 모자람');
-  assert.equal(line([bank(90, 5, 8)]), '1:30 대폭발까지 1명 부족', '나루 K 8은 문턱 충족, 사람 1명 모자람');
+  assert.equal(line([bank(90, 6, 7)]), '1:30 대폭발까지 적 1마리 모자랐습니다', '나루 K 7 = 1마리 모자람');
+  assert.equal(line([bank(90, 5, 8)]), '1:30 대폭발까지 1명 모자랐습니다', '나루 K 8은 문턱 충족, 사람 1명 모자람');
 });
 
 test('기록: history 마지막 항목에 night가 남고, 밤별 기록(runs·clears·goldBest·maxK·lastEvent)이 그 밤에만 쌓인다', () => {
@@ -293,9 +293,9 @@ test('쓰러진 판 뒤 얼굴 카드는 같은 밤 다시 가기: 나루는 너
   const ferryFall = applyRun(profileWith({ runs: 4, gold: 5, events: { market: true }, unlocked: true, history: [{ night: 'orchard' }] }), summaryOf({ night: 'ferry', result: 'fallen', deathCause: 'plunge' }));
   assert.equal(ferryFall.faceCard.night, 'ferry');
   assert.equal(ferryFall.faceCard.named, 'neoul');
-  assert.equal(ferryFall.faceCard.line, '다시 건너오게.');
+  assert.equal(ferryFall.faceCard.line, '다시 건너오세요.');
   assert.equal(ferryFall.otherNight.night, 'orchard');
-  assert.equal(ferryFall.defeatHint, '해오라기는 강에 빠지면 기절한다');
+  assert.equal(ferryFall.defeatHint, '해오라기는 강에 빠지면 기절합니다.');
   const orchardFall = applyRun(profileWith({ runs: 6, gold: 5, events: seen, unlocked: true, nights: { ferry: { runs: 2 } }, history: [{ night: 'ferry' }] }), summaryOf({ night: 'orchard', result: 'fallen', event: { id: 'market', success: false } }));
   assert.equal(orchardFall.faceCard.night, 'orchard');
   assert.equal(orchardFall.faceCard.named, 'bori');
