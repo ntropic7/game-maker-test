@@ -211,9 +211,9 @@ export function createRenderer(canvas) {
         titleWarm = true;
         for (const bake of kiWarmList()) sprites.prewarm(bake);
         for (let f = 0; f < 8; f++) for (const white of [false, true]) sprites.prewarm('moth', f, { skin: NIGHT_SKINS.orchard.moth, white });
-        for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) for (const flip of [false, true]) {
-          sprites.prewarm('villager', f, { variant, moving: false, pose: 'crouch', lit: false, flip });
-          sprites.prewarm('villager', f, { variant, moving: true, lit: true, flip });
+        for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) {
+          sprites.prewarm('villager', f, { variant, moving: false, pose: 'crouch', lit: false });
+          sprites.prewarm('villager', f, { variant, moving: true, lit: true });
         }
       }
     }
@@ -362,33 +362,26 @@ export function createRenderer(canvas) {
     const people = [0, 1, 2, 3, 4].map(variant => ({ variant, named: null })).concat(named.map(id => ({ variant: id === 'nuri' ? 2 : 0, named: id })));
     for (let f = 0; f < 8; f++) {
       for (const who of people) {
-        for (const flip of [false, true]) {
-          sprites.prewarm('villager', f, { ...who, moving: true, lit: true, flip });
-          sprites.prewarm('villager', f, { ...who, moving: false, lit: true, flip });
-          sprites.prewarm('villager', f, { ...who, moving: false, pose: 'crouch', lit: false, flip });
-        }
+        sprites.prewarm('villager', f, { ...who, moving: true, lit: true });
+        sprites.prewarm('villager', f, { ...who, moving: false, lit: true });
+        sprites.prewarm('villager', f, { ...who, moving: false, pose: 'crouch', lit: false });
         sprites.prewarm('villager', f, { ...who, moving: true, lit: true, pose: 'cheer' });
       }
     }
     const event = state.options && state.options.event;
     if (event === 'market') {
       for (let f = 0; f < 8; f++) {
-        for (const flip of [false, true]) {
-          for (let variant = 0; variant < 5; variant++) sprites.prewarm('villager', f, { variant, moving: false, lit: true, pose: 'cheer', flip });
-          sprites.prewarm('villager', f, { variant: 0, named: 'rang', moving: false, lit: true, pose: 'walk', flip });
-        }
+        for (let variant = 0; variant < 5; variant++) sprites.prewarm('villager', f, { variant, moving: false, lit: true, pose: 'cheer' });
+        sprites.prewarm('villager', f, { variant: 0, named: 'rang', moving: false, lit: true, pose: 'walk' });
       }
       for (let variant = 0; variant < 6; variant++) sprites.prewarm('marketPole', 0, { variant });
     }
     if (event === 'grandkids') {
       for (let f = 0; f < 8; f++) {
         for (let variant = 0; variant < 4; variant++) {
-          for (const flip of [false, true]) {
-            sprites.prewarm('kid', f, { variant, moving: false, pose: 'crouch', lit: false, flip });
-            sprites.prewarm('kid', f, { variant, moving: true, lit: true, flip });
-            sprites.prewarm('kid', f, { variant, moving: false, lit: true, flip });
-            sprites.prewarm('kid', f, { variant, moving: true, pose: 'walk', lit: true, flip });
-          }
+          sprites.prewarm('kid', f, { variant, moving: false, pose: 'crouch', lit: false });
+          sprites.prewarm('kid', f, { variant, moving: true, lit: true });
+          sprites.prewarm('kid', f, { variant, moving: false, lit: true });
         }
       }
     }

@@ -2,8 +2,8 @@
 // 클리어 = 떠오르는 해 앞에서 주인공과 누리, 주민이 뛴다. 쓰러짐 = 밤 풀밭에 주인공이 주저앉고 나방이 맴돈다. 등대가 꺼짐 = 불 꺼진 등대와 빛갉이.
 // 풍경은 시작 화면 · 이야기와 같은 것(render/vistaArt.js), 사람과 몹은 판 안 그림이다. rvMount(...) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp } from '../core/math.js';
-import { figDrawKid, figDrawPerson } from '../render/figureArt.js';
-import { heroShot } from '../render/heroShot.js';
+import { FIG_BEAT, FIG_BOX, figDrawKid, figDrawPerson } from '../render/figureArt.js';
+import { folkShot, heroShot } from '../render/heroShot.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
@@ -66,7 +66,14 @@ function rvStage(w, h, px, feet, k, kind) {
   return canvas;
 }
 
-function rvWin(g, t, f, w, feet, k, char, px) {
+// 함께 뛰는 이웃: 자리 x · y, 크기, 뛰는 박자, 장 어긋남, 누구, 그리기
+const RV_CROWD = Object.freeze([
+  [-64, -5, 0.86, 0.34, 3, 'kid1', (c, i) => figDrawKid(c, i, false, 1, 'cheer', 1)],
+  [62, -5, 0.86, 0.62, 1, 'kid2', (c, i) => figDrawKid(c, i, false, 2, 'cheer', 1)],
+  [-39, 1, 0.98, 0.12, 0, 'nuri', (c, i) => figDrawPerson(c, i, false, { named: 'nuri', variant: 0 }, 'cheer', 1)],
+  [38, 1, 0.98, 0.8, 2, 'folk2', (c, i) => figDrawPerson(c, i, false, { named: null, variant: 2 }, 'cheer', 1)],
+]);
+function rvWin(g, t, f, w, feet, k, char, px, still) {
   const cx = w * 0.5;
   // 해에서 뻗는 볕: 천천히 돈다(땅에 닿기 전에 옅어진다)
   const cy = feet - 26 * k;
@@ -83,13 +90,7 @@ function rvWin(g, t, f, w, feet, k, char, px) {
     g.closePath();
   }
   g.fill();
-  const people = [
-    [-64, -5, 0.86, 0.34, c => figDrawKid(c, (f + 3) % 8, false, 1, 'cheer', 1)],
-    [62, -5, 0.86, 0.62, c => figDrawKid(c, (f + 5) % 8, false, 2, 'cheer', 1)],
-    [-39, 1, 0.98, 0.12, c => figDrawPerson(c, f, false, { named: 'nuri', variant: 0 }, 'cheer', 1)],
-    [38, 1, 0.98, 0.8, c => figDrawPerson(c, (f + 2) % 8, false, { named: null, variant: 2 }, 'cheer', 1)],
-  ];
-  for (const [x, y, s, off, draw] of people) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, draw);
+  for (const [x, y, s, off, n, id, draw] of RV_CROWD) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, c => folkShot(c, id, FIG_BEAT, f + n, s * k * px, FIG_BOX, draw, still));
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => heroShot(c, char, f, k * px));
 }
@@ -143,7 +144,7 @@ export function rvMount(canvas, { char = 'pio', kind = 'win', feet, reduced = fa
     g.globalAlpha = 1;
     g.drawImage(stage, 0, 0);
     g.setTransform(px, 0, 0, px, 0, 0);
-    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px);
+    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px, reduced);
   };
   paint(0.2);
   if (reduced) return null;

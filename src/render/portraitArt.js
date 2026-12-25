@@ -17,11 +17,11 @@ const PT_LOOK = Object.freeze({
   pio: { draw: (g, pose) => heroDrawPio(g, 1, false, pose, false, ''), cx: 1.6, cy: -47.4, r: 20.4, bg: ['#ffd079', '#d5702c'] },
   daol: { draw: (g, pose) => heroDrawDaol(g, 1, false, pose, false, ''), cx: 0.6, cy: -47.6, r: 21.4, bg: ['#7fe3d2', '#1f7c84'] },
   dodam: { draw: (g, pose) => heroDrawDodam(g, 1, false, pose, false, ''), cx: 2.6, cy: -42.6, r: 21, bg: ['#ffc06a', '#c25a26'] },
-  bori: { person: 'bori', cx: 3.4, cy: -25.4, r: 17.6, bg: ['#a8d88a', '#3d7a52'] },
-  rang: { person: 'rang', cx: 1.2, cy: -30, r: 18.4, bg: ['#ffd77e', '#c67c2e'] },
-  nuri: { person: 'nuri', cx: 0.8, cy: -23.8, r: 16.6, bg: ['#a6e2ff', '#3d84bc'] },
-  neoul: { person: 'neoul', cx: 0.8, cy: -29.4, r: 21, bg: ['#8fe0cc', '#2a7f80'] },
-  moru: { person: 'moru', cx: 3.2, cy: -26.6, r: 18.6, bg: ['#ffb070', '#a5402c'] },
+  bori: { person: 'bori', cx: 2.6, cy: -26.2, r: 18.4, bg: ['#a8d88a', '#3d7a52'] },
+  rang: { person: 'rang', cx: 1.2, cy: -31.4, r: 20.2, bg: ['#ffd77e', '#c67c2e'] },
+  nuri: { person: 'nuri', cx: 0.8, cy: -24, r: 17.4, bg: ['#a6e2ff', '#3d84bc'] },
+  neoul: { person: 'neoul', cx: 0.8, cy: -31.6, r: 23.4, bg: ['#8fe0cc', '#2a7f80'] },
+  moru: { person: 'moru', cx: 2.6, cy: -28.4, r: 20.4, bg: ['#ffb070', '#a5402c'] },
 });
 const PT_ALIAS = Object.freeze({ weaver: 'daol', builder: 'dodam' });
 const PT_BUST = Object.freeze({
@@ -122,7 +122,7 @@ export function ptFace(id, known = true) {
 }
 // 서 있는 주민(시작 화면). 배경 없이 온몸. known이 거짓이면 어두운 그림자 + 물음표
 // 칸 [왼쪽, 위, 폭, 높이](인물 단위, 발끝 가운데가 0,0): 사람마다 몸에 꼭 맞게 잘라야 화면에서 서로 붙여 세울 수 있다
-const PT_STAND = Object.freeze({ bori: [-16, -43, 37, 47], dodam: [-25, -58, 58, 62], rang: [-15, -54, 37, 58], nuri: [-17, -39, 35, 43], neoul: [-32, -66, 55, 70], moru: [-16, -49, 45, 53] });
+const PT_STAND = Object.freeze({ bori: [-19, -45, 39.5, 49], dodam: [-25, -58, 58, 62], rang: [-17, -56.4, 38, 60.4], nuri: [-17.6, -39.4, 37.6, 43.4], neoul: [-24.6, -68, 51, 72], moru: [-17.6, -51.6, 42.2, 55.6] });
 export const ptStandBox = id => PT_STAND[id] || PT_STAND.bori;
 export function ptStand(id, known = true) {
   const look = PT_LOOK[PT_ALIAS[id] || id];

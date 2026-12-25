@@ -76,7 +76,7 @@ function penDeep(ink) {
   return penDeeps.get(ink);
 }
 
-// 조각 하나. o: shade(오른쪽 아래 그늘색) · light(왼쪽 위 빛색) · sx/sy(그늘 폭) · lx/ly(빛 폭) · line(안쪽 선 굵기, 0 = 없음) · ink(안쪽 선 색) · inside(오려 낸 안쪽에 무늬)
+// 조각 하나. o: shade(오른쪽 아래 그늘색) · light(왼쪽 위 빛색) · sx/sy(그늘 폭) · lx/ly(빛 폭) · line(안쪽 선 굵기, 0 = 없음) · ink(안쪽 선 색) · inside(오려 낸 안쪽에 무늬) · hull(뾰족한 끝을 가진 먹선을 그리는 함수. 색은 이미 잡혀 있다)
 export function penPart(g, fill, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
@@ -85,8 +85,10 @@ export function penPart(g, fill, path, o = PEN_PLAIN) {
     g.fillStyle = tint;
     g.fill();
     g.strokeStyle = tint;
-    g.lineWidth = penGrow * 2;
     g.lineJoin = 'round';
+    // 뾰족한 끝을 둥근 획으로 두르면 알맹이가 맺힌다. hull이 있으면 끝이 가늘게 빠지는 먹선을 제 손으로 그린다
+    if (o.hull) { o.hull(g, penGrow); return; }
+    g.lineWidth = penGrow * 2;
     g.stroke();
     return;
   }

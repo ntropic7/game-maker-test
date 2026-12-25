@@ -336,8 +336,13 @@ export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = fals
   const key = `${kind}|${f}|${o.moving ? 1 : 0}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
   eaStand(g, eaActor(g, key, spec, scale, flip, c => spec.draw(c, f, o)), spec, x, y, scale);
 }
+// 사람이 지금 보일 장: 서 있을 때 눈은 네 바퀴에 한 번만 감는다(sprites.js spStep과 같은 박자)
+export function eaBeat(t, moving) {
+  const n = Math.floor(t * 10);
+  return !moving && n % 8 === 5 && Math.floor(n / 8) % 4 ? 4 : n % 8;
+}
 export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
-  const frame = Math.floor(t * 10) % 8;
+  const frame = eaBeat(t, moving);
   eaGlow(g, '#ffdc96', x + (flip ? -6 : 6) * s, y - 26 * s, 34 * s, 0.55);
   if (char === 'dodam') eaSprite(g, 'dodam', x, y, s * 0.82, { moving }, frame, flip);
   else eaSprite(g, 'pio', x, y, s, { moving, variant: char === 'daol' ? 2 : 0 }, frame, flip);

@@ -1665,8 +1665,16 @@ export function createUI(root, handlers) {
       const half = say.offsetWidth / 2;
       const x = Math.max(half, Math.min(stage.clientWidth - half, who.offsetLeft)); // 주민의 offsetLeft는 몸 가운데(CSS translateX(-50%))
       say.style.left = `${x}px`;
-      say.style.bottom = `${stage.clientHeight - who.offsetTop + 7}px`;
+      // 옆 사람 얼굴을 덮게 되면 그 머리 위까지 올리고, 올린 만큼 꼬리를 늘인다
+      const base = stage.clientHeight - who.offsetTop + 7;
+      let rise = 0;
+      screen.querySelectorAll('.villager.met').forEach(other => {
+        if (other === who || Math.abs(other.offsetLeft - x) > half + other.offsetWidth * 0.3) return;
+        rise = Math.max(rise, stage.clientHeight - other.offsetTop + 2 - base);
+      });
+      say.style.bottom = `${base + rise}px`;
       say.style.setProperty('--tip', `${who.offsetLeft - x}px`);
+      say.style.setProperty('--rise', `${rise}px`);
       say.classList.add('go');
     };
     const greeter = [...people].reverse().find(id => profile.met?.[id] && id !== titleChar);

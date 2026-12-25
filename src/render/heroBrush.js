@@ -120,6 +120,36 @@ export function chContour(p, pts) {
   p.closePath();
 }
 
+// 같은 윤곽을 grow만큼 키운 점들. 밖으로 나온 모서리는 더 멀리 빼서 먹선이 뾰족하게 빠지고, 골은 조금만 민다
+function chSwell(pts, grow) {
+  const n = pts.length;
+  let turn = 0;
+  for (let i = 0; i < n; i++) { const a = pts[i]; const b = pts[(i + 1) % n]; turn += a[0] * b[1] - b[0] * a[1]; }
+  const s = turn > 0 ? 1 : -1;
+  // 모서리끼리 잇는 선은 부풀어 있으므로 그 손잡이 점(chContour와 같은 자리)에서 본 방향을 쓴다
+  const knob = (a, b) => { const [dx, dy] = chDir(a, b); return [(a[0] + b[0]) / 2 + dy * b[2] * 2, (a[1] + b[1]) / 2 - dx * b[2] * 2]; };
+  return pts.map((q, i) => {
+    const prev = pts[(i + n - 1) % n];
+    const next = pts[(i + 1) % n];
+    const [ax, ay] = chDir(prev.length > 2 && q.length > 2 ? knob(prev, q) : prev, q);
+    const [bx, by] = chDir(q, next.length > 2 && q.length > 2 ? knob(q, next) : next);
+    const out = (ax * by - ay * bx) * s; // 0보다 크면 밖으로 나온 자리
+    const sharp = q.length > 2 && ax * bx + ay * by < 0.3;
+    const [ux, uy] = sharp && out > 0 ? chDir([bx, by], [ax, ay]) : chDir([0, 0], [(ay + by) * s, -(ax + bx) * s]);
+    const d = grow * (!sharp ? 1 : out > 0 ? 2.3 : 1.2);
+    return [q[0] + ux * d, q[1] + uy * d, ...q.slice(2)];
+  });
+}
+
+// 모서리가 뾰족한 윤곽의 먹선(penPart의 hull)
+export const chSpiked = pts => (g, grow) => {
+  g.lineWidth = grow * 0.9;
+  g.stroke();
+  g.beginPath();
+  chContour(g, chSwell(pts, grow));
+  g.fill();
+};
+
 // ───────────── 천 ─────────────
 // 옷단: [끝, 부푼 정도, 골, 부푼 정도, 끝 …]. 골에서는 두 가장자리가 모두 주름 방향(root 쪽)으로 만난다. 그래야 천이 겹친 것처럼 보인다
 export function chHem(p, root, list, dipFirst = false) {
@@ -181,9 +211,40 @@ export function chTuft(g, C, spine, w, o = {}) {
   const face = left.reduce((sum, q, i) => sum + (q[0] - right[i][0]) * 0.4 + (q[1] - right[i][1]), 0);
   const s = side || (face > 0 ? 1 : -1); // 아래를 보는 가장자리가 그늘진다
   const [tx, ty] = chDir(line[n - 1], line[n]);
-  const long = line.concat([[line[n][0] + tx * ink * 1.5, line[n][1] + ty * ink * 1.5]]);
-  const [l1, r1] = chEdges(long, t => half(Math.min(1, t * (n + 1) / n)) + ink * Math.min(1, t * 3) * (1 - t * 0.55));
-  penPart(g, C.hairInk, p => chLoop(p, l1.concat(r1.reverse())), { line: 0, ink: C.hairInk });
+  const past = d => line.concat([[line[n][0] + tx * d, line[n][1] + ty * d]]);
+  const inked = t => half(Math.min(1, t * (n + 1) / n)) + ink * Math.min(1, t * 3) * (1 - 0.3 * t - 0.64 * t ** 8);
+  const [l1, r1] = chEdges(past(ink * 1.5), inked);
+  penPart(g, C.hairInk, p => chLoop(p, l1.concat(r1.reverse())), {
+    line: 0, ink: C.hairInk,
+    hull: (p, grow) => {
+      // 옆은 보통 먹선으로 두르고, 끝 가까이부터는 두 가장자리를 점점 덜 벌려 붓끝처럼 모은다
+      const spineTo = past(ink * 1.5);
+      const [la, ra] = chEdges(spineTo, inked);
+      const rest = spineTo.map(() => 0); // 여기서 먹선 끝까지 남은 길이
+      rest[n + 1] = grow * 2.3;
+      for (let i = n; i >= 0; i--) rest[i] = rest[i + 1] + Math.hypot(spineTo[i + 1][0] - spineTo[i][0], spineTo[i + 1][1] - spineTo[i][1]);
+      const wide = d => grow * Math.sin(Math.min(1, d / (grow * 3.6)) * Math.PI / 2);
+      const from = Math.min(n - 1, Math.max(1, rest.findIndex(d => d < grow * 3.6) - 1));
+      const side = (edge, s2) => {
+        const out = [];
+        for (let i = from; i <= n + 1; i++) {
+          const [dx, dy] = chDir(edge[i - 1], edge[Math.min(n + 1, i + 1)]);
+          out.push([edge[i][0] + dy * s2 * wide(rest[i]), edge[i][1] - dx * s2 * wide(rest[i])]);
+        }
+        for (const k of [0.6, 1.2, 1.7, 2.1, 2.3]) out.push([spineTo[n + 1][0] + tx * grow * k + ty * s2 * wide(grow * (2.3 - k)), spineTo[n + 1][1] + ty * grow * k - tx * s2 * wide(grow * (2.3 - k))]);
+        return out;
+      };
+      p.beginPath();
+      la.slice(0, from + 2).reverse().concat(ra.slice(0, from + 2)).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
+      p.lineWidth = grow * 2;
+      p.lineCap = 'butt';
+      p.stroke();
+      p.lineCap = 'round';
+      p.beginPath();
+      chLoop(p, [la[from - 1]].concat(side(la, 1), side(ra, -1).reverse(), [ra[from - 1]]));
+      p.fill();
+    },
+  });
   penOnly(() => {
     g.save();
     g.beginPath();
@@ -228,6 +289,20 @@ export const chFlow = (cx, cy, swell = 1.12, rise = 3) => (x, y, from, to, slip 
   return out;
 };
 
+// 앞머리 다발의 그늘: 골 바로 왼쪽을 따라 뾰족하게 시작해 끝으로 갈수록 넓어진다(위가 네모나면 색종이를 오려 붙인 것 같다)
+export function chLockShade(c, color, flow, tip, dip, q, from) {
+  const up = flow(...dip, from, 1);
+  const side = flow(...dip, from, 1, -q * 0.62).map((v, i) => [lerp(up[i][0], v[0], Math.min(1, i / 3.6)), lerp(up[i][1], v[1], Math.min(1, i / 3.6))]);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(...up[0]);
+  for (const u of up) c.lineTo(...u);
+  c.lineTo(tip[0] + 1.4, tip[1] + 1);
+  c.quadraticCurveTo(side[5][0], side[5][1] * 0.6 + tip[1] * 0.4, ...side[5]);
+  for (let i = 4; i > 0; i--) c.lineTo(...side[i]);
+  c.closePath();
+  c.fill();
+}
 // 앞머리 단: [골, 부푼 정도, 끝, 부푼 정도, 골 …]을 잇는다. 골에서는 두 가장자리가 모두 결 방향(위아래)으로 만나 결을 그은 선과 매끈하게 이어진다
 // 부푼 정도 k: 0.2 = 거의 곧다 · 0.7 = 배가 부르다. 가닥의 양쪽을 다르게 주면 휜 칼날이 된다
 export function chFringe(p, list) {

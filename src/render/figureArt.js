@@ -1,329 +1,503 @@
-// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroPio · heroDaol · heroDodam.js.
-// 비스듬히 오른쪽을 보고, 걸으면 몸이 앞으로 쏠리고 자락이 뒤로 날린다. 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
-// 모든 함수는 (g, f, …) 꼴. 원점은 발밑 가운데, 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
-import { TAU } from '../core/math.js';
+// 주민 · 보리의 손주들 · 이름 있는 이웃. 조종하는 세 사람(heroPio · heroDaol · heroDodam.js)과 같은 붓으로 그린다. 머리는 folkHead.js
+// 비스듬히 오른쪽을 본다. 주민은 키 · 폭 · 모자 · 옷차림으로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
+// 부르는 쪽 좌표: 원점은 발밑 가운데, 어른의 키는 모자까지 약 50. f 0~7은 한 걸음(멈춰 있으면 한 숨). 안에서는 주인공과 같은 큰 눈금(FG_K를 곱하기 전)으로 적는다
+import { TAU, lerp } from '../core/math.js';
 import { heroDrawDodam } from './heroDodam.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penFill, penShadow, penGlow } from './pen.js';
+import { penPart, penBlob, penLimb, penShadow, penGlow } from './pen.js';
+import { CH_GOLD, CH_SKIN, CH_WOOD, chCloth, chCurve, chFade, chHem, chInk, chPool, chTone } from './heroBrush.js';
+import { CH_SIZE, chStage, chStride } from './heroStage.js';
+import { chGrip, chKnuckle, chSleeve, chSpread } from './heroGear.js';
+import { fhHead } from './folkHead.js';
 
-const FIG_FRAMES = 8;
-const FIG_EYE = '#2a1a30';
-const FIG_SKIN = Object.freeze({ base: '#ffdcb6', shade: '#e6a07e', light: '#fff0d6', blush: '#ff9a86' });
-const FIG_SIDES = Object.freeze([-1, 1]);
+const FG_K = 0.46;
+const FG_KID = 0.45;
+const FG_BOX = Object.freeze({ x: -78, y: -154, w: 156, h: 174 });
+export const FIG_BOX = Object.freeze({ x: -36, y: -71, w: 72, h: 80.2 }); // 부르는 쪽 좌표로 적은 같은 칸
+export const FIG_BEAT = 4; // 손 흔들기 · 만세는 네 장이 한 바퀴다(sprites.js가 되풀이되는 장을 굽지 않는다)
+const fgRamp = (base, light, shade, ink) => Object.freeze({ base, light, shade, ink });
+const fgHair = (hair, hairLight, hairShade, hairInk) => Object.freeze({ hair, hairLight, hairShade, hairDeep: hairShade, hairInk });
+const fgLit = (C, sx, sy, lx = 1.2, ly = 1.6, line = 1.5) => ({ shade: C.shade, light: C.light, sx, sy, lx, ly, line, ink: C.ink });
+const fgMix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+
+const FG_WHITE = fgHair('#f1ece6', '#ffffff', '#c3b8b8', '#675a64');
+const FG_CREAM = fgRamp('#fff2dc', '#ffffff', '#d8bf9c', '#6e523c');
+const FG_BOOT = fgRamp('#82503a', '#c08a66', '#543222', '#27150c');
+const FG_PANTS = fgRamp('#5b4a70', '#8d7ba2', '#3f3354', '#1c1428');
+const FG_IRON = fgRamp('#8791ad', '#dde4f4', '#535b78', '#232840');
+const FG_RED = fgRamp('#e2503e', '#ff9c80', '#9c2a3a', '#561120');
+
+// ───────────── 누가 누구인가 ─────────────
+const FG_FOLK = Object.freeze([
+  // 밀짚모자 농부: 통통하고 앞치마를 둘렀다
+  { w: 1.12, h: 0.98, wear: 'apron', coat: fgRamp('#f2b94e', '#ffe49c', '#bd7f30', '#5e3614'), trim: fgRamp('#8a5a32', '#c08a56', '#5e3a1e', '#2e1a0c'), apron: fgRamp('#6f9a5a', '#a9cd88', '#486c3e', '#24391f'), cuff: FG_CREAM, hair: fgHair('#7d4e2e', '#bd8350', '#58331c', '#2e180c'), head: 'straw', hat: fgRamp('#f4d98a', '#fff6cc', '#c99c44', '#6a4716'), ear: true },
+  // 털모자 청년: 마르고 키가 크다
+  { w: 0.92, h: 1.12, wear: 'duffle', coat: fgRamp('#62b2ea', '#c0e6ff', '#3a7cba', '#163a62'), trim: FG_CREAM, cuff: FG_CREAM, hair: fgHair('#5a392a', '#96684c', '#3c2419', '#1e0f0a'), head: 'beanie', hat: fgRamp('#f0594a', '#ff9c86', '#b4323c', '#561120') },
+  // 단발머리에 꽃: 짧은 치마
+  { w: 1, h: 1, wear: 'dress', skirt: true, coat: fgRamp('#8ed070', '#dcf7b4', '#55984e', '#24492a'), trim: fgRamp('#ffe28a', '#fffbd8', '#d6a43e', '#6e4a14'), cuff: FG_CREAM, hair: fgHair('#5a3832', '#966656', '#3a2220', '#1c0e0f'), head: 'bob' },
+  // 챙모자 일꾼: 어깨가 넓고 멜빵바지를 입었다
+  { w: 1.14, h: 1.04, wear: 'bib', coat: fgRamp('#ee8f5e', '#ffcf9e', '#b85a34', '#5a2414'), pants: fgRamp('#4f639a', '#91a5da', '#34436e', '#161d3a'), cuff: fgRamp('#ffcf9e', '#fff0da', '#d08a5a', '#5a2414'), hair: fgHair('#493024', '#825c46', '#2e1e18', '#160d09'), head: 'cap', hat: fgRamp('#4f86ae', '#a5d0ee', '#2f5c82', '#152c44'), ear: true },
+  // 두건 어르신: 작고 구부정하다
+  { w: 1.04, h: 0.88, wear: 'robe', coat: fgRamp('#b58ae0', '#ead0ff', '#7a52a8', '#3a2260'), trim: FG_CREAM, sash: fgRamp('#7a52a8', '#b58ae0', '#53357c', '#271444'), hair: FG_WHITE, head: 'hood', hat: fgRamp('#f6ead0', '#ffffff', '#c9b28a', '#6e5836'), stoop: true, elder: true, near: 'cane' },
+]);
+const FG_NAMED = Object.freeze({
+  // 빵 굽는 할머니
+  bori: { w: 1.1, h: 0.9, wear: 'apron', coat: fgRamp('#9a6ab4', '#dcb6ee', '#64418a', '#2e1a44'), trim: fgRamp('#4a2e5c', '#7c5a90', '#331e42', '#180c22'), apron: fgRamp('#fff4de', '#ffffff', '#dcc4a0', '#7a5f40'), cuff: FG_CREAM, hair: FG_WHITE, head: 'kerchief', hat: fgRamp('#ee5f42', '#ffa184', '#b0383c', '#561120'), stoop: true, elder: true, near: 'basket' },
+  dodam: { hero: true },
+  // 북 치는 악사
+  rang: { w: 1, h: 1.04, wear: 'band', coat: fgRamp('#3fa7a4', '#a8ece0', '#23747a', '#0d3a40'), trim: fgRamp('#ffd36a', '#fff4bc', '#c48a2a', '#5e3a10'), cuff: fgRamp('#ffd36a', '#fff4bc', '#c48a2a', '#5e3a10'), hair: fgHair('#5c3c30', '#9a6c56', '#3c261e', '#1e100c'), head: 'beret', hat: fgRamp('#dc3f6a', '#ff93b0', '#982658', '#4c0f30'), near: 'drum' },
+  nuri: { w: 0.94, h: 0.84, wear: 'dress', skirt: true, coat: fgRamp('#ff94bc', '#ffd6e6', '#d05c8a', '#6e2448'), trim: fgRamp('#fff6f8', '#ffffff', '#e6b4c6', '#8a4a64'), cuff: FG_CREAM, hair: fgHair('#8a5036', '#cc8a62', '#633625', '#321909'), head: 'pigtail', small: 0.9 },
+  // 나루의 뱃사공
+  neoul: { w: 1.06, h: 1, wear: 'robe', coat: fgRamp('#4a78b0', '#a4cdf4', '#2e5282', '#132844'), trim: fgRamp('#dcaa58', '#ffe2a0', '#9a6a28', '#4a2e10'), sash: fgRamp('#dcaa58', '#ffe2a0', '#9a6a28', '#4a2e10'), hair: FG_WHITE, head: 'satgat', hat: fgRamp('#e8c676', '#fff2c0', '#b38e44', '#5e4216'), elder: true, near: 'oar' },
+  // 대장장이
+  moru: { w: 1.14, h: 0.96, wear: 'apron', coat: fgRamp('#85644e', '#c4a083', '#573e30', '#2a1a14'), trim: fgRamp('#4a3630', '#7c6054', '#30211e', '#160d0c'), apron: fgRamp('#54465a', '#887a90', '#383040', '#18121e'), cuff: fgRamp('#c4a083', '#e8cdb2', '#8a6a52', '#2a1a14'), hair: FG_WHITE, head: 'topknot', hat: fgRamp('#3e3950', '#767092', '#28243a', '#100e1a'), stoop: true, elder: true, near: 'lamp', far: 'tongs' },
+});
+// 보리의 손주 넷: 머리가 몸보다 크고 모두 붉은 목도리를 둘렀다
+const FG_KIDS = Object.freeze([
+  { wear: 'coat', coat: fgRamp('#ffcf48', '#fff2ae', '#d4962a', '#6e4610'), boot: fgRamp('#e2503e', '#ff9c80', '#9c2a3a', '#561120'), hair: fgHair('#7a4a30', '#b87e54', '#54301c', '#2a160b'), head: 'raincoat' },
+  { wear: 'bib', coat: fgRamp('#fff2d6', '#ffffff', '#d9c09a', '#6e523c'), pants: fgRamp('#5c9cf0', '#bfe0ff', '#3869bc', '#162f60'), boot: fgRamp('#5a4262', '#8a7092', '#3a2a40', '#1a1020'), hair: fgHair('#8a5630', '#d69a62', '#623a1c', '#321a0b'), head: 'messy', ear: true },
+  { wear: 'dress', skirt: true, coat: fgRamp('#ff93ba', '#ffd8e6', '#cc5a86', '#6e2448'), trim: FG_CREAM, boot: fgRamp('#94405e', '#cc7a92', '#622840', '#30101e'), hair: fgHair('#46303a', '#80606c', '#2c1d24', '#160d12'), head: 'buns' },
+  { wear: 'coat', coat: fgRamp('#7ed07a', '#d6f8b8', '#489856', '#1e4a2c'), boot: fgRamp('#5a4262', '#8a7092', '#3a2a40', '#1a1020'), hair: fgHair('#56382c', '#8e6450', '#38231a', '#1c0f0a'), head: 'knit', hat: fgRamp('#ff9640', '#ffd09a', '#c4642a', '#5e2a0e') },
+]);
+// 보기용 도구(.work/tools)와 테스트가 한 사람씩 훑는다
+export const FG_ALL = Object.freeze([...FG_FOLK.map((L, i) => [`folk${i}`, L]), ...Object.entries(FG_NAMED).filter(([, L]) => !L.hero), ...FG_KIDS.map((L, i) => [`kid${i}`, L])]);
+
+// 손에 든 등불이 비추는 빛 · 등불이 꺼진 사람은 밤빛만 받는다
+const FG_LAMPLIT = Object.freeze({
+  id: 'folk',
+  wash: [{ x: -52, y: 8, r: 84, color: '#5a62c8', mode: 'multiply', alpha: 0.24 }, { x: 34, y: -40, r: 66, color: '#ffb648', mode: 'soft-light', alpha: 0.6 }],
+  rim: { x: 32, y: -44, r: 60, color: '#ffd89a', dx: 1, dy: -0.2, alpha: 0.7 },
+});
+const FG_UNLIT = Object.freeze({ id: 'dark', wash: [{ x: -40, y: 10, r: 130, color: '#5a62c8', mode: 'multiply', alpha: 0.3 }], rim: null });
 
 // ───────────── 손등불(누구나 든다) ─────────────
+// (x, y) = 고리 자리, w · h = 폭 · 키. 망루와 마을 그림도 같은 등불을 쓴다
 export function figLantern(g, x, y, w, h, bright, gold = false) {
-  const metal = gold ? '#f2c04a' : '#8a5a34';
-  const metalDark = gold ? '#a8721c' : '#5a3520';
-  penLimb(g, metalDark, w * 0.12, p => { p.arc(x, y + h * 0.02, w * 0.3, Math.PI, TAU); }, { inner: 0 });
-  penPart(g, bright > 0 ? '#ffe9a6' : '#4a4558', p => { p.moveTo(x - w * 0.4, y + h * 0.22); p.lineTo(x + w * 0.4, y + h * 0.22); p.lineTo(x + w * 0.46, y + h * 0.84); p.lineTo(x - w * 0.46, y + h * 0.84); p.closePath(); }, {
-    line: 0.6,
+  const M = gold ? fgRamp('#f6c34c', '#fff3bc', '#b27a20', '#5c3410') : fgRamp('#a56a3a', '#e6b070', '#6a4022', '#301a0e');
+  const on = bright > 0;
+  const line = h * 0.07;
+  const X = v => x + w * v;
+  const Y = v => y + h * v;
+  penLimb(g, M.shade, w * 0.1, p => { p.arc(x, Y(0.03), w * 0.25, Math.PI * 1.04, TAU * 0.98); }, { inner: line * 0.5, ink: M.ink });
+  penPart(g, on ? '#ffc544' : '#5a5674', p => chCurve(p, [[X(-0.34), Y(0.24), 1], [X(0.34), Y(0.24), 1], [X(0.45), Y(0.52)], [X(0.38), Y(0.84), 1], [X(-0.38), Y(0.84), 1], [X(-0.45), Y(0.52)]]), {
+    line, ink: M.ink,
     inside: c => {
-      if (bright <= 0) return;
-      // 유리 안 불꽃
-      c.fillStyle = '#ffb63e';
-      c.fillRect(x - w, y + h * 0.62, w * 2, h * 0.3);
-      c.fillStyle = '#fffdf0';
+      if (!on) { chInk(c, '#8d8aa8', w * 0.1, [[X(-0.24), Y(0.34)], [X(-0.3), Y(0.52)], [X(-0.24), Y(0.7)]]); return; }
+      const grad = c.createRadialGradient(x, Y(0.6), 0, x, Y(0.6), w * 0.56);
+      grad.addColorStop(0, '#fffdf0'); grad.addColorStop(0.34, '#fff0a4'); grad.addColorStop(0.7, '#ffc640'); grad.addColorStop(1, '#f08a24');
+      c.fillStyle = grad;
+      c.fillRect(x - w, y, w * 2, h);
+      c.fillStyle = '#ffffff';
       c.beginPath();
-      c.moveTo(x, y + h * 0.26); c.quadraticCurveTo(x + w * 0.32, y + h * 0.58, x + w * 0.14, y + h * 0.76); c.quadraticCurveTo(x, y + h * 0.84, x - w * 0.14, y + h * 0.76); c.quadraticCurveTo(x - w * 0.32, y + h * 0.58, x, y + h * 0.26);
+      c.moveTo(x, Y(0.34)); c.quadraticCurveTo(X(0.22), Y(0.56), X(0.13), Y(0.7)); c.quadraticCurveTo(x, Y(0.8), X(-0.13), Y(0.7)); c.quadraticCurveTo(X(-0.22), Y(0.56), x, Y(0.34));
       c.fill();
     },
   });
-  penPart(g, metal, p => { p.moveTo(x - w * 0.24, y); p.lineTo(x + w * 0.24, y); p.lineTo(x + w * 0.58, y + h * 0.24); p.lineTo(x - w * 0.58, y + h * 0.24); p.closePath(); }, { shade: metalDark, sx: w * 0.18, sy: 0.3, line: 0.6 });
-  penPart(g, metal, p => { p.rect(x - w * 0.54, y + h * 0.82, w * 1.08, h * 0.18); }, { shade: metalDark, sx: w * 0.18, sy: 0.3, line: 0.6 });
-  if (bright > 0) penGlow(g, x, y + h * 0.55, w * 1.9, '#ffb84a', 0.42 * bright);
+  for (const v of [-0.2, 0.2]) chInk(g, M.shade, line * 0.9, [[X(v), Y(0.26)], [X(v * 1.3), Y(0.54)], [X(v), Y(0.84)]], 1, 1);
+  const metal = { shade: M.shade, light: M.light, sx: w * 0.14, sy: h * 0.04, lx: w * 0.06, ly: h * 0.04, line, ink: M.ink };
+  penPart(g, M.base, p => chCurve(p, [[X(-0.18), Y(0), 1], [X(0.18), Y(0), 1], [X(0.3), Y(0.13)], [X(0.62), Y(0.24), 1], [X(0.5), Y(0.31), 1], [X(-0.5), Y(0.31), 1], [X(-0.62), Y(0.24), 1], [X(-0.3), Y(0.13)]]), metal);
+  penPart(g, M.base, p => chCurve(p, [[X(-0.48), Y(0.82), 1], [X(0.48), Y(0.82), 1], [X(0.54), Y(0.94)], [X(0.4), Y(1), 1], [X(-0.4), Y(1), 1], [X(-0.54), Y(0.94)]]), metal);
+  if (on) penGlow(g, x, Y(0.55), w * 1.7, '#ffb84a', 0.46 * bright);
 }
 
-// 얼굴: 큰 눈 둘(머리 가운데에서 오른쪽으로 치우친다). mood: calm | brave | smile | call | sad, blink
-function figEyes(g, hx, hy, s, o) {
-  const { iris = '#7a4a2a', mood = 'calm', blink = false, brow = '#4a2c20', gap = 8, ex = 0 } = o;
-  const lx = hx - gap * 0.36 * s + ex;
-  const rx = hx + gap * 0.64 * s + ex;
-  penOnly(() => {
-    penDot(g, FIG_SKIN.blush, lx - 2.6 * s, hy + 3.4 * s, 1.9 * s, 1.1 * s);
-    penDot(g, FIG_SKIN.blush, rx + 2.4 * s, hy + 3.2 * s, 1.7 * s, 1.1 * s);
-    if (mood === 'smile' || blink) {
-      const up = mood === 'smile' ? 1 : -1;
-      penLine(g, FIG_EYE, 1.15 * s, p => { for (const x of [lx, rx]) { p.moveTo(x - 1.9 * s, hy + 0.5 * s * up); p.quadraticCurveTo(x, hy - 1.7 * s * up, x + 1.9 * s, hy + 0.5 * s * up); } });
-    } else for (const x of [lx, rx]) {
-      penDot(g, FIG_EYE, x, hy, 1.75 * s, 2.7 * s);
-      penDot(g, iris, x + 0.1 * s, hy + 1.1 * s, 1.15 * s, 1.2 * s);
-      penDot(g, '#ffffff', x + 0.6 * s, hy - 1.1 * s, 0.78 * s, 0.95 * s);
-      penDot(g, 'rgba(255,255,255,0.75)', x - 0.6 * s, hy + 1.2 * s, 0.36 * s, 0.4 * s);
-    }
-    if (mood === 'brave') penLine(g, brow, 1.25 * s, p => { p.moveTo(lx - 2.6 * s, hy - 4.7 * s); p.lineTo(lx + 1.7 * s, hy - 3.6 * s); p.moveTo(rx - 1.7 * s, hy - 3.6 * s); p.lineTo(rx + 2.4 * s, hy - 4.7 * s); });
-    else if (mood === 'sad' || mood === 'call') penLine(g, brow, 1.05 * s, p => { p.moveTo(lx - 2.2 * s, hy - 3.5 * s); p.lineTo(lx + 1.4 * s, hy - 4.6 * s); p.moveTo(rx - 1.4 * s, hy - 4.6 * s); p.lineTo(rx + 2.2 * s, hy - 3.5 * s); });
-    else if (mood !== 'none') penLine(g, brow, 0.95 * s, p => { p.moveTo(lx - 1.8 * s, hy - 4.3 * s); p.quadraticCurveTo(lx, hy - 5.1 * s, lx + 1.7 * s, hy - 4.4 * s); p.moveTo(rx - 1.7 * s, hy - 4.4 * s); p.quadraticCurveTo(rx, hy - 5.1 * s, rx + 1.8 * s, hy - 4.3 * s); });
-    const mx = (lx + rx) / 2;
-    if (mood === 'call') { penDot(g, '#7a2436', mx, hy + 5 * s, 1.8 * s, 2.1 * s); penDot(g, '#f07a80', mx, hy + 6 * s, 1.1 * s, 0.8 * s); }
-    else if (mood === 'smile') { penFill(g, '#7a2436', p => { p.moveTo(mx - 2.4 * s, hy + 3.4 * s); p.quadraticCurveTo(mx, hy + 7.4 * s, mx + 2.4 * s, hy + 3.4 * s); p.closePath(); }); }
-    else if (mood === 'sad') penLine(g, '#8a4034', 1 * s, p => { p.moveTo(mx - 1.5 * s, hy + 5 * s); p.quadraticCurveTo(mx, hy + 3.8 * s, mx + 1.5 * s, hy + 5 * s); });
-    else penLine(g, '#8a4034', 1 * s, p => { p.moveTo(mx - 1.6 * s, hy + 3.9 * s); p.quadraticCurveTo(mx + 0.3 * s, hy + 5.6 * s, mx + 2.1 * s, hy + 3.5 * s); });
+// ───────────── 옷 ─────────────
+// q = { w 폭, top 어깨, hem 옷단, far 옷단의 반폭, K 걸음 }
+// 종 모양 옷 한 벌: 단이 물결치고 골마다 주름이 허리로 올라간다
+function fgGown(g, C, q, o = {}) {
+  const { w, top, hem, K } = q;
+  const far = (o.far || q.far) * w;
+  const back = K.run * 3.4;
+  const s = K.flap * 0.34;
+  const t = K.late * 0.36;
+  const tall = hem - top;
+  const list = [[far - K.run + s * 0.3, hem - 0.6], 0.5, [far * 0.46, hem + 0.8], 0.5, [1.6, hem + 3.8 + s * 0.2], 0.5, [-far * 0.42, hem + 1.4 + t * 0.2], 0.5, [-far - back + t * 0.4, hem + 0.2 - K.run * 1.6 + t * 0.4]];
+  const root = [0, top - 26];
+  const dips = [list[2], list[6]];
+  penPart(g, C.base, p => {
+    p.moveTo(11.6 * w, top + 1);
+    p.bezierCurveTo(16.4 * w, top + tall * 0.2, far * 0.88, hem - tall * 0.38, ...list[0]);
+    chHem(p, root, list);
+    p.bezierCurveTo(-far * 0.92 - back * 0.4, hem - tall * 0.38, -16.6 * w, top + tall * 0.2, -12 * w, top + 1);
+    p.quadraticCurveTo(0, top - 4, 11.6 * w, top + 1);
+    p.closePath();
+  }, {
+    line: 1.5, ink: C.ink,
+    inside: c => {
+      chFade(c, 0, top + 4, 0, top + 18, [[0, C.shade], [1, `${C.shade}00`]]); // 턱 그늘
+      chTone(c, C.shade, [[17 * w, top - 4, 1], [11 * w, top + tall * 0.34], [far * 0.66, hem - tall * 0.24], [far * 0.6, hem + 8, 1], [far + 14, hem + 8, 1], [far + 14, top - 4, 1]], 0.8);
+      for (const [x, y] of dips) chInk(c, C.shade, 5.4, [[x + 2, y + 3], [x * 0.92 + 1.4, y - tall * 0.32], [x * 0.78, y - tall * 0.62]], 1, 0);
+      chInk(c, C.light, 3.4, [[-10.4 * w, top + tall * 0.16], [-14 * w, top + tall * 0.52], [-far * 0.86 - back * 0.6, hem - 5]], 0, 0);
+      if (o.trim) {
+        c.lineJoin = 'round';
+        for (const [color, width] of [[o.trim.ink, 9.4], [o.trim.shade, 7.4], [o.trim.base, 5.6]]) { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(...list[0]); chHem(c, root, list); c.stroke(); }
+      }
+      if (o.inside) o.inside(c);
+    },
   });
+  for (const [x, y] of dips) chInk(g, C.ink, 1.2, [[x, y], [x * 0.94, y - tall * 0.24], [x * 0.82, y - tall * 0.5]], 1, 0);
 }
-// 다섯 갈래 별
-function figStar(g, x, y, r, fill, rot = -Math.PI / 2, o = {}) {
-  penPart(g, fill, p => { for (let i = 0; i < 10; i++) { const a = rot + (i / 10) * TAU; const rr = i % 2 ? r * 0.48 : r; if (i === 0) p.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else p.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } p.closePath(); }, { line: 0.7, ...o });
+// 동그란 단추
+const fgStud = (g, C, x, y, r = 1.9) => penBlob(g, C.base, x, y, r, r, 0, { shade: C.shade, light: C.light, sx: 0.7, sy: 0.9, lx: 0.4, ly: 0.5, line: 1, ink: C.ink });
+const FG_WEAR = {
+  coat(g, L, q) { // 비옷 · 솜옷: 앞섶에 단추 둘
+    const C = L.coat;
+    const { top, hem } = q;
+    fgGown(g, C, q);
+    chInk(g, C.ink, 1.3, [[4.4, top + 4], [5.4, (top + hem) / 2], [4.6, hem + 3]], 0.6, 0.6);
+    for (const k of [0.46, 0.74]) fgStud(g, FG_CREAM, 1.4, lerp(top, hem, k), 1.8);
+  },
+  duffle(g, L, q) { // 떡볶이 단추를 단 외투
+    const C = L.coat;
+    const { w, top, hem } = q;
+    fgGown(g, C, q, { trim: L.trim });
+    chInk(g, C.ink, 1.3, [[4.6, top + 4], [5.8, (top + hem) / 2], [5, hem + 2]], 0.6, 0.6);
+    for (const k of [0.4, 0.62, 0.84]) { const y = lerp(top, hem, k); chInk(g, C.ink, 1.4, [[0.6, y], [5.4, y + 0.8], [10.4, y]], 0.8, 0.8); penLimb(g, FG_CREAM.base, 2.6, p => { p.moveTo(1.4, y - 1.4); p.lineTo(1.6, y + 1.8); }, { inner: 0.9, ink: FG_CREAM.ink }); }
+    // 목을 감싼 깃
+    penPart(g, L.trim.base, p => chCurve(p, [[-13.4 * w, top + 2.4], [-11 * w, top - 3], [0, top - 4], [12 * w, top - 3], [14 * w, top + 2], [11 * w, top + 8.6], [1.6, top + 11.4], [-10.4 * w, top + 9]]), fgLit(L.trim, 1.2, 2.6));
+    chInk(g, L.trim.ink, 1.1, [[2, top + 11], [1.6, top + 6], [3, top + 2]], 1, 0);
+  },
+  dress(g, L, q) { // 폭 넓은 치마 · 동그란 깃 · 허리 리본
+    const C = L.coat;
+    const T = L.trim;
+    const { w, top, hem } = q;
+    fgGown(g, C, q, { trim: T });
+    const y = lerp(top, hem, 0.46);
+    penPart(g, T.base, p => chCurve(p, [[-15 * w, y - 2.4, 1], [0, y + 1.6], [14.6 * w, y - 2.4, 1], [15.4 * w, y + 1.6, 1], [0, y + 6], [-15.8 * w, y + 1.6, 1]]), fgLit(T, 0.6, 1.6, 0.4, 1, 1.3));
+    for (const s of [-1, 1]) penPart(g, T.base, p => chCurve(p, [[7, y + 2.4, 1], [7 + s * 5, y - 2.6], [7 + s * 8, y + 0.6], [7 + s * 6.4, y + 5.6]]), fgLit(T, 1, 1.4, 0.6, 0.9, 1.2));
+    fgStud(g, T, 7, y + 2.2, 2);
+    for (const s of [-1, 1]) penPart(g, FG_CREAM.base, p => chCurve(p, [[2 + s * 0.4, top + 6, 1], [2 + s * 4, top - 2, 1], [2 + s * 11 * w, top - 1], [2 + s * 12.6 * w, top + 4.4], [2 + s * 7.4 * w, top + 9.4]]), fgLit(FG_CREAM, 1, 1.8, 0.6, 1.1, 1.3));
+  },
+  bib(g, L, q) { // 셔츠와 멜빵바지
+    const C = L.coat;
+    const P = L.pants;
+    const { w, top, hem, K } = q;
+    const far = q.far * 0.9 * w;
+    const y = lerp(top, hem, 0.52);
+    penPart(g, C.base, p => chCurve(p, [[-12 * w, top + 1, 1], [0, top - 3], [11.6 * w, top + 1, 1], [16 * w, y - 4], [16.4 * w, y + 6, 1], [-16.8 * w, y + 6, 1], [-16.4 * w, y - 4]]), { line: 1.5, ink: C.ink, inside: c => { chFade(c, 0, top + 4, 0, top + 16, [[0, C.shade], [1, `${C.shade}00`]]); chTone(c, C.shade, [[17 * w, top - 4, 1], [11.4 * w, top + 10], [12 * w, y + 8, 1], [30, y + 8, 1], [30, top - 4, 1]], 0.8); chInk(c, C.light, 3, [[-10.6 * w, top + 5], [-13.6 * w, y - 6], [-14 * w, y + 4]], 0, 0); } });
+    // 바지: 앞판에서 두 다리로 갈라진다
+    const back = K.run * 2;
+    penPart(g, P.base, p => chCurve(p, [[-6.4 * w, top + 8, 1], [2.4, top + 9.6], [11.2 * w, top + 7.6, 1], [12.4 * w, y - 1.6], [16 * w, y + 1.4, 1], [far, hem - 5], [far - 0.6, hem + 2.6, 1], [3.6, hem + 3.4, 1], [1.4, hem - 3, 1], [-0.8, hem + 3.4, 1], [-far - back, hem + 2.8, 1], [-far - back, hem - 5], [-16.6 * w, y + 1.4, 1], [-8.4 * w, y - 1.6]]), {
+      ...fgLit(P, 3.4, 1.6, 1.4, 1.6),
+      inside: c => { chTone(c, P.shade, [[1.4, hem - 12], [5, hem - 4], [4, hem + 6, 1], [-2.6, hem + 6, 1], [-1.6, hem - 4]], 0.8); chInk(c, P.light, 2.4, [[-12.4 * w, y + 4], [-14.6 * w, hem - 6]], 0, 0); },
+    });
+    chInk(g, P.ink, 1.2, [[1.4, hem - 3], [2, hem - 8], [2.8, y + 2]], 1, 0.3);
+    // 앞주머니
+    penPart(g, P.base, p => chCurve(p, [[-2.6, y - 2.4, 1], [7.8, y - 2.8, 1], [7.6, y + 4.4], [2.6, y + 7], [-2.6, y + 4.8]]), fgLit(P, 1, 1.6, 0.6, 1, 1.2));
+    // 멜빵과 단추
+    for (const [x0, x1] of [[-8.6, -4.6], [10.4, 9.2]]) penLimb(g, P.base, 3.4, p => { p.moveTo(x0 * w, top - 0.6); p.quadraticCurveTo(x1 * w * 1.05, top + 4, x1 * w, top + 9.4); }, { inner: 1.2, ink: P.ink, light: P.light });
+    for (const x of [-4.6, 9.2]) fgStud(g, CH_GOLD, x * w, top + 10.4, 2);
+  },
+  robe(g, L, q) { // 깃을 엇갈려 여민 옷과 띠
+    const C = L.coat;
+    const T = L.trim;
+    const S = L.sash;
+    const { w, top, hem } = q;
+    fgGown(g, C, q, { trim: T });
+    // 여민 깃: 왼쪽이 위로 온다
+    penPart(g, T.base, p => chCurve(p, [[11 * w, top - 1, 1], [14 * w, top + 2, 1], [7, top + 11], [1, top + 17, 1], [-1.4, top + 13.4, 1], [5, top + 7]]), fgLit(T, 0.6, 1.6, 0.6, 1, 1.3));
+    penPart(g, T.base, p => chCurve(p, [[-11.6 * w, top - 1, 1], [-7.4 * w, top - 3, 1], [-1, top + 7], [8.4, top + 16.4, 1], [4.6, top + 19, 1], [-6, top + 10]]), fgLit(T, 1, 1.6, 0.6, 1, 1.3));
+    const y = lerp(top, hem, 0.6);
+    penPart(g, S.base, p => chCurve(p, [[-16.6 * w, y - 3, 1], [0, y + 1.4], [16 * w, y - 3, 1], [17 * w, y + 2, 1], [0, y + 7], [-17.6 * w, y + 2, 1]]), fgLit(S, 0.8, 2, 0.4, 1.1, 1.4));
+    for (const [x0, x1, x2] of [[6, 4, 2.6], [8.6, 11, 11.4]]) penPart(g, S.base, p => chCurve(p, [[x0 - 1.6, y + 4, 1], [x0 + 2, y + 4, 1], [x1 + 2.6 + q.K.late * 0.12, y + 10], [x2 + 3 + q.K.late * 0.2, y + 14.4, 1], [x2 - 2 + q.K.late * 0.2, y + 15, 1], [x1 - 2, y + 10]]), fgLit(S, 0.9, 1.2, 0.5, 0.8, 1.2));
+    penBlob(g, S.base, 7.6, y + 2.6, 3.4, 3.2, 0, fgLit(S, 1, 1.4, 0.6, 0.8, 1.3));
+  },
+  apron(g, L, q) { // 앞치마를 두른 옷
+    const A = L.apron;
+    const { w, top, hem } = q;
+    const y = lerp(top, hem, 0.46);
+    fgGown(g, L.coat, q, { trim: L.trim });
+    for (const [x0, x1] of [[-8.4, -5], [11, 9.2]]) penLimb(g, A.base, 3, p => { p.moveTo(x0 * w, top - 0.6); p.quadraticCurveTo(x1 * w, top + 3, x1 * w, top + 8); }, { inner: 1.1, ink: A.ink });
+    const end = hem - 3.6;
+    penPart(g, A.base, p => chCurve(p, [[-6.4 * w, top + 6.4, 1], [2.2, top + 8], [10.6 * w, top + 6, 1], [11.6 * w, y, 1], [15.4 * w, (y + end) / 2], [16.2 * w, end - 1, 1], [8, end + 3], [1.6, end + 1.6], [-5, end + 3.4], [-13.4 * w, end, 1], [-12 * w, (y + end) / 2], [-7.6 * w, y, 1]]), {
+      line: 1.5, ink: A.ink, light: A.light, lx: 1.2, ly: 1.4,
+      inside: c => {
+        chTone(c, A.shade, [[12 * w, top], [9.4 * w, y], [11 * w, end - 6], [9.6 * w, end + 8, 1], [30, end + 8, 1], [30, top, 1]], 0.8);
+        chFade(c, 0, y + 1, 0, y + 8, [[0, `${A.shade}00`], [0.01, A.shade], [1, `${A.shade}00`]]); // 허리끈 밑 그늘
+        chInk(c, A.shade, 3, [[1.8, end + 4], [2, end - 6], [2.4, y + 6]], 1, 0);
+      },
+    });
+    // 허리끈과 주머니
+    penPart(g, A.base, p => chCurve(p, [[-15.6 * w, y - 2, 1], [0, y + 1.4], [15.6 * w, y - 2, 1], [16 * w, y + 1.2, 1], [0, y + 4.8], [-16 * w, y + 1.2, 1]]), fgLit(A, 0.6, 1.4, 0.4, 0.9, 1.3));
+    penPart(g, A.base, p => chCurve(p, [[-4.2, y + 7.4, 1], [8.6, y + 7, 1], [8.8, y + 12.4], [2.2, y + 15], [-4.4, y + 12.8]]), fgLit(A, 1, 1.6, 0.6, 1, 1.2));
+  },
+  band(g, L, q) { // 악사의 윗옷: 금단추 두 줄과 어깨끈
+    const C = L.coat;
+    const { w, top, hem } = q;
+    fgGown(g, C, q, { trim: L.trim });
+    chInk(g, C.ink, 1.3, [[4.4, top + 4], [5.6, (top + hem) / 2], [4.8, hem + 2]], 0.6, 0.6);
+    for (const k of [0.34, 0.58]) for (const x of [-1.4, 11]) fgStud(g, L.trim, x, lerp(top, hem, k), 2);
+    // 세운 깃
+    for (const s of [-1, 1]) penPart(g, L.trim.base, p => chCurve(p, [[3 + s * 0.8, top + 7.4, 1], [3 + s * 3, top - 3, 1], [3 + s * 12 * w, top - 4.4], [3 + s * 11.6 * w, top + 2.6, 1]]), fgLit(L.trim, 1, 1.8, 0.6, 1.1, 1.3));
+  },
+};
+
+// ───────────── 팔 · 다리 ─────────────
+// 어깨 s → 팔꿈치 e → 손목 w. 손을 먼저 그리고 소매와 끝동이 손목을 덮는다. hand(g, x, y)
+function fgArm(g, L, s, e, w, half, hand) {
+  const C = L.wear === 'bib' || !L.sleeve ? L.coat : L.sleeve;
+  const end = fgMix(e, w, 0.84);
+  hand(g, w[0], w[1]);
+  chSleeve(g, C, s, e, end, half, { puff: 1.08, sx: 1.8, sy: 2.4 });
+  const F = L.cuff || C;
+  const d = Math.hypot(w[0] - e[0], w[1] - e[1]) || 1;
+  const [ux, uy] = [(w[0] - e[0]) / d, (w[1] - e[1]) / d];
+  const at = (t, v) => [end[0] + ux * t - uy * v, end[1] + uy * t + ux * v];
+  const r = half[2] + 0.9;
+  penPart(g, F.base, p => chCurve(p, [[...at(-2.4, -r), 1], [...at(1.4, -r), 1], at(2.6, 0), [...at(1.4, r), 1], [...at(-2.4, r), 1], at(-1, 0)]), fgLit(F, 0.8, 1.3, 0.5, 0.9, 1.2));
 }
-// 걸음 · 숨: 인물 모두가 같은 박자를 쓴다
-function figStride(f, moving, step, lift, hop) {
-  const ph = (f / FIG_FRAMES) * TAU;
-  return {
-    ph,
-    bob: moving ? Math.abs(Math.sin(ph)) * hop : 0.4 + Math.sin(ph) * 0.6,
-    flap: moving ? Math.sin(ph * 2) * 2.6 : Math.sin(ph) * 1.1,
-    back: moving ? 1 : 0,
-    foot(o) { return moving ? { dx: Math.sin(ph + o) * step, up: Math.max(0, Math.cos(ph + o)) * lift } : { dx: 0, up: 0 }; },
-  };
+// 다리 한 짝과 장화(원점 = 발목). skirt면 맨다리에 흰 양말
+function fgLeg(g, L, x, hip, st, dim) {
+  const B = L.boot || FG_BOOT;
+  const P = L.skirt ? CH_SKIN : L.pants || FG_PANTS;
+  const ax = x + st.dx;
+  const ay = -8.4 - st.up;
+  penLimb(g, dim ? P.shade : P.base, L.skirt ? 7 : 9.4, p => { p.moveTo(x, hip); p.lineTo(ax, ay - 2); }, { inner: 1.3, ink: P.ink });
+  g.save();
+  g.translate(ax, ay);
+  g.rotate(st.turn);
+  penPart(g, dim ? B.shade : B.base, p => chCurve(p, [[-5.2, -7.4, 1], [-5.8, -1], [-6.8, 4.2], [-6.6, 8.6, 1], [11, 8.6, 1], [11, 5], [8.2, 2.2], [4.8, 0.4], [4.4, -3], [4.6, -7.4, 1]]), {
+    ...fgLit(B, 0, 0, 1.2, 1.3), shade: null, light: dim ? B.base : B.light,
+    inside: c => { if (!dim) chTone(c, B.shade, [[6, -9], [1.4, -4], [1.6, 0.6], [4.4, 4], [-8, 5], [-8, 11], [14, 11], [13, 3], [8, 0]], 0.9); },
+  });
+  chInk(g, B.ink, 1.5, [[-6.4, 7], [2, 7.4], [11, 6.8]], 0.8, 0.8);
+  if (L.skirt) penPart(g, FG_CREAM.base, p => chCurve(p, [[-5.6, -10, 1], [4.8, -10, 1], [5.2, -6.6], [0, -5.4], [-6, -6.6]]), fgLit(FG_CREAM, 1, 1.2, 0.4, 0.8, 1.2));
+  else chInk(g, B.ink, 1.1, [[4.4, -4], [0, -3], [-5.4, -4.4]], 0.6, 0);
+  g.restore();
+}
+const fgFist = (r, turn, s = 1) => (g, x, y) => chKnuckle(g, x, y, r, CH_SKIN, turn, s);
+const fgOpen = (r, turn, s = 1) => (g, x, y) => chSpread(g, x, y, r, CH_SKIN, turn, s);
+
+// ───────────── 손에 든 것 ─────────────
+// 노: 자루 끝이 땅에 닿고 물갈퀴가 하늘을 본다(원점 = 쥔 손)
+function fgOar(g, tilt, down) {
+  const W = CH_WOOD;
+  g.save();
+  g.rotate(tilt);
+  penLimb(g, W.base, 5.4, p => { p.moveTo(0, down); p.lineTo(0, -76); }, { inner: 1.5, ink: W.ink, light: W.light });
+  penPart(g, W.base, p => chCurve(p, [[-3.4, -72, 1], [-10, -84], [-10.6, -100], [-7, -110], [0, -112.6], [7, -110], [10.6, -100], [10, -84], [3.4, -72, 1]]), { ...fgLit(W, 3, 2.4, 1.6, 2), inside: c => { chTone(c, W.shade, [[14, -116], [3, -108], [4, -90], [2, -70], [16, -70]], 0.7); chInk(c, W.light, 1.8, [[-5.6, -84], [-6.4, -96], [-4, -106]], 0, 0); } });
+  chInk(g, W.ink, 1.3, [[0, -108], [0.4, -92], [0, -76]], 0.2, 1);
+  for (const y of [-66, -60]) penLimb(g, '#e8dcc0', 2.6, p => { p.moveTo(-3.6, y); p.quadraticCurveTo(0, y + 1.6, 3.6, y); }, { inner: 1, ink: '#6e5a3c' });
+  g.restore();
+}
+// 달군 쇠를 문 집게(원점 = 쥔 손)
+function fgTongs(g, tilt) {
+  const I = FG_IRON;
+  g.save();
+  g.rotate(tilt);
+  for (const s of [-1, 1]) penLimb(g, s < 0 ? I.base : I.shade, 3.4, p => { p.moveTo(s * 4, 15); p.bezierCurveTo(s * 3.6, 4, s * -2.4, -4, s * -1.4, -12); p.bezierCurveTo(s * 5, -20, s * 6, -30, s * 2.6, -37); }, { inner: 1.3, ink: I.ink, light: s < 0 ? I.light : undefined });
+  penBlob(g, I.light, -0.2, -11, 2, 2, 0, { line: 1.1, ink: I.ink });
+  penPart(g, '#ff8a2e', p => { p.roundRect(-6.4, -48, 12.8, 12.6, 2.6); }, { shade: '#dc4a1c', light: '#fff2a8', sx: 2, sy: 2.6, lx: 1.8, ly: 2.6, line: 1.4, ink: '#6a1c0c', inside: c => chPool(c, -1, -43, 7, '#fff0a0', 0.8) });
+  penGlow(g, 0, -42, 24, '#ff9a3a', 0.55);
+  g.restore();
+}
+// 갓 구운 빵 바구니(원점 = 손잡이 가운데)
+function fgBasket(g, sway) {
+  const R = fgRamp('#c98d4c', '#f0c488', '#8a5a2a', '#48290f');
+  const B = fgRamp('#eaa95a', '#ffdca0', '#b06a2c', '#5a2e10');
+  g.save();
+  g.rotate(sway);
+  penLimb(g, R.shade, 2.4, p => { p.moveTo(-10, 12); p.quadraticCurveTo(-9, -1, 0, -1); p.quadraticCurveTo(9, -1, 10, 12); }, { inner: 1.1, ink: R.ink });
+  penBlob(g, B.base, 5, 10, 5.6, 4.4, 0.3, fgLit(B, 1.4, 1.8, 0.9, 1.3, 1.3));
+  penPart(g, B.base, p => chCurve(p, [[-10, 12], [-10.4, 6.6], [-5.6, 3], [0.4, 4], [2.6, 8.6], [1, 13]]), { ...fgLit(B, 1.4, 2, 1, 1.4, 1.3), inside: c => { for (const x of [-7, -3.4, 0.2]) chInk(c, B.shade, 1.4, [[x, 5], [x - 1, 8.6]], 0.3, 0.3); } });
+  penPart(g, R.base, p => chCurve(p, [[-12, 10, 1], [0, 12.6], [12, 10, 1], [10.6, 17], [8, 22.4, 1], [0, 24], [-8, 22.4, 1], [-10.6, 17]]), {
+    ...fgLit(R, 2.4, 2.4, 1.2, 1.4),
+    inside: c => { for (const [y, k] of [[14.4, 0], [18, 1], [21.4, 0]]) for (let i = -3; i <= 3; i++) chInk(c, k === (i & 1) ? R.shade : R.light, 1.5, [[i * 3.8 - 1.7, y - 0.6 + Math.abs(i) * -0.2], [i * 3.8, y + 0.7], [i * 3.8 + 1.7, y - 0.6]], 0.2, 0.2); },
+  });
+  penLimb(g, R.base, 3, p => { p.moveTo(-11.6, 11); p.quadraticCurveTo(0, 14, 11.6, 11); }, { inner: 1.1, ink: R.ink, light: R.light });
+  g.restore();
+}
+// 배에 멘 북(원점 = 윗면 가운데)
+function fgDrum(g) {
+  const C = fgRamp('#dc4a40', '#ff9684', '#94283a', '#4c1020');
+  const T = fgRamp('#ffd36a', '#fff4bc', '#c48a2a', '#5e3a10');
+  const S = fgRamp('#fff2d6', '#ffffff', '#dcc298', '#6e523c');
+  penPart(g, C.base, p => chCurve(p, [[-14, 0, 1], [-14.4, 8], [-11.6, 15.4], [0, 18.6], [11.6, 15.4], [14.4, 8], [14, 0, 1]]), {
+    ...fgLit(C, 3.4, 2.4, 1.4, 1.6),
+    inside: c => { c.strokeStyle = T.base; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath(); for (let i = 0; i <= 8; i++) { const x = -14 + i * 3.5; const y = (i % 2 ? 14.6 : 3.4) + (1 - (x / 14) ** 2) * 3; if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); },
+  });
+  penLimb(g, T.base, 2.4, p => { p.moveTo(-11.8, 14.4); p.quadraticCurveTo(0, 20.4, 11.8, 14.4); }, { inner: 1, ink: T.ink, light: T.light });
+  penBlob(g, S.base, 0, 0, 14.4, 5.4, 0, { ...fgLit(S, 1.4, 1.6, 0.8, 1), ink: T.ink, inside: c => chPool(c, 0, 0.6, 6, S.shade, 0.7, 0.5) });
+  penLimb(g, T.base, 1.8, p => { p.ellipse(0, 0, 14.4, 5.4, 0, 0, TAU); }, { inner: 0.9, ink: T.ink });
 }
 
-// ───────────── 주민: 키(h) · 폭(w) · 머리 · 모자 · 소품이 한 사람씩 다르다 ─────────────
-const FIG_FOLK = Object.freeze([
-  // 밀짚모자 농부: 통통하고 웃는다
-  { w: 1.14, h: 0.98, coat: '#f2b94e', light: '#ffe49c', shade: '#b4752a', trim: '#7a4a28', hair: '#6e452c', head: 'straw', hat: '#f4d98a', hatShade: '#bd9242', apron: '#6f9a5a' },
-  // 털모자 청년: 마르고 키가 크다
-  { w: 0.9, h: 1.12, coat: '#62b2ea', light: '#c0e6ff', shade: '#3470ac', trim: '#f4f0e4', hair: '#4a3026', head: 'beanie', hat: '#f0594a', hatShade: '#a82c3a' },
-  // 단발머리에 꽃: 짧은 치마
-  { w: 1, h: 1, coat: '#8ed070', light: '#dcf7b4', shade: '#4c8c4a', trim: '#ffe28a', hair: '#4a2e2a', head: 'bob', hat: '#4a2e2a', hatShade: '#2c1a1c', skirt: true },
-  // 챙모자 일꾼: 어깨가 넓다
-  { w: 1.16, h: 1.04, coat: '#ee8f5e', light: '#ffcf9e', shade: '#a8502e', trim: '#4a3040', hair: '#3a261e', head: 'cap', hat: '#4f86ae', hatShade: '#2c5478', strap: '#4a5a86' },
-  // 두건 어르신: 작고 구부정하다
-  { w: 1.04, h: 0.88, coat: '#b58ae0', light: '#ead0ff', shade: '#6f489c', trim: '#f4ead2', hair: '#e8e2da', head: 'hood', hat: '#f6ead0', hatShade: '#bfa87e', stoop: 1, elder: true },
-]);
-const FIG_NAMED = Object.freeze({
-  bori: { w: 1.1, h: 0.9, coat: '#9a6ab4', light: '#dcb6ee', shade: '#5c3a78', trim: '#3a2448', hair: '#efe9e2', head: 'kerchief', hat: '#ee5f42', hatShade: '#a5303a', apron: '#fff4de', stoop: 1, elder: true, prop: 'ladle' },
-  dodam: { hero: 'dodam' },
-  rang: { w: 1, h: 1.04, coat: '#3fa7a4', light: '#a8ece0', shade: '#1f6a70', trim: '#ffd36a', hair: '#4a3028', head: 'beret', hat: '#dc3f6a', hatShade: '#8c2050', prop: 'drum' },
-  nuri: { w: 0.94, h: 0.84, coat: '#ff94bc', light: '#ffd6e6', shade: '#c4527e', trim: '#fff6f8', hair: '#7a4632', head: 'pigtail', hat: '#7a4632', hatShade: '#4a281e', skirt: true, small: 0.9 },
-  neoul: { w: 1.06, h: 1, coat: '#4a78b0', light: '#a4cdf4', shade: '#284872', trim: '#dcaa58', hair: '#f4f0e8', head: 'satgat', hat: '#e8c676', hatShade: '#a27c36', beard: 'bushy', prop: 'oar', elder: true },
-  moru: { w: 1.14, h: 0.96, coat: '#85644e', light: '#c4a083', shade: '#523a2e', trim: '#2c2028', hair: '#ece8e0', head: 'topknot', hat: '#2c2836', hatShade: '#171420', apron: '#3e3440', beard: 'long', prop: 'tongs', stoop: 1, elder: true },
-});
-function figHat(g, L, hx, hy, f) {
-  // 원점 그대로, 머리 가운데 (hx, hy), 머리 반지름 10 × 9.4
-  switch (L.head) {
-    case 'straw':
-      penPart(g, L.hat, p => { p.ellipse(hx, hy - 5, 16.4, 4.6, -0.06, 0, TAU); p.closePath(); }, { shade: L.hatShade, light: '#fff4c8', sx: 1.4, sy: 2.2, lx: 0.8, ly: 1.4 });
-      penPart(g, L.hat, p => { p.moveTo(hx - 8.4, hy - 6); p.quadraticCurveTo(hx - 7.6, hy - 15.6, hx + 1, hy - 15.4); p.quadraticCurveTo(hx + 8.8, hy - 15, hx + 9, hy - 6.4); p.quadraticCurveTo(hx, hy - 3.6, hx - 8.4, hy - 6); p.closePath(); }, { shade: L.hatShade, light: '#fff4c8', sx: 2, sy: 2, lx: 1, ly: 1.4, line: 0.8 });
-      penLine(g, '#d8503e', 2.4, p => { p.moveTo(hx - 8, hy - 7.4); p.quadraticCurveTo(hx, hy - 5, hx + 8.8, hy - 7.8); });
-      break;
-    case 'beanie':
-      penPart(g, L.hat, p => { p.moveTo(hx - 10.8, hy - 2.4); p.quadraticCurveTo(hx - 11, hy - 15, hx + 1, hy - 15.4); p.quadraticCurveTo(hx + 11.6, hy - 15, hx + 11.2, hy - 2.8); p.quadraticCurveTo(hx, hy - 6, hx - 10.8, hy - 2.4); p.closePath(); }, { shade: L.hatShade, light: '#ff9c86', sx: 2.4, sy: 2.4, lx: 1.2, ly: 1.8 });
-      penPart(g, '#fff2dc', p => { p.moveTo(hx - 11.4, hy - 2); p.quadraticCurveTo(hx, hy - 6.4, hx + 11.8, hy - 2.6); p.lineTo(hx + 11.6, hy - 6.4); p.quadraticCurveTo(hx, hy - 10.2, hx - 11.4, hy - 6); p.closePath(); }, { shade: '#cbb092', sx: 1, sy: 1.6, line: 0.8 });
-      penBlob(g, '#fff2dc', hx + 0.6, hy - 17, 3.8, 3.6, 0, { shade: '#cbb092', sx: 1, sy: 1.2, line: 0.8 });
-      break;
-    case 'bob':
-      penPart(g, L.hair, p => { p.moveTo(hx - 11, hy + 5); p.quadraticCurveTo(hx - 13.4, hy - 11.4, hx + 1, hy - 12); p.quadraticCurveTo(hx + 13.4, hy - 11, hx + 11.6, hy + 4.4); p.lineTo(hx + 8.8, hy + 3.4); p.quadraticCurveTo(hx + 10, hy - 3.4, hx + 6, hy - 5); p.quadraticCurveTo(hx, hy - 2.6, hx - 6, hy - 4); p.quadraticCurveTo(hx - 8, hy, hx - 7, hy + 5.4); p.closePath(); }, { light: '#8a5c4c', lx: 1.2, ly: 2 });
-      for (let i = 0; i < 5; i++) penBlob(g, '#ffd64a', hx + 6.6 + Math.cos((i / 5) * TAU) * 2.4, hy - 8.4 + Math.sin((i / 5) * TAU) * 2.4, 1.7, 1.7, 0, { line: 0.4 });
-      penDot(g, '#e8743a', hx + 6.6, hy - 8.4, 1.4);
-      break;
-    case 'cap':
-      penPart(g, L.hat, p => { p.moveTo(hx - 10.8, hy - 3); p.quadraticCurveTo(hx - 10.6, hy - 14, hx + 1, hy - 14.2); p.quadraticCurveTo(hx + 11, hy - 13.6, hx + 11, hy - 4); p.quadraticCurveTo(hx, hy - 7, hx - 10.8, hy - 3); p.closePath(); }, { shade: L.hatShade, light: '#a5d0ee', sx: 2.4, sy: 2.2, lx: 1.2, ly: 1.8 });
-      penPart(g, L.hat, p => { p.moveTo(hx + 1, hy - 5.6); p.quadraticCurveTo(hx + 13, hy - 9, hx + 18, hy - 3.6); p.quadraticCurveTo(hx + 10, hy - 3.4, hx + 1, hy - 3); p.closePath(); }, { shade: L.hatShade, sx: 0, sy: 1.6, line: 0.8 });
-      break;
-    case 'hood':
-      penPart(g, L.hat, p => { p.moveTo(hx - 11, hy + 8.4); p.quadraticCurveTo(hx - 15, hy - 11, hx, hy - 14); p.quadraticCurveTo(hx + 13.4, hy - 13, hx + 12.4, hy + 2); p.quadraticCurveTo(hx + 10, hy - 5.8, hx + 2, hy - 6.4); p.quadraticCurveTo(hx - 7, hy - 5.6, hx - 6.4, hy + 6); p.closePath(); }, { shade: L.hatShade, light: '#ffffff', sx: 1.6, sy: 2.4, lx: 1, ly: 1.6 });
-      break;
-    case 'kerchief':
-      penBlob(g, L.hair, hx - 9.6, hy - 8.6, 4.6, 4.2, 0, { shade: '#b8b0ac', sx: 1.2, sy: 1.4, line: 0.8 });
-      penPart(g, L.hat, p => { p.moveTo(hx - 11, hy + 5); p.quadraticCurveTo(hx - 13.4, hy - 12, hx + 1, hy - 12.6); p.quadraticCurveTo(hx + 13, hy - 12, hx + 11.6, hy + 2); p.quadraticCurveTo(hx + 8, hy - 5, hx + 1, hy - 5.4); p.quadraticCurveTo(hx - 6.6, hy - 5, hx - 7, hy + 4.6); p.closePath(); }, { shade: L.hatShade, light: '#ffa184', sx: 1.6, sy: 2.4, lx: 1, ly: 1.8, inside: c => { c.fillStyle = '#ffe6a6'; for (const [x, y] of [[-6, -7], [0, -9.6], [6.6, -8], [-9.6, -1], [10, -3]]) { c.beginPath(); c.arc(hx + x, hy + y, 1.2, 0, TAU); c.fill(); } } });
-      penPart(g, L.hat, p => { p.moveTo(hx - 3, hy + 9); p.lineTo(hx + 5.6, hy + 14); p.lineTo(hx + 4.4, hy + 8.6); p.closePath(); }, { shade: L.hatShade, sx: 0.6, sy: 1, line: 0.7 });
-      break;
-    case 'beret':
-      penPart(g, L.hair, p => { p.moveTo(hx - 11, hy + 4); p.quadraticCurveTo(hx - 12, hy - 8, hx, hy - 9); p.quadraticCurveTo(hx + 9, hy - 8, hx + 10, hy - 2); p.lineTo(hx + 6, hy - 4.6); p.lineTo(hx + 1, hy - 1.6); p.lineTo(hx - 4, hy - 4.6); p.quadraticCurveTo(hx - 7, hy - 1, hx - 7.4, hy + 4.4); p.closePath(); }, { line: 0.8 });
-      penPart(g, L.hat, p => { p.moveTo(hx - 12.6, hy - 6); p.quadraticCurveTo(hx - 13, hy - 16, hx + 3, hy - 16.4); p.quadraticCurveTo(hx + 16.4, hy - 15, hx + 12.6, hy - 7); p.quadraticCurveTo(hx, hy - 9.6, hx - 12.6, hy - 6); p.closePath(); }, { shade: L.hatShade, light: '#ff93b0', sx: 1.6, sy: 2.8, lx: 1, ly: 1.8 });
-      penLimb(g, L.hatShade, 1.6, p => { p.moveTo(hx + 2, hy - 16.4); p.lineTo(hx + 3.4, hy - 19.4); }, { inner: 0.4 });
-      break;
-    case 'satgat':
-      for (const s of FIG_SIDES) penBlob(g, L.hair, hx + s * 9.6, hy + 1, 2.6, 3.6, 0, { line: 0.7 });
-      penPart(g, L.hat, p => { p.moveTo(hx - 19, hy - 2.6); p.quadraticCurveTo(hx - 6, hy - 9, hx + 0.6, hy - 20); p.quadraticCurveTo(hx + 7, hy - 9, hx + 19.6, hy - 2.8); p.quadraticCurveTo(hx, hy + 2, hx - 19, hy - 2.6); p.closePath(); }, { shade: L.hatShade, light: '#fff2c0', sx: 3, sy: 2.4, lx: 1.4, ly: 1.8, inside: c => { c.strokeStyle = 'rgba(140,100,40,0.65)'; c.lineWidth = 1; c.beginPath(); for (const k of [-0.7, -0.35, 0, 0.35, 0.7]) { c.moveTo(hx + 0.6 + k * 2, hy - 18); c.lineTo(hx + k * 18, hy - 1); } c.stroke(); } });
-      break;
-    case 'topknot':
-      penBlob(g, L.hair, hx - 0.6, hy - 14, 4.2, 3.8, 0, { shade: '#b8b0ac', sx: 1.2, sy: 1.4, line: 0.8 });
-      penLimb(g, '#f0b84a', 1.4, p => { p.moveTo(hx - 6.4, hy - 14.8); p.lineTo(hx + 5, hy - 13); }, { inner: 0.4 });
-      penPart(g, L.hair, p => { p.moveTo(hx - 10.8, hy - 1); p.quadraticCurveTo(hx - 11, hy - 11, hx + 1, hy - 11.4); p.quadraticCurveTo(hx + 11.4, hy - 11, hx + 11, hy - 1.6); p.quadraticCurveTo(hx, hy - 6, hx - 10.8, hy - 1); p.closePath(); }, { shade: '#b8b0ac', sx: 1.6, sy: 1.8, line: 0.8 });
-      penPart(g, L.hat, p => { p.moveTo(hx - 11, hy - 1.6); p.quadraticCurveTo(hx, hy - 6, hx + 11.4, hy - 2); p.lineTo(hx + 11, hy - 5.8); p.quadraticCurveTo(hx, hy - 9.6, hx - 11, hy - 5.4); p.closePath(); }, { light: '#5a5470', lx: 0.4, ly: 1.2, line: 0.7 });
-      break;
-    case 'pigtail':
-      for (const s of FIG_SIDES) penBlob(g, L.hair, hx + s * 12, hy + 1 + Math.sin((f / 8) * TAU) * 0.6, 4, 4.6, 0, { shade: L.hatShade, light: '#b87a5a', sx: 1, sy: 1.4, lx: 0.8, ly: 1.1, line: 0.8 });
-      penPart(g, L.hair, p => { p.moveTo(hx - 10.8, hy + 2); p.quadraticCurveTo(hx - 12, hy - 11.4, hx + 1, hy - 11.8); p.quadraticCurveTo(hx + 12.4, hy - 11.4, hx + 11.2, hy + 1); p.quadraticCurveTo(hx + 8.6, hy - 5, hx + 2.6, hy - 5.4); p.quadraticCurveTo(hx - 3, hy - 1.6, hx - 6, hy - 3); p.quadraticCurveTo(hx - 9, hy - 1.6, hx - 10.8, hy + 2); p.closePath(); }, { light: '#b87a5a', lx: 1.2, ly: 1.8 });
-      figStar(g, hx + 7, hy - 8.4, 4, '#ffd640', -Math.PI / 2, { shade: '#e09a24', sx: 0.6, sy: 0.8 });
-      break;
-    default:
-      break;
-  }
-}
-function figPropBack(g, L, top, cheer, ph) {
-  const lift = cheer ? -4 + Math.sin(ph * 2) * 1.8 : 0;
-  if (L.prop === 'oar') {
-    g.save(); g.translate(-10, -3 + lift); g.rotate(cheer ? -0.36 : -0.24);
-    penLimb(g, '#a8743e', 2.6, p => { p.moveTo(0, 0); p.lineTo(0, -46); }, { light: '#dcac6c' });
-    penPart(g, '#c89456', p => { p.moveTo(-1.6, -42); p.quadraticCurveTo(-6, -48, -5, -58); p.quadraticCurveTo(0, -62.6, 5, -58); p.quadraticCurveTo(6, -48, 1.6, -42); p.closePath(); }, { shade: '#7c5226', light: '#f2cc92', sx: 1.6, sy: 1.6, lx: 0.9, ly: 1.2 });
-    g.restore();
-  } else if (L.prop === 'tongs') {
-    g.save(); g.translate(9, top + 6 + lift); g.rotate(cheer ? 0.24 : 0.46);
-    for (const s of FIG_SIDES) penLimb(g, '#7c86a0', 1.9, p => { p.moveTo(s * 1.8, 4); p.quadraticCurveTo(s * -0.6, -8, s * 1.8, -25); }, { light: '#c2cbe0', inner: 0.6 });
-    penPart(g, '#ff8a2e', p => { p.roundRect(-3.4, -31.4, 6.8, 7, 1.4); }, { light: '#ffe89a', lx: 1, ly: 1.6, line: 0.7 });
-    penGlow(g, 0, -28, 11, '#ff9a3a', 0.55);
-    g.restore();
-  }
+// ───────────── 한 사람 ─────────────
+// 그림 한 장은 주인공처럼 따로 그린 뒤 빛을 얹어 옮긴다(chStage). 미리 굽기에서 부르면 다음 토막을 그리는 제너레이터를 돌려준다
+function fgStage(g, k, paint, lit) {
+  g.save();
+  g.scale(k / CH_SIZE, k / CH_SIZE);
+  const bake = chStage(g, paint, lit ? FG_LAMPLIT : FG_UNLIT, FG_BOX);
+  if (!bake) { g.restore(); return null; }
+  return (function* () { yield* bake; g.restore(); }());
 }
 export function figDrawPerson(g, f, moving, opts, pose, lit) {
-  const L = opts.named && FIG_NAMED[opts.named] ? FIG_NAMED[opts.named] : FIG_FOLK[(opts.variant || 0) % FIG_FOLK.length];
-  if (L.hero === 'dodam') {
+  const L = (opts.named && FG_NAMED[opts.named]) || FG_FOLK[(opts.variant || 0) % FG_FOLK.length];
+  if (L.hero) {
     // 주민으로 서 있는 도담(주인공보다 조금 작게): 같은 그림
     g.save();
     g.scale(0.76, 0.76);
     heroDrawDodam(g, f, moving, pose === 'crouch' ? 'crouch' : null, false, '');
     g.restore();
-    return;
+    return null;
   }
-  const ph = (f / FIG_FRAMES) * TAU;
+  const { w, h } = L;
   const crouch = pose === 'crouch';
   const cheer = pose === 'cheer';
   const bust = pose === 'bust'; // 얼굴 그림(portraitArt.js): 팔과 소품을 뺀다
-  const K = figStride(f, moving, 4.6, 3.2, 2);
-  const bob = cheer ? Math.abs(Math.sin(ph)) * 3 : K.bob;
-  const w = L.w;
-  const h = L.h;
   const small = L.small || 1;
+  const walk = moving && !crouch && !cheer;
+  const K = chStride(f, walk, 9.6, 7, 4.2);
+  const beat = Math.sin(K.ph * 2);
+  const bob = cheer ? Math.abs(Math.sin(K.ph)) * 6.4 : crouch ? 0 : K.bob * 0.8;
+  const top = crouch ? -31 : -15.4 - 31.2 * h;
+  const q = { w, top, hem: crouch ? -2.4 : L.skirt ? -17 : -15.4, far: crouch ? 23 : L.skirt ? 22.6 : 19.4, K };
+  const hx = 1.6 + (L.stoop ? 4.8 : 0);
+  const hy = top - (crouch ? 15 : 16.2) + (L.stoop ? 3.4 : 0);
+  const half = [6.6, 6.2, 5.4];
+  const near = L.near;
+  const wide = 11.4 * w; // 어깨
+  const mood = crouch ? 'call' : cheer || L.elder ? 'smile' : 'calm';
   penShadow(g, 10 * w * small, 3.4 * small, 0.4);
-  if (small !== 1) g.scale(small, small);
-  const hem = crouch ? -0.6 : -7;
-  const top = crouch ? -14 : -7 - 14.4 * h;
-  const hx = 0.8 + (L.stoop ? 2.4 : 0);
-  const hy = top - (crouch ? 7.4 : 7.6) + (L.stoop ? 1.6 : 0);
-  penFigure(g, () => {
-    g.save();
-    g.translate(0, -bob);
-    if (!bust) figPropBack(g, L, top, cheer, ph);
-    g.restore();
-    if (!crouch) for (const [x, o] of [[-3.4 * w, Math.PI], [3.4 * w, 0]]) {
-      const s = K.foot(o);
-      penLimb(g, L.skirt ? FIG_SKIN.base : '#4a3a56', 3.6, p => { p.moveTo(x, hem - 1 - bob); p.lineTo(x + s.dx, -3.6 - s.up); });
-      penPart(g, '#5c3a34', p => { const fx = x + s.dx; const fy = -s.up; p.moveTo(fx - 2.6, fy - 4); p.lineTo(fx + 2, fy - 4); p.quadraticCurveTo(fx + 5, fy - 3, fx + 4.6, fy + 0.3); p.lineTo(fx - 2.8, fy + 0.3); p.closePath(); }, { light: '#a4705c', lx: 0.5, ly: 1, line: 0.7 });
+  const lamp = (g2, x, y, on = lit ? 1 : 0) => figLantern(g2, x, y, 15, 19.6, on);
+  const paint = function* (g2) {
+    g2.save();
+    g2.translate(0, -bob);
+    if (walk) g2.rotate(0.045);
+    // 몸 뒤: 노
+    const oar = [-(18.6 * w), top + (cheer ? 9 : crouch ? 12 : 17)];
+    if (near === 'oar' && !bust) { g2.save(); g2.translate(...oar); fgOar(g2, -0.13 + (walk ? Math.sin(K.ph) * 0.05 : 0) - (cheer ? 0.1 : 0), -oar[1] + (cheer ? -4 : 0)); g2.restore(); }
+    g2.restore();
+    if (crouch) fgLegTip(g2, L, 15.4 * w);
+    else {
+      const hip = q.hem - bob - 2;
+      fgLeg(g2, L, 7 * w, hip, K.foot(Math.PI), true);
+      fgLeg(g2, L, -6.6 * w, hip, K.foot(0), false);
     }
-    g.save();
-    g.translate(0, -bob);
-    if (moving) g.rotate(0.05);
-    // 뒤쪽 팔
-    const sw = moving ? Math.sin(ph) * 3.4 : 0;
-    if (cheer) penLimb(g, L.shade, 4.4, p => { p.moveTo(-5.4 * w, top + 4); p.quadraticCurveTo(-12 * w, top - 1, -11.6 * w - Math.sin(ph * 2), top - 10); });
-    else if (!crouch) penLimb(g, L.shade, 4.4, p => { p.moveTo(-5.4 * w, top + 4); p.quadraticCurveTo(-9.4 * w, top + 8, -9 * w - sw, top + 11.6); });
-    if (cheer) penBlob(g, FIG_SKIN.base, -11.8 * w - Math.sin(ph * 2), top - 12, 2.5, 2.4, 0, { line: 0.6 });
-    else if (!crouch) penBlob(g, FIG_SKIN.base, -9 * w - sw * 1.1, top + 13.2, 2.4, 2.3, 0, { line: 0.6 });
-    // 몸: 종 모양 외투(치마면 더 퍼진다)
-    const flare = L.skirt ? 11.4 : 9.4;
-    penPart(g, L.coat, p => {
-      p.moveTo(-6 * w, top + 1.4);
-      p.quadraticCurveTo(-9 * w, (top + hem) / 2, -flare * w - K.flap * 0.2, hem - 0.4);
-      p.quadraticCurveTo(0, hem + 3, flare * w, hem - 0.4);
-      p.quadraticCurveTo(9 * w, (top + hem) / 2, 6.4 * w, top + 1.4);
-      p.quadraticCurveTo(0, top - 1.6, -6 * w, top + 1.4);
-      p.closePath();
-    }, {
-      shade: L.shade, light: L.light, sx: 2.4, sy: 2, lx: 1.1, ly: 1.3,
-      inside: c => {
-        c.strokeStyle = L.trim; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-14 * w, hem - 1); c.quadraticCurveTo(0, hem + 2.4, 14 * w, hem - 1); c.stroke();
-        if (L.apron) { c.fillStyle = L.apron; c.beginPath(); c.moveTo(-3.6 * w, top); c.lineTo(5.4 * w, top); c.lineTo(7 * w, hem + 2); c.lineTo(-5.4 * w, hem + 2); c.closePath(); c.fill(); c.strokeStyle = 'rgba(40,20,30,0.35)'; c.lineWidth = 0.9; c.stroke(); }
-        if (L.strap) { c.strokeStyle = L.strap; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-3.6 * w, top - 1); c.lineTo(-3.2 * w, hem - 4); c.moveTo(4.4 * w, top - 1); c.lineTo(4 * w, hem - 4); c.stroke(); c.fillStyle = L.strap; c.fillRect(-9 * w, hem - 6, 18 * w, 8); }
-      },
-    });
-    // 소품: 북
-    if (L.prop === 'drum' && !crouch && !bust) {
-      penLine(g, '#7a4a2a', 1.6, p => { p.moveTo(-5, top + 2); p.lineTo(6, top + 11); });
-      const dx = 7; const dy = top + 11;
-      penPart(g, '#d8443e', p => { p.moveTo(dx - 6.6, dy - 3); p.lineTo(dx + 6.6, dy - 3); p.quadraticCurveTo(dx + 6, dy + 5.6, dx, dy + 6); p.quadraticCurveTo(dx - 6, dy + 5.6, dx - 6.6, dy - 3); p.closePath(); }, { shade: '#8c2434', light: '#ff9080', sx: 1.6, sy: 1.6, lx: 0.8, ly: 1, inside: c => { c.strokeStyle = '#ffd36a'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(dx - 6, dy - 2); c.lineTo(dx - 2, dy + 4.4); c.lineTo(dx + 2, dy - 2); c.lineTo(dx + 6, dy + 4.4); c.stroke(); } });
-      penBlob(g, '#fff2d6', dx, dy - 3, 6.6, 2.5, 0, { shade: '#d8bc90', sx: 1, sy: 0.9, line: 0.8 });
-    }
-    // 머리
-    penBlob(g, FIG_SKIN.base, hx, hy, 10.4, 9.6, 0, { shade: FIG_SKIN.shade, light: FIG_SKIN.light, sx: 1.6, sy: 2.2, lx: 0.9, ly: 1.2, line: 0.9 });
-    if (L.beard === 'bushy') penPart(g, L.hair, p => { p.moveTo(hx - 9.8, hy + 1); p.quadraticCurveTo(hx - 11, hy + 10, hx - 5, hy + 14); p.quadraticCurveTo(hx + 1, hy + 18, hx + 7, hy + 13.6); p.quadraticCurveTo(hx + 12, hy + 9, hx + 10.4, hy + 1.4); p.quadraticCurveTo(hx + 7, hy + 5.6, hx + 2, hy + 4.4); p.quadraticCurveTo(hx - 5, hy + 6, hx - 9.8, hy + 1); p.closePath(); }, { shade: '#c4bcc0', sx: 2, sy: 2.4 });
-    else if (L.beard === 'long') penPart(g, L.hair, p => { p.moveTo(hx - 7.6, hy + 3.4); p.quadraticCurveTo(hx - 7.4, hy + 14, hx + 1.6, hy + 22); p.quadraticCurveTo(hx + 9, hy + 13, hx + 9.4, hy + 3.2); p.quadraticCurveTo(hx + 5, hy + 6.4, hx + 1.4, hy + 4.8); p.quadraticCurveTo(hx - 3.6, hy + 6.4, hx - 7.6, hy + 3.4); p.closePath(); }, { shade: '#c4bcc0', sx: 1.8, sy: 1.6 });
-    figEyes(g, hx + 1, hy + 0.8, 0.92, { mood: crouch ? 'call' : cheer || L.elder ? 'smile' : 'calm', blink: f === 3 && !crouch, brow: L.elder ? '#d8d0cc' : L.hair, gap: 7.4 });
-    figHat(g, L, hx, hy, f);
-    // 앞팔과 등불
-    if (bust) {
-      // 손은 그리지 않는다
-    } else if (crouch) {
+    g2.save();
+    g2.translate(0, -bob);
+    if (walk) g2.rotate(0.045);
+    FG_WEAR[L.wear](g2, L, q);
+    yield;
+    // 앞으로 뻗은 팔
+    const wave = beat * 2;
+    if (bust) { /* 얼굴만 */ } else if (crouch) {
       // 구조 신호: 한 팔을 높이 흔든다. 꺼진 등불은 발치에
-      const wave = Math.sin(ph * 2);
-      figLantern(g, -12 * w, -8.6 + bob, 6.4, 8, lit ? 0.6 : 0);
-      penLimb(g, L.coat, 4.6, p => { p.moveTo(6 * w, top + 4); p.quadraticCurveTo(13 * w, top + 1, 13 * w + wave * 2.4, top - 9); }, { light: L.light });
-      penBlob(g, FIG_SKIN.base, 13.4 * w + wave * 2.8, top - 11.4, 2.8, 2.7, 0, { shade: FIG_SKIN.shade, sx: 0.8, sy: 0.9, line: 0.6 });
-    } else if (cheer) {
-      const wave = Math.sin(ph * 2) * 1.4;
-      if (!L.prop) figLantern(g, 12.6 * w + wave, top - 24, 7, 9, lit ? 1 : 0);
-      penLimb(g, L.coat, 4.6, p => { p.moveTo(6 * w, top + 4); p.quadraticCurveTo(12.4 * w, top, 12.4 * w + wave, top - 11); }, { light: L.light });
-      penBlob(g, FIG_SKIN.base, 12.6 * w + wave, top - 13.4, 2.8, 2.7, 0, { shade: FIG_SKIN.shade, sx: 0.8, sy: 0.9, line: 0.6 });
-    } else if (L.prop === 'drum') {
-      const hit = Math.sin(ph * 2) > 0 ? -3 : 0;
-      penLimb(g, '#f0dcae', 1.5, p => { p.moveTo(4, top + 4 + hit * 0.4); p.lineTo(9.4, top + 6.6 + hit); }, { inner: 0.4 });
-      penLimb(g, L.coat, 4.4, p => { p.moveTo(5.6, top + 3.6); p.lineTo(5, top + 5.4); }, { light: L.light });
-      penBlob(g, FIG_SKIN.base, 3.6, top + 5, 2.6, 2.5, 0, { line: 0.6 });
-      figLantern(g, 14.6, top + 7 - sw * 0.2, 6.2, 7.8, lit ? 1 : 0);
+      lamp(g2, -29 * w, -19.4, lit ? 0.6 : 0);
+      fgArm(g2, L, [wide, top + 7], [25 * w, top + 5], [33 * w + wave * 1.4, top - 7], half, fgOpen(5.4, -1.2 + wave * 0.07));
+      if (near === 'oar') fgArm(g2, L, [-wide, top + 7], [-22.6 * w, oar[1] + 4], [oar[0] + 2, oar[1] + 0.6], half, (g3, x, y) => chGrip(g3, x - 2, y - 0.6, 5.2, CH_SKIN, -0.13));
+      else fgArm(g2, L, [-wide, top + 8], [-19 * w, -13], [-9 * w, -8.6], half, fgOpen(4.8, 0.3));
     } else {
-      const lx = 11.6 * w;
-      const ly = top + 10.6 + (moving ? Math.sin(ph * 2) * 1.1 : 0);
-      figLantern(g, lx + 0.6, ly + 1.4, 6.8, 8.8, lit ? 1 : 0);
-      penLimb(g, L.coat, 4.6, p => { p.moveTo(6 * w, top + 4); p.quadraticCurveTo(10.4 * w, top + 5.4, lx - 0.4, ly - 0.6); }, { light: L.light });
-      penBlob(g, FIG_SKIN.base, lx + 0.4, ly + 0.4, 2.7, 2.6, 0, { shade: FIG_SKIN.shade, sx: 0.8, sy: 0.9, line: 0.6 });
+      const drop = walk ? beat * 2 : 0;
+      if (L.far === 'tongs') {
+        const p = cheer ? [30 * w, top - 5 + wave] : [25 * w, top + 13 + drop];
+        g2.save(); g2.translate(...p); fgTongs(g2, 0.3 + (cheer ? wave * 0.03 : 0)); g2.restore();
+        fgArm(g2, L, [wide, top + 7], [20 * w, p[1] + 5], [p[0] - 3.4, p[1] + 1], half, (g3, x, y) => chGrip(g3, x + 3.4, y - 1, 5.2, CH_SKIN, 0.3));
+      } else if (cheer) {
+        const p = [35 * w + wave, top - 17];
+        if (near === 'basket' || near === 'drum') {
+          if (near === 'drum') penLimb(g2, '#f0dcae', 3.2, s => { s.moveTo(p[0] - 5, p[1] + 5); s.lineTo(p[0] + 8, p[1] - 15); }, { inner: 1.2, ink: '#6e523c', light: '#ffffff' });
+          fgArm(g2, L, [wide, top + 7], [26 * w, top + 4], [p[0] - 3, p[1] + 6], half, near === 'drum' ? (g3, x, y) => chGrip(g3, x + 2, y - 3, 5, CH_SKIN, 0.5) : fgOpen(5.4, -1.14));
+        } else {
+          lamp(g2, p[0], p[1] + 3);
+          fgArm(g2, L, [wide, top + 7], [27 * w, top + 4], [p[0] - 2.4, p[1] + 4.6], half, (g3, x, y) => chGrip(g3, x + 2, y - 3.4, 5.2, CH_SKIN, 0.2));
+        }
+      } else {
+        const p = [26 * w, top + (near === 'drum' ? 13 : 18.6) + drop];
+        lamp(g2, p[0] + 1, p[1] + 3.4);
+        fgArm(g2, L, [wide, top + 7], [18.4 * w, p[1] - 0.6], [p[0] - 2.6, p[1] + 0.4], half, (g3, x, y) => chGrip(g3, x + 2.6, y - 0.4, 5.2, CH_SKIN, 0.16));
+      }
+      // 북은 배 앞에, 앞팔보다 뒤에
+      if (near === 'drum') {
+        chInk(g2, L.trim.ink, 5, [[-9 * w, top + 1], [-1, top + 11], [9, top + 17]], 1, 1);
+        chInk(g2, L.trim.base, 2.8, [[-9 * w, top + 1], [-1, top + 11], [9, top + 17]], 1, 1);
+        g2.save(); g2.translate(7.6, top + 19.6); g2.rotate(0.08); fgDrum(g2); g2.restore();
+      }
+      yield;
+      // 이쪽 팔
+      const swing = walk ? -Math.sin(K.ph) : 0;
+      if (near === 'oar') fgArm(g2, L, [-wide, top + 7], [-22.6 * w, oar[1] + 3], [oar[0] + 2, oar[1] + 0.6], half, (g3, x, y) => chGrip(g3, x - 2, y - 0.6, 5.2, CH_SKIN, -0.13));
+      else if (near === 'drum' && !cheer) {
+        const hit = beat > 0 ? -5 : 0;
+        penLimb(g2, '#f0dcae', 3, s => { s.moveTo(-9, top + 14 + hit * 0.4); s.lineTo(6, top + 17.6 + hit); }, { inner: 1.2, ink: '#6e523c', light: '#ffffff' });
+        fgArm(g2, L, [-wide, top + 7], [-20 * w, top + 18], [-10.6, top + 15 + hit * 0.3], half, (g3, x, y) => chGrip(g3, x + 2.4, y - 0.6, 5, CH_SKIN, 1.4));
+      } else if (cheer) fgArm(g2, L, [-wide, top + 7], [-25 * w, top + 4], [-32 * w - wave * 0.8, top - 9], half, fgOpen(5.4, -1.96 - wave * 0.05));
+      else if (near === 'basket') {
+        fgArm(g2, L, [-wide, top + 7], [-21.6 * w, top + 15.6], [-14.4 * w, top + 18.6], half, fgFist(5, 0.3));
+        g2.save(); g2.translate(-20.4 * w, top + 17); fgBasket(g2, K.flap * 0.02); g2.restore();
+      } else if (near === 'cane') {
+        const p = [-20 * w + swing * 4, top + 17];
+        penLimb(g2, CH_WOOD.base, 4.2, s => { s.moveTo(p[0] + 1.4, p[1] - 10); s.lineTo(p[0] - 3 - swing * 5, -1 + bob - Math.max(0, swing) * 4); }, { inner: 1.3, ink: CH_WOOD.ink, light: CH_WOOD.light });
+        penBlob(g2, CH_WOOD.base, p[0] + 1.6, p[1] - 11.6, 4, 3.6, 0, fgLit(CH_WOOD, 1.2, 1.6, 0.8, 1.1, 1.4));
+        fgArm(g2, L, [-wide, top + 7], [-19.4 * w, top + 12], [p[0] + 1, p[1] - 1], half, (g3, x, y) => chGrip(g3, x - 1, y, 5, CH_SKIN, 0.1));
+      } else if (near === 'lamp') {
+        lamp(g2, -20.6 * w + swing * 2, top + 21);
+        fgArm(g2, L, [-wide, top + 7], [-20.4 * w, top + 12], [-20.4 * w + swing * 2, top + 18.6], half, fgFist(5.2, 1.5));
+      } else fgArm(g2, L, [-wide, top + 7], [-18.6 * w + swing * 2, top + 16.4], [-16.6 * w + swing * 9, top + 24 - Math.abs(swing) * 2], half, fgFist(5, 1.3 + swing * -0.4));
     }
-    g.restore();
-  }, 1.7);
+    yield;
+    g2.translate(hx, hy);
+    g2.rotate(Math.sin(K.ph) * 0.018);
+    fhHead(g2, L, { mood, blink: f === 4 && !walk, sway: K.late * 0.6, low: crouch });
+    g2.restore();
+  };
+  return fgStage(g, FG_K * small, paint, lit);
+}
+// 웅크린 사람의 옷단 밑으로 나온 신발 코
+function fgLegTip(g, L, x) {
+  fgLeg(g, L, x, -12, { dx: 0, up: 0, turn: 0 }, false);
 }
 
-// ───────────── 보리의 손주 넷: 머리가 몸보다 크고 모두 붉은 목도리를 둘렀다 ─────────────
-const FIG_KIDS = Object.freeze([
-  { coat: '#ffcf48', light: '#fff2ae', shade: '#c98a1e', head: 'raincoat', hair: '#7a4a30', boot: '#e2503e' },
-  { coat: '#5c9cf0', light: '#bfe0ff', shade: '#2f5fae', head: 'messy', hair: '#8a5630', boot: '#4a3450', shirt: '#fff2d6' },
-  { coat: '#ff93ba', light: '#ffd8e6', shade: '#c4527e', head: 'buns', hair: '#3a262a', boot: '#8a3a56' },
-  { coat: '#7ed07a', light: '#d6f8b8', shade: '#3f8c50', head: 'knit', hat: '#ff9640', hatShade: '#b85a22', hair: '#4a3028', boot: '#4a3450' },
-]);
 export function figDrawKid(g, f, moving, variant, pose, lit) {
-  const L = FIG_KIDS[(variant || 0) % FIG_KIDS.length];
-  const ph = (f / FIG_FRAMES) * TAU;
+  const L = FG_KIDS[(variant || 0) % FG_KIDS.length];
   const crouch = pose === 'crouch';
   const cheer = pose === 'cheer';
-  const K = figStride(f, moving, 4.4, 3.4, 2.4);
-  const bob = crouch ? 0.3 + Math.sin(ph) * 0.4 : cheer ? Math.abs(Math.sin(ph)) * 3 : K.bob;
+  const walk = moving && !crouch && !cheer;
+  const K = chStride(f, walk, 9, 7.4, 5.2);
+  const beat = Math.sin(K.ph * 2);
+  const bob = crouch ? 0 : cheer ? Math.abs(Math.sin(K.ph)) * 6.4 : K.bob;
+  const breath = crouch ? Math.sin(K.ph) * 0.8 : 0;
+  const top = crouch ? -25 : -37;
+  const w = 0.86;
+  const q = { w, top, hem: crouch ? -1.6 : L.skirt ? -13.6 : -11.6, far: crouch ? 24 : L.skirt ? 24 : 20.6, K };
+  const hy = (crouch ? -39 : -54) - breath;
+  const half = [5.4, 5.2, 4.8];
+  const wide = 10;
   penShadow(g, crouch ? 10.4 : 9, 3.2, 0.4);
-  const hy = crouch ? -17.4 : -26;
-  const hx = 0.6;
-  penFigure(g, () => {
-    if (!crouch) for (const [x, o] of [[-3, Math.PI], [3.4, 0]]) {
-      const s = K.foot(o);
-      penPart(g, L.boot, p => { const fx = x + s.dx; const fy = -s.up; p.moveTo(fx - 2.6, fy - 6); p.lineTo(fx + 2.2, fy - 6); p.quadraticCurveTo(fx + 5, fy - 3, fx + 4.6, fy + 0.3); p.lineTo(fx - 2.8, fy + 0.3); p.closePath(); }, { light: 'rgba(255,255,255,0.35)', lx: 0.6, ly: 1, line: 0.7 });
-    }
-    g.save();
-    g.translate(0, -bob);
+  const paint = function* (g2) {
     if (crouch) {
-      figLantern(g, 13, -7.6 + bob, 5.6, 7, 0);
-      penPart(g, L.coat, p => { p.moveTo(-11, 0); p.quadraticCurveTo(-12, -13, 0, -13.4); p.quadraticCurveTo(12, -13, 11, 0); p.quadraticCurveTo(0, 1.4, -11, 0); p.closePath(); }, { shade: L.shade, light: L.light, sx: 2.4, sy: 2.4, lx: 1.1, ly: 1.5 });
-      penLimb(g, L.shade, 4, p => { p.moveTo(-8.6, -7); p.quadraticCurveTo(0, -3, 8.8, -7); });
-      for (const s of FIG_SIDES) penBlob(g, FIG_SKIN.base, s * 3, -5.2, 2.2, 2.1, 0, { line: 0.6 });
+      // 무릎을 끌어안고 웅크렸다. 꺼진 등불은 곁에
+      figLantern(g2, 27, -16.6, 12.6, 16, 0);
+      fgLegTip(g2, L, 9);
     } else {
-      const sw = moving ? Math.sin(ph) * 3 : 0;
-      if (cheer) for (const s of FIG_SIDES) { penLimb(g, L.coat, 3.8, p => { p.moveTo(s * 5, -14); p.lineTo(s * 11, -24 + Math.sin(ph * 2) * s); }); penBlob(g, FIG_SKIN.base, s * 11.4, -26 + Math.sin(ph * 2) * s, 2.3, 2.2, 0, { line: 0.6 }); }
-      else { penLimb(g, L.shade, 3.8, p => { p.moveTo(-5, -14); p.lineTo(-8.6 - sw, -9); }); penBlob(g, FIG_SKIN.base, -9 - sw, -7.8, 2.1, 2, 0, { line: 0.6 }); }
-      penPart(g, L.coat, p => { p.moveTo(-5.4, -16.6); p.quadraticCurveTo(-8.4, -11, -9.4 - K.flap * 0.2, -5); p.quadraticCurveTo(0, -2, 9.2, -5); p.quadraticCurveTo(8.4, -11, 5.8, -16.6); p.closePath(); }, { shade: L.shade, light: L.light, sx: 2, sy: 1.8, lx: 1, ly: 1.2, inside: c => { if (L.shirt) { c.fillStyle = L.shirt; c.fillRect(-9, -18, 18, 6.4); c.fillStyle = L.shade; c.fillRect(-4, -18, 1.9, 8); c.fillRect(3, -18, 1.9, 8); } } });
-      if (!cheer) {
-        const ly = -10.4 + (moving ? Math.sin(ph * 2) * 1 : 0);
-        figLantern(g, 9.4, ly, 5.4, 7, lit ? 1 : 0);
-        penLimb(g, L.coat, 3.8, p => { p.moveTo(5, -14); p.lineTo(8.8, ly - 0.6); }, { light: L.light });
-        penBlob(g, FIG_SKIN.base, 9.2, ly - 0.4, 2.2, 2.1, 0, { line: 0.6 });
-      }
+      const hip = q.hem - bob - 2;
+      fgLeg(g2, L, 6.6, hip, K.foot(Math.PI), true);
+      fgLeg(g2, L, -5.6, hip, K.foot(0), false);
     }
+    g2.save();
+    g2.translate(0, -bob);
+    FG_WEAR[L.wear](g2, L, q);
+    yield;
+    if (crouch) {
+      fgArm(g2, L, [wide, top + 7], [18, -9.6], [2, -6.4], half, () => {});
+      fgArm(g2, L, [-wide, top + 7], [-18, -10.6], [-2.6, -7.4], half, fgOpen(4.6, 0.12));
+    } else if (cheer) {
+      fgArm(g2, L, [wide, top + 6], [23, top + 3], [33 + beat * 1.4, top - 7], half, fgOpen(4.8, -1.16 + beat * 0.08));
+      fgArm(g2, L, [-wide, top + 6], [-23, top + 3], [-32 - beat * 1.4, top - 7], half, fgOpen(4.8, -1.98 - beat * 0.08));
+    } else {
+      const drop = walk ? beat * 2 : 0;
+      const p = [21.6, top + 14 + drop];
+      figLantern(g2, p[0] + 1, p[1] + 3, 12.6, 16, lit ? 1 : 0);
+      fgArm(g2, L, [wide, top + 6], [16, p[1] + 0.4], [p[0] - 2.4, p[1] + 0.4], half, (g3, x, y) => chGrip(g3, x + 2.4, y - 0.4, 4.6, CH_SKIN, 0.16));
+      const swing = walk ? -Math.sin(K.ph) : 0;
+      fgArm(g2, L, [-wide, top + 6], [-16.4 + swing * 2, top + 13.6], [-15.4 + swing * 8, top + 20 - Math.abs(swing) * 2], half, fgFist(4.5, 1.3 - swing * 0.4));
+    }
+    yield;
     // 붉은 목도리(할머니가 떠 준 것)
-    penPart(g, '#e2503e', p => { p.moveTo(-4, hy + 9); p.lineTo(-11 - K.back * 3, hy + 14 + K.flap * 0.5); p.lineTo(-8.4 - K.back * 3, hy + 16.4 + K.flap * 0.5); p.lineTo(-1.6, hy + 12); p.closePath(); }, { shade: '#96263a', sx: 0, sy: 1.4, line: 0.7 });
-    penPart(g, '#e2503e', p => { p.ellipse(0.4, hy + 10, 7.6, 2.9, 0, 0, TAU); p.closePath(); }, { shade: '#96263a', light: '#ff9c80', sx: 0.6, sy: 1.4, lx: 0.4, ly: 1, line: 0.8 });
-    // 머리 뒤 장식
-    if (L.head === 'buns') for (const s of FIG_SIDES) { penBlob(g, L.hair, hx + s * 10.4, hy - 7, 4.4, 4.2, 0, { light: '#7a5058', lx: 0.9, ly: 1.3, line: 0.8 }); penBlob(g, '#e2503e', hx + s * 9.4, hy - 3.6, 2.2, 1.5, s * 0.5, { line: 0.5 }); }
-    if (L.head === 'raincoat') penPart(g, L.coat, p => { p.moveTo(hx - 13.4, hy + 6); p.quadraticCurveTo(hx - 15.4, hy - 13, hx + 0.4, hy - 14.6); p.quadraticCurveTo(hx + 14.6, hy - 13, hx + 13, hy + 6); p.closePath(); }, { shade: L.shade, light: L.light, sx: 2, sy: 2.4, lx: 1.2, ly: 1.8 });
-    penBlob(g, FIG_SKIN.base, hx, hy, 11.6, 10.6, 0, { shade: FIG_SKIN.shade, light: FIG_SKIN.light, sx: 1.4, sy: 2.2, lx: 0.9, ly: 1.2 });
-    figEyes(g, hx + 0.6, hy + 1.6, 1.04, { mood: crouch ? 'sad' : cheer ? 'smile' : 'calm', blink: crouch ? f === 2 || f === 6 : f === 4, brow: L.hair, gap: 8.2 });
-    if (L.head === 'raincoat') penPart(g, L.coat, p => { p.moveTo(hx - 12.4, hy + 0.4); p.quadraticCurveTo(hx - 12, hy - 12.6, hx + 0.6, hy - 13); p.quadraticCurveTo(hx + 13, hy - 12, hx + 12.6, hy); p.quadraticCurveTo(hx, hy - 7.6, hx - 12.4, hy + 0.4); p.closePath(); }, { shade: L.shade, light: L.light, sx: 1, sy: 2, lx: 1, ly: 1.8 });
-    else if (L.head === 'messy') penPart(g, L.hair, p => { p.moveTo(hx - 11.8, hy + 1.4); p.quadraticCurveTo(hx - 13, hy - 9, hx - 5, hy - 12.4); p.lineTo(hx - 3, hy - 16.4); p.lineTo(hx + 1.6, hy - 13); p.lineTo(hx + 6.4, hy - 16.4); p.lineTo(hx + 7, hy - 11.6); p.quadraticCurveTo(hx + 13.4, hy - 8, hx + 12, hy + 1); p.lineTo(hx + 8.6, hy - 4.6); p.lineTo(hx + 5, hy - 2); p.lineTo(hx + 1, hy - 5.4); p.lineTo(hx - 3, hy - 2); p.lineTo(hx - 7, hy - 5); p.closePath(); }, { light: '#d69a62', lx: 1.1, ly: 1.8 });
-    else if (L.head === 'buns') penPart(g, L.hair, p => { p.moveTo(hx - 12, hy + 1.6); p.quadraticCurveTo(hx - 12.6, hy - 12, hx + 0.6, hy - 12.4); p.quadraticCurveTo(hx + 13, hy - 12, hx + 12.2, hy + 1.4); p.quadraticCurveTo(hx + 9.6, hy - 5.4, hx + 1, hy - 5.8); p.quadraticCurveTo(hx - 8.4, hy - 5.4, hx - 12, hy + 1.6); p.closePath(); }, { light: '#7a5058', lx: 1.1, ly: 1.8 });
-    else if (L.head === 'knit') { penPart(g, L.hat, p => { p.moveTo(hx - 12.4, hy + 5); p.lineTo(hx - 12.6, hy - 2); p.quadraticCurveTo(hx - 12, hy - 14, hx + 0.6, hy - 14.4); p.quadraticCurveTo(hx + 13, hy - 14, hx + 13, hy - 2); p.lineTo(hx + 12.8, hy + 5); p.lineTo(hx + 9.4, hy + 3.4); p.lineTo(hx + 9.2, hy - 3.6); p.quadraticCurveTo(hx, hy - 7.6, hx - 8.8, hy - 3.4); p.lineTo(hx - 9, hy + 3.6); p.closePath(); }, { shade: L.hatShade, light: '#ffd09a', sx: 1.6, sy: 2.2, lx: 1.1, ly: 1.8 }); penBlob(g, '#fff4e0', hx + 0.6, hy - 16, 3.6, 3.4, 0, { shade: '#cbb092', sx: 1, sy: 1.1, line: 0.8 }); }
-    g.restore();
-  }, 1.6);
+    const r = K.run;
+    chCloth(g2, FG_RED, [[-9, hy + 23], [-19 - r * 5, hy + 28 - r * 2], [-25 - r * 9, hy + 35 - r * 6 + K.late * 0.5]], t => 3.6 + t * 1.6, { cut: 0.2, line: 1.4 });
+    penPart(g2, FG_RED.base, p => chCurve(p, [[-15, hy + 17], [-15.4, hy + 23.4], [-6, hy + 29], [4, hy + 30.4], [13, hy + 28], [18.6, hy + 22], [18, hy + 16], [2, hy + 20]]), { ...fgLit(FG_RED, 1.4, 3), inside: c => { for (const x of [-9, -2, 5, 12]) chInk(c, FG_RED.shade, 1.6, [[x + 2, hy + 19], [x, hy + 24], [x - 1, hy + 31]], 0.2, 0.2); } });
+    g2.translate(1.4, hy);
+    g2.rotate(Math.sin(K.ph) * 0.02);
+    fhHead(g2, L, { mood: crouch ? 'sad' : cheer ? 'smile' : 'calm', blink: f === 4 && !walk, sway: K.late * 0.6 });
+    g2.restore();
+  };
+  return fgStage(g, FG_KID, paint, lit);
 }

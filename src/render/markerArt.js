@@ -10,6 +10,8 @@ import { mbDrawWhole } from './mobArt.js';
 
 const BD_SIZE = 44; // 배지 판 한 변
 const BD_R = 13;
+// 얼굴 배지: 얼굴 가운데(인물 좌표)와 배율, 테 옆으로 넘쳐도 되는지(모자는 넘치고, 머리 뭉치와 등짐은 테 안에서 잘린다). 모자가 높은 사람은 배지 판을 넘지 않게 줄인다
+const BD_FACE = Object.freeze({ folk: [0.8, -26.8, 0.9, true], bori: [2.8, -25.4, 0.98, true], rang: [0.8, -28, 0.88, true], nuri: [0.8, -23.4, 0.92, false], neoul: [0.8, -28, 0.76, true], moru: [2.8, -26.4, 0.9, true], dodam: [1, -34, 0.92, false] });
 const bdCache = new Map();
 
 function bdLamp(g) {
@@ -103,11 +105,12 @@ export function bdBadge(kind, color) {
   }
   else {
     // 사람은 얼굴만: 머리는 테 위로 조금 넘치고 어깨는 테 안에서 잘린다
-    g.beginPath(); g.rect(-BD_SIZE, -BD_SIZE, BD_SIZE * 2, BD_SIZE + 2); g.arc(0, 0, BD_R - 1.1, 0, Math.PI); g.clip();
-    const tall = kind === 'dodam';
-    g.scale(tall ? 0.92 : 1.02, tall ? 0.92 : 1.02);
-    g.translate(-1, tall ? 34 : 27.4);
-    figDrawPerson(g, 0, false, kind === 'folk' ? { variant: 0 } : { named: kind }, null, false);
+    const [x, y, k, out] = BD_FACE[kind] || BD_FACE.folk;
+    const side = out ? BD_SIZE : BD_R - 1.1;
+    g.beginPath(); g.rect(-side, -BD_SIZE, side * 2, BD_SIZE + (out ? 2 : 0)); g.arc(0, 0, BD_R - 1.1, 0, Math.PI); g.clip();
+    g.scale(k, k);
+    g.translate(-x, -y);
+    figDrawPerson(g, 0, false, BD_FACE[kind] && kind !== 'folk' ? { named: kind } : { variant: 0 }, kind === 'dodam' ? null : 'bust', true);
   }
   g.restore();
   bdCache.set(key, c);

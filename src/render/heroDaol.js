@@ -1,7 +1,7 @@
 // 다올: 올려 쪽진 연보라 머리 · 달 비녀 · 긴 땋은 머리 · 소매 넓은 저고리와 겹치마 · 은바늘과 빛실
 import { TAU, lerp } from '../core/math.js';
 import { penPart, penBlob, penLimb, penLine, penFill, penShadow } from './pen.js';
-import { CH_GOLD, CH_SKIN, chCloth, chCurve, chFlow, chFringe, chGlow, chHem, chInk, chTone, chFade, chPool, chTuft, chEye, chShut } from './heroBrush.js';
+import { CH_GOLD, CH_SKIN, chCloth, chCurve, chFlow, chFringe, chGlow, chHem, chInk, chTone, chFade, chPool, chTuft, chEye, chShut, chLockShade } from './heroBrush.js';
 import { CH_MOON, CH_WAIST, chLight, chLook, chStage, chStride } from './heroStage.js';
 import { CH_GUARD, chGrip, chHalo, chKnuckle, chMoon, chMuffler, chStar } from './heroGear.js';
 
@@ -21,8 +21,6 @@ const DL_HAND = Object.freeze({ base: CH_SKIN.base, light: CH_SKIN.light, shade:
 function dlBun(g, P, K) {
   penPart(g, CH_GOLD.base, p => { p.moveTo(-32, -29.6); p.lineTo(-31, -26.6); p.quadraticCurveTo(-12, -34, 6.6, -45); p.quadraticCurveTo(5.4, -46.6, 4, -46.4); p.quadraticCurveTo(-14, -36.4, -32, -29.6); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 0.4, sy: 0.9, lx: 0.4, ly: 0.7, line: 1.1, ink: CH_GOLD.ink });
   penBlob(g, P.mint.base, 5.6, -45.8, 2.3, 2.3, 0, { shade: P.mint.shade, light: P.mint.light, sx: 0.7, sy: 0.9, lx: 0.5, ly: 0.6, line: 1, ink: P.mint.ink });
-  // 쪽 아래에서 삐져나온 잔머리
-  chTuft(g, P, [[-20, -28], [-27, -31], [-31.6, -37]], 2, { flow: 0, dim: true, ink: 1.1 });
   // 뒤로 도는 가닥
   penPart(g, P.hair, p => chCurve(p, [[-26.6, -33], [-25, -43], [-15.6, -50], [-5.6, -48], [-0.4, -39.6], [-3.6, -29], [-14, -24], [-23.4, -26]]), {
     line: 1.2, ink: P.hairInk, shade: P.hairShade, sx: 2.6, sy: 3.4,
@@ -115,18 +113,8 @@ function dlFrontHair(g, P, w) {
       chFade(c, -4, -36, 2, 6, [[0, P.hair], [0.5, P.hair], [1, P.hairShade]]);
       chPool(c, -8, -29, 24, P.hairLight, 0.9, 0.5);
       for (const [tip, dip, q, from] of [[T.lock, D.lock, 4, 0.5], [T.a, D.a, 4, 0.42], [T.b, D.b, 4, 0.46], [T.c, D.c, 3, 0.6], [T.mid, D.mid, 4.4, 0.4], [T.d, D.d, 3.4, 0.56], [T.e, D.e, 3, 0.6]]) {
-        const up = flow(...dip, from, 1);
-        const side = flow(...dip, from, 1, -q * 0.62);
-        c.fillStyle = P.hairShade;
         c.globalAlpha *= 0.8;
-        c.beginPath();
-        c.moveTo(...up[0]);
-        for (const u of up) c.lineTo(...u);
-        c.lineTo(tip[0] + 1.4, tip[1] + 1);
-        c.quadraticCurveTo(side[5][0], side[5][1] * 0.6 + tip[1] * 0.4, ...side[5]);
-        for (let i = 4; i >= 0; i--) c.lineTo(...side[i]);
-        c.closePath();
-        c.fill();
+        chLockShade(c, P.hairShade, flow, tip, dip, q, from);
         c.globalAlpha /= 0.8;
       }
       chTone(c, P.hairShade, [[31, -14], [25, -26], [20, -28.6], [23.4, -18], [24.4, -6], [27, 12], [33, 8]], 0.8);

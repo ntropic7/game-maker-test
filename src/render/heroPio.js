@@ -1,7 +1,7 @@
 // 피오: 바람에 넘긴 밤색 머리 · 어깨를 두른 청록 망토 · 주황 목도리 · 처마 달린 등불 지팡이
 import { TAU, lerp } from '../core/math.js';
 import { penPart, penBlob, penLimb, penLine, penOnly, penFill, penShadow } from './pen.js';
-import { CH_GOLD, CH_LEATHER, CH_SKIN, CH_WOOD, chCloth, chContour, chCurve, chFlow, chFringe, chHem, chInk, chTone, chFade, chPool, chTuft, chEye, chShut } from './heroBrush.js';
+import { CH_GOLD, CH_LEATHER, CH_SKIN, CH_WOOD, chCloth, chContour, chCurve, chFlow, chFringe, chHem, chInk, chSpiked, chTone, chFade, chPool, chTuft, chEye, chShut, chLockShade } from './heroBrush.js';
 import { CH_LIGHT, CH_STAFF, CH_WAIST, chLight, chLook, chStage, chStride } from './heroStage.js';
 import { CH_GUARD, chBuckle, chGrip, chKnuckle, chLamp, chLeg, chRope, chSleeve, chSpread, chStar, chStarPath, chBoot } from './heroGear.js';
 
@@ -228,10 +228,11 @@ function hpBackHair(g, P, w, r) {
   const T = (x, y, k) => [x + w * k, y - r * 4 * k];
   const tips = [T(-31, 24, 0.7), T(-46, 8.6, 0.9), T(-56, -13, 1.1), T(-45, -34, 0.9), T(-28, -45, 0.6)];
   const dips = [[-23, 12.4], [-30, -3], [-30, -19], [-19.6, -31.4]];
-  penPart(g, P.hairShade, p => chContour(p, [
+  const shape = [
     [-4, 23, 0], [...tips[0], 3], [...dips[0], -2], [...tips[1], 3.6], [...dips[1], -3], [...tips[2], 4.4], [...dips[2], -3.4], [...tips[3], 3.2], [...dips[3], -2.6], [...tips[4], 1.8], [0, -36, -2.4],
     [22, -20, 6], [18, 12, 4],
-  ]), { line: 1.2, ink: P.hairInk, shade: P.hairDeep, sx: 1.4, sy: 5.4, inside: c => chPool(c, -6, 0, 30, P.hairDeep, 1) });
+  ];
+  penPart(g, P.hairShade, p => chContour(p, shape), { line: 1.2, ink: P.hairInk, shade: P.hairDeep, sx: 1.4, sy: 5.4, hull: chSpiked(shape), inside: c => chPool(c, -6, 0, 30, P.hairDeep, 1) });
   for (const [a, b, c, q] of [[dips[0], [-15, 8], [-8, 4], 1.2], [dips[1], [-22, -4.4], [-14, -5], 1.3], [dips[2], [-22, -18], [-14, -14.6], 1.3], [dips[3], [-14, -27.6], [-8, -23], 1.1]]) chInk(g, P.hairInk, q, [a, b, c], 1, 0);
   // 갈래마다 결 두 줄: 밝은 것과 어두운 것
   const strand = (tip, x, y, q, col) => chInk(g, col, q, [[lerp(x, tip[0], 0.8), lerp(y, tip[1], 0.84)], [lerp(x, tip[0], 0.4), lerp(y, tip[1], 0.34)], [x + 4, y + 0.6]], 0, 0);
@@ -311,17 +312,7 @@ function hpFrontHair(g, P, w) {
       chPool(c, -7, -30, 22, P.hairLight, 0.5, 0.5);
       // 다발마다 오른쪽 가장자리가 그늘진다: 골 바로 왼쪽을 따라 끝으로 갈수록 넓어진다
       for (const [tip, dip, q, from] of [[T.side, D.side, 5, 0.34], [T.l1, D.l, 2.8, 0.6], [T.l2, D.lc, 4.4, 0.4], [T.c1, D.c, 3, 0.6], [T.c2, D.cr, 6.4, 0.36], [T.r1, D.r, 3.4, 0.56], [T.r2, D.far, 3.2, 0.56]]) {
-        const up = flow(...dip, from, 1);
-        const side = flow(...dip, from, 1, -q * 0.62);
-        c.fillStyle = P.hairShade;
-        c.beginPath();
-        c.moveTo(...up[0]);
-        for (const u of up) c.lineTo(...u);
-        c.lineTo(tip[0] + 1.4, tip[1] + 1);
-        c.quadraticCurveTo(side[5][0], side[5][1] * 0.6 + tip[1] * 0.4, ...side[5]);
-        for (let i = 4; i >= 0; i--) c.lineTo(...side[i]);
-        c.closePath();
-        c.fill();
+        chLockShade(c, P.hairShade, flow, tip, dip, q, from);
       }
       chTone(c, P.hairShade, [[31, -14], [25, -26], [20, -28.6], [23.6, -18], [24.6, -6], [27, 12], [33, 8]], 0.9);
     },

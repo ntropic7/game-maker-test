@@ -3,6 +3,7 @@
 import { TAU } from '../core/math.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { eaGlow, eaFlame } from './emberArt.js';
+import { figDrawPerson } from './figureArt.js';
 import { taBee, taBoomerang, taChain, taColor, taFlail, taFleck, taGong, taHive, taHoop, taMine, taSwatter, taTop, taWhirl, taCoilBase, taBomb } from './toolArt.js';
 
 const KI_INK = '#1a1016';
@@ -574,17 +575,14 @@ Object.assign(KI_DRAW, {
     kiShape(g, kiGrad(g, 0, 18, 0, 50, '#fff2b0', '#ff9a3a'), kiBox(26, 19, 24, 28, 8));
     kiShape(g, '#6a4326', kiBox(29, 46, 18, 5, 2));
   },
-  long(g) {
-    [[12, 0.82, '#7ad0c0'], [32, 1, '#ffb27a'], [52, 0.82, '#c8a0ff']].forEach(([x, s, color]) => {
-      kiShape(g, color, c => {
-        c.moveTo(x - 9 * s, 56);
-        c.quadraticCurveTo(x - 9 * s, 34, x, 34);
-        c.quadraticCurveTo(x + 9 * s, 34, x + 9 * s, 56);
-        c.closePath();
-      });
-      kiShape(g, '#f6d2ad', kiDot(x, 25, 8 * s));
-      kiShape(g, '#4a2c1a', c => c.arc(x, 23, 8.4 * s, Math.PI * 0.95, Math.PI * 2.05), 0);
-    });
+  long(g) { // 줄 선 주민 셋: 판 안의 그 사람들
+    for (const [x, y, variant] of [[12.4, 57.4, 2], [30, 58.8, 1], [47.6, 60.2, 3]]) {
+      g.save();
+      g.translate(x, y);
+      g.scale(0.94, 0.94);
+      figDrawPerson(g, 0, false, { variant }, null, 1);
+      g.restore();
+    }
   },
   knot(g) {
     g.lineCap = 'round';

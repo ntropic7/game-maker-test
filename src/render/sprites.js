@@ -4,7 +4,7 @@
 import { TAU } from '../core/math.js';
 import { penMirror } from './pen.js';
 import { vxWhiten } from './vfxArt.js';
-import { figDrawKid, figDrawPerson } from './figureArt.js';
+import { FIG_BEAT, figDrawKid, figDrawPerson } from './figureArt.js';
 import { heroSteps } from './heroStage.js';
 import { heroDrawPio } from './heroPio.js';
 import { heroDrawDaol } from './heroDaol.js';
@@ -169,16 +169,17 @@ function drawPontoonBoat(ctx, variant) {
   ctx.stroke();
 }
 
-// hero = 주인공 그림(한 장에 획이 수백 개): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓰고(장수가 절반), 미리 굽기는 토막 내어 여러 프레임에 나눈다
+// fine = 사람 그림(한 장에 획이 수백 개): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓰고(장수가 절반), 미리 굽기는 토막 내어 여러 프레임에 나눈다
+// hero = 조종하는 세 사람: 모습(look)이 바뀌고, 쓰러진 자세는 두 장이면 된다
 const SPEC = {
   // variant 0 피오, 1 피오+목도리, 2 다올(보라 망토), 3 다올+목도리(v0.17 새 캐릭터: 같은 몸에 보라 팔레트)
   // look = v0.22 외형 열쇠(무기마다 큰 모습). 눕는 그림(pose 'down')은 등불을 내려놓고 무릎을 꿇는다
-  pio: { w: 110, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => (o.variant >= 2 ? heroDrawDaol : heroDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
-  villager: { w: 56, h: 64, foot: 57, art: 0.78, draw: (ctx, f, o) => figDrawPerson(ctx, f, o.moving, o, o.pose || 'walk', o.lit) },
-  kid: { w: 52, h: 50, foot: 43, art: 0.9, draw: (ctx, f, o) => figDrawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
+  pio: { w: 110, h: 80, foot: 70, art: 0.8, hero: true, fine: true, draw: (ctx, f, o) => (o.variant >= 2 ? heroDrawDaol : heroDrawPio)(ctx, f, o.moving, o.pose, o.variant % 2 === 1, o.look) },
+  villager: { w: 60, h: 64, foot: 57, art: 0.78, fine: true, folk: true, draw: (ctx, f, o) => figDrawPerson(ctx, f, o.moving, o, o.pose || 'walk', o.lit) },
+  kid: { w: 54, h: 56, foot: 49, art: 0.9, fine: true, folk: true, draw: (ctx, f, o) => figDrawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
   cannon: { w: 44, h: 20, foot: 10, art: 1, static: true, draw: (ctx, f, o) => prDrawCannon(ctx, o.variant || 0) },
   // 도담(설치 캐릭터). variant 1 = 망치 휘두르는 중(등 망치 없음), look 'A' = 불꽃 요새 갑옷, pose crouch = 쓰러짐
-  dodam: { w: 90, h: 80, foot: 70, art: 0.8, hero: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
+  dodam: { w: 90, h: 80, foot: 70, art: 0.8, hero: true, fine: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
   turretBase: { w: 34, h: 28, foot: 21, art: 1, static: true, draw: ctx => prDrawTurretBase(ctx) },
   mineEgg: { w: 20, h: 24, foot: 19, art: 1, static: true, draw: (ctx, f, o) => prDrawMine(ctx, o.variant === 1) },
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
@@ -226,7 +227,7 @@ export function createSprites() {
   // 미리 굽기 대기열: [kind, frame, opts] 또는 함수(다른 모듈의 캐시 굽기). 프레임마다 정해진 시간만큼 처리한다.
   const queue = [];
   const queued = new Set();
-  let baking = null; // 토막 내어 굽는 중인 주인공 한 장(제너레이터)
+  let baking = null; // 토막 내어 굽는 중인 사람 그림 한 장(제너레이터)
   const heroSheets = [null, null];
   let firsts = new Set();
 
@@ -263,33 +264,48 @@ export function createSprites() {
 
   // 주민으로 나오는 도담도 주인공 도담 그림을 조금 작게 쓴다(figureArt figDrawPerson과 같은 크기). 쓰러진 자세는 두 장(등불이 깜빡일 뿐)이면 된다
   const spFriend = o => ({ ...o, named: null, lit: 0, variant: 0, pose: o.pose === 'crouch' ? 'crouch' : null, scale: (o.scale || 1) * 0.741 });
-  const spStep = (spec, frame, o) => (spec.static ? 0 : spec.hero && o.pose ? frame % 2 : frame % SPRITE_FRAMES);
+  // 되풀이되는 장은 한 번만 굽는다: 주민의 손 흔들기 · 만세는 네 장이 한 바퀴, 서서 쉬는 숨은 두 걸음에 한 장.
+  // 눈은 네 바퀴(약 3.6초)에 한 번, 한 장 동안만 감는다. 바퀴마다 감으면 1초에 한두 번이라 눈이 떨리는 것처럼 보인다
+  const spStep = (spec, frame, o) => {
+    if (spec.static) return 0;
+    if (spec.hero && o.pose) return frame % 2;
+    const f = frame % SPRITE_FRAMES;
+    if (o.moving && o.pose !== 'crouch' && o.pose !== 'cheer') return f;
+    const blink = Math.floor(frame / SPRITE_FRAMES) % 4 === 0;
+    if (spec.hero) return f === 5 && !blink ? 4 : f;
+    if (!spec.folk) return f;
+    if (f === 4 && blink && o.pose !== 'cheer') return 4; // 4번 장 = 눈을 감은 0번 장
+    if (o.pose === 'crouch' || o.pose === 'cheer') return f % FIG_BEAT;
+    return f === 4 || f === 5 ? 0 : f - (f % 2);
+  };
   function keyOf(kind, frame, o, lit, flip) {
     // 이름 있는 주민은 외형이 이름으로 정해져 variant를 쓰지 않는다: 키에서 빼야 미리 구운 그림이 그대로 맞는다.
     const variant = kind === 'villager' && o.named ? 0 : o.variant || 0;
+    // 웅크리거나 만세할 때는 걸음이 없고, 'walk' · 'idle'은 자세를 적지 않은 것과 같은 그림이다
+    const still = o.pose === 'crouch' || o.pose === 'cheer' || o.pose === 'down';
     // v0.22 look = 주인공 외형 열쇠(무기마다 큰 모습, signatureFx.lookKey). 같은 열쇠면 같은 그림이라 캐시를 같이 쓴다
-    return `${kind}|${frame}|${o.moving ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${o.pose || ''}|${flip}|${o.white ? 1 : 0}|${o.skin || ''}|${o.look || ''}`;
+    return `${kind}|${frame}|${o.moving && !still ? 1 : 0}|${variant}|${lit}|${o.named || ''}|${still ? o.pose : ''}|${flip}|${o.white ? 1 : 0}|${o.skin || ''}|${o.look || ''}`;
   }
 
   function buildOpts(o, lit) {
     return { moving: !!o.moving, variant: o.variant || 0, lit, named: o.named || null, pose: o.pose || null, white: !!o.white, skin: o.skin || null, look: o.look || '' };
   }
 
-  // 미리 굽기 하나: 이미 있으면 건너뛴다. 주인공 그림이면 남은 토막(제너레이터)을 돌려준다.
+  // 미리 굽기 하나: 이미 있으면 건너뛴다. 사람 그림이면 남은 토막(제너레이터)을 돌려준다.
   function warm(kind, frame, o) {
     if (kind === 'villager' && o.named === 'dodam') return warm('dodam', frame, spFriend(o));
     const spec = SPEC[kind];
     if (!spec) return null;
     const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-    const flip = o.flip && !spec.hero ? 1 : 0;
+    const flip = o.flip && !spec.fine ? 1 : 0;
     const f = spStep(spec, frame, o);
     const key = keyOf(kind, f, o, lit, flip);
     if (cache.has(key)) return null;
-    if (spec.hero && !o.white) return bakeHero(spec, f, buildOpts(o, lit), key);
+    if (spec.fine && !o.white) return bakeFine(spec, f, buildOpts(o, lit), key);
     cache.set(key, build(kind, spec, f, buildOpts(o, lit), flip));
     return null;
   }
-  function* bakeHero(spec, frame, opts, key) {
+  function* bakeFine(spec, frame, opts, key) {
     const into = cache; // 굽는 사이에 배율이 바뀌면 버린다
     const [sprite, sctx] = blank(spec, 0);
     const steps = heroSteps(() => spec.draw(sctx, frame, opts), heroSheets);
@@ -328,20 +344,20 @@ export function createSprites() {
       if (!spec) return;
       const frame = spStep(spec, Math.floor((o.time || 0) * (o.frameRate || 9)), o);
       const lit = typeof o.lit === 'number' ? o.lit : o.lit ? 1 : 0;
-      const flip = o.flip && !spec.hero ? 1 : 0;
+      const flip = o.flip && !spec.fine ? 1 : 0;
       const key = keyOf(kind, frame, o, lit, flip);
       let sprite = cache.get(key);
       if (!sprite) {
-        let old = stale && (spec.hero || spentMs > BUILD_BUDGET_MS) ? stale.get(key) : null;
-        // 주인공은 다음 걸음이 아직 안 구워졌으면 가까운 앞 걸음으로 한두 프레임 버틴다
-        if (!old && spec.hero && !o.white) for (let i = 1; i < SPRITE_FRAMES && !old; i++) old = cache.get(keyOf(kind, (frame + SPRITE_FRAMES - i) % SPRITE_FRAMES, o, lit, flip));
+        let old = stale && (spec.fine || spentMs > BUILD_BUDGET_MS) ? stale.get(key) : null;
+        // 사람은 다음 걸음이 아직 안 구워졌으면 가까운 앞 걸음으로 한두 프레임 버틴다
+        if (!old && spec.fine && !o.white) for (let i = 1; i < SPRITE_FRAMES && !old; i++) old = cache.get(keyOf(kind, (frame + SPRITE_FRAMES - i) % SPRITE_FRAMES, o, lit, flip));
         // 목도리를 막 두른 피오 · 다올: 두른 그림이 될 때까지 두르기 전 그림으로 버틴다
         if (!old && kind === 'pio' && o.variant % 2 && !o.white) old = cache.get(keyOf(kind, frame, { ...o, variant: o.variant - 1 }, lit, flip));
         if (old) {
           sprite = old;
           if (!queued.has(key)) {
             queued.add(key);
-            queue[spec.hero ? 'unshift' : 'push']([kind, frame, { ...o, lit }, key]);
+            queue[spec.fine ? 'unshift' : 'push']([kind, frame, { ...o, lit }, key]);
           }
         } else {
           const t0 = performance.now();
@@ -358,7 +374,7 @@ export function createSprites() {
       if (alpha !== 1) ctx.globalAlpha = alpha;
       const w = spec.w * scale;
       const h = spec.h * scale;
-      if (spec.hero && o.flip) {
+      if (spec.fine && o.flip) {
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(-1, 1);

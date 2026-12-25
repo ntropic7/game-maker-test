@@ -2,7 +2,7 @@
 // 판 안 그림(인물 · 나방 · 불꽃 · 포탑 · 땅)을 그대로 써서 한 번 싸우는 모습을 되풀이한다. 넘치는 연출 없이 "무엇을 하면 무엇이 되는가"만.
 // 그림 좌표는 판 단위 240×171(7:5). xsMount(canvas, id, reduced) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { eaEnemy, eaFlame, eaGlow, eaHero, eaSprite } from '../render/emberArt.js';
+import { eaBeat, eaEnemy, eaFlame, eaGlow, eaHero, eaSprite } from '../render/emberArt.js';
 import { faTurret } from '../render/formArt.js';
 import { gdPaintScene } from '../render/groundArt.js';
 import { HERO_GRIP } from '../render/heroDodam.js';
@@ -131,7 +131,7 @@ function xsDodam(g, clock) {
   const dir = blow === 4 || (t > 3.8 && t < 4.6) ? -1 : 1;
   items.push([hy, () => {
     eaGlow(g, '#ffb060', hx, hy - 20, 34, 0.35);
-    eaSprite(g, 'dodam', hx, hy, 0.95, { moving, variant: swing >= 0 ? 1 : 0 }, Math.floor(clock * 10) % 8, dir < 0);
+    eaSprite(g, 'dodam', hx, hy, 0.95, { moving, variant: swing >= 0 ? 1 : 0 }, eaBeat(clock, moving), dir < 0);
     if (swing < 0) return;
     const th = lerp(-Math.PI / 2 - 1.05, 0.62, clamp(swing / 0.7, 0, 1) ** 2);
     g.save();

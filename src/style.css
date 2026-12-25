@@ -381,7 +381,7 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 .village-say:empty { display: none; }
 .village-say.go { animation: say-pop 4.6s ease-out both; }
 @keyframes say-pop { 0% { opacity: 0; transform: translate(-50%, 8px) scale(0.9); } 5% { opacity: 1; transform: translate(-50%, 0); } 90% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -4px); } }
-.village-say::after { content: ''; position: absolute; left: calc(50% + var(--tip, 0px)); bottom: -8px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; }
+.village-say::after { content: ''; position: absolute; left: calc(50% + var(--tip, 0px)); bottom: calc(-8px - var(--rise, 0px)); margin-left: -7px; border: 7px solid transparent; border-top-width: calc(7px + var(--rise, 0px)); border-bottom: 0; }
 .village-say b { display: block; font-size: 12px; font-weight: 800; color: #a0521e; }
 
 .village-say.unknown b { color: #9fdcff; }
