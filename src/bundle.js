@@ -50184,7 +50184,7 @@ const EF_SHAPES = Object.freeze({ thunder: 'spark', flame: 'dot', frost: 'spark'
 function createEvoFx({ ctx, camera, particles }) {
   let clock = 0;
   let items = []; // { kind, t, dur, … }
-  let fusing = null; // 진화 연출 { weapon, el, x, y, t, popped }
+  let fusing = null; // 진화 연출 { weapon, el, t, popped }
   let tail = []; // 여왕벌이 지난 자리
   let cloudK = 0;
   let sprayK = 0;
@@ -50245,7 +50245,7 @@ function createEvoFx({ ctx, camera, particles }) {
       case 'queenDash':
         return true;
       case 'fused':
-        fusing = { weapon: event.weapon, el: event.el, x: event.x, y: event.y, t: 0, popped: false };
+        fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false };
         return true;
       case 'fuseWipe': {
         const color = taColor(event.el);
@@ -50535,7 +50535,8 @@ function createEvoFx({ ctx, camera, particles }) {
   }
   function drawTop(state, drawHero) {
     if (!fusing) return;
-    const { x, y, el, weapon, t } = fusing;
+    const { el, weapon, t } = fusing;
+    const { x, y } = state.player; // 판이 다시 움직이면 주인공을 따라간다(제자리에 남은 이름이 주인공을 가렸다)
     const color = taColor(el);
     const P = vxPalette(color);
     const out = clamp((t - EF_STOP) / 0.32, 0, 1);
@@ -50601,13 +50602,13 @@ function createEvoFx({ ctx, camera, particles }) {
         ctx.drawImage(evWhite(flash), x - 32 * s, cy - 32 * s, 64 * s, 64 * s);
         ctx.globalAlpha = 1;
       }
-      // 새 이름
+      // 새 이름: 무기는 머리 위, 이름은 발밑. 주인공은 가리지 않는다
       const grow = clamp((k - 0.05) / 0.12, 0, 1);
       const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
       if (name) {
         const size = 34 * (1.5 - 0.5 * easeOutCubic(grow));
         ctx.globalAlpha = grow * (1 - clamp((t - EF_NAME) / 0.3, 0, 1));
-        ctx.drawImage(name.canvas, x - (name.w * size) / 2, cy + 76 - (name.h * size) / 2, name.w * size, name.h * size);
+        ctx.drawImage(name.canvas, x - (name.w * size) / 2, y + 34 - (name.h * size) / 2, name.w * size, name.h * size);
       }
     }
     ctx.restore();
@@ -51691,6 +51692,7 @@ const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과�
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
 const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
+const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
 const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
@@ -51838,7 +51840,7 @@ function createRenderer(canvas) {
     }
     return scenes.ferry;
   }
-  // 시작 화면에서 쉬는 동안: 판 그림은 그리지 않고, 첫 판에 쓸 것만 조금씩 미리 굽는다(주인공 · 이펙트 · 주민 · 흔한 몹 · 카드에 뜨는 무기 그림).
+  // 시작 화면에서 쉬는 동안: 판 그림은 그리지 않고, 첫 판에 쓸 것을 조금씩 미리 굽는다(주인공 · 카드에 뜨는 무기 그림 · 주민 · 몹과 보스 · 이펙트).
   // v0.29: 여기서 굽던 나루 땅은 뺐다(2탄은 아직 못 간다. 가게 되면 sceneFor가 그 자리에서 굽는다)
   let titleWarm = false;
   function idle(dt) {
@@ -51857,6 +51859,11 @@ function createRenderer(canvas) {
           sprites.prewarm('villager', f, { variant, moving: false, pose: 'crouch', lit: false });
           sprites.prewarm('villager', f, { variant, moving: true, lit: true });
         }
+        // v0.30 붓질이 들어간 몹은 한 장에 1~3ms, 모두 1초쯤 걸린다. 첫 판 앞머리 7초가 그만큼 무거워서 시작 화면이 열려 있는 동안 다 굽는다
+        warmMobs();
+        bestiary.prewarm(null);
+        beasts.prewarm(null);
+        warmBosses();
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
@@ -51990,15 +51997,24 @@ function createRenderer(canvas) {
     if (next === 'title') snapCamera(camera, TITLE_WORLD.lighthouse.x, TITLE_WORLD.lighthouse.y - 40);
   }
 
-  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤의 적 팔레트 전부(프레임·자세·좌우·피격 흰빛),
-  // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
-  function queuePrewarm(state) {
-    sprites.clearQueue();
+  // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
+  function warmMobs() {
     for (const white of [false, true]) {
       for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { skin: skins.moth, white });
       for (const variant of [0, 1, 2]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.biter; f++) sprites.prewarm('biter', f, { variant, flip, white, skin: skins.biter });
       for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white, skin: skins.lump });
     }
+  }
+  // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
+  function warmBosses() {
+    for (const kind of ['kingBurr', 'queenSpider', 'beetle']) for (const bake of bossArtWarm(kind)) sprites.prewarm(bake);
+  }
+
+  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤의 적 팔레트 전부(프레임·자세·좌우·피격 흰빛),
+  // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
+  function queuePrewarm(state) {
+    sprites.clearQueue();
+    warmMobs();
     // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
     const moruDue = Boolean(state.meta && !state.meta.forge);
     const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
@@ -52043,8 +52059,7 @@ function createRenderer(canvas) {
     legend.prewarm(state);
     seals.prewarm(state);
     sig.prewarm(state);
-    // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
-    if (state.night && state.night.acts) for (const kind of ['kingBurr', 'queenSpider', 'beetle']) for (const bake of bossArtWarm(kind)) sprites.prewarm(bake);
+    if (state.night && state.night.acts) warmBosses();
     const char = heroOf(state);
     for (let f = 0; f < 2; f++) { // 쓰러진 자세(지는 순간 끊기지 않게)
       if (char === 'dodam') sprites.prewarm('dodam', f, { moving: false, pose: 'crouch', variant: 0 });
@@ -53400,11 +53415,11 @@ function createRenderer(canvas) {
     if (!hidden) return;
     const down = state.phase === 'fallen' || state.result === 'fallen';
     if (state.experiment === 'builder') {
-      roster.drawHero(pl, state, 0.6, down, heroLook, 0, heroTurn(pl, state));
+      roster.drawHero(pl, state, GHOST_ALPHA, down, heroLook, 0, heroTurn(pl, state));
       return;
     }
     // 다올(weaver)은 보라 망토 팔레트(variant +2)를 그대로 쓴다.
-    roster.drawRunner(pl, state, 0.6, down, (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, down ? '' : heroLook, 0, heroTurn(pl, state));
+    roster.drawRunner(pl, state, GHOST_ALPHA, down, (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, down ? '' : heroLook, 0, heroTurn(pl, state));
   }
 
   // 떨어진 주민: 되찾기 원형 타이머(남은 시간이 줄어들수록 붉어지고, 30% 아래면 흰 깜빡임)
@@ -64126,9 +64141,12 @@ function uiKitRunBag(summary) {
   const main = list.filter(item => item.cat === 'weapon');
   const rest = list.filter(item => item.cat !== 'weapon');
   const tile = item => `<span class="kb-tile${item.fused ? ' fused' : ''}"${uiKbTint(item.el)}><span class="kb-ic">${uiKitIcon(item, item.fused ? item.el : null)}</span><b>${uiEsc(item.name)}</b><span class="kb-lv">${uiKbLevel(item)}</span></span>`;
+  // 무기가 많으면 두 줄로 나눈다: 여섯부터, 좁은 폰(--s)은 다섯부터
+  const n = main.length;
+  const half = Math.ceil(n / 2);
   const small = item => `<i class="bs-slot kb ${item.cat === 'element' ? 'e' : 'w'}"${uiKbTint(item.el)}>${uiKitIcon(item)}<span class="bs-pips">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span></i>`;
   return `<section class="run-kit" id="result-bag" role="img" aria-label="${uiEsc(`이번 판 무기: ${list.map(item => `${item.name} ${uiKbWord(item)}`).join(', ')}`)}">
-      <div class="kb-grid" aria-hidden="true">${main.map(tile).join('')}</div>${rest.length ? `<span class="rk-rest" aria-hidden="true">${rest.map(small).join('')}</span>` : ''}
+      <div class="kb-grid" style="--n:${n > 5 ? half : n};--s:${n > 4 ? half : n}" aria-hidden="true">${main.map(tile).join('')}</div>${rest.length ? `<span class="rk-rest" aria-hidden="true">${rest.map(small).join('')}</span>` : ''}
     </section>`;
 }
 

@@ -4536,3 +4536,36 @@ test('411×829 v0.29 판이 끝나는 순간 HUD가 물러난다: 새벽은 바�
     await env.close();
   }
 });
+
+// v0.30 다올 판에서 드러남: 무기를 여섯 넘게 주우면 결과의 무기 칸이 한 줄에 서서 접은 폰(폭 411) 밖으로 나갔다
+test('결과의 무기 칸(v0.30): 셋부터 여덟까지 좁은 폰 · 접은 폰 · 펼친 폰에서 화면 안에 들고, 많으면 두 줄로 고르게 나뉜다', async () => {
+  const env = await openHarness({ width: 411, height: 829 });
+  const { page } = env;
+  const bag = ['split', 'hive', 'gong', 'top', 'boomerang', 'meteor', 'swatter', 'landmine'];
+  try {
+    for (const [width, height, single] of [[320, 568, 4], [360, 640, 4], [411, 829, 5], [749, 702, 5]]) {
+      await page.setViewportSize({ width, height });
+      for (let n = 3; n <= bag.length; n++) {
+        const own = bag.slice(0, n);
+        await showResultCase(page, {
+          summary: { ...RESULT_WIN.summary, items: { ...Object.fromEntries(own.map(id => [id, 5])), thunder: 3, frost: 2, venom: 3, boots: 2 }, fusions: [{ weapon: 'hive', el: 'thunder', t: 200 }], evolutions: [{ id: 'hive', el: 'thunder' }] },
+          result: RESULT_WIN.result,
+        });
+        await page.waitForSelector('#result-bag .kb-tile');
+        assert.deepEqual(await overflowX(page), [], `폭 ${width} · 무기 ${n}개 가로 넘침`);
+        const rows = await page.$$eval('#result-bag .kb-grid .kb-tile', list => {
+          const by = new Map();
+          for (const el of list) { const r = el.getBoundingClientRect(); const y = Math.round(r.top); by.set(y, [...(by.get(y) || []), Math.round(r.width)]); }
+          return [...by.values()];
+        });
+        assert.equal(rows.flat().length, n);
+        assert.deepEqual(rows.map(row => row.length), n <= single ? [n] : [Math.ceil(n / 2), Math.floor(n / 2)], `폭 ${width} · 무기 ${n}개 줄 나눔`);
+        assert.ok(rows.flat().every(w => w >= 50), `폭 ${width} · 무기 ${n}개 칸 너비 ${JSON.stringify(rows)}`);
+      }
+    }
+    assert.match(await page.getAttribute('#result-bag', 'aria-label'), /번개 여왕벌/);
+    assert.deepEqual(env.errors, []);
+  } finally {
+    await env.close();
+  }
+});

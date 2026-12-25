@@ -28,7 +28,7 @@ const EF_SHAPES = Object.freeze({ thunder: 'spark', flame: 'dot', frost: 'spark'
 export function createEvoFx({ ctx, camera, particles }) {
   let clock = 0;
   let items = []; // { kind, t, dur, … }
-  let fusing = null; // 진화 연출 { weapon, el, x, y, t, popped }
+  let fusing = null; // 진화 연출 { weapon, el, t, popped }
   let tail = []; // 여왕벌이 지난 자리
   let cloudK = 0;
   let sprayK = 0;
@@ -89,7 +89,7 @@ export function createEvoFx({ ctx, camera, particles }) {
       case 'queenDash':
         return true;
       case 'fused':
-        fusing = { weapon: event.weapon, el: event.el, x: event.x, y: event.y, t: 0, popped: false };
+        fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false };
         return true;
       case 'fuseWipe': {
         const color = taColor(event.el);
@@ -379,7 +379,8 @@ export function createEvoFx({ ctx, camera, particles }) {
   }
   function drawTop(state, drawHero) {
     if (!fusing) return;
-    const { x, y, el, weapon, t } = fusing;
+    const { el, weapon, t } = fusing;
+    const { x, y } = state.player; // 판이 다시 움직이면 주인공을 따라간다(제자리에 남은 이름이 주인공을 가렸다)
     const color = taColor(el);
     const P = vxPalette(color);
     const out = clamp((t - EF_STOP) / 0.32, 0, 1);
@@ -445,13 +446,13 @@ export function createEvoFx({ ctx, camera, particles }) {
         ctx.drawImage(evWhite(flash), x - 32 * s, cy - 32 * s, 64 * s, 64 * s);
         ctx.globalAlpha = 1;
       }
-      // 새 이름
+      // 새 이름: 무기는 머리 위, 이름은 발밑. 주인공은 가리지 않는다
       const grow = clamp((k - 0.05) / 0.12, 0, 1);
       const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
       if (name) {
         const size = 34 * (1.5 - 0.5 * easeOutCubic(grow));
         ctx.globalAlpha = grow * (1 - clamp((t - EF_NAME) / 0.3, 0, 1));
-        ctx.drawImage(name.canvas, x - (name.w * size) / 2, cy + 76 - (name.h * size) / 2, name.w * size, name.h * size);
+        ctx.drawImage(name.canvas, x - (name.w * size) / 2, y + 34 - (name.h * size) / 2, name.w * size, name.h * size);
       }
     }
     ctx.restore();

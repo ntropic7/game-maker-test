@@ -2285,8 +2285,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .kb-share li > b { text-align: right; font-variant-numeric: tabular-nums; }
 /* 결과의 가방 */
 .run-kit { display: grid; }
-.run-kit .kb-grid { display: flex; justify-content: center; }
-.run-kit .kb-tile { flex: 0 1 84px; }
+.run-kit .kb-grid { grid-template-columns: repeat(var(--n), minmax(0, 84px)); justify-content: center; }
+@media (max-width: 370px) { .run-kit .kb-grid { grid-template-columns: repeat(var(--s), minmax(0, 84px)); } }
 .run-kit .kb-tile b { padding: 0 3px; font-size: 12px; text-wrap: balance; }
 .run-kit .kb-ic { height: auto; aspect-ratio: 1; }
 .rk-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 6px; }

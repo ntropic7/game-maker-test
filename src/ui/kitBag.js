@@ -158,9 +158,12 @@ export function uiKitRunBag(summary) {
   const main = list.filter(item => item.cat === 'weapon');
   const rest = list.filter(item => item.cat !== 'weapon');
   const tile = item => `<span class="kb-tile${item.fused ? ' fused' : ''}"${uiKbTint(item.el)}><span class="kb-ic">${uiKitIcon(item, item.fused ? item.el : null)}</span><b>${uiEsc(item.name)}</b><span class="kb-lv">${uiKbLevel(item)}</span></span>`;
+  // 무기가 많으면 두 줄로 나눈다: 여섯부터, 좁은 폰(--s)은 다섯부터
+  const n = main.length;
+  const half = Math.ceil(n / 2);
   const small = item => `<i class="bs-slot kb ${item.cat === 'element' ? 'e' : 'w'}"${uiKbTint(item.el)}>${uiKitIcon(item)}<span class="bs-pips">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span></i>`;
   return `<section class="run-kit" id="result-bag" role="img" aria-label="${uiEsc(`이번 판 무기: ${list.map(item => `${item.name} ${uiKbWord(item)}`).join(', ')}`)}">
-      <div class="kb-grid" aria-hidden="true">${main.map(tile).join('')}</div>${rest.length ? `<span class="rk-rest" aria-hidden="true">${rest.map(small).join('')}</span>` : ''}
+      <div class="kb-grid" style="--n:${n > 5 ? half : n};--s:${n > 4 ? half : n}" aria-hidden="true">${main.map(tile).join('')}</div>${rest.length ? `<span class="rk-rest" aria-hidden="true">${rest.map(small).join('')}</span>` : ''}
     </section>`;
 }
 
