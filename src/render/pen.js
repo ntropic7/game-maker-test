@@ -41,7 +41,8 @@ export function penFigure(g, draw, line = 2, halo = 0, haloColor = '') {
   [penStage, penGrow, penTint, penFlip] = saved;
 }
 
-// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroArt.js)
+// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroStage.js)
+// color = null이면 조각마다 제 안쪽 선 색을 어둡게 써서 두른다(머리카락은 밤색, 망토는 청록 먹선)
 export function penOutline(g, draw, line, color = PEN_INK) {
   const saved = [penStage, penGrow, penTint];
   penStage = 1;
@@ -65,14 +66,25 @@ function penCrescent(g, path, color, dx, dy) {
   g.fill('evenodd');
 }
 
+const penDeeps = new Map();
+function penDeep(ink) {
+  if (!ink || ink[0] !== '#') return PEN_INK;
+  if (!penDeeps.has(ink)) {
+    const at = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+    penDeeps.set(ink, `rgb(${[1, 3, 5].map(i => Math.round(at(ink, i) * 0.5 + at(PEN_INK, i) * 0.5)).join(',')})`);
+  }
+  return penDeeps.get(ink);
+}
+
 // 조각 하나. o: shade(오른쪽 아래 그늘색) · light(왼쪽 위 빛색) · sx/sy(그늘 폭) · lx/ly(빛 폭) · line(안쪽 선 굵기, 0 = 없음) · ink(안쪽 선 색) · inside(오려 낸 안쪽에 무늬)
 export function penPart(g, fill, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    g.fillStyle = penTint;
+    const tint = penTint || penDeep(o.ink);
+    g.fillStyle = tint;
     g.fill();
-    g.strokeStyle = penTint;
+    g.strokeStyle = tint;
     g.lineWidth = penGrow * 2;
     g.lineJoin = 'round';
     g.stroke();
@@ -108,7 +120,7 @@ export function penLimb(g, color, width, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    g.strokeStyle = penTint;
+    g.strokeStyle = penTint || penDeep(o.ink);
     g.lineWidth = width + penGrow * 2;
     g.stroke();
     return;

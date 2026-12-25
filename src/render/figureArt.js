@@ -1,8 +1,8 @@
-// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroArt.js.
+// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroPio · heroDaol · heroDodam.js.
 // 비스듬히 오른쪽을 보고, 걸으면 몸이 앞으로 쏠리고 자락이 뒤로 날린다. 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
 // 모든 함수는 (g, f, …) 꼴. 원점은 발밑 가운데, 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
 import { TAU } from '../core/math.js';
-import { heroDrawDodam } from './heroArt.js';
+import { heroDrawDodam } from './heroDodam.js';
 import { penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penFill, penShadow, penGlow } from './pen.js';
 
 const FIG_FRAMES = 8;

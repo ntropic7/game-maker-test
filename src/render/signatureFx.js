@@ -26,7 +26,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
 import { BA_R, baPoseSeen, baCenter } from './bossArt.js';
-import { HERO_ELEMENTS } from './heroArt.js';
+import { HERO_ELEMENTS } from './heroStage.js';
 
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';

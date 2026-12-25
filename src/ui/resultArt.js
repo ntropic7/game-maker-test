@@ -3,7 +3,7 @@
 // 풍경은 시작 화면 · 이야기와 같은 것(render/vistaArt.js), 사람과 몹은 판 안 그림이다. rvMount(...) → 멈추는 함수(동작 줄이기면 한 장만 그리고 null).
 import { TAU, clamp } from '../core/math.js';
 import { figDrawKid, figDrawPerson } from '../render/figureArt.js';
-import { heroShot } from '../render/heroArt.js';
+import { heroShot } from '../render/heroShot.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawTower, prDrawTree } from '../render/propArt.js';

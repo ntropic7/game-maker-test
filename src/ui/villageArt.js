@@ -13,7 +13,7 @@ import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { penBlob, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penShadow } from '../render/pen.js';
 import { figLantern } from '../render/figureArt.js';
-import { heroHammerHead } from '../render/heroArt.js';
+import { heroHammerHead } from '../render/heroDodam.js';
 import { vsNight } from '../render/vistaArt.js';
 
 const VA_HOUSES = 24;

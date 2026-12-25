@@ -3,7 +3,8 @@
 import { TAU } from '../core/math.js';
 import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
 import { figDrawKid, figDrawPerson } from './figureArt.js';
-import { heroDrawDodam, heroDrawPio } from './heroArt.js';
+import { heroDrawPio } from './heroPio.js';
+import { heroDrawDodam } from './heroDodam.js';
 import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestLarge, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';

@@ -5,7 +5,10 @@ import { TAU } from '../core/math.js';
 import { penMirror } from './pen.js';
 import { vxWhiten } from './vfxArt.js';
 import { figDrawKid, figDrawPerson } from './figureArt.js';
-import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio, heroSteps } from './heroArt.js';
+import { heroSteps } from './heroStage.js';
+import { heroDrawPio } from './heroPio.js';
+import { heroDrawDaol } from './heroDaol.js';
+import { heroDrawDodam, heroDrawHammer } from './heroDodam.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
 import { MB_BITER, MB_BITER_EYES, MB_LUMP, MB_LUMP_EYES, MB_MOTH, MB_MOTH_EYE, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 

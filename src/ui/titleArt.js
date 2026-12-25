@@ -6,7 +6,7 @@ import { TAU, clamp } from '../core/math.js';
 import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { baPose, drawBossBody, drawBossGlow } from '../render/bossArt.js';
-import { heroShot } from '../render/heroArt.js';
+import { heroShot } from '../render/heroShot.js';
 import { penGlow } from '../render/pen.js';
 import { vsNight } from '../render/vistaArt.js';
 

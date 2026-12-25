@@ -19641,7 +19641,8 @@ function penFigure(g, draw, line = 2, halo = 0, haloColor = '') {
   [penStage, penGrow, penTint, penFlip] = saved;
 }
 
-// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroArt.js)
+// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroStage.js)
+// color = null이면 조각마다 제 안쪽 선 색을 어둡게 써서 두른다(머리카락은 밤색, 망토는 청록 먹선)
 function penOutline(g, draw, line, color = PEN_INK) {
   const saved = [penStage, penGrow, penTint];
   penStage = 1;
@@ -19665,14 +19666,25 @@ function penCrescent(g, path, color, dx, dy) {
   g.fill('evenodd');
 }
 
+const penDeeps = new Map();
+function penDeep(ink) {
+  if (!ink || ink[0] !== '#') return PEN_INK;
+  if (!penDeeps.has(ink)) {
+    const at = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+    penDeeps.set(ink, `rgb(${[1, 3, 5].map(i => Math.round(at(ink, i) * 0.5 + at(PEN_INK, i) * 0.5)).join(',')})`);
+  }
+  return penDeeps.get(ink);
+}
+
 // 조각 하나. o: shade(오른쪽 아래 그늘색) · light(왼쪽 위 빛색) · sx/sy(그늘 폭) · lx/ly(빛 폭) · line(안쪽 선 굵기, 0 = 없음) · ink(안쪽 선 색) · inside(오려 낸 안쪽에 무늬)
 function penPart(g, fill, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    g.fillStyle = penTint;
+    const tint = penTint || penDeep(o.ink);
+    g.fillStyle = tint;
     g.fill();
-    g.strokeStyle = penTint;
+    g.strokeStyle = tint;
     g.lineWidth = penGrow * 2;
     g.lineJoin = 'round';
     g.stroke();
@@ -19708,7 +19720,7 @@ function penLimb(g, color, width, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    g.strokeStyle = penTint;
+    g.strokeStyle = penTint || penDeep(o.ink);
     g.lineWidth = width + penGrow * 2;
     g.stroke();
     return;
@@ -21256,140 +21268,351 @@ function createLighting() {
   };
 }
 
-// ── src/render/heroArt.js ──
-// v0.29 조종하는 세 사람(피오 · 다올 · 도담). 오너 12-25: "내가 컨트롤하는 캐릭터들 디자인이 간이디자인같아 좀 더 신경써줘".
-// 전 그림은 종 모양 옷 한 벌에 점 눈, 뭉툭한 손이었다. 이제는
-//   · 팔다리 · 손 · 허리가 보이는 몸에 옷을 겹쳐 입고, 머리카락 · 옷자락이 바람을 탄다
-//   · 눈은 흰자 · 눈동자 · 속눈썹까지 있고, 쓰는 물건은 쇠 · 나무 · 천이 저마다 다르게 칠해진다
-//   · 다 그린 뒤 한 번 더 빛을 얹는다: 등불 쪽은 따뜻하게, 반대쪽 아래는 푸르게(chStage)
-// 판에서의 키와 밝은 색 덩어리는 전과 같다(작은 화면에서 먼저 읽히는 것은 모양과 색이다).
-// 좌표: 발밑 가운데가 원점, 키 120. 부르는 쪽은 키 60을 기대하므로 chStage가 반으로 줄여 놓는다. 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
+// ── src/render/heroBrush.js ──
+// 조종하는 세 사람(피오 · 다올 · 도담)을 그리는 붓. 오너 12-25: "눈이랑 이런 게 부자연스럽다 … 느낌은 좋은데 막 그린 것 같다".
+// 전 그림은 곧은 선으로 이은 조각마다 같은 굵기의 선과 똑같은 초승달 그늘을 둘러, 종이를 오려 붙인 것처럼 보였다. 여기 붓은
+//   · 모든 모양을 매끈한 곡선으로 잇는다(모서리는 일부러 찍은 자리에만 생긴다)
+//   · 안쪽 선은 시작과 끝이 가늘어진다. 겹치는 자리에는 선 대신 그림자를 드리운다
+//   · 그늘은 조각마다 손으로 넣는다(chTone · chFade). 자동 초승달은 쇠붙이에만 쓴다
 
 
 
-const CH_FRAMES = 8;
-const CH_WAIST = 5; // 다리가 보이게 윗몸을 들어 올린 높이
-const CH_SIZE = 0.486; // 키 120 → 60. 판에서의 키는 전 그림과 같다(더 크면 맞는 자리와 어긋난다)
-const CH_SKIN = Object.freeze({ base: '#ffdab4', shade: '#eda27c', deep: '#c9714f', light: '#fff0da', blush: '#ff8f7c', ink: '#8c4632' });
+const CH_SKIN = Object.freeze({ base: '#ffdcb8', light: '#fff1de', shade: '#f0ab86', deep: '#d4805e', blush: '#ff8a78', ink: '#8a4530', line: '#b5674a' });
 const CH_GOLD = Object.freeze({ base: '#f6b93f', light: '#fff2b0', shade: '#b0701c', ink: '#5c3410' });
 const CH_WOOD = Object.freeze({ base: '#9c6238', light: '#d99c62', shade: '#5f3820', ink: '#3a2014' });
-const CH_LEATHER = Object.freeze({ base: '#8f5630', light: '#d08f58', shade: '#56301b', ink: '#321a10' });
+const CH_LEATHER = Object.freeze({ base: '#8f5630', light: '#c98a56', shade: '#5c341e', ink: '#331a10' });
 
-// ───────────── 모양 만들기 ─────────────
-// 점 목록 [x, y, b]를 잇는다. b = 바로 앞 점에서 이 점까지의 선이 바깥(시계 방향으로 돌 때)으로 부푸는 정도
-function chPoly(p, pts, closed = true) {
+// ───────────── 곡선 ─────────────
+const chDir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+// 두 점 사이의 손잡이 점 둘. [x, y, 1]은 모서리
+function chHandles(pts, i, closed) {
   const n = pts.length;
-  p.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < (closed ? n + 1 : n); i++) {
-    const a = pts[i - 1];
-    const b = pts[i % n];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const d = Math.hypot(dx, dy) || 1;
-    const bend = b[2] || 0;
-    if (bend) p.quadraticCurveTo((a[0] + b[0]) / 2 + (dy / d) * bend, (a[1] + b[1]) / 2 - (dx / d) * bend, b[0], b[1]);
-    else p.lineTo(b[0], b[1]);
+  const at = k => pts[(k + n) % n];
+  const a = at(i);
+  const b = at(i + 1);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.36;
+  const da = a[2] || (!closed && i === 0) ? chDir(a, b) : chDir(at(i - 1), b);
+  const db = b[2] || (!closed && i === n - 2) ? chDir(a, b) : chDir(a, at(i + 2));
+  return [a, [a[0] + da[0] * len, a[1] + da[1] * len], [b[0] - db[0] * len, b[1] - db[1] * len], b];
+}
+function chCurve(p, pts, closed = true, move = true) {
+  if (move) p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < (closed ? pts.length : pts.length - 1); i++) {
+    const [, h, k, b] = chHandles(pts, i, closed);
+    p.bezierCurveTo(h[0], h[1], k[0], k[1], b[0], b[1]);
   }
   if (closed) p.closePath();
 }
-// 점들을 매끈하게 지나는 선. [x, y, 1]은 모서리
-function chCurve(p, pts, closed = true) {
-  const n = pts.length;
-  const at = i => pts[(i + n) % n];
-  const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
-  p.moveTo(pts[0][0], pts[0][1]);
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++) {
-    const a = at(i);
-    const b = at(i + 1);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.36;
-    const da = a[2] || (!closed && i === 0) ? dir(a, b) : dir(at(i - 1), b);
-    const db = b[2] || (!closed && i === last - 1) ? dir(a, b) : dir(a, at(i + 2));
-    p.bezierCurveTo(a[0] + da[0] * len, a[1] + da[1] * len, b[0] - db[0] * len, b[1] - db[1] * len, b[0], b[1]);
+// 같은 곡선을 잘게 나눈 점들(굵기가 변하는 획 · 머리카락)
+function chTrace(pts, step = 9) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, h, k, b] = chHandles(pts, i, false);
+    for (let j = i ? 1 : 0; j <= step; j++) {
+      const t = j / step;
+      const u = 1 - t;
+      out.push([u * u * u * a[0] + 3 * u * u * t * h[0] + 3 * u * t * t * k[0] + t * t * t * b[0], u * u * u * a[1] + 3 * u * u * t * h[1] + 3 * u * t * t * k[1] + t * t * t * b[1]]);
+    }
   }
-  if (closed) p.closePath();
+  return out;
 }
-const chPart = (g, fill, pts, o) => penPart(g, fill, p => chPoly(p, pts), o);
-const chSoft = (g, fill, pts, o) => penPart(g, fill, p => chCurve(p, pts), o);
-// 붓 자국처럼 끝이 가늘어지는 획(머리결 · 옷 주름 · 눈썹). from/to = 양 끝의 굵기 비율
-const chQuad = (out, ax, ay, cx, cy, bx, by, first, steps = 7) => {
-  for (let k = first ? 0 : 1; k <= steps; k++) {
-    const u = k / steps;
-    out.push([(1 - u) * (1 - u) * ax + 2 * u * (1 - u) * cx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * cy + u * u * by]);
-  }
-};
-function chRibbon(g, color, width, line, from, to) {
+// 점줄 양옆으로 half(t)만큼 벌린 두 가장자리
+function chEdges(line, half) {
   const n = line.length - 1;
   const left = [];
   const right = [];
   line.forEach((q, i) => {
-    const a = line[Math.max(0, i - 1)];
-    const b = line[Math.min(n, i + 1)];
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const t = i / n;
-    const w = (width / 2) * Math.max(t < 0.5 ? lerp(from, 1, Math.sin(t * Math.PI)) : lerp(to, 1, Math.sin(t * Math.PI)), 0.02);
-    const nx = ((b[1] - a[1]) / d) * w;
-    const ny = (-(b[0] - a[0]) / d) * w;
-    left.push([q[0] + nx, q[1] + ny]);
-    right.push([q[0] - nx, q[1] - ny]);
+    const [dx, dy] = chDir(line[Math.max(0, i - 1)], line[Math.min(n, i + 1)]);
+    const w = half(i / n);
+    left.push([q[0] + dy * w, q[1] - dx * w]);
+    right.push([q[0] - dy * w, q[1] + dx * w]);
   });
+  return [left, right];
+}
+const chLoop = (p, list) => { list.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); };
+function chBand(g, color, line, half) {
+  if (line.length < 2) return;
+  const [left, right] = chEdges(line, half);
   g.fillStyle = color;
   g.beginPath();
-  left.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
-  for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
-  g.closePath();
+  chLoop(g, left.concat(right.reverse()));
   g.fill();
 }
-function chStroke(g, color, width, pts, from = 0, to = 0) {
-  penOnly(() => {
-    const line = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const d = Math.hypot(dx, dy) || 1;
-      const bend = b[2] || 0;
-      chQuad(line, a[0], a[1], (a[0] + b[0]) / 2 + (dy / d) * bend, (a[1] + b[1]) / 2 - (dx / d) * bend, b[0], b[1], i === 0);
+// 붓 자국: 가운데가 굵고 양 끝이 가늘다(from/to = 양 끝의 굵기 비율)
+function chInk(g, color, width, pts, from = 0, to = 0) {
+  penOnly(() => chBand(g, color, chTrace(pts), t => (width / 2) * Math.max(0.03, lerp(t < 0.5 ? from : to, 1, Math.sin(t * Math.PI) ** 0.75))));
+}
+// 조각 안에 칠하는 것들(penPart의 inside에서만 부른다: 이미 그 모양으로 오려져 있다)
+function chTone(c, color, pts, alpha = 1) {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.fillStyle = color;
+  c.beginPath();
+  chCurve(c, pts);
+  c.fill();
+  c.restore();
+}
+function chFade(c, x0, y0, x1, y1, stops) {
+  const grad = c.createLinearGradient(x0, y0, x1, y1);
+  for (const [at, color] of stops) grad.addColorStop(at, color);
+  c.fillStyle = grad;
+  c.fillRect(-160, -170, 320, 220);
+}
+function chPool(c, x, y, r, color, alpha = 1, squash = 1) {
+  c.save();
+  c.translate(x, y);
+  c.scale(1, squash);
+  c.globalAlpha *= alpha;
+  const grad = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  grad.addColorStop(0, color);
+  grad.addColorStop(0.45, `${color}99`);
+  grad.addColorStop(1, `${color}00`);
+  c.fillStyle = grad;
+  c.fillRect(-r, -r, r * 2, r * 2);
+  c.restore();
+}
+
+// 모서리와 매끈한 자리가 섞인 윤곽(앞머리 · 옷단). [x, y] = 매끈하게 지나는 점 · [x, y, b] = 모서리이고, 앞 점에서 여기까지의 선이 바깥(시계 방향)으로 b만큼 부푼다
+function chContour(p, pts) {
+  const n = pts.length;
+  p.moveTo(pts[0][0], pts[0][1]);
+  const smooth = pts.map(q => (q.length > 2 ? [q[0], q[1], 1] : q));
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    if (b.length > 2 && a.length > 2) {
+      const [dx, dy] = chDir(a, b);
+      p.quadraticCurveTo((a[0] + b[0]) / 2 + dy * b[2] * 2, (a[1] + b[1]) / 2 - dx * b[2] * 2, b[0], b[1]);
+    } else {
+      const [, h, k] = chHandles(smooth, i, true);
+      p.bezierCurveTo(h[0], h[1], k[0], k[1], b[0], b[1]);
     }
-    chRibbon(g, color, width, line, from, to);
+  }
+  p.closePath();
+}
+
+// ───────────── 천 ─────────────
+// 옷단: [끝, 부푼 정도, 골, 부푼 정도, 끝 …]. 골에서는 두 가장자리가 모두 주름 방향(root 쪽)으로 만난다. 그래야 천이 겹친 것처럼 보인다
+function chHem(p, root, list, dipFirst = false) {
+  for (let i = 1; i < list.length; i += 2) {
+    const k = list[i];
+    const a = list[i - 1];
+    const b = list[i + 1];
+    const [dip, tip] = ((i - 1) % 4 === 0) === dipFirst ? [a, b] : [b, a];
+    const [ux, uy] = chDir(root, dip);
+    const d = Math.hypot(tip[0] - dip[0], tip[1] - dip[1]) * k;
+    p.quadraticCurveTo(dip[0] + ux * d, dip[1] + uy * d, b[0], b[1]);
+  }
+}
+// 띠 · 리본: spine을 따라 half(t)만큼. cut이면 끝이 제비 꼬리로 갈라진다. C = { base, light, shade, ink }
+function chCloth(g, C, spine, half, o = {}) {
+  const line = chTrace(spine, 10);
+  const n = line.length - 1;
+  const [left, right] = chEdges(line, half);
+  const cut = o.cut ? line[Math.max(1, Math.round(n * (1 - o.cut)))] : null;
+  const loop = left.concat(cut ? [cut] : [], right.slice().reverse());
+  const low = left.reduce((sum, q, i) => sum + q[1] - right[i][1], 0) > 0 ? 1 : -1; // 아래쪽 가장자리
+  penPart(g, C.base, p => chLoop(p, loop), {
+    line: o.line ?? 1.2, ink: C.ink,
+    inside: c => {
+      const [li, ri] = chEdges(line, t => half(t) * 0.24);
+      c.fillStyle = C.shade;
+      c.beginPath();
+      chLoop(c, (low > 0 ? left : right).concat((low > 0 ? li : ri).slice().reverse()));
+      c.fill();
+      const [lt, rt] = chEdges(line, t => half(t) * 0.74);
+      c.fillStyle = C.light;
+      c.beginPath();
+      chLoop(c, (low > 0 ? right : left).concat((low > 0 ? rt : lt).slice().reverse()));
+      c.fill();
+      if (o.inside) o.inside(c, line);
+    },
+  });
+  // 길이 방향으로 흐르는 주름
+  for (const [t0, t1, v, q] of o.folds || []) {
+    const [f] = chEdges(line, t => half(t) * v);
+    penOnly(() => chBand(g, C.ink, f.slice(Math.round(n * t0), Math.round(n * t1) + 1), t => (q / 2) * Math.sin(t * Math.PI) ** 0.8));
+  }
+}
+
+// ───────────── 머리카락 ─────────────
+// 한 가닥(뿌리 → 끝). spine = 지나가는 점, w = 뿌리 쪽 반폭. 뿌리에는 선이 없어 머리 덩어리에 녹아든다.
+// 먹선은 가닥보다 조금 큰 모양을 밑에 깔아 만든다(두 가장자리를 따로 그으면 끝에서 갈라진다).
+// C = { hair, hairLight, hairShade, hairDeep, hairInk } · o.gleam = 윤기 자리(0~1, 없으면 안 그린다) · o.fat = 배 · o.dim = 뒤쪽 가닥(어둡게)
+const chTuftHalf = (w, fat) => t => w * Math.cos((t ** 1.3 * Math.PI) / 2) ** 0.82 * (1 + fat * Math.sin(t * Math.PI));
+function chTuft(g, C, spine, w, o = {}) {
+  const { gleam = null, fat = 0.12, dim = false, ink = 1.5, flow = 1, side = 0 } = o;
+  const base = dim ? C.hairShade : C.hair;
+  const dark = dim ? C.hairDeep : C.hairShade;
+  const lit = dim ? C.hair : C.hairLight;
+  const line = chTrace(spine);
+  const n = line.length - 1;
+  const half = chTuftHalf(w, fat);
+  const [left, right] = chEdges(line, half);
+  const face = left.reduce((sum, q, i) => sum + (q[0] - right[i][0]) * 0.4 + (q[1] - right[i][1]), 0);
+  const s = side || (face > 0 ? 1 : -1); // 아래를 보는 가장자리가 그늘진다
+  const [tx, ty] = chDir(line[n - 1], line[n]);
+  const long = line.concat([[line[n][0] + tx * ink * 1.5, line[n][1] + ty * ink * 1.5]]);
+  const [l1, r1] = chEdges(long, t => half(Math.min(1, t * (n + 1) / n)) + ink * Math.min(1, t * 3) * (1 - t * 0.55));
+  penPart(g, C.hairInk, p => chLoop(p, l1.concat(r1.reverse())), { line: 0, ink: C.hairInk });
+  penOnly(() => {
+    g.save();
+    g.beginPath();
+    chLoop(g, left.concat(right.slice().reverse()));
+    g.fillStyle = base;
+    g.fill();
+    g.clip();
+    // 뿌리는 그늘에서 나오고, 아래쪽 가장자리를 따라 끝으로 갈수록 그늘이 넓어진다
+    const [a, b] = [line[0], line[n]];
+    const grad = g.createLinearGradient(a[0], a[1], b[0], b[1]);
+    grad.addColorStop(0, dim ? dark : `${dark}00`);
+    grad.addColorStop(0.5, `${dark}00`);
+    g.fillStyle = grad;
+    g.fillRect(-160, -170, 320, 220);
+    const outer = s > 0 ? left : right;
+    const [li, ri] = chEdges(line, t => half(t) * lerp(1, 0.28, Math.min(1, Math.max(0, t - 0.18) * 1.7)));
+    g.fillStyle = dark;
+    g.beginPath();
+    chLoop(g, outer.concat((s > 0 ? li : ri).slice().reverse()));
+    g.fill();
+    g.restore();
+    for (let k = 0; k < flow; k++) {
+      const [f] = chEdges(line, t => half(t) * s * [-0.2, 0.26, -0.5][k]);
+      chBand(g, dark, f.slice(Math.round(n * [0.46, 0.3, 0.56][k]), Math.round(n * [0.92, 0.7, 0.86][k])), t => ink * 0.34 * Math.sin(t * Math.PI));
+    }
+    if (gleam !== null) {
+      const [f] = chEdges(line, t => half(t) * -s * 0.46);
+      const at = Math.round(gleam * n);
+      const d = Math.max(3, Math.round(n * 0.2));
+      chBand(g, lit, f.slice(Math.max(0, at - d), at + d + 1), t => w * 0.15 * Math.sin(t * Math.PI));
+    }
   });
 }
-// 머리카락 한 가닥: 뿌리(반폭 w)에서 끝으로 가늘어진다. 옆선은 뿌리로 갈수록 사라져 머리 덩어리에 녹아든다.
-// C = { hair, hairLight, hairShade, hairInk } · bend = 휘는 쪽 · o.gleam = 윤기 자리(0~1, 0이면 없음) · o.fat = 배가 부푼 정도
-function chLock(g, C, x0, y0, x1, y1, w, bend, o = {}) {
-  const { gleam = 0.3, fat = 1, ink = 1.9, fill = C.hair, shade = C.hairShade, light = C.hairLight } = o;
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const d = Math.hypot(dx, dy) || 1;
-  const nx = dy / d;
-  const ny = -dx / d;
-  const mx = x0 + dx * 0.5 + nx * bend;
-  const my = y0 + dy * 0.5 + ny * bend;
-  const side = s => [x0 + nx * w * s, y0 + ny * w * s, mx + nx * w * fat * s, my + ny * w * fat * s];
-  const A = side(1);
-  const B = side(-1);
-  penPart(g, fill, p => {
-    p.moveTo(A[0], A[1]);
-    p.quadraticCurveTo(A[2], A[3], x1, y1);
-    p.quadraticCurveTo(B[2], B[3], B[0], B[1]);
-    p.quadraticCurveTo(x0 - (dx / d) * w * 0.9, y0 - (dy / d) * w * 0.9, A[0], A[1]);
+
+// 머리의 결: 정수리 (cx, cy)에서 옆으로 돌아 끝점 (x, y)로 떨어지는 줄. 골 · 그늘 · 윤기를 모두 이 줄 위에 그려야 한 머리로 보인다
+const chFlow = (cx, cy, swell = 1.12, rise = 3) => (x, y, from, to, slip = 0) => {
+  const kx = cx + (x - cx) * swell;
+  const ky = cy + rise;
+  const at = t => { const u = 1 - t; return [u * u * cx + 2 * u * t * kx + t * t * x + slip * t, u * u * cy + 2 * u * t * ky + t * t * y]; };
+  const out = [];
+  for (let i = 0; i <= 5; i++) out.push(at(from + (to - from) * i / 5));
+  return out;
+};
+
+// 앞머리 단: [골, 부푼 정도, 끝, 부푼 정도, 골 …]을 잇는다. 골에서는 두 가장자리가 모두 결 방향(위아래)으로 만나 결을 그은 선과 매끈하게 이어진다
+// 부푼 정도 k: 0.2 = 거의 곧다 · 0.7 = 배가 부르다. 가닥의 양쪽을 다르게 주면 휜 칼날이 된다
+function chFringe(p, list) {
+  for (let i = 1; i < list.length; i += 2) {
+    const k = list[i];
+    const b = list[i + 1];
+    const a = list[i - 1];
+    const [dip, tip] = (i - 1) % 4 === 0 ? [a, b] : [b, a];
+    p.quadraticCurveTo(dip[0], dip[1] + (tip[1] - dip[1]) * k, b[0], b[1]);
+  }
+}
+
+// ───────────── 얼굴 ─────────────
+// 눈 하나. s = -1이면 눈꼬리가 왼쪽(가까운 눈), 1이면 오른쪽(먼 눈). w · h = 눈 너비 · 키의 절반
+// 눈꺼풀 선은 눈 뜬 자리의 윗선과 한 점도 떨어지지 않는다. 눈동자는 위아래 눈꺼풀에 조금씩 가린다(동그라미가 다 보이면 놀란 눈이 된다)
+function chEye(g, x, y, w, h, s, o) {
+  const { iris, lash = '#2a1420', gaze = 0.1, tilt = 0, heavy = 1, flick = 1, wide = 0.8, sharp = 0 } = o;
+  const px = u => x + u * w * s; // u = 1이 눈꼬리, -1이 눈머리
+  const py = (u, v) => y + v * h - u * tilt * h;
+  // 윗선: 눈꼬리 → 눈머리. sharp가 크면 눈머리 쪽이 낮아 또렷한 눈이 된다
+  const top = p => {
+    p.bezierCurveTo(px(1.0), py(1, -0.56), px(0.72), py(0.72, -0.96), px(0.2), py(0.2, -1));
+    p.bezierCurveTo(px(-0.4), py(-0.4, -1.04 + sharp * 0.14), px(-0.86), py(-0.86, -0.72 + sharp * 0.3), px(-0.98), py(-0.98, -0.08 + sharp * 0.1));
+  };
+  const open = p => {
+    p.moveTo(px(1), py(1, 0));
+    top(p);
+    p.bezierCurveTo(px(-0.98), py(-0.98, 0.52), px(-0.6), py(-0.6, 0.96), px(-0.02), py(-0.02, 0.98));
+    p.bezierCurveTo(px(0.56), py(0.56, 1), px(0.98), py(0.98, 0.6), px(1), py(1, 0));
     p.closePath();
-  }, { shade, sx: Math.min(3, w * 0.34), sy: Math.min(3, w * 0.34), line: 0 });
+  };
   penOnly(() => {
-    for (const q of [A, B]) {
-      const line = [];
-      chQuad(line, q[0], q[1], q[2], q[3], x1, y1, true, 9);
-      chRibbon(g, C.hairInk, ink, line, 0, 0.7);
-    }
-    if (gleam > 0) {
-      const line = [];
-      chQuad(line, x0, y0, mx, my, x1, y1, true, 12);
-      const i = Math.round(gleam * 12);
-      chRibbon(g, light, w * 0.4, line.slice(Math.max(0, i - 3), i + 4).map(([x, y]) => [x - w * 0.26, y - w * 0.12]), 0, 0);
-      if (w > 7) chRibbon(g, light, w * 0.2, line.slice(Math.max(0, i - 2), i + 2).map(([x, y]) => [x + w * 0.2, y - w * 0.1]), 0, 0);
+    g.save();
+    g.beginPath();
+    open(g);
+    g.fillStyle = '#fffaf6';
+    g.fill();
+    g.clip();
+    const ix = x + gaze * w;
+    const iy = y + h * 0.1;
+    const rx = w * wide;
+    const ry = h * 1.08;
+    const inIris = () => { g.beginPath(); g.ellipse(ix, iy, rx, ry, 0, 0, TAU); };
+    g.save();
+    inIris();
+    g.clip();
+    const grad = g.createLinearGradient(0, y - h, 0, y + h);
+    grad.addColorStop(0, iris.deep);
+    grad.addColorStop(0.34, iris.deep);
+    grad.addColorStop(0.68, iris.mid);
+    grad.addColorStop(1, iris.light);
+    g.fillStyle = grad;
+    g.fillRect(ix - rx, iy - ry, rx * 2, ry * 2);
+    chPool(g, ix, y + h * 0.78, h * 0.62, iris.light, 0.95, 0.8);
+    g.fillStyle = iris.pupil || '#150a1c';
+    g.beginPath();
+    g.ellipse(ix, y + h * 0.04, rx * 0.42, h * 0.44, 0, 0, TAU);
+    g.fill();
+    g.restore();
+    inIris();
+    g.strokeStyle = iris.ring || iris.deep;
+    g.globalAlpha *= 0.75;
+    g.lineWidth = w * 0.13;
+    g.stroke();
+    g.globalAlpha /= 0.75;
+    // 윗눈꺼풀이 흰자와 눈동자에 드리운 그늘
+    const lid = g.createLinearGradient(0, y - h, 0, y - h * 0.1);
+    lid.addColorStop(0, 'rgba(34,14,44,0.78)');
+    lid.addColorStop(0.5, 'rgba(60,34,74,0.36)');
+    lid.addColorStop(1, 'rgba(60,34,74,0)');
+    g.fillStyle = lid;
+    g.fillRect(x - w * 1.4, y - h * 1.3, w * 2.8, h * 1.4);
+    g.restore();
+    // 반짝임: 두 눈 모두 왼쪽 위에서 온 빛
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.ellipse(ix - rx * 0.36, y - h * 0.34, rx * 0.33, h * 0.27, -0.35, 0, TAU);
+    g.fill();
+    g.save();
+    g.globalAlpha *= 0.85;
+    g.beginPath();
+    g.ellipse(ix + rx * 0.4, y + h * 0.5, rx * 0.17, h * 0.13, 0, 0, TAU);
+    g.fill();
+    g.restore();
+    // 윗눈꺼풀: 눈머리에서 가늘게 시작해 눈꼬리 쪽에서 굵고, 끝이 살짝 들려 뾰족하게 빠진다
+    g.fillStyle = lash;
+    g.beginPath();
+    g.moveTo(px(1), py(1, 0));
+    top(g);
+    g.quadraticCurveTo(px(-1.02), py(-1.02, -0.3 + sharp * 0.2), px(-0.96), py(-0.96, -0.42 + sharp * 0.24));
+    g.bezierCurveTo(px(-0.78), py(-0.78, -0.98 + sharp * 0.2), px(-0.34), py(-0.34, -1.2 - 0.06 * heavy + sharp * 0.08), px(0.18), py(0.18, -1.12 - 0.2 * heavy));
+    g.bezierCurveTo(px(0.64), py(0.64, -1.1 - 0.2 * heavy), px(0.96), py(0.96, -0.86 - 0.12 * heavy), px(1.1), py(1.1, -0.52));
+    g.quadraticCurveTo(px(1.13), py(1.13, -0.36), px(1.1 + 0.2 * flick), py(1.16, -0.2 - 0.2 * flick));
+    g.quadraticCurveTo(px(1.08), py(1.08, -0.16), px(1), py(1, 0));
+    g.closePath();
+    g.fill();
+    // 속눈썹은 눈꺼풀 선에서 자라 나온다: 밑이 넓고 끝이 위로 휜 가시 둘
+    if (o.lashes) for (const [u0, v0, u1, v1, u2, v2] of [[0.86, -0.92, 1.1, -0.4, 1.52, -0.98], [1.08, -0.5, 1.08, -0.12, 1.5, -0.44]]) {
+      g.beginPath();
+      g.moveTo(px(u0), py(1, v0));
+      g.quadraticCurveTo(px((u0 + u2) / 2 + 0.08), py(1, (v0 + v2) / 2 + 0.16), px(u2), py(1, v2));
+      g.quadraticCurveTo(px((u1 + u2) / 2 + 0.06), py(1, (v1 + v2) / 2 + 0.22), px(u1), py(1, v1));
+      g.closePath();
+      g.fill();
     }
   });
+  // 아랫눈꺼풀은 살빛 선으로 눈 바로 밑에만(짙게 그으면 눈 밑 주름이 된다)
+  chInk(g, o.lower || '#e08e6c', h * 0.075, [[px(0.72), py(0.72, 0.9)], [px(0.2), py(0.2, 1.08)], [px(-0.4), py(-0.4, 1.02)]], 0, 0);
+}
+// 감은 눈: 아래로 휜 한 줄과 속눈썹
+function chShut(g, x, y, w, s, o = {}) {
+  const lash = o.lash || '#2a1420';
+  chInk(g, lash, w * 0.46, [[x + w * 1.08 * s, y - w * 0.12], [x + w * 0.4 * s, y + w * 0.38], [x - w * 0.4 * s, y + w * 0.34], [x - w * 0.98 * s, y - w * 0.06]], 0.35, 0.1);
+  if (o.lashes) for (const [u, v, u2, v2] of [[0.96, -0.1, 1.44, 0.12], [0.66, 0.16, 0.98, 0.52]]) chInk(g, lash, w * 0.2, [[x + w * u * s, y + w * v], [x + w * u2 * s, y + w * v2]], 1, 0);
 }
 
 // 번진 빛: 안쪽에서 빨리 옅어진다(고르게 옅어지면 뒤에 둥근 판을 세운 것처럼 보인다)
@@ -21406,6 +21629,16 @@ function chGlow(g, x, y, r, color, alpha) {
     g.restore();
   });
 }
+
+// ── src/render/heroStage.js ──
+// 조종하는 세 사람의 무대: 따로 한 장에 그린 뒤 빛을 얹어 옮기는 일, 걸음 · 숨, 외형 열쇠. 그림은 heroPio · heroDaol · heroDodam
+// 좌표: 발밑 가운데가 원점, 키 120. 부르는 쪽은 키 60을 기대하므로 chStage가 반으로 줄여 놓는다. 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨)
+
+
+
+const CH_FRAMES = 8;
+const CH_SIZE = 0.486; // 키 120 → 60. 판에서의 키는 전 그림과 같다(더 크면 맞는 자리와 어긋난다)
+const CH_WAIST = 5; // 다리가 보이게 윗몸을 들어 올린 높이
 
 // ───────────── 무대: 따로 한 장에 그린 뒤 빛을 얹어 옮긴다 ─────────────
 // 빛은 인물 안에만 스민다(배경에 바로 그리는 화면에서도 둘레가 물들지 않는다)
@@ -21462,7 +21695,7 @@ function* chBake(g, paint, light, box, sheets) {
   g.scale(CH_SIZE, CH_SIZE);
   const m = g.getTransform();
   const px = Math.hypot(m.a, m.b) || 1;
-  const line = clamp(4.3 - px * 0.5, 3, 4); // 크게 그리는 화면에서는 먹선을 조금 가늘게
+  const line = clamp(4.3 - px * 0.5, 2.3, 4); // 크게 그리는 화면에서는 먹선을 조금 가늘게
   const xs = [];
   const ys = [];
   for (const [x, y] of [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]]) {
@@ -21509,7 +21742,7 @@ function* chBake(g, paint, light, box, sheets) {
     if (light.rim) { yield; pour(light.rim, 'source-atop', true); }
     yield;
     c.globalCompositeOperation = 'destination-over';
-    yield* chRun(paint(c), step => penOutline(c, step, line));
+    yield* chRun(paint(c), step => penOutline(c, step, line, null));
     c.globalCompositeOperation = 'source-over';
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(layer, 0, 0, w, h, ox, oy, w, h);
@@ -21537,56 +21770,6 @@ function chKnee(hx, hy, ax, ay, len) {
   const out = Math.sqrt(Math.max(0, len * len - (d / 2) * (d / 2)));
   return [hx + dx / 2 + (dy / d) * out, hy + dy / 2 - (dx / d) * out];
 }
-
-// ───────────── 얼굴 조각 ─────────────
-// 눈 하나: 흰자 → 눈동자(위는 짙고 아래는 맑다) → 반짝임 → 위 속눈썹. side = 1이면 먼 쪽 눈(조금 좁다)
-function chEye(g, x, y, rx, ry, o) {
-  const { iris, deep, glint = '#ffffff', lash = '#26121c', look = 0.6, droop = 0, side = 1 } = o;
-  penOnly(() => {
-    const lid = p => {
-      p.moveTo(x - rx, y + ry * (0.1 + droop * 0.4));
-      p.bezierCurveTo(x - rx * 0.96, y - ry * (0.8 - droop), x - rx * 0.4, y - ry * (1.02 - droop), x + rx * 0.1, y - ry * (1 - droop));
-      p.bezierCurveTo(x + rx * 0.7, y - ry * (0.98 - droop), x + rx, y - ry * (0.6 - droop * 0.6), x + rx, y - ry * 0.05);
-      p.bezierCurveTo(x + rx, y + ry * 0.62, x + rx * 0.6, y + ry * 0.98, x, y + ry * 0.98);
-      p.bezierCurveTo(x - rx * 0.6, y + ry * 0.98, x - rx * 0.96, y + ry * 0.66, x - rx, y + ry * (0.1 + droop * 0.4));
-      p.closePath();
-    };
-    g.save();
-    g.beginPath();
-    lid(g);
-    g.fillStyle = '#fffdf8';
-    g.fill();
-    g.clip();
-    const grad = g.createLinearGradient(0, y - ry, 0, y + ry);
-    grad.addColorStop(0, deep);
-    grad.addColorStop(0.42, deep);
-    grad.addColorStop(1, iris);
-    g.fillStyle = grad;
-    g.beginPath();
-    g.ellipse(x + look, y + ry * 0.1, rx * 0.8, ry * 0.92, 0, 0, TAU);
-    g.fill();
-    g.fillStyle = '#160a18';
-    g.beginPath();
-    g.ellipse(x + look, y + ry * 0.02, rx * 0.4, ry * 0.5, 0, 0, TAU);
-    g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.34)';
-    g.beginPath();
-    g.ellipse(x + look, y + ry * 0.72, rx * 0.5, ry * 0.24, 0, 0, TAU);
-    g.fill();
-    // 눈꺼풀 그늘
-    g.fillStyle = 'rgba(70,30,60,0.32)';
-    g.fillRect(x - rx * 2, y - ry * 1.1, rx * 4, ry * 0.42);
-    g.restore();
-    g.fillStyle = glint;
-    g.beginPath();
-    g.ellipse(x + look - rx * 0.3, y - ry * 0.4, rx * 0.34, ry * 0.3, -0.3, 0, TAU);
-    g.ellipse(x + look + rx * 0.4, y + ry * 0.42, rx * 0.17, ry * 0.14, 0, 0, TAU);
-    g.fill();
-  });
-  chStroke(g, lash, 3.1, [[x - rx * 1.08, y + ry * (0.12 + droop * 0.4)], [x - rx * 0.1, y - ry * (1.02 - droop), rx * 0.42], [x + rx * 1.12, y - ry * (0.42 - droop * 0.6), rx * 0.42]], side > 0 ? 0.3 : 0.7, side > 0 ? 0.75 : 0.3);
-}
-// 감은 눈
-const chShut = (g, x, y, rx, up = 1) => chStroke(g, '#26121c', 2.8, [[x - rx, y], [x + rx, y, up * rx * 0.7]], 0.3, 0.3);
 
 // ── 외형 열쇠(signatureFx.lookKey): 'S{빛탄 단계}{e=진화}M{별똥별 단계}{e}C(은하수)H(달무리)' · 도담 'A'(불꽃 요새 갑옷) · 'E{번호}'(마지막으로 진화시킨 속성) ──
 // 진화한 속성은 쓰는 물건에 밴다: 피오는 등불, 다올은 바늘과 빛실, 도담은 망치와 화덕. 번호 = HERO_ELEMENTS의 차례 + 1
@@ -21623,6 +21806,198 @@ function chLook(look) {
   if (em) out.el = CH_GLOWS[Number(em[1])] || null;
   return out;
 }
+
+// ── src/render/heroGear.js ──
+// 조종하는 세 사람이 함께 쓰는 조각: 손 · 소매 · 다리 · 장화 · 등불 · 별. 붓은 heroBrush.js
+
+
+
+
+
+// ───────────── 손 ─────────────
+// 손은 셋: 막대를 감아쥔 손(chGrip) · 주먹(chKnuckle) · 짚은 손(chSpread). C = { base, light, shade, ink }, r = 손 크기, turn = 기울기, s = -1이면 좌우를 뒤집는다
+// 점은 r = 1 기준으로 적고 여기서 키운다(캔버스를 키우면 먹선까지 굵어진다)
+const chBig = (pts, r) => pts.map(q => (q.length > 2 ? [q[0] * r, q[1] * r, q[2] === 1 ? 1 : q[2] * r] : [q[0] * r, q[1] * r]));
+function chHand(g, x, y, r, turn, s, draw) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(s, 1);
+  draw(pts => chBig(pts, r));
+  g.restore();
+}
+const chSkinOf = (C, r) => ({ shade: C.shade, light: C.light, sx: r * 0.2, sy: r * 0.3, lx: r * 0.12, ly: r * 0.18, line: 1.1, ink: C.ink });
+// 막대를 감아쥔 손: 막대는 세로. 손가락 넷이 바깥에서 앞을 돌아 안쪽(왼쪽)으로 감기고, 엄지가 그 위를 덮는다
+function chGrip(g, x, y, r, C, turn = 0, s = 1) {
+  chHand(g, x, y, r, turn, s, q => {
+    const o = chSkinOf(C, r);
+    penPart(g, C.base, p => chContour(p, q([
+      [-0.62, -1.0, 0], [0.72, -1.02, 0.1], [1.1, -0.5, 0.1], [1.16, 0.02, 0.06], [1.08, 0.52, 0.06], [0.76, 1.02, 0.12],
+      [-0.56, 1.0, 0.06], [-0.88, 0.54, 0.14], [-1.02, 0.04, 0.14], [-0.98, -0.48, 0.14],
+    ])), o);
+    for (const [x0, y0, x1, y1] of [[-0.88, 0.54, 0.62, 0.56], [-1.02, 0.04, 0.72, 0.04], [-0.98, -0.48, 0.66, -0.46]]) chInk(g, C.ink, 1, q([[x0, y0], [(x0 + x1) / 2, (y0 + y1) / 2 + 0.05], [x1, y1]]), 1, 0);
+    // 엄지
+    penPart(g, C.base, p => chCurve(p, q([[1.0, -0.56], [0.86, -1.06], [0.2, -1.28], [-0.52, -1.16], [-0.66, -0.86], [-0.3, -0.68], [0.36, -0.72]])), o);
+  });
+}
+// 주먹: 손등이 이쪽을 본다. 손목은 왼쪽, 접은 손가락은 오른쪽
+function chKnuckle(g, x, y, r, C, turn = 0, s = 1) {
+  chHand(g, x, y, r, turn, s, q => {
+    const o = chSkinOf(C, r);
+    penPart(g, C.base, p => chContour(p, q([
+      [-1.0, -0.56], [-0.3, -0.92], [0.44, -0.96], [0.94, -0.72, 0], [1.14, -0.3, 0.12], [1.18, 0.12, 0.1], [1.06, 0.54, 0.1], [0.74, 0.94, 0.14], [0.1, 0.96], [-0.6, 0.8], [-1.0, 0.56],
+    ])), o);
+    // 손등과 손가락이 꺾이는 자리, 손가락 사이
+    chInk(g, C.shade, 1.5, q([[0.5, -0.86], [0.66, -0.2], [0.58, 0.4], [0.32, 0.86]]), 0.1, 0.1);
+    for (const [x0, y0, x1, y1] of [[1.14, -0.3, 0.6, -0.26], [1.18, 0.12, 0.62, 0.12], [1.06, 0.54, 0.54, 0.48]]) chInk(g, C.ink, 1, q([[x0, y0], [x1, y1]]), 1, 0);
+    // 엄지는 검지 위에 얹힌다
+    penPart(g, C.base, p => chCurve(p, q([[-0.36, -0.82], [0.0, -1.14], [0.6, -1.12], [0.96, -0.84], [0.84, -0.6], [0.36, -0.68], [-0.14, -0.6]])), o);
+  });
+}
+// 짚은 손: 손등에서 손가락 넷이 앞으로 펼쳐진다
+function chSpread(g, x, y, r, C, turn = 0, s = 1) {
+  chHand(g, x, y, r, turn, s, q => {
+    const o = chSkinOf(C, r);
+    for (const [x0, y0, a, long, fat] of [[0.1, 0.56, 0.4, 0.94, 0.25], [0.28, 0.24, 0.24, 1.12, 0.27], [0.34, -0.12, 0.08, 1.18, 0.28], [0.28, -0.46, -0.08, 1.06, 0.28]]) {
+      const cx = Math.cos(a);
+      const cy = Math.sin(a);
+      const at = (t, v) => [x0 + cx * t - cy * v, y0 + cy * t + cx * v];
+      penPart(g, C.base, p => chCurve(p, q([at(-0.4, -fat), at(long * 0.6, -fat * 1.02), at(long, -fat * 0.5), at(long, fat * 0.5), at(long * 0.6, fat * 1.02), at(-0.4, fat)])), o);
+    }
+    penPart(g, C.base, p => chCurve(p, q([[-1.0, -0.52], [-0.2, -0.86], [0.46, -0.74], [0.62, -0.2], [0.5, 0.44], [0.06, 0.82], [-0.5, 0.78], [-1.0, 0.5]])), o);
+  });
+}
+
+// ───────────── 소매 · 팔 ─────────────
+// 어깨 → 팔꿈치 → 손목을 잇는 소매 한 벌. w = [어깨, 팔꿈치, 끝동]의 반폭. 접히는 안쪽에서 주름이 퍼진다
+function chSleeve(g, C, s, e, w, half, o = {}) {
+  const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  const u = dir(s, e);
+  const v = dir(e, w);
+  const out = u[0] * v[1] - u[1] * v[0] > 0 ? 1 : -1; // 바깥쪽(팔꿈치가 나온 쪽)
+  const nu = [u[1] * out, -u[0] * out];
+  const nv = [v[1] * out, -v[0] * out];
+  const ne = dir([0, 0], [nu[0] + nv[0] || nu[0], nu[1] + nv[1] || nu[1]]);
+  const go = (q, n, k) => [q[0] + n[0] * k, q[1] + n[1] * k];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const [h0, h1, h2] = half;
+  const sag = o.puff ?? 1.12; // 팔꿈치 아래로 처지는 천
+  const pts = [
+    go(s, nu, h0), go(mix(s, e, 0.55), nu, (h0 + h1) / 2 * 1.06), go(e, ne, h1 * sag), go(mix(e, w, 0.5), nv, (h1 + h2) / 2 * 1.08), [...go(w, nv, h2), 1],
+    [...go(w, nv, -h2), 1], go(mix(e, w, 0.42), nv, -(h1 + h2) / 2 * 0.94), [...go(e, ne, -h1 * 0.66), 1], go(mix(s, e, 0.5), nu, -(h0 + h1) / 2 * 0.98), go(s, nu, -h0),
+  ];
+  const pit = go(e, ne, -h1 * 0.66);
+  penPart(g, C.base, p => chCurve(p, pts), {
+    shade: C.shade, light: C.light, sx: o.sx ?? 2, sy: o.sy ?? 2.8, lx: 1, ly: 1.3, line: 1.3, ink: C.ink,
+    inside: c => {
+      // 접힌 안쪽의 그늘
+      chTone(c, C.shade, [pit, go(mix(e, w, 0.3), nv, -h1 * 0.2), go(e, ne, h1 * 0.1), go(mix(s, e, 0.72), nu, -h0 * 0.2)], 0.9);
+      if (o.inside) o.inside(c, { s, e, w, nu, nv });
+    },
+  });
+  chInk(g, C.ink, 1.2, [pit, go(e, ne, -h1 * 0.1), go(mix(e, w, 0.16), ne, h1 * 0.4)], 1, 0);
+  chInk(g, C.ink, 1, [go(pit, u, -h1 * 0.36), go(mix(s, e, 0.74), nu, -h0 * 0.1), go(mix(s, e, 0.7), nu, h0 * 0.36)], 0.8, 0);
+  chInk(g, C.shade, 1.3, [go(mix(w, e, 0.08), nv, h2 * 0.3), go(mix(w, e, 0.26), nv, h2 * 0.5), go(mix(w, e, 0.46), nv, h2 * 0.34)], 0.6, 0);
+}
+
+// ───────────── 다리 · 장화 ─────────────
+// 장화 한 짝(원점 = 발목, 발끝은 오른쪽). C = 가죽 색, o.cuff = 접어 내린 목의 색
+function chBoot(g, C, s = 1, o = {}) {
+  g.save();
+  g.scale(s, s);
+  penPart(g, C.sole || '#3b2318', p => chCurve(p, [[-8.8, 8, 1], [-9.2, 13, 1], [-1.6, 13, 1], [0.4, 12.2], [5, 12.4], [14.4, 13], [17.2, 10.6], [16.6, 8, 1]]), { line: 1.1, ink: C.ink, light: C.shade, lx: 0, ly: 1.4 });
+  penPart(g, C.base, p => chCurve(p, [
+    [-7, -11, 1], [-7.6, -3], [-9.2, 4], [-8.8, 9.6, 1], [16.4, 9.8, 1], [16.4, 6], [13.4, 2.6], [8.4, 0.4], [6.2, -4], [6.2, -11, 1],
+  ]), {
+    line: 1.2, ink: C.ink, light: C.light, lx: 1.5, ly: 1.4,
+    inside: c => {
+      chTone(c, C.shade, [[7, -12], [2.6, -8], [2.6, -2], [6, 3.4], [2, 6.4], [-9, 7.4], [-10, 12], [20, 12], [18, 4], [10, 0]]);
+      chTone(c, C.base, [[8.6, 2.6], [13, 4], [15.4, 7], [11, 7.6], [7.4, 5.4]]); // 발끝은 둥글게 빛을 받는다
+      chTone(c, C.light, [[9.6, 3], [12.6, 4], [14, 5.8], [11.4, 5.2]]);
+    },
+  });
+  // 발목 주름
+  chInk(g, C.ink, 1, [[6.6, -2], [2.4, -0.6], [-1.6, -1.6]], 0.9, 0);
+  chInk(g, C.ink, 0.9, [[-8.4, 1.4], [-4.6, 1.8], [-1.4, 0.4]], 0.9, 0);
+  if (o.steel) { // 대장장이 장화: 앞코에 쇠를 덧댔다
+    penPart(g, '#a9b5d0', p => chCurve(p, [[6, 1.6, 1], [10.6, 1.4], [15, 4.4], [16.8, 9.8, 1], [5.4, 9.8, 1], [7.4, 6]]), { shade: '#5f6b8c', light: '#f4f8ff', sx: 1.4, sy: 2.4, lx: 0.9, ly: 1.3, line: 1.1, ink: '#262c48' });
+    penBlob(g, '#e8eeff', 8.6, 7.6, 0.9, 0.9, 0, { line: 0.7, ink: '#262c48' });
+  } else if (o.strap !== false) {
+    penPart(g, C.strap || C.shade, p => chCurve(p, [[-9, 3, 1], [-1, 5.4], [8.6, 1.2, 1], [10.6, 3.8, 1], [0, 8.8], [-9.4, 6.4, 1]]), { line: 1, ink: C.ink, light: C.base, lx: 0, ly: 0.9 });
+    penBlob(g, CH_GOLD.base, 3.2, 5.6, 2, 2, 0, { line: 0.9, ink: CH_GOLD.ink, light: CH_GOLD.light, lx: 0.5, ly: 0.6 });
+  }
+  if (o.cuff) {
+    penPart(g, o.cuff.base, p => chCurve(p, [[-8.8, -14.4], [-0.6, -12.6], [7.8, -14.4], [8.8, -10.6], [7.6, -7.2], [3.6, -6.6], [0.4, -5, 1], [-3, -6.4], [-7.8, -6.2], [-9.6, -10]]), { line: 1.1, ink: o.cuff.ink, light: o.cuff.light, shade: o.cuff.shade, sx: 1.6, sy: 2.6, lx: 0.6, ly: 1 });
+    chInk(g, o.cuff.ink, 0.9, [[0.4, -5], [0.8, -8], [0, -10.4]], 1, 0);
+    chInk(g, o.cuff.shade, 1.2, [[-5.2, -7], [-4.6, -9.6], [-5.4, -11.8]], 0.8, 0);
+  }
+  g.restore();
+}
+// 다리 한 짝: 엉덩이 (hx, hy) → 발목. st = 걸음(chStride.foot). C = { cloth 바지, boot 장화, cuff }
+function chLeg(g, hx, hy, st, C, o = {}) {
+  const { len = 12.6, wide = 13, ankle = 11.4, boot = 0.92, x = hx } = o;
+  const ax = x + st.dx;
+  const ay = -ankle - st.up;
+  const [kx, ky] = chKnee(hx, hy, ax, ay - 2, len);
+  const w = wide / 2;
+  const T = C.cloth;
+  penPart(g, T.base, p => chCurve(p, [
+    [hx - w * 1.04, hy - 2, 1], [(hx + kx) / 2 - w * 1.14, (hy + ky) / 2], [kx - w * 1.06, ky + 2], [ax - w * 0.86, ay - 7.6, 1], [ax + w * 0.84, ay - 7.6, 1], [kx + w * 1.08, ky + 1], [(hx + kx) / 2 + w * 1.08, (hy + ky) / 2], [hx + w * 1.04, hy - 2, 1],
+  ]), { line: 1.2, ink: T.ink, light: T.light, shade: T.shade, sx: 2.8, sy: 1, lx: 1.4, ly: 0.4 });
+  chInk(g, T.ink, 1, [[kx + w * 1.02, ky], [kx + w * 0.3, ky + 1.6], [kx - w * 0.3, ky + 0.8]], 0.9, 0);
+  chInk(g, T.shade, 1.4, [[ax - w * 0.7, ay - 9], [ax - w * 0.2, ay - 11], [kx + w * 0.2, ky + 3.6]], 0.6, 0);
+  g.save();
+  g.translate(ax, ay);
+  g.rotate(st.turn);
+  chBoot(g, C.boot, boot, { ...o, cuff: C.cuff });
+  g.restore();
+}
+
+// ───────────── 허리에 차는 것 ─────────────
+// 사려 놓은 밧줄: 고리 셋이 조금씩 어긋나 겹친다. 꼬임 자국은 줄의 방향을 따라 기운다
+function chRope(g, x, y, s = 1) {
+  const R = { base: '#d3a062', light: '#f3d49a', shade: '#8a5a2c', ink: '#5a3416' };
+  for (const [ox, oy, rx, ry, w, tilt] of [[-0.6, 0.8, 5.2, 8.4, 2.7, 0.1], [0.9, 0.2, 5.8, 8.8, 2.7, -0.1], [0, -0.6, 4, 6.8, 2.7, 0.02]]) {
+    const at = a => { const u = Math.cos(a) * rx * s; const v = Math.sin(a) * ry * s; return [x + ox * s + u * Math.cos(tilt) - v * Math.sin(tilt), y + oy * s + u * Math.sin(tilt) + v * Math.cos(tilt)]; };
+    penLimb(g, R.base, w * s, p => { for (let i = 0; i <= 28; i++) { const q = at((i / 28) * TAU); if (i) p.lineTo(...q); else p.moveTo(...q); } p.closePath(); }, { inner: 0.9, ink: R.ink });
+    penLine(g, R.shade, 0.75, p => {
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * TAU;
+        const [mx, my] = at(a);
+        const [nx, ny] = at(a + 0.05);
+        const d = Math.atan2(ny - my, nx - mx) + 0.75;
+        p.moveTo(mx - Math.cos(d) * w * 0.62 * s, my - Math.sin(d) * w * 0.62 * s);
+        p.lineTo(mx + Math.cos(d) * w * 0.62 * s, my + Math.sin(d) * w * 0.62 * s);
+      }
+    });
+  }
+  // 윗부분을 세 번 감아 묶었다
+  for (const k of [2, 0, -2]) penLimb(g, k ? R.base : R.light, 2.2 * s, p => { p.moveTo(x - 3.4 * s, y - (7 - k) * s); p.quadraticCurveTo(x, y - (6 - k) * s, x + 3.6 * s, y - (7.4 - k) * s); }, { inner: 0.8, ink: R.ink });
+}
+// 네모 버클: 안이 뚫려 가죽이 보이고 가운데 바늘이 걸린다
+function chBuckle(g, x, y, w, h, leather = '#6e3d22') {
+  const o = { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1, sy: 1.2, lx: 0.8, ly: 0.9, line: 1.1, ink: CH_GOLD.ink };
+  penPart(g, CH_GOLD.base, p => { p.roundRect(x - w / 2, y - h / 2, w, h, 1.8); }, o);
+  penPart(g, leather, p => { p.roundRect(x - w * 0.27, y - h * 0.24, w * 0.54, h * 0.48, 0.8); }, { line: 0.9, ink: CH_GOLD.ink });
+  penPart(g, CH_GOLD.light, p => { p.roundRect(x - w * 0.1, y - 0.7, w * 0.5, 1.5, 0.6); }, { line: 0.7, ink: CH_GOLD.ink });
+}
+
+// 보호막 목도리(다올 · 도담): 목을 한 바퀴 돌아 한 가닥이 뒤로 날린다
+function chMuffler(g, K, S) {
+  const f = K.late;
+  const r = K.run;
+  chCloth(g, { ...S, base: S.shade, light: S.base, shade: S.ink }, [[-16, -64], [-23 - r * 5, -56 - r * 3], [-25 - r * 12, -45 - r * 7 + f * 0.5], [-31 - r * 20, -36 - r * 13 + f]], t => 4 + t * 2.4, { cut: 0.14, folds: [[0.1, 0.8, 0.1, 1]] });
+  const o = { line: 1.2, ink: S.ink, light: S.light, lx: 0.8, ly: 1.5 };
+  penPart(g, S.base, p => chCurve(p, [[-22, -72], [-24, -64.6], [-12, -57.4], [3, -54.6], [18, -57], [26.4, -64], [25.6, -72], [18, -70], [6, -65.6], [-8, -66]]), { ...o, inside: c => chTone(c, S.shade, [[-26, -67], [-12, -61], [3, -58], [16, -60.4], [28, -68], [32, -52], [-26, -50]]) });
+  chInk(g, S.ink, 1.1, [[25, -67], [15, -62], [4, -60.4], [-6, -61.4]], 0.7, 0);
+  chInk(g, S.ink, 0.9, [[-20, -66.6], [-12, -63.4], [-4, -63.4]], 0.7, 0);
+  penPart(g, S.base, p => chCurve(p, [[-23.6, -70.6], [-17.4, -72], [-12.4, -67.4], [-12.6, -60], [-18, -56.4], [-24, -61]]), { ...o, inside: c => chTone(c, S.shade, [[-11, -70], [-15, -62], [-24, -59], [-20, -52], [-8, -54]]) });
+  chInk(g, S.ink, 1, [[-12.6, -65], [-17, -64.8], [-22, -66.8]], 1, 0);
+  chInk(g, S.ink, 0.9, [[-13, -62.6], [-17, -60.6], [-20, -59]], 1, 0);
+}
+const CH_GUARD = Object.freeze({ base: '#ea5440', light: '#ffab90', shade: '#a02634', ink: '#561120' });
+
+// ───────────── 별 · 달 · 등불 ─────────────
 const chStarPath = (x, y, r, rot, inner = 0.5) => p => { for (let i = 0; i < 10; i++) { const a = rot + (i / 10) * TAU; const q = i % 2 ? r * inner : r; if (i) p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else p.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } p.closePath(); };
 const chMoon = (x, y, r, rot, h = 0.62, bite = 0.44) => p => {
   const cx = x + Math.cos(rot) * r * bite;
@@ -21646,7 +22021,7 @@ function chLamp(g, w, h, o = {}) {
   const R = gold ? M : { base: '#1f8f86', light: '#8cf0d8', shade: '#0d5058', ink: '#08313a' };
   const line = { line: 1.6, ink: M.ink };
   const el = o.el;
-  chGlow(g, 0, h * 0.56, w * (el ? 2.1 : 1.9), el ? el.glow : '#ffb03c', Math.min(1, (o.glow ?? 0.5) + (el ? 0.4 : 0.15)));
+  chGlow(g, 0, h * 0.56, w * (o.grounded ? 1.4 : el ? 2.1 : 1.9), el ? el.glow : '#ffb03c', Math.min(1, (o.glow ?? 0.5) + (el ? 0.4 : 0.15)));
   penLimb(g, M.shade, 2.2, p => { p.arc(0, 1.2, 3.4, 0, TAU); }, { inner: 0 });
   // 술(바닥에 내려놓은 등불에는 없다)
   const sway = o.sway || 0;
@@ -21678,709 +22053,92 @@ function chLamp(g, w, h, o = {}) {
   penPart(g, M.base, p => { p.roundRect(-w * 0.15, h * 0.01, w * 0.3, h * 0.09, 1.2); }, { shade: M.shade, light: M.light, sx: w * 0.1, sy: 0, lx: 0.8, ly: 0.8, ...line });
   chGlow(g, 0, h * 0.6, w * 0.5, el ? el.core : '#fff0b0', 0.5);
 }
-
-// 장화 한 짝(원점 = 발목, 발끝은 오른쪽). s 크기
-function chBoot(g, C, s = 1, o = {}) {
-  g.save();
-  g.scale(s, s);
-  // 밑창
-  penPart(g, C.sole || '#3b2318', p => { p.moveTo(-8, 8.4); p.lineTo(13.4, 8.4); p.quadraticCurveTo(15.4, 11.6, 12.4, 12); p.lineTo(-7.6, 12); p.quadraticCurveTo(-9.4, 11.4, -8, 8.4); p.closePath(); }, { line: 0 });
-  penPart(g, C.boot, p => {
-    p.moveTo(-6.6, -9); p.lineTo(5.4, -9);
-    p.quadraticCurveTo(5.2, -2, 8, -0.4); p.quadraticCurveTo(15.6, 1.4, 14.4, 9.4);
-    p.lineTo(-7.6, 9.4); p.quadraticCurveTo(-9, 0, -6.6, -9); p.closePath();
-  }, { shade: C.bootShade, light: C.bootLight, sx: 2, sy: 3.4, lx: 1.6, ly: 1.8, line: 1.6, ink: C.bootInk || '#2e170e' });
-  if (o.shoe) {
-    penPart(g, o.shoe.base, p => { p.moveTo(-8.6, 3.4); p.quadraticCurveTo(-3, 8.6, 4.6, 4.6); p.quadraticCurveTo(11, 3.4, 15.4, -1.4); p.quadraticCurveTo(18.4, 6, 13.6, 11.8); p.lineTo(-7.8, 11.8); p.quadraticCurveTo(-10, 8, -8.6, 3.4); p.closePath(); }, { shade: o.shoe.shade, light: o.shoe.light, sx: 1.4, sy: 2.6, lx: 1, ly: 1.6, line: 1.6, ink: o.shoe.ink });
-    penBlob(g, CH_GOLD.base, 11, 5.4, 1.9, 1.9, 0, { line: 1, ink: CH_GOLD.ink });
-  } else if (o.steel) penPart(g, '#a9b4cc', p => { p.moveTo(5.6, 1); p.quadraticCurveTo(15.6, 1.6, 14.4, 9.4); p.lineTo(5.4, 9.4); p.quadraticCurveTo(7.4, 5, 5.6, 1); p.closePath(); }, { shade: '#5f6a88', light: '#f2f6ff', sx: 1.6, sy: 2.6, lx: 1, ly: 1.4, line: 1.4, ink: '#2a3048' });
-  else {
-    // 발등 끈과 쇠고리
-    penPart(g, C.strap || '#5b321d', p => { p.moveTo(-7.8, 0.6); p.quadraticCurveTo(0, 3.6, 8.2, 0.2); p.lineTo(9.8, 3.4); p.quadraticCurveTo(0, 7, -8.2, 4); p.closePath(); }, { line: 1.1, ink: '#24120a' });
-    penBlob(g, CH_GOLD.base, 3.6, 3.6, 2, 2, 0, { line: 0.9, ink: CH_GOLD.ink });
-  }
-  // 접어 내린 목
-  if (o.cuff !== false) penPart(g, C.cuff, p => { p.moveTo(-8.8, -13.4); p.quadraticCurveTo(-1, -10.6, 7.4, -13.4); p.lineTo(7, -7.4); p.lineTo(3.4, -8.8); p.lineTo(0.6, -5.6); p.lineTo(-3, -8.2); p.lineTo(-7.6, -5.8); p.closePath(); }, { shade: C.cuffShade, light: '#ffffff', sx: 1.6, sy: 2, lx: 0.8, ly: 0.9, line: 1.4, ink: C.cuffInk || '#6e4a34' });
-  g.restore();
-}
-// 다리 한 짝: 엉덩이(hx, hy) → 발목. C = 바지 색 · 장화 색. 뒤쪽 다리는 어둡다
-function chLeg(g, hx, hy, st, C, o = {}) {
-  const { len = 12.6, wide = 12.4, ankle = 10.6, boot = 0.92, x = hx } = o;
-  const ax = x + st.dx;
-  const ay = -ankle - st.up;
-  const [kx, ky] = chKnee(hx, hy, ax, ay - 2, len);
-  const w = wide / 2;
-  // 무릎에서 부풀었다가 장화 속으로 조여 드는 바지
-  penPart(g, C.cloth, p => chCurve(p, [
-    [hx - w * 1.04, hy, 1], [kx - w * 1.12, ky + 1], [ax - w * 0.8, ay - 7, 1], [ax + w * 0.8, ay - 7, 1], [kx + w * 1.1, ky - 1], [hx + w * 1.04, hy, 1],
-  ]), { shade: C.clothShade, light: C.clothLight, sx: 2.6, sy: 1.4, lx: 1.6, ly: 0.6, line: 1.6, ink: C.clothInk });
-  chStroke(g, C.clothShade, 2, [[kx + w * 0.7, ky - 3], [kx - w * 0.3, ky + 1.4, -1.6]], 0.2, 0);
-  g.save();
-  g.translate(ax, ay);
-  g.rotate(st.turn);
-  chBoot(g, C, boot, o);
-  g.restore();
-}
-// 손: 주먹(장갑). turn만큼 돌린다. 손가락 마디 넷
-function chFist(g, x, y, r, C, turn = 0) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(turn);
-  penPart(g, C.base, p => { p.roundRect(-r, -r * 0.9, r * 2, r * 1.8, r * 0.72); }, { shade: C.shade, light: C.light, sx: r * 0.3, sy: r * 0.4, lx: r * 0.2, ly: r * 0.26, line: 1.6, ink: C.ink });
-  chStroke(g, C.ink, 1.3, [[-r * 0.1, -r * 0.24], [r * 0.95, -r * 0.3]], 0.5, 0);
-  chStroke(g, C.ink, 1.3, [[-r * 0.1, r * 0.26], [r * 0.95, r * 0.24]], 0.5, 0);
-  g.restore();
+// 달무리(전설): 머리 뒤에 뜬 초승달 빛
+function chHalo(g, x, y) {
+  chGlow(g, x, y, 52, '#aebcff', 0.5);
+  penPart(g, '#eef3ff', p => { p.arc(x, y, 39, Math.PI * 0.86, Math.PI * 1.94); p.bezierCurveTo(x + 27, y - 38, x - 28, y - 42, x - 35.4, y + 16.6); p.closePath(); }, { shade: '#aab8f4', sx: 1.4, sy: 1.6, line: 1.2, ink: '#4a55a4' });
+  for (const [a, q] of [[-2.7, 3.4], [-1.57, 4.6], [-0.5, 3.4]]) penFill(g, '#fff6c8', chStarPath(x + Math.cos(a) * 44, y + Math.sin(a) * 44, q, -Math.PI / 2, 0.4));
 }
 
-// ───────────── 피오: 헝클어진 밤색 머리 · 어깨를 두른 민트 망토 · 주황 목도리 · 처마 달린 큰 등불 지팡이 ─────────────
-const CH_PIO = Object.freeze({
-  cape: '#35c9a0', capeLight: '#b2f9dc', capeShade: '#1a8a7c', capeDeep: '#0f5a5c', capeInk: '#0a3c42', lining: '#14616a',
-  trim: '#fff1c4', trimShade: '#d9a860',
-  scarf: '#ff9a35', scarfLight: '#ffd894', scarfShade: '#d65f1e', scarfInk: '#7a2e10',
-  hair: '#b8622c', hairLight: '#ffb866', hairShade: '#7c3a1a', hairInk: '#431a0c',
-  shirt: '#fff0d4', shirtShade: '#e0b88c', shirtInk: '#80573a',
-  cloth: '#3f6382', clothLight: '#7ea6c4', clothShade: '#263e5c', clothInk: '#13213a',
-  boot: '#a86236', bootLight: '#e6a266', bootShade: '#6a361e', cuff: '#fff0d4', cuffShade: '#dcb48a',
-  iris: '#43e0bd', irisDeep: '#0b5a5c',
+// ── src/render/heroDodam.js ──
+// 도담: 숯불이 옮은 수염 · 붉은 머리띠와 물안경 · 등에 진 화덕 · 가죽 앞치마 · 쇠망치
+
+
+
+
+
+
+const DD_PAL = Object.freeze({
+  hair: '#6d3f2e', hairLight: '#c08156', hairShade: '#472518', hairDeep: '#301710', hairInk: '#210f0b',
+  skin: { base: '#f7c197', light: '#ffe4c4', shade: '#d98f66', deep: '#b5633f', ink: '#6e3322' },
+  shirt: { base: '#4f7aab', light: '#a6ccee', shade: '#2f4b78', ink: '#162544' },
+  apron: { base: '#c4653f', light: '#f3a478', shade: '#8a3a22', ink: '#40160d' },
+  guard: { base: '#80553a', light: '#c08e64', shade: '#4f3120', ink: '#24130c' },
+  iron: { base: '#8896bc', light: '#eaf1ff', shade: '#4b567e', ink: '#1c2244' },
+  band: { base: '#e8523f', light: '#ff9f88', shade: '#9c2532', ink: '#541222' },
+  cloth: { base: '#474a6e', light: '#7d80ac', shade: '#2a2c48', ink: '#141528' },
+  boot: { base: '#8a5534', light: '#cc8e5c', shade: '#56321f', ink: '#2a150d' },
+  cuff: { base: '#735090', light: '#a882c4', shade: '#482f60', ink: '#241430' },
+  glove: { base: '#dba062', light: '#ffdeaa', shade: '#99632f', ink: '#40200f' },
+  iris: { deep: '#6e2e0c', mid: '#c4721c', light: '#ffd684', ring: '#4a1c06', pupil: '#1e0c08' },
 });
-const CH_PIO_STAR = Object.freeze({ ...CH_PIO, cape: '#4a5fd8', capeLight: '#c2d2ff', capeShade: '#2a3798', capeDeep: '#161f5e', capeInk: '#0c1240', lining: '#1c2670', trim: '#e6eeff', trimShade: '#8ea2e0' });
-const chDim = C => ({ ...C, cloth: C.clothShade, clothLight: C.cloth, clothShade: C.clothInk, boot: C.bootShade, bootLight: C.boot, bootShade: C.bootInk || '#3e1e10', cuff: C.cuffShade, cuffShade: C.cuffInk || '#a87c58' });
+const ddDim = C => ({ base: C.shade, light: C.base, shade: C.ink, ink: C.ink });
+const ddLit = (C, sx, sy, lx = 1, ly = 1.3, line = 1.2) => ({ shade: C.shade, light: C.light, sx, sy, lx, ly, line, ink: C.ink });
+const ddFlame = (x, y, w, h) => p => { p.moveTo(x, y - h); p.bezierCurveTo(x + w * 0.2, y - h * 0.72, x + w * 0.62, y - h * 0.5, x + w * 0.5, y - h * 0.2); p.bezierCurveTo(x + w * 0.44, y + h * 0.06, x - w * 0.44, y + h * 0.06, x - w * 0.5, y - h * 0.2); p.bezierCurveTo(x - w * 0.54, y - h * 0.44, x - w * 0.2, y - h * 0.5, x - w * 0.18, y - h * 0.66); p.bezierCurveTo(x - w * 0.06, y - h * 0.6, x + w * 0.02, y - h * 0.8, x, y - h); p.closePath(); };
 
-// 등 뒤로 날리는 망토. 끝이 세 갈래로 갈라지고 단에 불꽃 무늬가 든다
-function chPioCape(g, P, K, starry) {
-  const r = K.run;
-  const a = K.flap;
-  const b = K.late;
-  const pts = [
-    [2, -66], [-20, -66, 2], [-42 - r * 14, -50 - r * 12 + a * 0.4, 5],
-    [-62 - r * 26, -22 - r * 30 + b * 1.4, 4], // 위 갈래 끝
-    [-50 - r * 16, -21 - r * 16 + b, -2],
-    [-52 - r * 18, -4 - r * 18 + b * 1.7, 3], // 가운데 갈래 끝
-    [-37 - r * 9, -11 - r * 7 + b, -2],
-    [-31 - r * 6, 0 - r * 5 + b, 3], // 아래 갈래 끝
-    [-14, -14, -2], [4, -34, 2],
-  ];
-  chPart(g, P.cape, pts, {
-    shade: P.capeShade, light: P.capeLight, sx: 5, sy: 7, lx: 2.4, ly: 3, line: 1.8, ink: P.capeInk,
-    inside: c => {
-      // 몸 뒤 그늘
-      const grad = c.createLinearGradient(-6, -46, -40, -30);
-      grad.addColorStop(0, P.capeDeep); grad.addColorStop(1, `${P.capeDeep}00`);
-      c.fillStyle = grad; c.fillRect(-60, -80, 80, 90);
-      // 단을 따라 도는 띠와 그 위로 타오르는 불꽃 무늬
-      const hem = pts.slice(3, 8);
-      c.lineJoin = 'miter';
-      c.strokeStyle = P.trimShade; c.lineWidth = 13; c.beginPath(); chPoly(c, hem, false); c.stroke();
-      c.strokeStyle = P.trim; c.lineWidth = 9.4; c.beginPath(); chPoly(c, hem, false); c.stroke();
-      c.lineJoin = 'round';
-      c.fillStyle = P.trim;
-      const flame = (x, y, ang, k) => { c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k); c.beginPath(); c.moveTo(-5, 4); c.quadraticCurveTo(-7, -5, -1, -9); c.quadraticCurveTo(-1.4, -5, 1.4, -4); c.quadraticCurveTo(1, -11, 6, -15); c.quadraticCurveTo(4.6, -8, 7, -5); c.quadraticCurveTo(9.6, -1, 6, 4); c.closePath(); c.fill(); c.restore(); };
-      for (const [i, j, ang, k] of [[3, 5, 0.9, 0.9], [5, 7, 0.6, 0.86]]) flame((pts[i][0] + pts[j][0]) / 2 + 9 + r * 3, (pts[i][1] + pts[j][1]) / 2 - 7 + r * 2, ang - r * 0.2, k);
-      if (starry) for (const [x, y, q] of [[-26, -52, 1.6], [-38 - r * 10, -40 - r * 10, 2], [-20, -38, 1.4], [-48 - r * 16, -32 - r * 18, 1.6], [-30 - r * 6, -22, 1.8]]) { c.fillStyle = q > 1.6 ? '#ffe08a' : '#fff'; c.beginPath(); chStarPath(x, y, q * 1.7, -Math.PI / 2, 0.4)(c); c.fill(); }
-    },
-  });
-  chStroke(g, P.capeInk, 2.2, [[-12, -56], [-46 - r * 16, -21 - r * 14 + b, 5]], 0.2, 0);
-  chStroke(g, P.capeInk, 2, [[-8, -44], [-35 - r * 8, -11 - r * 6 + b, 4]], 0.2, 0);
-}
-// 목도리 끝자락 두 가닥
-function chPioScarfTail(g, S, K) {
-  const r = K.run;
-  const tail = (y, w, long, up, wave) => [
-    [-8, y - w * 0.4], [-28 - r * 8, y - 8 - r * 4 + wave, 4], [-long - r * 18, y + up - r * 14 + wave * 1.6, -3],
-    [-long + 3 - r * 18, y + up + w * 0.62 - r * 13 + wave * 1.6], [-long + 7 - r * 17, y + up + w * 0.5 - r * 13 + wave * 1.4], [-long + 6 - r * 17, y + up + w * 1.2 - r * 12 + wave * 1.4],
-    [-28 - r * 8, y + w * 0.42 - r * 4 + wave, 3], [-8, y + w * 0.6, -4],
-  ];
-  chPart(g, S.shade, tail(-60, 9, 44, 16, K.late), { line: 1.6, ink: S.ink });
-  chPart(g, S.base, tail(-65, 11, 54, 3, K.flap), { shade: S.shade, light: S.light, sx: 1.6, sy: 4, lx: 1, ly: 2, line: 1.6, ink: S.ink });
-}
-// 뒷머리: 바람에 눕는 여섯 가닥(뒤 가닥일수록 어둡다)
-function chPioBackHair(g, P, K) {
-  const w = K.late * 0.4 - K.run * 2;
-  const back = { fill: P.hairShade, shade: P.hairInk, light: P.hair, gleam: 0.62 };
-  penPart(g, P.hairShade, p => { p.ellipse(-4, -6, 24, 27, 0, 0, TAU); p.closePath(); }, { line: 0 });
-  for (const [x0, y0, x1, y1, q, b] of [
-    [-10, 8, -24 + w * 0.6, 27, 8, -8], [-10, 4, -42 + w, 17 + w * 0.4, 9.4, -10], [-2, -22, -13 + w * 0.2, -43 + w * 0.2, 7, 7],
-    [-10, -2, -38 + w, 1 + w * 0.5, 9, -7], [-8, -15, -38 + w * 0.7, -35 + w * 0.3, 9, 9], [-8, -9, -49 + w, -17 + w * 0.4, 11, -10],
-  ]) chLock(g, P, x0, y0, x1, y1, q, b, back);
-}
-// 앞머리: 정수리에서 이마로 쏟아지는 가닥들. 가운데 가닥이 맨 위에 온다
-function chPioFrontHair(g, P, K) {
-  const w = K.late * 0.24;
-  // 삐친 한 올
-  chPart(g, P.hair, [[2, -30], [3 + w, -41, 2], [12 + w * 1.6, -46.6 + w * 0.4, 3], [19 + w * 1.8, -42 + w * 0.4, 1.6], [11 + w * 0.8, -40.6, -1.6], [12, -30, -2.4]], { shade: P.hairShade, light: P.hairLight, sx: 1.6, sy: 2, lx: 1.2, ly: 1.4, line: 1.8, ink: P.hairInk });
-  // 정수리 덩어리
-  chPart(g, P.hair, [[-23, 2], [-26.4, -10, 2], [-20, -25, 3], [-3, -34.6, 3.4], [14, -33.4, 2.4], [24.6, -24.6, 2.4], [28, -10, 2], [27, -2], [20, -14, -2], [2, -20, -2], [-12, -12, -2], [-16, 2, 1]], { shade: P.hairShade, light: P.hairLight, sx: 3, sy: 2, lx: 1.6, ly: 2, line: 1.8, ink: P.hairInk });
-  for (const [x0, y0, x1, y1, q, b, o] of [
-    [-10, -22, -31 + w * 0.6, -30, 8, 5, { gleam: 0.34 }], [-4, -26, -19 + w * 0.5, -42, 7, 4.4, { gleam: 0.4 }],
-    [-14, -17, -17 + w * 0.4, 17.4, 6.6, -5, { gleam: 0.24 }], // 귀 앞 옆머리
-    [20, -19, 27.4 + w * 0.3, 8, 5.6, 4.6, { gleam: 0.26 }], [17, -23, 33.6 + w * 0.4, -4, 7, 6, { gleam: 0.3 }],
-    [-9, -25, -14 + w * 0.2, 0.6, 7.6, -5.4, { gleam: 0.26 }], [13, -26, 20 + w * 0.2, -0.8, 7, 4, { gleam: 0.24 }],
-    [-2, -28, -3.4 + w * 0.2, -1.4, 7.8, -4, { gleam: 0.24 }], [6, -28.6, 9.4 + w * 0.2, -1.6, 8, 2.6, { gleam: 0.22 }],
-  ]) chLock(g, P, x0, y0, x1, y1, q, b, { ink: 2.1, ...o });
-}
-// 얼굴(원점 = 머리 가운데). soft = 속눈썹이 길고 눈썹이 가는 얼굴(다올)
-function chFace(g, P, o) {
-  const { mood = 'brave', blink = false, run = 0, soft = false } = o;
-  const brow = P.brow || P.hairInk;
-  // 귀
-  penPart(g, CH_SKIN.base, p => { p.ellipse(-18.4, 3.4, 5.4, 6.8, -0.2, 0, TAU); p.closePath(); }, { shade: CH_SKIN.shade, sx: 1, sy: 1.8, line: 1.6, ink: CH_SKIN.ink });
-  penDot(g, CH_SKIN.shade, -18.6, 3.8, 2.4, 3.6, -0.2);
-  chSoft(g, CH_SKIN.base, [[-17, -10], [-17.4, 3], [-12.6, 13.6], [-2, 21], [8.4, 23.4], [17, 20], [22.6, 11.4], [24, 1], [22.4, -12], [12, -22], [-8, -22]], {
-    light: CH_SKIN.light, lx: 1.4, ly: 1, line: 1.8, ink: CH_SKIN.ink,
-    inside: c => {
-      // 앞머리와 턱 밑 그늘
-      c.fillStyle = CH_SKIN.shade;
-      c.beginPath(); chPoly(c, [[-26, -30], [30, -30], [28, -7], [21, -2], [16, -9, -1], [10, 0, 1], [5.6, -10, -1], [-3, -1, 1], [-7, -10, -1], [-13, 1, 1], [-14, 8], [-20, 14]]); c.fill();
-      c.beginPath(); c.moveTo(-18, 9); c.quadraticCurveTo(-6, 25, 9, 21.4); c.quadraticCurveTo(20, 20, 24, 8); c.lineTo(30, 30); c.lineTo(-24, 30); c.closePath(); c.fill();
-    },
-  });
-  penOnly(() => {
-    // 볼
-    g.fillStyle = CH_SKIN.blush; g.globalAlpha = 0.62;
-    g.beginPath(); g.ellipse(-9, 12.2, 4.4, 2.5, 0.1, 0, TAU); g.ellipse(20, 11.6, 3, 2.3, -0.1, 0, TAU); g.fill();
-    g.globalAlpha = 1;
-  });
-  const E = { iris: P.iris, deep: P.irisDeep, look: 0.9 };
-  if (blink) { chShut(g, -2.6, 5, 5.4, -1); chShut(g, 15.2, 4.6, 4.4, -1); }
-  else {
-    chEye(g, -2.6, 3.2, 5.7, soft ? 7.8 : 7.4, E);
-    chEye(g, 15.2, 3, 4.5, soft ? 7.4 : 7, { ...E, side: -1, look: 0.7 });
-    if (soft) { // 눈꼬리에서 올라간 속눈썹
-      chStroke(g, '#26121c', 3, [[-7.4, 2.4], [-12.4, -1.8, 0.8]], 0.9, 0);
-      chStroke(g, '#26121c', 2.2, [[19, 0.6], [22.2, -3, -0.5]], 0.8, 0);
-    }
-  }
-  // 눈썹
-  if (soft && mood !== 'sad') { chStroke(g, brow, 2.2, [[-9, -7.6], [2.4, -7.6, 1.8]], 0.2, 0.4); chStroke(g, brow, 2, [[11.6, -7.8], [20.4, -7.8, 1.6]], 0.4, 0.2); }
-  else if (mood === 'sad') { chStroke(g, brow, 2.8, [[-8.6, -6], [2.4, -9.4, 0.8]], 0.4, 0.2); chStroke(g, brow, 2.6, [[11.4, -9.6], [20.4, -6.4, 0.8]], 0.2, 0.4); }
-  else { chStroke(g, brow, 3.4, [[-9.4, -8.6], [3, -5.8, 1.2]], 0.3, 0.55); chStroke(g, brow, 3.1, [[11.2, -6], [21, -9, 1.2]], 0.55, 0.3); }
-  // 코 · 입
-  chStroke(g, CH_SKIN.deep, 1.7, [[9.4, 9.6], [11.4, 11.4, -0.8]], 0.2, 0.4);
-  penOnly(() => {
-    if (mood === 'sad') return;
-    if (run) {
-      g.fillStyle = '#7d2433';
-      g.beginPath(); g.moveTo(2.6, 14.2); g.quadraticCurveTo(8.6, 15.8, 13.8, 13.6); g.quadraticCurveTo(12.6, 20, 7.8, 19.8); g.quadraticCurveTo(3.8, 19.4, 2.6, 14.2); g.fill();
-      g.fillStyle = '#ff8a86'; g.beginPath(); g.ellipse(8.2, 18.6, 2.8, 1.3, 0, 0, TAU); g.fill();
-      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(3.4, 14.4); g.quadraticCurveTo(8.6, 15.8, 13, 13.9); g.lineTo(12.6, 15.3); g.quadraticCurveTo(8.4, 17, 4, 15.8); g.fill();
-    }
-  });
-  if (mood === 'sad') chStroke(g, '#8c3a34', 2, [[4.4, 16.6], [11.6, 16.4, 1.6]], 0.2, 0.2);
-  else if (!run && soft) chStroke(g, '#a03c56', 2.2, [[4.6, 14.4], [12.4, 13.8, -2.8]], 0.25, 0.25);
-  else if (!run) { chStroke(g, '#8c3a34', 2.2, [[2.6, 14], [13.4, 13.2, -3.2]], 0.25, 0.4); chStroke(g, '#8c3a34', 1.4, [[13, 12.4], [14.8, 13.8, 0.4]], 0.2, 0.2); }
-}
-// 등불 지팡이(원점 = 쥔 손)
-function chPioStaff(g, P, K, L) {
-  const k = CH_STAFF[L.staff - 1];
-  const gold = L.staffEvo;
-  const W = gold ? { base: '#e9b34a', light: '#fff0b0', shade: '#a86f1c', ink: '#5c3410' } : CH_WOOD;
-  const far = 17 + (k - 1) * 14;
-  // 자루
-  penPart(g, W.base, p => { p.moveTo(-3, 44); p.lineTo(-2.6, -44); p.lineTo(2.6, -44); p.lineTo(2.6, 44); p.closePath(); }, { shade: W.shade, light: W.light, sx: 1.8, sy: 0, lx: 1.2, ly: 0, line: 1.6, ink: W.ink });
-  penPart(g, CH_GOLD.base, p => { p.roundRect(-3.8, 38, 7.6, 7, 1.6); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 2, sy: 1, lx: 1, ly: 1, line: 1.5, ink: CH_GOLD.ink });
-  // 손잡이에 감은 천
-  penPart(g, P.capeShade, p => { p.rect(-3.6, 6, 7.2, 13); }, { light: P.cape, lx: 3.4, ly: 0, line: 1.4, ink: P.capeInk });
-  penLine(g, P.capeInk, 1.1, p => { for (const y of [8.6, 12, 15.4]) { p.moveTo(-3.6, y + 1.6); p.lineTo(3.6, y - 1.6); } });
-  // 갈고리: 앞으로 굽은 쇠목
-  penLimb(g, gold ? '#f6c04a' : CH_GOLD.shade, 4, p => { p.moveTo(0, -44); p.bezierCurveTo(1, -56, far * 0.5, -60, far - 1, -53); p.quadraticCurveTo(far + 1.4, -50.6, far, -47.4); }, { light: gold ? '#fff6c8' : '#f0bc5a', inner: 1.5, ink: CH_GOLD.ink });
-  penPart(g, CH_GOLD.base, p => { p.roundRect(-4.4, -48, 8.8, 8, 2); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 2.4, sy: 1.4, lx: 1.2, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
-  // 꼭대기의 초승달
-  penPart(g, CH_GOLD.base, p => { p.moveTo(-6.4, -62); p.bezierCurveTo(-8.6, -52, 4, -48.6, 7.4, -57); p.bezierCurveTo(3, -53.6, -3.6, -55.6, -6.4, -62); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.2, lx: 0.8, ly: 1, line: 1.5, ink: CH_GOLD.ink });
-  if (L.fallen) return;
-  // 매달린 등불
-  g.save();
-  g.translate(far, -46.6);
-  g.rotate(Math.sin(K.ph * (K.run ? 2 : 1) + 0.6) * (K.run ? 0.2 : 0.06));
-  chLamp(g, 22 * k, 30 * k, { gold, el: L.el, glow: gold ? 0.7 : 0.5, sway: -K.late * 0.5 - K.run * 2 });
-  if (gold) for (const s of [-1, 1]) penPart(g, '#fff6d0', p => { const a = s * 13 * k; const y = 9 * k; p.moveTo(a, y + 6); p.quadraticCurveTo(a + s * 9, y - 1, a + s * 17, y - 10); p.quadraticCurveTo(a + s * 17, y + 2, a + s * 12, y + 5); p.quadraticCurveTo(a + s * 12, y + 10, a + s * 7, y + 11); p.quadraticCurveTo(a + s * 5, y + 13, a, y + 12); p.closePath(); }, { shade: '#f2bc52', sx: s * 1.4, sy: 2.4, line: 1.5, ink: CH_GOLD.ink });
-  g.restore();
-}
-function chPioBody(g, P, K, S) {
-  // 셔츠
-  chPart(g, P.shirt, [[-13, -62], [-16.4, -46, 1], [-14, -32, -1], [14, -32], [16.6, -46, -1], [14, -62, 1]], { shade: P.shirtShade, sx: 4, sy: 2.4, line: 1.6, ink: P.shirtInk });
-  // 허리 아래로 내려온 셔츠 자락
-  const w = K.flap * 0.36;
-  chPart(g, P.shirt, [[-15, -36], [-20.6 - K.run * 3, -24.6 + w, 1], [-13, -22.6 + w, 0.6], [-7.6, -27], [-1.4, -20.6 + w * 0.5, 0.6], [7, -22.6, 0.6], [10.6, -28], [17.6 - K.run * 2, -24 + w * 0.4, 0.6], [15, -36, 1]], { shade: P.shirtShade, light: '#ffffff', sx: 2.6, sy: 3.4, lx: 1, ly: 1, line: 1.6, ink: P.shirtInk, inside: c => { c.strokeStyle = P.cape; c.lineWidth = 3; c.beginPath(); chPoly(c, [[-22 - K.run * 3, -24.6 + w], [-13, -22.6 + w, 0.6], [-7.6, -27], [-1.4, -20.6 + w * 0.5, 0.6], [7, -22.6, 0.6], [10.6, -28], [20 - K.run * 2, -24 + w * 0.4, 0.6]], false); c.stroke(); } });
-  // 어깨끈 · 허리띠 · 버클 · 주머니
-  penPart(g, CH_LEATHER.base, p => { p.moveTo(9.4, -62); p.lineTo(14.6, -60); p.lineTo(-9.6, -34); p.lineTo(-14.6, -37); p.closePath(); }, { shade: CH_LEATHER.shade, light: CH_LEATHER.light, sx: 1.2, sy: 1.6, lx: 0.8, ly: 1, line: 1.5, ink: CH_LEATHER.ink });
-  penPart(g, '#6e3d22', p => { p.moveTo(-16, -38); p.quadraticCurveTo(0, -33.6, 16, -38); p.lineTo(16, -31.6); p.quadraticCurveTo(0, -27, -16, -31.6); p.closePath(); }, { shade: '#40200f', light: '#b87a48', sx: 1.4, sy: 2, lx: 0.8, ly: 1.2, line: 1.6, ink: '#2a130a' });
-  penPart(g, CH_GOLD.base, p => { p.roundRect(-0.6, -37.6, 9.4, 8.4, 2); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.6, sy: 1.6, lx: 1, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
-  penPart(g, '#6e3d22', p => { p.roundRect(2, -35, 4.2, 3.4, 0.8); }, { line: 0 });
-  // 허리에 건 구조용 밧줄
-  const sag = K.bob * 0.16;
-  const loop = (rx, ry) => { const q = []; for (let i = 0; i < 18; i++) q.push([13 + Math.cos((i / 18) * TAU) * rx, -26.6 + sag + Math.sin((i / 18) * TAU) * ry]); return q; };
-  for (const [rx, ry, col, dark] of [[5.8, 8.8, '#c98f4c', '#7c4e22'], [3, 6, '#ebbd7a', '#9a642e']]) {
-    penLimb(g, col, 3.2, p => { chCurve(p, loop(rx, ry)); }, { inner: 1.3, ink: '#5a3416' });
-    penLine(g, dark, 0.9, p => { for (const [x, y] of loop(rx, ry)) { p.moveTo(x - 1.3, y + 1.1); p.lineTo(x + 1.3, y - 1.1); } });
-  }
-  penPart(g, '#b87a3c', p => { p.roundRect(10.6, -37.6 + sag, 5.4, 7.6, 1.6); }, { shade: '#7c4a1e', light: '#e8b070', sx: 1.4, sy: 1, lx: 0.8, ly: 0.8, line: 1.4, ink: '#4a2810' });
-}
-// 어깨 망토(두른 후드가 두툼한 깃이 된다)와 목도리
-function chPioMantle(g, P, K, S, starry) {
-  const w = K.flap * 0.3;
-  const hem = [[-31 - K.run * 2, -45 + w], [-26, -38 + w, 1], [-20, -43], [-13, -34.6 + w * 0.6, 1.2], [-8, -42], [-1, -38, 1], [5, -49, -1]];
-  chPart(g, P.cape, [[-20, -70], [-31 - K.run * 2, -45 + w, 5], ...hem.slice(1), [13, -46, -1], [20, -39, 1], [24, -45], [29, -43, 0.6], [25, -60, 3], [18, -70, 1]], {
-    shade: P.capeShade, light: P.capeLight, sx: 3.4, sy: 4, lx: 2, ly: 2.6, line: 1.8, ink: P.capeInk,
-    inside: c => {
-      c.strokeStyle = P.trimShade; c.lineWidth = 9; c.beginPath(); chPoly(c, hem, false); chPoly(c, [[13, -46], [20, -39, 1], [24, -45], [30, -43, 0.6]], false); c.stroke();
-      c.strokeStyle = P.trim; c.lineWidth = 6.4; c.beginPath(); chPoly(c, hem, false); chPoly(c, [[13, -46], [20, -39, 1], [24, -45], [30, -43, 0.6]], false); c.stroke();
-      if (starry) for (const [x, y] of [[-22, -54], [-12, -50], [22, -53]]) { c.fillStyle = '#ffe9a0'; c.beginPath(); chStarPath(x, y, 2.6, -Math.PI / 2, 0.4)(c); c.fill(); }
-    },
-  });
-  chStroke(g, P.capeInk, 1.9, [[-18, -62], [-21, -47, 1.4]], 0.2, 0);
-  chStroke(g, P.capeInk, 1.7, [[19, -61], [20.6, -48, -1]], 0.2, 0);
-  // 내려 쓴 후드(깃) → 안쪽 감은 목도리 → 바깥 감은 목도리
-  chSoft(g, P.capeShade, [[-23, -78], [-31, -68], [-26, -57.6], [-10, -51], [4, -49.4], [19, -52.4], [29.6, -60], [30, -71], [22, -79], [0, -72]], { light: P.cape, lx: 3, ly: 4.4, line: 1.8, ink: P.capeInk });
-  chStroke(g, P.capeInk, 1.7, [[-27, -66], [-9, -54.6, -2.6]], 0.2, 0);
-  chSoft(g, S.base, [[-19, -77], [-22, -69], [-12, -62], [3, -59.6], [16, -62.4], [23, -70], [19, -78], [2, -70]], { shade: S.shade, light: S.light, sx: 1.4, sy: 3, lx: 1.2, ly: 2, line: 1.7, ink: S.ink });
-  chSoft(g, S.base, [[-24, -70], [-22, -62], [-8, -55.8], [6, -54.4], [19, -57.6], [26, -65], [22, -70.6], [8, -64.4], [-8, -65.4]], { shade: S.shade, light: S.light, sx: 2, sy: 3.6, lx: 1.4, ly: 2.2, line: 1.8, ink: S.ink });
-  chStroke(g, S.ink, 1.6, [[-18, -64.6], [4, -58.6, -2]], 0.1, 0);
-  chStroke(g, S.ink, 1.4, [[20, -62.6], [8, -59, 1]], 0.1, 0);
-  // 두 겹을 한 번 돌려 묶은 자리
-  chPart(g, S.base, [[-24.4, -72], [-14.6, -72.4, 1.6], [-11.4, -64, 1.4], [-13.6, -53.6, 1.6], [-21.4, -56.4, 1], [-26.4, -63.6, 1.6]], { shade: S.shade, light: S.light, sx: 2.2, sy: 2.2, lx: 1.4, ly: 1.6, line: 1.8, ink: S.ink });
-  chStroke(g, S.ink, 1.6, [[-22.6, -67.4], [-14, -60, -1.6]], 0.2, 0);
-  chStroke(g, S.ink, 1.3, [[-22, -62.6], [-15.4, -56.8, -1]], 0.2, 0);
-  // 놋쇠 여밈
-  penBlob(g, CH_GOLD.base, 5.4, -50.4, 5.4, 5.2, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.4, sy: 1.6, lx: 1, ly: 1.2, line: 1.6, ink: CH_GOLD.ink });
-  penFill(g, '#fff8dc', chStarPath(5.4, -50.4, 3.2, -Math.PI / 2, 0.36));
-}
-// 몸 앞쪽 팔: 뛰면 흔들고, 서면 허리에 짚는다
-function chPioNearArm(g, P, K) {
-  const s = Math.sin(K.ph + Math.PI) * K.run;
-  const ex = K.run ? -31 - s * 4 : -34;
-  const ey = K.run ? -43 - Math.abs(s) * 2 : -44;
-  const wx = K.run ? -20 + s * 15 : -17;
-  const wy = K.run ? -34 - Math.max(0, s) * 8 : -35;
-  // 팔뚝 보호대(놋쇠 테) → 소매 → 주먹
-  const ux = wx - ex;
-  const uy = wy - ey;
-  const ud = Math.hypot(ux, uy) || 1;
-  const ax = ux / ud;
-  const ay = uy / ud;
-  const at = (t, side) => [ex + ux * t - ay * side, ey + uy * t + ax * side];
-  penLimb(g, CH_LEATHER.base, 9.4, p => { p.moveTo(...at(0.3, 0)); p.lineTo(wx, wy); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
-  chSoft(g, P.shirt, [[-14, -60], [-24, -62.4], [ex - 5.6, ey - 7.6], [...at(-0.34, 7.4)], [...at(0.14, 9)], [...at(0.42, 6.4), 1], [...at(0.34, -5.4), 1], [ex + 7.4, ey - 7]], { shade: P.shirtShade, light: '#ffffff', sx: 2.6, sy: 3.4, lx: 1.2, ly: 1.4, line: 1.8, ink: P.shirtInk });
-  chStroke(g, P.shirtShade, 2.6, [[...at(0.36, 1)], [...at(-0.1, 4), 1.6]], 0.5, 0);
-  chStroke(g, P.shirtInk, 1.5, [[...at(0.36, -2.4)], [...at(0, -1.4), 1]], 0.5, 0);
-  chStroke(g, P.shirtInk, 1.4, [[ex + 6.4, ey - 7], [ex + 1, ey - 1.4, 1.2]], 0.5, 0);
-  penLimb(g, CH_GOLD.base, 3, p => { p.moveTo(...at(0.42, -5.4)); p.lineTo(...at(0.46, 5.6)); }, { inner: 1.4, ink: CH_GOLD.ink, light: CH_GOLD.light });
-  chFist(g, wx, wy, 6.2, CH_LEATHER, K.run ? 0.5 * s : 0.5);
-}
-// 쓰러짐: 한쪽 무릎을 꿇고 고개를 숙인다. 등불은 옆에 내려놓여 가물거린다
-function chPioDown(g, f, P, S) {
-  const K = chStride(f, false, 0, 0, 0);
-  penShadow(g, 21, 5, 0.42);
-  return chStage(g, function* (g2) {
-    g2.save(); g2.translate(14, -4.6); g2.rotate(1.53); g2.scale(-1, 1); chPioStaff(g2, P, K, { staff: 1, staffEvo: false, fallen: true }); g2.restore();
-    g2.save(); g2.translate(66, -30); chLamp(g2, 24, 32, { grounded: true, glow: 0.24 + (Math.floor(f) % 2) * 0.14 }); g2.restore();
-    const hem = [[28, -2], [4, 1, 1], [-20, -3, 1], [-44, -1, 1.4]];
-    chPart(g2, P.cape, [[-30, -40], [-12, -50, 3], [10, -46, 2], [24, -30, 3], [...hem[0], 3], hem[1], hem[2], hem[3], [-39, -22, 4]], { shade: P.capeShade, light: P.capeLight, sx: 5, sy: 5, lx: 2.4, ly: 3, line: 1.8, ink: P.capeInk, inside: c => { c.strokeStyle = P.trimShade; c.lineWidth = 11; c.beginPath(); chPoly(c, hem, false); c.stroke(); c.strokeStyle = P.trim; c.lineWidth = 7.6; c.beginPath(); chPoly(c, hem, false); c.stroke(); } });
-    chStroke(g2, P.capeInk, 2, [[-22, -36], [-31, -6, 2]], 0.2, 0);
-    // 짚은 팔
-    penLimb(g2, P.shirt, 11, p => { p.moveTo(-18, -38); p.quadraticCurveTo(-31, -30, -27, -18); }, { inner: 1.7, ink: P.shirtInk });
-    penLimb(g2, CH_LEATHER.base, 9, p => { p.moveTo(-27, -18); p.lineTo(-22, -8); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
-    chFist(g2, -20.6, -5.6, 6.2, CH_LEATHER, 1.2);
-    // 앞팔은 망토 아래에서 나온다
-    penLimb(g2, CH_LEATHER.base, 9, p => { p.moveTo(16, -42); p.lineTo(23, -29); }, { inner: 1.7, ink: CH_LEATHER.ink, light: CH_LEATHER.light });
-    g2.save(); g2.translate(4, 24); g2.rotate(0.12); chPioMantle(g2, P, K, S, false); g2.restore();
-    // 세운 무릎과 그 위에 얹은 손
-    chSoft(g2, P.cloth, [[-4, -16], [12, -27], [27, -25], [30, -12, 1], [17, -9, 1], [2, -6]], { shade: P.clothShade, light: P.clothLight, sx: 3, sy: 4, lx: 1.6, ly: 2, line: 1.7, ink: P.clothInk });
-    g2.save(); g2.translate(24, -11); chBoot(g2, P, 0.92); g2.restore();
-    chFist(g2, 22.4, -25.4, 6.4, CH_LEATHER, 0.3);
-    g2.save();
-    g2.translate(14, -65);
-    g2.rotate(0.3);
-    g2.scale(0.95, 0.95);
-    chPioBackHair(g2, P, K);
-    chFace(g2, P, { mood: 'sad', blink: true });
-    chPioFrontHair(g2, P, K);
-    g2.restore();
-  });
-}
-function heroDrawPio(g, f, moving, pose, guard, look = '') {
-  const L = chLook(look);
-  const P = L.cape ? CH_PIO_STAR : CH_PIO;
-  const S = guard ? { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' } : { base: P.scarf, light: P.scarfLight, shade: P.scarfShade, ink: P.scarfInk };
-  if (pose === 'down') return chPioDown(g, f, P, S);
-  const K = chStride(f, moving, 15, 9, 5);
-  const r = K.run;
-  if (pose !== 'bust') penShadow(g, 14.6, 4.4, 0.42);
-  const paint = function* (g2) {
-    const D = chDim(P);
-    g2.save();
-    g2.rotate(r * 0.1);
-    g2.translate(0, -K.bob - CH_WAIST);
-    chPioCape(g2, P, K, L.cape);
-    chPioScarfTail(g2, S, K);
-    g2.save();
-    g2.translate(3 + r * 3, -90.6);
-    g2.rotate(r * -0.05 + Math.sin(K.ph) * 0.02);
-    g2.scale(0.95, 0.95);
-    chPioBackHair(g2, P, K);
-    g2.restore();
-    g2.restore();
-    yield;
-    if (pose !== 'bust') {
-      chLeg(g2, 6.6 + r * 3, -35 - K.bob, K.foot(Math.PI), D, { x: 8.6 });
-      chLeg(g2, -6 + r * 3, -35 - K.bob, K.foot(0), P, { x: -7 });
-    }
-    g2.save();
-    g2.rotate(r * 0.1);
-    g2.translate(0, -K.bob - CH_WAIST);
-    chPioBody(g2, P, K, S);
-    yield;
-    if (pose !== 'bust') {
-      // 앞으로 뻗은 팔과 지팡이
-      const hx = 33;
-      const hy = -45 + Math.sin(K.ph) * (r ? 2 : 0.8);
-      penLimb(g2, P.shirtShade, 9.6, p => { p.moveTo(17, -55); p.quadraticCurveTo(23, -46, 28, hy + 1); }, { inner: 1.6, ink: P.shirtInk, light: P.shirt });
-      g2.save();
-      g2.translate(hx, hy);
-      g2.rotate(0.06 + r * 0.08 + Math.sin(K.ph) * (moving ? 0.05 : 0.012));
-      chPioStaff(g2, P, K, L);
-      g2.restore();
-      chFist(g2, hx - 0.4, hy, 6.2, CH_LEATHER, -0.1);
-    }
-    yield;
-    if (pose !== 'bust') chPioNearArm(g2, P, K);
-    chPioMantle(g2, P, K, S, L.cape);
-    yield;
-    // 머리
-    g2.save();
-    g2.translate(3 + r * 3, -90.6);
-    g2.rotate(r * -0.05 + Math.sin(K.ph) * 0.02);
-    g2.scale(0.95, 0.95);
-    chFace(g2, P, { blink: !moving && Math.abs(f - 5) < 0.01, run: r });
-    chPioFrontHair(g2, P, K);
-    if (L.star > 0) chStar(g2, -21, -22, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 - 0.3);
-    g2.restore();
-    g2.restore();
+// 타오르는 불(발밑 = x, y). lean = 기운 쪽
+function ddFire(g, x, y, w, h, lean, el) {
+  const tongue = k => p => {
+    const X = (a, b) => x + a * w * k + lean * b * k;
+    const Y = b => y - b * h * k;
+    p.moveTo(X(-0.44, 0), Y(0));
+    p.bezierCurveTo(X(-0.68, 0.2), Y(0.26), X(-0.42, 0.4), Y(0.42), X(-0.5, 0.7), Y(0.7));
+    p.bezierCurveTo(X(-0.3, 0.6), Y(0.62), X(-0.2, 0.5), Y(0.52), X(-0.18, 0.4), Y(0.42));
+    p.bezierCurveTo(X(-0.2, 0.6), Y(0.7), X(-0.04, 0.9), Y(0.84), X(0.02, 1), Y(1));
+    p.bezierCurveTo(X(0.12, 0.8), Y(0.8), X(0.3, 0.6), Y(0.66), X(0.28, 0.4), Y(0.4));
+    p.bezierCurveTo(X(0.38, 0.4), Y(0.46), X(0.44, 0.5), Y(0.52), X(0.44, 0.6), Y(0.62));
+    p.bezierCurveTo(X(0.62, 0.4), Y(0.42), X(0.62, 0.2), Y(0.16), X(0.42, 0), Y(0));
+    p.quadraticCurveTo(X(0, 0), Y(-0.1), X(-0.44, 0), Y(0));
+    p.closePath();
   };
-  return chStage(g, paint, chLight(CH_LIGHT, L.el));
+  penPart(g, el ? el.edge : '#f0641e', tongue(1), { line: 1.2, ink: el ? el.edge : '#7a2410', inside: c => { c.fillStyle = el ? el.mid : '#ff9a34'; c.beginPath(); tongue(0.82)(c); c.fill(); c.fillStyle = el ? el.core : '#ffdf7e'; c.beginPath(); tongue(0.56)(c); c.fill(); c.fillStyle = '#fffbe6'; c.beginPath(); tongue(0.3)(c); c.fill(); } });
+  chGlow(g, x + lean * 0.4, y - h * 0.4, h * 1.1, el ? el.glow : '#ff9a3a', 0.5);
 }
 
-// ───────────── 다올: 은빛 올림머리와 긴 땋은 머리 · 보라 저고리와 겹치마 · 초승달 날밑이 달린 은바늘 · 빛실 ─────────────
-const CH_DAOL = Object.freeze({
-  hair: '#d8cbfb', hairLight: '#ffffff', hairShade: '#9c88de', hairInk: '#3d2a7a', brow: '#7a63c0',
-  top: '#9161f4', topLight: '#dcc9ff', topShade: '#5c34b8', topInk: '#2a1462',
-  skirt: '#4c3db2', skirtLight: '#9a8af4', skirtShade: '#2b1f74', skirtInk: '#150d40',
-  mint: '#7ff3d8', mintLight: '#ecfffa', mintShade: '#34ab9c', mintInk: '#0e565a',
-  cream: '#fff5e4', creamShade: '#d4bfe2', creamInk: '#5f4584',
-  cloth: '#40348a', clothLight: '#8575dc', clothShade: '#241a58', clothInk: '#120b34',
-  boot: '#f1eaff', bootLight: '#ffffff', bootShade: '#b7a6e6', bootInk: '#6a55a8', cuff: '#a583fa', cuffShade: '#6a44c4', cuffInk: '#2a1462', sole: '#1f7f78',
-  iris: '#cf9dff', irisDeep: '#4d2a9e',
-});
-const CH_HAND = Object.freeze({ base: CH_SKIN.base, light: CH_SKIN.light, shade: CH_SKIN.shade, ink: CH_SKIN.ink });
-const CH_STEEL = Object.freeze({ base: '#dbe6fb', light: '#ffffff', shade: '#8c9dd0', ink: '#2c3568' });
-const chBez = (a, b, c, d, t) => { const u = 1 - t; return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]]; };
-
-// 땋은 머리: 마디마다 두 갈래가 엇갈린다. 끝에 민트 댕기와 금구슬
-function chDaolBraid(g, P, K) {
-  const r = K.run;
-  const a = [-13, -88];
-  const b = [-34 - r * 6, -92 - r * 4];
-  const c = [-34 - r * 20, -58 - r * 22 + K.flap * 0.6];
-  const d = [-49 - r * 30, -31 - r * 38 + K.late * 1.8];
-  const n = 8;
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.4) / n;
-    const [x, y] = chBez(a, b, c, d, t);
-    const [x2, y2] = chBez(a, b, c, d, t + 0.02);
-    const ang = Math.atan2(y2 - y, x2 - x);
-    const q = lerp(8.4, 5.2, t);
-    g.save();
-    g.translate(x, y);
-    g.rotate(ang);
-    for (const s of i % 2 ? [1, -1] : [-1, 1]) penPart(g, P.hair, p => { p.moveTo(-q * 0.7, s * q * 0.96); p.quadraticCurveTo(q * 0.5, s * q * 1.1, q * 1.16, -s * q * 0.12); p.quadraticCurveTo(q * 0.1, -s * q * 0.34, -q * 0.7, s * q * 0.96); p.closePath(); }, { shade: P.hairShade, light: P.hairLight, sx: 1.3, sy: 1.7, lx: 1, ly: 1.2, line: 1.5, ink: P.hairInk });
-    g.restore();
-  }
-  // 댕기
-  const [ex, ey] = d;
-  const f = K.late * 0.6;
-  const M = { shade: P.mintShade, light: P.mintLight, sx: 1.6, sy: 2, lx: 1, ly: 1.4, line: 1.6, ink: P.mintInk };
-  g.save();
-  g.translate(ex, ey);
-  g.rotate(r * 0.9);
-  g.scale(0.86, 0.86);
-  chLock(g, P, 0, 0, -7, 17 + f, 5, -3, { gleam: 0.3 });
-  chPart(g, P.mint, [[-1, 0], [-15, -5 + f * 0.4, 3], [-24, 5 + f, 2], [-17, 5 + f], [-16, 11 + f], [-7, 6, 1]], M);
-  chPart(g, P.mint, [[0, 1], [-4, 14, 2], [-1, 25 + f, 1.6], [3, 19 + f], [8, 21 + f], [7, 9, 2], [3, 0, 1]], M);
-  penBlob(g, CH_GOLD.base, 0, 0, 4.8, 4.4, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.4, lx: 0.9, ly: 1.1, line: 1.5, ink: CH_GOLD.ink });
-  g.restore();
-}
-// 허리 뒤에 비껴 멘 큰 실패
-function chDaolSpool(g, P, K) {
-  g.save();
-  g.translate(-24 - K.run * 2, -47);
-  g.rotate(-0.5 + Math.sin(K.ph) * 0.03);
-  const W = { base: '#eabf80', light: '#fff0c8', shade: '#a8743c', ink: '#54331a' };
-  const disc = x => penBlob(g, W.base, x, 0, 4, 14, 0, { shade: W.shade, light: W.light, sx: 1.4, sy: 2.6, lx: 1, ly: 1.6, line: 1.6, ink: W.ink });
-  disc(13);
-  penPart(g, P.mint, p => { p.roundRect(-12, -9.6, 24, 19.2, 4); }, {
-    shade: P.mintShade, light: P.mintLight, sx: 0, sy: 5, lx: 0, ly: 3, line: 1.6, ink: P.mintInk,
-    inside: c => { c.strokeStyle = P.mintShade; c.lineWidth = 1.5; c.beginPath(); for (let i = -4; i <= 4; i++) { c.moveTo(i * 3 - 1.2, -11); c.lineTo(i * 3 + 1.2, 11); } c.stroke(); },
-  });
-  chGlow(g, 0, 0, 22, '#5cf0cc', 0.34);
-  disc(-13);
-  penBlob(g, W.shade, -13.4, 0, 1.6, 5, 0, { line: 1.1, ink: W.ink });
-  g.restore();
-}
-// 은바늘(원점 = 쥔 손, 위가 바늘끝). 초승달 날밑과 바늘귀
-function chDaolNeedle(g, P, el = null) {
-  const S = { shade: CH_STEEL.shade, light: CH_STEEL.light, sx: 1.8, sy: 0, lx: 1.2, ly: 0, line: 1.6, ink: CH_STEEL.ink };
-  chGlow(g, 0, -70, el ? 24 : 15, el ? el.glow : '#bfe8ff', el ? 1 : 0.8);
-  penPart(g, CH_STEEL.base, p => {
-    p.moveTo(0, -72);
-    p.quadraticCurveTo(3, -44, 3.6, -16); p.lineTo(4.2, 22);
-    p.quadraticCurveTo(4.6, 38, 0, 38); p.quadraticCurveTo(-4.6, 38, -4.2, 22);
-    p.lineTo(-3.6, -16); p.quadraticCurveTo(-3, -44, 0, -72); p.closePath();
-  }, S);
-  if (el) penOnly(() => { chStroke(g, el.edge, 4.4, [[0, 12], [0, -66]], 0.7, 0); chStroke(g, el.mid, 3, [[0, 11], [0, -64]], 0.7, 0); chStroke(g, el.core, 1.3, [[0, 8], [0, -60]], 0.6, 0); });
-  penPart(g, '#2c3568', p => { p.ellipse(0, 28, 1.7, 5.4, 0, 0, TAU); p.closePath(); }, { line: 0 });
-  // 날밑: 위로 벌어진 초승달과 옥구슬
-  penPart(g, CH_GOLD.base, chMoon(0, -24.6, 14.6, -Math.PI / 2, 0.86, 0.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.6, sy: 1.8, lx: 1.4, ly: 1.8, line: 1.6, ink: CH_GOLD.ink });
-  penBlob(g, el ? el.mid : P.mint, 0, -13.6, 4, 4, 0, { shade: el ? el.edge : P.mintShade, light: el ? el.core : P.mintLight, sx: 1, sy: 1.2, lx: 0.9, ly: 1, line: 1.4, ink: CH_GOLD.ink });
-  // 손잡이에 감은 띠
-  penPart(g, P.topShade, p => { p.rect(-4.4, -8, 8.8, 17); }, { light: P.top, lx: 4, ly: 0, line: 1.4, ink: P.topInk });
-  penLine(g, P.topInk, 1.1, p => { for (const y of [-4, 0.6, 5.2]) { p.moveTo(-4.4, y + 1.6); p.lineTo(4.4, y - 1.6); } });
-  penFill(g, '#ffffff', p => { p.moveTo(0, -80); p.quadraticCurveTo(0.7, -71.4, 8, -70.6); p.quadraticCurveTo(0.7, -69.8, 0, -61); p.quadraticCurveTo(-0.7, -69.8, -8, -70.6); p.quadraticCurveTo(-0.7, -71.4, 0, -80); p.closePath(); });
-}
-// 뒤로 길게 늘어진 겉옷 자락(다리 뒤)
-function chDaolTail(g, P, K) {
-  const r = K.run;
-  const w = K.flap;
-  const hem = [[-41 - r * 20, -7 - r * 15 + K.late * 1.4], [-28 - r * 12, -10 - r * 7 + w * 0.6, 1], [-22 - r * 9, -1 - r * 6 + w, 1.6], [-10, -10], [8, -4, 1.6], [20 - r * 6, -12, 1]];
-  chPart(g, P.topShade, [[-10, -46], [-24 - r * 8, -30 - r * 3, 4], ...hem.map((q, i) => (i ? q : [...q, 3])), [10, -46, 1]], { shade: P.topInk, light: P.top, sx: 3, sy: 3, lx: 2.4, ly: 2.6, line: 1.7, ink: P.topInk, inside: c => { c.strokeStyle = P.mintShade; c.lineWidth = 6; c.beginPath(); chPoly(c, hem, false); c.stroke(); } });
-}
-// 겹치마: 짠 무늬 단을 두른 속치마 위로 앞이 트인 겉자락 두 폭
-function chDaolSkirt(g, P, K) {
-  const r = K.run;
-  const w = K.flap * 0.5;
-  const hem = [[-24 - r * 7, -17 + w], [-15 - r * 4, -14 + w, 1.4], [-6, -13 + w * 0.6, 1], [4, -13.4 + w * 0.4, 1], [13, -15 + w * 0.3, 1], [20 - r * 2, -19 + w * 0.3, 0.8]];
-  chPart(g, P.skirt, [[-11, -45], [-16 - r * 2, -31, 1.4], ...hem.map((q, i) => (i ? q : [...q, 1.6])), [15, -32, 1.6], [11, -45, 1]], {
-    shade: P.skirtShade, light: P.skirtLight, sx: 4, sy: 2, lx: 2, ly: 1.6, line: 1.7, ink: P.skirtInk,
-    inside: c => {
-      c.strokeStyle = P.mintShade; c.lineWidth = 11; c.beginPath(); chPoly(c, hem, false); c.stroke();
-      c.strokeStyle = P.mint; c.lineWidth = 8.6; c.beginPath(); chPoly(c, hem, false); c.stroke();
-      // 단에 짠 세모 무늬
-      c.fillStyle = P.skirtShade;
-      for (let i = -5; i <= 4; i++) { const x = i * 5 - r * 2 + 1; const y = -13.4 + w * 0.5 - Math.abs(i + 0.4) * 0.5; c.beginPath(); c.moveTo(x - 2, y); c.lineTo(x, y - 3.6); c.lineTo(x + 2, y); c.closePath(); c.fill(); }
-      c.strokeStyle = P.skirtShade; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-6, -40); c.quadraticCurveTo(-9, -30, -12 - r * 2, -20); c.moveTo(1, -40); c.quadraticCurveTo(1, -30, 0, -19); c.moveTo(7, -40); c.quadraticCurveTo(9, -30, 10, -20); c.stroke();
-    },
-  });
-  const over = { shade: P.topShade, light: P.topLight, sx: 3, sy: 3, lx: 1.8, ly: 2, line: 1.7, ink: P.topInk };
-  const trim = q => c => { c.strokeStyle = P.mintShade; c.lineWidth = 6; c.beginPath(); chPoly(c, q, false); c.stroke(); c.strokeStyle = P.mint; c.lineWidth = 4; c.beginPath(); chPoly(c, q, false); c.stroke(); };
-  const left = [[-36 - r * 14, -16 - r * 8 + K.flap * 0.8], [-23 - r * 5, -20 - r * 2 + w, 0.6], [-6, -42, 3]];
-  chPart(g, P.top, [[-13, -46], [-24 - r * 5, -33, 2.4], [...left[0], 2.4], left[1], left[2]], { ...over, inside: trim(left) });
-  const right = [[7, -42], [17, -24 + w * 0.4, 2.4], [27 - r * 5, -23 + w * 0.6, 0.6]];
-  chPart(g, P.top, [right[0], right[1], right[2], [20, -36, 2], [13, -46, 1]], { ...over, inside: trim(right) });
-}
-// 저고리 · 동정 · 허리띠 · 노리개
-function chDaolTop(g, P, K, guard) {
-  chPart(g, P.top, [[-13, -66], [-17.4, -54, 1.4], [-13, -42, -1], [12.4, -42], [17, -54, -1], [13.6, -66, 1.4]], { shade: P.topShade, light: P.topLight, sx: 4, sy: 2.4, lx: 1.6, ly: 1.6, line: 1.7, ink: P.topInk });
-  // 허리띠
-  chPart(g, P.cream, [[-14, -48], [13.4, -48, -2.4], [13.6, -40.4], [-14.6, -40.4, 2.6]], { shade: P.creamShade, light: '#ffffff', sx: 1.6, sy: 2.4, lx: 0.8, ly: 1, line: 1.6, ink: P.creamInk });
-  chStroke(g, CH_GOLD.base, 1.8, [[-13.6, -43.6], [13, -43.6, -2.4]], 1, 1);
-  // 엇갈린 깃
-  const band = (x0, y0, x1, y1, b) => penLimb(g, P.cream, 4.6, p => { p.moveTo(x0, y0); p.quadraticCurveTo((x0 + x1) / 2 + b, (y0 + y1) / 2, x1, y1); }, { inner: 1.4, ink: P.creamInk, cap: 'butt' });
-  band(14, -68, 3.6, -55.6, 1.4);
-  band(-9, -69, 9.4, -49.6, -3);
-  if (guard) return;
-  // 고름: 가슴에서 흘러내린 긴 띠 둘
-  const f = K.late * 0.5 - K.run * 5;
-  const M = { shade: P.mintShade, light: P.mintLight, sx: 1.4, sy: 1.8, lx: 0.9, ly: 1.2, line: 1.5, ink: P.mintInk };
-  chPart(g, P.mint, [[4, -51], [3 + f * 0.5, -36, 1.4], [-1 + f, -22, 1], [6.4 + f, -23.6], [9 + f * 0.6, -36, 1], [9, -51]], M);
-  chPart(g, P.mint, [[6, -51], [11 + f * 0.3, -40, 1.4], [11 + f * 0.8, -28, 1], [17 + f * 0.7, -30.6], [16 + f * 0.3, -42, 1.4], [10.4, -52, 1]], M);
-  chPart(g, P.mint, [[2.6, -53.4], [11.6, -54.4, 1.4], [12.6, -48.6, 0.8], [3.6, -47.4, 1.4]], M);
-}
-// 넓은 소매 한 쪽: 어깨 → 손목. 민트 끝동과 흰 거들지
-function chDaolSleeve(g, P, sx, sy, wx, wy, wide, o = {}) {
-  const dx = wx - sx;
-  const dy = wy - sy;
-  const d = Math.hypot(dx, dy) || 1;
-  const ax = dx / d;
-  const ay = dy / d;
-  const at = (t, k) => [sx + dx * t - ay * k, sy + dy * t + ax * k];
-  const drop = o.drop ?? 1; // 소맷부리는 아래로 처진다
-  const top = -wide * 0.42;
-  const low = wide * drop;
-  const mouth = [at(1, top), at(1.02, low)];
-  chPart(g, P.top, [at(0, -6.4), [...mouth[0], 1.6], [...mouth[1], -1], [...at(0.5, wide * 0.72), 2], [...at(0.02, 7), 1.6]], {
-    shade: P.topShade, light: P.topLight, sx: 2.6, sy: 3, lx: 1.6, ly: 2, line: 1.8, ink: P.topInk,
-    inside: c => {
-      const cuff = (t, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.moveTo(...at(t, top - 6)); c.lineTo(...at(t + 0.02, low + 8)); c.stroke(); };
-      cuff(0.84, 11, P.mintShade); cuff(0.86, 9, P.mint); cuff(0.98, 4, P.cream);
-      c.lineCap = 'round';
-    },
-  });
-  chStroke(g, P.topInk, 1.6, [[...at(0.62, wide * 0.5)], [...at(0.16, 2), -1.4]], 0.4, 0);
-  chStroke(g, P.topInk, 1.4, [[...at(0.5, wide * 0.16)], [...at(0.2, -2), -1]], 0.4, 0);
-}
-// 올림머리(머리 뒤쪽 위): 두 겹으로 튼 쪽과 가로지른 비녀
-function chDaolBun(g, P, K) {
-  const H = { shade: P.hairShade, light: P.hairLight, sx: 2.6, sy: 3, lx: 1.8, ly: 2.2, line: 1.8, ink: P.hairInk };
-  penPart(g, CH_GOLD.base, p => { p.moveTo(-33, -30.4); p.lineTo(-31.6, -26.6); p.lineTo(5, -43.4); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 0.8, sy: 1, lx: 0.6, ly: 0.8, line: 1.5, ink: CH_GOLD.ink });
-  penBlob(g, P.hair, -13, -35, 14.6, 12.6, -0.4, H);
-  chStroke(g, P.hairShade, 2.6, [[-24, -32], [-12, -42, 4], [-3, -36, 3]], 0.1, 0.1);
-  chStroke(g, P.hairInk, 1.7, [[-21, -28], [-13, -36, 3], [-6, -31, 2.4]], 0.1, 0.2);
-  // 비녀 머리: 초승달과 늘어진 구슬
-  const sw = K.late * 0.5;
-  penPart(g, CH_GOLD.base, chMoon(-36, -29, 9.6, -2.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.4, sy: 1.6, lx: 1, ly: 1.3, line: 1.6, ink: CH_GOLD.ink });
-  penLine(g, CH_GOLD.ink, 1.4, p => { p.moveTo(-34, -20); p.lineTo(-35 + sw, -11); });
-  penBlob(g, P.mint, -35 + sw, -9.4, 3, 3.8, 0, { shade: P.mintShade, light: P.mintLight, sx: 0.9, sy: 1.1, lx: 0.8, ly: 0.9, line: 1.4, ink: P.mintInk });
-}
-function chDaolFrontHair(g, P, K) {
-  const w = K.late * 0.24;
-  // 정수리 덩어리
-  chPart(g, P.hair, [[-23, 4], [-26.4, -10, 2], [-20, -25, 3], [-3, -34, 3.4], [13, -33, 2.4], [24.4, -24.6, 2.4], [28, -10, 2], [27, 0], [20, -14, -2], [2, -20, -2], [-12, -12, -2], [-16, 4, 1]], { shade: P.hairShade, light: P.hairLight, sx: 3, sy: 2, lx: 1.6, ly: 2, line: 1.8, ink: P.hairInk });
-  for (const [x0, y0, x1, y1, q, b, o] of [
-    [21, -18, 25 + w * 0.6, 35, 5.4, 5, { gleam: 0.2 }], // 먼 쪽 긴 옆머리
-    [-15, -17, -20 + w * 0.7, 40, 7, -6, { gleam: 0.18 }], // 귀 앞 긴 옆머리
-    [-15, -13, -9 + w * 0.6, 24, 4.4, -4, { gleam: 0.24 }],
-    [17, -24, 24 + w * 0.2, 1.4, 7, 5, { gleam: 0.26 }], [-7, -26, -15 + w * 0.2, 1, 8.4, -6.4, { gleam: 0.26 }],
-    [12, -28, 16.6 + w * 0.2, -2.6, 7, 3.6, { gleam: 0.24 }], [-0.6, -29, -5 + w * 0.2, -1.6, 7.6, -4.6, { gleam: 0.24 }], [7, -30, 6.4 + w * 0.2, -3.4, 7.2, -1.6, { gleam: 0.22 }],
-  ]) chLock(g, P, x0, y0, x1, y1, q, b, { ink: 2, ...o });
-}
-// 쓰러짐: 치마를 펼치고 주저앉아 두 손을 모은다. 바늘은 옆에 눕는다
-function chDaolDown(g, f) {
-  const P = CH_DAOL;
-  const K = chStride(f, false, 0, 0, 0);
-  const M = { shade: P.topShade, light: P.topLight, sx: 3, sy: 3, lx: 1.8, ly: 2, line: 1.7, ink: P.topInk };
-  penShadow(g, 21, 5, 0.42);
-  return chStage(g, function* (g2) {
-    g2.save(); g2.translate(26, -5); g2.rotate(1.52); chDaolNeedle(g2, P); g2.restore();
-    g2.save(); g2.translate(-3, 27); chDaolBraid(g2, P, K); g2.restore();
-    const hem = [[-42, -2], [-22, 1, 1], [0, -1, 1], [22, 1, 1], [40, -3, 1]];
-    chPart(g2, P.skirt, [[-13, -36], [-30, -24, 3], [...hem[0], 3], ...hem.slice(1), [28, -24, 3], [12, -36, 3]], {
-      shade: P.skirtShade, light: P.skirtLight, sx: 5, sy: 3, lx: 2, ly: 2, line: 1.8, ink: P.skirtInk,
-      inside: c => { for (const [col, w] of [[P.mintShade, 13], [P.mint, 10]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); chPoly(c, hem, false); c.stroke(); } c.fillStyle = P.skirtShade; for (let i = -7; i <= 7; i++) { c.beginPath(); c.moveTo(i * 5.4 - 2, -1); c.lineTo(i * 5.4, -4.8); c.lineTo(i * 5.4 + 2, -1); c.closePath(); c.fill(); } },
-    });
-    for (const [a, b, c2, d] of [[[-13, -37], [-34, -15, 4], [-15, -10, 1], [-5, -34, 2]], [[8, -34], [17, -10, 2], [33, -16, 1], [13, -37, 4]]]) chPart(g2, P.top, [a, b, c2, d], { ...M, inside: c => { c.strokeStyle = P.mint; c.lineWidth = 4.4; c.beginPath(); chPoly(c, [a, b, c2, d].slice(1, 3), false); c.stroke(); } });
-    g2.save(); g2.translate(1, 25); chDaolTop(g2, P, K, false); g2.restore();
-    chFist(g2, 3, -13, 5.2, CH_HAND, 0.2);
-    chDaolSleeve(g2, P, 15, -34, 9, -17, 9, { drop: 0.9 });
-    chDaolSleeve(g2, P, -15, -34, -4, -16, 10, { drop: 0.9 });
-    g2.save();
-    g2.translate(9, -65);
-    g2.rotate(0.24);
-    g2.scale(0.95, 0.95);
-    chDaolBun(g2, P, K);
-    penPart(g2, P.hairShade, p => { p.ellipse(-2, 0, 24, 26, 0, 0, TAU); p.closePath(); }, { line: 1.8, ink: P.hairInk });
-    chFace(g2, P, { mood: 'sad', blink: true, soft: true });
-    chDaolFrontHair(g2, P, K);
-    g2.restore();
-  }, CH_MOON);
-}
-function heroDrawDaol(g, f, moving, pose, guard, look = '') {
-  if (pose === 'down') return chDaolDown(g, f);
-  const L = chLook(look);
-  const P = CH_DAOL;
-  const K = chStride(f, moving, 12, 7, 4);
-  const r = K.run;
-  if (pose !== 'bust') penShadow(g, 14, 4.2, 0.42);
-  const D = chDim(P);
-  const shoe = { base: P.mint, light: P.mintLight, shade: P.mintShade, ink: P.mintInk };
-  const headAt = (g2, fn) => { g2.save(); g2.translate(3 + r * 3, -90.6); g2.rotate(r * -0.04 + Math.sin(K.ph) * 0.02); g2.scale(0.95, 0.95); fn(); g2.restore(); };
-  const lift = g2 => { g2.save(); g2.rotate(r * 0.08); g2.translate(0, -K.bob - CH_WAIST); };
-  // 빛실: 바늘귀에서 몸 뒤를 돌아 손끝으로
-  const thread = p => { p.moveTo(29.6, -15); p.bezierCurveTo(48, 0 + K.flap, 14, 6 - K.flap, -10, 0 + K.flap); p.bezierCurveTo(-46 - r * 8, -8, -54 - r * 10, -30 + K.flap, -25, -33); };
-  const paint = function* (g2) {
-    lift(g2);
-    if (L.halo) chHalo(g2, 1 + r * 3, -94);
-    chDaolSpool(g2, P, K);
-    chDaolTail(g2, P, K);
-    chDaolBraid(g2, P, K);
-    yield;
-    if (pose !== 'bust') {
-      penLine(g2, L.el ? `${L.el.glow}99` : 'rgba(96,240,210,0.5)', L.el ? 6 : 5.2, thread);
-      penLine(g2, L.el ? L.el.core : '#e6fff8', 2, thread);
-    }
-    headAt(g2, () => {
-      chDaolBun(g2, P, K);
-      penPart(g2, P.hairShade, p => { p.ellipse(-2, 0, 24, 26, 0, 0, TAU); p.closePath(); }, { line: 1.8, ink: P.hairInk });
-    });
-    g2.restore();
-    if (pose !== 'bust') {
-      chLeg(g2, 6 + r * 3, -33 - K.bob, K.foot(Math.PI), D, { x: 8, wide: 10.4, boot: 0.86, shoe: { base: P.mintShade, light: P.mint, shade: '#1f7f78', ink: P.mintInk } });
-      chLeg(g2, -5 + r * 3, -33 - K.bob, K.foot(0), P, { x: -6, wide: 10.4, boot: 0.86, shoe });
-    }
-    yield;
-    lift(g2);
-    chDaolSkirt(g2, P, K);
-    chDaolTop(g2, P, K, guard);
-    yield;
-    if (pose !== 'bust') {
-      const hx = 32;
-      const hy = -44 + Math.sin(K.ph) * (r ? 2 : 0.8);
-      g2.save();
-      g2.translate(hx, hy);
-      g2.rotate(0.1 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.05 : 0.012));
-      chDaolNeedle(g2, P, L.el);
-      g2.restore();
-      chDaolSleeve(g2, P, 14, -58, 27, hy, 11, { drop: 1.1 });
-      chFist(g2, hx - 1, hy, 5.4, CH_HAND, -0.1);
-      // 몸 앞쪽 팔: 서면 실을 고르고, 뛰면 흔든다
-      const s = Math.sin(K.ph + Math.PI) * r;
-      const wx = r ? -27 + s * 13 : -27;
-      const wy = r ? -40 - Math.abs(s) * 3 : -38;
-      chFist(g2, wx + (r ? 1.6 : 2.6), wy + 3, 5.2, CH_HAND, 0.9);
-      chDaolSleeve(g2, P, -15, -59, wx, wy, 11.6, { drop: 1.05 });
-    }
-    if (guard) chMuffler(g2, K, { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' });
-    yield;
-    headAt(g2, () => {
-      chFace(g2, P, { blink: !moving && Math.abs(f - 5) < 0.01, run: r, soft: true });
-      chDaolFrontHair(g2, P, K);
-      if (L.star > 0) chStar(g2, 18, -26, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 + 0.3);
-    });
-    g2.restore();
-  };
-  return chStage(g, paint, chLight(CH_MOON, L.el));
-}
-
-// ───────────── 도담: 끝이 숯불처럼 달아오른 땋은 수염 · 무쇠 팔뚝 · 등에 진 화덕 · 양 끝이 벌건 쇠망치 ─────────────
-const CH_DODAM = Object.freeze({
-  hair: '#63382c', hairLight: '#c07c50', hairShade: '#38190f', hairInk: '#210d0c',
-  skin: '#f4b98c', skinLight: '#ffe0ba', skinShade: '#cf8259', skinInk: '#6e3322',
-  shirt: '#4d76a6', shirtLight: '#a8d0f0', shirtShade: '#2c4670', shirtInk: '#14213e',
-  apron: '#c2603a', apronLight: '#f8a878', apronShade: '#84351f', apronInk: '#3e140c', guard: '#7d5236', guardLight: '#c48f62', guardShade: '#4c2e1e', guardInk: '#23120b',
-  iron: '#8492b8', ironLight: '#e8f0ff', ironShade: '#48527a', ironInk: '#1b2142',
-  band: '#e8503e', bandLight: '#ffa88c', bandShade: '#9a2230', bandInk: '#521020',
-  cloth: '#454668', clothLight: '#8486b0', clothShade: '#282a44', clothInk: '#131426',
-  boot: '#8a5434', bootLight: '#d0905c', bootShade: '#54301e', bootInk: '#2a140c', cuff: '#6c4a86', cuffShade: '#442c5a', cuffInk: '#22122e', sole: '#2e1c16',
-  iris: '#ffc04e', irisDeep: '#8a3c10',
-});
-const CH_IRON = Object.freeze({ base: CH_DODAM.iron, light: CH_DODAM.ironLight, shade: CH_DODAM.ironShade, ink: CH_DODAM.ironInk });
-const chIron = (sx, sy, lx = 1.2, ly = 1.6, line = 1.7) => ({ shade: CH_IRON.shade, light: CH_IRON.light, sx, sy, lx, ly, line, ink: CH_IRON.ink });
-const chBrass = (sx = 1.4, sy = 1.6, line = 1.5) => ({ shade: CH_GOLD.shade, light: CH_GOLD.light, sx, sy, lx: 1, ly: 1.2, line, ink: CH_GOLD.ink });
-const chFlame = (x, y, w, h) => p => { p.moveTo(x, y - h); p.bezierCurveTo(x + w * 0.2, y - h * 0.72, x + w * 0.62, y - h * 0.5, x + w * 0.5, y - h * 0.2); p.bezierCurveTo(x + w * 0.44, y + h * 0.06, x - w * 0.44, y + h * 0.06, x - w * 0.5, y - h * 0.2); p.bezierCurveTo(x - w * 0.54, y - h * 0.44, x - w * 0.2, y - h * 0.5, x - w * 0.18, y - h * 0.66); p.bezierCurveTo(x - w * 0.06, y - h * 0.6, x + w * 0.02, y - h * 0.8, x, y - h); p.closePath(); };
-
+// ───────────── 망치 ─────────────
 // 쇠망치 머리(원점 = 가운데, 자루는 아래로). 양 끝 때리는 면이 벌겋게 달았다
 function heroHammerHead(g, s, hot = 0.5, el = null) {
+  const I = DD_PAL.iron;
   g.save();
   g.scale(s, s);
-  penPart(g, CH_IRON.base, p => { p.rect(-20, -14.4, 40, 28.8); }, chIron(2, 7, 1.4, 3));
+  penPart(g, I.base, p => { p.rect(-20, -14.4, 40, 28.8); }, ddLit(I, 0, 8, 1, 3));
   for (const q of [-1, 1]) {
-    penPart(g, CH_IRON.base, p => { p.moveTo(q * 15, -17); p.lineTo(q * 23, -18.4); p.lineTo(q * 28, -13); p.lineTo(q * 28, 13); p.lineTo(q * 23, 18.4); p.lineTo(q * 15, 17); p.closePath(); }, {
-      ...chIron(q > 0 ? 3 : 1, 7, q > 0 ? 1.2 : 2, 3),
-      inside: c => { const grad = c.createLinearGradient(q * 18, 0, q * 28, 0); grad.addColorStop(0, `${el ? el.glow : '#ff7a26'}00`); grad.addColorStop(0.6, el ? el.mid : '#ff8a2ecc'); grad.addColorStop(1, el ? el.core : '#ffe08a'); c.fillStyle = grad; c.fillRect(-30, -20, 60, 40); },
+    penPart(g, I.base, p => { p.moveTo(q * 15, -17); p.quadraticCurveTo(q * 20, -18.6, q * 23.6, -18.2); p.quadraticCurveTo(q * 28.4, -15, q * 28.8, 0); p.quadraticCurveTo(q * 28.4, 15, q * 23.6, 18.2); p.quadraticCurveTo(q * 20, 18.6, q * 15, 17); p.closePath(); }, {
+      ...ddLit(I, q > 0 ? 2.4 : 0.6, 8, q > 0 ? 1 : 1.8, 3),
+      inside: c => { const grad = c.createLinearGradient(q * 17, 0, q * 28.8, 0); grad.addColorStop(0, `${el ? el.glow : '#ff7a26'}00`); grad.addColorStop(0.6, el ? el.mid : '#ff8a2ecc'); grad.addColorStop(1, el ? el.core : '#ffe08a'); c.fillStyle = grad; c.fillRect(-30, -20, 60, 40); },
     });
-    for (const y of [-11, 11]) penBlob(g, CH_GOLD.base, q * 18.6, y, 1.8, 1.8, 0, { line: 1.1, ink: CH_GOLD.ink });
+    chInk(g, I.ink, 1, [[q * 19.4, -17.6], [q * 20.6, 0], [q * 19.4, 17.6]], 0.6, 0.6);
+    for (const y of [-11, 11]) penBlob(g, CH_GOLD.base, q * 17.2, y, 1.7, 1.7, 0, { line: 0.9, ink: CH_GOLD.ink, light: CH_GOLD.light, lx: 0.5, ly: 0.5 });
   }
+  // 두들겨 쓴 자국
+  chInk(g, I.ink, 0.8, [[-13, -9], [-11, -5], [-12, -1]], 0, 0);
+  chInk(g, I.light, 0.8, [[11, 3], [12.6, 6], [11.6, 10]], 0, 0);
   // 가운데 놋쇠 띠와 불꽃 문장
-  penPart(g, CH_GOLD.base, p => { p.moveTo(-9, -18.6); p.lineTo(9, -18.6); p.lineTo(7.6, 0); p.lineTo(9, 18.6); p.lineTo(-9, 18.6); p.lineTo(-7.6, 0); p.closePath(); }, chBrass(2.4, 3, 1.7));
-  penFill(g, el ? el.edge : '#7a2c12', chFlame(0, 10.4, 11.4, 20));
-  penFill(g, el ? el.mid : '#ff8a2e', chFlame(0, 9.4, 9, 16.4));
-  penFill(g, el ? el.core : '#ffe694', chFlame(0.4, 8.4, 5, 9));
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-9, -18.8); p.quadraticCurveTo(0, -20.4, 9, -18.8); p.quadraticCurveTo(7, 0, 9, 18.8); p.quadraticCurveTo(0, 20.4, -9, 18.8); p.quadraticCurveTo(-7, 0, -9, -18.8); p.closePath(); }, { ...ddLit(CH_GOLD, 2.2, 3), ink: CH_GOLD.ink });
+  penFill(g, el ? el.edge : '#7a2c12', ddFlame(0, 10.4, 11.4, 20));
+  penFill(g, el ? el.mid : '#ff8a2e', ddFlame(0, 9.4, 9, 16.4));
+  penFill(g, el ? el.core : '#ffe694', ddFlame(0.4, 8.4, 5, 9));
   if (hot > 0) for (const q of [-1, 1]) chGlow(g, q * 28, 0, el ? 24 : 20, el ? el.glow : '#ff8a2e', el ? hot + 0.35 : hot);
   g.restore();
 }
 // 손에 든 망치(원점 = 쥔 손, 머리는 위). long = 자루 길이
-function chHammer(g, long, s, hot, el = null) {
-  penPart(g, CH_WOOD.base, p => { p.moveTo(-3.6, 20); p.lineTo(-3, -long); p.lineTo(3, -long); p.lineTo(3.6, 20); p.closePath(); }, { shade: CH_WOOD.shade, light: CH_WOOD.light, sx: 2, sy: 0, lx: 1.4, ly: 0, line: 1.7, ink: CH_WOOD.ink });
-  penPart(g, CH_DODAM.band, p => { p.rect(-4.2, -12, 8.4, 24); }, { shade: CH_DODAM.bandShade, light: CH_DODAM.bandLight, sx: 2, sy: 0, lx: 1.4, ly: 0, line: 1.5, ink: CH_DODAM.bandInk });
-  penLine(g, CH_DODAM.bandInk, 1.2, p => { for (const y of [-8, -3, 2, 7]) { p.moveTo(-4.2, y + 1.8); p.lineTo(4.2, y - 1.8); } });
-  penBlob(g, CH_GOLD.base, 0, 20, 5, 4.4, 0, chBrass());
+function ddHammer(g, long, s, hot, el = null) {
+  const B = DD_PAL.band;
+  penPart(g, CH_WOOD.base, p => { p.moveTo(-3.8, 20); p.bezierCurveTo(-3, 0, -3.4, -long * 0.6, -3, -long); p.lineTo(3, -long); p.bezierCurveTo(3.4, -long * 0.6, 3, 0, 3.8, 20); p.closePath(); }, { shade: CH_WOOD.shade, light: CH_WOOD.light, sx: 2, sy: 0, lx: 1.2, ly: 0, line: 1.2, ink: CH_WOOD.ink });
+  chInk(g, CH_WOOD.ink, 0.7, [[0.6, -long * 0.34], [0.2, -long * 0.5], [0.8, -long * 0.66]], 0, 0);
+  penPart(g, B.base, p => { p.moveTo(-4.2, -12); p.quadraticCurveTo(0, -13.4, 4.2, -12.4); p.lineTo(4.4, 11.6); p.quadraticCurveTo(0, 13, -4.4, 12); p.closePath(); }, { ...ddLit(B, 2, 0, 1.2, 0), ink: B.ink });
+  for (const y of [-8, -3, 2, 7]) chInk(g, B.ink, 1, [[-4.3, y + 1.8], [0, y + 0.4], [4.3, y - 1.8]], 0.8, 0.8);
+  penBlob(g, CH_GOLD.base, 0, 20, 5, 4.4, 0, ddLit(CH_GOLD, 1.4, 1.6));
   g.save();
   g.translate(0, -long);
   heroHammerHead(g, s, hot, el);
@@ -22388,322 +22146,379 @@ function chHammer(g, long, s, hot, el = null) {
 }
 // 판에서 망치를 쥔 자리(발밑 기준, 월드 단위. rosterFx와 소개 그림이 이 점을 축으로 망치를 돌린다)
 const HERO_GRIP = Object.freeze({ x: 3, y: -17.4 });
+// 화덕 불빛은 등 쪽(왼쪽)에서, 달군 망치 빛은 오른쪽 위에서
+const DD_FORGE = Object.freeze({
+  id: 'forge',
+  wash: [{ x: 66, y: 20, r: 96, color: '#5a62c8', mode: 'multiply', alpha: 0.24 }, { x: -46, y: -48, r: 70, color: '#ff9a3a', mode: 'soft-light', alpha: 0.6 }, { x: 60, y: -96, r: 66, color: '#ffb860', mode: 'soft-light', alpha: 0.5 }],
+  rim: { x: -50, y: -56, r: 66, color: '#ffb25a', dx: -1, dy: -0.2, alpha: 0.75 },
+});
 // 휘두르는 망치: 자루를 쥔 두 손까지 한 그림(어느 각도로 돌려도 손이 자루에 붙어 있다). 원점 = 두 손 사이
 function heroDrawHammer(g, look = '') {
   const { el } = chLook(look);
   chStage(g, function* (c) {
-    chHammer(c, 66, 1, 0.5, el);
-    for (const y of [9, -6]) chFist(c, 0, y, 8, CH_GLOVE);
-  }, CH_FORGE);
+    ddHammer(c, 66, 1, 0.5, el);
+    for (const y of [9, -6]) chGrip(c, 0, y, 7.2, DD_PAL.glove);
+  }, DD_FORGE);
 }
-// 등에 진 화덕: 무쇠 통 · 벌건 아궁이 · 굴뚝에서 오르는 불티
-function chDodamForge(g, P, K, fire = 1, el = null) {
+
+// ───────────── 화덕 ─────────────
+// 등에 진 무쇠 화덕: 벌건 아궁이 · 굴뚝에서 오르는 불티
+function ddForge(g, P, K, fire = 1, el = null) {
+  const I = P.iron;
   const jog = Math.sin(K.ph * 2) * K.run * 0.8;
   g.save();
   g.translate(-34 - K.run * 2, -50 + jog);
   g.rotate(-0.08 - K.run * 0.05);
   // 굴뚝
-  penPart(g, CH_IRON.base, p => { p.rect(-11.4, -52, 10.6, 28); }, chIron(3.4, 0, 1.8, 0));
-  penPart(g, CH_IRON.base, p => { p.roundRect(-14, -57, 15.8, 7, 2); }, chIron(3, 2, 1.4, 1.4));
-  penFill(g, el ? el.mid : '#ff9a3a', p => { p.ellipse(-6.2, -56.4, 5.4, 1.5, 0, 0, TAU); });
-  // 통
-  penPart(g, CH_IRON.base, p => { p.moveTo(-18, -22); p.quadraticCurveTo(-17, -30, -6, -30); p.lineTo(14, -30); p.lineTo(16, 24); p.lineTo(-12, 24); p.quadraticCurveTo(-19, 22, -19, 12); p.closePath(); }, chIron(4, 4, 2, 2.6, 1.8));
-  // 아궁이: 안에서 타는 불과 쇠창살
-  penPart(g, el ? el.mid : '#ffb02e', p => { p.moveTo(-14.4, 13); p.lineTo(-14.4, -6); p.quadraticCurveTo(-13.4, -16, -4.6, -16); p.quadraticCurveTo(4, -16, 5, -6); p.lineTo(5, 13); p.closePath(); }, {
-    line: 2.2, ink: CH_IRON.ink,
-    inside: c => { const grad = c.createLinearGradient(0, 14, 0, -16); grad.addColorStop(0, el ? el.core : '#fff6c4'); grad.addColorStop(0.4, el ? el.mid : '#ffbe3c'); grad.addColorStop(1, el ? el.edge : '#e8501c'); c.fillStyle = grad; c.fillRect(-20, -20, 30, 36); },
+  penPart(g, I.base, p => { p.moveTo(-11.2, -52); p.lineTo(-0.8, -52); p.quadraticCurveTo(-0.2, -40, 0.4, -26); p.lineTo(-12.6, -26); p.quadraticCurveTo(-11.8, -40, -11.2, -52); p.closePath(); }, ddLit(I, 3.4, 0, 1.6, 0));
+  chInk(g, I.ink, 1, [[-11.8, -38], [-6, -36.8], [-0.4, -38]], 0.8, 0.8);
+  penPart(g, I.base, p => { p.roundRect(-14, -57.4, 16, 7.4, 2.4); }, ddLit(I, 3, 2, 1.2, 1.3));
+  penFill(g, el ? el.mid : '#ff9a3a', p => { p.ellipse(-6.2, -56.6, 5.4, 1.5, 0, 0, TAU); });
+  // 통: 배가 부른 무쇠
+  penPart(g, I.base, p => { p.moveTo(-15, -24); p.quadraticCurveTo(-13, -31, -5, -31); p.lineTo(10, -31); p.quadraticCurveTo(15, -30.6, 15.4, -25); p.quadraticCurveTo(17.4, 0, 15.6, 20); p.quadraticCurveTo(15, 25, 10, 25); p.lineTo(-9, 25); p.quadraticCurveTo(-17, 24.6, -18.4, 14); p.quadraticCurveTo(-20.6, -6, -15, -24); p.closePath(); }, {
+    ...ddLit(I, 3.6, 4, 1.8, 2.2),
+    inside: c => { chTone(c, I.shade, [[8, -34], [10, -10], [8, 14], [-2, 22], [-20, 24], [-20, 32], [24, 32], [24, -34]], 0.6); chInk(c, I.light, 1.6, [[-14.6, -20], [-17.4, -4], [-16.6, 10]], 0, 0); },
   });
-  penLine(g, CH_IRON.ink, 2.4, p => { for (const x of [-9.6, -4.7, 0.2]) { p.moveTo(x, -15); p.lineTo(x, 13); } p.moveTo(-14, 1); p.lineTo(5, 1); });
+  chInk(g, I.ink, 1, [[-17, -20.4], [-2, -22.4], [15, -20.6]], 0.7, 0.7);
+  // 아궁이: 안에서 타는 불과 쇠창살
+  penPart(g, el ? el.mid : '#ffb02e', p => { p.moveTo(-14.4, 13); p.lineTo(-14.4, -5); p.bezierCurveTo(-14, -19, 4.6, -19, 5, -5); p.lineTo(5, 13); p.closePath(); }, {
+    line: 2, ink: I.ink,
+    inside: c => { const grad = c.createLinearGradient(0, 14, 0, -16); grad.addColorStop(0, el ? el.core : '#fff6c4'); grad.addColorStop(0.4, el ? el.mid : '#ffbe3c'); grad.addColorStop(1, el ? el.edge : '#e8501c'); c.fillStyle = grad; c.fillRect(-20, -20, 30, 36); c.fillStyle = el ? el.core : '#fff3b8'; for (const [x, h] of [[-10, 13], [-4, 19], [2, 12]]) { c.beginPath(); ddFlame(x, 14, 7, h)(c); c.fill(); } },
+  });
+  penLine(g, I.ink, 2, p => { for (const x of [-9.6, -4.7, 0.2]) { p.moveTo(x, -14.6); p.lineTo(x, 13); } p.moveTo(-14, 1); p.lineTo(5, 1); });
   chGlow(g, -5, -1, el ? 34 : 30, el ? el.glow : '#ff8a2e', (0.6 + Math.sin(K.ph * 3) * 0.06) * fire);
-  for (const [x, y] of [[-14, -23], [10, -24], [-13, 19], [10, 19]]) penBlob(g, CH_GOLD.base, x, y, 1.8, 1.8, 0, { line: 1.1, ink: CH_GOLD.ink });
+  for (const [x, y] of [[-13, -26], [11, -26], [-13, 20], [11, 20]]) penBlob(g, CH_GOLD.base, x, y, 1.6, 1.6, 0, { line: 0.9, ink: CH_GOLD.ink, light: CH_GOLD.light, lx: 0.5, ly: 0.5 });
   // 굴뚝 위로 오르는 불티(여덟 장을 돌면 처음으로 이어진다)
   if (fire >= 1) for (const [i, x] of [[0, -9], [1, -3], [2, -6]]) {
     const t = ((K.ph / TAU) + i / 3) % 1;
-    penOnly(() => { g.globalAlpha = 1 - t; g.fillStyle = el ? (i === 1 ? el.core : el.mid) : i === 1 ? '#ffe08a' : '#ff9a3a'; g.beginPath(); g.arc(x - 6.2 - t * (6 + K.run * 16) + Math.sin(t * 7 + i) * 2, -60 - t * 22 * (1 - K.run * 0.5), 2.3 * (1 - t * 0.6), 0, TAU); g.fill(); g.globalAlpha = 1; });
+    const x0 = x - 6.2 - t * (6 + K.run * 16) + Math.sin(t * 7 + i) * 2;
+    const y0 = -60 - t * 22 * (1 - K.run * 0.5);
+    const q = 2 * (1 - t * 0.55);
+    chGlow(g, x0, y0, q * 4, el ? el.glow : '#ff8a2e', 0.7 * (1 - t));
+    penOnly(() => { g.save(); g.globalAlpha *= 1 - t * 0.8; g.fillStyle = el ? el.mid : '#ff9a3a'; g.beginPath(); g.ellipse(x0, y0, q * 0.8, q * 1.25, -0.3 - K.run * 0.7, 0, TAU); g.fill(); g.fillStyle = el ? el.core : '#fff0b0'; g.beginPath(); g.ellipse(x0, y0 + q * 0.2, q * 0.4, q * 0.7, -0.3 - K.run * 0.7, 0, TAU); g.fill(); g.restore(); });
   }
   g.restore();
 }
-// 몸통: 단단한 어깨와 가죽 앞치마, 쇠징 박은 가슴판
-function chDodamBody(g, P, K, armor) {
+
+// ───────────── 몸 ─────────────
+// 몸통: 단단한 어깨와 가죽 앞치마, 다 키우면 돌 가슴판
+function ddBody(g, P, K, armor) {
   const w = K.flap * 0.4;
-  chPart(g, P.shirt, [[-19, -68], [-29, -54, 3], [-24, -28, 2.4], [23, -28], [28, -54, 2.4], [20, -68, 3]], { shade: P.shirtShade, light: P.shirtLight, sx: 5, sy: 4, lx: 2.2, ly: 2.6, line: 1.8, ink: P.shirtInk });
+  const r = K.run;
+  const T = P.shirt;
+  const A = P.apron;
+  penPart(g, T.base, p => chCurve(p, [[-18, -70, 1], [-28, -62], [-30, -48], [-25, -28, 1], [24, -28, 1], [29, -48], [27, -62], [19, -70, 1]]), {
+    line: 1.2, ink: T.ink, light: T.light, lx: 1.6, ly: 1.4,
+    inside: c => { chTone(c, T.shade, [[-34, -46], [-24, -42], [-14, -44], [-14, -26], [-30, -26]]); chTone(c, T.shade, [[16, -72], [20, -56], [16, -44], [18, -26], [34, -26], [34, -72]]); },
+  });
+  for (const pts of [[[-26, -44], [-21, -46.6], [-15, -46]], [[-26, -36], [-21, -39], [-15.4, -39]], [[26, -42], [22, -45], [18, -45]]]) chInk(g, T.ink, 1, pts, 0.7, 0);
   // 앞치마
-  const hem = [[-21 - K.run * 3, -13 + w], [-9, -8.6 + w, 1.4], [6, -8.6 + w * 0.6, 1], [21 - K.run * 2, -14 + w * 0.4, 1.6]];
-  chPart(g, P.apron, [[-13, -58], [-14, -44, -1], [-21, -33, 1], ...hem, [22, -33, 1], [17, -44, 1], [17, -58, -1]], {
-    shade: P.apronShade, light: P.apronLight, sx: 4, sy: 4, lx: 1.8, ly: 2, line: 1.8, ink: P.apronInk,
+  const root = [0, -110];
+  const hem = [[23 - r * 2, -14 + w * 0.4], 0.4, [14.4, -14.4 + w * 0.4], 0.4, [5, -7.4 + w * 0.6], 0.4, [-3.4, -11 + w * 0.7], 0.4, [-12, -7.6 + w], 0.4, [-18 - r * 2, -13 + w], 0.4, [-24 - r * 3, -12 + w]];
+  penPart(g, A.base, p => {
+    p.moveTo(-12.6, -60);
+    p.quadraticCurveTo(2, -56.6, 16.6, -60);
+    p.bezierCurveTo(16, -48, 18, -38, 23, -34);
+    p.quadraticCurveTo(24.6, -24, ...hem[0]);
+    chHem(p, root, hem);
+    p.quadraticCurveTo(-24.4, -24, -22, -34);
+    p.bezierCurveTo(-15, -38, -13.4, -48, -12.6, -60);
+    p.closePath();
+  }, {
+    line: 1.2, ink: A.ink, light: A.light, lx: 1.4, ly: 1.4,
     inside: c => {
-      c.strokeStyle = P.apronShade; c.lineWidth = 5; c.beginPath(); chPoly(c, hem, false); c.stroke();
-      c.strokeStyle = P.apronLight; c.lineWidth = 1.3; c.setLineDash([3.4, 2.6]); c.beginPath(); chPoly(c, hem.map(([x, y, b]) => [x * 0.94, y - 4.6, b]), false); c.stroke(); c.setLineDash([]);
+      chTone(c, A.shade, [[20, -64], [13, -50], [15, -36], [17, -22], [14, -6], [32, -4], [32, -64]], 0.85);
+      chFade(c, 0, -31, 0, -22, [[0, `${A.shade}ff`], [1, `${A.shade}00`]]);
+      for (const [x, y] of [[-3.4, -11], [14.4, -14.4], [-18, -13]]) chInk(c, A.shade, 6, [[x + 2, y + 5], [x * 0.92 + 1.4, -21], [x * 0.86, -28]], 1, 0);
+      const line = q => { q.moveTo(...hem[0]); chHem(q, root, hem); };
+      c.lineJoin = 'round';
+      c.strokeStyle = A.shade; c.lineWidth = 5; c.beginPath(); line(c); c.stroke();
       // 불똥에 그을린 자리
-      c.fillStyle = 'rgba(58,24,12,0.5)';
-      for (const [x, y, q] of [[-12, -20, 2.4], [15, -23, 1.8], [-7, -17, 1.3]]) { c.beginPath(); c.ellipse(x, y, q, q * 0.8, 0, 0, TAU); c.fill(); }
+      c.fillStyle = 'rgba(58,24,12,0.42)';
+      for (const [x, y, q] of [[-13, -20, 2.4], [16, -22, 1.6], [-8.4, -16.6, 1.2]]) { c.beginPath(); c.ellipse(x, y, q, q * 0.8, 0, 0, TAU); c.fill(); }
     },
   });
+  penOnly(() => {
+    const sew = hem.map(v => (Array.isArray(v) ? [v[0] * 0.95, v[1] - 5] : v));
+    g.save(); g.strokeStyle = A.light; g.lineWidth = 0.9; g.setLineDash([2.4, 2.2]);
+    g.beginPath(); g.moveTo(...sew[0]); chHem(g, root, sew); g.stroke();
+    g.setLineDash([]); g.restore();
+  });
+  for (const [x, y] of [[-3.4, -11 + w * 0.7], [14.4, -14.4 + w * 0.4], [-18 - r * 2, -13 + w]]) chInk(g, A.ink, 1.1, [[x, y], [x * 0.94, -19], [x * 0.88, -26]], 1, 0);
   // 주머니에 꽂은 집게
-  penLimb(g, CH_IRON.base, 2.6, p => { p.moveTo(9, -22); p.quadraticCurveTo(6.6, -31, 8.4, -36); p.moveTo(13, -22); p.quadraticCurveTo(15.6, -31, 13.8, -36); }, { inner: 1.3, ink: CH_IRON.ink, light: CH_IRON.light });
-  penPart(g, P.guard, p => { p.roundRect(3.6, -27, 14.6, 11.6, 2.4); }, { shade: P.guardShade, light: P.guardLight, sx: 1.6, sy: 2.4, lx: 1, ly: 1.4, line: 1.5, ink: P.apronInk });
-  // 가슴판
-  if (armor) {
-    const stone = { shade: '#5d6480', light: '#f0f3ff', sx: 3, sy: 3, lx: 1.4, ly: 1.8, line: 1.8, ink: '#262b44' };
-    penPart(g, '#a4abc4', p => { p.moveTo(-17, -40); p.lineTo(-17, -62); for (let i = 0; i < 4; i++) { const x = -17 + i * 9.4; p.lineTo(x, -66); p.lineTo(x + 5.4, -66); p.lineTo(x + 5.4, -61); p.lineTo(x + 9.4, -61); } p.lineTo(20.6, -40); p.quadraticCurveTo(2, -31, -17, -40); p.closePath(); }, stone);
-    penLine(g, '#5d6480', 1.5, p => { p.moveTo(-17, -52); p.lineTo(20, -52); p.moveTo(-8, -61); p.lineTo(-8, -52); p.moveTo(12, -61); p.lineTo(12, -52); p.moveTo(-12, -52); p.lineTo(-12, -39); p.moveTo(16, -52); p.lineTo(16, -39); });
-    penPart(g, '#ff8a2e', chFlame(2, -38, 14, 23), { light: '#ffe694', lx: 1.6, ly: 5, line: 1.7, ink: '#7a2c12' });
-    chGlow(g, 2, -46, 20, '#ff9a3a', 0.4);
+  penLimb(g, P.iron.base, 2.4, p => { p.moveTo(10, -20); p.quadraticCurveTo(7.4, -28, 9.2, -33); p.moveTo(14, -20); p.quadraticCurveTo(16.6, -28, 14.8, -33); }, { inner: 1, ink: P.iron.ink, light: P.iron.light });
+  penPart(g, P.guard.base, p => { p.moveTo(4.4, -26); p.quadraticCurveTo(12, -24.8, 19.4, -26.4); p.quadraticCurveTo(20.2, -20, 18.6, -15.8); p.quadraticCurveTo(12, -13.8, 5.6, -15.4); p.quadraticCurveTo(3.8, -20, 4.4, -26); p.closePath(); }, { ...ddLit(P.guard, 1.6, 2.2, 0.8, 1.2), ink: A.ink });
+  penLine(g, P.guard.light, 0.6, p => { p.moveTo(6, -23.6); p.quadraticCurveTo(12, -22.6, 18.2, -24); });
+  if (armor) { // 성벽 가슴판: 돌을 쌓고 놋쇠로 테를 둘렀다
+    const S = DD_STONE;
+    penPart(g, S.base, p => { p.moveTo(-18.6, -64); p.quadraticCurveTo(1, -58, 21, -64); p.quadraticCurveTo(23, -50, 20.4, -40); p.quadraticCurveTo(1, -33.6, -18.4, -40); p.quadraticCurveTo(-20.6, -50, -18.6, -64); p.closePath(); }, {
+      ...ddLit(S, 3, 2.4, 1.2, 1.4),
+      inside: c => {
+        for (const v of [[[-20, -53], [1, -48.6], [23, -53]], [[-20, -45.6], [1, -40.6], [23, -45.6]]]) chInk(c, S.ink, 1.1, v, 0.7, 0.7);
+        for (const [x, y0, y1] of [[-12, -60, -51.4], [15, -60, -51.6], [-16, -51, -44.6], [-7, -50, -42], [11, -50, -42], [19, -51, -44.6], [-12, -43.6, -36], [15, -43.6, -36]]) chInk(c, S.ink, 1, [[x, y0], [x + 0.5, (y0 + y1) / 2], [x, y1]], 0.6, 0.6);
+        for (const [x, y] of [[-13.4, -47], [14, -47.4], [-17, -57]]) chInk(c, S.light, 1, [[x, y], [x + 2.4, y + 0.5], [x + 4.4, y + 0.3]], 0, 0);
+      },
+    });
+    penPart(g, CH_GOLD.base, p => { p.moveTo(-19, -41.6); p.quadraticCurveTo(1, -35.4, 21, -41.6); p.lineTo(20.6, -37.6); p.quadraticCurveTo(1, -31.4, -18.6, -37.6); p.closePath(); }, { ...ddLit(CH_GOLD, 1.6, 1, 0.6, 0.8), ink: CH_GOLD.ink });
   }
   // 허리띠
-  penPart(g, '#5a3220', p => { p.moveTo(-24.6, -37); p.quadraticCurveTo(0, -31, 24, -37); p.lineTo(23.6, -29.6); p.quadraticCurveTo(0, -23.6, -23.8, -29.6); p.closePath(); }, { shade: '#341a10', light: '#a86e46', sx: 2, sy: 2.4, lx: 0.8, ly: 1.4, line: 1.7, ink: '#200e08' });
-  penPart(g, CH_GOLD.base, p => { p.roundRect(-6.6, -38.6, 14, 12, 2.6); }, chBrass(2, 2.2, 1.7));
-  penPart(g, '#5a3220', chFlame(0.4, -28.8, 5.6, 8.6), { line: 0 });
+  const L = { base: '#643a24', light: '#ab7248', shade: '#3a1e12', ink: '#200e08' };
+  penPart(g, L.base, p => { p.moveTo(-24.8, -37.4); p.quadraticCurveTo(0, -31, 24.4, -37.2); p.quadraticCurveTo(25, -33, 23.8, -29.4); p.quadraticCurveTo(0, -23.4, -24, -29.4); p.quadraticCurveTo(-25.4, -33, -24.8, -37.4); p.closePath(); }, ddLit(L, 0.8, 2.6, 0.6, 1.2));
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-6.8, -38.8, 14.4, 12.4, 3); }, ddLit(CH_GOLD, 1.8, 2));
+  penPart(g, L.base, ddFlame(0.4, -28.8, 5.6, 8.8), { line: 0.8, ink: CH_GOLD.ink });
 }
-// 굵은 팔 하나: 어깨 → 팔꿈치 → 손목. 맨 윗팔에 쇠고리, 팔뚝에 징 박은 가죽 보호대
-const CH_GLOVE = Object.freeze({ base: '#d79a5a', light: '#ffdca4', shade: '#8f5a2c', ink: '#3a1c0e' });
-function chDodamArm(g, P, sx, sy, ex, ey, wx, wy, dim, turn) {
-  const skin = dim ? P.skinShade : P.skin;
-  const o = { inner: 1.8, ink: P.skinInk, light: dim ? P.skin : P.skinLight };
-  penLimb(g, skin, 13, p => { p.moveTo(sx, sy); p.quadraticCurveTo((sx + ex) / 2 - (dim ? -2 : 4), (sy + ey) / 2, ex, ey); }, o);
-  const dx = wx - ex;
-  const dy = wy - ey;
-  const d = Math.hypot(dx, dy) || 1;
-  const ax = dx / d;
-  const ay = dy / d;
-  const at = (t, k) => [ex + dx * t - ay * k, ey + dy * t + ax * k];
-  // 팔뚝: 손목보다 굵다
-  chPart(g, P.guard, [at(-0.16, -7), [...at(0.36, -9.4), 1], [...at(1, -6), 1], [...at(1, 6), 1], [...at(0.36, 9.4), 1], [...at(-0.16, 7), 1]], { shade: P.guardShade, light: P.guardLight, sx: 2.4, sy: 3, lx: 1.6, ly: 1.8, line: 1.8, ink: P.guardInk });
-  for (const t of [0.12, 0.72]) penLimb(g, CH_IRON.base, 3.4, p => { p.moveTo(...at(t, -8.4)); p.lineTo(...at(t, 8.4)); }, { inner: 1.4, ink: CH_IRON.ink, light: CH_IRON.light, cap: 'butt' });
-  chFist(g, wx + ax * 5, wy + ay * 5, 7.8, CH_GLOVE, turn);
+// 굵은 팔 하나: 어깨 → 팔꿈치 → 손목. 맨살 윗팔에 쇠테 두른 가죽 보호대. hand(x, y, 각도)가 손을 그린다
+function ddArm(g, P, s, e, w, dim, hand) {
+  const S = dim ? { base: '#e2a077', light: P.skin.base, shade: '#b06d48', ink: P.skin.ink } : P.skin;
+  const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  const u = dir(s, e);
+  const v = dir(e, w);
+  const on = (a, b, n) => (t, k) => [a[0] + (b[0] - a[0]) * t - n[1] * k, a[1] + (b[1] - a[1]) * t + n[0] * k];
+  const up = on(s, e, u);
+  const lo = on(e, w, v);
+  hand(w[0] + v[0] * 4.6, w[1] + v[1] * 4.6, Math.atan2(v[1], v[0]));
+  penPart(g, S.base, p => chCurve(p, [up(0, -7.2), up(0.45, -8.2), up(1, -6.4), [...lo(0.24, -6.6), 1], [...lo(0.24, 6.6), 1], up(1.02, 6.6), up(0.5, 7.8), up(0, 7.2)]), ddLit(S, 2, 3, 1.2, 1.4));
+  chInk(g, S.shade, 1.2, [up(0.92, -4), up(0.76, 0), up(0.84, 3.6)], 0.6, 0);
+  const G = P.guard;
+  penPart(g, G.base, p => chCurve(p, [[...lo(-0.06, -7), 1], lo(0.36, -8.8), [...lo(1, -5.8), 1], lo(1.08, 0), [...lo(1, 5.8), 1], lo(0.36, 8.8), [...lo(-0.06, 7), 1], lo(0.02, 0)]), ddLit(G, 2.2, 2.8, 1.2, 1.5));
+  for (const [t, k] of [[0.14, 8.4], [0.76, 7]]) penLimb(g, P.iron.base, 2.6, p => { p.moveTo(...lo(t, -k)); p.quadraticCurveTo(...lo(t + 0.12, 0), ...lo(t, k)); }, { inner: 1, ink: P.iron.ink, light: P.iron.light, cap: 'butt' });
 }
 // 어깨: 걷어붙인 소매, 갑옷이면 성벽 모양 돌 어깨
-function chDodamShoulder(g, P, x, y, s, armor) {
+const DD_STONE = Object.freeze({ base: '#a9b0ca', light: '#eef2ff', shade: '#6f7898', ink: '#2b3050' });
+function ddShoulder(g, P, x, y, s, armor, el) {
   if (!armor) {
-    const o = { shade: P.shirtShade, light: P.shirtLight, sx: 2.6, sy: 3, lx: 1.6, ly: 2, line: 1.8, ink: P.shirtInk };
-    chSoft(g, P.shirt, [[x - s * 10, y - 6], [x + s * 1, y - 10], [x + s * 11, y - 3], [x + s * 13, y + 8, 1], [x - s * 4, y + 11, 1]], o);
-    chPart(g, P.shirtLight, [[x + s * 14.4, y + 5], [x + s * 14, y + 10.4, s], [x - s * 5.6, y + 14, s * 2], [x - s * 5, y + 8]], { shade: P.shirt, sx: 1, sy: 2, line: 1.6, ink: P.shirtInk });
-    chStroke(g, P.shirtInk, 1.6, [[x + s * 7, y + 6], [x + s * 4, y - 3, s * 1.4]], 0.4, 0);
+    const T = P.shirt;
+    g.save();
+    g.translate(x, y);
+    g.scale(s, 1);
+    // 걷어 올린 단이 먼저, 그 위로 부푼 소매
+    penPart(g, T.light, p => chCurve(p, [[-6.4, 6, 1], [2, 9.6], [13.6, 4.6, 1], [15.4, 9.6, 1], [4.6, 15.4], [-6.6, 12.4, 1]]), { shade: T.base, sx: s * 0.8, sy: 2.2, line: 1.2, ink: T.ink });
+    chInk(g, T.ink, 0.8, [[1, 14], [0.6, 11.4], [1.8, 9.6]], 0.8, 0);
+    penPart(g, T.base, p => chCurve(p, [[-10, -7], [0, -11.4], [9.6, -7], [14.4, 2], [14, 7, 1], [3, 11.4], [-7, 8.4, 1], [-10, 1]]), { shade: T.shade, light: T.light, sx: s * 2, sy: 3, lx: s * 1.2, ly: 1.6, line: 1.2, ink: T.ink });
+    chInk(g, T.ink, 1.1, [[9.6, 8.4], [7.6, 2.4], [2.6, -2]], 0.9, 0);
+    chInk(g, T.ink, 0.9, [[2, 10.6], [2, 6], [-0.8, 2.6]], 0.9, 0);
+    g.restore();
     return;
   }
-  penPart(g, '#a4abc4', p => { p.moveTo(x - 14, y + 8); p.lineTo(x - 13, y - 7); for (let i = 0; i < 3; i++) { const q = x - 13 + i * 9.4; p.lineTo(q, y - 13); p.lineTo(q + 6, y - 13); p.lineTo(q + 6, y - 8); p.lineTo(q + 9.4, y - 8); } p.lineTo(x + 13, y + 8); p.quadraticCurveTo(x, y + 13, x - 14, y + 8); p.closePath(); }, { shade: '#5d6480', light: '#f0f3ff', sx: 3, sy: 3, lx: 1.4, ly: 1.8, line: 1.8, ink: '#262b44' });
-  penPart(g, '#ff8a2e', chFlame(x, y - 9, 11, 19), { light: '#ffe694', lx: 1.4, ly: 4, line: 1.6, ink: '#7a2c12' });
-  chGlow(g, x, y - 16, 17, '#ff9a3a', 0.45);
-}
-function chDodamHead(g, P, K, o) {
-  const { blink = false, mood = 'brave', run = 0 } = o;
-  const b = K.late * 0.3;
-  const B = { shade: P.bandShade, light: P.bandLight, sx: 1, sy: 2.6, lx: 0.8, ly: 1.6, line: 1.7, ink: P.bandInk };
-  // 머리띠 꼬리
-  for (const [y, k, long] of [[-6, 0, 30], [-9, 1, 36]]) chPart(g, k ? P.band : P.bandShade, [[-19, y - 5], [-30, y - 8 + b, 2], [-long - run * 12, y + 6 - run * 10 + b * 2, 2], [-long + 5 - run * 11, y + 7 - run * 9 + b * 2], [-long + 6 - run * 10, y + 13 - run * 9 + b * 2], [-28, y + 2 + b, -2], [-18, y + 5, -1]], B);
-  // 상투와 뒷머리
-  const H = { shade: P.hairShade, light: P.hairLight, sx: 2, sy: 2.4, lx: 1.4, ly: 1.8, line: 1.8, ink: P.hairInk };
-  for (const [x1, y1, q, w] of [[-31, -33, 8, 6], [-26, -45, 7, 6.4], [-13, -50, 5, 6.4], [-1, -46, -3, 5.4]]) chLock(g, P, -5, -27, x1 + b - run * 5, y1 + b * 0.6 + run * 4, w, q, { gleam: 0.5, ink: 2 });
-  penPart(g, P.band, p => { p.roundRect(-13, -31.6, 16, 6.4, 2.6); }, B);
-  chPart(g, P.hair, [[-24, 8], [-28, -8, 3], [-19, -24, 4], [2, -30, 3.4], [20, -24, 3], [27, -10, 2], [26, 6, 1], [-6, 12]], H);
-  for (const [x0, y0, x1, y1, q] of [[-6, -29, -20, -14, -3], [0, -29.6, 2, -20, 0], [5, -29, 18, -17, 3]]) chStroke(g, P.hairLight, 2.4, [[x0, y0], [x1, y1, q]], 0, 0);
-  // 귀와 귀고리
-  penPart(g, P.skin, p => { p.ellipse(-18.6, 2, 5.6, 7, -0.2, 0, TAU); p.closePath(); }, { shade: P.skinShade, sx: 1, sy: 2, line: 1.7, ink: P.skinInk });
-  penLimb(g, CH_GOLD.base, 1.8, p => { p.arc(-19.4, 11, 3.2, 0, TAU); }, { inner: 1.1, ink: CH_GOLD.ink });
-  chSoft(g, P.skin, [[-17, -10], [-17, 4], [-12, 16], [2, 21], [16, 18], [23, 8], [24.4, -2], [22, -12], [12, -20], [-8, -20]], {
-    light: P.skinLight, lx: 1.4, ly: 1, line: 1.8, ink: P.skinInk,
-    inside: c => { c.fillStyle = P.skinShade; c.beginPath(); c.moveTo(-24, -24); c.lineTo(30, -24); c.lineTo(28, -8); c.quadraticCurveTo(4, -13, -20, -5); c.closePath(); c.fill(); },
+  // 어깨 망루: 둥근 돌탑 안에서 불이 탄다
+  const S = DD_STONE;
+  const rim = (t, h) => [14.4 * Math.sin(t * 1.4) / Math.sin(1.4), 3.6 * Math.cos(t * 1.4) - 6 - h];
+  g.save();
+  g.translate(x + s * 2.4, y);
+  g.scale(s, 1);
+  penPart(g, S.shade, p => { p.ellipse(0, -9.6, 13.4, 4, 0, 0, TAU); }, { line: 1.2, ink: S.ink, inside: c => chPool(c, 0, -8, 11, el ? el.mid : '#ff8a2e', 0.9, 0.5) });
+  ddFire(g, 1, -6.6, 13, 16.4, 5, el);
+  penPart(g, S.base, p => {
+    p.moveTo(-15.6, 5);
+    p.lineTo(...rim(-1, 0));
+    for (let i = 0; i < 4; i++) { const t = -1 + i * 0.553; p.lineTo(...rim(t, 5.4)); p.lineTo(...rim(t + 0.17, 5.4)); p.lineTo(...rim(t + 0.34, 5.4)); p.lineTo(...rim(t + 0.34, 0)); if (i < 3) { p.lineTo(...rim(t + 0.45, 0)); p.lineTo(...rim(t + 0.553, 0)); } }
+    p.lineTo(16, 5);
+    p.quadraticCurveTo(1, 12.6, -15.6, 5);
+    p.closePath();
+  }, {
+    ...ddLit(S, s * 2.4, 2, s * 1.1, 1.2),
+    inside: c => {
+      chTone(c, S.shade, s > 0 ? [[9, -14], [11, -4], [9, 10], [20, 10], [20, -14]] : [[-9, -14], [-11, -4], [-9, 10], [-20, 10], [-20, -14]], 0.8);
+      chInk(c, S.ink, 1.1, [[-16, 0.4], [-7, 3.2], [2, 3.8], [16, 0.4]], 0.7, 0.7);
+      for (const [q, y0, y1] of [[-9.6, -4.4, 2.2], [1.4, -2.4, 3.6], [11, -4.6, 1.8], [-4.4, 3.4, 9], [7, 3, 8.6]]) chInk(c, S.ink, 1, [[q, y0], [q + 0.4, (y0 + y1) / 2], [q, y1]], 0.6, 0.6);
+      chInk(c, S.light, 1, [[-6.6, 0], [-4.4, 0.9], [-1.6, 1.2]], 0, 0);
+    },
   });
-  // 수염: 두툼한 덩어리에서 세 갈래로 땋아 내린다. 끝은 숯불처럼 달았다
-  chPart(g, P.hair, [[-19.6, -6], [-25, 10, 3], [-24, 26 + b, 2], [-17, 38 + b, 1.6], [-11, 31 + b, -1], [-5, 47 + b, 2], [2.6, 50 + b, 1], [9, 45 + b, 1], [12.6, 31 + b, 1], [20, 36 + b, -1], [26, 24 + b, 2], [28, 8, 2], [25.6, -6, 2], [22.6, 5, -2], [9, 9, -2], [-9, 9, 2], [-16.4, 3, -1.6]], {
-    ...H, sx: 3, sy: 4, lx: 1.8, ly: 2.4,
-    inside: c => { const grad = c.createLinearGradient(0, 20 + b, 0, 49 + b); grad.addColorStop(0, '#ff6a1e00'); grad.addColorStop(0.4, '#ff6a1ecc'); grad.addColorStop(0.72, '#ff9a34'); grad.addColorStop(1, '#ffe48c'); c.fillStyle = grad; c.fillRect(-34, 14, 70, 44); },
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-16.4, 4); p.quadraticCurveTo(1, 11.4, 16.8, 4); p.lineTo(16.6, 8); p.quadraticCurveTo(1, 15.4, -16.2, 8); p.closePath(); }, { ...ddLit(CH_GOLD, s * 1.4, 1.2, s * 0.6, 0.8), ink: CH_GOLD.ink });
+  for (const [q, v] of [[-9.6, 9], [1, 11.2], [11, 8.8]]) penBlob(g, CH_GOLD.light, q, v, 1.1, 1.1, 0, { line: 0.8, ink: CH_GOLD.ink });
+  g.restore();
+}
+
+// ───────────── 머리 ─────────────
+// 수염: 한 덩어리가 턱에서 다섯 갈래로 흘러내린다. 끝은 숯불처럼 달았다
+function ddBeard(g, P, b) {
+  const tips = [[-20.4, 33 + b * 0.8], [-10.4, 43 + b], [3.4, 51 + b * 1.1], [16, 42 + b], [25, 30 + b * 0.8]];
+  const dips = [[-15, 25 + b * 0.6], [-4.6, 35 + b * 0.8], [10.6, 34.6 + b * 0.8], [20.4, 24 + b * 0.6]];
+  penPart(g, P.hair, p => {
+    chCurve(p, [[-15.8, 3], [-16.6, -5], [-16.8, -15, 1], [-23, -15, 1], [-24, -5], [-25.6, 4], [-26.8, 14], [-25.4, 24 + b * 0.4], tips[0]], false);
+    chFringe(p, [tips[0], 0.5, dips[0]]);
+    chFringe(p, [dips[0], 0.6, tips[1], 0.46, dips[1], 0.6, tips[2], 0.6, dips[2], 0.46, tips[3], 0.6, dips[3], 0.5, tips[4]]);
+    chCurve(p, [tips[4], [28.4, 20 + b * 0.4], [28.8, 8], [27.4, -4], [26.4, -14, 1], [23.2, -14, 1], [23.2, -2], [20.4, 6], [9, 10], [-8, 9.4], [-15.8, 3]], false, false);
+    p.closePath();
+  }, {
+    line: 1.3, ink: P.hairInk, light: P.hairLight, lx: 1, ly: 0.8,
+    inside: c => {
+      chFade(c, 0, 8, 0, 30, [[0, P.hairShade], [0.4, P.hair], [1, P.hair]]);
+      // 갈래마다 오른쪽이 어둡다
+      for (const [[x, y], q] of [[dips[0], 4.6], [dips[1], 5.6], [dips[2], 6], [dips[3], 4.6]]) chInk(c, P.hairShade, q, [[x - 1.6, y + 9], [x * 0.94 - 1.4, y - 6], [x * 0.7 + 1, 14]], 1, 0);
+      chTone(c, P.hairShade, [[30, -8], [24, 6], [25, 18], [23, 34], [34, 30], [34, -8]], 0.9);
+      const grad = c.createLinearGradient(0, 22 + b, 0, 50 + b);
+      grad.addColorStop(0, '#ff6a1e00'); grad.addColorStop(0.42, '#ff6a1eb8'); grad.addColorStop(0.74, '#ff9a34'); grad.addColorStop(1, '#ffe694');
+      c.fillStyle = grad;
+      c.fillRect(-36, 16, 72, 44);
+    },
   });
   chGlow(g, 3, 42 + b, 20, '#ff8a2e', 0.5);
-  for (const [x0, y0, x1, y1, q, w] of [[-13, 14, -17, 33, 3, 2.4], [-6, 16, -3.6, 42, 3, 2.4], [5, 17, 6.6, 42, -2, 2.4], [14, 15, 19.6, 32, -3, 2.4], [-20, 6, -21.4, 24, 2, 2]]) chStroke(g, P.hairInk, w, [[x0, y0], [x1, y1 + b, q]], 0.1, 0);
-  for (const [x0, y0, x1, y1, q] of [[-9.6, 15, -11, 27, 2], [0, 17, 1, 30, 1], [10, 16, 13, 27, -2]]) chStroke(g, P.hairLight, 2.6, [[x0, y0], [x1, y1 + b, q]], 0, 0);
-  penPart(g, CH_GOLD.base, p => { p.roundRect(-6, 33 + b, 16.4, 6, 2.4); }, chBrass(2, 1.6, 1.6));
-  // 입: 콧수염 밑으로 드러난 이
-  penOnly(() => {
-    if (mood === 'sad') return;
-    g.fillStyle = '#6e1f2a'; g.beginPath(); g.moveTo(0.6, 15); g.quadraticCurveTo(9.6, 17, 19, 14); g.quadraticCurveTo(17, 23, 9.4, 23); g.quadraticCurveTo(2, 22.4, 0.6, 15); g.fill();
-    g.fillStyle = '#fffaf0'; g.beginPath(); g.moveTo(1.6, 15.2); g.quadraticCurveTo(9.6, 17, 18, 14.4); g.lineTo(17.2, 17.8); g.quadraticCurveTo(9.6, 20.4, 2.6, 18.6); g.fill();
-  });
-  // 콧수염: 양 끝이 말려 올라간다
-  for (const [x1, y1, x2, y2, q] of [[-8, 16, -15.4, 8.6, 1], [22, 14.4, 28.4, 6.4, -1]]) chPart(g, P.hair, [[9.4, 7.4], [x1 + q * 6, 7 + (q > 0 ? 1 : 0.4), -q * 1.4], [x2, y2, q * 3], [x1, y1 + 2.4, -q * 4], [9.4, 14.4, -q * 3.4]], { ...H, sx: 1.6, sy: 2.4, lx: 1, ly: 1.4 });
-  // 눈 · 눈썹 · 코
-  const E = { iris: P.iris, deep: P.irisDeep, look: 0.7, droop: 0.12 };
-  if (blink) { chShut(g, -3, 0.6, 4.8, -1); chShut(g, 15.4, 0.4, 4, -1); }
-  else { chEye(g, -3, -0.8, 4.8, 5.8, E); chEye(g, 15.4, -1, 4, 5.4, { ...E, side: -1 }); }
-  penBlob(g, P.skin, 9, 5.6, 5.8, 4.6, 0, { shade: '#e8815c', light: P.skinLight, sx: 1.6, sy: 2, lx: 1.2, ly: 1.4, line: 1.6, ink: P.skinInk });
-  if (mood === 'sad') { chStroke(g, P.hairInk, 6, [[-10, -7], [3, -10.6, 1.4]], 0.4, 0.3); chStroke(g, P.hairInk, 5.4, [[11, -10.8], [22, -7.4, 1.4]], 0.3, 0.4); }
-  else { chStroke(g, P.hairInk, 7, [[-11.6, -11], [4, -6.6, 1.8]], 0.35, 0.6); chStroke(g, P.hairInk, 6.4, [[10.6, -6.8], [23, -11.4, 1.8]], 0.6, 0.35); chStroke(g, P.hair, 3, [[-10, -10.4], [2.4, -7.2, 1.6]], 0.2, 0.4); chStroke(g, P.hair, 2.8, [[12, -7.4], [21.6, -10.8, 1.6]], 0.4, 0.2); }
-  // 머리띠와 물안경
-  chPart(g, P.band, [[-22, -7], [-23.4, -17, 1], [2, -23.6, 3.4], [26, -17, 3.4], [26, -8, 1], [2, -14, -3]], B);
-  for (const [x, y, q] of [[-6, -18.6, 8.4], [12.6, -19.2, 7.8]]) {
-    penBlob(g, CH_GOLD.base, x, y, q, q * 0.92, 0, chBrass(1.8, 2, 1.7));
-    penBlob(g, '#2f7fa8', x, y, q * 0.64, q * 0.58, 0, { shade: '#164a72', light: '#bff2ff', sx: 1.4, sy: 1.6, lx: 1, ly: 1.2, line: 1.5, ink: CH_GOLD.ink });
-    penFill(g, '#ffffff', p => { p.ellipse(x - q * 0.24, y - q * 0.24, q * 0.2, q * 0.13, -0.6, 0, TAU); });
-  }
-  penPart(g, CH_GOLD.shade, p => { p.rect(1.6, -20.6, 4, 3.4); }, { line: 1.3, ink: CH_GOLD.ink });
+  // 결: 입가와 볼에서 갈래 사이로 모인다
+  for (const [[x, y], x0, y0] of [[dips[0], -12, 9], [dips[1], -3, 16], [dips[2], 9, 16], [dips[3], 18.6, 9]]) chInk(g, P.hairInk, 1.3, [[x, y], [x * 0.96 + (x0 - x) * 0.2, (y + y0) / 2], [x0, y0]], 1, 0);
+  for (const pts of [[[-21, 2], [-22.6, 12], [-21, 24]], [[-9, 15], [-11.4, 24], [-10.6, 34]], [[1.6, 19], [0.4, 30], [2.6, 41]], [[6, 20], [7, 30], [5.4, 40]], [[14, 15], [17, 24], [16.4, 33]], [[24.6, 2], [25.6, 12], [24.8, 22]]]) chInk(g, P.hairShade, 1.1, pts.map(([x, y]) => [x, y + b * 0.6]), 0, 0);
+  for (const pts of [[[-23.6, 6], [-24, 14], [-22.4, 22]], [[-13.4, 13], [-16, 21], [-15.8, 28]], [[-7, 20], [-8.6, 28], [-7.6, 36]], [[-1.4, 24], [-2, 32], [0.6, 40]], [[12.4, 20], [13.4, 28], [14, 36]]]) chInk(g, P.hairLight, 1.5, pts.map(([x, y]) => [x, y + b * 0.6]), 0, 0);
+  // 가운데 갈래를 묶은 놋쇠 고리
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-4.6, 34 + b); p.quadraticCurveTo(3.4, 37.4 + b, 11, 33.8 + b); p.quadraticCurveTo(11.8, 37 + b, 10, 39.4 + b); p.quadraticCurveTo(3.4, 42.6 + b, -3.4, 39.6 + b); p.quadraticCurveTo(-5.2, 37 + b, -4.6, 34 + b); p.closePath(); }, ddLit(CH_GOLD, 1.8, 1.4, 0.8, 0.9));
 }
-// 화덕 불빛은 등 쪽(왼쪽)에서, 달군 망치 빛은 오른쪽 위에서
-const CH_FORGE = Object.freeze({
-  id: 'forge',
-  wash: [{ x: 66, y: 20, r: 96, color: '#5a62c8', mode: 'multiply', alpha: 0.24 }, { x: -46, y: -48, r: 70, color: '#ff9a3a', mode: 'soft-light', alpha: 0.6 }, { x: 60, y: -96, r: 66, color: '#ffb860', mode: 'soft-light', alpha: 0.5 }],
-  rim: { x: -50, y: -56, r: 66, color: '#ffb25a', dx: -1, dy: -0.2, alpha: 0.75 },
-});
+function ddMustache(g, P) {
+  const side = pts => penPart(g, P.hair, p => chCurve(p, pts), { shade: P.hairShade, light: P.hairLight, sx: 0.8, sy: 2.6, lx: 0.7, ly: 1.2, line: 1.2, ink: P.hairInk });
+  side([[9.4, 8.4, 1], [4, 7.4], [-3, 9], [-9.6, 11], [-14, 9], [-15.8, 4, 1], [-18, 9.4], [-14.4, 15.6], [-6, 17.6], [2.6, 16.2], [9, 13, 1]]);
+  side([[9.4, 8.4, 1], [13.6, 7.6], [18.6, 9], [23, 9.6], [26.4, 7], [27.6, 3, 1], [29.6, 8.4], [26.4, 14], [20, 16], [13.6, 15.4], [9, 13, 1]]);
+  for (const pts of [[[7.6, 10], [0, 11.4], [-8, 14]], [[5.6, 13], [-2, 14.6], [-8.6, 15.6]], [[11.4, 10], [16.6, 11.2], [22.4, 12.4]]]) chInk(g, P.hairInk, 0.9, pts, 0, 0);
+  for (const pts of [[[2.4, 9], [-3.4, 10.6], [-9, 12.4]], [[14, 9.2], [18.4, 10.4], [22.4, 11]]]) chInk(g, P.hairLight, 1.1, pts, 0, 0);
+}
+function ddBrow(g, P, pts, hairs) {
+  penPart(g, P.hair, p => chCurve(p, pts), { shade: P.hairShade, light: P.hairLight, sx: 0.4, sy: 1.6, lx: 0.4, ly: 0.8, line: 1.1, ink: P.hairInk });
+  for (const h of hairs) chInk(g, P.hairInk, 0.8, h, 0, 0);
+}
+function ddHead(g, P, K, o) {
+  const { blink = false, mood = 'calm', run = 0 } = o;
+  const b = K.late * 0.3;
+  const B = P.band;
+  const S = P.skin;
+  // 머리띠 꼬리
+  chCloth(g, ddDim(B), [[-20, -10], [-27, -8 + b * 0.4], [-31 - run * 6, -2 - run * 5 + b], [-37 - run * 12, 2 - run * 10 + b * 2]], t => 2.6 + t * 2, { cut: 0.16, folds: [[0.1, 0.8, 0.1, 0.9]] });
+  chCloth(g, B, [[-20, -13], [-28, -15 + b * 0.4], [-34 - run * 6, -10 - run * 4 + b], [-42 - run * 12, -9 - run * 7 + b * 2]], t => 2.8 + t * 2.4, { cut: 0.16, folds: [[0.1, 0.8, 0.05, 0.9]] });
+  // 상투: 붉은 끈으로 묶은 위로 부스스하게 뻗친다
+  for (const [spine, half, q] of [
+    [[[-6, -26], [-17, -31], [-24, -33], [-33, -32]], 5.4, { dim: true }], [[[0, -26], [3, -36], [2, -42], [5, -49]], 5, { dim: true, side: 1 }],
+    [[[-6, -26], [-15, -34], [-21, -39], [-29, -44]], 6, { gleam: 0.56 }], [[[-3, -26], [-7, -38], [-8, -45], [-13, -54]], 6.4, { gleam: 0.54, side: 1 }],
+  ]) chTuft(g, P, spine.map(([x, y], i) => [x + b * i * 0.3 - run * i * 1.4, y + run * i]), half, { ink: 1.3, flow: 1, ...q });
+  penPart(g, B.base, p => chCurve(p, [[-13.4, -30.6], [-5, -32.6], [3.4, -31.4], [4.2, -26.6], [-5, -26], [-13.6, -25.6]]), { ...ddLit(B, 1, 2, 0.8, 1.2) });
+  // 머리통: 결이 묶은 자리로 모인다
+  penPart(g, P.hair, p => chCurve(p, [[-22, 12], [-26, 0], [-25.4, -12], [-18, -23], [-4, -28.4], [10, -28], [21, -22], [26.6, -12], [26.4, 4], [10, 12]]), { shade: P.hairShade, sx: 3, sy: 2, line: 1.3, ink: P.hairInk, inside: c => chPool(c, -10, -22, 16, P.hairLight, 0.5, 0.6) });
+  for (const pts of [[[-22, -14], [-15, -22], [-6, -27]], [[-12, -16], [-8, -23], [-4, -27.4]], [[2, -17], [0, -23], [-1.4, -27.4]], [[14, -18], [8, -24], [1.4, -27.6]]]) chInk(g, P.hairInk, 1, pts, 0, 0.4);
+  for (const pts of [[[-17, -17], [-12, -22.4], [-6.6, -26]], [[8, -19], [4, -24], [0.6, -26.6]]]) chInk(g, P.hairLight, 1.6, pts, 0, 0);
+  // 얼굴
+  penPart(g, S.base, p => chCurve(p, [[-17, -10], [-17.4, 4], [-12, 15], [2, 20], [16, 17], [23, 8], [23.8, -2], [22, -12], [12, -20], [-8, -20]]), {
+    line: 1.2, ink: S.ink,
+    inside: c => {
+      chFade(c, 0, -10, 0, 14, [[0, S.light], [1, S.base]]);
+      chTone(c, S.shade, [[-24, -26], [30, -26], [27, -9], [14, -12.4], [0, -12], [-18, -6]], 0.85); // 머리띠 그늘
+      chPool(c, -9.4, 7, 6.6, '#e8704e', 0.5, 0.7);
+      chPool(c, 21, 6.6, 4.6, '#e8704e', 0.46, 0.8);
+    },
+  });
+  // 눈: 속눈썹 없이 짧고 단단하다. 눈가에 주름이 두 줄
+  const E = { iris: P.iris, sharp: 0.7, flick: 0, heavy: 0.5, lash: P.hairInk, lower: S.deep, tilt: 0.05, wide: 0.84 };
+  if (blink) { chShut(g, -3.2, 0.6, 4.8, -1, { lash: P.hairInk }); chShut(g, 15.4, 0.4, 3.9, 1, { lash: P.hairInk }); }
+  else { chEye(g, -3.2, -0.6, 4.7, 4.7, -1, { ...E, gaze: 0.14 }); chEye(g, 15.4, -0.8, 3.9, 4.5, 1, { ...E, gaze: 0.02 }); }
+  chInk(g, S.deep, 0.9, [[-9.4, 1], [-11.6, 0.2], [-13.4, -1.4]], 0.3, 0);
+  chInk(g, S.deep, 0.8, [[-9.2, 2.8], [-11.4, 3], [-13.4, 2.4]], 0.3, 0);
+  ddBeard(g, P, b);
+  // 귀와 귀고리: 구레나룻 옆으로 솟는다
+  penPart(g, S.base, p => chCurve(p, [[-19.4, -3], [-22.4, -7.4], [-27.4, -7], [-29.4, -1.6], [-27.4, 4.4], [-24, 9.4], [-20.6, 8.4], [-20, 3]]), { shade: S.shade, light: S.light, sx: 1, sy: 2.2, lx: 0.8, ly: 1, line: 1.2, ink: S.ink });
+  chInk(g, S.deep, 1.2, [[-21.6, -4], [-25.4, -4.4], [-26.6, -0.6], [-24.6, 3.4]], 0.2, 0.2);
+  chInk(g, S.deep, 0.9, [[-21, 0.4], [-23.4, 0], [-23, 3.4]], 0.4, 0);
+  penLimb(g, CH_GOLD.base, 1.1, p => { p.arc(-23.6, 11.8, 3.3, -1.1, TAU - 2); }, { inner: 0.8, ink: CH_GOLD.ink, light: CH_GOLD.light });
+  // 입: 콧수염 밑으로 드러난 이
+  if (mood !== 'sad') penPart(g, '#6e1f2a', p => { p.moveTo(1.6, 15); p.quadraticCurveTo(9.6, 16.6, 17.6, 14.4); p.quadraticCurveTo(16.4, 22, 9.4, 22); p.quadraticCurveTo(2.6, 21.6, 1.6, 15); p.closePath(); }, { line: 1, ink: P.hairInk, inside: c => { c.fillStyle = '#fffaf0'; c.beginPath(); c.moveTo(0, 13); c.lineTo(20, 13); c.lineTo(17, 17.4); c.quadraticCurveTo(9.6, 19.8, 2.4, 18); c.closePath(); c.fill(); } });
+  ddMustache(g, P);
+  // 코: 콧등은 얼굴에 녹아들고 콧방울 아래만 선이 돈다
+  penOnly(() => { g.save(); g.beginPath(); g.ellipse(9.2, 5, 5.6, 4.7, 0, 0, TAU); g.fillStyle = S.base; g.fill(); g.clip(); chPool(g, 7.6, 3, 6, S.light, 0.9); chPool(g, 11, 8, 6.4, '#e06a48', 0.75); g.restore(); });
+  chInk(g, S.ink, 1.3, [[4.6, 2.2], [3.5, 5.6], [6, 9], [9.4, 9.9], [12.8, 8.8], [14.9, 5.4], [13.8, 2.2]], 0, 0);
+  penFill(g, '#ffffff', p => { p.ellipse(7.2, 2.8, 1.5, 0.95, -0.5, 0, TAU); });
+  // 눈썹: 덥수룩하게 바깥으로 뻗친다
+  if (mood === 'sad') {
+    ddBrow(g, P, [[3.6, -9.6], [0.4, -12.2], [-6, -10.4], [-12.6, -5.6, 1], [-6.6, -5.6], [0, -7]], [[[1.4, -9.6], [-4, -9], [-9, -6.8]]]);
+    ddBrow(g, P, [[11, -9.8], [14, -12.2], [19, -10.4], [24.4, -5.8, 1], [19.4, -5.8], [14, -7.2]], [[[13, -9.8], [17, -9.2], [21, -7]]]);
+  } else {
+    ddBrow(g, P, [[4.6, -4.2], [4.6, -7.8], [0.4, -10.6], [-6, -12], [-15.6, -9.6, 1], [-9.8, -8.5, 1], [-12.8, -6.4, 1], [-5.6, -6.8], [0, -4.4]], [[[2.8, -6.6], [-2.6, -8.7], [-9, -9.8]], [[1, -5.4], [-3.4, -7], [-7.4, -7.6]]]);
+    ddBrow(g, P, [[10.8, -4.6], [11, -8.1], [14.6, -10.9], [19.4, -12], [25.6, -9.8, 1], [21.2, -8.5, 1], [23.4, -6.6, 1], [18.2, -6.9], [13.8, -4.8]], [[[12.6, -6.9], [16.4, -8.9], [21, -9.8]], [[14, -5.6], [17, -7], [19.8, -7.5]]]);
+  }
+  // 머리띠와 물안경
+  penPart(g, B.base, p => { p.moveTo(-25.6, -8); p.quadraticCurveTo(-26, -14, -23.6, -18.6); p.quadraticCurveTo(2, -29, 26, -18.2); p.quadraticCurveTo(28, -13.4, 26.6, -8.6); p.quadraticCurveTo(2, -18.6, -25.6, -8); p.closePath(); }, ddLit(B, 0.6, 2.8, 0.6, 1.4));
+  chInk(g, B.ink, 0.9, [[-24, -11.6], [-19, -14.6], [-15, -16]], 0.6, 0);
+  for (const [x, y, q] of [[-6, -19.6, 8.2], [12.8, -20.2, 7.6]]) {
+    penBlob(g, CH_GOLD.base, x, y, q, q * 0.93, 0, ddLit(CH_GOLD, 1.6, 1.8, 1, 1.1));
+    penBlob(g, '#2f7fa8', x, y, q * 0.68, q * 0.62, 0, { line: 1.2, ink: CH_GOLD.ink, inside: c => { chFade(c, x - q * 0.5, y - q * 0.6, x + q * 0.4, y + q * 0.6, [[0, '#14466e'], [0.55, '#2a7aa6'], [1, '#79d4ee']]); chTone(c, '#d8f6ff', [[x - q * 0.5, y - q * 0.1], [x - q * 0.3, y - q * 0.44], [x + q * 0.1, y - q * 0.5], [x - q * 0.16, y - q * 0.24]], 0.95); } });
+  }
+  penPart(g, CH_GOLD.shade, p => { p.moveTo(1.8, -21.8); p.quadraticCurveTo(3.6, -23.4, 5.6, -21.8); p.lineTo(5.6, -18.6); p.quadraticCurveTo(3.6, -19.8, 1.8, -18.6); p.closePath(); }, { line: 1, ink: CH_GOLD.ink });
+}
+
 // 쓰러짐: 망치를 거꾸로 짚고 버틴다. 화덕 불도 사그라든다
-function chDodamDown(g, f) {
-  const P = CH_DODAM;
+function ddDown(g, f) {
+  const P = DD_PAL;
   const K = chStride(f, false, 0, 0, 0);
   penShadow(g, 23, 5.4, 0.44);
   return chStage(g, function* (g2) {
-    g2.save(); g2.translate(0, 25); chDodamForge(g2, P, K, 0.35 + (Math.floor(f) % 2) * 0.15); g2.restore();
-    for (const [x, C] of [[14, chDim(P)], [-9, P]]) { g2.save(); g2.translate(x, -13.4); chBoot(g2, C, 1.14, { steel: true }); g2.restore(); }
-    g2.save(); g2.translate(41, -62); g2.rotate(Math.PI + 0.05); chHammer(g2, 46, 0.86, 0.15); g2.restore();
-    chDodamArm(g2, P, 21, -44, 29, -36, 34, -48, true, -0.2);
-    chDodamShoulder(g2, P, 21, -46, 1, false);
-    g2.save(); g2.translate(0, 13); chDodamBody(g2, P, K, false); g2.restore();
+    g2.save(); g2.translate(0, 25); ddForge(g2, P, K, 0.35 + (Math.floor(f) % 2) * 0.15); g2.restore();
+    yield;
+    for (const [x, C] of [[14, ddDim(P.boot)], [-9, P.boot]]) { g2.save(); g2.translate(x, -13.4); chBoot(g2, C, 1.1, { steel: true, cuff: P.cuff }); g2.restore(); }
+    g2.save(); g2.translate(41, -62); g2.rotate(Math.PI + 0.05); ddHammer(g2, 46, 0.86, 0.15); g2.restore();
+    ddArm(g2, P, [21, -46], [31, -36], [36, -50], true, (x, y) => chGrip(g2, 41, -58, 7, P.glove, 0.05));
+    ddShoulder(g2, P, 21, -46, 1, false);
+    g2.save(); g2.translate(0, 13); ddBody(g2, P, K, false); g2.restore();
+    yield;
     g2.save();
     g2.translate(9, -67);
     g2.rotate(0.22);
     g2.scale(0.95, 0.95);
-    chDodamHead(g2, P, K, { mood: 'sad', blink: true });
+    ddHead(g2, P, K, { mood: 'sad', blink: true });
     g2.restore();
-    chDodamArm(g2, P, -23, -44, -26, -27, -4, -20, false, 0.2);
-    chDodamShoulder(g2, P, -24, -46, -1, false);
-  }, CH_FORGE);
+    yield;
+    ddArm(g2, P, [-23, -44], [-27, -26], [-8, -20], false, (x, y) => chKnuckle(g2, x, y, 7.2, P.glove, 0.2));
+    ddShoulder(g2, P, -24, -46, -1, false);
+  }, DD_FORGE);
 }
-function heroDrawDodam(g, f, moving, pose, swinging, look = '', guard = false) {
-  if (pose === 'crouch' || pose === 'down') return chDodamDown(g, f);
-  const P = CH_DODAM;
+function heroDrawDodam(g, f, moving, pose, swinging, look = '') {
+  if (pose === 'crouch' || pose === 'down') return ddDown(g, f);
+  const P = DD_PAL;
   const armor = look.includes('A');
   const { el } = chLook(look);
   const K = chStride(f, moving, 13, 8, 4.4);
   const r = K.run;
   if (pose !== 'bust') penShadow(g, 18, 5, 0.44);
-  const D = chDim(P);
   const lift = g2 => { g2.save(); g2.rotate(r * 0.09); g2.translate(0, -K.bob - 1); };
+  const near = { cloth: P.cloth, boot: P.boot, cuff: P.cuff };
+  const back = { cloth: ddDim(P.cloth), boot: ddDim(P.boot), cuff: ddDim(P.cuff) };
   const paint = function* (g2) {
     lift(g2);
-    chDodamForge(g2, P, K, 1, el);
+    ddForge(g2, P, K, 1, el);
     g2.restore();
+    yield;
     if (pose !== 'bust') {
-      chLeg(g2, 9 + r * 2, -30 - K.bob, K.foot(Math.PI), D, { x: 11.4, wide: 16, len: 11, boot: 1.14, ankle: 13, steel: true });
-      chLeg(g2, -9 + r * 2, -30 - K.bob, K.foot(0), P, { x: -10, wide: 16, len: 11, boot: 1.14, ankle: 13, steel: true });
+      const [a, b] = moving ? [K.foot(Math.PI), K.foot(0)] : [{ dx: 1.6, up: 1.4, turn: -0.03 }, { dx: -0.6, up: 0, turn: 0 }];
+      const o = { wide: 16.4, len: 11, boot: 1.12, ankle: 14, steel: true };
+      chLeg(g2, 5 + r * 2, -30 - K.bob, a, back, { ...o, wide: 14.4, x: 11.4 });
+      chLeg(g2, -9 + r * 2, -30 - K.bob, b, near, { ...o, x: -10 });
     }
     yield;
     lift(g2);
     const s = Math.sin(K.ph + Math.PI) * r;
     if (swinging) {
       // 두 손을 배 앞에 모은다. 망치와 쥔 손은 rosterFx가 HERO_GRIP에서 돌려 그린다
-      chDodamArm(g2, P, 20, -60, 28, -50, 15, -45, true, -0.4);
+      ddArm(g2, P, [20, -60], [29, -50], [15, -45], true, (x, y, a) => chKnuckle(g2, x, y, 7, P.glove, a - Math.PI, -1));
     } else if (pose !== 'bust') {
       const hy = -44 + Math.sin(K.ph) * (r ? 1.8 : 0.7);
-      g2.save();
-      g2.translate(35, hy);
-      g2.rotate(0.34 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.04 : 0.012));
-      chHammer(g2, 50, 0.9, 0.5, el);
-      g2.restore();
-      chDodamArm(g2, P, 20, -59, 25, -48, 30, hy + 1, true, -0.1);
+      const lean = 0.34 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.04 : 0.012);
+      g2.save(); g2.translate(35, hy); g2.rotate(lean); ddHammer(g2, 50, 0.9, 0.5, el); g2.restore();
+      ddArm(g2, P, [20, -60], [24.6, -47], [30, hy + 2], true, () => chGrip(g2, 35, hy, 7.2, P.glove, lean));
     }
-    chDodamShoulder(g2, P, 21, -61, 1, armor);
+    ddShoulder(g2, P, 21, -61, 1, armor, el);
     yield;
-    chDodamBody(g2, P, K, armor);
-    if (guard) chMuffler(g2, K, { base: '#e8503e', light: '#ffa88c', shade: '#9a2230', ink: '#521020' });
+    ddBody(g2, P, K, armor);
     yield;
     g2.save();
     g2.translate(4 + r * 2, -86);
     g2.rotate(r * -0.04 + Math.sin(K.ph) * 0.016);
     g2.scale(0.95, 0.95);
-    chDodamHead(g2, P, K, { blink: !moving && Math.abs(f - 5) < 0.01, run: r });
+    ddHead(g2, P, K, { blink: !moving && Math.abs(f - 5) < 0.01, run: r });
     g2.restore();
     yield;
     if (pose !== 'bust') {
-      if (swinging) chDodamArm(g2, P, -23, -58, -25, -46, 0, -44, false, 0.2);
-      else chDodamArm(g2, P, -25, -58, r ? -37 - s * 4 : -39, r ? -44 : -45, r ? -25 + s * 15 : -26, r ? -33 - Math.max(0, s) * 8 : -33, false, r ? 0.5 * s : 0.6);
+      if (swinging) ddArm(g2, P, [-23, -58], [-27, -45], [-1, -43], false, (x, y, a) => chKnuckle(g2, x, y, 7.2, P.glove, a));
+      else ddArm(g2, P, [-25, -58], [r ? -36 - s * 4 : -38, r ? -43 : -44], [r ? -23 + s * 15 : -23, r ? -33 - Math.max(0, s) * 8 : -32], false, (x, y, a) => chKnuckle(g2, x, y, 7.2, P.glove, r ? 0.5 * s : a - 0.1));
     }
-    chDodamShoulder(g2, P, -24, -60, -1, armor);
+    ddShoulder(g2, P, -24, -60, -1, armor, el);
     g2.restore();
   };
-  return chStage(g, paint, chLight(CH_FORGE, el));
-}
-// 목에 두른 목도리(호위 표시). 피오는 제 목도리가 붉어지고, 나머지 둘은 이것을 덧두른다
-function chMuffler(g, K, S) {
-  const o = { shade: S.shade, light: S.light, sx: 2, sy: 3.4, lx: 1.4, ly: 2, line: 1.8, ink: S.ink };
-  const f = K.late * 0.5;
-  chPart(g, S.base, [[-18, -64], [-23 - K.run * 6, -50, 1.4], [-22 - K.run * 10 + f, -36, 1], [-16 - K.run * 10 + f, -38.6], [-11 - K.run * 8 + f, -35.4], [-10, -50, 1.4], [-9, -62]], o);
-  chSoft(g, S.base, [[-24, -71], [-22, -63], [-8, -57], [6, -55.6], [19, -58.8], [26, -66], [21, -72], [8, -67], [-8, -67.4]], o);
-  chStroke(g, S.ink, 1.6, [[-18, -66], [4, -60, -2]], 0.1, 0);
-}
-// 달무리(전설): 머리 뒤에 뜬 초승달 빛
-function chHalo(g, x, y) {
-  chGlow(g, x, y, 52, '#aebcff', 0.5);
-  penPart(g, '#eef3ff', p => { p.arc(x, y, 39, Math.PI * 0.86, Math.PI * 1.94); p.bezierCurveTo(x + 27, y - 38, x - 28, y - 42, x - 35.4, y + 16.6); p.closePath(); }, { shade: '#aab8f4', sx: 1.4, sy: 1.6, line: 1.5, ink: '#4a55a4' });
-  for (const [a, q] of [[-2.7, 3.4], [-1.57, 4.6], [-0.5, 3.4]]) penFill(g, '#fff6c8', chStarPath(x + Math.cos(a) * 44, y + Math.sin(a) * 44, q, -Math.PI / 2, 0.4));
-}
-
-// ───────────── 큰 그림(시작 화면 · 결과): 여덟 장을 한 번씩만 구워 두고 사이를 섞는다 ─────────────
-// 크게 그리면 한 장에 획이 수백 개라, 매 장 새로 그리던 시작 화면이 가장 무거운 화면이 된다. f는 소수도 된다. px = 그림 단위 하나가 차지하는 화면 점 수
-// 처음 한 장만 바로 굽고, 나머지는 부를 때마다 한 토막씩 구우며 그동안은 가까운 앞 장으로 버틴다
-const CH_WHO = Object.freeze({ pio: heroDrawPio, daol: heroDrawDaol, dodam: heroDrawDodam });
-const CH_SHOTS = 20;
-const chShots = new Map();
-const chShotSheets = [null, null];
-let chWait = null; // 토막 내어 굽는 중인 한 장 { set, id, canvas, steps }
-let chMix = null;
-const chShotF = i => (i === 5 ? 5.02 : i); // 꼭 5번 장일 때만 눈을 감는다
-function chShotNew(set, who, f, px, pose, slow) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(CH_BOX.w * CH_SIZE * px);
-  canvas.height = Math.ceil(CH_BOX.h * CH_SIZE * px);
-  const g = canvas.getContext('2d');
-  g.setTransform(px, 0, 0, px, -CH_BOX.x * CH_SIZE * px, -CH_BOX.y * CH_SIZE * px);
-  const draw = () => CH_WHO[who](g, f, false, pose, false, '');
-  const id = `${set}|${f}`;
-  if (slow) chWait = { set, id, canvas, steps: heroSteps(draw, chShotSheets) };
-  else { draw(); chShotKeep(id, canvas); }
-  return canvas;
-}
-function chShotKeep(id, canvas) {
-  chShots.delete(id);
-  if (chShots.size >= CH_SHOTS) chShots.delete(chShots.keys().next().value);
-  chShots.set(id, canvas);
-}
-function chShotHad(id) {
-  const had = chShots.get(id);
-  if (had) chShotKeep(id, had); // 최근에 쓴 것이 남는다
-  return had || null;
-}
-function heroShot(g, who, f, px, pose = null) {
-  const name = CH_WHO[who] ? who : 'pio';
-  const q = Math.min(12, px);
-  const set = `${name}|${q.toFixed(2)}|${pose || ''}`;
-  if (chWait && chWait.set !== set) chWait = null;
-  if (chWait && (!chWait.steps || chWait.steps.next().done)) { chShotKeep(chWait.id, chWait.canvas); chWait = null; }
-  const i = Math.floor(f) % CH_FRAMES;
-  let mix = f - Math.floor(f);
-  const need = k => {
-    const had = chShotHad(`${set}|${k}`);
-    if (!had && !chWait) chShotNew(set, name, k, q, pose, true);
-    return had;
-  };
-  let a = need(mix > 0.01 ? chShotF(i) : i);
-  if (!a) {
-    mix = 0;
-    for (let k = 1; k < CH_FRAMES && !a; k++) a = chShotHad(`${set}|${chShotF((i + CH_FRAMES - k) % CH_FRAMES)}`);
-    if (!a) { chWait = null; a = chShotNew(set, name, chShotF(i), q, pose, false); }
-  }
-  let shot = a;
-  const b = mix > 0.01 ? need(chShotF((i + 1) % CH_FRAMES)) : null;
-  if (b) {
-    const [canvas, c] = chSheet(chMix, a.width, a.height);
-    chMix = canvas;
-    c.globalAlpha = 1 - mix;
-    c.drawImage(a, 0, 0);
-    c.globalCompositeOperation = 'lighter'; // 두 장의 몫을 더해 정확히 한 장이 되게(빛 번짐이 아니다)
-    c.globalAlpha = mix;
-    c.drawImage(b, 0, 0);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    shot = canvas;
-  }
-  g.drawImage(shot, 0, 0, a.width, a.height, CH_BOX.x * CH_SIZE, CH_BOX.y * CH_SIZE, a.width / q, a.height / q);
+  return chStage(g, paint, chLight(DD_FORGE, el));
 }
 
 // ── src/render/figureArt.js ──
-// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroArt.js.
+// v0.29 사람 그림(설계 docs/art/afterlight-v029-art-direction.md §2): 주민 · 아이 · 이름 있는 이웃. 조종하는 세 사람은 heroPio · heroDaol · heroDodam.js.
 // 비스듬히 오른쪽을 보고, 걸으면 몸이 앞으로 쏠리고 자락이 뒤로 날린다. 주민은 키 · 폭 · 모자로 한 사람씩 갈린다(옷 색만 바꾸지 않는다)
 // 모든 함수는 (g, f, …) 꼴. 원점은 발밑 가운데, 오른쪽을 본다. f 0~7은 한 걸음(멈춰 있으면 한 숨).
 
@@ -23031,6 +22846,976 @@ function figDrawKid(g, f, moving, variant, pose, lit) {
     else if (L.head === 'knit') { penPart(g, L.hat, p => { p.moveTo(hx - 12.4, hy + 5); p.lineTo(hx - 12.6, hy - 2); p.quadraticCurveTo(hx - 12, hy - 14, hx + 0.6, hy - 14.4); p.quadraticCurveTo(hx + 13, hy - 14, hx + 13, hy - 2); p.lineTo(hx + 12.8, hy + 5); p.lineTo(hx + 9.4, hy + 3.4); p.lineTo(hx + 9.2, hy - 3.6); p.quadraticCurveTo(hx, hy - 7.6, hx - 8.8, hy - 3.4); p.lineTo(hx - 9, hy + 3.6); p.closePath(); }, { shade: L.hatShade, light: '#ffd09a', sx: 1.6, sy: 2.2, lx: 1.1, ly: 1.8 }); penBlob(g, '#fff4e0', hx + 0.6, hy - 16, 3.6, 3.4, 0, { shade: '#cbb092', sx: 1, sy: 1.1, line: 0.8 }); }
     g.restore();
   }, 1.6);
+}
+
+// ── src/render/heroPio.js ──
+// 피오: 바람에 넘긴 밤색 머리 · 어깨를 두른 청록 망토 · 주황 목도리 · 처마 달린 등불 지팡이
+
+
+
+
+
+
+const HP_PAL = Object.freeze({
+  hair: '#bd682f', hairLight: '#f5ae60', hairShade: '#91481f', hairDeep: '#66300f', hairInk: '#3e190c',
+  iris: { deep: '#0d4a50', mid: '#1fa58e', light: '#8df2d4', ring: '#083438' },
+  cape: { base: '#33c39b', light: '#a4f3d4', shade: '#1a8a7c', deep: '#0f5f60', ink: '#0a3f45' },
+  trim: { base: '#fff0c8', shade: '#dcb06c', ink: '#8a6030' },
+  scarf: { base: '#ff9836', light: '#ffd08a', shade: '#db641f', ink: '#7c2f10' },
+  shirt: { base: '#fff1d8', light: '#ffffff', shade: '#e3bd92', ink: '#7e573a' },
+  cloth: { base: '#44688a', light: '#7ea6c6', shade: '#2a4464', ink: '#16253f' },
+  boot: { base: '#a56137', light: '#e0a06a', shade: '#6c3a20', ink: '#341a10' },
+  cuff: { base: '#fff1d8', light: '#ffffff', shade: '#e0b88c', ink: '#7e573a' },
+});
+// 은하수를 다 키우면 망토가 밤하늘이 된다
+const HP_STAR = Object.freeze({ ...HP_PAL, cape: { base: '#4a5fd8', light: '#b8c8ff', shade: '#2c3a9c', deep: '#1a2468', ink: '#0e1546' }, trim: { base: '#e8eeff', shade: '#93a6e4', ink: '#3c4a8c' } });
+const hpDim = C => ({ base: C.shade, light: C.base, shade: C.ink, ink: C.ink });
+
+// ───────────── 망토 ─────────────
+// 등 뒤로 날리는 망토: 어깨에서 세 갈래 주름이 퍼지고, 갈래마다 끝이 겹친다
+function hpCape(g, P, K, starry) {
+  const r = K.run;
+  const a = K.flap;
+  const b = K.late;
+  const C = P.cape;
+  const root = [-10, -70];
+  const tip1 = [-69 - r * 22, -26 - r * 26 + b * 1.3];
+  const dip1 = [-51 - r * 16, -21 - r * 16 + b];
+  const tip2 = [-55 - r * 18, -4 - r * 18 + b * 1.6];
+  const dip2 = [-37 - r * 9, -10 - r * 7 + b];
+  const tip3 = [-31 - r * 7, 2 - r * 5 + b];
+  const hem = [tip3, 0.5, dip2, 0.36, tip2, 0.52, dip1, 0.36, tip1];
+  const body = p => {
+    p.moveTo(6, -34);
+    p.bezierCurveTo(0, -20, -12, -6, ...tip3);
+    chHem(p, root, hem);
+    p.bezierCurveTo(tip1[0] + 13, tip1[1] - 2, -50 - r * 14, -46 - r * 12 + a * 0.5, -39 - r * 8, -57 - r * 6 + a * 0.3);
+    p.bezierCurveTo(-31 - r * 5, -64 - r * 3, -25, -70, -14, -70);
+    p.lineTo(6, -70);
+    p.closePath();
+  };
+  penPart(g, C.base, body, {
+    line: 1.3, ink: C.ink,
+    inside: c => {
+      // 겉은 밝고 몸 쪽은 깊다
+      chFade(c, -58, -44, -8, -26, [[0, C.base], [0.4, C.base], [0.78, C.shade], [1, C.deep]]);
+      // 겹친 갈래 아래로 그늘이 진다
+      for (const [dip, up, q] of [[dip1, [-26, -56], 15], [dip2, [-18, -48], 14]]) chInk(c, C.shade, q, [[dip[0] + 3, dip[1] + 6], [lerp(dip[0], up[0], 0.4) + 3, lerp(dip[1], up[1], 0.4) + 3], [up[0] + 2, up[1]]], 1, 0);
+      chTone(c, C.deep, [[-8, -52], [-20, -36], [-26, -16], [-24, -2], [-8, 4], [12, -20]], 0.55);
+      // 바람을 받는 어깨 쪽 빛
+      chInk(c, C.light, 4.6, [[-20, -68], [-36 - r * 7, -56 - r * 5 + a * 0.3], [-46 - r * 13, -44 - r * 12 + a * 0.5], [tip1[0] + 8, tip1[1] - 5]], 0, 0);
+      chInk(c, C.light, 1.5, [[-30 - r * 3, -50 - r * 3], [-41 - r * 10, -38 - r * 10 + a * 0.4], [-52 - r * 16, -27 - r * 18 + b]], 0, 0);
+      if (starry) for (const [x, y, q] of [[-27, -54, 1.6], [-39 - r * 10, -42 - r * 10, 2.1], [-22, -38, 1.4], [-49 - r * 16, -33 - r * 18, 1.6], [-32 - r * 6, -24 - r * 5, 1.9], [-42 - r * 12, -20 - r * 14, 1.3]]) { c.fillStyle = q > 1.7 ? '#ffe08a' : '#ffffff'; c.beginPath(); chStarPath(x, y, q * 1.7, -Math.PI / 2, 0.4)(c); c.fill(); }
+      // 단: 크림색 띠와 그 위로 한 줄
+      const edge = width => { c.lineWidth = width; c.beginPath(); c.moveTo(-6, -14); c.lineTo(...tip3); chHem(c, root, hem); c.stroke(); };
+      c.lineJoin = 'round';
+      c.strokeStyle = C.deep; edge(19);
+      c.strokeStyle = C.base; edge(16.4);
+      c.strokeStyle = P.trim.shade; edge(12.4);
+      c.strokeStyle = P.trim.base; edge(10);
+    },
+  });
+  chInk(g, C.ink, 1.5, [dip1, [-41 - r * 11, -40 - r * 10 + b * 0.5], [-20, -58]], 1, 0);
+  chInk(g, C.ink, 1.4, [dip2, [-31 - r * 6, -29 - r * 5 + b * 0.5], [-15, -49]], 1, 0);
+  chInk(g, C.ink, 1, [[-53 - r * 16, -34 - r * 20 + b], [-43 - r * 10, -46 - r * 10 + a * 0.4], [-29, -60]], 0, 0);
+}
+// 목도리 끝자락 두 가닥: 뒤엣것은 그늘에 잠긴다
+function hpScarfTail(g, S, K) {
+  const r = K.run;
+  const w = K.flap;
+  const v = K.late;
+  chCloth(g, hpDim(S), [[-10, -62], [-26 - r * 7, -60 - r * 5 + w * 0.6], [-40 - r * 12, -50 - r * 12 + v], [-55 - r * 17, -52 - r * 15 + v * 1.7]], t => 4 + t * 3, { cut: 0.12, folds: [[0.1, 0.7, 0.2, 1]] });
+  chCloth(g, S, [[-10, -67], [-27 - r * 8, -72 - r * 5 + v * 0.7], [-43 - r * 14, -62 - r * 13 + w * 1.2], [-62 - r * 19, -66 - r * 15 + v * 1.9]], t => 4.6 + t * 3.8, { cut: 0.13, folds: [[0.06, 0.52, -0.1, 1.1], [0.42, 0.94, 0.3, 1]] });
+}
+
+// ───────────── 몸 ─────────────
+function hpTunic(g, P, K) {
+  const r = K.run;
+  const w = K.flap * 0.36;
+  const T = P.shirt;
+  penPart(g, T.base, p => chCurve(p, [[-14, -64, 1], [-16.8, -50], [-14.8, -35, 1], [14.8, -35, 1], [16.8, -50], [14, -64, 1]]), { line: 1.2, ink: T.ink, shade: T.shade, sx: 4, sy: 0, inside: c => chTone(c, T.shade, [[-20, -56], [-4, -46], [8, -44], [20, -52], [20, -70], [-20, -70]]) });
+  for (const [a, b, d] of [[[-9, -38], [-8.4, -43], [-10, -48]], [[-2.4, -37], [-3, -41], [-1.6, -45]], [[10.4, -38], [11.4, -42], [10.4, -46]]]) chInk(g, T.ink, 0.9, [a, b, d], 0.8, 0);
+  // 허리띠 아래로 퍼지는 자락. 띠에 눌린 데서 주름이 시작한다
+  const hem = [[17.8 - r * 2, -23.4 + w * 0.4], 0.5, [10.4, -26.4], 0.5, [4.4, -20.4 + w * 0.4], 0.5, [-2.6, -24.8], 0.55, [-9.4, -19.4 + w * 0.7], 0.5, [-15, -24.6], 0.4, [-20.8 - r * 3, -23 + w]];
+  const root = [0, -74];
+  penPart(g, T.base, p => {
+    p.moveTo(-15.2, -38);
+    p.lineTo(15.2, -38);
+    p.quadraticCurveTo(16.2, -30, ...hem[0]);
+    chHem(p, root, hem);
+    p.quadraticCurveTo(-16.8, -30, -15.2, -38);
+    p.closePath();
+  }, {
+    line: 1.2, ink: T.ink, light: T.light, lx: 1, ly: 0.6,
+    inside: c => {
+      chFade(c, 0, -34, 0, -24, [[0, T.shade], [1, T.base]]); // 띠가 드리운 그늘
+      for (const [x, y, q] of [[-15, -24.6, 5], [-2.6, -24.8, 6], [10.4, -26.4, 5.4]]) chInk(c, T.shade, q, [[x + 1.6, y + 3.4], [x * 0.94 + 1, -30], [x * 0.86, -36]], 1, 0);
+      const edge = width => { c.lineWidth = width; c.beginPath(); c.moveTo(...hem[0]); chHem(c, root, hem); c.stroke(); };
+      c.lineJoin = 'round';
+      c.strokeStyle = P.cape.shade; edge(7);
+      c.strokeStyle = P.cape.base; edge(5.4);
+    },
+  });
+  for (const [x, y] of [[-15, -24.6], [-2.6, -24.8], [10.4, -26.4]]) chInk(g, T.ink, 1.1, [[x, y], [x * 0.95, -29], [x * 0.88, -34]], 1, 0);
+}
+function hpBelt(g, K) {
+  const L = CH_LEATHER;
+  penPart(g, L.base, p => { p.moveTo(-16, -39.4); p.quadraticCurveTo(0, -34.4, 16, -38.4); p.quadraticCurveTo(16.8, -35, 16.2, -31.8); p.quadraticCurveTo(0, -27.8, -16.2, -32.6); p.quadraticCurveTo(-16.8, -36, -16, -39.4); p.closePath(); }, { line: 1.2, ink: L.ink, shade: L.shade, light: L.light, sx: 0.6, sy: 2.2, lx: 0.4, ly: 1 });
+  penLine(g, L.light, 0.6, p => { for (let i = 0; i < 9; i++) { const x = -14 + i * 3.4; const y = -37.4 + 2.2 * (1 - (x / 16) ** 2) + x * 0.03; p.moveTo(x, y); p.lineTo(x + 1.6, y + 0.05); } });
+  // 버클에서 늘어진 띠 끝
+  penPart(g, L.base, p => chCurve(p, [[0.4, -32, 1], [0.2, -26], [-0.6 + K.late * 0.12, -20.6, 1], [2.6 + K.late * 0.12, -18.4, 1], [5, -21.4, 1], [5.2, -27], [5, -32, 1]]), { line: 1.1, ink: L.ink, shade: L.shade, light: L.light, sx: 1.2, sy: 0, lx: 0.8, ly: 0 });
+  for (const y of [-24, -27.4]) penOnly(() => { g.fillStyle = L.ink; g.beginPath(); g.arc(2.5, y, 0.55, 0, TAU); g.fill(); });
+  chBuckle(g, 3, -33.4, 9.6, 8.6, L.shade);
+  const sag = K.bob * 0.16;
+  chRope(g, 14.6, -25.2 + sag, 0.94);
+  penPart(g, L.base, p => { p.roundRect(12, -38.6 + sag, 5, 8.2, 1.4); }, { line: 1.1, ink: L.ink, shade: L.shade, light: L.light, sx: 1.4, sy: 0.6, lx: 0.8, ly: 0.8 });
+  penBlob(g, CH_GOLD.base, 14.5, -33 + sag, 1.1, 1.1, 0, { line: 0.7, ink: CH_GOLD.ink });
+}
+// 어깨 망토: 잎사귀처럼 겹친 단. 왼쪽 셋, 오른쪽 둘이 여밈에서 만난다
+function hpMantle(g, P, K, starry) {
+  const w = K.flap * 0.3;
+  const r = K.run;
+  const C = P.cape;
+  const near = [[5, -50], 0.3, [-2, -45], 0.6, [-9.4, -37 + w * 0.5], 0.6, [-15, -44], 0.6, [-21.6, -36.6 + w], 0.6, [-26, -44.6], 0.5, [-33.4 - r * 2, -42 + w]];
+  const far = [[31, -43 + w * 0.6], 0.5, [25.4, -47], 0.6, [20, -38.6 + w * 0.4], 0.6, [13.4, -46], 0.4, [6, -50]];
+  const root = [0, -88];
+  const paint = (path, hem, folds) => {
+    penPart(g, C.base, path, {
+      line: 1.3, ink: C.ink, light: C.light, lx: 1.4, ly: 1.8,
+      inside: c => {
+        chFade(c, 0, -66, 0, -50, [[0, C.shade], [0.5, C.base], [1, C.base]]); // 목도리 그늘
+        for (const [x, y, q] of folds) chInk(c, C.shade, q, [[x + 1.8, y + 3], [x * 0.95 + 1.4, y - 5], [x * 0.84, y - 13]], 1, 0);
+        if (starry) for (const [x, y] of [[-24, -53], [-13, -50], [23, -53]]) { c.fillStyle = '#ffe9a0'; c.beginPath(); chStarPath(x, y, 2.6, -Math.PI / 2, 0.4)(c); c.fill(); }
+        const edge = width => { c.lineWidth = width; c.beginPath(); c.moveTo(...hem[0]); chHem(c, root, hem); c.stroke(); };
+        c.lineJoin = 'round';
+        c.strokeStyle = C.deep; edge(10.6);
+        c.strokeStyle = C.base; edge(9.4);
+        c.strokeStyle = P.trim.shade; edge(7.2);
+        c.strokeStyle = P.trim.base; edge(5.6);
+      },
+    });
+    for (const [x, y] of folds) chInk(g, C.ink, 1.3, [[x, y], [x * 0.96, y - 6], [x * 0.88, y - 13]], 1, 0);
+  };
+  paint(p => {
+    p.moveTo(-18, -72);
+    p.lineTo(6, -64);
+    p.lineTo(...near[0]);
+    chHem(p, root, near);
+    p.bezierCurveTo(-33.6 - r * 2, -54, -28, -66, -18, -72);
+    p.closePath();
+  }, near, [[-2, -45, 5], [-15, -44, 6], [-26, -44.6, 5]]);
+  paint(p => {
+    p.moveTo(4, -64);
+    p.lineTo(19, -71);
+    p.bezierCurveTo(27, -66, 32, -55, ...far[0]);
+    chHem(p, root, far);
+    p.closePath();
+  }, far, [[13.4, -46, 5], [25.4, -47, 5]]);
+}
+// 내려 쓴 후드가 두툼한 깃이 된다
+function hpHood(g, P) {
+  const C = P.cape;
+  penPart(g, C.base, p => chCurve(p, [[-22, -80], [-31.4, -71], [-30, -61.6], [-20, -55.4], [-6, -52.4], [6, -51.6], [20, -54], [30, -60.6], [31, -70], [23, -80], [0, -74]]), {
+    line: 1.3, ink: C.ink, light: C.light, lx: 1.2, ly: 1.8,
+    inside: c => {
+      chTone(c, C.shade, [[-34, -66], [-22, -60], [-4, -56], [12, -56], [28, -62], [36, -70], [34, -48], [-34, -46]]);
+      chTone(c, C.deep, [[-20, -80], [-24, -70], [-10, -62], [4, -60], [18, -62], [26, -70], [22, -82]]);
+    },
+  });
+  chInk(g, C.ink, 1, [[-29, -64], [-20, -59.4], [-9, -57.4]], 0.6, 0);
+  chInk(g, C.ink, 1, [[29, -63.4], [22, -58.6], [14, -56.6]], 0.6, 0);
+}
+// 목도리: 안쪽 한 바퀴 위로 바깥 한 바퀴가 비스듬히 넘어가고, 왼쪽에서 한 번 묶인다
+function hpScarf(g, S) {
+  const o = { line: 1.2, ink: S.ink, light: S.light, lx: 0.8, ly: 1.5 };
+  penPart(g, S.base, p => chCurve(p, [[-20, -78], [-23, -70], [-14, -62.6], [2, -59.4], [17, -61.6], [25, -69], [22, -79], [2, -72]]), {
+    ...o, inside: c => { chTone(c, S.shade, [[-26, -76], [-12, -66], [2, -63], [16, -65.6], [27, -76], [28, -56], [-24, -54]]); chTone(c, S.ink, [[-22, -80], [-8, -70], [4, -68], [16, -70], [26, -80], [20, -90], [-20, -90]], 0.35); },
+  });
+  penPart(g, S.base, p => chCurve(p, [[-22, -70.6], [-23.6, -63.6], [-12, -56.8], [3, -54], [17, -56.4], [26.6, -63], [27.6, -70.4], [21, -70], [8, -64.4], [-7, -64.6]]), {
+    ...o, inside: c => chTone(c, S.shade, [[-26, -66], [-12, -60.4], [3, -57.6], [16, -60], [28, -67.4], [32, -52], [-26, -50]]),
+  });
+  // 감긴 방향을 따라 흐르는 주름
+  chInk(g, S.ink, 1.1, [[26, -66.6], [16, -61.4], [4, -59.6], [-6, -60.4]], 0.7, 0);
+  chInk(g, S.ink, 0.9, [[22, -61.6], [14, -58.4], [6, -57.2]], 0.3, 0);
+  chInk(g, S.ink, 0.9, [[-13, -62.4], [-4, -61.8], [3, -62.6]], 0.8, 0);
+  // 매듭
+  penPart(g, S.base, p => chCurve(p, [[-25.6, -71], [-19, -74], [-12.4, -70.6], [-11, -63.4], [-14.6, -56.4], [-21, -55.4], [-26.4, -61.4]]), {
+    ...o, inside: c => { chTone(c, S.shade, [[-10, -72], [-14, -64], [-17, -58], [-26, -57], [-22, -50], [-8, -52]]); chTone(c, S.light, [[-24, -69.6], [-19, -72], [-16, -70], [-21, -67.4]], 0.9); },
+  });
+  // 오른쪽에서 당겨 묶인 자리로 주름이 모인다
+  chInk(g, S.ink, 1.1, [[-11.4, -66.4], [-16.4, -67.6], [-22.4, -71.4]], 1, 0);
+  chInk(g, S.ink, 1.2, [[-11.2, -64.6], [-17, -63.6], [-24.6, -65.4]], 1, 0);
+  chInk(g, S.ink, 1, [[-11.8, -62.6], [-16.4, -60.4], [-20.8, -57.4]], 1, 0);
+}
+function hpBrooch(g) {
+  penBlob(g, CH_GOLD.base, 5.6, -49.6, 5.4, 5.3, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.5, lx: 0.9, ly: 1.1, line: 1.2, ink: CH_GOLD.ink });
+  penLine(g, CH_GOLD.shade, 0.8, p => { p.arc(5.6, -49.6, 3.9, 0, TAU); });
+  penFill(g, '#fffbe6', chStarPath(5.6, -49.4, 3.1, -Math.PI / 2, 0.42));
+}
+
+// ───────────── 팔 · 지팡이 ─────────────
+const HP_BRACER = { base: '#8f5630', light: '#c98a56', shade: '#5c341e', ink: '#331a10' };
+// 몸 앞쪽 팔: 뛰면 흔들고, 서면 허리에 짚는다
+function hpNearArm(g, P, K) {
+  const s = Math.sin(K.ph + Math.PI) * K.run;
+  const run = K.run > 0;
+  const e = run ? [-32 - s * 4, -42.6 - Math.abs(s) * 2] : [-35.6, -42.4];
+  const w = run ? [-18 + s * 15, -33.6 - Math.max(0, s) * 8] : [-20, -34];
+  const mid = [lerp(e[0], w[0], 0.42), lerp(e[1], w[1], 0.42)];
+  // 손 → 팔뚝 보호대 → 소매
+  if (run) chKnuckle(g, w[0] + 3.6, w[1] + 0.6, 6, CH_LEATHER, 0.45 * s - 0.1);
+  else chSpread(g, w[0] + 4, w[1] + 1.6, 5.6, CH_LEATHER, 0.34);
+  const d = Math.hypot(w[0] - e[0], w[1] - e[1]) || 1;
+  const u = [(w[0] - e[0]) / d, (w[1] - e[1]) / d];
+  const at = (t, v) => [e[0] + (w[0] - e[0]) * t - u[1] * v, e[1] + (w[1] - e[1]) * t + u[0] * v];
+  penPart(g, HP_BRACER.base, p => chCurve(p, [[...at(0.2, -5.4), 1], [...at(1.02, -4.2), 1], at(1.1, 0), [...at(1.02, 4.2), 1], [...at(0.2, 5.6), 1]]), { line: 1.2, ink: HP_BRACER.ink, shade: HP_BRACER.shade, light: HP_BRACER.light, sx: 1.6, sy: 2.2, lx: 0.8, ly: 1.2 });
+  chInk(g, HP_BRACER.ink, 1, [at(0.92, -4.2), at(0.98, 0), at(0.92, 4.2)], 0.8, 0.8);
+  chSleeve(g, P.shirt, [-20, -58], e, mid, [8, 8.6, 6.6], { puff: 1.1 });
+  // 소매를 조이는 놋쇠 띠
+  penPart(g, CH_GOLD.base, p => chCurve(p, [[...at(0.38, -6.8), 1], at(0.5, 0), [...at(0.38, 7), 1], [...at(0.52, 6.8), 1], at(0.63, 0), [...at(0.52, -6.6), 1]]), { line: 1, ink: CH_GOLD.ink, shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 0.8, sy: 1.4, lx: 0.6, ly: 0.8 });
+}
+// 뒷머리: 바람에 눕는 한 덩어리. 갈래마다 아래는 부르고 위는 파여 끝이 들린다. 결은 골에서 뒤통수로 모인다
+function hpBackHair(g, P, w, r) {
+  const T = (x, y, k) => [x + w * k, y - r * 4 * k];
+  const tips = [T(-31, 24, 0.7), T(-46, 8.6, 0.9), T(-56, -13, 1.1), T(-45, -34, 0.9), T(-28, -45, 0.6)];
+  const dips = [[-23, 12.4], [-30, -3], [-30, -19], [-19.6, -31.4]];
+  penPart(g, P.hairShade, p => chContour(p, [
+    [-4, 23, 0], [...tips[0], 3], [...dips[0], -2], [...tips[1], 3.6], [...dips[1], -3], [...tips[2], 4.4], [...dips[2], -3.4], [...tips[3], 3.2], [...dips[3], -2.6], [...tips[4], 1.8], [0, -36, -2.4],
+    [22, -20, 6], [18, 12, 4],
+  ]), { line: 1.2, ink: P.hairInk, shade: P.hairDeep, sx: 1.4, sy: 5.4, inside: c => chPool(c, -6, 0, 30, P.hairDeep, 1) });
+  for (const [a, b, c, q] of [[dips[0], [-15, 8], [-8, 4], 1.2], [dips[1], [-22, -4.4], [-14, -5], 1.3], [dips[2], [-22, -18], [-14, -14.6], 1.3], [dips[3], [-14, -27.6], [-8, -23], 1.1]]) chInk(g, P.hairInk, q, [a, b, c], 1, 0);
+  // 갈래마다 결 두 줄: 밝은 것과 어두운 것
+  const strand = (tip, x, y, q, col) => chInk(g, col, q, [[lerp(x, tip[0], 0.8), lerp(y, tip[1], 0.84)], [lerp(x, tip[0], 0.4), lerp(y, tip[1], 0.34)], [x + 4, y + 0.6]], 0, 0);
+  for (const [n, x, y] of [[0, -20, 17], [1, -28, 5], [2, -31, -9], [3, -28, -25.4], [4, -15, -36]]) { strand(tips[n], x, y - 2.4, 1.2, P.hair); strand(tips[n], x, y + 1, 0.8, P.hairInk); }
+}
+// 앞머리: 큰 다발 셋(왼쪽 · 가운데 · 오른쪽)이 저마다 끝에서 갈라진다. 끝은 눈을 피해 이마 · 미간에 떨어진다
+// 가닥은 휜 칼날 모양이다: 한쪽은 배가 부르고 반대쪽은 곧다(양쪽이 똑같이 부르면 고드름이 된다)
+const HP_CROWN = [2, -33];
+const hpTips = w => ({ side: [-21.4 + w, 18.6], l1: [-17 + w * 0.7, -1], l2: [-11.4 + w * 0.6, -8.4], c1: [-3.8 + w * 0.6, -9.4], c2: [7.4 + w * 0.7, 1], r1: [14.8 + w * 0.6, -8.6], r2: [21.8 + w * 0.6, -6.2], far: [27.4 + w * 0.9, 9.6] });
+const HP_DIPS = Object.freeze({ side: [-18.2, -1], l: [-13.4, -13], lc: [-7, -17], c: [0, -15.4], cr: [9.6, -18.6], r: [17, -15], far: [22.8, -11] });
+const hpFront = w => p => {
+  const T = hpTips(w);
+  const D = HP_DIPS;
+  chCurve(p, [T.far, [28.9, -2], [27.6, -14], [22.6, -26.6], [11, -34.4], [-3, -35.6], [-15.4, -30.8], [-23.6, -20.6], [-26.4, -8], [-25.8, 4], T.side], false);
+  p.quadraticCurveTo(D.side[0], 9, ...D.side);
+  chFringe(p, [D.side, 0.72, T.l1, 0.5, D.l, 0.3, T.l2, 0.56, D.lc, 0.34, T.c1, 0.6, D.c, 0.62, T.c2, 0.34, D.cr, 0.6, T.r1, 0.3, D.r, 0.62, T.r2, 0.26, D.far, 0.5, T.far]);
+  p.closePath();
+};
+function hpFace(g, P, o) {
+  const { mood = 'calm', blink = false, run = 0, w = 0 } = o;
+  const face = p => {
+    p.moveTo(-17.4, -10);
+    p.bezierCurveTo(-18.8, 2, -16.2, 11.4, -9.6, 16.8);
+    p.bezierCurveTo(-4.6, 20.8, 1.6, 22.8, 7, 22.6);
+    p.bezierCurveTo(12.4, 22.4, 18, 17.6, 20.8, 11.8);
+    p.bezierCurveTo(22.8, 7.6, 23.2, 3.6, 22, -0.4);
+    p.bezierCurveTo(21.4, -3, 23, -8, 21.6, -14);
+    p.bezierCurveTo(19, -28, -15, -28, -17.4, -10);
+    p.closePath();
+  };
+  penPart(g, CH_SKIN.base, face, {
+    line: 1.3, ink: CH_SKIN.ink,
+    inside: c => {
+      chFade(c, 0, -14, 0, 23, [[0, CH_SKIN.light], [0.55, CH_SKIN.base], [1, '#ffd0a6']]);
+      chTone(c, CH_SKIN.shade, [[-22, 2], [-16, 11], [-8, 17], [2, 20.4], [11, 19.8], [19.4, 13], [28, 12, 1], [20, 32, 1], [-24, 30, 1]], 0.5); // 턱 밑
+      // 앞머리가 이마에 드리운 그늘
+      c.save();
+      c.translate(0.9, 2.8);
+      c.fillStyle = CH_SKIN.shade;
+      c.beginPath();
+      hpFront(w)(c);
+      c.fill();
+      c.restore();
+      chPool(c, -9.6, 11.4, 6.2, CH_SKIN.blush, 0.6, 0.66);
+      chPool(c, 19, 11, 4.8, CH_SKIN.blush, 0.55, 0.72);
+    },
+  });
+  const E = { iris: P.iris, sharp: 0.5, flick: 0 };
+  if (blink) { chShut(g, -3.8, 5.2, 6, -1); chShut(g, 14.8, 4.8, 4.8, 1); }
+  else { chEye(g, -3.8, 3.8, 6.2, 6.5, -1, { ...E, tilt: 0.06, gaze: 0.12 }); chEye(g, 14.8, 3.6, 4.9, 6.2, 1, { ...E, tilt: 0.06, gaze: 0.02 }); }
+  // 코 · 입
+  chInk(g, CH_SKIN.deep, 1.1, [[11.2, 10.6], [12.5, 12], [11.6, 12.6]], 0, 0.2);
+  if (mood === 'sad') chInk(g, '#8c3a34', 1.5, [[5.4, 17.2], [8.6, 16.3], [12, 16.8]], 0.1, 0.1);
+  else if (run) {
+    penPart(g, '#8e2c3a', p => { p.moveTo(3.8, 14.8); p.bezierCurveTo(6.6, 15.9, 10.6, 15.8, 13.6, 14.2); p.bezierCurveTo(13.8, 17.8, 11.4, 20.2, 8.8, 20.2); p.bezierCurveTo(6, 20.2, 4, 18, 3.8, 14.8); p.closePath(); }, { line: 1, ink: '#5c1a26', inside: c => { c.fillStyle = '#ff8f8a'; c.beginPath(); c.ellipse(8.6, 20.2, 3.6, 2.4, 0, 0, TAU); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(2, 13); c.lineTo(15, 13); c.lineTo(13.4, 15.6); c.quadraticCurveTo(8.8, 17.4, 4.4, 16.2); c.closePath(); c.fill(); } });
+  } else {
+    chInk(g, '#8c3a34', 1.5, [[4, 15.2], [6.4, 16.9], [9.4, 17.1], [13, 14.9]], 0.1, 0.2);
+    chInk(g, CH_SKIN.deep, 0.9, [[7.4, 19.5], [8.8, 19.8], [10.2, 19.4]], 0, 0);
+  }
+}
+function hpBrows(g, P, mood) {
+  // 눈썹: 가는 붓으로 한 번. 미간 쪽이 굵다
+  if (mood === 'sad') { chInk(g, P.hairInk, 1.8, [[-10, -4.2], [-4, -6.6], [1.4, -7.4]], 0.1, 0.5); chInk(g, P.hairInk, 1.7, [[11.8, -7.4], [16, -6.8], [20, -4.8]], 0.5, 0.1); }
+  else { chInk(g, P.hairInk, 1.9, [[-10.4, -6.2], [-4.6, -7.4], [2, -5]], 0.05, 0.6); chInk(g, P.hairInk, 1.7, [[10.8, -5.2], [15.8, -7.4], [20.4, -6.4]], 0.6, 0.05); }
+}
+function hpFrontHair(g, P, w) {
+  const T = hpTips(w);
+  const D = HP_DIPS;
+  const flow = chFlow(...HP_CROWN);
+  // 정수리에서 삐친 두 올. 뿌리는 앞머리 밑에 묻힌다
+  chTuft(g, P, [[2, -29], [-1, -38], [-7 + w * 0.6, -42.6], [-13 + w, -42]], 2, { fat: 0.2, flow: 0, dim: true, ink: 1.2 });
+  chTuft(g, P, [[-1, -29], [0.6, -38], [6.4 + w, -44.8], [18 + w * 1.6, -44]], 2.2, { fat: 0.3, flow: 0, side: 1, ink: 1.3 });
+  penPart(g, P.hair, hpFront(w), {
+    line: 1.2, ink: P.hairInk,
+    inside: c => {
+      chFade(c, -6, -36, 3, 4, [[0, P.hair], [0.5, P.hair], [1, P.hairShade]]);
+      chPool(c, -7, -30, 22, P.hairLight, 0.5, 0.5);
+      // 다발마다 오른쪽 가장자리가 그늘진다: 골 바로 왼쪽을 따라 끝으로 갈수록 넓어진다
+      for (const [tip, dip, q, from] of [[T.side, D.side, 5, 0.34], [T.l1, D.l, 2.8, 0.6], [T.l2, D.lc, 4.4, 0.4], [T.c1, D.c, 3, 0.6], [T.c2, D.cr, 6.4, 0.36], [T.r1, D.r, 3.4, 0.56], [T.r2, D.far, 3.2, 0.56]]) {
+        const up = flow(...dip, from, 1);
+        const side = flow(...dip, from, 1, -q * 0.62);
+        c.fillStyle = P.hairShade;
+        c.beginPath();
+        c.moveTo(...up[0]);
+        for (const u of up) c.lineTo(...u);
+        c.lineTo(tip[0] + 1.4, tip[1] + 1);
+        c.quadraticCurveTo(side[5][0], side[5][1] * 0.6 + tip[1] * 0.4, ...side[5]);
+        for (let i = 4; i >= 0; i--) c.lineTo(...side[i]);
+        c.closePath();
+        c.fill();
+      }
+      chTone(c, P.hairShade, [[31, -14], [25, -26], [20, -28.6], [23.6, -18], [24.6, -6], [27, 12], [33, 8]], 0.9);
+    },
+  });
+  // 큰 골만 길게 판다. 작은 골은 끝에서 바로 스러진다
+  for (const [dip, from, q] of [[D.side, 0.6, 1.2], [D.l, 0.74, 1.2], [D.lc, 0.46, 1.2], [D.c, 0.74, 1.2], [D.cr, 0.42, 1.2], [D.r, 0.72, 1.2], [D.far, 0.64, 1.2]]) chInk(g, P.hairInk, q, flow(...dip, from, 1), 0, 1);
+  for (const [x, y, a, b, q] of [[-22, 5, 0.56, 0.92, 0.8], [-15.4, -9, 0.6, 0.94, 0.7], [-9.6, -13, 0.62, 0.96, 0.7], [4.4, -9, 0.5, 0.98, 0.8], [12.8, -13, 0.6, 0.94, 0.7]]) chInk(g, P.hairShade, q, flow(x, y, a, b), 0, 0);
+  // 윤기: 둥근 머리를 따라 도는 띠. 다발마다 큰 획 하나에 작은 획이 붙는다
+  for (const [x, y, a, b, q] of [[-23.6, 2, 0.34, 0.74, 2.1], [-20.6, -2, 0.44, 0.7, 1], [-12.4, -12, 0.32, 0.76, 2], [-9.8, -14, 0.44, 0.7, 0.9], [-1, -13, 0.3, 0.8, 2.3], [3, -11, 0.42, 0.74, 1.1], [13, -14, 0.32, 0.72, 1.7], [15.6, -14, 0.42, 0.64, 0.8]]) chInk(g, P.hairLight, q, flow(x, y, a, b), 0, 0);
+}
+// 등불 지팡이(원점 = 쥔 손)
+function hpStaff(g, P, K, L) {
+  const k = CH_STAFF[L.staff - 1];
+  const gold = L.staffEvo;
+  const W = gold ? { base: '#e9b34a', light: '#fff0b0', shade: '#a86f1c', ink: '#5c3410' } : CH_WOOD;
+  const G = { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.8, sy: 1, lx: 0.9, ly: 1, line: 1.2, ink: CH_GOLD.ink };
+  const far = 17 + (k - 1) * 14;
+  // 자루: 손때 묻은 나무라 곧지 않고 아주 조금 휘었다
+  penPart(g, W.base, p => { p.moveTo(-2.7, 41); p.bezierCurveTo(-3.6, 14, -2, -16, -2.6, -43); p.lineTo(2.6, -43); p.bezierCurveTo(3, -16, 2, 14, 2.7, 41); p.closePath(); }, { shade: W.shade, light: W.light, sx: 1.8, sy: 0, lx: 1.1, ly: 0, line: 1.2, ink: W.ink });
+  for (const [y0, y1, x] of [[20, 34, 0.2], [-14, -30, -0.4], [-24, -38, 0.8]]) chInk(g, W.ink, 0.7, [[x, y0], [x + 0.5, (y0 + y1) / 2], [x - 0.2, y1]], 0, 0);
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-3.9, 37, 7.8, 8, 2); }, G);
+  // 손잡이에 감은 천
+  penPart(g, P.cape.shade, p => { p.moveTo(-3.5, 8); p.lineTo(3.4, 6.6); p.lineTo(3.6, 19); p.lineTo(-3.4, 20.4); p.closePath(); }, { light: P.cape.base, lx: 3, ly: 0, line: 1.1, ink: P.cape.ink });
+  for (const y of [10.8, 14.2, 17.6]) chInk(g, P.cape.ink, 1, [[-3.5, y + 1.2], [0, y + 0.4], [3.5, y - 1.6]], 0.8, 0.8);
+  chCloth(g, P.cape, [[3, 17], [7, 20], [8 - K.late * 0.4 - K.run * 5, 27], [6.4 - K.late * 0.7 - K.run * 9, 33 - K.run * 4]], t => 1.5 + t * 1.3, { cut: 0.16, line: 1 });
+  // 갈고리: 앞으로 굽은 쇠목
+  penLimb(g, gold ? '#f6c04a' : '#c98a2c', 3.8, p => { p.moveTo(0, -43); p.bezierCurveTo(1, -56, far * 0.5, -60, far - 1, -53); p.quadraticCurveTo(far + 1.4, -50.6, far, -47.4); }, { light: gold ? '#fff6c8' : '#f6cd72', inner: 1.2, ink: CH_GOLD.ink });
+  penPart(g, CH_GOLD.base, p => { p.roundRect(-4.4, -48, 8.8, 8.4, 2.2); }, { ...G, sx: 2.2, sy: 1.4 });
+  chInk(g, CH_GOLD.shade, 1.1, [[-4, -43.4], [0, -42.8], [4, -43.4]], 0.6, 0.6);
+  // 꼭대기의 초승달
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-7, -62.6); p.bezierCurveTo(-9.6, -52, 4, -47.4, 8, -57.4); p.bezierCurveTo(3, -53.4, -4, -55, -7, -62.6); p.closePath(); }, { ...G, sx: 1.2, sy: 1.2 });
+  if (L.fallen) return;
+  // 매달린 등불
+  g.save();
+  g.translate(far, -46.6);
+  g.rotate(Math.sin(K.ph * (K.run ? 2 : 1) + 0.6) * (K.run ? 0.2 : 0.06));
+  chLamp(g, 22 * k, 30 * k, { gold, el: L.el, glow: gold ? 0.7 : 0.5, sway: -K.late * 0.5 - K.run * 2 });
+  if (gold) for (const s of [-1, 1]) penPart(g, '#fff6d0', p => { const a = s * 13 * k; const y = 9 * k; p.moveTo(a, y + 6); p.quadraticCurveTo(a + s * 9, y - 1, a + s * 17, y - 10); p.quadraticCurveTo(a + s * 17, y + 2, a + s * 12, y + 5); p.quadraticCurveTo(a + s * 12, y + 10, a + s * 7, y + 11); p.quadraticCurveTo(a + s * 5, y + 13, a, y + 12); p.closePath(); }, { shade: '#f2bc52', sx: s * 1.4, sy: 2.4, line: 1.2, ink: CH_GOLD.ink });
+  g.restore();
+}
+// 쓰러짐: 한쪽 무릎을 꿇고 고개를 숙인다. 등불은 옆에 내려놓여 가물거린다
+function hpDown(g, f, P, S) {
+  const K = chStride(f, false, 0, 0, 0);
+  const C = P.cape;
+  penShadow(g, 21, 5, 0.42);
+  return chStage(g, function* (g2) {
+    g2.save(); g2.translate(14, -4.6); g2.rotate(1.53); g2.scale(-1, 1); hpStaff(g2, P, K, { staff: 1, staffEvo: false, fallen: true }); g2.restore();
+    g2.save(); g2.translate(66, -30); chLamp(g2, 24, 32, { grounded: true, glow: 0.24 + (Math.floor(f) % 2) * 0.14 }); g2.restore();
+    yield;
+    // 등에서 땅으로 흘러내린 망토
+    const hem = [[30, -1], 0.4, [19, -4], 0.4, [8, 1.6], 0.4, [-4, -4.4], 0.4, [-17, 1.8], 0.4, [-29, -5], 0.4, [-46, -0.4]];
+    const root = [0, -120];
+    penPart(g2, C.base, p => {
+      p.moveTo(12, -50);
+      p.bezierCurveTo(24, -42, 27, -16, ...hem[0]);
+      chHem(p, root, hem);
+      p.bezierCurveTo(-41, -14, -38, -36, -27, -46);
+      p.bezierCurveTo(-18, -54, 0, -55, 12, -50);
+      p.closePath();
+    }, {
+      line: 1.3, ink: C.ink, light: C.light, lx: 1.8, ly: 1.6,
+      inside: c => {
+        chFade(c, -40, -20, 26, -16, [[0, C.base], [0.4, C.base], [1, C.deep]]);
+        for (const [x, y, top, q] of [[-29, -5, -34, 9], [-4, -4.4, -40, 11], [19, -4, -36, 9]]) chInk(c, C.shade, q, [[x + 3, y + 3], [x * 0.84 + 3, (y + top) / 2], [x * 0.66, top]], 1, 0);
+        const edge = width => { c.lineWidth = width; c.beginPath(); c.moveTo(...hem[0]); chHem(c, root, hem); c.stroke(); };
+        c.lineJoin = 'round';
+        c.strokeStyle = C.deep; edge(17); c.strokeStyle = C.base; edge(14.6); c.strokeStyle = P.trim.shade; edge(11.2); c.strokeStyle = P.trim.base; edge(9);
+      },
+    });
+    for (const [x, y, top] of [[-29, -5, -36], [-4, -4.4, -38], [19, -4, -34]]) chInk(g2, C.ink, 1.4, [[x, y], [x * 0.88 - 1, (y + top) / 2], [x * 0.7, top]], 1, 0);
+    yield;
+    // 땅을 짚은 팔
+    chSpread(g2, -24.6, -4.6, 5.8, CH_LEATHER, 0.1);
+    penLimb(g2, HP_BRACER.base, 8.6, p => { p.moveTo(-32, -22); p.lineTo(-27.6, -8.6); }, { inner: 1.2, ink: HP_BRACER.ink, light: HP_BRACER.light });
+    chSleeve(g2, P.shirt, [-20, -42], [-33.4, -27], [-29.6, -14.6], [8, 8, 6.4], { puff: 1.05 });
+    // 세운 무릎
+    const T = P.cloth;
+    penPart(g2, T.base, p => chCurve(p, [[-4, -14], [8, -25], [22, -28], [31, -22], [31, -11, 1], [17, -9, 1], [4, -6]]), { line: 1.2, ink: T.ink, light: T.light, shade: T.shade, sx: 3, sy: 3.6, lx: 1.2, ly: 1.8 });
+    chInk(g2, T.ink, 1, [[17, -10], [15.4, -15], [18.6, -19.6]], 1, 0);
+    g2.save(); g2.translate(24, -11.4); chBoot(g2, P.boot, 0.92, { cuff: P.cuff }); g2.restore();
+    g2.save(); g2.translate(5, 23); g2.rotate(0.12);
+    penLimb(g2, HP_BRACER.base, 8, p => { p.moveTo(24, -56); p.lineTo(20.6, -46); }, { inner: 1.2, ink: HP_BRACER.ink, light: HP_BRACER.light });
+    hpMantle(g2, P, K, false); hpHood(g2, P); hpScarf(g2, S); hpBrooch(g2);
+    g2.restore();
+    chSpread(g2, 29, -20.6, 5.6, CH_LEATHER, 1.15);
+    yield;
+    g2.save();
+    g2.translate(15, -66);
+    g2.rotate(0.3);
+    g2.scale(0.95, 0.95);
+    hpBackHair(g2, P, 0, 0);
+    hpFace(g2, P, { mood: 'sad', blink: true });
+    hpBrows(g2, P, 'sad');
+    hpFrontHair(g2, P, 0);
+    g2.restore();
+  }, CH_LIGHT);
+}
+function heroDrawPio(g, f, moving, pose, guard, look = '') {
+  const L = chLook(look);
+  const P = L.cape ? HP_STAR : HP_PAL;
+  const S = guard ? CH_GUARD : P.scarf; // 보호막을 두르면 목도리가 붉다
+  if (pose === 'down') return hpDown(g, f, P, S);
+  const K = chStride(f, moving, 15, 9, 5);
+  const r = K.run;
+  if (pose !== 'bust') penShadow(g, 14.6, 4.4, 0.42);
+  const head = { w: K.late * 0.24 - r * 1.4, run: r, blink: !moving && Math.abs(f - 5) < 0.01 };
+  const neck = g2 => { g2.translate(3 + r * 3, -90.6); g2.rotate(r * -0.05 + Math.sin(K.ph) * 0.02); g2.scale(0.95, 0.95); };
+  const body = g2 => { g2.rotate(r * 0.1); g2.translate(0, -K.bob - CH_WAIST); };
+  const near = { cloth: P.cloth, boot: P.boot, cuff: P.cuff };
+  const back = { cloth: hpDim(P.cloth), boot: hpDim(P.boot), cuff: { ...hpDim(P.cuff), shade: '#b98e64' } };
+  const paint = function* (g2) {
+    g2.save();
+    body(g2);
+    hpCape(g2, P, K, L.cape);
+    hpScarfTail(g2, S, K);
+    g2.save(); neck(g2); hpBackHair(g2, P, head.w * 2.2, r); g2.restore();
+    g2.restore();
+    yield;
+    if (pose !== 'bust') {
+      // 서 있을 때는 먼 발을 반걸음 내디딘다
+      const [a, b] = moving ? [K.foot(Math.PI), K.foot(0)] : [{ dx: 1.6, up: 1.4, turn: -0.04 }, { dx: 0, up: 0, turn: 0 }];
+      chLeg(g2, 6.6 + r * 3, -35 - K.bob, a, back, { x: 9, boot: 0.9 });
+      chLeg(g2, -6 + r * 3, -35 - K.bob, b, near, { x: -7.4 });
+    }
+    g2.save();
+    body(g2);
+    hpTunic(g2, P, K);
+    hpBelt(g2, K);
+    yield;
+    if (pose !== 'bust') {
+      // 앞으로 뻗은 팔과 지팡이
+      const hx = 33;
+      const hy = -45 + Math.sin(K.ph) * (r ? 2 : 0.8);
+      chSleeve(g2, { ...P.shirt, base: '#f0dcbc' }, [17, -58], [22.6, hy + 3], [28.6, hy + 0.6], [6.4, 6, 5], { puff: 1.1 });
+      g2.save();
+      g2.translate(hx, hy);
+      g2.rotate(0.06 + r * 0.08 + Math.sin(K.ph) * (moving ? 0.05 : 0.012));
+      hpStaff(g2, P, K, L);
+      chGrip(g2, 0, 0, 5.9, CH_LEATHER);
+      g2.restore();
+    }
+    yield;
+    if (pose !== 'bust') hpNearArm(g2, P, K);
+    hpMantle(g2, P, K, L.cape);
+    hpHood(g2, P);
+    hpScarf(g2, S);
+    hpBrooch(g2);
+    yield;
+    g2.save();
+    neck(g2);
+    hpFace(g2, P, head);
+    hpBrows(g2, P, 'calm');
+    hpFrontHair(g2, P, head.w);
+    if (L.star > 0) chStar(g2, -21, -22, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 - 0.3);
+    g2.restore();
+    g2.restore();
+  };
+  return chStage(g, paint, chLight(CH_LIGHT, L.el));
+}
+
+// ── src/render/heroDaol.js ──
+// 다올: 올려 쪽진 연보라 머리 · 달 비녀 · 긴 땋은 머리 · 소매 넓은 저고리와 겹치마 · 은바늘과 빛실
+
+
+
+
+
+
+const DL_PAL = Object.freeze({
+  hair: '#d9ccfc', hairLight: '#ffffff', hairShade: '#ab97e8', hairDeep: '#7f6bcb', hairInk: '#493788', brow: '#7a62c2',
+  iris: { deep: '#3f2088', mid: '#8b57e4', light: '#e8caff', ring: '#2c1566', pupil: '#1a0c36' },
+  top: { base: '#9264f2', light: '#d6c0ff', shade: '#6039ba', deep: '#432487', ink: '#2c1666' },
+  skirt: { base: '#5142b8', light: '#9284ee', shade: '#34277f', deep: '#241a5e', ink: '#170f42' },
+  mint: { base: '#7eeed4', light: '#e6fff8', shade: '#38ab9d', deep: '#1f8079', ink: '#0f565a' },
+  cream: { base: '#fff6e8', light: '#ffffff', shade: '#d6c2e4', ink: '#604788' },
+  sock: { base: '#f3edff', light: '#ffffff', shade: '#bdaee8', ink: '#6b58a8' },
+});
+const DL_HAND = Object.freeze({ base: CH_SKIN.base, light: CH_SKIN.light, shade: CH_SKIN.shade, ink: CH_SKIN.ink });
+
+// ───────────── 머리 ─────────────
+// 올려 튼 쪽: 두 가닥을 서로 감아 돌렸다. 달 비녀가 비스듬히 지른다
+function dlBun(g, P, K) {
+  penPart(g, CH_GOLD.base, p => { p.moveTo(-32, -29.6); p.lineTo(-31, -26.6); p.quadraticCurveTo(-12, -34, 6.6, -45); p.quadraticCurveTo(5.4, -46.6, 4, -46.4); p.quadraticCurveTo(-14, -36.4, -32, -29.6); p.closePath(); }, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 0.4, sy: 0.9, lx: 0.4, ly: 0.7, line: 1.1, ink: CH_GOLD.ink });
+  penBlob(g, P.mint.base, 5.6, -45.8, 2.3, 2.3, 0, { shade: P.mint.shade, light: P.mint.light, sx: 0.7, sy: 0.9, lx: 0.5, ly: 0.6, line: 1, ink: P.mint.ink });
+  // 쪽 아래에서 삐져나온 잔머리
+  chTuft(g, P, [[-20, -28], [-27, -31], [-31.6, -37]], 2, { flow: 0, dim: true, ink: 1.1 });
+  // 뒤로 도는 가닥
+  penPart(g, P.hair, p => chCurve(p, [[-26.6, -33], [-25, -43], [-15.6, -50], [-5.6, -48], [-0.4, -39.6], [-3.6, -29], [-14, -24], [-23.4, -26]]), {
+    line: 1.2, ink: P.hairInk, shade: P.hairShade, sx: 2.6, sy: 3.4,
+    inside: c => { chTone(c, P.hairLight, [[-24.6, -36], [-21, -44], [-14, -47.6], [-8, -46.4], [-14, -44.6], [-20, -40]], 0.9); },
+  });
+  // 앞으로 감기는 가닥
+  penPart(g, P.hair, p => chCurve(p, [[-26, -31.6], [-22, -38.4], [-14, -41], [-6.6, -38.6], [-3, -32], [-6, -25], [-14, -22.4], [-22.6, -24.6]]), {
+    line: 1.2, ink: P.hairInk, shade: P.hairShade, sx: 2, sy: 3,
+    inside: c => { chTone(c, P.hairLight, [[-22.6, -34], [-17, -38.6], [-10.6, -38.4], [-15.4, -36], [-20, -32]], 0.9); },
+  });
+  chInk(g, P.hairShade, 1.4, [[-22.6, -27.6], [-15.6, -33.4], [-8, -33.6]], 0, 0);
+  chInk(g, P.hairInk, 1.1, [[-18.6, -25], [-13, -29.4], [-8.4, -29]], 0, 0);
+  chInk(g, P.hairInk, 1, [[-23.6, -40], [-17, -45], [-9, -44.6]], 0, 0);
+  chInk(g, P.hairShade, 1.2, [[-9.6, -45.6], [-4, -42], [-2.6, -36]], 0, 0);
+  // 비녀 머리: 초승달과 늘어진 구슬
+  const sw = K.late * 0.5;
+  penLine(g, CH_GOLD.ink, 1.3, p => { p.moveTo(-34, -21); p.quadraticCurveTo(-34.4, -16, -35 + sw, -12); });
+  penBlob(g, P.mint.base, -35 + sw, -9.6, 2.9, 3.7, 0, { shade: P.mint.shade, light: P.mint.light, sx: 0.9, sy: 1.1, lx: 0.7, ly: 0.8, line: 1.1, ink: P.mint.ink });
+  penBlob(g, CH_GOLD.base, -35 + sw, -13.6, 1.3, 1.1, 0, { line: 0.9, ink: CH_GOLD.ink });
+  penPart(g, CH_GOLD.base, chMoon(-36, -29.6, 9.4, -2.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.4, sy: 1.6, lx: 1, ly: 1.2, line: 1.2, ink: CH_GOLD.ink });
+}
+function dlFace(g, P, o) {
+  const { mood = 'calm', blink = false, run = 0, shape } = o;
+  const face = p => {
+    p.moveTo(-17, -10);
+    p.bezierCurveTo(-18.2, 2, -15.8, 10.6, -9.6, 16);
+    p.bezierCurveTo(-4.4, 20.4, 2, 23, 7.2, 22.8);
+    p.bezierCurveTo(12, 22.6, 17.4, 17.4, 20.4, 11.6);
+    p.bezierCurveTo(22.4, 7.6, 22.8, 3.6, 21.6, -0.4);
+    p.bezierCurveTo(21, -3, 22.6, -8, 21.4, -14);
+    p.bezierCurveTo(19, -28, -15, -28, -17, -10);
+    p.closePath();
+  };
+  penPart(g, CH_SKIN.base, face, {
+    line: 1.2, ink: CH_SKIN.ink,
+    inside: c => {
+      chFade(c, 0, -14, 0, 23, [[0, '#fff3e4'], [0.55, '#ffe2c4'], [1, '#ffd4b0']]);
+      chTone(c, CH_SKIN.shade, [[-22, 2], [-15.6, 10.6], [-7.6, 17], [2, 20.6], [11, 20], [19.2, 13], [28, 12, 1], [20, 32, 1], [-24, 30, 1]], 0.42);
+      c.save();
+      c.translate(0.8, 2.6);
+      c.fillStyle = '#e9a79c';
+      c.globalAlpha *= 0.75;
+      c.beginPath();
+      shape(c);
+      c.fill();
+      c.restore();
+      chPool(c, -9.4, 12, 6.4, '#ff8c94', 0.62, 0.62);
+      chPool(c, 18.8, 11.6, 5, '#ff8c94', 0.56, 0.68);
+    },
+  });
+  const E = { iris: P.iris, sharp: 0.1, flick: 1, lashes: true, lash: '#2e1a44', tilt: 0.09 };
+  if (blink) { chShut(g, -3.8, 5.4, 6.2, -1, { lashes: true, lash: E.lash }); chShut(g, 14.8, 5, 4.9, 1, { lashes: true, lash: E.lash }); }
+  else { chEye(g, -3.8, 4, 6.3, 7, -1, { ...E, gaze: 0.1 }); chEye(g, 14.8, 3.8, 5, 6.7, 1, { ...E, gaze: 0 }); }
+  chInk(g, CH_SKIN.deep, 1, [[11.2, 11.2], [12.3, 12.5], [11.5, 13]], 0, 0.2);
+  const lip = '#a83c58';
+  if (mood === 'sad') chInk(g, lip, 1.4, [[5.8, 17.6], [8.8, 16.7], [11.8, 17.3]], 0.1, 0.1);
+  else if (run) penPart(g, '#93304a', p => { p.moveTo(5, 15.6); p.quadraticCurveTo(8.6, 16.8, 12.4, 15.2); p.quadraticCurveTo(12, 19.6, 8.8, 19.6); p.quadraticCurveTo(5.6, 19.6, 5, 15.6); p.closePath(); }, { line: 1, ink: '#5f1a30', inside: c => { c.fillStyle = '#ff9aa2'; c.beginPath(); c.ellipse(8.8, 19.6, 3, 1.9, 0, 0, TAU); c.fill(); } });
+  else { chInk(g, lip, 1.4, [[5.2, 15.9], [7, 17.2], [9.6, 17.3], [12.4, 15.7]], 0.05, 0.15); chInk(g, CH_SKIN.deep, 0.8, [[7.6, 19.6], [8.8, 19.9], [10, 19.5]], 0, 0); }
+}
+function dlBrows(g, P, mood) {
+  if (mood === 'sad') { chInk(g, P.brow, 1.5, [[-10, -4.6], [-4, -7.4], [1, -8.4]], 0.1, 0.4); chInk(g, P.brow, 1.4, [[11.8, -8.4], [16, -7.6], [20, -5.2]], 0.4, 0.1); }
+  else { chInk(g, P.brow, 1.5, [[-10.6, -6.4], [-5, -8.8], [1, -8]], 0.05, 0.4); chInk(g, P.brow, 1.4, [[11.4, -8.2], [16, -9], [20.6, -6.8]], 0.4, 0.05); }
+}
+// 앞머리: 가르마(오른쪽으로 조금 치우침)에서 왼쪽으로 길게, 오른쪽으로 짧게 넘어간다
+const DL_CROWN = [7, -33.4];
+const dlTips = w => ({ lock: [-22.4 + w, 9], a: [-16.4 + w * 0.7, -2.4], b: [-7.4 + w * 0.6, -9], c: [1.4 + w * 0.6, -9.6], mid: [8 + w * 0.7, -1.4], d: [15.4 + w * 0.6, -10], e: [22 + w * 0.6, -5.4], far: [27 + w * 0.9, 6] });
+const DL_DIPS = Object.freeze({ lock: [-19.4, -5], a: [-11, -14.4], b: [-1.8, -16.6], c: [4.6, -16], mid: [10.6, -20], d: [17.8, -15.6], e: [23.4, -10.6] });
+const dlFront = w => p => {
+  const T = dlTips(w);
+  const D = DL_DIPS;
+  chCurve(p, [T.far, [28.4, -4], [27.2, -15.4], [22.2, -26.8], [11, -34.4], [-3, -35.2], [-15.4, -30.4], [-23.6, -20.4], [-26.2, -8], [-25.6, 1], T.lock], false);
+  chFringe(p, [T.lock, 0.5, D.lock]);
+  chFringe(p, [D.lock, 0.42, T.a, 0.56, D.a, 0.34, T.b, 0.62, D.b, 0.36, T.c, 0.6, D.c, 0.6, T.mid, 0.4, D.mid, 0.6, T.d, 0.34, D.d, 0.62, T.e, 0.3, D.e, 0.5, T.far]);
+  p.closePath();
+};
+// 얼굴 옆으로 길게 늘어진 머리: 끝으로 갈수록 S자로 휜다
+function dlSideLocks(g, P, w) {
+  chTuft(g, P, [[21, -18], [26.6, -2], [24.4 + w * 0.4, 16], [27.4 + w, 35]], 4.8, { gleam: 0.3, fat: 0.3, side: 1, flow: 2, ink: 1.2 });
+  chTuft(g, P, [[-14, -14], [-17.4, 4], [-13.6 + w * 0.3, 16], [-14.4 + w * 0.7, 29]], 4.4, { gleam: 0.36, fat: 0.24, side: -1, flow: 1, ink: 1.2 });
+  chTuft(g, P, [[-19, -18], [-23.4, 4], [-20 + w * 0.4, 23], [-23.4 + w, 43]], 6, { gleam: 0.3, fat: 0.3, side: -1, flow: 2, ink: 1.2 });
+}
+function dlFrontHair(g, P, w) {
+  const T = dlTips(w);
+  const D = DL_DIPS;
+  const flow = chFlow(...DL_CROWN, 1.14, 2);
+  dlSideLocks(g, P, w);
+  penPart(g, P.hair, dlFront(w), {
+    line: 1.2, ink: P.hairInk,
+    inside: c => {
+      chFade(c, -4, -36, 2, 6, [[0, P.hair], [0.5, P.hair], [1, P.hairShade]]);
+      chPool(c, -8, -29, 24, P.hairLight, 0.9, 0.5);
+      for (const [tip, dip, q, from] of [[T.lock, D.lock, 4, 0.5], [T.a, D.a, 4, 0.42], [T.b, D.b, 4, 0.46], [T.c, D.c, 3, 0.6], [T.mid, D.mid, 4.4, 0.4], [T.d, D.d, 3.4, 0.56], [T.e, D.e, 3, 0.6]]) {
+        const up = flow(...dip, from, 1);
+        const side = flow(...dip, from, 1, -q * 0.62);
+        c.fillStyle = P.hairShade;
+        c.globalAlpha *= 0.8;
+        c.beginPath();
+        c.moveTo(...up[0]);
+        for (const u of up) c.lineTo(...u);
+        c.lineTo(tip[0] + 1.4, tip[1] + 1);
+        c.quadraticCurveTo(side[5][0], side[5][1] * 0.6 + tip[1] * 0.4, ...side[5]);
+        for (let i = 4; i >= 0; i--) c.lineTo(...side[i]);
+        c.closePath();
+        c.fill();
+        c.globalAlpha /= 0.8;
+      }
+      chTone(c, P.hairShade, [[31, -14], [25, -26], [20, -28.6], [23.4, -18], [24.4, -6], [27, 12], [33, 8]], 0.8);
+    },
+  });
+  for (const [dip, from] of [[D.lock, 0.6], [D.a, 0.4], [D.b, 0.46], [D.c, 0.72], [D.mid, 0.36], [D.d, 0.66], [D.e, 0.7]]) chInk(g, P.hairInk, 1.2, flow(...dip, from, 1), 0, 1);
+  for (const [x, y, a, b, q] of [[-22.6, 0, 0.5, 0.9, 0.9], [-15.6, -8, 0.46, 0.94, 0.8], [-6.6, -14, 0.4, 0.9, 0.8], [1.6, -14, 0.5, 0.94, 0.7], [14.6, -15, 0.5, 0.94, 0.7], [-19, -4, 0.2, 0.6, 0.7]]) chInk(g, P.hairShade, q, flow(x, y, a, b), 0, 0);
+  // 윤기 띠
+  for (const [x, y, a, b, q] of [[-24, -2, 0.36, 0.7, 2.2], [-20.4, -5, 0.44, 0.66, 1.1], [-14, -11, 0.3, 0.72, 2.4], [-9.4, -14, 0.4, 0.62, 1.1], [-4.4, -15, 0.3, 0.72, 2], [1.8, -14, 0.36, 0.62, 1.2], [7.4, -13, 0.3, 0.66, 1.9], [14, -15, 0.32, 0.7, 1.7]]) chInk(g, P.hairLight, q, flow(x, y, a, b), 0, 0);
+}
+function dlHead(g, o = {}) {
+  const P = DL_PAL;
+  const { w = 0, mood = 'calm', K = { late: 0 } } = o;
+  dlBun(g, P, K);
+  penPart(g, P.hairShade, p => { p.ellipse(-2, 0, 23.6, 25.6, 0, 0, TAU); p.closePath(); }, { line: 1.2, ink: P.hairInk, inside: c => chPool(c, -4, 10, 26, P.hairDeep, 0.9) });
+  dlFace(g, P, { ...o, shape: dlFront(w) });
+  dlBrows(g, P, mood);
+  dlFrontHair(g, P, w);
+}
+
+// 땋은 머리: 도톰한 마디가 좌우로 번갈아 얹힌다. 끝에 민트 댕기와 금구슬
+function dlBraid(g, P, K, lay = 0) {
+  const r = K.run;
+  const a = [-15, -90];
+  const b = [-37 - r * 6, -90 - r * 4];
+  const c = [-34 - r * 20, -58 - r * 22 + K.flap * 0.6];
+  const d = [-48 - r * 30, -29 - r * 38 + K.late * 1.8];
+  const at = t => { const u = 1 - t; return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]]; };
+  const n = 13;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.2) / n;
+    const [x, y] = at(t);
+    const [x2, y2] = at(t + 0.02);
+    const s = i % 2 ? 1 : -1;
+    const q = lerp(9.4, 5.4, t);
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.atan2(y2 - y, x2 - x));
+    // 바깥 어깨에서 부풀어 가운데 아래로 파고드는 마디
+    penPart(g, P.hair, p => chCurve(p, [[-q * 0.62, s * q * 0.34], [-q * 0.26, s * q * 0.92], [q * 0.46, s * q * 0.86], [q * 1.16, s * q * 0.1], [q * 1.3, -s * q * 0.38, 1], [q * 0.5, -s * q * 0.34], [-q * 0.2, -s * q * 0.16]]), { shade: P.hairShade, light: P.hairLight, sx: 1.6, sy: 2, lx: 0.9, ly: 1.1, line: 1.1, ink: P.hairInk });
+    chInk(g, P.hairShade, 1, [[-q * 0.1, s * q * 0.44], [q * 0.44, s * q * 0.4], [q * 0.94, -s * q * 0.02]], 0, 0);
+    g.restore();
+  }
+  const [ex, ey] = d;
+  const f = K.late * 0.6;
+  g.save();
+  g.translate(ex, ey);
+  g.rotate(r * 0.9 + lay);
+  chTuft(g, P, [[1, -2], [-3, 7], [-6, 15 + f]], 4.4, { flow: 1, ink: 1.1 });
+  chCloth(g, P.mint, [[0, 0], [-8, -3 + f * 0.2], [-15, 1 + f * 0.6], [-22, 0 + f]], t => 2 + t * 3, { cut: 0.2, folds: [[0.1, 0.8, 0, 0.9]] });
+  chCloth(g, P.mint, [[1, 0], [1.6, 8], [-1.6 + f * 0.2, 15 + f * 0.4], [1 + f * 0.5, 23 + f]], t => 2 + t * 2.8, { cut: 0.18, folds: [[0.1, 0.8, 0, 0.9]] });
+  penBlob(g, CH_GOLD.base, 0, 0, 4.4, 4.1, 0, { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.2, sy: 1.4, lx: 0.8, ly: 1, line: 1.1, ink: CH_GOLD.ink });
+  g.restore();
+}
+// 허리 뒤에 비껴 멘 큰 실패
+function dlSpool(g, P, K) {
+  g.save();
+  g.translate(-24 - K.run * 2, -47);
+  g.rotate(-0.5 + Math.sin(K.ph) * 0.03);
+  const W = { base: '#eabf80', light: '#fff0c8', shade: '#a8743c', ink: '#54331a' };
+  const disc = x => penBlob(g, W.base, x, 0, 4, 14, 0, { shade: W.shade, light: W.light, sx: 1.4, sy: 2.6, lx: 1, ly: 1.6, line: 1.2, ink: W.ink });
+  disc(13);
+  penPart(g, P.mint.base, p => { p.moveTo(-12, -9.6); p.quadraticCurveTo(0, -12.4, 12, -9.6); p.lineTo(12, 9.6); p.quadraticCurveTo(0, 12.4, -12, 9.6); p.closePath(); }, {
+    shade: P.mint.shade, light: P.mint.light, sx: 0, sy: 5, lx: 0, ly: 3, line: 1.2, ink: P.mint.ink,
+    inside: c => { c.strokeStyle = P.mint.shade; c.lineWidth = 1; c.beginPath(); for (let i = -5; i <= 5; i++) { c.moveTo(i * 2.4 - 1, -13); c.quadraticCurveTo(i * 2.4 + 0.8, 0, i * 2.4 + 0.6, 13); } c.stroke(); },
+  });
+  chGlow(g, 0, 0, 22, '#5cf0cc', 0.3);
+  disc(-13);
+  penBlob(g, W.shade, -13.4, 0, 1.6, 5, 0, { line: 0.9, ink: W.ink });
+  g.restore();
+}
+// 은바늘(원점 = 쥔 손, 위가 바늘끝). 초승달 날밑과 바늘귀
+const DL_STEEL = Object.freeze({ base: '#dbe6fb', light: '#ffffff', shade: '#92a2d6', ink: '#2c3568' });
+function dlNeedle(g, P, el = null) {
+  chGlow(g, 0, -70, el ? 24 : 15, el ? el.glow : '#bfe8ff', el ? 1 : 0.8);
+  penPart(g, DL_STEEL.base, p => {
+    p.moveTo(0, -72);
+    p.quadraticCurveTo(3, -44, 3.6, -16); p.lineTo(4.2, 22);
+    p.quadraticCurveTo(4.6, 38, 0, 38); p.quadraticCurveTo(-4.6, 38, -4.2, 22);
+    p.lineTo(-3.6, -16); p.quadraticCurveTo(-3, -44, 0, -72); p.closePath();
+  }, { line: 1.2, ink: DL_STEEL.ink, inside: c => { c.fillStyle = DL_STEEL.shade; c.beginPath(); c.moveTo(0, -72); c.quadraticCurveTo(0.8, -30, 1, 40); c.lineTo(8, 40); c.lineTo(8, -72); c.closePath(); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, -68); c.quadraticCurveTo(-1.8, -30, -2.2, 34); c.lineTo(-0.9, 34); c.quadraticCurveTo(-0.5, -30, 0, -68); c.fill(); } });
+  if (el) { chInk(g, el.edge, 4.4, [[0, 12], [0, -26], [0, -67]], 0.7, 0); chInk(g, el.mid, 3, [[0, 11], [0, -26], [0, -65]], 0.7, 0); chInk(g, el.core, 1.3, [[0, 8], [0, -26], [0, -61]], 0.6, 0); }
+  penPart(g, '#2c3568', p => { p.ellipse(0, 28, 1.6, 5.2, 0, 0, TAU); p.closePath(); }, { line: 0, ink: '#2c3568' });
+  penPart(g, CH_GOLD.base, chMoon(0, -24.6, 14.6, -Math.PI / 2, 0.86, 0.5), { shade: CH_GOLD.shade, light: CH_GOLD.light, sx: 1.6, sy: 1.8, lx: 1.2, ly: 1.6, line: 1.2, ink: CH_GOLD.ink });
+  penBlob(g, el ? el.mid : P.mint.base, 0, -13.6, 4, 4, 0, { shade: el ? el.edge : P.mint.shade, light: el ? el.core : P.mint.light, sx: 1, sy: 1.2, lx: 0.8, ly: 1, line: 1.1, ink: CH_GOLD.ink });
+  // 손잡이에 감은 띠
+  penPart(g, P.top.shade, p => { p.moveTo(-4.3, -8); p.lineTo(4.3, -9); p.lineTo(4.4, 9); p.lineTo(-4.4, 10); p.closePath(); }, { light: P.top.base, lx: 3.6, ly: 0, line: 1.1, ink: P.top.ink });
+  for (const y of [-4.4, 0.4, 5.2]) chInk(g, P.top.ink, 1, [[-4.3, y + 1.4], [0, y + 0.4], [4.4, y - 1.6]], 0.8, 0.8);
+  penFill(g, '#ffffff', p => { p.moveTo(0, -80); p.quadraticCurveTo(0.7, -71.4, 8, -70.6); p.quadraticCurveTo(0.7, -69.8, 0, -61); p.quadraticCurveTo(-0.7, -69.8, -8, -70.6); p.quadraticCurveTo(-0.7, -71.4, 0, -80); p.closePath(); });
+}
+
+// ───────────── 옷 ─────────────
+// 단: 짙은 선 · 색 띠 · 밝은 띠를 차례로 두른다. path = c => { moveTo … }
+function dlEdge(c, path, bands) {
+  c.lineJoin = 'round';
+  c.lineCap = 'butt';
+  for (const [color, width] of bands) { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); path(c); c.stroke(); }
+  c.lineCap = 'round';
+}
+// 뒤로 길게 늘어진 겉옷 자락(다리 뒤)
+function dlTail(g, P, K) {
+  const r = K.run;
+  const w = K.flap;
+  const T = P.top;
+  const root = [0, -70];
+  const hem = [[20 - r * 6, -12], 0.5, [9, -8.4], 0.5, [0 - r * 4, -3 - r * 2], 0.5, [-13 - r * 6, -10 - r * 3 + w * 0.5], 0.5, [-25 - r * 10, -1 - r * 7 + w], 0.4, [-31 - r * 13, -9 - r * 9 + w], 0.5, [-46 - r * 21, -8 - r * 17 + K.late * 1.4]];
+  penPart(g, T.shade, p => {
+    p.moveTo(10, -46);
+    p.quadraticCurveTo(18, -28, ...hem[0]);
+    chHem(p, root, hem);
+    p.bezierCurveTo(-34 - r * 14, -13 - r * 9, -27 - r * 8, -30 - r * 4, -11, -46);
+    p.closePath();
+  }, {
+    line: 1.2, ink: T.ink, light: T.base, lx: 1.6, ly: 1.4,
+    inside: c => {
+      chFade(c, -40, -20, 8, -30, [[0, T.shade], [0.5, T.shade], [1, T.deep]]);
+      for (const [x, y, q] of [[-13 - r * 6, -10 - r * 3, 7], [-31 - r * 13, -9 - r * 9, 6]]) chInk(c, T.deep, q, [[x + 3, y + 5], [x * 0.7 + 2, -24], [x * 0.4, -40]], 1, 0);
+      dlEdge(c, q => { q.moveTo(...hem[0]); chHem(q, root, hem); }, [[P.mint.deep, 8], [P.mint.shade, 6]]);
+    },
+  });
+  for (const [x, y] of [[-13 - r * 6, -10 - r * 3 + w * 0.5], [-31 - r * 13, -9 - r * 9 + w]]) chInk(g, T.ink, 1.2, [[x, y], [x * 0.78, -22 - r * 4], [x * 0.46, -38]], 1, 0);
+}
+// 겹치마: 단에 무늬를 짠 속치마 위로 앞이 트인 겉자락 두 폭
+function dlSkirt(g, P, K) {
+  const r = K.run;
+  const w = K.flap * 0.5;
+  const U = P.skirt;
+  const root = [0, -92];
+  const hem = [[21 - r * 2, -18.4 + w * 0.3], 0.5, [14, -20], 0.5, [8, -13.4 + w * 0.3], 0.5, [1.4, -17.4 + w * 0.4], 0.5, [-5.4, -12.4 + w * 0.6], 0.5, [-12 - r * 2, -17 + w * 0.8], 0.5, [-18 - r * 4, -14 + w], 0.4, [-21 - r * 5, -17.6 + w], 0.4, [-26 - r * 7, -17 + w]];
+  const folds = [[14, -20], [1.4, -17.4 + w * 0.4], [-12 - r * 2, -17 + w * 0.8]];
+  penPart(g, U.base, p => {
+    p.moveTo(-12, -45);
+    p.lineTo(12, -45);
+    p.quadraticCurveTo(17.4, -30, ...hem[0]);
+    chHem(p, root, hem);
+    p.quadraticCurveTo(-18 - r * 3, -30, -12, -45);
+    p.closePath();
+  }, {
+    line: 1.2, ink: U.ink, light: U.light, lx: 1.4, ly: 0.6,
+    inside: c => {
+      chFade(c, 0, -44, 0, -26, [[0, U.deep], [1, U.base]]);
+      for (const [x, y] of folds) chInk(c, U.shade, 7, [[x + 2, y + 4], [x * 0.84 + 1.4, -28], [x * 0.7, -40]], 1, 0);
+      const line = q => { q.moveTo(...hem[0]); chHem(q, root, hem); };
+      dlEdge(c, line, [[U.ink, 13.4], [P.mint.base, 11.6], [P.mint.shade, 8.4], [P.mint.base, 6.8], [P.mint.light, 1.8]]);
+    },
+  });
+  for (const [x, y] of folds) chInk(g, U.ink, 1.1, [[x, y], [x * 0.88, -28], [x * 0.74, -39]], 1, 0);
+  const T = P.top;
+  const panel = (pts, trim, fold) => {
+    penPart(g, T.base, p => pts(p), { line: 1.2, ink: T.ink, light: T.light, lx: 1.2, ly: 1, shade: T.shade, sx: 2.4, sy: 2, inside: c => { chFade(c, 0, -46, 0, -26, [[0, `${T.shade}ff`], [1, `${T.shade}00`]]); dlEdge(c, trim, [[P.mint.ink, 8], [P.mint.shade, 6.4], [P.mint.base, 4.8]]); } });
+    chInk(g, T.ink, 1.1, fold, 0.9, 0);
+  };
+  // 왼쪽 폭은 바람을 타고 뒤로 벌어진다
+  const l1 = [-39 - r * 14, -17 - r * 8 + K.flap * 0.8];
+  const l2 = [-22 - r * 6, -19.6 - r * 2 + w];
+  const left = q => { q.moveTo(-5, -43); q.bezierCurveTo(-8, -34, -13 - r * 2, -26, ...l2); q.quadraticCurveTo(-29 - r * 9, -15 - r * 5 + w, ...l1); };
+  panel(p => { left(p); p.bezierCurveTo(-29 - r * 9, -24 - r * 6, -24 - r * 4, -36, -13.4, -46); p.closePath(); }, left, [[-24 - r * 7, -19 - r * 3 + w], [-18 - r * 4, -29], [-10.6, -41]]);
+  const r1 = [28 - r * 5, -22.6 + w * 0.6];
+  const right = q => { q.moveTo(6, -43); q.bezierCurveTo(9, -35, 12, -30, 16.4, -23.6 + w * 0.4); q.quadraticCurveTo(22, -20.6 + w * 0.5, ...r1); };
+  panel(p => { right(p); p.bezierCurveTo(22, -29, 19, -38, 13.4, -46); p.closePath(); }, right, [[21, -22.6 + w * 0.5], [16.4, -31], [11.4, -41]]);
+}
+// 저고리 · 동정 · 허리띠
+function dlTop(g, P, K, guard, low = 1) {
+  const T = P.top;
+  const C = P.cream;
+  // 목: 턱 그늘에 잠기고 깃 사이로 조금 보인다
+  penPart(g, CH_SKIN.base, p => chCurve(p, [[-7, -82, 1], [-5.6, -70], [-9, -62, 1], [3.6, -51, 1], [14, -62, 1], [10, -70], [10.6, -82, 1]]), { line: 1.1, ink: CH_SKIN.ink, inside: c => { chFade(c, 0, -72, 0, -57, [[0, '#d98a78'], [0.45, CH_SKIN.shade], [1, CH_SKIN.base]]); chInk(c, CH_SKIN.deep, 1, [[-0.6, -63.6], [2.4, -60.6], [3.4, -57]], 0, 0); } });
+  penPart(g, T.base, p => { p.moveTo(-9.6, -70.6); p.quadraticCurveTo(-7, -60, 3.8, -52.6); p.quadraticCurveTo(11.4, -60, 14.2, -70); p.bezierCurveTo(18.4, -64, 18, -52, 13, -42); p.lineTo(-13.4, -42); p.bezierCurveTo(-18.4, -52, -18, -64, -9.6, -70.6); p.closePath(); }, {
+    line: 1.2, ink: T.ink, shade: T.shade, sx: 4, sy: 0, light: T.light, lx: 1.2, ly: 0,
+    inside: c => chTone(c, T.shade, [[-14, -48], [-4, -50.6], [6, -50], [15, -49], [15, -40], [-15, -40]], 0.7),
+  });
+  chInk(g, T.ink, 1, [[-12.6, -51], [-8, -54], [-6, -59]], 0.8, 0);
+  chInk(g, T.ink, 1, [[12.6, -50.4], [9.4, -53], [8.8, -56.4]], 0.8, 0);
+  // 허리띠: 매듭 쪽으로 조여 든다
+  penPart(g, C.base, p => { p.moveTo(-14.2, -48.4); p.quadraticCurveTo(0, -44.8, 13.6, -48.6); p.quadraticCurveTo(14.4, -44.6, 13.8, -40.4); p.quadraticCurveTo(0, -36.4, -14.8, -40.4); p.quadraticCurveTo(-15, -44.6, -14.2, -48.4); p.closePath(); }, { shade: C.shade, light: C.light, sx: 1.4, sy: 2.4, lx: 0.6, ly: 1, line: 1.2, ink: C.ink });
+  penLine(g, CH_GOLD.base, 1.5, p => { p.moveTo(-14.2, -43.8); p.quadraticCurveTo(0, -40, 13.8, -43.8); });
+  chInk(g, C.ink, 0.8, [[-14, -46], [-8, -45], [-3, -45]], 0.7, 0);
+  chInk(g, C.ink, 0.8, [[-14.4, -41.8], [-9, -40.4], [-5, -40]], 0.7, 0);
+  // 엇갈린 깃: 속은 어둡고 겉이 덮는다
+  const band = (x0, y0, x1, y1, b, dark) => penPart(g, dark ? C.shade : C.base, p => { const nx = 2.5; p.moveTo(x0 - nx, y0); p.quadraticCurveTo((x0 + x1) / 2 + b - nx, (y0 + y1) / 2, x1 - nx * 0.7, y1 + 1); p.lineTo(x1 + nx * 0.9, y1 - 1.8); p.quadraticCurveTo((x0 + x1) / 2 + b + nx, (y0 + y1) / 2 - 1, x0 + nx, y0 - 1); p.closePath(); }, { line: 1.1, ink: C.ink, shade: dark ? null : C.shade, sx: 0.4, sy: 1.2 });
+  band(14.4, -69, 3.6, -55, 1.6, true);
+  band(-9.4, -70, 9.4, -49.4, -3.4, false);
+  if (guard) return;
+  dlGoreum(g, P, K, low);
+}
+// 고름: 고 하나에 긴 띠 둘
+function dlGoreum(g, P, K, low) {
+  const f = K.late * 0.5 - K.run * 5;
+  const y = v => -50 + (v + 50) * low; // 앉으면 짧게 접힌다
+  chCloth(g, P.mint, [[8.4, -50], [11.4 + f * 0.2, y(-42)], [11 + f * 0.6, y(-34)], [15 + f, y(-27)]], t => 2.2 + t * 1.2, { folds: [[0.1, 0.85, 0.05, 0.9]] });
+  chCloth(g, P.mint, [[7, -50], [5.2 + f * 0.2, y(-40)], [6.4 + f * 0.6, y(-30)], [2.4 + f * 1.1, y(-19.6)]], t => 2.4 + t * 1.5, { folds: [[0.08, 0.9, 0.05, 0.9]] });
+  const o = { shade: P.mint.shade, light: P.mint.light, sx: 0.8, sy: 1.5, lx: 0.6, ly: 0.9, line: 1.1, ink: P.mint.ink };
+  penPart(g, P.mint.base, p => chCurve(p, [[7, -51.4, 1], [0.4, -55.4], [-5.4, -53.6], [-4.6, -49.4], [1, -48.4]]), o);
+  chInk(g, P.mint.ink, 0.9, [[6, -51.4], [1, -52.4], [-2.6, -51.6]], 0.8, 0);
+  penPart(g, P.mint.base, p => chCurve(p, [[4, -54], [9.6, -54.6], [11.4, -51], [9.6, -47.4], [4.6, -47.6], [3, -50.8]]), o);
+}
+// 소매: 윗선은 어깨에서 손목까지 곧고, 배래는 둥글게 처졌다가 끝동에서 좁아진다
+// s = 어깨 · w = 손목 · drop = 배래가 처지는 깊이 · side = 1이면 배래가 진행 방향의 왼쪽(화면 아래쪽)에 온다
+function dlSleeve(g, P, s, w, drop, side = 1) {
+  const T = P.top;
+  const d = Math.hypot(w[0] - s[0], w[1] - s[1]) || 1;
+  const u = [(w[0] - s[0]) / d, (w[1] - s[1]) / d];
+  const n = [-u[1] * side, u[0] * side];
+  const at = (t, v) => [s[0] + (w[0] - s[0]) * t + n[0] * v, s[1] + (w[1] - s[1]) * t + n[1] * v];
+  const mouth = [at(1.02, -4.6), at(1.02, 7.6)];
+  penPart(g, T.base, p => {
+    p.moveTo(...at(-0.08, -6));
+    p.bezierCurveTo(...at(0.3, -9), ...at(0.72, -6), ...mouth[0]);
+    p.quadraticCurveTo(...at(1.12, 1.4), ...mouth[1]);
+    p.bezierCurveTo(...at(0.86, 8.4 + drop * 0.5), ...at(0.52, 8 + drop), ...at(0.06, 7));
+    p.quadraticCurveTo(...at(-0.16, 0), ...at(-0.08, -6));
+    p.closePath();
+  }, {
+    line: 1.2, ink: T.ink, light: T.light, lx: 1.2, ly: 1.5,
+    inside: c => {
+      const cuff = (t0, t1, color) => { c.fillStyle = color; c.beginPath(); c.moveTo(...at(t0, -14)); c.quadraticCurveTo(...at(t0 + 0.09, 2), ...at(t0, 26)); c.lineTo(...at(t1, 26)); c.quadraticCurveTo(...at(t1 + 0.09, 2), ...at(t1, -14)); c.closePath(); c.fill(); };
+      cuff(0.64, 1.3, P.mint.ink);
+      cuff(0.67, 1.3, P.mint.base);
+      cuff(0.92, 1.3, P.cream.base);
+      cuff(0.905, 0.925, P.mint.ink);
+      // 배래를 따라 도는 그늘은 천 색을 가리지 않고 한 겹으로 깔린다
+      chTone(c, '#2a1470', [at(-0.2, 5), at(0.24, 7.4), at(0.56, 9.4), at(0.86, 6.8), at(1.2, 3.4), at(1.3, 26), at(-0.2, 26)], 0.34);
+    },
+  });
+  chInk(g, T.ink, 1.1, [at(0.02, 5.4), at(0.24, 2.6), at(0.46, 3.4)], 0.9, 0);
+  chInk(g, T.ink, 0.9, [at(0.06, 1), at(0.24, -1.4), at(0.4, -1.2)], 0.7, 0);
+}
+// 버선과 꽃신(원점 = 발목)
+function dlFoot(g, P, dim = false) {
+  const S = dim ? { base: P.sock.shade, light: P.sock.base, shade: '#8f7cc6', ink: P.sock.ink } : P.sock;
+  const M = dim ? { base: P.mint.shade, light: P.mint.base, shade: P.mint.deep, ink: P.mint.ink } : P.mint;
+  penPart(g, S.base, p => chCurve(p, [[-6, -13, 1], [-6.4, -3], [-7.8, 4], [-6, 8, 1], [12, 7, 1], [10.6, 2.6], [6.6, 0], [5.6, -5], [5.8, -13, 1]]), { line: 1.1, ink: S.ink, shade: S.shade, light: S.light, sx: 2.2, sy: 1.4, lx: 1, ly: 0.8 });
+  chInk(g, S.ink, 0.8, [[5.4, -1], [1.6, 0.4], [-1.6, -0.4]], 0.8, 0);
+  // 앞코가 들린 꽃신
+  penPart(g, M.base, p => { p.moveTo(-8.4, 3); p.bezierCurveTo(-4, 8, 1, 7.6, 5, 4.4); p.bezierCurveTo(9, 2.6, 12.6, 1.6, 15.2, -3); p.bezierCurveTo(17.6, 2.6, 16.6, 8, 12.8, 11.4); p.quadraticCurveTo(2, 12.6, -7.6, 11.4); p.bezierCurveTo(-9.6, 9, -9.4, 6, -8.4, 3); p.closePath(); }, { shade: M.shade, light: M.light, sx: 1.2, sy: 2.8, lx: 0.8, ly: 1.4, line: 1.2, ink: M.ink, inside: c => { c.strokeStyle = M.ink; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-12, 11.6); c.quadraticCurveTo(2, 13, 14, 11); c.stroke(); } });
+  chInk(g, M.light, 1.1, [[-7, 5.4], [0.6, 8.6], [8, 4.6]], 0.3, 0);
+  penBlob(g, CH_GOLD.base, 9.4, 5.8, 1.7, 1.7, 0, { line: 0.9, ink: CH_GOLD.ink });
+}
+function dlLeg(g, P, x, hipX, hipY, st, dim) {
+  const ax = x + st.dx;
+  const ay = -10.8 - st.up;
+  penLimb(g, dim ? '#8f7cc6' : P.sock.shade, 9.6, p => { p.moveTo(hipX, hipY); p.quadraticCurveTo((hipX + ax) / 2 + 3, (hipY + ay) / 2 - 2, ax - Math.sin(st.turn) * -4, ay - 8); }, { inner: 1.1, ink: P.sock.ink });
+  g.save();
+  g.translate(ax, ay);
+  g.rotate(st.turn);
+  g.scale(0.92, 0.92);
+  dlFoot(g, P, dim);
+  g.restore();
+}
+// 쓰러짐: 치마를 펼치고 주저앉아 두 손을 모은다. 바늘은 옆에 눕는다
+function dlDown(g, f) {
+  const P = DL_PAL;
+  const K = chStride(f, false, 0, 0, 0);
+  const U = P.skirt;
+  const T = P.top;
+  penShadow(g, 21, 5, 0.42);
+  return chStage(g, function* (g2) {
+    g2.save(); g2.translate(26, -5); g2.rotate(1.52); dlNeedle(g2, P); g2.restore();
+    g2.save(); g2.translate(-2, 20); dlBraid(g2, P, K, 1.1); g2.restore();
+    yield;
+    // 바닥에 둥글게 퍼진 치마
+    const root = [0, -86];
+    const hem = [[43, -4], 0.4, [33, -4.6], 0.4, [24, 1.4], 0.4, [12, -3.6], 0.4, [1, 2.4], 0.4, [-11, -3.6], 0.4, [-23, 1.6], 0.4, [-34, -4.4], 0.4, [-45, -3]];
+    penPart(g2, U.base, p => { p.moveTo(-12, -37); p.lineTo(12, -37); p.bezierCurveTo(26, -32, 40, -20, ...hem[0]); chHem(p, root, hem); p.bezierCurveTo(-42, -20, -28, -32, -12, -37); p.closePath(); }, {
+      line: 1.2, ink: U.ink, light: U.light, lx: 1.2, ly: 1.4,
+      inside: c => {
+        chFade(c, 0, -36, 0, -14, [[0, U.deep], [1, U.base]]);
+        for (const x of [33, 12, -11, -34]) chInk(c, U.shade, 8, [[x + 2, 1], [x * 0.7 + 1, -18], [x * 0.36, -34]], 1, 0);
+        dlEdge(c, q => { q.moveTo(...hem[0]); chHem(q, root, hem); }, [[U.ink, 13.4], [P.mint.base, 11.6], [P.mint.shade, 8.4], [P.mint.base, 6.8], [P.mint.light, 1.8]]);
+      },
+    });
+    for (const x of [33, 12, -11, -34]) chInk(g2, U.ink, 1.1, [[x, -4], [x * 0.74, -18], [x * 0.4, -33]], 1, 0);
+    for (const [s, a, b] of [[-1, [-37, -11], [-19, -9.6]], [1, [36, -12], [20, -10]]]) {
+      const trim = q => { q.moveTo(s * 5, -34); q.quadraticCurveTo(b[0] * 0.7, b[1] - 6, ...b); q.quadraticCurveTo((a[0] + b[0]) / 2, a[1] + 4, ...a); };
+      penPart(g2, T.base, p => { trim(p); p.bezierCurveTo(a[0] * 0.94, -22, s * 22, -34, s * 12, -38); p.closePath(); }, { line: 1.2, ink: T.ink, light: T.light, lx: 1.2, ly: 1.2, shade: T.shade, sx: 2, sy: 2, inside: c => dlEdge(c, trim, [[P.mint.ink, 8], [P.mint.shade, 6.4], [P.mint.base, 4.8]]) });
+    }
+    yield;
+    g2.save(); g2.translate(1, 25); dlTop(g2, P, K, false, 0.66); g2.restore();
+    chKnuckle(g2, 5, -13.4, 5, DL_HAND, 0.4);
+    dlSleeve(g2, P, [14, -35], [11, -17], 7, 1);
+    dlSleeve(g2, P, [-14, -36], [-2, -16.6], 7, -1);
+    yield;
+    g2.save();
+    g2.translate(9, -65);
+    g2.rotate(0.24);
+    g2.scale(0.95, 0.95);
+    dlHead(g2, { mood: 'sad', blink: true, K });
+    g2.restore();
+  }, CH_MOON);
+}
+function heroDrawDaol(g, f, moving, pose, guard, look = '') {
+  if (pose === 'down') return dlDown(g, f);
+  const L = chLook(look);
+  const P = DL_PAL;
+  const K = chStride(f, moving, 12, 7, 4);
+  const r = K.run;
+  if (pose !== 'bust') penShadow(g, 14, 4.2, 0.42);
+  const w = K.late * 0.24 - r * 1.2;
+  const headAt = (g2, fn) => { g2.save(); g2.translate(3 + r * 3, -90.6); g2.rotate(r * -0.04 + Math.sin(K.ph) * 0.02); g2.scale(0.95, 0.95); fn(); g2.restore(); };
+  const lift = g2 => { g2.save(); g2.rotate(r * 0.08); g2.translate(0, -K.bob - CH_WAIST); };
+  // 빛실: 바늘귀에서 몸 뒤를 돌아 손끝으로
+  const thread = p => { p.moveTo(29.6, -15); p.bezierCurveTo(48, 0 + K.flap, 14, 6 - K.flap, -10, 0 + K.flap); p.bezierCurveTo(-46 - r * 8, -8, -54 - r * 10, -30 + K.flap, -25, -33); };
+  const paint = function* (g2) {
+    lift(g2);
+    if (L.halo) chHalo(g2, 1 + r * 3, -94);
+    dlSpool(g2, P, K);
+    dlTail(g2, P, K);
+    dlBraid(g2, P, K);
+    yield;
+    if (pose !== 'bust') {
+      penLine(g2, L.el ? `${L.el.glow}99` : 'rgba(96,240,210,0.5)', L.el ? 6 : 5.2, thread);
+      penLine(g2, L.el ? L.el.core : '#e6fff8', 2, thread);
+    }
+    headAt(g2, () => {
+      dlBun(g2, P, K);
+      penPart(g2, P.hairShade, p => { p.ellipse(-2, 0, 23.6, 25.6, 0, 0, TAU); p.closePath(); }, { line: 1.2, ink: P.hairInk, inside: c => chPool(c, -4, 10, 26, P.hairDeep, 0.9) });
+    });
+    g2.restore();
+    if (pose !== 'bust') {
+      const [a, b] = moving ? [K.foot(Math.PI), K.foot(0)] : [{ dx: 1.6, up: 1.3, turn: -0.03 }, { dx: 0, up: 0, turn: 0 }];
+      dlLeg(g2, P, 8, 6 + r * 3, -33 - K.bob, a, true);
+      dlLeg(g2, P, -6, -5 + r * 3, -33 - K.bob, b, false);
+    }
+    yield;
+    lift(g2);
+    dlSkirt(g2, P, K);
+    dlTop(g2, P, K, guard);
+    yield;
+    if (pose !== 'bust') {
+      const hx = 32;
+      const hy = -44 + Math.sin(K.ph) * (r ? 2 : 0.8);
+      const lean = 0.1 + r * 0.12 + Math.sin(K.ph) * (moving ? 0.05 : 0.012);
+      g2.save(); g2.translate(hx, hy); g2.rotate(lean); dlNeedle(g2, P, L.el); g2.restore();
+      chGrip(g2, hx, hy, 5.2, DL_HAND, lean);
+      dlSleeve(g2, P, [14, -60], [26.6, hy - 1.4], 9, 1);
+      // 몸 앞쪽 팔: 서면 실을 고르고, 뛰면 흔든다
+      const s = Math.sin(K.ph + Math.PI) * r;
+      const wx = r ? -27 + s * 13 : -26;
+      const wy = r ? -41 - Math.abs(s) * 3 : -40;
+      chKnuckle(g2, wx + (r ? 0.6 : 1), wy + 4.4, 5, DL_HAND, 0.9, r ? 1 : 1);
+      dlSleeve(g2, P, [-14, -61], [wx, wy], 9, -1);
+    }
+    if (guard) chMuffler(g2, K, CH_GUARD);
+    yield;
+    headAt(g2, () => {
+      dlFace(g2, P, { blink: !moving && Math.abs(f - 5) < 0.01, run: r, shape: dlFront(w) });
+      dlBrows(g2, P, 'calm');
+      dlFrontHair(g2, P, w);
+      if (L.star > 0) chStar(g2, 18, -26, L.starEvo ? 15 : 9.6 + L.star * 0.8, L.starEvo, -Math.PI / 2 + 0.3);
+    });
+    g2.restore();
+  };
+  return chStage(g, paint, chLight(CH_MOON, L.el));
 }
 
 // ── src/render/propArt.js ──
@@ -24360,6 +25145,9 @@ function mbDrawCrown(g) {
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
+
+
+
 
 
 
@@ -59003,6 +59791,8 @@ function runHistory(profile) {
 
 
 
+
+
 const PT_FACE_PX = 160;
 const PT_BUST_W = 504; // 넓은 칸(펼친 폴드)에서도 얼굴이 글자 위에 오게 가로로 넓게 굽고, 좁은 칸은 양옆을 잘라 쓴다
 const PT_BUST_H = 288;
@@ -59686,6 +60476,7 @@ const uiCharFace = id => (UI_HERO_FACE_ID[id] ? faceSvg(UI_HERO_FACE_ID[id]) : '
 
 
 
+
 const CDX_PX = 176;
 const CDX_BG = Object.freeze({
   sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
@@ -59773,6 +60564,81 @@ function cdxCoin() {
   if (typeof document === 'undefined') return '';
   if (!cdxCoinUrl) cdxCoinUrl = itCoinSprite().toDataURL('image/png');
   return `<img class="coin-ic" src="${cdxCoinUrl}" alt="" draggable="false">`;
+}
+
+// ── src/render/heroShot.js ──
+// 조종하는 세 사람의 큰 그림(시작 화면 · 결과). 그리는 법은 heroPio · heroDaol · heroDodam에 있다
+
+
+
+
+
+// 여덟 장을 한 번씩만 구워 두고 사이를 섞는다.
+// 크게 그리면 한 장에 획이 수백 개라, 매 장 새로 그리던 시작 화면이 가장 무거운 화면이 된다. f는 소수도 된다. px = 그림 단위 하나가 차지하는 화면 점 수
+// 처음 한 장만 바로 굽고, 나머지는 부를 때마다 한 토막씩 구우며 그동안은 가까운 앞 장으로 버틴다
+const CH_WHO = Object.freeze({ pio: heroDrawPio, daol: heroDrawDaol, dodam: heroDrawDodam });
+const CH_SHOTS = 20;
+const chShots = new Map();
+const chShotSheets = [null, null];
+let chWait = null; // 토막 내어 굽는 중인 한 장 { set, id, canvas, steps }
+let chMix = null;
+const chShotF = i => (i === 5 ? 5.02 : i); // 꼭 5번 장일 때만 눈을 감는다
+function chShotNew(set, who, f, px, pose, slow) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(CH_BOX.w * CH_SIZE * px);
+  canvas.height = Math.ceil(CH_BOX.h * CH_SIZE * px);
+  const g = canvas.getContext('2d');
+  g.setTransform(px, 0, 0, px, -CH_BOX.x * CH_SIZE * px, -CH_BOX.y * CH_SIZE * px);
+  const draw = () => CH_WHO[who](g, f, false, pose, false, '');
+  const id = `${set}|${f}`;
+  if (slow) chWait = { set, id, canvas, steps: heroSteps(draw, chShotSheets) };
+  else { draw(); chShotKeep(id, canvas); }
+  return canvas;
+}
+function chShotKeep(id, canvas) {
+  chShots.delete(id);
+  if (chShots.size >= CH_SHOTS) chShots.delete(chShots.keys().next().value);
+  chShots.set(id, canvas);
+}
+function chShotHad(id) {
+  const had = chShots.get(id);
+  if (had) chShotKeep(id, had); // 최근에 쓴 것이 남는다
+  return had || null;
+}
+function heroShot(g, who, f, px, pose = null) {
+  const name = CH_WHO[who] ? who : 'pio';
+  const q = Math.min(12, px);
+  const set = `${name}|${q.toFixed(2)}|${pose || ''}`;
+  if (chWait && chWait.set !== set) chWait = null;
+  if (chWait && (!chWait.steps || chWait.steps.next().done)) { chShotKeep(chWait.id, chWait.canvas); chWait = null; }
+  const i = Math.floor(f) % CH_FRAMES;
+  let mix = f - Math.floor(f);
+  const need = k => {
+    const had = chShotHad(`${set}|${k}`);
+    if (!had && !chWait) chShotNew(set, name, k, q, pose, true);
+    return had;
+  };
+  let a = need(mix > 0.01 ? chShotF(i) : i);
+  if (!a) {
+    mix = 0;
+    for (let k = 1; k < CH_FRAMES && !a; k++) a = chShotHad(`${set}|${chShotF((i + CH_FRAMES - k) % CH_FRAMES)}`);
+    if (!a) { chWait = null; a = chShotNew(set, name, chShotF(i), q, pose, false); }
+  }
+  let shot = a;
+  const b = mix > 0.01 ? need(chShotF((i + 1) % CH_FRAMES)) : null;
+  if (b) {
+    const [canvas, c] = chSheet(chMix, a.width, a.height);
+    chMix = canvas;
+    c.globalAlpha = 1 - mix;
+    c.drawImage(a, 0, 0);
+    c.globalCompositeOperation = 'lighter'; // 두 장의 몫을 더해 정확히 한 장이 되게(빛 번짐이 아니다)
+    c.globalAlpha = mix;
+    c.drawImage(b, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    shot = canvas;
+  }
+  g.drawImage(shot, 0, 0, a.width, a.height, CH_BOX.x * CH_SIZE, CH_BOX.y * CH_SIZE, a.width / q, a.height / q);
 }
 
 // ── src/ui/titleArt.js ──

@@ -5,7 +5,9 @@
 // 둘 다 한 번 구워 data URL로 돌려준다. 캔버스가 없는 곳(노드 테스트)에서는 빈 문자열.
 import { TAU } from '../core/math.js';
 import { figDrawPerson } from './figureArt.js';
-import { heroDrawDaol, heroDrawDodam, heroDrawPio } from './heroArt.js';
+import { heroDrawPio } from './heroPio.js';
+import { heroDrawDaol } from './heroDaol.js';
+import { heroDrawDodam } from './heroDodam.js';
 
 const PT_FACE_PX = 160;
 const PT_BUST_W = 504; // 넓은 칸(펼친 폴드)에서도 얼굴이 글자 위에 오게 가로로 넓게 굽고, 좁은 칸은 양옆을 잘라 쓴다
