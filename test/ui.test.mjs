@@ -965,8 +965,9 @@ test('360×640 나루 HUD: 밤 이름표 → 너울 말풍선 → 배다리 ✕(
     await withProfile(page, OWNER);
     // 판 시작: 밤 이름표(힌트 자리, 잠깐)
     await page.evaluate(() => { const a = window.__afterlight; a.start({ night: 'ferry', firstNight: false, event: 'fogBridge', seed: 11 }); a.fastForward(0.05); });
-    assert.ok(await visible(page, '#night-card'), '밤 이름표');
-    assert.match(await page.textContent('#night-card'), /안개 나루/);
+    // 잠깐만 떠 있는 이름표라 보이는지와 글을 한 번에 읽는다
+    const nightCard = await page.evaluate(() => { const el = document.querySelector('#night-card'); return el.hidden || !el.getBoundingClientRect().width ? '' : el.textContent; });
+    assert.match(nightCard, /안개 나루/);
     assertLayout(await rects(page, HUD_PARTS), 360, 640, '나루 시작');
     // 130초 예고: 너울의 얼굴이 붙은 말풍선
     // v0.23 안내 줄은 고르기(2.2초)를 거쳐 뜬다: 화면의 말풍선(너울)을 기다린다
@@ -992,14 +993,15 @@ test('360×640 나루 HUD: 밤 이름표 → 너울 말풍선 → 배다리 ✕(
     // 220초: 해오라기 — 막대는 해오라기 아이콘·이름표, 새벽 바 보스 표식도 해오라기
     const heron = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.bossType === "heron" && hud.bossHp > 0' });
     assert.ok(heron.ok, '해오라기 등장을 못 찾음');
+    // 이름표는 등장 1~2초 뒤(힌트·배너가 있으면 조용해진 뒤) 펼쳐져 실제 시간으로 3초만 보인다.
+    // 그래서 남아 있는 항목(아이콘·이름·표식)보다 먼저 기다린다: 느린 컴퓨터에서 뒤로 미루면 이미 접힌 뒤에 찾게 된다
+    await page.waitForSelector('#boss-row.named', { timeout: 20000 });
+    assertLayout(await rects(page, HUD_PARTS), 360, 640, '해오라기');
+    assert.deepEqual(await overflowX(page), [], '해오라기 가로 넘침');
     assert.equal(await page.getAttribute('#boss-row', 'data-boss'), 'heron');
     assert.match(await page.getAttribute('#boss-row', 'aria-label'), /안개 해오라기/);
     assert.equal(await page.textContent('#boss-name'), '안개 해오라기');
     assert.ok(await page.evaluate(() => document.querySelector('#dawn-boss').classList.contains('heron')), '새벽 바 보스 표식');
-    // 이름표는 등장 뒤 잠깐(힌트·배너가 있으면 조용해진 뒤) 펼쳐진다
-    await page.waitForSelector('#boss-row.named', { timeout: 10000 });
-    assertLayout(await rects(page, HUD_PARTS), 360, 640, '해오라기');
-    assert.deepEqual(await overflowX(page), [], '해오라기 가로 넘침');
     assert.deepEqual(env.errors, []);
   } finally {
     await env.close();
