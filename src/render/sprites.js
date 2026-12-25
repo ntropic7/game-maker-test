@@ -5,6 +5,7 @@ import { TAU } from '../core/math.js';
 import { penAir, penMirror } from './pen.js';
 import { hopPose } from './gait.js';
 import { vxWhiten } from './vfxArt.js';
+import { brushKeep, brushMob } from './brush.js';
 import { FIG_BEAT, figDrawKid, figDrawPerson } from './figureArt.js';
 import { HERO_WALK } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio } from './heroFigure.js';
@@ -226,11 +227,12 @@ export function createSprites() {
   let firsts = new Set();
   let shadeArt = null;
 
-  function blank(spec, flip) {
+  // read = 다 그린 뒤 픽셀을 읽는 그림(붓질): 읽기 좋은 캔버스로 만든다
+  function blank(spec, flip, read = false) {
     const sprite = document.createElement('canvas');
     sprite.width = Math.ceil(spec.w * pixelScale);
     sprite.height = Math.ceil(spec.h * pixelScale);
-    const sctx = sprite.getContext('2d');
+    const sctx = sprite.getContext('2d', read ? { willReadFrequently: true } : undefined);
     sctx.scale(pixelScale, pixelScale);
     sctx.translate(spec.w / 2, spec.foot);
     if (flip) sctx.scale(-1, 1);
@@ -239,7 +241,8 @@ export function createSprites() {
   }
 
   function build(kind, spec, frame, opts, flip) {
-    const [sprite, sctx] = blank(spec, flip);
+    const brushed = Boolean(SP_MOB_ART[kind]);
+    const [sprite, sctx] = blank(spec, flip, brushed && !opts.white);
     // 하얗게 번쩍이는 그림은 이미 구운 같은 자세가 있으면 그것을 하얗게 만든다
     const base = opts.white ? cache.get(keyOf(kind, frame, { ...opts, white: false }, opts.lit, flip)) : null;
     if (base) {
@@ -253,6 +256,10 @@ export function createSprites() {
     spec.draw(sctx, spPhase(spec, frame, opts), opts);
     penAir(false);
     penMirror(0);
+    if (brushed && !opts.white) {
+      brushMob(sctx, pixelScale, spec.foot * pixelScale, spec.art);
+      return brushKeep(sprite);
+    }
     if (opts.white) {
       vxWhiten(sctx, sprite.width, sprite.height); // 피격 번쩍임
     }

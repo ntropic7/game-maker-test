@@ -4,6 +4,7 @@
 import { TAU } from '../core/math.js';
 import { gaitSpeed } from './gait.js';
 import { MB_STEPS, mbHopSlip } from './mobArt.js';
+import { vxHitState } from './vfxArt.js';
 
 // 자세마다 하나. stride = 한 바퀴에 나아가는 거리(그림에서 디딘 발이 뒤로 밀리는 길이로 잰 값), most = 1초에 도는 바퀴의 한도, hz = 시계로 도는 빠르기
 const MG_STEP = Object.freeze({
@@ -25,6 +26,9 @@ const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
 const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08 });
+// 맞는 순간 때린 쪽 반대로 튕기며 젖혀지는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
+const MG_JOLT = 0.17;
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);
@@ -39,6 +43,7 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
   if (g.dir === undefined) {
     g.dir = want;
     g.turned = -9;
+    g.sway = 0;
     g.tilt = 0;
   }
   const steps = MB_STEPS[kind];
@@ -71,7 +76,8 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
     tilt = shoved ? -0.16 : mgClamp(Math.atan2(g.dy, Math.abs(g.dx) + 10) * (charge || MG_PITCH[kind]), charge ? 0.72 : 0.34) * go;
     if (kind === 'boar' && pose === 1 && typeof e.angle === 'number') tilt = mgClamp(Math.atan2(Math.sin(e.angle), Math.abs(Math.cos(e.angle)) + 0.2) * 0.4, 0.5);
   } else if (MG_BANK[kind]) tilt = (g.dx / (g.v + 14)) * MG_BANK[kind] * g.dir;
-  g.tilt += (tilt - g.tilt) * Math.min(1, dt * 11);
+  g.sway += (tilt - g.sway) * Math.min(1, dt * 11);
+  g.tilt = g.sway;
   g.ox = 0;
   g.oy = 0;
   g.thud = false;
@@ -94,6 +100,13 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
     const was = before - Math.floor(before);
     g.thud = (was < 0.84 && lap >= 0.84) || (kind === 'lump' && was < 0.34 && lap >= 0.34);
     g.foot = kind === 'lump' ? (lap < 0.5 ? -1 : 1) : 0;
+  }
+  const hit = vxHitState(e, now);
+  if (hit.age < MG_JOLT && !frozen) {
+    const q = (1 - hit.age / MG_JOLT) ** 2 * (hit.soft ? 0.4 : 1) * (MG_LIGHT[kind] || 0.8);
+    g.ox += hit.kx * 9 * q * size;
+    g.oy += hit.ky * 6 * q * size - 2.5 * q * size;
+    g.tilt += hit.kx * g.dir * 0.36 * q; // 앞에서 맞으면 고개가 젖혀지고, 뒤에서 맞으면 앞으로 숙는다
   }
   return g;
 }

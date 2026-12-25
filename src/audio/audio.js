@@ -1945,9 +1945,11 @@ export function createAudio(options = {}) {
       if (!canPlay('shoot', 110)) return;
       tone({ freq: vary(1500, 0.08), to: 900, type: 'sine', dur: 0.035, vol: 0.016, pri: 0 });
     },
+    // v0.30 맞는 소리: 스치는 숨소리뿐이라 때린 느낌이 없었다(오너 테스트 #9). 짧은 '퍽'(낮은 북 + 마른 소리)
     hit: () => {
-      if (!canPlay('hit', 70)) return;
-      hiss({ dur: 0.04, vol: 0.04, type: 'bandpass', freq: vary(2200, 0.1), q: 1.2, pri: 0 });
+      if (!canPlay('hit', 62)) return;
+      thump(vary(215, 0.12), 88, 0.085, 0.06, 0, 0);
+      hiss({ dur: 0.036, vol: 0.06, type: 'bandpass', freq: vary(2500, 0.14), to: 900, q: 0.9, pri: 0 });
     },
     // 처치: 콤보가 오를수록 펜타토닉으로 한 칸씩 올라간다. 13콤보 이상은 맨 위 세 음을 오간다.
     kill: detail => {
@@ -1955,9 +1957,10 @@ export function createAudio(options = {}) {
       const combo = Math.max(1, detail?.combo || 1);
       const step = combo <= 13 ? combo - 1 : 10 + (combo % 3);
       const f = noteHz(penta(step) - 12);
-      tone({ freq: f, to: f * 0.94, type: 'triangle', dur: 0.11, vol: 0.075, pri: 0 });
-      tone({ freq: f * 2, type: 'sine', dur: 0.07, vol: 0.022, delay: 0.005, pri: 0 });
-      hiss({ dur: 0.05, vol: 0.03, type: 'lowpass', freq: 2400, to: 500, pri: 0 });
+      tone({ freq: f, to: f * 0.94, type: 'triangle', dur: 0.11, vol: 0.06, delay: 0.02, pri: 0 });
+      // v0.30 터지는 몸: 아래로 뚝 떨어지는 '펑'이 먼저, 음은 그 위에 얹힌다
+      thump(vary(260, 0.1), 62, 0.13, 0.09, 0, 0);
+      hiss({ dur: 0.06, vol: 0.05, type: 'lowpass', freq: 3400, to: 500, pri: 0 });
       if (detail?.kind === 'lump') thump(130, 60, 0.14, 0.18, 0, 1);
       // v0.19 새 적: 밤송이는 가시가 부서지는 '바삭', 부엉이는 깃털 '푸스스', 빛갉이는 빛이 풀려나는 작은 '퐁'
       else if (detail?.kind === 'burr') hiss({ dur: 0.06, vol: 0.035, type: 'bandpass', freq: 3200, q: 1.5, delay: 0.01, pri: 0 });

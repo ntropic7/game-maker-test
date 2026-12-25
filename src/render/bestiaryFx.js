@@ -20,14 +20,15 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, SP_MOB_ART } from './sprites.js';
 import { mobFlap, mobPose } from './mobGait.js';
 import { bdBadge, bdDraw } from './markerArt.js';
-import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_STEPS, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
-import { vxHitState, vxWhiten } from './vfxArt.js';
+import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_STEPS, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawHeron, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
+import { VX_FOE, vxHitState, vxWhiten } from './vfxArt.js';
+import { brushKeep, brushMob } from './brush.js';
 import { BA_R, baLeapPose, baPoseFor, baCenter, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 
 const BX_PX = 2; // 굽기 해상도(월드 1단위당 픽셀). 폰(390폭, 배율 2)은 약 1.77이라 조금 넉넉하다.
 const BX_INK = '#140f1f';
 const BX_FRAMES = 8;
-const BX_TELE_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 흰 깜빡임
+const BX_TELE_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 짙은 빨강으로 깜빡인다
 const BX_BURR_CHARGE = 0.8; // 밤송이 부풀기(예고)
 const BX_BURR_COOL = 3.2; // 밤송이 쿨(쏜 직후 0.55초는 가시가 처진 "쉬기" 자세)
 const BX_SPINE_LIFT = 14; // 가시는 땅 자리(x, y)에서 이만큼 띄워 그린다(몸 높이로 날아 보이게, 피오 몸과 겹칠 때 맞는다)
@@ -72,11 +73,11 @@ function bxOval(g, x, y, rx, ry, fill) {
   g.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
   g.fill();
 }
-function bxCanvas(w, h, px) {
+function bxCanvas(w, h, px, read = false) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * px);
   canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', read ? { willReadFrequently: true } : undefined);
   g.scale(px, px);
   return { canvas, g };
 }
@@ -87,15 +88,17 @@ function bxSheet(w, h, foot, poses, draw, still = false, steps = BX_FRAMES) {
   return { w, h, foot, poses, draw, still, steps, frames: [], whites: [] };
 }
 function bxBake(sheet, pose, f, white) {
-  const { canvas, g } = bxCanvas(sheet.w, sheet.h, BX_PX);
+  const { canvas, g } = bxCanvas(sheet.w, sheet.h, BX_PX, !white);
   g.translate(sheet.w / 2, sheet.foot);
   g.lineJoin = 'round';
   g.lineCap = 'round';
   sheet.draw(g, pose, (f * 8) / sheet.steps);
   if (white) {
     vxWhiten(g, canvas.width, canvas.height);
+    return canvas;
   }
-  return canvas;
+  brushMob(g, BX_PX, sheet.foot * BX_PX, sheet.grow || 1);
+  return brushKeep(canvas);
 }
 function bxFrame(sheet, pose, at, white) {
   const f = white ? at - (at & 1) : at; // 번쩍이는 흰 그림은 한 장 걸러 굽는다
@@ -107,102 +110,6 @@ function bxFrame(sheet, pose, at, white) {
     list[i] = c;
   }
   return c;
-}
-
-// ── 나루 도둑 = 해오라기(night heron) 꼴: 부엉이와 같은 앞모습·날갯짓·눈 자리. 검푸른 머리깃(복면 대신)과 흰 뺨,
-// 뒤로 날리는 흰 댕기 깃 둘(복면 끈 자리), 회색 날개 끝은 짙게, 단검 같은 부리, 늘어진 노란 다리. 눈은 붉게(조명 위). ──
-function bxDrawNightHeron(g, pose, f) {
-  const ph = (f / BX_FRAMES) * TAU;
-  const flap = Math.sin(ph);
-  const raise = 0.12 + flap * 0.62;
-  // 댕기 깃 둘(머리 뒤로 날린다)
-  const wave = Math.sin(ph * 2) * 1.8;
-  for (const [y0, len, k] of [[-9.4, 12, 1], [-8.2, 9, 0.6]]) {
-    bxInk(g, '#f4f8fa', () => {
-      g.moveTo(5.5, y0);
-      g.quadraticCurveTo(5.5 + len * 0.5, y0 - 1.5 + wave * k, 5.5 + len, y0 + 1 + wave * k);
-      g.quadraticCurveTo(5.5 + len * 0.5, y0 + 0.6 + wave * k * 0.5, 5.6, y0 + 1.4);
-      g.closePath();
-    }, 0.7);
-  }
-  // 날개(회색, 끝깃은 짙게)
-  for (const side of [-1, 1]) {
-    g.save();
-    g.translate(side * 6.4, -2.4);
-    g.rotate(-side * raise);
-    const wing = g.createLinearGradient(0, 0, side * 25, 0);
-    wing.addColorStop(0, '#9aa4b6');
-    wing.addColorStop(0.62, '#606a7c');
-    wing.addColorStop(0.7, '#323a48');
-    wing.addColorStop(1, '#242a36');
-    bxInk(g, wing, () => {
-      g.moveTo(0, -3.4);
-      g.quadraticCurveTo(side * 10, -9.6, side * 22, -6.6);
-      g.lineTo(side * 25.6, -2.4);
-      g.lineTo(side * 21.4, -0.6);
-      g.lineTo(side * 23, 2.2);
-      g.lineTo(side * 17.6, 2.2);
-      g.lineTo(side * 18.4, 5.2);
-      g.lineTo(side * 12.6, 4.6);
-      g.lineTo(side * 12.2, 7.4);
-      g.quadraticCurveTo(side * 5, 6, 0, 4);
-      g.closePath();
-    }, 1.2);
-    g.strokeStyle = 'rgba(206,216,230,0.55)';
-    g.lineWidth = 0.8;
-    g.beginPath();
-    g.moveTo(side * 4, -1.6);
-    g.quadraticCurveTo(side * 11, -4.4, side * 17, -3.6);
-    g.stroke();
-    g.restore();
-  }
-  // 늘어진 노란 다리와 발가락
-  g.strokeStyle = BX_INK;
-  g.lineWidth = 2.4;
-  g.beginPath();
-  for (const side of [-1, 1]) {
-    g.moveTo(side * 2.6, 9);
-    g.lineTo(side * 3.6, 15.4);
-  }
-  g.stroke();
-  g.strokeStyle = '#e8c040';
-  g.lineWidth = 1.3;
-  g.stroke();
-  g.beginPath();
-  for (const side of [-1, 1]) {
-    g.moveTo(side * 3.6, 15.4);
-    g.lineTo(side * 2.2, 17);
-    g.moveTo(side * 3.6, 15.4);
-    g.lineTo(side * 5, 17);
-  }
-  g.stroke();
-  // 몸통(검푸른 등, 흰 가슴)
-  const body = g.createRadialGradient(-3, -4, 1, 0, 1, 13);
-  body.addColorStop(0, '#5a6a80');
-  body.addColorStop(0.6, '#2e3a4c');
-  body.addColorStop(1, '#161e2a');
-  bxInk(g, body, () => g.ellipse(0, 1.5, 9.8, 12, 0, 0, TAU), 1.4);
-  bxOval(g, 0, 5, 6.4, 7.6, '#e2e8ee');
-  g.strokeStyle = 'rgba(150,164,184,0.8)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  for (const x of [-2.4, 0, 2.4]) {
-    g.moveTo(x, 1.6);
-    g.lineTo(x * 1.1, 9.6);
-  }
-  g.stroke();
-  // 머리: 흰 뺨 위에 검푸른 머리깃(정수리 → 눈 위)
-  bxOval(g, 0, -4.6, 6.6, 4.4, '#eef2f6');
-  bxInk(g, '#18222e', () => {
-    g.moveTo(-7.6, -5.6);
-    g.quadraticCurveTo(-7.4, -13.2, 0, -13.4);
-    g.quadraticCurveTo(7.4, -13.2, 7.6, -5.6);
-    g.quadraticCurveTo(3.6, -8.6, 0, -8);
-    g.quadraticCurveTo(-3.6, -8.6, -7.6, -5.6);
-    g.closePath();
-  }, 1);
-  // 단검 같은 부리(아래로)
-  bxInk(g, '#2c3036', () => { g.moveTo(-1.3, -3.6); g.lineTo(1.3, -3.6); g.lineTo(0.4, 3.2); g.closePath(); }, 0.8);
 }
 
 // ── 우두머리 왕관(작은 금관 + 붉은 보석). v0.21 큰 멧돼지(nightBeasts)도 같은 왕관을 쓴다 ──
@@ -368,6 +275,7 @@ function bxBigSheet(kind, look) {
       }, false, spec.steps);
     }
   }
+  if (sheet) sheet.grow = k; // 붓 자국 크기를 몸에 맞춘다
   look.big[kind] = sheet;
   return sheet;
 }
@@ -411,8 +319,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   let streamDirX = 1;
   let streamDirY = 0;
   let ringFlashT = 9;
-  let ringCx = 0;
-  let ringCy = 0;
   let killsThisFrame = 0;
   const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const wormEye = { x: 0, y: 0 };
@@ -672,8 +578,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         if (event.kind === 'ring' && lastState) {
           ringWarnUntil = -1;
           ringFlashT = 0;
-          ringCx = event.x ?? lastState.player.x;
-          ringCy = event.y ?? lastState.player.y;
           if (event.r) ringR = event.r;
         }
         if (event.kind === 'stream') {
@@ -1377,7 +1281,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  // 물결 「나방 떼 돌진」: 띠가 오는 방향으로 보라 바람 줄기가 화면을 가로질러 흐른다(예고 동안 점점 짙게)
+  // 물결 「나방 떼 돌진」: 띠가 오는 방향으로 바람 줄기가 화면을 가로질러 흐른다(예고 동안 점점 짙게)
   function drawStreamWind(state) {
     if (clock >= streamUntil) return;
     const left = streamUntil - clock;
@@ -1390,7 +1294,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#b47aff';
+    ctx.strokeStyle = '#ff8a86';
     ctx.lineWidth = 2.2;
     for (let i = 0; i < 14; i++) {
       const lane = (bxHash(i, 5) - 0.5) * 2 * half;
@@ -1408,40 +1312,48 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.restore();
   }
 
-  // 물결 「나방 포위」: 예고 동안 피오 둘레 330에 보라 점선 고리, 시작하면 번쩍
+  // 몹이 몰려올 방향을 가리키는 빨간 겹화살(검붉은 테). 몹 쪽 표시는 모두 빨강이다
+  function foeChevron(x, y, angle, s, alpha) {
+    if (alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(s, s);
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const off of [-8, 5]) {
+      ctx.moveTo(off - 7, -12);
+      ctx.lineTo(off + 6, 0);
+      ctx.lineTo(off - 7, 12);
+    }
+    ctx.strokeStyle = VX_FOE.ink;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.strokeStyle = VX_FOE.line;
+    ctx.lineWidth = 4.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+  // 물결 「나방 포위」: 사방에서 안쪽을 가리키는 빨간 화살 여덟. v0.30: 보라 점선 고리는 무슨 뜻인지 읽히지 않았고, 접은 화면에서는 위아래만 보였다
   function drawRingWave(state) {
     const warn = clock < ringWarnUntil;
-    if (!warn && ringFlashT > 0.9) return;
+    if (!warn && ringFlashT > 0.6) return;
     const pl = state.player;
-    const R = ringR;
-    ctx.save();
-    ctx.lineCap = 'round';
-    if (warn) {
-      const pulse = 0.5 + 0.5 * Math.sin(clock * 6);
-      ctx.setLineDash([14, 12]);
-      ctx.lineDashOffset = clock * 30;
-      ctx.strokeStyle = 'rgba(40,8,50,0.5)';
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.arc(pl.x, pl.y, R, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = '#d282ff';
-      ctx.globalAlpha = 0.35 + 0.35 * pulse;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-    } else {
-      const k = ringFlashT / 0.9;
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 1 - k;
-      ctx.strokeStyle = '#d8a0ff';
-      ctx.lineWidth = 10 * (1 - k) + 2;
-      ctx.beginPath();
-      ctx.arc(ringCx, ringCy, R * (1 - 0.12 * easeOutCubic(k)), 0, TAU);
-      ctx.stroke();
+    const halfW = camera.viewW / 2 - 24;
+    const top = camera.viewH / 2 - 150 / camera.zoom; // 위쪽 HUD 자리를 비운다
+    const low = camera.viewH / 2 - 40;
+    const beat = warn ? (clock * 1.7) % 1 : 1;
+    const gone = warn ? 0 : ringFlashT / 0.6;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + TAU / 16;
+      const c = Math.cos(a);
+      const n = Math.sin(a);
+      const far = Math.min(ringR, halfW / Math.max(1e-3, Math.abs(c)), (n < 0 ? top : low) / Math.max(1e-3, Math.abs(n)));
+      const d = far - 16 * beat - 46 * easeOutCubic(gone);
+      foeChevron(pl.x + c * d, pl.y - 12 + n * d, a + Math.PI, 1, (warn ? 0.45 + 0.5 * Math.sin(beat * Math.PI) : 1 - gone));
     }
-    ctx.restore();
   }
 
   // ── 적 탄(가시): 바늘 + 붉은 후광 + 짧은 꼬리 ──
@@ -1499,7 +1411,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   // ── 효과(입자 아래): 사건 빛 고리 ──
   function drawFx(state) {}
 
-  // ── 맨 위 월드 레이어: 예고(빨강 = 피하기, 보라 점선 = 주민 노림), 눈, 우두머리 왕관·체력 막대 ──
+  // ── 맨 위 월드 레이어: 예고(빨강), 눈, 우두머리 왕관·체력 막대 ──
   function drawTop(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
     for (let i = 0; i < recN; i++) {
@@ -1538,7 +1450,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.strokeStyle = 'rgba(30,6,6,0.55)';
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.globalAlpha = white ? 1 : 0.45 + 0.5 * k;
     ctx.lineWidth = white ? 3 : 2.4;
     ctx.stroke();
@@ -1574,7 +1486,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     ctx.strokeStyle = 'rgba(24,6,36,0.6)';
     ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#c86eff';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.globalAlpha = white ? 1 : 0.55 + 0.45 * k;
     ctx.lineWidth = 3.4;
     ctx.stroke();
@@ -1613,7 +1525,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         ctx.strokeStyle = 'rgba(30,6,6,0.55)';
         ctx.lineWidth = 6;
         ctx.stroke();
-        ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+        ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
         ctx.globalAlpha = white ? 1 : 0.5 + 0.5 * k;
         ctx.lineWidth = white ? 3.4 : 2.8;
         ctx.stroke();
@@ -1624,7 +1536,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
           const ph = (clock * 1.6 + i / 3) % 1;
           const rr = r0 + ph * (90 + 60 * k);
           ctx.globalAlpha = (1 - ph) * (white ? 1 : 0.4 + 0.5 * k);
-          ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+          ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(v.cx, v.cy, rr, 0, TAU);
@@ -1646,14 +1558,14 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.save();
       ctx.translate(e.x, e.y - 14);
       ctx.rotate(Math.atan2(dy / d, dx / d));
-      ctx.fillStyle = 'rgba(255,60,60,0.07)';
+      ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
-      ctx.fillStyle = white ? 'rgba(255,255,255,0.3)' : 'rgba(255,70,60,0.22)';
+      ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
       ctx.fillRect(0, -half, length * k, half * 2);
-      ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = 3;
       ctx.strokeRect(0, -half, length, half * 2);
-      ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.8)';
+      ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
       for (let i = 1; i <= 3; i++) {
         const ax = length * (i / 4);
         ctx.beginPath();
@@ -1685,7 +1597,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.strokeStyle = 'rgba(30,6,6,0.55)';
       ctx.lineWidth = 7;
       ctx.stroke();
-      ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
       ctx.globalAlpha = white ? 1 : 0.5 + 0.5 * k;
       ctx.lineWidth = white ? 4 : 3.2;
       ctx.stroke();
@@ -1979,7 +1891,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     bxEdgeBudget.used = used;
   }
 
-  // 돌진 띠가 들어오는 화면 가장자리(진행 방향의 반대쪽)에 맥동하는 보라 겹화살(진행 방향을 가리킨다)
+  // 돌진 띠가 들어오는 화면 가장자리(진행 방향의 반대쪽)에 맥동하는 빨간 겹화살(진행 방향을 가리킨다)
   function drawStreamEdge(w, h) {
     const cx = w / 2;
     const cy = (h + BX_EDGE_TOP) / 2;
@@ -1988,29 +1900,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const scale = Math.min((w / 2 - 34) / Math.abs(dx || 1e-6), ((h - BX_EDGE_TOP) / 2 - 34) / Math.abs(dy || 1e-6));
     const x = cx + dx * scale;
     const y = Math.max(cy + dy * scale, Math.abs(cx + dx * scale - cx) < 150 ? 160 : 0);
-    const pulse = 0.65 + 0.35 * Math.sin(clock * 10);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.atan2(streamDirY, streamDirX));
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.5 * pulse;
-    ctx.drawImage(glowSprite('#c9a2ff', 32), -30, -30, 60, 60);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.95;
-    ctx.lineJoin = 'round';
-    for (const off of [-9, 5]) {
-      ctx.beginPath();
-      ctx.moveTo(off - 8, -13);
-      ctx.lineTo(off + 6, 0);
-      ctx.lineTo(off - 8, 13);
-      ctx.strokeStyle = 'rgba(20,10,30,0.8)';
-      ctx.lineWidth = 8;
-      ctx.stroke();
-      ctx.strokeStyle = '#d8b0ff';
-      ctx.lineWidth = 4.4;
-      ctx.stroke();
-    }
-    ctx.restore();
+    foeChevron(x, y, Math.atan2(streamDirY, streamDirX), 1.12, 0.78 + 0.22 * Math.sin(clock * 10));
   }
 
   return {
@@ -2045,7 +1935,7 @@ const BX_SHEETS = {
   burr: bxSheet(66, 68, 50, 3, mbDrawBurr, false, MB_STEPS.burr),
   apple: bxSheet(54, 70, 61, 1, mbDrawApple, false, MB_STEPS.apple),
   worm: bxSheet(40, 26, 19, 1, mbDrawWorm, false, MB_STEPS.worm),
-  owl: bxSheet(80, 66, 34, 1, mbDrawOwl, false, MB_STEPS.owl),
+  owl: bxSheet(92, 72, 38, 1, mbDrawOwl, false, MB_STEPS.owl),
 };
 // 나루(2탄) 생김새: 이끼 빛갉이, 마름 열매(밤송이 자리), 불은 자두, 물빛 애벌레, 해오라기(부엉이 자리), 물안개 왕밤송이
 const BX_SHEETS_FERRY = {
@@ -2053,7 +1943,7 @@ const BX_SHEETS_FERRY = {
   burr: bxSheet(66, 68, 50, 3, (g, pose, f) => mbDrawBurr(g, pose, f, MB_BURR.caltrop), false, MB_STEPS.burr),
   apple: bxSheet(54, 70, 61, 1, (g, pose, f) => mbDrawApple(g, pose, f, MB_APPLE.drowned), false, MB_STEPS.apple),
   worm: bxSheet(40, 26, 19, 1, (g, pose, f) => mbDrawWorm(g, pose, f, MB_WORM.mist), false, MB_STEPS.worm),
-  owl: bxSheet(66, 50, 25, 1, bxDrawNightHeron, false, MB_STEPS.owl),
+  owl: bxSheet(92, 74, 38, 1, mbDrawHeron, false, MB_STEPS.owl),
 };
 // 눈빛(mobArt MB_EYES)을 밤별로 묶는다
 const BX_EYE = { gnawer: MB_EYES.gnawer, burr: MB_EYES.burr, apple: MB_EYES.apple, worm: MB_EYES.worm, owl: MB_EYES.owl, moth: MB_EYES.moth, biter: MB_EYES.biter, lump: MB_EYES.lump };

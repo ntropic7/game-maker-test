@@ -230,9 +230,9 @@ export function createParticles(capacity = 1800) {
   // 맞은 자리의 별(여러 발이 한꺼번에 맞으면 앞의 몇 개만: 별이 몹을 덮지 않게)
   let hitsThisFrame = 0;
   function hit(x, y, size = 13, color = 'light') {
-    if (hitsThisFrame >= 6) return;
+    if (hitsThisFrame >= 8) return;
     hitsThisFrame++;
-    spawn({ kind: 'anim', frames: vxHitFrames(color), x, y, size: size * (0.85 + Math.random() * 0.3), endSize: size, life: 0.17, rotation: Math.random() * TAU });
+    spawn({ kind: 'anim', frames: vxHitFrames(color), x, y, size: size * (1.1 + Math.random() * 0.35), endSize: size * 1.35, life: 0.18, rotation: Math.random() * TAU });
   }
 
   return {

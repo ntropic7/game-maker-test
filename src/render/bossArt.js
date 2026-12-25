@@ -7,6 +7,7 @@
 import { TAU, clamp, lerp } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { gaitSpeed } from './gait.js';
+import { brushPart } from './brush.js';
 
 export const BA_R = Object.freeze({ kingBurr: 54, queenSpider: 58, beetle: 66 });
 const BA_INK = '#0d0710';
@@ -838,6 +839,7 @@ const baParts = {
   front1: baPart(-86, -216, 172, 220, g => baBeetleFront(g, true)),
   frontGlow: baPart(-62, -214, 124, 196, g => baBeetleFrontGlow(g)),
 };
+for (const name of Object.keys(baParts)) if (/Glow|qeyes/.test(name)) baParts[name].glow = true; // 빛나는 조각: 붓질하지 않는다
 let baScale = 2;
 // 렌더 배율(카메라 줌 × 화면 배율)이 바뀌면 renderer.resize가 알린다. 그림은 다음에 쓸 때 다시 굽는다
 // 등장 연출이 1.3~1.7배로 당겨 보므로 1.4배 여유를 두고 굽는다(메모리: 셋을 다 구워도 배율 2.6에서 30MB 아래)
@@ -850,11 +852,15 @@ function baBake(part) {
   canvas.width = Math.ceil(part.w * baScale);
   canvas.height = Math.ceil(part.h * baScale);
   const g = canvas.getContext('2d');
-  g.scale(baScale, baScale);
-  g.translate(-part.x0, -part.y0);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  part.draw(g);
+  const paint = c => {
+    c.scale(baScale, baScale);
+    c.translate(-part.x0, -part.y0);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    part.draw(c);
+  };
+  paint(g);
+  if (!part.glow) brushPart(g, paint, baScale, 1.8); // 몸집만큼 큰 붓
   part.canvas = canvas;
   part.scale = baScale;
   part.white = null;

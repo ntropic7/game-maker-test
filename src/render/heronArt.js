@@ -7,6 +7,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { HERON } from '../core/config.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
+import { VX_FOE } from './vfxArt.js';
 
 const HR_SCALE = 1.35; // 아트 단위 → 월드 단위(피오의 약 2.5배: 보스다운 존재감)
 const HR_INK = '#140f1f';
@@ -972,18 +973,18 @@ export function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
     ctx.save();
     ctx.translate(boss.x1, boss.y1);
     ctx.rotate(Math.atan2(dy, dx));
-    ctx.fillStyle = 'rgba(255,60,60,0.08)';
+    ctx.fillStyle = VX_FOE.area;
     ctx.fillRect(0, -half, len, half * 2);
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
     ctx.fillRect(0, -half, len * k, half * 2);
     // 날개 그림자가 차오르는 끝을 따라 미끄러진다.
     ctx.globalAlpha = 0.55;
     ctx.drawImage(hrWingShadow(), len * k - 52, -half * 1.05, 80, half * 2.1);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = 3;
     ctx.strokeRect(0, -half, len, half * 2);
-    ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.8)';
+    ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
     for (let i = 1; i <= 3; i++) {
       const ax = (len - HERON.endRadius) * (i / 4);
       ctx.beginPath();

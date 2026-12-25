@@ -20,7 +20,8 @@ import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from 
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
 import { mobPose } from './mobGait.js';
-import { vxHitState, vxWhiten } from './vfxArt.js';
+import { VX_BOOM_FIT, VX_FOE, vxBoomFrames, vxHitState, vxWhiten } from './vfxArt.js';
+import { brushKeep, brushMob } from './brush.js';
 
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const NB_INK = '#140f1f';
@@ -57,11 +58,11 @@ function nbHash(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
-function nbCanvas(w, h, px) {
+function nbCanvas(w, h, px, read = false) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * px);
   canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', read ? { willReadFrequently: true } : undefined);
   g.scale(px, px);
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -73,11 +74,12 @@ function nbSheet(w, h, foot, poses, draw, steps, scale = 1) {
   return { w: w * scale, h: h * scale, foot: foot * scale, poses, draw, steps, scale, frames: [], whites: [] };
 }
 function nbBake(sheet, pose, f) {
-  const { canvas, g } = nbCanvas(sheet.w, sheet.h, NB_PX);
+  const { canvas, g } = nbCanvas(sheet.w, sheet.h, NB_PX, true);
   g.translate(sheet.w / 2, sheet.foot);
   if (sheet.scale !== 1) g.scale(sheet.scale, sheet.scale);
   sheet.draw(g, pose, (f * 8) / sheet.steps);
-  return canvas;
+  brushMob(g, NB_PX, sheet.foot * NB_PX, sheet.scale);
+  return brushKeep(canvas);
 }
 // 피격 흰 실루엣: 구운 그림을 한 번 찍고 흰색으로 덮는다(몸을 다시 그리지 않는다).
 // 멧돼지 떼가 한꺼번에 맞는 3막에서 흰 그림을 처음 구울 때마다 벡터 몸 전체를 다시 그려 프레임이 튀었다(진짜 판 측정 p90)
@@ -350,12 +352,12 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       }
       case 'wispBoom': {
         const r = event.r || NB_WISP_RING;
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: r * 0.3, endSize: r * 1.1, life: 0.38, color: '#c8f0e4', width: 6 });
-        p.burst(event.x, event.y - 10, n(22), { kind: 'spark', color: '#8ad8c4', speed: 300, life: 0.45, size: 2.6 });
-        p.burst(event.x, event.y - 10, n(10), { kind: 'spark', color: '#b48aff', speed: 240, life: 0.4, size: 2.2 });
-        p.burst(event.x, event.y - 10, n(8), { kind: 'glow', color: '#e8fff4', speed: 140, life: 0.5, size: 6 });
+        // v0.30: 청록 불티와 고리는 우리 무기처럼 보였다. 몹의 터짐은 빨간 가시 하나로
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT, life: 0.42 });
+        p.burst(event.x, event.y - 10, n(14), { kind: 'spark', color: '#ff6a52', speed: 300, life: 0.45, size: 2.6 });
+        p.burst(event.x, event.y - 10, n(6), { kind: 'spark', color: '#8ad8c4', speed: 200, life: 0.4, size: 2 });
         p.burst(event.x, event.y, n(8), { kind: 'smoke', color: 'rgba(54,40,80,0.45)', speed: 90, life: 0.7, size: 9, endSize: 18, additive: false, gravity: -30 });
-        flash(event.x, event.y - 10, r * 2.4, 0.3, '#8ad8c4');
+        flash(event.x, event.y - 10, r * 2.4, 0.3, '#ff5a4a');
         addTrauma(camera, 0.22);
         return true;
       }
@@ -1217,9 +1219,9 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     return r;
   }
 
-  // 은빛 거미줄 과녁: 채움이 차오르고 그물 무늬가 짙어진다(빨강이 아니다: 다치지 않고 느려지는 자리)
+  // 거미줄이 떨어질 자리: 붉은 고리 안에 그물 무늬가 짙어진다. v0.30: 은빛 고리는 우리 것처럼 보였다(피할 자리는 모두 빨강)
   function webTarget(x, y, r, k, white) {
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.35)' : 'rgba(200,196,255,0.12)';
+    ctx.fillStyle = white ? 'rgba(255,40,50,0.4)' : 'rgba(255,60,70,0.14)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
@@ -1235,8 +1237,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.stroke();
     ctx.setLineDash(NB_DASH_WEB);
     ctx.lineDashOffset = -clock * 30;
-    ctx.strokeStyle = white ? '#ffffff' : '#dcdcff';
-    ctx.lineWidth = white ? 3.4 : 2.4;
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
+    ctx.lineWidth = white ? 3.4 : 2.6;
     ctx.stroke();
     ctx.setLineDash(NB_NO_DASH);
   }
@@ -1252,7 +1254,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.stroke();
     ctx.setLineDash(NB_DASH);
     ctx.lineDashOffset = -clock * 40;
-    ctx.strokeStyle = '#e2e4ff';
+    ctx.strokeStyle = '#ff9a90';
     ctx.globalAlpha = 0.35 + 0.5 * k;
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -1289,7 +1291,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.beginPath();
     ctx.arc(x, y, R, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.55)' : 'rgba(255,70,60,0.36)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : 'rgba(255,60,56,0.38)';
     ctx.beginPath();
     ctx.arc(x, y, R * (0.15 + 0.85 * k), 0, TAU);
     ctx.fill();
@@ -1298,7 +1300,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.strokeStyle = 'rgba(30,6,6,0.55)';
     ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = white ? 4.4 : 3;
     ctx.stroke();
     // 타들어 간 몫(위에서 시계 방향으로 밝은 푸른 불)
@@ -1349,17 +1351,17 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.save();
     ctx.translate(e.x, e.y - 8);
     ctx.rotate(angle);
-    ctx.fillStyle = 'rgba(255,60,60,0.07)';
+    ctx.fillStyle = VX_FOE.area;
     ctx.fillRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.3)' : 'rgba(255,70,60,0.22)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
     ctx.fillRect(0, -half, length * k, half * 2);
     ctx.strokeStyle = 'rgba(30,6,6,0.5)';
     ctx.lineWidth = 5;
     ctx.strokeRect(0, -half, length, half * 2);
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = 2.6;
     ctx.strokeRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.85)';
+    ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
     ctx.beginPath();
     for (let i = 1; i <= 3; i++) {
       const ax = length * (i / 4);
@@ -1400,14 +1402,14 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ctx.translate(hx, hy);
         ctx.rotate(aim);
         const half = queenPullW;
-        ctx.fillStyle = 'rgba(255,60,60,0.08)';
+        ctx.fillStyle = VX_FOE.area;
         ctx.fillRect(0, -half, reach, half * 2);
-        ctx.fillStyle = white ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+        ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
         ctx.fillRect(0, -half, reach * tl.k, half * 2);
         ctx.strokeStyle = 'rgba(30,6,6,0.5)';
         ctx.lineWidth = 5;
         ctx.strokeRect(0, -half, reach, half * 2);
-        ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+        ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
         ctx.lineWidth = 2.6;
         ctx.strokeRect(0, -half, reach, half * 2);
         // 가운데 은실(점선이 왕거미 쪽으로 흐른다 = 끌려온다)
@@ -1421,13 +1423,13 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ctx.stroke();
         ctx.setLineDash(NB_NO_DASH);
         // 끝의 갈고리(되돌아 당긴다)와 안쪽을 향한 화살촉
-        ctx.strokeStyle = white ? '#ffffff' : '#ffd0c8';
+        ctx.strokeStyle = white ? VX_FOE.hot : '#ffd0c8';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.moveTo(reach - 4, -9);
         ctx.quadraticCurveTo(reach + 8, 0, reach - 4, 9);
         ctx.stroke();
-        ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.85)';
+        ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
         for (let i = 1; i <= 2; i++) {
           const ax = reach * (i / 3);
           ctx.beginPath();

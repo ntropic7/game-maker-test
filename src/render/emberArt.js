@@ -64,57 +64,62 @@ export function eaFlame(g, x, y, h, t, seed = 0, alpha = 1) {
   g.restore();
 }
 
-// ── 구르는 밤송이(지름 약 2r): 가시가 사방으로 선 둥근 몸, 틈에서 새는 불빛. 돌려 그려도 자연스럽게 얼굴은 없다
+// ── 구르는 밤송이(지름 약 2r): 내 편이라 금빛으로 달아오른 몸에 밝은 테를 두른다. 적 밤송이는 풀빛 몸에 먹선이라 헷갈리지 않는다.
+// 돌려 그려도 자연스럽게 얼굴은 없다
 export function eaRoller(g, x, y, r, a) {
-  const canvas = eaBake('roller', 72, 72, 3, c => {
-    for (let ring = 0; ring < 2; ring++) {
-      const n = ring ? 17 : 21;
-      for (let i = 0; i < n; i++) {
-        const turn = (i / n) * TAU + ring * 0.19;
-        const long = ring ? 27 + (i % 3) * 1.6 : 33 + (i % 2) * 2;
-        c.save();
-        c.rotate(turn);
-        c.beginPath();
-        c.moveTo(14, -4.4);
-        c.quadraticCurveTo(22, -1.6, long, 0);
-        c.quadraticCurveTo(22, 2.4, 14, 4.4);
-        c.closePath();
-        const fill = c.createLinearGradient(14, 0, long, 0);
-        fill.addColorStop(0, ring ? '#6a3c1c' : '#4a2814');
-        fill.addColorStop(0.7, ring ? '#b8742e' : '#8a5222');
-        fill.addColorStop(1, '#ffd48a');
-        c.fillStyle = fill;
-        c.fill();
-        c.lineWidth = 1.1;
-        c.strokeStyle = EA_INK;
-        c.stroke();
-        c.restore();
-      }
-    }
-    const body = c.createRadialGradient(-5, -6, 2, 0, 0, 20);
-    body.addColorStop(0, '#d08a42');
-    body.addColorStop(0.6, '#8a4e22');
-    body.addColorStop(1, '#4e2812');
+  const canvas = eaBake('roller', 76, 76, 3, c => {
+    const glow = c.createRadialGradient(0, 0, 12, 0, 0, 38);
+    glow.addColorStop(0, 'rgba(255,190,70,0.75)');
+    glow.addColorStop(1, 'rgba(255,150,40,0)');
+    c.fillStyle = glow;
+    c.fillRect(-38, -38, 76, 76);
+    const n = 15;
+    const spine = (turn, grow) => {
+      c.save();
+      c.rotate(turn);
+      c.beginPath();
+      c.moveTo(12, -5.2 - grow);
+      c.quadraticCurveTo(22, -2.4 - grow, 32 + grow * 1.4, 0);
+      c.quadraticCurveTo(22, 2.4 + grow, 12, 5.2 + grow);
+      c.closePath();
+      c.restore();
+      c.fill();
+    };
+    // 밝은 테 → 가시 → 몸
+    c.fillStyle = '#fff4c8';
+    for (let i = 0; i < n; i++) spine((i / n) * TAU, 1.5);
     c.beginPath();
-    c.arc(0, 0, 18.5, 0, TAU);
+    c.arc(0, 0, 21, 0, TAU);
+    c.fill();
+    const thorn = c.createRadialGradient(0, 0, 14, 0, 0, 32);
+    thorn.addColorStop(0, '#c4501a');
+    thorn.addColorStop(0.55, '#ff9a2e');
+    thorn.addColorStop(1, '#ffe48a');
+    c.fillStyle = thorn;
+    for (let i = 0; i < n; i++) spine((i / n) * TAU, 0);
+    const body = c.createRadialGradient(-6, -7, 2, 0, 0, 20);
+    body.addColorStop(0, '#fff0a8');
+    body.addColorStop(0.45, '#ffb63c');
+    body.addColorStop(1, '#d8631a');
+    c.beginPath();
+    c.arc(0, 0, 18, 0, TAU);
     c.fillStyle = body;
     c.fill();
-    c.lineWidth = 1.6;
-    c.strokeStyle = EA_INK;
+    c.lineWidth = 1.4;
+    c.strokeStyle = '#8a3510';
     c.stroke();
-    // 불빛이 새는 금
-    c.strokeStyle = '#ffb040';
-    c.lineWidth = 2.6;
+    // 속이 비치는 금
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2.2;
     c.beginPath();
-    c.moveTo(-14, -5); c.lineTo(-5, -1); c.lineTo(-2, -10); c.lineTo(5, -14);
-    c.moveTo(-5, -1); c.lineTo(1, 7); c.lineTo(12, 5); c.lineTo(16, -2);
-    c.moveTo(1, 7); c.lineTo(-4, 15);
-    c.stroke();
-    c.strokeStyle = '#fff3c4';
-    c.lineWidth = 1;
+    c.moveTo(-13, -5); c.lineTo(-5, -1); c.lineTo(-2, -10); c.lineTo(5, -13);
+    c.moveTo(-5, -1); c.lineTo(1, 7); c.lineTo(11, 5); c.lineTo(14, -2);
+    c.moveTo(1, 7); c.lineTo(-4, 13);
     c.stroke();
   });
-  eaPut(g, canvas, x, y, r * 2.72, r * 2.72, a);
+  eaPut(g, canvas, x, y, r * 2.9, r * 2.9, a);
 }
 
 // ── 금빛 거미줄(반지름 r). 적의 거미줄은 희끄무레하고 이쪽은 늘 금빛이라 밟아도 되는 것이 색으로 갈린다

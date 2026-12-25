@@ -868,7 +868,11 @@ function frame(now) {
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;
   const shake = profile.settings.shake;
-  if (!shake) renderer.camera.trauma = 0;
+  if (!shake) {
+    renderer.camera.trauma = 0;
+    renderer.camera.punchX = 0;
+    renderer.camera.punchY = 0;
+  }
   // v0.27 해상도 조절은 그리기 앞에: 캔버스 크기를 바꾸면 내용이 지워지므로, 그린 뒤에 바꾸면 그 프레임이 까맣게 번쩍였다
   tuneQuality(dt, fps.lastRender + fps.simMs);
   const renderStart = performance.now();

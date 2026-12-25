@@ -14,7 +14,7 @@ import { addTrauma, isOnScreen } from './camera.js';
 import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
 import { hopPose } from './gait.js';
-import { VX_BOOM_FIT, VX_KILL, vxBand, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
+import { vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
 
@@ -592,7 +592,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   const builtAt = new Map();
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
-  let popsThisFrame = 0; // 처치 팡: 한 프레임 상한(큰 폭발에 하얗게 날지 않게)
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
@@ -644,9 +643,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const q = 1 - busy * 0.45; // 바쁠 때 입자 줄이기
     switch (event.type) {
       case 'enemyKilled':
-        // v0.19 처치 팡(정지 프레임 대신 손맛): 흰 원판이 줄며 고리가 퍼진다. 처치 연출은 렌더러가 이어서 그리므로 넘긴다.
-        onKillPop(event);
-        return false;
+        return false; // 처치 연출은 렌더러(killFx)가 그린다
       case 'fireflies':
         // 반딧불을 풀어 놓는 순간: 피오 등불에서 연두 불티가 톡 튄다(도깨비 반딧불은 푸른 불티)
         p.burst(event.x + 10, event.y - 10, Math.max(2, Math.round(4 * q)), { kind: 'spark', color: rxEvolved(state, 'firefly') ? '#a8f4ff' : '#d8ff8a', speed: 120, life: 0.3, size: 1.8 });
@@ -743,29 +740,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       default:
         return false;
     }
-  }
-
-  // 처치: 몹 몸 색으로 펑 터지고 조각이 튄다(vfxArt VX_KILL). 한 프레임에 8개까지, 바쁘면 절반.
-  function onKillPop(event) {
-    if (event.cause === 'dissolve') return;
-    if (popsThisFrame >= (busy > 0.5 ? 5 : 9)) return;
-    popsThisFrame++;
-    const look = VX_KILL[event.kind];
-    if (!look) return;
-    const s = event.elite ? 1.6 : 1;
-    const y = event.y - look[0] * s;
-    const big = look[1] * s;
-    if (big > 70) {
-      // 막 보스: 몸 곳곳이 차례로 터진다(한 장을 크게 늘리면 납작한 종이 별이 된다)
-      const frames = vxBoomFrames(look[2]);
-      for (let i = 0; i < 9; i++) {
-        const last = i === 8;
-        const far = last ? 0 : big * (0.3 + (i % 3) * 0.16);
-        particles.spawn({ kind: 'anim', frames, x: event.x + Math.cos(i * 2.4) * far, y: y + Math.sin(i * 2.4) * far * 0.8, size: (last ? big * 0.68 : big * (0.3 + (i % 3) * 0.07)) * VX_BOOM_FIT, life: last ? 0.62 : 0.46, delay: i * 0.075 });
-      }
-    } else particles.spawn({ kind: 'anim', frames: vxBoomFrames(look[2]), x: event.x, y, size: look[1] * s * VX_BOOM_FIT, life: 0.3 + look[1] * 0.002, rotation: Math.floor(Math.random() * 4) * 1.57 });
-    const chips = busy > 0.5 ? 2 : look[1] > 30 ? 5 : 3;
-    look[3].forEach((color, i) => particles.burst(event.x, y, i ? Math.ceil(chips / 2) : chips, { kind: 'shard', color, speed: 130 + look[1] * 3, life: 0.6, size: 1.6 + look[1] * 0.045 * s, gravity: 380, spin: 9, drag: 1.4, additive: false }));
   }
 
   function onFreeze(event, state) {
@@ -921,7 +895,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   function update(dt, state, busyNow = 0) {
     clock += dt;
     busy = busyNow;
-    popsThisFrame = 0;
     rxAge(booms, dt);
     rxAge(pulses, dt);
     rxAge(zaps, dt);

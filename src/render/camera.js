@@ -8,7 +8,7 @@ export const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드
 export const VIEW_MIN_HEIGHT = 780;
 
 export function createCamera() {
-  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, baseZoom: 1, baseW: VIEW_WIDTH, baseH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
+  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, baseZoom: 1, baseW: VIEW_WIDTH, baseH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, punchX: 0, punchY: 0, punchAt: -9, punchTop: 0, flash: 0, flashColor: '#fff3c4' };
 }
 
 export function resizeCamera(camera, cssWidth, cssHeight) {
@@ -33,6 +33,17 @@ export function addTrauma(camera, amount) {
   camera.kick = (camera.kick || 0) + amount;
 }
 
+// v0.30 크게 때린 쪽으로 화면이 한 번 툭 밀렸다 돌아온다. 떨림과 달리 방향이 있어 때린 무게가 느껴진다.
+// 자주 때리는 무기가 화면을 계속 밀지 않게 0.14초에 한 번, 더 센 것만 덮어쓴다. px는 5를 넘기지 않는다
+export function punchCamera(camera, dx, dy, px) {
+  if (camera.time - camera.punchAt < 0.14 && px <= camera.punchTop) return;
+  const d = Math.hypot(dx, dy) || 1;
+  camera.punchAt = camera.time;
+  camera.punchTop = px;
+  camera.punchX = (dx / d) * Math.min(5, px);
+  camera.punchY = (dy / d) * Math.min(5, px);
+}
+
 export function addFlash(camera, amount, color = '#fff3c4') {
   camera.flash = Math.max(camera.flash, amount);
   camera.flashColor = color;
@@ -53,8 +64,11 @@ export function updateCamera(camera, x, y, dt, rate = 6) {
   const shake = camera.trauma * camera.trauma;
   // 서로 다른 주파수의 사인 합으로 무작위처럼 보이되 프레임마다 튀지 않는 흔들림을 만든다.
   const t = camera.time * 38;
-  camera.offsetX = shake * 14 * (Math.sin(t * 1.13) * 0.6 + Math.sin(t * 2.71) * 0.4);
-  camera.offsetY = shake * 14 * (Math.sin(t * 1.37 + 1.7) * 0.6 + Math.sin(t * 2.29 + 0.4) * 0.4);
+  const back = Math.exp(-dt * 15);
+  camera.punchX *= back;
+  camera.punchY *= back;
+  camera.offsetX = shake * 14 * (Math.sin(t * 1.13) * 0.6 + Math.sin(t * 2.71) * 0.4) - camera.punchX;
+  camera.offsetY = shake * 14 * (Math.sin(t * 1.37 + 1.7) * 0.6 + Math.sin(t * 2.29 + 0.4) * 0.4) - camera.punchY;
 }
 
 // 월드 좌표 → 화면(CSS px) 좌표

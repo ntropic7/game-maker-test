@@ -19976,7 +19976,7 @@ const VIEW_WIDTH = 440; // 세로 화면에서 가로로 보이는 월드 크기
 const VIEW_MIN_HEIGHT = 780;
 
 function createCamera() {
-  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, baseZoom: 1, baseW: VIEW_WIDTH, baseH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, flash: 0, flashColor: '#fff3c4' };
+  return { x: 0, y: 0, zoom: 1, viewW: VIEW_WIDTH, viewH: 800, baseZoom: 1, baseW: VIEW_WIDTH, baseH: 800, trauma: 0, time: 0, offsetX: 0, offsetY: 0, punchX: 0, punchY: 0, punchAt: -9, punchTop: 0, flash: 0, flashColor: '#fff3c4' };
 }
 
 function resizeCamera(camera, cssWidth, cssHeight) {
@@ -20001,6 +20001,17 @@ function addTrauma(camera, amount) {
   camera.kick = (camera.kick || 0) + amount;
 }
 
+// v0.30 크게 때린 쪽으로 화면이 한 번 툭 밀렸다 돌아온다. 떨림과 달리 방향이 있어 때린 무게가 느껴진다.
+// 자주 때리는 무기가 화면을 계속 밀지 않게 0.14초에 한 번, 더 센 것만 덮어쓴다. px는 5를 넘기지 않는다
+function punchCamera(camera, dx, dy, px) {
+  if (camera.time - camera.punchAt < 0.14 && px <= camera.punchTop) return;
+  const d = Math.hypot(dx, dy) || 1;
+  camera.punchAt = camera.time;
+  camera.punchTop = px;
+  camera.punchX = (dx / d) * Math.min(5, px);
+  camera.punchY = (dy / d) * Math.min(5, px);
+}
+
 function addFlash(camera, amount, color = '#fff3c4') {
   camera.flash = Math.max(camera.flash, amount);
   camera.flashColor = color;
@@ -20021,8 +20032,11 @@ function updateCamera(camera, x, y, dt, rate = 6) {
   const shake = camera.trauma * camera.trauma;
   // 서로 다른 주파수의 사인 합으로 무작위처럼 보이되 프레임마다 튀지 않는 흔들림을 만든다.
   const t = camera.time * 38;
-  camera.offsetX = shake * 14 * (Math.sin(t * 1.13) * 0.6 + Math.sin(t * 2.71) * 0.4);
-  camera.offsetY = shake * 14 * (Math.sin(t * 1.37 + 1.7) * 0.6 + Math.sin(t * 2.29 + 0.4) * 0.4);
+  const back = Math.exp(-dt * 15);
+  camera.punchX *= back;
+  camera.punchY *= back;
+  camera.offsetX = shake * 14 * (Math.sin(t * 1.13) * 0.6 + Math.sin(t * 2.71) * 0.4) - camera.punchX;
+  camera.offsetY = shake * 14 * (Math.sin(t * 1.37 + 1.7) * 0.6 + Math.sin(t * 2.29 + 0.4) * 0.4) - camera.punchY;
 }
 
 // 월드 좌표 → 화면(CSS px) 좌표
@@ -20795,6 +20809,8 @@ function itNestSprite(front) {
 // 전 이펙트는 거의 모두 흰빛을 겹쳐 더하는(lighter) 원과 가는 선이라, 여럿이 겹치면 화면이 하얗게 타서 무기도 적도 보이지 않았다.
 // 이제 이펙트도 그림이다: 먹선 테 + 두세 톤 색 덩어리가 짧게 커졌다가 조각나 사라진다. 빛 더하기는 작은 번짐에만 쓴다.
 // 규칙: 한 사건에 고리는 하나 · 흰색은 가운데 한 점만 · 우리 이펙트는 적의 붉은 예고보다 옅거나 짧게.
+// v0.30(오너 테스트 #9 "내 이펙트 몬스터 이펙트가 헷갈린다"): 모양부터 가른다.
+//   우리 것 = 둥근 송이 · 밝은 테 · 흰 심지. 몹의 공격 = 가시 · 검붉은 테 · 빨강(VX_FOE). 깜빡임도 빨강 안에서만 하고 흰색은 우리 것이다.
 // 프레임은 처음 쓸 때 색마다 한 번 굽고, 판에서는 drawImage만 한다.
 
 
@@ -20808,7 +20824,23 @@ const VX_THEMES = Object.freeze({
   shade: ['#1c0f2c', '#4a2c6e', '#8257b4', '#c9a2ee', '#f4e6ff'],
   ash: ['#221a2a', '#564e64', '#8f879e', '#cfc9da', '#f2eef6'],
   dust: ['#2c2430', '#74686e', '#ab9e98', '#dfd4c6', '#f7f1e6'],
+  foe: ['#2a0412', '#a50f2c', '#ff3b3f', '#ff9382', '#ffe2d4'],
 });
+// 몹의 공격 표시가 함께 쓰는 색: 늘 빨강. 터지기 직전(hot)은 채움이 짙어지고 선이 굵어진다(흰 깜빡임은 우리 광선과 섞였다)
+const VX_FOE = Object.freeze({
+  line: '#ff3f42', hot: '#ffc2ae', ink: 'rgba(38,2,14,0.72)', area: 'rgba(255,38,48,0.1)', fill: 'rgba(255,44,50,0.27)', fillHot: 'rgba(255,32,40,0.58)', arrow: 'rgba(255,116,100,0.92)',
+});
+// 빨강 계열로 그리는 띠 · 고리인가(몹 것이면 어두운 테를 두껍게)
+const vxFoeHue = new Map();
+function vxIsFoe(color) {
+  let v = vxFoeHue.get(color);
+  if (v === undefined) {
+    const [r, g, b] = VX_THEMES[color] ? vxParse(VX_THEMES[color][2]) : vxParse(color);
+    v = color === 'foe' || (r > 190 && g < 118 && b < 130 && r - g > 110);
+    vxFoeHue.set(color, v);
+  }
+  return v;
+}
 const vxPaletteCache = new Map();
 function vxParse(color) {
   if (color[0] === '#') {
@@ -20908,11 +20940,134 @@ function vxLobes(g, list, P, line, lift = 0.26) {
   g.restore();
 }
 
-// ── 터짐(7장): 번쩍 → 가시 돋친 불덩이 → 고리로 벌어짐 → 조각과 연기 송이로 흩어짐. 반지름 1 = VX_BOOM_R 픽셀 ──
+// ── 터짐(7장). 반지름 1 = VX_BOOM_R 픽셀. 빨강이면 몹의 공격(가시), 나머지는 우리 것(둥근 송이) ──
 const VX_BOOM_R = 88;
 const VX_BOOM_SIDE = 208;
 function vxBoomFrames(color, soot = 0.34) {
-  return vxBake(`boom|${color}|${soot}`, 7, VX_BOOM_SIDE, VX_BOOM_SIDE, (g, i) => {
+  if (vxIsFoe(color)) return vxFoeBoom(color, soot);
+  return vxBake(`boom|${color}`, 7, VX_BOOM_SIDE, VX_BOOM_SIDE, (g, i) => vxPaintBoom(g, i, vxPalette(color)));
+}
+const vxRim = P => vxHex(vxMix(vxParse(P[3]), [255, 255, 255], 0.62));
+// 둥근 덩어리: 가운데 원 + 가장자리를 도는 송이 n개. grow만큼 부풀려 테를 만든다
+function vxCloud(g, n, r, bump, turn, seed, grow = 0, dx = 0, dy = 0) {
+  const core = Math.max(0.5, r - bump * 0.72 + grow);
+  g.beginPath();
+  g.moveTo(dx + core, dy);
+  g.arc(dx, dy, core, 0, TAU);
+  for (let i = 0; i < n; i++) {
+    const a = turn + (i / n) * TAU + (penHash(i, seed) - 0.5) * 0.24;
+    const q = bump * (0.76 + penHash(i, seed + 3) * 0.46) + grow;
+    const x = dx + Math.cos(a) * (r - bump);
+    const y = dy + Math.sin(a) * (r - bump);
+    g.moveTo(x + q, y);
+    g.arc(x, y, q, 0, TAU);
+  }
+}
+// 가운데에서 바깥으로 뾰족해지는 빛살 n개
+function vxRays(g, n, r0, r1, wide, turn, fill, odd = 0.62) {
+  g.fillStyle = fill;
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = turn + (i / n) * TAU;
+    const far = i % 2 ? r0 + (r1 - r0) * odd : r1;
+    const c = Math.cos(a);
+    const k = Math.sin(a);
+    g.moveTo(c * far, k * far);
+    g.lineTo(c * r0 - k * wide, k * r0 + c * wide);
+    g.lineTo(c * r0 * 0.7, k * r0 * 0.7);
+    g.lineTo(c * r0 + k * wide, k * r0 - c * wide);
+    g.closePath();
+  }
+  g.fill();
+}
+function vxPunch(g, k, path) {
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = `rgba(0,0,0,${k})`;
+  path();
+  g.fill();
+  g.globalCompositeOperation = 'source-over';
+}
+// 우리 터짐: 흰 섬광과 빛살 → 밝은 테를 두른 둥근 불덩이 → 가운데부터 비는 고리 → 흩어지는 빛 방울
+function vxPaintBoom(g, i, P) {
+  const R = VX_BOOM_R;
+  const rim = vxRim(P);
+  const shade = vxHex(vxMix(vxParse(P[1]), vxParse(P[2]), 0.5)); // 그늘도 밝게: 짙은 그늘은 검붉은 몹 공격과 닮는다
+  if (i === 0) {
+    vxRays(g, 12, R * 0.3, R * 1.02, R * 0.085, 0.2, P[4]);
+    g.globalAlpha = 0.6;
+    g.fillStyle = P[3];
+    g.beginPath(); g.arc(0, 0, R * 0.5, 0, TAU); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = P[4];
+    g.beginPath(); g.arc(0, 0, R * 0.38, 0, TAU); g.fill();
+    return;
+  }
+  if (i <= 2) {
+    const r = R * (i === 1 ? 0.88 : 0.98);
+    const bump = R * (i === 1 ? 0.24 : 0.22);
+    const turn = i * 0.23;
+    if (i === 1) vxRays(g, 9, R * 0.8, R * 1.12, R * 0.05, 0.5, P[3], 0.7);
+    g.fillStyle = rim;
+    vxCloud(g, 10, r, bump, turn, 7, 4.6);
+    g.fill();
+    g.save();
+    vxCloud(g, 10, r, bump, turn, 7);
+    g.clip();
+    g.fillStyle = shade;
+    g.fillRect(-R * 1.2, -R * 1.2, R * 2.4, R * 2.4);
+    g.fillStyle = P[2];
+    vxCloud(g, 10, r, bump, turn, 7, 0, -R * 0.06, -R * 0.1);
+    g.fill();
+    g.fillStyle = P[3];
+    vxCloud(g, 8, r * 0.72, bump * 0.8, turn + 0.4, 11, 0, -R * 0.03, -R * 0.05);
+    g.fill();
+    g.restore();
+    if (i === 1) {
+      g.fillStyle = P[4];
+      vxCloud(g, 7, R * 0.46, R * 0.14, 0.1, 13);
+      g.fill();
+    } else vxPunch(g, 0.86, () => vxCloud(g, 8, R * 0.56, R * 0.13, 0.3, 17)); // 가운데가 비어 맞는 몹이 보인다
+    return;
+  }
+  if (i === 3) {
+    // 송이 고리: 안쪽 구멍을 조금 밀어 굵기가 고르지 않다
+    g.fillStyle = rim;
+    vxCloud(g, 11, R * 1.02, R * 0.17, 0.8, 19, 3);
+    g.fill();
+    g.fillStyle = P[2];
+    vxCloud(g, 11, R * 1.02, R * 0.17, 0.8, 19);
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = P[3];
+    g.beginPath(); g.arc(-R * 0.05, -R * 0.07, R * 0.91, 0, TAU); g.fill();
+    g.restore();
+    vxPunch(g, 1, () => vxCloud(g, 9, R * 0.86, R * 0.12, 0.4, 23, 0, -R * 0.03, -R * 0.04));
+    vxPunch(g, 1, () => {
+      g.beginPath();
+      for (const a of [0.5, 2.3, 4.1]) { g.moveTo(Math.cos(a) * R * 0.98 + R * 0.17, Math.sin(a) * R * 0.98); g.arc(Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98, R * 0.17, 0, TAU); }
+    });
+    return;
+  }
+  const k = i - 4; // 0..2: 방울이 멀어지며 작아진다
+  for (let j = 0; j < 8; j++) {
+    const a = (j / 8) * TAU + 0.35 + (penHash(j, 31) - 0.5) * 0.4;
+    const d = R * ([0.84, 0.95, 1.02][k] + (penHash(j, 33) - 0.5) * 0.14);
+    const q = R * [0.12, 0.08, 0.045][k] * (0.7 + penHash(j, 35) * 0.6);
+    const x = Math.cos(a) * d;
+    const y = Math.sin(a) * d;
+    g.fillStyle = rim;
+    g.beginPath(); g.arc(x, y, q + 2.4 - k * 0.6, 0, TAU); g.fill();
+    g.fillStyle = P[2];
+    g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill();
+    g.fillStyle = P[4];
+    g.beginPath(); g.arc(x - q * 0.24, y - q * 0.28, q * 0.46, 0, TAU); g.fill();
+  }
+  vxRays(g, 6, R * [0.6, 0.78, 0.9][k], R * [0.84, 0.96, 1][k], R * [0.034, 0.024, 0.016][k], 0.9, P[4], 0.8);
+}
+// 몹의 공격이 터질 때: 가시 돋친 불덩이 → 별 고리 → 조각과 검은 연기
+function vxFoeBoom(color, soot) {
+  return vxBake(`foe|${color}|${soot}`, 7, VX_BOOM_SIDE, VX_BOOM_SIDE, (g, i) => {
     const P = vxPalette(color);
     const R = VX_BOOM_R;
     if (i === 0) {
@@ -21024,22 +21179,72 @@ function vxBlast(ctx, x, y, r, k, color, soot, turn = 0) {
   vxBand(ctx, x, y, r * (0.3 + 0.7 * e), r * 0.075 * (1 - k) + 1.2, color, (1 - k) * 0.95);
 }
 
-// ── 맞은 별(4장): 네 갈래 별이 번쩍 → 떨어져 나가는 쐐기 넷 ──
+// ── 맞은 별(4장): 흰 십자 섬광 → 고리 하나 → 튀는 빛살. 검은 테가 없다(몹의 공격과 갈린다) ──
 function vxHitFrames(color) {
   return vxBake(`hit|${color}`, 4, 72, 72, (g, i) => {
     const P = vxPalette(color);
-    const star = (ro, ri, turn, fill, line) => vxShape(g, p => {
-      for (let j = 0; j < 8; j++) { const a = turn + (j / 8) * TAU; const r = j % 2 ? ri : ro * (j % 4 ? 0.72 : 1); if (j === 0) p.moveTo(Math.cos(a) * r, Math.sin(a) * r); else p.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-      p.closePath();
-    }, fill, P[0], line);
-    if (i === 0) { star(24, 8, 0.3, P[3], 2.4); star(13, 5, 0.3, P[4], 0); return; }
-    if (i === 1) { star(32, 7, 0.3, P[2], 2.4); star(22, 5, 0.3, P[4], 0); return; }
-    for (let j = 0; j < 4; j++) {
-      const a = 0.3 + (j / 4) * TAU + 0.78;
-      const d0 = i === 2 ? 15 : 24;
-      const d1 = i === 2 ? 32 : 33;
-      const w = i === 2 ? 3 : 1.7;
-      vxShape(g, p => { p.moveTo(Math.cos(a) * d1, Math.sin(a) * d1); p.lineTo(Math.cos(a + 0.24) * d0 * 0.98, Math.sin(a + 0.24) * d0 * 0.98); p.lineTo(Math.cos(a) * (d0 - w * 2), Math.sin(a) * (d0 - w * 2)); p.lineTo(Math.cos(a - 0.24) * d0 * 0.98, Math.sin(a - 0.24) * d0 * 0.98); p.closePath(); }, P[i === 2 ? 3 : 2], P[0], 1.6);
+    const disc = (r, fill, alpha = 1) => { g.globalAlpha = alpha; g.fillStyle = fill; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.globalAlpha = 1; };
+    const ring = (r, w, alpha) => { g.globalAlpha = alpha; g.strokeStyle = P[3]; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.globalAlpha = 1; };
+    if (i === 0) {
+      disc(17, P[2], 0.7);
+      vxRays(g, 8, 8, 34, 5.4, 0.3, P[4], 0.42);
+      disc(10.5, P[4]);
+    } else if (i === 1) {
+      ring(18, 5, 0.95);
+      vxRays(g, 8, 6, 35, 4.2, 0.3, P[4], 0.3);
+      disc(6.5, P[4]);
+    } else if (i === 2) {
+      ring(25, 3, 0.75);
+      vxRays(g, 7, 18, 34, 2.6, 0.55, P[4], 0.8);
+    } else vxRays(g, 7, 26, 35, 1.7, 0.55, P[3], 0.8);
+  });
+}
+
+// ── 몹이 쓰러질 때(6장): 몸 색 솜뭉치가 펑 부풀었다가 방울로 흩어진다. 가시가 없어 공격으로 보이지 않는다 ──
+const VX_POP_R = 58;
+const VX_POP_SIDE = 140;
+const VX_POP_FIT = VX_POP_SIDE / 2 / VX_POP_R;
+function vxPopFrames(color) {
+  return vxBake(`pop|${color}`, 6, VX_POP_SIDE, VX_POP_SIDE, (g, i) => {
+    const P = vxPalette(color);
+    const R = VX_POP_R;
+    if (i === 0) {
+      vxRays(g, 8, R * 0.4, R * 1.05, R * 0.1, 0.4, P[4], 0.7);
+      g.fillStyle = P[4];
+      vxCloud(g, 7, R * 0.6, R * 0.2, 0.2, 5);
+      g.fill();
+      return;
+    }
+    if (i <= 2) {
+      const r = R * (i === 1 ? 0.88 : 1);
+      g.save();
+      vxCloud(g, 8, r, R * 0.3, i * 0.2, 9);
+      g.clip();
+      g.fillStyle = P[1];
+      g.fillRect(-R * 1.2, -R * 1.2, R * 2.4, R * 2.4);
+      g.fillStyle = P[2];
+      vxCloud(g, 8, r, R * 0.3, i * 0.2, 9, 0, -R * 0.09, -R * 0.14);
+      g.fill();
+      g.fillStyle = P[3];
+      vxCloud(g, 6, r * 0.62, R * 0.2, 0.5, 15, 0, -R * 0.14, -R * 0.2);
+      g.fill();
+      g.restore();
+      if (i === 2) vxPunch(g, 1, () => vxCloud(g, 6, R * 0.5, R * 0.16, 0.7, 21, 0, R * 0.05, R * 0.07));
+      return;
+    }
+    const k = i - 3;
+    for (let j = 0; j < 6; j++) {
+      const a = (j / 6) * TAU + 0.5 + (penHash(j, 51) - 0.5) * 0.5;
+      const d = R * ([0.74, 0.88, 0.98][k] + (penHash(j, 53) - 0.5) * 0.12);
+      const q = R * [0.25, 0.16, 0.08][k] * (0.72 + penHash(j, 55) * 0.56);
+      const x = Math.cos(a) * d;
+      const y = Math.sin(a) * d - k * 3;
+      g.fillStyle = P[1];
+      g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill();
+      g.fillStyle = P[2];
+      g.beginPath(); g.arc(x - q * 0.1, y - q * 0.16, q * 0.82, 0, TAU); g.fill();
+      g.fillStyle = P[3];
+      g.beginPath(); g.arc(x - q * 0.26, y - q * 0.34, q * 0.42, 0, TAU); g.fill();
     }
   });
 }
@@ -21068,28 +21273,28 @@ function vxPuffFrames(color) {
   });
 }
 
-// ── 충격 띠: 고리 하나를 굵은 띠로. 바깥에 어두운 테, 안쪽에 밝은 줄 ──
+// ── 충격 띠: 우리 것은 밝은 앞줄 하나와 그 뒤에 끌리는 옅은 띠, 몹 것(빨강)은 검붉은 테를 두른 굵은 띠 ──
 function vxBand(ctx, x, y, r, w, color, alpha = 1) {
   if (alpha <= 0.02 || r <= 0.5) return;
   const P = vxPalette(color);
   const base = ctx.globalAlpha;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  ctx.globalAlpha = base * alpha * 0.42;
-  ctx.strokeStyle = P[0];
-  ctx.lineWidth = w + 3.4;
-  ctx.stroke();
-  ctx.globalAlpha = base * alpha;
-  ctx.strokeStyle = P[2];
-  ctx.lineWidth = w;
-  ctx.stroke();
-  // 가는 띠에 밝은 심까지 넣으면 두 줄 고리처럼 보인다: 굵을 때만
-  if (w > 4) {
+  const line = (d, wide, tone, k) => {
+    if (d <= 0.3) return;
     ctx.beginPath();
-    ctx.arc(x, y, Math.max(0.3, r - w * 0.12), 0, TAU);
-    ctx.strokeStyle = P[3];
-    ctx.lineWidth = w * 0.42;
+    ctx.arc(x, y, d, 0, TAU);
+    ctx.globalAlpha = base * alpha * k;
+    ctx.strokeStyle = tone;
+    ctx.lineWidth = wide;
     ctx.stroke();
+  };
+  if (vxIsFoe(color)) {
+    line(r, w + 5, P[0], 0.62);
+    line(r, w, P[2], 1);
+    if (w > 4) line(r - w * 0.12, w * 0.42, P[3], 1);
+  } else if (w <= 4) line(r, w, P[3], 1); // 가는 띠에 겹줄을 넣으면 두 줄 고리처럼 보인다
+  else {
+    line(r - w * 0.6, w * 1.2, P[2], 0.42);
+    line(r, w * 0.3 + 1, P[4], 0.95);
   }
   ctx.globalAlpha = base;
 }
@@ -21257,14 +21462,21 @@ const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반�
 
 // ── 맞는 순간의 번쩍임: 첫 방은 또렷하게 0.11초, 연달아 맞으면(불 · 모기향 · 벌) 옅게. 떼가 통째로 하얘지지 않게 한다 ──
 const vxHits = new WeakMap(); // 적 → { f 직전 값, at 맞은 시각, soft, age, white }
-const VX_NO_HIT = Object.freeze({ age: 9, white: 0 });
+const VX_NO_HIT = Object.freeze({ age: 9, white: 0, soft: false, kx: 0, ky: 0 });
 // 한 방에 여럿이 맞으면(등대 폭발 · 달무리 · 진화) 다섯까지만 또렷하게 번쩍이고 나머지는 옅게: 화면 가운데가 흰 덩어리가 되지 않게 한다
 const VX_WHITE_MAX = 5;
 let vxWhiteNow = 0;
 let vxWhiteLast = 0;
 let vxFrame = 0;
-// 프레임마다 한 번(렌더러가 부른다)
-function vxHitBeat() {
+let vxHeroX = 0;
+let vxHeroY = 0;
+// 이번 프레임에 또렷하게 맞은 적(렌더러가 별을 그리고 비운다)
+const vxStruck = [];
+// 프레임마다 한 번(렌더러가 부른다). x · y = 주인공 자리: 맞은 몸은 그 반대쪽으로 튕긴다
+function vxHitBeat(x = vxHeroX, y = vxHeroY) {
+  vxHeroX = x;
+  vxHeroY = y;
+  vxStruck.length = 0;
   vxWhiteLast = vxWhiteNow;
   vxWhiteNow = 0;
   vxFrame++;
@@ -21273,12 +21485,18 @@ function vxHitState(enemy, clock) {
   let hit = vxHits.get(enemy);
   if (!hit) {
     if (!(enemy.flash > 0)) return VX_NO_HIT;
-    hit = { f: 0, at: -9, soft: false, age: 9, white: 0, frame: -1, share: 1 };
+    hit = { f: 0, at: -9, soft: false, age: 9, white: 0, frame: -1, share: 1, kx: 0, ky: 0 };
     vxHits.set(enemy, hit);
   }
   if (enemy.flash > hit.f + 0.004) {
     hit.soft = clock - hit.at < 0.45;
     hit.at = clock;
+    const dx = enemy.x - vxHeroX;
+    const dy = enemy.y - vxHeroY;
+    const d = Math.hypot(dx, dy) || 1;
+    hit.kx = dx / d;
+    hit.ky = dy / d;
+    if (!hit.soft && vxStruck.length < 10) vxStruck.push(enemy);
   }
   hit.f = enemy.flash;
   hit.age = clock - hit.at;
@@ -21303,7 +21521,7 @@ function vxWhiten(g, w, h) {
 }
 
 // 자주 쓰는 색은 미리 굽는다(판이 열릴 때 조금씩 부른다). 남은 일이 있으면 true
-const VX_WARMUP = Object.freeze([() => vxHitFrames('#ffb45a'), ...Object.values(VX_KILL).map(look => () => vxBoomFrames(look[2])), () => vxBoomFrames('light'), () => vxBoomFrames('fire'), () => vxHitFrames('light'), () => vxPuffFrames('ash'), () => vxPuffFrames('dust'), () => vxBolt('light')]);
+const VX_WARMUP = Object.freeze([() => vxHitFrames('#ffb45a'), ...Object.values(VX_KILL).map(look => () => vxPopFrames(look[2])), () => vxBoomFrames('foe'), () => vxBoomFrames('light'), () => vxBoomFrames('fire'), () => vxHitFrames('light'), () => vxPuffFrames('ash'), () => vxPuffFrames('dust'), () => vxBolt('light')]);
 let vxWarmed = 0;
 function vxWarmup() {
   if (vxWarmed >= VX_WARMUP.length) return false;
@@ -21544,9 +21762,9 @@ function createParticles(capacity = 1800) {
   // 맞은 자리의 별(여러 발이 한꺼번에 맞으면 앞의 몇 개만: 별이 몹을 덮지 않게)
   let hitsThisFrame = 0;
   function hit(x, y, size = 13, color = 'light') {
-    if (hitsThisFrame >= 6) return;
+    if (hitsThisFrame >= 8) return;
     hitsThisFrame++;
-    spawn({ kind: 'anim', frames: vxHitFrames(color), x, y, size: size * (0.85 + Math.random() * 0.3), endSize: size, life: 0.17, rotation: Math.random() * TAU });
+    spawn({ kind: 'anim', frames: vxHitFrames(color), x, y, size: size * (1.1 + Math.random() * 0.35), endSize: size * 1.35, life: 0.18, rotation: Math.random() * TAU });
   }
 
   return {
@@ -21794,6 +22012,203 @@ function hopPose(k, height, deep = 1) {
     HOP.shadow = 1 + 0.12 * e * e;
   }
   return HOP;
+}
+
+// ── src/render/brush.js ──
+// 붓질(v0.30): 몹 그림을 다 그린 뒤 한 번, 몸 조각마다 둥근 명암과 붓 자국을 입힌다.
+// 사람은 칠한 그림인데 몹은 색을 평평하게 채운 그림이라 한 화면에서 따로 놀았다(오너 테스트 #9 "몹 디자인들도 한번씩 봐주고").
+// 먹선과 빛나는 곳(눈 · 이빨 · 용암 금)은 건드리지 않아 또렷함은 그대로다. 굽는 때에만 돌고 판에서는 쓰지 않는다.
+const BR_TILE = 128;
+let brTile = null;
+// 같은 쪽으로 누운 붓 자국 결(-1~1)
+function brGrain() {
+  if (brTile) return brTile;
+  const n = BR_TILE;
+  brTile = new Float32Array(n * n);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 230; i++) {
+    const a = -0.75 + (rnd() - 0.5) * 0.8;
+    const long = 7 + rnd() * 17;
+    const wide = 1.2 + rnd() * 2.6;
+    const tone = (rnd() < 0.5 ? -1 : 1) * (0.35 + rnd() * 0.65);
+    const x0 = rnd() * n;
+    const y0 = rnd() * n;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    for (let t = 0; t <= long; t += 0.7) {
+      const w = wide * Math.sin((t / long) * Math.PI) ** 0.6;
+      for (let u = -w; u <= w; u += 0.7) {
+        const x = (Math.round(x0 + c * t - s * u) + n * 4) % n;
+        const y = (Math.round(y0 + s * t + c * u) + n * 4) % n;
+        const k = y * n + x;
+        brTile[k] += (tone - brTile[k]) * 0.34;
+      }
+    }
+  }
+  return brTile;
+}
+
+// 셈에 쓰는 칸(몸마다 새로 만들지 않고 되쓴다)
+let brFar = new Float32Array(0); // 먹선 · 빈 곳까지의 거리
+let brTone = new Float32Array(0); // 명암(-면 그늘, +면 빛)
+let brTemp = new Float32Array(0);
+
+// 그림(RGBA)의 명암 지도를 brTone에 채운다. s = 판 1단위가 몇 칸인가, foot = 발밑 높이(칸), size = 붓 크기
+function brMap(d, w, h, s, foot, size) {
+  const n = w * h;
+  if (brFar.length < n) {
+    brFar = new Float32Array(n);
+    brTone = new Float32Array(n);
+    brTemp = new Float32Array(n);
+  } else {
+    brFar.fill(0, 0, n);
+    brTone.fill(0, 0, n);
+  }
+  const far = brFar;
+  const tone = brTone;
+  const temp = brTemp;
+  // 몸이 있는 칸: 조각마다 가운데가 도톰하고 가장자리로 갈수록 기운다. 먹선은 0으로 남아 조각을 가른다
+  let x0 = w;
+  let x1 = 0;
+  let y0 = h;
+  let y1 = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1, i = y * w + 1, p = i * 4; x < w - 1; x++, i++, p += 4) {
+      if (d[p + 3] < 201 || d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11 < 38) continue;
+      far[i] = 999;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+  }
+  const D = 1.414;
+  for (let y = y0; y <= y1; y++) {
+    for (let i = y * w + x0, end = y * w + x1; i <= end; i++) {
+      if (far[i] === 0) continue;
+      const a = far[i - 1] < far[i - w] ? far[i - 1] : far[i - w];
+      const b = far[i - w - 1] < far[i - w + 1] ? far[i - w - 1] : far[i - w + 1];
+      const v = a + 1 < b + D ? a + 1 : b + D;
+      if (v < far[i]) far[i] = v;
+    }
+  }
+  for (let y = y1; y >= y0; y--) {
+    for (let i = y * w + x1, end = y * w + x0; i >= end; i--) {
+      if (far[i] === 0) continue;
+      const a = far[i + 1] < far[i + w] ? far[i + 1] : far[i + w];
+      const b = far[i + w + 1] < far[i + w - 1] ? far[i + w + 1] : far[i + w - 1];
+      const v = a + 1 < b + D ? a + 1 : b + D;
+      if (v < far[i]) far[i] = v;
+    }
+  }
+  // 고르게 두 번: 거리 값의 계단이 빗살 무늬로 비치지 않게
+  for (let k = 0; k < 2; k++) {
+    for (let y = y0; y <= y1; y++) {
+      for (let i = y * w + x0, end = y * w + x1; i <= end; i++) temp[i] = (far[i - 1] + far[i] * 2 + far[i + 1]) * 0.25;
+    }
+    for (let y = y0 + 1; y < y1; y++) {
+      for (let i = y * w + x0, end = y * w + x1; i <= end; i++) far[i] = (temp[i - w] + temp[i] * 2 + temp[i + w]) * 0.25;
+    }
+  }
+  const grain = brGrain();
+  const near = 1 / (6.5 * size * s); // 가장자리 명암이 닿는 깊이
+  const tall = 1 / Math.max(1, foot - y0);
+  const step = 2.1 / (s * size); // 결의 크기는 판 단위로 같다
+  for (let y = y0; y <= y1; y++) {
+    const down = (y - y0) * tall;
+    const base = 0.13 - 0.31 * (down < 1 ? down : 1);
+    const ty = (((y * step) | 0) % BR_TILE) * BR_TILE;
+    for (let x = x0, i = y * w + x0, p = i * 4; x <= x1; x++, i++, p += 4) {
+      if (far[i] === 0) continue;
+      const edge = 1 - far[i] * near;
+      const bevel = (far[i - 1] - far[i + 1]) * 0.275 + (far[i - w] - far[i + w]) * 0.415; // 왼쪽 위에서 빛이 든다
+      const k = bevel * (0.18 + (edge > 0 ? 0.32 * edge : 0)) + base + grain[ty + (((x * step) | 0) % BR_TILE)] * 0.13;
+      const r = d[p];
+      const g = d[p + 1];
+      const b = d[p + 2];
+      tone[i] = (r > 232 || g > 232 || b > 232) && r * 0.3 + g * 0.59 + b * 0.11 > 128 ? k * 0.22 : k; // 빛나는 곳은 거의 그대로
+    }
+  }
+}
+
+// 몹 한 장(작은 그림): 픽셀을 바로 고친다. g = 다 그린 캔버스의 붓, scale = 판 1단위가 몇 픽셀인가, foot = 발밑 높이(픽셀)
+function brushMob(g, scale, foot, size = 1) {
+  const w = g.canvas.width;
+  const h = g.canvas.height;
+  const image = g.getImageData(0, 0, w, h);
+  const d = image.data;
+  brMap(d, w, h, scale, foot, size);
+  const tone = brTone;
+  for (let i = 0, p = 0, n = w * h; i < n; i++, p += 4) {
+    const k = tone[i];
+    if (k === 0) continue;
+    if (k < 0) {
+      // 그늘은 보라 쪽으로 식는다
+      d[p] *= 1 + k * 1.06;
+      d[p + 1] *= 1 + k * 1.12;
+      d[p + 2] *= 1 + k * 0.72;
+    } else {
+      // 빛은 노란 쪽으로 데운다. 제 색이 바래지 않게 곱하기를 섞는다(255를 넘으면 캔버스가 자른다)
+      d[p] = d[p] * (1 + k * 0.62) + 74 * k;
+      d[p + 1] = d[p + 1] * (1 + k * 0.6) + 62 * k;
+      d[p + 2] = d[p + 2] * (1 + k * 0.48) + 34 * k;
+    }
+  }
+  g.putImageData(image, 0, 0);
+}
+// 붓질을 마친 그림을 보통 캔버스로 옮긴다: 픽셀을 읽으려고 만든 캔버스는 GPU 밖에 있어 매 프레임 찍기에 느릴 수 있다
+function brushKeep(canvas) {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  out.getContext('2d').drawImage(canvas, 0, 0);
+  return out;
+}
+
+// 큰 그림(보스 한 조각은 60만 픽셀): 작게 한 번 더 그려(paint) 명암을 셈하고, 그늘은 곱하고 빛은 더해 키워 얹는다
+function brushPart(g, paint, scale, size) {
+  const W = g.canvas.width;
+  const H = g.canvas.height;
+  const k = Math.min(1, 1.3 / scale);
+  const small = document.createElement('canvas');
+  const w = small.width = Math.ceil(W * k);
+  const h = small.height = Math.ceil(H * k);
+  const c = small.getContext('2d', { willReadFrequently: true });
+  c.scale(k, k);
+  paint(c);
+  const image = c.getImageData(0, 0, w, h);
+  const d = image.data;
+  brMap(d, w, h, scale * k, h, size);
+  const lit = c.createImageData(w, h);
+  const l = lit.data;
+  for (let i = 0, p = 0, n = w * h; i < n; i++, p += 4) {
+    const t = brTone[i];
+    // 세기는 투명도에만 싣는다(색까지 바꾸면 키울 때 외곽 밖으로 흰 실금이 샌다)
+    d[p] = 31;
+    d[p + 1] = 18;
+    d[p + 2] = 102;
+    d[p + 3] = t < 0 ? -306 * t : 0;
+    if (t > 0) {
+      l[p] = 255;
+      l[p + 1] = 214;
+      l[p + 2] = 135;
+      l[p + 3] = 128 * t;
+    }
+  }
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  c.putImageData(image, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.drawImage(small, 0, 0, W, H);
+  const other = document.createElement('canvas');
+  other.width = w;
+  other.height = h;
+  other.getContext('2d').putImageData(lit, 0, 0);
+  g.globalCompositeOperation = 'lighter';
+  g.drawImage(other, 0, 0, W, H);
+  g.restore();
 }
 
 // ── src/render/heroLook.js ──
@@ -22678,6 +23093,7 @@ function prDrawTotem(g) {
 
 
 
+
 const MB_FRAMES = 8;
 const MB_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']); // 뿔 · 발톱 · 엄니(보스와 같은 금빛 뼈)
 const MB_SIDES = Object.freeze([-1, 1]);
@@ -23184,21 +23600,30 @@ const MB_WORM = Object.freeze({
 });
 function mbDrawWorm(g, pose, f, P = MB_WORM.lime) {
   const ph = (f / MB_FRAMES) * TAU;
-  penShadow(g, 9.4, 2.8, 0.36);
+  penShadow(g, 10, 2.8, 0.36);
   penFigure(g, () => {
-    const R = [2.7, 3.4, 3.9, 4];
+    const R = [2.6, 3.5, 4.2, 4.3];
     let hx = 0;
     let hy = 0;
+    // 꽁무니 가시
+    const back = Math.max(0, Math.sin(ph * 2)) * 3.8;
+    penSpike(g, -10.4 + Math.cos(ph * 2) * 1.3, -3 - back, Math.PI + 0.7, 5, 1.5, 1.2, MB_BONE, { line: 0.5 });
     for (let i = 0; i < 4; i++) {
       const lift = Math.max(0, Math.sin(ph * 2 - i * 1.3)) * 3.8;
       const x = -8.4 + i * 4.1 + Math.cos(ph * 2 - i * 1.3) * 1.3;
       const y = -R[i] + 0.2 - lift;
-      penBlob(g, P.body, x, y, R[i], R[i], 0, { shade: P.shade, light: P.light, sx: 1, sy: 1.4, lx: 0.7, ly: 1.1, line: 0.7 });
+      if (i > 0) penSpike(g, x - 0.4, y - R[i] + 1.2, -Math.PI / 2 - 0.35, 3.4, 1.5, -0.6, [P.shade, P.light], { line: 0.5 });
+      penBlob(g, P.body, x, y, R[i], R[i], 0, {
+        shade: P.shade, light: P.light, sx: 1.1, sy: 1.6, lx: 0.7, ly: 1.1, line: 0.7,
+        inside: c => { c.fillStyle = P.head; c.globalAlpha = 0.7; c.beginPath(); c.ellipse(x - 0.6, y - R[i] * 0.52, 1.1, 0.9, 0, 0, TAU); c.fill(); c.globalAlpha = 1; },
+      });
       if (i === 3) { hx = x + 4.4; hy = y - 0.8; }
     }
-    penLimb(g, P.head, 0.9, p => { p.moveTo(hx - 0.6, hy - 3); p.lineTo(hx - 1.8, hy - 6); p.moveTo(hx + 1.2, hy - 3); p.lineTo(hx + 1.4, hy - 6.2); }, { inner: 0 });
-    penSpike(g, hx + 2.8, hy + 1.4, 0.5, 3.4, 1.1, -0.8, MB_BONE, { line: 0.5 });
-    penBlob(g, P.head, hx, hy, 3.8, 3.6, 0, { light: P.headLight, lx: 0.8, ly: 1.2, line: 0.7 });
+    // 큰 집게턱 둘
+    penSpike(g, hx + 2.2, hy + 2.4, 0.62, 5.4, 1.5, -2, MB_BONE, { line: 0.5 });
+    penSpike(g, hx + 3, hy + 0.6, 0.1, 5, 1.3, 1.6, MB_BONE, { line: 0.5 });
+    for (const [x, a] of [[-1.6, -2.1], [1.2, -1.5]]) penSpike(g, hx + x, hy - 2.6, a, 4.2, 0.9, 0.5, P.head, { line: 0.4 });
+    penBlob(g, P.head, hx, hy, 4.5, 4.1, 0, { light: P.headLight, lx: 0.9, ly: 1.3, line: 0.7 });
   }, 1.4, 0.7, P.halo);
 }
 function mbWormEye(f, out) {
@@ -23209,6 +23634,48 @@ function mbWormEye(f, out) {
   return out;
 }
 
+// 앞에서 본 날개 한 쌍(부엉이 · 해오라기): 손목에서 한 번 꺾이고 깃 여섯이 칼날처럼 벌어진다. 어깨깃은 밝은 겹
+const MB_WING_TIP = Object.freeze([[34, -7.6], [33, -0.6], [29.4, 5.8], [24, 10.4], [17, 12.8], [9.6, 12.6]]);
+const MB_WING_GAP = Object.freeze([[26, -5.8], [24.4, -1], [21, 2.8], [16.4, 5.4], [10.8, 7]]);
+const MB_OWL_WING = Object.freeze({ far: '#46538f', farShade: '#262e58', vane: '#8595d6', near: '#7283cc', nearShade: '#4b5899', nearLight: '#c0ccff' });
+const MB_HERON_WING = Object.freeze({ far: '#2c3448', farShade: '#141a28', vane: '#6d7c98', near: '#8e9bb4', nearShade: '#55617a', nearLight: '#e6eef8' });
+function mbWings(g, flap, W) {
+  const T = MB_WING_TIP;
+  const G = MB_WING_GAP;
+  for (const s of MB_SIDES) penSide(g, s, () => {
+    g.save();
+    g.translate(6, -3);
+    g.rotate(-(0.06 + flap * 0.62));
+    penPart(g, W.far, p => {
+      p.moveTo(-1, -5);
+      p.quadraticCurveTo(7, -16, 19, -14.6);
+      p.quadraticCurveTo(28, -13.4, T[0][0], T[0][1]);
+      for (let i = 0; i < 5; i++) { p.lineTo(G[i][0], G[i][1]); p.quadraticCurveTo(G[i][0] + 4, G[i][1] - 0.6 + i * 0.5, T[i + 1][0], T[i + 1][1]); }
+      p.quadraticCurveTo(3, 9, -1, 6.6);
+      p.closePath();
+    }, { shade: W.farShade, sx: 0.8, sy: 3.4, inside: c => {
+      c.strokeStyle = W.vane; c.lineWidth = 1.5; c.lineCap = 'round'; c.beginPath();
+      T.forEach(([x, y], i) => { c.moveTo(12 - i * 0.9, -7 + i * 2); c.lineTo(x - 2.6, y - 1); }); c.stroke();
+      c.strokeStyle = 'rgba(21,14,40,0.7)'; c.lineWidth = 0.9; c.beginPath();
+      G.forEach(([x, y], i) => { c.moveTo(9 - i, -5 + i * 1.9); c.lineTo(x, y); }); c.stroke();
+    } });
+    penPart(g, W.near, p => {
+      p.moveTo(-1, -5); p.quadraticCurveTo(7, -16, 19, -14.6); p.quadraticCurveTo(24, -13.8, 26.6, -11.4);
+      p.quadraticCurveTo(23, -10.4, 21, -7.4); p.quadraticCurveTo(18, -7.6, 15.4, -3.8); p.quadraticCurveTo(12, -4.6, 9, 0); p.quadraticCurveTo(5, -1.4, -1, 3); p.closePath();
+    }, { shade: W.nearShade, light: W.nearLight, sx: 0.8, sy: 2.6, lx: 0.8, ly: 1.8, line: 0.7 });
+    g.restore();
+  });
+}
+// 가슴 털 세 겹(톱니 끝)
+function mbBreast(g, colors, ink) {
+  [[3.4, 7.4], [6.8, 6.4], [10, 4.4]].forEach(([y, w], n) => penPart(g, colors[n], p => {
+    p.moveTo(-w, y - 5); p.quadraticCurveTo(0, y - 8, w, y - 5);
+    for (let i = 0; i <= 4; i++) { const x = w - (i * w) / 2; p.lineTo(x, y - 1); if (i < 4) p.lineTo(x - w / 4, y + 1.6); }
+    p.closePath();
+  }, { line: 0.6, ink }));
+}
+const mbBirdBody = p => { p.moveTo(-12, -4); p.quadraticCurveTo(-14, 6, -7.6, 13); p.lineTo(-4.6, 11.8); p.lineTo(-2, 15.4); p.lineTo(0.4, 12.6); p.lineTo(3, 15.2); p.lineTo(5, 11.8); p.lineTo(8, 12.8); p.quadraticCurveTo(14, 6, 12, -4); p.closePath(); };
+
 // ───────────── 도둑 부엉이(owl): 눈만 뚫은 복면을 쓰고 발톱을 세운 큰 새. 원점 = 몸 가운데 ─────────────
 function mbDrawOwl(g, pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
@@ -23216,36 +23683,60 @@ function mbDrawOwl(g, pose, f) {
   const wave = Math.sin(ph * 2) * 1.8;
   penFigure(g, () => {
     // 복면 매듭 끈
-    penPart(g, '#b03a4c', p => { p.moveTo(8, -9); p.quadraticCurveTo(15, -12 + wave, 21, -8 + wave); p.lineTo(18.6, -5 + wave); p.quadraticCurveTo(13, -7, 8, -5.4); p.closePath(); }, { shade: '#6e1c34', sx: 0, sy: 1.4, line: 0.7 });
-    penPart(g, '#b03a4c', p => { p.moveTo(8, -7); p.quadraticCurveTo(13, -4 + wave * 0.6, 17.4, -0.6 + wave); p.lineTo(14, 1 + wave * 0.6); p.quadraticCurveTo(11, -3, 7.4, -4.4); p.closePath(); }, { shade: '#6e1c34', sx: 0, sy: 1.4, line: 0.7 });
-    // 날개: 깃 다섯이 칼날처럼 갈라진다
-    for (const s of MB_SIDES) penSide(g, s, () => {
-      g.save();
-      g.translate(6, -3);
-      g.rotate(-(0.1 + flap * 0.6));
-      penPart(g, '#5b6aa6', p => {
-        p.moveTo(-1, -5);
-        p.quadraticCurveTo(11, -13, 24, -10);
-        p.lineTo(29.6, -4.6); p.lineTo(24, -3.6); p.lineTo(27.4, 1.6); p.lineTo(20.8, 1.4); p.lineTo(22.6, 6.4); p.lineTo(15.6, 5); p.lineTo(16, 9.6); p.quadraticCurveTo(7, 9, -1, 6);
-        p.closePath();
-      }, { shade: '#333c6e', light: '#a7b6ee', sx: 1, sy: 4.4, lx: 0.8, ly: 2, inside: c => { c.strokeStyle = 'rgba(30,34,70,0.6)'; c.lineWidth = 1; c.beginPath(); for (const [x, y, x2, y2] of [[6, -1, 24, -3.4], [6, 2, 20.8, 1.4], [5, 4.6, 15.6, 5]]) { c.moveTo(x, y); c.lineTo(x2, y2); } c.stroke(); } });
-      g.restore();
-    });
+    penPart(g, '#c23a4c', p => { p.moveTo(8, -9); p.quadraticCurveTo(15, -13 + wave, 23, -8.6 + wave); p.lineTo(19.4, -5 + wave); p.quadraticCurveTo(13, -7.4, 8, -5.4); p.closePath(); }, { shade: '#6e1c34', sx: 0, sy: 1.4, line: 0.7 });
+    penPart(g, '#c23a4c', p => { p.moveTo(8, -7); p.quadraticCurveTo(13, -4 + wave * 0.6, 19, 0 + wave); p.lineTo(14, 1.4 + wave * 0.6); p.quadraticCurveTo(11, -3, 7.4, -4.4); p.closePath(); }, { shade: '#6e1c34', sx: 0, sy: 1.4, line: 0.7 });
+    mbWings(g, flap, MB_OWL_WING);
     // 꼬리깃
-    for (const [x, a] of [[-3.4, 0.2], [3.4, -0.2], [0, 0]]) penSpike(g, x, 9, Math.PI / 2 + a, 9.6, 3, 0, '#3d4880', { line: 0.7 });
-    // 발톱
-    for (const s of MB_SIDES) for (const k of [-1, 0, 1]) penSpike(g, s * 5 + k * 2, 11.4, Math.PI / 2 - k * 0.34, 5.4, 1.2, k * 0.6, MB_BONE, { line: 0.5 });
-    // 몸
-    penBlob(g, '#6676b4', 0, 1, 11.8, 13.2, 0, { shade: '#3a447c', light: '#b0bef2', sx: 3, sy: 3, lx: 1.4, ly: 2 });
-    penBlob(g, '#efe0d0', 0, 5, 7.6, 7.8, 0, { shade: '#b49cae', sx: 2, sy: 2.4, line: 0 });
-    penLine(g, '#8d7a98', 1.1, p => { for (const [x, y] of [[-3.2, 2.2], [3.2, 2.2], [0, 5], [-3.4, 7.6], [3.4, 7.6]]) { p.moveTo(x - 1.6, y - 0.9); p.lineTo(x, y + 0.7); p.lineTo(x + 1.6, y - 0.9); } });
-    // 귀깃 · 머리 · 복면
-    for (const s of MB_SIDES) penSide(g, s, () => penPart(g, '#5b6aa6', p => { p.moveTo(2.4, -13); p.quadraticCurveTo(8, -17, 13, -21.4); p.quadraticCurveTo(13, -14, 10.4, -8); p.closePath(); }, { shade: '#333c6e', sx: 1.4, sy: 1.6, line: 0.8 }));
-    penPart(g, '#efe0d0', p => { p.moveTo(-11, -8); p.quadraticCurveTo(-10, -15, 0, -13.4); p.quadraticCurveTo(10, -15, 11, -8); p.quadraticCurveTo(10, -0.6, 0, -0.8); p.quadraticCurveTo(-10, -0.6, -11, -8); p.closePath(); }, { shade: '#b49cae', sx: 1.6, sy: 2, line: 0.8 });
-    penPart(g, '#b03a4c', p => { p.moveTo(-11.6, -9.6); p.quadraticCurveTo(-6, -13.8, 0, -10.6); p.quadraticCurveTo(6, -13.8, 11.6, -9.6); p.lineTo(11, -5); p.quadraticCurveTo(5.4, -2.2, 0, -4.6); p.quadraticCurveTo(-5.4, -2.2, -11, -5); p.closePath(); }, { shade: '#6e1c34', light: '#ee7a80', sx: 1, sy: 2, lx: 0.6, ly: 1.2, line: 0.8 });
-    for (const s of MB_SIDES) penDot(g, '#160a16', s * 4.6, -7.4, 3.6, 2.9);
-    penPart(g, '#f6c04a', p => { p.moveTo(-2.4, -4.6); p.lineTo(2.4, -4.6); p.lineTo(0, 0.6); p.closePath(); }, { shade: '#b0701c', sx: 1.2, sy: 0, line: 0.7 });
-  }, 1.9, 0.9, '#43508c');
+    for (const [x, a] of [[-4.4, 0.34], [4.4, -0.34], [-1.8, 0.1], [1.8, -0.1]]) penSpike(g, x, 9, Math.PI / 2 + a, 11, 3, 0, ['#46538f', '#2a3260'], { line: 0.7 });
+    // 앞으로 뻗은 발톱
+    for (const s of MB_SIDES) {
+      for (const k of [-1, 0, 1]) penSpike(g, s * 6.4 + k * 2.2, 13.4, Math.PI / 2 - k * 0.5, 8, 1.7, k * 2.4 + s * 0.6, MB_BONE, { line: 0.6 });
+      penBlob(g, '#b9812e', s * 6.4, 12.8, 3.4, 2.4, 0, { light: '#f0c264', lx: 0.6, ly: 0.9, line: 0.6 });
+    }
+    // 몸: 가슴 털이 톱니로 겹친다
+    penPart(g, '#5f6fb4', mbBirdBody, { shade: '#333d74', light: '#a9b8f2', sx: 3, sy: 2.6, lx: 1.4, ly: 1 });
+    mbBreast(g, ['#d9c8cc', '#c2aebd', '#a893ac'], 'rgba(50,34,66,0.75)');
+    // 머리
+    penBlob(g, '#5a69ac', 0, -9.4, 12.2, 8.6, 0, { shade: '#333d74', light: '#a9b8f2', sx: 2, sy: 2.6, lx: 1.2, ly: 1.6 });
+    // 복면: 바깥 끝이 뾰족하게 솟는다
+    penPart(g, '#c23a4c', p => { p.moveTo(-14.2, -13); p.quadraticCurveTo(-6, -13.4, 0, -9); p.quadraticCurveTo(6, -13.4, 14.2, -13); p.quadraticCurveTo(12.6, -5, 7.4, -2.8); p.quadraticCurveTo(3, -2, 0, -4.4); p.quadraticCurveTo(-3, -2, -7.4, -2.8); p.quadraticCurveTo(-12.6, -5, -14.2, -13); p.closePath(); }, { shade: '#7a1f38', light: '#ff8c8c', sx: 1, sy: 2.4, lx: 0.6, ly: 1.1, line: 0.8 });
+    for (const s of MB_SIDES) penDot(g, '#160a16', s * 4.7, -7.2, 4, 3.3, s * -0.2);
+    // 귀깃: 콧등에서 시작해 눈썹처럼 치켜 올라간다
+    for (const s of MB_SIDES) penSide(g, s, () => penPart(g, '#6f80c8', p => { p.moveTo(0.4, -8.4); p.quadraticCurveTo(5, -11.6, 9.4, -12.6); p.quadraticCurveTo(14, -16, 17.6, -25); p.quadraticCurveTo(9.4, -21.6, 5.6, -17); p.quadraticCurveTo(1.4, -14.6, 0, -12); p.closePath(); }, { shade: '#3a467f', light: '#c0ccff', sx: 0.6, sy: 2, lx: 0.8, ly: 1.4, line: 0.8 }));
+    // 갈고리 부리
+    penPart(g, '#f6b63a', p => { p.moveTo(-3.2, -6); p.quadraticCurveTo(0, -8.6, 3.2, -6); p.quadraticCurveTo(3.4, -1.4, 0.4, 3.6); p.quadraticCurveTo(-3.4, -1.4, -3.2, -6); p.closePath(); }, { shade: '#a45c14', light: '#fff0b0', sx: 1.4, sy: 0.6, lx: 0.9, ly: 0.8, line: 0.8 });
+  }, 1.9, 0.9, '#4c5aa0');
+}
+
+// ───────────── 나루 도둑 해오라기: 부엉이와 같은 날갯짓 · 눈 자리. 검은 머리깃이 복면이고, 흰 댕기 깃 둘과 단검 부리 ─────────────
+function mbDrawHeron(g, pose, f) {
+  const ph = (f / MB_FRAMES) * TAU;
+  const flap = Math.sin(ph);
+  const wave = Math.sin(ph * 2) * 1.8;
+  penFigure(g, () => {
+    // 뒤로 날리는 댕기 깃
+    penSpike(g, 7, -13, -0.36 + wave * 0.03, 19, 1.7, 5 + wave, ['#cfd9e8', '#ffffff'], { line: 0.5 });
+    penSpike(g, 7, -10.6, -0.1 + wave * 0.04, 15, 1.4, 4 + wave, ['#a9b6cc', '#ffffff'], { line: 0.5 });
+    mbWings(g, flap, MB_HERON_WING);
+    for (const [x, a] of [[-3.6, 0.3], [3.6, -0.3], [0, 0]]) penSpike(g, x, 9, Math.PI / 2 + a, 9, 3, 0, ['#4a5670', '#1c2334'], { line: 0.7 });
+    // 뒤로 늘어뜨린 긴 다리
+    for (const s of MB_SIDES) {
+      penLimb(g, '#e0a92c', 2.2, p => { p.moveTo(s * 3.6, 10); p.lineTo(s * 5.6, 17 + wave * 0.3); p.lineTo(s * 4.4, 22 + wave * 0.5); }, { inner: 0.6, light: '#ffe690' });
+      for (const k of [-1, 0, 1]) penSpike(g, s * 4.4, 21.6 + wave * 0.5, Math.PI / 2 - k * 0.62, 6.4, 1.3, k * 1.4, MB_BONE, { line: 0.5 });
+    }
+    penPart(g, '#3b475e', mbBirdBody, { shade: '#1b2233', light: '#8493ae', sx: 3, sy: 2.6, lx: 1.4, ly: 1 });
+    mbBreast(g, ['#eef2f6', '#d2dae4', '#aeb9c8'], 'rgba(40,50,70,0.7)');
+    // 머리: 흰 뺨 위로 검은 머리깃이 눈을 덮고 양옆으로 뻗는다
+    penBlob(g, '#dfe6ee', 0, -7.4, 10.4, 8.2, 0, { shade: '#93a0b4', light: '#ffffff', sx: 1.8, sy: 2.2, lx: 1, ly: 1.2 });
+    penPart(g, '#28324a', p => {
+      p.moveTo(-15.4, -11.4); p.quadraticCurveTo(-10, -12.6, -9.4, -14.4); p.quadraticCurveTo(-6, -20.6, 0, -20.4); p.quadraticCurveTo(6, -20.6, 9.4, -14.4); p.quadraticCurveTo(10, -12.6, 15.4, -11.4);
+      p.quadraticCurveTo(12, -4.4, 7, -3.6); p.quadraticCurveTo(3, -3.4, 0, -6.4); p.quadraticCurveTo(-3, -3.4, -7, -3.6); p.quadraticCurveTo(-12, -4.4, -15.4, -11.4); p.closePath();
+    }, { shade: '#121828', light: '#6d80b4', sx: 1.6, sy: 2.6, lx: 1, ly: 1.7 });
+    for (const s of MB_SIDES) penFill(g, '#0c0812', p => { p.moveTo(s * 0.8, -6.8); p.quadraticCurveTo(s * 4, -10.6, s * 9, -10.4); p.quadraticCurveTo(s * 7.8, -5, s * 3.8, -4.8); p.closePath(); });
+    // 단검 부리
+    penSpike(g, 0, -6.6, Math.PI / 2, 18, 3.4, 0, ['#5a4a34', '#e0b04a', '#fff0b4'], { shade: '#7a5a24', sx: 1.6, sy: 0, line: 0.8 });
+    penLine(g, 'rgba(40,24,20,0.8)', 0.7, p => { p.moveTo(0, -4); p.lineTo(0, 7); });
+  }, 1.9, 0.9, '#5e6c8a');
 }
 
 // ───────────── 거미(spider): 앞모습. 마디 굵은 다리 여덟이 몸보다 높이 꺾인다. pose 0 걷기, 1 겨눔(앞다리를 치켜든다), 2 뱉음 ─────────────
@@ -23257,6 +23748,12 @@ function mbSpiderBob(pose, f) {
   return -Math.abs(mbUp(f)) * 2.2;
 }
 const mbSpiderHeadY = (pose, f) => (pose === 1 ? -11.4 : pose === 2 ? -8.8 : -10) + mbSpiderBob(pose, f);
+// 끝이 뾰족한 정강이: 무릎에서 발끝까지 굽은 칼날 하나(끝이 정확히 발 자리에 닿는다)
+function mbShank(g, kx, ky, fx, fy, w, bend, fill, o) {
+  const long = Math.hypot(fx - kx, fy - ky) || 1;
+  const run = Math.sqrt(Math.max(1, long * long - bend * bend));
+  penSpike(g, kx, ky, Math.atan2(fy - ky, fx - kx) - Math.atan2(bend, run), run, w, bend, fill, o);
+}
 function mbSpiderLeg(g, i, s, pose, ph, by) {
   // 대각 네 다리씩 번갈아 들어 앞으로 뻗고, 디딘 다리는 몸 쪽으로 당긴다
   const wave = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
@@ -23266,52 +23763,69 @@ function mbSpiderLeg(g, i, s, pose, ph, by) {
   let fy = MB_SP_FOOT[i][1] - lift - slide * 0.5;
   let kx = s * (MB_SP_KNEE[i][0] + slide * 0.4);
   let ky = MB_SP_KNEE[i][1] - lift * 0.55 + by;
-  if (pose === 1 && i === 0) { fx = s * 13; fy = -26 + by; kx = s * 17.6; ky = -16 + by; }
+  if (pose === 1 && i === 0) { fx = s * 13; fy = -28 + by; kx = s * 18.4; ky = -15 + by; }
   else if (pose === 2) { fx *= 1.1; ky += 2.4; }
   const ax = s * 5.4;
   const ay = -11 + (i - 1.5) * -1.2 + by;
-  // 허벅지는 굵고 정강이는 가늘다. 무릎에 금빛 띠
-  penLimb(g, '#5d439c', 3.6, p => { p.moveTo(ax, ay); p.lineTo(kx, ky); }, { inner: 0.6, light: '#9c80dc' });
-  penLimb(g, '#3f2c6e', 2.4, p => { p.moveTo(kx, ky); p.quadraticCurveTo(kx + (fx - kx) * 0.86, ky + (fy - ky) * 0.34, fx, fy); }, { inner: 0.5, light: '#7459b4' });
-  penBlob(g, '#e8bc62', kx, ky, 2, 1.8, 0, { line: 0.6 });
+  const far = i > 1; // 뒤쪽 다리는 어둡다
+  // 정강이 → 허벅지 → 무릎 가시(왕거미와 같은 금빛)
+  mbShank(g, kx, ky, fx, fy, 2.5, s * -2.4, far ? ['#4a3482', '#241640'] : ['#6d50b4', '#2c1b50'], { line: 0.7, light: far ? '#6a51aa' : '#a68be6', lx: 0.8, ly: 0.7 });
+  penLimb(g, far ? '#47327c' : '#6a4eb0', 4.4, p => { p.moveTo(ax, ay); p.quadraticCurveTo((ax + kx) / 2 - s * 1, (ay + ky) / 2 - 1.6, kx, ky); }, { inner: 0.7, light: far ? '#6a51aa' : '#b49af0' });
+  penSpike(g, kx - s * 0.8, ky + 1.4, -Math.PI / 2 + s * 0.62, 7, 2.2, s * 0.8, MB_BONE, { line: 0.6 });
 }
 function mbDrawSpider(g, pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
   const by = mbSpiderBob(pose, f);
   const headY = mbSpiderHeadY(pose, f);
-  const ay = (pose === 1 ? -23 : -19) + by;
+  const ay = (pose === 1 ? -24 : -20) + by;
   penShadow(g, 23, 6, 0.42);
   penFigure(g, () => {
     // 뒤쪽 다리 → 배 → 앞쪽 다리 → 머리
     for (const i of [3, 2]) for (const s of MB_SIDES) mbSpiderLeg(g, i, s, pose, ph, by);
-    penBlob(g, '#6b4db0', 0, ay, 12.4, 10.6, 0, {
-      shade: '#392463', light: '#b79cf2', sx: 3, sy: 3.2, lx: 1.5, ly: 2,
-      inside: c => { c.fillStyle = '#f2e6b0'; c.beginPath(); c.arc(0, ay - 2.4, 5, 0, TAU); c.fill(); c.fillStyle = '#5a3f9a'; c.beginPath(); c.arc(1.8, ay - 4.2, 4.4, 0, TAU); c.fill(); },
+    for (let k = -4; k <= 4; k++) { const a = -Math.PI / 2 + k * 0.42; penSpike(g, Math.cos(a) * 10.6, ay + Math.sin(a) * 9, a + k * 0.03, 5.6 - Math.abs(k) * 0.3, 1.7, 0, ['#4b3482', '#8a6bd0'], { line: 0.5 }); }
+    penBlob(g, '#6b4db0', 0, ay, 13, 11, 0, {
+      shade: '#301c58', light: '#b79cf2', sx: 3.4, sy: 3.6, lx: 1.5, ly: 2,
+      inside: c => {
+        // 등 무늬: 초승달과 갈비 줄
+        c.strokeStyle = 'rgba(38,20,74,0.75)'; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath();
+        for (const m of MB_SIDES) for (const [x, y, x2, y2] of [[7.4, -5, 11.6, -6.4], [8.2, -1, 12.8, -1], [7.4, 3, 11.6, 4.6]]) { c.moveTo(m * x, ay + y); c.lineTo(m * x2, ay + y2); }
+        c.stroke();
+        c.fillStyle = '#ffe39a'; c.beginPath(); c.arc(0, ay - 2.2, 6, -0.5, Math.PI + 0.5); c.quadraticCurveTo(-2.4, ay + 1.6, 0, ay + 1.2); c.quadraticCurveTo(2.4, ay + 1.6, Math.cos(-0.5) * 6, ay - 2.2 + Math.sin(-0.5) * 6); c.closePath(); c.fill();
+      },
     });
-    for (const [x, a] of [[-10, -2.5], [-6, -2.05], [6, -1.1], [10, -0.64]]) penSpike(g, x, ay - (Math.abs(x) > 8 ? 4 : 8), a, 5, 1.6, 0, '#4b3482', { line: 0.5 });
     for (const i of [1, 0]) for (const s of MB_SIDES) mbSpiderLeg(g, i, s, pose, ph, by);
-    for (const s of MB_SIDES) penSide(g, s, () => penSpike(g, 2.6, headY + 4.4, Math.PI / 2 - 0.12, pose === 1 ? 8 : 6.4, 1.8, 1.2, MB_BONE, { line: 0.6 }));
-    penBlob(g, '#8263cc', 0, headY, 8.8, 7.2, 0, { shade: '#46307c', light: '#cdb6fa', sx: 2, sy: 2.4, lx: 1.1, ly: 1.7 });
-    penFill(g, '#1c0f33', p => { p.ellipse(0, headY + 0.4, 6.8, 3.9, 0, 0, TAU); });
-    for (const [x, y] of [[-3.8, -4], [3.8, -4], [-1.4, -5], [1.4, -5]]) penDot(g, '#ff8aa0', x, headY + y, 0.8);
+    // 엄니: 굵은 턱 끝에 굽은 이빨
+    for (const s of MB_SIDES) penSide(g, s, () => {
+      penSpike(g, 3.4, headY + 6.6, Math.PI / 2 - 0.05, pose === 1 ? 10 : 8, 2.1, 2.2, MB_BONE, { line: 0.6 });
+      penBlob(g, '#5b3f9c', 3.6, headY + 5.4, 2.9, 3.2, 0, { shade: '#2f1b56', light: '#a68be6', sx: 0.9, sy: 1.2, lx: 0.6, ly: 0.8, line: 0.6 });
+    });
+    penPart(g, '#8263cc', p => { p.moveTo(-9.6, headY - 1.6); p.quadraticCurveTo(-8.6, headY - 8, 0, headY - 8); p.quadraticCurveTo(8.6, headY - 8, 9.6, headY - 1.6); p.quadraticCurveTo(8.8, headY + 5.6, 0, headY + 6.4); p.quadraticCurveTo(-8.8, headY + 5.6, -9.6, headY - 1.6); p.closePath(); }, { shade: '#46307c', light: '#d6c2ff', sx: 2, sy: 2.4, lx: 1.1, ly: 1.7 });
+    // 눈구멍은 찌푸린 꼴. 그 위로 작은 눈 넷
+    penFill(g, '#180b2c', p => { p.moveTo(0, headY - 0.6); p.quadraticCurveTo(4, headY - 4, 8.6, headY - 3.2); p.quadraticCurveTo(8, headY + 2.8, 3.4, headY + 3.8); p.quadraticCurveTo(0, headY + 4.2, -3.4, headY + 3.8); p.quadraticCurveTo(-8, headY + 2.8, -8.6, headY - 3.2); p.quadraticCurveTo(-4, headY - 4, 0, headY - 0.6); p.closePath(); });
+    for (const [x, y, r] of [[-5, -5.4, 1.1], [5, -5.4, 1.1], [-1.8, -5.9, 0.9], [1.8, -5.9, 0.9]]) { penDot(g, '#7a1636', x, headY + y, r + 0.5); penDot(g, '#ff8aa0', x, headY + y, r * 0.8); }
   }, 1.9, 0.9, '#5a4296');
 }
 // ───────────── 새끼 거미(spiderling): 눈이 큰 털공 ─────────────
 const mbSpiderlingBob = f => -Math.abs(mbUp(f)) * 2.4;
 function mbDrawSpiderling(g, pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
-  penShadow(g, 8.4, 2.6, 0.36);
+  penShadow(g, 9, 2.6, 0.36);
   const by = mbSpiderlingBob(f);
   penFigure(g, () => {
+    // 등 뒤로 솟은 배
+    penBlob(g, '#5d439c', 0, -11 + by, 5.4, 4.8, 0, { shade: '#2f1b56', light: '#9c80dc', sx: 1.4, sy: 1.8, lx: 0.8, ly: 1.1, line: 0.7, inside: c => { c.fillStyle = '#ffe39a'; c.beginPath(); c.arc(0, -13.2 + by, 1.7, 0, Math.PI); c.fill(); } });
     for (let i = 0; i < 3; i++) for (const s of MB_SIDES) {
       const w = ph + ((i + (s > 0 ? 1 : 0)) % 2) * Math.PI;
       const up = Math.max(0, Math.sin(w)) * 3.8;
       const out = Math.cos(w) * -1.9;
-      penLimb(g, '#5b429a', 1.8, p => { p.moveTo(s * 3, -6 + by); p.lineTo(s * (7 + i * 1.1 + out * 0.4), -10.4 + i * 1.8 + by - up * 0.4); p.lineTo(s * (9.4 + i * 1.5 + out), -0.8 - up + (i - 1) * 1.1); }, { inner: 0.4 });
+      const kx = s * (7.6 + i * 1.3 + out * 0.4);
+      const ky = -11.6 + i * 2 + by - up * 0.4;
+      mbShank(g, kx, ky, s * (10 + i * 1.6 + out), -0.6 - up + (i - 1) * 1.1, 1.5, s * -1.2, ['#6d50b4', '#2c1b50'], { line: 0.5 });
+      penLimb(g, '#6d50b4', 2.3, p => { p.moveTo(s * 3, -6 + by); p.lineTo(kx, ky); }, { inner: 0.4, light: '#a68be6' });
     }
-    penBlob(g, '#8a68d6', 0, -7 + by, 6.4, 6, 0, { shade: '#4b3288', light: '#d6c0ff', sx: 1.6, sy: 1.9, lx: 0.9, ly: 1.4 });
-    penDot(g, '#1c0f33', 0, -6.4 + by, 4.8, 2.9);
-    for (const s of MB_SIDES) penFill(g, '#fff6e4', p => { p.moveTo(s * 0.7, -3.6 + by); p.lineTo(s * 1.4, -1.2 + by); p.lineTo(s * 2.3, -3.6 + by); });
+    for (const s of MB_SIDES) penSide(g, s, () => penSpike(g, 1.8, -3.4 + by, Math.PI / 2 - 0.1, 4.4, 1.2, 1, MB_BONE, { line: 0.4 }));
+    penBlob(g, '#8a68d6', 0, -6.4 + by, 6.2, 5, 0, { shade: '#4b3288', light: '#d6c0ff', sx: 1.6, sy: 1.8, lx: 0.9, ly: 1.4 });
+    penFill(g, '#180b2c', p => { p.moveTo(0, -7 + by); p.quadraticCurveTo(3, -9 + by, 5.2, -8 + by); p.quadraticCurveTo(4.8, -4 + by, 0, -3.8 + by); p.quadraticCurveTo(-4.8, -4 + by, -5.2, -8 + by); p.quadraticCurveTo(-3, -9 + by, 0, -7 + by); p.closePath(); });
   }, 1.4, 0.7, '#5a4296');
 }
 
@@ -23374,79 +23888,98 @@ function mbBoarEye(pose, f, out) {
 }
 function mbDrawBoar(g, pose, f) {
   const { rise, tilt, long } = mbBoarBody(pose, f);
-  const bob = 0;
   const drop = mbBoarDrop(pose);
   const lean = mbBoarLean(pose);
   const ph = (f / MB_FRAMES) * TAU;
-  const C = { body: '#9a6242', light: '#e0a272', shade: '#5a3024', leg: '#4a271e', mane: ['#3a1a18', '#7c3a22', '#ffb03a'], snout: '#d88a7a', snoutDark: '#7a3a36' };
+  const C = { body: '#8a5238', light: '#e6a06c', shade: '#45211f', near: '#5e3226', far: '#2f1718', ruff: '#4c2520', mane: ['#2a1214', '#b0481e', '#ffb03a', '#fff0b0'], snout: '#c97a6a', snoutDark: '#6a2e2e' };
   penShadow(g, (pose === 2 ? 27 : 23) - rise * 0.6, 5.4 - rise * 0.16, 0.42, -2);
   const bodyIn = () => { g.save(); g.translate(0, -20 - rise); g.rotate(tilt); g.scale(long, 1 / long); g.translate(0, 20); };
   penFigure(g, () => {
-    const leg = (x, front, near, color) => {
+    const leg = (x, front, near) => {
       // 걷기: 대각선 두 발씩. 돌진: 앞 두 발과 뒤 두 발이 벌어졌다 모인다
       const o = pose === 2 ? (front ? 0 : Math.PI) + (near ? 0 : 0.55) : (front === near ? 0 : Math.PI) + (near ? 0 : 0.35);
       const amp = pose === 2 ? 14 : pose === 0 ? 7.6 : 0;
       let dx = Math.sin(ph + o) * amp;
       let lift = amp ? Math.max(0, Math.cos(ph + o)) * (pose === 2 ? 8.4 : 5) : 0;
       if (pose === 1 && front && near) { dx = -4 + Math.sin(ph * 2) * 7; lift = Math.max(0, Math.sin(ph * 2 + 1)) * 4; }
-      const top = -14 - rise + x * tilt;
-      const kx = x + dx * 0.42 + (front ? 1.6 : -0.6) + lift * (front ? 0.4 : -0.2);
+      const color = near ? C.near : C.far;
+      const top = -15 - rise + x * tilt;
+      const kx = x + dx * 0.42 + (front ? 1.6 : -0.8) + lift * (front ? 0.4 : -0.2);
       const ky = -8.6 - rise * 0.4 - lift * 0.62;
+      const hx = x + dx;
       // 허벅지는 굵고 발목은 가늘다. 갈라진 발굽
-      penLimb(g, color, 7.2, p => { p.moveTo((x + lean) * long, top); p.lineTo(kx, ky); });
-      penLimb(g, color, 4.6, p => { p.moveTo(kx, ky); p.lineTo(x + dx, -3.2 - lift); });
-      penPart(g, '#2c1816', p => { const hx = x + dx; const hy = -lift; p.moveTo(hx - 2.8, hy - 3.8); p.lineTo(hx + 2.6, hy - 3.8); p.lineTo(hx + 4.6, hy + 0.2); p.lineTo(hx - 3, hy + 0.2); p.closePath(); }, { light: '#7a5a50', lx: 0.6, ly: 1, line: 0.6 });
+      penLimb(g, color, near ? 8.4 : 7, p => { p.moveTo((x + lean) * long, top); p.lineTo(kx, ky); }, { light: near ? '#a4664a' : '' });
+      penLimb(g, color, near ? 4.6 : 4, p => { p.moveTo(kx, ky); p.lineTo(hx, -3.4 - lift); });
+      penPart(g, near ? '#d9b27a' : '#6b4a34', p => { const hy = -lift; p.moveTo(hx - 3, hy - 4); p.lineTo(hx + 2.8, hy - 4); p.lineTo(hx + 5.2, hy + 0.3); p.lineTo(hx + 1.2, hy + 0.3); p.lineTo(hx + 0.4, hy - 1.4); p.lineTo(hx - 0.4, hy + 0.3); p.lineTo(hx - 3.4, hy + 0.3); p.closePath(); }, { shade: near ? '#7a4e2a' : '#3a2418', sx: 1.2, sy: 1.2, line: 0.6 });
     };
-    leg(-13, false, false, C.leg);
-    leg(9, true, false, C.leg);
+    leg(-14, false, false);
+    leg(9, true, false);
     bodyIn();
-    // 꼬리
-    penLimb(g, C.shade, 2, p => { p.moveTo(-22 + lean, -22 - bob); p.quadraticCurveTo(-30, -25 - bob + Math.sin(ph * 2) * 2, -28, -18 - bob); });
-    // 갈기: 불씨가 붙은 뻣뻣한 털
-    for (let i = 0; i < 8; i++) {
-      const k = i / 7;
-      const x = 9 - k * 28 + lean;
-      const y = -30 - bob - Math.sin((1 - k * 0.86) * Math.PI * 0.62) * 6 + k * 6;
-      penSpike(g, x, y + 3, -Math.PI / 2 - 0.45 - k * 0.3 - (pose === 2 ? 0.45 : 0), 11.6 - k * 4 + (pose === 1 ? 2.4 : 0), 3, -1.6, C.mane, { line: 0.6 });
+    // 꼬리: 끝에 불씨 털
+    penLimb(g, C.near, 2, p => { p.moveTo(-22 + lean, -22); p.quadraticCurveTo(-30, -26 + Math.sin(ph * 2) * 2, -29, -19); });
+    penSpike(g, -29, -20, Math.PI / 2 + 0.3, 6, 2, 1, C.mane, { line: 0.5 });
+    // 갈기: 불씨가 붙은 뻣뻣한 털이 머리 뒤에서 엉덩이까지. 겨눌 때 곤두서고 돌진할 때 뒤로 눕는다
+    for (let i = 9; i >= 0; i--) {
+      const k = i / 9;
+      const x = 11 - k * 33 + lean;
+      const y = -36 - Math.sin((1 - k * 0.9) * Math.PI * 0.6) * 4.6 + k * k * 13;
+      const back = pose === 2 ? 0.62 : pose === 1 ? -0.1 : 0.16;
+      penSpike(g, x, y + 3.4, -Math.PI / 2 - 0.28 - k * 0.42 - back, 16.4 - k * 6 + (pose === 1 ? 3 : 0) + (i % 2) * 1.8, 3.4, -2, C.mane, { line: 0.6 });
     }
-    // 몸통: 어깨가 높고 엉덩이로 낮아진다
+    // 몸통: 어깨가 산처럼 높고 엉덩이로 낮아진다
     penPart(g, C.body, p => {
-      p.moveTo(14 + lean, -13 - bob);
-      p.quadraticCurveTo(18 + lean, -35 - bob, 4 + lean, -37.6 - bob);
-      p.quadraticCurveTo(-10 + lean, -37 - bob, -20 + lean, -28 - bob);
-      p.quadraticCurveTo(-28 + lean, -20 - bob, -20 + lean, -12 - bob);
-      p.quadraticCurveTo(-3, -8.4 - bob, 14 + lean, -13 - bob);
+      p.moveTo(14 + lean, -12);
+      p.quadraticCurveTo(21 + lean, -35, 6 + lean, -40.4);
+      p.quadraticCurveTo(-9 + lean, -40.6, -19 + lean, -28.6);
+      p.quadraticCurveTo(-28 + lean, -20, -20.6 + lean, -12.4);
+      p.quadraticCurveTo(-14, -9.4, -8, -11.6);
+      p.quadraticCurveTo(2, -7.4, 14 + lean, -12);
       p.closePath();
-    }, { shade: C.shade, light: C.light, sx: 1.6, sy: 6.4, lx: 1, ly: 2.4, inside: c => { c.strokeStyle = 'rgba(70,32,24,0.55)'; c.lineWidth = 1.3; c.beginPath(); for (const [x, y] of [[-12, -22], [-5, -27], [-15, -16], [-3, -18], [3, -30]]) { c.moveTo(x + lean, y - bob); c.lineTo(x - 3.4 + lean, y + 3 - bob); } c.stroke(); } });
+    }, { shade: C.shade, light: C.light, sx: 2, sy: 7, lx: 1.1, ly: 2.6, inside: c => {
+      // 어깨 근육과 옆구리 흉터
+      c.strokeStyle = 'rgba(50,20,20,0.6)'; c.lineWidth = 1.5; c.lineCap = 'round'; c.beginPath();
+      c.moveTo(-1 + lean, -34); c.quadraticCurveTo(-8 + lean, -24, -2 + lean, -14);
+      for (const [x, y] of [[-14, -25], [-18, -19], [-13, -18]]) { c.moveTo(x + lean, y); c.lineTo(x + lean - 3, y + 2.6); }
+      c.stroke();
+      c.strokeStyle = '#f0b896'; c.lineWidth = 1.2; c.beginPath();
+      for (const x of [-11.4, -8.4, -5.6]) { c.moveTo(x + lean, -31.4); c.lineTo(x + lean + 1.4, -26.4); }
+      c.stroke();
+    } });
     g.restore();
-    leg(-9, false, true, C.shade);
-    leg(13, true, true, C.shade);
+    leg(-9.6, false, true);
+    leg(13, true, true);
     bodyIn();
+    // 머리 뒤 털 다발: 머리와 몸을 가른다
+    penPart(g, C.ruff, p => {
+      p.moveTo(7 + lean, -38 + drop * 0.4); p.lineTo(-0.6 + lean, -35.6); p.lineTo(2 + lean, -31.4); p.lineTo(-4 + lean, -28); p.lineTo(0 + lean, -24.4); p.lineTo(-4.4 + lean, -20.4); p.lineTo(0.4 + lean, -17.8); p.lineTo(-2.4 + lean, -13); p.lineTo(4 + lean, -13.2); p.lineTo(5 + lean, -8.6);
+      p.quadraticCurveTo(16 + lean, -12, 15 + lean, -26); p.quadraticCurveTo(14 + lean, -35, 7 + lean, -38 + drop * 0.4); p.closePath();
+    }, { shade: '#2c1213', light: '#9a5c40', sx: -1.4, sy: 3, lx: 0.9, ly: 1.2 });
     // 머리
-    const hx = 9 + lean;
-    const hy = -20 - bob + drop * 0.5;
     g.save();
-    g.translate(hx, hy);
+    g.translate(9 + lean, -20 + drop * 0.5);
     g.rotate(drop * 0.06);
-    // 귀
-    penPart(g, C.shade, p => { const back = pose === 2 ? -5 : 0; p.moveTo(-3, -9); p.quadraticCurveTo(-7 + back, -16, -2 + back * 1.4, -19 + (pose === 2 ? 5 : 0)); p.quadraticCurveTo(3, -14, 3, -8.6); p.closePath(); }, { line: 0.8 });
+    // 귀(한쪽은 찢겼다)
+    penPart(g, C.near, p => { const back = pose === 2 ? -5 : 0; p.moveTo(-4, -8); p.quadraticCurveTo(-9 + back, -15, -5 + back * 1.4, -20.6 + (pose === 2 ? 5 : 0)); p.lineTo(-2 + back, -16.4 + (pose === 2 ? 3 : 0)); p.lineTo(0.4 + back, -18.6 + (pose === 2 ? 4 : 0)); p.quadraticCurveTo(3.4, -14, 3, -8.6); p.closePath(); }, { shade: C.shade, light: '#b87a56', sx: 1, sy: 1, lx: 0.7, ly: 0.9, line: 0.8 });
     penPart(g, C.body, p => {
-      p.moveTo(-9, -6); p.quadraticCurveTo(-4, -13, 5, -11.4); p.quadraticCurveTo(13, -9, 18.6, -3.4); p.quadraticCurveTo(21, 0, 19.6, 4.4); p.quadraticCurveTo(12, 8.4, 4, 9);
-      p.quadraticCurveTo(-7, 8, -9, -6); p.closePath();
-    }, { shade: C.shade, light: C.light, sx: 1, sy: 3, lx: 0.8, ly: 2 });
-    // 코
-    penPart(g, C.snout, p => { p.ellipse(18.8, 1, 3.5, 5.2, 0.14, 0, TAU); p.closePath(); }, { shade: C.snoutDark, sx: 0.8, sy: 1.6, line: 0.8 });
-    penDot(g, '#3a1416', 19.2, -0.6, 0.9, 1.3); penDot(g, '#3a1416', 19, 3, 0.9, 1.3);
-    // 엄니: 크고 위로 휜다
-    penSpike(g, 11.6, 6.6, -0.56, 13.4, 2.7, -4.4, MB_BONE, { line: 0.8 });
-    penSpike(g, 7.4, 7.4, -0.9, 8.6, 2.2, -2.4, MB_BONE, { line: 0.7 });
+      p.moveTo(-9, -5); p.quadraticCurveTo(-5, -13, 4, -12.4); p.quadraticCurveTo(9, -11.6, 12, -8); p.quadraticCurveTo(17, -6.6, 20.4, -3.6); p.quadraticCurveTo(22.4, 0, 20.8, 5);
+      p.quadraticCurveTo(13, 9.4, 4, 9.6); p.quadraticCurveTo(-8, 8, -9, -5); p.closePath();
+    }, { shade: C.shade, light: C.light, sx: 1, sy: 3.2, lx: 0.9, ly: 2 });
+    // 주둥이 주름과 코
+    penLine(g, 'rgba(50,20,20,0.7)', 1, p => { p.moveTo(14.4, -5.4); p.quadraticCurveTo(13.4, -2.6, 14.6, 0); p.moveTo(11.8, -4.6); p.quadraticCurveTo(10.8, -2, 11.8, 0.4); });
+    penPart(g, C.snout, p => { p.ellipse(20.4, 0.8, 3.7, 5.6, 0.14, 0, TAU); p.closePath(); }, { shade: C.snoutDark, light: '#f2b0a0', sx: 0.9, sy: 1.8, lx: 0.6, ly: 1, line: 0.8 });
+    penDot(g, '#330f12', 20.9, -1, 1, 1.5); penDot(g, '#330f12', 20.6, 3, 1, 1.5);
+    // 벌린 입과 엄니: 앞니 하나는 코 위까지 휘어 오른다
+    penFill(g, '#2a0b10', p => { p.moveTo(17.6, 5.4); p.quadraticCurveTo(10, 7.4, 4.4, 5.6); p.quadraticCurveTo(9, 10.2, 17.6, 5.4); p.closePath(); });
+    penSpike(g, 6.2, 8.4, -0.92, 10.4, 2.5, -3.4, MB_BONE, { line: 0.7 });
+    penSpike(g, 11.4, 8.2, -0.5, 16.6, 3.3, -7, MB_BONE, { line: 0.8 });
     // 눈구멍과 찌푸린 눈썹
-    penFill(g, '#2a0f12', p => { p.moveTo(2, -6.6); p.quadraticCurveTo(7, -6.6, 11, -2.4); p.quadraticCurveTo(6.4, -0.6, 3, -2.6); p.closePath(); });
+    penFill(g, '#220a0e', p => { p.moveTo(1.6, -7); p.quadraticCurveTo(7, -7.2, 11.6, -2.2); p.quadraticCurveTo(6.4, 0, 2.6, -2.2); p.closePath(); });
+    penPart(g, C.near, p => { p.moveTo(-0.4, -10); p.quadraticCurveTo(7, -10, 12.6, -3.2); p.quadraticCurveTo(7, -5.8, 0.4, -6.6); p.closePath(); }, { light: '#c98a60', lx: 0.5, ly: 0.9, line: 0.6 });
     // 콧김
-    if (pose !== 0) penOnly(() => { for (const [x, y, r] of [[24.6, 4, 2.4], [28, 2.4, 1.7]]) penDot(g, `rgba(236,226,232,${0.5 + 0.3 * Math.sin(ph * 2)})`, x + Math.sin(ph * 2) * 1.6, y, r); });
+    if (pose !== 0) penOnly(() => { for (const [x, y, r] of [[26.4, 4, 2.4], [29.8, 2.4, 1.7]]) penDot(g, `rgba(236,226,232,${0.5 + 0.3 * Math.sin(ph * 2)})`, x + Math.sin(ph * 2) * 1.6, y, r); });
     g.restore();
     g.restore();
-  }, 2.1, 1, '#6a3a2a');
+  }, 2.1, 1, '#7a4430');
 }
 
 // ───────────── 어둠 위에 뜨는 눈(조명 위 레이어). 예전엔 동그란 빛 번짐 두 개라 몹마다 같은 눈이었다. 이제 눈꼬리가 선 눈 모양에 흰 심. ─────────────
@@ -23518,6 +24051,16 @@ function mbEyeSprite(spec, sleep = false, deep = false) {
       g.translate(r * 0.08, r * 0.1);
       eye(0.56);
     } else {
+      if (shape === 'owl') {
+        // 안쪽으로 처진 눈꺼풀이 윗눈을 자른다: 노려보는 눈
+        g.scale(s, 1);
+        g.beginPath();
+        g.moveTo(-r * 1.4, r * 0.02);
+        g.lineTo(r * 1.4, -r * 0.92);
+        g.lineTo(r * 1.4, r * 1.4);
+        g.lineTo(-r * 1.4, r * 1.4);
+        g.clip();
+      }
       g.fillStyle = color;
       g.beginPath();
       g.arc(0, 0, r * (shape === 'owl' ? 0.95 : 0.8), 0, TAU);
@@ -23563,11 +24106,39 @@ const MB_BODY = Object.freeze({
   worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
   kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
 });
+// 그림이 다 들어가는 칸: 너비 · 높이 · 발밑 자리(그리는 단위)
+const MB_BOX = Object.freeze({
+  moth: [70, 66, 57], biter: [92, 62, 51], lump: [106, 98, 87], gnawer: [68, 58, 46], burr: [66, 68, 50], apple: [54, 70, 61],
+  worm: [40, 26, 19], owl: [92, 72, 38], spider: [70, 56, 44], spiderling: [38, 28, 20], wisp: [50, 58, 52], boar: [92, 74, 63],
+});
+const mbStamps = new Map();
+// 붓질까지 마친 몸 한 장(카드 · 도감 · 줄거리 · 결과 · 쓰러지는 몸이 함께 쓴다). 배율은 √2 계단으로 올려 굽는다
+function mbStamp(kind, pose, f, px) {
+  const key = `${kind}|${pose}|${f.toFixed(1)}|${px.toFixed(2)}`;
+  let canvas = mbStamps.get(key);
+  if (canvas) return canvas;
+  if (mbStamps.size >= 120) mbStamps.delete(mbStamps.keys().next().value);
+  const [w, h, foot] = MB_BOX[kind];
+  canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * px);
+  canvas.height = Math.ceil(h * px);
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  c.scale(px, px);
+  c.translate(w / 2, foot);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  MB_WHOLE[kind][0](c, pose, f);
+  brushMob(c, px, foot * px);
+  canvas = brushKeep(canvas);
+  mbStamps.set(key, canvas);
+  return canvas;
+}
 function mbDrawWhole(g, kind, pose = 0, f = 0) {
-  const [body, eyeAt] = MB_WHOLE[kind];
-  g.save();
-  body(g, pose, f);
-  g.restore();
+  const eyeAt = MB_WHOLE[kind][1];
+  const m = g.getTransform();
+  const px = Math.min(6, Math.max(1, 2 ** (Math.ceil(Math.log2(Math.max(0.5, Math.hypot(m.a, m.b))) * 2 - 0.02) / 2)));
+  const [w, h, foot] = MB_BOX[kind];
+  g.drawImage(mbStamp(kind, pose, f, px), -w / 2, -foot, w, h);
   eyeAt(pose, f);
   const eye = mbEyeSprite(MB_EYES[kind]);
   g.drawImage(eye.canvas, mbAt.x - eye.w / 2, mbAt.y - eye.h / 2, eye.w, eye.h);
@@ -23585,6 +24156,7 @@ function mbDrawCrown(g) {
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
+
 
 
 
@@ -23810,11 +24382,12 @@ function createSprites() {
   let firsts = new Set();
   let shadeArt = null;
 
-  function blank(spec, flip) {
+  // read = 다 그린 뒤 픽셀을 읽는 그림(붓질): 읽기 좋은 캔버스로 만든다
+  function blank(spec, flip, read = false) {
     const sprite = document.createElement('canvas');
     sprite.width = Math.ceil(spec.w * pixelScale);
     sprite.height = Math.ceil(spec.h * pixelScale);
-    const sctx = sprite.getContext('2d');
+    const sctx = sprite.getContext('2d', read ? { willReadFrequently: true } : undefined);
     sctx.scale(pixelScale, pixelScale);
     sctx.translate(spec.w / 2, spec.foot);
     if (flip) sctx.scale(-1, 1);
@@ -23823,7 +24396,8 @@ function createSprites() {
   }
 
   function build(kind, spec, frame, opts, flip) {
-    const [sprite, sctx] = blank(spec, flip);
+    const brushed = Boolean(SP_MOB_ART[kind]);
+    const [sprite, sctx] = blank(spec, flip, brushed && !opts.white);
     // 하얗게 번쩍이는 그림은 이미 구운 같은 자세가 있으면 그것을 하얗게 만든다
     const base = opts.white ? cache.get(keyOf(kind, frame, { ...opts, white: false }, opts.lit, flip)) : null;
     if (base) {
@@ -23837,6 +24411,10 @@ function createSprites() {
     spec.draw(sctx, spPhase(spec, frame, opts), opts);
     penAir(false);
     penMirror(0);
+    if (brushed && !opts.white) {
+      brushMob(sctx, pixelScale, spec.foot * pixelScale, spec.art);
+      return brushKeep(sprite);
+    }
     if (opts.white) {
       vxWhiten(sctx, sprite.width, sprite.height); // 피격 번쩍임
     }
@@ -24048,6 +24626,7 @@ function spriteSpec(kind) {
 
 
 
+
 // 자세마다 하나. stride = 한 바퀴에 나아가는 거리(그림에서 디딘 발이 뒤로 밀리는 길이로 잰 값), most = 1초에 도는 바퀴의 한도, hz = 시계로 도는 빠르기
 const MG_STEP = Object.freeze({
   moth: [{ hz: 3 }],
@@ -24068,6 +24647,9 @@ const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
 const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08 });
+// 맞는 순간 때린 쪽 반대로 튕기며 젖혀지는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
+const MG_JOLT = 0.17;
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);
@@ -24082,6 +24664,7 @@ function mobPose(e, kind, pose, want, now, frozen, size = 1) {
   if (g.dir === undefined) {
     g.dir = want;
     g.turned = -9;
+    g.sway = 0;
     g.tilt = 0;
   }
   const steps = MB_STEPS[kind];
@@ -24114,7 +24697,8 @@ function mobPose(e, kind, pose, want, now, frozen, size = 1) {
     tilt = shoved ? -0.16 : mgClamp(Math.atan2(g.dy, Math.abs(g.dx) + 10) * (charge || MG_PITCH[kind]), charge ? 0.72 : 0.34) * go;
     if (kind === 'boar' && pose === 1 && typeof e.angle === 'number') tilt = mgClamp(Math.atan2(Math.sin(e.angle), Math.abs(Math.cos(e.angle)) + 0.2) * 0.4, 0.5);
   } else if (MG_BANK[kind]) tilt = (g.dx / (g.v + 14)) * MG_BANK[kind] * g.dir;
-  g.tilt += (tilt - g.tilt) * Math.min(1, dt * 11);
+  g.sway += (tilt - g.sway) * Math.min(1, dt * 11);
+  g.tilt = g.sway;
   g.ox = 0;
   g.oy = 0;
   g.thud = false;
@@ -24137,6 +24721,13 @@ function mobPose(e, kind, pose, want, now, frozen, size = 1) {
     const was = before - Math.floor(before);
     g.thud = (was < 0.84 && lap >= 0.84) || (kind === 'lump' && was < 0.34 && lap >= 0.34);
     g.foot = kind === 'lump' ? (lap < 0.5 ? -1 : 1) : 0;
+  }
+  const hit = vxHitState(e, now);
+  if (hit.age < MG_JOLT && !frozen) {
+    const q = (1 - hit.age / MG_JOLT) ** 2 * (hit.soft ? 0.4 : 1) * (MG_LIGHT[kind] || 0.8);
+    g.ox += hit.kx * 9 * q * size;
+    g.oy += hit.ky * 6 * q * size - 2.5 * q * size;
+    g.tilt += hit.kx * g.dir * 0.36 * q; // 앞에서 맞으면 고개가 젖혀지고, 뒤에서 맞으면 앞으로 숙는다
   }
   return g;
 }
@@ -24828,6 +25419,7 @@ function buildWorld() {
 // 두 겹으로 그린다: ① 몸(어둠 막 아래, 굽는다) ② 불빛(어둠 막 위, 더하기 합성: 눈 · 입 · 틈). 어두워도 눈과 불씨는 늘 읽힌다.
 // 기준 크기(1배)는 판정 반지름 BA_R(왕밤송이 54 · 왕거미 58 · 장수풍뎅이 66). 원점은 발밑 가운데, 위가 음수.
 // 굽는 해상도는 렌더 배율을 따른다(setScale): 늘려서 흐려지지 않게. 다리처럼 움직이는 것만 매 프레임 그린다.
+
 
 
 
@@ -25662,6 +26254,7 @@ const baParts = {
   front1: baPart(-86, -216, 172, 220, g => baBeetleFront(g, true)),
   frontGlow: baPart(-62, -214, 124, 196, g => baBeetleFrontGlow(g)),
 };
+for (const name of Object.keys(baParts)) if (/Glow|qeyes/.test(name)) baParts[name].glow = true; // 빛나는 조각: 붓질하지 않는다
 let baScale = 2;
 // 렌더 배율(카메라 줌 × 화면 배율)이 바뀌면 renderer.resize가 알린다. 그림은 다음에 쓸 때 다시 굽는다
 // 등장 연출이 1.3~1.7배로 당겨 보므로 1.4배 여유를 두고 굽는다(메모리: 셋을 다 구워도 배율 2.6에서 30MB 아래)
@@ -25674,11 +26267,15 @@ function baBake(part) {
   canvas.width = Math.ceil(part.w * baScale);
   canvas.height = Math.ceil(part.h * baScale);
   const g = canvas.getContext('2d');
-  g.scale(baScale, baScale);
-  g.translate(-part.x0, -part.y0);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  part.draw(g);
+  const paint = c => {
+    c.scale(baScale, baScale);
+    c.translate(-part.x0, -part.y0);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    part.draw(c);
+  };
+  paint(g);
+  if (!part.glow) brushPart(g, paint, baScale, 1.8); // 몸집만큼 큰 붓
   part.canvas = canvas;
   part.scale = baScale;
   part.white = null;
@@ -30428,7 +31025,6 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
   const builtAt = new Map();
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
-  let popsThisFrame = 0; // 처치 팡: 한 프레임 상한(큰 폭발에 하얗게 날지 않게)
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
@@ -30480,9 +31076,7 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
     const q = 1 - busy * 0.45; // 바쁠 때 입자 줄이기
     switch (event.type) {
       case 'enemyKilled':
-        // v0.19 처치 팡(정지 프레임 대신 손맛): 흰 원판이 줄며 고리가 퍼진다. 처치 연출은 렌더러가 이어서 그리므로 넘긴다.
-        onKillPop(event);
-        return false;
+        return false; // 처치 연출은 렌더러(killFx)가 그린다
       case 'fireflies':
         // 반딧불을 풀어 놓는 순간: 피오 등불에서 연두 불티가 톡 튄다(도깨비 반딧불은 푸른 불티)
         p.burst(event.x + 10, event.y - 10, Math.max(2, Math.round(4 * q)), { kind: 'spark', color: rxEvolved(state, 'firefly') ? '#a8f4ff' : '#d8ff8a', speed: 120, life: 0.3, size: 1.8 });
@@ -30579,29 +31173,6 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
       default:
         return false;
     }
-  }
-
-  // 처치: 몹 몸 색으로 펑 터지고 조각이 튄다(vfxArt VX_KILL). 한 프레임에 8개까지, 바쁘면 절반.
-  function onKillPop(event) {
-    if (event.cause === 'dissolve') return;
-    if (popsThisFrame >= (busy > 0.5 ? 5 : 9)) return;
-    popsThisFrame++;
-    const look = VX_KILL[event.kind];
-    if (!look) return;
-    const s = event.elite ? 1.6 : 1;
-    const y = event.y - look[0] * s;
-    const big = look[1] * s;
-    if (big > 70) {
-      // 막 보스: 몸 곳곳이 차례로 터진다(한 장을 크게 늘리면 납작한 종이 별이 된다)
-      const frames = vxBoomFrames(look[2]);
-      for (let i = 0; i < 9; i++) {
-        const last = i === 8;
-        const far = last ? 0 : big * (0.3 + (i % 3) * 0.16);
-        particles.spawn({ kind: 'anim', frames, x: event.x + Math.cos(i * 2.4) * far, y: y + Math.sin(i * 2.4) * far * 0.8, size: (last ? big * 0.68 : big * (0.3 + (i % 3) * 0.07)) * VX_BOOM_FIT, life: last ? 0.62 : 0.46, delay: i * 0.075 });
-      }
-    } else particles.spawn({ kind: 'anim', frames: vxBoomFrames(look[2]), x: event.x, y, size: look[1] * s * VX_BOOM_FIT, life: 0.3 + look[1] * 0.002, rotation: Math.floor(Math.random() * 4) * 1.57 });
-    const chips = busy > 0.5 ? 2 : look[1] > 30 ? 5 : 3;
-    look[3].forEach((color, i) => particles.burst(event.x, y, i ? Math.ceil(chips / 2) : chips, { kind: 'shard', color, speed: 130 + look[1] * 3, life: 0.6, size: 1.6 + look[1] * 0.045 * s, gravity: 380, spin: 9, drag: 1.4, additive: false }));
   }
 
   function onFreeze(event, state) {
@@ -30757,7 +31328,6 @@ function createRosterFx({ ctx, camera, particles, sprites }) {
   function update(dt, state, busyNow = 0) {
     clock += dt;
     busy = busyNow;
-    popsThisFrame = 0;
     rxAge(booms, dt);
     rxAge(pulses, dt);
     rxAge(zaps, dt);
@@ -32962,7 +33532,10 @@ function createThreadFx({ ctx, camera, particles }) {
       const view = camera.viewW / 2 - 90;
       const below = g.y + g.r + 24;
       const ly = below <= camera.y + camera.viewH / 2 - 150 ? below : g.y - g.r - 22;
-      pfLabel(ctx, '원 그리기', clamp(g.x, camera.x - view, camera.x + view), ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
+      const lx = clamp(g.x, camera.x - view, camera.x + view);
+      const big = state.boss || state.director.midboss;
+      const onFace = big && !big.dead && Math.abs(big.x - lx) < 120 && ly > big.y - 170 && ly < big.y + 40; // 보스 얼굴 위에는 글자를 얹지 않는다
+      if (!onFace) pfLabel(ctx, '원 그리기', lx, ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
     }
     if (badgeK <= 0.01 || badgeN <= 0) return;
     ctx.save();
@@ -35730,6 +36303,7 @@ const FERRY_GEOM = { top: FY_TOP, bottom: FY_BOTTOM, mid: FY_MID, pontoonX: FY_P
 
 
 
+
 const HR_SCALE = 1.35; // 아트 단위 → 월드 단위(피오의 약 2.5배: 보스다운 존재감)
 const HR_INK = '#140f1f';
 const HR_PAL = {
@@ -36694,18 +37268,18 @@ function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
     ctx.save();
     ctx.translate(boss.x1, boss.y1);
     ctx.rotate(Math.atan2(dy, dx));
-    ctx.fillStyle = 'rgba(255,60,60,0.08)';
+    ctx.fillStyle = VX_FOE.area;
     ctx.fillRect(0, -half, len, half * 2);
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
     ctx.fillRect(0, -half, len * k, half * 2);
     // 날개 그림자가 차오르는 끝을 따라 미끄러진다.
     ctx.globalAlpha = 0.55;
     ctx.drawImage(hrWingShadow(), len * k - 52, -half * 1.05, 80, half * 2.1);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = 3;
     ctx.strokeRect(0, -half, len, half * 2);
-    ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.8)';
+    ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
     for (let i = 1; i <= 3; i++) {
       const ax = (len - HERON.endRadius) * (i / 4);
       ctx.beginPath();
@@ -36875,10 +37449,11 @@ function createHeronArt({ ctx, camera, particles, sprites, insideX }) {
 
 
 
+
 const BX_PX = 2; // 굽기 해상도(월드 1단위당 픽셀). 폰(390폭, 배율 2)은 약 1.77이라 조금 넉넉하다.
 const BX_INK = '#140f1f';
 const BX_FRAMES = 8;
-const BX_TELE_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 흰 깜빡임
+const BX_TELE_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 짙은 빨강으로 깜빡인다
 const BX_BURR_CHARGE = 0.8; // 밤송이 부풀기(예고)
 const BX_BURR_COOL = 3.2; // 밤송이 쿨(쏜 직후 0.55초는 가시가 처진 "쉬기" 자세)
 const BX_SPINE_LIFT = 14; // 가시는 땅 자리(x, y)에서 이만큼 띄워 그린다(몸 높이로 날아 보이게, 피오 몸과 겹칠 때 맞는다)
@@ -36923,11 +37498,11 @@ function bxOval(g, x, y, rx, ry, fill) {
   g.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
   g.fill();
 }
-function bxCanvas(w, h, px) {
+function bxCanvas(w, h, px, read = false) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * px);
   canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', read ? { willReadFrequently: true } : undefined);
   g.scale(px, px);
   return { canvas, g };
 }
@@ -36938,15 +37513,17 @@ function bxSheet(w, h, foot, poses, draw, still = false, steps = BX_FRAMES) {
   return { w, h, foot, poses, draw, still, steps, frames: [], whites: [] };
 }
 function bxBake(sheet, pose, f, white) {
-  const { canvas, g } = bxCanvas(sheet.w, sheet.h, BX_PX);
+  const { canvas, g } = bxCanvas(sheet.w, sheet.h, BX_PX, !white);
   g.translate(sheet.w / 2, sheet.foot);
   g.lineJoin = 'round';
   g.lineCap = 'round';
   sheet.draw(g, pose, (f * 8) / sheet.steps);
   if (white) {
     vxWhiten(g, canvas.width, canvas.height);
+    return canvas;
   }
-  return canvas;
+  brushMob(g, BX_PX, sheet.foot * BX_PX, sheet.grow || 1);
+  return brushKeep(canvas);
 }
 function bxFrame(sheet, pose, at, white) {
   const f = white ? at - (at & 1) : at; // 번쩍이는 흰 그림은 한 장 걸러 굽는다
@@ -36958,102 +37535,6 @@ function bxFrame(sheet, pose, at, white) {
     list[i] = c;
   }
   return c;
-}
-
-// ── 나루 도둑 = 해오라기(night heron) 꼴: 부엉이와 같은 앞모습·날갯짓·눈 자리. 검푸른 머리깃(복면 대신)과 흰 뺨,
-// 뒤로 날리는 흰 댕기 깃 둘(복면 끈 자리), 회색 날개 끝은 짙게, 단검 같은 부리, 늘어진 노란 다리. 눈은 붉게(조명 위). ──
-function bxDrawNightHeron(g, pose, f) {
-  const ph = (f / BX_FRAMES) * TAU;
-  const flap = Math.sin(ph);
-  const raise = 0.12 + flap * 0.62;
-  // 댕기 깃 둘(머리 뒤로 날린다)
-  const wave = Math.sin(ph * 2) * 1.8;
-  for (const [y0, len, k] of [[-9.4, 12, 1], [-8.2, 9, 0.6]]) {
-    bxInk(g, '#f4f8fa', () => {
-      g.moveTo(5.5, y0);
-      g.quadraticCurveTo(5.5 + len * 0.5, y0 - 1.5 + wave * k, 5.5 + len, y0 + 1 + wave * k);
-      g.quadraticCurveTo(5.5 + len * 0.5, y0 + 0.6 + wave * k * 0.5, 5.6, y0 + 1.4);
-      g.closePath();
-    }, 0.7);
-  }
-  // 날개(회색, 끝깃은 짙게)
-  for (const side of [-1, 1]) {
-    g.save();
-    g.translate(side * 6.4, -2.4);
-    g.rotate(-side * raise);
-    const wing = g.createLinearGradient(0, 0, side * 25, 0);
-    wing.addColorStop(0, '#9aa4b6');
-    wing.addColorStop(0.62, '#606a7c');
-    wing.addColorStop(0.7, '#323a48');
-    wing.addColorStop(1, '#242a36');
-    bxInk(g, wing, () => {
-      g.moveTo(0, -3.4);
-      g.quadraticCurveTo(side * 10, -9.6, side * 22, -6.6);
-      g.lineTo(side * 25.6, -2.4);
-      g.lineTo(side * 21.4, -0.6);
-      g.lineTo(side * 23, 2.2);
-      g.lineTo(side * 17.6, 2.2);
-      g.lineTo(side * 18.4, 5.2);
-      g.lineTo(side * 12.6, 4.6);
-      g.lineTo(side * 12.2, 7.4);
-      g.quadraticCurveTo(side * 5, 6, 0, 4);
-      g.closePath();
-    }, 1.2);
-    g.strokeStyle = 'rgba(206,216,230,0.55)';
-    g.lineWidth = 0.8;
-    g.beginPath();
-    g.moveTo(side * 4, -1.6);
-    g.quadraticCurveTo(side * 11, -4.4, side * 17, -3.6);
-    g.stroke();
-    g.restore();
-  }
-  // 늘어진 노란 다리와 발가락
-  g.strokeStyle = BX_INK;
-  g.lineWidth = 2.4;
-  g.beginPath();
-  for (const side of [-1, 1]) {
-    g.moveTo(side * 2.6, 9);
-    g.lineTo(side * 3.6, 15.4);
-  }
-  g.stroke();
-  g.strokeStyle = '#e8c040';
-  g.lineWidth = 1.3;
-  g.stroke();
-  g.beginPath();
-  for (const side of [-1, 1]) {
-    g.moveTo(side * 3.6, 15.4);
-    g.lineTo(side * 2.2, 17);
-    g.moveTo(side * 3.6, 15.4);
-    g.lineTo(side * 5, 17);
-  }
-  g.stroke();
-  // 몸통(검푸른 등, 흰 가슴)
-  const body = g.createRadialGradient(-3, -4, 1, 0, 1, 13);
-  body.addColorStop(0, '#5a6a80');
-  body.addColorStop(0.6, '#2e3a4c');
-  body.addColorStop(1, '#161e2a');
-  bxInk(g, body, () => g.ellipse(0, 1.5, 9.8, 12, 0, 0, TAU), 1.4);
-  bxOval(g, 0, 5, 6.4, 7.6, '#e2e8ee');
-  g.strokeStyle = 'rgba(150,164,184,0.8)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  for (const x of [-2.4, 0, 2.4]) {
-    g.moveTo(x, 1.6);
-    g.lineTo(x * 1.1, 9.6);
-  }
-  g.stroke();
-  // 머리: 흰 뺨 위에 검푸른 머리깃(정수리 → 눈 위)
-  bxOval(g, 0, -4.6, 6.6, 4.4, '#eef2f6');
-  bxInk(g, '#18222e', () => {
-    g.moveTo(-7.6, -5.6);
-    g.quadraticCurveTo(-7.4, -13.2, 0, -13.4);
-    g.quadraticCurveTo(7.4, -13.2, 7.6, -5.6);
-    g.quadraticCurveTo(3.6, -8.6, 0, -8);
-    g.quadraticCurveTo(-3.6, -8.6, -7.6, -5.6);
-    g.closePath();
-  }, 1);
-  // 단검 같은 부리(아래로)
-  bxInk(g, '#2c3036', () => { g.moveTo(-1.3, -3.6); g.lineTo(1.3, -3.6); g.lineTo(0.4, 3.2); g.closePath(); }, 0.8);
 }
 
 // ── 우두머리 왕관(작은 금관 + 붉은 보석). v0.21 큰 멧돼지(nightBeasts)도 같은 왕관을 쓴다 ──
@@ -37219,6 +37700,7 @@ function bxBigSheet(kind, look) {
       }, false, spec.steps);
     }
   }
+  if (sheet) sheet.grow = k; // 붓 자국 크기를 몸에 맞춘다
   look.big[kind] = sheet;
   return sheet;
 }
@@ -37262,8 +37744,6 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
   let streamDirX = 1;
   let streamDirY = 0;
   let ringFlashT = 9;
-  let ringCx = 0;
-  let ringCy = 0;
   let killsThisFrame = 0;
   const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const wormEye = { x: 0, y: 0 };
@@ -37523,8 +38003,6 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
         if (event.kind === 'ring' && lastState) {
           ringWarnUntil = -1;
           ringFlashT = 0;
-          ringCx = event.x ?? lastState.player.x;
-          ringCy = event.y ?? lastState.player.y;
           if (event.r) ringR = event.r;
         }
         if (event.kind === 'stream') {
@@ -38228,7 +38706,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  // 물결 「나방 떼 돌진」: 띠가 오는 방향으로 보라 바람 줄기가 화면을 가로질러 흐른다(예고 동안 점점 짙게)
+  // 물결 「나방 떼 돌진」: 띠가 오는 방향으로 바람 줄기가 화면을 가로질러 흐른다(예고 동안 점점 짙게)
   function drawStreamWind(state) {
     if (clock >= streamUntil) return;
     const left = streamUntil - clock;
@@ -38241,7 +38719,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#b47aff';
+    ctx.strokeStyle = '#ff8a86';
     ctx.lineWidth = 2.2;
     for (let i = 0; i < 14; i++) {
       const lane = (bxHash(i, 5) - 0.5) * 2 * half;
@@ -38259,40 +38737,48 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     ctx.restore();
   }
 
-  // 물결 「나방 포위」: 예고 동안 피오 둘레 330에 보라 점선 고리, 시작하면 번쩍
+  // 몹이 몰려올 방향을 가리키는 빨간 겹화살(검붉은 테). 몹 쪽 표시는 모두 빨강이다
+  function foeChevron(x, y, angle, s, alpha) {
+    if (alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(s, s);
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const off of [-8, 5]) {
+      ctx.moveTo(off - 7, -12);
+      ctx.lineTo(off + 6, 0);
+      ctx.lineTo(off - 7, 12);
+    }
+    ctx.strokeStyle = VX_FOE.ink;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.strokeStyle = VX_FOE.line;
+    ctx.lineWidth = 4.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+  // 물결 「나방 포위」: 사방에서 안쪽을 가리키는 빨간 화살 여덟. v0.30: 보라 점선 고리는 무슨 뜻인지 읽히지 않았고, 접은 화면에서는 위아래만 보였다
   function drawRingWave(state) {
     const warn = clock < ringWarnUntil;
-    if (!warn && ringFlashT > 0.9) return;
+    if (!warn && ringFlashT > 0.6) return;
     const pl = state.player;
-    const R = ringR;
-    ctx.save();
-    ctx.lineCap = 'round';
-    if (warn) {
-      const pulse = 0.5 + 0.5 * Math.sin(clock * 6);
-      ctx.setLineDash([14, 12]);
-      ctx.lineDashOffset = clock * 30;
-      ctx.strokeStyle = 'rgba(40,8,50,0.5)';
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.arc(pl.x, pl.y, R, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = '#d282ff';
-      ctx.globalAlpha = 0.35 + 0.35 * pulse;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-    } else {
-      const k = ringFlashT / 0.9;
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 1 - k;
-      ctx.strokeStyle = '#d8a0ff';
-      ctx.lineWidth = 10 * (1 - k) + 2;
-      ctx.beginPath();
-      ctx.arc(ringCx, ringCy, R * (1 - 0.12 * easeOutCubic(k)), 0, TAU);
-      ctx.stroke();
+    const halfW = camera.viewW / 2 - 24;
+    const top = camera.viewH / 2 - 150 / camera.zoom; // 위쪽 HUD 자리를 비운다
+    const low = camera.viewH / 2 - 40;
+    const beat = warn ? (clock * 1.7) % 1 : 1;
+    const gone = warn ? 0 : ringFlashT / 0.6;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + TAU / 16;
+      const c = Math.cos(a);
+      const n = Math.sin(a);
+      const far = Math.min(ringR, halfW / Math.max(1e-3, Math.abs(c)), (n < 0 ? top : low) / Math.max(1e-3, Math.abs(n)));
+      const d = far - 16 * beat - 46 * easeOutCubic(gone);
+      foeChevron(pl.x + c * d, pl.y - 12 + n * d, a + Math.PI, 1, (warn ? 0.45 + 0.5 * Math.sin(beat * Math.PI) : 1 - gone));
     }
-    ctx.restore();
   }
 
   // ── 적 탄(가시): 바늘 + 붉은 후광 + 짧은 꼬리 ──
@@ -38350,7 +38836,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
   // ── 효과(입자 아래): 사건 빛 고리 ──
   function drawFx(state) {}
 
-  // ── 맨 위 월드 레이어: 예고(빨강 = 피하기, 보라 점선 = 주민 노림), 눈, 우두머리 왕관·체력 막대 ──
+  // ── 맨 위 월드 레이어: 예고(빨강), 눈, 우두머리 왕관·체력 막대 ──
   function drawTop(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
     for (let i = 0; i < recN; i++) {
@@ -38389,7 +38875,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     ctx.strokeStyle = 'rgba(30,6,6,0.55)';
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.globalAlpha = white ? 1 : 0.45 + 0.5 * k;
     ctx.lineWidth = white ? 3 : 2.4;
     ctx.stroke();
@@ -38425,7 +38911,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     ctx.strokeStyle = 'rgba(24,6,36,0.6)';
     ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#c86eff';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.globalAlpha = white ? 1 : 0.55 + 0.45 * k;
     ctx.lineWidth = 3.4;
     ctx.stroke();
@@ -38464,7 +38950,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
         ctx.strokeStyle = 'rgba(30,6,6,0.55)';
         ctx.lineWidth = 6;
         ctx.stroke();
-        ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+        ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
         ctx.globalAlpha = white ? 1 : 0.5 + 0.5 * k;
         ctx.lineWidth = white ? 3.4 : 2.8;
         ctx.stroke();
@@ -38475,7 +38961,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
           const ph = (clock * 1.6 + i / 3) % 1;
           const rr = r0 + ph * (90 + 60 * k);
           ctx.globalAlpha = (1 - ph) * (white ? 1 : 0.4 + 0.5 * k);
-          ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+          ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(v.cx, v.cy, rr, 0, TAU);
@@ -38497,14 +38983,14 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
       ctx.save();
       ctx.translate(e.x, e.y - 14);
       ctx.rotate(Math.atan2(dy / d, dx / d));
-      ctx.fillStyle = 'rgba(255,60,60,0.07)';
+      ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
-      ctx.fillStyle = white ? 'rgba(255,255,255,0.3)' : 'rgba(255,70,60,0.22)';
+      ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
       ctx.fillRect(0, -half, length * k, half * 2);
-      ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = 3;
       ctx.strokeRect(0, -half, length, half * 2);
-      ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.8)';
+      ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
       for (let i = 1; i <= 3; i++) {
         const ax = length * (i / 4);
         ctx.beginPath();
@@ -38536,7 +39022,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
       ctx.strokeStyle = 'rgba(30,6,6,0.55)';
       ctx.lineWidth = 7;
       ctx.stroke();
-      ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
       ctx.globalAlpha = white ? 1 : 0.5 + 0.5 * k;
       ctx.lineWidth = white ? 4 : 3.2;
       ctx.stroke();
@@ -38830,7 +39316,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     bxEdgeBudget.used = used;
   }
 
-  // 돌진 띠가 들어오는 화면 가장자리(진행 방향의 반대쪽)에 맥동하는 보라 겹화살(진행 방향을 가리킨다)
+  // 돌진 띠가 들어오는 화면 가장자리(진행 방향의 반대쪽)에 맥동하는 빨간 겹화살(진행 방향을 가리킨다)
   function drawStreamEdge(w, h) {
     const cx = w / 2;
     const cy = (h + BX_EDGE_TOP) / 2;
@@ -38839,29 +39325,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     const scale = Math.min((w / 2 - 34) / Math.abs(dx || 1e-6), ((h - BX_EDGE_TOP) / 2 - 34) / Math.abs(dy || 1e-6));
     const x = cx + dx * scale;
     const y = Math.max(cy + dy * scale, Math.abs(cx + dx * scale - cx) < 150 ? 160 : 0);
-    const pulse = 0.65 + 0.35 * Math.sin(clock * 10);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.atan2(streamDirY, streamDirX));
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.5 * pulse;
-    ctx.drawImage(glowSprite('#c9a2ff', 32), -30, -30, 60, 60);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.95;
-    ctx.lineJoin = 'round';
-    for (const off of [-9, 5]) {
-      ctx.beginPath();
-      ctx.moveTo(off - 8, -13);
-      ctx.lineTo(off + 6, 0);
-      ctx.lineTo(off - 8, 13);
-      ctx.strokeStyle = 'rgba(20,10,30,0.8)';
-      ctx.lineWidth = 8;
-      ctx.stroke();
-      ctx.strokeStyle = '#d8b0ff';
-      ctx.lineWidth = 4.4;
-      ctx.stroke();
-    }
-    ctx.restore();
+    foeChevron(x, y, Math.atan2(streamDirY, streamDirX), 1.12, 0.78 + 0.22 * Math.sin(clock * 10));
   }
 
   return {
@@ -38896,7 +39360,7 @@ const BX_SHEETS = {
   burr: bxSheet(66, 68, 50, 3, mbDrawBurr, false, MB_STEPS.burr),
   apple: bxSheet(54, 70, 61, 1, mbDrawApple, false, MB_STEPS.apple),
   worm: bxSheet(40, 26, 19, 1, mbDrawWorm, false, MB_STEPS.worm),
-  owl: bxSheet(80, 66, 34, 1, mbDrawOwl, false, MB_STEPS.owl),
+  owl: bxSheet(92, 72, 38, 1, mbDrawOwl, false, MB_STEPS.owl),
 };
 // 나루(2탄) 생김새: 이끼 빛갉이, 마름 열매(밤송이 자리), 불은 자두, 물빛 애벌레, 해오라기(부엉이 자리), 물안개 왕밤송이
 const BX_SHEETS_FERRY = {
@@ -38904,7 +39368,7 @@ const BX_SHEETS_FERRY = {
   burr: bxSheet(66, 68, 50, 3, (g, pose, f) => mbDrawBurr(g, pose, f, MB_BURR.caltrop), false, MB_STEPS.burr),
   apple: bxSheet(54, 70, 61, 1, (g, pose, f) => mbDrawApple(g, pose, f, MB_APPLE.drowned), false, MB_STEPS.apple),
   worm: bxSheet(40, 26, 19, 1, (g, pose, f) => mbDrawWorm(g, pose, f, MB_WORM.mist), false, MB_STEPS.worm),
-  owl: bxSheet(66, 50, 25, 1, bxDrawNightHeron, false, MB_STEPS.owl),
+  owl: bxSheet(92, 74, 38, 1, mbDrawHeron, false, MB_STEPS.owl),
 };
 // 눈빛(mobArt MB_EYES)을 밤별로 묶는다
 const BX_EYE = { gnawer: MB_EYES.gnawer, burr: MB_EYES.burr, apple: MB_EYES.apple, worm: MB_EYES.worm, owl: MB_EYES.owl, moth: MB_EYES.moth, biter: MB_EYES.biter, lump: MB_EYES.lump };
@@ -38990,57 +39454,62 @@ function eaFlame(g, x, y, h, t, seed = 0, alpha = 1) {
   g.restore();
 }
 
-// ── 구르는 밤송이(지름 약 2r): 가시가 사방으로 선 둥근 몸, 틈에서 새는 불빛. 돌려 그려도 자연스럽게 얼굴은 없다
+// ── 구르는 밤송이(지름 약 2r): 내 편이라 금빛으로 달아오른 몸에 밝은 테를 두른다. 적 밤송이는 풀빛 몸에 먹선이라 헷갈리지 않는다.
+// 돌려 그려도 자연스럽게 얼굴은 없다
 function eaRoller(g, x, y, r, a) {
-  const canvas = eaBake('roller', 72, 72, 3, c => {
-    for (let ring = 0; ring < 2; ring++) {
-      const n = ring ? 17 : 21;
-      for (let i = 0; i < n; i++) {
-        const turn = (i / n) * TAU + ring * 0.19;
-        const long = ring ? 27 + (i % 3) * 1.6 : 33 + (i % 2) * 2;
-        c.save();
-        c.rotate(turn);
-        c.beginPath();
-        c.moveTo(14, -4.4);
-        c.quadraticCurveTo(22, -1.6, long, 0);
-        c.quadraticCurveTo(22, 2.4, 14, 4.4);
-        c.closePath();
-        const fill = c.createLinearGradient(14, 0, long, 0);
-        fill.addColorStop(0, ring ? '#6a3c1c' : '#4a2814');
-        fill.addColorStop(0.7, ring ? '#b8742e' : '#8a5222');
-        fill.addColorStop(1, '#ffd48a');
-        c.fillStyle = fill;
-        c.fill();
-        c.lineWidth = 1.1;
-        c.strokeStyle = EA_INK;
-        c.stroke();
-        c.restore();
-      }
-    }
-    const body = c.createRadialGradient(-5, -6, 2, 0, 0, 20);
-    body.addColorStop(0, '#d08a42');
-    body.addColorStop(0.6, '#8a4e22');
-    body.addColorStop(1, '#4e2812');
+  const canvas = eaBake('roller', 76, 76, 3, c => {
+    const glow = c.createRadialGradient(0, 0, 12, 0, 0, 38);
+    glow.addColorStop(0, 'rgba(255,190,70,0.75)');
+    glow.addColorStop(1, 'rgba(255,150,40,0)');
+    c.fillStyle = glow;
+    c.fillRect(-38, -38, 76, 76);
+    const n = 15;
+    const spine = (turn, grow) => {
+      c.save();
+      c.rotate(turn);
+      c.beginPath();
+      c.moveTo(12, -5.2 - grow);
+      c.quadraticCurveTo(22, -2.4 - grow, 32 + grow * 1.4, 0);
+      c.quadraticCurveTo(22, 2.4 + grow, 12, 5.2 + grow);
+      c.closePath();
+      c.restore();
+      c.fill();
+    };
+    // 밝은 테 → 가시 → 몸
+    c.fillStyle = '#fff4c8';
+    for (let i = 0; i < n; i++) spine((i / n) * TAU, 1.5);
     c.beginPath();
-    c.arc(0, 0, 18.5, 0, TAU);
+    c.arc(0, 0, 21, 0, TAU);
+    c.fill();
+    const thorn = c.createRadialGradient(0, 0, 14, 0, 0, 32);
+    thorn.addColorStop(0, '#c4501a');
+    thorn.addColorStop(0.55, '#ff9a2e');
+    thorn.addColorStop(1, '#ffe48a');
+    c.fillStyle = thorn;
+    for (let i = 0; i < n; i++) spine((i / n) * TAU, 0);
+    const body = c.createRadialGradient(-6, -7, 2, 0, 0, 20);
+    body.addColorStop(0, '#fff0a8');
+    body.addColorStop(0.45, '#ffb63c');
+    body.addColorStop(1, '#d8631a');
+    c.beginPath();
+    c.arc(0, 0, 18, 0, TAU);
     c.fillStyle = body;
     c.fill();
-    c.lineWidth = 1.6;
-    c.strokeStyle = EA_INK;
+    c.lineWidth = 1.4;
+    c.strokeStyle = '#8a3510';
     c.stroke();
-    // 불빛이 새는 금
-    c.strokeStyle = '#ffb040';
-    c.lineWidth = 2.6;
+    // 속이 비치는 금
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 2.2;
     c.beginPath();
-    c.moveTo(-14, -5); c.lineTo(-5, -1); c.lineTo(-2, -10); c.lineTo(5, -14);
-    c.moveTo(-5, -1); c.lineTo(1, 7); c.lineTo(12, 5); c.lineTo(16, -2);
-    c.moveTo(1, 7); c.lineTo(-4, 15);
-    c.stroke();
-    c.strokeStyle = '#fff3c4';
-    c.lineWidth = 1;
+    c.moveTo(-13, -5); c.lineTo(-5, -1); c.lineTo(-2, -10); c.lineTo(5, -13);
+    c.moveTo(-5, -1); c.lineTo(1, 7); c.lineTo(11, 5); c.lineTo(14, -2);
+    c.moveTo(1, 7); c.lineTo(-4, 13);
     c.stroke();
   });
-  eaPut(g, canvas, x, y, r * 2.72, r * 2.72, a);
+  eaPut(g, canvas, x, y, r * 2.9, r * 2.9, a);
 }
 
 // ── 금빛 거미줄(반지름 r). 적의 거미줄은 희끄무레하고 이쪽은 늘 금빛이라 밟아도 되는 것이 색으로 갈린다
@@ -40195,29 +40664,33 @@ function taGong(g, x, y, s, hit, el = null) {
   eaPut(g, taGongSprite(), x + Math.sin(hit * 40) * 2 * hit, y, 40 * s * (1 + 0.16 * hit), 40 * s * (1 + 0.16 * hit));
 }
 // 울림이 퍼지는 물결 하나(과녁 같은 겹고리가 되지 않게 띠 하나로)
+// 퍼지는 소리 결: 밝은 앞줄 하나와 그 뒤에 끌리는 옅은 띠. v0.30: 굵은 도넛 고리는 몹의 예고 원처럼 보이고 안의 몹을 가렸다
+function taRipple(g, x, y, r, w, color, alpha) {
+  if (alpha <= 0.02 || r < 1) return;
+  const P = vxPalette(color);
+  const was = g.globalAlpha;
+  const line = (d, wide, tone, k) => {
+    if (d <= 0.5) return;
+    g.beginPath();
+    g.arc(x, y, d, 0, TAU);
+    g.globalAlpha = was * alpha * k;
+    g.strokeStyle = tone;
+    g.lineWidth = wide;
+    g.stroke();
+  };
+  line(r - w * 1.5, w * 1.7, P[2], 0.16);
+  line(r - w * 0.55, w, P[2], 0.36);
+  line(r, w * 0.32 + 1, P[4], 0.95);
+  g.globalAlpha = was;
+}
 function taWave(g, x, y, r, max, t, el = null) {
   const k = clamp(r / max, 0, 1);
   const alpha = Math.min(1, (1 - k) * 1.7);
   if (alpha <= 0.02) return;
-  vxBand(g, x, y, r, 17 * (1 - k * 0.55), taColor(el) || 'gold', alpha * 0.85);
-  // 띠를 따라 짧은 빗금이 바깥으로 튄다(소리가 때리는 느낌)
-  g.save();
-  g.globalAlpha *= alpha * 0.9;
-  g.strokeStyle = vxPalette(taColor(el) || 'gold')[3];
-  g.lineWidth = 3;
-  g.lineCap = 'round';
-  g.beginPath();
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TAU + 0.2;
-    const d = r + 13 + (i % 3) * 4;
-    g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-    g.lineTo(x + Math.cos(a) * (d + 9 * (1 - k * 0.6)), y + Math.sin(a) * (d + 9 * (1 - k * 0.6)));
-  }
-  g.stroke();
-  g.restore();
-  if (el) for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + t;
-    taFleck(g, el, x + Math.cos(a) * r, y + Math.sin(a) * r, 7, t, i, alpha);
+  taRipple(g, x, y, r, 15 * (1 - k * 0.5), taColor(el) || 'gold', alpha);
+  if (el) for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + t;
+    taFleck(g, el, x + Math.cos(a) * r, y + Math.sin(a) * r, 6, t, i, alpha);
   }
 }
 
@@ -40316,29 +40789,16 @@ function taZap(g, points, k, seed, wide = 1) {
   g.restore();
 }
 // 독 웅덩이 · 독 구름(kind 'pool' | 'cloud')
+// v0.30: 속까지 초록으로 채우면 풀밭이나 덤불처럼 보였다. 속은 어둡고 테가 빛나는 웅덩이, 구름은 감기는 결만 남긴다
 const taPoolSprite = cloud => eaBake(cloud ? 'ta-cloud' : 'ta-pool', 128, 128, 1.6, c => {
   if (cloud) {
-    // 땅이 비치는 기체: 옅은 바탕 + 감기는 결 + 가장자리에서 말리는 송이. 속이 찬 초록 덩어리는 덤불로 보였다
-    const body = c.createRadialGradient(0, 0, 4, 0, 0, 50);
-    body.addColorStop(0, 'rgba(168,222,70,0.5)');
-    body.addColorStop(0.62, 'rgba(124,190,44,0.36)');
-    body.addColorStop(0.86, 'rgba(96,160,34,0.2)');
-    body.addColorStop(1, 'rgba(96,160,34,0)');
+    const body = c.createRadialGradient(0, 0, 6, 0, 0, 50);
+    body.addColorStop(0, 'rgba(206,255,96,0.34)');
+    body.addColorStop(0.7, 'rgba(168,240,60,0.2)');
+    body.addColorStop(1, 'rgba(168,240,60,0)');
     c.fillStyle = body;
     c.fillRect(-52, -52, 104, 104);
-    for (let i = 0; i < 9; i++) {
-      const a = i * 0.7 + (i % 2) * 0.12;
-      const d = 36 + (i % 3) * 3;
-      const r = 9 + (i % 3) * 2.4;
-      const x = Math.cos(a) * d;
-      const y = Math.sin(a) * d;
-      c.fillStyle = 'rgba(88,146,30,0.5)';
-      c.beginPath();
-      c.arc(x, y, r, a - 1.9, a + 1.9);
-      c.arc(x - Math.cos(a) * r * 0.55, y - Math.sin(a) * r * 0.55, r * 0.86, a + 1.5, a - 1.5, true);
-      c.fill();
-    }
-    for (const [r, from, span, w, color] of [[14, 0.4, 3.6, 4.4, 'rgba(222,252,140,0.6)'], [24, 2.6, 3, 4, 'rgba(196,242,104,0.5)'], [33, 5, 2.6, 3.4, 'rgba(184,234,92,0.42)']]) {
+    for (const [r, from, span, w, color] of [[15, 0.4, 3.4, 5, 'rgba(238,255,170,0.85)'], [27, 2.6, 2.8, 5, 'rgba(214,255,110,0.75)'], [39, 5, 2.4, 5, 'rgba(196,250,90,0.62)'], [40, 1.6, 1.7, 4, 'rgba(196,250,90,0.5)']]) {
       c.fillStyle = color;
       c.beginPath();
       c.arc(0, 0, r, from, from + span);
@@ -40347,21 +40807,35 @@ const taPoolSprite = cloud => eaBake(cloud ? 'ta-cloud' : 'ta-pool', 128, 128, 1
     }
     return;
   }
-  const goo = p => {
+  const goo = (k, dy = 0) => {
+    c.beginPath();
     for (let i = 0; i <= 44; i++) {
       const a = (i / 44) * TAU;
-      const d = 50 + Math.sin(a * 5) * 5 + Math.sin(a * 3 + 1) * 4;
-      if (i) p.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.72);
-      else p.moveTo(Math.cos(a) * d, Math.sin(a) * d * 0.72);
+      const d = (50 + Math.sin(a * 5) * 4.4 + Math.sin(a * 3 + 1) * 3.6) * k;
+      if (i) c.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.72 + dy);
+      else c.moveTo(Math.cos(a) * d, Math.sin(a) * d * 0.72 + dy);
     }
-    p.closePath();
+    c.closePath();
   };
-  penFigure(c, () => {
-    penPart(c, '#86c92f', goo, { shade: '#4d8a1c', light: '#d8ff7e', sx: 5, sy: 7, lx: 2.6, ly: 3, line: 0 });
-    penOnly(() => {
-      for (const [px, py, r] of [[-20, -12, 6.4], [15, -16, 4], [22, 9, 5.4], [-9, 16, 4.4], [2, 0, 3]]) { penDot(c, '#5fa324', px, py + 0.8, r); penDot(c, '#c4f65e', px, py, r * 0.82); penDot(c, '#f8ffdc', px - r * 0.28, py - r * 0.3, r * 0.28); }
-    });
-  }, 2.4);
+  c.fillStyle = 'rgba(196,255,90,0.2)';
+  goo(1.12);
+  c.fill();
+  c.fillStyle = '#d4ff6e';
+  goo(1);
+  c.fill();
+  c.fillStyle = '#2f5d14';
+  goo(0.9, 1.4);
+  c.fill();
+  c.save();
+  c.clip();
+  c.fillStyle = '#4f8f1e';
+  goo(0.88, 7);
+  c.fill();
+  c.fillStyle = 'rgba(200,255,110,0.35)';
+  c.beginPath();
+  c.ellipse(-12, 14, 26, 7, -0.1, 0, TAU);
+  c.fill();
+  c.restore();
 });
 function taPool(g, x, y, r, t, seed, cloud, alpha) {
   if (alpha <= 0.02) return;
@@ -40376,7 +40850,24 @@ function taPool(g, x, y, r, t, seed, cloud, alpha) {
       const k = (t * 0.55 + i / 3 + seed * 0.37) % 1;
       taFleck(g, 'venom', x + Math.sin(seed + i * 2.1 + t) * r * 0.5, y + r * (0.4 - k * 0.9), 4 + (i % 2) * 1.6, t, seed + i, Math.sin(k * Math.PI));
     }
-  } else eaPut(g, taPoolSprite(false), x, y, 128 * s, 128 * s, 0, seed % 2 === 1);
+  } else {
+    eaPut(g, taPoolSprite(false), x, y, 128 * s, 128 * s, 0, seed % 2 === 1);
+    // 거품 넷이 차례로 부풀었다 터진다
+    const was = g.globalAlpha;
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.8 + i * 0.27 + seed * 0.41) % 1;
+      const bx = x + Math.sin(seed * 1.7 + i * 2.3) * r * 0.62;
+      const by = y + Math.cos(seed * 2.1 + i * 1.9) * r * 0.36;
+      const q = r * 0.13 * (0.4 + 0.9 * k);
+      g.globalAlpha = was * (k > 0.86 ? (1 - k) / 0.14 : 0.95);
+      g.fillStyle = '#d4ff6e';
+      g.beginPath(); g.arc(bx, by, q, 0, TAU); g.fill();
+      g.fillStyle = '#6fae2a';
+      g.beginPath(); g.arc(bx, by + q * 0.1, q * 0.74, 0, TAU); g.fill();
+      g.fillStyle = '#f6ffd6';
+      g.beginPath(); g.arc(bx - q * 0.3, by - q * 0.34, q * 0.24, 0, TAU); g.fill();
+    }
+  }
   g.restore();
 }
 // 불구덩이: 바닥 불빛 + 불꽃 혀
@@ -44591,6 +45082,7 @@ function createPickupsFx({ ctx, camera, particles, sprites }) {
 
 
 
+
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const NB_INK = '#140f1f';
 const NB_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 흰 깜빡임
@@ -44626,11 +45118,11 @@ function nbHash(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
-function nbCanvas(w, h, px) {
+function nbCanvas(w, h, px, read = false) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * px);
   canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', read ? { willReadFrequently: true } : undefined);
   g.scale(px, px);
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -44642,11 +45134,12 @@ function nbSheet(w, h, foot, poses, draw, steps, scale = 1) {
   return { w: w * scale, h: h * scale, foot: foot * scale, poses, draw, steps, scale, frames: [], whites: [] };
 }
 function nbBake(sheet, pose, f) {
-  const { canvas, g } = nbCanvas(sheet.w, sheet.h, NB_PX);
+  const { canvas, g } = nbCanvas(sheet.w, sheet.h, NB_PX, true);
   g.translate(sheet.w / 2, sheet.foot);
   if (sheet.scale !== 1) g.scale(sheet.scale, sheet.scale);
   sheet.draw(g, pose, (f * 8) / sheet.steps);
-  return canvas;
+  brushMob(g, NB_PX, sheet.foot * NB_PX, sheet.scale);
+  return brushKeep(canvas);
 }
 // 피격 흰 실루엣: 구운 그림을 한 번 찍고 흰색으로 덮는다(몸을 다시 그리지 않는다).
 // 멧돼지 떼가 한꺼번에 맞는 3막에서 흰 그림을 처음 구울 때마다 벡터 몸 전체를 다시 그려 프레임이 튀었다(진짜 판 측정 p90)
@@ -44919,12 +45412,12 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
       }
       case 'wispBoom': {
         const r = event.r || NB_WISP_RING;
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: r * 0.3, endSize: r * 1.1, life: 0.38, color: '#c8f0e4', width: 6 });
-        p.burst(event.x, event.y - 10, n(22), { kind: 'spark', color: '#8ad8c4', speed: 300, life: 0.45, size: 2.6 });
-        p.burst(event.x, event.y - 10, n(10), { kind: 'spark', color: '#b48aff', speed: 240, life: 0.4, size: 2.2 });
-        p.burst(event.x, event.y - 10, n(8), { kind: 'glow', color: '#e8fff4', speed: 140, life: 0.5, size: 6 });
+        // v0.30: 청록 불티와 고리는 우리 무기처럼 보였다. 몹의 터짐은 빨간 가시 하나로
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT, life: 0.42 });
+        p.burst(event.x, event.y - 10, n(14), { kind: 'spark', color: '#ff6a52', speed: 300, life: 0.45, size: 2.6 });
+        p.burst(event.x, event.y - 10, n(6), { kind: 'spark', color: '#8ad8c4', speed: 200, life: 0.4, size: 2 });
         p.burst(event.x, event.y, n(8), { kind: 'smoke', color: 'rgba(54,40,80,0.45)', speed: 90, life: 0.7, size: 9, endSize: 18, additive: false, gravity: -30 });
-        flash(event.x, event.y - 10, r * 2.4, 0.3, '#8ad8c4');
+        flash(event.x, event.y - 10, r * 2.4, 0.3, '#ff5a4a');
         addTrauma(camera, 0.22);
         return true;
       }
@@ -45786,9 +46279,9 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     return r;
   }
 
-  // 은빛 거미줄 과녁: 채움이 차오르고 그물 무늬가 짙어진다(빨강이 아니다: 다치지 않고 느려지는 자리)
+  // 거미줄이 떨어질 자리: 붉은 고리 안에 그물 무늬가 짙어진다. v0.30: 은빛 고리는 우리 것처럼 보였다(피할 자리는 모두 빨강)
   function webTarget(x, y, r, k, white) {
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.35)' : 'rgba(200,196,255,0.12)';
+    ctx.fillStyle = white ? 'rgba(255,40,50,0.4)' : 'rgba(255,60,70,0.14)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
@@ -45804,8 +46297,8 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     ctx.stroke();
     ctx.setLineDash(NB_DASH_WEB);
     ctx.lineDashOffset = -clock * 30;
-    ctx.strokeStyle = white ? '#ffffff' : '#dcdcff';
-    ctx.lineWidth = white ? 3.4 : 2.4;
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
+    ctx.lineWidth = white ? 3.4 : 2.6;
     ctx.stroke();
     ctx.setLineDash(NB_NO_DASH);
   }
@@ -45821,7 +46314,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     ctx.stroke();
     ctx.setLineDash(NB_DASH);
     ctx.lineDashOffset = -clock * 40;
-    ctx.strokeStyle = '#e2e4ff';
+    ctx.strokeStyle = '#ff9a90';
     ctx.globalAlpha = 0.35 + 0.5 * k;
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -45858,7 +46351,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     ctx.beginPath();
     ctx.arc(x, y, R, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.55)' : 'rgba(255,70,60,0.36)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : 'rgba(255,60,56,0.38)';
     ctx.beginPath();
     ctx.arc(x, y, R * (0.15 + 0.85 * k), 0, TAU);
     ctx.fill();
@@ -45867,7 +46360,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     ctx.strokeStyle = 'rgba(30,6,6,0.55)';
     ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = white ? 4.4 : 3;
     ctx.stroke();
     // 타들어 간 몫(위에서 시계 방향으로 밝은 푸른 불)
@@ -45918,17 +46411,17 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     ctx.save();
     ctx.translate(e.x, e.y - 8);
     ctx.rotate(angle);
-    ctx.fillStyle = 'rgba(255,60,60,0.07)';
+    ctx.fillStyle = VX_FOE.area;
     ctx.fillRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? 'rgba(255,255,255,0.3)' : 'rgba(255,70,60,0.22)';
+    ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
     ctx.fillRect(0, -half, length * k, half * 2);
     ctx.strokeStyle = 'rgba(30,6,6,0.5)';
     ctx.lineWidth = 5;
     ctx.strokeRect(0, -half, length, half * 2);
-    ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = 2.6;
     ctx.strokeRect(0, -half, length, half * 2);
-    ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.85)';
+    ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
     ctx.beginPath();
     for (let i = 1; i <= 3; i++) {
       const ax = length * (i / 4);
@@ -45969,14 +46462,14 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
         ctx.translate(hx, hy);
         ctx.rotate(aim);
         const half = queenPullW;
-        ctx.fillStyle = 'rgba(255,60,60,0.08)';
+        ctx.fillStyle = VX_FOE.area;
         ctx.fillRect(0, -half, reach, half * 2);
-        ctx.fillStyle = white ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+        ctx.fillStyle = white ? VX_FOE.fillHot : VX_FOE.fill;
         ctx.fillRect(0, -half, reach * tl.k, half * 2);
         ctx.strokeStyle = 'rgba(30,6,6,0.5)';
         ctx.lineWidth = 5;
         ctx.strokeRect(0, -half, reach, half * 2);
-        ctx.strokeStyle = white ? '#ffffff' : '#ff5a4a';
+        ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
         ctx.lineWidth = 2.6;
         ctx.strokeRect(0, -half, reach, half * 2);
         // 가운데 은실(점선이 왕거미 쪽으로 흐른다 = 끌려온다)
@@ -45990,13 +46483,13 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
         ctx.stroke();
         ctx.setLineDash(NB_NO_DASH);
         // 끝의 갈고리(되돌아 당긴다)와 안쪽을 향한 화살촉
-        ctx.strokeStyle = white ? '#ffffff' : '#ffd0c8';
+        ctx.strokeStyle = white ? VX_FOE.hot : '#ffd0c8';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.moveTo(reach - 4, -9);
         ctx.quadraticCurveTo(reach + 8, 0, reach - 4, 9);
         ctx.stroke();
-        ctx.fillStyle = white ? '#ffffff' : 'rgba(255,120,100,0.85)';
+        ctx.fillStyle = white ? VX_FOE.hot : VX_FOE.arrow;
         for (let i = 1; i <= 2; i++) {
           const ax = reach * (i / 3);
           ctx.beginPath();
@@ -49830,26 +50323,10 @@ function createEvoFx({ ctx, camera, particles }) {
   function drawRing(ring, el) {
     const k = clamp(ring.r / ring.max, 0, 1);
     const color = taColor(el);
-    const P = vxPalette(color);
-    vxBand(ctx, ring.x, ring.y, ring.r, 20 * (ring.back ? 0.5 + 0.5 * k : 1 - 0.45 * k), color, 0.88);
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = P[3];
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU + clock * 0.6;
-      const from = ring.r + (ring.back ? 12 : 14);
-      const to = from + (ring.back ? 16 : 11) * (0.6 + 0.4 * ((i * 7) % 3) / 2);
-      ctx.moveTo(ring.x + Math.cos(a) * from, ring.y + Math.sin(a) * from);
-      ctx.lineTo(ring.x + Math.cos(a) * to, ring.y + Math.sin(a) * to);
-    }
-    ctx.globalAlpha = 0.8;
-    ctx.stroke();
-    ctx.restore();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU + clock * (ring.back ? -1.2 : 1.2);
-      taFleck(ctx, el, ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 8, clock, i, 0.95);
+    taRipple(ctx, ring.x, ring.y, ring.r, 18 * (ring.back ? 0.5 + 0.4 * k : 1 - 0.4 * k), color, ring.back ? 0.85 : 0.95);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + clock * (ring.back ? -1.2 : 1.2);
+      taFleck(ctx, el, ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 7, clock, i, 0.9);
     }
   }
 
@@ -49978,6 +50455,169 @@ function createEvoFx({ ctx, camera, particles }) {
   }
 
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx, drawTop, fusing: () => fusing };
+}
+
+// ── src/render/killFx.js ──
+// 쓰러지는 순간(v0.30 오너 테스트 #9 "이펙트가 좀더 타격감 있으면"): 하얗게 번쩍인 몸이 맞은 쪽으로 튕겨 나가며 돌다가 솜뭉치로 펑 터진다.
+// 전에는 맞은 자리에서 곧바로 가시 돋친 별로 바뀌어, 때렸다는 느낌이 없고 몹의 공격처럼 보였다.
+// 규칙은 이미 죽은 몹이라 건드리지 않는다. 그림만 0.2초 더 산다.
+
+
+
+
+
+const KL_MAX = 44; // 한꺼번에 날아가는 몸
+const KL_PX = 2.2; // 굽는 배율
+const KL_ALT = Object.freeze({ owl: 27 }); // 부엉이 그림은 몸 가운데가 원점이다
+// 화면을 미는 큰 한 방(px). 맞은 적이 없으면 밀지 않는다
+const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, toolShock: 2.4, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
+const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85 });
+
+// 몹 한 마리를 제 색과 하얀 색 두 장으로 굽는다
+const klBodies = new Map();
+function klBody(kind) {
+  let body = klBodies.get(kind);
+  if (body) return body;
+  const [, half, tall] = MB_BODY[kind];
+  const w = half * 2 + 44;
+  const h = tall + 30;
+  const foot = tall + 16;
+  const paint = white => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(w * KL_PX);
+    canvas.height = Math.ceil(h * KL_PX);
+    const g = canvas.getContext('2d');
+    g.scale(KL_PX, KL_PX);
+    g.translate(w / 2, foot);
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.translate(0, -(KL_ALT[kind] || 0));
+    mbDrawWhole(g, kind, 0, 2);
+    if (white) vxWhiten(g, canvas.width, canvas.height);
+    return canvas;
+  };
+  body = { w, h, foot, mid: MB_BODY[kind][0], plain: paint(false), white: paint(true) };
+  klBodies.set(kind, body);
+  return body;
+}
+
+function createKillFx({ ctx, particles, camera }) {
+  const slots = Array.from({ length: KL_MAX }, () => ({ on: false }));
+  let live = 0;
+
+  function pop(kind, x, y, s, busy) {
+    const look = VX_KILL[kind];
+    if (!look) return;
+    const [, r, color, chips] = look;
+    particles.spawn({ kind: 'anim', frames: vxPopFrames(color), x, y, size: r * s * VX_POP_FIT * 0.72, endSize: r * s * VX_POP_FIT * 1.06, life: 0.3 + r * 0.002, rotation: Math.random() * TAU });
+    const count = busy > 0.5 ? 2 : r > 30 ? 6 : 3;
+    chips.forEach((tone, i) => particles.burst(x, y, i ? Math.ceil(count / 2) : count, { kind: 'shard', color: tone, speed: 120 + r * 3, life: 0.6, size: 1.6 + r * 0.045 * s, gravity: 380, spin: 9, drag: 1.4, additive: false }));
+  }
+
+  // from = 때린 쪽(주인공이나 등대)
+  function fling(event, fromX, fromY, busy) {
+    const kind = event.kind;
+    if (!VX_KILL[kind] || !MB_BODY[kind]) return;
+    const s = event.elite ? 1.6 : 1;
+    const mid = MB_BODY[kind][0] * s;
+    if (!isOnScreen(camera, event.x, event.y, 40)) return;
+    if (live >= (busy > 0.5 ? 26 : KL_MAX)) {
+      pop(kind, event.x, event.y - mid, s, 1);
+      return;
+    }
+    const slot = slots.find(item => !item.on);
+    if (!slot) return;
+    live++;
+    const dx = event.x - fromX;
+    const dy = event.y - fromY;
+    const d = Math.hypot(dx, dy) || 1;
+    sweepN++;
+    sweepX += dx / d;
+    sweepY += dy / d;
+    const push = (150 + Math.random() * 110) * (KL_HEAVY[kind] || 1) * (event.elite ? 0.5 : 1);
+    slot.on = true;
+    slot.kind = kind;
+    slot.s = s;
+    slot.x = event.x;
+    slot.y = event.y;
+    slot.vx = (dx / d) * push;
+    slot.vy = (dy / d) * push * 0.8;
+    slot.lift = 60 + Math.random() * 60;
+    slot.spin = (dx >= 0 ? 1 : -1) * (3 + Math.random() * 5) * (KL_HEAVY[kind] || 1);
+    slot.flip = dx > 0 ? -1 : 1; // 맞은 쪽을 보며 밀려난다
+    slot.t = 0;
+    slot.dur = 0.15 + Math.random() * 0.07;
+    slot.busy = busy;
+    // 때린 쪽으로 튀는 불티 두엇: 맞은 방향이 읽힌다
+    const back = Math.atan2(dy, dx);
+    particles.burst(event.x, event.y - mid, busy > 0.5 ? 2 : 4, { kind: 'spark', color: '#fff1c4', angle: back, spread: 1.5, speed: 330, life: 0.24, size: 2.6 });
+  }
+
+  // 큰 한 방이나 한꺼번에 여럿이 쓰러진 순간, 화면이 그쪽으로 한 번 밀린다
+  let sweepN = 0;
+  let sweepX = 0;
+  let sweepY = 0;
+  function feel(event, player) {
+    const px = KL_PUNCH[event.type];
+    if (!px || event.x === undefined || !isOnScreen(camera, event.x, event.y, 40)) return;
+    if (event.hits === 0) return;
+    const many = event.hits ?? event.kills ?? 0;
+    punchCamera(camera, event.x - player.x, event.y - player.y, px * (event.hits === undefined && !many ? 0.6 : 1) + Math.min(1.4, many * 0.16) + (event.clap ? 0.8 : 0));
+  }
+  function update(dt) {
+    if (sweepN >= 4) punchCamera(camera, sweepX, sweepY, Math.min(4, 1.4 + sweepN * 0.22));
+    sweepN = sweepX = sweepY = 0;
+    if (!live) return;
+    for (const b of slots) {
+      if (!b.on) continue;
+      b.t += dt;
+      const k = Math.exp(-dt * 5);
+      b.vx *= k;
+      b.vy *= k;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.t < b.dur) continue;
+      b.on = false;
+      live--;
+      pop(b.kind, b.x, b.y - MB_BODY[b.kind][0] * b.s - b.lift * b.t * (1 - (b.t / b.dur) * 0.5), b.s, b.busy);
+    }
+  }
+
+  function draw() {
+    if (!live) return;
+    for (const b of slots) {
+      if (!b.on) continue;
+      const body = klBody(b.kind);
+      const k = clamp(b.t / b.dur, 0, 1);
+      const first = Math.max(0, 1 - b.t / 0.06);
+      const s = b.s * (1 - 0.16 * k);
+      ctx.save();
+      ctx.translate(b.x, b.y - body.mid * b.s - b.lift * b.t * (1 - k * 0.5));
+      ctx.rotate(b.spin * b.t);
+      ctx.scale(b.flip * s * (1 + 0.24 * first), s * (1 - 0.2 * first));
+      ctx.drawImage(body.plain, -body.w / 2, body.mid - body.foot, body.w, body.h);
+      ctx.globalAlpha = 1 - 0.55 * k;
+      ctx.drawImage(body.white, -body.w / 2, body.mid - body.foot, body.w, body.h);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 판이 열리기 전에 한 종류씩 굽는다. 남은 일이 있으면 true
+  const kinds = Object.keys(VX_KILL);
+  let warmed = 0;
+  function warmup() {
+    if (warmed >= kinds.length) return false;
+    klBody(kinds[warmed++]);
+    return warmed < kinds.length;
+  }
+
+  function reset() {
+    for (const b of slots) b.on = false;
+    live = 0;
+  }
+
+  return { feel, fling, update, draw, warmup, reset, count: () => live };
 }
 
 // ── src/render/stepFx.js ──
@@ -50887,12 +51527,13 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
 const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
-const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 흰 깜빡임(예고 문법 3)
+const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
 const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true }; // v0.21 nightBeasts가 그리는 종류
 
@@ -50954,6 +51595,7 @@ function createRenderer(canvas) {
   const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
   const toolFx = createToolFx({ ctx, camera, particles }); // v0.28 새 무기 · 속성
   const evoFx = createEvoFx({ ctx, camera, particles }); // v0.30 진화한 무기 · 진화하는 순간
+  const kills = createKillFx({ ctx, particles, camera }); // v0.30 쓰러지는 몸이 튕겨 나간다
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -51058,12 +51700,13 @@ function createRenderer(canvas) {
         }
       }
     }
-    if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2) vxWarmup();
+    if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
   }
   // 바쁜 정도(0~1): 물결·장날·적 밀집 때 1로 다가가며 비필수 입자·탄 잔상을 옅게 해 적이 묻히지 않게 한다.
   let busy = 0;
   // 한 프레임에 폭발로 쓰러진 적 수. 큰 폭발(수십 마리)에서 처치 섬광·빛이 겹쳐 하얗게 날지 않게 앞의 몇 마리만 온전히 그린다.
   let burstKillsThisFrame = 0;
+  let bossStarAt = -9;
   let bossShot = false; // 카메라가 보스를 비추는 중(등장 · 처치). 멈춘 채 화면을 가리는 내 무기 그림을 쉬게 한다
   let killHeat = 0; // 방금 쓰러진 수(빨리 식는다). v0.28 진화한 무기 여럿이 1초에 수십 마리를 잡으면 처치 입자를 줄인다
   let pixelRatio = 1;
@@ -51158,6 +51801,7 @@ function createRenderer(canvas) {
     sig.reset();
     emberFx.reset();
     formFx.reset();
+    kills.reset();
     toolFx.reset();
     evoFx.reset();
     stepFx.reset();
@@ -51304,6 +51948,7 @@ function createRenderer(canvas) {
       if (state) golden.handle({ type: 'goldReturn', x: state.player.x, y: state.player.y + 76, tier: 'gold', soft: true }, state);
       return;
     }
+    if (state) kills.feel(event, state.player);
     if (state && (practiceFx.handle(event, state) || thread.handle(event, state) || graze.handle(event, state) || roster.handle(event, state)
       || actSky.handle(event, state) || seals.handle(event, state) || beasts.handle(event, state) || legend.handle(event, state)
       || bestiary.handle(event, state) || arsenal.handle(event, state) || pickupFx.handle(event, state))) return;
@@ -51417,7 +52062,7 @@ function createRenderer(canvas) {
         if (typeof GROWTH_COPY.reviveFlash === 'string' && GROWTH_COPY.reviveFlash) p.spawn({ kind: 'text', text: GROWTH_COPY.reviveFlash, x: insideX(event.x, event.y - 72), y: event.y - 72, vy: -26, size: 24, life: 1.3, color: '#ffe08a', additive: false });
         break;
       case 'hazardImpact':
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r * 0.4, endSize: event.r * 1.15, life: 0.4, color: event.kind === 'ash' ? '#ff8a4a' : '#ff6a5a', width: 5 });
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y, size: event.r * VX_BOOM_FIT, life: 0.42 });
         p.burst(event.x, event.y, 14, { kind: 'smoke', color: 'rgba(40,30,30,0.5)', speed: 120, life: 0.6, size: 10, endSize: 18, additive: false });
         p.burst(event.x, event.y - 4, 10, { kind: 'shard', color: '#5a5054', speed: 180, life: 0.6, size: 3, gravity: 380, spin: 8, additive: false });
         addTrauma(camera, 0.3);
@@ -51453,9 +52098,16 @@ function createRenderer(canvas) {
         p.burst(event.x, event.y - 50, 34, { kind: 'spark', color: '#ffd27a', speed: 340, life: 0.5, size: 2.6 });
         p.spawn({ kind: 'ring', x: event.x, y: event.y - 40, size: 20, endSize: 140, life: 0.5, color: '#ffd27a', width: 6 });
         break;
-      case 'bossHit':
-        p.burst(event.x, event.y - 40, 4, { kind: 'spark', color: '#ffd8a0', speed: 160, life: 0.25, size: 2 });
+      case 'bossHit': {
+        // 큰 몸은 맞은 자리마다 별이 뜬다(같은 자리에 겹치지 않게 흩고, 초당 열 번까지)
+        if (clock - bossStarAt < 0.1) break;
+        bossStarAt = clock;
+        const bx = event.x + (Math.random() - 0.5) * 84;
+        const by = event.y - 26 - Math.random() * 56;
+        p.hit(bx, by, event.stunned ? 30 : 23, 'light');
+        p.burst(bx, by, 3, { kind: 'spark', color: '#fff1c4', speed: 230, life: 0.24, size: 2.4 });
         break;
+      }
       case 'bossDefeated':
         addTrauma(camera, 1);
         addFlash(camera, 0.95, '#fff4d0');
@@ -51513,6 +52165,20 @@ function createRenderer(canvas) {
   }
 
   // 처치 연출: 종류마다 다르게(나방=재 가루와 불티, 꼬리물이=자홍 그림자 연기, 재덩이=돌 파편과 큰 불씨)
+  // 이번 프레임에 또렷하게 맞은 적마다 별 하나: 어떤 무기로 때렸든 맞은 티가 같게 난다
+  function sparkStruck() {
+    for (const e of vxStruck) {
+      const hit = vxHitState(e, clock);
+      const look = VX_KILL[e.kind];
+      const s = e.elite ? 1.6 : 1;
+      const wide = (e.radius || 14) * (look ? 0.4 : 0.7);
+      const mid = look ? look[0] * s : 46;
+      const slip = look ? 0 : (Math.random() - 0.5) * 60;
+      particles.hit(e.x - hit.kx * wide + slip, e.y - mid - hit.ky * wide * 0.7 + slip * 0.4, look ? 13 + look[1] * 0.24 * s : 25);
+    }
+    vxStruck.length = 0;
+  }
+
   function killBurst(event) {
     const p = particles;
     const x = event.x;
@@ -51530,14 +52196,15 @@ function createRenderer(canvas) {
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
       || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause) || formFx.killCauses.has(event.cause) || (state && state.draft && (KIT_CAUSE_WEAPON[event.cause] || KIT_ELEMENT_BY_ID[event.cause] || String(event.cause).startsWith('el:')));
     const flareKill = event.cause === 'flare' || event.cause === 'lantern';
+    // 맞은 몸이 튕겨 나갔다가 솜뭉치로 터진다(killFx.js). 등대에서 터진 폭발은 등대에서 바깥으로, 나머지는 주인공에게서 바깥으로
+    const home = event.cause === 'burst' || flareKill ? state.lighthouse : state.player;
+    kills.fling(event, home.x, home.y, busy);
     if (((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) || (killHeat > 10 && event.kind === 'moth')) {
-      // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
-      p.burst(x, y - 16, 3, { kind: 'shard', color: '#8a8086', speed: 90, life: 0.8, size: 2.2, gravity: 60, spin: 9, drag: 2.2, additive: false });
-      p.burst(x, y - 16, 2, { kind: 'spark', color: '#ffb45a', speed: 150, life: 0.3, size: 2 });
+      // 폭발 자체가 큰 연출이므로 11번째부터는 튕기는 몸만(섬광 · 빛 없음).
       return;
     }
     if (experimentKill && burstKillsThisFrame <= 24) { thread.onKill(event); graze.onKill(event); roster.onKill(event); bestiary.onKill(event); arsenal.onKill(event); }
-    // v0.29: 터지는 모양 · 조각은 rosterFx.onKillPop이 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
+    // 터지는 모양 · 조각은 killFx가 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
     const size = event.kind === 'lump' ? 2 : event.kind === 'biter' ? 1.3 : 1;
     const mist = event.kind === 'moth' && skins.moth === 'mist';
     p.burst(x, y - 18 * size, n(3 * size), { kind: 'dot', color: mist ? '#bff4f0' : '#ffc46a', speed: 50, life: 0.8, size: 1.7, gravity: -70, additive: false });
@@ -51619,7 +52286,8 @@ function createRenderer(canvas) {
 
   function collectDrawables(state, villageLit, options) {
     drawCount = 0;
-    vxHitBeat();
+    if (state) vxHitBeat(state.player.x, state.player.y);
+    else vxHitBeat();
     const viewPad = 120;
     const fx = scene.fx;
     for (const prop of scene.world.props) {
@@ -52416,18 +53084,18 @@ function createRenderer(canvas) {
     }
   }
 
-  // 예고 문법: 빨간 채움 = 피하기, 보라 점선 = 꼬리 노림, 흰 깜빡임 = 0.3초 뒤 발동
+  // 예고 문법: 몹의 공격은 모두 빨강(VX_FOE). 채움이 짙게 깜빡이면 0.3초 뒤 발동. v0.30: 보라 점선 · 흰 깜빡임은 우리 이펙트와 섞여 없앴다(오너 테스트 #9)
   function drawTelegraphs(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
     for (const hazard of state.hazards) {
       if (hazard.resolved) continue;
       const k = clamp(hazard.t / hazard.dur, 0, 1);
       const final = hazard.dur - hazard.t < TELEGRAPH_FLASH;
-      ctx.fillStyle = 'rgba(255,60,60,0.14)';
+      ctx.fillStyle = 'rgba(255,40,50,0.16)';
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,238,230,0.4)' : 'rgba(255,70,60,0.45)'; // 마지막 깜박임이 발밑을 하얗게 덮지 않게(테두리가 희게 바뀌는 것으로 충분하다)
+      ctx.fillStyle = final && blinkOn ? 'rgba(255,30,40,0.68)' : 'rgba(255,60,56,0.44)';
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
       ctx.fill();
@@ -52452,7 +53120,7 @@ function createRenderer(canvas) {
       ctx.strokeStyle = 'rgba(44,6,18,0.6)';
       ctx.lineWidth = 7.5;
       ctx.stroke();
-      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = final && blinkOn ? 5 : 3.6;
       ctx.stroke();
     }
@@ -52460,26 +53128,29 @@ function createRenderer(canvas) {
       if (enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
       const k = clamp(1 - enemy.timer / 0.9, 0, 1);
       const final = enemy.timer < TELEGRAPH_FLASH;
-      const white = final && blinkOn;
-      // 어두운 밑줄을 먼저 깔아 금빛 기둥·폭발 고리·장날 빛 위에서도 보라 점선이 묻히지 않게 한다.
+      const hot = final && blinkOn;
+      // 어두운 밑줄을 먼저 깔아 금빛 기둥·폭발 고리·장날 빛 위에서도 붉은 점선이 묻히지 않게 한다.
       ctx.beginPath();
       ctx.moveTo(enemy.x, enemy.y - 10);
       ctx.lineTo(enemy.aimX, enemy.aimY - 8);
       ctx.setLineDash([8, 7]);
       ctx.lineDashOffset = -clock * 60;
-      ctx.strokeStyle = 'rgba(24,6,36,0.6)';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 8;
       ctx.stroke();
-      ctx.strokeStyle = white ? '#ffffff' : `rgba(200,110,255,${0.55 + k * 0.45})`;
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+      ctx.lineWidth = 3 + k * 1.6;
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(enemy.aimX, enemy.aimY - 8, 9 + k * 7, 0, TAU);
-      ctx.fillStyle = white ? 'rgba(255,255,255,0.7)' : `rgba(200,110,255,${0.3 + k * 0.4})`;
+      ctx.fillStyle = hot ? VX_FOE.fillHot : `rgba(255,50,54,${0.26 + k * 0.3})`;
       ctx.fill();
-      ctx.strokeStyle = white ? '#ffffff' : 'rgba(24,6,36,0.55)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 5.4;
+      ctx.stroke();
+      ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
     }
     const boss = state.boss;
@@ -52492,15 +53163,18 @@ function createRenderer(canvas) {
       ctx.save();
       ctx.translate(boss.x, boss.y - 20);
       ctx.rotate(Math.atan2(boss.dirY, boss.dirX));
-      ctx.fillStyle = 'rgba(255,60,60,0.07)';
+      ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+      ctx.fillStyle = final && blinkOn ? VX_FOE.fillHot : VX_FOE.fill;
       ctx.fillRect(0, -half, length * k, half * 2);
-      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 6.4;
+      ctx.strokeRect(0, -half, length, half * 2);
+      ctx.strokeStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = 3;
       ctx.strokeRect(0, -half, length, half * 2);
       // 진행 방향 화살촉
-      ctx.fillStyle = final && blinkOn ? '#ffffff' : 'rgba(255,120,100,0.8)';
+      ctx.fillStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.arrow;
       for (let i = 1; i <= 3; i++) {
         const ax = length * (i / 4);
         ctx.beginPath();
@@ -53007,6 +53681,7 @@ function createRenderer(canvas) {
       if (flashes[i].life <= 0) flashes.splice(i, 1);
     }
     particles.update(dt);
+    kills.update(dt);
     killHeat *= Math.exp(-dt * 6);
     const night = mode === 'night' && state;
     // v0.27 보스 연출 시간표와 카메라 배율(보스전은 조금 물러나고, 등장 · 처치는 당긴다)
@@ -53231,6 +53906,7 @@ function createRenderer(canvas) {
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
+    if (fight) { kills.draw(); sparkStruck(); }
     drawBursts(dt);
     drawPillars(dt, night ? state : null);
     if (fight) {
@@ -53300,7 +53976,7 @@ function createRenderer(canvas) {
     lap('screen');
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
-    if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0) vxWarmup(); }
+    if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0 && !vxWarmup()) kills.warmup(); }
     else if (night) sprites.pump(PREWARM_MS);
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;
@@ -55301,9 +55977,11 @@ function createAudio(options = {}) {
       if (!canPlay('shoot', 110)) return;
       tone({ freq: vary(1500, 0.08), to: 900, type: 'sine', dur: 0.035, vol: 0.016, pri: 0 });
     },
+    // v0.30 맞는 소리: 스치는 숨소리뿐이라 때린 느낌이 없었다(오너 테스트 #9). 짧은 '퍽'(낮은 북 + 마른 소리)
     hit: () => {
-      if (!canPlay('hit', 70)) return;
-      hiss({ dur: 0.04, vol: 0.04, type: 'bandpass', freq: vary(2200, 0.1), q: 1.2, pri: 0 });
+      if (!canPlay('hit', 62)) return;
+      thump(vary(215, 0.12), 88, 0.085, 0.06, 0, 0);
+      hiss({ dur: 0.036, vol: 0.06, type: 'bandpass', freq: vary(2500, 0.14), to: 900, q: 0.9, pri: 0 });
     },
     // 처치: 콤보가 오를수록 펜타토닉으로 한 칸씩 올라간다. 13콤보 이상은 맨 위 세 음을 오간다.
     kill: detail => {
@@ -55311,9 +55989,10 @@ function createAudio(options = {}) {
       const combo = Math.max(1, detail?.combo || 1);
       const step = combo <= 13 ? combo - 1 : 10 + (combo % 3);
       const f = noteHz(penta(step) - 12);
-      tone({ freq: f, to: f * 0.94, type: 'triangle', dur: 0.11, vol: 0.075, pri: 0 });
-      tone({ freq: f * 2, type: 'sine', dur: 0.07, vol: 0.022, delay: 0.005, pri: 0 });
-      hiss({ dur: 0.05, vol: 0.03, type: 'lowpass', freq: 2400, to: 500, pri: 0 });
+      tone({ freq: f, to: f * 0.94, type: 'triangle', dur: 0.11, vol: 0.06, delay: 0.02, pri: 0 });
+      // v0.30 터지는 몸: 아래로 뚝 떨어지는 '펑'이 먼저, 음은 그 위에 얹힌다
+      thump(vary(260, 0.1), 62, 0.13, 0.09, 0, 0);
+      hiss({ dur: 0.06, vol: 0.05, type: 'lowpass', freq: 3400, to: 500, pri: 0 });
       if (detail?.kind === 'lump') thump(130, 60, 0.14, 0.18, 0, 1);
       // v0.19 새 적: 밤송이는 가시가 부서지는 '바삭', 부엉이는 깃털 '푸스스', 빛갉이는 빛이 풀려나는 작은 '퐁'
       else if (detail?.kind === 'burr') hiss({ dur: 0.06, vol: 0.035, type: 'bandpass', freq: 3200, q: 1.5, delay: 0.01, pri: 0 });
@@ -60748,12 +61427,12 @@ const CDX_ART = Object.freeze({
   gnawer: [4, -13, 28, 'amber', g => mbDrawWhole(g, 'gnawer', 1, 2)],
   burr: [0, -16, 23, 'dusk', g => mbDrawWhole(g, 'burr', 0, 1)],
   apple: [0, -16, 24, 'sky', g => mbDrawWhole(g, 'apple', 0, 0)],
-  worm: [2.6, -6.4, 16, 'dusk', g => mbDrawWhole(g, 'worm', 0, 1)],
-  owl: [0, -3, 28, 'amber', g => mbDrawWhole(g, 'owl', 0, 1)],
-  spider: [0, -14, 27, 'leaf', g => mbDrawWhole(g, 'spider', 0, 1)],
-  spiderling: [0, -8, 15, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
+  worm: [1.4, -6.4, 18, 'dusk', g => mbDrawWhole(g, 'worm', 0, 1)],
+  owl: [0, -3, 33, 'amber', g => mbDrawWhole(g, 'owl', 0, 1)],
+  spider: [0, -15, 31, 'leaf', g => mbDrawWhole(g, 'spider', 0, 1)],
+  spiderling: [0, -8, 18, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
   wisp: [0, -21, 26, 'night', g => mbDrawWhole(g, 'wisp', 0, 1)],
-  boar: [2, -19, 32, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
+  boar: [-1, -26, 38, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -60773,7 +61452,7 @@ const CDX_ART = Object.freeze({
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
-  flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
+  flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
   training: [3, -34, 39, 'leaf', g => heroDrawPio(g, 1, false, null, false, '')],
@@ -69591,7 +70270,11 @@ function frame(now) {
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;
   const shake = profile.settings.shake;
-  if (!shake) renderer.camera.trauma = 0;
+  if (!shake) {
+    renderer.camera.trauma = 0;
+    renderer.camera.punchX = 0;
+    renderer.camera.punchY = 0;
+  }
   // v0.27 해상도 조절은 그리기 앞에: 캔버스 크기를 바꾸면 내용이 지워지므로, 그린 뒤에 바꾸면 그 프레임이 까맣게 번쩍였다
   tuneQuality(dt, fps.lastRender + fps.simMs);
   const renderStart = performance.now();

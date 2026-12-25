@@ -471,29 +471,33 @@ export function taGong(g, x, y, s, hit, el = null) {
   eaPut(g, taGongSprite(), x + Math.sin(hit * 40) * 2 * hit, y, 40 * s * (1 + 0.16 * hit), 40 * s * (1 + 0.16 * hit));
 }
 // 울림이 퍼지는 물결 하나(과녁 같은 겹고리가 되지 않게 띠 하나로)
+// 퍼지는 소리 결: 밝은 앞줄 하나와 그 뒤에 끌리는 옅은 띠. v0.30: 굵은 도넛 고리는 몹의 예고 원처럼 보이고 안의 몹을 가렸다
+export function taRipple(g, x, y, r, w, color, alpha) {
+  if (alpha <= 0.02 || r < 1) return;
+  const P = vxPalette(color);
+  const was = g.globalAlpha;
+  const line = (d, wide, tone, k) => {
+    if (d <= 0.5) return;
+    g.beginPath();
+    g.arc(x, y, d, 0, TAU);
+    g.globalAlpha = was * alpha * k;
+    g.strokeStyle = tone;
+    g.lineWidth = wide;
+    g.stroke();
+  };
+  line(r - w * 1.5, w * 1.7, P[2], 0.16);
+  line(r - w * 0.55, w, P[2], 0.36);
+  line(r, w * 0.32 + 1, P[4], 0.95);
+  g.globalAlpha = was;
+}
 export function taWave(g, x, y, r, max, t, el = null) {
   const k = clamp(r / max, 0, 1);
   const alpha = Math.min(1, (1 - k) * 1.7);
   if (alpha <= 0.02) return;
-  vxBand(g, x, y, r, 17 * (1 - k * 0.55), taColor(el) || 'gold', alpha * 0.85);
-  // 띠를 따라 짧은 빗금이 바깥으로 튄다(소리가 때리는 느낌)
-  g.save();
-  g.globalAlpha *= alpha * 0.9;
-  g.strokeStyle = vxPalette(taColor(el) || 'gold')[3];
-  g.lineWidth = 3;
-  g.lineCap = 'round';
-  g.beginPath();
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TAU + 0.2;
-    const d = r + 13 + (i % 3) * 4;
-    g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-    g.lineTo(x + Math.cos(a) * (d + 9 * (1 - k * 0.6)), y + Math.sin(a) * (d + 9 * (1 - k * 0.6)));
-  }
-  g.stroke();
-  g.restore();
-  if (el) for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + t;
-    taFleck(g, el, x + Math.cos(a) * r, y + Math.sin(a) * r, 7, t, i, alpha);
+  taRipple(g, x, y, r, 15 * (1 - k * 0.5), taColor(el) || 'gold', alpha);
+  if (el) for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + t;
+    taFleck(g, el, x + Math.cos(a) * r, y + Math.sin(a) * r, 6, t, i, alpha);
   }
 }
 
@@ -592,29 +596,16 @@ export function taZap(g, points, k, seed, wide = 1) {
   g.restore();
 }
 // 독 웅덩이 · 독 구름(kind 'pool' | 'cloud')
+// v0.30: 속까지 초록으로 채우면 풀밭이나 덤불처럼 보였다. 속은 어둡고 테가 빛나는 웅덩이, 구름은 감기는 결만 남긴다
 const taPoolSprite = cloud => eaBake(cloud ? 'ta-cloud' : 'ta-pool', 128, 128, 1.6, c => {
   if (cloud) {
-    // 땅이 비치는 기체: 옅은 바탕 + 감기는 결 + 가장자리에서 말리는 송이. 속이 찬 초록 덩어리는 덤불로 보였다
-    const body = c.createRadialGradient(0, 0, 4, 0, 0, 50);
-    body.addColorStop(0, 'rgba(168,222,70,0.5)');
-    body.addColorStop(0.62, 'rgba(124,190,44,0.36)');
-    body.addColorStop(0.86, 'rgba(96,160,34,0.2)');
-    body.addColorStop(1, 'rgba(96,160,34,0)');
+    const body = c.createRadialGradient(0, 0, 6, 0, 0, 50);
+    body.addColorStop(0, 'rgba(206,255,96,0.34)');
+    body.addColorStop(0.7, 'rgba(168,240,60,0.2)');
+    body.addColorStop(1, 'rgba(168,240,60,0)');
     c.fillStyle = body;
     c.fillRect(-52, -52, 104, 104);
-    for (let i = 0; i < 9; i++) {
-      const a = i * 0.7 + (i % 2) * 0.12;
-      const d = 36 + (i % 3) * 3;
-      const r = 9 + (i % 3) * 2.4;
-      const x = Math.cos(a) * d;
-      const y = Math.sin(a) * d;
-      c.fillStyle = 'rgba(88,146,30,0.5)';
-      c.beginPath();
-      c.arc(x, y, r, a - 1.9, a + 1.9);
-      c.arc(x - Math.cos(a) * r * 0.55, y - Math.sin(a) * r * 0.55, r * 0.86, a + 1.5, a - 1.5, true);
-      c.fill();
-    }
-    for (const [r, from, span, w, color] of [[14, 0.4, 3.6, 4.4, 'rgba(222,252,140,0.6)'], [24, 2.6, 3, 4, 'rgba(196,242,104,0.5)'], [33, 5, 2.6, 3.4, 'rgba(184,234,92,0.42)']]) {
+    for (const [r, from, span, w, color] of [[15, 0.4, 3.4, 5, 'rgba(238,255,170,0.85)'], [27, 2.6, 2.8, 5, 'rgba(214,255,110,0.75)'], [39, 5, 2.4, 5, 'rgba(196,250,90,0.62)'], [40, 1.6, 1.7, 4, 'rgba(196,250,90,0.5)']]) {
       c.fillStyle = color;
       c.beginPath();
       c.arc(0, 0, r, from, from + span);
@@ -623,21 +614,35 @@ const taPoolSprite = cloud => eaBake(cloud ? 'ta-cloud' : 'ta-pool', 128, 128, 1
     }
     return;
   }
-  const goo = p => {
+  const goo = (k, dy = 0) => {
+    c.beginPath();
     for (let i = 0; i <= 44; i++) {
       const a = (i / 44) * TAU;
-      const d = 50 + Math.sin(a * 5) * 5 + Math.sin(a * 3 + 1) * 4;
-      if (i) p.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.72);
-      else p.moveTo(Math.cos(a) * d, Math.sin(a) * d * 0.72);
+      const d = (50 + Math.sin(a * 5) * 4.4 + Math.sin(a * 3 + 1) * 3.6) * k;
+      if (i) c.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.72 + dy);
+      else c.moveTo(Math.cos(a) * d, Math.sin(a) * d * 0.72 + dy);
     }
-    p.closePath();
+    c.closePath();
   };
-  penFigure(c, () => {
-    penPart(c, '#86c92f', goo, { shade: '#4d8a1c', light: '#d8ff7e', sx: 5, sy: 7, lx: 2.6, ly: 3, line: 0 });
-    penOnly(() => {
-      for (const [px, py, r] of [[-20, -12, 6.4], [15, -16, 4], [22, 9, 5.4], [-9, 16, 4.4], [2, 0, 3]]) { penDot(c, '#5fa324', px, py + 0.8, r); penDot(c, '#c4f65e', px, py, r * 0.82); penDot(c, '#f8ffdc', px - r * 0.28, py - r * 0.3, r * 0.28); }
-    });
-  }, 2.4);
+  c.fillStyle = 'rgba(196,255,90,0.2)';
+  goo(1.12);
+  c.fill();
+  c.fillStyle = '#d4ff6e';
+  goo(1);
+  c.fill();
+  c.fillStyle = '#2f5d14';
+  goo(0.9, 1.4);
+  c.fill();
+  c.save();
+  c.clip();
+  c.fillStyle = '#4f8f1e';
+  goo(0.88, 7);
+  c.fill();
+  c.fillStyle = 'rgba(200,255,110,0.35)';
+  c.beginPath();
+  c.ellipse(-12, 14, 26, 7, -0.1, 0, TAU);
+  c.fill();
+  c.restore();
 });
 export function taPool(g, x, y, r, t, seed, cloud, alpha) {
   if (alpha <= 0.02) return;
@@ -652,7 +657,24 @@ export function taPool(g, x, y, r, t, seed, cloud, alpha) {
       const k = (t * 0.55 + i / 3 + seed * 0.37) % 1;
       taFleck(g, 'venom', x + Math.sin(seed + i * 2.1 + t) * r * 0.5, y + r * (0.4 - k * 0.9), 4 + (i % 2) * 1.6, t, seed + i, Math.sin(k * Math.PI));
     }
-  } else eaPut(g, taPoolSprite(false), x, y, 128 * s, 128 * s, 0, seed % 2 === 1);
+  } else {
+    eaPut(g, taPoolSprite(false), x, y, 128 * s, 128 * s, 0, seed % 2 === 1);
+    // 거품 넷이 차례로 부풀었다 터진다
+    const was = g.globalAlpha;
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.8 + i * 0.27 + seed * 0.41) % 1;
+      const bx = x + Math.sin(seed * 1.7 + i * 2.3) * r * 0.62;
+      const by = y + Math.cos(seed * 2.1 + i * 1.9) * r * 0.36;
+      const q = r * 0.13 * (0.4 + 0.9 * k);
+      g.globalAlpha = was * (k > 0.86 ? (1 - k) / 0.14 : 0.95);
+      g.fillStyle = '#d4ff6e';
+      g.beginPath(); g.arc(bx, by, q, 0, TAU); g.fill();
+      g.fillStyle = '#6fae2a';
+      g.beginPath(); g.arc(bx, by + q * 0.1, q * 0.74, 0, TAU); g.fill();
+      g.fillStyle = '#f6ffd6';
+      g.beginPath(); g.arc(bx - q * 0.3, by - q * 0.34, q * 0.24, 0, TAU); g.fill();
+    }
+  }
   g.restore();
 }
 // 불구덩이: 바닥 불빛 + 불꽃 혀

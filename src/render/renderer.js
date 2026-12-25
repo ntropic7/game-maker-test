@@ -18,7 +18,7 @@ import { MB_EYES, MB_STEPS, mbEyeAt, mbEyeSprite } from './mobArt.js';
 import { mobPose } from './mobGait.js';
 import { buildWorld } from './world.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
-import { vxBand, vxBoom, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxWarmup } from './vfxArt.js';
+import { VX_BOOM_FIT, VX_FOE, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
 import { createDawnScene } from './dawn.js';
 import { createGoldenFx, starSprite, noteSprite } from './golden.js';
@@ -41,6 +41,7 @@ import { createEmberFx } from './emberFx.js';
 import { createFormFx } from './formFx.js';
 import { createToolFx } from './toolFx.js';
 import { createEvoFx } from './evoFx.js';
+import { createKillFx } from './killFx.js';
 import { gdCurve } from './groundArt.js';
 import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
@@ -57,7 +58,7 @@ const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
 const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
-const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 흰 깜빡임(예고 문법 3)
+const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
 const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true }; // v0.21 nightBeasts가 그리는 종류
 
@@ -119,6 +120,7 @@ export function createRenderer(canvas) {
   const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
   const toolFx = createToolFx({ ctx, camera, particles }); // v0.28 새 무기 · 속성
   const evoFx = createEvoFx({ ctx, camera, particles }); // v0.30 진화한 무기 · 진화하는 순간
+  const kills = createKillFx({ ctx, particles, camera }); // v0.30 쓰러지는 몸이 튕겨 나간다
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -223,12 +225,13 @@ export function createRenderer(canvas) {
         }
       }
     }
-    if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2) vxWarmup();
+    if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
   }
   // 바쁜 정도(0~1): 물결·장날·적 밀집 때 1로 다가가며 비필수 입자·탄 잔상을 옅게 해 적이 묻히지 않게 한다.
   let busy = 0;
   // 한 프레임에 폭발로 쓰러진 적 수. 큰 폭발(수십 마리)에서 처치 섬광·빛이 겹쳐 하얗게 날지 않게 앞의 몇 마리만 온전히 그린다.
   let burstKillsThisFrame = 0;
+  let bossStarAt = -9;
   let bossShot = false; // 카메라가 보스를 비추는 중(등장 · 처치). 멈춘 채 화면을 가리는 내 무기 그림을 쉬게 한다
   let killHeat = 0; // 방금 쓰러진 수(빨리 식는다). v0.28 진화한 무기 여럿이 1초에 수십 마리를 잡으면 처치 입자를 줄인다
   let pixelRatio = 1;
@@ -323,6 +326,7 @@ export function createRenderer(canvas) {
     sig.reset();
     emberFx.reset();
     formFx.reset();
+    kills.reset();
     toolFx.reset();
     evoFx.reset();
     stepFx.reset();
@@ -469,6 +473,7 @@ export function createRenderer(canvas) {
       if (state) golden.handle({ type: 'goldReturn', x: state.player.x, y: state.player.y + 76, tier: 'gold', soft: true }, state);
       return;
     }
+    if (state) kills.feel(event, state.player);
     if (state && (practiceFx.handle(event, state) || thread.handle(event, state) || graze.handle(event, state) || roster.handle(event, state)
       || actSky.handle(event, state) || seals.handle(event, state) || beasts.handle(event, state) || legend.handle(event, state)
       || bestiary.handle(event, state) || arsenal.handle(event, state) || pickupFx.handle(event, state))) return;
@@ -582,7 +587,7 @@ export function createRenderer(canvas) {
         if (typeof GROWTH_COPY.reviveFlash === 'string' && GROWTH_COPY.reviveFlash) p.spawn({ kind: 'text', text: GROWTH_COPY.reviveFlash, x: insideX(event.x, event.y - 72), y: event.y - 72, vy: -26, size: 24, life: 1.3, color: '#ffe08a', additive: false });
         break;
       case 'hazardImpact':
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r * 0.4, endSize: event.r * 1.15, life: 0.4, color: event.kind === 'ash' ? '#ff8a4a' : '#ff6a5a', width: 5 });
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y, size: event.r * VX_BOOM_FIT, life: 0.42 });
         p.burst(event.x, event.y, 14, { kind: 'smoke', color: 'rgba(40,30,30,0.5)', speed: 120, life: 0.6, size: 10, endSize: 18, additive: false });
         p.burst(event.x, event.y - 4, 10, { kind: 'shard', color: '#5a5054', speed: 180, life: 0.6, size: 3, gravity: 380, spin: 8, additive: false });
         addTrauma(camera, 0.3);
@@ -618,9 +623,16 @@ export function createRenderer(canvas) {
         p.burst(event.x, event.y - 50, 34, { kind: 'spark', color: '#ffd27a', speed: 340, life: 0.5, size: 2.6 });
         p.spawn({ kind: 'ring', x: event.x, y: event.y - 40, size: 20, endSize: 140, life: 0.5, color: '#ffd27a', width: 6 });
         break;
-      case 'bossHit':
-        p.burst(event.x, event.y - 40, 4, { kind: 'spark', color: '#ffd8a0', speed: 160, life: 0.25, size: 2 });
+      case 'bossHit': {
+        // 큰 몸은 맞은 자리마다 별이 뜬다(같은 자리에 겹치지 않게 흩고, 초당 열 번까지)
+        if (clock - bossStarAt < 0.1) break;
+        bossStarAt = clock;
+        const bx = event.x + (Math.random() - 0.5) * 84;
+        const by = event.y - 26 - Math.random() * 56;
+        p.hit(bx, by, event.stunned ? 30 : 23, 'light');
+        p.burst(bx, by, 3, { kind: 'spark', color: '#fff1c4', speed: 230, life: 0.24, size: 2.4 });
         break;
+      }
       case 'bossDefeated':
         addTrauma(camera, 1);
         addFlash(camera, 0.95, '#fff4d0');
@@ -678,6 +690,20 @@ export function createRenderer(canvas) {
   }
 
   // 처치 연출: 종류마다 다르게(나방=재 가루와 불티, 꼬리물이=자홍 그림자 연기, 재덩이=돌 파편과 큰 불씨)
+  // 이번 프레임에 또렷하게 맞은 적마다 별 하나: 어떤 무기로 때렸든 맞은 티가 같게 난다
+  function sparkStruck() {
+    for (const e of vxStruck) {
+      const hit = vxHitState(e, clock);
+      const look = VX_KILL[e.kind];
+      const s = e.elite ? 1.6 : 1;
+      const wide = (e.radius || 14) * (look ? 0.4 : 0.7);
+      const mid = look ? look[0] * s : 46;
+      const slip = look ? 0 : (Math.random() - 0.5) * 60;
+      particles.hit(e.x - hit.kx * wide + slip, e.y - mid - hit.ky * wide * 0.7 + slip * 0.4, look ? 13 + look[1] * 0.24 * s : 25);
+    }
+    vxStruck.length = 0;
+  }
+
   function killBurst(event) {
     const p = particles;
     const x = event.x;
@@ -695,14 +721,15 @@ export function createRenderer(canvas) {
     const experimentKill = thread.killCauses.has(event.cause) || graze.killCauses.has(event.cause) || roster.killCauses.has(event.cause)
       || bestiary.killCauses.has(event.cause) || arsenal.killCauses.has(event.cause) || legend.killCauses.has(event.cause) || formFx.killCauses.has(event.cause) || (state && state.draft && (KIT_CAUSE_WEAPON[event.cause] || KIT_ELEMENT_BY_ID[event.cause] || String(event.cause).startsWith('el:')));
     const flareKill = event.cause === 'flare' || event.cause === 'lantern';
+    // 맞은 몸이 튕겨 나갔다가 솜뭉치로 터진다(killFx.js). 등대에서 터진 폭발은 등대에서 바깥으로, 나머지는 주인공에게서 바깥으로
+    const home = event.cause === 'burst' || flareKill ? state.lighthouse : state.player;
+    kills.fling(event, home.x, home.y, busy);
     if (((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) || (killHeat > 10 && event.kind === 'moth')) {
-      // 폭발 자체가 큰 연출이므로 11번째부터는 재 조각과 불티 몇 개만(섬광·빛 없음).
-      p.burst(x, y - 16, 3, { kind: 'shard', color: '#8a8086', speed: 90, life: 0.8, size: 2.2, gravity: 60, spin: 9, drag: 2.2, additive: false });
-      p.burst(x, y - 16, 2, { kind: 'spark', color: '#ffb45a', speed: 150, life: 0.3, size: 2 });
+      // 폭발 자체가 큰 연출이므로 11번째부터는 튕기는 몸만(섬광 · 빛 없음).
       return;
     }
     if (experimentKill && burstKillsThisFrame <= 24) { thread.onKill(event); graze.onKill(event); roster.onKill(event); bestiary.onKill(event); arsenal.onKill(event); }
-    // v0.29: 터지는 모양 · 조각은 rosterFx.onKillPop이 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
+    // 터지는 모양 · 조각은 killFx가 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
     const size = event.kind === 'lump' ? 2 : event.kind === 'biter' ? 1.3 : 1;
     const mist = event.kind === 'moth' && skins.moth === 'mist';
     p.burst(x, y - 18 * size, n(3 * size), { kind: 'dot', color: mist ? '#bff4f0' : '#ffc46a', speed: 50, life: 0.8, size: 1.7, gravity: -70, additive: false });
@@ -784,7 +811,8 @@ export function createRenderer(canvas) {
 
   function collectDrawables(state, villageLit, options) {
     drawCount = 0;
-    vxHitBeat();
+    if (state) vxHitBeat(state.player.x, state.player.y);
+    else vxHitBeat();
     const viewPad = 120;
     const fx = scene.fx;
     for (const prop of scene.world.props) {
@@ -1581,18 +1609,18 @@ export function createRenderer(canvas) {
     }
   }
 
-  // 예고 문법: 빨간 채움 = 피하기, 보라 점선 = 꼬리 노림, 흰 깜빡임 = 0.3초 뒤 발동
+  // 예고 문법: 몹의 공격은 모두 빨강(VX_FOE). 채움이 짙게 깜빡이면 0.3초 뒤 발동. v0.30: 보라 점선 · 흰 깜빡임은 우리 이펙트와 섞여 없앴다(오너 테스트 #9)
   function drawTelegraphs(state) {
     const blinkOn = Math.floor(clock * 16) % 2 === 0;
     for (const hazard of state.hazards) {
       if (hazard.resolved) continue;
       const k = clamp(hazard.t / hazard.dur, 0, 1);
       const final = hazard.dur - hazard.t < TELEGRAPH_FLASH;
-      ctx.fillStyle = 'rgba(255,60,60,0.14)';
+      ctx.fillStyle = 'rgba(255,40,50,0.16)';
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,238,230,0.4)' : 'rgba(255,70,60,0.45)'; // 마지막 깜박임이 발밑을 하얗게 덮지 않게(테두리가 희게 바뀌는 것으로 충분하다)
+      ctx.fillStyle = final && blinkOn ? 'rgba(255,30,40,0.68)' : 'rgba(255,60,56,0.44)';
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
       ctx.fill();
@@ -1617,7 +1645,7 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = 'rgba(44,6,18,0.6)';
       ctx.lineWidth = 7.5;
       ctx.stroke();
-      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = final && blinkOn ? 5 : 3.6;
       ctx.stroke();
     }
@@ -1625,26 +1653,29 @@ export function createRenderer(canvas) {
       if (enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
       const k = clamp(1 - enemy.timer / 0.9, 0, 1);
       const final = enemy.timer < TELEGRAPH_FLASH;
-      const white = final && blinkOn;
-      // 어두운 밑줄을 먼저 깔아 금빛 기둥·폭발 고리·장날 빛 위에서도 보라 점선이 묻히지 않게 한다.
+      const hot = final && blinkOn;
+      // 어두운 밑줄을 먼저 깔아 금빛 기둥·폭발 고리·장날 빛 위에서도 붉은 점선이 묻히지 않게 한다.
       ctx.beginPath();
       ctx.moveTo(enemy.x, enemy.y - 10);
       ctx.lineTo(enemy.aimX, enemy.aimY - 8);
       ctx.setLineDash([8, 7]);
       ctx.lineDashOffset = -clock * 60;
-      ctx.strokeStyle = 'rgba(24,6,36,0.6)';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 8;
       ctx.stroke();
-      ctx.strokeStyle = white ? '#ffffff' : `rgba(200,110,255,${0.55 + k * 0.45})`;
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+      ctx.lineWidth = 3 + k * 1.6;
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(enemy.aimX, enemy.aimY - 8, 9 + k * 7, 0, TAU);
-      ctx.fillStyle = white ? 'rgba(255,255,255,0.7)' : `rgba(200,110,255,${0.3 + k * 0.4})`;
+      ctx.fillStyle = hot ? VX_FOE.fillHot : `rgba(255,50,54,${0.26 + k * 0.3})`;
       ctx.fill();
-      ctx.strokeStyle = white ? '#ffffff' : 'rgba(24,6,36,0.55)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 5.4;
+      ctx.stroke();
+      ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
     }
     const boss = state.boss;
@@ -1657,15 +1688,18 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(boss.x, boss.y - 20);
       ctx.rotate(Math.atan2(boss.dirY, boss.dirX));
-      ctx.fillStyle = 'rgba(255,60,60,0.07)';
+      ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
-      ctx.fillStyle = final && blinkOn ? 'rgba(255,255,255,0.32)' : 'rgba(255,70,60,0.24)';
+      ctx.fillStyle = final && blinkOn ? VX_FOE.fillHot : VX_FOE.fill;
       ctx.fillRect(0, -half, length * k, half * 2);
-      ctx.strokeStyle = final && blinkOn ? '#ffffff' : '#ff5a4a';
+      ctx.strokeStyle = VX_FOE.ink;
+      ctx.lineWidth = 6.4;
+      ctx.strokeRect(0, -half, length, half * 2);
+      ctx.strokeStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.line;
       ctx.lineWidth = 3;
       ctx.strokeRect(0, -half, length, half * 2);
       // 진행 방향 화살촉
-      ctx.fillStyle = final && blinkOn ? '#ffffff' : 'rgba(255,120,100,0.8)';
+      ctx.fillStyle = final && blinkOn ? VX_FOE.hot : VX_FOE.arrow;
       for (let i = 1; i <= 3; i++) {
         const ax = length * (i / 4);
         ctx.beginPath();
@@ -2172,6 +2206,7 @@ export function createRenderer(canvas) {
       if (flashes[i].life <= 0) flashes.splice(i, 1);
     }
     particles.update(dt);
+    kills.update(dt);
     killHeat *= Math.exp(-dt * 6);
     const night = mode === 'night' && state;
     // v0.27 보스 연출 시간표와 카메라 배율(보스전은 조금 물러나고, 등장 · 처치는 당긴다)
@@ -2396,6 +2431,7 @@ export function createRenderer(canvas) {
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
+    if (fight) { kills.draw(); sparkStruck(); }
     drawBursts(dt);
     drawPillars(dt, night ? state : null);
     if (fight) {
@@ -2465,7 +2501,7 @@ export function createRenderer(canvas) {
     lap('screen');
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
-    if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0) vxWarmup(); }
+    if (night && state.phase !== 'ended') { if (sprites.pump(PREWARM_MS) === 0 && !vxWarmup()) kills.warmup(); }
     else if (night) sprites.pump(PREWARM_MS);
     lap('prewarm');
     timing.v21 = (timing.v21 || 0) * 0.95 + v21Ms * 0.05;

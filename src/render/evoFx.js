@@ -9,7 +9,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { eaGlow } from './emberArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { pfTextSprite } from './practiceFx.js';
-import { taBee, taChain, taColor, taFleck, taTop } from './toolArt.js';
+import { taBee, taChain, taColor, taFleck, taRipple, taTop } from './toolArt.js';
 import { vxBand, vxBoom, vxPalette } from './vfxArt.js';
 import {
   evBell, evClap, evClapHit, evCloud, evDrop, evFuse, evJangseung, evKing, evLantern, evMace, evMaceTrail, evMine, evMortar, evQueen, evRobot, evRock, evShow, evSprinkler, evSprinklerHead,
@@ -326,26 +326,10 @@ export function createEvoFx({ ctx, camera, particles }) {
   function drawRing(ring, el) {
     const k = clamp(ring.r / ring.max, 0, 1);
     const color = taColor(el);
-    const P = vxPalette(color);
-    vxBand(ctx, ring.x, ring.y, ring.r, 20 * (ring.back ? 0.5 + 0.5 * k : 1 - 0.45 * k), color, 0.88);
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = P[3];
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU + clock * 0.6;
-      const from = ring.r + (ring.back ? 12 : 14);
-      const to = from + (ring.back ? 16 : 11) * (0.6 + 0.4 * ((i * 7) % 3) / 2);
-      ctx.moveTo(ring.x + Math.cos(a) * from, ring.y + Math.sin(a) * from);
-      ctx.lineTo(ring.x + Math.cos(a) * to, ring.y + Math.sin(a) * to);
-    }
-    ctx.globalAlpha = 0.8;
-    ctx.stroke();
-    ctx.restore();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU + clock * (ring.back ? -1.2 : 1.2);
-      taFleck(ctx, el, ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 8, clock, i, 0.95);
+    taRipple(ctx, ring.x, ring.y, ring.r, 18 * (ring.back ? 0.5 + 0.4 * k : 1 - 0.4 * k), color, ring.back ? 0.85 : 0.95);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + clock * (ring.back ? -1.2 : 1.2);
+      taFleck(ctx, el, ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 7, clock, i, 0.9);
     }
   }
 

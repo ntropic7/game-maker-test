@@ -1104,7 +1104,10 @@ export function createThreadFx({ ctx, camera, particles }) {
       const view = camera.viewW / 2 - 90;
       const below = g.y + g.r + 24;
       const ly = below <= camera.y + camera.viewH / 2 - 150 ? below : g.y - g.r - 22;
-      pfLabel(ctx, '원 그리기', clamp(g.x, camera.x - view, camera.x + view), ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
+      const lx = clamp(g.x, camera.x - view, camera.x + view);
+      const big = state.boss || state.director.midboss;
+      const onFace = big && !big.dead && Math.abs(big.x - lx) < 120 && ly > big.y - 170 && ly < big.y + 40; // 보스 얼굴 위에는 글자를 얹지 않는다
+      if (!onFace) pfLabel(ctx, '원 그리기', lx, ly, 19, guideK * (0.82 + 0.12 * Math.sin(clock * 4)));
     }
     if (badgeK <= 0.01 || badgeN <= 0) return;
     ctx.save();
