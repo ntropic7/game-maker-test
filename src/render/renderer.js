@@ -40,6 +40,7 @@ import { createSignatureFx, sgInfused } from './signatureFx.js';
 import { createEmberFx } from './emberFx.js';
 import { createFormFx } from './formFx.js';
 import { createToolFx } from './toolFx.js';
+import { createEvoFx } from './evoFx.js';
 import { gdCurve } from './groundArt.js';
 import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
@@ -116,7 +117,8 @@ export function createRenderer(canvas) {
   const sig = createSignatureFx({ ctx, camera, particles, sprites });
   const emberFx = createEmberFx({ ctx, camera, particles }); // v0.27 불씨 능력
   const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
-  const toolFx = createToolFx({ ctx, camera, particles }); // v0.28 새 무기 · 속성 · 진화 순간
+  const toolFx = createToolFx({ ctx, camera, particles }); // v0.28 새 무기 · 속성
+  const evoFx = createEvoFx({ ctx, camera, particles }); // v0.30 진화한 무기 · 진화하는 순간
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -136,6 +138,7 @@ export function createRenderer(canvas) {
   const pushPickup = (y, ref, a = 0, b = 0) => pushDraw(y, 16, ref, a, b);
   const pushLegend = (y, ref, a = 0, b = 0) => pushDraw(y, 17, ref, a, b);
   const pushTool = (y, ref, a = 0, b = 0) => pushDraw(y, 18, ref, a, b);
+  const pushEvo = (y, ref, a = 0) => pushDraw(y, 19, ref, a);
 
   // 유휴 프레임 미리 굽기: 밤 첫 프레임에 한꺼번에 구워지던 피오와 나루 소품을 타이틀·결과 화면에서 미리 굽는다.
   function queueIdleWarm(builtWorld) {
@@ -321,6 +324,7 @@ export function createRenderer(canvas) {
     emberFx.reset();
     formFx.reset();
     toolFx.reset();
+    evoFx.reset();
     stepFx.reset();
     stage.reset();
     cineBase.on = false;
@@ -451,7 +455,7 @@ export function createRenderer(canvas) {
     const p = particles;
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
-    if (state && (emberFx.handle(event, state) || formFx.handle(event, state) || toolFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
+    if (state && (emberFx.handle(event, state) || formFx.handle(event, state) || evoFx.handle(event, state) || toolFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
     if (event.type === 'infuse') {
       infusedAt = clock;
       for (const pl of pillars) pl.band = false;
@@ -822,7 +826,10 @@ export function createRenderer(canvas) {
     arsenal.collect(pushArsenal, state); // v0.19 type 15
     pickupFx.collect(pushPickup, state); // v0.19 type 16
     legend.collect(pushLegend, state); // v0.21 type 17(불꽃 요새)
-    if (fallenAt < 0) toolFx.collect(pushTool, state); // v0.29 type 18(굴렁쇠 · 팽이 · 부메랑)
+    if (fallenAt < 0) {
+      toolFx.collect(pushTool, state); // v0.29 type 18(굴렁쇠 · 팽이 · 부메랑)
+      evoFx.collect(pushEvo, state); // v0.30 type 19(수레바퀴 · 왕팽이 · 표창 · 박격포 · 장승 · 로봇)
+    }
   }
 
   // 흡수: 맡긴 순서대로 한 명씩 아치를 그리며 등불실로 날아든다(도착 시각 = 흡수 사건 시각).
@@ -992,6 +999,9 @@ export function createRenderer(canvas) {
         break;
       case 18:
         toolFx.drawItem(item, state);
+        break;
+      case 19:
+        evoFx.drawItem(item, state);
         break;
       default:
         break;
@@ -1396,6 +1406,7 @@ export function createRenderer(canvas) {
     emberFx.addLights(lighting, state); // v0.27 불씨 능력
     formFx.addLights(lighting, state); // v0.27 둘째 진화
     toolFx.addLights(lighting, state); // v0.28
+    evoFx.addLights(lighting, state); // v0.30
     stepFx.addLights(lighting, state);
     sig.addLights(lighting, state); // v0.22 껍데기 깨짐·우리 열림·머금기 빛
     v21Ms += performance.now() - t21;
@@ -2210,6 +2221,7 @@ export function createRenderer(canvas) {
       emberFx.update(dt, state);
       formFx.update(dt, state);
       toolFx.update(dt, state);
+      evoFx.update(dt, state);
       stepFx.update(dt, state);
       const look = sig.lookKey(state);
       if (look !== warmedLook) warmHeroLook(state, look);
@@ -2269,7 +2281,7 @@ export function createRenderer(canvas) {
     }
     particles.draw(ctx, 'under');
     if (fight) {
-      golden.drawUnder(state, busy); thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); toolFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
+      golden.drawUnder(state, busy); thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); toolFx.drawUnder(state); evoFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
       t21 = performance.now();
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
@@ -2367,6 +2379,7 @@ export function createRenderer(canvas) {
         emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 거미줄 · 밤송이 · 불나방 …)
         formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
         toolFx.drawWorld(state); // v0.28 새 무기 · 속성
+        evoFx.drawWorld(state); // v0.30 진화한 무기
       }
       sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
       v22Ms += performance.now() - t21;
@@ -2394,6 +2407,7 @@ export function createRenderer(canvas) {
         emberFx.drawFx(state);
         formFx.drawFx(state);
         toolFx.drawFx(state);
+        evoFx.drawFx(state);
       }
       bestiary.drawFx(state);
       arsenal.drawFx(state);
@@ -2435,7 +2449,7 @@ export function createRenderer(canvas) {
       pickupFx.drawTop(state);
       t21 = performance.now();
       beasts.drawTop(state); // v0.21 새 적 눈·큰 멧돼지 왕관
-      toolFx.drawTop(state, kiCanvas); // v0.28 진화하는 순간
+      evoFx.drawTop(state, () => drawItem({ type: 7, ref: state.player, a: 0 }, state, true)); // 진화하는 순간: 주인공은 어둠 위로
       stage.drawOver(state); // v0.27 등장 빛줄기·처치·떠오른 불씨
       seals.drawTop(state); // v0.21 둥지 남은 시간 고리
       v21Ms += performance.now() - t21;

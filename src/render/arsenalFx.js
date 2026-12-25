@@ -921,7 +921,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   // ── 깊이 정렬: 허수아비와 타며 주저앉는 잔상 ──
   function collect(pushDraw, state) {
     const builds = state.builds;
-    if (builds && builds.scarecrows) {
+    if (builds && builds.scarecrows && !rxFusedColor(state, 'scarecrow')) { // 로봇은 evoFx.js
       for (const sc of builds.scarecrows) if (isOnScreen(camera, sc.x, sc.y - 30, 70)) pushDraw(sc.y - 0.5, sc, 0); // 도담 발밑이면 도담 뒤로
     }
     for (const g of scareGhosts) if (g.on) pushDraw(g.y, g, 1);
@@ -1069,7 +1069,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       for (const pl of statePools) paintPool(pl.x, pl.y, pl.r || 30, stateFade(pl, state.t), pl.id || 0);
     } else for (const pl of pools) if (pl.on) paintPool(pl.x, pl.y, pl.r, poolFade(pl), pl.seed);
     if (fires) for (const f of fires) if (f.kind === 'ring') paintScareRing(f.x, f.y, f.r || 60, stateFade(f, state.t), f.x * 0.37 + f.y * 0.11);
-    if (scare) paintScareAuras(builds.scarecrows, state);
+    if (scare && !rxFusedColor(state, 'scarecrow')) paintScareAuras(builds.scarecrows, state);
     if (charging) paintChargeGlow(state);
     if (builds) paintFirstGlow(builds, state);
     ctx.restore();
@@ -1300,7 +1300,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const evoAll = axEvolved(state, 'meteor');
     const color = rxFusedColor(state, 'meteor') || (evoAll ? '#9fb8ff' : 'gold');
     const level = axLevel(state, 'meteor') || 1;
-    if (hasMeteors) for (const m of meteors) if (m.impactAt > state.t) paintFallingStar(m.x, m.y, meteorK(m, state.t), Boolean(m.evolved) || evoAll, level, m.id || 0, color);
+    if (hasMeteors && !rxFusedColor(state, 'meteor')) for (const m of meteors) if (m.impactAt > state.t) paintFallingStar(m.x, m.y, meteorK(m, state.t), Boolean(m.evolved) || evoAll, level, m.id || 0, color);
     for (const w of warns) if (w.on) paintFallingStar(w.x, w.y, w.t / w.dur, w.evolved, w.level, w.seed, color);
     ctx.restore();
   }

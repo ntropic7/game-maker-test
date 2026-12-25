@@ -72,7 +72,7 @@ test('우선순위: 납치 → 둥지 → 빛갉이 → 진화 → 구조 목표
   state.cards.owned.flame = 3;
   state.draft.readyAt = state.t;
   assert.deepEqual(look(), ['fuse:split:flame', '등대에서 진화', 'gold']);
-  assert.deepEqual(objectiveFor(state).fuse, { weapon: 'split', el: 'flame', name: '화염 탄환' });
+  assert.deepEqual(objectiveFor(state).fuse, { weapon: 'split', el: 'flame', name: '화염 광선' });
   state.enemies.push({ id: 7, kind: 'gnawer', dead: false, state: 'gnaw' });
   assert.deepEqual(look(), ['gnawer', '등대를 갉는 빛갉이 처치', 'danger']);
   state.lost.push({ id: 50, nest: { until: state.t + 25 } }, { id: 51, nest: { until: state.t + 25 } });

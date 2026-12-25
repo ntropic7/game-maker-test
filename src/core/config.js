@@ -1145,15 +1145,15 @@ export const WEAPON_EVOLVE = Object.freeze({
 // 첫째(A)는 위 WEAPON_EVOLVE 그대로, 둘째(B)는 여기. 둘째는 5단계 무기 위에 얹혀 움직이는 법이 달라진다(evoForms.js).
 // 셈 기준: 5단계 무기의 1.7~2.2배 처치량(첫째와 같은 자리). 보스 한 마리에게 약한 것은 bossScale로 메운다
 export const WEAPON_FORMS = Object.freeze({
-  split: Object.freeze({ spin: 2.7, length: 235, width: 36, damage: 36, bossScale: 4.5, push: 220, shots: 1 }), // 빛기둥: 앞뒤 두 줄기(한쪽 length)가 초당 spin(라디안)으로 둘레를 돌며 크게 민다. 부챗살 대신 shots단계 가는 빛탄
+  split: Object.freeze({ spin: 2.7, length: 235, width: 36, damage: 32, bossScale: 4.5, push: 220, shots: 1 }), // 빛기둥: 앞뒤 두 줄기(한쪽 length)가 초당 spin(라디안)으로 둘레를 돌며 크게 민다. 부챗살 대신 shots단계 가는 빛탄
   firefly: Object.freeze({ hops: 7, hop: 190, speed: 340, damageScale: 1.15, bossScale: 2.5, life: 0.9 }), // 튀는 반딧불: 맞힐 때마다 hop 안 다음 적으로 튄다
   orbit: Object.freeze({ every: 2.3, dur: 1.15, far: 250, damageScale: 1.7, hitR: 24, gap: 0.24 }), // 던지는 등불: every초마다 far까지 갔다 돌아온다
   meteor: Object.freeze({ every: 2.8, warn: 0.85, range: 300, radius: 118, damage: 130, bossScale: 1.4, burn: 3, dps: 26, tries: 14 }), // 큰 별: 가장 몰린 곳에 하나, 불구덩이 burn초
   silk: Object.freeze({ lifeMult: 1.7, capMult: 1.6, burnScale: 1.35, hold: 0.8, gap: 2.2 }), // 질긴 빛실: 오래 남고, 걸린 적은 hold초 묶인다(한 적은 gap초에 한 번)
-  blaze: Object.freeze({ every: 1.1, retry: 0.3, radius: 52, damage: 70, bossScale: 1.4, stun: 0.35 }), // 불기둥: 장판마다 every초에 하나 솟는다
+  blaze: Object.freeze({ every: 1.1, retry: 0.3, radius: 52, damage: 60, bossScale: 1.4, stun: 0.35 }), // 불기둥: 장판마다 every초에 하나 솟는다
   iceField: Object.freeze({ radius: 84, delay: 0.24, gens: 3, gap: 3, damage: 24, seeds: 18, time: 1.6 }), // 번지는 얼음: 언 적 둘레가 delay초 뒤 차례로 언다(gens번)
   zapField: Object.freeze({ every: 0.4, half: 26, damage: 26, bossScale: 1.2, reach: 640, hero: 460 }), // 번개 그물: 장판 가운데끼리(가까우면 다올까지) 잇는다
-  turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 66, bossScale: 1.6, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
+  turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 50, bossScale: 2, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
   mine: Object.freeze({ pieces: 4, reach: 92, delay: 0.42, radiusScale: 0.62, damageScale: 0.8 }), // 튀는 지뢰: 작은 지뢰 넷이 튀어 나가 한 번 더
   totem: Object.freeze({ pull: 175, speed: 64, swirl: 46, heavy: 0.4, lifeMult: 2, damageScale: 1.15 }), // 회오리 토템: 끌어당기며 돌린다
   scarecrow: Object.freeze({ speed: 60, look: 400, near: 118, stomp: 0.8, stompR: 60, stompDamage: 34, hpMult: 1.6, lifeAdd: 6, burstScale: 1.3, retarget: 0.6 }), // 걷는 허수아비

@@ -3,7 +3,7 @@
 // 합치는 순간 화면이 멎었다가 둘레의 적을 한꺼번에 쓸어 버린다: 진화가 약해 보였던 것(오너 테스트 #8)을 눈으로도 뒤집는다.
 // 목록 · 수치 kit.js, 창 여는 순서 lighthouse.js, 맞은 적에게 하는 일 elements.js, 그림 render/toolFx.js
 // 사건: fuseReady { weapon, el } · fused { weapon, el, x, y } · fuseWipe { x, y, r, el, hits }
-import { FUSE_SPEC, FUSE_FORMS, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, fusedEl, kitFor } from './kit.js';
+import { FUSE_SPEC, KIT_EVOLVED, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, fusedEl, kitFor } from './kit.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -98,8 +98,8 @@ export function applyFuse(state, weapon, el) {
   draft.fusions.push({ weapon, el, t: at });
   draft.want = false;
   draft.readyAt = null;
-  // 어울리는 짝이면 v0.27 둘째 진화의 움직임도 함께(kit.js FUSE_FORMS)
-  const form = FUSE_FORMS[weapon] && FUSE_FORMS[weapon][el];
+  // 진화한 모습의 움직임(kit.js KIT_EVOLVED). 도구 열 가지와 등불 · 운석은 fusedEl을 보고 스스로 바뀐다
+  const { form } = KIT_EVOLVED[weapon];
   if (form === 'a') cards.evolved[weapon] = true;
   else if (form === 'b') cards.evolvedB[weapon] = true;
   state.stats.evolutions.push({ id: weapon, card: `fuse:${weapon}:${el}`, t: at, via: 'fuse', el });

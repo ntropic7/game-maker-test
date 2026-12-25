@@ -18,7 +18,7 @@ import { MB_BODY } from './mobArt.js';
 import { vxBoom } from './vfxArt.js';
 import { addFlash, addTrauma } from './camera.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
-import { rxCrystalSprite, rxFlameSprite, rxPutFlame, rxSnowSprite } from './rosterFx.js';
+import { rxCrystalSprite, rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
 import { sgInfused } from './signatureFx.js';
 
 const THR_MINT = [159, 240, 220];
@@ -610,7 +610,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       for (const ring of rings.values()) drawRingFloor(ring, state);
       ctx.restore();
     }
-    if (!th || !th.points || th.points.length < 2) return;
+    if (!th || !th.points || th.points.length < 2 || rxFusedColor(state, 'silk')) return; // 가시덩굴은 evoFx.js
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -630,7 +630,8 @@ export function createThreadFx({ ctx, camera, particles }) {
       const pts = th.points;
       const n = pts.length;
       const silk = thrSilk(state);
-      ribbon(pts, pl, nearK, true, silk, th.silkWidth || 1);
+      const vine = Boolean(rxFusedColor(state, 'silk')); // 가시덩굴(evoFx.js)이면 실과 구슬은 그리지 않는다
+      if (!vine) ribbon(pts, pl, nearK, true, silk, th.silkWidth || 1);
       // 흐르는 구슬: 머리 쪽으로 흐르는 반짝임(빛실 단계마다 빛깔이 달라지고, 별 실타래는 별이 흐른다)
       const mintGlow = glowSprite(silk.bead);
       const goldGlow = glowSprite('#ffd45a');
@@ -638,7 +639,7 @@ export function createThreadFx({ ctx, camera, particles }) {
       const starFrame = Math.floor(clock * 12) % 6;
       let last = -999;
       let used = 0;
-      for (let i = 0; i < n && used < 26; i++) {
+      for (let i = 0; i < n && used < 26 && !vine; i++) {
         const d = pts[i].d ?? i * 6;
         if (d - last < 26) continue;
         last = d;

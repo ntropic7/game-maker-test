@@ -5,7 +5,7 @@
 import { ECONOMY, GOLD_CARDS, NAMED } from './config.js';
 import {
   KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_OFFER, KIT_TOP, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, FUSE_SPEC,
-  KIT_SHARED, draftWeaponCount, fuseGain, fusedEl, fusePlus, isElement, kitDef, kitFor, kitLine, kitName, kitNow, kitOpen, ownedElements,
+  KIT_EVOLVED, KIT_SHARED, draftWeaponCount, fuseGain, fusedEl, fusedName, fusePlus, isElement, kitDef, kitFor, kitLine, kitName, kitNow, kitOpen, ownedElements,
 } from './kit.js';
 import { ITEMS, ITEM_BY_ID, forgeStar, gearCount, isVillageItem, itemChar, itemFor, itemLine, legendOpen, villageCount } from './items.js';
 import { fusePairs } from './fuse.js';
@@ -271,7 +271,7 @@ export function kitChest(state, gold = false, el = null) {
 export function kitFuseCard(state, { weapon, el }) {
   const def = kitDef(weapon);
   const element = kitDef(el);
-  return { ...KD_CARD, id: `fuse:${weapon}:${el}`, kind: 'fuse', cat: 'evolution', name: `${element.name} ${def.name}`, icon: def.icon, el, line: [element.fused, ...fuseGain(weapon, el)].join(' · '), isNew: true, gold: true, weapon: true, pair: { weapon, el } };
+  return { ...KD_CARD, id: `fuse:${weapon}:${el}`, kind: 'fuse', cat: 'evolution', name: fusedName(weapon, el), icon: def.icon, el, line: [KIT_EVOLVED[weapon].what, element.fused].join(' · '), gain: fuseGain(weapon, el)[0] || '', isNew: true, gold: true, weapon: true, pair: { weapon, el } };
 }
 
 // 속성을 품은 대장이 고르는 속성: 키우던 것이 먼저, 칸이 비면 새것도

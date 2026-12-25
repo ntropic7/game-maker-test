@@ -174,19 +174,20 @@ export function tossOrbit(state, fx, dt, live) {
   return { k: Math.sin(k * Math.PI), damage: spec.damageScale, hitR: spec.hitR, gap: spec.gap };
 }
 
-// 큰 별(별똥별): 가장 몰린 곳에 커다란 별 하나(warn초 예고) → 불구덩이. 별똥별 5단계의 쏟아지는 별을 대신한다
-export function callBigStar(state, fx, dt) {
+// 큰 별(별똥별): 가장 몰린 곳에 커다란 별 하나(warn초 예고) → 불구덩이. 별똥별 5단계의 쏟아지는 별을 대신한다.
+// v0.30 유성우는 쏟아지는 작은 운석 사이에 every초마다 하나 부른다
+export function callBigStar(state, fx, dt, every = WEAPON_FORMS.meteor.every) {
   const spec = WEAPON_FORMS.meteor;
-  fx.meteorCd -= dt;
-  if (fx.meteorCd > 0) return;
+  fx.starCd = (fx.starCd ?? 0.5) - dt;
+  if (fx.starCd > 0) return;
   const { player } = state;
   const r = spec.radius * gearMult(state, 'area');
   const spot = evCrowded(state, player.x, player.y, spec.range, r * 0.8, spec.tries);
   if (!spot) {
-    fx.meteorCd = PIO_WEAPONS.meteor.retry;
+    fx.starCd = PIO_WEAPONS.meteor.retry;
     return;
   }
-  fx.meteorCd += spec.every * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state);
+  fx.starCd += every * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state);
   fx.meteorSeq = (fx.meteorSeq || 0) + 1;
   const star = {
     id: fx.meteorSeq, x: Math.round(spot.x), y: Math.round(spot.y), at: state.t, impactAt: state.t + spec.warn, r,

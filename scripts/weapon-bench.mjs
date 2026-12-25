@@ -15,7 +15,7 @@ const EXP = { pio: 'bullets', daol: 'weaver', dodam: 'builder' };
 
 // 조용한 밤 하나에 과녁만 놓고 seconds초를 돈다. 걷기 2.2초 · 서기 0.7초를 되풀이하며 크게 돈다(실제 손놀림에 가깝게).
 // mode 'swarm': 쫓아오는 나방 60마리, 쓰러지면 다시 나온다 · 'boss': 느린 큰 적 하나와 나방 10마리
-export function benchRun({ weapon, level = 5, element = null, fused = null, mode = 'swarm', seed = 1, seconds = 20, hp = 220, at = 200 }) {
+export function benchRun({ weapon, level = 5, element = null, fused = null, mode = 'swarm', seed = 1, seconds = 20, hp = 220, at = 200, watch = null }) {
   const def = KIT_WEAPONS.find(item => item.id === weapon);
   const char = def && def.chars ? def.chars[0] : 'pio';
   const state = startNight({ seed, firstNight: false, experiment: EXP[char], draft: { open: null } });
@@ -69,7 +69,8 @@ export function benchRun({ weapon, level = 5, element = null, fused = null, mode
     cards.goldQueue.length = 0;
     if (def && !def.signature) player.fireCd = 1e9;
     stepNight(state, STEP, beat < walk ? { x: ix, y: iy } : { x: 0, y: 0 });
-    drainEvents(state);
+    const events = drainEvents(state);
+    if (watch) watch(state, events); // 테스트가 같은 틀로 움직임을 본다
     let alive = 0;
     for (const enemy of state.enemies) if (!enemy.dead && enemy !== big) alive++;
     for (; alive < want; alive++) spawn(true);

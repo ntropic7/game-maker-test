@@ -47,12 +47,11 @@ function uiKitCard(card, index) {
   const level = card.plus ? `<span class="kc-plus">+${card.plus}</span>` : steps && (!card.isNew || card.level > 1) ? `${uiKitPips(card.level, card.was || 0, card.max)}<span class="kc-lv">${card.level}단계</span>` : '';
   const fresh = steps && card.isNew && !card.start ? '<em class="kc-new">NEW</em>' : '';
   const parts = fuse
-    ? `<span class="kc-sum">${kiImg(KIT_WEAPON_BY_ID[card.pair.weapon].icon)}<i class="kc-op">+</i>${kiImg(KIT_ELEMENT_BY_ID[card.el].icon)}</span>`
+    ? `<span class="kc-sum">${kiImg(KIT_WEAPON_BY_ID[card.pair.weapon].icon)}<i class="kc-op">+</i>${kiImg(KIT_ELEMENT_BY_ID[card.el].icon)}</span>${card.gain ? `<span class="kc-gain">${uiKitText(card.gain)}</span>` : ''}`
     : '';
-  const said = String(card.line || '').split(' · ').filter(Boolean);
-  const lines = fuse && said.length > 2 ? [said[0], said.slice(1).join(' · ')] : said; // 진화 카드는 수치를 한 줄에 모은다: 셋이 한 화면에 다 들어가야 한다
+  const lines = String(card.line || '').split(' · ').filter(Boolean); // 진화 카드: 새 모습이 하는 일 · 속성이 하는 일
   const ready = card.fuse ? '<span class="kc-ready">진화 가능</span>' : '';
-  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
+  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.gain, card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
   const color = card.el ? KIT_ELEMENT_BY_ID[card.el].color : null;
   const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : ''].filter(Boolean).join(' ');
   return `<button class="${cls}" type="button" data-card="${uiEsc(card.id)}" data-cat="${uiEsc(card.cat)}" style="--i:${index}${color ? `;--ke:${uiHexRgb(color)}` : ''}" aria-label="${uiEsc(label)}">
@@ -85,7 +84,7 @@ export function uiKitPlay(root, char, reduced) {
     const px = Math.round(side * Math.min(2, window.devicePixelRatio || 1));
     canvas.width = px;
     canvas.height = px;
-    return { g: canvas.getContext('2d'), px, id: canvas.dataset.art, el: canvas.dataset.el || null, off: kaStart(canvas.dataset.art) };
+    return { g: canvas.getContext('2d'), px, id: canvas.dataset.art, el: canvas.dataset.el || null, off: kaStart(canvas.dataset.art, canvas.dataset.el || null) };
   });
   if (!list.length) return null;
   const paint = t => list.forEach(item => kaDraw(item.g, item.id, item.px, t === null ? null : t + item.off, char, item.el));

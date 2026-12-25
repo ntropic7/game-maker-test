@@ -2342,12 +2342,22 @@ export function createAudio(options = {}) {
     toolSwat: (detail, listenerX) => {
       if (!canPlay('toolSwat', 260)) return;
       const pan = sidePan(detail, listenerX) * 0.5;
+      if (detail?.clap) { // 쌍파리채: 두 장이 마주치는 순간이라 바로, 더 낮고 굵게
+        thump(vary(150, 0.06), 58, 0.13, 0.3, 0, 0);
+        hiss({ dur: 0.07, vol: 0.075, type: 'highpass', freq: 1700, pan, pri: 0 });
+        return;
+      }
       hiss({ dur: 0.1, vol: 0.035, type: 'bandpass', freq: 900, to: 3000, q: 1, attack: 0.03, pan, pri: 0 });
       thump(vary(210, 0.08), 90, 0.06, 0.16, 0.07, 0);
       hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2200, delay: 0.07, pan, pri: 0 });
     },
-    toolGong: () => {
+    toolGong: detail => {
       if (!canPlay('toolGong', 700)) return;
+      if (detail?.bell) { // 범종: 낮고 길게
+        thump(92, 46, 0.16, 0.26, 0, 0);
+        [[98, 2.1, 0.05], [196, 1.5, 0.028], [262, 1, 0.015], [415, 0.7, 0.01], [587, 0.4, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.006), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 2.4, depth: 1.6 }, pri: 0 }));
+        return;
+      }
       thump(130, 70, 0.1, 0.16, 0, 0);
       [[174, 1.1, 0.034], [262, 0.8, 0.018], [471, 0.55, 0.012], [733, 0.3, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 5, depth: 2 }, pri: 0 }));
     },
@@ -2357,6 +2367,22 @@ export function createAudio(options = {}) {
       const pan = sidePan(detail, listenerX) * 0.4;
       if (id === 'spray') hiss({ dur: 0.22, vol: 0.022, type: 'highpass', freq: 3600, to: 5200, attack: 0.02, pan, pri: 0 });
       else hiss({ dur: 0.16, vol: 0.026, type: 'bandpass', freq: id === 'hoop' ? 500 : 800, to: id === 'boomerang' ? 2200 : 1500, q: 1.1, attack: 0.05, pan, pri: 0 });
+    },
+    // v0.30 진화한 무기: 먹구름의 빗방울 · 여왕벌의 돌진 · 왕팽이가 벽을 치는 소리
+    toolRain: (detail, listenerX) => {
+      if (!canPlay('toolRain', 190)) return;
+      hiss({ dur: 0.08, vol: 0.016, type: 'bandpass', freq: vary(1700, 0.2), to: 700, q: 1.2, attack: 0.002, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
+    },
+    queenDash: (detail, listenerX) => {
+      if (!canPlay('queenDash', 260)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      tone({ freq: vary(185, 0.06), to: 320, type: 'sawtooth', dur: 0.24, vol: 0.017, attack: 0.02, filter: { type: 'bandpass', freq: 950, q: 1.4 }, vib: { rate: 28, depth: 14 }, pan, pri: 0 });
+      hiss({ dur: 0.2, vol: 0.024, type: 'bandpass', freq: 700, to: 2300, q: 1.1, attack: 0.06, pan, pri: 0 });
+    },
+    toolShock: (detail, listenerX) => {
+      if (!canPlay('toolShock', 220)) return;
+      thump(vary(125, 0.06), 42, 0.15, 0.25, 0, 0);
+      hiss({ dur: 0.16, vol: 0.04, type: 'lowpass', freq: 1900, to: 260, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
     },
     elZap: (detail, listenerX) => {
       if (!canPlay('elZap', detail?.solo ? 90 : 170)) return;
@@ -2374,13 +2400,16 @@ export function createAudio(options = {}) {
       if (!canPlay('elPull', 420)) return;
       hiss({ dur: 0.32, vol: 0.024, type: 'bandpass', freq: 1500, to: 520, q: 1.2, attack: 0.1, spin: { rate: 2.6, depth: 0.4 }, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
     },
-    // 진화: 0.5초 빛이 모이고(transformSynth) 화면을 쓸어내는 순간(fuseWipe)에 크게 터진다. 속성마다 마지막 음색이 다르다
+    // 진화(그림 evoFx.js와 같은 박자): 0.36초에 속성이 날아와 붙고 → 0.84초까지 점점 빨리 번쩍이다가 → 새 모습이 튀어나오며 팡파르 → 1.24초에 화면을 쓴다(fuseWipe). 속성마다 마지막 음색이 다르다
     fused: detail => {
       if (!canPlay('fused', 600)) return;
-      duck(0.7, 2.6);
-      if (!playSting('evolve', { sfx: true, gain: 0.9, delay: 0.02 })) goldReveal(0);
-      transformSynth(0.02);
-      const d = 0.72;
+      duck(0.7, 3.2);
+      for (const side of [-1, 1]) hiss({ dur: 0.34, vol: 0.05, type: 'bandpass', freq: 500, to: 2600, q: 1.1, attack: 0.28, pan: side * 0.7, pri: 3 });
+      thump(210, 90, 0.07, 0.34, 0.35, 3);
+      for (let i = 1; i <= 8; i++) tone({ freq: noteHz(i * 2), type: 'triangle', dur: 0.06, vol: 0.018 + i * 0.003, attack: 0.003, delay: 0.36 + 0.48 * (i / 9) ** (1 / 1.7), pri: 3 });
+      transformSynth(0.34);
+      if (!playSting('evolve', { sfx: true, gain: 0.95, delay: 0 })) goldReveal(0.5); // 팡파르는 0.9초에 커진다: 새 모습이 튀어나오는 때
+      const d = 0.94;
       if (detail?.el === 'thunder') for (let i = 0; i < 4; i++) tone({ freq: 90 + i * 30, type: 'sawtooth', dur: 0.09, vol: 0.04, delay: d + i * 0.07, filter: { type: 'bandpass', freq: 1700 + i * 300, q: 3 }, pan: (i % 2 ? 0.5 : -0.5), pri: 2 });
       else if (detail?.el === 'flame') hiss({ dur: 0.9, vol: 0.075, type: 'lowpass', freq: 300, to: 2300, attack: 0.2, delay: d, trem: { rate: 16, depth: 0.4 }, pri: 2 });
       else if (detail?.el === 'frost') [24, 28, 31, 36].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.4, vol: 0.028, delay: d + i * 0.05, pan: (i - 1.5) * 0.3, pri: 2 }));

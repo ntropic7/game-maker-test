@@ -1,6 +1,6 @@
 // v0.28 가진 것 보이기: HUD 무기 줄 · 멈춤 가방 · 아이템 설명 · 도감 진화 표 · 무기별 피해(결과 화면). 주워 쓰는 판(hud.items.kit)만 쓴다.
 // 칠한 아이콘을 크게 보이고 글은 이름과 수치만. 하는 일은 설명 창의 움직이는 그림(render/kitArt.js)이 보여 준다.
-import { KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
+import { KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_EVOLVED, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
 import { ITEMS, ITEM_BY_ID } from '../core/items.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { kaHas } from '../render/kitArt.js';
@@ -81,7 +81,9 @@ export function uiKitItemInfo(item) {
   const el = item.cat === 'weapon' ? item.el : null;
   const pic = kaHas(art) ? `<canvas class="kc-art" data-art="${uiEsc(art)}"${el ? ` data-el="${uiEsc(el)}"` : ''}></canvas>` : `<span class="kc-icon">${uiKitIcon(item, el)}</span>`;
   const rows = [];
-  if (item.desc) rows.push(`<p class="kb-what">${uiEsc(item.desc)}</p>`);
+  // 진화한 무기는 새 모습이 하는 일을 적는다(바탕 무기의 설명은 더 맞지 않는다)
+  const what = el ? KIT_EVOLVED[item.id].what : item.desc;
+  if (what) rows.push(`<p class="kb-what">${uiEsc(what)}</p>`);
   if (el) rows.push(`<p class="kb-what el">${uiEsc(KIT_ELEMENT_BY_ID[el].fused)}</p>`);
   if (item.cat === 'element') rows.push(`<p class="kb-what el">진화하면 ${uiEsc(KIT_ELEMENT_BY_ID[item.id].fused)}</p>`);
   if (item.line) rows.push(`<ul class="kb-stats">${uiKbStats(item.line)}</ul>`);

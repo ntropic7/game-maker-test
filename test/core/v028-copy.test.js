@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { FUSE_FORMS, KIT_ELEMENTS, KIT_TOP, KIT_WEAPONS, fusedName, kitLine } from '../../src/core/kit.js';
+import { KIT_ELEMENTS, KIT_EVOLVED, KIT_TOP, KIT_WEAPONS, fusedName, kitLine } from '../../src/core/kit.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 import { ITEMS } from '../../src/core/items.js';
 
@@ -51,7 +51,14 @@ test('무기 · 속성 카드: 이름은 짧고, 무엇을 하는지 한 줄, �
     }
   }
   for (const el of KIT_ELEMENTS) assert.ok(el.fused && el.fused.length <= 26, `${el.name}: ${el.fused}`);
-  for (const [weapon, forms] of Object.entries(FUSE_FORMS)) for (const el of Object.keys(forms)) assert.ok(fusedName(weapon, el).length <= 10);
+  // v0.30 진화한 모습: 무기마다 새 이름이 따로 있고, 하는 일은 한 줄
+  assert.deepEqual(Object.keys(KIT_EVOLVED).sort(), KIT_WEAPONS.map(def => def.id).sort());
+  const names = Object.values(KIT_EVOLVED).map(evo => evo.name);
+  assert.equal(new Set([...names, ...KIT_WEAPONS.map(def => def.name)]).size, names.length + KIT_WEAPONS.length, '바탕 무기와도, 서로도 이름이 겹치지 않는다');
+  for (const [weapon, evo] of Object.entries(KIT_EVOLVED)) {
+    assert.ok(evo.what.length <= 20, `${evo.name}: ${evo.what}`);
+    for (const el of KIT_ELEMENTS) assert.ok(fusedName(weapon, el.id).length <= 9, fusedName(weapon, el.id));
+  }
 });
 
 test('장비 · 마을 카드와 보스 능력: 한 줄, 서른 자 안', () => {

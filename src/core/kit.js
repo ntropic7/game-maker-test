@@ -21,7 +21,7 @@ export const TOOL_SPEC = Object.freeze({
   // 분무기: 걷는 반대쪽으로 뿌린다(도망칠 때 뒤따라오는 적이 맞는다)
   spray: Object.freeze({ damage: [9, 12, 15, 19, 24], range: [150, 166, 182, 202, 224], half: [0.42, 0.46, 0.5, 0.55, 0.62], on: [1.1, 1.2, 1.35, 1.5, 1.7], every: [2.2, 2.1, 2.05, 2, 1.9], tick: 0.14, push: 26, turn: 7 }),
   // 팽이: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
-  top: Object.freeze({ damage: [40, 49, 60, 74, 92], count: [1, 2, 2, 3, 4], speed: [300, 315, 330, 345, 360], r: 21, again: 0.3, plough: 0.24, seek: 0.3, halfW: 170, halfH: 250, knock: 5 }),
+  top: Object.freeze({ damage: [40, 49, 60, 74, 92], count: [1, 2, 2, 3, 4], speed: [300, 315, 330, 345, 360], r: 21, again: 0.3, plough: 0.24, seek: 0.3, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
   // 부메랑: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
   boomerang: Object.freeze({ damage: [22, 27, 33, 41, 52], count: [1, 1, 2, 2, 3], every: [1.9, 1.8, 1.8, 1.6, 1.5], far: [210, 225, 240, 255, 275], r: [15, 16, 17, 19, 22], speed: 330, look: 320, again: 0.3, knock: 4 }),
   // 굴렁쇠: 걷는 쪽으로 굴러가며 모두 뚫는다
@@ -75,27 +75,39 @@ export const KIT_SPLIT_PIERCE = Object.freeze([0, 0, 1, 1, 2]); // 탄환 · 포
 // 반딧불은 첫 무기로 골라도 할 일을 하게 1단계부터 셋, 한 번씩 꿰뚫는다(v0.28 판만. 나머지 수치는 PIO_WEAPONS.firefly)
 export const KIT_FIREFLY = Object.freeze({ ...PIO_WEAPONS.firefly, count: Object.freeze([3, 4, 5, 6, 7]), pierce: Object.freeze([1, 1, 2, 2, 3]), interval: Object.freeze([1.3, 1.2, 1.15, 1.1, 1]), damage: Object.freeze([10, 12, 13, 15, 18]) });
 
+// v0.30 진화한 도구의 움직임 수치(evoTools.js · tools.js · weapons.js). 5단계 수치(TOOL_SPEC)가 바탕이고 여기 적힌 것만 달라진다.
+// 오너 테스트 #9 "지금은 단순 속성부여 같아 보인다": 진화하면 무기마다 움직이는 법이 바뀐다. 무엇을 하는지는 KIT_EVOLVED의 한 줄
+export const EVO_SPEC = Object.freeze({
+  swatter: Object.freeze({ wide: 1.6, squeeze: 210, windup: 0.18 }), // 쌍파리채: 양옆 wide배까지 덮고 가운데로 몰아친다
+  coil: Object.freeze({ grow: 1.2, every: 0.34, drops: 3, reach: 1.3, splash: 40, hit: 1.15 }), // 먹구름: every초마다 적 drops마리 위로 빗줄기(hit = 연기 한 번의 몇 배)
+  spray: Object.freeze({ arms: 4, half: 0.27, spin: 2.3, range: 1.15 }), // 스프링클러: 네 줄기가 쉬지 않고 돈다
+  top: Object.freeze({ r: 2.35, hit: 1.75, again: 0.34, shock: 92, shockHit: 0.8, gap: 0.5, push: 200 }), // 왕팽이: 적에 튕기지 않고 뚫고 다니다 화면 끝에 부딪히면 둘레가 울린다
+  boomerang: Object.freeze({ r: 1.5, stay: 0.9, gap: 0.2, hit: 0.62, drift: 26 }), // 표창: 멀리 간 자리에서 stay초 동안 돌며 gap초마다 벤다
+  hoop: Object.freeze({ r: 1.4, count: 2, speed: 300, out: 0.95, push: 190 }), // 수레바퀴: out초 굴러갔다가 내 쪽으로 되돌아 지나간다
+  flail: Object.freeze({ spin: 3.7, reach: 0.95, breathe: 0.13, r: 1.12, hit: 0.34 }), // 쌍철퇴: 걷지 않아도 둘이 마주 보고 돈다(쉬지 않고 닿으니 한 번은 hit배로 낮다)
+  gong: Object.freeze({ radius: 1.25, back: 0.55, speed: 430 }), // 범종: 끝까지 퍼진 울림이 되돌아오며 한 번 더 때린다
+  hive: Object.freeze({ hit: 4.1, r: 34, speed: 660, rest: 0.22, past: 120, look: 330, lines: 8, push: 240, bossScale: 1 }), // 여왕벌: 적이 가장 많이 늘어선 쪽으로 뚫고 지나간다
+  landmine: Object.freeze({ lay: 3, side: 52, chain: 124, delay: 0.09, r: 1.08, max: 13, hit: 0.76 }), // 지뢰밭: 셋씩 놓고, 하나가 터지면 chain 안의 지뢰가 이어서 터진다
+  orbit: Object.freeze({ count: 12, arms: 2, from: 30, far: 236, turns: 0.6, time: 3, spin: 0.55, hitR: 19, hit: 1.15, gap: 0.42 }), // 풍등: 두 갈래로 돌며 멀리 퍼져 나간다
+  meteor: Object.freeze({ every: 0.33, star: 3.6 }), // 유성우: 작은 운석이 쉬지 않고, star초마다 큰 별 하나
+});
+
 // 진화한 무기: 5단계 모양에 더하는 것(빼는 것은 없다). power = 한 방 배율(재는 틀 scripts/weapon-bench.mjs로 맞춘 값)
 export const FUSE_SPEC = Object.freeze({
   perLevel: 0.12, // 진화한 뒤 한 단계마다 한 방 +12%
   slots: 3, // 한 창에 보이는 짝 수
-  stop: 0.62, // 합치는 순간 화면이 멎는 시간(그 사이 렌더가 속성이 무기로 들어가는 그림을 보인다)
-  guard: 1.8, // 그 뒤 무적
+  stop: 1.24, // 합치는 순간 화면이 멎는 시간. 그 사이 렌더(evoFx.js)가 속성이 붙고 → 하얀 그림자로 바뀌고 → 새 모습이 튀어나오는 장면을 보인다
+  guard: 2.2, // 그 뒤 무적(멎은 시간은 세지 않는다)
   wipe: Object.freeze({ r: 430, hit: 14, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(나방 체력의 hit배)
   power: Object.freeze({
     split: 1.5, silk: 1.65, blaze: 1.6, turret: 1.5, totem: 1.6, scarecrow: 1.75, firefly: 1.5, orbit: 1.5, meteor: 1.7,
-    swatter: 1.5, coil: 1.5, spray: 1.5, top: 1.5, boomerang: 1.5, hoop: 1.6, flail: 1.1, gong: 1.6, hive: 1.75, landmine: 1.5,
+    swatter: 1.6, coil: 1.5, spray: 1.5, top: 1.5, boomerang: 1.5, hoop: 1.6, flail: 1.5, gong: 1.6, hive: 1.4, landmine: 1.5,
   }),
-  // 짝마다 고르는 배율. 옛 진화의 움직임까지 켜진 짝은 그만큼 낮추고(두 번 세지지 않게), 속성을 따로 든 것보다 덜 세지는 짝은 올린다
-  pairPower: Object.freeze({
-    turret: Object.freeze({ blast: 0.32, flame: 0.56, frost: 1.2 }), firefly: Object.freeze({ blast: 0.34, thunder: 0.7, flame: 1.36, venom: 1.14, frost: 1.08 }),
-    hive: Object.freeze({ frost: 1.22 }), split: Object.freeze({ frost: 1.16 }), meteor: Object.freeze({ frost: 1.08, gust: 1.2 }), blaze: Object.freeze({ flame: 1.1 }),
-  }),
-  // 모양이 커지는 몫(개수 · 크기). 도구(tools.js)가 읽는다
+  // 짝마다 고르는 배율: 속성을 따로 든 것보다 덜 세지는 짝은 올리고, 넘치는 짝은 낮춘다(재는 틀로 맞춘 값)
+  pairPower: Object.freeze({}),
+  // 옛 무기의 모양이 커지는 몫(개수 · 크기). 도구 열 가지와 등불 · 운석은 EVO_SPEC이 맡는다
   extra: Object.freeze({
-    swatter: Object.freeze({ radius: 1.25 }), coil: Object.freeze({ radius: 1.22 }), spray: Object.freeze({ range: 1.2, half: 1.2 }), top: Object.freeze({ count: 2, r: 1.2 }), boomerang: Object.freeze({ count: 1, r: 1.25 }),
-    hoop: Object.freeze({ count: 1, r: 1.2 }), flail: Object.freeze({ balls: 1, r: 1.15 }), gong: Object.freeze({ radius: 1.22 }), hive: Object.freeze({ count: 3 }), landmine: Object.freeze({ radius: 1.25, max: 4 }),
-    firefly: Object.freeze({ count: 2 }), orbit: Object.freeze({ count: 1, radius: 1.12, hitR: 1.2 }), meteor: Object.freeze({ count: 1, radius: 1.2 }), split: Object.freeze({ pierce: 1, r: 1.3 }), silk: Object.freeze({ width: 1.3, big: 2.4 }), blaze: Object.freeze({ max: 1 }), turret: Object.freeze({ max: 1, pierce: 1 }), totem: Object.freeze({ radius: 1.15 }), scarecrow: Object.freeze({ radius: 1.15 }),
+    firefly: Object.freeze({ count: 2 }), split: Object.freeze({ pierce: 1, r: 1.3 }), silk: Object.freeze({ width: 1.3, big: 2.4 }), blaze: Object.freeze({ max: 1 }), turret: Object.freeze({ max: 1, pierce: 1 }), totem: Object.freeze({ radius: 1.15 }), scarecrow: Object.freeze({ radius: 1.15 }),
   }),
 });
 
@@ -217,16 +229,30 @@ export const KIT_ELEMENTS = Object.freeze([
 ]);
 export const KIT_ELEMENT_BY_ID = Object.freeze(Object.fromEntries(KIT_ELEMENTS.map(item => [item.id, item])));
 
-// 속성과 짝이 맞으면 v0.27 둘째 진화의 움직임도 함께 켠다('a' = WEAPON_EVOLVE, 'b' = WEAPON_FORMS). 재는 틀에서 더 센 것만 남긴다
-export const FUSE_FORMS = Object.freeze({
-  firefly: Object.freeze({ blast: 'a', thunder: 'b' }),
-  orbit: Object.freeze({ flame: 'a', gust: 'b' }),
-  meteor: Object.freeze({ blast: 'b', flame: 'b' }),
-  blaze: Object.freeze({ flame: 'a', blast: 'b' }),
-  turret: Object.freeze({ flame: 'a', blast: 'b' }),
-  totem: Object.freeze({ flame: 'a', gust: 'b' }),
-  scarecrow: Object.freeze({ flame: 'a', blast: 'b' }),
-  silk: Object.freeze({ frost: 'b' }),
+// v0.30 진화한 무기: 무기마다 새 이름 · 새 모습 · 새 움직임이 하나씩 있다(오너 테스트 #9 "진화하면 좀 더 진화하는 느낌을").
+// 속성은 그 위에 색과, 맞은 적에게 하는 일을 얹는다: 벌집 + 번개 = 번개 여왕벌.
+// what = 카드 · 가방의 한 줄. form = 옛 진화 움직임을 함께 켜는 표시('a' = WEAPON_EVOLVE, 'b' = WEAPON_FORMS). 나머지는 EVO_SPEC
+const kitEvo = (name, what, form = null) => kitFreeze({ name, what, form });
+export const KIT_EVOLVED = Object.freeze({
+  swatter: kitEvo('쌍파리채', '파리채 둘이 마주친다'),
+  coil: kitEvo('먹구름', '구름에서 비가 쏟아진다'),
+  spray: kitEvo('스프링클러', '돌면서 사방으로 뿌린다'),
+  top: kitEvo('왕팽이', '커다란 팽이가 적을 뚫고 다닌다'),
+  boomerang: kitEvo('표창', '날아간 자리에 머물며 벤다'),
+  hoop: kitEvo('수레바퀴', '굴러갔다가 되돌아온다'),
+  flail: kitEvo('쌍철퇴', '철퇴 둘이 저절로 돈다'),
+  gong: kitEvo('범종', '울림이 퍼졌다가 되돌아온다'),
+  hive: kitEvo('여왕벌', '여왕벌이 적을 뚫고 날아다닌다'),
+  landmine: kitEvo('지뢰밭', '셋씩 깔리고 이어서 터진다'),
+  firefly: kitEvo('도깨비불', '맞힌 뒤 다음 적으로 튄다', 'b'),
+  orbit: kitEvo('풍등', '돌면서 멀리 퍼져 나간다'),
+  meteor: kitEvo('유성우', '운석이 쉬지 않고 쏟아진다'),
+  split: kitEvo('광선', '빛줄기 둘이 돌며 모두 꿰뚫는다', 'b'),
+  silk: kitEvo('가시덩굴', '닿은 적이 덩굴에 묶인다', 'b'),
+  blaze: kitEvo('분수', '장판 안에서 기둥이 솟는다', 'b'),
+  turret: kitEvo('박격포', '적이 몰린 곳에 포탄을 쏜다', 'b'),
+  totem: kitEvo('장승', '둘레의 적을 끌어당긴다', 'b'),
+  scarecrow: kitEvo('로봇', '걸어 다니며 적을 밟는다', 'b'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다
@@ -309,14 +335,14 @@ export function draftWeaponCount(state, char) {
   for (const item of KIT_WEAPONS) if (item.signature !== char && item.id !== trial && kitFor(item, char) && (owned[item.id] || 0) > 0) n++;
   return n;
 }
-// 무기 이름: 진화하면 "번개 팽이"
+// 무기 이름: 진화하면 "번개 왕팽이"
 export function kitName(state, id) {
   const def = kitDef(id);
   if (!def) return id;
   const el = state ? fusedEl(state, id) : null;
   return el ? fusedName(id, el) : def.name;
 }
-export const fusedName = (weaponId, el) => `${KIT_ELEMENT_BY_ID[el].name} ${KIT_WEAPON_BY_ID[weaponId].name}`;
+export const fusedName = (weaponId, el) => `${KIT_ELEMENT_BY_ID[el].name} ${KIT_EVOLVED[weaponId].name}`;
 
 // 진화 카드의 숫자: 한 방이 얼마나 세지나 + 눈에 보이게 늘어나는 것 하나(오너 테스트 #8 "진화했는데 약해진 것 같다").
 // 따로 적지 않고 실제 배율(draftPower · fuseExtra가 읽는 표)에서 읽는다. 다른 움직임이 붙어 한 방을 낮춘 짝은 공격력 줄이 없다
@@ -333,7 +359,7 @@ export function fuseGain(weaponId, el, plus = 0) {
   const more = FUSE_COUNTS.find(key => extra[key]);
   if (more) {
     const stat = more === 'count' ? def.stats.find(entry => entry.key === 'count') : null;
-    parts.push(`${stat ? stat.label : def.name} +${extra[more]}${stat ? stat.unit : '개'}`);
+    parts.push(`${stat ? stat.label : KIT_EVOLVED[weaponId].name} +${extra[more]}${stat ? stat.unit : '개'}`);
   } else {
     const size = FUSE_SIZES.find(([key]) => extra[key]);
     if (size) parts.push(`${size[1]} +${Math.round((extra[size[0]] - 1) * 100)}%`);

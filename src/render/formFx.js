@@ -1,14 +1,17 @@
-// v0.27 둘째 진화 12종을 판 안에 그린다(움직임은 core/evoForms.js, 큰 조각은 고르는 창과 같은 formArt.js).
-// 고른 뒤 화면이 정말 달라져야 한다: 첫째 진화는 원래 그림 그대로 두고, 둘째만 여기서 덧그린다.
-// 적의 공격 예고는 빨강이라 이쪽 표시는 늘 금 · 주황 · 하늘 · 보라다. 겹고리는 과녁처럼 보여 쓰지 않는다(오너 테스트 #4).
+// v0.27 둘째 진화의 움직임(core/evoForms.js)이 남기는 것을 판 안에 그린다: 도는 빛 · 큰 운석과 구덩이 · 솟는 기둥 · 포탄 · 발 구른 자리.
+// v0.30: 이 움직임은 이제 진화한 무기(kit.js KIT_EVOLVED form 'b')만 쓴다. 그래서 금 · 주황으로 못 박혀 있던 색을 합친 속성의 색으로 바꿨다.
+//   무기의 몸(도깨비불 · 박격포 · 장승 · 로봇 …)은 evoFx.js가 그린다.
+// 적의 공격 예고는 빨강이라 이쪽 표시는 속성 색이다. 겹고리는 과녁처럼 보여 쓰지 않는다(오너 테스트 #4).
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · drawUnder(state)
 //   · addLights(lighting, state) · drawWorld(state)(조명 위) · drawFx(state)(폭발 층). 상태는 읽기만 한다.
 import { TAU, clamp, lerp } from '../core/math.js';
 import { addTrauma, isOnScreen } from './camera.js';
-import { eaGlow, eaFlame, eaBurst, eaRingWave } from './emberArt.js';
-import { faSweep, faPillar, faSwirl, faShell, faBigStar } from './formArt.js';
+import { fusedEl } from '../core/kit.js';
+import { eaGlow, eaBurst, eaRingWave } from './emberArt.js';
+import { evBeams, evFountain, evRock, evShell, evTrail } from './evoArt.js';
+import { faShell, faSwirl } from './formArt.js';
 import { rxCrystalSprite, rxLanternSprite } from './rosterFx.js';
-import { taZap } from './toolArt.js';
+import { taColor, taFire, taFleck, taZap } from './toolArt.js';
 
 const FF_MAX = 60;
 const FF_HOP = 0.24;
@@ -33,13 +36,14 @@ export function createFormFx({ ctx, camera, particles }) {
     items.push(item);
   }
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
+  const tint = (state, id) => taColor(fusedEl(state, id)) || '#ffb04a'; // 합친 속성의 색
 
   function handle(event, state) {
     switch (event.type) {
       case 'pillar':
         return true; // 반 바퀴마다 한 번(소리만). 줄기는 state.formFx.beam을 보고 늘 그린다
       case 'fireflyHop':
-        if (near((event.x0 + event.x1) / 2, (event.y0 + event.y1) / 2, 100)) push({ kind: 'hop', dur: FF_HOP, x0: event.x0, y0: event.y0, x1: event.x1, y1: event.y1 });
+        if (near((event.x0 + event.x1) / 2, (event.y0 + event.y1) / 2, 100)) push({ kind: 'hop', dur: FF_HOP, x0: event.x0, y0: event.y0, x1: event.x1, y1: event.y1, el: fusedEl(state, 'firefly') });
         return true;
       case 'orbitToss':
         tails = [];
@@ -47,15 +51,15 @@ export function createFormFx({ ctx, camera, particles }) {
       case 'bigStarWarn':
         return true;
       case 'bigStarFall':
-        push({ kind: 'burst', dur: 0.6, x: event.x, y: event.y - 8, r: event.r * 1.05, color: '#ffc04a', spokes: 16 });
+        push({ kind: 'burst', dur: 0.6, x: event.x, y: event.y - 8, r: event.r * 1.05, color: tint(state, 'meteor'), spokes: 16 });
         if (near(event.x, event.y, event.r)) {
-          addTrauma(camera, 0.16);
-          particles.burst(event.x, event.y - 10, 16, { kind: 'spark', speed: 330, life: 0.45, size: 3, color: '#ffd98a', gravity: 260 });
+          addTrauma(camera, 0.2);
+          particles.burst(event.x, event.y - 10, 16, { kind: 'spark', speed: 330, life: 0.45, size: 3, color: tint(state, 'meteor'), gravity: 260 });
         }
         return true;
       case 'firePillar':
-        push({ kind: 'pillar', dur: FF_PILLAR, x: event.x, y: event.y, r: event.r });
-        if (near(event.x, event.y)) particles.burst(event.x, event.y - 20, 6, { speed: 110, life: 0.6, size: 3.2, color: '#ff9a40', gravity: -150 });
+        push({ kind: 'pillar', dur: FF_PILLAR, x: event.x, y: event.y, r: event.r, el: fusedEl(state, 'blaze') });
+        if (near(event.x, event.y)) particles.burst(event.x, event.y - 20, 6, { speed: 110, life: 0.6, size: 3.2, color: tint(state, 'blaze'), gravity: -150 });
         return true;
       case 'iceSpread':
         for (const p of event.points) if (near(p.x, p.y, 80)) push({ kind: 'frost', dur: FF_FROST, x0: event.x, y0: event.y, x1: p.x, y1: p.y });
@@ -64,15 +68,15 @@ export function createFormFx({ ctx, camera, particles }) {
         return true;
       case 'shellShot':
         if (near(event.x, event.y)) {
-          particles.spawn({ kind: 'glow', x: event.x, y: event.y, size: 26, life: 0.14, color: '#ffd27a' });
+          particles.spawn({ kind: 'glow', x: event.x, y: event.y, size: 26, life: 0.14, color: tint(state, 'turret') });
           particles.burst(event.x, event.y, 3, { kind: 'smoke', color: 'rgba(120,104,104,0.4)', speed: 40, life: 0.5, size: 6, endSize: 13, additive: false, gravity: -30 });
         }
         return true;
       case 'shellBoom':
-        push({ kind: 'burst', dur: 0.44, x: event.x, y: event.y - 8, r: event.r * 0.92, color: '#ff9a3a', spokes: 11 });
+        push({ kind: 'burst', dur: 0.44, x: event.x, y: event.y - 8, r: event.r * 0.92, color: tint(state, 'turret'), spokes: 11 });
         if (near(event.x, event.y, event.r)) {
           if (event.kills > 2) addTrauma(camera, 0.06);
-          particles.burst(event.x, event.y - 8, 5, { kind: 'spark', speed: 240, life: 0.35, size: 2.6, color: '#ffc870', gravity: 200 });
+          particles.burst(event.x, event.y - 8, 5, { kind: 'spark', speed: 240, life: 0.35, size: 2.6, color: tint(state, 'turret'), gravity: 200 });
         }
         return true;
       case 'bomblets':
@@ -81,7 +85,8 @@ export function createFormFx({ ctx, camera, particles }) {
         push({ kind: 'burst', dur: 0.36, x: event.x, y: event.y - 6, r: event.r * 0.95, color: '#ffb04a', spokes: 7 });
         return true;
       case 'crowStomp':
-        push({ kind: 'wave', dur: 0.36, x: event.x, y: event.y, r: event.r, color: '#ffd27a' });
+        push({ kind: 'wave', dur: 0.36, x: event.x, y: event.y, r: event.r, color: tint(state, 'scarecrow') });
+        if (near(event.x, event.y)) addTrauma(camera, 0.05);
         if (near(event.x, event.y)) particles.burst(event.x, event.y, 5, { kind: 'smoke', color: 'rgba(150,130,96,0.42)', speed: 90, life: 0.42, size: 5, endSize: 12, additive: false });
         return true;
       default:
@@ -133,13 +138,13 @@ export function createFormFx({ ctx, camera, particles }) {
         ctx.ellipse(crater.x, crater.y, crater.r, crater.r * 0.72, 0, 0, TAU);
         ctx.fill();
         ctx.globalAlpha = 1;
-        eaGlow(ctx, '#ffae3c', crater.x, crater.y, crater.r * 1.25, 0.5 * k); // 붉은 원은 적의 공격이라 내 불은 호박빛으로
+        eaGlow(ctx, tint(state, 'meteor'), crater.x, crater.y, crater.r * 1.25, 0.5 * k); // 붉은 원은 적의 공격이다. 내 구덩이는 속성 색
       }
       for (const star of form.stars) {
         if (!near(star.x, star.y, star.r)) continue;
         const k = clamp((state.t - star.at) / (star.impactAt - star.at), 0, 1);
         ctx.globalAlpha = 0.16 + 0.12 * k;
-        ctx.fillStyle = '#ffc04a';
+        ctx.fillStyle = tint(state, 'meteor');
         ctx.beginPath();
         ctx.ellipse(star.x, star.y, star.r * (0.35 + 0.65 * k), star.r * 0.72 * (0.35 + 0.65 * k), 0, 0, TAU);
         ctx.fill();
@@ -148,7 +153,7 @@ export function createFormFx({ ctx, camera, particles }) {
       for (const shell of form.shells) shadow(shell, state.t, 9);
       for (const piece of form.bomblets) shadow(piece, state.t, 6);
     }
-    if (state.builds) for (const totem of state.builds.totems) if (totem.swirl > 1 && near(totem.x, totem.y, totem.swirl)) faSwirl(ctx, totem.x, totem.y, totem.swirl * 0.8, clock, 0.62 * clamp((totem.until - state.t) / 0.6, 0, 1));
+    if (state.builds) for (const totem of state.builds.totems) if (totem.swirl > 1 && near(totem.x, totem.y, totem.swirl)) faSwirl(ctx, totem.x, totem.y, totem.swirl * 0.8, clock, 0.62 * clamp((totem.until - state.t) / 0.6, 0, 1), tint(state, 'totem'));
     for (const item of items) if (item.kind === 'wave' && near(item.x, item.y)) eaRingWave(ctx, item.x, item.y, item.r, item.t / item.dur, item.color);
   }
   function shadow(shot, t, r) {
@@ -170,7 +175,7 @@ export function createFormFx({ ctx, camera, particles }) {
       if (used >= 10) break;
       const k = 1 - item.t / item.dur;
       if (item.kind === 'burst') lighting.add(item.x, item.y, item.r * 1.6, 0.85 * k, item.color, 0.3 * k);
-      else if (item.kind === 'pillar') lighting.add(item.x, item.y - 24, 120, 0.9 * k, '#ff9a4a', 0.32 * k);
+      else if (item.kind === 'pillar') lighting.add(item.x, item.y - 24, 120, 0.9 * k, taColor(item.el) || '#ff9a4a', 0.26 * k);
       else continue;
       used++;
     }
@@ -178,12 +183,12 @@ export function createFormFx({ ctx, camera, particles }) {
     if (!form) return;
     if (sweep && form.beam) {
       for (const side of [0, Math.PI]) for (const q of [0.38, 0.78]) {
-        lighting.add(state.player.x + Math.cos(sweep.a + side) * form.beam.length * q, state.player.y - 8 + Math.sin(sweep.a + side) * form.beam.length * q, 66, 0.6 * sweep.k, '#ffd98a', 0.16 * sweep.k);
+        lighting.add(state.player.x + Math.cos(sweep.a + side) * form.beam.length * q, state.player.y - 8 + Math.sin(sweep.a + side) * form.beam.length * q, 66, 0.6 * sweep.k, tint(state, 'split'), 0.16 * sweep.k);
       }
     }
-    for (const crater of form.craters) lighting.add(crater.x, crater.y, crater.r * 1.5, 0.8 * clamp((crater.until - state.t) / 0.5, 0, 1), '#ffbc62', 0.25);
-    for (const star of form.stars) lighting.add(star.x, star.y - 10, star.r * 1.3, 0.55, '#ffd98a', 0.2);
-    for (let i = 0; i < form.shells.length && i < 6; i++) lighting.add(form.shells[i].x, form.shells[i].y, 40, 0.4, '#ffb45a', 0.12);
+    for (const crater of form.craters) lighting.add(crater.x, crater.y, crater.r * 1.5, 0.8 * clamp((crater.until - state.t) / 0.5, 0, 1), tint(state, 'meteor'), 0.22);
+    for (const star of form.stars) lighting.add(star.x, star.y - 10, star.r * 1.3, 0.55, tint(state, 'meteor'), 0.2);
+    for (let i = 0; i < form.shells.length && i < 6; i++) lighting.add(form.shells[i].x, form.shells[i].y, 40, 0.4, tint(state, 'turret'), 0.12);
     if (form.net) for (const link of form.net.links) for (const q of [0.25, 0.75]) lighting.add(lerp(link.x0, link.x1, q), lerp(link.y0, link.y1, q), 64, 0.5, '#d8c4ff', 0.16);
   }
 
@@ -200,10 +205,12 @@ export function createFormFx({ ctx, camera, particles }) {
       for (const crater of form.craters) {
         if (!near(crater.x, crater.y, crater.r)) continue;
         const k = clamp((state.t - crater.at) / 0.15, 0, 1) * clamp((crater.until - state.t) / 0.5, 0, 1);
-        for (let i = 0; i < 11; i++) {
+        const el = fusedEl(state, 'meteor');
+        if (!el || el === 'flame') taFire(ctx, crater.x, crater.y, crater.r * 0.9, clock, crater.id, k);
+        else for (let i = 0; i < 12; i++) {
           const a = i * 2.4 + crater.id;
           const d = crater.r * (0.25 + 0.62 * ((i * 0.618) % 1));
-          eaFlame(ctx, crater.x + Math.cos(a) * d, crater.y + Math.sin(a) * d * 0.72 + 6, (22 + (i % 3) * 7) * k, clock, i + crater.id, 0.92);
+          taFleck(ctx, el, crater.x + Math.cos(a) * d, crater.y + Math.sin(a) * d * 0.72, (8 + (i % 3) * 2.4) * k, clock, i + crater.id, 0.95);
         }
       }
       if (form.net && form.net.links.length) paintNet(form.net, state);
@@ -213,11 +220,11 @@ export function createFormFx({ ctx, camera, particles }) {
       }
       for (const shell of form.shells) {
         const at = airborne(shell, state.t, 74);
-        if (near(at.x, at.y, 30)) faShell(ctx, at.x, at.y, 7.6, clock);
+        if (near(at.x, at.y, 30)) evShell(ctx, at.x, at.y, 8.6, clock, fusedEl(state, 'turret'));
       }
       for (const star of form.stars) {
         const k = clamp((state.t - star.at) / (star.impactAt - star.at), 0, 1);
-        if (k > 0.2 && near(star.x, star.y, 260)) faBigStar(ctx, star.x, star.y, 46, (k - 0.2) / 0.8, clock);
+        if (k > 0.2 && near(star.x, star.y, 260)) evRock(ctx, star.x, star.y - 14, 34, (k - 0.2) / 0.8, clock, star.id, fusedEl(state, 'meteor'));
       }
     }
     if (state.experiment === 'weaver') paintWraps(state);
@@ -231,23 +238,24 @@ export function createFormFx({ ctx, camera, particles }) {
     net.links.forEach((link, i) => taZap(ctx, [{ x: link.x0, y: link.y0 }, { x: link.x1, y: link.y1 }], 0.3 * (1 - kick), 17 + flick * 31 + i * 7, 0.7 + 0.5 * kick));
   }
 
-  // 질긴 빛실에 걸린 적: 보랏빛 실 세 가닥이 몸을 감는다
+  // 가시덩굴에 걸린 적: 초록 줄기 두 가닥이 몸을 감고 잎이 돋는다
   function paintWraps(state) {
     let shown = 0;
     for (const enemy of state.enemies) {
       if (enemy.dead || !(enemy.silkUntil > state.t) || shown >= 30 || !near(enemy.x, enemy.y, 20)) continue;
       shown++;
       const r = enemy.radius * 1.15;
-      ctx.strokeStyle = '#e6ccff';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const y = enemy.y - enemy.radius * (0.25 + i * 0.62);
-        ctx.moveTo(enemy.x + r, y);
-        ctx.ellipse(enemy.x, y, r, r * 0.34, (i % 2 ? 0.2 : -0.2), 0, TAU);
+      for (const [w, color] of [[4.6, '#14261a'], [2.8, '#79c24e'], [1, '#e2ffc0']]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (let i = 0; i < 2; i++) {
+          const y = enemy.y - enemy.radius * (0.35 + i * 0.85);
+          ctx.moveTo(enemy.x + r, y);
+          ctx.ellipse(enemy.x, y, r, r * 0.34, i ? 0.24 : -0.24, 0, TAU);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
-      eaGlow(ctx, '#c08cff', enemy.x, enemy.y - enemy.radius * 0.8, r * 1.7, 0.4);
     }
   }
 
@@ -289,7 +297,7 @@ export function createFormFx({ ctx, camera, particles }) {
   function drawFx(state) {
     const beam = state && state.formFx && state.formFx.beam;
     if (sweep && beam && sweep.k > 0.01) {
-      faSweep(ctx, state.player.x, state.player.y - 8, sweep.a, beam.length * Math.min(1, 0.4 + 1.5 * sweep.k), beam.width, 0.9 * sweep.k, 15);
+      evBeams(ctx, state.player.x, state.player.y - 8, sweep.a, beam.length * Math.min(1, 0.4 + 1.5 * sweep.k), beam.width, clock, fusedEl(state, 'split'), 0.94 * sweep.k, 15);
     }
     for (const item of items) {
       const k = item.t / item.dur;
@@ -297,13 +305,19 @@ export function createFormFx({ ctx, camera, particles }) {
         case 'hop': {
           const mx = lerp(item.x0, item.x1, Math.min(1, k * 2.2));
           const my = lerp(item.y0, item.y1, Math.min(1, k * 2.2));
-          taZap(ctx, [{ x: item.x0, y: item.y0 }, { x: mx, y: my }], k * 0.8, 23 + Math.round(item.x0 + item.y0), 0.8);
+          if (item.el === 'thunder') taZap(ctx, [{ x: item.x0, y: item.y0 }, { x: mx, y: my }], k * 0.8, 23 + Math.round(item.x0 + item.y0), 0.8);
+          else {
+            // 통 튄 자취: 끝이 굵어지는 굽은 띠
+            const pts = [];
+            for (let i = 0; i <= 6; i++) pts.push({ x: lerp(item.x0, mx, i / 6), y: lerp(item.y0, my, i / 6) - Math.sin((i / 6) * Math.PI) * 13 });
+            evTrail(ctx, pts, 6 * (1 - k * 0.6), item.el, 1 - k);
+          }
           break;
         }
         case 'pillar':
           if (near(item.x, item.y, 140)) {
             ctx.globalAlpha = 0.9;
-            faPillar(ctx, item.x, item.y + 6, item.r * 0.88, 112, clamp(k, 0.001, 0.999), clock); // v0.29 150 → 112: 등대와 주인공을 통째로 가렸다
+            evFountain(ctx, item.x, item.y + 6, item.r * 0.88, 108, clamp(k, 0.001, 0.999), clock, item.el); // 더 높으면 등대와 주인공을 통째로 가린다
             ctx.globalAlpha = 1;
           }
           break;

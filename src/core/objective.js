@@ -57,6 +57,14 @@ export function objectivePace(memo, next, t) {
     memo.candKey = '';
     return memo.shown;
   }
+  // 진화를 고른 순간에는 바로 치운다(판 시간이 멎은 동안 "등대에서 진화"가 남아 있었다)
+  if (memo.shown && memo.shown.fuse && !(next && next.fuse)) {
+    memo.shown = next;
+    memo.since = t;
+    memo.cand = null;
+    memo.candKey = '';
+    return memo.shown;
+  }
   if (memo.candKey !== key) {
     memo.cand = next;
     memo.candKey = key;

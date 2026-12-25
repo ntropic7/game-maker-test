@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepNight, drainEvents, chooseCard, declineFuse, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
-import { FUSE_SPEC, TOOL_SPEC, KIT_ELEMENTS, KIT_SHARED, KIT_WEAPONS, kitFor, draftPower, fuseGain, fusedName } from '../../src/core/kit.js';
+import { FUSE_SPEC, TOOL_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_SHARED, KIT_WEAPONS, kitFor, draftPower, fuseGain, fusedName } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs, nextFuse } from '../../src/core/fuse.js';
 import { kitFuseCard, kitLevelOf, kitLevelUp } from '../../src/core/kitDraft.js';
 import { objectiveFor } from '../../src/core/objective.js';
@@ -87,12 +87,12 @@ test('준비되면 한 번 알리고(fuseReady · 목표 줄), 등대 원에 들
   const events = step(state, 1);
   assert.equal(state.phase, 'cards');
   assert.equal(state.cards.offerKit, 'fuse');
-  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '화염 파리채']]);
+  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '화염 쌍파리채']]);
   assert.ok(!has(events, 'bankStart'), '주민이 없어도 된다');
   chooseCard(state, 'fuse:swatter:flame');
   assert.ok(has(drainEvents(state), 'fused'));
-  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '화염 파리채');
-  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '화염 파리채']]);
+  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '화염 쌍파리채');
+  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '화염 쌍파리채']]);
 });
 
 test('"나중에": 원 밖으로 나갔다 다시 들어올 때까지 묻지 않는다', () => {
@@ -137,13 +137,12 @@ test('진화 카드의 숫자는 진짜다: 적힌 공격력이 실제 배율과
         const card = kitFuseCard(state, { weapon: def.id, el: el.id });
         applyFuse(state, def.id, el.id);
         const real = Math.round((draftPower(state, def.id) / before - 1) * 100);
-        const said = /공격력 \+(\d+)%/.exec(card.line);
-        if (said) assert.equal(Number(said[1]), real, `${card.name}: ${card.line}`);
+        const said = /공격력 \+(\d+)%/.exec(card.gain);
+        if (said) assert.equal(Number(said[1]), real, `${card.name}: ${card.gain}`);
         else assert.ok(real < 8, `${card.name}은(는) 한 방이 ${real}% 세지는데 적지 않았다`);
-        const lines = card.line.split(' · ');
-        assert.ok(lines.length >= 2 && lines.length <= 3 && lines[0] === el.fused, card.line);
-        assert.deepEqual(lines.slice(1), fuseGain(def.id, el.id));
-        assert.doesNotMatch(card.line, /undefined|NaN|\+0/);
+        assert.deepEqual(card.line.split(' · '), [KIT_EVOLVED[def.id].what, el.fused], 'v0.30 카드 두 줄: 새 모습이 하는 일 · 속성이 하는 일');
+        assert.equal(card.gain, fuseGain(def.id, el.id)[0] || '');
+        assert.doesNotMatch(`${card.line} ${card.gain}`, /undefined|NaN|\+0/);
         // 진화한 뒤 단계가 올라도, 가방 설명에 적힌 숫자가 실제 배율이다
         for (const plus of [0, 2]) {
           state.draft.fused[def.id].plus = plus;

@@ -1,11 +1,12 @@
 // v0.28 칠한 아이콘: 무기 · 속성 · 장비 · 마을 아이템을 선이 아니라 물건 그대로 그린다(카드 · 가방 · HUD · 진화 연출이 같은 그림을 쓴다).
-// 64×64 칸에 그리고 캔버스로 한 번만 굽는다. 진화한 무기는 뒤에 속성 색 빛과 조각이 붙는다.
+// 64×64 칸에 그리고 캔버스로 한 번만 굽는다. 진화한 무기(el을 준다)는 다른 물건이라 evoArt.js의 그림을 쓴다.
 import { TAU } from '../core/math.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { eaGlow, eaFlame } from './emberArt.js';
+import { EV_ICON } from './evoArt.js';
 import { figDrawPerson } from './figureArt.js';
 import { hsUrl } from './heroSheet.js';
-import { taBee, taBoomerang, taChain, taColor, taFlail, taFleck, taGong, taHive, taHoop, taMine, taSwatter, taTop, taWhirl, taCoilBase, taBomb } from './toolArt.js';
+import { taBee, taBoomerang, taChain, taFlail, taFleck, taGong, taHive, taHoop, taMine, taSwatter, taTop, taWhirl, taCoilBase, taBomb } from './toolArt.js';
 
 const KI_INK = '#1a1016';
 const KI = 64;
@@ -798,17 +799,14 @@ export function kiCanvas(id, el = null, px = 128) {
   g.scale(px / KI, px / KI);
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  if (el) {
-    eaGlow(g, taColor(el), 32, 32, 36, 1);
-    eaGlow(g, taColor(el), 32, 32, 30, 0.8);
-  }
+  const evolved = el ? EV_ICON[id] : null;
   g.save();
   g.translate(32, 32);
-  g.scale(el ? 0.84 : 0.94, el ? 0.84 : 0.94);
+  g.scale(0.94, 0.94);
   g.translate(-32, -32);
-  draw(g);
+  if (evolved) evolved(g, 0.35, el);
+  else draw(g);
   g.restore();
-  if (el) for (const [x, y, s, seed] of [[9, 12, 8.4, 0], [55, 50, 8.4, 2], [53, 11, 6.4, 5]]) taFleck(g, el, x, y, s, 0.35, seed);
   // 빛이 칸 끝에서 네모로 잘려 보이지 않게 테두리 4칸을 서서히 비운다
   g.globalCompositeOperation = 'destination-in';
   for (const [x, y] of [[KI, 0], [0, KI]]) {

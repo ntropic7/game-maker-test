@@ -1122,8 +1122,9 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     const builds = state.builds;
     if (builds) {
       // 발밑에 막 세운 설치물(도담과 같은 y)은 도담 뒤로(0.5 위로 정렬): 멈춰 서서 여럿 세워도 도담이 가려지지 않는다
-      for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
-      for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
+      // 진화한 포탑 · 토템(박격포 · 장승)은 evoFx.js가 그린다
+      if (!rxFusedColor(state, 'turret')) for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
+      if (!rxFusedColor(state, 'totem')) for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
     }
     for (const g of ghosts) if (g.on) pushDraw(g.y, 13, g, 2);
   }
@@ -1380,7 +1381,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // ── 조명 위(월드): 회전 등불, 불 자리 불꽃, 지뢰 불빛, 포탑 불씨 창, 토템 불꽃, 언 적 얼음 껍질 ──
   function drawWorld(state) {
-    if (state.orbiters && state.orbiters.length) drawOrbiters(state);
+    if (state.orbiters && state.orbiters.length && !rxFusedColor(state, 'orbit')) drawOrbiters(state); // 풍등은 evoFx.js
     const builds = state.builds;
     if (builds) {
       ctx.globalCompositeOperation = 'screen';
@@ -1585,7 +1586,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // 포탑 불씨 창 + 불새 포탑의 불꽃 날개·볏(받침 양옆으로 펼친 불꽃 혀, 숨 쉬듯 펄럭인다)
   function paintTurretGlows(builds, state) {
-    if (!builds.turrets.length) return;
+    if (!builds.turrets.length || rxFusedColor(state, 'turret')) return;
     const gold = sgInfused(state); // v0.22 머금는 동안 포탑 불빛·불새 불꽃이 금빛(미리 구운 금빛 불꽃)
     const glow = glowSprite(gold ? '#ffcc22' : '#ffb45a');
     const hot = glowSprite(gold ? '#ffd23f' : '#ff8a3d'); // v0.21 3차: 토템 불 고리 안 포탑(turret.boosted)은 토템 불빛 색으로 더 크고 빠르게 일렁인다
@@ -1626,7 +1627,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
 
   // 토템 불꽃 단계: 2단계 불꽃 1.2배, 3단계 흰 심 + 날개 판 끝 작은 화로 둘. 봉화대는 큰 화로에서 두 배 넘는 불꽃.
   function paintTotemFlames(builds, state) {
-    if (!builds.totems.length) return;
+    if (!builds.totems.length || rxFusedColor(state, 'totem')) return;
     const gold = sgInfused(state); // v0.22 머금는 동안 토템 불꽃이 금빛(미리 구운 금빛 불꽃)
     const flame = rxFlameSprite(gold);
     const glow = glowSprite(gold ? '#ffcc22' : '#ff8a3d');
@@ -1728,7 +1729,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (fireflies) {
+    if (fireflies && !rxFusedColor(state, 'firefly')) { // 도깨비불은 evoFx.js
       if (rxEvolved(state, 'firefly')) paintWisps(state);
       else paintFireflies(state);
     }

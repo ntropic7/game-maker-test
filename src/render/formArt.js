@@ -208,7 +208,7 @@ export function faPillar(g, x, y, r, h, k, t) {
   for (let i = 0; i < 5; i++) eaFlame(g, x + (i - 2) * r * 0.36, y + 2 + (i % 2) * 2, h * 0.34 * low * (1 - Math.abs(i - 2) * 0.13), t, i, Math.min(1, low * 1.6));
 }
 // 회오리: (x, y) 둘레를 안쪽으로 감기며 도는 불바람(판 안에서도 쓴다). 초승달 자국 여섯이 번갈아 감겨 든다
-export function faSwirl(g, x, y, r, t, alpha) {
+export function faSwirl(g, x, y, r, t, alpha, color = 'fire') {
   if (alpha <= 0.02) return;
   g.save();
   g.translate(x, y);
@@ -216,7 +216,7 @@ export function faSwirl(g, x, y, r, t, alpha) {
   for (let i = 0; i < 6; i++) {
     const k = eaLoop(t * 0.55 + i / 6, 1); // 0 = 바깥, 1 = 가운데
     const a = i * 1.9 + t * 3.4 + k * 2.6;
-    vxSwoosh(g, 0, 0, r * (1 - k * 0.8), a - 1.35, a, (3 + r * 0.13) * (0.45 + 0.55 * (1 - k)), 'fire', Math.min(1, alpha * 1.3) * Math.sin(k * Math.PI));
+    vxSwoosh(g, 0, 0, r * (1 - k * 0.8), a - 1.35, a, (3 + r * 0.13) * (0.45 + 0.55 * (1 - k)), color, Math.min(1, alpha * 1.3) * Math.sin(k * Math.PI));
   }
   g.restore();
 }
