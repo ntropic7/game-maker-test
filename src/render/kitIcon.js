@@ -53,6 +53,38 @@ const kiShot = (g, x, y, a, s) => {
   g.restore();
 };
 
+// 둥근 빵(가운데 x, y · 크기 k)과 김
+function kiBread(g, x, y, k) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  const edge = 1 / Math.sqrt(k); // 작게 그려도 테두리가 실처럼 가늘어지지 않게
+  kiShape(g, kiGrad(g, 0, -20, 0, 20, '#ffdc9a', '#eb9a4c', '#a85a24'), c => {
+    c.moveTo(-26, 7);
+    c.bezierCurveTo(-28, -10, -15, -19, 0, -19);
+    c.bezierCurveTo(15, -19, 28, -10, 26, 7);
+    c.bezierCurveTo(25, 18, 15, 20, 0, 20);
+    c.bezierCurveTo(-15, 20, -25, 18, -26, 7);
+    c.closePath();
+  }, 3 * edge);
+  for (const at of [-12, 0, 12]) {
+    g.save();
+    g.translate(at, -5 + Math.abs(at) * 0.12);
+    g.rotate(0.42);
+    kiShape(g, '#fff2cf', c => c.ellipse(0, 0, 3.4, 8.4, 0, 0, TAU), 1.8 * edge);
+    g.restore();
+  }
+  g.restore();
+}
+function kiSteam(g, spots) {
+  kiLine(g, 'rgba(255,255,255,0.92)', 2.8, c => {
+    for (const [x, y] of spots) {
+      c.moveTo(x, y);
+      c.bezierCurveTo(x - 5, y - 5, x + 5, y - 8, x, y - 13);
+    }
+  }, false);
+}
+
 const KI_DRAW = {
   // ── 무기 ──
   swatter: g => taSwatter(g, 39, 24, -0.75, 19, 1, 0),
@@ -635,6 +667,90 @@ Object.assign(KI_DRAW, {
     }, 3);
     kiShape(g, '#24382c', kiBox(22, 37, 20, 20, 2), 2);
   },
+  // ── 주민이 주는 선물(v0.30: 전에는 주먹밥 · 연속 폭발 · 숫돌 그림을 빌려 써서 이름과 그림이 달랐다) ──
+  bread(g) {
+    kiSteam(g, [[23, 17], [40, 16]]);
+    kiBread(g, 32, 38, 1);
+  },
+  feast(g) { // 잔칫상: 소반 위에 빵 · 국 · 사과
+    for (const side of [-1, 1]) {
+      kiShape(g, '#7a3f1c', c => {
+        c.moveTo(32 + side * 24, 46);
+        c.quadraticCurveTo(32 + side * 26, 54, 32 + side * 20, 60);
+        c.lineTo(32 + side * 14, 60);
+        c.quadraticCurveTo(32 + side * 18, 53, 32 + side * 15, 46);
+        c.closePath();
+      });
+    }
+    kiSteam(g, [[33, 15]]);
+    kiBread(g, 16, 32, 0.46);
+    kiShape(g, '#c8552e', c => c.ellipse(33, 26, 10, 4, 0, 0, TAU), 2);
+    kiShape(g, kiGrad(g, 23, 0, 43, 0, '#ffffff', '#bcd4ec'), c => {
+      c.moveTo(23, 26);
+      c.quadraticCurveTo(24, 40, 33, 40);
+      c.quadraticCurveTo(42, 40, 43, 26);
+      c.quadraticCurveTo(33, 32, 23, 26);
+      c.closePath();
+    });
+    kiShape(g, kiGrad(g, 44, 26, 58, 40, '#ff8a6a', '#c8302e'), kiDot(51, 33, 7));
+    kiLine(g, '#5a3420', 2, c => {
+      c.moveTo(51, 27);
+      c.lineTo(53, 22);
+    }, false);
+    kiShape(g, kiGrad(g, 0, 39, 0, 49, '#e8a058', '#a85a26'), kiBox(4, 39, 56, 9, 4), 3);
+  },
+  lullaby(g) { // 자장가: 졸린 초승달과 음표
+    eaGlow(g, '#ffe08a', 26, 32, 28, 0.55);
+    kiShape(g, kiGrad(g, 8, 10, 40, 56, '#fff4b8', '#ffc04a'), c => {
+      c.arc(28, 33, 23, 0.544, 4.886);
+      c.arc(39, 28, 19, 4.334, 1.096, true);
+      c.closePath();
+    }, 3);
+    kiLine(g, KI_INK, 2.4, c => c.arc(14, 32, 3.2, 0.35, Math.PI - 0.35), false);
+    for (const [x, y] of [[39, 38], [54, 34]]) kiShape(g, '#ffffff', c => c.ellipse(x, y, 5, 3.8, -0.35, 0, TAU), 2.2);
+    kiLine(g, '#ffffff', 2.6, c => {
+      c.moveTo(43, 37);
+      c.lineTo(43, 19);
+      c.lineTo(58, 15);
+      c.lineTo(58, 33);
+    });
+    kiLine(g, '#ffffff', 3.4, c => {
+      c.moveTo(43, 20.5);
+      c.lineTo(58, 16.5);
+    }, false);
+  },
+  temper(g) { // 담금질: 달군 칼을 물통에 담근다
+    g.save();
+    g.translate(38, 26);
+    g.rotate(0.42);
+    eaGlow(g, '#ff9a3a', 0, 6, 20, 0.8);
+    kiShape(g, kiGrad(g, 0, -10, 0, 22, '#ffe9a0', '#ff7a2a'), kiBox(-5, -8, 10, 32, 2), 2.6);
+    kiShape(g, '#ffd05a', kiBox(-10, -12, 20, 6, 2.4), 2.4);
+    kiShape(g, '#7a4522', kiBox(-3.6, -25, 7.2, 14, 2.6), 2.4);
+    g.restore();
+    kiShape(g, '#7fd8f4', c => c.ellipse(29, 41, 21, 5.6, 0, 0, TAU));
+    kiShape(g, kiGrad(g, 8, 0, 50, 0, '#c88448', '#8a4e24'), c => {
+      c.moveTo(8, 41);
+      c.quadraticCurveTo(29, 52, 50, 41);
+      c.lineTo(46, 60);
+      c.lineTo(12, 60);
+      c.closePath();
+    }, 3);
+    kiLine(g, '#ffd98a', 2.2, c => {
+      c.moveTo(10.6, 52);
+      c.quadraticCurveTo(29, 58, 47.4, 52);
+    }, false);
+    kiSteam(g, [[14, 32], [24, 25]]);
+  },
+  twinCannon(g) { // 쌍둥이 대포: 두 문
+    for (const [x, y, k] of [[-5, -3, 0.72], [21, 19, 0.72]]) {
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      KI_DRAW.cannon(g);
+      g.restore();
+    }
+  },
   pouch(g) {
     kiShape(g, kiGrad(g, 10, 20, 54, 60, '#e0a860', '#a8662a'), c => {
       c.moveTo(24, 20);
@@ -782,7 +898,7 @@ function kiLighthouse(g, s = 1) {
 }
 export const kiHas = id => Boolean(KI_DRAW[id]);
 // 아이템의 icon 이름 → 그린 그림 이름(없으면 null)
-const KI_ALIAS = { wideLight: 'wide', longLine: 'long', tailLantern: 'tail', bread: 'rice', lullaby: 'echo', temper: 'flint', mine: 'landmine', 'gold-bread': 'rice', 'gold-cannon': 'cannon', 'gold-lullaby': 'echo' };
+const KI_ALIAS = { wideLight: 'wide', longLine: 'long', tailLantern: 'tail', mine: 'landmine', 'gold-bread': 'feast', 'gold-cannon': 'twinCannon', 'gold-lullaby': 'lullaby' };
 export const kiName = name => (KI_DRAW[name] ? name : KI_ALIAS[name] || null);
 
 // 구운 캔버스(진화한 무기는 el을 준다). px = 한 변 픽셀

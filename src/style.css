@@ -2687,7 +2687,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .gr-label { margin-right: 1px; font-size: 13.5px; color: #fff; text-shadow: var(--txo); }
 .gift-chip { min-width: 40px; min-height: 40px; padding: 0 11px 2px; border-radius: 11px; font-size: 13.5px; color: #fff; text-shadow: var(--txo); background: var(--tile); box-shadow: var(--tile-sh); }
 .gift-chip:not(.on):not(.none) { width: 40px; }
-.gift-chip i svg { width: 31px; height: 31px; }
+.gift-chip i svg, .gift-chip i img { width: 31px; height: 31px; }
 .gift-chip.on:not(.none) { padding-left: 5px; }
 .gift-chip.on, .gift-chip.none.on { color: #fff; background: linear-gradient(180deg, #ffd85c, #f2a52e); box-shadow: inset 0 2px 0 #fff0b0, inset 0 -2.5px 0 #c4721a, 0 0 0 2.5px var(--ink2); }
 /* 단계 고르기: 길 위의 칸 다섯. 온 만큼 길이 금빛이다 */
@@ -2759,7 +2759,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
   .step-node.locked .sn-icon svg { width: 18px; height: 18px; }
   .gift-chip { min-width: 36px; min-height: 36px; }
   .gift-chip:not(.on):not(.none) { width: 36px; }
-  .gift-chip i svg { width: 27px; height: 27px; }
+  .gift-chip i svg, .gift-chip i img { width: 27px; height: 27px; }
 }
 @media (max-height: 700px) {
   .char-tile { min-height: 96px; }
@@ -3145,7 +3145,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .an-line { font-size: 13px; color: #dfe6ff; }
 .an-reward, .an-reward.gift, .an-reward.title { min-height: 28px; padding: 0 10px 2px 4px; border-radius: 9px; font-size: 13px; color: #fff; text-shadow: var(--txo); background: #3e6fd8; box-shadow: inset 0 1.5px 0 #9cc2ff, 0 0 0 2px var(--ink2); }
 .an-reward.title { background: #b8752a; box-shadow: inset 0 1.5px 0 #ffd99a, 0 0 0 2px var(--ink2); }
-.an-reward i svg { width: 22px; height: 22px; }
+.an-reward i svg, .an-reward i img { width: 22px; height: 22px; }
 .run-embers { gap: 9px; }
 .run-kit { gap: 12px; margin-top: 4px; }
 .run-kit .kb-ic { width: min(50px, 100%); }

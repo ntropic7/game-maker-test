@@ -2,7 +2,7 @@
 // 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 설계: docs/design/afterlight-roadmap-release.md §M2
 // 주의: 이 모듈은 result.js를 import하지 않는다(result.js가 이 모듈을 읽는다. 순환 금지).
 import { icon, uiCharFace } from './icons.js';
-import { uiEsc, uiItemIconName } from './bag.js';
+import { uiEsc } from './bag.js';
 import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
@@ -98,7 +98,7 @@ export function uiStartGiftRow(profile, char, pick) {
     const name = item ? item.name : '없음';
     const desc = item ? itemLine(item, 1, char) : '';
     const label = item ? `시작 선물 ${name}${desc ? `. ${desc}` : ''}` : '시작 선물 없음';
-    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${icon(uiItemIconName(item, 'gear'))}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
+    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${uiKitIcon(item)}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
   };
   return `<div class="gift-row" id="gift-row" role="group" aria-label="시작 선물"><span class="gr-label" aria-hidden="true">시작 선물</span>${chip(null)}${gifts.map(chip).join('')}</div>`;
 }
@@ -161,7 +161,7 @@ export function uiAchieveNew(achievements) {
   const count = achievements.total ? `<small>${achievements.done}/${achievements.total}</small>` : '';
   const rows = newly.map((item, i) => {
     const gift = item.reward && item.reward.gift && ITEM_BY_ID[item.reward.gift];
-    const glyph = gift ? icon(uiItemIconName(gift, 'gear')) : icon('crown');
+    const glyph = gift ? uiKitIcon(gift) : icon('crown');
     return `<li class="an-item" style="--i:${i}" data-achv="${uiEsc(item.id)}">
         <b>${uiEsc(item.name)}</b>
         ${item.reward ? `<em class="an-reward ${gift ? 'gift' : 'title'}"><i aria-hidden="true">${glyph}</i>${uiEsc(uiRewardText(item.reward))}</em>` : ''}

@@ -42115,6 +42115,38 @@ const kiShot = (g, x, y, a, s) => {
   g.restore();
 };
 
+// 둥근 빵(가운데 x, y · 크기 k)과 김
+function kiBread(g, x, y, k) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  const edge = 1 / Math.sqrt(k); // 작게 그려도 테두리가 실처럼 가늘어지지 않게
+  kiShape(g, kiGrad(g, 0, -20, 0, 20, '#ffdc9a', '#eb9a4c', '#a85a24'), c => {
+    c.moveTo(-26, 7);
+    c.bezierCurveTo(-28, -10, -15, -19, 0, -19);
+    c.bezierCurveTo(15, -19, 28, -10, 26, 7);
+    c.bezierCurveTo(25, 18, 15, 20, 0, 20);
+    c.bezierCurveTo(-15, 20, -25, 18, -26, 7);
+    c.closePath();
+  }, 3 * edge);
+  for (const at of [-12, 0, 12]) {
+    g.save();
+    g.translate(at, -5 + Math.abs(at) * 0.12);
+    g.rotate(0.42);
+    kiShape(g, '#fff2cf', c => c.ellipse(0, 0, 3.4, 8.4, 0, 0, TAU), 1.8 * edge);
+    g.restore();
+  }
+  g.restore();
+}
+function kiSteam(g, spots) {
+  kiLine(g, 'rgba(255,255,255,0.92)', 2.8, c => {
+    for (const [x, y] of spots) {
+      c.moveTo(x, y);
+      c.bezierCurveTo(x - 5, y - 5, x + 5, y - 8, x, y - 13);
+    }
+  }, false);
+}
+
 const KI_DRAW = {
   // ── 무기 ──
   swatter: g => taSwatter(g, 39, 24, -0.75, 19, 1, 0),
@@ -42697,6 +42729,90 @@ Object.assign(KI_DRAW, {
     }, 3);
     kiShape(g, '#24382c', kiBox(22, 37, 20, 20, 2), 2);
   },
+  // ── 주민이 주는 선물(v0.30: 전에는 주먹밥 · 연속 폭발 · 숫돌 그림을 빌려 써서 이름과 그림이 달랐다) ──
+  bread(g) {
+    kiSteam(g, [[23, 17], [40, 16]]);
+    kiBread(g, 32, 38, 1);
+  },
+  feast(g) { // 잔칫상: 소반 위에 빵 · 국 · 사과
+    for (const side of [-1, 1]) {
+      kiShape(g, '#7a3f1c', c => {
+        c.moveTo(32 + side * 24, 46);
+        c.quadraticCurveTo(32 + side * 26, 54, 32 + side * 20, 60);
+        c.lineTo(32 + side * 14, 60);
+        c.quadraticCurveTo(32 + side * 18, 53, 32 + side * 15, 46);
+        c.closePath();
+      });
+    }
+    kiSteam(g, [[33, 15]]);
+    kiBread(g, 16, 32, 0.46);
+    kiShape(g, '#c8552e', c => c.ellipse(33, 26, 10, 4, 0, 0, TAU), 2);
+    kiShape(g, kiGrad(g, 23, 0, 43, 0, '#ffffff', '#bcd4ec'), c => {
+      c.moveTo(23, 26);
+      c.quadraticCurveTo(24, 40, 33, 40);
+      c.quadraticCurveTo(42, 40, 43, 26);
+      c.quadraticCurveTo(33, 32, 23, 26);
+      c.closePath();
+    });
+    kiShape(g, kiGrad(g, 44, 26, 58, 40, '#ff8a6a', '#c8302e'), kiDot(51, 33, 7));
+    kiLine(g, '#5a3420', 2, c => {
+      c.moveTo(51, 27);
+      c.lineTo(53, 22);
+    }, false);
+    kiShape(g, kiGrad(g, 0, 39, 0, 49, '#e8a058', '#a85a26'), kiBox(4, 39, 56, 9, 4), 3);
+  },
+  lullaby(g) { // 자장가: 졸린 초승달과 음표
+    eaGlow(g, '#ffe08a', 26, 32, 28, 0.55);
+    kiShape(g, kiGrad(g, 8, 10, 40, 56, '#fff4b8', '#ffc04a'), c => {
+      c.arc(28, 33, 23, 0.544, 4.886);
+      c.arc(39, 28, 19, 4.334, 1.096, true);
+      c.closePath();
+    }, 3);
+    kiLine(g, KI_INK, 2.4, c => c.arc(14, 32, 3.2, 0.35, Math.PI - 0.35), false);
+    for (const [x, y] of [[39, 38], [54, 34]]) kiShape(g, '#ffffff', c => c.ellipse(x, y, 5, 3.8, -0.35, 0, TAU), 2.2);
+    kiLine(g, '#ffffff', 2.6, c => {
+      c.moveTo(43, 37);
+      c.lineTo(43, 19);
+      c.lineTo(58, 15);
+      c.lineTo(58, 33);
+    });
+    kiLine(g, '#ffffff', 3.4, c => {
+      c.moveTo(43, 20.5);
+      c.lineTo(58, 16.5);
+    }, false);
+  },
+  temper(g) { // 담금질: 달군 칼을 물통에 담근다
+    g.save();
+    g.translate(38, 26);
+    g.rotate(0.42);
+    eaGlow(g, '#ff9a3a', 0, 6, 20, 0.8);
+    kiShape(g, kiGrad(g, 0, -10, 0, 22, '#ffe9a0', '#ff7a2a'), kiBox(-5, -8, 10, 32, 2), 2.6);
+    kiShape(g, '#ffd05a', kiBox(-10, -12, 20, 6, 2.4), 2.4);
+    kiShape(g, '#7a4522', kiBox(-3.6, -25, 7.2, 14, 2.6), 2.4);
+    g.restore();
+    kiShape(g, '#7fd8f4', c => c.ellipse(29, 41, 21, 5.6, 0, 0, TAU));
+    kiShape(g, kiGrad(g, 8, 0, 50, 0, '#c88448', '#8a4e24'), c => {
+      c.moveTo(8, 41);
+      c.quadraticCurveTo(29, 52, 50, 41);
+      c.lineTo(46, 60);
+      c.lineTo(12, 60);
+      c.closePath();
+    }, 3);
+    kiLine(g, '#ffd98a', 2.2, c => {
+      c.moveTo(10.6, 52);
+      c.quadraticCurveTo(29, 58, 47.4, 52);
+    }, false);
+    kiSteam(g, [[14, 32], [24, 25]]);
+  },
+  twinCannon(g) { // 쌍둥이 대포: 두 문
+    for (const [x, y, k] of [[-5, -3, 0.72], [21, 19, 0.72]]) {
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      KI_DRAW.cannon(g);
+      g.restore();
+    }
+  },
   pouch(g) {
     kiShape(g, kiGrad(g, 10, 20, 54, 60, '#e0a860', '#a8662a'), c => {
       c.moveTo(24, 20);
@@ -42844,7 +42960,7 @@ function kiLighthouse(g, s = 1) {
 }
 const kiHas = id => Boolean(KI_DRAW[id]);
 // 아이템의 icon 이름 → 그린 그림 이름(없으면 null)
-const KI_ALIAS = { wideLight: 'wide', longLine: 'long', tailLantern: 'tail', bread: 'rice', lullaby: 'echo', temper: 'flint', mine: 'landmine', 'gold-bread': 'rice', 'gold-cannon': 'cannon', 'gold-lullaby': 'echo' };
+const KI_ALIAS = { wideLight: 'wide', longLine: 'long', tailLantern: 'tail', mine: 'landmine', 'gold-bread': 'feast', 'gold-cannon': 'twinCannon', 'gold-lullaby': 'lullaby' };
 const kiName = name => (KI_DRAW[name] ? name : KI_ALIAS[name] || null);
 
 // 구운 캔버스(진화한 무기는 el을 준다). px = 한 변 픽셀
@@ -60604,10 +60720,12 @@ const PIC = {
   'em-walker': [['#7a4a2c', 'M9.8 17v4M14.2 17v4', 2.6], ['#7a4a2c', 'M9 21.2h2.6M13.4 21.2H16', 2], ['#f4e8d8', 'M8.4 17.6 9.8 9.4h4.4l1.4 8.2Z'], ['+#e2604e', 'M9.3 12h5.4l.4 2.6H8.9Z'], ['#ffd45e', 'M9.4 6.2h5.2v3.4H9.4Z'], ['#3d9a90', 'M8 6.4C9 4 10.8 3 12 2.4c1.2.6 3 1.6 4 4Z'], ['#ffc83e', 'M5.6 6.2 3 4.8M5.4 9.2H2.6M18.4 6.2 21 4.8M18.6 9.2h2.8', 1.7]],
   'em-popup': [['#9a6cf0', 'M2.8 21.2 7.6 9.6l6.8 6.8Z'], ['+#ffd45e', 'M5.2 15.4l3.4 3.4M7 11.2l5.8 5.8', 1.5], ['#ff6a9a', 'M12.4 9.2c-.2-2.8 1-4.8 3.2-6', 2], ['#4fd8c0', 'M14.8 11.6c2.8.2 4.8-.8 6.2-3', 2], ['#ffc83e', picStar(18.8, 4.6, 2.8, 1.2, 4)], ['#ffc83e', picE(17.6, 15.6, 1.5)], ['#7fc4ff', picE(9.6, 4.8, 1.5)]],
   'em-friend': [['#2f9a88', 'M10.2 12.4C7 6.4 2.6 5.8 2 6.9c-.7 1.5 0 6.9 3.6 8-2.1 1.3-2.1 3.9-.9 4.7 1.5.9 4.6-.7 6.5-4.3 1.9 3.6 5 5.2 6.5 4.3 1.2-.8 1.2-3.4-.9-4.7 3.6-1.1 4.3-6.5 3.6-8-.6-1.1-5-.5-8.2 5.5Z'], ['+#8fe8d0', 'M4 8.6c1.6.4 3.2 1.7 4.3 3.7M18.4 8.6c-1.6.4-3.2 1.7-4.3 3.7', 1.7], ['#1c5a56', picE(11.2, 13.4, 2.5, 4.6)], ['+#fff', picE(10.2, 11, 0.9, 1.2)], ['+#fff', picE(12.2, 11, 0.9, 1.2)], ['#ff6a86', 'M18 7.6c-2.2-1.5-3.4-2.7-3.4-4.2a1.9 1.9 0 0 1 3.4-1.1 1.9 1.9 0 0 1 3.4 1.1c0 1.5-1.2 2.7-3.4 4.2Z']],
-  'em-glass': [['#7fd8f4', 'M6.4 3.8h11.2l4.2 5.8L12 21.2 2.2 9.6Z'], ['+#d8f8ff', 'M6.4 3.8h5.2L8.4 9.6H2.2Z'], ['+#3fa4d0', 'M8.4 9.6h7.2L12 21.2Z'], ['+#bdeefc', 'M15.6 9.6h6.2L12 21.2Z'], ['+#150c1d', 'M13.4 3.8l-1.6 3.6 2.6 2.2-2.2 3.8', 1.2]],
+  // 유리로 만든 대포: 금이 가 있다
+  'em-glass': [['#4a86b8', 'M5.2 21.4 9.4 14.6H16l3.2 6.8Z'], ['#8fe2f8', 'M4.3 12.1 15.3 5.5 19.1 11.6 8.5 18.7A3.9 3.9 0 0 1 4.3 12.1Z'], ['+#4fb4dc', 'M7 16.4 17.8 9.6 19.1 11.6 8.5 18.7Z'], ['+#f0fdff', 'M6.2 13.3 14.8 7.9', 1.7], ['#c8f4ff', 'M14.7 4.6 17.1 3 22.2 11 19.7 12.5Z'], ['+#150c1d', 'M9.9 8.9l1.9 1.6-1.1 1.7 2.2 1.5', 1.2], ['#ffffff', picStar(4.6, 5, 2.7, 1, 4)]],
   'em-greed': [['#e08e20', picE(12, 14, 8.8, 7.8)], ['#ffc83e', picE(12, 12, 8.8, 7.8)], ['+#e08e20', picE(12, 12, 6.3, 5.5)], ['+#ffdc78', picE(12, 12, 5.3, 4.5)], ['+#7a4a12', picR(9.9, 10, 4.2, 4, 0.5)], ['#fff6cf', picStar(19.6, 4.4, 2.7, 1.1, 4)]],
   'em-stand': [['#8a5a38', 'M4 20.6 20 16M20 20.6 4 16', 3], ['#ff7a2e', 'M12.3 2.4c.6 2.9 5.1 5.1 5.1 9.9a5.5 5.5 0 0 1-11 0c0-2.2 1.1-3.7 2.3-4.8.1 1.3.6 2.1 1.5 2.5-.2-3 .4-5.7 2.1-7.6Z'], ['+#ffe08a', picE(12, 13.4, 2.5, 3.2)]],
-  'em-quick': [['#ffd43a', 'M13.8 1.8 4.6 13.6h5.8L8.8 22.2 19.6 9.8h-6.2Z'], ['+#e09a1e', 'M13.4 9.8h6.2L8.8 22.2l3.6-8.6Z'], ['+#fff6c0', 'M11.8 5.6 8 10.6', 1.7]],
+  // 등대가 빨리 충전된다: 등대 + 번개(번개만 그리면 번개 속성과 똑같다)
+  'em-quick': [...picTower('#f4e8d8', '#e2604e', '#ffd45e', '#3d9a90', '#cbb9ae'), ['#ffd43a', 'M18.7 9.5 13.1 17h3.5l-1 5.6 6.6-7.8h-3.7Z'], ['+#e09a1e', 'M18.5 14.8h3.7l-6.6 7.8 2.2-5.6Z']],
   'em-spikes': [['#c4ccde', picStar(12, 12, 10.4, 5.6, 8, -67.5)], ['+#8b92aa', 'M12 12 21.6 16 16 21.6 12 17.6Z'], ['#a8683a', picE(12, 12, 4.9)], ['+#ffd45e', picE(12, 12, 2)], ['+#d8a066', 'M9 10.8c.5-1.3 1.3-2 2.5-2.2', 1.3]],
   'em-roller': [['#ff7a2e', 'M9 5.4c-3.4.6-6 1.8-7.4 3.8 1.6-.2 2.6 0 3.2.6-1.7 1.1-2.7 2.7-2.9 4.9 1.3-.9 2.3-1.1 3.1-.6-.4 2.3 1 4.7 4 5.7Z'], ['#a08a34', picStar(14, 12.4, 8.2, 5.3, 11)], ['+#6a5c24', picE(14, 12.6, 5)], ['+#ffb03a', 'M10.6 10.4l2.8 1.3-2.1 1ZM17.4 10.4l-2.8 1.3 2.1 1Z'], ['+#ffd98a', 'M11 15h6l-1 1.6-1-.9-1 1-1-1-1 .9Z']],
   'em-webs': [['#4a3a86', picE(12, 12, 9.8)], ['+#e6deff', 'M12 2.8v18.4M3.8 7.8l16.4 8.4M20.2 7.8 3.8 16.2', 1.3], ['+#e6deff', 'M12 6.6q2.2 2 4.9 2.9-.8 2.5 0 5-2.7.9-4.9 2.9-2.2-2-4.9-2.9.8-2.5 0-5Q9.8 8.6 12 6.6Z', 1.3]],
@@ -64296,7 +64414,7 @@ function uiStartGiftRow(profile, char, pick) {
     const name = item ? item.name : '없음';
     const desc = item ? itemLine(item, 1, char) : '';
     const label = item ? `시작 선물 ${name}${desc ? `. ${desc}` : ''}` : '시작 선물 없음';
-    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${icon(uiItemIconName(item, 'gear'))}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
+    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${uiKitIcon(item)}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
   };
   return `<div class="gift-row" id="gift-row" role="group" aria-label="시작 선물"><span class="gr-label" aria-hidden="true">시작 선물</span>${chip(null)}${gifts.map(chip).join('')}</div>`;
 }
@@ -64359,7 +64477,7 @@ function uiAchieveNew(achievements) {
   const count = achievements.total ? `<small>${achievements.done}/${achievements.total}</small>` : '';
   const rows = newly.map((item, i) => {
     const gift = item.reward && item.reward.gift && ITEM_BY_ID[item.reward.gift];
-    const glyph = gift ? icon(uiItemIconName(gift, 'gear')) : icon('crown');
+    const glyph = gift ? uiKitIcon(gift) : icon('crown');
     return `<li class="an-item" style="--i:${i}" data-achv="${uiEsc(item.id)}">
         <b>${uiEsc(item.name)}</b>
         ${item.reward ? `<em class="an-reward ${gift ? 'gift' : 'title'}"><i aria-hidden="true">${glyph}</i>${uiEsc(uiRewardText(item.reward))}</em>` : ''}
