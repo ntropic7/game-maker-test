@@ -5,6 +5,7 @@
 import { mkdir, readFile, writeFile, copyFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flacToWav } from './flac.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] || resolve(root, 'artifacts/publish'));
@@ -20,9 +21,15 @@ for (const weight of ['400', '800']) {
   css = css.replace(from, `url(data:font/woff2;base64,${data})`);
 }
 await writeFile(resolve(out, 'src/style.css'), css);
-await copyFile(resolve(root, 'src/bundle.js'), resolve(out, 'src/bundle.js'));
-const tracks = (await readdir(resolve(root, 'assets/audio'))).filter(name => name.endsWith('.flac'));
-for (const track of tracks) await copyFile(resolve(root, 'assets/audio', track), resolve(out, 'assets/audio', track));
+// 아티팩트 서버는 .flac을 내려받기 파일로 다뤄 공개 링크에서는 내주지 않는다. 배포본에서만 WAV로 풀어 넣고 주소도 바꾼다
+const code = await readFile(resolve(root, 'src/bundle.js'), 'utf8');
+await writeFile(resolve(out, 'src/bundle.js'), code.replace(/(assets\/audio\/[\w-]+)\.flac/g, '$1.wav'));
+const tracks = [];
+for (const name of (await readdir(resolve(root, 'assets/audio'))).filter(file => file.endsWith('.flac'))) {
+  const track = name.replace('.flac', '.wav');
+  await writeFile(resolve(out, 'assets/audio', track), flacToWav(await readFile(resolve(root, 'assets/audio', name))));
+  tracks.push(track);
+}
 const sheets = (await readdir(resolve(root, 'assets/figures'))).filter(name => name.endsWith('.webp'));
 for (const sheet of sheets) await copyFile(resolve(root, 'assets/figures', sheet), resolve(out, 'assets/figures', sheet));
 
@@ -54,7 +61,7 @@ const page = `<!DOCTYPE html>
 `;
 await writeFile(resolve(out, 'index.html'), page);
 const files = { 'src/style.css': resolve(out, 'src/style.css'), 'src/bundle.js': resolve(out, 'src/bundle.js') };
-for (const track of tracks) files[`assets/audio/${track}`] = { from: resolve(out, 'assets/audio', track), contentType: 'audio/flac' };
+for (const track of tracks) files[`assets/audio/${track}`] = { from: resolve(out, 'assets/audio', track), contentType: 'audio/wav' };
 for (const sheet of sheets) files[`assets/figures/${sheet}`] = { from: resolve(out, 'assets/figures', sheet), contentType: 'image/webp' };
 await writeFile(resolve(out, 'files.json'), JSON.stringify(files, null, 1));
 // publish_files용 목록: 페이지 + 모든 파일(as = 내보내는 경로, path = 절대 경로)
