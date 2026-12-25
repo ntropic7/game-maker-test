@@ -3261,6 +3261,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
   .kc-name { font-size: 19px; }
   .kc-ready { font-size: 12.5px; }
   .kc-lines { font-size: 13.5px; line-height: 1.3; }
+  .kc-sum .kit-ic { width: 25px; height: 25px; }
+  .kc-op { font-size: 16px; }
   .kc-pips i { width: 10px; }
 }
 @media (max-width: 350px) {
