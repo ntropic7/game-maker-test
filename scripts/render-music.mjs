@@ -1,10 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { flacFromWav, flacToWav } from './flac.mjs';
 import { AUDIO_STAGE, AUDIO_FERRY, AUDIO_ACTS, audioActMix } from '../src/audio/audio.js';
 
 // 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal|shell-sting ...]
 // 인자가 없으면 전부 다시 만든다. 모든 음원은 고정 난수로 합성하므로 다시 만들어도 같은 바이트가 나온다.
 // v0.19: 보스곡(battle)은 아래 새 합성기로 다시 만든다(옛 구조곡·정비곡·새벽·금빛 종 코드는 그대로라 같은 바이트).
-// v0.21: acts(과수원 막 층 2개)는 이미 만든 과수원 층 WAV를 읽어 크기를 맞추고, village(마을 테마)는 정비곡 WAV를 읽어 크기를 맞춘다.
+// v0.21: acts(과수원 막 층 2개)는 이미 만든 과수원 층을 읽어 크기를 맞추고, village(마을 테마)는 정비곡을 읽어 크기를 맞춘다.
 const only = new Set(process.argv.slice(2));
 const STING_NAMES = ['levelup', 'evolve', 'chest', 'chestgold', 'horn', 'alarm', 'midboss-sting', 'rank', 'mission', 'achievement', 'act-sting', 'seal', 'shell-sting'];
 const want = name => !only.size || only.has(name) || (STING_NAMES.includes(name) && only.has('stings'));
@@ -69,8 +70,8 @@ for (let i = 0; i < samples.length; i++) {
   pcm.writeInt16LE(Math.round(value * 32767), 44 + i * 2);
 }
 await mkdir('assets/audio', { recursive: true });
-const file=`assets/audio/afterlight-${mood}-theme.wav`;
-await writeFile(file, pcm);
+const file=`assets/audio/afterlight-${mood}-theme.flac`;
+await writeFile(file, flacFromWav(pcm));
 console.log(JSON.stringify({ file, seconds, peak: .82, rms: Math.sqrt(energy / samples.length), bytes: pcm.length }));
 }
 
@@ -130,8 +131,8 @@ if (want('dawn')) {
     const value = samples[i] * .8 / peak * tail; energy += value * value;
     pcm.writeInt16LE(Math.round(value * 32767), 44 + i * 2);
   }
-  const file = 'assets/audio/afterlight-dawn-sting.wav';
-  await writeFile(file, pcm);
+  const file = 'assets/audio/afterlight-dawn-sting.flac';
+  await writeFile(file, flacFromWav(pcm));
   console.log(JSON.stringify({ file, seconds, peak: .8, rms: Math.sqrt(energy / samples.length), bytes: pcm.length }));
 }
 
@@ -241,8 +242,8 @@ if (want('gold')) {
     pcm.writeInt16LE(Math.round(l * 32767), 44 + i * 4);
     pcm.writeInt16LE(Math.round(r * 32767), 46 + i * 4);
   }
-  const file = 'assets/audio/afterlight-gold-sting.wav';
-  await writeFile(file, pcm);
+  const file = 'assets/audio/afterlight-gold-sting.flac';
+  await writeFile(file, flacFromWav(pcm));
   console.log(JSON.stringify({ file, seconds, channels: 2, rate, peak: .8, rms: Math.sqrt(energy / frames), bytes: pcm.length }));
 }
 
@@ -297,8 +298,8 @@ if (want('drums')) {
     const value = samples[i] * 0.8 / peak; energy += value * value;
     pcm.writeInt16LE(Math.round(value * 32767), 44 + i * 2);
   }
-  const file = 'assets/audio/afterlight-market-drums.wav';
-  await writeFile(file, pcm);
+  const file = 'assets/audio/afterlight-market-drums.flac';
+  await writeFile(file, flacFromWav(pcm));
   console.log(JSON.stringify({ file, beats: 16, samples: length, seconds: length / rate, peak: .8, rms: Math.sqrt(energy / length), bytes: pcm.length }));
 }
 
@@ -851,7 +852,7 @@ function phoneDbOf(x) {
   }
   return 10 * Math.log10(e / x.length + 1e-12);
 }
-// 22050Hz 모노 16비트 WAV로 쓴다. 넘는 표본은 잘라 내고 그 수를 알린다(0이어야 한다).
+// 22050Hz 모노 16비트로 쓴다(표본은 그대로 두고 FLAC으로 담는다). 넘는 표본은 잘라 내고 그 수를 알린다(0이어야 한다).
 async function saveMono(file, x, extra = {}) {
   const pcm = Buffer.alloc(44 + x.length * 2);
   pcm.write('RIFF'); pcm.writeUInt32LE(pcm.length - 8, 4); pcm.write('WAVEfmt ', 8);
@@ -865,7 +866,7 @@ async function saveMono(file, x, extra = {}) {
     energy += v * v;
     pcm.writeInt16LE(Math.round(v * 32767), 44 + i * 2);
   }
-  await writeFile(file, pcm);
+  await writeFile(file, flacFromWav(pcm));
   const info = { file, seconds: Math.round((x.length / SR) * 1000) / 1000, samples: x.length, peak: Math.round(peakOf(x) * 1000) / 1000, rms: Math.round(Math.sqrt(energy / x.length) * 10000) / 10000, lufs: Math.round(lufsOf(x) * 10) / 10, phone: Math.round(phoneDbOf(x) * 10) / 10, clipped, bytes: pcm.length, ...extra };
   console.log(JSON.stringify(info));
   return info;
@@ -1057,7 +1058,7 @@ if (want('stage')) {
     scaleBy(x, k);
     if (peakOf(x) > 0.97) softCeiling(x, 0.97);
   }
-  for (const name of AUDIO_STAGE.stems) await saveMono(`assets/audio/afterlight-orchard-${name}.wav`, stems[name], { stem: name, bpm: AUDIO_STAGE.bpm, beats: AUDIO_STAGE.beats });
+  for (const name of AUDIO_STAGE.stems) await saveMono(`assets/audio/afterlight-orchard-${name}.flac`, stems[name], { stem: name, bpm: AUDIO_STAGE.bpm, beats: AUDIO_STAGE.beats });
   for (let level = 0; level < AUDIO_STAGE.levels.length; level++) {
     const mix = mixAt(level);
     console.log(JSON.stringify({ stageLevel: level, lufs: Math.round(lufsOf(mix) * 10) / 10, phone: Math.round(phoneDbOf(mix) * 10) / 10, peak: Math.round(peakOf(mix) * 1000) / 1000 }));
@@ -1145,7 +1146,7 @@ if (want('midboss')) {
   music.add(at(8), jingHit({ f0: 82, seed: 75 }), 0.26);
   music.add(at(11, 8), riserFx(beat * 2, { from: 400, to: 6000, seed: 165 }), 0.16);
   const mix = sumInto(reverbLoop(drums.data, { room: 0.6, damp: 0.5, wet: 0.1 }), reverbLoop(music.data, { room: 0.8, damp: 0.4, wet: 0.24 }));
-  await saveMono('assets/audio/afterlight-midboss-theme.wav', master(lowShelfLoop(highpassLoop(mix, 30), 140, -4), { lufs: -15.8, ceiling: 0.9 }), { bpm, beats: bars * 4 });
+  await saveMono('assets/audio/afterlight-midboss-theme.flac', master(lowShelfLoop(highpassLoop(mix, 30), 140, -4), { lufs: -15.8, ceiling: 0.9 }), { bpm, beats: bars * 4 });
 }
 
 // ── 보스(장수풍뎅이) 곡 v0.19: 옛 곡과 같은 132BPM 64박(29.09초), A단조, 같은 진행(Am F G E)과 같은 주제 선율을 더 크게 편곡한다 ──
@@ -1207,7 +1208,7 @@ if (want('battle')) {
     }
   }
   const mix = sumInto(reverbLoop(drums.data, { room: 0.62, damp: 0.5, wet: 0.1 }), reverbLoop(music.data, { room: 0.8, damp: 0.4, wet: 0.22 }));
-  await saveMono('assets/audio/afterlight-battle-theme.wav', master(lowShelfLoop(highpassLoop(mix, 30), 140, -4), { lufs: -16.2, ceiling: 0.9 }), { bpm, beats: 64 });
+  await saveMono('assets/audio/afterlight-battle-theme.flac', master(lowShelfLoop(highpassLoop(mix, 30), 140, -4), { lufs: -16.2, ceiling: 0.9 }), { bpm, beats: 64 });
 }
 
 // ── v0.19 징글(한 번 재생, 22050Hz 모노). 모두 최고점 0.8로 맞추고, 실제 크기는 엔진이 정한다(효과음 버스) ──
@@ -1257,7 +1258,7 @@ function hornNote(midi, dur, { seed = 181 } = {}) {
 
 if (want('levelup')) {
   // 레벨업(1.4초): 위로 쓸리는 바람 → 가야금·종 C-E-G-C 아르페지오 → C장조 종 화음이 피고 반짝임이 흩어진다. 판마다 15번쯤 나므로 짧고 밝게.
-  await renderSting('assets/audio/afterlight-levelup-sting.wav', 1.4, x => {
+  await renderSting('assets/audio/afterlight-levelup-sting.flac', 1.4, x => {
     x.add(0, whooshFx(0.24, { from: 600, to: 5200, q: 1 }), 0.22);
     [72, 76, 79, 84].forEach((midi, i) => {
       x.add(0.09 + i * 0.05, gayageumNote(midi, 0.22, { ring: 0.6, bright: 1.05, seed: 7500 + i }), 0.34);
@@ -1271,7 +1272,7 @@ if (want('levelup')) {
 }
 if (want('evolve')) {
   // 진화 팡파르(3.4초): 북·징 충돌과 차오름 → 금관 '따-따-따-따안'(G C E G) → C장조 금관·합창 화음, 심벌, 위로 오르는 종과 반짝임.
-  await renderSting('assets/audio/afterlight-evolve-sting.wav', 3.4, x => {
+  await renderSting('assets/audio/afterlight-evolve-sting.flac', 3.4, x => {
     x.add(0, bukHit({ f0: 58, decay: 0.8, seed: 501 }), 0.28);
     x.add(0, jingHit({ f0: 87, dur: 3.2, seed: 503 }), 0.2);
     x.add(0.03, riserFx(0.85, { from: 400, to: 6500, seed: 505 }), 0.2);
@@ -1305,11 +1306,11 @@ function chestFlourish(x, gold) {
   x.add(0.13, bellNote(84, { decay: 1.2, tick: 0.3 }), 0.15);
   glitter(x, 0.25, 1.8, 16, { low: 98, gain: 0.07, seed: 637 });
 }
-if (want('chest')) await renderSting('assets/audio/afterlight-chest-sting.wav', 1.5, x => chestFlourish(x, false), { room: 0.8, wet: 0.26 });
-if (want('chestgold')) await renderSting('assets/audio/afterlight-chestgold-sting.wav', 2.4, x => chestFlourish(x, true), { room: 0.84, wet: 0.3 });
+if (want('chest')) await renderSting('assets/audio/afterlight-chest-sting.flac', 1.5, x => chestFlourish(x, false), { room: 0.8, wet: 0.26 });
+if (want('chestgold')) await renderSting('assets/audio/afterlight-chestgold-sting.flac', 2.4, x => chestFlourish(x, true), { room: 0.84, wet: 0.3 });
 if (want('horn')) {
   // 물결·중간 보스 경고 나팔(2.6초): 뿔피리 두 번(D3+A3, 둘째는 D4까지 겹쳐 더 크게)과 큰 북 굴림. 폰에서도 들리게 입술 울림 대역을 살렸다.
-  await renderSting('assets/audio/afterlight-horn-sting.wav', 2.6, x => {
+  await renderSting('assets/audio/afterlight-horn-sting.flac', 2.6, x => {
     [[50, 0.3], [57, 0.22]].forEach(([midi, g], i) => x.add(0, hornNote(midi, 0.95, { seed: 700 + i }), g));
     [[50, 0.34], [57, 0.26], [62, 0.16]].forEach(([midi, g], i) => x.add(1.2, hornNote(midi, 1.0, { seed: 710 + i }), g));
     x.add(0, jingHit({ f0: 80, dur: 2.4, seed: 721 }), 0.1);
@@ -1318,7 +1319,7 @@ if (want('horn')) {
 }
 if (want('alarm')) {
   // 등대 위험 경보(2초): 청동 종 '댕-댕-댕'(A5, 셋째가 가장 크다) 아래로 낮은 경고음이 부푼다. 다급하지만 귀를 찌르지 않게 한 번만.
-  await renderSting('assets/audio/afterlight-alarm-sting.wav', 2.0, x => {
+  await renderSting('assets/audio/afterlight-alarm-sting.flac', 2.0, x => {
     [[0, 0.8], [0.42, 0.85], [0.84, 1]].forEach(([t, g]) => x.add(t, bronzeBell(880, { decay: 0.8 }), 0.3 * g));
     x.add(0, stringNote(57, 1.5, { cutoff: 1400, attack: 0.5, vib: 10, seed: 741 }), 0.12);
     x.add(0, stringNote(64, 1.5, { cutoff: 1400, attack: 0.5, vib: 10, seed: 743 }), 0.08);
@@ -1326,7 +1327,7 @@ if (want('alarm')) {
 }
 if (want('midboss-sting')) {
   // 중간 보스 등장(3초): 큰 북 두 겹·징·바닥 떨어짐 → 단2도로 부딪는 금관(D3+Eb3) → 가시가 긁히는 쇳소리 → D단조 금관·합창 → 북 굴림이 곡으로 잇는다.
-  await renderSting('assets/audio/afterlight-midboss-sting.wav', 3.0, x => {
+  await renderSting('assets/audio/afterlight-midboss-sting.flac', 3.0, x => {
     x.add(0, bukHit({ f0: 52, decay: 0.9, seed: 801 }), 0.3);
     x.add(0, bukHit({ f0: 70, decay: 0.5, seed: 803 }), 0.22);
     x.add(0, kickHit({ f0: 120, f1: 30, decay: 0.5, click: 0.5, drive: 1.8, seed: 805 }), 0.24);
@@ -1533,7 +1534,7 @@ if (want('ferry')) {
     scaleBy(x, k);
     if (peakOf(x) > 0.97) softCeiling(x, 0.97);
   }
-  for (const name of AUDIO_FERRY.stems) await saveMono(`assets/audio/afterlight-ferry-${name}.wav`, stems[name], { stem: name, bpm: AUDIO_FERRY.bpm, beats: AUDIO_FERRY.beats });
+  for (const name of AUDIO_FERRY.stems) await saveMono(`assets/audio/afterlight-ferry-${name}.flac`, stems[name], { stem: name, bpm: AUDIO_FERRY.bpm, beats: AUDIO_FERRY.beats });
   for (let level = 0; level < AUDIO_FERRY.levels.length; level++) {
     const mix = mixAt(level);
     console.log(JSON.stringify({ ferryLevel: level, lufs: Math.round(lufsOf(mix) * 10) / 10, phone: Math.round(phoneDbOf(mix) * 10) / 10, peak: Math.round(peakOf(mix) * 1000) / 1000 }));
@@ -1613,11 +1614,11 @@ if (want('rank')) {
       x.add(0.1, whooshFx(1.2, { from: 400, to: 900, q: 0.7, seed: 4415 }), 0.05);
     }],
   };
-  for (const [grade, [seconds, compose]] of Object.entries(RANK)) await renderSting(`assets/audio/afterlight-rank-${grade}.wav`, seconds, compose, { room: 0.84, wet: 0.3 });
+  for (const [grade, [seconds, compose]] of Object.entries(RANK)) await renderSting(`assets/audio/afterlight-rank-${grade}.flac`, seconds, compose, { room: 0.84, wet: 0.3 });
 }
 if (want('mission')) {
   // 구조 목표 달성(1.8초): 풍물 잔치 — 꽹과리 '깽 깽 깨갱' + 북 '덩 덩' + 날라리(태평소) 짧은 가락 G-C-D-E + 종.
-  await renderSting('assets/audio/afterlight-mission-sting.wav', 1.8, x => {
+  await renderSting('assets/audio/afterlight-mission-sting.flac', 1.8, x => {
     [[0, 0.14], [0.22, 0.12], [0.44, 0.1], [0.55, 0.14]].forEach(([t, g], i) => x.add(t, kkwaengHit({ damped: i < 2, seed: 4501 + i }), g));
     [[0, 0.17], [0.44, 0.2]].forEach(([t, g], i) => x.add(t, bukHit({ f0: 70, decay: 0.4, seed: 4510 + i }), g));
     [[0.06, 67, 0.12], [0.2, 72, 0.12], [0.34, 74, 0.12], [0.48, 76, 0.75]].forEach(([t, midi, len], i) => x.add(t, reedNote(midi, len, { seed: 4520 + i }), 0.27));
@@ -1627,7 +1628,7 @@ if (want('mission')) {
 }
 if (want('achievement')) {
   // 도전 과제 달성(1.4초): 맑은 첼레스타 종 E6-G6-C7 위로 반짝임과 가벼운 바람, 끝에 높은 종 하나.
-  await renderSting('assets/audio/afterlight-achievement-sting.wav', 1.4, x => {
+  await renderSting('assets/audio/afterlight-achievement-sting.flac', 1.4, x => {
     x.add(0, whooshFx(0.3, { from: 1200, to: 6000, q: 0.9, seed: 4601 }), 0.12);
     [88, 91, 96].forEach((midi, i) => x.add(0.08 + i * 0.07, bellNote(midi, { decay: 0.9, tick: 0.3 }), 0.2));
     [76, 79, 84].forEach((midi, i) => x.add(0.08, padNote(midi, 0.6, { cutoff: 3000, attack: 0.04, rel: 0.5, seed: 4610 + i }), 0.05));
@@ -1637,9 +1638,9 @@ if (want('achievement')) {
 }
 
 // ───────────── v0.21 막 음악(과수원 층 위의 2막·3막 층) · 마을 테마 · 막 전환 징 · 봉인 맡김 ─────────────
-// 22050Hz 모노 16비트 WAV를 읽는다(이미 만든 과수원 층·정비곡과 크기를 맞추려고).
+// 22050Hz 모노 16비트 음원을 읽는다(이미 만든 과수원 층·정비곡과 크기를 맞추려고).
 async function readMono(file) {
-  const data = await readFile(file);
+  const data = flacToWav(await readFile(file));
   const channels = data.readUInt16LE(22), frames = data.readUInt32LE(40) / (channels * 2);
   const x = new Float32Array(frames);
   for (let i = 0; i < frames; i++) x[i] = data.readInt16LE(44 + i * channels * 2) / 32768;
@@ -1675,7 +1676,7 @@ function windBell(midi, { seed = 251 } = {}) {
 //   해금은 A(가야금 주제)에서는 주제 사이를 내려가며 받고, B(대금)에서는 대금 아래에서 길게 반대로 움직인다(같은 음역을 피한다).
 // act3 「새벽 직전」: 장구 16분 몰이(박마다 세게, 4마디 문장 안에서 점점 세게) + 매 박 북과 다음 마디로 당기는 '두둥' + 8마디 끝 북 몰아치기
 //   + 높은 E6 새벽빛 지속음(8마디에 걸쳐 부푼다). E는 진행의 모든 화음에 어울리는 음(딸림)이라 선율과 부딪지 않는다.
-// 크기: 이미 만든 과수원 층 WAV를 읽어 엔진과 같은 조건(AUDIO_STAGE 단계 표 + audioActMix)으로 합을 재고, 막 층의 K가중 크기를 ACT_LUFS로 둔다.
+// 크기: 이미 만든 과수원 층을 읽어 엔진과 같은 조건(AUDIO_STAGE 단계 표 + audioActMix)으로 합을 재고, 막 층의 K가중 크기를 ACT_LUFS로 둔다.
 if (want('acts')) {
   const beat = 60 / AUDIO_STAGE.bpm, barS = beat * 4, seconds = beat * AUDIO_STAGE.beats;
   const s16 = beat / 4, s8 = beat / 2;
@@ -1736,7 +1737,7 @@ if (want('acts')) {
   };
   const stems = {};
   for (const name of AUDIO_STAGE.stems) {
-    stems[name] = await readMono(`assets/audio/afterlight-orchard-${name}.wav`);
+    stems[name] = await readMono(`assets/audio/afterlight-orchard-${name}.flac`);
     if (stems[name].length !== length) throw new Error(`과수원 ${name} 층 길이 ${stems[name].length} ≠ ${length}`);
   }
   // 막 층 크기(K가중 LUFS): 한밤 층은 바탕 층(-24.2)보다 조금 크게 깔리는 배경색, 새벽 직전 층은 북·장구가 또렷하게(중음이 많아 같은 LUFS면 더 크게 들린다).
@@ -1745,7 +1746,7 @@ if (want('acts')) {
     scaleBy(x, 10 ** ((ACT_LUFS[name] - lufsOf(x)) / 20));
     if (peakOf(x) > 0.97) softCeiling(x, 0.97);
   }
-  for (const name of AUDIO_ACTS.layers) await saveMono(`assets/audio/afterlight-orchard-${name}.wav`, layers[name], { layer: name, bpm: AUDIO_STAGE.bpm, beats: AUDIO_STAGE.beats, ...seamOf(layers[name]) });
+  for (const name of AUDIO_ACTS.layers) await saveMono(`assets/audio/afterlight-orchard-${name}.flac`, layers[name], { layer: name, bpm: AUDIO_STAGE.bpm, beats: AUDIO_STAGE.beats, ...seamOf(layers[name]) });
   // 엔진과 같은 단계 합(층 음량·저역통과 + 막 층 음량)을 막·단계마다 잰다(LUFS·폰 대역 dB·최고점).
   const cutCache = new Map();
   const cutStem = (name, cut) => {
@@ -1897,18 +1898,18 @@ if (want('village')) {
   const shaped = lowShelfLoop(highpassLoop(mix, 35), 140, -3);
   // 크기: 제목·결과의 정비곡에서 마을로 넘어갈 때 튀지 않게 맞춘다. 마을 테마는 대금·가야금 중음이 많아 전 대역(LUFS)을 같게 하면
   // 폰 대역에서 약 3dB 크게 들렸다 → 전 대역 차와 폰 대역 차를 반반 나누는 배율을 쓴다(둘 다 ±1.5dB 안).
-  const restTheme = await readMono('assets/audio/afterlight-rest-theme.wav');
+  const restTheme = await readMono('assets/audio/afterlight-rest-theme.flac');
   const reference = { lufs: lufsOf(restTheme), phone: phoneDbOf(restTheme) };
   const lift = ((reference.lufs - lufsOf(shaped)) + (reference.phone - phoneDbOf(shaped))) / 2;
   const out = master(shaped, { lufs: lufsOf(shaped) + lift, ceiling: 0.9 });
   const partDb = Object.fromEntries(Object.entries(parts).map(([name, x]) => [name, dbOf(lufsOf(x) - lufsOf(mix))]));
-  await saveMono('assets/audio/afterlight-village-theme.wav', out, { bpm: 60, beats: 48, meter: '12/8', vsRest: { lufs: dbOf(lufsOf(out) - reference.lufs), phone: dbOf(phoneDbOf(out) - reference.phone) }, partDb, ...seamOf(out) });
+  await saveMono('assets/audio/afterlight-village-theme.flac', out, { bpm: 60, beats: 48, meter: '12/8', vsRest: { lufs: dbOf(lufsOf(out) - reference.lufs), phone: dbOf(phoneDbOf(out) - reference.phone) }, partDb, ...seamOf(out) });
 }
 
 // ── v0.21 막 전환 징(한 번 재생). 2막은 밤이 깊어지는 내림, 3막은 새벽을 향해 밀고 가는 오름. 둘 다 A단조로 끝나 곡으로 이어진다 ──
 if (want('act-sting')) {
   // 2막 「한밤」(3.2초): 낮은 징·북 → 하늘이 어두워지는 내려가는 바람 → 해금 하행 E5-D5-C5-A4(미끄러지며) 위로 달빛 종 둘, 아래로 낮은 활(A2·E3).
-  await renderSting('assets/audio/afterlight-act2-sting.wav', 3.2, x => {
+  await renderSting('assets/audio/afterlight-act2-sting.flac', 3.2, x => {
     x.add(0, jingHit({ f0: 82, dur: 3.1, seed: 6801 }), 0.36);
     x.add(0, bukHit({ f0: 55, decay: 0.9, seed: 6803 }), 0.3);
     x.add(0.02, whooshFx(1.4, { from: 1800, to: 300, q: 0.7, seed: 6805 }), 0.08);
@@ -1919,7 +1920,7 @@ if (want('act-sting')) {
   }, { room: 0.88, wet: 0.36 });
   // 3막 「새벽 직전」(3초): 징·북 '둥-둥'(북 테 '딱'을 겹쳐 폰에서도 들리게) → 장구 몰이 → 날라리 부름 A4-C5-E5-A5(길게)
   // + 동쪽이 붉어지는 차오름 → 북·장구 몰아치기가 곡으로 잇는다. 낮은 북·징만 크면 폰에서 12dB쯤 작게 들려(첫 렌더) 날라리·장구를 앞에 세웠다.
-  await renderSting('assets/audio/afterlight-act3-sting.wav', 3.0, x => {
+  await renderSting('assets/audio/afterlight-act3-sting.flac', 3.0, x => {
     x.add(0, jingHit({ f0: 98, dur: 2.9, seed: 6901 }), 0.24);
     x.add(0, bukHit({ f0: 60, decay: 0.7, seed: 6903 }), 0.22);
     x.add(0, jangguHit('deok', { seed: 6904 }), 0.3);
@@ -1938,7 +1939,7 @@ if (want('act-sting')) {
 // 정점을 0.5초 안에 두어, 같은 순간 열리는 등불 상자 룰렛의 당첨음(1.2초)과 겹치지 않게 한다. C장조라 맡기기 폭발 화음과 맞는다.
 // 폰 대역에서 금빛 상자 당첨음만큼 크게 들리도록 가야금·날라리·금관·종을 앞에 두고 징·북의 낮은 울림은 받쳐 주기만 한다.
 if (want('seal')) {
-  await renderSting('assets/audio/afterlight-seal-sting.wav', 2.4, x => {
+  await renderSting('assets/audio/afterlight-seal-sting.flac', 2.4, x => {
     x.add(0, jingHit({ f0: 110, dur: 2.3, seed: 7001 }), 0.2);
     x.add(0, bukHit({ f0: 64, decay: 0.6, seed: 7003 }), 0.22);
     x.add(0, cymbalHit({ decay: 1.0, seed: 7005 }), 0.14);
@@ -1982,7 +1983,7 @@ function shatterNoise(dur, { seed = 257 } = {}) {
 // 높은 종이 쏟아지며 C장조 합창·금관이 빛처럼 차오른다. 맡기기 폭발(C장조)과 같은 순간·같은 조라 겹쳐도 맑다.
 // 정점(유리·종)은 0.3초 안이고, 유리·종처럼 높은 소리가 많아 폰 스피커에서도 크게 들린다.
 if (want('shell-sting')) {
-  await renderSting('assets/audio/afterlight-shell-sting.wav', 2.8, x => {
+  await renderSting('assets/audio/afterlight-shell-sting.flac', 2.8, x => {
     x.add(0, kickHit({ f0: 110, f1: 34, decay: 0.45, click: 0.6, drive: 1.8, seed: 7101 }), 0.3);
     x.add(0, shatterNoise(0.5, { seed: 7103 }), 0.32);
     const rand = makeRandom(7105);

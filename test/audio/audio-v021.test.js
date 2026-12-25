@@ -1,4 +1,4 @@
-// v0.21 「성장과 10분 한 판」 소리 검사(가짜 AudioContext + 실제 WAV). 설계: docs/design/afterlight-v021-growth.md §7·§10.2.
+// v0.21 「성장과 10분 한 판」 소리 검사(가짜 AudioContext + 실제 음원). 설계: docs/design/afterlight-v021-growth.md §7·§10.2.
 // 막 음악(과수원 층 위의 2막·3막 층: 쓸 때 디코딩, 루프 위치 맞추기, 2.5초 올리기, 긴장도 배율), 막 전환 징과 쉼표(등대 종·긴장도 낮추기),
 // 마을 테마(setScene, 쓸 때 디코딩·떠나면 놓기), 새 사건 소리(봉인·일어서기·둥지·마을·새 적·왕거미 패턴·전설 무기)와 이름 표,
 // 그리고 render-music.mjs가 만든 새 음원(형식·길이·이음매·크기 예산·음량 균형)을 본다.
@@ -8,6 +8,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createAudio, AUDIO_STAGE, AUDIO_ACTS, AUDIO_SCENES, audioActMix } from '../../src/audio/audio.js';
 import { playCue, musicIntensity, SCENE_MUSIC } from '../../src/audio/cues.js';
 import { FakeContext, NoPannerContext, fakeFetch, fetched, unlocked, paramValueAt } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
 const asset = name => new URL(`../../assets/audio/${name}`, import.meta.url);
 const ORCHARD = { night: { id: 'orchard', boss: 'beetle' }, player: { x: 500, y: 800 } };
@@ -19,7 +20,7 @@ const made = (ctx, fn) => {
   return ctx.created.sources - before;
 };
 const stageStems = (ctx, from = 0) => ctx.bufferSources.slice(from).filter(source => /orchard-(base|rhythm|melody|tension)/.test(source.buffer?.url || ''));
-const actSources = (ctx, layer, from = 0) => ctx.bufferSources.slice(from).filter(source => source.buffer?.url === `assets/audio/afterlight-orchard-${layer}.wav`);
+const actSources = (ctx, layer, from = 0) => ctx.bufferSources.slice(from).filter(source => source.buffer?.url === `assets/audio/afterlight-orchard-${layer}.flac`);
 const stingSources = (ctx, file) => ctx.bufferSources.filter(source => source.buffer?.url === `assets/audio/${file}`);
 // 걷어 내지 않은(시작 전에 멈추지 않은) 발진기
 const sounding = oscillator => oscillator.stoppedAt === null || oscillator.stoppedAt > oscillator.startedAt;
@@ -172,7 +173,7 @@ test('막 전환: actChange는 막 징글을 지금 곡의 다음 박에 울리�
   const [stem] = stageStems(ctx);
   advance(7.37);
   playCue(audio, { type: 'actChange', act: 2, name: '한밤' }, ORCHARD);
-  const [sting] = stingSources(ctx, 'afterlight-act2-sting.wav');
+  const [sting] = stingSources(ctx, 'afterlight-act2-sting.flac');
   assert.ok(sting, '2막 징글');
   const beats = (sting.startedAt - stem.startedAt) / (60 / AUDIO_STAGE.bpm);
   assert.ok(Math.abs(beats - Math.round(beats)) < 1e-6 && sting.startedAt >= ctx.currentTime + 0.05 - 1e-9, `박에 맞춘다(${beats})`);
@@ -181,7 +182,7 @@ test('막 전환: actChange는 막 징글을 지금 곡의 다음 박에 울리�
   assert.ok(audio.status().duck.depth >= 0.4);
   advance(5);
   playCue(audio, { type: 'actChange', act: 3 }, ORCHARD);
-  assert.equal(stingSources(ctx, 'afterlight-act3-sting.wav').length, 1, '3막은 제 징글');
+  assert.equal(stingSources(ctx, 'afterlight-act3-sting.flac').length, 1, '3막은 제 징글');
   // HUD의 막: 징글 없이 층만
   audio.music('rescue');
   advance(5);
@@ -218,7 +219,7 @@ test('막 사이 쉼표: 등대 종을 막 수만큼 치되 같은 순간 징이
   playCue(audio, { type: 'actBreak', act: 2, dur: 10 }, ORCHARD);
   playCue(audio, { type: 'actChange', act: 2, name: '한밤' }, ORCHARD);
   await settle();
-  const [sting] = stingSources(ctx, 'afterlight-act2-sting.wav');
+  const [sting] = stingSources(ctx, 'afterlight-act2-sting.flac');
   const bells = ctx.oscillators.slice(from).filter(osc => Math.abs(osc.pitch - 220) < 1e-6);
   const live = bells.filter(sounding).sort((a, b) => a.startedAt - b.startedAt);
   assert.equal(live.length, 2, `2막은 종 두 번(${bells.length}개 중 살아 있는 것)`);
@@ -289,7 +290,7 @@ test('왕거미: 왕밤송이와 같은 사건 이름에 kind queenSpider가 붙
   // 등장은 중간 보스 징글을 4도 아래(0.75배)로, 왕밤송이는 원래 빠르기
   advance(4);
   playCue(audio, { type: 'midbossSpawn', kind: 'queenSpider' }, ORCHARD);
-  const spawn = stingSources(ctx, 'afterlight-midboss-sting.wav');
+  const spawn = stingSources(ctx, 'afterlight-midboss-sting.flac');
   assert.equal(spawn[spawn.length - 1].playbackRate.value, 0.75);
   assert.equal(audio.status().track, 'midboss', '왕거미도 중간 보스 곡');
   // 거미줄 부채는 덩이 수만큼 '퉤'가 왼쪽에서 오른쪽으로
@@ -372,14 +373,14 @@ test('봉인 상자·일어서기·둥지·막 선물: 맡김은 큰 징글(전�
   audio.music('rescue');
   advance(2);
   playCue(audio, { type: 'sealBanked', weapon: 'orbit', legend: false }, ORCHARD);
-  const [seal] = stingSources(ctx, 'afterlight-seal-sting.wav');
+  const [seal] = stingSources(ctx, 'afterlight-seal-sting.flac');
   assert.ok(seal && Math.abs(seal.outputs[0].gain.value - 0.95) < 1e-9);
   assert.ok(Math.abs(seal.startedAt - (ctx.currentTime + 0.12)) < 1e-9, '맡기기 폭발 바로 뒤');
   assert.ok(audio.status().duck.depth >= 0.6, '음악을 크게 낮춘다');
   advance(3);
-  const golds = stingSources(ctx, 'afterlight-gold-sting.wav').length;
+  const golds = stingSources(ctx, 'afterlight-gold-sting.flac').length;
   playCue(audio, { type: 'sealBanked', weapon: 'milkyway', legend: true }, ORCHARD);
-  const gold = stingSources(ctx, 'afterlight-gold-sting.wav');
+  const gold = stingSources(ctx, 'afterlight-gold-sting.flac');
   assert.equal(gold.length, golds + 1);
   assert.equal(gold[gold.length - 1].playbackRate.value, 1.5);
   advance(3);
@@ -401,10 +402,10 @@ test('봉인 상자·일어서기·둥지·막 선물: 맡김은 큰 징글(전�
   assert.ok(gonePeak <= 0.035, `사라짐은 작게(${gonePeak})`);
   // 막 선물: 레벨업 징글을 쓰지 않고, 대금 두 음 부름(G4 → C5)이 있다
   advance(3);
-  const levelups = stingSources(ctx, 'afterlight-levelup-sting.wav').length;
+  const levelups = stingSources(ctx, 'afterlight-levelup-sting.flac').length;
   const from = ctx.oscillators.length;
   playCue(audio, { type: 'actGift' }, ORCHARD);
-  assert.equal(stingSources(ctx, 'afterlight-levelup-sting.wav').length, levelups);
+  assert.equal(stingSources(ctx, 'afterlight-levelup-sting.flac').length, levelups);
   const call = ctx.oscillators.slice(from).filter(osc => osc.type === 'triangle' && [-5, 0].some(semi => Math.abs(osc.pitch - noteHz(semi)) < 1e-6));
   assert.ok(call.length >= 2, '대금 부름');
   // 일어서기: 큰 순간(음악을 낮춘다)
@@ -477,7 +478,7 @@ test('마을 소리: 훈련 구매는 단계가 오를수록 높은 종, 봉인 
 
 // ── 음원(render-music.mjs 결과) ──
 function readWav(file) {
-  const data = readFileSync(asset(file));
+  const data = flacToWav(readFileSync(asset(file)));
   assert.equal(data.toString('ascii', 0, 4), 'RIFF', file);
   assert.equal(data.readUInt16LE(20), 1, `${file} PCM`);
   assert.equal(data.readUInt16LE(34), 16, `${file} 16비트`);
@@ -556,12 +557,12 @@ function lufs(x, rate = 22050) {
   return L(gated.reduce((sum, p) => sum + p, 0) / gated.length);
 }
 
-const LAYER_FILES = AUDIO_ACTS.layers.map(layer => `afterlight-orchard-${layer}.wav`);
-const STINGS = { act2: ['afterlight-act2-sting.wav', 3.2], act3: ['afterlight-act3-sting.wav', 3.0], seal: ['afterlight-seal-sting.wav', 2.4] };
-const NEW_FILES = [...LAYER_FILES, 'afterlight-village-theme.wav', ...Object.values(STINGS).map(([file]) => file)];
+const LAYER_FILES = AUDIO_ACTS.layers.map(layer => `afterlight-orchard-${layer}.flac`);
+const STINGS = { act2: ['afterlight-act2-sting.flac', 3.2], act3: ['afterlight-act3-sting.flac', 3.0], seal: ['afterlight-seal-sting.flac', 2.4] };
+const NEW_FILES = [...LAYER_FILES, 'afterlight-village-theme.flac', ...Object.values(STINGS).map(([file]) => file)];
 
-test('막 층 WAV 2개: 과수원 층과 같은 형식(22050Hz 모노 16비트)·같은 길이(120BPM 64박 = 705600표본), 클리핑 없음, 루프 이음매', () => {
-  const stem = readWav('afterlight-orchard-base.wav');
+test('막 층 음원 2개: 과수원 층과 같은 형식(22050Hz 모노 16비트)·같은 길이(120BPM 64박 = 705600표본), 클리핑 없음, 루프 이음매', () => {
+  const stem = readWav('afterlight-orchard-base.flac');
   for (const file of LAYER_FILES) {
     const { channels, rate, frames, x } = readWav(file);
     assert.equal(channels, 1, file);
@@ -574,8 +575,8 @@ test('막 층 WAV 2개: 과수원 층과 같은 형식(22050Hz 모노 16비트)�
   }
 });
 
-test('마을 테마 WAV: 22050Hz 모노 16비트, 40~60초 루프(12/8 60BPM 48박 = 48초), 클리핑 없음, 이음매, 크기는 정비곡과 전 대역·폰 대역 모두 ±1.5dB', () => {
-  const { channels, rate, frames, x } = readWav('afterlight-village-theme.wav');
+test('마을 테마 음원: 22050Hz 모노 16비트, 40~60초 루프(12/8 60BPM 48박 = 48초), 클리핑 없음, 이음매, 크기는 정비곡과 전 대역·폰 대역 모두 ±1.5dB', () => {
+  const { channels, rate, frames, x } = readWav('afterlight-village-theme.flac');
   assert.equal(channels, 1);
   assert.equal(rate, 22050);
   assert.equal(frames, 48 * 22050);
@@ -583,14 +584,14 @@ test('마을 테마 WAV: 22050Hz 모노 16비트, 40~60초 루프(12/8 60BPM 48�
   const peak = peakOf(x);
   assert.ok(peak > 0.2 && peak < 0.95, `최고점 ${peak}`);
   assert.ok(seamOk(x), '이음매');
-  const rest = readWav('afterlight-rest-theme.wav');
+  const rest = readWav('afterlight-rest-theme.flac');
   const full = lufs(x) - lufs(rest.x);
   const phone = phoneDb(x) - phoneDb(rest.x);
   assert.ok(Math.abs(full) <= 1.5, `마을 테마 - 정비곡(전 대역) ${full.toFixed(2)}dB`);
   assert.ok(Math.abs(phone) <= 1.5, `마을 테마 - 정비곡(폰 대역) ${phone.toFixed(2)}dB`);
 });
 
-test('v0.21 징글 WAV(막 전환 2·봉인 맡김): 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다', () => {
+test('v0.21 징글 음원(막 전환 2·봉인 맡김): 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다', () => {
   for (const [name, [file, seconds]] of Object.entries(STINGS)) {
     const { channels, rate, frames, x } = readWav(file);
     assert.equal(channels, 1, name);
@@ -602,12 +603,12 @@ test('v0.21 징글 WAV(막 전환 2·봉인 맡김): 길이, 최고점 0.8, 0 �
 
 test('v0.21 새 음원 크기 예산: 막 층 2 + 마을 테마 + 징글 3의 합이 6MB 이하', () => {
   const total = NEW_FILES.reduce((sum, file) => sum + statSync(asset(file)).size, 0);
-  assert.ok(total <= 6_000_000, `v0.21 새 WAV ${total} bytes`);
+  assert.ok(total <= 6_000_000, `v0.21 새 음원 ${total} bytes`);
 });
 
 test('음량 균형: 막 층이 더해져도 곡 크기는 조금만 오르고(2막 +0.3~2dB, 3막 +0.5~2.5dB, 3막 우두머리도 +3dB 안), 줄어든 강도(고요·싸움)에서도 막 층이 묻히지 않는다', () => {
-  const stems = Object.fromEntries(AUDIO_STAGE.stems.map(stem => [stem, readWav(`afterlight-orchard-${stem}.wav`).x]));
-  const layers = Object.fromEntries(AUDIO_ACTS.layers.map(layer => [layer, readWav(`afterlight-orchard-${layer}.wav`).x]));
+  const stems = Object.fromEntries(AUDIO_STAGE.stems.map(stem => [stem, readWav(`afterlight-orchard-${stem}.flac`).x]));
+  const layers = Object.fromEntries(AUDIO_ACTS.layers.map(layer => [layer, readWav(`afterlight-orchard-${layer}.flac`).x]));
   const length = stems.base.length;
   const cut = new Map();
   const stemsOnly = level => {
@@ -651,7 +652,7 @@ test('음량 균형: 막 층이 더해져도 곡 크기는 조금만 오르고(2
   }
   // 막 전환 징의 재생 크기(AUDIO_ACTS.stings 음량)는 다른 알림 징글(물결 나팔 0.75)과 전 대역·폰 대역 모두 ±3dB 안,
   // 봉인 맡김(0.95)은 폰 대역에서 금빛 상자 당첨음(0.8)보다 작지 않게(크고 기쁘게)
-  const hornWav = readWav('afterlight-horn-sting.wav').x;
+  const hornWav = readWav('afterlight-horn-sting.flac').x;
   const horn = { full: lufs(hornWav) + 20 * Math.log10(0.75), phone: phoneDb(hornWav) + 20 * Math.log10(0.75) };
   for (const n of [2, 3]) {
     const { sting, gain } = AUDIO_ACTS.stings[n];
@@ -661,6 +662,6 @@ test('음량 균형: 막 층이 더해져도 곡 크기는 조금만 오르고(2
     assert.ok(Math.abs(full) <= 3 && Math.abs(phone) <= 3, `${n}막 징글 - 나팔: 전 대역 ${full.toFixed(1)}dB, 폰 ${phone.toFixed(1)}dB`);
   }
   const seal = phoneDb(readWav(STINGS.seal[0]).x) + 20 * Math.log10(0.95);
-  const chestGold = phoneDb(readWav('afterlight-chestgold-sting.wav').x) + 20 * Math.log10(0.8);
+  const chestGold = phoneDb(readWav('afterlight-chestgold-sting.flac').x) + 20 * Math.log10(0.8);
   assert.ok(seal >= chestGold - 1, `봉인 맡김 폰 ${seal.toFixed(1)} vs 금빛 상자 ${chestGold.toFixed(1)}`);
 });

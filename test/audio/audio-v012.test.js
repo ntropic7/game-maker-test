@@ -7,9 +7,10 @@ import { readFileSync } from 'node:fs';
 import { createAudio } from '../../src/audio/audio.js';
 import { playCue } from '../../src/audio/cues.js';
 import { FakeContext, NoPannerContext, fakeFetch, fetched, unlocked, ALL_DECODED } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
-const GOLD_URL = 'assets/audio/afterlight-gold-sting.wav';
-const DRUMS_URL = 'assets/audio/afterlight-market-drums.wav';
+const GOLD_URL = 'assets/audio/afterlight-gold-sting.flac';
+const DRUMS_URL = 'assets/audio/afterlight-market-drums.flac';
 const BEAT = 60 / 120; // v0.19: 장날 북은 1탄 과수원 층과 같은 120BPM
 
 // v0.12 엔진 계약서 3절의 사건 전체와 필드 변형.
@@ -372,9 +373,10 @@ test('손주 찾기 차임은 찾은 순서(1~4)마다 올라가고, 사건 예�
   assert.ok(ctx.panners[first].pan.events[0][1] < 0 && ctx.panners.length - first >= 6, '위치를 모르면 왼쪽이 부르고 오른쪽이 받는다');
 });
 
-test('금빛 종 WAV: 1.5초 16비트 PCM, 400KB 이하, 클리핑 없음, 0에서 시작해 0으로 끝난다', () => {
-  const data = readFileSync(new URL(`../../${GOLD_URL}`, import.meta.url));
-  assert.ok(data.length <= 400 * 1024, `${data.length} bytes`);
+test('금빛 종 음원: 1.5초 16비트 PCM, 400KB 이하, 클리핑 없음, 0에서 시작해 0으로 끝난다', () => {
+  const file = readFileSync(new URL(`../../${GOLD_URL}`, import.meta.url));
+  assert.ok(file.length <= 400 * 1024, `${file.length} bytes`);
+  const data = flacToWav(file);
   assert.equal(data.toString('ascii', 0, 4), 'RIFF');
   assert.equal(data.toString('ascii', 8, 16), 'WAVEfmt ');
   assert.equal(data.readUInt16LE(20), 1, 'PCM');
@@ -392,9 +394,10 @@ test('금빛 종 WAV: 1.5초 16비트 PCM, 400KB 이하, 클리핑 없음, 0에�
   }
 });
 
-test('장날 북 WAV: 120BPM 정확히 16박(22050Hz 176400샘플 = 8초), 400KB 이하, 클리핑 없음', () => {
-  const data = readFileSync(new URL(`../../${DRUMS_URL}`, import.meta.url));
-  assert.ok(data.length <= 400 * 1024, `${data.length} bytes`);
+test('장날 북 음원: 120BPM 정확히 16박(22050Hz 176400샘플 = 8초), 400KB 이하, 클리핑 없음', () => {
+  const file = readFileSync(new URL(`../../${DRUMS_URL}`, import.meta.url));
+  assert.ok(file.length <= 400 * 1024, `${file.length} bytes`);
+  const data = flacToWav(file);
   assert.equal(data.toString('ascii', 0, 4), 'RIFF');
   assert.equal(data.readUInt16LE(20), 1, 'PCM');
   assert.equal(data.readUInt16LE(34), 16);

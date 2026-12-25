@@ -10,6 +10,7 @@ import { playCue } from '../../src/audio/cues.js';
 import { startNight, stepNight, drainEvents, chooseCard, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { FakeContext, NoPannerContext, NoConvolverContext, fakeFetch, unlocked, paramValueAt, looseTimeout } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
 const FERRY = { night: { id: 'ferry', boss: 'heron' }, player: { x: 560, y: 1000 } };
 const ORCHARD = { night: { id: 'orchard', boss: 'beetle' }, player: { x: 500, y: 800 } };
@@ -566,7 +567,7 @@ test('끄기와 대체 경로: 효과음을 끄면 물소리도 꺼지고(안개
   assert.equal(waterSources(element.ctx).length, 1, '물소리는 WebAudio로 그대로 흐른다');
 });
 
-// 실제 곡(구조곡·보스곡 WAV)을 안개 경로(저역통과·셸프·음량, Web Audio 명세의 계수)로 걸러 폰 대역(350Hz~9kHz)의 크기를 잰다.
+// 실제 곡(구조곡·보스곡 음원)을 안개 경로(저역통과·셸프·음량, Web Audio 명세의 계수)로 걸러 폰 대역(350Hz~9kHz)의 크기를 잰다.
 // 안개는 '더 차분하게'지만 묻히지 않아야 하고(-1~-3dB), 최고점은 원음보다 낮아 클리핑 여유가 줄지 않는다.
 function biquad(type, f0, Q, gainDb, rate) {
   const w0 = (2 * Math.PI * f0) / rate;
@@ -605,7 +606,7 @@ function biquad(type, f0, Q, gainDb, rate) {
 }
 test('안개 믹스 수치를 실제 곡으로 잰다: 폰 대역 1~3dB 차분해지고(묻히지 않음) 최고점은 낮아진다', () => {
   for (const name of ['rescue', 'battle']) {
-    const wav = readFileSync(new URL(`../../assets/audio/afterlight-${name}-theme.wav`, import.meta.url));
+    const wav = flacToWav(readFileSync(new URL(`../../assets/audio/afterlight-${name}-theme.flac`, import.meta.url)));
     const rate = wav.readUInt32LE(24);
     const x = new Float32Array((wav.length - 44) / 2);
     for (let i = 0; i < x.length; i++) x[i] = wav.readInt16LE(44 + i * 2) / 32768;

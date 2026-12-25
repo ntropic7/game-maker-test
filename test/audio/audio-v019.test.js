@@ -1,4 +1,4 @@
-// v0.19 1탄 「불씨 과수원」 완성판 소리 검사(가짜 AudioContext + 실제 WAV).
+// v0.19 1탄 「불씨 과수원」 완성판 소리 검사(가짜 AudioContext + 실제 음원).
 // 새 사건 소리·잦은 사건 거르기·빛 방울 음계, 적응형 배경음(과수원 층 4개·긴장도·중간 보스 곡·보스곡), 징글과 대체 합성,
 // 그리고 render-music.mjs가 만든 음원(층 정렬·길이·크기 예산·음량)을 본다.
 import { test } from 'node:test';
@@ -9,18 +9,19 @@ import { playCue, musicIntensity } from '../../src/audio/cues.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { FakeContext, NoPannerContext, fakeFetch, unlocked, paramValueAt } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
 const asset = name => new URL(`../../assets/audio/${name}`, import.meta.url);
 const STING_FILES = {
-  levelup: ['afterlight-levelup-sting.wav', 1.4],
-  evolve: ['afterlight-evolve-sting.wav', 3.4],
-  chest: ['afterlight-chest-sting.wav', 1.5],
-  chestGold: ['afterlight-chestgold-sting.wav', 2.4],
-  horn: ['afterlight-horn-sting.wav', 2.6],
-  alarm: ['afterlight-alarm-sting.wav', 2.0],
-  midbossSting: ['afterlight-midboss-sting.wav', 3.0],
+  levelup: ['afterlight-levelup-sting.flac', 1.4],
+  evolve: ['afterlight-evolve-sting.flac', 3.4],
+  chest: ['afterlight-chest-sting.flac', 1.5],
+  chestGold: ['afterlight-chestgold-sting.flac', 2.4],
+  horn: ['afterlight-horn-sting.flac', 2.6],
+  alarm: ['afterlight-alarm-sting.flac', 2.0],
+  midbossSting: ['afterlight-midboss-sting.flac', 3.0],
 };
-const NEW_FILES = [...AUDIO_STAGE.stems.map(stem => `afterlight-orchard-${stem}.wav`), 'afterlight-midboss-theme.wav', ...Object.values(STING_FILES).map(([file]) => file)];
+const NEW_FILES = [...AUDIO_STAGE.stems.map(stem => `afterlight-orchard-${stem}.flac`), 'afterlight-midboss-theme.flac', ...Object.values(STING_FILES).map(([file]) => file)];
 const WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
 const ORCHARD = { night: { id: 'orchard' }, player: { x: 400, y: 700 } };
 
@@ -508,7 +509,7 @@ test('징글 음원을 못 받으면 같은 순간을 합성으로 대신한다(
     const count = oscillators(() => playCue(audio, { x: 1, y: 1, ...event }, ORCHARD));
     assert.ok(count >= least, `${event.type}${event.gold ? '(금빛)' : ''} 합성 ${count}`);
   }
-  assert.equal(ctx.bufferSources.filter(source => /-sting\.wav/.test(source.buffer?.url || '') && !/gold-sting|dawn-sting/.test(source.buffer.url)).length, 0);
+  assert.equal(ctx.bufferSources.filter(source => /-sting\.flac/.test(source.buffer?.url || '') && !/gold-sting|dawn-sting/.test(source.buffer.url)).length, 0);
 });
 
 test('실제 과수원 밤(도담, 진화 무기)을 main.js처럼 HUD 긴장도와 함께 흘려도 예외 없이 상한 안에 머물고 과수원 층이 흐른다', async () => {
@@ -541,7 +542,7 @@ test('실제 과수원 밤(도담, 진화 무기)을 main.js처럼 HUD 긴장도
 
 // ── 음원(render-music.mjs 결과) ──
 function readWav(file) {
-  const data = readFileSync(asset(file));
+  const data = flacToWav(readFileSync(asset(file)));
   assert.equal(data.toString('ascii', 0, 4), 'RIFF', file);
   assert.equal(data.toString('ascii', 8, 16), 'WAVEfmt ', file);
   assert.equal(data.readUInt16LE(20), 1, `${file} PCM`);
@@ -602,8 +603,8 @@ function seamOk(x) {
   return Math.abs(x[0] - x[x.length - 1]) <= sorted[Math.floor(sorted.length * 0.999)];
 }
 
-test('과수원 층 WAV 4개: 22050Hz 모노 16비트, 정확히 같은 길이(120BPM 64박 = 705600표본), 클리핑 없음, 루프 이음매가 튀지 않는다', () => {
-  const stems = AUDIO_STAGE.stems.map(stem => ({ stem, ...readWav(`afterlight-orchard-${stem}.wav`) }));
+test('과수원 층 음원 4개: 22050Hz 모노 16비트, 정확히 같은 길이(120BPM 64박 = 705600표본), 클리핑 없음, 루프 이음매가 튀지 않는다', () => {
+  const stems = AUDIO_STAGE.stems.map(stem => ({ stem, ...readWav(`afterlight-orchard-${stem}.flac`) }));
   for (const { stem, channels, rate, frames, x } of stems) {
     assert.equal(channels, 1, stem);
     assert.equal(rate, 22050, stem);
@@ -619,8 +620,8 @@ test('과수원 층 WAV 4개: 22050Hz 모노 16비트, 정확히 같은 길이(1
   assert.ok(peakOf(loud) < 1.4, `4단계 합 최고점 ${peakOf(loud)}`);
 });
 
-test('중간 보스 곡·보스곡·장날 북 WAV: 정수 박 루프 길이(144BPM 48박, 132BPM 64박, 120BPM 16박), 클리핑 없음, 이음매', () => {
-  for (const [file, bpm, beats] of [['afterlight-midboss-theme.wav', 144, 48], ['afterlight-battle-theme.wav', 132, 64], ['afterlight-market-drums.wav', 120, 16]]) {
+test('중간 보스 곡·보스곡·장날 북 음원: 정수 박 루프 길이(144BPM 48박, 132BPM 64박, 120BPM 16박), 클리핑 없음, 이음매', () => {
+  for (const [file, bpm, beats] of [['afterlight-midboss-theme.flac', 144, 48], ['afterlight-battle-theme.flac', 132, 64], ['afterlight-market-drums.flac', 120, 16]]) {
     const { channels, rate, frames, x } = readWav(file);
     assert.equal(channels, 1, file);
     assert.equal(frames, Math.round((60 / bpm) * beats * rate), `${file} 길이`);
@@ -630,7 +631,7 @@ test('중간 보스 곡·보스곡·장날 북 WAV: 정수 박 루프 길이(144
   }
 });
 
-test('v0.19 징글 WAV: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다(딸깍 없음)', () => {
+test('v0.19 징글 음원: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다(딸깍 없음)', () => {
   for (const [name, [file, seconds]] of Object.entries(STING_FILES)) {
     const { channels, rate, frames, x } = readWav(file);
     assert.equal(channels, 1, name);
@@ -640,15 +641,15 @@ test('v0.19 징글 WAV: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 
   }
 });
 
-test('새 음원 크기 예산: v0.19에 더한 WAV 합이 8MB 이하', () => {
+test('새 음원 크기 예산: v0.19에 더한 음원 합이 8MB 이하', () => {
   const total = NEW_FILES.reduce((sum, file) => sum + statSync(asset(file)).size, 0);
-  assert.ok(total <= 8_000_000, `새 WAV ${total} bytes`);
+  assert.ok(total <= 8_000_000, `새 음원 ${total} bytes`);
 });
 
 test('음량: 과수원 1단계 합 = 옛 구조곡 ±1dB, 3단계도 +2dB 안, 중간 보스·보스곡은 구조곡 ±1.5dB(K가중 LUFS)', () => {
-  const rescue = readWav('afterlight-rescue-theme.wav');
+  const rescue = readWav('afterlight-rescue-theme.flac');
   const reference = lufs(rescue.x, rescue.rate);
-  const stems = Object.fromEntries(AUDIO_STAGE.stems.map(stem => [stem, readWav(`afterlight-orchard-${stem}.wav`).x]));
+  const stems = Object.fromEntries(AUDIO_STAGE.stems.map(stem => [stem, readWav(`afterlight-orchard-${stem}.flac`).x]));
   const mix = level => {
     const spec = AUDIO_STAGE.levels[level];
     const out = new Float32Array(stems.base.length);
@@ -659,7 +660,7 @@ test('음량: 과수원 1단계 합 = 옛 구조곡 ±1dB, 3단계도 +2dB 안, 
   const three = lufs(mix(3), 22050);
   assert.ok(Math.abs(one - reference) <= 1, `1단계 ${one.toFixed(2)} vs 구조곡 ${reference.toFixed(2)}`);
   assert.ok(three >= one && three - one <= 2, `3단계 ${three.toFixed(2)}(1단계 ${one.toFixed(2)})`);
-  for (const file of ['afterlight-midboss-theme.wav', 'afterlight-battle-theme.wav']) {
+  for (const file of ['afterlight-midboss-theme.flac', 'afterlight-battle-theme.flac']) {
     const { x, rate } = readWav(file);
     const value = lufs(x, rate);
     assert.ok(Math.abs(value - reference) <= 1.5, `${file} ${value.toFixed(2)} vs ${reference.toFixed(2)}`);

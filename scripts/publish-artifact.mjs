@@ -21,7 +21,7 @@ for (const weight of ['400', '800']) {
 }
 await writeFile(resolve(out, 'src/style.css'), css);
 await copyFile(resolve(root, 'src/bundle.js'), resolve(out, 'src/bundle.js'));
-const tracks = (await readdir(resolve(root, 'assets/audio'))).filter(name => name.endsWith('.wav'));
+const tracks = (await readdir(resolve(root, 'assets/audio'))).filter(name => name.endsWith('.flac'));
 for (const track of tracks) await copyFile(resolve(root, 'assets/audio', track), resolve(out, 'assets/audio', track));
 const sheets = (await readdir(resolve(root, 'assets/figures'))).filter(name => name.endsWith('.webp'));
 for (const sheet of sheets) await copyFile(resolve(root, 'assets/figures', sheet), resolve(out, 'assets/figures', sheet));
@@ -54,7 +54,7 @@ const page = `<!DOCTYPE html>
 `;
 await writeFile(resolve(out, 'index.html'), page);
 const files = { 'src/style.css': resolve(out, 'src/style.css'), 'src/bundle.js': resolve(out, 'src/bundle.js') };
-for (const track of tracks) files[`assets/audio/${track}`] = { from: resolve(out, 'assets/audio', track), contentType: 'audio/wav' };
+for (const track of tracks) files[`assets/audio/${track}`] = { from: resolve(out, 'assets/audio', track), contentType: 'audio/flac' };
 for (const sheet of sheets) files[`assets/figures/${sheet}`] = { from: resolve(out, 'assets/figures', sheet), contentType: 'image/webp' };
 await writeFile(resolve(out, 'files.json'), JSON.stringify(files, null, 1));
 // publish_files용 목록: 페이지 + 모든 파일(as = 내보내는 경로, path = 절대 경로)

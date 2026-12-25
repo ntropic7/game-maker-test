@@ -12,7 +12,7 @@ const mime = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
-  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
   '.woff2': 'font/woff2'
 };
 

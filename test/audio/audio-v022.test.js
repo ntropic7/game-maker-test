@@ -1,4 +1,4 @@
-// v0.22 「빛을 잇는 밤」 소리 검사(가짜 AudioContext + 실제 WAV). 설계: docs/design/afterlight-v022-signature.md §2·§3·§11·§12.2.
+// v0.22 「빛을 잇는 밤」 소리 검사(가짜 AudioContext + 실제 음원). 설계: docs/design/afterlight-v022-signature.md §2·§3·§11·§12.2.
 // 빛 머금기(시작·끝·덧맡김, 머금은 동안 밝은 탄 소리), 어둠 껍데기(닫힘·팅·금·깨짐 절정), 우리 열림과 붙잡혔던 사람 맡기기,
 // 성난 보스, 보스가 쓰러져 막이 넘어갈 때 승리 → 징 → 등대 종 순서, 쉼표 끝(actBreakEnd), 진화 변신, 대장간 강화,
 // 그리고 병합된 코어의 왕거미 사건 이름(부채·실 당기기 예고)과 새 음원(껍데기 깨짐 징글)을 본다.
@@ -8,6 +8,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { AUDIO_STAGE, AUDIO_ACTS } from '../../src/audio/audio.js';
 import { playCue } from '../../src/audio/cues.js';
 import { FakeContext, NoPannerContext, fakeFetch, unlocked } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
 const asset = name => new URL(`../../assets/audio/${name}`, import.meta.url);
 const noteHz = semi => 523.25 * 2 ** (semi / 12);
@@ -172,7 +173,7 @@ test('껍데기 깨짐은 판의 절정: 큰 징글과 깊은 낮춤, 작은 포
   audio.music('rescue');
   advance(2);
   playCue(audio, { type: 'shellBreak', bossKind: 'kingBurr', bossId: 7, index: 1, x: 500, y: 760 }, ORCHARD);
-  const [big] = stingSources(ctx, 'afterlight-shell-sting.wav');
+  const [big] = stingSources(ctx, 'afterlight-shell-sting.flac');
   assert.ok(big && Math.abs(big.outputs[0].gain.value - 0.95) < 1e-9 && big.playbackRate.value === 1);
   assert.ok(audio.status().duck.depth >= 0.8, '음악을 깊게 낮춘다');
   // 같은 순간 열리는 우리: 유리가 흩어진 뒤(0.55초)에 빗장과 가락
@@ -180,12 +181,12 @@ test('껍데기 깨짐은 판의 절정: 큰 징글과 깊은 낮춤, 작은 포
   assert.ok(Math.min(...cage.map(osc => osc.startedAt)) >= ctx.currentTime + 0.5, '유리 다음 우리');
   advance(3);
   playCue(audio, { type: 'shellBreak', bossKind: 'moth', index: 1 }, ORCHARD);
-  const small = stingSources(ctx, 'afterlight-shell-sting.wav')[1];
+  const small = stingSources(ctx, 'afterlight-shell-sting.flac')[1];
   assert.ok(Math.abs(small.outputs[0].gain.value - 0.7) < 1e-9 && small.playbackRate.value === 1.12, '작은 포획자');
   advance(3);
-  const golds = stingSources(ctx, 'afterlight-gold-sting.wav').length;
+  const golds = stingSources(ctx, 'afterlight-gold-sting.flac').length;
   playCue(audio, { type: 'shellBreak', bossKind: 'queenSpider', index: 3 }, ORCHARD);
-  const gold = stingSources(ctx, 'afterlight-gold-sting.wav');
+  const gold = stingSources(ctx, 'afterlight-gold-sting.flac');
   assert.equal(gold.length, golds + 1, '막 보스의 셋째 껍데기는 금빛 종');
   assert.equal(gold[gold.length - 1].playbackRate.value, 1.5);
   // 깨짐과 떨어진 우리 열림은 바로, 이름 있는 사람은 가락이 길고 그 사람 소리가 붙는다
@@ -221,7 +222,7 @@ test('보스가 쓰러져 막이 넘어가면 승리 소리 → (이어 주는 �
   playCue(audio, { type: 'actBreak', act: 2, dur: 10 }, ORCHARD);
   playCue(audio, { type: 'actGift', act: 2 }, ORCHARD);
   await settle();
-  const [jing] = stingSources(ctx, 'afterlight-act2-sting.wav');
+  const [jing] = stingSources(ctx, 'afterlight-act2-sting.flac');
   assert.ok(jing.startedAt >= killedAt + AUDIO_ACTS.afterBoss - 1e-6, `징은 승리 소리 뒤(${(jing.startedAt - killedAt).toFixed(2)}초)`);
   assert.ok(jing.startedAt <= killedAt + AUDIO_ACTS.afterBoss + 0.55, '너무 늦지 않게');
   const stems = ctx.bufferSources.filter(source => /orchard-base/.test(source.buffer?.url || ''));
@@ -238,7 +239,7 @@ test('보스가 쓰러져 막이 넘어가면 승리 소리 → (이어 주는 �
   audio.music('rescue');
   advance(3.2);
   playCue(audio, { type: 'actChange', act: 3 }, ORCHARD);
-  const [jing3] = stingSources(ctx, 'afterlight-act3-sting.wav');
+  const [jing3] = stingSources(ctx, 'afterlight-act3-sting.flac');
   assert.ok(jing3.startedAt - ctx.currentTime <= 0.55 + 1e-9);
 });
 
@@ -290,7 +291,7 @@ test('진화 변신은 0.5초에 고리가 퍼지는 소리를 더하고, 성난
   advance(2);
   const evolve = newOscillators(ctx, () => playCue(audio, { type: 'evolved', id: 'meteor', card: 'evo:meteor', via: 'chest' }, ORCHARD));
   assert.ok(evolve.some(osc => Math.abs(osc.pitch - 100) < 1e-6 && Math.abs(osc.startedAt - (ctx.currentTime + 0.52)) < 1e-6), '0.5초 고리');
-  assert.equal(stingSources(ctx, 'afterlight-evolve-sting.wav').length, 1, '진화 팡파르는 그대로');
+  assert.equal(stingSources(ctx, 'afterlight-evolve-sting.flac').length, 1, '진화 팡파르는 그대로');
   advance(4);
   assert.ok(made(ctx, () => playCue(audio, { type: 'bossEnrage', kind: 'beetle', id: 1 }, ORCHARD)) > 10);
   assert.ok(audio.status().duck.depth >= 0.5);
@@ -312,7 +313,7 @@ test('진화 변신은 0.5초에 고리가 퍼지는 소리를 더하고, 성난
 
 // ── 음원 ──
 function readWav(file) {
-  const data = readFileSync(asset(file));
+  const data = flacToWav(readFileSync(asset(file)));
   assert.equal(data.toString('ascii', 0, 4), 'RIFF', file);
   assert.equal(data.readUInt16LE(20), 1, `${file} PCM`);
   assert.equal(data.readUInt16LE(34), 16, `${file} 16비트`);
@@ -349,15 +350,15 @@ function phoneDb(x, rate) {
   return 10 * Math.log10(energy / y.length + 1e-12);
 }
 
-test('껍데기 깨짐 징글 WAV: 22050Hz 모노 2.8초, 최고점 0.8, 0으로 시작·끝, 120KB 남짓', () => {
-  const { channels, rate, frames, x } = readWav('afterlight-shell-sting.wav');
+test('껍데기 깨짐 징글 음원: 22050Hz 모노 2.8초, 최고점 0.8, 0으로 시작·끝, 120KB 남짓', () => {
+  const { channels, rate, frames, x } = readWav('afterlight-shell-sting.flac');
   assert.equal(channels, 1);
   assert.equal(rate, 22050);
   assert.ok(Math.abs(frames / rate - 2.8) < 0.01);
   const peak = x.reduce((top, v) => Math.max(top, Math.abs(v)), 0);
   assert.ok(Math.abs(peak - 0.8) < 0.01, `최고점 ${peak}`);
   assert.ok(Math.abs(x[0]) < 0.01 && Math.abs(x[x.length - 1]) < 0.01);
-  assert.ok(statSync(asset('afterlight-shell-sting.wav')).size <= 130_000);
+  assert.ok(statSync(asset('afterlight-shell-sting.flac')).size <= 130_000);
 });
 
 test('절정의 크기: 폰 대역에서 껍데기 깨짐(0.95)이 금빛 귀환 종(0.85)·봉인 맡김(0.95)·진화 팡파르(0.85)보다 크다', () => {
@@ -365,8 +366,8 @@ test('절정의 크기: 폰 대역에서 껍데기 깨짐(0.95)이 금빛 귀환
     const { x, rate } = readWav(file);
     return phoneDb(x, rate) + 20 * Math.log10(gain);
   };
-  const shell = played('afterlight-shell-sting.wav', 0.95);
-  for (const [file, gain] of [['afterlight-gold-sting.wav', 0.85], ['afterlight-seal-sting.wav', 0.95], ['afterlight-evolve-sting.wav', 0.85]]) {
+  const shell = played('afterlight-shell-sting.flac', 0.95);
+  for (const [file, gain] of [['afterlight-gold-sting.flac', 0.85], ['afterlight-seal-sting.flac', 0.95], ['afterlight-evolve-sting.flac', 0.85]]) {
     const other = played(file, gain);
     assert.ok(shell > other, `껍데기 깨짐 ${shell.toFixed(1)} vs ${file} ${other.toFixed(1)}`);
   }

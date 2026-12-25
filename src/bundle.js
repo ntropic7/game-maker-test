@@ -51005,58 +51005,58 @@ function createRenderer(canvas) {
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
 //   v0.21 막 층(act2 한밤·act3 새벽 직전)도 같은 곡 gain으로 모인다(아래 AUDIO_ACTS). 마을 화면은 마을 테마(village) 한 곡이다.
 const TRACK_URLS = {
-  rescue: 'assets/audio/afterlight-rescue-theme.wav',
-  rest: 'assets/audio/afterlight-rest-theme.wav',
-  battle: 'assets/audio/afterlight-battle-theme.wav',
-  midboss: 'assets/audio/afterlight-midboss-theme.wav', // v0.19 중간 보스(왕밤송이) 곡: 144BPM 48박(20초) 루프
-  village: 'assets/audio/afterlight-village-theme.wav', // v0.21 마을 테마: 12/8 점4분 60BPM 48박(48초) 루프, 마을 화면에서만
+  rescue: 'assets/audio/afterlight-rescue-theme.flac',
+  rest: 'assets/audio/afterlight-rest-theme.flac',
+  battle: 'assets/audio/afterlight-battle-theme.flac',
+  midboss: 'assets/audio/afterlight-midboss-theme.flac', // v0.19 중간 보스(왕밤송이) 곡: 144BPM 48박(20초) 루프
+  village: 'assets/audio/afterlight-village-theme.flac', // v0.21 마을 테마: 12/8 점4분 60BPM 48박(48초) 루프, 마을 화면에서만
 };
 // 이 셋을 못 받으면(file:// 등) 모든 음악을 <audio> 요소로 대신 재생한다. 중간 보스 곡·과수원 층 하나를 못 받으면 그 곡만 빠진다.
 const AUDIO_CORE_TRACKS = Object.freeze(['rescue', 'rest', 'battle']);
 // v0.19 1탄 과수원 층(AUDIO_STAGE.stems 순서와 같다). 버퍼 이름은 'stage' + 층 이름.
 const STAGE_URLS = {
-  stageBase: 'assets/audio/afterlight-orchard-base.wav',
-  stageRhythm: 'assets/audio/afterlight-orchard-rhythm.wav',
-  stageMelody: 'assets/audio/afterlight-orchard-melody.wav',
-  stageTension: 'assets/audio/afterlight-orchard-tension.wav',
+  stageBase: 'assets/audio/afterlight-orchard-base.flac',
+  stageRhythm: 'assets/audio/afterlight-orchard-rhythm.flac',
+  stageMelody: 'assets/audio/afterlight-orchard-melody.flac',
+  stageTension: 'assets/audio/afterlight-orchard-tension.flac',
 };
 // v0.21 과수원 막 층(AUDIO_ACTS.layers 순서): 과수원 층과 같은 길이·박자·조. 버퍼 이름은 'stage' + 막 층 이름(Act2·Act3).
 const AUDIO_ACT_URLS = {
-  stageAct2: 'assets/audio/afterlight-orchard-act2.wav',
-  stageAct3: 'assets/audio/afterlight-orchard-act3.wav',
+  stageAct2: 'assets/audio/afterlight-orchard-act2.flac',
+  stageAct3: 'assets/audio/afterlight-orchard-act3.flac',
 };
 // v0.20 2탄 안개 나루 층(AUDIO_FERRY.stems 순서). 버퍼 이름은 'ferry' + 층 이름.
 const FERRY_URLS = {
-  ferryBase: 'assets/audio/afterlight-ferry-base.wav',
-  ferryRhythm: 'assets/audio/afterlight-ferry-rhythm.wav',
-  ferryMelody: 'assets/audio/afterlight-ferry-melody.wav',
-  ferryTension: 'assets/audio/afterlight-ferry-tension.wav',
+  ferryBase: 'assets/audio/afterlight-ferry-base.flac',
+  ferryRhythm: 'assets/audio/afterlight-ferry-rhythm.flac',
+  ferryMelody: 'assets/audio/afterlight-ferry-melody.flac',
+  ferryTension: 'assets/audio/afterlight-ferry-tension.flac',
 };
 // 새벽 징글은 음악(음악 끄면 안 들림), 금빛 종과 v0.19 징글은 게임 반응이라 효과음 버스로 보낸다(음악을 꺼도 들림).
 const STING_URLS = {
-  dawn: 'assets/audio/afterlight-dawn-sting.wav',
-  gold: 'assets/audio/afterlight-gold-sting.wav',
-  levelup: 'assets/audio/afterlight-levelup-sting.wav', // 레벨업 1.4초
-  evolve: 'assets/audio/afterlight-evolve-sting.wav', // 무기 진화 팡파르 3.4초
-  chest: 'assets/audio/afterlight-chest-sting.wav', // 등불 상자 당첨 1.5초(룰렛 뒤)
-  chestGold: 'assets/audio/afterlight-chestgold-sting.wav', // 금빛 상자 당첨 2.4초
-  horn: 'assets/audio/afterlight-horn-sting.wav', // 물결·중간 보스 경고 나팔 2.6초
-  alarm: 'assets/audio/afterlight-alarm-sting.wav', // 등대 위험 경보 2초
-  midbossSting: 'assets/audio/afterlight-midboss-sting.wav', // 중간 보스 등장 3초
-  mission: 'assets/audio/afterlight-mission-sting.wav', // v0.20 구조 목표 달성 1.8초(풍물 잔치)
-  achievement: 'assets/audio/afterlight-achievement-sting.wav', // v0.20 도전 과제 달성 1.4초
-  rankS: 'assets/audio/afterlight-rank-s.wav', // v0.20 결과 화면 랭크 도장(등급별)
-  rankA: 'assets/audio/afterlight-rank-a.wav',
-  rankB: 'assets/audio/afterlight-rank-b.wav',
-  rankC: 'assets/audio/afterlight-rank-c.wav',
-  rankD: 'assets/audio/afterlight-rank-d.wav',
-  act2: 'assets/audio/afterlight-act2-sting.wav', // v0.21 2막 「한밤」 전환 징 3.2초(징·북·해금 하행·달빛 종)
-  act3: 'assets/audio/afterlight-act3-sting.wav', // v0.21 3막 「새벽 직전」 전환 징 3초(징·북·장구 몰이·날라리 부름)
-  seal: 'assets/audio/afterlight-seal-sting.wav', // v0.21 봉인 상자 맡김 2.4초(징·북·가야금 쓸어 올림·날라리 '따안!')
-  shell: 'assets/audio/afterlight-shell-sting.wav', // v0.22 어둠 껍데기 깨짐 2.8초(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창 — 판의 절정)
+  dawn: 'assets/audio/afterlight-dawn-sting.flac',
+  gold: 'assets/audio/afterlight-gold-sting.flac',
+  levelup: 'assets/audio/afterlight-levelup-sting.flac', // 레벨업 1.4초
+  evolve: 'assets/audio/afterlight-evolve-sting.flac', // 무기 진화 팡파르 3.4초
+  chest: 'assets/audio/afterlight-chest-sting.flac', // 등불 상자 당첨 1.5초(룰렛 뒤)
+  chestGold: 'assets/audio/afterlight-chestgold-sting.flac', // 금빛 상자 당첨 2.4초
+  horn: 'assets/audio/afterlight-horn-sting.flac', // 물결·중간 보스 경고 나팔 2.6초
+  alarm: 'assets/audio/afterlight-alarm-sting.flac', // 등대 위험 경보 2초
+  midbossSting: 'assets/audio/afterlight-midboss-sting.flac', // 중간 보스 등장 3초
+  mission: 'assets/audio/afterlight-mission-sting.flac', // v0.20 구조 목표 달성 1.8초(풍물 잔치)
+  achievement: 'assets/audio/afterlight-achievement-sting.flac', // v0.20 도전 과제 달성 1.4초
+  rankS: 'assets/audio/afterlight-rank-s.flac', // v0.20 결과 화면 랭크 도장(등급별)
+  rankA: 'assets/audio/afterlight-rank-a.flac',
+  rankB: 'assets/audio/afterlight-rank-b.flac',
+  rankC: 'assets/audio/afterlight-rank-c.flac',
+  rankD: 'assets/audio/afterlight-rank-d.flac',
+  act2: 'assets/audio/afterlight-act2-sting.flac', // v0.21 2막 「한밤」 전환 징 3.2초(징·북·해금 하행·달빛 종)
+  act3: 'assets/audio/afterlight-act3-sting.flac', // v0.21 3막 「새벽 직전」 전환 징 3초(징·북·장구 몰이·날라리 부름)
+  seal: 'assets/audio/afterlight-seal-sting.flac', // v0.21 봉인 상자 맡김 2.4초(징·북·가야금 쓸어 올림·날라리 '따안!')
+  shell: 'assets/audio/afterlight-shell-sting.flac', // v0.22 어둠 껍데기 깨짐 2.8초(붐·유리 흩어짐·등대 종·종 폭포·C장조 합창 — 판의 절정)
 };
 // 반딧불 장날 동안 과수원 층 위에 까는 북 루프(120BPM 16박 = 8초, 모노).
-const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.wav' };
+const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.flac' };
 // 곡별 빠르기. 루프가 정확히 정수 박이라 곡 시작 시각만 알면 박자 격자를 계산할 수 있다(장날 북·사건 예고 북 정렬).
 // 나루 층은 12/8이라 점4분음표를 한 박으로 센다(80BPM = 0.75초).
 const AUDIO_TRACK_BPM = { rescue: 112, rest: 84, battle: 132, stage: 120, midboss: 144, ferryStage: 80, village: 60 };

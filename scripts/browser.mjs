@@ -15,7 +15,7 @@ if (existsSync(local) && !(process.env.LD_LIBRARY_PATH || '').includes(local)) {
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wav': 'audio/wav', '.woff2': 'font/woff2',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.flac': 'audio/flac', '.woff2': 'font/woff2',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp',
 };
 

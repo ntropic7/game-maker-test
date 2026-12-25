@@ -1,4 +1,4 @@
-// v0.20 「한 판 더와 두 번째 밤」 소리 검사(가짜 AudioContext + 실제 WAV).
+// v0.20 「한 판 더와 두 번째 밤」 소리 검사(가짜 AudioContext + 실제 음원).
 // 2탄 안개 나루 층(ferryStage: 같은 긴장도 규칙, 안개는 층 안에 담고 함께 쓰는 곡에만 안개), 밤별 층 세트의 지연 디코딩·놓기,
 // 깊은 밤 어둡게(셸프·음량·긴장 바닥, 밤 음악에만), 랭크 도장·도전 과제·구조 목표·새벽 미룸 소리, 새 음원(길이·크기 예산·음량)을 본다.
 import { test } from 'node:test';
@@ -9,16 +9,17 @@ import { playCue, musicIntensity } from '../../src/audio/cues.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { FakeContext, NoPannerContext, fakeFetch, fetched, unlocked, paramValueAt } from './fake-audio.js';
+import { flacToWav } from '../../scripts/flac.mjs';
 
 const asset = name => new URL(`../../assets/audio/${name}`, import.meta.url);
 const FERRY = { night: { id: 'ferry', boss: 'heron' }, player: { x: 560, y: 1000 } };
 const ORCHARD = { night: { id: 'orchard', boss: 'beetle' }, player: { x: 500, y: 800 } };
 const STINGS = {
-  rankS: ['afterlight-rank-s.wav', 2.8], rankA: ['afterlight-rank-a.wav', 2.0], rankB: ['afterlight-rank-b.wav', 1.6],
-  rankC: ['afterlight-rank-c.wav', 1.4], rankD: ['afterlight-rank-d.wav', 1.8],
-  mission: ['afterlight-mission-sting.wav', 1.8], achievement: ['afterlight-achievement-sting.wav', 1.4],
+  rankS: ['afterlight-rank-s.flac', 2.8], rankA: ['afterlight-rank-a.flac', 2.0], rankB: ['afterlight-rank-b.flac', 1.6],
+  rankC: ['afterlight-rank-c.flac', 1.4], rankD: ['afterlight-rank-d.flac', 1.8],
+  mission: ['afterlight-mission-sting.flac', 1.8], achievement: ['afterlight-achievement-sting.flac', 1.4],
 };
-const NEW_FILES = [...AUDIO_FERRY.stems.map(stem => `afterlight-ferry-${stem}.wav`), ...Object.values(STINGS).map(([file]) => file)];
+const NEW_FILES = [...AUDIO_FERRY.stems.map(stem => `afterlight-ferry-${stem}.flac`), ...Object.values(STINGS).map(([file]) => file)];
 const made = (ctx, fn) => {
   const before = ctx.created.sources;
   fn();
@@ -360,7 +361,7 @@ test('실제 나루 밤(봇)을 main.js처럼 HUD 긴장도와 함께 흘려도 
 
 // ── 음원(render-music.mjs 결과) ──
 function readWav(file) {
-  const data = readFileSync(asset(file));
+  const data = flacToWav(readFileSync(asset(file)));
   assert.equal(data.toString('ascii', 0, 4), 'RIFF', file);
   assert.equal(data.readUInt16LE(20), 1, `${file} PCM`);
   assert.equal(data.readUInt16LE(34), 16, `${file} 16비트`);
@@ -419,9 +420,9 @@ function lufs(x, rate) {
   return L(gated.reduce((sum, p) => sum + p, 0) / gated.length);
 }
 
-test('나루 층 WAV 4개: 22050Hz 모노 16비트, 정확히 같은 길이(12/8 점4분 80BPM 40박 = 661500표본), 클리핑 없음, 루프 이음매', () => {
+test('나루 층 음원 4개: 22050Hz 모노 16비트, 정확히 같은 길이(12/8 점4분 80BPM 40박 = 661500표본), 클리핑 없음, 루프 이음매', () => {
   for (const stem of AUDIO_FERRY.stems) {
-    const { channels, rate, frames, x } = readWav(`afterlight-ferry-${stem}.wav`);
+    const { channels, rate, frames, x } = readWav(`afterlight-ferry-${stem}.flac`);
     assert.equal(channels, 1, stem);
     assert.equal(rate, 22050, stem);
     assert.equal(frames, Math.round((60 / AUDIO_FERRY.bpm) * AUDIO_FERRY.beats * 22050), `${stem} 길이`);
@@ -431,7 +432,7 @@ test('나루 층 WAV 4개: 22050Hz 모노 16비트, 정확히 같은 길이(12/8
   }
 });
 
-test('v0.20 징글 WAV: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다', () => {
+test('v0.20 징글 음원: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 끝난다', () => {
   for (const [name, [file, seconds]] of Object.entries(STINGS)) {
     const { channels, rate, frames, x } = readWav(file);
     assert.equal(channels, 1, name);
@@ -443,13 +444,13 @@ test('v0.20 징글 WAV: 길이, 최고점 0.8, 0 근처에서 시작해 0으로 
 
 test('v0.20 새 음원 크기 예산: 나루 층 + 결과 화면·구조 목표 징글 합이 6MB 이하', () => {
   const total = NEW_FILES.reduce((sum, file) => sum + statSync(asset(file)).size, 0);
-  assert.ok(total <= 6_000_000, `v0.20 새 WAV ${total} bytes`);
+  assert.ok(total <= 6_000_000, `v0.20 새 음원 ${total} bytes`);
 });
 
 test('음량: 나루 1단계 합 = 옛 구조곡 ±1dB, 3단계도 +2dB 안 / 랭크 도장은 재생 음량으로 S > A > B > C > D', () => {
-  const rescue = readWav('afterlight-rescue-theme.wav');
+  const rescue = readWav('afterlight-rescue-theme.flac');
   const reference = lufs(rescue.x, rescue.rate);
-  const stems = Object.fromEntries(AUDIO_FERRY.stems.map(stem => [stem, readWav(`afterlight-ferry-${stem}.wav`).x]));
+  const stems = Object.fromEntries(AUDIO_FERRY.stems.map(stem => [stem, readWav(`afterlight-ferry-${stem}.flac`).x]));
   const mix = level => {
     const spec = AUDIO_FERRY.levels[level];
     const out = new Float32Array(stems.base.length);
