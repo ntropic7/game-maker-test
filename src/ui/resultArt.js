@@ -90,7 +90,7 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
     g.closePath();
   }
   g.fill();
-  for (const [x, y, s, off, n, id, draw] of RV_CROWD) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, c => folkShot(c, id, FIG_BEAT, f + n, s * k * px, FIG_BOX, draw, still));
+  for (const [x, y, s, off, n, id, draw] of RV_CROWD) rvAt(g, cx + x * k, feet + y * k - rvHop(t, off, 5 * k), s * k, c => folkShot(c, id, FIG_BEAT, f + n, s * k * px, FIG_BOX, draw));
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   rvAt(g, cx, feet + 4 * k - rvHop(t, 0, 7 * k), k, c => heroShot(c, char, f, k * px));
 }

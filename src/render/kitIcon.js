@@ -4,6 +4,7 @@ import { TAU } from '../core/math.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { eaGlow, eaFlame } from './emberArt.js';
 import { figDrawPerson } from './figureArt.js';
+import { hsUrl } from './heroSheet.js';
 import { taBee, taBoomerang, taChain, taColor, taFlail, taFleck, taGong, taHive, taHoop, taMine, taSwatter, taTop, taWhirl, taCoilBase, taBomb } from './toolArt.js';
 
 const KI_INK = '#1a1016';
@@ -576,10 +577,10 @@ Object.assign(KI_DRAW, {
     kiShape(g, '#6a4326', kiBox(29, 46, 18, 5, 2));
   },
   long(g) { // 줄 선 주민 셋: 판 안의 그 사람들
-    for (const [x, y, variant] of [[12.4, 57.4, 2], [30, 58.8, 1], [47.6, 60.2, 3]]) {
+    for (const [x, y, variant] of [[13, 58, 2], [31, 59.6, 1], [48.6, 61, 3]]) {
       g.save();
       g.translate(x, y);
-      g.scale(0.94, 0.94);
+      g.scale(0.82, 0.82);
       figDrawPerson(g, 0, false, { variant }, null, 1);
       g.restore();
     }
@@ -828,7 +829,7 @@ export function kiImg(id, el = null) {
   const key = `${id}|${el || ''}`;
   let url = kiUrls.get(key);
   if (!url) {
-    url = kiCanvas(id, el, 128).toDataURL('image/png');
+    url = hsUrl(kiCanvas(id, el, 128));
     kiUrls.set(key, url);
   }
   return `<img class="kit-ic" src="${url}" alt="" draggable="false">`;

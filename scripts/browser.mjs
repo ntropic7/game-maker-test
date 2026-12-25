@@ -16,7 +16,7 @@ if (existsSync(local) && !(process.env.LD_LIBRARY_PATH || '').includes(local)) {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wav': 'audio/wav', '.woff2': 'font/woff2',
-  '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp',
 };
 
 // claude.ai가 페이지에 씌우는 뼈대(문서 머리·body 시스템 글꼴 리셋)를 흉내 낸다.

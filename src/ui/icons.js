@@ -1,6 +1,6 @@
 // UI 아이콘과 얼굴: 아이콘은 인라인 SVG 문자열, 얼굴은 portraitArt.js가 구운 그림(외부 파일·폰트 없음).
 // 카드 아이콘 문법(v0.11): 24×24, 선만(fill 없음), 굵기 2, 둥근 끝. 금빛 등불·도감·사건 아이콘도 같은 문법을 따른다.
-import { ptFace } from '../render/portraitArt.js';
+import { ptFace, ptIcon } from '../render/portraitArt.js';
 import { picHas, picIcon } from './paintIcons.js';
 
 export const ICONS = {
@@ -306,6 +306,8 @@ export const UI_FERRY_LOCKED = '<svg viewBox="0 0 64 44" aria-hidden="true"><ell
 // v0.29: 그림이 있으면 그림(paintIcons.js), 부호(화살표 · 닫기 · 복사)와 옛 이름은 선 그대로
 export const icon = name => {
   const real = ICONS[name] || picHas(name) ? name : UI_ICON_ALIAS[name] || 'heart';
+  const folk = ptIcon(real); // 주민 얼굴은 판 안의 그 사람
+  if (folk) return `<svg viewBox="0 0 24 24" aria-hidden="true"><image href="${folk}" width="24" height="24"/></svg>`;
   return picIcon(real) || `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[real] || ICONS.heart}</svg>`;
 };
 export const HEART = icon('heart');

@@ -12,6 +12,7 @@ import { createCamera, resizeCamera, updateCamera, applyCameraTransform, addTrau
 import { createParticles, glowSprite } from './particles.js';
 import { createLighting } from './lighting.js';
 import { createSprites, ENEMY_EYES } from './sprites.js';
+import { HERO_WALK } from './heroLook.js';
 import { MB_EYES, mbEyeSprite, mbMothBob } from './mobArt.js';
 import { buildWorld } from './world.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
@@ -146,12 +147,12 @@ export function createRenderer(canvas) {
     }
     for (let variant = 0; variant < 4; variant++) sprites.prewarm('pboat', 0, { variant });
   }
-  // 주인공 그림(걷는 여덟 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 열여섯 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
+  // 주인공 그림(걷는 열두 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 스무 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
   function warmHero(char, look = '', done = null) {
     const jobs = [];
     for (const variant of char === 'dodam' ? [0, 1] : [char === 'daol' ? 2 : 0]) {
-      for (const moving of [true, false]) for (let f = 0; f < 8; f++) jobs.push([char === 'dodam' ? 'dodam' : 'pio', f, { moving, variant, look }, null]);
-      if (done && jobs.length === 16) jobs.push(done);
+      for (const moving of [true, false]) for (let f = 0; f < (moving ? HERO_WALK : 8); f++) jobs.push([char === 'dodam' ? 'dodam' : 'pio', f, { moving, variant, look }, null]);
+      if (done && jobs.length === HERO_WALK + 8) jobs.push(done);
     }
     sprites.prewarmFirst(jobs);
   }

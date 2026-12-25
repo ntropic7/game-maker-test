@@ -371,8 +371,9 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 /* 주인공이 서는 칸. --u = 인물 1단위의 px(titleArt.js가 칸 높이에 맞춰 넣는다), --w · --h = 주민 그림 칸의 크기(인물 단위) */
 .title-screen > .title-stage { flex: 1 1 0; min-height: 0; }
 .title-stage.low > * { display: none; } /* 낮은 화면: 세울 자리가 없으면 풍경만 */
-.villager { position: absolute; left: calc(var(--x) * 1%); bottom: 0; z-index: 1; display: grid; place-items: end center; min-width: 44px; min-height: 44px; padding: 0; transform: translateX(-50%); transform-origin: 50% 100%; transition: transform 0.15s; }
-.villager img { display: block; width: calc(var(--w) * var(--u, 1.3) * 1px); height: calc(var(--h) * var(--u, 1.3) * 1px); }
+.villager { position: absolute; left: calc(var(--x) * 1%); bottom: 0; z-index: 1; display: grid; place-items: end center; width: calc(var(--w) * var(--u, 1.3) * 1px); min-width: 44px; min-height: 44px; padding: 0; transform: translateX(-50%); transform-origin: 50% 100%; transition: transform 0.15s; }
+/* 그림은 등불 빛이 번질 자리(portraitArt.js PT_HALO)만큼 칸보다 넓다. 칸은 몸에 맞추고 남는 옆자리는 칸 밖에 그린다 */
+.villager img { display: block; width: calc(var(--w) * var(--u, 1.3) * 1px); height: calc(var(--h) * var(--u, 1.3) * 1px); object-fit: cover; overflow: visible; }
 .villager.back { bottom: calc(var(--u, 1.3) * 8px); z-index: 0; }
 .villager:active { transform: translateX(-50%) scale(1.06); }
 .title-stage[data-char="dodam"] .villager[data-villager="dodam"] { display: none; }
@@ -2806,7 +2807,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 }
 @media (max-height: 700px) {
   .char-tile { min-height: 96px; }
-  .ct-art img { height: 82%; }
+  .ct-art img { height: 74%; }
   .nav-tile, .nav-tile.title-village, .nav-tile.has-buy, .nav-tile.codex-row, .nav-tile.achv-btn { min-height: 48px; }
   .nt-icon svg, .nav-tile.achv-btn > .nt-icon svg { width: 38px; height: 38px; margin: -8px 0 -4px; }
 }

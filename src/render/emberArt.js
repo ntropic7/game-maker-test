@@ -6,6 +6,7 @@
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { penMirror } from './pen.js';
 import { spriteSpec } from './sprites.js';
+import { HERO_WALK, chTurn } from './heroLook.js';
 import { glowSprite } from './particles.js';
 import { mbDrawWhole } from './mobArt.js';
 import { rxFlameSprite } from './rosterFx.js';
@@ -332,14 +333,16 @@ export function eaSprite(g, kind, x, y, scale, opts = {}, frame = 0, flip = fals
   const spec = spriteSpec(kind);
   if (!spec) return;
   const o = { moving: false, variant: 0, lit: 0, named: null, pose: null, white: false, skin: null, look: '', ...opts };
-  const f = spec.static ? 0 : Math.floor(frame) % 8;
+  const pace = spec.hero && o.moving ? HERO_WALK / 8 : 1; // 세 사람의 걸음은 장이 더 촘촘하다
+  const f = spec.static ? 0 : chTurn(Math.floor(frame * pace), 8 * pace) / pace;
   const key = `${kind}|${f}|${o.moving ? 1 : 0}|${o.variant}|${o.lit}|${o.named}|${o.pose}|${o.skin}|${o.look}`;
   eaStand(g, eaActor(g, key, spec, scale, flip, c => spec.draw(c, f, o)), spec, x, y, scale);
 }
 // 사람이 지금 보일 장: 서 있을 때 눈은 네 바퀴에 한 번만 감는다(sprites.js spStep과 같은 박자)
 export function eaBeat(t, moving) {
+  if (moving) return chTurn(t * 10, 8);
   const n = Math.floor(t * 10);
-  return !moving && n % 8 === 5 && Math.floor(n / 8) % 4 ? 4 : n % 8;
+  return chTurn(n, 8) === 5 && Math.floor(n / 8) % 4 ? 4 : chTurn(n, 8);
 }
 export function eaHero(g, char, x, y, s, t, moving = false, flip = false) {
   const frame = eaBeat(t, moving);

@@ -61,5 +61,6 @@ const body = order.map(file => {
 }).join('\n');
 
 const banner = '// 자동 생성 파일입니다. src/ 아래 모듈을 고친 뒤 npm run build를 실행하세요.\n';
-await writeFile(output, `${banner}(() => {\n'use strict';\n${body}\n})();\n`, 'utf8');
+// 인물 그림을 다 받은 뒤 게임을 연다(main.js의 await)
+await writeFile(output, `${banner}(async () => {\n'use strict';\n${body}\n})();\n`, 'utf8');
 console.log(`${relative(root, output)} 생성 완료 (${order.length}개 모듈)`);

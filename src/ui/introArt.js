@@ -5,7 +5,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { eaBeat, eaEnemy, eaFlame, eaGlow, eaHero, eaSprite } from '../render/emberArt.js';
 import { faTurret } from '../render/formArt.js';
 import { gdPaintScene } from '../render/groundArt.js';
-import { HERO_GRIP } from '../render/heroDodam.js';
+import { HERO_GRIP } from '../render/heroFigure.js';
 import { VX_KILL, vxBoom, vxDrawBolt, vxHitFrames, vxSwoosh } from '../render/vfxArt.js';
 
 const XS_W = 240;

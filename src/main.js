@@ -25,6 +25,10 @@ import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
 import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
 import { uiStoryRead, uiStoryWrite } from './ui/story.js';
+import { heroSheetsReady } from './render/heroSheet.js';
+
+// 얼굴 그림은 한 번 구워 계속 쓰므로, 인물 그림을 다 받은 뒤에 화면을 만든다
+await heroSheetsReady;
 
 const root = document.querySelector('#app');
 // 아티팩트 조각에 class가 빠져도 크기 규칙이 적용되게 한다(QA D1).

@@ -41,19 +41,6 @@ export function penFigure(g, draw, line = 2, halo = 0, haloColor = '') {
   [penStage, penGrow, penTint, penFlip] = saved;
 }
 
-// 윤곽만 · 칠만 따로: 칠에만 빛을 얹고 윤곽은 나중에 밑에 깔 때(heroStage.js)
-// color = null이면 조각마다 제 안쪽 선 색을 어둡게 써서 두른다(머리카락은 밤색, 망토는 청록 먹선)
-export function penOutline(g, draw, line, color = PEN_INK) {
-  const saved = [penStage, penGrow, penTint];
-  penStage = 1;
-  penGrow = line;
-  penTint = color;
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  draw();
-  [penStage, penGrow, penTint] = saved;
-}
-
 // 모양 바깥(왼쪽 위로 민 자리)만 남겨 초승달 그늘 · 빛을 만든다. 이미 그 모양으로 오려 둔(clip) 상태에서 부른다
 function penCrescent(g, path, color, dx, dy) {
   g.save();
@@ -66,28 +53,15 @@ function penCrescent(g, path, color, dx, dy) {
   g.fill('evenodd');
 }
 
-const penDeeps = new Map();
-function penDeep(ink) {
-  if (!ink || ink[0] !== '#') return PEN_INK;
-  if (!penDeeps.has(ink)) {
-    const at = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
-    penDeeps.set(ink, `rgb(${[1, 3, 5].map(i => Math.round(at(ink, i) * 0.5 + at(PEN_INK, i) * 0.5)).join(',')})`);
-  }
-  return penDeeps.get(ink);
-}
-
 // 조각 하나. o: shade(오른쪽 아래 그늘색) · light(왼쪽 위 빛색) · sx/sy(그늘 폭) · lx/ly(빛 폭) · line(안쪽 선 굵기, 0 = 없음) · ink(안쪽 선 색) · inside(오려 낸 안쪽에 무늬) · hull(뾰족한 끝을 가진 먹선을 그리는 함수. 색은 이미 잡혀 있다)
 export function penPart(g, fill, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    const tint = penTint || penDeep(o.ink);
-    g.fillStyle = tint;
+    g.fillStyle = penTint;
     g.fill();
-    g.strokeStyle = tint;
+    g.strokeStyle = penTint;
     g.lineJoin = 'round';
-    // 뾰족한 끝을 둥근 획으로 두르면 알맹이가 맺힌다. hull이 있으면 끝이 가늘게 빠지는 먹선을 제 손으로 그린다
-    if (o.hull) { o.hull(g, penGrow); return; }
     g.lineWidth = penGrow * 2;
     g.stroke();
     return;
@@ -122,7 +96,7 @@ export function penLimb(g, color, width, path, o = PEN_PLAIN) {
   g.beginPath();
   path(g);
   if (penStage === 1) {
-    g.strokeStyle = penTint || penDeep(o.ink);
+    g.strokeStyle = penTint;
     g.lineWidth = width + penGrow * 2;
     g.stroke();
     return;
@@ -205,6 +179,34 @@ export function penGlow(g, x, y, r, color, alpha = 1) {
   g.fillStyle = grad;
   g.fillRect(x - r, y - r, r * 2, r * 2);
   g.restore();
+}
+// 구운 인물 위에 얹는 번진 빛: 안쪽에서 빨리 옅어진다(고르게 옅어지면 뒤에 둥근 판을 세운 것처럼 보인다)
+const PEN_HAZE = Object.freeze([[0, 'ff'], [0.18, 'a4'], [0.42, '46'], [0.7, '16'], [1, '00']]);
+export function penHaze(g, x, y, r, color, alpha) {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  for (const [at, a] of PEN_HAZE) grad.addColorStop(at, color + a);
+  g.save();
+  g.globalCompositeOperation = 'screen';
+  g.globalAlpha *= alpha;
+  g.fillStyle = grad;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+  g.restore();
+}
+// 점들을 매끈한 곡선으로 잇는다. [x, y, 1]은 모서리
+export function penCurve(p, pts) {
+  const n = pts.length;
+  const at = k => pts[(k + n) % n];
+  const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.36;
+    const da = a[2] ? dir(a, b) : dir(at(i - 1), b);
+    const db = b[2] ? dir(a, b) : dir(a, at(i + 2));
+    p.bezierCurveTo(a[0] + da[0] * len, a[1] + da[1] * len, b[0] - db[0] * len, b[1] - db[1] * len, b[0], b[1]);
+  }
+  p.closePath();
 }
 export function penBall(g, x, y, r, stops) {
   const grad = g.createRadialGradient(x - r * 0.38 * penFlip, y - r * 0.46, r * 0.08, x, y, r * 1.12);

@@ -11,7 +11,7 @@ import { mbDrawWhole } from './mobArt.js';
 const BD_SIZE = 44; // 배지 판 한 변
 const BD_R = 13;
 // 얼굴 배지: 얼굴 가운데(인물 좌표)와 배율, 테 옆으로 넘쳐도 되는지(모자는 넘치고, 머리 뭉치와 등짐은 테 안에서 잘린다). 모자가 높은 사람은 배지 판을 넘지 않게 줄인다
-const BD_FACE = Object.freeze({ folk: [0.8, -26.8, 0.9, true], bori: [2.8, -25.4, 0.98, true], rang: [0.8, -28, 0.88, true], nuri: [0.8, -23.4, 0.92, false], neoul: [0.8, -28, 0.76, true], moru: [2.8, -26.4, 0.9, true], dodam: [1, -34, 0.92, false] });
+const BD_FACE = Object.freeze({ folk: [1.4, -45, 0.92, true], bori: [2.4, -46, 0.94, true], rang: [0.4, -49.6, 0.86, true], nuri: [1.4, -41, 0.92, false], neoul: [1.2, -46.6, 0.76, true], moru: [1.4, -49.4, 0.88, true], dodam: [1, -47, 0.92, false] });
 const bdCache = new Map();
 
 function bdLamp(g) {
@@ -68,7 +68,7 @@ const BD_SCENE = Object.freeze({
   lantern: [IT_LANTERN.lx, IT_LANTERN.ly + 4, 16, g => bdStamp(g, itLanternSprite(false), IT_LANTERN.w, IT_LANTERN.h, IT_LANTERN.ox, IT_LANTERN.oy)],
   seal: [0, -14, 19, g => bdStamp(g, itSealSprite(false, '#7fe8d0'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
   sealGold: [0, -14, 19, g => bdStamp(g, itSealSprite(true, '#ffd23f'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
-  kid: [0, -20, 17, g => figDrawKid(g, 0, false, 0, 'idle', 1)],
+  kid: [1.4, -33.4, 15, g => figDrawKid(g, 0, false, 0, 'idle', 1)],
 });
 // kind: 'lamp' 등대 · 'boss' · 'thief' · 'folk'(주민 무리) · 이름 있는 사람(보리 · 랑 …) · BD_SCENE의 것
 export function bdBadge(kind, color) {

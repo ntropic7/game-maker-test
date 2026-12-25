@@ -3,8 +3,7 @@
 // 이제 인물 · 몹과 같은 붓(pen.js)으로 덩어리째 그리되, 뒤로 물러나 보이게 채도와 명도를 한 단 낮춘다(앞에 서는 것은 언제나 인물 · 몹).
 // 원점은 발밑 가운데(포신만 회전 중심), 월드 단위. 불빛이 나오는 자리는 옛 그림과 같다: 등대 등실 (0, -116) · 돌등 (0, -33) · 기둥 등불 (0, -47) / (10, -39) · 토템 화로 (0, -34).
 import { TAU } from '../core/math.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penFill, penShadow, penGlow, penHash } from './pen.js';
-import { figLantern } from './figureArt.js';
+import { penCurve, penFigure, penPart, penBlob, penLimb, penOnly, penDot, penLine, penFill, penShadow, penGlow, penHash } from './pen.js';
 
 const PR_SIDES = Object.freeze([-1, 1]);
 const PR_WOOD = Object.freeze({ base: '#8f6242', light: '#c4925f', shade: '#573625' });
@@ -394,6 +393,34 @@ export function prDrawStoneLantern(g, variant) {
   }, 1.9);
 }
 
+// 매달린 등불(망루 · 장날 기둥 · 마을). (x, y) = 고리 자리, w · h = 폭 · 키
+export function prLantern(g, x, y, w, h, bright, gold = false) {
+  const M = gold ? { base: '#f6c34c', light: '#fff3bc', shade: '#b27a20', ink: '#5c3410' } : { base: '#a56a3a', light: '#e6b070', shade: '#6a4022', ink: '#301a0e' };
+  const on = bright > 0;
+  const line = h * 0.07;
+  const X = v => x + w * v;
+  const Y = v => y + h * v;
+  penLimb(g, M.shade, w * 0.1, p => { p.arc(x, Y(0.03), w * 0.25, Math.PI * 1.04, TAU * 0.98); }, { inner: line * 0.5, ink: M.ink });
+  penPart(g, on ? '#ffc544' : '#5a5674', p => penCurve(p, [[X(-0.34), Y(0.24), 1], [X(0.34), Y(0.24), 1], [X(0.45), Y(0.52)], [X(0.38), Y(0.84), 1], [X(-0.38), Y(0.84), 1], [X(-0.45), Y(0.52)]]), {
+    line, ink: M.ink,
+    inside: c => {
+      if (!on) { penLine(c, '#8d8aa8', w * 0.08, p => { p.moveTo(X(-0.24), Y(0.34)); p.quadraticCurveTo(X(-0.34), Y(0.52), X(-0.24), Y(0.7)); }); return; }
+      const grad = c.createRadialGradient(x, Y(0.6), 0, x, Y(0.6), w * 0.56);
+      grad.addColorStop(0, '#fffdf0'); grad.addColorStop(0.34, '#fff0a4'); grad.addColorStop(0.7, '#ffc640'); grad.addColorStop(1, '#f08a24');
+      c.fillStyle = grad;
+      c.fillRect(x - w, y, w * 2, h);
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.moveTo(x, Y(0.34)); c.quadraticCurveTo(X(0.22), Y(0.56), X(0.13), Y(0.7)); c.quadraticCurveTo(x, Y(0.8), X(-0.13), Y(0.7)); c.quadraticCurveTo(X(-0.22), Y(0.56), x, Y(0.34));
+      c.fill();
+    },
+  });
+  for (const v of [-0.2, 0.2]) penLine(g, M.shade, line * 0.9, p => { p.moveTo(X(v), Y(0.26)); p.quadraticCurveTo(X(v * 1.6), Y(0.54), X(v), Y(0.84)); });
+  const metal = { shade: M.shade, light: M.light, sx: w * 0.14, sy: h * 0.04, lx: w * 0.06, ly: h * 0.04, line, ink: M.ink };
+  penPart(g, M.base, p => penCurve(p, [[X(-0.18), Y(0), 1], [X(0.18), Y(0), 1], [X(0.3), Y(0.13)], [X(0.62), Y(0.24), 1], [X(0.5), Y(0.31), 1], [X(-0.5), Y(0.31), 1], [X(-0.62), Y(0.24), 1], [X(-0.3), Y(0.13)]]), metal);
+  penPart(g, M.base, p => penCurve(p, [[X(-0.48), Y(0.82), 1], [X(0.48), Y(0.82), 1], [X(0.54), Y(0.94)], [X(0.4), Y(1), 1], [X(-0.4), Y(1), 1], [X(-0.54), Y(0.94)]]), metal);
+  if (on) penGlow(g, x, Y(0.55), w * 1.7, '#ffb84a', 0.46 * bright);
+}
 // ───────────── 재 우리(보스 등 위) · 둥지 · 등불 기둥 · 장날 기둥 ─────────────
 export function prDrawCageBack(g) {
   penFigure(g, () => { penPart(g, 'rgba(58,34,44,0.72)', p => { p.moveTo(-13, 0); p.lineTo(-13, -20); p.quadraticCurveTo(-12, -30, 0, -30.4); p.quadraticCurveTo(12, -30, 13, -20); p.lineTo(13, 0); p.closePath(); }, { line: 0 }); }, 1.4);
@@ -410,7 +437,7 @@ export function prDrawNest(g) {
   penFigure(g, () => {
     for (let i = 0; i < 9; i++) penLimb(g, i % 2 ? '#8a7448' : '#64543a', 2.4, p => { const x = -17 + i * 4.2; p.moveTo(x, 0); p.lineTo(x * 0.8 + (i % 2 ? 2 : -2), -20); }, { inner: 0.5 });
     penPart(g, '#5a4430', p => { p.ellipse(0, -24, 31, 10, 0, Math.PI, TAU); p.closePath(); });
-    for (const [x, y, w, h] of [[-15, -37, 7, 8.4], [-4, -42, 8, 10], [8, -39, 7.4, 9], [18, -35, 6, 7.4]]) figLantern(g, x, y, w, h, 1);
+    for (const [x, y, w, h] of [[-15, -37, 7, 8.4], [-4, -42, 8, 10], [8, -39, 7.4, 9], [18, -35, 6, 7.4]]) prLantern(g, x, y, w, h, 1);
     penPart(g, '#8a6a44', p => { p.moveTo(-34, -27); p.quadraticCurveTo(0, -18, 34, -27); p.quadraticCurveTo(28, -11, 0, -10.6); p.quadraticCurveTo(-28, -11, -34, -27); p.closePath(); }, { shade: '#523a28', light: '#c49c66', sx: 3, sy: 3, lx: 1.2, ly: 1.8, inside: c => { c.strokeStyle = '#523a28'; c.lineWidth = 1.2; c.beginPath(); for (let i = 0; i < 10; i++) { const x = -32 + i * 7; c.moveTo(x, -25); c.quadraticCurveTo(x + 5, -18, x + 10, -23); } c.stroke(); } });
     penLimb(g, '#64543a', 1.6, p => { p.moveTo(-36, -28); p.lineTo(-24, -20); p.moveTo(31, -30); p.lineTo(38, -22); }, { inner: 0.4 });
   }, 1.8);
@@ -423,7 +450,7 @@ export function prDrawLamp(g, variant, lit) {
     if (variant === 0) {
       penPart(g, PR_STONE.base, p => { p.moveTo(-8, 0.6); p.lineTo(-6.4, -9); p.lineTo(6.4, -9); p.lineTo(8, 0.6); p.closePath(); }, { shade: PR_STONE.shade, light: PR_STONE.light, sx: 2.2, sy: 1, lx: 1, ly: 1.2 });
       penLimb(g, PR_IRON.base, 3, p => { p.moveTo(0, -8); p.lineTo(0, -42); }, { light: PR_IRON.light });
-      figLantern(g, 0, -53, 11, 13, on);
+      prLantern(g, 0, -53, 11, 13, on);
       return;
     }
     penPart(g, PR_WOOD.base, p => { p.moveTo(-2.6, 0.6); p.lineTo(-1.8, -52); p.lineTo(1.8, -52); p.lineTo(2.6, 0.6); p.closePath(); }, { shade: PR_WOOD.shade, light: PR_WOOD.light, sx: 1.6, sy: 0, lx: 0.9, ly: 0 });

@@ -3,8 +3,8 @@
 import { TAU } from '../core/math.js';
 import { baPose, drawBossBody, drawBossGlow } from './bossArt.js';
 import { figDrawKid, figDrawPerson } from './figureArt.js';
-import { heroDrawPio } from './heroPio.js';
-import { heroDrawDodam } from './heroDodam.js';
+import { heroDrawDodam, heroDrawPio } from './heroFigure.js';
+import { hsUrl } from './heroSheet.js';
 import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_LANTERN, IT_NEST, IT_SEAL_FOOT, IT_SEAL_H, IT_SEAL_W, itChestLarge, itChestSprite, itCoinSprite, itLanternSprite, itNestSprite, itSealSprite } from './itemArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
@@ -39,10 +39,10 @@ const CDX_ART = Object.freeze({
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
   beetle: [0, -92, 120, 'ember', g => cdxBoss(g, 'beetle')],
   // 규칙과 물건
-  lost: [0, -20, 26, 'leaf', g => cdxPerson(g, -1, 2, 1, 2)],
+  lost: [1, -34, 31, 'leaf', g => cdxPerson(g, 0, 0, 1, 2)],
   bank: [0, -88, 88, 'night', g => prDrawTower(g)],
-  goal: [0, -19, 28, 'sea', g => { cdxPerson(g, -15, -3, 0.86, 1); cdxPerson(g, 15, -3, 0.86, 3); cdxPerson(g, 0, 3, 1, 0, 'nuri'); }],
-  infuse: [0, 0, 30, 'ember', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[0], 74, 74, 37, 37); cdxPerson(g, 0, 20, 1, 4, null, 'cheer'); }],
+  goal: [0, -31, 31, 'sea', g => { cdxPerson(g, -17, -4, 0.84, 1); cdxPerson(g, 17, -4, 0.9, 3); cdxPerson(g, 0, 3, 1, 0, 'nuri'); }],
+  infuse: [0, 0, 30, 'ember', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[0], 74, 74, 37, 37); cdxPerson(g, 0, 28, 0.94, 4, null, 'cheer'); }],
   gold: [0, -88, 88, 'dusk', g => { cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 210, 210, 105, 190); prDrawTower(g); }],
   wave: [0, -30, 40, 'sea', g => { for (const [x, y, k, f] of [[-20, -26, 0.72, 2], [20, -24, 0.76, 6], [0, -2, 1.05, 0]]) { g.save(); g.translate(x, y); g.scale(k, k); mbDrawWhole(g, 'moth', 0, f); g.restore(); } }],
   enrage: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr', { open: 1, phase2: true })],
@@ -51,14 +51,14 @@ const CDX_ART = Object.freeze({
   seal: [0, -14, 21, 'amber', g => cdxStamp(g, itSealSprite(false, '#7fe8d0'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
-  market: [0, -20, 27, 'ember', g => cdxPerson(g, -1, 3, 1, 0, 'rang')],
+  market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 74, 74, 37, 37)],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
   training: [3, -34, 39, 'leaf', g => heroDrawPio(g, 1, false, null, false, '')],
   forge: [4, -32, 39, 'amber', g => heroDrawDodam(g, 1, false, null, false, '')],
-  grandkids: [0, -17, 27, 'leaf', g => { for (const [x, y, v] of [[-13, -4, 0], [13, -3, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
+  grandkids: [0, -25, 29, 'leaf', g => { for (const [x, y, v] of [[-15, -3, 0], [15, -2, 2], [0, 4, 1]]) { g.save(); g.translate(x, y); figDrawKid(g, 0, false, v, 'idle', 1); g.restore(); } }],
 });
 const cdxCache = new Map();
 export function cdxPicture(key) {
@@ -82,7 +82,7 @@ export function cdxPicture(key) {
   g.lineJoin = 'round';
   g.lineCap = 'round';
   draw(g);
-  cdxCache.set(key, canvas.toDataURL('image/png'));
+  cdxCache.set(key, hsUrl(canvas));
   return cdxCache.get(key);
 }
 // 상자를 여는 창의 상자: 닫힌 그림 위에 열린 그림이 겹쳐 있고, 열리는 순간 CSS(.chest-overlay.stage-*)가 바꿔 보인다

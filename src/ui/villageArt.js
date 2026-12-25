@@ -12,8 +12,8 @@ import { TAU, clamp } from '../core/math.js';
 import { spriteSpec } from '../render/sprites.js';
 import { glowSprite } from '../render/particles.js';
 import { penBlob, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penShadow } from '../render/pen.js';
-import { figLantern } from '../render/figureArt.js';
-import { heroHammerHead } from '../render/heroDodam.js';
+import { prLantern } from '../render/propArt.js';
+import { heroDrawSign } from '../render/heroFigure.js';
 import { vsNight } from '../render/vistaArt.js';
 
 const VA_HOUSES = 24;
@@ -168,7 +168,7 @@ function vaForge(g) {
     g.translate(-12, -66);
     g.rotate(-0.5);
     penLimb(g, VA_WOOD.base, 4.4, p => { p.moveTo(0, 0); p.lineTo(0, 25); }, { light: VA_WOOD.light });
-    heroHammerHead(g, 0.56, 0);
+    heroDrawSign(g, 0.56);
     g.restore();
     // 물통
     penPart(g, VA_WOOD.base, p => { p.moveTo(33, -13); p.lineTo(46, -13); p.lineTo(44.4, 0); p.lineTo(34.6, 0); p.closePath(); }, { shade: VA_WOOD.shade, light: VA_WOOD.light, sx: 3, sy: 0, lx: 1.2, ly: 0 });
@@ -188,7 +188,7 @@ function vaTower(g) {
     for (const k of VA_TWO) vaPostAt(g, k * 15, -92, -66, 4);
     penPart(g, '#3d2430', p => { p.rect(-13, -90, 26, 24); }, { line: 0 });
     // 큰 등롱
-    figLantern(g, 0, -89, 15, 20, 1, true);
+    prLantern(g, 0, -89, 15, 20, 1, true);
     for (const x of [-17, -8.5, 0, 8.5, 17]) vaPostAt(g, x, -76, -66, 2.6);
     penPart(g, VA_WOOD.light, p => { p.rect(-20.4, -78, 40.8, 3.4); }, { shade: VA_WOOD.base, sx: 0, sy: 1.4 });
     vaRoof(g, 0, -91, 27, 17, '#3fae9c', '#1f6a6c', '#a8f2dc');
