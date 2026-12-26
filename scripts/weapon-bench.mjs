@@ -10,7 +10,7 @@ import { spawnEnemy } from '../src/core/enemies.js';
 import { KIT_WEAPONS, KIT_ELEMENTS, KIT_BASE } from '../src/core/kit.js';
 import { applyFuse } from '../src/core/fuse.js';
 
-const CENTER = { x: 700, y: 1250 };
+const CENTER = { x: 800, y: 1640 }; // v0.31 넓은 마을: 등대에서 540 떨어져 사방이 트인 자리(옛 자리는 맵 아래 끝 가까이여서 적이 위에서만 왔다)
 const EXP = { pio: 'bullets', daol: 'weaver', dodam: 'builder' };
 
 // 조용한 밤 하나에 과녁만 놓고 seconds초를 돈다. 걷기 2.2초 · 서기 0.7초를 되풀이하며 크게 돈다(실제 손놀림에 가깝게).

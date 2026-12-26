@@ -124,11 +124,11 @@ test('봉인 드랍: 이미 찾은 전설은 보스가 떨구지 않고, 찾은 
 // ── 줄 ──
 test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin · hud.seals), 쏘지 않으며 맡기기 인원(lineN)·최대 줄 기록에 안 든다 · v0.24: 두 번째부터는 줄에 설 때 안내 줄 없음', () => {
   const state = sealNight();
-  placePlayer(state, 500, 1200);
+  placePlayer(state, 800, 1600);
   addLine(state, 12);
   const maxLine = state.stats.maxLine;
-  const box = dropSeal(state, 500, 1200, 'orbit');
-  const villager = makeVillager(state, 505, 1200);
+  const box = dropSeal(state, 800, 1600, 'orbit');
+  const villager = makeVillager(state, 805, 1600);
   state.lost.push(villager);
   const events = run(state, STEP);
   assert.equal(state.line.at(-1), box, '줄 꼬리');
@@ -140,7 +140,7 @@ test('봉인 상자 줄: 닿으면 꽉 찬 줄에도 꼬리에 서고(sealJoin �
   assert.equal(state.stats.maxLine, maxLine);
   assert.ok(!state.tip && !state.stats.tipsNew.includes('sealRule'), 'v0.28: 줄에 서도 설명이 없다');
   const cd = box.fireCd;
-  spawnEnemy(state, 'moth', 520, 1150, { speed: 0, scripted: true, hp: 999, maxHp: 999 });
+  spawnEnemy(state, 'moth', 820, 1550, { speed: 0, scripted: true, hp: 999, maxHp: 999 });
   run(state, 1);
   assert.equal(box.fireCd, cd, '봉인 상자는 쏘지 않는다');
   // v0.24(오너 테스트 #5): 두 번째로 줄에 서도 주인공 줄(옛 seal.by[char].join "상자야, 꼭 붙어 와!")은 없다. 처음 한 번의 규칙 줄만

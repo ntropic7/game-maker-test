@@ -10,11 +10,16 @@ def moon(r=70, ramp=GOLD, open_to=40):  # 초승달. open_to = 벌어진 쪽(도
 def edge(im, w=4):  # 물건 바깥에 먹선 한 겹
     im = pad(im, 8, 8, 8, 8); a = im[..., 3].astype(np.float32) / 255; g = cv2.GaussianBlur(cv2.dilate(a, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * w + 1, 2 * w + 1))), (0, 0), .8); na = np.maximum(a, g); rgb = (im[..., :3] * a[..., None] + INK * (na - a)[..., None]) / np.maximum(na, 1e-4)[..., None]; return np.dstack([rgb, na * 255]).clip(0, 255).astype(np.uint8)
 GUARD = ['#5a1010', '#c8341e', '#f4694a', '#ffc09a']
+RUBBER = ['#9a5c08', '#f2b41e', '#ffe054', '#fffad0']; PADDED = ['#7a5a44', '#cdb08c', '#fff0d6', '#ffffff']  # 장비: 노란 장화 · 크림색 패딩
+def padded(f, names, step=46, tilt=.12):  # 솜을 넣고 누빈 옷: 가로로 박은 줄 사이가 부풀어 오른다
+    f.ramp(names, PADDED, rim=.3); k = f.m(*names)[..., None]; yy, xx = np.mgrid[:f.H, :f.W]; t = ((yy + tilt * xx) / step) % 1; puff = np.interp(t, [0, .07, .2, .6, .86, 1], [.5, .56, 1.0, 1.05, .9, .5]); f.rgb = f.rgb * (1 - k) + (f.rgb * puff[..., None]).clip(0, 255) * k; return f
 def pio(src, look=''):  # look: C = 은하수 망토, G = 보호막 목도리
     f = Fig('pio', src)
     f.ramp('hair', ['#2a0f0a', '#7c3214', '#c9642a', '#ffb468'], rim=0.5).ramp('scarf', ['#5a1e0a', '#c8561a', '#ff962e', '#ffd98a'], rim=0.3)
     f.ramp('pants', ['#2a1a16', '#6e4a34', '#a87c54', '#dcb486'], rim=0.8).lift('cape', 1.18, 0.88, 1.08).lift(['boot', 'glove', 'leather', 'cuff', 'shirt'], 1.16, 0.88)
     if look == 'G': f.ramp('scarf', GUARD, rim=0.3)
+    if look == 'B': f.ramp('boot', RUBBER, rim=.3, gamma=.72)
+    if look == 'V': padded(f, ['cape', 'knot']).ramp('trim', ['#5a1e0a', '#c8561a', '#ff962e', '#ffd98a'], rim=.3)
     if look == 'C': night(f, ['cape', 'knot'], ['trim'])
     return f
 def night(f, cloth, trim):  # 밤하늘 천: 남보라 바탕에 별, 끝단은 금빛
@@ -26,12 +31,16 @@ def daol(src, look=''):  # 원화는 왼쪽을 본다: 색을 다 칠한 뒤 뒤
     f.ramp('hair', ['#1d1238', '#6250a6', '#a592e2', '#e4daff', '#ffffff'], rim=0.4, gamma=0.74).ramp('kerchief', ['#08303c', '#0f7480', '#34b8ae', '#b4f6ea'], rim=0.7).ramp('tail', TEAL).ramp('eye', ['#160a30', '#4a2f9c', '#9a7cf0', '#ffffff'], rim=0)
     f.ramp('collar', TEAL, rim=0.7).ramp('sleeve', TEAL, rim=0.7).ramp('skirt', TEAL, rim=0.7).ramp('top', PLUM, rim=0.75).ramp('apron', PLUM, rim=0.75).ramp('bag', NIGHT, rim=0.7)
     if look == 'G': f.ramp('collar', GUARD, rim=0.6)
+    if look == 'V': padded(f, ['top', 'sleeve'], 40)
     k = f.m('cross', soft=1.2)[..., None]; f.rgb = f.rgb * (1 - k) + hx('#5e4fc4') * k; f.lift(['leather', 'boot'], 1.18, 0.86)
+    if look == 'B': f.ramp('boot', RUBBER, rim=.3, gamma=.72)
     return f
 def dodam(src, look=''):  # look: A = 불꽃 요새 갑옷
     f = Fig('smith', src)
     f.ramp('hair', ['#140a0c', '#3a2220', '#6a4432', '#b07c54'], rim=0.3).ramp('shirt', ['#101a36', '#2b4a80', '#5587c4', '#bfe0ff'], rim=0.8)
     f.ramp(['bib', 'pants'], ['#2a120a', '#8a4420', '#cf7a36', '#ffc478'], rim=0.8).ramp('cuff', ['#3a2012', '#a8683a', '#e8b070', '#ffe6b8'], rim=0.8).lift(['glove', 'boot'], 1.22, 0.85).lift('belt', 1.14, 0.9)
+    if look == 'B': f.ramp('boot', RUBBER, rim=.3, gamma=.72)
+    if look == 'V': padded(f, ['shirt', 'bib'], 42)
     if look == 'A': f.ramp(['bib', 'cuff'], ['#4a2606', '#c07c18', '#ffc93e', '#fff6c4'], rim=0.4).ramp(['glove', 'boot'], ['#3a1a08', '#a05a14', '#f0a62c', '#ffeaa0'], rim=0.6).ramp('shirt', ['#1a1020', '#5a2430', '#a8483a', '#ffb088'], rim=0.7).ramp('pants', ['#1c1214', '#4a2c2a', '#7c4a3c', '#c88c68'], rim=0.7)
     return f
 def ring(im, w=3.4, k=0.8):  # 바깥 테두리를 고르게 어둡게(색을 갈아입힌 천의 밝은 가장자리를 눌러 준다)

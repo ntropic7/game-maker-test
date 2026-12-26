@@ -439,6 +439,16 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         p.burst(event.x, event.y - 8, n(5), { kind: 'smoke', color: 'rgba(70,60,62,0.4)', speed: 60, life: 0.45, size: 5, endSize: 11, additive: false });
         return true;
       }
+      case 'raidWarn': {
+        // v0.31 등대 습격 예고: 큰 벌레 그림을 미리 굽고(나오는 순간 끊기지 않게) 등대가 붉게 한 번 번쩍인다
+        const big = bxBigSheet('gnawer', look);
+        if (big) for (let pose = 0; pose < big.poses; pose++) for (let f = 0; f < big.steps; f++) sprites.prewarm(() => { bxFrame(big, pose, f, false); });
+        gnawAlertUntil = clock + (event.dur || 6) + 6;
+        const lh = state.lighthouse;
+        flash(lh.x, lh.y - 90, 170, 0.6, '#ff6a4a');
+        addTrauma(camera, 0.12);
+        return true;
+      }
       case 'gnawerGroup': {
         // 빛갉이 무리 등장(맵 가장자리): 흙먼지 + 가장자리 배지를 잠시 크게 맥동(첫 무리는 더 오래)
         gnawAlertUntil = clock + (event.first ? 6 : 3.5);

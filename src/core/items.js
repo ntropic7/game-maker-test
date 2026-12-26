@@ -121,7 +121,7 @@ export const ITEMS = Object.freeze([
   g('coat', '패딩', ['최대 하트 +1', '최대 하트 +2'], { desc: '하트도 1개 회복합니다' }),
   // ── 등대 ── 수치: ECONOMY.cannon, run.js(맡기는 원·충전), LIGHTHOUSE(메아리), BEACON
   lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙은 등대벌레부터 쏩니다' }),
-  lh('wideLight', '등대 확장', ['등대 원 1.5배, 충전 시간 7초', '등대 원 2배, 충전 시간 5초']),
+  lh('wideLight', '등대 확장', ['불빛 1.5배, 폭발 쿨타임 7초', '불빛 2배, 폭발 쿨타임 5초']),
   lh('echo', '연속 폭발', ['등대가 1번 더 폭발합니다', '등대가 2번 더 폭발합니다']),
   lh('sturdy', '등대 보강', ['등대 체력 +10, 조금씩 회복', '등대 체력 +20, 더 빨리 회복']),
   // ── 구조대 ── 수치: run.js(줄·되찾기), combat.js(꼬리 등불), LINE·PIO_WEAPONS·WEAVER·BUILDER(주민 무장), ECONOMY.whistle
@@ -140,7 +140,7 @@ export const ITEMS = Object.freeze([
   // ── 즉시 ── 수치는 카드 줄에 있다(ECONOMY.offer)
   once('rice', '주먹밥', '하트 2개 회복', {}),
   once('repair', '등대 수리', '등대 체력 모두 회복', {}),
-  once('firework', '불꽃놀이', '화면에 있는 적을 모두 공격합니다', {}),
+  once('firework', '큰 폭죽', '화면에 있는 적을 모두 공격합니다', {}),
   once('pouch', '경험치 주머니', '다음 레벨까지 절반 채우기', {}),
 ]);
 

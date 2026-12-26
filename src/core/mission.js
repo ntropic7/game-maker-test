@@ -2,7 +2,7 @@
 // - 새벽 = 누리를 데려옴 + 주민 goal명 이상 맡김(손주는 2명 몫, 기존 banked와 같은 셈).
 //   누리를 먼저 데려왔는데 모자라면 누리는 등대에서 기다리고(state.dawnBlocked) 밤이 이어진다. 목표를 채우는 맡기기에서 새벽이 온다.
 // - 랭크 = 항목 점수 합 100점 → S·A·B·C·D(config RANK).
-import { MISSION, RANK, BEACON } from './config.js';
+import { RANK, BEACON } from './config.js';
 import { emit } from './run.js';
 import { rescueGoalFor, rankScoreFor } from './difficulty.js';
 

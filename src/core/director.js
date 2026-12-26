@@ -35,8 +35,8 @@ import { kitAura } from './kitDraft.js';
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
 // 첫 판 안내 문장. "줄이 길수록" 힌트는 아래에서 글자로 비교하므로 한 곳에 둔다(copy-audit §0-2).
 const TUTORIAL_TO_LIGHTHOUSE = '등대로 데려가세요';
-const TUTORIAL_BANK_AGAIN = '주민을 등대로 데려가면 폭발이 일어납니다';
-const TUTORIAL_FIND_MORE = '많이 데려갈수록 폭발이 커집니다';
+const TUTORIAL_BANK_AGAIN = '주민을 데려가면 등대 불빛이 터집니다';
+const TUTORIAL_FIND_MORE = '많이 데려갈수록 크게 터집니다';
 
 // [시각, 값] 표를 선형으로 읽는다(처음 앞·끝 뒤는 그 끝값)
 export function lerpTable(table, t) {
@@ -1052,7 +1052,7 @@ function spawnGnawerGroup(state, count, first) {
   let spot = null;
   for (let attempt = 0; attempt < 8; attempt++) {
     spot = banks ? bankEdgeSpot(state, out, state.rng.chance(spec.northShare) ? 'north' : 'south') : edgeSpot(state, out);
-    if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer) break;
+    if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer && outOfView(state, spot.x, spot.y)) break;
   }
   for (let i = 0; i < count; i++) {
     const offset = (i - (count - 1) / 2) * spec.spread;
@@ -1071,9 +1071,10 @@ function spawnGnawerSiege(state, count) {
   let spot = null;
   for (let attempt = 0; attempt < 8; attempt++) {
     spot = edgeSpot(state, out);
-    if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer) break;
+    if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer && outOfView(state, spot.x, spot.y)) break;
   }
-  const other = { x: world.width - spot.x, y: world.height - spot.y, horizontal: spot.horizontal };
+  const box = edgeBox(state);
+  const other = { x: box.x0 + box.x1 - spot.x, y: box.y0 + box.y1 - spot.y, horizontal: spot.horizontal };
   const firstHalf = Math.ceil(count / 2);
   [[spot, firstHalf], [other, count - firstHalf]].forEach(([at, n]) => {
     if (n <= 0) return;
@@ -1094,7 +1095,7 @@ function spawnBoarHerd(state, count, first) {
   const { world, player } = state;
   let spot = null;
   for (let attempt = 0; attempt < 8; attempt++) {
-    spot = edgeSpot(state, 24);
+    spot = herdSpot(state) || edgeSpot(state, 24);
     if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer) break;
   }
   for (let i = 0; i < count; i++) {
@@ -1106,17 +1107,46 @@ function spawnBoarHerd(state, count, first) {
   emit(state, 'boarHerd', { x: spot.x, y: spot.y, count, first });
 }
 
-// 맵 가장자리 바깥 out 자리 한 점(둘레 길이에 비례해 고른다). horizontal = 위·아래 가장자리
-function edgeSpot(state, out) {
+// 넓은 마을에서는 벌레가 맵 안쪽에서 나온다: 화면에 보이는 자리에서 솟아나지 않게 가장 넓은 화면(펼친 폴드) 밖만 고른다
+export const outOfView = (state, x, y) => !state.night.raidBox || Math.abs(x - state.player.x) > 350 || Math.abs(y - state.player.y) > 480;
+
+// v0.31 넓은 마을: 등대로 기어오는 벌레가 나오는 네모(night.raidBox = 등대에서 가로 · 세로로 떨어진 거리). 없으면 맵 전체
+function edgeBox(state) {
   const { width, height } = state.world;
+  const half = state.night.raidBox;
+  if (!half) return { x0: 0, y0: 0, x1: width, y1: height };
+  const lh = state.lighthouse;
+  return { x0: Math.max(0, lh.x - half.x), y0: Math.max(0, lh.y - half.y), x1: Math.min(width, lh.x + half.x), y1: Math.min(height, lh.y + half.y) };
+}
+
+// 네모 가장자리 바깥 out 자리 한 점(둘레 길이에 비례해 고른다). horizontal = 위·아래 가장자리
+function edgeSpot(state, out) {
+  const box = edgeBox(state);
+  const width = box.x1 - box.x0;
+  const height = box.y1 - box.y0;
   let u = state.rng.range(0, 2 * (width + height));
-  if (u < width) return { x: u, y: -out, horizontal: true };
+  if (u < width) return { x: box.x0 + u, y: box.y0 - out, horizontal: true };
   u -= width;
-  if (u < width) return { x: u, y: height + out, horizontal: true };
+  if (u < width) return { x: box.x0 + u, y: box.y1 + out, horizontal: true };
   u -= width;
-  if (u < height) return { x: -out, y: u, horizontal: false };
+  if (u < height) return { x: box.x0 - out, y: box.y0 + u, horizontal: false };
   u -= height;
-  return { x: width + out, y: Math.min(u, height), horizontal: false };
+  return { x: box.x1 + out, y: box.y0 + Math.min(u, height), horizontal: false };
+}
+
+// v0.31 멧돼지 떼는 나를 쫓는다: 넓은 마을에서는 맵 끝이 너무 멀어, 내 둘레 화면 밖(herdOut)에서 맵 안에 드는 쪽을 고른다
+function herdSpot(state) {
+  const { player, world } = state;
+  const out = state.night.raidBox ? state.night.beats.boars.out : 0;
+  if (!out) return null;
+  const a = state.rng.range(0, Math.PI * 2);
+  for (let i = 0; i < 8; i++) {
+    const t = a + (i / 8) * Math.PI * 2;
+    const x = player.x + Math.cos(t) * out;
+    const y = player.y + Math.sin(t) * out;
+    if (x > 20 && x < world.width - 20 && y > 20 && y < world.height - 20) return { x, y, horizontal: Math.abs(Math.sin(t)) > Math.abs(Math.cos(t)) };
+  }
+  return null;
 }
 
 // 나루: 한 기슭(north·south)의 맵 가장자리 바깥 out 자리 한 점(그 기슭 둘레 길이에 비례). 옆 가장자리는 강에서 80 넘게 떨어진 곳만
@@ -1216,6 +1246,7 @@ export function nightSummary(state) {
     stolen: s.stolen || 0,
     gnawersKilled: s.gnawersKilled || 0,
     beaconLost: Math.round((s.beaconLost || 0) * 10) / 10,
+    raids: s.raids ? { ...s.raids, log: s.raids.log.map(item => ({ ...item })) } : null, // v0.31 등대 습격(raid.js)
     // v0.21: 도달한 막(결과 화면이 "얼마나 갔나"를 먼저 보인다)과 중간 보스 기록 [{ id, kind, at, defeatedAt }]
     act: state.act || 1,
     midbosses: (s.midbosses || []).map(item => ({ ...item })),

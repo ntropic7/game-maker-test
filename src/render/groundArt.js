@@ -24,6 +24,8 @@ function gdRing(rng, x, y, rx, ry, n, rough) {
   }
   return pts;
 }
+// 땅에 드리우는 사물 그늘의 반폭
+const GD_SHADE = Object.freeze({ tree: 40, house: 66, windmill: 62, elder: 96, pavilion: 82, stall: 48, wagon: 44, well: 34, hay: 36 });
 // 점들을 부드럽게 잇는 닫힌 모양
 function gdTrace(ctx, pts, dx = 0, dy = 0) {
   const n = pts.length;
@@ -218,11 +220,14 @@ function gdField(ctx, rng, field) {
   }
 }
 
-// 땅 전체. plan: { width, height, margin(맵 밖으로 더 칠하는 폭), lh, paths, houses, fields, props, stoneR(돌등 고리 반지름), plazaR }
-export function gdPaintOrchard(ctx, plan) {
-  const { width, height, margin, lh, paths, houses, fields, props, stoneR, plazaR } = plan;
+// 땅 전체. plan: { width, height, margin(맵 밖으로 더 칠하는 폭), lh, paths(half = 폭 배율), spots(길마다 미리 셈한 점), houses(디딤돌을 놓을 집), fields, props,
+//   yards(샛길 끝의 흙마당 { x, y, rx, ry }), stoneR(돌등 고리 반지름), plazaR }. 넓은 땅이라 조각조각 칠한다: yield마다 부르는 쪽이 쉬었다 이어 간다(world.js ready)
+export function* gdPaintOrchard(ctx, plan) {
+  const { width, height, margin, lh, paths, spots, houses, fields, props, yards, stoneR, plazaR } = plan;
   const rng = createRng(290129);
-  const nearRoad = (x, y, pad) => paths.some(path => { for (let t = 0; t <= 1; t += 0.04) { const p = gdCurve(path, t); if (Math.hypot(p.x - x, p.y - y) < pad) return true; } return false; });
+  const area = (width * height) / 1.4e6; // 옛 맵(1000×1400)의 몇 배인가: 얼룩 · 풀 · 꽃 수를 그만큼 늘린다
+  const inYard = (x, y, pad) => yards.some(q => ((x - q.x) / (q.rx + pad)) ** 2 + ((y - q.y) / (q.ry + pad)) ** 2 < 1);
+  const nearRoad = (x, y, pad) => inYard(x, y, pad - 27) || spots.some((list, i) => { const r = pad - (1 - paths[i].half) * 11; return list.some(p => Math.abs(p.x - x) < r && Math.abs(p.y - y) < r && Math.hypot(p.x - x, p.y - y) < r); });
   const inField = (x, y, pad) => fields.some(f => x > f.x - pad && x < f.x + f.w + pad && y > f.y - pad && y < f.y + f.h + pad);
   const inPlaza = (x, y, pad) => Math.hypot(x - lh.x, y - lh.y) < plazaR + pad;
 
@@ -230,7 +235,8 @@ export function gdPaintOrchard(ctx, plan) {
   ctx.fillRect(-margin, -margin, width + margin * 2, height + margin * 2);
   // 넓은 풀 얼룩: 어두운 것부터. 오른쪽 아래에 한 겹 그늘을 남겨 떼를 입힌 듯 보이게 한다
   for (const [count, color, under, lo, hi] of [[26, GD.dusk, null, 60, 150], [30, GD.patch, GD.dusk, 46, 120], [22, GD.dusk, null, 22, 52], [30, GD.patch, GD.dusk, 16, 44]]) {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count * area; i++) {
+      if (i % 12 === 11) yield;
       const r = rng.range(lo, hi);
       const pts = gdRing(rng, rng.range(0, width), rng.range(0, height), r, r * rng.range(0.55, 0.78), 13, 0.17);
       if (under) { ctx.fillStyle = under; gdTrace(ctx, pts, 1.6, 3); ctx.fill(); }
@@ -240,20 +246,26 @@ export function gdPaintOrchard(ctx, plan) {
     }
   }
   // 얼룩 가장자리의 잔 얼룩(딱 끊긴 경계를 풀답게)
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 260 * area; i++) {
+    if (i % 90 === 89) yield;
     const r = rng.range(3, 9);
     ctx.fillStyle = rng.pick([GD.patch, GD.dusk, GD.grass]);
     gdTrace(ctx, gdRing(rng, rng.range(0, width), rng.range(0, height), r, r * 0.55, 7, 0.2));
     ctx.fill();
   }
 
-  // 길: 풀 턱(어두운 테) → 흙 → 밝은 가운데 → 바퀴 자국 → 자갈
-  paths.forEach((path, i) => { ctx.fillStyle = GD.rim; gdRibbon(ctx, path, 31, 4.5, i * 1.7 + 1, 2.5); ctx.fill(); });
-  paths.forEach((path, i) => { ctx.fillStyle = GD.road; gdRibbon(ctx, path, 27, 4, i * 1.7 + 1); ctx.fill(); });
-  paths.forEach((path, i) => { ctx.fillStyle = GD.roadLight; gdRibbon(ctx, path, 15, 4.4, i * 2.3 + 4, -1); ctx.fill(); });
+  // 길: 풀 턱(어두운 테) → 흙 → 밝은 가운데 → 바퀴 자국 → 자갈. 샛길은 풀밭에서 뚝 끊기지 않고 흙마당에서 끝난다
+  const yard = (color, grow, k, rough, dy) => { for (const q of yards) { ctx.fillStyle = color; gdTrace(ctx, gdRing(rng, q.x, q.y + dy, q.rx * k + grow, q.ry * k + grow, 15, rough)); ctx.fill(); } };
+  yard(GD.rim, 6, 1, 0.045, 2.5);
+  paths.forEach((path, i) => { ctx.fillStyle = GD.rim; gdRibbon(ctx, path, 27 * path.half + 4, 4.5, i * 1.7 + 1, 2.5); ctx.fill(); });
+  yard(GD.road, 0, 1, 0.045, 0);
+  paths.forEach((path, i) => { ctx.fillStyle = GD.road; gdRibbon(ctx, path, 27 * path.half, 4, i * 1.7 + 1); ctx.fill(); });
+  yard(GD.roadLight, 0, 0.72, 0.08, -2);
+  paths.forEach((path, i) => { ctx.fillStyle = GD.roadLight; gdRibbon(ctx, path, 15 * path.half, 4.4 * path.half, i * 2.3 + 4, -1); ctx.fill(); });
+  yield;
   ctx.lineCap = 'round';
   for (const path of paths) {
-    for (const side of [-9, 8]) {
+    for (const side of path.half < 1 ? [-5, 5] : [-9, 8]) {
       ctx.strokeStyle = GD.roadDark;
       ctx.lineWidth = 2.6;
       ctx.globalAlpha = 0.5;
@@ -272,14 +284,15 @@ export function gdPaintOrchard(ctx, plan) {
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 40; i++) {
       const p = gdCurve(path, rng.next());
       const s = rng.range(1.2, 2.9);
-      gdPebble(ctx, p.x + rng.range(-24, 24), p.y + rng.range(-20, 20), s, s * 0.66, rng.pick(GD.stone));
+      gdPebble(ctx, p.x + rng.range(-24, 24) * path.half, p.y + rng.range(-20, 20) * path.half, s, s * 0.66, rng.pick(GD.stone));
     }
+    yield;
   }
 
-  for (const field of fields) gdField(ctx, rng, field);
+  for (const field of fields) { gdField(ctx, rng, field); yield; }
   // 집 앞에서 광장까지 디딤돌
   for (const house of houses) {
     const sx = house.x;
@@ -302,13 +315,18 @@ export function gdPaintOrchard(ctx, plan) {
     const y = lh.y + Math.sin(a) * r;
     if (!nearRoad(x, y, 26)) gdSlab(ctx, rng, x, y, rng.range(5.6, 7.8), rng.range(3.8, 5.2));
   }
+  yield;
   gdPlaza(ctx, rng, lh.x, lh.y, plazaR);
+  yield;
 
   // 사물 그늘(달은 왼쪽 위): 나무 · 집 밑이 떠 보이지 않게
+  let shaded = 0;
   for (const prop of props) {
-    const big = prop.kind === 'house';
-    if (prop.kind !== 'tree' && !big) continue;
-    const r = big ? 66 : 40;
+    const wide = GD_SHADE[prop.kind];
+    const big = wide && prop.kind !== 'tree';
+    if (!wide) continue;
+    if (shaded++ % 60 === 59) yield;
+    const r = wide;
     const g = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r);
     g.addColorStop(0, 'rgba(14,28,44,0.5)');
     g.addColorStop(0.7, 'rgba(14,28,44,0.26)');
@@ -324,7 +342,8 @@ export function gdPaintOrchard(ctx, plan) {
   }
 
   // 풀 포기는 무리 지어 난다(고르게 뿌리면 잡음으로 보인다)
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 120 * area; i++) {
+    if (i % 24 === 23) yield;
     const cx = rng.range(20, width - 20);
     const cy = rng.range(30, height - 20);
     const n = rng.int(3, 7);
@@ -336,18 +355,20 @@ export function gdPaintOrchard(ctx, plan) {
     }
   }
   // 길섶의 풀
-  for (const path of paths) for (let i = 0; i < 46; i++) {
+  for (const path of paths) for (let i = 0; i < 64; i++) {
+    if (i === 0) yield;
     const t = rng.next();
     const p = gdCurve(path, t);
     const q = gdCurve(path, Math.min(1, t + 0.01));
     const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-    const side = (rng.next() < 0.5 ? -1 : 1) * rng.range(27, 35);
+    const side = (rng.next() < 0.5 ? -1 : 1) * (rng.range(27, 35) - (1 - path.half) * 27);
     const x = p.x - ((q.y - p.y) / d) * side;
     const y = p.y + ((q.x - p.x) / d) * side;
     if (!inPlaza(x, y, 10)) gdTuft(ctx, x, y, rng.range(0.8, 1.2), i % 3 === 0, rng.range(-1, 1));
   }
   // 꽃무리: 흰 · 연보라 · 하늘. 금빛과 주황은 주울 것의 색이라 쓰지 않는다
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 34 * area; i++) {
+    if (i % 20 === 19) yield;
     const cx = rng.range(40, width - 40);
     const cy = rng.range(60, height - 40);
     const color = rng.pick(['#d4dcea', '#b7a4d8', '#93b8dc', '#d3a5c4']);
@@ -358,7 +379,7 @@ export function gdPaintOrchard(ctx, plan) {
       gdFlower(ctx, x, y, rng.range(1.3, 2), color);
     }
   }
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 60 * area; i++) {
     const x = rng.range(20, width - 20);
     const y = rng.range(30, height - 20);
     if (nearRoad(x, y, 30) || inField(x, y, 10) || inPlaza(x, y, 6)) continue;

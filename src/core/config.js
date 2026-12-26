@@ -7,10 +7,11 @@ import { GROWTH_COPY } from './growthCopy.js';
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
 export const GAME_VERSION = '0.30.0';
 
+// v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 export const WORLD = Object.freeze({
-  width: 1000,
-  height: 1400,
-  lighthouse: { x: 500, y: 700 },
+  width: 1600,
+  height: 2200,
+  lighthouse: { x: 800, y: 1100 },
 });
 
 export const PLAYER = Object.freeze({
@@ -29,8 +30,8 @@ export const PLAYER = Object.freeze({
   shotSpeed: 560,
   shotRange: 290,
   shotLife: 0.62,
-  startX: 500,
-  startY: 1000,
+  startX: 800,
+  startY: 1400,
 });
 
 // v0.19 새벽 등대 불빛(체력). 빛갉이가 갉으면 줄고 맡기기(사람 1명당 1)·수리로 찬다. 0이면 밤이 진다. docs/design/afterlight-v019-stage1.md §6
@@ -43,7 +44,7 @@ export const BEACON = Object.freeze({
   sturdyRegen: Object.freeze([0.15, 0.3]), // 초당 회복
 });
 
-// v0.19 꺼진 등롱(과수원 길가 6곳). 피오가 touchR 안에 오면 켜지고 물건 하나를 떨군다. 켜진 동안 lightR 안 나방은 느려진다(lightSlow).
+// v0.19 꺼진 등롱(과수원 길가, v0.31 넓은 마을에서 10곳: 뒤의 넷은 풍차 · 짚단 밭 · 과수원 · 돌담 옆). 피오가 touchR 안에 오면 켜지고 물건 하나를 떨군다. 켜진 동안 lightR 안 나방은 느려진다(lightSlow).
 // litTime 뒤 다시 꺼져 또 밝힐 수 있다. 자리: 구역(북·동·남·서) 길가(Art-1: 소품·나무와 겹치던 세 곳을 옮김). docs/design/afterlight-v019-stage1.md §5.3
 export const LANTERNS = Object.freeze({
   touchR: 18,
@@ -51,9 +52,11 @@ export const LANTERNS = Object.freeze({
   litTime: 75,
   drops: Object.freeze([['heal', 0.3], ['magnet', 0.25], ['bomb', 0.2], ['pouch', 0.25]]),
   posts: Object.freeze([
-    Object.freeze({ x: 380, y: 330 }), Object.freeze({ x: 661, y: 492 }),
-    Object.freeze({ x: 840, y: 860 }), Object.freeze({ x: 614, y: 1102 }),
-    Object.freeze({ x: 228, y: 1058 }), Object.freeze({ x: 190, y: 560 }),
+    Object.freeze({ x: 700, y: 640 }), Object.freeze({ x: 961, y: 892 }),
+    Object.freeze({ x: 1252, y: 1250 }), Object.freeze({ x: 914, y: 1502 }),
+    Object.freeze({ x: 528, y: 1458 }), Object.freeze({ x: 382, y: 950 }),
+    Object.freeze({ x: 1330, y: 470 }), Object.freeze({ x: 1350, y: 1770 }),
+    Object.freeze({ x: 270, y: 1770 }), Object.freeze({ x: 260, y: 460 }),
   ]),
   // v0.20 2탄 안개 나루(Core-N): 두 기슭에 셋씩, 길가 땅 위. 물·다리·소품(render/ferry.js 소품 자리)에서 50 넘게, 구역 무리 자리에서 75 넘게 띄웠다.
   // 북: 북쪽 마을 길 · 북서 버드나무 길 · 두 다리 사이 기슭 / 남: 배다리 남쪽 길 · 남쪽 밭길 · 부두 서쪽 들
@@ -154,7 +157,8 @@ export const ENEMIES = Object.freeze({
   lump: { hp: 120, speed: 38, radius: 22, telegraph: 1.0, slamRadius: 80, cooldown: 5, triggerRange: 70, maxAlive: 3 },
   // ── v0.19 1탄 도감(docs/design/afterlight-v019-stage1.md §7). 수치는 가정치(QA 조정) ──
   // 빛갉이: 맵 가장자리에서 등대로 기어가 등대 몸(attachR)에 붙어 초당 gnawDps씩 불빛을 갉는다. 피오를 쫓지 않고 닿아도 아프지 않다.
-  gnawer: { hp: 45, speed: 36, radius: 12, attachR: 44, gnawDps: 1, edgeOut: 24 },
+  // v0.31 넓은 마을: 1 → 0.3. 3막의 일곱 마리가 붙으면 4초 만에 등대가 꺼져서, 먼 구역에 있으면 알림을 보고도 돌아올 수 없었다(이제 12초 남짓)
+  gnawer: { hp: 45, speed: 36, radius: 12, attachR: 44, gnawDps: 0.3, edgeOut: 24 },
   // 밤송이: 피오와 keepMin~keepMax 거리를 지키다 fireRange 안이면 telegraph초 부풀고 가시를 사방으로 쏜다(쿨 cooldown초)
   burr: { hp: 50, speed: 50, radius: 13, keepMin: 170, keepMax: 210, fireRange: 250, telegraph: 0.8, cooldown: 3.2, firstCooldown: [1.2, 2.2], spines: 8 },
   // 썩은 사과: 피오를 쫓다 쓰러지면 애벌레 worms마리로 갈라진다
@@ -350,7 +354,7 @@ export const NIGHT_BEATS = Object.freeze({
   wisps: Object.freeze({ from: 310, every: 4, maxAlive: Object.freeze([[310, 2], [400, 3], [450, 8]]) }),
   // 멧돼지 떼: from초(3막)부터 every초(사이 무작위)마다 herd[0]~herd[1]마리가 한 가장자리(피오에게서 avoidPlayer 넘게)에서 나란히 나온다.
   // 살아 있는 멧돼지가 maxAlive 이상이면 그 차례는 거른다(떼가 쌓여 화면을 덮지 않게).
-  boars: Object.freeze({ from: 440, every: Object.freeze([10, 14]), herd: Object.freeze([3, 5]), spread: 40, avoidPlayer: 300, maxAlive: 16 }),
+  boars: Object.freeze({ from: 440, every: Object.freeze([10, 14]), herd: Object.freeze([3, 5]), spread: 40, avoidPlayer: 300, out: 540, maxAlive: 16 }),
   // 우두머리: 1:30 큰 나방, 5:40 큰 재덩이 또는 큰 밤송이(시드 짝수 재덩이), 8:20 큰 멧돼지.
   // v0.23(오너 테스트 #4 "특수조건 피로감"): 1:30 작은 포획자(망태 대장, 옛 captor: true — 우리 하나·껍데기 한 번)를 없앴다.
   // v0.21처럼 보통 큰 나방 우두머리다(우리·경고 줄 없음). captor 칸을 다시 달면 captives.armCaptor 길이 그대로 살아난다.
@@ -619,8 +623,8 @@ export const CARDS = Object.freeze([
 // 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
 export const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
-  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 등대벌레부터 쏩니다' }, lines: ['여기 사람 있어요!', '고마워요. 같이 가요.'], joinNote: 4 },
-  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['누구 없어요?', '살았다! 고마워!'], joinNote: 7 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 등대벌레부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
+  { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['거기 누구 있어?', '살았다! 고마워!'], joinNote: 7 },
   // 안개 나루의 뱃사공(80초, 배다리 북쪽 동쪽 갈대밭). 선물 뱃노래: 배다리로 건너 맡기면 다음 충전이 빨라진다.
   { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '나무다리로 데려가면 등대 충전 6초' }, lines: ['나무다리로 오세요!', '고마워요!'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
@@ -628,12 +632,12 @@ export const NAMED = Object.freeze([
   { id: 'moru', name: GROWTH_COPY.moru.name, at: 150, zone: 'north', gift: { id: 'temper', name: GROWTH_COPY.moru.gift.name, line: GROWTH_COPY.moru.gift.line }, lines: [GROWTH_COPY.moru.calls[0], GROWTH_COPY.moru.join], joinBy: GROWTH_COPY.moru.joinBy, joinNote: 2 },
 ]);
 
-// 누리의 말: 그 판의 주인공을 부른다(피오·다올은 또래라 이름, 어른 도담에게는 해요). 문체 지침 afterlight-v019-voice.md §10
+// 누리의 말: 그 판의 주인공을 이름으로 부른다. v0.31: 이야기(ui/storyText.js)에서 넷이 서로 반말을 하므로 판 안에서도 같다
 export const NURI_LINES = Object.freeze({
-  call: Object.freeze({ pio: '피오! 여기!', daol: '다올! 여기!', dodam: '여기예요!' }),
+  call: Object.freeze({ pio: '피오! 여기!', daol: '다올! 여기!', dodam: '도담! 여기!' }),
   freed: Object.freeze({ pio: '살았다!', daol: '살았다!', dodam: '살았다!' }),
   // v0.26 새벽(이야기 끝): 누리가 등대 불을 다시 켠다(설계 v026 §4.4)
-  dawn: Object.freeze({ pio: '불 켠다!', daol: '불 켠다!', dodam: '불 켤게요!' }),
+  dawn: Object.freeze({ pio: '불 켠다!', daol: '불 켠다!', dodam: '불 켠다!' }),
 });
 // 금빛 귀환 때 함께 온 이름 있는 주민의 한마디(등대 위 말풍선). 말투는 주민마다 다르다(문체 지침 §8)
 // v0.28: 판 중 말풍선을 줄여 비웠다(오너 테스트 #8). 있으면 그 말을 띄운다
@@ -713,20 +717,26 @@ export const EVENTS = Object.freeze({
 });
 
 // 길 잃은 주민 무리가 나타나는 구역(등대 기준 방향). far는 더 위험하지만 1.5배.
+// v0.31: 네 방향에 네 모퉁이를 더했다. 자리마다 눈에 띄는 것이 하나씩 있다(place = render/world.js가 세우는 것).
+// 앞의 넷은 큰길 끝(world.js가 이 차례로 길을 낸다), 뒤의 넷은 샛길 끝이다. 멀어진 만큼 한 무리의 사람 수를 늘렸다(CLUSTER).
 export const ZONES = Object.freeze([
-  { id: 'north', x: 500, y: 260, far: { x: 500, y: 120 } },
-  { id: 'east', x: 860, y: 640, far: { x: 940, y: 560 } },
-  { id: 'south', x: 520, y: 1180, far: { x: 470, y: 1310 } },
-  { id: 'west', x: 140, y: 760, far: { x: 60, y: 840 } },
+  { id: 'north', x: 790, y: 590, far: { x: 850, y: 270 }, place: 'elder' }, // 당산나무
+  { id: 'east', x: 1270, y: 1030, far: { x: 1470, y: 910 }, place: 'market' }, // 장터
+  { id: 'south', x: 820, y: 1650, far: { x: 760, y: 1960 }, place: 'pavilion' }, // 정자
+  { id: 'west', x: 330, y: 1150, far: { x: 130, y: 1270 }, place: 'well' }, // 우물
+  { id: 'northeast', x: 1220, y: 600, far: { x: 1400, y: 330 }, place: 'mill' }, // 풍차
+  { id: 'southeast', x: 1262, y: 1600, far: { x: 1430, y: 1890 }, place: 'hay' }, // 짚단 밭
+  { id: 'southwest', x: 370, y: 1610, far: { x: 170, y: 1890 }, place: 'orchard' }, // 과수원
+  { id: 'northwest', x: 368, y: 600, far: { x: 190, y: 330 }, place: 'wall' }, // 돌담 과수원
 ]);
-export const CLUSTER = Object.freeze({ activeZones: 3, minSize: 2, maxSize: 4, refillDelay: 40, farChance: 0.35, farMultiplier: 1.5, spread: 34 });
+export const CLUSTER = Object.freeze({ activeZones: 4, minSize: 3, maxSize: 4, refillDelay: 36, farChance: 0.35, farMultiplier: 1.7, spread: 38 });
 
 export const ONBOARDING = Object.freeze({
   stepTimeout: 6,
-  bori: { x: 500, y: 920 },
-  second: { x: 560, y: 905 },
-  freeLeft: { x: 190, y: 700 },
-  freeRight: { x: 820, y: 640 },
+  bori: { x: 800, y: 1320 },
+  second: { x: 860, y: 1305 },
+  freeLeft: { x: 490, y: 1100 },
+  freeRight: { x: 1120, y: 1040 },
   firstMoths: 3,
   approachMoths: 6,
   chaseMoths: 8,
@@ -747,7 +757,11 @@ export const FERRY_ZONES = Object.freeze([
 export const NIGHTS = Object.freeze({
   // v0.19: 과수원은 1탄 장면표(beats = NIGHT_BEATS)를 쓴다. v0.20: 나루도 장면표(FERRY_BEATS)와 꺼진 등롱(lanternPosts)을 쓴다(Core-N).
   // v0.21: 과수원은 3막(acts = ACTS, Core-R). 막이 없는 밤(나루)은 판 내내 1막이다.
-  orchard: Object.freeze({ id: 'orchard', name: '과수원 마을', world: WORLD, zones: ZONES, timeline: TIMELINE, beats: NIGHT_BEATS, acts: ACTS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']), teaser: Object.freeze({ place: '안개 나루', line: '' }) }),
+  orchard: Object.freeze({ id: 'orchard', name: '과수원 마을', world: WORLD, zones: ZONES, timeline: TIMELINE, beats: NIGHT_BEATS, acts: ACTS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']), teaser: Object.freeze({ place: '안개 나루', line: '' }),
+    // v0.31 손주 넷이 숨은 자리: 큰길 넷의 끝이 아니라 네 모퉁이 가까운 쪽(먼 끝 넷을 45초에 돌 수는 없다)
+    kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
+    raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
+
   ferry: Object.freeze({
     id: 'ferry',
     name: '안개 나루',
@@ -810,7 +824,7 @@ export const DIFFICULTY = Object.freeze({
 // 글: name · rule(한 줄). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
 export const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 1, id: 'calm', name: '맑은 밤', rule: '', shards: 1, scale: null, goalAdd: 0 }),
-  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '가끔 돌풍이 불어 나도 적도 밀려납니다', shards: 1.15, goalAdd: 5,
+  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '돌풍이 불고 벌레 떼가 등대를 습격합니다', shards: 1.15, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.2, mothHp: 1.2, enemySpeed: 1.02, mothRate: 1.08, bossHp: 1.2 }) }),
   Object.freeze({ n: 3, id: 'star', name: '별똥별 밤', rule: '별똥별이 떨어집니다. 적도 맞습니다', shards: 1.25, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.05, mothRate: 1.18, bossHp: 1.4 }) }),
@@ -829,6 +843,28 @@ export const EMBER_NIGHT = Object.freeze({
 });
 export const STEP_WIND = Object.freeze({ first: 26, gap: Object.freeze([15, 22]), warn: 1.6, dur: 5.5, player: 40, moth: 86, heavy: 30 });
 export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([6.5, 9.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2 });
+// v0.31 등대 습격(raid.js, 오너 테스트 #10): from단계부터 판마다 세 번. at = 명목 시각(보스 170 · 400 · 540과 판 중 사건 250~305를 피한다)
+// counts = 단계(2단계부터)마다 세 번의 마릿수, sides = 몰려오는 방향 수(moreFrom단계부터 하나 더), bigs = 큰 벌레 수, gold = 보상이 황금 상자인가
+// gnaw = 한 마리가 1초에 갉는 등대 체력. 등대 체력 30에서 첫 습격을 통째로 놔두면 약 25초 만에 꺼진다(보통 등대벌레는 1초에 0.3)
+export const RAID = Object.freeze({
+  from: 2,
+  at: Object.freeze([100, 326, 488]),
+  warn: 6,
+  late: 40,
+  rest: 8,
+  out: 560,
+  row: 3,
+  gap: 32,
+  speed: 1.7,
+  gnaw: 0.2,
+  heal: 5,
+  counts: Object.freeze([Object.freeze([6, 9, 12]), Object.freeze([8, 12, 15]), Object.freeze([7, 11, 14]), Object.freeze([10, 15, 20])]),
+  sides: Object.freeze([1, 1, 2]),
+  moreFrom: 5,
+  bigs: Object.freeze([0, 1, 2]),
+  big: Object.freeze({ hp: 6, size: 1.6, gnaw: 3, speed: 0.85 }),
+  gold: Object.freeze([false, true, true]),
+});
 export const STEP_DIM = Object.freeze({ drain: 0.15, floor: 0.12, warnAt: 0.4, crowd: 0.4 });
 
 // ── 핵심 재미 실험: A 빛실 올가미(thread) · B 불씨 심지(graze). docs/design/afterlight-v015-verb-first.md ──

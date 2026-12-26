@@ -522,7 +522,7 @@ test('v0.17 다올 빛실 화상: 실에 닿은 적은 종류와 상관없이 �
   const far = spawnEnemy(state, 'moth', 300, 800, { ...FROZEN, hp: 9999, maxHp: 9999 });
   tick(state, 1, { x: 0, y: 0 });
   assert.ok(moth.hp < 9999 - 15, `나방 화상 ${9999 - moth.hp}`);
-  assert.ok(biter.hp < 9999 - 15, `꼬리물이 화상 ${9999 - biter.hp}`);
+  assert.ok(biter.hp < 9999 - 10, `꼬리물이 화상 ${9999 - biter.hp}`); // 덮치려고 웅크린 동안은 절반만 받는다(damage.js)
   assert.equal(far.hp, 9999, '먼 적은 그대로');
   // 작은 나방은 실 위에서 타 죽는다(처치 셈)
   const weak = weaverNight();
@@ -553,12 +553,12 @@ test('v0.17 다올 장판: 원을 닫으면 안쪽이 몇 초 동안 불타는 �
   spawnBoss(bossNight);
   const boss = bossNight.boss;
   boss.state = 'walk';
-  boss.x = 500;
-  boss.y = 500;
+  boss.x = 800;
+  boss.y = 900;
   boss.speed = 0;
   const hp0 = boss.hp;
-  placeHead(bossNight, 500, 600);
-  tick(bossNight, 4.5, walkPath(circlePath(500, 500, 100)));
+  placeHead(bossNight, 800, 1000);
+  tick(bossNight, 4.5, walkPath(circlePath(800, 900, 100)));
   const before = boss.hp;
   tick(bossNight, 1, { x: 0, y: 0 });
   assert.ok(boss.hp < before, `보스가 장판에서 탄다(${hp0} → ${before} → ${boss.hp})`);

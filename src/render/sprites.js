@@ -9,6 +9,7 @@ import { brushKeep, brushMob } from './brush.js';
 import { FIG_BEAT, figDrawKid, figDrawPerson } from './figureArt.js';
 import { HERO_WALK } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio } from './heroFigure.js';
+import { plElder, plHay, plPavilion, plPole, plStall, plWagon, plWall, plWell, plWindmill } from './placeArt.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
 import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 
@@ -176,7 +177,7 @@ const SPEC = {
   kid: { w: 48, h: 52, foot: 46, art: 0.74, fine: true, folk: true, draw: (ctx, f, o) => figDrawKid(ctx, f, o.moving, o.variant || 0, o.pose || 'walk', o.lit) },
   cannon: { w: 44, h: 20, foot: 10, art: 1, static: true, draw: (ctx, f, o) => prDrawCannon(ctx, o.variant || 0) },
   // 도담(설치 캐릭터). variant 1 = 망치 휘두르는 중(등 망치 없음), look 'A' = 불꽃 요새 갑옷, pose crouch = 쓰러짐
-  dodam: { w: 84, h: 82, foot: 72, art: 0.88, hero: true, fine: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
+  dodam: { w: 92, h: 94, foot: 84, art: 0.88, hero: true, fine: true, draw: (ctx, f, o) => heroDrawDodam(ctx, f, o.moving, o.pose, o.variant === 1, o.look) },
   turretBase: { w: 34, h: 28, foot: 21, art: 1, static: true, draw: ctx => prDrawTurretBase(ctx) },
   mineEgg: { w: 20, h: 24, foot: 19, art: 1, static: true, draw: (ctx, f, o) => prDrawMine(ctx, o.variant === 1) },
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
@@ -193,6 +194,16 @@ const SPEC = {
   crates: { w: 44, h: 28, foot: 22, art: 1, static: true, draw: ctx => prDrawCrates(ctx) },
   fence: { w: 48, h: 32, foot: 26, art: 1, static: true, draw: ctx => prDrawFence(ctx) },
   house: { w: 100, h: 94, foot: 82, art: 1, static: true, draw: (ctx, f, o) => prDrawHouse(ctx, o.variant || 0, o.lit || 0) },
+  // v0.31 넓은 마을의 눈에 띄는 자리(placeArt.js). 풍차 날개는 렌더러가 굴대에서 돌린다
+  windmill: { w: 84, h: 148, foot: 138, art: 1, static: true, draw: ctx => plWindmill(ctx) },
+  elder: { w: 168, h: 176, foot: 158, art: 1, static: true, draw: ctx => plElder(ctx) },
+  pavilion: { w: 136, h: 124, foot: 106, art: 1, static: true, draw: ctx => plPavilion(ctx) },
+  well: { w: 62, h: 84, foot: 70, art: 1, static: true, draw: ctx => plWell(ctx) },
+  stall: { w: 88, h: 80, foot: 66, art: 1, static: true, draw: (ctx, f, o) => plStall(ctx, o.variant || 0) },
+  wagon: { w: 92, h: 62, foot: 48, art: 1, static: true, draw: ctx => plWagon(ctx) },
+  hay: { w: 60, h: 76, foot: 62, art: 1, static: true, draw: (ctx, f, o) => plHay(ctx, o.variant || 0) },
+  stonewall: { w: 62, h: 40, foot: 30, art: 1, static: true, draw: (ctx, f, o) => plWall(ctx, o.variant || 0) },
+  pole: { w: 50, h: 92, foot: 84, art: 1, static: true, draw: (ctx, f, o) => plPole(ctx, o.variant || 0) },
   tower: { w: 104, h: 174, foot: 159, art: 1, static: true, draw: ctx => prDrawTower(ctx) },
   stone: { w: 48, h: 72, foot: 64, art: 1, static: true, draw: (ctx, f, o) => prDrawStoneLantern(ctx, o.variant || 0) },
   cageBack: { w: 38, h: 44, foot: 40, art: 1, static: true, draw: ctx => prDrawCageBack(ctx) },
@@ -273,7 +284,7 @@ export function createSprites() {
   const spStep = (spec, frame, o) => {
     if (spec.static) return 0;
     if (spec.steps) return ((frame % spec.steps) + spec.steps) % spec.steps - (o.white ? frame & 1 : 0); // 번쩍이는 흰 그림은 한 장 걸러 굽는다
-    if (spec.hero && o.pose) return frame % 2;
+    if (spec.hero && o.pose) return o.pose === 'cheer' ? (frame % SPRITE_FRAMES) & 6 : frame % 2; // 기뻐하는 동작은 네 장
     if (spec.hero && o.moving) return frame % HERO_WALK;
     const f = frame % SPRITE_FRAMES;
     if (o.moving && o.pose !== 'crouch' && o.pose !== 'cheer') return f;

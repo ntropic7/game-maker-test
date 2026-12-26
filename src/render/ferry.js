@@ -447,7 +447,7 @@ export function* ferryWorldSteps() {
   yield 8;
 
   // 9) 맵 밖의 숲(강은 비워 두고 drawFarRiver가 잇는다)
-  const outside = buildOutskirts({ width, height, trees: [7, 7, 4, 7, 5, 7, 6], soil: '#0c1c20', seam: 0, water: [FY_TOP, FY_BOTTOM] });
+  const outside = yield* buildOutskirts({ width, height, trees: [7, 7, 4, 7, 5, 7, 6], soil: '#0c1c20', seam: 0, water: [FY_TOP, FY_BOTTOM] });
   yield 9;
 
   function drawGround(target, camera) {

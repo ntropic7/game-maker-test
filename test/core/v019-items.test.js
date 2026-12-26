@@ -307,7 +307,7 @@ test('두꺼운 외투: 단계마다 최대 하트 +1(그만큼 회복), 2단계
   assert.equal(state.player.maxHearts, before + 2);
 });
 
-test('한 번 카드 효과: 주먹밥 하트 2 · 등대 수리 가득 · 불꽃놀이 화면 상자 안 60 · 빛 주머니 지금 구간의 50%', () => {
+test('한 번 카드 효과: 주먹밥 하트 2 · 등대 수리 가득 · 큰 폭죽 화면 상자 안 60 · 빛 주머니 지금 구간의 50%', () => {
   const state = charNight('pio');
   state.player.hearts = 1;
   forceOffer(state, [{ id: 'rice', kind: 'instant', cat: 'instant' }]);

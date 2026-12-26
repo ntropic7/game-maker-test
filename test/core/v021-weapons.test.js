@@ -656,7 +656,7 @@ test('결정성: 같은 시드·같은 봇이면 전설 셋 모두 같은 판(�
   const strategy = { pio: 'balanced', daol: 'threadLoop', dodam: 'builder' };
   for (const char of CHARS) {
     const runOnce = () => {
-      const state = startNight({ seed: 404, firstNight: false, experiment: EXP[char] });
+      const state = startNight({ seed: 405, firstNight: false, experiment: EXP[char] });
       withMeta(state, { open: [LEGENDS[char]] });
       state.cards.owned[LEGENDS[char]] = 3;
       const bot = createBot(STRATEGIES[strategy[char]]);

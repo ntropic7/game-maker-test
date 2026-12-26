@@ -28,7 +28,7 @@ function jumpTo(state, t) {
 
 // ── 반딧불 장날 ──
 
-test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, 피오에게서 가장 먼 구역), 140초 고리 r90에 춤추는 주민 8명(랑 포함)', () => {
+test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, v0.31 장터 자리), 140초 고리 r90에 춤추는 주민 8명(랑 포함)', () => {
   const state = eventNight('market');
   assert.equal(state.event.stage, 'scheduled');
   assert.deepEqual(hudSnapshot(state).event, { id: 'market', name: EVENTS.market.name, stage: 'scheduled', at: EVENTS.startAt, host: 'rang', kidsFound: 0, kidsTotal: 0 });
@@ -37,11 +37,11 @@ test('장날: 130초 예고(랑 팁 줄·hintSpeaker·마커 1개, 피오에게�
   const a = first(announced, 'eventAnnounce');
   assert.deepEqual({ id: a.id, host: a.host }, { id: 'market', host: 'rang' });
   const tip = announced.find(e => e.type === 'tip');
-  assert.equal(tip.text, '장 보러 간 사람 8명이 길을 잃었어!'); // v0.28: 할 일만
+  assert.equal(tip.text, '장 보러 간 사람들이 길을 잃었어!'); // v0.28: 할 일만
   assert.equal(tip.speaker, 'rang');
   assert.equal(hudSnapshot(state).hintSpeaker, 'rang');
-  // 피오(500,1000)에게서 가장 먼 구역의 먼 지점은 북쪽(500,120)
-  const far = ZONES.reduce((best, z) => ((z.far.x - 500) ** 2 + (z.far.y - 1000) ** 2 > (best.far.x - 500) ** 2 + (best.far.y - 1000) ** 2 ? z : best));
+  // v0.31 넓은 마을: 장날은 언제나 장터에서 열린다(옛: 피오에게서 가장 먼 구역)
+  const far = ZONES.find(z => z.place === 'market');
   assert.equal(state.event.zone, far.id);
   assert.deepEqual({ x: state.event.x, y: state.event.y }, { x: clamp(far.far.x, 110, WORLD.width - 110), y: clamp(far.far.y, 300, WORLD.height - 110) }); // 상단 HUD에 가리지 않게 y ≥ 300(아트 요청)
   assert.deepEqual(state.event.markers, [{ x: state.event.x, y: state.event.y, kind: 'market' }]);
@@ -189,7 +189,7 @@ test('v0.26 장날 성공 = 진행 중 장터 사람 8명을 모두 등대로(�
 
 // ── 보리의 손주들 ──
 
-test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 구역 먼 지점에 아이 1명씩(kid, variant 0~3)', () => {
+test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 자리(kidSpots)에 아이 1명씩(kid, variant 0~3)', () => {
   const state = eventNight('grandkids');
   const announced = jumpTo(state, EVENTS.announceAt);
   assert.equal(state.event.stage, 'announce');
@@ -200,10 +200,12 @@ test('손주들: 130초 보리 예고(팁 줄·마커 4개), 140초 네 구역 �
   jumpTo(state, EVENTS.startAt);
   const kids = state.lost.filter(v => v.kid);
   assert.equal(kids.length, EVENTS.grandkids.count);
-  ZONES.forEach((zone, i) => {
+  state.night.kidSpots.forEach((spot, i) => {
     const kid = kids[i];
-    assert.deepEqual({ x: kid.x, y: kid.y }, { x: clamp(zone.far.x, 60, WORLD.width - 60), y: clamp(zone.far.y, 200, WORLD.height - 60) }); // 상단 HUD에 가리지 않게 y ≥ 200(아트 요청)
+    assert.deepEqual({ x: kid.x, y: kid.y }, { x: spot.x, y: spot.y });
     assert.equal(kid.variant, i);
+    // 45초에 넷을 다 돌 수 있어야 한다: 등대에서 600 안
+    assert.ok(Math.hypot(spot.x - WORLD.lighthouse.x, spot.y - WORLD.lighthouse.y) < 600);
   });
   assert.deepEqual({ x: state.event.x, y: state.event.y }, { x: kids[0].x, y: kids[0].y });
   assert.equal(hudSnapshot(state).event.kidsTotal, 4);

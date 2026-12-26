@@ -768,19 +768,19 @@ test(`B 큰 떼기가 보스에 닿으면 ${HEAT.bossStun}초 기절 · 보스 �
   const setup = (heat, bossState = 'walk') => {
     const state = grazeNight(8);
     addLine(state, 5);
-    placeHead(state, 440, 600);
+    placeHead(state, 740, 1000);
     tick(state, 60 / PLAYER.speed + 0.1, { x: 1, y: 0 }); // 심지 점이 여러 개가 되게 조금 걷는다
     tick(state, 0.05, { x: 0, y: 0 });
     spawnBoss(state);
     const boss = state.boss;
-    Object.assign(boss, { state: bossState, timer: bossState === 'stun' ? 2.5 : 5, x: state.player.x - 30, y: 560, hp: 5000, maxHp: 5000, chargeTimer: 1e9, ashTimer: 1e9 });
+    Object.assign(boss, { state: bossState, timer: bossState === 'stun' ? 2.5 : 5, x: state.player.x - 30, y: 960, hp: 5000, maxHp: 5000, chargeTimer: 1e9, ashTimer: 1e9 });
     state.heat.value = heat;
     state.heat.lastGrazeAt = state.t;
     return { state, boss };
   };
   const big = setup(80);
   const t0 = big.state.t;
-  const hold = () => { big.boss.x = big.state.player.x - 30; big.boss.y = 560; return false; };
+  const hold = () => { big.boss.x = big.state.player.x - 30; big.boss.y = 960; return false; };
   const out = tick(big.state, 1, s => ({ x: 0, y: 0, released: s.t < t0 + 0.01 }), { onTick: hold });
   assert.ok(first(out, 'releaseWave').points.length >= 3, '심지 점 여러 개');
   assert.equal(first(out, 'bossStun').by, 'release');

@@ -4,7 +4,8 @@
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
 import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
-import { uiOpenStory, UI_STORY_LABEL } from './story.js';
+import { uiOpenStory, uiStoryBook, uiStoryBookPaint, uiStoryPick } from './story.js';
+import { UI_STORY_LABEL } from './storyText.js';
 import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
@@ -55,7 +56,7 @@ const UI_STAND_SPOT = [
 ];
 const UI_REMARKS = {
   bori: ['어젯밤엔 정말 고마웠다.', '과수원 길가'],
-  dodam: ['등대에 대포 달아 뒀어요.', '과수원 동쪽'],
+  dodam: ['등대에 대포 달아 놨다.', '과수원 동쪽'],
   rang: ['북 치면서 기다릴게!', '과수원 서쪽'],
   nuri: ['이번엔 안 잡혀갈게!', '장수풍뎅이 등 위'],
   neoul: ['또 놀러 오세요!', '강 건너 나루'],
@@ -109,6 +110,7 @@ const uiEventAlert = (event, ctx = {}) => {
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
+    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', hold: true };
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -969,22 +971,24 @@ export function createUI(root, handlers) {
     // v0.26 사건 칸(hud.quest { id, title, done, total, left, dur, reward }, 설계 v026 §5.1): "지금 할 일" 줄 바로 아래.
     // 할 일과 진행(손주 찾기 2/4) · 남은 시간 · 보상 줄 · 줄어드는 막대. 칸이 뜨면 힌트 · 띠 자리가 그만큼 내려간다(.hud.quest-on → --qb)
     const quest = s.quest && typeof s.quest === 'object' && s.quest.title && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.quest : null;
-    const questLeft = quest ? Math.ceil(Math.max(0, quest.left || 0)) : 0;
+    // v0.31 등대 습격은 남은 시간이 없다(left null): 시간 자리를 비우고 막대는 잡은 만큼 찬다
+    const questTimed = Boolean(quest) && quest.left !== null;
+    const questLeft = questTimed ? Math.ceil(Math.max(0, quest.left || 0)) : 0;
     set('quest', quest ? `${quest.id}|${quest.title}|${quest.done}/${quest.total}|${questLeft}|${quest.reward || ''}` : '', (value, before) => {
       const el = $('#quest');
       el.hidden = !quest;
       hud.classList.toggle('quest-on', Boolean(quest));
       if (!quest) return;
-      el.className = `quest${questLeft <= 10 ? ' hurry' : ''}`;
-      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'grandkids' ? 'child' : quest.id === 'market' ? 'drum' : 'people', 'people');
+      el.className = `quest${questTimed && questLeft <= 10 ? ' hurry' : ''}${quest.tone === 'danger' ? ' danger' : ''}`;
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'grandkids' ? 'child' : quest.id === 'market' ? 'drum' : quest.id === 'raid' ? 'gnawer' : 'people', 'people');
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
-      el.querySelector('.q-left').textContent = formatTime(questLeft);
+      el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
       el.querySelector('.q-reward').textContent = quest.reward || '';
-      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}, ${questLeft}초 남음. ${quest.reward || ''}`);
+      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}${questTimed ? `, ${questLeft}초 남음` : ''}. ${quest.reward || ''}`);
       if (before && before.split('|')[0] !== quest.id) uiRestart(el, 'swap');
     });
-    if (quest) $('#quest-fill').style.width = `${Math.max(0, Math.min(100, ((quest.left || 0) / Math.max(1, quest.dur || 1)) * 100)).toFixed(1)}%`;
+    if (quest) $('#quest-fill').style.width = `${Math.max(0, Math.min(100, (questTimed ? (quest.left || 0) / Math.max(1, quest.dur || 1) : quest.done / Math.max(1, quest.total)) * 100)).toFixed(1)}%`;
 
     set('hint', `${speaker}|${s.hintTone || ''}|${hintText}`, () => {
       const hint = $('#hint');
@@ -1518,7 +1522,7 @@ export function createUI(root, handlers) {
     codex.hidden = false;
     codex.querySelector('#codex-close').addEventListener('click', () => closeCodex(origin));
     codexKey = event => {
-      if (event.code !== 'Escape') return;
+      if (event.code !== 'Escape' || storyClose) return; // 목록 위에 이야기 창이 열려 있으면 그쪽이 닫힌다
       event.preventDefault();
       event.stopPropagation();
       closeCodex(origin);
@@ -1643,8 +1647,8 @@ export function createUI(root, handlers) {
     // v0.22 설명서(§8.3) · 판 기록(§9)
     $('#manual-btn').addEventListener('click', event => openManual(event.currentTarget, 0, { replay: Boolean(profile.tutorialDone) }));
     $('#records-btn')?.addEventListener('click', event => openRecords(event.currentTarget, profile, 'title'));
-    // v0.26 이야기(줄거리 다섯 장)를 다시 본다
-    $('#story-btn')?.addEventListener('click', () => showStory('replay'));
+    // 이야기 목록(다시 보기)
+    $('#story-btn')?.addEventListener('click', event => openStoryBook(event.currentTarget));
 
     // v0.29 시작 화면 그림(titleArt.js): 고른 캐릭터가 큰 달 앞에 서고, 구한 주민은 양옆에 선다. 창문은 구한 만큼 켜진다
     // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
@@ -1762,22 +1766,31 @@ export function createUI(root, handlers) {
   }
 
   // ── v0.22 시작 화면 로고 아래 작은 단추 둘: 설명서 · 기록(첫 실행은 설명서만) ──
-  // ── v0.26 줄거리(story.js): 첫 실행 · 업데이트 뒤 한 번 · 시작 화면 "이야기" 단추. 열린 것은 하나뿐이다 ──
+  // ── 이야기(story.js): 어느 토막을 언제 여는지는 main.js가 정한다. 열린 것은 하나뿐이다 ──
+  // onDone(finished): 끝 단추까지 가면 true, 건너뛰면 false, 밖에서 닫으면(closeStory) null
   let storyClose = null;
-  function showStory(mode = 'replay', onDone = null) {
-    if (storyClose) storyClose(false);
+  function showStory(chapters, mode = 'replay', onDone = null) {
+    if (storyClose) storyClose(null);
     storyClose = uiOpenStory(root, {
+      chapters,
       mode,
       reducedMotion: uiReducedMotion(),
-      onDone: started => {
+      sound: who => handlers.playCue?.({ type: 'storyLine', who }),
+      onDone: finished => {
         storyClose = null;
-        if (handlers.onStoryDone) handlers.onStoryDone(mode, started);
-        if (onDone) onDone(started);
+        if (onDone) onDone(finished);
       },
     });
   }
   function closeStory() {
-    if (storyClose) storyClose(false);
+    if (storyClose) storyClose(null);
+  }
+  // 시작 화면 "이야기": 단계마다 한 줄. 고르면 그 위에 이야기 창이 열리고, 닫으면 목록으로 돌아온다
+  function openStoryBook(origin) {
+    const seen = handlers.storySeen?.() || {};
+    openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name), origin });
+    uiStoryBookPaint(codex);
+    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(Number(row.dataset.story), seen), 'replay', () => uiFocus(row))));
   }
 
   function uiTitleTools(firstNight) {
@@ -2160,7 +2173,31 @@ export function createUI(root, handlers) {
     uiFocus($('#result-title'));
   }
 
+  // v0.31 깬 순간: 화면 어디를 눌러도 결과로 넘어간다. 움직이던 엄지가 바로 눌러 넘기지 않게 잠깐 뒤부터 받는다
+  let victoryEl = null;
+  function showVictory(onSkip) {
+    hideVictory();
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'victory';
+    el.id = 'victory';
+    el.innerHTML = '<span>결과 보기</span>';
+    const from = performance.now() + 1500;
+    el.addEventListener('click', () => {
+      if (performance.now() < from) return;
+      hideVictory();
+      onSkip();
+    });
+    root.appendChild(el);
+    victoryEl = el;
+  }
+  function hideVictory() {
+    if (victoryEl) victoryEl.remove();
+    victoryEl = null;
+  }
+
   function clearScreen() {
+    hideVictory();
     closeIntro();
     closeCodex();
     closeVillage();
@@ -2197,9 +2234,10 @@ export function createUI(root, handlers) {
     let edge = Number.isFinite(spot.edge) ? spot.edge : null;
     // 판 위 대상이 화면 밖이면 위쪽 HUD 아래 · 가장자리에서 조금 안쪽에 작은 고리 + 그쪽 화살표(화살표가 화면에 남게 모서리를 피한다).
     // 화면 안 대상은 HUD에 조금 걸려도 진짜 자리 그대로(멈춘 화면의 그 적 · 물건을 가리킨다). 화면(DOM) 대상(구조 칩 · 시험 칸)도 그대로
-    if (!spot.dom && !(x >= 0 && x <= width && y >= 0 && y <= height)) {
+    const gut = parseFloat(root.style.getPropertyValue('--gut')) || 0; // 판 그림이 양옆으로 더 나간 폭(main.js resize)
+    if (!spot.dom && !(x >= -gut && x <= width + gut && y >= 0 && y <= height)) {
       const margin = 60;
-      const cx = Math.max(margin, Math.min(width - margin, x));
+      const cx = Math.max(margin - gut, Math.min(width + gut - margin, x));
       const cy = Math.max(Math.min(height - margin, meetHudBottom(base) + 50), Math.min(height - margin, y));
       edge = Math.atan2(y - cy, x - cx);
       x = cx;
@@ -2276,6 +2314,8 @@ export function createUI(root, handlers) {
 
   return {
     showStory,
+    showVictory,
+    hideVictory,
     closeStory,
     storyOpen: () => Boolean(storyClose),
     showHud(show) {

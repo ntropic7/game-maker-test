@@ -3,7 +3,7 @@
 // 둘째(B)는 5단계 무기 위에 얹힌다: 무기 코드(combat · weapons · thread · builder)가 정해진 자리에서 여기 함수를 부르고,
 // 땅 위에 남는 것(state.formFx: 큰 별 · 불구덩이 · 번지는 얼음 · 포탄 · 작은 지뢰)은 updateForms가 매 틱 돌린다. formFx.beam = 도는 빛기둥.
 // 난수는 쓰지 않는다: 자리는 적이 몰린 곳이나 좌표에서 정해 같은 판이 그대로 재현된다. 그림은 render/formFx.js.
-import { WEAPON_FORMS, PLAYER, PIO_WEAPONS } from './config.js';
+import { WEAPON_FORMS, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';

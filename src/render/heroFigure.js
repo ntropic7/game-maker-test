@@ -43,7 +43,41 @@ function hfHeld(g, pin, draw) {
   draw();
   g.restore();
 }
-const hfFrame = (f, moving) => (moving ? `w${hfPace(f)}` : `i${hfBreath(f)}`);
+// ── 장비(v0.31): 고르면 바로 몸에 걸친다. 장화 · 패딩은 옷 색(덧그림 B · V), 나머지는 따로 구운 물건을 자리표(pin)의 뒤쪽 일곱 수에 단다 ──
+// 톱니바퀴는 무기를 빠르게 하는 물건이라 무기 뒤에 붙어 돈다(등불 · 바늘 막이 · 망치 머리 둘레로 이가 나온다). [쥔 손이 원점인 자리 x, y, 배율]
+const HF_COG = Object.freeze({ pio: Object.freeze([-3.2, -16.4, 1.7]), daol: Object.freeze([1.2, -10, 1.25]), dodam: Object.freeze([-6.1, -12.4, 1.5]) });
+const hfSway = f => Math.sin((f / CH_FRAMES) * TAU);
+function hfHang(g, who, name, x, y, turn, k = 1) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(k, k);
+  hsPut(g, who, 'play', name);
+  g.restore();
+}
+function hfWorn(g, who, gear, pin, f, moving) {
+  const swing = hfSway(f) * (moving ? 0.24 : 0.05);
+  if (gear.bell) hfHang(g, who, 'magnet', pin[8], pin[9], -0.18 + swing * 0.6);
+  if (gear.bottle) hfHang(g, who, 'sand', pin[10], pin[11], swing);
+  if (gear.bigEmber) hfHang(g, who, 'lens', pin[5], pin[6], pin[7]);
+}
+// 이가 여덟이라 한 바퀴에 45도씩 돌면 걸음이 되풀이될 때 이어진다
+const hfCog = (g, who, gear, f, moving) => { if (gear.oil) hfHang(g, who, 'cog', HF_COG[who][0], HF_COG[who][1], (f / CH_FRAMES) * (TAU / 8) * (moving ? 2 : 1), HF_COG[who][2]); };
+// 숫돌로 간 무기: 끝에서 별 모양 빛이 반짝인다
+function hfGlint(g, gear, x, y, f) {
+  if (!gear.flint) return;
+  const r = 3 + 4.6 * Math.max(0, Math.sin((f / CH_FRAMES) * TAU + 0.6));
+  penHaze(g, x, y, r * 1.7, '#ffffff', 0.7);
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const d = i % 2 ? r * 0.2 : r;
+    g.lineTo(x + Math.cos(i * TAU / 8) * d, y + Math.sin(i * TAU / 8) * d);
+  }
+  g.closePath();
+  g.fill();
+}
+const hfFrame = (f, moving, pose) => (pose === 'cheer' ? `h${hfBreath(f)}` : moving ? `w${hfPace(f)}` : `i${hfBreath(f)}`); // h = 무기를 번쩍 들고 좋아하는 네 장(깬 순간)
 
 // ───────────── 피오 ─────────────
 // 빛탄이 자라면 지팡이가 커지고 진화하면 금빛 날개가 돋는다. 별똥별은 머리의 별, 은하수는 밤하늘 망토, 보호막은 붉은 목도리
@@ -52,8 +86,8 @@ export function heroDrawPio(g, f, moving, pose, guard, look = '') {
   const L = chLook(look);
   if (pose !== 'bust') penShadow(g, down ? 18 : 15, down ? 5 : 4.4, 0.42);
   const lampAt = (pin, s, r, alpha) => hfHeld(g, pin, () => penHaze(g, HF_FLAME.x * s, HF_FLAME.y * s + (1 - s) * HF_LIFT, r, L.el ? L.el.glow : '#ffb03c', alpha));
-  const extra = [L.cape && 'C', guard && 'G'];
-  if (hsHas('pio', 'big') && (pose === 'bust' || (!moving && !guard && hsDense(g) > HF_DENSE))) {
+  const extra = [L.cape ? 'C' : L.gear.coat && 'V', L.gear.boots && 'B', guard && 'G'];
+  if (pose !== 'cheer' && hsHas('pio', 'big') && (pose === 'bust' || (!moving && !guard && hsDense(g) > HF_DENSE))) {
     hfLarge(g, 'pio', f, pose);
     if (!pose) lampAt(hsPin('pio', `i${hfBreath(f)}`), 1, 20, 0.45);
     return;
@@ -62,17 +96,20 @@ export function heroDrawPio(g, f, moving, pose, guard, look = '') {
     hsPut(g, 'pio', 'play', `d${chTurn(Math.floor(f), 2)}`);
     return;
   }
-  const pin = hfBody(g, 'pio', hfFrame(f, moving), extra, !moving && hfShut(f));
+  const pin = hfBody(g, 'pio', hfFrame(f, moving, pose), extra, !moving && !pose && hfShut(f));
   const s = CH_STAFF[L.staff - 1];
+  hfWorn(g, 'pio', L.gear, pin, f, moving);
   hfHeld(g, pin, () => {
     g.save();
     g.translate(0, (1 - s) * HF_LIFT);
     g.scale(s, s);
+    hfCog(g, 'pio', L.gear, f, moving);
     hsPut(g, 'pio', 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
     g.restore();
     hsPut(g, 'pio', 'play', 'hand');
   });
   lampAt(pin, s, L.el ? 25 : 20, L.staffEvo ? 0.75 : L.el ? 0.65 : 0.45);
+  hfHeld(g, pin, () => hfGlint(g, L.gear, (HF_FLAME.x + 6) * s, (HF_FLAME.y - 7) * s + (1 - s) * HF_LIFT, f));
   if (L.star > 0) {
     const k = L.starEvo ? 1.3 : 0.86 + L.star * 0.07;
     penHaze(g, pin[3], pin[4], 12 * k, '#ffd75a', L.starEvo ? 0.7 : 0.4);
@@ -106,7 +143,7 @@ export function heroDrawDaol(g, f, moving, pose, guard, look = '') {
   const L = chLook(look);
   if (pose !== 'bust') penShadow(g, down ? 22 : 14, down ? 5 : 4.2, 0.42);
   const tipAt = (pin, r, alpha) => hfHeld(g, pin, () => penHaze(g, HF_TIP.x, HF_TIP.y, r, L.el ? L.el.glow : '#bfe8ff', alpha));
-  if (hsHas('daol', 'big') && (pose === 'bust' || (!moving && !guard && !L.halo && hsDense(g) > HF_DENSE))) {
+  if (pose !== 'cheer' && hsHas('daol', 'big') && (pose === 'bust' || (!moving && !guard && !L.halo && hsDense(g) > HF_DENSE))) {
     hfLarge(g, 'daol', f, pose);
     if (!pose) tipAt(hsPin('daol', `i${hfBreath(f)}`), 10, 0.6);
     return;
@@ -115,7 +152,7 @@ export function heroDrawDaol(g, f, moving, pose, guard, look = '') {
     hsPut(g, 'daol', 'play', `d${chTurn(Math.floor(f), 2)}`);
     return;
   }
-  const name = hfFrame(f, moving);
+  const name = hfFrame(f, moving, pose);
   const pin = hsPin('daol', name);
   const bob = moving ? Math.abs(Math.sin((f / CH_FRAMES) * TAU)) * 1.35 : 0;
   if (L.halo) {
@@ -126,10 +163,12 @@ export function heroDrawDaol(g, f, moving, pose, guard, look = '') {
     g.restore();
   }
   hfThread(g, L.el, bob, false);
-  hfBody(g, 'daol', name, [guard && 'G'], !moving && hfShut(f));
+  hfBody(g, 'daol', name, [L.gear.coat && 'V', L.gear.boots && 'B', guard && 'G'], !moving && !pose && hfShut(f));
   hfThread(g, L.el, bob, true);
-  hfHeld(g, pin, () => { hsPut(g, 'daol', 'play', `staff${L.elAt}`); hsPut(g, 'daol', 'play', 'hand'); });
+  hfWorn(g, 'daol', L.gear, pin, f, moving);
+  hfHeld(g, pin, () => { hfCog(g, 'daol', L.gear, f, moving); hsPut(g, 'daol', 'play', `staff${L.elAt}`); hsPut(g, 'daol', 'play', 'hand'); });
   tipAt(pin, L.el ? 14 : 10, L.el ? 0.9 : 0.7);
+  hfHeld(g, pin, () => hfGlint(g, L.gear, HF_TIP.x, HF_TIP.y + 3, f));
 }
 
 // ───────────── 도담 ─────────────
@@ -139,7 +178,7 @@ export function heroDrawDodam(g, f, moving, pose, swinging, look = '') {
   const L = chLook(look);
   if (pose !== 'bust') penShadow(g, down ? 18 : 16, down ? 5.2 : 4.8, 0.44);
   const embers = (pin, alpha) => hfHeld(g, pin, () => penHaze(g, HF_HAMMER.x, HF_HAMMER.y, 13, L.el ? L.el.glow : '#ff8a2e', alpha));
-  if (hsHas('dodam', 'big') && (pose === 'bust' || (!moving && !swinging && !L.armor && hsDense(g) > HF_DENSE))) {
+  if (pose !== 'cheer' && hsHas('dodam', 'big') && (pose === 'bust' || (!moving && !swinging && !L.armor && hsDense(g) > HF_DENSE))) {
     hfLarge(g, 'dodam', f, down ? 'down' : pose);
     if (!pose) embers(hsPin('dodam', `i${hfBreath(f)}`), 0.25);
     return;
@@ -148,15 +187,18 @@ export function heroDrawDodam(g, f, moving, pose, swinging, look = '') {
     hsPut(g, 'dodam', 'play', `d${chTurn(Math.floor(f), 2)}`);
     return;
   }
-  const name = swinging ? (moving ? `s${hfPace(f) >> 1}` : 't0') : hfFrame(f, moving);
-  const pin = hfBody(g, 'dodam', name, [L.armor && 'A'], !moving && !swinging && hfShut(f));
+  const name = swinging ? (moving ? `s${hfPace(f) >> 1}` : 't0') : hfFrame(f, moving, pose);
+  const pin = hfBody(g, 'dodam', name, [L.armor ? 'A' : L.gear.coat && 'V', L.gear.boots && 'B'], !moving && !swinging && !pose && hfShut(f));
+  hfWorn(g, 'dodam', L.gear, pin, f, moving);
   if (swinging) return;
-  hfHeld(g, pin, () => { hsPut(g, 'dodam', 'play', `staff${L.elAt}`); hsPut(g, 'dodam', 'play', 'hand'); });
+  hfHeld(g, pin, () => { hfCog(g, 'dodam', L.gear, f, moving); hsPut(g, 'dodam', 'play', `staff${L.elAt}`); hsPut(g, 'dodam', 'play', 'hand'); });
   embers(pin, L.el ? 0.6 : 0.25);
+  hfHeld(g, pin, () => hfGlint(g, L.gear, HF_HAMMER.x + 6, HF_HAMMER.y - 6, f));
 }
 // 휘두르는 망치: 자루를 쥔 두 손까지 한 그림(어느 각도로 돌려도 손이 자루에 붙어 있다). 원점 = 두 손 사이
 export function heroDrawHammer(g, look = '') {
   const L = chLook(look);
+  if (L.gear.oil) hfHang(g, 'dodam', 'cog', 0, HF_SWING, 0, HF_COG.dodam[2]);
   hsPut(g, 'dodam', 'play', `swing${L.elAt}`);
   penHaze(g, 0, HF_SWING, 15, L.el ? L.el.glow : '#ff8a2e', L.el ? 0.6 : 0.35);
 }

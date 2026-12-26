@@ -12,6 +12,12 @@ const DAWN_RISE = 3.0; // 어둠이 다 걷히는 데 걸리는 초
 // 만세 뛰기 한 번(0~1): 0.95초마다 뛰고 잠깐 선다
 const dwHop = (clock, lag) => clamp((((clock + lag) / 0.95) % 1) / 0.74, 0, 1);
 const MAX_GATHER = 16;
+// v0.31 깬 순간의 주인공(오너 테스트 #10 "캐릭터움직임은 클리어했을때 못보긴햇다"): 전에는 카메라가 등대를 비춰 주인공이 화면 아래에 작게 있었다.
+// 이제 주인공과 누리가 맨 앞에 나란히 서고, 카메라가 둘에게 다가갔다가(near 배) 마지막에 물러나 모두를 담는다(far 배)
+const DW_SPOT = Object.freeze({ hero: Object.freeze([-21, 128]), nuri: Object.freeze([25, 120]) }); // 등대에서 떨어진 자리
+const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.74 }); // heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
+const DW_CROWD = 128; // 주인공 발에서 뒷줄 머리 꼭대기까지(판 단위). 해돋이 띠가 머리를 자르지 않게 이만큼 비워 둔다
+const DW_CONFETTI = Object.freeze(['#ffd257', '#ff9ab4', '#7fe3cf', '#fff6dc', '#b9a0f0']);
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
 const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
 
@@ -59,7 +65,15 @@ function dwNext(g, w, art, next) {
     g.fillRect(x - 58 * s - grow, level - 2.6 * s - grow, 30 * s + grow * 2, 3.2 * s + grow * 2);
     for (const dx of [-55, -45, -35]) g.fillRect(x + dx * s - grow, level, 2.4 * s + grow * 2, 7 * s + grow);
   }
-  dwAt(g, x, level - 7 * s, 0.4 * s, prDrawTower);
+  // 불 꺼진 등대: 이야기의 마지막 장(storyArt.js away)과 같은 잿빛. 따로 그린 뒤 어둡게 물들인다
+  const size = 74 * s;
+  const cold = dwLayer(size, size, 2, c => {
+    dwAt(c, size / 2, size - 6 * s, 0.4 * s, prDrawTower);
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = 'rgba(58,48,84,0.6)';
+    c.fillRect(0, 0, size, size);
+  });
+  g.drawImage(cold, x - size / 2, level - 7 * s - size + 6 * s, size, size);
 }
 function dwWord(px) {
   return dwLayer(190, 76, px, g => {
@@ -88,6 +102,7 @@ export function createDawnScene(roadAt) {
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
+  const dwShot = { x: 0, y: 0, zoom: 1 };
   const figures = [];
 
   function start(clock, state) {
@@ -107,13 +122,16 @@ export function createDawnScene(roadAt) {
       const row = i < 7 ? 0 : 1;
       const inRow = row === 0 ? Math.min(7, list.length) : list.length - 7;
       const j = row === 0 ? i : i - 7;
-      // 가운데부터 좌우로 번갈아 채운다
-      const slot = j === 0 ? 0 : (j % 2 ? 1 : -1) * Math.ceil(j / 2);
-      const spread = row === 0 ? 0.26 : 0.2;
-      const a = Math.PI / 2 + slot * spread;
+      // 가운데부터 좌우로 번갈아 채운다. 앞줄은 가운데를 비운다: 바로 앞에 선 주인공이 치켜든 무기가 사람에 묻히지 않게
+      const slot = row === 0 ? (j === 0 ? 0 : (j % 2 ? 1 : -1) * Math.ceil(j / 2)) : (j % 2 ? 1 : -1) * Math.ceil((j + 1) / 2);
+      const a = Math.PI / 2 + (row === 0 ? slot * 0.26 : slot * 0.18 + Math.sign(slot) * 0.14);
       const r = row === 0 ? 74 : 104;
       fig.tx = lh.x + Math.cos(a) * r * 1.25;
       fig.ty = lh.y + 8 + Math.sin(a) * r * 0.75;
+      if (fig.named === 'nuri') {
+        fig.tx = lh.x + DW_SPOT.nuri[0];
+        fig.ty = lh.y + DW_SPOT.nuri[1];
+      }
       fig.appear = 0.3 + order[i] * 0.1;
       fig.id = i;
       fig.inRow = inRow;
@@ -325,6 +343,45 @@ export function createDawnScene(roadAt) {
     return top + band;
   }
 
+  // 주인공 뒤에서 퍼지는 빛살(화면 좌표): 등실에서 나온 불빛이 둘을 비춘다
+  function dwBurst(ctx, w, h, camera, clock, t) {
+    const k = easeOutCubic(clamp((t - 1.2) / 0.6, 0, 1));
+    if (k <= 0) return;
+    const x = (lh.x + 2 - camera.x) * camera.zoom + w / 2;
+    const y = (lh.y + DW_SPOT.hero[1] - 34 - camera.y) * camera.zoom + h / 2;
+    const r = Math.max(w, h) * 0.5 * (0.6 + 0.4 * k);
+    const beam = ctx.createRadialGradient(x, y, 10, x, y, r);
+    beam.addColorStop(0, `rgba(255,250,214,${0.6 * k})`);
+    beam.addColorStop(0.55, `rgba(255,232,150,${0.24 * k})`);
+    beam.addColorStop(1, 'rgba(255,226,140,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + clock * 0.22;
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, r, a, a + 0.27);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  // 색종이: 위에서 흩날려 내린다(사람들 앞)
+  function dwPaper(ctx, w, h, t) {
+    const from = t - 1.1;
+    if (from <= 0) return;
+    for (let i = 0; i < 46; i++) {
+      const fall = from * (92 + (i % 7) * 17) - ((i * 37) % 100) * 3.2;
+      if (fall < 0 || fall > h) continue;
+      const x = ((i * 0.6180339) % 1) * w + Math.sin(from * 2.2 + i) * 16;
+      ctx.save();
+      ctx.translate(x, dwBand(h) * 0.7 + fall);
+      ctx.rotate(from * (2 + (i % 5)) + i);
+      ctx.scale(1, Math.cos(from * 6 + i * 1.3));
+      ctx.fillStyle = DW_CONFETTI[i % DW_CONFETTI.length];
+      ctx.fillRect(-4, -2.6, 8, 5.2);
+      ctx.restore();
+    }
+  }
+
   return {
     start,
     reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
@@ -345,11 +402,27 @@ export function createDawnScene(roadAt) {
     hero(player, clock) {
       const t = clock - startAt;
       const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
-      const y = lerp(player.y, lh.y + 126, k);
-      Object.assign(lead, player, { x: lerp(player.x, lh.x, k), moving: k > 0 && k < 1, facing: player.x > lh.x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
-      lead.y = y;
+      const x = lh.x + DW_SPOT.hero[0];
+      Object.assign(lead, player, { x: lerp(player.x, x, k), moving: k > 0 && k < 1, facing: player.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
+      lead.y = lerp(player.y, lh.y + DW_SPOT.hero[1], k);
       lead.hop = k < 1 ? undefined : dwHop(clock, 0); // 몸만 뜬다(그림자는 땅에)
+      lead.cheer = k >= 1; // 무기를 번쩍 든다
       return lead;
+    },
+    // 카메라: 볼 자리와 배율. h = 화면 높이(CSS px), base = 평소 배율. calm(움직임 줄이기)이면 당기지 않고 자리만 옮긴다
+    shot(player, clock, h, base, calm) {
+      const t = clock - startAt;
+      const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
+      const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
+      // 낮은 화면(펼친 폰 · 작은 폰)에서는 덜 당기고 더 아래에 세운다: 뒷줄 머리까지 해돋이 띠 아래에 들어와야 한다
+      const under = dwBand(h) + 12;
+      const close = Math.min(DW_SHOT.near, (h * 0.8 - under) / (DW_CROWD * base));
+      const foot = Math.max(DW_SHOT.heroAt * h, under + DW_CROWD * base * close);
+      const zoom = calm ? 1 : lerp(lerp(1, close, near), DW_SHOT.far, far);
+      dwShot.zoom = zoom;
+      dwShot.x = lerp(player.x, lh.x + 2, near);
+      dwShot.y = lerp(player.y - 30, lh.y + DW_SPOT.hero[1] - (foot - h * 0.5) / (base * zoom), near);
+      return dwShot;
     },
     // 말풍선 위치: 새벽 모임에 선 이름 있는 주민(예: 누리)의 자리
     figure(named) {
@@ -381,7 +454,7 @@ export function createDawnScene(roadAt) {
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
     },
     // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 사람들(crowd: 제 빛깔 그대로 한 번 더) → 빛살 → 해돋이 띠
-    drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd) {
+    drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd, calm = false) {
       const t = clock - startAt;
       const k = easeOutCubic(clamp(t / DAWN_RISE, 0, 1));
       const low = dwBand(h);
@@ -399,6 +472,7 @@ export function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+      dwBurst(ctx, w, h, camera, clock, t);
       crowd();
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       // 빛살: 해에서 땅으로 뻗는다
@@ -418,6 +492,7 @@ export function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       dwScene(ctx, w, h, pixelRatio, clock, t);
+      if (!calm) dwPaper(ctx, w, h, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;

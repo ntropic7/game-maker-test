@@ -1,7 +1,7 @@
 // v0.28 칠한 아이콘: 무기 · 속성 · 장비 · 마을 아이템을 선이 아니라 물건 그대로 그린다(카드 · 가방 · HUD · 진화 연출이 같은 그림을 쓴다).
 // 64×64 칸에 그리고 캔버스로 한 번만 굽는다. 진화한 무기(el을 준다)는 다른 물건이라 evoArt.js의 그림을 쓴다.
 import { TAU } from '../core/math.js';
-import { KIT_WEAPONS } from '../core/kit.js';
+import { KIT_EVOLVED, KIT_WEAPONS } from '../core/kit.js';
 import { chSpiritPut } from './charArt.js';
 import { eaGlow, eaFlame } from './emberArt.js';
 import { EV_ICON } from './evoArt.js';
@@ -562,7 +562,7 @@ const KI_DRAW = {
   },
   // ── 장비 ──
   boots(g) {
-    kiShape(g, kiGrad(g, 14, 8, 44, 56, '#ffb27a', '#c8552e'), c => {
+    kiShape(g, kiGrad(g, 14, 8, 44, 56, '#ffe978', '#eaa818'), c => {
       c.moveTo(17, 7);
       c.lineTo(38, 7);
       c.lineTo(37, 32);
@@ -673,7 +673,7 @@ const KI_DRAW = {
     taFleck(g, 'thunder', 56, 14, 7, 0, 4);
   },
   coat(g) {
-    kiShape(g, kiGrad(g, 8, 10, 56, 58, '#7ad0c0', '#2f8a86'), c => {
+    kiShape(g, kiGrad(g, 8, 10, 56, 58, '#fffaf0', '#d9bc98'), c => {
       c.moveTo(22, 9);
       c.lineTo(42, 9);
       c.lineTo(58, 22);
@@ -686,7 +686,7 @@ const KI_DRAW = {
       c.lineTo(6, 22);
       c.closePath();
     }, 3);
-    kiLine(g, 'rgba(16,70,70,0.75)', 2.4, c => {
+    kiLine(g, 'rgba(122,84,52,0.7)', 2.4, c => {
       for (const y of [24, 35, 46]) {
         c.moveTo(19, y);
         c.lineTo(45, y);
@@ -694,7 +694,7 @@ const KI_DRAW = {
       c.moveTo(32, 16);
       c.lineTo(32, 57);
     }, false);
-    kiShape(g, '#fff0d0', c => c.ellipse(32, 11, 13, 6, 0, 0, TAU));
+    kiShape(g, '#ff962e', c => c.ellipse(32, 11, 13, 6, 0, 0, TAU));
   },
 };
 // 마을 아이템 · 한 번 카드
@@ -1127,8 +1127,11 @@ export function kiCanvas(id, el = null, px = 128, bare = false) {
   return canvas;
 }
 export const kiForm = (id, el, px = 256) => kiCanvas(id, el, px, true);
-// 미리 굽기: 첫 무기 창 · 레벨 업 창에 뜰 무기와 속성(진화한 그림은 진화할 때 굽는다)
-export const kiWarmList = () => [...KIT_WEAPONS.map(weapon => weapon.icon), ...Object.keys(KI_DRAW).filter(id => id.startsWith('el-'))].map(id => () => kiImg(id));
+// 미리 굽기: 첫 무기 창 · 레벨 업 창에 뜰 무기와 속성, 카드의 "무엇으로 진화하나" 작은 그림(속성이 아직 없을 때의 색).
+// v0.31: 작은 그림을 빼 두었더니 첫 무기 창이 열리는 순간 셋을 한꺼번에 굽느라 판이 멈칫했다
+export const kiWarmList = () => [
+  ...KIT_WEAPONS.map(weapon => weapon.icon), ...Object.keys(KI_DRAW).filter(id => id.startsWith('el-')),
+].map(id => () => kiImg(id)).concat(KIT_WEAPONS.map(weapon => () => kiImg(weapon.icon, KIT_EVOLVED[weapon.id].show)));
 // HTML에 넣는 그림(데이터 주소). 없는 것은 빈 글자
 const kiUrls = new Map();
 export function kiImg(id, el = null) {

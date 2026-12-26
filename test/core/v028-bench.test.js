@@ -9,7 +9,8 @@ import { FUSE_SPEC, KIT_ELEMENTS, KIT_WEAPONS } from '../../src/core/kit.js';
 const FIVE = 1.6; // 5단계 무기보다
 const BOTH = 1.25; // 5단계 무기 + 따로 든 3단계 속성보다
 // 보스 앞은 과녁이 하나라 운을 많이 탄다(지뢰 · 허수아비는 몇 초에 한 번 친다): 가벼운 대신 길게, 씨앗 셋으로 잰다
-const PLAN = { swarm: { seeds: [3], seconds: 9, hp: 1500 }, boss: { seeds: [3, 4, 5], seconds: 18 } };
+// 떼 앞도 씨앗 둘(v0.31): 팽이처럼 혼자 떠도는 무기는 씨앗 하나로는 떼를 벗어난 판이 걸리기도 한다
+const PLAN = { swarm: { seeds: [1, 4], seconds: 9, hp: 1500 }, boss: { seeds: [3, 4, 5], seconds: 18 } };
 const run = (weapon, mode, extra) => {
   const { seeds, ...rest } = PLAN[mode];
   let sum = 0;

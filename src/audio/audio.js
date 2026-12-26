@@ -1940,6 +1940,11 @@ export function createAudio(options = {}) {
   // 사운드 이름 → 합성. detail은 사건 객체(인원수·콤보·예고 길이 등), listenerX는 피오의 x(방향이 있는 사건만 쓴다).
   const SOUNDS = {
     ui: () => tone({ freq: 660, to: 880, type: 'triangle', dur: 0.07, vol: 0.08, pri: 2 }),
+    // 이야기 말풍선: 말하는 사람마다 높이가 다른 짧은 세 마디(누리가 가장 높고 도담이 가장 낮다)
+    storyLine: detail => {
+      const base = { nuri: 840, pio: 690, daol: 560, dodam: 390 }[detail?.who] || 600;
+      [0, 3, -2].forEach((semi, i) => tone({ freq: vary(base * 2 ** (semi / 12), 0.03), to: base * 2 ** ((semi - 1.5) / 12), type: 'triangle', dur: 0.055, vol: 0.055, delay: i * 0.072, pri: 1 }));
+    },
     // 발사(초당 5회): 거의 안 들리는 숨결 같은 '픽'. 리듬감만 준다.
     shoot: () => {
       if (!canPlay('shoot', 110)) return;
@@ -3812,6 +3817,21 @@ export function createAudio(options = {}) {
       hiss({ dur: 0.9, vol: 0.035 * s, type: 'bandpass', freq: 3000, q: 2, attack: 0.3, trem: { rate: 26, depth: 0.8 }, pan, pri: 1 });
       [0.1, 0.35, 0.6].forEach(d => hiss({ dur: 0.025, vol: 0.03 * s, type: 'bandpass', freq: vary(2400, 0.15), q: 2, delay: d, pan, pri: 1 }));
       tone({ freq: noteHz(-8), to: noteHz(-9), type: 'triangle', dur: 0.5, vol: 0.02 * s, attack: 0.1, delay: 0.2, filter: { freq: 900 }, pan, pri: 1 });
+    },
+    // v0.31 등대 습격: 마을 종을 네 번 급하게 친다
+    raidWarn: () => {
+      if (!canPlay('raidWarn', 3000)) return;
+      [0, 0.3, 0.6, 0.9].forEach((d, i) => {
+        tone({ freq: noteHz(7), type: 'triangle', dur: 0.55, vol: 0.075, attack: 0.002, delay: d, pri: 3 });
+        tone({ freq: noteHz(7) * 2.76, type: 'sine', dur: 0.26, vol: 0.035, attack: 0.002, delay: d, pri: 2 });
+        tone({ freq: noteHz(-17), type: 'sine', dur: 0.3, vol: i ? 0.03 : 0.05, attack: 0.004, delay: d, pri: 2 });
+        hiss({ dur: 0.025, vol: 0.05, type: 'highpass', freq: 2600, delay: d, pri: 2 });
+      });
+    },
+    // 다 막아 냈다: 밝은 종 셋이 차례로
+    raidWin: () => {
+      if (!canPlay('raidWin', 1500)) return;
+      [0, 4, 7, 12].forEach((n, i) => tone({ freq: noteHz(n), type: 'triangle', dur: 0.4, vol: 0.055, attack: 0.004, delay: i * 0.09, pri: 3 }));
     },
     // 큰 나방(우두머리)이 작은 나방을 부름: 퍼덕이는 바람과 낮은 울림.
     eliteSummon: (detail, listenerX) => {

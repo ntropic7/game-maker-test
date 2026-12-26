@@ -22,7 +22,17 @@ const VS_DAWN = Object.freeze({
   pine: '#3d4a5e', pineLight: '#8a7a6a',
   grass: '#6a9a5e', grassLight: '#a4c06a', grassDark: '#4a7a58', blade: '#d6dc86',
 });
-const VS_TONE = Object.freeze({ night: VS_NIGHT, dawn: VS_DAWN });
+// 붉은 달 뜬 밤(이야기 5단계)
+const VS_RED = Object.freeze({
+  sky: Object.freeze(['#1a0c26', '#331434', '#57203e', '#843243', '#b05048']),
+  moon: '#ff9a72', moonShade: '#e0563c', crater: '#d8543c', halo: 'rgba(255,120,80,0.12)',
+  cloud: '#5e2a48', cloudLight: '#a04a52',
+  far: '#4a2444', farLight: '#7c3c4e', farDark: '#351a38',
+  mid: '#3a2442', midLight: '#5e3850', midDark: '#291a34',
+  pine: '#241a34', pineLight: '#4a2e44',
+  grass: '#43444e', grassLight: '#6a5a5a', grassDark: '#33343f', blade: '#8a6a5c',
+});
+const VS_TONE = Object.freeze({ night: VS_NIGHT, dawn: VS_DAWN, red: VS_RED });
 let vsC = VS_NIGHT; // 굽는 동안 쓰는 빛깔
 const vsCache = new Map();
 const VS_KEEP = 8;

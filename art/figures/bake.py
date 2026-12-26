@@ -39,12 +39,12 @@ bighead = lambda P: {**P, 'head': {**P.get('head', {}), 'sx': HEAD, 'sy': HEAD}}
 PLAINLESS = ('head', 'headS', 'hand', 'fistA', 'fistB', 'wings', 'prop', 'pin', 'scarf', *(f'staff{i}' for i in range(7)), *(f'swing{i}' for i in range(7)))  # 잔선을 덜어 내지 않는 층
 def hero(who):
     ca = cut.alpha(cut.sheet()); src = {k: cut.cut(k, ca=ca) for k in ('pio', 'lady', 'smith')}; import doll_pio, doll_daol, doll_dodam, heroes
-    mod = dict(pio=doll_pio, daol=doll_daol, dodam=doll_dodam)[who]; make = {'pio': lambda q='': mod.build(src['pio'], q), 'daol': lambda q='': mod.build(src['lady'], Doll(heroes.dodam(src['smith'])), q), 'dodam': lambda q='': mod.build(src['smith'], q)}[who]
+    mod = dict(pio=doll_pio, daol=doll_daol, dodam=doll_dodam)[who]; make = {'pio': lambda q='': mod.build(src['pio'], q), 'daol': lambda q='': mod.build(src['lady'], Doll(heroes.dodam(src['smith'], 'B' if q == 'B' else '')), q), 'dodam': lambda q='': mod.build(src['smith'], q)}[who]
     fine = make().A; A = fine.plain(keep=PLAINLESS); play, big = Book(PLAY), Book(BIG); held = ('staff', 'hand'); u = lambda x, y: ((x - A.foot) / A.px, (y - A.ground) / A.px)
     small = lambda A, o, P, ink=INK_PLAY: (lambda q: (tone(q[0], *LIT), q[1]))(A.frame(o, bighead(P), BOX, PLAY, ink, 2)); large = lambda o, P: tone(fine.frame(o, P, BOX, BIG, INK_BIG, 1 if BIG > 6 else 2)[0], .93, 1.05)
-    def pin(n, M): g = M[A.grip[0]] @ np.array([*A.grip[1:], 1]); h = M[A.top[0]] @ np.array([*A.top[1:], 1]); m = M['staff']; play.pin[n] = [round(q, 2) for q in (*u(*g[:2]), -np.arctan2(m[0, 1], m[0, 0]) * 1, *u(*h[:2]))]; play.pin[n][2] = round(float(-np.arctan2(m[0, 1], m[0, 0])), 4)
-    bare = lambda o: [n for n in o if n not in held]; looks = {'pio': 'CG', 'daol': 'G', 'dodam': 'A'}[who]; alt = {q: make(q).A.plain(keep=PLAINLESS) for q in looks}
-    poses = [(f'w{i}', bare(mod.MOVE), mod.run(A, i / 12)) for i in range(12)] + [(f'i{i}', bare(mod.STAND), mod.idle(A, i / 4)) for i in range(4)] + ([(f's{i}', mod.SWING, mod.run(A, i / 6, True)) for i in range(6)] + [('t0', mod.REST, mod.idle(A, 0, True))] if who == 'dodam' else [])
+    def pin(n, M): g = M[A.grip[0]] @ np.array([*A.grip[1:], 1]); h = M[A.top[0]] @ np.array([*A.top[1:], 1]); m = M['staff']; play.pin[n] = [round(q, 2) for q in (*u(*g[:2]), -np.arctan2(m[0, 1], m[0, 0]) * 1, *u(*h[:2]))]; play.pin[n][2] = round(float(-np.arctan2(m[0, 1], m[0, 0])), 4); at = lambda k: [round(float(q), 2) for q in u(*(M[A.worn[k][0]] @ np.array([*A.worn[k][1:], 1]))[:2])]; m = M['head']; play.pin[n] += [*at('lens'), round(float(-np.arctan2(m[0, 1], m[0, 0])), 3), *at('magnet'), *at('sand')]
+    bare = lambda o: [n for n in o if n not in held]; looks = {'pio': 'CGVB', 'daol': 'GVB', 'dodam': 'AVB'}[who]; alt = {q: make(q).A.plain(keep=PLAINLESS) for q in looks}
+    poses = [(f'w{i}', bare(mod.MOVE), mod.run(A, i / 12)) for i in range(12)] + [(f'i{i}', bare(mod.STAND), mod.idle(A, i / 4)) for i in range(4)] + [(f'h{i}', bare(mod.CHEER), mod.cheer(A, i / 4)) for i in range(4)] + ([(f's{i}', mod.SWING, mod.run(A, i / 6, True)) for i in range(6)] + [('t0', mod.REST, mod.idle(A, 0, True))] if who == 'dodam' else [])
     for n, o, P in poses:
         f, M = small(A, o, P); play.put(n, f, *BOX[:2]); pin(n, M)
         for q, B in alt.items(): o2 = list(o); (o2.insert(o2.index('front' if who == 'pio' else 'neck'), 'rib') if q == 'G' else None); play.over(f'{n}+{q}', small(B, o2, P)[0], f, *BOX[:2])
@@ -64,10 +64,11 @@ def hero(who):
     def paint(name, q, scale, ink=.4): im, cx, cy = q; A.layers['_'] = Layer(im, 'one', (-cx, -cy)); A.tree['one'] = (None, 0, 0); px, A.px = A.px, scale; thing(name, ['_'], (0, 0), ink=ink, box=(-34, -34, 34, 34)); A.px = px
     if who == 'pio': paint('star', props.star(), 14.5); paint('stare', props.star(True), 14.5)
     if who == 'daol': paint('halo', props.halo(), 13.2, .3)
+    for name, make_it, scale in (('lens', props.lens, 21), ('cog', props.cog, 18), ('sand', props.hourglass, 24), ('magnet', props.magnet, 23)): paint(name, make_it(), scale)  # 장비(v0.31): 몸에 달린 자리는 pin의 뒤쪽 일곱 수
     return {'play': pack(who, 'play', play, 84), 'big': pack(who, 'big', big, 86)}
 def write(new):
     old = open(MAP).read() if os.path.exists(MAP) else ''; out = json.loads(old[old.index('HERO_SHEETS = ') + 14:].rstrip().rstrip(';')) if old else {}; out.update(new); js = ',\n'.join(f'  "{w}":' + json.dumps(out[w], separators=(',', ':')) for w in ORDER if w in out)
-    open(MAP, 'w').write('// 자동 생성: art/figures/bake.py. 손으로 고치지 않는다.\n// f = 그림 안의 자리 [x, y, 폭, 키, 놓을 x, 놓을 y](놓을 자리는 발밑이 원점인 그림 단위), k = 점 하나가 차지하는 그림 단위, odd = 배율이 다른 장,\n// pin = 세 사람은 물건을 쥔 자리 [x, y, 기울기, 머리 x, 머리 y], 주민은 등불 불꽃 [x, y]\nexport const HERO_SHEETS = {\n' + js + '\n};\n')
+    open(MAP, 'w').write('// 자동 생성: art/figures/bake.py. 손으로 고치지 않는다.\n// f = 그림 안의 자리 [x, y, 폭, 키, 놓을 x, 놓을 y](놓을 자리는 발밑이 원점인 그림 단위), k = 점 하나가 차지하는 그림 단위, odd = 배율이 다른 장,\n// pin = 세 사람은 물건을 쥔 자리 [x, y, 기울기, 머리 x, 머리 y, 돋보기 x, y, 기울기, 자석 x, y, 모래시계 x, y], 주민은 등불 불꽃 [x, y]\nexport const HERO_SHEETS = {\n' + js + '\n};\n')
 def one(job):
     who, part = job
     if who == 'folk': import folk; return job, folk.bake(part)

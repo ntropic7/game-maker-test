@@ -20,6 +20,7 @@ const OBJ_TEXT = Object.freeze({
   owlSeal: '빼앗긴 상자를 되찾으세요!',
   nest: '납치된 주민을 구하세요!', // 잡혀가는 동안과 같은 말로(남은 시간은 둥지 둘레의 원이 보인다, loot.expireNests)
   gnawer: '등대벌레부터 잡으세요!',
+  raid: '등대를 지키세요!',
   fuse: '등대로 가서 진화하세요!',
   nuri: '누리를 등대로 데려가세요!',
   goal: '주민을 {n}명 더 데려오세요!',
@@ -34,6 +35,7 @@ export function objectiveFor(state) {
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
   if ((state.lost || []).some(item => item.nest && !item.seal)) return objMake('nest', OBJ_TEXT.nest, 'danger', 'nest');
+  if (state.raid && state.raid.stage !== 'idle') return objMake('raid', OBJ_TEXT.raid, 'danger', 'tower');
   if (enemies.some(enemy => enemy.kind === 'gnawer' && !enemy.dead && enemy.state === 'gnaw')) return objMake('gnawer', OBJ_TEXT.gnawer, 'danger', 'gnawer');
   // 진화: 무기 5단계 + 속성 3단계가 되면 등대로 들어가라고 한 줄(그림은 그 무기, 테두리는 그 속성)
   const pair = nextFuse(state);

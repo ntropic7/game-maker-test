@@ -17,7 +17,8 @@ def build(src, smith, look='', f=None, trim=None, moon=True, legs=None, fills=('
     neck = d.mask('collar') | (d.mask('skin') & ~head); bagP = [(0, 470), (150, 470), (214, 536), (214, 700), (0, 700)]; bag = d.mask('bag cross') | d.mask('gold leather', bagP); strap = d.mask('leather', [(150, 280), (246, 280), (236, 470), (214, 540), (150, 540)])
     skirt = d.mask('skirt'); apron = d.mask('apron'); belt = d.mask('leather gold bottle') & ~bag & ~strap; top = d.mask('top') & ~armR; yy, xx = np.mgrid[:d.H, :d.W]
     L['skirt'] = d.take(skirt, 90, over(apron, bag, belt), fill=fills[0]); L['apron'] = d.take(apron, 40, over(belt, bag, armR), fill=fills[1]); L['belt'] = d.take(belt, 30, over(armR, strap, bag)); L['top'] = d.take(top, 50, over(armL, armR, strap, neck), fill=fills[2]); L['strap'] = d.take(strap, 60, over(armL, neck, bag)); L['bag'] = d.take(bag); L['armL'] = d.take(armL)
-    for n, m in (('skirt', skirt), ('apron', apron)): L[n][bag & ~m, :3] = (L[n][bag & ~m, :3] * (.42 + .16 * np.sin(xx[bag & ~m] / 11.) ** 2)[..., None]).astype(np.uint8)  # 가방 밑으로 드러나는 자락은 그늘진 주름
+    side = armR & (xx < 348); L['topC'] = d.take(top, 50, over(armL, side, strap, neck), fill=fills[2]); L['beltC'] = d.take(belt, 30, over(side, strap, bag)); L['apronC'] = d.take(apron, 40, over(belt, bag, side), fill=fills[1])  # 만세: 앞팔이 비킨 몸
+    for n, m in (('skirt', skirt), ('apron', apron), ('apronC', apron)): L[n][bag & ~m, :3] = (L[n][bag & ~m, :3] * (.42 + .16 * np.sin(xx[bag & ~m] / 11.) ** 2)[..., None]).astype(np.uint8)  # 가방 밑으로 드러나는 자락은 그늘진 주름
     L['armR'] = d.take(armR); L['hand'] = d.take(hand); L['neck'] = d.take(neck, 24, head); L['head'] = d.take(head); bagim = L['bag']; m = heroes.moon(27, ['#8a5a1a', '#e9b64a', '#ffe08a', '#fffbe0'], 30); (put(bagim, m, 72, 566) if moon else None)
     A = Actor({'root': (None, 232, 836), 'hip': ('root', 262, 470), 'chest': ('hip', 262, 466), 'head': ('chest', 248, 286), 'armR': ('chest', 338, 336), 'foreR': ('armR', 366, 430), 'staff': ('foreR', 410, 534), 'armL': ('chest', 150, 340), 'bag': ('chest', 186, 440), 'hem': ('hip', 262, 500), 'hem2': ('hem', 262, 660), 'hemF': ('hem', 262, 560), 'hemB': ('hem', 262, 560),
                **limb('1', (228, 560), (228, 664), (228, 772)), **limb('2', (288, 552), (288, 656), (288, 764)), **limb('A', (170, 560), (170, 660), (170, 772)), **limb('B', (290, 550), (290, 650), (290, 760))}, 836, 232, 13.5)
@@ -27,12 +28,13 @@ def build(src, smith, look='', f=None, trim=None, moon=True, legs=None, fills=('
     dn = span((262, 600), (262, 740)); fw = span((206, 600), (318, 600)); mid = both(span((262, 500), (262, 600)), inv(dn))
     hem = [('hip', inv(span((262, 500), (262, 600)))), ('hem', mid), ('hemF', both(dn, fw)), ('hemB', both(dn, inv(fw)))]; still = [('hip', inv(span((262, 500), (262, 600)))), ('hem', both(span((262, 500), (262, 600)), inv(span((262, 620), (262, 760))))), ('hem2', span((262, 620), (262, 760)))]
     for n in ('skirt', 'apron'): A.add(n, L[n], still); A.add(n + 'R', L[n], hem)  # …R = 뛸 때의 치마
+    A.add('apronC', L['apronC'], still); A.add('beltC', L['beltC'], [('hip', span((262, 440), (262, 520))), ('chest', inv(span((262, 440), (262, 520))))]); A.add('topC', L['topC'], [('hip', span((262, 400), (262, 480))), ('chest', inv(span((262, 400), (262, 480))))])
     A.add('belt', L['belt'], [('hip', span((262, 440), (262, 520))), ('chest', inv(span((262, 440), (262, 520))))]); A.add('top', L['top'], [('hip', span((262, 400), (262, 480))), ('chest', inv(span((262, 400), (262, 480))))]); A.add('strap', L['strap'], [('chest', inv(span((190, 420), (180, 540)))), ('bag', span((190, 420), (180, 540)))]); A.add('bag', bagim, 'bag'); A.add('armL', L['armL'], 'armL')
     A.add('armR', L['armR'], [('armR', inv(span((358, 410), (374, 450)))), ('foreR', span((358, 410), (374, 450)))]); A.add('hand', L['hand'], 'foreR'); A.add('neck', L['neck'], 'chest'); A.add('head', L['head'], 'head'); d.im = shut_eyes(d.im, EYES['lady']); A.add('headS', d.take(head), 'head')
     if look == 'G': r, cx, cy = props.ribbons(heroes.GUARD, .8); A.tree['rib'] = ('chest', 178, 306); A.add('rib', r, 'rib', (178 - cx, 306 - cy))
     if not moon: d.A = A; d.L = L; return d
     for e in range(7): n, cx, cy = props.needle(e); q = .84; t = heroes.edge(n, 5); r = turn(t, -7, q); gx, gy = cx + 8, cy + 48; v = np.array([(t.shape[1] / 2 - gx) * q, (t.shape[0] / 2 - gy) * q]); a = np.radians(7); c = (410 + v[0] * np.cos(a) - v[1] * np.sin(a), 534 + v[0] * np.sin(a) + v[1] * np.cos(a)); A.add(f'staff{e}', r, 'staff', (c[0] - r.shape[1] / 2, c[1] - r.shape[0] / 2))
-    A.layers['staff'] = A.layers['staff0']; A.grip = ('staff', 410, 534); A.top = ('head', 246, 176)
+    A.layers['staff'] = A.layers['staff0']; A.grip = ('staff', 410, 534); A.top = ('head', 246, 176); A.worn = dict(lens=('head', 286, 122), magnet=('bag', 56, 560), sand=('hip', 346, 506))
     pin = heroes.edge(heroes.moon(70, ['#6a3c0a', '#d8962a', '#ffd866', '#fffbd0'], 62)); A.add('pin', pin, 'head', (178 - pin.shape[1] / 2, 36 - pin.shape[0] / 2)); d.A = A; d.L = L; return d
 STAND = 'pin feet skirt apron belt top strap bag armL neck head armR staff hand'.split()
 MOVE = 'pin run2 run1 skirtR apronR belt top strap bag armL neck head armR staff hand'.split()
@@ -45,6 +47,9 @@ def run(A, p):  # 바늘 든 팔은 다리와 엇갈려 흔들리고, 치마 앞
     return stride(A, P, p, [('ft1', 196, 832), ('ft1', 296, 832), ('ft2', 256, 824), ('ft2', 356, 824)], 1.04, 26, .84)
 def idle(A, t):
     b = S(t); return {'chest': dict(y=-3 * b, sy=1 + .006 * b), 'head': dict(y=-2 * S(t, -.08), r=.9 * S(t, -.12)), 'armR': dict(r=1.2 * S(t, -.1)), 'staff': dict(r=-.8 * S(t, -.15)), 'bag': dict(r=1.2 * S(t, -.2)), 'hem': dict(k=.010 * S(t, -.2)), 'hem2': dict(k=.022 * S(t, -.3))}
+CHEER = 'pin feet skirt apronC beltC topC strap bag armL neck head armR staff hand'.split()
+def cheer(A, t):  # 깬 순간: 바늘 든 손을 머리 위로 올려 흔든다
+    b, a = S(t), 7 * S(2 * t); return {'chest': dict(r=2 * b, y=-4 - 3 * b, sy=1.02), 'head': dict(r=7 + 2 * b, y=-3), 'armR': dict(r=122 + a, x=-4), 'foreR': dict(r=26 - a), 'staff': dict(r=-150 + 6 * b), 'armL': dict(r=-6 - 3 * b), 'bag': dict(r=5 * S(t, -.2)), 'hem': dict(k=.02 * S(t, -.2), sx=1.02), 'hem2': dict(k=.05 * S(t, -.3), sx=1.02)}
 DOWN = 'pin skirt apron belt top strap bag armL neck headS armR staff hand'.split()
 def down(A, t):
     b = S(t); P = {'chest': dict(r=-7, y=-2.4 * b), 'head': dict(r=-12 + b, y=4), 'armR': dict(r=30), 'foreR': dict(r=26), 'staff': dict(r=-42, x=8, y=-46), 'bag': dict(r=6, y=-34), 'hem': dict(sy=.7, sx=1.06), 'hem2': dict(sy=.62, sx=1.08)}

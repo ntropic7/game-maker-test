@@ -4,7 +4,7 @@ import { LIGHTHOUSE, CARDS, NAMED, GIFTS, GOLD, GOLD_CARDS, EVOLVE, EVENTS, EXPE
 import { applyThreadXform } from './thread.js';
 import { spendHeatOnBank, applyHeatXform } from './heat.js';
 import { dist2 } from './math.js';
-import { addLight, emit, lighthouseRadius, lighthouseRecharge, villagerWeight, lineWeight, goldThresholds, eventActive, showRuleTip, announce, levelThresholds } from './run.js';
+import { addLight, emit, lighthouseRadius, lighthouseRecharge, villagerWeight, lineWeight, goldThresholds, showRuleTip, levelThresholds } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { say } from './line.js';

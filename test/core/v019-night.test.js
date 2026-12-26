@@ -622,7 +622,9 @@ test('1탄 시간표(10분 3막, 막 보스가 명목 시각에 쓰러질 때): 
   assert.deepEqual(groups.slice(0, 5).map(g => g.count), NIGHT_BEATS.gnawers.counts.slice(0, 5));
   const siege = groups.filter(g => g.siege);
   assert.ok(siege.length >= 2 && siege.every(g => g.t >= NIGHT_BEATS.gnawers.siegeFrom), '3막 빛갉이 포위(두 무리)');
-  for (const e of spawns('gnawer')) assert.ok(e.x <= 0 || e.y <= 0 || e.x >= state.world.width || e.y >= state.world.height, `가장자리 ${e.x.toFixed(0)},${e.y.toFixed(0)}`);
+  // v0.31 넓은 마을: 맵 끝이 아니라 등대에서 raidBox만큼 떨어진 네모 바깥에서(걸어오는 시간이 옛 맵과 같다)
+  const { lighthouse: lh, night: { raidBox: box } } = state;
+  for (const e of spawns('gnawer')) assert.ok(Math.abs(e.x - lh.x) >= box.x || Math.abs(e.y - lh.y) >= box.y, `가장자리 ${e.x.toFixed(0)},${e.y.toFixed(0)}`);
   // v0.24(오너 테스트 #5): 첫 무리 안내 줄('빛갉이가 등대를 갉아먹어!', 프로필 1회)과 갉힘 경보 줄은 뺐다. 지금 할 일 줄이 말한다
   assert.ok(!events.some(e => e.type === 'tip' && (e.key === 'gnawer' || /빛갉이|갉히고/.test(e.text || ''))), 'v0.24: 빛갉이 안내 줄 없음');
   // 물결

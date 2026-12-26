@@ -448,8 +448,8 @@ export function applyRun(profile, summary) {
   if (burstRecord && summary.maxBurstKills >= 5) changes.push(`최고 기록: 폭발 한 번에 ${summary.maxBurstKills}마리`);
   let hook;
   if (afterWindows < WINDOW_TOTAL && summary.result === 'dawn' && next.met.dodam && next.met.rang) hook = `불 꺼진 집이 ${WINDOW_TOTAL - afterWindows}채 남았습니다`;
-  else if (!next.met.dodam) hook = '과수원 동쪽에 누가 있는 것 같습니다';
-  else if (!next.met.rang) hook = '과수원 서쪽에 누가 있는 것 같습니다';
+  else if (!next.met.dodam) hook = '과수원 동쪽에 아직 누군가 남아 있습니다';
+  else if (!next.met.rang) hook = '과수원 서쪽에 아직 누군가 남아 있습니다';
   else if (summary.result !== 'dawn') hook = '장수풍뎅이는 석등에 부딪히면 기절합니다';
   else if (summary.maxBurstKills < 40) hook = '적을 등대로 끌고 가면 한 번에 많이 잡을 수 있습니다';
   else hook = `최단 기록 ${formatTime(next.records.fastestDawn)}`;

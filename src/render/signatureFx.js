@@ -25,7 +25,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
 import { BA_R, baPoseSeen, baCenter } from './bossArt.js';
-import { HERO_ELEMENTS } from './heroLook.js';
+import { HERO_ELEMENTS, HERO_GEAR } from './heroLook.js';
 
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';
@@ -1100,7 +1100,7 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
 
   // 주인공 외형 열쇠(sprites.js 'pio'·'dodam' 캐시 열쇠): 카드 단계·진화가 바뀔 때만 새 문자열을 만든다.
   // 피오: 빛탄 단계(등불 지팡이 크기)·진화(금테·날개), 별똥별(별 모자)·진화(꼬리별), 은하수(별빛 망토).
-  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷). 셋 다: 마지막으로 진화시킨 무기의 속성(등불 · 바늘 · 망치의 빛깔)
+  // 다올: 달무리(달무리 머리띠). 도담: 불꽃 요새(돌 갑옷). 셋 다: 마지막으로 진화시킨 무기의 속성(등불 · 바늘 · 망치의 빛깔), 가진 장비(장화 · 패딩 · 돋보기 …)
   function lookKey(state) {
     const owned = state.cards && state.cards.owned;
     if (!owned) return '';
@@ -1115,8 +1115,10 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
       const staff = clamp(owned.split || 1, 1, 5);
       sig = staff * 10000 + (evo.split || (state.draft && state.draft.fused.split) ? 1000 : 0) + Math.min(5, owned.meteor || 0) * 100 + (evo.meteor ? 10 : 0) + (owned.milkyway > 0 ? 1 : 0);
     }
-    if (sig + el * 1e8 === lookSig) return lookStr;
-    lookSig = sig + el * 1e8;
+    let gear = 0;
+    for (let i = 0; i < HERO_GEAR.length; i++) if (owned[HERO_GEAR[i]] > 0) gear += 1 << i;
+    if (sig + el * 1e8 + gear * 1e9 === lookSig) return lookStr;
+    lookSig = sig + el * 1e8 + gear * 1e9;
     if (exp === 'builder') lookStr = sig % 10 ? 'A' : '';
     else if (exp === 'weaver') lookStr = sig % 10 ? 'H' : '';
     else {
@@ -1130,6 +1132,7 @@ export function createSignatureFx({ ctx, camera, particles, sprites }) {
       if (lookStr === 'S1') lookStr = '';
     }
     if (el) lookStr += `E${el}`;
+    if (gear) lookStr += `W${gear}`;
     return lookStr;
   }
   // 새 모습으로 갈아입는 순간 번쩍인다(renderer가 새 그림이 다 구워졌을 때 부른다)

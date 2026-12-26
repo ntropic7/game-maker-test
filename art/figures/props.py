@@ -47,8 +47,29 @@ def ribbons(ramp, long=1.0):  # 보호막 목도리의 두 자락. 매듭이 원
     for dy, l, w in ((74, 250, 30), (18, 310, 34)):
         l *= long; s.shape([(x, y - 14), (x - l * .35, y - 12 + dy * .3), (x - l * .72, y - 26 + dy), (x - l, y - 8 + dy, 1), (x - l * .86, y + w * .6 + dy), (x - l * .97, y + w * 1.7 + dy, 1), (x - l * .62, y + w * 1.0 + dy), (x - l * .3, y + w * .8 + dy * .4), (x, y + 18)], ramp, bevel=20, ink=6.5)
     s.shape([(x - 26, y - 22), (x + 10, y - 26), (x + 22, y + 4), (x + 4, y + 28), (x - 28, y + 22)], ramp, bevel=18, ink=6.5); return s.out(), x, y
+# 장비를 고르면 몸에 다는 물건(v0.31). 카드 그림(src/render/kitIcon.js)과 같은 물건 · 같은 빛깔이다
+def circle(x, y, r, n=72): t = np.linspace(0, 2 * np.pi, n + 1)[:-1]; return np.c_[x + r * np.cos(t), y + r * np.sin(t)]
+def lens():  # 돋보기: 이마에 올려 쓴 놋쇠 테 렌즈
+    s = Sheet(300, 300); c = 150; s.shape([(c - 128, 128), (c - 70, 116), (c - 70, 176), (c - 128, 170)], ['#2c160c', '#6a3c20', '#a86a38', '#e0a868'], curve=False, bevel=12); s.shape([(c + 70, 116), (c + 128, 128), (c + 128, 170), (c + 70, 176)], ['#2c160c', '#6a3c20', '#a86a38', '#e0a868'], curve=False, bevel=12)
+    s.shape(circle(c, c, 112), GOLD, curve=False, bevel=26, gloss=.5, ink=9); s.shape(circle(c, c, 80), ['#0f3a66', '#3f9ede', '#a4e4ff', '#f4fdff'], curve=False, bevel=60, ink=8, grain=.03, flat=.25)
+    s.shape([(c - 52, c - 18), (c - 34, c - 48), (c - 2, c - 60), (c + 2, c - 40), (c - 22, c - 30), (c - 34, c - 6)], ['#ffffff'] * 4, bevel=6, ink=0, flat=1, grain=0); s.shape(circle(c + 30, c + 30, 11), ['#ffffff'] * 4, curve=False, bevel=4, ink=0, flat=1, grain=0); return s.out(), c, c
+def cog():  # 톱니바퀴: 이 여덟 개
+    s = Sheet(300, 300); c = 150; p = []
+    for i in range(8):
+        for a, r in ((-.27, 100), (-.2, 130), (.2, 130), (.27, 100)): t = i * np.pi / 4 + a; p.append((c + r * np.cos(t), c + r * np.sin(t)))
+    s.shape(p, ['#5a2e08', '#c07a1c', '#ffc446', '#fff3b4'], curve=False, bevel=20, gloss=.45, ink=10); s.shape(circle(c, c, 62), ['#3a1c06', '#8a4e14', '#c98a2a', '#f0c060'], curve=False, bevel=12, ink=7, light=(.55, .8)); s.shape(circle(c, c, 27), ['#5a2e08', '#c07a1c', '#ffd35a', '#fff8d0'], curve=False, bevel=14, gloss=.5, ink=7); return s.out(), c, c
+def hourglass():  # 모래시계: 매다는 고리가 원점
+    s = Sheet(360, 240); c = 120; s.shape(circle(c, 42, 22), GOLD, curve=False, bevel=10, ink=7); s.shape([(c - 62, 86), (c + 62, 86), (c + 54, 142), (c + 16, 186), (c + 54, 230), (c + 62, 288), (c - 62, 288), (c - 54, 230), (c - 16, 186), (c - 54, 142)], ['#2a5a78', '#86c4e0', '#cdeefa', '#ffffff'], bevel=40, ink=8, grain=.03, flat=.3)
+    s.shape([(c - 42, 128, 1), (c + 42, 128, 1), (c + 10, 178), (c - 10, 178)], ['#a05a10', '#f0a02a', '#ffcc58', '#fff0b0'], bevel=16, ink=0); s.shape([(c, 214, 1), (c + 46, 280, 1), (c - 46, 280, 1)], ['#a05a10', '#f0a02a', '#ffcc58', '#fff0b0'], bevel=18, ink=0)
+    for y in (62, 278): s.shape([(c - 82, y), (c + 82, y), (c + 82, y + 34), (c - 82, y + 34)], WOOD, curve=False, bevel=13, rim=.6, ink=8)
+    return s.out(), c, 30
+def magnet():  # 자석: 위로 벌어진 말굽
+    s = Sheet(320, 280); c = 140; t = np.linspace(np.pi, 0, 30); o = np.r_[[(c - 104, 60)], np.c_[c + 104 * np.cos(t), 170 + 104 * np.sin(t)], [(c + 104, 60), (c + 44, 60)], np.c_[c + 44 * np.cos(t[::-1]), 170 + 44 * np.sin(t[::-1])], [(c - 44, 60)]]
+    s.shape(o, ['#0c2a5e', '#2a74c8', '#6ab8f6', '#dff4ff'], curve=False, bevel=26, gloss=.4, ink=9)
+    for q in (-1, 1): s.shape([(c + q * 44, 26), (c + q * 104, 26), (c + q * 104, 82), (c + q * 44, 82)], ['#6a7088', '#b8c0d4', '#eef2fa', '#ffffff'], curve=False, bevel=16, gloss=.3, ink=9)
+    return s.out(), c, 150
 if __name__ == '__main__':
     import sys; from PIL import Image
-    L = [hammer(3)[0], needle(6)[0], wings()[0], star()[0], star(True)[0], halo()[0], ribbons(['#5a1010', '#c8341e', '#f4694a', '#ffc09a'])[0]]; S = Image.new('RGBA', (sum(i.shape[1] for i in L), 910), '#35605c'); x = 0
+    L = [hammer(3)[0], needle(6)[0], wings()[0], star()[0], star(True)[0], halo()[0], ribbons(['#5a1010', '#c8341e', '#f4694a', '#ffc09a'])[0], lens()[0], cog()[0], hourglass()[0], magnet()[0]]; S = Image.new('RGBA', (sum(i.shape[1] for i in L), 910), '#35605c'); x = 0
     for i in L: S.alpha_composite(Image.fromarray(i, 'RGBA'), (x, 0)); x += i.shape[1]
     S.convert('RGB').save(sys.argv[1])

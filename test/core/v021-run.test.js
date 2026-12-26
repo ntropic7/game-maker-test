@@ -367,7 +367,7 @@ test('멧돼지 돌진이 줄을 가로지르면 닿은 주민부터 떨어진�
   assert.ok(boar.lineHit);
 });
 
-test('멧돼지 떼: 3막에 맵 가장자리 한 곳에서 3~5마리(boarHerd) · 우두머리 3 큰 멧돼지(체력 ×12)', () => {
+test('멧돼지 떼: 3막에 화면 밖 한 곳에서 3~5마리(boarHerd) · 우두머리 3 큰 멧돼지(체력 ×12)', () => {
   const state = sceneNight();
   Object.assign(state.director.beat, { nextGnawerAt: 1e9, nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, nextSpiderAt: 1e9, nextWispAt: 1e9, elitesDone: 99, midbossWarned: true, midbossSpawned: true });
   state.wave.index = 99;
@@ -380,7 +380,8 @@ test('멧돼지 떼: 3막에 맵 가장자리 한 곳에서 3~5마리(boarHerd) 
   assert.ok(herd && herd.count >= NIGHT_BEATS.boars.herd[0] && herd.count <= NIGHT_BEATS.boars.herd[1]);
   const boars = events.filter(e => e.type === 'enemySpawned' && e.kind === 'boar');
   assert.equal(boars.length, herd.count);
-  for (const b of boars) assert.ok(b.x <= 0 || b.y <= 0 || b.x >= state.world.width || b.y >= state.world.height, `가장자리 ${b.x},${b.y}`);
+  // v0.31 넓은 마을: 맵 끝은 너무 멀어 내 둘레 화면 밖에서 나온다
+  for (const b of boars) { const d = Math.hypot(b.x - state.player.x, b.y - state.player.y); assert.ok(d > 450 && d < 640, `멧돼지 거리 ${d}`); }
   const elite = spawnElite(state, 'boar');
   assert.ok(Math.abs(elite.maxHp - ENEMIES.boar.hp * ELITE.hpMult.boar * hpCurveScale(state, 'boar')) < 1e-6);
   assert.equal(elite.phase, 'walk');

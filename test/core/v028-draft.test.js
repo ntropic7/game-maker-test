@@ -158,6 +158,7 @@ test('다시 뽑기: 방금 본 셋은 다시 나오지 않는다', () => {
 test('황금 카드: 두 단계씩 오르고, 밀려 있던 레벨업 창 하나를 대신한다', () => {
   const state = quiet();
   state.cards.owned.swatter = 1;
+  state.cards.owned.split = 5; // 처음부터 가진 탄환은 다 키운 것으로 둔다: 가진 무기 칸에 파리채만 남는다
   state.cards.pendingLevels = 2;
   forceGoldWindow(state);
   const offer = untilWindow(state);

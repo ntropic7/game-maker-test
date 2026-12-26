@@ -140,6 +140,7 @@ test('깊은 밤 나방 ×1.25(같은 시각·같은 밤) · 빛갉이 무리마
     state.director.quiet = false;
     Object.assign(state.director.beat, { nextBurrAt: 1e9, nextAppleAt: 1e9, nextOwlAt: 1e9, elitesDone: 99, midbossWarned: true, midbossSpawned: true });
     state.wave.index = 99;
+    state.raid = { stage: 'idle', round: 9, startAt: 0, angles: [], total: 0 }; // v0.31 등대 습격이 오면 보통 무리가 쉬므로 끈다
     state.player.inv = 1e9;
     state.player.fireCd = 1e9;
     state.lighthouse.hp = 1e6;

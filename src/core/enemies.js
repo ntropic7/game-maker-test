@@ -5,7 +5,6 @@
 // 거미줄 판(webs.js). 설계: afterlight-v021-growth.md §3.2
 // 예고 문법: 빨간 채움이 차오르면 피하기, 보라 점선은 꼬리를 노림. 공격 패턴은 0.9초 이상 예고한다(밤송이는 0.8초 부풂 + 가시가 날아오는 시간).
 import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS } from './config.js';
-import { MOTE_VALUES } from './items.js';
 import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive } from './run.js';
 import { gainEmber } from './emberState.js';
@@ -675,7 +674,7 @@ function updateGnawer(state, gnawer, dt, taunt) {
       emit(state, 'gnawStart', { id: gnawer.id, x: gnawer.x, y: gnawer.y });
     }
     gnawer.facing = dx > 0 ? 1 : -1;
-    damageLighthouse(state, spec.gnawDps * dt, 'gnaw');
+    damageLighthouse(state, (gnawer.gnaw ?? spec.gnawDps) * dt, 'gnaw'); // 습격 떼(raid.js)는 수가 많은 대신 한 마리가 조금씩 갉는다
     return;
   }
   gnawer.state = 'crawl';
@@ -1085,7 +1084,7 @@ export function settleEnemyDeaths(state) {
     if (enemy.dissolved || enemy.escaped || bossDown) continue;
     if (enemy.kind === 'apple') splitApple(state, enemy);
     else if (enemy.kind === 'gnawer') state.stats.gnawersKilled = (state.stats.gnawersKilled || 0) + 1;
-    if (enemy.elite) {
+    if (enemy.elite && !enemy.raid) { // 습격의 큰 벌레는 대장이 아니다: 보상은 다 막은 뒤 등대 앞에 나온다
       state.stats.elites = (state.stats.elites || 0) + 1;
       dropChest(state, enemy.x, enemy.y, false, enemy.aura || null);
       emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id, aura: enemy.aura || null });
@@ -1101,7 +1100,7 @@ export function settleEnemyDeaths(state) {
       emit(state, 'midbossKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind });
     }
     // v0.21 봉인 상자(Core-M): 중간 보스(어떤 kind든)는 꼭, 우두머리는 25%. 중간 보스 수도 여기서 센다(엽전)
-    if (enemy.midboss || enemy.elite) sealOnKill(state, enemy);
+    if (enemy.midboss || (enemy.elite && !enemy.raid)) sealOnKill(state, enemy);
   }
   syncMidboss(state);
 }

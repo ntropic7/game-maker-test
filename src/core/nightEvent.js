@@ -64,9 +64,11 @@ export function updateNightEvent(state, dt) {
   updateHoming(state, event, dt);
 }
 
-// 피오에게서 가장 먼 구역의 먼 지점(장날 자리).
-function farthestZone(state) {
+// 장날 자리: 장터가 있는 밤은 장터(v0.31 넓은 마을), 없으면 피오에게서 가장 먼 구역의 먼 지점.
+function marketZone(state) {
   const ZONES = state.night.zones;
+  const place = ZONES.find(zone => zone.place === 'market');
+  if (place) return place;
   let best = ZONES[0];
   let bestD = -1;
   for (const zone of ZONES) {
@@ -84,14 +86,14 @@ function announceEvent(state, event) {
   const ZONES = state.night.zones;
   event.stage = 'announce';
   if (event.id === 'market') {
-    const zone = farthestZone(state);
+    const zone = marketZone(state);
     event.zone = zone.id;
     // 북쪽 끝(월드 y=120)은 휴대폰 화면에서 상단 HUD(약 0~175px) 아래로 숨는다: 고리 중심은 y 300 이상.
     event.x = clamp(zone.far.x, 110, WORLD.width - 110);
     event.y = clamp(zone.far.y, 300, WORLD.height - 110);
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
-    announce(state, 'rang', '장 보러 간 사람 8명이 길을 잃었어!', 3.4);
+    announce(state, 'rang', '장 보러 간 사람들이 길을 잃었어!', 3.4);
   } else if (event.id === 'fogBridge') {
     const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
     event.x = pontoon ? pontoon.cx : state.lighthouse.x;
@@ -264,9 +266,9 @@ function winEvent(state, event) {
   }
   const lh = state.lighthouse;
   if (event.id === 'grandkids') {
-    announce(state, null, '모두 구출! 등대 앞에 황금 상자가 나왔습니다', 3, 'gold');
+    announce(state, null, '모두 구했습니다! 등대 앞에 황금 상자가 있습니다', 3, 'gold');
   } else if (event.id === 'market') {
-    announce(state, null, '모두 구출! 등대 앞에 황금 상자가 나왔습니다', 3, 'gold');
+    announce(state, null, '모두 구했습니다! 등대 앞에 황금 상자가 있습니다', 3, 'gold');
   }
   emit(state, 'eventWin', { id: event.id, x: lh.x, y: lh.y });
 }

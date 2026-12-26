@@ -563,6 +563,8 @@ function botGuardBeacon(state, memory) {
     else if (dist2(enemy.x, enemy.y, LH.x, LH.y) < 200 * 200) near++;
   }
   const ratio = LH.maxHp > 0 ? LH.hp / LH.maxHp : 1;
+  // v0.31 등대 습격: 예고가 뜨면 돌아가 다 잡을 때까지 등대 둘레를 돈다
+  if (state.raid && state.raid.stage !== 'idle') { memory.guarding = true; near += 1; }
   if (!memory.guarding && ((gnawing > 0 && ratio < 0.8) || gnawing >= 3 || (near > 0 && ratio < 0.5))) memory.guarding = true;
   if (memory.guarding && gnawing + near === 0) memory.guarding = false;
   if (!memory.guarding) return null;

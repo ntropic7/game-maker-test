@@ -1,6 +1,6 @@
 // 자동 사격: 피오와 행렬의 주민이 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
 import { villagersResting, heatFromKill } from './heat.js';
-import { PLAYER, LINE, GIFTS, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS, WEAPON_FORMS } from './config.js';
+import { PLAYER, LINE, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
 import { emit, overdriveOn } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';

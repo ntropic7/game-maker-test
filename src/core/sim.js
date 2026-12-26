@@ -1,5 +1,5 @@
 // 한 판의 진행(step)과 외부 공개 API. 화면·소리·UI·테스트·봇은 이 모듈만 통해 게임을 움직인다.
-import { EVENTS, EXPERIMENT, WEAPON_CARDS } from './config.js';
+import { EXPERIMENT } from './config.js';
 import { createGrid } from './spatial.js';
 import { createRun, lanternRadius, lineMax, goldThresholds, lineWeight } from './run.js';
 import { updatePlayer } from './player.js';
@@ -34,6 +34,7 @@ import { createEmbers, embersHud, embersSummary } from './embers.js';
 import { updateEmbers } from './emberRun.js';
 import { updateForms } from './evoForms.js';
 import { updateStep } from './stepRules.js';
+import { raidOn, raidQuest, updateRaid } from './raid.js';
 import { KIT_WEAPONS, KIT_ELEMENTS, fusedName, kitName } from './kit.js';
 import { nextFuse } from './fuse.js';
 import { updateTools } from './tools.js';
@@ -131,6 +132,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
   updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
+  updateRaid(state); // v0.31 등대 습격(2단계부터)
   if (state.experiment === 'graze') updateHeat(state, scaled, input);
   if (state.experiment) updatePractice(state);
   updateLighthouse(state, scaled);
@@ -179,7 +181,8 @@ export function hudSnapshot(state) {
     lineN: lineWeight(state), // 맡기기 인원 n(손주는 2명 몫). 금빛 문턱 비교용
     droppedRecently: state.lastDropAt !== undefined && state.t - state.lastDropAt < 0.6,
     lineMax: lineMax(state),
-    quest: questFor(state), // v0.26 사건 칸(설계 v026 §5.1): 진행 중인 사건의 할 일 · 진행 · 남은 시간 · 보상, 없으면 null
+    raid: raidOn(state), // v0.31 등대 습격 중(예고 포함)
+    quest: raidQuest(state) || questFor(state), // v0.26 사건 칸(설계 v026 §5.1): 진행 중인 사건의 할 일 · 진행 · 남은 시간 · 보상, 없으면 null
     level: state.level,
     levelProgress: levelProgress(state),
     light: state.light,
@@ -255,6 +258,11 @@ export function hudSnapshot(state) {
     // v0.21 성장(Core-M): seals(줄에 선 봉인 무기 id) · revives(남은 일어서기)
     ...metaHud(state),
   };
+}
+
+// 깬 순간의 장면을 눌러서 넘긴다(다음 틱에 판이 끝난다)
+export function skipDawn(state) {
+  if (state.phase === 'dawn') state.endTimer = Math.max(state.endTimer, 60);
 }
 
 // 결과 화면·오너 테스트 로그에 쓰는 판 요약.

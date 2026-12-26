@@ -1,7 +1,7 @@
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
 import { gainPower } from './core/embers.js';
-import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
+import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, skipDawn, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
 import { createRenderer } from './render/renderer.js';
@@ -10,7 +10,7 @@ import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
-import { loadProfile, saveProfile, applyRun, planNight, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
+import { loadProfile, saveProfile, applyRun, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
 import { GAME_VERSION } from './core/config.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
@@ -25,7 +25,7 @@ import { objectiveFor, objectivePace, createObjectivePace } from './core/objecti
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
 import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
-import { uiStoryRead, uiStoryWrite } from './ui/story.js';
+import { uiStoryAll, uiStoryQueue, uiStoryRead, uiStoryWrite } from './ui/storyText.js';
 import { heroSheetsReady } from './render/heroSheet.js';
 
 // 얼굴 그림은 한 번 구워 계속 쓰므로, 인물 그림을 다 받은 뒤에 화면을 만든다
@@ -55,8 +55,21 @@ let profile = loadProfile(store);
 // 카드 사이는 판 시간 MEET_GAP초, 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2").
 // v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹 여섯(UI_MEET_POPUP)만. 보스 · 규칙 · 물건 · 사건 카드는 도감에만 있다
 let meetData = uiMeetRead(store);
-// v0.26 줄거리(ui/story.js)를 본 적 있나(프로필과 따로 저장). 처음 켰을 때와 업데이트 뒤 한 번, 시작 화면 위에 저절로 열린다
+// 본 이야기 토막(ui/storyText.js, 프로필과 따로 저장): 처음 켰을 때 · 새 단계로 처음 출동할 때 · 단계를 처음 깼을 때 한 번씩 열린다
 let storySeen = uiStoryRead(store);
+// 보일 토막이 있으면 보인 뒤에, 없으면 바로 next(). 밖에서 닫았으면(finished null) 이어 가지 않는다
+function withStory(when, step, mode, next) {
+  const chapters = uiStoryQueue(when, step, storySeen);
+  if (!chapters.length) {
+    next(true);
+    return;
+  }
+  ui.showStory(chapters, mode, finished => {
+    for (const id of chapters) storySeen[id] = true;
+    uiStoryWrite(store, storySeen);
+    if (finished !== null) next(finished);
+  });
+}
 const meet = { queue: [], batch: [], index: 0, open: null, lastAt: -Infinity, muted: 0 };
 const MEET_GAP = 6;
 const MEET_FROM = 1.2;
@@ -107,7 +120,14 @@ function frameStats() {
 const ui = createUI(root, {
   // 얼굴 카드·밤 타일·다시 출동·출동 버튼이 부른다. night를 생략하면 추천 밤, path는 행동 기록용(card|tile|retry|title).
   // v0.27 opts.step: 스테이지 단계 1~5(열린 데까지)
-  onStart: (night, path, experiment, opts = {}) => startRun({ night: night || undefined, startPath: path || (scene === 'result' ? 'retry' : 'title'), experiment: experiment || undefined, step: opts.step || undefined }),
+  // v0.31 그 단계로 처음 출동하면 이야기 한 토막을 먼저 보인다(건너뛰어도 출동한다)
+  onStart: (night, path, experiment, opts = {}) => {
+    const startPath = path || (scene === 'result' ? 'retry' : 'title');
+    const id = night || 'orchard';
+    const step = profile.tutorialDone && id === 'orchard' ? Math.min(Number(opts.step) || profile.steps[id]?.sel || 1, stepOpen(profile, id)) : 1;
+    withStory('start', step, 'start', () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined }));
+  },
+  storySeen: () => storySeen,
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
   // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
@@ -125,12 +145,6 @@ const ui = createUI(root, {
     if (!steps) return;
     steps.sel = Math.max(1, Math.min(stepOpen(profile, night), step));
     saveProfile(store, profile);
-  },
-  // v0.26 줄거리를 닫았다: 본 것으로 적는다. 첫 실행(mode 'first')에서 끝 단추("출동")를 눌렀으면 바로 첫 판을 연다
-  onStoryDone: (mode, started) => {
-    storySeen = true;
-    uiStoryWrite(store, true);
-    if (mode === 'first' && started && scene === 'title') startRun({ startPath: 'story' });
   },
   onPause: () => pause(true),
   onResume: () => pause(false),
@@ -247,9 +261,16 @@ renderer.setHitNumbers(profile.settings.numbers);
 // 적응형 해상도(render/quality.js): 1.5배에서 시작해 여유가 있으면 2배까지 올린다
 const quality = createQuality(Math.min(2, devicePixelRatio || 1));
 
+// v0.31 펼친 폴드(오너 기기 749×702): 화면 요소는 가운데 560 안에 두고, 판 그림은 화면 폭을 다 쓴다. 예전에는 양옆 95px이 검게 비고 터치도 안 먹었다.
+// 옆으로 긴 PC 창에서는 세로의 1.07배까지만 넓힌다: 더 넓으면 적이 나오는 자리(주인공에게서 420~560)가 화면 안에 들어온다. --gut = 한쪽으로 더 나가는 폭
+const VIEW_ASPECT = 1.07;
+let viewGut = 0;
 function resize() {
   const rect = root.getBoundingClientRect();
-  renderer.resize(Math.max(1, rect.width), Math.max(1, rect.height), quality.dpr);
+  const width = Math.max(rect.width, Math.min(innerWidth, rect.height * VIEW_ASPECT));
+  viewGut = Math.max(0, (width - rect.width) / 2);
+  root.style.setProperty('--gut', `${viewGut}px`);
+  renderer.resize(Math.max(1, width), Math.max(1, rect.height), quality.dpr);
   meetReplace(); // v0.23 열린 처음 보는 것 카드의 고리 자리
 }
 
@@ -272,6 +293,7 @@ addEventListener('keydown', unlock, true);
 function showTitle() {
   meetReset();
   cineReset();
+  ui.hideVictory();
   scene = 'title';
   paused = false;
   state = null;
@@ -279,8 +301,8 @@ function showTitle() {
   ui.showHud(false);
   ui.hideCards();
   ui.showTitle(profile);
-  // v0.26 줄거리를 아직 안 봤으면 시작 화면 위에 연다(첫 실행이면 끝 단추가 "출동", 이미 해 본 저장이면 "닫기")
-  if (!storySeen && !ui.storyOpen()) ui.showStory(profile.runs ? 'auto' : 'first');
+  // 첫 이야기를 아직 안 봤으면 시작 화면 위에 연다. 첫 실행이면 끝 단추가 "출동"이라 바로 첫 판으로 가고, 이미 해 본 저장이면 "닫기"다
+  if (!storySeen.intro && !ui.storyOpen()) withStory('title', 0, profile.runs ? 'auto' : 'first', finished => { if (!profile.runs && finished && scene === 'title') startRun({ startPath: 'story' }); });
   renderer.setMode('title');
   audio.setNight?.('orchard');
   audio.music(SCENE_MUSIC.title);
@@ -332,7 +354,7 @@ function startRun(overrides = {}) {
   cineReset(); // v0.27 보스 연출
   objMemo = createObjectivePace();
   hintPace = createHintPace();
-  ui.closeStory(); // v0.26 줄거리 판이 열려 있었으면 닫는다(본 것으로 적힌다)
+  ui.closeStory(); // 이야기 창이 열려 있었으면 닫는다(본 것으로 적힌다)
   ui.clearScreen();
   ui.hideCards();
   ui.showHud(true);
@@ -405,7 +427,7 @@ function meetSpot(ev) {
   // 렌더러 카메라(마지막으로 그린 화면, 멈춘 동안은 움직이지 않는다) → 화면 자리(camera.worldToScreen과 같은 셈)
   const cam = renderer.camera;
   if (!cam || !(cam.zoom > 0)) return { x: width / 2, y: height / 2, r: 40, edge: null };
-  const sx = (target.x - cam.x + (cam.offsetX || 0)) * cam.zoom + (cam.viewW * cam.zoom) / 2;
+  const sx = (target.x - cam.x + (cam.offsetX || 0)) * cam.zoom + (cam.viewW * cam.zoom) / 2 - viewGut;
   const sy = (target.y - cam.y + (cam.offsetY || 0)) * cam.zoom + (cam.viewH * cam.zoom) / 2;
   // 화면 밖 · 위쪽 HUD 밑이면 화면 층(ui.placeMeet)이 가장자리 고리 + 화살표로 바꾼다
   return { x: sx, y: sy, r: Math.max(30, (target.r || 14) * cam.zoom + 16), edge: null, dom: false };
@@ -731,10 +753,12 @@ function endRun() {
   input.setEnabled(false);
   ui.hideCards();
   ui.showHud(false);
-  // 새벽이면 주민들이 등대 앞에 모여 손을 흔드는 장면을 잠시 보여 준 뒤 결과를 띄운다.
+  // 깼으면 주인공이 등대 앞에서 기뻐하는 장면(dawn.js)을 다 보여 준 뒤, 그 단계를 처음 깼으면 이야기 한 토막을 보이고 결과를 띄운다
+  const won = summary.result === 'dawn';
   const runToken = ++resultToken;
+  const stale = () => scene !== 'result' || runToken !== resultToken;
   const show = () => {
-    if (scene !== 'result' || runToken !== resultToken) return;
+    if (stale()) return;
     resultShownAt = performance.now();
     const entry = profile.history[profile.history.length - 1];
     if (entry && result.faceCard) {
@@ -744,8 +768,29 @@ function endRun() {
     ui.showResult(summary, result.lines, answers, result.village, result);
     if (result.unlockedNow) playCue(audio, { type: 'nightUnlocked', id: result.unlockedNow.id }, state);
   };
-  setTimeout(show, summary.result === 'dawn' ? 2400 : 700);
+  let left = false;
+  const leave = () => {
+    if (left || stale()) return;
+    left = true;
+    ui.hideVictory();
+    if (won && state.night.id === 'orchard') withStory('clear', summary.step, 'clear', show);
+    else show();
+  };
+  victory.leave = leave;
+  setTimeout(leave, !won ? 700 : victory.skip ? 0 : VICTORY_MS);
   audio.music(SCENE_MUSIC.result, 1.6);
+}
+// v0.31 깬 순간(오너 테스트 #10 "캐릭터움직임은 클리어했을때 못보긴햇다"): 판이 끝난 뒤에도 이만큼 더 보여 준다. 화면을 누르면 바로 결과로 간다
+const VICTORY_MS = 3700;
+const victory = { skip: false, leave: null };
+function victoryStart() {
+  victory.skip = false;
+  victory.leave = null;
+  ui.showVictory(() => {
+    victory.skip = true;
+    if (state) skipDawn(state);
+    if (victory.leave) victory.leave();
+  });
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
@@ -781,6 +826,7 @@ function route(events) {
     if (!later) haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
     if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
+    if (event.type === 'dawn') victoryStart();
   }
 }
 
@@ -980,9 +1026,9 @@ globalThis.__afterlight = {
   // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
   meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
   setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
-  // v0.26 테스트용: 줄거리 자동 열림을 끈다(false = 본 것으로 적고 열린 판을 닫는다) · 켠다(true = 안 본 것으로). 줄거리를 보는 테스트만 켠다
-  setStory: on => { storySeen = !on; uiStoryWrite(store, !on); if (!on) ui.closeStory(); return !storySeen; },
-  story: (mode = 'replay') => { ui.showStory(mode); return ui.storyOpen(); },
+  // 테스트용: 이야기 자동 열림을 끈다(false = 모두 본 것으로 적고 열린 창을 닫는다) · 켠다(true = 하나도 안 본 것으로). 이야기를 보는 테스트만 켠다
+  setStory: on => { ui.closeStory(); storySeen = on ? {} : uiStoryAll(); uiStoryWrite(store, storySeen); return !storySeen.intro; },
+  story: (chapters = ['intro'], mode = 'replay') => { ui.showStory(chapters, mode); return ui.storyOpen(); },
   runLogs: () => runLogs.map(item => ({ at: item.at, bytes: JSON.stringify(item.log).length })),
   resetProfile: () => {
     profile = loadProfile({ getItem: () => null });
@@ -990,8 +1036,8 @@ globalThis.__afterlight = {
     // v0.23 프로필과 따로 둔 저장(처음 보는 것 · 판 기록)도 처음으로
     meetData = uiMeetBlank();
     uiMeetWrite(store, meetData);
-    storySeen = false; // v0.26 줄거리도 처음으로(새 사람)
-    uiStoryWrite(store, false);
+    storySeen = {}; // 이야기도 처음으로(새 사람)
+    uiStoryWrite(store, storySeen);
     runLogs = [];
     uiRunLogsWrite(store, runLogs);
     cine.seen = {}; // v0.27 보스 등장도 처음부터 길게

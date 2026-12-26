@@ -1233,7 +1233,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     ctx.save();
     if (down) ctx.translate(player.x, player.y);
     else heroBody(player, turn, clock);
-    const heroOpts = { time: clock, air: player.hop !== undefined, turn: player.moving && !down ? turn : undefined, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
+    const heroOpts = { time: clock, air: player.hop !== undefined, turn: player.moving && !down ? turn : undefined, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : player.cheer ? 'cheer' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
     if (wings && !down) heroWings.draw(state, clock, player.moving, alpha);
     sprites.draw(ctx, 'dodam', 0, 0, heroOpts);
     if (glow > 0 && !down) rxHeroGlow('dodam', heroOpts, glow);
@@ -1273,7 +1273,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     }
     ctx.save();
     heroBody(player, turn, time);
-    const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant, look };
+    const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: player.cheer ? 'cheer' : null, variant, look };
     if (wings) heroWings.draw(state, time, player.moving, alpha);
     sprites.draw(ctx, 'pio', 0, 0, runOpts);
     if (glow > 0) rxHeroGlow('pio', runOpts, glow);

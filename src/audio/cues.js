@@ -7,6 +7,7 @@
 // v0.19: spineHit(같은 순간 playerHit cause 'spine'이 '콕'을 낸다), chestOpened 뒤 UI 룰렛(소리는 AUDIO_CHEST 길이에 맞춰 스스로 멈춘다).
 const SOUND = {
   shot: 'shoot',
+  storyLine: 'storyLine', // v0.31 이야기 말풍선이 하나 뜰 때(event.who)
   enemyHit: 'hit',
   enemyKilled: 'kill',
   villagerJoined: 'join',
@@ -206,6 +207,9 @@ const SOUND = {
   sealThief: 'owlMark', // v0.21 §5.1 봉인 도둑이 가장자리에서 날아올 때: 그쪽에서 부엉 소리가 먼저 들린다
   gnawStart: 'gnawStart',
   gnawerGroup: 'gnawerGroup',
+  raidWarn: 'raidWarn', // v0.31 등대 습격: 마을 종
+  raidStart: 'gnawerGroup',
+  raidWin: 'raidWin',
   eliteSpawn: 'eliteSpawn',
   eliteSummon: 'eliteSummon',
   eliteKilled: 'eliteKilled',
@@ -302,6 +306,7 @@ const STAGE_PULSE = {
   waveStart: [2, 20],
   eliteSpawn: [3, 45],
   lighthouseLow: [3, 15],
+  raidWarn: [3, 20],
   midbossWarning: [3, 8],
 };
 

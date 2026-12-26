@@ -47,8 +47,11 @@ import { createHitNumbers } from './hitNumbers.js';
 import { gdCurve } from './groundArt.js';
 import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
+import { PL_HUB, PL_SAIL, plSails } from './placeArt.js';
 import { taColor } from './toolArt.js';
 import { nextFuse } from '../core/fuse.js';
+import { raidOn } from '../core/raid.js';
+import { windNow } from '../core/stepRules.js';
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
@@ -60,6 +63,9 @@ const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
 const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
+// 주인공이 뒤에 서면 가려지는 사물의 [가로 반폭, 높이]
+const HIDE_BOX = { tree: [30, 40], house: [30, 40], fhouse: [30, 40], nest: [30, 40], elder: [70, 120], windmill: [26, 100], pavilion: [48, 70], stall: [36, 34], hay: [20, 26] };
+const GROUND_MS = 9; // 시작 화면에서 프레임마다 마을 땅을 칠하는 시간(v0.31 넓은 마을)
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
 const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
@@ -169,12 +175,13 @@ export function createRenderer(canvas) {
     sprites.prewarmFirst(jobs);
   }
   const heroOf = state => (state.experiment === 'builder' ? 'dodam' : state.experiment === 'weaver' ? 'daol' : 'pio');
+  const dressed = look => look.replace(/^[^EW]*/, '');
   // v0.22 주인공 외형이 바뀌면(빛탄 단계·진화·별똥별·은하수 등) 새 모습을 다 구운 다음에 갈아입는다(바뀌는 순간 한꺼번에 굽지 않게)
   function warmHeroLook(state, look) {
     warmedLook = look;
     warmHero(heroOf(state), look, () => {
       if (warmedLook !== look) return;
-      if (look.split('E')[1] !== heroLook.split('E')[1]) sig.glowHero(); // 진화한 빛깔이 드는 순간
+      if (dressed(look) !== dressed(heroLook)) sig.glowHero(); // 진화한 빛깔이 들거나 장비를 걸치는 순간
       heroLook = look;
       sprites.dropLooks(look);
     });
@@ -197,7 +204,12 @@ export function createRenderer(canvas) {
   const buildLog = { sync: 0 };
   // 밤 장면 고르기: 나루 땅이 아직이면 남은 단계를 지금 끝낸다.
   function sceneFor(id) {
-    if (id !== 'ferry') return scenes.orchard;
+    if (id !== 'ferry') {
+      const t0 = performance.now();
+      orchardWorld.ready(); // 시작 화면을 바로 지나왔으면 남은 땅을 여기서 다 칠한다
+      buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
+      return scenes.orchard;
+    }
     if (!scenes.ferry) {
       const t0 = performance.now();
       if (!ferryBuild) ferryBuild = ferryWorldSteps();
@@ -236,6 +248,7 @@ export function createRenderer(canvas) {
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
+    if (clock > 0.3) orchardWorld.ready(performance.now() + GROUND_MS);
   }
   // 바쁜 정도(0~1): 물결·장날·적 밀집 때 1로 다가가며 비필수 입자·탄 잔상을 옅게 해 적이 묻히지 않게 한다.
   let busy = 0;
@@ -301,6 +314,7 @@ export function createRenderer(canvas) {
     bossArtScale(camera.zoom * pixelRatio);
   }
 
+  let dawnSharp = false; // 깬 순간의 배율로 구워 두었나
   const cineBase = { on: false, x: 0, y: 0 }; // v0.27 연출이 옮기기 전 카메라 자리
   const bossSeen = { kingBurr: null, queenSpider: null, beetle: null }; // 처치 연출이 읽을 마지막 보스(적 목록에서 이미 지워졌을 수 있다)
   function resetEffects() {
@@ -899,6 +913,28 @@ export function createRenderer(canvas) {
   }
 
   // top = 조명과 이펙트 위에 한 번 더 그리는 때(drawCaravanTop): 몸만 그린다
+  // v0.31 풍차 날개: 한 장을 구워 굴대에서 천천히 돌린다(바람 부는 밤에는 바람만큼 빨라진다)
+  let sails = null;
+  let sailAngle = 0.35;
+  function drawSails(x, y) {
+    const half = PL_SAIL + 8;
+    if (!sails) {
+      const k = Math.min(3, Math.max(1.5, camera.zoom * pixelRatio));
+      sails = document.createElement('canvas');
+      sails.width = sails.height = Math.ceil(half * 2 * k);
+      const g = sails.getContext('2d');
+      g.setTransform(k, 0, 0, k, half * k, half * k);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      plSails(g);
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(sailAngle);
+    ctx.drawImage(sails, -half, -half, half * 2, half * 2);
+    ctx.restore();
+  }
+
   function drawItem(item, state, top = false) {
     const ref = item.ref;
     switch (item.type) {
@@ -907,6 +943,7 @@ export function createRenderer(canvas) {
         // 갈대는 바람에 살랑인다(포기마다 위상이 다르다).
         else if (ref.kind === 'reeds') sprites.draw(ctx, 'reeds', ref.x, ref.y, { variant: ref.variant, time: clock * 0.35 + ref.x * 0.013 });
         else sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit });
+        if (ref.kind === 'windmill') drawSails(ref.x + PL_HUB.x, ref.y + PL_HUB.y);
         break;
       case 2: {
         const night = state && mode === 'night';
@@ -1777,9 +1814,10 @@ export function createRenderer(canvas) {
     if (!hidden) {
       for (let i = 0; i < drawCount; i++) {
         const item = drawPool[i];
-        if (item.type !== 1 || item.ref.kind !== 'tree' && item.ref.kind !== 'house' && item.ref.kind !== 'fhouse' && item.ref.kind !== 'nest') continue;
+        const box = item.type === 1 && HIDE_BOX[item.ref.kind];
+        if (!box) continue;
         const ref = item.ref;
-        if (ref.y > pl.y && ref.y - pl.y < 40 && Math.abs(ref.x - pl.x) < 30) { hidden = true; break; }
+        if (ref.y > pl.y && ref.y - pl.y < box[1] && Math.abs(ref.x - pl.x) < box[0]) { hidden = true; break; }
       }
     }
     if (!hidden) return;
@@ -2090,7 +2128,7 @@ export function createRenderer(canvas) {
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
     const goldReady = golden.lighthouseGoldReady(state);
     // v0.19 빛갉이가 등대를 갉는 중이면 등대 화살표가 붉게 빨리 맥동한다(위협이 금빛 준비보다 먼저)
-    const gnawed = bestiary.gnawCount() > 0;
+    const gnawed = bestiary.gnawCount() > 0 || raidOn(state); // v0.31 등대 습격은 예고부터
     // v0.28 진화할 준비가 되면 등대 화살표가 속성 색으로 뛰고 진화할 무기 그림이 붙는다
     const fuse = nextFuse(state);
     const items = [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
@@ -2237,7 +2275,14 @@ export function createRenderer(canvas) {
     stage.update(dt, night ? state : null, Boolean(night && state.phase !== 'ended' && ((state.boss && state.boss.type === 'beetle' && state.boss.state !== 'dead') || actBossNear(state))));
     const cine = stage.view();
     bossShot = cine.on && cine.follow > 0.25;
-    zoomCamera(camera, night ? cine.fight * cine.zoom : 1);
+    const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
+    const dawnShot = night && dawnScene.active() && !scene.fx ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
+    zoomCamera(camera, night ? cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) : 1);
+    // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
+    if (Boolean(dawnShot) !== dawnSharp) {
+      dawnSharp = Boolean(dawnShot);
+      sprites.setScale(camera.baseZoom * pixelRatio * (dawnSharp ? 2.2 : 1));
+    }
     // 연출이 옮긴 카메라 자리는 다음 프레임의 따라가기에 섞이지 않게 되돌려 놓고 시작한다
     if (cineBase.on) {
       camera.x = cineBase.x;
@@ -2280,6 +2325,8 @@ export function createRenderer(canvas) {
       toolFx.update(dt, state);
       evoFx.update(dt, state);
       stepFx.update(dt, state);
+      const wind = windNow(state);
+      sailAngle = (sailAngle + dt * (0.35 + (wind ? wind.k * 2.4 : 0))) % TAU;
       const look = sig.lookKey(state);
       if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
@@ -2299,12 +2346,13 @@ export function createRenderer(canvas) {
     if (night) {
       const pl = state.player;
       if (dawnK > 0) {
-        // 새벽: 카메라가 등대 앞 모임 쪽으로 천천히 옮겨 간다. 나루는 배다리(해오라기의 등불)와 건넛마을도 함께 담는다.
-        const lh = state.lighthouse;
-        const focusX = scene.fx ? (lh.x + FERRY_GEOM.pontoonX) / 2 + 10 : lh.x;
-        const focusY = scene.fx ? FERRY_GEOM.bottom : lh.y - 54; // 위 1/3은 해돋이가 덮는다: 등대가 화면 가운데보다 조금 아래에 선다
-        const m = clamp(dawnK * 1.5, 0, 1);
-        updateCamera(camera, lerp(pl.x, focusX, m), lerp(pl.y - CAMERA_LIFT, focusY, m), dt);
+        // 깬 순간: 카메라가 등대 앞에서 기뻐하는 주인공에게 다가간다(dawn.js shot). 나루는 배다리(해오라기의 등불)와 건넛마을을 함께 담는다
+        if (dawnShot) updateCamera(camera, dawnShot.x, dawnShot.y, dt, 9);
+        else {
+          const lh = state.lighthouse;
+          const m = clamp(dawnK * 1.5, 0, 1);
+          updateCamera(camera, lerp(pl.x, (lh.x + FERRY_GEOM.pontoonX) / 2 + 10, m), lerp(pl.y - CAMERA_LIFT, FERRY_GEOM.bottom, m), dt);
+        }
       } else if (fallenAt >= 0 && state.lighthouse.hp <= 0) {
         updateCamera(camera, towerX, towerY - 60, dt); // 등대가 꺼져서 졌으면 등대를 보여 준다
       } else {
@@ -2518,7 +2566,7 @@ export function createRenderer(canvas) {
       // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다
       applyCameraTransform(ctx, camera, pixelRatio);
       for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type)) drawItem(drawPool[i], state, true);
-    });
+    }, calmDawn);
     if (night && fallenAt >= 0) drawFallenOverlay(state);
     drawScreenLayer(night ? state : null, options);
     lap('screen');

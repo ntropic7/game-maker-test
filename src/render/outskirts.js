@@ -4,6 +4,7 @@
 import { createRng } from '../core/rng.js';
 import { clamp } from '../core/math.js';
 import { prDrawBush, prDrawTree } from './propArt.js';
+import { tileCut, tileDraw } from './tiles.js';
 
 export const OK_NIGHT = '#0b1620'; // 화면을 지우는 색(renderer)과 같다
 // 가장 넓게 볼 때(펼친 폴드의 보스전 691×867)의 반 화면 + 흔들림. 더 넓은 화면에서는 바탕색이 이어진다
@@ -33,9 +34,10 @@ function okTree(variant, shade, bush) {
   return canvas;
 }
 
+// 조각조각 굽는다(yield마다 부르는 쪽이 쉰다). 돌려주는 값 = { canvas, draw }
 // plan = { width, height, trees: 나무 종류들, soil: 나무 사이 땅색, seam: 이만큼 안쪽부터 덮는다(음수 = 맵 밖 땅이 더 칠해져 있다),
 //   exits: 길이 나가는 자리 [{ x, y, dx, dy }], road: 길 색, water: [위 끝, 아래 끝] 옆으로 이어지는 강(나무를 심지 않는다) }
-export function buildOutskirts(plan) {
+export function* buildOutskirts(plan) {
   const { width, height, trees, soil, seam, exits = [], road = null, water = null } = plan;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round((width + OK_X * 2) * OK_SCALE);
@@ -96,6 +98,7 @@ export function buildOutskirts(plan) {
   });
   let row = 0;
   for (let y0 = -OK_TOP + 30; y0 < height + OK_BOTTOM + 70; y0 += 36, row++) {
+    if (row % 6 === 5) yield;
     for (let x0 = -OK_X - 10 + (row % 2) * 25; x0 < width + OK_X + 40; x0 += 50) {
       const x = x0 + rng.range(-10, 10);
       const y = y0 + rng.range(-8, 8);
@@ -123,22 +126,14 @@ export function buildOutskirts(plan) {
   edge(0, -OK_TOP, 0, -OK_TOP + 280, -OK_X, -OK_TOP, width + OK_X * 2, 280);
   edge(0, height + OK_BOTTOM, 0, height + OK_BOTTOM - 230, -OK_X, height + OK_BOTTOM - 230, width + OK_X * 2, 230);
 
-  // 화면이 맵 안쪽만 보고 있으면 그리지 않는다
+  // 맵 안쪽은 비어 있다: 안쪽 조각은 담지 않고, 화면이 안쪽만 보고 있으면 그리지 않는다
+  const inside = (x0, y0, x1, y1) => x0 > 30 && y0 > 30 && x1 < width - 30 && y1 < height - 30;
+  const tiles = yield* tileCut(canvas, { left: -OK_X, top: -OK_TOP, scale: OK_SCALE, empty: inside });
   return {
-    canvas,
     draw(target, camera) {
       const halfW = camera.viewW / 2 + 30;
       const halfH = camera.viewH / 2 + 30;
-      const x0 = camera.x - halfW;
-      const y0 = camera.y - halfH;
-      const x1 = camera.x + halfW;
-      const y1 = camera.y + halfH;
-      if (x0 > 30 && y0 > 30 && x1 < width - 30 && y1 < height - 30) return;
-      const sx = clamp(x0, -OK_X, width + OK_X);
-      const sy = clamp(y0, -OK_TOP, height + OK_BOTTOM);
-      const ex = clamp(x1, -OK_X, width + OK_X);
-      const ey = clamp(y1, -OK_TOP, height + OK_BOTTOM);
-      if (ex > sx && ey > sy) target.drawImage(canvas, (sx + OK_X) * OK_SCALE, (sy + OK_TOP) * OK_SCALE, (ex - sx) * OK_SCALE, (ey - sy) * OK_SCALE, sx, sy, ex - sx, ey - sy);
+      if (!inside(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH)) tileDraw(target, tiles, camera, 30);
     },
   };
 }

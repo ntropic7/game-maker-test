@@ -14,7 +14,7 @@ import { UI_CAT_LABEL, uiCatLabel, uiCatOf } from '../../src/ui/bag.js';
 import { uiKitGainText } from '../../src/ui/kitBag.js';
 
 const OLD_RULES = /^config\.js:(VERB|WEAPON|XFORM)_CARDS|^items\.js:(EVOLUTION|ITEM)\w*[[.].*desc$/;
-const SPEECH = /^config\.js:(NAMED|NURI_LINES)|^growthCopy\.js:GROWTH_COPY\.(moru|buildings\.\w+\.(greet|done\w*|poor)|v22\.captive|v22\.forge)|^story\.js:/; // 사람이 하는 말
+const SPEECH = /^config\.js:(NAMED|NURI_LINES)|^growthCopy\.js:GROWTH_COPY\.(moru|buildings\.\w+\.(greet|done\w*|poor)|v22\.captive|v22\.forge)|^storyText\.js:UI_STORY_CHAPTERS/; // 사람이 하는 말
 const SURVEY = /^result\.js:UI_SURVEY/; // 오너에게 묻는 말
 const NAMES = /\.name$/;
 // 옛 이름과 AI 티가 나던 낱말: 화면에 다시 나오면 안 된다
@@ -83,6 +83,9 @@ test('무기 이름은 서로 겹치지 않고, 몬스터 이름과도 겹치지
   assert.equal(new Set(names).size, names.length, '바탕 무기와 진화한 무기');
   const mobs = new Set(Object.values(MONSTER_NAMES));
   assert.deepEqual(names.filter(name => mobs.has(name)), [], '몬스터와 같은 이름');
+  // v0.31: 카드로 나오는 것 모두(속성 · 장비 · 마을 · 소모품 · 보스 능력)까지. 진화한 "불꽃놀이"와 한 번 쓰는 카드 "불꽃놀이"가 같은 이름이었다
+  const cards = [...names, ...KIT_ELEMENTS.map(def => def.name), ...ITEMS.filter(item => item.cat !== 'weapon').map(item => item.name), ...EMBER_LIST.map(power => power.name)];
+  assert.deepEqual(cards.filter((name, i) => cards.indexOf(name) !== i), [], '카드 이름');
 });
 
 test('장비 · 마을 카드와 보스 능력: 한 줄, 서른 자 안', () => {
