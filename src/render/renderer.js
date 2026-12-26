@@ -2562,10 +2562,12 @@ export function createRenderer(canvas) {
       v21Ms += performance.now() - t21;
       lap('expTop');
     } else lap('eyesTele');
-    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera, () => {
-      // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다
+    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera, skyline => {
+      // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다. 해돋이 풍경(아래 끝 skyline, 화면 높이) 앞에 서는 것은
+      // 발이 그 아래에 있는 것뿐이다: 화면 위쪽에 남아 있던 사람이 하늘에 떠 보이지 않게
+      const line = camera.y - camera.offsetY + (skyline - cssHeight / 2) / camera.zoom;
       applyCameraTransform(ctx, camera, pixelRatio);
-      for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type)) drawItem(drawPool[i], state, true);
+      for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type) && drawPool[i].y > line) drawItem(drawPool[i], state, true);
     }, calmDawn);
     if (night && fallenAt >= 0) drawFallenOverlay(state);
     drawScreenLayer(night ? state : null, options);

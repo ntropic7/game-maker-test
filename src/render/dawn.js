@@ -15,7 +15,8 @@ const MAX_GATHER = 16;
 // v0.31 깬 순간의 주인공(오너 테스트 #10 "캐릭터움직임은 클리어했을때 못보긴햇다"): 전에는 카메라가 등대를 비춰 주인공이 화면 아래에 작게 있었다.
 // 이제 주인공과 누리가 맨 앞에 나란히 서고, 카메라가 둘에게 다가갔다가(near 배) 마지막에 물러나 모두를 담는다(far 배)
 const DW_SPOT = Object.freeze({ hero: Object.freeze([-21, 128]), nuri: Object.freeze([25, 120]) }); // 등대에서 떨어진 자리
-const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.74 }); // heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
+const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.76 }); // near = 가장 많이 당기는 배율, heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
+const DW_TOWER = 140; // 등대 밑동에서 등실 지붕 처마까지(판 단위): "클리어" 글자 바로 아래에 불 켜진 등실이 보이게
 const DW_CROWD = 128; // 주인공 발에서 뒷줄 머리 꼭대기까지(판 단위). 해돋이 띠가 머리를 자르지 않게 이만큼 비워 둔다
 const DW_CONFETTI = Object.freeze(['#ffd257', '#ff9ab4', '#7fe3cf', '#fff6dc', '#b9a0f0']);
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
@@ -25,6 +26,7 @@ const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
 // 전에는 오른쪽 위에 보랏빛 그림자 나루가 타원 안에 떠 있었고(옛 화풍, 오른쪽 끝도 잘려 보였다) 해는 빛 번짐뿐이었다.
 // 겹: 하늘 → 볕 · 해 → 구름 → 능선 · 강 · 다음 장소(부두 등대 | 언덕 위 집) → 물비늘 · 나룻배 → 앞 둑과 나무(세상 땅과 만나는 선을 가린다) → 새 → 글자
 const dwBand = h => clamp(Math.round(h * 0.345), 180, 300);
+const dwWordAt = h => dwBand(h) * 0.225; // "클리어" 글자 가운데의 높이
 
 function dwLayer(w, h, px, draw) {
   const canvas = document.createElement('canvas');
@@ -332,15 +334,16 @@ export function createDawnScene(roadAt) {
       ctx.quadraticCurveTo(x + 2.4 * s, y - 1, x + 6.4 * s, y - flap);
     }
     ctx.stroke();
-    const pop = clamp((t - DW_WORD) / 0.38, 0, 1);
-    if (pop > 0) {
-      const k = (0.55 + 0.45 * easeOutBack(pop)) * clamp(s, 0.84, 1.16);
-      ctx.globalAlpha = Math.min(1, pop * 3);
-      ctx.drawImage(art.word, w / 2 - 95 * k, band * 0.225 - 39 * k, 190 * k, 76 * k);
-      ctx.globalAlpha = 1;
-    }
     ctx.restore();
     return top + band;
+  }
+  function dwTitle(ctx, w, h, t) {
+    const pop = clamp((t - DW_WORD) / 0.38, 0, 1);
+    if (pop <= 0) return;
+    const k = (0.55 + 0.45 * easeOutBack(pop)) * clamp(art.s, 0.84, 1.16);
+    ctx.globalAlpha = Math.min(1, pop * 3);
+    ctx.drawImage(art.word, w / 2 - 95 * k, dwWordAt(h) - 39 * k, 190 * k, 76 * k);
+    ctx.globalAlpha = 1;
   }
 
   // 주인공 뒤에서 퍼지는 빛살(화면 좌표): 등실에서 나온 불빛이 둘을 비춘다
@@ -414,10 +417,10 @@ export function createDawnScene(roadAt) {
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
-      // 낮은 화면(펼친 폰 · 작은 폰)에서는 덜 당기고 더 아래에 세운다: 뒷줄 머리까지 해돋이 띠 아래에 들어와야 한다
-      const under = dwBand(h) + 12;
-      const close = Math.min(DW_SHOT.near, (h * 0.8 - under) / (DW_CROWD * base));
-      const foot = Math.max(DW_SHOT.heroAt * h, under + DW_CROWD * base * close);
+      // 덜 당기는 쪽에 맞춘다: 등실이 글자 아래에, 뒷줄 머리가 해돋이 띠 아래에 들어와야 한다(낮은 화면일수록 덜 당긴다)
+      const foot = DW_SHOT.heroAt * h;
+      const word = dwWordAt(h) + 46;
+      const close = Math.min(DW_SHOT.near, (foot - word) / ((DW_CROWD + DW_TOWER) * base), (foot - dwBand(h) - 12) / (DW_CROWD * base));
       const zoom = calm ? 1 : lerp(lerp(1, close, near), DW_SHOT.far, far);
       dwShot.zoom = zoom;
       dwShot.x = lerp(player.x, lh.x + 2, near);
@@ -453,7 +456,8 @@ export function createDawnScene(roadAt) {
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
     },
-    // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 사람들(crowd: 제 빛깔 그대로 한 번 더) → 빛살 → 해돋이 띠
+    // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 빛살 → 해돋이 띠 → 등대와 사람들(crowd: 제 빛깔 그대로 한 번 더) → 글자 → 색종이.
+    // 등대는 해돋이보다 앞에 선다. 띠를 나중에 그렸더니 주인공에게 다가간 화면에서 등대가 허리에서 잘려 받침돌만 남았다
     drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd, calm = false) {
       const t = clock - startAt;
       const k = easeOutCubic(clamp(t / DAWN_RISE, 0, 1));
@@ -473,8 +477,6 @@ export function createDawnScene(roadAt) {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
       dwBurst(ctx, w, h, camera, clock, t);
-      crowd();
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
@@ -491,7 +493,9 @@ export function createDawnScene(roadAt) {
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      dwScene(ctx, w, h, pixelRatio, clock, t);
+      crowd(dwScene(ctx, w, h, pixelRatio, clock, t));
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      dwTitle(ctx, w, h, t);
       if (!calm) dwPaper(ctx, w, h, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {

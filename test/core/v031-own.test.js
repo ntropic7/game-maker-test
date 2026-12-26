@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drainEvents, stepNight, STEP } from '../../src/core/sim.js';
-import { KIT_EVOLVED, KIT_WEAPONS } from '../../src/core/kit.js';
+import { KIT_EVOLVED, KIT_HAMMER, KIT_WEAPONS } from '../../src/core/kit.js';
 import { kitWindow } from '../../src/core/kitDraft.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
@@ -59,6 +59,47 @@ test('실에 닿은 적은 다치고 느려진다(원을 닫지 않아도)', () 
   enemy.y = player.y;
   for (let i = 0; i < 30; i++) { stepNight(state, STEP, { x: 1, y: 0 }); drainEvents(state); }
   assert.ok(enemy.hp < from, '다친다');
+});
+
+// 넓은 마을에서는 걷는 시간이 길다. 멈춰야만 서던 포탑이 뒤에 남아 도담만 혼자 약했다(봇 새벽: 도담 20판 가운데 14, 피오 · 다올은 모두)
+test('도담은 걸으면서도 포탑을 세운다. 멈추면 더 빨리 세운다', () => {
+  const build = walk => {
+    const state = quiet('dodam');
+    state.cards.owned.turret = 1;
+    placePlayer(state, state.lighthouse.x - 300, state.lighthouse.y + 400);
+    const from = state.t;
+    const at = [];
+    for (let i = 0; i < 60 * 15; i++) {
+      stepNight(state, STEP, { x: walk ? (Math.floor(i / 240) % 2 ? -1 : 1) : 0, y: 0 });
+      for (const e of drainEvents(state)) if (e.type === 'buildPlaced' || e.type === 'buildRepair') at.push(e.t - from);
+    }
+    return { at, standing: state.builds.turrets.length };
+  };
+  const walking = build(true);
+  const still = build(false);
+  assert.ok(walking.at.length >= 3 && walking.standing >= 3, `걷는 동안 ${walking.at.length}번, 서 있는 포탑 ${walking.standing}`);
+  assert.ok(still.at[0] < walking.at[0] - 0.8 && still.at.length > walking.at.length, `멈추면 ${still.at.length}번, 걸으면 ${walking.at.length}번`);
+});
+
+test('도담의 망치: 포탑 단계가 오르면 같이 세지고, 닿는 범위를 그림에 알려 준다', () => {
+  const hit = level => {
+    const state = quiet('dodam');
+    state.cards.owned.turret = level;
+    state.builds.ready.length = 0;
+    state.builds.cds.turret = 1e9;
+    const { player } = state;
+    const enemy = spawnEnemy(state, 'moth', player.x + KIT_HAMMER.trigger, player.y, { ...FROZEN, hp: 1e5, maxHp: 1e5 });
+    for (let i = 0; i < 30; i++) {
+      stepNight(state, STEP, { x: 0, y: 0 });
+      const swing = drainEvents(state).find(e => e.type === 'hammer');
+      if (swing) return { damage: 1e5 - enemy.hp, swing };
+    }
+    return assert.fail('망치를 휘두르지 않았다');
+  };
+  const first = hit(1);
+  const last = hit(5);
+  assert.ok(last.damage > first.damage * 1.8, `1단계 ${first.damage} · 5단계 ${last.damage}`);
+  assert.equal(first.swing.r, KIT_HAMMER.radius);
 });
 
 test('내 무기와 능력에는 몹 이름이 없다', () => {

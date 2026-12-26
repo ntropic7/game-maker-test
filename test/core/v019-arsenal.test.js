@@ -800,7 +800,7 @@ test('도담 첫 안내: 처음 설치물이 준비되면 "멈추면 포탑을 �
   const tip = all(events, 'tip').find(e => e.key === 'builderStill');
   assert.ok(tip, '팁');
   assert.ok(near(tip.t, BUILDER.turret.firstAt, 2 * STEP));
-  assert.equal(tip.text, '멈춰 서면 포탑을 세웁니다');
+  assert.equal(tip.text, '멈추면 포탑을 더 빨리 세웁니다');
   assert.ok(state.tip && state.tip.text === tip.text && state.tip.until >= BUILDER.still.tipUntil - 1e-6);
   const placed = untilEvent(state, 'buildPlaced', 2);
   assert.equal(placed.first, true);

@@ -22,7 +22,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { KIT_BUILD_EVERY, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
+import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
 import { blocked } from './terrain.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -47,7 +47,7 @@ const BUILD_KINDS = Object.freeze(['turret', 'mine', 'totem', 'scarecrow']);
 const BUILD_LIST_KEY = Object.freeze({ turret: 'turrets', mine: 'mines', totem: 'totems', scarecrow: 'scarecrows' });
 // 첫 안내(프로필당 한 번, 키 builderStill). 문체: 짧은 반말 명령 + 도담의 의성어
 // 하라는 말만 띄운다. 칭찬("뚝딱!")은 처음 세울 때 캔버스 글자가 맡는다(새 문장 §11)
-const BUILDER_STILL_TIP = '멈춰 서면 포탑을 세웁니다';
+const BUILDER_STILL_TIP = '멈추면 포탑을 더 빨리 세웁니다';
 // 허수아비 구하기 첫 안내(작가가 다듬을 자리 표시 문장)
 const SCARECROW_RESCUE_TIP = '';
 
@@ -163,6 +163,11 @@ function standBuild(state, dt, input) {
   if (builds.charge && !builds.ready.includes(builds.charge.kind)) builds.charge = null;
   // v0.21 도담 특기 손빠름(dodamReady): 멈춰 선 뒤 세우기까지(멈춤 판정 hold + 망치 고리 charge)도 그 배율만큼 짧다
   const ready = metaMult(state, 'dodamReady');
+  // v0.31 걷는 중에도 세운다(멈추면 더 빨리): 기다린 지 오래된 것부터 발밑에
+  if (state.draft && !builds.charge && builds.ready.length && state.t - builds.readyAt[builds.ready[0]] >= KIT_BUILD_WALK * ready && buildGround(state, player.x, player.y)) {
+    raiseBuild(state, builds.ready[0], false);
+    return;
+  }
   if (builds.still < spec.hold * ready || !builds.ready.length) return;
   if (!buildGround(state, player.x, player.y)) {
     builds.charge = null; // 나루 배다리 위: 세울 땅이 없다
@@ -348,7 +353,7 @@ function dropMines(state) {
 // 망치: 적이 30 안에 오면 40 안의 적을 밀어내며 때린다(0.7초에 1번). 장비: 피해·범위(휘두르는 범위)·재사용
 function hammer(state, dt) {
   const builds = state.builds;
-  const spec = BUILDER.hammer;
+  const spec = state.draft ? KIT_HAMMER : BUILDER.hammer;
   builds.hammerCd = Math.max(0, builds.hammerCd - dt);
   if (builds.hammerCd > 0) return;
   const { player } = state;
@@ -365,7 +370,8 @@ function hammer(state, dt) {
   }
   if (!near) return;
   builds.hammerCd = spec.cooldown * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  // v0.31 줍는 판에서는 망치도 포탑 단계만큼 세진다: 처음 값 그대로라 뒤로 갈수록 밀어내기만 했다(한 판 3,000마리 가운데 40마리)
+  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') : 1);
   let hits = 0;
   const exp = state.stats.exp;
   for (const enemy of around) {
@@ -382,7 +388,7 @@ function hammer(state, dt) {
     }
   }
   exp.hammerHits += hits;
-  emit(state, 'hammer', { x: player.x, y: player.y, hits });
+  emit(state, 'hammer', { x: player.x, y: player.y, hits, r: radius });
 }
 
 function buildTarget(state, x, y, range) {

@@ -268,7 +268,7 @@ const GROWTH_COPY = gcFreeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.30.0';
+const GAME_VERSION = '0.31.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -1948,6 +1948,12 @@ const KIT_TUNE = Object.freeze({ split: 1.8, firefly: 4, orbit: 1.8, meteor: 1.3
 const KIT_RING_FIELD = 1.5; // 원을 둘러 깐 큰 장판은 저절로 깔리는 장판보다 이만큼 더 뜨겁다(원 그리기는 의무가 아니라 덤이다)
 const KIT_RING = Object.freeze([1.4, 1.75, 2.1, 2.45, 2.8]); // 다올이 원을 닫는 순간의 한 방도 장판 단계를 따라 세진다(예전엔 1단계와 5단계가 같아 올려도 티가 안 났다)
 const KIT_BUILD_EVERY = Object.freeze({ scarecrow: 0.6 }); // 도담 설치물을 다시 세울 때까지의 배수(옛 규칙 18초는 네 무기를 함께 쓰는 판에서 너무 드물다)
+// v0.31 도담은 걷는 중에도 세운다: 준비되고 이만큼(초) 지나면 발밑에 저절로 선다. 멈추면 기다리지 않는다(builder.standBuild).
+// 넓어진 마을에서는 걷는 시간이 길어, 멈춰야만 서던 설치물이 뒤에 남고 도담만 혼자 약해졌다(봇 20판 가운데 새벽 14, 다른 둘은 40판 모두)
+const KIT_BUILD_WALK = 1.6;
+// v0.31 줍는 판의 망치(config BUILDER.hammer를 덮는다): 더 넓게, 더 자주 휘두르고 피해는 포탑 단계를 따른다.
+// 도담의 무기는 모두 땅에 서 있어서 몸 가까이를 지키는 것이 망치뿐이다(봇 100판: 맞은 것의 일곱에 다섯이 달라붙은 나방)
+const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4 });
 // v0.31 캐릭터가 처음부터 드는 무기(탄환 · 포탑)는 단계가 오를수록 한 발도 세진다: 5단계에도 주운 무기의 삼 분의 일이라 다섯 번 올릴 까닭이 없었다
 const KIT_SIGN = Object.freeze({ split: Object.freeze([1, 1.1, 1.25, 1.5, 1.85]), turret: Object.freeze([1.3, 1.5, 1.8, 2.2, 2.7]) });
 const kitTuned = (id, values) => values.map((value, i) => Math.round(value * (KIT_TUNE[id] || 1) * (KIT_SIGN[id] ? KIT_SIGN[id][i] : 1) * 10) / 10);
@@ -2111,18 +2117,18 @@ const KIT_WEAPONS = Object.freeze([
   kitW('top', '팽이', '여기저기 튕기면서 적을 때립니다', { step: 0, stats: [toolStat('top', 'count', '팽이', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
   kitW('boomerang', '부메랑', '던지면 적을 때리고 돌아옵니다', { step: 0, stats: [toolStat('boomerang', 'count', '부메랑', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
   kitW('hoop', '굴렁쇠', '걷는 방향으로 굴러가며 적을 뚫습니다', { step: 1, stats: [toolStat('hoop', 'count', '굴렁쇠', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
-  kitW('flail', '쇠공', '쇠공을 끌고 다닙니다. 빠를수록 셉니다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '줄 길이')] }),
+  kitW('flail', '쇠공', '쇠공을 끌고 다닙니다. 빠를수록 세집니다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '줄 길이')] }),
   kitW('gong', '징', '징을 울려 주변 적을 밀어냅니다', { step: 0, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
   kitW('bubble', '비눗방울', '적을 비눗방울에 가뒀다가 터뜨립니다', { step: 2, stats: [toolStat('bubble', 'count', '비눗방울', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
   kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { step: 0, stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
-  kitW('firefly', '반딧불', '적을 끝까지 쫓아갑니다', { step: 0, stats: [kitStat('count', '반딧불', KIT_FIREFLY.count, '마리'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
+  kitW('firefly', '반딧불', '반딧불이 적을 끝까지 쫓아갑니다', { step: 0, stats: [kitStat('count', '반딧불', KIT_FIREFLY.count, '마리'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
   kitW('orbit', '회전 등불', '내 주위를 돌면서 적을 때립니다', { step: 0, stats: [kitStat('count', '등불', PIO_WEAPONS.orbit.count, '개'), kitStat('damage', '피해', kitTuned('orbit', PIO_WEAPONS.orbit.damage)), kitStat('hitR', '크기', PIO_WEAPONS.orbit.hitR), kitStat('radius', '거리', PIO_WEAPONS.orbit.radius)] }),
   kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { step: 3, stats: [kitStat('count', '운석', PIO_WEAPONS.meteor.count, '개'), kitStat('radius', '폭발 범위', PIO_WEAPONS.meteor.radius), kitStat('interval', '쿨타임', PIO_WEAPONS.meteor.interval, '초')] }),
   // ── 캐릭터 기본 무기(처음부터 갖고 있고 네 칸에 세지 않는다) ──
   kitW('split', '탄환', '가까운 적을 자동으로 쏩니다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '탄환', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
   kitW('silk', '실', '지나간 길에 적을 태우는 실이 남습니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('silk', 'damage', '피해', '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
   kitW('blaze', '장판', '적이 모인 곳에 장판을 깝니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('blaze', 'count', '장판', '개'), toolStat('blaze', 'damage', '피해', '/초'), toolStat('blaze', 'r', '크기'), toolStat('blaze', 'every', '쿨타임', '초')] }),
-  kitW('turret', '포탑', '멈춰 서면 포탑을 세웁니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
+  kitW('turret', '포탑', '포탑을 세웁니다. 멈춰 있으면 더 빠릅니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
   // ── 캐릭터마다 따로 나오는 무기(네 칸에 든다) ──
   kitW('scatter', '산탄', '가까운 적에게 총알을 넓게 뿌립니다', { chars: ['pio'], step: 0, stats: [toolStat('scatter', 'pellets', '총알', '발'), toolStat('scatter', 'damage', '피해'), toolStat('scatter', 'pierce', '관통', '번'), toolStat('scatter', 'range', '거리'), toolStat('scatter', 'every', '쿨타임', '초')] }),
   kitW('snipe', '저격', '가장 튼튼한 적을 노려 꿰뚫습니다', { chars: ['pio'], step: 0, stats: [toolStat('snipe', 'shots', '연속', '발'), toolStat('snipe', 'damage', '피해'), toolStat('snipe', 'every', '쿨타임', '초')] }),
@@ -2131,7 +2137,7 @@ const KIT_WEAPONS = Object.freeze([
   kitW('needle', '바늘', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], step: 0, stats: [toolStat('needle', 'count', '바늘', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
   kitW('lasso', '올가미', '적을 한데 모아 꽉 조입니다', { chars: ['daol'], step: 0, stats: [toolStat('lasso', 'count', '올가미', '개'), toolStat('lasso', 'damage', '피해'), toolStat('lasso', 'r', '크기'), toolStat('lasso', 'every', '쿨타임', '초')] }),
   kitW('kite', '연', '연이 날아다니면서 적을 들이받습니다', { chars: ['daol'], step: 0, stats: [toolStat('kite', 'count', '연', '개'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
-  kitW('totem', '토템', '멈춰 서면 불을 뿜는 토템을 세웁니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
+  kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
   kitW('scarecrow', '허수아비', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', BUILDER.scarecrow.burstDamage), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
   kitW('anvil', '모루', '적 머리 위로 모루를 떨어뜨립니다', { chars: ['dodam'], step: 0, stats: [toolStat('anvil', 'count', '모루', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
   kitW('cart', '수레', '수레를 굴려 적을 밀어냅니다', { chars: ['dodam'], step: 0, stats: [toolStat('cart', 'count', '수레', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
@@ -3145,11 +3151,11 @@ const EMBER_LIST = Object.freeze([
   ebDef('solo', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
   ebDef('chain', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
   ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
-  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변도 같이 터집니다', '많이 구출할수록 오래갑니다'),
+  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
   ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
   ebDef('friend', '빛 구슬', '잡은 나방이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
   ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
-  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적 +12%', '', { step: 2 }),
+  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
   ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
   ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
   ebDef('spikes', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
@@ -9453,7 +9459,7 @@ const BUILD_KINDS = Object.freeze(['turret', 'mine', 'totem', 'scarecrow']);
 const BUILD_LIST_KEY = Object.freeze({ turret: 'turrets', mine: 'mines', totem: 'totems', scarecrow: 'scarecrows' });
 // 첫 안내(프로필당 한 번, 키 builderStill). 문체: 짧은 반말 명령 + 도담의 의성어
 // 하라는 말만 띄운다. 칭찬("뚝딱!")은 처음 세울 때 캔버스 글자가 맡는다(새 문장 §11)
-const BUILDER_STILL_TIP = '멈춰 서면 포탑을 세웁니다';
+const BUILDER_STILL_TIP = '멈추면 포탑을 더 빨리 세웁니다';
 // 허수아비 구하기 첫 안내(작가가 다듬을 자리 표시 문장)
 const SCARECROW_RESCUE_TIP = '';
 
@@ -9569,6 +9575,11 @@ function standBuild(state, dt, input) {
   if (builds.charge && !builds.ready.includes(builds.charge.kind)) builds.charge = null;
   // v0.21 도담 특기 손빠름(dodamReady): 멈춰 선 뒤 세우기까지(멈춤 판정 hold + 망치 고리 charge)도 그 배율만큼 짧다
   const ready = metaMult(state, 'dodamReady');
+  // v0.31 걷는 중에도 세운다(멈추면 더 빨리): 기다린 지 오래된 것부터 발밑에
+  if (state.draft && !builds.charge && builds.ready.length && state.t - builds.readyAt[builds.ready[0]] >= KIT_BUILD_WALK * ready && buildGround(state, player.x, player.y)) {
+    raiseBuild(state, builds.ready[0], false);
+    return;
+  }
   if (builds.still < spec.hold * ready || !builds.ready.length) return;
   if (!buildGround(state, player.x, player.y)) {
     builds.charge = null; // 나루 배다리 위: 세울 땅이 없다
@@ -9754,7 +9765,7 @@ function dropMines(state) {
 // 망치: 적이 30 안에 오면 40 안의 적을 밀어내며 때린다(0.7초에 1번). 장비: 피해·범위(휘두르는 범위)·재사용
 function hammer(state, dt) {
   const builds = state.builds;
-  const spec = BUILDER.hammer;
+  const spec = state.draft ? KIT_HAMMER : BUILDER.hammer;
   builds.hammerCd = Math.max(0, builds.hammerCd - dt);
   if (builds.hammerCd > 0) return;
   const { player } = state;
@@ -9771,7 +9782,8 @@ function hammer(state, dt) {
   }
   if (!near) return;
   builds.hammerCd = spec.cooldown * gearMult(state, 'cooldown');
-  const damage = spec.damage * gearMult(state, 'damage');
+  // v0.31 줍는 판에서는 망치도 포탑 단계만큼 세진다: 처음 값 그대로라 뒤로 갈수록 밀어내기만 했다(한 판 3,000마리 가운데 40마리)
+  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') : 1);
   let hits = 0;
   const exp = state.stats.exp;
   for (const enemy of around) {
@@ -9788,7 +9800,7 @@ function hammer(state, dt) {
     }
   }
   exp.hammerHits += hits;
-  emit(state, 'hammer', { x: player.x, y: player.y, hits });
+  emit(state, 'hammer', { x: player.x, y: player.y, hits, r: radius });
 }
 
 function buildTarget(state, x, y, range) {
@@ -29714,7 +29726,8 @@ const MAX_GATHER = 16;
 // v0.31 깬 순간의 주인공(오너 테스트 #10 "캐릭터움직임은 클리어했을때 못보긴햇다"): 전에는 카메라가 등대를 비춰 주인공이 화면 아래에 작게 있었다.
 // 이제 주인공과 누리가 맨 앞에 나란히 서고, 카메라가 둘에게 다가갔다가(near 배) 마지막에 물러나 모두를 담는다(far 배)
 const DW_SPOT = Object.freeze({ hero: Object.freeze([-21, 128]), nuri: Object.freeze([25, 120]) }); // 등대에서 떨어진 자리
-const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.74 }); // heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
+const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.76 }); // near = 가장 많이 당기는 배율, heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
+const DW_TOWER = 140; // 등대 밑동에서 등실 지붕 처마까지(판 단위): "클리어" 글자 바로 아래에 불 켜진 등실이 보이게
 const DW_CROWD = 128; // 주인공 발에서 뒷줄 머리 꼭대기까지(판 단위). 해돋이 띠가 머리를 자르지 않게 이만큼 비워 둔다
 const DW_CONFETTI = Object.freeze(['#ffd257', '#ff9ab4', '#7fe3cf', '#fff6dc', '#b9a0f0']);
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
@@ -29724,6 +29737,7 @@ const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
 // 전에는 오른쪽 위에 보랏빛 그림자 나루가 타원 안에 떠 있었고(옛 화풍, 오른쪽 끝도 잘려 보였다) 해는 빛 번짐뿐이었다.
 // 겹: 하늘 → 볕 · 해 → 구름 → 능선 · 강 · 다음 장소(부두 등대 | 언덕 위 집) → 물비늘 · 나룻배 → 앞 둑과 나무(세상 땅과 만나는 선을 가린다) → 새 → 글자
 const dwBand = h => clamp(Math.round(h * 0.345), 180, 300);
+const dwWordAt = h => dwBand(h) * 0.225; // "클리어" 글자 가운데의 높이
 
 function dwLayer(w, h, px, draw) {
   const canvas = document.createElement('canvas');
@@ -30031,15 +30045,16 @@ function createDawnScene(roadAt) {
       ctx.quadraticCurveTo(x + 2.4 * s, y - 1, x + 6.4 * s, y - flap);
     }
     ctx.stroke();
-    const pop = clamp((t - DW_WORD) / 0.38, 0, 1);
-    if (pop > 0) {
-      const k = (0.55 + 0.45 * easeOutBack(pop)) * clamp(s, 0.84, 1.16);
-      ctx.globalAlpha = Math.min(1, pop * 3);
-      ctx.drawImage(art.word, w / 2 - 95 * k, band * 0.225 - 39 * k, 190 * k, 76 * k);
-      ctx.globalAlpha = 1;
-    }
     ctx.restore();
     return top + band;
+  }
+  function dwTitle(ctx, w, h, t) {
+    const pop = clamp((t - DW_WORD) / 0.38, 0, 1);
+    if (pop <= 0) return;
+    const k = (0.55 + 0.45 * easeOutBack(pop)) * clamp(art.s, 0.84, 1.16);
+    ctx.globalAlpha = Math.min(1, pop * 3);
+    ctx.drawImage(art.word, w / 2 - 95 * k, dwWordAt(h) - 39 * k, 190 * k, 76 * k);
+    ctx.globalAlpha = 1;
   }
 
   // 주인공 뒤에서 퍼지는 빛살(화면 좌표): 등실에서 나온 불빛이 둘을 비춘다
@@ -30113,10 +30128,10 @@ function createDawnScene(roadAt) {
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
-      // 낮은 화면(펼친 폰 · 작은 폰)에서는 덜 당기고 더 아래에 세운다: 뒷줄 머리까지 해돋이 띠 아래에 들어와야 한다
-      const under = dwBand(h) + 12;
-      const close = Math.min(DW_SHOT.near, (h * 0.8 - under) / (DW_CROWD * base));
-      const foot = Math.max(DW_SHOT.heroAt * h, under + DW_CROWD * base * close);
+      // 덜 당기는 쪽에 맞춘다: 등실이 글자 아래에, 뒷줄 머리가 해돋이 띠 아래에 들어와야 한다(낮은 화면일수록 덜 당긴다)
+      const foot = DW_SHOT.heroAt * h;
+      const word = dwWordAt(h) + 46;
+      const close = Math.min(DW_SHOT.near, (foot - word) / ((DW_CROWD + DW_TOWER) * base), (foot - dwBand(h) - 12) / (DW_CROWD * base));
       const zoom = calm ? 1 : lerp(lerp(1, close, near), DW_SHOT.far, far);
       dwShot.zoom = zoom;
       dwShot.x = lerp(player.x, lh.x + 2, near);
@@ -30152,7 +30167,8 @@ function createDawnScene(roadAt) {
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
     },
-    // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 사람들(crowd: 제 빛깔 그대로 한 번 더) → 빛살 → 해돋이 띠
+    // 하늘빛(화면 좌표): 땅을 데우는 아침 볕 → 빛살 → 해돋이 띠 → 등대와 사람들(crowd: 제 빛깔 그대로 한 번 더) → 글자 → 색종이.
+    // 등대는 해돋이보다 앞에 선다. 띠를 나중에 그렸더니 주인공에게 다가간 화면에서 등대가 허리에서 잘려 받침돌만 남았다
     drawSky(ctx, w, h, pixelRatio, clock, particles, camera, crowd, calm = false) {
       const t = clock - startAt;
       const k = easeOutCubic(clamp(t / DAWN_RISE, 0, 1));
@@ -30172,8 +30188,6 @@ function createDawnScene(roadAt) {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
       dwBurst(ctx, w, h, camera, clock, t);
-      crowd();
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
@@ -30190,7 +30204,9 @@ function createDawnScene(roadAt) {
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      dwScene(ctx, w, h, pixelRatio, clock, t);
+      crowd(dwScene(ctx, w, h, pixelRatio, clock, t));
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      dwTitle(ctx, w, h, t);
       if (!calm) dwPaper(ctx, w, h, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {
@@ -35618,12 +35634,12 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const q = 1 - busy * 0.45;
     const ix = event.x + dir * 28;
     const iy = event.y + 2;
-    // 쾅: 망치가 땅에 닿는 순간(RX_SWING_HIT 뒤) 충격파 고리(망치 범위 40)와 대장간 불티
-    p.spawn({ kind: 'ring', x: event.x, y: event.y - 2, size: 10, endSize: 42, life: 0.3, color: '#ffe2a8', width: 4, delay: RX_SWING_HIT });
+    // 쾅: 망치가 땅에 닿는 순간(RX_SWING_HIT 뒤) 충격파 고리(닿는 범위 그대로)와 대장간 불티
+    p.spawn({ kind: 'ring', x: event.x, y: event.y - 2, size: 10, endSize: (event.r || 40) + 2, life: 0.3, color: '#ffe2a8', width: 4, delay: RX_SWING_HIT });
     p.burst(ix, iy, Math.round((7 + Math.min(10, swing.hits * 2)) * q), { kind: 'spark', color: '#ffcf7a', speed: 270, life: 0.38, size: 2.2, gravity: 420, delay: RX_SWING_HIT });
     p.spawn({ kind: 'glow', x: ix, y: iy - 4, size: 24, life: 0.14, color: '#fff0c0', delay: RX_SWING_HIT });
     p.burst(ix, iy, 3, { kind: 'smoke', color: 'rgba(90,76,70,0.4)', speed: 60, life: 0.5, size: 5, endSize: 12, additive: false, delay: RX_SWING_HIT });
-    addTrauma(camera, 0.07);
+    if (swing.hits > 2) addTrauma(camera, 0.05); // 떼 속에서는 0.4초마다 휘두른다: 한두 마리에는 화면을 흔들지 않는다
   }
 
   // 처치 강조: 번개에 쓰러진 적은 푸른 전기 불티가 한 번 더 튄다.
@@ -59424,10 +59440,12 @@ function createRenderer(canvas) {
       v21Ms += performance.now() - t21;
       lap('expTop');
     } else lap('eyesTele');
-    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera, () => {
-      // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다
+    if (dawnK > 0) dawnScene.drawSky(ctx, cssWidth, cssHeight, pixelRatio, clock, particles, camera, skyline => {
+      // 등대와 사람들은 아침 볕에 노랗게 물들지 않게 그 위에 다시 그린다. 해돋이 풍경(아래 끝 skyline, 화면 높이) 앞에 서는 것은
+      // 발이 그 아래에 있는 것뿐이다: 화면 위쪽에 남아 있던 사람이 하늘에 떠 보이지 않게
+      const line = camera.y - camera.offsetY + (skyline - cssHeight / 2) / camera.zoom;
       applyCameraTransform(ctx, camera, pixelRatio);
-      for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type)) drawItem(drawPool[i], state, true);
+      for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type) && drawPool[i].y > line) drawItem(drawPool[i], state, true);
     }, calmDawn);
     if (night && fallenAt >= 0) drawFallenOverlay(state);
     drawScreenLayer(night ? state : null, options);
@@ -67051,18 +67069,18 @@ const UI_STORY_CHAPTERS = Object.freeze({
     usPage('crash',
       ['pio', '어? 저기 뭐 날아온다.', 0.3],
       ['nuri', '장수풍뎅이다! 등대 쪽으로 온다!', 1.5],
-      ['pio', '등대 불이 깨졌어!', 3.3]),
+      ['pio', '등대가 깨졌어! 불이 다 쏟아진다!', 3.3]),
     usPage('swallow',
       ['nuri', '쟤네가 불을 주워 먹고 있어!', 0.4],
       ['pio', '커진다… 누리야, 뛰어!', 2.4]),
     usPage('lost',
       ['nuri', '으악! 놔! 이거 놔!'],
       ['pio', '누리야!'],
-      ['daol', '사람들은 마을 여기저기에 숨어 있어. 벌레 때문에 못 나와.'],
-      ['dodam', '등대로 데려오면 돼. 아직 불이 조금 남아 있으니까.']),
+      ['daol', '피오! 사람들도 벌레 때문에 못 나오고 숨어 있어.'],
+      ['dodam', '등대로 데려오면 돼. 거긴 아직 불이 남아서 안전해.']),
     usPage('hope',
-      ['pio', '사람들부터 데려오자. 불도 뺏어 오고, 누리도 찾아야지!'],
-      ['daol', '그럼 흩어져서 찾자.'],
+      ['pio', '그럼 사람들부터 데려오자! 불도 뺏어 오고, 누리도 찾아야지!'],
+      ['daol', '좋아. 흩어져서 찾자.'],
       ['dodam', '해 뜨기 전에 끝내자.']),
   ]),
   c1: Object.freeze([
@@ -70602,7 +70620,7 @@ const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' 
 const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
   { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태웁니다' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈춰 서면 포탑을 세웁니다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
 ];
 const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -72537,7 +72555,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
-  Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '짝은 정해져 있지 않습니다. 마음에 드는 무기와 속성을 고르세요.', '진화가 끝나면 속성 칸이 빕니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
+  Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '짝은 정해져 있지 않습니다. 마음에 드는 무기와 속성을 고르세요.', '진화하면 속성 칸이 비워집니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
   Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 벌레 떼가 등대로 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 등대벌레를 잡으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
@@ -72725,7 +72743,7 @@ const UI_INTRO_COPY = {
   builder: {
     title: '도담',
     kicker: '설치',
-    line: '손을 떼고 멈춰 서면 포탑을 세웁니다. 가까이 온 적은 망치로 때립니다.',
+    line: '걸어가면서도 포탑을 세우고, 멈춰 있으면 더 빨리 세웁니다. 가까이 온 적은 망치로 때립니다.',
     art: '도담이 멈춘 자리마다 포탑이 서서 나방을 쏘고, 다가온 나방은 망치로 때립니다',
   },
 };
@@ -73365,7 +73383,7 @@ const uiEventAlert = (event, ctx = {}) => {
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', hold: true };
+    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -74239,8 +74257,8 @@ function createUI(root, handlers) {
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
-      el.querySelector('.q-reward').textContent = quest.reward || '';
-      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}${questTimed ? `, ${questLeft}초 남음` : ''}. ${quest.reward || ''}`);
+      el.querySelector('.q-reward').textContent = quest.reward ? `보상: ${quest.reward}` : '';
+      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}${questTimed ? `, ${questLeft}초 남음` : ''}${quest.reward ? `. 보상: ${quest.reward}` : ''}`);
       if (before && before.split('|')[0] !== quest.id) uiRestart(el, 'swap');
     });
     if (quest) $('#quest-fill').style.width = `${Math.max(0, Math.min(100, (questTimed ? (quest.left || 0) / Math.max(1, quest.dur || 1) : quest.done / Math.max(1, quest.total)) * 100)).toFixed(1)}%`;

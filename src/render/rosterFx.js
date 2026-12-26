@@ -841,12 +841,12 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const q = 1 - busy * 0.45;
     const ix = event.x + dir * 28;
     const iy = event.y + 2;
-    // 쾅: 망치가 땅에 닿는 순간(RX_SWING_HIT 뒤) 충격파 고리(망치 범위 40)와 대장간 불티
-    p.spawn({ kind: 'ring', x: event.x, y: event.y - 2, size: 10, endSize: 42, life: 0.3, color: '#ffe2a8', width: 4, delay: RX_SWING_HIT });
+    // 쾅: 망치가 땅에 닿는 순간(RX_SWING_HIT 뒤) 충격파 고리(닿는 범위 그대로)와 대장간 불티
+    p.spawn({ kind: 'ring', x: event.x, y: event.y - 2, size: 10, endSize: (event.r || 40) + 2, life: 0.3, color: '#ffe2a8', width: 4, delay: RX_SWING_HIT });
     p.burst(ix, iy, Math.round((7 + Math.min(10, swing.hits * 2)) * q), { kind: 'spark', color: '#ffcf7a', speed: 270, life: 0.38, size: 2.2, gravity: 420, delay: RX_SWING_HIT });
     p.spawn({ kind: 'glow', x: ix, y: iy - 4, size: 24, life: 0.14, color: '#fff0c0', delay: RX_SWING_HIT });
     p.burst(ix, iy, 3, { kind: 'smoke', color: 'rgba(90,76,70,0.4)', speed: 60, life: 0.5, size: 5, endSize: 12, additive: false, delay: RX_SWING_HIT });
-    addTrauma(camera, 0.07);
+    if (swing.hits > 2) addTrauma(camera, 0.05); // 떼 속에서는 0.4초마다 휘두른다: 한두 마리에는 화면을 흔들지 않는다
   }
 
   // 처치 강조: 번개에 쓰러진 적은 푸른 전기 불티가 한 번 더 튄다.

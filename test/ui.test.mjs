@@ -1169,7 +1169,7 @@ test('하네스 시작 화면: 칸을 누르면 고르기만 하고, 출발 단�
     assert.equal(await page.evaluate(() => window.ui.introOpen()), 'builder');
     assert.deepEqual(await calls(page), [], '설명 카드가 떠 있는 동안은 출발 전');
     assert.equal((await page.textContent('#exp-intro-title')).trim(), '도담');
-    assert.match(await page.textContent('#exp-intro-line'), /멈춰 서면 포탑을 세웁니다/);
+    assert.match(await page.textContent('#exp-intro-line'), /걸어가면서도 포탑을 세우고/);
     assert.equal(await page.locator('#exp-intro-rule').count(), 0, 'v0.28: 글은 한 줄이면 된다');
     assert.equal((await page.textContent('#exp-intro-start')).trim(), '출동');
     assert.doesNotMatch(await page.textContent('#exp-intro'), /쏘지 않|사격 없음|탄막 대신/, '못 하는 것 대신 하는 것을 말한다');
@@ -3697,11 +3697,11 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.doesNotMatch(await page.getAttribute('#boss-row', 'class'), /shell/);
       await event({ type: 'bossEnrage', kind: 'kingBurr', id: 7 });
       assert.equal(await band(), '보스가 분노했습니다!');
-      // 금빛 예고 원 안에 보스: "지금 맡기세요!"(읽기 도우미: 보스가 폭발 범위 안에 있어요)
+      // 금빛 예고 원 안에 보스: "지금 맡기세요!"(읽기 도우미: 지금 가면 보스도 맞습니다)
       await update({ night: night(1, 1, true), actBoss: { kind: 'kingBurr', hp: 650, maxHp: 1000, shell: 'cracked', cagesLeft: 3, enraged: true }, preview: { show: true, bossIn: true } });
       assert.ok(await visible(page, '#boss-in'));
       assert.equal((await page.textContent('#boss-in')).trim(), '지금 등대로!');
-      assert.equal(await page.getAttribute('#boss-in', 'aria-label'), '보스가 폭발 범위 안에 있음. 지금 등대로!');
+      assert.equal(await page.getAttribute('#boss-in', 'aria-label'), '지금 가면 보스도 맞습니다. 지금 등대로!');
       assertLayout(await rects(page, HUD_PARTS), width, height, '지금 등대로!');
       // 빛 강화: 가방 줄 위 금빛 막대(남은 비율) · 무기 칸 빛 · 읽기 도우미 "빛 강화, N초 남음", 금빛 귀환 · 끝나 갈 때
       await update({ night: night(1, 1, true), actBoss: { kind: 'kingBurr', hp: 500, maxHp: 1000, shell: 'none', cagesLeft: 2, enraged: false }, infusion: { left: 6, dur: 8, gold: false } });
@@ -3899,9 +3899,13 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.ok(!o.missing && o.y >= boss.bottom - 0.5, `할 일 줄은 보스 막대 아래 ${JSON.stringify([o, boss])}`);
       assertLayout(await rects(page, HUD_PARTS), width, height, '보스 막대 + 할 일');
       await page.evaluate(() => window.ui.handleEvent({ type: 'eliteSpawn', kind: 'moth', x: 1, y: 1 }));
-      const [o2, band] = await rects(page, ['#objective', '#wave-banner']);
-      assert.ok(!band.missing && band.y >= o2.bottom - 0.5, `띠는 할 일 줄 아래 ${JSON.stringify([o2, band])}`);
+      // v0.31 띠가 떠 있는 동안 할 일 줄은 숨고 띠가 그 자리에 선다(같은 말이 위아래로 두 번 뜨지 않는다). 띠가 지나가면 다시 보인다
+      const [band] = await rects(page, ['#wave-banner']);
+      assert.ok(!band.missing && band.y >= boss.bottom - 0.5, `띠는 보스 막대 아래 ${JSON.stringify([boss, band])}`);
+      assert.ok(!(await visible(page, '#objective')), '띠가 떠 있는 동안 할 일 줄은 숨는다');
       assertLayout(await rects(page, HUD_PARTS), width, height, '띠 + 할 일');
+      await page.waitForFunction(() => document.querySelector('#wave-banner').hidden, null, { timeout: 8000 });
+      assert.ok(await visible(page, '#objective'), '띠가 지나가면 할 일 줄이 다시 보인다');
       // 할 일 줄이 있으면 막 문 띠("보스를 처치하면 다음 막으로 넘어가요")는 띄우지 않는다(할 일 줄이 같은 말을 늘 보인다)
       await page.evaluate(() => window.ui.showHud(true));
       await update({ objective: obj('boss:kingBurr', '왕밤송이 처치하기', 'boss', 'burr'), night: { id: 'orchard', name: '과수원 마을', act: 1, acts: 3, actProgress: 1, bossAlive: true }, actBoss: { kind: 'kingBurr', hp: 700, maxHp: 1000, cagesLeft: 3, enraged: false } });
@@ -4170,7 +4174,7 @@ test('v0.31 이야기: 처음 켜면 다섯 장이 열린다. 말풍선이 차�
     assert.ok(pages.every(p => p.dots === 5 && p.faces && p.inside && new Set(p.sides).size === 2), JSON.stringify(pages));
     assert.ok(pages.every(p => new Set(p.lines.map(l => l[0])).size >= 2), '장마다 두 사람 넘게 말한다');
     // 불이 왜 깨졌나 → 벌레가 왜 커졌나 → 누리는 어디 갔나 → 무엇을 하나
-    assert.match(JSON.stringify(pages[1].lines), /장수풍뎅이다.*등대 불이 깨졌어/);
+    assert.match(JSON.stringify(pages[1].lines), /장수풍뎅이다.*등대가 깨졌어/);
     assert.match(JSON.stringify(pages[2].lines), /불을 주워 먹고 있어.*커진다/);
     assert.match(JSON.stringify(pages[3].lines), /누리야!.*등대로 데려오면 돼/);
     assert.match(JSON.stringify(pages[4].lines), /누리도 찾아야지/);
@@ -4359,7 +4363,7 @@ for (const [width, height] of [[411, 829], [749, 702]]) {
       assert.equal(q.title, '손주');
       assert.match(q.count, /^[0-4]\/4$/);
       assert.match(q.left, /^0:[0-4]\d$/);
-      assert.equal(q.reward, '황금 상자');
+      assert.equal(q.reward, '보상: 황금 상자');
       const r = await page.evaluate(() => {
         const box = sel => { const el = document.querySelector(sel); if (!el || el.hidden || el.closest('[hidden]')) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
         return { quest: box('#quest'), obj: box('#objective'), hint: box('#hint'), wave: box('#wave-banner'), w: innerWidth };

@@ -1944,6 +1944,9 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 
 .objective { --tone: var(--teal); --tone-rgb: 127, 232, 208; position: absolute; left: 50%; top: calc(var(--safe-t) + var(--band) - 32px); transform: translateX(-50%); display: flex; align-items: center; max-width: calc(100% - 20px); font-family: var(--font); font-size: 13.5px; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: none; }
 .objective[hidden] { display: none; }
+/* v0.31 큰 띠("주민이 납치됐습니다!")가 떠 있는 동안 할 일 줄("납치된 주민을 구하세요!")은 자리를 내준다: 같은 말이 위아래로 두 번 떴다. 띠가 지나가면 그 자리에 작게 남는다 */
+.hud.wave-on .objective { visibility: hidden; }
+.hud.wave-on.obj-on:not(.quest-on) .wave-banner { top: calc(var(--safe-t) + var(--band) - 32px); }
 .objective .obj-icon { flex: none; display: grid; }
 
 .objective .obj-icon .kit-ic { width: 26px; height: 26px; margin: -3px 0; }

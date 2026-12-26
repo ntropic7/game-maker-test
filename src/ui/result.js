@@ -45,7 +45,7 @@ export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 �
 export const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
   { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태웁니다' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '멈춰 서면 포탑을 세웁니다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다

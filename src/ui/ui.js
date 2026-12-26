@@ -110,7 +110,7 @@ const uiEventAlert = (event, ctx = {}) => {
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', hold: true };
+    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -984,8 +984,8 @@ export function createUI(root, handlers) {
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
-      el.querySelector('.q-reward').textContent = quest.reward || '';
-      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}${questTimed ? `, ${questLeft}초 남음` : ''}. ${quest.reward || ''}`);
+      el.querySelector('.q-reward').textContent = quest.reward ? `보상: ${quest.reward}` : '';
+      el.setAttribute('aria-label', `${quest.title} ${quest.done}/${quest.total}${questTimed ? `, ${questLeft}초 남음` : ''}${quest.reward ? `. 보상: ${quest.reward}` : ''}`);
       if (before && before.split('|')[0] !== quest.id) uiRestart(el, 'swap');
     });
     if (quest) $('#quest-fill').style.width = `${Math.max(0, Math.min(100, (questTimed ? (quest.left || 0) / Math.max(1, quest.dur || 1) : quest.done / Math.max(1, quest.total)) * 100)).toFixed(1)}%`;
