@@ -12,7 +12,7 @@ import { gearMult, isEvolved, isFormB, itemChar, ITEMS, metaMult, metaAdd } from
 import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
 import { tossOrbit, callBigStar, seedFrost } from './evoForms.js';
-import { EVO_SPEC, KIT_FIREFLY, fuseExtra, fusedEl } from './kit.js';
+import { KIT_FIREFLY, fusedEl } from './kit.js';
 
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
@@ -43,9 +43,11 @@ function bossHittable(boss) {
 
 // 피오 무기: 반딧불 쏘기·유도, 회전 등불(해무리) 돌리기, 별똥(sim.stepNight가 사격 다음, 탄 움직이기 전에 부른다)
 export function updatePioWeapons(state, dt) {
-  const firefly = weaponLevel(state, 'firefly');
-  const orbit = weaponLevel(state, 'orbit');
-  const meteor = weaponLevel(state, 'meteor');
+  // v0.31 진화한 것(불꽃놀이 · 해와 달 · 혜성)은 evoTools.js가 맡는다
+  const bare = id => (fusedEl(state, id) ? 0 : weaponLevel(state, id));
+  const firefly = bare('firefly');
+  const orbit = bare('orbit');
+  const meteor = bare('meteor');
   if (!state.meteors) state.meteors = []; // 별똥 [{ id, x, y, at, impactAt, r, damage, evolved }] (아트: 그림자 → 떨어짐)
   if (firefly) {
     steerFireflies(state, dt);
@@ -81,7 +83,7 @@ function launchFireflies(state, dt, level) {
   const { player } = state;
   const evolved = isEvolved(state, 'firefly');
   // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
-  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) + (evolved ? 0 : fuseExtra(state, 'firefly', 'count', 0)); // v0.28 진화하면 두 마리 더
+  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0);
   const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
   if (!targets.length) {
     fx.fireflyCd = 0.3;
@@ -154,10 +156,6 @@ function spinOrbit(state, dt, level) {
   const evolved = isEvolved(state, 'orbit');
   const area = gearMult(state, 'area');
   fx.orbitAngle = (fx.orbitAngle + spec.spin * dt * (state.phase === 'cards' ? 0.1 : 1)) % TWO_PI;
-  if (fusedEl(state, 'orbit')) {
-    liftLanterns(state, fx, dt, level);
-    return;
-  }
   let count = byLevel(spec.count, level);
   let radius = byLevel(spec.radius, level) * area;
   if (evolved) {
@@ -200,7 +198,7 @@ function spinOrbit(state, dt, level) {
   }
 }
 
-// 등불 하나가 닿은 적과 보스(회전 등불 · 풍등)
+// 등불 하나가 닿은 적과 보스
 function lanternHits(state, fx, x, y, hitR, damage, hitGap, knock, halo = false) {
   const { player } = state;
   for (const enemy of state.grid.query(x, y, hitR + 60, weaponQuery)) {
@@ -221,43 +219,6 @@ function lanternHits(state, fx, x, y, hitR, damage, hitGap, knock, halo = false)
   if (bossHittable(boss) && state.t - fx.orbitBossAt >= hitGap && dist2(boss.x, boss.y - 30, x, y) < (hitR + boss.radius) ** 2) {
     fx.orbitBossAt = state.t;
     damageBoss(state, damage, 'shot', 'orbit');
-  }
-}
-
-// v0.30 풍등(회전 등불의 진화): 등불이 두 갈래로 끝없이 떠올라 돌면서 멀리 퍼져 나간다. 자리는 판 시각으로만 정한다
-function liftLanterns(state, fx, dt, level) {
-  const spec = PIO_WEAPONS.orbit;
-  const evo = EVO_SPEC.orbit;
-  const { player } = state;
-  const area = gearMult(state, 'area');
-  const pace = state.phase === 'cards' ? 0.1 : 1;
-  fx.halo = null;
-  fx.toss = 0;
-  fx.lift = ((fx.lift || 0) + (dt * pace) / evo.time) % 1;
-  fx.liftA = ((fx.liftA || 0) + evo.spin * dt * pace) % TWO_PI;
-  if (!state.orbiters) state.orbiters = [];
-  const orbs = state.orbiters;
-  while (orbs.length < evo.count) orbs.push({ x: player.x, y: player.y - 14, a: 0, r: evo.hitR, k: 1 });
-  if (orbs.length > evo.count) orbs.length = evo.count;
-  const damage = byLevel(spec.damage, level) * evo.hit * gearMult(state, 'damage') * weaponPower(state, 'orbit');
-  const knock = byLevel(spec.knock, level);
-  const hitGap = evo.gap * weaponHaste(state);
-  const perArm = evo.count / evo.arms;
-  for (let i = 0; i < evo.count; i++) {
-    const orb = orbs[i];
-    const k = (fx.lift + Math.floor(i / evo.arms) / perArm) % 1; // 0 = 막 떠올랐다, 1 = 다 퍼졌다
-    const a = ((i % evo.arms) / evo.arms) * TWO_PI + k * evo.turns * TWO_PI + fx.liftA;
-    const d = (evo.from + (evo.far - evo.from) * k) * (0.55 + 0.45 * area);
-    orb.x = player.x + Math.cos(a) * d;
-    orb.y = player.y - 14 + Math.sin(a) * d;
-    if (k < orb.k) { // 끝까지 간 등불은 사라지고 안쪽에서 새로 뜬다: 자리를 이어 그리지 않는다
-      orb.px = orb.x;
-      orb.py = orb.y;
-    }
-    orb.k = k;
-    orb.a = a;
-    orb.r = evo.hitR * area * (0.7 + 0.45 * k);
-    if (state.phase === 'playing') lanternHits(state, fx, orb.x, orb.y, orb.r, damage, hitGap, knock);
   }
 }
 
@@ -308,13 +269,11 @@ function updateMeteors(state, dt, level) {
     callBigStar(state, fx, dt); // v0.27 큰 별
     return;
   }
-  const shower = Boolean(fusedEl(state, 'meteor')); // v0.30 유성우: 쉬지 않고 쏟아지고, 사이사이 큰 별이 떨어진다
-  if (shower) callBigStar(state, fx, dt, EVO_SPEC.meteor.star);
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
   const spec = PIO_WEAPONS.meteor;
   const evo = WEAPON_EVOLVE.meteor;
-  const evolved = shower || isEvolved(state, 'meteor');
+  const evolved = isEvolved(state, 'meteor');
   const { player } = state;
   const range = evolved ? evo.range : spec.range;
   const pool = meteorTargets(state, player.x, player.y, range);
@@ -322,7 +281,7 @@ function updateMeteors(state, dt, level) {
     fx.meteorCd = evolved ? evo.every : spec.retry;
     return;
   }
-  fx.meteorCd += (shower ? EVO_SPEC.meteor.every : evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
+  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
   const count = evolved ? 1 : byLevel(spec.count, level);
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
   // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로

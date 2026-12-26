@@ -156,7 +156,7 @@ export function characterOf(state) {
 
 function fuseHud(state) {
   const pair = nextFuse(state);
-  return pair ? { ...pair, name: fusedName(pair.weapon, pair.el) } : null;
+  return pair ? { ...pair, name: fusedName(pair.weapon) } : null;
 }
 
 export function drainEvents(state) {

@@ -33,9 +33,9 @@ export function starSprite(tint = 'gold', frame = 0) {
   canvas = gfxCanvas(size, size);
   const c = canvas.getContext('2d');
   const m = size / 2;
-  const [halo, edge, body, core] = tint === 'silver' ? ['200,220,255', '#2b3270', '#a9beff', '#ffffff'] : tint === 'warm' ? ['255,170,90', '#7a2a12', '#ff9a4a', '#fff0d0'] : ['255,200,90', '#7c4708', '#ffcb3e', '#fffbe0'];
+  const [halo, body, core] = tint === 'silver' ? ['200,220,255', '#a9beff', '#ffffff'] : tint === 'warm' ? ['255,170,90', '#ff9a4a', '#fff0d0'] : ['255,200,90', '#ffcb3e', '#fffbe0'];
   const glow = c.createRadialGradient(m, m, 0, m, m, m);
-  glow.addColorStop(0, `rgba(${halo},0.42)`);
+  glow.addColorStop(0, `rgba(${halo},0.6)`);
   glow.addColorStop(0.4, `rgba(${halo},0.16)`);
   glow.addColorStop(1, `rgba(${halo},0)`);
   c.fillStyle = glow;
@@ -52,8 +52,8 @@ export function starSprite(tint = 'gold', frame = 0) {
   };
   c.lineJoin = 'round';
   star(0.4, 0.13);
-  c.strokeStyle = edge;
-  c.lineWidth = 4.4;
+  c.strokeStyle = body; // 먹선 없이 빛으로만(v0.31)
+  c.lineWidth = 2.6;
   c.stroke();
   c.fillStyle = body;
   c.fill();

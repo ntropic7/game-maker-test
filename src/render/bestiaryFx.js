@@ -977,11 +977,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     return Boolean(lh) && e.y < lh.y - 4 && Math.abs(e.x - lh.x) < 28;
   }
 
-  function hitSquash(e) {
-    const hit = vxHitState(e, clock);
-    return hit.age < 0.16 ? (1 - hit.age / 0.16) ** 2 * (hit.soft ? 0.5 : 1) : 0;
-  }
-
   function paintCritter(e, sheet, t) {
     const kind = e.kind;
     const frozen = e.frozenUntil > t;
@@ -999,9 +994,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     }
     const s = e.elite ? BX_ELITE : 1;
     const m = mobPose(e, kind, kind === 'owl' ? (e.state === 'mark' ? 1 : e.state === 'carry' ? 2 : 0) : pose, want, clock, frozen, s);
-    const hk = hitSquash(e);
-    const sx = s * (1 + hk * 0.14 + k * 0.16) * m.wide;
-    const sy = s * (1 - hk * 0.1 + k * 0.16) * m.tall;
+    const sx = s * (1 + k * 0.16) * m.wide;
+    const sy = s * (1 + k * 0.16) * m.tall;
     let ox = m.ox;
     let oy = m.oy;
     if (!frozen) {
@@ -1082,7 +1076,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     let ox = m.ox;
     if (!frozen && e.state === 'telegraph') ox += Math.sin(clock * 70) * 2.2;
     if (m.thud && !frozen && isOnScreen(camera, e.x, e.y, 10)) thudDust(e.x + ox + m.foot * 18, e.y + m.oy, BX_ELITE);
-    const scale = BX_ELITE * (1 + hitSquash(e) * 0.08);
+    const scale = BX_ELITE;
     const big = bxBigSheet(kind, look);
     const white = vxHitState(e, clock).white;
     // 1.6배 해상도로 따로 구운 그림(늘리지 않아 또렷하다)
@@ -1163,7 +1157,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       sy = p.sy;
       open = p.open;
     }
-    const hk = hitSquash(e);
+    const hk = Math.max(0, vxHitState(e, clock).bend);
     p.x = e.x + ox;
     p.s = s;
     p.time = clock;

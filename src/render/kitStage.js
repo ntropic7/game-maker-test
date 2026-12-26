@@ -1,5 +1,5 @@
 // 카드 속 움직이는 그림의 바탕: 땅 · 적 · 주인공(100×100 칸). 무기 그림 kitArt.js와 진화 그림 evoScenes.js가 함께 쓴다.
-import { TAU, clamp, easeOutCubic } from '../core/math.js';
+import { clamp, easeOutCubic } from '../core/math.js';
 import { eaBack, eaBackRoll, eaBurst, eaEnemy, eaFlame, eaGlow, eaHero, eaLoop, eaTurn } from './emberArt.js';
 import { faIced } from './formArt.js';
 import { taColor, taFleck, taPool, taWhirl, taZap } from './toolArt.js';

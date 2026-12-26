@@ -1555,7 +1555,7 @@ export function createUI(root, handlers) {
   // ── 소리 설정 스위치 ──
   // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
-    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('meet' in settings ? [['meet', '새 몬스터 안내']] : [])];
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '새 몬스터 안내']] : [])];
     return `<div class="switches">
       ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">

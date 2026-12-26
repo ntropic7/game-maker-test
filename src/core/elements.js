@@ -11,6 +11,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
 import { hpCurveScale } from './enemies.js';
 import { mothHp } from './tools.js';
+import { tlCrowd } from './toolBase.js';
 
 const elNear = [];
 const elPicks = [];
@@ -297,32 +298,6 @@ function elDue(state, fx, id, dt, every) {
   if (fx.cd[id] < 0) fx.cd[id] = every;
   return true;
 }
-// range 안 적 가운데 둘레가 가장 붐비는 자리(가까운 순으로 고르게 열둘만 견준다). skip = 이미 고른 자리들
-function elCrowd(state, x, y, range, r, skip = null) {
-  elPicks.length = 0;
-  for (const enemy of state.grid.query(x, y, range, elNear)) {
-    if (!elLive(enemy)) continue;
-    const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) elPicks.push({ x: enemy.x, y: enemy.y - elLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
-  }
-  const boss = elBoss(state);
-  if (boss && dist2(boss.x, boss.y, x, y) <= range * range) elPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
-  if (!elPicks.length) return null;
-  elPicks.sort((a, b) => a.d2 - b.d2);
-  const step = Math.max(1, Math.floor(elPicks.length / 12));
-  let best = null;
-  let bestN = -1;
-  for (let i = 0; i < elPicks.length; i += step) {
-    let n = 0;
-    for (const other of elPicks) if (dist2(other.x, other.y, elPicks[i].x, elPicks[i].y) <= r * r) n += other.w;
-    if (n > bestN) {
-      bestN = n;
-      best = elPicks[i];
-    }
-  }
-  return { x: best.x, y: best.y, n: bestN };
-}
-
 const EL_SOLO = Object.freeze({
   // 가까운 적부터 벼락, 옆으로 조금 튄다
   thunder(state, fx, level, dt, unit) {
@@ -356,7 +331,7 @@ const EL_SOLO = Object.freeze({
     const spec = ELEMENT_SPEC.flame.solo;
     if (!elDue(state, fx, 'flame', dt, elAt(spec.every, level) * elPace(state))) return;
     const r = elAt(spec.r, level) * gearMult(state, 'area');
-    const spot = elCrowd(state, state.player.x, state.player.y, spec.range, r);
+    const spot = tlCrowd(state, state.player.x, state.player.y, spec.range, r);
     if (!spot) {
       fx.cd.flame = 0.25;
       return;
@@ -411,7 +386,9 @@ const EL_SOLO = Object.freeze({
       if (state.t >= whirl.pickAt) {
         whirl.pickAt = state.t + 0.7;
         const others = index ? [fx.whirls[0]] : null;
-        const spot = elCrowd(state, player.x, player.y, spec.look, r, others);
+        // 허수아비가 서 있으면 그 곁에서 적을 모은다(전에는 허수아비에게 붙은 적을 회오리가 끌고 가 버렸다)
+        const crow = !index && state.builds && state.builds.scarecrows.find(item => dist2(item.x, item.y, player.x, player.y) < spec.look * spec.look);
+        const spot = crow || tlCrowd(state, player.x, player.y, spec.look, r, others);
         const a = state.t * 0.9 + index * Math.PI;
         whirl.tx = spot ? spot.x : player.x + Math.cos(a) * 90;
         whirl.ty = spot ? spot.y : player.y + Math.sin(a) * 90;
@@ -450,7 +427,7 @@ const EL_SOLO = Object.freeze({
     const r = elAt(spec.r, level) * gearMult(state, 'area');
     const spots = [];
     for (let i = 0; i < elAt(spec.count, level); i++) {
-      const spot = elCrowd(state, player.x, player.y, spec.range, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.range, r, spots);
       if (!spot) break;
       spots.push(spot);
       fx.bombs.push({ id: ++fx.seq, x0: player.x, y0: player.y - 20, x: Math.round(spot.x), y: Math.round(spot.y), at: state.t, hitAt: state.t + spec.flight + i * 0.12, r, damage: spec.hit });

@@ -56,7 +56,7 @@ function placeMotePickup(state, x, y, value) {
 // 보스 격파로 흩어진 적(dissolved)·달아난 부엉이(escaped)·보스·연습 무리, 옛 실험(thread·graze) 판은 떨구지 않는다.
 export function dropLoot(state, enemy, cause) {
   if (!itemsOn(state) || cause === 'dissolve' || enemy.dissolved || enemy.escaped || enemy.practice || enemy.kind === 'boss') return;
-  const value = enemy.midboss || enemy.kind === 'kingBurr' ? MOTE_VALUES.midboss : enemy.elite ? MOTE_VALUES.elite : (MOTE_VALUES[enemy.kind] ?? 1);
+  const value = (enemy.midboss || enemy.kind === 'kingBurr' ? MOTE_VALUES.midboss : enemy.elite ? MOTE_VALUES.elite : (MOTE_VALUES[enemy.kind] ?? 1)) * (enemy.lightMul || 1); // lightMul = 도깨비방망이에 잡힌 적
   if (enemy.midboss || enemy.elite) scatterMotes(state, enemy.x, enemy.y, value);
   else placeMotePickup(state, enemy.x, enemy.y, value);
 }

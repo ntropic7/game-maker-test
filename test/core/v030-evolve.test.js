@@ -1,42 +1,60 @@
-// v0.30 진화한 무기는 다른 무기다(오너 테스트 #9 "지금은 단순 속성부여같아보여").
+// 진화한 무기는 다른 무기다(오너 테스트 #9 "지금은 단순 속성부여같아보여", #10 "아직도 그냥 그 무기에 속성만 입힌 것 같아").
 // 무기마다 진화한 모습 하나(kit.js KIT_EVOLVED)가 있고, 바탕 무기에는 없는 움직임을 한다. 같은 틀(scripts/weapon-bench.mjs)에서 5단계 무기와 나란히 돌려 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { benchRun } from '../../scripts/weapon-bench.mjs';
-import { EVO_SPEC, FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../../src/core/kit.js';
+import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName } from '../../src/core/kit.js';
 import { objectivePace, createObjectivePace } from '../../src/core/objective.js';
 import { EV_ICON } from '../../src/render/evoArt.js';
 import { EV_SCENES } from '../../src/render/evoScenes.js';
 
 const some = (events, type, ok = () => true) => events.some(event => event.type === type && ok(event));
-const far = (state, item, d) => Math.hypot(item.x - state.player.x, item.y - state.player.y) > d;
-// 진화한 모습에서만 보이는 움직임
+const cast = kind => state => state.tools.casts.some(item => item.kind === kind);
+// 진화한 모습에서만 보이는 것(v0.31: 진화한 무기는 바탕 무기의 움직임을 이어받지 않는다)
 const SIGN = {
-  swatter: (state, events) => some(events, 'toolSwat', event => event.clap && event.wide === EVO_SPEC.swatter.wide),
-  coil: (state, events) => some(events, 'toolRain'),
-  spray: state => state.tools.spray.arms === EVO_SPEC.spray.arms,
-  top: state => state.tools.top.list.filter(top => top.king).length === 1 && state.tools.top.list.every(top => top.king || top.r * 1.8 < state.tools.top.list[0].r),
-  boomerang: state => state.tools.boomerang.list.some(item => item.stayUntil > state.t),
-  hoop: (state, events) => some(events, 'toolTurn', event => event.id === 'hoop'),
-  flail: state => state.tools.flail.balls.length === 2,
-  gong: state => state.tools.gong.rings.some(ring => ring.back),
-  hive: (state, events) => some(events, 'queenDash'),
-  landmine: state => state.tools.landmine.list.some(mine => mine.boomAt > state.t),
-  firefly: (state, events) => some(events, 'fireflyHop'),
-  orbit: state => state.orbiters.length === EVO_SPEC.orbit.count && state.orbiters.some(orb => far(state, orb, 200)),
-  meteor: (state, events) => some(events, 'bigStarFall'),
+  swatter: cast('hands'),
+  coil: state => Boolean(state.tools.coil.dragon),
+  spray: cast('truck'),
+  top: state => Boolean(state.tools.top.storm),
+  boomerang: cast('moon'),
+  hoop: state => Boolean(state.tools.hoop.ring),
+  flail: cast('club'),
+  gong: cast('bell'),
+  bubble: cast('whale'),
+  landmine: cast('vent'),
+  firefly: cast('rocket'),
+  orbit: state => Boolean(state.tools.sky),
+  meteor: cast('comet'),
   split: (state, events) => some(events, 'pillar'),
-  silk: state => state.enemies.some(enemy => !enemy.dead && enemy.silkUntil > state.t),
-  blaze: (state, events) => some(events, 'firePillar'),
+  scatter: state => Boolean(state.tools.scatter && state.tools.scatter.bloom),
+  snipe: cast('spear'),
+  pong: state => Boolean(state.tools.pong && state.tools.pong.table),
+  twin: cast('guardian'),
+  silk: state => Boolean(state.tools.silk && state.tools.silk.flare),
+  blaze: cast('garden'),
+  needle: cast('sew'),
+  lasso: cast('cradle'),
+  kite: cast('phoenix'),
   turret: (state, events) => some(events, 'shellBoom'),
   totem: state => Boolean(state.builds) && state.builds.totems.some(totem => totem.swirl > 0),
   scarecrow: (state, events) => some(events, 'crowStomp'),
+  anvil: cast('house'),
+  cart: cast('train'),
 };
 
-test('무기 19종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
+test('무기 28종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
   const ids = KIT_WEAPONS.map(def => def.id).sort();
   for (const table of [KIT_EVOLVED, EV_ICON, EV_SCENES, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
   for (const id of ids) assert.notEqual(KIT_EVOLVED[id].name, KIT_WEAPON_BY_ID[id].name);
+});
+
+test('진화한 이름은 새 이름 하나뿐이다: 바탕 무기 이름도, 속성 이름도 붙지 않는다', () => {
+  for (const def of KIT_WEAPONS) {
+    const name = fusedName(def.id);
+    assert.equal(name, KIT_EVOLVED[def.id].name);
+    assert.ok(!name.includes(def.name), `${def.name} → ${name}`);
+    for (const el of KIT_ELEMENTS) assert.ok(!name.startsWith(`${el.name} `), name);
+  }
 });
 
 for (const [n, def] of KIT_WEAPONS.entries()) {

@@ -13,9 +13,9 @@ import { createParticles, glowSprite } from './particles.js';
 import { createLighting } from './lighting.js';
 import { createSprites, SP_MOB_ART } from './sprites.js';
 import { HERO_WALK } from './heroLook.js';
-import { GAIT_STRIDE, gaitSpeed, gaitTurn, hopPose } from './gait.js';
+import { GAIT_STRIDE, gaitSpeed, gaitTurn } from './gait.js';
 import { MB_EYES, MB_STEPS, mbEyeAt, mbEyeSprite } from './mobArt.js';
-import { mobPose } from './mobGait.js';
+import { mobPose, mobTime } from './mobGait.js';
 import { buildWorld } from './world.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
 import { VX_BOOM_FIT, VX_FOE, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
@@ -42,14 +42,16 @@ import { createFormFx } from './formFx.js';
 import { createToolFx } from './toolFx.js';
 import { createEvoFx } from './evoFx.js';
 import { createKillFx } from './killFx.js';
+import { createStrikeFx } from './strikeFx.js';
+import { createHitNumbers } from './hitNumbers.js';
 import { gdCurve } from './groundArt.js';
 import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
 import { taColor } from './toolArt.js';
 import { nextFuse } from '../core/fuse.js';
-import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID } from '../core/kit.js';
+import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
-import { BA_R, BA_TOP, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
+import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
 import { createBossStage } from './bossStage.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
@@ -100,27 +102,29 @@ export function createRenderer(canvas) {
   const festival = createFestivalFx({ ctx, camera, particles });
   const heron = createHeronArt({ ctx, camera, particles, sprites, insideX: (x, y) => insideX(x, y) });
   // v0.14 실험: A 빛실 올가미(thread) · B 스침 불꽃(graze). state.thread / state.heat가 없으면(experiment: null) 아무것도 그리지 않는다.
-  const thread = createThreadFx({ ctx, camera, particles });
+  const strikes = createStrikeFx({ ctx, camera, particles }); // v0.31 한 방의 무게(섬광 · 빛살 · 충격 고리 · 땅 자국)
+  const thread = createThreadFx({ ctx, camera, particles, strikes });
   const graze = createGrazeFx({ ctx, camera, particles });
   const practiceFx = createPracticeFx({ ctx, camera, particles }); // v0.15 연습 무리(따라 할 모양·칭찬 글자)
-  const roster = createRosterFx({ ctx, camera, particles, sprites }); // v0.18 캐릭터별 무기·도담 설치물
+  const roster = createRosterFx({ ctx, camera, particles, sprites, strikes }); // v0.18 캐릭터별 무기·도담 설치물
   // v0.19 1탄 완성판: 새 적·중간 보스·등대 불빛(bestiary), 새 무기·진화(arsenal), 필드 물건(pickupFx). 깊이 정렬 type 14·15·16.
   // v0.21 봉인 상자: 부엉이가 채 가는 상자는 bestiary의 매단 주민 자리에 sealFx가 그린다(carried)
   // v0.27 보스 연출(등장 · 처치 · 전투 카메라 · 되찾은 불씨)
   const stage = createBossStage({ ctx, camera, particles });
   const seals = createSealFx({ ctx, camera, particles, sprites });
   const bestiary = createBestiaryFx({ ctx, camera, particles, sprites, stage, carried: (v, x, y, swing) => seals.drawCarried(v, x, y, swing) });
-  const arsenal = createArsenalFx({ ctx, camera, particles, sprites });
+  const arsenal = createArsenalFx({ ctx, camera, particles, sprites, strikes });
   const pickupFx = createPickupsFx({ ctx, camera, particles, sprites });
   const beasts = createNightBeasts({ ctx, camera, particles, sprites, stage }); // v0.21 새 적(2막~)·거미줄 판·왕거미
   const legend = createLegendFx({ ctx, camera, particles, sprites }); // v0.21 전설 무기(깊이 정렬 type 17: 불꽃 요새)
   const actSky = createActSky(); // v0.21 막 하늘(어둠 색·달·동쪽 붉은 기운)과 숨 고르기 파문
   // v0.22 시그니처: 빛 머금기 · 보스 어둠 껍데기 · 우리 · 작은 포획자 · 성난 보스 · 예고 원 "보스 들어옴" · 진화 번쩍임
   const sig = createSignatureFx({ ctx, camera, particles, sprites });
-  const emberFx = createEmberFx({ ctx, camera, particles }); // v0.27 불씨 능력
-  const formFx = createFormFx({ ctx, camera, particles }); // v0.27 둘째 진화 12종
-  const toolFx = createToolFx({ ctx, camera, particles }); // v0.28 새 무기 · 속성
-  const evoFx = createEvoFx({ ctx, camera, particles }); // v0.30 진화한 무기 · 진화하는 순간
+  const emberFx = createEmberFx({ ctx, camera, particles, strikes }); // v0.27 불씨 능력
+  const formFx = createFormFx({ ctx, camera, particles, strikes }); // v0.27 둘째 진화 12종
+  const numbers = createHitNumbers({ ctx, camera }); // v0.31 피해 숫자
+  const toolFx = createToolFx({ ctx, camera, particles, strikes }); // v0.28 새 무기 · 속성
+  const evoFx = createEvoFx({ ctx, camera, particles, strikes }); // v0.30 진화한 무기 · 진화하는 순간
   const kills = createKillFx({ ctx, particles, camera }); // v0.30 쓰러지는 몸이 튕겨 나간다
   const stepFx = createStepFx({ ctx, camera, particles });
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
@@ -333,6 +337,8 @@ export function createRenderer(canvas) {
     emberFx.reset();
     formFx.reset();
     kills.reset();
+    strikes.reset();
+    numbers.reset();
     toolFx.reset();
     evoFx.reset();
     stepFx.reset();
@@ -471,6 +477,7 @@ export function createRenderer(canvas) {
   // ── 사건 → 연출 ──
   function handleEvent(event, state) {
     const p = particles;
+    numbers.handle(event, state);
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
     if (state && (emberFx.handle(event, state) || formFx.handle(event, state) || evoFx.handle(event, state) || toolFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
@@ -737,7 +744,7 @@ export function createRenderer(canvas) {
     const flareKill = event.cause === 'flare' || event.cause === 'lantern';
     // 맞은 몸이 튕겨 나갔다가 솜뭉치로 터진다(killFx.js). 등대에서 터진 폭발은 등대에서 바깥으로, 나머지는 주인공에게서 바깥으로
     const home = event.cause === 'burst' || flareKill ? state.lighthouse : state.player;
-    kills.fling(event, home.x, home.y, busy);
+    kills.fling(event, home.x, home.y, busy, !(state && state.draft && fusedEl(state, KIT_CAUSE_WEAPON[event.cause])));
     if (((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) || (killHeat > 10 && event.kind === 'moth')) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 튕기는 몸만(섬광 · 빛 없음).
       return;
@@ -746,7 +753,7 @@ export function createRenderer(canvas) {
     // 터지는 모양 · 조각은 killFx가 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
     const size = event.kind === 'lump' ? 2 : event.kind === 'biter' ? 1.3 : 1;
     const mist = event.kind === 'moth' && skins.moth === 'mist';
-    p.burst(x, y - 18 * size, n(3 * size), { kind: 'dot', color: mist ? '#bff4f0' : '#ffc46a', speed: 50, life: 0.8, size: 1.7, gravity: -70, additive: false });
+    if (q === 1) p.burst(x, y - 18 * size, n(2 * size), { kind: 'dot', color: mist ? '#bff4f0' : '#ffc46a', speed: 50, life: 0.7, size: 1.6, gravity: -70, additive: false });
     if (flashes.length < 12) flashes.push({ x, y, r: (q < 1 ? 34 : 46) * size, life: 0.16, max: 0.16 });
     if (event.kind === 'lump') {
       p.burst(x, y - 20, 4, { kind: 'smoke', color: 'rgba(110,98,112,0.5)', speed: 60, life: 0.8, size: 12, endSize: 20, gravity: -20 });
@@ -1109,9 +1116,7 @@ export function createRenderer(canvas) {
     return enemy.stallT > 0 && enemy.kind === 'moth' ? Math.sin(clock * 16 + enemy.id) * 2.2 : 0;
   }
 
-  // v0.19 맞음 반응(정지 프레임 대신 손맛): 새로 맞은 순간(enemy.flash가 올라간 프레임)부터 0.16초 동안 납작 눌렸다 돌아오고,
-  // 처음 0.05초는 온통 흰빛이었다가 빠르게 걷힌다. 계속 타는 적(flash가 그대로 머무는)은 흰빛이 은은히 맥박친다(흰 덩어리가 되지 않게).
-  // 적마다 지난 flash와 맞은 시각을 렌더 쪽 WeakMap에만 둔다(상태는 건드리지 않는다).
+  // 맞는 반응(v0.31): 하얗게 번쩍이는 세기는 vfxArt.vxHitState, 밀리고 눌리는 몸짓은 mobGait.mobPose 한 군데서 셈한다.
   const mobOpts = { turn: 0, flip: false, variant: 0, skin: null, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
   function lumpDust(x, y) {
     for (let i = 0; i < 2; i++) {
@@ -1154,21 +1159,20 @@ export function createRenderer(canvas) {
     if (m.thud && !frozen && busy < 0.8 && isOnScreen(camera, x, y, 10)) lumpDust(x + m.foot * 11, y);
     // v0.21 막 사이 숨 고르기: 물러나는 나방(enemy.retreatUntil)이 흐려진다(위협이 아니게 읽힌다)
     const fade = enemy.kind === 'moth' && enemy.retreatUntil > lastStateT ? mothFade : 1;
-    const { age, white } = vxHitState(enemy, clock);
-    const squash = age < 0.16 && !frozen ? (1 - age / 0.16) * (1 - age / 0.16) * (enemy.kind === 'lump' ? 0.55 : 1) : 0;
+    const { white } = vxHitState(enemy, clock);
     mobOpts.turn = m.p;
     mobOpts.flip = m.dir < 0;
     mobOpts.variant = pose;
     mobOpts.skin = skins[enemy.kind];
     mobOpts.white = false;
     mobOpts.alpha = fade;
-    const plain = squash < 0.01 && m.wide === 1 && Math.abs(m.tilt) < 0.01 && Math.abs(m.tall - 1) < 0.004;
+    const plain = Math.abs(m.wide - 1) < 0.004 && Math.abs(m.tilt) < 0.01 && Math.abs(m.tall - 1) < 0.004;
     if (!plain) {
-      // 발밑을 축으로 기울고, 맞으면 옆으로 퍼지며 눌린다(잿덩이처럼 무거운 적은 덜)
+      // 발밑을 축으로 기울고, 맞으면 옆으로 퍼지며 눌린다(mobGait.js)
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(m.tilt * m.dir);
-      ctx.scale(m.wide * (1 + 0.2 * squash), m.tall * (1 - 0.17 * squash));
+      ctx.scale(m.wide, m.tall);
     }
     sprites.draw(ctx, enemy.kind, plain ? x : 0, plain ? y : 0, mobOpts);
     if (white > 0.01) {
@@ -1447,6 +1451,7 @@ export function createRenderer(canvas) {
     seals.addLights(lighting, state);
     emberFx.addLights(lighting, state); // v0.27 불씨 능력
     formFx.addLights(lighting, state); // v0.27 둘째 진화
+    strikes.addLights(lighting);
     toolFx.addLights(lighting, state); // v0.28
     evoFx.addLights(lighting, state); // v0.30
     stepFx.addLights(lighting, state);
@@ -1780,11 +1785,11 @@ export function createRenderer(canvas) {
     if (!hidden) return;
     const down = state.phase === 'fallen' || state.result === 'fallen';
     if (state.experiment === 'builder') {
-      roster.drawHero(pl, state, GHOST_ALPHA, down, heroLook, 0, heroTurn(pl, state));
+      roster.drawHero(pl, state, GHOST_ALPHA, down, heroLook, 0, heroTurn(pl, state), false);
       return;
     }
     // 다올(weaver)은 보라 망토 팔레트(variant +2)를 그대로 쓴다.
-    roster.drawRunner(pl, state, GHOST_ALPHA, down, (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, down ? '' : heroLook, 0, heroTurn(pl, state));
+    roster.drawRunner(pl, state, GHOST_ALPHA, down, (pl.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, down ? '' : heroLook, 0, heroTurn(pl, state), false);
   }
 
   // 떨어진 주민: 되찾기 원형 타이머(남은 시간이 줄어들수록 붉어지고, 30% 아래면 흰 깜빡임)
@@ -2205,6 +2210,7 @@ export function createRenderer(canvas) {
     burstKillsThisFrame = 0;
     villageLitNow = options.villageLit ?? 0;
     lastStateT = state ? state.t : 0;
+    mobTime(lastStateT);
     hudInsetNow = options.hudInset || 0;
     v21Ms = 0;
     v22Ms = 0;
@@ -2221,6 +2227,8 @@ export function createRenderer(canvas) {
     }
     particles.update(dt);
     kills.update(dt);
+    strikes.update(dt);
+    numbers.update(dt);
     killHeat *= Math.exp(-dt * 6);
     const night = mode === 'night' && state;
     // v0.27 보스 연출 시간표와 카메라 배율(보스전은 조금 물러나고, 등장 · 처치는 당긴다)
@@ -2330,6 +2338,7 @@ export function createRenderer(canvas) {
     }
     particles.draw(ctx, 'under');
     if (fight) {
+      strikes.drawUnder();
       golden.drawUnder(state, busy); thread.drawUnder(state); graze.drawUnder(state); roster.drawUnder(state); emberFx.drawUnder(state); formFx.drawUnder(state); toolFx.drawUnder(state); evoFx.drawUnder(state); pickupFx.drawUnder(state); bestiary.drawUnder(state); arsenal.drawUnder(state);
       t21 = performance.now();
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
@@ -2425,7 +2434,7 @@ export function createRenderer(canvas) {
       t21 = performance.now();
       stepFx.drawWorld(state); // v0.27 단계 규칙: 바람결 · 떨어지는 별
       if (!bossShot) {
-        emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 거미줄 · 밤송이 · 불나방 …)
+        emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 불덩이 · 빛 화살 …)
         formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
         toolFx.drawWorld(state); // v0.28 새 무기 · 속성
         evoFx.drawWorld(state); // v0.30 진화한 무기
@@ -2445,7 +2454,7 @@ export function createRenderer(canvas) {
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
-    if (fight) { kills.draw(); sparkStruck(); }
+    if (fight) { strikes.draw(); kills.draw(); sparkStruck(); }
     drawBursts(dt);
     drawPillars(dt, night ? state : null);
     if (fight) {
@@ -2469,7 +2478,7 @@ export function createRenderer(canvas) {
     }
     lap('bursts');
     particles.draw(ctx, 'over');
-    if (fight) golden.drawOverParticles(state);
+    if (fight) { golden.drawOverParticles(state); numbers.draw(); }
     if (night) {
       if (!bossShot && fight && cine.dark <= 0) drawCaravanTop(state);
       stage.drawOrbit(state, false);
@@ -2560,6 +2569,7 @@ export function createRenderer(canvas) {
     resize,
     setMode,
     setTitleHero(char) { titleHero = char || 'pio'; },
+    setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,
     get world() { return scene.world; },

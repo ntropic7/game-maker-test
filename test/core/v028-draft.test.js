@@ -45,28 +45,33 @@ function untilWindow(state, seconds = 4) {
   return state.cards.offer;
 }
 
-test('목록: 무기 19 · 속성 6. 캐릭터마다 기본 무기 말고 13종 이상을 만날 수 있다(예전에는 5종)', () => {
-  assert.equal(KIT_WEAPONS.length, 19);
+test('목록: 무기 28(함께 쓰는 것 13 + 캐릭터마다 5) · 속성 6', () => {
+  assert.equal(KIT_WEAPONS.length, 28);
+  for (const char of CHARS) assert.equal(KIT_WEAPONS.filter(def => def.chars && def.chars.includes(char)).length, 5, `${char}만 쓰는 무기(오너 테스트 #10)`);
   assert.deepEqual(KIT_ELEMENTS.map(el => el.id), ['thunder', 'flame', 'frost', 'venom', 'gust', 'blast']);
   assert.equal(KIT_SHARED.length, 13);
-  assert.equal(new Set(KIT_WEAPONS.map(item => item.name)).size, 19, '이름이 겹치지 않는다');
+  assert.equal(new Set(KIT_WEAPONS.map(item => item.name)).size, 28, '이름이 겹치지 않는다');
   for (const def of KIT_WEAPONS) {
     assert.equal(def.max, KIT_WEAPON_MAX, def.id);
     for (const stat of def.stats) assert.ok(stat.values.length >= KIT_WEAPON_MAX, `${def.id} ${stat.label}`);
   }
   assert.deepEqual(kitOpenIds(0, []), KIT_SHARED.filter(id => !KIT_LATE.includes(id)), '처음 저장: 늦게 열리는 넷만 잠긴다');
-  assert.ok(kitOpenIds(1, []).includes('hoop') && !kitOpenIds(1, []).includes('hive'));
+  assert.ok(kitOpenIds(1, []).includes('hoop') && !kitOpenIds(1, []).includes('bubble'));
   assert.ok(kitOpenIds(0, ['meteor']).includes('meteor'), '무기 상자로 데려오면 단계 전에도 열린다');
   assert.equal(kitOpenIds(3, []).length, 13);
 });
 
-test('첫 창: 함께 쓰는 무기 셋 가운데 하나. 지난 판 첫 창에 나온 것은 뒤로 밀려 판마다 다르게 시작한다', () => {
+test('첫 창: 그 캐릭터만 쓰는 무기 하나 + 함께 쓰는 무기 둘. 지난 판 첫 창에 나온 것은 뒤로 밀려 판마다 다르게 시작한다', () => {
   for (const char of CHARS) {
     const state = quiet(char, { start: true });
     const offer = untilWindow(state);
     assert.equal(state.cards.offerKit, 'start', char);
     assert.equal(offer.length, 3);
-    assert.ok(offer.every(card => card.cat === 'weapon' && KIT_SHARED.includes(card.id) && card.isNew), char);
+    assert.ok(offer.every(card => card.cat === 'weapon' && card.isNew), char);
+    const own = offer.filter(card => !KIT_SHARED.includes(card.id));
+    assert.equal(own.length, 1, `${char}: 전용 무기 한 장`);
+    assert.ok(KIT_WEAPONS.find(item => item.id === own[0].id).chars.includes(char), `${char}: ${own[0].id}`);
+    assert.deepEqual(offer.map(card => Boolean(card.own)), offer.map(card => card === own[0]), '카드에 "전용 무기"라고 적을 표시');
     chooseCard(state, offer[0].id);
     assert.equal(state.cards.owned[offer[0].id], 1);
     assert.deepEqual(state.draft.startOffer, offer.map(card => card.id));

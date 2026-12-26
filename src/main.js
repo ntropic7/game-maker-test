@@ -195,6 +195,7 @@ const ui = createUI(root, {
     profile.settings[key] = value;
     if (key === 'music') audio.setMusic(value);
     if (key === 'sfx') audio.setSfx(value);
+    if (key === 'numbers') renderer.setHitNumbers(value);
     saveProfile(store, profile);
   },
   onAnswer: (question, value) => {
@@ -241,6 +242,7 @@ if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
 audio.setMusic(profile.settings.music);
 audio.setSfx(profile.settings.sfx);
+renderer.setHitNumbers(profile.settings.numbers);
 
 // 적응형 해상도(render/quality.js): 1.5배에서 시작해 여유가 있으면 2배까지 올린다
 const quality = createQuality(Math.min(2, devicePixelRatio || 1));
@@ -747,13 +749,14 @@ function endRun() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
+  if (event.type === 'castHit' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
     navigator.vibrate(pattern);

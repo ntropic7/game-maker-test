@@ -18,7 +18,7 @@ import { GROWTH_COPY } from '../../src/core/growthCopy.js';
 import { defaultProfile, normalizeProfile, applyRun, isUnlocked, NIGHT_HOLD, planRun, recommendNight, FOUND_MONSTERS, MONSTER_NAMES } from '../../src/save.js';
 import { achievementList, ACHIEVEMENTS } from '../../src/achievements.js';
 import { metaFor, trainCost, buyTraining, unsealCost, canUnseal, unsealWeapon, affordableCount, forgeWeapons, shardsFor as growthShardsFor } from '../../src/growth.js';
-import { KIT_LATE, KIT_SHARED, kitForgeIds } from '../../src/core/kit.js';
+import { KIT_LATE, KIT_SHARED, KIT_WEAPONS, kitForgeIds } from '../../src/core/kit.js';
 import { draftOptions } from '../../src/save.js';
 import { run } from './helpers.js';
 import { quietNight, untilCards, first, all } from './helpers12.js';
@@ -515,11 +515,11 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전�
   profile.meta.buildings.forge = true;
   // v0.28: ★는 무기마다 하나라 함께 쓰는 무기는 한 번만 센다. 처음부터 열린 함께 쓰는 무기 + 캐릭터마다 자기 무기
   const shared = KIT_SHARED.filter(id => !KIT_LATE.includes(id)).length;
-  assert.equal(affordableCount(profile), cheap + 1 + shared + 6, '풀 수 있는 달무리 하나 + 벼릴 수 있는 무기(함께 쓰는 것 + 자기 무기 여섯)');
+  assert.equal(affordableCount(profile), cheap + 1 + shared + KIT_WEAPONS.filter(def => def.chars).length, '풀 수 있는 달무리 하나 + 벼릴 수 있는 무기(함께 쓰는 것 + 캐릭터마다 자기 무기)');
   const list = forgeWeapons(profile, 'daol');
   assert.deepEqual(list.map(item => item.id), kitForgeIds('daol'), '자기 무기 → 함께 쓰는 무기 → 전설');
-  assert.deepEqual(list.filter(item => item.group === 'own').map(item => item.id), ['silk', 'blaze']);
-  assert.deepEqual(list.filter(item => item.state === 'locked').map(item => [item.id, item.step]), [['hoop', 1], ['flail', 1], ['hive', 2], ['meteor', 3]], '아직 안 열린 무기는 어느 단계에서 열리는지 안다');
+  assert.deepEqual(list.filter(item => item.group === 'own').map(item => item.id), ['silk', 'blaze', 'needle', 'lasso', 'kite']);
+  assert.deepEqual(list.filter(item => item.state === 'locked').map(item => [item.id, item.step]), [['hoop', 1], ['flail', 1], ['bubble', 2], ['meteor', 3]], '아직 안 열린 무기는 어느 단계에서 열리는지 안다');
   assert.deepEqual(pick(list.at(-1), ['id', 'state', 'cost', 'legend', 'canUnseal']), { id: 'moonHalo', state: 'found', cost: 400, legend: true, canUnseal: true });
   assert.equal(forgeWeapons(profile, 'pio').at(-1).state, 'unknown', '못 찾은 전설');
   const opened = unsealWeapon(profile, 'daol', 'moonHalo').profile;
@@ -527,7 +527,7 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전�
   // 단계를 깨거나 무기 상자로 데려오면 열린다
   opened.steps = { orchard: { best: 1, sel: 2 } };
   opened.meta.pool = ['meteor'];
-  assert.deepEqual(forgeWeapons(opened, 'daol').filter(item => item.state === 'locked').map(item => item.id), ['hive']);
+  assert.deepEqual(forgeWeapons(opened, 'daol').filter(item => item.state === 'locked').map(item => item.id), ['bubble']);
 });
 
 test('성장 판 재현: 같은 시드·같은 meta면 판이 똑같다(결정적)', () => {

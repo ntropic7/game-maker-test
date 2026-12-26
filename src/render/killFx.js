@@ -1,5 +1,5 @@
-// 쓰러지는 순간(v0.30 오너 테스트 #9 "이펙트가 좀더 타격감 있으면"): 하얗게 번쩍인 몸이 맞은 쪽으로 튕겨 나가며 돌다가 솜뭉치로 펑 터진다.
-// 전에는 맞은 자리에서 곧바로 가시 돋친 별로 바뀌어, 때렸다는 느낌이 없고 몹의 공격처럼 보였다.
+// 쓰러지는 순간: 하얗게 번쩍인 몸이 맞은 쪽으로 빠르게 튕겨 나가다가 작은 빛으로 흩어진다. 위에서 내리친 무기에 맞으면 그 자리에서 납작해진다.
+// v0.31: 몹 몸 색의 솜뭉치와 조각을 없앴다. 한꺼번에 스무 마리가 쓰러지면 보라색 부스러기가 화면을 메워 무엇이 살아 있는지 보이지 않았다(오너 테스트 #10).
 // 규칙은 이미 죽은 몹이라 건드리지 않는다. 그림만 0.2초 더 산다.
 import { TAU, clamp } from '../core/math.js';
 import { MB_BODY, mbDrawWhole } from './mobArt.js';
@@ -10,7 +10,10 @@ const KL_MAX = 44; // 한꺼번에 날아가는 몸
 const KL_PX = 2.2; // 굽는 배율
 const KL_ALT = Object.freeze({ owl: 27 }); // 부엉이 그림은 몸 가운데가 원점이다
 // 화면을 미는 큰 한 방(px). 맞은 적이 없으면 밀지 않는다
-const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, toolShock: 2.4, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
+const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
+// 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
+const KL_FLAT = new Set(['swatter', 'flail', 'anvil', 'totem']);
+const KL_FLAT_MAX = 6;
 const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85 });
 
 // 몹 한 마리를 제 색과 하얀 색 두 장으로 굽는다
@@ -48,14 +51,14 @@ export function createKillFx({ ctx, particles, camera }) {
   function pop(kind, x, y, s, busy) {
     const look = VX_KILL[kind];
     if (!look) return;
-    const [, r, color, chips] = look;
-    particles.spawn({ kind: 'anim', frames: vxPopFrames(color), x, y, size: r * s * VX_POP_FIT * 0.72, endSize: r * s * VX_POP_FIT * 1.06, life: 0.3 + r * 0.002, rotation: Math.random() * TAU });
-    const count = busy > 0.5 ? 2 : r > 30 ? 6 : 3;
-    chips.forEach((tone, i) => particles.burst(x, y, i ? Math.ceil(count / 2) : count, { kind: 'shard', color: tone, speed: 120 + r * 3, life: 0.6, size: 1.6 + r * 0.045 * s, gravity: 380, spin: 9, drag: 1.4, additive: false }));
+    const [, r, , chips] = look;
+    particles.spawn({ kind: 'anim', frames: vxPopFrames('light'), x, y, size: r * s * VX_POP_FIT * 0.7, endSize: r * s * VX_POP_FIT, life: 0.24 + r * 0.0016, rotation: Math.random() * TAU });
+    // 조각은 덩치 큰 몹만(돌덩이 · 멧돼지 · 거미 · 부엉이)
+    if (r > 30 && busy < 0.8) particles.burst(x, y, 4, { kind: 'shard', color: chips[0], speed: 120 + r * 3, life: 0.5, size: 1.4 + r * 0.04 * s, gravity: 420, spin: 9, drag: 1.4, additive: false });
   }
 
-  // from = 때린 쪽(주인공이나 등대)
-  function fling(event, fromX, fromY, busy) {
+  // from = 때린 쪽(주인공이나 등대). stamp = 내리친 무기에 납작해지나(진화한 손 · 방망이는 크게 튕겨 낸다)
+  function fling(event, fromX, fromY, busy, stamp = true) {
     const kind = event.kind;
     if (!VX_KILL[kind] || !MB_BODY[kind]) return;
     const s = event.elite ? 1.6 : 1;
@@ -68,13 +71,15 @@ export function createKillFx({ ctx, particles, camera }) {
     const slot = slots.find(item => !item.on);
     if (!slot) return;
     live++;
-    const dx = event.x - fromX;
-    const dy = event.y - fromY;
+    // 때린 방향을 알면 그쪽으로(damage.markHit), 모르면 때린 이의 반대쪽으로
+    const dx = event.hitX || event.hitY ? event.hitX : event.x - fromX;
+    const dy = event.hitX || event.hitY ? event.hitY : event.y - fromY;
     const d = Math.hypot(dx, dy) || 1;
     sweepN++;
     sweepX += dx / d;
     sweepY += dy / d;
-    const push = (150 + Math.random() * 110) * (KL_HEAVY[kind] || 1) * (event.elite ? 0.5 : 1);
+    const flat = stamp && KL_FLAT.has(event.cause) && slots.reduce((n, b) => n + (b.on && b.flat ? 1 : 0), 0) < KL_FLAT_MAX;
+    const push = flat ? 0 : (300 + Math.random() * 170) * (KL_HEAVY[kind] || 1) * (event.elite ? 0.5 : 1);
     slot.on = true;
     slot.kind = kind;
     slot.s = s;
@@ -82,15 +87,16 @@ export function createKillFx({ ctx, particles, camera }) {
     slot.y = event.y;
     slot.vx = (dx / d) * push;
     slot.vy = (dy / d) * push * 0.8;
-    slot.lift = 60 + Math.random() * 60;
-    slot.spin = (dx >= 0 ? 1 : -1) * (3 + Math.random() * 5) * (KL_HEAVY[kind] || 1);
+    slot.flat = flat;
+    slot.lift = flat ? 0 : 90 + Math.random() * 80;
+    slot.spin = flat ? 0 : (dx >= 0 ? 1 : -1) * (6 + Math.random() * 7) * (KL_HEAVY[kind] || 1);
     slot.flip = dx > 0 ? -1 : 1; // 맞은 쪽을 보며 밀려난다
     slot.t = 0;
-    slot.dur = 0.15 + Math.random() * 0.07;
+    slot.dur = flat ? 0.2 : 0.16 + Math.random() * 0.06;
     slot.busy = busy;
     // 때린 쪽으로 튀는 불티 두엇: 맞은 방향이 읽힌다
     const back = Math.atan2(dy, dx);
-    particles.burst(event.x, event.y - mid, busy > 0.5 ? 2 : 4, { kind: 'spark', color: '#fff1c4', angle: back, spread: 1.5, speed: 330, life: 0.24, size: 2.6 });
+    if (!flat) particles.burst(event.x, event.y - mid, busy > 0.5 ? 1 : 3, { kind: 'spark', color: '#fff1c4', angle: back, spread: 1.1, speed: 380, life: 0.2, size: 2.4 });
   }
 
   // 큰 한 방이나 한꺼번에 여럿이 쓰러진 순간, 화면이 그쪽으로 한 번 밀린다
@@ -102,7 +108,7 @@ export function createKillFx({ ctx, particles, camera }) {
     if (!px || event.x === undefined || !isOnScreen(camera, event.x, event.y, 40)) return;
     if (event.hits === 0) return;
     const many = event.hits ?? event.kills ?? 0;
-    punchCamera(camera, event.x - player.x, event.y - player.y, px * (event.hits === undefined && !many ? 0.6 : 1) + Math.min(1.4, many * 0.16) + (event.clap ? 0.8 : 0));
+    punchCamera(camera, event.x - player.x, event.y - player.y, px * (event.hits === undefined && !many ? 0.6 : 1) + Math.min(1.4, many * 0.16));
   }
   function update(dt) {
     if (sweepN >= 4) punchCamera(camera, sweepX, sweepY, Math.min(4, 1.4 + sweepN * 0.22));
@@ -119,7 +125,7 @@ export function createKillFx({ ctx, particles, camera }) {
       if (b.t < b.dur) continue;
       b.on = false;
       live--;
-      pop(b.kind, b.x, b.y - MB_BODY[b.kind][0] * b.s - b.lift * b.t * (1 - (b.t / b.dur) * 0.5), b.s, b.busy);
+      pop(b.kind, b.x, b.y - (b.flat ? 6 : MB_BODY[b.kind][0] * b.s + b.lift * b.t * (1 - (b.t / b.dur) * 0.5)), b.s * (b.flat ? 0.8 : 1), b.busy);
     }
   }
 
@@ -130,14 +136,27 @@ export function createKillFx({ ctx, particles, camera }) {
       const body = klBody(b.kind);
       const k = clamp(b.t / b.dur, 0, 1);
       const first = Math.max(0, 1 - b.t / 0.06);
-      const s = b.s * (1 - 0.16 * k);
+      const s = b.s * (1 - 0.3 * k * k);
+      // 하얀 것은 처음 두 프레임뿐: 그 뒤는 제 색으로 날아간다(뿌연 유령처럼 보이지 않게)
+      const white = b.t < 0.034 ? 0.94 : Math.max(0, 0.94 - (b.t - 0.034) / 0.045);
       ctx.save();
+      if (b.flat) {
+        const q = Math.min(1, b.t / 0.045);
+        ctx.translate(b.x, b.y);
+        ctx.scale(b.flip * b.s * (1 + 0.3 * q), b.s * (1 - 0.62 * q));
+        ctx.globalAlpha = k > 0.45 ? (1 - k) / 0.55 : 1;
+        ctx.drawImage(body.plain, -body.w / 2, -body.foot, body.w, body.h);
+        ctx.globalAlpha *= white;
+        if (white > 0.02) ctx.drawImage(body.white, -body.w / 2, -body.foot, body.w, body.h);
+        ctx.restore();
+        continue;
+      }
       ctx.translate(b.x, b.y - body.mid * b.s - b.lift * b.t * (1 - k * 0.5));
       ctx.rotate(b.spin * b.t);
       ctx.scale(b.flip * s * (1 + 0.24 * first), s * (1 - 0.2 * first));
       ctx.drawImage(body.plain, -body.w / 2, body.mid - body.foot, body.w, body.h);
-      ctx.globalAlpha = 1 - 0.55 * k;
-      ctx.drawImage(body.white, -body.w / 2, body.mid - body.foot, body.w, body.h);
+      ctx.globalAlpha = white;
+      if (white > 0.02) ctx.drawImage(body.white, -body.w / 2, body.mid - body.foot, body.w, body.h);
       ctx.restore();
     }
     ctx.globalAlpha = 1;

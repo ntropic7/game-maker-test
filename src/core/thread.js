@@ -15,7 +15,8 @@ import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
 import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower } from './items.js';
-import { KIT_RING, fuseExtra } from './kit.js';
+import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
+import { threadTouch } from './charTools.js';
 import { settle } from './terrain.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
@@ -82,7 +83,7 @@ export function threadLife(state) {
   const owned = state.cards?.owned?.threadLong || 0;
   // v0.21 다올 특기 긴 실(daolThread): 빛실 시간에 곱한다(meta 없으면 1)
   return (THREAD.lifetime + Math.min(THREAD.lifetimeVillagerMax, THREAD.lifetimePerVillager * state.line.length) + THREAD.lifetimePerLevel * owned
-    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread') * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.lifeMult : 1);
+    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread') * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.lifeMult : fuseExtra(state, 'silk', 'life', 1));
 }
 
 // 다올 빛실 단계 덤(1단계 = 0). 옛 실험 thread(피오)는 0
@@ -97,7 +98,7 @@ export function threadMax(state) {
 }
 // 실 길이 상한. v0.27 질긴 빛실(둘째 진화)은 상한도 늘어난다
 function threadCap(state) {
-  return THREAD.hardCap * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.capMult : 1);
+  return THREAD.hardCap * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.capMult : fuseExtra(state, 'silk', 'cap', 1));
 }
 
 export function updateThread(state, dt) {
@@ -158,6 +159,9 @@ function updateTangle(state, dt) {
   const tough = weaver && isFormB(state, 'silk'); // v0.27 질긴 빛실: 걸린 적이 잠깐 묶인다
   const burn = weaver ? WEAVER.trailDps * (1 + burnLevels) * gearMult(state, 'damage') * weaponPower(state, 'silk') * (tough ? WEAPON_FORMS.silk.burnScale : 1) * dt : 0;
   const bigBurn = weaver ? fuseExtra(state, 'silk', 'big', 1) : 1;
+  // v0.31 주워 쓰는 판: 닿는 순간은 한 방, 그 뒤로는 틱마다(charTools.threadTouch). 초당 피해는 카드에 적힌 수치 그대로다
+  const drafted = weaver && Boolean(state.draft);
+  const dps = drafted ? byLevel(TOOL_SPEC.silk.damage, weaponLevel(state, 'silk') || 1) * gearMult(state, 'damage') * weaponPower(state, 'silk') : 0;
   for (let i = points.length - 1; i >= 0; i -= 2) {
     const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
@@ -165,8 +169,12 @@ function updateTangle(state, dt) {
       if (!weaver && (enemy.kind !== 'moth' || enemy.tangledUntil >= until)) continue;
       const r = (enemy.kind === 'moth' && !weaver ? spec.range : range) + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, point.x, point.y) > r * r) continue;
-      if (enemy.kind === 'moth') enemy.tangledUntil = until;
-      if (weaver && enemy.burnT !== state.t && !haloHeld(state, enemy)) {
+      if (enemy.kind === 'moth' && !drafted) enemy.tangledUntil = until; // v0.31 실 위에 세워 두지 않고 느리게만 한다(threadTouch)
+      if (drafted) {
+        if (enemy.burnT === state.t || haloHeld(state, enemy)) continue;
+        enemy.burnT = state.t;
+        if (threadTouch(state, enemy, dps, point.x, point.y, bigBurn)) weaverKill(state, 'trail');
+      } else if (weaver && enemy.burnT !== state.t && !haloHeld(state, enemy)) {
         enemy.burnT = state.t;
         enemy.burnUntil = state.t + 0.2;
         if (tough) silkHold(state, enemy);
@@ -183,9 +191,12 @@ function updateTangle(state, dt) {
   if (weaver && boss && boss.state !== 'dead' && boss.state !== 'enter' && (boss.type !== 'heron' || heronDown)) {
     const reach = (range + boss.radius) ** 2;
     const bodyY = boss.type === 'heron' ? boss.y - 20 : boss.y - 30;
+    // v0.31 주워 쓰는 판은 틱마다 모아서 준다: 프레임마다 때리면 보스가 내내 하얗게 번쩍인다
+    if (drafted && state.t - (boss.silkT ?? -9) < TOOL_SPEC.silk.tick) return;
     for (let i = points.length - 1; i >= 0; i -= 4) {
       if (dist2(boss.x, bodyY, points[i].x, points[i].y) > reach) continue;
-      damageBoss(state, burn * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
+      boss.silkT = state.t;
+      damageBoss(state, (drafted ? dps * TOOL_SPEC.silk.tick : burn) * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
       break;
     }
   }
@@ -235,7 +246,7 @@ function placeField(state, { id, poly, cx, cy, r, baseKills = 0 }) {
     r *= scale;
   }
   const duration = weaver ? weaverFieldTime(state) : THREAD.ember.duration;
-  const dps = weaver ? weaverFieldDps(state) : THREAD.ember.dps;
+  const dps = weaver ? weaverFieldDps(state) * (state.draft ? KIT_RING_FIELD : 1) : THREAD.ember.dps;
   const max = weaver ? weaverFieldMax(state) : THREAD.ember.max;
   // v0.18 다올 장판 무기는 고리 하나에 겹친다(얼음·번개 단계를 장판에 붙인다)
   const ice = weaver ? weaponLevel(state, 'iceField') : 0;
@@ -811,6 +822,8 @@ function updateGuide(state, dt) {
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
+  // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
+  if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;
   const { player } = state;
   let sx = 0;
   let sy = 0;

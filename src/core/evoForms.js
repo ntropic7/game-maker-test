@@ -30,7 +30,7 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 > reach * reach) continue;
     const d = Math.sqrt(d2) || 1;
-    if (damageEnemy(state, enemy, damage * (enemy.midboss ? bossScale : 1), cause, (enemy.x - x) / d, (enemy.y - y) / d, knock)) kills++;
+    if (damageEnemy(state, enemy, damage * (enemy.midboss || enemy.radius >= 40 ? bossScale : 1), cause, (enemy.x - x) / d, (enemy.y - y) / d, knock)) kills++;
     else if (onHit) onHit(enemy);
   }
   const boss = evBoss(state);

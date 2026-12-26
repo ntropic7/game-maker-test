@@ -31,6 +31,46 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
   rec.at = state.t;
 }
 
+// ── v0.31 맞는 반응(오너 테스트 #10 "타격감 있는 이펙트가 없다") ──
+// 때린 것(한 방)과 스치는 것(불 · 안개 · 장판처럼 조금씩 계속 들어가는 피해)을 가른다.
+// 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
+// 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
+const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'spray', 'coil', 'halo', 'crater', 'fire', 'fog', 'stitch', 'veil', 'kiteLine']);
+const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08 });
+const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
+const HIT_TICK_SHOW = 0.5;
+function markHit(state, enemy, amount, cause, dirX, dirY) {
+  if (HIT_TICKS.has(cause) || cause.startsWith('el:') || (amount < enemy.maxHp * 0.02 && !enemy.midboss && !enemy.elite)) {
+    if (enemy.tickAt === undefined || state.t - enemy.tickAt > 1) {
+      enemy.tickAt = state.t;
+      enemy.tickSum = 0;
+    }
+    enemy.tickSum += amount;
+    if (state.t - enemy.tickAt < HIT_TICK_SHOW) return true;
+    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, cause });
+    enemy.tickAt = state.t;
+    enemy.tickSum = 0;
+    return true;
+  }
+  enemy.flash = 0.08;
+  let hx = dirX;
+  let hy = dirY;
+  if (!hx && !hy) {
+    hx = enemy.x - state.player.x;
+    hy = enemy.y - state.player.y;
+  }
+  const d = Math.hypot(hx, hy) || 1;
+  enemy.hitX = hx / d;
+  enemy.hitY = hy / d;
+  enemy.hitK = Math.min(1, 0.55 + (amount / Math.max(1, enemy.maxHp)) * 0.6);
+  const hold = HIT_STAGGER[enemy.kind];
+  if (hold && !enemy.midboss && !enemy.elite && !enemy.carrying && enemy.state !== 'telegraph' && enemy.state !== 'dash' && enemy.state !== 'charge' && !(enemy.staggerOk > state.t)) {
+    enemy.stagger = hold;
+    enemy.staggerOk = state.t + HIT_STAGGER_GAP;
+  }
+  return false;
+}
+
 // v0.27 막 보스가 순식간에 녹지 않게 넘치는 피해를 줄인다(config BOSS_SOAK). 새는 통: 찬 만큼이 초마다 비워진다
 // v0.28 주워 쓰는 판은 상한이 더 낮다(kit.KIT_SOAK). loose = 기절처럼 더 받는 때의 배율
 function soakBoss(state, b, amount, loose = 1) {
@@ -52,13 +92,13 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.sleep > 0) amount *= EVOLVE.chorus.damageTaken;
   // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐)
   if (enemy.shatter > 1 && enemy.frozenUntil > state.t) amount *= enemy.shatter;
-  // v0.27 거미줄 발자국(불씨 능력)에 걸린 적
+  // v0.27 끈끈이(불씨 능력)를 밟은 적
   if (enemy.snaredUntil > state.t) amount *= EMBER_POWERS.webs.hurt;
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
   if (enemy.shell && enemy.shell.on && cause !== 'burst') amount *= shellHit(state, enemy);
   if (enemy.midboss && cause !== 'burst' && state.night.acts) amount = soakBoss(state, enemy, amount);
   enemy.hp -= amount;
-  enemy.flash = 0.08;
+  const tick = markHit(state, enemy, amount, cause, dirX, dirY);
   if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);
   if (knockback && enemy.kind !== 'lump') {
     const ox = enemy.x;
@@ -68,14 +108,14 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
     if (state.terrain) settle(state, enemy, ox, oy, 'ground');
   }
   if (enemy.hp <= 0) {
-    killEnemy(state, enemy, cause);
+    killEnemy(state, enemy, cause, amount);
     return true;
   }
-  emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, kind: enemy.kind });
+  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, cause });
   return false;
 }
 
-export function killEnemy(state, enemy, cause) {
+export function killEnemy(state, enemy, cause, amount = 0) {
   if (enemy.dead) return;
   enemy.dead = true;
   if (cause !== 'dissolve') {
@@ -93,7 +133,7 @@ export function killEnemy(state, enemy, cause) {
   // v0.19: 보통 적을 쓰러뜨릴 때마다 온 화면을 멈추던 정지 프레임(0.035~0.06초)을 없앴다. 꼬리물이·재덩이·밤송이가 잦아지면
   // 조작이 계속 끊겼다(오너: 이동이 뻑뻑하다). 손맛은 렌더 쪽 번쩍임·흔들림이 맡는다. 우두머리만 짧게 멈춘다.
   if (cause !== 'dissolve' && enemy.elite) state.hitStop = Math.max(state.hitStop, 0.07);
-  emit(state, 'enemyKilled', { x: enemy.x, y: enemy.y, kind: enemy.kind, cause, combo: state.combo.count, elite: Boolean(enemy.elite) });
+  emit(state, 'enemyKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, cause, amount, hitX: enemy.hitX || 0, hitY: enemy.hitY || 0, combo: state.combo.count, elite: Boolean(enemy.elite) });
   if (cause !== 'dissolve') dropLoot(state, enemy, cause); // v0.19 빛 방울(pickups.js)
   // v0.27 불씨 능력이 읽는 쓰러진 자리(emberRun.readDead: 연쇄 폭발 · 불나방 친구)
   const embers = state.embers;
@@ -118,6 +158,6 @@ export function damageBoss(state, amount, cause, source = null) {
   if (state.draft) noteHit(state, boss, dealt, dealt, cause, source, false, true);
   boss.flash = 0.08;
   boss.damageTaken += dealt;
-  emit(state, 'bossHit', { x: boss.x, y: boss.y - 40, amount: Math.round(dealt), cause, stunned: boss.state === 'stun' });
+  emit(state, 'bossHit', { x: boss.x, y: boss.y - 40, amount: Math.round(dealt), real: dealt, cause, stunned: boss.state === 'stun' });
   return dealt;
 }

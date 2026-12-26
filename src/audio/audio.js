@@ -2345,22 +2345,12 @@ export function createAudio(options = {}) {
     toolSwat: (detail, listenerX) => {
       if (!canPlay('toolSwat', 260)) return;
       const pan = sidePan(detail, listenerX) * 0.5;
-      if (detail?.clap) { // 쌍파리채: 두 장이 마주치는 순간이라 바로, 더 낮고 굵게
-        thump(vary(150, 0.06), 58, 0.13, 0.3, 0, 0);
-        hiss({ dur: 0.07, vol: 0.075, type: 'highpass', freq: 1700, pan, pri: 0 });
-        return;
-      }
       hiss({ dur: 0.1, vol: 0.035, type: 'bandpass', freq: 900, to: 3000, q: 1, attack: 0.03, pan, pri: 0 });
       thump(vary(210, 0.08), 90, 0.06, 0.16, 0.07, 0);
       hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2200, delay: 0.07, pan, pri: 0 });
     },
-    toolGong: detail => {
+    toolGong: () => {
       if (!canPlay('toolGong', 700)) return;
-      if (detail?.bell) { // 범종: 낮고 길게
-        thump(92, 46, 0.16, 0.26, 0, 0);
-        [[98, 2.1, 0.05], [196, 1.5, 0.028], [262, 1, 0.015], [415, 0.7, 0.01], [587, 0.4, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.006), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 2.4, depth: 1.6 }, pri: 0 }));
-        return;
-      }
       thump(130, 70, 0.1, 0.16, 0, 0);
       [[174, 1.1, 0.034], [262, 0.8, 0.018], [471, 0.55, 0.012], [733, 0.3, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 5, depth: 2 }, pri: 0 }));
     },
@@ -2369,23 +2359,130 @@ export function createAudio(options = {}) {
       if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
       const pan = sidePan(detail, listenerX) * 0.4;
       if (id === 'spray') hiss({ dur: 0.22, vol: 0.022, type: 'highpass', freq: 3600, to: 5200, attack: 0.02, pan, pri: 0 });
+      else if (id === 'scatter') { // 펑!
+        thump(vary(176, 0.08), 58, 0.12, 0.17, 0, 0);
+        hiss({ dur: 0.1, vol: 0.06, type: 'bandpass', freq: 2100, to: 520, q: 0.7, attack: 0.002, pan, pri: 0 });
+      } else if (id === 'pong') tone({ freq: vary(880, 0.05), to: 610, type: 'triangle', dur: 0.06, vol: 0.036, attack: 0.001, pan, pri: 0 });
+      else if (id === 'twin') tone({ freq: vary(noteHz(19), 0.02), to: noteHz(12), type: 'triangle', dur: 0.07, vol: 0.014, attack: 0.002, pan, pri: 0 });
+      else if (id === 'needle') hiss({ dur: 0.11, vol: 0.03, type: 'highpass', freq: 3000, to: 6400, attack: 0.02, pan, pri: 0 });
+      else if (id === 'lasso') for (const d of [0, 0.09]) hiss({ dur: 0.1, vol: 0.028, type: 'bandpass', freq: 620, to: 1400, q: 1.3, attack: 0.04, delay: d, pan, pri: 0 });
+      else if (id === 'cart') { // 덜컹덜컹
+        thump(vary(120, 0.08), 62, 0.09, 0.16, 0, 0);
+        hiss({ dur: 0.8, vol: 0.03, type: 'lowpass', freq: 420, attack: 0.05, trem: { rate: 13, depth: 0.7 }, pan, pri: 0 });
+      } else if (id === 'blaze') hiss({ dur: 0.2, vol: 0.026, type: 'bandpass', freq: 300, to: 1000, q: 0.9, attack: 0.07, pan, pri: 0 });
       else hiss({ dur: 0.16, vol: 0.026, type: 'bandpass', freq: id === 'hoop' ? 500 : 800, to: id === 'boomerang' ? 2200 : 1500, q: 1.1, attack: 0.05, pan, pri: 0 });
     },
-    // v0.30 진화한 무기: 먹구름의 빗방울 · 여왕벌의 돌진 · 왕팽이가 벽을 치는 소리
-    toolRain: (detail, listenerX) => {
-      if (!canPlay('toolRain', 190)) return;
-      hiss({ dur: 0.08, vol: 0.016, type: 'bandpass', freq: vary(1700, 0.2), to: 700, q: 1.2, attack: 0.002, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
+    // v0.31 진화한 무기(core/casts.js). 나타나는 소리는 무엇이 오는지 알게(경적 · 휘파람 · 불길), 때리는 소리는 낮고 묵직하게
+    castStart: (detail, listenerX) => {
+      const kind = detail?.kind;
+      if (!canPlay(`castStart:${kind}`, 260)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      if (kind === 'truck') { // 빵빵 + 부릉
+        for (const d of [0, 0.15]) for (const freq of [392, 494]) tone({ freq, type: 'square', dur: 0.1, vol: 0.016, delay: d, filter: { freq: 1900 }, pan, pri: 1 });
+        tone({ freq: 62, to: 88, type: 'sawtooth', dur: 1.3, vol: 0.05, attack: 0.2, filter: { freq: 420 }, vib: { rate: 24, depth: 7 }, pan: -pan, panTo: pan, pri: 1 });
+      } else if (kind === 'moon') hiss({ dur: 0.42, vol: 0.055, type: 'bandpass', freq: 420, to: 1900, q: 1.2, attack: 0.12, pan, pri: 0 });
+      else if (kind === 'whale') { // 물 밑에서 올라오는 울음
+        tone({ freq: 108, to: 196, type: 'sine', dur: 0.5, vol: 0.075, attack: 0.16, vib: { rate: 5, depth: 8 }, pan, pri: 1 });
+        hiss({ dur: 0.4, vol: 0.03, type: 'lowpass', freq: 260, to: 900, attack: 0.2, pan, pri: 0 });
+      } else if (kind === 'vent') hiss({ dur: 0.24, vol: 0.035, type: 'lowpass', freq: 360, to: 160, attack: 0.03, pan, pri: 0 });
+      else if (kind === 'rocket') for (let i = 0; i < 3; i++) tone({ freq: vary(820 + i * 140, 0.06), to: 1900 + i * 160, type: 'sine', dur: 0.26, vol: 0.011, delay: i * 0.045, pan: pan + (i - 1) * 0.35, pri: 0 });
+      else if (kind === 'comet') {
+        hiss({ dur: 0.85, vol: 0.085, type: 'bandpass', freq: 2700, to: 340, q: 0.9, attack: 0.16, pan: -pan, panTo: pan, pri: 1 });
+        tone({ freq: 640, to: 130, type: 'sawtooth', dur: 0.75, vol: 0.02, filter: { freq: 1100 }, pan, pri: 0 });
+      } else if (kind === 'breath') hiss({ dur: 0.85, vol: 0.06, type: 'lowpass', freq: 380, to: 1700, attack: 0.07, trem: { rate: 19, depth: 0.45 }, pan, pri: 0 });
+      // 캐릭터 무기의 진화
+      else if (kind === 'bloom') { // 해바라기: 활짝 피며 씨를 쏟는다
+        [0, 4, 7].forEach((semi, i) => tone({ freq: noteHz(12 + semi), type: 'triangle', dur: 0.16, vol: 0.02, delay: i * 0.05, pan, pri: 0 }));
+        hiss({ dur: 0.7, vol: 0.034, type: 'bandpass', freq: 1500, to: 2600, q: 1, attack: 0.05, trem: { rate: 26, depth: 0.7 }, pan, pri: 0 });
+      } else if (kind === 'spear') { // 빛의 창: 챙
+        for (const [freq, vol] of [[1760, 0.018], [2637, 0.012]]) tone({ freq: vary(freq, 0.01), type: 'sine', dur: 0.34, vol, attack: 0.002, pan, pri: 0 });
+        hiss({ dur: 0.18, vol: 0.036, type: 'bandpass', freq: 900, to: 3400, q: 1.2, attack: 0.05, pan, pri: 0 });
+      } else if (kind === 'guardian') { // 수호신: 낮은 합창이 일어선다
+        for (const semi of [-12, -5, 0]) tone({ freq: noteHz(semi) * 0.985, to: noteHz(semi), type: 'triangle', dur: 0.8, vol: 0.026, attack: 0.12, pan, pri: 1 });
+      } else if (kind === 'flare') tone({ freq: noteHz(19), to: noteHz(26), type: 'sine', dur: 0.5, vol: 0.014, attack: 0.12, vib: { rate: 7, depth: 12 }, pan, pri: 0 });
+      else if (kind === 'sew') hiss({ dur: 0.9, vol: 0.026, type: 'bandpass', freq: 1300, q: 1.6, attack: 0.02, trem: { rate: 11, depth: 0.9 }, pan, pri: 0 }); // 재봉틀이 돈다
+      else if (kind === 'cradle') [0, 3, 7, 10].forEach((semi, i) => tone({ freq: noteHz(7 + semi), type: 'triangle', dur: 0.18, vol: 0.018, attack: 0.001, delay: i * 0.07, pan, pri: 0 })); // 실을 하나씩 건다
+      else if (kind === 'phoenix') { // 봉황의 울음과 날갯짓
+        tone({ freq: 740, to: 1480, type: 'sawtooth', dur: 0.36, vol: 0.022, attack: 0.05, filter: { type: 'bandpass', freq: 1700, q: 2 }, vib: { rate: 9, depth: 26 }, pan: -pan, panTo: pan, pri: 1 });
+        hiss({ dur: 0.9, vol: 0.05, type: 'lowpass', freq: 700, to: 1500, attack: 0.12, trem: { rate: 6, depth: 0.6 }, pan: -pan, panTo: pan, pri: 0 });
+      } else if (kind === 'house') tone({ freq: 760, to: 210, type: 'sine', dur: 0.55, vol: 0.03, attack: 0.04, pan, pri: 0 }); // 휘이익
+      else if (kind === 'train') { // 뿌우 + 칙칙폭폭
+        for (const freq of [523, 659, 784]) tone({ freq, type: 'square', dur: 0.42, vol: 0.011, attack: 0.03, filter: { freq: 1500 }, vib: { rate: 5, depth: 6 }, pan, pri: 1 });
+        hiss({ dur: 1.6, vol: 0.055, type: 'lowpass', freq: 900, attack: 0.1, trem: { rate: 8, depth: 0.85 }, pan: -pan, panTo: pan, pri: 1 });
+      }
     },
-    queenDash: (detail, listenerX) => {
-      if (!canPlay('queenDash', 260)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      tone({ freq: vary(185, 0.06), to: 320, type: 'sawtooth', dur: 0.24, vol: 0.017, attack: 0.02, filter: { type: 'bandpass', freq: 950, q: 1.4 }, vib: { rate: 28, depth: 14 }, pan, pri: 0 });
-      hiss({ dur: 0.2, vol: 0.024, type: 'bandpass', freq: 700, to: 2300, q: 1.1, attack: 0.06, pan, pri: 0 });
+    castHit: (detail, listenerX) => {
+      const kind = detail?.kind;
+      if (!canPlay(`castHit:${kind}`, kind === 'lava' || kind === 'stab' ? 90 : kind === 'rocket' || kind === 'post' ? 110 : 160)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      if (kind === 'hands') { // 짝!
+        thump(vary(150, 0.05), 46, 0.2, 0.44, 0, 1);
+        hiss({ dur: 0.085, vol: 0.13, type: 'highpass', freq: 1300, pan, pri: 1 });
+      } else if (kind === 'club') { // 뚝딱!
+        thump(vary(118, 0.05), 36, 0.24, 0.48, 0, 1);
+        for (const [freq, d] of [[620, 0], [880, 0.09]]) tone({ freq: vary(freq, 0.02), type: 'triangle', dur: 0.07, vol: 0.04, delay: d, pan, pri: 1 });
+        hiss({ dur: 0.12, vol: 0.06, type: 'lowpass', freq: 1700, to: 260, pan, pri: 0 });
+      } else if (kind === 'bell') { // 범종: 낮고 길게
+        thump(92, 44, 0.18, 0.34, 0, 1);
+        [[98, 2.4, 0.07], [196, 1.7, 0.038], [262, 1.1, 0.02], [415, 0.8, 0.013], [587, 0.45, 0.009]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.006), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 2.4, depth: 1.6 }, pri: 1 }));
+      } else if (kind === 'whale') { // 첨벙
+        thump(vary(detail.down ? 128 : 104, 0.05), 34, 0.28, detail.down ? 0.34 : 0.44, 0, 1);
+        hiss({ dur: 0.5, vol: 0.095, type: 'bandpass', freq: 1500, to: 420, q: 0.7, attack: 0.006, pan, pri: 1 });
+      } else if (kind === 'vent') { // 쿠구궁
+        thump(88, 28, 0.42, 0.56, 0, 2);
+        hiss({ dur: 0.6, vol: 0.11, type: 'lowpass', freq: 2300, to: 170, attack: 0.005, pan, pri: 1 });
+      } else if (kind === 'lava') {
+        thump(vary(172, 0.08), 58, 0.11, 0.19, 0, 0);
+        hiss({ dur: 0.13, vol: 0.032, type: 'lowpass', freq: 1500, to: 280, pan, pri: 0 });
+      } else if (kind === 'rocket') { // 펑, 자글자글
+        thump(vary(196, 0.08), 64, 0.12, 0.23, 0, 0);
+        [0.05, 0.1, 0.17, 0.25].forEach((d, i) => hiss({ dur: 0.03, vol: 0.026 - i * 0.004, type: 'highpass', freq: 3000 + i * 500, delay: d, pan: pan + (i % 2 ? 0.3 : -0.3), pri: 0 }));
+      // 캐릭터 무기
+      } else if (kind === 'snipe') { // 탕!
+        thump(vary(210, 0.04), 50, 0.17, 0.26, 0, 1);
+        hiss({ dur: 0.2, vol: 0.1, type: 'bandpass', freq: 3600, to: 700, q: 0.6, attack: 0.001, pan, pri: 1 });
+      } else if (kind === 'post') { // 핀볼 기둥: 땡 + 펑
+        for (const [freq, vol] of [[1318, 0.03], [1976, 0.018]]) tone({ freq: vary(freq, 0.03), type: 'triangle', dur: 0.22, vol, attack: 0.001, pan, pri: 0 });
+        thump(vary(160, 0.08), 60, 0.12, 0.2, 0, 0);
+      } else if (kind === 'guardian') { // 큰 지팡이가 쓸고 지나간다
+        hiss({ dur: 0.34, vol: 0.09, type: 'bandpass', freq: 260, to: 1300, q: 0.8, attack: 0.09, pan, pri: 1 });
+        thump(vary(116, 0.05), 38, 0.22, 0.4, 0.04, 1);
+      } else if (kind === 'field' || kind === 'garden') { // 장판이 바닥에 깔린다
+        thump(vary(140, 0.06), 62, 0.1, 0.18, 0, 0);
+        hiss({ dur: 0.18, vol: 0.036, type: 'lowpass', freq: 1200, to: 320, attack: 0.004, pan, pri: 0 });
+      } else if (kind === 'petal') {
+        tone({ freq: vary(700, 0.1), to: 330, type: 'sine', dur: 0.1, vol: 0.03, pan, pri: 0 });
+        hiss({ dur: 0.16, vol: 0.03, type: 'highpass', freq: 2600, to: 4600, attack: 0.02, pan, pri: 0 });
+      } else if (kind === 'stab') { // 탁
+        thump(vary(240, 0.06), 100, 0.12, 0.09, 0, 0);
+        hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2800, attack: 0.001, pan, pri: 0 });
+      } else if (kind === 'seam') { // 실을 죽 당긴다
+        hiss({ dur: 0.2, vol: 0.05, type: 'bandpass', freq: 900, to: 3200, q: 1.6, attack: 0.05, pan, pri: 0 });
+        thump(vary(140, 0.05), 56, 0.14, 0.2, 0.14, 0);
+      } else if (kind === 'lasso' || kind === 'cradle') { // 꽉 조인다
+        const big = kind === 'cradle';
+        tone({ freq: big ? 190 : 230, to: big ? 420 : 460, type: 'sawtooth', dur: 0.1, vol: 0.022, filter: { type: 'bandpass', freq: 900, q: 2 }, pan, pri: 0 });
+        thump(vary(big ? 122 : 150, 0.05), big ? 42 : 58, big ? 0.2 : 0.14, big ? 0.32 : 0.22, 0.05, big ? 1 : 0);
+      } else if (kind === 'feather') {
+        thump(vary(168, 0.08), 64, 0.09, 0.16, 0, 0);
+        tone({ freq: vary(noteHz(24), 0.03), type: 'sine', dur: 0.2, vol: 0.012, pan, pri: 0 });
+      } else if (kind === 'anvil') { // 쿵 + 땡
+        thump(vary(112, 0.05), 38, 0.22, 0.34, 0, 1);
+        for (const [freq, dur, vol] of [[931, 0.5, 0.034], [1489, 0.32, 0.02], [2217, 0.2, 0.012]]) tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.001, pan, pri: 1 });
+      } else if (kind === 'house') { // 쿠웅: 두 번째는 조금 작게
+        const k = detail.second ? 0.6 : 1;
+        thump(86, 26, 0.42 * k, 0.6, 0, 2);
+        hiss({ dur: 0.5, vol: 0.1 * k, type: 'lowpass', freq: 1500, to: 160, attack: 0.004, pan, pri: 1 });
+      } else if (kind === 'cart') { // 와장창
+        thump(vary(138, 0.06), 50, 0.16, 0.24, 0, 0);
+        [0, 0.05, 0.11].forEach((d, i) => tone({ freq: vary(420 - i * 70, 0.1), to: 180, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1300 }, delay: d, pan: pan + (i - 1) * 0.25, pri: 0 }));
+      }
     },
-    toolShock: (detail, listenerX) => {
-      if (!canPlay('toolShock', 220)) return;
-      thump(vary(125, 0.06), 42, 0.15, 0.25, 0, 0);
-      hiss({ dur: 0.16, vol: 0.04, type: 'lowpass', freq: 1900, to: 260, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
+    toolPop: (detail, listenerX) => { // 비눗방울이 터진다
+      if (!canPlay('toolPop', 130)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      tone({ freq: vary(560, 0.08), to: 1150, type: 'sine', dur: 0.07, vol: 0.045, pan, pri: 0 });
+      thump(vary(190, 0.08), 84, 0.07, 0.15, 0.015, 0);
     },
     elZap: (detail, listenerX) => {
       if (!canPlay('elZap', detail?.solo ? 90 : 170)) return;

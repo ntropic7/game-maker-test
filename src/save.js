@@ -50,7 +50,7 @@ export function defaultProfile() {
     windows: 0,
     met: Object.fromEntries(NAMED_IDS.map(id => [id, false])),
     records: { fastestDawn: null, maxLine: 0, maxBurstKills: 0, goldReturns: 0, maxK: 0 },
-    settings: { music: true, sfx: true, shake: true, vibrate: true }, // v0.20 진동(햅틱)
+    settings: { music: true, sfx: true, shake: true, vibrate: true, numbers: true }, // v0.20 진동(햅틱) · v0.31 피해 숫자
     history: [],
     // v0.13 가산 필드: 밤별 기록과 열림
     unlocked: { ferry: false },
@@ -240,6 +240,7 @@ export function normalizeProfile(raw) {
       sfx: raw.settings?.sfx !== false,
       shake: raw.settings?.shake !== false,
       vibrate: raw.settings?.vibrate !== false,
+      numbers: raw.settings?.numbers !== false,
     },
     history: Array.isArray(raw.history) ? raw.history.filter(entry => entry && typeof entry === 'object').slice(-SAVE_HISTORY_MAX) : [],
     gold: Object.fromEntries(CODEX_GOLD.map(id => [id, Boolean(raw.gold?.[id])])),
@@ -341,9 +342,11 @@ export function planNight(profile) {
   return { firstNight: false, event, slot80 };
 }
 
+// v0.31 이름이 바뀐 무기 id(벌집 → 비눗방울): 옛 저장의 열린 무기 · 강화 · 도감 칸을 그대로 잇는다
+const saveRename = text => text.replaceAll('"hive"', '"bubble"').replaceAll('"hive:', '"bubble:');
 export function loadProfile(storage) {
   try {
-    return normalizeProfile(JSON.parse(storage.getItem(SAVE_KEY) || 'null'));
+    return normalizeProfile(JSON.parse(saveRename(storage.getItem(SAVE_KEY) || 'null')));
   } catch {
     return defaultProfile();
   }
@@ -584,7 +587,7 @@ function recordFound(next, summary) {
   for (const [kind, count] of Object.entries(summary.kinds || {})) if (count > 0) light('monsters', kind, MONSTER_NAMES[kind] || kind);
   if (summary.bossDefeatedAt != null) light('monsters', 'beetle', MONSTER_NAMES.beetle);
   for (const [id, level] of Object.entries(summary.items || summary.weapons || {})) if (level > 0) light('items', id, (kitDef(id) || ITEM_BY_ID[id] || { name: id }).name);
-  for (const item of summary.fusions || []) light('fusions', `${item.weapon}:${item.el}`, fusedName(item.weapon, item.el));
+  for (const item of summary.fusions || []) light('fusions', `${item.weapon}:${item.el}`, fusedName(item.weapon));
   // 진화에 쓴 속성은 사라져 items에 안 남는다
   for (const item of summary.fusions || []) light('items', item.el, kitDef(item.el).name);
   const char = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';

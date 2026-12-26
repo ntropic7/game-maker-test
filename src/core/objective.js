@@ -37,7 +37,7 @@ export function objectiveFor(state) {
   if (enemies.some(enemy => enemy.kind === 'gnawer' && !enemy.dead && enemy.state === 'gnaw')) return objMake('gnawer', OBJ_TEXT.gnawer, 'danger', 'gnawer');
   // 진화: 무기 5단계 + 속성 3단계가 되면 등대로 들어가라고 한 줄(그림은 그 무기, 테두리는 그 속성)
   const pair = nextFuse(state);
-  if (pair) return objMake(`fuse:${pair.weapon}:${pair.el}`, OBJ_TEXT.fuse, 'gold', 'star', { fuse: { weapon: pair.weapon, el: pair.el, name: fusedName(pair.weapon, pair.el) } });
+  if (pair) return objMake(`fuse:${pair.weapon}:${pair.el}`, OBJ_TEXT.fuse, 'gold', 'star', { fuse: { weapon: pair.weapon, el: pair.el, name: fusedName(pair.weapon) } });
   if (state.dawnBlocked) return objMake('goal', OBJ_TEXT.goal.replace('{n}', String(Math.max(1, missionGoal(state) - (state.stats.banked || 0)))), 'gold', 'people');
   if (state.nuri) return objMake('nuri', OBJ_TEXT.nuri, 'gold', 'sun');
   return null;

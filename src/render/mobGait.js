@@ -26,12 +26,13 @@ const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
 const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08 });
-// 맞는 순간 때린 쪽 반대로 튕기며 젖혀지는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
-const MG_JOLT = 0.17;
+// 맞는 순간 밀리고 눌리는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
 const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);
+let mgState = 0; // 판의 시각: 떠오름(enemy.tossAt)은 화면 시계가 아니라 판의 시각으로 적힌다
+export const mobTime = t => { mgState = t; };
 
 // 돌려주는 것: step = 굽는 장 번호, f = 그 장의 자리(0~8), p = 돈 바퀴 수, dir = 보는 쪽, wide = 돌아설 때의 몸 너비,
 // tilt = 기울기(보는 쪽 기준, +는 머리를 숙임), ox · oy = 그리는 자리의 밀림, tall = 서 있을 때의 숨, thud = 이번 프레임에 발을 쿵 디뎠다
@@ -101,12 +102,31 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
     g.thud = (was < 0.84 && lap >= 0.84) || (kind === 'lump' && was < 0.34 && lap >= 0.34);
     g.foot = kind === 'lump' ? (lap < 0.5 ? -1 : 1) : 0;
   }
+  // 고래 · 방망이 · 토네이도에 떠오른 몹: 몸이 솟으며 한 바퀴 돌고 떨어진다(그림자는 castFx가 땅에 그린다)
+  g.up = 0;
+  if (e.tossAt !== undefined) {
+    const k = (mgState - e.tossAt) / e.tossFor;
+    if (k > 0 && k < 1) {
+      const spin = ((e.id || 0) % 2 ? 1 : -1) * k * k * (3 - 2 * k) * (e.tossH > 26 ? TAU : 0.7 * Math.sin(k * Math.PI));
+      // 그림은 발밑을 축으로 돈다: 몸 한가운데를 축으로 도는 것처럼 되돌려 놓는다
+      const mid = (e.radius || 14) * 0.95;
+      g.up = e.tossH * 4 * k * (1 - k) + mid * (1 - Math.cos(spin));
+      g.oy -= g.up;
+      g.ox -= mid * Math.sin(spin) * g.dir;
+      g.tilt += spin;
+    }
+  }
   const hit = vxHitState(e, now);
-  if (hit.age < MG_JOLT && !frozen) {
-    const q = (1 - hit.age / MG_JOLT) ** 2 * (hit.soft ? 0.4 : 1) * (MG_LIGHT[kind] || 0.8);
-    g.ox += hit.kx * 9 * q * size;
-    g.oy += hit.ky * 6 * q * size - 2.5 * q * size;
-    g.tilt += hit.kx * g.dir * 0.36 * q; // 앞에서 맞으면 고개가 젖혀지고, 뒤에서 맞으면 앞으로 숙는다
+  if (hit.push > 0.02 && !frozen) {
+    // 맞은 쪽으로 밀리며 납작 눌렸다가 되튕긴다. 가벼운 몹은 크게, 무거운 몹은 조금
+    const light = MG_LIGHT[kind] || 0.8;
+    const q = hit.push * light;
+    const bend = hit.bend * light;
+    g.ox += hit.kx * 11 * q * size;
+    g.oy += hit.ky * 7 * q * size;
+    g.tilt += hit.kx * g.dir * 0.42 * q; // 앞에서 맞으면 고개가 젖혀지고, 뒤에서 맞으면 앞으로 숙는다
+    g.wide *= 1 + 0.32 * bend;
+    g.tall *= 1 - 0.27 * bend;
   }
   return g;
 }

@@ -1153,7 +1153,7 @@ export const WEAPON_FORMS = Object.freeze({
   blaze: Object.freeze({ every: 1.1, retry: 0.3, radius: 52, damage: 60, bossScale: 1.4, stun: 0.35 }), // 불기둥: 장판마다 every초에 하나 솟는다
   iceField: Object.freeze({ radius: 84, delay: 0.24, gens: 3, gap: 3, damage: 24, seeds: 18, time: 1.6 }), // 번지는 얼음: 언 적 둘레가 delay초 뒤 차례로 언다(gens번)
   zapField: Object.freeze({ every: 0.4, half: 26, damage: 26, bossScale: 1.2, reach: 640, hero: 460 }), // 번개 그물: 장판 가운데끼리(가까우면 다올까지) 잇는다
-  turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 50, bossScale: 2, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
+  turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 50, bossScale: 4.5, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
   mine: Object.freeze({ pieces: 4, reach: 92, delay: 0.42, radiusScale: 0.62, damageScale: 0.8 }), // 튀는 지뢰: 작은 지뢰 넷이 튀어 나가 한 번 더
   totem: Object.freeze({ pull: 175, speed: 64, swirl: 46, heavy: 0.4, lifeMult: 2, damageScale: 1.15 }), // 회오리 토템: 끌어당기며 돌린다
   scarecrow: Object.freeze({ speed: 60, look: 400, near: 118, stomp: 0.8, stompR: 60, stompDamage: 34, hpMult: 1.6, lifeAdd: 6, burstScale: 1.3, retarget: 0.6 }), // 걷는 허수아비

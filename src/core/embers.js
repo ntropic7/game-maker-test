@@ -16,15 +16,15 @@ export const EMBER_LIST = Object.freeze([
   ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
   ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변도 폭발합니다', '많이 구출할수록 오래갑니다'),
   ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
-  ebDef('friend', '길들인 나방', '죽은 나방이 가끔 내 편이 됩니다', '내 주위를 돌다가 적에게 돌진합니다', { step: 1 }),
+  ebDef('friend', '빛 구슬', '잡은 나방이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
   ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
   ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적 +12%', '', { step: 2 }),
   ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
   ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
-  ebDef('spikes', '가시 갑옷', '6초마다 사방으로 가시를 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
-  ebDef('roller', '구르는 밤송이', '불붙은 밤송이가 화면을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
-  ebDef('webs', '거미줄', '지나간 자리에 거미줄을 남깁니다', '걸린 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
-  ebDef('brood', '새끼 거미', '새끼 거미 세 마리가 따라다니면서 적을 뭅니다', '', { boss: 'queenSpider' }),
+  ebDef('spikes', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
+  ebDef('roller', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
+  ebDef('webs', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
+  ebDef('brood', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries(EMBER_LIST.map(item => [item.id, item])));
 

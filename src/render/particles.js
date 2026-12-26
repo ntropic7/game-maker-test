@@ -2,7 +2,7 @@
 // v0.29: 불티 · 고리 · 연기 · 파편을 모두 빛 더하기 대신 제 색의 모양으로 그린다(vfxArt.js와 같은 결). 더하기는 번짐(glow)에만 쓴다.
 import { TAU } from '../core/math.js';
 import { itHeartSprite } from './itemArt.js';
-import { vxBand, vxBoomAlpha, vxBoomStep, vxHitFrames, vxPuffFrames } from './vfxArt.js';
+import { vxBand, vxBoomAlpha, vxBoomStep, vxHitFrames, vxIsBoom, vxPuffFrames } from './vfxArt.js';
 
 const glowCache = new Map();
 
@@ -160,10 +160,10 @@ export function createParticles(capacity = 1800) {
       } else if (p.kind === 'anim') {
         const frames = p.frames;
         if (!frames) continue;
-        const boom = frames.length === 7; // 터짐 그림은 제 빠르기로 넘긴다(vfxArt.vxBoomStep)
-        const at = boom ? vxBoomStep(t) : Math.min(frames.length - 1, Math.floor(t * frames.length));
+        const boom = vxIsBoom(frames); // 터짐 그림은 제 빠르기로 넘긴다(vfxArt.vxBoomStep)
+        const at = boom ? vxBoomStep(t, frames.length) : Math.min(frames.length - 1, Math.floor(t * frames.length));
         const image = frames[at];
-        ctx.globalAlpha = p.alpha * (boom ? vxBoomAlpha(at) : 1);
+        ctx.globalAlpha = p.alpha * (boom ? vxBoomAlpha(at, frames.length) : 1);
         if (p.rotation) {
           ctx.save();
           ctx.translate(p.x, p.y);

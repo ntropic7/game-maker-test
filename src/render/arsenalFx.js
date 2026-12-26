@@ -22,12 +22,12 @@ import { starSprite } from './golden.js';
 import { rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
 import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
 import { kiCanvas } from './kitIcon.js';
+import { lyStar } from './toolLight.js';
 
 const AX_INK = '#140f1f';
 const AX_WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
 const AX_DAOL = 4; // AX_WEAPONS 앞 넷은 피오, 다음 넷은 다올(장판), 끝 넷은 도담(설치)
-const AX_DASH = [7, 7]; // 점선(프레임마다 배열을 새로 만들지 않게)
-const AX_DASH_FUSE = [4, 5];
+const AX_DASH_FUSE = [4, 5]; // 점선(프레임마다 배열을 새로 만들지 않게)
 const AX_NO_DASH = [];
 // 진화 변신 색: a = 고리·불티, b = 심·섬광, star = 별 조각 빛깔
 const AX_EVO_LOOK = {
@@ -370,7 +370,7 @@ export function axShardSprite() {
   return canvas;
 }
 
-export function createArsenalFx({ ctx, camera, particles, sprites }) {
+export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
   let clock = 0;
   let busy = 0;
   // 진화 지켜보기: 무기마다 켜졌는지(판 시작 뒤 첫 갱신에 채운다)
@@ -379,7 +379,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   const impacts = axPool(14); // 별똥별 충돌
   const warns = axPool(12); // 별똥별 예고(state.meteors가 없을 때만 사건으로)
   const flourishes = axPool(10); // 진화 변신
-  const scareBursts = axPool(6); // 허수아비 불타 터짐
   const scareGhosts = axPool(4); // 타며 주저앉는 허수아비
   const pools = axPool(18); // 불바다 불 웅덩이(상태 state.thread.pools가 없을 때만 사건으로)
   const bornAt = new WeakMap(); // 상태 물건(불 웅덩이·불 고리) → 처음 본 렌더 시각(켜지는 연출)
@@ -395,7 +394,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   const killCauses = new Set(['meteor', 'halo', 'fireflyBurst', 'starWrap', 'emberPool', 'iceShard', 'thunder', 'phoenix', 'scarecrow']);
 
   function reset() {
-    for (const pool of [impacts, warns, flourishes, scareBursts, scareGhosts, pools, thunders, sparkles]) for (const item of pool) item.on = false;
+    for (const pool of [impacts, warns, flourishes, scareGhosts, pools, thunders, sparkles]) for (const item of pool) item.on = false;
     scareSeen.clear();
     readySince.clear();
     evoReady = false;
@@ -507,15 +506,11 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     it.level = level;
     it.color = rxFusedColor(state, 'meteor') || (evo ? '#9fb8ff' : 'gold');
     const q = 1 - busy * 0.5;
-    // v0.23 PM: 불티 (10 + 단계×4) → (4 + 단계), 날리는 금별 (2 + 단계)개 → 단계 3부터 1개, 검은 파편·연기는 뺐다(적을 가렸다)
+    // v0.23 PM: 불티 (10 + 단계×4) → (4 + 단계), 날리는 금별은 뺐다(v0.31), 검은 파편·연기는 뺐다(적을 가렸다)
     if (evo) {
       p.burst(x, y - 6, Math.round(3 * q), { kind: 'spark', color: '#dfe8ff', speed: 200, life: 0.22, size: 1.8 });
     } else {
       p.burst(x, y - 6, Math.round((4 + level) * q), { kind: 'spark', color: '#ffe08a', speed: 220 + level * 20, life: 0.28, size: 2 });
-      if (level >= 3 && q === 1) {
-        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
-        p.spawn({ kind: 'image', image: starSprite('gold', Math.floor(Math.random() * 6)), x, y: y - 8, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, size: 6, endSize: 1, life: 0.4, drag: 2.2, gravity: 200 });
-      }
       // 3단계 큰 별똥별이 여럿을 한꺼번에 쓰러뜨릴 때만 살짝 흔든다(자주 떨어지므로 아껴 쓴다). v0.23 PM: 2마리·0.08 → 3마리·0.05
       if (level >= 3 && (event.kills || 0) >= 3) addTrauma(camera, 0.05);
     }
@@ -608,15 +603,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   function onScareBurst(event, state) {
     const evo = event.evolved != null ? Boolean(event.evolved) : axEvolved(state, 'scarecrow');
     const r = event.r || 60;
-    const b = axTake(scareBursts);
-    b.on = true;
-    b.t = 0;
-    b.dur = 0.55;
-    b.x = event.x;
-    b.y = event.y;
-    b.r = r;
-    b.evolved = evo;
-    b.seed = Math.random() * TAU;
+    strikes.strike(event.x, event.y - 12, r * 0.86, rxFusedColor(state, 'scarecrow') || 'light', { power: 1.5, dust: 8 });
     if (!event.second) {
       // 타며 주저앉는 잔상(도깨비 허수아비의 두 번째 터짐은 빈자리라 잔상 없음). 불 고리는 상태 builds.fires(kind 'ring')로 그린다.
       const g = axTake(scareGhosts);
@@ -630,11 +617,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     }
     const p = particles;
     const q = 1 - busy * 0.45;
-    const fire = evo ? '#7fc8ff' : '#ff9a3c';
-    p.burst(event.x, event.y - 22, Math.round(14 * q), { kind: 'shard', color: '#efd682', speed: 260, life: 0.8, size: 2.8, gravity: 380, spin: 10, additive: false });
-    p.burst(event.x, event.y - 22, Math.round(18 * q), { kind: 'spark', color: fire, speed: 320, life: 0.45, size: 2.6 });
-    p.burst(event.x, event.y - 18, Math.round(10 * q), { kind: 'glow', color: evo ? '#5fb0ff' : '#ff8a3d', speed: 110, life: 0.7, size: 6, gravity: -110 });
-    p.burst(event.x, event.y - 10, 5, { kind: 'smoke', color: 'rgba(56,44,44,0.5)', speed: 70, life: 0.9, size: 10, endSize: 22, additive: false, gravity: -30 });
+    p.burst(event.x, event.y - 22, Math.round(16 * q), { kind: 'shard', color: '#efd682', speed: 300, life: 0.7, size: 3, gravity: 420, spin: 10, additive: false }); // 지푸라기
     addTrauma(camera, Math.min(0.26, 0.12 + (event.kills || 0) * 0.015));
   }
 
@@ -668,8 +651,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     const y = event.y - 14;
     switch (event.cause) {
       case 'meteor':
-        p.spawn({ kind: 'image', image: starSprite('gold', Math.floor(Math.random() * 6)), x, y, vy: -50, size: 7, endSize: 1, life: 0.4, drag: 2 });
-        return true;
+        return true; // 터짐 그림이 이미 크다: 별 조각까지 날리면 어수선하다(v0.31)
       case 'thunder':
         p.burst(x, y, 4, { kind: 'spark', color: '#fff2b0', speed: 240, life: 0.22, size: 2 });
         return true;
@@ -806,7 +788,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     busy = busyNow;
     axAge(impacts, dt);
     axAge(warns, dt);
-    axAge(scareBursts, dt);
     axAge(scareGhosts, dt);
     axAge(pools, dt);
     axAge(thunders, dt);
@@ -914,7 +895,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     }
     if (builds) forGlowing(builds, state, (item) => lighting.add(item.x, item.y - 20, 110, 0.9));
     for (const th of thunders) if (th.on) lighting.add(th.x, th.y - 10, th.r * 1.8, 1 - th.t / th.dur);
-    for (const b of scareBursts) if (b.on) lighting.add(b.x, b.y - 10, b.r * 1.6, 1 - b.t / b.dur);
     for (const f of flourishes) if (f.on && f.t > AX_EVO_BANG) lighting.add(f.x, f.y, f.main ? 180 : 90, 1 - (f.t - AX_EVO_BANG) / (f.dur - AX_EVO_BANG));
   }
 
@@ -1208,21 +1188,11 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
       if (!isOnScreen(camera, sc.x, sc.y, taunt * 0.6)) continue;
       const rec = scareSeen.get(sc.id);
       const s = scareScale(state, evo) * axPop(rec ? clock - rec.born : 1, 0.32) * (1 + 0.14 * repairK(sc, state.t));
-      // 끝 고리(끌어모으는 범위)
-      ctx.globalAlpha = 0.16;
-      ctx.strokeStyle = tint;
-      ctx.lineWidth = 2;
-      ctx.setLineDash(AX_DASH);
-      ctx.lineDashOffset = clock * 18;
-      ctx.beginPath();
-      ctx.arc(sc.x, sc.y, taunt, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash(AX_NO_DASH);
       // 맥박: 바깥에서 안으로 조여 드는 고리 한 줄(끌어당김)
       const ph = (Math.max(0, clock - (rec ? rec.born : -9) - 0.7) * 0.7) % 1; // 세운 순간의 고리가 걷힌 뒤부터
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      vxBand(ctx, sc.x, sc.y, lerp(taunt, 26, easeOutCubic(ph)), 4, tint, 0.45 * Math.sin(ph * Math.PI));
+      vxBand(ctx, sc.x, sc.y, lerp(taunt, 26, easeOutCubic(ph)), 3, tint, 0.26 * Math.sin(ph * Math.PI));
       ctx.globalCompositeOperation = 'screen';
       // 등불(허수아비와 같은 기울기로 돌린 자리). 2단계부터 왼팔 등불도.
       const rot = scareRot(sc, state, rec);
@@ -1322,20 +1292,17 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
     if (!isOnScreen(camera, hx, hy, 80)) return;
     // v0.21 4·5단계 별똥이 더 크다. v0.23 PM: 크기 차 1~1.55 → 1~1.2, 꼬리 (50 + 90k) → (26 + 40k), 굵기 14 → 9
     const size = evo ? 0.75 : level >= 5 ? 1.2 : level >= 4 ? 1.16 : level >= 3 ? 1.12 : level >= 2 ? 1.05 : 1;
-    vxDrawBolt(ctx, hx, hy, ex - sx, ey - sy, (evo ? 5 : 6.4) * size, color, (evo ? 1.2 : 1) * (0.9 + 0.7 * k));
-    const hs = (evo ? 6 : 9) * size * (0.92 + 0.08 * Math.sin(clock * 30 + id));
-    ctx.drawImage(starSprite(evo ? 'silver' : 'gold', Math.floor(clock * 16 + id) % 6), hx - hs, hy - hs, hs * 2, hs * 2);
+    lyStar(ctx, hx, hy, (evo ? 8 : 11.5) * size, Math.atan2(ey - sy, ex - sx), clock + id, 0.7 + 0.6 * k, vxPalette(color === 'gold' ? 'light' : color));
   }
 
   // ── 폭발·입자 위: 별똥별 충돌, 허수아비 터짐, 얼음 조각, 천둥 벼락, 진화 변신, 고쳐 세움 ──
   function drawFx(state) {
-    const any = axAny(impacts) || axAny(scareBursts) || axAny(thunders) || axAny(flourishes) || axAny(sparkles);
+    const any = axAny(impacts) || axAny(thunders) || axAny(flourishes) || axAny(sparkles);
     if (!any) return;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const it of impacts) if (it.on) paintImpact(it);
-    for (const b of scareBursts) if (b.on) paintScareBurst(b);
     for (const th of thunders) if (th.on) paintThunder(th);
     for (const s of sparkles) if (s.on) paintSparkle(s);
     for (const f of flourishes) if (f.on) paintFlourish(f);
@@ -1345,25 +1312,6 @@ export function createArsenalFx({ ctx, camera, particles, sprites }) {
   // v0.29: 번쩍임과 고리 둘 → 작은 터짐 그림 하나(짧게: 떨어진 자리의 몹이 바로 다시 보여야 한다)
   function paintImpact(it) {
     vxBoom(ctx, it.x, it.y - 4, it.r * (it.evolved ? 0.5 : 0.68), clamp(it.t / it.dur, 0, 0.999), it.color, 0.4);
-  }
-
-  // 허수아비 불타 터짐: 불꽃 혀가 둘레를 따라 서서 퍼지는 고리 + 안쪽 섬광
-  function paintScareBurst(b) {
-    const k = clamp(b.t / b.dur, 0, 0.999);
-    const fade = 1 - k;
-    const rr = lerp(16, b.r, easeOutCubic(Math.min(1, k * 1.4)));
-    const color = b.evolved ? '#5fb4ff' : 'fire';
-    vxBand(ctx, b.x, b.y, rr, 12 * fade + 1.6, color, Math.min(1, fade * 1.5) * 0.85);
-    vxBoom(ctx, b.x, b.y - 16, b.r * 0.66, Math.min(0.999, k * 1.3), color, 0.34);
-    const flame = rxFlameSprite(b.evolved ? 'blue' : false);
-    const n = busy > 0.5 ? 8 : 12;
-    ctx.globalAlpha = Math.min(1, fade * 1.6);
-    for (let i = 0; i < n; i++) {
-      const a = b.seed + (i / n) * TAU;
-      const fh = 19 * (0.7 + 0.3 * axHash(i, b.seed)) * (0.5 + 0.5 * fade);
-      ctx.drawImage(flame, b.x + Math.cos(a) * rr - fh * 0.31, b.y + Math.sin(a) * rr - fh * 0.92, fh * 0.62, fh);
-    }
-    ctx.globalAlpha = 1;
   }
 
   // 눈보라 얼음 조각(코어 탄 from 'iceShard'): 날아가는 쪽으로 돌린 얼음 조각 + 짧은 서리 꼬리

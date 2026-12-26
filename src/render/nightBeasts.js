@@ -711,7 +711,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function note(e, kind, pose, f, dir, s, k, alt) {
     let r = recs[recN];
     if (!r) {
-      r = { e: null, kind: '', pose: 0, f: 0, frame: 0, dir: 1, s: 1, k: 0, alt: 0, ox: 0, tilt: 0, wide: 1 };
+      r = { e: null, kind: '', pose: 0, f: 0, frame: 0, dir: 1, s: 1, k: 0, alt: 0, ox: 0, tilt: 0, wide: 1, up: 0 };
       recs[recN] = r;
     }
     r.e = e;
@@ -725,6 +725,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     r.ox = 0;
     r.tilt = 0;
     r.wide = 1;
+    r.up = 0;
     recN++;
     drawn.add(e);
     return r;
@@ -777,9 +778,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const extra = sheet === NB_BIG_BOAR ? 1 : es;
     const m = mobPose(e, kind, pose, want, clock, frozen, es);
     const s = bodyScale(e);
-    const hk = e.flash > 0 ? Math.min(1, e.flash * 10) : 0;
-    let sx = s * (1 + hk * 0.14) * m.wide;
-    let sy = s * (1 - hk * 0.1) * m.tall;
+    let sx = s * m.wide;
+    let sy = s * m.tall;
     let ox = m.ox;
     if (!frozen) {
       if (k > 0) {
@@ -790,11 +790,12 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (e.tangledUntil > t) ox += Math.sin(clock * 55 + e.id) * 1.2;
     }
     if (e.burnUntil > t && Math.random() < 0.35) particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * (e.radius || 12), y: e.y - (e.radius || 12) * 0.8, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: Math.random() < 0.5 ? '#ffb35c' : '#c9a2ff' });
-    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y, m.dir, sx, sy, 1, extra, m.tilt);
+    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, 1, extra, m.tilt);
     const white = hitWhite(e);
-    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y, m.dir, sx, sy, white, extra, m.tilt);
+    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, white, extra, m.tilt);
     const r = note(e, kind, pose, m.f, m.dir, s * es, k, 0);
     r.ox = ox;
+    r.up = m.up; // 떠오른 만큼 눈도 따라간다
     r.tilt = m.tilt;
     r.wide = m.wide;
   }
@@ -830,6 +831,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.ellipse(e.x, e.y, 10, 3.4, 0, 0, TAU);
     ctx.fill();
     const r = note(e, 'wisp', pose, m.f, 1, bodyScale(e), k, NB_WISP_ALT);
+    r.up = m.up;
     r.frame = m.frame;
     r.tilt = m.tilt;
   }
@@ -1061,7 +1063,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       sy *= pulse;
     }
     const x = e.x;
-    const y = e.y - NB_WISP_ALT + bob;
+    const y = e.y - NB_WISP_ALT - r.up + bob;
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = (ph === 'fuse' ? 0.55 : 0.4) * alpha;
     const halo = glowSprite('#9a7ac8', 128);
@@ -1491,10 +1493,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       const s = r.s;
       if (r.kind === 'spider') {
         ctx.globalAlpha = r.pose === 1 ? 0.32 + 0.3 * r.k : 0.2;
-        ctx.drawImage(lav, e.x + r.ox - 19 * s, e.y - 31 * s, 38 * s, 30 * s);
+        ctx.drawImage(lav, e.x + r.ox - 19 * s, e.y - r.up - 31 * s, 38 * s, 30 * s);
       } else if (r.kind === 'boar') {
         ctx.globalAlpha = r.pose === 1 ? 0.3 + 0.3 * r.k : r.pose === 2 ? 0.34 : 0.18;
-        ctx.drawImage(soil, e.x + r.ox - 28 * s, e.y - 34 * s, 56 * s, 34 * s);
+        ctx.drawImage(soil, e.x + r.ox - 28 * s, e.y - r.up - 34 * s, 56 * s, 34 * s);
       }
     }
     ctx.globalAlpha = 1;
@@ -1541,7 +1543,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const px = ex * s * r.wide;
     const py = ey * s;
     const wx = e.x + r.ox + r.dir * (px * Math.cos(r.tilt) - py * Math.sin(r.tilt));
-    const wy = e.y + px * Math.sin(r.tilt) + py * Math.cos(r.tilt);
+    const wy = e.y - r.up + px * Math.sin(r.tilt) + py * Math.cos(r.tilt);
     const w = eye.w * s;
     const h = eye.h * s;
     ctx.drawImage(eye.canvas, wx - w / 2, wy - h / 2, w, h);

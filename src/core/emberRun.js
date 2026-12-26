@@ -164,7 +164,7 @@ function ebUpdateTrail(state, embers, spec, dt) {
   }
 }
 
-// 거미줄 발자국: 걸린 적은 느려지고(enemies.fieldSlow) 더 아프게 맞는다(damage.damageEnemy) — enemy.snaredUntil 하나로
+// 끈끈이: 밟은 적은 느려지고(enemies.fieldSlow) 더 아프게 맞는다(damage.damageEnemy) — enemy.snaredUntil 하나로
 function ebUpdateSnares(state, embers, spec, dt) {
   const { player } = state;
   const list = embers.webs;
@@ -278,7 +278,7 @@ function ebUpdatePopup(state, embers, spec) {
   }
 }
 
-// 불나방 친구: 둘레를 돌다가 가까운 적에게 날아가 터진다
+// 빛 구슬: 둘레를 돌다가 가까운 적에게 날아가 터진다
 function ebUpdateFriends(state, embers, spec, dt) {
   const { player } = state;
   const list = embers.friends;
@@ -342,7 +342,7 @@ function ebUpdateStand(state, embers, spec, dt) {
   ebBlast(state, player.x, player.y, fire.r, spec.hit, 'stand', 2);
 }
 
-// 가시 갑옷: 6초마다, 그리고 맞을 때
+// 빛 화살: 6초마다, 그리고 맞을 때
 function ebUpdateSpikes(state, embers, spec, dt) {
   const { player } = state;
   const hurt = state.stats.heartsLost > embers.seen.hurt;
@@ -377,7 +377,7 @@ function ebUpdateSpikes(state, embers, spec, dt) {
   list.length = write;
 }
 
-// 구르는 밤송이: 주인공을 따라가는 네모(대략 화면) 안에서 벽마다 튕긴다
+// 불덩이: 주인공을 따라가는 네모(대략 화면) 안에서 벽마다 튕긴다
 function ebUpdateRoller(state, embers, spec, dt) {
   const { player } = state;
   let ball = embers.roller;
@@ -438,7 +438,7 @@ function ebTurnFrom(ball, x, y, speed) {
   ball.vy = (dy / d) * speed;
 }
 
-// 아기 거미: 뒤를 따르다가 가까운 적에게 뛰어들어 문다
+// 종이비행기: 뒤를 따르다가 가까운 적을 들이받는다
 function ebUpdateBrood(state, embers, spec, dt) {
   const { player } = state;
   const list = embers.brood;
@@ -450,9 +450,9 @@ function ebUpdateBrood(state, embers, spec, dt) {
   for (const b of list) {
     b.t -= dt;
     if (b.state === 'follow') {
-      const a = Math.PI / 2 + (b.i - 1) * 0.9;
-      const tx = player.x + Math.cos(a) * 34;
-      const ty = player.y + 10 + Math.sin(a) * 20;
+      const a = state.t * 1.7 + (b.i / spec.count) * EMBER_TAU; // 머리 위를 돈다
+      const tx = player.x + Math.cos(a) * 48;
+      const ty = player.y - 6 + Math.sin(a) * 22;
       const k = 1 - Math.exp(-spec.follow * dt);
       const ox = b.x;
       b.x += (tx - b.x) * k;

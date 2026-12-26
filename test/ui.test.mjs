@@ -2661,7 +2661,7 @@ test('순수 함수(v0.21): 글틀 채우기(조사) · 막 큰 글씨 · 결과
   // v0.28 대장간 묶음: 모두(함께 쓰는 무기 13) · 캐릭터마다 기본 무기와 전설. 함께 쓰는 무기는 단계를 깨면 열리고 엽전으로는 전설만 푼다
   assert.deepEqual(uiForgeEntries(p0, 'dodam').map(e => `${e.id}:${e.state}`), ['turret:open', 'totem:open', 'scarecrow:open', 'fireTower:unknown']);
   assert.equal(uiForgeEntries(p0, 'common').length, 13);
-  assert.deepEqual(uiForgeEntries(p0, 'common').filter(e => e.state === 'locked').map(e => `${e.id}:${e.step}`), ['hoop:1', 'flail:1', 'hive:2', 'meteor:3']);
+  assert.deepEqual(uiForgeEntries(p0, 'common').filter(e => e.state === 'locked').map(e => `${e.id}:${e.step}`), ['hoop:1', 'flail:1', 'bubble:2', 'meteor:3']);
   const pu = prof({ shards: 450, weapons: { pio: { found: ['milkyway'], open: [] } } });
   assert.equal(growth.canUnseal(pu, 'pio', 'milkyway'), true);
   assert.equal(growth.canUnseal(pu, 'daol', 'moonHalo'), false, '못 찾은 전설은 못 푼다');
@@ -2741,7 +2741,7 @@ test('하네스 마을(v0.28): 시작 화면 마을 단추(점) → 마을(그�
     const common = await shelf();
     assert.equal(common.length, 13);
     // 단계 기록이 없는 프로필: 처음부터 아홉 + 무기 상자로 가져온 운석. 나머지 셋은 여는 단계가 적혀 있다
-    assert.deepEqual(common.filter(w => w[1] === 'locked'), [['hoop', 'locked', '1단계 클리어'], ['flail', 'locked', '1단계 클리어'], ['hive', 'locked', '2단계 클리어']]);
+    assert.deepEqual(common.filter(w => w[1] === 'locked'), [['hoop', 'locked', '1단계 클리어'], ['flail', 'locked', '1단계 클리어'], ['bubble', 'locked', '2단계 클리어']]);
     assert.deepEqual(common.find(w => w[0] === 'meteor'), ['meteor', 'open', '60'], '상자로 가져온 무기는 단계를 안 깨도 열려 있다');
     assert.match(await t('#village-body .vl-role'), /무기 상자에서도 나옵니다/);
     // 피오 탭: 탄환과 못 찾은 전설(이름을 가리고 어디서 나오나)
@@ -3144,10 +3144,10 @@ test('통합(v0.28) 성장 한 바퀴: 판 안 표시 → 결과(applyRun growth
       const a = window.__afterlight;
       a.start({ seed: 7, embers: null });
       const m = a.state.meta;
-      return { open: a.state.draft.open.length, late: ['hoop', 'flail', 'hive', 'meteor'].filter(id => a.state.draft.open.includes(id)), queue: m.sealQueue, legend: m.legendSeal, revives: m.revives, forge: m.forge, forgeOpen: m.forgeOpen };
+      return { open: a.state.draft.open.length, late: ['hoop', 'flail', 'bubble', 'meteor'].filter(id => a.state.draft.open.includes(id)), queue: m.sealQueue, legend: m.legendSeal, revives: m.revives, forge: m.forge, forgeOpen: m.forgeOpen };
     });
     // 단계를 하나도 안 깬 프로필: 함께 쓰는 무기 아홉. 닫힌 넷은 무기 상자 차례로 줄을 선다. 대장간이 닫혀 있으면 ★도 없다
-    assert.deepEqual(start, { open: 9, late: [], queue: ['hoop', 'flail', 'hive', 'meteor'], legend: 'milkyway', revives: 1, forge: null, forgeOpen: false }, '프로필 → 판 옵션');
+    assert.deepEqual(start, { open: 9, late: [], queue: ['hoop', 'flail', 'bubble', 'meteor'], legend: 'milkyway', revives: 1, forge: null, forgeOpen: false }, '프로필 → 판 옵션');
     await page.evaluate(() => window.__afterlight.fastForward(0.2));
     assert.equal(await page.getAttribute('#revive-mark', 'aria-label'), '부활 1번 남음', '부활 표');
     // 1) 1막 보스(왕밤송이, 2:50)까지 봇이 논다 → winAct로 지금 쓰러뜨린다 → 2막: 큰 글씨 · 휴식. 막 선물 창은 없다(v0.28: 보스 능력 창이 그 자리다)
@@ -3292,13 +3292,13 @@ test('순수 함수(v0.22): 작가 v22 글(없으면 같은 사본) · 설명서
   // 강화 계약(v0.28 ★는 무기마다 하나, 캐릭터가 함께 쓴다): ★1 60 · ★2 100 … 전설 ×1.5, 못 연 무기 · 그 캐릭터 무기 아님 · 최대는 값 없음
   const base = loadProfile({ getItem: () => null });
   const p0 = { ...base, runs: 3, meta: { ...base.meta, shards: 300, buildings: { training: true, forge: true, tower: false }, weapons: { ...base.meta.weapons, pio: { found: ['milkyway'], open: ['milkyway'] } } } };
-  assert.deepEqual([stub.forgeCost(p0, 'pio', 'split'), stub.forgeCost(p0, 'pio', 'milkyway'), stub.forgeCost(p0, 'pio', 'hive'), stub.forgeCost(p0, 'pio', 'silk')], [60, 90, null, null]);
+  assert.deepEqual([stub.forgeCost(p0, 'pio', 'split'), stub.forgeCost(p0, 'pio', 'milkyway'), stub.forgeCost(p0, 'pio', 'bubble'), stub.forgeCost(p0, 'pio', 'silk')], [60, 90, null, null]);
   assert.equal(stub.canForge(p0, 'pio', 'split'), true);
   const f1 = stub.forgeWeapon(p0, 'pio', 'split');
   assert.deepEqual([f1.ok, f1.star, f1.cost, f1.reason, f1.profile.meta.shards, f1.profile.meta.spentTotal, f1.profile.meta.forge.split], [true, 1, 60, null, 240, 60, 1]);
   assert.equal(stub.forgeCost(f1.profile, 'pio', 'split'), 100, '다음 ★는 100');
   assert.deepEqual(p0.meta.forge, {}, '받은 프로필은 바꾸지 않는다');
-  assert.deepEqual(['hive', 'silk'].map(id => stub.forgeWeapon(p0, 'pio', id).reason), ['sealed', 'unknown']);
+  assert.deepEqual(['bubble', 'silk'].map(id => stub.forgeWeapon(p0, 'pio', id).reason), ['sealed', 'unknown']);
   const shared = stub.forgeWeapon(p0, 'pio', 'gong').profile;
   assert.deepEqual(['pio', 'daol', 'dodam'].map(char => forgeWeapons(shared, char).find(entry => entry.id === 'gong').star), [1, 1, 1], '함께 쓰는 무기의 ★는 셋이 함께');
   assert.equal(stub.forgeWeapon({ ...p0, meta: { ...p0.meta, buildings: { ...p0.meta.buildings, forge: false } } }, 'pio', 'split').reason, 'locked');
@@ -4451,18 +4451,26 @@ test('v0.28 상자: 보통 상자는 판을 멈추지 않고 얻은 것을 띠�
   const chestAt = kind => `Object.assign(s.cards.owned, { top: 2, thunder: 1, gong: 3, frost: 1, flint: 1 }); s.pickups.push({ id: 90001, kind: '${kind}', x: s.player.x, y: s.player.y, vx: 0, vy: 0, born: s.t });`;
   try {
     await page.evaluate(() => { window.__afterlight.profile.tutorialDone = true; });
-    await kitScene(page, 12, `window.before = JSON.stringify(s.cards.owned); ${chestAt('chest')} window.before = JSON.stringify(s.cards.owned);`);
-    await page.waitForFunction(() => JSON.stringify(window.__afterlight.state.cards.owned) !== window.before, null, { timeout: 5000 });
+    // 띠는 1.8초 뒤 사라진다. 바쁜 기계에서 늦게 읽어도 되게, 뜨는 순간의 모습을 적어 둔다
+    await page.evaluate(() => {
+      const el = document.querySelector('#wave-banner');
+      window.band = null;
+      new MutationObserver(() => {
+        if (window.watching && !window.band && !el.hidden) window.band = { text: el.innerText.replace(/\s+/g, ' ').trim(), icon: Boolean(el.querySelector('.wb-icon :is(svg, img)')), tone: el.className };
+      }).observe(el, { attributes: true, childList: true, subtree: true });
+    });
+    await kitScene(page, 12, `${chestAt('chest')} window.before = JSON.stringify(s.cards.owned); window.watching = true;`);
+    await page.waitForFunction(() => JSON.stringify(window.__afterlight.state.cards.owned) !== window.before, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => window.__afterlight.state.phase), 'playing', '창이 없다');
     assert.ok(!(await visible(page, '#chest')));
-    await page.waitForFunction(() => !document.querySelector('#wave-banner').hidden, null, { timeout: 2000 });
-    const band = await page.evaluate(() => ({ text: document.querySelector('#wave-banner').innerText.replace(/\s+/g, ' ').trim(), icon: Boolean(document.querySelector('#wave-banner .wb-icon :is(svg, img)')), tone: document.querySelector('#wave-banner').className }));
+    await page.waitForFunction(() => window.band, null, { timeout: 5000 });
+    const band = await page.evaluate(() => window.band);
     assert.match(band.text, /^\S.*?( \d단계| \+\d)?$/);
     assert.doesNotMatch(band.text, /[!…]|요(\s|$)/);
     assert.ok(band.icon && /tone-gold/.test(band.tone), JSON.stringify(band));
     // 황금 상자
     await kitScene(page, 13, chestAt('goldChest'));
-    await page.waitForFunction(() => window.__afterlight.state.phase === 'chest', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__afterlight.state.phase === 'chest', null, { timeout: 15000 });
     assert.ok(await visible(page, '#chest.gold'));
     assert.equal((await page.textContent('#chest-title')).trim(), '황금 상자');
     assert.equal(await page.locator('#chest .chest-slot').count(), 3);
@@ -4541,14 +4549,14 @@ test('411×829 v0.29 판이 끝나는 순간 HUD가 물러난다: 새벽은 바�
 test('결과의 무기 칸(v0.30): 셋부터 여덟까지 좁은 폰 · 접은 폰 · 펼친 폰에서 화면 안에 들고, 많으면 두 줄로 고르게 나뉜다', async () => {
   const env = await openHarness({ width: 411, height: 829 });
   const { page } = env;
-  const bag = ['split', 'hive', 'gong', 'top', 'boomerang', 'meteor', 'swatter', 'landmine'];
+  const bag = ['split', 'bubble', 'gong', 'top', 'boomerang', 'meteor', 'swatter', 'landmine'];
   try {
     for (const [width, height, single] of [[320, 568, 4], [360, 640, 4], [411, 829, 5], [749, 702, 5]]) {
       await page.setViewportSize({ width, height });
       for (let n = 3; n <= bag.length; n++) {
         const own = bag.slice(0, n);
         await showResultCase(page, {
-          summary: { ...RESULT_WIN.summary, items: { ...Object.fromEntries(own.map(id => [id, 5])), thunder: 3, frost: 2, venom: 3, boots: 2 }, fusions: [{ weapon: 'hive', el: 'thunder', t: 200 }], evolutions: [{ id: 'hive', el: 'thunder' }] },
+          summary: { ...RESULT_WIN.summary, items: { ...Object.fromEntries(own.map(id => [id, 5])), thunder: 3, frost: 2, venom: 3, boots: 2 }, fusions: [{ weapon: 'bubble', el: 'thunder', t: 200 }], evolutions: [{ id: 'bubble', el: 'thunder' }] },
           result: RESULT_WIN.result,
         });
         await page.waitForSelector('#result-bag .kb-tile');
@@ -4563,7 +4571,7 @@ test('결과의 무기 칸(v0.30): 셋부터 여덟까지 좁은 폰 · 접은 �
         assert.ok(rows.flat().every(w => w >= 50), `폭 ${width} · 무기 ${n}개 칸 너비 ${JSON.stringify(rows)}`);
       }
     }
-    assert.match(await page.getAttribute('#result-bag', 'aria-label'), /번개 여왕벌/);
+    assert.match(await page.getAttribute('#result-bag', 'aria-label'), /고래 진화/);
     assert.deepEqual(env.errors, []);
   } finally {
     await env.close();

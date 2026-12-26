@@ -87,9 +87,9 @@ export function uiKitItemInfo(item) {
   if (el) rows.push(`<p class="kb-what el">${uiEsc(KIT_ELEMENT_BY_ID[el].fused)}</p>`);
   if (item.cat === 'element') rows.push(`<p class="kb-what el">진화하면 ${uiEsc(KIT_ELEMENT_BY_ID[item.id].fused)}</p>`);
   if (item.line) rows.push(`<ul class="kb-stats">${uiKbStats(item.line)}</ul>`);
-  if (el) rows.push(`<p class="kb-next"><b>진화</b><span>${fuseGain(item.id, el, item.plus).map(uiKitText).join(' · ')}</span></p>`);
+  if (el) rows.push(`<p class="kb-next"><b>진화</b><span>${uiKitText(fuseGain(item.id, item.plus))}</span></p>`);
   if (item.next) rows.push(`<p class="kb-next"><b>다음 단계</b><span>${uiKitText(item.next)}</span></p>`);
-  if (item.cat === 'weapon' && !item.fused && !item.legend) rows.push('<p class="kb-next"><b>진화</b><span>5단계까지 올리고, 3단계 속성과 함께 등대로 가세요</span></p>');
+  if (item.into) rows.push(`<p class="kb-next into"><b>진화</b><span class="kb-into">${kiImg(KIT_WEAPON_BY_ID[item.id].icon, item.into.el)}<strong>${uiEsc(item.into.name)}</strong></span><span>${uiEsc(KIT_EVOLVED[item.id].what)}</span><small>무기 5단계와 속성 3단계를 갖추고 등대로 가면 진화합니다</small></p>`);
   return `<div class="kb-info" id="item-info" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <div class="kb-side"><p class="kb-name">${uiKbLevel(item)}${uiKbStars(item.star)}</p>${rows.join('')}</div>
@@ -129,7 +129,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
 export function uiKitShare(byWeapon, { id = '', fused = {} } = {}) {
   const rows = uiKitShareRows(byWeapon);
   if (!rows.length) return '';
-  const name = row => (fused[row.id] ? fusedName(row.id, fused[row.id]) : row.name);
+  const name = row => (fused[row.id] ? fusedName(row.id) : row.name);
   const top = rows[0].pct;
   return `<section class="kb-share"${id ? ` id="${id}"` : ''} role="img" aria-label="${uiEsc(`무기별 피해: ${rows.map(row => `${name(row)} ${row.pct}%`).join(', ')}`)}">
       <h3 class="bag-head" aria-hidden="true">무기별 피해</h3>
@@ -147,7 +147,7 @@ export function uiKitRunItems(summary) {
     const level = Number(raw) || 0;
     if (!def || level <= 0 || def.instant) continue;
     const el = def.cat === 'element' ? id : fused[id] || null;
-    out.push({ id, cat: def.cat, icon: def.icon, el, fused: Boolean(fused[id]), plus: fused[id] ? Math.max(0, level - def.max) : 0, level: Math.min(level, def.max), max: def.max, name: fused[id] ? fusedName(id, fused[id]) : def.name, legend: uiIsLegend(def) });
+    out.push({ id, cat: def.cat, icon: def.icon, el, fused: Boolean(fused[id]), plus: fused[id] ? Math.max(0, level - def.max) : 0, level: Math.min(level, def.max), max: def.max, name: fused[id] ? fusedName(id) : def.name, legend: uiIsLegend(def) });
   }
   const order = ['weapon', 'element', 'gear', 'lighthouse', 'caravan'];
   return out.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat) || Number(b.fused) - Number(a.fused));

@@ -10,7 +10,6 @@ import { vxBand, vxPalette, vxSwoosh } from './vfxArt.js';
 const TA_INK = PEN_INK;
 export const taColor = el => (el ? KIT_ELEMENT_BY_ID[el].color : null);
 
-
 // ── 속성 조각 하나(지름 약 2s) ──
 export function taFleck(g, el, x, y, s, t, seed = 0, alpha = 1) {
   if (alpha <= 0.03 || s <= 0.4) return;
@@ -165,31 +164,6 @@ export function taSwatter(g, x, y, a, r, k, t, el = null, alpha = 1) {
 }
 
 // ── 모기향 연기: 몽글몽글한 연기 송이가 고리를 이루고 천천히 돈다(가운데는 비워 인물이 보인다) ──
-const taSmoke = el => eaBake(`ta-smoke${el || ''}`, 270, 270, 1.5, c => {
-  // 진화하면 연기도 속성 색으로 짙어진다(전에는 둘레에 색 점만 돌아 진화한 티가 나지 않았다).
-  // 연기 고리는 빙빙 도니 왼쪽 위 달빛 대신 가운데 등불을 받는다: 안쪽이 밝고 바깥이 어둡다
-  const P = el ? vxPalette(taColor(el)) : ['#2f5a54', '#5f8a78', '#a4cdb0', '#dcf5dc'];
-  const list = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU + Math.sin(i * 2.3) * 0.05;
-    list.push([a, 100 + Math.sin(i * 5.3) * 6, 23 + Math.sin(i * 3.1) * 7]);
-    list.push([a + 0.2, 84 + Math.sin(i * 1.7) * 6, 15 + Math.sin(i * 4.1) * 4]);
-  }
-  const puff = (color, inward, k, extra = 0) => {
-    c.fillStyle = color;
-    c.beginPath();
-    for (const [a, d, r] of list) {
-      const x = Math.cos(a) * (d - r * inward);
-      const y = Math.sin(a) * (d - r * inward);
-      c.moveTo(x + r * k + extra, y);
-      c.arc(x, y, r * k + extra, 0, TAU);
-    }
-    c.fill();
-  };
-  puff(P[0], 0, 1, 2.2);
-  puff(P[1], 0, 1);
-  puff(el === 'flame' ? '#ffa850' : P[2], 0.26, 0.9); // 밝은 면끼리 이어져야 구름이다. 송이마다 밝은 점을 찍으면 공처럼 보인다
-});
 const taSpiral = () => eaBake('ta-coil', 60, 60, 3, c => {
   const path = p => {
     for (let i = 0; i <= 64; i++) {
@@ -204,21 +178,6 @@ const taSpiral = () => eaBake('ta-coil', 60, 60, 3, c => {
   const a = TAU * 2.5;
   penBlob(c, '#ff9a3c', Math.cos(a) * 23, Math.sin(a) * 23, 4.2, 4.2, 0, { light: '#ffe9a0', line: 1.4 });
 });
-export function taCoil(g, x, y, r, t, el = null, alpha = 1) {
-  g.save();
-  g.translate(x, y);
-  g.globalAlpha *= alpha;
-  if (el) eaGlow(g, taColor(el), 0, 0, r * 1.15, 0.28);
-  const s = (r / 124) * (1 + 0.03 * Math.sin(t * 1.7));
-  g.globalAlpha *= el === 'flame' ? 0.7 : el ? 0.62 : 0.5; // 주황은 청록 땅에 비치면 갈색이 된다
-  g.rotate(t * 0.4);
-  g.drawImage(taSmoke(el), -135 * s, -135 * s, 270 * s, 270 * s);
-  g.restore();
-  if (el) for (let i = 0; i < 7; i++) {
-    const a = t * 0.7 + (i / 7) * TAU;
-    taFleck(g, el, x + Math.cos(a) * r * 0.86, y + Math.sin(a) * r * 0.86, 6.4, t, i, 0.9 * alpha);
-  }
-}
 export function taCoilBase(g, x, y, t, s = 1) {
   g.save();
   g.translate(x, y);
@@ -229,64 +188,6 @@ export function taCoilBase(g, x, y, t, s = 1) {
 }
 
 // ── 분무기: 밀려 나가는 물결 넷 + 물방울(옅은 바탕은 부채꼴이 읽힐 만큼만) ──
-export function taSpray(g, x, y, a, range, half, t, el = null, alpha = 1) {
-  const P = vxPalette(taColor(el) || '#6cc8f4');
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  const base = g.globalAlpha * alpha;
-  g.globalAlpha = base * 0.15;
-  g.fillStyle = P[3];
-  g.beginPath();
-  g.moveTo(8, 0);
-  g.arc(0, 0, range, -half, half);
-  g.closePath();
-  g.fill();
-  for (let i = 0; i < 4; i++) {
-    const k = (t * 1.45 + i / 4) % 1;
-    const d = 18 + k * (range - 18);
-    const h = half * (0.62 + 0.34 * k);
-    const thick = 4 + 8 * k;
-    const cx = d * Math.cos(h);
-    const cy = d * Math.sin(h);
-    g.globalAlpha = base * Math.min(1, k * 6) * (1 - k) ** 0.7 * 0.92;
-    g.beginPath();
-    g.arc(0, 0, d, -h, h);
-    g.quadraticCurveTo(2 * (d - thick) - cx, 0, cx, -cy);
-    g.closePath();
-    g.strokeStyle = P[0];
-    g.lineWidth = 2.6;
-    g.stroke();
-    g.fillStyle = P[2];
-    g.fill();
-    g.strokeStyle = P[4];
-    g.lineWidth = 1.8;
-    g.beginPath();
-    g.arc(0, 0, d - 1, -h * 0.72, h * 0.5);
-    g.stroke();
-  }
-  for (let i = 0; i < 9; i++) {
-    const k = (t * 1.9 + i * 0.618) % 1;
-    const off = Math.sin(i * 7.7) * half * 0.88;
-    const d = 14 + k * range * 0.96;
-    const r = 1.8 + k * 3;
-    const px = Math.cos(off) * d;
-    const py = Math.sin(off) * d;
-    g.globalAlpha = base * Math.min(1, (1 - k) * 2.4);
-    g.fillStyle = P[0];
-    g.beginPath(); g.arc(px, py, r + 1.1, 0, TAU); g.fill();
-    g.fillStyle = P[2];
-    g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill();
-    g.fillStyle = P[4];
-    g.beginPath(); g.arc(px - r * 0.3, py - r * 0.3, r * 0.42, 0, TAU); g.fill();
-  }
-  g.restore();
-  if (el) for (let i = 0; i < 6; i++) {
-    const k = (t * 1.6 + i * 0.37) % 1;
-    const off = a + Math.sin(i * 5.1 + 1) * half * 0.8;
-    taFleck(g, el, x + Math.cos(off) * range * (0.15 + k * 0.8), y + Math.sin(off) * range * (0.15 + k * 0.8), 4 + k * 5, t, i, alpha * (1 - k * 0.7));
-  }
-}
 
 // ── 팽이: 줄무늬가 도는 나무 팽이 ──
 const taTopFrame = n => eaBake(`ta-top${n}`, 50, 56, 3, c => {
@@ -470,76 +371,8 @@ export function taGong(g, x, y, s, hit, el = null) {
   g.restore();
   eaPut(g, taGongSprite(), x + Math.sin(hit * 40) * 2 * hit, y, 40 * s * (1 + 0.16 * hit), 40 * s * (1 + 0.16 * hit));
 }
-// 울림이 퍼지는 물결 하나(과녁 같은 겹고리가 되지 않게 띠 하나로)
-// 퍼지는 소리 결: 밝은 앞줄 하나와 그 뒤에 끌리는 옅은 띠. v0.30: 굵은 도넛 고리는 몹의 예고 원처럼 보이고 안의 몹을 가렸다
-export function taRipple(g, x, y, r, w, color, alpha) {
-  if (alpha <= 0.02 || r < 1) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const line = (d, wide, tone, k) => {
-    if (d <= 0.5) return;
-    g.beginPath();
-    g.arc(x, y, d, 0, TAU);
-    g.globalAlpha = was * alpha * k;
-    g.strokeStyle = tone;
-    g.lineWidth = wide;
-    g.stroke();
-  };
-  line(r - w * 1.5, w * 1.7, P[2], 0.16);
-  line(r - w * 0.55, w, P[2], 0.36);
-  line(r, w * 0.32 + 1, P[4], 0.95);
-  g.globalAlpha = was;
-}
-export function taWave(g, x, y, r, max, t, el = null) {
-  const k = clamp(r / max, 0, 1);
-  const alpha = Math.min(1, (1 - k) * 1.7);
-  if (alpha <= 0.02) return;
-  taRipple(g, x, y, r, 15 * (1 - k * 0.5), taColor(el) || 'gold', alpha);
-  if (el) for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + t;
-    taFleck(g, el, x + Math.cos(a) * r, y + Math.sin(a) * r, 6, t, i, alpha);
-  }
-}
 
 // ── 벌집과 벌 ──
-const taHiveSprite = () => eaBake('ta-hive', 48, 52, 3, c => penFigure(c, () => {
-  for (const [y, rx] of [[15, 14], [8, 18], [0, 18.6], [-8, 15.4], [-15, 9.4]]) penBlob(c, '#f3b23c', 0, y, rx, 6.4, 0, { shade: '#b06818', light: '#ffe894', sx: 3, sy: 2.6, lx: 1.6, ly: 1.8, line: 1.2, ink: 'rgba(96,46,8,0.85)' });
-  penOnly(() => {
-    penDot(c, '#2b1408', 0, 7, 5.6, 5.8);
-    penLine(c, '#ffe9a0', 1.6, p => p.arc(0, 7, 6.6, 3.4, 5.4));
-    penDot(c, '#ffd23f', 11, 17, 2.6, 4.4);
-    penDot(c, '#fff8d0', 10.2, 15.8, 0.9, 1.6);
-  });
-}, 2.4));
-export function taHive(g, x, y, s) {
-  eaPut(g, taHiveSprite(), x, y, 48 * s, 52 * s);
-}
-const taBeeSprite = up => eaBake(`ta-bee${up}`, 38, 32, 4, c => {
-  const wing = (side, rot) => {
-    c.save();
-    c.translate(-1 + side * 1.6, -4);
-    c.rotate(rot);
-    penBlob(c, '#dff4ff', 0, -6.6, 4.2, 7.8, 0, { shade: '#9cc6e2', light: '#ffffff', line: 0.7 });
-    c.restore();
-  };
-  penFigure(c, () => {
-    wing(1, up ? 0.5 : 1.15);
-    penPart(c, '#f0d8a0', p => { p.moveTo(-9.6, 0.4); p.lineTo(-16.4, 2.4); p.lineTo(-9.6, 4.4); p.closePath(); }, { line: 0.6 });
-    penBlob(c, '#ffc93a', 0, 2, 11, 7.6, 0, {
-      shade: '#c47d16', light: '#fff0a0', sx: 2.4, sy: 3, line: 0.8,
-      inside: g => { g.fillStyle = '#2a1626'; g.beginPath(); g.ellipse(-4.6, 2, 2, 9, 0.1, 0, TAU); g.fill(); g.beginPath(); g.ellipse(2, 2, 2, 9, 0.1, 0, TAU); g.fill(); },
-    });
-    wing(-1, up ? -0.4 : -1.0);
-    penOnly(() => { penDot(c, '#ffffff', 7.6, 0.2, 2, 2.3); penDot(c, '#1a0f22', 8.3, 0.7, 1.1, 1.4); penLine(c, '#1a0f22', 1.1, p => { p.moveTo(5.4, -2.6); p.lineTo(9.4, -1.6); }); });
-  }, 2);
-});
-export function taBee(g, x, y, s, t, seed = 0, flip = false, el = null) {
-  if (el) {
-    eaGlow(g, taColor(el), x, y, 19 * s, 0.75);
-    taFleck(g, el, x - (flip ? -9 : 9) * s, y + 1, 4.4 * s, t, seed, 0.95);
-  }
-  eaPut(g, taBeeSprite(Math.floor(t * 26 + seed) % 2), x, y + Math.sin(t * 9 + seed) * 1.4, 29 * s, 24.4 * s, 0, flip);
-}
 
 // ── 지뢰: 등 달린 납작한 쇠 원반. armed면 노란 불이 깜박인다 ──
 const taMineSprite = () => eaBake('ta-mine', 48, 38, 3, c => penFigure(c, () => {

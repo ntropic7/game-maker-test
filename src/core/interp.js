@@ -6,11 +6,18 @@ const INTERP_TELEPORT = 80; // 한 걸음에 이보다 많이 움직였으면(�
 function interpLists(state) {
   const { tools, elems } = state; // v0.28 새 무기 · 회오리
   return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters,
-    tools && tools.top.list, tools && tools.boomerang.list, tools && tools.hoop.list, tools && tools.flail.balls, tools && tools.hive.bees, elems && elems.whirls];
+    ...(tools ? interpTools(tools) : []), elems && elems.whirls];
+}
+// v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
+function interpTools(tools) {
+  const { scatter, snipe, pong, twin, needle, kite } = tools;
+  return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
+    scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list];
 }
 
 function interpSingles(state) {
-  return [state.player, state.boss, state.midboss, state.nuri];
+  const { tools } = state;
+  return [state.player, state.boss, state.midboss, state.nuri, tools && tools.top.storm, tools && tools.pong && tools.pong.ball];
 }
 
 function remember(entity) {

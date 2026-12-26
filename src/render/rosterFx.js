@@ -13,7 +13,9 @@ import { glowSprite } from './particles.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
+import { createHeroWings } from './heroWings.js';
 import { hopPose } from './gait.js';
+import { LY_FLY, lyFly, lyLamp, lyWave } from './toolLight.js';
 import { vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
@@ -348,43 +350,6 @@ export function rxLanternSprite() {
   return canvas;
 }
 
-// 반딧불(30×24, 오른쪽이 머리): 빛나는 꽁무니 · 어두운 등딱지 · 날개 둘(up = 날갯짓)
-const rxFlyCache = new Map();
-function rxFlySprite(color, up) {
-  const key = `${color}${up}`;
-  let hit = rxFlyCache.get(key);
-  if (hit) return hit;
-  const { canvas, g } = rxCanvas(30, 24, 4);
-  const P = vxPalette(color);
-  g.translate(15, 12);
-  const wing = (rot, len) => { g.save(); g.translate(2.4, -3); g.rotate(rot); penBlob(g, '#dff2ff', 0, -len * 0.62, len * 0.36, len * 0.7, 0, { shade: '#9cc0e0', line: 0 }); g.restore(); };
-  penFigure(g, () => {
-    wing(up ? 0.35 : 0.9, 6.4);
-    // 등불 배
-    penBlob(g, P[2], -3.4, 0.8, 7, 5.8, 0.06, { shade: P[1], light: P[3], sx: 2, sy: 2.2, lx: 1.4, ly: 1.5, line: 0 });
-    penBlob(g, '#5a4080', 4.6, 0.2, 3.6, 3.5, 0, { shade: '#382352', light: '#8f70b4', sx: 1, sy: 1.1, line: 0 });
-    wing(up ? -0.75 : -0.15, 6);
-    penOnly(() => {
-      penDot(g, P[4], -4.6, -0.4, 2.7, 2.1);
-      penDot(g, '#fff6d0', 6, -0.4, 1.15, 1.4);
-      penDot(g, '#1a1026', 6.4, -0.2, 0.6, 0.8);
-    });
-  }, 1.5);
-  rxFlyCache.set(key, canvas);
-  return canvas;
-}
-
-// 날아가는 쪽(angle)을 보는 반딧불 한 마리. 판 안과 무기 카드(kitArt.js)가 같이 쓴다
-export function rxFly(g, x, y, size, color, clock, angle) {
-  const left = Math.cos(angle) < 0;
-  g.save();
-  g.translate(x, y);
-  g.rotate(angle + (left ? Math.PI : 0));
-  if (left) g.scale(-1, 1);
-  g.drawImage(rxFlySprite(color, Math.sin(clock * 40 + x) > 0 ? 1 : 0), -size, -size * 0.8, size * 2, size * 1.6);
-  g.restore();
-}
-
 // v0.19 도깨비 반딧불(반딧불 진화): 푸른 도깨비불 한 점(24×14). 오른쪽이 머리(날아가는 쪽), 왼쪽으로 꼬리가 흩날린다. 머리에 작은 두 눈.
 let rxWispCache = null;
 let rxGoldWispCache = null;
@@ -577,7 +542,7 @@ export function rxFusedColor(state, id) {
   return pair ? KIT_ELEMENT_BY_ID[pair.el].color : null;
 }
 
-export function createRosterFx({ ctx, camera, particles, sprites }) {
+export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   let clock = 0;
   let busy = 0;
   const trails = new WeakMap(); // 반딧불 탄 → 꼬리 표본(탄이 사라지면 함께 사라진다)
@@ -592,12 +557,14 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   const builtAt = new Map();
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
+  const heroWings = createHeroWings(ctx); // v0.31 진화할 때마다 자라는 빛 날개
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
     aims.clear();
     swing.on = false;
     builtAt.clear();
+    heroWings.reset();
     Object.assign(rxPose, { lean: 0, side: 1, turn: 0, foot: -1, stop: 1, on: false });
   }
 
@@ -728,10 +695,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
         pu.x = event.x;
         pu.y = event.y;
         pu.r = event.r || BUILDER.totem.radius[0];
-        pu.seed = Math.random() * TAU;
-        pu.kind = beacon ? 'beacon' : '';
-        const topY = event.y - (beacon ? RX_BEACON_TOP : 38);
-        p.burst(event.x, topY, Math.max(2, Math.round((beacon ? 9 : 5) * q)), { kind: 'spark', color: '#ffc46a', speed: beacon ? 200 : 130, life: 0.35, size: 2, gravity: -80 });
+        pu.color = rxFusedColor(state, 'totem') || 'light';
+        strikes.strike(event.x, event.y - (pu.color === 'light' ? 38 : 60), 34, pu.color, { power: 0.4, dust: 0, ground: false }); // 토템 머리에서 번쩍 → 파동이 퍼진다
         return true;
       }
       case 'hammer':
@@ -1260,7 +1225,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   //   걷는 쪽으로 기울고 딛을 때 눌리며, 서 있을 때 숨을 쉰다(rxPose).
   // look = v0.22 외형 열쇠(signatureFx.lookKey: 'A' = 불꽃 요새 돌 갑옷), glow = 진화 번쩍임(0~1, 흰 실루엣을 겹친다)
   // turn = 걸음이 돈 바퀴 수(gait.js)
-  function drawHero(player, state, alpha, down, look = '', glow = 0, turn = 0) {
+  function drawHero(player, state, alpha, down, look = '', glow = 0, turn = 0, wings = true) {
     const swinging = swing.on && swing.t < RX_SWING_HOLD && !down;
     const ch = state.builds && state.builds.charge;
     const windK = !swinging && !down && ch && ch.k > 0 ? clamp(ch.k, 0, 1) : 0;
@@ -1269,6 +1234,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     if (down) ctx.translate(player.x, player.y);
     else heroBody(player, turn, clock);
     const heroOpts = { time: clock, air: player.hop !== undefined, turn: player.moving && !down ? turn : undefined, moving: player.moving && !down, flip: dir < 0, alpha, pose: down ? 'crouch' : null, variant: swinging || windK > 0 ? 1 : 0, look: down ? '' : look };
+    if (wings && !down) heroWings.draw(state, clock, player.moving, alpha);
     sprites.draw(ctx, 'dodam', 0, 0, heroOpts);
     if (glow > 0 && !down) rxHeroGlow('dodam', heroOpts, glow);
     if (swinging || windK > 0) {
@@ -1297,7 +1263,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   // ── 주인공 피오·다올(renderer type 7이 부른다): 같은 피오 그림에 기울기·딛기·숨쉬기를 얹는다. variant는 sprites.js 'pio'와 같다. ──
   // time: 렌더러 시계(반투명 겹쳐 그리기 drawPlayerGhost와 같은 걷기 프레임이 되게 그대로 받는다)
   // look = v0.22 외형 열쇠(무기마다 큰 모습: 등불 지팡이·별 모자·별빛 망토·달무리 머리띠), glow = 진화 번쩍임(0~1)
-  function drawRunner(player, state, alpha, down, variant, time = clock, look = '', glow = 0, turn = 0) {
+  function drawRunner(player, state, alpha, down, variant, time = clock, look = '', glow = 0, turn = 0, wings = true) {
     if (down) {
       ctx.save();
       ctx.translate(player.x, player.y);
@@ -1308,6 +1274,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     ctx.save();
     heroBody(player, turn, time);
     const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: null, variant, look };
+    if (wings) heroWings.draw(state, time, player.moving, alpha);
     sprites.draw(ctx, 'pio', 0, 0, runOpts);
     if (glow > 0) rxHeroGlow('pio', runOpts, glow);
     ctx.restore();
@@ -1400,33 +1367,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     if (r < 4) return;
     const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
     const sc = RX_ORB_SCALE[level - 1];
-    // 등불마다 뒤로 끌리는 꼬리 하나(단계가 오르면 길고 굵다). v0.29: 원을 통째로 두른 띠와 바깥 맥박 고리는 뺐다(흰 훌라후프처럼 보였다)
-    const tail = 0.5 + 0.08 * (level - 1);
-    const trailColor = rxFusedColor(state, 'orbit') || '#ffbe4a';
-    for (const o of orbs) vxSwoosh(ctx, cx, cy, r, o.a - tail, o.a, (6 + level) * sc, trailColor, 0.7);
-    ctx.globalCompositeOperation = 'screen';
-    const halo = glowSprite('#ffc860');
-    const hs = 16 * sc;
-    ctx.globalAlpha = 0.55;
-    for (const o of orbs) ctx.drawImage(halo, o.x - hs, o.y - hs, hs * 2, hs * 2);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    const lantern = rxLanternSprite();
-    const lw = 13.4 * sc;
-    const lh = 17.2 * sc;
-    for (const o of orbs) ctx.drawImage(lantern, o.x - lw / 2, o.y - lh * 0.53, lw, lh);
-    if (level >= 3) {
-      // 등 꼭대기 작은 불꽃
-      const flame = rxFlameSprite();
-      ctx.globalAlpha = 0.95;
-      for (let i = 0; i < orbs.length; i++) {
-        const o = orbs[i];
-        const fh = 9 * (0.8 + 0.2 * Math.sin(clock * 17 + i * 2));
-        rxPutFlame(ctx, flame, o.x - fh * 0.33, o.y - lh * 0.5 - fh * 0.85, fh * 0.66, fh);
-      }
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    // 빛으로 된 등이 자국을 끌며 돈다(단계가 오르면 크고 길다). 먹선 두른 종이 등은 소품으로 보여 공격 같지 않았다(오너 테스트 #10)
+    for (const o of orbs) lyLamp(ctx, cx, cy, r, o.a, 0.46 * sc, 0.62 + 0.08 * (level - 1));
   }
 
   // 햇무리(회전 등불 진화): 피오를 해로 삼은 빛 테(주황 번짐 · 금빛 선 · 흰 심 + 바깥 무지개 기운)와 천천히 도는 빛살,
@@ -1735,20 +1677,16 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     }
   }
 
-  // 반딧불: 꽁무니가 빛나는 벌레 한 마리 + 날아온 길을 따라 굽는 꼬리. 단계가 오르면 몸과 꼬리가 커진다.
-  // v0.29: 흰 빛점 셋을 겹쳐 더하던 것을 벌레 그림으로 바꿨다(무엇이 날아가는지 보이게)
+  // 반딧불: 빛 알맹이 + 날아온 길을 따라 굽는 꼬리. 단계가 오르면 몸과 꼬리가 커진다
   function paintFireflies(state) {
     const level = Math.min(5, Math.max(1, rxLevel(state, 'firefly') || 1));
-    const color = rxFusedColor(state, 'firefly') || (sgInfused(state) ? '#ffcc22' : '#b8f04a');
+    const color = sgInfused(state) ? '#ffcc22' : LY_FLY;
     const P = vxPalette(color);
-    const glow = glowSprite(color);
     const len = RX_TRAIL_LEN * RX_FLY_TRAIL[level - 1];
-    const body = RX_FLY_BODY[level - 1];
-    const size = 7 + body * 0.42; // 몸 폭 22~27(전에는 37~45: 주인공 키만 한 벌레 아홉 마리가 주인공을 덮었다)
+    const size = 3.2 + RX_FLY_BODY[level - 1] * 0.2;
     const pl = state.player;
     const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
-    ctx.globalCompositeOperation = 'source-over';
-    for (const [k, color2, w, alpha] of [[0.8, P[1], 3.4, 0.45], [0.62, P[2], 2.2, 0.85], [0.34, P[3], 1.2, 1]]) {
+    for (const [k, color2, w, alpha] of [[0.85, P[2], 4.6, 0.26], [0.62, P[3], 2.6, 0.72], [0.34, '#ffffff', 1.4, 0.95]]) {
       ctx.strokeStyle = color2;
       ctx.lineWidth = w + (level >= 3 ? 0.5 : 0);
       ctx.globalAlpha = alpha;
@@ -1763,21 +1701,8 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     for (const shot of state.shots) {
       if (shot.from !== 'firefly') continue;
       const tr = trails.get(shot);
-      const ph = tr ? tr.phase : 0;
-      const pulse = 0.78 + 0.22 * Math.sin(clock * 22 + ph);
-      ctx.globalCompositeOperation = 'screen';
-      const clear = off(shot);
-      ctx.globalAlpha = 0.72 * pulse * clear;
-      ctx.drawImage(glow, shot.x - size * 1.15, shot.y - size * 1.15, size * 2.3, size * 2.3);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = clear;
-      const left = shot.vx < 0;
-      ctx.save();
-      ctx.translate(shot.x, shot.y);
-      ctx.rotate(Math.atan2(shot.vy, shot.vx) + (left ? Math.PI : 0));
-      if (left) ctx.scale(-1, 1);
-      ctx.drawImage(rxFlySprite(color, Math.sin(clock * 40 + ph) > 0 ? 1 : 0), -size, -size * 0.8, size * 2, size * 1.6);
-      ctx.restore();
+      ctx.globalAlpha = off(shot);
+      lyFly(ctx, shot.x, shot.y, Math.atan2(shot.vy, shot.vx), size, clock, tr ? tr.phase : 0, color);
     }
     ctx.globalAlpha = 1;
   }
@@ -1822,7 +1747,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   }
 
   function paintBolts(state) {
-    const color = rxFusedColor(state, 'turret') || (sgInfused(state) ? 'gold' : 'fire');
+    const color = rxFusedColor(state, 'turret') || 'light';
     for (const shot of state.shots) if (shot.from === 'turret') vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
     ctx.globalAlpha = 1;
   }
@@ -1863,7 +1788,7 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
   function drawFx(state) {
     let any = swing.on && swing.t < 0.22;
     for (const item of booms) any = any || item.on;
-    for (const item of pulses) any = any || item.on;
+    for (const pu of pulses) if (pu.on) lyWave(ctx, pu.x, pu.y, lerp(14, pu.r, easeOutCubic(clamp(pu.t / pu.dur, 0, 1))), pu.r * 1.04, vxPalette(pu.color));
     for (const item of zaps) any = any || item.on;
     if (!any) return;
     ctx.save();
@@ -1871,7 +1796,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const b of booms) if (b.on) paintBoom(b);
-    for (const pu of pulses) if (pu.on) paintPulse(pu);
     if (swing.on && swing.t < 0.22) paintSwing(state);
     for (const z of zaps) if (z.on) paintZap(z);
     ctx.restore();
@@ -1905,43 +1829,6 @@ export function createRosterFx({ ctx, camera, particles, sprites }) {
       ctx.strokeStyle = '#ffe08a';
       ctx.lineWidth = 2;
       ctx.stroke();
-    }
-  }
-
-  // 토템 불 고리: 둘레를 따라 불꽃 혀가 서서 퍼진다. 봉화대는 불꽃이 촘촘하고 크며 고리가 두 겹.
-  function paintPulse(pu) {
-    const k = clamp(pu.t / pu.dur, 0, 1);
-    const fade = 1 - k;
-    const beacon = pu.kind === 'beacon';
-    const rr = lerp(14, pu.r, easeOutCubic(k));
-    ctx.beginPath();
-    ctx.arc(pu.x, pu.y, rr, 0, TAU);
-    ctx.globalAlpha = 0.35 * fade;
-    ctx.strokeStyle = '#ff5a1a';
-    ctx.lineWidth = (beacon ? 18 : 14) * fade + 3;
-    ctx.stroke();
-    ctx.globalAlpha = 0.9 * fade;
-    ctx.strokeStyle = '#ffc46a';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    if (beacon) {
-      ctx.beginPath();
-      ctx.arc(pu.x, pu.y, rr * 0.8, 0, TAU);
-      ctx.globalAlpha = 0.5 * fade;
-      ctx.strokeStyle = '#fff0c0';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    const flame = rxFlameSprite();
-    const n = (busy > 0.5 ? 8 : 12) + (beacon ? 6 : 0);
-    ctx.globalAlpha = 0.85 * fade;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + pu.seed;
-      const fx = pu.x + Math.cos(a) * rr;
-      const fy = pu.y + Math.sin(a) * rr;
-      const fh = (beacon ? 17 : 13) * (0.7 + 0.3 * rxHash(i, pu.seed)) * (0.55 + 0.45 * fade);
-      const fw = fh * 0.62;
-      rxPutFlame(ctx, flame, fx - fw / 2, fy - fh * 0.92, fw, fh);
     }
   }
 

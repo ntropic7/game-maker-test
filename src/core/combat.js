@@ -9,7 +9,7 @@ import { metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { byLevel, fireflyBurst } from './weapons.js';
 import { sweepPillar, hopFirefly } from './evoForms.js';
-import { KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
+import { KIT_FIREFLY, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
 
 const MAX_ENEMY_RADIUS = 60; // v0.19 왕밤송이·큰 재덩이도 테두리에서 바로 맞게(Core-C 보고). v0.27 막 보스 몸집 54·58
 // 큰 몸은 발밑이 아니라 몸 가운데(발에서 이만큼 위)를 겨누고 맞힌다
@@ -143,6 +143,12 @@ export function updateFiring(state, dt) {
   }
 }
 
+// 큰 적에게 주는 배수. 쫓아가는 탄은 모두 한 마리에게 박혀서, 그대로 두면 보스 앞에서만 다른 무기의 몇 배가 된다
+function shotOnBig(state, shot) {
+  if (shot.hops !== undefined) return WEAPON_FORMS.firefly.bossScale;
+  return state.draft && shot.from === 'firefly' ? KIT_FIREFLY.boss : 1;
+}
+
 export function updateShots(state, dt) {
   const shots = state.shots;
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -153,7 +159,7 @@ export function updateShots(state, dt) {
     let hit = false;
     const boss = state.boss;
     if (bossTargetable(boss) && dist2(shot.x, shot.y, boss.x, boss.y - 30) < (boss.radius + shot.r) ** 2) {
-      damageBoss(state, shot.damage * (shot.hops === undefined ? 1 : WEAPON_FORMS.firefly.bossScale), shot.from === 'cannon' ? 'cannon' : 'shot', shot.cause || (SHOT_KILL_CAUSES.has(shot.from) ? shot.from : 'shot'));
+      damageBoss(state, shot.damage * shotOnBig(state, shot), shot.from === 'cannon' ? 'cannon' : 'shot', shot.cause || (SHOT_KILL_CAUSES.has(shot.from) ? shot.from : 'shot'));
       if (shot.burst) fireflyBurst(state, shot.x, shot.y); // 도깨비 반딧불
       hit = !hopFirefly(state, shot, null); // v0.27 튀는 반딧불은 보스를 맞힌 뒤에도 다른 적으로 튄다
     } else {
@@ -168,7 +174,7 @@ export function updateShots(state, dt) {
         // 처치 원인: 등대 포·반딧불·포탑·불새 탄·얼음 조각·별 파편·줄 주민 탄은 따로 센다(무기별 처치 몫)
         // v0.21 탄이 원인을 직접 들고 오면 그것을 쓴다(은하수 별 부스러기: 그림은 별 파편 from 'star', 원인은 milkyDust)
         const cause = shot.cause || (SHOT_KILL_CAUSES.has(shot.from) ? shot.from : 'shot');
-        const killed = damageEnemy(state, enemy, shot.damage * (shot.hops !== undefined && enemy.midboss ? WEAPON_FORMS.firefly.bossScale : 1), cause, shot.vx / speed, shot.vy / speed);
+        const killed = damageEnemy(state, enemy, enemy.midboss || enemy.radius >= 40 ? shot.damage * shotOnBig(state, shot) : shot.damage, cause, shot.vx / speed, shot.vy / speed);
         // v0.16 불씨 심지: 피오 곁에서 사격으로 쓰러진 적도 심지에 불씨를 떨군다(사격과 떼기가 서로 먹여 준다)
         if (killed && state.heat && shot.from !== 'cannon') heatFromKill(state, enemy);
         if (shot.from === 'cannon') splash(state, shot.x, shot.y);

@@ -35,7 +35,7 @@ const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpide
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 export function fieldSlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
-  if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 거미줄 발자국(불씨 능력)
+  if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 끈끈이(불씨 능력)
   if (enemy.chillUntil > t) return KIT_SLOW.chill; // v0.28 얼음 속성
   if (enemy.coilUntil > t) return enemy.emberUntil > t ? THREAD.ember.slow : KIT_SLOW.coil; // v0.28 모기향 연기
   return enemy.emberUntil > t ? THREAD.ember.slow : 1;
@@ -305,6 +305,11 @@ export function updateEnemies(state, dt) {
     }
     // v0.15 연습 무리: 조는 나방은 움직이지 않고 닿아도 아프지 않다(practice.js가 깨운다).
     if (enemy.practice) continue;
+    // v0.31 맞은 순간의 움찔(damage.markHit): 밀리는 것은 위에서 하고, 걷기만 잠깐 멈춘다
+    if (enemy.stagger > 0) {
+      enemy.stagger -= dt;
+      continue;
+    }
     if (enemy.stallT > 0) enemy.stallT = Math.max(0, enemy.stallT - dt);
     const kind = enemy.kind;
     if (kind !== 'gnawer' && kind !== 'owl' && dist2(enemy.x, enemy.y, player.x, player.y) < follow2 && (kind !== 'moth' || !enemy.goal)) following++;

@@ -81,10 +81,9 @@ const SOUND = {
   toolGong: 'toolGong',
   toolMine: 'mineBoom',
   toolThrow: 'toolThrow',
-  toolRain: 'toolRain', // v0.30 진화한 무기(core/evoTools.js)
-  queenDash: 'queenDash',
-  toolShock: 'toolShock',
-  toolTurn: 'toolThrow',
+  toolPop: 'toolPop',
+  castStart: 'castStart', // v0.31 진화한 무기 · 캐릭터 무기(core/casts.js). 종류(kind)마다 소리가 다르다
+  castHit: 'castHit',
   elZap: 'elZap',
   elPop: 'elPop',
   elFrost: 'formFrost',

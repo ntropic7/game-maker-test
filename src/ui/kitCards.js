@@ -27,7 +27,7 @@ const uiKitGift = card => card.kind === 'gift' || card.kind === 'goldGift';
 const uiKitTag = card => {
   if (uiKitGift(card)) return '선물';
   const cat = UI_KIT_CAT[card.cat] || '';
-  return uiIsLegend(card) ? `전설 ${cat}` : cat;
+  return uiIsLegend(card) ? `전설 ${cat}` : card.own ? `전용 ${cat}` : cat; // 전용 = 이 캐릭터만 쓰는 무기
 };
 const UI_KIT_TONE = { weapon: 'w', element: 'e', gear: 'g', lighthouse: 'l', caravan: 'c', instant: 'i', evolution: 'f' };
 const uiKitTone = card => (uiKitGift(card) ? 'f' : UI_KIT_TONE[card.cat] || 'w');
@@ -50,14 +50,14 @@ function uiKitCard(card, index) {
     ? `<span class="kc-sum">${kiImg(KIT_WEAPON_BY_ID[card.pair.weapon].icon)}<i class="kc-op">+</i>${kiImg(KIT_ELEMENT_BY_ID[card.el].icon)}</span>${card.gain ? `<span class="kc-gain">${uiKitText(card.gain)}</span>` : ''}`
     : '';
   const lines = String(card.line || '').split(' · ').filter(Boolean); // 진화 카드: 새 모습이 하는 일 · 속성이 하는 일
-  const ready = card.fuse ? '<span class="kc-ready">진화 가능</span>' : '';
-  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.gain, card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
+  const into = card.into ? `<span class="kc-into${card.fuse ? ' ready' : ''}">${uiArrow()}${kiImg(KIT_WEAPON_BY_ID[card.into.weapon].icon, card.into.el)}<b>${uiEsc(card.into.name)}</b></span>` : '';
+  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.gain, card.into ? `진화하면 ${card.into.name}` : '', card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
   const color = card.el ? KIT_ELEMENT_BY_ID[card.el].color : null;
-  const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : ''].filter(Boolean).join(' ');
+  const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : '', card.own ? 'own' : ''].filter(Boolean).join(' ');
   return `<button class="${cls}" type="button" data-card="${uiEsc(card.id)}" data-cat="${uiEsc(card.cat)}" style="--i:${index}${color ? `;--ke:${uiHexRgb(color)}` : ''}" aria-label="${uiEsc(label)}">
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <span class="kc-body" aria-hidden="true"><span class="kc-top"><em class="kc-tag">${tag}</em>${parts}${fresh}${level}</span>
-        <span class="kc-row"><b class="kc-name">${uiEsc(card.name)}</b>${ready}</span><span class="kc-lines">${lines.map(line => `<span>${uiKitText(line)}</span>`).join('')}</span></span>
+        <span class="kc-row"><b class="kc-name">${uiEsc(card.name)}</b>${into}</span><span class="kc-lines">${lines.map(line => `<span>${uiKitText(line)}</span>`).join('')}</span></span>
       <kbd class="kc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }

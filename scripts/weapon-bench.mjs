@@ -15,7 +15,7 @@ const EXP = { pio: 'bullets', daol: 'weaver', dodam: 'builder' };
 
 // 조용한 밤 하나에 과녁만 놓고 seconds초를 돈다. 걷기 2.2초 · 서기 0.7초를 되풀이하며 크게 돈다(실제 손놀림에 가깝게).
 // mode 'swarm': 쫓아오는 나방 60마리, 쓰러지면 다시 나온다 · 'boss': 느린 큰 적 하나와 나방 10마리
-export function benchRun({ weapon, level = 5, element = null, fused = null, mode = 'swarm', seed = 1, seconds = 20, hp = 220, at = 200, watch = null }) {
+export function benchRun({ weapon, level = 5, element = null, fused = null, mode = 'swarm', seed = 1, seconds = 20, hp = 220, at = 200, watch = null, rings = false }) {
   const def = KIT_WEAPONS.find(item => item.id === weapon);
   const char = def && def.chars ? def.chars[0] : 'pio';
   const state = startNight({ seed, firstNight: false, experiment: EXP[char], draft: { open: null } });
@@ -49,10 +49,11 @@ export function benchRun({ weapon, level = 5, element = null, fused = null, mode
   let before = {};
   let bigHp = 1e8;
   for (let i = 0; i < (seconds + warm) / STEP; i++) {
-    const walk = char === 'dodam' ? 1.7 : def && def.signature === 'daol' ? 9 : 2.2; // 도담은 멈춰야 세운다. 다올의 실 무기는 쉬지 않고 감는다
+    const walk = char === 'dodam' ? 1.7 : 2.2; // 도담은 멈춰야 세운다
     const beat = state.t % (char === 'dodam' ? 3 : 2.9);
-    // 다올의 실 무기는 작은 원을 되풀이해 그린다(반지름 74): 크게 도는 걸음으로는 고리가 어쩌다 한 번 닫혀 재는 값이 운에 흔들렸다
-    const a = def && def.signature === 'daol' ? state.t * 2.5 : state.t * 1.25 + (Math.floor(state.t / 7) % 2 ? Math.PI * 0.6 : 0);
+    const a = rings ? state.t * 2.5 : state.t * 1.25 + (Math.floor(state.t / 7) % 2 ? Math.PI * 0.6 : 0);
+    // 다올: 원을 하나도 닫지 않고 걷기만 해도 다른 무기만큼 세야 한다(v0.31, 오너 테스트 #10). rings = 작은 원을 되풀이해 그릴 때(덤이 얼마나 되는지 잴 때만)
+    if (state.thread && !rings) state.thread.closeCd = 1;
     const pull = { x: (CENTER.x - player.x) / 260, y: (CENTER.y - player.y) / 260 };
     let ix = Math.cos(a) + pull.x;
     let iy = Math.sin(a) + pull.y;
@@ -68,7 +69,7 @@ export function benchRun({ weapon, level = 5, element = null, fused = null, mode
     Object.assign(cards, { pendingGold: 0, pendingLevels: 0 }); // 창이 열리면 시간이 느려진 채로 재게 된다
     cards.goldQueue.length = 0;
     if (def && !def.signature) player.fireCd = 1e9;
-    stepNight(state, STEP, beat < walk ? { x: ix, y: iy } : { x: 0, y: 0 });
+    stepNight(state, STEP, rings || beat < walk ? { x: ix, y: iy } : { x: 0, y: 0 });
     const events = drainEvents(state);
     if (watch) watch(state, events); // 테스트가 같은 틀로 움직임을 본다
     let alive = 0;
@@ -115,20 +116,15 @@ export function benchWeapon(id, { seeds = 1, seconds = 20, levels = false, hp = 
     return { weapon, element, sum: weapon + element };
   };
   const row = { id, levels: {}, five: {}, fused: {} };
-  // 다올은 무기 단계가 없어도 고리를 닫으면 친다. 그 몫을 빼고 견준다(안 빼면 실이 세 배가 돼도 1.4배로 보인다)
-  const bare = {};
-  for (const mode of ['swarm', 'boss']) bare[mode] = (KIT_WEAPONS.find(item => item.id === id) || {}).signature === 'daol' ? avg({ level: 0, mode }).weapon : 0;
   for (const mode of ['swarm', 'boss']) {
     if (levels) row.levels[mode] = [1, 2, 3, 4].map(level => avg({ level, mode }).weapon);
-    row.five[mode] = avg({ mode }).weapon - bare[mode];
+    row.five[mode] = avg({ mode }).weapon;
   }
   for (const el of KIT_ELEMENTS) {
     const out = { };
     for (const mode of ['swarm', 'boss']) {
       const both = avg({ mode, element: el.id });
       const fused = avg({ mode, fused: el.id });
-      both.sum -= bare[mode];
-      fused.weapon -= bare[mode];
       out[mode] = { both: both.sum, fused: fused.weapon, vsFive: fused.weapon / row.five[mode], vsBoth: fused.weapon / both.sum };
     }
     row.fused[el.id] = out;

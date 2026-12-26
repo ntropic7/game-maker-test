@@ -210,7 +210,7 @@ test('레벨업 폭죽: 레벨이 오르면 폭죽이 쏟아진다', () => {
   assert.ok(count(step(state, 2), 'emberBlast', 'popup') >= EMBER_POWERS.popup.count);
 });
 
-test('불나방 친구: 처치한 나방이 가끔 내 편이 되어 적에게 날아가 터진다', () => {
+test('빛 구슬: 잡은 나방이 가끔 빛 구슬로 변해 적에게 날아가 터진다', () => {
   const state = quiet(['friend']);
   const target = dummy(state, OPEN.x + 160, OPEN.y);
   let friends = 0;
@@ -239,7 +239,7 @@ test('모닥불: 멈춰 서면 불 고리가 자라고, 걸으면 줄어든다',
   assert.equal(state.embers.fire.r, 0);
 });
 
-test('가시 갑옷: 6초마다, 그리고 맞을 때 가시가 사방으로 나간다', () => {
+test('빛 화살: 6초마다, 그리고 맞을 때 화살이 사방으로 나간다', () => {
   const state = quiet(['spikes']);
   const ring = Array.from({ length: 10 }, (_, i) => dummy(state, OPEN.x + Math.cos(i * 0.628) * 120, OPEN.y - 12 + Math.sin(i * 0.628) * 120));
   const timed = step(state, 8);
@@ -252,7 +252,7 @@ test('가시 갑옷: 6초마다, 그리고 맞을 때 가시가 사방으로 나
   assert.equal(hurt?.n, EMBER_POWERS.spikes.hurtCount);
 });
 
-test('구르는 밤송이: 둘레를 튕겨 다니며 부딪힌 적을 때리고 밀어낸다', () => {
+test('불덩이: 화면 안을 튕겨 다니며 부딪힌 적을 때리고 밀어낸다', () => {
   const state = quiet(['roller']);
   const crowd = [];
   for (let x = -150; x <= 150; x += 50) for (let y = -200; y <= 200; y += 50) crowd.push(dummy(state, OPEN.x + x, OPEN.y + y));
@@ -263,7 +263,7 @@ test('구르는 밤송이: 둘레를 튕겨 다니며 부딪힌 적을 때리고
   assert.ok(Math.abs(ball.x - state.player.x) <= EMBER_POWERS.roller.halfW + 40 && Math.abs(ball.y - state.player.y) <= EMBER_POWERS.roller.halfH + 40, '화면 안');
 });
 
-test('거미줄 발자국: 지나간 자리의 적은 느려지고 피해를 30% 더 받는다', () => {
+test('끈끈이: 지나간 자리의 적은 느려지고 피해를 30% 더 받는다', () => {
   const state = quiet(['webs']);
   step(state, 1.5, { x: 1, y: 0 });
   assert.ok(state.embers.webs.length >= 2);
@@ -275,7 +275,7 @@ test('거미줄 발자국: 지나간 자리의 적은 느려지고 피해를 30%
   assert.ok(!(free.snaredUntil > 0));
 });
 
-test('아기 거미: 셋이 따라다니며 가까운 적을 문다', () => {
+test('종이비행기: 세 대가 머리 위를 돌다가 가까운 적을 들이받는다', () => {
   const state = quiet(['brood']);
   const enemy = dummy(state, OPEN.x + 90, OPEN.y);
   const events = step(state, 4);
