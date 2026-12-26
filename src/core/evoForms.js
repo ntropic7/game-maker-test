@@ -10,6 +10,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
 import { haloHeld } from './legend.js';
 import { settle } from './terrain.js';
+import { elMold } from './kit.js';
 
 const evQuery = [];
 const evNear = [];
@@ -78,10 +79,10 @@ export function sweepPillar(state, dt) {
   const beam = fx.beam || (fx.beam = { a: -Math.PI / 2, x: 0, y: 0, length: 0, width: 0, rate: 0, turn: 0, hits: 0, kills: 0, hitAt: state.t, bossAt: -9 });
   beam.x = player.x;
   beam.y = player.y - 8;
-  beam.length = spec.length * metaMult(state, 'pioRange');
+  beam.length = spec.length * metaMult(state, 'pioRange') * elMold(state, 'split', 'reach');
   // 피오 특기 부채살(pioExtra)은 갈래 대신 굵기로 바뀐다
-  beam.width = spec.width * gearMult(state, 'area') * (1 + 0.15 * metaAdd(state, 'pioExtra'));
-  beam.rate = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
+  beam.width = spec.width * gearMult(state, 'area') * (1 + 0.15 * metaAdd(state, 'pioExtra')) * elMold(state, 'split', 'size');
+  beam.rate = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * elMold(state, 'split', 'every'));
   beam.a = (beam.a + beam.rate * dt) % EV_TWO_PI;
   const cos = Math.cos(beam.a);
   const sin = Math.sin(beam.a);
@@ -338,8 +339,8 @@ export function netFields(state, dt) {
 // 대포 포탑: 가장 몰린 곳으로 포탄을 띄운다. 반환: 다음 발사까지(초), 과녁이 없으면 0
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
-  const r = spec.radius * gearMult(state, 'area');
-  const spot = evCrowded(state, turret.x, turret.y, spec.range, r * 0.8, spec.tries);
+  const r = spec.radius * gearMult(state, 'area') * elMold(state, 'turret', 'size');
+  const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
   const y = Math.round(spot.y);
@@ -352,7 +353,7 @@ export function fireShell(state, turret) {
   state.formFx.shells.push(shell);
   emit(state, 'shellShot', { id: turret.id, x: turret.x, y: turret.y - 18, tx: x, ty: y, dur: spec.flight });
   // 포탑끼리 한꺼번에 같은 곳을 쏘지 않게 포탑 번호로 조금씩 어긋난다
-  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state);
+  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'turret', 'every');
 }
 
 // 튀는 지뢰: 터진 자리에서 작은 지뢰 넷이 사방으로 튀어 delay초 뒤 터진다
@@ -376,7 +377,7 @@ export function scatterBomblets(state, mine, radius, damage) {
 // 회오리 토템: 둘레 적을 끌어당기며 돌린다(큰 적은 조금만, 막 보스는 그대로)
 export function swirlTotem(state, totem, dt) {
   const spec = WEAPON_FORMS.totem;
-  const r = spec.pull * gearMult(state, 'area');
+  const r = spec.pull * gearMult(state, 'area') * elMold(state, 'totem', 'reach');
   totem.swirl = r; // 그림
   for (const enemy of state.grid.query(totem.x, totem.y, r + 20, evQuery)) {
     if (!evHits(enemy) || enemy.midboss || enemy.stun > 0.5) continue;
@@ -421,7 +422,7 @@ export function walkScarecrow(state, crow, dt) {
   const d = Math.hypot(dx, dy);
   crow.walking = d > 6;
   if (crow.walking) {
-    const stepLen = Math.min(d, spec.speed * dt);
+    const stepLen = Math.min(d, spec.speed * elMold(state, 'scarecrow', 'reach') * dt);
     const ox = crow.x;
     const oy = crow.y;
     crow.x = clamp(crow.x + (dx / d) * stepLen, 20, state.world.width - 20);
@@ -431,9 +432,9 @@ export function walkScarecrow(state, crow, dt) {
   }
   if (crow.stompAt === undefined) crow.stompAt = state.t + spec.stomp;
   if (state.t < crow.stompAt) return 0;
-  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state);
+  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'scarecrow', 'every');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area');
+  const r = spec.stompR * gearMult(state, 'area') * elMold(state, 'scarecrow', 'size');
   const kills = evBlast(state, crow.x, crow.y, r, spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow'), 'stomp');
   emit(state, 'crowStomp', { x: Math.round(crow.x), y: Math.round(crow.y), r, kills });
   return kills;

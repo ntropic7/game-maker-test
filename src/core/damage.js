@@ -10,11 +10,11 @@ import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
 
 // v0.28 무기마다 준 피해를 세고(결과 화면 · 재는 틀), 진화한 무기가 맞힌 것을 줄 세운다(elements.js가 같은 틱에 비운다).
 // 속성은 같은 적에게 again초마다 한 번만 불리되, 그 사이 모인 피해를 한꺼번에 들고 간다: 자주 때리는 무기도 느린 무기도 같은 몫을 받는다.
-// 속성이 준 피해('el:무기')는 그 무기 몫으로만 세고 다시 줄에 서지 않는다.
+// 속성이 준 피해('el:무기' = 조금씩, 'et:무기' = 벼락 · 폭발 같은 한 방)는 그 무기 몫으로만 세고 다시 줄에 서지 않는다.
 function noteHit(state, target, amount, real, cause, source, dead, boss) {
   const key = source || cause;
   const from = KIT_CAUSE_WEAPON[key] || key;
-  const element = from.startsWith('el:');
+  const element = from.startsWith('el:') || from.startsWith('et:');
   const id = element ? from.slice(3) : from;
   const all = state.stats.byWeapon;
   const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
@@ -47,6 +47,8 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
     }
     enemy.tickSum += amount;
     if (state.t - enemy.tickAt < HIT_TICK_SHOW) return true;
+    // 진화한 무기의 불 · 독 · 회오리가 작은 몹을 깎는 숫자는 띄우지 않는다: 떼 전체에 숫자가 깔려 정작 때리는 것이 안 보였다
+    if (cause.startsWith('el:') && !enemy.midboss && !enemy.elite && state.draft && state.draft.fused[cause.slice(3)]) return true;
     emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, cause });
     enemy.tickAt = state.t;
     enemy.tickSum = 0;

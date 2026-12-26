@@ -14,6 +14,7 @@ const SF_STREAKS = 30;
 const SF_LEAVES = 40;
 const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
+const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
 const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
 
@@ -273,7 +274,7 @@ export function createStepFx({ ctx, camera, particles }) {
   // 떨어지는 별의 지금 자리: 오른쪽 위에서 비스듬히
   function sfStar(state, hazard) {
     const left = hazard.dur - hazard.t;
-    if (left > SF_FALL || left < 0) return null;
+    if (left > SF_FALL || left < 0) return null; // 별똥별 · 장수풍뎅이가 부른 별(starRow)
     const k = 1 - left / SF_FALL;
     const e = k * k * (0.35 + 0.65 * k);
     return { x: hazard.x + 230 * (1 - e), y: hazard.y - 560 * (1 - e), k };
@@ -281,7 +282,7 @@ export function createStepFx({ ctx, camera, particles }) {
 
   function addLights(lighting, state) {
     for (const hazard of state.hazards) {
-      if (hazard.kind !== 'skyStar' || hazard.resolved) continue;
+      if (!SF_STARS[hazard.kind] || hazard.resolved) continue;
       const star = sfStar(state, hazard);
       if (star) lighting.add(star.x, star.y, 90 + 60 * star.k, 0.95, '#d8c8ff', 0.4);
     }
@@ -354,16 +355,17 @@ export function createStepFx({ ctx, camera, particles }) {
   }
   function drawStars(state) {
     for (const hazard of state.hazards) {
-      if (hazard.kind !== 'skyStar' || hazard.resolved) continue;
+      if (!SF_STARS[hazard.kind] || hazard.resolved) continue;
       const star = sfStar(state, hazard);
       if (!star || !isOnScreen(camera, star.x, star.y, 160)) continue;
       const dx = 230;
       const dy = -560;
-      const tail = 150 * easeOutCubic(star.k) + 40;
+      const size = SF_STARS[hazard.kind];
+      const tail = (150 * easeOutCubic(star.k) + 40) * size;
       // 보랏빛 별똥별: 테 두른 꼬리 한 장 + 도는 별(전에는 흰빛 선 세 겹이라 흰 막대로 보였다)
-      vxDrawBolt(ctx, star.x, star.y, -dx, -dy, 13, '#b48cff', 0.9 + tail / 130);
-      eaGlow(ctx, '#c9b4ff', star.x, star.y, 34, 0.5);
-      sfStarShape(star.x, star.y, 13, clock * 7);
+      vxDrawBolt(ctx, star.x, star.y, -dx, -dy, 13 * size, '#b48cff', 0.9 + tail / 130);
+      eaGlow(ctx, '#c9b4ff', star.x, star.y, 34 * size, 0.5);
+      sfStarShape(star.x, star.y, 13 * size, clock * 7);
     }
   }
   function sfStarShape(x, y, r, a) {

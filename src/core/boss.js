@@ -1,6 +1,6 @@
 // 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
 // 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
-import { BOSS, NURI_LINES, ENRAGE, STEP_BOSS } from './config.js';
+import { BOSS, NURI_LINES, ENRAGE, BOSS_SPECIAL } from './config.js';
 import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
@@ -9,11 +9,12 @@ import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { addHazard, spawnEnemy } from './enemies.js';
 import { blocked, sideOf } from './terrain.js';
-import { deepScale } from './difficulty.js';
+import { deepScale, stepInfo } from './difficulty.js';
 import { dropBossSeal } from './loot.js';
 import { gainEmber } from './emberState.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
-import { dropFire, stepBossOn } from './stepBoss.js';
+import { dropFire } from './stepBoss.js';
+import { specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
 import { spawnMidboss } from './midboss.js';
 
 export function spawnBoss(state) {
@@ -26,6 +27,7 @@ export function spawnBoss(state) {
     type: 'beetle',
     home: { x: lighthouse.x, y: lighthouse.y }, // 무대 중심(이 밤의 등대)
     kind: 'boss',
+    look: stepInfo(state).n, // 몸 빛깔 · 이름의 단계(v0.33)
     x: lighthouse.x,
     y: lighthouse.y - BOSS.arenaRadius - 120,
     radius: BOSS.radius,
@@ -99,6 +101,9 @@ function stoneOnPath(state, boss) {
   return best;
 }
 
+// 불길 돌진은 마지막 한 번만 석등에 막힌다: 그 앞의 돌진은 석등을 치고 그대로 달린다(첫 돌진에 막히면 특기가 보이지 않는다)
+const blazing = boss => Boolean(boss.fireRun) && boss.chargesLeft > 1;
+
 function beginTelegraph(state, boss, quick = false) {
   const { player } = state;
   const dx = player.x - boss.x;
@@ -116,7 +121,7 @@ function beginTelegraph(state, boss, quick = false) {
   boss.targetStone = stoneOnPath(state, boss);
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
-    boss.hintStone = boss.targetStone;
+    boss.hintStone = blazing(boss) ? -1 : boss.targetStone;
     boss.hintUntil = state.t + boss.timer + 0.5;
   } else {
     boss.hintStone = -1;
@@ -154,7 +159,9 @@ export function updateBoss(state, dt) {
   // 등대 폭발에 맞으면 잠시 경직(예고 중이던 돌진도 취소).
   if (boss.stagger > 0) {
     boss.stagger -= dt;
-    if (boss.state === 'telegraph' || boss.state === 'charge' || boss.state === 'leapCrouch') {
+    if (boss.steady || boss.state === 'telegraph' || boss.state === 'charge' || boss.state === 'leapCrouch') {
+      specialCancel(state, boss);
+      boss.fireRun = false;
       boss.state = 'walk';
       boss.chargeTimer = Math.max(boss.chargeTimer, 1.5);
     }
@@ -164,15 +171,21 @@ export function updateBoss(state, dt) {
   // (v0.22 보스 공격은 등대를 해치지 않는다: 돌진·잿불은 피오·줄만 맞힌다. 등대 불빛은 빛갉이만 깎는다)
   const pace = boss.enraged ? 1 / ENRAGE.pace : 1;
   const speed = BOSS.speed * (boss.enraged ? ENRAGE.speed : 1);
-  if (state.night.acts) {
-    leapWait(boss, dt, pace);
-    if (isLeaping(boss) || (boss.state === 'walk' && leapStart(state, boss))) {
-      leapStep(state, boss, dt, arenaClamp);
-      return;
-    }
+  specialWait(boss, dt, pace);
+  if (state.night.acts) leapWait(boss, dt, pace);
+  if (isLeaping(boss) || (state.night.acts && boss.state === 'walk' && leapStart(state, boss))) {
+    leapStep(state, boss, dt, arenaClamp);
+    return;
+  }
+  // v0.33 단계마다 다른 특기(bossSpecial.js). 하는 동안에는 불똥을 뿌리지 않는다
+  if (specialStep(state, boss, dt, arenaClamp)) {
+    boss.ashTimer = Math.max(1.4, boss.ashTimer);
+    boss.chargeTimer = Math.max(0.6, boss.chargeTimer - dt * pace); // 특기 때문에 돌진이 사라지지 않게(끝나면 곧 달려든다)
+    boss.facing = state.player.x > boss.x ? 1 : -1;
+    return;
   }
   boss.ashTimer -= dt * pace;
-  if (boss.ashTimer <= 0 && boss.state !== 'stun') {
+  if (boss.ashTimer <= 0 && boss.state !== 'stun' && !boss.fireRun) {
     boss.ashTimer = BOSS.ashInterval;
     ashRain(state);
   }
@@ -186,6 +199,15 @@ export function updateBoss(state, dt) {
     }
     boss.facing = dx > 0 ? 1 : -1;
     arenaClamp(boss);
+    // 그 단계의 특기가 먼저. 불길 돌진은 여기서 시작한다
+    if (specialTry(state, boss, {
+      fireRun: spec => {
+        boss.chargesLeft = spec.charges;
+        boss.fireRun = true;
+        beginTelegraph(state, boss);
+        return true;
+      },
+    })) return;
     boss.chargeTimer -= dt * pace;
     if (boss.chargeTimer <= 0) {
       boss.chargesLeft = boss.phase2 ? 2 : 1;
@@ -209,22 +231,27 @@ export function updateBoss(state, dt) {
     boss.y += boss.dirY * step;
     const hitWall = arenaClamp(boss);
     chargeCollisions(state, boss, startX, startY);
-    // v0.32 4단계부터 돌진한 길에 불이 남는다
-    if (stepBossOn(state, 'fire')) {
+    // 불길 돌진(4단계 특기): 달린 길에 불이 남는다
+    if (boss.fireRun) {
       boss.fireGap = (boss.fireGap || 0) + step;
-      if (boss.fireGap >= STEP_BOSS.fire.every) {
+      if (boss.fireGap >= BOSS_SPECIAL.fireRun.every) {
         boss.fireGap = 0;
         dropFire(state, boss.x, boss.y);
       }
     }
     const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + BOSS.stoneRadius) ** 2);
-    if (stone) {
-      stone.hits += 1;
-      stone.crack = 1;
-      if (stone.hits >= BOSS.lanternHits) stone.broken = true;
+    if (stone && blazing(boss)) {
+      if (stone.crack <= 0.5) {
+        hitStone(stone);
+        emit(state, 'stoneSmash', { x: stone.x, y: stone.y, broken: stone.broken });
+      }
+    } else if (stone) {
+      hitStone(stone);
       boss.state = 'stun';
       boss.timer = BOSS.stunTime;
       boss.chargesLeft = 0;
+      boss.fireRun = false;
+      specialEnd(boss);
       state.stats.stunned += 1;
       emit(state, 'bossStun', { x: boss.x, y: boss.y, stoneX: stone.x, stoneY: stone.y, broken: stone.broken });
     } else if (boss.timer <= 0 || hitWall) {
@@ -233,7 +260,9 @@ export function updateBoss(state, dt) {
         beginTelegraph(state, boss, true);
       } else {
         boss.state = 'recover';
-        boss.timer = 0.8;
+        boss.timer = boss.fireRun ? BOSS_SPECIAL.rest : 0.8;
+        if (boss.fireRun) specialEnd(boss);
+        boss.fireRun = false;
       }
     }
   } else if (boss.state === 'recover' || boss.state === 'stun') {
@@ -241,9 +270,16 @@ export function updateBoss(state, dt) {
     if (boss.timer <= 0) {
       if (boss.state === 'stun') emit(state, 'bossRecover', { x: boss.x, y: boss.y });
       boss.state = 'walk';
-      boss.chargeTimer = BOSS.chargeInterval;
+      if (!boss.spDone) boss.chargeTimer = BOSS.chargeInterval;
+      boss.spDone = false;
     }
   }
+}
+
+function hitStone(stone) {
+  stone.hits += 1;
+  stone.crack = 1;
+  if (stone.hits >= BOSS.lanternHits) stone.broken = true;
 }
 
 function chargeCollisions(state, boss, fromX, fromY) {
@@ -289,7 +325,7 @@ function enterPhase2(state, boss) {
   }
   emit(state, 'bossPhase2', { x: boss.x, y: boss.y });
   // v0.32 5단계 마지막 싸움: 왕밤송이가 함께 나온다
-  if (stepBossOn(state, 'duo') && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, 'kingBurr', { guest: true, hpScale: STEP_BOSS.duo.hp });
+  if (stepInfo(state).n >= BOSS_SPECIAL.duo.from && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, 'kingBurr', { guest: true, hpScale: BOSS_SPECIAL.duo.hp });
 }
 
 export function defeatBoss(state, boss) {
@@ -304,6 +340,7 @@ export function defeatBoss(state, boss) {
   }
   state.hazards.length = 0;
   if (state.fires) state.fires.length = 0;
+  state.moves = null;
   if (state.enemyShots) state.enemyShots.length = 0;
   // 우리가 깨지고 누리가 줄 맨 앞(피오 바로 뒤)에 선다.
   let nx = boss.x;

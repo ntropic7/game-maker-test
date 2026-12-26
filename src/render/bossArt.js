@@ -805,9 +805,11 @@ function baBeetleLegs(g, p) {
 }
 
 // ───────────────────────── 굽기 ─────────────────────────
-// 부위 하나 = 상자(x0, y0, w, h, 1배 단위)에 그린 그림. 배율(렌더 배율 × 1.15)로 굽고, 배율이 바뀌면 새로 굽는다.
+// 부위 하나 = 상자(x0, y0, w, h, 1배 단위)에 그린 그림. 배율(렌더 배율 × 1.4)로 굽고, 배율이 바뀌면 새로 굽는다.
+// 장은 둘까지 둔다: main = 이번 판 보스의 빛깔, side = 그 밖의 빛깔(HUD 아이콘 · 도감 · 이야기의 본래 빛깔, 2배까지만).
+// 한 장뿐이면 판 안에서 본래 빛깔을 한 번 그릴 때마다 보스 그림을 두 번 새로 굽는다(등장 순간이 끊긴다, v0.33)
 function baPart(x0, y0, w, h, draw) {
-  return { x0, y0, w, h, draw, canvas: null, scale: 0, white: null };
+  return { x0, y0, w, h, draw, main: null, side: null };
 }
 const baParts = {
   king00: baPart(-112, -122, 224, 220, g => baKingBody(g, 0, 0)),
@@ -841,35 +843,99 @@ const baParts = {
 };
 for (const name of Object.keys(baParts)) if (/Glow|qeyes/.test(name)) baParts[name].glow = true; // 빛나는 조각: 붓질하지 않는다
 let baScale = 2;
+// v0.33 단계마다 몸 빛깔이 다르다(core/config BOSS_SPECIAL.title의 이름과 같은 빛): 2 푸른 · 3 별빛 · 4 검은 · 5 붉은. 눈과 불씨는 그대로 둔다
+const BA_SKINS = Object.freeze({
+  2: Object.freeze({ hue: '#1f9c94', k: 0.72, lift: 0.1 }),
+  3: Object.freeze({ hue: '#5b58e0', k: 0.74, lift: 0.08, stars: '#fff3c4' }),
+  4: Object.freeze({ hue: '#3a2a66', k: 0.85, lift: 0, dark: 'rgba(10,6,26,0.5)' }),
+  5: Object.freeze({ hue: '#d01c2c', k: 0.72, lift: 0.05 }),
+});
+let baSkin = 0; // 지금 그리는 보스의 단계(자세 p.skin). 도감 · 이야기 · 시작 화면은 0 = 본래 빛깔
+let baRunSkin = 0; // 이번 판 보스의 빛깔(bossArtWarm이 정한다)
 // 렌더 배율(카메라 줌 × 화면 배율)이 바뀌면 renderer.resize가 알린다. 그림은 다음에 쓸 때 다시 굽는다
 // 등장 연출이 1.3~1.7배로 당겨 보므로 1.4배 여유를 두고 굽는다(메모리: 셋을 다 구워도 배율 2.6에서 30MB 아래)
 export function bossArtScale(scale) {
   baScale = clamp(scale * 1.4, 1, 3.6);
 }
-function baBake(part) {
-  if (part.canvas && Math.abs(part.scale - baScale) < 0.05) return part.canvas;
+function baShot(part) {
+  const skin = part.glow ? 0 : baSkin;
+  const own = part.glow || skin === baRunSkin;
+  const scale = own ? baScale : Math.min(baScale, 2);
+  const kept = own ? part.main : part.side;
+  if (kept && kept.skin === skin && Math.abs(kept.scale - scale) < 0.05) return kept;
+  const shot = { canvas: baBake(part, skin, scale), skin, scale, white: null };
+  if (own) part.main = shot;
+  else part.side = shot;
+  return shot;
+}
+function baBake(part, skin, scale) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(part.w * baScale);
-  canvas.height = Math.ceil(part.h * baScale);
+  canvas.width = Math.ceil(part.w * scale);
+  canvas.height = Math.ceil(part.h * scale);
   const g = canvas.getContext('2d');
   const paint = c => {
-    c.scale(baScale, baScale);
+    c.scale(scale, scale);
     c.translate(-part.x0, -part.y0);
     c.lineJoin = 'round';
     c.lineCap = 'round';
     part.draw(c);
   };
   paint(g);
-  if (!part.glow) brushPart(g, paint, baScale, 1.8); // 몸집만큼 큰 붓
-  part.canvas = canvas;
-  part.scale = baScale;
-  part.white = null;
+  if (!part.glow) brushPart(g, paint, scale, 1.8); // 몸집만큼 큰 붓
+  if (skin) baTint(canvas, g, BA_SKINS[skin], part, scale);
   return canvas;
+}
+// 구운 조각의 빛깔만 바꾼다(밝고 어두운 결은 남는다). 별빛은 몸에 별이 박힌다
+function baTint(canvas, g, skin, part, scale) {
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  copy.getContext('2d').drawImage(canvas, 0, 0);
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'color';
+  g.globalAlpha = skin.k;
+  g.fillStyle = skin.hue;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.globalAlpha = 1;
+  if (skin.lift) {
+    g.globalCompositeOperation = 'screen';
+    g.globalAlpha = skin.lift;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.globalAlpha = 1;
+  }
+  g.globalCompositeOperation = 'source-over';
+  if (skin.dark) {
+    g.fillStyle = skin.dark;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  if (skin.stars) {
+    const count = Math.round((part.w * part.h) / 1500);
+    for (let i = 0; i < count; i++) {
+      const q = Math.sin(i * 91.7 + part.w) * 4375.5;
+      const w = Math.sin(i * 37.3 + part.h) * 9631.2;
+      const x = (q - Math.floor(q)) * canvas.width;
+      const y = (w - Math.floor(w)) * canvas.height;
+      const r = (i % 4 ? 1.5 : 3.4) * scale;
+      g.fillStyle = skin.stars;
+      g.beginPath();
+      for (let j = 0; j < 8; j++) {
+        const a = (j / 8) * TAU;
+        const rr = j % 2 ? r * 0.36 : r;
+        g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      g.fill();
+    }
+  }
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(copy, 0, 0);
+  g.restore();
 }
 // 맞은 순간의 흰 실루엣(반 해상도)
 function baWhite(part) {
-  if (part.white) return part.white;
-  const src = baBake(part);
+  const shot = baShot(part);
+  if (shot.white) return shot.white;
+  const src = shot.canvas;
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(src.width / 2);
   canvas.height = Math.ceil(src.height / 2);
@@ -878,12 +944,12 @@ function baWhite(part) {
   g.globalCompositeOperation = 'source-in';
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, canvas.width, canvas.height);
-  part.white = canvas;
+  shot.white = canvas;
   return canvas;
 }
 function baDraw(g, name, white = 0) {
   const part = baParts[name];
-  g.drawImage(baBake(part), part.x0, part.y0, part.w, part.h);
+  g.drawImage(baShot(part).canvas, part.x0, part.y0, part.w, part.h);
   if (white > 0) {
     const was = g.globalAlpha;
     g.globalAlpha = was * white;
@@ -897,8 +963,14 @@ const BA_WARM = Object.freeze({
   queenSpider: ['belly0', 'qhead0', 'qhead1', 'bellyGlow0', 'qeyes', 'belly1', 'bellyGlow1'],
   beetle: ['shellL0', 'shellR0', 'front0', 'frontGlow', 'shellGlowL0', 'shellGlowR0', 'shellL1', 'shellR1', 'front1', 'shellGlowL1', 'shellGlowR1'],
 });
-export function bossArtWarm(kind) {
-  return (BA_WARM[kind] || []).map(name => () => baBake(baParts[name]));
+export function bossArtWarm(kind, skin = 0) {
+  const own = BA_SKINS[skin] ? skin : 0;
+  baRunSkin = own;
+  return (BA_WARM[kind] || []).map(name => () => {
+    if (own !== baRunSkin) return; // 시작 화면에서 단계를 바꾸면 앞서 넣어 둔 것은 건너뛴다
+    baSkin = own;
+    baShot(baParts[name]);
+  });
 }
 
 // ───────────────────────── 한 마리 그리기 ─────────────────────────
@@ -1006,6 +1078,7 @@ function baBeetleMove(g, p) {
 
 // ① 몸(어둠 막 아래)
 export function drawBossBody(g, kind, p) {
+  baSkin = BA_SKINS[p.skin] ? p.skin : 0;
   g.save();
   g.translate(p.x, p.y);
   g.scale(p.s, p.s);

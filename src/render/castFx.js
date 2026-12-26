@@ -3,7 +3,7 @@
 // 층: 바닥에 깔리는 것(안개 · 불길 · 그림자)은 인물 아래, 산 · 소독차 · 토네이도 · 방망이는 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
 // 한 번에 여러 개가 나와도 읽히게: 내 몸에 겹치면 옅어지고, 때린 뒤의 여운은 0.4초를 넘기지 않는다(오너 테스트 #10 "이펙트가 너무 정신없어").
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
-import { EVO_SPEC, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
+import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
 import { isOnScreen } from './camera.js';
 import { liDisc } from './lightArt.js';
 import {
@@ -231,7 +231,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       const boom = it.goneAt ? clamp(1 - (state.t - it.boomAt) / 0.7, 0, 1) : 0;
       const fade = it.goneAt ? clamp((it.goneAt - state.t) / 0.4, 0, 1) : 1;
       caVent(ctx, it.x, it.y, 0.8, clock, color, { grow, boom, alpha: fade * offHero(state.player, it.x, it.y - 20, 16, 34, 0.55) });
-    } else caTruck(ctx, it.x, it.y, 0.98, clock, it.dir, color, clamp(it.left / 70, 0, 1) * clamp((EVO_SPEC.spray.run - it.left) / 70, 0, 1));
+    } else caTruck(ctx, it.x, it.y, 0.98, clock, it.dir, color, clamp(it.left / 70, 0, 1) * clamp((evoSpec(state, 'spray').run - it.left) / 70, 0, 1));
   }
 
   // ── 조명 위 ──
@@ -276,7 +276,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       const d = tools.coil.dragon;
       const color = colorOf(state, 'coil');
       const k = rise('coil');
-      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, EVO_SPEC.coil.range, EVO_SPEC.coil.half, clock, color, breathK * 0.92);
+      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evoSpec(state, 'coil').range, evoSpec(state, 'coil').half, clock, color, breathK * 0.92);
       caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.86, fire: breathK });
     }
     // 큰 것은 다른 이펙트보다 위에
@@ -284,9 +284,9 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       const color = colorOf(state, it.weapon);
       if (it.kind === 'toll') { if (near(it.x, it.y, it.r)) lyWave(ctx, it.x, it.y, it.r, it.max, vxPalette(color), 1.25); } else if (it.kind === 'whale' && it.up) {
         if (!near(it.x, it.y, 260)) continue;
-        const h = EVO_SPEC.bubble.high * 4 * it.k * (1 - it.k);
+        const h = evoSpec(state, 'bubble').high * 4 * it.k * (1 - it.k);
         const flip = it.x1 < it.x0;
-        const rise0 = EVO_SPEC.bubble.high * 4 * (1 - 2 * it.k);
+        const rise0 = evoSpec(state, 'bubble').high * 4 * (1 - 2 * it.k);
         const run = Math.abs(it.x1 - it.x0) + 60;
         caWhale(ctx, it.x, it.y - h - 26, 0.86, -Math.atan2(rise0, run) * 0.72, clock, color, 1, flip);
       } else if (it.kind === 'comet' && near(it.x, it.y, 420)) caComet(ctx, it.x, it.y, it.r * 0.94, it.a, clock, color, clamp(it.left / 90, 0, 1), 1);

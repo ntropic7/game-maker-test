@@ -15,6 +15,7 @@
 //   (timer·timerMax, dirX·dirY, rollLength, spiralAngle). state.midboss는 HUD용 거울(적 목록의 왕밤송이와 다른 객체)이라 그리지 않는다.
 //   없는 값은 없을 때도 그려지게 한다(가시 첫 각이 없으면 왕밤송이 가시 고리는 차선 대신 둥근 예고).
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
+import { BOSS_SPECIAL } from '../core/config.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, SP_MOB_ART } from './sprites.js';
@@ -1137,6 +1138,18 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ox = Math.sin(clock * 50) * 2.2 * k;
       open = 1;
       p.heat = 1 + 0.6 * k;
+    } else if (st === 'rain' && e.sp) {
+      // v0.33 밤송이 비: 부풀었다가 하늘로 뿜고, 뿜을 때마다 납작해진다
+      const { charge, gap, waves } = BOSS_SPECIAL.burrRain;
+      const { n, t: at } = e.sp;
+      const next = charge + n * gap;
+      const k = n < waves ? clamp(1 - (next - at) / (n ? gap : charge), 0, 1) : 0;
+      const kick = n ? Math.max(0, 1 - (at - next + gap) / 0.32) : 0;
+      sx = 1 + 0.15 * k * k + 0.2 * kick;
+      sy = 1 + 0.1 * k * k - 0.26 * kick;
+      ox = Math.sin(clock * 55) * 2.4 * k * k;
+      open = 1;
+      p.heat = 1 + 0.6 * k;
     } else if (st === 'rollAim' || st === 'charge') {
       const k = tele(e, BX_KING_CHARGE);
       sx = 1 + 0.1 * k;
@@ -1171,6 +1184,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     p.x = e.x + ox;
     p.s = s;
     p.time = clock;
+    p.skin = e.look || 0; // v0.33 단계의 빛깔
     p.phase2 = Boolean(e.phase2);
     p.open = open;
     p.roll = v.ang;

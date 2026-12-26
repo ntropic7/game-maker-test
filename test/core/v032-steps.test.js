@@ -12,7 +12,7 @@ import { spawnMidboss } from '../../src/core/midboss.js';
 import { startBank } from '../../src/core/lighthouse.js';
 import { dropFire } from '../../src/core/stepBoss.js';
 import { spawnStarbug } from '../../src/core/stepPacks.js';
-import { BEACON, ENEMIES, PLAYER, STAGE_STEPS, STEP_BOSS, STEP_PACKS, STEP_STAR } from '../../src/core/config.js';
+import { BEACON, ENEMIES, PLAYER, STAGE_STEPS, BOSS_SPECIAL, STEP_PACKS, STEP_STAR } from '../../src/core/config.js';
 import { MOTE_VALUES } from '../../src/core/items.js';
 import { FOUND_MONSTERS, MONSTER_NAMES } from '../../src/save.js';
 import { quietNight, placePlayer, addVillager, LH, FROZEN } from './helpers12.js';
@@ -159,45 +159,6 @@ test('별벌레는 멀리서 내 자리로 별을 부르고, 그 별은 예고 �
   assert.ok(Math.hypot(fall.x - state.player.x, fall.y - state.player.y) < 60);
 });
 
-test('보스: 왕밤송이는 2단계부터 세 번 이어 구르고, 왕거미는 3단계부터 알을 낳는다', () => {
-  const rolls = n => {
-    const state = quiet(n);
-    const mb = spawnMidboss(state, 'kingBurr');
-    let count = 0;
-    let last = '';
-    for (let i = 0; i < 60 / STEP && count < 6; i++) {
-      state.player.hearts = state.player.maxHearts;
-      state.player.fireCd = 1e9;
-      const a = i * 0.004;
-      placePlayer(state, mb.x + Math.cos(a) * 200, mb.y + Math.sin(a) * 200);
-      stepNight(state, STEP, { x: 0, y: 0 });
-      drainEvents(state);
-      if (mb.state === 'roll' && last !== 'roll') count++;
-      if (last === 'recover' && count) break;
-      last = mb.state;
-    }
-    return count;
-  };
-  assert.equal(rolls(1), 1);
-  assert.equal(rolls(2), STEP_BOSS.rolls.count);
-
-  const eggs = n => {
-    const state = quiet(n);
-    const queen = spawnMidboss(state, 'queenSpider');
-    for (let i = 0; i < 45 / STEP; i++) {
-      state.player.hearts = state.player.maxHearts;
-      state.player.fireCd = 1e9;
-      placePlayer(state, queen.x + 230, queen.y);
-      stepNight(state, STEP, { x: 0, y: 0 });
-      const events = drainEvents(state);
-      if (events.some(e => e.type === 'eggHatch')) return 'hatch';
-    }
-    return kindsOf(state).has('spiderEgg') ? 'egg' : 'none';
-  };
-  assert.equal(eggs(2), 'none');
-  assert.equal(eggs(3), 'hatch');
-});
-
 test('장수풍뎅이의 불: 잠깐 뒤부터 아프고, 시간이 지나면 꺼진다', () => {
   const state = quiet(4);
   dropFire(state, OPEN.x + 200, OPEN.y);
@@ -208,7 +169,7 @@ test('장수풍뎅이의 불: 잠깐 뒤부터 아프고, 시간이 지나면 �
   step(state, 0.1);
   assert.equal(state.player.hearts, hearts - 1);
   placePlayer(state, OPEN.x, OPEN.y);
-  step(state, STEP_BOSS.fire.life);
+  step(state, BOSS_SPECIAL.fireRun.life);
   assert.equal(state.fires.length, 0);
 });
 

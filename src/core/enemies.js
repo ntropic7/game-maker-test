@@ -175,7 +175,7 @@ export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null) {
 export function addHazard(state, kind, x, y, r, duration, extra = {}) {
   const hazard = { id: newId(state), kind, x, y, r, t: 0, dur: duration, resolved: false, after: 0.4, ...extra };
   state.hazards.push(hazard);
-  emit(state, 'telegraph', { kind, x, y, r, dur: duration });
+  if (!extra.quiet) emit(state, 'telegraph', { kind, x, y, r, dur: duration }); // quiet: 여럿을 한꺼번에 놓는 특기는 moveWarn 하나로 알린다
   return hazard;
 }
 
@@ -200,6 +200,7 @@ function resolveHazard(state, hazard) {
   }
   const r = hazard.r + PLAYER.radius * 0.6;
   if (dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
+  if (hazard.kind === 'burrDrop') fireSpines(state, hazard.x, hazard.y, hazard.spines, hazard.aim, 'burr', hazard.speed, hazard.life); // v0.33 밤송이 비
   if (hazard.kind === 'slam') {
     // 원 안의 가장 앞쪽 주민부터 떨어진다.
     const index = state.line.findIndex(villager => dist2(villager.x, villager.y, hazard.x, hazard.y) < hazard.r * hazard.r);
@@ -1041,11 +1042,11 @@ function releaseCarried(state, owl) {
 
 // ── v0.19 적 탄(가시) ──
 // (x, y)에서 count개를 사방으로 고르게(시작 각 offset) 쏜다. state.enemyShots가 cap을 넘으면 오래된 것부터 지운다.
-export function fireSpines(state, x, y, count, offset = 0, from = 'burr', speed = SPINES.speed) {
+export function fireSpines(state, x, y, count, offset = 0, from = 'burr', speed = SPINES.speed, life = SPINES.life) {
   const shots = state.enemyShots;
   for (let i = 0; i < count; i++) {
     const a = offset + (i / count) * Math.PI * 2;
-    shots.push({ id: newId(state), x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: SPINES.life, r: SPINES.r, kind: 'spine', from });
+    shots.push({ id: newId(state), x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, r: SPINES.r, kind: 'spine', from });
   }
   if (shots.length > SPINES.cap) shots.splice(0, shots.length - SPINES.cap);
 }
@@ -1070,7 +1071,7 @@ export function updateEnemyShots(state, dt) {
       continue;
     }
     const r = (shot.r || SPINES.r) + PLAYER.hurtRadius;
-    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, 'spine')) {
+    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, shot.kind)) {
       emit(state, 'spineHit', { x: shot.x, y: shot.y, from: shot.from });
       shots.splice(i, 1);
     }

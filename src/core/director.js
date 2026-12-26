@@ -1196,7 +1196,7 @@ function actBossHud(state) {
   const ab = state.actBoss;
   const owner = ab ? state.director.actBossRef : null;
   if (!ab || !owner) return null;
-  return { kind: ab.kind, hp: Math.max(0, Math.round(owner.hp)), maxHp: Math.round(owner.maxHp), shell: shellState(owner), cagesLeft: cagesLeft(owner), enraged: Boolean(ab.enraged) };
+  return { kind: ab.kind, look: owner.look || 1, hp: Math.max(0, Math.round(owner.hp)), maxHp: Math.round(owner.maxHp), shell: shellState(owner), cagesLeft: cagesLeft(owner), enraged: Boolean(ab.enraged) };
 }
 
 // v0.22 hud.night = { act, acts, actProgress(0~1, 그 막 보스가 나오기까지), bossAlive }. 보스가 나오면 1에서 쓰러질 때까지 기다린다.

@@ -1,24 +1,25 @@
 // v0.28 속성 여섯(번개 · 화염 · 얼음 · 독 · 바람 · 폭발). 목록 · 수치는 kit.js ELEMENT_SPEC, 그림은 render/toolFx.js. 설계 docs/design/afterlight-v028-draft.md §4
-// 두 가지 일을 한다: ① 가진 속성은 혼자서도 공격한다(solo) ② 진화한 무기가 맞힌 적에게 그 속성의 일을 한다(fuse)
+// 세 가지 일을 한다: ① 가진 속성은 혼자서도 공격한다(solo) ② 진화한 무기에 맞은 적은 타거나 얼거나 중독된다(fuse) ③ 때린 자리에 속성의 특기가 남는다(trait: traits.js)
 // ②는 damage.js가 맞힌 것을 state.draft.hits에 줄 세우고, 여기서 같은 틱에 한꺼번에 처리한다. 속성이 준 피해('el:…')는 다시 줄에 서지 않는다.
 // 진화 효과는 모두 "그 무기가 준 피해의 몇 배"로 센다: 느리고 센 무기도, 빠르고 약한 무기도 같은 만큼 세진다.
-// 상태: state.elems { patches[] · bombs[] · whirls[] · burning[] · poisoned[] · … }. 그림은 읽기만 한다.
-// 사건: elZap { points, solo } · elPop { x, y, r, solo } · elFrost { x, y, r } · elPull { x, y, r } · elSpread { x0, y0, x1, y1 } · elFreeze { x, y }
+// 상태: state.elems { patches[] · bombs[] · whirls[] · burning[] · poisoned[] · 특기(traits.js setupTraits) }. 그림은 읽기만 한다.
+// 사건: elZap { points } · elPop { x, y, r } · elFrost { x, y, r } · elSpread { x0, y0, x1, y1 } · elFreeze { x, y }
 import { ELEMENT_SPEC, ownedElements } from './kit.js';
-import { clamp, dist2 } from './math.js';
+import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
 import { hpCurveScale } from './enemies.js';
 import { mothHp } from './tools.js';
 import { tlCrowd } from './toolBase.js';
+import { feedTrait, setupTraits, traitFreeze, updateTraits } from './traits.js';
 
 const elNear = [];
 const elPicks = [];
 const EL_TAU = Math.PI * 2;
 
 export function setupElements() {
-  return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], burning: [], poisoned: [], drop: null, ring: null };
+  return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], burning: [], poisoned: [], drop: null, ring: null, ...setupTraits() };
 }
 
 const elLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
@@ -51,6 +52,7 @@ export function updateElements(state, dt) {
   if (!state.draft || (state.phase !== 'playing' && state.phase !== 'cards')) return;
   const fx = state.elems || (state.elems = setupElements());
   if (state.draft.hits.length) elFused(state, fx);
+  updateTraits(state, fx, dt);
   if (fx.burning.length) elBurn(state, fx, dt);
   if (fx.poisoned.length) elPoison(state, fx, dt);
   if (state.phase === 'playing') {
@@ -82,6 +84,7 @@ function elFused(state, fx) {
       const hit = hits[Math.floor(i)];
       EL_FUSED[el](state, fx, hit, hit.amount * boost, spec, `el:${weapon}`);
     }
+    feedTrait(state, fx, weapon, el, hits);
   }
 }
 
@@ -97,14 +100,6 @@ function elNeighbors(state, x, y, r, skip, count) {
   if (elPicks.length > count) elPicks.length = count;
   return elPicks;
 }
-// 원 안의 다른 적 모두(맞은 적 제외). body = 몸집의 몇 배까지 걸쳐도 닿은 것으로 보나
-function elAround(state, x, y, r, skip, body) {
-  const out = [];
-  for (const enemy of state.grid.query(x, y, r + 40, elNear)) {
-    if (elLive(enemy) && enemy !== skip && dist2(enemy.x, enemy.y, x, y) <= (r + enemy.radius * body) ** 2) out.push(enemy);
-  }
-  return out;
-}
 // 보스 하나만 있을 때: 튀거나 끌 옆 적이 없으니 그 몫을 보스에게 바로 준다
 function elBossExtra(state, hit, amount, cause) {
   if (hit.boss) damageBoss(state, amount, 'shot', cause);
@@ -112,18 +107,12 @@ function elBossExtra(state, hit, amount, cause) {
 }
 const elBig = hit => hit.boss || hit.enemy.midboss || hit.enemy.elite;
 
+// 큰 적(보스 · 대장)은 때릴 때마다 덤으로 한 번 더 다친다. 작은 적에게는 상태만 남긴다: 맞은 적마다 불티를 튀기면 무엇이 때렸는지 보이지 않았다
+const elExtra = (state, fx, hit, amount, spec, cause) => { if (elBig(hit)) elBossExtra(state, hit, amount * spec.boss, cause); };
 const EL_FUSED = Object.freeze({
-  thunder(state, fx, hit, amount, spec, cause) {
-    const list = elNeighbors(state, hit.x, hit.y, spec.jump * Math.sqrt(gearMult(state, 'area')), hit.enemy, spec.targets).map(item => item.enemy);
-    if (elBig(hit)) elBossExtra(state, hit, amount * spec.boss, cause);
-    if (!list.length) return;
-    const points = [{ x: Math.round(hit.x), y: Math.round(hit.y) }];
-    for (const enemy of list) {
-      points.push({ x: Math.round(enemy.x), y: Math.round(enemy.y - elLift(enemy)) });
-      damageEnemy(state, enemy, amount * spec.share, cause, 0, 0, 0);
-    }
-    emit(state, 'elZap', { points, solo: false });
-  },
+  thunder: elExtra,
+  gust: elExtra,
+  blast: elExtra,
   flame(state, fx, hit, amount, spec, cause) {
     if (hit.boss) {
       damageBoss(state, amount * spec.boss, 'shot', cause);
@@ -140,7 +129,7 @@ const EL_FUSED = Object.freeze({
     if (enemy.midboss) return;
     enemy.chill = (enemy.chill || 0) + 1;
     if (enemy.chill < spec.need || (enemy.froze !== undefined && state.t - enemy.froze < spec.gap)) return;
-    elFreeze(state, enemy, spec.freeze * (enemy.elite ? 0.5 : 1), spec.shatter);
+    traitFreeze(state, enemy, spec.freeze * (enemy.elite ? 0.5 : 1), spec.shatter);
   },
   venom(state, fx, hit, amount, spec, cause) {
     if (hit.boss) {
@@ -154,46 +143,11 @@ const EL_FUSED = Object.freeze({
     }
     const venom = enemy.venom;
     venom.n = Math.min(spec.max, venom.n + 1);
-    venom.pool += amount * (0.5 + spec.per * venom.n); // 쌓일수록 더 깊이 밴다
+    venom.pool += amount * (spec.base + spec.per * venom.n); // 쌓일수록 더 깊이 밴다
     venom.until = state.t + spec.time;
     venom.cause = cause;
   },
-  gust(state, fx, hit, amount, spec, cause) {
-    const r = spec.r * Math.sqrt(gearMult(state, 'area'));
-    if (elBig(hit)) elBossExtra(state, hit, amount * spec.boss, cause);
-    const list = elAround(state, hit.x, hit.y, r, hit.enemy, 0);
-    const caught = list.length;
-    const share = amount * spec.share * Math.min(1, spec.most / Math.max(1, caught));
-    for (const enemy of list) {
-      const dx = hit.x - enemy.x;
-      const dy = hit.y - enemy.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (damageEnemy(state, enemy, share, cause, 0, 0, 0) || enemy.midboss) continue;
-      const pull = spec.pull * (enemy.elite ? 0.4 : 1) * clamp(d / 46, 0.2, 1);
-      enemy.kvx = (dx / d) * pull;
-      enemy.kvy = (dy / d) * pull;
-    }
-    if (caught) emit(state, 'elPull', { x: Math.round(hit.x), y: Math.round(hit.y), r });
-  },
-  blast(state, fx, hit, amount, spec, cause) {
-    const r = spec.r * gearMult(state, 'area');
-    if (elBig(hit)) elBossExtra(state, hit, amount * spec.boss, cause);
-    const list = elAround(state, hit.x, hit.y, r, hit.enemy, 0.5);
-    const share = amount * spec.share * Math.min(1, spec.most / Math.max(1, list.length));
-    for (const enemy of list) damageEnemy(state, enemy, share, cause, 0, 0, 0);
-    emit(state, 'elPop', { x: Math.round(hit.x), y: Math.round(hit.y), r, solo: false });
-  },
 });
-
-function elFreeze(state, enemy, time, shatter) {
-  enemy.chill = 0;
-  enemy.froze = state.t;
-  const freeze = time * gearMult(state, 'duration');
-  enemy.stun = Math.max(enemy.stun || 0, freeze);
-  enemy.frozenUntil = Math.max(enemy.frozenUntil || 0, state.t + freeze); // 언 적은 더 아프다(damage.js shatter), 그림도 같은 표시를 읽는다
-  enemy.shatter = Math.max(enemy.shatter || 1, shatter);
-  emit(state, 'elFreeze', { x: Math.round(enemy.x), y: Math.round(enemy.y) });
-}
 
 // 불: 태울 피해(pool)를 품고 1.1초마다 절반쯤 탄다. 타다 쓰러지면 남은 불이 옆으로 옮는다
 function elIgnite(fx, enemy, pool, cause, until) {
@@ -254,9 +208,8 @@ function elBurn(state, fx, dt) {
   list.length = write;
 }
 
-// 독: 천천히 밴 만큼 깎인다. 쓰러지면 남은 독이 구름으로 퍼진다
+// 독: 천천히 밴 만큼 깎인다
 function elPoison(state, fx, dt) {
-  const spec = ELEMENT_SPEC.venom.fuse;
   let write = 0;
   const list = fx.poisoned;
   const count = list.length;
@@ -270,13 +223,9 @@ function elPoison(state, fx, dt) {
         venom.tick = 0;
         venom.pool -= bite;
         damageEnemy(state, enemy, bite, venom.cause, 0, 0, 0);
-        if (enemy.dead) venom.pool += Math.max(0, -enemy.hp);
       }
     }
     if (enemy.dead) {
-      if (venom.pool > 0 && fx.patches.filter(item => item.kind === 'cloud').length < spec.clouds) {
-        fx.patches.push({ id: ++fx.seq, kind: 'cloud', x: enemy.x, y: enemy.y, r: spec.cloudR * gearMult(state, 'area'), at: state.t, until: state.t + spec.cloudTime * gearMult(state, 'duration'), tick: 0, dps: (venom.pool * spec.cloudShare) / spec.cloudTime, cause: venom.cause, unit: false });
-      }
       enemy.venom = null;
       continue;
     }
@@ -307,7 +256,7 @@ const EL_SOLO = Object.freeze({
     const first = elNeighbors(state, player.x, player.y, spec.range, null, elAt(spec.count, level)).map(item => item.enemy);
     const boss = elBoss(state);
     if (boss && dist2(boss.x, boss.y, player.x, player.y) < spec.range ** 2) {
-      emit(state, 'elZap', { points: [{ x: Math.round(boss.x), y: Math.round(boss.y - 220) }, { x: Math.round(boss.x), y: Math.round(boss.y - 30) }], solo: true });
+      emit(state, 'elZap', { points: [{ x: Math.round(boss.x), y: Math.round(boss.y - 220) }, { x: Math.round(boss.x), y: Math.round(boss.y - 30) }] });
       elStrikeBoss(state, boss.x, boss.y - 30, 10, spec.hit, 'thunder');
     }
     if (!first.length) {
@@ -323,7 +272,7 @@ const EL_SOLO = Object.freeze({
         points.push({ x: Math.round(other.x), y: Math.round(other.y - elLift(other)) });
         elStrike(state, other, spec.hit * 0.7, unit, 'thunder');
       }
-      emit(state, 'elZap', { points, solo: true });
+      emit(state, 'elZap', { points });
     }
   },
   // 몰린 곳에 불구덩이
@@ -354,7 +303,7 @@ const EL_SOLO = Object.freeze({
       hits++;
       if (elStrike(state, enemy, spec.hit, unit, 'frost')) continue;
       enemy.chillUntil = Math.max(enemy.chillUntil || 0, state.t + slow);
-      if (freeze && !enemy.midboss && !(enemy.froze !== undefined && state.t - enemy.froze < 2.4)) elFreeze(state, enemy, freeze * (enemy.elite ? 0.5 : 1), 1.35);
+      if (freeze && !enemy.midboss && !(enemy.froze !== undefined && state.t - enemy.froze < 2.4)) traitFreeze(state, enemy, freeze * (enemy.elite ? 0.5 : 1), 1.35);
     }
     if (elStrikeBoss(state, player.x, player.y, r, spec.hit, 'frost')) hits++;
     if (!hits) {
@@ -473,7 +422,7 @@ function elBombs(state, fx) {
       if (elLive(enemy) && dist2(enemy.x, enemy.y - elLift(enemy), bomb.x, bomb.y) <= (bomb.r + enemy.radius * 0.5) ** 2) elStrike(state, enemy, bomb.damage, unit, 'blast');
     }
     elStrikeBoss(state, bomb.x, bomb.y, bomb.r, bomb.damage, 'blast');
-    emit(state, 'elPop', { x: bomb.x, y: bomb.y, r: bomb.r, solo: true });
+    emit(state, 'elPop', { x: bomb.x, y: bomb.y, r: bomb.r });
   }
   list.length = write;
 }

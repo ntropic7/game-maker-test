@@ -585,7 +585,7 @@ function recordFound(next, summary) {
   for (const [kind, count] of Object.entries(summary.kinds || {})) if (count > 0) light('monsters', kind, MONSTER_NAMES[kind] || kind);
   if (summary.bossDefeatedAt != null) light('monsters', 'beetle', MONSTER_NAMES.beetle);
   for (const [id, level] of Object.entries(summary.items || summary.weapons || {})) if (level > 0) light('items', id, (kitDef(id) || ITEM_BY_ID[id] || { name: id }).name);
-  for (const item of summary.fusions || []) light('fusions', `${item.weapon}:${item.el}`, fusedName(item.weapon));
+  for (const item of summary.fusions || []) light('fusions', `${item.weapon}:${item.el}`, fusedName(item.weapon, item.el));
   // 진화에 쓴 속성은 사라져 items에 안 남는다
   for (const item of summary.fusions || []) light('items', item.el, kitDef(item.el).name);
   const char = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';

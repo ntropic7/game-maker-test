@@ -11,6 +11,7 @@ import { updateBoss } from './boss.js';
 import { updateHeron } from './heron.js';
 import { setupNight, updateDirector, updateTutorial, updateFirstNightTips, bossArriveAt, nightHud, nightSummary } from './director.js';
 import { updateMidboss } from './midboss.js';
+import { updateMoves } from './bossMoves.js';
 import { setupNightEvent, updateNightEvent, questFor } from './nightEvent.js';
 import { say } from './line.js';
 import { setupTerrain } from './terrain.js';
@@ -118,6 +119,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   if (state.boss && state.boss.type === 'heron') updateHeron(state, scaled);
   else updateBoss(state, scaled);
+  updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
@@ -158,7 +160,7 @@ export function characterOf(state) {
 
 function fuseHud(state) {
   const pair = nextFuse(state);
-  return pair ? { ...pair, name: fusedName(pair.weapon) } : null;
+  return pair ? { ...pair, name: fusedName(pair.weapon, pair.el) } : null;
 }
 
 export function drainEvents(state) {

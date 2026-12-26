@@ -55,12 +55,12 @@ test('짝이 정해져 있지 않다: 5단계 무기면 어떤 것이든 3단계
       assert.ok(fusePairs(state).some(pair => pair.weapon === def.id && pair.el === el.id), `${def.id} + ${el.id}`);
       assert.equal(applyFuse(state, def.id, el.id), true);
       assert.deepEqual([state.cards.owned[el.id], state.draft.fused[def.id].el], [0, el.id], '속성 칸이 빈다');
-      names.add(fusedName(def.id));
+      names.add(fusedName(def.id, el.id));
       pairs++;
     }
   }
   assert.equal(pairs, 168);
-  assert.equal(names.size, KIT_WEAPONS.length, '진화한 이름은 무기마다 하나(속성은 이름에 붙지 않는다)');
+  assert.equal(names.size, 168, 'v0.33 속성마다 이름이 다르다(벼락 토네이도 · 얼음 토네이도)');
   const state = quiet();
   Object.assign(state.cards.owned, { swatter: 4, flame: 3 });
   assert.deepEqual(fusePairs(state), [], '무기 4단계는 아직');
@@ -87,12 +87,12 @@ test('준비되면 한 번 알리고(fuseReady · 목표 줄), 등대 원에 들
   const events = step(state, 1);
   assert.equal(state.phase, 'cards');
   assert.equal(state.cards.offerKit, 'fuse');
-  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '거인의 손']]);
+  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '화염 거인의 손']]);
   assert.ok(!has(events, 'bankStart'), '주민이 없어도 된다');
   chooseCard(state, 'fuse:swatter:flame');
   assert.ok(has(drainEvents(state), 'fused'));
-  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '거인의 손');
-  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '거인의 손']]);
+  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '화염 거인의 손');
+  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '화염 거인의 손']]);
 });
 
 test('"나중에": 원 밖으로 나갔다 다시 들어올 때까지 묻지 않는다', () => {
@@ -136,8 +136,8 @@ test('진화 카드: 새 모습이 하는 일 · 속성이 하는 일 · 공격�
       const hud = () => hudSnapshot(state).items.weapons.find(item => item.id === def.id);
       const info = () => uiKitItemInfo(hud()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
       // 진화하기 전: 무엇이 되는지 이름과 하는 일이 미리 보인다(그림은 든 속성의 색)
-      assert.deepEqual(hud().into, { weapon: def.id, name: fusedName(def.id), el: el.id });
-      assert.ok(info().includes(`진화 ${fusedName(def.id)} ${KIT_EVOLVED[def.id].what}`), info());
+      assert.deepEqual(hud().into, { weapon: def.id, name: fusedName(def.id, el.id), el: el.id });
+      assert.ok(info().includes(`진화 ${fusedName(def.id, el.id)} ${KIT_EVOLVED[def.id].what}`), info());
       const card = kitFuseCard(state, { weapon: def.id, el: el.id });
       applyFuse(state, def.id, el.id);
       assert.deepEqual(card.line.split(' · '), [KIT_EVOLVED[def.id].what, el.fused]);
@@ -161,7 +161,7 @@ test('무기 카드에는 진화하면 무엇이 되는지 붙는다. 속성 카
   state.cards.owned.frost = 2;
   assert.equal(kitCard(state, 'frost').into, undefined);
   state.cards.owned.gong = 5;
-  assert.deepEqual(kitCard(state, 'frost').into, { weapon: 'gong', name: '범종', el: 'frost' });
+  assert.deepEqual(kitCard(state, 'frost').into, { weapon: 'gong', name: '얼음 범종', el: 'frost' });
   assert.equal(kitCard(state, 'boots').into, undefined);
 });
 
@@ -185,7 +185,7 @@ test('진화한 무기는 계속 오른다: 한 단계마다 +12%, 이름 · 5�
   const five = draftPower(state, 'swatter');
   applyFuse(state, 'swatter', 'flame');
   const fused = draftPower(state, 'swatter');
-  assert.ok(fused >= five * 1.4);
+  assert.ok(fused > five, '한 방도 더 세다(나머지는 새 모습과 속성의 특기가 채운다: v028-bench)');
   kitLevelUp(state, 'swatter', 3);
   assert.equal(kitLevelOf(state, 'swatter'), 8);
   assert.equal(state.cards.owned.swatter, 5, '옛 단계 표를 읽는 코드가 넘친 칸을 읽지 않는다');
@@ -252,7 +252,7 @@ test('속성은 진화 전에도 혼자 싸운다: 여섯 모두 1단계부터 �
   }
 });
 
-test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 튀고 · 화염은 타고 옮고 · 얼음은 얼고 · 독은 남아서 깎고 · 바람은 끌고 · 폭발은 둘레를 친다', () => {
+test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 옆에 벼락이 치고 · 화염은 타고 옮고 · 얼음은 얼고 · 독은 남아서 깎고 · 바람은 끌고 · 폭발은 둘레를 친다', () => {
   const scene = el => {
     const state = quiet();
     Object.assign(state.cards.owned, { swatter: 5, [el]: 3 });
@@ -268,7 +268,7 @@ test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 튀고
   const strike = (state, enemy, n = 1) => { const events = []; for (let i = 0; i < n; i++) { damageEnemy(state, enemy, 100, 'swatter', 0, 0, 0); events.push(...step(state, 0.35)); } return events; };
   {
     const { state, hit, side } = scene('thunder');
-    assert.ok(has(strike(state, hit), 'elZap') && lost(side) > 0, '번개');
+    assert.ok(has(strike(state, hit), 'traitBolt') && lost(side) > 0, '번개');
   }
   {
     const { state } = scene('flame');
@@ -307,7 +307,7 @@ test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 튀고
   }
   {
     const { state, hit, side } = scene('blast');
-    assert.ok(has(strike(state, hit), 'elPop') && lost(side) > 0, '폭발');
+    assert.ok(has(strike(state, hit, 2), 'traitBoom') && lost(side) > 0, '폭발');
   }
 });
 
@@ -323,7 +323,7 @@ test('속성이 준 피해는 그 무기 몫으로 세고, 다시 속성을 부�
   state.stats.byWeapon = {};
   damageEnemy(state, pack[5], 100, 'swatter', 0, 0, 0);
   const events = step(state, 0.5);
-  assert.equal(events.filter(e => e.type === 'elZap').length, 1);
+  assert.equal(events.filter(e => e.type === 'traitBolt').length, 3, '벼락 셋이 한 번만');
   assert.deepEqual(Object.keys(state.stats.byWeapon), ['swatter']);
   assert.ok(state.stats.byWeapon.swatter.dmg > 100);
 });

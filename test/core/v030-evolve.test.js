@@ -48,12 +48,16 @@ test('무기 28종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그
   for (const id of ids) assert.notEqual(KIT_EVOLVED[id].name, KIT_WEAPON_BY_ID[id].name);
 });
 
-test('진화한 이름은 새 이름 하나뿐이다: 바탕 무기 이름도, 속성 이름도 붙지 않는다', () => {
+// v0.33 오너 메모 #12: "메인 무기 이름이 속성이 다르면 수식어를 다르게" → 새 이름 앞에 속성마다 정해진 말(벼락 토네이도). 바탕 무기 이름은 여전히 붙지 않는다
+test('진화한 이름: 속성마다 다른 말 + 새 이름. 바탕 무기 이름은 붙지 않는다', () => {
+  assert.equal(new Set(KIT_ELEMENTS.map(el => el.pre)).size, KIT_ELEMENTS.length);
   for (const def of KIT_WEAPONS) {
-    const name = fusedName(def.id);
-    assert.equal(name, KIT_EVOLVED[def.id].name);
-    assert.ok(!name.includes(def.name), `${def.name} → ${name}`);
-    for (const el of KIT_ELEMENTS) assert.ok(!name.startsWith(`${el.name} `), name);
+    assert.equal(fusedName(def.id), KIT_EVOLVED[def.id].name, '속성을 모를 때');
+    for (const el of KIT_ELEMENTS) {
+      const name = fusedName(def.id, el.id);
+      assert.equal(name, `${el.pre} ${KIT_EVOLVED[def.id].name}`);
+      assert.ok(!name.includes(def.name), `${def.name} → ${name}`);
+    }
   }
 });
 

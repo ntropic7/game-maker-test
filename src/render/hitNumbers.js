@@ -51,7 +51,7 @@ export function createHitNumbers({ ctx, camera }) {
   // 때린 무기가 진화했으면 그 속성 색
   function tint(state, cause) {
     const id = String(cause || '');
-    const weapon = id.startsWith('el:') ? id.slice(3) : KIT_CAUSE_WEAPON[id] || id;
+    const weapon = id.startsWith('el:') || id.startsWith('et:') ? id.slice(3) : KIT_CAUSE_WEAPON[id] || id;
     const fused = state && state.draft && state.draft.fused[weapon];
     const el = fused ? fused.el : KIT_ELEMENT_BY_ID[id] ? id : null;
     return el ? KIT_ELEMENT_BY_ID[el].tint || KIT_ELEMENT_BY_ID[el].color : '#ffffff';

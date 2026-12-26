@@ -9,7 +9,7 @@
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
 // v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
-import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, STEP_BOSS } from './config.js';
+import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit } from './run.js';
@@ -21,6 +21,7 @@ import { deepScale, stepInfo } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
 import { shellStaggered } from './captives.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
+import { bossTitle, castShadows, specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
 
 // v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
 export function midbossPace(mb) {
@@ -95,11 +96,12 @@ export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale 
     if (side === 'river') side = sideOf(state, lighthouse.y);
     y = side === 'north' ? clamp(y, 140, state.terrain.top - r) : clamp(y, state.terrain.bottom + r, world.height - 90);
   }
-  const name = midbossName(kind);
+  const name = guest ? midbossName(kind) : bossTitle(stepInfo(state).n, midbossName(kind)); // v0.33 단계마다 이름과 몸 빛깔이 다르다
   const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
   const enemy = spawnEnemy(state, kind, x, y, {
     midboss: true,
     ...(guest ? { guest } : null),
+    look: guest ? 1 : stepInfo(state).n, // 몸 빛깔 · 이름의 단계
     name,
     hp,
     maxHp: hp,
@@ -152,10 +154,11 @@ export function updateMidboss(state, dt) {
     else mb.spiralCd = MIDBOSS.spiralFirst;
     emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
   }
-  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 기절도 경직도 없다
+  if (mb.state !== 'enter') specialWait(mb, dt, midbossPace(mb));
+  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 기절도 경직도 없다. v0.33 줄에 매달린 왕거미도 같다
   if (mb.airborne) {
     mb.stun = 0;
-    leapStep(state, mb, dt);
+    if (!specialStep(state, mb, dt)) leapStep(state, mb, dt);
     holdMidboss(mb);
     return;
   }
@@ -169,13 +172,17 @@ export function updateMidboss(state, dt) {
     holdMidboss(mb);
     return;
   }
-  if (state.night.acts) {
-    leapWait(mb, dt, midbossPace(mb));
-    if (isLeaping(mb) || (mb.state === 'walk' && leapStart(state, mb))) {
-      leapStep(state, mb, dt);
-      holdMidboss(mb);
-      return;
-    }
+  // v0.33 단계마다 다른 특기(bossSpecial.js)
+  if (specialStep(state, mb, dt)) {
+    if (mb.state !== 'swing') midbossTouch(state, mb);
+    holdMidboss(mb);
+    return;
+  }
+  if (state.night.acts) leapWait(mb, dt, midbossPace(mb));
+  if (isLeaping(mb) || (state.night.acts && mb.state === 'walk' && leapStart(state, mb))) {
+    leapStep(state, mb, dt);
+    holdMidboss(mb);
+    return;
   }
   const { player } = state;
   // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
@@ -204,6 +211,15 @@ export function updateMidboss(state, dt) {
       if (mb.timer <= 0) {
         fireSpines(state, mb.x, mb.y, MIDBOSS.novaCount, mb.aim ?? 0, 'kingBurr');
         emit(state, 'midbossNova', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, id: mb.id });
+        if (mb.novasLeft > 1) {
+          // 세 겹 가시(5단계 특기): 반 칸 어긋난 고리가 이어서 나간다
+          mb.novasLeft -= 1;
+          mb.aim += Math.PI / MIDBOSS.novaCount;
+          setMidbossState(mb, 'novaCharge', BOSS_SPECIAL.thorns.gap);
+          emit(state, 'midbossNovaCharge', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, dur: BOSS_SPECIAL.thorns.gap, id: mb.id });
+          break;
+        }
+        endMidbossSpecial(mb);
         setMidbossState(mb, 'recover', MIDBOSS.novaRecover);
       }
       break;
@@ -232,12 +248,19 @@ export function updateMidboss(state, dt) {
       }
       if (mb.timer <= 0 || mb.rolled >= mb.rollLength - 0.01) {
         mb.rolled = 0;
-        // v0.32 2단계부터는 멈추지 않고 방향을 바꿔 이어서 구른다
+        // 이어 구르기 · 그림자 구르기(2 · 4단계 특기): 멈추지 않고 방향을 바꿔 다시 구른다
         mb.rollsLeft = (mb.rollsLeft || 1) - 1;
         const dx = player.x - mb.x;
         const dy = player.y - mb.y;
         const d = Math.hypot(dx, dy) || 1;
-        if (!(mb.rollsLeft > 0 && state.phase === 'playing' && beginMidbossRoll(state, mb, dx / d, dy / d, STEP_BOSS.rolls.telegraph))) setMidbossState(mb, 'recover', MIDBOSS.recover);
+        const again = mb.shadow ? BOSS_SPECIAL.shadows.again : BOSS_SPECIAL.rolls.telegraph;
+        if (mb.rollsLeft > 0 && state.phase === 'playing' && beginMidbossRoll(state, mb, dx / d, dy / d, again)) {
+          if (mb.shadow) castShadows(state, mb, again);
+        } else {
+          const rest = mb.steady ? BOSS_SPECIAL.rest : MIDBOSS.recover;
+          endMidbossSpecial(mb);
+          setMidbossState(mb, 'recover', rest);
+        }
       }
       break;
     }
@@ -268,7 +291,7 @@ export function updateMidboss(state, dt) {
 
 // 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
 function midbossTouch(state, mb) {
-  if (mb.state === 'enter' || mb.state === 'roll') return;
+  if (mb.state === 'enter' || mb.state === 'roll' || mb.airborne) return;
   const { player } = state;
   const r = mb.radius + PLAYER.hurtRadius;
   if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);
@@ -292,8 +315,23 @@ function midbossWalk(state, mb, dt) {
   const dy = player.y - mb.y;
   const d = Math.hypot(dx, dy) || 1;
   mb.facing = dx > 0 ? 1 : -1;
+  // v0.33 그 단계의 특기(bossSpecial.js)가 먼저. 기본 공격을 바꿔 쓰는 셋은 여기서 시작한다
+  if (specialTry(state, mb, {
+    rolls: spec => rollSpecial(state, mb, dx / d, dy / d, spec.count, MIDBOSS.chargeTelegraph),
+    shadows: spec => {
+      if (!rollSpecial(state, mb, dx / d, dy / d, spec.volleys, spec.telegraph)) return false;
+      mb.shadow = true;
+      castShadows(state, mb, spec.telegraph);
+      return true;
+    },
+    thorns: spec => {
+      mb.novasLeft = spec.rings;
+      beginMidbossNova(state, mb);
+      return true;
+    },
+  })) return;
   if (mb.chargeCd <= 0 && d < MIDBOSS.chargeRange && beginMidbossRoll(state, mb, dx / d, dy / d)) {
-    mb.rollsLeft = stepInfo(state).n >= STEP_BOSS.rolls.from ? STEP_BOSS.rolls.count : 1;
+    mb.rollsLeft = 1;
     return;
   }
   if (mb.phase2 && mb.spiralCd <= 0 && d < MIDBOSS.reach) {
@@ -304,11 +342,7 @@ function midbossWalk(state, mb, dt) {
     return;
   }
   if (mb.novaCd <= 0 && d < MIDBOSS.reach) {
-    mb.novaCd = MIDBOSS.novaEvery;
-    // 가시 각은 예고를 시작할 때 정한다(아트가 예고 동안 16갈래 차선을 그린다, 밤송이 burr.aim과 같은 규칙)
-    mb.aim = state.rng.range(0, (Math.PI * 2) / MIDBOSS.novaCount);
-    setMidbossState(mb, 'novaCharge', MIDBOSS.novaTelegraph);
-    emit(state, 'midbossNovaCharge', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, dur: MIDBOSS.novaTelegraph, id: mb.id });
+    beginMidbossNova(state, mb);
     return;
   }
   if (d > MIDBOSS.keep) {
@@ -320,6 +354,24 @@ function midbossWalk(state, mb, dt) {
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }
+}
+
+// 가시 고리 예고. 가시 각은 예고를 시작할 때 정한다(아트가 예고 동안 16갈래 차선을 그린다, 밤송이 burr.aim과 같은 규칙)
+function beginMidbossNova(state, mb) {
+  mb.novaCd = MIDBOSS.novaEvery;
+  mb.aim = state.rng.range(0, (Math.PI * 2) / MIDBOSS.novaCount);
+  setMidbossState(mb, 'novaCharge', MIDBOSS.novaTelegraph);
+  emit(state, 'midbossNovaCharge', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, dur: MIDBOSS.novaTelegraph, id: mb.id });
+}
+function rollSpecial(state, mb, dirX, dirY, count, telegraph) {
+  if (!beginMidbossRoll(state, mb, dirX, dirY, telegraph)) return false;
+  mb.rollsLeft = count;
+  return true;
+}
+function endMidbossSpecial(mb) {
+  mb.shadow = false;
+  mb.novasLeft = 0;
+  specialEnd(mb);
 }
 
 // 나루 걷기: 강 건너 피오는 돌다리로 돌아 쫓는다(땅 적 경로 groundTarget, 조용히). 물에 막히면 기슭을 따라 미끄러진다.
@@ -391,6 +443,9 @@ function interruptMidboss(state, mb) {
   if (mb.state === 'walk' || mb.state === 'enter') return;
   if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
   mb.rolled = 0;
+  specialCancel(state, mb);
+  endMidbossSpecial(mb);
+  mb.leap = null;
   if (mb.state === 'leapCrouch') mb.leapCd = Math.max(mb.leapCd, 1.5);
   if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
   setMidbossState(mb, 'walk', 0);
@@ -399,6 +454,10 @@ function interruptMidboss(state, mb) {
 // 기절·얼음·그물·잠: 한 번에 stunCap초까지만 걸리고, 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다. 걸리면 하던 패턴은 끊긴다.
 function midbossStunned(state, mb) {
   if (!(mb.stun > 0)) return false;
+  if (mb.steady) {
+    mb.stun = 0; // v0.33 특기는 끊기지 않는다: 자주 얼리는 무기를 들면 그 단계의 공격을 한 번도 못 봤을 것이다
+    return false;
+  }
   if (mb.stunEnd === undefined || state.t >= mb.stunEnd) {
     if (state.t < (mb.stunImmuneUntil || 0)) {
       mb.stun = 0;

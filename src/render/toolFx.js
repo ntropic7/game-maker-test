@@ -10,8 +10,9 @@ import { nextFuse } from '../core/fuse.js';
 import { kiCanvas, kiName } from './kitIcon.js';
 import { isOnScreen } from './camera.js';
 import { eaGlow } from './emberArt.js';
-import { vxBoom, vxCurl, vxHitFrames, vxPalette } from './vfxArt.js';
+import { vxBoom, vxHitFrames, vxPalette } from './vfxArt.js';
 import { taBomb, taColor, taFire, taFleck, taFrostWave, taIceStar, taPool, taWhirl, taZap } from './toolArt.js';
+import { createTraitFx } from './traitFx.js';
 import { lyBall, lyBoomerang, lyBubble, lyCoil, lyCord, lyHoop, lyMine, lySpray, lySwatPrint, lySwatter, lyTop, lyWave } from './toolLight.js';
 
 const TF_MAX = 90;
@@ -22,9 +23,11 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
   let sprayK = 0;
   let coilK = 0;
   let ballA = 0;
+  const traits = createTraitFx({ ctx, camera, particles, strikes }); // v0.33 진화한 무기의 속성 특기
 
   function reset() {
     items = [];
+    traits.reset();
     sprayK = 0;
     coilK = 0;
   }
@@ -71,9 +74,6 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       case 'toolThrow':
       case 'toolDrop':
       case 'elFire':
-      case 'elPull':
-        // 한자리에서 잇달아 빨아들이면 줄기가 겹쳐 머리카락처럼 보인다: 앞의 것이 돌고 있으면 새로 띄우지 않는다
-        if (event.type === 'elPull' && near(event.x, event.y, event.r) && !items.some(it => it.kind === 'pull' && it.t < 0.2 && Math.hypot(it.x - event.x, it.y - event.y) < 46)) push({ kind: 'pull', dur: 0.3, x: event.x, y: event.y, r: event.r, seed: Math.random() * TAU });
         return true;
       case 'toolPop': // 비눗방울이 터진다
         if (near(event.x, event.y, event.r)) {
@@ -84,15 +84,12 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       case 'toolHit': // 맞은 자리의 별은 어느 무기든 renderer.sparkStruck이 그린다(여기서도 그리면 두 개가 겹쳤다)
         return true;
       case 'elZap':
-        push({ kind: 'zap', dur: event.solo ? 0.3 : 0.2, points: event.points, seed: 1 + Math.floor(Math.random() * 9999), wide: event.solo ? 1.3 : 0.9 });
-        if (event.solo) {
-          const p = event.points[1];
-          if (near(p.x, p.y)) particles.burst(p.x, p.y, 5, { kind: 'spark', speed: 210, life: 0.24, size: 2.6, color: '#fff2a0' });
-        }
+        push({ kind: 'zap', dur: 0.3, points: event.points, seed: 1 + Math.floor(Math.random() * 9999), wide: 1.3 });
+        if (near(event.points[1].x, event.points[1].y)) particles.burst(event.points[1].x, event.points[1].y, 5, { kind: 'spark', speed: 210, life: 0.24, size: 2.6, color: '#fff2a0' });
         return true;
       case 'elPop':
-        push({ kind: 'boom', dur: event.solo ? 0.46 : 0.34, x: event.x, y: event.y, r: event.r * 0.95, color: '#ff8ad6' });
-        if (event.solo && near(event.x, event.y, event.r)) {
+        push({ kind: 'boom', dur: 0.46, x: event.x, y: event.y, r: event.r * 0.95, color: '#ff8ad6' });
+        if (near(event.x, event.y, event.r)) {
           strikes.strike(event.x, event.y, event.r * 0.7, '#ff8ad6', { power: 0.6, dust: 3 });
           particles.burst(event.x, event.y, 9, { speed: 210, life: 0.55, size: 2.8, color: Math.random() < 0.5 ? '#ffd25a' : '#ff9de0', gravity: 190 });
         }
@@ -117,12 +114,13 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       case 'fuseLater':
         return true;
       default:
-        return false;
+        return traits.handle(event);
     }
   }
 
   function update(dt, state) {
     clock += dt;
+    traits.update(dt);
     for (let i = items.length - 1; i >= 0; i--) {
       items[i].t += dt;
       if (items[i].t >= items[i].dur) items.splice(i, 1);
@@ -141,6 +139,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     if (!state.draft) return;
     const { tools, elems, player } = state;
     if (tools && coilK > 0.03) lyCoil(ctx, player.x, player.y - 8, tools.coil.r, clock, coilK);
+    traits.drawUnder(state);
     // 파리채가 바닥에 찍고 간 그물 자국
     for (const it of items) if (it.kind === 'swat' && it.t > 0.05) lySwatPrint(ctx, it.x, it.y, it.a, it.r, it.t - 0.05);
     if (elems) {
@@ -175,6 +174,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     if (elems) {
       for (const patch of elems.patches) if (patch.kind === 'fire') lighting.add(patch.x, patch.y - 6, patch.r * 1.7, 0.85 * clamp((patch.until - state.t) / 0.5, 0, 1), '#ff9a4a', 0.26);
       for (const whirl of elems.whirls) lighting.add(whirl.x, whirl.y - 20, 80, 0.55, '#d6fff0', 0.12);
+      traits.addLights(lighting, state);
     }
     if (!tools) return;
     const lit = (id, list, r) => {
@@ -189,11 +189,12 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     if (coilK > 0.1) lighting.add(player.x, player.y - 8, tools.coil.r * 1.1, 0.5 * coilK, '#d8f0d0', 0.08);
   }
 
-  // ── 판 위의 물건(깊이 정렬, renderer type 18): 굴렁쇠 · 팽이 · 부메랑 ──
+  // ── 판 위의 물건(깊이 정렬, renderer type 18): 굴렁쇠 · 팽이 · 부메랑 · 얼음 기둥 ──
   // v0.29: 조명 위에 얹어 그리던 것을 몹 · 나무와 같은 줄에 세웠다. 여럿이 돌면 몹도 주인공도 다 덮었다
   function collect(push, state) {
     const { tools } = state;
     if (!state.draft || !tools || state.phase === 'fallen') return;
+    traits.collect(push, state, 3);
     if (!fusedEl(state, 'hoop')) for (const hoop of tools.hoop.list) if (near(hoop.x, hoop.y)) push(hoop.y, hoop, 0);
     if (!fusedEl(state, 'top')) for (const top of tools.top.list) if (near(top.x, top.y)) push(top.y, top, 1);
     if (!fusedEl(state, 'boomerang')) for (const b of tools.boomerang.list) if (near(b.x, b.y)) push(b.y + 6, b, 2);
@@ -202,6 +203,10 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
   const offHero = (player, x, y, inner, span) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, 0.25, 1);
   function drawItem(item, state) {
     const ref = item.ref;
+    if (item.a === 3) {
+      traits.drawPillar(ref, state);
+      return;
+    }
     if (item.a === 0) {
       const born = offHero(state.player, ref.x, ref.y, ref.r * 0.3, ref.r * 0.9);
       lyHoop(ctx, ref.x, ref.y - 4, ref.r * (0.62 + 0.38 * born), clock, ref.vx / 265, born * clamp((ref.until - state.t) / 0.2, 0, 1));
@@ -219,6 +224,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     const { tools, elems, player } = state;
     const cards = state.cards.owned;
     drawMarks(state);
+    traits.drawWorld(state);
     drawReady(state);
     if (elems) {
       for (const patch of elems.patches) {
@@ -294,6 +300,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
   // ── 폭발 층 ──
   function drawFx(state) {
     if (!state.draft) return;
+    traits.drawFx();
     for (const it of items) {
       const k = it.t / it.dur;
       switch (it.kind) {
@@ -318,9 +325,6 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         case 'spread':
           taFleck(ctx, 'flame', lerp(it.x0, it.x1, k), lerp(it.y0, it.y1, k) - Math.sin(k * Math.PI) * 14, 8, clock, it.seed, 1 - k * 0.4);
           break;
-        case 'pull':
-          drawPull(it, k);
-          break;
         case 'gain':
           drawGain(it, k, state.player);
           break;
@@ -338,14 +342,6 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     const s = 58 * (0.5 + 0.5 * Math.min(1, up * 1.8)) * (1 - go * 0.62);
     eaGlow(ctx, taColor(it.el) || '#ffe08a', x, y, s * 0.95, 0.85);
     ctx.drawImage(kiCanvas(it.icon), x - s / 2, y - s / 2, s, s);
-  }
-  // 바람: 바깥에서 안으로 감겨 드는 굵은 줄기 넷
-  function drawPull(it, k) {
-    const d = it.r * (1.02 - k * 0.6);
-    for (let i = 0; i < 4; i++) {
-      const a = it.seed + (i / 4) * TAU + k * 2.2;
-      vxCurl(ctx, it.x, it.y, d, d * 0.42, a, a + 1.25, 7, taColor('gust'), 0.85 * Math.sin(k * Math.PI));
-    }
   }
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }

@@ -17,6 +17,7 @@ import { ptStand, ptStandBox } from '../render/portraitArt.js';
 import { ttLogo, ttMount } from './titleArt.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
+import { bossTitle } from '../core/bossSpecial.js';
 import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
 import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
@@ -223,8 +224,8 @@ function uiActEventSpot(s, n, at) {
 // 보스 체력 %(막 보스 hp/maxHp, 아니면 옛 hud.bossHp)
 const bossRatio100 = (actBoss, s) => Math.round(100 * (actBoss ? uiClamp01((Number(actBoss.hp) || 0) / Math.max(1, Number(actBoss.maxHp) || 1)) : uiClamp01(s.bossHp)));
 // v0.23: 껍데기 표시는 지웠다. 우리(갇힌 사람)는 남긴다(보스를 쓰러뜨리면 풀려난다)
-function uiActBossLabel(kind, pct, cages, enraged) {
-  const parts = [`${uiActBossName(kind)} 체력 ${pct}%`];
+function uiActBossLabel(name, pct, cages, enraged) {
+  const parts = [`${name} 체력 ${pct}%`];
   if (cages) parts.push(`갇힌 우리 ${cages}개`);
   if (enraged) parts.push(uiV22Text('boss.enrage'));
   return parts.join(', ');
@@ -828,14 +829,15 @@ export function createUI(root, handlers) {
     const nightId = s.night?.id || 'orchard';
     const actBoss = s.actBoss && typeof s.actBoss === 'object' && s.actBoss.kind ? s.actBoss : null;
     const bossKind = actBoss ? actBoss.kind : UI_BOSS_ICON[s.bossType] ? s.bossType : UI_NIGHT_BOSS[nightId] || 'beetle';
+    const bossName = bossTitle((actBoss && actBoss.look) || 1, uiActBossName(bossKind)); // v0.33 '푸른 장수풍뎅이'
     set('bossKind', bossKind, value => {
       const glyph = uiActBossIcon(value);
       $('#dawn-boss').innerHTML = glyph;
       $('#dawn-boss').classList.toggle('heron', value === 'heron');
       $('#boss-icon').innerHTML = uiBossFace(value);
-      $('#boss-name').textContent = uiActBossName(value);
       $('#boss-row').dataset.boss = value;
     });
+    set('bossName', bossName, value => { $('#boss-name').textContent = value; });
     // 잠깐 뜨는 이름표(판 시작의 밤 이름, 보스 등장의 보스 이름)는 힌트·배너가 없을 때만 뜬다.
     // 막혀 있으면 몇 초까지 기다렸다가 조용해지면 뜨고, 그래도 안 되면 건너뛴다.
     const now = performance.now();
@@ -889,7 +891,7 @@ export function createUI(root, handlers) {
       const cageEl = $('#boss-cages');
       cageEl.hidden = !cages;
       cageEl.innerHTML = cages ? `<i aria-hidden="true">${icon('people')}</i><b>${cages}</b>` : '';
-      row.setAttribute('aria-label', uiActBossLabel(bossKind, bossVisible ? bossRatio100(actBoss, s) : 0, cages, enraged));
+      row.setAttribute('aria-label', uiActBossLabel(bossName, bossVisible ? bossRatio100(actBoss, s) : 0, cages, enraged));
     });
     // v0.22 금빛 예고 원 안에 보스가 들어왔다(hud.preview.bossIn, 원은 캔버스): 보스 그림 + "지금 맡겨!" 한 줄(폭발이 보스도 때린다)
     const bossIn = Boolean(s.preview && typeof s.preview === 'object' && s.preview.bossIn) && s.phase === 'playing';
@@ -2485,8 +2487,8 @@ export function createUI(root, handlers) {
       cineShown = Boolean(on);
       root.classList.toggle('cine-on', cineShown);
     },
-    bossCard(kind, again = false) {
-      const markup = kind ? uiBossCardMarkup(kind, again) : '';
+    bossCard(kind, again = false, step = 1) {
+      const markup = kind ? uiBossCardMarkup(kind, again, step) : '';
       bossCardEl.hidden = !markup;
       bossCardEl.innerHTML = markup;
       if (markup) uiRestart(bossCardEl, 'show');

@@ -7,6 +7,7 @@ import { LEAP } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { addHazard } from './enemies.js';
+import { addWeb } from './webs.js';
 
 const LEAP_STATES = Object.freeze(['leapCrouch', 'leapAir', 'leapDrop']);
 export const isLeaping = b => Boolean(b) && LEAP_STATES.includes(b.state);
@@ -33,6 +34,13 @@ export function leapStart(state, b) {
   return true;
 }
 
+// v0.33 천장에서 덮치기(왕거미 4단계 특기 BOSS_SPECIAL.pounce): 같은 동작을 작고 빠르게 hops번 잇는다. 내려앉은 자리에 거미줄이 남는다
+export function pounceStart(state, b, spec) {
+  b.leap = { ...spec, left: spec.hops - 1 };
+  leapSet(b, 'leapCrouch', spec.crouch);
+  emit(state, 'bossLeap', { x: b.x, y: b.y, id: b.id, kind: leapKind(b), dur: spec.crouch });
+}
+
 // 뛰는 동안의 한 틱(뛰는 중이 아니면 false). hold(b)는 자리를 싸움터 안으로 되돌리는 함수(장수풍뎅이의 무대)
 export function leapStep(state, b, dt, hold = null) {
   if (!isLeaping(b)) {
@@ -41,30 +49,41 @@ export function leapStep(state, b, dt, hold = null) {
   }
   b.timer -= dt;
   const { player, world } = state;
+  const spec = b.leap || LEAP;
   if (b.state === 'leapCrouch') {
     if (b.timer <= 0) {
-      leapSet(b, 'leapAir', LEAP.air);
+      leapSet(b, 'leapAir', spec.air);
       b.airborne = true;
       emit(state, 'bossLeapUp', { x: b.x, y: b.y, id: b.id, kind: leapKind(b) });
     }
   } else if (b.state === 'leapAir') {
-    if (LEAP.air - b.timer > LEAP.rise) {
+    if (spec.air - b.timer > spec.rise) {
       const dx = player.x - b.x;
       const dy = player.y - b.y;
       const d = Math.hypot(dx, dy) || 1;
-      const step = Math.min(d, LEAP.track * dt);
+      const step = Math.min(d, spec.track * dt);
       b.x = clamp(b.x + (dx / d) * step, b.radius, world.width - b.radius);
       b.y = clamp(b.y + (dy / d) * step, b.radius, world.height - b.radius);
       if (hold) hold(b);
     }
     if (b.timer <= 0) {
-      leapSet(b, 'leapDrop', LEAP.drop);
-      addHazard(state, 'leap', b.x, b.y, LEAP.r, LEAP.drop);
+      leapSet(b, 'leapDrop', spec.drop);
+      addHazard(state, b.leap ? 'pounce' : 'leap', b.x, b.y, spec.r, spec.drop, { special: b.leap ? b.id : null });
     }
   } else if (b.timer <= 0) {
     b.airborne = false;
     b.leapAt = state.t;
-    emit(state, 'bossSlam', { x: b.x, y: b.y, r: LEAP.r, id: b.id, kind: leapKind(b) });
+    emit(state, 'bossSlam', { x: b.x, y: b.y, r: spec.r, id: b.id, kind: leapKind(b) });
+    if (b.leap) {
+      addWeb(state, b.x, b.y, spec.web, spec.webLife);
+      if (spec.left > 0 && state.phase === 'playing') {
+        b.leap.left -= 1;
+        leapSet(b, 'leapCrouch', spec.again);
+        return true;
+      }
+      b.leap = null;
+      b.steady = false;
+    }
     leapSet(b, 'recover', LEAP.recover);
   }
   return true;

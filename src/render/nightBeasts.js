@@ -963,6 +963,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     p.heat = 0.85 + 0.15 * Math.sin(clock * 4 + e.id);
     p.sx = 1;
     p.sy = 1;
+    p.lean = 0;
     p.s = s;
     // 걸음: 디딘 다리 넷은 땅에 붙고 몸이 그 위를 지나간다(언 동안과 연출 중에는 걷지 않는다)
     const landed = baWalk(e, p, clock, 84);
@@ -998,6 +999,22 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       p.k = 0.75 + 0.25 * Math.sin(clock * 9);
       p.open = 1;
       p.heat = 1.4;
+    } else if (st === 'swing' && e.sp && e.sp.arc) {
+      // v0.33 그네: 줄에 매달려 화면을 가로지른다(줄은 moveFx.js)
+      const { arc } = e.sp;
+      p.mode = 'hang';
+      p.alt = e.sp.alt || 0;
+      p.open = 1;
+      p.heat = 1.4;
+      p.eyes = 1;
+      p.lean = clamp((arc.px - e.x) / arc.R, -1, 1) * 0.55 * clamp((state.t - arc.at) / 0.6, 0, 1);
+    } else if (st === 'jail' && e.sp) {
+      // v0.33 거미줄 감옥: 앞다리를 번갈아 내리꽂아 줄을 친다
+      p.mode = 'spread';
+      p.k = 0.7 + 0.3 * Math.sin(clock * 13);
+      p.open = 1;
+      p.heat = 1.5;
+      p.crouch = 5 + 4 * Math.sin(clock * 13);
     } else if (baLeapPose(e, p, state.t)) {
       k = 0;
     } else if (st === 'recover') {
@@ -1011,13 +1028,14 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     p.y = e.y;
     p.s = s;
     p.time = frozen ? 0 : clock;
+    p.skin = e.look || 0; // v0.33 단계의 빛깔
     p.phase2 = queenPhase2(e, state);
     p.sx *= 1 + hk * 0.03;
     p.sy *= 1 - hk * 0.025;
     // 맞은 흰빛은 옅게(최대 0.3, 맞은 느낌은 몸 움찔 hk가 맡는다): 피오의 연사에 계속 맞으면 몸이 늘 하얗게 떠서
     // 2단계(붉은 배)와 예고 자세가 안 읽혔다(진짜 판 사진: 상한 0.55에서도 연보라로 떴다)
     p.white = Math.min(0.13, hitWhite(e) * 0.16);
-    if (p.alt > 0 && !cue) {
+    if (p.alt > 0 && !cue && st !== 'swing') {
       // 내려오는 실: 하늘(화면 위)에서 배 끝까지
       ctx.strokeStyle = 'rgba(226,230,255,0.75)';
       ctx.lineWidth = 2;

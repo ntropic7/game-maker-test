@@ -17,6 +17,7 @@
 // v0.21(Core-W): 설치물 5단계(포탑 세 발·지뢰 큰 불·토템 다섯·허수아비 셋) + 전설 불꽃 요새(fireTower, legend.js: 멈춘 지 1.5초면 세운다).
 import { BUILDER, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
+import { tlBig } from './toolBase.js';
 import { emit, showRuleTip } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
@@ -555,6 +556,7 @@ function updateTotems(state, dt) {
   const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state);
   const whirl = isFormB(state, 'totem'); // v0.27 회오리 토템
   const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'totem') * (whirl ? WEAPON_FORMS.totem.damageScale : 1);
+  const bossDamage = damage * (whirl ? WEAPON_FORMS.totem.bossScale : 1);
   const slow = byLevel(spec.slow, level);
   const exp = state.stats.exp;
   for (let i = builds.totems.length - 1; i >= 0; i--) {
@@ -585,10 +587,10 @@ function updateTotems(state, dt) {
       const reach = radius + enemy.radius * 0.5;
       if (dist2(enemy.x, enemy.y, totem.x, totem.y) > reach * reach) continue;
       if (slow) enemy.emberUntil = state.t + 1;
-      if (damageEnemy(state, enemy, damage, 'totem', 0, 0, 0)) exp.totemKills += 1;
+      if (damageEnemy(state, enemy, tlBig(enemy) ? bossDamage : damage, 'totem', 0, 0, 0)) exp.totemKills += 1;
     }
     const boss = state.boss;
-    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, totem.x, totem.y) < (radius + boss.radius) ** 2) damageBoss(state, damage, 'loop', 'totem');
+    if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, totem.x, totem.y) < (radius + boss.radius) ** 2) damageBoss(state, bossDamage, 'loop', 'totem');
     emit(state, 'totemPulse', { id: totem.id, x: totem.x, y: totem.y, r: radius, evolved });
   }
 }

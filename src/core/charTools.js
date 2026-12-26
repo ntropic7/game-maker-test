@@ -3,7 +3,7 @@
 // 피오(쏘기): 산탄 · 저격 · 핑퐁 · 분신 / 다올(실 · 장판): 장판 · 바늘 · 올가미 · 연 / 도담(만들기): 모루 · 수레(포탑 · 토템 · 허수아비는 builder.js).
 // CHAR_RUN = 바탕 무기, CHAR_EVO = 진화한 무기(바탕의 움직임을 이어받지 않는다), CHAR_STEP = tools.casts에 잠깐 사는 것. true를 돌려주면 끝.
 // 난수는 판의 시드 난수(state.rng)만 쓴다.
-import { TOOL_SPEC, EVO_SPEC, fusedEl } from './kit.js';
+import { TOOL_SPEC, evoSpec, fusedEl } from './kit.js';
 import { clamp, dist2, distToSegment, lerp, wrapAngle } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -453,7 +453,7 @@ function ctNeedles(state, fx, level, dt) {
 export const CHAR_EVO = Object.freeze({
   // 해바라기: 발밑에 핀 해바라기가 씨를 사방으로 뿌린다
   scatter(state, tools, level, dt) {
-    const evo = EVO_SPEC.scatter;
+    const evo = evoSpec(state, 'scatter');
     const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
     const { player } = state;
     const bloom = fx.bloom || (fx.bloom = { a: 0, left: 0, next: 0, at: -9, born: state.t });
@@ -487,7 +487,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 빛의 창: 머리 위에 뜬 창이 차례로 날아가 모두 꿰뚫는다
   snipe(state, tools, level, dt) {
-    const evo = EVO_SPEC.snipe;
+    const evo = evoSpec(state, 'snipe');
     const fx = ctFx(tools, 'snipe', () => ({ cd: 0.8, aims: [] }));
     fx.aims.length = 0;
     const { player } = state;
@@ -516,7 +516,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 핀볼: 내 둘레 기둥 사이를 공이 별 모양으로 튕긴다. 기둥에 맞을 때마다 둘레가 터진다
   pong(state, tools, level, dt) {
-    const evo = EVO_SPEC.pong;
+    const evo = evoSpec(state, 'pong');
     const fx = ctFx(tools, 'pong', () => ({ cd: 0.6, list: [] }));
     fx.list.length = 0;
     const { player } = state;
@@ -556,7 +556,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 수호신: 커다란 내가 나타나 등불 지팡이를 좌우로 휘두른다
   twin(state, tools, level, dt) {
-    const evo = EVO_SPEC.twin;
+    const evo = evoSpec(state, 'twin');
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: 0 }));
     fx.list.length = 0;
     fx.shots.length = 0;
@@ -577,7 +577,7 @@ export const CHAR_EVO = Object.freeze({
   // 꽃밭: 장판에 꽃이 피고, 적이 다가오면 터진다. 쓰러진 자리에도 꽃이 핀다
   blaze(state, tools, level, dt) {
     const spec = TOOL_SPEC.blaze;
-    const evo = EVO_SPEC.blaze;
+    const evo = evoSpec(state, 'blaze');
     const fx = ctFx(tools, 'blaze', () => ({ cd: 0.9 }));
     const { player } = state;
     const plant = (x, y, r, until, at) => {
@@ -617,7 +617,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 오로라: 실 위로 빛의 장막이 서고(닿은 적은 thread.js가 센다), every초마다 장막을 따라 빛이 달린다
   silk(state, tools, level, dt) {
-    const evo = EVO_SPEC.silk;
+    const evo = evoSpec(state, 'silk');
     const fx = ctFx(tools, 'silk', () => ({ cd: 0.8, flare: null }));
     const { thread } = state;
     if (!thread) return;
@@ -657,7 +657,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 재봉틀: 커다란 바늘이 떼를 가로질러 박음질하고, 실을 당겨 한 줄로 조인다
   needle(state, tools, level, dt) {
-    const evo = EVO_SPEC.needle;
+    const evo = evoSpec(state, 'needle');
     const fx = ctFx(tools, 'needle', () => ({ cd: 0.5, list: [], seams: [] }));
     fx.list.length = 0;
     fx.seams.length = 0;
@@ -680,7 +680,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 실뜨기: 떼 위에 별 모양으로 실을 걸고, 한꺼번에 조인다
   lasso(state, tools, level, dt) {
-    const evo = EVO_SPEC.lasso;
+    const evo = evoSpec(state, 'lasso');
     const fx = ctFx(tools, 'lasso', () => ({ cd: 0.8 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
@@ -698,7 +698,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 봉황: 하늘에서 떼를 스치듯 내려왔다 올라간다. 떨어진 깃털이 터진다
   kite(state, tools, level, dt) {
-    const evo = EVO_SPEC.kite;
+    const evo = evoSpec(state, 'kite');
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     fx.list.length = 0;
     if (fx.cd === undefined) fx.cd = 0.5;
@@ -719,7 +719,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 초가집: 하늘에서 집이 떨어진다
   anvil(state, tools, level, dt) {
-    const evo = EVO_SPEC.anvil;
+    const evo = evoSpec(state, 'anvil');
     const fx = ctFx(tools, 'anvil', () => ({ cd: 0.7 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
@@ -736,7 +736,7 @@ export const CHAR_EVO = Object.freeze({
   },
   // 기관차: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
   cart(state, tools, level, dt) {
-    const evo = EVO_SPEC.cart;
+    const evo = evoSpec(state, 'cart');
     const fx = ctFx(tools, 'cart', () => ({ cd: 0.8 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
@@ -835,7 +835,7 @@ function ctCatch(state, item, seconds) {
 // ───────── 나타났다 사라지는 것 ─────────
 export const CHAR_STEP = Object.freeze({
   spear(state, tools, item, dt) {
-    const evo = EVO_SPEC.snipe;
+    const evo = evoSpec(state, 'snipe');
     item.x += item.vx * dt;
     item.y += item.vy * dt;
     item.left -= evo.speed * dt;
@@ -843,13 +843,13 @@ export const CHAR_STEP = Object.freeze({
     return item.left <= 0;
   },
   guardian(state, tools, item) {
-    const evo = EVO_SPEC.twin;
+    const evo = evoSpec(state, 'twin');
     item.x = state.player.x;
     item.y = state.player.y;
     if (item.n < evo.swings && state.t >= item.at + item.n * evo.gap) {
       const spin = item.n % 2 ? -item.side : item.side;
       item.n += 1;
-      const hits = castSector(state, item.x, item.y - 10, item.r, item.a, evo.half, item.damage, 'twin', { push: evo.push, stun: evo.stun, spin });
+      const hits = castSector(state, item.x, item.y - 10, item.r, item.a, evo.half, item.damage, 'twin', { push: evo.push, stun: evo.stun, spin, boss: evo.boss });
       castHit(state, item, item.x, item.y - 10, item.r, hits, { a: item.a, spin, power: 1.4 });
     }
     return state.t >= item.end;
@@ -865,7 +865,7 @@ export const CHAR_STEP = Object.freeze({
     return castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep');
   },
   garden(state, tools, item, dt) {
-    const evo = EVO_SPEC.blaze;
+    const evo = evoSpec(state, 'blaze');
     if (state.t < item.at) return false;
     if (!item.live) {
       item.live = true;
@@ -889,7 +889,7 @@ export const CHAR_STEP = Object.freeze({
     return true;
   },
   sew(state, tools, item) {
-    const evo = EVO_SPEC.needle;
+    const evo = evoSpec(state, 'needle');
     if (state.phase !== 'playing') return false;
     while (item.i < item.n && state.t >= item.at) {
       const k = item.i / (item.n - 1);
@@ -939,7 +939,7 @@ export const CHAR_STEP = Object.freeze({
     return true;
   },
   cradle(state, tools, item, dt) {
-    const evo = EVO_SPEC.lasso;
+    const evo = evoSpec(state, 'lasso');
     if (state.t < item.at || state.phase !== 'playing') return false;
     if (!item.held) ctCatch(state, item, evo.weave + evo.tight);
     // 실을 한 가닥씩 건다(별 모양: 마디를 셋씩 건너뛴다)
@@ -963,7 +963,7 @@ export const CHAR_STEP = Object.freeze({
     return true;
   },
   phoenix(state, tools, item, dt) {
-    const evo = EVO_SPEC.kite;
+    const evo = evoSpec(state, 'kite');
     const px = item.x;
     const py = item.y;
     item.k = Math.min(1, item.k + dt / evo.dive);
@@ -985,7 +985,7 @@ export const CHAR_STEP = Object.freeze({
   },
   feather(state, tools, item) {
     if (state.t < item.at || state.phase !== 'playing') return false;
-    const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'kite', 110, item.x, item.y, null, EVO_SPEC.kite.boss);
+    const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'kite', 110, item.x, item.y, null, evoSpec(state, 'kite').boss);
     castHit(state, item, item.x, item.y, item.r, hits, { power: 0.5 });
     return true;
   },
@@ -999,7 +999,7 @@ export const CHAR_STEP = Object.freeze({
     return state.t > item.at + 0.42;
   },
   house(state, tools, item) {
-    const evo = EVO_SPEC.anvil;
+    const evo = evoSpec(state, 'anvil');
     if (item.hit === 0 && state.t >= item.at) {
       item.hit = 1;
       const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'anvil', { push: evo.push, stun: evo.stun, toss: evo.toss });
@@ -1027,7 +1027,7 @@ export const CHAR_STEP = Object.freeze({
     return true;
   },
   train(state, tools, item, dt) {
-    const evo = EVO_SPEC.cart;
+    const evo = evoSpec(state, 'cart');
     item.s += evo.speed * dt;
     const at = trainAt(item, item.s, ctSpot);
     item.x = at.x;
@@ -1065,7 +1065,7 @@ function ctPlough(state, item, x, y, r, damage, cos, sin, push, again, aside = f
 
 // 꽃이 터진다. 쓰러진 자리에 새 꽃이 피어 조금 뒤 또 터진다(gen번까지)
 function ctPop(state, tools, item, x, y, gen) {
-  const evo = EVO_SPEC.blaze;
+  const evo = evoSpec(state, 'blaze');
   const fell = ctReap(state, x, y, item.popR, item.popDamage, 'petal', evo.push, evo.boss);
   castHit(state, { kind: 'petal', weapon: 'blaze' }, x, y, item.popR, fell.length, { power: 0.5 });
   if (gen >= evo.gens) return;

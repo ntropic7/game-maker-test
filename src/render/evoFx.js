@@ -268,7 +268,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
       }
       // 새 이름: 무기는 머리 위, 이름은 발밑. 주인공은 가리지 않는다
       const grow = clamp((k - 0.05) / 0.12, 0, 1);
-      const name = grow > 0 ? pfTextSprite(fusedName(weapon), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
+      const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
       if (name) {
         const size = 34 * (1.5 - 0.5 * easeOutCubic(grow));
         ctx.globalAlpha = grow * (1 - clamp((t - EF_NAME) / 0.3, 0, 1));

@@ -11,6 +11,7 @@ import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
 import { stepInfo } from './difficulty.js';
+import { arcAt, inGap } from './bossMoves.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -526,8 +527,46 @@ function botBeastDanger(state, side) {
       for (const spot of mb.targets || []) push(spot.x, spot.y, r, 2.2);
     }
   }
+  // v0.33 보스 특기의 띠 · 휜 띠 · 고리(bossMoves.js)
+  const { moves } = state;
+  if (moves) {
+    for (const lane of moves.lanes) {
+      const gone = lane.run ? lane.u * lane.len - 30 : 0;
+      if (!lane.run && lane.on) continue; // 이미 친 줄
+      const band = botBandPush(player, lane.x + lane.dx * gone, lane.y + lane.dy * gone, lane.dx, lane.dy, lane.len - gone, lane.half + PLAYER.hurtRadius + 14, lane.kind === 'webSnap' ? 1.6 : 4, botBandSide(player, { dirX: lane.dx, dirY: lane.dy }, side));
+      if (band) { ax += band.x; ay += band.y; }
+    }
+    for (const arc of moves.arcs) {
+      // 길에서 가장 가까운 자리를 비킨다
+      let best = Infinity;
+      for (let i = Math.floor(arc.u * 12); i <= 12; i++) {
+        arcAt(arc, i / 12, botSpot);
+        const d2 = dist2(botSpot.x, botSpot.y, player.x, player.y);
+        if (d2 < best) { best = d2; botNear.x = botSpot.x; botNear.y = botSpot.y; }
+      }
+      push(botNear.x, botNear.y, arc.half + PLAYER.hurtRadius + 40, 5);
+    }
+    for (const ring of moves.rings) {
+      const dx = player.x - ring.x;
+      const dy = player.y - ring.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < ring.r - 20 || d > ring.r + ring.speed * 1.1 + 40) continue;
+      const a = Math.atan2(dy, dx);
+      if (inGap(ring, a, 0.14)) continue;
+      let turn = Math.PI;
+      for (const g of ring.gaps) {
+        const off = Math.atan2(Math.sin(g - a), Math.cos(g - a));
+        if (Math.abs(off) < Math.abs(turn)) turn = off;
+      }
+      const s = Math.sign(turn) * 3.4;
+      ax += (-dy / d) * s;
+      ay += (dx / d) * s;
+    }
+  }
   return { x: ax, y: ay };
 }
+const botSpot = { x: 0, y: 0 };
+const botNear = { x: 0, y: 0 };
 
 // 가시(적 탄) 비키기 · 왕밤송이 몸(넓게)과 돌진 예고선 비키기
 function botNightDanger(state, side = 1) {

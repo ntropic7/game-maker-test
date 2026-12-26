@@ -731,7 +731,7 @@ function cineSignal(signal) {
   else if (type === 'step') sound('cineStep', { i: signal.i });
   else if (type === 'roar') {
     audio.setFocus(false);
-    ui.bossCard(kind, Boolean(cine.arrive && cine.arrive.guest));
+    ui.bossCard(kind, Boolean(cine.arrive && cine.arrive.guest), stepInfo(state).n);
     if (cine.arrive) playCue(audio, cine.arrive, state);
     cine.arrive = null;
     sound('cineRoar');
@@ -1055,6 +1055,14 @@ globalThis.__afterlight = {
       if (!state || state.phase === 'ended') return null;
       const enemy = spawnEnemy(state, kind, state.player.x + dx, state.player.y + dy);
       return enemy ? enemy.id : null;
+    },
+    // v0.33 보스 하나를 바로 부른다(단계마다 다른 특기를 보는 캡처 · 시험용)
+    boss: kind => {
+      if (!state || state.phase !== 'playing') return false;
+      if (kind === 'beetle') spawnBoss(state);
+      else spawnMidboss(state, kind);
+      route(drainEvents(state));
+      return true;
     },
     // v0.27 불씨 능력 하나를 바로 쥔다(캡처 · 시험용)
     ember: id => { if (!state) return false; const ok = gainPower(state, id); route(drainEvents(state)); return ok; },

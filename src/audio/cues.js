@@ -73,6 +73,13 @@ const SOUND = {
   starEat: 'starEat',
   eggHatch: 'eggHatch',
   fireDrop: 'fireDrop',
+  // v0.33 보스 특기(core/bossSpecial.js · bossMoves.js). bossSpecial은 이어지는 예고가 소리를 낸다
+  moveWarn: 'moveWarn',
+  moveGo: 'moveGo',
+  moveRing: 'moveRing',
+  burrToss: 'burrToss',
+  windBlade: 'windBlade',
+  stoneSmash: 'impact',
   guestKilled: 'guestKilled',
   // v0.27 둘째 진화(core/evoForms.js)
   pillar: 'formBeam',
@@ -100,7 +107,12 @@ const SOUND = {
   elPop: 'elPop',
   elFrost: 'formFrost',
   elFreeze: 'freeze',
-  elPull: 'elPull',
+  // v0.33 속성의 특기(core/traits.js). traitFire · traitCloud · traitQuake는 때리는 소리에 묻혀 소리가 없다
+  traitBolt: 'traitBolt',
+  traitSpikes: 'formFrost',
+  traitShatter: 'traitShatter',
+  traitGust: 'traitGust',
+  traitBoom: 'traitBoom',
   fuseReady: 'evoReady',
   fused: 'fused',
   fuseWipe: 'fuseWipe',

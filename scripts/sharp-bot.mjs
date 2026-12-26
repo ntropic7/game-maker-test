@@ -70,7 +70,21 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
       if (mb.state === 'pullAim') { const l = Math.hypot(mb.tx - mb.x, mb.ty - mb.y) || 1; band(mb.x, mb.y, (mb.tx - mb.x) / l, (mb.ty - mb.y) / l, l, 20, 0.3, 2); }
       if (mb.state === 'fanAim' || mb.state === 'fan') for (const spot of mb.targets || []) discs.push({ x: spot.x, y: spot.y, r: 56, from: 0, to: 1.5, w: 0.6 });
     }
-    return { foes, discs, bands, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
+    // v0.33 보스 특기(core/bossMoves.js): 띠 · 휜 띠 · 틈이 있는 고리
+    const rings = [];
+    const moves = state.moves;
+    if (moves) {
+      for (const lane of moves.lanes) if (lane.run || !lane.on) band(lane.x, lane.y, lane.dx, lane.dy, lane.len, lane.half - 4, Math.max(0, lane.go - state.t - 0.05), lane.end - state.t);
+      for (const arc of moves.arcs) {
+        for (let i = 0; i <= 10; i++) {
+          const a = arc.a0 + (arc.a1 - arc.a0) * (0.5 - 0.5 * Math.cos((Math.PI * i) / 10));
+          const at = arc.go - state.t + (i / 10) * arc.run;
+          if (at > -0.05) discs.push({ x: arc.px + Math.cos(a) * arc.R, y: arc.py + Math.sin(a) * arc.R, r: arc.half + 9 + margin, from: at - 0.09, to: at + 0.09, w: 4 });
+        }
+      }
+      for (const ring of moves.rings) rings.push({ x: ring.x, y: ring.y, r0: ring.r0, r1: ring.r1, speed: ring.speed, half: ring.band / 2 + 6 + margin, gaps: ring.gaps, gap: ring.gap, go: ring.go - state.t });
+    }
+    return { foes, discs, bands, rings, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
   }
 
   function cost(state, T, dir) {
@@ -106,6 +120,16 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
         if (d < 0) sum += 2.6 * soon; else if (d < 12) sum += 0.3 * soon;
       }
       for (const c of T.discs) if (t >= c.from && t <= c.to && Math.hypot(px - c.x, py - c.y) < c.r) sum += c.w * soon;
+      for (const g of T.rings) {
+        const r = g.r0 + g.speed * (t - g.go);
+        const d = Math.hypot(px - g.x, py - g.y);
+        // 아직 안 왔으면 닿을 때쯤 틈 안에 있으려고 미리 움직인다
+        const due = g.go + (d - g.r0) / g.speed;
+        if (d > g.r1 || r > d + g.half || due > 1.6) continue;
+        const a = Math.atan2(py - g.y, px - g.x);
+        const off = Math.min(...g.gaps.map(at => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))))) - g.gap + 12 / Math.max(40, d);
+        if (off > 0) sum += (Math.abs(d - r) < g.half ? 3 * soon : 0) + Math.min(1, (off * d) / 120) * 0.12;
+      }
       for (const b of T.bands) {
         if (t < b.from || t > b.to) continue;
         const rx = px - b.x;

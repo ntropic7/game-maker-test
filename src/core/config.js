@@ -193,7 +193,7 @@ export const ENEMIES = Object.freeze({
   starbug: { hp: 110, speed: 74, radius: 17, keepMin: 180, keepMax: 240, castRange: 430, cast: 0.5, cooldown: 4.2, firstCooldown: [0.8, 1.6], starR: 48, starWarn: 1.15, lead: 0.55, hpGrowthPer90s: 45, hpGrowthFrom: 60 },
   // 박쥐: 예고한 길을 따라 run만큼 곧게 난다. passes번 지나가면 떠난다
   bat: { hp: 20, speed: 335, radius: 11, wave: 16, run: 1120, passes: 2, hpGrowthPer90s: 9, hpGrowthFrom: 40 },
-  // 거미 알: 3단계부터 왕거미가 새끼 거미 대신 낳는다. hatch초 안에 못 깨면 새끼 거미가 나온다(STEP_BOSS.eggs)
+  // 거미 알: 3단계부터 왕거미가 새끼 거미 대신 낳는다. hatch초 안에 못 깨면 새끼 거미가 나온다(BOSS_SPECIAL.eggs)
   spiderEgg: { hp: 120, speed: 0, radius: 18, hatch: 6.5 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
@@ -870,12 +870,36 @@ export const STEP_PACKS = Object.freeze({
   bat: Object.freeze({ counts: Object.freeze([[0, 8], [120, 10], [240, 12], [360, 15], [470, 18]]), cap: 40, out: 560, cols: 4, gap: 30, warn: 1.3, warnAgain: 1.1, lead: 0.5, crossAt: 220, crossLag: 0.6, crossScale: 0.7 }),
   starbug: Object.freeze({ counts: Object.freeze([[0, 1], [240, 2]]), cap: 4 }),
 });
-// v0.32 단계마다 보스가 하나씩 달라진다(core/stepBoss.js). from = 이 단계부터
-export const STEP_BOSS = Object.freeze({
-  rolls: Object.freeze({ from: 2, count: 3, telegraph: 0.85 }), // 왕밤송이가 이어서 구르는 수, 둘째부터의 예고(초)
-  eggs: Object.freeze({ from: 3, count: 3, max: 6, r: 118, brood: 4 }), // 왕거미가 한 번에 낳는 알, 함께 있는 상한, 낳는 거리, 알 하나에서 나오는 새끼
-  fire: Object.freeze({ from: 4, every: 44, r: 27, life: 5, lag: 0.25 }), // 장수풍뎅이가 돌진한 길에 every마다 남는 불: 반지름, 타는 시간, 아프기 시작하는 때
-  duo: Object.freeze({ from: 5, hp: 0.4 }), // 장수풍뎅이가 반쯤 다치면 왕밤송이가 함께 나온다(체력은 보통 왕밤송이의 hp배)
+// v0.33 보스 특기(core/bossSpecial.js, 설계 docs/design/afterlight-v033-road-and-bosses.md §2). 오너 메모 #12 "같은보스여도 단계별 패턴이 달라야하고"
+// 1단계는 기본 공격만 한다. 2단계부터 byStep에서 그 단계의 특기 하나를 쓴다: 나타나서 first초 뒤에 처음, 그 뒤로 every초마다.
+// 앞 단계의 특기는 이어지지 않는다. 5단계만 제 특기와 앞 단계 셋을 번갈아 쓴다. 예고는 모두 0.89초 이상이다(시험 v033-boss).
+export const BOSS_SPECIAL = Object.freeze({
+  first: 2.2,
+  every: 9.5,
+  reach: 470, // 피오가 이보다 멀면 기다린다
+  rest: 0.95, // 특기가 끝난 뒤 숨 고르는 시간(때릴 틈)
+  byStep: Object.freeze({
+    kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
+    queenSpider: Object.freeze(['swing', 'eggs', 'pounce', 'jail']),
+    beetle: Object.freeze(['wings', 'starRows', 'fireRun', 'quake']),
+  }),
+  // ── 왕밤송이 ──
+  rolls: Object.freeze({ count: 3, telegraph: 0.85 }), // 세 번 이어 구르기: 둘째부터의 예고(초)
+  burrRain: Object.freeze({ charge: 0.6, waves: 3, gap: 1.15, count: 4, warn: 1.2, r: 36, near: Object.freeze([120, 210]), spines: 4, speed: 150, life: 1.15 }), // 밤송이 비: 떨어진 자리에서 가시가 네 갈래로 튄다
+  shadows: Object.freeze({ volleys: 2, telegraph: 1.25, again: 1.05, half: 42, from: 250, len: 540, run: 1.05 }), // 그림자 구르기: 저까지 셋이 세 방향에서
+  thorns: Object.freeze({ rings: 3, gap: 0.62, count: 16 }), // 세 겹 가시: 고리마다 반 칸씩 어긋난다
+  // ── 왕거미 ──
+  swing: Object.freeze({ times: 2, warn: 1.2, again: 1.0, R: 360, sweep: 0.86, half: 46, run: 0.95, high: 150, low: 12 }), // 그네 타기
+  eggs: Object.freeze({ count: 3, max: 6, r: 118, brood: 4 }), // 한 번에 낳는 알, 함께 있는 상한, 낳는 거리, 알 하나에서 나오는 새끼
+  pounce: Object.freeze({ hops: 3, crouch: 0.42, again: 0.16, air: 0.8, rise: 0.22, track: 300, drop: 0.92, r: 84, web: 62, webLife: 4.5 }), // 천장에서 덮치기: 내려앉은 자리에 거미줄이 남는다
+  jail: Object.freeze({ casts: 3, first: 0.3, gap: 0.95, warn: 1.0, spokes: 3, len: 250, half: 7, ring: 138 }), // 거미줄 감옥: 살 셋(여섯 갈래)과 그 사이를 잇는 줄
+  // ── 장수풍뎅이 ──
+  wings: Object.freeze({ warn: 1.05, blow: 3.1, push: 52, every: 1, blades: 3, spread: 0.54, speed: 210, r: 11, life: 2.8 }), // 날갯바람: 밀어내며 바람 칼날을 날린다
+  starRows: Object.freeze({ call: 0.45, marches: 2, gap: 2.1, rows: 3, apart: 142, count: 7, step: 78, lag: 0.16, warn: 1.1, r: 39 }), // 별똥별 줄: 셋이 나란히 걸어온다. 두 번째는 옆에서
+  fireRun: Object.freeze({ charges: 3, every: 44, r: 27, life: 5, lag: 0.25 }), // 불길 돌진: 세 번 이어 달리고 every마다 불이 남는다
+  quake: Object.freeze({ warn: 1.15, slams: 3, gap: 0.95, r0: 74, r1: 520, speed: 205, band: 26, gaps: 3, gapHalf: 0.47, turn: Object.freeze([0.55, 0.95]) }), // 뿔로 땅 치기
+  title: Object.freeze({ 2: '푸른', 3: '별빛', 4: '검은', 5: '붉은' }), // 단계마다 붙는 이름. 몸 빛깔도 같다(render/bossArt.js BA_SKINS)
+  duo: Object.freeze({ from: 5, hp: 0.4 }), // 장수풍뎅이가 반쯤 다치면 왕밤송이가 함께 나온다(체력은 보통 왕밤송이의 hp배. 특기는 쓰지 않는다)
 });
 // v0.31 등대 습격(raid.js, 오너 테스트 #10): from단계부터 판마다 세 번. at = 명목 시각(보스 170 · 400 · 540과 판 중 사건 250~305를 피한다)
 // counts = 단계(2단계부터)마다 세 번의 마릿수, sides = 몰려오는 방향 수(moreFrom단계부터 하나 더), bigs = 큰 벌레 수, gold = 보상이 황금 상자인가
@@ -1225,7 +1249,7 @@ export const WEAPON_FORMS = Object.freeze({
   zapField: Object.freeze({ every: 0.4, half: 26, damage: 26, bossScale: 1.2, reach: 640, hero: 460 }), // 번개 그물: 장판 가운데끼리(가까우면 다올까지) 잇는다
   turret: Object.freeze({ every: 1.4, range: 330, flight: 0.55, radius: 84, damage: 50, bossScale: 4.5, tries: 12, stagger: 0.28 }), // 대포 포탑: 수명 무한, 몰린 곳에 포탄
   mine: Object.freeze({ pieces: 4, reach: 92, delay: 0.42, radiusScale: 0.62, damageScale: 0.8 }), // 튀는 지뢰: 작은 지뢰 넷이 튀어 나가 한 번 더
-  totem: Object.freeze({ pull: 175, speed: 64, swirl: 46, heavy: 0.4, lifeMult: 2, damageScale: 1.15 }), // 회오리 토템: 끌어당기며 돌린다
+  totem: Object.freeze({ pull: 175, speed: 64, swirl: 46, heavy: 0.4, lifeMult: 2, damageScale: 1.15, bossScale: 1.6 }), // 회오리 토템: 끌어당기며 돌린다
   scarecrow: Object.freeze({ speed: 60, look: 400, near: 118, stomp: 0.8, stompR: 60, stompDamage: 34, hpMult: 1.6, lifeAdd: 6, burstScale: 1.3, retarget: 0.6 }), // 걷는 허수아비
 });
 

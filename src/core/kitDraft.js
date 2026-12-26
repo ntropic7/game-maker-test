@@ -286,7 +286,7 @@ export function kitChest(state, gold = false, el = null) {
 export function kitFuseCard(state, { weapon, el }) {
   const def = kitDef(weapon);
   const element = kitDef(el);
-  return { ...KD_CARD, id: `fuse:${weapon}:${el}`, kind: 'fuse', cat: 'evolution', name: fusedName(weapon), icon: def.icon, el, line: [KIT_EVOLVED[weapon].what, element.fused].join(' · '), gain: fuseGain(weapon), isNew: true, gold: true, weapon: true, pair: { weapon, el } };
+  return { ...KD_CARD, id: `fuse:${weapon}:${el}`, kind: 'fuse', cat: 'evolution', name: fusedName(weapon, el), icon: def.icon, el, line: [KIT_EVOLVED[weapon].what, element.fused].join(' · '), gain: fuseGain(weapon), isNew: true, gold: true, weapon: true, pair: { weapon, el } };
 }
 
 // 속성을 품은 대장이 고르는 속성: 키우던 것이 먼저, 칸이 비면 새것도

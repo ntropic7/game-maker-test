@@ -4,7 +4,7 @@
 // 층: 눕는 것(장판 · 해바라기 · 철길 · 땀 · 그림자)은 인물 아래, 서 있는 것(분신 · 모루 · 초가집 · 수레 · 기둥)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
 import { TAU, clamp, easeOutCubic, lerp } from '../core/math.js';
-import { EVO_SPEC, KIT_ELEMENTS, KIT_WEAPONS, TOOL_SPEC, fusedEl, kitDef, kitFor } from '../core/kit.js';
+import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, TOOL_SPEC, fusedEl, kitDef, kitFor } from '../core/kit.js';
 import { itemChar } from '../core/items.js';
 import { trainAt } from '../core/charTools.js';
 import { isOnScreen, punchCamera } from './camera.js';
@@ -209,7 +209,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
           break;
         case 'train': {
           const lay = Math.max(0.05, it.go - it.t0);
-          const cars = EVO_SPEC.cart.cars * EVO_SPEC.cart.gap;
+          const cars = evoSpec(state, 'cart').cars * evoSpec(state, 'cart').gap;
           buRails(ctx, it, it.long * easeOutCubic(clamp((state.t - it.t0) / lay, 0, 1)), Math.max(0, it.s - cars - 24), color, 0.8);
           break;
         }
@@ -225,7 +225,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     }
     if (fusedEl(state, 'scatter') && tools.scatter && tools.scatter.bloom) {
       const { bloom } = tools.scatter;
-      const hot = bloom.left > 0 ? 1 : clamp(1 - (state.t - bloom.at - EVO_SPEC.scatter.span) / 0.3, 0, 1) * (bloom.at > 0 ? 1 : 0);
+      const hot = bloom.left > 0 ? 1 : clamp(1 - (state.t - bloom.at - evoSpec(state, 'scatter').span) / 0.3, 0, 1) * (bloom.at > 0 ? 1 : 0);
       chSunflower(ctx, player.x, player.y - 2, 58, clock * 0.4 + hot * clock * 1.6, clamp((state.t - bloom.born) / 0.4, 0, 1), hot, colorOf(state, 'scatter'), 0.6 + 0.35 * hot);
     }
     if (bare(state, 'needle') && tools.needle) {
@@ -264,8 +264,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         case 'house': lit(it.x, it.y - 50, it.r * 1.5, 0.95, color, 0.16); break;
         case 'cart': lit(it.x, it.y - 16, 84, 0.9, color); break;
         case 'train':
-          for (let i = 0; i < EVO_SPEC.cart.cars; i += 2) {
-            const s = it.s - i * EVO_SPEC.cart.gap;
+          for (let i = 0; i < evoSpec(state, 'cart').cars; i += 2) {
+            const s = it.s - i * evoSpec(state, 'cart').gap;
             if (s < 0 || s > it.long) continue;
             const { x, y, a } = trainAt(it, s, spot);
             lit(x, y, 90, 0.95, color);
@@ -322,7 +322,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         break;
       }
       case 2: {
-        const evo = EVO_SPEC.anvil;
+        const evo = evoSpec(state, 'anvil');
         const k = clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
         const after = state.t - it.at;
         // 떨어져 납작해졌다가 한 번 퉁 튀어 오르고, 두 번째로 내려앉은 뒤 사라진다
@@ -428,7 +428,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         if (near(it.x, it.y, 200)) chSpear(ctx, it.x, it.y, it.a, 0.6, color, clamp(it.left / 60, 0, 1), 1);
         break;
       case 'guardian': {
-        const evo = EVO_SPEC.twin;
+        const evo = evoSpec(state, 'twin');
         const lead = 0.13; // 때리기 이만큼 앞서 휘두르기 시작한다
         const n = clamp(Math.floor((state.t - it.at + lead) / evo.gap), 0, evo.swings - 1);
         const k = clamp((state.t - (it.at + n * evo.gap - lead)) / 0.25, 0, 1);
@@ -437,7 +437,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         break;
       }
       case 'sew': {
-        const evo = EVO_SPEC.needle;
+        const evo = evoSpec(state, 'needle');
         const live = it.i > 0 && it.i < it.n;
         const since = it.stabAt === undefined ? 0 : clamp((state.t - it.stabAt) / evo.gap, 0, 1);
         const k = live ? Math.min(1, (it.i - 1 + since) / (it.n - 1)) : it.i ? 1 : 0;
@@ -456,7 +456,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         break;
       }
       case 'cradle': {
-        const evo = EVO_SPEC.lasso;
+        const evo = evoSpec(state, 'lasso');
         const shown = clamp((state.t - it.at) / evo.weave, 0, 1) * it.n;
         const tight = clamp((state.t - it.tightAt) / Math.max(0.05, it.until - it.tightAt), 0, 1);
         if (near(it.x, it.y, 220)) chCradle(ctx, it.x, it.y, it.now, it.a + tight * 0.5, it.n, shown, tight, clock, color, 0.95);
@@ -470,7 +470,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         break;
       }
       case 'train':
-        buTrain(ctx, it, EVO_SPEC.cart.cars, EVO_SPEC.cart.gap, it.r * 0.94, clock, color, 1);
+        buTrain(ctx, it, evoSpec(state, 'cart').cars, evoSpec(state, 'cart').gap, it.r * 0.94, clock, color, 1);
         break;
       default:
         break;

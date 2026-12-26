@@ -7,12 +7,13 @@
 // 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
 //   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
 // 이 파일은 midboss.js를 import하지 않는다(midboss.js가 이 파일을 읽는다: 순환 금지).
-import { MIDBOSS, PLAYER, ENRAGE, STEP_BOSS, ENEMIES } from './config.js';
+import { MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL, ENEMIES } from './config.js';
 import { clamp, distToSegment } from './math.js';
 import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
 import { addWeb } from './webs.js';
-import { stepBossOn } from './stepBoss.js';
+import { pounceStart } from './bossLeap.js';
+import { specialEnd, specialTry } from './bossSpecial.js';
 
 const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
 
@@ -30,6 +31,7 @@ export function queenPhase2(state, mb) {
 // 기절로 패턴이 끊길 때(midboss.js): 끌던 실을 놓는다
 export function queenInterrupt(state, mb) {
   mb.pulling = null;
+  mb.laying = false;
 }
 
 function setQueenState(mb, next, time) {
@@ -89,7 +91,12 @@ export function queenStep(state, mb, dt) {
       break;
     case 'summon':
       if (mb.timer <= 0) {
-        queenSummon(state, mb);
+        if (mb.laying) {
+          // 알 낳기(3단계 특기)
+          mb.laying = false;
+          layEggs(state, mb);
+          specialEnd(mb);
+        } else queenSummon(state, mb);
         setQueenState(mb, 'recover', spec.recover);
       }
       break;
@@ -109,6 +116,19 @@ function queenWalk(state, mb, dt) {
   const d = Math.hypot(dx, dy) || 1;
   mb.facing = dx > 0 ? 1 : -1;
   if (state.phase === 'playing') {
+    // v0.33 그 단계의 특기(bossSpecial.js)가 먼저. 알 낳기 · 천장에서 덮치기는 여기서 시작한다
+    if (specialTry(state, mb, {
+      eggs: () => {
+        mb.laying = true;
+        setQueenState(mb, 'summon', spec.summonTime);
+        emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: BOSS_SPECIAL.eggs.count, dur: spec.summonTime, id: mb.id, kind: mb.kind });
+        return true;
+      },
+      pounce: move => {
+        pounceStart(state, mb, move);
+        return true;
+      },
+    })) return;
     if (mb.pullCd <= 0 && d < spec.pullRange - 20) {
       mb.pullCd = spec.pullEvery;
       mb.aim = Math.atan2(dy, dx);
@@ -183,10 +203,9 @@ function queenPullDrag(state, mb, dt) {
   player.y = clamp(player.y + (dy / d) * step, 30, state.world.height - 16);
 }
 
-// 새끼 거미 summonCount마리를 둘레 summonR에 고르게 부른다
-// v0.32 3단계부터는 새끼 대신 알을 낳는다: 시간 안에 깨면 새끼가 나오지 않는다(부화는 stepBoss.hatchEggs)
+// 알 낳기(3단계 특기): 시간 안에 깨면 새끼가 나오지 않는다(부화는 stepBoss.hatchEggs)
 function layEggs(state, mb) {
-  const spec = STEP_BOSS.eggs;
+  const spec = BOSS_SPECIAL.eggs;
   let alive = 0;
   for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) alive++;
   const count = Math.min(spec.count, spec.max - alive);
@@ -198,11 +217,8 @@ function layEggs(state, mb) {
   }
 }
 
+// 새끼 거미 summonCount마리를 둘레 summonR에 고르게 부른다
 function queenSummon(state, mb) {
-  if (stepBossOn(state, 'eggs')) {
-    layEggs(state, mb);
-    return;
-  }
   const spec = MIDBOSS.queenSpider;
   let alive = 0;
   for (const enemy of state.enemies) if (enemy.kind === 'spiderling' && !enemy.dead) alive++;

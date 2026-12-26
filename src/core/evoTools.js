@@ -3,7 +3,7 @@
 // → 바탕 무기의 움직임을 이어받지 않는다. 모기향은 용이 되어 날아다니고, 비눗방울은 고래가 되어 솟아오르고, 지뢰는 화산이 되어 터진다.
 // 늘 떠 있는 것(용 · 토네이도 · 훌라후프 · 해와 달)은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
 import { PIO_WEAPONS } from './config.js';
-import { TOOL_SPEC, EVO_SPEC, KIT_FIREFLY } from './kit.js';
+import { TOOL_SPEC, evoSpec, KIT_FIREFLY } from './kit.js';
 import { clamp, dist2, lerp, wrapAngle } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
@@ -19,7 +19,7 @@ const evoDamage = (state, id, base, hit) => tlDamage(state, id, base) * hit;
 export const EVO_RUN = Object.freeze({
   // 거인의 손: 떼가 모인 곳 양옆에서 마주친다
   swatter(state, tools, level, dt) {
-    const evo = EVO_SPEC.swatter;
+    const evo = evoSpec(state, 'swatter');
     const fx = tools.swatter;
     fx.swings.length = 0;
     if (!castReady(state, fx, dt)) return;
@@ -36,7 +36,7 @@ export const EVO_RUN = Object.freeze({
   coil: (state, tools, level, dt) => evoDragon(state, tools, level, dt),
   // 소독차: 번갈아 왼쪽 · 오른쪽에서 달려온다
   spray(state, tools, level, dt) {
-    const evo = EVO_SPEC.spray;
+    const evo = evoSpec(state, 'spray');
     const fx = tools.spray;
     fx.live = false;
     fx.on = 0;
@@ -61,7 +61,7 @@ export const EVO_RUN = Object.freeze({
   top: (state, tools, level, dt) => evoStorm(state, tools, level, dt),
   // 초승달: 떼 쪽으로 크게 던진다
   boomerang(state, tools, level, dt) {
-    const evo = EVO_SPEC.boomerang;
+    const evo = evoSpec(state, 'boomerang');
     const fx = tools.boomerang;
     fx.list.length = 0;
     if (!castReady(state, fx, dt)) return;
@@ -83,7 +83,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 훌라후프: 내 둘레에서 커졌다 작아진다. 고리에 닿은 적이 다치고 바깥으로 밀린다
   hoop(state, tools, level, dt) {
-    const evo = EVO_SPEC.hoop;
+    const evo = evoSpec(state, 'hoop');
     const fx = tools.hoop;
     fx.list.length = 0;
     const { player } = state;
@@ -109,7 +109,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 도깨비방망이: 떼를 내리친다. 잡은 적은 빛을 두 배로 떨어뜨린다
   flail(state, tools, level, dt) {
-    const evo = EVO_SPEC.flail;
+    const evo = evoSpec(state, 'flail');
     const fx = tools.flail;
     fx.balls.length = 0;
     if (!castReady(state, fx, dt)) return;
@@ -126,7 +126,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 범종: 머리 위에 종이 나타나 울린다
   gong(state, tools, level, dt) {
-    const evo = EVO_SPEC.gong;
+    const evo = evoSpec(state, 'gong');
     const fx = tools.gong;
     fx.rings.length = 0;
     fx.second = null;
@@ -142,7 +142,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 고래: 떼 아래에서 솟아올라, 다음으로 붐비는 쪽으로 넘어가 떨어진다
   bubble(state, tools, level, dt) {
-    const evo = EVO_SPEC.bubble;
+    const evo = evoSpec(state, 'bubble');
     const fx = tools.bubble;
     fx.list.length = 0;
     if (!castReady(state, fx, dt)) return;
@@ -166,7 +166,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 화산: 걷는 길에 분화구가 생긴다
   landmine(state, tools, level, dt) {
-    const evo = EVO_SPEC.landmine;
+    const evo = evoSpec(state, 'landmine');
     const fx = tools.landmine;
     fx.list.length = 0;
     fx.cd = Math.max(0, fx.cd - dt);
@@ -186,7 +186,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 불꽃놀이: 폭죽 여럿이 떼를 하나씩 맡아 쫓아간다
   firefly(state, tools, level, dt) {
-    const evo = EVO_SPEC.firefly;
+    const evo = evoSpec(state, 'firefly');
     const fx = tools.firefly || (tools.firefly = { cd: 0.4 });
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
@@ -215,7 +215,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 해와 달: 마주 보고 돈다
   orbit(state, tools, level, dt) {
-    const evo = EVO_SPEC.orbit;
+    const evo = evoSpec(state, 'orbit');
     const { player } = state;
     if (state.orbiters) state.orbiters.length = 0;
     const sky = tools.sky || (tools.sky = { a: 0, list: [{ id: ++tools.seq, sun: true, x: player.x, y: player.y, r: evo.r }, { id: ++tools.seq, sun: false, x: player.x, y: player.y, r: evo.r }] });
@@ -246,7 +246,7 @@ export const EVO_RUN = Object.freeze({
   },
   // 혜성: 하늘에서 비스듬히 내려와 떼를 뚫고 지나간다
   meteor(state, tools, level, dt) {
-    const evo = EVO_SPEC.meteor;
+    const evo = evoSpec(state, 'meteor');
     const fx = tools.meteor || (tools.meteor = { cd: 0.8, side: 1 });
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
@@ -271,7 +271,7 @@ export const EVO_RUN = Object.freeze({
 
 // ── 비룡 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
 function evoDragon(state, tools, level, dt) {
-  const evo = EVO_SPEC.coil;
+  const evo = evoSpec(state, 'coil');
   const fx = tools.coil;
   const { player } = state;
   const d = fx.dragon || (fx.dragon = { id: ++tools.seq, x: player.x, y: player.y - 70, a: 0, path: [], seg: [], breath: 0, cd: 1.1, tick: 0, pickAt: 0, tx: player.x, ty: player.y, busy: false });
@@ -366,7 +366,7 @@ function evoDragon(state, tools, level, dt) {
 
 // ── 토네이도 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
 function evoStorm(state, tools, level, dt) {
-  const evo = EVO_SPEC.top;
+  const evo = evoSpec(state, 'top');
   const fx = tools.top;
   fx.list.length = 0;
   const { player } = state;
@@ -423,15 +423,15 @@ function evoStorm(state, tools, level, dt) {
 export const EVO_STEP = Object.freeze({
   hands(state, tools, item) {
     if (!item.hit && state.t >= item.at) {
-      const evo = EVO_SPEC.swatter;
+      const evo = evoSpec(state, 'swatter');
       item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.rx, item.ry, item.damage, 'swatter', { squeeze: evo.squeeze, stun: evo.stun, toss: evo.toss });
+      const hits = castArea(state, item.x, item.y, item.rx, item.ry, item.damage, 'swatter', { squeeze: evo.squeeze, stun: evo.stun, toss: evo.toss, boss: evo.boss });
       castHit(state, item, item.x, item.y, item.ry, hits, { power: 1.6 });
     }
     return state.t > item.at + 0.34;
   },
   truck(state, tools, item, dt) {
-    const evo = EVO_SPEC.spray;
+    const evo = evoSpec(state, 'spray');
     const step = Math.abs(item.vx) * dt;
     item.x += item.vx * dt;
     item.left -= step;
@@ -443,9 +443,9 @@ export const EVO_STEP = Object.freeze({
     tlSweepHits(state, item, item.r, item.damage, 'truck', 0, 9, evo.push);
     return item.left <= 0;
   },
-  fog: (state, tools, item, dt) => castPatch(state, item, dt, 'fog', EVO_SPEC.spray.tick, true),
+  fog: (state, tools, item, dt) => castPatch(state, item, dt, 'fog', evoSpec(state, 'spray').tick, true),
   moon(state, tools, item, dt) {
-    const evo = EVO_SPEC.boomerang;
+    const evo = evoSpec(state, 'boomerang');
     const { player } = state;
     const px = item.x;
     const py = item.y;
@@ -480,15 +480,15 @@ export const EVO_STEP = Object.freeze({
   },
   club(state, tools, item) {
     if (!item.hit && state.t >= item.at) {
-      const evo = EVO_SPEC.flail;
+      const evo = evoSpec(state, 'flail');
       item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus });
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus, boss: evo.boss });
       castHit(state, item, item.x, item.y, item.r, hits, { power: 1.5 });
     }
     return state.t > item.at + 0.3;
   },
   bell(state, tools, item) {
-    const evo = EVO_SPEC.gong;
+    const evo = evoSpec(state, 'gong');
     item.x = state.player.x;
     item.y = state.player.y;
     if (!item.hit && state.t >= item.at) {
@@ -499,7 +499,7 @@ export const EVO_STEP = Object.freeze({
     return state.t > item.at + 0.55;
   },
   toll(state, tools, item, dt) {
-    const evo = EVO_SPEC.gong;
+    const evo = evoSpec(state, 'gong');
     item.r = Math.min(item.max, item.r + evo.speed * dt);
     for (const enemy of state.grid.query(item.x, item.y, item.r + 50, evoNear)) {
       if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
@@ -516,23 +516,23 @@ export const EVO_STEP = Object.freeze({
     return item.r >= item.max;
   },
   whale(state, tools, item) {
-    const evo = EVO_SPEC.bubble;
+    const evo = evoSpec(state, 'bubble');
     if (state.t < item.at) return false;
     if (!item.up) {
       item.up = true;
-      const hits = castArea(state, item.x0, item.y0, item.r, item.r * 0.88, item.damage, 'bubble', { push: 70, toss: evo.toss, tossFor: 0.62, stun: evo.stun });
+      const hits = castArea(state, item.x0, item.y0, item.r, item.r * 0.88, item.damage, 'bubble', { push: 70, toss: evo.toss, tossFor: 0.62, stun: evo.stun, boss: evo.boss });
       castHit(state, item, item.x0, item.y0, item.r, hits, { power: 1.7, wave: true });
     }
     item.k = clamp((state.t - item.at) / (item.end - item.at), 0, 1);
     item.x = lerp(item.x0, item.x1, item.k);
     item.y = lerp(item.y0, item.y1, item.k);
     if (item.k < 1) return false;
-    const hits = castArea(state, item.x1, item.y1, item.r2, item.r2 * 0.88, item.damage2, 'bubble', { push: 260, stun: 0.3 });
+    const hits = castArea(state, item.x1, item.y1, item.r2, item.r2 * 0.88, item.damage2, 'bubble', { push: 260, stun: 0.3, boss: evo.boss });
     castHit(state, item, item.x1, item.y1, item.r2, hits, { power: 1.4, wave: true, down: true });
     return true;
   },
   vent(state, tools, item) {
-    const evo = EVO_SPEC.landmine;
+    const evo = evoSpec(state, 'landmine');
     if (item.goneAt) return state.t >= item.goneAt;
     if (state.phase !== 'playing' || state.t < item.armAt || (state.t < item.holdAt && !tlNearest(state, item.x, item.y, evo.near)) || !castTurn(state, tools)) return false;
     item.boomAt = state.t;
@@ -558,7 +558,7 @@ export const EVO_STEP = Object.freeze({
     return true;
   },
   rocket(state, tools, item, dt) {
-    const evo = EVO_SPEC.firefly;
+    const evo = evoSpec(state, 'firefly');
     item.v = Math.min(evo.speed * 1.5, item.v + 420 * dt);
     const want = Math.atan2(item.ty - item.y, item.tx - item.x);
     const turn = evo.turn * (1 + (state.t - item.t0) * 2.4) * dt; // 늦을수록 잘 꺾는다(과녁 둘레를 맴돌지 않게)
@@ -571,7 +571,7 @@ export const EVO_STEP = Object.freeze({
     return true;
   },
   comet(state, tools, item, dt) {
-    const evo = EVO_SPEC.meteor;
+    const evo = evoSpec(state, 'meteor');
     const step = evo.speed * dt;
     item.x += item.vx * dt;
     item.y += item.vy * dt;
@@ -583,5 +583,5 @@ export const EVO_STEP = Object.freeze({
     tlSweepHits(state, item, item.r, item.damage, 'meteor', 0, 9, evo.push);
     return item.left <= 0;
   },
-  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', EVO_SPEC.meteor.tick),
+  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', evoSpec(state, 'meteor').tick),
 });

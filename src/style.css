@@ -2129,7 +2129,8 @@ button.stb-row:active { transform: translateY(2px); }
 .cine-on .hud, .dawn-on .hud, .lost-on .hud { opacity: 0; }
 .lost-on .hud { transition: opacity 0.4s ease 0.7s; }
 .cine-on .hud *, .dawn-on .hud *, .lost-on .hud * { pointer-events: none !important; }
-.cine-bar { position: absolute; left: 0; right: 0; height: calc(7.5% + var(--safe-t)); background: #212952; pointer-events: none; transform: scaleY(0); transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1); }
+/* 화면이 넓으면(펼친 폰) 창 묶음은 560px까지만 넓어진다: 띠는 화면 끝까지 */
+.cine-bar { position: absolute; left: 50%; width: 100vw; margin-left: -50vw; height: calc(7.5% + var(--safe-t)); background: #212952; pointer-events: none; transform: scaleY(0); transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1); }
 .cine-bar.top { top: 0; transform-origin: top; }
 .cine-bar.bottom { bottom: 0; transform-origin: bottom; }
 .cine-on .cine-bar { transform: scaleY(1); }
@@ -2266,6 +2267,8 @@ button.stb-row:active { transform: translateY(2px); }
 .kb-tile[role='button']:active { transform: scale(0.96); }
 .kb-ic { display: block; }
 .kb-tile b { max-width: 100%; font-weight: 800; line-height: 1.2; word-break: keep-all; }
+.kb-pre, .kb-main { display: inline-block; white-space: nowrap; }
+.kb-main.long { font-size: 0.8em; letter-spacing: -0.05em; }
 .kb-lv { min-height: 9px; display: grid; place-items: center; }
 
 .kb-tile.none { min-height: 64px; }
@@ -3038,6 +3041,11 @@ button.stb-row:active { transform: translateY(2px); }
 .kb-lv .kc-pips { gap: 3px; height: 9px; }
 .kb-lv .kc-pips i { width: 8px; height: 7px; }
 .kb-grid { gap: 10px; }
+.kx-key { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 7px 12px; margin: 0 0 14px; padding: 0; list-style: none; }
+.kx-key li { display: grid; grid-template-columns: 32px 2.6em minmax(0, 1fr); align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border-radius: 12px; background: var(--row); box-shadow: var(--row-sh); }
+.kx-key i { display: block; width: 32px; height: 32px; }
+.kx-key b { font-size: 14.5px; color: rgb(var(--kc)); text-shadow: var(--txo); }
+.kx-key span { font-size: 13px; line-height: 1.35; }
 .kx-list { gap: 9px 12px; }
 .kx-row { grid-template-columns: 42px 5em minmax(0, 1fr); padding: 5px 8px 8px 6px; border-radius: 12px; background: var(--row); box-shadow: var(--row-sh); }
 .kx-w { width: 42px; height: 42px; }

@@ -369,6 +369,7 @@ function startDawn(state) {
   state.cards.offer = null;
   for (const enemy of state.enemies) enemy.dead = true;
   state.hazards.length = 0;
+  state.moves = null; // v0.33 보스 특기의 남은 모양
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
   // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다(나루는 옛 장면 그대로)
   if (state.night.id === 'orchard') say(state, 'nuri', NURI_LINES.dawn[itemChar(state)] || NURI_LINES.dawn.pio, 2.4, { x: lighthouse.x, y: lighthouse.y - 70 });
