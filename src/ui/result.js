@@ -11,8 +11,9 @@ import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
-import { uiEsc, uiGx, uiItemIcon, uiItemIconName, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
-import { uiStartGiftRow, uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepUpBlock } from './meta.js';
+import { uiCount, uiEsc, uiGx, uiItemIcon, uiItemIconName, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
+import { uiStartShopRow } from './startShop.js';
+import { uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepHard, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
@@ -23,13 +24,13 @@ import { uiKitIcon } from './kitCards.js';
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// v0.31 오너 테스트 #11 질문: 때리는 맛(z1) · 진화(z2) · 이야기(z3) · 글(z4) + 한 판 더(x3).
+// v0.32 오너 테스트 #12 질문: 단계 차이(a1) · 패널티(a2) · 난이도(a3) · 시작 아이템(a4) + 한 판 더(x3).
 // 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
 export const UI_SURVEY = [
-  { id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' },
-  { id: 'z2', kind: 'yn', text: '다음 판에도 쓰고 싶은 진화가 있었나요?' },
-  { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' },
-  { id: 'z4', kind: 'yn', text: '읽다가 어색한 글이 있었나요?' },
+  { id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' },
+  { id: 'a2', kind: 'yn', text: '패널티 때문에 짜증이 났나요?' },
+  { id: 'a3', kind: 'yn', text: '전 단계보다 어려웠나요?' },
+  { id: 'a4', kind: 'yn', text: '시작 아이템을 사고 싶었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
 // 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
@@ -126,17 +127,17 @@ export function uiCharTiles(profile, selected) {
   }).join('');
 }
 
-// opts: night(고른 밤) · step(고른 단계, v0.27) · gift(고른 시작 선물). 차례: 캐릭터 한 줄 → 시작 선물 → 단계 고르기 → 출동
+// opts: night(고른 밤) · step(고른 단계, v0.27) · cart(담은 시작 아이템, v0.32). 차례: 캐릭터 한 줄 → 시작 아이템 → 단계 고르기 → 출동
 export function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night === 'ferry' ? 'ferry' : 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepName(step)} · ${uiStepGain(step)}`)}</small>` : '';
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
-      ${uiStartGiftRow(profile, char.id, opts.gift)}
       ${uiStepPick(profile, { night, step })}
+      ${uiStartShopRow(opts.cart)}
       <div class="start-row">
         <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>
         ${info}
@@ -309,6 +310,7 @@ export function uiResultActions(played, profile, opts = {}) {
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
   return `<div class="result-actions with-copy" id="char-go">
       ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
+      ${uiStartShopRow([])}
       <button class="ghost village-button${buy ? ' has-buy' : ''}" id="village-btn" type="button" aria-label="${uiEsc(villageLabel)}">${icon('house')}<span aria-hidden="true">${uiEsc(R.toVillage)}</span>${buy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>
       <button class="char-go again char-${char.id}${opts.stepUp ? ' step-go' : ''}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${again}, ${char.name}`)}">
         <i class="cg-face" aria-hidden="true">${uiCharArt(char.id)}</i>
@@ -436,12 +438,12 @@ function uiShardsBlock(growth) {
   const R = GROWTH_COPY.result;
   const rows = growth.parts.map((part, i) => {
     const n = uiShardPartN(part);
-    return `<li class="sb-part part-${uiEsc(part.id)}" data-part="${uiEsc(part.id)}" style="--i:${i}"><span class="sb-label">${uiEsc(R.parts[part.id] || part.id)}</span>${n ? `<small class="sb-n">${uiEsc(n)}</small>` : ''}<b class="sb-amt">+${part.amount}</b></li>`;
+    return `<li class="sb-part part-${uiEsc(part.id)}" data-part="${uiEsc(part.id)}" style="--i:${i}"><span class="sb-label">${uiEsc(R.parts[part.id] || part.id)}</span>${n ? `<small class="sb-n">${uiEsc(n)}</small>` : ''}<b class="sb-amt">+${uiCount(part.amount)}</b></li>`;
   }).join('');
   const unit = GROWTH_COPY.currency.unit;
   const label = `${R.shardsTitle} ${growth.total}${unit}${growth.parts.length ? `: ${growth.parts.map(part => `${R.parts[part.id] || part.id} ${part.amount}`).join(', ')}` : ''}`;
   return `<section class="shard-block" id="result-shards" role="img" aria-label="${uiEsc(label)}">
-      <p class="sb-head" aria-hidden="true"><span class="sb-title"><i>${uiShardIcon()}</i>${uiEsc(R.shardsTitle)}</span><b class="sb-total" id="shards-total" data-total="${growth.total}">+${growth.total}</b></p>
+      <p class="sb-head" aria-hidden="true"><span class="sb-title"><i>${uiShardIcon()}</i>${uiEsc(R.shardsTitle)}</span><b class="sb-total" id="shards-total" data-total="${growth.total}">+${uiCount(growth.total)}</b></p>
       ${rows ? `<ol class="sb-parts" aria-hidden="true">${rows}</ol>` : ''}
     </section>`;
 }

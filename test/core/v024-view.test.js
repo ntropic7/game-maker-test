@@ -5,8 +5,8 @@ import { MEET_KEYS, MEET_BOSS_KEYS } from '../../src/core/meet.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetCard } from '../../src/ui/meetCards.js';
 import { createCamera, resizeCamera, VIEW_WIDTH, VIEW_MIN_HEIGHT } from '../../src/render/camera.js';
 
-test('v0.24 처음 보는 것: 판을 멈추는 카드는 특수몹 여섯뿐이고, 보스 · 규칙 · 물건 · 사건 · 보이는 대로 피하는 적은 도감에만 있다', () => {
-  assert.deepEqual([...UI_MEET_POPUP].sort(), ['biter', 'boar', 'gnawer', 'owl', 'spider', 'wisp']);
+test('v0.24 처음 보는 것: 판을 멈추는 카드는 특수몹 아홉뿐이고, 보스 · 규칙 · 물건 · 사건 · 보이는 대로 피하는 적은 도감에만 있다', () => {
+  assert.deepEqual([...UI_MEET_POPUP].sort(), ['bat', 'biter', 'boar', 'gnawer', 'hopper', 'owl', 'spider', 'starbug', 'wisp']); // v0.32 단계의 새 몹 셋
   for (const key of UI_MEET_POPUP) {
     const card = uiMeetCard(key);
     assert.equal(card.group, 'enemy', `${key}: 적 카드`);

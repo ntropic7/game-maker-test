@@ -10,9 +10,10 @@ import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
-import { loadProfile, saveProfile, applyRun, planRun, startGiftFor, unlockedStartGifts, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
-import { GAME_VERSION } from './core/config.js';
-import { metaFor, buyTraining, unsealWeapon, forgeWeapon } from './growth.js';
+import { loadProfile, saveProfile, applyRun, planRun, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
+import { GAME_VERSION, START_SHOP } from './core/config.js';
+import { stepInfo } from './core/difficulty.js';
+import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 import { spawnMidboss } from './core/midboss.js';
 import { spawnEnemy } from './core/enemies.js';
@@ -82,6 +83,35 @@ let hudInset = 0;
 let hudInsetTick = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
+// v0.32 단계 소개(ui/stepIntro.js): 단계가 바뀌었거나 그 단계의 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
+const INTRO_MS = 2600; // 읽을 틈. 누르면 INTRO_TAP만 지나도 넘어간다
+const INTRO_TAP = 400;
+const INTRO_CUE = { wind: { type: 'windWarn', dx: 1 }, star: { type: 'starFall', dur: 1.2 }, dim: { type: 'batWarn', dur: 1.2 }, moon: { type: 'cineEyes' } };
+let introSeen = 0;
+let intro = null; // { id, at, tapped, go }
+function withIntro(step, go) {
+  const { id } = stepInfo({ step });
+  if (!profile.tutorialDone || (renderer.prepare(0, id) && (step < 2 || introSeen === step))) {
+    go();
+    return;
+  }
+  introSeen = step;
+  audio.unlock();
+  audio.play('ui');
+  if (INTRO_CUE[id]) playCue(audio, INTRO_CUE[id], null);
+  intro = { id, at: performance.now(), tapped: false, go };
+  scene = 'intro';
+  ui.clearScreen();
+  ui.showStepIntro(step, () => { if (intro) intro.tapped = true; });
+}
+function introTick() {
+  const ready = renderer.prepare(12, intro.id);
+  if (!ready || performance.now() - intro.at < (intro.tapped ? INTRO_TAP : INTRO_MS)) return;
+  const { go } = intro;
+  intro = null;
+  go(); // startRun이 화면을 바꾼 뒤에 소개를 걷는다(까만 틈이 보이지 않게)
+  ui.hideStepIntro();
+}
 // v0.23 판 기록 저장(runLog.js): 결과 화면을 닫아도 기록 화면 · 다시 연 결과에서 복사한다
 let runLogs = uiRunLogsRead(store);
 // v0.21 판 밖 성장 결과 { ok, profile, cost }를 받아 프로필을 바꾸고 저장한다(성공한 것만). 모양이 다른 반환(새 프로필만)도 받는다
@@ -125,7 +155,7 @@ const ui = createUI(root, {
     const startPath = path || (scene === 'result' ? 'retry' : 'title');
     const id = night || 'orchard';
     const step = profile.tutorialDone && id === 'orchard' ? Math.min(Number(opts.step) || profile.steps[id]?.sel || 1, stepOpen(profile, id)) : 1;
-    withStory('start', step, 'start', () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined }));
+    withStory('start', step, 'start', () => withIntro(step, () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined, items: opts.items && opts.items.length ? opts.items : undefined })));
   },
   storySeen: () => storySeen,
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
@@ -133,23 +163,19 @@ const ui = createUI(root, {
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
   // 시작 화면에서 고른 캐릭터: 판에서 쓸 그림을 미리 굽는다
   onTitleChar: char => renderer.setTitleHero(char),
-  // v0.20 시작 선물 고르기(캐릭터마다, 해금된 장비 id 또는 null)
-  onStartGift: (char, id) => {
-    if (!profile.startGift || !(char in profile.startGift)) return;
-    profile.startGift[char] = id && unlockedStartGifts(profile).includes(id) ? id : null;
-    saveProfile(store, profile);
-  },
   // v0.27 단계 고르기(시작 화면): 고른 단계를 밤마다 저장한다
   onStep: (night, step) => {
     const steps = profile.steps[night];
     if (!steps) return;
     steps.sel = Math.max(1, Math.min(stepOpen(profile, night), step));
     saveProfile(store, profile);
+    titleStep();
   },
   onPause: () => pause(true),
   onResume: () => pause(false),
   // 실험 판에서 "처음부터"는 같은 실험으로 다시 시작한다(UI 팀 보고: 보통 밤으로 바뀌던 결함).
-  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}) }),
+  // v0.32 시작한 지 얼마 안 됐으면(START_SHOP.keep) 산 시작 아이템을 그대로 들고 다시 시작한다
+  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}), ...(state && state.t < START_SHOP.keep && state.stats.startItems ? { held: state.stats.startItems } : {}) }),
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
   // v0.28 진화 창 "나중에": 원 밖으로 나갔다 오면 다시 묻는다
@@ -295,6 +321,8 @@ function showTitle() {
   cineReset();
   ui.hideVictory();
   scene = 'title';
+  intro = null;
+  ui.hideStepIntro();
   paused = false;
   state = null;
   input.setEnabled(false);
@@ -304,8 +332,15 @@ function showTitle() {
   // 첫 이야기를 아직 안 봤으면 시작 화면 위에 연다. 첫 실행이면 끝 단추가 "출동"이라 바로 첫 판으로 가고, 이미 해 본 저장이면 "닫기"다
   if (!storySeen.intro && !ui.storyOpen()) withStory('title', 0, profile.runs ? 'auto' : 'first', finished => { if (!profile.runs && finished && scene === 'title') startRun({ startPath: 'story' }); });
   renderer.setMode('title');
+  titleStep();
   audio.setNight?.('orchard');
   audio.music(SCENE_MUSIC.title);
+}
+
+// 시작 화면에서 고른 단계의 땅을 미리 칠해 둔다(v0.32 단계마다 땅이 다르다)
+function titleStep() {
+  const sel = Math.min(profile.steps.orchard?.sel || 1, stepOpen(profile, 'orchard'));
+  renderer.setTitleStep(stepInfo({ step: profile.tutorialDone ? sel : 1 }).id);
 }
 
 // 판 시작. 다음 판 계획(사건·80초 주민)은 프로필에서 정하고, 테스트 창구는 overrides로 강제할 수 있다.
@@ -320,13 +355,18 @@ function startRun(overrides = {}) {
   // v0.20: 세 캐릭터 모두 2탄·깊은 밤·사건을 함께 쓴다(실험 판만 과수원에 묶던 규칙을 풀었다). 도담 판 과수원 80초 주민은 랑.
   if (plan.experiment && profile.tutorialDone) plan = { ...plan, firstNight: false, slot80: plan.experiment === 'builder' && plan.slot80 === 'dodam' ? 'rang' : plan.slot80 };
   else plan.experiment = null;
-  // v0.20 깊은 밤: 그 밤에서 새벽을 한 번 맞았을 때만(튜토리얼은 언제나 보통). 시작 선물: 그 캐릭터에게 고른 해금 장비.
+  // v0.20 깊은 밤: 그 밤에서 새벽을 한 번 맞았을 때만(튜토리얼은 언제나 보통).
   const charId = plan.experiment === 'weaver' ? 'daol' : plan.experiment === 'builder' ? 'dodam' : 'pio';
   // v0.27 스테이지 단계: 고른 단계(열린 데까지). 조작 창구는 step을 그대로 줄 수 있다(plan.anyStep)
   const wanted = Number(plan.step) || (plan.difficulty === 'deep' ? 5 : profile.steps[plan.night]?.sel || 1);
   plan.step = plan.firstNight ? 1 : plan.anyStep ? wanted : Math.min(wanted, stepOpen(profile, plan.night));
   plan.difficulty = plan.step === 5 ? 'deep' : 'normal';
-  plan.startGift = plan.firstNight ? null : startGiftFor(profile, charId);
+  // v0.32 시작 아이템: 담아 둔 것(items)의 값을 지금 치른다. held = 이미 값을 치른 것(멈춤의 "처음부터")
+  let startItems = plan.firstNight ? null : plan.held || null;
+  if (!plan.firstNight && !startItems && plan.items) {
+    const paid = commitGrowth(buyStartItems(profile, plan.items));
+    if (paid.ok) startItems = paid.ids;
+  }
   const seed = overrides.seed ?? (Date.now() % 1000000) + profile.runs * 7919;
   const goldSeen = profile.records.goldReturns > 0 || Object.values(profile.gold).some(Boolean);
   // 질문 3 시험 장치: 결과 화면이 뜬 뒤 다음 출발까지 걸린 시간과 고른 길(얼굴 카드·밤 타일·다시 출동)을 직전 판 기록에 남긴다.
@@ -342,7 +382,7 @@ function startRun(overrides = {}) {
   resultShownAt = 0;
   // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
   const meta = metaFor(profile, charId);
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), draft: plan.draft !== undefined ? plan.draft : draftOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : false, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), draft: plan.draft !== undefined ? plan.draft : draftOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : false, startItems, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;
@@ -691,7 +731,7 @@ function cineSignal(signal) {
   else if (type === 'step') sound('cineStep', { i: signal.i });
   else if (type === 'roar') {
     audio.setFocus(false);
-    ui.bossCard(kind);
+    ui.bossCard(kind, Boolean(cine.arrive && cine.arrive.guest));
     if (cine.arrive) playCue(audio, cine.arrive, state);
     cine.arrive = null;
     sound('cineRoar');
@@ -842,6 +882,11 @@ function frame(now) {
     if (fps.samples.length > 240) fps.samples.shift();
     fps.frames = 0;
     fps.elapsed = 0;
+  }
+  if (scene === 'intro') {
+    introTick();
+    requestAnimationFrame(frame);
+    return;
   }
   const simStart = performance.now();
   // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)

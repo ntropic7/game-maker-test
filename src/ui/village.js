@@ -14,7 +14,7 @@ import { trainCost, unsealCost, canUnseal, forgeWeapons, forgeCost, canForge, ru
 import { uiV22Text } from './v22copy.js';
 import { drawVillage } from './villageArt.js';
 import { icon, faceSvg, uiCharFace } from './icons.js';
-import { uiEsc, uiGx, uiFill, uiIsLegend, uiIconOr, uiShardIcon, uiSentences } from './bag.js';
+import { uiCount, uiEsc, uiGx, uiFill, uiIsLegend, uiIconOr, uiShardIcon, uiSentences } from './bag.js';
 import { uiKitIcon } from './kitCards.js';
 import { UI_CHARS, UI_RANK_GRADES, uiVillageView } from './result.js';
 import { uiAchieveCount } from './meta.js';
@@ -154,7 +154,7 @@ function uiTrainRow(profile, view, id, pending, bought = null, coach = false) {
   const pips = Array.from({ length: max }, (_, i) => `<i${i < level ? ` class="on${bought === id && i === level - 1 ? ' new' : ''}"` : ''}></i>`).join('');
   const price = top
     ? `<span class="tr-cost max"><i aria-hidden="true">${icon('check')}</i>${uiEsc(S.max)}</span>`
-    : `<span class="tr-cost">${ask ? `<em class="tr-ask">${uiEsc(S.confirmTrain)}</em>` : ''}<span class="tr-price"><i aria-hidden="true">${uiShardIcon()}</i><b>${cost}</b></span></span>`;
+    : `<span class="tr-cost">${ask ? `<em class="tr-ask">${uiEsc(S.confirmTrain)}</em>` : ''}<span class="tr-price"><i aria-hidden="true">${uiShardIcon()}</i><b>${uiCount(cost)}</b></span></span>`;
   // 읽어 주기 글: 조각을 ". "로 잇되 이미 문장부호로 끝난 조각 뒤에는 띄어쓰기만(uiSentences)
   const label = uiSentences([
     copy.name,
@@ -235,7 +235,7 @@ function uiForgePanel(profile, view, opts) {
     const name = c ? c.name : GROWTH_COPY.trainTabs.common;
     return `<button class="tg-tab group-${id}${id === group ? ' on' : ''}${buys[id] ? ' has-buy' : ''}" id="fchar-${id}" type="button" data-fchar="${id}" aria-pressed="${id === group}" aria-label="${uiEsc(uiVCanBuyLabel(name, buys[id]))}">${c ? `<i class="tg-face" aria-hidden="true">${uiCharFace(c.exp || 'pio')}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span>${buys[id] ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>`;
   }).join('');
-  const price = n => `<span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${n}</b></span>`;
+  const price = n => `<span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(n)}</b></span>`;
   const rows = uiForgeEntries(profile, group).map(entry => {
     const { id, state, legend } = entry;
     const secret = state === 'unknown';
@@ -354,7 +354,7 @@ export function uiVillageMarkup(profile, opts = {}) {
       <div class="vl-art">
         <canvas class="vl-canvas" id="village-art" aria-hidden="true"></canvas>
         <header class="vl-top">
-          <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${view.shards}</b></span>
+          <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${uiCount(view.shards)}</b></span>
           <h2 class="vl-title" id="village-title" tabindex="-1">${uiGx(V.name)}</h2>
           <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${view.people}</b></span>
         </header>
@@ -472,7 +472,7 @@ export function uiVillageMount(host, profile, ctx = {}) {
   };
   const setShards = n => {
     const chip = $('#village-shards');
-    chip.querySelector('b').textContent = String(n);
+    chip.querySelector('b').textContent = uiCount(n);
     chip.setAttribute('aria-label', uiVShardsLabel(n));
   };
   // 재화 숫자가 쓴 만큼 줄어든다(동작 줄이기면 바로)
@@ -490,7 +490,7 @@ export function uiVillageMount(host, profile, ctx = {}) {
     const tick = now => {
       if (!alive) return;
       const t = Math.min(1, (now - begin) / UI_V_COUNT_MS);
-      chip.querySelector('b').textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+      chip.querySelector('b').textContent = uiCount(from + (to - from) * (1 - (1 - t) ** 3));
       if (t < 1) countRaf = requestAnimationFrame(tick);
       else setShards(to);
     };

@@ -51,9 +51,11 @@ import { PL_HUB, PL_SAIL, plSails } from './placeArt.js';
 import { taColor } from './toolArt.js';
 import { nextFuse } from '../core/fuse.js';
 import { raidOn } from '../core/raid.js';
+import { stepInfo } from '../core/difficulty.js';
 import { windNow } from '../core/stepRules.js';
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
+import { stepLook } from './stepLook.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
 import { createBossStage } from './bossStage.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -69,7 +71,9 @@ const GROUND_MS = 9; // 시작 화면에서 프레임마다 마을 땅을 칠하
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
 const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
-const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true }; // v0.21 nightBeasts가 그리는 종류
+const WILD_PROPS = { tree: true, rock: true, bush: true, stump: true, hay: true, stonewall: true, elder: true, fence: true, mushroom: true }; // v0.32 단계마다 색이 바뀌는 사물(집 · 등대 · 가로등은 제 색 그대로)
+const SWAY_PROPS = { tree: true, bush: true, elder: true, hay: true };
+const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true, hopper: true, starbug: true, bat: true, spiderEgg: true }; // v0.21 nightBeasts가 그리는 종류(v0.32 단계 몹 넷)
 
 // 기절 표시 "z" 글자를 한 번만 그려 둔다(자장가로 수십 마리가 동시에 잠들어도 가볍게).
 let zzzCanvas = null;
@@ -189,6 +193,9 @@ export function createRenderer(canvas) {
   // 시작 화면에서 고른 캐릭터(main.js가 알려 준다)
   let titleHero = 'pio';
   let titleHeroWarm = '';
+  let titleStep = 'calm'; // 시작 화면에서 고른 단계(main.js titleStep)
+  let titleStepWarm = '';
+  let stepNow = 'calm'; // 이 판의 단계(땅 · 나무 · 밤 색: stepLook.js)
 
   function finishFerry(builtWorld) {
     ferryBuild = null;
@@ -203,9 +210,10 @@ export function createRenderer(canvas) {
   // 계측: 나루 땅을 판 시작에 몰아 구운 시간(ms)
   const buildLog = { sync: 0 };
   // 밤 장면 고르기: 나루 땅이 아직이면 남은 단계를 지금 끝낸다.
-  function sceneFor(id) {
+  function sceneFor(id, step = 'calm') {
     if (id !== 'ferry') {
       const t0 = performance.now();
+      orchardWorld.dress(step);
       orchardWorld.ready(); // 시작 화면을 바로 지나왔으면 남은 땅을 여기서 다 칠한다
       buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
       return scenes.orchard;
@@ -245,6 +253,10 @@ export function createRenderer(canvas) {
         bestiary.prewarm(null);
         beasts.prewarm(null);
         warmBosses();
+      }
+      if (titleStepWarm !== titleStep) { // 고른 단계에만 나오는 몹
+        titleStepWarm = titleStep;
+        beasts.prewarmStep(titleStep);
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
@@ -366,7 +378,8 @@ export function createRenderer(canvas) {
   function setMode(next, state, options = {}) {
     mode = next;
     if (next === 'night' && state) {
-      scene = sceneFor(state.night && state.night.id);
+      stepNow = stepInfo(state).id;
+      scene = sceneFor(state.night && state.night.id, stepNow);
       skins = NIGHT_SKINS[scene.id] || NIGHT_SKINS.orchard;
     } else if (next === 'title') {
       scene = scenes.orchard;
@@ -942,7 +955,16 @@ export function createRenderer(canvas) {
         if (ref.kind === 'house' || ref.kind === 'fhouse') sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: item.a });
         // 갈대는 바람에 살랑인다(포기마다 위상이 다르다).
         else if (ref.kind === 'reeds') sprites.draw(ctx, 'reeds', ref.x, ref.y, { variant: ref.variant, time: clock * 0.35 + ref.x * 0.013 });
-        else sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit });
+        else {
+          const skin = WILD_PROPS[ref.kind] && stepLook(stepNow).prop ? stepNow : null;
+          const lean = SWAY_PROPS[ref.kind] ? stepFx.sway(ref.x, ref.y) : 0; // 바람 부는 밤에는 나무가 휜다
+          if (lean) {
+            ctx.save();
+            ctx.transform(1, 0, lean, 1, -lean * ref.y, 0); // 밑동은 그 자리에 두고 위로 갈수록 밀린다
+          }
+          sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit, skin });
+          if (lean) ctx.restore();
+        }
         if (ref.kind === 'windmill') drawSails(ref.x + PL_HUB.x, ref.y + PL_HUB.y);
         break;
       case 2: {
@@ -1453,7 +1475,9 @@ export function createRenderer(canvas) {
     const flicker = fallenK > 0 ? 0.6 + Math.sin(clock * 31) * 0.2 + Math.sin(clock * 13) * 0.2 : 1;
     // 열기(실험 B)가 오르면 등불 색이 호박색 → 주황빛 붉은색 → 흰 금빛으로 바뀐다(열기가 없으면 기본 등불 그대로).
     const lamp = graze.pioLight();
-    lighting.add(player.x, player.y - 16, (150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.4 * flicker * lamp.a);
+    const sight = stepFx.sight(state); // v0.32 깜깜한 밤은 보이는 데가 좁다(등대 불빛이 줄수록 더)
+    lighting.add(player.x, player.y - 16, (sight || 150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.4 * flicker * lamp.a);
+    if (sight) lighting.add(player.x, player.y - 16, sight * 0.72, 0.9 * flicker); // 가운데는 또렷하게
     // 줄 주민은 구멍만 낸다(따뜻한 번짐은 피오 빛이 덮는다: 전체 해상도 가산 그리기를 줄여 성능 확보)
     for (const villager of state.line) lighting.add(villager.x, villager.y - 12, 64, 0.9);
     for (const villager of state.lost) {
@@ -1518,7 +1542,7 @@ export function createRenderer(canvas) {
         if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
       }
     }
-    scene.ambience.addLights(lighting, camera, clock);
+    scene.ambience.addLights(lighting, camera, clock, stepLook(stepNow).air);
   }
 
   // ── 조명 위 레이어 ──
@@ -2457,7 +2481,7 @@ export function createRenderer(canvas) {
     applyCameraTransform(ctx, camera, pixelRatio);
     if (dawnK < 0.6) drawBeam(night ? state : null);
     // 바쁠 때 배경 반딧불·떠오르는 불티를 줄인다(적이 묻히지 않게).
-    scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6));
+    scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6), stepLook(stepNow).air);
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5));
     lap('beam');
     if (fight) {
@@ -2619,6 +2643,18 @@ export function createRenderer(canvas) {
     resize,
     setMode,
     setTitleHero(char) { titleHero = char || 'pio'; },
+    // 시작 화면에서 고른 단계: 그 단계의 땅을 미리 칠해 둔다(다 못 칠했으면 판을 시작할 때 마저 칠한다)
+    setTitleStep(id) {
+      titleStep = id || 'calm';
+      orchardWorld.dress(titleStep);
+    },
+    // 단계 소개 화면이 떠 있는 동안 ms만큼씩 그 단계의 땅과 새 몹을 준비한다. 다 됐으면 true
+    prepare(ms, id) {
+      const until = performance.now() + ms;
+      titleStep = id;
+      orchardWorld.dress(id);
+      return orchardWorld.ready(until);
+    },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,

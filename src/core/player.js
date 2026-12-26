@@ -105,6 +105,7 @@ export function hurtPlayer(state, cause) {
   player.inv = PLAYER.invulnerable;
   player.hurt = 0.35;
   state.stats.heartsLost += 1;
+  (state.stats.hurtLog ||= []).push([Math.round(state.t), cause]); // v0.32 언제 무엇에 맞았나: 오너의 판 기록과 봇을 견줘 난이도를 맞춘다
   emit(state, 'playerHit', { x: player.x, y: player.y, hearts: player.hearts, cause });
   repel(state);
   // v0.21 일어서기(훈련 revive): 남은 횟수가 있으면 쓰러지지 않고 일어선다(성장 없는 판은 state.meta가 없어 그대로 쓰러진다)

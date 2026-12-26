@@ -21,7 +21,7 @@ import { updatePioWeapons, weaponLevel } from './weapons.js';
 import { setupBuilder, updateBuilder, buildCounts } from './builder.js';
 import { updateBeacon, beaconSnapshot } from './beacon.js';
 import { missionSnapshot, computeRank } from './mission.js';
-import { applyStartGift } from './loadout.js';
+import { applyStartItems } from './loadout.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
 import { updatePickups, claimChest } from './pickups.js';
 import { updateFlares } from './flare.js';
@@ -54,9 +54,9 @@ export function startNight(options = {}) {
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
   state.embers = createEmbers(options.embers, state.firstNight, state.draft); // v0.27 불씨 능력(없으면 되찾은 불씨 수만 센다)
-  if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
   // v0.21 판 밖 성장(growth.metaFor): 훈련·특기 곱과 더하기·하트·등대·다시 뽑기·일어서기·열린 무기·봉인 대기열·대장간. 없으면 옛 동작(모든 무기 열림, 곱 1)
   if (options.meta) applyMeta(state, options.meta);
+  if (options.startItems) applyStartItems(state, options.startItems); // v0.32 엽전으로 산 시작 아이템
   return state;
 }
 
@@ -285,6 +285,7 @@ export function runSummary(state) {
     drops: s.drops,
     recovered: s.recovered,
     heartsLost: s.heartsLost,
+    hurtLog: (s.hurtLog || []).slice(0, 40), // v0.32 [[시각, 까닭], …]
     stunned: s.stunned,
     cards: s.cards.map(card => card.id),
     bankLog: s.bankLog,
@@ -323,7 +324,7 @@ export function runSummary(state) {
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
-    startGift: s.startGift || null, // v0.20 시작 선물
+    startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
     crossings: state.terrain ? { ...s.crossings } : null,
     firstCrossing: state.terrain ? s.firstCrossing : null,
     goldN: goldThresholds(state).n,

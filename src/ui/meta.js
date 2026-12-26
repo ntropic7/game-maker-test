@@ -1,15 +1,16 @@
-// v0.20(M2) "한 판 더" 조각: 스테이지 단계 고르기, 시작 선물, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트.
+// v0.20(M2) "한 판 더" 조각: 스테이지 단계 고르기, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트. 시작 아이템 창은 startShop.js
 // 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 설계: docs/design/afterlight-roadmap-release.md §M2
 // 주의: 이 모듈은 result.js를 import하지 않는다(result.js가 이 모듈을 읽는다. 순환 금지).
 import { icon, uiCharFace } from './icons.js';
-import { uiEsc } from './bag.js';
+import { uiCount, uiEsc, uiShardIcon } from './bag.js';
 import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
-import { isUnlocked, achievementList, unlockedStartGifts, startGiftFor, stepOpen, stepCleared } from '../save.js';
-import { STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { isUnlocked, achievementList, unlockedStartGifts, stepOpen, stepCleared, MONSTER_NAMES } from '../save.js';
+import { DIFFICULTY, META, STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
-import { ITEM_BY_ID, itemLine } from '../core/items.js';
+import { ITEM_BY_ID } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { forgeWeapons } from '../growth.js';
 
@@ -36,7 +37,22 @@ export const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.rou
 export const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
 export const uiStepRule = n => uiStepOf(n).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
-export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 +${Math.round((uiStepOf(n).shards - 1) * 100)}%` : '');
+export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
+// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
+export const uiStepPenalty = n => uiStepOf(n).penalty || '';
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
+export function uiStepHard(n) {
+  const hp = n === 5 ? DIFFICULTY.deep.enemyHp : uiStepOf(n).scale?.enemyHp || 1;
+  return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
+}
+export const uiStepHeal = n => (n > 1 && uiStepOf(n).healMin ? `주민 ${uiStepOf(n).healMin}명부터 하트 회복` : '');
+export const uiStepBonus = n => META.shards.stepFirst[uiStepOf(n).n - 1] || 0;
+export function uiStepMob(n) {
+  const kind = uiStepOf(n).mob;
+  if (!kind) return '';
+  const picture = cdxPicture(kind);
+  return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
+}
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
 export const uiStepWeapons = n => KIT_WEAPONS.filter(item => !item.chars && item.step === n);
@@ -58,11 +74,13 @@ export function uiStepPick(profile, sel) {
   }).join('');
   const prize = now.n > best ? uiStepPrize(now.n) : [];
   const guns = now.n > best ? uiStepWeapons(now.n) : [];
-  const rule = uiStepRule(now.n);
+  const penalty = uiStepPenalty(now.n);
+  const bonus = now.n > best ? uiStepBonus(now.n) : 0;
   return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
       <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row" style="--go:${(open - 1) / (STEP_MAX - 1)}">${nodes}</div></div>
-      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${rule ? `<span>${uiEsc(rule)}</span>` : ''}</p>
-      ${prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>클리어 보상</small>${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n)}</p>
+      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
+      ${bonus || prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;
 }
 // 결과 화면: 새 단계가 열렸다(save.applyRun의 stepUp { cleared, opened, embers })
@@ -81,39 +99,17 @@ export function uiStepUpBlock(stepUp) {
       <div class="su-body">
         <p class="su-title">${uiEsc(title)}</p>
         ${next ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
+        ${next && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
         ${arms}${chips}
       </div>
     </section>`;
 }
 
-// ── 시작 선물: 고른 캐릭터가 판 시작 때 1단계로 들고 갈 장비 하나(도전 과제로 열린 것만) + "없음".
-// 고른 칸만 이름을 펼친다(나머지는 그림만). 열린 선물이 없으면 줄을 그리지 않는다 ──
-export function uiStartGiftRow(profile, char, pick) {
-  const gifts = unlockedStartGifts(profile);
-  if (!gifts.length) return '';
-  const current = pick && gifts.includes(pick) ? pick : null;
-  const chip = id => {
-    const item = id ? ITEM_BY_ID[id] : null;
-    const on = current === (id || null);
-    const name = item ? item.name : '없음';
-    const desc = item ? itemLine(item, 1, char) : '';
-    const label = item ? `시작 선물 ${name}${desc ? `. ${desc}` : ''}` : '시작 선물 없음';
-    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${uiKitIcon(item)}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
-  };
-  return `<div class="gift-row" id="gift-row" role="group" aria-label="시작 선물"><span class="gr-label" aria-hidden="true">시작 선물</span>${chip(null)}${gifts.map(chip).join('')}</div>`;
-}
-export const uiGiftPick = (profile, char) => startGiftFor(profile, char);
-// 고르면 잠깐 띄우는 한 줄: "장화 · 이동 속도 +8%"
-export function uiGiftLine(id, char) {
-  const item = id ? ITEM_BY_ID[id] : null;
-  return item ? `${item.name} · ${itemLine(item, 1, char)}` : '시작 선물 없음';
-}
-
 // ── 도전 과제 ──
-// 보상 글: 시작 선물이면 "시작 선물 해금: 날쌘 짚신", 칭호면 "칭호: 도둑 잡이"
+// 보상 글: 장비면 "시작 아이템 해금: 장화"(이제 판마다 살 수 있다), 칭호면 "칭호: 도둑 잡이"
 export function uiRewardText(reward, unlocked = true) {
   if (!reward) return '';
-  if (reward.gift) return `${unlocked ? '시작 선물 해금' : '시작 선물'}: ${ITEM_BY_ID[reward.gift] ? ITEM_BY_ID[reward.gift].name : reward.gift}`;
+  if (reward.gift) return `${unlocked ? '시작 아이템 해금' : '시작 아이템'}: ${ITEM_BY_ID[reward.gift] ? ITEM_BY_ID[reward.gift].name : reward.gift}`;
   if (reward.title) return `칭호: ${reward.title}`;
   return '';
 }
@@ -151,7 +147,7 @@ export function uiAchieveView(profile) {
         <span class="av-body" aria-hidden="true"><b>${uiEsc(item.name)}</b><span class="av-line">${uiEsc(item.line)}</span>${bar}<em class="av-reward ${kind}">${uiEsc(uiRewardText(item.reward, false))}</em></span>
       </li>`;
   }).join('');
-  return `<p class="av-sum" id="achv-sum"><b>${done}</b>/${list.length} 달성<span>시작 선물 ${gifts}/${giftTotal}</span></p>
+  return `<p class="av-sum" id="achv-sum"><b>${done}</b>/${list.length} 달성<span>시작 아이템 ${gifts}/${giftTotal}</span></p>
     <ol class="av-list" id="achv-list">${rows}</ol>`;
 }
 // 결과 화면: 이번 판에 새로 달성한 과제(축하 띠 + 보상). achievements = applyRun()의 { newly, done, total, gifts }

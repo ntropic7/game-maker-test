@@ -9,8 +9,14 @@ export function beaconMax(state) {
   return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
 }
 
-export function damageLighthouse(state, amount, cause = 'gnaw') {
+// cap = 이번 틱에 같은 까닭(cause)으로 깎일 수 있는 합계의 한도(갉는 벌레가 몇 마리든)
+export function damageLighthouse(state, amount, cause = 'gnaw', cap = Infinity) {
   const lighthouse = state.lighthouse;
+  if (cap < Infinity) {
+    if (lighthouse.capAt !== state.t) { lighthouse.capAt = state.t; lighthouse.capSum = 0; }
+    amount = Math.min(amount, cap - lighthouse.capSum);
+    lighthouse.capSum += Math.max(0, amount);
+  }
   if (!(amount > 0) || state.phase !== 'playing' || lighthouse.hp <= 0) return;
   lighthouse.hp = Math.max(0, lighthouse.hp - amount);
   state.stats.beaconLost = (state.stats.beaconLost || 0) + amount;

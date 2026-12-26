@@ -116,7 +116,11 @@ export const STAGES = Object.freeze({
   early: Object.freeze({ label: '초반: 하트1·힘2·발걸음1·손놀림1 + 봉인 1', train: Object.freeze({ heart: 1, power: 2, swift: 1, haste: 1 }), seals: 1 }),
   // 설계는 "약 1,000"만 정했다. QA 정의: 초반을 고르게 넓히고 특기 A·B 1단계, 봉인 2까지(1,010).
   // v0.22 §6·§13: 성장 단계에 대장간 ★를 넣는다. 초반 ★0 · 중반 주 무기(MAIN_WEAPON) ★2(160) · 끝 열린 무기 모두 ★5(무기 4개 × 900 + 전설 1,350 = 4,950).
+  // v0.32 새 값에서 단계를 하나씩 깨며 올라갈 때의 성장: 1단계 0 · 2단계 early(약 1,500 엽전) · 3단계 early2(약 3,400) · 4단계 mid0(약 6,000) · 5단계 late(약 11,000)
+  early2: Object.freeze({ label: '초반 뒤: 하트1·힘3·발걸음1·손놀림2·끌림1·배움1 + 봉인 1', train: Object.freeze({ heart: 1, power: 3, swift: 1, haste: 2, reach: 1, study: 1 }), seals: 1 }),
+  mid0: Object.freeze({ label: '중반 앞: 하트2·힘3·발걸음2·손놀림2·끌림1·배움1 + 특기 A2 + 봉인 2 + 주 무기 ★1', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1, specA: 2 }), seals: 2, forge: Object.freeze({ main: 1 }) }),
   mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  late: Object.freeze({ label: '중반 뒤: 하트2·힘4·발걸음2·손놀림3·끌림1·배움2·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 3, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
   end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }) }),
   'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
   // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)
@@ -345,7 +349,8 @@ export function growthApi(core) {
     return { profile: next, gained: sh.total, parts: sh.parts, newSeals, proxy: !real && extra.stubSeals === 'midboss' };
   };
   // v0.22 §6 대장간 ★(§12.6 forgeCost · forgeWeapon). 대리: 열린 무기(처음 무기 · 푼 봉인 · 푼 전설)만, 대장간이 열려 있어야 한다.
-  const forgeStar = (profile, char, id) => Number(metaOf(profile).forge?.[char]?.[id]) || 0;
+  // v0.28부터 ★은 캐릭터가 아니라 무기에 붙는다(meta.forge[무기]). 옛 자리만 보면 늘 0이라 '★2까지'가 ★5까지 벼려졌다(v0.32에 고침)
+  const forgeStar = (profile, char, id) => Number(metaOf(profile).forge?.[id] ?? metaOf(profile).forge?.[char]?.[id]) || 0;
   const forgeable = (profile, char, id) => SEALS[char].start.includes(id) || isOpen(profile, char, id);
   const forgeCost = (profile, char, id) => {
     note('forgeCost', has('forgeCost'));

@@ -19,6 +19,9 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
+import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
+import { ENEMIES } from '../core/config.js';
+import { stepInfo } from '../core/difficulty.js';
 import { mobPose } from './mobGait.js';
 import { VX_BOOM_FIT, VX_FOE, vxBoomFrames, vxHitState, vxWhiten } from './vfxArt.js';
 import { drawFoeLanes } from './foeLanes.js';
@@ -49,7 +52,11 @@ const NB_QUEEN_FAN_GAP = 0.25; // 부채 덩이 사이 각(다섯 개면 부채 
 const NB_DUST_MAX = 3; // 한 프레임에 뿌리는 멧돼지 돌진 먼지 최대 수
 const NB_TELE_REACH = 460; // 화면 밖 적의 예고를 그릴 거리(월드 단위, 화면 가장자리에서): 왕거미 실 사거리 430 · 멧돼지 돌진 띠 384보다 길게
 const NB_GLOB_FLIGHT = 0.55; // 거미줄 덩이가 날아가는 시간(처음 한 번은 이 값, 그다음은 사건 사이를 재서 맞춘다)
-const NB_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true };
+const NB_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true, hopper: true, starbug: true, bat: true, spiderEgg: true };
+// v0.32 단계마다 새로 나오는 몹(움직임 core/stepMobs.js · 그림 stepMobArt.js): 그 단계에서만 미리 굽는다
+const NB_STEP_KINDS = { wind: ['hopper'], star: ['starbug', 'spiderEgg'], dim: ['bat', 'spiderEgg'], moon: ['hopper', 'starbug', 'bat', 'spiderEgg'] };
+const NB_HOP_H = 44; // 메뚜기가 뛰는 높이
+const NB_HOP_R = 17; // 내려앉을 자리 원
 const NB_DASH = [8, 7];
 const NB_DASH_WEB = [3, 5];
 const NB_NO_DASH = [];
@@ -210,12 +217,36 @@ const NB_SHEETS = {
   spiderling: nbSheet(38, 28, 20, 1, mbDrawSpiderling, MB_STEPS.spiderling),
   wisp: nbSheet(50, 58, 52, 2, mbDrawWisp, MB_STEPS.wisp),
   boar: nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar),
+  hopper: nbSheet(82, 62, 52, 3, mbDrawHopper, MB_STEPS.hopper),
+  bat: nbSheet(76, 64, 57, 1, mbDrawBat, MB_STEPS.bat),
+  starbug: nbSheet(82, 72, 64, 2, mbDrawStarbug, MB_STEPS.starbug),
+  spiderEgg: nbSheet(56, 54, 47, 2, mbDrawSpiderEgg, MB_STEPS.spiderEgg),
 };
 const NB_BIG_BOAR = nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar, NB_ELITE);
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96 };
+const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96, hopper: 42, starbug: 52, bat: 52, spiderEgg: 44 };
 // 기준 반지름: 코어 반지름이 이보다 크면 그림도 그만큼(최대 1.3배)
-const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18 };
+const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18, hopper: 12, starbug: 17, bat: 11, spiderEgg: 18 };
+
+// 메뚜기가 내려앉을 자리: 빨간 원 한 장을 구워 두고 떼만큼 찍는다
+let nbLandCache = null;
+function nbLandSprite() {
+  if (nbLandCache) return nbLandCache;
+  const R = NB_HOP_R;
+  const { canvas, g } = nbCanvas(R * 2 + 8, R * 2 + 8, 3);
+  g.translate(R + 4, R + 4);
+  g.beginPath();
+  g.arc(0, 0, R, 0, TAU);
+  g.fillStyle = 'rgba(255,44,50,0.34)';
+  g.fill();
+  g.strokeStyle = 'rgba(38,2,14,0.6)';
+  g.lineWidth = 4.6;
+  g.stroke();
+  g.strokeStyle = VX_FOE.line;
+  g.lineWidth = 2.4;
+  g.stroke();
+  return (nbLandCache = canvas);
+}
 
 export function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   const killCauses = new Set();
@@ -257,12 +288,19 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   }
 
   // 판 시작 미리 굽기: 2막부터 나오는 적이라 판 시작 대기열 뒤쪽에 넣는다(첫 등장 프레임이 튀지 않게)
-  function prewarm(state) {
-    const deep = isDeep(state);
-    for (const kind of ['spider', 'spiderling', 'wisp', 'boar']) {
+  function warmKinds(kinds) {
+    for (const kind of kinds) {
       const sheet = NB_SHEETS[kind];
       for (let pose = 0; pose < sheet.poses; pose++) for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { nbFrame(sheet, pose, f, false); });
     }
+  }
+  // 그 단계에만 나오는 몹(시작 화면에서 단계를 고르면 미리 굽는다)
+  const prewarmStep = id => warmKinds(NB_STEP_KINDS[id] || []);
+  // 시작 화면에서도 부른다: 그때는 판이 없다(state = null)
+  function prewarm(state) {
+    const deep = isDeep(state);
+    warmKinds(['spider', 'spiderling', 'wisp', 'boar']);
+    if (state) prewarmStep(stepInfo(state).id);
     sprites.prewarm(() => {
       nbWebSprite(0);
       nbWebSprite(1);
@@ -368,6 +406,21 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         p.burst(event.x, event.y - 2, n(5), { kind: 'smoke', color: 'rgba(90,70,50,0.45)', speed: 50, life: 0.5, size: 5, endSize: 10, additive: false, gravity: -20 });
         return true;
       case 'boarCharge':
+        return true;
+      // v0.32 단계의 새 몹
+      case 'hopperJump':
+        if (isOnScreen(camera, event.x, event.y, 60)) p.burst(event.x, event.y, n(7), { kind: 'smoke', color: 'rgba(150,170,120,0.42)', speed: 90, life: 0.45, size: 6, endSize: 13, additive: false, gravity: -10 });
+        return true;
+      case 'starbugCall':
+        if (isOnScreen(camera, event.x, event.y, 40)) p.burst(event.x - 3, event.y - 34, n(8), { kind: 'spark', color: '#ffe07a', speed: 130, life: 0.45, size: 2.2 });
+        return true;
+      case 'eggHatch':
+        p.burst(event.x, event.y - 16, n(12), { kind: 'shard', color: '#efe6ff', speed: 190, life: 0.55, size: 3.4, gravity: 380, spin: 9, additive: false });
+        p.burst(event.x, event.y - 14, n(5), { kind: 'dot', color: '#ff9db4', speed: 90, life: 0.4, size: 2 });
+        return true;
+      case 'hopperPack':
+      case 'batWarn':
+      case 'batFly':
         return true;
       case 'boarHerd':
         // 멧돼지 떼가 들이닥친다: 그 자리에 흙먼지 구름(첫 떼는 땅울림까지). 화면 밖이면 먼지는 아끼고 땅울림만.
@@ -493,6 +546,14 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         if (!many) flash(x, yy, 70, 0.2, '#6ab8ff');
         break;
       }
+      case 'starbug':
+        // 등에 진 별이 깨져 흩어진다
+        p.burst(x, y - 28, n(9), { kind: 'spark', color: '#ffe07a', speed: 240, life: 0.5, size: 2.6 });
+        if (!many) flash(x, y - 26, 90, 0.2, '#ffd86a');
+        break;
+      case 'spiderEgg':
+        p.burst(x, y - 16, n(8), { kind: 'shard', color: '#efe6ff', speed: 170, life: 0.5, size: 3, gravity: 380, spin: 9, additive: false });
+        break;
       case 'boar':
         p.burst(x, y - 4, n(5), { kind: 'smoke', color: 'rgba(150,120,90,0.5)', speed: 80, life: 0.7, size: 9 * big, endSize: 16 * big, gravity: -20 });
         if (!many) {
@@ -556,6 +617,15 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
           const dir = e.facing < 0 ? -1 : 1;
           particles.spawn({ kind: 'smoke', x: e.x + dir * 22, y: e.y - 12, vx: dir * 24, vy: -14, size: 2.6, endSize: 7, life: 0.7, color: 'rgba(220,226,240,0.35)', additive: false });
         }
+      } else if (e.kind === 'hopper') {
+        let v = vis.get(e);
+        if (!v) { v = nbVis(); vis.set(e, v); }
+        if (v.phase === 'air' && e.phase !== 'air' && dust < NB_DUST_MAX * 2 && isOnScreen(camera, e.x, e.y, 20)) {
+          dust++;
+          v.landAt = clock;
+          particles.spawn({ kind: 'smoke', x: e.x, y: e.y + 1, vx: (Math.random() - 0.5) * 40, vy: -14, size: 6, endSize: 15, life: 0.34, color: 'rgba(170,180,140,0.42)', additive: false });
+        } else if (v.phase === 'air' && e.phase !== 'air') v.landAt = clock;
+        v.phase = e.phase;
       } else if (e.kind === 'wisp') {
         let v = vis.get(e);
         if (!v) { v = nbVis(); vis.set(e, v); }
@@ -574,7 +644,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     }
   }
   function nbVis() {
-    return { phase: '', ring: NB_WISP_RING, lag: 1, prev: '', ang: 0, cx: 0, cy: 0, s: 1, fanAt: -9, pullAt: -9, pullHit: false, pullEv: false };
+    return { phase: '', landAt: -9, ring: NB_WISP_RING, lag: 1, prev: '', ang: 0, cx: 0, cy: 0, s: 1, fanAt: -9, pullAt: -9, pullHit: false, pullEv: false };
   }
 
   function updateQueen(e, state, dt) {
@@ -690,6 +760,11 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (r.kind === 'wisp') {
         // 구멍만(색 번짐은 조명 위 빛무리 스프라이트가 맡는다: 전체 해상도 가산 빛을 아낀다)
         if (wisps++ < 6) lighting.add(e.x, e.y - NB_WISP_ALT - 8, r.pose === 1 ? 64 : 50, 0.7);
+      } else if (r.kind === 'starbug') {
+        // 등에 진 별이 둘레를 비춘다(부를 때 더 밝다)
+        lighting.add(e.x, e.y - 28, r.pose === 1 ? 92 : 62, r.pose === 1 ? 0.95 : 0.72, '#ffe08a', r.pose === 1 ? 0.3 : 0.14);
+      } else if (r.kind === 'spiderEgg') {
+        lighting.add(e.x, e.y - 16, 44, 0.6);
       } else if (r.kind === 'spider' && r.pose === 1) {
         lighting.add(e.x, e.y - 22, 40, 0.5 + 0.4 * r.k);
       } else if (r.kind === 'boar' && r.pose === 1 && boars++ < 4) {
@@ -759,7 +834,31 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     let pose = 0;
     let k = 0;
     let want = e.facing < 0 ? -1 : 1;
-    if (kind === 'spider') {
+    let lift = 0; // 뛰어오른 높이
+    let press = 0; // 내려앉으며 눌리는 정도
+    if (kind === 'hopper') {
+      pose = e.phase === 'crouch' ? 1 : e.phase === 'air' ? 2 : 0;
+      if (pose === 1) k = phaseK(e, ENEMIES.hopper.crouch) * 0.6;
+      if (pose === 2) {
+        lift = Math.sin(Math.PI * phaseK(e, ENEMIES.hopper.air)) * NB_HOP_H;
+        ctx.fillStyle = 'rgba(4,6,16,0.34)';
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, 14 - lift * 0.12, 4 - lift * 0.03, 0, 0, TAU);
+        ctx.fill();
+      } else if (pose === 0) {
+        const v = vis.get(e);
+        press = v ? clamp(1 - (clock - v.landAt) / 0.16, 0, 1) : 0;
+      }
+    } else if (kind === 'bat') want = 1; // 앞모습
+    else if (kind === 'starbug') {
+      pose = e.phase === 'call' ? 1 : 0;
+      if (pose === 1) k = phaseK(e, ENEMIES.starbug.cast) * 0.7;
+    } else if (kind === 'spiderEgg') {
+      want = 1;
+      const left = (e.hatch || 0) - (e.t || 0);
+      pose = left < 1.8 ? 1 : 0;
+      k = pose ? clamp(1 - left / 1.8, 0.2, 1) : 0;
+    } else if (kind === 'spider') {
       pose = e.phase === 'aim' ? 1 : e.phase === 'spit' ? 2 : 0;
       if (pose === 1) k = phaseK(e, NB_SPIT_AIM);
       want = 1; // 앞모습(좌우 대칭)
@@ -779,8 +878,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const m = mobPose(e, kind, pose, want, clock, frozen, es);
     const s = bodyScale(e);
     let sx = s * m.wide;
-    let sy = s * m.tall;
+    let sy = s * m.tall * (1 - 0.24 * press);
+    sx *= 1 + 0.2 * press;
     let ox = m.ox;
+    const up = m.up + lift;
     if (!frozen) {
       if (k > 0) {
         // 예고 중 떨림(발동이 가까울수록 세다)
@@ -790,12 +891,12 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (e.tangledUntil > t) ox += Math.sin(clock * 55 + e.id) * 1.2;
     }
     if (e.burnUntil > t && Math.random() < 0.35) particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * (e.radius || 12), y: e.y - (e.radius || 12) * 0.8, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: Math.random() < 0.5 ? '#ffb35c' : '#c9a2ff' });
-    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, 1, extra, m.tilt);
+    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y - up, m.dir, sx, sy, 1, extra, m.tilt);
     const white = hitWhite(e);
-    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, white, extra, m.tilt);
+    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y - up, m.dir, sx, sy, white, extra, m.tilt);
     const r = note(e, kind, pose, m.f, m.dir, s * es, k, 0);
     r.ox = ox;
-    r.up = m.up; // 떠오른 만큼 눈도 따라간다
+    r.up = up; // 떠오른 만큼 눈도 따라간다
     r.tilt = m.tilt;
     r.wide = m.wide;
   }
@@ -1181,7 +1282,31 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (!isOnScreen(camera, e.x, e.y, NB_TELE_REACH)) continue;
       teleOne(teleScratch(e), state, blinkOn);
     }
+    batLanes(state, blinkOn);
     drawFoeLanes(ctx, boarLanes);
+    hopSpots(state);
+  }
+  // 박쥐 떼가 지나갈 길: 예고 동안 차오르고, 지나가는 동안에는 옅게 남는다(core/stepPacks.js state.stepRun.lanes)
+  function batLanes(state, blinkOn) {
+    const lanes = state.stepRun && state.stepRun.lanes;
+    if (!lanes) return;
+    for (const lane of lanes) {
+      const k = clamp((state.t - lane.from) / (lane.go - lane.from), 0, 1);
+      boarLanes.push({ x: lane.x - Math.cos(lane.angle) * lane.len * 0.5, y: lane.y - Math.sin(lane.angle) * lane.len * 0.5, a: lane.angle, len: lane.len, half: lane.w / 2, k: k < 1 ? k : 0, hot: k < 1 && lane.go - state.t < NB_FLASH && blinkOn });
+    }
+  }
+  // 메뚜기가 내려앉을 자리: 웅크리는 동안 커지고, 뛰는 동안 또렷하다
+  function hopSpots(state) {
+    let sprite = null;
+    for (const e of state.enemies) {
+      if (e.kind !== 'hopper' || e.dead || (e.phase !== 'crouch' && e.phase !== 'air') || !isOnScreen(camera, e.tx, e.ty, 30)) continue;
+      sprite ||= nbLandSprite();
+      const k = e.phase === 'air' ? 1 : phaseK(e, ENEMIES.hopper.crouch);
+      const R = (NB_HOP_R + 4) * (0.45 + 0.55 * k);
+      ctx.globalAlpha = 0.45 + 0.55 * k;
+      ctx.drawImage(sprite, e.tx - R, e.ty - R, R * 2, R * 2);
+    }
+    ctx.globalAlpha = 1;
   }
   function teleOne(r, state, blinkOn) {
     const e = r.e;
@@ -1531,6 +1656,18 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ey = eyeAt.y;
         break;
       }
+      case 'hopper':
+        spec = MB_EYES.hopper;
+        [ex, ey] = smHopperEye(r.pose, r.f);
+        break;
+      case 'bat':
+        spec = MB_EYES.bat;
+        ey = smBatBob(r.f) - 6.2;
+        break;
+      case 'starbug':
+        spec = MB_EYES.starbug;
+        [ex, ey] = smStarbugEye(r.pose, r.f);
+        break;
       case 'queen':
         // 배 속 불씨 · 여덟 눈(bossArt의 불빛 겹)
         drawBossGlow(ctx, 'queenSpider', baPoseFor(e));
@@ -1578,6 +1715,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function hidesPlayer(state) {
     // 피오가 예고 띠·고리 안이면 맨 위에 실루엣을 한 번 더 그린다. 몸이 화면 밖인 적의 예고도 화면 안으로 들어오므로 적 목록 전체를 본다
     const pl = state.player;
+    for (const lane of (state.stepRun && state.stepRun.lanes) || []) {
+      const side = Math.abs(-(pl.x - lane.x) * Math.sin(lane.angle) + (pl.y - lane.y) * Math.cos(lane.angle));
+      if (side < lane.w / 2 + 10) return true;
+    }
     for (const e of state.enemies) {
       if (e.dead) continue;
       const kind = e.kind;
@@ -1625,7 +1766,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   return {
     killCauses,
     reset,
-    prewarm,
+    prewarm, prewarmStep,
     handle,
     update,
     addLights,

@@ -512,6 +512,10 @@ export const VX_KILL = Object.freeze({
   spiderling: [8, 14, 'shade', ['#5a4486']],
   wisp: [26, 27, '#5aa8ff', ['#a8dcff']],
   boar: [24, 38, 'dust', ['#6a4630', '#f0dca8']],
+  hopper: [14, 24, '#b8cc4a', ['#93a83a', '#f08a34']],
+  bat: [25, 25, 'shade', ['#6c4fc4', '#ff9db8']],
+  starbug: [22, 36, '#ffcf6a', ['#4c56c0', '#ffd84a']],
+  spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
 });
 export const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반지름 × 이 값
 

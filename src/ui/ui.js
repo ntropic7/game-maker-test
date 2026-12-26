@@ -6,11 +6,11 @@
 import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
 import { uiOpenStory, uiStoryBook, uiStoryBookPaint, uiStoryPick } from './story.js';
 import { UI_STORY_LABEL } from './storyText.js';
-import { EVENTS, TIMELINE, NIGHTS } from '../core/config.js';
+import { EVENTS, TIMELINE, NIGHTS, START_SHOP } from '../core/config.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { affordableCount, runHistory } from '../growth.js';
+import { affordableCount, runHistory, startShopList, startCartCost, startCartFit } from '../growth.js';
 import { icon, HEART, HEART_EMPTY, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptStand, ptStandBox } from '../render/portraitArt.js';
@@ -21,9 +21,11 @@ import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
 import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
 import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
-import { uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
-import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
-import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet, uiGiftPick, uiGiftLine } from './meta.js';
+import { uiCount, uiCountShort, uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
+import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
+import { uiStepIntroHtml } from './stepIntro.js';
+import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
+import { uiStartShopRow, uiStartShopBody } from './startShop.js';
 import { uiVillageMount } from './village.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 import { uiRecordsView, uiRecordSummary, uiShortLog } from './records.js';
@@ -403,10 +405,10 @@ export function createUI(root, handlers) {
     eventSpot: null };
   // 시작 화면에서 고른 캐릭터(마을을 오가도 기억한다)
   let titleChar = null;
-  // v0.20(M2) 시작 화면에서 고른 밤 · 고른 단계 · 캐릭터마다 고른 시작 선물(고르면 main도 저장한다)
+  // v0.20(M2) 시작 화면에서 고른 밤 · 고른 단계
   let titleNight = 'orchard';
   let titleStep = 0; // v0.27 고른 단계(0 = 프로필에 저장된 값)
-  const titleGift = {};
+  let cart = []; // v0.32 담아 둔 시작 아이템(출동할 때 main이 값을 치르고, 비운다)
   // 열린 판(도감 · 도전 과제 · 캐릭터 정보)의 종류, 마지막으로 받은 프로필(멈춤의 도전 과제 탭이 읽는다)
   let panelKind = null;
   let lastProfile = null;
@@ -845,7 +847,8 @@ export function createUI(root, handlers) {
       if (now > run.nightDue) run.nightDue = 0;
       else if (quiet) {
         run.nightDue = 0;
-        showNightCard(nightId, s.night?.name, s.step || 1);
+        if (introduced !== (s.step || 1)) showNightCard(nightId, s.night?.name, s.step || 1);
+        introduced = 0;
       }
     }
 
@@ -1142,7 +1145,7 @@ export function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiEsc(uiStepRule(step))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step) || uiEsc(uiStepRule(step))}</span>${uiStepPenalty(step) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -1478,6 +1481,68 @@ export function createUI(root, handlers) {
     uiFocus(intro.querySelector('#exp-intro-start'));
   }
 
+  // ── v0.32 시작 아이템 창(startShop.js): 시작 화면과 결과 화면의 한 줄이 연다. 담기만 하고 값은 출동할 때 main이 치른다 ──
+  function takeCart() {
+    const items = cart;
+    cart = [];
+    return items.length ? { items } : {};
+  }
+  // 한 줄 단추를 지금 담은 것으로 다시 그린다(누르면 창)
+  function bindStartShop(char) {
+    const row = $('#start-shop');
+    if (!row) return;
+    row.addEventListener('click', () => openStartShop(char, row));
+  }
+  function refreshStartShop(char) {
+    const row = $('#start-shop');
+    if (!row) return;
+    row.outerHTML = uiStartShopRow(cart);
+    bindStartShop(char);
+  }
+  function openStartShop(char, origin) {
+    openPanel({ kind: 'shop', title: '시작 아이템', glyph: 'bag', body: '', origin });
+    const body = codex.querySelector('#codex-body');
+    const draw = focus => {
+      const top = body.querySelector('#shop-list')?.scrollTop || 0;
+      body.innerHTML = uiStartShopBody(lastProfile, char, cart);
+      const list = body.querySelector('#shop-list');
+      list.scrollTop = top;
+      list.querySelectorAll('[data-shop]').forEach(button => button.addEventListener('click', () => pick(button.dataset.shop)));
+      body.querySelector('#shop-ok').addEventListener('click', () => {
+        closeCodex();
+        uiFocus($('#start-shop'));
+      });
+      body.querySelector('#shop-last')?.addEventListener('click', () => {
+        cart = startCartFit(lastProfile, lastProfile.startItems.last);
+        if (!cart.length) showToast('엽전이 모자랍니다');
+        change('#shop-ok');
+      });
+      if (focus) uiFocus(body.querySelector(focus));
+    };
+    const change = focus => {
+      draw(focus);
+      refreshStartShop(char);
+    };
+    const pick = id => {
+      const item = startShopList(lastProfile).find(entry => entry.id === id);
+      if (!item) return;
+      if (!item.open) {
+        showToast(item.quest ? `도전 과제: ${item.quest.line}` : '아직 팔지 않습니다');
+        return;
+      }
+      if (cart.includes(id)) cart = cart.filter(other => other !== id);
+      else if (cart.length >= START_SHOP.max) {
+        showToast(`${START_SHOP.max}개까지 가져갈 수 있습니다`);
+        return;
+      } else if (item.price > (lastProfile.meta?.shards || 0) - startCartCost(cart)) {
+        showToast('엽전이 모자랍니다');
+        return;
+      } else cart = [...cart, id];
+      change(`[data-shop="${id}"]`);
+    };
+    draw();
+  }
+
   // 출발 단추 공통: 처음 하는 캐릭터(data-intro)면 설명 카드를 거치고, 아니면 바로 출발한다. started()가 참이면 아무것도 하지 않는다.
   function startFrom(button, started, start) {
     if (started()) return;
@@ -1485,7 +1550,8 @@ export function createUI(root, handlers) {
     const go = () => {
       if (started()) return;
       start();
-      handlers.onStart(night, path, experiment || undefined, ...(step ? [{ step: Number(step) }] : [])); // v0.27 단계는 4번째 인자로
+      const opts = { ...(step ? { step: Number(step) } : {}), ...takeCart() };
+      handlers.onStart(night, path, experiment || undefined, ...(Object.keys(opts).length ? [opts] : [])); // v0.27 단계 · v0.32 시작 아이템은 4번째 인자로
     };
     if (experiment && button.dataset.intro === '1') openIntro(experiment, go, button);
     else go();
@@ -1593,11 +1659,11 @@ export function createUI(root, handlers) {
     // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
     if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
     titleStep = Math.min(stepOpen(profile, titleNight), profile.steps?.[titleNight]?.sel || 1);
-    const giftOf = char => (char in titleGift ? titleGift[char] : uiGiftPick(profile, char));
+    cart = startCartFit(profile, cart); // 마을에서 엽전을 쓰고 왔으면 못 사게 된 것을 뺀다
     const startOpts = () => ({
       night: titleNight,
       step: titleStep,
-      gift: giftOf(titleChar),
+      cart,
     });
     // v0.21 "마을" 단추(첫 판 뒤): 가진 재화와, 새로 할 수 있는 게 있으면 금빛 점
     let canBuy = 0;
@@ -1606,7 +1672,7 @@ export function createUI(root, handlers) {
     // v0.29 마을 · 도감 · 도전은 맨 아래 한 줄에 나란히(전에는 마을이 주인공 바로 아래 한 줄을 다 써서 주인공이 작았다)
     const villageRow = firstNight ? '' : `<button class="nav-tile title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
           <i class="nt-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
-          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${shards}</b></span>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${uiCountShort(shards)}</b></span>
           ${canBuy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}
         </button>`;
     const start = firstNight
@@ -1697,18 +1763,10 @@ export function createUI(root, handlers) {
         openCharSheet(titleChar, info, exp ? () => openIntro(exp, () => {
           if (started) return;
           started = true;
-          handlers.onStart(titleNight, 'title', exp, { step: titleStep });
+          handlers.onStart(titleNight, 'title', exp, { step: titleStep, ...takeCart() });
         }, info) : null);
       });
-      // 시작 선물: 누르면 고르기만(main이 저장), 고른 칸이 이름을 펼친다
-      screen.querySelectorAll('#gift-row [data-gift]').forEach(chip => chip.addEventListener('click', () => {
-        const id = chip.dataset.gift || null;
-        titleGift[titleChar] = id;
-        handlers.onStartGift?.(titleChar, id);
-        renderStart();
-        showToast(uiGiftLine(id, titleChar));
-        uiFocus($(`#gift-row [data-gift="${id || ''}"]`));
-      }));
+      bindStartShop(titleChar); // v0.32 시작 아이템
       // v0.27 단계 칸: 누르면 고르기만(main이 저장). 잠긴 칸은 여는 법 한 줄
       screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
         const step = Number(node.dataset.step);
@@ -1784,6 +1842,21 @@ export function createUI(root, handlers) {
   }
   function closeStory() {
     if (storyClose) storyClose(null);
+  }
+  // v0.32 단계 소개(stepIntro.js): 단계가 바뀐 첫 판 앞에 뜬다. 닫는 것은 main.js(땅을 다 칠하고 읽을 틈도 지났을 때, 누르면 읽을 틈은 건너뛴다)
+  let introduced = 0; // 이번 판에서 소개한 단계: 판 안의 이름표는 다시 띄우지 않는다
+  function showStepIntro(step, onTap) {
+    hideStepIntro();
+    introduced = step;
+    const sheet = document.createElement('section');
+    sheet.className = 'step-intro';
+    sheet.id = 'step-intro';
+    sheet.innerHTML = uiStepIntroHtml(step);
+    sheet.addEventListener('pointerdown', event => { event.preventDefault(); onTap(); });
+    root.append(sheet);
+  }
+  function hideStepIntro() {
+    root.querySelector('#step-intro')?.remove();
   }
   // 시작 화면 "이야기": 단계마다 한 줄. 고르면 그 위에 이야기 창이 열리고, 닫으면 목록으로 돌아온다
   function openStoryBook(origin) {
@@ -2097,7 +2170,7 @@ export function createUI(root, handlers) {
       const tick = now => {
         if (token !== shardToken || !totalEl.isConnected) return;
         const t = Math.max(0, Math.min(1, (now - begin) / span));
-        totalEl.textContent = `+${Math.round(target * t)}`;
+        totalEl.textContent = `+${uiCount(target * t)}`;
         if (t < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -2161,6 +2234,8 @@ export function createUI(root, handlers) {
       if (!button.classList.contains('armed')) return;
       startFrom(button, () => started, () => { started = true; });
     }));
+    cart = [];
+    bindStartShop(uiSummaryChar(summary)); // v0.32 다시 출동하기 전에 시작 아이템을 살 수 있다
     clearTimeout(armTimer);
     armTimer = setTimeout(() => goButtons.forEach(button => button.classList.add('armed')), uiReducedMotion() ? 250 : UI_ARM_MS);
     // v0.21 마을로: 판을 정리하고(main의 시작 화면) 바로 마을 화면을 연다. 새로 할 수 있는 게 있으면 단추가 금빛 점으로 빛난다
@@ -2314,6 +2389,8 @@ export function createUI(root, handlers) {
 
   return {
     showStory,
+    showStepIntro,
+    hideStepIntro,
     showVictory,
     hideVictory,
     closeStory,
@@ -2408,8 +2485,8 @@ export function createUI(root, handlers) {
       cineShown = Boolean(on);
       root.classList.toggle('cine-on', cineShown);
     },
-    bossCard(kind) {
-      const markup = kind ? uiBossCardMarkup(kind) : '';
+    bossCard(kind, again = false) {
+      const markup = kind ? uiBossCardMarkup(kind, again) : '';
       bossCardEl.hidden = !markup;
       bossCardEl.innerHTML = markup;
       if (markup) uiRestart(bossCardEl, 'show');

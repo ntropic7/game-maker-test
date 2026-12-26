@@ -7,13 +7,14 @@ import { uiEsc, uiIconOr } from './bag.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiStarHtml, uiV22Text } from './v22copy.js';
+import { STAGE_STEPS } from '../core/config.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', `단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. ${STAGE_STEPS.filter(step => step.n > 1 && step.healMin).map(step => `${step.n}단계 ${step.healMin}명`).join(', ')}입니다.`, '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)

@@ -5,7 +5,8 @@
 // - 금빛 선물: 목도리(피오 스프라이트에 구움)와 날아가는 목도리, 쌍둥이 포신과 포구 섬광, 잠든 적의 음표와 합창
 // 성능: 매 프레임 그라디언트나 오프스크린 그리기를 하지 않는다. 처음 한 번 구운 스프라이트(drawImage)와 짧은 경로만 쓴다.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { EVOLVE } from '../core/config.js';
+import { EVOLVE, LIGHTHOUSE } from '../core/config.js';
+import { stepInfo } from '../core/difficulty.js';
 import { lineWeight, goldThresholds } from '../core/run.js';
 import { glowSprite } from './particles.js';
 import { worldToScreen, addFlash, addTrauma, isOnScreen } from './camera.js';
@@ -1049,7 +1050,34 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.fill();
     ctx.fillStyle = pv.isGold ? '#3a2408' : needN > 0 ? '#ffe7a8' : '#ffffff';
     ctx.fillText(hint, x, y + 41.5);
+    drawHealHint(state, x, y + 55);
     ctx.restore();
+  }
+
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계마다 필요한 사람 수가 다르다(STAGE_STEPS healMin)
+  function drawHealHint(state, x, top) {
+    const { healMin } = stepInfo(state);
+    if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
+    const left = healMin - pv.n;
+    const text = left > 0 ? `${left}명 더` : `+${LIGHTHOUSE.healPerBank + Math.floor(-left / LIGHTHOUSE.healPerExtraVillagers)}`;
+    ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'left';
+    const tw = ctx.measureText(text).width + 34;
+    const x0 = x - tw / 2;
+    ctx.fillStyle = left > 0 ? 'rgba(14,10,24,0.82)' : 'rgba(196,38,72,0.95)';
+    ctx.beginPath();
+    ctx.roundRect(x0, top, tw, 21, 10.5);
+    ctx.fill();
+    const hx = x0 + 15;
+    const hy = top + 10;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 6);
+    ctx.bezierCurveTo(hx - 9, hy - 0.5, hx - 5.5, hy - 7.5, hx, hy - 3);
+    ctx.bezierCurveTo(hx + 5.5, hy - 7.5, hx + 9, hy - 0.5, hx, hy + 6);
+    ctx.fillStyle = left > 0 ? '#ff6d86' : '#ffffff';
+    ctx.fill();
+    ctx.fillStyle = left > 0 ? '#ffd3dc' : '#ffffff';
+    ctx.fillText(text, x0 + 25, top + 11);
   }
 
   // 등대 화살표 금빛 판정: 충전됐고 맡기기 인원 n이 금빛 문턱 이상

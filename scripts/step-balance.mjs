@@ -8,6 +8,8 @@
 //     [--form=a|b|split:b,*:a]  진화 창에서 늘 첫째(a) · 둘째(b)만 고른다. 무기마다 따로도 된다(같은 시드로 갈래를 견줄 때)
 //     [--open=greed]  열린 불씨 능력을 이것만으로 바꾼다(하나만 적으면 첫 창에서 꼭 그것: 능력끼리 같은 시드로 견줄 때)
 //     [--log=경로.jsonl]  한 판 끝날 때마다 한 줄씩 덧붙인다(도는 중에도 --from으로 읽을 수 있다)
+//     [--sharp[=10]]  오너처럼 잘 피하는 봇(scripts/sharp-bot.mjs, 숫자는 반응 시간 틱). v0.32부터 난이도는 이 봇으로 맞춘다:
+//       기본 봇은 한 밤에 하트를 9개쯤 잃어서(오너는 3개) 그 봇에 맞추면 오너에게는 쉽다(테스트 #11)
 //   --budget = 이만큼(초) 지나면 새 판을 시작하지 않고 그때까지 것으로 표를 낸다. --from=a.json,b.json = 나눠 돌린 것을 합쳐 표만 다시 낸다
 // 칸 = 성장단계:스테이지단계(성장단계는 meta-sim STAGES: none · 0 · early · mid · end)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -15,6 +17,7 @@ import { writeFileSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadCore, growthApi, stageProfile, playNight, CHARS, STAGES } from './meta-sim.mjs';
+import { createSharpBot } from './sharp-bot.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => {
@@ -26,9 +29,10 @@ const formArg = text => (typeof text === 'string' && text.includes(':') ? Object
 const med = list => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : null);
 
 async function worker() {
-  const { jobs, src, embers, forms, form, open, until, draft } = workerData;
-  const core = await loadCore(resolve(ROOT, src));
-  const api = growthApi(core);
+  const { jobs, src, embers, forms, form, open, until, draft, sharp } = workerData;
+  const base = await loadCore(resolve(ROOT, src));
+  const core = sharp ? { ...base, bot: { ...base.bot, createBot: strategy => createSharpBot(base, strategy, { lag: sharp }) } } : base;
+  const api = growthApi(base);
   const { emberOpenIds } = await import(pathToFileURL(resolve(ROOT, src, 'core/embers.js')).href).catch(() => ({ emberOpenIds: null }));
   const { kitOpenIds } = await import(pathToFileURL(resolve(ROOT, src, 'core/kit.js')).href).catch(() => ({ kitOpenIds: null }));
   for (const job of jobs) {
@@ -89,7 +93,7 @@ async function main() {
     for (const r of results) if (!cells.some(c => c.stage === r.stage && c.step === r.step)) cells.push({ stage: r.stage, step: r.step });
   }
   if (!from) await Promise.all(Array.from({ length: count }, (_, w) => new Promise((done, fail) => {
-    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), forms: !arg('no-forms', false), draft: arg('no-draft', false) ? false : arg('start', true), form: formArg(arg('form', null)), open: arg('open', null) ? String(arg('open', '')).split(',') : null, until: started + Number(arg('budget', 100)) * 1000 } });
+    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), sharp: arg('sharp', false) === true ? 10 : Number(arg('sharp', 0)), forms: !arg('no-forms', false), draft: arg('no-draft', false) ? false : arg('start', true), form: formArg(arg('form', null)), open: arg('open', null) ? String(arg('open', '')).split(',') : null, until: started + Number(arg('budget', 100)) * 1000 } });
     t.on('message', r => {
       results.push(r);
       if (log) appendFileSync(resolve(ROOT, log), `${JSON.stringify(r)}\n`);

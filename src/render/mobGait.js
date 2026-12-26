@@ -20,14 +20,18 @@ const MG_STEP = Object.freeze({
   spiderling: [{ stride: 25, most: 4.6 }],
   wisp: [{ hz: 1.5 }, { hz: 2.4 }],
   boar: [{ stride: 34, most: 2.8 }, { hz: 0.9 }, { stride: 100, most: 3.6 }, { hz: 0.6 }],
+  hopper: [{ hz: 1.1 }, { hz: 0.6 }, { hz: 3.4 }], // 앉기 · 웅크리기 · 뛰기
+  bat: [{ hz: 3.1 }],
+  starbug: [{ stride: 27, most: 2.6 }, { hz: 1.3 }],
+  spiderEgg: [{ hz: 0.8 }, { hz: 2 }],
 });
 // 옆모습 몹은 오르내릴 때 머리를 가는 쪽으로 숙이거나 든다(가는 각도의 몫). 달려들 때는 더 크게 튼다
-const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36 });
+const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36, hopper: 0.3, starbug: 0.2 });
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
-const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08 });
+const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2 });
 // 맞는 순간 밀리고 눌리는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
-const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5 });
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);

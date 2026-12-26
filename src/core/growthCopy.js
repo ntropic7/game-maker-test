@@ -141,7 +141,7 @@ export const GROWTH_COPY = gcFreeze({
     by: {},
     nuri: {},
   },
-  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' },
+  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알' },
   eliteNames: { boar: '대장 멧돼지' },
   enemyWarn: {
     wisp: '도깨비불',
@@ -157,6 +157,11 @@ export const GROWTH_COPY = gcFreeze({
     boar: '멧돼지는 똑바로만 달립니다. 옆으로 피하세요.',
     boarCharge: '멧돼지는 똑바로만 달립니다. 옆으로 피하세요.',
     queenSpider: '왕거미가 쏘는 실은 옆으로 피하세요.',
+    hopper: '메뚜기는 바닥의 빨간 원으로 내려옵니다.',
+    bat: '박쥐는 빨간 길을 따라 날아옵니다. 옆으로 피하세요.',
+    starbug: '별벌레는 멀리서 별을 떨어뜨립니다. 먼저 잡는 게 좋습니다.',
+    skyStar: '별똥별은 바닥의 빨간 원으로 떨어집니다.',
+    bossFire: '장수풍뎅이가 지나간 길에는 불이 남습니다.',
   },
   legends: {
     milkyway: {
@@ -187,7 +192,7 @@ export const GROWTH_COPY = gcFreeze({
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
-    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
+    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
     // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',

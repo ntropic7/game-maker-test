@@ -36,7 +36,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
 const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'spray', 'coil', 'halo', 'crater', 'fire', 'fog', 'stitch', 'veil', 'kiteLine']);
-const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08 });
+const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
 function markHit(state, enemy, amount, cause, dirX, dirY) {

@@ -110,6 +110,8 @@ const uiIconName = name => (name && (ICONS[name] ? name : ICONS[UI_ICON_ALIAS[na
 // v0.21 그림 팀이 새 그림(재화 엽전 'shard' · 훈련 'train-<id>' · 건물 'building-<id>')을 넣으면 그것을, 아직이면 있는 그림을 쓴다
 export const uiIconOr = (name, fallback) => icon(uiIconName(name) || fallback);
 // v0.28 이름이 'shard'로 적혀 있어 그려 둔 엽전 대신 늘 별이 나왔다. 별은 무기 강화 표시라 헷갈린다
+export const uiCount = n => Math.round(Number(n) || 0).toLocaleString('en-US'); // v0.32 엽전은 네 자리가 흔하다: 1,500
+export const uiCountShort = n => (Number(n) >= 10000 ? `${Math.floor(Number(n) / 1000) / 10}만` : uiCount(n)); // 좁은 칸(시작 화면의 마을 단추): 1.2만
 export const uiShardIcon = () => cdxCoin() || uiIconOr('shards', 'star');
 // 아이템 그림: icon → id → 진화 그림 → 종류 기본 그림 순으로 찾는다(하트로 떨어지지 않게)
 export function uiItemIconName(item, cat = null) {

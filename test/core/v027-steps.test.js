@@ -44,7 +44,7 @@ const dummy = (state, x, y, extra = {}) => spawnEnemy(state, 'moth', x, y, { ...
 test('단계 다섯: 1단계는 규칙이 없고 2~5단계는 규칙이 하나씩. 적 체력 · 보스 체력 · 구조 목표가 단계마다 오른다', () => {
   assert.deepEqual(STAGE_STEPS.map(s => s.n), [1, 2, 3, 4, 5]);
   assert.equal(STAGE_STEPS[0].rule, '');
-  for (const s of STAGE_STEPS.slice(1)) assert.ok(s.rule.length > 5 && s.rule.length <= 24, s.rule);
+  for (const s of STAGE_STEPS.slice(1)) assert.ok(s.rule.length > 5 && s.rule.length <= 28, s.rule);
   const states = [1, 2, 3, 4, 5].map(n => quiet(n));
   const row = f => states.map(f);
   for (const key of ['mothHp', 'bossHp']) {

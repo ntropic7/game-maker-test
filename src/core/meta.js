@@ -255,7 +255,7 @@ export function metaSummary(state) {
 // 엽전(§2.1): 판 요약(sim.runSummary, 또는 같은 필드를 가진 객체)으로 센다. 져도 받는다.
 // parts = [{ id, n, amount }] — amount가 0인 항목은 뺀다. id는 GROWTH_COPY.result.parts의 키다.
 //   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · boss · dawn · first
-//   · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
+//   · stepFirst(n = 처음 깬 단계. 프로필을 알아야 해서 저장할 때 더한다: save.saveGrowthRun) · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
 export function shardsFor(summary) {
   const spec = META.shards;
   const s = summary || {};

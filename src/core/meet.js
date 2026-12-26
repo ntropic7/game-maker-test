@@ -12,14 +12,14 @@ export const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 // 몇 초마다 둘러보나(판 시간). 적 200마리를 훑어도 싸다
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
-const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', boar: 'boar' });
+const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
 export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage']);
 // 감지기가 낼 수 있는 열쇠 전부(카드 표와 맞는지 테스트가 본다)
 export const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
-  'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'elite',
+  'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
   'kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage',
   'market', 'grandkids', 'fogBridge', 'river',
 ]);

@@ -10,10 +10,12 @@ export const UI_BOSS_CARD = Object.freeze({
 });
 export const UI_EMBER_TOTAL = 3;
 
-export function uiBossCardMarkup(kind) {
+// again = 5단계 마지막 싸움에 다시 나온 왕밤송이: 등대 불 이야기 대신 장수풍뎅이 편이라고만 적는다
+export function uiBossCardMarkup(kind, again = false) {
   const card = UI_BOSS_CARD[kind];
   if (!card) return '';
-  return `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span><b class="bk-name">${uiGx(card.name, 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${card.why}</span>`;
+  const kick = again ? '' : `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span>`;
+  return `${kick}<b class="bk-name">${uiGx(card.name, 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${again ? '장수풍뎅이를 도우러 다시 왔습니다' : card.why}</span>`;
 }
 
 // 되찾은 불씨 띠(ui.showAlert 꼴)

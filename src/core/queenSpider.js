@@ -7,11 +7,12 @@
 // 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
 //   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
 // 이 파일은 midboss.js를 import하지 않는다(midboss.js가 이 파일을 읽는다: 순환 금지).
-import { MIDBOSS, PLAYER, ENRAGE } from './config.js';
+import { MIDBOSS, PLAYER, ENRAGE, STEP_BOSS, ENEMIES } from './config.js';
 import { clamp, distToSegment } from './math.js';
 import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
 import { addWeb } from './webs.js';
+import { stepBossOn } from './stepBoss.js';
 
 const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
 
@@ -183,7 +184,25 @@ function queenPullDrag(state, mb, dt) {
 }
 
 // 새끼 거미 summonCount마리를 둘레 summonR에 고르게 부른다
+// v0.32 3단계부터는 새끼 대신 알을 낳는다: 시간 안에 깨면 새끼가 나오지 않는다(부화는 stepBoss.hatchEggs)
+function layEggs(state, mb) {
+  const spec = STEP_BOSS.eggs;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) alive++;
+  const count = Math.min(spec.count, spec.max - alive);
+  const { width, height } = state.world;
+  const base = state.rng.range(0, Math.PI * 2);
+  for (let i = 0; i < count; i++) {
+    const a = base + (i / spec.count) * Math.PI * 2;
+    spawnEnemy(state, 'spiderEgg', clamp(mb.x + Math.cos(a) * spec.r, 30, width - 30), clamp(mb.y + Math.sin(a) * spec.r, 40, height - 30), { hatch: ENEMIES.spiderEgg.hatch + i * 0.35 });
+  }
+}
+
 function queenSummon(state, mb) {
+  if (stepBossOn(state, 'eggs')) {
+    layEggs(state, mb);
+    return;
+  }
   const spec = MIDBOSS.queenSpider;
   let alive = 0;
   for (const enemy of state.enemies) if (enemy.kind === 'spiderling' && !enemy.dead) alive++;

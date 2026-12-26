@@ -1975,6 +1975,11 @@ export function createAudio(options = {}) {
       else if (detail?.kind === 'spider' || detail?.kind === 'spiderling') hiss({ dur: 0.05, vol: detail.kind === 'spider' ? 0.04 : 0.02, type: 'bandpass', freq: 2800, q: 1.8, delay: 0.01, pri: 0 });
       else if (detail?.kind === 'wisp') hiss({ dur: 0.2, vol: 0.03, type: 'highpass', freq: 2200, to: 900, delay: 0.01, pri: 0 });
       else if (detail?.kind === 'boar') thump(110, 50, 0.12, 0.2, 0, 0);
+      // v0.32 메뚜기는 마른 다리 '딱', 박쥐는 짧은 '찍', 별벌레는 별이 풀려나는 '팅'
+      else if (detail?.kind === 'hopper') hiss({ dur: 0.03, vol: 0.03, type: 'bandpass', freq: 3900, q: 2.4, pri: 0 });
+      else if (detail?.kind === 'bat') tone({ freq: vary(2900, 0.08), to: 1700, type: 'square', dur: 0.05, vol: 0.008, filter: { freq: 4200 }, pri: 0 });
+      else if (detail?.kind === 'starbug') [19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.3, vol: 0.03, delay: 0.02 + i * 0.06, pri: 1 }));
+      else if (detail?.kind === 'spiderEgg') hiss({ dur: 0.09, vol: 0.05, type: 'bandpass', freq: 1700, to: 700, q: 1.1, pri: 0 });
     },
     // 합류: 줄이 길수록 높아지는 '딩'. 이름 있는 주민은 5도 위 반짝임이 더해진다.
     join: detail => {
@@ -2551,6 +2556,74 @@ export function createAudio(options = {}) {
       thump(150, 44, 0.24, 0.35, 0, 2);
       hiss({ dur: 0.3, vol: 0.08, type: 'highpass', freq: 2400, pan, pri: 2 });
       [19, 24, 28].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.4, vol: 0.026, delay: 0.03 + i * 0.05, pan, pri: 1 }));
+    },
+    // ── v0.32 단계마다 나오는 몹 ── 메뚜기: 마른 날개 비비는 소리가 떼로 다가온다 · 뛸 때는 작은 용수철
+    hopperPack: (detail, listenerX) => {
+      if (!canPlay('hopperPack', 900)) return;
+      const pan = sidePan(detail, listenerX);
+      for (let i = 0; i < 9; i++) hiss({ dur: 0.05, vol: 0.05 + 0.004 * i, type: 'bandpass', freq: vary(4300, 0.12), q: 5, delay: i * 0.07 + (i % 3) * 0.015, pan, pri: 2 });
+      tone({ freq: 150, to: 210, type: 'sawtooth', dur: 0.6, vol: 0.026, attack: 0.2, filter: { freq: 700, to: 1200 }, pan, pri: 1 });
+    },
+    hopperJump: (detail, listenerX) => {
+      if (!canPlay('hopperJump', 130)) return;
+      tone({ freq: vary(210, 0.1), to: 520, type: 'triangle', dur: 0.1, vol: 0.036, pan: sidePan(detail, listenerX), pri: 0 });
+    },
+    // 박쥐: 높은 찍찍 소리가 점점 잦아지고(예고 동안), 가죽 날개가 한꺼번에 지나간다
+    batWarn: (detail, listenerX) => {
+      if (!canPlay('batWarn', 500)) return;
+      const pan = sidePan(detail, listenerX);
+      const dur = Number(detail?.dur) || 1.2;
+      for (let i = 0; i < 8; i++) {
+        const at = dur * (1 - (1 - i / 8) ** 1.6);
+        tone({ freq: vary(3300, 0.1), to: vary(2500, 0.1), type: 'square', dur: 0.045, vol: 0.011 + 0.0012 * i, delay: at, filter: { freq: 5200 }, pan: pan + (i % 2 ? 0.14 : -0.14), pri: 2 });
+      }
+      hiss({ dur: dur + 0.1, vol: 0.05, type: 'bandpass', freq: 380, to: 900, q: 1.4, attack: dur * 0.85, pan, pri: 1 });
+    },
+    batFly: (detail, listenerX) => {
+      if (!canPlay('batFly', 400)) return;
+      const pan = sidePan(detail, listenerX);
+      for (let i = 0; i < 6; i++) hiss({ dur: 0.07, vol: 0.085 - i * 0.008, type: 'lowpass', freq: 900, to: 260, delay: i * 0.075, pan: pan * (1 - i / 3), pri: 2 });
+      hiss({ dur: 0.6, vol: 0.07, type: 'bandpass', freq: 1500, to: 420, q: 0.8, attack: 0.05, pan, panTo: -pan, pri: 2 });
+    },
+    // 별벌레가 별을 부른다: 유리알 세 음이 불안하게 올라간다 · 별을 삼키면 꿀꺽 · 내가 주우면 환하게 터진다
+    starbugCall: (detail, listenerX) => {
+      if (!canPlay('starbugCall', 400)) return;
+      const pan = sidePan(detail, listenerX);
+      [12, 18, 23].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.32, vol: 0.026, delay: i * 0.12, vib: { rate: 9, depth: 22 }, pan, pri: 2 }));
+    },
+    starEat: (detail, listenerX) => {
+      if (!canPlay('starEat', 200)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: 620, to: 130, type: 'triangle', dur: 0.22, vol: 0.06, pan, pri: 1 });
+      tone({ freq: 90, to: 150, type: 'sawtooth', dur: 0.4, vol: 0.045, delay: 0.16, attack: 0.05, filter: { freq: 420, to: 760 }, pan, pri: 1 });
+    },
+    starPick: () => {
+      if (!canPlay('starPick', 120)) return;
+      thump(150, 40, 0.34, 0.42, 0, 2);
+      hiss({ dur: 0.4, vol: 0.1, type: 'highpass', freq: 2600, to: 900, pri: 2 });
+      [12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.055, i * 0.045, 0.55, 2));
+    },
+    // 거미 알이 갈라진다: 마른 껍질 두 번, 새끼들이 흩어지는 잔 발소리
+    eggHatch: (detail, listenerX) => {
+      if (!canPlay('eggHatch', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      [0, 0.09].forEach((at, i) => hiss({ dur: 0.05, vol: 0.075 + i * 0.02, type: 'bandpass', freq: 2300 - i * 500, q: 1.6, delay: at, pan, pri: 1 }));
+      for (let i = 0; i < 6; i++) hiss({ dur: 0.02, vol: 0.026, type: 'bandpass', freq: vary(3400, 0.2), q: 3, delay: 0.17 + i * 0.045, pan: pan + (i % 2 ? 0.12 : -0.12), pri: 0 });
+    },
+    // 보스가 지나간 길에 불이 붙는다(잇달아 떨어지므로 성기게 낸다)
+    fireDrop: (detail, listenerX) => {
+      if (!canPlay('fireDrop', 210)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.34, vol: 0.055, type: 'lowpass', freq: 520, to: 1500, attack: 0.05, pan, pri: 1 });
+      thump(92, 50, 0.1, 0.13, 0, 0);
+    },
+    // 마지막에 함께 온 작은 보스가 쓰러진다
+    guestKilled: (detail, listenerX) => {
+      if (!canPlay('guestKilled', 300)) return;
+      const pan = sidePan(detail, listenerX);
+      thump(120, 34, 0.42, 0.55, 0, 2);
+      hiss({ dur: 0.5, vol: 0.12, type: 'lowpass', freq: 2600, to: 220, pan, pri: 2 });
+      [7, 12, 19].forEach((semi, i) => bell(semi, 0.05, 0.12 + i * 0.07, 0.6, 2));
     },
     // 어둠 속에서 눈을 뜬다: 낮게 깔린 불협 두 음 + 불씨가 확 붙는 소리
     cineEyes: () => {

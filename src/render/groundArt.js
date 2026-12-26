@@ -6,13 +6,14 @@
 import { TAU } from '../core/math.js';
 import { createRng } from '../core/rng.js';
 
-const GD = Object.freeze({
+const GD_CALM = Object.freeze({
   grass: '#3a7270', patch: '#468379', dusk: '#306066', deep: '#28525b',
   blade: '#5c9c86', bladeLow: '#2b5a60',
   rim: '#2a5059', road: '#7a7586', roadLight: '#8d8696', roadDark: '#625e72',
   stone: Object.freeze(['#8089a2', '#8d95ac', '#747d98', '#7b8199']), stoneLight: '#b9c3d8', stoneDark: '#4c5470', grout: '#434c68',
   soil: '#4d4558', ridge: '#6d5f6c', ridgeLight: '#8b7a84',
 });
+let GD = GD_CALM; // 지금 칠하는 땅의 색 묶음(v0.32 단계마다 다르다: stepLook.js)
 
 function gdRing(rng, x, y, rx, ry, n, rough) {
   const pts = [];
@@ -223,6 +224,8 @@ function gdField(ctx, rng, field) {
 // 땅 전체. plan: { width, height, margin(맵 밖으로 더 칠하는 폭), lh, paths(half = 폭 배율), spots(길마다 미리 셈한 점), houses(디딤돌을 놓을 집), fields, props,
 //   yards(샛길 끝의 흙마당 { x, y, rx, ry }), stoneR(돌등 고리 반지름), plazaR }. 넓은 땅이라 조각조각 칠한다: yield마다 부르는 쪽이 쉬었다 이어 간다(world.js ready)
 export function* gdPaintOrchard(ctx, plan) {
+  const look = plan.look || {};
+  GD = look.ground || GD_CALM;
   const { width, height, margin, lh, paths, spots, houses, fields, props, yards, stoneR, plazaR } = plan;
   const rng = createRng(290129);
   const area = (width * height) / 1.4e6; // 옛 맵(1000×1400)의 몇 배인가: 얼룩 · 풀 · 꽃 수를 그만큼 늘린다
@@ -371,7 +374,7 @@ export function* gdPaintOrchard(ctx, plan) {
     if (i % 20 === 19) yield;
     const cx = rng.range(40, width - 40);
     const cy = rng.range(60, height - 40);
-    const color = rng.pick(['#d4dcea', '#b7a4d8', '#93b8dc', '#d3a5c4']);
+    const color = rng.pick(GD_BLOOM[plan.step] || GD_BLOOM.calm);
     for (let j = 0; j < 6; j++) {
       const x = cx + rng.range(-15, 15);
       const y = cy + rng.range(-10, 10);
@@ -386,6 +389,13 @@ export function* gdPaintOrchard(ctx, plan) {
     const s = rng.range(1.6, 3.8);
     gdPebble(ctx, x, y, s, s * 0.66, rng.pick(GD.stone));
   }
+  yield* gdStepMarks(ctx, plan, { nearRoad, inField, inPlaza });
+  if (look.wash) {
+    ctx.globalAlpha = look.wash[1];
+    ctx.fillStyle = look.wash[0];
+    ctx.fillRect(-margin, -margin, width + margin * 2, height + margin * 2);
+    ctx.globalAlpha = 1;
+  }
   // 숲 그늘: 네 가장자리가 어둡게 가라앉는다
   for (const [x0, y0, x1, y1] of [[0, -30, 0, 110], [0, height + 40, 0, height - 100], [-30, 0, 90, 0], [width + 30, 0, width - 90, 0]]) {
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -397,9 +407,239 @@ export function* gdPaintOrchard(ctx, plan) {
   }
 }
 
+// ── v0.32 단계마다 땅에 놓인 것(단계 id → 그리기). 한눈에 다른 밤으로 보이게 하는 몫이고, 걷는 데는 아무 상관이 없다 ──
+const GD_BLOOM = Object.freeze({
+  calm: Object.freeze(['#d4dcea', '#b7a4d8', '#93b8dc', '#d3a5c4']),
+  wind: Object.freeze(['#d8d3b4', '#c2b18a', '#b9bd8c']),
+  star: Object.freeze(['#dcd4ff', '#a99cf0', '#8fb6f4', '#c79af0']),
+  dim: Object.freeze(['#8d969e', '#79838c']),
+  moon: Object.freeze(['#c99aae', '#a56a84', '#8d5a78']),
+});
+function* gdStepMarks(ctx, plan, { nearRoad, inField, inPlaza }) {
+  const { width, height, step } = plan;
+  if (!step || step === 'calm') return;
+  const rng = createRng(320000 + step.length * 7919 + step.charCodeAt(0));
+  const area = (width * height) / 1.4e6;
+  const spot = (pad, wide = 0) => { // 길 · 밭 · 광장을 비킨 자리
+    for (let i = 0; i < 12; i++) {
+      const x = rng.range(50, width - 50);
+      const y = rng.range(70, height - 50);
+      if (!nearRoad(x, y, 27 + pad) && !inField(x, y, pad) && !inPlaza(x, y, pad + wide)) return [x, y];
+    }
+    return null;
+  };
+  if (step === 'wind') {
+    // 바람에 한쪽으로 쓸린 풀 결: 길고 밝은 줄이 모두 같은 쪽으로 휜다
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 190 * area; i++) {
+      if (i % 60 === 59) yield;
+      const at = spot(6);
+      if (!at) continue;
+      const [x, y] = at;
+      const n = rng.int(3, 6);
+      for (let j = 0; j < n; j++) {
+        const px = x + rng.range(-34, 34);
+        const py = y + rng.range(-16, 16);
+        const len = rng.range(16, 40);
+        ctx.strokeStyle = j % 2 ? GD.blade : GD.bladeLow;
+        ctx.globalAlpha = j % 2 ? 0.5 : 0.6;
+        ctx.lineWidth = rng.range(1.2, 2.4);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(px + len * 0.5, py - 5, px + len, py - 1);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // 쌓인 낙엽 무더기
+    for (let i = 0; i < 74 * area; i++) {
+      if (i % 20 === 19) yield;
+      const x = rng.range(30, width - 30);
+      const y = rng.range(40, height - 30);
+      if (inPlaza(x, y, 4)) continue;
+      const n = rng.int(7, 20);
+      const w = rng.range(12, 36);
+      for (let j = 0; j < n; j++) {
+        const a = rng.range(0, TAU);
+        const d = Math.sqrt(rng.next());
+        gdLeaf(ctx, x + Math.cos(a) * d * w, y + Math.sin(a) * d * w * 0.5, rng.range(2.4, 4.2), rng.range(0, TAU), rng.pick(['#8a6238', '#a4783e', '#76512f', '#927f44', '#6f6a3a']));
+      }
+    }
+    // 부러진 나뭇가지
+    for (let i = 0; i < 12 * area; i++) {
+      const at = spot(14);
+      if (at) gdBranch(ctx, rng, at[0], at[1], rng.range(22, 40));
+    }
+  } else if (step === 'star') {
+    for (let i = 0; i < 17 * area; i++) {
+      if (i % 5 === 4) yield;
+      const at = spot(30, 20);
+      if (at) gdCrater(ctx, rng, at[0], at[1], rng.range(20, 44));
+    }
+    // 흩어진 별 부스러기
+    for (let i = 0; i < 130 * area; i++) {
+      if (i % 60 === 59) yield;
+      const x = rng.range(20, width - 20);
+      const y = rng.range(30, height - 20);
+      if (inPlaza(x, y, 4)) continue;
+      const s = rng.range(1.2, 2.6);
+      ctx.fillStyle = rng.pick(['#b7adff', '#8fb2ff', '#d6c8ff']);
+      ctx.globalAlpha = rng.range(0.45, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(x, y - s * 1.7);
+      ctx.lineTo(x + s * 0.6, y);
+      ctx.lineTo(x, y + s * 1.7);
+      ctx.lineTo(x - s * 0.6, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (step === 'dim') {
+    for (let i = 0; i < 46 * area; i++) {
+      if (i % 14 === 13) yield;
+      const at = spot(8);
+      if (at) gdCrack(ctx, rng, at[0], at[1], rng.range(26, 62), '#20282f', null);
+    }
+    // 잿더미
+    for (let i = 0; i < 40 * area; i++) {
+      const at = spot(8);
+      if (!at) continue;
+      const r = rng.range(10, 26);
+      ctx.fillStyle = rng.pick(['#59646d', '#2f383f']);
+      ctx.globalAlpha = 0.5;
+      gdTrace(ctx, gdRing(rng, at[0], at[1], r, r * 0.5, 9, 0.24));
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (step === 'moon') {
+    for (let i = 0; i < 40 * area; i++) {
+      if (i % 12 === 11) yield;
+      const at = spot(8);
+      if (at) gdCrack(ctx, rng, at[0], at[1], rng.range(34, 86), '#24101c', '#a83a5c');
+    }
+    // 시든 덩굴
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 70 * area; i++) {
+      if (i % 30 === 29) yield;
+      const at = spot(6);
+      if (!at) continue;
+      const [x, y] = at;
+      const s = rng.range(10, 24);
+      ctx.strokeStyle = rng.pick(['#2f1826', '#7a4a60']);
+      ctx.lineWidth = rng.range(1.6, 3);
+      ctx.beginPath();
+      ctx.moveTo(x - s, y);
+      ctx.bezierCurveTo(x - s * 0.4, y - s * 0.7, x + s * 0.2, y + s * 0.5, x + s, y - s * 0.24);
+      ctx.moveTo(x, y - 1);
+      ctx.quadraticCurveTo(x + s * 0.2, y - s * 0.6, x + s * 0.5, y - s * 0.7);
+      ctx.stroke();
+    }
+  }
+  yield;
+}
+function gdLeaf(ctx, x, y, s, a, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-s, 0);
+  ctx.quadraticCurveTo(0, -s * 0.9, s, 0);
+  ctx.quadraticCurveTo(0, s * 0.9, -s, 0);
+  ctx.fill();
+  ctx.restore();
+}
+function gdBranch(ctx, rng, x, y, s) {
+  const dir = rng.next() < 0.5 ? -1 : 1;
+  for (const [color, dy, w] of [['rgba(20,20,16,0.4)', 3, 5], ['#5f4a34', 0, 4.6], ['#84694a', -1.2, 1.6]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - s * dir, y + dy);
+    ctx.quadraticCurveTo(x, y - 4 + dy, x + s * dir, y + 3 + dy);
+    ctx.moveTo(x - s * 0.1 * dir, y - 1 + dy);
+    ctx.lineTo(x + s * 0.4 * dir, y - s * 0.4 + dy);
+    ctx.moveTo(x + s * 0.3 * dir, y + dy);
+    ctx.lineTo(x + s * 0.7 * dir, y + s * 0.3 + dy);
+    ctx.stroke();
+  }
+}
+// 별이 떨어진 구덩이: 솟은 흙 턱 → 어두운 속 → 바닥에 남은 옅은 보랏빛
+function gdCrater(ctx, rng, x, y, r) {
+  const ry = r * 0.62;
+  ctx.fillStyle = 'rgba(16,14,44,0.4)';
+  gdTrace(ctx, gdRing(rng, x + 2, y + 5, r * 1.34, ry * 1.4, 13, 0.1));
+  ctx.fill();
+  ctx.fillStyle = GD.roadLight;
+  gdTrace(ctx, gdRing(rng, x, y, r * 1.22, ry * 1.26, 13, 0.1));
+  ctx.fill();
+  ctx.fillStyle = GD.roadDark;
+  gdTrace(ctx, gdRing(rng, x, y + 1, r * 1.04, ry * 1.04, 13, 0.06));
+  ctx.fill();
+  ctx.fillStyle = '#221f48';
+  gdTrace(ctx, gdRing(rng, x, y + 2, r * 0.9, ry * 0.86, 13, 0.05));
+  ctx.fill();
+  const g = ctx.createRadialGradient(x, y + ry * 0.24, 0, x, y + ry * 0.24, r * 0.8);
+  g.addColorStop(0, 'rgba(190,170,255,0.8)');
+  g.addColorStop(0.4, 'rgba(130,104,232,0.45)');
+  g.addColorStop(1, 'rgba(90,70,200,0)');
+  ctx.save();
+  ctx.translate(0, (y + ry * 0.24) * 0.45);
+  ctx.scale(1, 0.55);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y + ry * 0.24, r * 0.8, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  // 둘레로 튄 금
+  ctx.strokeStyle = 'rgba(30,26,66,0.7)';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rng.range(-0.3, 0.3);
+    const k = rng.range(1.5, 1.95);
+    ctx.moveTo(x + Math.cos(a) * r * 1.24, y + Math.sin(a) * ry * 1.28);
+    ctx.lineTo(x + Math.cos(a + 0.12) * r * k, y + Math.sin(a + 0.12) * ry * k);
+  }
+  ctx.stroke();
+}
+// 갈라진 땅: 꺾이며 가는 틈. glow가 있으면 틈 속이 비친다
+function gdCrack(ctx, rng, x, y, s, color, glow) {
+  const a = rng.range(0, Math.PI);
+  const pts = [[x, y]];
+  let px = x;
+  let py = y;
+  const n = Math.max(3, Math.round(s / 13));
+  for (let i = 0; i < n; i++) {
+    const b = a + rng.range(-0.8, 0.8);
+    px += Math.cos(b) * 13;
+    py += Math.sin(b) * 13 * 0.62;
+    pts.push([px, py]);
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const line = (c, w, dy) => {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    pts.forEach(([qx, qy], i) => (i ? ctx.lineTo(qx, qy + dy) : ctx.moveTo(qx, qy + dy)));
+    const mid = pts[pts.length >> 1];
+    ctx.moveTo(mid[0], mid[1] + dy);
+    ctx.lineTo(mid[0] + Math.cos(a + 1.2) * s * 0.28, mid[1] + Math.sin(a + 1.2) * s * 0.18 + dy);
+    ctx.stroke();
+  };
+  line(color, 5.4, 0);
+  if (glow) { ctx.globalAlpha = 0.6; line(glow, 1.7, 0.6); ctx.globalAlpha = 1; }
+  else { ctx.globalAlpha = 0.35; line(GD.blade, 1.1, 3.2); ctx.globalAlpha = 1; }
+}
+
 // 작은 그림의 땅(캐릭터 설명 그림): 판 안과 같은 풀밭 한 조각. w×h는 월드 단위
 export function gdPaintScene(ctx, w, h, seed = 7) {
   const rng = createRng(seed);
+  const keep = GD; // 마을 땅을 칠하는 도중(yield 사이)에 불릴 수 있다: 색 묶음을 돌려놓는다
+  GD = GD_CALM;
   ctx.fillStyle = GD.grass;
   ctx.fillRect(0, 0, w, h);
   for (const [count, color, under, lo, hi] of [[4, GD.dusk, null, 44, 70], [5, GD.patch, GD.dusk, 34, 60], [5, GD.dusk, null, 12, 26], [8, GD.patch, GD.dusk, 9, 22]]) {
@@ -421,4 +661,5 @@ export function gdPaintScene(ctx, w, h, seed = 7) {
     else if (kind < 0.86) gdPebble(ctx, x, y, rng.range(1.8, 3.4), rng.range(1.3, 2.2), rng.pick(GD.stone));
     else gdFlower(ctx, x, y - 4, 1.3, rng.pick(['#c9d6ff', '#e8d3ff', '#ffffff']));
   }
+  GD = keep;
 }

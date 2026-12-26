@@ -145,7 +145,7 @@ const GROWTH_COPY = gcFreeze({
     by: {},
     nuri: {},
   },
-  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미' },
+  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알' },
   eliteNames: { boar: '대장 멧돼지' },
   enemyWarn: {
     wisp: '도깨비불',
@@ -161,6 +161,11 @@ const GROWTH_COPY = gcFreeze({
     boar: '멧돼지는 똑바로만 달립니다. 옆으로 피하세요.',
     boarCharge: '멧돼지는 똑바로만 달립니다. 옆으로 피하세요.',
     queenSpider: '왕거미가 쏘는 실은 옆으로 피하세요.',
+    hopper: '메뚜기는 바닥의 빨간 원으로 내려옵니다.',
+    bat: '박쥐는 빨간 길을 따라 날아옵니다. 옆으로 피하세요.',
+    starbug: '별벌레는 멀리서 별을 떨어뜨립니다. 먼저 잡는 게 좋습니다.',
+    skyStar: '별똥별은 바닥의 빨간 원으로 떨어집니다.',
+    bossFire: '장수풍뎅이가 지나간 길에는 불이 남습니다.',
   },
   legends: {
     milkyway: {
@@ -191,7 +196,7 @@ const GROWTH_COPY = gcFreeze({
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
-    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
+    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
     // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',
@@ -268,7 +273,7 @@ const GROWTH_COPY = gcFreeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.31.0';
+const GAME_VERSION = '0.32.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -303,6 +308,7 @@ const BEACON = Object.freeze({
   bankRepairPerVillager: 1, // 맡긴 사람 n(손주 2명 몫)만큼
   lowAt: 0.4, // 이 비율 아래면 경고(사건 lighthouseLow 한 번, HUD 빨강)
   hitEventGap: 0.5, // lighthouseHit 사건 최소 간격(초)
+  gnawMax: 0.8, // v0.32 몇 마리가 붙어도 초당 이만큼까지만 갉는다: 다 찬 등대가 37초는 버텨 멀리서도 돌아올 틈이 있다
   sturdyHp: Object.freeze([10, 20]), // 튼튼한 등대 1·2단계 최대치 더하기
   sturdyRegen: Object.freeze([0.15, 0.3]), // 초당 회복
 });
@@ -448,6 +454,15 @@ const ENEMIES = Object.freeze({
   // (chargeSpeed로 chargeTime초), rest초 쉬고 다시 조준한다. 닿으면 하트 1, 돌진이 줄을 가로지르면 그 자리부터 주민이 떨어진다(돌진마다 한 번).
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
   boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
+  // ── v0.32 단계마다 새로 나오는 몹(움직임 stepMobs.js, 나오는 때 STEP_PACKS · stepRules.js) ──
+  // 메뚜기: sit초 앉았다 crouch초 웅크리고(내려앉을 자리 그림자) air초 동안 hop만큼 뛴다. 돌풍이 불면 바람 쪽으로 wind만큼 더. 떼는 gap 간격으로 내려앉는다
+  hopper: { hp: 30, speed: 118, radius: 12, sit: 0.5, crouch: 0.5, air: 0.4, hop: 165, wind: 95, lead: 0.45, gap: 46, hpGrowthPer90s: 12, hpGrowthFrom: 40 },
+  // 별벌레: keepMin~keepMax를 지키며 돌다가 cast초 멈춰 내 자리(lead)에 별(반지름 starR, 예고 starWarn초)을 떨어뜨린다
+  starbug: { hp: 110, speed: 74, radius: 17, keepMin: 180, keepMax: 240, castRange: 430, cast: 0.5, cooldown: 4.2, firstCooldown: [0.8, 1.6], starR: 48, starWarn: 1.15, lead: 0.55, hpGrowthPer90s: 45, hpGrowthFrom: 60 },
+  // 박쥐: 예고한 길을 따라 run만큼 곧게 난다. passes번 지나가면 떠난다
+  bat: { hp: 20, speed: 335, radius: 11, wave: 16, run: 1120, passes: 2, hpGrowthPer90s: 9, hpGrowthFrom: 40 },
+  // 거미 알: 3단계부터 왕거미가 새끼 거미 대신 낳는다. hatch초 안에 못 깨면 새끼 거미가 나온다(STEP_BOSS.eggs)
+  spiderEgg: { hp: 120, speed: 0, radius: 18, hatch: 6.5 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
@@ -1061,12 +1076,12 @@ const DIFFICULTY = Object.freeze({
   ids: Object.freeze(['normal', 'deep']),
   deep: Object.freeze({
     name: '깊은 밤',
-    enemyHp: 2.4, // v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
-    mothHp: 2.4, // v0.27: 2.0 → 2.4(위와 같은 까닭). 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
-    enemySpeed: 1.12, // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.08 → 1.12. 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
-    mothRate: 1.5, // 나방 생성량. v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.25 → 1.5
+    enemyHp: 2.9, // v0.32: 2.4 → 2.9(4단계가 2.6으로 올랐다. 잘 피하는 봇 scripts/sharp-bot.mjs로 맞췄다). 옛: v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
+    mothHp: 2.9, // v0.32: 2.4 → 2.9. 옛: v0.27: 2.0 → 2.4(위와 같은 까닭). 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
+    enemySpeed: 1.14, // v0.32: 1.12 → 1.14. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.08 → 1.12. 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
+    mothRate: 1.25, // 나방 생성량. v0.32: 1.5 → 1.25(나방이 많으면 경험치도 많아 오히려 쉬웠다). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.25 → 1.5
     gnawerExtra: 1, // 빛갉이 무리마다 +1
-    bossHp: 2.2, // 보스·중간 보스 체력. v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
+    bossHp: 2.8, // 보스·중간 보스 체력. v0.32: 2.2 → 2.8. 옛: v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
     goalAdd: 15, // 구조 목표 +15(v0.21 10분 판, 옛 +10)
     // 캐릭터마다 다른 배율(위 값보다 먼저). 도담: 포탑 한 발(10)이 나방(10)을 한 방에 잡는 문턱과 「멈추면 뚝딱」(멈춰 서야 세운다)이
     // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 과수원 0%·나루 20% → 이 값으로 40~53%·30~33%. 피오 73~80%·다올 60~77%).
@@ -1078,22 +1093,22 @@ const DIFFICULTY = Object.freeze({
     //   나루가 다시 열리면 도담 나루 깊은 밤은 다시 잰다(옛 면제의 까닭이 나루 33%였다).
     // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 다올 2.8 → 2.2(체력 곡선 ×1.25 뒤 2.5면 다올 깊은 밤 45%, 2.2면 75%(40시드))
     // v0.27: 다올 2.2 → 2.6(위와 같은 비율)
-    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 2.6, mothHp: 2.6 }) }),
+    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 3.1, mothHp: 3.1 }) }),
   }),
 });
 
 // ── v0.27 스테이지 단계(설계 docs/design/afterlight-v027-embers.md §5) ── 판 옵션 step 1~5(createRun → state.step). 한 단계를 깨면 다음이 열린다.
 // 단계마다 규칙이 하나씩 다르다(움직임은 stepRules.js). scale = 보통 밤에 곱하는 값(읽기는 difficulty.deepScale), 5단계는 옛 깊은 밤 자리(DIFFICULTY.deep).
-// 글: name · rule(한 줄). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
+// 글: name · rule(무엇이 새로 나오나, 한 줄) · penalty(내가 손해 보는 것, 한 줄. 오너 "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야") · mob(그 단계의 새 몹 id). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
 const STAGE_STEPS = Object.freeze([
-  Object.freeze({ n: 1, id: 'calm', name: '맑은 밤', rule: '', shards: 1, scale: null, goalAdd: 0 }),
-  Object.freeze({ n: 2, id: 'wind', name: '바람 부는 밤', rule: '돌풍이 불고 벌레 떼가 등대를 습격합니다', shards: 1.15, goalAdd: 5,
-    scale: Object.freeze({ enemyHp: 1.2, mothHp: 1.2, enemySpeed: 1.02, mothRate: 1.08, bossHp: 1.2 }) }),
-  Object.freeze({ n: 3, id: 'star', name: '별똥별 밤', rule: '별똥별이 떨어집니다. 적도 맞습니다', shards: 1.25, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.05, mothRate: 1.18, bossHp: 1.4 }) }),
-  Object.freeze({ n: 4, id: 'dim', name: '깜깜한 밤', rule: '등대 체력이 조금씩 줄어듭니다', shards: 1.35, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 1.55, mothHp: 1.55, enemySpeed: 1.08, mothRate: 1.25, bossHp: 1.6 }) }),
-  Object.freeze({ n: 5, id: 'moon', name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', shards: 1.5, goalAdd: 15, scale: null }),
+  Object.freeze({ n: 1, id: 'calm', healMin: 3, name: '맑은 밤', rule: '', penalty: '', mob: null, shards: 1, scale: null, goalAdd: 0 }),
+  Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
+    scale: Object.freeze({ enemyHp: 1.6, mothHp: 1.6, enemySpeed: 1.08, mothRate: 1, bossHp: 1.7 }) }),
+  Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
+    scale: Object.freeze({ enemyHp: 2.45, mothHp: 2.45, enemySpeed: 1.13, mothRate: 1, bossHp: 2.7 }) }),
+  Object.freeze({ n: 4, id: 'dim', healMin: 10, name: '깜깜한 밤', rule: '어둠 속에서 박쥐 떼가 날아옵니다', penalty: '주변만 보이고, 등대 체력이 계속 줄어듭니다', mob: 'bat', shards: 2, goalAdd: 10,
+    scale: Object.freeze({ enemyHp: 2.6, mothHp: 2.6, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2.75 }) }),
+  Object.freeze({ n: 5, id: 'moon', healMin: 0, name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', penalty: '등대에서 하트가 회복되지 않습니다', mob: null, shards: 2.5, goalAdd: 15, scale: null }),
 ]);
 const STEP_MAX = STAGE_STEPS.length;
 // v0.27 불씨 능력을 얻은 만큼 밤도 세진다(능력 하나마다 더하는 비율, difficulty.deepScale에 곱한다). 불씨가 밝아질수록 벌레가 더 몰려온다는 이야기와도 맞다.
@@ -1104,8 +1119,32 @@ const EMBER_NIGHT = Object.freeze({
   daol: Object.freeze({ enemyHp: 0.23, mothHp: 0.23, mothRate: 0.15, bossHp: 0.12 }),
   dodam: Object.freeze({ enemyHp: 0.26, mothHp: 0.26, mothRate: 0.17, bossHp: 0.13 }),
 });
-const STEP_WIND = Object.freeze({ first: 26, gap: Object.freeze([15, 22]), warn: 1.6, dur: 5.5, player: 40, moth: 86, heavy: 30 });
-const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([6.5, 9.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2 });
+// v0.32 돌풍은 패널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
+const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
+const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2,
+  // v0.32 떨어진 별 조각: life초 남는다. 내가 reach 안에 가면 주워서 둘레 burst의 벌레를 다치게 한다(나방 체력 × power). arm초가 지나면 벌레가 먹고 별벌레가 된다
+  piece: Object.freeze({ life: 9, arm: 1.4, reach: 34, burst: 135, power: 6, eatR: 20, pull: 190, max: 6, motes: 4 }),
+  bugs: Object.freeze([[0, 2], [200, 3]]) }); // 함께 살아 있는 별벌레 상한([시각, 수])
+// v0.32 단계의 새 몹 떼(core/stepPacks.js). 첫 떼 first초, 그 뒤 every초마다(셋이 차례로 오는 5단계는 mixed초마다). counts = [시각, 마릿수], cap = 함께 살아 있는 상한
+const STEP_PACKS = Object.freeze({
+  steps: Object.freeze({ wind: Object.freeze(['hopper']), dim: Object.freeze(['bat']), moon: Object.freeze(['hopper', 'bat', 'starbug']) }),
+  first: 34,
+  every: Object.freeze([16, 21]),
+  mixed: Object.freeze([13, 17]),
+  bossScale: 0.6, // 보스가 있는 동안의 마릿수
+  hopper: Object.freeze({ counts: Object.freeze([[0, 6], [120, 8], [240, 11], [360, 14], [470, 17]]), cap: 34, out: 400 }),
+  // 박쥐: cols줄로 gap 간격. warn초 동안 길을 보여 주고 out만큼 떨어진 곳에서 날아든다. 돌아설 때는 warnAgain초
+  // crossAt(명목 시각)부터는 두 떼가 열십자로 엇갈려 온다(crossLag초 늦게, 저마다 crossScale배)
+  bat: Object.freeze({ counts: Object.freeze([[0, 8], [120, 10], [240, 12], [360, 15], [470, 18]]), cap: 40, out: 560, cols: 4, gap: 30, warn: 1.3, warnAgain: 1.1, lead: 0.5, crossAt: 220, crossLag: 0.6, crossScale: 0.7 }),
+  starbug: Object.freeze({ counts: Object.freeze([[0, 1], [240, 2]]), cap: 4 }),
+});
+// v0.32 단계마다 보스가 하나씩 달라진다(core/stepBoss.js). from = 이 단계부터
+const STEP_BOSS = Object.freeze({
+  rolls: Object.freeze({ from: 2, count: 3, telegraph: 0.85 }), // 왕밤송이가 이어서 구르는 수, 둘째부터의 예고(초)
+  eggs: Object.freeze({ from: 3, count: 3, max: 6, r: 118, brood: 4 }), // 왕거미가 한 번에 낳는 알, 함께 있는 상한, 낳는 거리, 알 하나에서 나오는 새끼
+  fire: Object.freeze({ from: 4, every: 44, r: 27, life: 5, lag: 0.25 }), // 장수풍뎅이가 돌진한 길에 every마다 남는 불: 반지름, 타는 시간, 아프기 시작하는 때
+  duo: Object.freeze({ from: 5, hp: 0.4 }), // 장수풍뎅이가 반쯤 다치면 왕밤송이가 함께 나온다(체력은 보통 왕밤송이의 hp배)
+});
 // v0.31 등대 습격(raid.js, 오너 테스트 #10): from단계부터 판마다 세 번. at = 명목 시각(보스 170 · 400 · 540과 판 중 사건 250~305를 피한다)
 // counts = 단계(2단계부터)마다 세 번의 마릿수, sides = 몰려오는 방향 수(moreFrom단계부터 하나 더), bigs = 큰 벌레 수, gold = 보상이 황금 상자인가
 // gnaw = 한 마리가 1초에 갉는 등대 체력. 등대 체력 30에서 첫 습격을 통째로 놔두면 약 25초 만에 꺼진다(보통 등대벌레는 1초에 0.3)
@@ -1126,7 +1165,7 @@ const RAID = Object.freeze({
   moreFrom: 5,
   bigs: Object.freeze([0, 1, 2]),
   big: Object.freeze({ hp: 6, size: 1.6, gnaw: 3, speed: 0.85 }),
-  gold: Object.freeze([false, true, true]),
+  gold: Object.freeze([false, false, true]), // v0.32 황금 상자 둘 → 하나(습격이 있는 2단계가 오히려 쉬웠다: 오너 테스트 #11)
 });
 const STEP_DIM = Object.freeze({ drain: 0.15, floor: 0.12, warnAt: 0.4, crowd: 0.4 });
 
@@ -1616,8 +1655,12 @@ const META = Object.freeze({
     boss: 60,
     dawn: 50,
     first: 30, // 첫 판(튜토리얼) 보너스
-    deep: 1.5, // 깊은 밤 배율(위 합계에 곱한다)
+    deep: 2.5, // 5단계 배율(위 합계에 곱한다. STAGE_STEPS 5단계 shards와 같은 값)
+    // v0.32 단계를 처음 깬 판에 한 번 더 준다(1~5단계). 요약에는 없고 저장할 때 더한다(save.saveGrowthRun, 항목 id stepFirst)
+    stepFirst: Object.freeze([300, 500, 800, 1200, 2000]),
   }),
+  // v0.32 값(오너 테스트 #11 "상점이 너무 싸. 몇판만 하면 상점템 다 사겠다"): 공통 전부 2,590 → 30,850, 특기 한 명 910 → 11,450.
+  // 한 판에 430(1단계)~1,100(5단계)을 번다: 처음 네댓 판은 판마다 하나, 그 뒤로는 두세 판에 하나씩 산다
   // §2.2 공통 훈련(char null, 세 캐릭터 모두) + §2.2b 캐릭터 특기(char, 그 캐릭터 판에서만): 화면 순서대로.
   // cost[i] = (i+1)단계로 올리는 값, per = 한 단계 효과. 효과는 둘 중 하나:
   // - mult: state.meta.mult[키] = 1 + 단계 × per(단계마다 더한다: 힘 5단계 = ×1.4, 음수 = 짧아짐). 장비와는 곱으로 쌓인다.
@@ -1625,27 +1668,27 @@ const META = Object.freeze({
   // - add: state.meta.add[키] = 단계 × per. hearts 최대 하트 · beacon 등대 불빛 최대 · rerolls 다시 뽑기 · revives 일어서기(meta.applyMeta가 바로 반영),
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
-    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([60, 120, 200]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([30, 50, 80, 120, 170]), mult: 'damage', per: 0.08 }),
-    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([25, 45, 70, 100]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([40, 70, 110, 160]), mult: 'cooldown', per: -0.04 }),
-    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([20, 40, 70]), mult: 'magnet', per: 0.2 }),
-    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([35, 60, 95, 140]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([30, 60, 100]), add: 'beacon', per: 5 }),
-    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([80, 160]), add: 'rerolls', per: 1 }),
-    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([250]), add: 'revives', per: 1 }),
+    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([400, 1000, 2400]), add: 'hearts', per: 1 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([200, 400, 800, 1500, 2800]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([200, 450, 900, 1800]), mult: 'speed', per: 0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([150, 350, 750]), mult: 'magnet', per: 0.2 }),
+    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([250, 550, 1100, 2200]), mult: 'light', per: 0.08 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([200, 500, 1200]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([600, 1800]), add: 'rerolls', per: 1 }),
+    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([3500]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)
-    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([40, 70, 110, 160]), mult: 'pioCooldown', per: -0.05 }),
-    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([30, 60, 100]), mult: 'pioRange', per: 0.08 }),
-    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([120, 220]), add: 'pioExtra', per: 1 }),
+    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'pioCooldown', per: -0.05 }),
+    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'pioRange', per: 0.08 }),
+    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([1200, 3000]), add: 'pioExtra', per: 1 }),
     // §2.2b 다올: 긴 실(빛실 시간 +8%) · 넓은 장판(장판 반경 +6%) · 장판 하나 더(장판 최대 +1, 단계마다)
-    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([40, 70, 110, 160]), mult: 'daolThread', per: 0.08 }),
-    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([30, 60, 100]), mult: 'daolField', per: 0.06 }),
-    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([120, 220]), add: 'daolExtra', per: 1 }),
+    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'daolThread', per: 0.08 }),
+    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'daolField', per: 0.06 }),
+    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([1200, 3000]), add: 'daolExtra', per: 1 }),
     // §2.2b 도담: 손빠름(설치 준비 −6%) · 튼튼한 설치(설치물 지속 +10%) · 하나 더(1단계 포탑 최대 +1, 2단계 토템·지뢰 최대 +1)
-    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([40, 70, 110, 160]), mult: 'dodamReady', per: -0.06 }),
-    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([30, 60, 100]), mult: 'dodamLife', per: 0.1 }),
-    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([120, 220]), add: 'dodamExtra', per: 1 }),
+    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'dodamReady', per: -0.06 }),
+    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'dodamLife', per: 0.1 }),
+    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([1200, 3000]), add: 'dodamExtra', per: 1 }),
   ]),
   // D6 부엉이 둥지(§10.2): 부엉이가 가장자리 밖으로 채 간 봉인·주민은 가장자리 안쪽 inset 자리 둥지에 life초 남는다(닿으면 되찾는다)
   nest: Object.freeze({ life: 25, inset: 40 }),
@@ -1681,7 +1724,29 @@ const META = Object.freeze({
   // v0.22 대장간 강화 ★(설계 v022 §6): 열린 무기(처음 무기·푼 봉인·푼 전설)를 ★1~max로 벼린다. costs[i] = ★(i+1)로 올리는 엽전,
   // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
   // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
-  forge: Object.freeze({ costs: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
+  // v0.32 값: 무기 하나를 ★5까지 900 → 5,400. refund = v0.27까지의 옛 값(없어진 무기의 ★을 돌려줄 때만 쓴다)
+  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
+});
+
+// ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.
+// 앞의 넷은 언제나 팔고, 장비 일곱(gear)은 도전 과제를 달성하면 팔기 시작한다(achievements.js reward.gift). 넣는 곳은 core/loadout.js
+// 값: 한 판에 버는 엽전(430~1,100)의 1/4~1/2. 레벨 하나 값어치가 100~125쯤이 되게 맞췄다
+const START_SHOP = Object.freeze({
+  max: 3,
+  list: Object.freeze([
+    Object.freeze({ id: 'startWeapon', price: 150 }), // 시작할 때 무기를 하나 더 고른다
+    Object.freeze({ id: 'startLevel', price: 250, to: 3 }), // to 레벨에서 시작한다(카드 창이 그만큼 먼저 열린다)
+    Object.freeze({ id: 'startReroll', price: 100, n: 3 }), // 다시 뽑기 +n
+    Object.freeze({ id: 'startRevive', price: 500, n: 1 }), // 일어서기 +n
+    Object.freeze({ id: 'boots', price: 120, gear: true }),
+    Object.freeze({ id: 'bell', price: 80, gear: true }),
+    Object.freeze({ id: 'flint', price: 120, gear: true }),
+    Object.freeze({ id: 'oil', price: 120, gear: true }),
+    Object.freeze({ id: 'bigEmber', price: 100, gear: true }),
+    Object.freeze({ id: 'bottle', price: 80, gear: true }),
+    Object.freeze({ id: 'coat', price: 150, gear: true }),
+  ]),
+  keep: 60, // 멈춤의 "처음부터"를 이 시각(초) 안에 누르면 산 것을 그대로 들고 다시 시작한다
 });
 
 // §2.3 무기 해방(대장간), 캐릭터마다. start = 처음부터 열린 무기(카드·상자에 나온다).
@@ -1693,7 +1758,7 @@ const WEAPON_SEALS = Object.freeze({
     seals: Object.freeze([
       Object.freeze({ id: 'orbit', cost: 100, legend: false }),
       Object.freeze({ id: 'meteor', cost: 140, legend: false }),
-      Object.freeze({ id: 'milkyway', cost: 400, legend: true }),
+      Object.freeze({ id: 'milkyway', cost: 3000, legend: true }),
     ]),
   }),
   daol: Object.freeze({
@@ -1703,7 +1768,7 @@ const WEAPON_SEALS = Object.freeze({
       // "싼 것부터" 사는 사람은 훈련·★를 먼저 사서 해방이 6~7판째로 밀렸다(첫 새벽 중앙 7 → 4, 다섯 규칙 합 6 → 4).
       Object.freeze({ id: 'iceField', cost: 60, legend: false }),
       Object.freeze({ id: 'zapField', cost: 140, legend: false }),
-      Object.freeze({ id: 'moonHalo', cost: 400, legend: true }),
+      Object.freeze({ id: 'moonHalo', cost: 3000, legend: true }),
     ]),
   }),
   dodam: Object.freeze({
@@ -1711,7 +1776,7 @@ const WEAPON_SEALS = Object.freeze({
     seals: Object.freeze([
       Object.freeze({ id: 'totem', cost: 100, legend: false }),
       Object.freeze({ id: 'scarecrow', cost: 140, legend: false }),
-      Object.freeze({ id: 'fireTower', cost: 400, legend: true }),
+      Object.freeze({ id: 'fireTower', cost: 3000, legend: true }),
     ]),
   }),
 });
@@ -2543,7 +2608,7 @@ function evolutionOf(weaponId, form = 'a') {
 
 // 빛 방울 값(처치한 적 종류별). 우두머리는 elite, 중간 보스는 midboss(왕밤송이·왕거미).
 // v0.21(Core-R) 새 적: 밤거미 4 · 새끼 거미 1 · 도깨비불 3 · 멧돼지 5(잡기 어려운 만큼).
-const MOTE_VALUES = Object.freeze({ moth: 1, worm: 1, apple: 2, biter: 3, burr: 3, gnawer: 3, owl: 4, lump: 6, spider: 4, spiderling: 1, wisp: 3, boar: 5, elite: 20, midboss: 50 });
+const MOTE_VALUES = Object.freeze({ moth: 1, worm: 1, apple: 2, biter: 3, burr: 3, gnawer: 3, owl: 4, lump: 6, spider: 4, spiderling: 1, wisp: 3, boar: 5, hopper: 0.4, bat: 1, starbug: 4, spiderEgg: 3, elite: 20, midboss: 50 });
 
 // 누적 빛 문턱: Lv2..Lv30. 맡기기 n(n+1)/2 + 처치/4, 빛 방울, 등대 흡입이 모두 빛이다.
 // (v0.19 5분 판: Lv2..Lv17, 목표 Lv10 3:30 · Lv15 5:30)
@@ -3834,7 +3899,7 @@ function metaSummary(state) {
 // 엽전(§2.1): 판 요약(sim.runSummary, 또는 같은 필드를 가진 객체)으로 센다. 져도 받는다.
 // parts = [{ id, n, amount }] — amount가 0인 항목은 뺀다. id는 GROWTH_COPY.result.parts의 키다.
 //   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · boss · dawn · first
-//   · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
+//   · stepFirst(n = 처음 깬 단계. 프로필을 알아야 해서 저장할 때 더한다: save.saveGrowthRun) · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
 function shardsFor(summary) {
   const spec = META.shards;
   const s = summary || {};
@@ -4880,7 +4945,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
 const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'spray', 'coil', 'halo', 'crater', 'fire', 'fog', 'stitch', 'veil', 'kiteLine']);
-const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08 });
+const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
 function markHit(state, enemy, amount, cause, dirX, dirY) {
@@ -9257,6 +9322,7 @@ function hurtPlayer(state, cause) {
   player.inv = PLAYER.invulnerable;
   player.hurt = 0.35;
   state.stats.heartsLost += 1;
+  (state.stats.hurtLog ||= []).push([Math.round(state.t), cause]); // v0.32 언제 무엇에 맞았나: 오너의 판 기록과 봇을 견줘 난이도를 맞춘다
   emit(state, 'playerHit', { x: player.x, y: player.y, hearts: player.hearts, cause });
   repel(state);
   // v0.21 일어서기(훈련 revive): 남은 횟수가 있으면 쓰러지지 않고 일어선다(성장 없는 판은 state.meta가 없어 그대로 쓰러진다)
@@ -9344,8 +9410,14 @@ function beaconMax(state) {
   return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
 }
 
-function damageLighthouse(state, amount, cause = 'gnaw') {
+// cap = 이번 틱에 같은 까닭(cause)으로 깎일 수 있는 합계의 한도(갉는 벌레가 몇 마리든)
+function damageLighthouse(state, amount, cause = 'gnaw', cap = Infinity) {
   const lighthouse = state.lighthouse;
+  if (cap < Infinity) {
+    if (lighthouse.capAt !== state.t) { lighthouse.capAt = state.t; lighthouse.capSum = 0; }
+    amount = Math.min(amount, cap - lighthouse.capSum);
+    lighthouse.capSum += Math.max(0, amount);
+  }
   if (!(amount > 0) || state.phase !== 'playing' || lighthouse.hp <= 0) return;
   lighthouse.hp = Math.max(0, lighthouse.hp - amount);
   state.stats.beaconLost = (state.stats.beaconLost || 0) + amount;
@@ -10417,6 +10489,135 @@ function updateBoar(state, boar, dt, taunt, slow = 1) {
   boar.y = clamp(boar.y, -40, state.world.height + 40);
 }
 
+// ── src/core/stepMobs.js ──
+// v0.32 단계마다 새로 나오는 몹의 움직임(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어. 똑같은데?" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야").
+//   2단계 메뚜기(hopper): 떼가 한 박자로 웅크렸다가 내 쪽으로 뛴다. 내려앉을 자리에 그림자가 먼저 생기고, 떠 있는 동안은 닿아도 아프지 않다. 돌풍이 불면 바람 쪽으로 더 멀리 뛴다
+//   3단계 별벌레(starbug): 떨어진 별을 먹은 벌레. 멀찍이 떨어져 내 자리로 별을 떨어뜨린다(stepRules가 별을 만든다)
+//   4단계 박쥐(bat): 떼가 예고한 길을 따라 화면을 가로지른다. 한 번 지나가면 돌아서서 한 번 더 온다
+//   거미 알(spiderEgg): 3단계부터 왕거미가 낳는다. 그대로 두면 새끼 거미가 나온다
+// 상태(그림이 읽는다): enemy.phase 문자열 + enemy.t(그 상태에서 지난 초)
+//   hopper { phase 'sit'|'crouch'|'air', tx, ty(내려앉을 자리), fx, fy(뛴 자리) } · bat { phase 'wait'|'fly', angle } · starbug { phase 'walk'|'call' } · spiderEgg { phase 'egg', t, hatch }
+// 언제 몇 마리가 나오는지는 stepRules.js(여기서 읽는 enemies.js가 이 파일을 읽으므로, 이 파일은 enemies.js를 import하지 않는다: 순환 금지).
+
+
+
+
+const STEP_MOB_PHASE = Object.freeze({ hopper: 'sit', starbug: 'walk', bat: 'wait', spiderEgg: 'egg' });
+
+const smInside = (state, x, y) => [clamp(x, 20, state.world.width - 20), clamp(y, 30, state.world.height - 20)];
+
+// ── 메뚜기: 앉기 → 웅크리기(내려앉을 자리가 정해진다) → 뛰기. 떼는 같은 때 태어나 같은 박자로 뛴다
+function updateHopper(state, bug, dt, taunt, slow = 1) {
+  const spec = ENEMIES.hopper;
+  const pace = bug.speed / spec.speed;
+  bug.t += dt * (bug.phase === 'air' ? 1 : slow * pace);
+  if (bug.phase === 'sit') {
+    const target = taunt || state.player;
+    bug.facing = target.x > bug.x ? 1 : -1;
+    if (bug.t < spec.sit + (bug.lag || 0) || state.phase !== 'playing') return;
+    const ahead = taunt ? 0 : (spec.crouch + spec.air) * spec.lead;
+    let dx = target.x + (taunt ? 0 : state.player.vx * ahead) + (bug.ox || 0) - bug.x;
+    let dy = target.y + (taunt ? 0 : state.player.vy * ahead) + (bug.oy || 0) - bug.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const reach = Math.min(d, spec.hop * slow);
+    dx *= reach / d;
+    dy *= reach / d;
+    const wind = state.stepRun && state.stepRun.wind;
+    if (wind && wind.on) {
+      dx += wind.dx * spec.wind * wind.k;
+      dy += wind.dy * spec.wind * wind.k;
+    }
+    [bug.tx, bug.ty] = smInside(state, bug.x + dx, bug.y + dy);
+    bug.phase = 'crouch';
+    bug.t = 0;
+    bug.lag = 0;
+    return;
+  }
+  if (bug.phase === 'crouch') {
+    if (bug.t < spec.crouch) return;
+    bug.phase = 'air';
+    bug.t = 0;
+    bug.fx = bug.x;
+    bug.fy = bug.y;
+    if (bug.lead) emit(state, 'hopperJump', { x: bug.x, y: bug.y, id: bug.id });
+    return;
+  }
+  const k = Math.min(1, bug.t / spec.air);
+  bug.x = bug.fx + (bug.tx - bug.fx) * k;
+  bug.y = bug.fy + (bug.ty - bug.fy) * k;
+  bug.facing = bug.tx > bug.fx ? 1 : -1;
+  if (k < 1) return;
+  bug.phase = 'sit';
+  bug.t = 0;
+}
+
+// ── 박쥐: 화면 밖에서 기다림(그동안 길이 보인다) → 곧게 날아간다(위아래로 출렁인다) → 돌아서서 한 번 더
+function updateBat(state, bat, dt, taunt, slow = 1) {
+  const spec = ENEMIES.bat;
+  bat.t += dt;
+  if (bat.phase === 'wait') {
+    if (bat.t < bat.wait) return;
+    bat.phase = 'fly';
+    bat.t = 0;
+    if (bat.lead) emit(state, 'batFly', { x: bat.x, y: bat.y, angle: bat.angle, id: bat.id });
+    return;
+  }
+  const step = bat.speed * Math.max(0.6, slow) * dt;
+  bat.gone = (bat.gone || 0) + step;
+  const wave = Math.cos(bat.t * 7 + bat.wobble) * spec.wave * 7 * dt;
+  bat.x += Math.cos(bat.angle) * step - Math.sin(bat.angle) * wave;
+  bat.y += Math.sin(bat.angle) * step + Math.cos(bat.angle) * wave;
+  bat.facing = Math.cos(bat.angle) >= 0 ? 1 : -1;
+  if (bat.gone < spec.run) return;
+  bat.gone = 0;
+  bat.t = 0;
+  bat.pass = (bat.pass || 1) + 1;
+  bat.phase = 'wait';
+  bat.wait = Infinity; // 돌아올 길은 떼가 함께 정한다(stepRules.turnBats)
+}
+
+// ── 별벌레: 거리를 지키며 돌다가, 멈춰 서서(call) 내 자리로 별을 떨어뜨린다. 별을 만드는 일은 stepRules가 맡는다(starCalls)
+function updateStarbug(state, bug, dt, taunt, slow = 1) {
+  const spec = ENEMIES.starbug;
+  bug.t += dt;
+  if (bug.phase === 'call') {
+    if (bug.t < spec.cast) return;
+    bug.phase = 'walk';
+    bug.t = 0;
+    bug.cooldown = spec.cooldown;
+    const { player } = state;
+    const ahead = spec.starWarn * spec.lead;
+    const [x, y] = smInside(state, player.x + player.vx * ahead, player.y + player.vy * ahead);
+    (state.starCalls ||= []).push({ x, y });
+    return;
+  }
+  bug.cooldown -= dt;
+  const target = taunt || state.player;
+  const dx = target.x - bug.x;
+  const dy = target.y - bug.y;
+  const d = Math.hypot(dx, dy) || 1;
+  bug.facing = dx > 0 ? 1 : -1;
+  if (!taunt && bug.cooldown <= 0 && d <= spec.castRange && state.phase === 'playing') {
+    bug.phase = 'call';
+    bug.t = 0;
+    emit(state, 'starbugCall', { x: bug.x, y: bug.y, id: bug.id });
+    return;
+  }
+  const along = d > spec.keepMax ? 1 : d < spec.keepMin ? -0.85 : 0;
+  const around = along === 1 ? 0 : 0.5 * (bug.id % 2 ? 1 : -1);
+  const mx = (dx / d) * along - (dy / d) * around;
+  const my = (dy / d) * along + (dx / d) * around;
+  const len = Math.max(1, Math.hypot(mx, my));
+  const step = bug.speed * slow * dt;
+  [bug.x, bug.y] = smInside(state, bug.x + (mx / len) * step, bug.y + (my / len) * step);
+}
+
+// ── 거미 알: 움직이지 않는다. 시간이 다 되면 새끼 거미가 나온다(부화는 queenSpider가 맡는다)
+function updateSpiderEgg(state, egg, dt) {
+  egg.t += dt;
+  if (egg.t >= egg.hatch) egg.ready = true;
+}
+
 // ── src/core/flare.js ──
 // v0.26 등대 불길(설계 docs/design/afterlight-v026-story-flare.md §3): "밤 벌레는 불빛에 몰려들고, 불빛에 탄다".
 // 충전된 등대에 사람을 데려오면(lighthouse.burst) 폭발 반경 바깥의 나방이 등대 불로 날아들어 탄다.
@@ -10542,14 +10743,15 @@ function flarePullRadius(burstR, gold = false) {
 
 
 
+
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
 // 종류별 처음 상태
-const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter' });
+const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter', hopper: 'chase', starbug: 'walk', bat: 'chase', spiderEgg: 'walk' });
 // 몸에 닿아도 아프지 않은 적: 빛갉이는 등대만, 부엉이는 주민만 노린다. 중간 보스 접촉은 midboss.js가 맡는다.
 // v0.21: 도깨비불은 터짐(예고된 고리)만 아프다(몸은 떠다니는 불빛).
-const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
+const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 function fieldSlow(enemy, t) {
@@ -10595,8 +10797,8 @@ function spawnEnemy(state, kind, x, y, overrides = {}) {
     kvx: 0,
     kvy: 0,
     // 흔들림 위상(숫자). v0.21 밤거미·도깨비불·멧돼지는 그림 계약의 문자열 상태를 쓴다(beasts.js BEAST_PHASE, 상태 안 시간은 t)
-    phase: BEAST_PHASE[kind] ?? wobble,
-    ...(BEAST_PHASE[kind] ? { t: 0 } : null),
+    phase: BEAST_PHASE[kind] ?? STEP_MOB_PHASE[kind] ?? wobble,
+    ...(BEAST_PHASE[kind] || STEP_MOB_PHASE[kind] ? { t: 0, wobble } : null),
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
@@ -10825,7 +11027,7 @@ function updateEnemies(state, dt) {
     // v0.15 연습 무리: 조는 나방은 움직이지 않고 닿아도 아프지 않다(practice.js가 깨운다).
     if (enemy.practice) continue;
     // v0.31 맞은 순간의 움찔(damage.markHit): 밀리는 것은 위에서 하고, 걷기만 잠깐 멈춘다
-    if (enemy.stagger > 0) {
+    if (enemy.stagger > 0 && enemy.phase !== 'air') { // v0.32 뛰어오른 메뚜기는 허공에 멈추지 않는다
       enemy.stagger -= dt;
       continue;
     }
@@ -10853,7 +11055,8 @@ function updateEnemies(state, dt) {
     }
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare) {
+    // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && enemy.phase !== 'air' && enemy.phase !== 'wait') {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -10884,6 +11087,11 @@ function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadius(state
   else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  // v0.32 단계의 새 몹(stepMobs.js)
+  else if (kind === 'hopper') updateHopper(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'bat') updateBat(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'starbug') updateStarbug(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'spiderEgg') updateSpiderEgg(state, enemy, dt);
 }
 
 // 은실 그물: 안에 들어온 적은 그물이 사라질 때까지 묶인다.
@@ -11194,7 +11402,7 @@ function updateGnawer(state, gnawer, dt, taunt) {
       emit(state, 'gnawStart', { id: gnawer.id, x: gnawer.x, y: gnawer.y });
     }
     gnawer.facing = dx > 0 ? 1 : -1;
-    damageLighthouse(state, (gnawer.gnaw ?? spec.gnawDps) * dt, 'gnaw'); // 습격 떼(raid.js)는 수가 많은 대신 한 마리가 조금씩 갉는다
+    damageLighthouse(state, (gnawer.gnaw ?? spec.gnawDps) * dt, 'gnaw', BEACON.gnawMax * dt); // 습격 떼(raid.js)는 수가 많은 대신 한 마리가 조금씩 갉는다
     return;
   }
   gnawer.state = 'crawl';
@@ -11609,6 +11817,7 @@ function settleEnemyDeaths(state) {
       dropChest(state, enemy.x, enemy.y, false, enemy.aura || null);
       emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id, aura: enemy.aura || null });
     }
+    if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
       // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.
       if (enemy.kind === 'kingBurr') state.stats.midbossDefeatedAt = state.t;
@@ -14033,6 +14242,7 @@ function kitHud(state) {
 
 
 
+
 const caught = [];
 
 function updateLighthouse(state, dt) {
@@ -14307,9 +14517,12 @@ function resolveBank(state) {
     lighthouse.fastCharge = Boolean(state.cards.gifts.song && state.player.lastCrossing === 'pontoon' && state.t - state.player.lastCrossingAt <= GIFTS.song.window);
     if (lighthouse.fastCharge) emit(state, 'songCharge', { x: lighthouse.x, y: lighthouse.y });
     // 회복은 충전된 등대가 터질 때만(최대 10초에 1회). 자주 조금씩 맡기는 퇴화 전략이 회복으로 이득 보지 않게 한다.
-    if (n >= LIGHTHOUSE.healMinVillagers) {
+    // v0.32 단계가 오를수록 더 많이 데려와야 회복한다(3 → 5 → 8 → 10명, 5단계는 회복 없음). 봇이 한 판에 하트를 열댓 개씩 채우니
+    // 몹의 체력을 아무리 올려도 어려워지지 않았다
+    const healMin = stepInfo(state).healMin ?? LIGHTHOUSE.healMinVillagers;
+    if (healMin && n >= healMin) {
       const before = state.player.hearts;
-      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - LIGHTHOUSE.healMinVillagers) / LIGHTHOUSE.healPerExtraVillagers));
+      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - healMin) / LIGHTHOUSE.healPerExtraVillagers));
       healed = state.player.hearts - before;
     }
     // 금빛 판정: 폭발 피해를 주기 전에 반경 안 적 K를 센다. 사람 n과 K가 둘 다 문턱 이상이면 금빛.
@@ -14779,7 +14992,7 @@ function offerPlaceCard(offer, card) {
 // ───────── v0.27 불씨 능력 창(embers.js) ─────────
 // 카드 계약은 그대로 쓴다: kind 'ember', cat 'ember', line = 효과, desc = 어떻게 쓰나, from = 그 능력을 준 보스(없으면 null)
 const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
-const EMBER_OPEN_STEP = 2.8; // 2단계부터는 단계 이름과 규칙 한 줄을 먼저 읽고 나서
+const EMBER_OPEN_STEP = 1.8; // 2단계부터는 단계 이름표가 스치는 동안(자세한 소개는 출동 앞의 ui/stepIntro.js)
 function emberCards(state, exclude = null) {
   return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
 }
@@ -15212,7 +15425,7 @@ function chooseCard(state, id) {
     if (gift && gift.offered >= 2) cards.giftQueue = cards.giftQueue.filter(item => item !== gift);
   }
   state.stats.cards.push({ id, level: state.level, t: Math.round(state.t * 10) / 10 });
-  if (wasForm || kit === 'fuse') { /* 고를 차례(formQueue · draft.want)는 applyForm · applyFuse가 비웠다 */ } else if (kit === 'start' && startPending(state)) state.draft.start = false;
+  if (wasForm || kit === 'fuse') { /* 고를 차례(formQueue · draft.want)는 applyForm · applyFuse가 비웠다 */ } else if (kit === 'start' && startPending(state)) { /* 아래에서 첫 창을 센다 */ }
   else if (wasEmber) state.embers.queue.shift();
   else if (wasGold) {
     cards.pendingGold = Math.max(0, cards.pendingGold - 1);
@@ -15225,7 +15438,11 @@ function chooseCard(state, id) {
   cards.offerForm = null;
   cards.offerKit = null;
   cards.fixedOffer = false;
-  if (kit === 'start') state.draft.start = false; // 첫 판: 첫 레벨업 창에서 고른 무기
+  if (kit === 'start') {
+    // 첫 판은 첫 레벨업 창에서 고른다. v0.32 시작 아이템 '무기 하나 더'는 첫 창이 두 번 열린다
+    state.draft.startPicks = (state.draft.startPicks || 1) - 1;
+    state.draft.start = state.draft.startPicks > 0;
+  }
   emit(state, 'cardChosen', { id, kind: card.kind, cat: card.cat, level: card.level, from: card.from || null, gold: wasGold, ...(card.el ? { el: card.el } : {}) });
   if (shown) emit(state, 'evolved', { id: shown, card: card.kind === 'form' ? evolutionOf(shown, card.form).id : id, form: card.form || 'a', x: state.player.x, y: state.player.y });
   if (windowsPending(state) && !cardsHeld(state)) {
@@ -15509,9 +15726,704 @@ function leapStep(state, b, dt, hold = null) {
   return true;
 }
 
+// ── src/core/stepBoss.js ──
+// v0.32 단계가 오를 때마다 보스가 하나씩 달라진다(수치 config STEP_BOSS). 앞 단계에서 바뀐 것은 뒤 단계에서도 그대로 나온다.
+//   2단계부터 왕밤송이가 세 번 이어서 구른다(midboss.js) · 3단계부터 왕거미가 새끼 거미 대신 알을 낳는다(queenSpider.js, 부화는 여기)
+//   4단계부터 장수풍뎅이가 돌진한 자리에 불이 남는다(boss.js가 dropFire, 닿으면 다친다) · 5단계는 장수풍뎅이가 반쯤 다치면 왕밤송이가 함께 나온다
+// 상태: state.fires = [{ x, y, r, at, until }](그림과 봇이 읽는다) · 사건: eggHatch { x, y, n } · fireDrop { x, y, r, life }
+
+
+
+
+
+
+
+const stepBossOn = (state, key) => stepInfo(state).n >= STEP_BOSS[key].from;
+
+// 다 여문 알에서 새끼 거미가 나온다. 왕거미가 없어지면 남은 알도 사라진다
+function hatchEggs(state) {
+  let ripe = null;
+  const queen = state.director.midboss;
+  const alive = queen && !queen.dead && queen.kind === 'queenSpider';
+  for (const egg of state.enemies) {
+    if (egg.kind !== 'spiderEgg' || egg.dead || (alive && !egg.ready)) continue;
+    egg.dead = true;
+    egg.dissolved = true;
+    if (alive) (ripe ||= []).push(egg);
+  }
+  for (const egg of ripe || []) {
+    const n = STEP_BOSS.eggs.brood;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + egg.x;
+      spawnEnemy(state, 'spiderling', egg.x + Math.cos(a) * 16, egg.y + Math.sin(a) * 12);
+    }
+    emit(state, 'eggHatch', { x: egg.x, y: egg.y, n });
+  }
+}
+
+function dropFire(state, x, y) {
+  const spec = STEP_BOSS.fire;
+  (state.fires ||= []).push({ x, y, r: spec.r, at: state.t + spec.lag, until: state.t + spec.life });
+  emit(state, 'fireDrop', { x, y, r: spec.r, life: spec.life });
+}
+
+function updateBossFires(state) {
+  const fires = state.fires;
+  if (!fires || !fires.length) return;
+  const { player } = state;
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const fire = fires[i];
+    if (state.t >= fire.until) { fires.splice(i, 1); continue; }
+    if (state.t < fire.at) continue;
+    if (dist2(player.x, player.y, fire.x, fire.y) < (fire.r + PLAYER.hurtRadius * 0.4) ** 2) hurtPlayer(state, 'bossFire');
+  }
+}
+
+// ── src/core/queenSpider.js ──
+// v0.21 중간 보스 2 왕거미(6:40, Core-R). 설계: docs/design/afterlight-v021-growth.md §3.2
+// 왕밤송이처럼 적 목록 안의 특별한 적(kind 'queenSpider', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
+// 등장·자리 고정(밀림 없음)·기절 상한·2단계 문턱·몸통 접촉·처치 보상은 midboss.js(왕밤송이와 같은 길)가 맡고, 여기서는 패턴만 한다.
+// 패턴(예고 0.9초 이상): ① 거미줄 부채 fanAim → fan(덩이 5개, 떨어진 자리마다 거미줄 판)
+//   ② 실 당기기 pullAim(예고선 1초) → pull(선 안의 피오를 왕거미 쪽으로 120 끈다) ③ 새끼 거미 6마리 summon(12초마다, 2단계 8초)
+// 체력 50% 아래(2단계)는 거미줄 판이 커지고 소환이 잦아진다.
+// 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
+//   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
+// 이 파일은 midboss.js를 import하지 않는다(midboss.js가 이 파일을 읽는다: 순환 금지).
+
+
+
+
+
+
+
+const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
+
+// 등장할 때 왕거미만의 칸(midboss.spawnMidboss가 overrides에 섞는다)
+function queenSpawnFields() {
+  const spec = MIDBOSS.queenSpider;
+  return { fanCd: spec.fanFirst, pullCd: spec.pullFirst, summonCd: spec.summonFirst, aim: 0, targets: [], tx: 0, ty: 0, pulling: null };
+}
+
+// 2단계에 들어선 순간(midboss.updateMidboss가 한 번 부른다): 곧 한 번 부르고, 그 뒤로 더 자주 부른다
+function queenPhase2(state, mb) {
+  mb.summonCd = Math.min(mb.summonCd, 1.5);
+}
+
+// 기절로 패턴이 끊길 때(midboss.js): 끌던 실을 놓는다
+function queenInterrupt(state, mb) {
+  mb.pulling = null;
+}
+
+function setQueenState(mb, next, time) {
+  mb.state = next;
+  mb.timer = time;
+  mb.timerMax = time;
+}
+
+// 거미줄 판 반지름(2단계면 크다)
+function queenWebR(mb) {
+  const spec = MIDBOSS.queenSpider;
+  return mb.phase2 ? spec.webR2 : spec.webR;
+}
+
+// 한 틱 패턴(기절이 아닐 때 midboss.updateMidboss가 부른다)
+function queenStep(state, mb, dt) {
+  const spec = MIDBOSS.queenSpider;
+  if (mb.state !== 'enter') {
+    // v0.22 성난 보스: 패턴 대기 ×ENRAGE.pace(midboss.midbossPace)
+    const pace = mb.enraged ? 1 / ENRAGE.pace : 1;
+    mb.fanCd -= dt * pace;
+    mb.pullCd -= dt * pace;
+    mb.summonCd -= dt * pace;
+  }
+  mb.timer -= dt;
+  switch (mb.state) {
+    case 'enter':
+      if (mb.timer <= 0) setQueenState(mb, 'walk', 0);
+      break;
+    case 'walk':
+      mb.timer = 0; // 걷기는 시간 제한이 없다(거울 timer가 음수로 흐르지 않게)
+      queenWalk(state, mb, dt);
+      break;
+    case 'fanAim':
+      if (mb.timer <= 0) {
+        setQueenState(mb, 'fan', spec.fanFlight);
+        emit(state, 'midbossFan', { x: mb.x, y: mb.y, targets: mb.targets, r: queenWebR(mb), id: mb.id, kind: mb.kind });
+      }
+      break;
+    case 'fan':
+      // 덩이가 날아가 떨어지면 자리마다 거미줄 판
+      if (mb.timer <= 0) {
+        const r = queenWebR(mb);
+        for (const spot of mb.targets) addWeb(state, spot.x, spot.y, r, spec.webLife);
+        setQueenState(mb, 'recover', spec.recover);
+      }
+      break;
+    case 'pullAim':
+      if (mb.timer <= 0) queenPullFire(state, mb);
+      break;
+    case 'pull':
+      queenPullDrag(state, mb, dt);
+      if (mb.timer <= 0) {
+        mb.pulling = null;
+        setQueenState(mb, 'recover', spec.recover);
+      }
+      break;
+    case 'summon':
+      if (mb.timer <= 0) {
+        queenSummon(state, mb);
+        setQueenState(mb, 'recover', spec.recover);
+      }
+      break;
+    case 'recover':
+    default:
+      if (mb.timer <= 0) setQueenState(mb, 'walk', 0);
+      break;
+  }
+}
+
+// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 실 당기기 > 소환 > 거미줄 부채.
+function queenWalk(state, mb, dt) {
+  const spec = MIDBOSS.queenSpider;
+  const { player } = state;
+  const dx = player.x - mb.x;
+  const dy = player.y - mb.y;
+  const d = Math.hypot(dx, dy) || 1;
+  mb.facing = dx > 0 ? 1 : -1;
+  if (state.phase === 'playing') {
+    if (mb.pullCd <= 0 && d < spec.pullRange - 20) {
+      mb.pullCd = spec.pullEvery;
+      mb.aim = Math.atan2(dy, dx);
+      mb.tx = mb.x + Math.cos(mb.aim) * spec.pullRange;
+      mb.ty = mb.y + Math.sin(mb.aim) * spec.pullRange;
+      setQueenState(mb, 'pullAim', spec.pullTelegraph);
+      emit(state, 'midbossPullAim', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, dur: spec.pullTelegraph, width: spec.pullWidth, id: mb.id, kind: mb.kind });
+      return;
+    }
+    if (mb.summonCd <= 0) {
+      mb.summonCd = mb.phase2 ? spec.summonEvery2 : spec.summonEvery;
+      setQueenState(mb, 'summon', spec.summonTime);
+      emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: spec.summonCount, dur: spec.summonTime, id: mb.id, kind: mb.kind });
+      return;
+    }
+    if (mb.fanCd <= 0 && d < spec.reach) {
+      mb.fanCd = spec.fanEvery;
+      queenAimFan(state, mb, Math.atan2(dy, dx), d);
+      setQueenState(mb, 'fanAim', spec.fanTelegraph);
+      emit(state, 'midbossFanAim', { x: mb.x, y: mb.y, aim: mb.aim, targets: mb.targets, r: queenWebR(mb), dur: spec.fanTelegraph, id: mb.id, kind: mb.kind });
+      return;
+    }
+  }
+  if (d > spec.keep) {
+    const step = Math.min(d - spec.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    mb.x += (dx / d) * step;
+    mb.y += (dy / d) * step;
+  }
+}
+
+// 거미줄 부채: 피오 쪽(aim)을 가운데로 fanSpread 라디안에 덩이 fanCount개. 떨어지는 거리는 피오 거리(fanMin~fanMax).
+// 자리는 예고를 시작할 때 정한다(그림이 예고 동안 떨어질 자리를 그린다).
+function queenAimFan(state, mb, aim, d) {
+  const spec = MIDBOSS.queenSpider;
+  const reach = clamp(d, spec.fanMin, spec.fanMax);
+  const { width, height } = state.world;
+  mb.aim = aim;
+  mb.targets = [];
+  for (let i = 0; i < spec.fanCount; i++) {
+    const a = aim + (spec.fanCount > 1 ? i / (spec.fanCount - 1) - 0.5 : 0) * spec.fanSpread;
+    mb.targets.push({
+      x: Math.round(clamp(mb.x + Math.cos(a) * reach, 20, width - 20) * 10) / 10,
+      y: Math.round(clamp(mb.y + Math.sin(a) * reach, 30, height - 20) * 10) / 10,
+    });
+  }
+}
+
+// 실 당기기: 예고가 끝나는 순간 실이 예고선을 따라 뻗는다. 선 안(pullWidth + 피오 피격 반지름)이면 끌려간다.
+function queenPullFire(state, mb) {
+  const spec = MIDBOSS.queenSpider;
+  const { player } = state;
+  const hit = state.phase === 'playing' && distToSegment(player.x, player.y, mb.x, mb.y, mb.tx, mb.ty) < spec.pullWidth + PLAYER.hurtRadius;
+  mb.pulling = hit ? { left: spec.pullDist } : null;
+  setQueenState(mb, 'pull', spec.pullTime);
+  emit(state, 'midbossPull', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, hit, id: mb.id, kind: mb.kind });
+}
+
+// 끌기: pullTime초 동안 pullDist를 왕거미 쪽으로. 몸 앞 pullStop에서 멈춘다(끌려와 바로 몸에 닿지는 않게). 맵 밖으로는 안 간다.
+function queenPullDrag(state, mb, dt) {
+  const pull = mb.pulling;
+  if (!pull || pull.left <= 0) return;
+  const spec = MIDBOSS.queenSpider;
+  const { player } = state;
+  const dx = mb.x - player.x;
+  const dy = mb.y - player.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const room = d - (mb.radius + spec.pullStop);
+  const step = Math.min(pull.left, (spec.pullDist / spec.pullTime) * dt, Math.max(0, room));
+  if (step <= 0) return;
+  pull.left -= step;
+  player.x = clamp(player.x + (dx / d) * step, 20, state.world.width - 20);
+  player.y = clamp(player.y + (dy / d) * step, 30, state.world.height - 16);
+}
+
+// 새끼 거미 summonCount마리를 둘레 summonR에 고르게 부른다
+// v0.32 3단계부터는 새끼 대신 알을 낳는다: 시간 안에 깨면 새끼가 나오지 않는다(부화는 stepBoss.hatchEggs)
+function layEggs(state, mb) {
+  const spec = STEP_BOSS.eggs;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) alive++;
+  const count = Math.min(spec.count, spec.max - alive);
+  const { width, height } = state.world;
+  const base = state.rng.range(0, Math.PI * 2);
+  for (let i = 0; i < count; i++) {
+    const a = base + (i / spec.count) * Math.PI * 2;
+    spawnEnemy(state, 'spiderEgg', clamp(mb.x + Math.cos(a) * spec.r, 30, width - 30), clamp(mb.y + Math.sin(a) * spec.r, 40, height - 30), { hatch: ENEMIES.spiderEgg.hatch + i * 0.35 });
+  }
+}
+
+function queenSummon(state, mb) {
+  if (stepBossOn(state, 'eggs')) {
+    layEggs(state, mb);
+    return;
+  }
+  const spec = MIDBOSS.queenSpider;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.kind === 'spiderling' && !enemy.dead) alive++;
+  const count = Math.max(0, Math.min(spec.summonCount, QUEEN_SPIDERLING_MAX - alive));
+  const { width, height } = state.world;
+  for (let i = 0; i < count; i++) {
+    const a = mb.aim + (i / spec.summonCount) * Math.PI * 2;
+    spawnEnemy(state, 'spiderling', clamp(mb.x + Math.cos(a) * spec.summonR, 10, width - 10), clamp(mb.y + Math.sin(a) * spec.summonR, 10, height - 10));
+  }
+  mb.summoned = (mb.summoned || 0) + count;
+}
+
+// 피오가 지금 실 예고선 안에 있나(봇·테스트용)
+function inQueenPullLine(state, mb, margin = 0) {
+  if (!mb || mb.state !== 'pullAim') return false;
+  const { player } = state;
+  return distToSegment(player.x, player.y, mb.x, mb.y, mb.tx, mb.ty) < MIDBOSS.queenSpider.pullWidth + PLAYER.hurtRadius + margin;
+}
+
+// ── src/core/midboss.js ──
+// v0.19 중간 보스 왕밤송이(2:45 등장, 쓰러뜨리면 금빛 상자). 설계: docs/design/afterlight-v019-stage1.md §7
+// v0.21(Core-R): 중간 보스가 둘이다 — 3:10 왕밤송이(kingBurr), 6:40 왕거미(queenSpider, 패턴은 queenSpider.js).
+// 등장·자리 고정·기절 상한·2단계 문턱·몸통 접촉·떠나기는 여기서 종류와 상관없이 같은 길로 하고, 패턴만 종류별로 가른다.
+// 처치 보상(금빛 상자 등)은 enemies.settleEnemyDeaths의 enemy.midboss 한 길이다(두 종류 모두).
+// 적 목록(state.enemies) 안의 특별한 적(kind 'kingBurr', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
+// 움직임과 패턴은 여기서만 한다(enemies.updateEnemies는 건너뛴다). 그림·HUD용 상태는 거울 객체 state.midboss(enemies.syncMidboss).
+// 패턴: ① 가시 고리(예고 1초) ② 굴러 돌진(예고선 1.1초) ③ 체력 50% 아래 가시 소용돌이(예고 0.9초 뒤 2초).
+// 밀림(넉백·소용돌이·피격 밀림)은 받지 않고, 기절·얼음·그물·잠은 짧게(stunCap)만 걸린다.
+// 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
+//   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
+// v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
+
+
+
+
+
+
+
+
+
+
+
+
+
+// v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
+function midbossPace(mb) {
+  return mb && mb.enraged ? 1 / ENRAGE.pace : 1;
+}
+
+// v0.20 나루(Core-N): 왕밤송이는 땅 적이다. 피오가 선 기슭에 내려앉고, 강 건너 피오는 돌다리로 돌아 쫓으며, 구르기는 물가에서 멈춘다
+// (예고선도 물가까지만 긋는다). 구를 자리가 MIDBOSS_MIN_ROLL보다 짧으면(강을 마주 보면) 구르지 않고 잠시 뒤 다시 본다.
+const MIDBOSS_MIN_ROLL = 60;
+
+function midbossAlive(state) {
+  const mb = state.director && state.director.midboss;
+  return Boolean(mb && !mb.dead);
+}
+
+// v0.21 종류별 수치: 왕밤송이는 MIDBOSS 위 칸(옛 소비자 그대로), 왕거미는 MIDBOSS.queenSpider
+function midbossSpec(kind) {
+  return kind === 'queenSpider' ? MIDBOSS.queenSpider : MIDBOSS;
+}
+
+// 이름: 왕밤송이 MIDBOSS.name, 새 종류는 작가 문장(GROWTH_COPY.enemies)
+function midbossName(kind) {
+  return kind === 'kingBurr' ? MIDBOSS.name : (GROWTH_COPY.enemies && GROWTH_COPY.enemies[kind]) || MIDBOSS.name;
+}
+
+// 살아 있는 중간 보스가 있으면 나방 생성 배율(종류별 mothScale), 없으면 1
+function midbossMothScale(state) {
+  const mb = state.director && state.director.midboss;
+  if (!mb || mb.dead) return 1;
+  return midbossSpec(mb.kind).mothScale ?? MIDBOSS.mothScale;
+}
+
+// 나루: 몸(반지름 + 10) 전체가 한 기슭 위이고 그 기슭이 피오가 선 기슭인가(피오가 다리 위면 어느 기슭이든). 지형이 없으면 늘 참.
+function midbossLandOk(state, x, y, radius = ENEMIES.kingBurr.radius) {
+  if (!state.terrain) return true;
+  const r = radius + 10;
+  const top = sideOf(state, y - r);
+  const mySide = sideOf(state, state.player.y);
+  return top !== 'river' && top === sideOf(state, y + r) && (mySide === 'river' || top === mySide);
+}
+
+// kind: 'kingBurr'(기본) | 'queenSpider'. 앞 중간 보스가 아직 살아 있으면 보상 없이 떠난 뒤 나온다(director가 먼저 부른다).
+// v0.32 guest(5단계 마지막 싸움): 장수풍뎅이와 함께 나오는 왕밤송이. 체력은 hpScale배이고, 쓰러뜨려도 보스 보상이 없다
+function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale = 1 } = {}) {
+  const spec = ENEMIES[kind];
+  const mspec = midbossSpec(kind);
+  const { player, world, lighthouse } = state;
+  // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
+  const hp = spec.hp * deepScale(state, 'bossHp') * hpScale;
+  // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
+  // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
+  const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
+  const d = mspec.spawnDistance;
+  let x = clamp(player.x, 90, world.width - 90);
+  let y = clamp(player.y - d, 140, world.height - 90);
+  let placed = false;
+  for (let attempt = 0; attempt < 14; attempt++) {
+    const a = base + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.45;
+    const cx = player.x + Math.cos(a) * d;
+    const cy = player.y + Math.sin(a) * d;
+    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > mspec.awayFromLighthouse ** 2 && midbossLandOk(state, cx, cy, spec.radius)) {
+      x = cx;
+      y = cy;
+      placed = true;
+      break;
+    }
+  }
+  if (!placed && state.terrain && !midbossLandOk(state, x, y, spec.radius)) {
+    // 나루 대체 자리: 피오가 선 기슭(다리 위면 등대 쪽 기슭) 안으로 y만 옮긴다
+    const r = spec.radius + 12;
+    let side = sideOf(state, player.y);
+    if (side === 'river') side = sideOf(state, lighthouse.y);
+    y = side === 'north' ? clamp(y, 140, state.terrain.top - r) : clamp(y, state.terrain.bottom + r, world.height - 90);
+  }
+  const name = midbossName(kind);
+  const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
+  const enemy = spawnEnemy(state, kind, x, y, {
+    midboss: true,
+    ...(guest ? { guest } : null),
+    name,
+    hp,
+    maxHp: hp,
+    state: 'enter',
+    timer: mspec.enterTime,
+    timerMax: mspec.enterTime,
+    phase2: false,
+    dirX: 0,
+    dirY: 1,
+    aimX: x,
+    aimY: y,
+    holdX: x,
+    holdY: y,
+    ...own,
+  });
+  state.director.midboss = enemy;
+  // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
+  if (kind === 'kingBurr' && !guest) state.stats.midbossAt = state.t;
+  if (!guest) (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
+  syncMidboss(state);
+  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind, guest });
+  return enemy;
+}
+
+// 보스가 오면 남은 왕밤송이는 보상 없이 굴러 떠난다(보스전과 겹치지 않게).
+function fleeMidboss(state) {
+  const mb = state.director.midboss;
+  if (!mb || mb.dead || mb.guest) return; // v0.32 5단계에서 장수풍뎅이와 함께 나온 왕밤송이는 떠나지 않는다
+  mb.dissolved = true;
+  emit(state, 'midbossLeave', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
+  killEnemy(state, mb, 'dissolve');
+}
+
+function updateMidboss(state, dt) {
+  const mb = state.director.midboss;
+  if (!mb || mb.dead) return;
+  // 바깥에서 민 자리(넉백·소용돌이·피격 밀림)는 되돌린다
+  if (mb.holdX !== undefined) {
+    mb.x = mb.holdX;
+    mb.y = mb.holdY;
+  }
+  mb.kvx = 0;
+  mb.kvy = 0;
+  if (mb.sleep > 0) mb.sleep = Math.min(MIDBOSS.stunCap, Math.max(0, mb.sleep - dt));
+  if (mb.frozenUntil > state.t + MIDBOSS.stunCap) mb.frozenUntil = state.t + MIDBOSS.stunCap;
+  const queen = mb.kind === 'queenSpider';
+  if (!mb.phase2 && mb.hp > 0 && mb.hp <= mb.maxHp * midbossSpec(mb.kind).phase2At) {
+    mb.phase2 = true;
+    if (queen) queenPhase2(state, mb);
+    else mb.spiralCd = MIDBOSS.spiralFirst;
+    emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
+  }
+  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 기절도 경직도 없다
+  if (mb.airborne) {
+    mb.stun = 0;
+    leapStep(state, mb, dt);
+    holdMidboss(mb);
+    return;
+  }
+  // v0.22 껍데기가 깨지면 SHELL.stagger초 경직(기절 상한과 따로): 하던 패턴을 끊고 멈춘다
+  if (shellStaggered(state, mb)) {
+    interruptMidboss(state, mb);
+    holdMidboss(mb);
+    return;
+  }
+  if (midbossStunned(state, mb)) {
+    holdMidboss(mb);
+    return;
+  }
+  if (state.night.acts) {
+    leapWait(mb, dt, midbossPace(mb));
+    if (isLeaping(mb) || (mb.state === 'walk' && leapStart(state, mb))) {
+      leapStep(state, mb, dt);
+      holdMidboss(mb);
+      return;
+    }
+  }
+  const { player } = state;
+  // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
+  if (queen) {
+    queenStep(state, mb, dt);
+    midbossTouch(state, mb);
+    holdMidboss(mb);
+    return;
+  }
+  if (mb.state !== 'enter') {
+    const pace = midbossPace(mb);
+    mb.novaCd -= dt * pace;
+    mb.chargeCd -= dt * pace;
+    if (mb.phase2) mb.spiralCd -= dt * pace;
+  }
+  mb.timer -= dt;
+  switch (mb.state) {
+    case 'enter':
+      if (mb.timer <= 0) setMidbossState(mb, 'walk', 0);
+      break;
+    case 'walk':
+      mb.timer = 0; // 걷기는 시간 제한이 없다(거울 timer가 음수로 흐르지 않게)
+      midbossWalk(state, mb, dt);
+      break;
+    case 'novaCharge':
+      if (mb.timer <= 0) {
+        fireSpines(state, mb.x, mb.y, MIDBOSS.novaCount, mb.aim ?? 0, 'kingBurr');
+        emit(state, 'midbossNova', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, id: mb.id });
+        setMidbossState(mb, 'recover', MIDBOSS.novaRecover);
+      }
+      break;
+    case 'rollAim':
+      if (mb.timer <= 0) {
+        setMidbossState(mb, 'roll', mb.rollLength / MIDBOSS.chargeSpeed);
+        mb.hitDone = false;
+        emit(state, 'midbossRoll', { x: mb.x, y: mb.y, dirX: mb.dirX, dirY: mb.dirY, id: mb.id });
+      }
+      break;
+    case 'roll': {
+      const fromX = mb.x;
+      const fromY = mb.y;
+      const step = Math.min(MIDBOSS.chargeSpeed * dt, Math.max(0, mb.rollLength - (mb.rolled || 0)));
+      mb.x += mb.dirX * step;
+      mb.y += mb.dirY * step;
+      mb.rolled = (mb.rolled || 0) + step;
+      mb.x = clamp(mb.x, mb.radius, state.world.width - mb.radius);
+      mb.y = clamp(mb.y, mb.radius, state.world.height - mb.radius);
+      // 나루: 예고선이 물가에서 끝나므로 물에 닿을 일은 없지만, 닿으면 그 자리에서 멈춘다(안전장치)
+      if (state.terrain && settle(state, mb, fromX, fromY, TERRAIN_GROUND)) mb.rolled = mb.rollLength;
+      // 굴러가는 몸에 닿으면 하트 1(한 번만)
+      if (!mb.hitDone && distToSegment(player.x, player.y, fromX, fromY, mb.x, mb.y) < mb.radius + PLAYER.hurtRadius) {
+        mb.hitDone = true;
+        hurtPlayer(state, 'kingBurrRoll');
+      }
+      if (mb.timer <= 0 || mb.rolled >= mb.rollLength - 0.01) {
+        mb.rolled = 0;
+        // v0.32 2단계부터는 멈추지 않고 방향을 바꿔 이어서 구른다
+        mb.rollsLeft = (mb.rollsLeft || 1) - 1;
+        const dx = player.x - mb.x;
+        const dy = player.y - mb.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (!(mb.rollsLeft > 0 && state.phase === 'playing' && beginMidbossRoll(state, mb, dx / d, dy / d, STEP_BOSS.rolls.telegraph))) setMidbossState(mb, 'recover', MIDBOSS.recover);
+      }
+      break;
+    }
+    case 'spiralCharge':
+      if (mb.timer <= 0) {
+        setMidbossState(mb, 'spiral', MIDBOSS.spiralTime);
+        mb.volleyIn = 0;
+        emit(state, 'midbossSpiral', { x: mb.x, y: mb.y, dur: MIDBOSS.spiralTime, id: mb.id });
+      }
+      break;
+    case 'spiral':
+      mb.volleyIn -= dt;
+      while (mb.volleyIn <= 0 && mb.timer > -dt) {
+        for (let k = 0; k < MIDBOSS.spiralArms; k++) fireSpine(state, mb.x, mb.y, mb.spiralAngle + (k / MIDBOSS.spiralArms) * Math.PI * 2, 'kingBurr');
+        mb.spiralAngle += MIDBOSS.spiralTurn;
+        mb.volleyIn += MIDBOSS.spiralGap;
+      }
+      if (mb.timer <= 0) setMidbossState(mb, 'recover', MIDBOSS.recover);
+      break;
+    case 'recover':
+    default:
+      if (mb.timer <= 0) setMidbossState(mb, 'walk', 0);
+      break;
+  }
+  midbossTouch(state, mb);
+  holdMidboss(mb);
+}
+
+// 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
+function midbossTouch(state, mb) {
+  if (mb.state === 'enter' || mb.state === 'roll') return;
+  const { player } = state;
+  const r = mb.radius + PLAYER.hurtRadius;
+  if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);
+}
+
+function setMidbossState(mb, next, time) {
+  mb.state = next;
+  mb.timer = time;
+  mb.timerMax = time;
+}
+
+function holdMidboss(mb) {
+  mb.holdX = mb.x;
+  mb.holdY = mb.y;
+}
+
+// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 돌진 > 소용돌이 > 가시 고리.
+function midbossWalk(state, mb, dt) {
+  const { player } = state;
+  const dx = player.x - mb.x;
+  const dy = player.y - mb.y;
+  const d = Math.hypot(dx, dy) || 1;
+  mb.facing = dx > 0 ? 1 : -1;
+  if (mb.chargeCd <= 0 && d < MIDBOSS.chargeRange && beginMidbossRoll(state, mb, dx / d, dy / d)) {
+    mb.rollsLeft = stepInfo(state).n >= STEP_BOSS.rolls.from ? STEP_BOSS.rolls.count : 1;
+    return;
+  }
+  if (mb.phase2 && mb.spiralCd <= 0 && d < MIDBOSS.reach) {
+    mb.spiralCd = MIDBOSS.spiralEvery;
+    mb.spiralAngle = state.rng.range(0, Math.PI * 2);
+    setMidbossState(mb, 'spiralCharge', MIDBOSS.spiralTelegraph);
+    emit(state, 'midbossSpiralCharge', { x: mb.x, y: mb.y, dur: MIDBOSS.spiralTelegraph, id: mb.id });
+    return;
+  }
+  if (mb.novaCd <= 0 && d < MIDBOSS.reach) {
+    mb.novaCd = MIDBOSS.novaEvery;
+    // 가시 각은 예고를 시작할 때 정한다(아트가 예고 동안 16갈래 차선을 그린다, 밤송이 burr.aim과 같은 규칙)
+    mb.aim = state.rng.range(0, (Math.PI * 2) / MIDBOSS.novaCount);
+    setMidbossState(mb, 'novaCharge', MIDBOSS.novaTelegraph);
+    emit(state, 'midbossNovaCharge', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, dur: MIDBOSS.novaTelegraph, id: mb.id });
+    return;
+  }
+  if (d > MIDBOSS.keep) {
+    const step = Math.min(d - MIDBOSS.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    if (state.terrain) {
+      midbossGroundStep(state, mb, step, dt);
+      return;
+    }
+    mb.x += (dx / d) * step;
+    mb.y += (dy / d) * step;
+  }
+}
+
+// 나루 걷기: 강 건너 피오는 돌다리로 돌아 쫓는다(땅 적 경로 groundTarget, 조용히). 물에 막히면 기슭을 따라 미끄러진다.
+// 적 목록의 서성임 시간(stallT)은 updateEnemies가 중간 보스를 건너뛰어 줄지 않으므로 여기서 줄인다.
+function midbossGroundStep(state, mb, step, dt) {
+  if (mb.stallT > 0) mb.stallT = Math.max(0, mb.stallT - dt);
+  const { player } = state;
+  const goal = groundTarget(state, mb, player.x, player.y, true);
+  if (goal.stalled) return;
+  const gx = goal.x - mb.x;
+  const gy = goal.y - mb.y;
+  const gd = Math.hypot(gx, gy);
+  if (gd < 1e-6) return;
+  const px = mb.x;
+  const py = mb.y;
+  const s = Math.min(step, gd);
+  mb.x += (gx / gd) * s;
+  mb.y += (gy / gd) * s;
+  settle(state, mb, px, py, TERRAIN_GROUND);
+}
+
+// 나루: (x, y)에서 (dirX, dirY)로 limit까지 가며 물(땅 적에게 막힌 곳)에 닿기 전까지의 거리(몸 가운데 기준, 10 여유)
+function midbossWaterRunway(state, x, y, dirX, dirY, limit) {
+  const stepLen = 6;
+  for (let s = stepLen; s <= limit + stepLen; s += stepLen) {
+    const at = Math.min(s, limit);
+    if (blocked(state, x + dirX * at, y + dirY * at, TERRAIN_GROUND)) return Math.max(0, at - stepLen - 10);
+  }
+  return limit;
+}
+
+// 돌진 예고: 지금 피오 쪽으로 방향을 고정하고, 실제로 구를 거리(맵 끝까지 또는 속도×시간)만큼 예고선을 긋는다.
+// 나루는 물가까지만 구른다. 그 거리가 MIDBOSS_MIN_ROLL보다 짧으면 구르지 않고 1초 뒤 다시 본다(false).
+function beginMidbossRoll(state, mb, dirX, dirY, telegraph = MIDBOSS.chargeTelegraph) {
+  const { world } = state;
+  const full = MIDBOSS.chargeSpeed * MIDBOSS.chargeTime;
+  let room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
+  if (state.terrain) {
+    room = Math.min(room, midbossWaterRunway(state, mb.x, mb.y, dirX, dirY, full));
+    if (room < MIDBOSS_MIN_ROLL) {
+      mb.chargeCd = 1;
+      return false;
+    }
+  }
+  mb.dirX = dirX;
+  mb.dirY = dirY;
+  mb.rollLength = Math.max(0, Math.min(full, room));
+  mb.rolled = 0;
+  mb.aimX = mb.x + dirX * mb.rollLength;
+  mb.aimY = mb.y + dirY * mb.rollLength;
+  mb.chargeCd = MIDBOSS.chargeEvery;
+  setMidbossState(mb, 'rollAim', telegraph);
+  emit(state, 'midbossCharge', { x: mb.x, y: mb.y, tx: mb.aimX, ty: mb.aimY, dur: telegraph, width: mb.radius * 2, id: mb.id });
+  return true;
+}
+
+// (x, y)에서 (dx, dy) 방향으로 맵 안(반지름 r 여유)에 머물 수 있는 거리
+function midbossRunway(x, y, dx, dy, world, r) {
+  let t = Infinity;
+  if (dx > 1e-6) t = Math.min(t, (world.width - r - x) / dx);
+  else if (dx < -1e-6) t = Math.min(t, (r - x) / dx);
+  if (dy > 1e-6) t = Math.min(t, (world.height - r - y) / dy);
+  else if (dy < -1e-6) t = Math.min(t, (r - y) / dy);
+  return Math.max(0, t);
+}
+
+// 하던 패턴을 끊고 걷기로 돌린다(기절·껍데기 경직 공통)
+function interruptMidboss(state, mb) {
+  if (mb.state === 'walk' || mb.state === 'enter') return;
+  if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
+  mb.rolled = 0;
+  if (mb.state === 'leapCrouch') mb.leapCd = Math.max(mb.leapCd, 1.5);
+  if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
+  setMidbossState(mb, 'walk', 0);
+}
+
+// 기절·얼음·그물·잠: 한 번에 stunCap초까지만 걸리고, 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다. 걸리면 하던 패턴은 끊긴다.
+function midbossStunned(state, mb) {
+  if (!(mb.stun > 0)) return false;
+  if (mb.stunEnd === undefined || state.t >= mb.stunEnd) {
+    if (state.t < (mb.stunImmuneUntil || 0)) {
+      mb.stun = 0;
+      return false;
+    }
+    mb.stunEnd = state.t + Math.min(mb.stun, MIDBOSS.stunCap);
+    mb.stunImmuneUntil = mb.stunEnd + MIDBOSS.stunImmune;
+    interruptMidboss(state, mb);
+  }
+  mb.stun = Math.max(0, mb.stunEnd - state.t);
+  return mb.stun > 0;
+}
+
 // ── src/core/boss.js ──
 // 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
 // 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
+
+
 
 
 
@@ -15719,6 +16631,14 @@ function updateBoss(state, dt) {
     boss.y += boss.dirY * step;
     const hitWall = arenaClamp(boss);
     chargeCollisions(state, boss, startX, startY);
+    // v0.32 4단계부터 돌진한 길에 불이 남는다
+    if (stepBossOn(state, 'fire')) {
+      boss.fireGap = (boss.fireGap || 0) + step;
+      if (boss.fireGap >= STEP_BOSS.fire.every) {
+        boss.fireGap = 0;
+        dropFire(state, boss.x, boss.y);
+      }
+    }
     const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + BOSS.stoneRadius) ** 2);
     if (stone) {
       stone.hits += 1;
@@ -15790,6 +16710,8 @@ function enterPhase2(state, boss) {
     spawnEnemy(state, 'moth', boss.x + Math.cos(angle) * 90, boss.y + Math.sin(angle) * 70);
   }
   emit(state, 'bossPhase2', { x: boss.x, y: boss.y });
+  // v0.32 5단계 마지막 싸움: 왕밤송이가 함께 나온다
+  if (stepBossOn(state, 'duo') && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, 'kingBurr', { guest: true, hpScale: STEP_BOSS.duo.hp });
 }
 
 function defeatBoss(state, boss) {
@@ -15803,6 +16725,7 @@ function defeatBoss(state, boss) {
     killEnemy(state, enemy, 'dissolve');
   }
   state.hazards.length = 0;
+  if (state.fires) state.fires.length = 0;
   if (state.enemyShots) state.enemyShots.length = 0;
   // 우리가 깨지고 누리가 줄 맨 앞(피오 바로 뒤)에 선다.
   let nx = boss.x;
@@ -16104,617 +17027,6 @@ function updateHeron(state, dt) {
       }
     }
   }
-}
-
-// ── src/core/queenSpider.js ──
-// v0.21 중간 보스 2 왕거미(6:40, Core-R). 설계: docs/design/afterlight-v021-growth.md §3.2
-// 왕밤송이처럼 적 목록 안의 특별한 적(kind 'queenSpider', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
-// 등장·자리 고정(밀림 없음)·기절 상한·2단계 문턱·몸통 접촉·처치 보상은 midboss.js(왕밤송이와 같은 길)가 맡고, 여기서는 패턴만 한다.
-// 패턴(예고 0.9초 이상): ① 거미줄 부채 fanAim → fan(덩이 5개, 떨어진 자리마다 거미줄 판)
-//   ② 실 당기기 pullAim(예고선 1초) → pull(선 안의 피오를 왕거미 쪽으로 120 끈다) ③ 새끼 거미 6마리 summon(12초마다, 2단계 8초)
-// 체력 50% 아래(2단계)는 거미줄 판이 커지고 소환이 잦아진다.
-// 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
-//   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
-// 이 파일은 midboss.js를 import하지 않는다(midboss.js가 이 파일을 읽는다: 순환 금지).
-
-
-
-
-
-
-const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
-
-// 등장할 때 왕거미만의 칸(midboss.spawnMidboss가 overrides에 섞는다)
-function queenSpawnFields() {
-  const spec = MIDBOSS.queenSpider;
-  return { fanCd: spec.fanFirst, pullCd: spec.pullFirst, summonCd: spec.summonFirst, aim: 0, targets: [], tx: 0, ty: 0, pulling: null };
-}
-
-// 2단계에 들어선 순간(midboss.updateMidboss가 한 번 부른다): 곧 한 번 부르고, 그 뒤로 더 자주 부른다
-function queenPhase2(state, mb) {
-  mb.summonCd = Math.min(mb.summonCd, 1.5);
-}
-
-// 기절로 패턴이 끊길 때(midboss.js): 끌던 실을 놓는다
-function queenInterrupt(state, mb) {
-  mb.pulling = null;
-}
-
-function setQueenState(mb, next, time) {
-  mb.state = next;
-  mb.timer = time;
-  mb.timerMax = time;
-}
-
-// 거미줄 판 반지름(2단계면 크다)
-function queenWebR(mb) {
-  const spec = MIDBOSS.queenSpider;
-  return mb.phase2 ? spec.webR2 : spec.webR;
-}
-
-// 한 틱 패턴(기절이 아닐 때 midboss.updateMidboss가 부른다)
-function queenStep(state, mb, dt) {
-  const spec = MIDBOSS.queenSpider;
-  if (mb.state !== 'enter') {
-    // v0.22 성난 보스: 패턴 대기 ×ENRAGE.pace(midboss.midbossPace)
-    const pace = mb.enraged ? 1 / ENRAGE.pace : 1;
-    mb.fanCd -= dt * pace;
-    mb.pullCd -= dt * pace;
-    mb.summonCd -= dt * pace;
-  }
-  mb.timer -= dt;
-  switch (mb.state) {
-    case 'enter':
-      if (mb.timer <= 0) setQueenState(mb, 'walk', 0);
-      break;
-    case 'walk':
-      mb.timer = 0; // 걷기는 시간 제한이 없다(거울 timer가 음수로 흐르지 않게)
-      queenWalk(state, mb, dt);
-      break;
-    case 'fanAim':
-      if (mb.timer <= 0) {
-        setQueenState(mb, 'fan', spec.fanFlight);
-        emit(state, 'midbossFan', { x: mb.x, y: mb.y, targets: mb.targets, r: queenWebR(mb), id: mb.id, kind: mb.kind });
-      }
-      break;
-    case 'fan':
-      // 덩이가 날아가 떨어지면 자리마다 거미줄 판
-      if (mb.timer <= 0) {
-        const r = queenWebR(mb);
-        for (const spot of mb.targets) addWeb(state, spot.x, spot.y, r, spec.webLife);
-        setQueenState(mb, 'recover', spec.recover);
-      }
-      break;
-    case 'pullAim':
-      if (mb.timer <= 0) queenPullFire(state, mb);
-      break;
-    case 'pull':
-      queenPullDrag(state, mb, dt);
-      if (mb.timer <= 0) {
-        mb.pulling = null;
-        setQueenState(mb, 'recover', spec.recover);
-      }
-      break;
-    case 'summon':
-      if (mb.timer <= 0) {
-        queenSummon(state, mb);
-        setQueenState(mb, 'recover', spec.recover);
-      }
-      break;
-    case 'recover':
-    default:
-      if (mb.timer <= 0) setQueenState(mb, 'walk', 0);
-      break;
-  }
-}
-
-// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 실 당기기 > 소환 > 거미줄 부채.
-function queenWalk(state, mb, dt) {
-  const spec = MIDBOSS.queenSpider;
-  const { player } = state;
-  const dx = player.x - mb.x;
-  const dy = player.y - mb.y;
-  const d = Math.hypot(dx, dy) || 1;
-  mb.facing = dx > 0 ? 1 : -1;
-  if (state.phase === 'playing') {
-    if (mb.pullCd <= 0 && d < spec.pullRange - 20) {
-      mb.pullCd = spec.pullEvery;
-      mb.aim = Math.atan2(dy, dx);
-      mb.tx = mb.x + Math.cos(mb.aim) * spec.pullRange;
-      mb.ty = mb.y + Math.sin(mb.aim) * spec.pullRange;
-      setQueenState(mb, 'pullAim', spec.pullTelegraph);
-      emit(state, 'midbossPullAim', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, dur: spec.pullTelegraph, width: spec.pullWidth, id: mb.id, kind: mb.kind });
-      return;
-    }
-    if (mb.summonCd <= 0) {
-      mb.summonCd = mb.phase2 ? spec.summonEvery2 : spec.summonEvery;
-      setQueenState(mb, 'summon', spec.summonTime);
-      emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: spec.summonCount, dur: spec.summonTime, id: mb.id, kind: mb.kind });
-      return;
-    }
-    if (mb.fanCd <= 0 && d < spec.reach) {
-      mb.fanCd = spec.fanEvery;
-      queenAimFan(state, mb, Math.atan2(dy, dx), d);
-      setQueenState(mb, 'fanAim', spec.fanTelegraph);
-      emit(state, 'midbossFanAim', { x: mb.x, y: mb.y, aim: mb.aim, targets: mb.targets, r: queenWebR(mb), dur: spec.fanTelegraph, id: mb.id, kind: mb.kind });
-      return;
-    }
-  }
-  if (d > spec.keep) {
-    const step = Math.min(d - spec.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
-    mb.x += (dx / d) * step;
-    mb.y += (dy / d) * step;
-  }
-}
-
-// 거미줄 부채: 피오 쪽(aim)을 가운데로 fanSpread 라디안에 덩이 fanCount개. 떨어지는 거리는 피오 거리(fanMin~fanMax).
-// 자리는 예고를 시작할 때 정한다(그림이 예고 동안 떨어질 자리를 그린다).
-function queenAimFan(state, mb, aim, d) {
-  const spec = MIDBOSS.queenSpider;
-  const reach = clamp(d, spec.fanMin, spec.fanMax);
-  const { width, height } = state.world;
-  mb.aim = aim;
-  mb.targets = [];
-  for (let i = 0; i < spec.fanCount; i++) {
-    const a = aim + (spec.fanCount > 1 ? i / (spec.fanCount - 1) - 0.5 : 0) * spec.fanSpread;
-    mb.targets.push({
-      x: Math.round(clamp(mb.x + Math.cos(a) * reach, 20, width - 20) * 10) / 10,
-      y: Math.round(clamp(mb.y + Math.sin(a) * reach, 30, height - 20) * 10) / 10,
-    });
-  }
-}
-
-// 실 당기기: 예고가 끝나는 순간 실이 예고선을 따라 뻗는다. 선 안(pullWidth + 피오 피격 반지름)이면 끌려간다.
-function queenPullFire(state, mb) {
-  const spec = MIDBOSS.queenSpider;
-  const { player } = state;
-  const hit = state.phase === 'playing' && distToSegment(player.x, player.y, mb.x, mb.y, mb.tx, mb.ty) < spec.pullWidth + PLAYER.hurtRadius;
-  mb.pulling = hit ? { left: spec.pullDist } : null;
-  setQueenState(mb, 'pull', spec.pullTime);
-  emit(state, 'midbossPull', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, hit, id: mb.id, kind: mb.kind });
-}
-
-// 끌기: pullTime초 동안 pullDist를 왕거미 쪽으로. 몸 앞 pullStop에서 멈춘다(끌려와 바로 몸에 닿지는 않게). 맵 밖으로는 안 간다.
-function queenPullDrag(state, mb, dt) {
-  const pull = mb.pulling;
-  if (!pull || pull.left <= 0) return;
-  const spec = MIDBOSS.queenSpider;
-  const { player } = state;
-  const dx = mb.x - player.x;
-  const dy = mb.y - player.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const room = d - (mb.radius + spec.pullStop);
-  const step = Math.min(pull.left, (spec.pullDist / spec.pullTime) * dt, Math.max(0, room));
-  if (step <= 0) return;
-  pull.left -= step;
-  player.x = clamp(player.x + (dx / d) * step, 20, state.world.width - 20);
-  player.y = clamp(player.y + (dy / d) * step, 30, state.world.height - 16);
-}
-
-// 새끼 거미 summonCount마리를 둘레 summonR에 고르게 부른다
-function queenSummon(state, mb) {
-  const spec = MIDBOSS.queenSpider;
-  let alive = 0;
-  for (const enemy of state.enemies) if (enemy.kind === 'spiderling' && !enemy.dead) alive++;
-  const count = Math.max(0, Math.min(spec.summonCount, QUEEN_SPIDERLING_MAX - alive));
-  const { width, height } = state.world;
-  for (let i = 0; i < count; i++) {
-    const a = mb.aim + (i / spec.summonCount) * Math.PI * 2;
-    spawnEnemy(state, 'spiderling', clamp(mb.x + Math.cos(a) * spec.summonR, 10, width - 10), clamp(mb.y + Math.sin(a) * spec.summonR, 10, height - 10));
-  }
-  mb.summoned = (mb.summoned || 0) + count;
-}
-
-// 피오가 지금 실 예고선 안에 있나(봇·테스트용)
-function inQueenPullLine(state, mb, margin = 0) {
-  if (!mb || mb.state !== 'pullAim') return false;
-  const { player } = state;
-  return distToSegment(player.x, player.y, mb.x, mb.y, mb.tx, mb.ty) < MIDBOSS.queenSpider.pullWidth + PLAYER.hurtRadius + margin;
-}
-
-// ── src/core/midboss.js ──
-// v0.19 중간 보스 왕밤송이(2:45 등장, 쓰러뜨리면 금빛 상자). 설계: docs/design/afterlight-v019-stage1.md §7
-// v0.21(Core-R): 중간 보스가 둘이다 — 3:10 왕밤송이(kingBurr), 6:40 왕거미(queenSpider, 패턴은 queenSpider.js).
-// 등장·자리 고정·기절 상한·2단계 문턱·몸통 접촉·떠나기는 여기서 종류와 상관없이 같은 길로 하고, 패턴만 종류별로 가른다.
-// 처치 보상(금빛 상자 등)은 enemies.settleEnemyDeaths의 enemy.midboss 한 길이다(두 종류 모두).
-// 적 목록(state.enemies) 안의 특별한 적(kind 'kingBurr', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
-// 움직임과 패턴은 여기서만 한다(enemies.updateEnemies는 건너뛴다). 그림·HUD용 상태는 거울 객체 state.midboss(enemies.syncMidboss).
-// 패턴: ① 가시 고리(예고 1초) ② 굴러 돌진(예고선 1.1초) ③ 체력 50% 아래 가시 소용돌이(예고 0.9초 뒤 2초).
-// 밀림(넉백·소용돌이·피격 밀림)은 받지 않고, 기절·얼음·그물·잠은 짧게(stunCap)만 걸린다.
-// 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
-//   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
-// v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
-
-
-
-
-
-
-
-
-
-
-
-
-
-// v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
-function midbossPace(mb) {
-  return mb && mb.enraged ? 1 / ENRAGE.pace : 1;
-}
-
-// v0.20 나루(Core-N): 왕밤송이는 땅 적이다. 피오가 선 기슭에 내려앉고, 강 건너 피오는 돌다리로 돌아 쫓으며, 구르기는 물가에서 멈춘다
-// (예고선도 물가까지만 긋는다). 구를 자리가 MIDBOSS_MIN_ROLL보다 짧으면(강을 마주 보면) 구르지 않고 잠시 뒤 다시 본다.
-const MIDBOSS_MIN_ROLL = 60;
-
-function midbossAlive(state) {
-  const mb = state.director && state.director.midboss;
-  return Boolean(mb && !mb.dead);
-}
-
-// v0.21 종류별 수치: 왕밤송이는 MIDBOSS 위 칸(옛 소비자 그대로), 왕거미는 MIDBOSS.queenSpider
-function midbossSpec(kind) {
-  return kind === 'queenSpider' ? MIDBOSS.queenSpider : MIDBOSS;
-}
-
-// 이름: 왕밤송이 MIDBOSS.name, 새 종류는 작가 문장(GROWTH_COPY.enemies)
-function midbossName(kind) {
-  return kind === 'kingBurr' ? MIDBOSS.name : (GROWTH_COPY.enemies && GROWTH_COPY.enemies[kind]) || MIDBOSS.name;
-}
-
-// 살아 있는 중간 보스가 있으면 나방 생성 배율(종류별 mothScale), 없으면 1
-function midbossMothScale(state) {
-  const mb = state.director && state.director.midboss;
-  if (!mb || mb.dead) return 1;
-  return midbossSpec(mb.kind).mothScale ?? MIDBOSS.mothScale;
-}
-
-// 나루: 몸(반지름 + 10) 전체가 한 기슭 위이고 그 기슭이 피오가 선 기슭인가(피오가 다리 위면 어느 기슭이든). 지형이 없으면 늘 참.
-function midbossLandOk(state, x, y, radius = ENEMIES.kingBurr.radius) {
-  if (!state.terrain) return true;
-  const r = radius + 10;
-  const top = sideOf(state, y - r);
-  const mySide = sideOf(state, state.player.y);
-  return top !== 'river' && top === sideOf(state, y + r) && (mySide === 'river' || top === mySide);
-}
-
-// kind: 'kingBurr'(기본) | 'queenSpider'. 앞 중간 보스가 아직 살아 있으면 보상 없이 떠난 뒤 나온다(director가 먼저 부른다).
-function spawnMidboss(state, kind = 'kingBurr') {
-  const spec = ENEMIES[kind];
-  const mspec = midbossSpec(kind);
-  const { player, world, lighthouse } = state;
-  // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
-  const hp = spec.hp * deepScale(state, 'bossHp');
-  // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
-  // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
-  const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
-  const d = mspec.spawnDistance;
-  let x = clamp(player.x, 90, world.width - 90);
-  let y = clamp(player.y - d, 140, world.height - 90);
-  let placed = false;
-  for (let attempt = 0; attempt < 14; attempt++) {
-    const a = base + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.45;
-    const cx = player.x + Math.cos(a) * d;
-    const cy = player.y + Math.sin(a) * d;
-    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > mspec.awayFromLighthouse ** 2 && midbossLandOk(state, cx, cy, spec.radius)) {
-      x = cx;
-      y = cy;
-      placed = true;
-      break;
-    }
-  }
-  if (!placed && state.terrain && !midbossLandOk(state, x, y, spec.radius)) {
-    // 나루 대체 자리: 피오가 선 기슭(다리 위면 등대 쪽 기슭) 안으로 y만 옮긴다
-    const r = spec.radius + 12;
-    let side = sideOf(state, player.y);
-    if (side === 'river') side = sideOf(state, lighthouse.y);
-    y = side === 'north' ? clamp(y, 140, state.terrain.top - r) : clamp(y, state.terrain.bottom + r, world.height - 90);
-  }
-  const name = midbossName(kind);
-  const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
-  const enemy = spawnEnemy(state, kind, x, y, {
-    midboss: true,
-    name,
-    hp,
-    maxHp: hp,
-    state: 'enter',
-    timer: mspec.enterTime,
-    timerMax: mspec.enterTime,
-    phase2: false,
-    dirX: 0,
-    dirY: 1,
-    aimX: x,
-    aimY: y,
-    holdX: x,
-    holdY: y,
-    ...own,
-  });
-  state.director.midboss = enemy;
-  // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
-  if (kind === 'kingBurr') state.stats.midbossAt = state.t;
-  (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
-  syncMidboss(state);
-  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind });
-  return enemy;
-}
-
-// 보스가 오면 남은 왕밤송이는 보상 없이 굴러 떠난다(보스전과 겹치지 않게).
-function fleeMidboss(state) {
-  const mb = state.director.midboss;
-  if (!mb || mb.dead) return;
-  mb.dissolved = true;
-  emit(state, 'midbossLeave', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
-  killEnemy(state, mb, 'dissolve');
-}
-
-function updateMidboss(state, dt) {
-  const mb = state.director.midboss;
-  if (!mb || mb.dead) return;
-  // 바깥에서 민 자리(넉백·소용돌이·피격 밀림)는 되돌린다
-  if (mb.holdX !== undefined) {
-    mb.x = mb.holdX;
-    mb.y = mb.holdY;
-  }
-  mb.kvx = 0;
-  mb.kvy = 0;
-  if (mb.sleep > 0) mb.sleep = Math.min(MIDBOSS.stunCap, Math.max(0, mb.sleep - dt));
-  if (mb.frozenUntil > state.t + MIDBOSS.stunCap) mb.frozenUntil = state.t + MIDBOSS.stunCap;
-  const queen = mb.kind === 'queenSpider';
-  if (!mb.phase2 && mb.hp > 0 && mb.hp <= mb.maxHp * midbossSpec(mb.kind).phase2At) {
-    mb.phase2 = true;
-    if (queen) queenPhase2(state, mb);
-    else mb.spiralCd = MIDBOSS.spiralFirst;
-    emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
-  }
-  // v0.27 내려찍기(bossLeap.js): 뜬 동안은 기절도 경직도 없다
-  if (mb.airborne) {
-    mb.stun = 0;
-    leapStep(state, mb, dt);
-    holdMidboss(mb);
-    return;
-  }
-  // v0.22 껍데기가 깨지면 SHELL.stagger초 경직(기절 상한과 따로): 하던 패턴을 끊고 멈춘다
-  if (shellStaggered(state, mb)) {
-    interruptMidboss(state, mb);
-    holdMidboss(mb);
-    return;
-  }
-  if (midbossStunned(state, mb)) {
-    holdMidboss(mb);
-    return;
-  }
-  if (state.night.acts) {
-    leapWait(mb, dt, midbossPace(mb));
-    if (isLeaping(mb) || (mb.state === 'walk' && leapStart(state, mb))) {
-      leapStep(state, mb, dt);
-      holdMidboss(mb);
-      return;
-    }
-  }
-  const { player } = state;
-  // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
-  if (queen) {
-    queenStep(state, mb, dt);
-    midbossTouch(state, mb);
-    holdMidboss(mb);
-    return;
-  }
-  if (mb.state !== 'enter') {
-    const pace = midbossPace(mb);
-    mb.novaCd -= dt * pace;
-    mb.chargeCd -= dt * pace;
-    if (mb.phase2) mb.spiralCd -= dt * pace;
-  }
-  mb.timer -= dt;
-  switch (mb.state) {
-    case 'enter':
-      if (mb.timer <= 0) setMidbossState(mb, 'walk', 0);
-      break;
-    case 'walk':
-      mb.timer = 0; // 걷기는 시간 제한이 없다(거울 timer가 음수로 흐르지 않게)
-      midbossWalk(state, mb, dt);
-      break;
-    case 'novaCharge':
-      if (mb.timer <= 0) {
-        fireSpines(state, mb.x, mb.y, MIDBOSS.novaCount, mb.aim ?? 0, 'kingBurr');
-        emit(state, 'midbossNova', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, id: mb.id });
-        setMidbossState(mb, 'recover', MIDBOSS.novaRecover);
-      }
-      break;
-    case 'rollAim':
-      if (mb.timer <= 0) {
-        setMidbossState(mb, 'roll', mb.rollLength / MIDBOSS.chargeSpeed);
-        mb.hitDone = false;
-        emit(state, 'midbossRoll', { x: mb.x, y: mb.y, dirX: mb.dirX, dirY: mb.dirY, id: mb.id });
-      }
-      break;
-    case 'roll': {
-      const fromX = mb.x;
-      const fromY = mb.y;
-      const step = Math.min(MIDBOSS.chargeSpeed * dt, Math.max(0, mb.rollLength - (mb.rolled || 0)));
-      mb.x += mb.dirX * step;
-      mb.y += mb.dirY * step;
-      mb.rolled = (mb.rolled || 0) + step;
-      mb.x = clamp(mb.x, mb.radius, state.world.width - mb.radius);
-      mb.y = clamp(mb.y, mb.radius, state.world.height - mb.radius);
-      // 나루: 예고선이 물가에서 끝나므로 물에 닿을 일은 없지만, 닿으면 그 자리에서 멈춘다(안전장치)
-      if (state.terrain && settle(state, mb, fromX, fromY, TERRAIN_GROUND)) mb.rolled = mb.rollLength;
-      // 굴러가는 몸에 닿으면 하트 1(한 번만)
-      if (!mb.hitDone && distToSegment(player.x, player.y, fromX, fromY, mb.x, mb.y) < mb.radius + PLAYER.hurtRadius) {
-        mb.hitDone = true;
-        hurtPlayer(state, 'kingBurrRoll');
-      }
-      if (mb.timer <= 0 || mb.rolled >= mb.rollLength - 0.01) {
-        mb.rolled = 0;
-        setMidbossState(mb, 'recover', MIDBOSS.recover);
-      }
-      break;
-    }
-    case 'spiralCharge':
-      if (mb.timer <= 0) {
-        setMidbossState(mb, 'spiral', MIDBOSS.spiralTime);
-        mb.volleyIn = 0;
-        emit(state, 'midbossSpiral', { x: mb.x, y: mb.y, dur: MIDBOSS.spiralTime, id: mb.id });
-      }
-      break;
-    case 'spiral':
-      mb.volleyIn -= dt;
-      while (mb.volleyIn <= 0 && mb.timer > -dt) {
-        for (let k = 0; k < MIDBOSS.spiralArms; k++) fireSpine(state, mb.x, mb.y, mb.spiralAngle + (k / MIDBOSS.spiralArms) * Math.PI * 2, 'kingBurr');
-        mb.spiralAngle += MIDBOSS.spiralTurn;
-        mb.volleyIn += MIDBOSS.spiralGap;
-      }
-      if (mb.timer <= 0) setMidbossState(mb, 'recover', MIDBOSS.recover);
-      break;
-    case 'recover':
-    default:
-      if (mb.timer <= 0) setMidbossState(mb, 'walk', 0);
-      break;
-  }
-  midbossTouch(state, mb);
-  holdMidboss(mb);
-}
-
-// 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
-function midbossTouch(state, mb) {
-  if (mb.state === 'enter' || mb.state === 'roll') return;
-  const { player } = state;
-  const r = mb.radius + PLAYER.hurtRadius;
-  if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);
-}
-
-function setMidbossState(mb, next, time) {
-  mb.state = next;
-  mb.timer = time;
-  mb.timerMax = time;
-}
-
-function holdMidboss(mb) {
-  mb.holdX = mb.x;
-  mb.holdY = mb.y;
-}
-
-// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 돌진 > 소용돌이 > 가시 고리.
-function midbossWalk(state, mb, dt) {
-  const { player } = state;
-  const dx = player.x - mb.x;
-  const dy = player.y - mb.y;
-  const d = Math.hypot(dx, dy) || 1;
-  mb.facing = dx > 0 ? 1 : -1;
-  if (mb.chargeCd <= 0 && d < MIDBOSS.chargeRange && beginMidbossRoll(state, mb, dx / d, dy / d)) return;
-  if (mb.phase2 && mb.spiralCd <= 0 && d < MIDBOSS.reach) {
-    mb.spiralCd = MIDBOSS.spiralEvery;
-    mb.spiralAngle = state.rng.range(0, Math.PI * 2);
-    setMidbossState(mb, 'spiralCharge', MIDBOSS.spiralTelegraph);
-    emit(state, 'midbossSpiralCharge', { x: mb.x, y: mb.y, dur: MIDBOSS.spiralTelegraph, id: mb.id });
-    return;
-  }
-  if (mb.novaCd <= 0 && d < MIDBOSS.reach) {
-    mb.novaCd = MIDBOSS.novaEvery;
-    // 가시 각은 예고를 시작할 때 정한다(아트가 예고 동안 16갈래 차선을 그린다, 밤송이 burr.aim과 같은 규칙)
-    mb.aim = state.rng.range(0, (Math.PI * 2) / MIDBOSS.novaCount);
-    setMidbossState(mb, 'novaCharge', MIDBOSS.novaTelegraph);
-    emit(state, 'midbossNovaCharge', { x: mb.x, y: mb.y, count: MIDBOSS.novaCount, dur: MIDBOSS.novaTelegraph, id: mb.id });
-    return;
-  }
-  if (d > MIDBOSS.keep) {
-    const step = Math.min(d - MIDBOSS.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
-    if (state.terrain) {
-      midbossGroundStep(state, mb, step, dt);
-      return;
-    }
-    mb.x += (dx / d) * step;
-    mb.y += (dy / d) * step;
-  }
-}
-
-// 나루 걷기: 강 건너 피오는 돌다리로 돌아 쫓는다(땅 적 경로 groundTarget, 조용히). 물에 막히면 기슭을 따라 미끄러진다.
-// 적 목록의 서성임 시간(stallT)은 updateEnemies가 중간 보스를 건너뛰어 줄지 않으므로 여기서 줄인다.
-function midbossGroundStep(state, mb, step, dt) {
-  if (mb.stallT > 0) mb.stallT = Math.max(0, mb.stallT - dt);
-  const { player } = state;
-  const goal = groundTarget(state, mb, player.x, player.y, true);
-  if (goal.stalled) return;
-  const gx = goal.x - mb.x;
-  const gy = goal.y - mb.y;
-  const gd = Math.hypot(gx, gy);
-  if (gd < 1e-6) return;
-  const px = mb.x;
-  const py = mb.y;
-  const s = Math.min(step, gd);
-  mb.x += (gx / gd) * s;
-  mb.y += (gy / gd) * s;
-  settle(state, mb, px, py, TERRAIN_GROUND);
-}
-
-// 나루: (x, y)에서 (dirX, dirY)로 limit까지 가며 물(땅 적에게 막힌 곳)에 닿기 전까지의 거리(몸 가운데 기준, 10 여유)
-function midbossWaterRunway(state, x, y, dirX, dirY, limit) {
-  const stepLen = 6;
-  for (let s = stepLen; s <= limit + stepLen; s += stepLen) {
-    const at = Math.min(s, limit);
-    if (blocked(state, x + dirX * at, y + dirY * at, TERRAIN_GROUND)) return Math.max(0, at - stepLen - 10);
-  }
-  return limit;
-}
-
-// 돌진 예고: 지금 피오 쪽으로 방향을 고정하고, 실제로 구를 거리(맵 끝까지 또는 속도×시간)만큼 예고선을 긋는다.
-// 나루는 물가까지만 구른다. 그 거리가 MIDBOSS_MIN_ROLL보다 짧으면 구르지 않고 1초 뒤 다시 본다(false).
-function beginMidbossRoll(state, mb, dirX, dirY) {
-  const { world } = state;
-  const full = MIDBOSS.chargeSpeed * MIDBOSS.chargeTime;
-  let room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
-  if (state.terrain) {
-    room = Math.min(room, midbossWaterRunway(state, mb.x, mb.y, dirX, dirY, full));
-    if (room < MIDBOSS_MIN_ROLL) {
-      mb.chargeCd = 1;
-      return false;
-    }
-  }
-  mb.dirX = dirX;
-  mb.dirY = dirY;
-  mb.rollLength = Math.max(0, Math.min(full, room));
-  mb.rolled = 0;
-  mb.aimX = mb.x + dirX * mb.rollLength;
-  mb.aimY = mb.y + dirY * mb.rollLength;
-  mb.chargeCd = MIDBOSS.chargeEvery;
-  setMidbossState(mb, 'rollAim', MIDBOSS.chargeTelegraph);
-  emit(state, 'midbossCharge', { x: mb.x, y: mb.y, tx: mb.aimX, ty: mb.aimY, dur: MIDBOSS.chargeTelegraph, width: mb.radius * 2, id: mb.id });
-  return true;
-}
-
-// (x, y)에서 (dx, dy) 방향으로 맵 안(반지름 r 여유)에 머물 수 있는 거리
-function midbossRunway(x, y, dx, dy, world, r) {
-  let t = Infinity;
-  if (dx > 1e-6) t = Math.min(t, (world.width - r - x) / dx);
-  else if (dx < -1e-6) t = Math.min(t, (r - x) / dx);
-  if (dy > 1e-6) t = Math.min(t, (world.height - r - y) / dy);
-  else if (dy < -1e-6) t = Math.min(t, (r - y) / dy);
-  return Math.max(0, t);
-}
-
-// 하던 패턴을 끊고 걷기로 돌린다(기절·껍데기 경직 공통)
-function interruptMidboss(state, mb) {
-  if (mb.state === 'walk' || mb.state === 'enter') return;
-  if (mb.state === 'rollAim' || mb.state === 'roll') mb.chargeCd = Math.max(mb.chargeCd, 1.5);
-  mb.rolled = 0;
-  if (mb.state === 'leapCrouch') mb.leapCd = Math.max(mb.leapCd, 1.5);
-  if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
-  setMidbossState(mb, 'walk', 0);
-}
-
-// 기절·얼음·그물·잠: 한 번에 stunCap초까지만 걸리고, 풀린 뒤 stunImmune초 동안은 다시 걸리지 않는다. 걸리면 하던 패턴은 끊긴다.
-function midbossStunned(state, mb) {
-  if (!(mb.stun > 0)) return false;
-  if (mb.stunEnd === undefined || state.t >= mb.stunEnd) {
-    if (state.t < (mb.stunImmuneUntil || 0)) {
-      mb.stun = 0;
-      return false;
-    }
-    mb.stunEnd = state.t + Math.min(mb.stun, MIDBOSS.stunCap);
-    mb.stunImmuneUntil = mb.stunEnd + MIDBOSS.stunImmune;
-    interruptMidboss(state, mb);
-  }
-  mb.stun = Math.max(0, mb.stunEnd - state.t);
-  return mb.stun > 0;
 }
 
 // ── src/core/pickups.js ──
@@ -18417,22 +18729,70 @@ function startPractice(state) {
 }
 
 // ── src/core/loadout.js ──
-// v0.20 시작 선물: 도전 과제로 해금한 장비 하나를 판 시작 때 1단계로 들고 간다(로드맵 M2 §5). 숫자 강화가 아니라 선택지다.
-// 첫 판(튜토리얼)에는 주지 않는다. 장비 칸 4개 가운데 하나를 쓴다.
+// v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지"): 판마다 엽전으로 사서 그 판에만 쓴다. 값과 목록은 config START_SHOP.
+// v0.20의 시작 선물(도전 과제로 연 장비 하나를 공짜로 들고 가기)을 대신한다. 도전 과제는 이제 그 장비를 팔기 시작하게 한다(achievements.js).
+// 첫 판(튜토리얼)에는 쓰지 않는다. 사고 값을 치르는 것은 growth.js, 여기는 산 것을 판에 넣기만 한다.
 
 
-function applyStartGift(state, id) {
-  const item = ITEM_BY_ID[id];
-  if (!item || item.cat !== 'gear' || state.firstNight) return false;
-  if ((state.cards.owned[id] || 0) > 0) return false;
-  state.cards.owned[id] = 1;
-  if (id === 'coat') {
-    // 솜 누비옷 1단계: 최대 하트 +1(고를 때와 같은 효과)
-    state.player.maxHearts += 1;
-    state.player.hearts += 1;
+
+
+const START_ITEM_BY_ID = Object.freeze(Object.fromEntries(START_SHOP.list.map(item => [item.id, item])));
+const LOAD_TEXT = Object.freeze({
+  startWeapon: Object.freeze({ name: '무기 하나 더', line: '시작할 때 무기를 하나 더 고릅니다' }),
+  startLevel: Object.freeze({ name: '레벨 3 시작', line: '레벨 3에서 시작합니다' }),
+  startReroll: Object.freeze({ name: '다시 뽑기 +3', line: '카드 다시 뽑기 3번 추가' }),
+  startRevive: Object.freeze({ name: '부활', line: '쓰러지면 한 번 다시 일어납니다' }),
+});
+const startItemName = id => (LOAD_TEXT[id] ? LOAD_TEXT[id].name : ITEM_BY_ID[id] ? ITEM_BY_ID[id].name : id);
+const startItemLine = (id, char = 'pio') => (LOAD_TEXT[id] ? LOAD_TEXT[id].line : ITEM_BY_ID[id] ? itemLine(ITEM_BY_ID[id], 1, char) : '');
+
+// 산 것을 판에 넣는다(sim.startNight, applyMeta 뒤: 부활이 state.meta를 쓴다). 넣은 id 목록을 돌려준다
+function applyStartItems(state, ids) {
+  if (state.firstNight || !Array.isArray(ids)) return [];
+  const used = [];
+  for (const id of ids) {
+    const spec = START_ITEM_BY_ID[id];
+    if (!spec || used.includes(id) || used.length >= START_SHOP.max) continue;
+    if (loadOne(state, id, spec)) used.push(id);
   }
-  state.stats.startGift = id;
-  return true;
+  state.stats.startItems = used;
+  return used;
+}
+function loadOne(state, id, spec) {
+  const { cards, player } = state;
+  if (spec.gear) {
+    if (cards.owned[id] > 0) return false;
+    cards.owned[id] = 1;
+    if (id === 'coat') {
+      // 패딩 1단계: 최대 하트 +1(카드로 고를 때와 같은 효과)
+      player.maxHearts += 1;
+      player.hearts += 1;
+    }
+    return true;
+  }
+  if (id === 'startWeapon') {
+    if (!state.draft) return false;
+    state.draft.startPicks = 2; // 첫 창이 두 번 열린다(lighthouse.js chooseCard)
+    return true;
+  }
+  if (id === 'startLevel') {
+    const steps = levelThresholds(state);
+    state.level = spec.to;
+    state.light = steps[spec.to - 2];
+    state.nextThreshold = steps[spec.to - 1] ?? null;
+    cards.pendingLevels += spec.to - 1;
+    return true;
+  }
+  if (id === 'startReroll') {
+    cards.rerolls += spec.n;
+    return true;
+  }
+  if (id === 'startRevive') {
+    if (!state.meta) return false; // 판 밖 성장이 없는 판(실험 · 시험)에는 부활이 없다
+    state.meta.revives += spec.n;
+    return true;
+  }
+  return false;
 }
 
 // ── src/core/moru.js ──
@@ -18569,14 +18929,14 @@ const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 // 몇 초마다 둘러보나(판 시간). 적 200마리를 훑어도 싸다
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
-const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', boar: 'boar' });
+const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
 const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage']);
 // 감지기가 낼 수 있는 열쇠 전부(카드 표와 맞는지 테스트가 본다)
 const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
-  'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'elite',
+  'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
   'kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage',
   'market', 'grandkids', 'fogBridge', 'river',
 ]);
@@ -19259,13 +19619,156 @@ function ebBroodTarget(state, range, taken) {
   return best;
 }
 
+// ── src/core/stepPacks.js ──
+// v0.32 단계마다 새로 나오는 몹이 언제 몇 마리 나오나(움직임은 stepMobs.js, 수치는 config STEP_PACKS). stepRules.updateStep이 매 틱 부른다.
+// 2단계 메뚜기 떼 · 4단계 박쥐 떼 · 5단계는 메뚜기 떼 → 박쥐 떼 → 별벌레 차례. 3단계 별벌레는 떨어진 별을 먹은 벌레라 stepRules가 만든다.
+// 막 사이 숨 고르기에는 나오지 않고, 보스가 있는 동안은 조금 줄여서 나온다.
+// 상태: state.stepRun.pack = { next, n } · state.stepRun.lanes = [{ x, y, angle, w, len, from, go, until }](박쥐가 지나갈 길: from부터 보이고 go에 날아들어 until에 다 지나간다. 그림과 봇이 읽는다)
+// 사건: hopperPack { x, y, n } · hopperJump(stepMobs) · batWarn { x, y, angle, w, dur } · batFly(stepMobs)
+
+
+
+
+
+
+
+
+const SP_TAU = Math.PI * 2;
+
+function updatePacks(state, run) {
+  turnBats(state, run);
+  if (run.lanes) run.lanes = run.lanes.filter(lane => state.t < lane.until);
+  const kinds = STEP_PACKS.steps[stepInfo(state).id];
+  if (!kinds || state.phase !== 'playing' || beatsQuiet(state)) return;
+  const pack = run.pack ??= { next: STEP_PACKS.first, n: 0 };
+  if (state.t < pack.next) return;
+  if (actBreakOn(state)) { pack.next = state.t + 1; return; }
+  const kind = kinds[pack.n % kinds.length];
+  const spec = STEP_PACKS[kind];
+  const gap = kinds.length > 1 ? STEP_PACKS.mixed : STEP_PACKS.every;
+  pack.next = state.t + state.rng.range(gap[0], gap[1]);
+  pack.n += 1;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.kind === kind && !enemy.dead) alive++;
+  let count = packCount(spec.counts, nightNominal(state));
+  const fight = Boolean(state.boss) || midbossAlive(state);
+  if (fight) count = Math.max(1, Math.round(count * STEP_PACKS.bossScale));
+  count = Math.min(count, spec.cap - alive);
+  if (count <= 0) return;
+  if (kind === 'hopper') spawnHoppers(state, run, count);
+  else if (kind === 'bat') {
+    const angle = state.rng.range(0, SP_TAU);
+    const cross = !fight && nightNominal(state) >= spec.crossAt; // 보스가 있으면 한 줄만: 보스의 빨간 예고와 겹쳐 화면이 다 빨개졌다
+    const n = cross ? Math.max(3, Math.round(count * spec.crossScale)) : count;
+    spawnBats(state, run, n, angle, spec.warn);
+    if (cross) spawnBats(state, run, n, angle + Math.PI / 2, spec.warn + spec.crossLag);
+  }
+  else for (let i = 0; i < count; i++) spawnStarbug(state, ...packSpot(state, state.rng.range(0, SP_TAU), 500));
+}
+
+function packCount(table, t) {
+  let value = table[0][1];
+  for (const [at, n] of table) if (t >= at) value = n;
+  return value;
+}
+
+// 주인공에게서 r 떨어진 맵 안 자리: 처음 각이 맵 밖이면 돌려 가며 찾는다
+function packSpot(state, angle, r) {
+  const { player, world } = state;
+  for (let i = 0; i < 12; i++) {
+    const a = angle + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.55;
+    const x = player.x + Math.cos(a) * r;
+    const y = player.y + Math.sin(a) * r;
+    if (x > 0 && x < world.width && y > 0 && y < world.height) return [x, y];
+  }
+  return [clamp(player.x + Math.cos(angle) * r, 0, world.width), clamp(player.y + Math.sin(angle) * r, 0, world.height)];
+}
+
+// 메뚜기 떼: 해바라기 씨처럼 둥글게 모여서 한 박자로 뛴다. 바람이 불면 바람이 불어오는 쪽에서 온다
+function spawnHoppers(state, run, count) {
+  const spec = ENEMIES.hopper;
+  const wind = run.wind;
+  const [x, y] = packSpot(state, wind ? Math.atan2(-wind.dy, -wind.dx) : state.rng.range(0, SP_TAU), STEP_PACKS.hopper.out);
+  for (let i = 0; i < count; i++) {
+    const r = spec.gap * 0.62 * Math.sqrt(i);
+    const ox = Math.cos(i * 2.4) * r;
+    const oy = Math.sin(i * 2.4) * r;
+    spawnEnemy(state, 'hopper', x + ox, y + oy, { ox, oy, lag: i * 0.018, lead: i === 0 });
+  }
+  emit(state, 'hopperPack', { x, y, n: count });
+}
+
+// 박쥐 떼: 길(lane) 하나를 warn초 동안 보여 준 뒤 그 길로 날아든다
+function spawnBats(state, run, count, angle, wait) {
+  const spec = STEP_PACKS.bat;
+  const flock = (run.flocks = (run.flocks || 0) + 1);
+  const bats = [];
+  for (let i = 0; i < count; i++) {
+    const bat = spawnEnemy(state, 'bat', state.player.x, state.player.y, { flock, lead: i === 0, slotW: ((i % spec.cols) - (spec.cols - 1) / 2) * spec.gap + state.rng.range(-6, 6), slotL: -Math.floor(i / spec.cols) * spec.gap - state.rng.range(0, 14) });
+    if (bat) bats.push(bat);
+  }
+  sendBats(state, run, bats, angle, wait);
+}
+
+function sendBats(state, run, bats, angle, wait) {
+  const spec = STEP_PACKS.bat;
+  const { player } = state;
+  const lead = (wait + spec.out / ENEMIES.bat.speed) * spec.lead;
+  const cx = player.x + player.vx * lead;
+  const cy = player.y + player.vy * lead;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (const bat of bats) {
+    const along = bat.slotL - spec.out;
+    bat.x = cx + cos * along - sin * bat.slotW;
+    bat.y = cy + sin * along + cos * bat.slotW;
+    bat.angle = angle;
+    bat.phase = 'wait';
+    bat.t = 0;
+    bat.wait = wait;
+  }
+  const w = spec.cols * spec.gap + ENEMIES.bat.radius;
+  (run.lanes ||= []).push({ x: cx, y: cy, angle, w, len: spec.out * 2, from: state.t, go: state.t + wait, until: state.t + wait + (spec.out * 1.25) / ENEMIES.bat.speed });
+  emit(state, 'batWarn', { x: cx, y: cy, angle, w, dur: wait });
+}
+
+// 한 번 지나간 떼는 다 모이면 돌아서서 다시 주인공 쪽 길로 온다. 정한 만큼 지나갔으면 떠난다(보상 없음)
+function turnBats(state, run) {
+  let waiting = null;
+  for (const bat of state.enemies) {
+    if (bat.kind !== 'bat' || bat.dead || bat.wait !== Infinity) continue;
+    if ((bat.pass || 1) > ENEMIES.bat.passes) {
+      bat.dead = true;
+      bat.dissolved = true;
+      continue;
+    }
+    (waiting ||= new Map()).set(bat.flock, [...(waiting?.get(bat.flock) || []), bat]);
+  }
+  if (!waiting || actBreakOn(state)) return;
+  for (const [flock, bats] of waiting) {
+    if (state.enemies.some(bat => bat.kind === 'bat' && !bat.dead && bat.flock === flock && bat.phase === 'fly')) continue;
+    const angle = Math.atan2(state.player.y - bats[0].y, state.player.x - bats[0].x);
+    sendBats(state, run, bats, angle, STEP_PACKS.bat.warnAgain);
+  }
+}
+
+// 별벌레 하나(3단계는 별을 먹은 자리에서, 5단계는 화면 밖에서 걸어온다)
+function spawnStarbug(state, x, y) {
+  return spawnEnemy(state, 'starbug', x, y);
+}
+
 // ── src/core/stepRules.js ──
 // v0.27 스테이지 단계의 규칙(설계 docs/design/afterlight-v027-embers.md §5). 오너 테스트 #7: "같은 스테이지를 클리어하고 난뒤 또 하게되면
 // 어떻게 달라지는 지점이 있어야할까" → 단계마다 판의 규칙이 하나씩 다르다(체력만 올리지 않는다).
 //   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills }
+// v0.32 단계마다 새 몹과 패널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
+// 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
+
+
+
 
 
 
@@ -19281,8 +19784,14 @@ function updateStep(state, dt) {
   if (!step.rule || (state.phase !== 'playing' && state.phase !== 'cards')) return;
   if (!state.stepRun) state.stepRun = { next: 0, wind: null, stars: [] };
   if (step.id === 'wind') updateWind(state, state.stepRun, dt);
-  else if (step.id === 'star') updateStars(state, state.stepRun);
-  else if (step.id === 'dim') updateDim(state, dt);
+  else if (step.id === 'star') {
+    updateStars(state, state.stepRun);
+    updatePieces(state, state.stepRun);
+  } else if (step.id === 'dim') updateDim(state, dt);
+  landBugStars(state, state.stepRun);
+  updatePacks(state, state.stepRun);
+  hatchEggs(state);
+  updateBossFires(state);
 }
 
 // ── 돌풍: 예고(잎이 날린다) → 부는 동안 나방은 크게, 큰 벌레와 나는 조금 밀린다. 보스는 버틴다
@@ -19347,30 +19856,105 @@ function updateStars(state, run) {
       emit(state, 'starFall', { x, y, r: spec.r, dur });
     }
   }
+}
+// 별벌레가 부른 별(starCalls: stepMobs.updateStarbug)을 떨어뜨리고, 다 떨어진 별을 터뜨린다
+function landBugStars(state, run) {
+  for (const { x, y } of state.starCalls || []) {
+    const spec = ENEMIES.starbug;
+    addHazard(state, 'skyStar', x, y, spec.starR, spec.starWarn);
+    run.stars.push({ x, y, at: state.t + spec.starWarn, small: true });
+    emit(state, 'starFall', { x, y, r: spec.starR, dur: spec.starWarn });
+  }
+  if (state.starCalls) state.starCalls.length = 0;
   for (let i = run.stars.length - 1; i >= 0; i--) {
     const star = run.stars[i];
     if (state.t < star.at) continue;
     run.stars.splice(i, 1);
-    starLand(state, star.x, star.y);
+    starLand(state, star.x, star.y, star.small);
+    if (star.small) continue;
+    const pieces = run.pieces ||= [];
+    if (pieces.length >= STEP_STAR.piece.max) pieces.shift();
+    pieces.push({ x: star.x, y: star.y, at: state.t, until: state.t + STEP_STAR.piece.life });
   }
 }
-function starLand(state, x, y) {
-  const spec = STEP_STAR;
+// 떨어진 별 조각: 내가 주우면 둘레의 벌레가 다친다. 그대로 두면 가까운 벌레가 달려와 먹고 별벌레가 된다
+function updatePieces(state, run) {
+  const spec = STEP_STAR.piece;
+  const { player } = state;
+  const pieces = run.pieces || [];
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const piece = pieces[i];
+    if (state.t >= piece.until) { pieces.splice(i, 1); continue; }
+    if (state.phase === 'playing' && dist2(player.x, player.y, piece.x, piece.y) < spec.reach ** 2) {
+      pieces.splice(i, 1);
+      pickPiece(state, piece);
+      continue;
+    }
+    if (state.t < piece.at + spec.arm || !roomForStarbug(state)) continue;
+    let eater = null;
+    let best = spec.pull ** 2;
+    for (const enemy of state.grid.query(piece.x, piece.y, spec.pull, stepNear)) {
+      if (enemy.dead || enemy.elite || enemy.practice || enemy.flare || enemy.kind !== 'moth') continue;
+      const d2 = dist2(enemy.x, enemy.y, piece.x, piece.y);
+      if (d2 < best) { best = d2; eater = enemy; }
+    }
+    if (!eater) continue;
+    if (best < spec.eatR ** 2) {
+      pieces.splice(i, 1);
+      eater.dead = true;
+      eater.dissolved = true;
+      const bug = spawnStarbug(state, piece.x, piece.y);
+      emit(state, 'starEat', { x: piece.x, y: piece.y, id: bug ? bug.id : null });
+      continue;
+    }
+    // 가장 가까운 나방 하나가 별로 곧장 달려간다(물결 돌진과 같은 길: enemies.updateMoth streamUntil)
+    const d = Math.sqrt(best) || 1;
+    eater.streamUntil = state.t + 0.05;
+    eater.streamVx = ((piece.x - eater.x) / d) * eater.speed * 1.7;
+    eater.streamVy = ((piece.y - eater.y) / d) * eater.speed * 1.7;
+  }
+}
+function roomForStarbug(state) {
+  let cap = 0;
+  const t = nightNominal(state);
+  for (const [at, n] of STEP_STAR.bugs) if (t >= at) cap = n;
+  let alive = 0;
+  for (const enemy of state.enemies) if (enemy.kind === 'starbug' && !enemy.dead) alive++;
+  return alive < cap;
+}
+function pickPiece(state, piece) {
+  const spec = STEP_STAR.piece;
+  const kills = starBlast(state, piece.x, piece.y, spec.burst, spec.power);
+  for (let i = 0; i < spec.motes; i++) {
+    const a = (i / spec.motes) * Math.PI * 2;
+    addPickup(state, 'mote', piece.x + Math.cos(a) * 24, piece.y + Math.sin(a) * 18, STEP_STAR.light);
+  }
+  state.stats.starPicks = (state.stats.starPicks || 0) + 1;
+  emit(state, 'starPick', { x: piece.x, y: piece.y, r: spec.burst, kills });
+}
+// 별이 터지는 자리 둘레의 적을 다치게 한다(power = 지금 나방 체력의 몇 배). 쓰러뜨린 수를 돌려준다
+function starBlast(state, x, y, r, power) {
   const moth = ENEMIES.moth;
   const unit = (moth.hp + Math.floor(state.t / 90) * (moth.hpGrowthPer90s || 0)) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
   let kills = 0;
-  for (const enemy of state.grid.query(x, y, spec.r + 60, stepNear)) {
-    if (enemy.dead || enemy.practice || dist2(enemy.x, enemy.y, x, y) > (spec.r + enemy.radius * 0.6) ** 2) continue;
+  for (const enemy of state.grid.query(x, y, r + 60, stepNear)) {
+    if (enemy.dead || enemy.practice || dist2(enemy.x, enemy.y, x, y) > (r + enemy.radius * 0.6) ** 2) continue;
     const d = Math.sqrt(dist2(enemy.x, enemy.y, x, y)) || 1;
-    if (damageEnemy(state, enemy, enemy.midboss ? enemy.maxHp * spec.boss : unit * spec.hit, 'skyStar', (enemy.x - x) / d, (enemy.y - y) / d, 30)) kills++;
+    if (damageEnemy(state, enemy, enemy.midboss ? enemy.maxHp * STEP_STAR.boss : unit * power, 'skyStar', (enemy.x - x) / d, (enemy.y - y) / d, 30)) kills++;
   }
+  return kills;
+}
+function starLand(state, x, y, small = false) {
+  const spec = STEP_STAR;
+  const r = small ? ENEMIES.starbug.starR : spec.r;
+  const kills = starBlast(state, x, y, r, small ? 1.5 : spec.hit);
   const boss = state.boss;
-  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && dist2(boss.x, boss.y, x, y) < (spec.r + boss.radius) ** 2) damageBoss(state, boss.maxHp * spec.boss, 'skyStar');
-  for (let i = 0; i < spec.motes; i++) {
+  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && dist2(boss.x, boss.y, x, y) < (r + boss.radius) ** 2) damageBoss(state, boss.maxHp * spec.boss, 'skyStar');
+  if (!small) for (let i = 0; i < spec.motes; i++) {
     const a = (i / spec.motes) * Math.PI * 2 + x;
     addPickup(state, 'mote', clamp(x + Math.cos(a) * 20, 16, state.world.width - 16), clamp(y + Math.sin(a) * 14, 24, state.world.height - 16), spec.light);
   }
-  emit(state, 'starHit', { x, y, r: spec.r, kills });
+  emit(state, 'starHit', { x, y, r, kills });
 }
 
 // ── 꺼져 가는 등대: 저절로 준다. 바닥(floor) 아래로는 저절로 꺼지지 않는다(갉는 벌레만 끌 수 있다)
@@ -20055,9 +20639,9 @@ function startNight(options = {}) {
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
   state.embers = createEmbers(options.embers, state.firstNight, state.draft); // v0.27 불씨 능력(없으면 되찾은 불씨 수만 센다)
-  if (options.startGift) applyStartGift(state, options.startGift); // v0.20 시작 선물
   // v0.21 판 밖 성장(growth.metaFor): 훈련·특기 곱과 더하기·하트·등대·다시 뽑기·일어서기·열린 무기·봉인 대기열·대장간. 없으면 옛 동작(모든 무기 열림, 곱 1)
   if (options.meta) applyMeta(state, options.meta);
+  if (options.startItems) applyStartItems(state, options.startItems); // v0.32 엽전으로 산 시작 아이템
   return state;
 }
 
@@ -20286,6 +20870,7 @@ function runSummary(state) {
     drops: s.drops,
     recovered: s.recovered,
     heartsLost: s.heartsLost,
+    hurtLog: (s.hurtLog || []).slice(0, 40), // v0.32 [[시각, 까닭], …]
     stunned: s.stunned,
     cards: s.cards.map(card => card.id),
     bankLog: s.bankLog,
@@ -20324,7 +20909,7 @@ function runSummary(state) {
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
-    startGift: s.startGift || null, // v0.20 시작 선물
+    startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
     crossings: state.terrain ? { ...s.crossings } : null,
     firstCrossing: state.terrain ? s.firstCrossing : null,
     goldN: goldThresholds(state).n,
@@ -20443,6 +21028,7 @@ function restoreInterpolation() {
 
 
 
+
 const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
   // v0.19 좋은 봇(balanced·greedy·threadLoop·builder)은 주민을 매단 부엉이를 따라잡을 수 있으면 쫓는다(owlChase, botChaseOwl)
@@ -20468,6 +21054,17 @@ const STRATEGIES = Object.freeze({
   builder: { bankAt: 6, lure: 0, useStones: true, mode: 'builder', anchorLH: 320, owlChase: true },
   builderNaive: { bankAt: 6, lure: 0, useStones: true, mode: 'builderNaive' },
 });
+
+// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(STAGE_STEPS healMin, 5단계 0 = 안 찬다):
+// 다쳤으면 그 수를 채워서 가고, 모자라면 위급해도 서두르지 않는다(가 봐야 차지 않는다). 새벽이 구조 목표에 막혀 있으면 1명부터
+function bankPlan(state, base, n) {
+  const { player } = state;
+  const healMin = stepInfo(state).healMin || 0;
+  return {
+    at: state.dawnBlocked ? 1 : Math.min(Math.max(base, player.hearts < player.maxHearts ? healMin : 0), lineMax(state)),
+    urgent: n > 0 && player.hearts <= 2 && healMin > 0 && (healMin <= 3 || n >= healMin),
+  };
+}
 
 // 나루: 등대 둘레를 맴도는 목표가 강 쪽으로 넘어가면 등대 쪽 기슭 안으로 당긴다(맴돌기 전용).
 function bankSide(state, goal, lighthouse) {
@@ -20554,10 +21151,12 @@ function createBot(strategy = STRATEGIES.balanced) {
       const dir = baseInput(state);
       // v0.19 등대 지키기: 빛갉이가 붙어 등대가 위험하면 모든 봇이 등대로 가서 떼어 낸다(botGuardBeacon, QA가 나중에 다듬는다)
       const guard = botGuardBeacon(state, memory);
+      memory.errand = Boolean(guard); // 목표가 baseInput과 다른 심부름(scripts/sharp-bot.mjs가 읽는다)
       if (guard) return guard;
       // (v0.22 껍데기 보스를 등대로 끌고 가기 botShellGoal·botShellSteer는 v0.23에서 껍데기와 함께 뺐다: 보스는 그냥 싸워서 잡는다)
       // v0.19 주민을 매단 부엉이 쫓기(좋은 봇만). 등대 지키기가 먼저다.
       const owl = botChaseOwl(state, memory, strategy);
+      if (owl) memory.errand = true;
       if (owl) return owl;
       return strategy.mode ? EXPERIMENT_BOTS[strategy.mode](state, dir, memory, strategy) : dir;
     },
@@ -20604,8 +21203,8 @@ function createBot(strategy = STRATEGIES.balanced) {
       if (!goal) {
         // v0.22 머금기: 3명(INFUSION.minBank) 이상 모아 맡기는 쪽을 고른다(겁쟁이 bankAt 2도 3으로)
         // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked: 장수풍뎅이가 쓰러졌는데 목표 미달) 1명이라도 맡긴다(머금기보다 새벽이 먼저)
-        const bankAtNow = state.dawnBlocked ? 1 : Math.min(Math.max(strategy.bankAt, INFUSION.minBank), lineMax(state));
-        const wantBank = inLine >= bankAtNow || (inLine > 0 && player.hearts <= 2);
+        const plan = bankPlan(state, Math.max(strategy.bankAt, INFUSION.minBank), inLine);
+        const wantBank = inLine >= plan.at || plan.urgent;
         if (wantBank) {
           const nearby = state.enemies.filter(enemy => dist2(enemy.x, enemy.y, player.x, player.y) < 200 * 200).length;
           let lureReady = !strategy.lure || nearby >= strategy.lure || player.hearts <= 2 || state.lighthouse.charge < 1;
@@ -20910,6 +21509,9 @@ function botBeastDanger(state, side) {
       const r = (enemy.ringR || ENEMIES.wisp.ringR) + PLAYER.hurtRadius + BOT_WISP_MARGIN;
       if (enemy.phase === 'blinkAim') push(enemy.tx, enemy.ty, r, 3.2);
       else if (enemy.phase === 'fuse') push(enemy.x, enemy.y, r, 4);
+    } else if (enemy.kind === 'hopper') {
+      // v0.32 메뚜기가 내려앉을 자리
+      if (enemy.phase === 'crouch' || enemy.phase === 'air') push(enemy.tx, enemy.ty, enemy.radius + PLAYER.hurtRadius + 22, 2.6);
     } else if (enemy.kind === 'boar' && (enemy.phase === 'aim' || enemy.phase === 'charge')) {
       const spec = ENEMIES.boar;
       const dirX = Math.cos(enemy.angle);
@@ -20919,6 +21521,14 @@ function botBeastDanger(state, side) {
       if (band) { ax += band.x; ay += band.y; }
     }
   }
+  // v0.32 박쥐 떼가 지나갈 길 · 장수풍뎅이가 남긴 불
+  for (const lane of (state.stepRun && state.stepRun.lanes) || []) {
+    const dirX = Math.cos(lane.angle);
+    const dirY = Math.sin(lane.angle);
+    const band = botBandPush(player, lane.x - (dirX * lane.len) / 2, lane.y - (dirY * lane.len) / 2, dirX, dirY, lane.len, lane.w / 2 + PLAYER.hurtRadius + 16, 3.6, botBandSide(player, { dirX, dirY }, side));
+    if (band) { ax += band.x; ay += band.y; }
+  }
+  for (const fire of state.fires || []) push(fire.x, fire.y, fire.r + PLAYER.hurtRadius + 14, 2.4);
   const mb = state.director && state.director.midboss;
   if (mb && !mb.dead && mb.kind === 'queenSpider') {
     const spec = MIDBOSS.queenSpider;
@@ -21263,8 +21873,8 @@ function threadLoopBot(state, base, memory, strategy) {
   const n = state.line.length;
   const charged = LH.charge >= 1 && !LH.pending && !LH.absorbing.length;
   // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡긴다(도담 봇과 같은 습관)
-  const bankAt = state.dawnBlocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
-  const bankNow = charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4));
+  const plan = bankPlan(state, strategy.bankAt || 6, n);
+  const bankNow = charged && n > 0 && (n >= plan.at || plan.urgent || (boss && n >= 4));
   if (bankNow) {
     memory.orbit = null;
     return botThreadSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null);
@@ -21720,9 +22330,10 @@ function builderBot(state, base, memory, strategy) {
   // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡기고 닻 둘레 돌기를 하지 않는다.
   // 보스를 빨리 잡는 도담은 장수풍뎅이가 목표 전에 쓰러지기도 해서, 줄 5명·남은 주민 11명인 채 닻만 돌다 판이 끝나지 않았다(QA 시드 31).
   const blocked = Boolean(state.dawnBlocked);
-  const bankAt = blocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
+  const plan = bankPlan(state, strategy.bankAt || 6, n);
+  const bankAt = plan.at;
   const loopR = strategy.loopR || 55;
-  if (charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4))) {
+  if (charged && n > 0 && (n >= bankAt || plan.urgent || (boss && n >= 4))) {
     memory.hold = null;
     memory.stillSince = null;
     return builderSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null, memory, { bank: true });
@@ -23496,6 +24107,10 @@ const VX_KILL = Object.freeze({
   spiderling: [8, 14, 'shade', ['#5a4486']],
   wisp: [26, 27, '#5aa8ff', ['#a8dcff']],
   boar: [24, 38, 'dust', ['#6a4630', '#f0dca8']],
+  hopper: [14, 24, '#b8cc4a', ['#93a83a', '#f08a34']],
+  bat: [25, 25, 'shade', ['#6c4fc4', '#ff9db8']],
+  starbug: [22, 36, '#ffcf6a', ['#4c56c0', '#ffd84a']],
+  spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
 });
 const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반지름 × 이 값
 
@@ -23991,6 +24606,54 @@ function createLighting() {
     count: () => lastCount,
   };
 }
+
+// ── src/render/stepLook.js ──
+// v0.32 단계마다 다른 밤의 겉모습 한 표(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어. 똑같은데?").
+// v0.31까지 단계의 색은 어둠 막에 섞은 옅은 색뿐이라 같은 청록 풀밭에 같은 나무였다. 이제 땅의 색 · 땅에 놓인 것 · 나무 색 · 밤 색 · 떠다니는 것이 단계마다 다르다.
+//   ground = 땅 색 묶음(groundArt.js GD의 칸을 바꾼다) · wash = 땅을 다 칠한 뒤 덮는 옅은 색 · prop = 나무 · 덤불 · 바위에 입히는 색 · forest = 맵 밖 숲에 덮는 색
+//   sky = 어둠 막의 색 { r, g, b, k(섞는 몫), dark(더할 진하기) } · air = 떠다니는 것 { mote 알갱이 색(null = 없음), fall 떨어지는 빠르기(없으면 떠오른다), quiet 반딧불과 열매 빛을 끈다 }
+// 색 규칙: 빨강은 몹의 공격 표시가 쓰므로 5단계 땅도 새빨갛게 하지 않는다(어두운 자줏빛). 금빛 · 주황 점은 주울 것의 색이라 땅에 두지 않는다.
+const slLook = look => Object.freeze({ ...look, ground: look.ground && Object.freeze({ ...look.ground, stone: Object.freeze(look.ground.stone) }) });
+const STEP_LOOKS = Object.freeze({
+  calm: slLook({ ground: null, wash: null, prop: null, forest: null, sky: null }),
+  // 바람: 가을 끝의 누런 들판. 풀이 한쪽으로 눕고 낙엽이 쌓였다
+  wind: slLook({
+    ground: {
+      grass: '#80733f', patch: '#96874a', dusk: '#6a5f38', deep: '#554c30', blade: '#c2ad62', bladeLow: '#574c2c',
+      rim: '#554b32', road: '#8c7a62', roadLight: '#a08d72', roadDark: '#6e5e4b',
+      stone: ['#93917f', '#a09d8a', '#868472', '#8d8a7a'], stoneLight: '#cbc7ae', stoneDark: '#5c5a4a', grout: '#55523f', soil: '#5c4a3a', ridge: '#7c674f', ridgeLight: '#9a8364',
+    },
+    wash: ['#8a6a24', 0.08], prop: ['#b97c1e', 0.55], forest: ['#54441c', 0.5], sky: { r: 24, g: 27, b: 24, k: 0.75, dark: 0 }, air: { mote: null },
+  }),
+  // 별똥별: 보랏빛 들판. 별이 떨어진 구덩이가 군데군데 빛난다
+  star: slLook({
+    ground: {
+      grass: '#4c4a86', patch: '#5b589c', dusk: '#3d3b70', deep: '#302f5c', blade: '#8481cc', bladeLow: '#32305f',
+      rim: '#363462', road: '#726f98', roadLight: '#8582ac', roadDark: '#58557c',
+      stone: ['#8585b0', '#9292bc', '#7877a4', '#7f7ea8'], stoneLight: '#c3c0ea', stoneDark: '#4b4976', grout: '#434170', soil: '#4a3f66', ridge: '#685a86', ridgeLight: '#8576a4',
+    },
+    wash: ['#5a3ca8', 0.12], prop: ['#5b46c0', 0.42], forest: ['#2c2468', 0.5], sky: { r: 24, g: 12, b: 70, k: 0.8, dark: 0.03 }, air: { mote: '#c3b6ff', fall: 1 },
+  }),
+  // 깜깜한 밤: 빛바랜 잿빛 땅. 주인공 둘레만 보인다
+  dim: slLook({
+    ground: {
+      grass: '#48535c', patch: '#535f68', dusk: '#3a444d', deep: '#2f383f', blade: '#707d86', bladeLow: '#333c44',
+      rim: '#353e46', road: '#66686f', roadLight: '#74767e', roadDark: '#505258',
+      stone: ['#7b8088', '#868b93', '#6f747c', '#757a82'], stoneLight: '#a9b0b8', stoneDark: '#454a52', grout: '#3e434b', soil: '#454246', ridge: '#5b575a', ridgeLight: '#726d70',
+    },
+    wash: ['#1c242c', 0.2], prop: ['#222c36', 0.5], forest: ['#0a0e14', 0.6], sky: { r: 3, g: 5, b: 11, k: 0.95, dark: 0.34 }, air: { mote: '#8d969e', fall: 0.5, quiet: true },
+  }),
+  // 붉은 달: 자줏빛으로 물든 땅. 갈라진 틈과 시든 덩굴
+  moon: slLook({
+    ground: {
+      grass: '#5d3b50', patch: '#6d465c', dusk: '#4b2f43', deep: '#3b2537', blade: '#93657c', bladeLow: '#3d2737',
+      rim: '#3f2838', road: '#77616c', roadLight: '#88707b', roadDark: '#5b4852',
+      stone: ['#8a7682', '#96818d', '#7c6975', '#836f7b'], stoneLight: '#c4a9b6', stoneDark: '#4f3f4a', grout: '#473743', soil: '#4c3240', ridge: '#6b4a58', ridgeLight: '#86606e',
+    },
+    wash: ['#7a1c34', 0.12], prop: ['#74243c', 0.5], forest: ['#3a0e1e', 0.55], sky: { r: 62, g: 10, b: 22, k: 0.85, dark: 0.03 }, air: { mote: '#ff7a6a' },
+  }),
+});
+const stepLook = id => STEP_LOOKS[id] || STEP_LOOKS.calm;
 
 // ── src/render/gait.js ──
 // 걸음: 다리를 시계가 아니라 실제로 나아간 거리로 움직인다. 시계로 돌리면 빠른 사람은 발이 땅에서 미끄러져 그림을 밀고 가는 것처럼 보인다(오너 테스트 #9).
@@ -25450,12 +26113,228 @@ function prDrawTotem(g) {
   }, 1.6);
 }
 
+// ── src/render/stepMobArt.js ──
+// v0.32 단계마다 새로 나오는 몹 그림: 메뚜기(2단계) · 별벌레(3단계) · 박쥐(4단계) · 거미 알(왕거미, 3단계부터).
+// mobArt.js의 몹과 같은 재료로 그린다(굵은 먹선 · 두 톤 명암 · 금빛 발톱 · 제 색 테). 멀리서도 갈리는 윤곽: 메뚜기 = 등보다 높이 솟은 뒷다리,
+// 별벌레 = 등에 진 별, 박쥐 = 우산살 날개와 큰 귀, 알 = 실로 매단 주머니. 원점은 발밑 가운데, 오른쪽을 본다(박쥐는 앞모습). f는 0~8.
+
+
+
+const SM_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
+const SM_SIDES = Object.freeze([-1, 1]);
+const smPhase = f => (f / 8) * TAU;
+
+// ───────────── 메뚜기: 자세 0 앉기 · 1 웅크리기 · 2 뛰기 ─────────────
+const SM_HOP = Object.freeze({ body: '#c6d448', shade: '#6f8020', light: '#f0f59a', belly: '#f3dc8e', leg: '#f08a34', legDark: '#9c4416', legLight: '#ffc27a', wing: '#a9e0c4', wingShade: '#5f9c86', halo: '#93a83a' });
+const smHopRise = (pose, f) => (pose === 1 ? 4.6 : pose === 2 ? -3 : Math.max(0, Math.sin(smPhase(f))) * -0.9);
+const smHopperEye = (pose, f) => (pose === 2 ? [13.1, -24.6] : [15.8, -19.2 + smHopRise(pose, f)]);
+function smHopperLeg(g, pose, near) {
+  const P = SM_HOP;
+  const [hx, hy, kx, ky, fx, fy] = pose === 2 ? [-3, -14, -15, -24, -33, -13] : pose === 1 ? [-1, -8.4, -17, -20, -13, -0.8] : [-1, -12.6, -14.4, -30, -17.4, -0.8];
+  const d = near ? 0 : 1;
+  const x = d * 4.4;
+  const y = d * -2.2;
+  // 종아리: 뒤에 톱니
+  penLimb(g, near ? P.leg : P.legDark, 2.5, p => { p.moveTo(kx + x, ky + y); p.lineTo(fx + x, fy + y); }, { inner: 0.6 });
+  const a = Math.atan2(fy - ky, fx - kx);
+  if (near) for (const k of [0.35, 0.6, 0.84]) penSpike(g, kx + (fx - kx) * k, ky + (fy - ky) * k, a + 1.9, 4.6, 1.1, 0.4, SM_BONE, { line: 0.4 });
+  penLimb(g, near ? P.leg : P.legDark, 2.3, p => { p.moveTo(fx + x, fy + y); p.lineTo(fx + x + (pose === 2 ? -5 : 5.4), fy + y + (pose === 2 ? 2.6 : 0.2)); }, { inner: 0.6 });
+  // 굵은 허벅지
+  const nx = -(ky - hy);
+  const ny = kx - hx;
+  const n = Math.hypot(nx, ny) || 1;
+  const w = near ? 5 : 4;
+  penPart(g, near ? P.leg : P.legDark, p => {
+    p.moveTo(hx + x - (nx / n) * w * 0.7, hy + y - (ny / n) * w * 0.7);
+    p.quadraticCurveTo((hx + kx) / 2 + x - (nx / n) * w * 1.5, (hy + ky) / 2 + y - (ny / n) * w * 1.5, kx + x, ky + y);
+    p.quadraticCurveTo((hx + kx) / 2 + x + (nx / n) * w * 0.9, (hy + ky) / 2 + y + (ny / n) * w * 0.9, hx + x + (nx / n) * w * 0.7, hy + y + (ny / n) * w * 0.7);
+    p.closePath();
+  }, near ? { shade: P.legDark, light: P.legLight, sx: 1.8, sy: 2, lx: 1, ly: 1.2, line: 0.8, inside: c => { c.strokeStyle = 'rgba(80,28,8,0.55)'; c.lineWidth = 1.3; c.beginPath(); for (const k of [0.3, 0.5, 0.7]) { const mx = hx + (kx - hx) * k; const my = hy + (ky - hy) * k; c.moveTo(mx - (nx / n) * 6, my - (ny / n) * 6); c.lineTo(mx + (nx / n) * 3 + (kx - hx) * 0.1, my + (ny / n) * 3 + (ky - hy) * 0.1); } c.stroke(); } } : { line: 0.6 });
+}
+function mbDrawHopper(g, pose, f) {
+  const P = SM_HOP;
+  const ph = smPhase(f);
+  const up = smHopRise(pose, f);
+  if (pose !== 2) penShadow(g, 17, 4, 0.38); // 뛰는 동안의 그림자는 땅에 따로 그린다(nightBeasts)
+  penFigure(g, () => {
+    smHopperLeg(g, pose, false);
+    g.save();
+    g.translate(0, up);
+    if (pose === 2) g.rotate(-0.16);
+    // 앞다리 둘
+    for (const [x, k] of [[9, 0], [3, 1]]) {
+      const kick = pose === 2 ? 5 : Math.sin(ph + k * 2) * 0.8;
+      penLimb(g, P.legDark, 2, p => { p.moveTo(x, -10); p.lineTo(x + 5.4, -6.4 + (pose === 2 ? 1 : 0)); p.lineTo(x + 5 + kick, (pose === 2 ? -1 : -0.6) - up); }, { inner: 0.5 });
+    }
+    // 뛰는 동안 펼친 날개
+    if (pose === 2) for (const s of [1, 0]) {
+      const flap = Math.sin(ph * 2 + s) * 5;
+      penPart(g, s ? P.wingShade : P.wing, p => { p.moveTo(4, -18); p.quadraticCurveTo(-6, -40 - flap, -27, -40 - flap + s * 5); p.quadraticCurveTo(-25, -27 - flap * 0.4, -6, -16); p.closePath(); }, { shade: P.wingShade, light: '#e6fff2', sx: 1.8, sy: 2.6, lx: 1, ly: 1.4, line: 0.8, inside: c => { c.strokeStyle = 'rgba(40,86,76,0.6)'; c.lineWidth = 0.9; c.beginPath(); for (const k of [0, 1, 2]) { c.moveTo(3, -18); c.lineTo(-26 + k * 4, -38 - flap + k * 6); } c.stroke(); } });
+    }
+    // 배: 뒤로 가늘어지는 마디
+    penPart(g, P.body, p => { p.moveTo(8, -20); p.quadraticCurveTo(-8, -21.6, -23, -13.4); p.quadraticCurveTo(-24.6, -11.4, -22, -10.2); p.quadraticCurveTo(-6, -4, 8, -6.6); p.closePath(); }, {
+      shade: P.shade, light: P.light, sx: 1.8, sy: 3, lx: 1, ly: 1.6, line: 0.8,
+      inside: c => { c.fillStyle = P.belly; c.beginPath(); c.ellipse(-4, -6.4, 17, 2.9, 0.08, 0, TAU); c.fill(); c.strokeStyle = 'rgba(70,84,18,0.75)'; c.lineWidth = 1.1; c.beginPath(); for (const x of [-18, -13, -8, -3]) { c.moveTo(x, -22); c.quadraticCurveTo(x - 2.4, -13, x, -5); } c.stroke(); },
+    });
+    // 접은 날개
+    if (pose !== 2) penPart(g, P.wing, p => { p.moveTo(7, -21.4); p.quadraticCurveTo(-8, -25, -25.6, -14.4); p.quadraticCurveTo(-10, -13, 5, -14.4); p.closePath(); }, { shade: P.wingShade, light: '#e6fff2', sx: 1.4, sy: 2, lx: 0.8, ly: 1.1, line: 0.8 });
+    // 가슴 갑옷과 머리
+    penPart(g, P.body, p => { p.moveTo(3, -21.4); p.quadraticCurveTo(10, -24, 14, -18); p.quadraticCurveTo(14.6, -9, 7, -6.4); p.quadraticCurveTo(1.6, -12, 3, -21.4); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.8, sy: 2, lx: 1, ly: 1.3, line: 0.9 });
+    penPart(g, P.body, p => { p.moveTo(10.6, -24.6); p.quadraticCurveTo(20.6, -26, 22, -17.4); p.quadraticCurveTo(22, -9.6, 16.4, -8.4); p.quadraticCurveTo(10, -10, 10.6, -24.6); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.8, sy: 2.4, lx: 1, ly: 1.4, line: 0.9 });
+    penSpike(g, 18, -10.4, 1.25, 6, 1.7, -1.6, SM_BONE, { line: 0.5 });
+    penSpike(g, 20.6, -12, 1.1, 5.4, 1.5, -1.8, SM_BONE, { line: 0.5 });
+    penFill(g, '#2a3008', p => { p.ellipse(pose === 2 ? 16.4 : 15.8, -19.2, 4.2, 4, 0, 0, TAU); });
+    // 긴 더듬이
+    const sway = Math.sin(ph) * 1.6;
+    penLimb(g, P.legDark, 1.3, p => { p.moveTo(17.6, -24.6); p.quadraticCurveTo(24, -37 + sway, pose === 2 ? 5 : 12, -44 + sway); p.moveTo(20, -23.6); p.quadraticCurveTo(29, -33 + sway, pose === 2 ? 16 : 24, -42 + sway); }, { inner: 0.3 });
+    g.restore();
+    smHopperLeg(g, pose, true);
+  }, 1.9, 0.9, P.halo);
+}
+
+// ───────────── 박쥐: 앞모습. 우산살 날개를 크게 친다 ─────────────
+const SM_BAT = Object.freeze({ wing: '#6c4fc4', wingShade: '#3a2676', wingLight: '#a58cf4', finger: '#2a1a58', body: '#8f73dc', bodyShade: '#4a3390', bodyLight: '#c8b6ff', ear: '#ff9db8', halo: '#6a55c0' });
+const smFlap = f => Math.sin(smPhase(f));
+const smBatBob = f => smFlap(f - 0.8) * 3.6 - 24;
+function mbDrawBat(g, pose, f) {
+  const P = SM_BAT;
+  const up = smFlap(f);
+  penShadow(g, 11 + up, 3, 0.3);
+  g.translate(0, smBatBob(f));
+  penFigure(g, () => {
+    for (const s of SM_SIDES) penSide(g, s, () => {
+      const ex = 14 - Math.abs(up) * 1.4; // 팔꿈치
+      const ey = -8 - up * 8;
+      const tx = 32 - Math.abs(up) * 5; // 날개 끝
+      const ty = -5 - up * 17;
+      const low = 11 - up * 4;
+      penPart(g, P.wing, p => {
+        p.moveTo(4, -4);
+        p.quadraticCurveTo(8, ey - 1, ex, ey);
+        p.quadraticCurveTo(tx - 6, ty - 7, tx, ty);
+        p.quadraticCurveTo(tx - 4.6, ty + 7, tx - 6.4, ty + 13 + up * 2); // 물결 셋
+        p.quadraticCurveTo(tx - 10.6, ty + 9 + up * 2, 18.4, low + 1);
+        p.quadraticCurveTo(14, low - 6, 10, low + 1.4);
+        p.quadraticCurveTo(7.6, low - 5, 3.4, 5);
+        p.closePath();
+      }, {
+        shade: P.wingShade, light: P.wingLight, sx: 2.6, sy: 3.4, lx: 1.4, ly: 2, line: 0.9,
+        inside: c => { c.strokeStyle = P.finger; c.lineWidth = 1.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(ex, ey); c.lineTo(tx - 6.4, ty + 13 + up * 2); c.moveTo(ex, ey); c.lineTo(18.4, low + 1); c.moveTo(ex, ey); c.lineTo(10, low + 1.4); c.stroke(); },
+      });
+      penSpike(g, ex, ey, -Math.PI / 2 + 0.3, 5.6, 1.5, 0.8, SM_BONE, { line: 0.5 });
+      // 큰 귀
+      penPart(g, P.body, p => { p.moveTo(1.4, -9); p.quadraticCurveTo(4, -21, 10.4, -22.4); p.quadraticCurveTo(11, -13, 7, -6); p.closePath(); }, { shade: P.bodyShade, sx: 1.4, sy: 1.6, line: 0.8 });
+      penFill(g, P.ear, p => { p.moveTo(4.2, -10); p.quadraticCurveTo(5.6, -17.4, 8.8, -19); p.quadraticCurveTo(8.8, -13, 6.4, -9); p.closePath(); });
+    });
+    // 발
+    for (const s of SM_SIDES) penLimb(g, P.bodyShade, 1.8, p => { p.moveTo(s * 2.4, 8); p.lineTo(s * 3.4, 12.6); }, { inner: 0.5 });
+    // 털 많은 몸과 머리
+    penPart(g, P.body, p => { p.moveTo(-7, -1); p.quadraticCurveTo(-7.4, 7, -3.4, 10); p.lineTo(-1.6, 8.4); p.lineTo(0, 11.4); p.lineTo(1.6, 8.4); p.lineTo(3.4, 10); p.quadraticCurveTo(7.4, 7, 7, -1); p.closePath(); }, { shade: P.bodyShade, light: P.bodyLight, sx: 2, sy: 2, lx: 1, ly: 1.2, line: 0.8 });
+    penBlob(g, P.body, 0, -5, 8.6, 7.6, 0, { shade: P.bodyShade, light: P.bodyLight, sx: 2, sy: 2.4, lx: 1.1, ly: 1.7, line: 0.9 });
+    penFill(g, '#1d1038', p => { p.moveTo(0, -4.4); p.quadraticCurveTo(4, -9.4, 7.4, -7.8); p.quadraticCurveTo(7, -2.6, 1.6, -2.4); p.lineTo(-1.6, -2.4); p.quadraticCurveTo(-7, -2.6, -7.4, -7.8); p.quadraticCurveTo(-4, -9.4, 0, -4.4); p.closePath(); });
+    // 벌린 입과 송곳니
+    penFill(g, '#3a0c26', p => { p.ellipse(0, 0.4, 3.6, 2, 0, 0, TAU); });
+    for (const s of SM_SIDES) penSpike(g, s * 2, -0.8, Math.PI / 2, 4.4, 1.1, 0, SM_BONE, { line: 0.4 });
+  }, 1.8, 0.9, P.halo);
+}
+
+// ───────────── 별벌레: 떨어진 별을 통째로 등에 진 딱정벌레. 자세 0 걷기 · 1 별 부르기(앞을 들고 별이 커진다) ─────────────
+const SM_STAR = Object.freeze({ shell: '#4c56c0', shellShade: '#252b72', shellLight: '#8f9cff', head: '#6a50b8', headShade: '#35266e', leg: '#8a78e0', star: '#ffd84a', starShade: '#e48a1e', starLight: '#fffbd8', halo: '#5f6ad0' });
+const smBugTilt = pose => (pose === 1 ? -0.3 : 0);
+const smBugBob = (pose, f) => (pose === 1 ? 0 : -Math.abs(Math.sin(smPhase(f))) * 1.2);
+function smStarbugEye(pose, f) {
+  const a = smBugTilt(pose);
+  const x = 19.4;
+  const y = -10.6;
+  return [Math.cos(a) * x - Math.sin(a) * y - (pose === 1 ? 2 : 0), Math.sin(a) * x + Math.cos(a) * y + smBugBob(pose, f) - 0.4];
+}
+function smStarPath(p, x, y, r, inner, a) {
+  for (let i = 0; i < 10; i++) {
+    const q = a + (i / 10) * TAU - Math.PI / 2;
+    const rr = i % 2 ? r * inner : r;
+    if (i) p.lineTo(x + Math.cos(q) * rr, y + Math.sin(q) * rr);
+    else p.moveTo(x + Math.cos(q) * rr, y + Math.sin(q) * rr);
+  }
+  p.closePath();
+}
+function mbDrawStarbug(g, pose, f) {
+  const P = SM_STAR;
+  const ph = smPhase(f);
+  penShadow(g, 21, 5.4, 0.4);
+  penFigure(g, () => {
+    // 다리 셋(번갈아)
+    for (let i = 0; i < 3; i++) {
+      const k = Math.sin(ph + (i % 2) * Math.PI);
+      const x = -11 + i * 10.4;
+      const lift = pose === 1 && i === 2 ? 7 : Math.max(0, k) * 2.6;
+      penLimb(g, P.leg, 2.7, p => { p.moveTo(x, -8); p.lineTo(x + 3 + k * 1.4, -4.4 - lift * 0.4); p.lineTo(x + 2 + k * 3, -0.8 - lift); }, { inner: 0.6 });
+    }
+    g.save();
+    g.translate(pose === 1 ? -2 : 0, smBugBob(pose, f));
+    g.rotate(smBugTilt(pose));
+    // 등딱지: 둥근 반구
+    penPart(g, P.shell, p => { p.moveTo(-21, -7); p.quadraticCurveTo(-23, -31, -2, -32); p.quadraticCurveTo(15, -31, 16, -8); p.quadraticCurveTo(-2, -2.4, -21, -7); p.closePath(); }, {
+      shade: P.shellShade, light: P.shellLight, sx: 3.4, sy: 4, lx: 1.8, ly: 2.6, line: 1,
+      inside: c => { c.strokeStyle = 'rgba(20,22,74,0.7)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-22, -11.4); c.quadraticCurveTo(-3, -6, 16, -12); c.stroke(); c.fillStyle = 'rgba(190,200,255,0.75)'; for (const [x, y, r] of [[-15, -17, 1.6], [9, -24, 1.3], [-14, -25, 1], [10.6, -15.6, 1.1]]) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } },
+    });
+    // 머리와 턱
+    penBlob(g, P.head, 18, -10.6, 7.8, 7.2, 0, { shade: P.headShade, light: '#a48cf0', sx: 1.8, sy: 2.2, lx: 1.1, ly: 1.6, line: 0.9 });
+    penFill(g, '#1a1040', p => { p.ellipse(19.8, -11, 4.6, 3.6, 0.05, 0, TAU); });
+    penSpike(g, 22.6, -7, 0.5, 6.4, 1.9, -2.4, SM_BONE, { line: 0.5 });
+    // 더듬이 끝의 작은 별
+    const sway = Math.sin(ph) * 1.2;
+    for (const [x, y, ex, ey] of [[16, -16, 17 + sway, -30], [20, -15.6, 28 + sway, -27]]) {
+      penLimb(g, P.headShade, 1.5, p => { p.moveTo(x, y); p.quadraticCurveTo(x + 1, y - 8, ex, ey); }, { inner: 0.4 });
+      penPart(g, P.star, p => smStarPath(p, ex, ey, 3.6, 0.5, 0.2), { light: P.starLight, lx: 0.5, ly: 0.7, line: 0.6 });
+    }
+    // 등에 박힌 별
+    const grow = pose === 1 ? 1.22 + Math.sin(ph * 2) * 0.06 : 1 + Math.sin(ph) * 0.03;
+    penGlow(g, -3, -31, 27 * grow, '#ffe07a', pose === 1 ? 0.75 : 0.45);
+    penPart(g, penBall(g, -3, -31, 15, ['#fffde8', P.star, P.star, P.starShade]), p => smStarPath(p, -3, -30.6, 16.6 * grow, 0.52, -0.12), { shade: P.starShade, light: P.starLight, sx: 1.8, sy: 2, lx: 1.2, ly: 1.6, line: 1.1 });
+    penOnly(() => { penDot(g, 'rgba(255,255,255,0.95)', -7.4, -35, 2.6, 1.5, -0.6); });
+    g.restore();
+  }, 2, 1, P.halo);
+}
+
+// ───────────── 거미 알: 실에 감긴 주머니. 자세 0 갓 낳은 알 · 1 곧 깨질 알(금이 가고 안에서 눈이 비친다) ─────────────
+function mbDrawSpiderEgg(g, pose, f) {
+  const ph = smPhase(f);
+  const puff = 1 + Math.sin(ph) * (pose === 1 ? 0.05 : 0.02);
+  penShadow(g, 16, 4.4, 0.42);
+  // 땅에 친 실
+  penOnly(() => { g.strokeStyle = 'rgba(226,222,246,0.75)'; g.lineWidth = 1.3; g.beginPath(); for (const [x, y] of [[-22, 0.4], [-15, 3.6], [15, 3.6], [22, 0.2]]) { g.moveTo(x * 0.3, -11); g.lineTo(x, y); } g.stroke(); });
+  penFigure(g, () => {
+    g.save();
+    g.scale(2 - puff, puff);
+    penPart(g, penBall(g, 0, -17, 17, ['#ffffff', '#efe6ff', '#cbb6ee', '#8a6cc4']), p => { p.moveTo(0, -36); p.bezierCurveTo(11, -35, 15.4, -21, 13.4, -10); p.quadraticCurveTo(10, 0, 0, 0.6); p.quadraticCurveTo(-10, 0, -13.4, -10); p.bezierCurveTo(-15.4, -21, -11, -35, 0, -36); p.closePath(); }, {
+      shade: '#8f70c6', light: '#ffffff', sx: 2.6, sy: 2.6, lx: 1.2, ly: 1.8, line: 1,
+      inside: c => {
+        // 속에 비치는 새끼
+        c.fillStyle = 'rgba(66,32,110,0.55)';
+        for (const [x, y, r] of [[-4.6, -13, 4.6], [5, -18, 4], [-2, -24, 3.2], [4.4, -8, 3.4]]) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+        c.fillStyle = pose === 1 ? '#ff4a66' : '#e08aa8';
+        for (const [x, y] of [[-6, -13.4], [-3.4, -13.4], [3.8, -18.4], [6.2, -18.4], [3.4, -8.2], [5.6, -8.2]]) { c.beginPath(); c.arc(x, y, pose === 1 ? 1.15 : 0.8, 0, TAU); c.fill(); }
+        c.strokeStyle = 'rgba(255,255,255,0.85)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        for (const y of [-29, -21, -5]) { c.moveTo(-16, y + 2); c.quadraticCurveTo(0, y + 7, 16, y - 1); }
+        c.stroke();
+      },
+    });
+    if (pose === 1) penLine(g, '#3c1f66', 1.7, p => { p.moveTo(-3, -35); p.lineTo(1, -30); p.lineTo(-3.4, -26); p.lineTo(1.6, -21); p.moveTo(1, -30); p.lineTo(6, -28); });
+    // 꼭지 매듭
+    penLimb(g, '#efe6ff', 2, p => { p.moveTo(-3.4, -36.4); p.quadraticCurveTo(0, -39.6, 3.4, -36.4); p.moveTo(0, -37); p.lineTo(-1.6, -41.6); }, { inner: 0.6 });
+    g.restore();
+  }, 1.8, 0.9, '#8a70c4');
+}
+
 // ── src/render/mobArt.js ──
 // v0.29 몹 그림(설계 docs/art/afterlight-v029-art-direction.md §3). 전 몹은 어두운 몸에 가는 선이라 밤 땅에 묻히고 눈만 떠다녔다.
 // 종류마다 멀리서도 갈리는 윤곽 하나(나방 = 톱니 날개, 꼬리물이 = 큰 턱, 잿덩이 = 두 주먹, 밤송이 = 벌어진 껍질 속 밤톨 …)와 제 색 하나를 준다.
 // 보스(bossArt.js)와 같은 재료를 쓴다: 굵은 먹선, 뼈빛 → 금빛 뿔 · 발톱, 어두운 몸에서 빛나는 눈.
 // 그리는 함수는 모두 (g, pose, f, 색 묶음) 꼴이고 원점은 발밑 가운데(부엉이만 몸 가운데), 오른쪽을 본다. 굽기 · 자리 · 눈빛은 부르는 쪽
 // (sprites.js · bestiaryFx.js · nightBeasts.js)이 맡고, 눈 자리는 여기 함수(mb…Eye)로 알려 준다.
+
 
 
 
@@ -26370,6 +27249,9 @@ const MB_EYES = Object.freeze({
   wisp: mbEye('#ff5a3a', 2.3, 5),
   wispFuse: mbEye('#ffd06a', 2.6, 5),
   boar: mbEye('#ff6040', 2, 1.8),
+  hopper: mbEye('#ff5a3a', 2.4, 0.01, 'round'),
+  bat: mbEye('#ff4a5a', 2.3, 4),
+  starbug: mbEye('#ffe27a', 2, 1.9),
 });
 function mbDeepColor(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -26458,6 +27340,10 @@ const MB_WHOLE = Object.freeze({
   spiderling: [mbDrawSpiderling, (pose, f) => mbPutAt(0, -7 + mbSpiderlingBob(f) * 0.9)],
   wisp: [mbDrawWisp, () => mbPutAt(0, MB_WISP_EYE.y)],
   boar: [mbDrawBoar, (pose, f) => mbBoarEye(pose, f, mbAt)],
+  hopper: [mbDrawHopper, (pose, f) => mbPutAt(...smHopperEye(pose, f))],
+  bat: [mbDrawBat, (pose, f) => mbPutAt(0, smBatBob(f) - 6.2)],
+  starbug: [mbDrawStarbug, (pose, f) => mbPutAt(...smStarbugEye(pose, f))],
+  spiderEgg: [mbDrawSpiderEgg, () => mbPutAt(0, 0)],
 });
 // 그 자세 · 그 장의 눈 자리(발밑 기준, 오른쪽을 볼 때). 돌려주는 자리는 하나를 되쓴다
 function mbEyeAt(kind, pose, f) {
@@ -26465,17 +27351,19 @@ function mbEyeAt(kind, pose, f) {
   return mbAt;
 }
 // 한 바퀴를 몇 장으로 굽나(느리게 도는 몸은 장이 많아야 매끈하다). 그리는 함수의 f는 언제나 0~8이다
-const MB_STEPS = Object.freeze({ moth: 8, biter: 12, lump: 12, gnawer: 12, burr: 8, apple: 16, worm: 8, owl: 12, spider: 12, spiderling: 8, wisp: 12, boar: 12 });
+const MB_STEPS = Object.freeze({ moth: 8, biter: 12, lump: 12, gnawer: 12, burr: 8, apple: 16, worm: 8, owl: 12, spider: 12, spiderling: 8, wisp: 12, boar: 12, hopper: 4, bat: 8, starbug: 8, spiderEgg: 4 });
 // 몸 가운데 높이 · 두르는 테 반지름 · 정수리 높이(판 단위, 발밑이 0). 감기는 실 · 묶는 그물 · 잠든 음표처럼 몸에 맞춰 얹는 이펙트가 쓴다
 const MB_BODY = Object.freeze({
   moth: Object.freeze([21, 13.5, 37]), biter: Object.freeze([16, 19, 38]), lump: Object.freeze([27, 27, 58]), gnawer: Object.freeze([12, 16, 28]), burr: Object.freeze([17, 19, 40]), apple: Object.freeze([18, 17, 44]),
   worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
+  hopper: Object.freeze([15, 17, 40]), bat: Object.freeze([25, 17, 50]), starbug: Object.freeze([20, 21, 50]), spiderEgg: Object.freeze([18, 18, 42]),
   kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
 });
 // 그림이 다 들어가는 칸: 너비 · 높이 · 발밑 자리(그리는 단위)
 const MB_BOX = Object.freeze({
   moth: [70, 66, 57], biter: [92, 62, 51], lump: [106, 98, 87], gnawer: [68, 58, 46], burr: [66, 68, 50], apple: [54, 70, 61],
   worm: [40, 26, 19], owl: [92, 72, 38], spider: [70, 56, 44], spiderling: [38, 28, 20], wisp: [50, 58, 52], boar: [92, 74, 63],
+  hopper: [82, 62, 52], bat: [76, 64, 57], starbug: [82, 72, 64], spiderEgg: [56, 54, 47],
 });
 const mbStamps = new Map();
 // 붓질까지 마친 몸 한 장(카드 · 도감 · 줄거리 · 결과 · 쓰러지는 몸이 함께 쓴다). 배율은 √2 계단으로 올려 굽는다
@@ -26506,6 +27394,7 @@ function mbDrawWhole(g, kind, pose = 0, f = 0) {
   const [w, h, foot] = MB_BOX[kind];
   g.drawImage(mbStamp(kind, pose, f, px), -w / 2, -foot, w, h);
   eyeAt(pose, f);
+  if (!MB_EYES[kind]) return; // 거미 알은 눈이 몸에 그려져 있다
   const eye = mbEyeSprite(MB_EYES[kind]);
   g.drawImage(eye.canvas, mbAt.x - eye.w / 2, mbAt.y - eye.h / 2, eye.w, eye.h);
 }
@@ -26522,6 +27411,7 @@ function mbDrawCrown(g) {
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
+
 
 
 
@@ -26795,6 +27685,15 @@ function createSprites() {
     if (opts.white) {
       vxWhiten(sctx, sprite.width, sprite.height); // 피격 번쩍임
     }
+    // v0.32 나무 · 덤불 · 바위도 그 단계의 밤 색을 띤다(그린 자리에만 덮는다)
+    const wash = spec.static && opts.skin ? stepLook(opts.skin).prop : null;
+    if (wash) {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-atop';
+      sctx.globalAlpha = wash[1];
+      sctx.fillStyle = wash[0];
+      sctx.fillRect(0, 0, sprite.width, sprite.height);
+    }
     return sprite;
   }
 
@@ -27018,14 +27917,18 @@ const MG_STEP = Object.freeze({
   spiderling: [{ stride: 25, most: 4.6 }],
   wisp: [{ hz: 1.5 }, { hz: 2.4 }],
   boar: [{ stride: 34, most: 2.8 }, { hz: 0.9 }, { stride: 100, most: 3.6 }, { hz: 0.6 }],
+  hopper: [{ hz: 1.1 }, { hz: 0.6 }, { hz: 3.4 }], // 앉기 · 웅크리기 · 뛰기
+  bat: [{ hz: 3.1 }],
+  starbug: [{ stride: 27, most: 2.6 }, { hz: 1.3 }],
+  spiderEgg: [{ hz: 0.8 }, { hz: 2 }],
 });
 // 옆모습 몹은 오르내릴 때 머리를 가는 쪽으로 숙이거나 든다(가는 각도의 몫). 달려들 때는 더 크게 튼다
-const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36 });
+const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36, hopper: 0.3, starbug: 0.2 });
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
-const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08 });
+const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2 });
 // 맞는 순간 밀리고 눌리는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
-const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5 });
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);
@@ -27140,13 +28043,14 @@ const mobFlap = f => Math.sin((f / 8) * TAU - 0.9);
 
 
 
-const GD = Object.freeze({
+const GD_CALM = Object.freeze({
   grass: '#3a7270', patch: '#468379', dusk: '#306066', deep: '#28525b',
   blade: '#5c9c86', bladeLow: '#2b5a60',
   rim: '#2a5059', road: '#7a7586', roadLight: '#8d8696', roadDark: '#625e72',
   stone: Object.freeze(['#8089a2', '#8d95ac', '#747d98', '#7b8199']), stoneLight: '#b9c3d8', stoneDark: '#4c5470', grout: '#434c68',
   soil: '#4d4558', ridge: '#6d5f6c', ridgeLight: '#8b7a84',
 });
+let GD = GD_CALM; // 지금 칠하는 땅의 색 묶음(v0.32 단계마다 다르다: stepLook.js)
 
 function gdRing(rng, x, y, rx, ry, n, rough) {
   const pts = [];
@@ -27357,6 +28261,8 @@ function gdField(ctx, rng, field) {
 // 땅 전체. plan: { width, height, margin(맵 밖으로 더 칠하는 폭), lh, paths(half = 폭 배율), spots(길마다 미리 셈한 점), houses(디딤돌을 놓을 집), fields, props,
 //   yards(샛길 끝의 흙마당 { x, y, rx, ry }), stoneR(돌등 고리 반지름), plazaR }. 넓은 땅이라 조각조각 칠한다: yield마다 부르는 쪽이 쉬었다 이어 간다(world.js ready)
 function* gdPaintOrchard(ctx, plan) {
+  const look = plan.look || {};
+  GD = look.ground || GD_CALM;
   const { width, height, margin, lh, paths, spots, houses, fields, props, yards, stoneR, plazaR } = plan;
   const rng = createRng(290129);
   const area = (width * height) / 1.4e6; // 옛 맵(1000×1400)의 몇 배인가: 얼룩 · 풀 · 꽃 수를 그만큼 늘린다
@@ -27505,7 +28411,7 @@ function* gdPaintOrchard(ctx, plan) {
     if (i % 20 === 19) yield;
     const cx = rng.range(40, width - 40);
     const cy = rng.range(60, height - 40);
-    const color = rng.pick(['#d4dcea', '#b7a4d8', '#93b8dc', '#d3a5c4']);
+    const color = rng.pick(GD_BLOOM[plan.step] || GD_BLOOM.calm);
     for (let j = 0; j < 6; j++) {
       const x = cx + rng.range(-15, 15);
       const y = cy + rng.range(-10, 10);
@@ -27520,6 +28426,13 @@ function* gdPaintOrchard(ctx, plan) {
     const s = rng.range(1.6, 3.8);
     gdPebble(ctx, x, y, s, s * 0.66, rng.pick(GD.stone));
   }
+  yield* gdStepMarks(ctx, plan, { nearRoad, inField, inPlaza });
+  if (look.wash) {
+    ctx.globalAlpha = look.wash[1];
+    ctx.fillStyle = look.wash[0];
+    ctx.fillRect(-margin, -margin, width + margin * 2, height + margin * 2);
+    ctx.globalAlpha = 1;
+  }
   // 숲 그늘: 네 가장자리가 어둡게 가라앉는다
   for (const [x0, y0, x1, y1] of [[0, -30, 0, 110], [0, height + 40, 0, height - 100], [-30, 0, 90, 0], [width + 30, 0, width - 90, 0]]) {
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -27531,9 +28444,239 @@ function* gdPaintOrchard(ctx, plan) {
   }
 }
 
+// ── v0.32 단계마다 땅에 놓인 것(단계 id → 그리기). 한눈에 다른 밤으로 보이게 하는 몫이고, 걷는 데는 아무 상관이 없다 ──
+const GD_BLOOM = Object.freeze({
+  calm: Object.freeze(['#d4dcea', '#b7a4d8', '#93b8dc', '#d3a5c4']),
+  wind: Object.freeze(['#d8d3b4', '#c2b18a', '#b9bd8c']),
+  star: Object.freeze(['#dcd4ff', '#a99cf0', '#8fb6f4', '#c79af0']),
+  dim: Object.freeze(['#8d969e', '#79838c']),
+  moon: Object.freeze(['#c99aae', '#a56a84', '#8d5a78']),
+});
+function* gdStepMarks(ctx, plan, { nearRoad, inField, inPlaza }) {
+  const { width, height, step } = plan;
+  if (!step || step === 'calm') return;
+  const rng = createRng(320000 + step.length * 7919 + step.charCodeAt(0));
+  const area = (width * height) / 1.4e6;
+  const spot = (pad, wide = 0) => { // 길 · 밭 · 광장을 비킨 자리
+    for (let i = 0; i < 12; i++) {
+      const x = rng.range(50, width - 50);
+      const y = rng.range(70, height - 50);
+      if (!nearRoad(x, y, 27 + pad) && !inField(x, y, pad) && !inPlaza(x, y, pad + wide)) return [x, y];
+    }
+    return null;
+  };
+  if (step === 'wind') {
+    // 바람에 한쪽으로 쓸린 풀 결: 길고 밝은 줄이 모두 같은 쪽으로 휜다
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 190 * area; i++) {
+      if (i % 60 === 59) yield;
+      const at = spot(6);
+      if (!at) continue;
+      const [x, y] = at;
+      const n = rng.int(3, 6);
+      for (let j = 0; j < n; j++) {
+        const px = x + rng.range(-34, 34);
+        const py = y + rng.range(-16, 16);
+        const len = rng.range(16, 40);
+        ctx.strokeStyle = j % 2 ? GD.blade : GD.bladeLow;
+        ctx.globalAlpha = j % 2 ? 0.5 : 0.6;
+        ctx.lineWidth = rng.range(1.2, 2.4);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(px + len * 0.5, py - 5, px + len, py - 1);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // 쌓인 낙엽 무더기
+    for (let i = 0; i < 74 * area; i++) {
+      if (i % 20 === 19) yield;
+      const x = rng.range(30, width - 30);
+      const y = rng.range(40, height - 30);
+      if (inPlaza(x, y, 4)) continue;
+      const n = rng.int(7, 20);
+      const w = rng.range(12, 36);
+      for (let j = 0; j < n; j++) {
+        const a = rng.range(0, TAU);
+        const d = Math.sqrt(rng.next());
+        gdLeaf(ctx, x + Math.cos(a) * d * w, y + Math.sin(a) * d * w * 0.5, rng.range(2.4, 4.2), rng.range(0, TAU), rng.pick(['#8a6238', '#a4783e', '#76512f', '#927f44', '#6f6a3a']));
+      }
+    }
+    // 부러진 나뭇가지
+    for (let i = 0; i < 12 * area; i++) {
+      const at = spot(14);
+      if (at) gdBranch(ctx, rng, at[0], at[1], rng.range(22, 40));
+    }
+  } else if (step === 'star') {
+    for (let i = 0; i < 17 * area; i++) {
+      if (i % 5 === 4) yield;
+      const at = spot(30, 20);
+      if (at) gdCrater(ctx, rng, at[0], at[1], rng.range(20, 44));
+    }
+    // 흩어진 별 부스러기
+    for (let i = 0; i < 130 * area; i++) {
+      if (i % 60 === 59) yield;
+      const x = rng.range(20, width - 20);
+      const y = rng.range(30, height - 20);
+      if (inPlaza(x, y, 4)) continue;
+      const s = rng.range(1.2, 2.6);
+      ctx.fillStyle = rng.pick(['#b7adff', '#8fb2ff', '#d6c8ff']);
+      ctx.globalAlpha = rng.range(0.45, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(x, y - s * 1.7);
+      ctx.lineTo(x + s * 0.6, y);
+      ctx.lineTo(x, y + s * 1.7);
+      ctx.lineTo(x - s * 0.6, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (step === 'dim') {
+    for (let i = 0; i < 46 * area; i++) {
+      if (i % 14 === 13) yield;
+      const at = spot(8);
+      if (at) gdCrack(ctx, rng, at[0], at[1], rng.range(26, 62), '#20282f', null);
+    }
+    // 잿더미
+    for (let i = 0; i < 40 * area; i++) {
+      const at = spot(8);
+      if (!at) continue;
+      const r = rng.range(10, 26);
+      ctx.fillStyle = rng.pick(['#59646d', '#2f383f']);
+      ctx.globalAlpha = 0.5;
+      gdTrace(ctx, gdRing(rng, at[0], at[1], r, r * 0.5, 9, 0.24));
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (step === 'moon') {
+    for (let i = 0; i < 40 * area; i++) {
+      if (i % 12 === 11) yield;
+      const at = spot(8);
+      if (at) gdCrack(ctx, rng, at[0], at[1], rng.range(34, 86), '#24101c', '#a83a5c');
+    }
+    // 시든 덩굴
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 70 * area; i++) {
+      if (i % 30 === 29) yield;
+      const at = spot(6);
+      if (!at) continue;
+      const [x, y] = at;
+      const s = rng.range(10, 24);
+      ctx.strokeStyle = rng.pick(['#2f1826', '#7a4a60']);
+      ctx.lineWidth = rng.range(1.6, 3);
+      ctx.beginPath();
+      ctx.moveTo(x - s, y);
+      ctx.bezierCurveTo(x - s * 0.4, y - s * 0.7, x + s * 0.2, y + s * 0.5, x + s, y - s * 0.24);
+      ctx.moveTo(x, y - 1);
+      ctx.quadraticCurveTo(x + s * 0.2, y - s * 0.6, x + s * 0.5, y - s * 0.7);
+      ctx.stroke();
+    }
+  }
+  yield;
+}
+function gdLeaf(ctx, x, y, s, a, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-s, 0);
+  ctx.quadraticCurveTo(0, -s * 0.9, s, 0);
+  ctx.quadraticCurveTo(0, s * 0.9, -s, 0);
+  ctx.fill();
+  ctx.restore();
+}
+function gdBranch(ctx, rng, x, y, s) {
+  const dir = rng.next() < 0.5 ? -1 : 1;
+  for (const [color, dy, w] of [['rgba(20,20,16,0.4)', 3, 5], ['#5f4a34', 0, 4.6], ['#84694a', -1.2, 1.6]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - s * dir, y + dy);
+    ctx.quadraticCurveTo(x, y - 4 + dy, x + s * dir, y + 3 + dy);
+    ctx.moveTo(x - s * 0.1 * dir, y - 1 + dy);
+    ctx.lineTo(x + s * 0.4 * dir, y - s * 0.4 + dy);
+    ctx.moveTo(x + s * 0.3 * dir, y + dy);
+    ctx.lineTo(x + s * 0.7 * dir, y + s * 0.3 + dy);
+    ctx.stroke();
+  }
+}
+// 별이 떨어진 구덩이: 솟은 흙 턱 → 어두운 속 → 바닥에 남은 옅은 보랏빛
+function gdCrater(ctx, rng, x, y, r) {
+  const ry = r * 0.62;
+  ctx.fillStyle = 'rgba(16,14,44,0.4)';
+  gdTrace(ctx, gdRing(rng, x + 2, y + 5, r * 1.34, ry * 1.4, 13, 0.1));
+  ctx.fill();
+  ctx.fillStyle = GD.roadLight;
+  gdTrace(ctx, gdRing(rng, x, y, r * 1.22, ry * 1.26, 13, 0.1));
+  ctx.fill();
+  ctx.fillStyle = GD.roadDark;
+  gdTrace(ctx, gdRing(rng, x, y + 1, r * 1.04, ry * 1.04, 13, 0.06));
+  ctx.fill();
+  ctx.fillStyle = '#221f48';
+  gdTrace(ctx, gdRing(rng, x, y + 2, r * 0.9, ry * 0.86, 13, 0.05));
+  ctx.fill();
+  const g = ctx.createRadialGradient(x, y + ry * 0.24, 0, x, y + ry * 0.24, r * 0.8);
+  g.addColorStop(0, 'rgba(190,170,255,0.8)');
+  g.addColorStop(0.4, 'rgba(130,104,232,0.45)');
+  g.addColorStop(1, 'rgba(90,70,200,0)');
+  ctx.save();
+  ctx.translate(0, (y + ry * 0.24) * 0.45);
+  ctx.scale(1, 0.55);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y + ry * 0.24, r * 0.8, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  // 둘레로 튄 금
+  ctx.strokeStyle = 'rgba(30,26,66,0.7)';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rng.range(-0.3, 0.3);
+    const k = rng.range(1.5, 1.95);
+    ctx.moveTo(x + Math.cos(a) * r * 1.24, y + Math.sin(a) * ry * 1.28);
+    ctx.lineTo(x + Math.cos(a + 0.12) * r * k, y + Math.sin(a + 0.12) * ry * k);
+  }
+  ctx.stroke();
+}
+// 갈라진 땅: 꺾이며 가는 틈. glow가 있으면 틈 속이 비친다
+function gdCrack(ctx, rng, x, y, s, color, glow) {
+  const a = rng.range(0, Math.PI);
+  const pts = [[x, y]];
+  let px = x;
+  let py = y;
+  const n = Math.max(3, Math.round(s / 13));
+  for (let i = 0; i < n; i++) {
+    const b = a + rng.range(-0.8, 0.8);
+    px += Math.cos(b) * 13;
+    py += Math.sin(b) * 13 * 0.62;
+    pts.push([px, py]);
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const line = (c, w, dy) => {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    pts.forEach(([qx, qy], i) => (i ? ctx.lineTo(qx, qy + dy) : ctx.moveTo(qx, qy + dy)));
+    const mid = pts[pts.length >> 1];
+    ctx.moveTo(mid[0], mid[1] + dy);
+    ctx.lineTo(mid[0] + Math.cos(a + 1.2) * s * 0.28, mid[1] + Math.sin(a + 1.2) * s * 0.18 + dy);
+    ctx.stroke();
+  };
+  line(color, 5.4, 0);
+  if (glow) { ctx.globalAlpha = 0.6; line(glow, 1.7, 0.6); ctx.globalAlpha = 1; }
+  else { ctx.globalAlpha = 0.35; line(GD.blade, 1.1, 3.2); ctx.globalAlpha = 1; }
+}
+
 // 작은 그림의 땅(캐릭터 설명 그림): 판 안과 같은 풀밭 한 조각. w×h는 월드 단위
 function gdPaintScene(ctx, w, h, seed = 7) {
   const rng = createRng(seed);
+  const keep = GD; // 마을 땅을 칠하는 도중(yield 사이)에 불릴 수 있다: 색 묶음을 돌려놓는다
+  GD = GD_CALM;
   ctx.fillStyle = GD.grass;
   ctx.fillRect(0, 0, w, h);
   for (const [count, color, under, lo, hi] of [[4, GD.dusk, null, 44, 70], [5, GD.patch, GD.dusk, 34, 60], [5, GD.dusk, null, 12, 26], [8, GD.patch, GD.dusk, 9, 22]]) {
@@ -27555,6 +28698,7 @@ function gdPaintScene(ctx, w, h, seed = 7) {
     else if (kind < 0.86) gdPebble(ctx, x, y, rng.range(1.8, 3.4), rng.range(1.3, 2.2), rng.pick(GD.stone));
     else gdFlower(ctx, x, y - 4, 1.3, rng.pick(['#c9d6ff', '#e8d3ff', '#ffffff']));
   }
+  GD = keep;
 }
 
 // ── src/render/tiles.js ──
@@ -27637,7 +28781,7 @@ function okTree(variant, shade, bush) {
 // plan = { width, height, trees: 나무 종류들, soil: 나무 사이 땅색, seam: 이만큼 안쪽부터 덮는다(음수 = 맵 밖 땅이 더 칠해져 있다),
 //   exits: 길이 나가는 자리 [{ x, y, dx, dy }], road: 길 색, water: [위 끝, 아래 끝] 옆으로 이어지는 강(나무를 심지 않는다) }
 function* buildOutskirts(plan) {
-  const { width, height, trees, soil, seam, exits = [], road = null, water = null } = plan;
+  const { width, height, trees, soil, seam, exits = [], road = null, water = null, wash = null } = plan;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round((width + OK_X * 2) * OK_SCALE);
   canvas.height = Math.round((height + OK_TOP + OK_BOTTOM) * OK_SCALE);
@@ -27725,6 +28869,15 @@ function* buildOutskirts(plan) {
   edge(0, -OK_TOP, 0, -OK_TOP + 280, -OK_X, -OK_TOP, width + OK_X * 2, 280);
   edge(0, height + OK_BOTTOM, 0, height + OK_BOTTOM - 230, -OK_X, height + OK_BOTTOM - 230, width + OK_X * 2, 230);
 
+  // v0.32 단계마다 숲도 그 밤의 색을 띤다(칠한 자리에만 덮는다)
+  if (wash) {
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = wash[1];
+    g.fillStyle = wash[0];
+    g.fillRect(-OK_X, -OK_TOP, width + OK_X * 2, height + OK_TOP + OK_BOTTOM);
+    g.restore();
+  }
   // 맵 안쪽은 비어 있다: 안쪽 조각은 담지 않고, 화면이 안쪽만 보고 있으면 그리지 않는다
   const inside = (x0, y0, x1, y1) => x0 > 30 && y0 > 30 && x1 < width - 30 && y1 < height - 30;
   const tiles = yield* tileCut(canvas, { left: -OK_X, top: -OK_TOP, scale: OK_SCALE, empty: inside });
@@ -27745,6 +28898,7 @@ function* buildOutskirts(plan) {
 // 하나씩 세우고(placeArt.js: 당산나무 · 장터 · 정자 · 우물 · 풍차 · 짚단 밭 · 과수원 · 돌담) 큰길 넷에서 모퉁이로 가는 샛길 넷을 냈다.
 // 땅 칠하기는 여러 조각으로 나눠(paint) 시작 화면이 떠 있는 동안 조금씩 한다: 페이지가 뜨는 순간에 몰아 하지 않는다.
 // 다 칠한 땅은 바둑판 조각으로 잘라 두고 화면에 걸친 조각만 그린다(tiles.js).
+
 
 
 
@@ -27884,14 +29038,16 @@ function buildWorld() {
   let ground = null;
   let outside = null;
   // 땅과 맵 밖 숲을 칠한다. 한 조각이 끝날 때마다 쉰다(yield): 부르는 쪽이 시간을 보며 이어 부른다
+  let step = 'calm'; // 지금 칠한(또는 칠하는) 단계의 겉모습(v0.32 stepLook.js)
   function* paint() {
+    const look = stepLook(step);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round((width + GROUND_MARGIN * 2) * GROUND_SCALE);
     canvas.height = Math.round((height + GROUND_MARGIN * 2) * GROUND_SCALE);
     const ctx = canvas.getContext('2d');
     ctx.scale(GROUND_SCALE, GROUND_SCALE);
     ctx.translate(GROUND_MARGIN, GROUND_MARGIN);
-    yield* gdPaintOrchard(ctx, { width, height, margin: GROUND_MARGIN, lh, paths, spots, houses: houses.slice(0, near), fields, props, yards, stoneR: BOSS.lanternDistance, plazaR: PLAZA_R });
+    yield* gdPaintOrchard(ctx, { width, height, margin: GROUND_MARGIN, lh, paths, spots, houses: houses.slice(0, near), fields, props, yards, stoneR: BOSS.lanternDistance, plazaR: PLAZA_R, look, step });
     // 길 네 갈래가 숲으로 사라지는 자리와 방향
     const exits = mains.map(path => {
       const a = gdCurve(path, 0.96);
@@ -27899,11 +29055,20 @@ function buildWorld() {
       const d = dist(a.x, a.y, b.x, b.y) || 1;
       return { x: b.x, y: b.y, dx: (b.x - a.x) / d, dy: (b.y - a.y) / d };
     });
-    outside = yield* buildOutskirts({ width, height, trees: [3, 3, 0, 3, 1, 3, 2], soil: '#12231d', seam: 8 - GROUND_MARGIN, exits, road: 'rgba(34,44,58,0.95)' });
+    outside = yield* buildOutskirts({ width, height, trees: [3, 3, 0, 3, 1, 3, 2], soil: '#12231d', seam: 8 - GROUND_MARGIN, exits, road: 'rgba(34,44,58,0.95)', wash: look.forest });
     ground = yield* tileCut(canvas, { left: -GROUND_MARGIN, top: -GROUND_MARGIN, scale: GROUND_SCALE });
   }
-  const work = paint();
+  let work = paint();
   let done = false;
+  // 다른 단계의 땅으로 다시 칠한다(시작 화면에서 단계를 고를 때 · 판을 시작할 때). 같은 단계면 그대로 둔다
+  function dress(id) {
+    if (id === step) return;
+    step = id;
+    ground = null;
+    outside = null;
+    work = paint();
+    done = false;
+  }
   // until = 이 시각(performance.now)까지만 칠한다. 없으면 끝까지. 다 칠했으면 true
   function ready(until = Infinity) {
     while (!done) {
@@ -27918,7 +29083,7 @@ function buildWorld() {
     tileDraw(target, ground, camera);
     outside.draw(target, camera);
   }
-  return { props, houses, paths, ready, drawGround };
+  return { props, houses, paths, ready, dress, drawGround };
 }
 
 // ── src/render/bossArt.js ──
@@ -29353,14 +30518,15 @@ const bdBubbleWidth = (ctx, text) => { ctx.font = '800 13px Afterlight, "Noto Sa
 
 
 
+
 // look(v0.13): 밤마다 공기 색을 바꾼다. 나루는 떠오르는 불티 대신 옅은 물안개 알갱이, 재 대신 안개 방울.
 function createAmbience(world, look = {}) {
   const moteColor = look.mote || '#ffb45a';
   const ashColors = look.ash || ['#ffb070', '#8a8488'];
   const rng = createRng(77031);
   const flies = [];
-  for (let i = 0; i < 70; i++) {
-    flies.push({ x: rng.range(30, 970), y: rng.range(40, 1360), ph: rng.range(0, TAU), sp: rng.range(0.4, 0.9), r: rng.range(14, 30) });
+  for (let i = 0; i < 120; i++) { // v0.32 넓어진 마을 전체에(전에는 옛 마을 자리에만 있었다)
+    flies.push({ x: rng.range(30, WORLD.width - 30), y: rng.range(40, WORLD.height - 40), ph: rng.range(0, TAU), sp: rng.range(0.4, 0.9), r: rng.range(14, 30) });
   }
   // 나무 열매 빛: 가장자리 숲을 뺀 과수원 나무만
   const fruitTrees = world.props.filter(prop => prop.kind === 'tree' && !prop.edge && prop.variant < 3);
@@ -29368,7 +30534,8 @@ function createAmbience(world, look = {}) {
   let emberCarry = 0;
 
   return {
-    addLights(lighting, camera, clock) {
+    addLights(lighting, camera, clock, air = null) {
+      if (air && air.quiet) return; // v0.32 깜깜한 밤: 주인공 둘레만 보인다
       for (const tree of fruitTrees) {
         if (!isOnScreen(camera, tree.x, tree.y - 40, 60)) continue;
         lighting.add(tree.x, tree.y - 40, 52, 0.32);
@@ -29379,12 +30546,14 @@ function createAmbience(world, look = {}) {
       }
     },
     // 조명 위에 그린다. night: 1=한밤, 0=새벽(반딧불이 사라진다)
-    drawOver(ctx, camera, clock, dt, particles, night) {
+    // air = 단계의 공기(stepLook.js air): 알갱이 색 · 떨어지는가 · 반딧불과 열매 빛을 끄는가
+    drawOver(ctx, camera, clock, dt, particles, night, air = null) {
+      const quiet = Boolean(air && air.quiet);
       ctx.globalCompositeOperation = 'screen';
       const fly = glowSprite('#d8ff9a', 32);
       const warm = glowSprite('#ffae5a', 32);
       const teal = glowSprite('#5fe3c4', 32);
-      if (night > 0.05) {
+      if (night > 0.05 && !quiet) {
         for (const f of flies) {
           const x = f.x + Math.sin(clock * f.sp + f.ph) * f.r;
           const y = f.y + Math.sin(clock * f.sp * 1.3 + f.ph * 2) * f.r * 0.6;
@@ -29395,12 +30564,12 @@ function createAmbience(world, look = {}) {
           ctx.drawImage(fly, x - 5, y - 5, 10, 10);
         }
       }
-      for (const tree of fruitTrees) {
+      for (const tree of quiet ? [] : fruitTrees) {
         if (!isOnScreen(camera, tree.x, tree.y - 40, 50)) continue;
         ctx.globalAlpha = 0.28 + Math.sin(clock * 1.3 + tree.x) * 0.06;
         ctx.drawImage(warm, tree.x - 26, tree.y - 70, 52, 52);
       }
-      for (const m of mushrooms) {
+      for (const m of quiet ? [] : mushrooms) {
         if (!isOnScreen(camera, m.x, m.y, 30)) continue;
         ctx.globalAlpha = 0.4 + Math.sin(clock * 1.7 + m.x) * 0.12;
         ctx.drawImage(teal, m.x - 12, m.y - 16, 24, 24);
@@ -29408,12 +30577,15 @@ function createAmbience(world, look = {}) {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       // 바닥에서 천천히 떠오르는 불티(초당 약 4개)
-      emberCarry += dt * 4 * night;
+      const tone = air && air.mote !== undefined ? air.mote : moteColor;
+      const fall = (air && air.fall) || 0;
+      emberCarry += dt * (fall ? 9 : 4) * night;
+      if (!tone) emberCarry = 0;
       while (emberCarry >= 1) {
         emberCarry -= 1;
         particles.spawn({
-          kind: 'dot', x: camera.x + (Math.random() - 0.5) * camera.viewW, y: camera.y + Math.random() * camera.viewH * 0.5,
-          vx: (Math.random() - 0.5) * 10, vy: -18 - Math.random() * 14, drag: 0.2, size: 1.1 + Math.random() * 0.8, life: 2.6, color: moteColor, alpha: 0.8,
+          kind: 'dot', x: camera.x + (Math.random() - 0.5) * camera.viewW, y: camera.y + (fall ? Math.random() - 0.6 : Math.random() * 0.5) * camera.viewH,
+          vx: (Math.random() - 0.5) * 10, vy: fall ? 26 * fall + Math.random() * 20 * fall : -18 - Math.random() * 14, drag: 0.2, size: 1.1 + Math.random() * 0.8, life: 2.6, color: tone, alpha: 0.8,
         });
       }
     },
@@ -30226,6 +31398,7 @@ function createDawnScene(roadAt) {
 // - 진화: 별가루 탄과 별 파편, 불꼬리 혜성 꼬리, 은실 그물·묶인 적·되돌아오는 실, 소용돌이, 첫 발현 1.5초 과장 연출
 // - 금빛 선물: 목도리(피오 스프라이트에 구움)와 날아가는 목도리, 쌍둥이 포신과 포구 섬광, 잠든 적의 음표와 합창
 // 성능: 매 프레임 그라디언트나 오프스크린 그리기를 하지 않는다. 처음 한 번 구운 스프라이트(drawImage)와 짧은 경로만 쓴다.
+
 
 
 
@@ -31271,7 +32444,34 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.fill();
     ctx.fillStyle = pv.isGold ? '#3a2408' : needN > 0 ? '#ffe7a8' : '#ffffff';
     ctx.fillText(hint, x, y + 41.5);
+    drawHealHint(state, x, y + 55);
     ctx.restore();
+  }
+
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계마다 필요한 사람 수가 다르다(STAGE_STEPS healMin)
+  function drawHealHint(state, x, top) {
+    const { healMin } = stepInfo(state);
+    if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
+    const left = healMin - pv.n;
+    const text = left > 0 ? `${left}명 더` : `+${LIGHTHOUSE.healPerBank + Math.floor(-left / LIGHTHOUSE.healPerExtraVillagers)}`;
+    ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'left';
+    const tw = ctx.measureText(text).width + 34;
+    const x0 = x - tw / 2;
+    ctx.fillStyle = left > 0 ? 'rgba(14,10,24,0.82)' : 'rgba(196,38,72,0.95)';
+    ctx.beginPath();
+    ctx.roundRect(x0, top, tw, 21, 10.5);
+    ctx.fill();
+    const hx = x0 + 15;
+    const hy = top + 10;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 6);
+    ctx.bezierCurveTo(hx - 9, hy - 0.5, hx - 5.5, hy - 7.5, hx, hy - 3);
+    ctx.bezierCurveTo(hx + 5.5, hy - 7.5, hx + 9, hy - 0.5, hx, hy + 6);
+    ctx.fillStyle = left > 0 ? '#ff6d86' : '#ffffff';
+    ctx.fill();
+    ctx.fillStyle = left > 0 ? '#ffd3dc' : '#ffffff';
+    ctx.fillText(text, x0 + 25, top + 11);
   }
 
   // 등대 화살표 금빛 판정: 충전됐고 맡기기 인원 n이 금빛 문턱 이상
@@ -34831,6 +36031,7 @@ const RX_MINE_SCALE = 1.2; // 지뢰 알 배율
 const RX_ICE_BODY = { // v0.29 새 몸 크기(mobArt)
   moth: [18, 39, 37], biter: [16, 62, 34], lump: [32, 72, 68],
   gnawer: [16, 42, 32], burr: [19, 46, 44], apple: [19, 38, 40], worm: [7, 24, 16], owl: [30, 46, 42], kingBurr: [38, 86, 82],
+  hopper: [16, 52, 42], bat: [25, 60, 44], starbug: [22, 54, 50], spiderEgg: [18, 34, 44],
   spider: [17, 48, 36], spiderling: [7, 22, 16], wisp: [28, 36, 46], boar: [24, 66, 48], queenSpider: [46, 124, 92],
 };
 function rxBodyScale(e) {
@@ -49824,6 +51025,9 @@ function drawFoeLanes(ctx, lanes) {
 
 
 
+
+
+
 const NB_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const NB_INK = '#140f1f';
 const NB_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 흰 깜빡임
@@ -49849,7 +51053,11 @@ const NB_QUEEN_FAN_GAP = 0.25; // 부채 덩이 사이 각(다섯 개면 부채 
 const NB_DUST_MAX = 3; // 한 프레임에 뿌리는 멧돼지 돌진 먼지 최대 수
 const NB_TELE_REACH = 460; // 화면 밖 적의 예고를 그릴 거리(월드 단위, 화면 가장자리에서): 왕거미 실 사거리 430 · 멧돼지 돌진 띠 384보다 길게
 const NB_GLOB_FLIGHT = 0.55; // 거미줄 덩이가 날아가는 시간(처음 한 번은 이 값, 그다음은 사건 사이를 재서 맞춘다)
-const NB_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true };
+const NB_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true, hopper: true, starbug: true, bat: true, spiderEgg: true };
+// v0.32 단계마다 새로 나오는 몹(움직임 core/stepMobs.js · 그림 stepMobArt.js): 그 단계에서만 미리 굽는다
+const NB_STEP_KINDS = { wind: ['hopper'], star: ['starbug', 'spiderEgg'], dim: ['bat', 'spiderEgg'], moon: ['hopper', 'starbug', 'bat', 'spiderEgg'] };
+const NB_HOP_H = 44; // 메뚜기가 뛰는 높이
+const NB_HOP_R = 17; // 내려앉을 자리 원
 const NB_DASH = [8, 7];
 const NB_DASH_WEB = [3, 5];
 const NB_NO_DASH = [];
@@ -50010,12 +51218,36 @@ const NB_SHEETS = {
   spiderling: nbSheet(38, 28, 20, 1, mbDrawSpiderling, MB_STEPS.spiderling),
   wisp: nbSheet(50, 58, 52, 2, mbDrawWisp, MB_STEPS.wisp),
   boar: nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar),
+  hopper: nbSheet(82, 62, 52, 3, mbDrawHopper, MB_STEPS.hopper),
+  bat: nbSheet(76, 64, 57, 1, mbDrawBat, MB_STEPS.bat),
+  starbug: nbSheet(82, 72, 64, 2, mbDrawStarbug, MB_STEPS.starbug),
+  spiderEgg: nbSheet(56, 54, 47, 2, mbDrawSpiderEgg, MB_STEPS.spiderEgg),
 };
 const NB_BIG_BOAR = nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar, NB_ELITE);
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96 };
+const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96, hopper: 42, starbug: 52, bat: 52, spiderEgg: 44 };
 // 기준 반지름: 코어 반지름이 이보다 크면 그림도 그만큼(최대 1.3배)
-const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18 };
+const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18, hopper: 12, starbug: 17, bat: 11, spiderEgg: 18 };
+
+// 메뚜기가 내려앉을 자리: 빨간 원 한 장을 구워 두고 떼만큼 찍는다
+let nbLandCache = null;
+function nbLandSprite() {
+  if (nbLandCache) return nbLandCache;
+  const R = NB_HOP_R;
+  const { canvas, g } = nbCanvas(R * 2 + 8, R * 2 + 8, 3);
+  g.translate(R + 4, R + 4);
+  g.beginPath();
+  g.arc(0, 0, R, 0, TAU);
+  g.fillStyle = 'rgba(255,44,50,0.34)';
+  g.fill();
+  g.strokeStyle = 'rgba(38,2,14,0.6)';
+  g.lineWidth = 4.6;
+  g.stroke();
+  g.strokeStyle = VX_FOE.line;
+  g.lineWidth = 2.4;
+  g.stroke();
+  return (nbLandCache = canvas);
+}
 
 function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   const killCauses = new Set();
@@ -50057,12 +51289,19 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   }
 
   // 판 시작 미리 굽기: 2막부터 나오는 적이라 판 시작 대기열 뒤쪽에 넣는다(첫 등장 프레임이 튀지 않게)
-  function prewarm(state) {
-    const deep = isDeep(state);
-    for (const kind of ['spider', 'spiderling', 'wisp', 'boar']) {
+  function warmKinds(kinds) {
+    for (const kind of kinds) {
       const sheet = NB_SHEETS[kind];
       for (let pose = 0; pose < sheet.poses; pose++) for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { nbFrame(sheet, pose, f, false); });
     }
+  }
+  // 그 단계에만 나오는 몹(시작 화면에서 단계를 고르면 미리 굽는다)
+  const prewarmStep = id => warmKinds(NB_STEP_KINDS[id] || []);
+  // 시작 화면에서도 부른다: 그때는 판이 없다(state = null)
+  function prewarm(state) {
+    const deep = isDeep(state);
+    warmKinds(['spider', 'spiderling', 'wisp', 'boar']);
+    if (state) prewarmStep(stepInfo(state).id);
     sprites.prewarm(() => {
       nbWebSprite(0);
       nbWebSprite(1);
@@ -50168,6 +51407,21 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
         p.burst(event.x, event.y - 2, n(5), { kind: 'smoke', color: 'rgba(90,70,50,0.45)', speed: 50, life: 0.5, size: 5, endSize: 10, additive: false, gravity: -20 });
         return true;
       case 'boarCharge':
+        return true;
+      // v0.32 단계의 새 몹
+      case 'hopperJump':
+        if (isOnScreen(camera, event.x, event.y, 60)) p.burst(event.x, event.y, n(7), { kind: 'smoke', color: 'rgba(150,170,120,0.42)', speed: 90, life: 0.45, size: 6, endSize: 13, additive: false, gravity: -10 });
+        return true;
+      case 'starbugCall':
+        if (isOnScreen(camera, event.x, event.y, 40)) p.burst(event.x - 3, event.y - 34, n(8), { kind: 'spark', color: '#ffe07a', speed: 130, life: 0.45, size: 2.2 });
+        return true;
+      case 'eggHatch':
+        p.burst(event.x, event.y - 16, n(12), { kind: 'shard', color: '#efe6ff', speed: 190, life: 0.55, size: 3.4, gravity: 380, spin: 9, additive: false });
+        p.burst(event.x, event.y - 14, n(5), { kind: 'dot', color: '#ff9db4', speed: 90, life: 0.4, size: 2 });
+        return true;
+      case 'hopperPack':
+      case 'batWarn':
+      case 'batFly':
         return true;
       case 'boarHerd':
         // 멧돼지 떼가 들이닥친다: 그 자리에 흙먼지 구름(첫 떼는 땅울림까지). 화면 밖이면 먼지는 아끼고 땅울림만.
@@ -50293,6 +51547,14 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
         if (!many) flash(x, yy, 70, 0.2, '#6ab8ff');
         break;
       }
+      case 'starbug':
+        // 등에 진 별이 깨져 흩어진다
+        p.burst(x, y - 28, n(9), { kind: 'spark', color: '#ffe07a', speed: 240, life: 0.5, size: 2.6 });
+        if (!many) flash(x, y - 26, 90, 0.2, '#ffd86a');
+        break;
+      case 'spiderEgg':
+        p.burst(x, y - 16, n(8), { kind: 'shard', color: '#efe6ff', speed: 170, life: 0.5, size: 3, gravity: 380, spin: 9, additive: false });
+        break;
       case 'boar':
         p.burst(x, y - 4, n(5), { kind: 'smoke', color: 'rgba(150,120,90,0.5)', speed: 80, life: 0.7, size: 9 * big, endSize: 16 * big, gravity: -20 });
         if (!many) {
@@ -50356,6 +51618,15 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
           const dir = e.facing < 0 ? -1 : 1;
           particles.spawn({ kind: 'smoke', x: e.x + dir * 22, y: e.y - 12, vx: dir * 24, vy: -14, size: 2.6, endSize: 7, life: 0.7, color: 'rgba(220,226,240,0.35)', additive: false });
         }
+      } else if (e.kind === 'hopper') {
+        let v = vis.get(e);
+        if (!v) { v = nbVis(); vis.set(e, v); }
+        if (v.phase === 'air' && e.phase !== 'air' && dust < NB_DUST_MAX * 2 && isOnScreen(camera, e.x, e.y, 20)) {
+          dust++;
+          v.landAt = clock;
+          particles.spawn({ kind: 'smoke', x: e.x, y: e.y + 1, vx: (Math.random() - 0.5) * 40, vy: -14, size: 6, endSize: 15, life: 0.34, color: 'rgba(170,180,140,0.42)', additive: false });
+        } else if (v.phase === 'air' && e.phase !== 'air') v.landAt = clock;
+        v.phase = e.phase;
       } else if (e.kind === 'wisp') {
         let v = vis.get(e);
         if (!v) { v = nbVis(); vis.set(e, v); }
@@ -50374,7 +51645,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     }
   }
   function nbVis() {
-    return { phase: '', ring: NB_WISP_RING, lag: 1, prev: '', ang: 0, cx: 0, cy: 0, s: 1, fanAt: -9, pullAt: -9, pullHit: false, pullEv: false };
+    return { phase: '', landAt: -9, ring: NB_WISP_RING, lag: 1, prev: '', ang: 0, cx: 0, cy: 0, s: 1, fanAt: -9, pullAt: -9, pullHit: false, pullEv: false };
   }
 
   function updateQueen(e, state, dt) {
@@ -50490,6 +51761,11 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
       if (r.kind === 'wisp') {
         // 구멍만(색 번짐은 조명 위 빛무리 스프라이트가 맡는다: 전체 해상도 가산 빛을 아낀다)
         if (wisps++ < 6) lighting.add(e.x, e.y - NB_WISP_ALT - 8, r.pose === 1 ? 64 : 50, 0.7);
+      } else if (r.kind === 'starbug') {
+        // 등에 진 별이 둘레를 비춘다(부를 때 더 밝다)
+        lighting.add(e.x, e.y - 28, r.pose === 1 ? 92 : 62, r.pose === 1 ? 0.95 : 0.72, '#ffe08a', r.pose === 1 ? 0.3 : 0.14);
+      } else if (r.kind === 'spiderEgg') {
+        lighting.add(e.x, e.y - 16, 44, 0.6);
       } else if (r.kind === 'spider' && r.pose === 1) {
         lighting.add(e.x, e.y - 22, 40, 0.5 + 0.4 * r.k);
       } else if (r.kind === 'boar' && r.pose === 1 && boars++ < 4) {
@@ -50559,7 +51835,31 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     let pose = 0;
     let k = 0;
     let want = e.facing < 0 ? -1 : 1;
-    if (kind === 'spider') {
+    let lift = 0; // 뛰어오른 높이
+    let press = 0; // 내려앉으며 눌리는 정도
+    if (kind === 'hopper') {
+      pose = e.phase === 'crouch' ? 1 : e.phase === 'air' ? 2 : 0;
+      if (pose === 1) k = phaseK(e, ENEMIES.hopper.crouch) * 0.6;
+      if (pose === 2) {
+        lift = Math.sin(Math.PI * phaseK(e, ENEMIES.hopper.air)) * NB_HOP_H;
+        ctx.fillStyle = 'rgba(4,6,16,0.34)';
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, 14 - lift * 0.12, 4 - lift * 0.03, 0, 0, TAU);
+        ctx.fill();
+      } else if (pose === 0) {
+        const v = vis.get(e);
+        press = v ? clamp(1 - (clock - v.landAt) / 0.16, 0, 1) : 0;
+      }
+    } else if (kind === 'bat') want = 1; // 앞모습
+    else if (kind === 'starbug') {
+      pose = e.phase === 'call' ? 1 : 0;
+      if (pose === 1) k = phaseK(e, ENEMIES.starbug.cast) * 0.7;
+    } else if (kind === 'spiderEgg') {
+      want = 1;
+      const left = (e.hatch || 0) - (e.t || 0);
+      pose = left < 1.8 ? 1 : 0;
+      k = pose ? clamp(1 - left / 1.8, 0.2, 1) : 0;
+    } else if (kind === 'spider') {
       pose = e.phase === 'aim' ? 1 : e.phase === 'spit' ? 2 : 0;
       if (pose === 1) k = phaseK(e, NB_SPIT_AIM);
       want = 1; // 앞모습(좌우 대칭)
@@ -50579,8 +51879,10 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
     const m = mobPose(e, kind, pose, want, clock, frozen, es);
     const s = bodyScale(e);
     let sx = s * m.wide;
-    let sy = s * m.tall;
+    let sy = s * m.tall * (1 - 0.24 * press);
+    sx *= 1 + 0.2 * press;
     let ox = m.ox;
+    const up = m.up + lift;
     if (!frozen) {
       if (k > 0) {
         // 예고 중 떨림(발동이 가까울수록 세다)
@@ -50590,12 +51892,12 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
       if (e.tangledUntil > t) ox += Math.sin(clock * 55 + e.id) * 1.2;
     }
     if (e.burnUntil > t && Math.random() < 0.35) particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * (e.radius || 12), y: e.y - (e.radius || 12) * 0.8, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: Math.random() < 0.5 ? '#ffb35c' : '#c9a2ff' });
-    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, 1, extra, m.tilt);
+    blit(nbFrame(sheet, pose, m.frame, false), sheet, e.x + ox, e.y - up, m.dir, sx, sy, 1, extra, m.tilt);
     const white = hitWhite(e);
-    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y - m.up, m.dir, sx, sy, white, extra, m.tilt);
+    if (white > 0) blit(nbFrame(sheet, pose, m.frame, true), sheet, e.x + ox, e.y - up, m.dir, sx, sy, white, extra, m.tilt);
     const r = note(e, kind, pose, m.f, m.dir, s * es, k, 0);
     r.ox = ox;
-    r.up = m.up; // 떠오른 만큼 눈도 따라간다
+    r.up = up; // 떠오른 만큼 눈도 따라간다
     r.tilt = m.tilt;
     r.wide = m.wide;
   }
@@ -50981,7 +52283,31 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
       if (!isOnScreen(camera, e.x, e.y, NB_TELE_REACH)) continue;
       teleOne(teleScratch(e), state, blinkOn);
     }
+    batLanes(state, blinkOn);
     drawFoeLanes(ctx, boarLanes);
+    hopSpots(state);
+  }
+  // 박쥐 떼가 지나갈 길: 예고 동안 차오르고, 지나가는 동안에는 옅게 남는다(core/stepPacks.js state.stepRun.lanes)
+  function batLanes(state, blinkOn) {
+    const lanes = state.stepRun && state.stepRun.lanes;
+    if (!lanes) return;
+    for (const lane of lanes) {
+      const k = clamp((state.t - lane.from) / (lane.go - lane.from), 0, 1);
+      boarLanes.push({ x: lane.x - Math.cos(lane.angle) * lane.len * 0.5, y: lane.y - Math.sin(lane.angle) * lane.len * 0.5, a: lane.angle, len: lane.len, half: lane.w / 2, k: k < 1 ? k : 0, hot: k < 1 && lane.go - state.t < NB_FLASH && blinkOn });
+    }
+  }
+  // 메뚜기가 내려앉을 자리: 웅크리는 동안 커지고, 뛰는 동안 또렷하다
+  function hopSpots(state) {
+    let sprite = null;
+    for (const e of state.enemies) {
+      if (e.kind !== 'hopper' || e.dead || (e.phase !== 'crouch' && e.phase !== 'air') || !isOnScreen(camera, e.tx, e.ty, 30)) continue;
+      sprite ||= nbLandSprite();
+      const k = e.phase === 'air' ? 1 : phaseK(e, ENEMIES.hopper.crouch);
+      const R = (NB_HOP_R + 4) * (0.45 + 0.55 * k);
+      ctx.globalAlpha = 0.45 + 0.55 * k;
+      ctx.drawImage(sprite, e.tx - R, e.ty - R, R * 2, R * 2);
+    }
+    ctx.globalAlpha = 1;
   }
   function teleOne(r, state, blinkOn) {
     const e = r.e;
@@ -51331,6 +52657,18 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
         ey = eyeAt.y;
         break;
       }
+      case 'hopper':
+        spec = MB_EYES.hopper;
+        [ex, ey] = smHopperEye(r.pose, r.f);
+        break;
+      case 'bat':
+        spec = MB_EYES.bat;
+        ey = smBatBob(r.f) - 6.2;
+        break;
+      case 'starbug':
+        spec = MB_EYES.starbug;
+        [ex, ey] = smStarbugEye(r.pose, r.f);
+        break;
       case 'queen':
         // 배 속 불씨 · 여덟 눈(bossArt의 불빛 겹)
         drawBossGlow(ctx, 'queenSpider', baPoseFor(e));
@@ -51378,6 +52716,10 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   function hidesPlayer(state) {
     // 피오가 예고 띠·고리 안이면 맨 위에 실루엣을 한 번 더 그린다. 몸이 화면 밖인 적의 예고도 화면 안으로 들어오므로 적 목록 전체를 본다
     const pl = state.player;
+    for (const lane of (state.stepRun && state.stepRun.lanes) || []) {
+      const side = Math.abs(-(pl.x - lane.x) * Math.sin(lane.angle) + (pl.y - lane.y) * Math.cos(lane.angle));
+      if (side < lane.w / 2 + 10) return true;
+    }
     for (const e of state.enemies) {
       if (e.dead) continue;
       const kind = e.kind;
@@ -51425,7 +52767,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   return {
     killCauses,
     reset,
-    prewarm,
+    prewarm, prewarmStep,
     handle,
     update,
     addLights,
@@ -55715,7 +57057,7 @@ const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2,
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
 const KL_FLAT = new Set(['swatter', 'flail', 'anvil', 'totem']);
 const KL_FLAT_MAX = 6;
-const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85 });
+const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6 });
 
 // 몹 한 마리를 제 색과 하얀 색 두 장으로 굽는다
 const klBodies = new Map();
@@ -56035,16 +57377,130 @@ function createHitNumbers({ ctx, camera }) {
 
 
 
+
 const SF_STREAKS = 30;
-const SF_LEAVES = 26;
+const SF_LEAVES = 40;
 const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
-// 단계마다 밤 색이 다르다(어둠 막에 섞는 색 · 세기)
-const SF_TINT = Object.freeze({
-  wind: Object.freeze({ r: 8, g: 24, b: 26, k: 0.55, dark: 0 }),
-  star: Object.freeze({ r: 14, g: 10, b: 46, k: 0.6, dark: 0.02 }),
-  dim: Object.freeze({ r: 14, g: 9, b: 12, k: 0.55, dark: 0 }),
-});
+const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
+const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
+
+// ── 장수풍뎅이가 지나간 자리의 불(core/stepBoss.js state.fires): 붉은 불꽃 여섯 장을 구워 돌려 쓴다. 우리 불(주황 · 금빛)과 갈리게 밑이 검고 심이 붉다 ──
+let sfFireCache = null;
+function sfFireFrames() {
+  if (sfFireCache) return sfFireCache;
+  sfFireCache = [];
+  const px = 2;
+  for (let f = 0; f < 6; f++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 80 * px;
+    canvas.height = 84 * px;
+    const g = canvas.getContext('2d');
+    g.scale(px, px);
+    g.translate(40, 62);
+    const ph = (f / 6) * TAU;
+    // 그을린 땅
+    const soot = g.createRadialGradient(0, 0, 4, 0, 0, 30);
+    soot.addColorStop(0, 'rgba(28,4,10,0.85)');
+    soot.addColorStop(0.7, 'rgba(40,6,14,0.55)');
+    soot.addColorStop(1, 'rgba(40,6,14,0)');
+    g.save();
+    g.scale(1, 0.6);
+    g.fillStyle = soot;
+    g.beginPath();
+    g.arc(0, 0, 30, 0, TAU);
+    g.fill();
+    g.restore();
+    // 불꽃 하나: 배가 부르고 끝이 한쪽으로 휜 모양. 겉(붉은색)에서 심(노란색)으로 세 겹, 바깥에 먹선 하나
+    const tongue = (at, base, w, h, k, side) => {
+      const x = 0;
+      const bend = 0.5 + 0.42 * Math.sin(ph + k);
+      g.save();
+      g.translate(at, 0);
+      g.scale(side, 1); // 언제나 한쪽으로 휜 꼴을 그리고 좌우로 뒤집는다
+      const tall = h * (0.88 + 0.12 * Math.sin(ph * 2 + k * 1.7));
+      const path = (s, up) => {
+        const W = w * s;
+        const H = tall * s;
+        const b = base - up;
+        const tip = x + bend * W * 0.95;
+        g.beginPath();
+        g.moveTo(x, b + W * 0.34);
+        g.bezierCurveTo(x - W * 1.25, b + W * 0.3, x - W * 1.2, b - H * 0.36, x - W * 0.5 + bend * W * 0.1, b - H * 0.56);
+        g.bezierCurveTo(x - W * 0.1 + bend * W * 0.2, b - H * 0.7, x + bend * W * 0.2, b - H * 0.82, tip, b - H);
+        g.bezierCurveTo(x + bend * W * 0.95 + W * 0.12, b - H * 0.74, x + W * 1.25, b - H * 0.52, x + W * 1.02, b - H * 0.18);
+        g.bezierCurveTo(x + W * 0.95, b + W * 0.2, x + W * 0.5, b + W * 0.36, x, b + W * 0.34);
+        g.closePath();
+      };
+      path(1, 0);
+      g.strokeStyle = '#3a0610';
+      g.lineWidth = 3.4;
+      g.stroke();
+      g.fillStyle = '#d61f2c';
+      g.fill();
+      path(0.7, 0);
+      g.fillStyle = '#ff6a2c';
+      g.fill();
+      path(0.4, -0.5);
+      g.fillStyle = '#ffe38a';
+      g.fill();
+      g.restore();
+    };
+    g.lineJoin = 'round';
+    tongue(-14, 0, 7.5, 24, 0.4, -1);
+    tongue(14, -1, 7.5, 22, 3.1, 1);
+    tongue(0, 2, 13, 43, 1.7, 1);
+    // 떨어져 나간 불티 둘
+    for (const [sx, sy, r, k] of [[-10, -36, 1.8, 0.3], [11, -31, 1.5, 0.75]]) {
+      const lift = ((f / 6 + k) % 1);
+      g.globalAlpha = 1 - lift;
+      g.fillStyle = '#ff8a3c';
+      g.beginPath();
+      g.arc(sx + Math.sin(ph + k * 9) * 2, sy - lift * 12 + 6, r, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    sfFireCache.push(canvas);
+  }
+  return sfFireCache;
+}
+// 주울 수 있는 별 조각: 먹선 두른 금빛 별 한 장
+let sfPieceCache = null;
+function sfPieceSprite() {
+  if (sfPieceCache) return sfPieceCache;
+  const px = 3;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 48 * px;
+  const g = canvas.getContext('2d');
+  g.scale(px, px);
+  g.translate(24, 24);
+  g.rotate(0.16);
+  const path = (r, k) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const q = (i / 10) * TAU - Math.PI / 2;
+      const rr = i % 2 ? r * k : r;
+      g.lineTo(Math.cos(q) * rr, Math.sin(q) * rr);
+    }
+    g.closePath();
+  };
+  g.lineJoin = 'round';
+  path(17, 0.52);
+  g.strokeStyle = '#2f1c5a';
+  g.lineWidth = 5;
+  g.stroke();
+  const fill = g.createLinearGradient(-10, -14, 10, 14);
+  fill.addColorStop(0, '#fffbd8');
+  fill.addColorStop(0.45, '#ffd84a');
+  fill.addColorStop(1, '#e48a1e');
+  g.fillStyle = fill;
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.beginPath();
+  g.ellipse(-5, -4.6, 3.2, 1.8, -0.7, 0, TAU);
+  g.fill();
+  return (sfPieceCache = canvas);
+}
 
 function createStepFx({ ctx, camera, particles }) {
   let clock = 0;
@@ -56055,7 +57511,7 @@ function createStepFx({ ctx, camera, particles }) {
   let warnMax = 1;
   let glow = 1; // 등대 밝기(꺼져 가는 밤) 0~1
   const streaks = Array.from({ length: SF_STREAKS }, () => sfStreak());
-  const leaves = Array.from({ length: SF_LEAVES }, (_, i) => ({ u: Math.random() - 0.5, v: Math.random() - 0.5, spin: Math.random() * TAU, rate: 3 + Math.random() * 5, speed: 0.7 + Math.random() * 0.6, size: 4 + Math.random() * 3.5, color: SF_LEAF[i % SF_LEAF.length] }));
+  const leaves = Array.from({ length: SF_LEAVES }, (_, i) => ({ u: Math.random() - 0.5, v: Math.random() - 0.5, spin: Math.random() * TAU, rate: 3 + Math.random() * 5, speed: 0.7 + Math.random() * 0.6, size: 4.4 + Math.random() * 4.4, color: SF_LEAF[i % SF_LEAF.length] }));
   let scars = []; // 별이 떨어진 자리의 남은 빛
 
   function sfStreak() {
@@ -56094,6 +57550,30 @@ function createStepFx({ ctx, camera, particles }) {
           particles.burst(event.x, event.y - 4, 9, { speed: 120, life: 0.9, size: 3.4, color: '#cdbcff', gravity: -50 });
         }
         return true;
+      // v0.32 떨어진 별을 내가 주우면 둘레로 터지고, 벌레가 먹으면 별벌레가 된다
+      case 'starPick':
+        addTrauma(camera, 0.2);
+        addFlash(camera, 0.12, '#fff0c0');
+        particles.spawn({ kind: 'anim', frames: vxBoomFrames('#ffcf6a'), x: event.x, y: event.y - 6, size: event.r * VX_BOOM_FIT, life: 0.42 });
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: event.r * 0.3, endSize: event.r * 1.1, life: 0.4, color: '#ffe9a8', width: 5 });
+        particles.burst(event.x, event.y - 8, 18, { kind: 'spark', color: '#ffe07a', speed: 380, life: 0.5, size: 3 });
+        return true;
+      case 'starEat':
+        particles.burst(event.x, event.y - 12, 14, { kind: 'spark', color: '#a58cff', speed: 200, life: 0.5, size: 2.8 });
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y - 12, size: 60, endSize: 12, life: 0.3, color: '#b9a2ff', width: 4 });
+        return true;
+      case 'fireDrop':
+        if (isOnScreen(camera, event.x, event.y, 40)) particles.burst(event.x, event.y - 4, 3, { kind: 'spark', color: '#ff6a3a', speed: 120, life: 0.4, size: 2.2 });
+        return true;
+      // 마지막에 함께 나온 왕밤송이가 쓰러진다: 껍질이 갈라져 튄다(막 보스의 긴 연출은 장수풍뎅이 몫으로 남긴다)
+      case 'guestKilled':
+        addTrauma(camera, 0.5);
+        addFlash(camera, 0.22, '#ffe2b0');
+        particles.spawn({ kind: 'anim', frames: vxBoomFrames('#ffb45a'), x: event.x, y: event.y - 30, size: 190 * VX_BOOM_FIT, life: 0.55 });
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 40, endSize: 230, life: 0.6, color: '#ffd79a', width: 9 });
+        particles.burst(event.x, event.y - 34, 26, { kind: 'shard', color: '#8a5a34', speed: 330, life: 0.95, size: 5, gravity: 420, spin: 10, additive: false });
+        particles.burst(event.x, event.y - 34, 22, { kind: 'spark', color: '#ffd27a', speed: 420, life: 0.6, size: 3.2 });
+        return true;
       default:
         return false;
     }
@@ -56103,7 +57583,9 @@ function createStepFx({ ctx, camera, particles }) {
     clock += dt;
     if (warnT > 0) warnT -= dt;
     const now = state ? windNow(state) : null;
-    const want = now ? (now.warn ? 0.28 : 0.35 + 0.65 * now.k) : 0;
+    leaning = Boolean(state) && stepInfo(state).id === 'wind';
+    const drift = leaning ? SF_DRIFT : 0;
+    const want = now ? (now.warn ? 0.34 : 0.4 + 0.6 * now.k) : drift;
     wind += (want - wind) * (1 - Math.exp(-(want > wind ? 6 : 2.6) * dt));
     if (now) {
       dirX = now.dx;
@@ -56137,19 +57619,24 @@ function createStepFx({ ctx, camera, particles }) {
     else if (o.v < -0.5) o.v += 1;
   }
 
-  // 어둠 막의 색과 진하기: out { r, g, b, dark }를 고친다
+  // 어둠 막의 색과 진하기: out { r, g, b, dark }를 고친다(색은 stepLook.js)
   function tint(state, out) {
-    const id = stepInfo(state).id;
-    const look = SF_TINT[id];
+    const look = stepLook(stepInfo(state).id).sky;
     if (!look) return;
     out.r = lerp(out.r, look.r, look.k);
     out.g = lerp(out.g, look.g, look.k);
     out.b = lerp(out.b, look.b, look.k);
     out.dark += look.dark;
-    if (id === 'dim') out.dark += 0.105 * (1 - glow);
+    if (stepInfo(state).id === 'dim') out.dark += 0.06 * (1 - glow);
   }
-  // 등대 빛 세기 배율(꺼져 가는 밤: 남은 불빛만큼)
+  // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
+  // 깜깜한 밤에 주인공 둘레로 보이는 반지름(다른 단계는 0 = 보통)
+  const sight = state => (stepInfo(state).id === 'dim' ? lerp(SF_SIGHT[1], SF_SIGHT[0], glow) : 0);
+
+  // 바람 부는 밤에 나무가 휘는 정도(위로 갈수록 이만큼 옆으로 밀린다). 돌풍이 불면 부는 쪽으로 크게 눕고, 쉬는 동안에도 흔들린다
+  let leaning = false;
+  const sway = (x, y) => (leaning ? -dirX * 0.3 * Math.max(0, wind - SF_DRIFT) - Math.sin(clock * (1.7 + 2.6 * wind) + x * 0.021 + y * 0.013) * (0.02 + 0.06 * wind) : 0);
 
   // 떨어지는 별의 지금 자리: 오른쪽 위에서 비스듬히
   function sfStar(state, hazard) {
@@ -56170,10 +57657,17 @@ function createStepFx({ ctx, camera, particles }) {
       const k = 1 - scar.t / 1.8;
       lighting.add(scar.x, scar.y, scar.r * 2, k, '#d8c8ff', 0.35 * k * k);
     }
+    for (const piece of (state.stepRun && state.stepRun.pieces) || []) lighting.add(piece.x, piece.y - 10, 74, 0.85, '#ffe08a', 0.3);
+    for (const fire of state.fires || []) lighting.add(fire.x, fire.y - 8, 58, 0.8 * sfFade(state, fire));
   }
+
+  // 남은 시간에 따라: 붙는 0.2초 · 꺼지는 0.6초
+  const sfFade = (state, o) => clamp((o.until - state.t) / 0.6, 0, 1);
 
   function drawWorld(state) {
     drawScars();
+    drawFires(state);
+    drawPieces(state);
     drawStars(state);
     drawWind(state);
   }
@@ -56182,6 +57676,48 @@ function createStepFx({ ctx, camera, particles }) {
     for (const scar of scars) {
       const k = 1 - scar.t / 1.8;
       eaGlow(ctx, '#b9a2ff', scar.x, scar.y, scar.r * (0.9 + 0.2 * k), 0.4 * k);
+    }
+  }
+  // 보스가 지나간 길의 불: 아픈 자리라 바닥에 빨간 테를 두른다
+  function drawFires(state) {
+    const fires = state.fires;
+    if (!fires || !fires.length) return;
+    const frames = sfFireFrames();
+    for (const fire of fires) {
+      if (!isOnScreen(camera, fire.x, fire.y, 50)) continue;
+      const k = sfFade(state, fire);
+      const on = clamp((state.t - fire.at + 0.25) / 0.3, 0, 1);
+      ctx.globalAlpha = k * 0.75;
+      ctx.strokeStyle = '#ff3f42';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(fire.x, fire.y, fire.r * on, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = k;
+      const s = (fire.r / 25) * (0.5 + 0.5 * on);
+      ctx.drawImage(frames[Math.floor(clock * 11 + fire.x) % 6], fire.x - 40 * s, fire.y - 62 * s, 80 * s, 84 * s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 떨어진 별: 통통 떠 있고, 사라지기 전에 깜빡인다
+  function drawPieces(state) {
+    const pieces = state.stepRun && state.stepRun.pieces;
+    if (!pieces || !pieces.length) return;
+    const art = sfPieceSprite();
+    for (const piece of pieces) {
+      if (!isOnScreen(camera, piece.x, piece.y, 40)) continue;
+      const left = piece.until - state.t;
+      if (left < 2 && Math.floor(clock * 9) % 2) continue;
+      const age = state.t - piece.at;
+      const pop = Math.min(1, age / 0.18);
+      const y = piece.y - 13 - Math.abs(Math.sin(clock * 3.2 + piece.x)) * 6;
+      ctx.fillStyle = 'rgba(8,6,24,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(piece.x, piece.y + 2, 11, 4, 0, 0, TAU);
+      ctx.fill();
+      eaGlow(ctx, '#ffd86a', piece.x, y, 40, 0.42 + 0.14 * Math.sin(clock * 5));
+      const s = 40 * pop;
+      ctx.drawImage(art, piece.x - s / 2, y - s / 2, s, s);
     }
   }
   function drawStars(state) {
@@ -56291,7 +57827,7 @@ function createStepFx({ ctx, camera, particles }) {
     }
   }
 
-  return { reset, handle, update, tint, beaconK, addLights, drawWorld };
+  return { reset, handle, update, tint, beaconK, sight, sway, addLights, drawWorld };
 }
 
 // ── src/render/bossStage.js ──
@@ -56936,6 +58472,8 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
+
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 // 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
@@ -56947,7 +58485,9 @@ const GROUND_MS = 9; // 시작 화면에서 프레임마다 마을 땅을 칠하
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
 const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
-const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true }; // v0.21 nightBeasts가 그리는 종류
+const WILD_PROPS = { tree: true, rock: true, bush: true, stump: true, hay: true, stonewall: true, elder: true, fence: true, mushroom: true }; // v0.32 단계마다 색이 바뀌는 사물(집 · 등대 · 가로등은 제 색 그대로)
+const SWAY_PROPS = { tree: true, bush: true, elder: true, hay: true };
+const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true, hopper: true, starbug: true, bat: true, spiderEgg: true }; // v0.21 nightBeasts가 그리는 종류(v0.32 단계 몹 넷)
 
 // 기절 표시 "z" 글자를 한 번만 그려 둔다(자장가로 수십 마리가 동시에 잠들어도 가볍게).
 let zzzCanvas = null;
@@ -57067,6 +58607,9 @@ function createRenderer(canvas) {
   // 시작 화면에서 고른 캐릭터(main.js가 알려 준다)
   let titleHero = 'pio';
   let titleHeroWarm = '';
+  let titleStep = 'calm'; // 시작 화면에서 고른 단계(main.js titleStep)
+  let titleStepWarm = '';
+  let stepNow = 'calm'; // 이 판의 단계(땅 · 나무 · 밤 색: stepLook.js)
 
   function finishFerry(builtWorld) {
     ferryBuild = null;
@@ -57081,9 +58624,10 @@ function createRenderer(canvas) {
   // 계측: 나루 땅을 판 시작에 몰아 구운 시간(ms)
   const buildLog = { sync: 0 };
   // 밤 장면 고르기: 나루 땅이 아직이면 남은 단계를 지금 끝낸다.
-  function sceneFor(id) {
+  function sceneFor(id, step = 'calm') {
     if (id !== 'ferry') {
       const t0 = performance.now();
+      orchardWorld.dress(step);
       orchardWorld.ready(); // 시작 화면을 바로 지나왔으면 남은 땅을 여기서 다 칠한다
       buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
       return scenes.orchard;
@@ -57123,6 +58667,10 @@ function createRenderer(canvas) {
         bestiary.prewarm(null);
         beasts.prewarm(null);
         warmBosses();
+      }
+      if (titleStepWarm !== titleStep) { // 고른 단계에만 나오는 몹
+        titleStepWarm = titleStep;
+        beasts.prewarmStep(titleStep);
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
@@ -57244,7 +58792,8 @@ function createRenderer(canvas) {
   function setMode(next, state, options = {}) {
     mode = next;
     if (next === 'night' && state) {
-      scene = sceneFor(state.night && state.night.id);
+      stepNow = stepInfo(state).id;
+      scene = sceneFor(state.night && state.night.id, stepNow);
       skins = NIGHT_SKINS[scene.id] || NIGHT_SKINS.orchard;
     } else if (next === 'title') {
       scene = scenes.orchard;
@@ -57820,7 +59369,16 @@ function createRenderer(canvas) {
         if (ref.kind === 'house' || ref.kind === 'fhouse') sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: item.a });
         // 갈대는 바람에 살랑인다(포기마다 위상이 다르다).
         else if (ref.kind === 'reeds') sprites.draw(ctx, 'reeds', ref.x, ref.y, { variant: ref.variant, time: clock * 0.35 + ref.x * 0.013 });
-        else sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit });
+        else {
+          const skin = WILD_PROPS[ref.kind] && stepLook(stepNow).prop ? stepNow : null;
+          const lean = SWAY_PROPS[ref.kind] ? stepFx.sway(ref.x, ref.y) : 0; // 바람 부는 밤에는 나무가 휜다
+          if (lean) {
+            ctx.save();
+            ctx.transform(1, 0, lean, 1, -lean * ref.y, 0); // 밑동은 그 자리에 두고 위로 갈수록 밀린다
+          }
+          sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit, skin });
+          if (lean) ctx.restore();
+        }
         if (ref.kind === 'windmill') drawSails(ref.x + PL_HUB.x, ref.y + PL_HUB.y);
         break;
       case 2: {
@@ -58331,7 +59889,9 @@ function createRenderer(canvas) {
     const flicker = fallenK > 0 ? 0.6 + Math.sin(clock * 31) * 0.2 + Math.sin(clock * 13) * 0.2 : 1;
     // 열기(실험 B)가 오르면 등불 색이 호박색 → 주황빛 붉은색 → 흰 금빛으로 바뀐다(열기가 없으면 기본 등불 그대로).
     const lamp = graze.pioLight();
-    lighting.add(player.x, player.y - 16, (150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.4 * flicker * lamp.a);
+    const sight = stepFx.sight(state); // v0.32 깜깜한 밤은 보이는 데가 좁다(등대 불빛이 줄수록 더)
+    lighting.add(player.x, player.y - 16, (sight || 150 + state.line.length * 10) * (1 + lamp.grow) * (1 - fallenK * 0.55), flicker * lamp.k, lamp.warm, 0.4 * flicker * lamp.a);
+    if (sight) lighting.add(player.x, player.y - 16, sight * 0.72, 0.9 * flicker); // 가운데는 또렷하게
     // 줄 주민은 구멍만 낸다(따뜻한 번짐은 피오 빛이 덮는다: 전체 해상도 가산 그리기를 줄여 성능 확보)
     for (const villager of state.line) lighting.add(villager.x, villager.y - 12, 64, 0.9);
     for (const villager of state.lost) {
@@ -58396,7 +59956,7 @@ function createRenderer(canvas) {
         if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
       }
     }
-    scene.ambience.addLights(lighting, camera, clock);
+    scene.ambience.addLights(lighting, camera, clock, stepLook(stepNow).air);
   }
 
   // ── 조명 위 레이어 ──
@@ -59335,7 +60895,7 @@ function createRenderer(canvas) {
     applyCameraTransform(ctx, camera, pixelRatio);
     if (dawnK < 0.6) drawBeam(night ? state : null);
     // 바쁠 때 배경 반딧불·떠오르는 불티를 줄인다(적이 묻히지 않게).
-    scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6));
+    scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6), stepLook(stepNow).air);
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5));
     lap('beam');
     if (fight) {
@@ -59497,6 +61057,18 @@ function createRenderer(canvas) {
     resize,
     setMode,
     setTitleHero(char) { titleHero = char || 'pio'; },
+    // 시작 화면에서 고른 단계: 그 단계의 땅을 미리 칠해 둔다(다 못 칠했으면 판을 시작할 때 마저 칠한다)
+    setTitleStep(id) {
+      titleStep = id || 'calm';
+      orchardWorld.dress(titleStep);
+    },
+    // 단계 소개 화면이 떠 있는 동안 ms만큼씩 그 단계의 땅과 새 몹을 준비한다. 다 됐으면 true
+    prepare(ms, id) {
+      const until = performance.now() + ms;
+      titleStep = id;
+      orchardWorld.dress(id);
+      return orchardWorld.ready(until);
+    },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,
@@ -61574,6 +63146,11 @@ function createAudio(options = {}) {
       else if (detail?.kind === 'spider' || detail?.kind === 'spiderling') hiss({ dur: 0.05, vol: detail.kind === 'spider' ? 0.04 : 0.02, type: 'bandpass', freq: 2800, q: 1.8, delay: 0.01, pri: 0 });
       else if (detail?.kind === 'wisp') hiss({ dur: 0.2, vol: 0.03, type: 'highpass', freq: 2200, to: 900, delay: 0.01, pri: 0 });
       else if (detail?.kind === 'boar') thump(110, 50, 0.12, 0.2, 0, 0);
+      // v0.32 메뚜기는 마른 다리 '딱', 박쥐는 짧은 '찍', 별벌레는 별이 풀려나는 '팅'
+      else if (detail?.kind === 'hopper') hiss({ dur: 0.03, vol: 0.03, type: 'bandpass', freq: 3900, q: 2.4, pri: 0 });
+      else if (detail?.kind === 'bat') tone({ freq: vary(2900, 0.08), to: 1700, type: 'square', dur: 0.05, vol: 0.008, filter: { freq: 4200 }, pri: 0 });
+      else if (detail?.kind === 'starbug') [19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.3, vol: 0.03, delay: 0.02 + i * 0.06, pri: 1 }));
+      else if (detail?.kind === 'spiderEgg') hiss({ dur: 0.09, vol: 0.05, type: 'bandpass', freq: 1700, to: 700, q: 1.1, pri: 0 });
     },
     // 합류: 줄이 길수록 높아지는 '딩'. 이름 있는 주민은 5도 위 반짝임이 더해진다.
     join: detail => {
@@ -62150,6 +63727,74 @@ function createAudio(options = {}) {
       thump(150, 44, 0.24, 0.35, 0, 2);
       hiss({ dur: 0.3, vol: 0.08, type: 'highpass', freq: 2400, pan, pri: 2 });
       [19, 24, 28].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.4, vol: 0.026, delay: 0.03 + i * 0.05, pan, pri: 1 }));
+    },
+    // ── v0.32 단계마다 나오는 몹 ── 메뚜기: 마른 날개 비비는 소리가 떼로 다가온다 · 뛸 때는 작은 용수철
+    hopperPack: (detail, listenerX) => {
+      if (!canPlay('hopperPack', 900)) return;
+      const pan = sidePan(detail, listenerX);
+      for (let i = 0; i < 9; i++) hiss({ dur: 0.05, vol: 0.05 + 0.004 * i, type: 'bandpass', freq: vary(4300, 0.12), q: 5, delay: i * 0.07 + (i % 3) * 0.015, pan, pri: 2 });
+      tone({ freq: 150, to: 210, type: 'sawtooth', dur: 0.6, vol: 0.026, attack: 0.2, filter: { freq: 700, to: 1200 }, pan, pri: 1 });
+    },
+    hopperJump: (detail, listenerX) => {
+      if (!canPlay('hopperJump', 130)) return;
+      tone({ freq: vary(210, 0.1), to: 520, type: 'triangle', dur: 0.1, vol: 0.036, pan: sidePan(detail, listenerX), pri: 0 });
+    },
+    // 박쥐: 높은 찍찍 소리가 점점 잦아지고(예고 동안), 가죽 날개가 한꺼번에 지나간다
+    batWarn: (detail, listenerX) => {
+      if (!canPlay('batWarn', 500)) return;
+      const pan = sidePan(detail, listenerX);
+      const dur = Number(detail?.dur) || 1.2;
+      for (let i = 0; i < 8; i++) {
+        const at = dur * (1 - (1 - i / 8) ** 1.6);
+        tone({ freq: vary(3300, 0.1), to: vary(2500, 0.1), type: 'square', dur: 0.045, vol: 0.011 + 0.0012 * i, delay: at, filter: { freq: 5200 }, pan: pan + (i % 2 ? 0.14 : -0.14), pri: 2 });
+      }
+      hiss({ dur: dur + 0.1, vol: 0.05, type: 'bandpass', freq: 380, to: 900, q: 1.4, attack: dur * 0.85, pan, pri: 1 });
+    },
+    batFly: (detail, listenerX) => {
+      if (!canPlay('batFly', 400)) return;
+      const pan = sidePan(detail, listenerX);
+      for (let i = 0; i < 6; i++) hiss({ dur: 0.07, vol: 0.085 - i * 0.008, type: 'lowpass', freq: 900, to: 260, delay: i * 0.075, pan: pan * (1 - i / 3), pri: 2 });
+      hiss({ dur: 0.6, vol: 0.07, type: 'bandpass', freq: 1500, to: 420, q: 0.8, attack: 0.05, pan, panTo: -pan, pri: 2 });
+    },
+    // 별벌레가 별을 부른다: 유리알 세 음이 불안하게 올라간다 · 별을 삼키면 꿀꺽 · 내가 주우면 환하게 터진다
+    starbugCall: (detail, listenerX) => {
+      if (!canPlay('starbugCall', 400)) return;
+      const pan = sidePan(detail, listenerX);
+      [12, 18, 23].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.32, vol: 0.026, delay: i * 0.12, vib: { rate: 9, depth: 22 }, pan, pri: 2 }));
+    },
+    starEat: (detail, listenerX) => {
+      if (!canPlay('starEat', 200)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: 620, to: 130, type: 'triangle', dur: 0.22, vol: 0.06, pan, pri: 1 });
+      tone({ freq: 90, to: 150, type: 'sawtooth', dur: 0.4, vol: 0.045, delay: 0.16, attack: 0.05, filter: { freq: 420, to: 760 }, pan, pri: 1 });
+    },
+    starPick: () => {
+      if (!canPlay('starPick', 120)) return;
+      thump(150, 40, 0.34, 0.42, 0, 2);
+      hiss({ dur: 0.4, vol: 0.1, type: 'highpass', freq: 2600, to: 900, pri: 2 });
+      [12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.055, i * 0.045, 0.55, 2));
+    },
+    // 거미 알이 갈라진다: 마른 껍질 두 번, 새끼들이 흩어지는 잔 발소리
+    eggHatch: (detail, listenerX) => {
+      if (!canPlay('eggHatch', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      [0, 0.09].forEach((at, i) => hiss({ dur: 0.05, vol: 0.075 + i * 0.02, type: 'bandpass', freq: 2300 - i * 500, q: 1.6, delay: at, pan, pri: 1 }));
+      for (let i = 0; i < 6; i++) hiss({ dur: 0.02, vol: 0.026, type: 'bandpass', freq: vary(3400, 0.2), q: 3, delay: 0.17 + i * 0.045, pan: pan + (i % 2 ? 0.12 : -0.12), pri: 0 });
+    },
+    // 보스가 지나간 길에 불이 붙는다(잇달아 떨어지므로 성기게 낸다)
+    fireDrop: (detail, listenerX) => {
+      if (!canPlay('fireDrop', 210)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.34, vol: 0.055, type: 'lowpass', freq: 520, to: 1500, attack: 0.05, pan, pri: 1 });
+      thump(92, 50, 0.1, 0.13, 0, 0);
+    },
+    // 마지막에 함께 온 작은 보스가 쓰러진다
+    guestKilled: (detail, listenerX) => {
+      if (!canPlay('guestKilled', 300)) return;
+      const pan = sidePan(detail, listenerX);
+      thump(120, 34, 0.42, 0.55, 0, 2);
+      hiss({ dur: 0.5, vol: 0.12, type: 'lowpass', freq: 2600, to: 220, pan, pri: 2 });
+      [7, 12, 19].forEach((semi, i) => bell(semi, 0.05, 0.12 + i * 0.07, 0.6, 2));
     },
     // 어둠 속에서 눈을 뜬다: 낮게 깔린 불협 두 음 + 불씨가 확 붙는 소리
     cineEyes: () => {
@@ -64362,6 +66007,17 @@ const SOUND = {
   windStart: 'windBlow',
   starFall: 'starFall',
   starHit: 'starHit',
+  // v0.32 단계마다 나오는 몹(core/stepPacks.js · stepMobs.js) · 떨어진 별 · 달라진 보스(core/stepBoss.js)
+  hopperPack: 'hopperPack',
+  hopperJump: 'hopperJump',
+  batWarn: 'batWarn',
+  batFly: 'batFly',
+  starbugCall: 'starbugCall',
+  starPick: 'starPick',
+  starEat: 'starEat',
+  eggHatch: 'eggHatch',
+  fireDrop: 'fireDrop',
+  guestKilled: 'guestKilled',
   // v0.27 둘째 진화(core/evoForms.js)
   pillar: 'formBeam',
   fireflyHop: 'formHop',
@@ -64670,7 +66326,7 @@ function playCue(audio, event, state = null) {
   // v0.19 1탄 적응형 배경음: 사건 신호와 중간 보스 곡. 상자를 여는 동안(시간 멈춤)은 카드처럼 음악을 멀리 둔다.
   if (STAGE_PULSE[type]) audio.pulseIntensity?.(...STAGE_PULSE[type]);
   if (type === 'eliteKilled') audio.pulseIntensity?.(2, 6, { replace: true });
-  if (type === 'midbossSpawn') audio.midbossMusic?.(true);
+  if (type === 'midbossSpawn' && !event.guest) audio.midbossMusic?.(true); // 5단계 마지막에 함께 나온 보스는 장수풍뎅이 곡을 그대로 둔다
   if (type === 'midbossKilled' || type === 'midbossLeave') audio.midbossMusic?.(false);
   if (type === 'chestOpened') audio.cardsFocus(true);
   else if (type === 'chestClaimed') audio.cardsFocus(false);
@@ -64835,8 +66491,8 @@ function createInput(surface, { radius = 56, deadPx = 5, fullPx = 28 } = {}) {
 }
 
 // ── src/achievements.js ──
-// v0.20 도전 과제와 시작 선물(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
-// 보상은 숫자 강화가 아니라 해금이다: 시작 선물(판 시작 때 장비 하나를 1단계로 들고 간다) 또는 칭호.
+// v0.20 도전 과제(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
+// 보상은 숫자 강화가 아니라 해금이다: 시작 아이템으로 팔기 시작하는 장비(reward.gift, v0.32부터 판마다 엽전으로 산다: core/loadout.js) 또는 칭호.
 // 설계: docs/design/afterlight-roadmap-release.md §M2
 const START_GIFT_ITEMS = Object.freeze(['boots', 'bell', 'flint', 'oil', 'bigEmber', 'bottle', 'coat']);
 
@@ -64904,7 +66560,7 @@ function recordAchievements(profile, summary) {
   return newly;
 }
 
-// 시작 선물로 고를 수 있는 장비(해금된 것)
+// 시작 아이템으로 파는 장비(도전 과제를 달성한 것)
 function unlockedStartGifts(profile) {
   const got = profile.achievements || {};
   return START_GIFT_ITEMS.filter(id => ACHIEVEMENTS.some(item => item.reward.gift === id && got[item.id]));
@@ -64931,6 +66587,7 @@ function achievementList(profile) {
 
 
 
+
 const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
 const EVENT_IDS = ['market', 'grandkids', 'fogBridge'];
@@ -64941,7 +66598,7 @@ const UNLOCK = Object.freeze({ ferry: { goldNeed: 4, runsFallback: 4 } });
 const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent: null });
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
-const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
+const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat']); // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
 const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '이빨벌레', lump: '돌덩이', gnawer: '등대벌레', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '대장', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 // v0.28 써 본 아이템 = 주워 쓰는 무기 · 속성 · 장비 · 마을 아이템 · 전설(v0.27까지의 옛 무기 iceField · zapField · mine은 없어졌다)
 const FOUND_ITEMS = Object.freeze([
@@ -64983,10 +66640,10 @@ function defaultProfile() {
     // v0.19 도감·캐릭터 기록
     found: { evolutions: flagsOf(FOUND_EVOLUTIONS), monsters: flagsOf(FOUND_MONSTERS), items: flagsOf(FOUND_ITEMS), fusions: flagsOf(FOUND_FUSIONS) },
     characters: Object.fromEntries(CHARACTER_IDS.map(id => [id, charBlank()])),
-    // v0.20 도전 과제·시작 선물(캐릭터마다 고른 장비)·칭호·깊은 밤 기록
+    // v0.20 도전 과제·칭호·깊은 밤 기록 · v0.32 시작 아이템(last = 마지막으로 산 묶음, 단추 하나로 다시 담는다)
     achievements: {},
     rankA: 0,
-    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, null])),
+    startItems: { last: [] },
     title: null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
     // v0.27 스테이지 단계(밤마다 best = 깬 가장 높은 단계 0~5, sel = 고른 단계)와 불씨 능력(last = 지난 판 첫 창에 나온 것, got = 골라 본 것)
@@ -65062,7 +66719,7 @@ function saveForgeStars(raw) {
     for (const [key, value] of Object.entries(list)) {
       const star = Math.max(0, Math.min(META.forge.max, Math.floor(Number(value)) || 0));
       const id = key === 'mine' ? 'landmine' : key;
-      if (id === 'iceField' || id === 'zapField') lost += META.forge.costs.slice(0, star).reduce((sum, cost) => sum + cost, 0);
+      if (id === 'iceField' || id === 'zapField') lost += META.forge.refund.slice(0, star).reduce((sum, cost) => sum + cost, 0);
       else merged[id] = Math.max(merged[id] || 0, star);
     }
   }
@@ -65078,10 +66735,13 @@ function clearRefund(profile) {
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
 // 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
 // { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
-function saveGrowthRun(next, summary) {
+function saveGrowthRun(next, summary, firstStep = 0) {
   const meta = next.meta;
   const given = summary.shards;
-  const shards = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  const run = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  // v0.32 이 단계를 처음 깼다: 보너스 한 번
+  const bonus = firstStep > 0 ? META.shards.stepFirst[firstStep - 1] || 0 : 0;
+  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', n: firstStep, amount: bonus }] } : run;
   const earned = Math.max(0, Math.floor(shards.total));
   meta.shards += earned;
   meta.earnedTotal += earned;
@@ -65175,7 +66835,7 @@ function normalizeProfile(raw) {
     found: { evolutions: flagsOf(FOUND_EVOLUTIONS, raw.found?.evolutions), monsters: flagsOf(FOUND_MONSTERS, raw.found?.monsters), items: flagsOf(FOUND_ITEMS, raw.found?.items), fusions: flagsOf(FOUND_FUSIONS, raw.found?.fusions) },
     achievements: Object.fromEntries(Object.keys(raw.achievements || {}).filter(id => ACHIEVEMENT_BY_ID[id] && raw.achievements[id]).map(id => [id, true])),
     rankA: num(raw.rankA),
-    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, START_GIFT_ITEMS.includes(raw.startGift?.[id]) ? raw.startGift[id] : null])),
+    startItems: { last: Array.isArray(raw.startItems?.last) ? [...new Set(raw.startItems.last.filter(id => START_ITEM_BY_ID[id]))].slice(0, START_SHOP.max) : [] },
     title: typeof raw.title === 'string' ? raw.title.slice(0, 20) : null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => {
       const d = raw.deep?.[id] || {};
@@ -65214,12 +66874,6 @@ function isUnlocked(profile, night) {
 // v0.20 깊은 밤(어려움): 그 밤에서 새벽을 한 번 맞으면 열린다. 튜토리얼 첫 판은 언제나 보통.
 function isDeepUnlocked(profile, night) {
   return Boolean(profile.tutorialDone) && (profile.nights?.[night]?.clears || 0) > 0;
-}
-
-// v0.20 시작 선물: 캐릭터마다 고른 장비(해금된 것만). 없으면 null.
-function startGiftFor(profile, char) {
-  const pick = profile.startGift?.[char] || null;
-  return pick && unlockedStartGifts(profile).includes(pick) ? pick : null;
 }
 
 
@@ -65477,7 +67131,7 @@ function applyRun(profile, summary) {
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
-  const growth = saveGrowthRun(next, summary);
+  const growth = saveGrowthRun(next, summary, stepUp ? stepUp.cleared : 0);
   return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
 }
 
@@ -66007,6 +67661,10 @@ const PIC = {
   'train-haste': [['#ffc83e', picR(10.3, 1.8, 3.4, 4, 0.9)], ['#ffc83e', 'M18.2 6.8l1.7-1.7', 2.6], ['#ffc83e', picE(12, 13.4, 8.2)], ['+#fff6dc', picE(12, 13.4, 5.9)], ['+#e2604e', 'M12 13.4V9.2a4.2 4.2 0 0 1 4.2 4.2Z'], ['+#150c1d', 'M12 9.6v3.9l2.7 1.6', 1.6]],
   'train-reach': [['#5f74e8', 'M4.2 3.8h5.2v9a2.6 2.6 0 0 0 5.2 0v-9h5.2v9.4a7.8 7.8 0 0 1-15.6 0Z'], ['+#a9b6ff', 'M6 9.6v3.6c0 1.9.6 3.3 1.7 4.4', 1.6], ['+#f4f6ff', 'M4.2 3.8h5.2v3.8H4.2ZM14.6 3.8h5.2v3.8h-5.2Z']],
   'train-reroll': [['#f7ead0', picR(3.4, 3.4, 17.2, 17.2, 4)], ['+#d8bf98', 'M3.4 15.6h17.2v1a4 4 0 0 1-4 4H7.4a4 4 0 0 1-4-4Z'], ['+#e2604e', picE(12, 11.8, 2.2)], ['+#3a2a3a', picE(7.8, 7.6, 1.6)], ['+#3a2a3a', picE(16.2, 7.6, 1.6)], ['+#3a2a3a', picE(7.8, 16, 1.6)], ['+#3a2a3a', picE(16.2, 16, 1.6)]],
+  // v0.32 시작 아이템: 칼 + 더하기 · 위로 솟는 화살표 둘 · 주사위 + 더하기
+  startWeapon: [['#dfe5f5', 'M9 12.4 18.6 2.8l3-.6-.6 3-9.6 9.6Z'], ['+#a5b0ce', 'M10.2 13.6 21 5.2l-9.6 9.6Z'], ['#ffc83e', 'M6.2 11.6l6.2 6.2', 2.8], ['#a8683a', 'M8 16 4.6 19.4', 3], ['#ffc83e', picE(3.9, 20.1, 1.7)], ...PIC_ADD],
+  startLevel: [['#7fe08a', 'M12 2.4 20.4 11h-4.6v2.6H8.2V11H3.6Z'], ['+#3fae62', 'M12 2.4 20.4 11h-4.6v2.6H13Z'], ['#ffc83e', 'M8.2 15.4h7.6v2.4H8.2Z'], ['#ffc83e', 'M8.2 19.4h7.6v2.2H8.2Z'], ['+#e08e20', 'M13 15.4h2.8v2.4H13Z'], ['+#e08e20', 'M13 19.4h2.8v2.2H13Z']],
+  startReroll: [['#f7ead0', picR(2.6, 2.6, 16, 16, 4)], ['+#d8bf98', 'M2.6 13.9h16v.7a4 4 0 0 1-4 4H6.6a4 4 0 0 1-4-4Z'], ['+#e2604e', picE(10.6, 10.4, 2)], ['+#3a2a3a', picE(6.7, 6.6, 1.5)], ['+#3a2a3a', picE(14.5, 6.6, 1.5)], ['+#3a2a3a', picE(6.7, 14.2, 1.5)], ...PIC_ADD],
   'train-revive': [['#ffffff', 'M8.4 12.6C5 12.6 2 10 1.8 4.6c3 .2 6.2 1.6 8 4.2ZM15.6 12.6c3.4 0 6.4-2.6 6.6-8-3 .2-6.2 1.6-8 4.2Z'], ['+#b8cdf0', 'M4 7.4c1.2 2 2.8 3 4.7 3.2M20 7.4c-1.2 2-2.8 3-4.7 3.2', 1.4], ['#ff5468', 'M12 21.2c-4-2.7-6.2-5-6.2-7.7a3.4 3.4 0 0 1 6.2-1.9 3.4 3.4 0 0 1 6.2 1.9c0 2.7-2.2 5-6.2 7.7Z'], ['+#ffd3d6', 'M8.2 13.7c0-1.2.7-1.9 1.7-2', 1.6]],
   // 캐릭터 특기
   split: [...picBolt(12, 21.4, 12, 5), ...picBolt(8.4, 21, 4.6, 8.6, 2.4), ...picBolt(15.6, 21, 19.4, 8.6, 2.4)],
@@ -66291,6 +67949,12 @@ const ICONS = {
   wisp: '<path d="M12 21.4c-3.8 0-6.4-2.8-6.4-6.2 0-3.8 2.8-6 3.8-10 1 1.8 1.8 2.8 2.8 3.2.2-2.6 1.4-4.6 3-6.6.4 3 3.2 6 3.2 10.4 0 3.8-2.6 9.2-6.4 9.2Z"/><path d="M10 14.4h.01M14.2 14.4h.01M10.4 17.6q1.6 1 3.2 0"/>',
   // 멧돼지: 옆모습 몸통, 쐐기 머리와 흰 엄니, 짧은 다리
   boar: '<path d="M3.4 14.2c0-3.4 3-5.8 7-5.8 2.6 0 4.2.8 5.6 2l3.4-.4 1.6 3.2-1.8 2.2h-2.4c-1 1.8-3.4 2.8-6.4 2.8-4.2 0-7-1.6-7-4Z"/><path d="M18.4 15.2l1.6 2M6.4 17.6v3M10.4 18.4v2.8M14.2 17.8v2.8M10 8.6 11 6l1.8 2"/>',
+  // v0.32 단계마다 나오는 몹. 메뚜기: 높이 꺾인 뒷다리와 긴 몸
+  hopper: '<path d="M4 15.4c3-3.4 8.6-5 13-3.6l2.8 1.8-1.2 2.8c-4.6 1.4-10.4 1.4-14.6-1Z"/><path d="M11.6 13.6 7.2 5.6 4.4 19.4"/><path d="M14.4 16.4l1.8 3M17.4 11.6c.4-2.8 2-4.6 4-5.2"/>',
+  // 별벌레: 등에 별을 진 둥근 벌레
+  starbug: '<path d="M4 18.4c0-3.4 3.4-5.4 7-5.4s6.6 2 6.6 5.4Z"/><circle cx="18.8" cy="16.4" r="2.2"/><path d="m10.8 3 1.6 3.4 3.6.4-2.6 2.6.6 3.8-3.2-1.8-3.2 1.8.6-3.8L5.6 6.8l3.6-.4Z"/><path d="M7 18.4v2.4M12 18.4v2.4"/>',
+  // 박쥐: 물결진 두 날개와 큰 귀
+  bat: '<path d="M12 9.4c1.4-2.6 5.6-4.4 9.6-2.6-1.8 1.8-1.6 4.4-1.2 6.4-2-.8-3.4-.2-4.4 1.6-1.2-1-2.6-.6-4 1.8-1.4-2.4-2.8-2.8-4-1.8-1-1.8-2.4-2.4-4.4-1.6.4-2 .6-4.6-1.2-6.4 4-1.8 8.2 0 9.6 2.6Z"/><path d="M10.6 8.6 9.8 5M13.4 8.6l.8-3.6"/>',
   // 왕거미: 금빛 왕관 무늬가 있는 큰 배, 머리, 다리 여덟
   queenSpider: '<ellipse cx="12" cy="9.6" rx="5.2" ry="4.6"/><circle cx="12" cy="16.6" r="2.6"/><path d="M9.6 10.6l.6-2.6 1 1.2L12 6.8l.8 2.4 1-1.2.6 2.6"/><path d="M9.6 15.4 4.6 11.4 2.6 14M9.4 17.2 3.8 17l-1.4 3.4M14.4 15.4l5-4 2 2.6M14.6 17.2l5.6-.2 1.4 3.4"/>',
   // 불꽃 요새: 성가퀴가 난 돌 성채, 아치 문, 꼭대기 불꽃
@@ -67109,7 +68773,7 @@ const UI_STORY_CHAPTERS = Object.freeze({
     usPage('stars',
       ['daol', '하늘 봐. 별똥별이야!'],
       ['pio', '우와! …어? 이쪽으로 떨어지는데?'],
-      ['dodam', '벌레도 맞으면 아플걸. 그 밑으로 끌고 가 봐.'],
+      ['dodam', '떨어진 별은 먼저 주워. 벌레가 먹으면 또 커져.'],
       ['nuri', '구경 그만하고 나 좀 구해 줘!']),
   ]),
   c3: Object.freeze([
@@ -67124,7 +68788,7 @@ const UI_STORY_CHAPTERS = Object.freeze({
       ['dodam', '큰일 났다. 등대 기름이 거의 다 떨어졌어.'],
       ['pio', '그럼 불 꺼지는 거야?'],
       ['dodam', '사람들이 등불을 하나씩 들고 있잖아. 데려올 때마다 불이 다시 커질 거야.'],
-      ['daol', '그럼 서둘러야겠네.']),
+      ['daol', '깜깜해지니까 박쥐도 나왔어. 서두르자.']),
   ]),
   c4: Object.freeze([
     usPage('home',
@@ -67368,6 +69032,7 @@ function uiStoryPick(n, seen) {
 
 
 
+
 // 엽전(판 요약 → { total, parts }). 결과 화면은 summary.shards를 그대로 써도 같은 값이다.
 
 
@@ -67411,6 +69076,46 @@ function buyTraining(profile, id) {
   next.meta.spentTotal += cost;
   next.meta.train[id] += 1;
   return { ok: true, profile: next, cost, level: next.meta.train[id] };
+}
+
+// ── v0.32 시작 아이템(판마다 사서 그 판에만 쓴다, 목록과 값은 config START_SHOP) ──
+// 파는 것: 언제나 파는 넷 + 도전 과제를 달성한 장비. [{ id, price, gear, open, quest(잠긴 장비를 여는 도전 과제) }], 잠긴 것은 뒤로
+function startShopList(profile) {
+  const p = normalizeProfile(profile);
+  const gears = new Set(unlockedStartGifts(p));
+  const quests = achievementList(p);
+  const list = START_SHOP.list.map(item => {
+    const open = !item.gear || gears.has(item.id);
+    const quest = open ? null : quests.find(q => q.reward && q.reward.gift === item.id) || null;
+    return { id: item.id, price: item.price, gear: Boolean(item.gear), open, quest: quest ? { name: quest.name, line: quest.line } : null };
+  });
+  return [...list.filter(item => item.open), ...list.filter(item => !item.open)];
+}
+const startCartCost = ids => ids.reduce((sum, id) => sum + (START_ITEM_BY_ID[id]?.price || 0), 0);
+// 담은 것 가운데 지금 살 수 있는 것만(없는 것 · 안 파는 것 · 겹친 것 · 넘친 것 · 엽전이 모자란 것은 뺀다)
+function startCartFit(profile, ids) {
+  const p = normalizeProfile(profile);
+  const gears = unlockedStartGifts(p);
+  const out = [];
+  let left = p.meta.shards;
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const item = START_ITEM_BY_ID[id];
+    if (!item || out.includes(id) || out.length >= START_SHOP.max || (item.gear && !gears.includes(id)) || item.price > left) continue;
+    out.push(id);
+    left -= item.price;
+  }
+  return out;
+}
+// 출동할 때 값을 치른다 → { ok, profile, cost, ids }. 담은 것이 없거나 하나도 못 사면 ok false(받은 profile 그대로, 빈손으로 간다)
+function buyStartItems(profile, ids) {
+  const next = growthClone(profile);
+  const picks = startCartFit(next, ids);
+  const cost = startCartCost(picks);
+  if (!picks.length) return { ok: false, profile, cost: 0, ids: [], reason: 'none' };
+  next.meta.shards -= cost;
+  next.meta.spentTotal += cost;
+  next.startItems = { last: picks };
+  return { ok: true, profile: next, cost, ids: picks };
 }
 
 // 전설 해방 값. v0.28부터 대장간에서 푸는 것은 전설뿐이다(함께 쓰는 무기는 단계를 깨거나 봉인 상자를 데려오면 열린다). 전설이 아니면 null
@@ -67614,6 +69319,9 @@ const CDX_ART = Object.freeze({
   spiderling: [0, -8, 18, 'leaf', g => mbDrawWhole(g, 'spiderling', 0, 1)],
   wisp: [0, -21, 26, 'night', g => mbDrawWhole(g, 'wisp', 0, 1)],
   boar: [-1, -26, 38, 'sea', g => mbDrawWhole(g, 'boar', 0, 1)],
+  hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
+  starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
+  bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -68129,6 +69837,10 @@ const UI_MEET_CARDS = Object.freeze({
   spiderling: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.spiderling, icon: 'spiderling', what: '왕거미가 부르는 새끼 거미입니다.', how: '' }), // spiderling hp 12 · speed 112
   wisp: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.wisp, icon: 'wisp', what: '사라졌다가 바로 옆에 나타납니다.', how: '빨간 원이 보이면 곧 터집니다.' }), // wisp blink · fuse ringR
   boar: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.boar, icon: 'boar', what: '떼로 나와서 똑바로 달려듭니다.', how: '부딪히면 따라오던 주민들이 흩어집니다.' }), // boar herd · charge · 줄 끊기
+  // v0.32 단계마다 하나씩 새로 나온다
+  hopper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hopper, icon: 'hopper', what: '떼로 모여서 한꺼번에 뜁니다.', how: '바닥의 빨간 원으로 내려옵니다.' }), // stepMobs.updateHopper tx · ty
+  starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
+  bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // MIDBOSS.queenSpider summon · pull
@@ -68141,8 +69853,9 @@ const UI_MEET_CARDS = Object.freeze({
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
+// v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar']);
+const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례). 나루 것은 본 것만 보인다
 const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'river', 'fogBridge', 'heron']);
 // 카드 머리 색 무리
@@ -68348,6 +70061,8 @@ const uiIconName = name => (name && (ICONS[name] ? name : ICONS[UI_ICON_ALIAS[na
 // v0.21 그림 팀이 새 그림(재화 엽전 'shard' · 훈련 'train-<id>' · 건물 'building-<id>')을 넣으면 그것을, 아직이면 있는 그림을 쓴다
 const uiIconOr = (name, fallback) => icon(uiIconName(name) || fallback);
 // v0.28 이름이 'shard'로 적혀 있어 그려 둔 엽전 대신 늘 별이 나왔다. 별은 무기 강화 표시라 헷갈린다
+const uiCount = n => Math.round(Number(n) || 0).toLocaleString('en-US'); // v0.32 엽전은 네 자리가 흔하다: 1,500
+const uiCountShort = n => (Number(n) >= 10000 ? `${Math.floor(Number(n) / 1000) / 10}만` : uiCount(n)); // 좁은 칸(시작 화면의 마을 단추): 1.2만
 const uiShardIcon = () => cdxCoin() || uiIconOr('shards', 'star');
 // 아이템 그림: icon → id → 진화 그림 → 종류 기본 그림 순으로 찾는다(하트로 떨어지지 않게)
 function uiItemIconName(item, cat = null) {
@@ -68898,10 +70613,12 @@ const UI_BOSS_CARD = Object.freeze({
 });
 const UI_EMBER_TOTAL = 3;
 
-function uiBossCardMarkup(kind) {
+// again = 5단계 마지막 싸움에 다시 나온 왕밤송이: 등대 불 이야기 대신 장수풍뎅이 편이라고만 적는다
+function uiBossCardMarkup(kind, again = false) {
   const card = UI_BOSS_CARD[kind];
   if (!card) return '';
-  return `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span><b class="bk-name">${uiGx(card.name, 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${card.why}</span>`;
+  const kick = again ? '' : `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span>`;
+  return `${kick}<b class="bk-name">${uiGx(card.name, 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${again ? '장수풍뎅이를 도우러 다시 왔습니다' : card.why}</span>`;
 }
 
 // 되찾은 불씨 띠(ui.showAlert 꼴)
@@ -70364,10 +72081,68 @@ function uiKitCharWeapons(entries) {
 // 상자에서 바로 얻은 것(화면 위 한 줄): "팽이 3단계 · 피해 48 → 60"
 const uiKitGainText = reward => (reward.plus ? `${reward.name} +${reward.plus}` : reward.isNew ? `${reward.name} 획득!` : `${reward.name} ${reward.level}단계`);
 
+// ── src/ui/startShop.js ──
+// v0.32 시작 아이템 창(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지"): 시작 화면과 결과 화면의 한 줄 단추 → 고르는 창.
+// 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 파는 것과 값은 growth.startShopList, 이름과 효과는 core/loadout.js.
+
+
+
+
+
+
+
+
+const SS_ICON = Object.freeze({ startWeapon: 'startWeapon', startLevel: 'startLevel', startReroll: 'startReroll', startRevive: 'train-revive' });
+const ssPicture = id => (SS_ICON[id] ? icon(SS_ICON[id]) : ITEM_BY_ID[id] ? uiKitIcon(ITEM_BY_ID[id]) : '');
+const ssCoin = n => `<i class="ss-coin" aria-hidden="true">${uiShardIcon()}</i>${uiCount(n)}`;
+const ssHeld = profile => Math.max(0, Math.round(Number(profile && profile.meta && profile.meta.shards) || 0));
+
+// 한 줄 단추: 담은 것(최대 셋)이 칸에 보이고, 오른쪽에 합계. 비었으면 "고르기"
+function uiStartShopRow(cart = []) {
+  const slots = Array.from({ length: START_SHOP.max }, (_, i) => (cart[i]
+    ? `<i class="ss-slot on" data-item="${uiEsc(cart[i])}">${ssPicture(cart[i])}</i>`
+    : '<i class="ss-slot"><em></em></i>')).join('');
+  const cost = startCartCost(cart);
+  const label = cart.length ? `시작 아이템 ${cart.map(startItemName).join(', ')}. 엽전 ${cost}. 바꾸기` : '시작 아이템 고르기';
+  return `<button class="start-shop${cart.length ? ' has-item' : ''}" id="start-shop" type="button" aria-label="${uiEsc(label)}">
+      <span class="ss-label" aria-hidden="true">시작 아이템</span>
+      <span class="ss-slots" aria-hidden="true">${slots}</span>
+      <span class="ss-cost" aria-hidden="true">${cart.length ? ssCoin(cost) : '고르기'}</span>
+    </button>`;
+}
+
+// 창 속: 가진 엽전 · 파는 것(그림 · 이름 · 효과 · 값) · 합계와 단추 둘
+function uiStartShopBody(profile, char, cart = []) {
+  const held = ssHeld(profile);
+  const cost = startCartCost(cart);
+  const left = held - cost;
+  const last = (profile.startItems && profile.startItems.last) || [];
+  const rows = startShopList(profile).map(item => {
+    const on = cart.includes(item.id);
+    const name = startItemName(item.id);
+    const line = item.open ? startItemLine(item.id, char) : item.quest ? item.quest.line : '';
+    const poor = item.open && !on && item.price > left;
+    const label = item.open ? `${name}. ${line}. 엽전 ${item.price}${on ? '. 담음' : poor ? '. 엽전 부족' : ''}` : `${name}. 잠김. 도전 과제: ${line}`;
+    return `<button class="ss-item${on ? ' on' : ''}${poor ? ' poor' : ''}${item.open ? '' : ' locked'}" type="button" data-shop="${item.id}" aria-pressed="${on}"${item.open ? '' : ' aria-disabled="true"'} aria-label="${uiEsc(label)}">
+        <i class="ss-pic" aria-hidden="true">${ssPicture(item.id)}${on ? `<em>${icon('check')}</em>` : ''}</i>
+        <span class="ss-text" aria-hidden="true"><b>${uiEsc(name)}</b><small>${uiEsc(line)}</small></span>
+        <span class="ss-price" aria-hidden="true">${item.open ? ssCoin(item.price) : `<i class="ss-lock">${icon('lock')}</i>`}</span>
+      </button>`;
+  }).join('');
+  const same = last.length > 0 && last.length === cart.length && last.every(id => cart.includes(id));
+  return `<p class="ss-top"><span>이번 판에만 적용됩니다. 최대 ${START_SHOP.max}개</span><b class="ss-held">${ssCoin(held)}</b></p>
+    <div class="ss-list" id="shop-list">${rows}</div>
+    <div class="ss-foot">
+      ${last.length ? `<button class="ghost ss-last" id="shop-last" type="button"${same ? ' disabled' : ''}>지난번처럼</button>` : ''}
+      <button class="primary ss-ok" id="shop-ok" type="button">확인${cart.length ? `<span class="ss-sum">${ssCoin(cost)}</span>` : ''}</button>
+    </div>`;
+}
+
 // ── src/ui/meta.js ──
-// v0.20(M2) "한 판 더" 조각: 스테이지 단계 고르기, 시작 선물, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트.
+// v0.20(M2) "한 판 더" 조각: 스테이지 단계 고르기, 도전 과제(목록 · 결과 축하), 캐릭터 정보 시트. 시작 아이템 창은 startShop.js
 // 마크업만 만드는 순수 함수다(이벤트는 ui.js가 붙인다). 설계: docs/design/afterlight-roadmap-release.md §M2
 // 주의: 이 모듈은 result.js를 import하지 않는다(result.js가 이 모듈을 읽는다. 순환 금지).
+
 
 
 
@@ -70403,7 +72178,22 @@ const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.round(Numb
 const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
 const uiStepRule = n => uiStepOf(n).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
-const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 +${Math.round((uiStepOf(n).shards - 1) * 100)}%` : '');
+const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
+// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
+const uiStepPenalty = n => uiStepOf(n).penalty || '';
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
+function uiStepHard(n) {
+  const hp = n === 5 ? DIFFICULTY.deep.enemyHp : uiStepOf(n).scale?.enemyHp || 1;
+  return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
+}
+const uiStepHeal = n => (n > 1 && uiStepOf(n).healMin ? `주민 ${uiStepOf(n).healMin}명부터 하트 회복` : '');
+const uiStepBonus = n => META.shards.stepFirst[uiStepOf(n).n - 1] || 0;
+function uiStepMob(n) {
+  const kind = uiStepOf(n).mob;
+  if (!kind) return '';
+  const picture = cdxPicture(kind);
+  return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
+}
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
 const uiStepWeapons = n => KIT_WEAPONS.filter(item => !item.chars && item.step === n);
@@ -70425,11 +72215,13 @@ function uiStepPick(profile, sel) {
   }).join('');
   const prize = now.n > best ? uiStepPrize(now.n) : [];
   const guns = now.n > best ? uiStepWeapons(now.n) : [];
-  const rule = uiStepRule(now.n);
+  const penalty = uiStepPenalty(now.n);
+  const bonus = now.n > best ? uiStepBonus(now.n) : 0;
   return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
       <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row" style="--go:${(open - 1) / (STEP_MAX - 1)}">${nodes}</div></div>
-      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${rule ? `<span>${uiEsc(rule)}</span>` : ''}</p>
-      ${prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>클리어 보상</small>${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n)}</p>
+      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
+      ${bonus || prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;
 }
 // 결과 화면: 새 단계가 열렸다(save.applyRun의 stepUp { cleared, opened, embers })
@@ -70448,39 +72240,17 @@ function uiStepUpBlock(stepUp) {
       <div class="su-body">
         <p class="su-title">${uiEsc(title)}</p>
         ${next ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
+        ${next && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
         ${arms}${chips}
       </div>
     </section>`;
 }
 
-// ── 시작 선물: 고른 캐릭터가 판 시작 때 1단계로 들고 갈 장비 하나(도전 과제로 열린 것만) + "없음".
-// 고른 칸만 이름을 펼친다(나머지는 그림만). 열린 선물이 없으면 줄을 그리지 않는다 ──
-function uiStartGiftRow(profile, char, pick) {
-  const gifts = unlockedStartGifts(profile);
-  if (!gifts.length) return '';
-  const current = pick && gifts.includes(pick) ? pick : null;
-  const chip = id => {
-    const item = id ? ITEM_BY_ID[id] : null;
-    const on = current === (id || null);
-    const name = item ? item.name : '없음';
-    const desc = item ? itemLine(item, 1, char) : '';
-    const label = item ? `시작 선물 ${name}${desc ? `. ${desc}` : ''}` : '시작 선물 없음';
-    return `<button class="gift-chip${on ? ' on' : ''}${item ? '' : ' none'}" type="button" data-gift="${id || ''}" aria-pressed="${on}" aria-label="${uiEsc(label)}">${item ? `<i aria-hidden="true">${uiKitIcon(item)}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span></button>`;
-  };
-  return `<div class="gift-row" id="gift-row" role="group" aria-label="시작 선물"><span class="gr-label" aria-hidden="true">시작 선물</span>${chip(null)}${gifts.map(chip).join('')}</div>`;
-}
-const uiGiftPick = (profile, char) => startGiftFor(profile, char);
-// 고르면 잠깐 띄우는 한 줄: "장화 · 이동 속도 +8%"
-function uiGiftLine(id, char) {
-  const item = id ? ITEM_BY_ID[id] : null;
-  return item ? `${item.name} · ${itemLine(item, 1, char)}` : '시작 선물 없음';
-}
-
 // ── 도전 과제 ──
-// 보상 글: 시작 선물이면 "시작 선물 해금: 날쌘 짚신", 칭호면 "칭호: 도둑 잡이"
+// 보상 글: 장비면 "시작 아이템 해금: 장화"(이제 판마다 살 수 있다), 칭호면 "칭호: 도둑 잡이"
 function uiRewardText(reward, unlocked = true) {
   if (!reward) return '';
-  if (reward.gift) return `${unlocked ? '시작 선물 해금' : '시작 선물'}: ${ITEM_BY_ID[reward.gift] ? ITEM_BY_ID[reward.gift].name : reward.gift}`;
+  if (reward.gift) return `${unlocked ? '시작 아이템 해금' : '시작 아이템'}: ${ITEM_BY_ID[reward.gift] ? ITEM_BY_ID[reward.gift].name : reward.gift}`;
   if (reward.title) return `칭호: ${reward.title}`;
   return '';
 }
@@ -70518,7 +72288,7 @@ function uiAchieveView(profile) {
         <span class="av-body" aria-hidden="true"><b>${uiEsc(item.name)}</b><span class="av-line">${uiEsc(item.line)}</span>${bar}<em class="av-reward ${kind}">${uiEsc(uiRewardText(item.reward, false))}</em></span>
       </li>`;
   }).join('');
-  return `<p class="av-sum" id="achv-sum"><b>${done}</b>/${list.length} 달성<span>시작 선물 ${gifts}/${giftTotal}</span></p>
+  return `<p class="av-sum" id="achv-sum"><b>${done}</b>/${list.length} 달성<span>시작 아이템 ${gifts}/${giftTotal}</span></p>
     <ol class="av-list" id="achv-list">${rows}</ol>`;
 }
 // 결과 화면: 이번 판에 새로 달성한 과제(축하 띠 + 보상). achievements = applyRun()의 { newly, done, total, gifts }
@@ -70595,16 +72365,17 @@ const uiStarHtml = text => uiEsc(text).split('★').join(`<i class="ic-star" ari
 
 
 
+
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 
 
-// v0.31 오너 테스트 #11 질문: 때리는 맛(z1) · 진화(z2) · 이야기(z3) · 글(z4) + 한 판 더(x3).
+// v0.32 오너 테스트 #12 질문: 단계 차이(a1) · 패널티(a2) · 난이도(a3) · 시작 아이템(a4) + 한 판 더(x3).
 // 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
 const UI_SURVEY = [
-  { id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' },
-  { id: 'z2', kind: 'yn', text: '다음 판에도 쓰고 싶은 진화가 있었나요?' },
-  { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' },
-  { id: 'z4', kind: 'yn', text: '읽다가 어색한 글이 있었나요?' },
+  { id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' },
+  { id: 'a2', kind: 'yn', text: '패널티 때문에 짜증이 났나요?' },
+  { id: 'a3', kind: 'yn', text: '전 단계보다 어려웠나요?' },
+  { id: 'a4', kind: 'yn', text: '시작 아이템을 사고 싶었나요?' },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ];
 // 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
@@ -70701,17 +72472,17 @@ function uiCharTiles(profile, selected) {
   }).join('');
 }
 
-// opts: night(고른 밤) · step(고른 단계, v0.27) · gift(고른 시작 선물). 차례: 캐릭터 한 줄 → 시작 선물 → 단계 고르기 → 출동
+// opts: night(고른 밤) · step(고른 단계, v0.27) · cart(담은 시작 아이템, v0.32). 차례: 캐릭터 한 줄 → 시작 아이템 → 단계 고르기 → 출동
 function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night === 'ferry' ? 'ferry' : 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepName(step)} · ${uiStepGain(step)}`)}</small>` : '';
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
-      ${uiStartGiftRow(profile, char.id, opts.gift)}
       ${uiStepPick(profile, { night, step })}
+      ${uiStartShopRow(opts.cart)}
       <div class="start-row">
         <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>
         ${info}
@@ -70884,6 +72655,7 @@ function uiResultActions(played, profile, opts = {}) {
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
   return `<div class="result-actions with-copy" id="char-go">
       ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
+      ${uiStartShopRow([])}
       <button class="ghost village-button${buy ? ' has-buy' : ''}" id="village-btn" type="button" aria-label="${uiEsc(villageLabel)}">${icon('house')}<span aria-hidden="true">${uiEsc(R.toVillage)}</span>${buy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>
       <button class="char-go again char-${char.id}${opts.stepUp ? ' step-go' : ''}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${again}, ${char.name}`)}">
         <i class="cg-face" aria-hidden="true">${uiCharArt(char.id)}</i>
@@ -71011,12 +72783,12 @@ function uiShardsBlock(growth) {
   const R = GROWTH_COPY.result;
   const rows = growth.parts.map((part, i) => {
     const n = uiShardPartN(part);
-    return `<li class="sb-part part-${uiEsc(part.id)}" data-part="${uiEsc(part.id)}" style="--i:${i}"><span class="sb-label">${uiEsc(R.parts[part.id] || part.id)}</span>${n ? `<small class="sb-n">${uiEsc(n)}</small>` : ''}<b class="sb-amt">+${part.amount}</b></li>`;
+    return `<li class="sb-part part-${uiEsc(part.id)}" data-part="${uiEsc(part.id)}" style="--i:${i}"><span class="sb-label">${uiEsc(R.parts[part.id] || part.id)}</span>${n ? `<small class="sb-n">${uiEsc(n)}</small>` : ''}<b class="sb-amt">+${uiCount(part.amount)}</b></li>`;
   }).join('');
   const unit = GROWTH_COPY.currency.unit;
   const label = `${R.shardsTitle} ${growth.total}${unit}${growth.parts.length ? `: ${growth.parts.map(part => `${R.parts[part.id] || part.id} ${part.amount}`).join(', ')}` : ''}`;
   return `<section class="shard-block" id="result-shards" role="img" aria-label="${uiEsc(label)}">
-      <p class="sb-head" aria-hidden="true"><span class="sb-title"><i>${uiShardIcon()}</i>${uiEsc(R.shardsTitle)}</span><b class="sb-total" id="shards-total" data-total="${growth.total}">+${growth.total}</b></p>
+      <p class="sb-head" aria-hidden="true"><span class="sb-title"><i>${uiShardIcon()}</i>${uiEsc(R.shardsTitle)}</span><b class="sb-total" id="shards-total" data-total="${growth.total}">+${uiCount(growth.total)}</b></p>
       ${rows ? `<ol class="sb-parts" aria-hidden="true">${rows}</ol>` : ''}
     </section>`;
 }
@@ -71190,6 +72962,33 @@ function uiResultMarkup({ summary, answers, result }) {
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { night: summary.night, step: r.stepUp && r.stepUp.opened ? r.stepUp.opened : uiSummaryStep(summary), stepUp: Boolean(r.stepUp && r.stepUp.opened), canBuy })}
     </section>`;
+}
+
+// ── src/ui/stepIntro.js ──
+// v0.32 단계 소개 화면: 단계가 바뀌면 출동 앞에 이름 · 새 몹 · 패널티 · 난이도를 크게 보여 준다(오너 테스트 #11
+// "1단계 2단계 차이를 못느끼겠어" · "패널티 그리고 컨셉등 단계마다 적용되어야"). 보여 주는 동안 렌더러가 그 단계의 땅을 칠한다(main.js withIntro).
+
+
+
+
+
+
+function uiStepIntroHtml(n) {
+  const step = uiStepOf(n);
+  const mob = step.mob ? cdxPicture(step.mob) : '';
+  const rule = mob
+    ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몹</small><b>${uiEsc(MONSTER_NAMES[step.mob] || step.mob)}</b><span>${uiEsc(uiStepRule(n))}</span></p></div>`
+    : uiStepRule(n) ? `<div class="si-card"><p><small>보스</small><b>${uiEsc(uiStepRule(n))}</b></p></div>` : '';
+  const penalty = uiStepPenalty(n) ? `<div class="si-card bad"><p><small>패널티</small><b>${uiEsc(uiStepPenalty(n))}</b></p></div>` : '';
+  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
+  return `<div class="si-body s-${step.id}">
+      <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
+      <p class="si-no">${step.n}단계</p>
+      <h2 class="si-name">${uiEsc(step.name)}</h2>
+      ${rule}${penalty}
+      ${hard.length ? `<p class="si-hard">${hard.map(text => `<span>${uiEsc(text)}</span>`).join('')}</p>` : ''}
+      <div class="si-bar" aria-hidden="true"><i></i></div>
+    </div>`;
 }
 
 // ── src/ui/villageArt.js ──
@@ -71780,7 +73579,7 @@ function uiTrainRow(profile, view, id, pending, bought = null, coach = false) {
   const pips = Array.from({ length: max }, (_, i) => `<i${i < level ? ` class="on${bought === id && i === level - 1 ? ' new' : ''}"` : ''}></i>`).join('');
   const price = top
     ? `<span class="tr-cost max"><i aria-hidden="true">${icon('check')}</i>${uiEsc(S.max)}</span>`
-    : `<span class="tr-cost">${ask ? `<em class="tr-ask">${uiEsc(S.confirmTrain)}</em>` : ''}<span class="tr-price"><i aria-hidden="true">${uiShardIcon()}</i><b>${cost}</b></span></span>`;
+    : `<span class="tr-cost">${ask ? `<em class="tr-ask">${uiEsc(S.confirmTrain)}</em>` : ''}<span class="tr-price"><i aria-hidden="true">${uiShardIcon()}</i><b>${uiCount(cost)}</b></span></span>`;
   // 읽어 주기 글: 조각을 ". "로 잇되 이미 문장부호로 끝난 조각 뒤에는 띄어쓰기만(uiSentences)
   const label = uiSentences([
     copy.name,
@@ -71861,7 +73660,7 @@ function uiForgePanel(profile, view, opts) {
     const name = c ? c.name : GROWTH_COPY.trainTabs.common;
     return `<button class="tg-tab group-${id}${id === group ? ' on' : ''}${buys[id] ? ' has-buy' : ''}" id="fchar-${id}" type="button" data-fchar="${id}" aria-pressed="${id === group}" aria-label="${uiEsc(uiVCanBuyLabel(name, buys[id]))}">${c ? `<i class="tg-face" aria-hidden="true">${uiCharFace(c.exp || 'pio')}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span>${buys[id] ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>`;
   }).join('');
-  const price = n => `<span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${n}</b></span>`;
+  const price = n => `<span class="fu-price" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(n)}</b></span>`;
   const rows = uiForgeEntries(profile, group).map(entry => {
     const { id, state, legend } = entry;
     const secret = state === 'unknown';
@@ -71980,7 +73779,7 @@ function uiVillageMarkup(profile, opts = {}) {
       <div class="vl-art">
         <canvas class="vl-canvas" id="village-art" aria-hidden="true"></canvas>
         <header class="vl-top">
-          <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${view.shards}</b></span>
+          <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${uiCount(view.shards)}</b></span>
           <h2 class="vl-title" id="village-title" tabindex="-1">${uiGx(V.name)}</h2>
           <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${view.people}</b></span>
         </header>
@@ -72098,7 +73897,7 @@ function uiVillageMount(host, profile, ctx = {}) {
   };
   const setShards = n => {
     const chip = $('#village-shards');
-    chip.querySelector('b').textContent = String(n);
+    chip.querySelector('b').textContent = uiCount(n);
     chip.setAttribute('aria-label', uiVShardsLabel(n));
   };
   // 재화 숫자가 쓴 만큼 줄어든다(동작 줄이기면 바로)
@@ -72116,7 +73915,7 @@ function uiVillageMount(host, profile, ctx = {}) {
     const tick = now => {
       if (!alive) return;
       const t = Math.min(1, (now - begin) / UI_V_COUNT_MS);
-      chip.querySelector('b').textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+      chip.querySelector('b').textContent = uiCount(from + (to - from) * (1 - (1 - t) ** 3));
       if (t < 1) countRaf = requestAnimationFrame(tick);
       else setShards(to);
     };
@@ -72547,11 +74346,12 @@ function uiShortLog(text) {
 
 
 
+
 const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', `단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. ${STAGE_STEPS.filter(step => step.n > 1 && step.healMin).map(step => `${step.n}단계 ${step.healMin}명`).join(', ')}입니다.`, '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
@@ -73298,6 +75098,8 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 
 
 
+
+
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 
 
@@ -73676,10 +75478,10 @@ function createUI(root, handlers) {
     eventSpot: null };
   // 시작 화면에서 고른 캐릭터(마을을 오가도 기억한다)
   let titleChar = null;
-  // v0.20(M2) 시작 화면에서 고른 밤 · 고른 단계 · 캐릭터마다 고른 시작 선물(고르면 main도 저장한다)
+  // v0.20(M2) 시작 화면에서 고른 밤 · 고른 단계
   let titleNight = 'orchard';
   let titleStep = 0; // v0.27 고른 단계(0 = 프로필에 저장된 값)
-  const titleGift = {};
+  let cart = []; // v0.32 담아 둔 시작 아이템(출동할 때 main이 값을 치르고, 비운다)
   // 열린 판(도감 · 도전 과제 · 캐릭터 정보)의 종류, 마지막으로 받은 프로필(멈춤의 도전 과제 탭이 읽는다)
   let panelKind = null;
   let lastProfile = null;
@@ -74118,7 +75920,8 @@ function createUI(root, handlers) {
       if (now > run.nightDue) run.nightDue = 0;
       else if (quiet) {
         run.nightDue = 0;
-        showNightCard(nightId, s.night?.name, s.step || 1);
+        if (introduced !== (s.step || 1)) showNightCard(nightId, s.night?.name, s.step || 1);
+        introduced = 0;
       }
     }
 
@@ -74415,7 +76218,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiEsc(uiStepRule(step))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step) || uiEsc(uiStepRule(step))}</span>${uiStepPenalty(step) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -74751,6 +76554,68 @@ function createUI(root, handlers) {
     uiFocus(intro.querySelector('#exp-intro-start'));
   }
 
+  // ── v0.32 시작 아이템 창(startShop.js): 시작 화면과 결과 화면의 한 줄이 연다. 담기만 하고 값은 출동할 때 main이 치른다 ──
+  function takeCart() {
+    const items = cart;
+    cart = [];
+    return items.length ? { items } : {};
+  }
+  // 한 줄 단추를 지금 담은 것으로 다시 그린다(누르면 창)
+  function bindStartShop(char) {
+    const row = $('#start-shop');
+    if (!row) return;
+    row.addEventListener('click', () => openStartShop(char, row));
+  }
+  function refreshStartShop(char) {
+    const row = $('#start-shop');
+    if (!row) return;
+    row.outerHTML = uiStartShopRow(cart);
+    bindStartShop(char);
+  }
+  function openStartShop(char, origin) {
+    openPanel({ kind: 'shop', title: '시작 아이템', glyph: 'bag', body: '', origin });
+    const body = codex.querySelector('#codex-body');
+    const draw = focus => {
+      const top = body.querySelector('#shop-list')?.scrollTop || 0;
+      body.innerHTML = uiStartShopBody(lastProfile, char, cart);
+      const list = body.querySelector('#shop-list');
+      list.scrollTop = top;
+      list.querySelectorAll('[data-shop]').forEach(button => button.addEventListener('click', () => pick(button.dataset.shop)));
+      body.querySelector('#shop-ok').addEventListener('click', () => {
+        closeCodex();
+        uiFocus($('#start-shop'));
+      });
+      body.querySelector('#shop-last')?.addEventListener('click', () => {
+        cart = startCartFit(lastProfile, lastProfile.startItems.last);
+        if (!cart.length) showToast('엽전이 모자랍니다');
+        change('#shop-ok');
+      });
+      if (focus) uiFocus(body.querySelector(focus));
+    };
+    const change = focus => {
+      draw(focus);
+      refreshStartShop(char);
+    };
+    const pick = id => {
+      const item = startShopList(lastProfile).find(entry => entry.id === id);
+      if (!item) return;
+      if (!item.open) {
+        showToast(item.quest ? `도전 과제: ${item.quest.line}` : '아직 팔지 않습니다');
+        return;
+      }
+      if (cart.includes(id)) cart = cart.filter(other => other !== id);
+      else if (cart.length >= START_SHOP.max) {
+        showToast(`${START_SHOP.max}개까지 가져갈 수 있습니다`);
+        return;
+      } else if (item.price > (lastProfile.meta?.shards || 0) - startCartCost(cart)) {
+        showToast('엽전이 모자랍니다');
+        return;
+      } else cart = [...cart, id];
+      change(`[data-shop="${id}"]`);
+    };
+    draw();
+  }
+
   // 출발 단추 공통: 처음 하는 캐릭터(data-intro)면 설명 카드를 거치고, 아니면 바로 출발한다. started()가 참이면 아무것도 하지 않는다.
   function startFrom(button, started, start) {
     if (started()) return;
@@ -74758,7 +76623,8 @@ function createUI(root, handlers) {
     const go = () => {
       if (started()) return;
       start();
-      handlers.onStart(night, path, experiment || undefined, ...(step ? [{ step: Number(step) }] : [])); // v0.27 단계는 4번째 인자로
+      const opts = { ...(step ? { step: Number(step) } : {}), ...takeCart() };
+      handlers.onStart(night, path, experiment || undefined, ...(Object.keys(opts).length ? [opts] : [])); // v0.27 단계 · v0.32 시작 아이템은 4번째 인자로
     };
     if (experiment && button.dataset.intro === '1') openIntro(experiment, go, button);
     else go();
@@ -74866,11 +76732,11 @@ function createUI(root, handlers) {
     // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
     if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
     titleStep = Math.min(stepOpen(profile, titleNight), profile.steps?.[titleNight]?.sel || 1);
-    const giftOf = char => (char in titleGift ? titleGift[char] : uiGiftPick(profile, char));
+    cart = startCartFit(profile, cart); // 마을에서 엽전을 쓰고 왔으면 못 사게 된 것을 뺀다
     const startOpts = () => ({
       night: titleNight,
       step: titleStep,
-      gift: giftOf(titleChar),
+      cart,
     });
     // v0.21 "마을" 단추(첫 판 뒤): 가진 재화와, 새로 할 수 있는 게 있으면 금빛 점
     let canBuy = 0;
@@ -74879,7 +76745,7 @@ function createUI(root, handlers) {
     // v0.29 마을 · 도감 · 도전은 맨 아래 한 줄에 나란히(전에는 마을이 주인공 바로 아래 한 줄을 다 써서 주인공이 작았다)
     const villageRow = firstNight ? '' : `<button class="nav-tile title-village${canBuy ? ' has-buy' : ''}" id="title-village" type="button" aria-label="${uiEsc(canBuy ? uiFill(GROWTH_COPY.village.buttonAria, { n: canBuy }) : GROWTH_COPY.village.button)}">
           <i class="nt-icon" aria-hidden="true">${uiIconOr('building-village', 'house')}</i>
-          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${shards}</b></span>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.village.button)}</small><b><i>${uiShardIcon()}</i>${uiCountShort(shards)}</b></span>
           ${canBuy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}
         </button>`;
     const start = firstNight
@@ -74970,18 +76836,10 @@ function createUI(root, handlers) {
         openCharSheet(titleChar, info, exp ? () => openIntro(exp, () => {
           if (started) return;
           started = true;
-          handlers.onStart(titleNight, 'title', exp, { step: titleStep });
+          handlers.onStart(titleNight, 'title', exp, { step: titleStep, ...takeCart() });
         }, info) : null);
       });
-      // 시작 선물: 누르면 고르기만(main이 저장), 고른 칸이 이름을 펼친다
-      screen.querySelectorAll('#gift-row [data-gift]').forEach(chip => chip.addEventListener('click', () => {
-        const id = chip.dataset.gift || null;
-        titleGift[titleChar] = id;
-        handlers.onStartGift?.(titleChar, id);
-        renderStart();
-        showToast(uiGiftLine(id, titleChar));
-        uiFocus($(`#gift-row [data-gift="${id || ''}"]`));
-      }));
+      bindStartShop(titleChar); // v0.32 시작 아이템
       // v0.27 단계 칸: 누르면 고르기만(main이 저장). 잠긴 칸은 여는 법 한 줄
       screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
         const step = Number(node.dataset.step);
@@ -75057,6 +76915,21 @@ function createUI(root, handlers) {
   }
   function closeStory() {
     if (storyClose) storyClose(null);
+  }
+  // v0.32 단계 소개(stepIntro.js): 단계가 바뀐 첫 판 앞에 뜬다. 닫는 것은 main.js(땅을 다 칠하고 읽을 틈도 지났을 때, 누르면 읽을 틈은 건너뛴다)
+  let introduced = 0; // 이번 판에서 소개한 단계: 판 안의 이름표는 다시 띄우지 않는다
+  function showStepIntro(step, onTap) {
+    hideStepIntro();
+    introduced = step;
+    const sheet = document.createElement('section');
+    sheet.className = 'step-intro';
+    sheet.id = 'step-intro';
+    sheet.innerHTML = uiStepIntroHtml(step);
+    sheet.addEventListener('pointerdown', event => { event.preventDefault(); onTap(); });
+    root.append(sheet);
+  }
+  function hideStepIntro() {
+    root.querySelector('#step-intro')?.remove();
   }
   // 시작 화면 "이야기": 단계마다 한 줄. 고르면 그 위에 이야기 창이 열리고, 닫으면 목록으로 돌아온다
   function openStoryBook(origin) {
@@ -75370,7 +77243,7 @@ function createUI(root, handlers) {
       const tick = now => {
         if (token !== shardToken || !totalEl.isConnected) return;
         const t = Math.max(0, Math.min(1, (now - begin) / span));
-        totalEl.textContent = `+${Math.round(target * t)}`;
+        totalEl.textContent = `+${uiCount(target * t)}`;
         if (t < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -75434,6 +77307,8 @@ function createUI(root, handlers) {
       if (!button.classList.contains('armed')) return;
       startFrom(button, () => started, () => { started = true; });
     }));
+    cart = [];
+    bindStartShop(uiSummaryChar(summary)); // v0.32 다시 출동하기 전에 시작 아이템을 살 수 있다
     clearTimeout(armTimer);
     armTimer = setTimeout(() => goButtons.forEach(button => button.classList.add('armed')), uiReducedMotion() ? 250 : UI_ARM_MS);
     // v0.21 마을로: 판을 정리하고(main의 시작 화면) 바로 마을 화면을 연다. 새로 할 수 있는 게 있으면 단추가 금빛 점으로 빛난다
@@ -75587,6 +77462,8 @@ function createUI(root, handlers) {
 
   return {
     showStory,
+    showStepIntro,
+    hideStepIntro,
     showVictory,
     hideVictory,
     closeStory,
@@ -75681,8 +77558,8 @@ function createUI(root, handlers) {
       cineShown = Boolean(on);
       root.classList.toggle('cine-on', cineShown);
     },
-    bossCard(kind) {
-      const markup = kind ? uiBossCardMarkup(kind) : '';
+    bossCard(kind, again = false) {
+      const markup = kind ? uiBossCardMarkup(kind, again) : '';
       bossCardEl.hidden = !markup;
       bossCardEl.innerHTML = markup;
       if (markup) uiRestart(bossCardEl, 'show');
@@ -75938,6 +77815,7 @@ function hintPaceAt(pace, t) {
 
 
 
+
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 
 
@@ -76007,6 +77885,35 @@ let hudInset = 0;
 let hudInsetTick = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
+// v0.32 단계 소개(ui/stepIntro.js): 단계가 바뀌었거나 그 단계의 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
+const INTRO_MS = 2600; // 읽을 틈. 누르면 INTRO_TAP만 지나도 넘어간다
+const INTRO_TAP = 400;
+const INTRO_CUE = { wind: { type: 'windWarn', dx: 1 }, star: { type: 'starFall', dur: 1.2 }, dim: { type: 'batWarn', dur: 1.2 }, moon: { type: 'cineEyes' } };
+let introSeen = 0;
+let intro = null; // { id, at, tapped, go }
+function withIntro(step, go) {
+  const { id } = stepInfo({ step });
+  if (!profile.tutorialDone || (renderer.prepare(0, id) && (step < 2 || introSeen === step))) {
+    go();
+    return;
+  }
+  introSeen = step;
+  audio.unlock();
+  audio.play('ui');
+  if (INTRO_CUE[id]) playCue(audio, INTRO_CUE[id], null);
+  intro = { id, at: performance.now(), tapped: false, go };
+  scene = 'intro';
+  ui.clearScreen();
+  ui.showStepIntro(step, () => { if (intro) intro.tapped = true; });
+}
+function introTick() {
+  const ready = renderer.prepare(12, intro.id);
+  if (!ready || performance.now() - intro.at < (intro.tapped ? INTRO_TAP : INTRO_MS)) return;
+  const { go } = intro;
+  intro = null;
+  go(); // startRun이 화면을 바꾼 뒤에 소개를 걷는다(까만 틈이 보이지 않게)
+  ui.hideStepIntro();
+}
 // v0.23 판 기록 저장(runLog.js): 결과 화면을 닫아도 기록 화면 · 다시 연 결과에서 복사한다
 let runLogs = uiRunLogsRead(store);
 // v0.21 판 밖 성장 결과 { ok, profile, cost }를 받아 프로필을 바꾸고 저장한다(성공한 것만). 모양이 다른 반환(새 프로필만)도 받는다
@@ -76050,7 +77957,7 @@ const ui = createUI(root, {
     const startPath = path || (scene === 'result' ? 'retry' : 'title');
     const id = night || 'orchard';
     const step = profile.tutorialDone && id === 'orchard' ? Math.min(Number(opts.step) || profile.steps[id]?.sel || 1, stepOpen(profile, id)) : 1;
-    withStory('start', step, 'start', () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined }));
+    withStory('start', step, 'start', () => withIntro(step, () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined, items: opts.items && opts.items.length ? opts.items : undefined })));
   },
   storySeen: () => storySeen,
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
@@ -76058,23 +77965,19 @@ const ui = createUI(root, {
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
   // 시작 화면에서 고른 캐릭터: 판에서 쓸 그림을 미리 굽는다
   onTitleChar: char => renderer.setTitleHero(char),
-  // v0.20 시작 선물 고르기(캐릭터마다, 해금된 장비 id 또는 null)
-  onStartGift: (char, id) => {
-    if (!profile.startGift || !(char in profile.startGift)) return;
-    profile.startGift[char] = id && unlockedStartGifts(profile).includes(id) ? id : null;
-    saveProfile(store, profile);
-  },
   // v0.27 단계 고르기(시작 화면): 고른 단계를 밤마다 저장한다
   onStep: (night, step) => {
     const steps = profile.steps[night];
     if (!steps) return;
     steps.sel = Math.max(1, Math.min(stepOpen(profile, night), step));
     saveProfile(store, profile);
+    titleStep();
   },
   onPause: () => pause(true),
   onResume: () => pause(false),
   // 실험 판에서 "처음부터"는 같은 실험으로 다시 시작한다(UI 팀 보고: 보통 밤으로 바뀌던 결함).
-  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}) }),
+  // v0.32 시작한 지 얼마 안 됐으면(START_SHOP.keep) 산 시작 아이템을 그대로 들고 다시 시작한다
+  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}), ...(state && state.t < START_SHOP.keep && state.stats.startItems ? { held: state.stats.startItems } : {}) }),
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
   // v0.28 진화 창 "나중에": 원 밖으로 나갔다 오면 다시 묻는다
@@ -76220,6 +78123,8 @@ function showTitle() {
   cineReset();
   ui.hideVictory();
   scene = 'title';
+  intro = null;
+  ui.hideStepIntro();
   paused = false;
   state = null;
   input.setEnabled(false);
@@ -76229,8 +78134,15 @@ function showTitle() {
   // 첫 이야기를 아직 안 봤으면 시작 화면 위에 연다. 첫 실행이면 끝 단추가 "출동"이라 바로 첫 판으로 가고, 이미 해 본 저장이면 "닫기"다
   if (!storySeen.intro && !ui.storyOpen()) withStory('title', 0, profile.runs ? 'auto' : 'first', finished => { if (!profile.runs && finished && scene === 'title') startRun({ startPath: 'story' }); });
   renderer.setMode('title');
+  titleStep();
   audio.setNight?.('orchard');
   audio.music(SCENE_MUSIC.title);
+}
+
+// 시작 화면에서 고른 단계의 땅을 미리 칠해 둔다(v0.32 단계마다 땅이 다르다)
+function titleStep() {
+  const sel = Math.min(profile.steps.orchard?.sel || 1, stepOpen(profile, 'orchard'));
+  renderer.setTitleStep(stepInfo({ step: profile.tutorialDone ? sel : 1 }).id);
 }
 
 // 판 시작. 다음 판 계획(사건·80초 주민)은 프로필에서 정하고, 테스트 창구는 overrides로 강제할 수 있다.
@@ -76245,13 +78157,18 @@ function startRun(overrides = {}) {
   // v0.20: 세 캐릭터 모두 2탄·깊은 밤·사건을 함께 쓴다(실험 판만 과수원에 묶던 규칙을 풀었다). 도담 판 과수원 80초 주민은 랑.
   if (plan.experiment && profile.tutorialDone) plan = { ...plan, firstNight: false, slot80: plan.experiment === 'builder' && plan.slot80 === 'dodam' ? 'rang' : plan.slot80 };
   else plan.experiment = null;
-  // v0.20 깊은 밤: 그 밤에서 새벽을 한 번 맞았을 때만(튜토리얼은 언제나 보통). 시작 선물: 그 캐릭터에게 고른 해금 장비.
+  // v0.20 깊은 밤: 그 밤에서 새벽을 한 번 맞았을 때만(튜토리얼은 언제나 보통).
   const charId = plan.experiment === 'weaver' ? 'daol' : plan.experiment === 'builder' ? 'dodam' : 'pio';
   // v0.27 스테이지 단계: 고른 단계(열린 데까지). 조작 창구는 step을 그대로 줄 수 있다(plan.anyStep)
   const wanted = Number(plan.step) || (plan.difficulty === 'deep' ? 5 : profile.steps[plan.night]?.sel || 1);
   plan.step = plan.firstNight ? 1 : plan.anyStep ? wanted : Math.min(wanted, stepOpen(profile, plan.night));
   plan.difficulty = plan.step === 5 ? 'deep' : 'normal';
-  plan.startGift = plan.firstNight ? null : startGiftFor(profile, charId);
+  // v0.32 시작 아이템: 담아 둔 것(items)의 값을 지금 치른다. held = 이미 값을 치른 것(멈춤의 "처음부터")
+  let startItems = plan.firstNight ? null : plan.held || null;
+  if (!plan.firstNight && !startItems && plan.items) {
+    const paid = commitGrowth(buyStartItems(profile, plan.items));
+    if (paid.ok) startItems = paid.ids;
+  }
   const seed = overrides.seed ?? (Date.now() % 1000000) + profile.runs * 7919;
   const goldSeen = profile.records.goldReturns > 0 || Object.values(profile.gold).some(Boolean);
   // 질문 3 시험 장치: 결과 화면이 뜬 뒤 다음 출발까지 걸린 시간과 고른 길(얼굴 카드·밤 타일·다시 출동)을 직전 판 기록에 남긴다.
@@ -76267,7 +78184,7 @@ function startRun(overrides = {}) {
   resultShownAt = 0;
   // v0.21 판 밖 성장(훈련 · 특기 · 해방한 무기 · 봉인 차례 · 일어서기)을 그 캐릭터의 판 옵션으로(growth.metaFor → sim applyMeta)
   const meta = metaFor(profile, charId);
-  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), draft: plan.draft !== undefined ? plan.draft : draftOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : false, startGift: plan.startGift, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
+  state = startNight({ seed, night: plan.night, firstNight: plan.firstNight, event: plan.event, slot80: plan.slot80, firstVisit: plan.firstVisit, experiment: plan.experiment, difficulty: plan.difficulty, step: plan.step, embers: plan.firstNight ? null : plan.embers !== undefined ? plan.embers : emberOptions(profile, plan.night), draft: plan.draft !== undefined ? plan.draft : draftOptions(profile, plan.night), forms: plan.forms !== undefined ? plan.forms : false, startItems, codex: profile.gold, tipsSeen: profile.tips, goldSeen, runIndex: profile.runs, meta });
   audio.setNight?.(state.night.id, { deep: state.difficulty === 'deep' }); // v0.20 깊은 밤은 첫 음부터 어둡게
   scene = 'night';
   paused = false;
@@ -76616,7 +78533,7 @@ function cineSignal(signal) {
   else if (type === 'step') sound('cineStep', { i: signal.i });
   else if (type === 'roar') {
     audio.setFocus(false);
-    ui.bossCard(kind);
+    ui.bossCard(kind, Boolean(cine.arrive && cine.arrive.guest));
     if (cine.arrive) playCue(audio, cine.arrive, state);
     cine.arrive = null;
     sound('cineRoar');
@@ -76767,6 +78684,11 @@ function frame(now) {
     if (fps.samples.length > 240) fps.samples.shift();
     fps.frames = 0;
     fps.elapsed = 0;
+  }
+  if (scene === 'intro') {
+    introTick();
+    requestAnimationFrame(frame);
+    return;
   }
   const simStart = performance.now();
   // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)

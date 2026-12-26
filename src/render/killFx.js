@@ -14,7 +14,7 @@ const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2,
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
 const KL_FLAT = new Set(['swatter', 'flail', 'anvil', 'totem']);
 const KL_FLAT_MAX = 6;
-const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85 });
+const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6 });
 
 // 몹 한 마리를 제 색과 하얀 색 두 장으로 굽는다
 const klBodies = new Map();

@@ -92,7 +92,7 @@ test('훈련 표: 공통 9종(char null) + 캐릭터마다 특기 3종, 단계 �
     assert.ok(Boolean(item.mult) !== Boolean(item.add), `${item.id} 효과 하나`);
   }
   // 공통 훈련을 모두 올리는 데 약 2,600(설계 §2.2)
-  assert.equal(common.reduce((sum, item) => sum + item.cost.reduce((a, b) => a + b, 0), 0), 2590);
+  assert.equal(common.reduce((sum, item) => sum + item.cost.reduce((a, b) => a + b, 0), 0), 30850);
   // 공통 곱 키는 장비 배율 키와 같다(gearMult가 장비 × 훈련으로 곱한다)
   const gearKeys = new Set(Object.values(GEAR_STATS).map(stat => stat.key));
   for (const key of ['damage', 'speed', 'cooldown', 'magnet']) assert.ok(gearKeys.has(key), key);
@@ -256,7 +256,7 @@ test('일어서기: 훈련 0이면 쓰러지고, 잔칫상 목도리가 먼저 �
 });
 
 // ── 빛 조각(§2.1) ──
-test('엽전(shards): 항목별 parts와 합계(주민·시간·처치·중간 보스·보스·새벽·첫 판), 깊은 밤 ×1.5, 봉인 대신(sealCash) +30, 옛 요약', () => {
+test('엽전(shards): 항목별 parts와 합계(주민·시간·처치·중간 보스·보스·새벽·첫 판), 깊은 밤 ×2.5, 봉인 대신(sealCash) +30, 옛 요약', () => {
   // 첫 판 6분에 쓰러짐: 주민 40 · 360초 · 처치 600 · 중간 보스 1 · 첫 판 → 40 + 30 + 10 + 20 + 30 = 130(QA v0.21: 12초·60마리·중간 보스 20)
   const firstRun = shardsFor({ result: 'fallen', banked: 40, time: 360, kills: 600, midbossKills: 1, bossDefeatedAt: null, firstNight: true, difficulty: 'normal' });
   assert.deepEqual(firstRun, { total: 130, parts: [
@@ -267,10 +267,10 @@ test('엽전(shards): 항목별 parts와 합계(주민·시간·처치·중간 �
   const dawn = { result: 'dawn', banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, firstNight: false, difficulty: 'normal' };
   assert.equal(shardsFor(dawn).total, 315);
   assert.deepEqual(shardsFor(dawn).parts.map(part => part.id), ['villagers', 'time', 'kills', 'midboss', 'boss', 'dawn']);
-  // 깊은 밤 ×1.5(내림): 472, deep 몫 157
+  // 깊은 밤 ×2.5(내림, v0.32): 787, deep 몫 472
   const deep = shardsFor({ ...dawn, difficulty: 'deep' });
-  assert.equal(deep.total, 472);
-  assert.deepEqual(deep.parts.at(-1), { id: 'deep', n: 1.5, amount: 157 });
+  assert.equal(deep.total, 787);
+  assert.deepEqual(deep.parts.at(-1), { id: 'deep', n: 2.5, amount: 472 });
   // 그 캐릭터 봉인을 다 찾아 중간 보스가 봉인 대신 준 몫
   assert.deepEqual(shardsFor({ ...dawn, sealCash: 2 }).parts.find(part => part.id === 'sealCash'), { id: 'sealCash', n: 2, amount: 60 });
   // 옛 요약(중간 보스 수 없음)은 처치 시각으로 1마리, 빈 요약은 0
@@ -278,7 +278,7 @@ test('엽전(shards): 항목별 parts와 합계(주민·시간·처치·중간 �
   assert.deepEqual(shardsFor({}), { total: 0, parts: [] });
   assert.deepEqual(shardsFor(null), { total: 0, parts: [] });
   // 결과 화면 항목 이름은 GROWTH_COPY에 모두 있다
-  for (const id of ['villagers', 'time', 'kills', 'midboss', 'sealCash', 'boss', 'dawn', 'first', 'deep']) assert.ok(GROWTH_COPY.result.parts[id], id);
+  for (const id of ['villagers', 'time', 'kills', 'midboss', 'sealCash', 'boss', 'dawn', 'first', 'deep', 'stepFirst']) assert.ok(GROWTH_COPY.result.parts[id], id);
   // growth.js도 같은 함수를 내보낸다
   assert.equal(growthShardsFor, shardsFor);
 });
@@ -361,12 +361,12 @@ test('applyRun → growth: 빛 조각(요약 shards)·마을 사람·찾은 봉�
   // 둘째 판: 새벽(망루 열림), 이미 찾은 봉인은 새것이 아니다. 요약에 shards가 없으면 같은 계산으로 센다
   const second = summaryOf({ result: 'dawn', firstNight: false, banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, seals: ['hoop', 'meteor', 'milkyway'], moruRescued: true, named: ['moru'] });
   const r2 = applyRun(r1.profile, second);
-  assert.equal(r2.growth.shards, 315); // 90 + 50 + 25 + 40 + 60 + 50
+  assert.equal(r2.growth.shards, 615); // 90 + 50 + 25 + 40 + 60 + 50 + 1단계 첫 클리어 300
   assert.deepEqual(r2.growth.newSeals, ['meteor', 'milkyway']);
   assert.deepEqual(r2.growth.opened, ['forge', 'tower'], '모루를 맡긴 판에 대장간, 새벽에 망루');
   assert.equal(r2.profile.met.moru, true);
   assert.ok(r2.lines.changes.includes('대장장이 모루'), r2.lines.changes);
-  assert.deepEqual(pick(r2.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 445, earnedTotal: 445, people: 130 });
+  assert.deepEqual(pick(r2.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 745, earnedTotal: 745, people: 130 });
   assert.deepEqual([r2.profile.meta.pool, r2.profile.meta.weapons.pio.found], [['hoop', 'meteor'], ['milkyway']], '무기는 pool, 전설은 그 캐릭터');
   // 옛 요약(성장 필드 없음)도 깨지지 않는다
   const r3 = applyRun(r2.profile, summaryOf({ seals: undefined, midbossKills: undefined, character: undefined, moruRescued: undefined }));
@@ -435,24 +435,24 @@ test('growth.metaFor → startNight(meta): 훈련 단계, 이미 열린 함께 �
 
 test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·모자람·최대·모르는 id, 받은 프로필은 그대로(순수)', () => {
   const closed = defaultProfile();
-  closed.meta.shards = 200;
-  assert.deepEqual(pick(buyTraining(closed, 'power'), ['ok', 'reason', 'cost']), { ok: false, reason: 'locked', cost: 30 }, '첫 판 전에는 훈련장이 닫혀 있다');
+  closed.meta.shards = 2000;
+  assert.deepEqual(pick(buyTraining(closed, 'power'), ['ok', 'reason', 'cost']), { ok: false, reason: 'locked', cost: 200 }, '첫 판 전에는 훈련장이 닫혀 있다');
   const profile = defaultProfile();
   profile.runs = 1;
-  profile.meta.shards = 200;
+  profile.meta.shards = 1500;
   const frozen = JSON.stringify(profile);
-  assert.equal(trainCost(profile, 'power'), 30);
-  assert.equal(trainCost(profile, 'pioExtra'), 120);
+  assert.equal(trainCost(profile, 'power'), 200);
+  assert.equal(trainCost(profile, 'pioExtra'), 1200);
   assert.equal(trainCost(profile, 'nope'), null);
   const a = buyTraining(profile, 'power');
-  assert.deepEqual(pick(a, ['ok', 'cost', 'level']), { ok: true, cost: 30, level: 1 });
-  assert.deepEqual(pick(a.profile.meta, ['shards', 'spentTotal']), { shards: 170, spentTotal: 30 });
-  assert.equal(trainCost(a.profile, 'power'), 50);
+  assert.deepEqual(pick(a, ['ok', 'cost', 'level']), { ok: true, cost: 200, level: 1 });
+  assert.deepEqual(pick(a.profile.meta, ['shards', 'spentTotal']), { shards: 1300, spentTotal: 200 });
+  assert.equal(trainCost(a.profile, 'power'), 400);
   const b = buyTraining(a.profile, 'dodamExtra');
-  assert.deepEqual(pick(b, ['ok', 'cost']), { ok: true, cost: 120 });
+  assert.deepEqual(pick(b, ['ok', 'cost']), { ok: true, cost: 1200 });
   assert.equal(b.profile.meta.train.dodamExtra, 1);
   const short = buyTraining(b.profile, 'dodamExtra');
-  assert.deepEqual(pick(short, ['ok', 'cost', 'reason']), { ok: false, cost: 220, reason: 'shards' });
+  assert.deepEqual(pick(short, ['ok', 'cost', 'reason']), { ok: false, cost: 3000, reason: 'shards' });
   assert.equal(short.profile, b.profile, '못 사면 받은 프로필 그대로');
   const maxed = defaultProfile();
   maxed.runs = 1;
@@ -462,7 +462,7 @@ test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·�
   assert.deepEqual(pick(buyTraining(maxed, 'revive'), ['ok', 'reason']), { ok: false, reason: 'max' });
   assert.deepEqual(pick(buyTraining(maxed, 'nope'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
   assert.equal(JSON.stringify(profile), frozen, '원본 프로필은 바뀌지 않는다');
-  // 모든 훈련을 끝까지(공통 2,590 + 특기 세 캐릭터)
+  // 모든 훈련을 끝까지(공통 30,850 + 특기 세 캐릭터)
   let all = defaultProfile();
   all.runs = 1;
   all.meta.shards = 100000;
@@ -472,11 +472,11 @@ test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·�
 });
 
 test('growth 전설 해방(v0.28): 대장간에서 푸는 것은 전설뿐 · canUnseal(찾아야, 대장간이 열려야, 엽전, 이미 풂) · unsealWeapon → 판에서 열린다', () => {
-  assert.equal(unsealCost('pio', 'milkyway'), 400);
-  assert.equal(unsealCost('dodam', 'fireTower'), 400);
+  assert.equal(unsealCost('pio', 'milkyway'), 3000);
+  assert.equal(unsealCost('dodam', 'fireTower'), 3000);
   for (const id of ['orbit', 'meteor', 'split', 'iceField', 'moonHalo']) assert.equal(unsealCost('pio', id), null, `${id}: 대장간에서 풀지 않는다`);
   const profile = defaultProfile();
-  profile.meta.shards = 450;
+  profile.meta.shards = 3050;
   assert.equal(canUnseal(profile, 'pio', 'milkyway'), false, '아직 못 찾음');
   assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'notFound' });
   profile.meta.weapons.pio.found = ['milkyway'];
@@ -485,13 +485,13 @@ test('growth 전설 해방(v0.28): 대장간에서 푸는 것은 전설뿐 · ca
   profile.meta.buildings.forge = true;
   assert.equal(canUnseal(profile, 'pio', 'milkyway'), true);
   const done = unsealWeapon(profile, 'pio', 'milkyway');
-  assert.deepEqual(pick(done, ['ok', 'cost']), { ok: true, cost: 400 });
+  assert.deepEqual(pick(done, ['ok', 'cost']), { ok: true, cost: 3000 });
   assert.deepEqual(done.profile.meta.weapons.pio, { found: ['milkyway'], open: ['milkyway'] });
-  assert.deepEqual(pick(done.profile.meta, ['shards', 'spentTotal']), { shards: 50, spentTotal: 400 });
+  assert.deepEqual(pick(done.profile.meta, ['shards', 'spentTotal']), { shards: 50, spentTotal: 3000 });
   assert.equal(canUnseal(done.profile, 'pio', 'milkyway'), false, '이미 풂');
   assert.deepEqual(pick(unsealWeapon(done.profile, 'pio', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'open' });
-  profile.meta.shards = 399;
-  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason', 'cost']), { ok: false, reason: 'shards', cost: 400 });
+  profile.meta.shards = 2999;
+  assert.deepEqual(pick(unsealWeapon(profile, 'pio', 'milkyway'), ['ok', 'reason', 'cost']), { ok: false, reason: 'shards', cost: 3000 });
   assert.deepEqual(pick(unsealWeapon(done.profile, 'zed', 'milkyway'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
   assert.deepEqual(profile.meta.weapons.pio.open, [], '원본 그대로');
   const state = startNight({ seed: 6, firstNight: false, meta: metaFor(done.profile, 'pio'), draft: draftOptions(done.profile) });
@@ -503,14 +503,14 @@ test('growth 전설 해방(v0.28): 대장간에서 푸는 것은 전설뿐 · ca
 test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전설 + 벼릴 수 있는 무기) · forgeWeapons(열림·잠김·찾음·모름)', () => {
   const profile = defaultProfile();
   assert.equal(affordableCount(profile), 0);
-  profile.meta.shards = 30;
+  profile.meta.shards = 250;
   assert.equal(affordableCount(profile), 0, '훈련장이 닫혀 있으면 0');
   profile.runs = 1;
-  // 30으로 살 수 있는 것: 힘 30 · 발걸음 25 · 끌림 20 · 등대 돌보기 30 + 특기 멀리 쏘기·넓은 장판·튼튼한 설치 30
-  assert.equal(affordableCount(profile), 7);
-  profile.meta.shards = 400;
+  // 250으로 살 수 있는 것: 힘 200 · 발걸음 200 · 끌림 150 · 배움 250 · 등대 돌보기 200 + 특기 멀리 쏘기·넓은 장판·튼튼한 설치 250
+  assert.equal(affordableCount(profile), 8);
+  profile.meta.shards = 3000;
   profile.meta.weapons.daol.found = ['moonHalo'];
-  const cheap = META.train.filter(item => item.cost[0] <= 400).length;
+  const cheap = META.train.filter(item => item.cost[0] <= 3000).length;
   assert.equal(affordableCount(profile), cheap, '대장간이 닫혀 있으면 무기는 세지 않는다');
   profile.meta.buildings.forge = true;
   // v0.28: ★는 무기마다 하나라 함께 쓰는 무기는 한 번만 센다. 처음부터 열린 함께 쓰는 무기 + 캐릭터마다 자기 무기
@@ -520,7 +520,7 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전�
   assert.deepEqual(list.map(item => item.id), kitForgeIds('daol'), '자기 무기 → 함께 쓰는 무기 → 전설');
   assert.deepEqual(list.filter(item => item.group === 'own').map(item => item.id), ['silk', 'blaze', 'needle', 'lasso', 'kite']);
   assert.deepEqual(list.filter(item => item.state === 'locked').map(item => [item.id, item.step]), [['hoop', 1], ['flail', 1], ['bubble', 2], ['meteor', 3]], '아직 안 열린 무기는 어느 단계에서 열리는지 안다');
-  assert.deepEqual(pick(list.at(-1), ['id', 'state', 'cost', 'legend', 'canUnseal']), { id: 'moonHalo', state: 'found', cost: 400, legend: true, canUnseal: true });
+  assert.deepEqual(pick(list.at(-1), ['id', 'state', 'cost', 'legend', 'canUnseal']), { id: 'moonHalo', state: 'found', cost: 3000, legend: true, canUnseal: true });
   assert.equal(forgeWeapons(profile, 'pio').at(-1).state, 'unknown', '못 찾은 전설');
   const opened = unsealWeapon(profile, 'daol', 'moonHalo').profile;
   assert.equal(forgeWeapons(opened, 'daol').at(-1).state, 'open');

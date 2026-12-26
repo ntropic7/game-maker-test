@@ -1,6 +1,7 @@
 // 코드로 그리는 캐릭터·적·사물 스프라이트. 처음 쓸 때 화면 배율에 맞춰 오프스크린 캔버스에 한 번 그려 두고(drawImage 재사용),
 // 매 프레임 경로를 다시 그리지 않아 적이 많아도 가볍다. 좌우 반전도 캐시에 미리 구워 save/restore·변환 없이 그린다.
 // 모든 좌표는 월드 단위이며 원점은 발밑 중앙이다. 그리기 함수는 "아트 단위"로 그리고 SPEC.art 배율로 키운다.
+import { stepLook } from './stepLook.js';
 import { TAU } from '../core/math.js';
 import { penAir, penMirror } from './pen.js';
 import { hopPose } from './gait.js';
@@ -273,6 +274,15 @@ export function createSprites() {
     }
     if (opts.white) {
       vxWhiten(sctx, sprite.width, sprite.height); // 피격 번쩍임
+    }
+    // v0.32 나무 · 덤불 · 바위도 그 단계의 밤 색을 띤다(그린 자리에만 덮는다)
+    const wash = spec.static && opts.skin ? stepLook(opts.skin).prop : null;
+    if (wash) {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-atop';
+      sctx.globalAlpha = wash[1];
+      sctx.fillStyle = wash[0];
+      sctx.fillRect(0, 0, sprite.width, sprite.height);
     }
     return sprite;
   }

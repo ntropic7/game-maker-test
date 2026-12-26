@@ -63,6 +63,17 @@ const SOUND = {
   windStart: 'windBlow',
   starFall: 'starFall',
   starHit: 'starHit',
+  // v0.32 단계마다 나오는 몹(core/stepPacks.js · stepMobs.js) · 떨어진 별 · 달라진 보스(core/stepBoss.js)
+  hopperPack: 'hopperPack',
+  hopperJump: 'hopperJump',
+  batWarn: 'batWarn',
+  batFly: 'batFly',
+  starbugCall: 'starbugCall',
+  starPick: 'starPick',
+  starEat: 'starEat',
+  eggHatch: 'eggHatch',
+  fireDrop: 'fireDrop',
+  guestKilled: 'guestKilled',
   // v0.27 둘째 진화(core/evoForms.js)
   pillar: 'formBeam',
   fireflyHop: 'formHop',
@@ -371,7 +382,7 @@ export function playCue(audio, event, state = null) {
   // v0.19 1탄 적응형 배경음: 사건 신호와 중간 보스 곡. 상자를 여는 동안(시간 멈춤)은 카드처럼 음악을 멀리 둔다.
   if (STAGE_PULSE[type]) audio.pulseIntensity?.(...STAGE_PULSE[type]);
   if (type === 'eliteKilled') audio.pulseIntensity?.(2, 6, { replace: true });
-  if (type === 'midbossSpawn') audio.midbossMusic?.(true);
+  if (type === 'midbossSpawn' && !event.guest) audio.midbossMusic?.(true); // 5단계 마지막에 함께 나온 보스는 장수풍뎅이 곡을 그대로 둔다
   if (type === 'midbossKilled' || type === 'midbossLeave') audio.midbossMusic?.(false);
   if (type === 'chestOpened') audio.cardsFocus(true);
   else if (type === 'chestClaimed') audio.cardsFocus(false);

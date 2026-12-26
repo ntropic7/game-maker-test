@@ -5,6 +5,7 @@ import { applyThreadXform } from './thread.js';
 import { spendHeatOnBank, applyHeatXform } from './heat.js';
 import { dist2 } from './math.js';
 import { addLight, emit, lighthouseRadius, lighthouseRecharge, villagerWeight, lineWeight, goldThresholds, showRuleTip, levelThresholds } from './run.js';
+import { stepInfo } from './difficulty.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { say } from './line.js';
@@ -305,9 +306,12 @@ function resolveBank(state) {
     lighthouse.fastCharge = Boolean(state.cards.gifts.song && state.player.lastCrossing === 'pontoon' && state.t - state.player.lastCrossingAt <= GIFTS.song.window);
     if (lighthouse.fastCharge) emit(state, 'songCharge', { x: lighthouse.x, y: lighthouse.y });
     // 회복은 충전된 등대가 터질 때만(최대 10초에 1회). 자주 조금씩 맡기는 퇴화 전략이 회복으로 이득 보지 않게 한다.
-    if (n >= LIGHTHOUSE.healMinVillagers) {
+    // v0.32 단계가 오를수록 더 많이 데려와야 회복한다(3 → 5 → 8 → 10명, 5단계는 회복 없음). 봇이 한 판에 하트를 열댓 개씩 채우니
+    // 몹의 체력을 아무리 올려도 어려워지지 않았다
+    const healMin = stepInfo(state).healMin ?? LIGHTHOUSE.healMinVillagers;
+    if (healMin && n >= healMin) {
       const before = state.player.hearts;
-      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - LIGHTHOUSE.healMinVillagers) / LIGHTHOUSE.healPerExtraVillagers));
+      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - healMin) / LIGHTHOUSE.healPerExtraVillagers));
       healed = state.player.hearts - before;
     }
     // 금빛 판정: 폭발 피해를 주기 전에 반경 안 적 K를 센다. 사람 n과 K가 둘 다 문턱 이상이면 금빛.
@@ -777,7 +781,7 @@ function offerPlaceCard(offer, card) {
 // ───────── v0.27 불씨 능력 창(embers.js) ─────────
 // 카드 계약은 그대로 쓴다: kind 'ember', cat 'ember', line = 효과, desc = 어떻게 쓰나, from = 그 능력을 준 보스(없으면 null)
 const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
-const EMBER_OPEN_STEP = 2.8; // 2단계부터는 단계 이름과 규칙 한 줄을 먼저 읽고 나서
+const EMBER_OPEN_STEP = 1.8; // 2단계부터는 단계 이름표가 스치는 동안(자세한 소개는 출동 앞의 ui/stepIntro.js)
 function emberCards(state, exclude = null) {
   return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
 }
@@ -1210,7 +1214,7 @@ export function chooseCard(state, id) {
     if (gift && gift.offered >= 2) cards.giftQueue = cards.giftQueue.filter(item => item !== gift);
   }
   state.stats.cards.push({ id, level: state.level, t: Math.round(state.t * 10) / 10 });
-  if (wasForm || kit === 'fuse') { /* 고를 차례(formQueue · draft.want)는 applyForm · applyFuse가 비웠다 */ } else if (kit === 'start' && startPending(state)) state.draft.start = false;
+  if (wasForm || kit === 'fuse') { /* 고를 차례(formQueue · draft.want)는 applyForm · applyFuse가 비웠다 */ } else if (kit === 'start' && startPending(state)) { /* 아래에서 첫 창을 센다 */ }
   else if (wasEmber) state.embers.queue.shift();
   else if (wasGold) {
     cards.pendingGold = Math.max(0, cards.pendingGold - 1);
@@ -1223,7 +1227,11 @@ export function chooseCard(state, id) {
   cards.offerForm = null;
   cards.offerKit = null;
   cards.fixedOffer = false;
-  if (kit === 'start') state.draft.start = false; // 첫 판: 첫 레벨업 창에서 고른 무기
+  if (kit === 'start') {
+    // 첫 판은 첫 레벨업 창에서 고른다. v0.32 시작 아이템 '무기 하나 더'는 첫 창이 두 번 열린다
+    state.draft.startPicks = (state.draft.startPicks || 1) - 1;
+    state.draft.start = state.draft.startPicks > 0;
+  }
   emit(state, 'cardChosen', { id, kind: card.kind, cat: card.cat, level: card.level, from: card.from || null, gold: wasGold, ...(card.el ? { el: card.el } : {}) });
   if (shown) emit(state, 'evolved', { id: shown, card: card.kind === 'form' ? evolutionOf(shown, card.form).id : id, form: card.form || 'a', x: state.player.x, y: state.player.y });
   if (windowsPending(state) && !cardsHeld(state)) {

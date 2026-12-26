@@ -6,6 +6,7 @@
 import { TAU } from '../core/math.js';
 import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike } from './pen.js';
 import { brushKeep, brushMob } from './brush.js';
+import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
 
 const MB_FRAMES = 8;
 const MB_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']); // 뿔 · 발톱 · 엄니(보스와 같은 금빛 뼈)
@@ -917,6 +918,9 @@ export const MB_EYES = Object.freeze({
   wisp: mbEye('#ff5a3a', 2.3, 5),
   wispFuse: mbEye('#ffd06a', 2.6, 5),
   boar: mbEye('#ff6040', 2, 1.8),
+  hopper: mbEye('#ff5a3a', 2.4, 0.01, 'round'),
+  bat: mbEye('#ff4a5a', 2.3, 4),
+  starbug: mbEye('#ffe27a', 2, 1.9),
 });
 function mbDeepColor(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -1005,6 +1009,10 @@ const MB_WHOLE = Object.freeze({
   spiderling: [mbDrawSpiderling, (pose, f) => mbPutAt(0, -7 + mbSpiderlingBob(f) * 0.9)],
   wisp: [mbDrawWisp, () => mbPutAt(0, MB_WISP_EYE.y)],
   boar: [mbDrawBoar, (pose, f) => mbBoarEye(pose, f, mbAt)],
+  hopper: [mbDrawHopper, (pose, f) => mbPutAt(...smHopperEye(pose, f))],
+  bat: [mbDrawBat, (pose, f) => mbPutAt(0, smBatBob(f) - 6.2)],
+  starbug: [mbDrawStarbug, (pose, f) => mbPutAt(...smStarbugEye(pose, f))],
+  spiderEgg: [mbDrawSpiderEgg, () => mbPutAt(0, 0)],
 });
 // 그 자세 · 그 장의 눈 자리(발밑 기준, 오른쪽을 볼 때). 돌려주는 자리는 하나를 되쓴다
 export function mbEyeAt(kind, pose, f) {
@@ -1012,17 +1020,19 @@ export function mbEyeAt(kind, pose, f) {
   return mbAt;
 }
 // 한 바퀴를 몇 장으로 굽나(느리게 도는 몸은 장이 많아야 매끈하다). 그리는 함수의 f는 언제나 0~8이다
-export const MB_STEPS = Object.freeze({ moth: 8, biter: 12, lump: 12, gnawer: 12, burr: 8, apple: 16, worm: 8, owl: 12, spider: 12, spiderling: 8, wisp: 12, boar: 12 });
+export const MB_STEPS = Object.freeze({ moth: 8, biter: 12, lump: 12, gnawer: 12, burr: 8, apple: 16, worm: 8, owl: 12, spider: 12, spiderling: 8, wisp: 12, boar: 12, hopper: 4, bat: 8, starbug: 8, spiderEgg: 4 });
 // 몸 가운데 높이 · 두르는 테 반지름 · 정수리 높이(판 단위, 발밑이 0). 감기는 실 · 묶는 그물 · 잠든 음표처럼 몸에 맞춰 얹는 이펙트가 쓴다
 export const MB_BODY = Object.freeze({
   moth: Object.freeze([21, 13.5, 37]), biter: Object.freeze([16, 19, 38]), lump: Object.freeze([27, 27, 58]), gnawer: Object.freeze([12, 16, 28]), burr: Object.freeze([17, 19, 40]), apple: Object.freeze([18, 17, 44]),
   worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
+  hopper: Object.freeze([15, 17, 40]), bat: Object.freeze([25, 17, 50]), starbug: Object.freeze([20, 21, 50]), spiderEgg: Object.freeze([18, 18, 42]),
   kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
 });
 // 그림이 다 들어가는 칸: 너비 · 높이 · 발밑 자리(그리는 단위)
 const MB_BOX = Object.freeze({
   moth: [70, 66, 57], biter: [92, 62, 51], lump: [106, 98, 87], gnawer: [68, 58, 46], burr: [66, 68, 50], apple: [54, 70, 61],
   worm: [40, 26, 19], owl: [92, 72, 38], spider: [70, 56, 44], spiderling: [38, 28, 20], wisp: [50, 58, 52], boar: [92, 74, 63],
+  hopper: [82, 62, 52], bat: [76, 64, 57], starbug: [82, 72, 64], spiderEgg: [56, 54, 47],
 });
 const mbStamps = new Map();
 // 붓질까지 마친 몸 한 장(카드 · 도감 · 줄거리 · 결과 · 쓰러지는 몸이 함께 쓴다). 배율은 √2 계단으로 올려 굽는다
@@ -1053,6 +1063,7 @@ export function mbDrawWhole(g, kind, pose = 0, f = 0) {
   const [w, h, foot] = MB_BOX[kind];
   g.drawImage(mbStamp(kind, pose, f, px), -w / 2, -foot, w, h);
   eyeAt(pose, f);
+  if (!MB_EYES[kind]) return; // 거미 알은 눈이 몸에 그려져 있다
   const eye = mbEyeSprite(MB_EYES[kind]);
   g.drawImage(eye.canvas, mbAt.x - eye.w / 2, mbAt.y - eye.h / 2, eye.w, eye.h);
 }

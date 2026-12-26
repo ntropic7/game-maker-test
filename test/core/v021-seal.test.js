@@ -660,6 +660,7 @@ test('봇 한 판(성장 판): 맡긴 상자는 모두 떨어졌던 것이고 �
   const profile = applyRun(defaultProfile(), summary).profile;
   assert.deepEqual(profile.meta.pool, KIT_LATE.filter(id => summary.seals.includes(id)));
   assert.deepEqual(profile.meta.weapons.pio.found, ['milkyway'].filter(id => summary.seals.includes(id)));
-  assert.equal(profile.meta.shards, summary.shards.total);
+  const first = summary.result === 'dawn' ? META.shards.stepFirst[0] : 0; // v0.32 1단계를 처음 깨면 한 번 더 받는다
+  assert.equal(profile.meta.shards, summary.shards.total + first);
   assert.ok(WORLD.width > 0);
 });

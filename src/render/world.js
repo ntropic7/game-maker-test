@@ -9,6 +9,7 @@ import { BOSS, WORLD, ZONES } from '../core/config.js';
 import { createRng } from '../core/rng.js';
 import { dist, clamp } from '../core/math.js';
 import { gdCurve, gdPaintOrchard } from './groundArt.js';
+import { stepLook } from './stepLook.js';
 import { buildOutskirts } from './outskirts.js';
 import { tileCut, tileDraw } from './tiles.js';
 
@@ -144,14 +145,16 @@ export function buildWorld() {
   let ground = null;
   let outside = null;
   // 땅과 맵 밖 숲을 칠한다. 한 조각이 끝날 때마다 쉰다(yield): 부르는 쪽이 시간을 보며 이어 부른다
+  let step = 'calm'; // 지금 칠한(또는 칠하는) 단계의 겉모습(v0.32 stepLook.js)
   function* paint() {
+    const look = stepLook(step);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round((width + GROUND_MARGIN * 2) * GROUND_SCALE);
     canvas.height = Math.round((height + GROUND_MARGIN * 2) * GROUND_SCALE);
     const ctx = canvas.getContext('2d');
     ctx.scale(GROUND_SCALE, GROUND_SCALE);
     ctx.translate(GROUND_MARGIN, GROUND_MARGIN);
-    yield* gdPaintOrchard(ctx, { width, height, margin: GROUND_MARGIN, lh, paths, spots, houses: houses.slice(0, near), fields, props, yards, stoneR: BOSS.lanternDistance, plazaR: PLAZA_R });
+    yield* gdPaintOrchard(ctx, { width, height, margin: GROUND_MARGIN, lh, paths, spots, houses: houses.slice(0, near), fields, props, yards, stoneR: BOSS.lanternDistance, plazaR: PLAZA_R, look, step });
     // 길 네 갈래가 숲으로 사라지는 자리와 방향
     const exits = mains.map(path => {
       const a = gdCurve(path, 0.96);
@@ -159,11 +162,20 @@ export function buildWorld() {
       const d = dist(a.x, a.y, b.x, b.y) || 1;
       return { x: b.x, y: b.y, dx: (b.x - a.x) / d, dy: (b.y - a.y) / d };
     });
-    outside = yield* buildOutskirts({ width, height, trees: [3, 3, 0, 3, 1, 3, 2], soil: '#12231d', seam: 8 - GROUND_MARGIN, exits, road: 'rgba(34,44,58,0.95)' });
+    outside = yield* buildOutskirts({ width, height, trees: [3, 3, 0, 3, 1, 3, 2], soil: '#12231d', seam: 8 - GROUND_MARGIN, exits, road: 'rgba(34,44,58,0.95)', wash: look.forest });
     ground = yield* tileCut(canvas, { left: -GROUND_MARGIN, top: -GROUND_MARGIN, scale: GROUND_SCALE });
   }
-  const work = paint();
+  let work = paint();
   let done = false;
+  // 다른 단계의 땅으로 다시 칠한다(시작 화면에서 단계를 고를 때 · 판을 시작할 때). 같은 단계면 그대로 둔다
+  function dress(id) {
+    if (id === step) return;
+    step = id;
+    ground = null;
+    outside = null;
+    work = paint();
+    done = false;
+  }
   // until = 이 시각(performance.now)까지만 칠한다. 없으면 끝까지. 다 칠했으면 true
   function ready(until = Infinity) {
     while (!done) {
@@ -178,5 +190,5 @@ export function buildWorld() {
     tileDraw(target, ground, camera);
     outside.draw(target, camera);
   }
-  return { props, houses, paths, ready, drawGround };
+  return { props, houses, paths, ready, dress, drawGround };
 }

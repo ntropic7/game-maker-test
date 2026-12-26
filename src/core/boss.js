@@ -1,6 +1,6 @@
 // 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
 // 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
-import { BOSS, NURI_LINES, ENRAGE } from './config.js';
+import { BOSS, NURI_LINES, ENRAGE, STEP_BOSS } from './config.js';
 import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
@@ -13,6 +13,8 @@ import { deepScale } from './difficulty.js';
 import { dropBossSeal } from './loot.js';
 import { gainEmber } from './emberState.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
+import { dropFire, stepBossOn } from './stepBoss.js';
+import { spawnMidboss } from './midboss.js';
 
 export function spawnBoss(state) {
   const TIMELINE = state.night.timeline;
@@ -207,6 +209,14 @@ export function updateBoss(state, dt) {
     boss.y += boss.dirY * step;
     const hitWall = arenaClamp(boss);
     chargeCollisions(state, boss, startX, startY);
+    // v0.32 4단계부터 돌진한 길에 불이 남는다
+    if (stepBossOn(state, 'fire')) {
+      boss.fireGap = (boss.fireGap || 0) + step;
+      if (boss.fireGap >= STEP_BOSS.fire.every) {
+        boss.fireGap = 0;
+        dropFire(state, boss.x, boss.y);
+      }
+    }
     const stone = state.stones.find(item => !item.broken && dist2(item.x, item.y, boss.x, boss.y - 10) < (item.r + BOSS.stoneRadius) ** 2);
     if (stone) {
       stone.hits += 1;
@@ -278,6 +288,8 @@ function enterPhase2(state, boss) {
     spawnEnemy(state, 'moth', boss.x + Math.cos(angle) * 90, boss.y + Math.sin(angle) * 70);
   }
   emit(state, 'bossPhase2', { x: boss.x, y: boss.y });
+  // v0.32 5단계 마지막 싸움: 왕밤송이가 함께 나온다
+  if (stepBossOn(state, 'duo') && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, 'kingBurr', { guest: true, hpScale: STEP_BOSS.duo.hp });
 }
 
 export function defeatBoss(state, boss) {
@@ -291,6 +303,7 @@ export function defeatBoss(state, boss) {
     killEnemy(state, enemy, 'dissolve');
   }
   state.hazards.length = 0;
+  if (state.fires) state.fires.length = 0;
   if (state.enemyShots) state.enemyShots.length = 0;
   // 우리가 깨지고 누리가 줄 맨 앞(피오 바로 뒤)에 선다.
   let nx = boss.x;

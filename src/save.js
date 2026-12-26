@@ -2,7 +2,7 @@
 // localStorage가 막혀도(사생활 보호 창·아티팩트 미리보기) 게임은 정상 진행되고 저장만 생략된다.
 import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
 import { ITEMS, EVOLUTIONS, EVOLUTIONS_B, ITEM_BY_ID, evolutionOf } from './core/items.js';
-import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID, START_GIFT_ITEMS } from './achievements.js';
+import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID } from './achievements.js';
 import { WEAPON_SEALS, STEP_MAX } from './core/config.js';
 import { EMBER_LIST, EMBER_BY_ID, emberOpenIds } from './core/embers.js';
 import { GAME_VERSION } from './core/config.js';
@@ -10,7 +10,8 @@ import { GROWTH_COPY } from './core/growthCopy.js';
 import { shardsFor, metaTrainLevels } from './core/meta.js';
 import { metaForgeStars } from './core/meta.js';
 import { KIT_ELEMENTS, KIT_LATE, KIT_LEGENDS, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
-import { META } from './core/config.js';
+import { META, START_SHOP } from './core/config.js';
+import { START_ITEM_BY_ID } from './core/loadout.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
@@ -22,7 +23,7 @@ export const UNLOCK = Object.freeze({ ferry: { goldNeed: 4, runsFallback: 4 } })
 const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent: null });
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
-export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider']);
+export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat']); // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
 export const MONSTER_NAMES = Object.freeze({ moth: '나방', biter: '이빨벌레', lump: '돌덩이', gnawer: '등대벌레', burr: '밤송이', apple: '썩은 사과', worm: '애벌레', owl: '도둑 부엉이', elite: '대장', kingBurr: '왕밤송이', beetle: '장수풍뎅이', ...GROWTH_COPY.enemies });
 // v0.28 써 본 아이템 = 주워 쓰는 무기 · 속성 · 장비 · 마을 아이템 · 전설(v0.27까지의 옛 무기 iceField · zapField · mine은 없어졌다)
 export const FOUND_ITEMS = Object.freeze([
@@ -64,10 +65,10 @@ export function defaultProfile() {
     // v0.19 도감·캐릭터 기록
     found: { evolutions: flagsOf(FOUND_EVOLUTIONS), monsters: flagsOf(FOUND_MONSTERS), items: flagsOf(FOUND_ITEMS), fusions: flagsOf(FOUND_FUSIONS) },
     characters: Object.fromEntries(CHARACTER_IDS.map(id => [id, charBlank()])),
-    // v0.20 도전 과제·시작 선물(캐릭터마다 고른 장비)·칭호·깊은 밤 기록
+    // v0.20 도전 과제·칭호·깊은 밤 기록 · v0.32 시작 아이템(last = 마지막으로 산 묶음, 단추 하나로 다시 담는다)
     achievements: {},
     rankA: 0,
-    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, null])),
+    startItems: { last: [] },
     title: null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
     // v0.27 스테이지 단계(밤마다 best = 깬 가장 높은 단계 0~5, sel = 고른 단계)와 불씨 능력(last = 지난 판 첫 창에 나온 것, got = 골라 본 것)
@@ -143,7 +144,7 @@ function saveForgeStars(raw) {
     for (const [key, value] of Object.entries(list)) {
       const star = Math.max(0, Math.min(META.forge.max, Math.floor(Number(value)) || 0));
       const id = key === 'mine' ? 'landmine' : key;
-      if (id === 'iceField' || id === 'zapField') lost += META.forge.costs.slice(0, star).reduce((sum, cost) => sum + cost, 0);
+      if (id === 'iceField' || id === 'zapField') lost += META.forge.refund.slice(0, star).reduce((sum, cost) => sum + cost, 0);
       else merged[id] = Math.max(merged[id] || 0, star);
     }
   }
@@ -159,10 +160,13 @@ export function clearRefund(profile) {
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
 // 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
 // { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
-function saveGrowthRun(next, summary) {
+function saveGrowthRun(next, summary, firstStep = 0) {
   const meta = next.meta;
   const given = summary.shards;
-  const shards = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  const run = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
+  // v0.32 이 단계를 처음 깼다: 보너스 한 번
+  const bonus = firstStep > 0 ? META.shards.stepFirst[firstStep - 1] || 0 : 0;
+  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', n: firstStep, amount: bonus }] } : run;
   const earned = Math.max(0, Math.floor(shards.total));
   meta.shards += earned;
   meta.earnedTotal += earned;
@@ -256,7 +260,7 @@ export function normalizeProfile(raw) {
     found: { evolutions: flagsOf(FOUND_EVOLUTIONS, raw.found?.evolutions), monsters: flagsOf(FOUND_MONSTERS, raw.found?.monsters), items: flagsOf(FOUND_ITEMS, raw.found?.items), fusions: flagsOf(FOUND_FUSIONS, raw.found?.fusions) },
     achievements: Object.fromEntries(Object.keys(raw.achievements || {}).filter(id => ACHIEVEMENT_BY_ID[id] && raw.achievements[id]).map(id => [id, true])),
     rankA: num(raw.rankA),
-    startGift: Object.fromEntries(CHARACTER_IDS.map(id => [id, START_GIFT_ITEMS.includes(raw.startGift?.[id]) ? raw.startGift[id] : null])),
+    startItems: { last: Array.isArray(raw.startItems?.last) ? [...new Set(raw.startItems.last.filter(id => START_ITEM_BY_ID[id]))].slice(0, START_SHOP.max) : [] },
     title: typeof raw.title === 'string' ? raw.title.slice(0, 20) : null,
     deep: Object.fromEntries(NIGHT_IDS.map(id => {
       const d = raw.deep?.[id] || {};
@@ -295,12 +299,6 @@ export function isUnlocked(profile, night) {
 // v0.20 깊은 밤(어려움): 그 밤에서 새벽을 한 번 맞으면 열린다. 튜토리얼 첫 판은 언제나 보통.
 export function isDeepUnlocked(profile, night) {
   return Boolean(profile.tutorialDone) && (profile.nights?.[night]?.clears || 0) > 0;
-}
-
-// v0.20 시작 선물: 캐릭터마다 고른 장비(해금된 것만). 없으면 null.
-export function startGiftFor(profile, char) {
-  const pick = profile.startGift?.[char] || null;
-  return pick && unlockedStartGifts(profile).includes(pick) ? pick : null;
 }
 
 export { unlockedStartGifts, achievementList };
@@ -558,7 +556,7 @@ export function applyRun(profile, summary) {
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
-  const growth = saveGrowthRun(next, summary);
+  const growth = saveGrowthRun(next, summary, stepUp ? stepUp.cleared : 0);
   return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
 }
 

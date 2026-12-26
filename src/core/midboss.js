@@ -9,7 +9,7 @@
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
 // v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
-import { ENEMIES, MIDBOSS, PLAYER, ENRAGE } from './config.js';
+import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, STEP_BOSS } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit } from './run.js';
@@ -17,7 +17,7 @@ import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
 import { groundTarget, settle, blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
-import { deepScale } from './difficulty.js';
+import { deepScale, stepInfo } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
 import { shellStaggered } from './captives.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
@@ -63,12 +63,13 @@ function midbossLandOk(state, x, y, radius = ENEMIES.kingBurr.radius) {
 }
 
 // kind: 'kingBurr'(기본) | 'queenSpider'. 앞 중간 보스가 아직 살아 있으면 보상 없이 떠난 뒤 나온다(director가 먼저 부른다).
-export function spawnMidboss(state, kind = 'kingBurr') {
+// v0.32 guest(5단계 마지막 싸움): 장수풍뎅이와 함께 나오는 왕밤송이. 체력은 hpScale배이고, 쓰러뜨려도 보스 보상이 없다
+export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale = 1 } = {}) {
   const spec = ENEMIES[kind];
   const mspec = midbossSpec(kind);
   const { player, world, lighthouse } = state;
   // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
-  const hp = spec.hp * deepScale(state, 'bossHp');
+  const hp = spec.hp * deepScale(state, 'bossHp') * hpScale;
   // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
   // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
   const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
@@ -98,6 +99,7 @@ export function spawnMidboss(state, kind = 'kingBurr') {
   const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
   const enemy = spawnEnemy(state, kind, x, y, {
     midboss: true,
+    ...(guest ? { guest } : null),
     name,
     hp,
     maxHp: hp,
@@ -115,17 +117,17 @@ export function spawnMidboss(state, kind = 'kingBurr') {
   });
   state.director.midboss = enemy;
   // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
-  if (kind === 'kingBurr') state.stats.midbossAt = state.t;
-  (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
+  if (kind === 'kingBurr' && !guest) state.stats.midbossAt = state.t;
+  if (!guest) (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   syncMidboss(state);
-  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind });
+  emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind, guest });
   return enemy;
 }
 
 // 보스가 오면 남은 왕밤송이는 보상 없이 굴러 떠난다(보스전과 겹치지 않게).
 export function fleeMidboss(state) {
   const mb = state.director.midboss;
-  if (!mb || mb.dead) return;
+  if (!mb || mb.dead || mb.guest) return; // v0.32 5단계에서 장수풍뎅이와 함께 나온 왕밤송이는 떠나지 않는다
   mb.dissolved = true;
   emit(state, 'midbossLeave', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
   killEnemy(state, mb, 'dissolve');
@@ -230,7 +232,12 @@ export function updateMidboss(state, dt) {
       }
       if (mb.timer <= 0 || mb.rolled >= mb.rollLength - 0.01) {
         mb.rolled = 0;
-        setMidbossState(mb, 'recover', MIDBOSS.recover);
+        // v0.32 2단계부터는 멈추지 않고 방향을 바꿔 이어서 구른다
+        mb.rollsLeft = (mb.rollsLeft || 1) - 1;
+        const dx = player.x - mb.x;
+        const dy = player.y - mb.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (!(mb.rollsLeft > 0 && state.phase === 'playing' && beginMidbossRoll(state, mb, dx / d, dy / d, STEP_BOSS.rolls.telegraph))) setMidbossState(mb, 'recover', MIDBOSS.recover);
       }
       break;
     }
@@ -285,7 +292,10 @@ function midbossWalk(state, mb, dt) {
   const dy = player.y - mb.y;
   const d = Math.hypot(dx, dy) || 1;
   mb.facing = dx > 0 ? 1 : -1;
-  if (mb.chargeCd <= 0 && d < MIDBOSS.chargeRange && beginMidbossRoll(state, mb, dx / d, dy / d)) return;
+  if (mb.chargeCd <= 0 && d < MIDBOSS.chargeRange && beginMidbossRoll(state, mb, dx / d, dy / d)) {
+    mb.rollsLeft = stepInfo(state).n >= STEP_BOSS.rolls.from ? STEP_BOSS.rolls.count : 1;
+    return;
+  }
   if (mb.phase2 && mb.spiralCd <= 0 && d < MIDBOSS.reach) {
     mb.spiralCd = MIDBOSS.spiralEvery;
     mb.spiralAngle = state.rng.range(0, Math.PI * 2);
@@ -343,7 +353,7 @@ function midbossWaterRunway(state, x, y, dirX, dirY, limit) {
 
 // 돌진 예고: 지금 피오 쪽으로 방향을 고정하고, 실제로 구를 거리(맵 끝까지 또는 속도×시간)만큼 예고선을 긋는다.
 // 나루는 물가까지만 구른다. 그 거리가 MIDBOSS_MIN_ROLL보다 짧으면 구르지 않고 1초 뒤 다시 본다(false).
-function beginMidbossRoll(state, mb, dirX, dirY) {
+function beginMidbossRoll(state, mb, dirX, dirY, telegraph = MIDBOSS.chargeTelegraph) {
   const { world } = state;
   const full = MIDBOSS.chargeSpeed * MIDBOSS.chargeTime;
   let room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
@@ -361,8 +371,8 @@ function beginMidbossRoll(state, mb, dirX, dirY) {
   mb.aimX = mb.x + dirX * mb.rollLength;
   mb.aimY = mb.y + dirY * mb.rollLength;
   mb.chargeCd = MIDBOSS.chargeEvery;
-  setMidbossState(mb, 'rollAim', MIDBOSS.chargeTelegraph);
-  emit(state, 'midbossCharge', { x: mb.x, y: mb.y, tx: mb.aimX, ty: mb.aimY, dur: MIDBOSS.chargeTelegraph, width: mb.radius * 2, id: mb.id });
+  setMidbossState(mb, 'rollAim', telegraph);
+  emit(state, 'midbossCharge', { x: mb.x, y: mb.y, tx: mb.aimX, ty: mb.aimY, dur: telegraph, width: mb.radius * 2, id: mb.id });
   return true;
 }
 

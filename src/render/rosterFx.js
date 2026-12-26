@@ -38,6 +38,7 @@ const RX_MINE_SCALE = 1.2; // 지뢰 알 배율
 const RX_ICE_BODY = { // v0.29 새 몸 크기(mobArt)
   moth: [18, 39, 37], biter: [16, 62, 34], lump: [32, 72, 68],
   gnawer: [16, 42, 32], burr: [19, 46, 44], apple: [19, 38, 40], worm: [7, 24, 16], owl: [30, 46, 42], kingBurr: [38, 86, 82],
+  hopper: [16, 52, 42], bat: [25, 60, 44], starbug: [22, 54, 50], spiderEgg: [18, 34, 44],
   spider: [17, 48, 36], spiderling: [7, 22, 16], wisp: [28, 36, 46], boar: [24, 66, 48], queenSpider: [46, 124, 92],
 };
 function rxBodyScale(e) {

@@ -4,7 +4,7 @@
 // v0.21(Core-R) 10분 과수원 새 적: 밤거미·도깨비불·멧돼지(행동은 beasts.js) · 새끼 거미(쫓기만) · 중간 보스 2 왕거미(midboss.js → queenSpider.js),
 // 거미줄 판(webs.js). 설계: afterlight-v021-growth.md §3.2
 // 예고 문법: 빨간 채움이 차오르면 피하기, 보라 점선은 꼬리를 노림. 공격 패턴은 0.9초 이상 예고한다(밤송이는 0.8초 부풂 + 가시가 날아오는 시간).
-import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS } from './config.js';
+import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS, BEACON } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive } from './run.js';
 import { gainEmber } from './emberState.js';
@@ -18,6 +18,7 @@ import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
 import { META } from './config.js';
 import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
+import { STEP_MOB_PHASE, updateHopper, updateBat, updateStarbug, updateSpiderEgg } from './stepMobs.js';
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
@@ -26,10 +27,10 @@ const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
 // 종류별 처음 상태
-const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter' });
+const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter', hopper: 'chase', starbug: 'walk', bat: 'chase', spiderEgg: 'walk' });
 // 몸에 닿아도 아프지 않은 적: 빛갉이는 등대만, 부엉이는 주민만 노린다. 중간 보스 접촉은 midboss.js가 맡는다.
 // v0.21: 도깨비불은 터짐(예고된 고리)만 아프다(몸은 떠다니는 불빛).
-const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
+const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 export function fieldSlow(enemy, t) {
@@ -75,8 +76,8 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     kvx: 0,
     kvy: 0,
     // 흔들림 위상(숫자). v0.21 밤거미·도깨비불·멧돼지는 그림 계약의 문자열 상태를 쓴다(beasts.js BEAST_PHASE, 상태 안 시간은 t)
-    phase: BEAST_PHASE[kind] ?? wobble,
-    ...(BEAST_PHASE[kind] ? { t: 0 } : null),
+    phase: BEAST_PHASE[kind] ?? STEP_MOB_PHASE[kind] ?? wobble,
+    ...(BEAST_PHASE[kind] || STEP_MOB_PHASE[kind] ? { t: 0, wobble } : null),
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
@@ -305,7 +306,7 @@ export function updateEnemies(state, dt) {
     // v0.15 연습 무리: 조는 나방은 움직이지 않고 닿아도 아프지 않다(practice.js가 깨운다).
     if (enemy.practice) continue;
     // v0.31 맞은 순간의 움찔(damage.markHit): 밀리는 것은 위에서 하고, 걷기만 잠깐 멈춘다
-    if (enemy.stagger > 0) {
+    if (enemy.stagger > 0 && enemy.phase !== 'air') { // v0.32 뛰어오른 메뚜기는 허공에 멈추지 않는다
       enemy.stagger -= dt;
       continue;
     }
@@ -333,7 +334,8 @@ export function updateEnemies(state, dt) {
     }
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare) {
+    // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && enemy.phase !== 'air' && enemy.phase !== 'wait') {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -364,6 +366,11 @@ export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadiu
   else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  // v0.32 단계의 새 몹(stepMobs.js)
+  else if (kind === 'hopper') updateHopper(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'bat') updateBat(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'starbug') updateStarbug(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'spiderEgg') updateSpiderEgg(state, enemy, dt);
 }
 
 // 은실 그물: 안에 들어온 적은 그물이 사라질 때까지 묶인다.
@@ -674,7 +681,7 @@ function updateGnawer(state, gnawer, dt, taunt) {
       emit(state, 'gnawStart', { id: gnawer.id, x: gnawer.x, y: gnawer.y });
     }
     gnawer.facing = dx > 0 ? 1 : -1;
-    damageLighthouse(state, (gnawer.gnaw ?? spec.gnawDps) * dt, 'gnaw'); // 습격 떼(raid.js)는 수가 많은 대신 한 마리가 조금씩 갉는다
+    damageLighthouse(state, (gnawer.gnaw ?? spec.gnawDps) * dt, 'gnaw', BEACON.gnawMax * dt); // 습격 떼(raid.js)는 수가 많은 대신 한 마리가 조금씩 갉는다
     return;
   }
   gnawer.state = 'crawl';
@@ -1089,6 +1096,7 @@ export function settleEnemyDeaths(state) {
       dropChest(state, enemy.x, enemy.y, false, enemy.aura || null);
       emit(state, 'eliteKilled', { kind: enemy.kind, x: enemy.x, y: enemy.y, id: enemy.id, aura: enemy.aura || null });
     }
+    if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
       // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.
       if (enemy.kind === 'kingBurr') state.stats.midbossDefeatedAt = state.t;

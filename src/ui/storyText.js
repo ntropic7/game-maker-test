@@ -58,7 +58,7 @@ export const UI_STORY_CHAPTERS = Object.freeze({
     usPage('stars',
       ['daol', '하늘 봐. 별똥별이야!'],
       ['pio', '우와! …어? 이쪽으로 떨어지는데?'],
-      ['dodam', '벌레도 맞으면 아플걸. 그 밑으로 끌고 가 봐.'],
+      ['dodam', '떨어진 별은 먼저 주워. 벌레가 먹으면 또 커져.'],
       ['nuri', '구경 그만하고 나 좀 구해 줘!']),
   ]),
   c3: Object.freeze([
@@ -73,7 +73,7 @@ export const UI_STORY_CHAPTERS = Object.freeze({
       ['dodam', '큰일 났다. 등대 기름이 거의 다 떨어졌어.'],
       ['pio', '그럼 불 꺼지는 거야?'],
       ['dodam', '사람들이 등불을 하나씩 들고 있잖아. 데려올 때마다 불이 다시 커질 거야.'],
-      ['daol', '그럼 서둘러야겠네.']),
+      ['daol', '깜깜해지니까 박쥐도 나왔어. 서두르자.']),
   ]),
   c4: Object.freeze([
     usPage('home',

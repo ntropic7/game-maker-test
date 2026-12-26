@@ -38,7 +38,7 @@ function okTree(variant, shade, bush) {
 // plan = { width, height, trees: 나무 종류들, soil: 나무 사이 땅색, seam: 이만큼 안쪽부터 덮는다(음수 = 맵 밖 땅이 더 칠해져 있다),
 //   exits: 길이 나가는 자리 [{ x, y, dx, dy }], road: 길 색, water: [위 끝, 아래 끝] 옆으로 이어지는 강(나무를 심지 않는다) }
 export function* buildOutskirts(plan) {
-  const { width, height, trees, soil, seam, exits = [], road = null, water = null } = plan;
+  const { width, height, trees, soil, seam, exits = [], road = null, water = null, wash = null } = plan;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round((width + OK_X * 2) * OK_SCALE);
   canvas.height = Math.round((height + OK_TOP + OK_BOTTOM) * OK_SCALE);
@@ -126,6 +126,15 @@ export function* buildOutskirts(plan) {
   edge(0, -OK_TOP, 0, -OK_TOP + 280, -OK_X, -OK_TOP, width + OK_X * 2, 280);
   edge(0, height + OK_BOTTOM, 0, height + OK_BOTTOM - 230, -OK_X, height + OK_BOTTOM - 230, width + OK_X * 2, 230);
 
+  // v0.32 단계마다 숲도 그 밤의 색을 띤다(칠한 자리에만 덮는다)
+  if (wash) {
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = wash[1];
+    g.fillStyle = wash[0];
+    g.fillRect(-OK_X, -OK_TOP, width + OK_X * 2, height + OK_TOP + OK_BOTTOM);
+    g.restore();
+  }
   // 맵 안쪽은 비어 있다: 안쪽 조각은 담지 않고, 화면이 안쪽만 보고 있으면 그리지 않는다
   const inside = (x0, y0, x1, y1) => x0 > 30 && y0 > 30 && x1 < width - 30 && y1 < height - 30;
   const tiles = yield* tileCut(canvas, { left: -OK_X, top: -OK_TOP, scale: OK_SCALE, empty: inside });

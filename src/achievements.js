@@ -1,5 +1,5 @@
-// v0.20 도전 과제와 시작 선물(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
-// 보상은 숫자 강화가 아니라 해금이다: 시작 선물(판 시작 때 장비 하나를 1단계로 들고 간다) 또는 칭호.
+// v0.20 도전 과제(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
+// 보상은 숫자 강화가 아니라 해금이다: 시작 아이템으로 팔기 시작하는 장비(reward.gift, v0.32부터 판마다 엽전으로 산다: core/loadout.js) 또는 칭호.
 // 설계: docs/design/afterlight-roadmap-release.md §M2
 export const START_GIFT_ITEMS = Object.freeze(['boots', 'bell', 'flint', 'oil', 'bigEmber', 'bottle', 'coat']);
 
@@ -67,7 +67,7 @@ export function recordAchievements(profile, summary) {
   return newly;
 }
 
-// 시작 선물로 고를 수 있는 장비(해금된 것)
+// 시작 아이템으로 파는 장비(도전 과제를 달성한 것)
 export function unlockedStartGifts(profile) {
   const got = profile.achievements || {};
   return START_GIFT_ITEMS.filter(id => ACHIEVEMENTS.some(item => item.reward.gift === id && got[item.id]));

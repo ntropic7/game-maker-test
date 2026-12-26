@@ -1,9 +1,10 @@
 // v0.21 판 밖 성장 API(Core-M, 설계 §10.3): 마을 화면(훈련장·대장간)·결과 화면·시작 화면·판 시작(main.js)이 쓴다.
 // 모두 순수 함수다: 받은 프로필을 바꾸지 않고, 바꿀 때는 정규화한 새 프로필을 돌려준다(save.normalizeProfile → 옛 저장도 meta가 채워진다).
 // 수치는 config META(훈련·엽전)·WEAPON_SEALS(봉인 무기). 엽전(코드 id shards) 계산은 core/meta.shardsFor 하나(sim 요약과 같은 값).
-import { META, WEAPON_SEALS } from './core/config.js';
+import { META, START_SHOP, WEAPON_SEALS } from './core/config.js';
 import { shardsFor } from './core/meta.js';
-import { normalizeProfile } from './save.js';
+import { normalizeProfile, unlockedStartGifts, achievementList } from './save.js';
+import { START_ITEM_BY_ID } from './core/loadout.js';
 import { SAVE_HISTORY_MAX, saveForgeIds, stepCleared } from './save.js';
 import { KIT_LEGENDS, KIT_WEAPON_BY_ID, kitOpenIds } from './core/kit.js';
 
@@ -50,6 +51,46 @@ export function buyTraining(profile, id) {
   next.meta.spentTotal += cost;
   next.meta.train[id] += 1;
   return { ok: true, profile: next, cost, level: next.meta.train[id] };
+}
+
+// ── v0.32 시작 아이템(판마다 사서 그 판에만 쓴다, 목록과 값은 config START_SHOP) ──
+// 파는 것: 언제나 파는 넷 + 도전 과제를 달성한 장비. [{ id, price, gear, open, quest(잠긴 장비를 여는 도전 과제) }], 잠긴 것은 뒤로
+export function startShopList(profile) {
+  const p = normalizeProfile(profile);
+  const gears = new Set(unlockedStartGifts(p));
+  const quests = achievementList(p);
+  const list = START_SHOP.list.map(item => {
+    const open = !item.gear || gears.has(item.id);
+    const quest = open ? null : quests.find(q => q.reward && q.reward.gift === item.id) || null;
+    return { id: item.id, price: item.price, gear: Boolean(item.gear), open, quest: quest ? { name: quest.name, line: quest.line } : null };
+  });
+  return [...list.filter(item => item.open), ...list.filter(item => !item.open)];
+}
+export const startCartCost = ids => ids.reduce((sum, id) => sum + (START_ITEM_BY_ID[id]?.price || 0), 0);
+// 담은 것 가운데 지금 살 수 있는 것만(없는 것 · 안 파는 것 · 겹친 것 · 넘친 것 · 엽전이 모자란 것은 뺀다)
+export function startCartFit(profile, ids) {
+  const p = normalizeProfile(profile);
+  const gears = unlockedStartGifts(p);
+  const out = [];
+  let left = p.meta.shards;
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const item = START_ITEM_BY_ID[id];
+    if (!item || out.includes(id) || out.length >= START_SHOP.max || (item.gear && !gears.includes(id)) || item.price > left) continue;
+    out.push(id);
+    left -= item.price;
+  }
+  return out;
+}
+// 출동할 때 값을 치른다 → { ok, profile, cost, ids }. 담은 것이 없거나 하나도 못 사면 ok false(받은 profile 그대로, 빈손으로 간다)
+export function buyStartItems(profile, ids) {
+  const next = growthClone(profile);
+  const picks = startCartFit(next, ids);
+  const cost = startCartCost(picks);
+  if (!picks.length) return { ok: false, profile, cost: 0, ids: [], reason: 'none' };
+  next.meta.shards -= cost;
+  next.meta.spentTotal += cost;
+  next.startItems = { last: picks };
+  return { ok: true, profile: next, cost, ids: picks };
 }
 
 // 전설 해방 값. v0.28부터 대장간에서 푸는 것은 전설뿐이다(함께 쓰는 무기는 단계를 깨거나 봉인 상자를 데려오면 열린다). 전설이 아니면 null

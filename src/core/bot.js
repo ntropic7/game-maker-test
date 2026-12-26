@@ -10,6 +10,7 @@ import { routeTarget, sideOf, blocked } from './terrain.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
+import { stepInfo } from './difficulty.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -36,6 +37,17 @@ export const STRATEGIES = Object.freeze({
   builder: { bankAt: 6, lure: 0, useStones: true, mode: 'builder', anchorLH: 320, owlChase: true },
   builderNaive: { bankAt: 6, lure: 0, useStones: true, mode: 'builderNaive' },
 });
+
+// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(STAGE_STEPS healMin, 5단계 0 = 안 찬다):
+// 다쳤으면 그 수를 채워서 가고, 모자라면 위급해도 서두르지 않는다(가 봐야 차지 않는다). 새벽이 구조 목표에 막혀 있으면 1명부터
+function bankPlan(state, base, n) {
+  const { player } = state;
+  const healMin = stepInfo(state).healMin || 0;
+  return {
+    at: state.dawnBlocked ? 1 : Math.min(Math.max(base, player.hearts < player.maxHearts ? healMin : 0), lineMax(state)),
+    urgent: n > 0 && player.hearts <= 2 && healMin > 0 && (healMin <= 3 || n >= healMin),
+  };
+}
 
 // 나루: 등대 둘레를 맴도는 목표가 강 쪽으로 넘어가면 등대 쪽 기슭 안으로 당긴다(맴돌기 전용).
 function bankSide(state, goal, lighthouse) {
@@ -122,10 +134,12 @@ export function createBot(strategy = STRATEGIES.balanced) {
       const dir = baseInput(state);
       // v0.19 등대 지키기: 빛갉이가 붙어 등대가 위험하면 모든 봇이 등대로 가서 떼어 낸다(botGuardBeacon, QA가 나중에 다듬는다)
       const guard = botGuardBeacon(state, memory);
+      memory.errand = Boolean(guard); // 목표가 baseInput과 다른 심부름(scripts/sharp-bot.mjs가 읽는다)
       if (guard) return guard;
       // (v0.22 껍데기 보스를 등대로 끌고 가기 botShellGoal·botShellSteer는 v0.23에서 껍데기와 함께 뺐다: 보스는 그냥 싸워서 잡는다)
       // v0.19 주민을 매단 부엉이 쫓기(좋은 봇만). 등대 지키기가 먼저다.
       const owl = botChaseOwl(state, memory, strategy);
+      if (owl) memory.errand = true;
       if (owl) return owl;
       return strategy.mode ? EXPERIMENT_BOTS[strategy.mode](state, dir, memory, strategy) : dir;
     },
@@ -172,8 +186,8 @@ export function createBot(strategy = STRATEGIES.balanced) {
       if (!goal) {
         // v0.22 머금기: 3명(INFUSION.minBank) 이상 모아 맡기는 쪽을 고른다(겁쟁이 bankAt 2도 3으로)
         // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked: 장수풍뎅이가 쓰러졌는데 목표 미달) 1명이라도 맡긴다(머금기보다 새벽이 먼저)
-        const bankAtNow = state.dawnBlocked ? 1 : Math.min(Math.max(strategy.bankAt, INFUSION.minBank), lineMax(state));
-        const wantBank = inLine >= bankAtNow || (inLine > 0 && player.hearts <= 2);
+        const plan = bankPlan(state, Math.max(strategy.bankAt, INFUSION.minBank), inLine);
+        const wantBank = inLine >= plan.at || plan.urgent;
         if (wantBank) {
           const nearby = state.enemies.filter(enemy => dist2(enemy.x, enemy.y, player.x, player.y) < 200 * 200).length;
           let lureReady = !strategy.lure || nearby >= strategy.lure || player.hearts <= 2 || state.lighthouse.charge < 1;
@@ -478,6 +492,9 @@ function botBeastDanger(state, side) {
       const r = (enemy.ringR || ENEMIES.wisp.ringR) + PLAYER.hurtRadius + BOT_WISP_MARGIN;
       if (enemy.phase === 'blinkAim') push(enemy.tx, enemy.ty, r, 3.2);
       else if (enemy.phase === 'fuse') push(enemy.x, enemy.y, r, 4);
+    } else if (enemy.kind === 'hopper') {
+      // v0.32 메뚜기가 내려앉을 자리
+      if (enemy.phase === 'crouch' || enemy.phase === 'air') push(enemy.tx, enemy.ty, enemy.radius + PLAYER.hurtRadius + 22, 2.6);
     } else if (enemy.kind === 'boar' && (enemy.phase === 'aim' || enemy.phase === 'charge')) {
       const spec = ENEMIES.boar;
       const dirX = Math.cos(enemy.angle);
@@ -487,6 +504,14 @@ function botBeastDanger(state, side) {
       if (band) { ax += band.x; ay += band.y; }
     }
   }
+  // v0.32 박쥐 떼가 지나갈 길 · 장수풍뎅이가 남긴 불
+  for (const lane of (state.stepRun && state.stepRun.lanes) || []) {
+    const dirX = Math.cos(lane.angle);
+    const dirY = Math.sin(lane.angle);
+    const band = botBandPush(player, lane.x - (dirX * lane.len) / 2, lane.y - (dirY * lane.len) / 2, dirX, dirY, lane.len, lane.w / 2 + PLAYER.hurtRadius + 16, 3.6, botBandSide(player, { dirX, dirY }, side));
+    if (band) { ax += band.x; ay += band.y; }
+  }
+  for (const fire of state.fires || []) push(fire.x, fire.y, fire.r + PLAYER.hurtRadius + 14, 2.4);
   const mb = state.director && state.director.midboss;
   if (mb && !mb.dead && mb.kind === 'queenSpider') {
     const spec = MIDBOSS.queenSpider;
@@ -831,8 +856,8 @@ function threadLoopBot(state, base, memory, strategy) {
   const n = state.line.length;
   const charged = LH.charge >= 1 && !LH.pending && !LH.absorbing.length;
   // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡긴다(도담 봇과 같은 습관)
-  const bankAt = state.dawnBlocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
-  const bankNow = charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4));
+  const plan = bankPlan(state, strategy.bankAt || 6, n);
+  const bankNow = charged && n > 0 && (n >= plan.at || plan.urgent || (boss && n >= 4));
   if (bankNow) {
     memory.orbit = null;
     return botThreadSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null);
@@ -1288,9 +1313,10 @@ function builderBot(state, base, memory, strategy) {
   // v0.22 QA 2차: 새벽이 구조 목표에 막혀 있으면(state.dawnBlocked) 1명부터 맡기고 닻 둘레 돌기를 하지 않는다.
   // 보스를 빨리 잡는 도담은 장수풍뎅이가 목표 전에 쓰러지기도 해서, 줄 5명·남은 주민 11명인 채 닻만 돌다 판이 끝나지 않았다(QA 시드 31).
   const blocked = Boolean(state.dawnBlocked);
-  const bankAt = blocked ? 1 : Math.min(strategy.bankAt || 6, lineMax(state));
+  const plan = bankPlan(state, strategy.bankAt || 6, n);
+  const bankAt = plan.at;
   const loopR = strategy.loopR || 55;
-  if (charged && n > 0 && (n >= bankAt || player.hearts <= 2 || (boss && n >= 4))) {
+  if (charged && n > 0 && (n >= bankAt || plan.urgent || (boss && n >= 4))) {
     memory.hold = null;
     memory.stillSince = null;
     return builderSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null, memory, { bank: true });

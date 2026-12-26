@@ -199,7 +199,7 @@ export function evolutionOf(weaponId, form = 'a') {
 
 // 빛 방울 값(처치한 적 종류별). 우두머리는 elite, 중간 보스는 midboss(왕밤송이·왕거미).
 // v0.21(Core-R) 새 적: 밤거미 4 · 새끼 거미 1 · 도깨비불 3 · 멧돼지 5(잡기 어려운 만큼).
-export const MOTE_VALUES = Object.freeze({ moth: 1, worm: 1, apple: 2, biter: 3, burr: 3, gnawer: 3, owl: 4, lump: 6, spider: 4, spiderling: 1, wisp: 3, boar: 5, elite: 20, midboss: 50 });
+export const MOTE_VALUES = Object.freeze({ moth: 1, worm: 1, apple: 2, biter: 3, burr: 3, gnawer: 3, owl: 4, lump: 6, spider: 4, spiderling: 1, wisp: 3, boar: 5, hopper: 0.4, bat: 1, starbug: 4, spiderEgg: 3, elite: 20, midboss: 50 });
 
 // 누적 빛 문턱: Lv2..Lv30. 맡기기 n(n+1)/2 + 처치/4, 빛 방울, 등대 흡입이 모두 빛이다.
 // (v0.19 5분 판: Lv2..Lv17, 목표 Lv10 3:30 · Lv15 5:30)
