@@ -121,6 +121,7 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
   let stopped = false;
   let last = -1;
   let scene = null; // 크기가 바뀔 때만 다시 굽는 것
+  const kept = {}; // 마을마다 하나씩 남겨 둔다: 길판에서 마을을 오갈 때 다시 굽지 않는다
   let shown = char();
   let popAt = -9;
   const t0 = performance.now();
@@ -138,8 +139,11 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     const place = TT_PLACE[at];
     const key = `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}`;
     if (scene && scene.key === key) return scene;
-    canvas.width = Math.round(w * px);
-    canvas.height = Math.round(h * px);
+    if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) {
+      canvas.width = Math.round(w * px);
+      canvas.height = Math.round(h * px);
+    }
+    if (kept[at] && kept[at].key === key) return (scene = kept[at]);
     const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
     stage.style.setProperty('--u', Math.min(tall / TT_TALL * 0.62, w / 235).toFixed(3)); // 주민의 배율(ui.js .villager)
     stage.classList.toggle('low', tall < TT_LOW);
@@ -179,7 +183,7 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     dark.addColorStop(1, 'rgba(7,14,24,0.86)');
     g.fillStyle = dark;
     g.fillRect(0, feet - 6, w, h - feet + 6);
-    scene = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
+    scene = kept[at] = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
     return scene;
   }
 

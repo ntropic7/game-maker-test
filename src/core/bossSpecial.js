@@ -8,7 +8,7 @@
 // 상태: b.spCd = 다음 특기까지 · b.spN = 쓴 횟수 · b.sp = { id, t, n, … }(하는 중) · b.steady = 특기를 쓰는 동안(기절에 끊기지 않는다) · b.state 'rain' | 'swing' | 'jail' | 'wings' | 'starCall' | 'horn'(그림이 자세로 쓴다)
 // 사건: bossSpecial { id, kind, x, y } · windBlade { x, y, a, n } · 모양마다의 사건은 bossMoves.js · enemies.addHazard
 import { BOSS_SPECIAL, SPINES } from './config.js';
-import { clamp, dist2, lerp } from './math.js';
+import { clamp, lerp } from './math.js';
 import { emit, newId } from './run.js';
 import { stepInfo } from './difficulty.js';
 import { addHazard } from './enemies.js';
@@ -35,11 +35,15 @@ export const bossTitle = (step, name) => (BOSS_SPECIAL.title[step] ? `${BOSS_SPE
 export function specialWait(b, dt, pace) {
   b.spCd = (b.spCd ?? BOSS_SPECIAL.first) - dt * pace;
 }
-// 걷는 중에 차례가 됐으면 시작한다(true). hooks = 그 보스 파일이 맡은 특기 { id: 수치 => 시작했나 }
+// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계)
+const bossSeen = (state, b) => Math.abs(b.x - state.player.x) <= BOSS_SPECIAL.seen[0] && Math.abs(b.y - state.player.y) <= BOSS_SPECIAL.seen[1];
+export const bossStride = (state, b, speed) => (bossSeen(state, b) ? speed : Math.max(speed, BOSS_SPECIAL.rush));
+export const specialDue = (state, b) => b.spCd <= 0 && specialOf(state, b) !== null;
+// 걷는 중에 차례가 됐고 화면에 보이면 시작한다(true). hooks = 그 보스 파일이 맡은 특기 { id: 수치 => 시작했나 }
 export function specialTry(state, b, hooks = {}) {
   const id = specialOf(state, b);
   if (!id) return false;
-  if (b.spCd > 0 || state.phase !== 'playing' || dist2(b.x, b.y, state.player.x, state.player.y) > BOSS_SPECIAL.reach ** 2) return false;
+  if (b.spCd > 0 || state.phase !== 'playing' || !bossSeen(state, b)) return false;
   if (hooks[id]) {
     if (!hooks[id](BOSS_SPECIAL[id])) {
       b.spCd = 0.5;

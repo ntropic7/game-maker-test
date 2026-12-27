@@ -1066,7 +1066,7 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assert.equal(await page.getAttribute('#char-daol', 'aria-pressed'), 'true', '마지막에 한 캐릭터(다올)가 골라져 있다');
       assert.match(await text('#start-btn'), /^다올로 출동$/);
       assert.deepEqual(await page.$eval('#start-btn', b => [b.dataset.night, b.dataset.path, b.dataset.experiment || null, b.dataset.intro || null]), ['orchard', 'title', 'weaver', null]);
-      assert.match(await text('#char-desc'), /^다올 ?지나간 길이 적을 태웁니다$/);
+      assert.match(await text('#char-desc'), /^다올 ?지나간 길이 적을 태우고 탄을 막습니다$/);
       assert.match(await text('#char-title'), /^캐릭터$/);
       assert.ok(await visible(page, '#char-info'), '캐릭터 정보(i)');
       // v0.27 단계 고르기: 옛 새벽 기록(이 프로필은 밤 기록이 없다)만으로는 1단계부터. 잠긴 단계는 눌러도 골라지지 않는다
@@ -2072,7 +2072,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
     const t = sel => page.textContent(sel).then(v => v.replace(/\s+/g, ' ').trim());
     const nodes = () => page.$$eval('#step-row .step-node', l => l.map(b => (b.classList.contains('locked') ? 'lock' : b.classList.contains('done') ? 'done' : 'open') + (b.classList.contains('on') ? '*' : '')).join(' '));
     try {
-      const profile = { ...M2_PROFILE, meta: { ...M2_PROFILE.meta, shards: 400 }, steps: { orchard: { best: 2, sel: 3 }, shore: { best: 2, sel: 2 } } };
+      const profile = { ...M2_PROFILE, meta: { ...M2_PROFILE.meta, shards: 195 }, steps: { orchard: { best: 2, sel: 3 }, shore: { best: 2, sel: 2 } } };
       await showHarnessTitle(page, expHistory(null), profile);
       // 2단계까지 깼다: 1·2 깸, 3 도전(골라져 있음), 4·5 잠김
       assert.equal(await nodes(), 'done done open* lock lock');
@@ -2095,7 +2095,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
         assert.deepEqual(await overflowX(page), [], `${label} 가로 넘침`);
       };
       await layout(`${width}×${height} 단계 고르기`);
-      // 시작 아이템 창: 엽전 400으로 셋까지 담는다. 못 사는 것 · 잠긴 것은 까닭을 알려 주고, 값은 출동할 때 치른다
+      // 시작 아이템 창: 엽전 195로 셋까지 담는다. 못 사는 것 · 잠긴 것은 까닭을 알려 주고, 값은 출동할 때 치른다
       const toast = async () => (await page.textContent('#toast')).trim();
       const shopItem = id => page.click(`#shop-list [data-shop="${id}"]`, { force: true }); // 잠긴 것은 aria-disabled라 force로 누른다
       await page.click('#start-shop');
@@ -2109,7 +2109,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await shopItem('bell');
       assert.match(await toast(), /^도전 과제: /);
       for (const id of ['boots', 'oil', 'startWeapon']) await shopItem(id);
-      assert.match(await t('#shop-ok'), /^확인 ?390$/);
+      assert.match(await t('#shop-ok'), /^확인 ?190$/);
       await shopItem('startReroll');
       assert.equal(await toast(), '3개까지 가져갈 수 있습니다');
       assert.deepEqual(await page.$$eval('#shop-list [aria-pressed="true"]', l => l.map(b => b.dataset.shop).sort()), ['boots', 'oil', 'startWeapon']);
@@ -2117,7 +2117,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await page.click('#shop-ok');
       assert.equal(await page.evaluate(() => window.ui.panelOpen()), null);
       assert.equal(await page.locator('#start-shop .ss-slot.on').count(), 3);
-      assert.match(await t('#start-shop .ss-cost'), /390$/);
+      assert.match(await t('#start-shop .ss-cost'), /190$/);
       assert.deepEqual(await calls(page), [], '담기만 해서는 엽전을 쓰지 않는다');
       // 잠긴 단계: 골라지지 않고 여는 조건만 알려 준다
       await page.click('#step-4', { force: true });
@@ -2638,7 +2638,7 @@ test('하네스 마을(v0.28): 시작 화면 마을 단추(점) → 마을(그�
   const { page } = env;
   const t = sel => page.textContent(sel).then(v => v.replace(/\s+/g, ' ').trim());
   try {
-    const profile = await v21Profile(page, { meta: { shards: 990 } });
+    const profile = await v21Profile(page, { meta: { shards: 990, train: { heart: 1, power: 1, revive: 1 } } });
     await page.evaluate(p => window.ui.showTitle(p), profile);
     // 시작 화면: 마을 단추 · 가진 엽전 · 새로 할 수 있는 게 있으면 금빛 점
     assert.match(await t('#title-village'), /^마을 ?990$/);
@@ -2655,19 +2655,19 @@ test('하네스 마을(v0.28): 시작 화면 마을 단추(점) → 마을(그�
     assert.equal(await t('#village-title'), '등대 마을');
     assert.ok(await page.evaluate(() => document.querySelector('#village-art').width > 0), '마을 그림 칸이 그려진다');
     assert.match(await t('#village-keeper'), /^랑 /);
-    // 훈련 9종(모두) → 첫 탭 "배울까요?"(확인) → 두 번째 탭에 배운다: 엽전 990 → 190(v0.32 값 800), 단계 점 2 → 3, 소리 cue 'train'
+    // 훈련 9종(모두) → 첫 탭 "배울까요?"(확인) → 두 번째 탭에 배운다: 엽전 990 → 390(값 600), 단계 점 1 → 2, 소리 cue 'train'
     assert.equal(await page.locator('#train-list .tr-row').count(), 9);
     assert.match(await page.getAttribute('#train-power', 'class'), /\bcan\b/);
     await page.click('#train-power');
     assert.match(await page.getAttribute('#train-power', 'class'), /\bask\b/);
-    assert.match(await t('#train-power .tr-cost'), /한 번 더 누르기 ?800/);
+    assert.match(await t('#train-power .tr-cost'), /한 번 더 누르기 ?600/);
     assert.equal((await calls(page)).filter(c => c[0] === 'train').length, 0, '확인만 하고 아직 안 샀다');
     await page.click('#train-power');
     assert.deepEqual((await calls(page)).filter(c => c[0] === 'train'), [['train', 'power', true]]);
-    assert.deepEqual(await page.evaluate(() => window.cues.at(-1)), { type: 'train', id: 'power', level: 3, cost: 800 });
-    await page.waitForFunction(() => document.querySelector('#village-shards b').textContent === '190', null, { timeout: 2000 });
-    assert.equal(await page.getAttribute('#village-shards', 'aria-label'), '엽전 190개');
-    assert.equal(await page.locator('#train-power .tr-pips i.on').count(), 3);
+    assert.deepEqual(await page.evaluate(() => window.cues.at(-1)), { type: 'train', id: 'power', level: 2, cost: 600 });
+    await page.waitForFunction(() => document.querySelector('#village-shards b').textContent === '390', null, { timeout: 2000 });
+    assert.equal(await page.getAttribute('#village-shards', 'aria-label'), '엽전 390개');
+    assert.equal(await page.locator('#train-power .tr-pips i.on').count(), 2);
     assert.equal(await page.locator('#train-power .tr-pips i').count(), 5);
     assert.match(await t('#village-keeper'), /오, 금방 배우네/, '배운 뒤 랑의 한마디');
     // 모자라면 회색: 눌러도 사지 않고 "엽전 부족"
@@ -2683,6 +2683,10 @@ test('하네스 마을(v0.28): 시작 화면 마을 단추(점) → 마을(그�
     assert.match(await page.getAttribute('#train-reach', 'class'), /\bask\b/);
     await page.click('#village-keeper');
     assert.doesNotMatch(await page.getAttribute('#train-reach', 'class'), /\bask\b/);
+    // 끌림까지 사면 190이 남는다(아래 대장간의 200이 모자라게)
+    await page.click('#train-reach');
+    await page.click('#train-reach');
+    await page.waitForFunction(() => document.querySelector('#village-shards b').textContent === '190', null, { timeout: 2000 });
     // 특기 묶음: 피오 특기 3종
     await page.click('#tgroup-pio');
     assert.deepEqual(await page.$$eval('#train-list .tr-row', l => l.map(b => b.id)), ['train-pioRate', 'train-pioReach', 'train-pioExtra']);
@@ -3179,7 +3183,7 @@ test('통합(v0.28) 성장 한 바퀴: 판 안 표시 → 결과(applyRun growth
     await page.click('#train-power');
     await page.click('#train-power');
     const meta2 = await savedMeta();
-    assert.deepEqual([meta2.forge, meta2.train.power, meta2.shards, meta2.spentTotal], [{ [first]: 1 }, 1, meta1.shards - 400, 400], '강화 200 · 훈련 200이 저장된다');
+    assert.deepEqual([meta2.forge, meta2.train.power, meta2.shards, meta2.spentTotal], [{ [first]: 1 }, 1, meta1.shards - 500, 500], '강화 200 · 훈련 300이 저장된다');
     assert.equal(await page.getAttribute('#village-shards', 'aria-label'), `엽전 ${meta2.shards}개`);
     // 5) 나가서 다음 판: 주워 온 무기가 묶음에 들고 상자 차례에서 빠진다, 별 하나, 공격력 훈련 1단계 = 피해 ×1.08, 부활 1
     await page.click('#village-leave');
@@ -3785,14 +3789,14 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       assert.deepEqual(await overflowX(page), [], '대장간 가로 넘침');
       const list = await rects(page, ['#forge-up-swatter', '#forge-up-firefly', '#forge-up-orbit', '#forge-orbit', '#forge-line']);
       for (const r of list.slice(0, 3)) assert.ok(!r.missing && r.h >= 40 && r.w >= 64 && r.right <= width + 0.5, `${r.sel} ${JSON.stringify(r)}`);
-      // 마을 첫 안내: 첫 판 뒤 처음 마을 → 살 수 있는 가장 싼 훈련을 가리킨다(한 번) → 사면 사라진다
+      // 마을 첫 안내: 첫 판 뒤 처음 마을 → 살 수 있는 훈련 가운데 맨 위를 가리킨다(한 번) → 사면 사라진다
       await clearCalls(page);
-      const fresh = await page.evaluate(() => { const p = window.makeProfile([{ at: 1, result: 'fallen', time: 200, banked: 20 }], { runs: 1, meta: { shards: 170, buildings: { training: true, forge: false, tower: false }, seen: {} } }); return p; });
+      const fresh = await page.evaluate(() => { const p = window.makeProfile([{ at: 1, result: 'fallen', time: 200, banked: 20 }], { runs: 1, meta: { shards: 220, buildings: { training: true, forge: false, tower: false }, seen: {} } }); return p; });
       await page.evaluate(p => window.ui.showVillage(p), fresh);
       await page.click('#vtab-training');
       assert.equal(await t('#coach-line'), '훈련을 하나 골라 보세요');
       const target = await page.getAttribute('#coach-line', 'data-target');
-      assert.equal(target, 'train-reach', '가장 싼 훈련(150)');
+      assert.equal(target, 'train-reach', '엽전 220으로 살 수 있는 것은 이것뿐');
       assert.match(await page.getAttribute(`#${target}`, 'class'), /\bcoach\b/);
       assert.deepEqual((await calls(page)).filter(c => c[0] === 'seen').map(c => c[1]), ['village', 'coachTrain']);
       const coachRects = await rects(page, ['#coach-line', '#village-keeper', '#train-list', '#village-leave']);
@@ -4212,7 +4216,7 @@ for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
       await page.mouse.click(width / 2, height / 2); // 누르면 읽을 틈을 건너뛴다
       await page.waitForFunction(() => window.__afterlight.scene === 'night', null, { timeout: 15000 });
       const run = await page.evaluate(() => ({ step: window.__afterlight.state.step, boots: window.__afterlight.state.cards.owned.boots, shards: window.__afterlight.profile.meta.shards }));
-      assert.deepEqual(run, { step: sel, boots: 1, shards: 1000 - 120 - 100 });
+      assert.deepEqual(run, { step: sel, boots: 1, shards: 1000 - 60 - 40 });
       const t0 = await page.evaluate(() => window.__afterlight.state.t);
       await page.waitForFunction(from => window.__afterlight.state.t > from + 0.5 || window.__afterlight.state.phase !== 'playing', t0, { timeout: 8000 });
       await page.waitForFunction(() => !document.querySelector('.step-intro') || document.querySelector('.step-intro').hidden);
@@ -4221,6 +4225,59 @@ for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
       await page.waitForSelector('#start-btn');
       await page.click('#start-btn');
       await page.waitForFunction(() => window.__afterlight.scene === 'night', null, { timeout: 3000 });
+      assert.deepEqual(errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}
+
+for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
+  test(`v0.33 ${width}×${height} 갯마을 판: 물때 칸은 가방 줄과 왼쪽이 맞고, 종이 울리면 옆에 할 일 줄이 선다. 보스 셋이 나와도 오류가 없다`, async () => {
+    const env = await open({ width, height });
+    const { page, errors } = env;
+    const look = () => page.evaluate(() => {
+      const r = el => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+      const [chip, obj] = ['#tide-chip', '#objective'].map(sel => document.querySelector(sel));
+      return { hidden: chip.hidden, label: chip.getAttribute('aria-label'), chip: r(chip), bag: r(document.querySelector('.bag-strip')), obj: obj.hidden ? null : { ...r(obj), text: obj.textContent.trim() } };
+    });
+    try {
+      await page.evaluate(() => { const a = window.__afterlight; a.setCine(false); a.start({ seed: 7, firstNight: false, night: 'shore', step: 1, anyStep: true }); a.state.draft.start = false; });
+      await page.waitForFunction(() => !document.querySelector('#tide-chip').hidden);
+      const low = await look();
+      assert.match(low.label, /^썰물 2\d초$/);
+      assert.ok(Math.abs(low.chip.l - low.bag.l) <= 4, `물때 칸 ${low.chip.l} · 가방 줄 ${low.bag.l}`);
+      assert.ok(low.chip.t >= low.bag.b - 1, '가방 줄 아래');
+      // 종이 울릴 때까지: 섬 밖에 세워 두면 "섬으로 올라가세요!"가 뜬다
+      const rang = await page.evaluate(async () => {
+        const a = window.__afterlight; const s = a.state;
+        for (let i = 0; i < 400 && s.tide.phase !== 'warn'; i++) { for (const e of s.enemies) e.dead = true; s.player.hearts = s.player.maxHearts; while (s.phase === 'cards') a.card(0); a.fastForward(0.1); }
+        const { onLand } = await import('/src/core/tideField.js');
+        const { x, y } = s.player;
+        for (let r = 0; r < 700 && onLand(s.player.x, s.player.y); r += 10) for (let k = 0; k < 12 && onLand(s.player.x, s.player.y); k++) Object.assign(s.player, { x: x + Math.cos(k / 2) * r, y: y + Math.sin(k / 2) * r });
+        return { phase: s.tide.phase, land: onLand(s.player.x, s.player.y) };
+      });
+      assert.deepEqual(rang, { phase: 'warn', land: false });
+      await page.waitForFunction(() => document.querySelector('#objective').textContent.trim() === '섬으로 올라가세요!', null, { timeout: 4000 });
+      await page.waitForTimeout(500);
+      const warn = await look();
+      assert.match(warn.label, /^곧 밀물 \d초$/);
+      assert.ok(warn.obj.l >= warn.chip.r - 1 || warn.obj.t >= warn.chip.b - 1, `할 일 줄과 겹침 ${JSON.stringify(warn)}`);
+      assert.ok(warn.obj.l >= 0 && warn.obj.r <= width, `할 일 줄이 화면 안 ${JSON.stringify(warn.obj)}`);
+      for (const b of [low, warn]) assert.ok(b.chip.l >= 0 && b.chip.r <= width, '화면 안');
+      for (const kind of ['kingCrab', 'kingOcto', 'imugi']) {
+        const on = await page.evaluate(async kind => {
+          const a = window.__afterlight; const s = a.state;
+          s.enemies.length = 0; s.director.midboss = null; s.phase = 'playing';
+          s.player.hearts = s.player.maxHearts;
+          a.debug.boss(kind);
+          for (let i = 0; i < 20; i++) { s.player.hearts = s.player.maxHearts; while (s.phase === 'cards') a.card(0); a.fastForward(0.25); }
+          a.render();
+          return kind === 'imugi' ? Boolean(s.boss) && s.night.id === 'shore' : s.director.midboss?.kind === kind;
+        }, kind);
+        assert.ok(on, `${kind}가 나와 있다`);
+        await page.waitForTimeout(250);
+      }
       assert.deepEqual(errors, []);
     } finally {
       await env.close();

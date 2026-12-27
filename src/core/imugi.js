@@ -12,7 +12,7 @@ import { dropFrom } from './line.js';
 import { fieldSlow } from './enemies.js';
 import { wetAt } from './tideField.js';
 import { addLane, bmAim, bmSet, clearMoves, warnMove } from './bossMoves.js';
-import { specialTry } from './bossSpecial.js';
+import { bossStride, specialDue, specialTry } from './bossSpecial.js';
 
 export const imugiFields = () => ({ passCd: IMUGI.passFirst, spitCd: IMUGI.spitFirst, passes: 0, spits: 0, spitAim: 0, lane: null, sea: true });
 // 잠겨 있는 동안(맞지 않는다)의 두 상태
@@ -84,7 +84,9 @@ export function imugiStep(state, boss, dt, pace, hold) {
       bmSet(boss, 'walk', 0);
       break;
     default:
-      if (boss.timer <= 0) bmSet(boss, 'walk', 0);
+      if (boss.timer > 0) break;
+      if (boss.tired) strand(state, boss);
+      else bmSet(boss, 'walk', 0);
   }
 }
 
@@ -113,7 +115,7 @@ function glide(state, boss, dt, pace, hold) {
   boss.facing = dx > 0 ? 1 : -1;
   if (d > IMUGI.keep) {
     const deep = state.tide && state.tide.level > 0.5 ? IMUGI.swim : 1;
-    const step = Math.min(d - IMUGI.keep, IMUGI.speed * deep * Math.max(0.75, fieldSlow(boss, state.t)) * (boss.enraged ? 1.15 : 1) * dt);
+    const step = Math.min(d - IMUGI.keep, bossStride(state, boss, IMUGI.speed * deep) * Math.max(0.75, fieldSlow(boss, state.t)) * (boss.enraged ? 1.15 : 1) * dt);
     boss.x += (dx / d) * step;
     boss.y += (dy / d) * step;
   }
@@ -122,7 +124,8 @@ function glide(state, boss, dt, pace, hold) {
   // 멀면 화면 밖이다: 특기나 물대포를 쓰지 않고, 먼저 몸으로 지나와 가까이 솟는다
   const far = d > IMUGI.far;
   if (!far && specialTry(state, boss)) return;
-  if (boss.passCd <= (far ? IMUGI.passEvery - IMUGI.chase : 0)) {
+  // 특기 차례면 지나가기를 미룬다(그러지 않으면 특기 사이가 15초를 넘었다)
+  if (boss.passCd <= (far ? IMUGI.passEvery - IMUGI.chase : 0) && (far || !specialDue(state, boss))) {
     boss.passCd = IMUGI.passEvery;
     boss.passes = boss.phase2 ? 2 : 1;
     boss.airborne = true;
@@ -166,6 +169,16 @@ function surface(state, boss, hold) {
   boss.y = clamp(boss.y, boss.radius, state.world.height - boss.radius);
   hold(boss);
   emit(state, 'imugiSurface', { x: boss.x, y: boss.y });
+  // 특기 차례면 솟자마자 쓴다(늘 내 가까이라 보인다). 지쳐서 얹히는 것은 특기가 끝난 뒤다.
+  // 얹힌 뒤로 미루면 그사이 내가 멀어져 다시 지나가기만 했다(특기 사이 15~25초)
+  bmSet(boss, 'walk', 0);
+  if (specialTry(state, boss)) boss.tired = true;
+  else strand(state, boss);
+}
+
+// 마른 땅이면 얹혀서 힘이 빠지고(세 배로 맞는다), 물속이면 숨만 고른다
+function strand(state, boss) {
+  boss.tired = false;
   if (wetAt(state, boss.x, boss.y)) {
     bmSet(boss, 'recover', IMUGI.recover);
     return;

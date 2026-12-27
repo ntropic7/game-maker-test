@@ -82,8 +82,7 @@ test('2단계 바람: 예고가 먼저 오고, 부는 동안 나와 나방이 �
   const from = { x: state.player.x, y: state.player.y };
   const moth = dummy(state, OPEN.x - 60, OPEN.y - 60);
   const boss = spawnMidboss(state);
-  boss.state = 'walk';
-  boss.speed = 0;
+  boss.state = 'recover'; // 걷는 중이면 화면 밖에서 달려온다(v0.33). 숨 고르는 채로 세워 두고 바람만 본다
   boss.timer = 99;
   const b0 = { x: boss.x, y: boss.y };
   const m0 = { x: moth.x, y: moth.y };

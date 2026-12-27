@@ -168,13 +168,15 @@ export function clearRefund(profile) {
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
 // 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
 // { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
-function saveGrowthRun(next, summary, stepUp = null) {
+function saveGrowthRun(next, summary, stepUp = null, heroUp = null) {
   const meta = next.meta;
   const given = summary.shards;
   const run = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
   // v0.32 이 밤을 처음 깼다: 보너스 한 번(v0.33 마을마다 따로)
-  const bonus = stepUp ? stepFirstBonus(stepUp.night, stepUp.cleared) : 0;
-  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', night: stepUp.night, n: stepUp.cleared, amount: bonus }] } : run;
+  // v0.33 이미 깬 밤이라도 이 캐릭터로는 처음이면 작은 보너스
+  const bonus = stepUp ? stepFirstBonus(stepUp.night, stepUp.cleared) : heroUp ? heroUp.bonus : 0;
+  const extra = stepUp ? { id: 'stepFirst', night: stepUp.night, n: stepUp.cleared, amount: bonus } : heroUp ? { id: 'heroFirst', night: heroUp.night, n: heroUp.step, amount: bonus } : null;
+  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, extra] } : run;
   const earned = Math.max(0, Math.floor(shards.total));
   meta.shards += earned;
   meta.earnedTotal += earned;
@@ -200,18 +202,38 @@ function saveGrowthRun(next, summary, stepUp = null) {
 // 그 밤을 처음 깼을 때 받는 엽전(시작 화면의 보상 줄도 이것을 읽는다)
 export const stepFirstBonus = (night, step) => (META.shards.stepFirst[night] || META.shards.stepFirst.orchard)[step - 1] || 0;
 
+// 깬 밤을 다른 캐릭터로 처음 깼을 때(10 단위)
+export const stepHeroBonus = (night, step) => Math.round((stepFirstBonus(night, step) * META.shards.stepHero) / 10) * 10;
+
 // ── v0.27 스테이지 단계 ──
-const stepBlank = () => ({ best: 0, sel: 1 });
+// by = 캐릭터마다 깬 단계 목록(v0.33 밤마다 누구로 깼는지)
+const stepBlank = () => ({ best: 0, sel: 1, by: Object.fromEntries(CHARACTER_IDS.map(id => [id, []])) });
+export const stepHeroes = (profile, night, step) => CHARACTER_IDS.filter(id => Boolean(profile.steps?.[night]?.by?.[id]?.includes(step)));
+const STEP_HERO = Object.freeze({ weaver: 'daol', builder: 'dodam' });
+// 저장된 목록을 다듬는다. 목록이 없던 때의 저장은 남아 있는 판 기록에서 찾는다(못 찾은 밤은 비워 둔다)
+function stepByNormalize(raw, id, best) {
+  const saved = raw.steps?.[id]?.by;
+  const lists = Object.fromEntries(CHARACTER_IDS.map(char => [char, new Set()]));
+  const put = (char, n) => { if (lists[char] && Number.isInteger(n) && n >= 1 && n <= best) lists[char].add(n); };
+  if (saved && typeof saved === 'object') {
+    for (const char of CHARACTER_IDS) for (const n of Array.isArray(saved[char]) ? saved[char] : []) put(char, n);
+  } else {
+    for (const run of Array.isArray(raw.history) ? raw.history : []) {
+      if (run && run.result === 'dawn' && (run.night || 'orchard') === id) put(run.char || STEP_HERO[run.experiment] || 'pio', run.step || 1);
+    }
+  }
+  return Object.fromEntries(CHARACTER_IDS.map(char => [char, [...lists[char]].sort((a, b) => a - b)]));
+}
 // 옛 저장(단계 없음): 새벽을 맞은 적이 있으면 1단계를 깬 것, 깊은 밤 새벽이 있으면 5단계까지 깬 것으로 잇는다. 고른 단계는 새로 열린 단계
 function stepNormalize(raw, id) {
   const whole = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.min(STEP_MAX, Math.floor(Number(value)))) : 0);
   const old = raw.steps && raw.steps[id];
   if (old && typeof old === 'object') {
     const best = whole(old.best);
-    return { best, sel: Math.max(1, Math.min(best + 1, STEP_MAX, whole(old.sel) || 1)) };
+    return { best, sel: Math.max(1, Math.min(best + 1, STEP_MAX, whole(old.sel) || 1)), by: stepByNormalize(raw, id, best) };
   }
   const best = whole(raw.deep?.[id]?.clears) > 0 ? STEP_MAX : whole(raw.nights?.[id]?.clears) > 0 ? 1 : 0;
-  return { best, sel: Math.min(STEP_MAX, best + 1) };
+  return { best, sel: Math.min(STEP_MAX, best + 1), by: stepByNormalize(raw, id, best) };
 }
 // ── v0.33 마을을 잇는 길 ── 과수원 1 → 갯마을 1 → 과수원 2 → …(config ROAD).
 // 마을의 s단계는 앞 마을의 s단계를 깼고 모든 마을의 s−1단계를 깼으면 열린다. 이미 깬 밤은 언제든 다시 간다.
@@ -540,6 +562,13 @@ export function applyRun(profile, summary) {
       weapons: KIT_LATE.filter(id => fresh(KIT_WEAPON_BY_ID[id]) && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
     };
   }
+  // v0.33 이 밤을 누구로 깼는지. 그 밤을 처음 깬 판이면 첫 클리어 보너스가 대신한다
+  const hero = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';
+  let heroUp = null;
+  if (summary.result === 'dawn' && step <= steps.best && !steps.by[hero].includes(step)) {
+    steps.by[hero] = [...steps.by[hero], step].sort((a, b) => a - b);
+    if (!stepUp) heroUp = { night, step, char: hero, bonus: stepHeroBonus(night, step) };
+  }
   // 처음 갈 수 있게 된 마을(소리 nightUnlocked)
   const newVillage = NIGHT_IDS.find(id => isUnlocked(next, id) && !openBefore.includes(id));
   const unlockedNow = newVillage ? { id: newVillage, name: nightName(newVillage) } : null;
@@ -553,8 +582,8 @@ export function applyRun(profile, summary) {
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
-  const growth = saveGrowthRun(next, summary, stepUp);
-  return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, defeatHint, records, night, unlockedNow, found, achievements, growth };
+  const growth = saveGrowthRun(next, summary, stepUp, heroUp);
+  return { stepUp, heroUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, defeatHint, records, night, unlockedNow, found, achievements, growth };
 }
 
 // v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.

@@ -6,7 +6,7 @@ import { uiCount, uiEsc, uiShardIcon } from './bag.js';
 import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
-import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
+import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
 import { DIFFICULTY, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
@@ -57,6 +57,18 @@ export function uiStepVillage(profile, step, night) {
   if (next && next.step === step) return next.night;
   return stepUnlocked(profile, night, step) ? night : ROAD[0];
 }
+// 이미 깬 밤: 누구로 깼는지. 깬 캐릭터는 체크, 아직인 캐릭터는 처음 깰 때 받는 엽전(다른 캐릭터로 다시 갈 까닭)
+const UI_HERO_ROW = Object.freeze([['pio', 'pio', '피오'], ['daol', 'weaver', '다올'], ['dodam', 'builder', '도담']]);
+function uiStepHeroRow(profile, night, n, char) {
+  const done = stepHeroes(profile, night, n);
+  const bonus = stepHeroBonus(night, n);
+  const label = UI_HERO_ROW.map(([id, , name]) => (done.includes(id) ? `${name} 클리어` : `${name} 첫 클리어 엽전 ${bonus}`)).join(', ');
+  const cells = UI_HERO_ROW.map(([id, face]) => {
+    const won = done.includes(id);
+    return `<span class="sh-cell${won ? ' done' : ''}${id === char ? ' on' : ''}" data-char="${id}"><i class="sh-face">${uiCharFace(face)}</i>${won ? `<i class="sv-mark">${icon('check')}</i>` : `<i class="sh-coin">${uiShardIcon()}</i><b>${uiCount(bonus)}</b>`}</span>`;
+  }).join('');
+  return `<p class="sp-heroes" id="step-heroes" role="img" aria-label="${uiEsc(label)}"><small>클리어</small>${cells}</p>`;
+}
 export function uiStepPick(profile, sel) {
   const next = roadNext(profile);
   const many = ROAD.length > 1;
@@ -97,7 +109,7 @@ export function uiStepPick(profile, sel) {
       <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
-      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
+      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
 }
 // 결과 화면: 길의 다음 칸이 열렸다(save.applyRun의 stepUp { night, cleared, opened: { night, step } | null, embers, weapons })

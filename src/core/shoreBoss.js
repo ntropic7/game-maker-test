@@ -12,11 +12,11 @@ import { emit } from './run.js';
 import { addHazard, fieldSlow } from './enemies.js';
 import { addLane, bmAim, bmRunway, bmSet, laneShare, warnMove } from './bossMoves.js';
 import { pounceStart } from './bossLeap.js';
-import { specialTry } from './bossSpecial.js';
+import { bossStride, specialTry } from './bossSpecial.js';
 
 const SB_TAU = Math.PI * 2;
 const sbPace = mb => (mb.enraged ? 1 / ENRAGE.pace : 1);
-const sbStride = (state, mb) => mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t));
+const sbStride = (state, mb) => bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t));
 
 // ───────────────────────── 왕집게 ─────────────────────────
 export const crabFields = () => ({ slamCd: SHORE_BOSS.kingCrab.slamFirst, dashCd: SHORE_BOSS.kingCrab.dashFirst, side: 1, turnAt: 0, slams: 0, armX: 0, armY: 0, aim: Math.PI / 2, lane: null });

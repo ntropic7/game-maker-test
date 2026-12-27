@@ -22,7 +22,7 @@ import { crabFields, crabInterrupt, crabStep, octoFields, octoInterrupt, octoPha
 import { bmRunway, clearMoves } from './bossMoves.js';
 import { shellStaggered } from './captives.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
-import { bossTitle, castShadows, specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
+import { bossStride, bossTitle, castShadows, specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
 
 // 패턴을 따로 둔 보스: spec = 수치(등장 자리 · 2단계 문턱), fields = 처음 칸, step = 한 틱, leap = 2단계 내려찍기를 하나. 여기 없으면 왕밤송이다
 const MB_KINDS = Object.freeze({
@@ -331,7 +331,7 @@ function midbossWalk(state, mb, dt) {
     return;
   }
   if (d > MIDBOSS.keep) {
-    const step = Math.min(d - MIDBOSS.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    const step = Math.min(d - MIDBOSS.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }

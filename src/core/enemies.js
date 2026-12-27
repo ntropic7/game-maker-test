@@ -4,7 +4,7 @@
 // v0.21(Core-R) 10분 과수원 새 적: 밤거미·도깨비불·멧돼지(행동은 beasts.js) · 새끼 거미(쫓기만) · 중간 보스 2 왕거미(midboss.js → queenSpider.js),
 // 거미줄 판(webs.js). 설계: afterlight-v021-growth.md §3.2
 // 예고 문법: 빨간 채움이 차오르면 피하기, 보라 점선은 꼬리를 노림. 공격 패턴은 0.9초 이상 예고한다(밤송이는 0.8초 부풂 + 가시가 날아오는 시간).
-import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, WEAVER, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS, BEACON } from './config.js';
+import { ENEMIES, ENEMY_CAP, LINE, PLAYER, GOLD, EVENTS, EVOLVE, THREAD, MOTH_PUSH, DAOL_WEAPONS, ELITE, SPINES, LANTERNS, MIDBOSS, ACT_BREAK, EMBER_POWERS, BEACON } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive } from './run.js';
 import { gainEmber } from './emberState.js';
@@ -246,7 +246,7 @@ export function updateEnemies(state, dt) {
   const vortex = state.lighthouse.vortex && state.t < state.lighthouse.vortex.until ? state.lighthouse.vortex : null;
   if (state.lighthouse.vortex && !vortex) state.lighthouse.vortex = null;
   const follow2 = GOLD.followRadius * GOLD.followRadius;
-  const weaverRepel = state.experiment === 'weaver' && state.phase === 'playing';
+  const pushMoths = state.phase === 'playing' && MOTH_PUSH.heroes.includes(state.experiment);
   // v0.19 허수아비(도담 설치물): 그 둘레의 적은 허수아비를 노린다. 허수아비는 도담 판(state.builds)에만 있다.
   const taunting = Boolean(state.builds);
   updateWebs(state, dt); // v0.21 거미줄 판 나이 먹이기
@@ -296,13 +296,13 @@ export function updateEnemies(state, dt) {
     const taunt = taunting && !enemy.carrying ? tauntAt(state, enemy.x, enemy.y) : null;
     if (taunting) enemy.taunted = Boolean(taunt);
     steerEnemy(state, enemy, dt, taunt, light2);
-    // v0.17 다올의 빛 결계: 곁 34 안으로 들어온 나방을 밀어낸다(피오가 달려들면 여전히 닿는다).
-    if (weaverRepel && kind === 'moth') {
+    // v0.17 다올 · v0.33 도담: 몸 가까이 온 나방을 밀어낸다(내가 달려들면 여전히 닿는다)
+    if (pushMoths && kind === 'moth') {
       const rx = enemy.x - player.x;
       const ry = enemy.y - player.y;
       const rd = Math.hypot(rx, ry) || 1;
-      if (rd < WEAVER.repelRadius) {
-        const push = Math.min(WEAVER.repelRadius - rd, WEAVER.repelSpeed * dt);
+      if (rd < MOTH_PUSH.radius) {
+        const push = Math.min(MOTH_PUSH.radius - rd, MOTH_PUSH.speed * dt);
         enemy.x += (rx / rd) * push;
         enemy.y += (ry / rd) * push;
       }

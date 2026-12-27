@@ -269,7 +269,7 @@ test('성난 보스: 둘레 적 ×1.3(나방 생성) · 장수풍뎅이 걷기 �
   boss.ashTimer = 5;
   boss.x = LH.x - 150;
   boss.y = LH.y - 100;
-  state.player.x = boss.x + 300;
+  state.player.x = boss.x + 190; // 화면 안: 안 보이면 내 걸음만큼 빠르게 달려온다(v0.33)
   state.player.y = boss.y;
   const x0 = boss.x;
   run(state, STEP);

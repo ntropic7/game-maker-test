@@ -13,7 +13,7 @@ import { dropBossSeal } from './loot.js';
 import { gainEmber } from './emberState.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
 import { dropFire } from './stepBoss.js';
-import { specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
+import { bossStride, specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
 import { spawnMidboss } from './midboss.js';
 import { imugiFields, imugiStep, imugiUnder } from './imugi.js';
 import { bmSet, clearMoves } from './bossMoves.js';
@@ -221,8 +221,9 @@ export function updateBoss(state, dt) {
     const dy = state.player.y - boss.y;
     const distance = Math.hypot(dx, dy) || 1;
     if (distance > BOSS.keep) {
-      boss.x += (dx / distance) * speed * dt;
-      boss.y += (dy / distance) * speed * dt;
+      const step = bossStride(state, boss, speed) * dt;
+      boss.x += (dx / distance) * step;
+      boss.y += (dy / distance) * step;
     }
     boss.facing = dx > 0 ? 1 : -1;
     arenaClamp(boss);

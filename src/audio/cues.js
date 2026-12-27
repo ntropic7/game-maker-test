@@ -195,6 +195,7 @@ const SOUND = {
   practiceReady: 'heatReady',
   liftHint: 'heatReady',
   threadShield: 'scarfSaved',
+  threadCatch: 'hit', // v0.33 다올의 실이 탄을 막았다
   heatShield: 'scarfSaved',
   // v0.18 캐릭터 무기(docs/design/afterlight-v018-roster.md): 새 소리 없이 기존 소리에 잇는다(PM 매핑, 귀로는 못 들어 봤다).
   // 자주 나는 사건(반딧불·포탑 탄)은 사격음, 터지는 사건은 등대 포·폭발 계열, 얼음·번개는 고리·연쇄 소리.

@@ -177,15 +177,13 @@ ${copy.desc ? `        <span class="tr-desc">${uiEsc(copy.desc)}</span>\n` : ''}
 
 // v0.22 마을 첫 안내(설계 §8.4) 한 줄: 가리키는 단추(target)를 읽기 도우미에도 잇는다
 const uiCoachLine = (text, target, tag = 'p') => (text ? `<${tag} class="vl-coach" id="coach-line" data-target="${uiEsc(target || '')}"><i class="vc-point" aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(text)}</span></${tag}>` : '');
-// 첫 훈련 안내가 가리킬 줄: 그 묶음에서 지금 살 수 있는 가장 싼 훈련(없으면 null)
+// 첫 훈련 안내가 가리킬 줄: 그 묶음에서 지금 살 수 있는 맨 위 훈련(없으면 null). 목록은 체력 · 공격력처럼 누구나 쓸 것부터다.
+// v0.33: 가장 싼 것을 가리키면 값이 바뀔 때마다 아래쪽 줄로 옮겨 가 화면이 저절로 내려갔다
 export function uiCoachTrain(profile, view, group = 'common') {
-  let best = null;
-  for (const id of uiTrainIds(profile, group)) {
+  return uiTrainIds(profile, group).find(id => {
     const cost = trainCost(profile, id);
-    if (cost == null || view.shards < cost) continue;
-    if (!best || cost < best.cost) best = { id, cost };
-  }
-  return best ? best.id : null;
+    return cost != null && view.shards >= cost;
+  }) || null;
 }
 // 훈련을 하나라도 배웠나: 배웠으면 "하나 사 보기" 안내는 건너뛴다(v0.21에서 넘어온 플레이어는 이미 안다)
 const uiTrainedAny = profile => Object.values(profile?.meta?.train || {}).some(level => level > 0);
@@ -212,7 +210,7 @@ function uiTrainPanel(profile, view, opts) {
   }).join('');
   const char = UI_CHARS.find(c => c.id === group);
   const note = char ? uiFill(T.charNote, { name: char.name }) : GROWTH_COPY.buildings.training.role;
-  // v0.22 마을 첫 안내(§8.4): 살 수 있는 가장 싼 훈련 하나를 가리킨다
+  // v0.22 마을 첫 안내(§8.4): 살 수 있는 훈련 하나를 가리킨다
   const coachId = opts.coach === 'train' ? uiCoachTrain(profile, view, group) : null;
   // 안내 줄은 가리키는 줄 바로 위(목록 안)에: 스크롤해도 함께 보인다
   const rows = uiTrainIds(profile, group).map(id => `${id === coachId ? uiCoachLine(uiV22Text('village.firstTrain'), `train-${coachId}`, 'li') : ''}${uiTrainRow(profile, view, id, opts.pending || null, opts.bought || null, id === coachId)}`).join('');
@@ -458,7 +456,13 @@ export function uiVillageMount(host, profile, ctx = {}) {
     const a = line.getBoundingClientRect();
     const b = (target || line).getBoundingClientRect();
     if (a.top >= box.top && b.bottom <= box.bottom) return;
-    body.scrollTop += Math.max(0, Math.min(a.top - box.top - 8, b.bottom - box.bottom + 12));
+    const most = a.top - box.top - 8;
+    let go = Math.max(0, Math.min(most, b.bottom - box.bottom + 12));
+    // 캐릭터 탭 줄이 반만 걸치면 그 줄을 마저 넘긴다
+    const tabs = body.querySelector('.tg-tabs');
+    const past = tabs ? tabs.getBoundingClientRect().bottom - box.top : 0;
+    if (go > 0 && past > go && past - tabs.offsetHeight < go && past <= most) go = past;
+    body.scrollTop += go;
   };
   // 건물 탭: 고른 탭과 점(새로 할 수 있는 게 있는 건물)을 다시 단다
   const renderTabs = () => {

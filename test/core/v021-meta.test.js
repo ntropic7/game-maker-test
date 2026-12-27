@@ -91,8 +91,8 @@ test('훈련 표: 공통 9종(char null) + 캐릭터마다 특기 3종, 단계 �
     assert.equal(item.cost.length, item.max, item.id);
     assert.ok(Boolean(item.mult) !== Boolean(item.add), `${item.id} 효과 하나`);
   }
-  // 공통 훈련을 모두 올리는 데 약 2,600(설계 §2.2)
-  assert.equal(common.reduce((sum, item) => sum + item.cost.reduce((a, b) => a + b, 0), 0), 30850);
+  // 공통 훈련을 모두 올리는 값(v0.33)
+  assert.equal(common.reduce((sum, item) => sum + item.cost.reduce((a, b) => a + b, 0), 0), 37250);
   // 공통 곱 키는 장비 배율 키와 같다(gearMult가 장비 × 훈련으로 곱한다)
   const gearKeys = new Set(Object.values(GEAR_STATS).map(stat => stat.key));
   for (const key of ['damage', 'speed', 'cooldown', 'magnet']) assert.ok(gearKeys.has(key), key);
@@ -432,23 +432,23 @@ test('growth.metaFor → startNight(meta): 훈련 단계, 이미 열린 함께 �
 test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·모자람·최대·모르는 id, 받은 프로필은 그대로(순수)', () => {
   const closed = defaultProfile();
   closed.meta.shards = 2000;
-  assert.deepEqual(pick(buyTraining(closed, 'power'), ['ok', 'reason', 'cost']), { ok: false, reason: 'locked', cost: 200 }, '첫 판 전에는 훈련장이 닫혀 있다');
+  assert.deepEqual(pick(buyTraining(closed, 'power'), ['ok', 'reason', 'cost']), { ok: false, reason: 'locked', cost: 300 }, '첫 판 전에는 훈련장이 닫혀 있다');
   const profile = defaultProfile();
   profile.runs = 1;
-  profile.meta.shards = 1500;
+  profile.meta.shards = 1900;
   const frozen = JSON.stringify(profile);
-  assert.equal(trainCost(profile, 'power'), 200);
-  assert.equal(trainCost(profile, 'pioExtra'), 1200);
+  assert.equal(trainCost(profile, 'power'), 300);
+  assert.equal(trainCost(profile, 'pioExtra'), 1500);
   assert.equal(trainCost(profile, 'nope'), null);
   const a = buyTraining(profile, 'power');
-  assert.deepEqual(pick(a, ['ok', 'cost', 'level']), { ok: true, cost: 200, level: 1 });
-  assert.deepEqual(pick(a.profile.meta, ['shards', 'spentTotal']), { shards: 1300, spentTotal: 200 });
-  assert.equal(trainCost(a.profile, 'power'), 400);
+  assert.deepEqual(pick(a, ['ok', 'cost', 'level']), { ok: true, cost: 300, level: 1 });
+  assert.deepEqual(pick(a.profile.meta, ['shards', 'spentTotal']), { shards: 1600, spentTotal: 300 });
+  assert.equal(trainCost(a.profile, 'power'), 600);
   const b = buyTraining(a.profile, 'dodamExtra');
-  assert.deepEqual(pick(b, ['ok', 'cost']), { ok: true, cost: 1200 });
+  assert.deepEqual(pick(b, ['ok', 'cost']), { ok: true, cost: 1500 });
   assert.equal(b.profile.meta.train.dodamExtra, 1);
   const short = buyTraining(b.profile, 'dodamExtra');
-  assert.deepEqual(pick(short, ['ok', 'cost', 'reason']), { ok: false, cost: 3000, reason: 'shards' });
+  assert.deepEqual(pick(short, ['ok', 'cost', 'reason']), { ok: false, cost: 3500, reason: 'shards' });
   assert.equal(short.profile, b.profile, '못 사면 받은 프로필 그대로');
   const maxed = defaultProfile();
   maxed.runs = 1;
@@ -458,7 +458,7 @@ test('growth.trainCost·buyTraining: 공통·특기 모두, 훈련장 잠김·�
   assert.deepEqual(pick(buyTraining(maxed, 'revive'), ['ok', 'reason']), { ok: false, reason: 'max' });
   assert.deepEqual(pick(buyTraining(maxed, 'nope'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
   assert.equal(JSON.stringify(profile), frozen, '원본 프로필은 바뀌지 않는다');
-  // 모든 훈련을 끝까지(공통 30,850 + 특기 세 캐릭터)
+  // 모든 훈련을 끝까지(공통 37,250 + 특기 세 캐릭터)
   let all = defaultProfile();
   all.runs = 1;
   all.meta.shards = 100000;
@@ -502,8 +502,8 @@ test('growth.affordableCount(공통 + 세 캐릭터 특기 + 풀 수 있는 전�
   profile.meta.shards = 250;
   assert.equal(affordableCount(profile), 0, '훈련장이 닫혀 있으면 0');
   profile.runs = 1;
-  // 250으로 살 수 있는 것: 힘 200 · 발걸음 200 · 끌림 150 · 배움 250 · 등대 돌보기 200 + 특기 멀리 쏘기·넓은 장판·튼튼한 설치 250
-  assert.equal(affordableCount(profile), 8);
+  // 250으로 살 수 있는 것: 끌림 200 · 등대 돌보기 250
+  assert.equal(affordableCount(profile), 2);
   profile.meta.shards = 3000;
   profile.meta.weapons.daol.found = ['moonHalo'];
   const cheap = META.train.filter(item => item.cost[0] <= 3000).length;

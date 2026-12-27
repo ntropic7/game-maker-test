@@ -46,7 +46,7 @@ export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 �
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태웁니다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태우고 탄을 막습니다' },
   { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
@@ -137,7 +137,7 @@ export function uiStartBlock(profile, selected, opts = {}) {
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
-      ${uiStepPick(profile, { night, step })}
+      ${uiStepPick(profile, { night, step, char: char.id })}
       ${uiStartShopRow(opts.cart)}
       <div class="start-row">
         <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>

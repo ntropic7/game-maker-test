@@ -53,7 +53,9 @@ function step(state, seconds, input = { x: 0, y: 0 }) {
   }
   return events;
 }
-const dummy = (state, x, y, extra = {}) => spawnEnemy(state, 'moth', x, y, { ...FROZEN, hp: HP, maxHp: HP, ...extra });
+const dummy = (state, x, y, extra = {}, kind = 'moth') => spawnEnemy(state, kind, x, y, { ...FROZEN, hp: HP, maxHp: HP, ...extra });
+// v0.33 다올과 도담은 나방을 밀어낸다(config MOTH_PUSH). 밟고 지나갈 과녁은 밀리지 않는 돌덩이로 세운다
+const post = (state, x, y, extra = {}) => dummy(state, x, y, extra, 'lump');
 const lost = enemy => HP - enemy.hp;
 
 test('v0.27 갈래 목록: 무기 12종마다 둘째 진화가 하나씩, 짝 장비 · 캐릭터는 첫째와 같고 이름은 24개가 모두 다르다', () => {
@@ -202,7 +204,7 @@ test('다올 질긴 빛실: 실이 훨씬 오래 남고, 걸린 적은 잠깐 �
   plain.cards.owned.silk = 5;
   const state = withForm('daol', 'silk');
   assert.ok(threadLife(state) > threadLife(plain) * 1.5);
-  const enemy = dummy(state, OPEN.x + 60, OPEN.y, { speed: 60 });
+  const enemy = post(state, OPEN.x + 60, OPEN.y);
   step(state, 1.2, { x: 1, y: 0 });
   assert.ok(enemy.silkUntil > 0, '실에 감겼다');
 });
@@ -228,8 +230,8 @@ test('다올 불기둥: 장판 안 적에게 불기둥이 주기마다 솟는다
 
 test('다올 번지는 얼음: 언 적 둘레의 적이 차례로 언다(장판 밖까지)', () => {
   const state = withForm('daol', 'iceField');
-  dummy(state, OPEN.x + 60, OPEN.y + 60);
-  const outside = [76, 150, 224].map(d => dummy(state, OPEN.x + 60 + d, OPEN.y + 60));
+  post(state, OPEN.x + 60, OPEN.y + 60);
+  const outside = [76, 150, 224].map(d => post(state, OPEN.x + 60 + d, OPEN.y + 60));
   const events = [...layField(state), ...step(state, 2)];
   const spreads = events.filter(e => e.type === 'iceSpread');
   assert.ok(spreads.length >= 1, '번짐');
@@ -270,7 +272,7 @@ test('도담 튀는 지뢰: 터진 자리에서 작은 지뢰 넷이 튀어 한 
     // 걸으면 지뢰가 깔린다. 깔린 지뢰 위에 적을 놓는다
     events = events.concat(step(state, 0.5, { x: i % 2 ? 1 : -1, y: 0 }));
     const mine = state.builds.mines[0];
-    if (mine && !state.enemies.some(e => !e.dead)) dummy(state, mine.x + 4, mine.y);
+    if (mine && !state.enemies.some(e => !e.dead)) post(state, mine.x + 4, mine.y);
   }
   const burst = events.find(e => e.type === 'bomblets');
   assert.ok(burst, '지뢰가 갈라졌다');

@@ -116,15 +116,20 @@ export const STAGES = Object.freeze({
   early: Object.freeze({ label: '초반: 하트1·힘2·발걸음1·손놀림1 + 봉인 1', train: Object.freeze({ heart: 1, power: 2, swift: 1, haste: 1 }), seals: 1 }),
   // 설계는 "약 1,000"만 정했다. QA 정의: 초반을 고르게 넓히고 특기 A·B 1단계, 봉인 2까지(1,010).
   // v0.22 §6·§13: 성장 단계에 대장간 ★를 넣는다. 초반 ★0 · 중반 주 무기(MAIN_WEAPON) ★2(160) · 끝 열린 무기 모두 ★5(무기 4개 × 900 + 전설 1,350 = 4,950).
-  // v0.32 새 값에서 단계를 하나씩 깨며 올라갈 때의 성장: 1단계 0 · 2단계 early(약 1,500 엽전) · 3단계 early2(약 3,400) · 4단계 mid0(약 6,000) · 5단계 late(약 11,000)
+  // v0.33 값에서 길을 한 칸씩 갈 때의 성장(시작 아이템에 판마다 150을 쓰는 사람, 처음 닿았을 때 그때까지 번 엽전):
+  // 과수원1 0 · 갯마을1 early0(1,100) · 과수원2 early(2,200) · 갯마을2 early1(2,750) · 과수원3 early2(4,450) · 갯마을3 early3(6,350)
+  // · 과수원4 mid(8,850) · 갯마을4 mid2(11,250) · 과수원5 late(13,650) · 갯마을5 late2(19,400)
+  early1: Object.freeze({ label: '초반 + 끌림1·배움1', train: Object.freeze({ heart: 1, power: 2, swift: 1, haste: 1, reach: 1, study: 1 }), seals: 1 }),
+  early3: Object.freeze({ label: '초반 뒤 + 하트2·발걸음2', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1 }), seals: 1 }),
   early2: Object.freeze({ label: '초반 뒤: 하트1·힘3·발걸음1·손놀림2·끌림1·배움1 + 봉인 1', train: Object.freeze({ heart: 1, power: 3, swift: 1, haste: 2, reach: 1, study: 1 }), seals: 1 }),
   mid0: Object.freeze({ label: '중반 앞: 하트2·힘3·발걸음2·손놀림2·끌림1·배움1 + 특기 A2 + 봉인 2 + 주 무기 ★1', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1, specA: 2 }), seals: 2, forge: Object.freeze({ main: 1 }) }),
   mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  mid2: Object.freeze({ label: '중반 가운데: 하트2·힘4·발걸음2·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
   late: Object.freeze({ label: '중반 뒤: 하트2·힘4·발걸음2·손놀림3·끌림1·배움2·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 3, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
-  // v0.33 두 마을을 번갈아 가는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 갯마을 1단계 early0 · 과수원 5단계 late2 · 갯마을 5단계 late3
-  early0: Object.freeze({ label: '한 마을 깬 뒤: 하트1·힘1·끌림1(약 750)', train: Object.freeze({ heart: 1, power: 1, reach: 1 }), seals: 0 }),
-  late2: Object.freeze({ label: '후반: 하트3·힘4·발걸음3·손놀림3·끌림2·배움3·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2(약 16,000)', train: Object.freeze({ heart: 3, power: 4, swift: 3, haste: 3, reach: 2, study: 3, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
-  late3: Object.freeze({ label: '후반 뒤: late2 + 힘5·등대2·특기 B2 + 주 무기 ★3(약 21,000)', train: Object.freeze({ heart: 3, power: 5, swift: 3, haste: 3, reach: 2, study: 3, beacon: 2, reroll: 1, specA: 2, specB: 2 }), seals: 2, forge: Object.freeze({ main: 3 }) }),
+  // v0.33 두 마을을 번갈아 가는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 갯마을 1단계 early0 · 갯마을 5단계 late2 · 그 뒤 late3
+  early0: Object.freeze({ label: '한 마을 깬 뒤: 하트1·힘1·끌림1(1,100)', train: Object.freeze({ heart: 1, power: 1, reach: 1 }), seals: 0 }),
+  late2: Object.freeze({ label: '후반: 하트3·힘4·발걸음3·손놀림3·끌림2·배움3·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2(19,400)', train: Object.freeze({ heart: 3, power: 4, swift: 3, haste: 3, reach: 2, study: 3, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  late3: Object.freeze({ label: '후반 뒤: late2 + 힘5·등대2·특기 B2 + 주 무기 ★3(24,800)', train: Object.freeze({ heart: 3, power: 5, swift: 3, haste: 3, reach: 2, study: 3, beacon: 2, reroll: 1, specA: 2, specB: 2 }), seals: 2, forge: Object.freeze({ main: 3 }) }),
   end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }) }),
   'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
   // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)

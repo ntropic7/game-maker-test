@@ -7,7 +7,7 @@
 // 진화: 별 감기(silk, 장판 안에서 한 번 더 감으면 별 폭발) · 불바다(blaze, 꺼지는 장판이 불 웅덩이를 흩뿌림) · 눈보라·천둥 장판(weapons.js).
 // 옛 실험 thread(피오)는 옛 카드(threadLong·threadSharp·변신 카드)를 그대로 쓴다. 장비 배율(items.gearMult)은 둘 다 받는다.
 // v0.21(Core-W): 무기 5단계(빛실 4·5단계 굵은 실, 얼음 장판 5단계 서리) + 전설 달무리(legend.js: 원을 닫으면 뜬다).
-import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
+import { THREAD, EXPERIMENT, GOLD, PLAYER, OVERDRIVE, SPINES, WEAVER, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { clamp, dist2, pointInPolygon, polygonArea, polygonCentroid } from './math.js';
 import { addLight, openGoldWindows, emit, newId, lineMax, lighthouseRecharge, addOverdrive } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -73,6 +73,7 @@ export function setupThread(state) {
     fields: 0, // 다올: 깐 장판 수
     fieldKills: 0, // 다올: 장판이 태워 쓰러뜨린 수
     trailKills: 0, // 다올: 빛실 화상으로 쓰러뜨린 수
+    caught: 0, // 다올: 실과 장판이 막은 탄
   };
 }
 
@@ -106,6 +107,7 @@ export function updateThread(state, dt) {
   const { player } = state;
   thread.closeCd = Math.max(0, thread.closeCd - dt);
   updateThreadEffects(state, dt);
+  catchShots(state);
   if (state.phase !== 'playing') {
     thread.near = 0;
     thread.hx = player.x;
@@ -139,6 +141,25 @@ export function updateThread(state, dt) {
   thread.hy = player.y;
   updateLoopPreview(state, dt, headD);
   updateGuide(state, dt);
+}
+
+// v0.33 다올의 실은 날아오는 것을 막는다: 실에 닿거나 장판 안에 들어온 탄(가시 · 진주 · 물)은 사라진다.
+// 막 지나온 자리(머리에서 catchFrom 안)는 막지 않는다: 앞에서 오는 탄은 피하고, 뒤에서 오는 탄은 실이 막는다. 둘레를 한 바퀴 돌면 벽이 된다.
+function catchShots(state) {
+  const shots = state.enemyShots;
+  if (state.experiment !== 'weaver' || !shots || !shots.length) return;
+  const { points, loops } = state.thread;
+  const head = points[points.length - 1].d - WEAVER.catchFrom;
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const shot = shots[i];
+    const reach = WEAVER.trailRange + (shot.r || SPINES.r);
+    let hit = loops.some(ring => dist2(shot.x, shot.y, ring.cx, ring.cy) < ring.r * ring.r && pointInPolygon(shot.x, shot.y, ring.poly));
+    for (let k = 0; !hit && k < points.length && points[k].d < head; k++) hit = dist2(shot.x, shot.y, points[k].x, points[k].y) < reach * reach;
+    if (!hit) continue;
+    shots.splice(i, 1);
+    state.stats.exp.caught += 1;
+    emit(state, 'threadCatch', { x: shot.x, y: shot.y });
+  }
 }
 
 // 빛실 엉킴: 실 점(12 간격으로 확인)에 닿은 나방은 0.25초 동안 거의 못 움직인다(닿아 있는 동안 계속 갱신).

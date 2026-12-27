@@ -128,6 +128,11 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
         addTrauma(camera, 0.22);
         return true;
       }
+      case 'threadCatch': { // v0.33 실이 탄을 막았다: 닿은 자리가 짧게 번쩍이고 조각이 튄다
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 4, endSize: 14, life: 0.18, color: '#fff0b8', width: 3.5 });
+        particles.burst(event.x, event.y, 4, { kind: 'spark', color: '#fff6d8', speed: 130, life: 0.26, size: 2.2 });
+        return true;
+      }
       case 'threadShield':
         strikes.strike(event.x, event.y - 22, 34, 'light', { power: 0.6, ground: false, dust: 0 });
         return true;

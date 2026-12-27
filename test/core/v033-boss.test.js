@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP } from '../../src/core/sim.js';
 import { stepNight, drainEvents } from '../../src/core/sim.js';
-import { BOSS_SPECIAL, STAGE_STEPS } from '../../src/core/config.js';
+import { BOSSES, BOSS_SPECIAL, STAGE_STEPS } from '../../src/core/config.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { bossTitle } from '../../src/core/bossSpecial.js';
@@ -18,10 +18,10 @@ const KINDS = ['kingBurr', 'queenSpider', 'beetle'];
 const OPEN = { x: 800, y: 1500 };
 
 function fight(kind, step, { seed = 5, options = {} } = {}) {
-  const state = quietNight({ seed, firstNight: false, step, difficulty: step === 5 ? 'deep' : 'normal', experiment: 'bullets' });
+  const state = quietNight({ seed, firstNight: false, night: BOSSES[kind].night, step, difficulty: step === 5 ? 'deep' : 'normal', experiment: 'bullets' });
   state.lighthouse.hp = state.lighthouse.maxHp = 1e6;
   let boss;
-  if (kind === 'beetle') {
+  if (BOSSES[kind].last) {
     spawnBoss(state);
     boss = state.boss;
     placePlayer(state, LH.x + 40, LH.y + 200);
@@ -47,6 +47,28 @@ function run(state, seconds, { each = null, stop = null, hearts = true } = {}) {
   return out;
 }
 const specials = events => events.filter(e => e.type === 'bossSpecial').map(e => e.id);
+
+// 고치기 전: 셋 중 하나는 보스가 화면 밖(옆으로 245~437)에 있을 때 특기가 시작됐다. 밤송이는 떨어지는데 왕밤송이가 안 보였다
+test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸음만큼 빠르게 따라온다', () => {
+  for (const [kind, step] of [['kingBurr', 3], ['queenSpider', 5], ['beetle', 3], ['kingCrab', 3], ['kingOcto', 2], ['imugi', 3]]) {
+    const { state, boss } = fight(kind, step);
+    run(state, 6, { stop: () => boss.state !== 'enter' });
+    if (BOSSES[kind].last) Object.assign(boss, { x: LH.x - 160, y: LH.y + 60 });
+    const from = { x: boss.x, y: boss.y };
+    Object.assign(boss, { spCd: 0, state: 'walk', timer: 0 });
+    for (const key of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd', 'chargeTimer', 'ashTimer', 'slamCd', 'dashCd', 'riseCd', 'passCd', 'spitCd']) if (key in boss) boss[key] = 99;
+    // 옆으로 280 떨어져 서 있는다(맵 가운데 쪽으로)
+    const side = from.x < state.world.width / 2 ? 1 : -1;
+    const stand = () => { state.player.x = from.x + side * 280; state.player.y = from.y; };
+    stand();
+    assert.deepEqual(specials(run(state, 0.3, { each: stand })), [], `${kind}: 안 보이면 시작하지 않는다`);
+    const gone = Math.hypot(boss.x - from.x, boss.y - from.y);
+    assert.ok(gone > 0.3 * BOSS_SPECIAL.rush * 0.8, `${kind}: 달려온다 ${Math.round(gone)}`);
+    const events = run(state, 3, { each: stand, stop: e => e.type === 'bossSpecial' });
+    assert.equal(specials(events).length, 1, `${kind}: 화면에 들어오면 쓴다`);
+    assert.ok(Math.abs(events.find(e => e.type === 'bossSpecial').x - state.player.x) <= BOSS_SPECIAL.seen[0] + 4, kind);
+  }
+});
 
 test('보스 셋 모두 단계마다 제 특기가 하나씩, 열둘이 서로 다르다', () => {
   const all = KINDS.flatMap(kind => BOSS_SPECIAL.byStep[kind]);

@@ -245,7 +245,7 @@ const GROWTH_COPY = gcFreeze({
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
-    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', pearls: '진주', boss: '마지막 보스', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
+    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', pearls: '진주', boss: '마지막 보스', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', heroFirst: '새 캐릭터 클리어', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
     // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',
@@ -1185,7 +1185,10 @@ const STEP_PACKS = Object.freeze({
 const BOSS_SPECIAL = Object.freeze({
   first: 2.2,
   every: 9.5,
-  reach: 470, // 피오가 이보다 멀면 기다린다
+  // 폰 화면은 가로 440 × 세로 888이고 늘 내가 가운데다: 옆으로 220만 떨어져도 보스가 안 보인다. 안 보이는 보스가 특기를 쓰면 누가 하는 일인지 모른다
+  // (고치기 전에는 셋 중 하나가 화면 밖에서 시작했고, 싸우는 동안 보스가 보이는 시간이 60%였다)
+  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기를 시작한다
+  rush: 190, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185). 화면에 들어오면 제 걸음으로 돌아온다
   rest: 0.95, // 특기가 끝난 뒤 숨 고르는 시간(때릴 틈)
   byStep: Object.freeze({
     kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
@@ -1238,17 +1241,17 @@ const SHORE_BOSS = Object.freeze({
     dashEvery: 8.5, dashFirst: 5, dashWarn: 1.15, dashRange: 470, dashLen: 500, dashRun: 2.1, dashHalf: 60, recover: 0.8, // 옆걸음 돌진: 끝까지 갔다가 되돌아온다
   }),
   kingOcto: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 190, reach: 560, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, reach: 560, phase2At: 0.5, mothScale: 0.5,
     riseEvery: 6.8, riseFirst: 2.2, riseWarn: 1.0, riseR: 42, riseCount: 3, riseCount2: 5, riseNear: Object.freeze([100, 175]), // 솟는 다리: 땅에서 다리가 솟고
     slapAfter: 0.35, slapWarn: 1.05, slapLen: 235, slapHalf: 19, // 솟은 다리가 나를 겨눠 쓰러진다
     fanEvery: 9, fanFirst: 5.5, fanWarn: 1.05, fanArms: 3, fanSpread: 0.5, fanLen: 430, fanHalf: 27, fanAgain: 0.95, recover: 0.8, // 다리 내려치기: 몸에서 부채꼴로(반쯤 다치면 사이사이로 한 번 더)
   }),
 });
 const IMUGI = Object.freeze({
-  hp: 12500, keep: 205, speed: 54, swim: 1.3, // 물이 찬 동안은 빠르다. 장수풍뎅이와 같은 체력(봇: 지나간 뒤 가까이 솟아 얹히게 하고 나서 9500이면 40~52초로 너무 짧았다)
+  hp: 12500, keep: 180, speed: 54, swim: 1.3, // 물이 찬 동안은 빠르다. 장수풍뎅이와 같은 체력(봇: 지나간 뒤 가까이 솟아 얹히게 하고 나서 9500이면 40~52초로 너무 짧았다)
   passEvery: 8, passFirst: 3.2, sink: 0.55, passWarn: 1.2, passAgain: 1.0, passFrom: 400, passLen: 820, passRun: 1.05, half: 50, tail: 400, // 긴 몸으로 지나가기: 잠수 → 띠 예고 → 머리부터 꼬리까지 지나간다
   spitEvery: 5.6, spitFirst: 5.5, spitWarn: 0.95, spitGap: 0.62, spitCount: 5, spitSpread: 0.3, spitWaves: 1, spitWaves2: 3, spitSpeed: 195, spitR: 12, spitLife: 2.8, // 물대포: 부채꼴 물덩이
-  near: 190, far: 290, chase: 2.5, beach: 2.4, recover: 0.9, stunTime: 3, // 지나간 뒤 솟는 거리, 이보다 멀면 chase초 뒤 다시 지나와 따라잡는다, 마른 땅에 솟아 얹힌 시간, 물이 빠질 때 얹힌 시간
+  near: 180, far: 290, chase: 2.5, beach: 2.4, recover: 0.9, stunTime: 3, // 지나간 뒤 솟는 거리, 이보다 멀면 chase초 뒤 다시 지나와 따라잡는다, 마른 땅에 솟아 얹힌 시간, 물이 빠질 때 얹힌 시간
 });
 // 막 보스 여섯: last = 마지막 보스(state.boss), 나머지는 중간 보스(적 목록 안의 특별한 적)
 const BOSSES = Object.freeze({
@@ -1464,11 +1467,13 @@ const WEAVER = Object.freeze({
   trailBossScale: 0.5,
   fieldBossScale: 1.0, // 장판 안 보스: 초당 피해 × 1.0(껍질 무시). v0.19 QA 1.5 → 1.0(다올 보스전이 다른 캐릭터의 1/4)
   shieldAt: Infinity, // 빛실 방패(실이 이만큼 길면 맞을 때 하트 대신 실이 끊어진다). 탐침: 600이어도 효과 미미 → 끔
-  // 빛 결계: 다올 곁 34 안으로 들어온 나방은 초당 140으로 밀려난다(장판 캐릭터는 자리를 다스린다).
-  // 탐침: 결계 없이는 사람형 봇이 2~3분에 나방 접촉으로 쓰러졌다. 나방이 둘레에 모이면 한 바퀴 감아 한꺼번에 잡는다.
-  repelRadius: 34,
-  repelSpeed: 140,
+  // v0.33 실과 장판은 날아오는 탄(가시 · 진주 · 물)을 막는다. 머리에서 이만큼 지난 실부터: 앞에서 오는 탄은 피해야 하고, 뒤에서 오는 탄은 실이 막는다
+  catchFrom: 34,
 });
+// 나방이 몸에 붙지 못하게 밀어내는 캐릭터(멀리서 쏘지 않는 둘): 몸에서 radius 안에 들어온 나방을 초당 speed로 민다.
+// v0.33 다올 34 · 140 → 46 · 185, 도담도 함께. 피오처럼 앞을 쓸지 못해 하트를 두 배로 잃었다(봇 25판씩: 피오 6.4 · 다올 11.8 · 도담 11.5개).
+// 도담은 이 자리에 멈춘 나방이 망치에 닿는다. 결과는 docs/qa/afterlight-v033-balance.md
+const MOTH_PUSH = Object.freeze({ radius: 46, speed: 185, heroes: Object.freeze(['weaver', 'builder']) });
 
 // ── v0.18 캐릭터와 무기: 피오(탄막, 실험 없음) · 다올(장판, weaver) · 도담(설치, builder). docs/design/afterlight-v018-roster.md ──
 // 캐릭터 = 싸우는 방식, 무기 = 그 방식 안의 다양화. 새 무기는 레벨업 카드로 얻고 1~3단계로 오른다. 수치는 모두 가정치(QA 봇 조정).
@@ -1770,9 +1775,11 @@ const META = Object.freeze({
       orchard: Object.freeze([300, 500, 800, 1200, 2000]),
       shore: Object.freeze([400, 650, 1000, 1500, 2500]),
     }),
+    stepHero: 0.4, // v0.33 이미 깬 밤을 다른 캐릭터로 처음 깨면 위 값의 이만큼(save.stepHeroBonus, 항목 id heroFirst)
   }),
   // v0.32 값(오너 테스트 #11 "상점이 너무 싸. 몇판만 하면 상점템 다 사겠다"): 공통 전부 2,590 → 30,850, 특기 한 명 910 → 11,450.
-  // 한 판에 430(1단계)~1,100(5단계)을 번다: 처음 네댓 판은 판마다 하나, 그 뒤로는 두세 판에 하나씩 산다
+  // v0.33 공통 30,850 → 37,250, 특기 11,450 → 13,750: 길이 생겨 밤마다 첫 클리어 보너스와 진주가 더해졌다. 그대로 두면 다섯 판에 열네 칸이었다.
+  // 이 값이면 첫 판 뒤에 셋, 다섯 판에 열하나, 다 사는 데 40판쯤이다(다른 게임: 처음에는 판마다 1~3개, 다 사는 데 30~60판. docs/research/afterlight-v033-benchmark.md)
   // §2.2 공통 훈련(char null, 세 캐릭터 모두) + §2.2b 캐릭터 특기(char, 그 캐릭터 판에서만): 화면 순서대로.
   // cost[i] = (i+1)단계로 올리는 값, per = 한 단계 효과. 효과는 둘 중 하나:
   // - mult: state.meta.mult[키] = 1 + 단계 × per(단계마다 더한다: 힘 5단계 = ×1.4, 음수 = 짧아짐). 장비와는 곱으로 쌓인다.
@@ -1780,27 +1787,27 @@ const META = Object.freeze({
   // - add: state.meta.add[키] = 단계 × per. hearts 최대 하트 · beacon 등대 불빛 최대 · rerolls 다시 뽑기 · revives 일어서기(meta.applyMeta가 바로 반영),
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
-    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([400, 1000, 2400]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([200, 400, 800, 1500, 2800]), mult: 'damage', per: 0.08 }),
-    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([200, 450, 900, 1800]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'cooldown', per: -0.04 }),
-    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([150, 350, 750]), mult: 'magnet', per: 0.2 }),
-    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([250, 550, 1100, 2200]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([200, 500, 1200]), add: 'beacon', per: 5 }),
-    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([600, 1800]), add: 'rerolls', per: 1 }),
-    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([3500]), add: 'revives', per: 1 }),
+    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([600, 1300, 2800]), add: 'hearts', per: 1 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([300, 600, 1100, 2100]), mult: 'speed', per: 0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([200, 450, 900]), mult: 'magnet', per: 0.2 }),
+    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([350, 700, 1400, 2600]), mult: 'light', per: 0.08 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([800, 2200]), add: 'rerolls', per: 1 }),
+    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([4000]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)
-    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'pioCooldown', per: -0.05 }),
-    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'pioRange', per: 0.08 }),
-    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([1200, 3000]), add: 'pioExtra', per: 1 }),
+    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'pioCooldown', per: -0.05 }),
+    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'pioRange', per: 0.08 }),
+    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([1500, 3500]), add: 'pioExtra', per: 1 }),
     // §2.2b 다올: 긴 실(빛실 시간 +8%) · 넓은 장판(장판 반경 +6%) · 장판 하나 더(장판 최대 +1, 단계마다)
-    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'daolThread', per: 0.08 }),
-    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'daolField', per: 0.06 }),
-    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([1200, 3000]), add: 'daolExtra', per: 1 }),
+    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'daolThread', per: 0.08 }),
+    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'daolField', per: 0.06 }),
+    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([1500, 3500]), add: 'daolExtra', per: 1 }),
     // §2.2b 도담: 손빠름(설치 준비 −6%) · 튼튼한 설치(설치물 지속 +10%) · 하나 더(1단계 포탑 최대 +1, 2단계 토템·지뢰 최대 +1)
-    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'dodamReady', per: -0.06 }),
-    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'dodamLife', per: 0.1 }),
-    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([1200, 3000]), add: 'dodamExtra', per: 1 }),
+    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'dodamReady', per: -0.06 }),
+    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'dodamLife', per: 0.1 }),
+    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([1500, 3500]), add: 'dodamExtra', per: 1 }),
   ]),
   // D6 부엉이 둥지(§10.2): 부엉이가 가장자리 밖으로 채 간 봉인·주민은 가장자리 안쪽 inset 자리 둥지에 life초 남는다(닿으면 되찾는다)
   nest: Object.freeze({ life: 25, inset: 40 }),
@@ -1842,21 +1849,22 @@ const META = Object.freeze({
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.
 // 앞의 넷은 언제나 팔고, 장비 일곱(gear)은 도전 과제를 달성하면 팔기 시작한다(achievements.js reward.gift). 넣는 곳은 core/loadout.js
-// 값: 한 판에 버는 엽전(430~1,100)의 1/4~1/2. 레벨 하나 값어치가 100~125쯤이 되게 맞췄다
+// 값(v0.33): 무기 · 레벨 · 다시 뽑기 셋이 210이다. 2단계부터 한 판에 버는 엽전의 1/4~1/3(1단계는 절반이 안 된다). v0.32에서는 500이라 사고 나면 남는 것이 없었다.
+// 봇으로 잰 4단계 열두 판: 빈손 5승, 무기 + 레벨 + 다시 뽑기 8승, 장화 + 기름 + 패딩 8승, 부활 하나만 6승(docs/qa/afterlight-v033-balance.md)
 const START_SHOP = Object.freeze({
   max: 3,
   list: Object.freeze([
-    Object.freeze({ id: 'startWeapon', price: 150 }), // 시작할 때 무기를 하나 더 고른다
-    Object.freeze({ id: 'startLevel', price: 250, to: 3 }), // to 레벨에서 시작한다(카드 창이 그만큼 먼저 열린다)
-    Object.freeze({ id: 'startReroll', price: 100, n: 3 }), // 다시 뽑기 +n
-    Object.freeze({ id: 'startRevive', price: 500, n: 1 }), // 일어서기 +n
-    Object.freeze({ id: 'boots', price: 120, gear: true }),
-    Object.freeze({ id: 'bell', price: 80, gear: true }),
-    Object.freeze({ id: 'flint', price: 120, gear: true }),
-    Object.freeze({ id: 'oil', price: 120, gear: true }),
-    Object.freeze({ id: 'bigEmber', price: 100, gear: true }),
-    Object.freeze({ id: 'bottle', price: 80, gear: true }),
-    Object.freeze({ id: 'coat', price: 150, gear: true }),
+    Object.freeze({ id: 'startWeapon', price: 70 }), // 시작할 때 무기를 하나 더 고른다
+    Object.freeze({ id: 'startLevel', price: 100, to: 3 }), // to 레벨에서 시작한다(카드 창이 그만큼 먼저 열린다)
+    Object.freeze({ id: 'startReroll', price: 40, n: 3 }), // 다시 뽑기 +n
+    Object.freeze({ id: 'startRevive', price: 200, n: 1 }), // 일어서기 +n
+    Object.freeze({ id: 'boots', price: 60, gear: true }),
+    Object.freeze({ id: 'bell', price: 40, gear: true }),
+    Object.freeze({ id: 'flint', price: 60, gear: true }),
+    Object.freeze({ id: 'oil', price: 60, gear: true }),
+    Object.freeze({ id: 'bigEmber', price: 50, gear: true }),
+    Object.freeze({ id: 'bottle', price: 40, gear: true }),
+    Object.freeze({ id: 'coat', price: 80, gear: true }),
   ]),
   keep: 60, // 멈춤의 "처음부터"를 이 시각(초) 안에 누르면 산 것을 그대로 들고 다시 시작한다
 });
@@ -8678,6 +8686,7 @@ function setupThread(state) {
     fields: 0, // 다올: 깐 장판 수
     fieldKills: 0, // 다올: 장판이 태워 쓰러뜨린 수
     trailKills: 0, // 다올: 빛실 화상으로 쓰러뜨린 수
+    caught: 0, // 다올: 실과 장판이 막은 탄
   };
 }
 
@@ -8711,6 +8720,7 @@ function updateThread(state, dt) {
   const { player } = state;
   thread.closeCd = Math.max(0, thread.closeCd - dt);
   updateThreadEffects(state, dt);
+  catchShots(state);
   if (state.phase !== 'playing') {
     thread.near = 0;
     thread.hx = player.x;
@@ -8744,6 +8754,25 @@ function updateThread(state, dt) {
   thread.hy = player.y;
   updateLoopPreview(state, dt, headD);
   updateGuide(state, dt);
+}
+
+// v0.33 다올의 실은 날아오는 것을 막는다: 실에 닿거나 장판 안에 들어온 탄(가시 · 진주 · 물)은 사라진다.
+// 막 지나온 자리(머리에서 catchFrom 안)는 막지 않는다: 앞에서 오는 탄은 피하고, 뒤에서 오는 탄은 실이 막는다. 둘레를 한 바퀴 돌면 벽이 된다.
+function catchShots(state) {
+  const shots = state.enemyShots;
+  if (state.experiment !== 'weaver' || !shots || !shots.length) return;
+  const { points, loops } = state.thread;
+  const head = points[points.length - 1].d - WEAVER.catchFrom;
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const shot = shots[i];
+    const reach = WEAVER.trailRange + (shot.r || SPINES.r);
+    let hit = loops.some(ring => dist2(shot.x, shot.y, ring.cx, ring.cy) < ring.r * ring.r && pointInPolygon(shot.x, shot.y, ring.poly));
+    for (let k = 0; !hit && k < points.length && points[k].d < head; k++) hit = dist2(shot.x, shot.y, points[k].x, points[k].y) < reach * reach;
+    if (!hit) continue;
+    shots.splice(i, 1);
+    state.stats.exp.caught += 1;
+    emit(state, 'threadCatch', { x: shot.x, y: shot.y });
+  }
 }
 
 // 빛실 엉킴: 실 점(12 간격으로 확인)에 닿은 나방은 0.25초 동안 거의 못 움직인다(닿아 있는 동안 계속 갱신).
@@ -11399,7 +11428,7 @@ function updateEnemies(state, dt) {
   const vortex = state.lighthouse.vortex && state.t < state.lighthouse.vortex.until ? state.lighthouse.vortex : null;
   if (state.lighthouse.vortex && !vortex) state.lighthouse.vortex = null;
   const follow2 = GOLD.followRadius * GOLD.followRadius;
-  const weaverRepel = state.experiment === 'weaver' && state.phase === 'playing';
+  const pushMoths = state.phase === 'playing' && MOTH_PUSH.heroes.includes(state.experiment);
   // v0.19 허수아비(도담 설치물): 그 둘레의 적은 허수아비를 노린다. 허수아비는 도담 판(state.builds)에만 있다.
   const taunting = Boolean(state.builds);
   updateWebs(state, dt); // v0.21 거미줄 판 나이 먹이기
@@ -11449,13 +11478,13 @@ function updateEnemies(state, dt) {
     const taunt = taunting && !enemy.carrying ? tauntAt(state, enemy.x, enemy.y) : null;
     if (taunting) enemy.taunted = Boolean(taunt);
     steerEnemy(state, enemy, dt, taunt, light2);
-    // v0.17 다올의 빛 결계: 곁 34 안으로 들어온 나방을 밀어낸다(피오가 달려들면 여전히 닿는다).
-    if (weaverRepel && kind === 'moth') {
+    // v0.17 다올 · v0.33 도담: 몸 가까이 온 나방을 밀어낸다(내가 달려들면 여전히 닿는다)
+    if (pushMoths && kind === 'moth') {
       const rx = enemy.x - player.x;
       const ry = enemy.y - player.y;
       const rd = Math.hypot(rx, ry) || 1;
-      if (rd < WEAVER.repelRadius) {
-        const push = Math.min(WEAVER.repelRadius - rd, WEAVER.repelSpeed * dt);
+      if (rd < MOTH_PUSH.radius) {
+        const push = Math.min(MOTH_PUSH.radius - rd, MOTH_PUSH.speed * dt);
         enemy.x += (rx / rd) * push;
         enemy.y += (ry / rd) * push;
       }
@@ -16419,11 +16448,15 @@ const bossTitle = (step, name) => (BOSS_SPECIAL.title[step] ? `${BOSS_SPECIAL.ti
 function specialWait(b, dt, pace) {
   b.spCd = (b.spCd ?? BOSS_SPECIAL.first) - dt * pace;
 }
-// 걷는 중에 차례가 됐으면 시작한다(true). hooks = 그 보스 파일이 맡은 특기 { id: 수치 => 시작했나 }
+// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계)
+const bossSeen = (state, b) => Math.abs(b.x - state.player.x) <= BOSS_SPECIAL.seen[0] && Math.abs(b.y - state.player.y) <= BOSS_SPECIAL.seen[1];
+const bossStride = (state, b, speed) => (bossSeen(state, b) ? speed : Math.max(speed, BOSS_SPECIAL.rush));
+const specialDue = (state, b) => b.spCd <= 0 && specialOf(state, b) !== null;
+// 걷는 중에 차례가 됐고 화면에 보이면 시작한다(true). hooks = 그 보스 파일이 맡은 특기 { id: 수치 => 시작했나 }
 function specialTry(state, b, hooks = {}) {
   const id = specialOf(state, b);
   if (!id) return false;
-  if (b.spCd > 0 || state.phase !== 'playing' || dist2(b.x, b.y, state.player.x, state.player.y) > BOSS_SPECIAL.reach ** 2) return false;
+  if (b.spCd > 0 || state.phase !== 'playing' || !bossSeen(state, b)) return false;
   if (hooks[id]) {
     if (!hooks[id](BOSS_SPECIAL[id])) {
       b.spCd = 0.5;
@@ -16829,7 +16862,7 @@ function queenWalk(state, mb, dt) {
     }
   }
   if (d > spec.keep) {
-    const step = Math.min(d - spec.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    const step = Math.min(d - spec.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }
@@ -16933,7 +16966,7 @@ function inQueenPullLine(state, mb, margin = 0) {
 
 const SB_TAU = Math.PI * 2;
 const sbPace = mb => (mb.enraged ? 1 / ENRAGE.pace : 1);
-const sbStride = (state, mb) => mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t));
+const sbStride = (state, mb) => bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t));
 
 // ───────────────────────── 왕집게 ─────────────────────────
 const crabFields = () => ({ slamCd: SHORE_BOSS.kingCrab.slamFirst, dashCd: SHORE_BOSS.kingCrab.dashFirst, side: 1, turnAt: 0, slams: 0, armX: 0, armY: 0, aim: Math.PI / 2, lane: null });
@@ -17468,7 +17501,7 @@ function midbossWalk(state, mb, dt) {
     return;
   }
   if (d > MIDBOSS.keep) {
-    const step = Math.min(d - MIDBOSS.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    const step = Math.min(d - MIDBOSS.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }
@@ -17633,7 +17666,9 @@ function imugiStep(state, boss, dt, pace, hold) {
       bmSet(boss, 'walk', 0);
       break;
     default:
-      if (boss.timer <= 0) bmSet(boss, 'walk', 0);
+      if (boss.timer > 0) break;
+      if (boss.tired) strand(state, boss);
+      else bmSet(boss, 'walk', 0);
   }
 }
 
@@ -17662,7 +17697,7 @@ function glide(state, boss, dt, pace, hold) {
   boss.facing = dx > 0 ? 1 : -1;
   if (d > IMUGI.keep) {
     const deep = state.tide && state.tide.level > 0.5 ? IMUGI.swim : 1;
-    const step = Math.min(d - IMUGI.keep, IMUGI.speed * deep * Math.max(0.75, fieldSlow(boss, state.t)) * (boss.enraged ? 1.15 : 1) * dt);
+    const step = Math.min(d - IMUGI.keep, bossStride(state, boss, IMUGI.speed * deep) * Math.max(0.75, fieldSlow(boss, state.t)) * (boss.enraged ? 1.15 : 1) * dt);
     boss.x += (dx / d) * step;
     boss.y += (dy / d) * step;
   }
@@ -17671,7 +17706,8 @@ function glide(state, boss, dt, pace, hold) {
   // 멀면 화면 밖이다: 특기나 물대포를 쓰지 않고, 먼저 몸으로 지나와 가까이 솟는다
   const far = d > IMUGI.far;
   if (!far && specialTry(state, boss)) return;
-  if (boss.passCd <= (far ? IMUGI.passEvery - IMUGI.chase : 0)) {
+  // 특기 차례면 지나가기를 미룬다(그러지 않으면 특기 사이가 15초를 넘었다)
+  if (boss.passCd <= (far ? IMUGI.passEvery - IMUGI.chase : 0) && (far || !specialDue(state, boss))) {
     boss.passCd = IMUGI.passEvery;
     boss.passes = boss.phase2 ? 2 : 1;
     boss.airborne = true;
@@ -17715,6 +17751,16 @@ function surface(state, boss, hold) {
   boss.y = clamp(boss.y, boss.radius, state.world.height - boss.radius);
   hold(boss);
   emit(state, 'imugiSurface', { x: boss.x, y: boss.y });
+  // 특기 차례면 솟자마자 쓴다(늘 내 가까이라 보인다). 지쳐서 얹히는 것은 특기가 끝난 뒤다.
+  // 얹힌 뒤로 미루면 그사이 내가 멀어져 다시 지나가기만 했다(특기 사이 15~25초)
+  bmSet(boss, 'walk', 0);
+  if (specialTry(state, boss)) boss.tired = true;
+  else strand(state, boss);
+}
+
+// 마른 땅이면 얹혀서 힘이 빠지고(세 배로 맞는다), 물속이면 숨만 고른다
+function strand(state, boss) {
+  boss.tired = false;
   if (wetAt(state, boss.x, boss.y)) {
     bmSet(boss, 'recover', IMUGI.recover);
     return;
@@ -17959,8 +18005,9 @@ function updateBoss(state, dt) {
     const dy = state.player.y - boss.y;
     const distance = Math.hypot(dx, dy) || 1;
     if (distance > BOSS.keep) {
-      boss.x += (dx / distance) * speed * dt;
-      boss.y += (dy / distance) * speed * dt;
+      const step = bossStride(state, boss, speed) * dt;
+      boss.x += (dx / distance) * step;
+      boss.y += (dy / distance) * step;
     }
     boss.facing = dx > 0 ? 1 : -1;
     arenaClamp(boss);
@@ -44979,6 +45026,11 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
           particles.spawn({ kind: 'spark', x: pts[i].x, y: pts[i].y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110 - 30, size: 2.2, life: 0.3, color: '#fff6d8' });
         }
         addTrauma(camera, 0.22);
+        return true;
+      }
+      case 'threadCatch': { // v0.33 실이 탄을 막았다: 닿은 자리가 짧게 번쩍이고 조각이 튄다
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 4, endSize: 14, life: 0.18, color: '#fff0b8', width: 3.5 });
+        particles.burst(event.x, event.y, 4, { kind: 'spark', color: '#fff6d8', speed: 130, life: 0.26, size: 2.2 });
         return true;
       }
       case 'threadShield':
@@ -72647,6 +72699,7 @@ const SOUND = {
   practiceReady: 'heatReady',
   liftHint: 'heatReady',
   threadShield: 'scarfSaved',
+  threadCatch: 'hit', // v0.33 다올의 실이 탄을 막았다
   heatShield: 'scarfSaved',
   // v0.18 캐릭터 무기(docs/design/afterlight-v018-roster.md): 새 소리 없이 기존 소리에 잇는다(PM 매핑, 귀로는 못 들어 봤다).
   // 자주 나는 사건(반딧불·포탑 탄)은 사격음, 터지는 사건은 등대 포·폭발 계열, 얼음·번개는 고리·연쇄 소리.
@@ -73267,13 +73320,15 @@ function clearRefund(profile) {
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
 // 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
 // { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
-function saveGrowthRun(next, summary, stepUp = null) {
+function saveGrowthRun(next, summary, stepUp = null, heroUp = null) {
   const meta = next.meta;
   const given = summary.shards;
   const run = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
   // v0.32 이 밤을 처음 깼다: 보너스 한 번(v0.33 마을마다 따로)
-  const bonus = stepUp ? stepFirstBonus(stepUp.night, stepUp.cleared) : 0;
-  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', night: stepUp.night, n: stepUp.cleared, amount: bonus }] } : run;
+  // v0.33 이미 깬 밤이라도 이 캐릭터로는 처음이면 작은 보너스
+  const bonus = stepUp ? stepFirstBonus(stepUp.night, stepUp.cleared) : heroUp ? heroUp.bonus : 0;
+  const extra = stepUp ? { id: 'stepFirst', night: stepUp.night, n: stepUp.cleared, amount: bonus } : heroUp ? { id: 'heroFirst', night: heroUp.night, n: heroUp.step, amount: bonus } : null;
+  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, extra] } : run;
   const earned = Math.max(0, Math.floor(shards.total));
   meta.shards += earned;
   meta.earnedTotal += earned;
@@ -73299,18 +73354,38 @@ function saveGrowthRun(next, summary, stepUp = null) {
 // 그 밤을 처음 깼을 때 받는 엽전(시작 화면의 보상 줄도 이것을 읽는다)
 const stepFirstBonus = (night, step) => (META.shards.stepFirst[night] || META.shards.stepFirst.orchard)[step - 1] || 0;
 
+// 깬 밤을 다른 캐릭터로 처음 깼을 때(10 단위)
+const stepHeroBonus = (night, step) => Math.round((stepFirstBonus(night, step) * META.shards.stepHero) / 10) * 10;
+
 // ── v0.27 스테이지 단계 ──
-const stepBlank = () => ({ best: 0, sel: 1 });
+// by = 캐릭터마다 깬 단계 목록(v0.33 밤마다 누구로 깼는지)
+const stepBlank = () => ({ best: 0, sel: 1, by: Object.fromEntries(CHARACTER_IDS.map(id => [id, []])) });
+const stepHeroes = (profile, night, step) => CHARACTER_IDS.filter(id => Boolean(profile.steps?.[night]?.by?.[id]?.includes(step)));
+const STEP_HERO = Object.freeze({ weaver: 'daol', builder: 'dodam' });
+// 저장된 목록을 다듬는다. 목록이 없던 때의 저장은 남아 있는 판 기록에서 찾는다(못 찾은 밤은 비워 둔다)
+function stepByNormalize(raw, id, best) {
+  const saved = raw.steps?.[id]?.by;
+  const lists = Object.fromEntries(CHARACTER_IDS.map(char => [char, new Set()]));
+  const put = (char, n) => { if (lists[char] && Number.isInteger(n) && n >= 1 && n <= best) lists[char].add(n); };
+  if (saved && typeof saved === 'object') {
+    for (const char of CHARACTER_IDS) for (const n of Array.isArray(saved[char]) ? saved[char] : []) put(char, n);
+  } else {
+    for (const run of Array.isArray(raw.history) ? raw.history : []) {
+      if (run && run.result === 'dawn' && (run.night || 'orchard') === id) put(run.char || STEP_HERO[run.experiment] || 'pio', run.step || 1);
+    }
+  }
+  return Object.fromEntries(CHARACTER_IDS.map(char => [char, [...lists[char]].sort((a, b) => a - b)]));
+}
 // 옛 저장(단계 없음): 새벽을 맞은 적이 있으면 1단계를 깬 것, 깊은 밤 새벽이 있으면 5단계까지 깬 것으로 잇는다. 고른 단계는 새로 열린 단계
 function stepNormalize(raw, id) {
   const whole = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.min(STEP_MAX, Math.floor(Number(value)))) : 0);
   const old = raw.steps && raw.steps[id];
   if (old && typeof old === 'object') {
     const best = whole(old.best);
-    return { best, sel: Math.max(1, Math.min(best + 1, STEP_MAX, whole(old.sel) || 1)) };
+    return { best, sel: Math.max(1, Math.min(best + 1, STEP_MAX, whole(old.sel) || 1)), by: stepByNormalize(raw, id, best) };
   }
   const best = whole(raw.deep?.[id]?.clears) > 0 ? STEP_MAX : whole(raw.nights?.[id]?.clears) > 0 ? 1 : 0;
-  return { best, sel: Math.min(STEP_MAX, best + 1) };
+  return { best, sel: Math.min(STEP_MAX, best + 1), by: stepByNormalize(raw, id, best) };
 }
 // ── v0.33 마을을 잇는 길 ── 과수원 1 → 갯마을 1 → 과수원 2 → …(config ROAD).
 // 마을의 s단계는 앞 마을의 s단계를 깼고 모든 마을의 s−1단계를 깼으면 열린다. 이미 깬 밤은 언제든 다시 간다.
@@ -73639,6 +73714,13 @@ function applyRun(profile, summary) {
       weapons: KIT_LATE.filter(id => fresh(KIT_WEAPON_BY_ID[id]) && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
     };
   }
+  // v0.33 이 밤을 누구로 깼는지. 그 밤을 처음 깬 판이면 첫 클리어 보너스가 대신한다
+  const hero = CHARACTER_IDS.includes(summary.character) ? summary.character : 'pio';
+  let heroUp = null;
+  if (summary.result === 'dawn' && step <= steps.best && !steps.by[hero].includes(step)) {
+    steps.by[hero] = [...steps.by[hero], step].sort((a, b) => a - b);
+    if (!stepUp) heroUp = { night, step, char: hero, bonus: stepHeroBonus(night, step) };
+  }
   // 처음 갈 수 있게 된 마을(소리 nightUnlocked)
   const newVillage = NIGHT_IDS.find(id => isUnlocked(next, id) && !openBefore.includes(id));
   const unlockedNow = newVillage ? { id: newVillage, name: nightName(newVillage) } : null;
@@ -73652,8 +73734,8 @@ function applyRun(profile, summary) {
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
-  const growth = saveGrowthRun(next, summary, stepUp);
-  return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, defeatHint, records, night, unlockedNow, found, achievements, growth };
+  const growth = saveGrowthRun(next, summary, stepUp, heroUp);
+  return { stepUp, heroUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, defeatHint, records, night, unlockedNow, found, achievements, growth };
 }
 
 // v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.
@@ -76549,6 +76631,7 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
   let stopped = false;
   let last = -1;
   let scene = null; // 크기가 바뀔 때만 다시 굽는 것
+  const kept = {}; // 마을마다 하나씩 남겨 둔다: 길판에서 마을을 오갈 때 다시 굽지 않는다
   let shown = char();
   let popAt = -9;
   const t0 = performance.now();
@@ -76566,8 +76649,11 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     const place = TT_PLACE[at];
     const key = `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}`;
     if (scene && scene.key === key) return scene;
-    canvas.width = Math.round(w * px);
-    canvas.height = Math.round(h * px);
+    if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) {
+      canvas.width = Math.round(w * px);
+      canvas.height = Math.round(h * px);
+    }
+    if (kept[at] && kept[at].key === key) return (scene = kept[at]);
     const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
     stage.style.setProperty('--u', Math.min(tall / TT_TALL * 0.62, w / 235).toFixed(3)); // 주민의 배율(ui.js .villager)
     stage.classList.toggle('low', tall < TT_LOW);
@@ -76607,7 +76693,7 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     dark.addColorStop(1, 'rgba(7,14,24,0.86)');
     g.fillStyle = dark;
     g.fillRect(0, feet - 6, w, h - feet + 6);
-    scene = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
+    scene = kept[at] = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
     return scene;
   }
 
@@ -79196,6 +79282,18 @@ function uiStepVillage(profile, step, night) {
   if (next && next.step === step) return next.night;
   return stepUnlocked(profile, night, step) ? night : ROAD[0];
 }
+// 이미 깬 밤: 누구로 깼는지. 깬 캐릭터는 체크, 아직인 캐릭터는 처음 깰 때 받는 엽전(다른 캐릭터로 다시 갈 까닭)
+const UI_HERO_ROW = Object.freeze([['pio', 'pio', '피오'], ['daol', 'weaver', '다올'], ['dodam', 'builder', '도담']]);
+function uiStepHeroRow(profile, night, n, char) {
+  const done = stepHeroes(profile, night, n);
+  const bonus = stepHeroBonus(night, n);
+  const label = UI_HERO_ROW.map(([id, , name]) => (done.includes(id) ? `${name} 클리어` : `${name} 첫 클리어 엽전 ${bonus}`)).join(', ');
+  const cells = UI_HERO_ROW.map(([id, face]) => {
+    const won = done.includes(id);
+    return `<span class="sh-cell${won ? ' done' : ''}${id === char ? ' on' : ''}" data-char="${id}"><i class="sh-face">${uiCharFace(face)}</i>${won ? `<i class="sv-mark">${icon('check')}</i>` : `<i class="sh-coin">${uiShardIcon()}</i><b>${uiCount(bonus)}</b>`}</span>`;
+  }).join('');
+  return `<p class="sp-heroes" id="step-heroes" role="img" aria-label="${uiEsc(label)}"><small>클리어</small>${cells}</p>`;
+}
 function uiStepPick(profile, sel) {
   const next = roadNext(profile);
   const many = ROAD.length > 1;
@@ -79236,7 +79334,7 @@ function uiStepPick(profile, sel) {
       <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
-      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
+      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
 }
 // 결과 화면: 길의 다음 칸이 열렸다(save.applyRun의 stepUp { night, cleared, opened: { night, step } | null, embers, weapons })
@@ -79428,7 +79526,7 @@ const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' 
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태웁니다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태우고 탄을 막습니다' },
   { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
 ];
 const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
@@ -79519,7 +79617,7 @@ function uiStartBlock(profile, selected, opts = {}) {
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
-      ${uiStepPick(profile, { night, step })}
+      ${uiStepPick(profile, { night, step, char: char.id })}
       ${uiStartShopRow(opts.cart)}
       <div class="start-row">
         <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>
@@ -80658,15 +80756,13 @@ ${copy.desc ? `        <span class="tr-desc">${uiEsc(copy.desc)}</span>\n` : ''}
 
 // v0.22 마을 첫 안내(설계 §8.4) 한 줄: 가리키는 단추(target)를 읽기 도우미에도 잇는다
 const uiCoachLine = (text, target, tag = 'p') => (text ? `<${tag} class="vl-coach" id="coach-line" data-target="${uiEsc(target || '')}"><i class="vc-point" aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(text)}</span></${tag}>` : '');
-// 첫 훈련 안내가 가리킬 줄: 그 묶음에서 지금 살 수 있는 가장 싼 훈련(없으면 null)
+// 첫 훈련 안내가 가리킬 줄: 그 묶음에서 지금 살 수 있는 맨 위 훈련(없으면 null). 목록은 체력 · 공격력처럼 누구나 쓸 것부터다.
+// v0.33: 가장 싼 것을 가리키면 값이 바뀔 때마다 아래쪽 줄로 옮겨 가 화면이 저절로 내려갔다
 function uiCoachTrain(profile, view, group = 'common') {
-  let best = null;
-  for (const id of uiTrainIds(profile, group)) {
+  return uiTrainIds(profile, group).find(id => {
     const cost = trainCost(profile, id);
-    if (cost == null || view.shards < cost) continue;
-    if (!best || cost < best.cost) best = { id, cost };
-  }
-  return best ? best.id : null;
+    return cost != null && view.shards >= cost;
+  }) || null;
 }
 // 훈련을 하나라도 배웠나: 배웠으면 "하나 사 보기" 안내는 건너뛴다(v0.21에서 넘어온 플레이어는 이미 안다)
 const uiTrainedAny = profile => Object.values(profile?.meta?.train || {}).some(level => level > 0);
@@ -80693,7 +80789,7 @@ function uiTrainPanel(profile, view, opts) {
   }).join('');
   const char = UI_CHARS.find(c => c.id === group);
   const note = char ? uiFill(T.charNote, { name: char.name }) : GROWTH_COPY.buildings.training.role;
-  // v0.22 마을 첫 안내(§8.4): 살 수 있는 가장 싼 훈련 하나를 가리킨다
+  // v0.22 마을 첫 안내(§8.4): 살 수 있는 훈련 하나를 가리킨다
   const coachId = opts.coach === 'train' ? uiCoachTrain(profile, view, group) : null;
   // 안내 줄은 가리키는 줄 바로 위(목록 안)에: 스크롤해도 함께 보인다
   const rows = uiTrainIds(profile, group).map(id => `${id === coachId ? uiCoachLine(uiV22Text('village.firstTrain'), `train-${coachId}`, 'li') : ''}${uiTrainRow(profile, view, id, opts.pending || null, opts.bought || null, id === coachId)}`).join('');
@@ -80939,7 +81035,13 @@ function uiVillageMount(host, profile, ctx = {}) {
     const a = line.getBoundingClientRect();
     const b = (target || line).getBoundingClientRect();
     if (a.top >= box.top && b.bottom <= box.bottom) return;
-    body.scrollTop += Math.max(0, Math.min(a.top - box.top - 8, b.bottom - box.bottom + 12));
+    const most = a.top - box.top - 8;
+    let go = Math.max(0, Math.min(most, b.bottom - box.bottom + 12));
+    // 캐릭터 탭 줄이 반만 걸치면 그 줄을 마저 넘긴다
+    const tabs = body.querySelector('.tg-tabs');
+    const past = tabs ? tabs.getBoundingClientRect().bottom - box.top : 0;
+    if (go > 0 && past > go && past - tabs.offsetHeight < go && past <= most) go = past;
+    body.scrollTop += go;
   };
   // 건물 탭: 고른 탭과 점(새로 할 수 있는 게 있는 건물)을 다시 단다
   const renderTabs = () => {
@@ -81593,7 +81695,7 @@ const UI_INTRO_COPY = {
   weaver: {
     title: '다올',
     kicker: '장판',
-    line: '지나간 길에 적을 태우는 실이 남고, 장판은 저절로 깔립니다. 적을 한 바퀴 두르면 안쪽까지 다 탑니다.',
+    line: '지나간 길에 실이 남아 적을 태우고 탄을 막습니다. 적을 한 바퀴 두르면 안쪽까지 다 탑니다.',
     art: '다올이 나방들을 실로 한 바퀴 두르자 안쪽이 불탑니다',
   },
   builder: {

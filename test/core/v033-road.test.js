@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { META, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
-import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
+import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 
 const run = (night, step, extra = {}) => ({ result: 'dawn', time: 580, banked: 120, night, step, character: 'pio', maxLine: 9, maxBurstKills: 9, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], wicks: 0, event: null, tipsNew: [], kinds: {}, deathCause: null, ...extra });
@@ -80,4 +80,40 @@ test('망가진 저장: 없는 마을 · 안 열린 칸은 고를 수 없고, �
   selectNight(odd, 'orchard', 1);
   assert.deepEqual([odd.night, odd.steps.orchard.sel], ['orchard', 1]);
   assert.ok(stepOpen(odd, 'orchard') >= 1);
+});
+
+test('캐릭터마다 깬 밤: 이미 깬 밤을 다른 캐릭터로 처음 깨면 작은 보너스를 한 번 받는다', () => {
+  const part = (won, id) => won.growth.parts.find(item => item.id === id);
+  const one = applyRun(fresh(), run('orchard', 1));
+  assert.deepEqual(stepHeroes(one.profile, 'orchard', 1), ['pio']);
+  assert.equal(one.heroUp, null, '그 밤을 처음 깬 판은 첫 클리어 보너스만 받는다');
+  assert.ok(part(one, 'stepFirst') && !part(one, 'heroFirst'));
+  const lost = applyRun(one.profile, run('orchard', 1, { character: 'daol', result: 'fallen' }));
+  assert.deepEqual(stepHeroes(lost.profile, 'orchard', 1), ['pio'], '지면 그대로');
+  const two = applyRun(lost.profile, run('orchard', 1, { character: 'daol' }));
+  assert.deepEqual(two.heroUp, { night: 'orchard', step: 1, char: 'daol', bonus: stepHeroBonus('orchard', 1) });
+  assert.equal(part(two, 'heroFirst').amount, stepHeroBonus('orchard', 1));
+  assert.ok(!part(two, 'stepFirst'));
+  assert.equal(two.growth.shards, two.growth.parts.reduce((sum, item) => sum + item.amount, 0), '항목을 더하면 받은 엽전이다');
+  const again = applyRun(two.profile, run('orchard', 1, { character: 'daol' }));
+  assert.equal(again.heroUp, null);
+  assert.ok(!part(again, 'heroFirst'), '두 번째부터는 없다');
+  assert.deepEqual(stepHeroes(again.profile, 'orchard', 1), ['pio', 'daol']);
+  assert.deepEqual(stepHeroes(again.profile, 'shore', 1), [], '마을마다 따로');
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(again.profile))).steps, again.profile.steps, '저장했다 열어도 같다');
+  // 첫 클리어보다 작고 단계가 오를수록 크다
+  for (const night of ROAD) {
+    const list = STAGE_STEPS.map(step => stepHeroBonus(night, step.n));
+    assert.ok(list.every((n, i) => n > 0 && n < stepFirstBonus(night, i + 1) && (!i || n > list[i - 1])), `${night} ${list}`);
+  }
+});
+
+test('저장 잇기: 누구로 깼는지 적지 않던 저장은 남아 있는 판 기록에서 찾는다', () => {
+  const night = (char, step, result = 'dawn', extra = {}) => ({ at: 1, result, char, night: 'orchard', step, ...extra });
+  const old = normalizeProfile({ version: 1, runs: 9, tutorialDone: true, steps: { orchard: { best: 2, sel: 2 } }, history: [night('dodam', 1), night('pio', 2), night('daol', 2, 'fallen'), night('pio', 4)] });
+  assert.deepEqual(stepHeroes(old, 'orchard', 1), ['dodam']);
+  assert.deepEqual(stepHeroes(old, 'orchard', 2), ['pio']);
+  assert.deepEqual(stepHeroes(old, 'orchard', 4), [], '깬 단계보다 높은 칸은 적지 않는다');
+  const odd = normalizeProfile({ version: 1, runs: 9, tutorialDone: true, steps: { orchard: { best: 2, sel: 2, by: { pio: [2, 2, 9, 'x', 1], daol: 'x', nobody: [1] } } } });
+  assert.deepEqual(odd.steps.orchard.by, { pio: [1, 2], daol: [], dodam: [] }, '망가진 목록은 다듬는다');
 });

@@ -13,7 +13,7 @@ import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
 import { addWeb } from './webs.js';
 import { pounceStart } from './bossLeap.js';
-import { specialEnd, specialTry } from './bossSpecial.js';
+import { bossStride, specialEnd, specialTry } from './bossSpecial.js';
 
 const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
 
@@ -153,7 +153,7 @@ function queenWalk(state, mb, dt) {
     }
   }
   if (d > spec.keep) {
-    const step = Math.min(d - spec.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+    const step = Math.min(d - spec.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }

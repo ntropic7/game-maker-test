@@ -812,7 +812,10 @@ export const STEP_PACKS = Object.freeze({
 export const BOSS_SPECIAL = Object.freeze({
   first: 2.2,
   every: 9.5,
-  reach: 470, // 피오가 이보다 멀면 기다린다
+  // 폰 화면은 가로 440 × 세로 888이고 늘 내가 가운데다: 옆으로 220만 떨어져도 보스가 안 보인다. 안 보이는 보스가 특기를 쓰면 누가 하는 일인지 모른다
+  // (고치기 전에는 셋 중 하나가 화면 밖에서 시작했고, 싸우는 동안 보스가 보이는 시간이 60%였다)
+  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기를 시작한다
+  rush: 190, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185). 화면에 들어오면 제 걸음으로 돌아온다
   rest: 0.95, // 특기가 끝난 뒤 숨 고르는 시간(때릴 틈)
   byStep: Object.freeze({
     kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
@@ -865,17 +868,17 @@ export const SHORE_BOSS = Object.freeze({
     dashEvery: 8.5, dashFirst: 5, dashWarn: 1.15, dashRange: 470, dashLen: 500, dashRun: 2.1, dashHalf: 60, recover: 0.8, // 옆걸음 돌진: 끝까지 갔다가 되돌아온다
   }),
   kingOcto: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 190, reach: 560, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, reach: 560, phase2At: 0.5, mothScale: 0.5,
     riseEvery: 6.8, riseFirst: 2.2, riseWarn: 1.0, riseR: 42, riseCount: 3, riseCount2: 5, riseNear: Object.freeze([100, 175]), // 솟는 다리: 땅에서 다리가 솟고
     slapAfter: 0.35, slapWarn: 1.05, slapLen: 235, slapHalf: 19, // 솟은 다리가 나를 겨눠 쓰러진다
     fanEvery: 9, fanFirst: 5.5, fanWarn: 1.05, fanArms: 3, fanSpread: 0.5, fanLen: 430, fanHalf: 27, fanAgain: 0.95, recover: 0.8, // 다리 내려치기: 몸에서 부채꼴로(반쯤 다치면 사이사이로 한 번 더)
   }),
 });
 export const IMUGI = Object.freeze({
-  hp: 12500, keep: 205, speed: 54, swim: 1.3, // 물이 찬 동안은 빠르다. 장수풍뎅이와 같은 체력(봇: 지나간 뒤 가까이 솟아 얹히게 하고 나서 9500이면 40~52초로 너무 짧았다)
+  hp: 12500, keep: 180, speed: 54, swim: 1.3, // 물이 찬 동안은 빠르다. 장수풍뎅이와 같은 체력(봇: 지나간 뒤 가까이 솟아 얹히게 하고 나서 9500이면 40~52초로 너무 짧았다)
   passEvery: 8, passFirst: 3.2, sink: 0.55, passWarn: 1.2, passAgain: 1.0, passFrom: 400, passLen: 820, passRun: 1.05, half: 50, tail: 400, // 긴 몸으로 지나가기: 잠수 → 띠 예고 → 머리부터 꼬리까지 지나간다
   spitEvery: 5.6, spitFirst: 5.5, spitWarn: 0.95, spitGap: 0.62, spitCount: 5, spitSpread: 0.3, spitWaves: 1, spitWaves2: 3, spitSpeed: 195, spitR: 12, spitLife: 2.8, // 물대포: 부채꼴 물덩이
-  near: 190, far: 290, chase: 2.5, beach: 2.4, recover: 0.9, stunTime: 3, // 지나간 뒤 솟는 거리, 이보다 멀면 chase초 뒤 다시 지나와 따라잡는다, 마른 땅에 솟아 얹힌 시간, 물이 빠질 때 얹힌 시간
+  near: 180, far: 290, chase: 2.5, beach: 2.4, recover: 0.9, stunTime: 3, // 지나간 뒤 솟는 거리, 이보다 멀면 chase초 뒤 다시 지나와 따라잡는다, 마른 땅에 솟아 얹힌 시간, 물이 빠질 때 얹힌 시간
 });
 // 막 보스 여섯: last = 마지막 보스(state.boss), 나머지는 중간 보스(적 목록 안의 특별한 적)
 export const BOSSES = Object.freeze({
@@ -1091,11 +1094,13 @@ export const WEAVER = Object.freeze({
   trailBossScale: 0.5,
   fieldBossScale: 1.0, // 장판 안 보스: 초당 피해 × 1.0(껍질 무시). v0.19 QA 1.5 → 1.0(다올 보스전이 다른 캐릭터의 1/4)
   shieldAt: Infinity, // 빛실 방패(실이 이만큼 길면 맞을 때 하트 대신 실이 끊어진다). 탐침: 600이어도 효과 미미 → 끔
-  // 빛 결계: 다올 곁 34 안으로 들어온 나방은 초당 140으로 밀려난다(장판 캐릭터는 자리를 다스린다).
-  // 탐침: 결계 없이는 사람형 봇이 2~3분에 나방 접촉으로 쓰러졌다. 나방이 둘레에 모이면 한 바퀴 감아 한꺼번에 잡는다.
-  repelRadius: 34,
-  repelSpeed: 140,
+  // v0.33 실과 장판은 날아오는 탄(가시 · 진주 · 물)을 막는다. 머리에서 이만큼 지난 실부터: 앞에서 오는 탄은 피해야 하고, 뒤에서 오는 탄은 실이 막는다
+  catchFrom: 34,
 });
+// 나방이 몸에 붙지 못하게 밀어내는 캐릭터(멀리서 쏘지 않는 둘): 몸에서 radius 안에 들어온 나방을 초당 speed로 민다.
+// v0.33 다올 34 · 140 → 46 · 185, 도담도 함께. 피오처럼 앞을 쓸지 못해 하트를 두 배로 잃었다(봇 25판씩: 피오 6.4 · 다올 11.8 · 도담 11.5개).
+// 도담은 이 자리에 멈춘 나방이 망치에 닿는다. 결과는 docs/qa/afterlight-v033-balance.md
+export const MOTH_PUSH = Object.freeze({ radius: 46, speed: 185, heroes: Object.freeze(['weaver', 'builder']) });
 
 // ── v0.18 캐릭터와 무기: 피오(탄막, 실험 없음) · 다올(장판, weaver) · 도담(설치, builder). docs/design/afterlight-v018-roster.md ──
 // 캐릭터 = 싸우는 방식, 무기 = 그 방식 안의 다양화. 새 무기는 레벨업 카드로 얻고 1~3단계로 오른다. 수치는 모두 가정치(QA 봇 조정).
@@ -1397,9 +1402,11 @@ export const META = Object.freeze({
       orchard: Object.freeze([300, 500, 800, 1200, 2000]),
       shore: Object.freeze([400, 650, 1000, 1500, 2500]),
     }),
+    stepHero: 0.4, // v0.33 이미 깬 밤을 다른 캐릭터로 처음 깨면 위 값의 이만큼(save.stepHeroBonus, 항목 id heroFirst)
   }),
   // v0.32 값(오너 테스트 #11 "상점이 너무 싸. 몇판만 하면 상점템 다 사겠다"): 공통 전부 2,590 → 30,850, 특기 한 명 910 → 11,450.
-  // 한 판에 430(1단계)~1,100(5단계)을 번다: 처음 네댓 판은 판마다 하나, 그 뒤로는 두세 판에 하나씩 산다
+  // v0.33 공통 30,850 → 37,250, 특기 11,450 → 13,750: 길이 생겨 밤마다 첫 클리어 보너스와 진주가 더해졌다. 그대로 두면 다섯 판에 열네 칸이었다.
+  // 이 값이면 첫 판 뒤에 셋, 다섯 판에 열하나, 다 사는 데 40판쯤이다(다른 게임: 처음에는 판마다 1~3개, 다 사는 데 30~60판. docs/research/afterlight-v033-benchmark.md)
   // §2.2 공통 훈련(char null, 세 캐릭터 모두) + §2.2b 캐릭터 특기(char, 그 캐릭터 판에서만): 화면 순서대로.
   // cost[i] = (i+1)단계로 올리는 값, per = 한 단계 효과. 효과는 둘 중 하나:
   // - mult: state.meta.mult[키] = 1 + 단계 × per(단계마다 더한다: 힘 5단계 = ×1.4, 음수 = 짧아짐). 장비와는 곱으로 쌓인다.
@@ -1407,27 +1414,27 @@ export const META = Object.freeze({
   // - add: state.meta.add[키] = 단계 × per. hearts 최대 하트 · beacon 등대 불빛 최대 · rerolls 다시 뽑기 · revives 일어서기(meta.applyMeta가 바로 반영),
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
-    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([400, 1000, 2400]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([200, 400, 800, 1500, 2800]), mult: 'damage', per: 0.08 }),
-    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([200, 450, 900, 1800]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'cooldown', per: -0.04 }),
-    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([150, 350, 750]), mult: 'magnet', per: 0.2 }),
-    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([250, 550, 1100, 2200]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([200, 500, 1200]), add: 'beacon', per: 5 }),
-    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([600, 1800]), add: 'rerolls', per: 1 }),
-    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([3500]), add: 'revives', per: 1 }),
+    Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([600, 1300, 2800]), add: 'hearts', per: 1 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([300, 600, 1100, 2100]), mult: 'speed', per: 0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([200, 450, 900]), mult: 'magnet', per: 0.2 }),
+    Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([350, 700, 1400, 2600]), mult: 'light', per: 0.08 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([800, 2200]), add: 'rerolls', per: 1 }),
+    Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([4000]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)
-    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'pioCooldown', per: -0.05 }),
-    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'pioRange', per: 0.08 }),
-    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([1200, 3000]), add: 'pioExtra', per: 1 }),
+    Object.freeze({ id: 'pioRate', char: 'pio', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'pioCooldown', per: -0.05 }),
+    Object.freeze({ id: 'pioReach', char: 'pio', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'pioRange', per: 0.08 }),
+    Object.freeze({ id: 'pioExtra', char: 'pio', max: 2, cost: Object.freeze([1500, 3500]), add: 'pioExtra', per: 1 }),
     // §2.2b 다올: 긴 실(빛실 시간 +8%) · 넓은 장판(장판 반경 +6%) · 장판 하나 더(장판 최대 +1, 단계마다)
-    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'daolThread', per: 0.08 }),
-    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'daolField', per: 0.06 }),
-    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([1200, 3000]), add: 'daolExtra', per: 1 }),
+    Object.freeze({ id: 'daolThread', char: 'daol', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'daolThread', per: 0.08 }),
+    Object.freeze({ id: 'daolField', char: 'daol', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'daolField', per: 0.06 }),
+    Object.freeze({ id: 'daolExtra', char: 'daol', max: 2, cost: Object.freeze([1500, 3500]), add: 'daolExtra', per: 1 }),
     // §2.2b 도담: 손빠름(설치 준비 −6%) · 튼튼한 설치(설치물 지속 +10%) · 하나 더(1단계 포탑 최대 +1, 2단계 토템·지뢰 최대 +1)
-    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([300, 650, 1300, 2600]), mult: 'dodamReady', per: -0.06 }),
-    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([250, 650, 1500]), mult: 'dodamLife', per: 0.1 }),
-    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([1200, 3000]), add: 'dodamExtra', per: 1 }),
+    Object.freeze({ id: 'dodamReady', char: 'dodam', max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'dodamReady', per: -0.06 }),
+    Object.freeze({ id: 'dodamLife', char: 'dodam', max: 3, cost: Object.freeze([350, 800, 1800]), mult: 'dodamLife', per: 0.1 }),
+    Object.freeze({ id: 'dodamExtra', char: 'dodam', max: 2, cost: Object.freeze([1500, 3500]), add: 'dodamExtra', per: 1 }),
   ]),
   // D6 부엉이 둥지(§10.2): 부엉이가 가장자리 밖으로 채 간 봉인·주민은 가장자리 안쪽 inset 자리 둥지에 life초 남는다(닿으면 되찾는다)
   nest: Object.freeze({ life: 25, inset: 40 }),
@@ -1469,21 +1476,22 @@ export const META = Object.freeze({
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.
 // 앞의 넷은 언제나 팔고, 장비 일곱(gear)은 도전 과제를 달성하면 팔기 시작한다(achievements.js reward.gift). 넣는 곳은 core/loadout.js
-// 값: 한 판에 버는 엽전(430~1,100)의 1/4~1/2. 레벨 하나 값어치가 100~125쯤이 되게 맞췄다
+// 값(v0.33): 무기 · 레벨 · 다시 뽑기 셋이 210이다. 2단계부터 한 판에 버는 엽전의 1/4~1/3(1단계는 절반이 안 된다). v0.32에서는 500이라 사고 나면 남는 것이 없었다.
+// 봇으로 잰 4단계 열두 판: 빈손 5승, 무기 + 레벨 + 다시 뽑기 8승, 장화 + 기름 + 패딩 8승, 부활 하나만 6승(docs/qa/afterlight-v033-balance.md)
 export const START_SHOP = Object.freeze({
   max: 3,
   list: Object.freeze([
-    Object.freeze({ id: 'startWeapon', price: 150 }), // 시작할 때 무기를 하나 더 고른다
-    Object.freeze({ id: 'startLevel', price: 250, to: 3 }), // to 레벨에서 시작한다(카드 창이 그만큼 먼저 열린다)
-    Object.freeze({ id: 'startReroll', price: 100, n: 3 }), // 다시 뽑기 +n
-    Object.freeze({ id: 'startRevive', price: 500, n: 1 }), // 일어서기 +n
-    Object.freeze({ id: 'boots', price: 120, gear: true }),
-    Object.freeze({ id: 'bell', price: 80, gear: true }),
-    Object.freeze({ id: 'flint', price: 120, gear: true }),
-    Object.freeze({ id: 'oil', price: 120, gear: true }),
-    Object.freeze({ id: 'bigEmber', price: 100, gear: true }),
-    Object.freeze({ id: 'bottle', price: 80, gear: true }),
-    Object.freeze({ id: 'coat', price: 150, gear: true }),
+    Object.freeze({ id: 'startWeapon', price: 70 }), // 시작할 때 무기를 하나 더 고른다
+    Object.freeze({ id: 'startLevel', price: 100, to: 3 }), // to 레벨에서 시작한다(카드 창이 그만큼 먼저 열린다)
+    Object.freeze({ id: 'startReroll', price: 40, n: 3 }), // 다시 뽑기 +n
+    Object.freeze({ id: 'startRevive', price: 200, n: 1 }), // 일어서기 +n
+    Object.freeze({ id: 'boots', price: 60, gear: true }),
+    Object.freeze({ id: 'bell', price: 40, gear: true }),
+    Object.freeze({ id: 'flint', price: 60, gear: true }),
+    Object.freeze({ id: 'oil', price: 60, gear: true }),
+    Object.freeze({ id: 'bigEmber', price: 50, gear: true }),
+    Object.freeze({ id: 'bottle', price: 40, gear: true }),
+    Object.freeze({ id: 'coat', price: 80, gear: true }),
   ]),
   keep: 60, // 멈춤의 "처음부터"를 이 시각(초) 안에 누르면 산 것을 그대로 들고 다시 시작한다
 });

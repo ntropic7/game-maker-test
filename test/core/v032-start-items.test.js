@@ -28,23 +28,33 @@ test('파는 것: 네 가지는 처음부터, 장비는 도전 과제를 이뤄�
   assert.equal(list.indexOf(locked[0]), list.length - locked.length, '잠긴 것은 뒤로');
   for (const item of locked) assert.ok(item.quest && item.quest.line, `${item.id} 과제`);
   for (const item of list) {
-    assert.ok(item.price >= 80, `${item.id} 값`);
+    assert.ok(item.price >= 40, `${item.id} 값`);
     assert.ok(startItemName(item.id) && startItemLine(item.id, 'pio'), `${item.id} 글`);
   }
 });
 
 test('사기: 출동할 때 엽전을 치르고, 모자라거나 잠긴 것은 못 산다. 다음 판에는 다시 사야 한다', () => {
-  const p = rich(400, { firstDawn: true });
-  assert.equal(startCartCost(['startLevel', 'boots']), 370);
+  const p = rich(200, { firstDawn: true });
+  assert.equal(startCartCost(['startLevel', 'boots']), 160);
   const bought = buyStartItems(p, ['startLevel', 'boots']);
   assert.equal(bought.ok, true);
-  assert.equal(bought.profile.meta.shards, 30);
+  assert.equal(bought.profile.meta.shards, 40);
   assert.deepEqual(bought.profile.startItems.last, ['startLevel', 'boots']);
-  assert.equal(p.meta.shards, 400, '받은 프로필은 그대로');
+  assert.equal(p.meta.shards, 200, '받은 프로필은 그대로');
   assert.equal(buyStartItems(bought.profile, ['startLevel']).ok, false, '엽전 부족');
   assert.deepEqual(startCartFit(p, ['coat', 'startLevel', 'boots']), ['startLevel', 'boots'], '잠긴 패딩은 빠진다');
-  assert.deepEqual(startCartFit(rich(200, { firstDawn: true }), ['startLevel', 'boots']), ['boots'], '못 사는 것은 빠진다');
+  assert.deepEqual(startCartFit(rich(90, { firstDawn: true }), ['startLevel', 'boots']), ['boots'], '못 사는 것은 빠진다');
   assert.equal(startCartFit(rich(9999, { firstDawn: true, noHit: true }), ['startWeapon', 'startLevel', 'startReroll', 'boots']).length, START_SHOP.max);
+});
+
+test('값: 흔한 세 개 묶음이 1단계 한 판에 버는 엽전의 절반을 넘지 않는다(v0.33)', () => {
+  // 1단계를 깬 판이 430~525엽전(봇 · 오너 기록). 4단계는 850쯤이라 1/4이 된다
+  for (const set of [['startWeapon', 'startLevel', 'startReroll'], ['boots', 'oil', 'coat'], ['startLevel', 'boots', 'flint']]) {
+    const cost = startCartCost(set);
+    assert.ok(cost >= 100 && cost <= 240, `${set} ${cost}`);
+  }
+  const dear = START_SHOP.list.map(item => item.price).sort((a, b) => b - a).slice(0, START_SHOP.max).reduce((a, b) => a + b, 0);
+  assert.ok(dear <= 400, `가장 비싼 셋 ${dear}`);
 });
 
 test('효과: 레벨 3 · 무기 하나 더 · 다시 뽑기 · 부활 · 장비', () => {

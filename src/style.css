@@ -1895,7 +1895,7 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 
 /* ── v0.23 「친절한 밤」(UI 팀): 지금 할 일 줄 · 처음 보는 것 카드(멈춤 · 스포트라이트) · 도감 규칙 칸과 몬스터 줄 · 판 기록 복사 ── */
 /* 갯마을 물때(v0.33): 왼쪽 위. 고리가 줄어드는 만큼 때가 지나간다. 지금 할 일 줄과 같은 높이, 줄이 떠도 자리를 옮기지 않는다 */
-.tide-chip { --tide: #59c4e6; position: absolute; left: calc(var(--gut) + 8px + var(--safe-l)); top: calc(var(--safe-t) + var(--band) - var(--ob, 0px)); display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 2px 3px; border-radius: 15px 10px 10px 15px; color: #fff; font-family: var(--font); font-size: 13.5px; font-weight: 800; line-height: 1; white-space: nowrap; text-shadow: var(--txo); background: var(--plate); box-shadow: inset 0 2px 0 rgba(120, 214, 240, 0.7), inset 0 -3px 0 #1c2456, 0 0 0 2.5px var(--ink2), 0 4px 0 0 rgba(14, 10, 32, 0.5); pointer-events: none; }
+.tide-chip { --tide: #59c4e6; position: absolute; left: calc(8px + var(--safe-l)); top: calc(var(--safe-t) + var(--band) - var(--ob, 0px)); display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 2px 3px; border-radius: 15px 10px 10px 15px; color: #fff; font-family: var(--font); font-size: 13.5px; font-weight: 800; line-height: 1; white-space: nowrap; text-shadow: var(--txo); background: var(--plate); box-shadow: inset 0 2px 0 rgba(120, 214, 240, 0.7), inset 0 -3px 0 #1c2456, 0 0 0 2.5px var(--ink2), 0 4px 0 0 rgba(14, 10, 32, 0.5); pointer-events: none; }
 .tide-chip[hidden] { display: none; }
 .hud.obj-on { --ob: 32px; }
 .tide-chip .tc-ring { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(var(--tide) calc(var(--k, 1) * 360deg), #101a40 0); }
@@ -2775,6 +2775,19 @@ button.stb-row:active { transform: translateY(2px); }
 .sp-village.locked .sv-mark { background: none; box-shadow: none; }
 .sp-village.fresh:not(.on) { animation: step-fresh 1.5s ease-in-out infinite; }
 .sp-village:active { transform: translateY(2px); }
+/* 이미 깬 밤: 누구로 깼는지(체크), 아직인 캐릭터는 처음 깰 때 받는 엽전 */
+.sp-heroes { display: flex; align-items: center; gap: 7px; min-height: 29px; margin: 0; font-size: 13px; color: #fff; }
+.sp-heroes small { flex: none; font-size: 13px; font-weight: 700; color: #ffd9a0; }
+.sh-cell { display: inline-flex; align-items: center; gap: 3px; height: 29px; padding: 0 8px 1px 3px; border-radius: 9px; background: #171d48; box-shadow: 0 0 0 2px var(--ink2); }
+.sh-cell.on { box-shadow: 0 0 0 2px var(--ink2), 0 0 0 3.5px #fff3b0; }
+.sh-cell i { flex: none; display: grid; }
+.sh-face svg { width: 26px; height: 26px; }
+.sh-cell:not(.done) .sh-face { filter: saturate(0.35) brightness(0.72); }
+.sh-cell .sv-mark { width: 17px; height: 17px; }
+.sh-cell .sv-mark svg { width: 14px; height: 14px; }
+.sh-coin svg, .sh-coin img { width: 18px; height: 18px; }
+.sh-cell b { font-size: 13.5px; font-weight: 800; text-shadow: var(--txo); font-variant-numeric: tabular-nums; }
+@media (max-width: 370px) { .sp-heroes small { display: none; } }
 /* 아주 작은 폰(320×568): 두 줄이 된 만큼 캐릭터 한 줄 설명을 비우고 칸을 낮춘다 */
 @media (max-height: 600px) {
   .char-start:has(.step-pick.many) .char-desc { display: none; }
