@@ -450,10 +450,6 @@ test('HUD·요약 계약: hud.night · hud.actBoss · hud.infusion · hud.previe
   assert.deepEqual(sum.shells, { closed: 0, broken: 0, cracked: 0 });
   assert.deepEqual(sum.captives, { freed: 0, banked: 0, named: [] });
   assert.deepEqual(sum.acts, { at: [null, 0, null, null], bossKilledAt: [null, null, null] });
-  // 나루(막 없음)는 1막 하나
-  const ferry = startNight({ seed: 2, night: 'ferry', firstNight: false });
-  assert.deepEqual(hudSnapshot(ferry).night, { id: 'ferry', name: ferry.night.name, act: 1, acts: 1, actProgress: 0, bossAlive: false });
-  assert.deepEqual(runSummary(ferry).acts, { at: [null, 0], bossKilledAt: [null] });
 });
 
 // ── 봇·결정성 ──

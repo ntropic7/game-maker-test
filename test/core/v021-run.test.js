@@ -117,12 +117,6 @@ test('막 전환(v0.22: 막 보스가 쓰러진 다음 틱): 2막, 3막 — stat
   const later = run(state, 0.2, s => { calmPick(s); return { x: 0, y: 0 }; });
   assert.deepEqual(all(later, 'actChange').map(e => [e.act, e.name]), [[3, '3막']]);
   assert.equal(runSummary(state).act, 3);
-  // 막이 없는 밤(나루)은 판 내내 1막이다
-  const ferry = startNight({ seed: 3, firstNight: false, night: 'ferry', event: null, slot80: 'neoul' });
-  ferry.t = 450;
-  run(ferry, 0.1);
-  assert.equal(ferry.act, 1);
-  assert.equal(hudSnapshot(ferry).act.n, 1);
 });
 
 // ── 막 사이 숨 고르기(D5) ──
@@ -605,7 +599,6 @@ test('구조 목표 90 · 첫 판 60 · 깊은 밤 +15 · 랭크는 10분 판 �
   assert.equal(missionGoal(night()), 90);
   assert.equal(missionGoal(startNight({ seed: 1, firstNight: true })), 60);
   assert.equal(missionGoal(night({ difficulty: 'deep' })), 105);
-  assert.equal(missionGoal(night({ night: 'ferry', slot80: 'neoul' })), MISSION.ferryGoal, '나루(보류)는 50 그대로');
   const state = night();
   Object.assign(state.stats, { banked: 75, golds: 2, dazzling: 1, beaconLost: 30, heartsLost: 4 });
   state.level = 24;

@@ -685,10 +685,8 @@ Node.js 20 이상이 필요합니다. 이 PC의 기본 node가 18이어도 브�
 npm install
 npm run dev          # http://127.0.0.1:4173
 npm test             # 코어 테스트 + 브라우저 테스트
-npm run balance      # 봇 4전략 밸런스 표(v0.26까지의 판)
-npm run balance:steps -- --sharp --budget=900   # 단계 × 성장 난이도 표(오너처럼 피하는 봇)
+npm run balance -- --sharp --budget=900   # 단계 × 성장 난이도 표(오너처럼 피하는 봇)
 node scripts/weapon-bench.mjs            # 무기 28 × 속성 6 세기 재기(2분쯤)
-npm run shots        # 주요 장면 캡처 → artifacts/v011/
 node scripts/publish-artifact.mjs <폴더>   # claude.ai 아티팩트 배포본 만들기
 python3 art/figures/bake.py              # 사람 그림 다시 굽기(art/figures/README.md)
 ```

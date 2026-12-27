@@ -97,8 +97,8 @@ test('첫 클리어 보너스: 처음 깬 단계만, 그 단계 값만큼', () =
   const p = rich(0);
   const one = applyRun(p, run(1));
   const part = r => (r.growth && r.growth.parts ? r.growth.parts : r.shards.parts).find(item => item.id === 'stepFirst');
-  assert.equal(part(one).amount, META.shards.stepFirst[0]);
+  assert.equal(part(one).amount, META.shards.stepFirst.orchard[0]);
   const again = applyRun(one.profile, run(1));
   assert.equal(part(again), undefined, '두 번째부터는 없다');
-  assert.equal(part(applyRun(one.profile, run(2))).amount, META.shards.stepFirst[1]);
+  assert.equal(part(applyRun(one.profile, run(2))).amount, META.shards.stepFirst.orchard[1]);
 });

@@ -8,13 +8,11 @@ import { updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
 import { updateFiring, updateShots, updateTailLantern, updateCannon, updateComet, updateTwinCannon } from './combat.js';
 import { updateLighthouse, chooseCard, levelProgress, forceGoldWindow } from './lighthouse.js';
 import { updateBoss } from './boss.js';
-import { updateHeron } from './heron.js';
 import { setupNight, updateDirector, updateTutorial, updateFirstNightTips, bossArriveAt, nightHud, nightSummary } from './director.js';
 import { updateMidboss } from './midboss.js';
 import { updateMoves } from './bossMoves.js';
 import { setupNightEvent, updateNightEvent, questFor } from './nightEvent.js';
 import { say } from './line.js';
-import { setupTerrain } from './terrain.js';
 import { setupThread, updateThread } from './thread.js';
 import { setupHeat, updateHeat, liftHintOn } from './heat.js';
 import { updatePractice } from './practice.js';
@@ -47,7 +45,6 @@ const ZERO = { x: 0, y: 0 };
 
 export function startNight(options = {}) {
   const state = createRun(options);
-  setupTerrain(state);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
   setupNight(state);
   setupNightEvent(state);
@@ -85,13 +82,14 @@ export function stepNight(state, dt, input = ZERO) {
       updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
-      // 새벽 끝 0.8초: 강 건너 다음 장소(안개 나루) 실루엣과 뱃고동, 누리의 한마디.
+      // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
-        // 새벽 끝 예고: 과수원은 강 건너 안개 나루, 나루는 먼 언덕(새벽 언덕).
-        const teaser = state.night.teaser || { place: '안개 나루', line: '' };
-        say(state, 'nuri', teaser.line, 2.2);
-        state.events.push({ type: 'dawnTeaser', t: state.t, x: state.lighthouse.x + 380, y: state.lighthouse.y - 420, place: teaser.place, night: state.night.id });
+        const { teaser } = state.night;
+        if (teaser) {
+          say(state, 'nuri', teaser.line, 2.2);
+          state.events.push({ type: 'dawnTeaser', t: state.t, x: state.lighthouse.x + 380, y: state.lighthouse.y - 420, place: teaser.place, night: state.night.id });
+        }
       }
     }
     if (state.endTimer >= limit) {
@@ -117,8 +115,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateFirstNightTips(state);
   updateEnemies(state, scaled);
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
-  if (state.boss && state.boss.type === 'heron') updateHeron(state, scaled);
-  else updateBoss(state, scaled);
+  updateBoss(state, scaled);
   updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
@@ -208,7 +205,7 @@ export function hudSnapshot(state) {
       id: state.event.id,
       name: state.event.name,
       stage: state.event.stage,
-      at: state.event.startAt, // v0.19 밤마다 사건 시각이 다르다(과수원 3:30, 나루 2:20)
+      at: state.event.startAt, // v0.19 밤마다 사건 시각이 다를 수 있다
       host: state.event.host,
       kidsFound: state.event.kidsFound,
       kidsTotal: state.event.kidsTotal,
@@ -217,7 +214,6 @@ export function hudSnapshot(state) {
     night: { id: state.night.id, name: state.night.name },
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
     step: state.step, // v0.27 스테이지 단계 1~5
-    crossings: state.terrain ? state.terrain.crossings.map(item => ({ id: item.id, open: item.open })) : null,
     bossType: state.boss ? state.boss.type : null,
     banks: state.stats.banks,
     tutorialStep: state.tutorial.step,
@@ -313,7 +309,6 @@ export function runSummary(state) {
     goldGifts: Object.entries(state.cards.goldGifts).filter(([, on]) => on).map(([id]) => id),
     wicks: s.cards.filter(card => card.id === 'wick').length,
     goldWindows: s.goldWindows,
-    // 다리 선택 기록(나루): 피오가 다리에 올라선 횟수와 첫 다리(검토 게이트 P0-4)
     // v0.14 핵심 재미 실험 기록(실험 판만)
     experiment: state.experiment ? { ...s.exp, radii: s.exp.radii ? s.exp.radii.slice(-60) : undefined } : null,
     practice: state.practice ? { phase: state.practice.phase, at: state.practice.endedAt >= 0 ? Math.round(state.practice.endedAt * 10) / 10 : null } : null,
@@ -327,8 +322,6 @@ export function runSummary(state) {
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
-    crossings: state.terrain ? { ...s.crossings } : null,
-    firstCrossing: state.terrain ? s.firstCrossing : null,
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,

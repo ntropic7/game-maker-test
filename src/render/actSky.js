@@ -7,7 +7,7 @@
 // - 막이 바뀌면 2.5초 동안 부드럽게 섞는다(state.actAt부터).
 // - D5 막 사이 숨 고르기(state.actBreak { act, until }): 등대에서 종소리 파문(빛 고리)이 세 번 퍼지고, 화면 나방이 흐려진다.
 // 읽는 상태: state.act(1|2|3) · state.actAt · state.t · state.actBreak. 없으면(옛 판) 1막 그대로 아무것도 더 그리지 않는다.
-// 인터페이스(renderer.js가 부른다): reset · handle(event) · shade(state, ferry) → { dark, r, g, b }(어둠 막 진하기 더함·색)
+// 인터페이스(renderer.js가 부른다): reset · handle(event) · shade(state) → { dark, r, g, b }(어둠 막 진하기 더함·색)
 //   · drawSky(ctx, state, pixelRatio, w, h, dawnK, busy)(화면 좌표, 조명 바로 뒤) · drawBreak(ctx, state, camera)(월드 좌표, 조명 위)
 //   · mothAlpha(state)(숨 고르기 동안 나방 투명도)
 // 성능: 큰 빛 스프라이트 두세 장 + 구운 가로 띠 한 장(화면 전체 채우기 1~2번). 파문은 고리 선 세 개.
@@ -22,14 +22,14 @@ const AK_RINGS = 3; // 종소리 파문 수
 const AK_RING_GAP = 1.1; // 파문 사이(초)
 const AK_RING_LIFE = 2.8; // 파문 하나가 퍼지는 시간
 const AK_RING_R = 900; // 파문 끝 반지름(맵 구석까지 닿게)
-// 막별 어둠: 더할 진하기, 색(r, g, b). 1막은 renderer 기본값 그대로(과수원·나루).
+// 막별 어둠: 더할 진하기, 색(r, g, b). 1막은 renderer 기본값 그대로.
 const AK_LOOK = [
   null,
   null,
   { dark: 0.05, r: 3, g: 8, b: 46 }, // 2막: 짙은 남색
   { dark: 0.02, r: 22, g: 9, b: 30 }, // 3막: 붉은 기운이 도는 보랏빛
 ];
-const AK_BASE = [{ r: 5, g: 10, b: 24 }, { r: 6, g: 20, b: 32 }]; // 과수원 · 나루 기본 어둠 색(renderer와 같다)
+const AK_BASE = { r: 5, g: 10, b: 24 }; // 기본 어둠 색(renderer와 같다)
 
 function akSmooth(k) {
   return k * k * (3 - 2 * k);
@@ -96,17 +96,13 @@ export function createActSky() {
   function nowT(state) {
     return typeof state.t === 'number' ? state.t : state.time || 0;
   }
-  function lookOf(act, ferry) {
-    const base = AK_BASE[ferry ? 1 : 0];
-    const look = AK_LOOK[act];
-    return look || { dark: 0, r: base.r, g: base.g, b: base.b };
-  }
+  const lookOf = act => AK_LOOK[act] || { dark: 0, ...AK_BASE };
 
   // 어둠 막: 지난 막 → 이번 막을 섞은 진하기 더함과 색
-  function shade(state, ferry) {
+  function shade(state) {
     const act = actOf(state);
-    const to = lookOf(act, ferry);
-    const from = lookOf(Math.max(1, act - 1), ferry);
+    const to = lookOf(act);
+    const from = lookOf(Math.max(1, act - 1));
     const k = act === 1 ? 1 : blendK(state);
     out.dark = lerp(from.dark, to.dark, k);
     out.r = lerp(from.r, to.r, k);

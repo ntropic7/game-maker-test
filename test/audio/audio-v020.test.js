@@ -1,10 +1,10 @@
 // v0.20 「한 판 더와 두 번째 밤」 소리 검사(가짜 AudioContext + 실제 음원).
-// 2탄 안개 나루 층(ferryStage: 같은 긴장도 규칙, 안개는 층 안에 담고 함께 쓰는 곡에만 안개), 밤별 층 세트의 지연 디코딩·놓기,
+// 2탄 갯마을 층(shoreStage: 과수원과 같은 긴장도 규칙), 밤별 층 세트의 지연 디코딩·놓기,
 // 깊은 밤 어둡게(셸프·음량·긴장 바닥, 밤 음악에만), 랭크 도장·도전 과제·구조 목표·새벽 미룸 소리, 새 음원(길이·크기 예산·음량)을 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { createAudio, AUDIO_STAGE, AUDIO_FERRY, AUDIO_DEEP, AUDIO_RANK, AUDIO_FOG_MIX } from '../../src/audio/audio.js';
+import { createAudio, AUDIO_STAGE, AUDIO_SHORE, AUDIO_DEEP, AUDIO_RANK } from '../../src/audio/audio.js';
 import { playCue, musicIntensity } from '../../src/audio/cues.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, STEP } from '../../src/core/sim.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
@@ -12,14 +12,14 @@ import { FakeContext, NoPannerContext, fakeFetch, fetched, unlocked, paramValueA
 import { flacToWav } from '../../scripts/flac.mjs';
 
 const asset = name => new URL(`../../assets/audio/${name}`, import.meta.url);
-const FERRY = { night: { id: 'ferry', boss: 'heron' }, player: { x: 560, y: 1000 } };
+const SHORE = { night: { id: 'shore', boss: 'beetle' }, player: { x: 560, y: 1000 } };
 const ORCHARD = { night: { id: 'orchard', boss: 'beetle' }, player: { x: 500, y: 800 } };
 const STINGS = {
   rankS: ['afterlight-rank-s.flac', 2.8], rankA: ['afterlight-rank-a.flac', 2.0], rankB: ['afterlight-rank-b.flac', 1.6],
   rankC: ['afterlight-rank-c.flac', 1.4], rankD: ['afterlight-rank-d.flac', 1.8],
   mission: ['afterlight-mission-sting.flac', 1.8], achievement: ['afterlight-achievement-sting.flac', 1.4],
 };
-const NEW_FILES = [...AUDIO_FERRY.stems.map(stem => `afterlight-ferry-${stem}.flac`), ...Object.values(STINGS).map(([file]) => file)];
+const NEW_FILES = [...AUDIO_SHORE.stems.map(stem => `afterlight-shore-${stem}.flac`), ...Object.values(STINGS).map(([file]) => file)];
 const made = (ctx, fn) => {
   const before = ctx.created.sources;
   fn();
@@ -27,7 +27,7 @@ const made = (ctx, fn) => {
 };
 const stemSources = (ctx, pattern, from = 0) => ctx.bufferSources.slice(from).filter(source => pattern.test(source.buffer?.url || ''));
 const stingSources = (ctx, file) => ctx.bufferSources.filter(source => source.buffer?.url === `assets/audio/${file}`);
-const decodedStems = audio => audio.status().decoded.filter(name => /^(stage|ferry)/.test(name)).sort();
+const decodedStems = audio => audio.status().decoded.filter(name => /^(stage|shore)/.test(name)).sort();
 const deepNodes = ctx => ({
   low: ctx.filters.find(filter => filter.type === 'lowshelf' && filter.frequency.value === AUDIO_DEEP.lowFreq),
   high: ctx.filters.find(filter => filter.type === 'highshelf'),
@@ -68,83 +68,81 @@ for (const Context of [FakeContext, NoPannerContext]) {
   });
 }
 
-test('잠금 해제 전에도 v0.20 호출(나루·깊은 밤·랭크·도전 과제)이 조용히 지나가고, 첫 터치에서 나루 층을 디코딩한다', async () => {
+test('잠금 해제 전에도 v0.20 호출(갯마을·깊은 밤·랭크·도전 과제)이 조용히 지나가고, 첫 터치에서 갯마을 층을 디코딩한다', async () => {
   const locked = createAudio({ AudioContext: FakeContext, fetch: fakeFetch });
   assert.doesNotThrow(() => {
-    locked.setNight('ferry', { deep: true });
+    locked.setNight('shore', { deep: true });
     locked.music('rescue');
     locked.rankStamp('S');
     locked.achievement(2);
-    for (const event of V020_EVENTS) playCue(locked, event, FERRY);
+    for (const event of V020_EVENTS) playCue(locked, event, SHORE);
     locked.setIntensity(2, { deep: true });
   });
   assert.equal(locked.status().state, 'locked');
   await locked.unlock();
-  assert.equal(locked.status().track, 'ferryStage');
-  assert.deepEqual(decodedStems(locked), ['ferryBase', 'ferryMelody', 'ferryRhythm', 'ferryTension'], '그 밤의 층만');
+  assert.equal(locked.status().track, 'shoreStage');
+  assert.deepEqual(decodedStems(locked), ['shoreBase', 'shoreMelody', 'shoreRhythm', 'shoreTension'], '그 밤의 층만');
   assert.equal(locked.status().stage.deep, true);
   assert.equal(locked.status().stage.deepOn, true);
 });
 
-test('나루 밤은 나루 층 4개를 같은 시각에 함께 시작하고(같은 길이 루프), 안개는 다시 걸지 않으며 물소리가 흐른다', async () => {
+test('갯마을 밤은 갯마을 층 4개를 같은 시각에 함께 시작하고(같은 길이 루프), 물소리가 흐른다', async () => {
   const { audio, ctx, advance } = await unlocked();
-  await audio.setNight('ferry');
+  await audio.setNight('shore');
   const before = ctx.bufferSources.length;
   audio.music('rescue');
-  assert.equal(audio.status().track, 'ferryStage');
-  assert.equal(audio.status().stage.set, 'ferry');
-  const stems = stemSources(ctx, /ferry-/, before);
+  assert.equal(audio.status().track, 'shoreStage');
+  assert.equal(audio.status().stage.set, 'shore');
+  const stems = stemSources(ctx, /shore-/, before);
   assert.equal(stems.length, 4);
-  assert.deepEqual(stems.map(source => source.buffer.url.match(/ferry-(\w+)/)[1]), [...AUDIO_FERRY.stems]);
+  assert.deepEqual(stems.map(source => source.buffer.url.match(/shore-(\w+)/)[1]), [...AUDIO_SHORE.stems]);
   assert.ok(stems.every(source => source.loop && source.startedAt === stems[0].startedAt && source.offset === 0));
   assert.ok(stems.every(source => source.buffer.length === stems[0].buffer.length));
-  assert.ok(Math.abs(stems[0].buffer.duration - (60 / AUDIO_FERRY.bpm) * AUDIO_FERRY.beats) < 1e-9, '12/8 점4분 80BPM 40박 = 30초');
+  assert.ok(Math.abs(stems[0].buffer.duration - (60 / AUDIO_SHORE.bpm) * AUDIO_SHORE.beats) < 1e-9, '12/8 점4분 80BPM 40박 = 30초');
   assert.deepEqual(stems.map(source => Boolean(source.outputs[0].frequency)), [false, true, false, true], '리듬·긴장 층만 저역통과');
-  assert.equal(audio.status().night.fog, 'off', '나루 층은 안개를 층 안에 담았다(두 번 거르지 않는다)');
-  assert.equal(ctx.convolvers.length, 0, '안개 경로를 만들지 않는다');
   advance(1.6);
-  assert.ok(Math.abs(audio.status().night.water - 0.22) < 1e-9, '강물 소리는 흐른다');
-  // 같은 긴장도 표(나루 표): 고요 → 물결 → 우두머리, 내릴 때는 기다렸다가
+  assert.ok(Math.abs(audio.status().night.water - 0.22) < 1e-9, '물소리는 흐른다');
+  // 같은 긴장도 표(갯마을 표): 고요 → 물결 → 우두머리, 내릴 때는 기다렸다가
   audio.setIntensity(0);
   advance(0.45);
-  assert.equal(audio.status().stage.cut.rhythm, AUDIO_FERRY.levels[0].rhythmCut);
-  for (const stem of AUDIO_FERRY.stems) assert.ok(Math.abs(audio.status().stage.mix[stem] - (AUDIO_FERRY.levels[0][stem] || 0)) < 1e-6, stem);
+  assert.equal(audio.status().stage.cut.rhythm, AUDIO_SHORE.levels[0].rhythmCut);
+  for (const stem of AUDIO_SHORE.stems) assert.ok(Math.abs(audio.status().stage.mix[stem] - (AUDIO_SHORE.levels[0][stem] || 0)) < 1e-6, stem);
   audio.setIntensity(2);
-  advance(AUDIO_FERRY.rise + 0.02);
-  assert.equal(audio.status().stage.cut.tension, AUDIO_FERRY.levels[2].tensionCut);
-  assert.ok(Math.abs(audio.status().stage.mix.tension - AUDIO_FERRY.levels[2].tension) < 1e-6);
+  advance(AUDIO_SHORE.rise + 0.02);
+  assert.equal(audio.status().stage.cut.tension, AUDIO_SHORE.levels[2].tensionCut);
+  assert.ok(Math.abs(audio.status().stage.mix.tension - AUDIO_SHORE.levels[2].tension) < 1e-6);
   audio.setIntensity(1);
-  advance(AUDIO_FERRY.hold - 0.5);
+  advance(AUDIO_SHORE.hold - 0.5);
   audio.setIntensity(1);
   assert.equal(audio.status().stage.level, 2, '기다리는 중');
   advance(0.6);
   audio.setIntensity(1);
-  advance(AUDIO_FERRY.fall + 0.02);
+  advance(AUDIO_SHORE.fall + 0.02);
   assert.equal(audio.status().stage.mix.tension, 0);
   for (const source of stems) {
     const node = source.outputs[0].frequency ? source.outputs[0].outputs[0] : source.outputs[0];
-    assertContinuous(node.gain, '나루 층 음량');
+    assertContinuous(node.gain, '갯마을 층 음량');
   }
 });
 
 test('밤별 층 세트: 지금 밤의 층만 디코딩하고, 밤이 바뀌면 다른 밤의 디코딩 버퍼를 놓되 원본은 남겨 다시 받지 않는다', async () => {
   const { audio } = await unlocked();
   assert.deepEqual(decodedStems(audio), ['stageBase', 'stageMelody', 'stageRhythm', 'stageTension'], '밤을 모르면 과수원 층');
-  const ferryFetches = () => fetched.filter(url => /ferry-base/.test(url)).length;
-  const fetchedBefore = ferryFetches();
-  const ready = audio.setNight('ferry');
+  const shoreFetches = () => fetched.filter(url => /shore-base/.test(url)).length;
+  const fetchedBefore = shoreFetches();
+  const ready = audio.setNight('shore');
   assert.ok(ready && typeof ready.then === 'function', 'setNight는 디코딩 약속을 돌려준다');
   await ready;
-  assert.deepEqual(decodedStems(audio), ['ferryBase', 'ferryMelody', 'ferryRhythm', 'ferryTension'], '과수원 층을 놓는다');
+  assert.deepEqual(decodedStems(audio), ['shoreBase', 'shoreMelody', 'shoreRhythm', 'shoreTension'], '과수원 층을 놓는다');
   await audio.setNight('orchard');
   assert.deepEqual(decodedStems(audio), ['stageBase', 'stageMelody', 'stageRhythm', 'stageTension']);
-  await audio.setNight('ferry');
-  assert.equal(ferryFetches(), fetchedBefore, '원본 바이트를 남겨 다시 받지 않는다');
+  await audio.setNight('shore');
+  assert.equal(shoreFetches(), fetchedBefore, '원본 바이트를 남겨 다시 받지 않는다');
   // 밤이 빨리 두 번 바뀌어도 지금 밤의 층은 놓지 않는다
   const first = audio.setNight('orchard');
-  const second = audio.setNight('ferry');
+  const second = audio.setNight('shore');
   await Promise.all([first, second]);
-  assert.deepEqual(decodedStems(audio), ['ferryBase', 'ferryMelody', 'ferryRhythm', 'ferryTension']);
+  assert.deepEqual(decodedStems(audio), ['shoreBase', 'shoreMelody', 'shoreRhythm', 'shoreTension']);
   // 디코딩이 끝나기 전에 판이 시작돼도 층이 준비되면 그때 바뀐다
   audio.setNight('orchard');
   audio.music('rescue');
@@ -152,40 +150,24 @@ test('밤별 층 세트: 지금 밤의 층만 디코딩하고, 밤이 바뀌면 
   assert.equal(audio.status().track, 'stage');
 });
 
-test('나루의 중간 보스·보스: 함께 쓰는 곡에만 안개가 걸리고, 보스가 오면 안개가 짙어졌다가 보스곡이 피어나며, 새벽에는 걷힌다', async () => {
-  const { audio, ctx, advance } = await unlocked();
-  await audio.setNight('ferry');
+test('갯마을의 중간 보스·보스: 함께 쓰는 곡으로 바뀌었다가, 중간 보스를 잡으면 갯마을 층이 돌아온다', async () => {
+  const { audio, advance } = await unlocked();
+  await audio.setNight('shore');
   audio.music('rescue');
   audio.setIntensity(1);
   advance(3);
-  playCue(audio, { type: 'midbossSpawn', x: 1, y: 1 }, FERRY);
+  playCue(audio, { type: 'midbossSpawn', x: 1, y: 1 }, SHORE);
   assert.equal(audio.status().track, 'midboss');
-  assert.equal(audio.status().night.fog, 'midboss');
-  advance(1.6);
-  const midMix = audio.status().night.mix;
-  assert.deepEqual([midMix.cutoff, midMix.wet, midMix.dry], [AUDIO_FOG_MIX.midboss.cutoff, AUDIO_FOG_MIX.midboss.wet, 0]);
   advance(10);
-  playCue(audio, { type: 'midbossKilled', x: 1, y: 1 }, FERRY);
+  playCue(audio, { type: 'midbossKilled', x: 1, y: 1 }, SHORE);
   audio.setIntensity(1);
-  assert.equal(audio.status().track, 'ferryStage');
-  assert.equal(audio.status().night.fog, 'off');
+  assert.equal(audio.status().track, 'shoreStage');
   advance(3);
-  // 보스: 나루 층(원음)에서 → 안개가 짙어졌다가(1kHz) 보스곡이 3kHz로 피어난다. 원음은 0.7초에 걸쳐 빠진다.
-  const low = ctx.filters.find(filter => filter.type === 'lowpass' && filter.Q.value === -3 && filter.outputs.some(node => node.type === 'lowshelf'));
-  const musicBus = ctx.gains.find(gain => gain.outputs.includes(low));
-  const dry = musicBus.outputs.find(node => node.gain && node.outputs.includes(ctx.filters[0]));
-  const at = ctx.currentTime;
-  playCue(audio, { type: 'bossWarning', boss: 'heron' }, FERRY);
+  playCue(audio, { type: 'bossWarning', boss: 'beetle' }, SHORE);
   assert.equal(audio.status().track, 'battle');
-  assert.equal(audio.status().night.fog, 'battle');
-  assert.ok(Math.abs(paramValueAt(low.frequency, at + 0.9) - 1000) < 1e-6, '안개가 짙어진다');
-  assert.ok(Math.abs(paramValueAt(low.frequency, at + 3.0) - AUDIO_FOG_MIX.battle.cutoff) < 1e-6, '보스곡이 피어난다');
-  assert.ok(paramValueAt(dry.gain, at + 0.75) < 1e-9, '원음 경로는 0.7초에 걸쳐 빠진다');
-  assertContinuous(dry.gain, '원음');
-  assertContinuous(low.frequency, '안개 차단');
   advance(5);
-  playCue(audio, { type: 'dawn' }, FERRY);
-  assert.equal(audio.status().night.fog, 'off', '새벽에는 걷힌다');
+  playCue(audio, { type: 'dawn' }, SHORE);
+  assert.equal(audio.status().wanted, 'rest');
 });
 
 test('깊은 밤: 밤 음악에만 셸프·음량을 걸고 고요·싸움 단계에도 긴장 층이 낮게 깔리며, 정비곡이 되면 풀린다', async () => {
@@ -227,10 +209,10 @@ test('깊은 밤: 밤 음악에만 셸프·음량을 걸고 고요·싸움 단�
   assert.equal(audio.status().stage.deepOn, false);
   assertContinuous(nodes.low.gain, '깊은 밤 저역 셸프');
   assertContinuous(nodes.high.gain, '깊은 밤 고역 셸프');
-  // 나루에서도
-  await audio.setNight('ferry', { deep: true });
+  // 갯마을에서도
+  await audio.setNight('shore', { deep: true });
   audio.music('rescue');
-  assert.equal(audio.status().track, 'ferryStage');
+  assert.equal(audio.status().track, 'shoreStage');
   assert.equal(audio.status().stage.deepOn, true);
 });
 
@@ -333,11 +315,11 @@ test('결과 화면 징글 음원을 못 받으면 합성으로 대신한다(랭
   assert.ok(oscillators(() => playCue(audio, { type: 'missionDone' })) >= 8);
 });
 
-test('실제 나루 밤(봇)을 main.js처럼 HUD 긴장도와 함께 흘려도 예외 없이 상한 안에 머물고, 나루 층이 흐르며 깊은 밤이 걸린다', async () => {
+test('깊은 밤 한 판(봇)을 갯마을 층으로 main.js처럼 HUD 긴장도와 함께 흘려도 예외 없이 상한 안에 머문다', async () => {
   const { audio, advance } = await unlocked();
   // v0.20 PM: 이제 코어가 hud.difficulty를 준다 → 깊은 밤 판으로 열어 HUD와 setNight가 같은 값을 갖게 한다
-  const state = startNight({ seed: 13, firstNight: false, night: 'ferry', firstVisit: false, runIndex: 6, event: 'fogBridge', slot80: 'neoul', difficulty: 'deep' });
-  await audio.setNight(state.night.id, { deep: true });
+  const state = startNight({ seed: 13, firstNight: false, night: 'orchard', runIndex: 6, event: 'market', slot80: 'dodam', difficulty: 'deep' });
+  await audio.setNight('shore', { deep: true });
   audio.music('rescue');
   const bot = createBot(STRATEGIES.balanced);
   const levels = new Set();
@@ -353,8 +335,7 @@ test('실제 나루 밤(봇)을 main.js처럼 HUD 긴장도와 함께 흘려도 
     maxVoices = Math.max(maxVoices, audio.status().voices);
   }
   assert.ok(maxVoices <= 44, `최대 음성 ${maxVoices}`);
-  assert.equal(audio.status().track, 'ferryStage');
-  assert.equal(audio.status().night.fog, 'off');
+  assert.equal(audio.status().track, 'shoreStage');
   assert.equal(audio.status().stage.deepOn, true, '깊은 밤 판이면 HUD와 setNight 모두 깊은 밤');
   assert.ok(levels.has(0) && levels.has(1), `지난 단계 ${[...levels]}`);
 });
@@ -420,12 +401,12 @@ function lufs(x, rate) {
   return L(gated.reduce((sum, p) => sum + p, 0) / gated.length);
 }
 
-test('나루 층 음원 4개: 22050Hz 모노 16비트, 정확히 같은 길이(12/8 점4분 80BPM 40박 = 661500표본), 클리핑 없음, 루프 이음매', () => {
-  for (const stem of AUDIO_FERRY.stems) {
-    const { channels, rate, frames, x } = readWav(`afterlight-ferry-${stem}.flac`);
+test('갯마을 층 음원 4개: 22050Hz 모노 16비트, 정확히 같은 길이(12/8 점4분 80BPM 40박 = 661500표본), 클리핑 없음, 루프 이음매', () => {
+  for (const stem of AUDIO_SHORE.stems) {
+    const { channels, rate, frames, x } = readWav(`afterlight-shore-${stem}.flac`);
     assert.equal(channels, 1, stem);
     assert.equal(rate, 22050, stem);
-    assert.equal(frames, Math.round((60 / AUDIO_FERRY.bpm) * AUDIO_FERRY.beats * 22050), `${stem} 길이`);
+    assert.equal(frames, Math.round((60 / AUDIO_SHORE.bpm) * AUDIO_SHORE.beats * 22050), `${stem} 길이`);
     const peak = peakOf(x);
     assert.ok(peak > 0.1 && peak < 0.99, `${stem} 최고점 ${peak}`);
     assert.ok(seamOk(x), `${stem} 이음매`);
@@ -442,25 +423,25 @@ test('v0.20 징글 음원: 길이, 최고점 0.8, 0 근처에서 시작해 0으�
   }
 });
 
-test('v0.20 새 음원 크기 예산: 나루 층 + 결과 화면·구조 목표 징글 합이 6MB 이하', () => {
+test('v0.20 새 음원 크기 예산: 갯마을 층 + 결과 화면·구조 목표 징글 합이 6MB 이하', () => {
   const total = NEW_FILES.reduce((sum, file) => sum + statSync(asset(file)).size, 0);
   assert.ok(total <= 6_000_000, `v0.20 새 음원 ${total} bytes`);
 });
 
-test('음량: 나루 1단계 합 = 옛 구조곡 ±1dB, 3단계도 +2dB 안 / 랭크 도장은 재생 음량으로 S > A > B > C > D', () => {
+test('음량: 갯마을 1단계 합 = 옛 구조곡 ±1dB, 3단계도 +2dB 안 / 랭크 도장은 재생 음량으로 S > A > B > C > D', () => {
   const rescue = readWav('afterlight-rescue-theme.flac');
   const reference = lufs(rescue.x, rescue.rate);
-  const stems = Object.fromEntries(AUDIO_FERRY.stems.map(stem => [stem, readWav(`afterlight-ferry-${stem}.flac`).x]));
+  const stems = Object.fromEntries(AUDIO_SHORE.stems.map(stem => [stem, readWav(`afterlight-shore-${stem}.flac`).x]));
   const mix = level => {
-    const spec = AUDIO_FERRY.levels[level];
+    const spec = AUDIO_SHORE.levels[level];
     const out = new Float32Array(stems.base.length);
-    for (const stem of AUDIO_FERRY.stems) if (!spec[`${stem}Cut`]) for (let i = 0; i < out.length; i++) out[i] += stems[stem][i] * (spec[stem] || 0);
+    for (const stem of AUDIO_SHORE.stems) if (!spec[`${stem}Cut`]) for (let i = 0; i < out.length; i++) out[i] += stems[stem][i] * (spec[stem] || 0);
     return out;
   };
   const one = lufs(mix(1), 22050);
   const three = lufs(mix(3), 22050);
-  assert.ok(Math.abs(one - reference) <= 1, `나루 1단계 ${one.toFixed(2)} vs 구조곡 ${reference.toFixed(2)}`);
-  assert.ok(three >= one && three - one <= 2, `나루 3단계 ${three.toFixed(2)}(1단계 ${one.toFixed(2)})`);
+  assert.ok(Math.abs(one - reference) <= 1, `갯마을 1단계 ${one.toFixed(2)} vs 구조곡 ${reference.toFixed(2)}`);
+  assert.ok(three >= one && three - one <= 2, `갯마을 3단계 ${three.toFixed(2)}(1단계 ${one.toFixed(2)})`);
   const played = ['S', 'A', 'B', 'C', 'D'].map(grade => {
     const { x, rate } = readWav(STINGS[AUDIO_RANK[grade].sting][0]);
     return lufs(x, rate) + 20 * Math.log10(AUDIO_RANK[grade].gain);

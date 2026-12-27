@@ -1,4 +1,4 @@
-// 판 중 사건(v0.12): 시각은 밤 진행표의 event(v0.19 과수원 200초 예고 → 210초 시작 → 242초 끝, 나루 130·140·172).
+// 판 중 사건(v0.12): 시각은 밤 진행표의 event(v0.19 과수원 200초 예고 → 210초 시작 → 242초 끝).
 // 판마다 하나이고, 튜토리얼이 있는 첫 판에는 없다.
 // - market(반딧불 장날, 진행자 랑): 먼 구역에 주민 8명이 춤추는 고리가 열리고 나방이 그리로 몰린다.
 //   주민을 데려가면 나방 떼가 따라오므로, 등대까지 끌고 가 금빛으로 터뜨리는 장면이 저절로 생긴다.
@@ -11,7 +11,6 @@ import { EVENTS } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit, makeVillager, announce } from './run.js';
 import { dropChest } from './loot.js';
-import { routeTarget, settle, setCrossingOpen } from './terrain.js';
 
 export function setupNightEvent(state) {
   const id = state.options.event;
@@ -28,7 +27,7 @@ export function setupNightEvent(state) {
     stage: 'scheduled',
     announceAt: times.announceAt,
     startAt: times.startAt,
-    // v0.26: 사건마다 길이(duration)가 있으면 시작 + 길이(장날 40초 · 손주 45초), 없으면 진행표 그대로(나루 풀린 배다리)
+    // v0.26: 사건마다 길이(duration)가 있으면 시작 + 길이(장날 40초 · 손주 45초), 없으면 진행표 그대로
     endAt: spec.duration ? times.startAt + spec.duration : times.endAt,
     kidsBanked: 0, // v0.26 사건 중에 등대로 데려온 손주(사건 칸 진행 · 성공 판정)
     crowdTotal: id === 'market' ? spec.villagers + 1 : 0, // v0.26 장터 사람(랑 포함)
@@ -94,12 +93,6 @@ function announceEvent(state, event) {
     event.markers = [{ x: event.x, y: event.y, kind: 'market' }];
     // 분위기만이 아니라 할 일을 말한다(검토 회의 P0-3): 장날은 나방이 몰려 적 수는 저절로 차고, 사람 수만 알면 된다.
     announce(state, 'rang', '장 보러 간 사람들이 길을 잃었어!', 3.4);
-  } else if (event.id === 'fogBridge') {
-    const pontoon = state.terrain && state.terrain.crossings.find(item => item.id === EVENTS.fogBridge.crossing);
-    event.x = pontoon ? pontoon.cx : state.lighthouse.x;
-    event.y = pontoon ? pontoon.y + pontoon.h / 2 : state.lighthouse.y;
-    event.markers = [{ x: event.x, y: event.y, kind: 'bridge' }];
-    announce(state, 'neoul', '나무다리가 떠내려갔어요. 돌다리로 건너세요.', 3.4);
   } else {
     // 네 구역 끝에 한 명씩(맵 가장자리에서 조금 안쪽)
     event.spots = state.night.kidSpots
@@ -128,8 +121,6 @@ function startEvent(state, event) {
       villager.danceR = 46;
       state.lost.push(villager);
     }
-  } else if (event.id === 'fogBridge') {
-    setCrossingOpen(state, EVENTS.fogBridge.crossing, false);
   } else {
     event.spots.forEach((spot, index) => {
       const kid = makeVillager(state, spot.x, spot.y, { cluster: 'kids', variant: index % 4 });
@@ -166,10 +157,7 @@ function endEvent(state, event) {
   event.stage = 'done';
   event.r = 0;
   event.markers = [];
-  if (event.id === 'fogBridge') {
-    setCrossingOpen(state, EVENTS.fogBridge.crossing, true);
-    event.success = event.golds > 0;
-  } else if (event.id === 'market') {
+  if (event.id === 'market') {
     // 남은 주민은 그 자리에 남아 평범한 길 잃은 주민이 된다.
     for (const villager of state.lost) {
       if (!villager.dancing) continue;
@@ -200,17 +188,12 @@ function updateHoming(state, event, dt) {
       emit(state, 'kidHome', { x: kid.x, y: kid.y });
       continue;
     }
-    // 나루: 강 건너면 다리를 거쳐 등대로 간다.
-    const goal = routeTarget(state, kid, lighthouse.x, lighthouse.y);
-    const dx = goal.x - kid.x;
-    const dy = goal.y - kid.y;
+    const dx = lighthouse.x - kid.x;
+    const dy = lighthouse.y - kid.y;
     const d = Math.hypot(dx, dy) || 1;
-    const px = kid.x;
-    const py = kid.y;
     kid.x += (dx / d) * speed * dt;
     kid.y += (dy / d) * speed * dt;
     kid.facing = dx > 0 ? 1 : -1;
-    if (state.terrain) settle(state, kid, px, py);
   }
 }
 
@@ -222,7 +205,6 @@ export function bankEventId(state, villagers) {
   if (event.stage === 'active') return event.id;
   if (event.stage !== 'done' || state.t > event.endAt + EVENTS.graceAfter) return null;
   if (event.id === 'market') return villagers.some(villager => villager.cluster === 'market' || villager.cluster === 'market-left' || villager.named === 'rang') ? 'market' : null;
-  if (event.id === 'fogBridge') return 'fogBridge';
   return null;
 }
 
@@ -233,11 +215,7 @@ export function noteEventBank(state, { kids, charged, tier, k, eventId, crowd = 
   // 사건 진행 중에 들어간 맡기기면(정산이 끝난 뒤라도) 사건 기록에 센다.
   if (eventId === event.id) {
     event.bestK = Math.max(event.bestK, k);
-    if (tier === 'gold' || tier === 'dazzling') {
-      event.golds += 1;
-      // 나루 풀린 배다리는 옛 규칙 그대로(사건 중 금빛 귀환이면 성공)
-      if (event.id === 'fogBridge') event.success = true;
-    }
+    if (tier === 'gold' || tier === 'dazzling') event.golds += 1;
     // v0.26 사건 성공: 장터 사람 모두 · 손주 넷 모두를 시간 안에 등대로(몇 번에 나눠도 된다). 끝난 뒤 여유(graceAfter) 맡기기는 세지 않는다
     if (event.stage !== 'active') {
       // 성공 판정 없음

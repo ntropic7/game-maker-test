@@ -39,27 +39,10 @@ function bdOwl(g) {
   }, 1.2);
 }
 const bdInk = (g, fill, path, line) => { g.beginPath(); path(); g.fillStyle = fill; g.strokeStyle = '#150c1d'; g.lineWidth = line * 2; g.stroke(); g.fill(); };
-const bdOval = (g, x, y, rx, ry, fill) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fillStyle = fill; g.fill(); };
-function bdHeron(g) {
-  // 나루 도둑(해오라기): 흰 뺨, 검푸른 머리깃, 흰 댕기, 붉은 눈, 단검 부리
-  bdInk(g, '#5a6476', () => g.ellipse(0, 2.4, 7.2, 8.2, 0, 0, TAU), 1.1);
-  bdOval(g, 0, 0.6, 5.4, 3.8, '#eef2f6');
-  bdInk(g, '#18222e', () => { g.moveTo(-6.4, -0.4); g.quadraticCurveTo(-6.2, -7.6, 0, -7.8); g.quadraticCurveTo(6.2, -7.6, 6.4, -0.4); g.quadraticCurveTo(0, -3.4, -6.4, -0.4); g.closePath(); }, 0.9);
-  g.strokeStyle = '#f4f8fa';
-  g.lineWidth = 1.3;
-  g.beginPath();
-  g.moveTo(4.6, -5.6);
-  g.quadraticCurveTo(9, -7, 11.4, -4.4);
-  g.stroke();
-  bdOval(g, -2.6, -0.6, 1.4, 1.4, '#ff5a4a');
-  bdOval(g, 2.6, -0.6, 1.4, 1.4, '#ff5a4a');
-  bdInk(g, '#2c3036', () => { g.moveTo(-1, 1.2); g.lineTo(1, 1.2); g.lineTo(0.3, 6.4); g.closePath(); }, 0.6);
-}
 // 판에서 보는 그 그림을 배지에 담는다: [가운데 x, 가운데 y, 담을 반지름, 그리기]
 const bdStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
 const bdBossFace = (g, kind) => { const p = baPose({ s: 1, time: 0.8, shadow: 0 }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 const BD_SCENE = Object.freeze({
-  heron: [0, 0, 12, bdHeron],
   gnaw: [4, -11, 23, g => mbDrawWhole(g, 'gnawer', 1, 2)],
   king: [0, -64, 78, g => bdBossFace(g, 'kingBurr')],
   queen: [0, -74, 88, g => bdBossFace(g, 'queenSpider')],

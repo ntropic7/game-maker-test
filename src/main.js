@@ -10,7 +10,7 @@ import { createAudio } from './audio/audio.js';
 import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
-import { loadProfile, saveProfile, applyRun, planRun, stepOpen, emberOptions, draftOptions, clearRefund } from './save.js';
+import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
 import { GAME_VERSION, START_SHOP } from './core/config.js';
 import { stepInfo } from './core/difficulty.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
@@ -56,11 +56,11 @@ let profile = loadProfile(store);
 // 카드 사이는 판 시간 MEET_GAP초, 판이 열리고 MEET_FROM초 뒤부터, 한꺼번에 여럿이면 MEET_BATCH장까지 차례로("1/2").
 // v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹 여섯(UI_MEET_POPUP)만. 보스 · 규칙 · 물건 · 사건 카드는 도감에만 있다
 let meetData = uiMeetRead(store);
-// 본 이야기 토막(ui/storyText.js, 프로필과 따로 저장): 처음 켰을 때 · 새 단계로 처음 출동할 때 · 단계를 처음 깼을 때 한 번씩 열린다
+// 본 이야기 토막(ui/storyText.js, 프로필과 따로 저장): 처음 켰을 때 · 그 밤(마을 · 단계)으로 처음 출동할 때 · 처음 깼을 때 한 번씩 열린다
 let storySeen = uiStoryRead(store);
 // 보일 토막이 있으면 보인 뒤에, 없으면 바로 next(). 밖에서 닫았으면(finished null) 이어 가지 않는다
-function withStory(when, step, mode, next) {
-  const chapters = uiStoryQueue(when, step, storySeen);
+function withStory(when, { night, step }, mode, next) {
+  const chapters = uiStoryQueue(when, step, storySeen, night);
   if (!chapters.length) {
     next(true);
     return;
@@ -83,29 +83,30 @@ let hudInset = 0;
 let hudInsetTick = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
-// v0.32 단계 소개(ui/stepIntro.js): 단계가 바뀌었거나 그 단계의 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
+// v0.32 밤 소개(ui/stepIntro.js): 마을이나 단계가 바뀌었거나 그 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
 const INTRO_MS = 2600; // 읽을 틈. 누르면 INTRO_TAP만 지나도 넘어간다
 const INTRO_TAP = 400;
 const INTRO_CUE = { wind: { type: 'windWarn', dx: 1 }, star: { type: 'starFall', dur: 1.2 }, dim: { type: 'batWarn', dur: 1.2 }, moon: { type: 'cineEyes' } };
-let introSeen = 0;
-let intro = null; // { id, at, tapped, go }
-function withIntro(step, go) {
+let introSeen = 'orchard-1';
+let intro = null; // { id, night, at, tapped, go }
+function withIntro({ night, step }, go) {
   const { id } = stepInfo({ step });
-  if (!profile.tutorialDone || (renderer.prepare(0, id) && (step < 2 || introSeen === step))) {
+  const node = `${night}-${step}`;
+  if (!profile.tutorialDone || (renderer.prepare(0, id, night) && (node === 'orchard-1' || introSeen === node))) {
     go();
     return;
   }
-  introSeen = step;
+  introSeen = node;
   audio.unlock();
   audio.play('ui');
   if (INTRO_CUE[id]) playCue(audio, INTRO_CUE[id], null);
-  intro = { id, at: performance.now(), tapped: false, go };
+  intro = { id, night, at: performance.now(), tapped: false, go };
   scene = 'intro';
   ui.clearScreen();
-  ui.showStepIntro(step, () => { if (intro) intro.tapped = true; });
+  ui.showStepIntro({ night, step }, () => { if (intro) intro.tapped = true; });
 }
 function introTick() {
-  const ready = renderer.prepare(12, intro.id);
+  const ready = renderer.prepare(12, intro.id, intro.night);
   if (!ready || performance.now() - intro.at < (intro.tapped ? INTRO_TAP : INTRO_MS)) return;
   const { go } = intro;
   intro = null;
@@ -153,9 +154,9 @@ const ui = createUI(root, {
   // v0.31 그 단계로 처음 출동하면 이야기 한 토막을 먼저 보인다(건너뛰어도 출동한다)
   onStart: (night, path, experiment, opts = {}) => {
     const startPath = path || (scene === 'result' ? 'retry' : 'title');
-    const id = night || 'orchard';
-    const step = profile.tutorialDone && id === 'orchard' ? Math.min(Number(opts.step) || profile.steps[id]?.sel || 1, stepOpen(profile, id)) : 1;
-    withStory('start', step, 'start', () => withIntro(step, () => startRun({ night: night || undefined, startPath, experiment: experiment || undefined, step: opts.step || undefined, items: opts.items && opts.items.length ? opts.items : undefined })));
+    const id = profile.tutorialDone && isUnlocked(profile, night || profile.night) ? night || profile.night : 'orchard';
+    const at = { night: id, step: profile.tutorialDone ? Math.min(Number(opts.step) || profile.steps[id].sel, stepOpen(profile, id)) : 1 };
+    withStory('start', at, 'start', () => withIntro(at, () => startRun({ night: id, startPath, experiment: experiment || undefined, step: opts.step || undefined, items: opts.items && opts.items.length ? opts.items : undefined })));
   },
   storySeen: () => storySeen,
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
@@ -163,11 +164,9 @@ const ui = createUI(root, {
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
   // 시작 화면에서 고른 캐릭터: 판에서 쓸 그림을 미리 굽는다
   onTitleChar: char => renderer.setTitleHero(char),
-  // v0.27 단계 고르기(시작 화면): 고른 단계를 밤마다 저장한다
+  // v0.27 단계 · v0.33 마을 고르기(시작 화면 길판): 고른 밤을 저장한다
   onStep: (night, step) => {
-    const steps = profile.steps[night];
-    if (!steps) return;
-    steps.sel = Math.max(1, Math.min(stepOpen(profile, night), step));
+    selectNight(profile, night, step);
     saveProfile(store, profile);
     titleStep();
   },
@@ -175,7 +174,7 @@ const ui = createUI(root, {
   onResume: () => pause(false),
   // 실험 판에서 "처음부터"는 같은 실험으로 다시 시작한다(UI 팀 보고: 보통 밤으로 바뀌던 결함).
   // v0.32 시작한 지 얼마 안 됐으면(START_SHOP.keep) 산 시작 아이템을 그대로 들고 다시 시작한다
-  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { step: state.step } : {}), ...(state && state.t < START_SHOP.keep && state.stats.startItems ? { held: state.stats.startItems } : {}) }),
+  onRestart: () => startRun({ ...(state && state.experiment ? { experiment: state.experiment } : {}), ...(state && !state.firstNight ? { night: state.night.id, step: state.step } : {}), ...(state && state.t < START_SHOP.keep && state.stats.startItems ? { held: state.stats.startItems } : {}) }),
   onQuit: () => showTitle(),
   onCard: id => pickCard(id),
   // v0.28 진화 창 "나중에": 원 밖으로 나갔다 오면 다시 묻는다
@@ -330,17 +329,18 @@ function showTitle() {
   ui.hideCards();
   ui.showTitle(profile);
   // 첫 이야기를 아직 안 봤으면 시작 화면 위에 연다. 첫 실행이면 끝 단추가 "출동"이라 바로 첫 판으로 가고, 이미 해 본 저장이면 "닫기"다
-  if (!storySeen.intro && !ui.storyOpen()) withStory('title', 0, profile.runs ? 'auto' : 'first', finished => { if (!profile.runs && finished && scene === 'title') startRun({ startPath: 'story' }); });
+  if (!storySeen.intro && !ui.storyOpen()) withStory('title', { night: 'orchard', step: 0 }, profile.runs ? 'auto' : 'first', finished => { if (!profile.runs && finished && scene === 'title') startRun({ startPath: 'story' }); });
   renderer.setMode('title');
   titleStep();
-  audio.setNight?.('orchard');
   audio.music(SCENE_MUSIC.title);
 }
 
-// 시작 화면에서 고른 단계의 땅을 미리 칠해 둔다(v0.32 단계마다 땅이 다르다)
+// 시작 화면에서 고른 밤의 땅을 미리 칠해 둔다(마을마다, v0.32부터 단계마다도 땅이 다르다)
 function titleStep() {
-  const sel = Math.min(profile.steps.orchard?.sel || 1, stepOpen(profile, 'orchard'));
-  renderer.setTitleStep(stepInfo({ step: profile.tutorialDone ? sel : 1 }).id);
+  const { night } = profile;
+  const sel = Math.min(profile.steps[night].sel, stepOpen(profile, night));
+  renderer.setTitleStep(stepInfo({ step: profile.tutorialDone ? sel : 1 }).id, night);
+  audio.setNight?.(night);
 }
 
 // 판 시작. 다음 판 계획(사건·80초 주민)은 프로필에서 정하고, 테스트 창구는 overrides로 강제할 수 있다.
@@ -376,7 +376,6 @@ function startRun(overrides = {}) {
     last.startPath = overrides.startPath || 'title';
     last.pickedNight = plan.night;
     last.pickedExperiment = plan.experiment || null;
-    last.pickedHook = last.hookNight ? last.hookNight === plan.night : null;
     saveProfile(store, profile);
   }
   resultShownAt = 0;
@@ -599,7 +598,7 @@ function debugCloseWindow() {
 // 지금 막의 보스를 쓰러뜨려 다음 막으로 간다. 보스가 아직 없으면 그 막 보스(1막 왕밤송이 · 2막 왕거미)를 불러 막 보스로 무장시키고
 // (armActBoss: 껍데기 · 우리, 왕밤송이 우리의 모루 · 왕거미 우리의 랑) 등대 폭발(burst)로 쓰러뜨린다. 장면표의 그 중간 보스 차례(예고 · 등장)는
 // 지난 것으로 적어 다음 막에 또 오지 않게 한다. 쓰러지면 코어가 다음 걸음들에 우리를 열고(붙잡힌 사람) 막을 넘긴다(actChange · 숨 고르기 ·
-// 막 선물). 막이 바뀌거나 카드 · 상자 창이 열리면 멈춘다(창은 부른 쪽이 닫는다). 판이 'playing'일 때만, 3막(장수풍뎅이) · 막이 없는 밤(나루)은 null
+// 막 선물). 막이 바뀌거나 카드 · 상자 창이 열리면 멈춘다(창은 부른 쪽이 닫는다). 판이 'playing'일 때만, 3막(장수풍뎅이) · 막이 없는 밤은 null
 function debugWinAct() {
   if (!state || scene !== 'night' || !state.night.acts || state.phase !== 'playing') return null;
   meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
@@ -636,7 +635,7 @@ function debugWinActRun() {
 }
 
 // 1 · 2막을 넘기고(사이의 막 선물 · 레벨업 창은 첫 카드, 상자는 받기) 3막에서 장수풍뎅이를 부른다(spawnBoss + armActBoss, 보스 예고는
-// 지난 것으로). 남은 창도 닫아 보스가 있는 판(phase 'playing')으로 돌려준다. 막이 없는 밤(나루) · 판이 끝났으면 null
+// 지난 것으로). 남은 창도 닫아 보스가 있는 판(phase 'playing')으로 돌려준다. 막이 없는 밤 · 판이 끝났으면 null
 function debugToBoss() {
   if (!state || scene !== 'night' || !state.night.acts) return null;
   meet.muted += 1; // v0.23 도우미가 지나가는 동안은 처음 보는 것 카드 없이
@@ -800,11 +799,6 @@ function endRun() {
   const show = () => {
     if (stale()) return;
     resultShownAt = performance.now();
-    const entry = profile.history[profile.history.length - 1];
-    if (entry && result.faceCard) {
-      entry.hookNight = result.faceCard.night;
-      saveProfile(store, profile);
-    }
     ui.showResult(summary, result.lines, answers, result.village, result);
     if (result.unlockedNow) playCue(audio, { type: 'nightUnlocked', id: result.unlockedNow.id }, state);
   };
@@ -813,7 +807,7 @@ function endRun() {
     if (left || stale()) return;
     left = true;
     ui.hideVictory();
-    if (won && state.night.id === 'orchard') withStory('clear', summary.step, 'clear', show);
+    if (won) withStory('clear', { night: state.night.id, step: summary.step }, 'clear', show);
     else show();
   };
   victory.leave = leave;
@@ -952,7 +946,6 @@ function frame(now) {
       hudInset,
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
-      nightWindows: profile.ferryWindows || 0,
       reduceMotion: !profile.settings.shake || Boolean(reducedMotionQuery && reducedMotionQuery.matches),
     });
   }

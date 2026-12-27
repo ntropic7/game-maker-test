@@ -592,7 +592,7 @@ export function uiFoundCounts(profile) {
 export const uiFoundLine = counts => `진화 ${counts.evolutions.lit}/${counts.evolutions.total} · 몬스터 ${counts.monsters.lit}/${counts.monsters.total} · 아이템 ${counts.items.lit}/${counts.items.total}`;
 
 // v0.23 도감(PM 추가 지시 1): 처음 보는 것 카드 글을 이 도감에 잇는다. 카드와 도감은 meetCards.js 한 표(UI_MEET_CARDS)를 읽는다.
-// - "규칙과 물건" 칸을 하나 더한다(사람 · 등대 · 규칙 · 물건 · 판 중 사건, 나루 것은 본 것만).
+// - "규칙과 물건" 칸을 하나 더한다(사람 · 등대 · 규칙 · 물건 · 판 중 사건).
 // - 몬스터 칸은 한 줄씩: 만난 것은 이름 · 무엇 · 어떻게(카드와 같은 글), 못 만난 것은 "???" · "아직 못 만났어".
 //   만났다 = 프로필 기록(found.monsters, 지난 판에 쓰러뜨림) 또는 본 카드(opts.seen). 규칙은 본 카드 또는 프로필 흔적(meetCards.uiMeetLit).
 // opts: seen(본 카드 { 열쇠: true }) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
@@ -607,7 +607,7 @@ function uiCodexMeetRow(key, cat, fallbackName = '', fallbackIcon = 'moth') {
 const uiCodexRest = n => (n > 0 ? `<li class="cx-rest" aria-label="못 본 것 ${n}">${Array.from({ length: n }, () => `<i aria-hidden="true">${icon('question')}</i>`).join('')}</li>` : '');
 export function uiCodexMeetCounts(profile, seen = {}) {
   const found = (profile && profile.found) || {};
-  const rules = UI_MEET_RULE_ORDER.filter(key => UI_MEET_CARDS[key] && (UI_MEET_CARDS[key].group !== 'ferry' || uiMeetLit(key, profile, seen)));
+  const rules = UI_MEET_RULE_ORDER.filter(key => UI_MEET_CARDS[key]);
   const monsterLit = kind => Boolean((found.monsters && found.monsters[kind]) || (seen && seen[kind]));
   return {
     rules: { keys: rules, lit: rules.filter(key => uiMeetLit(key, profile, seen)).length, total: rules.length },

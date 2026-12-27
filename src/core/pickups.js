@@ -189,7 +189,7 @@ export function claimChest(state, auto = false) {
   return true;
 }
 
-// v0.20 밤 데이터의 등롱 자리(NIGHTS.ferry.lanternPosts = LANTERNS.ferryPosts)로 등롱을 놓는다(Core-N, director.setupNight가 부른다).
+// v0.20 밤 데이터의 등롱 자리(NIGHTS[…].lanternPosts)로 등롱을 놓는다(director.setupNight가 부른다).
 // 과수원은 createRun이 이미 놓았고(LANTERNS.posts) 밤 데이터에 자리가 없어 그대로 둔다. 옛 실험 A/B(thread·graze)는 등롱이 없다.
 export function setupNightLanterns(state) {
   const posts = state.night.lanternPosts;

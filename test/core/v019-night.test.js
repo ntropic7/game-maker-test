@@ -10,7 +10,7 @@ import { damageEnemy, killEnemy } from '../../src/core/damage.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { dropChest } from '../../src/core/loot.js';
 import { makeVillager } from '../../src/core/run.js';
-import { ENEMIES, ELITE, MIDBOSS, NIGHT_BEATS, SPINES, BEACON, TIMELINE, FERRY_TIMELINE, LANTERNS, EVENTS, ACTS } from '../../src/core/config.js';
+import { ENEMIES, ELITE, MIDBOSS, NIGHT_BEATS, SPINES, BEACON, TIMELINE, LANTERNS, EVENTS, ACTS } from '../../src/core/config.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { night, run, clearWorld } from './helpers.js';
 import { quietNight, placePlayer, addLine, first, all, LH } from './helpers12.js';
@@ -760,18 +760,6 @@ test('첫 판: 1분까지만 나방 ×0.6, 그 뒤는 보통 판과 같은 장�
   assert.deepEqual(all(events, 'actChange').map(e => e.act), [2], '첫 판도 막이 바뀐다(막 보스를 명목 시각에 쓰러뜨릴 때)');
   assert.ok(near(bossArriveAt(state), 540));
   assert.ok(near(hudSnapshot(state).bossDue, 540));
-});
-
-// v0.20(Core-N): 나루(2탄)를 v0.19 체계로 다시 열어 v0.18 진행표(물결 120·180초, 보스 220초, 사건 130·140·172초)를 은퇴시켰다.
-// 이제 장면표 FERRY_BEATS로 과수원과 같은 시각에 돈다(자세한 것은 v020-ferry 테스트).
-test('나루(2탄)는 v0.20 장면표: 물결 4종 1:00·2:15·3:15·4:15 · 보스 5:00 · 사건 3:20·3:30·4:02(과수원 사건 자리)', () => {
-  const state = startNight({ seed: 3, firstNight: false, night: 'ferry', event: 'fogBridge', slot80: 'neoul' });
-  assert.equal(state.night.timeline, FERRY_TIMELINE);
-  assert.ok(state.night.beats, '장면표');
-  assert.deepEqual(state.director.waves.map(w => [w.at, w.kind]), [[60, 'ring'], [135, 'surge'], [195, 'stream'], [255, 'mixed']]);
-  assert.equal(bossArriveAt(state), 300);
-  assert.deepEqual([state.event.announceAt, state.event.startAt, state.event.endAt], [200, 210, 242]);
-  assert.equal(hudSnapshot(state).event.at, 210);
 });
 
 test('HUD·요약 계약: wave·threats·elites·midboss·bossDue·marks와 요약 midbossAt·midbossDefeatedAt·elites·stolen·gnawersKilled', () => {

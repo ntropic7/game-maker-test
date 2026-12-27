@@ -3,7 +3,6 @@
 import { LINE, PLAYER, NAMED, EVOLVE, ECONOMY } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit, lineMax, recoverTime } from './run.js';
-import { settle, projectToLand } from './terrain.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { showRuleTip, announce } from './run.js';
 import { expireNests } from './loot.js';
@@ -61,12 +60,6 @@ export function lineSlots(state, count, spacing = LINE.spacing) {
 }
 
 export function updateLine(state, dt) {
-  // 배다리가 닫힐 때 강 건너에 남은 줄 끝은 그 기슭에 떨어진다(terrain.setCrossingOpen이 표시, F5)
-  if (state.pendingBridgeDrop !== undefined) {
-    const index = state.pendingBridgeDrop;
-    state.pendingBridgeDrop = undefined;
-    if (index < state.line.length) dropFrom(state, index, 'bridge');
-  }
   const slots = lineSlots(state, state.line.length);
   state.line.forEach((villager, i) => {
     const slot = slots[i];
@@ -78,21 +71,15 @@ export function updateLine(state, dt) {
     if (villager.joining) {
       // 합류 직후에는 달려와 자리를 잡는다(순간이동 없이).
       const step = Math.min(distance, 320 * dt * slow);
-      const px = villager.x;
-      const py = villager.y;
       if (distance > 0.01) {
         villager.x += (dx / distance) * step;
         villager.y += (dy / distance) * step;
       }
-      if (state.terrain) settle(state, villager, px, py);
       if (distance < 6) villager.joining = false;
     } else {
       const k = 1 - Math.exp(-14 * dt * slow);
-      const px = villager.x;
-      const py = villager.y;
       villager.x += dx * k;
       villager.y += dy * k;
-      if (state.terrain) settle(state, villager, px, py);
     }
     villager.moving = distance > 0.6;
     if (Math.abs(dx) > 0.3) villager.facing = dx > 0 ? 1 : -1;
@@ -212,15 +199,10 @@ export function dropFrom(state, index, cause) {
     villager.timerMax = time;
     villager.joining = false;
     villager.netUntil = net ? state.t + EVOLVE.net.rejoinAfter : undefined;
-    // 넘어지듯 바깥으로 조금 밀려난다(나루에서는 물에 빠지지 않게 기슭으로).
+    // 넘어지듯 바깥으로 조금 밀려난다.
     const angle = state.rng.range(0, Math.PI * 2);
     villager.x = clamp(villager.x + Math.cos(angle) * 10, 20, state.world.width - 20);
     villager.y = clamp(villager.y + Math.sin(angle) * 10, 20, state.world.height - 20);
-    if (state.terrain) {
-      const land = projectToLand(state, villager.x, villager.y, 'person', villager.y);
-      villager.x = land.x;
-      villager.y = land.y;
-    }
     // v0.21 봉인 상자는 되찾기 시간 없이 그 자리에 남는다(덤불로 걸어가지 않는다, 다시 닿으면 줄에 선다). 그물로 혼자 돌아오지도 않는다.
     if (villager.seal) {
       villager.status = 'lost';
@@ -261,12 +243,6 @@ export function updateLost(state, dt) {
         villager.canRejoin = true;
         villager.tx = clamp(villager.x + Math.cos(away) * state.rng.range(60, 95), 30, state.world.width - 30);
         villager.ty = clamp(villager.y + Math.sin(away) * state.rng.range(60, 95), 30, state.world.height - 30);
-        if (state.terrain) {
-          // 숨을 곳이 물이면 지금 서 있는 기슭의 물가로
-          const spot = projectToLand(state, villager.tx, villager.ty, 'person', villager.y);
-          villager.tx = spot.x;
-          villager.ty = spot.y;
-        }
         emit(state, 'villagerHiding', { x: villager.x, y: villager.y, id: villager.id });
       }
     } else if (villager.status === 'hiding') {
@@ -278,16 +254,9 @@ export function updateLost(state, dt) {
         villager.canRejoin = false;
       } else {
         const step = Math.min(distance, LINE.hideWalkSpeed * dt);
-        const px = villager.x;
-        const py = villager.y;
         villager.x += (dx / distance) * step;
         villager.y += (dy / distance) * step;
         villager.facing = dx > 0 ? 1 : -1;
-        if (state.terrain && settle(state, villager, px, py)) {
-          // 물에 막히면 그 자리에 웅크린다
-          villager.tx = villager.x;
-          villager.ty = villager.y;
-        }
       }
     }
   }
@@ -312,13 +281,10 @@ function whistlePull(state, dt) {
     const distance = Math.hypot(dx, dy);
     if (distance > radius || distance <= stop) continue;
     const step = Math.min(distance - stop, spec.speed * dt);
-    const px = villager.x;
-    const py = villager.y;
     villager.x += (dx / distance) * step;
     villager.y += (dy / distance) * step;
     villager.facing = dx > 0 ? 1 : -1;
     villager.whistled = true; // 렌더: 걷는 모습
-    if (state.terrain) settle(state, villager, px, py);
   }
 }
 

@@ -104,7 +104,7 @@ export function prDrawTree(g, variant) {
   penFigure(g, () => {
     prTrunk(g, -30, 4.4, variant % 2 ? 1.4 : -1);
     penLimb(g, '#7c5440', 3, p => { p.moveTo(-1, -20); p.lineTo(-9, -29); p.moveTo(1, -21); p.lineTo(10, -30); }, { inner: 0.6 });
-    // 버드나무(나루): 수관 아래로 늘어진 가지
+    // 버드나무: 수관 아래로 늘어진 가지
     if (willow) for (let i = 0; i < 9; i++) {
       const x = -26 + i * 6.4;
       const len = 13 + ((i * 5 + variant) % 4) * 4;
@@ -297,7 +297,7 @@ export function prDrawHouse(g, variant, lit, wet = false) {
     });
   }, 2.1);
 }
-// 나루 기둥 집: 같은 집을 물가 기둥 위에 올린다
+// 갯마을의 기둥 집: 같은 집을 물가 기둥 위에 올린다
 export function prDrawStiltHouse(g, variant, lit) {
   penShadow(g, 42, 9, 0.46, 4, 1);
   penFigure(g, () => {

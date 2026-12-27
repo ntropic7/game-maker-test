@@ -1,9 +1,9 @@
 // 판 사이 기억: 숫자 영구 강화 없이 "누가 마을에 돌아왔는지"와 기록만 남긴다. 자리 비움 수입은 없다(사용자 결정).
 // localStorage가 막혀도(사생활 보호 창·아티팩트 미리보기) 게임은 정상 진행되고 저장만 생략된다.
-import { CODEX_GOLD, GOLD_CARDS, EVENTS, GOLD, NIGHTS } from './core/config.js';
+import { CODEX_GOLD, GOLD_CARDS, EVENTS, NIGHTS } from './core/config.js';
 import { ITEMS, EVOLUTIONS, EVOLUTIONS_B, ITEM_BY_ID, evolutionOf } from './core/items.js';
 import { recordAchievements, unlockedStartGifts, achievementList, ACHIEVEMENT_BY_ID } from './achievements.js';
-import { WEAPON_SEALS, STEP_MAX } from './core/config.js';
+import { ROAD, WEAPON_SEALS, STEP_MAX } from './core/config.js';
 import { EMBER_LIST, EMBER_BY_ID, emberOpenIds } from './core/embers.js';
 import { GAME_VERSION } from './core/config.js';
 import { GROWTH_COPY } from './core/growthCopy.js';
@@ -15,11 +15,12 @@ import { START_ITEM_BY_ID } from './core/loadout.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
-const EVENT_IDS = ['market', 'grandkids', 'fogBridge'];
-const NIGHT_IDS = ['orchard', 'ferry'];
-const NIGHT_NAME = { orchard: '과수원 마을', ferry: '안개 나루' };
-// 안개 나루 열림: 튜토리얼을 마치고 금빛 도감 4칸 이상, 또는 튜토리얼 뒤 4판(사건 2종 숙제는 없앴다, v0.13 회의)
-export const UNLOCK = Object.freeze({ ferry: { goldNeed: 4, runsFallback: 4 } });
+const EVENT_IDS = ['market', 'grandkids'];
+// 저장하는 밤 = 길 위의 마을(config ROAD). 옛 '안개 나루'(ferry) 칸은 버린다: 한 번도 열린 적이 없다
+const NIGHT_IDS = ROAD;
+export const nightName = id => (NIGHTS[id] || NIGHTS.orchard).name;
+// 좁은 자리(길판 · "과수원 2단계")에 쓰는 짧은 이름
+export const nightShort = id => (NIGHTS[id] || NIGHTS.orchard).short || nightName(id);
 const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent: null });
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
@@ -38,8 +39,6 @@ const CHARACTER_IDS = ['pio', 'daol', 'dodam'];
 const charBlank = () => ({ runs: 0, clears: 0, fastestDawn: null, bestLevel: 0, bestRank: null, bestScore: 0 });
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S'];
 const flagsOf = (ids, raw) => Object.fromEntries(ids.map(id => [id, Boolean(raw?.[id])]));
-// 다음 목적지(v0.13에서 실제로 열린다): 금빛 도감 4칸 + 사건 2종을 보면 길이 열린다.
-export const DESTINATION = Object.freeze({ id: 'ferry', name: '안개 나루', goldNeed: 4, eventsNeed: 2 });
 
 export function defaultProfile() {
   return {
@@ -53,9 +52,7 @@ export function defaultProfile() {
     records: { fastestDawn: null, maxLine: 0, maxBurstKills: 0, goldReturns: 0, maxK: 0 },
     settings: { music: true, sfx: true, shake: true, vibrate: true, numbers: true }, // v0.20 진동(햅틱) · v0.31 피해 숫자
     history: [],
-    // v0.13 가산 필드: 밤별 기록과 열림
-    unlocked: { ferry: false },
-    ferryWindows: 0,
+    // v0.13 가산 필드: 밤별 기록
     nights: Object.fromEntries(NIGHT_IDS.map(id => [id, nightBlank()])),
     // v0.12 가산 필드(이전 저장은 빈 값으로 시작한다. 소급 점등하지 않는다)
     gold: Object.fromEntries(CODEX_GOLD.map(id => [id, false])),
@@ -73,6 +70,7 @@ export function defaultProfile() {
     deep: Object.fromEntries(NIGHT_IDS.map(id => [id, { runs: 0, clears: 0, bestRank: null, bestScore: 0 }])),
     // v0.27 스테이지 단계(밤마다 best = 깬 가장 높은 단계 0~5, sel = 고른 단계)와 불씨 능력(last = 지난 판 첫 창에 나온 것, got = 골라 본 것)
     steps: Object.fromEntries(NIGHT_IDS.map(id => [id, stepBlank()])),
+    night: 'orchard', // v0.33 시작 화면에서 고른 마을
     embers: { last: [], got: {} },
     kit: { last: [] }, // v0.28 지난 판 첫 창에 나온 무기(다음 판에서는 다른 무기부터)
     // v0.21 판 밖 성장(엽전·마을 식구·훈련·봉인 무기·건물)
@@ -160,13 +158,13 @@ export function clearRefund(profile) {
 // 판 결과를 성장에 더한다(applyRun 안, 이번 판이 반영된 next에). 엽전(shards)은 sim 요약의 shards(없으면 shardsFor(summary), 같은 계산),
 // 마을 식구(people)는 맡긴 주민 수, 찾은 봉인은 요약 seals(그 판 캐릭터의 봉인 표에 있는 것만). 결과 화면용 growth를 돌려준다:
 // { shards(이번 판 엽전), parts, people(이번 판 마을 식구), newSeals(처음 찾은 봉인), opened(이번에 열린 건물), balance(지금 엽전), peopleTotal }
-function saveGrowthRun(next, summary, firstStep = 0) {
+function saveGrowthRun(next, summary, stepUp = null) {
   const meta = next.meta;
   const given = summary.shards;
   const run = given && Number.isFinite(given.total) && Array.isArray(given.parts) ? given : shardsFor(summary);
-  // v0.32 이 단계를 처음 깼다: 보너스 한 번
-  const bonus = firstStep > 0 ? META.shards.stepFirst[firstStep - 1] || 0 : 0;
-  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', n: firstStep, amount: bonus }] } : run;
+  // v0.32 이 밤을 처음 깼다: 보너스 한 번(v0.33 마을마다 따로)
+  const bonus = stepUp ? stepFirstBonus(stepUp.night, stepUp.cleared) : 0;
+  const shards = bonus ? { total: run.total + bonus, parts: [...run.parts, { id: 'stepFirst', night: stepUp.night, n: stepUp.cleared, amount: bonus }] } : run;
   const earned = Math.max(0, Math.floor(shards.total));
   meta.shards += earned;
   meta.earnedTotal += earned;
@@ -189,6 +187,9 @@ function saveGrowthRun(next, summary, firstStep = 0) {
   return { shards: earned, parts: shards.parts.map(part => ({ ...part })), people, newSeals, opened, balance: meta.shards, peopleTotal: meta.people };
 }
 
+// 그 밤을 처음 깼을 때 받는 엽전(시작 화면의 보상 줄도 이것을 읽는다)
+export const stepFirstBonus = (night, step) => (META.shards.stepFirst[night] || META.shards.stepFirst.orchard)[step - 1] || 0;
+
 // ── v0.27 스테이지 단계 ──
 const stepBlank = () => ({ best: 0, sel: 1 });
 // 옛 저장(단계 없음): 새벽을 맞은 적이 있으면 1단계를 깬 것, 깊은 밤 새벽이 있으면 5단계까지 깬 것으로 잇는다. 고른 단계는 새로 열린 단계
@@ -202,29 +203,55 @@ function stepNormalize(raw, id) {
   const best = whole(raw.deep?.[id]?.clears) > 0 ? STEP_MAX : whole(raw.nights?.[id]?.clears) > 0 ? 1 : 0;
   return { best, sel: Math.min(STEP_MAX, best + 1) };
 }
-// 열린 가장 높은 단계(1~5)
-export function stepOpen(profile, night = 'orchard') {
-  return Math.min(STEP_MAX, (profile.steps?.[night]?.best || 0) + 1);
-}
+// ── v0.33 마을을 잇는 길 ── 과수원 1 → 갯마을 1 → 과수원 2 → …(config ROAD).
+// 마을의 s단계는 앞 마을의 s단계를 깼고 모든 마을의 s−1단계를 깼으면 열린다. 이미 깬 밤은 언제든 다시 간다.
 export function stepCleared(profile, night = 'orchard') {
   return profile.steps?.[night]?.best || 0;
 }
+export function stepUnlocked(profile, night, step) {
+  const best = stepCleared(profile, night);
+  if (step >= 1 && step <= best) return true;
+  const index = NIGHT_IDS.indexOf(night);
+  if (index < 0 || step !== best + 1 || step > STEP_MAX) return false;
+  if (index > 0 && stepCleared(profile, NIGHT_IDS[index - 1]) < step) return false;
+  return NIGHT_IDS.every(id => stepCleared(profile, id) >= step - 1);
+}
+// 그 마을에서 열린 가장 높은 단계(0 = 아직 못 가는 마을)
+export function stepOpen(profile, night = 'orchard') {
+  const best = stepCleared(profile, night);
+  return stepUnlocked(profile, night, best + 1) ? best + 1 : best;
+}
+// 길에서 다음에 깰 밤 { night, step }. 다 깼으면 null
+export function roadNext(profile) {
+  for (let step = 1; step <= STEP_MAX; step += 1) for (const night of NIGHT_IDS) if (stepCleared(profile, night) < step) return { night, step };
+  return null;
+}
+// 시작 화면에서 고른 밤(마을과 단계). 프로필을 바로 고친다. 잠긴 칸이면 그대로 둔다
+export function selectNight(profile, night, step = null) {
+  const to = step || profile.steps[night]?.sel || 1;
+  if (!stepUnlocked(profile, night, to)) return profile;
+  profile.night = night;
+  profile.steps[night].sel = to;
+  return profile;
+}
+// 여러 마을 가운데 가장 많이 깬 단계(단계로 열리는 무기 · 능력)
+export const stepTop = profile => Math.max(0, ...NIGHT_IDS.map(id => stepCleared(profile, id)));
 // 이번 판의 불씨 능력 옵션(core/embers.js): 깬 단계만큼 열린 능력, 지난 판 첫 창에 나온 것은 되도록 뺀다
-export function emberOptions(profile, night = 'orchard') {
+export function emberOptions(profile) {
   if (!profile.tutorialDone) return null;
-  return { open: emberOpenIds(stepCleared(profile, night)), avoid: [...(profile.embers?.last || [])] };
+  return { open: emberOpenIds(stepTop(profile)), avoid: [...(profile.embers?.last || [])] };
 }
 
 // v0.28 주워 쓰는 판의 옵션(core/kit.createDraft): 깬 단계와 봉인 상자로 열린 무기, 지난 판 첫 창에 나온 무기는 뒤로
-export function draftOptions(profile, night = 'orchard') {
-  return { open: kitOpenIds(profile.tutorialDone ? stepCleared(profile, night) : 0, profile.meta?.pool || []), avoid: [...(profile.kit?.last || [])] };
+export function draftOptions(profile) {
+  return { open: kitOpenIds(profile.tutorialDone ? stepTop(profile) : 0, profile.meta?.pool || []), avoid: [...(profile.kit?.last || [])] };
 }
 
 export function normalizeProfile(raw) {
   const base = defaultProfile();
   if (!raw || typeof raw !== 'object' || raw.version !== 1) return base;
   const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : fallback);
-  return {
+  return saveRoad({
     version: 1,
     runs: num(raw.runs),
     clears: num(raw.clears),
@@ -251,8 +278,6 @@ export function normalizeProfile(raw) {
     events: Object.fromEntries(EVENT_IDS.map(id => [id, Boolean(raw.events?.[id])])),
     lastEvent: EVENT_IDS.includes(raw.lastEvent) ? raw.lastEvent : null,
     tips: raw.tips && typeof raw.tips === 'object' ? Object.fromEntries(Object.keys(raw.tips).slice(0, 40).map(key => [key, true])) : {},
-    unlocked: { ferry: Boolean(raw.unlocked?.ferry) },
-    ferryWindows: Math.min(12, num(raw.ferryWindows)),
     nights: Object.fromEntries(NIGHT_IDS.map(id => {
       const n = raw.nights?.[id] || {};
       return [id, { runs: num(n.runs), clears: num(n.clears), goldBest: num(n.goldBest), maxK: num(n.maxK), lastEvent: typeof n.lastEvent === 'string' ? n.lastEvent : null }];
@@ -271,6 +296,7 @@ export function normalizeProfile(raw) {
       return [id, { runs: num(c.runs), clears: num(c.clears), fastestDawn: c.fastestDawn == null ? null : num(c.fastestDawn, null), bestLevel: num(c.bestLevel), bestRank: RANK_ORDER.includes(c.bestRank) ? c.bestRank : null, bestScore: num(c.bestScore) }];
     })),
     steps: Object.fromEntries(NIGHT_IDS.map(id => [id, stepNormalize(raw, id)])),
+    night: NIGHT_IDS.includes(raw.night) ? raw.night : 'orchard',
     embers: {
       last: Array.isArray(raw.embers?.last) ? raw.embers.last.filter(id => EMBER_BY_ID[id]).slice(0, 6) : [],
       got: Object.fromEntries(Object.keys(raw.embers?.got || {}).filter(id => EMBER_BY_ID[id]).map(id => [id, Math.max(1, num(raw.embers.got[id], 1))])),
@@ -278,22 +304,19 @@ export function normalizeProfile(raw) {
     kit: { last: Array.isArray(raw.kit?.last) ? raw.kit.last.filter(id => KIT_WEAPON_BY_ID[id]).slice(0, 9) : [] },
     // v0.21 성장: 옛 저장은 마을 식구 = totalRescued, 나머지 0(saveMetaNormalize)
     meta: saveMetaNormalize(raw.meta, raw),
-  };
+  });
+}
+// 골라 둔 단계가 이제 잠긴 칸이면(길 사이에 새 마을이 생겼다) 길에서 다음에 깰 밤을 고른다. 다른 마을의 골라 둔 단계도 열린 데까지로 맞춘다
+function saveRoad(profile) {
+  const ahead = profile.steps[profile.night].sel > Math.max(1, stepOpen(profile, profile.night));
+  for (const id of NIGHT_IDS) profile.steps[id].sel = Math.max(1, Math.min(stepOpen(profile, id), profile.steps[id].sel));
+  const next = ahead ? roadNext(profile) : null;
+  return next ? selectNight(profile, next.night, next.step) : profile;
 }
 
-// v0.21 안개 나루 보류(설계 §0): 1탄 합격 뒤 다른 규칙으로 다시 만든다. 그동안 나루는 열리지 않는다(시작 화면 "준비 중"은 UI가 이 표를 읽는다).
-// 나루 열림 조건·판 계획 코드는 남겨 둔다(보류를 풀면 그대로 쓴다). 남겨 둔 나루 흐름을 검사하는 테스트만 잠시 false로 바꾼다(그래서 얼리지 않는다).
-export const NIGHT_HOLD = { ferry: true };
-
-// 열림 판정(저장된 플래그가 없어도 조건을 채웠으면 열린 것으로 본다). 보류 중인 밤(NIGHT_HOLD)은 언제나 잠김.
+// 갈 수 있는 마을인가(1단계가 열렸나). 튜토리얼 전에는 과수원뿐이다
 export function isUnlocked(profile, night) {
-  if (night === 'orchard') return true;
-  if (NIGHT_HOLD[night]) return false;
-  if (night !== 'ferry' || !profile.tutorialDone) return false;
-  if (profile.unlocked?.ferry) return true;
-  if ((profile.nights?.orchard?.clears || 0) > 0) return true; // v0.20: 1탄 새벽 1번이면 2탄이 열린다
-  const lit = Object.values(profile.gold || {}).filter(Boolean).length;
-  return lit >= UNLOCK.ferry.goldNeed || profile.runs - 1 >= UNLOCK.ferry.runsFallback;
+  return night === 'orchard' || Boolean(profile.tutorialDone && stepOpen(profile, night));
 }
 
 // v0.20 깊은 밤(어려움): 그 밤에서 새벽을 한 번 맞으면 열린다. 튜토리얼 첫 판은 언제나 보통.
@@ -303,27 +326,19 @@ export function isDeepUnlocked(profile, night) {
 
 export { unlockedStartGifts, achievementList };
 
-// 추천 밤: 방금 열린(한 번도 안 간) 나루 → 직전과 다른 밤 → 과수원
+// 추천 밤: 길에서 다음에 깰 밤. 다 깼으면 마지막으로 간 마을
 export function recommendNight(profile) {
-  if (!isUnlocked(profile, 'ferry')) return 'orchard';
-  if (!profile.nights?.ferry?.runs) return 'ferry';
-  const last = [...(profile.history || [])].reverse().find(entry => entry && entry.night)?.night || 'orchard';
-  return last === 'ferry' ? 'orchard' : 'ferry';
+  const next = roadNext(profile);
+  if (next) return next.night;
+  const last = [...(profile.history || [])].reverse().find(entry => entry && NIGHT_IDS.includes(entry.night));
+  return last ? last.night : 'orchard';
 }
 
-// 판 계획(밤까지 포함). 튜토리얼 첫 판은 언제나 과수원이다. 잠긴 밤을 고르면 과수원으로 간다.
-// 나루: 처음 새벽을 맞을 때까지는 사건 없이 강 규칙과 해오라기만 겪는다(검토 게이트 P0: 첫 판 과적재).
-// 첫 판에 쓰러져 다시 가도 사건 없이 간다. 한 번 새벽을 맞은 뒤에는 "풀린 배다리"부터, 이후 손주들과 번갈아.
-// 80초는 언제나 너울. 첫 방문(나루 판 수 0)은 난이도 완화.
+// 판 계획(밤까지 포함). 튜토리얼 첫 판은 언제나 과수원이다. 잠긴 밤을 고르면 과수원으로 간다
 export function planRun(profile, night = null) {
   if (!profile.tutorialDone) return { night: 'orchard', firstNight: true, event: null, slot80: 'dodam', firstVisit: false };
   const pick = night && isUnlocked(profile, night) ? night : night ? 'orchard' : recommendNight(profile);
-  if (pick === 'ferry') {
-    const record = profile.nights?.ferry || nightBlank();
-    const event = !record.clears ? null : !profile.events?.fogBridge ? 'fogBridge' : record.lastEvent === 'fogBridge' ? 'grandkids' : 'fogBridge';
-    return { night: 'ferry', firstNight: false, event, slot80: 'neoul', firstVisit: !record.runs };
-  }
-  return { night: 'orchard', ...planNight(profile), firstVisit: false };
+  return { night: pick, ...planNight(profile), firstVisit: !profile.nights?.[pick]?.runs };
 }
 
 // 다음 판 계획: 튜토리얼 첫 판에는 사건이 없다. 그다음은 안 본 사건부터, 다 봤으면 직전 사건을 빼고 고른다.
@@ -366,17 +381,6 @@ export const windowsForRun = banked => (banked > 0 ? Math.min(6, Math.ceil(banke
 export const WINDOW_TOTAL = 16;
 
 const NAMED_NAME = { bori: '보리 할머니', dodam: '대장장이 도담', rang: '악사 랑', nuri: '누리', neoul: '뱃사공 너울', moru: GROWTH_COPY.moru.name };
-// 결과 화면 얼굴 카드: 그 밤에서 기다리는 사람과 한마디
-const FACE_LINES = {
-  unlock: { named: 'neoul', line: '나무다리 고쳐 놨어요. 건너오세요.' },
-  market: { named: 'rang', line: '다음 장날에도 놀러 와!' },
-  grandkids: { named: 'bori', line: '우리 손주들이 아직 안 보이네.' },
-  fogBridge: { named: 'neoul', line: '다리는 제가 고쳐 놓을게요.' },
-  ferry: { named: 'neoul', line: '또 놀러 오세요.' },
-  ferryRetry: { named: 'neoul', line: '다시 건너오세요.' },
-  orchardRetry: { named: 'bori', line: '괜찮아. 다시 가 보자.' },
-  orchard: { named: 'bori', line: '빵 구워 놓을게.' },
-};
 // 금빛 도감 칸: 이름과 "아직 어두울 때" 보여 줄 여는 방법
 const GOLD_INFO = {
   split: { hint: '탄환이 있을 때 대폭발' },
@@ -405,8 +409,6 @@ const DEFEAT_HINT = {
   leap: '보스가 뛰어오르면 멈추지 말고 달리세요.',
   skyStar: '별똥별은 빨간 원 안에 떨어집니다.', // v0.27 3단계 별똥별 밤
   lighthouse: '등대벌레가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
-  plunge: '해오라기는 강에 빠지면 기절합니다.',
-  mist: '원이 다 차기 전에 빠져나오세요.',
   // v0.26 나방 떼(오너 테스트 #6에서 쓰러진 까닭): 등대 불길(flare.js)로 이어 준다
   moth: '나방이 많으면 등대로 끌고 가서 한 번에 잡으세요.',
 };
@@ -451,7 +453,7 @@ export function applyRun(profile, summary) {
   else if (summary.result !== 'dawn') hook = '장수풍뎅이는 석등에 부딪히면 기절합니다';
   else if (summary.maxBurstKills < 40) hook = '적을 등대로 끌고 가면 한 번에 많이 잡을 수 있습니다';
   else hook = `최단 기록 ${formatTime(next.records.fastestDawn)}`;
-  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.crossings ? { crossings: summary.crossings, firstCrossing: summary.firstCrossing || null } : {}), ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
+  next.history = [...next.history, { at: Date.now(), result: summary.result, time: summary.time, banked: summary.banked, maxLine: summary.maxLine, maxBurstKills: summary.maxBurstKills, golds: summary.golds || 0, event: summary.event?.id || null, ...(summary.experiment ? { experiment: summary.experiment.id, verb: verbRecord(summary) } : {}), ...(summary.weapons && Object.keys(summary.weapons).length ? { weapons: summary.weapons } : {}), ...saveRunRecord(summary) }].slice(-SAVE_HISTORY_MAX);
   const village = { windowsBefore: beforeWindows, windowsAfter: afterWindows, windowsTotal: WINDOW_TOTAL, met: { ...next.met }, newlyMet, metBefore };
 
   // ── v0.12: 금빛 도감·사건·기록 ──
@@ -474,16 +476,8 @@ export function applyRun(profile, summary) {
   codex.goldTotal = CODEX_GOLD.length;
   codex.eventsSeen = codex.events.filter(item => item.lit).length;
   codex.eventsTotal = EVENT_IDS.length;
-  const destination = {
-    ...DESTINATION,
-    gold: Math.min(DESTINATION.goldNeed, codex.goldLit),
-    events: Math.min(DESTINATION.eventsNeed, codex.eventsSeen),
-    open: codex.goldLit >= DESTINATION.goldNeed && codex.eventsSeen >= DESTINATION.eventsNeed,
-  };
-  // v0.21 보류 중인 목적지(안개 나루)는 "곧 떠날 수 있어요"로 안내하지 않는다(hold 표시, 다음 목표 줄도 다른 것을 고른다)
-  if (NIGHT_HOLD[DESTINATION.id]) Object.assign(destination, { open: false, hold: true });
   const scene = sceneLine(summary);
-  const nextLine = nextGoal(next, codex, destination);
+  const nextLine = nextGoal(next, codex);
   // 실험 판은 그 실험의 핵심 동작으로 힌트를 준다(나방은 사격으로 안 잡힌다)
   const EXP_HINT = {
     thread: '실이 길면 한 번은 실이 대신 끊어집니다.',
@@ -496,7 +490,7 @@ export function applyRun(profile, summary) {
   const defeatHint = summary.result === 'dawn' ? null : DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
-  // ── v0.13: 밤별 기록, 열림, 얼굴 카드, 다른 밤 타일, 아깝다 1줄 ──
+  // ── v0.13: 밤별 기록 ──
   const night = NIGHT_IDS.includes(summary.night) ? summary.night : 'orchard';
   const record = next.nights[night];
   record.runs += 1;
@@ -504,21 +498,7 @@ export function applyRun(profile, summary) {
   record.goldBest = Math.max(record.goldBest, summary.golds || 0);
   record.maxK = Math.max(record.maxK, summary.maxK || 0);
   if (summary.event) record.lastEvent = summary.event.id;
-  // 나루 건넛마을 창문: 맡긴 6명마다 1칸, 판당 최대 4칸, 모두 12칸(숫자는 화면에 쓰지 않는다)
-  if (night === 'ferry') next.ferryWindows = Math.min(12, (next.ferryWindows || 0) + Math.min(4, Math.floor((summary.banked || 0) / 6)));
   next.history[next.history.length - 1].night = night;
-  const ferryBefore = isUnlocked(profile, 'ferry');
-  const ferryAfter = isUnlocked(next, 'ferry');
-  // v0.21 보류 중에도 이미 저장된 열림 기록은 지우지 않는다(보류를 풀면 그대로 열린다)
-  next.unlocked.ferry = ferryAfter || next.unlocked.ferry;
-  const unlockedNow = !ferryBefore && ferryAfter ? { id: 'ferry', name: NIGHT_NAME.ferry } : null;
-  const faceCard = pickFaceCard(next, night, unlockedNow, summary.result);
-  const otherNight = otherNightTile(next, faceCard.night);
-  const nearMissLine = nearMissOf(summary);
-  if (ferryAfter) {
-    // 나루가 열린 뒤의 목적지는 다음 장소(새벽 언덕, 잠김)
-    Object.assign(destination, { id: 'hill', name: '새벽 언덕', open: false, locked: true });
-  }
   const found = recordFound(next, summary);
   // v0.20 깊은 밤 기록(밤별)과 도전 과제(이번 판이 반영된 프로필로 판정)
   if (summary.difficulty === 'deep' && next.deep[night]) {
@@ -530,34 +510,41 @@ export function applyRun(profile, summary) {
       deep.bestRank = summary.rank.grade;
     }
   }
-  // v0.27 스테이지 단계: 고른 단계에서 새벽을 맞으면 다음 단계가 열리고(그 단계가 골라진다), 새 불씨 능력이 열린다
+  // v0.27 스테이지 단계 · v0.33 길: 새벽을 맞으면 길의 다음 칸이 열리고 그 칸이 골라진다. 새 무기와 보스 능력은 가장 많이 깬 단계로 열린다
   const steps = next.steps[night];
   const step = summary.step || 1;
-  const stepBefore = steps.best;
+  const topBefore = stepTop(next);
+  const openBefore = NIGHT_IDS.filter(id => isUnlocked(next, id));
+  let stepUp = null;
   if (summary.result === 'dawn' && step > steps.best) {
     steps.best = Math.min(STEP_MAX, step);
-    steps.sel = Math.min(STEP_MAX, steps.best + 1);
-  }
-  const stepUp = steps.best > stepBefore
-    ? {
+    const top = stepTop(next);
+    const opened = roadNext(next);
+    if (opened) selectNight(next, opened.night, opened.step);
+    const fresh = item => item.step > topBefore && item.step <= top;
+    stepUp = {
+      night,
       cleared: steps.best,
-      opened: steps.best < STEP_MAX ? steps.best + 1 : null,
-      embers: EMBER_LIST.filter(item => item.step > stepBefore && item.step <= steps.best).map(item => item.id),
-      weapons: KIT_LATE.filter(id => KIT_WEAPON_BY_ID[id].step > stepBefore && KIT_WEAPON_BY_ID[id].step <= steps.best && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
-    }
-    : null;
+      opened,
+      embers: EMBER_LIST.filter(fresh).map(item => item.id),
+      weapons: KIT_LATE.filter(id => fresh(KIT_WEAPON_BY_ID[id]) && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
+    };
+  }
+  // 처음 갈 수 있게 된 마을(소리 nightUnlocked)
+  const newVillage = NIGHT_IDS.find(id => isUnlocked(next, id) && !openBefore.includes(id));
+  const unlockedNow = newVillage ? { id: newVillage, name: nightName(newVillage) } : null;
   if (summary.embers) {
     next.embers.last = (summary.embers.offers[0] || []).slice(0, 6);
     for (const id of summary.embers.powers) next.embers.got[id] = (next.embers.got[id] || 0) + 1;
   }
   if (summary.startOffer) next.kit.last = summary.startOffer.slice(0, 9); // v0.28
   const achievementsNew = recordAchievements(next, summary);
-  // v0.21: 목록에서 숨긴 과제(보류 중인 나루)는 done·total 모두에서 뺀다(옛 저장에 달성 기록이 있어도 done이 total을 넘지 않게)
+  // v0.21: 목록에서 숨긴 과제(아직 길에 없는 마을)는 done·total 모두에서 뺀다(옛 저장에 달성 기록이 있어도 done이 total을 넘지 않게)
   const listed = achievementList(next);
   const achievements = { newly: achievementsNew, done: listed.filter(item => item.done).length, total: listed.length, gifts: unlockedStartGifts(next) };
   // v0.21 성장: 엽전·마을 식구·찾은 봉인·건물 열림 { shards, parts, people, newSeals, opened, balance, peopleTotal }
-  const growth = saveGrowthRun(next, summary, stepUp ? stepUp.cleared : 0);
-  return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, destination, defeatHint, records, night, faceCard, otherNight, nearMissLine, unlockedNow, found, achievements, growth };
+  const growth = saveGrowthRun(next, summary, stepUp);
+  return { stepUp, step, profile: next, lines: { rescued, changes: changes.slice(0, 2).join(' · '), hook }, village, scene, next: nextLine, codex, defeatHint, records, night, unlockedNow, found, achievements, growth };
 }
 
 // v0.19 도감 기록: 이번 판에 처음 본 진화·몬스터·아이템을 켜고, 캐릭터별 기록을 갱신한다.
@@ -611,61 +598,6 @@ function recordFound(next, summary) {
   return { evolutions: count(kit ? 'fusions' : 'evolutions'), monsters: count('monsters'), items: count('items'), newly: newly.slice(0, 6), character: { id: char, ...record }, rankRecord, rankBefore };
 }
 
-// 얼굴 카드(결과 화면의 주 버튼): 방금 열린 밤 → 안 본 사건이 있는 밤 → 같은 밤을 두 판 연속 했으면 다른 밤 → 그 밤의 얼굴.
-function pickFaceCard(profile, lastNight, unlockedNow, result = 'dawn') {
-  const card = (night, key, isNew = false) => {
-    const plan = planRun(profile, night);
-    const face = FACE_LINES[key] || FACE_LINES[night];
-    return { night, nightName: NIGHT_NAME[night], named: face.named, line: face.line, isNew, event: plan.event, eventName: plan.event ? eventName(plan.event) : null };
-  };
-  if (unlockedNow) return card('ferry', 'unlock', true);
-  // 쓰러진 판 뒤에는 방금 그 밤에 바로 다시 가는 길이 주 버튼이다(검토 게이트 P0: "한 판 더"가 같은 밤 재도전일 때)
-  if (result !== 'dawn' && isUnlocked(profile, lastNight)) return card(lastNight, `${lastNight}Retry`);
-  const nights = isUnlocked(profile, 'ferry') ? ['orchard', 'ferry'] : ['orchard'];
-  for (const night of nights) {
-    const plan = planRun(profile, night);
-    if (plan.event && !profile.events[plan.event]) return card(night, plan.event);
-  }
-  const recent = (profile.history || []).slice(-2).map(entry => entry && entry.night);
-  let night = recommendNight(profile);
-  if (nights.length > 1 && recent.length === 2 && recent[0] === recent[1]) night = recent[1] === 'ferry' ? 'orchard' : 'ferry';
-  return card(night, night);
-}
-
-// 다른 밤 타일(작게): 얼굴 카드가 아닌 쪽 밤
-function otherNightTile(profile, faceNight) {
-  if (!isUnlocked(profile, 'ferry')) return null;
-  const night = faceNight === 'ferry' ? 'orchard' : 'ferry';
-  const plan = planRun(profile, night);
-  // 나루 타일은 언제나 너울(80초에 늘 나온다). 과수원 타일은 그 밤 사건의 진행자.
-  const face = night === 'ferry' ? FACE_LINES.ferry : FACE_LINES[plan.event] || FACE_LINES[night];
-  const best = profile.nights[night];
-  return { night, nightName: NIGHT_NAME[night], event: plan.event, eventName: plan.event ? eventName(plan.event) : null, named: face.named, record: best.maxK ? `최대 ×${best.maxK}` : null };
-}
-
-const eventName = id => (EVENTS[id] && EVENTS[id].name) || id;
-
-// 아깝다 1줄: 금빛이 안 된 충전 맡기기 가운데 문턱에 가장 가까웠던 것
-function nearMissOf(summary) {
-  // 그 판의 문턱(밤마다 다르다: 나루 K 10). 요약에 없으면 예전 값.
-  const th = summary.goldN ? { n: summary.goldN, k: summary.goldK }
-    : summary.firstNight ? { n: GOLD.firstNightN, k: GOLD.firstNightK }
-      : { n: GOLD.n, k: NIGHTS[summary.night]?.goldK ?? GOLD.k };
-  let best = null;
-  for (const bank of summary.bankLog || []) {
-    if (!bank.burst || bank.tier !== 'normal') continue;
-    const needK = Math.max(0, th.k - (bank.k || 0));
-    const needN = Math.max(0, th.n - bank.n);
-    const close = (needN === 0 && needK <= 3 && needK > 0) || (needK === 0 && needN === 1);
-    if (!close) continue;
-    const gap = needN * 3 + needK;
-    if (!best || gap < best.gap) best = { ...bank, gap, needK, needN };
-  }
-  if (!best) return null;
-  const lack = best.needN ? `${best.needN}명` : `적 ${best.needK}마리`;
-  return `${formatTime(best.t)} 대폭발까지 ${lack} 모자랐습니다`;
-}
-
 // 오늘 밤의 장면 한 줄(우선순위: 눈부신 귀환 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발).
 function sceneLine(summary) {
   const log = summary.goldLog || [];
@@ -681,8 +613,8 @@ function sceneLine(summary) {
   return null;
 }
 
-// 다음에 열 것 한 줄(항상 있음). 우선순위: 안 본 사건 > 어두운 금빛 등불 > 아직 못 만난 얼굴 > 목적지.
-function nextGoal(profile, codex, destination) {
+// 다음에 열 것 한 줄(항상 있음). 우선순위: 안 본 사건 > 어두운 금빛 등불 > 아직 못 만난 얼굴.
+function nextGoal(profile, codex) {
   const plan = planNight(profile);
   if (plan.event && !profile.events[plan.event]) {
     return plan.event === 'market'
@@ -692,7 +624,6 @@ function nextGoal(profile, codex, destination) {
   const dark = codex.gold.find(item => !item.lit);
   if (dark) return { kind: 'gold', id: dark.id, text: `${dark.name} · ${dark.hint}` };
   if (plan.slot80 && !profile.met[plan.slot80]) return { kind: 'face', id: plan.slot80, text: `다음 판: ${NAMED_NAME[plan.slot80]}` };
-  if (destination.open) return { kind: 'destination', id: destination.id, text: destination.name };
   return { kind: 'record', id: 'gold', text: `대폭발 최고 ${profile.records.goldReturns}번` };
 }
 

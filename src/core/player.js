@@ -7,8 +7,6 @@ import { META } from './config.js';
 import { loseHeat, heatShield } from './heat.js';
 import { threadShield } from './thread.js';
 
-const PONTOON_SWAY_AFTER = 1.0; // 배다리 위에 가만히 서 있을 수 있는 시간(초). 1.5초면 기슭 대비 피격이 1/3 아래(F18)
-import { settle } from './terrain.js';
 import { webSlowAt } from './webs.js';
 
 export function updatePlayer(state, dt, input) {
@@ -24,46 +22,8 @@ export function updatePlayer(state, dt, input) {
   const sharp = turning ? 34 : 26;
   player.vx = damp(player.vx, targetVx, sharp, dt);
   player.vy = damp(player.vy, targetVy, sharp, dt);
-  const px = player.x;
-  const py = player.y;
   player.x = clamp(player.x + player.vx * dt, 20, state.world.width - 20);
   player.y = clamp(player.y + player.vy * dt, 30, state.world.height - 16);
-  // 나루: 물에는 들어가지 못하고 기슭을 따라 미끄러진다(다리 위는 건넌다).
-  if (state.terrain && settle(state, player, px, py)) {
-    if (player.x === px) player.vx *= 0.3;
-    if (player.y === py) player.vy *= 0.3;
-  }
-  if (state.terrain && player.y > state.terrain.top && player.y < state.terrain.bottom) {
-    const crossing = state.terrain.crossings.find(item => player.x >= item.x && player.x <= item.x + item.w);
-    if (crossing) {
-      if (player.onCrossing !== crossing.id) {
-        // 다리에 올라선 순간: 다리 선택 기록(오너 질문 q1 옆에서 읽는다, 검토 게이트 P0)
-        player.onCrossing = crossing.id;
-        state.stats.crossings[crossing.id] = (state.stats.crossings[crossing.id] || 0) + 1;
-        if (!state.stats.firstCrossing) state.stats.firstCrossing = { id: crossing.id, t: Math.round(state.t) };
-        if (!crossing.ground) showRuleTip(state, 'pontoonPeople', '적은 나무다리로 못 건너옵니다', 2.6);
-      }
-      player.lastCrossing = crossing.id;
-      player.lastCrossingAt = state.t;
-      if (!crossing.ground) player.pontoonAt = state.t;
-      // 배다리는 출렁여서 가만히 오래 서 있을 수 없다(적이 못 오르는 안전지대가 되지 않게, F18)
-      if (!crossing.ground && Math.hypot(player.vx, player.vy) < 30) {
-        player.pontoonStill = (player.pontoonStill || 0) + dt;
-        if (player.pontoonStill > PONTOON_SWAY_AFTER) {
-          player.pontoonStill = 0;
-          const north = player.y < (crossing.y + crossing.h / 2);
-          player.y = north ? crossing.y - 40 : crossing.y + crossing.h + 40;
-          emit(state, 'pontoonSway', { x: player.x, y: player.y });
-          showRuleTip(state, 'pontoonSway', '나무다리 위에서는 오래 서 있을 수 없습니다', 2.6);
-        }
-      } else {
-        player.pontoonStill = 0;
-      }
-    }
-  } else {
-    player.pontoonStill = 0;
-    player.onCrossing = null;
-  }
   player.moving = Math.hypot(player.vx, player.vy) > 12;
   if (Math.abs(player.vx) > 8) player.facing = player.vx > 0 ? 1 : -1;
   player.inv = Math.max(0, player.inv - dt);

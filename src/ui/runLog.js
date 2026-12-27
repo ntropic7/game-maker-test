@@ -49,7 +49,7 @@ const UI_RUNLOG_TRIM = [
   log => { for (const key of ['bankLog', 'dropLog', 'goldLog']) if (log.summary && Array.isArray(log.summary[key])) log.summary[key] = log.summary[key].slice(-30); },
   log => { if (Array.isArray(log.history)) log.history = log.history.slice(-6); },
   log => { for (const key of ['bankLog', 'dropLog', 'goldLog', 'cards', 'evolutions', 'midbosses']) if (log.summary && Array.isArray(log.summary[key])) log.summary[key] = log.summary[key].slice(-8); },
-  log => { if (log.summary) for (const key of ['byCause', 'kinds', 'nights', 'crossings']) delete log.summary[key]; delete log.nights; },
+  log => { if (log.summary) for (const key of ['byCause', 'kinds', 'nights']) delete log.summary[key]; delete log.nights; },
 ];
 export function uiRunLogShrink(log, bytes = UI_RUNLOG_BYTES) {
   let out = uiRunLogCopy(log);

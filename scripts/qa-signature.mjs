@@ -1,5 +1,5 @@
 // v0.22 「빛을 잇는 밤」 시그니처 지표(QA 도구 공용, 설계 docs/design/afterlight-v022-signature.md §2·§3·§12·§13).
-// scripts/meta-sim.mjs와 scripts/balance.mjs가 함께 쓴다. 게임 코드(src)는 읽기만 한다.
+// scripts/meta-sim.mjs가 쓴다. 게임 코드(src)는 읽기만 한다.
 // 병합 전(v0.21 판)에는 새 상태·사건·요약 필드가 없다 → 값은 null로 두고 표에는 "-"로 찍는다.
 // 다만 막 시작·보스 싸움은 v0.21에도 있는 사건(actChange·midbossSpawn·midbossKilled·bossArrive·bossDefeated)으로 채워 비교용 기준선을 남긴다.
 

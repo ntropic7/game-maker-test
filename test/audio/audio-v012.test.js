@@ -279,7 +279,7 @@ test('장날 북 겹침: 과수원 층(120BPM)의 박자·4마디 격자에 맞�
   assert.ok(audio.status().festival);
   audio.music('rescue');
   assert.equal(audio.status().festival, null, '판 다시 시작');
-  // 옛 구조곡(112BPM, 밤을 모를 때·나루)에는 박자가 달라 깔지 않는다
+  // 옛 구조곡(112BPM, 밤을 모를 때)에는 박자가 달라 깔지 않는다
   audio.setNight(null);
   advance(2);
   assert.equal(audio.status().track, 'rescue');

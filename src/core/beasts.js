@@ -5,7 +5,7 @@
 //   wisp   { phase: 'float'|'blinkAim'|'fuse', t, tx, ty, ringR } — tx·ty = 순간이동할 자리(blinkAim 동안 흐린 불꽃)
 //   boar   { phase: 'walk'|'aim'|'charge'|'rest', angle, t } — angle = 예고선·돌진 방향(라디안)
 // 사건: spiderSpit {x, y, tx, ty} · webLand {x, y, r}(webs.js) · wispBlink {x, y} · wispBoom {x, y, r} · boarAim {x, y, angle} · boarCharge {}
-// 공격은 0.7~0.9초 넘게 예고한다(규칙). 이 적들은 과수원 장면표에만 나온다(나루 지형은 보지 않는다, 맵 안으로만 막는다).
+// 공격은 0.7~0.9초 넘게 예고한다(규칙). 맵 안으로만 막는다.
 // 이 파일은 enemies.js를 import하지 않는다(enemies.js가 이 파일을 읽는다: 순환 금지). 장판 느려짐은 부르는 쪽이 slow로 넘긴다.
 import { ENEMIES, PLAYER, LINE } from './config.js';
 import { clamp, dist2 } from './math.js';

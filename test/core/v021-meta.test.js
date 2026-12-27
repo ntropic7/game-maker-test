@@ -1,9 +1,9 @@
 // v0.21 판 밖 성장(Core-M): 훈련 곱·캐릭터 특기(§2.2·§2.2b), 무기 풀 거르기(봉인 §2.3), 일어서기(§2.6), 빛 조각(§2.1),
-// 저장(§2.7 profile.meta·applyRun·나루 보류), growth.js(§10.3), 옛 동작 유지(§10.2). 봉인 상자·부엉이 둥지는 v021-seal.test.js.
+// 저장(§2.7 profile.meta·applyRun), growth.js(§10.3), 옛 동작 유지(§10.2). 봉인 상자·부엉이 둥지는 v021-seal.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, hudSnapshot, runSummary, chooseCard, claimChest, stepNight, drainEvents, STEP } from '../../src/core/sim.js';
-import { META, WEAPON_SEALS, PLAYER, BEACON, WEAVER } from '../../src/core/config.js';
+import { META, ROAD, WEAPON_SEALS, PLAYER, BEACON, WEAVER } from '../../src/core/config.js';
 import { ITEMS, ITEM_BY_ID, GEAR_STATS, WEAPON_SLOTS, gearMult, isWeaponOpen, metaMult, metaAdd, readyEvolutions, charWeapons, itemFor } from '../../src/core/items.js';
 import { applyMeta, shardsFor } from '../../src/core/meta.js';
 import { offerItemPool, chestRewards } from '../../src/core/lighthouse.js';
@@ -15,7 +15,7 @@ import { spawnMidboss } from '../../src/core/midboss.js';
 import { damageEnemy } from '../../src/core/damage.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
-import { defaultProfile, normalizeProfile, applyRun, isUnlocked, NIGHT_HOLD, planRun, recommendNight, FOUND_MONSTERS, MONSTER_NAMES } from '../../src/save.js';
+import { defaultProfile, normalizeProfile, applyRun, isUnlocked, planRun, recommendNight, FOUND_MONSTERS, MONSTER_NAMES } from '../../src/save.js';
 import { achievementList, ACHIEVEMENTS } from '../../src/achievements.js';
 import { metaFor, trainCost, buyTraining, unsealCost, canUnseal, unsealWeapon, affordableCount, forgeWeapons, shardsFor as growthShardsFor } from '../../src/growth.js';
 import { KIT_LATE, KIT_SHARED, KIT_WEAPONS, kitForgeIds } from '../../src/core/kit.js';
@@ -387,24 +387,20 @@ test('도감: 새 적 5종(밤거미·새끼 거미·도깨비불·멧돼지·�
   assert.ok(r.found.newly.some(item => item.id === 'wisp' && item.name === '도깨비불'));
 });
 
-test('안개 나루 보류: 조건을 채워도 잠김 · 추천·계획은 과수원 · 저장된 열림 기록은 지우지 않는다 · 나루 도전 과제는 목록에서 숨는다', () => {
-  assert.equal(NIGHT_HOLD.ferry, true);
+test('옛 안개 나루 저장: 열림 · 기록 · 과제 칸은 버리고 과수원에서 이어진다', () => {
   const profile = normalizeProfile(JSON.parse(JSON.stringify(OLD_V020)));
-  assert.equal(profile.unlocked.ferry, true, '저장 플래그는 남는다');
+  assert.equal('unlocked' in profile, false);
+  assert.deepEqual(Object.keys(profile.nights), [...ROAD]);
+  assert.equal(profile.nights.orchard.clears, 7);
   assert.equal(isUnlocked(profile, 'ferry'), false);
   assert.equal(isUnlocked(profile, 'orchard'), true);
-  assert.equal(recommendNight(profile), 'orchard');
   assert.equal(planRun(profile, 'ferry').night, 'orchard');
+  assert.deepEqual(profile.achievements, { firstDawn: true });
+  assert.ok(ROAD.includes(recommendNight(profile)));
   const after = applyRun(profile, { result: 'dawn', time: 600, banked: 90, maxLine: 9, maxBurstKills: 20, named: [], character: 'pio', night: 'orchard', kinds: {} });
-  assert.equal(after.unlockedNow, null);
-  assert.equal(after.otherNight, null);
-  assert.equal(after.faceCard.night, 'orchard');
-  assert.equal(after.profile.unlocked.ferry, true, '보류 중에도 열림 기록을 지우지 않는다');
   const listed = achievementList(after.profile);
-  assert.ok(!listed.some(item => item.id === 'ferryDawn'));
-  assert.equal(listed.length, ACHIEVEMENTS.length - 1);
   assert.equal(after.achievements.total, listed.length);
-  assert.ok(after.achievements.done <= after.achievements.total, '옛 저장의 나루 과제 달성은 done에 안 든다');
+  assert.ok(after.achievements.done <= after.achievements.total);
 });
 
 // ── growth.js(§10.3) ──

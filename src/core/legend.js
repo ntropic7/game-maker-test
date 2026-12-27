@@ -16,7 +16,6 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, itemLevel, itemChar, metaMult } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { blocked, settle } from './terrain.js';
 
 const legendQuery = [];
 const LEGEND_TAU = Math.PI * 2;
@@ -224,12 +223,8 @@ function pullHalo(state, halo, dt) {
     const d = Math.sqrt(d2);
     if (d <= hold) continue;
     const move = Math.min(d - hold, speed);
-    const ox = enemy.x;
-    const oy = enemy.y;
     enemy.x += (dx / d) * move;
     enemy.y += (dy / d) * move;
-    // 나루: 끌려도 강을 건너지는 않는다(부엉이는 날아서 예외)
-    if (state.terrain && enemy.kind !== 'owl') settle(state, enemy, ox, oy, 'ground');
   }
 }
 
@@ -332,8 +327,6 @@ function raiseFireTower(state, level) {
     x = Math.round(Math.max(30, Math.min(state.world.width - 30, lh.x + ux * spec.lighthouseClear)));
     y = Math.round(Math.max(60, Math.min(state.world.height - 20, lh.y + uy * spec.lighthouseClear)));
   }
-  // 나루: 물·배다리 위에는 세우지 않는다(도담 설치물과 같은 규칙)
-  if (state.terrain && (blocked(state, x, y, 'ground') || blocked(state, player.x, player.y, 'ground'))) return;
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
   fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state);
   const towers = legendState(state).fireTower;

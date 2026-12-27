@@ -9,7 +9,6 @@ import { clamp, dist2 } from './math.js';
 import { emit, newId, lanternRadius, eventActive } from './run.js';
 import { gainEmber } from './emberState.js';
 import { dropFrom } from './line.js';
-import { blocked, settle, groundTarget, projectToLand, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { hurtPlayer } from './player.js';
 import { damageLighthouse } from './beacon.js';
 import { tauntAt } from './builder.js';
@@ -44,12 +43,6 @@ export function fieldSlow(enemy, t) {
 export function spawnEnemy(state, kind, x, y, overrides = {}) {
   // 나방은 동시 상한을 지킨다(우두머리는 상한과 상관없이 나온다)
   if (state.enemies.length >= ENEMY_CAP && kind === 'moth' && !overrides.elite) return null;
-  // 부엉이는 날아서 물 위에도 나올 수 있다
-  if (state.terrain && kind !== 'owl' && blocked(state, x, y, TERRAIN_GROUND)) {
-    const land = projectToLand(state, x, y, TERRAIN_GROUND, state.player.y);
-    x = land.x;
-    y = land.y;
-  }
   const spec = ENEMIES[kind];
   // 체력 성장: hpGrowthFrom초(없으면 0)부터 90초마다 hpGrowthPer90s씩(나방 + v0.21 새 적). 처음 나오는 순간은 설계 체력 그대로다.
   const growth = spec.hpGrowthPer90s ? Math.floor(Math.max(0, state.t - (spec.hpGrowthFrom || 0)) / 90) * spec.hpGrowthPer90s : 0;
@@ -90,7 +83,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
 
 // v0.21 적 체력 곡선(Core-R): 진행표 hpCurve([시각, 배율], 사이는 선형)를 새로 나오는 적·우두머리 체력에 곱한다.
 // 10분 판에서 피오 쪽 힘(레벨·무기·장비)이 6분 무렵 다 차오르므로, 적이 그 뒤로도 단단해져야 3막이 위험해진다.
-// hpCurveSkip 종류(빛갉이)는 곱하지 않는다(등대 꺼짐이 몰려 생기지 않게: 3막은 무리 수로 압박한다). 표가 없는 밤(나루)은 1.
+// hpCurveSkip 종류(빛갉이)는 곱하지 않는다(등대 꺼짐이 몰려 생기지 않게: 3막은 무리 수로 압박한다). 표가 없는 밤은 1.
 // 직접 정한 체력(overrides: 중간 보스·가르치기 꼬리물이 등)은 부르는 쪽 값 그대로다.
 // v0.22(Core-A): 밤 시계(판 시간)로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 hpBoss(있으면) — 막이 일찍 시작해도 뛰지 않고,
 // 보스를 끌어도 표 끝(정점)까지 계속 오른다.
@@ -137,15 +130,12 @@ export function actSpeedScale(state) {
 // 피오 주변 고리(화면 밖)에서 생성한다. 월드 밖이면 다른 각도를 고른다.
 export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {}) {
   const { player, world } = state;
-  const sameSide = Boolean(state.terrain); // 나루: 적은 강을 못 건너므로 피오와 같은 기슭에서 나온다
-  for (let attempt = 0; attempt < (sameSide ? 16 : 10); attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     const angle = state.rng.range(0, Math.PI * 2);
     const r = state.rng.range(minR, maxR);
     const x = player.x + Math.cos(angle) * r;
     const y = player.y + Math.sin(angle) * r;
     if (!(x > -30 && x < world.width + 30 && y > -30 && y < world.height + 30)) continue;
-    // 나루: 땅 적은 피오와 같은 기슭에서 나온다(강 건너편에서 생기면 한참 돌아와야 한다).
-    if (sameSide && attempt < 12 && (sideOf(state, y) !== sideOf(state, player.y) || blocked(state, x, y, TERRAIN_GROUND))) continue;
     return spawnEnemy(state, kind, x, y, overrides);
   }
   const angle = state.rng.range(0, Math.PI * 2);
@@ -227,20 +217,10 @@ function inLitLantern(x, y) {
   return false;
 }
 
-// 땅 적 한 걸음: (tx, ty) 쪽으로 step만큼. 나루에서는 돌다리로 돌아가고 물에 막히면 기슭을 따라 미끄러진다.
+// 땅 적 한 걸음: (tx, ty) 쪽으로 step만큼.
 function stepToward(state, enemy, tx, ty, step) {
-  const px = enemy.x;
-  const py = enemy.y;
-  let gx = tx;
-  let gy = ty;
-  if (state.terrain) {
-    const goal = groundTarget(state, enemy, tx, ty);
-    if (goal.stalled) return;
-    gx = goal.x;
-    gy = goal.y;
-  }
-  const dx = gx - enemy.x;
-  const dy = gy - enemy.y;
+  const dx = tx - enemy.x;
+  const dy = ty - enemy.y;
   const d = Math.hypot(dx, dy);
   if (d > 1e-6) {
     const s = Math.min(step, d);
@@ -248,7 +228,6 @@ function stepToward(state, enemy, tx, ty, step) {
     enemy.y += (dy / d) * s;
     if (Math.abs(dx) > 0.5) enemy.facing = dx > 0 ? 1 : -1;
   }
-  if (state.terrain) settle(state, enemy, px, py, TERRAIN_GROUND);
 }
 
 export function updateEnemies(state, dt) {
@@ -278,21 +257,14 @@ export function updateEnemies(state, dt) {
       const d2 = vx * vx + vy * vy;
       if (d2 < vortex.r * vortex.r && d2 > 400) {
         const d = Math.sqrt(d2);
-        const ox = enemy.x;
-        const oy = enemy.y;
         enemy.x += (vx / d) * EVOLVE.vortex.pull * dt;
         enemy.y += (vy / d) * EVOLVE.vortex.pull * dt;
-        // 나루: 끌어당겨도 강을 건너지는 않는다(F4)
-        if (state.terrain && enemy.kind !== 'owl') settle(state, enemy, ox, oy, TERRAIN_GROUND);
       }
     }
     // 등대 폭발 넉백
     if (enemy.kvx || enemy.kvy) {
-      const kx = enemy.x;
-      const ky = enemy.y;
       enemy.x += enemy.kvx * dt;
       enemy.y += enemy.kvy * dt;
-      if (state.terrain && enemy.kind !== 'owl') settle(state, enemy, kx, ky, TERRAIN_GROUND);
       const decay = Math.exp(-6 * dt);
       enemy.kvx *= decay;
       enemy.kvy *= decay;
@@ -311,7 +283,6 @@ export function updateEnemies(state, dt) {
       enemy.stagger -= dt;
       continue;
     }
-    if (enemy.stallT > 0) enemy.stallT = Math.max(0, enemy.stallT - dt);
     const kind = enemy.kind;
     if (kind !== 'gnawer' && kind !== 'owl' && dist2(enemy.x, enemy.y, player.x, player.y) < follow2 && (kind !== 'moth' || !enemy.goal)) following++;
     // 허수아비 끌기: 주민을 매단 부엉이는 끌리지 않는다(보스·중간 보스는 적 목록 밖이거나 위에서 건너뛴다)
@@ -325,12 +296,8 @@ export function updateEnemies(state, dt) {
       const rd = Math.hypot(rx, ry) || 1;
       if (rd < WEAVER.repelRadius) {
         const push = Math.min(WEAVER.repelRadius - rd, WEAVER.repelSpeed * dt);
-        const ox = enemy.x;
-        const oy = enemy.y;
         enemy.x += (rx / rd) * push;
         enemy.y += (ry / rd) * push;
-        // v0.20 나루: 다리 위 다올이 결계로 나방을 강물로 밀지 않는다(Core-N)
-        if (state.terrain) settle(state, enemy, ox, oy, TERRAIN_GROUND);
       }
     }
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
@@ -406,13 +373,9 @@ function updateMoth(state, moth, dt, light2, taunt) {
   }
   // v0.19 물결 3 「나방 떼 돌진」: 띠를 지어 정해진 방향으로 곧게 가로지른다(그동안 피오를 쫓지 않고 되부름도 없다).
   if (moth.streamUntil > state.t) {
-    const sx = moth.x;
-    const sy = moth.y;
     moth.x += moth.streamVx * dt;
     moth.y += moth.streamVy * dt;
     moth.facing = moth.streamVx > 0 ? 1 : -1;
-    // v0.20 나루: 띠는 기슭을 따라 달리고 강 위로는 못 난다(기슭을 따라 미끄러진다)
-    if (state.terrain) settle(state, moth, sx, sy, TERRAIN_GROUND);
     return;
   }
   const target = taunt || player;
@@ -454,34 +417,11 @@ function updateMoth(state, moth, dt, light2, taunt) {
       distance = toRing;
     }
   }
-  // 나루: 안개 강 위로는 나방도 못 건넌다. 강 건너 피오는 돌다리를 거쳐 쫓는다(배다리 앞에서 잠깐 머뭇).
-  let mpx = 0;
-  let mpy = 0;
-  if (state.terrain && !moth.goal) {
-    mpx = moth.x;
-    mpy = moth.y;
-    const goal = groundTarget(state, moth, target.x, target.y, true);
-    if (goal.stalled) return;
-    if (moth.routing) {
-      dx = goal.x - moth.x;
-      dy = goal.y - moth.y;
-      distance = Math.hypot(dx, dy) || 1;
-    }
-  }
   // 너무 멀어진 나방은 화면 밖 고리로 다시 데려온다(맵 구석에 쌓이지 않게).
-  if (distance > 760 && !moth.scripted && !moth.goal && !moth.routing && !taunt) {
-    // 나루: 피오와 같은 기슭의 고리로만 되부른다(강 건너로 순간이동하지 않게, F2)
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const angle = state.rng.range(0, Math.PI * 2);
-      const x = clamp(player.x + Math.cos(angle) * 520, -20, state.world.width + 20);
-      const y = clamp(player.y + Math.sin(angle) * 520, -20, state.world.height + 20);
-      if (state.terrain && attempt < 11 && (sideOf(state, y) !== sideOf(state, player.y) || blocked(state, x, y, TERRAIN_GROUND))) continue;
-      const spot = state.terrain ? projectToLand(state, x, y, TERRAIN_GROUND, player.y) : { x, y };
-      moth.x = spot.x;
-      moth.y = spot.y;
-      break;
-    }
-    moth.routing = false;
+  if (distance > 760 && !moth.scripted && !moth.goal && !taunt) {
+    const angle = state.rng.range(0, Math.PI * 2);
+    moth.x = clamp(player.x + Math.cos(angle) * 520, -20, state.world.width + 20);
+    moth.y = clamp(player.y + Math.sin(angle) * 520, -20, state.world.height + 20);
     return;
   }
   // 빛: 피오 등불(옛 규칙 그대로) 안이거나 v0.19 켜진 등롱 빛 안이면 느려진다(겹쳐도 한 번만)
@@ -509,7 +449,6 @@ function updateMoth(state, moth, dt, light2, taunt) {
   moth.x += (mx / length) * speed * dt;
   moth.y += (my / length) * speed * dt;
   moth.facing = dx > 0 ? 1 : -1;
-  if (state.terrain && !moth.goal) settle(state, moth, mpx, mpy, TERRAIN_GROUND);
 }
 
 // 큰 나방(우두머리): every초마다 둘레에 작은 나방 count마리를 부른다(동시 상한을 넘으면 덜 나온다).
@@ -537,25 +476,6 @@ function updateBiter(state, biter, dt, taunt) {
       stepToward(state, biter, taunt.x, taunt.y, biter.speed * fieldSlow(biter, state.t) * dt);
       return;
     }
-    const px = biter.x;
-    const py = biter.y;
-    if (state.terrain) {
-      // 나루: 꼬리가 강 건너면 돌다리를 거쳐 간다(배다리 앞에서는 잠깐 서성인다).
-      const goal = groundTarget(state, biter, target.x, target.y);
-      if (biter.routing || goal.stalled) {
-        if (!goal.stalled) {
-          const gx = goal.x - biter.x;
-          const gy = goal.y - biter.y;
-          const gd = Math.hypot(gx, gy) || 1;
-          const slow = fieldSlow(biter, state.t);
-          biter.x += (gx / gd) * biter.speed * slow * dt;
-          biter.y += (gy / gd) * biter.speed * slow * dt;
-          biter.facing = gx > 0 ? 1 : -1;
-          settle(state, biter, px, py, TERRAIN_GROUND);
-        }
-        return;
-      }
-    }
     const dx = target.x - biter.x;
     const dy = target.y - biter.y;
     const distance = Math.hypot(dx, dy) || 1;
@@ -570,7 +490,6 @@ function updateBiter(state, biter, dt, taunt) {
     biter.x += (mx / length) * speed * dt;
     biter.y += (my / length) * speed * dt;
     biter.facing = dx > 0 ? 1 : -1;
-    if (state.terrain) settle(state, biter, px, py, TERRAIN_GROUND);
     if (biter.state === 'recover' && biter.cooldown <= 0) biter.state = 'approach';
     if (biter.state === 'approach' && biter.cooldown <= 0 && distance < spec.aimRange && state.phase === 'playing') {
       // 예고: 지금 꼬리 위치를 겨눠 방향을 고정한다.
@@ -599,12 +518,8 @@ function updateBiter(state, biter, dt, taunt) {
     }
   } else if (biter.state === 'dash') {
     biter.timer -= dt;
-    const px = biter.x;
-    const py = biter.y;
     biter.x += biter.dirX * spec.dashSpeed * dt;
     biter.y += biter.dirY * spec.dashSpeed * dt;
-    // 물에 막히면 돌진이 기슭에서 끝난다(강이 꼬리를 지켜 준다).
-    if (state.terrain && settle(state, biter, px, py, TERRAIN_GROUND)) biter.timer = Math.min(biter.timer, 0);
     if (!biter.hitDone) {
       const reach = (spec.radius + LINE.villagerRadius + spec.hitSlack) ** 2;
       const index = state.line.findIndex(villager => dist2(villager.x, villager.y, biter.x, biter.y) < reach);
@@ -632,22 +547,15 @@ function updateLump(state, lump, dt, taunt) {
     const dx = player.x - lump.x;
     const dy = player.y - lump.y;
     const distance = Math.hypot(dx, dy) || 1;
-    const px = lump.x;
-    const py = lump.y;
     // v0.19 허수아비에 끌리면 허수아비 쪽으로 걷는다(내려찍기는 여전히 피오·주민 곁에서만)
     const tx = taunt ? taunt.x : player.x;
     const ty = taunt ? taunt.y : player.y;
-    const goal = state.terrain ? groundTarget(state, lump, tx, ty) : { x: tx, y: ty, stalled: false };
-    if (!goal.stalled) {
-      const gx = goal.x - lump.x;
-      const gy = goal.y - lump.y;
-      const gd = Math.hypot(gx, gy) || 1;
-      const slow = fieldSlow(lump, state.t);
-      const step = Math.min(lump.speed * slow * dt, taunt ? Math.max(0, gd - lump.radius) : Infinity);
-      lump.x += (gx / gd) * step;
-      lump.y += (gy / gd) * step;
-      if (state.terrain) settle(state, lump, px, py, TERRAIN_GROUND);
-    }
+    const gx = tx - lump.x;
+    const gy = ty - lump.y;
+    const gd = Math.hypot(gx, gy) || 1;
+    const step = Math.min(lump.speed * fieldSlow(lump, state.t) * dt, taunt ? Math.max(0, gd - lump.radius) : Infinity);
+    lump.x += (gx / gd) * step;
+    lump.y += (gy / gd) * step;
     lump.facing = (taunt ? taunt.x - lump.x : dx) > 0 ? 1 : -1;
     const nearVillager = state.line.some(villager => dist2(villager.x, villager.y, lump.x, lump.y) < triggerRange * triggerRange);
     if (lump.cooldown <= 0 && (distance < triggerRange || nearVillager) && state.phase === 'playing') {
@@ -737,18 +645,8 @@ function updateBurr(state, burr, dt, taunt) {
 // v0.19 썩은 사과·애벌레: 피오(허수아비에 끌리면 허수아비)를 곧장 쫓는다. 같은 종류끼리는 살짝 밀어내 한 점에 겹치지 않는다.
 function updateChaser(state, enemy, dt, taunt) {
   const target = taunt || state.player;
-  let gx = target.x;
-  let gy = target.y;
-  const px = enemy.x;
-  const py = enemy.y;
-  if (state.terrain) {
-    const goal = groundTarget(state, enemy, target.x, target.y, true);
-    if (goal.stalled) return;
-    gx = goal.x;
-    gy = goal.y;
-  }
-  const dx = gx - enemy.x;
-  const dy = gy - enemy.y;
+  const dx = target.x - enemy.x;
+  const dy = target.y - enemy.y;
   const distance = Math.hypot(dx, dy) || 1;
   let mx = dx / distance;
   let my = dy / distance;
@@ -771,7 +669,6 @@ function updateChaser(state, enemy, dt, taunt) {
   enemy.x += (mx / length) * s;
   enemy.y += (my / length) * s;
   enemy.facing = dx > 0 ? 1 : -1;
-  if (state.terrain) settle(state, enemy, px, py, TERRAIN_GROUND);
 }
 
 // ── v0.19 도둑 부엉이 ──
@@ -1026,11 +923,6 @@ function releaseCarried(state, owl) {
   villager.canRejoin = false;
   villager.x = clamp(owl.x, 30, state.world.width - 30);
   villager.y = clamp(owl.y + 8, 40, state.world.height - 30);
-  if (state.terrain) {
-    const land = projectToLand(state, villager.x, villager.y, 'person', villager.y);
-    villager.x = land.x;
-    villager.y = land.y;
-  }
   villager.tx = villager.x;
   villager.ty = villager.y;
   // 렌더 보간(interp.js)이 매달려 있던 동안의 옛 자리에서 끌어오지 않게

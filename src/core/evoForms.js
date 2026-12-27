@@ -9,7 +9,6 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
 import { haloHeld } from './legend.js';
-import { settle } from './terrain.js';
 import { elMold } from './kit.js';
 
 const evQuery = [];
@@ -388,11 +387,8 @@ export function swirlTotem(state, totem, dt) {
     const heavy = enemy.elite || enemy.radius > 18 ? spec.heavy : 1;
     const pull = spec.speed * heavy * dt;
     const turn = spec.swirl * heavy * dt * (0.4 + 0.6 * (d / r));
-    const ox = enemy.x;
-    const oy = enemy.y;
     enemy.x += (dx / d) * pull - (dy / d) * turn;
     enemy.y += (dy / d) * pull + (dx / d) * turn;
-    if (state.terrain) settle(state, enemy, ox, oy, 'ground');
   }
 }
 
@@ -423,12 +419,9 @@ export function walkScarecrow(state, crow, dt) {
   crow.walking = d > 6;
   if (crow.walking) {
     const stepLen = Math.min(d, spec.speed * elMold(state, 'scarecrow', 'reach') * dt);
-    const ox = crow.x;
-    const oy = crow.y;
     crow.x = clamp(crow.x + (dx / d) * stepLen, 20, state.world.width - 20);
     crow.y = clamp(crow.y + (dy / d) * stepLen, 20, state.world.height - 20);
     if (Math.abs(dx) > 2) crow.flip = dx < 0;
-    if (state.terrain) settle(state, crow, ox, oy, 'ground');
   }
   if (crow.stompAt === undefined) crow.stompAt = state.t + spec.stomp;
   if (state.t < crow.stompAt) return 0;

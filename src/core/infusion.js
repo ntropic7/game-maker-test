@@ -5,7 +5,7 @@
 // - 사건 infuse { dur, n, gold, captives }(dur = 이번 맡기기 뒤 남은 초) · infuseEnd {}
 // - 요약 stats.infusion = { count, time, kills }(머금은 횟수·머금은 초·머금은 동안 처치. 처치는 머금기를 켠 맡기기의 폭발 처치를 빼고 센다)
 // 순환 금지: 무기 모듈(items·weapons·combat)이 이 파일을 읽으므로 config만 가져온다(사건은 run.emit과 같은 모양
-// { type, t, ...상세 }로 state.events에 직접 넣는다. 사건 이름 검사(ferry-emit 테스트)가 읽는 꼴 그대로).
+// { type, t, ...상세 }로 state.events에 직접 넣는다. 사건 이름 검사(event-names 테스트)가 읽는 꼴 그대로).
 import { INFUSION } from './config.js';
 
 function infusionStats(state) {

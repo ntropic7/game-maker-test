@@ -5,7 +5,7 @@ import { META, START_SHOP, WEAPON_SEALS } from './core/config.js';
 import { shardsFor } from './core/meta.js';
 import { normalizeProfile, unlockedStartGifts, achievementList } from './save.js';
 import { START_ITEM_BY_ID } from './core/loadout.js';
-import { SAVE_HISTORY_MAX, saveForgeIds, stepCleared } from './save.js';
+import { SAVE_HISTORY_MAX, saveForgeIds, stepTop } from './save.js';
 import { KIT_LEGENDS, KIT_WEAPON_BY_ID, kitOpenIds } from './core/kit.js';
 
 // 엽전(판 요약 → { total, parts }). 결과 화면은 summary.shards를 그대로 써도 같은 값이다.
@@ -154,7 +154,7 @@ function growthOpen(p, id) {
   const def = KIT_WEAPON_BY_ID[id];
   if (!def) return false;
   if (def.chars) return true;
-  return kitOpenIds(Math.max(stepCleared(p, 'orchard'), stepCleared(p, 'ferry')), p.meta.pool).includes(id);
+  return kitOpenIds(stepTop(p), p.meta.pool).includes(id);
 }
 
 // 대장간 무기 목록(v0.28): 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설

@@ -40,10 +40,7 @@ export function updateLighthouse(state, dt) {
   lighthouse.flash = Math.max(0, lighthouse.flash - dt);
   if (lighthouse.charge < 1) {
     lighthouse.charge = Math.min(1, lighthouse.charge + dt / lighthouseRecharge(state));
-    if (lighthouse.charge >= 1) {
-      lighthouse.fastCharge = false;
-      emit(state, 'lighthouseReady', { x: lighthouse.x, y: lighthouse.y });
-    }
+    if (lighthouse.charge >= 1) emit(state, 'lighthouseReady', { x: lighthouse.x, y: lighthouse.y });
   }
   updatePreview(state, dt);
   updateBossIn(state);
@@ -302,9 +299,6 @@ function resolveBank(state) {
   const inMarket = eventId === 'market';
   if (charged) {
     lighthouse.charge = 0;
-    // 뱃노래: 마지막으로 건넌 다리가 배다리이고 20초 안이면 다음 충전이 빨라진다(F10)
-    lighthouse.fastCharge = Boolean(state.cards.gifts.song && state.player.lastCrossing === 'pontoon' && state.t - state.player.lastCrossingAt <= GIFTS.song.window);
-    if (lighthouse.fastCharge) emit(state, 'songCharge', { x: lighthouse.x, y: lighthouse.y });
     // 회복은 충전된 등대가 터질 때만(최대 10초에 1회). 자주 조금씩 맡기는 퇴화 전략이 회복으로 이득 보지 않게 한다.
     // v0.32 단계가 오를수록 더 많이 데려와야 회복한다(3 → 5 → 8 → 10명, 5단계는 회복 없음). 봇이 한 판에 하트를 열댓 개씩 채우니
     // 몹의 체력을 아무리 올려도 어려워지지 않았다
@@ -371,7 +365,7 @@ function startDawn(state) {
   state.hazards.length = 0;
   state.moves = null; // v0.33 보스 특기의 남은 모양
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
-  // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다(나루는 옛 장면 그대로)
+  // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다
   if (state.night.id === 'orchard') say(state, 'nuri', NURI_LINES.dawn[itemChar(state)] || NURI_LINES.dawn.pio, 2.4, { x: lighthouse.x, y: lighthouse.y - 70 });
   // v0.21: 새벽빛이 땅·줄에 남은 봉인 상자도 데려온다(맡긴 것으로 친다, 부엉이가 나르는 중인 것만 빠진다)
   metaBankAllSeals(state);

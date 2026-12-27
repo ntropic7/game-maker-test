@@ -410,38 +410,6 @@ export function vxLightning(g, x0, y0, x1, y1, w0, w1, seed, P, forks = 0) {
   body(0.62, 0, '#ffffff');
 }
 
-// 감겨 드는 바람 한 줄기: 바깥 끝은 뾰족하고 안으로 갈수록 굵어진다. r0 → r1로 조여든다
-export function vxCurl(g, x, y, r0, r1, a0, a1, w, color, alpha, squash = 1) {
-  if (alpha <= 0.02) return;
-  const n = Math.max(8, Math.min(30, Math.ceil(Math.abs(a1 - a0) * Math.sqrt(Math.max(r0, r1)))));
-  const P = vxPalette(color);
-  const base = g.globalAlpha;
-  const path = extra => {
-    g.beginPath();
-    for (let side = 1; side >= -1; side -= 2) {
-      for (let j = 0; j <= n; j++) {
-        const u = side > 0 ? j / n : 1 - j / n;
-        const half = w * 0.5 * Math.sin(Math.min(1, u * 1.2) * Math.PI * 0.5) * (u > 0.84 ? (1 - u) / 0.16 : 1) + extra * Math.min(1, u * 6);
-        const d = r0 + (r1 - r0) * u + side * half;
-        const a = a0 + (a1 - a0) * u;
-        const px = x + Math.cos(a) * d;
-        const py = y + Math.sin(a) * d * squash;
-        if (side > 0 && !j) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      }
-    }
-    g.closePath();
-    g.fill();
-  };
-  g.globalAlpha = base * alpha * 0.3;
-  g.fillStyle = P[2];
-  path(w * 0.45);
-  g.globalAlpha = base * alpha;
-  g.fillStyle = P[4];
-  path(0);
-  g.globalAlpha = base;
-}
-
 // ── 빛기둥: 밑동은 또렷하고 위로 갈수록 사라지는 색 띠(흰빛으로 채우지 않는다). x = 가운데, y = 바닥 ──
 function vxColumnSprite(color) {
   return vxBake(`column|${color}`, 1, 96, 320, g => {

@@ -5,7 +5,6 @@
 //   · drawEnemy(enemy, t) → 그렸으면 true · drawEnemyOver · drawUnder · drawWorld · drawShots · drawFx · drawTop · drawScreen(state, w, h)
 // 빛 방울은 많다(동시 120 + 자석으로 날아오는 것): 값 단계별로 한 번 구운 물방울(itemArt)을 조명 위에 drawImage 한 번씩만 그린다.
 // 땅 물건·상자·등롱은 깊이 정렬(조명 아래)로 그리고, 작은 빛(조명 구멍)과 조명 위 반짝임을 덧붙여 어둠 속에서도 보이게 한다.
-// v0.20: 나루(state.night.id 'ferry')의 등롱은 물가 석등(PK_LANTERN_LOOKS)이다(빛 중심·불빛 색이 다르다).
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
@@ -15,8 +14,6 @@ import { kiCanvas } from './kitIcon.js';
 import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxColumn } from './vfxArt.js';
 import { IT_CHEST_FOOT, IT_CHEST_H, IT_CHEST_W, IT_ITEM_FOOT, IT_ITEM_H, IT_ITEM_W, IT_KINDS, IT_LANTERN, IT_MOTE_BOX, itChestSprite, itGlintSprite, itHeartSprite, itItemSprite, itLanternSprite, itMoteSprite } from './itemArt.js';
 
-const PK_PX = 3; // 작은 물건 굽기 해상도
-const PK_INK = '#140f1f';
 const PK_ITEM_GLOW = { heal: '#ffb8cf', magnet: '#8fb0ff', bomb: '#c79cff', pouch: '#9ff0dc' };
 const PK_LIT_WARN = 8; // 켜진 등롱이 꺼지기 전 깜빡이는 시간(초)
 const PK_DROP_HOP = 0.42; // 물건이 튀어나와 떨어지는 시간
@@ -29,99 +26,10 @@ function pkHash(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
-function pkInk(g, fill, path, line = 1.1) {
-  g.beginPath();
-  path();
-  g.fillStyle = fill;
-  g.fill();
-  g.lineWidth = line;
-  g.strokeStyle = PK_INK;
-  g.lineJoin = 'round';
-  g.stroke();
-}
-function pkOval(g, x, y, rx, ry, fill) {
-  g.fillStyle = fill;
-  g.beginPath();
-  g.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
-  g.fill();
-}
-function pkCanvas(w, h, px) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * px);
-  canvas.height = Math.ceil(h * px);
-  const g = canvas.getContext('2d');
-  g.scale(px, px);
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  return { canvas, g };
-}
 
-// ── 나루 등롱 = 물가 석등(30×58, 발밑 = 아래 가운데): 두 단 받침 → 기둥(이끼·물때) → 받침돌 → 불 창이 난 화사석 → 휜 지붕돌 → 보주.
-// 젖은 잿빛 청록 돌(나루 색). lit이면 창 안이 따뜻한 나루 등불빛(#ffb36a). 빛 중심은 창(발밑 위 36). ──
-const pkStoneCache = [null, null];
-function pkStoneLanternSprite(lit) {
-  const key = lit ? 1 : 0;
-  if (pkStoneCache[key]) return pkStoneCache[key];
-  const { canvas, g } = pkCanvas(30, 58, PK_PX);
-  g.translate(15, 56);
-  g.fillStyle = 'rgba(3,8,14,0.45)';
-  g.beginPath();
-  g.ellipse(0, 0, 11, 3.2, 0, 0, TAU);
-  g.fill();
-  const stone = g.createLinearGradient(-10, 0, 10, 0);
-  stone.addColorStop(0, '#8c989e');
-  stone.addColorStop(0.55, '#6a767c');
-  stone.addColorStop(1, '#465258');
-  pkInk(g, stone, () => g.roundRect(-10, -5, 20, 5, 1.2), 1.1);
-  pkInk(g, stone, () => g.roundRect(-7.6, -8.4, 15.2, 3.6, 1), 1);
-  pkInk(g, stone, () => g.rect(-3.4, -27, 6.8, 18.8), 1);
-  // 기둥의 물때·이끼
-  g.fillStyle = 'rgba(30,44,50,0.35)';
-  g.fillRect(-3.2, -15, 6.4, 6.6);
-  for (const [x, y, rx, ry, c] of [[-2, -20, 1.6, 1, '#4e7a5a'], [1.6, -12.4, 1.4, 0.9, '#5e8a62'], [-8, -5.2, 2.2, 0.9, '#4e7a5a'], [6.4, -5.4, 1.8, 0.8, '#5e8a62']]) pkOval(g, x, y, rx, ry, c);
-  pkInk(g, stone, () => g.roundRect(-8.6, -30.6, 17.2, 3.6, 1), 1);
-  // 화사석(불 창)
-  pkInk(g, stone, () => g.rect(-6.6, -42.4, 13.2, 11.8), 1.1);
-  if (lit) {
-    const glow = g.createRadialGradient(0, -36, 0.5, 0, -36, 6.5);
-    glow.addColorStop(0, '#fff6dc');
-    glow.addColorStop(0.5, '#ffcf7a');
-    glow.addColorStop(1, '#e07a32');
-    pkInk(g, glow, () => g.roundRect(-3.8, -40.4, 7.6, 7.8, [3.2, 3.2, 0.6, 0.6]), 0.9);
-  } else {
-    pkInk(g, '#1c2428', () => g.roundRect(-3.8, -40.4, 7.6, 7.8, [3.2, 3.2, 0.6, 0.6]), 0.9);
-    g.strokeStyle = 'rgba(160,190,200,0.35)';
-    g.lineWidth = 0.7;
-    g.beginPath();
-    g.moveTo(-2, -38.6);
-    g.lineTo(-0.6, -39.6);
-    g.stroke();
-  }
-  // 지붕돌: 처마가 살짝 들린 넓은 갓 + 보주
-  pkInk(g, '#5e6a70', () => {
-    g.moveTo(-12, -41.6);
-    g.quadraticCurveTo(-11, -44.4, -6.4, -45.6);
-    g.quadraticCurveTo(0, -49.4, 6.4, -45.6);
-    g.quadraticCurveTo(11, -44.4, 12, -41.6);
-    g.quadraticCurveTo(0, -43.4, -12, -41.6);
-    g.closePath();
-  }, 1.1);
-  g.strokeStyle = 'rgba(190,214,222,0.45)';
-  g.lineWidth = 0.8;
-  g.beginPath();
-  g.moveTo(-9.6, -43.4);
-  g.quadraticCurveTo(-4, -46.6, 0, -47.4);
-  g.stroke();
-  pkInk(g, '#6e7a80', () => g.arc(0, -50.6, 2.2, 0, TAU), 0.9);
-  pkOval(g, -7.4, -42.6, 1.8, 0.7, '#4e7a5a');
-  pkStoneCache[key] = canvas;
-  return canvas;
-}
-
-// 밤별 등롱 생김새: 그림·빛 중심(lx, ly)·그림 자리(ox, oy, w, h)·불빛 색. 과수원 = 매단 종이 등롱, 나루 = 물가 석등.
+// 밤별 등롱 생김새: 그림·빛 중심(lx, ly)·그림 자리(ox, oy, w, h)·불빛 색. 과수원 = 매단 종이 등롱.
 const PK_LANTERN_LOOKS = {
   orchard: { ...IT_LANTERN, sprite: itLanternSprite, glow: '#ffc860', light: '#ffcf7a' },
-  ferry: { sprite: pkStoneLanternSprite, lx: 0, ly: -36, ox: 15, oy: 56, w: 30, h: 58, glow: '#ffb36a', light: '#ffb36a' },
 };
 
 export function createPickupsFx({ ctx, camera, particles, sprites }) {

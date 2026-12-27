@@ -619,10 +619,7 @@ test('상자: 받은 뒤 밀린 레벨업 창은 바로 열리고, 받기를 안
 });
 
 // ───────── 등롱 ─────────
-// v0.20(Core-N): 나루도 v0.19 체계로 옮겨 자기 등롱 6개(LANTERNS.ferryPosts)를 갖는다(옛: 과수원에만). 나루 등롱 규칙은 v020-ferry 테스트.
-test('등롱: 과수원 6개(나루는 자기 자리 6개). 닿으면 75초 켜지고 물건 하나, 시간이 지나면 꺼지고 다시 밝힐 수 있다', () => {
-  const ferry = quietNight({ night: 'ferry', event: null, slot80: 'neoul' });
-  assert.deepEqual(ferry.lanterns.map(l => [l.x, l.y]), LANTERNS.ferryPosts.map(p => [p.x, p.y]));
+test('등롱: 과수원 6개. 닿으면 75초 켜지고 물건 하나, 시간이 지나면 꺼지고 다시 밝힐 수 있다', () => {
   assert.equal(quietNight({ experiment: 'thread' }).lanterns.length, 0);
   const state = charNight('pio', { seed: 3 });
   assert.equal(state.lanterns.length, LANTERNS.posts.length);

@@ -1,0 +1,139 @@
+// 갯마을(2탄) 소리의 바탕(가짜 AudioContext): 물소리 깔기, 뱃사공, 새 마을이 열리는 꾸밈, 새벽 끝 예고.
+// 갯마을 층 음원(shoreStage)은 audio-v020.test.js가 본다.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAudio } from '../../src/audio/audio.js';
+import { playCue } from '../../src/audio/cues.js';
+import { FakeContext, fakeFetch, unlocked, looseTimeout } from './fake-audio.js';
+
+const SHORE = { night: { id: 'shore', boss: 'beetle' }, player: { x: 560, y: 1000 } };
+const C5 = 523.25;
+const noteHz = semi => C5 * 2 ** (semi / 12);
+const newOscillators = (ctx, fn) => {
+  const before = ctx.oscillators.length;
+  fn();
+  return ctx.oscillators.slice(before);
+};
+const waterSources = ctx => ctx.bufferSources.filter(source => source.buffer?.sampleRate === 24000);
+
+test('잠금 해제 전에 정한 밤이 첫 터치에서 걸린다: 갯마을 층과 물소리', async () => {
+  const locked = createAudio({ AudioContext: FakeContext, fetch: fakeFetch, setTimeout: looseTimeout, clearTimeout });
+  assert.doesNotThrow(() => {
+    locked.setNight('shore');
+    playCue(locked, { type: 'dawnTeaser' }, SHORE);
+    playCue(locked, { type: 'nightUnlocked', id: 'shore' }, SHORE);
+    locked.music('rescue');
+  });
+  assert.equal(locked.status().state, 'locked');
+  assert.equal(locked.night(), 'shore');
+  await locked.unlock();
+  assert.equal(locked.status().track, 'shoreStage');
+  assert.equal(waterSources(FakeContext.last).length, 1);
+  const none = createAudio({ AudioContext: null, fetch: fakeFetch });
+  assert.doesNotThrow(() => { none.setNight('shore'); none.unlock(); playCue(none, { type: 'dawnTeaser' }, SHORE); });
+});
+
+test('물소리는 갯마을에서만 흐른다: 1.5초에 걸쳐 들어오고, 과수원으로 가면 0까지 내린 뒤 멈춘다', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  await audio.setNight('orchard');
+  audio.music('rescue');
+  advance(2);
+  assert.equal(waterSources(ctx).length, 0, '과수원은 물소리를 만들지 않는다');
+  await audio.setNight('shore');
+  advance(1.6);
+  const [water] = waterSources(ctx);
+  assert.ok(water && water.loop && water.started);
+  assert.ok(Math.abs(audio.status().night.water - 0.22) < 1e-9);
+  await audio.setNight('orchard');
+  advance(1.6);
+  assert.deepEqual(audio.status().night, { id: 'orchard', water: 0 });
+  assert.ok(water.stoppedAt !== null && water.stoppedAt <= ctx.currentTime);
+});
+
+test('물소리 루프: 9.6초 24kHz 스테레오, RMS 0.1·최고점 0.9 미만, 이음매가 매끈하고 좌우가 다르며 고정 난수로 같게 만들어진다', async () => {
+  const { audio, ctx } = await unlocked();
+  audio.setNight('shore');
+  const buffer = waterSources(ctx)[0].buffer;
+  assert.equal(buffer.numberOfChannels, 2);
+  assert.ok(Math.abs(buffer.duration - 9.6) < 1e-9);
+  const [L, R] = [buffer.getChannelData(0), buffer.getChannelData(1)];
+  let energy = 0;
+  let peak = 0;
+  let step = 0;
+  let cross = 0;
+  for (let i = 0; i < L.length; i++) {
+    energy += L[i] * L[i] + R[i] * R[i];
+    peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+    cross += L[i] * R[i];
+    if (i) step += Math.abs(L[i] - L[i - 1]);
+  }
+  const rms = Math.sqrt(energy / (2 * L.length));
+  assert.ok(Math.abs(rms - 0.1) < 0.005, `RMS ${rms}`);
+  assert.ok(peak < 0.9, `최고점 ${peak}`);
+  const meanStep = step / (L.length - 1);
+  for (const data of [L, R]) assert.ok(Math.abs(data[0] - data[data.length - 1]) < meanStep * 3, '이음매');
+  assert.ok(Math.abs(cross / (energy / 2)) < 0.3, '좌우가 서로 다른 물결');
+  audio.setNight('orchard');
+  audio.setNight('shore');
+  assert.equal(waterSources(ctx).at(-1).buffer, buffer, '한 번만 만든다');
+  const other = await unlocked();
+  other.audio.setNight('shore');
+  const again = waterSources(other.ctx)[0].buffer.getChannelData(0);
+  for (let i = 0; i < 2000; i += 37) assert.equal(again[i], L[i]);
+});
+
+test('끄기: 효과음을 끄면 물소리도 꺼지고, 음악을 꺼도 물소리는 남는다', async () => {
+  const { audio, ctx } = await unlocked();
+  audio.music('rescue');
+  audio.setSfx(false);
+  audio.setNight('shore');
+  const bus = waterSources(ctx)[0].outputs[0].outputs[0];
+  assert.equal(bus.gain.value, 0);
+  audio.setSfx(true);
+  assert.equal(bus.gain.value, 0.8);
+  audio.setMusic(false);
+  assert.equal(bus.gain.value, 0.8);
+});
+
+test('늦게 시작하는 음의 음량은 예약 전에 0이다(시작 시각이 샘플 사이에 떨어져도 첫 샘플이 음량 1로 새지 않는다)', async () => {
+  const { audio, ctx } = await unlocked();
+  const before = ctx.gains.length;
+  playCue(audio, { type: 'nightUnlocked', id: 'shore' }, null);
+  playCue(audio, { type: 'burst', count: 10, kills: 12, echo: false });
+  const voices = ctx.gains.slice(before).filter(gain => gain.gain.events[0]?.[0] === 'set' && gain.gain.events[0][1] === 0.0001);
+  assert.ok(voices.length >= 20, `음성 ${voices.length}`);
+  for (const gain of voices) assert.equal(gain.gain.value, 0, '예약 전 기본 음량 0');
+  assert.ok(voices.some(gain => gain.gain.events[0][2] > ctx.currentTime + 0.5), '늦게 시작하는 음 포함');
+});
+
+test('뱃사공: 합류는 한 옥타브 아래 따뜻한 종과 작은 뱃고동, 등장은 뱃고동. 다른 주민은 그대로', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  audio.setNight('shore');
+  const neoul = newOscillators(ctx, () => playCue(audio, { type: 'villagerJoined', named: 'neoul', count: 1 }, SHORE));
+  advance(3);
+  const dodam = newOscillators(ctx, () => playCue(audio, { type: 'villagerJoined', named: 'dodam', count: 1 }, SHORE));
+  assert.ok(neoul.some(osc => Math.abs(osc.pitch - noteHz(-12)) < 0.5), '한 옥타브 아래 종');
+  assert.ok(neoul.some(osc => osc.type === 'sawtooth' && Math.abs(osc.pitch - noteHz(-24)) < 0.5), '작은 뱃고동');
+  assert.ok(!dodam.some(osc => osc.type === 'sawtooth'));
+  advance(3);
+  const appeared = newOscillators(ctx, () => playCue(audio, { type: 'namedAppeared', named: 'neoul', x: 860, y: 410 }, SHORE));
+  assert.ok(appeared.some(osc => osc.type === 'sawtooth'));
+});
+
+test('새 마을 열림: 약 1.2초의 밝은 꾸밈(결과 화면), 갯마을이면 뱃고동이 손을 흔든다. 새벽 끝 예고도 뱃고동', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  audio.music('rest');
+  advance(1);
+  const flourish = newOscillators(ctx, () => playCue(audio, { type: 'nightUnlocked', id: 'shore' }, null));
+  assert.ok(flourish.length >= 12, `${flourish.length}`);
+  const now = ctx.currentTime;
+  assert.ok(flourish.every(osc => osc.stoppedAt - now <= 1.6), '1.6초 안에 끝난다');
+  assert.ok(flourish.some(osc => osc.type === 'sawtooth'), '뱃고동');
+  assert.ok(audio.status().duck.depth >= 0.4);
+  advance(3);
+  const other = newOscillators(ctx, () => playCue(audio, { type: 'nightUnlocked', id: 'mine' }, null));
+  assert.ok(other.length >= 10 && !other.some(osc => osc.type === 'sawtooth'));
+  assert.equal(newOscillators(ctx, () => playCue(audio, { type: 'nightUnlocked', id: 'shore' }, null)).length, 0, '2초 안에는 다시 울리지 않는다');
+  advance(4);
+  assert.ok(newOscillators(ctx, () => playCue(audio, { type: 'dawnTeaser' }, SHORE)).some(osc => osc.type === 'sawtooth'));
+});

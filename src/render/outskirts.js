@@ -14,7 +14,7 @@ const OK_BOTTOM = 420;
 const OK_SCALE = 0.7;
 const OK_SHADES = 5; // 거리에 따라 어두워지는 단계
 const OK_BOX = Object.freeze({ w: 84, h: 98, foot: 88 });
-const OK_EDGE = Object.freeze({ side: 84, top: 28, bottom: 122 }); // 이 안쪽은 판의 테두리 나무(world.js · ferry.js)가 선다
+const OK_EDGE = Object.freeze({ side: 84, top: 28, bottom: 122 }); // 이 안쪽은 판의 테두리 나무(world.js)가 선다
 
 function okTree(variant, shade, bush) {
   const canvas = document.createElement('canvas');

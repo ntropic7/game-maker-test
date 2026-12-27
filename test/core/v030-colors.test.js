@@ -26,5 +26,5 @@ test('내 이펙트(무기 · 진화 · 불씨 능력)의 터짐과 고리에는
 });
 
 test('적의 공격을 그리는 곳은 모두 같은 빨강(VX_FOE)을 쓴다', () => {
-  for (const file of ['renderer', 'bestiaryFx', 'nightBeasts', 'heronArt']) assert.match(read(file), /VX_FOE\.(line|fill|ink|arrow)/, file);
+  for (const file of ['renderer', 'bestiaryFx', 'nightBeasts']) assert.match(read(file), /VX_FOE\.(line|fill|ink|arrow)/, file);
 });

@@ -11,7 +11,7 @@ import { NAMED, GOLD_CARDS } from '../../src/core/config.js';
 const pic = item => kiName(item.icon) || kiName(item.id);
 // 판에 나오는 물건: 새 무기와 속성, 옛 무기를 뺀 아이템(전설 무기는 그대로 나온다)
 const things = [...KIT_WEAPONS, ...KIT_ELEMENTS, ...ITEMS.filter(item => item.cat !== 'weapon' || item.legend)];
-// 뱃노래는 닫혀 있는 안개 나루의 선물이라 아직 선 그림을 쓴다
+// 뱃노래는 아직 길에 없는 갯마을의 선물이라 아직 선 그림을 쓴다
 const gifts = [
   ...NAMED.filter(who => who.gift && who.gift.id !== 'song').map(who => ({ ...who.gift, icon: who.gift.id })),
   ...GOLD_CARDS.filter(card => card.kind === 'goldGift'),

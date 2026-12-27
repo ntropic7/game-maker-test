@@ -90,7 +90,7 @@ test('v0.16 자동 사격: 실험 판도 기본 판처럼 피오·줄 주민이 
 
 test('실험 판 바탕: 과수원·사건 없음 · 튜토리얼 판과 엉뚱한 id는 실험이 아니다', () => {
   for (const exp of ['thread', 'graze']) {
-    const state = startNight({ seed: 4, firstNight: false, night: 'ferry', event: 'market', experiment: exp });
+    const state = startNight({ seed: 4, firstNight: false, night: 'orchard', event: 'market', experiment: exp });
     assert.equal(state.night.id, 'orchard');
     assert.equal(state.event, null);
     assert.equal(state.experiment, exp);
@@ -1035,13 +1035,13 @@ test('X0 일반 밤 보스: 기절한 보스에 맞는 등대 폭발(burst) 피�
   assert.equal(damageBoss(make(), 100, 'burst'), 100);
   assert.equal(damageBoss(make(), 100, 'shot'), 300);
   assert.equal(damageBoss(make(), 100, 'loop'), 300);
-  assert.equal(damageBoss(make('walk'), 100, 'shot'), 70); // v0.23 PM: 장수풍뎅이 등껍질 ×0.4 → ×0.7(config BOSS.beetleShellMultiplier)
+  assert.equal(damageBoss(make('walk'), 100, 'shot'), 70); // v0.23 PM: 장수풍뎅이 등껍질 ×0.4 → ×0.7(config BOSS.shellMultiplier)
   assert.equal(damageBoss(make('walk'), 100, 'release'), 100);
   assert.equal(damageBoss(make('walk'), 100, 'burst'), 100);
 });
 
 test('일반 밤(experiment null): 실험 상태·연습·HUD·사건이 전혀 없고 released 입력도 아무 일 없다', () => {
-  for (const options of [{ night: 'orchard' }, { night: 'ferry', event: null, slot80: 'neoul', firstVisit: true }]) {
+  for (const options of [{ night: 'orchard' }, { night: 'orchard', event: null }]) {
     const state = startNight({ seed: 11, firstNight: false, ...options });
     assert.equal(state.experiment, null);
     assert.equal(state.thread, undefined);

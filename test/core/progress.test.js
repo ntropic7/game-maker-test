@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, stepNight, drainEvents, chooseCard, runSummary, STEP } from '../../src/core/sim.js';
-import { applyRun, defaultProfile, normalizeProfile, loadProfile, saveProfile, planNight, SAVE_KEY, DESTINATION, NIGHT_HOLD } from '../../src/save.js';
-import { CODEX_GOLD, MISSION } from '../../src/core/config.js';
+import { applyRun, defaultProfile, normalizeProfile, loadProfile, saveProfile, planNight, SAVE_KEY } from '../../src/save.js';
+import { CODEX_GOLD, MISSION, NIGHTS } from '../../src/core/config.js';
 import { LH, quietNight, placePlayer, addVillager, addLine, first, run } from './helpers12.js';
 
 // v0.11 저장 형태(v0.12 가산 필드 없음). docs/qa/afterlight-v011-owner-test-1.md의 오너 프로필과 같은 모양.
@@ -29,7 +29,7 @@ test('v0.11 프로필: 새 필드는 기본값으로 채우고 기존 필드는 
   const store = { getItem: key => (key === SAVE_KEY ? JSON.stringify(V011) : null) };
   const profile = loadProfile(store);
   assert.deepEqual(profile.gold, Object.fromEntries(CODEX_GOLD.map(id => [id, false])));
-  assert.deepEqual(profile.events, { market: false, grandkids: false, fogBridge: false }); // v0.13: 나루 사건 칸
+  assert.deepEqual(profile.events, { market: false, grandkids: false });
   assert.equal(profile.lastEvent, null);
   assert.deepEqual(profile.tips, {});
   assert.equal(profile.records.goldReturns, 0);
@@ -44,7 +44,6 @@ test('v0.11 프로필: 새 필드는 기본값으로 채우고 기존 필드는 
   const result = applyRun(profile, summaryOf({ named: ['bori', 'dodam', 'rang', 'nuri'] }));
   assert.equal(result.codex.goldLit, 0);
   assert.ok(result.codex.gold.every(item => !item.lit && !item.new));
-  assert.equal(result.destination.open, false);
   // localStorage가 막혀도 읽기·쓰기가 예외 없이 끝난다
   const blocked = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
   assert.deepEqual(loadProfile(blocked), defaultProfile());
@@ -73,12 +72,6 @@ test('판 결과 반영: 고른 금빛 카드만 도감 점등(new 표시), 사�
   assert.equal(second.profile.records.maxK, 31);
   assert.deepEqual(second.codex.gold.filter(item => item.new).map(item => item.id), ['knot', 'echo', 'bread']);
   assert.equal(second.codex.goldLit, 5);
-  // v0.13: 도감 4칸으로 안개 나루가 열리면(열림 조건) 목적지 줄은 다음 장소(새벽 언덕, 잠김)를 가리켰다.
-  // v0.21(Core-M): 안개 나루 보류(save.NIGHT_HOLD) — 조건을 채워도 열리지 않고, 목적지 줄은 보류(hold)로 "곧 떠날 수 있어요"를 띄우지 않는다.
-  assert.deepEqual(second.destination, { ...DESTINATION, gold: 4, events: 2, open: false, hold: true });
-  assert.equal(second.unlockedNow, null);
-  assert.equal(second.faceCard.night, 'orchard');
-  assert.notEqual(second.next.kind, 'destination');
 });
 
 // 검토 회의 P0-3: 금빛 규칙 팁은 금빛을 처음 볼 때까지 프로필당 최대 3번(판마다 1번) 뜬다. 금빛을 봤으면 더 뜨지 않는다.
@@ -151,12 +144,11 @@ test('"다음에 열 것"은 어떤 프로필 상태에서도 빈 줄이 아니�
     }
   }
   assert.equal(count, 6144);
-  assert.ok([...kinds].every(kind => ['event', 'gold', 'face', 'destination', 'record'].includes(kind)), [...kinds].join(','));
-  // v0.21(Core-M): 목적지(안개 나루)가 보류(save.NIGHT_HOLD)라 목적지 줄은 나오지 않고 기록 줄이 그 자리를 맡는다
-  assert.ok(kinds.has('event') && kinds.has('gold') && kinds.has('face') && kinds.has('record') && !kinds.has('destination'), [...kinds].join(','));
+  assert.ok([...kinds].every(kind => ['event', 'gold', 'face', 'record'].includes(kind)), [...kinds].join(','));
+  assert.ok(kinds.has('event') && kinds.has('gold') && kinds.has('face') && kinds.has('record'), [...kinds].join(','));
 });
 
-test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 만난 얼굴 > 목적지 > 기록', () => {
+test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 만난 얼굴 > 기록', () => {
   const fresh = applyRun(defaultProfile(), summaryOf());
   assert.deepEqual(fresh.next, { kind: 'event', id: 'market', text: '다음 판: 장날' });
   const afterMarket = applyRun(fresh.profile, summaryOf({ event: { id: 'market', success: false } }));
@@ -171,12 +163,7 @@ test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 
   assert.equal(face.next.text, '다음 판: 대장장이 도담');
   const metAll = { ...face.profile, met: { bori: true, dodam: true, rang: true, nuri: true } };
   const dest = applyRun(metAll, summaryOf({ event: { id: 'grandkids', success: false } }));
-  // v0.21(Core-M): 안개 나루 보류 중에는 목적지 대신 기록 줄. 남겨 둔 목적지 규칙은 보류를 잠시 풀고 검사한다
   assert.deepEqual(dest.next, { kind: 'record', id: 'gold', text: '대폭발 최고 0번' });
-  NIGHT_HOLD.ferry = false;
-  const destOpen = applyRun(metAll, summaryOf({ event: { id: 'grandkids', success: false } }));
-  NIGHT_HOLD.ferry = true;
-  assert.deepEqual(destOpen.next, { kind: 'destination', id: 'ferry', text: '안개 나루' });
 });
 
 test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발 > 없음', () => {
@@ -209,7 +196,7 @@ test('패배 힌트는 사망 원인별 한 줄, 새벽이면 없음', () => {
   assert.equal(hint('fallen', 'unknownCause'), '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.');
 });
 
-test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루, v0.28: 말풍선 없이 그림만), 그 뒤 0.8초에 판이 끝난다', () => {
+test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(다음 마을, v0.28: 말풍선 없이 그림만), 그 뒤 0.8초에 판이 끝난다', () => {
   const state = quietNight();
   state.stats.banked = MISSION.goal; // v0.20 새벽 조건(구조 목표)은 채운 상태로 본다
   placePlayer(state, LH.x, LH.y + 30);
@@ -220,7 +207,7 @@ test('새벽 끝 예고: 새벽 2.6초 뒤 dawnTeaser(안개 나루, v0.28: 말�
   const teaser = first(events, 'dawnTeaser');
   const end = first(events, 'runEnd');
   assert.ok(dawn && teaser && end);
-  assert.equal(teaser.place, '안개 나루');
+  assert.equal(teaser.place, NIGHTS.orchard.teaser.place);
   assert.ok(teaser.x > LH.x && teaser.y < LH.y, '지평선 오른쪽 위');
   assert.deepEqual(events.filter(e => e.type === 'bubble').map(e => e.text), ['불 켠다!'], '누리는 불을 켤 때 한 번만 말한다');
   assert.equal(all(events, 'dawnTeaser').length, 1);

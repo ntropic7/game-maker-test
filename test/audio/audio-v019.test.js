@@ -355,7 +355,7 @@ test('중간 보스: 등장 사건에 곡이 빠르게 바뀌고, 격파 뒤에�
   assert.equal(audio.status().track, 'stage');
 });
 
-test('보스(HUD 또는 예고 사건)는 보스곡, 다른 장면 곡과 나루에는 긴장도가 손대지 않는다', async () => {
+test('보스(HUD 또는 예고 사건)는 보스곡, 다른 장면 곡에는 긴장도가 손대지 않는다. 갯마을도 같은 규칙이다', async () => {
   const { audio, advance } = await unlocked();
   audio.setNight('orchard');
   audio.music('rescue');
@@ -373,13 +373,11 @@ test('보스(HUD 또는 예고 사건)는 보스곡, 다른 장면 곡과 나루
   audio.music('rest');
   audio.setIntensity(3, { midboss: true });
   assert.equal(audio.status().track, 'rest');
-  // v0.20 나루(2탄)도 제 층으로 같은 긴장도·중간 보스 규칙을 따르고, 함께 쓰는 중간 보스 곡에는 안개가 걸린다
-  await audio.setNight('ferry');
+  await audio.setNight('shore');
   audio.music('rescue');
-  assert.equal(audio.status().track, 'ferryStage');
+  assert.equal(audio.status().track, 'shoreStage');
   audio.setIntensity(3, { midboss: true });
   assert.equal(audio.status().track, 'midboss');
-  assert.equal(audio.status().night.fog, 'midboss');
 });
 
 test('층 하나를 못 받으면 옛 구조곡, 중간 보스 곡을 못 받으면 층의 4단계 섞음으로 대신하고, file:// 대체 재생은 곡 요소를 쓴다', async () => {

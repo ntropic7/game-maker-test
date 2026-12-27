@@ -1,8 +1,7 @@
 // 밤의 진행표: 나방 생성량, 밤의 물결, 재덩이·꼬리물이 등장, 길 잃은 주민 무리 배치, 이름 있는 주민, 보스.
 // v0.19 과수원 1탄 장면표(config NIGHT_BEATS, 설계 afterlight-v019-stage1.md §2): 빛갉이 무리·밤송이·썩은 사과·도둑 부엉이,
 // 우두머리 2번, 중간 보스 왕밤송이, 물결 4종(포위·몰려옴·돌진 띠·섞임), 보스 5:00(첫 판 4:30).
-// v0.20(Core-N) 2탄 나루도 같은 코드로 장면표(FERRY_BEATS)를 돈다. 강 지도에 맞춘 갈래(빛갉이 북쪽 기슭, 포위 호, 기슭 돌진 띠)는
-// 모두 state.terrain(나루)이 있을 때만 탄다. 깊은 밤(state.difficulty 'deep')은 나방 ×1.25 · 빛갉이 무리 +1(difficulty.js).
+// 깊은 밤(state.difficulty 'deep')은 나방 ×1.25 · 빛갉이 무리 +1(difficulty.js).
 // 첫 판은 첫 60초 안내(온보딩)를 함께 진행한다. 조작은 잠그지 않고, 행동하면 바로 다음 단계로 넘어간다.
 // v0.21(Core-R) 10분 과수원 3막(설계 afterlight-v021-growth.md §3): 막 전환(state.act·actAt, 사건 actChange), 밤거미·도깨비불·멧돼지 떼,
 // 빛갉이 포위(3막), 우두머리 3번, 중간 보스 2번(왕밤송이·왕거미), 보스 9:00. 첫 판도 1분 뒤로는 보통 판과 같다(옛 첫 판 단축 없음).
@@ -18,14 +17,11 @@ import { itemChar } from './items.js';
 import { spawnAround, spawnEnemy, spawnElite } from './enemies.js';
 import { say } from './line.js';
 import { spawnBoss, updateCaged } from './boss.js';
-import { spawnHeron } from './heron.js';
-import { showRuleTip } from './run.js';
 import { spawnMidboss, midbossAlive, fleeMidboss, midbossMothScale, midbossName } from './midboss.js';
 import { setupNightLanterns } from './pickups.js';
 import { deepScale, deepGnawerExtra, stepInfo } from './difficulty.js';
 import { queueEmber } from './embers.js';
 import { emberMult } from './emberMult.js';
-import { blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 import { KIT_ELITES } from './kit.js';
@@ -51,7 +47,7 @@ export function lerpTable(table, t) {
 
 export function mothRate(state) {
   const TIMELINE = state.night.timeline;
-  // v0.22: 밤 시계(판 시간)로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 bossMothRate([보스가 나온 뒤 초, 값]). 표가 없는 밤(나루)은 옛 표 그대로.
+  // v0.22: 밤 시계(판 시간)로 읽는다. 장수풍뎅이전(보스가 나온 뒤)은 bossMothRate([보스가 나온 뒤 초, 값]). 표가 없는 밤은 옛 표 그대로.
   const bossTable = state.boss && TIMELINE.bossMothRate;
   let rate = bossTable ? lerpTable(bossTable, state.t - (state.stats.bossAt ?? state.t)) : lerpTable(TIMELINE.mothRate, state.t);
   if (state.firstNight) rate *= state.t < 60 ? TIMELINE.firstNightMothScale : TIMELINE.firstNightEase;
@@ -74,7 +70,7 @@ export function mothRate(state) {
 }
 
 export function setupNight(state) {
-  setupNightLanterns(state); // v0.20 나루 등롱(밤 데이터 lanternPosts). 과수원은 createRun이 이미 놓았다
+  setupNightLanterns(state); // 밤 데이터에 등롱 자리(lanternPosts)가 있으면 놓는다. 과수원은 createRun이 이미 놓았다
   setupBeats(state);
   if (!state.firstNight) {
     // 두 번째 판부터는 안내를 건너뛰고 보리 할머니와 주민 한 명이 이미 함께한다.
@@ -185,7 +181,7 @@ export function updateDirector(state, dt) {
     }
   }
 
-  // 밤의 물결: 5초 전 예고 후 물결마다 다른 장면(v0.19 4종, v0.20 나루는 강에 맞춘 포위 호·기슭 돌진 띠). 쉼표 동안은 기다린다.
+  // 밤의 물결: 5초 전 예고 후 물결마다 다른 장면(v0.19 4종). 쉼표 동안은 기다린다.
   if (!bossDead && !resting) updateWaves(state);
   // v0.19 1탄 장면(빛갉이·밤송이·사과·부엉이·우두머리·중간 보스)
   updateBeats(state);
@@ -252,26 +248,17 @@ export function updateDirector(state, dt) {
     emit(state, 'namedAppeared', { named: info.id, x: members[0].x, y: members[0].y });
   }
 
-  // 보스(v0.21 과수원 9:00, 첫 판도 같다. 나루 5:00). 남은 중간 보스는 보스가 오면 떠난다.
+  // 보스(v0.21 과수원 9:00, 첫 판도 같다). 남은 중간 보스는 보스가 오면 떠난다.
   if (!director.bossWarned && state.t >= bossWarnAt(state)) {
     director.bossWarned = true;
     emit(state, 'bossWarning', { boss: state.night.boss });
   }
   if (!state.boss && state.t >= bossArriveAt(state)) {
-    if (state.night.boss === 'heron') spawnHeron(state);
-    else {
-      spawnBoss(state);
-      armActBoss(state, state.boss); // v0.22 3막 보스: 껍데기 셋·우리 셋(누리는 옛 길 그대로)
-    }
+    spawnBoss(state);
+    armActBoss(state, state.boss); // v0.22 3막 보스: 껍데기 셋·우리 셋(누리는 옛 길 그대로)
   }
   // 보스가 오면(어떤 길로든) 남은 왕밤송이는 보상 없이 떠난다
   if (state.boss && midbossAlive(state)) fleeMidboss(state);
-  // 나루 첫 안내: 8초(또는 적이 처음 강 앞에서 머뭇거릴 때) 규칙을 한 줄로 알려 준다(프로필당 1회).
-  // 검토 게이트 P0: 40초는 늦었다. 첫 판 첫 행동 전에 "적은 돌다리로만"을 읽게 한다.
-  if (state.terrain && !director.ferryTip && (state.stats.stalls > 0 || state.t > 8)) {
-    director.ferryTip = true;
-    showRuleTip(state, 'ferryRule', '적은 돌다리로만 건너옵니다', 3.6);
-  }
   updateCaged(state, dt);
 }
 
@@ -477,7 +464,7 @@ export function beatsQuiet(state) {
   return quiet === undefined ? state.director.mothCarry < -1e6 : Boolean(quiet);
 }
 
-// 보스가 오는 시각: 진행표(과수원 9:00, 나루 5:00). v0.21: 첫 판 단축(4:30)은 없앴다.
+// 보스가 오는 시각: 진행표(과수원 9:00). v0.21: 첫 판 단축(4:30)은 없앴다.
 // v0.22: 과수원은 3막 시작 + 1:40(명목 540 − 440). 3막이 아직이면 "앞 막 보스가 지금 쓰러진다"고 본 예상 시각(늘 지금보다 뒤, 유한).
 export function bossArriveAt(state) {
   return beatEta(state, state.night.timeline.bossArrive);
@@ -489,7 +476,7 @@ export function bossWarnAt(state) {
 
 // ── v0.22 막 시계(Core-A) ──
 // 장면표의 시각(NIGHT_BEATS·TIMELINE)은 명목 시각이다. 명목 T가 속한 막 n(ACTS[n].at ≤ T)이 실제로 시작한 때 s_n이면 T는 s_n + (T − at_n)에 온다.
-// director.actStarts[n] = 실제 시작 시각(1막 0). 막이 없는 밤(나루)은 T 그대로.
+// director.actStarts[n] = 실제 시작 시각(1막 0). 막이 없는 밤은 T 그대로.
 function nominalAct(acts, T) {
   let act = acts[0];
   for (const item of acts) if (T >= item.at) act = item;
@@ -548,7 +535,7 @@ export function nightNominal(state) {
   return next ? Math.min(nominal, next.at - 0.001) : nominal;
 }
 
-// ── v0.21 막(Core-R) ── 밤 정의의 acts(과수원 ACTS)대로 at초에 n막. 막이 없는 밤(나루)은 판 내내 1막이다.
+// ── v0.21 막(Core-R) ── 밤 정의의 acts(과수원 ACTS)대로 at초에 n막. 막이 없는 밤은 판 내내 1막이다.
 // state.act(1|2|3) · state.actAt(그 막 시작 시각, 장면표 시각) · 사건 actChange {act, name, banner}(이름은 작가 GROWTH_COPY.acts)
 export function actName(n) {
   const act = GROWTH_COPY.acts && GROWTH_COPY.acts[n];
@@ -692,7 +679,7 @@ export function actBreakOn(state) {
 }
 
 // 판 시작에 장면 진행 상태를 만든다(setupNight가 부른다). 물결 목록은 이 판에 맞춰 고친 사본이다.
-// 장면표의 중간 보스 목록: v0.21 midbosses [{kind, warning, at}], 옛 장면표(나루)는 midboss 하나(왕밤송이)
+// 장면표의 중간 보스 목록: v0.21 midbosses [{kind, warning, at}], 옛 장면표는 midboss 하나(왕밤송이)
 function beatMidbosses(beats) {
   if (beats.midbosses) return beats.midbosses;
   return beats.midboss ? [{ kind: 'kingBurr', warning: beats.midboss.warning, at: beats.midboss.at }] : [];
@@ -721,13 +708,13 @@ function setupBeats(state) {
     nextBurrAt: beatAt(state, beats.burrs.from),
     nextAppleAt: beatAt(state, beats.apples.from),
     nextOwlAt: beatAt(state, beats.owls.from),
-    // v0.21 새 적(장면표에 없으면 오지 않는다: 나루)
+    // v0.21 새 적(장면표에 없으면 오지 않는다)
     nextSpiderAt: beats.spiders ? beatAt(state, beats.spiders.from) : Infinity,
     nextWispAt: beats.wisps ? beatAt(state, beats.wisps.from) : Infinity,
     nextBoarAt: beats.boars ? beatAt(state, beats.boars.from) : Infinity,
     boarHerds: 0,
     elitesDone: 0,
-    // 중간 보스 목록(과수원 midbosses 2번, 나루는 옛 midboss 1번)에서 예고·등장한 수
+    // 중간 보스 목록(과수원 midbosses 2번)에서 예고·등장한 수
     midbossWarnIndex: 0,
     midbossSpawnIndex: 0,
     midbossWarned: false,
@@ -759,7 +746,7 @@ function setupBeats(state) {
   director.marks = marks;
 }
 
-// v0.28 주워 쓰는 판(과수원)은 속성을 품은 대장 다섯(kit.js KIT_ELITES). 첫 판과 나루는 원래 시각에 속성만 품는다
+// v0.28 주워 쓰는 판(과수원)은 속성을 품은 대장 다섯(kit.js KIT_ELITES). 첫 판은 원래 시각에 속성만 품는다
 function elitesOf(state, beats) {
   return state.draft && state.night.acts && !state.firstNight ? KIT_ELITES : beats.elites;
 }
@@ -797,16 +784,13 @@ function startWave(state, wave) {
   if (wave.kind === 'ring') {
     // 피오 둘레 반지름 r에 원으로 나타나 느리게 좁혀 온다(dur초 동안 speed)
     const scale = wave.speed / ENEMIES.moth.speed;
-    // v0.20 나루(side): 피오가 선 기슭 쪽 호에만 같은 수를 고르게 놓는다(강 건너·물 위 자리는 건너뛴다. 남은 쪽은 강이 막는다)
-    const arc = wave.side && state.terrain ? ringArc(state, wave.r) : null;
     let count = 0;
     for (let i = 0; i < wave.count; i++) {
-      const a = arc ? arc[Math.floor((i * arc.length) / wave.count)] : (i / wave.count) * Math.PI * 2;
+      const a = (i / wave.count) * Math.PI * 2;
       const x = clamp(player.x + Math.cos(a) * wave.r, -20, state.world.width + 20);
       const y = clamp(player.y + Math.sin(a) * wave.r, -20, state.world.height + 20);
       if (spawnEnemy(state, 'moth', x, y, { formUntil: state.t + wave.dur, formScale: scale, wave: 'ring' })) count++;
     }
-    if (arc) return { x: player.x, y: player.y, r: wave.r, count, side: sideOf(state, player.y), arcFrom: arc[0], arcTo: arc[arc.length - 1] };
     return { x: player.x, y: player.y, r: wave.r, count };
   }
   if (wave.kind === 'stream') {
@@ -825,39 +809,8 @@ function startWave(state, wave) {
   return { x: player.x, y: player.y, count: 0 };
 }
 
-// v0.20 나루 포위 호: 피오 둘레 반지름 r 원을 72등분해 나방이 설 수 있는 자리(물 밖, 피오와 같은 기슭. 피오가 다리 위면 두 기슭 모두)의
-// 각도를 한 바퀴 순서대로 돌려준다(빈 구간이 끝나는 곳부터 시작해 호가 끊기지 않게). 모두 서거나 하나도 없으면 null(온 원).
-const RING_ARC_STEPS = 72;
-function ringArc(state, r) {
-  const { player, world } = state;
-  const mySide = sideOf(state, player.y);
-  const ok = [];
-  for (let k = 0; k < RING_ARC_STEPS; k++) {
-    const a = (k / RING_ARC_STEPS) * Math.PI * 2;
-    const x = clamp(player.x + Math.cos(a) * r, -20, world.width + 20);
-    const y = clamp(player.y + Math.sin(a) * r, -20, world.height + 20);
-    const side = sideOf(state, y);
-    ok.push(!blocked(state, x, y, TERRAIN_GROUND) && side !== 'river' && (mySide === 'river' || side === mySide));
-  }
-  const total = ok.filter(Boolean).length;
-  if (!total || total === RING_ARC_STEPS) return null;
-  let start = 0;
-  while (!(ok[start] && !ok[(start + RING_ARC_STEPS - 1) % RING_ARC_STEPS])) start++;
-  const angles = [];
-  for (let j = 0; j < RING_ARC_STEPS; j++) {
-    const k = (start + j) % RING_ARC_STEPS;
-    if (ok[k]) angles.push(((start + j) / RING_ARC_STEPS) * Math.PI * 2);
-  }
-  return angles;
-}
-
 // 돌진 띠 방향: 8방향 가운데 띠가 맵 안쪽에서 나타날 수 있는 쪽(피오 뒤쪽 dist 자리가 맵 안)을 무작위로
-// v0.20 나루(bank): 강 위로는 못 나니 기슭을 따라 동·서로만 달린다(pickBankStream)
 function pickStreamDir(state, wave) {
-  if (wave.bank && state.terrain) {
-    pickBankStream(state, wave);
-    return;
-  }
   const { player, world } = state;
   const ok = [];
   let best = null;
@@ -880,31 +833,7 @@ function pickStreamDir(state, wave) {
   wave.dirY = Math.round(dirY * 1000) / 1000;
 }
 
-// 나루 돌진 띠 방향: 동(+1)·서(−1) 가운데 띠가 맵 안쪽에서 나타날 수 있는 쪽을 무작위로(둘 다 되면 rng)
-function pickBankStream(state, wave) {
-  const { player, world } = state;
-  const ok = [];
-  for (const dirX of [1, -1]) {
-    const sx = player.x - dirX * wave.dist;
-    if (Math.min(sx, world.width - sx) > -40) ok.push(dirX);
-  }
-  wave.dirX = ok.length === 2 ? ok[state.rng.int(0, 1)] : ok.length ? ok[0] : (player.x > world.width / 2 ? 1 : -1);
-  wave.dirY = 0;
-}
-
-// 나루 돌진 띠의 가운데 y: 피오가 선 기슭 안에 띠 전체(너비 + 줄 엇갈림 여유 16)가 들어가게 피오 y를 맞춘다(다리 위면 가까운 기슭)
-function bankStreamY(state, wave) {
-  const { player, world, terrain } = state;
-  const half = wave.width / 2 + 16;
-  let side = sideOf(state, player.y);
-  if (side === 'river') side = player.y < (terrain.top + terrain.bottom) / 2 ? 'north' : 'south';
-  const lo = side === 'north' ? half : terrain.bottom + half;
-  const hi = side === 'north' ? terrain.top - half : world.height - half;
-  return lo <= hi ? clamp(player.y, lo, hi) : (lo + hi) / 2;
-}
-
 // 물결 3 「나방 떼 돌진」: 피오 뒤쪽 dist에 너비 width, rows줄의 빽빽한 띠. cross초 동안 speed로 곧게 날아간다.
-// v0.20 나루(bank): 띠는 동·서로 달리고 가운데 y를 피오가 선 기슭 안으로 맞춘다(띠가 강에 걸리지 않게).
 function spawnStream(state, wave) {
   const { player } = state;
   const dirX = wave.dirX;
@@ -912,7 +841,7 @@ function spawnStream(state, wave) {
   const nx = -dirY;
   const ny = dirX;
   const cx = player.x - dirX * wave.dist;
-  const cy = wave.bank && state.terrain ? bankStreamY(state, wave) : player.y - dirY * wave.dist;
+  const cy = player.y - dirY * wave.dist;
   const rows = Math.max(1, wave.rows);
   const perRow = Math.ceil(wave.count / rows);
   const until = state.t + wave.cross;
@@ -966,7 +895,7 @@ function updateBeats(state) {
     if (!quiet) {
       const count = spec.counts[Math.min(beat.gnawerGroups, spec.counts.length - 1)] + deepGnawerExtra(state); // 깊은 밤 +1
       // v0.21 3막 빛갉이 포위: 한 무리를 맞은편 두 가장자리로 나눠 보낸다(한쪽만 막아서는 못 지킨다)
-      if (spec.siegeFrom !== undefined && nt >= spec.siegeFrom && count >= 2 && !state.terrain) spawnGnawerSiege(state, count);
+      if (spec.siegeFrom !== undefined && nt >= spec.siegeFrom && count >= 2) spawnGnawerSiege(state, count);
       else spawnGnawerGroup(state, count, beat.gnawerGroups === 0);
       beat.gnawerGroups += 1;
     }
@@ -1043,15 +972,13 @@ function updateMidbossBeats(state, beats, beat, t, quiet) {
 }
 
 // 빛갉이 무리: 맵 가장자리 한 점(피오에게서 avoidPlayer 넘게 떨어진 곳을 먼저)에서 가장자리를 따라 나란히 나온다.
-// v0.20 나루(northShare): 그 몫만큼 북쪽 기슭 가장자리에서 나와 돌다리를 건너 남쪽 부두 등대로 기어간다(돌다리가 길목).
 function spawnGnawerGroup(state, count, first) {
   const spec = state.night.beats.gnawers;
   const { world, player } = state;
   const out = ENEMIES.gnawer.edgeOut;
-  const banks = spec.northShare !== undefined && Boolean(state.terrain);
   let spot = null;
   for (let attempt = 0; attempt < 8; attempt++) {
-    spot = banks ? bankEdgeSpot(state, out, state.rng.chance(spec.northShare) ? 'north' : 'south') : edgeSpot(state, out);
+    spot = edgeSpot(state, out);
     if (dist2(spot.x, spot.y, player.x, player.y) > spec.avoidPlayer * spec.avoidPlayer && outOfView(state, spot.x, spot.y)) break;
   }
   for (let i = 0; i < count; i++) {
@@ -1149,23 +1076,6 @@ function herdSpot(state) {
   return null;
 }
 
-// 나루: 한 기슭(north·south)의 맵 가장자리 바깥 out 자리 한 점(그 기슭 둘레 길이에 비례). 옆 가장자리는 강에서 80 넘게 떨어진 곳만
-// (무리가 옆 가장자리를 따라 늘어서도 물에 걸리지 않게).
-const BANK_EDGE_RIVER_GAP = 80;
-function bankEdgeSpot(state, out, side) {
-  const { width, height } = state.world;
-  const terrain = state.terrain;
-  const y0 = side === 'north' ? 40 : terrain.bottom + BANK_EDGE_RIVER_GAP;
-  const y1 = side === 'north' ? terrain.top - BANK_EDGE_RIVER_GAP : height - 40;
-  const span = Math.max(0, y1 - y0);
-  let u = state.rng.range(0, width + 2 * span);
-  if (u < width) return { x: u, y: side === 'north' ? -out : height + out, horizontal: true, side };
-  u -= width;
-  if (u < span) return { x: -out, y: y0 + u, horizontal: false, side };
-  u -= span;
-  return { x: width + out, y: y0 + Math.min(u, span), horizontal: false, side };
-}
-
 // HUD(화면 위 막대·띠)와 테스트가 읽는 밤 장면 요약. sim.hudSnapshot이 펼쳐 넣는다.
 export function nightHud(state) {
   const mb = state.director.midboss;
@@ -1251,7 +1161,7 @@ export function nightSummary(state) {
     act: state.act || 1,
     midbosses: (s.midbosses || []).map(item => ({ ...item })),
     // v0.22 빛을 잇는 밤: 머금기 { count, time, kills } · 껍데기 { closed, broken, cracked } · 붙잡힌 사람 { freed, banked, named }
-    // · 막 { at: [null, 0, t2, t3](막 시작), bossKilledAt: [t1, t2, t3](막 보스가 쓰러진 때) }. 막이 없는 밤(나루)은 1막 하나.
+    // · 막 { at: [null, 0, t2, t3](막 시작), bossKilledAt: [t1, t2, t3](막 보스가 쓰러진 때) }. 막이 없는 밤은 1막 하나.
     infusion: infusionSummary(state),
     shells: shellsSummary(state),
     captives: captivesSummary(state),

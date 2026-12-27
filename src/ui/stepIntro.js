@@ -4,9 +4,9 @@ import { MONSTER_NAMES } from '../save.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { uiEsc } from './bag.js';
 import { icon } from './icons.js';
-import { UI_STEP_ICON, uiStepHard, uiStepHeal, uiStepOf, uiStepPenalty, uiStepRule } from './meta.js';
+import { UI_STEP_ICON, uiNodeName, uiStepHard, uiStepHeal, uiStepOf, uiStepPenalty, uiStepRule } from './meta.js';
 
-export function uiStepIntroHtml(n) {
+export function uiStepIntroHtml(night, n) {
   const step = uiStepOf(n);
   const mob = step.mob ? cdxPicture(step.mob) : '';
   const rule = mob
@@ -16,7 +16,7 @@ export function uiStepIntroHtml(n) {
   const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
-      <p class="si-no">${step.n}단계</p>
+      <p class="si-no">${uiEsc(uiNodeName(night, step.n))}</p>
       <h2 class="si-name">${uiEsc(step.name)}</h2>
       ${rule}${penalty}
       ${hard.length ? `<p class="si-hard">${hard.map(text => `<span>${uiEsc(text)}</span>`).join('')}</p>` : ''}

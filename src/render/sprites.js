@@ -15,158 +15,10 @@ import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates
 import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 
 const SPRITE_FRAMES = 8;
-const INK = '#150c1d'; // 나루 소품의 외곽선(pen.js 먹색과 같다)
 
 // 판에서의 크기: 나방은 백 마리씩 모이고 잿덩이는 넓어서, 그린 크기 그대로 두면 서로 덮고 맞는 자리보다 훨씬 커 보인다
 // 눈은 조명 위에서 따로 그리므로 이 배율을 renderer도 읽는다(자리는 mobArt의 mbEyeAt)
 export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93 });
-
-function spShadow(ctx, w, alpha = 0.42) {
-  ctx.fillStyle = `rgba(3,6,12,${alpha})`;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, w, w * 0.34, 0, 0, TAU);
-  ctx.fill();
-}
-
-// 채우고 외곽선(INK)을 두르는 도우미. path는 경로를 그리는 함수.
-function spInk(ctx, fill, path, line = 1.3) {
-  ctx.beginPath();
-  path();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = line;
-  ctx.strokeStyle = INK;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-// ── 나루 소품(v0.13) ──
-// 갈대 덤불: 가는 줄기와 부들 이삭. 8프레임으로 바람에 살짝 흔들린다(f).
-function drawReeds(ctx, f, variant) {
-  const sway = Math.sin((f / SPRITE_FRAMES) * TAU) * 1.6;
-  spShadow(ctx, 12, 0.35);
-  const n = 7 + (variant % 3) * 2;
-  ctx.lineCap = 'round';
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = pass; i < n; i += 2) {
-      const x0 = -10 + (i / (n - 1)) * 20;
-      const h = 21 + ((i * 7 + variant * 3) % 5) * 3.4;
-      const lean = ((i % 3) - 1) * 3.2 + sway * (h / 30);
-      const tone = pass === 0 ? '#3a5236' : i % 3 === 0 ? '#5e7e56' : '#4d6b4a';
-      ctx.beginPath();
-      ctx.moveTo(x0, 0);
-      ctx.quadraticCurveTo(x0 + lean * 0.3, -h * 0.5, x0 + lean, -h);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-      ctx.strokeStyle = tone;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      if (i % 3 === 0) spInk(ctx, '#6e4c30', () => { ctx.ellipse(x0 + lean, -h - 1.5, 1.5, 3.4, lean * 0.03, 0, TAU); }, 0.8);
-    }
-  }
-  // 휘어진 넓은 잎 두 장
-  for (const side of [-1, 1]) {
-    spInk(ctx, '#45603f', () => { ctx.moveTo(side * 2, 0); ctx.quadraticCurveTo(side * 9, -9, side * 15 + sway, -13); ctx.quadraticCurveTo(side * 8, -6, side * 4, 0); ctx.closePath(); }, 0.9);
-  }
-}
-
-// 말뚝(배 매는 기둥): 나무 기둥 + 밧줄 고리
-function drawPost(ctx) {
-  spShadow(ctx, 5, 0.4);
-  spInk(ctx, '#5e4632', () => { ctx.roundRect(-3, -16, 6, 16, 1.5); }, 1.1);
-  spInk(ctx, '#80634a', () => { ctx.ellipse(0, -16, 3, 1.3, 0, 0, TAU); }, 0.9);
-  ctx.strokeStyle = '#c8a060';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.ellipse(0, -10, 3.8, 1.5, 0, 0, TAU);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(20,30,34,0.35)';
-  ctx.fillRect(-3, -4, 6, 4);
-}
-
-// 그물 건조대: A자 다리 두 개 + 가로대 + 늘어진 그물과 주황 찌
-function drawNetRack(ctx) {
-  spShadow(ctx, 30, 0.35);
-  ctx.lineCap = 'round';
-  for (const x of [-24, 24]) {
-    for (const lean of [-5, 5]) {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.4;
-      ctx.beginPath();
-      ctx.moveTo(x + lean, 0); ctx.lineTo(x, -36);
-      ctx.stroke();
-      ctx.strokeStyle = '#6a4e34';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-  }
-  spInk(ctx, '#7a5a3c', () => { ctx.rect(-30, -37, 60, 2.8); }, 1);
-  // 그물: 가로대에서 처진 격자(위 → 아래로 늘어짐)
-  ctx.strokeStyle = 'rgba(206,216,206,0.8)';
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  for (let i = 0; i <= 9; i++) {
-    const x = -21 + i * 4.7;
-    const sag = Math.sin((i / 9) * Math.PI) * 6;
-    ctx.moveTo(x, -34); ctx.lineTo(x + 1.2, -14 + sag);
-  }
-  for (let j = 0; j <= 4; j++) {
-    const y = -34 + j * 5;
-    ctx.moveTo(-21, y);
-    ctx.quadraticCurveTo(0, y + j * 1.6 + 2, 21, y);
-  }
-  ctx.stroke();
-  for (let i = 0; i < 5; i++) spInk(ctx, i % 2 ? '#e8a03a' : '#f2d07a', () => { ctx.ellipse(-16 + i * 8, -13 + Math.sin((i / 4) * Math.PI) * 5, 1.8, 1.4, 0, 0, TAU); }, 0.7);
-}
-
-// 엎어 둔 작은 배: 판자 결과 용골, 양 끝 받침돌
-function drawBoatUp(ctx, variant) {
-  spShadow(ctx, 30, 0.4);
-  const wood = variant ? '#66503a' : '#7a5a3c';
-  const dark = variant ? '#4a3a2a' : '#5a4230';
-  spInk(ctx, '#56606a', () => { ctx.ellipse(-26, -2, 5, 3.4, 0, 0, TAU); }, 1);
-  spInk(ctx, '#56606a', () => { ctx.ellipse(27, -2, 5, 3.4, 0, 0, TAU); }, 1);
-  // 뒤집힌 선체: 오른쪽 끝(이물)이 뾰족하게 들리고, 아래 테두리(뱃전)가 밝은 띠로 보인다.
-  spInk(ctx, wood, () => { ctx.moveTo(-31, -3); ctx.quadraticCurveTo(-30, -14, -14, -17); ctx.lineTo(16, -17); ctx.quadraticCurveTo(30, -16, 37, -9); ctx.lineTo(34, -3); ctx.quadraticCurveTo(0, 1, -31, -3); ctx.closePath(); }, 1.3);
-  ctx.strokeStyle = dark;
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  for (const k of [0.35, 0.65]) { ctx.moveTo(-30 + k * 2, -3 - k * 12); ctx.quadraticCurveTo(0, -3 - k * 17 - 2, 34 - k * 4, -4 - k * 8); }
-  ctx.stroke();
-  ctx.strokeStyle = '#a07a50';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-29, -2.6); ctx.quadraticCurveTo(0, 0.6, 33, -3.4);
-  ctx.stroke();
-  ctx.strokeStyle = '#3a2a1e';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-14, -17); ctx.lineTo(16, -17); ctx.quadraticCurveTo(30, -16, 37, -9);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(200,220,230,0.14)';
-  ctx.fillRect(-12, -16, 26, 1.6);
-}
-
-// 배다리 나룻배(위에서 본 작은 배, 가로로 길다). 원점은 배 한가운데.
-function drawPontoonBoat(ctx, variant) {
-  const tones = [['#6a4a30', '#3a2a1c', '#8c6c48'], ['#5e4430', '#33251a', '#80623f'], ['#70503a', '#3e2c20', '#926e4c'], ['#644832', '#382818', '#86663f']][variant % 4];
-  spInk(ctx, tones[0], () => { ctx.moveTo(-52, 0); ctx.quadraticCurveTo(-42, -14, 0, -14); ctx.quadraticCurveTo(42, -14, 52, 0); ctx.quadraticCurveTo(42, 14, 0, 14); ctx.quadraticCurveTo(-42, 14, -52, 0); ctx.closePath(); }, 1.4);
-  ctx.fillStyle = tones[1];
-  ctx.beginPath();
-  ctx.moveTo(-45, 0); ctx.quadraticCurveTo(-36, -10, 0, -10); ctx.quadraticCurveTo(36, -10, 45, 0); ctx.quadraticCurveTo(36, 10, 0, 10); ctx.quadraticCurveTo(-36, 10, -45, 0);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(14,40,50,0.4)';
-  ctx.beginPath();
-  ctx.ellipse(-4, 2, 30, 6, 0, 0, TAU);
-  ctx.fill();
-  for (const x of [-26, 24]) spInk(ctx, tones[2], () => { ctx.rect(x - 2.6, -10, 5.2, 20); }, 0.9);
-  ctx.strokeStyle = tones[2];
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(-46, -3); ctx.quadraticCurveTo(-36, -12.4, 0, -12.4); ctx.quadraticCurveTo(36, -12.4, 46, -3);
-  ctx.stroke();
-}
 
 // fine = 사람 그림(미리 구운 장을 판의 배율로 줄여 담는다): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓴다(장수가 절반)
 // hero = 조종하는 세 사람: 모습(look)이 바뀌고, 쓰러진 자세는 두 장이면 된다
@@ -184,9 +36,9 @@ const SPEC = {
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
   smithHammer: { w: 44, h: 62, foot: 48, art: 0.88, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
-  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, o.skin ? MB_MOTH.mist : MB_MOTH.ash) },
-  biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, o.skin ? MB_BITER.reed : MB_BITER.night) },
-  lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, o.skin ? MB_LUMP.mud : MB_LUMP.ash) },
+  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH.ash) },
+  biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, MB_BITER.night) },
+  lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, MB_LUMP.ash) },
   tree: { w: 78, h: 90, foot: 80, art: 1.04, static: true, draw: (ctx, f, o) => prDrawTree(ctx, o.variant || 0) },
   rock: { w: 36, h: 26, foot: 20, art: 1, static: true, draw: (ctx, f, o) => prDrawRock(ctx, o.variant || 0) },
   bush: { w: 40, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => prDrawBush(ctx, o.variant || 0) },
@@ -209,15 +61,10 @@ const SPEC = {
   stone: { w: 48, h: 72, foot: 64, art: 1, static: true, draw: (ctx, f, o) => prDrawStoneLantern(ctx, o.variant || 0) },
   cageBack: { w: 38, h: 44, foot: 40, art: 1, static: true, draw: ctx => prDrawCageBack(ctx) },
   cageFront: { w: 38, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawCageFront(ctx) },
-  // 나루(v0.13)
+  // 갯마을(v0.33)
   fhouse: { w: 100, h: 104, foot: 92, art: 1, static: true, draw: (ctx, f, o) => prDrawStiltHouse(ctx, o.variant || 0, o.lit || 0) },
-  reeds: { w: 40, h: 48, foot: 42, art: 1, draw: (ctx, f, o) => drawReeds(ctx, f, o.variant || 0) },
-  post: { w: 14, h: 24, foot: 20, art: 1, static: true, draw: ctx => drawPost(ctx) },
-  netRack: { w: 72, h: 48, foot: 42, art: 1, static: true, draw: ctx => drawNetRack(ctx) },
-  boatUp: { w: 76, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => drawBoatUp(ctx, o.variant || 0) },
   nest: { w: 92, h: 76, foot: 60, art: 1.08, static: true, draw: ctx => prDrawNest(ctx) },
   lamp: { w: 58, h: 74, foot: 67, art: 1, static: true, draw: (ctx, f, o) => prDrawLamp(ctx, o.variant || 0, o.lit) },
-  pboat: { w: 112, h: 34, foot: 17, art: 1, static: true, draw: (ctx, f, o) => drawPontoonBoat(ctx, o.variant || 0) },
 };
 
 export function createSprites() {
@@ -353,7 +200,7 @@ export function createSprites() {
       if (stale && ++staleFrames > 240) stale = null;
     },
     // 카메라 변환이 적용된 ctx에 그린다. time은 초, flip은 좌우 반전(캐시에 구움), scale은 추가 배율.
-    // pose(사람): walk|idle|crouch|cheer|down, named: 이름 있는 주민 외형, skin: 적 팔레트(나루 mist·reed·mud)
+    // pose(사람): walk|idle|crouch|cheer|down, named: 이름 있는 주민 외형, skin: 단계의 빛깔(stepLook)
     draw(ctx, name, x, y, opts) {
       let kind = name;
       let o = opts || {};

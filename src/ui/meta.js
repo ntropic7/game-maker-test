@@ -6,29 +6,19 @@ import { uiCount, uiEsc, uiShardIcon } from './bag.js';
 import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
-import { isUnlocked, achievementList, unlockedStartGifts, stepOpen, stepCleared, MONSTER_NAMES } from '../save.js';
-import { DIFFICULTY, META, STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
+import { DIFFICULTY, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
-import { GROWTH_COPY } from '../core/growthCopy.js';
 import { forgeWeapons } from '../growth.js';
 
-// ── 스테이지: 1탄 불씨 과수원 · 2탄 안개 나루 ──
-// v0.21: 2탄은 보류(오너 테스트 #2 결정). 코드는 남기고 시작 화면에서는 언제나 "준비 중"으로 잠근다(soon).
-export const UI_STAGES = [
-  { id: 'orchard', no: 1, name: '과수원 마을', icon: 'tree' },
-  { id: 'ferry', no: 2, name: '안개 나루', icon: 'boat', soon: true, lock: GROWTH_COPY.ui.soon },
-];
-// 시작 화면에서 고를 수 있는 밤인가(열렸고 보류가 아님)
-export const uiStageOpen = (profile, night) => {
-  const stage = UI_STAGES.find(item => item.id === night);
-  return Boolean(stage) && !stage.soon && isUnlocked(profile, night);
-};
-export const uiStageName = night => {
-  const stage = UI_STAGES.find(item => item.id === night) || UI_STAGES[0];
-  return `${stage.no}탄 ${stage.name}`;
-};
+// ── 스테이지 = 길 위의 마을(config ROAD) ──
+export const UI_STAGE_ICON = Object.freeze({ orchard: 'tree', shore: 'boat' });
+// 시작 화면에서 고를 수 있는 밤인가
+export const uiStageOpen = (profile, night) => ROAD.includes(night) && isUnlocked(profile, night);
+// 길의 한 칸: "갯마을 2단계"
+export const uiNodeName = (night, step) => `${nightShort(night)} ${step}단계`;
 
 // ── v0.27 스테이지 단계 고르기(오너 테스트 #7: "스테이지별 어떤 단계를 만들어서 조절해야하나"): 다섯 칸 + 고른 단계의 이름 · 규칙 한 줄.
 // 깬 단계는 금빛 체크, 새로 열린 단계는 숨 쉬는 테, 아직이면 자물쇠(누르면 여는 법 한 줄, ui.js). sel = { night, step }
@@ -46,7 +36,6 @@ export function uiStepHard(n) {
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
 export const uiStepHeal = n => (n > 1 && uiStepOf(n).healMin ? `주민 ${uiStepOf(n).healMin}명부터 하트 회복` : '');
-export const uiStepBonus = n => META.shards.stepFirst[uiStepOf(n).n - 1] || 0;
 export function uiStepMob(n) {
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
@@ -56,50 +45,77 @@ export function uiStepMob(n) {
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
 export const uiStepWeapons = n => KIT_WEAPONS.filter(item => !item.chars && item.step === n);
-const uiWeaponChips = list => list.map(item => `<span class="su-chip gun" data-weapon="${item.id}"><i aria-hidden="true">${uiKitIcon(item)}</i>${uiEsc(item.name)}</span>`).join('');
+const uiWeaponChips = list => list.map(item => `<span class="su-chip gun" data-weapon="${item.id}"><i aria-hidden="true">${uiKitIcon(item)}</i><b>${uiEsc(item.name)}</b></span>`).join('');
+// 길판(v0.33): 위는 단계 다섯, 아래는 그 단계에서 지나가는 마을들. 마을을 모두 깨면 다음 단계로 넘어가는 길을 그대로 보여 준다.
+// 마을이 하나뿐이면 왼쪽에 마을 이름, 오른쪽에 단계 다섯(v0.27 모양)
+// 단계 칸을 누르면 갈 마을: 그 단계에 다음 차례인 마을이 있으면 거기, 아니면 지금 마을, 아직 안 열렸으면 첫 마을
+export function uiStepVillage(profile, step, night) {
+  const next = roadNext(profile);
+  if (next && next.step === step) return next.night;
+  return stepUnlocked(profile, night, step) ? night : ROAD[0];
+}
 export function uiStepPick(profile, sel) {
-  const open = stepOpen(profile, sel.night);
-  const best = stepCleared(profile, sel.night);
-  const now = uiStepOf(Math.min(open, sel.step || 1));
-  const stage = UI_STAGES.find(item => item.id === sel.night) || UI_STAGES[0];
+  const next = roadNext(profile);
+  const many = ROAD.length > 1;
+  const now = uiStepOf(Math.max(1, Math.min(stepOpen(profile, ROAD[0]), sel.step || 1)));
+  const night = uiStageOpen(profile, sel.night) && stepUnlocked(profile, sel.night, now.n) ? sel.night : ROAD[0];
+  const wait = next ? `잠김. ${uiNodeName(next.night, next.step)}를 먼저 클리어하세요` : '잠김';
+  const cls = parts => Object.entries(parts).filter(([, on]) => on).map(([name]) => ` ${name}`).join('');
   const nodes = STAGE_STEPS.map(step => {
-    const locked = step.n > open;
-    const done = step.n <= best;
+    const locked = !stepUnlocked(profile, ROAD[0], step.n);
+    const done = ROAD.every(id => step.n <= stepCleared(profile, id));
     const on = step.n === now.n;
-    const fresh = !done && !locked && step.n > 1;
-    const state = locked ? `잠김. ${step.n - 1}단계를 먼저 클리어하세요` : done ? '클리어' : '도전 가능';
-    return `<button class="step-node s-${step.id}${on ? ' on' : ''}${done ? ' done' : ''}${locked ? ' locked' : ''}${fresh ? ' fresh' : ''}" id="step-${step.n}" type="button" data-step="${step.n}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${uiEsc(`${step.n}단계 ${step.name}, ${state}`)}">
+    const fresh = Boolean(next) && next.step === step.n && (many || step.n > 1);
+    return `<button class="step-node s-${step.id}${cls({ on, done, locked, fresh })}" id="step-${step.n}" type="button" data-step="${step.n}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${uiEsc(`${uiStepName(step.n)}, ${locked ? wait : done ? '클리어' : '도전 가능'}`)}">
         <i class="sn-icon" aria-hidden="true">${icon(locked ? 'lock' : UI_STEP_ICON[step.id])}</i><b class="sn-no" aria-hidden="true">${done ? icon('check') : step.n}</b>
       </button>`;
   }).join('');
-  const prize = now.n > best ? uiStepPrize(now.n) : [];
-  const guns = now.n > best ? uiStepWeapons(now.n) : [];
+  const villages = many ? ROAD.map(id => {
+    const locked = !stepUnlocked(profile, id, now.n);
+    const done = now.n <= stepCleared(profile, id);
+    const on = id === night;
+    const fresh = Boolean(next) && next.night === id && next.step === now.n;
+    return `<button class="sp-village${cls({ on, done, locked, fresh })}" id="stage-${id}" type="button" data-stage="${id}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${uiEsc(`${uiNodeName(id, now.n)}, ${locked ? wait : done ? '클리어' : '도전 가능'}`)}">
+        <i class="sv-icon" aria-hidden="true">${icon(UI_STAGE_ICON[id] || 'tree')}</i><b>${uiEsc(nightShort(id))}</b>${locked || done ? `<i class="sv-mark" aria-hidden="true">${icon(locked ? 'lock' : 'check')}</i>` : ''}
+      </button>`;
+  }).join('') : '';
+  const open = Math.max(1, stepOpen(profile, ROAD[0]));
+  const road = many
+    ? `<div class="sp-tabs">${nodes}</div><div class="sp-villages">${villages}</div>`
+    : `<div class="sp-row"><span class="sp-stage" id="stage-${ROAD[0]}"><i aria-hidden="true">${icon(UI_STAGE_ICON[ROAD[0]])}</i><b>${uiEsc(nightName(ROAD[0]))}</b></span><div class="sp-track" style="--go:${(open - 1) / (STAGE_STEPS.length - 1)}">${nodes}</div></div>`;
+  // 이 밤을 처음 깨면 받는 것: 엽전은 밤마다, 새 무기와 보스 능력은 가장 많이 깬 단계로 열린다
+  const first = now.n > stepCleared(profile, night);
+  const fresh = first && now.n > stepTop(profile);
+  const prize = fresh ? uiStepPrize(now.n) : [];
+  const guns = fresh ? uiStepWeapons(now.n) : [];
   const penalty = uiStepPenalty(now.n);
-  const bonus = now.n > best ? uiStepBonus(now.n) : 0;
-  return `<section class="step-pick s-${now.id}" id="stage-row" role="group" aria-label="${uiEsc(`${stage.no}탄 ${stage.name} 단계`)}">
-      <div class="sp-row"><span class="sp-stage" id="stage-${stage.id}"><small>${stage.no}탄</small><b>${uiEsc(stage.name)}</b></span><div class="sp-track" id="step-row" style="--go:${(open - 1) / (STEP_MAX - 1)}">${nodes}</div></div>
+  const bonus = first ? stepFirstBonus(night, now.n) : 0;
+  return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
+      <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
-      ${bonus || prize.length || guns.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon('ember')}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
+      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;
 }
-// 결과 화면: 새 단계가 열렸다(save.applyRun의 stepUp { cleared, opened, embers })
+// 결과 화면: 길의 다음 칸이 열렸다(save.applyRun의 stepUp { night, cleared, opened: { night, step } | null, embers, weapons })
 export function uiStepUpBlock(stepUp) {
   if (!stepUp) return '';
-  const next = stepUp.opened ? uiStepOf(stepUp.opened) : null;
+  const next = stepUp.opened ? uiStepOf(stepUp.opened.step) : null;
   const powers = (stepUp.embers || []).map(id => EMBER_BY_ID[id]).filter(Boolean);
-  const title = next ? `${next.n}단계 해금!` : '모든 단계 클리어!';
-  const guns = uiStepWeapons(stepUp.cleared || (next ? next.n - 1 : STEP_MAX));
+  const title = next ? `${uiNodeName(stepUp.opened.night, next.n)} 해금!` : '모든 밤 클리어!';
+  const guns = KIT_WEAPONS.filter(item => (stepUp.weapons || []).includes(item.id));
   const arms = guns.length ? `<p class="su-powers"><small>새 무기</small>${uiWeaponChips(guns)}</p>` : '';
   const chips = powers.length
     ? `<p class="su-powers"><small>새 보스 능력</small>${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i aria-hidden="true">${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</p>`
     : '';
+  // 새 마을이면 마을 그림 이름, 같은 단계의 다른 마을이면 단계 규칙은 이미 겪었다
+  const news = next && next.n > 1 && stepUp.opened.night === ROAD[0];
   return `<section class="step-up s-${next ? next.id : 'moon'}" id="result-step">
-      <i class="su-icon" aria-hidden="true">${icon(next ? UI_STEP_ICON[next.id] : 'star')}</i>
+      <i class="su-icon" aria-hidden="true">${icon(next ? (news ? UI_STEP_ICON[next.id] : UI_STAGE_ICON[stepUp.opened.night]) : 'star')}</i>
       <div class="su-body">
         <p class="su-title">${uiEsc(title)}</p>
-        ${next ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
-        ${next && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
+        ${news ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
+        ${news && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
         ${arms}${chips}
       </div>
     </section>`;

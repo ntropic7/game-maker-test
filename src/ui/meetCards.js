@@ -4,12 +4,12 @@
 // 사실은 코드로 확인했다(줄 끝 주석이 근거). 폭 320 화면에서 한 줄은 두 줄을 넘지 않는다(UI 테스트).
 // 몬스터 이름은 save.js MONSTER_NAMES(도감 몬스터 칸과 같은 이름)를 쓴다.
 // v0.24(오너 테스트 #5): 판을 멈추는 카드는 특수몹(UI_MEET_POPUP)만이다. 나머지 칸은 도감에만 있다.
-// group: rule(사람 · 등대 · 규칙) · thing(물건) · event(판 중 사건) · enemy · boss · ferry(나루, 보류 중이라 본 것만 도감에 보인다)
+// group: rule(사람 · 등대 · 규칙) · thing(물건) · event(판 중 사건) · enemy · boss
 // 저장: 본 카드 · 켜기/끄기는 프로필과 따로 둔 열쇠(UI_MEET_KEY). 프로필 정규화(save.normalizeProfile)가 모르는 칸을 지우므로 따로 두고,
 // 저장이 막혀도 게임은 멈추지 않는다(main.js store가 메모리로 받는다). 기존 tipsSeen과 따로다: 오너 저장에서도 카드는 모두 처음처럼 뜬다.
 import { MONSTER_NAMES } from '../save.js';
 import { cdxPicture } from '../render/codexArt.js';
-import { icon, faceSvg, UI_BOSS_NAME } from './icons.js';
+import { icon, faceSvg } from './icons.js';
 
 const UI_MEET_NAME = MONSTER_NAMES;
 export const UI_MEET_CARDS = Object.freeze({
@@ -52,10 +52,6 @@ export const UI_MEET_CARDS = Object.freeze({
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // MIDBOSS.queenSpider summon · pull
   beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '3막 보스입니다. 등대를 들이받고 누리를 잡아갔습니다.', how: '' }), // boss.defeatBoss → 누리
-  // ── 나루(2탄, 보류 중) ──
-  river: Object.freeze({ group: 'ferry', name: '강과 다리', icon: 'boat', what: '적은 돌다리로만 건너옵니다.', how: '나무다리는 사람만 건널 수 있습니다.' }), // terrain: 돌다리 모두 · 나무다리 사람만
-  fogBridge: Object.freeze({ group: 'ferry', name: '떠내려간 다리', icon: 'bridge', what: '당분간 돌다리로만 건널 수 있습니다.', how: '' }), // EVENTS.fogBridge
-  heron: Object.freeze({ group: 'ferry', name: UI_BOSS_NAME.heron, icon: 'heron', what: '안개 나루의 보스입니다.', how: '강에 빠지면 기절합니다.' }), // heron plunge · mist · defeatBoss
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
@@ -63,10 +59,10 @@ export const UI_MEET_CARDS = Object.freeze({
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
 export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
-// 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례). 나루 것은 본 것만 보인다
-export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'river', 'fogBridge', 'heron']);
+// 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
+export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids']);
 // 카드 머리 색 무리
-const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss', ferry: 'guide' });
+const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss' });
 
 const uiMeetEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
@@ -99,7 +95,6 @@ export function uiMeetLit(key, profile, seen) {
       return Boolean(p.met && p.met.nuri);
     case 'market':
     case 'grandkids':
-    case 'fogBridge':
       return Boolean(p.events && p.events[key]);
     case 'infuse':
       return Array.isArray(p.history) && p.history.some(entry => entry && entry.infusion && Number(entry.infusion.count) > 0);

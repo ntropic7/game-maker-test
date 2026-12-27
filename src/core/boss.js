@@ -8,7 +8,6 @@ import { dropFrom, say } from './line.js';
 import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { addHazard, spawnEnemy } from './enemies.js';
-import { blocked, sideOf } from './terrain.js';
 import { deepScale, stepInfo } from './difficulty.js';
 import { dropBossSeal } from './loot.js';
 import { gainEmber } from './emberState.js';
@@ -343,15 +342,7 @@ export function defeatBoss(state, boss) {
   state.moves = null;
   if (state.enemyShots) state.enemyShots.length = 0;
   // 우리가 깨지고 누리가 줄 맨 앞(피오 바로 뒤)에 선다.
-  let nx = boss.x;
-  let ny = boss.y - 20;
-  if (state.terrain) {
-    // 나루: 해오라기가 물 위나 강 건너에서 쓰러져도 누리는 피오가 있는 기슭에 내려선다(F7)
-    const spot = sideOf(state, ny) === sideOf(state, state.player.y) && !blocked(state, nx, ny) ? { x: nx, y: ny } : { x: state.player.x, y: state.player.y };
-    nx = spot.x;
-    ny = spot.y;
-  }
-  const nuri = makeVillager(state, nx, ny, { named: 'nuri', variant: 2 });
+  const nuri = makeVillager(state, boss.x, boss.y - 20, { named: 'nuri', variant: 2 });
   nuri.status = 'line';
   nuri.joining = true;
   nuri.joinedAt = state.t;
@@ -371,16 +362,11 @@ export function updateCaged(state, dt) {
   // 아직 데려가지 않은 갇힌 주민이 4명 이상이면 더 만들지 않는다(긴 보스전에서 무한 증가 방지).
   if (state.lost.filter(villager => villager.cluster === 'caged').length >= 5) return;
   const lighthouse = state.lighthouse;
-  // 나루: 강 쪽(북쪽)에 떨어지면 물에 빠지므로 남쪽 기슭 반원에만 떨어뜨린다.
-  const base = state.terrain ? state.rng.range(0.25, Math.PI - 0.85) : state.rng.range(0, Math.PI * 2);
+  const base = state.rng.range(0, Math.PI * 2);
   for (let i = 0; i < BOSS.cagedCount; i++) {
     const angle = base + i * 0.3;
-    let x = lighthouse.x + Math.cos(angle) * 300;
-    let y = lighthouse.y + Math.sin(angle) * 300;
-    if (state.terrain) {
-      x = clamp(x, 40, state.world.width - 40);
-      y = Math.max(y, state.terrain.bottom + 20);
-    }
+    const x = lighthouse.x + Math.cos(angle) * 300;
+    const y = lighthouse.y + Math.sin(angle) * 300;
     const villager = makeVillager(state, x, y, { cluster: 'caged' });
     state.lost.push(villager);
   }

@@ -1,0 +1,82 @@
+// v0.33 마을을 잇는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1). 오너 메모 #12
+// "스테이지는 1스테이지를 깨면 2스테이지를 할수있는 그런식으로" · "스테이지를 끝까지 가면 그뒤 다음단계를 가는 방식"
+// 규칙: 마을을 차례로 모두 깨면 다음 단계가 열린다. 이미 깬 밤은 언제나 다시 할 수 있다. 마을 수(config ROAD)가 늘어도 같은 규칙이다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { META, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
+import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
+
+const run = (night, step, extra = {}) => ({ result: 'dawn', time: 580, banked: 120, night, step, character: 'pio', maxLine: 9, maxBurstKills: 9, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], wicks: 0, event: null, tipsNew: [], kinds: {}, deathCause: null, ...extra });
+const fresh = () => ({ ...defaultProfile(), tutorialDone: true });
+const ORDER = STAGE_STEPS.flatMap(step => ROAD.map(night => ({ night, step: step.n })));
+
+test('길의 순서: 한 단계의 마을을 차례로 모두 깨야 다음 단계가 열리고, 새로 열린 칸이 골라져 있다', () => {
+  let profile = fresh();
+  assert.deepEqual(roadNext(profile), ORDER[0]);
+  ORDER.forEach((node, i) => {
+    // 길에서 앞에 있는 칸까지만 열려 있다
+    ORDER.forEach((other, k) => assert.equal(stepUnlocked(profile, other.night, other.step), k <= i, `${node.night} ${node.step} 앞에서 ${other.night} ${other.step}`));
+    const lost = applyRun(profile, run(node.night, node.step, { result: 'fallen' }));
+    assert.equal(lost.stepUp, null, '지면 그대로');
+    assert.deepEqual(roadNext(lost.profile), node);
+    const won = applyRun(profile, run(node.night, node.step));
+    const next = ORDER[i + 1] || null;
+    assert.deepEqual([won.stepUp.night, won.stepUp.cleared], [node.night, node.step]);
+    assert.deepEqual(won.stepUp.opened, next);
+    if (next) assert.deepEqual([won.profile.night, won.profile.steps[next.night].sel], [next.night, next.step], '새로 열린 칸이 골라져 있다');
+    assert.deepEqual(won.unlockedNow, next && next.step === 1 ? { id: next.night, name: NIGHTS[next.night].name } : null, '마을이 처음 열릴 때만 알린다');
+    assert.equal(applyRun(won.profile, run(node.night, node.step)).stepUp, null, '깬 칸을 또 깨도 그대로');
+    profile = won.profile;
+  });
+  assert.equal(roadNext(profile), null, '모든 밤을 깼다');
+  assert.equal(stepTop(profile), STEP_MAX);
+});
+
+test('새 무기와 보스 능력은 단계를 처음 깬 마을에서 한 번 열리고, 첫 클리어 엽전은 칸마다 따로 받는다', () => {
+  let profile = fresh();
+  const powers = [];
+  for (const node of ORDER) {
+    const won = applyRun(profile, run(node.night, node.step));
+    const first = node.night === ROAD[0];
+    assert.equal(won.stepUp.embers.length > 0, first && node.step < STEP_MAX, `${node.night} ${node.step} 보스 능력 ${won.stepUp.embers}`);
+    if (!first) assert.equal(won.stepUp.weapons.length, 0);
+    powers.push(...won.stepUp.embers);
+    const bonus = won.growth.parts.find(part => part.id === 'stepFirst');
+    assert.equal(bonus.amount, META.shards.stepFirst[node.night][node.step - 1]);
+    assert.equal(bonus.amount, stepFirstBonus(node.night, node.step));
+    assert.equal(applyRun(won.profile, run(node.night, node.step)).growth.parts.some(part => part.id === 'stepFirst'), false, '두 번째부터는 없다');
+    profile = won.profile;
+  }
+  assert.equal(new Set(powers).size, powers.length, '같은 능력이 두 번 열리지 않는다');
+  assert.equal(emberOptions(profile).open.length, 16);
+  for (const night of ROAD) assert.deepEqual([...META.shards.stepFirst[night]].sort((a, b) => a - b), [...META.shards.stepFirst[night]], '뒤로 갈수록 많다');
+});
+
+test('저장 잇기: 옛 저장(과수원만 있던 때)의 깬 단계는 그대로 남고, 다음에 할 칸이 골라져 있다', () => {
+  const old = extra => normalizeProfile({ version: 1, runs: 20, tutorialDone: true, ...extra });
+  assert.deepEqual(roadNext(old({})), ORDER[0]);
+  const owner = old({ steps: { orchard: { best: 2, sel: 3 } }, nights: { orchard: { runs: 16, clears: 7 } } });
+  assert.equal(stepCleared(owner, 'orchard'), 2);
+  const next = roadNext(owner);
+  assert.deepEqual([owner.night, owner.steps[owner.night].sel], [next.night, next.step], '다음 칸이 골라져 있다');
+  for (const n of [1, 2]) assert.ok(stepUnlocked(owner, 'orchard', n), '깬 단계는 언제나 다시 할 수 있다');
+  assert.equal(planRun(owner).night, next.night);
+  assert.equal(recommendNight(owner), next.night);
+  // 단계가 없던 저장: 새벽을 맞은 적이 있으면 1단계, 깊은 밤을 깼으면 4단계까지 깬 것으로 친다
+  assert.equal(stepCleared(old({ nights: { orchard: { runs: 16, clears: 7 } } }), 'orchard'), 1);
+  assert.equal(stepCleared(old({ deep: { orchard: { runs: 3, clears: 1 } } }), 'orchard'), 5);
+});
+
+test('망가진 저장: 없는 마을 · 안 열린 칸은 고를 수 없고, 고르기도 막는다', () => {
+  const odd = normalizeProfile({ version: 1, runs: 3, tutorialDone: true, night: 'ferry', steps: { orchard: { best: 1, sel: 9 }, ferry: { best: 5, sel: 5 } } });
+  assert.ok(ROAD.includes(odd.night));
+  assert.deepEqual(Object.keys(odd.steps).sort(), [...ROAD].sort(), '없는 마을의 기록은 버린다');
+  for (const night of ROAD) assert.ok(stepUnlocked(odd, night, odd.steps[night].sel) || !isUnlocked(odd, night), night);
+  const before = JSON.stringify([odd.night, odd.steps]);
+  selectNight(odd, 'ferry', 1);
+  selectNight(odd, 'orchard', 5);
+  assert.equal(JSON.stringify([odd.night, odd.steps]), before, '안 열린 칸을 고르면 그대로');
+  selectNight(odd, 'orchard', 1);
+  assert.deepEqual([odd.night, odd.steps.orchard.sel], ['orchard', 1]);
+  assert.ok(stepOpen(odd, 'orchard') >= 1);
+});

@@ -1,4 +1,4 @@
-// v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION(ferryGoal) · RANK.deepBonus.
+// v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
 import { DIFFICULTY, EMBER_NIGHT, MISSION, RANK, STAGE_STEPS } from './config.js';
@@ -51,10 +51,10 @@ export function deepGnawerExtra(state) {
   return own && own.gnawerExtra !== undefined ? own.gnawerExtra : DIFFICULTY.deep.gnawerExtra;
 }
 
-// 구조 목표(새벽 조건): 첫 판 MISSION.firstNightGoal, 나루 MISSION.ferryGoal, 그 밖 MISSION.goal, 깊은 밤이면 + goalAdd.
+// 구조 목표(새벽 조건): 첫 판 MISSION.firstNightGoal, 그 밖 MISSION.goal, 깊은 밤이면 + goalAdd.
 // mission.missionGoal(state)이 이 값을 돌려주도록 PM이 잇는다(mission.js는 Core-N 파일이 아니다).
 export function rescueGoalFor(state) {
-  const base = state.firstNight ? MISSION.firstNightGoal : state.night && state.night.id === 'ferry' ? (MISSION.ferryGoal ?? MISSION.goal) : MISSION.goal;
+  const base = state.firstNight ? MISSION.firstNightGoal : MISSION.goal;
   return base + (state.difficulty === 'deep' ? DIFFICULTY.deep.goalAdd : stepInfo(state).goalAdd);
 }
 

@@ -17,7 +17,6 @@ import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './it
 import { weaponPower } from './items.js';
 import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
 import { threadTouch } from './charTools.js';
-import { settle } from './terrain.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
 
@@ -186,11 +185,9 @@ function updateTangle(state, dt) {
   // v0.19 QA: 보스는 적 격자에 없어 빛실 화상이 닿지 않았다(감지 않는 다올은 보스를 거의 못 깎았다).
   // 실이 보스 몸에 닿아 있으면 화상의 절반을 껍질과 상관없는 고정 피해로 준다(틱마다 한 번). 큰 피해는 여전히 감기가 맡는다.
   const boss = state.boss;
-  // 해오라기는 떠 있을 때는 닿지 않고, 땅에 내려앉은 틈(recover·젖어 기절 stun)에만 화상을 받는다(Core-N: 다올 해오라기전 123초)
-  const heronDown = boss && boss.type === 'heron' && (boss.state === 'recover' || boss.state === 'stun');
-  if (weaver && boss && boss.state !== 'dead' && boss.state !== 'enter' && (boss.type !== 'heron' || heronDown)) {
+  if (weaver && boss && boss.state !== 'dead' && boss.state !== 'enter') {
     const reach = (range + boss.radius) ** 2;
-    const bodyY = boss.type === 'heron' ? boss.y - 20 : boss.y - 30;
+    const bodyY = boss.y - 30;
     // v0.31 주워 쓰는 판은 틱마다 모아서 준다: 프레임마다 때리면 보스가 내내 하얗게 번쩍인다
     if (drafted && state.t - (boss.silkT ?? -9) < TOOL_SPEC.silk.tick) return;
     for (let i = points.length - 1; i >= 0; i -= 4) {
@@ -534,10 +531,7 @@ function chargeFromKills(state, kills) {
   const lighthouse = state.lighthouse;
   if (kills <= 0 || lighthouse.charge >= 1) return;
   lighthouse.charge = Math.min(1, lighthouse.charge + kills / THREAD.killsPerChargeSecond / lighthouseRecharge(state));
-  if (lighthouse.charge >= 1) {
-    lighthouse.fastCharge = false;
-    emit(state, 'lighthouseReady', { x: lighthouse.x, y: lighthouse.y });
-  }
+  if (lighthouse.charge >= 1) emit(state, 'lighthouseReady', { x: lighthouse.x, y: lighthouse.y });
 }
 
 function enemiesInside(state, poly, center, r) {
@@ -619,8 +613,7 @@ function updateThreadEffects(state, dt) {
     const dps = (ring.dps ?? spec.dps) * weaponPower(state, 'blaze');
     // 다올 장판은 보스도 태운다(껍질 무시, 초당 × 1.5)
     const bossIn = Boolean(ring.boss && boss && boss.state !== 'dead' && boss.state !== 'enter' && pointInPolygon(boss.x, boss.y, ring.poly));
-    // 해오라기는 불 장판 위를 낮게 날며 날개가 그슬린다(따로 배율, Core-N: 다올 해오라기전이 다른 캐릭터의 2배였다)
-    if (bossIn) damageBoss(state, dps * (boss.type === 'heron' ? WEAVER.fieldHeronScale : WEAVER.fieldBossScale) * dt, 'loop', 'ember');
+    if (bossIn) damageBoss(state, dps * WEAVER.fieldBossScale * dt, 'loop', 'ember');
     const inside = enemiesInside(state, ring.poly, { x: ring.cx, y: ring.cy }, ring.r);
     if (ring.zap) {
       zapField(state, ring, inside, dt); // v0.18 번개 장판
@@ -658,11 +651,8 @@ function updateThreadEffects(state, dt) {
       const d = Math.hypot(dx, dy);
       if (d > 2) {
         const stepLen = Math.min(d, THREAD.pull.speed * dt);
-        const ox = enemy.x;
-        const oy = enemy.y;
         enemy.x += (dx / d) * stepLen;
         enemy.y += (dy / d) * stepLen;
-        if (state.terrain) settle(state, enemy, ox, oy, 'ground');
       }
     }
     if (state.t >= pull.until) {

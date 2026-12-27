@@ -3,19 +3,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { NIGHTS, STAGE_STEPS } from '../../src/core/config.js';
+import { ROAD, STAGE_STEPS } from '../../src/core/config.js';
 import { UI_STORY_CHAPTERS, UI_STORY_IDS, UI_STORY_KEY, UI_STORY_STAGES, UI_STORY_WHO, uiStoryAll, uiStoryQueue, uiStoryRead, uiStoryWrite } from '../../src/ui/storyText.js';
 import { uiStoryPick, uiStoryTimes } from '../../src/ui/story.js';
 
 const pages = Object.entries(UI_STORY_CHAPTERS).flatMap(([id, list]) => list.map((page, i) => ({ id, i, ...page })));
 const lines = pages.flatMap(page => page.lines.map(([who, text]) => ({ who, text, at: `${page.id}[${page.i}]` })));
 
-test('단계마다 출동 앞 이야기와 깬 뒤 이야기가 있다. 다음 스테이지는 목록에 "준비 중"으로 보인다', () => {
-  const orchard = UI_STORY_STAGES.find(stage => stage.night === 'orchard');
-  assert.equal(orchard.steps.length, STAGE_STEPS.length);
-  for (const { n, before, after } of orchard.steps) assert.ok(UI_STORY_CHAPTERS[before] && UI_STORY_CHAPTERS[after], `${n}단계`);
-  assert.equal(new Set(orchard.steps.flatMap(step => [step.before, step.after])).size, UI_STORY_IDS.length, '목록에 없는 토막이 없다');
-  for (const stage of UI_STORY_STAGES) assert.ok(NIGHTS[stage.night].name);
+test('길 위의 마을마다, 단계마다 출동 앞 이야기와 깬 뒤 이야기가 있다. 목록에 없는 토막은 없다', () => {
+  assert.deepEqual(UI_STORY_STAGES.map(stage => stage.night), [...ROAD]);
+  for (const { night, steps } of UI_STORY_STAGES) {
+    assert.equal(steps.length, STAGE_STEPS.length, night);
+    for (const { n, before, after } of steps) assert.ok(UI_STORY_CHAPTERS[before] && UI_STORY_CHAPTERS[after], `${night} ${n}단계`);
+  }
+  assert.equal(new Set(UI_STORY_STAGES.flatMap(stage => stage.steps.flatMap(step => [step.before, step.after]))).size, UI_STORY_IDS.length);
 });
 
 test('대화다: 한 장에 두 사람 넘게 말하고, 말 하나는 두 줄 안(44자), 한 장은 네 마디까지', () => {
@@ -65,7 +66,7 @@ test('본 토막은 프로필과 따로 저장되고, 망가진 저장은 안 �
   assert.ok(box.has(UI_STORY_KEY));
   box.set(UI_STORY_KEY, '{');
   assert.deepEqual(uiStoryRead(store), {});
-  assert.deepEqual(uiStoryPick(1, { intro: true }), ['intro']);
-  assert.deepEqual(uiStoryPick(1, { intro: true, c1: true }), ['intro', 'c1']);
-  assert.deepEqual(uiStoryPick(3, { s3: true, c3: true }), ['s3', 'c3']);
+  assert.deepEqual(uiStoryPick('orchard', 1, { intro: true }), ['intro']);
+  assert.deepEqual(uiStoryPick('orchard', 1, { intro: true, c1: true }), ['intro', 'c1']);
+  assert.deepEqual(uiStoryPick('orchard', 3, { s3: true, c3: true }), ['s3', 'c3']);
 });

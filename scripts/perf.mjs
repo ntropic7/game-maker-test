@@ -1,30 +1,24 @@
 // 성능 계측: 헤드리스 Chromium 390×844@2에서 밤의 물결·한밤 밀집·보스전 동안 __afterlight.fps()의 renderMs·simMs와
 // 실제 rAF 프레임 간격(p50/p95/최대)을 잰다. CPU 스로틀 1×와 4×(설계 §11 기준) 두 번 돈다.
-// v0.13: 밤 차원(--night orchard|ferry|both). 나루 체크포인트 = 처음 강 건너기·물결 1·풀린 배다리(배다리 닫힘)·물결 2·보스 직전·
-// 해오라기전(입장 직후·한참 뒤). 설계 B10: 나루 p95 ≤ 12ms, 최대 < 50ms(미리 굽기 확인).
-// 사용법: npm run build && node scripts/node20.mjs scripts/perf.mjs [--night both] [--throttle 1,4] [--json out.json]
+// 사용법: npm run build && node scripts/node20.mjs scripts/perf.mjs [--night orchard] [--throttle 1,4] [--json out.json]
 // 주의: 헤드리스 소프트웨어 렌더링(SwiftShader 등)은 휴대폰 GPU·열·전력 조건과 다르다. 이 수치는 상대 비교용이며 기기 성능 증거가 아니다.
 import { writeFile } from 'node:fs/promises';
 import { launch } from './browser.mjs';
 
 const opt = name => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : null);
 const jsonOut = opt('json');
-const NIGHT_ARG = opt('night') || 'both';
+const NIGHT_ARG = opt('night') || 'orchard';
 const THROTTLES = (opt('throttle') || '1,4').split(',').map(Number);
 // v0.22 QA 2차: --infuse면 체크포인트마다 재기 직전에 빛 머금기를 켠다(금빛 탄·고리·설치물 불꽃이 그려지는 최악 경우, 설계 §13 성능)
 const INFUSE = process.argv.includes('--infuse');
 const SAMPLE_SECONDS = 4;
-// 밤마다 판을 여는 방법과 체크포인트. 나루는 계획을 다 적어 start()로 연다(타이틀 버튼은 F16 때문에 과수원으로 간다).
+// 밤마다 판을 여는 방법과 체크포인트
 const NIGHT_SETUP = {
   orchard: {
     start: null,
     // v0.21 10분 3막 장면표(NIGHT_BEATS, Core-R): 물결 1:00 포위 · 2:15 몰려옴 · 3:10 왕밤송이 · 3:40 2막(쉼표 10초) · 4:20 판 중 사건 · 5:10 돌진 띠 ·
     // 6:40 왕거미 · 7:20 3막(쉼표) · 7:30 멧돼지 떼·빛갉이 포위 · 7:50 섞임 · 8:20 큰 멧돼지 · 8:45 보스 직전 정점 · 9:00 보스. 설계 §11: 3막 최대 적에서 시뮬 ≤ 2ms
     checkpoints: [[63, 'wave 1 ring (t≈63s)'], [140, 'wave 2 surge (t≈140s)'], [200, 'midboss kingBurr (t≈200s)'], [270, 'act 2 event active (t≈270s)'], [315, 'wave 3 stream + wisps (t≈315s)'], [410, 'midboss queenSpider (t≈410s)'], [475, 'act 3 wave 4 mixed + boars (t≈475s)'], [525, 'act 3 peak before boss (t≈525s)'], [560, 'boss fight (t≈560s)']],
-  },
-  ferry: {
-    start: { night: 'ferry', event: 'fogBridge', slot80: 'neoul', firstVisit: true, firstNight: false },
-    checkpoints: [[60, 'ferry crossings (t≈60s)'], [121, 'ferry wave 1 (t≈121s)'], [150, 'fogBridge closed (t≈150s)'], [182, 'ferry wave 2 (t≈182s)'], [212, 'ferry peak before heron (t≈212s)'], [228, 'heron arrives (t≈228s)'], [255, 'heron fight (t≈255s)']],
   },
 };
 
@@ -138,14 +132,14 @@ async function session(throttle, night = 'orchard') {
 }
 
 const report = [];
-const nights = NIGHT_ARG === 'both' ? ['orchard', 'ferry'] : [NIGHT_ARG];
+const nights = NIGHT_ARG.split(',');
 for (const throttle of THROTTLES) for (const night of nights) report.push(await session(throttle, night));
 for (const { throttle, night, results, errors } of report) {
   console.log(`\n${night} · CPU throttle ${throttle}× — 390×844@2 headless`);
   console.table(results);
   if (errors.length) console.log('errors', errors);
 }
-// B10(나루): 체크포인트별 프레임 작업(렌더 원시 합) p95 ≤ 12ms, 최대 < 50ms. rAF 간격(frameP95)은 참고로 함께 적는다.
+// 체크포인트별 프레임 작업(렌더 원시 합) p95 ≤ 12ms, 최대 < 50ms. rAF 간격(frameP95)은 참고로 함께 적는다.
 for (const { throttle, night, results } of report) {
   const measured = results.filter(r => r.workP95 != null);
   if (!measured.length) continue;

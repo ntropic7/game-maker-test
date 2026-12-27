@@ -101,11 +101,10 @@ export const UI_STORY_IDS = Object.freeze(Object.keys(UI_STORY_CHAPTERS));
 // 이야기 목록(시작 화면 "이야기"): 스테이지마다 묶고, 단계마다 한 줄. before = 출동 앞, after = 깬 뒤
 export const UI_STORY_STAGES = Object.freeze([
   Object.freeze({ night: 'orchard', steps: Object.freeze([1, 2, 3, 4, 5].map(n => Object.freeze({ n, before: n === 1 ? 'intro' : `s${n}`, after: `c${n}` }))) }),
-  Object.freeze({ night: 'ferry', steps: Object.freeze([]) }), // 다음 스테이지: 보스도 이야기도 다르다
 ]);
 export const UI_STORY_LABEL = Object.freeze({
   title: '이야기', next: '다음', start: '출동', close: '닫기', skip: '건너뛰기', aria: '이야기 {i}/{n}',
-  step: '{n}단계 {name}', locked: '{n}단계에 출동하면 열립니다', later: '준비 중',
+  step: '{n}단계 {name}', locked: '{n}단계에 출동하면 열립니다',
 });
 
 // ── 본 토막: 프로필과 따로 둔다(프로필 정규화가 모르는 칸을 지운다, meetCards와 같은 까닭) ──
@@ -128,9 +127,11 @@ export function uiStoryWrite(store, seen) {
 }
 export const uiStoryAll = () => Object.fromEntries(UI_STORY_IDS.map(id => [id, true]));
 
-// 지금 보여 줄 토막들. when = 'title'(처음 켰을 때) | 'start'(step단계로 출동) | 'clear'(step단계를 깼다)
+// 지금 보여 줄 토막들. when = 'title'(처음 켰을 때) | 'start'(night 마을 step단계로 출동) | 'clear'(깼다)
 // 출동 앞에서는 앞 단계의 뒷이야기도 아직이면 먼저 보인다(예전 버전에서 깬 사람에게 이야기가 건너뛰지 않게)
-export function uiStoryQueue(when, step, seen) {
-  const want = when === 'title' ? ['intro'] : when === 'clear' ? [`c${step}`] : step > 1 ? [`c${step - 1}`, `s${step}`] : [];
+export function uiStoryQueue(when, step, seen, night = 'orchard') {
+  const stage = UI_STORY_STAGES.find(item => item.night === night);
+  const row = n => (stage && stage.steps.find(item => item.n === n)) || {};
+  const want = when === 'title' ? ['intro'] : when === 'clear' ? [row(step).after] : [row(step - 1).after, row(step).before];
   return want.filter(id => UI_STORY_CHAPTERS[id] && !seen[id]);
 }

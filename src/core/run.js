@@ -1,7 +1,7 @@
 // 한 판(밤)의 상태 생성과 공용 도우미. 시뮬레이션은 성능을 위해 상태를 직접 바꾸고(mutable),
 // 화면·소리·UI는 state.events에 쌓인 사건만 읽어 반응한다(계약: docs/design/afterlight-v011-engine.md).
 import { createRng } from './rng.js';
-import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, NIGHTS, GIFTS, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAPON_CARDS, BUILDER, BEACON, LANTERNS } from './config.js';
+import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, NIGHTS, EXPERIMENT, VERB_CARDS, OVERDRIVE, WEAPON_CARDS, BUILDER, BEACON, LANTERNS } from './config.js';
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
@@ -22,7 +22,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
   const exp = !firstNight && EXPERIMENT.ids.includes(experiment) ? experiment : null;
   // v0.18 도담 판에는 80초 주민으로 대장장이 도담 대신 악사 랑이 온다(QA R1: 도담이 도담을 만났다)
   if (exp === 'builder' && slot80 === 'dodam') slot80 = 'rang';
-  // v0.20(Core-N): 다올(weaver)·도담(builder)은 캐릭터라 어느 밤이든 사건까지 그대로 간다(나루 포함). 옛 실험 A/B(thread·graze)만 과수원·사건 없음.
+  // v0.20(Core-N): 다올(weaver)·도담(builder)은 캐릭터라 어느 밤이든 사건까지 그대로 간다. 옛 실험 A/B(thread·graze)만 과수원·사건 없음.
   if (exp === 'thread' || exp === 'graze') {
     night = 'orchard';
     event = null;
@@ -116,7 +116,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     // v0.19 필드 물건(pickups.js), 적 탄(enemies.js), 등롱(pickups.js), 중간 보스(midboss.js)
     pickups: [],
     enemyShots: [],
-    // 꺼진 등롱: 과수원 길가 고정 자리(나루·옛 실험 판은 없음). litUntil > t면 켜짐(lit는 같은 뜻의 편의 표시)
+    // 꺼진 등롱: 과수원 길가 고정 자리(옛 실험 판은 없음). litUntil > t면 켜짐(lit는 같은 뜻의 편의 표시)
     lanterns: def.id === 'orchard' && exp !== 'thread' && exp !== 'graze'
       ? LANTERNS.posts.map((post, index) => ({ id: index + 1, x: post.x, y: post.y, litUntil: 0, lit: false, lits: 0 }))
       : [],
@@ -153,8 +153,6 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     stats: {
       byWeapon: {}, // v0.28 무기 · 속성마다 { dmg, kills }(damage.js가 센다. 결과 화면 · 재는 틀)
       byCause: {}, // v0.18 처치 원인별 수(shot·firefly·orbit·loop·ember·burn·zap·turret·mine·totem·hammer·burst …)
-      crossings: { stone: 0, pontoon: 0 }, // 피오가 다리에 올라선 횟수(나루)
-      firstCrossing: null,
       kills: 0,
       burstKills: 0,
       flareKills: 0, // v0.26 등대 불길로 탄 나방(맡기기 끌기만, 등롱 제외)
@@ -236,17 +234,6 @@ export function makeVillager(state, x, y, { named = null, variant = null, cluste
 
 // 안내 색(tone): 'danger'(위협: 빛갉이·등대·부엉이·물결·우두머리·중간 보스·보스·꼬리) · 'gold'(금빛 규칙)
 // · 'info'(길 안내: 등롱·상자·도담 멈춤·맡기기) · null(보통). sim.js가 hud.hintTone으로 넘기고 UI가 색을 고른다(copy-audit §0-1).
-// 짧은 한 줄 팁. 같은 문구는 한 판에 한 번만 띄운다(텍스트 과밀 방지).
-export function showTip(state, text, duration = 2.6, key = text, speaker = null, tone = null) {
-  if (!text) return false;
-  state.tipsShown = state.tipsShown || {};
-  if (state.tipsShown[key]) return false;
-  state.tipsShown[key] = true;
-  state.tip = { text, until: state.t + duration, speaker, tone };
-  emit(state, 'tip', { text, speaker });
-  return true;
-}
-
 // 프로필당 한 번만 보이는 "나중에 드러나는 규칙" 팁. 본 적 있으면 띄우지 않는다.
 export function showRuleTip(state, key, text, duration = 2.2, speaker = null, tone = null) {
   if (!text) return false;
@@ -279,7 +266,7 @@ export function lineWeight(state) {
 // 이번 판의 금빛 문턱(첫 판은 낮다).
 export function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
-  // 밤마다 적 문턱이 다를 수 있다(나루는 강 때문에 따라오는 적이 적어 10).
+  // 밤마다 적 문턱이 다를 수 있다.
   return { n: GOLD.n, k: state.night.goldK ?? GOLD.k };
 }
 
@@ -300,9 +287,7 @@ export function lighthouseRadius(state) {
 }
 
 export function lighthouseRecharge(state) {
-  let base = [10, 7, 5][state.cards.owned.wideLight] * emberMult(state, 'recharge'); // v0.27 빠른 등대
-  // 뱃노래: 배다리로 건너 맡긴 다음 충전은 6초
-  if (state.lighthouse.fastCharge) base = Math.min(base, GIFTS.song.recharge);
+  const base = [10, 7, 5][state.cards.owned.wideLight] * emberMult(state, 'recharge'); // v0.27 빠른 등대
   // 장날에는 등대가 7초 만에 다시 찬다(큰 무리를 여러 번 터뜨리게).
   return eventActive(state, 'market') ? Math.min(base, EVENTS.market.recharge) : base;
 }

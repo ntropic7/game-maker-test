@@ -14,14 +14,14 @@ const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
 const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
-export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage']);
+export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'enrage']);
 // 감지기가 낼 수 있는 열쇠 전부(카드 표와 맞는지 테스트가 본다)
 export const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'kingBurr', 'queenSpider', 'beetle', 'heron', 'enrage',
-  'market', 'grandkids', 'fogBridge', 'river',
+  'kingBurr', 'queenSpider', 'beetle', 'enrage',
+  'market', 'grandkids',
 ]);
 // 첫 판 안내 단계(director STEPS 차례) · 열쇠마다 열리는 단계 번호(없으면 첫 맡기기 단계 'bank'부터)
 const MEET_STEPS = Object.freeze(['move', 'moths', 'bori', 'second', 'toLighthouse', 'bank', 'free', 'secondBank', 'done']);
@@ -81,7 +81,7 @@ export function meetScan(state, done = null) {
     else if (meetInView(state, enemy.x, enemy.y)) add(key, enemy.x, enemy.y, 'enemy', enemy.id, enemy.radius || 12);
   }
   const boss = state.boss;
-  if (boss && boss.state !== 'dead') add(boss.type === 'heron' ? 'heron' : 'beetle', boss.x, boss.y, 'boss', boss.id ?? null, boss.radius || 40);
+  if (boss && boss.state !== 'dead') add('beetle', boss.x, boss.y, 'boss', boss.id ?? null, boss.radius || 40);
   // 성난 보스(막 보스가 성났을 때, 그 보스를 가리킨다)
   const ab = state.actBoss;
   const owner = ab && state.director ? state.director.actBossRef : null;
@@ -130,11 +130,6 @@ export function meetScan(state, done = null) {
       }
       if (kid) add('grandkids', kid.x, kid.y, 'lost', kid.id, 12);
     }
-  }
-  // 나루: 강과 다리(돌다리를 가리킨다)
-  if (state.terrain && state.t >= 1) {
-    const ground = state.terrain.crossings.find(item => item.ground) || state.terrain.crossings[0];
-    if (ground) add('river', ground.cx, ground.y + ground.h / 2, 'event', null, Math.max(40, ground.w / 2));
   }
   return found;
 }

@@ -16,7 +16,6 @@ import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
 import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
-import { groundTarget, settle, blocked, sideOf, TERRAIN_GROUND } from './terrain.js';
 import { deepScale, stepInfo } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
 import { shellStaggered } from './captives.js';
@@ -28,9 +27,6 @@ export function midbossPace(mb) {
   return mb && mb.enraged ? 1 / ENRAGE.pace : 1;
 }
 
-// v0.20 나루(Core-N): 왕밤송이는 땅 적이다. 피오가 선 기슭에 내려앉고, 강 건너 피오는 돌다리로 돌아 쫓으며, 구르기는 물가에서 멈춘다
-// (예고선도 물가까지만 긋는다). 구를 자리가 MIDBOSS_MIN_ROLL보다 짧으면(강을 마주 보면) 구르지 않고 잠시 뒤 다시 본다.
-const MIDBOSS_MIN_ROLL = 60;
 
 export function midbossAlive(state) {
   const mb = state.director && state.director.midboss;
@@ -54,15 +50,6 @@ export function midbossMothScale(state) {
   return midbossSpec(mb.kind).mothScale ?? MIDBOSS.mothScale;
 }
 
-// 나루: 몸(반지름 + 10) 전체가 한 기슭 위이고 그 기슭이 피오가 선 기슭인가(피오가 다리 위면 어느 기슭이든). 지형이 없으면 늘 참.
-function midbossLandOk(state, x, y, radius = ENEMIES.kingBurr.radius) {
-  if (!state.terrain) return true;
-  const r = radius + 10;
-  const top = sideOf(state, y - r);
-  const mySide = sideOf(state, state.player.y);
-  return top !== 'river' && top === sideOf(state, y + r) && (mySide === 'river' || top === mySide);
-}
-
 // kind: 'kingBurr'(기본) | 'queenSpider'. 앞 중간 보스가 아직 살아 있으면 보상 없이 떠난 뒤 나온다(director가 먼저 부른다).
 // v0.32 guest(5단계 마지막 싸움): 장수풍뎅이와 함께 나오는 왕밤송이. 체력은 hpScale배이고, 쓰러뜨려도 보스 보상이 없다
 export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale = 1 } = {}) {
@@ -72,29 +59,19 @@ export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale 
   // v0.20 깊은 밤: 보스·중간 보스 체력 ×1.3. v0.21: 첫 판 체력 ×0.7은 없앴다(첫 판도 1분 뒤로는 보통, 설계 §3.5)
   const hp = spec.hp * deepScale(state, 'bossHp') * hpScale;
   // 피오에게서 spawnDistance 떨어진 맵 안쪽 자리. 등대 반대쪽(피오 바깥)부터 좌우로 돌려 보고, 등대 원 위는 피한다.
-  // 나루는 피오가 선 기슭 위(물·강 건너 제외, midbossLandOk)만 고른다.
   const base = Math.atan2(player.y - lighthouse.y, player.x - lighthouse.x);
   const d = mspec.spawnDistance;
   let x = clamp(player.x, 90, world.width - 90);
   let y = clamp(player.y - d, 140, world.height - 90);
-  let placed = false;
   for (let attempt = 0; attempt < 14; attempt++) {
     const a = base + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.45;
     const cx = player.x + Math.cos(a) * d;
     const cy = player.y + Math.sin(a) * d;
-    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > mspec.awayFromLighthouse ** 2 && midbossLandOk(state, cx, cy, spec.radius)) {
+    if (cx > 90 && cx < world.width - 90 && cy > 140 && cy < world.height - 90 && dist2(cx, cy, lighthouse.x, lighthouse.y) > mspec.awayFromLighthouse ** 2) {
       x = cx;
       y = cy;
-      placed = true;
       break;
     }
-  }
-  if (!placed && state.terrain && !midbossLandOk(state, x, y, spec.radius)) {
-    // 나루 대체 자리: 피오가 선 기슭(다리 위면 등대 쪽 기슭) 안으로 y만 옮긴다
-    const r = spec.radius + 12;
-    let side = sideOf(state, player.y);
-    if (side === 'river') side = sideOf(state, lighthouse.y);
-    y = side === 'north' ? clamp(y, 140, state.terrain.top - r) : clamp(y, state.terrain.bottom + r, world.height - 90);
   }
   const name = guest ? midbossName(kind) : bossTitle(stepInfo(state).n, midbossName(kind)); // v0.33 단계마다 이름과 몸 빛깔이 다르다
   const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
@@ -239,8 +216,6 @@ export function updateMidboss(state, dt) {
       mb.rolled = (mb.rolled || 0) + step;
       mb.x = clamp(mb.x, mb.radius, state.world.width - mb.radius);
       mb.y = clamp(mb.y, mb.radius, state.world.height - mb.radius);
-      // 나루: 예고선이 물가에서 끝나므로 물에 닿을 일은 없지만, 닿으면 그 자리에서 멈춘다(안전장치)
-      if (state.terrain && settle(state, mb, fromX, fromY, TERRAIN_GROUND)) mb.rolled = mb.rollLength;
       // 굴러가는 몸에 닿으면 하트 1(한 번만)
       if (!mb.hitDone && distToSegment(player.x, player.y, fromX, fromY, mb.x, mb.y) < mb.radius + PLAYER.hurtRadius) {
         mb.hitDone = true;
@@ -347,10 +322,6 @@ function midbossWalk(state, mb, dt) {
   }
   if (d > MIDBOSS.keep) {
     const step = Math.min(d - MIDBOSS.keep, mb.speed * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
-    if (state.terrain) {
-      midbossGroundStep(state, mb, step, dt);
-      return;
-    }
     mb.x += (dx / d) * step;
     mb.y += (dy / d) * step;
   }
@@ -374,48 +345,11 @@ function endMidbossSpecial(mb) {
   specialEnd(mb);
 }
 
-// 나루 걷기: 강 건너 피오는 돌다리로 돌아 쫓는다(땅 적 경로 groundTarget, 조용히). 물에 막히면 기슭을 따라 미끄러진다.
-// 적 목록의 서성임 시간(stallT)은 updateEnemies가 중간 보스를 건너뛰어 줄지 않으므로 여기서 줄인다.
-function midbossGroundStep(state, mb, step, dt) {
-  if (mb.stallT > 0) mb.stallT = Math.max(0, mb.stallT - dt);
-  const { player } = state;
-  const goal = groundTarget(state, mb, player.x, player.y, true);
-  if (goal.stalled) return;
-  const gx = goal.x - mb.x;
-  const gy = goal.y - mb.y;
-  const gd = Math.hypot(gx, gy);
-  if (gd < 1e-6) return;
-  const px = mb.x;
-  const py = mb.y;
-  const s = Math.min(step, gd);
-  mb.x += (gx / gd) * s;
-  mb.y += (gy / gd) * s;
-  settle(state, mb, px, py, TERRAIN_GROUND);
-}
-
-// 나루: (x, y)에서 (dirX, dirY)로 limit까지 가며 물(땅 적에게 막힌 곳)에 닿기 전까지의 거리(몸 가운데 기준, 10 여유)
-function midbossWaterRunway(state, x, y, dirX, dirY, limit) {
-  const stepLen = 6;
-  for (let s = stepLen; s <= limit + stepLen; s += stepLen) {
-    const at = Math.min(s, limit);
-    if (blocked(state, x + dirX * at, y + dirY * at, TERRAIN_GROUND)) return Math.max(0, at - stepLen - 10);
-  }
-  return limit;
-}
-
 // 돌진 예고: 지금 피오 쪽으로 방향을 고정하고, 실제로 구를 거리(맵 끝까지 또는 속도×시간)만큼 예고선을 긋는다.
-// 나루는 물가까지만 구른다. 그 거리가 MIDBOSS_MIN_ROLL보다 짧으면 구르지 않고 1초 뒤 다시 본다(false).
 function beginMidbossRoll(state, mb, dirX, dirY, telegraph = MIDBOSS.chargeTelegraph) {
   const { world } = state;
   const full = MIDBOSS.chargeSpeed * MIDBOSS.chargeTime;
-  let room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
-  if (state.terrain) {
-    room = Math.min(room, midbossWaterRunway(state, mb.x, mb.y, dirX, dirY, full));
-    if (room < MIDBOSS_MIN_ROLL) {
-      mb.chargeCd = 1;
-      return false;
-    }
-  }
+  const room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
   mb.dirX = dirX;
   mb.dirY = dirY;
   mb.rollLength = Math.max(0, Math.min(full, room));

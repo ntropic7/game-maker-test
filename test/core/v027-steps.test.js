@@ -13,7 +13,6 @@ import { windNow } from '../../src/core/stepRules.js';
 import { emberOpenIds } from '../../src/core/embers.js';
 import { shardsFor } from '../../src/core/meta.js';
 import { STAGE_STEPS, STEP_WIND, STEP_STAR, STEP_DIM, DIFFICULTY, MISSION, ENEMIES } from '../../src/core/config.js';
-import { defaultProfile, normalizeProfile, applyRun, stepOpen, stepCleared, emberOptions, planRun } from '../../src/save.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
 
 const OPEN = { x: 700, y: 1000 };
@@ -165,43 +164,7 @@ test('5단계 붉은 달: 막 보스가 나오자마자 분노한다. 옛 깊은
   assert.equal(state.actBoss.enraged, true);
 });
 
-// 실제 요약에 결과만 바꿔 넣는다
-const dawn = (stepN, extra = {}) => ({ ...runSummary(startNight({ seed: 3, firstNight: false, event: null, step: stepN, difficulty: stepN === 5 ? 'deep' : 'normal' })), result: 'dawn', time: 600, level: 20, rescued: 95, banked: 95, kills: 900, ...extra });
-
-test('저장: 단계를 깨면 다음 단계가 열리고 골라진다. 진 판 · 이미 깬 단계는 바뀌지 않는다', () => {
-  let profile = { ...defaultProfile(), tutorialDone: true };
-  assert.equal(stepOpen(profile), 1);
-  let result = applyRun(profile, dawn(1, { result: 'heart' }));
-  assert.equal(result.stepUp, null);
-  assert.equal(stepOpen(result.profile), 1);
-  for (let n = 1; n <= 5; n++) {
-    result = applyRun(profile, dawn(n));
-    profile = result.profile;
-    assert.equal(stepCleared(profile), n);
-    assert.equal(stepOpen(profile), Math.min(5, n + 1));
-    assert.equal(profile.steps.orchard.sel, Math.min(5, n + 1));
-    assert.equal(result.stepUp.cleared, n);
-    assert.equal(result.stepUp.opened, n < 5 ? n + 1 : null);
-    // 새 불씨 능력: 1 · 2 · 3 · 4단계를 깰 때마다
-    assert.equal(result.stepUp.embers.length > 0, n < 5, `${n}단계 새 능력 ${result.stepUp.embers}`);
-  }
-  assert.equal(applyRun(profile, dawn(2)).stepUp, null, '깬 단계를 또 깨도 그대로');
-  assert.equal(emberOptions(profile).open.length, 16);
-});
-
-test('저장 잇기: 단계가 없던 옛 저장은 새벽을 맞은 적이 있으면 2단계가 열려 있고, 깊은 밤을 깼으면 모두 열려 있다', () => {
-  const raw = extra => ({ version: 1, runs: 20, tutorialDone: true, ...extra });
-  assert.equal(stepOpen(normalizeProfile(raw({}))), 1);
-  const cleared = normalizeProfile(raw({ nights: { orchard: { runs: 16, clears: 7 } } }));
-  assert.equal(stepCleared(cleared), 1);
-  assert.equal(stepOpen(cleared), 2);
-  assert.equal(cleared.steps.orchard.sel, 2, '새로 열린 단계가 골라져 있다');
-  assert.equal(stepOpen(normalizeProfile(raw({ deep: { orchard: { runs: 3, clears: 1 } } }))), 5);
-  const odd = normalizeProfile(raw({ steps: { orchard: { best: 2, sel: 9 } } }));
-  assert.deepEqual(odd.steps.orchard, { best: 2, sel: 3 }, '열리지 않은 단계는 고를 수 없다');
-  assert.equal(emberOptions({ ...defaultProfile(), tutorialDone: false }), null, '첫 판에는 능력이 없다');
-  assert.ok(planRun(cleared));
-});
+// 단계와 마을의 저장 규칙은 v033-road.test.js
 
 test('봇으로 단계마다 90초: 같은 시드면 같은 판이고, 단계가 요약에 남는다', () => {
   for (const n of [2, 3, 4, 5]) {

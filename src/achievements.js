@@ -1,6 +1,8 @@
 // v0.20 도전 과제(로드맵 M2 §4~5). 판이 끝날 때 요약(summary)과 프로필로 판정한다(순수 함수).
 // 보상은 숫자 강화가 아니라 해금이다: 시작 아이템으로 팔기 시작하는 장비(reward.gift, v0.32부터 판마다 엽전으로 산다: core/loadout.js) 또는 칭호.
 // 설계: docs/design/afterlight-roadmap-release.md §M2
+import { ROAD } from './core/config.js';
+
 export const START_GIFT_ITEMS = Object.freeze(['boots', 'bell', 'flint', 'oil', 'bigEmber', 'bottle', 'coat']);
 
 const charDawn = (summary, char) => summary.result === 'dawn' && summary.character === char;
@@ -23,8 +25,8 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'pioS', name: '피오 S', line: '피오로 S 랭크 받기', reward: { title: '명사수' }, check: s => s.character === 'pio' && rankAtLeast(s, 'S') },
   { id: 'daolS', name: '다올 S', line: '다올로 S 랭크 받기', reward: { title: '장판 달인' }, check: s => s.character === 'daol' && rankAtLeast(s, 'S') },
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크 받기', reward: { title: '포탑 장인' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
-  // v0.21 안개 나루 보류(save.NIGHT_HOLD): 목록에서 숨긴다(hidden). 판정·저장된 달성 기록은 그대로 둔다(보류를 풀면 hidden만 지운다)
-  { id: 'ferryDawn', name: '강 건너기', line: '안개 나루 클리어하기', reward: { title: '뱃사공 친구' }, hidden: true, check: s => s.result === 'dawn' && s.night === 'ferry' },
+  // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
+  { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '뱃사공 친구' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },

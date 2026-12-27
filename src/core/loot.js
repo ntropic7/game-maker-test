@@ -5,21 +5,11 @@ import { ECONOMY, META } from './config.js';
 import { MOTE_VALUES, itemsOn } from './items.js';
 import { emit, newId, addLight, announce, makeVillager } from './run.js';
 import { clamp, dist2 } from './math.js';
-import { blocked, projectToLand } from './terrain.js';
 import { metaTakeSeal, metaSealLog, metaIsLegend, metaNoteSealLost } from './meta.js';
 import { GROWTH_COPY } from './growthCopy.js';
 
-// 땅 위 자리 맞추기: 맵 안으로, 나루면 물 밖 기슭으로(주울 수 없는 자리에 떨어지지 않게)
-function lootGroundSpot(state, x, y, edge = 16) {
-  let gx = clamp(x, edge, state.world.width - edge);
-  let gy = clamp(y, edge + 8, state.world.height - edge);
-  if (state.terrain && blocked(state, gx, gy)) {
-    const land = projectToLand(state, gx, gy, 'person', gy);
-    gx = land.x;
-    gy = land.y;
-  }
-  return { x: gx, y: gy };
-}
+// 땅 위 자리 맞추기: 맵 안으로(주울 수 없는 자리에 떨어지지 않게)
+const lootGroundSpot = (state, x, y, edge = 16) => ({ x: clamp(x, edge, state.world.width - edge), y: clamp(y, edge + 8, state.world.height - edge) });
 
 // 땅 물건 하나 놓기(자리는 그대로 쓴다)
 export function addPickup(state, kind, x, y, value = 0) {

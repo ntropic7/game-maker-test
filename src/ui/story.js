@@ -151,20 +151,20 @@ export function uiOpenStory(host, { chapters = ['intro'], mode = 'replay', onDon
   return close;
 }
 
-// ── 이야기 목록(시작 화면 "이야기"): 스테이지마다 묶고 단계마다 한 줄. 아직 못 본 단계는 잠겨 있다 ──
+// ── 이야기 목록(시작 화면 "이야기"): 마을마다 묶고 단계마다 한 줄. 아직 못 본 단계는 잠겨 있다 ──
 export function uiStoryBook(seen, nightName) {
   return UI_STORY_STAGES.map(stage => {
     const rows = stage.steps.map(({ n, before }) => (seen[before]
-      ? `<button class="stb-row" type="button" data-story="${n}"><canvas class="stb-art" data-scene="${UI_STORY_CHAPTERS[before][UI_STORY_CHAPTERS[before].length - 1].scene}" aria-hidden="true"></canvas><b>${usEsc(usStepName(n))}</b></button>`
+      ? `<button class="stb-row" type="button" data-night="${stage.night}" data-story="${n}"><canvas class="stb-art" data-scene="${UI_STORY_CHAPTERS[before][UI_STORY_CHAPTERS[before].length - 1].scene}" aria-hidden="true"></canvas><b>${usEsc(usStepName(n))}</b></button>`
       : `<div class="stb-row locked"><i class="stb-art" aria-hidden="true">${icon('lock')}</i><span><b>${usEsc(usStepName(n))}</b><small>${usEsc(UI_STORY_LABEL.locked.replace('{n}', String(n)))}</small></span></div>`)).join('');
-    return `<section class="stb-stage"><h3>${usEsc(nightName(stage.night))}</h3>${rows || `<div class="stb-row locked"><i class="stb-art" aria-hidden="true">${icon('lock')}</i><b>${usEsc(UI_STORY_LABEL.later)}</b></div>`}</section>`;
+    return `<section class="stb-stage"><h3>${usEsc(nightName(stage.night))}</h3>${rows}</section>`;
   }).join('');
 }
 export function uiStoryBookPaint(host) {
   host.querySelectorAll('canvas[data-scene]').forEach(canvas => usPaint(canvas, canvas.dataset.scene, US_STILL[canvas.dataset.scene]));
 }
 // 목록에서 고른 단계의 토막들: 출동 앞 이야기와, 이미 봤으면 깬 뒤 이야기까지
-export function uiStoryPick(n, seen) {
-  const row = UI_STORY_STAGES[0].steps[n - 1];
+export function uiStoryPick(night, n, seen) {
+  const row = UI_STORY_STAGES.find(stage => stage.night === night).steps[n - 1];
   return [row.before, row.after].filter(id => seen[id]);
 }

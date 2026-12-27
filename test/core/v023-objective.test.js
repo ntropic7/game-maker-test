@@ -52,7 +52,7 @@ test('보통 때는 비어 있다: 주민 찾기 · 더 모으기 · 물결 · �
     state.actBoss = { kind, enraged: kind === 'beetle' };
     assert.equal(objectiveFor(state), null, `${kind}: 보스는 화면에 이름과 체력이 있다`);
   }
-  state.boss = { type: 'heron', state: 'walk' };
+  state.boss = { type: 'beetle', state: 'walk' };
   assert.equal(objectiveFor(state), null);
 });
 

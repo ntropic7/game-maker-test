@@ -86,7 +86,7 @@ export function createFestivalFx({ ctx, camera, particles }) {
   // 등불 줄은 장날마다 한 번 오프스크린에 구워 두고(줄·종이 등불 / 가산 빛무리 두 장) 프레임마다 drawImage 2번으로 그린다.
   const garland = { body: null, glow: null, x: NaN, y: NaN, r: 0, left: 0, top: 0, w: 0, h: 0 };
   let kidPulseAt = -10;
-  const markerPulse = { market: -10, bridge: -10 };
+  const markerPulse = { market: -10 };
 
   function reset() {
     market.openAt = -1;
@@ -94,19 +94,12 @@ export function createFestivalFx({ ctx, camera, particles }) {
     market.pulseAt = -10;
     kidPulseAt = -10;
     markerPulse.market = -10;
-    markerPulse.bridge = -10;
   }
 
   function handle(event, state) {
     const p = particles;
     switch (event.type) {
       case 'eventAnnounce':
-        if (event.id === 'fogBridge') {
-          // 풀린 배다리 예고(130초): 배다리 자리에 물빛 고리 세 겹
-          markerPulse.bridge = clock;
-          for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 14, endSize: 110, life: 0.7, color: '#9fd8e8', width: 6, delay: i * 0.7 });
-          return true;
-        }
         if (event.id === 'market') {
           market.pulseAt = clock;
           markerPulse.market = clock;
@@ -119,7 +112,6 @@ export function createFestivalFx({ ctx, camera, particles }) {
         }
         return true;
       case 'eventStart':
-        if (event.id === 'fogBridge') return true; // 배다리가 풀리는 그림은 ferry.js(crossingClosed)가 그린다
         if (event.id === 'market') {
           market.openAt = clock;
           market.endAt = -1;
@@ -390,10 +382,6 @@ export function createFestivalFx({ ctx, camera, particles }) {
         const since = clock - markerPulse.market;
         const pop = since < 1.2 ? 1 + 0.45 * Math.sin(since * 16) * (1 - since / 1.2) : 1 + 0.08 * Math.sin(clock * 6);
         drawMarketMarker(x, y, angle, pop);
-      } else if (marker.kind === 'bridge') {
-        const since = clock - markerPulse.bridge;
-        const pop = since < 1.2 ? 1 + 0.45 * Math.sin(since * 16) * (1 - since / 1.2) : 1 + 0.08 * Math.sin(clock * 6);
-        drawBridgeMarker(x, y, angle, pop, event.stage === 'active');
       } else {
         const since = clock - kidPulseAt;
         const pop = since < 1.2 ? 1 + 0.4 * Math.sin(since * 16) * (1 - since / 1.2) : 1 + 0.06 * Math.sin(clock * 5 + marker.x);
@@ -418,39 +406,6 @@ export function createFestivalFx({ ctx, camera, particles }) {
   // 장날은 짐장수 얼굴, 손주는 아이 얼굴(등대 · 주민 표시와 같은 배지)
   const drawMarketMarker = (x, y, angle, pop) => bdDraw(ctx, 'rang', '#7fe8d0', x, y, angle, pop);
   const drawKidMarker = (x, y, angle, pop) => bdDraw(ctx, 'kid', '#ffc8a0', x, y, angle, pop);
-
-  // 풀린 배다리 표시: 물빛 원 안에 작은 배 두 척(풀렸으면 사이가 벌어지고 판자가 없다)
-  function drawBridgeMarker(x, y, angle, pop, loose) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(pop, pop);
-    pointer(angle, 14, '#9fd8e8');
-    ctx.fillStyle = '#0f2a36';
-    ctx.strokeStyle = '#9fd8e8';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    const gap = loose ? 3.2 : 0;
-    ctx.fillStyle = '#c8955a';
-    for (const [dx, dy] of [[-gap, -3.4], [gap, 3.4]]) {
-      ctx.beginPath();
-      ctx.ellipse(dx, dy, 7.6, 2.4, 0, 0, TAU);
-      ctx.fill();
-    }
-    if (!loose) {
-      ctx.fillStyle = '#ffe2a8';
-      ctx.fillRect(-1.6, -6.6, 3.2, 13.2);
-    } else {
-      ctx.strokeStyle = '#ff9a8a';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-4, -8); ctx.lineTo(4, 8);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 
   // 장날 등불 줄을 예고 때 미리 굽는다(렌더러의 미리 굽기 대기열이 부른다). 시작 때 같은 자리·반경이면 다시 굽지 않는다.
   function prebake(event, r) {

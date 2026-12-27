@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { flacFromWav, flacToWav } from './flac.mjs';
-import { AUDIO_STAGE, AUDIO_FERRY, AUDIO_ACTS, audioActMix } from '../src/audio/audio.js';
+import { AUDIO_STAGE, AUDIO_SHORE, AUDIO_ACTS, audioActMix } from '../src/audio/audio.js';
 
-// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|ferry|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal|shell-sting ...]
+// 사용법: node scripts/render-music.mjs [rescue|rest|dawn|gold|drums|stage|shore|midboss|battle|stings|levelup|evolve|chest|chestgold|horn|alarm|midboss-sting|rank|mission|achievement|acts|village|act-sting|seal|shell-sting ...]
 // 인자가 없으면 전부 다시 만든다. 모든 음원은 고정 난수로 합성하므로 다시 만들어도 같은 바이트가 나온다.
 // v0.19: 보스곡(battle)은 아래 새 합성기로 다시 만든다(옛 구조곡·정비곡·새벽·금빛 종 코드는 그대로라 같은 바이트).
 // v0.21: acts(과수원 막 층 2개)는 이미 만든 과수원 층을 읽어 크기를 맞추고, village(마을 테마)는 정비곡을 읽어 크기를 맞춘다.
@@ -1343,7 +1343,7 @@ if (want('midboss-sting')) {
   }, { room: 0.85, wet: 0.3 });
 }
 
-// ───────────── v0.20 2탄 안개 나루 적응형 층 · 랭크 도장 · 구조 목표 · 도전 과제 ─────────────
+// ───────────── 2탄 갯마을 적응형 층 · 랭크 도장 · 구조 목표 · 도전 과제 ─────────────
 // 해금: 두 줄을 활로 긋는 콧소리. 톱니 + 활 잡음을 콧소리 대역(1.15kHz)과 몸통(550Hz)으로 모으고,
 // 앞 음(from)에서 미끄러져 들어간다(없으면 30센트 아래에서 밀어 올림). 0.18초 뒤부터 굵은 떨림.
 function haegeumNote(midi, dur, { from = null, vib = 26, bright = 1, attack = 0.06, seed = 191 } = {}) {
@@ -1406,11 +1406,11 @@ function geomungoNote(midi, dur, { seed = 221 } = {}) {
   return tone;
 }
 
-// ── 2탄 안개 나루 적응형 층 4개: 12/8 점4분음표 80BPM(8분 0.25초), 10마디(40박 = 정확히 30초 = 661500표본), D단조(도리아 빛) ──
+// ── 2탄 갯마을 적응형 층 4개: 12/8 점4분음표 80BPM(8분 0.25초), 10마디(40박 = 정확히 30초 = 661500표본), D단조(도리아 빛) ──
 // A(1~4마디) 대금이 주제를, A'(5~8마디) 해금이 미끄러지며 받고, 9~10마디는 안개 사이(지속음·물방울·차오름)로 숨을 쉰다.
 // 진행: Dm9 C Bbmaj7 Am7 | Dm F Gm7 Asus4-A | Bbmaj7 Csus2(밑에 D 지속음). 층마다 따로 잔향을 넉넉히 걸어 안개를 층 안에 담는다.
-if (want('ferry')) {
-  const beat = 60 / AUDIO_FERRY.bpm, barS = beat * 4, seconds = beat * AUDIO_FERRY.beats;
+if (want('shore')) {
+  const beat = 60 / AUDIO_SHORE.bpm, barS = beat * 4, seconds = beat * AUDIO_SHORE.beats;
   const e8 = beat / 3;
   const at = (bar, eighth = 0) => bar * barS + eighth * e8;
   const CH = {
@@ -1521,8 +1521,8 @@ if (want('ferry')) {
   const STEM_LUFS = { base: -23.5, rhythm: -20.5, melody: -19.8, tension: -21 };
   for (const [name, x] of Object.entries(stems)) scaleBy(x, 10 ** ((STEM_LUFS[name] - lufsOf(x)) / 20));
   const mixAt = level => {
-    const mix = new Float32Array(stems.base.length), spec = AUDIO_FERRY.levels[level];
-    for (const name of AUDIO_FERRY.stems) {
+    const mix = new Float32Array(stems.base.length), spec = AUDIO_SHORE.levels[level];
+    for (const name of AUDIO_SHORE.stems) {
       if (!spec[name]) continue;
       const cut = spec[`${name}Cut`];
       sumInto(mix, cut ? lowpassLoop(stems[name], cut) : stems[name], spec[name]);
@@ -1534,10 +1534,10 @@ if (want('ferry')) {
     scaleBy(x, k);
     if (peakOf(x) > 0.97) softCeiling(x, 0.97);
   }
-  for (const name of AUDIO_FERRY.stems) await saveMono(`assets/audio/afterlight-ferry-${name}.flac`, stems[name], { stem: name, bpm: AUDIO_FERRY.bpm, beats: AUDIO_FERRY.beats });
-  for (let level = 0; level < AUDIO_FERRY.levels.length; level++) {
+  for (const name of AUDIO_SHORE.stems) await saveMono(`assets/audio/afterlight-shore-${name}.flac`, stems[name], { stem: name, bpm: AUDIO_SHORE.bpm, beats: AUDIO_SHORE.beats });
+  for (let level = 0; level < AUDIO_SHORE.levels.length; level++) {
     const mix = mixAt(level);
-    console.log(JSON.stringify({ ferryLevel: level, lufs: Math.round(lufsOf(mix) * 10) / 10, phone: Math.round(phoneDbOf(mix) * 10) / 10, peak: Math.round(peakOf(mix) * 1000) / 1000 }));
+    console.log(JSON.stringify({ shoreLevel: level, lufs: Math.round(lufsOf(mix) * 10) / 10, phone: Math.round(phoneDbOf(mix) * 10) / 10, peak: Math.round(peakOf(mix) * 1000) / 1000 }));
   }
 }
 

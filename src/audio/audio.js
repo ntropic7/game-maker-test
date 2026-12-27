@@ -4,14 +4,11 @@
 // 모바일 자동재생 정책 때문에 첫 터치(unlock)에서 컨텍스트를 만든다. file://처럼 fetch가 막히면 <audio> 요소로 대신 재생한다.
 //
 // 신호 흐름
-//   음악: 곡별 gain ─┬→ musicBus(음량·끄기) ─┬→ fogDry(원음) ─────────────────────┬→ focusFilter(카드 저역통과) → focusGain → duckGain(큰 순간 낮춤) ┐
-//   장날 북 루프 ────┘                       └→ [안개 경로: 나루에서만, 아래]  ───┤                                                                     │
-//   나루 물소리(합성 루프) → ambBus(효과음 음량·끄기를 따름) ────────────────────┘                                                                     │
-//   새벽 징글: stingBus(음악 음량을 따름) ─────────────────────────────────────────────────────────────────────────────────────────────────────────┤→ mix → 압축기 → 리미터 → 출력
-//   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) ─────────────────────────────────────────────────────────────────────────────┘
-//   안개 경로(v0.13): 저역통과 → 저역 셸프 → fogWet ─────────────→ focusFilter
-//                                         └→ fogSend → 잔향(만든 응답) ┘
-//   과수원은 원음 1·안개 0이라 v0.12와 같은 소리다. 나루는 1.5초에 걸쳐 원음↔안개를 교차한다(곡이 바뀌어도 같은 경로).
+//   음악: 곡별 gain ─┬→ musicBus(음량·끄기) → focusFilter(카드 저역통과) → focusGain → duckGain(큰 순간 낮춤) → 최종 합
+//   장날 북 루프 ────┘
+//   갯마을 물소리(합성 루프) → ambBus(효과음 음량·끄기를 따름) → focusFilter
+//   새벽 징글: stingBus(음악 음량을 따름) → 최종 합
+//   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) → 최종 합
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
 //   v0.21 막 층(act2 한밤·act3 새벽 직전)도 같은 곡 gain으로 모인다(아래 AUDIO_ACTS). 마을 화면은 마을 테마(village) 한 곡이다.
 const TRACK_URLS = {
@@ -35,12 +32,12 @@ const AUDIO_ACT_URLS = {
   stageAct2: 'assets/audio/afterlight-orchard-act2.flac',
   stageAct3: 'assets/audio/afterlight-orchard-act3.flac',
 };
-// v0.20 2탄 안개 나루 층(AUDIO_FERRY.stems 순서). 버퍼 이름은 'ferry' + 층 이름.
-const FERRY_URLS = {
-  ferryBase: 'assets/audio/afterlight-ferry-base.flac',
-  ferryRhythm: 'assets/audio/afterlight-ferry-rhythm.flac',
-  ferryMelody: 'assets/audio/afterlight-ferry-melody.flac',
-  ferryTension: 'assets/audio/afterlight-ferry-tension.flac',
+// 2탄 갯마을 층(AUDIO_SHORE.stems 순서). 버퍼 이름은 'shore' + 층 이름.
+const SHORE_URLS = {
+  shoreBase: 'assets/audio/afterlight-shore-base.flac',
+  shoreRhythm: 'assets/audio/afterlight-shore-rhythm.flac',
+  shoreMelody: 'assets/audio/afterlight-shore-melody.flac',
+  shoreTension: 'assets/audio/afterlight-shore-tension.flac',
 };
 // 새벽 징글은 음악(음악 끄면 안 들림), 금빛 종과 v0.19 징글은 게임 반응이라 효과음 버스로 보낸다(음악을 꺼도 들림).
 const STING_URLS = {
@@ -68,13 +65,13 @@ const STING_URLS = {
 // 반딧불 장날 동안 과수원 층 위에 까는 북 루프(120BPM 16박 = 8초, 모노).
 const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.flac' };
 // 곡별 빠르기. 루프가 정확히 정수 박이라 곡 시작 시각만 알면 박자 격자를 계산할 수 있다(장날 북·사건 예고 북 정렬).
-// 나루 층은 12/8이라 점4분음표를 한 박으로 센다(80BPM = 0.75초).
-const AUDIO_TRACK_BPM = { rescue: 112, rest: 84, battle: 132, stage: 120, midboss: 144, ferryStage: 80, village: 60 };
+// 갯마을 층은 12/8이라 점4분음표를 한 박으로 센다(80BPM = 0.75초).
+const AUDIO_TRACK_BPM = { rescue: 112, rest: 84, battle: 132, stage: 120, midboss: 144, shoreStage: 80, village: 60 };
 // 장날 북은 이 빠르기의 곡(과수원 층) 위에서만 깐다. 깔리는 동안 리듬 층은 이만큼으로 물린다(북 두 벌이 엉키지 않게).
 const AUDIO_FESTIVAL_BPM = 120;
 const AUDIO_FESTIVAL_DUCK = 0.55;
 // 받기 순서: 묶음 안은 함께, 묶음 사이는 차례로(제목 곡이 먼저 오게). 필요한 음원은 디코딩할 때 순서를 건너뛰어 바로 받는다.
-// v0.20: 나루 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
+// 갯마을 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
 const AUDIO_FETCH_ORDER = Object.freeze([
   ['rest'],
   // v0.22: 껍데기 깨짐 징글은 첫 판 1:30(작은 포획자)부터 울리므로 과수원 층과 함께 받는다.
@@ -82,7 +79,7 @@ const AUDIO_FETCH_ORDER = Object.freeze([
   ['midboss', 'midbossSting', 'battle', 'evolve', 'chestGold', 'gold', 'festival', 'dawn'],
   // v0.21: 막 전환 징·봉인 징글·막 층(판 3분 40초부터)·마을 테마(첫 판 뒤 마을)는 그 뒤에 받는다. 막 층과 마을 테마는 쓸 때 디코딩한다.
   ['act2', 'act3', 'seal', 'stageAct2', 'stageAct3', 'village'],
-  ['ferryBase', 'ferryRhythm', 'ferryMelody', 'ferryTension'],
+  ['shoreBase', 'shoreRhythm', 'shoreMelody', 'shoreTension'],
   ['rankS', 'rankA', 'rankB', 'rankC', 'rankD', 'achievement', 'rescue'],
 ]);
 // v0.20 결과 화면 랭크 도장: 등급별 징글·음량(음원끼리 크기를 S > A > B > C > D로 맞춘 값)·음악 낮춤(깊이, 초).
@@ -106,19 +103,6 @@ export const loopChimeSemi = chain => LOOP_CHIME_STEPS[Math.max(1, Math.min(LOOP
 export const GRAZE_TICK_BASE = 5;
 export const GRAZE_TICK_SPAN = 18;
 export const grazeTickSemi = heat => GRAZE_TICK_BASE + GRAZE_TICK_SPAN * Math.max(0, Math.min(100, Number(heat) || 0)) / 100;
-// v0.13 안개 나루 믹스: 새 곡 없이 같은 곡을 '안개 속'으로 듣는다. 곡별 저역통과(Hz), 저역 셸프(dB, 킥 낮춤), 잔향 보냄, 젖은 경로 음량.
-// 측정(곡을 북과 나머지로 나눠 같은 시드로 합성한 뒤 같은 필터를 통과): 구조곡은 북이 나머지보다 A가중 약 8dB(폰 대역 7.5dB),
-// 보스곡은 약 6dB(폰 대역 5dB) 작아진다. 선율·화음은 1.8kHz 아래라 거의 그대로이고, 하이햇·스네어 잡음과 킥 저역만 물러난다.
-// 잔향 보냄은 실제 Chromium 렌더로 맞췄다(곡만, 물소리 없이): 구조곡은 잔향이 직접음보다 약 11dB 아래(부드럽게 젖음)이고
-// 과수원보다 전 대역 2.3dB·폰 대역 1.35dB 차분하며 최고점도 0.72→0.58로 낮다. 보스곡은 3kHz로 덜 닫고 잔향을 약 16dB 아래로 옅게 두어
-// 과수원 보스곡과 거의 같은 크기(전 대역 -0.9dB)로 북의 추진력을 남긴다(안개 속에서도 신나게).
-// v0.20: 나루 층(ferryStage)은 안개를 층 안에 미리 담아 여기 없다(두 번 거르지 않는다). 안개는 과수원과 함께 쓰는 곡에만 건다:
-// 보스곡·중간 보스 곡(나루에서도 같은 곡이 안개 속으로)과, 층을 못 읽었을 때의 옛 구조곡.
-export const AUDIO_FOG_MIX = Object.freeze({
-  rescue: Object.freeze({ cutoff: 1800, shelf: -5, verb: 0.15, wet: 0.8 }),
-  battle: Object.freeze({ cutoff: 3000, shelf: -2, verb: 0.17, wet: 0.94 }),
-  midboss: Object.freeze({ cutoff: 3200, shelf: -2, verb: 0.16, wet: 0.94 }),
-});
 // v0.19 1탄 과수원 적응형 배경음. 같은 길이(120BPM 64박 = 32초)·같은 샘플레이트의 층(stem) 4개를 같은 순간에 함께 시작하고,
 // 판 긴장도(0~4)에 따라 층마다 음량과 저역통과(cut, Hz. 없으면 열림)를 1~2초에 걸쳐 바꾼다. 층의 크기 비율은 render-music.mjs가 이 표로 맞춘다.
 //   base: 패드·바닥 사인·등불 오르골·귀뚜라미 / rhythm: 킥·스네어·장구·하이햇·셰이커 + 8분 베이스
@@ -141,11 +125,11 @@ export const AUDIO_STAGE = Object.freeze({
   fall: 2.2, // 내려갈 때 교차(초)
   hold: 4, // 낮은 단계로 내려가기 전에 기다리는 시간(초): 물결이 끝나자마자 뚝 떨어지지 않게
 });
-// v0.20 2탄 안개 나루 적응형 배경음. 12/8(굿거리 느낌) 점4분음표 80BPM, 10마디 = 40박 = 정확히 30초, D단조(도리아 빛).
-// 과수원과 같은 층 이름·단계·교차 규칙을 쓰고, 안개는 층 안에 미리 섞어 두었다(런타임 안개 필터를 다시 걸지 않는다).
-//   base: 강 위 낮은 지속음(D·A)·안개 패드·물방울 / rhythm: 부드러운 장구 굿거리·북·물방울 타악 + 거문고 같은 낮은 뜯기
-//   melody: 대금(1~4마디)·해금(5~8마디)·안개 사이(9~10마디) / tension: 해금 8분 오스티나토·아쟁 낮은 활·심장 북·징·차오름
-export const AUDIO_FERRY = Object.freeze({
+// 2탄 갯마을 적응형 배경음. 12/8(굿거리 느낌) 점4분음표 80BPM, 10마디 = 40박 = 정확히 30초, D단조(도리아 빛).
+// 과수원과 같은 층 이름·단계·교차 규칙을 쓴다.
+//   base: 물 위 낮은 지속음(D·A)·패드·물방울 / rhythm: 부드러운 장구 굿거리·북·물방울 타악 + 거문고 같은 낮은 뜯기
+//   melody: 대금(1~4마디)·해금(5~8마디)·쉼(9~10마디) / tension: 해금 8분 오스티나토·아쟁 낮은 활·심장 북·징·차오름
+export const AUDIO_SHORE = Object.freeze({
   bpm: 80,
   beats: 40,
   stems: Object.freeze(['base', 'rhythm', 'melody', 'tension']),
@@ -203,12 +187,12 @@ export const AUDIO_SCENES = Object.freeze({ title: 'rest', village: 'village', r
 const AUDIO_STAGE_SETS = Object.freeze({
   orchard: Object.freeze({ id: 'orchard', track: 'stage', keys: Object.freeze(Object.keys(STAGE_URLS)), spec: AUDIO_STAGE,
     acts: Object.freeze({ act2: 'stageAct2', act3: 'stageAct3' }) }),
-  ferry: Object.freeze({ id: 'ferry', track: 'ferryStage', keys: Object.freeze(Object.keys(FERRY_URLS)), spec: AUDIO_FERRY }),
+  shore: Object.freeze({ id: 'shore', track: 'shoreStage', keys: Object.freeze(Object.keys(SHORE_URLS)), spec: AUDIO_SHORE }),
 });
 const AUDIO_STAGE_TRACKS = Object.freeze(Object.fromEntries(Object.values(AUDIO_STAGE_SETS).map(set => [set.track, set])));
-// 나루 물소리 크기(물소리 버스 기준, 지금 곡별). 기본 음량에서 안개 낀 구조곡보다 폰 대역 약 12dB(전 대역 약 15dB) 아래.
-// 보스곡에서는 3dB 더 낮게, 새벽·결과(정비곡)에는 6dB 낮게 남아 강이 계속 흐른다.
-const AUDIO_WATER_LEVEL = Object.freeze({ rescue: 0.24, ferryStage: 0.22, midboss: 0.17, battle: 0.17, rest: 0.12 });
+// 갯마을 물소리 크기(물소리 버스 기준, 지금 곡별). 기본 음량에서 구조곡보다 폰 대역 약 12dB 아래.
+// 보스곡에서는 3dB 더 낮게, 새벽·결과(정비곡)에는 6dB 낮게 남아 바다가 계속 들린다.
+const AUDIO_WATER_LEVEL = Object.freeze({ rescue: 0.24, shoreStage: 0.22, midboss: 0.17, battle: 0.17, rest: 0.12 });
 
 export function createAudio(options = {}) {
   const Context = options.AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -266,22 +250,12 @@ export function createAudio(options = {}) {
   let wantFestival = false; // 장날 진행 중(북 겹침을 원함)
   let festival = null; // { source, gain, at }
   let festivalTimer = null;
-  // v0.13 밤(안개 나루) 상태
-  let night = null; // setNight로 받은 밤 id('orchard' | 'ferry' | null). 잠금 해제 전에도 기억한다
-  let fogMode = 'off'; // 지금 음악 버스에 걸린 안개: 'off' | 'rescue' | 'battle'
-  let fogDry = null; // 원음 경로 음량(과수원 1)
-  let fog = null; // 안개 경로 노드(처음 나루에 갈 때 만든다)
-  let lanes = null; // 밤 믹스 자동화 기억 { dry, wet, send, cutoff, shelf }
+  // 마을(밤) 상태
+  let night = null; // setNight로 받은 밤 id('orchard' | 'shore' | null). 잠금 해제 전에도 기억한다
   let ambBus = null; // 물소리 버스
   let water = null; // { source, gain, lane, target }
   let waterBuffer = null;
-  let fogResponse = null; // 안개 잔향 응답 버퍼(한 번 만들어 둔다)
-  let warmed = false; // 잠금 해제 뒤 한가할 때 나루 버퍼를 미리 만들도록 예약했는지
-  let heronVoices = []; // 해오라기 예고·내리꽂기 음(다음 예고·폭발 경직·물빠짐에서 걷어 낸다)
-  let heronPath = null; // 마지막 예고의 좌우와 길이 { from, to, wet, length }
-  let soakedAt = -1e9; // 해오라기가 물에 빠진 시각(ctx 시간)
-  let stallAt = -1e9;
-  let stallHeat = 0; // 최근 머뭇거림이 잦은 정도(12초에 1씩 식는다)
+  let warmed = false; // 잠금 해제 뒤 한가할 때 물소리 버퍼를 미리 만들도록 예약했는지
   const raw = {}; // 미리 받아 둔 ArrayBuffer
   const buffers = {};
   const elements = {};
@@ -289,7 +263,7 @@ export function createAudio(options = {}) {
   // 스침 틱 합치기: 속도 제한에 걸러진 틱 수(최대 4). 다음에 나는 틱을 그만큼 키운다.
   let grazeMerged = 0;
   let grazeMergedAt = -1e9;
-  const ALL_URLS = { ...TRACK_URLS, ...STAGE_URLS, ...AUDIO_ACT_URLS, ...FERRY_URLS, ...STING_URLS, ...AUDIO_LAYER_URLS };
+  const ALL_URLS = { ...TRACK_URLS, ...STAGE_URLS, ...AUDIO_ACT_URLS, ...SHORE_URLS, ...STING_URLS, ...AUDIO_LAYER_URLS };
   // 층 세트의 원본 바이트는 디코딩한 뒤에도 남긴다(밤이 바뀌면 다른 세트의 디코딩 버퍼를 놓았다가 다시 디코딩만 한다).
   // v0.21: 막 층도 그 세트에 딸려 함께 놓고 다시 디코딩한다.
   const actKeysOf = set => Object.values(set?.acts || {});
@@ -312,7 +286,7 @@ export function createAudio(options = {}) {
   // 저역통과를 거치는 층: 어느 단계에서든 cut이 있는 층(리듬)과, 깊은 밤에 덮어 까는 긴장 층.
   const cutStems = spec => spec.stems.filter(stem => stem === 'tension' || spec.levels.some(level => level[`${stem}Cut`]));
   // 깊은 밤 어둡게를 거는 곡(밤 음악). 정비곡(제목·새벽·결과)은 깊은 밤에도 그대로다.
-  const NIGHT_MUSIC = new Set(['stage', 'ferryStage', 'midboss', 'battle', 'rescue']);
+  const NIGHT_MUSIC = new Set(['stage', 'shoreStage', 'midboss', 'battle', 'rescue']);
   let trackBus = null; // 곡 gain이 모이는 곳 → 깊은 밤 셸프 → musicBus
   let deep = false; // v0.20 깊은 밤(setNight·setIntensity의 deep)
   let deepOn = false; // 지금 실제로 건 어둡게(밤 음악일 때만)
@@ -383,14 +357,10 @@ export function createAudio(options = {}) {
     stingBus = ctx.createGain();
     sfxBus = ctx.createGain();
     ambBus = ctx.createGain();
-    fogDry = ctx.createGain();
     applyVolumes();
-    // 음악은 원음 경로(과수원: 1)로 카드 집중 필터에 간다. 안개 경로는 처음 나루에 갈 때 나란히 붙는다(buildFog).
     // 물소리는 음량·끄기는 효과음을 따르되, 음악처럼 큰 순간에 낮아지고 카드 고를 때 멀어진다.
-    musicBus.connect(fogDry);
-    fogDry.connect(focusFilter);
+    musicBus.connect(focusFilter);
     ambBus.connect(focusFilter);
-    lanes = { dry: lane(fogDry.gain, 1) };
     // v0.20 깊은 밤: 곡 → trackBus → 저역 셸프 → 고역 셸프 → 음량 → musicBus. 보통 밤·장면 곡에는 0dB·1이라 소리가 그대로다.
     trackBus = ctx.createGain();
     const deepLow = stereo(ctx.createBiquadFilter());
@@ -405,7 +375,7 @@ export function createAudio(options = {}) {
     deepHigh.connect(deepGain);
     deepGain.connect(musicBus);
     deepLanes = { low: lane(deepLow.gain, 0), high: lane(deepHigh.gain, 0), gain: lane(deepGain.gain, 1) };
-    // 상태가 있는 노드(필터·압축기 앞 합)는 채널 수를 스테레오로 고정한다. 모노 곡에 스테레오 잔향·물소리가 붙거나 조용해질 때
+    // 상태가 있는 노드(필터·압축기 앞 합)는 채널 수를 스테레오로 고정한다. 모노 곡에 스테레오 물소리가 붙거나 조용해질 때
     // 브라우저가 채널 수에 맞춰 필터 상태를 비우면 그 순간 '딱' 소리가 났다(실제 Chromium 렌더에서 확인). 모노를 좌우로 복사한 값이라 소리는 같다.
     for (const node of [focusFilter, mix]) stereo(node);
     focusFilter.connect(focusGain);
@@ -536,8 +506,8 @@ export function createAudio(options = {}) {
     return elements[name];
   }
 
-  // 지금 틀어야 할 곡. 밤(구조곡 자리)은 그 밤의 층(과수원 stage · 나루 ferryStage)이고, 중간 보스가 살아 있으면 중간 보스 곡,
-  // HUD가 보스를 알리면 보스곡이다(보스 예고 사건을 놓쳐도). 층을 못 읽었거나 file:// 대체 재생이면 옛 구조곡으로 둔다(나루는 안개를 걸어).
+  // 지금 틀어야 할 곡. 밤(구조곡 자리)은 그 밤의 층(과수원 stage · 갯마을 shoreStage)이고, 중간 보스가 살아 있으면 중간 보스 곡,
+  // HUD가 보스를 알리면 보스곡이다(보스 예고 사건을 놓쳐도). 층을 못 읽었거나 file:// 대체 재생이면 옛 구조곡으로 둔다.
   function musicTarget() {
     if (wanted === 'village' && failed.village) return 'rest'; // v0.21 마을 테마를 못 읽으면 정비곡(제목 곡)으로
     if (wanted !== 'rescue') return wanted;
@@ -611,7 +581,7 @@ export function createAudio(options = {}) {
       playing = { name, element: media, gain, startedAt: now };
       for (const [other, otherElement] of Object.entries(elements)) if (other !== name) otherElement.pause();
     }
-    // 곡이 바뀌면 그 곡에 맞는 안개(나루에서 함께 쓰는 곡에만)와 깊은 밤 어둡게를 다시 맞춘다.
+    // 곡이 바뀌면 그 곡에 맞는 물소리 크기와 깊은 밤 어둡게를 다시 맞춘다.
     applyNight(Math.max(1.5, fade));
     applyDeep();
   }
@@ -972,7 +942,7 @@ export function createAudio(options = {}) {
   }
   const beatLength = () => 60 / ((playing?.source && AUDIO_TRACK_BPM[playing.name]) || AUDIO_TRACK_BPM.rescue);
 
-  // ── 밤 믹스(v0.13 안개 나루) ──
+  // ── 자동화 경로와 갯마을 물소리 ──
   // 값마다 마지막으로 예약한 자동화 경로를 직접 기억한다. 바꾸는 도중에 다시 바꿔도 계산한 지금 값에서 이어 가므로 튀지 않는다
   // (램프 중에 .value가 램프 값을 돌려주지 않는 브라우저가 있다). exp는 주파수처럼 지수로 움직이는 값.
   function lane(param, value, exp = false) {
@@ -1009,41 +979,6 @@ export function createAudio(options = {}) {
     }
   }
 
-  // 안개 경로: 저역통과 → 저역 셸프 → fogWet ┬→ focusFilter. 잔향이 없는 브라우저면 저역통과만으로 안개를 만든다.
-  //                               └→ fogSend → 잔향 ┘
-  function buildFog() {
-    if (fog) return fog;
-    const low = ctx.createBiquadFilter();
-    low.type = 'lowpass';
-    low.Q.value = -3; // Web Audio 저역통과의 Q는 공진 dB: -3이면 봉우리 없이 부드럽게 접힌다(버터워스)
-    const shelf = ctx.createBiquadFilter();
-    shelf.type = 'lowshelf';
-    shelf.frequency.value = 100;
-    const wet = ctx.createGain();
-    const send = ctx.createGain();
-    stereo(low);
-    stereo(shelf);
-    fog = { low, shelf, wet, send, verb: null };
-    lanes.cutoff = lane(low.frequency, AUDIO_FOG_MIX.rescue.cutoff, true);
-    lanes.shelf = lane(shelf.gain, 0);
-    lanes.wet = lane(wet.gain, 0);
-    lanes.send = lane(send.gain, 0);
-    musicBus.connect(low);
-    low.connect(shelf);
-    shelf.connect(wet);
-    wet.connect(focusFilter);
-    try {
-      const verb = ctx.createConvolver();
-      verb.normalize = false; // 응답을 직접 단위 에너지로 맞췄다(normalize는 buffer보다 먼저 정해야 한다)
-      verb.buffer = fogImpulse();
-      shelf.connect(send);
-      send.connect(verb);
-      verb.connect(focusFilter);
-      fog.verb = verb;
-    } catch { /* 잔향 없이도 안개 저역통과는 동작한다 */ }
-    return fog;
-  }
-
   // 고정 난수(선형 합동, 0~1). 상태를 Int32Array 칸에 두어 32비트로 정확히 돌고, 부를 때마다 숫자 상자를 만들지 않는다.
   function seededRandom(seed) {
     const state = new Int32Array([seed]);
@@ -1053,105 +988,26 @@ export function createAudio(options = {}) {
     };
   }
 
-  // 안개 잔향 응답(1.3초, 스테레오, 잔향 시간 약 1.4초, 고정 난수): 15ms 뒤 부드럽게 퍼지고 꼬리로 갈수록 어두워지는 잡음(3.2kHz → 0.7kHz).
-  // 200Hz 아래는 덜어 킥·베이스가 웅웅 번지지 않게 하고, 좌우를 다른 시드로 만들어 모노 곡이 넓게 젖는다. 좌우 에너지를 1로 맞춘다.
-  // 에너지가 200Hz~3kHz에 모여 있어 그 대역의 곡에는 약 +10dB로 걸린다(보냄 값은 실제 렌더로 맞춘 것, AUDIO_FOG_MIX).
-  // 짧게(1.3초) 두어 폰에서 잔향 계산 부담을 줄인다. 고정 난수라 판마다 같은 울림이다.
-  function fogImpulse() {
-    if (fogResponse) return fogResponse;
-    const rate = ctx.sampleRate;
-    const length = Math.round(rate * 1.3);
-    const pre = Math.round(rate * 0.015);
-    const rise = Math.round(rate * 0.04);
-    const tail = Math.round(rate * 0.1);
-    const impulse = ctx.createBuffer(2, length, rate);
-    const keep = Math.exp((-2 * Math.PI * 200) / rate);
-    const decay = Math.exp(-6.9 / (rate * 1.4));
-    for (let c = 0; c < 2; c++) {
-      const data = impulse.getChannelData(c);
-      let seed = 6151 + c * 7919; // 지역 변수 선형 합동(빠르고 판마다 같다)
-      let low = 0;
-      let high = 0;
-      let last = 0;
-      let smooth = 0;
-      let env = 1;
-      let energy = 0;
-      for (let i = pre; i < length; i++) {
-        const n = i - pre;
-        if ((n & 63) === 0) smooth = 1 - Math.exp((-2 * Math.PI * 3200 * (700 / 3200) ** Math.min(1, n / (rate * 1.1))) / rate);
-        seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-        low += (seed / 2147483648 - low) * smooth;
-        high = keep * (high + low - last);
-        last = low;
-        env *= decay;
-        const value = high * env * (n < rise ? n / rise : 1) * (length - i < tail ? (length - i) / tail : 1);
-        data[i] = value;
-        energy += value * value;
-      }
-      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-      for (let i = pre; i < length; i++) data[i] *= scale;
-    }
-    fogResponse = impulse;
-    return impulse;
-  }
-
-  // 첫 나루 출발이 끊기지 않게, 잠금 해제 뒤 한가할 때 물소리 루프와 잔향 응답을 미리 만들어 둔다(한 번, 약 2MB).
-  // 노드는 만들지 않으므로 과수원 소리에는 영향이 없다. 그 전에 나루가 시작되면 그때 바로 만든다.
-  function warmFerry() {
+  // 첫 갯마을 출발이 끊기지 않게, 잠금 해제 뒤 한가할 때 물소리 루프를 미리 만들어 둔다(한 번, 약 1.8MB).
+  // 노드는 만들지 않으므로 과수원 소리에는 영향이 없다. 그 전에 갯마을이 시작되면 그때 바로 만든다.
+  function warmShore() {
     if (warmed || !ctx) return;
     warmed = true;
     const work = () => {
-      try {
-        waterLoop();
-        fogImpulse();
-      } catch { /* 필요할 때 다시 만든다 */ }
+      try { waterLoop(); } catch { /* 필요할 때 다시 만든다 */ }
     };
     if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(work, { timeout: 4000 });
     else later(work, 2500);
   }
 
-  // 밤 믹스 적용. 나루에서 구조곡·보스곡이 흐르면 안개가 끼고, 정비곡(새벽·결과·제목)이면 걷힌다. 물소리는 나루인 동안 흐른다.
-  // setNight·곡 전환·잠금 해제에서 부른다. 같은 상태면 아무것도 바꾸지 않는다.
-  // v0.20: 안개는 실제로 틀 곡(musicTarget)을 보고 건다. 나루 층(ferryStage)은 안개가 층 안에 들어 있어 'off', 함께 쓰는 곡(보스·중간 보스·옛 구조곡)에만 건다.
+  // 물소리는 갯마을인 동안 흐른다. setNight·곡 전환·잠금 해제에서 부른다. 같은 상태면 아무것도 바꾸지 않는다.
   function applyNight(fade = 1.5) {
-    if (!ctx) return;
-    const track = musicTarget();
-    const mix = night === 'ferry' ? AUDIO_FOG_MIX[track] || null : null;
-    const mode = mix ? track : 'off';
-    if (mode !== fogMode) {
-      const from = fogMode;
-      fogMode = mode;
-      if (mix || fog) {
-        buildFog();
-        if (!mix) {
-          // 안개가 걷힌다: 원음으로 돌아오며 젖은 경로도 함께 밝아진다(새벽 하늘이 열리듯). 끝나면 v0.12와 같은 원음만 남는다.
-          glide(lanes.dry, [[fade, 1]]);
-          glide(lanes.wet, [[fade, 0]]);
-          glide(lanes.send, [[fade, 0]]);
-          glide(lanes.shelf, [[fade, 0]]);
-          glide(lanes.cutoff, [[fade, 6000]]);
-        } else if (mode === 'battle') {
-          // 해오라기가 오면 안개가 짙어졌다가(0.7초) 보스곡이 안개를 뚫고 피어난다(3초). 나루 층(안개 없음)에서 와도 같다.
-          glide(lanes.dry, [[0.7, 0]]);
-          glide(lanes.cutoff, [[0.7, 1000], [1.2, 1000], [3.0, mix.cutoff]]);
-          glide(lanes.send, [[0.7, AUDIO_FOG_MIX.rescue.verb * 1.3], [3.0, mix.verb]]);
-          glide(lanes.shelf, [[3.0, mix.shelf]]);
-          glide(lanes.wet, [[3.0, mix.wet]]);
-        } else {
-          glide(lanes.dry, [[fade, 0]]);
-          glide(lanes.wet, [[fade, mix.wet]]);
-          glide(lanes.send, [[fade, mix.verb]]);
-          glide(lanes.shelf, [[fade, mix.shelf]]);
-          glide(lanes.cutoff, [[fade, mix.cutoff]]);
-        }
-      }
-    }
-    setWater(night === 'ferry', fade);
+    if (ctx) setWater(night === 'shore', fade);
   }
 
-  // 안개 나루 물소리(9.6초 반복, 스테레오 24kHz, 고정 난수). 잠금 해제 뒤 한가할 때(그 전에 나루가 시작되면 그때) 한 번 만든다
+  // 갯마을 물소리(9.6초 반복, 스테레오 24kHz, 고정 난수). 잠금 해제 뒤 한가할 때(그 전에 갯마을이 시작되면 그때) 한 번 만든다
   // (내려받는 음원 없음, 약 1.8MB 메모리).
-  // 강물 흐름(160~900Hz 띠 잡음, 천천히 부푼다) + 작은 거품 '퐁'(위로 휘는 사인) + 배다리에 찰랑이는 물결 네 번.
+  // 물 흐름(160~900Hz 띠 잡음, 천천히 부푼다) + 작은 거품 '퐁'(위로 휘는 사인) + 갯바위에 찰랑이는 물결 네 번.
   // 흐름은 한 채널만 만들고 오른쪽은 고리 반 바퀴(4.8초) 어긋나게 읽어 좌우가 다른 물결이 된다(계산을 반으로).
   // 흐름의 이음매는 0.6초 등전력 교차, 거품·물결은 끝을 넘으면 앞에 더해 이음매가 없다. 3kHz 위는 거의 없어 차갑게 쉬익거리지 않는다.
   // 크기는 에너지를 더해 계산해 한 번에 RMS 0.1로 쓴다(최고점은 약 0.6). 실제 크기는 AUDIO_WATER_LEVEL과 효과음 음량이 정한다.
@@ -1218,7 +1074,7 @@ export function createAudio(options = {}) {
         add(at, bubble(f0, (1 + rand()) * Math.sqrt(600 / f0)), pan + (rand() - 0.5) * 0.2);
       }
     }
-    // 3) 배다리에 찰랑이는 물결: 공명 띠(300~520Hz)가 오르내리는 잡음, 0.55~0.8초. 고리 안 네 번, 자리를 바꿔 가며.
+    // 3) 갯바위에 찰랑이는 물결: 공명 띠(300~520Hz)가 오르내리는 잡음, 0.55~0.8초. 고리 안 네 번, 자리를 바꿔 가며.
     const lap = (at, dur, f0, f1, pan) => {
       const wave = new Float32Array(Math.round(dur * rate));
       const r = 0.985;
@@ -1388,7 +1244,7 @@ export function createAudio(options = {}) {
   }
 
   // 'pluck': 빠른 상승 뒤 감쇠, 'swell': attack을 길게(예고음). hold는 정점을 그만큼 유지한 뒤 감쇠(패드·뱃고동).
-  // bend [[초, Hz], ...]는 여러 점을 지나는 음높이 곡선이다(해오라기 울음의 '올라 붙었다 내려앉기'). 있으면 to 대신 쓴다.
+  // bend [[초, Hz], ...]는 여러 점을 지나는 음높이 곡선이다. 있으면 to 대신 쓴다.
   function tone({ freq = 440, to = null, bend = null, type = 'sine', dur = 0.12, vol = 0.15, attack = 0.004, hold = 0, delay = 0, detune = 0, filter = null, vib = null, pan = 0, panTo = null, spin = null, pri = 1 }) {
     if (!ctx || !sfxOn) return null;
     const at = ctx.currentTime + delay;
@@ -1568,14 +1424,14 @@ export function createAudio(options = {}) {
   const sidePan = (detail, listenerX) => (Number.isFinite(listenerX) && Number.isFinite(detail?.x)
     ? Math.max(-0.7, Math.min(0.7, (detail.x - listenerX) / 400)) : 0);
 
-  // ── v0.13 안개 나루 소리 재료 ──
-  // 날갯짓 한 번: 낮게 거른 바람이 '훅' 부풀었다 사라진다(해오라기의 느리고 깊은 날개). bright가 클수록 가깝고 밝다.
+  // ── 날개 · 물 · 나무 소리 재료 ──
+  // 날갯짓 한 번: 낮게 거른 바람이 '훅' 부풀었다 사라진다. bright가 클수록 가깝고 밝다.
   const flap = (delay, vol, pan = 0, bright = 1, pri = 2) =>
     hiss({ dur: 0.26, vol, type: 'lowpass', freq: 1100 * bright, to: 260, q: 0.9, attack: 0.05, delay, pan, pri });
   // 물방울 '퐁': 위로 휘며 빨리 사라지는 사인(작은 거품). 차갑게 높지 않은 700~1300Hz.
   const plip = (delay, vol, pan = 0, base = 900, pri = 2) =>
     tone({ freq: vary(base, 0.12), to: base * 1.7, type: 'sine', dur: 0.07, vol, attack: 0.002, delay, pan, pri });
-  // 속이 빈 나무 '똑'(배다리 판자): 낮은 삼각파 + 빨리 사라지는 2.7배 부분음.
+  // 속이 빈 나무 '똑': 낮은 삼각파 + 빨리 사라지는 2.7배 부분음.
   const knock = (delay, freq, vol, pan = 0, pri = 2) => {
     tone({ freq, to: freq * 0.95, type: 'triangle', dur: 0.15, vol, attack: 0.002, delay, pan, pri });
     tone({ freq: freq * 2.7, type: 'sine', dur: 0.04, vol: vol * 0.3, attack: 0.001, delay, pan, pri });
@@ -1583,7 +1439,7 @@ export function createAudio(options = {}) {
   // 밧줄 삐걱: 아주 낮은 톱니(초당 40~90번 '걸렸다 미끄러짐')를 나무 울림 대역으로 거른다. 빨라지면 팽팽해지고, 느려지면 풀린다.
   const creak = (delay, from, to, dur, vol, pan = 0, pri = 2) =>
     tone({ freq: from, to, type: 'sawtooth', dur, vol, attack: dur * 0.25, delay, filter: { type: 'bandpass', freq: 950, to: to > from ? 1250 : 800, q: 5 }, pan, pri });
-  // 너울의 뱃고동: 새벽 예고와 같은 C3+G3 열린 5도(따뜻하게, 무섭지 않게). echo면 강 너머 메아리가 작고 어둡게 돌아온다.
+  // 너울의 뱃고동: 새벽 예고와 같은 C3+G3 열린 5도(따뜻하게, 무섭지 않게). echo면 물 건너 메아리가 작고 어둡게 돌아온다.
   function boatHorn(delay, { dur = 1.5, vol = 0.04, pan = 0.35, echo = true, pri = 2 } = {}) {
     [[-24, -5, 1], [-24, 5, 0.7], [-17, -4, 0.8], [-17, 6, 0.56]].forEach(([semi, detune, share]) =>
       tone({ freq: noteHz(semi), type: 'sawtooth', detune, dur, vol: vol * share, attack: 0.18, hold: dur * 0.47, delay, filter: { freq: 650, q: 0.7 }, vib: { rate: 0.7, depth: 0.6 }, pan, pri }));
@@ -1591,27 +1447,6 @@ export function createAudio(options = {}) {
     [[-24, 0.36], [-17, 0.28]].forEach(([semi, share]) =>
       tone({ freq: noteHz(semi), type: 'sawtooth', dur: dur * 0.8, vol: vol * share, attack: 0.2, hold: dur * 0.2, delay: delay + 0.45, filter: { freq: 380 }, pan: Math.max(-0.85, Math.min(0.85, pan * 1.7)), pri: 1 }));
   }
-  // 해오라기 울음(겁먹은 새, 무섭지 않게): 부드러운 삼각파가 살짝 올라 붙었다가 천천히 내려앉는다. 갈대 피리 같은 콧소리를 조금 섞는다.
-  // notes: [[시작 반음, 끝 반음], ...](0 = C5, 구조곡·보스곡의 A단조에 맞춘 E→D, C→A). far면 어둡게 거르고 강 너머 메아리가 돌아온다.
-  function heronCall(delay, notes, { vol = 0.04, pan = 0, far = false, pri = 2 } = {}) {
-    let at = delay;
-    notes.forEach(([from, to], i) => {
-      const dur = i === notes.length - 1 ? 0.7 : 0.42;
-      const f0 = noteHz(from);
-      const bend = [[0.06, f0], [dur, noteHz(to)]];
-      tone({ freq: f0 * 0.93, bend, type: 'triangle', dur, vol, attack: 0.05, delay: at, filter: { freq: far ? 1400 : 2600 }, vib: { rate: 5, depth: f0 * 0.008 }, pan, pri });
-      tone({ freq: f0 * 0.93, bend, type: 'sawtooth', dur, vol: vol * 0.22, attack: 0.06, delay: at, filter: { type: 'bandpass', freq: 1250, q: 3 }, pan, pri });
-      if (far) tone({ freq: f0, bend: [[dur, noteHz(to)]], type: 'triangle', dur, vol: vol * 0.3, attack: 0.08, delay: at + 0.35, filter: { freq: 900 }, pan: -pan * 0.5, pri: 1 });
-      at += dur + 0.1;
-    });
-  }
-  // 해오라기 예고·내리꽂기 음을 걷어 낸다(다음 예고, 폭발 경직, 물빠짐).
-  function stopHeron() {
-    if (!ctx) return;
-    for (const voice of heronVoices) silence(voice);
-    heronVoices = [];
-  }
-
   // 등대 예고의 '한 번의 접근'. 맡기기·금빛 귀환으로 끝나고, 원이 1.2초 넘게 꺼졌다가 다시 켜지면(또는 6초 넘게 소식이 없으면) 새 접근이다.
   // 원이 가장자리에서 깜빡여도 같은 접근으로 보므로 틱과 '팅'이 되풀이되지 않는다.
   function resetApproach() {
@@ -2118,8 +1953,8 @@ export function createAudio(options = {}) {
       tone({ freq: noteHz(4), type: 'sine', dur: 0.25, vol: 0.05, pri: 1 });
       tone({ freq: noteHz(9), type: 'sine', dur: 0.35, vol: 0.05, delay: 0.08, pri: 1 });
     },
-    // 예고음. 꼬리물이: 높은 떨림, 재덩이·재비: 낮은 울림, 보스 돌진: 예고 시간 동안 올라가는 뿔피리, 안개 숨: 부드럽게 차오르는 바람.
-    // 0.3초 전에 작은 '틱'(화면의 흰 깜빡임과 같은 문법). 해오라기 내리꽂기(kind 'plunge')는 같은 순간의 heronTelegraph가 소리를 낸다.
+    // 예고음. 꼬리물이: 높은 떨림, 재덩이·재비: 낮은 울림, 보스 돌진: 예고 시간 동안 올라가는 뿔피리.
+    // 0.3초 전에 작은 '틱'(화면의 흰 깜빡임과 같은 문법).
     telegraph: detail => {
       const kind = detail?.kind;
       const dur = Math.max(0.4, Math.min(2.5, detail?.dur || 1));
@@ -2133,12 +1968,6 @@ export function createAudio(options = {}) {
         hiss({ dur, vol: 0.12 * s, type: 'lowpass', freq: 160, to: 260, q: 0.7, attack: dur * 0.8, pri: 1 });
         tone({ freq: 52, to: 60, type: 'sine', dur, vol: 0.13 * s, attack: dur * 0.8, pri: 1 });
         hiss({ dur: 0.05, vol: 0.04, type: 'bandpass', freq: 1800, delay: dur - 0.3, pri: 1 });
-      } else if (kind === 'mist') {
-        // 해오라기 안개 숨 장판(원 다섯이 한꺼번에): 부드러운 '스-으' 바람이 예고 동안 차오른다. 재 비의 땅 울림보다 가볍고 따뜻하게.
-        if (!canPlay('tele-mist', 400)) return;
-        hiss({ dur, vol: 0.11, type: 'bandpass', freq: 450, to: 1500, q: 0.6, attack: dur * 0.8, pri: 1 });
-        hiss({ dur, vol: 0.06, type: 'lowpass', freq: 400, to: 700, attack: dur * 0.7, pri: 1 });
-        hiss({ dur: 0.05, vol: 0.05, type: 'bandpass', freq: 1600, delay: dur - 0.3, pri: 1 });
       } else if (kind === 'charge') {
         stopHorn();
         horn = [
@@ -2154,11 +1983,7 @@ export function createAudio(options = {}) {
       hiss({ dur: 0.18, vol: 0.05, type: 'bandpass', freq: 700, to: 2200, q: 1, attack: 0.05, pri: 0 });
     },
     impact: detail => {
-      if (detail?.kind === 'mist') {
-        // 안개 장판이 터짐: 축축하고 부드러운 '훅'(쿵 없이).
-        if (!canPlay('impact-mist', 150)) return;
-        hiss({ dur: 0.28, vol: 0.09, type: 'lowpass', freq: 1600, to: 320, attack: 0.01, pri: 1 });
-      } else if (detail?.kind === 'ash') {
+      if (detail?.kind === 'ash') {
         if (!canPlay('impact-ash', 150)) return;
         hiss({ dur: 0.22, vol: 0.06, type: 'lowpass', freq: 1300, to: 300, pri: 1 });
         thump(110, 60, 0.08, 0.15, 0, 1);
@@ -2876,7 +2701,7 @@ export function createAudio(options = {}) {
     named: (detail, listenerX) => {
       if (!canPlay('named', 800)) return;
       if (detail?.named === 'neoul') {
-        // 너울이 나타남(나루 80초): 갈대밭 쪽에서 짧은 뱃고동(강 너머 메아리)과 종 하나. 뱃고동이 그의 동기가 된다.
+        // 너울이 나타남(갯마을 80초): 멀리서 짧은 뱃고동(물 건너 메아리)과 종 하나. 뱃고동이 그의 동기가 된다.
         boatHorn(0, { dur: 0.8, vol: 0.028, pan: sidePan(detail, listenerX) || 0.4, pri: 1 });
         bell(7, 0.035, 0.35, 0.5, 1);
         return;
@@ -3022,15 +2847,6 @@ export function createAudio(options = {}) {
     // 구조곡이 버퍼로 흐르면 첫 타를 곡의 8분음 격자에 맞춘다.
     eventAnnounce: (detail, listenerX) => {
       if (!canPlay('eventAnnounce', 2000)) return;
-      if (detail?.id === 'fogBridge') {
-        // 풀린 배다리 예고(나루): 배다리 쪽 멀리서 너울의 뱃고동이 길게(따뜻한 열린 5도, 무섭지 않게) 울리고 밧줄이 느슨하게 삐걱인다.
-        const pan = sidePan(detail, listenerX) || 0.4;
-        duck(0.2, 2.6);
-        boatHorn(0, { dur: 2.0, vol: 0.045, pan });
-        creak(1.0, 58, 44, 0.5, 0.035, pan);
-        creak(1.6, 50, 38, 0.6, 0.03, pan);
-        return;
-      }
       const beat = beatLength();
       const t0 = gridDelay(0.5, 0.05);
       if (detail?.id === 'grandkids') {
@@ -3052,12 +2868,6 @@ export function createAudio(options = {}) {
     // 손주들: 숨바꼭질이 시작되는 오르골 상행.
     eventStart: (detail, listenerX) => {
       if (!canPlay('eventStart', 2000)) return;
-      if (detail?.id === 'fogBridge') {
-        // 배다리가 풀리는 순간: 짧은 뱃고동 한 번. 밧줄·판자·출렁임은 같은 순간의 crossingClosed가 0.15초 뒤에 잇는다.
-        duck(0.2, 1.4);
-        boatHorn(0, { dur: 0.9, vol: 0.05, pan: sidePan(detail, listenerX) || 0.4, echo: false });
-        return;
-      }
       if (detail?.id === 'grandkids') {
         [0, 4, 7, 12].forEach((semi, i) => musicBox(semi, 0.045, 0.07 * i, (i - 1.5) * 0.25));
         return;
@@ -3072,19 +2882,6 @@ export function createAudio(options = {}) {
     eventEnd: detail => {
       if (!canPlay('eventEnd', 2000)) return;
       const ok = !!detail?.success;
-      if (detail?.id === 'fogBridge') {
-        // 배다리가 다시 묶임. 같은 순간의 crossingOpened(판자·밧줄)가 먼저 들리도록 0.55초 뒤에 들어간다.
-        // 성공: 뱃고동이 장3도(E3)를 품은 밝은 화음이 되고 종이 오른다. 아니면 담담한 뱃고동 한 번(벌주지 않는다).
-        if (ok) {
-          duck(0.3, 1.6);
-          boatHorn(0.55, { dur: 1.1, vol: 0.04, echo: false });
-          tone({ freq: noteHz(-20), type: 'triangle', dur: 1.1, vol: 0.03, attack: 0.18, hold: 0.4, delay: 0.55, filter: { freq: 900 }, pan: 0.35, pri: 2 });
-          [0, 4, 7, 12].forEach((semi, i) => bell(semi, 0.045, 0.85 + i * 0.06, 0.8, 2));
-        } else {
-          boatHorn(0.55, { dur: 0.9, vol: 0.038 });
-        }
-        return;
-      }
       if (detail?.id === 'grandkids') {
         if (ok) [0, 4, 7, 12, 16].forEach((semi, i) => musicBox(semi, 0.04, 0.08 * i, (i - 2) * 0.2));
         else [7, 4, 0].forEach((semi, i) => musicBox(semi, 0.035, 0.16 * i, 0)); // 솔-미-도: 아이들이 집으로 걸어가는 담담한 마침
@@ -3124,8 +2921,8 @@ export function createAudio(options = {}) {
       kidHomeAt = now;
       musicBox([12, 14, 16, 19][kidHomeStep++ % 4], 0.028, 0);
     },
-    // 새벽 끝 다음 장소 예고: 강 건너 나룻배의 따뜻한 뱃고동(C3+G3 열린 5도, 멀리서 들리게 저역통과, 실루엣이 있는 오른쪽).
-    // 0.45초 뒤 강 너머 메아리가 더 작고 어둡게 돌아온다. 새벽 징글의 마지막 C장조 위에 얹힌다.
+    // 새벽 끝 다음 마을 예고: 물 건너 배의 따뜻한 뱃고동(C3+G3 열린 5도, 멀리서 들리게 저역통과, 실루엣이 있는 오른쪽).
+    // 0.45초 뒤 물 너머 메아리가 더 작고 어둡게 돌아온다. 새벽 징글의 마지막 C장조 위에 얹힌다.
     dawnTeaser: () => {
       if (!canPlay('dawnTeaser', 3000)) return;
       [[-24, -5, 0.05], [-24, 5, 0.035], [-17, -4, 0.04], [-17, 6, 0.028]].forEach(([semi, detune, vol]) =>
@@ -3134,198 +2931,8 @@ export function createAudio(options = {}) {
         tone({ freq: noteHz(semi), type: 'sawtooth', dur: 1.2, vol, attack: 0.2, hold: 0.3, delay: 0.45, filter: { freq: 380 }, pan: 0.6, pri: 1 }));
       hiss({ dur: 1.6, vol: 0.012, type: 'lowpass', freq: 600, attack: 0.5, pri: 1 });
     },
-    // 새벽 끝 다음 장소가 나루가 아닐 때(나루 다음: 언덕): 언덕을 넘는 먼 바람, 높은 곳의 작은 종이 두 번(메아리), 낮은 G3 울림.
-    hillTeaser: () => {
-      if (!canPlay('dawnTeaser', 3000)) return;
-      hiss({ dur: 1.8, vol: 0.024, type: 'bandpass', freq: 600, to: 900, q: 0.6, attack: 0.6, pan: 0.3, pri: 2 });
-      [[0, 0.042, 0.011], [0.55, 0.017, 0.004]].forEach(([at, vol, glint]) => {
-        tone({ freq: noteHz(7), type: 'sine', dur: 1.4, vol, attack: 0.004, delay: at, filter: { freq: 2400 }, pan: 0.45, pri: 2 });
-        tone({ freq: noteHz(7) * 2.76, type: 'sine', dur: 0.4, vol: glint, delay: at, pan: 0.45, pri: 2 });
-      });
-      tone({ freq: noteHz(-17), type: 'triangle', dur: 1.6, vol: 0.02, attack: 0.4, hold: 0.4, filter: { freq: 700 }, pan: 0.3, pri: 2 });
-    },
-
-    // ── v0.13 안개 나루: 안개 해오라기(겁먹은 새. 무섭지 않게, 쓸쓸하고 우아하게) ──
-    // 보스 예고(210초): 안개 속 날갯짓이 둥지 쪽(오른쪽)에서 다가오고, 멀리서 쓸쓸한 울음이 강 너머로 메아리친다.
-    // 장수풍뎅이의 북 대신 열린 5도(A2·E3) 안개 울림이 낮게 부푼다. 음악은 보스곡으로 바뀌며 안개가 잠깐 짙어진다(applyNight).
-    heronWarning: () => {
-      duck(0.4, 2.4);
-      [0, 0.45, 0.9, 1.35, 1.8].forEach((at, i) => flap(at, 0.05 + i * 0.013, 0.5 - i * 0.08, 0.8 + i * 0.08));
-      heronCall(0.55, [[4, 2], [0, -3]], { vol: 0.046, pan: 0.35, far: true });
-      [[-27, 0.03], [-20, 0.022]].forEach(([semi, vol]) => tone({ freq: noteHz(semi), type: 'triangle', dur: 2.4, vol, attack: 1.2, hold: 0.4, filter: { freq: 600 }, pri: 2 }));
-    },
-    // 보스 도착(220초): 큰 날갯짓 세 번과 머리 위를 지나는 바람, 날개의 무게, 가까워진 울음 한 마디(땅 울림 없음).
-    heronArrive: () => {
-      duck(0.4, 1.3);
-      [0, 0.38, 0.76].forEach((at, i) => flap(at, 0.085, 0.4 - i * 0.2, 1.15));
-      hiss({ dur: 0.75, vol: 0.05, type: 'bandpass', freq: 600, to: 1600, q: 0.9, attack: 0.3, pan: 0.6, panTo: -0.2, pri: 2 });
-      tone({ freq: 92, to: 58, type: 'sine', dur: 0.3, vol: 0.12, attack: 0.02, delay: 0.76, pri: 2 });
-      heronCall(0.95, [[4, 2]], { vol: 0.04 });
-    },
-    // 무대에 자리 잡음(bossRoar): 포효 대신 짧은 울음과 날갯짓.
-    heronCry: () => {
-      if (!canPlay('bossRoar', 1500)) return;
-      flap(0, 0.08, 0, 1.1);
-      heronCall(0.05, [[4, 2], [0, -3]], { vol: 0.06 });
-    },
-    // 내리꽂기 예고(1.2·1.0·0.9초): 날개를 치켜들며 바람이 예고 동안 위로 차오르고(해오라기 쪽에서 끝점 쪽으로), 0.3초 전 작은 '틱'.
-    // 끝점이 물이면(wet) 끝점 쪽에서 물방울 '퐁'과 옅은 물빛 떨림이 더해져, 귀로도 '이번엔 물에 빠진다'를 배운다.
-    heronTelegraph: (detail, listenerX) => {
-      if (!canPlay('heronTelegraph', 250)) return;
-      stopHeron();
-      const dur = Math.max(0.4, Math.min(2.5, detail?.dur || 1.2));
-      const from = sidePan({ x: detail?.x1 }, listenerX);
-      const to = sidePan({ x: detail?.x2 }, listenerX);
-      const dx = (detail?.x2 ?? 0) - (detail?.x1 ?? 0);
-      const dy = (detail?.y2 ?? 0) - (detail?.y1 ?? 0);
-      heronPath = { from, to, wet: !!detail?.wet, length: Number.isFinite(dx + dy) ? Math.hypot(dx, dy) : 0 };
-      heronVoices = [
-        flap(0, 0.08, from, 1.1),
-        hiss({ dur: dur + 0.05, vol: 0.17, type: 'bandpass', freq: 420, to: 2100, q: 1.0, attack: dur * 0.85, pan: from, panTo: to, pri: 2 }),
-        tone({ freq: 330, to: 560, type: 'triangle', dur: dur + 0.05, vol: 0.028, attack: dur * 0.8, filter: { freq: 1400 }, pan: from, pri: 2 }),
-        tone({ freq: 2000, type: 'sine', dur: 0.05, vol: 0.04, delay: dur - 0.3, pri: 2 }),
-      ];
-      if (heronPath.wet) {
-        [0.35, 0.5, 0.62, 0.74].forEach((k, i) => heronVoices.push(plip(dur * k, 0.042, to + (i % 2 ? 0.12 : -0.12), 760 + i * 110)));
-        heronVoices.push(tone({ freq: noteHz(19), type: 'sine', dur: dur * 0.6, vol: 0.016, attack: dur * 0.3, delay: dur * 0.4, vib: { rate: 9, depth: 14 }, pan: to, pri: 2 }));
-      }
-    },
-    // 내리꽂기: 높은 데서 낮게 떨어지는 바람 + 공기 밀림 + 깃털 휘파람. 예고 바람은 걷어 낸다.
-    // 끝점이 땅이면 닿는 순간(길이 ÷ 560/s) 둔한 '툭'과 풀 스침 — 물에 빠질 때의 큰 첨벙과 대비되어 '물이 답'임이 들린다.
-    heronPlunge: (detail, listenerX) => {
-      if (!canPlay('heronPlunge', 300)) return;
-      stopHeron();
-      const from = heronPath?.from ?? sidePan(detail, listenerX);
-      const to = heronPath?.to ?? from;
-      heronVoices = [
-        hiss({ dur: 0.5, vol: 0.2, type: 'bandpass', freq: 2400, to: 450, q: 1.0, attack: 0.03, pan: from, panTo: to, pri: 2 }),
-        hiss({ dur: 0.35, vol: 0.1, type: 'lowpass', freq: 900, to: 200, attack: 0.02, delay: 0.05, pan: to, pri: 2 }),
-        tone({ freq: 1500, to: 620, type: 'sine', dur: 0.32, vol: 0.02, attack: 0.02, pan: from, panTo: to, pri: 1 }),
-      ];
-      if (heronPath && !heronPath.wet) {
-        const land = Math.max(0.15, Math.min(1.0, heronPath.length / 560));
-        heronVoices.push(
-          thump(120, 62, 0.13, 0.16, land),
-          hiss({ dur: 0.18, vol: 0.07, type: 'lowpass', freq: 1400, to: 300, delay: land, pan: to, pri: 2 }),
-        );
-      }
-      heronPath = null;
-    },
-    // 물에 빠짐(보상의 순간, 분명히 들리게): 큰 첨벙(몸이 물에 닿는 '풍덩' + 물보라 + 떨어지는 물방울)과 '기회!'의 두 음(G5→C6),
-    // 0.6초 뒤 깃털을 '부르르' 털고, 1.1초 뒤 물을 '푸' 내뿜고 눈을 두 번 꿈뻑인다(웃음 연출).
-    heronSoaked: (detail, listenerX) => {
-      if (!canPlay('heronSoaked', 1200)) return;
-      stopHeron();
-      soakedAt = ctx.currentTime;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      duck(0.55, 1.6);
-      thump(150, 50, 0.26, 0.32, 0, 3);
-      hiss({ dur: 0.55, vol: 0.17, type: 'lowpass', freq: 2600, to: 380, q: 0.8, attack: 0.006, pan, pri: 3 });
-      hiss({ dur: 0.45, vol: 0.32, type: 'bandpass', freq: 1100, to: 600, q: 0.6, attack: 0.006, pan, pri: 3 }); // 폰 스피커에서도 들리는 물 몸통
-      hiss({ dur: 0.32, vol: 0.06, type: 'bandpass', freq: 3000, to: 1500, q: 0.9, attack: 0.01, delay: 0.02, pan: pan * 0.5, pri: 3 });
-      [0.12, 0.21, 0.33, 0.47].forEach((at, i) => plip(at, 0.045 - i * 0.005, pan + (i % 2 ? 0.25 : -0.25), 700 + i * 120, 3));
-      tone({ freq: noteHz(7), type: 'triangle', dur: 0.4, vol: 0.06, delay: 0.22, pan, pri: 3 });
-      tone({ freq: noteHz(12), type: 'triangle', dur: 0.7, vol: 0.07, delay: 0.34, pan, pri: 3 });
-      hiss({ dur: 0.42, vol: 0.12, type: 'bandpass', freq: 1300, q: 1.2, attack: 0.03, delay: 0.62, trem: { rate: 21, depth: 0.85 }, pan, pri: 2 });
-      [0.72, 0.9].forEach((at, i) => plip(at, 0.028, pan + (i ? 0.45 : -0.45), 1100, 2));
-      hiss({ dur: 0.34, vol: 0.14, type: 'bandpass', freq: 1500, to: 650, q: 1.4, attack: 0.025, delay: 1.12, trem: { rate: 30, depth: 0.5 }, pan, pri: 2 });
-      tone({ freq: 640, to: 420, type: 'triangle', dur: 0.22, vol: 0.03, delay: 1.16, filter: { freq: 1200 }, pan, pri: 2 });
-      [1.55, 1.68].forEach(at => tone({ freq: 1760, type: 'sine', dur: 0.03, vol: 0.03, delay: at, pan, pri: 2 }));
-    },
-    // 다시 날아오름: 위로 오르는 날갯짓 세 번(점점 밝게). 방금 젖었으면 물방울이 떨어진다.
-    heronRise: (detail, listenerX) => {
-      if (!canPlay('heronRise', 400)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      [0, 0.27, 0.52].forEach((at, i) => flap(at, 0.09 + i * 0.01, pan, 1 + i * 0.2));
-      hiss({ dur: 0.7, vol: 0.06, type: 'bandpass', freq: 500, to: 1400, q: 0.8, attack: 0.3, pan, pri: 1 });
-      if (ctx.currentTime - soakedAt < 5) [0.1, 0.3, 0.45].forEach((at, i) => plip(at, 0.025, pan + (i - 1) * 0.3, 800 + i * 120, 1));
-    },
-    // 안개 숨(9초마다): 해오라기가 길게 '하아' 안개를 내쉰다. 부드러운 띠 잡음, 위는 아주 옅게(장판 예고는 telegraph 'mist').
-    mistBreath: (detail, listenerX) => {
-      if (!canPlay('mistBreath', 2000)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      hiss({ dur: 1.1, vol: 0.11, type: 'bandpass', freq: 900, to: 480, q: 0.7, attack: 0.25, pan, pri: 1 });
-      hiss({ dur: 0.9, vol: 0.02, type: 'highpass', freq: 2400, to: 1700, attack: 0.3, delay: 0.05, pan, pri: 1 });
-    },
-    // 2단계(체력 절반): 다급해진 울음 두 번, 퍼덕임, 차오르는 긴장음과 작은 북 두 번(장수풍뎅이 2단계와 같은 문법, 더 부드럽게).
-    heronPhase2: () => {
-      duck(0.5, 1.8);
-      heronCall(0, [[7, 4], [5, 2]], { vol: 0.048 });
-      [0.05, 0.3, 0.55, 0.8].forEach((at, i) => flap(at, 0.06 + i * 0.006, i % 2 ? 0.3 : -0.3, 1.1));
-      tone({ freq: 110, to: 220, type: 'sawtooth', dur: 1.3, vol: 0.04, attack: 1.1, detune: 12, filter: { freq: 300, to: 1400 }, delay: 0.3, pri: 2 });
-      drum(0.22, 1.5);
-      drum(0.26, 1.75);
-    },
-    // 해오라기 피격: 깃털에 맞는 작은 '퍽'(장수풍뎅이의 등껍질 '똑' 대신). 젖어 기절한 동안(피해 ×3)은 젖은 '철퍽'이 낮게 붙는다.
-    heronHit: detail => {
-      if (detail?.cause === 'burst') stopHeron(); // 등대 폭발 경직이 예고·내리꽂기를 취소한다
-      if (!canPlay('bossHit', 80)) return;
-      hiss({ dur: 0.05, vol: 0.04, type: 'bandpass', freq: vary(1300, 0.1), q: 1.1, pri: 0 });
-      if (detail?.stunned || ctx.currentTime - soakedAt < 3) thump(vary(150, 0.05), 80, 0.07, 0.07, 0, 0);
-    },
-    // 해오라기 격파: 죽지 않고 날개를 접고 물러난다. 부드럽게 접히는 바람과 무게, 둥지(오른쪽)로 멀어지는 날갯짓,
-    // 따뜻한 낮은 종과 위로 구르는 풍경, 처음으로 위로 오르는(안도한) 울음. 장조 화음이 천천히 피어난다(큰 붐 없이, 금빛 종도 없이).
-    heronDefeated: () => {
-      stopHeron();
-      duck(0.8, 2.6);
-      hiss({ dur: 0.9, vol: 0.2, type: 'bandpass', freq: 1000, to: 300, q: 0.7, attack: 0.18, pri: 3 });
-      tone({ freq: 95, to: 55, type: 'sine', dur: 0.6, vol: 0.12, attack: 0.05, pri: 3 });
-      [0.9, 1.3, 1.7].forEach((at, i) => flap(at, 0.08 - i * 0.02, 0.3 + i * 0.2, 0.9 - i * 0.12, 3));
-      bell(0, 0.08, 0.25, 2.0, 3);
-      bell(-12, 0.05, 0.25, 2.0, 3);
-      [12, 14, 16, 19].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.9, vol: 0.036, attack: 0.004, delay: 0.32 + i * 0.07, pan: -0.4 + i * 0.25, pri: 3 }));
-      heronCall(1.25, [[0, 4], [4, 7]], { vol: 0.05, pan: 0.45, pri: 3 });
-      [-24, -17, -12, -8, -5, 0, 4].forEach((semi, i) =>
-        tone({ freq: noteHz(semi), type: i < 1 ? 'sine' : 'triangle', dur: 2.4, vol: i < 1 ? 0.07 : 0.045, attack: 0.6, delay: 0.5 + i * 0.03, pri: 3 }));
-    },
-    // 나루 새벽: 해오라기가 낮게 날아와 부리의 등불을 배다리 등롱에 내려놓는다(새벽 징글 아래 아주 작게).
-    heronDawn: () => {
-      if (!canPlay('heronDawn', 3000)) return;
-      [0.7, 1.0].forEach((at, i) => flap(at, 0.028 - i * 0.006, 0.55 - i * 0.15, 0.8, 3));
-      tone({ freq: noteHz(12), type: 'sine', dur: 0.25, vol: 0.02, delay: 1.5, pan: 0.35, pri: 3 });
-      heronCall(1.75, [[0, 4]], { vol: 0.018, pan: 0.4, pri: 3 });
-    },
-
-    // ── v0.13 안개 나루: 지형과 사건 ──
-    // 땅 적이 배다리 앞에서 머뭇거림: 아주 작은 '응?'(오르는 짧은 음 뒤 낮은 음). 덩이는 4도 낮다.
-    // 강 규칙을 배우는 순간이라 처음엔 또렷하게, 잦아지면 작게. 1.8초에 한 번(여럿이 한꺼번에 와도 한 번).
-    stall: (detail, listenerX) => {
-      if (!canPlay('stall', 1800)) return;
-      const now = ctx.currentTime;
-      stallHeat = Math.max(0, stallHeat - (now - stallAt) / 12) + 1;
-      stallAt = now;
-      const s = stallHeat > 2 ? 0.55 : 1;
-      const low = detail?.kind === 'lump' ? -5 : 0;
-      const pan = sidePan(detail, listenerX);
-      tone({ freq: noteHz(4 + low), to: noteHz(7 + low), type: 'triangle', dur: 0.1, vol: 0.055 * s, attack: 0.006, pan, pri: 1 });
-      tone({ freq: noteHz(2 + low), to: noteHz(1 + low), type: 'triangle', dur: 0.13, vol: 0.04 * s, attack: 0.006, delay: 0.12, pan, pri: 1 });
-    },
-    // 배다리가 풀림(140초): 밧줄이 느슨해지며 늘어지는 삐걱, 판자가 '똑·똑·똑' 벌어지고 배가 물에 출렁인다.
-    crossingClosed: (detail, listenerX) => {
-      if (!canPlay('crossing', 600)) return;
-      const pan = sidePan(detail, listenerX);
-      creak(0.15, 60, 36, 0.6, 0.08, pan);
-      knock(0.62, 250, 0.1, pan);
-      knock(0.8, 210, 0.08, pan + 0.1);
-      knock(1.02, 180, 0.06, pan + 0.15);
-      hiss({ dur: 0.7, vol: 0.09, type: 'bandpass', freq: 600, to: 320, q: 0.8, attack: 0.2, delay: 0.75, pan, pri: 1 });
-    },
-    // 배다리가 다시 묶임(172초): 판자가 맞닿는 따뜻한 '똑똑'과 밧줄이 팽팽해지는 오르는 삐걱.
-    crossingOpened: (detail, listenerX) => {
-      if (!canPlay('crossing', 600)) return;
-      const pan = sidePan(detail, listenerX);
-      knock(0, 220, 0.08, pan);
-      knock(0.14, 262, 0.07, pan);
-      creak(0.3, 42, 88, 0.45, 0.05, pan);
-    },
-    // 너울의 뱃노래(다음 충전이 빨라짐): 맡기기 폭발이 가라앉을 즈음 '어기-야' 낮은 두 음(G3→C4)과 작은 종 두 개.
-    songCharge: () => {
-      if (!canPlay('songCharge', 3000)) return;
-      [[-17, 0.9], [-12, 1.12]].forEach(([semi, at]) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.3, vol: 0.042, attack: 0.03, delay: at, vib: { rate: 5, depth: 1.2 }, filter: { freq: 1200 }, pri: 2 }));
-      [7, 12].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 0.35, vol: 0.026, delay: 1.35 + i * 0.08, pri: 2 }));
-    },
     // 새 밤이 열림(결과 화면, 약 1.2초): 공기 문이 열리는 바람, 위로 펼쳐지는 아르페지오, 따뜻한 열린 화음, 높은 반짝임.
-    // 나루가 열렸으면 강 건너 너울의 뱃고동이 작게 손을 흔든다.
+    // 갯마을이 열렸으면 멀리서 너울의 뱃고동이 작게 울린다.
     nightUnlocked: detail => {
       if (!canPlay('nightUnlocked', 2000)) return;
       duck(0.45, 1.6);
@@ -3333,7 +2940,7 @@ export function createAudio(options = {}) {
       [0, 4, 7, 9, 12, 16].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.45, vol: 0.04, attack: 0.004, delay: 0.05 + i * 0.06, pan: -0.5 + i * 0.2, pri: 3 }));
       [-12, -5, 0, 4].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 1.0, vol: 0.035, attack: 0.08, hold: 0.2, delay: 0.4 + i * 0.015, filter: { freq: 2400 }, pri: 3 }));
       bell(19, 0.045, 0.5, 0.8, 3);
-      if (detail?.id === 'ferry') boatHorn(0.55, { dur: 0.7, vol: 0.02, pan: 0.4, echo: false, pri: 3 });
+      if (detail?.id === 'shore') boatHorn(0.55, { dur: 0.7, vol: 0.02, pan: 0.4, echo: false, pri: 3 });
     },
     // ── v0.14 핵심 재미 실험(A 빛실 올가미 · B 스침 불꽃) ──
     // 모든 소리는 등대 폭발(최고 우선순위 3, 가장 약한 1단계도 둥 0.34)보다 작고 음악보다 크게 둔다: 둥 0.2~0.26, 종 0.05~0.07, 틱 0.02~0.04.
@@ -4632,7 +4239,7 @@ export function createAudio(options = {}) {
       rest = freshRest();
     }
     wanted = name;
-    applyNight(Math.max(1.5, fade)); // 나루: 구조곡·보스곡은 안개, 정비곡(새벽·결과)은 안개가 걷힌다
+    applyNight(Math.max(1.5, fade)); // 갯마을: 곡마다 물소리 크기를 맞춘다
     if (!ctx) return; // 잠금 해제(unlock)가 디코딩 뒤 이어서 재생한다
     for (const key of namesFor(musicTarget())) decodeOne(key); // 아직 디코딩 전이면 이 곡부터
     refreshMusic(fade, opts.inDelay || 0);
@@ -4679,11 +4286,11 @@ export function createAudio(options = {}) {
         silent.connect(context.destination);
         silent.start(0);
       } catch { /* 무시 */ }
-      applyNight(0.8); // 잠금 해제 전에 정한 밤(나루)이 있으면 안개와 물소리를 깐다
+      applyNight(0.8); // 잠금 해제 전에 정한 밤이 갯마을이면 물소리를 깐다
       // 원하는 곡의 음원부터 디코딩하고, 하나가 끝날 때마다 그 곡이 준비됐으면 바로 튼다(전부 기다리지 않는다).
       return decodeAll().then(() => {
         refreshMusic(0.6);
-        warmFerry();
+        warmShore();
       });
     },
     // 장면 곡 전환. main.js의 장면 전환(제목·시작·결과)은 카드 집중과 장날 북을 풀고, 판 안의 전환(cues)은 keepFocus로 유지한다.
@@ -4703,7 +4310,7 @@ export function createAudio(options = {}) {
     actBreak(dur = AUDIO_ACTS.rest.dur, { act: next } = {}) { startRest(dur, next); },
     // v0.22 쉼표 끝(cues.js가 actBreakEnd에서 부른다): 판 시계로 끝난 순간 바로 올린다. 사건을 놓치면 엔진 시계가 대신 끝낸다.
     actBreakEnd() { endRest(); },
-    // ── v0.19·v0.20 밤 적응형 배경음(과수원·나루) ──
+    // ── v0.19·v0.20 밤 적응형 배경음(과수원·갯마을) ──
     // main.js가 밤 동안 매 프레임 HUD로 부른다: audio.setIntensity(mood.level, mood) — mood = cues.js의 musicIntensity(hud).
     // 0 고요 · 1 싸움 · 2 물결 · 3 우두머리·등대 위험 · 4 중간 보스. 오를 때는 바로(1.2초 교차), 내릴 때는 4초 기다렸다 2.2초에 걸쳐.
     // midboss가 true인 동안은 중간 보스 곡, boss가 true면 보스곡(밤에서만; 다른 장면 곡에는 영향이 없다).
@@ -4748,12 +4355,12 @@ export function createAudio(options = {}) {
       }
       updateStage();
     },
-    // 밤 바꾸기(v0.13, v0.20). main.js가 판 시작에 state.night.id(+ 깊은 밤이면 { deep: true })를, 제목 화면에 'orchard'를 넘긴다.
-    // 밤마다 제 층 세트를 쓴다(과수원 stage, 나루 ferryStage). 나루는 물소리를 깔고, 함께 쓰는 곡(보스·중간 보스·옛 구조곡)에만 안개를 건다.
+    // 밤 바꾸기(v0.13, v0.20). main.js가 판 시작에 state.night.id(+ 깊은 밤이면 { deep: true })를, 제목 화면에 고른 마을을 넘긴다.
+    // 밤마다 제 층 세트를 쓴다(과수원 stage, 갯마을 shoreStage). 갯마을은 물소리를 깐다.
     // 이 밤의 층을 디코딩하고(다른 밤의 층 디코딩 버퍼는 놓는다) 그 약속을 돌려준다. deep을 생략하면 보통 밤(어둡게 끔).
     // 잠금 해제 전에 불러도 기억했다가 첫 터치에서 적용한다. 같은 값을 다시 넘기면 아무것도 바꾸지 않는다.
     setNight(id, { fade = 1.5, deep: deepNight = false } = {}) {
-      night = id === 'ferry' ? 'ferry' : id || null;
+      night = id || null;
       setDeep(deepNight);
       applyNight(Math.max(0.05, fade));
       const ready = ensureStageSet();
@@ -4824,7 +4431,7 @@ export function createAudio(options = {}) {
         lastSting,
         duck: now < duckUntil ? { depth: duckDepth, left: Math.round((duckUntil - now) * 100) / 100 } : null,
         festival: festival ? { at: festival.at, offset: festival.offset } : null,
-        // v0.19·v0.20 밤 층: set은 지금 울리는 층 세트(orchard·ferry), level은 지금 적용한 긴장도, mix는 층별 지금 음량(전환 중이면 계산값), cut은 저역통과(Hz)
+        // v0.19·v0.20 밤 층: set은 지금 울리는 층 세트(orchard·shore), level은 지금 적용한 긴장도, mix는 층별 지금 음량(전환 중이면 계산값), cut은 저역통과(Hz)
         stage: {
           set: playing?.set?.id || null,
           deep,
@@ -4844,14 +4451,8 @@ export function createAudio(options = {}) {
           acts: playing?.acts && ctx ? Object.fromEntries(Object.entries(playing.acts).map(([layer, node]) => [layer, Math.round(laneValue(node.gain, now) * 1000) / 1000])) : null,
         },
         preview: { ticks: preview.ticks, top: preview.top, gold: preview.gold },
-        // 밤 믹스: fog는 지금 걸린 안개('off'·'rescue'·'battle'), mix는 지금 순간의 계산값(원음·안개 음량, 잔향 보냄, 차단 Hz, 셸프 dB)
-        night: {
-          id: night,
-          fog: fogMode,
-          reverb: !!fog?.verb,
-          water: water ? Math.round(laneValue(water.lane, now) * 1000) / 1000 : 0,
-          mix: lanes && ctx ? Object.fromEntries(Object.entries(lanes).map(([key, item]) => [key, Math.round(laneValue(item, now) * 1000) / 1000])) : null,
-        },
+        // 마을과 물소리의 지금 크기
+        night: { id: night, water: water ? Math.round(laneValue(water.lane, now) * 1000) / 1000 : 0 },
         error: lastError,
       };
     },

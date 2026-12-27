@@ -3,7 +3,6 @@
 import { BOSS, BOSS_SOAK, EMBER_POWERS, EVOLVE } from './config.js';
 import { emit } from './run.js';
 import { resetDropTimers } from './line.js';
-import { settle } from './terrain.js';
 import { dropLoot } from './loot.js';
 import { shellHit } from './captives.js';
 import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
@@ -103,11 +102,8 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   const tick = markHit(state, enemy, amount, cause, dirX, dirY);
   if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);
   if (knockback && enemy.kind !== 'lump') {
-    const ox = enemy.x;
-    const oy = enemy.y;
     enemy.x += dirX * knockback;
     enemy.y += dirY * knockback;
-    if (state.terrain) settle(state, enemy, ox, oy, 'ground');
   }
   if (enemy.hp <= 0) {
     killEnemy(state, enemy, cause, amount);
@@ -149,9 +145,7 @@ export function damageBoss(state, amount, cause, source = null) {
   if (!boss || boss.state === 'dead' || boss.state === 'enter' || boss.airborne) return 0;
   // 등대 폭발은 언제나 고정 피해(v0.12와 같다, QA X0). 빛실 고리·떼기 파도는 껍질과 상관없는 고정 피해이고 기절 중이면 3배.
   const fixed = cause === 'loop' || cause === 'release';
-  // v0.23 PM: 장수풍뎅이 등껍질은 0.7(config BOSS.beetleShellMultiplier), 나루 해오라기는 0.4 그대로
-  const shellMul = boss.type === 'beetle' ? BOSS.beetleShellMultiplier : BOSS.shellMultiplier;
-  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : shellMul;
+  const multiplier = cause === 'burst' ? 1 : boss.state === 'stun' ? BOSS.stunMultiplier : fixed ? 1 : BOSS.shellMultiplier;
   // v0.22 어둠 껍데기(captives.js): 등껍질·기절 배율 위에 ×0.2(금 간 뒤 ×0.6)를 더 곱한다. 등대 폭발(껍데기가 깨지는 피해 포함)은 그대로.
   let dealt = amount * multiplier * (boss.shell && boss.shell.on && cause !== 'burst' ? shellHit(state, boss) : 1);
   const stunned = boss.state === 'stun';

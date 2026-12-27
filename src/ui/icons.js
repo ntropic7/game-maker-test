@@ -45,15 +45,10 @@ export const ICONS = {
   drum: '<ellipse cx="12" cy="11" rx="7.2" ry="2.6"/><path d="M4.8 11v6c0 1.5 3.2 2.7 7.2 2.7s7.2-1.2 7.2-2.7v-6"/><path d="M8.4 7.6 5.2 2.8M15.6 7.6l3.2-4.8"/>',
   // 보리의 손주들(작은 아이, 머리 위 꽁지)
   child: '<circle cx="12" cy="9" r="3.6"/><path d="M12 5.4c.4-1.8 2-2.6 3.4-2.1"/><path d="M6.6 20.6v-1.4a5.4 5.4 0 0 1 10.8 0v1.4"/>',
-  // 안개 나루(나룻배)
+  // 갯마을(돛단배)
   boat: '<path d="M3 15.5h18l-2.8 4.5H5.8Z"/><path d="M12 15.5V3.5l6.2 9H12"/><path d="M12 6.5 7.4 12.5H12"/>',
   question: '<path d="M9.2 9.2a2.9 2.9 0 1 1 4.1 2.6c-.9.5-1.3 1.1-1.3 2.1"/><path d="M12 17.6v.1"/>',
   star: '<path d="M12 3.2l2.5 5.6 6 .6-4.5 4 1.3 6-5.3-3.1-5.3 3.1 1.3-6-4.5-4 6-.6Z"/>',
-  // ── v0.13 안개 나루 ──
-  // 풀린 배다리(사건): 기둥 둘 사이에 처진 밧줄 다리
-  bridge: '<path d="M3.5 5v14M20.5 5v14"/><path d="M3.5 7.5Q12 14 20.5 7.5M3.5 15Q12 20 20.5 15"/><path d="M8.5 10.3v6.8M15.5 10.3v6.8"/>',
-  // 안개 해오라기(보스): 볏 깃, 긴 부리, 짧은 목, 두 다리
-  heron: '<circle cx="15.4" cy="5.2" r="1.9"/><path d="M17.2 5.8 22 7.8"/><path d="M13.7 4.5 9.4 3.5"/><path d="M14.6 7c-1.5 1.5-1 3.3-2.2 5.1"/><path d="M12.4 12.1c-3.6-.3-6.7 1.4-8.6 4.4 3.9.9 8.1.4 10.7-1.6.6-1.4-.4-2.6-2.1-2.8Z"/><path d="M10.2 17.3v4.4M12.7 17l.9 4.6"/>',
   // 뱃노래(너울의 선물): 물결 위의 음표
   song: '<path d="M10 14.5V5l8-1.8v9"/><circle cx="7.8" cy="14.5" r="2.2"/><circle cx="15.8" cy="12.2" r="2.2"/><path d="M2.5 20.5c1.6-1.1 3.2-1.1 4.8 0s3.2 1.1 4.8 0 3.2-1.1 4.8 0 3.2 1.1 4.8 0"/>',
   // 잠김(아직 못 가는 밤)
@@ -281,16 +276,12 @@ export const UI_EXP_ICON = { weaver: 'exp-thread', builder: 'exp-builder' };
 // 실험 판·캐릭터 무기 카드의 아이콘 이름. config.js VERB_CARDS·XFORM_CARDS·WEAPON_CARDS의 icon과 같다(테스트가 빠짐을 본다).
 export const UI_EXP_CARD_ICONS = ['threadLong', 'threadSharp', 'fuseLong', 'heatFast', 'ringEmber', 'ringPull', 'spiral', 'chainEmber', 'fireLane', 'emberPouch', 'fieldTime', 'fieldPower', 'fieldCount', 'trailBurn',
   'firefly', 'orbit', 'iceField', 'zapField', 'turret', 'mine', 'totem'];
-export const UI_NIGHT_ICON = { orchard: 'tree', ferry: 'boat' };
-export const UI_BOSS_ICON = { beetle: 'beetle', heron: 'heron' };
-export const UI_BOSS_NAME = { beetle: '장수풍뎅이', heron: '해오라기' };
+export const UI_NIGHT_ICON = { orchard: 'tree', shore: 'boat' };
+export const UI_BOSS_ICON = { beetle: 'beetle' };
+export const UI_BOSS_NAME = { beetle: '장수풍뎅이' };
 // 밤마다의 보스(보스가 나오기 전 새벽 바 표식용). 코어의 밤 정의와 같다.
-export const UI_NIGHT_BOSS = { orchard: 'beetle', ferry: 'heron' };
+export const UI_NIGHT_BOSS = { orchard: 'beetle' };
 
-// 다음 장소 실루엣(글자 없음, 잠김): 회색 언덕 위 꺼진 등 하나. 훅이 아니라 "더 있다"는 기척만 준다.
-export const UI_HILL = '<svg viewBox="0 0 56 44" aria-hidden="true"><path d="M0 44V31Q10 25 19 26.5T34 19q9-6 22 2v23Z" fill="#33404b"/><path d="M0 44V36Q14 31 27 33.5T56 30v14Z" fill="#26313a"/><path d="M33.2 19.5V12.2h3.4v6.4" fill="none" stroke="#4a5865" stroke-width="1.6"/><path d="M32.3 12.4h5.2l-2.6-3.2Z" fill="#4a5865"/><circle cx="34.9" cy="15.3" r="1.1" fill="#56636e"/><circle cx="12" cy="9" r=".9" fill="#5b6873"/><circle cx="46" cy="6.5" r=".7" fill="#5b6873"/><circle cx="23" cy="5" r=".6" fill="#4b5862"/></svg>';
-// 잠긴 안개 나루 실루엣(회색): 강물 띠, 나룻배를 이은 배다리, 꺼진 등롱 기둥, 안개 한 줄
-export const UI_FERRY_LOCKED = '<svg viewBox="0 0 64 44" aria-hidden="true"><ellipse cx="22" cy="21" rx="20" ry="3.2" fill="#5c6a74" opacity=".22"/><ellipse cx="44" cy="18.5" rx="16" ry="2.6" fill="#5c6a74" opacity=".18"/><path d="M0 26h64v18H0Z" fill="#1d2832"/><path d="M4 31q4-2 8 0t8 0M38 37q4-2 8 0t8 0" fill="none" stroke="#33434f" stroke-width="1.4" stroke-linecap="round"/><path d="M14 27.5h36" stroke="#4d5a65" stroke-width="2.2" stroke-linecap="round"/><path d="M15 28.6h8l-1.4 3.4h-5.2ZM28 28.6h8l-1.4 3.4h-5.2ZM41 28.6h8l-1.4 3.4h-5.2Z" fill="#3d4954"/><path d="M54 27V11.5M54 12.5h-5" fill="none" stroke="#4d5a65" stroke-width="1.7" stroke-linecap="round"/><path d="M49 12.8v1.4" stroke="#4d5a65" stroke-width="1"/><path d="M47.4 14.4h3.2l-.4 4.6h-2.4Z" fill="#46535e"/></svg>';
 
 // v0.29: 그림이 있으면 그림(paintIcons.js), 부호(화살표 · 닫기 · 복사)와 옛 이름은 선 그대로
 export const icon = name => {
@@ -309,7 +300,7 @@ export const UI_EYES = '<svg viewBox="0 0 16 10" aria-hidden="true"><circle cx="
 
 // 금빛 도감 칸 → 아이콘, 사건 → 아이콘
 export const UI_CODEX_ICON = { split: 'evo-split', tailLantern: 'evo-tail', knot: 'evo-knot', echo: 'evo-echo', bread: 'gold-bread', cannon: 'gold-cannon', lullaby: 'gold-lullaby' };
-export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child', fogBridge: 'bridge' };
+export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child' };
 
 // 이름 있는 주민과 주인공의 얼굴. v0.29: 화면마다 따로 그리던 점 눈 얼굴을 버리고 판 안 그림을 당겨 구운 얼굴(portraitArt.js)을 쓴다.
 // 자리 크기는 전처럼 감싸는 칸의 svg 규칙이 정한다. known이 거짓이면 아직 못 만난 사람의 그림자

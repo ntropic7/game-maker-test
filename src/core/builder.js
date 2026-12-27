@@ -24,22 +24,8 @@ import { weaponLevel, byLevel } from './weapons.js';
 import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
-import { blocked } from './terrain.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
-
-// v0.20 나루(Core-N): 설치물은 땅(기슭·돌다리) 위에만 선다. 물과 배다리(사람만 건너는 나룻배, 출렁여서 오래 못 선다) 위에는 세우지 않는다.
-// 종류별로 비켜 세울 자리가 물이면 도담 발밑에 세우고, 도담이 배다리 위면 멈춰도 망치 고리가 차지 않으며 지뢰도 떨구지 않는다.
-function buildGround(state, x, y) {
-  return !state.terrain || !blocked(state, x, y, 'ground');
-}
-
-// 도담 발밑 자리(정수로 반올림). 물가 0.5 안에 선 도담은 반올림하면 물이 되므로 그때는 반올림하지 않는다.
-function buildSpot(state, x, y) {
-  const rx = Math.round(x);
-  const ry = Math.round(y);
-  return buildGround(state, rx, ry) ? { x: rx, y: ry } : { x, y };
-}
 
 const buildQuery = [];
 // 멈춰 서서 세우는 설치물(준비 시각이 같으면 이 순서)
@@ -165,15 +151,11 @@ function standBuild(state, dt, input) {
   // v0.21 도담 특기 손빠름(dodamReady): 멈춰 선 뒤 세우기까지(멈춤 판정 hold + 망치 고리 charge)도 그 배율만큼 짧다
   const ready = metaMult(state, 'dodamReady');
   // v0.31 걷는 중에도 세운다(멈추면 더 빨리): 기다린 지 오래된 것부터 발밑에
-  if (state.draft && !builds.charge && builds.ready.length && state.t - builds.readyAt[builds.ready[0]] >= KIT_BUILD_WALK * ready && buildGround(state, player.x, player.y)) {
+  if (state.draft && !builds.charge && builds.ready.length && state.t - builds.readyAt[builds.ready[0]] >= KIT_BUILD_WALK * ready) {
     raiseBuild(state, builds.ready[0], false);
     return;
   }
   if (builds.still < spec.hold * ready || !builds.ready.length) return;
-  if (!buildGround(state, player.x, player.y)) {
-    builds.charge = null; // 나루 배다리 위: 세울 땅이 없다
-    return;
-  }
   if (!builds.charge) {
     startCharge(state);
     return;
@@ -223,10 +205,8 @@ function raiseBuild(state, kind, still = true) {
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
-    let x = Math.round(Math.max(20, Math.min(state.world.width - 20, player.x + off[0])));
-    let y = Math.round(Math.max(30, Math.min(state.world.height - 16, player.y + off[1])));
-    // 나루: 비켜 세울 자리가 물(돌다리 가장자리·물가)이면 도담 발밑에 세운다(발밑은 standBuild가 땅인지 이미 봤다)
-    if (!buildGround(state, x, y)) ({ x, y } = buildSpot(state, player.x, player.y));
+    const x = Math.round(Math.max(20, Math.min(state.world.width - 20, player.x + off[0])));
+    const y = Math.round(Math.max(30, Math.min(state.world.height - 16, player.y + off[1])));
     placeBuild(state, kind, level, x, y, still && builds.built === 1);
   }
 }
@@ -243,7 +223,6 @@ function scarecrowRescue(state) {
   const hit = hurt && !builds.wasHurt;
   builds.wasHurt = hurt;
   if (!hit || !weaponLevel(state, 'scarecrow') || builds.readyAt.scarecrow == null) return;
-  if (!buildGround(state, player.x, player.y)) return; // 나루 배다리 위: 세울 땅이 없다
   raiseBuild(state, 'scarecrow', false);
   state.stats.exp.scarecrowRescues += 1;
   emit(state, 'scarecrowRescue', { x: Math.round(player.x), y: Math.round(player.y) }); // 아트·소리: 허수아비가 튀어나온다
@@ -344,11 +323,9 @@ function dropMines(state) {
   if (!level || builds.cds.mine > 0) return;
   const { player } = state;
   if (Math.hypot(player.vx, player.vy) < BUILDER.mineWalkSpeed) return;
-  if (!buildGround(state, player.x, player.y)) return; // 나루 배다리 위(땅 적이 못 오른다)
   if (!placeOk(builds.mines, player.x, player.y, BUILDER.mine.spacing)) return;
   builds.cds.mine = byLevel(BUILDER.mine.every, level) * buildScale(state);
-  const spot = buildSpot(state, player.x, player.y);
-  placeBuild(state, 'mine', level, spot.x, spot.y);
+  placeBuild(state, 'mine', level, Math.round(player.x), Math.round(player.y));
 }
 
 // 망치: 적이 30 안에 오면 40 안의 적을 밀어내며 때린다(0.7초에 1번). 장비: 피해·범위(휘두르는 범위)·재사용

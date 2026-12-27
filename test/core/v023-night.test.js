@@ -16,7 +16,7 @@ import { damageEnemy, damageBoss, killEnemy } from '../../src/core/damage.js';
 import { burstRadius } from '../../src/core/lighthouse.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
-import { NIGHT_BEATS, FERRY_BEATS, TIMELINE, SHELL, CAPTIVES, ENEMIES, BOSS, LIGHTHOUSE, WORLD, PLAYER, META } from '../../src/core/config.js';
+import { NIGHT_BEATS, TIMELINE, SHELL, CAPTIVES, ENEMIES, BOSS, LIGHTHOUSE, WORLD, PLAYER, META } from '../../src/core/config.js';
 import { night, run, clearWorld } from './helpers.js';
 import { quietNight, placePlayer, addLine, bankAndResolve, LH } from './helpers12.js';
 
@@ -123,14 +123,13 @@ test('v0.23 수치 계약: 껍데기 문턱이 비었다 · 장면표에 작은 
   assert.deepEqual([...SHELL.at], [], '막 보스 껍데기 없음(옛 75·50·25%)');
   assert.deepEqual([...SHELL.captorAt], [], '작은 포획자 껍데기 없음(옛 50%)');
   assert.ok(NIGHT_BEATS.elites.every(elite => !elite.captor), '과수원 우두머리에 포획자 없음');
-  assert.ok(FERRY_BEATS.elites.every(elite => !elite.captor), '나루 우두머리에 포획자 없음');
   assert.deepEqual(NIGHT_BEATS.elites[0].kinds, ['moth'], '1:30 우두머리는 큰 나방 그대로');
   assert.deepEqual([CAPTIVES.cages, CAPTIVES.perCage], [3, 3]);
   assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang' });
   assert.deepEqual([...TEACH_STAGES], ['rescue', 'bank', 'infuse', 'card', 'boss']);
   assert.equal(GROWTH_COPY.v22.tutorial.captor, undefined, '작가 묶음에도 captor 단계가 없다');
   // v0.23 밸런스(docs/qa/afterlight-v023-balance.md): 껍데기 깨기(최대 체력 12% × 3)와 닫힌 동안 ×0.2가 빠진 만큼 다시 맞춘 보스 체력
-  assert.deepEqual([ENEMIES.kingBurr.hp, ENEMIES.queenSpider.hp, TIMELINE.laterNightBossHp, TIMELINE.firstNightBossHp, BOSS.beetleShellMultiplier], [1700, 6200, 4.2, 4.6, 0.7]); // v0.26 QA: 장수풍뎅이 3.6 → 4.2(첫 판 +0.4)
+  assert.deepEqual([ENEMIES.kingBurr.hp, ENEMIES.queenSpider.hp, TIMELINE.laterNightBossHp, TIMELINE.firstNightBossHp, BOSS.shellMultiplier], [1700, 6200, 4.2, 4.6, 0.7]); // v0.26 QA: 장수풍뎅이 3.6 → 4.2(첫 판 +0.4)
   assert.ok(Math.abs(TIMELINE.firstNightBossHp - TIMELINE.laterNightBossHp - 0.4) < 1e-9, '첫 판 보스는 보통 판 +0.4(PM 3차 규칙)');
 });
 
@@ -171,7 +170,7 @@ test('막 보스(왕밤송이·왕거미)는 체력이 75·50·25% 아래로 내
     assert.equal(boss.shell.on, false);
     const hp = boss.hp;
     damageBoss(state, 100, 'spark');
-    assert.ok(Math.abs(hp - boss.hp - 100 * BOSS.beetleShellMultiplier) < 1e-9, '등껍질 ×0.7만');
+    assert.ok(Math.abs(hp - boss.hp - 100 * BOSS.shellMultiplier) < 1e-9, '등껍질 ×0.7만');
   }
   boss.stagger = 2;
   run(state, STEP);
@@ -268,11 +267,10 @@ test('막 보스가 쓰러지면 우리 셋이 그 자리에서 한꺼번에 열
   noShellEvents(events, '장수풍뎅이');
 });
 
-test('맵 구석에서 쓰러져도 쏟아진 사람은 맵 안(피오가 닿는 자리)에 선다. 과수원에는 물이 없다', () => {
+test('맵 구석에서 쓰러져도 쏟아진 사람은 맵 안(피오가 닿는 자리)에 선다.', () => {
   const corners = [{ x: 12, y: 16 }, { x: WORLD.width - 12, y: 16 }, { x: 12, y: WORLD.height - 8 }, { x: WORLD.width - 12, y: WORLD.height - 8 }];
   for (const corner of corners) {
     const state = calmNight();
-    assert.equal(state.terrain, null);
     const mb = actBoss(state);
     placePlayer(state, LH.x, LH.y + 420);
     pinMidboss(state, mb, corner.x, corner.y);

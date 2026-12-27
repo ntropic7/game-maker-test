@@ -4,7 +4,6 @@ export const TAU = Math.PI * 2;
 
 export const clamp = (value, min, max) => (value < min ? min : value > max ? max : value);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const invLerp = (a, b, value) => (b === a ? 0 : clamp((value - a) / (b - a), 0, 1));
 export const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 export const dist = (ax, ay, bx, by) => Math.sqrt(dist2(ax, ay, bx, by));
 export const len = (x, y) => Math.sqrt(x * x + y * y);
@@ -29,22 +28,6 @@ export function easeOutBack(t) {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
-}
-
-// 선분 AB와 CD의 교차점. 교차하지 않으면 null, 교차하면 각 선분 위 비율(t, u)과 좌표를 돌려준다.
-export function segmentIntersection(ax, ay, bx, by, cx, cy, dx, dy) {
-  const rX = bx - ax;
-  const rY = by - ay;
-  const sX = dx - cx;
-  const sY = dy - cy;
-  const denom = rX * sY - rY * sX;
-  if (Math.abs(denom) < 1e-9) return null;
-  const qpX = cx - ax;
-  const qpY = cy - ay;
-  const t = (qpX * sY - qpY * sX) / denom;
-  const u = (qpX * rY - qpY * rX) / denom;
-  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
-  return { t, u, x: ax + rX * t, y: ay + rY * t };
 }
 
 export function closestPointOnSegment(px, py, ax, ay, bx, by) {

@@ -86,7 +86,7 @@ function assertLayout(list, width, height, label) {
 // v0.22: 지금 맡기세요!(#boss-in, 휴식 자리) · 빛 강화 이름표(#infuse-chip)
 // v0.23: 지금 할 일 줄(#objective, 위쪽 HUD 아래 고정 한 줄)
 const HUD_PARTS = ['#hearts', '#guard-mark', '#revive-mark', '#dawn', '#deep-chip', '#line-pill', '#mission-chip', '#pause-btn', '#lh-chip', '#beacon', '#bag-strip', '#elites', '#midboss-row', '#boss-row', '#objective', '#hint', '#wave-banner', '#night-card', '#breath-chip', '#boss-in', '#infuse-chip'];
-// 오너 프로필(브리핑): 튜토리얼을 마치고 금빛 도감 5/7, 장날을 봤다. v0.13을 켜는 순간 안개 나루가 열린다.
+// 오너 프로필(브리핑): 튜토리얼을 마치고 금빛 도감 5/7, 장날을 봤다.
 const OWNER = { version: 1, runs: 2, tutorialDone: true, gold: { split: true, tailLantern: true, knot: true, echo: true, cannon: true }, events: { market: true } };
 
 // 저장소에 프로필을 쓰고 다시 불러온다(브라우저 테스트는 상태 주입 대신 저장소 경로만 쓴다).
@@ -337,7 +337,7 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     await page.click('#village-leave');
     await page.waitForTimeout(200);
     assert.equal(await page.evaluate(() => window.__afterlight.scene), 'title');
-    // 시작 화면: 캐릭터 세 칸(방금 한 피오가 골라져 있다) → "피오로 출발", 마을 단추, 2탄은 언제나 "준비 중", 도감 줄 · 도전 과제
+    // 시작 화면: 캐릭터 세 칸(방금 한 피오가 골라져 있다) → "피오로 출발", 마을 단추, 단계 줄, 도감 줄 · 도전 과제
     assert.ok(await visible(page, '#char-pick'), '캐릭터 고르기');
     assert.ok(await visible(page, '#title-village'), '마을 단추');
     assert.equal(await page.getAttribute('#char-pio', 'aria-pressed'), 'true');
@@ -345,7 +345,7 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     assert.equal(await page.getAttribute('#start-btn', 'data-night'), 'orchard');
     // v0.27 스테이지 단계 다섯: 하나도 못 깼으면 1단계만 열려 있고 나머지는 잠겼다
     assert.deepEqual(await page.$$eval('#step-row .step-node', l => l.map(b => [b.id, b.classList.contains('locked')])), [1, 2, 3, 4, 5].map(n => [`step-${n}`, n > 1 && !(n === 2 && end.result === 'dawn')]));
-    assert.match((await page.textContent('#stage-orchard')).replace(/\s+/g, ' '), /1탄 ?과수원 마을/);
+    assert.match((await page.textContent('#stage-orchard')).replace(/\s+/g, ' '), /과수원/);
     assert.ok(await visible(page, '#codex-btn'), '도감 줄');
     assert.ok(await visible(page, '#achv-btn'), '도전 과제 단추');
     assert.equal(await page.locator('#title-codex, #night-tile, #night-locked, .face-card, #lab').count(), 0, '옛 밤 카드·도감 띠 없음');
@@ -957,56 +957,6 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.match(old, /id="result-art" data-kind="win"/);
 });
 
-test('360×640 나루 HUD: 밤 이름표 → 너울 말풍선 → 배다리 ✕(줄 칩 둘째 줄) → 해오라기 막대 이름표, 겹침·가로 넘침 없음', async () => {
-  const env = await open({ width: 360, height: 640 });
-  const { page } = env;
-  try {
-    await withProfile(page, OWNER);
-    // 판 시작: 밤 이름표(힌트 자리, 잠깐)
-    await page.evaluate(() => { const a = window.__afterlight; a.start({ night: 'ferry', firstNight: false, event: 'fogBridge', seed: 11 }); a.fastForward(0.05); });
-    // 잠깐만 떠 있는 이름표라 보이는지와 글을 한 번에 읽는다
-    const nightCard = await page.evaluate(() => { const el = document.querySelector('#night-card'); return el.hidden || !el.getBoundingClientRect().width ? '' : el.textContent; });
-    assert.match(nightCard, /안개 나루/);
-    assertLayout(await rects(page, HUD_PARTS), 360, 640, '나루 시작');
-    // 130초 예고: 너울의 얼굴이 붙은 말풍선
-    // v0.23 안내 줄은 고르기(2.2초)를 거쳐 뜬다: 화면의 말풍선(너울)을 기다린다
-    const announce = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.phase === "playing" && !document.querySelector("#hint").hidden && document.querySelector("#hint").classList.contains("speech") && /너울/.test(document.querySelector("#hint").textContent)' });
-    assert.ok(announce.ok, `너울 예고를 못 찾음 ${JSON.stringify(announce.hud && { t: announce.hud.t, hint: announce.hud.hint })}`);
-    const tip = await page.evaluate(() => ({ speech: document.querySelector('#hint').classList.contains('speech'), face: Boolean(document.querySelector('#hint .hint-face svg image')), text: document.querySelector('#hint').textContent, card: document.querySelector('#night-card').hidden }));
-    assert.ok(tip.speech && tip.face, `너울 얼굴 ${JSON.stringify(tip)}`);
-    assert.match(tip.text, /너울/);
-    assert.ok(tip.card, '힌트가 뜨면 밤 이름표는 물러나 있다');
-    // 140~172초: 배다리가 닫히면 줄 칩 둘째 줄 "배다리 ✕", 새벽 바 사건 표식은 밧줄 다리
-    const closed = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.phase === "playing" && hud.crossings && hud.crossings.some(c => c.id === "pontoon" && !c.open)' });
-    assert.ok(closed.ok, '나무다리 닫힘을 못 찾음');
-    assert.equal((await page.textContent('#line-sub')).trim(), '나무다리');
-    assert.ok(await page.evaluate(() => Boolean(document.querySelector('#line-sub .ls-x svg'))), '닫힘 표시는 ✕ 글자 대신 아이콘(글꼴에 없다)');
-    assert.match(await page.getAttribute('#line-pill', 'aria-label'), /나무다리 닫힘/);
-    assert.match(await page.evaluate(() => document.querySelector('#dawn-event').className), /fogBridge active/);
-    assertLayout(await rects(page, HUD_PARTS), 360, 640, '나무다리 닫힘');
-    assert.deepEqual(await overflowX(page), [], '나무다리 닫힘 가로 넘침');
-    // 배다리가 다시 열리면 "배다리 ✕"가 사라진다
-    const reopened = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.phase === "playing" && hud.crossings.every(c => c.open)' });
-    assert.ok(reopened.ok);
-    assert.doesNotMatch(await page.evaluate(() => { const el = document.querySelector('#line-sub'); return el.hidden ? '' : el.textContent; }), /나무다리/);
-    // 220초: 해오라기 — 막대는 해오라기 아이콘·이름표, 새벽 바 보스 표식도 해오라기
-    const heron = await runUntil(page, { bot: 'balanced', keepAlive: true, until: 'hud.bossType === "heron" && hud.bossHp > 0' });
-    assert.ok(heron.ok, '해오라기 등장을 못 찾음');
-    // 이름표는 등장 1~2초 뒤(힌트·배너가 있으면 조용해진 뒤) 펼쳐져 실제 시간으로 3초만 보인다.
-    // 그래서 남아 있는 항목(아이콘·이름·표식)보다 먼저 기다린다: 느린 컴퓨터에서 뒤로 미루면 이미 접힌 뒤에 찾게 된다
-    await page.waitForSelector('#boss-row.named', { timeout: 20000 });
-    assertLayout(await rects(page, HUD_PARTS), 360, 640, '해오라기');
-    assert.deepEqual(await overflowX(page), [], '해오라기 가로 넘침');
-    assert.equal(await page.getAttribute('#boss-row', 'data-boss'), 'heron');
-    assert.match(await page.getAttribute('#boss-row', 'aria-label'), /해오라기/);
-    assert.equal(await page.textContent('#boss-name'), '해오라기');
-    assert.ok(await page.evaluate(() => document.querySelector('#dawn-boss').classList.contains('heron')), '새벽 바 보스 표식');
-    assert.deepEqual(env.errors, []);
-  } finally {
-    await env.close();
-  }
-});
-
 // ───────────────────────── 하네스: 게임 없이 createUI만 올려 핸들러 인자·화면을 결정적으로 검사한다 ─────────────────────────
 // (PM이 core·main을 맞추기 전에도 UI 계약을 못 박는다). v0.19 HUD·카드·상자·결과 데이터는 설계 §4~§7의 계약 모양으로 가짜를 만든다.
 const EXP_PROFILE_JS = `
@@ -1101,7 +1051,7 @@ const EXP_SIZES = [[360, 640], [411, 829]];
 
 // v0.19 시작 화면: 캐릭터 세 칸이 출발의 중심. 320~430 폭에서 칸·출발 단추·스테이지 줄·도감 줄이 겹치지 않고 화면 안에 든다.
 for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) {
-  test(`${width}×${height} 하네스 시작 화면(v0.19): 캐릭터 세 칸 → 고른 캐릭터의 출발 단추, 2탄 준비 중, 도감 줄, 44px 이상, 겹침·가로 넘침 없음`, async () => {
+  test(`${width}×${height} 하네스 시작 화면(v0.19): 캐릭터 세 칸 → 고른 캐릭터의 출발 단추, 도감 줄, 44px 이상, 겹침·가로 넘침 없음`, async () => {
     const env = await openHarness({ width, height });
     const { page } = env;
     try {
@@ -1119,12 +1069,12 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assert.ok(await visible(page, '#char-info'), '캐릭터 정보(i)');
       // v0.27 단계 고르기: 옛 새벽 기록(이 프로필은 밤 기록이 없다)만으로는 1단계부터. 잠긴 단계는 눌러도 골라지지 않는다
       assert.deepEqual(await page.$$eval('#step-row .step-node', l => l.map(b => [b.id, b.getAttribute('aria-pressed'), b.getAttribute('aria-disabled')])), [['step-1', 'true', null], ['step-2', 'false', 'true'], ['step-3', 'false', 'true'], ['step-4', 'false', 'true'], ['step-5', 'false', 'true']]);
-      assert.match(await page.getAttribute('#step-2', 'aria-label'), /^2단계 바람 부는 밤, 잠김\. 1단계를 먼저 클리어/);
+      assert.match(await page.getAttribute('#step-2', 'aria-label'), /^2단계 바람 부는 밤, 잠김\. 과수원 1단계를 먼저 클리어/);
       // v0.21 마을 단추(첫 판 뒤): 이름 · 가진 엽전, 새로 할 수 있는 게 없으면 점 없음
       assert.match(await text('#title-village'), /^마을 ?0$/);
       assert.equal(await page.locator('#title-village .vb-dot').count(), 0);
       assert.match(await text('#step-line'), /^1단계 맑은 밤/, '고른 단계의 이름');
-      assert.equal(await page.locator('.deep-pill, #gift-row, #stage-ferry').count(), 0, '옛 깊은 밤 단추 · 준비 중인 2탄 칸 · 옛 시작 선물 줄은 없다');
+      assert.equal(await page.locator('.deep-pill, #gift-row').count(), 0, '옛 깊은 밤 단추 · 옛 시작 선물 줄은 없다');
       assert.equal(await page.getAttribute('#start-shop', 'aria-label'), '시작 아이템 고르기', 'v0.32 시작 아이템은 엽전으로 산다');
       assert.match(await text('#codex-btn'), /^도감 ?0\/240$/, 'v0.29 단추에는 모은 수 하나만(진화 168 + 몬스터 19 + 아이템 53)');
       assert.match(await page.getAttribute('#codex-btn', 'aria-label'), /진화 ?0\/168.*몬스터 ?0\/19.*아이템 ?0\/53/, '읽기 도우미에는 갈래마다');
@@ -2097,11 +2047,11 @@ test('하네스 시작 화면(v0.20): 캐릭터 칸 오른쪽 위에 최고 랭�
   }
 });
 
-// ───────── v0.20(M2) 한 판 더: 2탄 · 깊은 밤 · 시작 아이템(v0.32 엽전으로 산다) · 도전 과제 · 캐릭터 정보 · 진동 ─────────
-// 1탄 새벽 2번(2탄 열림), 1탄 깊은 밤 열림(최고 A), 도전 과제 3개(시작 아이템 장화 · 톱니바퀴 · 패딩 열림)
+// ───────── v0.20(M2) 한 판 더: 단계 · 시작 아이템(v0.32 엽전으로 산다) · 도전 과제 · 캐릭터 정보 · 진동 ─────────
+// 과수원 새벽 2번, 깊은 밤 열림(최고 A), 도전 과제 3개(시작 아이템 장화 · 톱니바퀴 · 패딩 열림)
 const M2_PROFILE = {
-  nights: { orchard: { runs: 3, clears: 2 }, ferry: { runs: 1, clears: 0 } },
-  deep: { orchard: { runs: 1, clears: 1, bestRank: 'A', bestScore: 81 }, ferry: { runs: 0, clears: 0, bestRank: null, bestScore: 0 } },
+  nights: { orchard: { runs: 3, clears: 2 } },
+  deep: { orchard: { runs: 1, clears: 1, bestRank: 'A', bestScore: 81 } },
   achievements: { firstDawn: true, firstEvo: true, noHit: true },
   totalRescued: 230,
   characters: { pio: { runs: 4, clears: 2, fastestDawn: 291, bestLevel: 13, bestRank: 'A', bestScore: 81 }, daol: { runs: 1, clears: 0, fastestDawn: null, bestLevel: 8 }, dodam: { runs: 0, clears: 0, fastestDawn: null, bestLevel: 0 } },
@@ -2115,7 +2065,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
     const t = sel => page.textContent(sel).then(v => v.replace(/\s+/g, ' ').trim());
     const nodes = () => page.$$eval('#step-row .step-node', l => l.map(b => (b.classList.contains('locked') ? 'lock' : b.classList.contains('done') ? 'done' : 'open') + (b.classList.contains('on') ? '*' : '')).join(' '));
     try {
-      const profile = { ...M2_PROFILE, meta: { ...M2_PROFILE.meta, shards: 400 }, steps: { orchard: { best: 2, sel: 3 }, ferry: { best: 0, sel: 1 } } };
+      const profile = { ...M2_PROFILE, meta: { ...M2_PROFILE.meta, shards: 400 }, steps: { orchard: { best: 2, sel: 3 } } };
       await showHarnessTitle(page, expHistory(null), profile);
       // 2단계까지 깼다: 1·2 깸, 3 도전(골라져 있음), 4·5 잠김
       assert.equal(await nodes(), 'done done open* lock lock');
@@ -2165,7 +2115,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       // 잠긴 단계: 골라지지 않고 여는 조건만 알려 준다
       await page.click('#step-4', { force: true });
       assert.equal(await nodes(), 'done done open* lock lock');
-      assert.equal((await page.textContent('#toast')).trim(), '3단계를 먼저 클리어하세요');
+      assert.equal((await page.textContent('#toast')).trim(), '과수원 3단계를 먼저 클리어하세요');
       // 깬 단계로 바꾸면 출발 단추 · 규칙 줄이 함께 바뀐다
       await page.click('#step-2');
       assert.equal(await nodes(), 'done done* open lock lock');
@@ -2181,7 +2131,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await page.click('#start-btn');
       assert.deepEqual((await calls(page)).at(-1), ['start', 'orchard', 'title', undefined, { step: 2, items: ['boots', 'oil', 'startWeapon'] }]);
       // 모두 깬 사람: 5단계 붉은 달 밤(출발 단추가 붉은 꼴)
-      await showHarnessTitle(page, expHistory(null), { ...profile, steps: { orchard: { best: 4, sel: 5 }, ferry: { best: 0, sel: 1 } } });
+      await showHarnessTitle(page, expHistory(null), { ...profile, steps: { orchard: { best: 4, sel: 5 } } });
       assert.equal(await nodes(), 'done done done done open*');
       assert.equal(await page.getAttribute('#start-btn', 'data-step'), '5');
       assert.ok(await page.$eval('#start-btn', b => b.classList.contains('deep')));
@@ -2194,12 +2144,12 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
   });
 }
 
-test('하네스 도전 과제(M2): 시작 화면 트로피 단추 → 목록 19(v0.21 나루 과제 숨김, 달성 체크 · 진행 막대 · 보상 꼬리표) · Esc, 멈춤의 "도전" 탭, 결과의 달성 축하', async () => {
+test('하네스 도전 과제(M2): 시작 화면 트로피 단추 → 목록 19(아직 길에 없는 마을의 과제는 숨김, 달성 체크 · 진행 막대 · 보상 꼬리표) · Esc, 멈춤의 "도전" 탭, 결과의 달성 축하', async () => {
   const env = await openHarness({ width: 360, height: 640 });
   const { page } = env;
   try {
     await showHarnessTitle(page, expHistory(null), M2_PROFILE);
-    // v0.21 안개 나루 보류: "강 건너 새벽"(ferryDawn)은 목록에서 숨긴다(achievements hidden) → 20 → 19
+    // 갯마을 과제(shoreDawn)는 갯마을이 길에 놓일 때까지 숨긴다(achievements hidden) → 20 → 19
     assert.match((await page.textContent('#achv-btn')).replace(/\s+/g, ''), /^도전3\/19$/);
     assert.equal(await page.getAttribute('#achv-btn', 'aria-label'), '도전 과제 열기. 19개 중 3개 달성');
     await page.click('#achv-btn');
@@ -2213,7 +2163,7 @@ test('하네스 도전 과제(M2): 시작 화면 트로피 단추 → 목록 19(
     assert.equal(view.title, '도전 과제');
     assert.match(view.sum, /^3\/19 달성 ?시작 아이템 3\/7$/);
     assert.equal(view.items.length, 19);
-    assert.ok(!view.items.some(i => i[0] === 'ferryDawn'), '보류 중인 나루 과제는 목록에 없다');
+    assert.ok(!view.items.some(i => i[0] === 'shoreDawn'));
     assert.deepEqual(view.items.filter(i => i[1]).map(i => i[0]), ['firstDawn', 'firstEvo', 'noHit']);
     assert.deepEqual(view.items.find(i => i[0] === 'firstDawn').slice(2, 4), ['시작 아이템: 장화', null]);
     assert.deepEqual(view.items.find(i => i[0] === 'owlGuard').slice(1, 3), [false, '칭호: 부엉이 사냥꾼']);
@@ -2336,7 +2286,7 @@ test('아이콘 문법: 모든 아이콘은 서로 다르고 선만 쓴다, 별�
   for (const name of ['chest', 'crown', 'gnawer', 'mote', 'reroll', 'bag', 'check', 'cross', 'book', 'burr', 'moth', 'wideLight', 'longLine', 'tailLantern', 'blaze', 'evo-silk', 'evo-blaze']) assert.ok(uiHasIcon(name), `${name} 그림`);
 });
 
-// 통합: 실제 게임(main.js)에서 캐릭터 칸이 보이고, 출동 단추로 1탄에 나간다(나루가 열린 오너 프로필이어도 2탄은 준비 중).
+// 통합: 실제 게임(main.js)에서 캐릭터 칸이 보이고, 출동 단추로 고른 마을에 나간다.
 for (const [width, height] of [[320, 568], ...EXP_SIZES]) {
   test(`${width}×${height} 통합 시작 화면(오너 프로필): 마을 단추 · 캐릭터 칸 셋 · 출동 단추 · 단계 · 도감 줄 · 도전 과제, 겹침·가로 넘침 없음`, async () => {
     const env = await open({ width, height });
@@ -2344,11 +2294,10 @@ for (const [width, height] of [[320, 568], ...EXP_SIZES]) {
     try {
       await withProfile(page, OWNER);
       for (const sel of ['#title-village', '#char-pio', '#char-daol', '#char-dodam', '#start-btn', '#step-row', '#codex-btn', '#achv-btn']) assert.ok(await visible(page, sel), `${sel} 보임`);
-      assert.equal(await page.locator('#stage-ferry').count(), 0, 'v0.27: 준비 중인 2탄 칸은 보이지 않는다');
       const list = await rects(page, ['#title-village', '#char-pio', '#char-daol', '#char-dodam', '#start-btn', '#stage-row', '#codex-btn', '#achv-btn']);
       for (const r of list.filter(item => item.sel !== '#stage-row')) assert.ok(r.h >= 44, `${r.sel} 높이 ${r.h}`);
       assertLayout(list, width, height, `통합 ${width}×${height}`);
-      assert.equal(await page.getAttribute('#start-btn', 'data-night'), 'orchard', '나루가 열려도 처음 고른 밤은 1탄');
+      assert.equal(await page.getAttribute('#start-btn', 'data-night'), 'orchard');
       assert.deepEqual(await overflowX(page), [], '가로 넘침');
       assert.deepEqual(env.errors, []);
     } finally {
@@ -2376,24 +2325,6 @@ test('통합: 피오로 출동하면 실험 없는 과수원 판이 바로 시�
     assert.equal((await page.textContent('#mission-main')).replace(/\s+/g, ''), `${mission.rescued}/${mission.goal}`);
     assert.equal(await page.getAttribute('#mission-chip', 'aria-label'), `구출 ${mission.rescued}명, 목표 ${mission.goal}명`, '작가 §5.1 읽기 도우미');
     assertLayout(await rects(page, HUD_PARTS), 390, 844, '피오 HUD(구조 목표)');
-    assert.deepEqual(env.errors, []);
-  } finally {
-    await env.close();
-  }
-});
-
-test('통합(M2·v0.21): 2탄이 열린 오너 프로필이어도 시작 화면은 1탄 단계만 보이고, 코드는 남아 디버그 출발로 안개 나루 판이 돌며 구조 목표 칩이 보인다', async () => {
-  const env = await open({ width: 390, height: 844 });
-  const { page } = env;
-  try {
-    await withProfile(page, OWNER);
-    await page.click('#char-pio');
-    assert.equal(await page.getAttribute('#start-btn', 'data-night'), 'orchard', '나루가 열린 프로필이어도 1탄으로 출발');
-    await page.evaluate(() => window.__afterlight.start({ night: 'ferry' }));
-    await page.waitForFunction(() => window.__afterlight.scene === 'night', null, { timeout: 5000 });
-    await page.evaluate(() => window.__afterlight.fastForward(0.3));
-    assert.equal(await page.evaluate(() => window.__afterlight.state.night.id), 'ferry');
-    assert.ok(await visible(page, '#mission-chip'));
     assert.deepEqual(env.errors, []);
   } finally {
     await env.close();
@@ -2581,7 +2512,7 @@ test('통합: 디버그 start({ experiment: builder })로 시작한 도담 판�
     await page.waitForSelector('.result-screen.char-dodam', { timeout: 15000 });
     const summary = await page.evaluate(() => { const s = window.__afterlight.summary(); return { byCause: s.byCause, character: s.character }; });
     assert.equal(summary.character, 'dodam');
-    assert.deepEqual(await page.$$eval('#char-go .char-go', list => list.map(b => [b.id, b.querySelector('b').textContent.trim()])), [['go-dodam', end.result === 'dawn' ? '2단계 출동' : '다시 출동']], '봇이 1단계를 깨면 다음 단계로 간다');
+    assert.deepEqual(await page.$$eval('#char-go .char-go', list => list.map(b => [b.id, b.querySelector('b').textContent.trim()])), [['go-dodam', end.result === 'dawn' ? '과수원 2단계 출동' : '다시 출동']], '봇이 1단계를 깨면 다음 단계로 간다');
     assert.ok(await visible(page, '#village-btn'), '마을로');
     if (summary.byCause.turret > 0) assert.match(await page.textContent('#result-share'), /포탑|박격포/);
     assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'a1');
@@ -2597,7 +2528,7 @@ test('통합: 디버그 start({ experiment: builder })로 시작한 도담 판�
 const V21_PROFILE = {
   runs: 6, clears: 1, totalRescued: 140,
   met: { bori: true, dodam: true, rang: true, nuri: true },
-  nights: { orchard: { runs: 6, clears: 1 }, ferry: { runs: 0, clears: 0 } },
+  nights: { orchard: { runs: 6, clears: 1 } },
   characters: { pio: { runs: 4, clears: 1, fastestDawn: 571, bestLevel: 24, bestRank: 'B', bestScore: 64 }, daol: { runs: 2, clears: 0, fastestDawn: null, bestLevel: 14, bestRank: 'C', bestScore: 41 }, dodam: { runs: 0, clears: 0, fastestDawn: null, bestLevel: 0 } },
   meta: { shards: 130, people: 128, train: { heart: 1, power: 2, revive: 1 }, weapons: { pio: { found: [], open: [] }, daol: { found: [], open: [] }, dodam: { found: [], open: [] } }, pool: ['meteor'], forge: {}, buildings: { training: true, forge: true, tower: true }, seen: {} },
 };
@@ -3276,7 +3207,7 @@ const V22_HISTORY = [
 const V22_PROFILE = {
   runs: 7, clears: 2, totalRescued: 190,
   met: { bori: true, dodam: true, rang: true, nuri: true, moru: true },
-  nights: { orchard: { runs: 7, clears: 2 }, ferry: { runs: 0, clears: 0 } },
+  nights: { orchard: { runs: 7, clears: 2 } },
   characters: { pio: { runs: 5, clears: 2, fastestDawn: 571, bestLevel: 24, bestRank: 'A', bestScore: 82 }, daol: { runs: 2, clears: 0, bestLevel: 14 }, dodam: { runs: 0, clears: 0, bestLevel: 0 } },
   meta: { shards: 500, people: 190, train: { heart: 1 }, weapons: { pio: { found: ['milkyway'], open: ['milkyway'] }, daol: { found: [], open: [] }, dodam: { found: [], open: [] } }, buildings: { training: true, forge: true, tower: true }, seen: { village: true, forge: true, coachTrain: true, coachForge: true }, forge: { split: 4, firefly: 5 }, pool: ['meteor'] },
 };
@@ -3779,12 +3710,11 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       assert.ok(Math.abs(ev1.f - 0.22) < 0.011 && ev2.seg === 2 && Math.abs(ev2.f - 0.1) < 0.011 && ev3.seg === 2 && ev3.f === ev2.f, `사건 자리 ${JSON.stringify([ev1, ev2, ev3])}`);
       assert.match(ev3.label, /^2막, 보스까지 32%, 사건 반딧불 장날 끝남$/);
       assertLayout(await rects(page, HUD_PARTS), width, height, '막 막대 안 사건 표식');
-      // 막이 하나뿐인 밤(나루 hud.night.acts 1)은 옛 새벽 바(사건 · 해오라기 표식), 해오라기가 나와도 막 문 한 줄("다음 막")은 없다
+      // 막이 하나뿐인 밤(hud.night.acts 1)은 옛 새벽 바, 보스가 나와도 막 문 한 줄("다음 막")은 없다
       await page.evaluate(() => { window.ui.showHud(true); window.ui.alert('-', 'plain'); });
-      await update({ t: 230, act: { n: 1, name: '1막', t: 230 }, night: { id: 'ferry', name: '안개 나루', act: 1, acts: 1, actProgress: 1, bossAlive: true }, actBoss: null, bossHp: 1, bossType: 'heron', event: null });
-      assert.ok(!(await page.evaluate(() => document.querySelector('#dawn').classList.contains('acts'))), '나루는 옛 새벽 바');
-      assert.ok(await page.evaluate(() => document.querySelector('#dawn-boss').classList.contains('heron')), '나루 새벽 바 보스 표식은 해오라기');
-      assert.equal(await band(), '-', '나루에는 막 문 한 줄이 없다');
+      await update({ t: 230, act: { n: 1, name: '1막', t: 230 }, night: { id: 'orchard', name: '과수원 마을', act: 1, acts: 1, actProgress: 1, bossAlive: true }, actBoss: null, bossHp: 1, bossType: 'beetle', event: null });
+      assert.ok(!(await page.evaluate(() => document.querySelector('#dawn').classList.contains('acts'))));
+      assert.equal(await band(), '-');
       // 막 셋 진행 막대가 없는 옛 HUD는 그대로(새벽 바 채움)
       await update({ night: { id: 'orchard', name: '과수원 마을' }, actBoss: null, bossHp: null, bossType: null });
       assert.ok(!(await page.evaluate(() => document.querySelector('#dawn').classList.contains('acts'))));
@@ -4206,7 +4136,7 @@ test('v0.31 이야기: 처음 켜면 다섯 장이 열린다. 말풍선이 차�
     assert.equal(await page.evaluate(() => document.querySelector('#story')), null);
     await page.click('#story-btn');
     await page.waitForSelector('[data-story]');
-    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('[data-story]').length, document.querySelectorAll('.stb-row.locked').length, document.querySelectorAll('.stb-stage').length]), [1, 5, 2], '1단계만 열리고 2~5단계와 다음 스테이지는 잠겨 있다');
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('[data-story]').length, document.querySelectorAll('.stb-row.locked').length, document.querySelectorAll('.stb-stage').length]), [1, 4, 1], '1단계만 열리고 2~5단계는 잠겨 있다');
     await page.click('[data-story="1"]');
     await page.waitForSelector('#story');
     await page.click('#story-skip');

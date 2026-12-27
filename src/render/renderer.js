@@ -1,8 +1,7 @@
 // 화면 그리기: 땅 → 깊이 정렬한 소품·인물 → 밤 조명 합성 → (조명 위) 빛 효과·입자 → 적 눈 → 예고 → 화면 좌표 UI.
 // 예고(빨강 채움·보라 점선·흰 깜빡임)는 어둠과 입자보다 위에, 적의 눈은 입자 위에 그려 항상 읽힌다.
 // v0.12 금빛 귀환·진화·선물 연출은 golden.js, 판 중 사건(장날·손주들)은 festival.js가 맡고 여기서 레이어 순서대로 부른다.
-// v0.13: 밤마다 맵이 다르다(state.world·state.lighthouse). 안개 나루의 강·다리·안개는 ferry.js, 안개 해오라기는 heronArt.js.
-//   나루 땅은 처음 필요할 때(또는 타이틀·결과 화면의 유휴 프레임에 나눠) 굽고, 판 시작 때 적·주민 스프라이트를 예산 안에서 미리 굽는다.
+// v0.13: 마을마다 맵이 다르다(state.world·state.lighthouse). 판 시작 때 적·주민 스프라이트를 예산 안에서 미리 굽는다.
 // v0.18 캐릭터별 무기(피오 반딧불·회전 등불, 다올 얼음·번개, 도담 주인공·포탑·지뢰·토템)는 rosterFx.js가 그린다.
 // v0.21 성장과 10분 한 판: 새 적·거미줄(nightBeasts.js), 전설 무기(legendFx.js), 봉인 상자·부엉이 둥지(sealFx.js), 막 하늘·숨 고르기(actSky.js).
 //   모두 상태가 없으면 아무것도 그리지 않는다(옛 판·실험 판은 그대로). 새 그림 비용은 stats().timing.v21로 따로 잰다.
@@ -26,8 +25,6 @@ import { createThreadFx } from './threadFx.js';
 import { createGrazeFx } from './grazeFx.js';
 import { createPracticeFx } from './practiceFx.js';
 import { createFestivalFx } from './festival.js';
-import { ferryWorldSteps, createFerryFx, FERRY_GEOM } from './ferry.js';
-import { createHeronArt, mistSwirlSprite } from './heronArt.js';
 import { createRosterFx } from './rosterFx.js';
 import { createBestiaryFx } from './bestiaryFx.js';
 import { createArsenalFx } from './arsenalFx.js';
@@ -63,8 +60,6 @@ import { GROWTH_COPY } from '../core/growthCopy.js';
 
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
-// 밤별 적 팔레트(같은 실루엣). 과수원은 비워 둬 v0.12 그림·캐시 키 그대로다.
-const NIGHT_SKINS = { orchard: { moth: undefined, biter: undefined, lump: undefined }, ferry: { moth: 'mist', biter: 'reed', lump: 'mud' } };
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
 // 주인공이 뒤에 서면 가려지는 사물의 [가로 반폭, 높이]
 const HIDE_BOX = { tree: [30, 40], house: [30, 40], fhouse: [30, 40], nest: [30, 40], elder: [70, 120], windmill: [26, 100], pavilion: [48, 70], stall: [36, 34], hay: [20, 26] };
@@ -101,17 +96,15 @@ export function createRenderer(canvas) {
   const particles = createParticles(1600);
   const lighting = createLighting();
   const sprites = createSprites();
-  // 밤(장면)마다 땅·소품·공기·장소 연출이 다르다. 과수원은 바로, 나루는 처음 필요할 때(또는 유휴 프레임에 나눠) 굽는다.
+  // 마을마다 땅 · 소품 · 공기 · 장소 연출(fx)이 다르다
   const orchardWorld = buildWorld();
   const scenes = { orchard: { id: 'orchard', world: orchardWorld, ambience: createAmbience(orchardWorld), fx: null } };
+  const worldOf = night => (scenes[night] || scenes.orchard).world;
   let scene = scenes.orchard;
-  let ferryBuild = null;
-  let skins = NIGHT_SKINS.orchard;
   let garlandFor = null;
   const dawnScene = createDawnScene(y => dawnRoad(y));
   const golden = createGoldenFx({ ctx, camera, particles, sprites });
   const festival = createFestivalFx({ ctx, camera, particles });
-  const heron = createHeronArt({ ctx, camera, particles, sprites, insideX: (x, y) => insideX(x, y) });
   // v0.14 실험: A 빛실 올가미(thread) · B 스침 불꽃(graze). state.thread / state.heat가 없으면(experiment: null) 아무것도 그리지 않는다.
   const strikes = createStrikeFx({ ctx, camera, particles }); // v0.31 한 방의 무게(섬광 · 빛살 · 충격 고리 · 땅 자국)
   const thread = createThreadFx({ ctx, camera, particles, strikes });
@@ -159,18 +152,6 @@ export function createRenderer(canvas) {
   const pushTool = (y, ref, a = 0, b = 0) => pushDraw(y, 18, ref, a, b);
   const pushEvo = (y, ref, a = 0) => pushDraw(y, 19, ref, a);
 
-  // 유휴 프레임 미리 굽기: 밤 첫 프레임에 한꺼번에 구워지던 피오와 나루 소품을 타이틀·결과 화면에서 미리 굽는다.
-  function queueIdleWarm(builtWorld) {
-    const seen = new Set();
-    for (const prop of builtWorld.props) {
-      const frames = prop.kind === 'reeds' ? 8 : 1;
-      const key = `${prop.kind}|${prop.variant}|${prop.lit || 0}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      for (let f = 0; f < frames; f++) sprites.prewarm(prop.kind, f, { variant: prop.variant, lit: prop.lit });
-    }
-    for (let variant = 0; variant < 4; variant++) sprites.prewarm('pboat', 0, { variant });
-  }
   // 주인공 그림(걷는 열두 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 스무 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
   function warmHero(char, look = '', done = null) {
     const jobs = [];
@@ -195,44 +176,23 @@ export function createRenderer(canvas) {
   // 시작 화면에서 고른 캐릭터(main.js가 알려 준다)
   let titleHero = 'pio';
   let titleHeroWarm = '';
-  let titleStep = 'calm'; // 시작 화면에서 고른 단계(main.js titleStep)
+  let titleStep = 'calm'; // 시작 화면에서 고른 단계와 마을(main.js titleStep)
+  let titleNight = 'orchard';
   let titleStepWarm = '';
   let stepNow = 'calm'; // 이 판의 단계(땅 · 나무 · 밤 색: stepLook.js)
 
-  function finishFerry(builtWorld) {
-    ferryBuild = null;
-    queueIdleWarm(builtWorld);
-    scenes.ferry = {
-      id: 'ferry',
-      world: builtWorld,
-      ambience: createAmbience(builtWorld, { mote: '#cfe6ee', ash: ['#e8f4f8', '#9fb8c2'] }),
-      fx: createFerryFx({ ctx, camera, particles, sprites, world: builtWorld }),
-    };
-  }
-  // 계측: 나루 땅을 판 시작에 몰아 구운 시간(ms)
+  // 계측: 땅을 판 시작에 몰아 칠한 시간(ms)
   const buildLog = { sync: 0 };
-  // 밤 장면 고르기: 나루 땅이 아직이면 남은 단계를 지금 끝낸다.
+  // 밤 장면 고르기: 시작 화면을 바로 지나왔으면 남은 땅을 여기서 다 칠한다
   function sceneFor(id, step = 'calm') {
-    if (id !== 'ferry') {
-      const t0 = performance.now();
-      orchardWorld.dress(step);
-      orchardWorld.ready(); // 시작 화면을 바로 지나왔으면 남은 땅을 여기서 다 칠한다
-      buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
-      return scenes.orchard;
-    }
-    if (!scenes.ferry) {
-      const t0 = performance.now();
-      if (!ferryBuild) ferryBuild = ferryWorldSteps();
-      for (;;) {
-        const step = ferryBuild.next();
-        if (step.done) { finishFerry(step.value); break; }
-      }
-      buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
-    }
-    return scenes.ferry;
+    const at = scenes[id] || scenes.orchard;
+    const t0 = performance.now();
+    at.world.dress(step);
+    at.world.ready();
+    buildLog.sync = Math.round((performance.now() - t0) * 10) / 10;
+    return at;
   }
   // 시작 화면에서 쉬는 동안: 판 그림은 그리지 않고, 첫 판에 쓸 것을 조금씩 미리 굽는다(주인공 · 카드에 뜨는 무기 그림 · 주민 · 몹과 보스 · 이펙트).
-  // v0.29: 여기서 굽던 나루 땅은 뺐다(2탄은 아직 못 간다. 가게 되면 sceneFor가 그 자리에서 굽는다)
   let titleWarm = false;
   function idle(dt) {
     clock += dt;
@@ -245,7 +205,7 @@ export function createRenderer(canvas) {
       if (!titleWarm) {
         titleWarm = true;
         for (const bake of kiWarmList()) sprites.prewarm(bake);
-        for (let f = 0; f < MB_STEPS.moth; f++) for (const white of [false, true]) sprites.prewarm('moth', f, { skin: NIGHT_SKINS.orchard.moth, white });
+        for (let f = 0; f < MB_STEPS.moth; f++) for (const white of [false, true]) sprites.prewarm('moth', f, { white });
         for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) {
           sprites.prewarm('villager', f, { variant, moving: false, pose: 'crouch', lit: false });
           sprites.prewarm('villager', f, { variant, moving: true, lit: true });
@@ -262,7 +222,7 @@ export function createRenderer(canvas) {
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
-    if (clock > 0.3) orchardWorld.ready(performance.now() + GROUND_MS);
+    if (clock > 0.3) worldOf(titleNight).ready(performance.now() + GROUND_MS);
   }
   // 바쁜 정도(0~1): 물결·장날·적 밀집 때 1로 다가가며 비필수 입자·탄 잔상을 옅게 해 적이 묻히지 않게 한다.
   let busy = 0;
@@ -349,7 +309,6 @@ export function createRenderer(canvas) {
     dawnScene.reset();
     golden.reset();
     festival.reset();
-    heron.reset();
     thread.reset();
     graze.reset();
     practiceFx.reset();
@@ -374,24 +333,21 @@ export function createRenderer(canvas) {
     stage.reset();
     cineBase.on = false;
     for (const kind of Object.keys(bossSeen)) bossSeen[kind] = null;
-    if (scenes.ferry) scenes.ferry.fx.reset();
+    if (scene.fx) scene.fx.reset();
     garlandFor = null;
   }
 
-  function setMode(next, state, options = {}) {
+  function setMode(next, state) {
     mode = next;
     if (next === 'night' && state) {
       stepNow = stepInfo(state).id;
       scene = sceneFor(state.night && state.night.id, stepNow);
-      skins = NIGHT_SKINS[scene.id] || NIGHT_SKINS.orchard;
     } else if (next === 'title') {
       scene = scenes.orchard;
-      skins = NIGHT_SKINS.orchard;
     }
     resetEffects();
     if (next === 'night' && state) {
       snapCamera(camera, state.player.x, state.player.y - CAMERA_LIFT);
-      if (scene.fx) scene.fx.setWindows(options.nightWindows ?? 0);
       queuePrewarm(state);
       sprites.resetCounters();
     }
@@ -401,9 +357,9 @@ export function createRenderer(canvas) {
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
   function warmMobs() {
     for (const white of [false, true]) {
-      for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { skin: skins.moth, white });
-      for (const variant of [0, 1, 2]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.biter; f++) sprites.prewarm('biter', f, { variant, flip, white, skin: skins.biter });
-      for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white, skin: skins.lump });
+      for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { white });
+      for (const variant of [0, 1, 2]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.biter; f++) sprites.prewarm('biter', f, { variant, flip, white });
+      for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white });
     }
   }
   // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
@@ -451,7 +407,6 @@ export function createRenderer(canvas) {
       for (const color of ['#e6dcff', '#ffe6a0', '#ffc8e0']) { noteSprite(0, color); noteSprite(1, color); }
       for (const color of ['#ffd45a', '#ffe08a', '#fff0c0', '#ffd27a', '#ffb340', '#ffcf7a', '#ffc94a', '#9ff0dc', '#ffe6a0', '#fff4d0', '#e8ff9a']) glowSprite(color);
     });
-    if (scene.id === 'ferry') sprites.prewarm(() => { mistSwirlSprite(); glowSprite('#ffb36a', 32); glowSprite('#cfe4ea'); glowSprite('#bfe6f4'); });
     roster.prewarm(state); // v0.18 캐릭터(도담 몸·설치물, 다올 얼음, 피오 등불)
     bestiary.prewarm(state);
     arsenal.prewarm(state);
@@ -522,8 +477,7 @@ export function createRenderer(canvas) {
     }
     if (state && sig.handle(event, state)) return; // v0.22 머금기·껍데기·우리·성난 보스(evolved는 기록만 하고 golden이 이어 받는다)
     if (state && (golden.handle(event, state) || festival.handle(event, state))) return;
-    // 나루: 해오라기(보스 사건·내리꽂기·안개 숨)와 장소 사건(배다리 풀림·서성임)
-    if (state && (heron.handle(event, state) || (scene.fx && scene.fx.handle(event, state)))) return;
+    if (state && scene.fx && scene.fx.handle(event, state)) return; // 그 마을에만 있는 사건
     // v0.14 실험 사건. 새 동작 금빛(goldMove)은 기존 금빛 귀환 연출(빛기둥·섬광)을 피오 자리에 재사용한다.
     if (event.type === 'goldMove') {
       if (state) golden.handle({ type: 'goldReturn', x: state.player.x, y: state.player.y + 76, tier: 'gold', soft: true }, state);
@@ -705,10 +659,9 @@ export function createRenderer(canvas) {
         addTrauma(camera, 1);
         addFlash(camera, 0.95, '#fff4d0');
         bursts.push({ x: event.x, y: event.y + 20, radius: 760, t: 0, dur: 1.4, tier: 3, echo: false, count: 12, boss: true });
-        dawnScene.prepare(cssWidth, cssHeight, pixelRatio, scene.id === 'ferry' ? 'hill' : 'ferry', bake => sprites.prewarm(bake));
+        dawnScene.prepare(cssWidth, cssHeight, pixelRatio, Boolean(state && state.night.teaser), bake => sprites.prewarm(bake));
         p.burst(event.x, event.y - 50, 110, { kind: 'spark', color: '#ffd27a', speed: 560, life: 1, size: 3.2 });
-        if (!(state && state.boss && state.boss.type === 'heron')) {
-          // 해오라기는 깃털·안개로 흩어진다(heronArt). 잿빛 조각·연기는 장수풍뎅이만.
+        {
           p.burst(event.x, event.y - 50, 90, { kind: 'shard', color: '#6a6266', speed: 380, life: 1.6, size: 3.4, gravity: 70, spin: 7, drag: 1.6, additive: false });
           p.burst(event.x, event.y - 40, 26, { kind: 'smoke', color: 'rgba(70,60,62,0.5)', speed: 160, life: 1.4, size: 18, endSize: 40, additive: false, gravity: -20 });
         }
@@ -726,7 +679,7 @@ export function createRenderer(canvas) {
         if (!stage.homing()) startDawn(state);
         break;
       case 'dawnTeaser':
-        dawnScene.teaser(clock, (event.night || scene.id) === 'ferry' ? 'hill' : 'ferry');
+        dawnScene.teaser(clock);
         break;
       case 'fallen':
         fallenAt = clock;
@@ -741,7 +694,7 @@ export function createRenderer(canvas) {
   const DAWN_CROWD = new Set([2, 4, 5, 7, 11]);
   function dawnRoad(y) {
     const path = scene.world.paths && scene.world.paths[0];
-    if (!path || scene.id === 'ferry') return null;
+    if (!path) return null;
     const worldY = towerY - 54 + (y - cssHeight / 2) / camera.baseZoom;
     let best = path.from;
     for (let t = 0; t <= 1; t += 0.02) {
@@ -799,8 +752,7 @@ export function createRenderer(canvas) {
     if (experimentKill && burstKillsThisFrame <= 24) { thread.onKill(event); graze.onKill(event); roster.onKill(event); bestiary.onKill(event); arsenal.onKill(event); }
     // 터지는 모양 · 조각은 killFx가 몹 몸 색으로 그린다. 여기는 떠오르는 불씨와 주변 빛만
     const size = event.kind === 'lump' ? 2 : event.kind === 'biter' ? 1.3 : 1;
-    const mist = event.kind === 'moth' && skins.moth === 'mist';
-    if (q === 1) p.burst(x, y - 18 * size, n(2 * size), { kind: 'dot', color: mist ? '#bff4f0' : '#ffc46a', speed: 50, life: 0.7, size: 1.6, gravity: -70, additive: false });
+    if (q === 1) p.burst(x, y - 18 * size, n(2 * size), { kind: 'dot', color: '#ffc46a', speed: 50, life: 0.7, size: 1.6, gravity: -70, additive: false });
     if (flashes.length < 12) flashes.push({ x, y, r: (q < 1 ? 34 : 46) * size, life: 0.16, max: 0.16 });
     if (event.kind === 'lump') {
       p.burst(x, y - 20, 4, { kind: 'smoke', color: 'rgba(110,98,112,0.5)', speed: 60, life: 0.8, size: 12, endSize: 20, gravity: -20 });
@@ -882,10 +834,9 @@ export function createRenderer(canvas) {
     if (state) vxHitBeat(state.player.x, state.player.y);
     else vxHitBeat();
     const viewPad = 120;
-    const fx = scene.fx;
     for (const prop of scene.world.props) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
-      pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : prop.kind === 'fhouse' && fx ? fx.houseLit(prop, state) : 0);
+      pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
     pushDraw(towerY + 2, 2, null);
     if (!state) return;
@@ -914,8 +865,7 @@ export function createRenderer(canvas) {
       return;
     }
     const boss = state.boss;
-    // 해오라기는 땅에 있을 때(젖어 기절·부리 박힘·쓰러져 퇴장 시작)만 깊이 정렬, 날 때는 인물 위에 따로 그린다.
-    if (boss && (boss.state !== 'dead' || boss.type === 'heron')) pushDraw(boss.y, 10, boss);
+    if (boss && boss.state !== 'dead') pushDraw(boss.y, 10, boss);
     festival.collect(pushDraw, state);
     roster.collect(pushDraw, state); // v0.18 도담 포탑·토템(type 13)
     bestiary.collect(pushBestiary, state); // v0.19 type 14
@@ -1101,8 +1051,7 @@ export function createRenderer(canvas) {
         drawEnemy(ref);
         break;
       case 10:
-        if (ref.type === 'heron') heron.draw(state, false);
-        else drawBoss(ref);
+        drawBoss(ref);
         break;
       case 11:
         dawnScene.drawItem(ctx, sprites, ref, clock);
@@ -1184,19 +1133,12 @@ export function createRenderer(canvas) {
     return 0;
   }
 
-  // 적이 바라보는 쪽(±1). 나루 배다리 앞에서 서성일 때(stallT) 땅 적은 고개를 좌우로 번갈아 돌린다.
+  // 적이 바라보는 쪽(±1)
   function enemyDir(enemy) {
-    let dir = enemy.kind !== 'moth' && enemy.facing < 0 ? -1 : 1;
-    if (enemy.stallT > 0 && enemy.kind !== 'moth' && Math.floor(enemy.stallT * 5) % 2 === 1) dir = -dir;
-    return dir;
+    return enemy.kind !== 'moth' && enemy.facing < 0 ? -1 : 1;
   }
-  // 서성이는 나방은 제자리에서 파닥이며 오르내린다.
-  function enemyBob(enemy) {
-    return enemy.stallT > 0 && enemy.kind === 'moth' ? Math.sin(clock * 16 + enemy.id) * 2.2 : 0;
-  }
-
   // 맞는 반응(v0.31): 하얗게 번쩍이는 세기는 vfxArt.vxHitState, 밀리고 눌리는 몸짓은 mobGait.mobPose 한 군데서 셈한다.
-  const mobOpts = { turn: 0, flip: false, variant: 0, skin: null, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
+  const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
   function lumpDust(x, y) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
@@ -1221,11 +1163,10 @@ export function createRenderer(canvas) {
     // v0.18 다올 얼음 장판: 언 적은 떨림·날갯짓을 멈춘다(얼음 껍질은 rosterFx가 조명 위에 덧그린다)
     const frozen = enemy.frozenUntil > lastStateT;
     let shake = enemy.state === 'telegraph' && !frozen ? Math.sin(clock * 70) * 1.6 : 0;
-    if (enemy.stallT > 0 && enemy.kind !== 'moth' && !frozen) shake += Math.sin(clock * 22 + enemy.id) * 1.2;
     if (enemy.practice) {
       // v0.15 연습 무리(조는 나방): 느린 날갯짓, 살짝 흐린 몸, 천천히 오르내림. 위협이 아니라 목표로 읽히게.
       const doze = Math.sin(clock * 1.7 + enemy.id * 0.9) * 2.2;
-      sprites.draw(ctx, enemy.kind, enemy.x, enemy.y + doze, { time: clock * 0.22 + enemy.id * 0.31, flip: (enemy.id % 2) === 1, variant: 0, frameRate: 14, skin: skins[enemy.kind], alpha: 0.78 });
+      sprites.draw(ctx, enemy.kind, enemy.x, enemy.y + doze, { time: clock * 0.22 + enemy.id * 0.31, flip: (enemy.id % 2) === 1, variant: 0, frameRate: 14, alpha: 0.78 });
       return;
     }
     // v0.15 빛실에 엉킨 나방은 잘게 떤다(빛 가닥은 threadFx).
@@ -1234,7 +1175,7 @@ export function createRenderer(canvas) {
     if (enemy.burnUntil > lastStateT && Math.random() < 0.35) particles.spawn({ kind: 'spark', x: enemy.x + (Math.random() - 0.5) * enemy.radius, y: enemy.y - enemy.radius * 0.6, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: Math.random() < 0.5 ? '#ffb35c' : '#c9a2ff' });
     const m = mobPose(enemy, enemy.kind, pose, enemyDir(enemy), clock, frozen);
     const x = enemy.x + shake + m.ox;
-    const y = enemy.y + enemyBob(enemy) + m.oy;
+    const y = enemy.y + m.oy;
     if (m.thud && !frozen && busy < 0.8 && isOnScreen(camera, x, y, 10)) lumpDust(x + m.foot * 11, y);
     // v0.21 막 사이 숨 고르기: 물러나는 나방(enemy.retreatUntil)이 흐려진다(위협이 아니게 읽힌다)
     const fade = enemy.kind === 'moth' && enemy.retreatUntil > lastStateT ? mothFade : 1;
@@ -1242,7 +1183,6 @@ export function createRenderer(canvas) {
     mobOpts.turn = m.p;
     mobOpts.flip = m.dir < 0;
     mobOpts.variant = pose;
-    mobOpts.skin = skins[enemy.kind];
     mobOpts.white = false;
     mobOpts.alpha = fade;
     const plain = Math.abs(m.wide - 1) < 0.004 && Math.abs(m.tilt) < 0.01 && Math.abs(m.tall - 1) < 0.004;
@@ -1568,26 +1508,16 @@ export function createRenderer(canvas) {
     festival.addLights(lighting, state);
     for (const stone of state.stones) if (!stone.broken) lighting.add(stone.x, stone.y - 36, 76, 0.85, '#ffcf7a', 0.28);
     const boss = state.boss;
-    if (boss && boss.type === 'heron') heron.addLights(lighting, state);
-    else if (boss && boss.state !== 'dead' && !stage.cue(boss)) lighting.add(boss.x, boss.y - 76, boss.state === 'stun' ? 250 : 206, 0.78, boss.phase2 ? '#ff5a2a' : '#ff7a3a', boss.state === 'stun' ? 0.24 : 0.12);
+    if (boss && boss.state !== 'dead' && !stage.cue(boss)) lighting.add(boss.x, boss.y - 76, boss.state === 'stun' ? 250 : 206, 0.78, boss.phase2 ? '#ff5a2a' : '#ff7a3a', boss.state === 'stun' ? 0.24 : 0.12);
     lighting.dim(1);
     stage.addLights(lighting, state); // v0.27 등장·처치·되찾은 불씨 빛
     // 재덩이 불씨 빛(진흙 덩이도 갈라진 틈의 불씨는 같다)
     for (const enemy of state.enemies) if (enemy.kind === 'lump') lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16);
-    const fx = scene.fx;
-    if (fx) {
-      fx.addLights(lighting, state);
-      // 건넛마을 창(저장된 수 + 새벽에 켜지는 몫)
-      for (const house of scene.world.houses) {
-        const lit = fx.houseLit(house, state);
-        if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 36, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
-      }
-    } else {
-      // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
-      for (const house of scene.world.houses) {
-        const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
-        if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
-      }
+    if (scene.fx) scene.fx.addLights(lighting, state);
+    // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
+    for (const house of scene.world.houses) {
+      const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
+      if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
     }
     scene.ambience.addLights(lighting, camera, clock, stepLook(stepNow).air);
   }
@@ -1597,10 +1527,6 @@ export function createRenderer(canvas) {
   function drawEyes(state) {
     ctx.globalCompositeOperation = 'screen';
     const ember = glowSprite('#ff9a4a', 32);
-    // 물안개 나방은 배의 불씨 대신 차가운 물빛으로 빛난다(눈은 그대로 두 개가 발광).
-    const mist = skins.moth === 'mist';
-    const mothGlow = mist ? glowSprite('#9fe8e6', 32) : ember;
-    const mothEye = mist ? 'mothMist' : 'moth';
     const biterGlow = glowSprite('#d050e0', 32);
     const hot = glowSprite('#fff0f6', 32);
     const flameGlow = glowSprite('#ffa040', 32);
@@ -1622,12 +1548,12 @@ export function createRenderer(canvas) {
       const ly = at.y * art;
       const dir = m.dir;
       const ex = enemy.x + m.ox + dir * (lx * Math.cos(m.tilt) - ly * Math.sin(m.tilt));
-      let ey = enemy.y + m.oy + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt) + enemyBob(enemy);
+      let ey = enemy.y + m.oy + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt);
       if (enemy.practice) {
         // 조는 연습 나방: drawEnemy와 같은 느린 오르내림, 배의 불씨는 옅게, 눈은 감는다(아래).
         ey += Math.sin(clock * 1.7 + enemy.id * 0.9) * 2.2;
         ctx.globalAlpha = 0.28;
-        ctx.drawImage(mothGlow, ex - 7, ey + 4, 14, 14);
+        ctx.drawImage(ember, ex - 7, ey + 4, 14, 14);
         ctx.globalAlpha = 1;
       } else if (enemy.kind === 'moth') {
         const fadeM = enemy.retreatUntil > state.t ? mothFade : 1;
@@ -1648,7 +1574,7 @@ export function createRenderer(canvas) {
           ctx.drawImage(flameGlow, ex - 14, ey - 6, 28, 28);
         }
         ctx.globalAlpha = 0.45 * fadeM;
-        ctx.drawImage(mothGlow, ex - 7, ey + 4, 14, 14);
+        ctx.drawImage(ember, ex - 7, ey + 4, 14, 14);
         ctx.globalAlpha = fadeM;
       } else if (enemy.kind === 'biter') {
         // 꼬리물이: 어둠 속에서도 길쭉한 몸이 자홍 테두리로 희미하게 읽힌다(나방의 둥근 불씨와 구별).
@@ -1660,7 +1586,7 @@ export function createRenderer(canvas) {
         ctx.drawImage(ember, ex - 20, ey - 12, 40, 40);
         ctx.globalAlpha = 1;
       }
-      const eyeLook = MB_EYES[enemy.kind === 'moth' ? mothEye : enemy.kind];
+      const eyeLook = MB_EYES[enemy.kind === 'moth' ? 'moth' : enemy.kind];
       if (enemy.sleep > 0 || enemy.practice) {
         // 합창 자장가로 잠든 적·조는 연습 나방: 눈을 감은 채(가는 빛줄 두 개) 희미하게 빛난다.
         const eye = mbEyeSprite(eyeLook, true, deepEyes);
@@ -1687,8 +1613,7 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     const boss = state.boss;
-    if (boss && boss.type === 'heron') heron.drawEyes(state);
-    else if (boss && boss.state !== 'dead') {
+    if (boss && boss.state !== 'dead') {
       ctx.globalCompositeOperation = 'source-over';
       drawBossGlow(ctx, 'beetle', baPoseFor(boss)); // 불씨·눈·불의 날개(조명 위)
       if (boss.state === 'stun') {
@@ -1751,16 +1676,6 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(hazard.x, hazard.y, hazard.r * (0.15 + k * 0.85), 0, TAU);
       ctx.fill();
-      if (hazard.kind === 'mist') {
-        // 안개 숨: 예고 문법(빨간 채움·테두리)은 그대로 두고, 차오르는 원 위에 안개 소용돌이를 얹어 "안개"로 읽히게 한다.
-        const rr = hazard.r * (0.25 + k * 0.85);
-        ctx.save();
-        ctx.translate(hazard.x, hazard.y);
-        ctx.rotate(clock * 1.6 + hazard.x * 0.01);
-        ctx.globalAlpha = 0.35 + k * 0.45;
-        ctx.drawImage(mistSwirlSprite(), -rr, -rr, rr * 2, rr * 2);
-        ctx.restore();
-      }
       // 차오르는 가장자리 한 줄, 그리고 먹 밑줄 위의 굵은 테: 밝은 이펙트 위에서도 어디까지인지 보인다
       ctx.strokeStyle = 'rgba(255,150,130,0.8)';
       ctx.lineWidth = 2;
@@ -1806,8 +1721,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     const boss = state.boss;
-    if (boss && boss.type === 'heron') heron.drawTelegraph(state, blinkOn);
-    else if (boss && boss.state === 'telegraph') {
+    if (boss && boss.state === 'telegraph') {
       const k = clamp(1 - boss.timer / boss.telegraphMax, 0, 1);
       const final = boss.timer < TELEGRAPH_FLASH;
       const length = boss.chargeLength;
@@ -1869,12 +1783,10 @@ export function createRenderer(canvas) {
       if (!hazard.resolved && Math.abs(pl.x - hazard.x) < hazard.r + 10 && Math.abs(pl.y - hazard.y) < hazard.r + 10) { hidden = true; break; }
     }
     const boss = state.boss;
-    const heronBoss = Boolean(boss && boss.type === 'heron');
-    if (!hidden && heronBoss && heron.hidesPlayer(state)) hidden = true;
     if (!hidden && moveFx.hidesPlayer(state)) hidden = true;
     if (!hidden && beasts.hidesPlayer(state)) hidden = true; // v0.21 심지 고리·돌진 띠·실 당기기 띠·왕거미 몸
-    if (!hidden && !heronBoss && boss && boss.state !== 'dead' && Math.abs(pl.x - boss.x) < 90 && pl.y < boss.y + 10 && boss.y - pl.y < 120) hidden = true;
-    if (!hidden && !heronBoss && boss && boss.state === 'telegraph') {
+    if (!hidden && boss && boss.state !== 'dead' && Math.abs(pl.x - boss.x) < 90 && pl.y < boss.y + 10 && boss.y - pl.y < 120) hidden = true;
+    if (!hidden && boss && boss.state === 'telegraph') {
       // 돌진 예고 띠 안쪽인지(띠 좌표계로 변환)
       const dx = pl.x - boss.x;
       const dy = pl.y - (boss.y - 20);
@@ -2129,11 +2041,10 @@ export function createRenderer(canvas) {
         // 자리가 정해진 말풍선(예: 금빛 귀환 때 등대 위)은 그 자리에 띄운다.
         // 새벽 장면의 말풍선(예: 누리 "저 강 건너도 불이 꺼졌대")은 등대 앞 모임에 선 그 주민 위에 띄운다.
         const caged = bubble.named === 'nuri' && state.boss && state.boss.state !== 'dead';
-        const basket = caged && state.boss.type === 'heron' ? heron.basket() : null;
         const owner = bubble.x != null
           ? { x: bubble.x, y: bubble.y + 50 }
           : caged
-            ? (basket ? { x: basket.x, y: basket.y + 14 } : { x: state.boss.x, y: state.boss.y - 120 })
+            ? { x: state.boss.x, y: state.boss.y - 120 }
             : (state.line.find(villager => villager.named === bubble.named) || state.lost.find(villager => villager.named === bubble.named)
               || (dawnScene.active() ? dawnScene.figure(bubble.named) : null));
         if (!owner) continue;
@@ -2216,7 +2127,7 @@ export function createRenderer(canvas) {
     }
     const boss = state.boss;
     const act = state.actBoss && state.director ? state.director.actBossRef : null; // 1 · 2막 보스도 화면 밖이면 가리킨다(카메라는 주인공만 따라간다)
-    if (boss && boss.state !== 'dead') items.push({ look: 'boss', x: boss.x, y: boss.y - (boss.type === 'heron' ? heron.altitude() + 20 : 40), color: '#ff5a4a' });
+    if (boss && boss.state !== 'dead') items.push({ look: 'boss', x: boss.x, y: boss.y - 40, color: '#ff5a4a' });
     else if (act && !act.dead) items.push({ look: 'boss', x: act.x, y: act.y - 40, color: '#ff5a4a' });
     // v0.21 §5.1 봉인 도둑 부엉이: 화면 밖에서 오는 쪽을 주황으로 맥동해 가리킨다(떠나는 도둑은 빼고)
     for (const enemy of state.enemies) {
@@ -2348,7 +2259,7 @@ export function createRenderer(canvas) {
     const cine = stage.view();
     bossShot = cine.on && cine.follow > 0.25;
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
-    const dawnShot = night && dawnScene.active() && !scene.fx ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
+    const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
     zoomCamera(camera, night ? cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) : 1);
     // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
     if (Boolean(dawnShot) !== dawnSharp) {
@@ -2404,11 +2315,7 @@ export function createRenderer(canvas) {
       if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
       festival.update(dt, state);
-      heron.update(dt, state);
-      if (scene.fx) {
-        scene.fx.setWindows(options.nightWindows ?? 0);
-        scene.fx.update(dt, state);
-      }
+      if (scene.fx) scene.fx.update(dt, state);
       // 장날 등불 줄은 예고(130초) 때 미리 굽는다(140초 시작 프레임이 튀지 않게).
       if (event && event.id === 'market' && event.stage === 'announce' && garlandFor !== event) {
         garlandFor = event;
@@ -2419,13 +2326,8 @@ export function createRenderer(canvas) {
     if (night) {
       const pl = state.player;
       if (dawnK > 0) {
-        // 깬 순간: 카메라가 등대 앞에서 기뻐하는 주인공에게 다가간다(dawn.js shot). 나루는 배다리(해오라기의 등불)와 건넛마을을 함께 담는다
+        // 깬 순간: 카메라가 등대 앞에서 기뻐하는 주인공에게 다가간다(dawn.js shot)
         if (dawnShot) updateCamera(camera, dawnShot.x, dawnShot.y, dt, 9);
-        else {
-          const lh = state.lighthouse;
-          const m = clamp(dawnK * 1.5, 0, 1);
-          updateCamera(camera, lerp(pl.x, (lh.x + FERRY_GEOM.pontoonX) / 2 + 10, m), lerp(pl.y - CAMERA_LIFT, FERRY_GEOM.bottom, m), dt);
-        }
       } else if (fallenAt >= 0 && state.lighthouse.hp <= 0) {
         updateCamera(camera, towerX, towerY - 60, dt); // 등대가 꺼져서 졌으면 등대를 보여 준다
       } else {
@@ -2452,9 +2354,7 @@ export function createRenderer(canvas) {
     scene.world.drawGround(ctx, camera);
     lap('ground');
     if (night && scene.fx) {
-      // 나루: 흐르는 물결·안개 띠·다리(모두 인물 아래). 적과 예고는 그 위에 그려 안개가 판을 가리지 않는다.
-      scene.fx.drawUnder(state);
-      heron.drawShadow(state);
+      scene.fx.drawUnder(state); // 그 마을의 땅 위(인물 아래)
       lap('water');
     }
     particles.draw(ctx, 'under');
@@ -2482,19 +2382,16 @@ export function createRenderer(canvas) {
     lap('collect');
     for (let i = 0; i < drawCount; i++) drawItem(drawPool[i], state, night && !fight); // 싸움이 끝나면 몸만(보호막 · 고리 없이)
     if (night) stage.drawBody(); // v0.27 처치 중인 보스 몸
-    if (night && state.boss && state.boss.type === 'heron') heron.draw(state, true); // 나는 해오라기는 인물·소품 위
-    if (night && scene.fx && dawnK > 0) heron.drawDawn(scene.fx.dawnTime(), scene.fx.pontoonLamp(), () => scene.fx.lanternDropped());
     lap('sprites');
 
-    // 밤 조명(나루는 어둠 색이 조금 더 물빛이다)
-    // v0.29: 땅을 밝고 또렷하게 다시 그려서 어둠 막은 옅어졌다(0.8 → 0.46). 옛 어둠은 등불 밖의 그림을 다 지웠다. 나루는 옛 땅이라 그대로 둔다
-    const baseDark = night && scene.fx ? 0.8 : 0.46;
+    // 밤 조명. v0.29: 땅을 밝고 또렷하게 다시 그려서 어둠 막은 옅어졌다(0.8 → 0.46). 옛 어둠은 등불 밖의 그림을 다 지웠다
+    const baseDark = 0.46;
     let darkness = night ? baseDark : 0.4;
-    let tint = night && scene.fx ? '#061420' : '#050a18';
+    let tint = '#050a18';
     if (night) {
       addLights(state);
       // v0.21 막 하늘: 1막은 그대로, 2막은 짙은 남색, 3막은 붉은 기운이 도는 보랏빛(막이 바뀌면 2.5초 동안 섞는다)
-      const sky = actSky.shade(state, Boolean(scene.fx));
+      const sky = actSky.shade(state);
       stepFx.tint(state, sky); // v0.27 단계마다 밤 색이 다르다(꺼져 가는 밤은 등대 불빛만큼 어두워진다)
       darkness = lerp(baseDark + sky.dark, baseDark * 0.78, ashTurn);
       let tr = sky.r;
@@ -2504,12 +2401,14 @@ export function createRenderer(canvas) {
       if (bestiary.deepNight(state)) {
         darkness = Math.min(0.9, darkness + 0.035);
         // 1막은 v0.20 그대로(남보라), 2·3막은 막 색이 바뀐 만큼 그 위에 얹는다
-        if (scene.fx) { tr = 11; tg = 11; tb = 44; } else { tr = 16 + (tr - 5) * 0.6; tg = 8 + (tg - 10) * 0.6; tb = 38 + (tb - 24) * 0.6; }
+        tr = 16 + (tr - 5) * 0.6;
+        tg = 8 + (tg - 10) * 0.6;
+        tb = 38 + (tb - 24) * 0.6;
       }
       if (dawnK > 0) {
         // 새벽: 어둠 막 자체가 남색 → 복숭앗빛으로 바뀌며 옅어진다(추가 전체 화면 합성 없이 따뜻해진다).
         // v0.21: 지금 막의 어둠 색(3막이면 붉은 보랏빛)에서 이어서 바뀐다.
-        darkness = lerp(darkness, scene.fx ? 0.2 : 0.07, dawnK);
+        darkness = lerp(darkness, 0.07, dawnK);
         tr = lerp(tr, 210, dawnK);
         tg = lerp(tg, 120, dawnK);
         tb = lerp(tb, 80, dawnK);
@@ -2695,23 +2594,25 @@ export function createRenderer(canvas) {
     resize,
     setMode,
     setTitleHero(char) { titleHero = char || 'pio'; },
-    // 시작 화면에서 고른 단계: 그 단계의 땅을 미리 칠해 둔다(다 못 칠했으면 판을 시작할 때 마저 칠한다)
-    setTitleStep(id) {
+    // 시작 화면에서 고른 밤: 그 마을의 그 단계 땅을 미리 칠해 둔다(다 못 칠했으면 판을 시작할 때 마저 칠한다)
+    setTitleStep(id, night = 'orchard') {
       titleStep = id || 'calm';
-      orchardWorld.dress(titleStep);
+      titleNight = night;
+      worldOf(night).dress(titleStep);
     },
-    // 단계 소개 화면이 떠 있는 동안 ms만큼씩 그 단계의 땅과 새 몹을 준비한다. 다 됐으면 true
-    prepare(ms, id) {
+    // 밤 소개 화면이 떠 있는 동안 ms만큼씩 그 땅과 새 몹을 준비한다. 다 됐으면 true
+    prepare(ms, id, night = 'orchard') {
       const until = performance.now() + ms;
       titleStep = id;
-      orchardWorld.dress(id);
-      return orchardWorld.ready(until);
+      titleNight = night;
+      worldOf(night).dress(id);
+      return worldOf(night).ready(until);
     },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,
     get world() { return scene.world; },
     night: () => scene.id,
-    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), ferryBuilt: Boolean(scenes.ferry), ferryBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22, look: heroLook }),
+    stats: () => ({ particles: particles.count(), sprites: sprites.size(), pending: sprites.pending(), builds: sprites.counters(), lights: lighting.count(), groundBuild: buildLog, busy: Math.round(busy * 100) / 100, cam: { x: camera.x, y: camera.y, zoom: camera.zoom, w: camera.viewW, h: camera.viewH, ox: camera.offsetX, oy: camera.offsetY }, timing: Object.fromEntries(Object.entries(timing).map(([k, v]) => [k, Math.round(v * 100) / 100])), raw: { ...timingRaw }, v22: lastV22, look: heroLook }),
   };
 }

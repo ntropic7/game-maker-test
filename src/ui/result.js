@@ -1,5 +1,5 @@
 // 결과 화면·시작 화면 조각(순수 함수). 이벤트 연결과 스크롤은 ui.js가 맡는다.
-// v0.19 1탄 완성판: 캐릭터가 곧 출발 단추다(피오 탄막 · 다올 장판 · 도담 설치). 2탄 안개 나루는 "준비 중"(잠김).
+// v0.19 1탄 완성판: 캐릭터가 곧 출발 단추다(피오 탄막 · 다올 장판 · 도담 설치).
 // v0.21 결과 화면(설계 §6)은 위에서 아래로, 그리고 이 차례로 차오른다:
 //   얼마나 갔나(막 · 시간) → 받은 엽전(항목별로 하나씩) → 마을 식구 +N · 열린 건물 → 찾은 봉인 → 랭크 도장 → 다음 목표 한 줄
 //   그 아래 진 까닭 한 줄 · 도전 과제 · 새로 발견 · 이번 판 가방 · 무기별 처치 · 상자·등롱 · 도감 · 질문.
@@ -13,7 +13,7 @@ import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
 import { uiCount, uiEsc, uiGx, uiItemIcon, uiItemIconName, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartShopRow } from './startShop.js';
-import { uiAchieveNew, uiStepPick, uiStepName, uiStepGain, uiStepHard, uiStepUpBlock } from './meta.js';
+import { uiAchieveNew, uiNodeName, uiStepPick, uiStepName, uiStepGain, uiStepHard, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
@@ -99,11 +99,11 @@ export function uiLastChar(profile) {
   return 'pio';
 }
 
-// 출발 단추 데이터: 언제나 1탄(과수원). 다올·도담은 실험 id를 넘기고, 처음 하는 캐릭터면 설명 카드를 먼저 연다(data-intro).
+// 출발 단추 데이터: 고른 밤(마을). 다올·도담은 실험 id를 넘기고, 처음 하는 캐릭터면 설명 카드를 먼저 연다(data-intro).
 export function uiStartData(id, profile, path, opts = {}) {
   const char = uiCharById(id);
   const fresh = Boolean(char.exp) && !uiCharRecord(profile, char.id).runs;
-  const night = opts.night === 'ferry' ? 'ferry' : 'orchard';
+  const night = opts.night || 'orchard';
   return `data-night="${night}" data-path="${path}" data-char="${char.id}"${char.exp ? ` data-experiment="${char.exp}"` : ''}${fresh ? ' data-intro="1"' : ''}${opts.step ? ` data-step="${opts.step}"` : ''}`; // v0.27 스테이지 단계
 }
 
@@ -130,7 +130,7 @@ export function uiCharTiles(profile, selected) {
 // opts: night(고른 밤) · step(고른 단계, v0.27) · cart(담은 시작 아이템, v0.32). 차례: 캐릭터 한 줄 → 시작 아이템 → 단계 고르기 → 출동
 export function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
-  const night = opts.night === 'ferry' ? 'ferry' : 'orchard';
+  const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
   const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
@@ -306,7 +306,7 @@ export function uiResultActions(played, profile, opts = {}) {
   const R = GROWTH_COPY.result;
   const char = uiCharById(played);
   const buy = Math.max(0, Math.round(Number(opts.canBuy) || 0));
-  const again = opts.stepUp && opts.step ? `${opts.step}단계 출동` : R.again;
+  const again = opts.stepUp && opts.step ? `${uiNodeName(opts.night, opts.step)} 출동` : R.again;
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
   return `<div class="result-actions with-copy" id="char-go">
       ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
@@ -615,6 +615,6 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${record ? '' : codex}
         ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}
       </div>
-      ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { night: summary.night, step: r.stepUp && r.stepUp.opened ? r.stepUp.opened : uiSummaryStep(summary), stepUp: Boolean(r.stepUp && r.stepUp.opened), canBuy })}
+      ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;
 }

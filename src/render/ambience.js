@@ -6,7 +6,7 @@ import { createRng } from '../core/rng.js';
 import { glowSprite } from './particles.js';
 import { isOnScreen } from './camera.js';
 
-// look(v0.13): 밤마다 공기 색을 바꾼다. 나루는 떠오르는 불티 대신 옅은 물안개 알갱이, 재 대신 안개 방울.
+// look(v0.13): 마을마다 공기 색을 바꾼다(떠오르는 불티 · 내리는 재).
 export function createAmbience(world, look = {}) {
   const moteColor = look.mote || '#ffb45a';
   const ashColors = look.ash || ['#ffb070', '#8a8488'];

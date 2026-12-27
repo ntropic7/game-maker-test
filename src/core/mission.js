@@ -6,7 +6,7 @@ import { RANK, BEACON } from './config.js';
 import { emit } from './run.js';
 import { rescueGoalFor, rankScoreFor } from './difficulty.js';
 
-// 첫 판 60 · 과수원 90(v0.21 10분 판) · 나루 MISSION.ferryGoal(50) · 깊은 밤 + DIFFICULTY.deep.goalAdd(15, difficulty.js)
+// 첫 판 60 · 과수원 90(v0.21 10분 판) · 깊은 밤 + DIFFICULTY.deep.goalAdd(15, difficulty.js)
 export function missionGoal(state) {
   return rescueGoalFor(state);
 }

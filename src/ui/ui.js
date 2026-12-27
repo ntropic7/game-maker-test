@@ -3,7 +3,7 @@
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
-import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, stepOpen } from '../save.js';
+import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, roadNext, stepOpen, stepUnlocked } from '../save.js';
 import { uiOpenStory, uiStoryBook, uiStoryBookPaint, uiStoryPick } from './story.js';
 import { UI_STORY_LABEL } from './storyText.js';
 import { EVENTS, TIMELINE, NIGHTS, START_SHOP } from '../core/config.js';
@@ -25,7 +25,7 @@ import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFin
 import { uiCount, uiCountShort, uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
 import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStepIntroHtml } from './stepIntro.js';
-import { uiStageOpen, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
+import { uiNodeName, uiStageOpen, uiStepVillage, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
 import { uiStartShopRow, uiStartShopBody } from './startShop.js';
 import { uiVillageMount } from './village.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
@@ -62,7 +62,7 @@ const UI_REMARKS = {
   dodam: ['등대에 대포 달아 놨다.', '과수원 동쪽'],
   rang: ['북 치면서 기다릴게!', '과수원 서쪽'],
   nuri: ['이번엔 안 잡혀갈게!', '장수풍뎅이 등 위'],
-  neoul: ['또 놀러 오세요!', '강 건너 나루'],
+  neoul: ['또 놀러 오세요!', '갯마을 뱃사공'],
 };
 // 경고 띠(물결 예고·우두머리·중간 보스·보스 예고·등대 위험): 힌트 띠 자리에 짧게 한 줄. 문장은 작가 문서(afterlight-v019-new-copy.md) 그대로.
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
@@ -112,7 +112,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'midbossWarning': return event.kind === 'queenSpider'
       ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
       : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
-    case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss === 'heron' ? 'heron' : 'beetle') };
+    case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
@@ -139,10 +139,10 @@ const uiChestLandMs = gold => Math.round(((gold ? AUDIO_CHEST.spinGold : AUDIO_C
 // 새벽 바: 보스 표식까지가 밤(달→보스), 보스 체력이 줄면 나머지가 해까지 차오른다.
 const UI_BOSS_MARK = 0.84;
 // ── v0.22 막 보스와 막 막대(설계 §3.1 · §12.3) ──
-// 막 보스 그림 · 이름(hud.actBoss.kind): 1막 왕밤송이 · 2막 왕거미 · 3막 장수풍뎅이(나루는 해오라기)
-const UI_ACT_BOSS_ICON = { kingBurr: 'burr', burr: 'burr', queenSpider: 'queenSpider', beetle: 'beetle', heron: 'heron' };
+// 막 보스 그림 · 이름(hud.actBoss.kind): 1막 왕밤송이 · 2막 왕거미 · 3막 장수풍뎅이
+const UI_ACT_BOSS_ICON = { kingBurr: 'burr', burr: 'burr', queenSpider: 'queenSpider', beetle: 'beetle' };
 const uiActBossIcon = kind => uiIconOr(UI_ACT_BOSS_ICON[kind] || kind || 'beetle', 'crown');
-// v0.29 보스 막대의 얼굴: 판에서 만난 그 그림(해오라기처럼 그림이 없으면 아이콘)
+// v0.29 보스 막대의 얼굴: 판에서 만난 그 그림(그림이 없으면 아이콘)
 const uiBossFace = kind => {
   const art = cdxPicture(kind);
   return art ? `<img src="${art}" alt="" draggable="false">` : uiActBossIcon(kind);
@@ -157,7 +157,7 @@ const uiActBossName = kind => UI_BOSS_NAME[kind] || MONSTER_NAMES[kind] || (kind
 const UI_ACT_GATE = { 1: 'kingBurr', 2: 'queenSpider', 3: 'beetle' };
 const uiClamp01 = value => Math.max(0, Math.min(1, Number(value) || 0));
 // hud.night { act, acts, actProgress, bossAlive }(옛 hud.night { id, name }과 같은 칸에 얹힌다)가 막 막대 모양이면 그 값, 아니면 null.
-// 막이 하나뿐인 밤(나루: acts 1)은 옛 새벽 바(물결 · 우두머리 표식, 사건 "?", 해오라기 표식)를 그대로 쓴다 — 칸 하나짜리 막 막대는
+// 막이 하나뿐인 밤(acts 1)은 옛 새벽 바(물결 · 우두머리 표식, 사건 "?")를 그대로 쓴다 — 칸 하나짜리 막 막대는
 // 보여 줄 것이 없고, 막 문 한 줄("다음 막")도 맞지 않는다
 function uiNightActsOf(s) {
   const n = s && s.night && typeof s.night === 'object' ? s.night : null;
@@ -460,7 +460,6 @@ export function createUI(root, handlers) {
   function lineSub(s) {
     const ev = s.event;
     if (ev && ev.id === 'grandkids' && ev.stage === 'active' && ev.kidsTotal) return `kids:${ev.kidsFound || 0}/${ev.kidsTotal}`;
-    if (s.crossings && s.crossings.some(item => item.id === 'pontoon' && !item.open)) return 'bridge:closed';
     const now = performance.now();
     if (now - run.followAt >= UI_FOLLOW_MS) {
       run.followAt = now;
@@ -471,7 +470,7 @@ export function createUI(root, handlers) {
   }
 
   function lineLabel(s, sub) {
-    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 적 ${sub.slice(7)}` : sub === 'bridge:closed' ? ', 나무다리 닫힘' : '';
+    const extra = sub.startsWith('kids:') ? `, 손주 ${sub.slice(5)}` : sub.startsWith('follow:') ? `, 적 ${sub.slice(7)}` : '';
     const seals = Array.isArray(s.seals) ? s.seals.filter(Boolean).length : 0;
     return `줄 ${s.line}명, 최대 ${s.lineMax}명${extra}${seals ? `, ${uiFill(GROWTH_COPY.seal.chipAria, { n: seals })}` : ''}`;
   }
@@ -576,9 +575,6 @@ export function createUI(root, handlers) {
       } else if (value.startsWith('follow:')) {
         el.className = 'lp-sub follow';
         el.innerHTML = `<i class="ls-eyes" aria-hidden="true">${UI_EYES}</i><b>${value.slice(7)}</b>`;
-      } else if (value === 'bridge:closed') {
-        el.className = 'lp-sub bridge';
-        el.innerHTML = `<i class="ls-icon" aria-hidden="true">${icon('bridge')}</i><span>나무다리</span><i class="ls-x" aria-hidden="true">${icon('cross')}</i>`;
       } else {
         el.innerHTML = '';
       }
@@ -833,7 +829,6 @@ export function createUI(root, handlers) {
     set('bossKind', bossKind, value => {
       const glyph = uiActBossIcon(value);
       $('#dawn-boss').innerHTML = glyph;
-      $('#dawn-boss').classList.toggle('heron', value === 'heron');
       $('#boss-icon').innerHTML = uiBossFace(value);
       $('#boss-row').dataset.boss = value;
     });
@@ -1648,7 +1643,7 @@ export function createUI(root, handlers) {
 
   // ── 시작 화면 = 등대 마을. 튜토리얼 뒤에는 캐릭터 고르기(세 칸) → 그 캐릭터의 출발 단추 → 스테이지 줄 → 도감 줄 ──
   function showTitle(profile) {
-    // 너울은 나루가 열렸거나 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
+    // 너울은 갯마을에서 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
     const people = profile.met?.neoul ? UI_VILLAGE_ORDER : UI_VILLAGE_ORDER.filter(id => id !== 'neoul');
     const lit = profile.windows ?? windowsLit(profile.totalRescued);
     const soundOn = Boolean(profile.settings.music || profile.settings.sfx);
@@ -1658,9 +1653,9 @@ export function createUI(root, handlers) {
     if (!titleChar) titleChar = uiLastChar(profile);
     handlers.onTitleChar?.(titleChar);
     lastProfile = profile;
-    // v0.20(M2) 고른 밤이 잠겼으면 되돌린다. v0.27 단계: 프로필에 저장된 것(새 단계가 열리면 save.applyRun이 그 단계로 옮겨 둔다)
-    if (!uiStageOpen(profile, titleNight)) titleNight = 'orchard';
-    titleStep = Math.min(stepOpen(profile, titleNight), profile.steps?.[titleNight]?.sel || 1);
+    // v0.27 단계 · v0.33 마을: 프로필에 저장된 것(길의 다음 칸이 열리면 save.applyRun이 그 칸으로 옮겨 둔다)
+    titleNight = uiStageOpen(profile, profile.night) ? profile.night : 'orchard';
+    titleStep = Math.max(1, Math.min(stepOpen(profile, titleNight), profile.steps?.[titleNight]?.sel || 1));
     cart = startCartFit(profile, cart); // 마을에서 엽전을 쓰고 왔으면 못 사게 된 것을 뺀다
     const startOpts = () => ({
       night: titleNight,
@@ -1769,18 +1764,24 @@ export function createUI(root, handlers) {
         }, info) : null);
       });
       bindStartShop(titleChar); // v0.32 시작 아이템
-      // v0.27 단계 칸: 누르면 고르기만(main이 저장). 잠긴 칸은 여는 법 한 줄
-      screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
-        const step = Number(node.dataset.step);
-        if (step > stepOpen(profile, titleNight)) {
-          showToast(`${step - 1}단계를 먼저 클리어하세요`);
+      // v0.27 단계 칸 · v0.33 길판: 누르면 고르기만(main이 저장). 잠긴 칸은 여는 법 한 줄
+      const pickNode = (night, step, focus) => {
+        if (!stepUnlocked(profile, night, step)) {
+          const next = roadNext(profile);
+          showToast(`${uiNodeName(next.night, next.step)}를 먼저 클리어하세요`);
           return;
         }
+        titleNight = night;
         titleStep = step;
-        handlers.onStep?.(titleNight, step);
+        handlers.onStep?.(night, step);
         renderStart();
-        uiFocus($(`#step-${step}`));
+        uiFocus($(focus));
+      };
+      screen.querySelectorAll('#step-row [data-step]').forEach(node => node.addEventListener('click', () => {
+        const step = Number(node.dataset.step);
+        pickNode(uiStepVillage(profile, step, titleNight), step, `#step-${step}`);
       }));
+      screen.querySelectorAll('#step-row [data-stage]').forEach(node => node.addEventListener('click', () => pickNode(node.dataset.stage, titleStep, `#stage-${node.dataset.stage}`)));
     };
     const renderStart = () => {
       $('#char-start').innerHTML = uiStartBlock(profile, titleChar, startOpts());
@@ -1847,13 +1848,13 @@ export function createUI(root, handlers) {
   }
   // v0.32 단계 소개(stepIntro.js): 단계가 바뀐 첫 판 앞에 뜬다. 닫는 것은 main.js(땅을 다 칠하고 읽을 틈도 지났을 때, 누르면 읽을 틈은 건너뛴다)
   let introduced = 0; // 이번 판에서 소개한 단계: 판 안의 이름표는 다시 띄우지 않는다
-  function showStepIntro(step, onTap) {
+  function showStepIntro({ night, step }, onTap) {
     hideStepIntro();
     introduced = step;
     const sheet = document.createElement('section');
     sheet.className = 'step-intro';
     sheet.id = 'step-intro';
-    sheet.innerHTML = uiStepIntroHtml(step);
+    sheet.innerHTML = uiStepIntroHtml(night, step);
     sheet.addEventListener('pointerdown', event => { event.preventDefault(); onTap(); });
     root.append(sheet);
   }
@@ -1865,7 +1866,7 @@ export function createUI(root, handlers) {
     const seen = handlers.storySeen?.() || {};
     openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name), origin });
     uiStoryBookPaint(codex);
-    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(Number(row.dataset.story), seen), 'replay', () => uiFocus(row))));
+    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(row.dataset.night, Number(row.dataset.story), seen), 'replay', () => uiFocus(row))));
   }
 
   function uiTitleTools(firstNight) {

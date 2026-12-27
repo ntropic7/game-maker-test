@@ -3,7 +3,6 @@
 // afterlight-v019-stage1.md 5~7절(v0.19 1탄)을 따른다.
 // 일부러 소리를 내지 않는 사건: shotHit(enemyHit이 대신), light·runEnd·enemySpawned·clusterAppeared·villagerHiding·tutorial(화면 연출로 충분),
 // slam(같은 프레임의 hazardImpact가 대신), bankResult·tip·nearMiss(배너·팁 글자), hurtPulse·hazardFizzle(화면 연출),
-// telegraph kind 'plunge'(같은 순간의 heronTelegraph가 대신). previewHide는 소리 없이 예고 접근 상태만 갱신한다.
 // v0.19: spineHit(같은 순간 playerHit cause 'spine'이 '콕'을 낸다), chestOpened 뒤 UI 룰렛(소리는 AUDIO_CHEST 길이에 맞춰 스스로 멈춘다).
 const SOUND = {
   shot: 'shoot',
@@ -150,16 +149,6 @@ const SOUND = {
   dawnBlocked: 'dawnBlocked',
   kidHome: 'kidHome',
   dawnTeaser: 'dawnTeaser',
-  // v0.13 안개 나루
-  heronTelegraph: 'heronTelegraph',
-  heronPlunge: 'heronPlunge',
-  heronSoaked: 'heronSoaked',
-  heronRise: 'heronRise',
-  mistBreath: 'mistBreath',
-  enemyStalled: 'stall',
-  crossingClosed: 'crossingClosed',
-  crossingOpened: 'crossingOpened',
-  songCharge: 'songCharge',
   nightUnlocked: 'nightUnlocked', // 결과 화면에서 main.js가 보내는 가짜 사건 {type:'nightUnlocked', id}
   // v0.14 핵심 재미 실험(docs/design/afterlight-v014-experiments.md 4절). 실험 A 빛실 올가미, 실험 B 스침 불꽃.
   // emberRingEnd는 소리 없이 둔다(불씨 고리는 시작에 작게만 울리고 조용히 꺼진다). bossWrapped의 기절은 아래 playCue가 이어 붙인다.
@@ -333,29 +322,10 @@ const STAGE_PULSE = {
   midbossWarning: [3, 8],
 };
 
-// 안개 해오라기는 같은 보스 사건을 날개·물·울음으로 낸다(땅을 울리는 장수풍뎅이의 북·포효·충돌 대신).
-const HERON_SOUND = {
-  bossWarning: 'heronWarning',
-  bossArrive: 'heronArrive',
-  bossRoar: 'heronCry',
-  bossPhase2: 'heronPhase2',
-  bossHit: 'heronHit',
-  bossDefeated: 'heronDefeated',
-};
-
 // v0.22 빛을 머금은 동안(state.infusion = { until, dur, gold }, 설계 §12.1)의 탄 소리는 조금 밝게: 이 사건들의 사격음을 shootLit으로 낸다.
 // until이 지났으면(코어가 아직 null로 비우지 않았어도) 머금지 않은 것으로 본다.
 const CUE_LIT_SHOTS = new Set(['shot', 'fireflies', 'turretShot']);
 const cueInfused = state => Boolean(state?.infusion) && !(Number.isFinite(state.infusion.until) && Number.isFinite(state.t) && state.t >= state.infusion.until);
-
-// 이 판의 밤 id. state가 없으면(테스트·결과 화면) 소리 엔진이 setNight로 기억한 밤.
-const cueNight = (audio, state) => state?.night?.id ?? audio.night?.() ?? null;
-// 이 판의 보스가 해오라기인가: 사건의 boss 필드 → 지금 보스 → 밤 정의 → 밤 id 순서로 본다.
-function heronBoss(audio, event, state) {
-  const kind = event.boss || state?.boss?.type || state?.night?.boss;
-  if (kind) return kind === 'heron';
-  return cueNight(audio, state) === 'ferry';
-}
 
 // 한 사건에 맞는 효과음을 내고, 장면이 바뀌는 사건이면 음악도 바꾼다.
 // state를 넘기면 피오 위치로 사건의 좌우 방향을 들려준다(장날 예고 북). 없어도 동작한다.
@@ -366,20 +336,15 @@ export function playCue(audio, event, state = null) {
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
   let sound = SOUND[type];
-  if (HERON_SOUND[type] && heronBoss(audio, event, state)) sound = HERON_SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
   const legend = CUE_LEGEND_SOUND[type];
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
   if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
-  // 새벽 끝 예고는 다음 장소를 따른다: 안개 나루면 뱃고동, 그 너머(언덕)면 먼 바람과 높은 종.
-  if (type === 'dawnTeaser' && event.place && event.place !== '안개 나루') sound = 'hillTeaser';
   if (sound) audio.play(sound, event, state?.player?.x);
   // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.
   if (type === 'bossWrapped' && event.count >= 2) audio.play('bossStun', { ...event, broken: true }, state?.player?.x);
-  // 나루 새벽: 해오라기가 등불을 돌려주러 낮게 날아온다(징글 아래 작게). 안개는 정비곡으로 바뀌며 걷힌다.
-  if (type === 'dawn' && cueNight(audio, state) === 'ferry') audio.play('heronDawn', event, state?.player?.x);
   // 카드 고르는 동안 음악을 멀리 들리게 한다. cardChosen 직후 cardsOffered가 오면(연속 카드) 집중을 유지한다.
   if (type === 'cardsOffered') audio.cardsFocus(true);
   else if (type === 'cardChosen') audio.cardsFocus(false);

@@ -6,8 +6,7 @@
 //   · drawUnder · drawWorld · drawShots · drawFx · drawTop · drawScreen(state, w, h)
 //   · 등대 전용: drawBeacon(state)(불빛 고리, drawLighthouseRing에서) · drawTowerExtras(state) · towerShake() · beamLevel(state) · gnawCount()
 //   · v0.20: deepNight(state)(깊은 밤이면 renderer가 어둠 색·옛 적 눈을 바꾼다)
-// v0.20 밤별 생김새(state.night.id): 나루(2탄)는 이끼 빛갉이·마름 열매(밤송이 자리)·불은 자두·물빛 애벌레·해오라기(부엉이 자리)·
-//   물안개 왕밤송이와 그 눈·처치 조각 색을 쓴다(BX_NIGHT_LOOK). 깊은 밤(state.difficulty 'deep')은 붉은 쪽 눈, 붉은 달 기운, 떠도는 불티.
+// v0.20 마을별 생김새(state.night.id)는 맨 아래 BX_NIGHT_LOOK에 묶는다.
 // 성능: 적 그림은 종류·자세·프레임별로 처음 쓸 때 한 번 굽고(prewarm 대기열에서 미리), 그릴 때는 drawImage 한 번(+피격 흰빛).
 //   이번 프레임에 그린 새 적은 기록 풀(할당 없음)에 담아 조명 위 레이어(눈·빛·예고)에서 다시 쓴다. 바쁠 때(busy) 입자를 줄인다.
 // 코어 필드(Core-C 구현 기준): 밤송이 state 'walk'|'charge'(timer 남은 초, aim = 가시 첫 각), 부엉이 'seek'|'mark'(markX·markY·markR)|'carry'(carrying),
@@ -21,7 +20,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, SP_MOB_ART } from './sprites.js';
 import { mobFlap, mobPose } from './mobGait.js';
 import { bdBadge, bdDraw } from './markerArt.js';
-import { MB_APPLE, MB_BURR, MB_EYES, MB_GNAWER, MB_GNAW_R, MB_STEPS, MB_WORM, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawHeron, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
+import { MB_EYES, MB_GNAW_R, MB_STEPS, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
 import { VX_FOE, vxHitState, vxWhiten } from './vfxArt.js';
 import { brushKeep, brushMob } from './brush.js';
 import { BA_R, baLeapPose, baPoseFor, baCenter, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
@@ -272,7 +271,7 @@ function bxBigSheet(kind, look) {
       const poses = kind === 'biter' ? 3 : kind === 'lump' ? 2 : 1;
       sheet = bxSheet(Math.ceil(spec.w * k), Math.ceil(spec.h * k), spec.foot * k, poses, (g, pose, f) => {
         g.scale(spec.art * k, spec.art * k);
-        spec.draw(g, f, { variant: pose, skin: (look.oldSkin && look.oldSkin[kind]) || null, moving: false, lit: 0, named: null, pose: null, white: false });
+        spec.draw(g, f, { variant: pose, moving: false, lit: 0, named: null, pose: null, white: false });
       }, false, spec.steps);
     }
   }
@@ -324,7 +323,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const wormEye = { x: 0, y: 0 };
 
-  // 밤별 생김새(과수원·나루)와 깊은 밤. 판 시작(prewarm)과 프레임마다(update) state에서 고른다.
+  // 마을별 생김새와 깊은 밤. 판 시작(prewarm)과 프레임마다(update) state에서 고른다.
   let look = BX_NIGHT_LOOK.orchard;
   let deepNow = false;
   function pickLook(state) {
@@ -1656,7 +1655,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       }
       case 'owl':
         ex = 0;
-        ey = look.owlIcon === 'heron' ? -6.3 : -7.4;
+        ey = -7.4;
         break;
       case 'king':
         // 삼킨 불씨 · 눈(bossArt의 불빛 겹)
@@ -1955,27 +1954,13 @@ const BX_SHEETS = {
   worm: bxSheet(40, 26, 19, 1, mbDrawWorm, false, MB_STEPS.worm),
   owl: bxSheet(92, 72, 38, 1, mbDrawOwl, false, MB_STEPS.owl),
 };
-// 나루(2탄) 생김새: 이끼 빛갉이, 마름 열매(밤송이 자리), 불은 자두, 물빛 애벌레, 해오라기(부엉이 자리), 물안개 왕밤송이
-const BX_SHEETS_FERRY = {
-  gnawer: bxSheet(68, 58, 46, 2, (g, pose, f) => mbDrawGnawer(g, pose, f, MB_GNAWER.moss), false, MB_STEPS.gnawer),
-  burr: bxSheet(66, 68, 50, 3, (g, pose, f) => mbDrawBurr(g, pose, f, MB_BURR.caltrop), false, MB_STEPS.burr),
-  apple: bxSheet(54, 70, 61, 1, (g, pose, f) => mbDrawApple(g, pose, f, MB_APPLE.drowned), false, MB_STEPS.apple),
-  worm: bxSheet(40, 26, 19, 1, (g, pose, f) => mbDrawWorm(g, pose, f, MB_WORM.mist), false, MB_STEPS.worm),
-  owl: bxSheet(92, 74, 38, 1, mbDrawHeron, false, MB_STEPS.owl),
-};
 // 눈빛(mobArt MB_EYES)을 밤별로 묶는다
 const BX_EYE = { gnawer: MB_EYES.gnawer, burr: MB_EYES.burr, apple: MB_EYES.apple, worm: MB_EYES.worm, owl: MB_EYES.owl, moth: MB_EYES.moth, biter: MB_EYES.biter, lump: MB_EYES.lump };
-const BX_EYE_FERRY = { ...BX_EYE, gnawer: MB_EYES.gnawerMoss, burr: MB_EYES.burrCaltrop, apple: MB_EYES.appleDrowned, owl: MB_EYES.heron, moth: MB_EYES.mothMist };
-// 밤별 생김새 묶음: 그림·눈·옛 적 피부(renderer NIGHT_SKINS와 같은 값)·처치 조각 색·왕밤송이 빛·도둑 배지 아이콘. big = 우두머리 큰 그림 캐시
+// 마을별 생김새 묶음: 그림·눈·처치 조각 색·왕밤송이 빛·도둑 배지 아이콘. big = 우두머리 큰 그림 캐시
 const BX_NIGHT_LOOK = {
   orchard: {
-    sheets: BX_SHEETS, eye: BX_EYE, oldSkin: null, big: {}, owlIcon: 'owl',
+    sheets: BX_SHEETS, eye: BX_EYE, big: {}, owlIcon: 'owl',
     kingGlow: '#ff5a3a', kingSpark: '#ff8a3a', kingLight: ['#ffb04a', '#ff5a2a'],
     puff: { gnawer: '#2c3a5e', husk: '#a89e48', nut: '#8e4a22', fruit: '#8a2232', juice: '#d8ff8a', worm: '#f4c0b8', wormSpark: '#ff9ac0', feather: '#8a8ea8', featherLight: '#e2d6bc', owlSpark: '#ffc23a', kingHusk: '#a89e48', kingHuskDark: '#6c6830' },
-  },
-  ferry: {
-    sheets: BX_SHEETS_FERRY, eye: BX_EYE_FERRY, oldSkin: { moth: 'mist', biter: 'reed', lump: 'mud' }, big: {}, owlIcon: 'heron',
-    kingGlow: '#7fe3e0', kingSpark: '#9ff0ff', kingLight: ['#9fe8ff', '#7fe3e0'],
-    puff: { gnawer: '#43644a', husk: '#3a342e', nut: '#e4d8bc', fruit: '#5a6496', juice: '#bfe6f4', worm: '#bcd0da', wormSpark: '#9fe8ff', feather: '#7a8494', featherLight: '#f4f8fa', owlSpark: '#ff7a5a', kingHusk: '#86a2ac', kingHuskDark: '#45606a' },
   },
 };

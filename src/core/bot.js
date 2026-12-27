@@ -6,7 +6,6 @@ import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION
 import { dist2 } from './math.js';
 import { lineMax, goldThresholds, lighthouseRecharge } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
-import { routeTarget, sideOf, blocked } from './terrain.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
@@ -21,10 +20,6 @@ export const STRATEGIES = Object.freeze({
   charged: { bankAt: 5, lure: 0, waitCharge: true, useStones: true },
   // 유인: 줄 6명 이상 + 등대 폭발 반경 안 적 K가 문턱 이상일 때만 들어간다(금빛 귀환 측정·검증용).
   lure: { bankAt: 6, lure: 0, lureK: 12, waitCharge: true, useStones: true },
-  // 나루 0단계 측정용: 건널 곳 고르기만 다르다(7명 모이면 바로 맡김).
-  pontoonOnly: { bankAt: 7, lure: 0, useStones: true, crossing: 'pontoon' },
-  stoneOnly: { bankAt: 7, lure: 0, useStones: true, crossing: 'stone' },
-  mixed: { bankAt: 7, lure: 0, useStones: true, crossing: 'mixed' },
   // v0.15 실험 봇(QA). 실험 판에는 자동 사격이 없다. 모두 연습 무리를 먼저 하고 bankAt은 같다(6). 동작은 아래 EXPERIMENT_BOTS.
   // threadNaive는 실험을 끈 판(baseline-bank6)에서는 balanced 이동 + bankAt 6 그대로다(짝 대조군).
   threadLoop: { bankAt: 6, lure: 0, useStones: true, mode: 'threadLoop', owlChase: true },
@@ -50,76 +45,8 @@ function bankPlan(state, base, n) {
   };
 }
 
-// 나루: 등대 둘레를 맴도는 목표가 강 쪽으로 넘어가면 등대 쪽 기슭 안으로 당긴다(맴돌기 전용).
-function bankSide(state, goal, lighthouse) {
-  if (!state.terrain || sideOf(state, goal.y) === sideOf(state, lighthouse.y)) return goal;
-  return { x: goal.x, y: lighthouse.y < state.terrain.top ? state.terrain.top - 40 : state.terrain.bottom + 40 };
-}
-
-// ───────── v0.20 나루 길 찾기(Core-N, 최소): 모든 봇이 강 건너 목표로 갈 때 다리를 거친다 ─────────
-// 과수원(지형 없음)에서는 목표를 그대로 돌려준다(기존 봇 동작 불변).
-// 목표(goal)가 피오와 다른 기슭이면 건널 곳 경유점을 돌려준다(기본 이동과 같은 규칙: 다리 위에서는 고른 다리를 지킨다).
-function botRoute(state, memory, strategy, goal) {
-  const { player } = state;
-  if (!state.terrain || sideOf(state, goal.y) === sideOf(state, player.y)) return goal;
-  memory.crossing = sideOf(state, player.y) === 'river' && memory.crossing ? memory.crossing : pickCrossing(state, strategy || {});
-  return routeTarget(state, player, goal.x, goal.y, 'person', memory.crossing);
-}
-
-// (x, y)로 가는 단위 방향(나루면 다리 경유점 쪽)
-function botAimAt(state, memory, strategy, x, y) {
-  const goal = botRoute(state, memory, strategy, { x, y });
-  return unit(goal.x - state.player.x, goal.y - state.player.y);
-}
-
-// 나루: 둘레를 도는 중심(cx, cy)을 피오가 선 기슭 안(물가에서 r + 20)으로 당긴다(강 쪽으로 도는 고리는 물에 막혀 닫히지 않는다)
-function botKeepBank(state, cx, cy, r) {
-  const terrain = state.terrain;
-  if (!terrain) return { cx, cy };
-  const side = sideOf(state, state.player.y);
-  if (side === 'north') return { cx, cy: Math.min(cy, terrain.top - r - 20) };
-  if (side === 'south') return { cx, cy: Math.max(cy, terrain.bottom + r + 20) };
-  return { cx, cy };
-}
-
-// 나루: 피오가 다리 위나 다리 입구(다리 폭 ±30, 앞뒤 60) 곁인가. 도담 봇은 여기서 막힌 설치 비켜서기를 하지 않는다
-// (길목에 세운 포탑에 밀려 다리를 영영 못 건너고 제자리에서 떨던 봇: 1919시드 570초)
-function botNearCrossing(state) {
-  const terrain = state.terrain;
-  if (!terrain) return false;
-  const { player } = state;
-  return terrain.crossings.some(c => player.x > c.x - 30 && player.x < c.x + c.w + 30 && player.y > c.y - 60 && player.y < c.y + c.h + 60);
-}
-
-// 나루: (cx, cy) 둘레 반지름 r 고리가 강 띠(물가 6 여유)에 걸리는가
-function botRingWet(state, cx, cy, r) {
-  const terrain = state.terrain;
-  return Boolean(terrain) && cy + r > terrain.top - 6 && cy - r < terrain.bottom + 6;
-}
-
-// 해오라기전(나루, 돌등을 쓰는 좋은 봇): 강을 등지고 등대 쪽 물가에 선다. 해오라기가 피오 쪽으로 내리꽂으면 끝점이 강에 떨어져 3초 젖는다.
-// 다리 앞(±45)은 비킨다(다리 위 끝점은 마른 땅).
-function botHeronSpot(state) {
-  const terrain = state.terrain;
-  const { player, world } = state;
-  let gx = Math.max(70, Math.min(world.width - 70, player.x));
-  for (const c of terrain.crossings) if (gx > c.x - 45 && gx < c.x + c.w + 45) gx = gx < c.cx ? c.x - 45 : c.x + c.w + 45;
-  return { x: gx, y: state.lighthouse.y > terrain.bottom ? terrain.bottom + 22 : terrain.top - 22 };
-}
-
-// 나루에서 강 건너 목표로 갈 때 쓸 건널 곳. mixed: 꼬리 가까이 꼬리물이가 2마리 이상이면 배다리, 아니면 돌다리.
-function pickCrossing(state, strategy) {
-  const crossings = state.terrain.crossings.filter(item => item.open);
-  const byId = id => crossings.find(item => item.id === id) || null;
-  if (strategy.crossing === 'pontoon' || strategy.crossing === 'stone') return byId(strategy.crossing);
-  if (strategy.crossing === 'mixed') {
-    const tail = state.line[state.line.length - 1] || state.player;
-    const threats = state.enemies.filter(enemy => enemy.kind === 'biter' && !enemy.dead && (enemy.x - tail.x) ** 2 + (enemy.y - tail.y) ** 2 < 160 * 160).length;
-    return byId(threats >= 2 ? 'pontoon' : 'stone');
-  }
-  return null; // 가장 가까운 곳
-}
-
+// (x, y)로 가는 단위 방향
+const botAimAt = (state, x, y) => unit(x - state.player.x, y - state.player.y);
 
 function norm(x, y) {
   const length = Math.hypot(x, y);
@@ -164,10 +91,6 @@ export function createBot(strategy = STRATEGIES.balanced) {
 
       if (nuriInLine || (state.tutorial.step === 'toLighthouse' && inLine)) {
         goal = LH;
-      } else if (boss && boss.state !== 'enter' && strategy.useStones && boss.type === 'heron' && state.terrain) {
-        // v0.20 해오라기전: 돌등 대신 강을 등지고 물가에 선다(botHeronSpot). 줄 3명 이상이고 충전이면 맡기러 간다.
-        goal = botHeronSpot(state);
-        if (inLine >= 3 && state.lighthouse.charge >= 1) goal = LH;
       } else if (boss && boss.state !== 'enter' && strategy.useStones) {
         // 보스와 나 사이에 돌등이 오도록, 보스 반대편 돌등 뒤에 선다.
         const stones = state.stones.filter(stone => !stone.broken);
@@ -211,12 +134,12 @@ export function createBot(strategy = STRATEGIES.balanced) {
           } else if (!chargeReady) {
             // 충전이 끝날 때까지 등대 밖에서 맴돈다.
             memory.wanderAngle += 0.025;
-            goal = bankSide(state, { x: LH.x + Math.cos(memory.wanderAngle) * 190, y: LH.y + Math.sin(memory.wanderAngle) * 190 }, LH);
+            goal = { x: LH.x + Math.cos(memory.wanderAngle) * 190, y: LH.y + Math.sin(memory.wanderAngle) * 190 };
           }
           else {
             // 적을 모으려고 등대 근처를 맴돈다.
             memory.wanderAngle += 0.02;
-            goal = bankSide(state, { x: LH.x + Math.cos(memory.wanderAngle) * 230, y: LH.y + Math.sin(memory.wanderAngle) * 230 }, LH);
+            goal = { x: LH.x + Math.cos(memory.wanderAngle) * 230, y: LH.y + Math.sin(memory.wanderAngle) * 230 };
           }
         }
       }
@@ -232,11 +155,6 @@ export function createBot(strategy = STRATEGIES.balanced) {
         goal = best || { x: LH.x + Math.cos(state.t * 0.4) * 260, y: LH.y + Math.sin(state.t * 0.4) * 260 };
       }
 
-      // 나루: 목표가 강 건너편이면 건널 곳을 거친다.
-      if (state.terrain && sideOf(state, goal.y) !== sideOf(state, player.y)) {
-        memory.crossing = sideOf(state, player.y) === 'river' && memory.crossing ? memory.crossing : pickCrossing(state, strategy);
-        goal = routeTarget(state, player, goal.x, goal.y, 'person', memory.crossing);
-      }
       let dir = norm(goal.x - player.x, goal.y - player.y);
       // 위험 회피: 가까운 적, 예고 장판, 꼬리물이 돌진선, 보스 돌진 띠.
       let ax = 0;
@@ -450,12 +368,7 @@ function botDanger(state, orbit = null, { mothRange = 46 } = {}) {
     }
   }
   const boss = state.boss && state.boss.state !== 'dead' ? state.boss : null;
-  if (boss && boss.type === 'heron' && (boss.state === 'telegraph' || boss.state === 'plunge')) {
-    // v0.20 해오라기 내리꽂기: 예고·내리꽂는 동안 끝점까지 남은 띠(폭 70)를 비킨다
-    const length = Math.hypot(boss.x2 - boss.x, boss.y2 - boss.y);
-    const push = botBandPush(player, boss.x, boss.y, boss.dirX, boss.dirY, length, boss.radius * 0.7 + 10 + 22, 4, botBandSide(player, boss, side));
-    if (push) { ax += push.x; ay += push.y; }
-  } else if (boss && (boss.state === 'telegraph' || boss.state === 'charge')) {
+  if (boss && (boss.state === 'telegraph' || boss.state === 'charge')) {
     const length = boss.state === 'charge' ? BOSS.chargeSpeed * Math.max(0, boss.timer) : (boss.chargeLength || 600);
     const push = botBandPush(player, boss.x, boss.y, boss.dirX, boss.dirY, length, boss.radius + 10 + 22, 4, botBandSide(player, boss, side));
     if (push) { ax += push.x; ay += push.y; }
@@ -635,8 +548,7 @@ function botGuardBeacon(state, memory) {
   const { player } = state;
   const rel = unit(player.x - LH.x, player.y - LH.y);
   memory.guardDir = memory.guardDir || 1;
-  // v0.20 나루: 등대가 강 건너면 다리를 거쳐 간다(botAimAt, 과수원은 곧장)
-  const orbit = rel.d > 140 ? botAimAt(state, memory, null, LH.x, LH.y) : botOrbit(state, LH.x, LH.y, 62, memory.guardDir);
+  const orbit = rel.d > 140 ? botAimAt(state, LH.x, LH.y) : botOrbit(state, LH.x, LH.y, 62, memory.guardDir);
   const avoid = botDanger(state, null, { mothRange: 40 });
   const v = unit(orbit.x + avoid.x * 0.7, orbit.y + avoid.y * 0.7);
   return { x: v.x, y: v.y };
@@ -661,11 +573,8 @@ function botChaseOwl(state, memory, strategy) {
   const { width, height } = state.world;
   let best = null;
   let bestReach = Infinity;
-  const mySide = state.terrain ? sideOf(state, player.y) : null;
   for (const enemy of state.enemies) {
     if (enemy.kind !== 'owl' || enemy.dead) continue;
-    // v0.20 나루: 강 건너 기슭의 부엉이는 다리로 돌아가야 해서 따라잡지 못한다(강 위를 나는 부엉이는 기슭을 따라 쫓는다)
-    if (mySide && mySide !== 'river' && sideOf(state, enemy.y) !== mySide && sideOf(state, enemy.y) !== 'river') continue;
     const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
     let reach;
     if (enemy.state === 'carry') {
@@ -688,7 +597,7 @@ function botChaseOwl(state, memory, strategy) {
   const ly = best.y + (carrying ? (best.dirY || 0) * spec.carrySpeed * OWL_CHASE.lead : 0);
   const aim = state.experiment === 'weaver' && Math.hypot(lx - player.x, ly - player.y) < OWL_CHASE.orbitR * 2.2
     ? botOrbit(state, lx, ly, OWL_CHASE.orbitR, memory.loopDir || 1)
-    : botAimAt(state, memory, strategy, lx, ly);
+    : botAimAt(state, lx, ly);
   const avoid = botDanger(state, null, { mothRange: 40 });
   const v = unit(aim.x + avoid.x * 0.7, aim.y + avoid.y * 0.7);
   return { x: v.x, y: v.y };
@@ -781,14 +690,6 @@ function botAvoidContact(state, margin) {
   return { x: ax, y: ay };
 }
 
-// 목표 점으로 가되 위험은 피한다(실험 봇 공용 이동)
-function botGo(state, x, y, opts) {
-  const { player } = state;
-  const aim = unit(x - player.x, y - player.y);
-  const avoid = botDanger(state, null, opts);
-  const v = unit(aim.x + avoid.x * 0.9, aim.y + avoid.y * 0.9);
-  return { x: v.x, y: v.y };
-}
 
 // 연습 무리(v0.15): 판 시작 1.2초에 피오 옆에 조는 나방이 나온다. 연습이 진행 중이면 연습 입력을, 아니면 null을 돌려준다.
 // A: 점선 원(x, y, r)을 따라 돈다(한 바퀴 돌면 처음 지나간 자리에 다시 닿아 닫히고 안쪽 연습 나방이 모두 터진다).
@@ -831,11 +732,9 @@ function botCluster(state, range, minWeight) {
   const { player } = state;
   const weight = enemy => (enemy.kind === 'moth' ? 1 : enemy.kind === 'lump' ? 0.5 : enemy.state === 'dash' || enemy.state === 'telegraph' ? 0 : 1);
   const pool = [];
-  const mySide = state.terrain ? sideOf(state, player.y) : null; // v0.20 나루: 강 건너 무리는 감을 수 없다
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.practice) continue;
     if ((enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2 > range * range) continue;
-    if (mySide && mySide !== 'river' && sideOf(state, enemy.y) !== mySide) continue;
     if (weight(enemy) > 0) pool.push(enemy);
   }
   let best = null;
@@ -899,26 +798,16 @@ function threadLoopBot(state, base, memory, strategy) {
   const bankNow = charged && n > 0 && (n >= plan.at || plan.urgent || (boss && n >= 4));
   if (bankNow) {
     memory.orbit = null;
-    return botThreadSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null);
+    return botThreadSteer(state, botAimAt(state, LH.x, LH.y), null);
   }
   if (boss && boss.state !== 'enter') {
-    // v0.20 나루: 강 위·강 건너의 해오라기는 감을 수 없다 → 물에서 먼 등대 쪽 땅으로 물러나 해오라기를 땅 위로 끌어낸다
-    // (해오라기는 피오 둘레 120을 맴돈다. 물가에 서면 절반은 강 위라 감을 수 없었다)
-    if (state.terrain && sideOf(state, boss.y) !== sideOf(state, player.y)) {
-      memory.orbit = null;
-      const terrain = state.terrain;
-      const inland = LH.y > terrain.bottom ? terrain.bottom + 240 : terrain.top - 240;
-      return botThreadSteer(state, botAimAt(state, memory, strategy, Math.max(120, Math.min(state.world.width - 120, player.x)), inland), null);
-    }
     return botWrapBoss(state, boss, memory);
   }
   // 무리 고르기(0.1초마다): 지금 도는 고리 중심에서 60 넘게 옮겨 가면 새 고리, 아니면 중심을 천천히 따라간다.
   const rMax = Math.max(30, (thread.max - 30) / BOT_TAU);
   if (state.t >= (memory.scanAt ?? -1)) {
     memory.scanAt = state.t + 0.1;
-    let cluster = botCluster(state, memory.orbit ? 300 : 240, 3);
-    // v0.20 나루: 물가에 몰린 무리는 고리가 강에 걸려 닫히지 않는다(봇이 끝없이 맴돌았다) → 그 무리는 두고 주민에게 간다
-    if (cluster && state.terrain && botRingWet(state, cluster.cx, cluster.cy, Math.max(44, Math.min(rMax, 110, cluster.spread + 34)))) cluster = null;
+    const cluster = botCluster(state, memory.orbit ? 300 : 240, 3);
     if (cluster) {
       const r = Math.max(44, Math.min(rMax, 110, cluster.spread + 34));
       const spot = botClearOfLighthouse(state, cluster.cx, cluster.cy, r);
@@ -947,7 +836,7 @@ function threadLoopBot(state, base, memory, strategy) {
   const wait = unit(player.x - LH.x, player.y - LH.y);
   const waitR = n > 0 ? LH.radius + 90 : LH.radius + 40;
   const goal = villager || { x: LH.x + (wait.d < 1 ? 0 : wait.x) * waitR, y: LH.y + (wait.d < 1 ? 1 : wait.y) * waitR };
-  return botThreadSteer(state, botAimAt(state, memory, strategy, goal.x, goal.y), null);
+  return botThreadSteer(state, botAimAt(state, goal.x, goal.y), null);
 }
 
 // 빛실 봇 조향: 목표 방향 + 위험 피하기(고리 안쪽 적 제외) + 예측 접촉 피하기(빛실 방패가 있으면 덜 비킨다)
@@ -1265,8 +1154,6 @@ function builderStillPause(state, memory, { aside = true } = {}) {
   const towerWant = Boolean(tower && tower.ready);
   if (!builds || ((!builds.ready || !builds.ready.length) && !towerWant)) return end();
   const { player } = state;
-  // v0.20 나루: 배다리 위(설치물을 못 세우는 곳)에서는 멈추지 않는다(Core-N, builder.buildGround와 같은 판정)
-  if (state.terrain && blocked(state, player.x, player.y, 'ground')) return end();
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.practice) continue;
     const reach = spec.safe + enemy.radius;
@@ -1319,7 +1206,7 @@ function builderSteer(state, aim, orbit, memory, { aside = true, bank = false } 
   const dodge = botAvoidContact(state, 10);
   let sx = 0;
   let sy = 0;
-  if (aside && !botNearCrossing(state)) {
+  if (aside) {
     const push = builderBlocked(state);
     if (push) {
       sx = push.x * 1.6;
@@ -1358,7 +1245,7 @@ function builderBot(state, base, memory, strategy) {
   if (charged && n > 0 && (n >= bankAt || plan.urgent || (boss && n >= 4))) {
     memory.hold = null;
     memory.stillSince = null;
-    return builderSteer(state, botAimAt(state, memory, strategy, LH.x, LH.y), null, memory, { bank: true });
+    return builderSteer(state, botAimAt(state, LH.x, LH.y), null, memory, { bank: true });
   }
   // v0.19 멈춰 세우기(준비된 설치물이 있고 둘레가 조용할 때 잠깐 멈춘다)
   if (builderStillPause(state, memory)) return { x: 0, y: 0 };
@@ -1366,7 +1253,7 @@ function builderBot(state, base, memory, strategy) {
     // 보스: 기본 이동(돌등 뒤에 서기 · 줄 3명 이상이고 충전이면 등대 · 돌진 띠 비키기) 그대로에 막힌 설치 비켜서기만 얹는다.
     // 돌등 뒤에 서 있으면 포탑·지뢰가 돌등 곁에 쌓이고, 돌등에 박혀 기절한 보스(받는 피해 ×3)를 포탑이 쏜다.
     memory.hold = null;
-    const push = botNearCrossing(state) ? null : builderBlocked(state);
+    const push = builderBlocked(state);
     if (!push) return base;
     memory.asideTicks = (memory.asideTicks || 0) + 1;
     const v = unit(base.x + push.x * 1.2, base.y + push.y * 1.2);
@@ -1388,8 +1275,7 @@ function builderBot(state, base, memory, strategy) {
     const centroid = nearLH ? null : turretCentroid(state, 160);
     const ax = nearLH ? LH.x + (fromLH.d < 1 ? 0 : fromLH.x) * (LH.radius + 70) : centroid ? centroid.x : player.x;
     const ay = nearLH ? LH.y + (fromLH.d < 1 ? 1 : fromLH.y) * (LH.radius + 70) : centroid ? centroid.y : player.y;
-    const clear = botClearOfLighthouse(state, ax, ay, loopR);
-    const anchor = state.terrain ? botKeepBank(state, clear.cx, clear.cy, loopR) : clear; // 나루: 닻 고리가 강에 걸리지 않게
+    const anchor = botClearOfLighthouse(state, ax, ay, loopR);
     const rel = unit(player.x - anchor.cx, player.y - anchor.cy);
     memory.hold = { cx: anchor.cx, cy: anchor.cy, since: state.t, dir: memory.loopDir || (rel.x * player.vy - rel.y * player.vx >= 0 ? 1 : -1) };
     memory.loopDir = memory.hold.dir;
@@ -1403,17 +1289,11 @@ function builderBot(state, base, memory, strategy) {
   }
   // 주민에게(기본 이동의 목표). 줄이 가득 찼거나 데려갈 주민이 없으면 등대 옆(원 밖)을 닻으로 돈다(충전을 기다리며 포탑을 등대 곁에 모은다).
   const villager = n < lineMax(state) ? botVillager(state) : null;
-  if (villager) return builderSteer(state, botAimAt(state, memory, strategy, villager.x, villager.y), null, memory);
+  if (villager) return builderSteer(state, botAimAt(state, villager.x, villager.y), null, memory);
   const wait = unit(player.x - LH.x, player.y - LH.y);
   const waitR = n > 0 ? LH.radius + 90 : LH.radius + 50;
   const cx = LH.x + (wait.d < 1 ? 0 : wait.x) * waitR;
   const cy = LH.y + (wait.d < 1 ? 1 : wait.y) * waitR;
-  if (state.terrain) {
-    // 나루: 등대 옆 닻이 강 건너면 다리로 먼저 건너고, 같은 기슭이면 고리가 강에 걸리지 않게 당긴다
-    if (sideOf(state, cy) !== sideOf(state, player.y)) return builderSteer(state, botAimAt(state, memory, strategy, cx, cy), null, memory);
-    const bank = botKeepBank(state, cx, cy, loopR);
-    return builderSteer(state, botOrbit(state, bank.cx, bank.cy, loopR, memory.loopDir || 1), null, memory);
-  }
   return builderSteer(state, botOrbit(state, cx, cy, loopR, memory.loopDir || 1), null, memory);
 }
 

@@ -1,10 +1,10 @@
 // 새벽 연출(감정의 보상): 화면 위에 해돋이가 펼쳐지고 어둠이 걷히며,
 // 이번 밤에 구한 주민과 누리가 등대 문에서 한 명씩 나와 등대 앞에 모여 손을 흔든다.
 // 판이 끝나 결과 화면이 떠도 뒤에서 계속 이어진다(렌더러 시계 기준).
-// v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse). 나루의 새벽에는 강 대신 먼 언덕(새벽 언덕) 위에 불 켜진 집이 보인다.
+// v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse).
 import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { PEN_INK } from './pen.js';
-import { prDrawBush, prDrawHouse, prDrawTower, prDrawTree } from './propArt.js';
+import { prDrawBush, prDrawTower, prDrawTree } from './propArt.js';
 import { vsDawnBank, vsDawnCloud, vsDawnRidge, vsDawnSky } from './vistaArt.js';
 import { GAIT_STRIDE, gaitTurn } from './gait.js';
 
@@ -23,7 +23,7 @@ const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
 const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
 
 // v0.29 해돋이(설계 docs/art/afterlight-v029-art-direction.md §5): 화면 위 1/3에 시작 화면 · 결과 화면과 같은 화풍의 아침 풍경을 펼친다.
-// 전에는 오른쪽 위에 보랏빛 그림자 나루가 타원 안에 떠 있었고(옛 화풍, 오른쪽 끝도 잘려 보였다) 해는 빛 번짐뿐이었다.
+// 전에는 오른쪽 위에 보랏빛 그림자 마을이 타원 안에 떠 있었고(옛 화풍, 오른쪽 끝도 잘려 보였다) 해는 빛 번짐뿐이었다.
 // 겹: 하늘 → 볕 · 해 → 구름 → 능선 · 강 · 다음 장소(부두 등대 | 언덕 위 집) → 물비늘 · 나룻배 → 앞 둑과 나무(세상 땅과 만나는 선을 가린다) → 새 → 글자
 const dwBand = h => clamp(Math.round(h * 0.345), 180, 300);
 const dwWordAt = h => dwBand(h) * 0.225; // "클리어" 글자 가운데의 높이
@@ -46,22 +46,15 @@ function dwAt(g, x, y, s, draw) {
   draw(g);
   g.restore();
 }
-// 다음 장소: 과수원의 새벽에는 강 건너 부두 등대(아직 불이 꺼져 있다), 나루의 새벽에는 언덕 위 불 켜진 집
-function dwNext(g, w, art, next) {
+// 다음 마을(갯마을): 물가 부두의 등대. 아직 불이 꺼져 있다
+function dwNext(g, w, art) {
   const { s, level } = art;
   const x = w * 0.84;
-  const shore = (rx, ry, y) => {
-    g.fillStyle = '#7e5478';
-    g.beginPath(); g.ellipse(x, y, rx * s, ry * s, 0, Math.PI, TAU); g.fill();
-    g.fillStyle = '#b06f80';
-    g.beginPath(); g.ellipse(x - 3 * s, y, rx * 0.86 * s, ry * 0.72 * s, 0, Math.PI, TAU); g.fill();
-  };
-  if (next === 'hill') {
-    shore(52, 40, level + 1);
-    dwAt(g, x, level - 36 * s, 0.24 * s, c => prDrawHouse(c, 1, 1));
-    return;
-  }
-  shore(46, 11, level + 1.5);
+  const y = level + 1.5;
+  g.fillStyle = '#7e5478';
+  g.beginPath(); g.ellipse(x, y, 46 * s, 11 * s, 0, Math.PI, TAU); g.fill();
+  g.fillStyle = '#b06f80';
+  g.beginPath(); g.ellipse(x - 3 * s, y, 39.6 * s, 7.9 * s, 0, Math.PI, TAU); g.fill();
   for (const [grow, color] of [[1.5, PEN_INK], [0, '#b97a5c']]) {
     g.fillStyle = color;
     g.fillRect(x - 58 * s - grow, level - 2.6 * s - grow, 30 * s + grow * 2, 3.2 * s + grow * 2);
@@ -100,7 +93,7 @@ function dwWord(px) {
 export function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
-  let teaserKind = 'ferry';
+  let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
@@ -170,7 +163,7 @@ export function createDawnScene(roadAt) {
           }
         });
       },
-      () => { const g = made.mid.getContext('2d'); dwNext(g, w, made, next); },
+      () => { if (next) dwNext(made.mid.getContext('2d'), w, made); },
       () => {
         made.front = dwLayer(w, made.deep, px, g => {
           vsDawnBank(g, w, made.deep, bank, s);
@@ -267,8 +260,8 @@ export function createDawnScene(roadAt) {
   }
 
   function dwScene(ctx, w, h, pixelRatio, clock, t) {
-    const key = `${w}x${h}:${teaserKind}`;
-    if (!art || art.key !== key) art = dwPlan(w, h, pixelRatio, teaserKind);
+    const key = `${w}x${h}:${further}`;
+    if (!art || art.key !== key) art = dwPlan(w, h, pixelRatio, further);
     if (art.todo.length) dwFinish(art);
     const { band, deep, s, level, bank } = art;
     const slide = easeOutCubic(clamp(t / DW_SLIDE, 0, 1));
@@ -314,7 +307,7 @@ export function createDawnScene(roadAt) {
       ctx.beginPath(); ctx.roundRect(sunX - wide + Math.sin(clock * 1.7 + i * 2.2) * 3 * s, level + 3 + i * (bank - level - 4) / 6, wide * 2, 2.4 * s, 1.2 * s); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    if (teaserAt >= 0 && teaserKind !== 'hill') {
+    if (teaserAt >= 0) {
       const k = easeOutCubic(clamp((clock - teaserAt) / 0.7, 0, 1));
       dwBoat(ctx, w * 0.62 - (clock - teaserAt) * 6 * s, level + (bank - level) * 0.56, 0.82 * s, clock, k);
     }
@@ -389,17 +382,16 @@ export function createDawnScene(roadAt) {
     start,
     reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
     active: () => startAt >= 0,
-    // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). next: 'ferry'(과수원) | 'hill'(나루)
+    // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). next = 다음 마을이 있는가(밤 정의의 teaser)
     prepare(w, h, ratio, next, bake) {
-      teaserKind = next;
+      further = next;
       if (art && art.key === `${w}x${h}:${next}`) return;
       const made = art = dwPlan(w, h, ratio, next);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
     },
     // 새벽 끝 예고(dawnTeaser 사건, 뱃고동): 강에 나룻배가 들어온다. 결과 화면이 뜬 뒤에도 뒤에서 그대로 남는다
-    teaser(clock, kind = 'ferry') {
+    teaser(clock) {
       if (teaserAt < 0) teaserAt = clock;
-      teaserKind = kind;
     },
     // 주인공은 모임 맨 앞으로 걸어 나와 함께 뛴다(판의 자리는 그대로 두고 그리는 자리만 옮긴다)
     hero(player, clock) {

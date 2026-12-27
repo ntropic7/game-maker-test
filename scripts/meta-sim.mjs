@@ -721,7 +721,7 @@ function runCampaign(core, api, { char, rule, forge, index, maxRuns, keepGoing, 
   let firstDawn = null;
   let forgeAt = api.forgeOpen(profile) ? 0 : null; // 대장간이 열린 판(0 = 처음부터)
   for (let k = 1; k <= maxRuns; k++) {
-    // 실제 판 계획(튜토리얼 → 장날 → 손주들 번갈아). 나루는 v0.21에서 잠겨 과수원만 간다.
+    // 실제 판 계획(튜토리얼 → 장날 → 손주들 번갈아). 과수원만 간다.
     const plan = core.save.planRun(profile, 'orchard');
     const runChar = plan.firstNight ? 'pio' : char;
     const meta = api.metaFor(profile, runChar);

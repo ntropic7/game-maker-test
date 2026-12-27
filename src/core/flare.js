@@ -8,23 +8,19 @@ import { FLARE } from './config.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { killEnemy } from './damage.js';
-import { sideOf } from './terrain.js';
 
 const pulled = [];
 
 // (x, y)를 중심으로 한 원(inner~outer) 안의 나방을 불꽃 자리(tx, ty, 기본은 중심)로 끈다. 반환값: 끌린 나방 수.
-// source: 'bank'(등대) | 'lantern'(등롱). 우두머리 나방 · 연습 무리 · 이미 끌리는 나방은 빼고,
-// 나루(지형 있는 밤)는 불과 같은 기슭의 나방만 끈다(강 위를 날지 않게).
+// source: 'bank'(등대) | 'lantern'(등롱). 우두머리 나방 · 연습 무리 · 이미 끌리는 나방은 뺀다.
 export function startFlare(state, x, y, inner, outer, { source = 'bank', time = FLARE.maxTime, burnR = FLARE.burnR, cause = 'flare', tx = x, ty = y } = {}) {
   const in2 = inner * inner;
   const out2 = outer * outer;
-  const side = state.terrain ? sideOf(state, y) : null;
   const run = { id: (state.flareSeq = (state.flareSeq || 0) + 1), source, x: tx, y: ty, until: state.t + time, burned: 0, count: 0 };
   for (const enemy of state.grid.query(x, y, outer + 24, pulled)) {
     if (enemy.dead || enemy.kind !== 'moth' || enemy.elite || enemy.practice || enemy.flare) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 < in2 || d2 > out2) continue;
-    if (side !== null && sideOf(state, enemy.y) !== side) continue;
     enemy.flare = { run: run.id, x: tx, y: ty, until: run.until, burnR, cause };
     // 다른 길(물결 띠 · 막 쉼표 물러남 · 장날 고리 · 허수아비)보다 불이 먼저다
     enemy.streamUntil = 0;
