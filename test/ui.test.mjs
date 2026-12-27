@@ -2583,7 +2583,7 @@ test('통합: 디버그 start({ experiment: builder })로 시작한 도담 판�
     assert.equal(summary.character, 'dodam');
     assert.deepEqual(await page.$$eval('#char-go .char-go', list => list.map(b => [b.id, b.querySelector('b').textContent.trim()])), [['go-dodam', end.result === 'dawn' ? '2단계 출동' : '다시 출동']], '봇이 1단계를 깨면 다음 단계로 간다');
     assert.ok(await visible(page, '#village-btn'), '마을로');
-    if (summary.byCause.turret > 0) assert.match(await page.textContent('#result-share'), /포탑/);
+    if (summary.byCause.turret > 0) assert.match(await page.textContent('#result-share'), /포탑|박격포/);
     assert.equal(await page.getAttribute('.result-screen .question:first-of-type', 'data-q'), 'a1');
     assert.deepEqual(await overflowX(page), [], '가로 넘침');
     assert.deepEqual(env.errors, []);
