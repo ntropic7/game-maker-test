@@ -8,6 +8,7 @@ import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
 import { DIFFICULTY, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { roadHp } from '../core/difficulty.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
@@ -31,8 +32,8 @@ export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).s
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
 export const uiStepPenalty = n => uiStepOf(n).penalty || '';
 // 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
-export function uiStepHard(n) {
-  const hp = n === 5 ? DIFFICULTY.deep.enemyHp : uiStepOf(n).scale?.enemyHp || 1;
+export function uiStepHard(n, night) {
+  const hp = (n === 5 ? DIFFICULTY.deep.enemyHp : uiStepOf(n).scale?.enemyHp || 1) * roadHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
 export const uiStepHeal = n => (n > 1 && uiStepOf(n).healMin ? `주민 ${uiStepOf(n).healMin}명부터 하트 회복` : '');

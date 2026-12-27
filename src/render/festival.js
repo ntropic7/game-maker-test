@@ -104,6 +104,8 @@ export function createFestivalFx({ ctx, camera, particles }) {
           market.pulseAt = clock;
           markerPulse.market = clock;
           for (let i = 0; i < 2; i++) p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 16, endSize: 120, life: 0.7, color: '#7fe8d0', width: 6, delay: i * 0.7 });
+        } else if (event.id === 'boat') {
+          markerPulse.market = clock; // v0.33 떠내려온 배는 shoreFx.js가 그린다. 여기서는 화면 가장자리 표시만
         } else {
           kidPulseAt = clock;
           for (const marker of state.event?.markers || []) {
@@ -378,10 +380,10 @@ export function createFestivalFx({ ctx, camera, particles }) {
       // 위쪽 가운데는 DOM 팁 줄(약 95~140px)이 덮으므로 그 아래로 내린다.
       const y = Math.abs(x - cx) < 150 ? Math.max(cy + dy * scale, 148) : cy + dy * scale;
       const angle = Math.atan2(dy, dx);
-      if (marker.kind === 'market') {
+      if (marker.kind === 'market' || marker.kind === 'boat') {
         const since = clock - markerPulse.market;
         const pop = since < 1.2 ? 1 + 0.45 * Math.sin(since * 16) * (1 - since / 1.2) : 1 + 0.08 * Math.sin(clock * 6);
-        drawMarketMarker(x, y, angle, pop);
+        drawMarketMarker(x, y, angle, pop, marker.kind === 'boat' ? 'neoul' : 'rang');
       } else {
         const since = clock - kidPulseAt;
         const pop = since < 1.2 ? 1 + 0.4 * Math.sin(since * 16) * (1 - since / 1.2) : 1 + 0.06 * Math.sin(clock * 5 + marker.x);
@@ -403,8 +405,8 @@ export function createFestivalFx({ ctx, camera, particles }) {
     ctx.restore();
   }
 
-  // 장날은 짐장수 얼굴, 손주는 아이 얼굴(등대 · 주민 표시와 같은 배지)
-  const drawMarketMarker = (x, y, angle, pop) => bdDraw(ctx, 'rang', '#7fe8d0', x, y, angle, pop);
+  // 장날은 짐장수 얼굴, 떠내려온 배는 뱃사공 얼굴, 손주는 아이 얼굴(등대 · 주민 표시와 같은 배지)
+  const drawMarketMarker = (x, y, angle, pop, who) => bdDraw(ctx, who, '#7fe8d0', x, y, angle, pop);
   const drawKidMarker = (x, y, angle, pop) => bdDraw(ctx, 'kid', '#ffc8a0', x, y, angle, pop);
 
   // 장날 등불 줄을 예고 때 미리 굽는다(렌더러의 미리 굽기 대기열이 부른다). 시작 때 같은 자리·반경이면 다시 굽지 않는다.

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { META, NIGHTS, ROAD, ROAD_LATER, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
 import { deepScale } from '../../src/core/difficulty.js';
-import { startNight } from '../../src/core/sim.js';
+import { drainEvents, startNight, stepNight } from '../../src/core/sim.js';
 import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 
@@ -120,11 +120,35 @@ test('저장 잇기: 누구로 깼는지 적지 않던 저장은 남아 있는 �
   assert.deepEqual(odd.steps.orchard.by, { pio: [1, 2], daol: [], dodam: [] }, '망가진 목록은 다듬는다');
 });
 
-test('같은 단계라도 뒤 마을은 적과 보스의 체력이 조금 더 많다. 1단계와 속도 · 수는 같다', () => {
+test('조개의 하트: 등대가 하트를 주지 않는 5단계에는 드물게만 나오고, 나머지 하트 자리에서는 진주가 나온다', () => {
+  const open = step => {
+    const state = startNight({ seed: 5, firstNight: false, night: 'shore', step, difficulty: step === 5 ? 'deep' : 'normal' });
+    state.director.quiet = true;
+    state.player.inv = 1e9;
+    const seen = {};
+    for (let i = 0; i < 400; i++) {
+      const shell = state.tide.shells[0];
+      shell.open = false;
+      state.tide.phase = 'low';
+      Object.assign(state.tide, { t: 0, level: 0 });
+      Object.assign(state.player, { x: shell.x, y: shell.y, vx: 0, vy: 0 });
+      stepNight(state, 1 / 60, { x: 0, y: 0 });
+      if (state.phase === 'cards') state.phase = 'playing';
+      for (const e of drainEvents(state)) if (e.type === 'shellOpen') seen[e.drop] = (seen[e.drop] || 0) + 1;
+    }
+    return seen;
+  };
+  const calm = open(1);
+  const moon = open(5);
+  assert.ok(calm.heal > 10 && calm.pearl > 120, JSON.stringify(calm));
+  assert.ok(moon.heal > 0 && moon.heal < calm.heal * 0.7 && moon.pearl > 150, JSON.stringify(moon));
+});
+
+test('같은 단계라도 뒤 마을은 몹 체력이 다를 수 있다(ROAD_LATER). 보스 체력과 속도 · 수는 같다', () => {
   for (const { n } of STAGE_STEPS) for (const [i, night] of ROAD.entries()) {
     const state = startNight({ seed: 3, firstNight: false, night, step: n, difficulty: n === 5 ? 'deep' : 'normal' });
     const first = startNight({ seed: 3, firstNight: false, night: ROAD[0], step: n, difficulty: n === 5 ? 'deep' : 'normal' });
-    for (const key of ['mothHp', 'enemyHp', 'bossHp']) assert.ok(Math.abs(deepScale(state, key) / deepScale(first, key) - (1 + ROAD_LATER * i * (n - 1))) < 1e-9, `${night} ${n} ${key}`);
-    for (const key of ['enemySpeed', 'mothRate']) assert.equal(deepScale(state, key), deepScale(first, key), `${night} ${n} ${key}`);
+    for (const key of ['mothHp', 'enemyHp']) assert.ok(Math.abs(deepScale(state, key) / deepScale(first, key) - (1 + (ROAD_LATER[n - 1] - 1) * i)) < 1e-9, `${night} ${n} ${key}`);
+    for (const key of ['bossHp', 'enemySpeed', 'mothRate']) assert.equal(deepScale(state, key), deepScale(first, key), `${night} ${n} ${key}`);
   }
 });

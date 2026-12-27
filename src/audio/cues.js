@@ -101,6 +101,7 @@ const SOUND = {
   tideHaul: 'tideHaul',
   tideBoss: 'tideBoss',
   shellOpen: 'shellOpen',
+  jarOpen: 'jarOpen', // 밀물에 떠내려온 항아리
   windBlade: 'windBlade',
   stoneSmash: 'impact',
   guestKilled: 'guestKilled',

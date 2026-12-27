@@ -13,6 +13,7 @@ import { stepInfo } from './difficulty.js';
 import { arcAt, inCone, inGap } from './bossMoves.js';
 import { isleEdge, nearestLand, tideHeight } from './tideField.js';
 import { SHORE_ISLES, SHORE_ROADS } from './shoreMap.js';
+import { boatSide } from './driftBoat.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -97,6 +98,18 @@ function botShell(state, goal) {
     if (shell.open || !botTideReach(state, shell.x, shell.y)) continue;
     const d = dist2(shell.x, shell.y, player.x, player.y);
     if (d < bestD) { bestD = d; best = shell; }
+  }
+  return best;
+}
+
+// 밀물에 떠내려온 항아리: 내가 선 섬의 물가에 닿은 것부터
+function botJar(state, goal) {
+  const { tide, player } = state;
+  let best = goal;
+  let bestD = 230 * 230;
+  for (const jar of tide.jars) {
+    const d = dist2(jar.x, jar.y, player.x, player.y);
+    if (d < bestD && tideHeight(jar.x, jar.y) > 0.9) { bestD = d; best = jar; }
   }
   return best;
 }
@@ -213,8 +226,9 @@ export function createBot(strategy = STRATEGIES.balanced) {
           if (d < bestD) { bestD = d; best = villager; }
         }
         const roam = state.tide ? 150 : 260;
+        best = boatSide(state) || best; // v0.33 떠내려온 배 옆을 따라간다(시간이 정해진 일이 먼저)
         goal = best || { x: LH.x + Math.cos(state.t * 0.4) * roam, y: LH.y + Math.sin(state.t * 0.4) * roam };
-        if (state.tide) goal = botShell(state, goal);
+        if (state.tide) goal = botJar(state, botShell(state, goal));
       }
 
       let dir = norm(goal.x - player.x, goal.y - player.y);

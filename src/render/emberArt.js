@@ -287,7 +287,7 @@ const EA_SCENES = {
     eaHero(g, char, x, 86, 0.62, t, turn);
   },
   chain(g, time) {
-    const t = eaLoop(time, 2.4);
+    const t = eaLoop(time, 2.0);
     eaBack(g, '#7a2c16');
     const spots = [[18, 66], [36, 50], [42, 78], [60, 60], [80, 48], [78, 82]];
     spots.forEach(([x, y], i) => eaEnemy(g, x, y, 0.42, t, i, t > 0.75 + i * 0.13 ? 1 : 0));
@@ -313,13 +313,28 @@ const EA_SCENES = {
     skStrike(g, 50, 66, 40, t - 0.36);
     eaHero(g, char, 50, 82, 0.6, time);
   },
-  popup(g, time) {
+  // 레벨이 오르는 순간(발밑의 금빛 고리) 둘레의 적마다 하늘에서 불꽃이 떨어진다
+  popup(g, time, char) {
     const t = eaLoop(time, 2.2);
     eaBack(g, '#3a2460');
-    [[24, 36, 0], [70, 28, 0.22], [48, 58, 0.45], [80, 66, 0.68], [20, 74, 0.9]].forEach(([x, y, at], i) => {
-      const up = eaPulse(t, at, 0.3);
-      if (up > 0 && up < 1) pwOrb(g, x, lerp(104, y, easeOutCubic(up)), 2.6, time, i, 0, -1);
-      caBloom(g, x, y, 23, (t - at - 0.3) / 0.8, i % 2 ? 'flame' : 'light', i);
+    const spots = [[22, 42, 0.3], [79, 38, 0.42], [16, 80, 0.56], [84, 76, 0.7], [50, 26, 0.86]];
+    spots.forEach(([x, y, at], i) => eaEnemy(g, x, y, 0.4, time, i, clamp((t - at - 0.3) * 6, 0, 1) * (t < 1.9 ? 1 : 0)));
+    const lift = clamp(t / 0.45, 0, 1);
+    if (lift < 1) {
+      g.save();
+      g.globalAlpha = 1 - lift;
+      g.strokeStyle = '#ffe27a';
+      g.lineWidth = 3 - lift * 2;
+      g.beginPath();
+      g.ellipse(50, 85, 8 + 28 * lift, 3.4 + 12 * lift, 0, 0, TAU);
+      g.stroke();
+      g.restore();
+    }
+    eaHero(g, char, 50, 86, 0.58, time);
+    spots.forEach(([x, y, at], i) => {
+      const fall = eaPulse(t, at, 0.3);
+      if (fall > 0 && fall < 1) pwOrb(g, x, lerp(-8, y - 4, fall * fall), 3, time, i, 0, 1);
+      caBloom(g, x, y - 4, 19, (t - at - 0.3) / 0.8, i % 2 ? 'flame' : 'light', i);
     });
   },
   friend(g, time, char) {
@@ -523,7 +538,7 @@ const EA_SCENES = {
   },
   // 흩어진 적이 소용돌이에 끌려 한곳에 모이고, 물이 솟구친다
   swirl(g, time) {
-    const t = eaLoop(time, 2.3);
+    const t = eaLoop(time, 2.05);
     eaBack(g, '#1c5a72');
     const pull = easeOutCubic(eaPulse(t, 0.3, 1.1));
     const boom = (t - 1.45) / 0.55;

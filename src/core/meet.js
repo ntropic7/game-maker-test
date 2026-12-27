@@ -24,7 +24,7 @@ export const MEET_KEYS = Object.freeze([
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
   'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis',
   'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
-  'market', 'grandkids',
+  'market', 'grandkids', 'boat',
 ]);
 // 첫 판 안내 단계(director STEPS 차례) · 열쇠마다 열리는 단계 번호(없으면 첫 맡기기 단계 'bank'부터)
 const MEET_STEPS = Object.freeze(['move', 'moths', 'bori', 'second', 'toLighthouse', 'bank', 'free', 'secondBank', 'done']);
@@ -119,6 +119,7 @@ export function meetScan(state, done = null) {
   const ev = state.event;
   if (ev && ev.stage === 'active') {
     if (ev.id === 'market') add('market', ev.x, ev.y, 'event', null, Math.max(60, ev.r || 0));
+    else if (ev.id === 'boat' && ev.boat && meetInView(state, ev.boat.x, ev.boat.y)) add('boat', ev.boat.x, ev.boat.y, 'event', null, 60);
     else if (ev.id === 'fogBridge') add('fogBridge', ev.x, ev.y, 'event', null, 50);
     else if (ev.id === 'grandkids') {
       let kid = null;

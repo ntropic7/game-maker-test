@@ -2885,6 +2885,14 @@ export function createAudio(options = {}) {
       bell(detail?.drop === 'pearl' ? 12 : 7, 0.06, 0.06, 0.6, 2, pan);
       if (detail?.drop === 'pearl') bell(19, 0.045, 0.14, 0.7, 2, pan);
     },
+    jarOpen: (detail, listenerX) => { // 떠내려온 항아리가 깨진다: 오지그릇 '짝' + 든 것
+      if (!canPlay('jarOpen', 120)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      knock(0, 250, 0.08, pan);
+      hiss({ dur: 0.08, vol: 0.05, type: 'highpass', freq: 2400, delay: 0.005, pan, pri: 2 });
+      bell(detail?.drop === 'pearl' ? 12 : 7, 0.05, 0.07, 0.6, 2, pan);
+      if (detail?.drop === 'pearl') bell(19, 0.04, 0.15, 0.7, 2, pan);
+    },
     // 물속에 붙들렸던 막 보스가 떠난다(먹이를 놓침): 몸을 끌고 물로 돌아간다
     shoreBossLeave: (detail, listenerX) => {
       if (!canPlay('shoreBossLeave', 1000)) return;
@@ -3211,6 +3219,11 @@ export function createAudio(options = {}) {
         return;
       }
       const side = sidePan(detail, listenerX);
+      // v0.33 떠내려온 배: 물때의 뱃고동과 같은 때에 온다. 1.3초 뒤에 짧은 뱃노래 한 마디만(겹치지 않게)
+      if (detail?.id === 'boat') {
+        flute([9, 12, 9, 7, 4], 1.3, beat * 0.45, 0.042, side * 0.6);
+        return;
+      }
       const call = side || -0.6;
       const answer = -call * 0.7;
       duck(0.22, 2.6);
@@ -3224,6 +3237,10 @@ export function createAudio(options = {}) {
       if (!canPlay('eventStart', 2000)) return;
       if (detail?.id === 'grandkids') {
         [0, 4, 7, 12].forEach((semi, i) => musicBox(semi, 0.045, 0.07 * i, (i - 1.5) * 0.25));
+        return;
+      }
+      if (detail?.id === 'boat') {
+        [0, 0.17].forEach((at, i) => knock(at, i ? 150 : 178, 0.07, sidePan(detail, listenerX))); // 뱃전이 물가에 툭툭 닿는다
         return;
       }
       const t = gridDelay(1, 0.5);
@@ -3243,11 +3260,11 @@ export function createAudio(options = {}) {
       }
       if (ok) {
         duck(0.3, 1.4);
-        [[0, 'low'], [0.18, 'low'], [0.27, 'high'], [0.36, 'low']].forEach(([at, kind], i) => festDrum(kind, at, i % 2 ? 0.4 : -0.4, i === 3 ? 1.2 : 1));
+        if (detail?.id !== 'boat') [[0, 'low'], [0.18, 'low'], [0.27, 'high'], [0.36, 'low']].forEach(([at, kind], i) => festDrum(kind, at, i % 2 ? 0.4 : -0.4, i === 3 ? 1.2 : 1));
         [0, 4, 7, 12].forEach((semi, i) => bell(semi, 0.05, 0.36 + i * 0.05, 0.8, 2));
         flute([12, 14, 12, 16], 0.5, 0.07, 0.035);
       } else {
-        festDrum('low', 0, 0, 0.7);
+        if (detail?.id !== 'boat') festDrum('low', 0, 0, 0.7);
         tone({ freq: noteHz(-5), type: 'triangle', dur: 0.3, vol: 0.035, delay: 0.1, pri: 2 });
         tone({ freq: noteHz(0), type: 'triangle', dur: 0.6, vol: 0.035, delay: 0.35, pri: 2 });
       }

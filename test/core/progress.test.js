@@ -29,7 +29,7 @@ test('v0.11 프로필: 새 필드는 기본값으로 채우고 기존 필드는 
   const store = { getItem: key => (key === SAVE_KEY ? JSON.stringify(V011) : null) };
   const profile = loadProfile(store);
   assert.deepEqual(profile.gold, Object.fromEntries(CODEX_GOLD.map(id => [id, false])));
-  assert.deepEqual(profile.events, { market: false, grandkids: false });
+  assert.deepEqual(profile.events, { market: false, grandkids: false, boat: false });
   assert.equal(profile.lastEvent, null);
   assert.deepEqual(profile.tips, {});
   assert.equal(profile.records.goldReturns, 0);
@@ -152,8 +152,11 @@ test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 
   const fresh = applyRun(defaultProfile(), summaryOf());
   assert.deepEqual(fresh.next, { kind: 'event', id: 'market', text: '다음 판: 장날' });
   const afterMarket = applyRun(fresh.profile, summaryOf({ event: { id: 'market', success: false } }));
-  assert.deepEqual(afterMarket.next, { kind: 'event', id: 'grandkids', text: '다음 판: 손주 찾기' });
-  const afterKids = applyRun(afterMarket.profile, summaryOf({ event: { id: 'grandkids', success: false } }));
+  // v0.33 과수원 1단계를 깼으니 길의 다음 밤은 갯마을이고, 그 마을의 첫 사건은 배다
+  assert.deepEqual(afterMarket.next, { kind: 'event', id: 'boat', text: '다음 판: 떠내려온 배' });
+  const afterBoat = applyRun(afterMarket.profile, summaryOf({ event: { id: 'boat', success: false } }));
+  assert.deepEqual(afterBoat.next, { kind: 'event', id: 'grandkids', text: '다음 판: 손주 찾기' });
+  const afterKids = applyRun(afterBoat.profile, summaryOf({ event: { id: 'grandkids', success: false } }));
   assert.equal(afterKids.next.kind, 'gold');
   assert.equal(afterKids.next.id, 'split');
   assert.equal(afterKids.next.text, '별 탄환 · 탄환이 있을 때 대폭발');

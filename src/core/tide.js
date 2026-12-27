@@ -2,21 +2,23 @@
 //   썰물(low)   갯벌이 다 드러난다. 진주조개와 사람이 갯벌에 있다
 //   예고(warn)  뱃고동이 울리고 갯골에 물이 찬다. 뭍으로 올라갈 시간이다
 //   물마루(wave) 물이 섬 쪽으로 밀려든다. 물마루가 지나가는 자리의 벌레는 쓸려 가고, 나도 맞으면 하트를 잃고 뒤에 선 사람을 놓친다
-//   밀물(high)  섬과 둑길만 마른 땅이다. 물속에서는 걸음이 느리고, 오래 있으면 줄 끝 사람이 떠내려간다. 물에 뜬 것은 뭍으로 밀려온다
+//   밀물(high)  섬과 둑길만 마른 땅이다. 물속에서는 걸음이 느리고, 오래 있으면 줄 끝 사람이 떠내려간다. 물에 뜬 것은 뭍으로 밀려온다. 항아리 셋이 떠내려온다
 //   빠짐(ebb)   물이 빠진다. 조개가 다시 입을 다문다
 // 떼를 갯벌로 끌고 나갔다가 물이 들기 직전에 섬으로 올라오면 떼가 통째로 쓸려 간다: 이 마을에서 제일 센 무기는 바다다.
-// 상태: state.tide = { phase, t, dur, level 0~1(물 높이), n(몇 번째 밀물), hit, soak, shells: [{ id, x, y, open }] }
+// 상태: state.tide = { phase, t, dur, level 0~1(물 높이), n(몇 번째 밀물), hit, soak, shells: [{ id, x, y, open }], jars: [{ id, x, y, tx, ty, rest(물가에 멎었다) }] }
 // 사람: villager.wet(물에 떠 있다)
 // 적: enemy.wet(물속에 있다) · enemy.wade(걸음 배율, enemies.fieldSlow가 읽는다)
-// 사건: tidePhase { phase, dur, n } · tideHit { x, y } · tideBoss { x, y, id } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
+// 사건: tidePhase { phase, dur, n } · tideHit { x, y } · tideBoss { x, y, id } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · jarOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
 import { ECONOMY, PLAYER, TIDE } from './config.js';
-import { clamp, dist2 } from './math.js';
+import { TAU, clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, killEnemy } from './damage.js';
 import { dropFrom } from './line.js';
 import { hurtPlayer } from './player.js';
 import { addPickup } from './loot.js';
-import { tideHeight, towardLand, wetAt } from './tideField.js';
+import { isleEdge, landEdge, tideHeight, towardLand, wetAt } from './tideField.js';
+import { SHORE_ISLES } from './shoreMap.js';
+import { stepInfo } from './difficulty.js';
 
 const TD_NEXT = Object.freeze({ low: 'warn', warn: 'wave', wave: 'high', high: 'ebb', ebb: 'low' });
 const TD_FLY = new Set(['owl', 'bat']); // 물에 닿지 않는다
@@ -31,8 +33,9 @@ export function setupTide(state) {
   state.tide = {
     phase: 'low', t: 0, dur: TIDE.first, level: 0, n: 0, hit: false, caught: 0, soak: 0, washAt: 0,
     shells: state.night.shells.map((spot, i) => ({ id: i + 1, x: spot.x, y: spot.y, open: false })),
+    jars: [],
   };
-  state.stats.tide = { swept: 0, best: 0, pearls: 0, shells: 0, hits: 0 };
+  state.stats.tide = { swept: 0, best: 0, pearls: 0, shells: 0, jars: 0, hits: 0 };
 }
 
 export function tideLevel(phase, k) {
@@ -63,6 +66,7 @@ export function updateTide(state, dt) {
   floatPeople(state, tide, dt);
   floatPickups(state, tide, dt);
   touchShells(state, tide);
+  driftJars(state, tide, dt);
 }
 
 function enterPhase(state, tide, phase) {
@@ -83,6 +87,8 @@ function enterPhase(state, tide, phase) {
     state.stats.tide.best = Math.max(state.stats.tide.best, tide.caught);
     if (pearls) emit(state, 'tideHaul', { count: tide.caught, pearls, coins: pearls * TIDE.pearl });
   }
+  if (phase === 'wave') tide.jars.length = 0;
+  if (phase === 'high' && state.phase === 'playing') bringJars(state, tide);
   if (phase === 'low') {
     for (const shell of tide.shells) shell.open = false;
     strandBoss(state);
@@ -208,19 +214,68 @@ function touchShells(state, tide) {
     if (shell.open || dist2(shell.x, shell.y, player.x, player.y) > reach || wetAt(state, shell.x, shell.y)) continue;
     shell.open = true;
     state.stats.tide.shells += 1;
-    let roll = state.rng.next();
-    let kind = TIDE.drops[0][0];
-    for (const [id, chance] of TIDE.drops) {
-      roll -= chance;
-      if (roll < 0) {
-        kind = id;
-        break;
+    emit(state, 'shellOpen', { id: shell.id, x: shell.x, y: shell.y, ...seaLoot(state, TIDE.drops, shell) });
+  }
+}
+
+// 조개와 항아리에 든 것 하나. 진주는 그 자리에서 내 것이 되고(판이 끝날 때 엽전), 나머지는 그 앞에 떨어진다
+function seaLoot(state, drops, at) {
+  let roll = state.rng.next();
+  let kind = drops[0][0];
+  for (const [id, chance] of drops) {
+    roll -= chance;
+    if (roll < 0) {
+      kind = id;
+      break;
+    }
+  }
+  if (kind === 'heal' && !stepInfo(state).healMin && !state.rng.chance(TIDE.moonHeal)) kind = 'pearl'; // 5단계: 등대가 못 주는 하트가 갯벌에서 드물게 나온다
+  if (kind === 'pearl') state.stats.tide.pearls += 1;
+  else addPickup(state, kind, at.x, clamp(at.y + ECONOMY.pickups.dropOffset, 30, state.world.height - 16), kind === 'heal' ? ECONOMY.pickups.heal : kind === 'pouch' ? ECONOMY.pickups.pouchLight : 0);
+  return { drop: kind, coins: kind === 'pearl' ? TIDE.pearl : 0 };
+}
+
+// 물이 다 찼다: 내가 있는 섬의 세 쪽 물 위에 항아리가 하나씩 떠 있다가 밀려온다
+function bringJars(state, tide) {
+  const { player, rng } = state;
+  const { count, from } = TIDE.jars;
+  let isle = SHORE_ISLES[0];
+  for (const item of SHORE_ISLES) if (isleEdge(item, player.x, player.y) < isleEdge(isle, player.x, player.y)) isle = item;
+  const base = rng.range(0, TAU);
+  tide.jars.length = 0;
+  // 세 쪽에 하나씩. 둑길 위나 맵 밖이면 조금씩 돌려 가며 다시 고른다
+  for (let tries = 0; tries < 40 && tide.jars.length < count; tries++) {
+    const a = base + (tide.jars.length * TAU) / count + tries * 0.37 + rng.range(-0.3, 0.3);
+    const far = rng.range(from[0], from[1]);
+    let r = Math.min(isle.rx, isle.ry);
+    while (r < 700 && isleEdge(isle, isle.x + Math.cos(a) * r, isle.y + Math.sin(a) * r) < far) r += 8;
+    const x = isle.x + Math.cos(a) * r;
+    const y = isle.y + Math.sin(a) * r;
+    if (landEdge(x, y) < far * 0.6 || x < 24 || y < 40 || x > state.world.width - 24 || y > state.world.height - 24) continue;
+    if (tide.jars.some(jar => dist2(jar.x, jar.y, x, y) < 130 * 130)) continue;
+    tide.jars.push({ id: tide.n * 10 + tide.jars.length, x, y, tx: isle.x, ty: isle.y, rest: false }); // 그 섬 쪽으로 밀려가다 물가에서 멎는다
+  }
+}
+
+function driftJars(state, tide, dt) {
+  const { player } = state;
+  const reach = (TIDE.jars.r + PLAYER.radius) ** 2;
+  for (let i = tide.jars.length - 1; i >= 0; i--) {
+    const jar = tide.jars[i];
+    if (!jar.rest) {
+      const dx = jar.tx - jar.x;
+      const dy = jar.ty - jar.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 1 || landEdge(jar.x, jar.y) <= 9 || tide.phase === 'low') jar.rest = true;
+      else {
+        jar.x += (dx / d) * TIDE.jars.speed * dt;
+        jar.y += (dy / d) * TIDE.jars.speed * dt;
       }
     }
-    // 진주는 그 자리에서 내 것이 되고(판이 끝날 때 엽전), 나머지는 조개 앞에 떨어진다
-    if (kind === 'pearl') state.stats.tide.pearls += 1;
-    else addPickup(state, kind, shell.x, clamp(shell.y + ECONOMY.pickups.dropOffset, 30, state.world.height - 16), kind === 'heal' ? ECONOMY.pickups.heal : kind === 'pouch' ? ECONOMY.pickups.pouchLight : 0);
-    emit(state, 'shellOpen', { id: shell.id, x: shell.x, y: shell.y, drop: kind, coins: kind === 'pearl' ? TIDE.pearl : 0 });
+    if (dist2(jar.x, jar.y, player.x, player.y) > reach) continue;
+    tide.jars.splice(i, 1);
+    state.stats.tide.jars += 1;
+    emit(state, 'jarOpen', { id: jar.id, x: jar.x, y: jar.y, ...seaLoot(state, TIDE.jars.drops, jar) });
   }
 }
 

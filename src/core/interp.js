@@ -16,8 +16,9 @@ function interpTools(tools) {
 }
 
 function interpSingles(state) {
-  const { tools } = state;
-  return [state.player, state.boss, state.midboss, state.nuri, tools && tools.top.storm, tools && tools.pong && tools.pong.ball];
+  const { tools, event } = state;
+  return [state.player, state.boss, state.midboss, state.nuri, event && event.boat, // v0.33 떠내려온 배
+    tools && tools.top.storm, tools && tools.pong && tools.pong.ball];
 }
 
 function remember(entity) {

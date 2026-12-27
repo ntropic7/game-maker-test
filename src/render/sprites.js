@@ -12,7 +12,7 @@ import { HERO_WALK } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio } from './heroFigure.js';
 import { plElder, plHay, plPavilion, plPole, plStall, plWagon, plWall, plWell, plWindmill } from './placeArt.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
-import { saBoat, saCairn, saCrag, saDriftwood, saJars, saMast, saMound, saNetrack, saPearlShell, saPots, saRack, saReeds, saSaltpile, saSeaPine, saShrine, saStake, saTiderock, saWheel } from './shoreArt.js';
+import { saBoat, saFerry, saJar, saCairn, saCrag, saDriftwood, saJars, saMast, saMound, saNetrack, saPearlShell, saPots, saRack, saReeds, saSaltpile, saSeaPine, saShrine, saStake, saTiderock, saWheel } from './shoreArt.js';
 import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 import { mbDrawCrab, mbDrawHermit, mbDrawSkipper } from './shoreMobArt.js';
 
@@ -70,6 +70,7 @@ const SPEC = {
   // 갯마을(v0.33)
   fhouse: { w: 100, h: 104, foot: 92, art: 1, static: true, draw: (ctx, f, o) => prDrawStiltHouse(ctx, o.variant || 0, o.lit || 0) },
   boat: { w: 124, h: 62, foot: 48, art: 1, static: true, draw: (ctx, f, o) => saBoat(ctx, o.variant || 0) },
+  ferry: { w: 164, h: 116, foot: 98, art: 1, static: true, draw: (ctx, f, o) => saFerry(ctx, o.variant || 0) }, // v0.33 떠내려온 배(0 안쪽 · 1 앞쪽)
   mast: { w: 150, h: 168, foot: 152, art: 1, static: true, draw: ctx => saMast(ctx) },
   seapine: { w: 128, h: 120, foot: 110, art: 1, static: true, draw: (ctx, f, o) => saSeaPine(ctx, o.variant || 0) },
   shrine: { w: 110, h: 98, foot: 84, art: 1, static: true, draw: ctx => saShrine(ctx) },
@@ -87,6 +88,7 @@ const SPEC = {
   pots: { w: 52, h: 34, foot: 25, art: 1, static: true, draw: ctx => saPots(ctx) },
   pearlshell: { w: 42, h: 36, foot: 25, art: 1, static: true, draw: (ctx, f, o) => saPearlShell(ctx, o.variant === 1) },
   driftwood: { w: 46, h: 18, foot: 9, art: 1, static: true, draw: ctx => saDriftwood(ctx) },
+  jar: { w: 40, h: 44, foot: 34, art: 1, static: true, draw: ctx => saJar(ctx) }, // v0.33 떠내려온 항아리
   nest: { w: 92, h: 76, foot: 60, art: 1.08, static: true, draw: ctx => prDrawNest(ctx) },
   lamp: { w: 58, h: 74, foot: 67, art: 1, static: true, draw: (ctx, f, o) => prDrawLamp(ctx, o.variant || 0, o.lit) },
 };

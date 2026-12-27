@@ -7,7 +7,7 @@ import { SHORE_LANTERNS, SHORE_SHELLS, SHORE_ZONES } from './shoreMap.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.32.0';
+export const GAME_VERSION = '0.33.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 export const WORLD = Object.freeze({
@@ -504,6 +504,9 @@ export const TIMELINE = Object.freeze({
 export const BOSS = Object.freeze({
   // v0.19 QA: 5200 → 12500(이후 밤 ×1.15 = 14375, 첫 판 ×0.85). 1탄 마무리 보스전을 좋은 봇 약 60초로(전 17~48초).
   hp: 12500,
+  // 단계마다 곱하는 몫(1~5단계). v0.33에서 보스가 늘 화면 안으로 따라오자 더 빨리 잡혀 1단계 마지막 싸움이 30초로 끝났다: 50초 안팎으로 맞춘다.
+  // 4단계는 불길 돌진이 석등을 부수며 달려 기절이 적다. 같은 체력으로도 90초쯤이라 그대로 둔다
+  stepHp: Object.freeze([1.6, 1.25, 1.2, 1, 1.25]),
   // 등껍질 배율. v0.23 PM(오너 테스트 #4 '피로감'): 0.4 → 0.7. 탄('shot')에만 걸리고 다올 고리 · 도담 설치물('loop')은 고정 피해라
   // 0.4면 피오만 보스전이 92초로 길었다(다올 30 · 도담 28초)
   shellMultiplier: 0.7,
@@ -637,6 +640,9 @@ export const EVENTS = Object.freeze({
   // 장날 성공 = 장터 사람(랑 포함 villagers + 1명) 모두 등대로, 손주 찾기 성공 = 손주 count명 모두 등대로(몇 번에 나눠도 된다).
   market: { host: 'rang', name: '장날', ringR: 90, villagers: 7, mothScale: 1.3, swarmCap: 36, retargetR: 300, killsPerLight: 2, recharge: 7, danceSpeed: 0.9, duration: 40, reward: 'goldChest' },
   grandkids: { host: 'bori', name: '손주 찾기', count: 4, weight: 2, homeSpeed: 60, duration: 45, reward: 'goldChest' },
+  // v0.33 떠내려온 배(갯마을에만, driftBoat.js): 뱃고동이 울릴 때 맵 밖에서 나타나 물마루에 실려 오고, 밀물 동안 물가를 따라 떠간다.
+  // 배에서 reach 안에 있으면 hop초에 한 명씩 뛰어내린다(처음은 first초). duration은 배가 물가에 닿은 때부터 잰다(밀물 20 + 빠짐 5 + 등대로 데려갈 시간)
+  boat: { host: 'neoul', name: '떠내려온 배', villagers: 8, reach: 116, first: 0.35, hop: 1.15, duration: 38, reward: 'goldChest' },
   graceAfter: 8, // 사건이 끝난 뒤 이 시간 안에 시작한 맡기기도 사건 맡기기로 센다(장날 174초 눈부신 결함)
   rewardDrop: Object.freeze({ dx: 0, dy: 118 }), // v0.26 성공 상자가 떨어지는 자리(등대 중심에서)
 });
@@ -685,8 +691,12 @@ export const TIDE = Object.freeze({
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
   float: 80, // 물에 뜬 것이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
-  drops: Object.freeze([['pearl', 0.49], ['pouch', 0.2], ['heal', 0.09], ['magnet', 0.12], ['bomb', 0.1]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 등대가 하트를 안 주는 5단계도 80% 깼다
+  drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 너무 쉬웠다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
+  moonHeal: 0.35, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. 0이면 갯마을 5단계를 봇이 20%, 1이면 67% 깼다
   pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
+  // 밀물이 실어 오는 항아리: 물이 다 차면 내가 있는 섬에서 from만큼 떨어진 물 위에 count개가 나타나 speed로 밀려와 물가에 멎는다.
+  // 섬에 갇혀 있는 20초 동안 물가를 한 바퀴 돌 까닭이 된다. 남은 것은 다음 물마루가 도로 가져간다
+  jars: Object.freeze({ count: 3, from: Object.freeze([95, 150]), speed: 34, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
 });
 
@@ -722,8 +732,9 @@ export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...
 // v0.33 마을을 잇는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 1단계로 모든 마을을 돈 뒤 2단계가 열린다.
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
 export const ROAD = Object.freeze(['orchard', 'shore']);
-// 같은 단계라도 뒤 마을에는 더 키우고 온다. 마을이 하나 뒤일 때마다, 한 단계 오를 때마다 적과 보스의 체력을 이만큼 더한다(갯마을 2단계 ×1.05 … 5단계 ×1.2)
-export const ROAD_LATER = 0.05;
+// 같은 단계에서 뒤 마을의 몹 체력에 곱하는 값(1~5단계. 보스는 같다). 마을이 하나 더 뒤면 늘어난 몫도 한 번 더 붙는다
+// 갯마을은 물때 때문에 같은 체력으로도 과수원보다 어렵다. 3단계만 거꾸로 쉬웠다: 밀물이 별벌레의 4할을 쓸어 간다(봇 열다섯 판에 열네 판을 깼다)
+export const ROAD_LATER = Object.freeze([1, 1, 1.08, 1, 1]);
 
 export const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -732,7 +743,7 @@ export const NIGHTS = Object.freeze({
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
   // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돈다
-  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['market', 'grandkids']),
+  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['boat', 'market', 'grandkids']), // 갯마을 첫 판은 이 마을에만 있는 배부터
     shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 812, y: 1262 }),
     marketZone: 'south', slot80: 'neoul', // 장날은 밀물에도 안 잠기는 선착장 섬에서 열리고, 80초에는 뱃사공이 온다
     kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),
@@ -745,12 +756,12 @@ export const DIFFICULTY = Object.freeze({
   ids: Object.freeze(['normal', 'deep']),
   deep: Object.freeze({
     name: '깊은 밤',
-    enemyHp: 2.9, // v0.32: 2.4 → 2.9(4단계가 2.6으로 올랐다. 잘 피하는 봇 scripts/sharp-bot.mjs로 맞췄다). 옛: v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
-    mothHp: 2.9, // v0.32: 2.4 → 2.9. 옛: v0.27: 2.0 → 2.4(위와 같은 까닭). 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
+    enemyHp: 3.4, // v0.33: 2.9 → 3.4(4단계가 3.15로 올랐다). 옛: v0.32: 2.4 → 2.9(4단계가 2.6으로 올랐다. 잘 피하는 봇 scripts/sharp-bot.mjs로 맞췄다). 옛: v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
+    mothHp: 3.4, // v0.33: 2.9 → 3.4. 옛: v0.32: 2.4 → 2.9. 옛: v0.27: 2.0 → 2.4(위와 같은 까닭). 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
     enemySpeed: 1.14, // v0.32: 1.12 → 1.14. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.08 → 1.12. 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
     mothRate: 1.25, // 나방 생성량. v0.32: 1.5 → 1.25(나방이 많으면 경험치도 많아 오히려 쉬웠다). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.25 → 1.5
     gnawerExtra: 1, // 빛갉이 무리마다 +1
-    bossHp: 2.8, // 보스·중간 보스 체력. v0.32: 2.2 → 2.8. 옛: v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
+    bossHp: 3, // 보스·중간 보스 체력. v0.33: 2.8 → 3. 옛: v0.32: 2.2 → 2.8. 옛: v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
     goalAdd: 15, // 구조 목표 +15(v0.21 10분 판, 옛 +10)
     // 캐릭터마다 다른 배율(위 값보다 먼저). 도담: 포탑 한 발(10)이 나방(10)을 한 방에 잡는 문턱과 「멈추면 뚝딱」(멈춰 서야 세운다)이
     // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 0% → 이 값으로 40~53%. 피오 73~80%·다올 60~77%).
@@ -761,7 +772,7 @@ export const DIFFICULTY = Object.freeze({
     //   다올: 적·나방 체력 2.2 → 2.8(20~40시드: 2.2 90% · 2.6 65~80% · 3.0 70%). 마지막 40시드: 피오 63% · 다올 75% · 도담 75%.
     // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 다올 2.8 → 2.2(체력 곡선 ×1.25 뒤 2.5면 다올 깊은 밤 45%, 2.2면 75%(40시드))
     // v0.27: 다올 2.2 → 2.6(위와 같은 비율)
-    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 3.1, mothHp: 3.1 }) }),
+    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 3.25, mothHp: 3.25 }) }),
   }),
 });
 
@@ -771,11 +782,11 @@ export const DIFFICULTY = Object.freeze({
 export const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 1, id: 'calm', healMin: 3, name: '맑은 밤', rule: '', penalty: '', mob: null, shards: 1, scale: null, goalAdd: 0 }),
   Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
-    scale: Object.freeze({ enemyHp: 1.6, mothHp: 1.6, enemySpeed: 1.08, mothRate: 1, bossHp: 1.7 }) }),
+    scale: Object.freeze({ enemyHp: 1.68, mothHp: 1.68, enemySpeed: 1.08, mothRate: 1, bossHp: 1.78 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 2.45, mothHp: 2.45, enemySpeed: 1.13, mothRate: 1, bossHp: 2.7 }) }),
+    scale: Object.freeze({ enemyHp: 2.85, mothHp: 2.85, enemySpeed: 1.13, mothRate: 1, bossHp: 2.9 }) }),
   Object.freeze({ n: 4, id: 'dim', healMin: 10, name: '깜깜한 밤', rule: '어둠 속에서 박쥐 떼가 날아옵니다', penalty: '주변만 보이고, 등대 체력이 계속 줄어듭니다', mob: 'bat', shards: 2, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 2.6, mothHp: 2.6, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2.75 }) }),
+    scale: Object.freeze({ enemyHp: 3.15, mothHp: 3.15, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2.95 }) }),
   Object.freeze({ n: 5, id: 'moon', healMin: 0, name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', penalty: '등대에서 하트가 회복되지 않습니다', mob: null, shards: 2.5, goalAdd: 15, scale: null }),
 ]);
 export const STEP_MAX = STAGE_STEPS.length;

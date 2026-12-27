@@ -15,7 +15,7 @@ import { START_ITEM_BY_ID } from './core/loadout.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
-const EVENT_IDS = ['market', 'grandkids'];
+const EVENT_IDS = ['market', 'grandkids', 'boat']; // boat: v0.33 갯마을에만
 // 저장하는 밤 = 길 위의 마을(config ROAD). 옛 '안개 나루'(ferry) 칸은 버린다: 한 번도 열린 적이 없다
 const NIGHT_IDS = ROAD;
 export const nightName = id => (NIGHTS[id] || NIGHTS.orchard).name;
@@ -373,18 +373,24 @@ export function planRun(profile, night = null) {
   return { night: pick, ...planNight(profile, pick), firstVisit: !profile.nights?.[pick]?.runs };
 }
 
-// 다음 판 계획: 튜토리얼 첫 판에는 사건이 없다. 그다음은 안 본 사건부터, 다 봤으면 직전 사건을 빼고 고른다.
+// 다음 판 계획: 튜토리얼 첫 판에는 사건이 없다. 그다음은 그 밤의 사건표(NIGHTS.events) 차례로 안 본 것부터, 다 봤으면 본 지 가장 오래된 것.
 // 80초 슬롯: 장날 판은 도담(랑은 진행자). 도담의 등대 포가 없으면 균형 봇 클리어가 27/30 → 8/30으로 무너진다(A/B 30시드).
 // 손주들 판은 지금까지의 손주들 판 수로 랑·도담이 번갈아 나온다. 새로 만나는 얼굴은 튜토리얼 뒤 판마다 1명 이하다(랑은 장날에서 처음).
 export function planNight(profile, night = 'orchard') {
   if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
-  let event;
-  if (!profile.events.market) event = 'market';
-  else if (!profile.events.grandkids) event = 'grandkids';
-  else event = (profile.lastEvent ?? profile.nights?.orchard?.lastEvent) === 'market' ? 'grandkids' : 'market';
+  const list = NIGHTS[night].events;
+  const event = list.find(id => !profile.events[id]) || eventDue(profile, list);
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
   const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
   return { firstNight: false, event, slot80 };
+}
+
+// 본 지 가장 오래된 사건. 기록에 없는 것끼리는 표의 차례대로(마지막에 본 것은 뺀다)
+function eventDue(profile, list) {
+  const seen = (profile.history || []).map(entry => (entry ? entry.event : null));
+  const last = profile.lastEvent ?? profile.nights?.orchard?.lastEvent;
+  const age = id => (id === last ? seen.length : seen.lastIndexOf(id));
+  return list.reduce((best, id) => (age(id) < age(best) ? id : best));
 }
 
 // v0.31 이름이 바뀐 무기 id(벌집 → 비눗방울): 옛 저장의 열린 무기 · 강화 · 도감 칸을 그대로 잇는다
@@ -650,6 +656,7 @@ function sceneLine(summary) {
   if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 모두 구출';
   // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
   if (summary.event?.id === 'market' && summary.event.success) return '장 보러 간 주민 8명 모두 구출';
+  if (summary.event?.id === 'boat' && summary.event.success) return '배에 탄 주민 8명 모두 구출';
   if (log.length) return `${formatTime(log[0].t)} 대폭발 · 주민 ${log[0].n} · 적 ${log[0].k}`;
   if (summary.maxBurstKills >= 5) return `폭발 한 번에 ${summary.maxBurstKills}마리 처치`;
   return null;
@@ -659,9 +666,7 @@ function sceneLine(summary) {
 function nextGoal(profile, codex) {
   const plan = planNight(profile, recommendNight(profile));
   if (plan.event && !profile.events[plan.event]) {
-    return plan.event === 'market'
-      ? { kind: 'event', id: 'market', text: '다음 판: 장날' }
-      : { kind: 'event', id: 'grandkids', text: '다음 판: 손주 찾기' };
+    return { kind: 'event', id: plan.event, text: `다음 판: ${EVENTS[plan.event].name}` };
   }
   const dark = codex.gold.find(item => !item.lit);
   if (dark) return { kind: 'gold', id: dark.id, text: `${dark.name} · ${dark.hint}` };

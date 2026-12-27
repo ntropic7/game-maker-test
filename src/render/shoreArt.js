@@ -69,6 +69,63 @@ export function saBoat(g, variant = 0) {
   }, 2.1);
   g.restore();
 }
+// ── 나룻배 ── v0.33 떠내려온 배(core/driftBoat.js). 사람이 안에 서므로 두 장으로 나눈다: part 0 배 안쪽과 뒤쪽 뱃전 · 등롱 장대, part 1 앞쪽 옆구리.
+// 뱃머리는 오른쪽. SA_FERRY_SEATS = 여덟 사람이 서는 자리(발밑, 뒷줄 넷 다음 앞줄 넷)
+export const SA_FERRY_SEATS = Object.freeze([[-34, -20], [-12, -19], [11, -20], [33, -23], [-45, -11], [-22, -9], [1, -9], [24, -11]].map(Object.freeze));
+const SA_FERRY = Object.freeze({ w: 66, h: 27 });
+export function saFerry(g, part = 0) {
+  const { w, h } = SA_FERRY;
+  const H = SA_HULL[0];
+  // 가까운 뱃전의 선. 앞 · 뒤 두 장이 같은 선에서 만난다
+  const rim = p => p.quadraticCurveTo(-w * 0.1, -h * 0.36, w * 1.08, -h * 1.3);
+  if (part === 0) {
+    penShadow(g, w * 0.98, 11, 0.4, 3, 2);
+    penFigure(g, () => {
+      // 뒤쪽 등롱 장대
+      penLimb(g, SA_WOOD.base, 3, p => { p.moveTo(-w * 0.86, -h * 0.9); p.quadraticCurveTo(-w * 0.92, -h * 2.2, -w * 0.84, -h * 3.05); }, { inner: 0.8, light: SA_WOOD.light });
+      penLimb(g, SA_WOOD.shade, 1.7, p => { p.moveTo(-w * 0.84, -h * 3.0); p.lineTo(-w * 0.62, -h * 3.02); }, { inner: 0.4 });
+      penPart(g, H.shade, p => {
+        p.moveTo(-w, -h * 0.84);
+        p.quadraticCurveTo(-w * 0.4, -h * 1.16, w * 0.2, -h * 1.1);
+        p.quadraticCurveTo(w * 0.7, -h * 1.12, w * 1.08, -h * 1.5);
+        p.lineTo(w * 1.08, -h * 1.3);
+        p.quadraticCurveTo(w * 0.1, h * 0.1, -w, -h * 0.84);
+        p.closePath();
+      }, { shade: '#382420', light: H.base, sx: 0, sy: 6, lx: 0, ly: 1.6 });
+      penBlob(g, '#f0b64a', -w * 0.62, -h * 2.74, 6.4, 7.6, 0, { shade: '#c97a22', light: '#fff0b8', sx: 2, sy: 2, inside: c => { c.strokeStyle = 'rgba(140,72,24,0.65)'; c.lineWidth = 0.8; for (const k of [-3, 0, 3]) { c.beginPath(); c.ellipse(-w * 0.62, -h * 2.74, Math.abs(k) + 1.4, 7.4, 0, 0, TAU); c.stroke(); } } });
+    }, 2.2);
+    return;
+  }
+  penFigure(g, () => {
+    penPart(g, H.base, p => {
+      p.moveTo(-w, -h * 0.84);
+      rim(p);
+      p.quadraticCurveTo(w * 0.96, -h * 0.34, w * 0.62, 1);
+      p.quadraticCurveTo(0, h * 0.2, -w * 0.8, 0.6);
+      p.quadraticCurveTo(-w * 0.98, -h * 0.26, -w, -h * 0.84);
+      p.closePath();
+    }, {
+      shade: H.shade, light: H.light, sx: 6, sy: 5, lx: 1.6, ly: 2,
+      inside: c => {
+        c.strokeStyle = H.band;
+        c.lineWidth = 4.4;
+        c.beginPath(); c.moveTo(-w, -h * 0.72); c.quadraticCurveTo(-w * 0.1, -h * 0.24, w * 1.08, -h * 1.17); c.stroke();
+        c.strokeStyle = H.shade;
+        c.lineWidth = 1.2;
+        for (const k of [0.34, 0.1]) { c.beginPath(); c.moveTo(-w, -h * (k + 0.1)); c.quadraticCurveTo(-w * 0.1, -h * (k - 0.24), w, -h * (k + 0.46)); c.stroke(); }
+        // 덧댄 널판과 못
+        c.fillStyle = H.light; c.fillRect(-w * 0.34, -h * 0.36, 17, 8);
+        c.fillStyle = H.shade; for (const x of [-w * 0.34 + 2, -w * 0.34 + 14]) c.fillRect(x, -h * 0.36 + 3, 1.6, 1.6);
+        c.fillStyle = 'rgba(214,220,226,0.75)';
+        for (let i = 0; i < 11; i++) { c.beginPath(); c.arc(-w * 0.72 + i * w * 0.14, -0.6 - penHash(i, w) * 3, 0.9 + penHash(i, 3) * 0.8, 0, TAU); c.fill(); }
+      },
+    });
+    // 뱃전의 굵은 나무
+    penLimb(g, SA_WOOD.light, 3.2, p => { p.moveTo(-w, -h * 0.84); rim(p); }, { inner: 1, light: '#e2b98a' });
+    // 뱃머리에 감긴 밧줄
+    penLimb(g, SA_ROPE.base, 2.2, p => { p.moveTo(w * 0.84, -h * 1.0); p.quadraticCurveTo(w * 0.9, -h * 0.6, w * 0.8, -h * 0.42); }, { inner: 0.6, light: SA_ROPE.light });
+  }, 2.2);
+}
 // ── 돛배 ── 누런 돛을 반쯤 내린 큰 배. 남쪽 섬의 표지
 export function saMast(g) {
   const H = SA_HULL[0];
@@ -349,6 +406,18 @@ export function saJars(g) {
       g.restore();
     }
   }, 1.8);
+}
+// ── 떠내려온 항아리 하나 ── 천으로 덮고 끈으로 묶었다(core/tide.js jars)
+export function saJar(g) {
+  penShadow(g, 13, 4.4, 0.4, 1.5, 0.8);
+  penFigure(g, () => {
+    penPart(g, '#a5664e', p => { p.moveTo(-6.6, 0); p.quadraticCurveTo(-15, -11, -8.4, -22); p.lineTo(8.4, -22); p.quadraticCurveTo(15, -11, 6.6, 0); p.quadraticCurveTo(0, 2.4, -6.6, 0); p.closePath(); }, {
+      shade: '#5d3230', light: '#e0a27c', sx: 3.4, sy: 1.6, lx: 1.6, ly: 1.2,
+      inside: c => { c.strokeStyle = 'rgba(70,34,32,0.7)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-14, -12.4); c.quadraticCurveTo(0, -9.4, 14, -12.4); c.stroke(); },
+    });
+    penPart(g, '#efe2c4', p => { p.moveTo(-9.8, -19.6); p.quadraticCurveTo(-9.4, -28, 0, -28.6); p.quadraticCurveTo(9.4, -28, 9.8, -19.6); p.quadraticCurveTo(6, -17, 3.4, -19.6); p.quadraticCurveTo(0, -16.6, -3.4, -19.6); p.quadraticCurveTo(-6, -17, -9.8, -19.6); p.closePath(); }, { shade: '#b39b74', light: '#fffaea', sx: 2.4, sy: 1.4, lx: 1, ly: 1 });
+    penLimb(g, '#3f7f9a', 2, p => { p.moveTo(-9, -21.6); p.quadraticCurveTo(0, -18.8, 9, -21.6); }, { inner: 0.5, light: '#8fd0de' });
+  }, 1.9);
 }
 // ── 통발 ── 대나무 통발과 부표
 export function saPots(g) {

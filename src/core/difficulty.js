@@ -25,11 +25,9 @@ export function deepScale(state, key) {
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
 }
-// v0.33 같은 단계라도 길에서 뒤에 있는 마을은 체력이 조금 더 많다(1단계는 같다)
-function laterVillage(state, key) {
-  if (key !== 'mothHp' && key !== 'enemyHp' && key !== 'bossHp') return 1;
-  return 1 + ROAD_LATER * Math.max(0, ROAD.indexOf(state.night?.id)) * (stepInfo(state).n - 1);
-}
+// v0.33 같은 단계라도 길에서 뒤에 있는 마을은 몹 체력이 다를 수 있다(보스는 같다). 화면의 "적 체력 +N%"도 이 값을 읽는다
+export const roadHp = (night, step) => 1 + (ROAD_LATER[step - 1] - 1) * Math.max(0, ROAD.indexOf(night));
+const laterVillage = (state, key) => (key === 'mothHp' || key === 'enemyHp' ? roadHp(state.night?.id, stepInfo(state).n) : 1);
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
 function emberScale(state, key) {
   const n = state.embers && state.embers.powers ? state.embers.powers.length : 0;

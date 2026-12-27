@@ -1910,7 +1910,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 @keyframes tide-turn { 0% { transform: scale(0.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @media (max-width: 380px) { .tide-chip { padding-right: 8px; } .tide-chip .tc-text { display: none; } }
 .hud.quest-on .tide-chip { padding-right: 8px; }
-.hud.quest-on .tide-chip .tc-text { display: none; } /* 사건 칸(장날 · 손주 찾기)이 옆에 서면 그림과 초만 */
+.hud.quest-on .tide-chip .tc-text { display: none; } /* 사건 칸(장날 · 손주 찾기 · 떠내려온 배)이 옆에 서면 그림과 초만 */
+@media (max-width: 340px) { .tide-chip:not([hidden]) ~ .quest { left: calc(50% + 16px); max-width: calc(100% - 80px); } } /* 좁은 화면: 물때 칸에 닿지 않게 오른쪽으로 비킨다 */
 @media (prefers-reduced-motion: reduce) { .tide-chip.soon, .tide-chip.turn { animation: none; } }
 
 /* 지금 할 일: 위쪽 HUD 바로 아래 고정 한 줄(가운데 판을 가리지 않는다). 이 줄이 뜨면 힌트 · 띠 · 이름표 자리(--band)가 한 줄만큼 내려간다 */

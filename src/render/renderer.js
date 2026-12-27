@@ -418,6 +418,10 @@ export function createRenderer(canvas) {
       }
       for (let variant = 0; variant < 6; variant++) sprites.prewarm('marketPole', 0, { variant });
     }
+    if (event === 'boat') {
+      for (let part = 0; part < 2; part++) sprites.prewarm('ferry', 0, { variant: part });
+      for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) for (const pose of ['cheer', 'idle']) sprites.prewarm('villager', f, { variant, moving: false, lit: true, pose, air: true });
+    }
     if (event === 'grandkids') {
       for (let f = 0; f < 8; f++) {
         for (let variant = 0; variant < 4; variant++) {
@@ -1049,6 +1053,13 @@ export function createRenderer(canvas) {
         // 줄에 선 사람: 실제로 나아가는 동안만 뛴다(피오가 뛰어도 제자리인 사람은 서 있다)
         const turn = folkTurn(ref, ref.kid);
         const walks = gaitSpeed(ref, clock).v > 14;
+        // v0.33 떠내려온 배에서 뛰어내리는 사람: 팔을 들고 물 위를 넘어온다
+        const leap = ref.leapAt === undefined ? 1 : (state.t - ref.leapAt) / 0.42;
+        if (leap < 1) {
+          const k = clamp(leap, 0, 1);
+          sprites.draw(ctx, 'villager', ref.x, ref.y - 14 * (1 - k) - Math.sin(k * Math.PI) * 26, { time: clock * 1.6 + ref.id * 0.37, moving: false, variant: ref.variant, pose: 'cheer', lit: true, air: true, flip: ref.facing < 0 });
+          break;
+        }
         sprites.draw(ctx, ref.kid ? 'kid' : 'villager', ref.x, ref.y, {
           time: clock + ref.id * 0.37, turn: walks ? turn : undefined, moving: walks, variant: ref.variant, named: ref.named, lit: true, flip: ref.facing < 0, scale: ref.kid ? 0.75 : 1,
         });

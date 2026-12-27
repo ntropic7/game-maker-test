@@ -10,6 +10,7 @@ import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
 import { ptBackdrop } from './portraitArt.js';
 import { prDrawTower } from './propArt.js';
+import { SA_FERRY_SEATS, saFerry } from './shoreArt.js';
 import { vxBoomFrames } from './vfxArt.js';
 
 const CDX_PX = 176;
@@ -68,6 +69,7 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
+  boat: [3, -36, 80, 'sea', g => { saFerry(g, 0); SA_FERRY_SEATS.forEach(([x, y], i) => cdxPerson(g, x, y, 0.72, i % 5, null, i % 3 ? 'idle' : 'cheer')); saFerry(g, 1); }], // v0.33 떠내려온 배
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽

@@ -236,3 +236,32 @@ test('갯마을에서 주운 진주는 판이 끝날 때 엽전이 된다(과수
   assert.deepEqual(sea.parts.find(part => part.id === 'pearls'), { id: 'pearls', n: 25, amount: 25 * TIDE.pearl });
   assert.ok(!land.parts.some(part => part.id === 'pearls'));
 });
+
+test('항아리: 물이 다 차면 내가 있는 섬 세 쪽에서 떠내려와 물가에 멎는다. 닿으면 깨지고, 남은 것은 다음 물마루가 가져간다', () => {
+  for (const [x, y] of [[800, 1190], [752, 480], [222, 528], [1376, 372], [1372, 1690]]) {
+    const state = quiet();
+    Object.assign(state.player, { x, y });
+    until(state, 'high');
+    const { jars } = state.tide;
+    assert.equal(jars.length, TIDE.jars.count, `${x},${y}`);
+    for (const jar of jars) assert.ok(landEdge(jar.x, jar.y) > 50, '물 위에 나타난다');
+    run(state, 6);
+    for (const jar of jars) {
+      assert.ok(jar.rest && landEdge(jar.x, jar.y) < 16, `${x},${y}: 물가에 멎었다 ${landEdge(jar.x, jar.y).toFixed(0)}`);
+      assert.ok(Math.hypot(jar.x - x, jar.y - y) < 420, '내가 있는 섬으로 왔다');
+    }
+    const [jar] = jars;
+    const seen = [];
+    Object.assign(state.player, nearestLand(jar.x, jar.y, 6));
+    run(state, 0.1, still, seen);
+    const open = seen.find(e => e.type === 'jarOpen');
+    assert.ok(open && TIDE.jars.drops.some(([kind]) => kind === open.drop), '마른 땅을 밟고도 닿는다');
+    assert.equal(state.stats.tide.jars, 1);
+    assert.equal(state.tide.jars.length, TIDE.jars.count - 1);
+    Object.assign(state.player, { x, y });
+    until(state, 'warn');
+    until(state, 'wave');
+    assert.equal(state.tide.jars.length, 0);
+  }
+  assert.ok(Math.abs(TIDE.jars.drops.reduce((sum, [, k]) => sum + k, 0) - 1) < 1e-9 && Math.abs(TIDE.drops.reduce((sum, [, k]) => sum + k, 0) - 1) < 1e-9);
+});

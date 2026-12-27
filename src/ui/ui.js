@@ -994,7 +994,7 @@ export function createUI(root, handlers) {
       hud.classList.toggle('quest-on', Boolean(quest));
       if (!quest) return;
       el.className = `quest${questTimed && questLeft <= 10 ? ' hurry' : ''}${quest.tone === 'danger' ? ' danger' : ''}`;
-      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'grandkids' ? 'child' : quest.id === 'market' ? 'drum' : quest.id === 'raid' ? 'gnawer' : 'people', 'people');
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? 'gnawer' : UI_EVENT_ICON[quest.id] || 'people', 'people');
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';

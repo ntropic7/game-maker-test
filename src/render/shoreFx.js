@@ -9,6 +9,7 @@ import { nearestLand, tideHeight } from '../core/tideField.js';
 import { isOnScreen } from './camera.js';
 import { itCoinSprite } from './itemArt.js';
 import { pwPearl } from './powerArt.js';
+import { SA_FERRY_SEATS } from './shoreArt.js';
 import { createWaterPath } from './waterPath.js';
 
 const SH_LOW = 0.075; // 썰물에도 갯골 바닥에는 물이 남아 있다(걷는 데는 지장 없다)
@@ -267,6 +268,90 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     }
   }
 
+  // ── 떠내려온 배(core/driftBoat.js) ── 배 안쪽 → 탄 사람(뒷줄 · 앞줄) → 앞쪽 옆구리 → 물테 차례로 그린다
+  let boatPulse = -10; // 마지막으로 뛰어내린 때(배가 들썩인다)
+  let boatGlow = 0; // 옆에 붙어 있는 정도(0~1)
+  const boatOf = state => (state && state.event && state.event.boat) || null;
+  function drawBoat(boat, state) {
+    const C = SH_COLORS[stepOf()] || SH_COLORS.calm;
+    const tide = tideOf(state);
+    const afloat = tide && tide.level > TIDE.warnLevel * 0.4 && !boat.aground;
+    const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4);
+    const bob = afloat ? Math.sin(clock * 1.9) * 1.8 : 0;
+    const tilt = afloat ? Math.sin(clock * 1.25) * 0.028 + kick * 0.05 * Math.sin(clock * 22) : 0.055;
+    const x = boat.x;
+    const y = boat.y + bob + kick * 2;
+    // 배가 지나온 물살
+    if (afloat) {
+      ctx.save();
+      ctx.strokeStyle = C.foam;
+      ctx.lineCap = 'round';
+      for (const [oy, len, w, a] of [[-3, 54, 2.6, 0.5], [6, 74, 2.2, 0.38], [13, 46, 1.8, 0.26]]) {
+        const sway = Math.sin(clock * 2.4 + oy) * 3;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(x - boat.dir * 62, boat.y + oy);
+        ctx.quadraticCurveTo(x - boat.dir * (62 + len * 0.5), boat.y + oy + 4 + sway, x - boat.dir * (62 + len), boat.y + oy + 1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt * boat.dir);
+    ctx.scale(boat.dir, 1);
+    sprites.draw(ctx, 'ferry', 0, 0, { variant: 0 });
+    for (let seat = 0; seat < SA_FERRY_SEATS.length; seat++) {
+      const villager = boat.riders.find(item => item.seat === seat);
+      if (!villager) continue;
+      const [sx, sy] = SA_FERRY_SEATS[seat];
+      const wave = boat.near || Math.sin(clock * 0.9 + seat * 2.4) > 0.3; // 손을 흔들어 부른다
+      sprites.draw(ctx, 'villager', sx, sy, { time: clock * (boat.near ? 1.5 : 1) + seat * 0.41, moving: false, variant: villager.variant, pose: wave ? 'cheer' : 'idle', lit: true, air: true, flip: (seat % 2 === 0) !== (boat.dir < 0) });
+    }
+    sprites.draw(ctx, 'ferry', 0, 0, { variant: 1 });
+    ctx.restore();
+    if (afloat) {
+      const beat = 1 + Math.sin(clock * 2.3) * 0.03;
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(shWadeSprite(stepOf()), x - 92 * beat, boat.y - 14, 184 * beat, 34);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // 옆에 있는 동안 뱃머리에서 던져 준 밧줄이 손까지 이어진다: 여기 있으면 내린다는 뜻
+  function drawRope(boat, state) {
+    if (boatGlow <= 0.02) return;
+    const { player } = state;
+    const side = player.x > boat.x ? 1 : -1;
+    const [ax, ay] = [boat.x + side * 44, boat.y - 30];
+    const [bx, by] = [player.x, player.y - 17];
+    const sag = 12 + Math.sin(clock * 3) * 2;
+    ctx.save();
+    ctx.globalAlpha = boatGlow;
+    ctx.lineCap = 'round';
+    for (const [width, color] of [[4.6, 'rgba(24,16,30,0.85)'], [2.4, '#e6cf98']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo((ax + bx) / 2, Math.max(ay, by) + sag, bx, by);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 여덟 모 반짝임 하나(열 수 있는 것)
+  function glint(x, y, size, twinkle, k) {
+    if (twinkle < 0.1) return;
+    const r = size * twinkle;
+    ctx.globalAlpha = k * twinkle;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const q = i % 2 ? r * 0.2 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // 얻은 엽전: 동전과 "+3"이 나란히 떠오른다
   function gain(x, y, coins, delay) {
     const same = { y, vy: -26, life: 1, additive: false, delay, lift: 18 };
@@ -275,14 +360,22 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
   }
 
   return {
-    reset() { opened.clear(); point = 0; spray = 0; },
+    reset() { opened.clear(); point = 0; spray = 0; boatPulse = -10; boatGlow = 0; },
     startDawn() { point = 0; },
     handle(event, state) {
       if (event.type === 'enemyKilled' && event.cause === 'tide') splash(event.x, event.y, 5, 0.9);
+      if (event.type === 'boatHop') { boatPulse = clock; splash(event.x, event.y + 6, 5, 0.7); return true; }
       if (event.type === 'tideHit') { splash(event.x, event.y, 22, 1.4); return true; }
       if (event.type === 'tideBoss') { splash(event.x, event.y, 26, 1.7); return true; }
-      if (event.type === 'shellOpen') {
-        opened.set(event.id, clock);
+      if (event.type === 'jarOpen') { // 깨진 조각이 튄다
+        for (let i = 0; i < 9; i++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+          const v = 80 + Math.random() * 90;
+          particles.spawn({ kind: 'shard', x: event.x, y: event.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gravity: 420, drag: 0.8, spin: 8, size: 2.4 + Math.random() * 2, life: 0.5 + Math.random() * 0.2, color: i % 3 ? '#b8735a' : '#f2e6cc', additive: false });
+        }
+      }
+      if (event.type === 'shellOpen' || event.type === 'jarOpen') {
+        if (event.type === 'shellOpen') opened.set(event.id, clock);
         splash(event.x, event.y - 4, 7, 0.7);
         if (event.coins) {
           particles.spawn({ kind: 'image', image: shPearlSprite(), x: event.x, y: event.y - 10, vy: -125, gravity: 210, size: 9, endSize: 8, life: 0.8, additive: false });
@@ -302,6 +395,8 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       clock += dt;
       const tide = tideOf(state);
       if (!tide) return;
+      const boat = boatOf(state);
+      boatGlow = clamp(boatGlow + (boat && boat.near && state.phase === 'playing' ? dt * 5 : -dt * 5), 0, 1);
       const { player } = state;
       const danger = state.phase === 'playing' && ((tide.phase === 'warn' && tideHeight(player.x, player.y) < 1) || (tide.phase === 'wave' || tide.phase === 'high') && wetNow(tide, player.x, player.y));
       point = clamp(point + (danger ? dt * 4 : -dt * 5), 0, 1);
@@ -375,8 +470,29 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       const tide = tideOf(state);
       if (!tide) return;
       for (const shell of tide.shells) if (isOnScreen(camera, shell.x, shell.y, 40)) push(shell.y, shell);
+      for (const jar of tide.jars) if (isOnScreen(camera, jar.x, jar.y, 40)) push(jar.y, jar);
+      const boat = boatOf(state);
+      if (boat && isOnScreen(camera, boat.x, boat.y - 30, 130)) push(boat.y + 6, boat);
     },
     drawItem(item, state) {
+      if (item.ref.riders) {
+        drawBoat(item.ref, state);
+        drawRope(item.ref, state);
+        return;
+      }
+      if (item.ref.tx !== undefined) {
+        // 떠내려온 항아리: 물에서는 허리까지 잠겨 기우뚱거리고, 물가에 닿으면 선다
+        const jar = item.ref;
+        const afloat = wetNow(tideOf(state), jar.x, jar.y);
+        ctx.save();
+        if (afloat) { ctx.beginPath(); ctx.rect(jar.x - 30, jar.y - 60, 60, 61); ctx.clip(); }
+        ctx.translate(jar.x, jar.y + (afloat ? 6 + Math.sin(clock * 2.4 + jar.id) * 1.6 : 0));
+        ctx.rotate(afloat ? Math.sin(clock * 1.8 + jar.id) * 0.16 : 0.05);
+        sprites.draw(ctx, 'jar', 0, 0, {});
+        ctx.restore();
+        if (afloat) ctx.drawImage(shWadeSprite(stepOf()), jar.x - 27, jar.y - 11, 54, 25);
+        return;
+      }
       const shell = item.ref;
       const tide = tideOf(state);
       const under = wetNow(tide, shell.x, shell.y);
@@ -389,6 +505,9 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       const tide = tideOf(state);
       if (!tide) return;
       for (const shell of tide.shells) if (!shell.open && !wetNow(tide, shell.x, shell.y) && isOnScreen(camera, shell.x, shell.y, 50)) lighting.add(shell.x, shell.y - 6, 40, 0.5, '#ffe6f0', 0.16);
+      for (const jar of tide.jars) if (isOnScreen(camera, jar.x, jar.y, 60)) lighting.add(jar.x, jar.y - 12, 58, 0.8, '#ffe2b0', 0.16);
+      const boat = boatOf(state); // 배의 등롱
+      if (boat && isOnScreen(camera, boat.x, boat.y - 50, 170)) lighting.add(boat.x, boat.y - 40, 150 + Math.sin(clock * 5) * 4, boat.riders.length ? 1 : 0.7, '#ffd08a', 0.26);
     },
     // 어둠 위: 뭍 테두리(예고 동안) · 조개 반짝임
     drawOverDark(state, k) {
@@ -413,17 +532,10 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       }
       for (const shell of tide.shells) {
         if (shell.open || wetNow(tide, shell.x, shell.y) || !isOnScreen(camera, shell.x, shell.y, 20)) continue;
-        const twinkle = Math.sin(clock * 2.3 + shell.id * 2.1);
-        if (twinkle < 0.1) continue;
-        const r = 7 * twinkle;
-        const [x, y] = [shell.x - 6, shell.y - 13];
-        ctx.globalAlpha = k * twinkle;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const q = i % 2 ? r * 0.2 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
-        ctx.closePath();
-        ctx.fill();
+        glint(shell.x - 6, shell.y - 13, 7, Math.sin(clock * 2.3 + shell.id * 2.1), k);
       }
+      // 항아리는 소품과 달리 열 수 있다: 뚜껑이 자주 반짝인다
+      for (const jar of tide.jars) if (isOnScreen(camera, jar.x, jar.y, 30)) glint(jar.x + 5, jar.y - 24, 10, Math.sin(clock * 3.4 + jar.id * 2.1), k);
       ctx.globalAlpha = 1;
     },
     drawTop(state) {

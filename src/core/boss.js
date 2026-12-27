@@ -24,7 +24,7 @@ export function spawnBoss(state) {
   // v0.20 깊은 밤: 보스 체력 ×1.3(difficulty.js, Core-N)
   const type = state.night.boss;
   const sea = type === 'imugi';
-  const hp = (sea ? IMUGI.hp : BOSS.hp) * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * deepScale(state, 'bossHp');
+  const hp = (sea ? IMUGI.hp : BOSS.hp * BOSS.stepHp[stepInfo(state).n - 1]) * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * deepScale(state, 'bossHp');
   state.boss = {
     id: newId(state),
     type,
