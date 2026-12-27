@@ -66,7 +66,7 @@ export function updateNightEvent(state, dt) {
 // 장날 자리: 장터가 있는 밤은 장터(v0.31 넓은 마을), 없으면 피오에게서 가장 먼 구역의 먼 지점.
 function marketZone(state) {
   const ZONES = state.night.zones;
-  const place = ZONES.find(zone => zone.place === 'market');
+  const place = ZONES.find(zone => (state.night.marketZone ? zone.id === state.night.marketZone : zone.place === 'market'));
   if (place) return place;
   let best = ZONES[0];
   let bestD = -1;

@@ -6,6 +6,7 @@ import { SHORE_ISLES, SHORE_LANTERNS, SHORE_ROADS, SHORE_SHELLS, SHORE_ZONES } f
 import { landEdge, nearestLand, onLand, tideHeight, wetAt } from '../../src/core/tideField.js';
 import { damageEnemy } from '../../src/core/damage.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
+import { shardsFor } from '../../src/core/meta.js';
 import { drainEvents, hudSnapshot, runSummary, startNight, stepNight } from '../../src/core/sim.js';
 
 const DT = 1 / 60;
@@ -225,4 +226,13 @@ test('다섯 단계 모두 갯마을 판이 열리고, 같은 씨앗은 같은 �
   };
   for (let step = 1; step <= STEP_MAX; step++) assert.ok(play(step)[3] >= 1, `${step}단계`);
   assert.deepEqual(play(2), play(2));
+});
+
+test('갯마을에서 주운 진주는 판이 끝날 때 엽전이 된다(과수원 판에는 그 줄이 없다)', () => {
+  const run = { banked: 90, time: 600, kills: 1200, midbossKills: 2, result: 'dawn', bossDefeatedAt: 560, step: 1 };
+  const land = shardsFor(run);
+  const sea = shardsFor({ ...run, pearls: 25 });
+  assert.equal(sea.total - land.total, 25 * TIDE.pearl);
+  assert.deepEqual(sea.parts.find(part => part.id === 'pearls'), { id: 'pearls', n: 25, amount: 25 * TIDE.pearl });
+  assert.ok(!land.parts.some(part => part.id === 'pearls'));
 });

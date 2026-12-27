@@ -688,7 +688,7 @@ export const TIDE = Object.freeze({
   float: 80, // 물에 뜬 것이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
   drops: Object.freeze([['pearl', 0.44], ['pouch', 0.2], ['heal', 0.14], ['magnet', 0.12], ['bomb', 0.1]]),
-  pearl: 5, // 진주 하나 = 판이 끝날 때 엽전 몇 닢
+  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
 });
 
@@ -723,7 +723,7 @@ export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...
 // 과수원은 v0.12까지의 상수를 그대로 가리킨다(동작 불변). 코어는 이 상수들 대신 state.night·state.world를 읽는다.
 // v0.33 마을을 잇는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 1단계로 모든 마을을 돈 뒤 2단계가 열린다.
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
-export const ROAD = Object.freeze(['orchard']);
+export const ROAD = Object.freeze(['orchard', 'shore']);
 
 export const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -734,6 +734,7 @@ export const NIGHTS = Object.freeze({
   // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돈다
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['market', 'grandkids']),
     shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 812, y: 1262 }),
+    marketZone: 'south', slot80: 'neoul', // 장날은 밀물에도 안 잠기는 선착장 섬에서 열리고, 80초에는 뱃사공이 온다
     kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }),
 });

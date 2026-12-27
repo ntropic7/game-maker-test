@@ -77,6 +77,7 @@ export function createParticles(capacity = 1800) {
     particle.gravity = options.gravity || 0;
     particle.additive = options.additive ?? true;
     particle.text = options.text || '';
+    particle.lift = options.lift ?? (particle.kind === 'text' ? 18 : 0); // 처음에 톡 떠오르는 높이(글자 옆에 붙는 그림은 같은 값을 준다)
     particle.font = options.font || 800;
     particle.width = options.width || 2;
     particle.rotation = options.rotation || 0;
@@ -185,12 +186,12 @@ export function createParticles(capacity = 1800) {
         ctx.lineJoin = 'round';
         ctx.lineWidth = Math.max(2, size * 0.22);
         ctx.strokeStyle = 'rgba(14,10,24,0.85)';
-        const lift = -18 * Math.min(1, t * 3);
+        const lift = -p.lift * Math.min(1, t * 3);
         ctx.strokeText(p.text, p.x, p.y + lift);
         ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y + lift);
       } else if (p.kind === 'image') {
-        if (p.image) ctx.drawImage(p.image, p.x - size, p.y - size, size * 2, size * 2);
+        if (p.image) ctx.drawImage(p.image, p.x - size, p.y - size - p.lift * Math.min(1, t * 3), size * 2, size * 2);
       } else if (p.kind === 'shard') {
         // 두 면이 보이는 조각: 어두운 테 → 제 색 → 밝은 반쪽
         const c = Math.cos(p.rotation) * size;

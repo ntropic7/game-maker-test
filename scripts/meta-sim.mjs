@@ -472,6 +472,7 @@ export function playNight(core, api, spec) {
   const options = { seed: spec.seed, night: spec.night || 'orchard', firstNight: first, event: first ? null : spec.event ?? null, slot80: spec.slot80 || 'dodam', experiment: first ? null : C.experiment, difficulty: spec.difficulty || 'normal' };
   if (spec.meta) options.meta = spec.meta;
   if (spec.step) options.step = spec.step;
+  if (spec.items) options.startItems = spec.items; // v0.32 시작 아이템(id 목록)
   if (spec.embers !== undefined) options.embers = first ? null : spec.embers;
   if (spec.forms !== undefined) options.forms = !first && Boolean(spec.forms);
   if (spec.draft) options.draft = spec.draft; // v0.28 주워 쓰는 판

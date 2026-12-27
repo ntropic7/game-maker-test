@@ -241,7 +241,7 @@ export const GROWTH_COPY = gcFreeze({
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
-    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '마지막 보스', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
+    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', pearls: '진주', boss: '마지막 보스', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
     // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',

@@ -310,13 +310,13 @@ export function uiResultActions(played, profile, opts = {}) {
   const R = GROWTH_COPY.result;
   const char = uiCharById(played);
   const buy = Math.max(0, Math.round(Number(opts.canBuy) || 0));
-  const again = opts.stepUp && opts.step ? `${uiNodeName(opts.night, opts.step)} 출동` : R.again;
+  const again = opts.stepUp && opts.step ? uiNodeName(opts.night, opts.step) : R.again; // "갯마을 1단계": 좁은 폰에서도 잘리지 않게 이름만
   const villageLabel = buy ? `${R.toVillage}, ${uiFill(GROWTH_COPY.ui.canBuy, { n: buy })}` : R.toVillage;
   return `<div class="result-actions with-copy" id="char-go">
       ${uiCopyButton('copy-btn', UI_COPY_LABEL.result)}
       ${uiStartShopRow([])}
       <button class="ghost village-button${buy ? ' has-buy' : ''}" id="village-btn" type="button" aria-label="${uiEsc(villageLabel)}">${icon('house')}<span aria-hidden="true">${uiEsc(R.toVillage)}</span>${buy ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>
-      <button class="char-go again char-${char.id}${opts.stepUp ? ' step-go' : ''}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${again}, ${char.name}`)}">
+      <button class="char-go again char-${char.id}${opts.stepUp ? ' step-go' : ''}" id="go-${char.id}" type="button" ${uiStartData(char.id, profile, 'retry', opts)} aria-label="${uiEsc(`${again}${again === R.again ? '' : ' 출동'}, ${char.name}`)}">
         <i class="cg-face" aria-hidden="true">${uiCharArt(char.id)}</i>
         <span class="cg-text" aria-hidden="true"><b>${uiEsc(again)}</b></span>
       </button>
@@ -427,7 +427,7 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" aria-hidden="true"></canvas>
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}" aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}

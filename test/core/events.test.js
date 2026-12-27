@@ -297,6 +297,9 @@ test('80초 슬롯: 장날 판은 도담(랑은 진행자), 손주들 판은 손
   assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: false } }).slot80, 'rang');
   assert.equal(planNight({ ...base, runs: 5, events: { market: true, grandkids: false }, history: [{ event: 'grandkids' }] }).slot80, 'dodam');
   assert.equal(planNight({ ...base, runs: 5, events: { market: true, grandkids: true }, lastEvent: 'market' }).event, 'grandkids');
+  // v0.33 갯마을의 80초는 언제나 그 마을의 뱃사공이다. 사건은 마을과 상관없이 번갈아 나온다
+  assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: true }, lastEvent: 'grandkids' }, 'shore').slot80, 'neoul');
+  assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: true }, lastEvent: 'grandkids' }, 'shore').event, 'market');
 });
 
 test('G3 손주들 판의 80초 주민은 판이 거듭되면 도담과 랑이 번갈아 나온다', () => {

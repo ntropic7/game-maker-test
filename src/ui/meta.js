@@ -42,6 +42,9 @@ export function uiStepMob(n) {
   const picture = cdxPicture(kind);
   return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
 }
+// v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
+export const UI_STAGE_TRAIT = Object.freeze({ shore: Object.freeze({ name: '밀물', icon: 'tide' }) });
+const uiStageTrait = night => (UI_STAGE_TRAIT[night] ? `<span class="step-mob"><small>특징</small><i aria-hidden="true">${icon(UI_STAGE_TRAIT[night].icon)}</i><b>${uiEsc(UI_STAGE_TRAIT[night].name)}</b></span>` : '');
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
 export const uiStepWeapons = n => KIT_WEAPONS.filter(item => !item.chars && item.step === n);
@@ -92,7 +95,7 @@ export function uiStepPick(profile, sel) {
   const bonus = first ? stepFirstBonus(night, now.n) : 0;
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
-      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n)}</p>
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
       ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : ''}
     </section>`;

@@ -160,8 +160,8 @@ test('"다음에 열 것" 우선순위: 안 본 사건 > 어두운 금빛 > 못 
   const allLit = { ...afterKids.profile, gold: Object.fromEntries(CODEX_GOLD.map(id => [id, true])), met: { bori: true, dodam: false, rang: true, nuri: true } };
   const face = applyRun(allLit, summaryOf({ event: { id: 'market', success: false } }));
   assert.equal(face.next.kind, 'face');
-  assert.equal(face.next.text, '다음 판: 대장장이 도담');
-  const metAll = { ...face.profile, met: { bori: true, dodam: true, rang: true, nuri: true } };
+  assert.equal(face.next.text, '다음 판: 뱃사공 너울', '과수원 1단계를 깼으니 길의 다음 밤은 갯마을이다');
+  const metAll = { ...face.profile, met: { bori: true, dodam: true, rang: true, nuri: true, neoul: true } };
   const dest = applyRun(metAll, summaryOf({ event: { id: 'grandkids', success: false } }));
   assert.deepEqual(dest.next, { kind: 'record', id: 'gold', text: '대폭발 최고 0번' });
 });

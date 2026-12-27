@@ -686,7 +686,7 @@ export function createRenderer(canvas) {
         addTrauma(camera, 1);
         addFlash(camera, 0.95, '#fff4d0');
         bursts.push({ x: event.x, y: event.y + 20, radius: 760, t: 0, dur: 1.4, tier: 3, echo: false, count: 12, boss: true });
-        dawnScene.prepare(cssWidth, cssHeight, pixelRatio, Boolean(state && state.night.teaser), bake => sprites.prewarm(bake));
+        dawnScene.prepare(cssWidth, cssHeight, pixelRatio, state && state.night, bake => sprites.prewarm(bake));
         p.burst(event.x, event.y - 50, 110, { kind: 'spark', color: '#ffd27a', speed: 560, life: 1, size: 3.2 });
         {
           p.burst(event.x, event.y - 50, 90, { kind: 'shard', color: '#6a6266', speed: 380, life: 1.6, size: 3.4, gravity: 70, spin: 7, drag: 1.6, additive: false });

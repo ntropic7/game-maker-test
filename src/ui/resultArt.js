@@ -6,7 +6,8 @@ import { FIG_BEAT, FIG_BOX, figDrawKid, figDrawPerson } from '../render/figureAr
 import { folkShot, heroShot, shotHop } from '../render/heroShot.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
-import { prDrawHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
+import { prDrawHouse, prDrawStiltHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
+import { saBoat, saSeaPine } from '../render/shoreArt.js';
 import { vsNight } from '../render/vistaArt.js';
 
 const RV_TALL = 68; // 주인공 키(인물 단위)
@@ -25,7 +26,7 @@ function rvAt(g, x, y, s, draw, flip = false) {
 const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
-function rvStage(w, h, px, feet, k, kind) {
+function rvStage(w, h, px, feet, k, kind, shore) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
@@ -33,9 +34,10 @@ function rvStage(w, h, px, feet, k, kind) {
   g.scale(px, px);
   const win = kind === 'win';
   const ground = clamp((feet - 15 * k) / h, 0.2, 0.8);
+  const place = shore ? 'shore' : undefined;
   vsNight(g, w, h, 0, win
-    ? { px, tone: 'dawn', ground, moon: [0.5, 0.74, 34], halo: [1.35, 1.8], clear: [0.5, 0.3], clouds: [[0.12, 0.34, 0.9], [0.86, 0.26, 1]] }
-    : { px, ground, dim: 0.22, moon: [0.15, 0.4, 15], clear: [0.5, 0.3], clouds: [[0.34, 0.3, 0.8], [0.9, 0.36, 1]] });
+    ? { px, place, tone: 'dawn', ground, moon: [0.5, 0.74, 34], halo: [1.35, 1.8], clear: [0.5, 0.3], clouds: [[0.12, 0.34, 0.9], [0.86, 0.26, 1]] }
+    : { px, place, ground, dim: 0.22, moon: [0.15, 0.4, 15], clear: [0.5, 0.3], clouds: [[0.34, 0.3, 0.8], [0.9, 0.36, 1]] });
   const back = feet - 9 * k;
   if (kind === 'tower') {
     // 불 꺼진 등대: 제 모양에만 밤을 한 겹 씌운다
@@ -51,10 +53,10 @@ function rvStage(w, h, px, feet, k, kind) {
     g.drawImage(dark, 0, 0, w, h);
   } else {
     rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
-    rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => prDrawHouse(c, 1, win ? 1 : 0));
+    rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => (shore ? prDrawStiltHouse : prDrawHouse)(c, 1, win ? 1 : 0));
   }
-  rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => prDrawTree(c, 0));
-  rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => { if (kind !== 'tower') prDrawTree(c, 2); });
+  rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => (shore ? saSeaPine(c, 1) : prDrawTree(c, 0)));
+  rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => { if (kind !== 'tower') { if (shore) saBoat(c, 0); else prDrawTree(c, 2); } });
   if (win) {
     // 아침 볕이 땅까지 번진다
     const sun = g.createRadialGradient(w * 0.5, feet - 26 * k, 4, w * 0.5, feet - 26 * k, w * 0.52);
@@ -94,18 +96,19 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
-function rvDown(g, t, f, w, feet, k, char, px) {
+function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
+  const fly = shore ? 'jelly' : 'moth'; // 둘레를 맴도는 것
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
   for (const [i, off] of [[0, 0], [1, 2.1]]) {
     const a = t * 0.8 + off;
-    rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + i * 3) % 8));
+    rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + i * 3) % 8));
   }
   rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
   const a = t * 0.8 + 4.2;
-  rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, 'moth', 0, (f * 2 + 5) % 8));
+  rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char, px) {
+function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
   const tx = w * 0.66;
   const s = (feet - 6) / RV_TOWER;
   // 꺼진 등실에서 오르는 연기
@@ -122,14 +125,14 @@ function rvTower(g, t, f, w, feet, k, char, px) {
     g.fill();
   }
   g.globalAlpha = 1;
-  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
+  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, shore ? 'starfish' : 'gnawer', 1, (f + n) % 8), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
   rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
 // canvas = 머리 칸을 덮는 캔버스, feet = 발 디딜 높이(px, 제목 바로 위), hidden() = 스크롤로 안 보이는 동안 true
-export function rvMount(canvas, { char = 'pio', kind = 'win', feet, reduced = false, hidden = () => false }) {
+export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', feet, reduced = false, hidden = () => false }) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (w < 60 || h < 60 || !(feet > 40)) return null;
@@ -137,14 +140,15 @@ export function rvMount(canvas, { char = 'pio', kind = 'win', feet, reduced = fa
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
   const k = clamp((feet - RV_SKY) / RV_TALL, 0.6, 1.7);
-  const stage = rvStage(w, h, px, feet, k, kind);
+  const shore = night === 'shore';
+  const stage = rvStage(w, h, px, feet, k, kind, shore);
   const g = canvas.getContext('2d');
   const paint = t => {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.drawImage(stage, 0, 0);
     g.setTransform(px, 0, 0, px, 0, 0);
-    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px, reduced);
+    RV_SCENE[kind](g, t, Math.floor(t * 9) % 8, w, feet, k, char, px, reduced, shore);
   };
   paint(0.2);
   if (reduced) return null;

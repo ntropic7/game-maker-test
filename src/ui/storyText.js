@@ -118,7 +118,7 @@ export const UI_STORY_CHAPTERS = Object.freeze({
     usPage('snatch',
       ['nuri', '왜 또 나야! 나 이 동네 사람도 아니잖아!'],
       ['pio', '누리야!'],
-      ['daol', '등대지기인 거 알아봤나 봐. 불 안 꺼지게 지키라고.']),
+      ['daol', '등대지기인 걸 아나 봐. 불 안 꺼지게 지키라고.']),
     usPage('tide',
       ['dodam', '조심해. 여기는 물이 들어왔다 나갔다 해.'],
       ['daol', '물 들어오면 섬으로 뛰어. 벌레는 다 떠내려가.', 2.6],

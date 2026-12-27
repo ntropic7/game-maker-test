@@ -5,7 +5,8 @@
 import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { PEN_INK } from './pen.js';
 import { prDrawBush, prDrawTower, prDrawTree } from './propArt.js';
-import { vsDawnBank, vsDawnCloud, vsDawnRidge, vsDawnSky } from './vistaArt.js';
+import { saReeds, saSeaPine } from './shoreArt.js';
+import { vsDawnBank, vsDawnCloud, vsDawnLevel, vsDawnRidge, vsDawnSea, vsDawnSky } from './vistaArt.js';
 import { GAIT_STRIDE, gaitTurn } from './gait.js';
 
 const DAWN_RISE = 3.0; // 어둠이 다 걷히는 데 걸리는 초
@@ -94,6 +95,7 @@ export function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
+  let shore = false; // 갯마을의 아침: 강 대신 바다, 사과나무 대신 소나무와 갈대
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
@@ -104,6 +106,7 @@ export function createDawnScene(roadAt) {
     if (startAt >= 0) return;
     startAt = clock;
     figures.length = 0;
+    dwPlace(state.night);
     lh.x = state.lighthouse.x;
     lh.y = state.lighthouse.y;
     const stats = state.stats || {};
@@ -134,14 +137,22 @@ export function createDawnScene(roadAt) {
     figures.push(...list);
   }
 
+  function dwPlace(night) {
+    if (!night) return;
+    further = Boolean(night.teaser);
+    shore = night.id === 'shore';
+  }
+  const dwKey = (w, h) => `${w}x${h}:${further}:${shore}`;
+
   // 구울 조각들: 굽는 순서대로 함수 목록(보스가 쓰러질 때부터 조금씩 구워 새벽이 시작될 때 멈칫하지 않는다)
-  function dwPlan(w, h, ratio, next) {
+  function dwPlan(w, h, ratio) {
+    const next = further;
     const px = Math.min(2, Math.max(1.5, ratio));
     const band = dwBand(h);
     const s = clamp(Math.min(w / 411, band / 286), 0.7, 1.3);
-    const level = Math.round(band * 0.6); // 강 건너 기슭
-    const bank = level + Math.round(band * 0.15); // 이쪽 둑
-    const made = { key: `${w}x${h}:${next}`, w, band, s, level, bank, todo: [] };
+    const bank = Math.round(band * 0.75); // 이쪽 둑
+    const level = Math.round(shore ? vsDawnLevel(bank) : band * 0.6); // 강 건너 기슭(갯마을은 수평선)
+    const made = { key: dwKey(w, h), w, band, s, level, bank, todo: [] };
     const pad = 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼
     made.deep = band + pad;
     made.todo.push(
@@ -149,6 +160,7 @@ export function createDawnScene(roadAt) {
       () => { made.cloud = dwLayer(76, 34, px * 1.3, g => vsDawnCloud(g, 33, 24, 1.1)); },
       () => {
         made.mid = dwLayer(w, band, px, g => {
+          if (shore) { vsDawnSea(g, w, made.deep, bank, s, false); return; }
           g.save();
           g.beginPath(); g.rect(0, 0, w, level); g.clip();
           vsDawnRidge(g, w, level, level * 0.42);
@@ -163,15 +175,16 @@ export function createDawnScene(roadAt) {
           }
         });
       },
-      () => { if (next) dwNext(made.mid.getContext('2d'), w, made); },
+      () => { if (next && !shore) dwNext(made.mid.getContext('2d'), w, made); },
       () => {
         made.front = dwLayer(w, made.deep, px, g => {
-          vsDawnBank(g, w, made.deep, bank, s);
+          if (shore) vsDawnSea(g, w, made.deep, bank, s, true);
+          else vsDawnBank(g, w, made.deep, bank, s);
           // 마을의 북쪽 길이 둑을 넘어 강가까지 이어진다
           const road = roadAt(made.deep);
           if (road) {
             const endX = lerp(road.x, w * 0.5, 0.35);
-            for (const [k, color] of [[1.18, '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
+            for (const [k, color] of [[1.18, shore ? '#8b7078' : '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
               g.fillStyle = color;
               g.beginPath();
               g.moveTo(road.x - road.half * k, made.deep + 2);
@@ -209,7 +222,7 @@ export function createDawnScene(roadAt) {
         // 판 안 나무(밤 빛깔)를 따로 그려 아침 볕으로 물들인 뒤 둑에 얹는다: 위쪽은 노랗게, 아래쪽은 옅게
         const some = trees.slice(i, i + 3);
         const grove = dwLayer(w, made.deep, px, c => {
-          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (tree.bush ? prDrawBush(b, tree.v) : prDrawTree(b, tree.v)));
+          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (shore ? (tree.bush ? saReeds : saSeaPine) : tree.bush ? prDrawBush : prDrawTree)(b, tree.v));
           c.globalCompositeOperation = 'source-atop';
           const warm = c.createLinearGradient(0, band - 62 * s, 0, made.deep);
           warm.addColorStop(0, 'rgba(255,214,110,0.46)');
@@ -260,8 +273,7 @@ export function createDawnScene(roadAt) {
   }
 
   function dwScene(ctx, w, h, pixelRatio, clock, t) {
-    const key = `${w}x${h}:${further}`;
-    if (!art || art.key !== key) art = dwPlan(w, h, pixelRatio, further);
+    if (!art || art.key !== dwKey(w, h)) art = dwPlan(w, h, pixelRatio);
     if (art.todo.length) dwFinish(art);
     const { band, deep, s, level, bank } = art;
     const slide = easeOutCubic(clamp(t / DW_SLIDE, 0, 1));
@@ -382,11 +394,11 @@ export function createDawnScene(roadAt) {
     start,
     reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
     active: () => startAt >= 0,
-    // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). next = 다음 마을이 있는가(밤 정의의 teaser)
-    prepare(w, h, ratio, next, bake) {
-      further = next;
-      if (art && art.key === `${w}x${h}:${next}`) return;
-      const made = art = dwPlan(w, h, ratio, next);
+    // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). night = 밤 정의(teaser = 다음 마을이 있는가)
+    prepare(w, h, ratio, night, bake) {
+      dwPlace(night);
+      if (art && art.key === dwKey(w, h)) return;
+      const made = art = dwPlan(w, h, ratio);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
     },
     // 새벽 끝 예고(dawnTeaser 사건, 뱃고동): 강에 나룻배가 들어온다. 결과 화면이 뜬 뒤에도 뒤에서 그대로 남는다

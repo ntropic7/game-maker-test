@@ -1909,6 +1909,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 @keyframes tide-soon { to { transform: scale(1.06); } }
 @keyframes tide-turn { 0% { transform: scale(0.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @media (max-width: 380px) { .tide-chip { padding-right: 8px; } .tide-chip .tc-text { display: none; } }
+.hud.quest-on .tide-chip { padding-right: 8px; }
+.hud.quest-on .tide-chip .tc-text { display: none; } /* 사건 칸(장날 · 손주 찾기)이 옆에 서면 그림과 초만 */
 @media (prefers-reduced-motion: reduce) { .tide-chip.soon, .tide-chip.turn { animation: none; } }
 
 /* 지금 할 일: 위쪽 HUD 바로 아래 고정 한 줄(가운데 판을 가리지 않는다). 이 줄이 뜨면 힌트 · 띠 · 이름표 자리(--band)가 한 줄만큼 내려간다 */
@@ -2803,6 +2805,7 @@ button.stb-row:active { transform: translateY(2px); }
 .step-mob { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px 1px 7px; border-radius: 9px; font-size: 13.5px; color: #fff; text-shadow: var(--txo); background: #171d48; box-shadow: 0 0 0 2px var(--ink2); }
 .step-mob small { font-size: 12px; font-weight: 800; color: #ffdf7a; }
 .step-mob img { width: 24px; height: 24px; margin: 0; border-radius: 6px; }
+.step-mob i, .step-mob i svg { display: block; width: 21px; height: 21px; }
 .step-mob b { font-size: 13.5px; }
 .sp-penalty, .su-penalty { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; color: #fff; word-break: keep-all; }
 .sp-penalty small, .su-penalty small, .nc-penalty small { flex: none; padding: 1px 7px 2px; border-radius: 6px; font-size: 12px; font-weight: 800; color: #fff; text-shadow: var(--txo); background: #c2406a; box-shadow: 0 0 0 2px var(--ink2); }
@@ -3075,7 +3078,7 @@ button.stb-row:active { transform: translateY(2px); }
 .kx-key li { display: grid; grid-template-columns: 32px 2.6em minmax(0, 1fr); align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border-radius: 12px; background: var(--row); box-shadow: var(--row-sh); }
 .kx-key i { display: block; width: 32px; height: 32px; }
 .kx-key b { font-size: 14.5px; color: rgb(var(--kc)); text-shadow: var(--txo); }
-.kx-key span { font-size: 13px; line-height: 1.35; }
+.kx-key span { font-size: 13px; line-height: 1.35; word-break: keep-all; }
 .kx-list { gap: 9px 12px; }
 .kx-row { grid-template-columns: 42px 5em minmax(0, 1fr); padding: 5px 8px 8px 6px; border-radius: 12px; background: var(--row); box-shadow: var(--row-sh); }
 .kx-w { width: 42px; height: 42px; }
@@ -3299,12 +3302,14 @@ button.stb-row:active { transform: translateY(2px); }
 .char-go.again .cg-text b { font-size: 23px; }
 .char-go.again .cg-face { width: 44px; height: 44px; padding: 0; background: #f0d9b0; box-shadow: 0 0 0 2.5px var(--ink2); }
 .char-go.again.step-go { box-shadow: inset 0 3px 0 #fff4ba, inset 0 -5px 0 #cf7616, 0 0 0 3px var(--ink2); }
+.char-go.again.step-go .cg-text b { font-size: 21px; letter-spacing: -0.3px; }
 @media (max-width: 370px) {
   .result-head.reach h2 { font-size: 39px; }
   .rank-stamp { width: 86px; height: 98px; }
   .rs-grade { font-size: 50px; }
   .result-actions .village-button, .result-actions .village-button.has-buy { font-size: 17px; }
   .char-go.again .cg-text b { font-size: 20px; }
+  .result-actions .char-go.again.step-go .cg-face { display: none; }
 }
 
 /* ── 고르기 창(무기 · 레벨 업 · 황금 카드 · 진화): 카드마다 제 빛깔의 두꺼운 틀. 그림이 먼저, 이름은 먹 테 ── */
@@ -3573,6 +3578,8 @@ button.stb-row:active { transform: translateY(2px); }
 .si-name { margin: 0 0 6px; font-size: 38px; font-weight: 900; line-height: 1.2; color: var(--st); text-shadow: -2.5px 0 var(--ink2), 2.5px 0 var(--ink2), 0 -2.5px var(--ink2), 0 4px var(--ink2), -2px -2px var(--ink2), 2px -2px var(--ink2), -2px 3px var(--ink2), 2px 3px var(--ink2); }
 .si-card { display: flex; align-items: center; gap: 13px; width: 100%; padding: 10px 15px 12px; border-radius: 15px; text-align: left; background: #2a316c; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.16), inset 0 -4px 0 rgba(10, 8, 30, 0.34), 0 0 0 3px var(--ink2); }
 .si-card img { flex: none; width: 74px; height: 74px; border-radius: 13px; box-shadow: 0 0 0 2.5px var(--ink2); }
+.si-pic { display: grid; place-items: center; flex: none; width: 74px; height: 74px; border-radius: 13px; background: #17405f; box-shadow: 0 0 0 2.5px var(--ink2); }
+.si-pic svg, .si-card .si-pic img { width: 58px; height: 58px; box-shadow: none; }
 .si-card p { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0; min-width: 0; word-break: keep-all; }
 .si-card small { padding: 1px 8px 2px; border-radius: 7px; font-size: 13px; font-weight: 800; color: #3a2408; background: #ffd970; }
 .si-card b { font-size: 18px; font-weight: 800; line-height: 1.35; }
@@ -3590,14 +3597,15 @@ button.stb-row:active { transform: translateY(2px); }
   .si-icon svg, .si-icon img { width: 42px; height: 42px; }
   .si-name { font-size: 31px; margin-bottom: 2px; }
   .si-card { padding: 7px 12px 9px; }
-  .si-card img { width: 58px; height: 58px; }
+  .si-card img, .si-pic { width: 58px; height: 58px; }
+  .si-pic svg, .si-card .si-pic img { width: 46px; height: 46px; }
   .si-card b { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .si-body, .si-bar i { animation: none; } }
-/* v0.32 결과 단추 줄, 작은 폰: 글자가 잘리면 얼굴을 빼고, 빈 시작 아이템 칸은 하나만 보인다 */
+/* v0.32 결과 단추 줄, 작은 폰: 빈 시작 아이템 칸은 하나만 보인다 */
 @media (max-width: 350px) {
-  .result-actions .char-go.again.step-go .cg-face { display: none; }
   .result-actions .start-shop:not(.has-item) .ss-slot:nth-child(n + 2) { display: none; }
+  .step-up .su-title { font-size: 18px; }
   .nav-tile.title-village { gap: 3px; padding-left: 4px; padding-right: 4px; }
   .nav-tile.title-village .nt-icon svg { width: 28px; height: 28px; margin: -6px 0 -4px; }
   .nav-tile.title-village .nt-text b { font-size: 12.5px; }

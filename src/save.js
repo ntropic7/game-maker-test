@@ -348,20 +348,20 @@ export function recommendNight(profile) {
 export function planRun(profile, night = null) {
   if (!profile.tutorialDone) return { night: 'orchard', firstNight: true, event: null, slot80: 'dodam', firstVisit: false };
   const pick = night && isUnlocked(profile, night) ? night : night ? 'orchard' : recommendNight(profile);
-  return { night: pick, ...planNight(profile), firstVisit: !profile.nights?.[pick]?.runs };
+  return { night: pick, ...planNight(profile, pick), firstVisit: !profile.nights?.[pick]?.runs };
 }
 
 // 다음 판 계획: 튜토리얼 첫 판에는 사건이 없다. 그다음은 안 본 사건부터, 다 봤으면 직전 사건을 빼고 고른다.
 // 80초 슬롯: 장날 판은 도담(랑은 진행자). 도담의 등대 포가 없으면 균형 봇 클리어가 27/30 → 8/30으로 무너진다(A/B 30시드).
 // 손주들 판은 지금까지의 손주들 판 수로 랑·도담이 번갈아 나온다. 새로 만나는 얼굴은 튜토리얼 뒤 판마다 1명 이하다(랑은 장날에서 처음).
-export function planNight(profile) {
+export function planNight(profile, night = 'orchard') {
   if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
   let event;
   if (!profile.events.market) event = 'market';
   else if (!profile.events.grandkids) event = 'grandkids';
-  else event = (profile.nights?.orchard?.lastEvent ?? profile.lastEvent) === 'market' ? 'grandkids' : 'market';
+  else event = (profile.lastEvent ?? profile.nights?.orchard?.lastEvent) === 'market' ? 'grandkids' : 'market';
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
-  const slot80 = event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam';
+  const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
   return { firstNight: false, event, slot80 };
 }
 
@@ -628,7 +628,7 @@ function sceneLine(summary) {
 
 // 다음에 열 것 한 줄(항상 있음). 우선순위: 안 본 사건 > 어두운 금빛 등불 > 아직 못 만난 얼굴.
 function nextGoal(profile, codex) {
-  const plan = planNight(profile);
+  const plan = planNight(profile, recommendNight(profile));
   if (plan.event && !profile.events[plan.event]) {
     return plan.event === 'market'
       ? { kind: 'event', id: 'market', text: '다음 판: 장날' }

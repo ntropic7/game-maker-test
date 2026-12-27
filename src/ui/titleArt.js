@@ -11,7 +11,13 @@ import { penGlow } from '../render/pen.js';
 import { vsNight } from '../render/vistaArt.js';
 
 const TT_TALL = 70; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
-const TT_BOSS = 205; // 장수풍뎅이 그림의 키(발끝에서 뿔 끝까지)
+// 마을마다 산(바다) 너머로 비치는 보스와 앞에 선 것들. tall = 보스 그림의 키(발끝에서 뿔 끝까지)
+const TT_PLACE = Object.freeze({
+  orchard: Object.freeze({ boss: 'beetle', tall: 205, pose: Object.freeze({ mode: 'idle', k: 0 }), house: 'house',
+    more: Object.freeze([['tree', 0.035, 20, 0.72, 1], ['tree', 0.3, 9, 0.46, 2]]) }),
+  shore: Object.freeze({ boss: 'imugi', tall: 270, pose: Object.freeze({ mode: 'rear', k: 1 }), house: 'fhouse', place: 'shore',
+    more: Object.freeze([['seapine', 0.035, 22, 0.8, 1], ['boat', 0.33, 16, 0.6, 1]]) }),
+});
 const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
 const TT_STEP = 1 / 40; // 초당 40장까지만
 
@@ -27,7 +33,7 @@ function ttSprite(g, kind, x, y, scale, opts) {
   g.restore();
 }
 // 산 너머 보스 그림자: 몸은 한 색 그림자, 갈라진 틈과 눈만 불빛(따로 구워 밝기를 숨 쉬게 한다)
-function ttTitan(w, h, px, boss) {
+function ttTitan(w, h, px, boss, spec) {
   const layer = draw => {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * px);
@@ -37,9 +43,9 @@ function ttTitan(w, h, px, boss) {
     draw(g);
     return canvas;
   };
-  const pose = baPose({ x: boss.x, y: boss.y, s: boss.s, time: 1.2, mode: 'idle', k: 0, eyes: 1, heat: 1, shadow: 0 });
+  const pose = baPose({ x: boss.x, y: boss.y, s: boss.s, time: 1.2, ...spec.pose, eyes: 1, heat: 1, shadow: 0 });
   const body = layer(g => {
-    drawBossBody(g, 'beetle', pose);
+    drawBossBody(g, spec.boss, pose);
     g.globalCompositeOperation = 'source-in';
     const tone = g.createLinearGradient(0, boss.y - 190 * boss.s, 0, boss.y);
     tone.addColorStop(0, '#0b1030');
@@ -47,7 +53,7 @@ function ttTitan(w, h, px, boss) {
     g.fillStyle = tone;
     g.fillRect(0, 0, w, h);
   });
-  const glow = layer(g => drawBossGlow(g, 'beetle', pose, 1));
+  const glow = layer(g => drawBossGlow(g, spec.boss, pose, 1));
   return { body, glow };
 }
 
@@ -109,7 +115,8 @@ export function ttLogo(canvas) {
 
 // canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
 // asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
-export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => false, reducedMotion = false }) {
+// night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 다시 굽는다
+export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, asleep = () => false, reducedMotion = false }) {
   let raf = 0;
   let stopped = false;
   let last = -1;
@@ -127,7 +134,9 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     const feet = stage.offsetTop + stage.offsetHeight - 6;
     const room = stage.offsetHeight;
     const windows = clamp(Math.round(lit()) || 0, 0, 16);
-    const key = `${w}x${h}@${px}:${feet}:${room}:${windows}`;
+    const at = TT_PLACE[night()] ? night() : 'orchard';
+    const place = TT_PLACE[at];
+    const key = `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}`;
     if (scene && scene.key === key) return scene;
     canvas.width = Math.round(w * px);
     canvas.height = Math.round(h * px);
@@ -145,12 +154,12 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     const poster = air > 250;
     const loom = poster ? Math.min(air * 0.72, w * 0.8) : Math.max(84, air * 0.86);
     const boss = poster ? { x: w * 0.5, y: feet - tall - 14 * s + loom * 0.26 } : { x: w * 0.2, y: horizon - Math.max(16 * s, (air - loom) * 0.9) };
-    boss.s = loom / TT_BOSS;
+    boss.s = loom / place.tall;
     const ground = horizon / h;
     const moonAt = poster ? Math.max(boss.y - loom * 0.74, stage.offsetTop + loom * 0.38) : feet - tall * 0.66; // 로고 뒤로 숨지 않게
     const moon = [0.5, clamp(moonAt / horizon, 0.2, 0.95), (poster ? loom * 0.36 : tall * 0.46) / (Math.min(w, h * 1.6) / 380)];
-    const vista = { px, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
-    const titan = ttTitan(w, Math.ceil(feet), px, boss);
+    const vista = { px, place: place.place, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
+    const titan = ttTitan(w, Math.ceil(feet), px, boss, place);
     const front = document.createElement('canvas');
     front.width = canvas.width;
     front.height = canvas.height;
@@ -160,9 +169,8 @@ export function ttMount({ canvas, stage, char, lit = () => 0, asleep = () => fal
     // 언덕 위의 등대와 집 몇 채
     // 집 넷의 창문 열여섯은 지금까지 구한 만큼 켜진다
     const homes = [[0.71, 12, 0.5, 1], [0.985, 17, 0.56, 0], [0.13, 11, 0.5, 2], [0.24, 15, 0.54, 3]];
-    homes.forEach(([x, y, k, variant], i) => ttSprite(g, 'house', w * x, horizon + y * s, k * lamp.k, { variant, lit: clamp(windows - i * 4, 0, 4) }));
-    ttSprite(g, 'tree', w * 0.035, horizon + 20 * s, 0.72 * lamp.k, { variant: 1 });
-    ttSprite(g, 'tree', w * 0.3, horizon + 9 * s, 0.46 * lamp.k, { variant: 2 });
+    homes.forEach(([x, y, k, variant], i) => ttSprite(g, place.house, w * x, horizon + y * s, k * lamp.k, { variant, lit: clamp(windows - i * 4, 0, 4) }));
+    for (const [kind, x, y, k, variant] of place.more) ttSprite(g, kind, w * x, horizon + y * s, k * lamp.k, { variant });
     ttSprite(g, 'tower', lamp.x, towerFoot, lamp.k, {});
     // 아래로 갈수록 어두운 밤: 단추 · 글이 읽히게
     const dark = g.createLinearGradient(0, feet - 6, 0, Math.min(h, feet + 150));

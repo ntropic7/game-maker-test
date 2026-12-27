@@ -373,3 +373,14 @@ export const vsDawnSky = (g, w, h, level) => vsAtDawn(C => vsSky(g, w, h, level,
 export const vsDawnCloud = (g, x, y, s) => vsAtDawn(() => vsCloud(g, x, y, s));
 export const vsDawnRidge = (g, w, level, amp) => vsAtDawn(C => vsRidge(g, w, level, amp, 9, 3, [C.far, C.farLight, C.farDark], [0.5, 0.34, 0.86]));
 export const vsDawnBank = (g, w, h, top, s) => vsAtDawn(() => vsGround(g, w, h, top, 5, s));
+// 갯마을의 아침: 뒤 = 먼 섬과 바다, 앞(front) = 물거품 선부터 갯벌. top = 땅이 시작하는 높이, 수평선은 그 VS_HORIZON배
+export const vsDawnLevel = top => top * VS_HORIZON;
+export const vsDawnSea = (g, w, h, top, s, front) => vsAtDawn(() => {
+  g.save();
+  g.beginPath();
+  if (front) g.rect(0, top - 4 * s, w, h);
+  else g.rect(0, 0, w, top + 8 * s);
+  g.clip();
+  vsSea(g, w, h, top, { tone: 'dawn', moon: [-1], seed: 5 }, s);
+  g.restore();
+});

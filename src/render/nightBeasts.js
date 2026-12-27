@@ -493,7 +493,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         const r = event.r || NB_WISP_RING;
         if (event.look === 'jelly') jellyZapAt(event.x, event.y - 14, r);
         // v0.30: 청록 불티와 고리는 우리 무기처럼 보였다. 몹의 터짐은 빨간 가시 하나로
-        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT, life: 0.42 });
+        // 해파리는 가시를 작게 두고 번개가 고리 끝까지 뻗는다
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT * (event.look === 'jelly' ? 0.58 : 1), life: event.look === 'jelly' ? 0.3 : 0.42 });
         p.burst(event.x, event.y - 10, n(14), { kind: 'spark', color: '#ff6a52', speed: 300, life: 0.45, size: 2.6 });
         p.burst(event.x, event.y - 10, n(6), { kind: 'spark', color: event.look === 'jelly' ? '#f2c4ff' : '#8ad8c4', speed: 200, life: 0.4, size: 2 });
         if (event.look !== 'jelly') p.burst(event.x, event.y, n(8), { kind: 'smoke', color: 'rgba(54,40,80,0.45)', speed: 90, life: 0.7, size: 9, endSize: 18, additive: false, gravity: -30 });
@@ -1334,7 +1335,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     r.alt = e.y - y;
   }
   // 해파리의 전기 고리: 터지는 순간 바깥으로 갈라지는 번개 몇 줄기
-  const zaps = Array.from({ length: 6 }, () => ({ on: false, t: 0, dur: 0.22, x: 0, y: 0, r: 0 }));
+  const zaps = Array.from({ length: 6 }, () => ({ on: false, t: 0, dur: 0.34, x: 0, y: 0, r: 0 }));
   function jellyZapAt(x, y, r) {
     const z = zaps.find(item => !item.on) || zaps[0];
     z.on = true;
@@ -1361,10 +1362,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       ctx.lineJoin = 'round';
       ctx.globalAlpha = 1 - k * k;
       ctx.strokeStyle = VX_FOE.line;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6.5;
       ctx.stroke();
       ctx.strokeStyle = '#fff2ff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
       ctx.globalAlpha = 1;
     }

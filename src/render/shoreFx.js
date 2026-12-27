@@ -7,6 +7,8 @@ import { TIDE } from '../core/config.js';
 import { TAU, clamp, lerp } from '../core/math.js';
 import { nearestLand, tideHeight } from '../core/tideField.js';
 import { isOnScreen } from './camera.js';
+import { itCoinSprite } from './itemArt.js';
+import { pwPearl } from './powerArt.js';
 import { createWaterPath } from './waterPath.js';
 
 const SH_LOW = 0.075; // 썰물에도 갯골 바닥에는 물이 남아 있다(걷는 데는 지장 없다)
@@ -18,6 +20,16 @@ const SH_COLORS = Object.freeze({
   moon: { shallow: 'rgba(140,80,126,0.5)', deep: 'rgba(88,42,92,0.6)', abyss: 'rgba(48,20,60,0.56)', glint: '#eec4dc', foam: '#fbeaf2', face: '#8a4a80', wade: 'rgba(138,82,126,0.72)' },
 });
 const SH_TILE = 260; // 물결 무늬 한 장이 덮는 월드 크기
+let shPearl = null; // 튀어 오르는 진주 한 알
+function shPearlSprite() {
+  if (shPearl) return shPearl;
+  shPearl = document.createElement('canvas');
+  shPearl.width = shPearl.height = 48;
+  const g = shPearl.getContext('2d');
+  g.scale(4, 4);
+  pwPearl(g, 6, 6, 4.4);
+  return shPearl;
+}
 
 // 잔물결 무늬: 끝이 가는 초승달 물결을 흩뿌린 한 장(가장자리가 이어진다)
 const shGlints = new Map();
@@ -255,14 +267,35 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     }
   }
 
+  // 얻은 엽전: 동전과 "+3"이 나란히 떠오른다
+  function gain(x, y, coins, delay) {
+    const same = { y, vy: -26, life: 1, additive: false, delay, lift: 18 };
+    particles.spawn({ ...same, kind: 'image', image: itCoinSprite(), x: x - 13, size: 8, endSize: 8 });
+    particles.spawn({ ...same, kind: 'text', text: `+${coins}`, x: x + 7, size: 17, color: '#ffe27a' });
+  }
+
   return {
     reset() { opened.clear(); point = 0; spray = 0; },
     startDawn() { point = 0; },
-    handle(event) {
+    handle(event, state) {
       if (event.type === 'enemyKilled' && event.cause === 'tide') splash(event.x, event.y, 5, 0.9);
       if (event.type === 'tideHit') { splash(event.x, event.y, 22, 1.4); return true; }
       if (event.type === 'tideBoss') { splash(event.x, event.y, 26, 1.7); return true; }
-      if (event.type === 'shellOpen') { opened.set(event.id, clock); splash(event.x, event.y - 4, 7, 0.7); }
+      if (event.type === 'shellOpen') {
+        opened.set(event.id, clock);
+        splash(event.x, event.y - 4, 7, 0.7);
+        if (event.coins) {
+          particles.spawn({ kind: 'image', image: shPearlSprite(), x: event.x, y: event.y - 10, vy: -125, gravity: 210, size: 9, endSize: 8, life: 0.8, additive: false });
+          gain(event.x, event.y - 44, event.coins, 0.18);
+        }
+      }
+      // 떼를 갯벌로 끌고 나갔다 온 값: 몇 마리를 쓸어 보냈는지와 진주를 주인공 머리 위에
+      if (event.type === 'tideHaul' && state) {
+        const { x, y } = state.player;
+        particles.spawn({ kind: 'text', text: `${event.count}마리 처치!`, x, y: y - 92, vy: -12, size: 21, life: 1.7, color: '#c8f6ff', additive: false });
+        for (let i = 0; i < event.pearls; i++) particles.spawn({ kind: 'image', image: shPearlSprite(), x: x + (i - (event.pearls - 1) / 2) * 15, y: y - 60, vy: -110, gravity: 230, size: 8, endSize: 7, life: 0.85, additive: false, delay: i * 0.05 });
+        gain(x, y - 62, event.coins, 0.35);
+      }
       return false;
     },
     update(dt, state) {

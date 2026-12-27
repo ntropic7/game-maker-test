@@ -6,7 +6,7 @@
 // state.meta가 없으면(옛 판·실험 판·기존 테스트) 모든 무기가 열리고 곱은 1이다. 그때 이 모듈의 도우미는 상태를 바꾸지 않고 난수도 쓰지 않는다
 // (옛 판 재현이 한 틱도 어긋나지 않게).
 // 이 모듈은 config·items·run·growthCopy만 읽는다(loot·lighthouse·player·sim이 이 모듈을 읽으므로 순환을 막는다).
-import { META, WEAPON_SEALS, STAGE_STEPS, EMBER_POWERS } from './config.js';
+import { META, WEAPON_SEALS, STAGE_STEPS, EMBER_POWERS, TIDE } from './config.js';
 import { GAME_VERSION } from './config.js';
 import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
@@ -230,6 +230,7 @@ export function metaSummary(state) {
     revived: s.revived || 0,
     midbossKills: s.midbossKills || 0,
     sealCash: s.sealCash || 0,
+    pearls: s.tide ? s.tide.pearls : 0, // v0.33 갯마을에서 주운 진주
     nested: s.nested || 0,
     nestRescued: s.nestRescued || 0,
     moruRescued: s.namedBanked.includes('moru'),
@@ -254,7 +255,7 @@ export function metaSummary(state) {
 
 // 엽전(§2.1): 판 요약(sim.runSummary, 또는 같은 필드를 가진 객체)으로 센다. 져도 받는다.
 // parts = [{ id, n, amount }] — amount가 0인 항목은 뺀다. id는 GROWTH_COPY.result.parts의 키다.
-//   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · boss · dawn · first
+//   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · pearls(n 개, 갯마을) · boss · dawn · first
 //   · stepFirst(n = 처음 깬 단계. 프로필을 알아야 해서 저장할 때 더한다: save.saveGrowthRun) · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
 export function shardsFor(summary) {
   const spec = META.shards;
@@ -275,6 +276,7 @@ export function shardsFor(summary) {
   add('kills', kills, Math.floor(kills / spec.perKills));
   add('midboss', midbosses, midbosses * spec.midboss);
   add('sealCash', sealCash, sealCash * spec.sealCash);
+  add('pearls', count(s.pearls), count(s.pearls) * TIDE.pearl);
   if (s.bossDefeatedAt != null) add('boss', 1, spec.boss);
   if (s.result === 'dawn') add('dawn', 1, spec.dawn);
   if (s.firstNight) add('first', 1, spec.first);
