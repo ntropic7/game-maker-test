@@ -644,7 +644,6 @@ const MIDBOSS = Object.freeze({
   spawnDistance: 320,
   awayFromLighthouse: 180, // 등장 자리는 등대에서 이만큼 떨어진 곳
   keep: 110, // 피오와 이만큼 떨어지면 걷기를 멈춘다
-  reach: 520, // 피오가 이 안에 있을 때만 가시 고리·소용돌이를 쓴다
   novaEvery: 4,
   novaFirst: 2.2,
   novaTelegraph: 1.0,
@@ -681,7 +680,6 @@ const MIDBOSS = Object.freeze({
     spawnDistance: 320,
     awayFromLighthouse: 180,
     keep: 150, // 피오와 이만큼 떨어지면 걷기를 멈춘다(부채·당기기를 쏘는 거리)
-    reach: 520, // 피오가 이 안에 있을 때만 패턴을 쓴다
     fanEvery: 5.5,
     fanFirst: 2.4,
     fanTelegraph: 0.9,
@@ -1060,7 +1058,7 @@ const TIDE = Object.freeze({
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
   float: 80, // 물에 뜬 것이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
-  drops: Object.freeze([['pearl', 0.44], ['pouch', 0.2], ['heal', 0.14], ['magnet', 0.12], ['bomb', 0.1]]),
+  drops: Object.freeze([['pearl', 0.49], ['pouch', 0.2], ['heal', 0.09], ['magnet', 0.12], ['bomb', 0.1]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 등대가 하트를 안 주는 5단계도 80% 깼다
   pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
 });
@@ -1097,6 +1095,8 @@ const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, bo
 // v0.33 마을을 잇는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 1단계로 모든 마을을 돈 뒤 2단계가 열린다.
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
 const ROAD = Object.freeze(['orchard', 'shore']);
+// 같은 단계라도 뒤 마을에는 더 키우고 온다. 마을이 하나 뒤일 때마다, 한 단계 오를 때마다 적과 보스의 체력을 이만큼 더한다(갯마을 2단계 ×1.05 … 5단계 ×1.2)
+const ROAD_LATER = 0.05;
 
 const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -1187,8 +1187,8 @@ const BOSS_SPECIAL = Object.freeze({
   every: 9.5,
   // 폰 화면은 가로 440 × 세로 888이고 늘 내가 가운데다: 옆으로 220만 떨어져도 보스가 안 보인다. 안 보이는 보스가 특기를 쓰면 누가 하는 일인지 모른다
   // (고치기 전에는 셋 중 하나가 화면 밖에서 시작했고, 싸우는 동안 보스가 보이는 시간이 60%였다)
-  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기를 시작한다
-  rush: 190, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185). 화면에 들어오면 제 걸음으로 돌아온다
+  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기와 서서 하는 기본 공격을 시작한다(구르기 · 돌진 · 지나가기는 멀어도 한다)
+  rush: 240, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185: 190이면 곧장 달아나는 나를 끝내 못 따라잡았다). 화면에 들어오면 제 걸음으로 돌아온다
   rest: 0.95, // 특기가 끝난 뒤 숨 고르는 시간(때릴 틈)
   byStep: Object.freeze({
     kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
@@ -1235,13 +1235,13 @@ const BOSS_SPECIAL = Object.freeze({
 // 자리가 굳은 예고는 모두 0.9초 이상이다. 왕집게는 물마루에 휘청이고, 왕문어와 이무기는 물이 빠질 때 갯벌에 얹힌다(TIDE.boss)
 const SHORE_BOSS = Object.freeze({
   kingCrab: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 165, reach: 540, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 165, phase2At: 0.5, mothScale: 0.5,
     circle: 0.95, turnEvery: Object.freeze([2.2, 3.6]), // 나를 가운데 두고 옆걸음으로 돈다(걷는 속도의 배율, 방향을 바꾸는 간격)
     slamEvery: 4.4, slamFirst: 2.0, slamWarn: 1.0, slamAgain: 0.9, slamR: 86, slamReach: 270, stuck: 1.15, // 집게 내려치기: 치고 나면 집게가 박힌다(때릴 틈)
     dashEvery: 8.5, dashFirst: 5, dashWarn: 1.15, dashRange: 470, dashLen: 500, dashRun: 2.1, dashHalf: 60, recover: 0.8, // 옆걸음 돌진: 끝까지 갔다가 되돌아온다
   }),
   kingOcto: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, reach: 560, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, phase2At: 0.5, mothScale: 0.5,
     riseEvery: 6.8, riseFirst: 2.2, riseWarn: 1.0, riseR: 42, riseCount: 3, riseCount2: 5, riseNear: Object.freeze([100, 175]), // 솟는 다리: 땅에서 다리가 솟고
     slapAfter: 0.35, slapWarn: 1.05, slapLen: 235, slapHalf: 19, // 솟은 다리가 나를 겨눠 쓰러진다
     fanEvery: 9, fanFirst: 5.5, fanWarn: 1.05, fanArms: 3, fanSpread: 0.5, fanLen: 430, fanHalf: 27, fanAgain: 0.95, recover: 0.8, // 다리 내려치기: 몸에서 부채꼴로(반쯤 다치면 사이사이로 한 번 더)
@@ -10452,13 +10452,18 @@ function isDeepNight(state) {
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
 function deepScale(state, key) {
-  const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
+  const extra = (state.draft ? draftScale(state, key) : emberScale(state, key)) * laterVillage(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
     return (scale ? scale[key] ?? 1 : 1) * extra;
   }
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
+}
+// v0.33 같은 단계라도 길에서 뒤에 있는 마을은 체력이 조금 더 많다(1단계는 같다)
+function laterVillage(state, key) {
+  if (key !== 'mothHp' && key !== 'enemyHp' && key !== 'bossHp') return 1;
+  return 1 + ROAD_LATER * Math.max(0, ROAD.indexOf(state.night?.id)) * (stepInfo(state).n - 1);
 }
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
 function emberScale(state, key) {
@@ -16448,7 +16453,7 @@ const bossTitle = (step, name) => (BOSS_SPECIAL.title[step] ? `${BOSS_SPECIAL.ti
 function specialWait(b, dt, pace) {
   b.spCd = (b.spCd ?? BOSS_SPECIAL.first) - dt * pace;
 }
-// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계)
+// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계). 서서 하는 기본 공격도 보일 때만 한다(여섯 보스 파일이 읽는다)
 const bossSeen = (state, b) => Math.abs(b.x - state.player.x) <= BOSS_SPECIAL.seen[0] && Math.abs(b.y - state.player.y) <= BOSS_SPECIAL.seen[1];
 const bossStride = (state, b, speed) => (bossSeen(state, b) ? speed : Math.max(speed, BOSS_SPECIAL.rush));
 const specialDue = (state, b) => b.spCd <= 0 && specialOf(state, b) !== null;
@@ -16838,7 +16843,8 @@ function queenWalk(state, mb, dt) {
         return true;
       },
     })) return;
-    if (mb.pullCd <= 0 && d < spec.pullRange - 20) {
+    const seen = bossSeen(state, mb); // 셋 다 제자리에서 하는 공격이라 화면에 보일 때만(v0.33)
+    if (seen && mb.pullCd <= 0) {
       mb.pullCd = spec.pullEvery;
       mb.aim = Math.atan2(dy, dx);
       mb.tx = mb.x + Math.cos(mb.aim) * spec.pullRange;
@@ -16847,13 +16853,13 @@ function queenWalk(state, mb, dt) {
       emit(state, 'midbossPullAim', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, dur: spec.pullTelegraph, width: spec.pullWidth, id: mb.id, kind: mb.kind });
       return;
     }
-    if (mb.summonCd <= 0) {
+    if (seen && mb.summonCd <= 0) {
       mb.summonCd = mb.phase2 ? spec.summonEvery2 : spec.summonEvery;
       setQueenState(mb, 'summon', spec.summonTime);
       emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: spec.summonCount, dur: spec.summonTime, id: mb.id, kind: mb.kind });
       return;
     }
-    if (mb.fanCd <= 0 && d < spec.reach) {
+    if (seen && mb.fanCd <= 0) {
       mb.fanCd = spec.fanEvery;
       queenAimFan(state, mb, Math.atan2(dy, dx), d);
       setQueenState(mb, 'fanAim', spec.fanTelegraph);
@@ -17116,13 +17122,14 @@ function octoWalk(state, mb, dt, spec) {
   mb.facing = dx > 0 ? 1 : -1;
   if (state.phase === 'playing') {
     if (specialTry(state, mb)) return;
-    if (mb.fanCd <= 0 && d < spec.fanLen - 20) {
+    const seen = bossSeen(state, mb); // 서서 하는 공격이라 화면에 보일 때만
+    if (seen && mb.fanCd <= 0) {
       mb.fanCd = spec.fanEvery;
       mb.fans = mb.phase2 ? 2 : 1;
       castFan(state, mb, spec, spec.fanWarn);
       return;
     }
-    if (mb.riseCd <= 0 && d < spec.reach) {
+    if (seen && mb.riseCd <= 0) {
       mb.riseCd = spec.riseEvery;
       const count = mb.phase2 ? spec.riseCount2 : spec.riseCount;
       const turn = rng.range(0, SB_TAU);
@@ -17489,22 +17496,27 @@ function midbossWalk(state, mb, dt) {
     mb.rollsLeft = 1;
     return;
   }
-  if (mb.phase2 && mb.spiralCd <= 0 && d < MIDBOSS.reach) {
+  // 서서 뿜는 가시는 화면에 보일 때만: 안 보이는 데서 서 있으면 그만큼 더 뒤처졌다(v0.33). 구르기는 달려드는 공격이라 멀어도 한다
+  if (!bossSeen(state, mb)) return midbossStep(state, mb, dx / d, dy / d, d, dt);
+  if (mb.phase2 && mb.spiralCd <= 0) {
     mb.spiralCd = MIDBOSS.spiralEvery;
     mb.spiralAngle = state.rng.range(0, Math.PI * 2);
     setMidbossState(mb, 'spiralCharge', MIDBOSS.spiralTelegraph);
     emit(state, 'midbossSpiralCharge', { x: mb.x, y: mb.y, dur: MIDBOSS.spiralTelegraph, id: mb.id });
     return;
   }
-  if (mb.novaCd <= 0 && d < MIDBOSS.reach) {
+  if (mb.novaCd <= 0) {
     beginMidbossNova(state, mb);
     return;
   }
-  if (d > MIDBOSS.keep) {
-    const step = Math.min(d - MIDBOSS.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
-    mb.x += (dx / d) * step;
-    mb.y += (dy / d) * step;
-  }
+  midbossStep(state, mb, dx / d, dy / d, d, dt);
+}
+
+function midbossStep(state, mb, ux, uy, d, dt) {
+  if (d <= MIDBOSS.keep) return;
+  const step = Math.min(d - MIDBOSS.keep, bossStride(state, mb, mb.speed) * Math.max(MIDBOSS.fieldSlowMin, fieldSlow(mb, state.t)) * dt);
+  mb.x += ux * step;
+  mb.y += uy * step;
 }
 
 // 가시 고리 예고. 가시 각은 예고를 시작할 때 정한다(아트가 예고 동안 16갈래 차선을 그린다, 밤송이 burr.aim과 같은 규칙)
@@ -17715,7 +17727,7 @@ function glide(state, boss, dt, pace, hold) {
     emit(state, 'imugiSink', { x: boss.x, y: boss.y });
     return;
   }
-  if (boss.spitCd <= 0 && !far) {
+  if (boss.spitCd <= 0 && bossSeen(state, boss)) {
     boss.spitCd = IMUGI.spitEvery;
     boss.spits = boss.phase2 ? IMUGI.spitWaves2 : IMUGI.spitWaves;
     boss.spitAim = bmAim(boss, player);
@@ -35593,7 +35605,7 @@ function vsGround(g, w, h, top, seed, s) {
 const VS_HORIZON = 0.76; // 수평선 = 땅이 시작하는 높이의 이만큼
 function vsSea(g, w, h, top, o, s) {
   const S = VS_SEA[o.tone] || VS_SEA.night;
-  const far = top * VS_HORIZON;
+  const far = top * (o.horizon || VS_HORIZON);
   const wavy = (y, amp, seed) => {
     g.beginPath();
     g.moveTo(-4, h + 4);
@@ -76522,10 +76534,11 @@ function shotHop(g, x, y, s, k, high, draw) {
 
 const TT_TALL = 70; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
 // 마을마다 산(바다) 너머로 비치는 보스와 앞에 선 것들. tall = 보스 그림의 키(발끝에서 뿔 끝까지)
+// sea = 돌아온 화면(하늘이 좁다)에서 바다의 폭(칸 높이의 몫). 바다가 넓으면 달과 보스가 물에 잠긴다. 바다의 보스는 rise배로 크게, 머리만 물 위로 내민다
 const TT_PLACE = Object.freeze({
   orchard: Object.freeze({ boss: 'beetle', tall: 205, pose: Object.freeze({ mode: 'idle', k: 0 }), house: 'house',
     more: Object.freeze([['tree', 0.035, 20, 0.72, 1], ['tree', 0.3, 9, 0.46, 2]]) }),
-  shore: Object.freeze({ boss: 'imugi', tall: 270, pose: Object.freeze({ mode: 'rear', k: 1 }), house: 'fhouse', place: 'shore',
+  shore: Object.freeze({ boss: 'imugi', tall: 270, pose: Object.freeze({ mode: 'rear', k: 1 }), house: 'fhouse', place: 'shore', sea: 0.3, rise: 1.9,
     more: Object.freeze([['seapine', 0.035, 22, 0.8, 1], ['boat', 0.33, 16, 0.6, 1]]) }),
 });
 const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
@@ -76623,10 +76636,13 @@ function ttLogo(canvas) {
   document.fonts?.load?.('800 58px Afterlight', '새벽빛구조대').then(bake, () => {});
 }
 
+// 쉬는 틈에 한 토막씩 한다(없는 브라우저는 잠깐 뒤에)
+const ttRest = work => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(work, { timeout: 3000 }) : setTimeout(work, 400));
+
 // canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
 // asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
-// night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 다시 굽는다
-function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, asleep = () => false, reducedMotion = false }) {
+// night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 바꾼다. towns()는 고를 수 있는 마을들: 쉬는 틈에 미리 구워 둔다
+function ttMount({ canvas, stage, char, night = () => 'orchard', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
   let raf = 0;
   let stopped = false;
   let last = -1;
@@ -76636,7 +76652,8 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
   let popAt = -9;
   const t0 = performance.now();
 
-  function layout() {
+  // 이 마을의 그림에 드는 크기와 이름표(key가 같으면 구워 둔 것을 그대로 쓴다)
+  function measure(at) {
     // offset 값은 스크롤과 등장 움직임(transform)에 흔들리지 않는다: 화면을 밀어도 다시 굽지 않는다
     const w = canvas.offsetWidth;
     const h = canvas.offsetHeight;
@@ -76645,18 +76662,28 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     const feet = stage.offsetTop + stage.offsetHeight - 6;
     const room = stage.offsetHeight;
     const windows = clamp(Math.round(lit()) || 0, 0, 16);
-    const at = TT_PLACE[night()] ? night() : 'orchard';
-    const place = TT_PLACE[at];
-    const key = `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}`;
+    const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
+    return { at, w, h, px, feet, windows, tall, key: `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}` };
+  }
+
+  function layout() {
+    const size = measure(TT_PLACE[night()] ? night() : 'orchard');
+    if (!size) return null;
+    const { at, w, h, px, tall, key } = size;
     if (scene && scene.key === key) return scene;
     if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) {
       canvas.width = Math.round(w * px);
       canvas.height = Math.round(h * px);
     }
-    if (kept[at] && kept[at].key === key) return (scene = kept[at]);
-    const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
     stage.style.setProperty('--u', Math.min(tall / TT_TALL * 0.62, w / 235).toFixed(3)); // 주민의 배율(ui.js .villager)
     stage.classList.toggle('low', tall < TT_LOW);
+    if (!kept[at] || kept[at].key !== key) for (const made of bake(size)) kept[at] = made || kept[at];
+    return (scene = kept[at]);
+  }
+
+  // 한 마을을 굽는다. 토막마다 yield로 쉬어, 미리 구울 때 화면이 오래 멈추지 않는다. 마지막에만 다 된 그림을 내놓는다
+  function* bake({ at, w, h, px, feet, windows, tall, key }) {
+    const place = TT_PLACE[at];
     const horizon = feet - clamp(tall * 0.42, 22, 64);
     const s = w / 411;
     const lamp = { x: w * 0.865, y: 0, k: clamp(tall / 150, 0.5, 1.05) * Math.min(1.2, s) };
@@ -76669,17 +76696,24 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     const loom = poster ? Math.min(air * 0.72, w * 0.8) : Math.max(84, air * 0.86);
     const boss = poster ? { x: w * 0.5, y: feet - tall - 14 * s + loom * 0.26 } : { x: w * 0.2, y: horizon - Math.max(16 * s, (air - loom) * 0.9) };
     boss.s = loom / place.tall;
+    const sea = poster || !place.sea ? 0 : clamp(air * place.sea, 14, 40);
+    if (sea) {
+      boss.s *= place.rise;
+      boss.y = horizon - sea + loom * place.rise * 0.74;
+    }
     const ground = horizon / h;
     const moonAt = poster ? Math.max(boss.y - loom * 0.74, stage.offsetTop + loom * 0.38) : feet - tall * 0.66; // 로고 뒤로 숨지 않게
     const moon = [0.5, clamp(moonAt / horizon, 0.2, 0.95), (poster ? loom * 0.36 : tall * 0.46) / (Math.min(w, h * 1.6) / 380)];
-    const vista = { px, place: place.place, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
+    const vista = { px, place: place.place, horizon: sea ? 1 - sea / horizon : 0, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
     const titan = ttTitan(w, Math.ceil(feet), px, boss, place);
+    yield null;
     const front = document.createElement('canvas');
-    front.width = canvas.width;
-    front.height = canvas.height;
+    front.width = Math.round(w * px);
+    front.height = Math.round(h * px);
     const g = front.getContext('2d');
     g.scale(px, px);
     vsNight(g, w, h, 0, { ...vista, part: 'front' });
+    yield null;
     // 언덕 위의 등대와 집 몇 채
     // 집 넷의 창문 열여섯은 지금까지 구한 만큼 켜진다
     const homes = [[0.71, 12, 0.5, 1], [0.985, 17, 0.56, 0], [0.13, 11, 0.5, 2], [0.24, 15, 0.54, 3]];
@@ -76693,8 +76727,31 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     dark.addColorStop(1, 'rgba(7,14,24,0.86)');
     g.fillStyle = dark;
     g.fillRect(0, feet - 6, w, h - feet + 6);
-    scene = kept[at] = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
-    return scene;
+    yield { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
+  }
+
+  // 고를 수 있는 다른 마을을 쉬는 틈에 한 토막씩 구워 둔다: 길판에서 마을을 처음 바꿀 때 멈칫하지 않는다
+  let warming = null; // { at, steps }
+  let resting = false;
+  const rest = () => {
+    if (resting || stopped) return;
+    resting = true;
+    ttRest(warm);
+  };
+  function warm() {
+    resting = false;
+    if (stopped) return;
+    if (!warming) {
+      for (const at of towns()) {
+        const size = TT_PLACE[at] ? measure(at) : null;
+        if (size && (!kept[at] || kept[at].key !== size.key)) { warming = { at, steps: bake(size) }; break; }
+      }
+      if (!warming) return;
+    }
+    const { value, done } = warming.steps.next();
+    if (value) kept[warming.at] = value;
+    if (value || done) warming = null;
+    rest();
   }
 
   function paint(t) {
@@ -76774,6 +76831,10 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
     if (!canvas.isConnected) stop(); // 다른 화면으로 넘어가 그림 칸이 사라졌다
     else if (!asleep()) paint(reducedMotion ? 0.6 : (performance.now() - t0) / 1000);
   };
+  const resized = () => { // 접었다 펴면 크기가 바뀐다: 다른 마을도 새 크기로 다시 구워 둔다
+    repaint();
+    rest();
+  };
   const frame = now => {
     const t = (now - t0) / 1000;
     if (t - last >= TT_STEP) {
@@ -76785,11 +76846,12 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, 
   function stop() {
     stopped = true;
     cancelAnimationFrame(raf);
-    removeEventListener('resize', repaint);
+    removeEventListener('resize', resized);
   }
   paint(0.6);
   if (!reducedMotion) raf = requestAnimationFrame(frame);
-  addEventListener('resize', repaint);
+  addEventListener('resize', resized);
+  setTimeout(rest, 600); // 첫 화면이 뜬 다음에
   return { repaint, stop };
 }
 
@@ -83966,7 +84028,7 @@ function createUI(root, handlers) {
     // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {

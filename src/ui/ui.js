@@ -6,7 +6,7 @@
 import { windowsLit, NAMED_NAMES, formatTime, roadNext, stepOpen, stepUnlocked } from '../save.js';
 import { uiOpenStory, uiStoryBook, uiStoryBookPaint, uiStoryPick } from './story.js';
 import { UI_STORY_LABEL } from './storyText.js';
-import { EVENTS, TIMELINE, NIGHTS, START_SHOP } from '../core/config.js';
+import { EVENTS, TIMELINE, NIGHTS, ROAD, START_SHOP } from '../core/config.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -1731,7 +1731,7 @@ export function createUI(root, handlers) {
     // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {

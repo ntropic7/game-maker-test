@@ -12,10 +12,11 @@ import { vsNight } from '../render/vistaArt.js';
 
 const TT_TALL = 70; // 주인공 그림의 키(인물 단위: 망치 · 바늘 끝까지)
 // 마을마다 산(바다) 너머로 비치는 보스와 앞에 선 것들. tall = 보스 그림의 키(발끝에서 뿔 끝까지)
+// sea = 돌아온 화면(하늘이 좁다)에서 바다의 폭(칸 높이의 몫). 바다가 넓으면 달과 보스가 물에 잠긴다. 바다의 보스는 rise배로 크게, 머리만 물 위로 내민다
 const TT_PLACE = Object.freeze({
   orchard: Object.freeze({ boss: 'beetle', tall: 205, pose: Object.freeze({ mode: 'idle', k: 0 }), house: 'house',
     more: Object.freeze([['tree', 0.035, 20, 0.72, 1], ['tree', 0.3, 9, 0.46, 2]]) }),
-  shore: Object.freeze({ boss: 'imugi', tall: 270, pose: Object.freeze({ mode: 'rear', k: 1 }), house: 'fhouse', place: 'shore',
+  shore: Object.freeze({ boss: 'imugi', tall: 270, pose: Object.freeze({ mode: 'rear', k: 1 }), house: 'fhouse', place: 'shore', sea: 0.3, rise: 1.9,
     more: Object.freeze([['seapine', 0.035, 22, 0.8, 1], ['boat', 0.33, 16, 0.6, 1]]) }),
 });
 const TT_LOW = 60; // 칸이 이보다 낮으면 주인공과 주민을 세우지 않는다
@@ -113,10 +114,13 @@ export function ttLogo(canvas) {
   document.fonts?.load?.('800 58px Afterlight', '새벽빛구조대').then(bake, () => {});
 }
 
+// 쉬는 틈에 한 토막씩 한다(없는 브라우저는 잠깐 뒤에)
+const ttRest = work => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(work, { timeout: 3000 }) : setTimeout(work, 400));
+
 // canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
 // asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
-// night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 다시 굽는다
-export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = () => 0, asleep = () => false, reducedMotion = false }) {
+// night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 바꾼다. towns()는 고를 수 있는 마을들: 쉬는 틈에 미리 구워 둔다
+export function ttMount({ canvas, stage, char, night = () => 'orchard', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
   let raf = 0;
   let stopped = false;
   let last = -1;
@@ -126,7 +130,8 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
   let popAt = -9;
   const t0 = performance.now();
 
-  function layout() {
+  // 이 마을의 그림에 드는 크기와 이름표(key가 같으면 구워 둔 것을 그대로 쓴다)
+  function measure(at) {
     // offset 값은 스크롤과 등장 움직임(transform)에 흔들리지 않는다: 화면을 밀어도 다시 굽지 않는다
     const w = canvas.offsetWidth;
     const h = canvas.offsetHeight;
@@ -135,18 +140,28 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     const feet = stage.offsetTop + stage.offsetHeight - 6;
     const room = stage.offsetHeight;
     const windows = clamp(Math.round(lit()) || 0, 0, 16);
-    const at = TT_PLACE[night()] ? night() : 'orchard';
-    const place = TT_PLACE[at];
-    const key = `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}`;
+    const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
+    return { at, w, h, px, feet, windows, tall, key: `${w}x${h}@${px}:${feet}:${room}:${windows}:${at}` };
+  }
+
+  function layout() {
+    const size = measure(TT_PLACE[night()] ? night() : 'orchard');
+    if (!size) return null;
+    const { at, w, h, px, tall, key } = size;
     if (scene && scene.key === key) return scene;
     if (canvas.width !== Math.round(w * px) || canvas.height !== Math.round(h * px)) {
       canvas.width = Math.round(w * px);
       canvas.height = Math.round(h * px);
     }
-    if (kept[at] && kept[at].key === key) return (scene = kept[at]);
-    const tall = clamp(room - 10, 0, Math.min(290, w * 0.6));
     stage.style.setProperty('--u', Math.min(tall / TT_TALL * 0.62, w / 235).toFixed(3)); // 주민의 배율(ui.js .villager)
     stage.classList.toggle('low', tall < TT_LOW);
+    if (!kept[at] || kept[at].key !== key) for (const made of bake(size)) kept[at] = made || kept[at];
+    return (scene = kept[at]);
+  }
+
+  // 한 마을을 굽는다. 토막마다 yield로 쉬어, 미리 구울 때 화면이 오래 멈추지 않는다. 마지막에만 다 된 그림을 내놓는다
+  function* bake({ at, w, h, px, feet, windows, tall, key }) {
+    const place = TT_PLACE[at];
     const horizon = feet - clamp(tall * 0.42, 22, 64);
     const s = w / 411;
     const lamp = { x: w * 0.865, y: 0, k: clamp(tall / 150, 0.5, 1.05) * Math.min(1.2, s) };
@@ -159,17 +174,24 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     const loom = poster ? Math.min(air * 0.72, w * 0.8) : Math.max(84, air * 0.86);
     const boss = poster ? { x: w * 0.5, y: feet - tall - 14 * s + loom * 0.26 } : { x: w * 0.2, y: horizon - Math.max(16 * s, (air - loom) * 0.9) };
     boss.s = loom / place.tall;
+    const sea = poster || !place.sea ? 0 : clamp(air * place.sea, 14, 40);
+    if (sea) {
+      boss.s *= place.rise;
+      boss.y = horizon - sea + loom * place.rise * 0.74;
+    }
     const ground = horizon / h;
     const moonAt = poster ? Math.max(boss.y - loom * 0.74, stage.offsetTop + loom * 0.38) : feet - tall * 0.66; // 로고 뒤로 숨지 않게
     const moon = [0.5, clamp(moonAt / horizon, 0.2, 0.95), (poster ? loom * 0.36 : tall * 0.46) / (Math.min(w, h * 1.6) / 380)];
-    const vista = { px, place: place.place, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
+    const vista = { px, place: place.place, horizon: sea ? 1 - sea / horizon : 0, ground, moon, halo: [1.55, 1.24], peaks: clamp(air / 400, 0.4, 0.62), dip: poster ? null : [boss.x / w, 0.2, 0.62], seed: 4, clouds: [[0.03, 0.2, 1.1], [0.78, 0.5, 1], [0.97, 0.16, 1.2], [0.2, 0.62, 0.8]] };
     const titan = ttTitan(w, Math.ceil(feet), px, boss, place);
+    yield null;
     const front = document.createElement('canvas');
-    front.width = canvas.width;
-    front.height = canvas.height;
+    front.width = Math.round(w * px);
+    front.height = Math.round(h * px);
     const g = front.getContext('2d');
     g.scale(px, px);
     vsNight(g, w, h, 0, { ...vista, part: 'front' });
+    yield null;
     // 언덕 위의 등대와 집 몇 채
     // 집 넷의 창문 열여섯은 지금까지 구한 만큼 켜진다
     const homes = [[0.71, 12, 0.5, 1], [0.985, 17, 0.56, 0], [0.13, 11, 0.5, 2], [0.24, 15, 0.54, 3]];
@@ -183,8 +205,31 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     dark.addColorStop(1, 'rgba(7,14,24,0.86)');
     g.fillStyle = dark;
     g.fillRect(0, feet - 6, w, h - feet + 6);
-    scene = kept[at] = { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
-    return scene;
+    yield { key, w, h, px, feet, tall, lamp, vista, titan, front, x: w / 2, k: tall / TT_TALL };
+  }
+
+  // 고를 수 있는 다른 마을을 쉬는 틈에 한 토막씩 구워 둔다: 길판에서 마을을 처음 바꿀 때 멈칫하지 않는다
+  let warming = null; // { at, steps }
+  let resting = false;
+  const rest = () => {
+    if (resting || stopped) return;
+    resting = true;
+    ttRest(warm);
+  };
+  function warm() {
+    resting = false;
+    if (stopped) return;
+    if (!warming) {
+      for (const at of towns()) {
+        const size = TT_PLACE[at] ? measure(at) : null;
+        if (size && (!kept[at] || kept[at].key !== size.key)) { warming = { at, steps: bake(size) }; break; }
+      }
+      if (!warming) return;
+    }
+    const { value, done } = warming.steps.next();
+    if (value) kept[warming.at] = value;
+    if (value || done) warming = null;
+    rest();
   }
 
   function paint(t) {
@@ -264,6 +309,10 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
     if (!canvas.isConnected) stop(); // 다른 화면으로 넘어가 그림 칸이 사라졌다
     else if (!asleep()) paint(reducedMotion ? 0.6 : (performance.now() - t0) / 1000);
   };
+  const resized = () => { // 접었다 펴면 크기가 바뀐다: 다른 마을도 새 크기로 다시 구워 둔다
+    repaint();
+    rest();
+  };
   const frame = now => {
     const t = (now - t0) / 1000;
     if (t - last >= TT_STEP) {
@@ -275,10 +324,11 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', lit = ()
   function stop() {
     stopped = true;
     cancelAnimationFrame(raf);
-    removeEventListener('resize', repaint);
+    removeEventListener('resize', resized);
   }
   paint(0.6);
   if (!reducedMotion) raf = requestAnimationFrame(frame);
-  addEventListener('resize', repaint);
+  addEventListener('resize', resized);
+  setTimeout(rest, 600); // 첫 화면이 뜬 다음에
   return { repaint, stop };
 }

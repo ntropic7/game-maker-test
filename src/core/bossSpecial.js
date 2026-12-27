@@ -35,8 +35,8 @@ export const bossTitle = (step, name) => (BOSS_SPECIAL.title[step] ? `${BOSS_SPE
 export function specialWait(b, dt, pace) {
   b.spCd = (b.spCd ?? BOSS_SPECIAL.first) - dt * pace;
 }
-// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계)
-const bossSeen = (state, b) => Math.abs(b.x - state.player.x) <= BOSS_SPECIAL.seen[0] && Math.abs(b.y - state.player.y) <= BOSS_SPECIAL.seen[1];
+// 폰 화면에 보이는 자리인가. 안 보이면 달려온다(bossStride = 지금 걷는 속도, 모든 단계). 서서 하는 기본 공격도 보일 때만 한다(여섯 보스 파일이 읽는다)
+export const bossSeen = (state, b) => Math.abs(b.x - state.player.x) <= BOSS_SPECIAL.seen[0] && Math.abs(b.y - state.player.y) <= BOSS_SPECIAL.seen[1];
 export const bossStride = (state, b, speed) => (bossSeen(state, b) ? speed : Math.max(speed, BOSS_SPECIAL.rush));
 export const specialDue = (state, b) => b.spCd <= 0 && specialOf(state, b) !== null;
 // 걷는 중에 차례가 됐고 화면에 보이면 시작한다(true). hooks = 그 보스 파일이 맡은 특기 { id: 수치 => 시작했나 }

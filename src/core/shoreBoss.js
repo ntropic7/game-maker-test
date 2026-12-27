@@ -12,7 +12,7 @@ import { emit } from './run.js';
 import { addHazard, fieldSlow } from './enemies.js';
 import { addLane, bmAim, bmRunway, bmSet, laneShare, warnMove } from './bossMoves.js';
 import { pounceStart } from './bossLeap.js';
-import { bossStride, specialTry } from './bossSpecial.js';
+import { bossSeen, bossStride, specialTry } from './bossSpecial.js';
 
 const SB_TAU = Math.PI * 2;
 const sbPace = mb => (mb.enraged ? 1 / ENRAGE.pace : 1);
@@ -166,13 +166,14 @@ function octoWalk(state, mb, dt, spec) {
   mb.facing = dx > 0 ? 1 : -1;
   if (state.phase === 'playing') {
     if (specialTry(state, mb)) return;
-    if (mb.fanCd <= 0 && d < spec.fanLen - 20) {
+    const seen = bossSeen(state, mb); // 서서 하는 공격이라 화면에 보일 때만
+    if (seen && mb.fanCd <= 0) {
       mb.fanCd = spec.fanEvery;
       mb.fans = mb.phase2 ? 2 : 1;
       castFan(state, mb, spec, spec.fanWarn);
       return;
     }
-    if (mb.riseCd <= 0 && d < spec.reach) {
+    if (seen && mb.riseCd <= 0) {
       mb.riseCd = spec.riseEvery;
       const count = mb.phase2 ? spec.riseCount2 : spec.riseCount;
       const turn = rng.range(0, SB_TAU);

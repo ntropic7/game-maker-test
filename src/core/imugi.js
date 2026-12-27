@@ -12,7 +12,7 @@ import { dropFrom } from './line.js';
 import { fieldSlow } from './enemies.js';
 import { wetAt } from './tideField.js';
 import { addLane, bmAim, bmSet, clearMoves, warnMove } from './bossMoves.js';
-import { bossStride, specialDue, specialTry } from './bossSpecial.js';
+import { bossSeen, bossStride, specialDue, specialTry } from './bossSpecial.js';
 
 export const imugiFields = () => ({ passCd: IMUGI.passFirst, spitCd: IMUGI.spitFirst, passes: 0, spits: 0, spitAim: 0, lane: null, sea: true });
 // 잠겨 있는 동안(맞지 않는다)의 두 상태
@@ -133,7 +133,7 @@ function glide(state, boss, dt, pace, hold) {
     emit(state, 'imugiSink', { x: boss.x, y: boss.y });
     return;
   }
-  if (boss.spitCd <= 0 && !far) {
+  if (boss.spitCd <= 0 && bossSeen(state, boss)) {
     boss.spitCd = IMUGI.spitEvery;
     boss.spits = boss.phase2 ? IMUGI.spitWaves2 : IMUGI.spitWaves;
     boss.spitAim = bmAim(boss, player);

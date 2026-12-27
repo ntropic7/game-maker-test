@@ -185,7 +185,7 @@ function vsGround(g, w, h, top, seed, s) {
 const VS_HORIZON = 0.76; // 수평선 = 땅이 시작하는 높이의 이만큼
 function vsSea(g, w, h, top, o, s) {
   const S = VS_SEA[o.tone] || VS_SEA.night;
-  const far = top * VS_HORIZON;
+  const far = top * (o.horizon || VS_HORIZON);
   const wavy = (y, amp, seed) => {
     g.beginPath();
     g.moveTo(-4, h + 4);

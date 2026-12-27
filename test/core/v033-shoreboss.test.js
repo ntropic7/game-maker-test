@@ -190,7 +190,7 @@ test('이무기: 물이 찬 자리에 솟으면 얹히지 않고 그대로 헤�
 
 test('물때: 왕집게는 물마루에 휘청이고, 왕문어와 이무기는 물이 다 빠지면 얹혀 힘이 빠진다', () => {
   const crab = fight('kingCrab', 1, { tide: true });
-  const wave = run(crab.state, 40, { each: s => placePlayer(s, 520, 900), stop: e => e.type === 'tideBoss' });
+  const wave = run(crab.state, 40, { each: s => placePlayer(s, 460, 1530), stop: e => e.type === 'tideBoss' }); // 둘레 230이 모두 갯벌인 자리
   assert.ok(wave.some(e => e.type === 'tideBoss' && e.id === crab.boss.id));
   assert.equal(crab.state.tide.phase, 'wave');
   run(crab.state, 0.05);

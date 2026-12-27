@@ -271,7 +271,6 @@ export const MIDBOSS = Object.freeze({
   spawnDistance: 320,
   awayFromLighthouse: 180, // 등장 자리는 등대에서 이만큼 떨어진 곳
   keep: 110, // 피오와 이만큼 떨어지면 걷기를 멈춘다
-  reach: 520, // 피오가 이 안에 있을 때만 가시 고리·소용돌이를 쓴다
   novaEvery: 4,
   novaFirst: 2.2,
   novaTelegraph: 1.0,
@@ -308,7 +307,6 @@ export const MIDBOSS = Object.freeze({
     spawnDistance: 320,
     awayFromLighthouse: 180,
     keep: 150, // 피오와 이만큼 떨어지면 걷기를 멈춘다(부채·당기기를 쏘는 거리)
-    reach: 520, // 피오가 이 안에 있을 때만 패턴을 쓴다
     fanEvery: 5.5,
     fanFirst: 2.4,
     fanTelegraph: 0.9,
@@ -687,7 +685,7 @@ export const TIDE = Object.freeze({
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
   float: 80, // 물에 뜬 것이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
-  drops: Object.freeze([['pearl', 0.44], ['pouch', 0.2], ['heal', 0.14], ['magnet', 0.12], ['bomb', 0.1]]),
+  drops: Object.freeze([['pearl', 0.49], ['pouch', 0.2], ['heal', 0.09], ['magnet', 0.12], ['bomb', 0.1]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 등대가 하트를 안 주는 5단계도 80% 깼다
   pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
 });
@@ -724,6 +722,8 @@ export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...
 // v0.33 마을을 잇는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 1단계로 모든 마을을 돈 뒤 2단계가 열린다.
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
 export const ROAD = Object.freeze(['orchard', 'shore']);
+// 같은 단계라도 뒤 마을에는 더 키우고 온다. 마을이 하나 뒤일 때마다, 한 단계 오를 때마다 적과 보스의 체력을 이만큼 더한다(갯마을 2단계 ×1.05 … 5단계 ×1.2)
+export const ROAD_LATER = 0.05;
 
 export const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -814,8 +814,8 @@ export const BOSS_SPECIAL = Object.freeze({
   every: 9.5,
   // 폰 화면은 가로 440 × 세로 888이고 늘 내가 가운데다: 옆으로 220만 떨어져도 보스가 안 보인다. 안 보이는 보스가 특기를 쓰면 누가 하는 일인지 모른다
   // (고치기 전에는 셋 중 하나가 화면 밖에서 시작했고, 싸우는 동안 보스가 보이는 시간이 60%였다)
-  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기를 시작한다
-  rush: 190, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185). 화면에 들어오면 제 걸음으로 돌아온다
+  seen: Object.freeze([200, 350]), // 나와 가로 · 세로로 이 안에 있을 때만 특기와 서서 하는 기본 공격을 시작한다(구르기 · 돌진 · 지나가기는 멀어도 한다)
+  rush: 240, // 화면 밖이면 이 속도로 달려와 모습을 보인다(내 걸음은 185: 190이면 곧장 달아나는 나를 끝내 못 따라잡았다). 화면에 들어오면 제 걸음으로 돌아온다
   rest: 0.95, // 특기가 끝난 뒤 숨 고르는 시간(때릴 틈)
   byStep: Object.freeze({
     kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
@@ -862,13 +862,13 @@ export const BOSS_SPECIAL = Object.freeze({
 // 자리가 굳은 예고는 모두 0.9초 이상이다. 왕집게는 물마루에 휘청이고, 왕문어와 이무기는 물이 빠질 때 갯벌에 얹힌다(TIDE.boss)
 export const SHORE_BOSS = Object.freeze({
   kingCrab: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 165, reach: 540, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 165, phase2At: 0.5, mothScale: 0.5,
     circle: 0.95, turnEvery: Object.freeze([2.2, 3.6]), // 나를 가운데 두고 옆걸음으로 돈다(걷는 속도의 배율, 방향을 바꾸는 간격)
     slamEvery: 4.4, slamFirst: 2.0, slamWarn: 1.0, slamAgain: 0.9, slamR: 86, slamReach: 270, stuck: 1.15, // 집게 내려치기: 치고 나면 집게가 박힌다(때릴 틈)
     dashEvery: 8.5, dashFirst: 5, dashWarn: 1.15, dashRange: 470, dashLen: 500, dashRun: 2.1, dashHalf: 60, recover: 0.8, // 옆걸음 돌진: 끝까지 갔다가 되돌아온다
   }),
   kingOcto: Object.freeze({
-    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, reach: 560, phase2At: 0.5, mothScale: 0.5,
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 175, phase2At: 0.5, mothScale: 0.5,
     riseEvery: 6.8, riseFirst: 2.2, riseWarn: 1.0, riseR: 42, riseCount: 3, riseCount2: 5, riseNear: Object.freeze([100, 175]), // 솟는 다리: 땅에서 다리가 솟고
     slapAfter: 0.35, slapWarn: 1.05, slapLen: 235, slapHalf: 19, // 솟은 다리가 나를 겨눠 쓰러진다
     fanEvery: 9, fanFirst: 5.5, fanWarn: 1.05, fanArms: 3, fanSpread: 0.5, fanLen: 430, fanHalf: 27, fanAgain: 0.95, recover: 0.8, // 다리 내려치기: 몸에서 부채꼴로(반쯤 다치면 사이사이로 한 번 더)

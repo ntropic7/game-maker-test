@@ -49,7 +49,7 @@ function run(state, seconds, { each = null, stop = null, hearts = true } = {}) {
 const specials = events => events.filter(e => e.type === 'bossSpecial').map(e => e.id);
 
 // 고치기 전: 셋 중 하나는 보스가 화면 밖(옆으로 245~437)에 있을 때 특기가 시작됐다. 밤송이는 떨어지는데 왕밤송이가 안 보였다
-test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸음만큼 빠르게 따라온다', () => {
+test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸음보다 빠르게 따라온다', () => {
   for (const [kind, step] of [['kingBurr', 3], ['queenSpider', 5], ['beetle', 3], ['kingCrab', 3], ['kingOcto', 2], ['imugi', 3]]) {
     const { state, boss } = fight(kind, step);
     run(state, 6, { stop: () => boss.state !== 'enter' });
@@ -67,6 +67,27 @@ test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸�
     const events = run(state, 3, { each: stand, stop: e => e.type === 'bossSpecial' });
     assert.equal(specials(events).length, 1, `${kind}: 화면에 들어오면 쓴다`);
     assert.ok(Math.abs(events.find(e => e.type === 'bossSpecial').x - state.player.x) <= BOSS_SPECIAL.seen[0] + 4, kind);
+  }
+});
+
+// 화면 밖에서 서서 가시를 뿜느라 그만큼 더 뒤처졌다(왕밤송이가 보이는 시간 45%). 구르기 · 돌진 · 지나가기는 달려드는 공격이라 멀어도 한다
+test('서서 하는 기본 공격(가시 고리 · 거미줄 · 다리 솟기 · 물대포)도 화면에 보일 때만 한다', () => {
+  const ready = { kingBurr: ['novaCd', 'spiralCd'], queenSpider: ['pullCd', 'summonCd', 'fanCd'], kingOcto: ['fanCd', 'riseCd'], imugi: ['spitCd'] };
+  for (const [kind, keys] of Object.entries(ready)) for (const key of keys) {
+    const { state, boss } = fight(kind, 1);
+    run(state, 6, { stop: () => boss.state !== 'enter' });
+    if (BOSSES[kind].last) Object.assign(boss, { x: LH.x - 160, y: LH.y + 60 });
+    const from = { x: boss.x, y: boss.y };
+    Object.assign(boss, { state: 'walk', timer: 0, phase2: key === 'spiralCd', leapCd: 99 });
+    for (const cd of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd', 'riseCd', 'passCd', 'spitCd']) if (cd in boss) boss[cd] = cd === key ? 0 : 99;
+    const side = from.x < state.world.width / 2 ? 1 : -1;
+    const stand = () => { state.player.x = from.x + side * 280; state.player.y = from.y; };
+    stand();
+    run(state, 0.25, { each: stand });
+    assert.equal(boss.state, 'walk', `${kind} ${key}: 안 보이면 걷기만 한다`);
+    run(state, 3, { each: stand, stop: () => boss.state !== 'walk' });
+    assert.notEqual(boss.state, 'walk', `${kind} ${key}: 보이면 한다`);
+    assert.ok(Math.abs(boss.x - state.player.x) <= BOSS_SPECIAL.seen[0] + 4, `${kind} ${key}`);
   }
 });
 

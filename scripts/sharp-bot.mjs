@@ -245,7 +245,10 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
       if (tick % every === 0) { // 사람처럼 0.1초마다만 고쳐 잡는다
         const T = threats(state);
         // 등대를 지키러 가거나 주민을 맡기러 갈 때는 조금 무릅쓴다
-        const pull = base.memory.errand ? 1.7 : base.memory.wantBank || save ? 1.1 : 0.7;
+        // 등대가 지금 갉히고 있으면 더 무릅쓴다: 1.7로는 벌레 떼를 피하느라 습격 32초 동안 못 돌아와 4단계 세 판이 그렇게 졌다(v0.33). 사람은 뚫고 간다
+        const home = Math.hypot(LH.x - player.x, LH.y - player.y) || 1;
+        const rush = base.memory.errand && LH.hp < LH.maxHp * 0.8 && state.t - (LH.hitAt ?? -9) < 1.5 && (goal.x * (LH.x - player.x) + goal.y * (LH.y - player.y)) / home > 0.5;
+        const pull = rush ? 4 : base.memory.errand ? 1.7 : base.memory.wantBank || save ? 1.1 : 0.7;
         let best = -Infinity;
         let pick = held;
         for (const dir of [goal, ...DIRS, { x: 0, y: 0 }]) {

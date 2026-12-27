@@ -13,7 +13,7 @@ import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
 import { addWeb } from './webs.js';
 import { pounceStart } from './bossLeap.js';
-import { bossStride, specialEnd, specialTry } from './bossSpecial.js';
+import { bossSeen, bossStride, specialEnd, specialTry } from './bossSpecial.js';
 
 const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이면 소환을 거른다(쌓여서 화면을 덮지 않게)
 
@@ -129,7 +129,8 @@ function queenWalk(state, mb, dt) {
         return true;
       },
     })) return;
-    if (mb.pullCd <= 0 && d < spec.pullRange - 20) {
+    const seen = bossSeen(state, mb); // 셋 다 제자리에서 하는 공격이라 화면에 보일 때만(v0.33)
+    if (seen && mb.pullCd <= 0) {
       mb.pullCd = spec.pullEvery;
       mb.aim = Math.atan2(dy, dx);
       mb.tx = mb.x + Math.cos(mb.aim) * spec.pullRange;
@@ -138,13 +139,13 @@ function queenWalk(state, mb, dt) {
       emit(state, 'midbossPullAim', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, dur: spec.pullTelegraph, width: spec.pullWidth, id: mb.id, kind: mb.kind });
       return;
     }
-    if (mb.summonCd <= 0) {
+    if (seen && mb.summonCd <= 0) {
       mb.summonCd = mb.phase2 ? spec.summonEvery2 : spec.summonEvery;
       setQueenState(mb, 'summon', spec.summonTime);
       emit(state, 'midbossSummon', { x: mb.x, y: mb.y, count: spec.summonCount, dur: spec.summonTime, id: mb.id, kind: mb.kind });
       return;
     }
-    if (mb.fanCd <= 0 && d < spec.reach) {
+    if (seen && mb.fanCd <= 0) {
       mb.fanCd = spec.fanEvery;
       queenAimFan(state, mb, Math.atan2(dy, dx), d);
       setQueenState(mb, 'fanAim', spec.fanTelegraph);

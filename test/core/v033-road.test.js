@@ -3,7 +3,9 @@
 // 규칙: 마을을 차례로 모두 깨면 다음 단계가 열린다. 이미 깬 밤은 언제나 다시 할 수 있다. 마을 수(config ROAD)가 늘어도 같은 규칙이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { META, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
+import { META, NIGHTS, ROAD, ROAD_LATER, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
+import { deepScale } from '../../src/core/difficulty.js';
+import { startNight } from '../../src/core/sim.js';
 import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 
@@ -116,4 +118,13 @@ test('저장 잇기: 누구로 깼는지 적지 않던 저장은 남아 있는 �
   assert.deepEqual(stepHeroes(old, 'orchard', 4), [], '깬 단계보다 높은 칸은 적지 않는다');
   const odd = normalizeProfile({ version: 1, runs: 9, tutorialDone: true, steps: { orchard: { best: 2, sel: 2, by: { pio: [2, 2, 9, 'x', 1], daol: 'x', nobody: [1] } } } });
   assert.deepEqual(odd.steps.orchard.by, { pio: [1, 2], daol: [], dodam: [] }, '망가진 목록은 다듬는다');
+});
+
+test('같은 단계라도 뒤 마을은 적과 보스의 체력이 조금 더 많다. 1단계와 속도 · 수는 같다', () => {
+  for (const { n } of STAGE_STEPS) for (const [i, night] of ROAD.entries()) {
+    const state = startNight({ seed: 3, firstNight: false, night, step: n, difficulty: n === 5 ? 'deep' : 'normal' });
+    const first = startNight({ seed: 3, firstNight: false, night: ROAD[0], step: n, difficulty: n === 5 ? 'deep' : 'normal' });
+    for (const key of ['mothHp', 'enemyHp', 'bossHp']) assert.ok(Math.abs(deepScale(state, key) / deepScale(first, key) - (1 + ROAD_LATER * i * (n - 1))) < 1e-9, `${night} ${n} ${key}`);
+    for (const key of ['enemySpeed', 'mothRate']) assert.equal(deepScale(state, key), deepScale(first, key), `${night} ${n} ${key}`);
+  }
 });
