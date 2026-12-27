@@ -118,7 +118,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateEnemies(state, scaled);
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   updateBoss(state, scaled);
-  updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
+  updateMoves(state, dt); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
   updateTide(state, scaled); // v0.33 갯마을의 물때(tide.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)

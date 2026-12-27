@@ -410,7 +410,7 @@ function breakShellsOnBank(state, n) {
   const owners = shellsInReach(state, burstRadius(n));
   for (const owner of owners) {
     const damage = breakShell(state, owner);
-    if (owner.type === 'beetle') damageBoss(state, damage, 'burst');
+    if (owner.kind === 'boss') damageBoss(state, damage, 'burst');
     else damageEnemy(state, owner, damage, 'burst', 0, 0, 0);
   }
   return owners.length;

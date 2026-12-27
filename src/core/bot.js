@@ -10,7 +10,7 @@ import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
 import { stepInfo } from './difficulty.js';
-import { arcAt, inGap } from './bossMoves.js';
+import { arcAt, inCone, inGap } from './bossMoves.js';
 import { isleEdge, nearestLand, tideHeight } from './tideField.js';
 import { SHORE_ISLES, SHORE_ROADS } from './shoreMap.js';
 
@@ -441,7 +441,7 @@ function botDanger(state, orbit = null, { mothRange = 46 } = {}) {
 
 // ───────── v0.19 1탄 새 위협(QA가 나중에 다듬는 최소 회피) ─────────
 // v0.21: 도깨비불 몸은 닿아도 아프지 않고(터짐 고리만 피한다), 왕거미는 아래 중간 보스 규칙으로 피한다.
-const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
+const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto']);
 
 // v0.21 새 위협(Core-R, 좋은 봇이 다루는 최소 회피): 거미줄 판 피하기 · 도깨비불 예고 자리와 심지 고리 벗어나기
 // · 멧돼지 예고선·돌진 띠 비키기 · 왕거미 실 예고선 비키기와 부채 덩이가 떨어질 자리 피하기
@@ -506,8 +506,23 @@ function botBeastDanger(state, side) {
   const { moves } = state;
   if (moves) {
     for (const lane of moves.lanes) {
-      const gone = lane.run ? lane.u * lane.len - 30 : 0;
       if (!lane.run && lane.on) continue; // 이미 친 줄
+      if (lane.spin) {
+        // 도는 다리: 다리보다 앞서 같은 쪽으로 돈다
+        const dx = player.x - lane.x;
+        const dy = player.y - lane.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > lane.len + 20) continue;
+        const off = Math.atan2(dy * lane.dx - dx * lane.dy, dx * lane.dx + dy * lane.dy);
+        const near = Math.abs(off) * d;
+        if (near > lane.half + 60) continue;
+        const turn = Math.sign(off || lane.spin) * (off * lane.spin < 0 && near > lane.half + 24 ? 0 : 1);
+        ax += (-dy / d) * turn * 3.6;
+        ay += (dx / d) * turn * 3.6;
+        continue;
+      }
+      // 긴 몸 · 되돌아오는 몸은 끝날 때까지 길 전체가 위험하다
+      const gone = lane.tail ? Math.max(0, lane.pos - lane.tail) - 30 : lane.back || !lane.run ? 0 : lane.pos - 30;
       const band = botBandPush(player, lane.x + lane.dx * gone, lane.y + lane.dy * gone, lane.dx, lane.dy, lane.len - gone, lane.half + PLAYER.hurtRadius + 14, lane.kind === 'webSnap' ? 1.6 : 4, botBandSide(player, { dirX: lane.dx, dirY: lane.dy }, side));
       if (band) { ax += band.x; ay += band.y; }
     }
@@ -521,11 +536,26 @@ function botBeastDanger(state, side) {
       }
       push(botNear.x, botNear.y, arc.half + PLAYER.hurtRadius + 40, 5);
     }
+    for (const cone of moves.cones) {
+      // 곧 칠 부채꼴: 가까운 옆 금으로 나간다
+      if (cone.on || cone.go - state.t > 1 || !inCone(cone, player.x, player.y, 20)) continue;
+      const dx = player.x - cone.x;
+      const dy = player.y - cone.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const off = Math.atan2(Math.sin(Math.atan2(dy, dx) - cone.a), Math.cos(Math.atan2(dy, dx) - cone.a));
+      const s = (off < 0 ? -1 : 1) * 4;
+      ax += (-dy / d) * s + (dx / d) * (d > cone.r1 * 0.7 ? 2.4 : 0);
+      ay += (dx / d) * s + (dy / d) * (d > cone.r1 * 0.7 ? 2.4 : 0);
+    }
+    for (const mover of moves.movers) {
+      const lead = mover.on ? 0.3 : 0;
+      push(mover.x + Math.cos(mover.a) * mover.speed * lead, mover.y + Math.sin(mover.a) * mover.speed * lead, mover.r + PLAYER.hurtRadius + 46, 3.4);
+    }
     for (const ring of moves.rings) {
       const dx = player.x - ring.x;
       const dy = player.y - ring.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d < ring.r - 20 || d > ring.r + ring.speed * 1.1 + 40) continue;
+      if (ring.speed > 0 ? d < ring.r - 20 || d > ring.r + ring.speed * 1.1 + 40 : d > ring.r + 40) continue;
       const a = Math.atan2(dy, dx);
       if (inGap(ring, a, 0.14)) continue;
       let turn = Math.PI;

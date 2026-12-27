@@ -14,9 +14,11 @@ test('길 위의 마을마다, 단계마다 출동 앞 이야기와 깬 뒤 이�
   assert.deepEqual(UI_STORY_STAGES.map(stage => stage.night), [...ROAD]);
   for (const { night, steps } of UI_STORY_STAGES) {
     assert.equal(steps.length, STAGE_STEPS.length, night);
-    for (const { n, before, after } of steps) assert.ok(UI_STORY_CHAPTERS[before] && UI_STORY_CHAPTERS[after], `${night} ${n}단계`);
+    for (const { n, before, after } of steps) assert.ok(after.length > 0 && [before, ...after].every(id => UI_STORY_CHAPTERS[id]), `${night} ${n}단계`);
   }
-  assert.equal(new Set(UI_STORY_STAGES.flatMap(stage => stage.steps.flatMap(step => [step.before, step.after]))).size, UI_STORY_IDS.length);
+  const used = UI_STORY_STAGES.flatMap(stage => stage.steps.flatMap(step => [step.before, ...step.after]));
+  assert.equal(new Set(used).size, used.length, '한 토막은 한 자리에만');
+  if (ROAD.includes('shore')) assert.deepEqual([...used].sort(), [...UI_STORY_IDS].sort());
 });
 
 test('대화다: 한 장에 두 사람 넘게 말하고, 말 하나는 두 줄 안(44자), 한 장은 네 마디까지', () => {
@@ -39,9 +41,9 @@ test('말은 앞의 말을 읽을 만큼 뒤에 차례로 뜨고, 한 장은 9�
 });
 
 test('장면마다 그림이 있다(storyArt.js)', () => {
-  const art = readFileSync(new URL('../../src/ui/storyArt.js', import.meta.url), 'utf8');
+  const art = ['storyArt', 'storyShoreArt'].map(name => readFileSync(new URL(`../../src/ui/${name}.js`, import.meta.url), 'utf8')).join('\n');
   const drawn = new Set([...art.matchAll(/^ {2}(\w+)\(g, w, h, t\) \{/gm)].map(m => m[1]));
-  const still = /US_STILL = Object\.freeze\(\{([^}]*)\}/.exec(art)[1];
+  const still = [...art.matchAll(/_STILL = Object\.freeze\(\{([^}]*)\}/g)].map(m => m[1]).join(' ');
   for (const scene of new Set(pages.map(page => page.scene))) assert.ok(drawn.has(scene) && still.includes(`${scene}:`), scene);
 });
 
@@ -49,12 +51,19 @@ test('여는 때: 처음 켰을 때, 새 단계로 처음 출동할 때, 처음 
   assert.deepEqual(uiStoryQueue('title', 0, {}), ['intro']);
   assert.deepEqual(uiStoryQueue('title', 0, { intro: true }), []);
   assert.deepEqual(uiStoryQueue('start', 1, { intro: true }), [], '1단계는 첫 이야기가 출동 앞이다');
-  assert.deepEqual(uiStoryQueue('clear', 1, { intro: true }), ['c1']);
-  assert.deepEqual(uiStoryQueue('start', 2, { intro: true, c1: true }), ['s2']);
-  assert.deepEqual(uiStoryQueue('start', 2, { intro: true }), ['c1', 's2'], '예전 버전에서 1단계를 깬 사람');
-  assert.deepEqual(uiStoryQueue('start', 2, { intro: true, c1: true, s2: true }), []);
+  assert.deepEqual(uiStoryQueue('clear', 1, { intro: true }), ROAD.includes('shore') ? ['c1', 'h0'] : ['c1'], '과수원 1단계를 깨면 갯마을 등대가 꺼진다');
   assert.deepEqual(uiStoryQueue('clear', 5, {}), ['c5']);
-  for (const when of ['title', 'start', 'clear']) for (let n = 1; n <= 5; n++) assert.deepEqual(uiStoryQueue(when, n, uiStoryAll()), []);
+  if (ROAD.includes('shore')) {
+    // 길에서 바로 앞 자리의 뒷이야기 → 이 자리의 앞이야기
+    assert.deepEqual(uiStoryQueue('start', 1, { intro: true, c1: true, h0: true }, 'shore'), ['h1']);
+    assert.deepEqual(uiStoryQueue('start', 1, { intro: true }, 'shore'), ['c1', 'h0', 'h1'], '예전 버전에서 1단계를 깬 사람');
+    assert.deepEqual(uiStoryQueue('clear', 1, { h1: true }, 'shore'), ['k1']);
+    assert.deepEqual(uiStoryQueue('start', 2, { intro: true, k1: true }), ['s2']);
+    assert.deepEqual(uiStoryQueue('start', 2, { intro: true }), ['k1', 's2']);
+    assert.deepEqual(uiStoryQueue('start', 3, { c3: true }, 'shore'), ['h3']);
+    assert.deepEqual(uiStoryQueue('clear', 5, {}, 'shore'), ['k5']);
+  }
+  for (const night of ROAD) for (const when of ['title', 'start', 'clear']) for (let n = 1; n <= 5; n++) assert.deepEqual(uiStoryQueue(when, n, uiStoryAll(), night), []);
 });
 
 test('본 토막은 프로필과 따로 저장되고, 망가진 저장은 안 본 것으로 읽는다. 목록에서는 본 토막만 이어서 나온다', () => {

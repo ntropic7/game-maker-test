@@ -3,7 +3,7 @@
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
-import { windowsLit, NAMED_NAMES, MONSTER_NAMES, formatTime, roadNext, stepOpen, stepUnlocked } from '../save.js';
+import { windowsLit, NAMED_NAMES, formatTime, roadNext, stepOpen, stepUnlocked } from '../save.js';
 import { uiOpenStory, uiStoryBook, uiStoryBookPaint, uiStoryPick } from './story.js';
 import { UI_STORY_LABEL } from './storyText.js';
 import { EVENTS, TIMELINE, NIGHTS, START_SHOP } from '../core/config.js';
@@ -11,7 +11,7 @@ import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { KIT_ELEMENTS, KIT_WEAPONS, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { affordableCount, runHistory, startShopList, startCartCost, startCartFit } from '../growth.js';
-import { icon, HEART, HEART_EMPTY, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_BOSS_NAME, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
+import { icon, HEART, HEART_EMPTY, UI_SCARF, UI_EYES, UI_EVENT_ICON, UI_NIGHT_ICON, UI_BOSS_ICON, UI_NIGHT_BOSS, UI_LIFT_ICON, faceSvg, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptStand, ptStandBox } from '../render/portraitArt.js';
 import { ttLogo, ttMount } from './titleArt.js';
@@ -41,6 +41,7 @@ import { AUDIO_CHEST } from '../audio/audio.js';
 // v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
 import { uiRunLogFromHistory, uiRunLogText } from './runLog.js';
+import { vnBossName, vnGate, vnSwarm } from './villageNames.js';
 
 const UI_VILLAGE_ORDER = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
 // 팁 줄 화자 이름(사건 진행자의 "랑: …" 접두어가 없을 때 쓴다). v0.21 대장장이 모루(작가 §1.4)
@@ -68,7 +69,6 @@ const UI_REMARKS = {
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
 const UI_BOSS_NEAR = '보스 등장!';
-const UI_WAVE_NAME = '나방 떼가 몰려옵니다!';
 const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
@@ -82,8 +82,6 @@ const uiSealSvg = () => uiIconOr('seal', 'chest');
 // v0.28 그린 아이콘 · 새 무기 이름(core/kit.js)이 먼저다
 const uiWeaponSvg = id => uiKitIcon({ ...(ITEM_BY_ID[id] || {}), id, icon: id, cat: 'weapon' });
 const uiWeaponName = id => (KIT_WEAPON_BY_ID[id] && KIT_WEAPON_BY_ID[id].name) || (ITEM_BY_ID[id] && ITEM_BY_ID[id].name) || (GROWTH_COPY.legends[id] && GROWTH_COPY.legends[id].name) || '';
-// v0.21 왕거미 그림(그림 팀 'queenSpider'가 오면 그것, 아직이면 왕관)
-const uiQueenSvg = () => uiIconOr('queenSpider', 'crown');
 // 사건 → 경고 띠(main.js route()가 ui.handleEvent(event)로 넘긴다). 물결 예고는 HUD(hud.wave)만으로도 뜬다.
 // v0.21 캐릭터별 봉인 줄: 그 판 캐릭터 줄이 있으면 그것, 없으면 기본(안내) 줄(작가 §0)
 const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] && GROWTH_COPY.seal.by[char][kind]) || GROWTH_COPY.seal[kind] || '', vars);
@@ -107,13 +105,11 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
-    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'burr' : 'moth', hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
-    case 'midbossWarning': return event.kind === 'queenSpider'
-      ? { key: 'midbossWarning:queenSpider', text: UI_BOSS_NEAR, tone: 'danger', svg: uiQueenSvg() }
-      : { key: 'midbossWarning', text: UI_BOSS_NEAR, tone: 'danger', glyph: 'burr' };
+    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : vnSwarm(ctx.night).wave, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : vnSwarm(ctx.night).icon, hold: true };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
+    case 'raidWarn': return { key: `raid:${event.round}`, text: vnSwarm(ctx.night).raid, tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -152,9 +148,6 @@ const uiBarFill = (fill, percent) => {
   fill.style.width = `${percent}%`;
   fill.parentElement.style.setProperty('--w', `${percent}%`);
 };
-const uiActBossName = kind => UI_BOSS_NAME[kind] || MONSTER_NAMES[kind] || (kind === 'queenSpider' ? '왕거미' : '보스');
-// 막 막대 칸 끝의 보스 그림(막 번호 → 보스)
-const UI_ACT_GATE = { 1: 'kingBurr', 2: 'queenSpider', 3: 'beetle' };
 const uiClamp01 = value => Math.max(0, Math.min(1, Number(value) || 0));
 // hud.night { act, acts, actProgress, bossAlive }(옛 hud.night { id, name }과 같은 칸에 얹힌다)가 막 막대 모양이면 그 값, 아니면 null.
 // 막이 하나뿐인 밤(acts 1)은 옛 새벽 바(물결 · 우두머리 표식, 사건 "?")를 그대로 쓴다 — 칸 하나짜리 막 막대는
@@ -165,7 +158,7 @@ function uiNightActsOf(s) {
   const act = n ? Math.round(Number(n.act)) : 0;
   if (!(acts > 1) || !(act > 0)) return null;
   const done = s.phase === 'dawn' || s.phase === 'ended' || s.result === 'dawn';
-  return { act: Math.min(acts, act), acts, progress: uiClamp01(n.actProgress), bossAlive: Boolean(n.bossAlive), done };
+  return { id: n.id, act: Math.min(acts, act), acts, progress: uiClamp01(n.actProgress), bossAlive: Boolean(n.bossAlive), done };
 }
 // 칸마다: 지난 막(다 참 · 보스 쓰러짐) · 지금 막(보스까지 차오름, 보스가 나와 살아 있으면 다 차고 보스 칸이 숨 쉰다) · 아직
 function uiNightActsMarkup(n) {
@@ -174,7 +167,7 @@ function uiNightActsMarkup(n) {
     const state = n.done || k < n.act ? 'done' : k > n.act ? 'later' : n.bossAlive ? 'boss' : 'now';
     const fill = state === 'done' || state === 'boss' ? 100 : state === 'now' ? n.progress * 100 : 0;
     // v0.27 보스를 쓰러뜨린 칸 끝에는 되찾은 불씨가 켜진다
-    return `<span class="dn-seg ${state}" data-act="${k}"><i class="dn-fill" style="width:${fill.toFixed(1)}%"></i><b class="dn-boss">${state === 'done' ? icon('ember') : uiActBossIcon(UI_ACT_GATE[k])}</b></span>`;
+    return `<span class="dn-seg ${state}" data-act="${k}"><i class="dn-fill" style="width:${fill.toFixed(1)}%"></i><b class="dn-boss">${state === 'done' ? icon('ember') : uiActBossIcon(vnGate(n.id, k))}</b></span>`;
   }).join('');
 }
 function uiNightActsLabel(n) {
@@ -588,6 +581,7 @@ export function createUI(root, handlers) {
     // v0.20 구조 목표 칩(줄 칩에 붙은 작은 칸, 작가 §5.1): 진행 "구조 18/50"(사람 그림 + 얇은 막대),
     // 채우면 금빛 "달성"(체크) + "구조 53"(수는 계속 오른다), 누리가 먼저 와서 기다리면 누리 얼굴 + "7명만 더"가 청록으로 숨 쉰다.
     if (s.character) run.char = s.character;
+    if (s.night) run.night = s.night.id;
     // v0.27 2단계부터는 새벽 바 앞에 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
     set('step', s.step || 1, step => {
       const info = uiStepOf(step);
@@ -713,7 +707,7 @@ export function createUI(root, handlers) {
     set('elites', elites.map(e => `${e.kind}:${Math.round((e.hp ?? 1) * 40)}`).join('|'), value => {
       elitesEl.hidden = !value;
       elitesEl.innerHTML = elites.map(e => `<i class="elite-chip" data-kind="${uiEsc(e.kind)}"><span class="ec-crown">${icon('crown')}</span><b><em style="width:${Math.max(0, Math.min(100, Math.round((e.hp ?? 1) * 100)))}%"></em></b></i>`).join('');
-      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.kind] || '대장'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '대장 체력');
+      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.look || e.kind] || '대장'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '대장 체력');
       refreshRow3();
     });
 
@@ -829,7 +823,7 @@ export function createUI(root, handlers) {
     const nightId = s.night?.id || 'orchard';
     const actBoss = s.actBoss && typeof s.actBoss === 'object' && s.actBoss.kind ? s.actBoss : null;
     const bossKind = actBoss ? actBoss.kind : UI_BOSS_ICON[s.bossType] ? s.bossType : UI_NIGHT_BOSS[nightId] || 'beetle';
-    const bossName = bossTitle((actBoss && actBoss.look) || 1, uiActBossName(bossKind)); // v0.33 '푸른 장수풍뎅이'
+    const bossName = bossTitle((actBoss && actBoss.look) || 1, vnBossName(bossKind)); // v0.33 '푸른 장수풍뎅이'
     set('bossKind', bossKind, value => {
       const glyph = uiActBossIcon(value);
       $('#dawn-boss').innerHTML = glyph;
@@ -923,7 +917,7 @@ export function createUI(root, handlers) {
       // v0.21 중간 보스 종류(hud.midboss.kind): 왕거미면 막대 앞 그림을 바꾼다
       set('midKind', mid.kind || 'kingBurr', value => {
         midRow.dataset.kind = value;
-        midRow.querySelector('.boss-icon').innerHTML = uiBossFace(value === 'queenSpider' ? value : 'kingBurr');
+        midRow.querySelector('.boss-icon').innerHTML = uiBossFace(value);
       });
       set('midFill', Math.round(Math.max(0, Math.min(1, mid.hp ?? 1)) * 400), (value, before) => {
         uiBarFill($('#midboss-fill'), value / 4);
@@ -935,7 +929,7 @@ export function createUI(root, handlers) {
 
     // v0.19 물결 예고 띠(나방이 에워싼다!): 예고 동안 깜빡인다. 물결이 시작되면 물러나고 시작 안내는 코어 힌트가 맡는다.
     set('waveWarn', wave && wave.warning ? `${wave.index}:${wave.kind}` : '', value => {
-      if (value) showAlert(uiEventAlert({ type: 'waveWarning', index: wave.index, kind: wave.kind }));
+      if (value) showAlert(uiEventAlert({ type: 'waveWarning', index: wave.index, kind: wave.kind }, { night: nightId }));
       else if (alertKey.startsWith('wave:')) hideWave();
     });
 
@@ -1085,7 +1079,7 @@ export function createUI(root, handlers) {
   const uiCardsOpen = () => !cards.hidden && !cards.classList.contains('leaving');
   function showActBanner(event) {
     if (hud.hidden) return;
-    const model = uiActBannerModel(event);
+    const model = uiActBannerModel(event, run.night);
     // 카드 창이 떠 있으면 창이 닫힌 뒤로 미룬다(실제 판은 2막·3막 시작과 같은 순간 막 선물 창이 열린다: 가운데 큰 글씨가 카드 제목을 덮지 않게)
     // v0.27 보스가 쓰러진 직후(불씨가 날아오는 동안)도 미룬다: 창이 닫힌 뒤, 창이 안 열리면 몇 초 뒤
     if (uiCardsOpen() || cineShown || event.later) {
@@ -2554,7 +2548,7 @@ export function createUI(root, handlers) {
         markActGift(Number(event.act) || 0);
         return;
       }
-      showAlert(uiEventAlert(event, { char: run.char, firstNight: run.firstNight }));
+      showAlert(uiEventAlert(event, { char: run.char, firstNight: run.firstNight, night: run.night }));
     },
     // 그 밖의 짧은 경고(필요하면 main.js가 직접): tone은 danger · info · plain
     alert: (text, tone = 'danger', glyph = 'moth') => showAlert({ key: `direct:${text}`, text, tone, glyph }),

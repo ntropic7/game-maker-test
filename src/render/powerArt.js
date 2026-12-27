@@ -2,7 +2,7 @@
 // 오너 테스트 #10: "왕밤송이 굴러다니는 스킬은 내 스킬인데 몹 같아서 계속 피하게 된다"
 // → 구르는 밤송이 · 가시 · 거미줄 · 새끼 거미 · 나방처럼 적과 같은 모양은 모두 없앴다. 내 것은 언제나 빛으로 된 물건이다.
 import { TAU, clamp } from '../core/math.js';
-import { liBody, liDisc, liPut, liRgba, liTail } from './lightArt.js';
+import { liBody, liDisc, liPut, liRgba, liRing, liTail } from './lightArt.js';
 import { penHash } from './pen.js';
 import { lyHalo } from './toolLight.js';
 import { vxBoomFrames, vxPalette } from './vfxArt.js';
@@ -233,6 +233,136 @@ export function pwHearth(g, x, y, r, t, alpha = 1, squash = 1) {
 export function pwLamp(g, x, y, kick) {
   lyHalo(g, x, y, 26 + 20 * kick, PW_FIRE[2], 0.6 + 0.4 * kick);
   liDisc(g, x, y, 7 + 5 * kick, [[0, '#ffffff'], [0.55, PW_FIRE[3]], [1, liRgba(PW_FIRE[2], 0)]]);
+}
+
+// ── v0.33 갯마을 보스의 능력: 하늘빛 물 ──
+const PW_SEA = vxPalette('#7fdcff');
+// 물결 고리: 하얀 물마루가 바깥으로 밀려나고 물방울이 튄다. k 0 → 1
+export function pwSplash(g, x, y, r, k, seed = 0) {
+  if (k <= 0 || k >= 1) return;
+  const out = 1 - (1 - k) ** 3;
+  const far = r * (0.22 + 0.78 * out);
+  const fade = 1 - k;
+  liRing(g, x, y, far, r * 0.17 * (1 - k * 0.5) + 2, PW_SEA, fade * 0.95);
+  g.lineCap = 'round';
+  g.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+  g.lineWidth = Math.min(5.6, 0.6 + r * 0.05) * (0.25 + 0.75 * fade);
+  g.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + seed;
+    const d = far + r * (0.015 + 0.03 * penHash(i, 3));
+    g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    g.arc(x, y, d, a, a + 0.26 + 0.18 * penHash(i, 7));
+  }
+  g.stroke();
+  g.fillStyle = PW_SEA[3];
+  g.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + seed * 1.7 + penHash(i, 11) * 0.4;
+    const d = far * (1.02 + 0.22 * penHash(i, 5)) + 4;
+    const px = x + Math.cos(a) * d;
+    const py = y + Math.sin(a) * d - Math.sin(k * Math.PI) * (6 + 14 * penHash(i, 13));
+    const size = (1.4 + 2.4 * penHash(i, 17)) * fade;
+    g.moveTo(px + size, py);
+    g.arc(px, py, size, 0, TAU);
+  }
+  g.fill();
+}
+// 물방울 하나가 몸을 감싼다: 속은 비치고 테두리와 반짝임만 또렷하다
+export function pwBubble(g, x, y, r, t, alpha = 1) {
+  if (alpha <= 0.02 || r <= 1) return;
+  const was = g.globalAlpha;
+  const wide = 1 + Math.sin(t * 2.6) * 0.035;
+  g.globalAlpha = was * alpha;
+  g.save();
+  g.translate(x, y);
+  g.scale(wide, 2 - wide);
+  liDisc(g, 0, 0, r, [[0, liRgba(PW_SEA[3], 0.03)], [0.7, liRgba(PW_SEA[2], 0.1)], [0.92, liRgba(PW_SEA[3], 0.42)], [1, liRgba(PW_SEA[4], 0)]]);
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(236,251,255,0.9)';
+  g.lineWidth = Math.max(1, r * 0.055);
+  g.beginPath();
+  g.arc(0, 0, r * 0.94, 0, TAU);
+  g.stroke();
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = Math.max(1.4, r * 0.12);
+  g.beginPath();
+  g.arc(0, 0, r * 0.72, -2.65, -1.95);
+  g.moveTo(Math.cos(-1.66) * r * 0.72, Math.sin(-1.66) * r * 0.72);
+  g.arc(0, 0, r * 0.72, -1.66, -1.6);
+  g.stroke();
+  g.restore();
+  g.globalAlpha = was;
+}
+// 소용돌이: 깊은 물웅덩이 안에서 초승달 같은 물살이 가운데로 감겨 든다(땅에 깔린다)
+export function pwSwirl(g, x, y, r, t, alpha = 1) {
+  if (alpha <= 0.02 || r <= 2) return;
+  const was = g.globalAlpha;
+  g.globalAlpha = was * alpha;
+  liDisc(g, x, y, r, [[0, 'rgba(8,36,62,0.92)'], [0.3, 'rgba(20,84,126,0.8)'], [0.78, 'rgba(46,140,186,0.55)'], [0.93, liRgba(PW_SEA[3], 0.62)], [1, liRgba(PW_SEA[3], 0)]]);
+  const arms = 5;
+  const n = 12;
+  for (const [tone, w, lag] of [[PW_SEA[2], 0.075, 0], ['#ffffff', 0.026, 0.13]]) {
+    g.fillStyle = tone;
+    g.beginPath();
+    for (let arm = 0; arm < arms; arm++) {
+      const turn = (arm / arms) * TAU + t * 5 + lag;
+      for (let i = 0; i <= n * 2 + 1; i++) {
+        const q = i <= n ? i / n : (n * 2 + 1 - i) / n;
+        const u = 0.15 + 0.76 * q;
+        const half = r * w * Math.sin(Math.PI * q) * (i <= n ? 1 : -1);
+        const a = turn - u * 3;
+        const px = x + Math.cos(a) * (r * u + half);
+        const py = y + Math.sin(a) * (r * u + half);
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.closePath();
+    }
+    g.fill();
+  }
+  g.globalAlpha = was;
+}
+// 물 위를 달리는 발밑: 뒤로 갈라지는 하얀 물살(a = 나아가는 쪽, k = 빠르기 0~1)
+export function pwWake(g, x, y, a, k, t, s = 1) {
+  if (k <= 0.05) return;
+  const was = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.scale(s, s);
+  g.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const u = (t * 3.2 + i / 3) % 1;
+      g.globalAlpha = was * k * (1 - u) * 0.95;
+      g.strokeStyle = i % 2 ? PW_SEA[3] : '#ffffff';
+      g.lineWidth = 3.4 * (1 - u * 0.6);
+      const back = -8 - u * 44 * (0.6 + 0.4 * k);
+      const wide = side * (6 + u * 22);
+      g.beginPath();
+      g.moveTo(back + 13, wide * 0.72);
+      g.quadraticCurveTo(back + 5, wide * 0.94, back, wide * 1.12);
+      g.stroke();
+    }
+  }
+  g.restore();
+  g.globalAlpha = was;
+}
+// 진주 한 알
+export function pwPearl(g, x, y, r, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const was = g.globalAlpha;
+  g.globalAlpha = was * alpha;
+  g.fillStyle = '#5a4a66';
+  g.beginPath();
+  g.arc(x, y, r + 1, 0, TAU);
+  g.fill();
+  liDisc(g, x, y, r, [[0, '#ffffff'], [0.5, '#fff2ec'], [0.86, '#f0c9d6'], [1, '#c9a2c4']]);
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(x - r * 0.34, y - r * 0.36, r * 0.28, 0, TAU);
+  g.fill();
+  g.globalAlpha = was;
 }
 
 // 구울 것을 미리 굽는다(처음 얻는 순간 끊기지 않게). 하나 구우면 true

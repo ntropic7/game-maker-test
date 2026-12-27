@@ -55,6 +55,7 @@ import { windNow } from '../core/stepRules.js';
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
 import { createMoveFx } from './moveFx.js';
+import { createShoreBossFx } from './shoreBossFx.js';
 import { stepLook } from './stepLook.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
 import { createBossStage } from './bossStage.js';
@@ -146,6 +147,7 @@ export function createRenderer(canvas) {
   const kills = createKillFx({ ctx, particles, camera }); // v0.30 쓰러지는 몸이 튕겨 나간다
   const stepFx = createStepFx({ ctx, camera, particles });
   const moveFx = createMoveFx({ ctx, camera, particles }); // v0.33 보스 특기(단계마다 다르다)
+  const shoreBoss = createShoreBossFx({ ctx, camera, particles, stage }); // v0.33 갯마을 보스 셋
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
   let prefersReduced = false;
@@ -166,6 +168,7 @@ export function createRenderer(canvas) {
   const pushTool = (y, ref, a = 0, b = 0) => pushDraw(y, 18, ref, a, b);
   const pushEvo = (y, ref, a = 0) => pushDraw(y, 19, ref, a);
   const pushScene = (y, ref) => pushDraw(y, 20, ref);
+  const pushShoreBoss = (y, ref) => pushDraw(y, 21, ref);
 
   // 주인공 그림(걷는 열두 장 · 서 있는 여덟 장)은 줄 맨 앞에 세워 굽는다. 그 스무 장이 되면 done을 부르고, 도담은 망치질 자세를 이어 굽는다
   function warmHero(char, look = '', done = null) {
@@ -231,10 +234,13 @@ export function createRenderer(canvas) {
         bestiary.prewarm(null);
         beasts.prewarm(null);
       }
-      if (titleStepWarm !== titleStep) { // 고른 단계에만 나오는 몹
-        titleStepWarm = titleStep;
+      const picked = `${titleNight} ${titleStep}`;
+      if (titleStepWarm !== picked) { // 고른 마을과 단계에만 나오는 몹 · 보스(v0.33 보스의 몸 빛깔도 단계마다 다르다)
+        titleStepWarm = picked;
+        const night = NIGHTS[titleNight] || NIGHTS.orchard;
+        if (night.looks) warmMobs({ night });
         beasts.prewarmStep(titleStep);
-        warmBosses((STAGE_STEPS.find(step => step.id === titleStep) || STAGE_STEPS[0]).n); // v0.33 보스의 몸 빛깔도 단계마다 다르다
+        warmBosses(night.acts || [], (STAGE_STEPS.find(step => step.id === titleStep) || STAGE_STEPS[0]).n);
       }
     }
     if (sprites.pump(PREWARM_MS) === 0 && clock > 1.2 && !vxWarmup()) kills.warmup();
@@ -306,7 +312,7 @@ export function createRenderer(canvas) {
 
   let dawnSharp = false; // 깬 순간의 배율로 구워 두었나
   const cineBase = { on: false, x: 0, y: 0 }; // v0.27 연출이 옮기기 전 카메라 자리
-  const bossSeen = { kingBurr: null, queenSpider: null, beetle: null }; // 처치 연출이 읽을 마지막 보스(적 목록에서 이미 지워졌을 수 있다)
+  const bossSeen = {}; // 처치 연출이 읽을 마지막 보스(종류별. 적 목록에서 이미 지워졌을 수 있다)
   function resetEffects() {
     particles.clear();
     bursts.length = 0;
@@ -346,6 +352,7 @@ export function createRenderer(canvas) {
     evoFx.reset();
     stepFx.reset();
     moveFx.reset();
+    shoreBoss.reset();
     stage.reset();
     cineBase.on = false;
     for (const kind of Object.keys(bossSeen)) bossSeen[kind] = null;
@@ -371,7 +378,7 @@ export function createRenderer(canvas) {
   }
 
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
-  function warmMobs() {
+  function warmMobs(state = null) {
     for (const white of [false, true]) {
       // 마을마다 다른 떼 · 꼬리물이 · 내려찍는 놈(자세 1 · 3 · 2). 나방만 앞모습이라 뒤집은 그림이 없다
       const looks = (state && state.night && state.night.looks) || null;
@@ -382,15 +389,15 @@ export function createRenderer(canvas) {
     }
   }
   // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
-  function warmBosses(step = 1) {
-    for (const kind of ['kingBurr', 'queenSpider', 'beetle']) for (const bake of bossArtWarm(kind, step)) sprites.prewarm(bake);
+  function warmBosses(acts, step = 1) {
+    for (const { boss } of acts) for (const bake of bossArtWarm(boss, step)) sprites.prewarm(bake);
   }
 
   // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤의 적 팔레트 전부(프레임·자세·좌우·피격 흰빛),
   // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
   function queuePrewarm(state) {
     sprites.clearQueue();
-    warmMobs();
+    warmMobs(state);
     // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
     const moruDue = Boolean(state.meta && !state.meta.forge);
     const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
@@ -436,7 +443,7 @@ export function createRenderer(canvas) {
     sig.prewarm(state);
     if (state.night && state.night.acts) {
       const { n } = stepInfo(state);
-      warmBosses(n);
+      warmBosses(state.night.acts, n);
       if (n > 1) sprites.prewarm(() => moveFx.warm(n));
     }
     const char = heroOf(state);
@@ -454,19 +461,19 @@ export function createRenderer(canvas) {
   function stageEvent(event, state) {
     const got = state.embers ? state.embers.got : 0;
     if (event.type === 'midbossKilled') {
-      const kind = event.kind === 'queenSpider' ? 'queenSpider' : 'kingBurr';
+      const kind = BA_R[event.kind] ? event.kind : 'kingBurr';
       const ref = bossSeen[kind] || { x: event.x, y: event.y, radius: BA_R[kind] };
       ref.x = event.x ?? ref.x;
       ref.y = event.y ?? ref.y;
       stage.death(kind, ref, got);
       return true;
     }
-    if (event.type === 'bossDefeated' && state.boss && state.boss.type === 'beetle') {
-      stage.death('beetle', state.boss, got);
+    if (event.type === 'bossDefeated' && state.boss && BA_R[state.boss.type]) {
+      stage.death(state.boss.type, state.boss, got);
       ashTimer = 6;
       return true;
     }
-    if (event.type === 'bossLeap' || event.type === 'bossLeapUp' || event.type === 'bossSlam') {
+    if (!event.under && (event.type === 'bossLeap' || event.type === 'bossLeapUp' || event.type === 'bossSlam')) {
       stage.leap(event);
       return true;
     }
@@ -478,8 +485,8 @@ export function createRenderer(canvas) {
   }
   function bossSeenUpdate(state) {
     const mb = state.director ? state.director.midboss : null;
-    if (mb && !mb.dead && mb.kind in bossSeen) bossSeen[mb.kind] = mb;
-    if (state.boss && state.boss.type === 'beetle') bossSeen.beetle = state.boss;
+    if (mb && !mb.dead) bossSeen[mb.kind] = mb;
+    if (state.boss) bossSeen[state.boss.type] = state.boss;
   }
 
   // ── 사건 → 연출 ──
@@ -488,6 +495,7 @@ export function createRenderer(canvas) {
     numbers.handle(event, state);
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
+    if (state && shoreBoss.handle(event, state)) return; // v0.33 갯마을 보스
     if (moveFx.handle(event)) return; // v0.33 보스 특기
     if (state && (emberFx.handle(event, state) || formFx.handle(event, state) || evoFx.handle(event, state) || toolFx.handle(event, state))) return; // v0.27 불씨 능력 · 둘째 진화(그 모듈만 쓰는 사건)
     if (event.type === 'infuse') {
@@ -524,7 +532,7 @@ export function createRenderer(canvas) {
         p.hit(event.x, event.y, event.from === 'cannon' ? 15 : 12, event.from === 'cannon' ? '#ffb45a' : 'light');
         break;
       case 'enemyKilled':
-        killBurst(event);
+        killBurst(event, state);
         break;
       case 'villagerJoined': {
         // 합류: 꺼져 있던 등불에 불이 붙는다(점화 섬광 + 고리 + 불티)
@@ -744,7 +752,7 @@ export function createRenderer(canvas) {
     vxStruck.length = 0;
   }
 
-  function killBurst(event) {
+  function killBurst(event, state) {
     const p = particles;
     const x = event.x;
     const y = event.y;
@@ -887,6 +895,7 @@ export function createRenderer(canvas) {
     const boss = state.boss;
     if (boss && boss.state !== 'dead') pushDraw(boss.y, 10, boss);
     if (scene.fx) scene.fx.collect(pushScene, state); // v0.33 type 20
+    shoreBoss.collect(pushShoreBoss, state); // v0.33 type 21(솟은 다리 · 물기둥)
     festival.collect(pushDraw, state);
     roster.collect(pushDraw, state); // v0.18 도담 포탑·토템(type 13)
     bestiary.collect(pushBestiary, state); // v0.19 type 14
@@ -1078,7 +1087,7 @@ export function createRenderer(canvas) {
         drawEnemy(ref);
         break;
       case 10:
-        drawBoss(ref);
+        drawBoss(ref, state);
         break;
       case 11:
         dawnScene.drawItem(ctx, sprites, ref, clock);
@@ -1097,6 +1106,9 @@ export function createRenderer(canvas) {
         break;
       case 16:
         pickupFx.drawItem(item, state);
+        break;
+      case 21:
+        shoreBoss.drawItem(ref, state);
         break;
       case 20:
         scene.fx.drawItem(item, state); // v0.33 그 마을에만 있는 것(진주조개)
@@ -1182,6 +1194,11 @@ export function createRenderer(canvas) {
     }
   }
   function drawEnemy(enemy) {
+    if (shoreBoss.owns(enemy.kind)) { // v0.33 왕집게 · 왕문어
+      shoreBoss.drawEnemy(enemy, lastStateT);
+      if ((enemy.shell || enemy.cages) && baPoseFor(enemy).sink < 0.2) drawShellAndCages(enemy);
+      return;
+    }
     // v0.21 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미)은 nightBeasts가 그린다. 왕거미도 enemy.midboss라 bestiary보다 먼저 본다.
     if (NEW_BEAST_KINDS[enemy.kind]) {
       const t0 = performance.now();
@@ -1240,10 +1257,10 @@ export function createRenderer(canvas) {
     bestiary.drawEnemyOver(enemy, lastStateT); // v0.19 우두머리 테·체력 막대 등
   }
 
-  // 가까이 있는 막 보스(살아 있고 주인공 둘레 화면 1.5배 안): 보스전 배율로 물러난다. 장수풍뎅이는 state.boss 길이 맡는다
+  // 가까이 있는 막 보스(살아 있고 주인공 둘레 화면 1.5배 안): 보스전 배율로 물러난다. 마지막 보스는 state.boss 길이 맡는다
   function actBossNear(state) {
     const ref = state.actBoss && state.director ? state.director.actBossRef : null;
-    if (!ref || ref.dead || ref.type === 'beetle' || !Number.isFinite(ref.x) || !Number.isFinite(ref.y)) return null;
+    if (!ref || ref.dead || ref.kind === 'boss' || !Number.isFinite(ref.x) || !Number.isFinite(ref.y)) return null;
     const pl = state.player;
     return Math.abs(ref.x - pl.x) <= camera.viewW * 0.75 && Math.abs(ref.y - pl.y) <= camera.viewH * 0.75 ? ref : null;
   }
@@ -1263,7 +1280,15 @@ export function createRenderer(canvas) {
     }
   }
   // 장수풍뎅이(v0.27 새 그림 bossArt.js): 몸은 여기서(조명 아래), 불씨·눈·불의 날개는 drawEyes에서(조명 위)
-  function drawBoss(boss) {
+  function drawBoss(boss, state) {
+    if (boss.type === 'imugi') {
+      shoreBoss.drawBoss(boss, lastStateT, state.player);
+      const pose = baPoseFor(boss);
+      if (pose.sink > 0.2) return;
+      drawNuriCage(boss, pose);
+      if (boss.shell || boss.cages) drawShellAndCages(boss);
+      return;
+    }
     const cue = stage.cue(boss);
     const p = baPoseFor(boss);
     const s = (boss.radius || BA_R.beetle) / BA_R.beetle;
@@ -1362,30 +1387,33 @@ export function createRenderer(canvas) {
     if (boss.shell || boss.cages) drawShellAndCages(boss); // v0.22 우리 셋
   }
 
-  // 누리가 갇힌 우리: 큰 뿔 끝에 사슬로 매달려 흔들린다
+  // 누리가 갇힌 우리: 큰 뿔(꼬리) 끝에 사슬로 매달려 흔들린다
   function drawNuriCage(boss, p) {
     if (p.alt > 700) return;
     const swing = Math.sin(clock * 2.3) * 3 + (boss.state === 'stun' ? Math.sin(clock * 20) * 1.6 : 0) - (boss.state === 'charge' ? (boss.dirX || 0) * 14 : 0);
     const cos = Math.cos(p.lean);
     const sin = Math.sin(p.lean);
-    const hx = 41 * p.s * p.sx;
-    const hy = (-178 + p.crouch) * p.s * p.sy;
+    // 장수풍뎅이는 큰 뿔 끝, 이무기는 꼬리 끝
+    const tail = boss.type === 'imugi';
+    const hx = (tail ? 132 : 41) * p.s * p.sx;
+    const hy = ((tail ? -126 : -178) + p.crouch) * p.s * p.sy;
     const ax = p.x + hx * cos - hy * sin;
     const ay = p.y + hx * sin + hy * cos - p.alt;
+    const big = tail ? 1.2 : 1; // 꼬리는 몸 옆 어두운 땅 위라 조금 크게
     const cx = ax + swing + 5;
-    const cy = ay + 70;
+    const cy = ay + 70 * big;
     ctx.strokeStyle = '#120a08';
     ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
-    ctx.lineTo(cx, cy - 34);
+    ctx.lineTo(cx, cy - 34 * big);
     ctx.stroke();
     ctx.strokeStyle = '#c79a5a';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    sprites.draw(ctx, 'cageBack', cx, cy);
-    sprites.draw(ctx, 'villager', cx, cy - 3, { time: clock, named: 'nuri', pose: 'crouch', scale: 0.78 });
-    sprites.draw(ctx, 'cageFront', cx, cy);
+    sprites.draw(ctx, 'cageBack', cx, cy, { scale: big });
+    sprites.draw(ctx, 'villager', cx, cy - 3 * big, { time: clock, named: 'nuri', pose: 'crouch', scale: 0.78 * big });
+    sprites.draw(ctx, 'cageFront', cx, cy, { scale: big });
   }
 
   // 피오 빛탄 단계별 모습(v0.19): 1 = 크림빛 탄, 2 = 금빛 탄 + 두 겹 꼬리, 3 = 흰 금 심 + 주황 테 + 긴 꼬리.
@@ -1540,12 +1568,13 @@ export function createRenderer(canvas) {
     evoFx.addLights(lighting, state); // v0.30
     stepFx.addLights(lighting, state);
     moveFx.addLights(lighting, state);
+    shoreBoss.addLights(lighting, state);
     sig.addLights(lighting, state); // v0.22 껍데기 깨짐·우리 열림·머금기 빛
     v21Ms += performance.now() - t21;
     festival.addLights(lighting, state);
     for (const stone of state.stones) if (!stone.broken) lighting.add(stone.x, stone.y - 36, 76, 0.85, '#ffcf7a', 0.28);
     const boss = state.boss;
-    if (boss && boss.state !== 'dead' && !stage.cue(boss)) lighting.add(boss.x, boss.y - 76, boss.state === 'stun' ? 250 : 206, 0.78, boss.phase2 ? '#ff5a2a' : '#ff7a3a', boss.state === 'stun' ? 0.24 : 0.12);
+    if (boss && boss.state !== 'dead' && !stage.cue(boss) && baPoseFor(boss).sink < 0.8) lighting.add(boss.x, boss.y - 76, boss.state === 'stun' ? 250 : 206, 0.78, boss.phase2 ? '#ff5a2a' : '#ff7a3a', boss.state === 'stun' ? 0.24 : 0.12);
     lighting.dim(1);
     stage.addLights(lighting, state); // v0.27 등장·처치·되찾은 불씨 빛
     // 재덩이 불씨 빛(진흙 덩이도 갈라진 틈의 불씨는 같다)
@@ -1652,10 +1681,12 @@ export function createRenderer(canvas) {
       if (enemy.kind === 'moth') ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    shoreBoss.drawGlow(state); // v0.33 갯마을 보스의 눈 · 불
     const boss = state.boss;
     if (boss && boss.state !== 'dead') {
       ctx.globalCompositeOperation = 'source-over';
-      drawBossGlow(ctx, 'beetle', baPoseFor(boss)); // 불씨·눈·불의 날개(조명 위)
+      if (boss.type === 'beetle') drawBossGlow(ctx, 'beetle', baPoseFor(boss)); // 불씨·눈·불의 날개(조명 위)
       if (boss.state === 'stun') {
         // 기절: 머리 위를 도는 별
         ctx.fillStyle = '#ffe9a0';
@@ -1825,7 +1856,10 @@ export function createRenderer(canvas) {
     const boss = state.boss;
     if (!hidden && moveFx.hidesPlayer(state)) hidden = true;
     if (!hidden && beasts.hidesPlayer(state)) hidden = true; // v0.21 심지 고리·돌진 띠·실 당기기 띠·왕거미 몸
-    if (!hidden && boss && boss.state !== 'dead' && Math.abs(pl.x - boss.x) < 90 && pl.y < boss.y + 10 && boss.y - pl.y < 120) hidden = true;
+    const mb = state.director ? state.director.midboss : null;
+    for (const big of [boss, mb && shoreBoss.owns(mb.kind) ? mb : null]) {
+      if (!hidden && big && !big.dead && big.state !== 'dead' && baPoseFor(big).sink < 0.5 && Math.abs(pl.x - big.x) < 90 && pl.y < big.y + 10 && big.y - pl.y < 120) hidden = true;
+    }
     if (!hidden && boss && boss.state === 'telegraph') {
       // 돌진 예고 띠 안쪽인지(띠 좌표계로 변환)
       const dx = pl.x - boss.x;
@@ -2295,7 +2329,7 @@ export function createRenderer(canvas) {
     // v0.27 보스 연출 시간표와 카메라 배율(보스전은 조금 물러나고, 등장 · 처치는 당긴다)
     if (night) bossSeenUpdate(state);
     stage.calm(prefersReduced || shakeOff || Boolean(options.reduceMotion));
-    stage.update(dt, night ? state : null, Boolean(night && state.phase !== 'ended' && ((state.boss && state.boss.type === 'beetle' && state.boss.state !== 'dead') || actBossNear(state))));
+    stage.update(dt, night ? state : null, Boolean(night && state.phase !== 'ended' && ((state.boss && state.boss.state !== 'dead') || actBossNear(state))));
     const cine = stage.view();
     bossShot = cine.on && cine.follow > 0.25;
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
@@ -2349,6 +2383,7 @@ export function createRenderer(canvas) {
       evoFx.update(dt, state);
       stepFx.update(dt, state);
       moveFx.update(dt, state);
+      shoreBoss.update(dt, state);
       const wind = windNow(state);
       sailAngle = (sailAngle + dt * (0.35 + (wind ? wind.k * 2.4 : 0))) % TAU;
       const look = sig.lookKey(state);
@@ -2405,6 +2440,7 @@ export function createRenderer(canvas) {
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
       moveFx.drawUnder(state); // v0.33 갈라지며 퍼지는 땅
+      shoreBoss.drawUnder(state); // v0.33 땅 위에 누운 다리 · 이무기의 긴 몸
       v21Ms += performance.now() - t21;
       lap('expUnder');
     }
@@ -2474,7 +2510,7 @@ export function createRenderer(canvas) {
     if (dawnK < 0.6) drawBeam(night ? state : null);
     // 바쁠 때 배경 반딧불·떠오르는 불티를 줄인다(적이 묻히지 않게).
     scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6), stepLook(stepNow).air);
-    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5));
+    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
     lap('beam');
     if (fight) {
       drawLighthouseRing(state);
@@ -2498,6 +2534,7 @@ export function createRenderer(canvas) {
       t21 = performance.now();
       stepFx.drawWorld(state); // v0.27 단계 규칙: 바람결 · 떨어지는 별
       moveFx.drawWorld(state);
+      shoreBoss.drawWorld(state);
       if (!bossShot) {
         emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 불덩이 · 빛 화살 …)
         formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
@@ -2557,6 +2594,7 @@ export function createRenderer(canvas) {
       golden.drawSleep(state);
       drawDropTimers(state);
       drawSnapsAndHugs(dt);
+      shoreBoss.drawInk(); // v0.33 화면에 튄 먹물(예고는 그 위에 보인다)
       drawTelegraphs(state);
       t21 = performance.now();
       beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)

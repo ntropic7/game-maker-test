@@ -33,6 +33,15 @@ const VS_RED = Object.freeze({
   grass: '#43444e', grassLight: '#6a5a5a', grassDark: '#33343f', blade: '#8a6a5c',
 });
 const VS_TONE = Object.freeze({ night: VS_NIGHT, dawn: VS_DAWN, red: VS_RED });
+// v0.33 갯마을(place: 'shore'): 능선과 풀밭 대신 바다 · 먼 섬 · 갯벌. 바다는 먼 쪽부터 물가까지 네 띠
+const VS_SEA = Object.freeze({
+  night: Object.freeze({ sea: Object.freeze(['#23497a', '#24588c', '#2b6d9c', '#3b88ac']), glint: '#cfeaf2', crest: '#6db4cc', isle: '#1b3658', isleLight: '#335c7e', foam: '#e8f8fa',
+    wet: '#4a5a80', mud: '#6a6288', mudLight: '#8d84a8', mudDark: '#544d70', pool: '#4f86a8', reed: '#7f9670', reedDark: '#4d6256' }),
+  dawn: Object.freeze({ sea: Object.freeze(['#b4708c', '#cf8486', '#e79f86', '#f3bd92']), glint: '#fff3c4', crest: '#ffe0a8', isle: '#7e5478', isleLight: '#c08478', foam: '#fff8e6',
+    wet: '#a87c80', mud: '#c89a78', mudLight: '#ecc592', mudDark: '#a67c68', pool: '#f0b48c', reed: '#b0b060', reedDark: '#7c7a4c' }),
+  red: Object.freeze({ sea: Object.freeze(['#46203e', '#5c2840', '#743444', '#8c444a']), glint: '#ffb48c', crest: '#c46a58', isle: '#2a1a34', isleLight: '#5c3048', foam: '#ffd8c0',
+    wet: '#4c2c40', mud: '#5e3c4a', mudLight: '#835460', mudDark: '#472a3a', pool: '#8c444a', reed: '#7a5c4c', reedDark: '#4c3438' }),
+});
 let vsC = VS_NIGHT; // 굽는 동안 쓰는 빛깔
 const vsCache = new Map();
 const VS_KEEP = 8;
@@ -172,6 +181,94 @@ function vsGround(g, w, h, top, seed, s) {
     }
   }
 }
+// 바다와 갯벌: 수평선 아래 물 네 띠 · 달빛 길 · 먼 섬 둘 · 물거품 선 · 물웅덩이와 갈대가 있는 갯벌
+const VS_HORIZON = 0.76; // 수평선 = 땅이 시작하는 높이의 이만큼
+function vsSea(g, w, h, top, o, s) {
+  const S = VS_SEA[o.tone] || VS_SEA.night;
+  const far = top * VS_HORIZON;
+  const wavy = (y, amp, seed) => {
+    g.beginPath();
+    g.moveTo(-4, h + 4);
+    for (let i = 0; i <= 24; i++) { const x = (i / 24) * (w + 8) - 4; g.lineTo(x, y + Math.sin(i * 0.9 + seed) * amp); }
+    g.lineTo(w + 4, h + 4);
+    g.closePath();
+    g.fill();
+  };
+  // 먼 섬(수평선에 걸친 낮은 언덕 + 소나무 몇)
+  for (const [ix, iw, ih, pines] of [[0.55, 0.13, 0.07, 3], [0.9, 0.2, 0.11, 5]]) {
+    const cx = w * ix;
+    const rx = w * iw;
+    const ry = top * ih;
+    g.fillStyle = S.isle;
+    g.beginPath(); g.ellipse(cx, far + 1, rx, ry, 0, Math.PI, TAU); g.fill();
+    for (let i = 0; i < pines; i++) vsPine(g, cx + rx * (-0.5 + (i / Math.max(1, pines - 1)) * 0.95), far - ry * (0.92 - 0.42 * Math.abs(i / (pines - 1) - 0.5) * 2), (9 + 6 * vsHash(i, 61 + ix * 10)) * s, i + 50);
+    g.fillStyle = S.isleLight;
+    g.beginPath(); g.ellipse(cx - rx * 0.28, far - ry * 0.4, rx * 0.4, ry * 0.36, -0.12, Math.PI, TAU); g.fill();
+  }
+  S.sea.forEach((color, i) => {
+    g.fillStyle = color;
+    wavy(far + (top - far) * [0, 0.16, 0.4, 0.7][i], i ? 1.2 * s : 0, i * 1.7);
+  });
+  // 물결: 가까울수록 길고 성기다
+  g.fillStyle = S.crest;
+  for (let i = 0; i < 34; i++) {
+    const k = vsHash(i, 71);
+    const y = far + (top - far) * (0.08 + 0.9 * k);
+    g.globalAlpha = 0.28 + 0.3 * vsHash(i, 73);
+    g.beginPath(); g.roundRect(vsHash(i, 72) * w, y, (7 + 20 * k) * s, (1 + 0.9 * k) * s, s); g.fill();
+  }
+  // 달(해)빛 길
+  const mx = w * o.moon[0];
+  g.fillStyle = S.glint;
+  for (let i = 0; i < 13; i++) {
+    const k = i / 12;
+    const half = (3 + 17 * k + 9 * vsHash(i, 75)) * s;
+    g.globalAlpha = 0.85 - 0.45 * k;
+    g.beginPath(); g.roundRect(mx - half + (vsHash(i, 76) - 0.5) * 11 * s, far + (top - far) * (0.03 + 0.93 * k), half * 2, (1.2 + 1.5 * k) * s, s); g.fill();
+  }
+  g.globalAlpha = 1;
+  // 갯벌: 물거품 선 → 젖은 띠 → 마른 땅
+  g.fillStyle = S.foam;
+  wavy(top + 1 * s, 2.6 * s, o.seed);
+  g.fillStyle = S.wet;
+  wavy(top + 3.4 * s, 2.6 * s, o.seed);
+  g.fillStyle = S.mudLight;
+  wavy(top + 11 * s, 3.2 * s, o.seed + 0.7);
+  g.fillStyle = S.mud;
+  wavy(top + 14 * s, 3.2 * s, o.seed + 0.7);
+  const deep = h - top - 16 * s;
+  const more = Math.max(1, Math.min(6, deep / (52 * s)));
+  for (let i = 0; i < 8 * more; i++) {
+    const y = top + 18 * s + vsHash(i, o.seed + 82) * deep;
+    g.fillStyle = i % 2 ? S.mudDark : S.mudLight;
+    g.globalAlpha = i % 2 ? 0.6 : 0.34;
+    g.beginPath(); g.ellipse(vsHash(i, o.seed + 81) * w, y, (24 + 42 * vsHash(i, o.seed + 83)) * s, (4 + 5 * vsHash(i, o.seed + 84)) * s, 0, 0, TAU); g.fill();
+  }
+  g.globalAlpha = 1;
+  for (let i = 0; i < 4 * more; i++) {
+    const x = vsHash(i, o.seed + 91) * w;
+    const y = top + 20 * s + vsHash(i, o.seed + 92) * deep;
+    const r = (11 + 15 * vsHash(i, o.seed + 93)) * s;
+    g.fillStyle = S.mudDark;
+    g.beginPath(); g.ellipse(x, y, r + 2 * s, r * 0.27 + 1.8 * s, 0, 0, TAU); g.fill();
+    g.fillStyle = S.pool;
+    g.beginPath(); g.ellipse(x, y + 0.6 * s, r, r * 0.27, 0, 0, TAU); g.fill();
+    g.fillStyle = S.foam;
+    g.globalAlpha = 0.7;
+    g.beginPath(); g.roundRect(x - r * 0.5, y - r * 0.07, r * 0.5, 1.2 * s, s); g.fill();
+    g.globalAlpha = 1;
+  }
+  // 갈대 포기
+  for (let i = 0; i < 7 * more; i++) {
+    const x = vsHash(i, o.seed + 101) * w;
+    const y = top + (0.18 + 0.8 * vsHash(i, o.seed + 102)) * (h - top);
+    const k = s * (0.8 + 0.6 * vsHash(i, o.seed + 103));
+    for (const [dx, up, lean] of [[-3, 9, -3], [3, 10, 3.2], [-1, 14, -0.6], [1.4, 12, 1.4]]) {
+      g.fillStyle = Math.abs(dx) > 2 ? S.reedDark : S.reed;
+      g.beginPath(); g.moveTo(x + (dx - 1) * k, y); g.lineTo(x + (dx + lean) * k, y - up * k); g.lineTo(x + (dx + 1) * k, y); g.closePath(); g.fill();
+    }
+  }
+}
 const vsScale = (w, h) => Math.min(w, h * 1.6) / 380;
 function vsBake(w, h, px, o) {
   const canvas = document.createElement('canvas');
@@ -184,6 +281,10 @@ function vsBake(w, h, px, o) {
   const s = vsScale(w, h);
   if (o.part !== 'front') vsSky(g, w, h, top, s, o, C);
   if (o.part === 'back') return canvas;
+  if (o.place === 'shore') {
+    vsSea(g, w, h, top, o, s);
+    return canvas;
+  }
   vsRidge(g, w, top * 0.97, top * 0.4 * o.peaks, 9, o.seed, [C.far, C.farLight, C.farDark], o.dip);
   vsRidge(g, w, top * 1.02, top * 0.24 * o.peaks, 11, o.seed + 9, [C.mid, C.midLight, C.midDark], o.dip);
   const pines = Math.round(w / (13 * s));

@@ -10,7 +10,7 @@
 // "밤 시계"(판 시간)로 읽는다: 막이 일찍 시작해도 뛰지 않고, 보스를 끌어도 멈추지 않는다. 막 보스(state.actBoss)·성난 보스·
 // 어둠 껍데기와 우리(captives.js)·빛 머금기(infusion.js)·첫 판 안내 6단계·처음 보는 것 한 줄.
 import { ENEMIES, CLUSTER, LINE, NAMED, ONBOARDING, BITERS, EVENTS, EXPERIMENT, MISSION, ACT_BREAK, ENRAGE, CAPTIVES, STEP_DIM } from './config.js';
-import { GROWTH_COPY } from './growthCopy.js';
+import { GROWTH_COPY, actSubOf } from './growthCopy.js';
 import { clamp, dist2 } from './math.js';
 import { emit, makeVillager, eventActive, announce } from './run.js';
 import { itemChar } from './items.js';
@@ -546,11 +546,10 @@ export function actName(n) {
 function updateActs(state) {
   const acts = state.night.acts;
   if (!acts) return;
-  // 쉼표가 끝났으면 거둔다. 사건 actBreakEnd {act, sub}: 적이 다시 나오는 순간이라 그 막의 새 위협 한 줄(작가 GROWTH_COPY.acts[n].sub)을
+  // 쉼표가 끝났으면 거둔다. 사건 actBreakEnd {act, sub}: 적이 다시 나오는 순간이라 그 막의 새 위협 한 줄(growthCopy actSubOf)을
   // 경고 띠로 띄운다(UI). 음악·하늘이 다음 막으로 들어가는 신호로도 쓸 수 있다.
   if (state.actBreak && state.t >= state.actBreak.until) {
-    const copy = GROWTH_COPY.acts && GROWTH_COPY.acts[state.actBreak.act];
-    emit(state, 'actBreakEnd', { act: state.actBreak.act, sub: copy ? copy.sub || null : null });
+    emit(state, 'actBreakEnd', { act: state.actBreak.act, sub: actSubOf(state.actBreak.act, state.night.id) });
     state.actBreak = null;
   }
   // v0.22: 막은 그 막 보스(state.actBoss)가 쓰러져야(떠나도) 넘어간다. 시간으로는 넘어가지 않는다.
@@ -558,7 +557,7 @@ function updateActs(state) {
   const ab = state.actBoss;
   if (ab) {
     const owner = director.actBossRef;
-    const gone = !owner || (owner.type === 'beetle' ? owner.state === 'dead' : owner.dead);
+    const gone = !owner || (owner.kind === 'boss' ? owner.state === 'dead' : owner.dead);
     if (gone) {
       if (director.bossKilledAt) director.bossKilledAt[ab.act] = Math.round(state.t * 10) / 10;
       state.actBoss = null;
@@ -608,7 +607,7 @@ export function armActBoss(state, owner) {
   const acts = state.night.acts;
   if (!acts || !owner) return;
   const act = acts.find(item => item.n === (state.act || 1)) || acts[0];
-  const kind = owner.type === 'beetle' ? 'beetle' : owner.kind;
+  const kind = owner.kind === 'boss' ? owner.type : owner.kind;
   state.actBoss = { act: act.n, kind, id: owner.id, spawnAt: state.t, enrageAt: stepInfo(state).id === 'moon' ? state.t + 1.5 : state.t + (act.enrageAfter ?? Infinity), enraged: false }; // v0.27 붉은 달 밤: 처음부터 분노
   state.director.actBossRef = owner;
   armShell(state, owner, { cages: CAPTIVES.cages, perCage: CAPTIVES.perCage, named: cageNamedFor(state, kind) });
@@ -623,7 +622,7 @@ export function armActBoss(state, owner) {
 function enrageActBoss(state, ab, owner) {
   ab.enraged = true;
   owner.enraged = true;
-  if (owner.type !== 'beetle' && owner.speed) owner.speed *= ENRAGE.speed;
+  if (owner.kind !== 'boss' && owner.speed) owner.speed *= ENRAGE.speed;
   emit(state, 'bossEnrage', { kind: ab.kind, id: ab.id });
 }
 
@@ -631,7 +630,7 @@ function enrageActBoss(state, ab, owner) {
 function actBossNominal(state, n) {
   const act = state.night.acts && state.night.acts.find(item => item.n === n);
   if (!act) return state.night.timeline.bossArrive;
-  if (act.boss === 'beetle') return state.night.timeline.bossArrive;
+  if (act.boss === state.night.boss) return state.night.timeline.bossArrive;
   const beats = state.night.beats;
   const mb = beats ? beatMidbosses(beats).find(item => item.kind === act.boss) : null;
   return mb ? mb.at : state.night.timeline.bossArrive;
@@ -1092,7 +1091,7 @@ export function nightHud(state) {
   let owls = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
-    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
+    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
     if (enemy.kind === 'gnawer') gnawers++;
     else if (enemy.kind === 'owl') owls++;
   }

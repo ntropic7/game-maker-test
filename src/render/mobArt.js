@@ -1008,7 +1008,7 @@ export const MB_BODY = Object.freeze({
   worm: Object.freeze([6, 10, 13]), owl: Object.freeze([30, 19, 52]), spider: Object.freeze([15, 19, 35]), spiderling: Object.freeze([7, 10, 16]), wisp: Object.freeze([20, 14, 44]), boar: Object.freeze([19, 22, 46]),
   hopper: Object.freeze([15, 17, 40]), bat: Object.freeze([25, 17, 50]), starbug: Object.freeze([20, 21, 50]), spiderEgg: Object.freeze([18, 18, 42]),
   crab: Object.freeze([13, 16, 34]), skipper: Object.freeze([12, 19, 34]), hermit: Object.freeze([27, 29, 64]), starfish: Object.freeze([15, 17, 34]), clam: Object.freeze([15, 22, 42]), gull: Object.freeze([30, 19, 54]), octo: Object.freeze([18, 20, 40]), jelly: Object.freeze([25, 17, 46]), mantis: Object.freeze([20, 26, 46]),
-  kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]),
+  kingBurr: Object.freeze([60, 56, 150]), queenSpider: Object.freeze([70, 62, 190]), kingCrab: Object.freeze([80, 74, 200]), kingOcto: Object.freeze([84, 70, 200]),
 });
 // 그림이 다 들어가는 칸: 너비 · 높이 · 발밑 자리(그리는 단위)
 export const MB_BOX = Object.freeze({

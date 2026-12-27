@@ -81,7 +81,7 @@ export const GROWTH_COPY = gcFreeze({
     start: '기본',
     where: {
       seal: '잠긴 무기는 보스나 대장이 떨어뜨리는 무기 상자에서도 나옵니다',
-      legend: '장수풍뎅이를 잡으면 나옵니다',
+      legend: '마지막 보스를 잡으면 나옵니다',
       step: '{n}단계 클리어',
     },
     refund: '무기가 개편되어 엽전 {n}개를 돌려받았습니다',
@@ -99,9 +99,10 @@ export const GROWTH_COPY = gcFreeze({
     bankedLegend: '전설 상자 획득!',
     allFound: '엽전 +{n}',
     thief: '부엉이가 상자를 노립니다!',
+    thiefShore: '갈매기가 상자를 노립니다!',
     dawnBank: '',
     chip: '상자', chipAria: '줄에 무기 상자 {n}개',
-    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' },
+    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이', kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기' },
     by: {},
     nuri: { legendDrop: {}, dawnBank: {} },
   },
@@ -124,12 +125,12 @@ export const GROWTH_COPY = gcFreeze({
     gone: { villager: '주민을 구하지 못했습니다' },
     namedRescue: {},
   },
-  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적
+  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf)
   acts: [
     null,
     { n: 1, name: '1막', banner: '1막', sub: null },
-    { n: 2, name: '2막', banner: '2막', sub: '거미 등장' },
-    { n: 3, name: '3막', banner: '3막', sub: '멧돼지 떼 등장' },
+    { n: 2, name: '2막', banner: '2막', sub: { orchard: '거미 등장', shore: '주꾸미 등장' } },
+    { n: 3, name: '3막', banner: '3막', sub: { orchard: '멧돼지 떼 등장', shore: '갯가재 떼 등장' } },
   ],
   actBreak: {
     label: '휴식',
@@ -141,8 +142,13 @@ export const GROWTH_COPY = gcFreeze({
     by: {},
     nuri: {},
   },
-  enemies: { spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알' },
-  eliteNames: { boar: '대장 멧돼지' },
+  enemies: {
+    spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
+    // v0.33 갯마을(config SHORE_LOOKS): 과수원의 어느 몹과 같은 일을 하는 다른 몹
+    crab: '돌게', skipper: '짱뚱어', hermit: '소라게', starfish: '불가사리', clam: '가시조개', gull: '갈매기', octo: '주꾸미', jelly: '해파리', mantis: '갯가재',
+    kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기',
+  },
+  eliteNames: { boar: '대장 멧돼지', crab: '대장 돌게', hermit: '대장 소라게', clam: '대장 가시조개', mantis: '대장 갯가재' },
   enemyWarn: {
     wisp: '도깨비불',
     queenSpider: '왕거미',
@@ -162,6 +168,49 @@ export const GROWTH_COPY = gcFreeze({
     starbug: '별벌레는 멀리서 별을 떨어뜨립니다. 먼저 잡는 게 좋습니다.',
     skyStar: '별똥별은 바닥의 빨간 원으로 떨어집니다.',
     bossFire: '장수풍뎅이가 지나간 길에는 불이 남습니다.',
+    // v0.33 단계마다 다른 보스 공격
+    burrDrop: '밤송이가 떨어진 자리에서 가시가 네 방향으로 튑니다.',
+    shadowRoll: '왕밤송이의 그림자도 맞으면 다칩니다.',
+    queenSwing: '왕거미는 줄을 타고 두 번 지나갑니다.',
+    webSnap: '거미줄 감옥은 줄과 줄 사이가 안전합니다.',
+    blade: '장수풍뎅이가 일으킨 바람에는 칼날이 섞여 있습니다.',
+    starRow: '별똥별이 줄지어 떨어질 때는 옆으로 피하세요.',
+    quake: '땅에 퍼지는 고리에는 빈틈이 있습니다.',
+    clawSlam: '왕집게는 집게를 내려친 뒤에 잠깐 움직이지 못합니다.',
+    crabDash: '왕집게는 옆으로 끝까지 달렸다가 되돌아옵니다.',
+    clawSweep: '왕집게가 휘두를 때는 반대쪽으로 피하세요.',
+    bubble: '줄지어 오는 거품에는 빈 곳이 있습니다.',
+    burrow: '왕집게가 땅에 숨으면 멈추지 말고 달리세요.',
+    claw: '던진 집게는 크게 돌아서 되돌아옵니다.',
+    kingCrab: '왕집게와 조금 떨어져서 싸우세요.',
+    armRise: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
+    armSlap: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
+    armFan: '왕문어가 내려친 다리 사이에는 빈 곳이 있습니다.',
+    armClock: '왕문어가 한 바퀴 쓸 때는 이미 지나간 쪽으로 피하세요.',
+    ambush: '왕문어가 사라지면 멈추지 말고 달리세요.',
+    armWhirl: '소용돌이에서는 다리가 도는 쪽으로 같이 도세요.',
+    kingOcto: '왕문어와 조금 떨어져서 싸우세요.',
+    imugiPass: '이무기가 땅에 숨으면 곧 긴 몸으로 지나갑니다. 옆으로 피하세요.',
+    water: '이무기가 입을 벌리면 곧 물을 뱉습니다.',
+    wrap: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
+    crush: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
+    bolt: '번개는 서 있던 자리에 떨어집니다. 계속 움직이세요.',
+    spout: '물기둥은 따라옵니다. 크게 돌아서 따돌리세요.',
+    beam: '빛줄기 사이에는 빈 곳이 있습니다.',
+    tide: '종이 울리면 섬으로 올라가세요. 갯벌에 남으면 물에 맞습니다.',
+  },
+  // 갯마을에서는 같은 원인도 다른 몹이 한 일이다(save.js applyRun)
+  defeatShore: {
+    moth: '돌게가 많으면 밀물 때 섬으로 올라가세요. 물이 한꺼번에 쓸어 갑니다.',
+    biter: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
+    biterDash: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
+    spine: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
+    burr: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
+    spider: '주꾸미 먹물을 밟으면 느려집니다. 돌아서 가세요.',
+    wisp: '해파리는 터지기 전에 잡거나 멀리 피하세요.',
+    boar: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
+    boarCharge: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
+    lighthouse: '불가사리가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
   },
   legends: {
     milkyway: {
@@ -192,7 +241,7 @@ export const GROWTH_COPY = gcFreeze({
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
-    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '장수풍뎅이', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
+    parts: { villagers: '구출한 주민', time: '버틴 시간', kills: '처치', midboss: '중간 보스', boss: '마지막 보스', dawn: '클리어', first: '첫 판', stepFirst: '첫 클리어 보너스', deep: '단계 보너스', greed: '욕심쟁이', sealCash: '무기 상자' },
     // 다음 목표 한 줄(하나만): 새 건물 → 새 단계 → 살 것 → 쓰러진 자리
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',
@@ -201,10 +250,10 @@ export const GROWTH_COPY = gcFreeze({
       forgeUp: '대장간에서 {weapon} 강화 가능!',
       forgeSave: '엽전 {n}개만 더 모으면 {weapon} 해금',
       train: '훈련장에서 능력치를 올릴 수 있습니다',
-      boss: '장수풍뎅이만 잡으면 클리어!',
-      act3: '3막 보스는 장수풍뎅이입니다',
-      act2: '왕거미를 잡으면 3막으로 넘어갑니다',
-      act1: '왕밤송이를 잡으면 2막으로 넘어갑니다',
+      boss: '{boss}만 잡으면 클리어!',
+      act3: '3막 보스는 {boss}입니다',
+      act2: '{boss}를 잡으면 3막으로 넘어갑니다',
+      act1: '{boss}를 잡으면 2막으로 넘어갑니다',
     },
   },
   revive: '부활',
@@ -260,3 +309,8 @@ export const GROWTH_COPY = gcFreeze({
     boss: { enrage: '보스가 분노했습니다!', gate: '보스를 잡으면 다음 막' },
   },
 });
+// n막에 새로 나오는 적 한 줄(없으면 null)
+export function actSubOf(act, night) {
+  const { sub } = GROWTH_COPY.acts[act] || {};
+  return sub ? sub[night] || sub.orchard : null;
+}

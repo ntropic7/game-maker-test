@@ -40,16 +40,16 @@ const dummy = (state, x, y, extra = {}) => spawnEnemy(state, 'moth', x, y, { ...
 const lost = enemy => HP - enemy.hp;
 const count = (events, type, kind = null) => events.filter(e => e.type === type && (!kind || e.kind === kind)).length;
 
-test('능력 목록: 열여섯. 이름 · 효과 한 줄이 있고(덧붙일 것이 있을 때만 둘째 줄), 단계로 여는 것은 단계 순서대로 늘어난다', () => {
-  assert.equal(EMBER_LIST.length, 16);
-  assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 16);
+test('능력 목록: 스물. 이름 · 효과 한 줄이 있고(덧붙일 것이 있을 때만 둘째 줄), 단계로 여는 것은 단계 순서대로 늘어난다', () => {
+  assert.equal(EMBER_LIST.length, 20);
+  assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 20);
   for (const item of EMBER_LIST) {
     assert.ok(item.line && typeof item.tip === 'string' && EMBER_POWERS[item.id], item.id);
     assert.ok(item.line.length <= 34 && item.tip.length <= 30, `${item.id} 글 길이`);
   }
   const open = [0, 1, 2, 3, 4, 5].map(n => emberOpenIds(n).length);
   for (let i = 1; i < 5; i++) assert.ok(open[i] > open[i - 1], `${i}단계를 깨면 새 능력`);
-  assert.equal(open[4], 16);
+  assert.equal(open[4], 20);
   assert.equal(STAGE_STEPS.length, 5);
 });
 
@@ -72,7 +72,7 @@ test('첫 창: 0.9초 뒤 세 장. 보스 능력은 아직 안 나오고, 지난
 });
 
 test('보스 뒤 창: 그 보스의 능력이 꼭 하나(하나만) 들어가고, 가진 것 · 지나친 것은 다시 나오지 않는다', () => {
-  for (const [boss, kinds] of [['kingBurr', ['kingBurr']], ['queenSpider', ['kingBurr', 'queenSpider']]]) {
+  for (const [boss, kinds] of [['kingBurr', ['kingBurr']], ['queenSpider', ['kingBurr', 'queenSpider']], ['kingCrab', ['kingCrab']], ['kingOcto', ['kingCrab', 'kingOcto']]]) {
     for (let seed = 1; seed <= 20; seed++) {
       const state = quiet(['trail'], { seed });
       state.embers = { ...state.embers, open: emberOpenIds(0), queue: [], offers: [['trail', 'chain', 'posts']], kinds: [...kinds] };
@@ -282,6 +282,70 @@ test('종이비행기: 세 대가 머리 위를 돌다가 가까운 적을 들�
   assert.equal(state.embers.brood.length, 3);
   assert.ok(count(events, 'emberBite') >= 4);
   assert.ok(lost(enemy) > 0);
+});
+
+// v0.33 갯마을 보스의 능력
+test('파도타기: 달릴수록 빨라지고, 멈추면 달린 만큼 큰 물결이 적을 밀어낸다. 잠깐 걷다 멈추면 터지지 않는다', () => {
+  const state = quiet(['surf']);
+  step(state, 0.3, { x: 1, y: 0 });
+  assert.equal(count(step(state, 0.4), 'emberBlast', 'surf'), 0, '짧게 걸으면 그냥 멈춘다');
+  step(state, 0.4, { x: 1, y: 0 });
+  const slow = Math.hypot(state.player.vx, state.player.vy);
+  step(state, 2.4, s => ({ x: Math.cos(s.t), y: Math.sin(s.t) }));
+  const fast = Math.hypot(state.player.vx, state.player.vy);
+  assert.ok(fast > slow * 1.15, `${slow} → ${fast}`);
+  const enemy = dummy(state, state.player.x + 70, state.player.y);
+  const wave = step(state, 0.5).find(e => e.type === 'emberBlast' && e.kind === 'surf');
+  assert.ok(wave && wave.r > 150, `${wave?.r}`);
+  assert.ok(lost(enemy) > 0);
+  assert.equal(state.embers.surf.k, 0);
+});
+
+test('물방울 방패: 하트 대신 방패가 터지고, 20초 뒤에 다시 생긴다', () => {
+  const state = quiet(['guard']);
+  step(state, 0.1);
+  const hearts = state.player.hearts;
+  state.player.inv = 0;
+  assert.equal(hurtPlayer(state, 'moth'), true);
+  assert.equal(state.player.hearts, hearts);
+  assert.equal(state.stats.heartsLost, 0);
+  const events = step(state, 0.2);
+  assert.equal(count(events, 'emberBlast', 'guard'), 1);
+  state.player.inv = 0;
+  hurtPlayer(state, 'moth');
+  assert.equal(state.player.hearts, hearts - 1, '방패가 없는 동안은 다친다');
+  assert.equal(count(step(state, EMBER_POWERS.guard.every), 'emberGuard'), 1);
+  assert.equal(state.embers.guard.up, true);
+});
+
+test('물 소용돌이: 흩어진 적을 한곳으로 모은다. 보스는 끌려오지 않는다', () => {
+  const state = quiet(['swirl']);
+  const crowd = Array.from({ length: 8 }, (_, i) => dummy(state, OPEN.x + 120 + Math.cos(i * 0.785) * 84, OPEN.y + Math.sin(i * 0.785) * 84, { frozen: false }));
+  const spread = () => {
+    const cx = crowd.reduce((n, e) => n + e.x, 0) / crowd.length;
+    const cy = crowd.reduce((n, e) => n + e.y, 0) / crowd.length;
+    return crowd.reduce((n, e) => n + Math.hypot(e.x - cx, e.y - cy), 0) / crowd.length;
+  };
+  const before = spread();
+  const events = step(state, EMBER_POWERS.swirl.first + EMBER_POWERS.swirl.dur + 0.1);
+  assert.equal(count(events, 'emberSwirl'), 1);
+  assert.ok(spread() < before * 0.7, `${before} → ${spread()}`);
+  assert.ok(crowd.filter(e => lost(e) > 0).length >= 4);
+  // 둘러싸였을 때 내 발밑으로 끌어오지 않는다
+  const around = quiet(['swirl']);
+  for (let i = 0; i < 12; i++) dummy(around, OPEN.x + Math.cos(i * 0.52) * 90, OPEN.y + Math.sin(i * 0.52) * 90, { frozen: false });
+  step(around, EMBER_POWERS.swirl.first + 0.1);
+  assert.equal(around.embers.swirl.on, true);
+  assert.ok(Math.hypot(around.embers.swirl.x - around.player.x, around.embers.swirl.y - around.player.y) >= EMBER_POWERS.swirl.away - 1);
+});
+
+test('진주 목걸이: 이번 판에 주운 진주만큼 세진다(최대 +60%). 물때가 없는 밤에는 0', () => {
+  const state = quiet(['pearl']);
+  assert.equal(emberMult(state, 'damage'), 1);
+  state.stats.tide = { pearls: 10 };
+  assert.ok(Math.abs(emberMult(state, 'damage') - 1.2) < 1e-9);
+  state.stats.tide.pearls = 400;
+  assert.ok(Math.abs(emberMult(state, 'damage') - 1.6) < 1e-9);
 });
 
 test('능력 처치는 em- 이름으로 센다(무기 원인과 섞이지 않게)', () => {

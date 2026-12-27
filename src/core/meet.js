@@ -13,14 +13,17 @@ export const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
 const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
+// v0.33 갯마을의 몹은 모습(enemy.look)이 곧 카드 열쇠다
+const meetMob = enemy => (typeof enemy.look === 'string' && enemy.look ? enemy.look : MEET_ENEMY_KEY[enemy.kind] || null);
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
-export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'enrage']);
+export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage']);
 // 감지기가 낼 수 있는 열쇠 전부(카드 표와 맞는지 테스트가 본다)
 export const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'kingBurr', 'queenSpider', 'beetle', 'enrage',
+  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis',
+  'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
   'market', 'grandkids',
 ]);
 // 첫 판 안내 단계(director STEPS 차례) · 열쇠마다 열리는 단계 번호(없으면 첫 맡기기 단계 'bank'부터)
@@ -33,8 +36,8 @@ const MEET_BANK_NEAR = 140;
 export function meetEnemyKey(enemy) {
   if (!enemy) return null;
   if (enemy.elite) return 'elite';
-  if (enemy.midboss) return enemy.kind === 'queenSpider' ? 'queenSpider' : 'kingBurr';
-  return MEET_ENEMY_KEY[enemy.kind] || null;
+  if (enemy.midboss) return MEET_BOSS_KEYS.includes(enemy.kind) ? enemy.kind : 'kingBurr';
+  return meetMob(enemy);
 }
 
 // 길 잃은 사람 하나의 카드 열쇠: 부엉이 둥지에 남은 것 → nest, 봉인 상자 → seal, 손주 → grandkids(사건 카드), 그 밖 → lost
@@ -81,11 +84,11 @@ export function meetScan(state, done = null) {
     else if (meetInView(state, enemy.x, enemy.y)) add(key, enemy.x, enemy.y, 'enemy', enemy.id, enemy.radius || 12);
   }
   const boss = state.boss;
-  if (boss && boss.state !== 'dead') add('beetle', boss.x, boss.y, 'boss', boss.id ?? null, boss.radius || 40);
+  if (boss && boss.state !== 'dead') add(boss.type === 'imugi' ? 'imugi' : 'beetle', boss.x, boss.y, 'boss', boss.id ?? null, boss.radius || 40);
   // 성난 보스(막 보스가 성났을 때, 그 보스를 가리킨다)
   const ab = state.actBoss;
   const owner = ab && state.director ? state.director.actBossRef : null;
-  if (ab && ab.enraged && owner) add('enrage', owner.x, owner.y, owner.type === 'beetle' ? 'boss' : 'enemy', owner.id ?? null, owner.radius || 40);
+  if (ab && ab.enraged && owner) add('enrage', owner.x, owner.y, owner === state.boss ? 'boss' : 'enemy', owner.id ?? null, owner.radius || 40);
   // 길 잃은 사람 · 봉인 상자 · 둥지 · 손주
   for (const villager of state.lost) {
     const key = meetLostKey(villager);

@@ -19,7 +19,13 @@ export const BS_INTRO = Object.freeze({
 // 처치: 떨림(shake) → 터짐 · 불씨가 솟음(rise) → 주인공에게 날아감(fly). back = 터진 뒤 카메라가 주인공에게 돌아오는 시간(그동안도 판은 멈춰 있다)
 export const BS_DEATH = Object.freeze({ shake: 1.0, back: 0.42, rise: 0.75, fly: 0.62, tail: 0.5 });
 const BS_FIGHT_ZOOM = 0.9; // 보스전 동안 카메라가 이만큼 물러난다(큰 몸과 넓은 싸움터)
-const BS_WIDTH = Object.freeze({ kingBurr: 230, queenSpider: 316, beetle: 262 }); // 그림 폭(1배): 등장 때 화면에 꽉 차게
+const BS_WIDTH = Object.freeze({ kingBurr: 230, queenSpider: 316, beetle: 262, kingCrab: 330, kingOcto: 300, imugi: 330 }); // 그림 폭(1배): 등장 때 화면에 꽉 차게
+const BS_LAST = Object.freeze({ queenSpider: 'spread', kingOcto: 'raise', imugi: 'rear' }); // 쓰러지며 떨 때의 자세
+// 터질 때 튀는 조각 둘과 불꽃의 색
+const BS_BITS = Object.freeze({
+  kingBurr: Object.freeze(['#7a6a34', '#4c3f1a', '#ffb43c']), queenSpider: Object.freeze(['#3a2b58', '#e0a84a', '#b48aff']), beetle: Object.freeze(['#542832', '#ffb27a', 'fire']),
+  kingCrab: Object.freeze(['#a8734e', '#f6d9a0', 'fire']), kingOcto: Object.freeze(['#7a3560', '#f2c6d2', '#ff9ad0']), imugi: Object.freeze(['#33452c', '#d2dc88', 'fire']),
+});
 
 // 불씨 하나(되찾은 것 · 떠다니는 것 · 새벽에 등대로 들어가는 것이 같은 그림). r = 불꽃 반지름
 export function bsDrawEmber(g, x, y, r, time, alpha = 1) {
@@ -88,7 +94,7 @@ export function createBossStage({ ctx, camera, particles }) {
   let gained = 0; // 주인공 둘레를 도는 불씨 수(날아와 닿은 것만)
   let home = null; // 새벽에 등대로 돌아가는 불씨 { x, y(등실), t, n, in(들어간 수) }
   const out = [];
-  const cueNow = { alt: 0, eyes: 1, heat: 1, open: 0, mode: 'still', k: 0, sx: 1, sy: 1, dy: 0, lean: 0, shadow: 1, walk: 0, go: 0 };
+  const cueNow = { alt: 0, sink: 0, eyes: 1, heat: 1, open: 0, mode: 'still', k: 0, sx: 1, sy: 1, dy: 0, lean: 0, shadow: 1, walk: 0, go: 0 };
   const hidden = { ...cueNow, alt: 6000, eyes: 0, heat: 0, shadow: 0 };
   const viewNow = { on: false, follow: 0, x: 0, y: 0, zoom: 1, dark: 0, fight: 1 };
 
@@ -138,6 +144,12 @@ export function createBossStage({ ctx, camera, particles }) {
   function dustRing(x, y, n, speed) {
     particles.burst(x, y - 4, n, { kind: 'smoke', color: 'rgba(120,104,90,0.42)', speed, life: 0.9, size: 13, endSize: 30, additive: false });
   }
+  // 갯벌에서 솟는 보스 둘레로 튀는 진흙
+  function mudUp(sc, n, power) {
+    dustRing(sc.x, sc.y, Math.ceil(n * 0.6), 190 * power);
+    particles.burst(sc.x, sc.y - 6, n, { kind: 'shard', color: '#6d6a74', speed: 330 * power, life: 0.8, size: 3.6, gravity: 560, spin: 9, additive: false });
+    particles.burst(sc.x, sc.y - 6, Math.ceil(n * 0.6), { kind: 'shard', color: '#9fd0e2', speed: 280 * power, life: 0.6, size: 2.6, gravity: 520, additive: false });
+  }
   function updateIntro(dt) {
     const sc = intro;
     sc.t += dt;
@@ -147,6 +159,7 @@ export function createBossStage({ ctx, camera, particles }) {
     const since = sc.t - roar;
     const c = cueNow;
     c.alt = 0;
+    c.sink = 0;
     c.eyes = 1;
     c.heat = 1;
     c.open = 0;
@@ -193,6 +206,51 @@ export function createBossStage({ ctx, camera, particles }) {
         signal('land', sc.kind);
       });
       for (let i = 0; i < 8; i++) beat(sc, 2 + i, at(0.22 + (i / 8) * 0.62), () => signal('eye', sc.kind, { i }));
+    } else if (sc.kind === 'kingCrab') {
+      // 갯벌에서 불타는 집게가 먼저 솟아 두 번 딸깍거리고, 그다음 몸이 한꺼번에 튀어 오른다
+      const claw = easeOutCubic(clamp(p1 / 0.26, 0, 1));
+      const burst = easeOutCubic(clamp((p1 - 0.7) / 0.12, 0, 1));
+      c.sink = 1 - 0.42 * claw - 0.58 * burst;
+      c.eyes = clamp((p1 - 0.78) / 0.12, 0, 1);
+      c.heat = 0.5 + 0.6 * claw;
+      c.open = p1 > 0.3 && p1 < 0.66 ? 0.5 + 0.5 * Math.abs(Math.sin((p1 - 0.3) * 17.4)) : 0;
+      beat(sc, 0, at(0.02), () => mudUp(sc, 12, 0.6));
+      for (let i = 0; i < 2; i++) beat(sc, 1 + i, at(0.36 + i * 0.18), () => signal('snap', sc.kind, { i }));
+      beat(sc, 3, at(0.72), () => {
+        addTrauma(camera, 0.85);
+        mudUp(sc, 30, 1.3);
+        signal('land', sc.kind);
+      });
+      beat(sc, 4, at(0.84), () => signal('eyes', sc.kind));
+    } else if (sc.kind === 'kingOcto') {
+      // 먹물 웅덩이가 번지고, 등롱 같은 머리가 천천히 떠올라 깜빡깜빡 불이 들어온다
+      const up = easeInOutSine(clamp((p1 - 0.12) / 0.66, 0, 1));
+      const lamp = p1 < 0.4 ? 0.12 : p1 < 0.46 ? 0.8 : p1 < 0.54 ? 0.2 : p1 < 0.6 ? 0.95 : p1 < 0.66 ? 0.35 : 1;
+      c.sink = 1 - up;
+      c.heat = lamp;
+      c.eyes = clamp((p1 - 0.8) / 0.14, 0, 1);
+      c.mode = 'raise';
+      c.k = 0.35 * up;
+      if (p1 > 0 && p1 < 0.8 && Math.random() < dt * 26) particles.spawn({ kind: 'smoke', x: sc.x + (Math.random() - 0.5) * 190 * sc.s, y: sc.y + (Math.random() - 0.5) * 34, vx: (Math.random() - 0.5) * 30, vy: -16, size: 16, endSize: 40, life: 0.9, color: 'rgba(16,10,30,0.7)', additive: false });
+      for (let i = 0; i < 3; i++) beat(sc, i, at([0.4, 0.54, 0.66][i]), () => signal('lamp', sc.kind, { i }));
+      beat(sc, 3, at(0.78), () => { mudUp(sc, 14, 0.7); signal('land', sc.kind); });
+      beat(sc, 4, at(0.84), () => signal('eyes', sc.kind));
+    } else if (sc.kind === 'imugi') {
+      // 땅이 끓다가 눈 둘이 먼저 켜지고, 머리부터 높이 솟은 뒤 여의주에 불이 붙는다
+      const up = easeInOutSine(clamp((p1 - 0.16) / 0.66, 0, 1));
+      c.sink = 0.86 * (1 - up);
+      c.shadow = up;
+      c.eyes = clamp((p1 - 0.04) / 0.12, 0, 1);
+      c.heat = p1 < 0.84 ? 0.15 : 0.15 + 1.1 * clamp((p1 - 0.84) / 0.12, 0, 1);
+      c.mode = 'rear';
+      c.k = 0.5 * up;
+      if (p1 < 0.84) {
+        addTrauma(camera, dt * 1.5);
+        if (Math.random() < dt * 24) mudUp(sc, 3, 0.7);
+      }
+      beat(sc, 0, at(0.05), () => signal('eyes', sc.kind));
+      beat(sc, 1, at(0.2), () => signal('rise', sc.kind));
+      beat(sc, 2, at(0.86), () => { addTrauma(camera, 0.4); signal('lamp', sc.kind, { i: 2 }); });
     } else {
       // 어둠 속에서 쿵, 쿵, 쿵 걸어 나온다
       const step = p1 * 3;
@@ -226,7 +284,7 @@ export function createBossStage({ ctx, camera, particles }) {
       c.sy = 1 + 0.13 * k - tremble;
       c.eyes = 1;
       c.dy = 0;
-      if (sc.kind === 'queenSpider') { c.mode = 'spread'; c.k = k; }
+      if (sc.kind === 'queenSpider') { c.mode = 'spread'; c.k = k; } else if (sc.kind === 'kingOcto') { c.mode = 'raise'; c.k = 0.35 + 0.65 * k; } else if (sc.kind === 'imugi') { c.mode = 'rear'; c.k = 0.5 + 0.5 * k; }
       beat(sc, 14, roar, () => {
         const cx = sc.x;
         const cy = sc.y + BA_CORE[sc.kind].y * sc.s;
@@ -250,7 +308,7 @@ export function createBossStage({ ctx, camera, particles }) {
     if (!BA_R[kind]) return;
     const last = baPoseFor(e);
     const s = (e.radius || BA_R[kind]) / BA_R[kind];
-    const pose = baPose({ ...last, x: e.x, y: e.y, s, alt: 0, roll: 0, sx: 1, sy: 1, open: 1, eyes: 1, white: 0, crouch: 0, go: 0, hop: 0, sway: 0, mode: kind === 'queenSpider' ? 'spread' : 'still', k: 1, phase2: true });
+    const pose = baPose({ ...last, x: e.x, y: e.y, s, alt: 0, roll: 0, sx: 1, sy: 1, open: 1, eyes: 1, white: 0, crouch: 0, go: 0, hop: 0, sway: 0, mode: BS_LAST[kind] || 'still', k: 1, phase2: true, sink: 0, bare: false, aim: 0, shadow: 1 });
     intro = null;
     death = { kind, x: e.x, y: e.y, s, t: muted ? BS_DEATH.shake : 0, held: !muted, pose, n, fired: 0, ex: 0, ey: 0, gone: false };
     signal('deathStart', kind, { n });
@@ -279,9 +337,9 @@ export function createBossStage({ ctx, camera, particles }) {
     beat(d, 0, shake, () => {
       addTrauma(camera, 1);
       addFlash(camera, reduce ? 0.35 : 0.8, '#fff0c0');
-      const shell = d.kind === 'kingBurr' ? ['#7a6a34', '#4c3f1a'] : d.kind === 'queenSpider' ? ['#3a2b58', '#e0a84a'] : ['#542832', '#ffb27a'];
+      const shell = BS_BITS[d.kind];
       // 몸 곳곳이 차례로 터지고 가운데가 마지막에 크게 터진다
-      const tone = d.kind === 'queenSpider' ? '#b48aff' : d.kind === 'kingBurr' ? '#ffb43c' : 'fire';
+      const tone = shell[2];
       for (let i = 0; i < 10; i++) {
         const last = i === 9;
         const far = last ? 0 : (44 + (i % 3) * 24) * d.s;
@@ -432,7 +490,7 @@ export function createBossStage({ ctx, camera, particles }) {
   function addLights(lighting, state) {
     if (intro) {
       const c = cueNow;
-      const y = intro.y + c.dy + BA_CORE[intro.kind].y * intro.s - c.alt;
+      const y = intro.y + c.dy + (BA_CORE[intro.kind].y + c.sink * BA_TOP[intro.kind] * 0.5) * intro.s - c.alt;
       lighting.add(intro.x, y, 90 + 90 * c.heat, 0.3 + 0.36 * c.heat, '#ff7a2a', 0.1 * c.heat);
     }
     if (death) {

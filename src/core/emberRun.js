@@ -2,9 +2,10 @@
 // 피해는 "지금 나오는 나방 체력의 몇 배"(hit)로 센다: 밤이 깊어져 적이 단단해져도 능력의 느낌이 그대로다.
 // 보스에게는 최대 체력의 몫(bossShare)으로 센다: 능력 하나로 보스가 녹지 않게.
 // 상태(모두 state.embers 아래, 그림이 읽기만 한다): trail[] · blasts[] · balls[] · friends[] · spines[] · webs[] · brood[] · roller · fire · walkUntil
+//   · surf { k 0~1 } · guard { up, pop, at } · swirl { on, x, y, r, t }
 // 사건: emberBlast { x, y, r, kind } · emberSpikes { x, y, n } · emberWalk { x, y, dur } · emberBite { x, y } · emberFriend { x, y }
 import { EMBER_POWERS, ENEMIES } from './config.js';
-import { clamp, dist2 } from './math.js';
+import { clamp, dist2, lerp } from './math.js';
 import { emit, newId, levelThresholds } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
@@ -14,7 +15,7 @@ import { nearestEnemy } from './combat.js';
 const ebNear = [];
 const EMBER_TAU = Math.PI * 2;
 // 처치 원인(state.stats.byCause)은 'em-<능력>'으로 적는다: 무기 원인 trail(빛실) · chain(지뢰) 따위와 이름이 겹치지 않게
-const EB_CAUSE = Object.freeze(Object.fromEntries(['trail', 'chain', 'posts', 'walker', 'popup', 'friend', 'stand', 'spikes', 'roller', 'brood'].map(id => [id, `em-${id}`])));
+const EB_CAUSE = Object.freeze(Object.fromEntries(['trail', 'chain', 'posts', 'walker', 'popup', 'friend', 'stand', 'spikes', 'roller', 'brood', 'surf', 'guard', 'swirl'].map(id => [id, `em-${id}`])));
 let ebUnit = 10; // 이번 틱의 hit 1 = 지금 나오는 나방 한 마리 체력(공격력 배율을 조금 얹음)
 
 function emberUnit(state) {
@@ -72,6 +73,9 @@ function ebSetup(embers, state) {
   embers.fire = { r: 0, still: 0, tick: 0 };
   embers.walkUntil = 0;
   embers.walkTick = 0;
+  embers.surf = { k: 0 };
+  embers.guard = { up: true, pop: false, at: 0 };
+  embers.swirl = { on: false, cd: EMBER_POWERS.swirl.first, x: 0, y: 0, r: 0, t: 0, tick: 0 };
   embers.spikeCd = 1.5;
   embers.at = { x: player.x, y: player.y, webX: player.x, webY: player.y };
   embers.seen = { banks: state.stats.banks, level: ebLevels(state), hurt: state.stats.heartsLost };
@@ -95,6 +99,9 @@ export function updateEmbers(state, dt) {
   if (on.spikes) ebUpdateSpikes(state, embers, on.spikes, dt);
   if (on.roller) ebUpdateRoller(state, embers, on.roller, dt);
   if (on.brood) ebUpdateBrood(state, embers, on.brood, dt);
+  if (on.surf) ebUpdateSurf(state, embers, on.surf, dt);
+  if (on.guard) ebUpdateGuard(state, embers, on.guard);
+  if (on.swirl) ebUpdateSwirl(state, embers, on.swirl, dt);
   if (embers.blasts.length) ebUpdateBlasts(state, embers);
   embers.seen.banks = state.stats.banks;
   embers.seen.level = ebLevels(state);
@@ -502,4 +509,123 @@ function ebBroodTarget(state, range, taken) {
   const boss = state.boss;
   if (!best && boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && dist2(boss.x, boss.y, player.x, player.y) < (range + boss.radius) ** 2) return boss;
   return best;
+}
+
+// 파도타기: 쉬지 않고 달리면 k가 차며 빨라지고(emberMult 'speed'), 멈추거나 확 돌아서는 순간 물결이 터진다. 오래 달렸을수록 크다
+function ebUpdateSurf(state, embers, spec, dt) {
+  if (state.phase !== 'playing') return;
+  const { player } = state;
+  const { surf } = embers;
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > spec.run) surf.k = Math.min(1, surf.k + dt / spec.full);
+  else if (speed < spec.stop && surf.k > 0) {
+    if (surf.k >= spec.from) {
+      const r = lerp(spec.r[0], spec.r[1], surf.k) * gearMult(state, 'area');
+      ebBlast(state, player.x, player.y - 6, r, lerp(spec.hit[0], spec.hit[1], surf.k), 'surf', spec.knock);
+      emit(state, 'emberBlast', { x: player.x, y: player.y - 6, r, kind: 'surf' });
+    }
+    surf.k = 0;
+  }
+}
+
+// 물방울 방패: 막는 일은 emberMult.emberBlock이 하고, 여기서는 터지는 물결과 다시 생기는 때만 맡는다
+function ebUpdateGuard(state, embers, spec) {
+  const { guard } = embers;
+  const { player } = state;
+  if (guard.pop) {
+    guard.pop = false;
+    const r = spec.r * gearMult(state, 'area');
+    ebBlast(state, player.x, player.y - 10, r, spec.hit, 'guard', spec.knock);
+    emit(state, 'emberBlast', { x: player.x, y: player.y - 10, r, kind: 'guard' });
+  }
+  if (!guard.up && state.t >= guard.at) {
+    guard.up = true;
+    emit(state, 'emberGuard', { x: player.x, y: player.y });
+  }
+}
+
+// 물 소용돌이: 적이 가장 많이 모인 자리에 생겨 둘레의 적을 가운데로 끌어당기고, 끝나면 한 번 솟구친다
+function ebUpdateSwirl(state, embers, spec, dt) {
+  const { swirl } = embers;
+  const { player } = state;
+  if (!swirl.on) {
+    if (state.phase !== 'playing') return;
+    swirl.cd -= dt;
+    if (swirl.cd > 0) return;
+    const spot = ebSwirlSpot(state, spec);
+    if (!spot) {
+      swirl.cd = 0.4;
+      return;
+    }
+    Object.assign(swirl, { on: true, x: spot.x, y: spot.y, r: spec.r * gearMult(state, 'area'), t: 0, tick: 0 });
+    emit(state, 'emberSwirl', { x: swirl.x, y: swirl.y, r: swirl.r, dur: spec.dur });
+  }
+  swirl.t += dt;
+  const { x, y, r } = swirl;
+  for (const enemy of state.grid.query(x, y, r + 30, ebNear)) {
+    if (enemy.dead || enemy.midboss || enemy.practice || enemy.airborne) continue;
+    const dx = x - enemy.x;
+    const dy = y - enemy.y;
+    const d = Math.hypot(dx, dy);
+    if (d > r || d < 6) continue;
+    const step = Math.min(d, spec.pull * (enemy.elite ? 0.35 : 1) * dt);
+    enemy.x += (dx / d) * step;
+    enemy.y += (dy / d) * step;
+  }
+  swirl.tick -= dt;
+  if (swirl.tick <= 0) {
+    swirl.tick += spec.tick;
+    ebBlast(state, x, y, r * 0.8, spec.hit, 'swirl', 0);
+  }
+  if (swirl.t < spec.dur) return;
+  swirl.on = false;
+  swirl.cd = spec.every * gearMult(state, 'cooldown') - spec.dur;
+  ebBlast(state, x, y, r * spec.lastR, spec.last, 'swirl', 6);
+  emit(state, 'emberBlast', { x, y, r: r * spec.lastR, kind: 'swirl' });
+  if (dist2(x, y, player.x, player.y) > 700 ** 2) swirl.cd = 0.5; // 등대로 돌아온 사이에 멀리서 끝났으면 곧 다시
+}
+// 가까운 적 가운데 둘레에 적이 가장 많은 자리. 셋이 안 모이면 아무나
+function ebSwirlSpot(state, spec) {
+  const { player } = state;
+  const near = state.grid.query(player.x, player.y, spec.range, []);
+  let best = null;
+  let most = 0;
+  const step = Math.max(1, Math.floor(near.length / 16));
+  for (let i = 0; i < near.length; i += step) {
+    const enemy = near[i];
+    if (enemy.dead || enemy.practice || dist2(enemy.x, enemy.y, player.x, player.y) > spec.range ** 2) continue;
+    const n = state.grid.query(enemy.x, enemy.y, spec.r * 0.8, ebNear).length;
+    if (n > most) {
+      most = n;
+      best = enemy;
+    }
+  }
+  if (best) {
+    // 그 둘레 적들의 한가운데로(모인 자리의 가장자리에 생기면 반만 끌려왔다)
+    let x = 0;
+    let y = 0;
+    let n = 0;
+    for (const enemy of state.grid.query(best.x, best.y, spec.r * 0.8, ebNear)) {
+      if (enemy.dead || enemy.practice) continue;
+      x += enemy.x;
+      y += enemy.y;
+      n++;
+    }
+    x = n ? x / n : best.x;
+    y = n ? y / n : best.y;
+    // 둘러싸였을 때 내 발밑에 생기면 적을 나에게 끌어온다: 적어도 away만큼 떨어뜨린다
+    const dx = x - player.x;
+    const dy = y - player.y;
+    const d = Math.hypot(dx, dy);
+    if (d < spec.away) {
+      const ax = d > 12 ? dx / d : (best.x - player.x) / (Math.hypot(best.x - player.x, best.y - player.y) || 1);
+      const ay = d > 12 ? dy / d : (best.y - player.y) / (Math.hypot(best.x - player.x, best.y - player.y) || 1);
+      x = player.x + ax * spec.away;
+      y = player.y + ay * spec.away;
+    }
+    return { x, y };
+  }
+  const { boss } = state;
+  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y, player.x, player.y) < (spec.range + boss.radius) ** 2) return boss;
+  return null;
 }

@@ -1,7 +1,7 @@
 // 이야기 창: 위에 장면 그림, 아래에 말풍선이 하나씩 뜬다(글 storyText.js, 그림 storyArt.js, 설계 docs/design/afterlight-v031-impact.md §9)
 // v0.31(오너 테스트 #10): 한 사람이 설명하던 글 대신 네 사람이 주고받는 말. 말은 차례로 뜨고, 누르면 그 장의 말이 다 나온 뒤 다음 장으로 간다.
 // 여는 때는 main.js가 정한다: 처음 켰을 때 · 2~5단계로 처음 출동할 때 · 단계를 처음 깼을 때 · 시작 화면 "이야기" 목록에서 고를 때
-import { STAGE_STEPS } from '../core/config.js';
+import { NIGHTS, STAGE_STEPS } from '../core/config.js';
 import { faceSvg, icon } from './icons.js';
 import { US_STILL, uiStoryDraw } from './storyArt.js';
 import { UI_STORY_CHAPTERS, UI_STORY_LABEL, UI_STORY_STAGES, UI_STORY_WHO } from './storyText.js';
@@ -31,9 +31,9 @@ function usPageMarkup(pages, index, mode) {
   const last = index >= pages.length - 1;
   const next = !last || mode === 'clear' ? UI_STORY_LABEL.next : mode === 'first' || mode === 'start' ? UI_STORY_LABEL.start : UI_STORY_LABEL.close;
   const sides = usSides(page.lines);
-  const step = /^s(\d)$/.exec(page.chapter);
+  const step = /^([sh])([1-5])$/.exec(page.chapter);
   return `<div class="story-card" role="document">
-      <div class="story-stage"><canvas class="story-art" id="story-art" aria-hidden="true"></canvas>${step ? `<span class="story-tag">${usEsc(usStepName(Number(step[1])))}</span>` : ''}</div>
+      <div class="story-stage"><canvas class="story-art" id="story-art" aria-hidden="true"></canvas>${step ? `<span class="story-tag">${usEsc(`${NIGHTS[step[1] === 's' ? 'orchard' : 'shore'].short} ${step[2]}단계`)}</span>` : ''}</div>
       <div class="story-talk" id="story-text">${page.lines.map(([who, text], i) => `
         <p class="story-line ${sides[i]} who-${who}"><span class="story-face" aria-hidden="true">${faceSvg(who)}</span><span class="story-say"><b class="story-who">${usEsc(UI_STORY_WHO[who])}</b><span class="story-words">${usEsc(text)}</span></span></p>`).join('')}
       </div>
@@ -166,5 +166,5 @@ export function uiStoryBookPaint(host) {
 // 목록에서 고른 단계의 토막들: 출동 앞 이야기와, 이미 봤으면 깬 뒤 이야기까지
 export function uiStoryPick(night, n, seen) {
   const row = UI_STORY_STAGES.find(stage => stage.night === night).steps[n - 1];
-  return [row.before, row.after].filter(id => seen[id]);
+  return [row.before, ...row.after].filter(id => seen[id]);
 }

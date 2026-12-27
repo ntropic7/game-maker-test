@@ -1,6 +1,6 @@
 // 보스 잿불 장수풍뎅이: 뿔 돌진(빨간 띠 1.2초 예고)을 돌등에 박게 하면 기절해 큰 피해를 받는다.
 // 몰라도 빛탄과 등대 폭발만으로 이길 수 있다. 격파하면 누리가 줄 맨 앞에 서고, 등대에 데려가면 새벽이 온다.
-import { BOSS, NURI_LINES, ENRAGE, BOSS_SPECIAL } from './config.js';
+import { BOSS, NURI_LINES, ENRAGE, BOSS_SPECIAL, IMUGI } from './config.js';
 import { itemChar } from './items.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, makeVillager, newId } from './run.js';
@@ -15,15 +15,19 @@ import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
 import { dropFire } from './stepBoss.js';
 import { specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
 import { spawnMidboss } from './midboss.js';
+import { imugiFields, imugiStep, imugiUnder } from './imugi.js';
+import { bmSet, clearMoves } from './bossMoves.js';
 
 export function spawnBoss(state) {
   const TIMELINE = state.night.timeline;
   const lighthouse = state.lighthouse;
   // v0.20 깊은 밤: 보스 체력 ×1.3(difficulty.js, Core-N)
-  const hp = BOSS.hp * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * deepScale(state, 'bossHp');
+  const type = state.night.boss;
+  const sea = type === 'imugi';
+  const hp = (sea ? IMUGI.hp : BOSS.hp) * (state.firstNight ? TIMELINE.firstNightBossHp : TIMELINE.laterNightBossHp) * deepScale(state, 'bossHp');
   state.boss = {
     id: newId(state),
-    type: 'beetle',
+    type,
     home: { x: lighthouse.x, y: lighthouse.y }, // 무대 중심(이 밤의 등대)
     kind: 'boss',
     look: stepInfo(state).n, // 몸 빛깔 · 이름의 단계(v0.33)
@@ -46,9 +50,10 @@ export function spawnBoss(state) {
     hitPlayer: false,
     hitLine: false,
     facing: 1,
+    ...(sea ? imugiFields() : null),
   };
   const d = BOSS.lanternDistance;
-  state.stones = [[0, -d], [d, 0], [0, d], [-d, 0]].map(([dx, dy]) => ({ x: lighthouse.x + dx, y: lighthouse.y + dy, r: 20, hits: 0, broken: false, crack: 0 }));
+  state.stones = sea ? [] : [[0, -d], [d, 0], [0, d], [-d, 0]].map(([dx, dy]) => ({ x: lighthouse.x + dx, y: lighthouse.y + dy, r: 20, hits: 0, broken: false, crack: 0 }));
   state.director.cagedTimer = 12;
   state.stats.bossAt = state.t;
   emit(state, 'bossArrive', { x: state.boss.x, y: state.boss.y });
@@ -150,16 +155,36 @@ export function updateBoss(state, dt) {
     return;
   }
   // v0.27 내려찍기(bossLeap.js): 뜬 동안은 경직도 없다
+  const sea = boss.type === 'imugi';
+  const pace = boss.enraged ? 1 / ENRAGE.pace : 1;
+  if (boss.stranded && !boss.airborne && boss.state !== 'enter') {
+    // 물이 빠져 갯벌에 얹혔다(tide.js): 하던 일을 놓고 크게 다친다
+    if (state.t < boss.stranded && boss.state !== 'pass') {
+      specialCancel(state, boss);
+      clearMoves(state, 'boss');
+      bmSet(boss, 'stun', IMUGI.stunTime);
+      state.stats.stunned += 1;
+      emit(state, 'bossStun', { x: boss.x, y: boss.y, stoneX: boss.x, stoneY: boss.y, broken: false, by: 'tide' });
+    }
+    if (boss.state !== 'pass') boss.stranded = 0;
+  }
   if (boss.airborne) {
     boss.stagger = 0;
-    leapStep(state, boss, dt, arenaClamp);
+    if (sea) specialWait(boss, dt, pace); // 이무기는 잠긴 채 움직이는 때가 많다
+    if (specialStep(state, boss, dt, null)) return;
+    if (sea && imugiUnder(boss)) imugiStep(state, boss, dt, pace, arenaClamp);
+    else leapStep(state, boss, dt, arenaClamp);
     return;
   }
   // 등대 폭발에 맞으면 잠시 경직(예고 중이던 돌진도 취소).
   if (boss.stagger > 0) {
     boss.stagger -= dt;
-    if (boss.steady || boss.state === 'telegraph' || boss.state === 'charge' || boss.state === 'leapCrouch') {
+    if (boss.steady || boss.state === 'telegraph' || boss.state === 'charge' || boss.state === 'leapCrouch' || (sea && boss.state !== 'walk' && boss.state !== 'stun')) {
       specialCancel(state, boss);
+      if (sea) {
+        clearMoves(state, 'boss');
+        boss.lane = null;
+      }
       boss.fireRun = false;
       boss.state = 'walk';
       boss.chargeTimer = Math.max(boss.chargeTimer, 1.5);
@@ -168,7 +193,6 @@ export function updateBoss(state, dt) {
   }
   // v0.22 성난 보스(director.enrageActBoss → boss.enraged): 걷기 ×ENRAGE.speed, 돌진·잿불 대기 ×ENRAGE.pace
   // (v0.22 보스 공격은 등대를 해치지 않는다: 돌진·잿불은 피오·줄만 맞힌다. 등대 불빛은 빛갉이만 깎는다)
-  const pace = boss.enraged ? 1 / ENRAGE.pace : 1;
   const speed = BOSS.speed * (boss.enraged ? ENRAGE.speed : 1);
   specialWait(boss, dt, pace);
   if (state.night.acts) leapWait(boss, dt, pace);
@@ -177,10 +201,14 @@ export function updateBoss(state, dt) {
     return;
   }
   // v0.33 단계마다 다른 특기(bossSpecial.js). 하는 동안에는 불똥을 뿌리지 않는다
-  if (specialStep(state, boss, dt, arenaClamp)) {
+  if (specialStep(state, boss, dt, sea ? null : arenaClamp)) {
     boss.ashTimer = Math.max(1.4, boss.ashTimer);
     boss.chargeTimer = Math.max(0.6, boss.chargeTimer - dt * pace); // 특기 때문에 돌진이 사라지지 않게(끝나면 곧 달려든다)
     boss.facing = state.player.x > boss.x ? 1 : -1;
+    return;
+  }
+  if (sea) {
+    imugiStep(state, boss, dt, pace, arenaClamp);
     return;
   }
   boss.ashTimer -= dt * pace;
@@ -323,8 +351,8 @@ function enterPhase2(state, boss) {
     spawnEnemy(state, 'moth', boss.x + Math.cos(angle) * 90, boss.y + Math.sin(angle) * 70);
   }
   emit(state, 'bossPhase2', { x: boss.x, y: boss.y });
-  // v0.32 5단계 마지막 싸움: 왕밤송이가 함께 나온다
-  if (stepInfo(state).n >= BOSS_SPECIAL.duo.from && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, 'kingBurr', { guest: true, hpScale: BOSS_SPECIAL.duo.hp });
+  // v0.32 5단계 마지막 싸움: 1막 보스(왕밤송이 · 왕집게)가 함께 나온다
+  if (stepInfo(state).n >= BOSS_SPECIAL.duo.from && !(state.director.midboss && !state.director.midboss.dead)) spawnMidboss(state, state.night.acts ? state.night.acts[0].boss : 'kingBurr', { guest: true, hpScale: BOSS_SPECIAL.duo.hp });
 }
 
 export function defeatBoss(state, boss) {

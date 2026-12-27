@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAudio } from '../../src/audio/audio.js';
 import { playCue } from '../../src/audio/cues.js';
-import { FakeContext, fakeFetch, unlocked, looseTimeout } from './fake-audio.js';
+import { FakeContext, NoPannerContext, fakeFetch, unlocked, looseTimeout } from './fake-audio.js';
 
 const SHORE = { night: { id: 'shore', boss: 'beetle' }, player: { x: 560, y: 1000 } };
 const C5 = 523.25;
@@ -136,4 +136,58 @@ test('새 마을 열림: 약 1.2초의 밝은 꾸밈(결과 화면), 갯마을�
   assert.equal(newOscillators(ctx, () => playCue(audio, { type: 'nightUnlocked', id: 'shore' }, null)).length, 0, '2초 안에는 다시 울리지 않는다');
   advance(4);
   assert.ok(newOscillators(ctx, () => playCue(audio, { type: 'dawnTeaser' }, SHORE)).some(osc => osc.type === 'sawtooth'));
+});
+
+// v0.33 갯마을 보스 셋 · 몹 · 물때. 사건을 새로 만들고 소리를 잊으면 조용한 공격이 생긴다
+const V033_SHORE = [
+  ...['crabDash', 'clawSweep', 'claw', 'bubble', 'armRise', 'armSlap', 'armFan', 'armClock', 'armWhirl', 'ambush', 'imugiPass', 'wrap', 'bolt', 'spout', 'beam'].map(kind => ({ type: 'moveWarn', kind, dur: 1 })),
+  ...['crabDash', 'clawSweep', 'claw', 'bubble', 'armSlap', 'armFan', 'armClock', 'armWhirl', 'imugiPass', 'spout', 'beam'].map(kind => ({ type: 'moveGo', kind })),
+  { type: 'moveRing', kind: 'wrap' }, { type: 'moveRing', kind: 'quake' }, { type: 'moverPop', kind: 'bubble' },
+  ...['clawSlam', 'armRise', 'water', 'bolt', 'burrow', 'crush'].map(kind => ({ type: 'hazardImpact', kind })),
+  { type: 'crabClaw', dur: 0.9 }, { type: 'octoHide' }, { type: 'octoBurst' }, { type: 'inkScreen', dur: 5 },
+  { type: 'imugiSink' }, { type: 'imugiSurface' }, { type: 'imugiSpitAim', dur: 0.8 }, { type: 'imugiSpit', n: 3 },
+  { type: 'bossLeap', kind: 'kingCrab', under: true }, { type: 'bossLeapUp', kind: 'kingCrab', under: true },
+  { type: 'clamDig' }, { type: 'clamRise', dur: 0.5 }, { type: 'clamFire', count: 3 }, { type: 'clamFire', count: 5, elite: true }, { type: 'jellyDive' },
+  ...['warn', 'wave', 'ebb'].map(phase => ({ type: 'tidePhase', phase, dur: 7 })),
+  { type: 'tideHit' }, { type: 'tideSweep', count: 14 }, { type: 'tideHaul', count: 30, pearls: 3, coins: 15 }, { type: 'tideBoss' }, { type: 'shellOpen', drop: 'pearl' }, { type: 'shellOpen', drop: 'heart' },
+  ...['kingCrab', 'kingOcto', 'imugi'].flatMap(kind => [{ type: 'cineLand', kind }, { type: 'cineRoar', kind }]),
+  { type: 'cineSnap', kind: 'kingCrab', i: 0 }, { type: 'cineSnap', kind: 'kingCrab', i: 1 }, { type: 'cineRise', kind: 'imugi' },
+  ...[0, 1, 2].map(i => ({ type: 'cineLamp', kind: 'kingOcto', i })), { type: 'cineLamp', kind: 'imugi', i: 2 },
+  ...['surf', 'guard', 'swirl'].map(kind => ({ type: 'emberBlast', kind, r: 100 })), { type: 'emberGuard' }, { type: 'emberSwirl', dur: 1.5 },
+  { type: 'midbossLeave', kind: 'kingCrab' }, { type: 'midbossPhase2', kind: 'kingOcto' },
+].map(event => ({ x: 700, y: 900, ...event }));
+
+for (const Context of [FakeContext, NoPannerContext]) {
+  test(`v0.33 갯마을 보스 · 몹 · 물때 사건이 모두 소리를 낸다(${Context.name})`, async () => {
+    const { audio, ctx, advance } = await unlocked({ AudioContext: Context });
+    await audio.setNight('shore');
+    audio.music('rescue');
+    for (const event of V033_SHORE) {
+      advance(6);
+      const before = ctx.created.sources;
+      assert.doesNotThrow(() => playCue(audio, event, SHORE), `${event.type} ${event.kind || event.phase || ''}`);
+      assert.ok(ctx.created.sources > before, `${JSON.stringify(event)} 소리 없음`);
+      assert.ok(audio.status().voices <= 44);
+      advance(6);
+      assert.doesNotThrow(() => playCue(audio, event), `${event.type} 예외(state 없음)`);
+    }
+  });
+}
+
+test('v0.33 물이 차면 바닷소리가 커지고, 빠지면 멀어지고, 다음 밤에는 제 크기로 돌아온다', async () => {
+  const { audio, advance } = await unlocked();
+  await audio.setNight('shore');
+  audio.music('rescue');
+  advance(2);
+  const base = audio.status().night.water;
+  playCue(audio, { type: 'tidePhase', phase: 'wave', dur: 1.7 }, SHORE);
+  advance(2);
+  const high = audio.status().night.water;
+  playCue(audio, { type: 'tidePhase', phase: 'low', dur: 45 }, SHORE);
+  advance(3);
+  const low = audio.status().night.water;
+  assert.ok(high > base * 1.4 && low < base, `${low} < ${base} < ${high}`);
+  await audio.setNight('shore');
+  advance(2);
+  assert.ok(Math.abs(audio.status().night.water - base) < 1e-9);
 });

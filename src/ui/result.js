@@ -20,6 +20,7 @@ import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
+import { vnBossName, vnGate } from './villageNames.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
@@ -288,7 +289,10 @@ function uiRunStats(summary, r) {
   if (summary.lanternsLit > 0) parts.push(['lamp', `가로등 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
   if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
-  if (summary.midbossDefeatedAt != null) parts.push(['burr', `왕밤송이 ${formatTime(summary.midbossDefeatedAt)}`]);
+  if (summary.midbossDefeatedAt != null) {
+    const first = vnGate(summary.night, 1);
+    parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
+  }
   if (summary.stolen > 0) parts.push(['moth', `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
@@ -525,9 +529,9 @@ export function uiNextGoal(summary, result, growth) {
     if (canTrain) return N.train;
   }
   if (summary.result === 'dawn') return '';
-  if (summary.bossAt != null) return N.boss;
-  const act = uiNum(summary.act);
-  return act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
+  const act = summary.bossAt != null ? 3 : uiNum(summary.act);
+  const line = summary.bossAt != null ? N.boss : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
+  return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
 function uiSurveyBody(answers, answered, survey = UI_SURVEY) {

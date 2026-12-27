@@ -104,7 +104,7 @@ test('v0.22 수치 계약: INFUSION 이름·값, 우리, 막 보스·성남, 명
   assert.deepEqual([...SHELL.captorAt], []);
   assert.deepEqual([SHELL.closed, SHELL.cracked, SHELL.crackAfter, SHELL.breakDamage, SHELL.stagger, SHELL.pingGap], [0.2, 0.6, 30, 0.12, 2.5, 0.15]);
   assert.deepEqual([CAPTIVES.cages, CAPTIVES.perCage, CAPTIVES.captorCages, CAPTIVES.captorPerCage], [3, 3, 1, 2]);
-  assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang' });
+  assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang', kingCrab: 'moru', kingOcto: 'rang' });
   assert.deepEqual(ACTS.map(a => [a.n, a.boss, a.enrageAfter]), [[1, 'kingBurr', 120], [2, 'queenSpider', 120], [3, 'beetle', 180]]);
   assert.deepEqual({ ...ENRAGE }, { speed: 1.3, pace: 0.7, crowd: 1.3 });
   assert.equal(NIGHT_BEATS.elites[0].at, 90);

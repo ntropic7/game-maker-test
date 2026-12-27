@@ -25,6 +25,11 @@ export const EMBER_LIST = Object.freeze([
   ebDef('roller', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
   ebDef('webs', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
   ebDef('brood', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
+  // v0.33 갯마을 보스
+  ebDef('surf', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { boss: 'kingCrab' }),
+  ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { boss: 'kingCrab' }),
+  ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { boss: 'kingOcto' }),
+  ebDef('pearl', '진주 목걸이', '이번 판에 주운 진주 1개당 공격력 +2%', '최대 +60%', { boss: 'kingOcto' }),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries(EMBER_LIST.map(item => [item.id, item])));
 

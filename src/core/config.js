@@ -188,6 +188,9 @@ export const ENEMIES = Object.freeze({
   // 거미 알: 3단계부터 왕거미가 새끼 거미 대신 낳는다. hatch초 안에 못 깨면 새끼 거미가 나온다(BOSS_SPECIAL.eggs)
   spiderEgg: { hp: 120, speed: 0, radius: 18, hatch: 6.5 },
   // 중간 보스 2 왕거미(적 목록 안의 특별한 적, 패턴은 MIDBOSS.queenSpider · queenSpider.js)
+  // v0.33 갯마을의 1막 · 2막 보스(패턴 shoreBoss.js, 수치 SHORE_BOSS)
+  kingCrab: { hp: 1900, speed: 70, radius: 56 },
+  kingOcto: { hp: 5600, speed: 46, radius: 60 },
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
@@ -250,6 +253,11 @@ export const EMBER_POWERS = Object.freeze({
   roller: Object.freeze({ r: 26, speed: 330, halfW: 185, halfH: 290, hit: 2.1, again: 0.45, knock: 26 }),
   webs: Object.freeze({ gap: 58, r: 46, life: 6.5, cap: 26, slow: 0.5, hurt: 1.3 }),
   brood: Object.freeze({ count: 3, range: 200, leap: 0.24, rest: 0.55, r: 30, hit: 1.7, follow: 7 }),
+  // v0.33 갯마을 보스의 능력
+  surf: Object.freeze({ full: 2.2, speed: 0.3, run: 70, stop: 26, from: 0.3, r: Object.freeze([76, 176]), hit: Object.freeze([1.2, 3.4]), knock: 44 }), // full초 달리면 다 찬다. run보다 느리면 더 차지 않고 stop보다 느리면 터진다
+  guard: Object.freeze({ every: 20, r: 128, hit: 1.6, knock: 52 }),
+  swirl: Object.freeze({ every: 6, first: 1.2, range: 230, away: 150, r: 128, dur: 1.5, pull: 190, tick: 0.3, hit: 0.35, last: 1.9, lastR: 0.62 }),
+  pearl: Object.freeze({ per: 0.02, max: 0.6 }),
 });
 
 // v0.27 막 보스 체력이 녹지 않게(damage.js soakBoss): 1초에 최대 체력의 perSec까지는 그대로 깎이고 넘는 몫은 over배만 깎인다.
@@ -439,7 +447,7 @@ export const CAPTIVES = Object.freeze({
   perCage: 3,
   captorCages: 1,
   captorPerCage: 2,
-  named: Object.freeze({ kingBurr: 'moru', queenSpider: 'rang' }),
+  named: Object.freeze({ kingBurr: 'moru', queenSpider: 'rang', kingCrab: 'moru', kingOcto: 'rang' }),
   spill: 70,
   spread: 0.9,
 });
@@ -690,12 +698,12 @@ export const TIDE = Object.freeze({
 export const SHORE_LOOKS = Object.freeze({ moth: 'crab', biter: 'skipper', lump: 'hermit', gnawer: 'starfish', burr: 'clam', owl: 'gull', spider: 'octo', wisp: 'jelly', boar: 'mantis' });
 export const SHORE_MOBS = Object.freeze({
   // 게: 똑바로 오지 않고 옆으로 갈지자를 그린다(period초마다 방향을 바꾼다). pace만큼 빨라 다가오는 빠르기는 나방과 비슷하다
-  crab: Object.freeze({ lean: 1.15, period: 1.5, pace: 1.38 }),
+  crab: Object.freeze({ lean: 1.15, period: 1.5, pace: 1.32 }),
   // 짱뚱어: 톡톡 튀며 다가온다(hop초에 한 번, 뜬 동안 빠르고 내려앉으면 잠깐 멈춘다)
   skipper: Object.freeze({ hop: 0.62, air: 0.55, fast: 1.62, slow: 0.26 }),
   // 조개: 한자리에 붙어 있다. 닫혀 있으면 단단하고(받는 피해 ×armor), 입을 벌려(charge) 나를 겨눠 진주를 쏜 뒤 open초 동안 벌리고 있다.
   // 내가 digAt보다 멀어지면 갯벌로 파고들어(dig, 그동안 맞지 않는다) 내 앞쪽 near 거리에서 솟는다(rise)
-  clam: Object.freeze({ armor: 0.35, shots: 3, spread: 0.24, eliteShots: 7, open: 1.7, rest: 2.4, digAt: 330, dig: 0.9, rise: 0.7, near: Object.freeze([175, 235]), shotSpeed: 165, shotLife: 2.2 }),
+  clam: Object.freeze({ armor: 0.35, shots: 3, spread: 0.24, eliteShots: 7, open: 1.9, rest: 3.3, digAt: 330, dig: 0.9, rise: 0.7, near: Object.freeze([175, 235]), shotSpeed: 150, shotLife: 2.2 }),
   // 해파리: 물에서만 산다. 다가와 물속으로 잠겼다가 나와 가까운 물에서 떠올라 전기 고리를 터뜨린다(그래도 살아 있다). 물이 빠지면 dry초 뒤 마른다
   jelly: Object.freeze({ rest: 4.2, reach: 95, dry: 2.6, from: Object.freeze([210, 430]), lastCall: 5 }),
 });
@@ -703,10 +711,13 @@ export const SHORE_MOBS = Object.freeze({
 export const SHORE_BEATS = Object.freeze({
   ...NIGHT_BEATS,
   apples: null,
-  burrs: Object.freeze({ from: 72, every: 9, maxAlive: Object.freeze([[72, 1], [160, 2], [260, 3], [450, 4]]) }),
+  midbosses: Object.freeze(NIGHT_BEATS.midbosses.map((item, i) => Object.freeze({ ...item, kind: ['kingCrab', 'kingOcto'][i] }))),
+  burrs: Object.freeze({ from: 72, every: 9, maxAlive: Object.freeze([[72, 1], [170, 2], [330, 3]]) }),
   wisps: Object.freeze({ from: 30, every: 1.6, maxAlive: Object.freeze([[30, 2], [110, 3], [220, 4], [310, 5], [440, 7]]), tide: true }),
   waves: Object.freeze(NIGHT_BEATS.waves.map(wave => (wave.apples ? Object.freeze({ at: wave.at, kind: wave.kind, mult: wave.mult, dur: wave.dur }) : wave))),
 });
+
+export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, boss: ['kingCrab', 'kingOcto', 'imugi'][i] })));
 
 // ── 밤 정의(v0.13~) ── 밤마다 다른 것: 맵 크기·등대 위치(world), 길 잃은 주민 구역(zones), 진행표(timeline), 보스, 사건.
 // 과수원은 v0.12까지의 상수를 그대로 가리킨다(동작 불변). 코어는 이 상수들 대신 state.night·state.world를 읽는다.
@@ -721,7 +732,7 @@ export const NIGHTS = Object.freeze({
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
   // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돈다
-  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: ACTS, boss: 'beetle', events: Object.freeze(['market', 'grandkids']),
+  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['market', 'grandkids']),
     shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 812, y: 1262 }),
     kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }),
@@ -806,24 +817,69 @@ export const BOSS_SPECIAL = Object.freeze({
     kingBurr: Object.freeze(['rolls', 'burrRain', 'shadows', 'thorns']),
     queenSpider: Object.freeze(['swing', 'eggs', 'pounce', 'jail']),
     beetle: Object.freeze(['wings', 'starRows', 'fireRun', 'quake']),
+    kingCrab: Object.freeze(['sweep', 'foam', 'burrow', 'hurl']),
+    kingOcto: Object.freeze(['clock', 'ambush', 'inkstorm', 'whirl']),
+    imugi: Object.freeze(['wrap', 'thunder', 'spouts', 'beams']),
   }),
   // ── 왕밤송이 ──
   rolls: Object.freeze({ count: 3, telegraph: 0.85 }), // 세 번 이어 구르기: 둘째부터의 예고(초)
-  burrRain: Object.freeze({ charge: 0.6, waves: 3, gap: 1.15, count: 4, warn: 1.2, r: 36, near: Object.freeze([120, 210]), spines: 4, speed: 150, life: 1.15 }), // 밤송이 비: 떨어진 자리에서 가시가 네 갈래로 튄다
+  burrRain: Object.freeze({ charge: 0.6, waves: 3, gap: 1.15, count: 3, warn: 1.2, r: 36, near: Object.freeze([120, 210]), spines: 4, speed: 150, life: 1.15 }), // 밤송이 비: 떨어진 자리에서 가시가 네 갈래로 튄다
   shadows: Object.freeze({ volleys: 2, telegraph: 1.25, again: 1.05, half: 42, from: 250, len: 540, run: 1.05 }), // 그림자 구르기: 저까지 셋이 세 방향에서
   thorns: Object.freeze({ rings: 3, gap: 0.62, count: 16 }), // 세 겹 가시: 고리마다 반 칸씩 어긋난다
   // ── 왕거미 ──
   swing: Object.freeze({ times: 2, warn: 1.2, again: 1.0, R: 360, sweep: 0.86, half: 46, run: 0.95, high: 150, low: 12 }), // 그네 타기
   eggs: Object.freeze({ count: 3, max: 6, r: 118, brood: 4 }), // 한 번에 낳는 알, 함께 있는 상한, 낳는 거리, 알 하나에서 나오는 새끼
-  pounce: Object.freeze({ hops: 3, crouch: 0.42, again: 0.16, air: 0.8, rise: 0.22, track: 300, drop: 0.92, r: 84, web: 62, webLife: 4.5 }), // 천장에서 덮치기: 내려앉은 자리에 거미줄이 남는다
+  pounce: Object.freeze({ long: 3, hops: 3, crouch: 0.42, again: 0.16, air: 0.8, rise: 0.22, track: 300, drop: 0.92, r: 84, web: 62, webLife: 4.5 }), // 천장에서 덮치기(반쯤 다치기 전에는 한 번 적게: 숨어 있는 동안은 때릴 수 없다): 내려앉은 자리에 거미줄이 남는다
   jail: Object.freeze({ casts: 3, first: 0.3, gap: 0.95, warn: 1.0, spokes: 3, len: 250, half: 7, ring: 138 }), // 거미줄 감옥: 살 셋(여섯 갈래)과 그 사이를 잇는 줄
   // ── 장수풍뎅이 ──
-  wings: Object.freeze({ warn: 1.05, blow: 3.1, push: 52, every: 1, blades: 3, spread: 0.54, speed: 210, r: 11, life: 2.8 }), // 날갯바람: 밀어내며 바람 칼날을 날린다
+  wings: Object.freeze({ warn: 1.05, blow: 3.1, push: 52, every: 1, lock: 0.5, blades: 3, spread: 0.54, speed: 195, r: 11, life: 2.8 }), // 날갯바람: 밀어내며 바람 칼날을 날린다
   starRows: Object.freeze({ call: 0.45, marches: 2, gap: 2.1, rows: 3, apart: 142, count: 7, step: 78, lag: 0.16, warn: 1.1, r: 39 }), // 별똥별 줄: 셋이 나란히 걸어온다. 두 번째는 옆에서
   fireRun: Object.freeze({ charges: 3, every: 44, r: 27, life: 5, lag: 0.25 }), // 불길 돌진: 세 번 이어 달리고 every마다 불이 남는다
   quake: Object.freeze({ warn: 1.15, slams: 3, gap: 0.95, r0: 74, r1: 520, speed: 205, band: 26, gaps: 3, gapHalf: 0.47, turn: Object.freeze([0.55, 0.95]) }), // 뿔로 땅 치기
+  // ── 왕집게(shoreSpecial.js) ──
+  sweep: Object.freeze({ casts: 4, warn: 1.05, gap: 0.95, off: 0.92, half: 1.17, r0: 20, r1: 285, last: Object.freeze({ half: 1.95, r1: 260, warn: 1.35 }) }), // 집게 휘두르기: 왼쪽 · 오른쪽을 번갈아 쓸고, 마지막은 앞쪽을 다 쓴다(뒤가 비어 있다)
+  foam: Object.freeze({ long: 2, charge: 0.7, rows: 4, gap: 1.4, count: 8, step: 60, hole: 2, r: 25, speed: 108, warn: 0.75, life: 5.4 }), // 거품 담장: 거품이 줄지어 흘러온다. 빈 데로 지나간다
+  burrow: Object.freeze({ long: 3, hops: 3, crouch: 0.5, again: 0.2, air: 1.0, rise: 0.3, track: 230, drop: 0.95, r: 98, web: 0, webLife: 0, under: true }), // 모래 속으로: 파고들어 발밑에서 솟는다
+  hurl: Object.freeze({ long: 1.5, throws: 2, warn: 1.25, again: 1.0, past: 36, min: 230, max: 470, wide: Object.freeze([104, 150]), half: 32, run: 1.75 }), // 집게 던지기: 던진 집게가 크게 돌아 되돌아온다
+  // ── 왕문어 ──
+  clock: Object.freeze({ cones: 8, warn: 1.15, gap: 0.34, half: 0.42, r0: 40, r1: 350, behind: 1.75 }), // 다리 휩쓸기: 시곗바늘처럼 한 바퀴. 이미 쓸고 간 자리로 넘어간다
+  ambush: Object.freeze({ long: 3, hops: 3, fade: 0.6, warn: 1.15, stay: 0.6, arms: 4, len: 330, half: 26, r: 80 }), // 위장 습격: 사라졌다가 발밑에서 솟으며 네 방향을 친다
+  inkstorm: Object.freeze({ charge: 0.65, dark: 6.2, waves: 3, gap: 1.75, first: 86, step: 78, count: 7, lag: 0.1, warn: 1.0, r: 43, fan: Object.freeze([1, 2, 3]), spread: 0.62 }), // 먹물 어둠: 화면이 먹물에 가려지고 다리가 땅을 뚫으며 달려온다
+  whirl: Object.freeze({ long: 2.5, warn: 1.25, run: 5.4, spin: 0.6, arms: 3, r0: 40, len: 420, half: 23, pull: 58 }), // 소용돌이: 끌어당기며 다리 셋이 돈다
+  // ── 이무기 ──
+  wrap: Object.freeze({ long: 4, rings: 2, warn: 1.15, again: 0.9, r0: 285, r1: 66, speed: -76, band: 44, gap: 0.52, turn: 0.34, crush: 78 }), // 몸으로 에워싸기: 좁아지는 고리. 머리와 꼬리 사이로 빠져나간다
+  thunder: Object.freeze({ call: 0.75, volleys: 3, gap: 1.95, chain: 4, lag: 0.32, warn: 1.0, r: 46, lead: 0.4 }), // 번개: 가는 쪽을 따라온다
+  spouts: Object.freeze({ call: 0.6, count: 3, warn: 1.15, life: 7.5, speed: 88, r: 34, seek: 0.85, from: 250 }), // 물기둥: 셋이 나를 따라 떠돈다
+  beams: Object.freeze({ long: 1.5, call: 0.6, volleys: 4, gap: 1.4, warn: 1.1, apart: 132, count: 5, len: 1200, half: 20 }), // 여의주 빛줄기: 가로 · 세로 · 빗금 · 격자
   title: Object.freeze({ 2: '푸른', 3: '별빛', 4: '검은', 5: '붉은' }), // 단계마다 붙는 이름. 몸 빛깔도 같다(render/bossArt.js BA_SKINS)
   duo: Object.freeze({ from: 5, hp: 0.4 }), // 장수풍뎅이가 반쯤 다치면 왕밤송이가 함께 나온다(체력은 보통 왕밤송이의 hp배. 특기는 쓰지 않는다)
+});
+// ── v0.33 갯마을의 보스(shoreBoss.js 왕집게 · 왕문어, imugi.js 이무기). 단계마다 다른 특기는 위 BOSS_SPECIAL ──
+// 자리가 굳은 예고는 모두 0.9초 이상이다. 왕집게는 물마루에 휘청이고, 왕문어와 이무기는 물이 빠질 때 갯벌에 얹힌다(TIDE.boss)
+export const SHORE_BOSS = Object.freeze({
+  kingCrab: Object.freeze({
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 165, reach: 540, phase2At: 0.5, mothScale: 0.5,
+    circle: 0.95, turnEvery: Object.freeze([2.2, 3.6]), // 나를 가운데 두고 옆걸음으로 돈다(걷는 속도의 배율, 방향을 바꾸는 간격)
+    slamEvery: 4.4, slamFirst: 2.0, slamWarn: 1.0, slamAgain: 0.9, slamR: 86, slamReach: 270, stuck: 1.15, // 집게 내려치기: 치고 나면 집게가 박힌다(때릴 틈)
+    dashEvery: 8.5, dashFirst: 5, dashWarn: 1.15, dashRange: 470, dashLen: 500, dashRun: 2.1, dashHalf: 60, recover: 0.8, // 옆걸음 돌진: 끝까지 갔다가 되돌아온다
+  }),
+  kingOcto: Object.freeze({
+    enterTime: 1.2, spawnDistance: 320, awayFromLighthouse: 180, keep: 190, reach: 560, phase2At: 0.5, mothScale: 0.5,
+    riseEvery: 6.8, riseFirst: 2.2, riseWarn: 1.0, riseR: 42, riseCount: 3, riseCount2: 5, riseNear: Object.freeze([100, 175]), // 솟는 다리: 땅에서 다리가 솟고
+    slapAfter: 0.35, slapWarn: 1.05, slapLen: 235, slapHalf: 19, // 솟은 다리가 나를 겨눠 쓰러진다
+    fanEvery: 9, fanFirst: 5.5, fanWarn: 1.05, fanArms: 3, fanSpread: 0.5, fanLen: 430, fanHalf: 27, fanAgain: 0.95, recover: 0.8, // 다리 내려치기: 몸에서 부채꼴로(반쯤 다치면 사이사이로 한 번 더)
+  }),
+});
+export const IMUGI = Object.freeze({
+  hp: 12500, keep: 205, speed: 54, swim: 1.3, // 물이 찬 동안은 빠르다. 장수풍뎅이와 같은 체력(봇: 지나간 뒤 가까이 솟아 얹히게 하고 나서 9500이면 40~52초로 너무 짧았다)
+  passEvery: 8, passFirst: 3.2, sink: 0.55, passWarn: 1.2, passAgain: 1.0, passFrom: 400, passLen: 820, passRun: 1.05, half: 50, tail: 400, // 긴 몸으로 지나가기: 잠수 → 띠 예고 → 머리부터 꼬리까지 지나간다
+  spitEvery: 5.6, spitFirst: 5.5, spitWarn: 0.95, spitGap: 0.62, spitCount: 5, spitSpread: 0.3, spitWaves: 1, spitWaves2: 3, spitSpeed: 195, spitR: 12, spitLife: 2.8, // 물대포: 부채꼴 물덩이
+  near: 190, far: 290, chase: 2.5, beach: 2.4, recover: 0.9, stunTime: 3, // 지나간 뒤 솟는 거리, 이보다 멀면 chase초 뒤 다시 지나와 따라잡는다, 마른 땅에 솟아 얹힌 시간, 물이 빠질 때 얹힌 시간
+});
+// 막 보스 여섯: last = 마지막 보스(state.boss), 나머지는 중간 보스(적 목록 안의 특별한 적)
+export const BOSSES = Object.freeze({
+  kingBurr: Object.freeze({ night: 'orchard', act: 1 }), queenSpider: Object.freeze({ night: 'orchard', act: 2 }), beetle: Object.freeze({ night: 'orchard', act: 3, last: true }),
+  kingCrab: Object.freeze({ night: 'shore', act: 1 }), kingOcto: Object.freeze({ night: 'shore', act: 2 }), imugi: Object.freeze({ night: 'shore', act: 3, last: true }),
 });
 // v0.31 등대 습격(raid.js, 오너 테스트 #10): from단계부터 판마다 세 번. at = 명목 시각(보스 170 · 400 · 540과 판 중 사건 250~305를 피한다)
 // counts = 단계(2단계부터)마다 세 번의 마릿수, sides = 몰려오는 방향 수(moreFrom단계부터 하나 더), bigs = 큰 벌레 수, gold = 보상이 황금 상자인가

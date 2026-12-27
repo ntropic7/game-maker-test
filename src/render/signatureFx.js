@@ -24,7 +24,7 @@ import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
-import { BA_R, baPoseSeen, baCenter } from './bossArt.js';
+import { BA_R, baPoseFor, baPoseSeen, baCenter } from './bossArt.js';
 import { HERO_ELEMENTS, HERO_GEAR } from './heroLook.js';
 
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
@@ -197,11 +197,12 @@ const sgCageCache = {};
 function sgCageSprite(style, part) {
   const key = `${style}|${part}`;
   if (sgCageCache[key]) return sgCageCache[key];
-  const { canvas, g } = sgCanvas(SG_CAGE_W, SG_CAGE_H, 2.4);
+  const { canvas, g } = sgCanvas(SG_CAGE_W, SG_CAGE_H, 4);
   g.translate(SG_CAGE_W / 2, SG_CAGE_H - 1);
   if (style === 'husk') sgPaintHusk(g, part);
   else if (style === 'cocoon') sgPaintCocoon(g, part);
   else if (style === 'sack') sgPaintSack(g, part);
+  else if (style === 'pot') sgPaintPot(g, part);
   else sgPaintCrate(g, part);
   sgCageCache[key] = canvas;
   return canvas;
@@ -375,22 +376,86 @@ function sgPaintCrate(g, part) {
   sgInk(g, '#d8b878', () => g.arc(-12, -14, 1.8, 0, TAU), 0.8);
 }
 
+// 갯마을 보스: 통발(그물을 두른 둥근 테 셋). 열리면 그물이 찢겨 늘어진다
+function sgPaintPot(g, part) {
+  if (part === 'back') {
+    sgInk(g, '#2c3f48', () => { g.moveTo(-9, -25); g.quadraticCurveTo(-13, -13, -10, -2); g.quadraticCurveTo(0, 2, 10, -2); g.quadraticCurveTo(13, -13, 9, -25); g.closePath(); }, 1.2);
+    // 사람이 보이게 안쪽을 조금 밝힌다
+    g.fillStyle = 'rgba(255,214,150,0.3)';
+    g.beginPath();
+    g.ellipse(0, -13, 8, 10, 0, 0, TAU);
+    g.fill();
+    return;
+  }
+  const open = part === 'open';
+  const net = () => { g.beginPath(); g.moveTo(-9, -25); g.quadraticCurveTo(-13, -13, -10, -2); g.quadraticCurveTo(0, 2, 10, -2); g.quadraticCurveTo(13, -13, 9, -25); g.closePath(); };
+  g.save();
+  net();
+  g.clip();
+  g.beginPath();
+  // 그물코는 성기게: 안의 사람이 가려지지 않는다
+  for (let k = -3; k <= 3; k++) {
+    if (open && Math.abs(k) < 1) continue;
+    g.moveTo(k * 7 - 11, -27);
+    g.lineTo(k * 7 + 11, 3);
+    g.moveTo(k * 7 + 11, -27);
+    g.lineTo(k * 7 - 11, 3);
+  }
+  g.strokeStyle = 'rgba(10,18,24,0.55)';
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.strokeStyle = '#8fd0c0';
+  g.lineWidth = 0.7;
+  g.stroke();
+  g.restore();
+  for (const [y, w] of open ? [[-2, 10]] : [[-2, 10], [-25, 9]]) {
+    g.beginPath();
+    g.ellipse(0, y, w, w * 0.24, 0, 0, TAU);
+    g.strokeStyle = SG_INK;
+    g.lineWidth = 3;
+    g.stroke();
+    g.strokeStyle = '#d8a860';
+    g.lineWidth = 1.6;
+    g.stroke();
+  }
+  // 매다는 줄과 붉은 부표
+  if (!open) sgInk(g, '#e86a4a', () => g.arc(0, -28.5, 2.6, 0, TAU), 1);
+}
+
 // 보스 종류(그림 자리 계산용)
 function sgKindOf(e) {
+  if (e.type === 'imugi' || e.kind === 'kingCrab' || e.kind === 'kingOcto') return 'sea'; // v0.33 갯마을 보스 셋
   if (e.type === 'beetle' || e.kind === 'boss') return 'beetle';
   if (e.kind === 'queenSpider') return 'queen';
   if (e.kind === 'kingBurr' || e.midboss) return 'king';
   if (e.kind === 'moth') return 'moth';
   return 'other';
 }
-const SG_CAGE_STYLE = { king: 'husk', queen: 'cocoon', beetle: 'crate', moth: 'sack', other: 'crate' };
+const SG_CAGE_STYLE = { king: 'husk', queen: 'cocoon', beetle: 'crate', moth: 'sack', sea: 'pot', other: 'crate' };
+// 갯마을 보스: 몸 반폭 · 반높이와 우리 셋의 자리(몸 가운데 기준)
+const SG_SEA = Object.freeze({
+  kingCrab: Object.freeze({ rx: 92, ry: 52, cages: Object.freeze([Object.freeze([-104, 14, -0.3]), Object.freeze([-50, 78, -0.12]), Object.freeze([40, 80, 0.12])]) }),
+  kingOcto: Object.freeze({ rx: 78, ry: 86, cages: Object.freeze([Object.freeze([-98, 62, -0.2]), Object.freeze([98, 62, 0.2]), Object.freeze([0, 142, 0])]) }),
+  imugi: Object.freeze({ rx: 98, ry: 78, cages: Object.freeze([Object.freeze([-88, 62, -0.2]), Object.freeze([84, 66, 0.18]), Object.freeze([-4, 104, 0])]) }),
+});
+const sgSeaOf = e => (e.type === 'imugi' ? 'imugi' : e.kind);
 // 몸 자리: 가운데(cx, cy), 반지름(rx, ry), 바라보는 쪽(dir). 각 모듈의 그림 크기와 맞춘 값(bestiaryFx 왕밤송이 ×1.15·발밑 위 40,
 // nightBeasts 왕거미 배 52·머리 30, sprites 장수풍뎅이 170×120 발밑 104, 우두머리 나방 ×1.6)
 const sgAt = { x: 0, y: 0 };
 function sgBody(e, kind, out) {
   const dir = e.facing < 0 ? -1 : 1;
   out.dir = dir;
-  if (kind === 'king' || kind === 'queen' || kind === 'beetle') {
+  if (kind === 'sea') {
+    const art = sgSeaOf(e);
+    const s = (e.radius || BA_R[art]) / BA_R[art];
+    baCenter(art, baPoseFor(e), sgAt);
+    out.cx = sgAt.x;
+    out.cy = sgAt.y;
+    out.s = s;
+    out.roll = 0;
+    out.rx = SG_SEA[art].rx * s;
+    out.ry = SG_SEA[art].ry * s;
+  } else if (kind === 'king' || kind === 'queen' || kind === 'beetle') {
     // v0.27 막 보스 셋: 마지막으로 그린 자세(bossArt)에서 몸 가운데를 읽는다(떨어지는 중 · 웅크림 · 떨림을 우리와 테가 함께 따른다)
     const art = kind === 'king' ? 'kingBurr' : kind === 'queen' ? 'queenSpider' : 'beetle';
     const s = (e.radius || BA_R[art]) / BA_R[art];
@@ -427,7 +492,13 @@ const SG_KING_CAGE = [[-74, -26, -0.5], [74, -26, 0.5], [58, 46, 1.1]];
 const SG_QUEEN_CAGE = [[-66, -34, -0.3], [66, -34, 0.3], [0, -78, 0]];
 const SG_BEETLE_CAGE = [[-80, -28, -0.25], [80, -28, 0.25], [-46, -58, 0]];
 function sgCageSpot(kind, g, e, i, count, out) {
-  if (kind === 'king') {
+  if (kind === 'sea') {
+    const spot = SG_SEA[sgSeaOf(e)].cages[i % 3];
+    out.x = g.cx + spot[0] * g.s;
+    out.y = g.cy + spot[1] * g.s;
+    out.s = 1.5;
+    out.tilt = spot[2];
+  } else if (kind === 'king') {
     // 가시에 걸린 우리: 양어깨와 오른 아래(얼굴과 왕관을 가리지 않게). 구르면 몸과 함께 돈다
     const spot = SG_KING_CAGE[i % 3];
     const c = Math.cos(g.roll || 0);
@@ -436,21 +507,21 @@ function sgCageSpot(kind, g, e, i, count, out) {
     const y = spot[1] * g.s;
     out.x = g.cx + x * c - y * n;
     out.y = g.cy + x * n + y * c + 15;
-    out.s = 0.92;
+    out.s = 1.35;
     out.tilt = spot[2] + (g.roll || 0);
   } else if (kind === 'queen') {
     // 배 둘레에 매단 고치 셋(불씨 무늬를 가리지 않게 양옆과 위)
     const spot = SG_QUEEN_CAGE[i % 3];
     out.x = g.cx + spot[0] * g.s;
     out.y = g.cy + spot[1] * g.s;
-    out.s = 0.92;
+    out.s = 1.35;
     out.tilt = spot[2];
   } else if (kind === 'beetle') {
     // 양어깨 뒤 둘, 왼 뿔 갈래 아래 하나(오른 갈래는 누리 우리)
     const spot = SG_BEETLE_CAGE[i % 3];
     out.x = g.cx + spot[0] * g.s;
     out.y = g.cy + spot[1] * g.s;
-    out.s = 0.88;
+    out.s = 1.25;
     out.tilt = spot[2];
   } else {
     out.x = g.cx;

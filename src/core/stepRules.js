@@ -76,6 +76,11 @@ function updateWind(state, run, dt) {
   }
 }
 
+function starsSparse(state) {
+  const { midboss } = state.director;
+  if ((midboss && !midboss.dead) || (state.boss && state.boss.state !== 'dead')) return true;
+  return Boolean(state.tide && state.tide.phase !== 'low' && state.tide.phase !== 'ebb');
+}
 // ── 별똥별: 빨간 원(예고) → 떨어진다. 원 안의 적은 크게 다치고 빛 조각이 남는다. 나를 노리는 것 하나 + 둘레에 몇 개
 function updateStars(state, run) {
   const spec = STEP_STAR;
@@ -83,7 +88,8 @@ function updateStars(state, run) {
   if (state.t >= run.next && state.phase === 'playing') {
     run.next = state.t + state.rng.range(spec.gap[0], spec.gap[1]);
     const { player, world } = state;
-    const count = spec.count[Math.min(spec.count.length, state.act || 1) - 1];
+    // v0.33 보스와 싸우는 동안, 갯마을에서 섬으로 뛰는 동안과 물이 차 섬에 갇힌 동안에는 하나씩만 떨어진다(피할 자리가 좁다)
+    const count = starsSparse(state) ? 1 : spec.count[Math.min(spec.count.length, state.act || 1) - 1];
     for (let i = 0; i < count; i++) {
       const a = state.rng.range(0, Math.PI * 2);
       const d = i === 0 ? state.rng.range(0, 26) : state.rng.range(spec.near, spec.far);

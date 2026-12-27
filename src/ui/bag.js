@@ -3,7 +3,7 @@
 // 종류(무기·장비·등대·구조대·즉시·진화·선물)마다 색(ITEM_CATS)·띠 이름·받침 모양이 다르다. 카드 글은 짧은 명사구.
 // 글꼴(Noto Sans KR 부분 글꼴)에 → ✓ ★ ● ○ ♥ ✕가 없다: 화살표·갖춤·별·단계 점은 글자 대신 아이콘·CSS 모양으로 그린다.
 import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON, VILLAGE_SLOTS, evolutionOf } from '../core/items.js';
-import { FOUND_FUSIONS, FOUND_ITEMS, FOUND_MONSTERS, MONSTER_NAMES, formatTime } from '../save.js';
+import { FOUND_FUSIONS, FOUND_ITEMS, MONSTER_GROUPS, MONSTER_NAMES, SHOWN_MONSTERS, formatTime, nightName } from '../save.js';
 import { cdxChest, cdxCoin } from '../render/codexArt.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
@@ -585,7 +585,7 @@ export function uiFoundCounts(profile) {
   const count = (map, ids) => ({ lit: ids.filter(id => map && map[id]).length, total: ids.length });
   return {
     evolutions: count(found && found.fusions, FOUND_FUSIONS), // v0.28 진화 = 무기 × 속성
-    monsters: count(found && found.monsters, FOUND_MONSTERS),
+    monsters: count(found && found.monsters, SHOWN_MONSTERS),
     items: count(found && found.items, FOUND_ITEMS),
   };
 }
@@ -611,7 +611,7 @@ export function uiCodexMeetCounts(profile, seen = {}) {
   const monsterLit = kind => Boolean((found.monsters && found.monsters[kind]) || (seen && seen[kind]));
   return {
     rules: { keys: rules, lit: rules.filter(key => uiMeetLit(key, profile, seen)).length, total: rules.length },
-    monsters: { lit: FOUND_MONSTERS.filter(monsterLit).length, total: FOUND_MONSTERS.length, isLit: monsterLit },
+    monsters: { lit: SHOWN_MONSTERS.filter(monsterLit).length, total: SHOWN_MONSTERS.length, isLit: monsterLit },
   };
 }
 
@@ -621,7 +621,12 @@ export function uiCodexView(profile, opts = {}) {
   const counts = uiFoundCounts(profile);
   const meet = uiCodexMeetCounts(profile, seen);
   const rules = meet.rules.keys.filter(key => uiMeetLit(key, profile, seen)).map(key => uiCodexMeetRow(key, UI_MEET_CARDS[key].group)).join('') + uiCodexRest(meet.rules.total - meet.rules.lit);
-  const monsters = FOUND_MONSTERS.filter(meet.monsters.isLit).map(kind => uiCodexMeetRow(kind, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth')).join('') + uiCodexRest(meet.monsters.total - meet.monsters.lit);
+  // 마을마다 묶는다: 아직 못 만난 수가 마을별로 보여야 다음에 갈 데가 생긴다
+  const monsters = MONSTER_GROUPS.map(({ id, kinds }) => {
+    const lit = kinds.filter(meet.monsters.isLit);
+    const rows = lit.map(kind => uiCodexMeetRow(kind, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth')).join('') + uiCodexRest(kinds.length - lit.length);
+    return `<li class="kx-group" data-village="${id}"><span class="cx-char">${id === 'any' ? '모든 마을' : uiEsc(nightName(id))} ${lit.length}/${kinds.length}</span><ul class="cx-list">${rows}</ul></li>`;
+  }).join('');
   const rec = (profile && profile.records) || {};
   const chars = (profile && profile.characters) || {};
   const charRows = ['pio', 'daol', 'dodam'].map(id => {
@@ -644,7 +649,7 @@ export function uiCodexView(profile, opts = {}) {
       <ul class="cx-chars">${charRows}</ul>
     </section>
     <section class="cx-block" data-codex="rules"><h3 class="cx-head">규칙과 물건 <small>${meet.rules.lit}/${meet.rules.total}</small></h3>${toggle}<ul class="cx-list">${rules}</ul></section>
-    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${meet.monsters.lit}/${meet.monsters.total}</small></h3><ul class="cx-list">${monsters}</ul></section>
+    <section class="cx-block" data-codex="monsters"><h3 class="cx-head">몬스터 <small>${meet.monsters.lit}/${meet.monsters.total}</small></h3><ul class="cx-groups">${monsters}</ul></section>
     <section class="cx-block" data-codex="evolutions"><h3 class="cx-head">진화 <small>${counts.evolutions.lit}/${counts.evolutions.total}</small></h3>${opts.fusions || ''}</section>
     <section class="cx-block" data-codex="items"><h3 class="cx-head">아이템 <small>${counts.items.lit}/${counts.items.total}</small></h3>${opts.items || ''}</section>`;
 }

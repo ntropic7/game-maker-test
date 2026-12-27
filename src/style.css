@@ -2117,7 +2117,7 @@ button.stb-row:active { transform: translateY(2px); }
 .lost-on .hud { transition: opacity 0.4s ease 0.7s; }
 .cine-on .hud *, .dawn-on .hud *, .lost-on .hud * { pointer-events: none !important; }
 /* 화면이 넓으면(펼친 폰) 창 묶음은 560px까지만 넓어진다: 띠는 화면 끝까지 */
-.cine-bar { position: absolute; left: 50%; width: 100vw; margin-left: -50vw; height: calc(7.5% + var(--safe-t)); background: #212952; pointer-events: none; transform: scaleY(0); transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.cine-bar { position: absolute; left: 50%; width: 100vw; margin-left: -50vw; height: calc(7.5% + var(--safe-t)); background: #0a0f26; pointer-events: none; transform: scaleY(0); transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1); }
 .cine-bar.top { top: 0; transform-origin: top; }
 .cine-bar.bottom { bottom: 0; transform-origin: bottom; }
 .cine-on .cine-bar { transform: scaleY(1); }

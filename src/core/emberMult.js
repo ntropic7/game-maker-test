@@ -8,6 +8,18 @@ const ebPeople = line => {
 export function emberOn(state, id) {
   return Boolean(state.embers && state.embers.on && state.embers.on[id]);
 }
+// 이번 판에 주운 진주(갯마을 물때, core/tide.js)
+export const emberPearls = state => (state.stats && state.stats.tide ? state.stats.tide.pearls : 0);
+// 물방울 방패(왕집게의 능력): 방패가 있으면 하트 대신 방패가 터진다(player.hurtPlayer가 부른다). 터지는 물결은 emberRun.js가 다음 틱에 낸다
+export function emberBlock(state) {
+  const embers = state.embers;
+  const spec = embers && embers.on && embers.on.guard;
+  if (!spec || !embers.guard || !embers.guard.up) return false;
+  embers.guard.up = false;
+  embers.guard.pop = true;
+  embers.guard.at = state.t + spec.every;
+  return true;
+}
 export function emberMult(state, key) {
   const on = state.embers && state.embers.on;
   if (!on) return 1;
@@ -16,8 +28,10 @@ export function emberMult(state, key) {
     if (on.crowd) mult *= 1 + Math.min(on.crowd.max, on.crowd.per * ebPeople(state.line));
     if (on.solo && !state.line.length) mult *= on.solo.damage;
     if (on.glass) mult *= on.glass.damage;
+    if (on.pearl) mult *= 1 + Math.min(on.pearl.max, on.pearl.per * emberPearls(state));
   } else if (key === 'speed') {
     if (on.solo && !state.line.length) mult *= on.solo.speed;
+    if (on.surf && state.embers.surf) mult *= 1 + on.surf.speed * state.embers.surf.k;
   } else if (key === 'mote') {
     if (on.greed) mult *= on.greed.light;
   } else if (key === 'crowdRate') {

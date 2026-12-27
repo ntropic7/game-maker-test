@@ -301,9 +301,9 @@ function bxBigSheet(kind, look) {
   return sheet;
 }
 
-// 중간 보스 중 왕밤송이인가. v0.21 왕거미(queenSpider)도 enemy.midboss라서 kind로 가른다(왕거미 그림·연출은 nightBeasts).
+// 중간 보스 중 왕밤송이인가. v0.21 왕거미(queenSpider)도 enemy.midboss라서 kind로 가른다(왕거미 그림·연출은 nightBeasts, 갯마을의 둘은 shoreBossFx).
 function bxIsKing(e) {
-  return e.kind === 'kingBurr' || (Boolean(e.midboss) && e.kind !== 'queenSpider');
+  return e.kind === 'kingBurr' || (Boolean(e.midboss) && e.kind !== 'queenSpider' && e.kind !== 'kingCrab' && e.kind !== 'kingOcto');
 }
 // v0.21 적 탄 중 거미줄 덩이(밤거미·왕거미가 뱉은 것)인가: 가시로 그리지 않는다(nightBeasts가 은빛 덩이로 그린다)
 export function bxWebShot(s) {

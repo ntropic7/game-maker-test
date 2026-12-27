@@ -1,5 +1,6 @@
 // v0.28 가진 것 보이기: HUD 무기 줄 · 멈춤 가방 · 아이템 설명 · 도감 진화 표 · 무기별 피해(결과 화면). 주워 쓰는 판(hud.items.kit)만 쓴다.
 // 칠한 아이콘을 크게 보이고 글은 이름과 수치만. 하는 일은 설명 창의 움직이는 그림(render/kitArt.js)이 보여 준다.
+import { GROWTH_COPY } from '../core/growthCopy.js';
 import { KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_EVOLVED, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
 import { ITEMS, ITEM_BY_ID } from '../core/items.js';
 import { EMBER_BY_ID } from '../core/embers.js';
@@ -202,7 +203,7 @@ export function uiKitCharWeapons(entries) {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
-    const what = secret ? '장수풍뎅이를 잡으면 나옵니다' : def.what || def.desc || '';
+    const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
         <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };

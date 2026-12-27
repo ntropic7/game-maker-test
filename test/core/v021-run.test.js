@@ -141,7 +141,7 @@ test('숨 고르기: 막이 바뀌면 10초 쉼표(actBreak {act, dur} · state.
   const end = runUntil(state, 6, s => !s.actBreak, { x: 0, y: 0 });
   const done = first(end, 'actBreakEnd');
   assert.ok(done && near(done.t, 230), `끝 ${done?.t}`);
-  assert.deepEqual({ act: done.act, sub: done.sub }, { act: 2, sub: GROWTH_COPY.acts[2].sub });
+  assert.deepEqual({ act: done.act, sub: done.sub }, { act: 2, sub: GROWTH_COPY.acts[2].sub.orchard });
   assert.equal(state.actBreak, null);
   assert.equal(hudSnapshot(state).actBreak, null);
 });

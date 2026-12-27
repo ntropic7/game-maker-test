@@ -241,7 +241,6 @@ export function saWheel(g) {
   penFigure(g, () => {
     penPart(g, SA_WOOD.base, p => { p.moveTo(-34, 0); p.lineTo(-30, -7); p.lineTo(34, -7); p.lineTo(36, 0); p.closePath(); }, { shade: SA_WOOD.shade, light: SA_WOOD.light, sx: 0, sy: 2, lx: 0, ly: 1.4 });
     for (const x of [-15, 15]) penLimb(g, SA_WOOD.base, 3.2, p => { p.moveTo(x * 1.3, -5); p.lineTo(0, -30); }, { inner: 0.7, light: SA_WOOD.light });
-    penOnly(() => {});
     penPart(g, SA_WOOD.shade, p => { p.arc(0, -30, 26, 0, TAU); p.arc(0, -30, 21, 0, TAU, true); p.closePath(); }, { shade: '#3c2620', light: SA_WOOD.light, sx: 2, sy: 2, lx: 1.2, ly: 1.4 });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU + 0.2;

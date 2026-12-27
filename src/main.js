@@ -11,7 +11,7 @@ import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
-import { GAME_VERSION, START_SHOP } from './core/config.js';
+import { BOSSES, GAME_VERSION, START_SHOP } from './core/config.js';
 import { stepInfo } from './core/difficulty.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
@@ -579,7 +579,7 @@ function hudFor(st) {
 
 // ── v0.22 테스트·캡처 도우미(__afterlight.debug.winAct · toBoss) ──
 // 막은 그 막 보스가 쓰러져야 넘어가고 시간으로는 넘어가지 않는다(Core-A). 그래서 시간 건너뛰기만으로는 2막 · 3막 · 장수풍뎅이에 닿지 않는다.
-const DEBUG_ACT_BOSS = Object.freeze({ 1: 'kingBurr', 2: 'queenSpider' });
+const debugActBoss = n => (n < state.night.acts.length ? state.night.acts[n - 1].boss : null);
 
 // 카드 · 상자 창이 열려 있으면 첫 카드를 고르거나 상자를 받는다(닫았으면 true)
 function debugCloseWindow() {
@@ -610,7 +610,7 @@ function debugWinAct() {
 }
 function debugWinActRun() {
   const n = state.act || 1;
-  const kind = DEBUG_ACT_BOSS[n];
+  const kind = debugActBoss(n);
   if (!kind) return null;
   const director = state.director;
   let boss = state.actBoss ? director.actBossRef : null;
@@ -672,7 +672,6 @@ function debugToBossRun() {
 // 막 보스가 나오면(사건 midbossSpawn · bossArrive) 판을 멈추고 등장을 보여 준다: 어둠 속으로 카메라가 가고, 포효하는 순간 이름 카드 · 소리 · 보스곡이 함께 온다.
 // 처음 만난 보스는 길게, 다시 만나면 짧게(본 것은 프로필과 따로 저장). 화면을 새로 누르면 넘긴다. 봇 · 빨리 감기 · 디버그 도우미에서는 나오지 않는다.
 const CINE_KEY = 'afterlight-cine-v1';
-const CINE_BOSS = Object.freeze(['kingBurr', 'queenSpider', 'beetle']);
 const cine = { seen: cineRead(), wait: null, arrive: null, boom: null, force: null };
 function cineRead() {
   try {
@@ -690,9 +689,10 @@ const cineHolding = () => scene === 'night' && renderer.stage.holding();
 
 // 등장하는 막 보스면 true: 소리(징글 · 보스곡)는 포효하는 순간으로 미룬다
 function cineOffer(event) {
-  const kind = event.type === 'midbossSpawn' ? event.kind || 'kingBurr' : event.type === 'bossArrive' && state.boss && state.boss.type === 'beetle' ? 'beetle' : null;
-  if (!kind || !CINE_BOSS.includes(kind) || !state.night.acts || !cineLive()) return false;
-  const e = kind === 'beetle' ? state.boss : state.director.midboss;
+  const last = event.type === 'bossArrive' && state.boss; // 마지막 보스는 적 목록이 아니라 state.boss다
+  const kind = event.type === 'midbossSpawn' ? event.kind || 'kingBurr' : last ? state.boss.type : null;
+  if (!kind || !BOSSES[kind] || !state.night.acts || !cineLive()) return false;
+  const e = last ? state.boss : state.director.midboss;
   if (!e) return false;
   cine.wait = { kind, e };
   cine.arrive = event;
@@ -724,6 +724,11 @@ function cineSignal(signal) {
     audio.setFocus(true);
   } else if (type === 'land') {
     sound('cineLand');
+    haptic({ type: 'cineLand' });
+  } else if (type === 'snap') sound('cineSnap', { i: signal.i });
+  else if (type === 'lamp') sound('cineLamp', { i: signal.i });
+  else if (type === 'rise') {
+    sound('cineRise');
     haptic({ type: 'cineLand' });
   } else if (type === 'eyes') sound('cineEyes');
   else if (type === 'eye') sound('cineEye', { i: signal.i });
@@ -1052,7 +1057,7 @@ globalThis.__afterlight = {
     // v0.33 보스 하나를 바로 부른다(단계마다 다른 특기를 보는 캡처 · 시험용)
     boss: kind => {
       if (!state || state.phase !== 'playing') return false;
-      if (kind === 'beetle') spawnBoss(state);
+      if (BOSSES[kind] && BOSSES[kind].last) spawnBoss(state);
       else spawnMidboss(state, kind);
       route(drainEvents(state));
       return true;

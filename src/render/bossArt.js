@@ -9,22 +9,23 @@ import { glowSprite } from './particles.js';
 import { gaitSpeed } from './gait.js';
 import { brushPart } from './brush.js';
 
-export const BA_R = Object.freeze({ kingBurr: 54, queenSpider: 58, beetle: 66 });
+// 아래 넷은 다른 마을의 보스가 baRegister로 제 것을 보탠다
+export const BA_R = { kingBurr: 54, queenSpider: 58, beetle: 66 };
 const BA_INK = '#0d0710';
 // 몸속 불씨 자리(발밑 기준, 1배): 연출(등장 · 처치)과 조명이 함께 쓴다
-export const BA_CORE = Object.freeze({
+export const BA_CORE = {
   kingBurr: Object.freeze({ x: 0, y: -44, r: 26 }),
   queenSpider: Object.freeze({ x: 0, y: -130, r: 34 }),
   beetle: Object.freeze({ x: 0, y: -92, r: 30 }),
-});
+};
 // 눈 자리(발밑 기준, 1배). 어둠 속 등장에서 눈부터 켠다
-export const BA_EYES = Object.freeze({
+export const BA_EYES = {
   kingBurr: Object.freeze([Object.freeze([-22, -80, 7]), Object.freeze([22, -80, 7])]),
   queenSpider: Object.freeze([Object.freeze([-9.5, -56, 6]), Object.freeze([9.5, -56, 6]), Object.freeze([-21, -60, 3.4]), Object.freeze([21, -60, 3.4]), Object.freeze([-5, -67, 3]), Object.freeze([5, -67, 3]), Object.freeze([-15, -68, 2.6]), Object.freeze([15, -68, 2.6])]),
   beetle: Object.freeze([Object.freeze([-25, -47, 6]), Object.freeze([25, -47, 6])]),
-});
+};
 // 그림 전체 높이(1배, 발밑에서 꼭대기까지): 카메라가 담을 때 · 이름표를 비켜 놓을 때
-export const BA_TOP = Object.freeze({ kingBurr: 150, queenSpider: 196, beetle: 214 });
+export const BA_TOP = { kingBurr: 150, queenSpider: 196, beetle: 214 };
 
 const baHash = (i, s = 0) => {
   const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
@@ -958,11 +959,54 @@ function baDraw(g, name, white = 0) {
   }
 }
 // 미리 굽기 목록(한 번에 하나씩: 등장 순간 프레임이 튀지 않게 renderer가 판 초반에 나눠 굽는다)
-const BA_WARM = Object.freeze({
+const BA_WARM = {
   kingBurr: ['kingFootL', 'kingFootR', 'king00', 'king01', 'kingGlow00', 'kingGlow01', 'king10', 'king11', 'kingGlow10', 'kingGlow11'],
   queenSpider: ['belly0', 'qhead0', 'qhead1', 'bellyGlow0', 'qeyes', 'belly1', 'bellyGlow1'],
   beetle: ['shellL0', 'shellR0', 'front0', 'frontGlow', 'shellGlowL0', 'shellGlowR0', 'shellL1', 'shellR1', 'front1', 'shellGlowL1', 'shellGlowR1'],
-});
+};
+// v0.33 다른 마을의 보스(shoreBossArt.js)는 같은 붓 · 굽기 · 단계 빛깔로 제 그림을 보탠다. 움직임을 정하는 자세(baPose)도 같다
+// spec = { r 판정 반지름, core, eyes, top, wide 그림자 반폭, cy 몸 가운데, parts { 이름: [x0, y0, w, h, draw(g)] }(이름에 Glow가 있으면 불빛 겹), warm [이름], body(g, p), glow(g, p, heat, halo) }
+const baMore = {};
+export function baRegister(kind, spec) {
+  baMore[kind] = spec;
+  BA_R[kind] = spec.r;
+  BA_CORE[kind] = spec.core;
+  BA_EYES[kind] = spec.eyes;
+  BA_TOP[kind] = spec.top;
+  BA_WARM[kind] = spec.warm;
+  for (const [name, box] of Object.entries(spec.parts)) {
+    baParts[name] = baPart(...box);
+    if (name.includes('Glow')) baParts[name].glow = true;
+  }
+}
+// 매 프레임 그리는 다리 · 팔의 색을 지금 단계의 빛깔로 옮긴다(구운 조각의 baTint와 같은 느낌). 밝고 어두운 정도는 그대로 둔다
+const baTones = new Map();
+function baTone(hex) {
+  if (!baSkin) return hex;
+  const key = hex + baSkin;
+  const kept = baTones.get(key);
+  if (kept) return kept;
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const skin = BA_SKINS[baSkin];
+  const from = rgb(hex);
+  const hue = rgb(skin.hue);
+  const scale = lum(from) / Math.max(1, lum(hue));
+  const dim = skin.dark ? 0.6 : 1;
+  const out = from.map((v, i) => Math.round(Math.min(255, (v * (1 - skin.k) + Math.min(255, hue[i] * scale) * skin.k + 255 * skin.lift * 0.16) * dim)));
+  const color = `rgb(${out.join(',')})`;
+  baTones.set(key, color);
+  return color;
+}
+// 다른 마을 보스 그림이 함께 쓰는 붓
+// 몸 밖에 따로 그리는 것(던진 집게 · 긴 몸 · 솟은 다리)도 그 보스의 빛깔로 그린다
+function baWithSkin(skin, draw) {
+  const was = baSkin;
+  baSkin = BA_SKINS[skin] ? skin : 0;
+  draw();
+  baSkin = was;
+}
+export const BA_KIT = Object.freeze({ withSkin: baWithSkin, tone: baTone, INK: BA_INK, ink: baInk, linear: baLinear, radial: baRadial, spike: baSpike, limb: baLimb, hash: baHash, stepAt: baStepAt, draw: baDraw });
 export function bossArtWarm(kind, skin = 0) {
   const own = BA_SKINS[skin] ? skin : 0;
   baRunSkin = own;
@@ -977,7 +1021,7 @@ export function bossArtWarm(kind, skin = 0) {
 // pose = { x, y(발밑), s(배율), time, phase2, open 0~1(입 · 등껍질 · 앞다리), roll(구르기 각), squash, lean(기울기), mode, k, crouch, alt(떠 있는 높이), white, shade }
 // eyes 0~1 = 눈이 켜진 정도(등장: 어둠 속에서 하나씩), heat = 불씨 세기(1 보통, 포효 1.6)
 // walk · go · ux · uy · reach = 걸음(baWalk), hop · sway = 걸음에 맞춘 몸의 오르내림과 흔들림(발은 땅에 남는다)
-const baPoseDefaults = { x: 0, y: 0, s: 1, time: 0, phase2: false, open: 0, roll: 0, sx: 1, sy: 1, lean: 0, mode: 'walk', k: 0, crouch: 0, alt: 0, loom: 0, white: 0, shadow: 1, eyes: 1, heat: 1, walk: 0, go: 0, ux: 0, uy: 1, reach: 0, hop: 0, sway: 0 };
+const baPoseDefaults = { x: 0, y: 0, s: 1, time: 0, phase2: false, open: 0, roll: 0, sx: 1, sy: 1, lean: 0, mode: 'walk', k: 0, crouch: 0, alt: 0, loom: 0, white: 0, shadow: 1, eyes: 1, heat: 1, walk: 0, go: 0, ux: 0, uy: 1, reach: 0, hop: 0, sway: 0, sink: 0, claw: null, bare: false, aim: 0 };
 export function baPose(over) {
   return Object.assign({}, baPoseDefaults, over);
 }
@@ -1050,7 +1094,7 @@ export function baLeapPose(e, p, t) {
 }
 // 몸 가운데(월드): 왕밤송이 = 공 가운데, 왕거미 = 배, 장수풍뎅이 = 등
 export function baCenter(kind, p, out) {
-  const cy = kind === 'kingBurr' ? BA_KING_CY : kind === 'queenSpider' ? -112 : -84;
+  const cy = baMore[kind] ? baMore[kind].cy : kind === 'kingBurr' ? BA_KING_CY : kind === 'queenSpider' ? -112 : -84;
   out.x = p.x;
   out.y = p.y + (cy * p.sy - p.hop) * p.s - p.alt;
   return out;
@@ -1076,6 +1120,14 @@ function baBeetleMove(g, p) {
   g.rotate((p.sway / 4) * 0.028);
 }
 
+// 땅속 · 물속으로 잠긴 몸(p.sink 0~1): 땅금 아래는 보이지 않는다
+function baDip(g, p, top) {
+  g.beginPath();
+  g.rect(-420, -640, 840, 646);
+  g.clip();
+  g.translate(0, p.sink * (top + 14));
+}
+
 // ① 몸(어둠 막 아래)
 export function drawBossBody(g, kind, p) {
   baSkin = BA_SKINS[p.skin] ? p.skin : 0;
@@ -1083,14 +1135,17 @@ export function drawBossBody(g, kind, p) {
   g.translate(p.x, p.y);
   g.scale(p.s, p.s);
   const lift = clamp(1 - p.alt / 420, 0.25, 1);
-  const wide = kind === 'queenSpider' ? 118 : kind === 'beetle' ? 104 : 66;
+  const more = baMore[kind];
+  const wide = more ? more.wide : kind === 'queenSpider' ? 118 : kind === 'beetle' ? 104 : 66;
   if (p.loom > 0) {
     // 하늘에서 내려오는 그림자: 떨어질수록 커지고 짙어진다
     baShadow(g, wide * (0.5 + 0.6 * p.loom), wide * 0.34 * (0.5 + 0.6 * p.loom), 0.8 + 0.9 * p.loom);
   } else if (p.shadow > 0) baShadow(g, wide * lift, wide * 0.26 * lift, p.shadow * lift);
+  if (p.sink > 0) baDip(g, p, BA_TOP[kind]);
   g.translate(0, -p.alt / p.s);
   if (p.lean) g.rotate(p.lean);
-  if (kind === 'kingBurr') {
+  if (more) more.body(g, p);
+  else if (kind === 'kingBurr') {
     const pose = p.phase2 ? 1 : 0;
     // 구르거나 뜬 동안은 발을 몸속에 넣는다
     if (Math.abs(p.roll) < 0.2 && p.alt < 40) for (const side of [-1, 1]) {
@@ -1152,6 +1207,7 @@ export function drawBossGlow(g, kind, p, heat = p.heat) {
   g.globalCompositeOperation = 'screen';
   g.translate(p.x, p.y);
   g.scale(p.s, p.s);
+  if (p.sink > 0) baDip(g, p, BA_TOP[kind]);
   g.translate(0, -p.alt / p.s);
   if (p.lean) g.rotate(p.lean);
   const core = BA_CORE[kind];
@@ -1161,7 +1217,8 @@ export function drawBossGlow(g, kind, p, heat = p.heat) {
     g.drawImage(glowSprite(color, 128), x - r, y - r, r * 2, r * 2);
     g.globalAlpha = base;
   };
-  if (kind === 'kingBurr') {
+  if (baMore[kind]) baMore[kind].glow(g, p, heat, halo);
+  else if (kind === 'kingBurr') {
     g.translate(p.sway, BA_KING_CY * p.sy - p.hop + p.crouch * 0.4);
     g.scale(p.sx, p.sy); // 눌림은 땅을 기준으로, 그다음에 구른다
     if (p.roll) g.rotate(p.roll);

@@ -9,6 +9,7 @@ import { threadShield } from './thread.js';
 
 import { webSlowAt } from './webs.js';
 import { tideSlowAt } from './tideField.js';
+import { emberBlock } from './emberMult.js';
 
 export function updatePlayer(state, dt, input) {
   const player = state.player;
@@ -50,6 +51,11 @@ export function hurtPlayer(state, cause) {
     repel(state);
     emit(state, 'threadShield', { x: player.x, y: player.y, cause });
     showRuleTip(state, 'threadShield', '실이 대신 끊어졌습니다', 2.4);
+    return true;
+  }
+  // v0.33 물방울 방패(왕집게의 능력): 방패가 대신 터진다
+  if (emberBlock(state)) {
+    player.inv = PLAYER.invulnerable;
     return true;
   }
   // 잔칫상 목도리: 쓰러질 피격 1번을 대신 맞고 날아간다.

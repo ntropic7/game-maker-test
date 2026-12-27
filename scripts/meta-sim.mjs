@@ -121,6 +121,10 @@ export const STAGES = Object.freeze({
   mid0: Object.freeze({ label: '중반 앞: 하트2·힘3·발걸음2·손놀림2·끌림1·배움1 + 특기 A2 + 봉인 2 + 주 무기 ★1', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1, specA: 2 }), seals: 2, forge: Object.freeze({ main: 1 }) }),
   mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
   late: Object.freeze({ label: '중반 뒤: 하트2·힘4·발걸음2·손놀림3·끌림1·배움2·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 3, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  // v0.33 두 마을을 번갈아 가는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 갯마을 1단계 early0 · 과수원 5단계 late2 · 갯마을 5단계 late3
+  early0: Object.freeze({ label: '한 마을 깬 뒤: 하트1·힘1·끌림1(약 750)', train: Object.freeze({ heart: 1, power: 1, reach: 1 }), seals: 0 }),
+  late2: Object.freeze({ label: '후반: 하트3·힘4·발걸음3·손놀림3·끌림2·배움3·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2(약 16,000)', train: Object.freeze({ heart: 3, power: 4, swift: 3, haste: 3, reach: 2, study: 3, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  late3: Object.freeze({ label: '후반 뒤: late2 + 힘5·등대2·특기 B2 + 주 무기 ★3(약 21,000)', train: Object.freeze({ heart: 3, power: 5, swift: 3, haste: 3, reach: 2, study: 3, beacon: 2, reroll: 1, specA: 2, specB: 2 }), seals: 2, forge: Object.freeze({ main: 3 }) }),
   end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }) }),
   'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
   // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)
@@ -485,7 +489,7 @@ export function playNight(core, api, spec) {
   const bot = core.bot.createBot(spec.form || spec.start ? { ...strategy, form: spec.form, start: spec.start } : strategy); // v0.27 form: 진화 갈래 강제('a' | 'b')
   const m = {
     windows: [], // v0.28 [시각, 종류, 고른 카드, 즉시 카드뿐인 창, 즉시 카드를 골랐나]
-    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0, carry: [], fromDrop: [] }, revives: 0, hud: null, nan: null,
+    levelAt: {}, levelBy: {}, bankedAt: {}, hits: {}, hitsAct: {}, hitsFoe: {}, ev: {}, mids: [], actAt: {}, seal: { drop: 0, join: 0, banked: [], atDawn: 0, lost: 0, carry: [], fromDrop: [] }, revives: 0, hud: null, nan: null,
     // D5 막 숨 고르기: 쉼표 목록, 막 선물 카드 수·그 뒤 처음 고른 카드, 쉼표 동안 나온 새 적(종류별)
     brk: { list: [], gifts: 0, picks: [], spawns: {} },
     // D6 부엉이 둥지: [주민, 봉인] 칸. 채기·격파로 떨굼·도망(옛 v0.20에서도 잰다)
@@ -553,6 +557,10 @@ export function playNight(core, api, spec) {
           // 막마다 잃은 하트(보스전은 따로): 어디서 쓰러지는지 손잡이를 고를 때 본다
           const where = state.boss ? 'boss' : String(state.act ?? (state.t >= ACT_AT[3] ? 3 : state.t >= ACT_AT[2] ? 2 : 1));
           m.hitsAct[where] = (m.hitsAct[where] || 0) + 1;
+          // v0.33 어느 보스와 싸우는 동안 무엇에 맞았나(field = 보스가 없을 때)
+          const mb = state.director && state.director.midboss;
+          const foe = state.boss && state.boss.state !== 'dead' ? state.boss.type : mb && !mb.dead ? mb.kind : 'field';
+          (m.hitsFoe[foe] ||= {})[e.cause] = (m.hitsFoe[foe][e.cause] || 0) + 1;
           break;
         }
         case 'midbossSpawn': m.mids.push({ kind: e.kind || 'kingBurr', id: e.id, at: r1(e.t), killedAt: null }); break;
@@ -609,7 +617,7 @@ export function playNight(core, api, spec) {
     level: s.level, levelAt: m.levelAt, levelBy: m.levelBy,
     banked: s.banked, bankedAt: m.bankedAt, goal: s.mission?.goal ?? null, missionAt: s.missionAt ?? null,
     ...(s.tide ? { tide: s.tide } : null), // v0.33 갯마을
-    kills: s.kills, heartsLost: s.heartsLost, hits: m.hits, hitsAct: m.hitsAct, byCause: { ...(s.byCause || {}) }, weapons: { ...(s.weapons || {}) },
+    kills: s.kills, heartsLost: s.heartsLost, hits: m.hits, hitsAct: m.hitsAct, hitsFoe: m.hitsFoe, byCause: { ...(s.byCause || {}) }, weapons: { ...(s.weapons || {}) },
     bossAt: s.bossAt ?? null, bossDefeatedAt: s.bossDefeatedAt ?? null, mids: m.mids,
     rank: s.rank?.grade ?? null,
     shards: { design: design.total, parts: Object.fromEntries(design.parts.map(p => [p.id, p.amount])), real: Number.isFinite(realShards) ? realShards : null, fn: fn ? fn.total : null },

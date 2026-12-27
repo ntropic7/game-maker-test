@@ -77,6 +77,6 @@ export function summonSealThieves(state, box) {
   }
   if (!owls.length) return owls;
   emit(state, 'sealThief', { x: owls[0].x, y: owls[0].y, count: owls.length, edge: edge.id, weapon: box.seal, ids: owls.map(owl => owl.id) });
-  metaSay(state, GROWTH_COPY.seal.by, 'thief', GROWTH_COPY.seal.thief, 2.6, 'danger');
+  metaSay(state, GROWTH_COPY.seal.by, 'thief', state.night.looks ? GROWTH_COPY.seal.thiefShore : GROWTH_COPY.seal.thief, 2.6, 'danger');
   return owls;
 }

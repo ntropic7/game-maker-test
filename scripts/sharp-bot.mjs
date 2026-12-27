@@ -1,8 +1,10 @@
 // 잘 피하는 시험용 봇(v0.32): 1초 앞을 내다보고 열일곱 방향 가운데 가장 덜 맞는 쪽으로 움직인다.
 // 왜: 게임에 든 봇(src/core/bot.js)은 한 밤에 하트를 9개쯤 잃는데 오너는 같은 단계에서 3개를 잃었다. 그 봇에 난이도를 맞추면
 // 오너에게는 쉽다(테스트 #11 "2단계가 오히려 더 쉽게깼다"). 어디로 갈지는 기본 봇이 고르고, 이 파일은 피하기만 바꾼다.
-// 쓰는 법: node scripts/step-balance.mjs --sharp. lag 10이 오너의 v0.31 기록(1 · 2단계 클리어, 하트 3개 잃음)에 가장 가까웠다.
+// 쓰는 법: node scripts/step-balance.mjs --sharp. lag 15가 오너의 v0.31 기록(1 · 2단계 클리어, 2단계에서 하트 3개 잃음)에 가장 가깝다:
+// v0.31 규칙에서 10틱 0.5개 · 15틱 2.4개 · 20틱 4.5개(2026-12-27, 두 단계 네 판씩). v0.32까지는 제 손이 늦는 것을 셈하지 않는 봇(steady: false, 10틱)으로 쟀다.
 import { tideHeight } from '../src/core/tideField.js';
+import { arcAt, inCone } from '../src/core/bossMoves.js';
 
 const HARMLESS = new Set(['gnawer', 'owl', 'wisp']);
 const LINEAR = new Set(['bat']); // 곧게만 나는 몹
@@ -10,7 +12,9 @@ const AHEAD = 1; // 내다보는 시간(초)
 const SAMPLES = 10;
 const DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 
-export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { every = 6, margin = 3, lag = 10 } = {}) {
+// steady(v0.33): 제 손이 늦는 만큼(lag) 지금 가던 쪽으로 더 간 자리에서 내다본다. 끄면(옛 봇) 다리 여럿이 엇갈려 쓰러지는
+// 공격 앞에서 좌우로 흔들리다 맞았다. 사람은 한쪽으로 쭉 피한다.
+export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { every = 6, margin = 3, lag = 15, steady = true } = {}) {
   const base = core.bot.createBot(strategy);
   const seen = new Map(); // 몹 id → 앞 틱의 자리(빠르기를 잰다)
   let tick = 0;
@@ -66,6 +70,15 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
       band(lane.x - (dx * lane.len) / 2, lane.y - (dy * lane.len) / 2, dx, dy, lane.len, lane.w / 2, Math.max(0, lane.go - state.t), lane.until - state.t);
     }
     if (boss && (boss.state === 'telegraph' || boss.state === 'charge')) band(boss.x, boss.y, boss.dirX, boss.dirY, boss.chargeLength || 600, boss.radius, boss.state === 'charge' ? 0 : Math.max(0, boss.timer - 0.15), 2);
+    // 장수풍뎅이 날갯바람: 쏘기 전 빨간 줄(sp.aim)이 보인다
+    if (boss && boss.sp && boss.sp.id === 'wings' && boss.sp.aim !== null) {
+      const { sp } = boss;
+      const wait = Math.max(0, sp.next - sp.t);
+      for (let i = 0; i < sp.fan; i++) {
+        const a = sp.aim + (i - (sp.fan - 1) / 2) * core.config.BOSS_SPECIAL.wings.spread;
+        band(boss.x, boss.y - 20, Math.cos(a), Math.sin(a), 420, core.config.BOSS_SPECIAL.wings.r, wait, wait + 1.4);
+      }
+    }
     const mb = state.director && state.director.midboss;
     if (mb && !mb.dead) {
       if ((mb.state === 'rollAim' || mb.state === 'roll') && mb.dirX !== undefined) band(mb.x, mb.y, mb.dirX, mb.dirY, (mb.rollLength || 340) + 30, mb.radius, mb.state === 'roll' ? 0 : 0.35, 2);
@@ -74,29 +87,69 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
     }
     // v0.33 보스 특기(core/bossMoves.js): 띠 · 휜 띠 · 틈이 있는 고리
     const rings = [];
+    const spins = [];
+    const cones = [];
+    const movers = [];
     const moves = state.moves;
     if (moves) {
-      for (const lane of moves.lanes) if (lane.run || !lane.on) band(lane.x, lane.y, lane.dx, lane.dy, lane.len, lane.half - 4, Math.max(0, lane.go - state.t - 0.05), lane.end - state.t);
+      for (const lane of moves.lanes) {
+        if (lane.spin) spins.push({ x: lane.x, y: lane.y, a: lane.a, spin: lane.spin, len: lane.len, r0: lane.r0 || 0, w: lane.half + 9 + margin, from: lane.go - state.t, to: lane.end - state.t });
+        else if (lane.run || !lane.on) band(lane.x, lane.y, lane.dx, lane.dy, lane.len, lane.half - 4, Math.max(0, lane.go - state.t - 0.05), lane.end - state.t);
+      }
+      for (const cone of moves.cones) if (!cone.on) cones.push({ cone, at: cone.go - state.t });
+      for (const mover of moves.movers) movers.push({ x: mover.x, y: mover.y, vx: Math.cos(mover.a) * mover.speed, vy: Math.sin(mover.a) * mover.speed, r: mover.r + 9 + margin, from: mover.go - state.t });
       for (const arc of moves.arcs) {
         for (let i = 0; i <= 10; i++) {
-          const a = arc.a0 + (arc.a1 - arc.a0) * (0.5 - 0.5 * Math.cos((Math.PI * i) / 10));
+          const spot = arcAt(arc, i / 10);
           const at = arc.go - state.t + (i / 10) * arc.run;
-          if (at > -0.05) discs.push({ x: arc.px + Math.cos(a) * arc.R, y: arc.py + Math.sin(a) * arc.R, r: arc.half + 9 + margin, from: at - 0.09, to: at + 0.09, w: 4 });
+          if (at > -0.05) discs.push({ x: spot.x, y: spot.y, r: arc.half + 9 + margin, from: at - 0.09, to: at + 0.09, w: 4 });
         }
       }
-      for (const ring of moves.rings) rings.push({ x: ring.x, y: ring.y, r0: ring.r0, r1: ring.r1, speed: ring.speed, half: ring.band / 2 + 6 + margin, gaps: ring.gaps, gap: ring.gap, go: ring.go - state.t });
+      for (const ring of moves.rings) rings.push({ x: ring.x, y: ring.y, r0: ring.r0, r1: ring.r1, speed: ring.speed, half: ring.band / 2 + 6 + margin, gaps: ring.gaps, gap: ring.gap, turn: ring.turn || 0, go: ring.go - state.t });
     }
-    return { foes, discs, bands, rings, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
+    return { foes, discs, bands, rings, spins, cones, movers, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
   }
 
   function cost(state, T, dir) {
     const { player } = state;
     let sum = 0;
     const out = new Set();
+    // 새 방향이 손에 닿기 전까지 가는 길(이미 정해 둔 방향들)
+    const drift = [];
+    if (steady) {
+      let dx = 0;
+      let dy = 0;
+      let at = tick;
+      let now = held;
+      for (const plan of plans) {
+        dx += now.x * speed * ((plan.at - at) / 60);
+        dy += now.y * speed * ((plan.at - at) / 60);
+        drift.push({ t: (at - tick) / 60, x: now.x, y: now.y });
+        at = plan.at;
+        now = plan.dir;
+      }
+      const left = tick + lag - at;
+      dx += now.x * speed * (left / 60);
+      dy += now.y * speed * (left / 60);
+      drift.push({ t: (at - tick) / 60, x: now.x, y: now.y });
+      drift.end = { x: dx, y: dy };
+    }
+    const late = lag / 60;
+    const place = t => {
+      if (!steady) return [player.x + dir.x * speed * t, player.y + dir.y * speed * t];
+      if (t >= late) return [player.x + drift.end.x + dir.x * speed * (t - late), player.y + drift.end.y + dir.y * speed * (t - late)];
+      let x = player.x;
+      let y = player.y;
+      for (let i = 0; i < drift.length; i++) {
+        const span = Math.max(0, Math.min(t, i + 1 < drift.length ? drift[i + 1].t : late) - drift[i].t);
+        x += drift[i].x * speed * span;
+        y += drift[i].y * speed * span;
+      }
+      return [x, y];
+    };
     for (let k = 1; k <= SAMPLES; k++) {
       const t = (k / SAMPLES) * AHEAD;
-      const px = player.x + dir.x * speed * t;
-      const py = player.y + dir.y * speed * t;
+      const [px, py] = place(t);
       const soon = 1.3 - t; // 곧 맞을수록 무겁다
       for (let i = 0; i < T.foes.length; i++) {
         const f = T.foes[i];
@@ -127,10 +180,30 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
         const d = Math.hypot(px - g.x, py - g.y);
         // 아직 안 왔으면 닿을 때쯤 틈 안에 있으려고 미리 움직인다
         const due = g.go + (d - g.r0) / g.speed;
-        if (d > g.r1 || r > d + g.half || due > 1.6) continue;
-        const a = Math.atan2(py - g.y, px - g.x);
+        const shut = g.speed < 0; // 좁아지는 고리
+        if (shut ? d > g.r0 + g.half || r < d - g.half : d > g.r1 || r > d + g.half || due > 1.6) continue;
+        const a = Math.atan2(py - g.y, px - g.x) - g.turn * Math.max(0, t - Math.max(0, g.go));
         const off = Math.min(...g.gaps.map(at => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))))) - g.gap + 12 / Math.max(40, d);
-        if (off > 0) sum += (Math.abs(d - r) < g.half ? 3 * soon : 0) + Math.min(1, (off * d) / 120) * 0.12;
+        if (off > 0) sum += (Math.abs(d - r) < g.half ? 3 * soon : 0) + Math.min(1, (off * d) / 120) * (shut ? 0.3 : 0.12);
+      }
+      for (const s of T.spins) {
+        if (t < s.from - 0.1 || t > s.to) continue;
+        const rx = px - s.x;
+        const ry = py - s.y;
+        const d = Math.hypot(rx, ry);
+        if (d > s.len + 14 || d < s.r0 - 14) continue;
+        const a = s.a + s.spin * Math.max(0, t - Math.max(0, s.from));
+        const along = rx * Math.cos(a) + ry * Math.sin(a);
+        const off = Math.abs(rx * Math.sin(a) - ry * Math.cos(a));
+        if (along > 0 && off < s.w) sum += 2.6 * soon;
+        else if (along > 0 && off < s.w + 26) sum += 0.3 * soon;
+      }
+      for (const c of T.cones) if (Math.abs(t - c.at) < 0.09 && inCone(c.cone, px, py, 10 + margin)) sum += 3.6 * soon;
+      for (const m of T.movers) {
+        const go = t - Math.max(0, m.from);
+        if (t < m.from) continue;
+        const d = Math.hypot(px - m.x - m.vx * go, py - m.y - m.vy * go) - m.r;
+        if (d < 0) sum += 2.6 * soon; else if (d < 16) sum += 0.3 * soon;
       }
       for (const b of T.bands) {
         if (t < b.from || t > b.to) continue;

@@ -8,7 +8,7 @@
 // 상태: state.tide = { phase, t, dur, level 0~1(물 높이), n(몇 번째 밀물), hit, soak, shells: [{ id, x, y, open }] }
 // 사람: villager.wet(물에 떠 있다)
 // 적: enemy.wet(물속에 있다) · enemy.wade(걸음 배율, enemies.fieldSlow가 읽는다)
-// 사건: tidePhase { phase, dur, n } · tideHit { x, y } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
+// 사건: tidePhase { phase, dur, n } · tideHit { x, y } · tideBoss { x, y, id } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
 import { ECONOMY, PLAYER, TIDE } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
@@ -83,8 +83,22 @@ function enterPhase(state, tide, phase) {
     state.stats.tide.best = Math.max(state.stats.tide.best, tide.caught);
     if (pearls) emit(state, 'tideHaul', { count: tide.caught, pearls, coins: pearls * TIDE.pearl });
   }
-  if (phase === 'low') for (const shell of tide.shells) shell.open = false;
+  if (phase === 'low') {
+    for (const shell of tide.shells) shell.open = false;
+    strandBoss(state);
+  }
   emit(state, 'tidePhase', { phase, dur: tide.dur, n: tide.n });
+}
+
+// 물이 다 빠지면 바다에서 온 보스(왕문어 · 이무기)는 갯벌에 얹혀 잠깐 힘을 못 쓴다. 왕집게는 거꾸로 물마루에 휘청인다(sweep)
+function strandBoss(state) {
+  const mb = state.director.midboss;
+  if (mb && !mb.dead && mb.sea && !mb.airborne) {
+    mb.shellStaggerUntil = state.t + TIDE.boss;
+    emit(state, 'tideBoss', { x: mb.x, y: mb.y, id: mb.id });
+  }
+  const { boss } = state;
+  if (boss && boss.sea && boss.state !== 'dead' && boss.state !== 'enter') boss.stranded = state.t + 4; // 잠겨 있으면 솟아오른 다음(boss.js)
 }
 
 // 물마루가 지나가는 띠. 물마루가 생기는 순간에는 그때까지 잠긴 바닥이 모두 든다

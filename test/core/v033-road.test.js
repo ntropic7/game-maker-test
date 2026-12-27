@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { META, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
 import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
+import { EMBER_LIST } from '../../src/core/embers.js';
 
 const run = (night, step, extra = {}) => ({ result: 'dawn', time: 580, banked: 120, night, step, character: 'pio', maxLine: 9, maxBurstKills: 9, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], wicks: 0, event: null, tipsNew: [], kinds: {}, deathCause: null, ...extra });
 const fresh = () => ({ ...defaultProfile(), tutorialDone: true });
@@ -48,7 +49,7 @@ test('새 무기와 보스 능력은 단계를 처음 깬 마을에서 한 번 �
     profile = won.profile;
   }
   assert.equal(new Set(powers).size, powers.length, '같은 능력이 두 번 열리지 않는다');
-  assert.equal(emberOptions(profile).open.length, 16);
+  assert.equal(emberOptions(profile).open.length, EMBER_LIST.length, '끝까지 깨면 모든 능력이 열려 있다');
   for (const night of ROAD) assert.deepEqual([...META.shards.stepFirst[night]].sort((a, b) => a - b), [...META.shards.stepFirst[night]], '뒤로 갈수록 많다');
 });
 

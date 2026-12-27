@@ -277,10 +277,9 @@ export const UI_EXP_ICON = { weaver: 'exp-thread', builder: 'exp-builder' };
 export const UI_EXP_CARD_ICONS = ['threadLong', 'threadSharp', 'fuseLong', 'heatFast', 'ringEmber', 'ringPull', 'spiral', 'chainEmber', 'fireLane', 'emberPouch', 'fieldTime', 'fieldPower', 'fieldCount', 'trailBurn',
   'firefly', 'orbit', 'iceField', 'zapField', 'turret', 'mine', 'totem'];
 export const UI_NIGHT_ICON = { orchard: 'tree', shore: 'boat' };
-export const UI_BOSS_ICON = { beetle: 'beetle' };
-export const UI_BOSS_NAME = { beetle: '장수풍뎅이' };
+export const UI_BOSS_ICON = { beetle: 'beetle', imugi: 'imugi' };
 // 밤마다의 보스(보스가 나오기 전 새벽 바 표식용). 코어의 밤 정의와 같다.
-export const UI_NIGHT_BOSS = { orchard: 'beetle' };
+export const UI_NIGHT_BOSS = { orchard: 'beetle', shore: 'imugi' };
 
 
 // v0.29: 그림이 있으면 그림(paintIcons.js), 부호(화살표 · 닫기 · 복사)와 옛 이름은 선 그대로

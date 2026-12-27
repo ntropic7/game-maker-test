@@ -55,11 +55,11 @@ function captiveStats(state) {
 
 // 주인 종류(사건 bossKind): 장수풍뎅이 'beetle', 그 밖은 적 kind('kingBurr' | 'queenSpider' | 포획자 'moth' 등)
 export function shellKind(owner) {
-  return owner.type === 'beetle' ? 'beetle' : owner.kind;
+  return owner.kind === 'boss' ? owner.type : owner.kind;
 }
 
 function ownerAlive(state, owner) {
-  if (owner === state.boss || owner.type === 'beetle') return owner.state !== 'dead' && owner.hp > 0;
+  if (owner === state.boss || owner.kind === 'boss') return owner.state !== 'dead' && owner.hp > 0;
   return !owner.dead;
 }
 
@@ -115,7 +115,7 @@ export function shellHit(state, owner) {
 
 // 닫힌 동안은 경직(기절·잠·얼음, 장수풍뎅이는 등대 휘청임)을 받지 않는다. 깨질 때의 경직(shellStaggerUntil)은 깨진 뒤라 따로 산다.
 function guardStagger(state, owner) {
-  if (owner.type === 'beetle') {
+  if (owner.kind === 'boss') {
     owner.stagger = 0;
     return;
   }
@@ -199,7 +199,7 @@ export function breakShell(state, owner) {
   shell.reopenAt = state.t + SHELL.recloseGap;
   shellStats(state).broken += 1;
   const damage = owner.maxHp * SHELL.breakDamage;
-  if (owner.type === 'beetle') owner.stagger = Math.max(owner.stagger || 0, SHELL.stagger);
+  if (owner.kind === 'boss') owner.stagger = Math.max(owner.stagger || 0, SHELL.stagger);
   else if (owner.midboss) {
     // 중간 보스는 기절 상한(MIDBOSS.stunCap)이 있어 따로 센다(midboss.js가 이 동안 패턴을 끊고 멈춘다)
     owner.shellStaggerUntil = state.t + SHELL.stagger;

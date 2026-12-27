@@ -125,7 +125,7 @@ test('v0.23 수치 계약: 껍데기 문턱이 비었다 · 장면표에 작은 
   assert.ok(NIGHT_BEATS.elites.every(elite => !elite.captor), '과수원 우두머리에 포획자 없음');
   assert.deepEqual(NIGHT_BEATS.elites[0].kinds, ['moth'], '1:30 우두머리는 큰 나방 그대로');
   assert.deepEqual([CAPTIVES.cages, CAPTIVES.perCage], [3, 3]);
-  assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang' });
+  assert.deepEqual({ ...CAPTIVES.named }, { kingBurr: 'moru', queenSpider: 'rang', kingCrab: 'moru', kingOcto: 'rang' });
   assert.deepEqual([...TEACH_STAGES], ['rescue', 'bank', 'infuse', 'card', 'boss']);
   assert.equal(GROWTH_COPY.v22.tutorial.captor, undefined, '작가 묶음에도 captor 단계가 없다');
   // v0.23 밸런스(docs/qa/afterlight-v023-balance.md): 껍데기 깨기(최대 체력 12% × 3)와 닫힌 동안 ×0.2가 빠진 만큼 다시 맞춘 보스 체력

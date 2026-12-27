@@ -8,7 +8,8 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { caBloom, caFlames } from './castArt.js';
 import { eaBeams, eaGlow } from './emberArt.js';
 import { liRing } from './lightArt.js';
-import { pwArrow, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPlane, pwRise, pwWarm } from './powerArt.js';
+import { pwArrow, pwBubble, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPearl, pwPlane, pwRise, pwSplash, pwSwirl, pwWake, pwWarm } from './powerArt.js';
+import { emberPearls } from '../core/emberMult.js';
 import { vxPalette } from './vfxArt.js';
 import { EMBER_POWERS } from '../core/config.js';
 
@@ -19,7 +20,7 @@ const EF_HIT = Object.freeze({
   posts: Object.freeze({ color: 'flame', size: 0.86, power: 0.6, dust: 3 }),
   friend: Object.freeze({ color: 'light', size: 0.76, power: 0.5, dust: 2 }),
 });
-const EF_LOOK = Object.freeze({ walker: Object.freeze({ dur: 0.55 }), popup: Object.freeze({ dur: 0.72 }) });
+const EF_LOOK = Object.freeze({ walker: Object.freeze({ dur: 0.55 }), popup: Object.freeze({ dur: 0.72 }), surf: Object.freeze({ dur: 0.6, sea: true }), guard: Object.freeze({ dur: 0.55, sea: true }), swirl: Object.freeze({ dur: 0.5, sea: true }) });
 const EF_LIGHT = vxPalette('light');
 
 export function createEmberFx({ ctx, camera, particles, strikes }) {
@@ -47,7 +48,8 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
         if (hit) strikes.strike(event.x, event.y, event.r * hit.size, hit.color, hit);
         else {
           burst(event.kind, event.x, event.y, event.r);
-          if (event.kind === 'walker') addTrauma(camera, 0.06);
+          if (EF_LOOK[event.kind].sea) addTrauma(camera, event.kind === 'swirl' ? 0.05 : 0.11);
+          else if (event.kind === 'walker') addTrauma(camera, 0.06);
           else if (isOnScreen(camera, event.x, event.y, 40)) addTrauma(camera, 0.045);
         }
         return true;
@@ -75,6 +77,10 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
         addFlash(camera, 0.22, '#ffe2ac');
         particles.burst(event.x, event.y - 14, 18, { kind: 'spark', speed: 260, life: 0.7, size: 3, color: '#ffd888', gravity: -40 });
         return true;
+      case 'emberGuard': // 물방울 방패가 다시 생겼다
+        particles.burst(event.x, event.y - 18, 7, { kind: 'spark', speed: 90, life: 0.4, size: 2.4, color: '#c9f2ff', gravity: -50 });
+        return true;
+      case 'emberSwirl':
       case 'emberReady':
         return true;
       default:
@@ -113,7 +119,14 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
   // 인물 아래: 끈끈이(땅에 눌어붙어 있어야 밟는 것으로 보인다)
   function drawUnder(state) {
     const embers = state.embers;
-    if (!embers || !embers.on || !embers.ready || !embers.on.webs) return;
+    if (!embers || !embers.on || !embers.ready) return;
+    const { swirl } = embers;
+    if (embers.on.swirl && swirl.on && isOnScreen(camera, swirl.x, swirl.y, swirl.r + 10)) {
+      const k = clamp(swirl.t / 0.25, 0, 1);
+      pwSwirl(ctx, swirl.x, swirl.y, swirl.r * (0.5 + 0.5 * easeOutCubic(k)), clock, 0.9 * k * clamp((embers.on.swirl.dur - swirl.t) / 0.2, 0.3, 1));
+    }
+    if (embers.on.surf && state.player.moving) pwWake(ctx, state.player.x, state.player.y, Math.atan2(state.player.vy, state.player.vx), embers.surf.k, clock);
+    if (!embers.on.webs) return;
     for (const w of embers.webs) {
       if (!isOnScreen(camera, w.x, w.y, w.r + 10)) continue;
       pwGoo(ctx, w.x, w.y, w.r * 0.92, 0.85 * clamp((w.life - w.t) / 0.8, 0, 1), w.id, easeOutCubic(clamp(w.t / 0.2, 0, 1)));
@@ -126,7 +139,7 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
       const b = bursts[i];
       const k = 1 - b.t / b.dur;
       const dim = b.kind === 'walker' ? 0.3 : 1;
-      lighting.add(b.x, b.y, b.r * 1.5, 0.85 * k * dim, EF_LIGHT[2], 0.35 * k * dim);
+      lighting.add(b.x, b.y, b.r * 1.5, 0.85 * k * dim, EF_LOOK[b.kind].sea ? '#7fdcff' : EF_LIGHT[2], 0.35 * k * dim);
       used++;
     }
     if (!embers || !embers.on || !embers.ready) return;
@@ -140,6 +153,7 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
       }
     }
     if (embers.roller) lighting.add(embers.roller.x, embers.roller.y, 92, 0.9, '#ff9a4a', 0.35);
+    if (embers.swirl.on) lighting.add(embers.swirl.x, embers.swirl.y, embers.swirl.r * 1.3, 0.8, '#7fdcff', 0.24);
     if (state.t < embers.walkUntil) lighting.add(pl.x, pl.y - 12, 235, 0.9, '#ffe0a0', 0.16);
     if (embers.fire.r > 1) lighting.add(pl.x, pl.y, embers.fire.r * 1.5, 0.95, '#ff9a4a', 0.3);
     if (crowdK > 0.05) lighting.add(pl.x, pl.y - 8, 70 + 90 * crowdK, 0.8 * crowdK, '#ffb04a', 0.28);
@@ -178,6 +192,22 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
       }
     }
     if (on.stand) pwHearth(ctx, pl.x, pl.y + 4, embers.fire.r, clock, 0.95);
+    if (on.pearl) {
+      // 주운 만큼 알이 늘어나는 목걸이가 허리를 돈다
+      const k = Math.min(1, (emberPearls(state) * on.pearl.per) / on.pearl.max);
+      const n = k > 0 ? 1 + Math.round(k * 7) : 0;
+      for (let i = 0; i < n; i++) {
+        const a = clock * 1.1 + (i / n) * TAU;
+        pwPearl(ctx, pl.x + Math.cos(a) * 24, pl.y - 15 + Math.sin(a) * 8, 2.9);
+      }
+    }
+    if (on.guard) {
+      const { guard } = embers;
+      const left = guard.up ? 0 : guard.at - state.t;
+      // 다시 생기기 3초 전부터 작게 부풀어 올라온다
+      if (guard.up) pwBubble(ctx, pl.x, pl.y - 19, 33, clock, 0.95);
+      else if (left < 3) pwBubble(ctx, pl.x, pl.y - 19, 33 * (1 - left / 3), clock, 0.4);
+    }
     if (on.posts) {
       for (const lt of state.lanterns) {
         if (!lt.lit || !isOnScreen(camera, lt.x, lt.y - 30, 50)) continue;
@@ -276,7 +306,8 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
     for (const b of bursts) {
       if (!isOnScreen(camera, b.x, b.y, b.r + 20)) continue;
       const k = b.t / b.dur;
-      if (b.kind === 'popup') caBloom(ctx, b.x, b.y, b.r * 0.9, k, b.seed % 2 ? 'flame' : 'light', b.seed);
+      if (EF_LOOK[b.kind].sea) pwSplash(ctx, b.x, b.y, b.r, k, b.seed);
+      else if (b.kind === 'popup') caBloom(ctx, b.x, b.y, b.r * 0.9, k, b.seed % 2 ? 'flame' : 'light', b.seed);
       else liRing(ctx, b.x, b.y, b.r * (0.24 + 0.76 * easeOutCubic(k)), b.r * 0.2 * (1 - k) + 2, EF_LIGHT, (1 - k) * 0.85);
     }
   }

@@ -42,6 +42,7 @@ const RX_ICE_BODY = { // v0.29 새 몸 크기(mobArt)
   hopper: [16, 52, 42], bat: [25, 60, 44], starbug: [22, 54, 50], spiderEgg: [18, 34, 44],
   spider: [17, 48, 36], spiderling: [7, 22, 16], wisp: [28, 36, 46], boar: [24, 66, 48], queenSpider: [46, 124, 92],
   crab: [14, 50, 36], skipper: [14, 56, 38], hermit: [28, 88, 66], starfish: [16, 42, 40], clam: [17, 54, 48], gull: [30, 60, 44], octo: [19, 58, 44], jelly: [24, 42, 48], mantis: [20, 78, 46],
+  kingCrab: [80, 196, 124], kingOcto: [84, 168, 186],
 };
 function rxBodyScale(e) {
   return e.elite ? 1.6 : 1;
@@ -1613,7 +1614,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     for (const e of state.enemies) {
       if (!(e.frozenUntil > now) || e.dead) continue;
       if (!isOnScreen(camera, e.x, e.y, 40)) continue;
-      const shell = rxIceShell(e.kind, cracked);
+      const shell = rxIceShell(mobArtOf(e), cracked);
       const left = e.frozenUntil - now;
       const age = dur - left;
       const bs = rxBodyScale(e);

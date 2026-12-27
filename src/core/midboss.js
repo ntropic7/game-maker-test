@@ -9,7 +9,7 @@
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
 // v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
-import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL } from './config.js';
+import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL, SHORE_BOSS } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit } from './run.js';
@@ -18,9 +18,18 @@ import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
 import { deepScale, stepInfo } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
+import { crabFields, crabInterrupt, crabStep, octoFields, octoInterrupt, octoPhase2, octoStep } from './shoreBoss.js';
+import { bmRunway, clearMoves } from './bossMoves.js';
 import { shellStaggered } from './captives.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
 import { bossTitle, castShadows, specialCancel, specialEnd, specialStep, specialTry, specialWait } from './bossSpecial.js';
+
+// 패턴을 따로 둔 보스: spec = 수치(등장 자리 · 2단계 문턱), fields = 처음 칸, step = 한 틱, leap = 2단계 내려찍기를 하나. 여기 없으면 왕밤송이다
+const MB_KINDS = Object.freeze({
+  queenSpider: Object.freeze({ spec: MIDBOSS.queenSpider, fields: queenSpawnFields, step: queenStep, phase2: queenPhase2, interrupt: queenInterrupt, leap: true }),
+  kingCrab: Object.freeze({ spec: SHORE_BOSS.kingCrab, fields: crabFields, step: crabStep, interrupt: crabInterrupt, leap: true }),
+  kingOcto: Object.freeze({ spec: SHORE_BOSS.kingOcto, fields: octoFields, step: octoStep, phase2: octoPhase2, interrupt: octoInterrupt, leap: false }),
+});
 
 // v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
 export function midbossPace(mb) {
@@ -33,9 +42,9 @@ export function midbossAlive(state) {
   return Boolean(mb && !mb.dead);
 }
 
-// v0.21 종류별 수치: 왕밤송이는 MIDBOSS 위 칸(옛 소비자 그대로), 왕거미는 MIDBOSS.queenSpider
+// v0.21 종류별 수치: 왕밤송이는 MIDBOSS 위 칸(옛 소비자 그대로), 나머지는 MB_KINDS
 export function midbossSpec(kind) {
-  return kind === 'queenSpider' ? MIDBOSS.queenSpider : MIDBOSS;
+  return MB_KINDS[kind] ? MB_KINDS[kind].spec : MIDBOSS;
 }
 
 // 이름: 왕밤송이 MIDBOSS.name, 새 종류는 작가 문장(GROWTH_COPY.enemies)
@@ -74,7 +83,7 @@ export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale 
     }
   }
   const name = guest ? midbossName(kind) : bossTitle(stepInfo(state).n, midbossName(kind)); // v0.33 단계마다 이름과 몸 빛깔이 다르다
-  const own = kind === 'queenSpider' ? queenSpawnFields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
+  const own = MB_KINDS[kind] ? MB_KINDS[kind].fields() : { novaCd: MIDBOSS.novaFirst, chargeCd: MIDBOSS.chargeFirst, spiralCd: MIDBOSS.spiralFirst, spiralAngle: 0 };
   const enemy = spawnEnemy(state, kind, x, y, {
     midboss: true,
     ...(guest ? { guest } : null),
@@ -124,11 +133,11 @@ export function updateMidboss(state, dt) {
   mb.kvy = 0;
   if (mb.sleep > 0) mb.sleep = Math.min(MIDBOSS.stunCap, Math.max(0, mb.sleep - dt));
   if (mb.frozenUntil > state.t + MIDBOSS.stunCap) mb.frozenUntil = state.t + MIDBOSS.stunCap;
-  const queen = mb.kind === 'queenSpider';
+  const own = MB_KINDS[mb.kind];
   if (!mb.phase2 && mb.hp > 0 && mb.hp <= mb.maxHp * midbossSpec(mb.kind).phase2At) {
     mb.phase2 = true;
-    if (queen) queenPhase2(state, mb);
-    else mb.spiralCd = MIDBOSS.spiralFirst;
+    if (!own) mb.spiralCd = MIDBOSS.spiralFirst;
+    else if (own.phase2) own.phase2(state, mb);
     emit(state, 'midbossPhase2', { x: mb.x, y: mb.y, id: mb.id, kind: mb.kind });
   }
   if (mb.state !== 'enter') specialWait(mb, dt, midbossPace(mb));
@@ -155,16 +164,17 @@ export function updateMidboss(state, dt) {
     holdMidboss(mb);
     return;
   }
-  if (state.night.acts) leapWait(mb, dt, midbossPace(mb));
-  if (isLeaping(mb) || (state.night.acts && mb.state === 'walk' && leapStart(state, mb))) {
+  const leaps = state.night.acts && (!own || own.leap);
+  if (leaps) leapWait(mb, dt, midbossPace(mb));
+  if (isLeaping(mb) || (leaps && mb.state === 'walk' && leapStart(state, mb))) {
     leapStep(state, mb, dt);
     holdMidboss(mb);
     return;
   }
   const { player } = state;
-  // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
-  if (queen) {
-    queenStep(state, mb, dt);
+  // v0.21 왕거미 · v0.33 왕집게 · 왕문어: 패턴은 제 파일(몸통 접촉·자리 고정은 아래 같은 길)
+  if (own) {
+    own.step(state, mb, dt);
     midbossTouch(state, mb);
     holdMidboss(mb);
     return;
@@ -266,7 +276,7 @@ export function updateMidboss(state, dt) {
 
 // 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
 function midbossTouch(state, mb) {
-  if (mb.state === 'enter' || mb.state === 'roll' || mb.airborne) return;
+  if (mb.state === 'enter' || mb.state === 'roll' || mb.state === 'dash' || mb.airborne) return; // 달리는 몸은 그 띠가 맞힌다
   const { player } = state;
   const r = mb.radius + PLAYER.hurtRadius;
   if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);
@@ -349,7 +359,7 @@ function endMidbossSpecial(mb) {
 function beginMidbossRoll(state, mb, dirX, dirY, telegraph = MIDBOSS.chargeTelegraph) {
   const { world } = state;
   const full = MIDBOSS.chargeSpeed * MIDBOSS.chargeTime;
-  const room = midbossRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
+  const room = bmRunway(mb.x, mb.y, dirX, dirY, world, mb.radius);
   mb.dirX = dirX;
   mb.dirY = dirY;
   mb.rollLength = Math.max(0, Math.min(full, room));
@@ -362,16 +372,6 @@ function beginMidbossRoll(state, mb, dirX, dirY, telegraph = MIDBOSS.chargeTeleg
   return true;
 }
 
-// (x, y)에서 (dx, dy) 방향으로 맵 안(반지름 r 여유)에 머물 수 있는 거리
-function midbossRunway(x, y, dx, dy, world, r) {
-  let t = Infinity;
-  if (dx > 1e-6) t = Math.min(t, (world.width - r - x) / dx);
-  else if (dx < -1e-6) t = Math.min(t, (r - x) / dx);
-  if (dy > 1e-6) t = Math.min(t, (world.height - r - y) / dy);
-  else if (dy < -1e-6) t = Math.min(t, (r - y) / dy);
-  return Math.max(0, t);
-}
-
 // 하던 패턴을 끊고 걷기로 돌린다(기절·껍데기 경직 공통)
 function interruptMidboss(state, mb) {
   if (mb.state === 'walk' || mb.state === 'enter') return;
@@ -381,7 +381,11 @@ function interruptMidboss(state, mb) {
   endMidbossSpecial(mb);
   mb.leap = null;
   if (mb.state === 'leapCrouch') mb.leapCd = Math.max(mb.leapCd, 1.5);
-  if (mb.kind === 'queenSpider') queenInterrupt(state, mb);
+  const own = MB_KINDS[mb.kind];
+  if (own) {
+    clearMoves(state, mb.id);
+    own.interrupt(state, mb);
+  }
   setMidbossState(mb, 'walk', 0);
 }
 

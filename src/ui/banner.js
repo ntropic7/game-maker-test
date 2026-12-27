@@ -1,17 +1,17 @@
 // 맡기기 배너 문구(순수 함수). DOM은 ui.js가 그린다.
 // v0.28(오너 테스트 #8): 숫자와 이름만 남긴다. 보통은 "+5명"(뒤에 하트 · 등대 회복 칩), 큰 것은 "대폭발" + "주민 9 · 적 18"
 // v0.21: 막 전환 큰 글씨(actChange · actBreak) 글도 여기 둔다(부엉이 둥지 방향은 캔버스 sealFx가 가장자리 배지로 그린다).
-import { GROWTH_COPY } from '../core/growthCopy.js';
+import { GROWTH_COPY, actSubOf } from '../core/growthCopy.js';
 
 // ── v0.21 막 전환 큰 글씨: 가운데 "2막" + 아래 "달밤"(작가 글 GROWTH_COPY.acts[n].banner를 " · "에서 나눈다). 2초 ──
 export const UI_ACT_BANNER_MS = 2000;
-export function uiActBannerModel(event) {
+export function uiActBannerModel(event, night = 'orchard') {
   const act = Math.max(1, Math.round(Number(event && event.act) || 1));
   const copy = GROWTH_COPY.acts[act] || null;
   const banner = (copy && copy.banner) || `${act}막${event && event.name ? ` · ${event.name}` : ''}`;
   const cut = banner.indexOf(' · ');
   const big = cut >= 0 ? banner.slice(0, cut) : banner;
-  const sub = cut >= 0 ? banner.slice(cut + 3) : (copy && copy.sub) || '';
+  const sub = cut >= 0 ? banner.slice(cut + 3) : actSubOf(act, night) || '';
   return { act, big, sub, label: banner, ms: UI_ACT_BANNER_MS };
 }
 

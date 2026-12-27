@@ -1184,7 +1184,7 @@ test('하네스 도감(v0.28): 도감 줄 → 진화 168칸(무기 28 × 속성 
         els: [...block('evolutions').querySelectorAll('.kx-row')].every(li => li.querySelectorAll('.kx-els > *').length === 6), on: block('evolutions').querySelectorAll('.kx-els > .on').length,
         items: block('items').querySelectorAll('.kb-tile').length, itemsOn: block('items').querySelectorAll('.kb-tile:not(.unseen)').length,
         mon: lit('monsters').map(el => [el.querySelector('.cx-text b').textContent.trim(), ...[...el.querySelectorAll('.cx-what, .cx-how')].map(x => x.textContent.trim())]),
-        monRest: rest('monsters') && [rest('monsters').querySelectorAll('i').length, rest('monsters').getAttribute('aria-label')],
+        monRest: [...block('monsters').querySelectorAll('.kx-group')].map(box => { const left = box.querySelector('.cx-rest'); return [box.dataset.village, box.querySelector('.cx-char').textContent, left.querySelectorAll('i').length, left.getAttribute('aria-label')]; }),
         rules: lit('rules').map(el => [el.dataset.meet, el.querySelector('.cx-what').textContent.trim()]),
         ruleRest: rest('rules') && rest('rules').querySelectorAll('i').length,
         records: document.querySelector('#codex .records')?.textContent.replace(/\s+/g, ' ') || '', text: document.querySelector('#codex').innerText,
@@ -1197,10 +1197,15 @@ test('하네스 도감(v0.28): 도감 줄 → 진화 168칸(무기 28 × 속성 
     const { uiMeetCard } = await import('../src/ui/meetCards.js');
     const words = id => { const c = uiMeetCard(id); return [c.name, c.what, c.how].filter(Boolean); };
     assert.deepEqual(info.mon, [words('moth'), words('gnawer')]);
-    assert.deepEqual(info.monRest, [17, '못 본 것 17']);
+    // v0.33 몬스터는 마을마다 묶는다: 못 본 수가 마을별로 보인다
+    const { MONSTER_GROUPS, nightName } = await import('../src/save.js');
+    assert.deepEqual(info.monRest, MONSTER_GROUPS.map(({ id, kinds }) => {
+      const met = kinds.filter(kind => kind === 'moth' || kind === 'gnawer').length;
+      return [id, `${id === 'any' ? '모든 마을' : nightName(id)} ${met}/${kinds.length}`, kinds.length - met, `못 본 것 ${kinds.length - met}`];
+    }));
     // 규칙과 물건: 판을 해 봤으면 사람 · 맡기기 · 구조 목표, 금빛을 봤으면 대폭발. 나머지는 칩
     assert.deepEqual(info.rules, ['lost', 'bank', 'goal', 'gold'].map(id => [id, uiMeetCard(id).what]));
-    assert.equal(info.ruleRest, 11);
+    assert.equal(info.ruleRest, 12);
     assert.match(info.records, /4:51 ?최단 클리어/);
     assert.match(info.records, /3번 ?최다 대폭발/);
     assert.match(info.records, /×40 ?최대 폭발/);
@@ -2552,11 +2557,12 @@ test('순수 함수(v0.21): 글틀 채우기(조사) · 막 큰 글씨 · 결과
   assert.equal(uiFill('모르는 {열쇠}는 그대로', {}), '모르는 {열쇠}는 그대로');
   // 막 큰 글씨: v0.28 큰 글씨 "2막" · 작은 글씨는 그 막에 새로 나오는 적, 2초
   assert.deepEqual(uiActBannerModel({ act: 2, name: '2막' }), { act: 2, big: '2막', sub: '거미 등장', label: '2막', ms: 2000 });
-  assert.equal(uiActBannerModel({ act: 3 }).sub, GROWTH_COPY.acts[3].sub);
+  assert.equal(uiActBannerModel({ act: 3 }).sub, GROWTH_COPY.acts[3].sub.orchard);
+  assert.equal(uiActBannerModel({ act: 2 }, 'shore').sub, GROWTH_COPY.acts[2].sub.shore);
   // 부엉이 둥지 방향은 캔버스(sealFx 가장자리 배지)가 그린다: UI 쪽 계산은 없앴다(겹쳐 그리지 않게)
   assert.equal(banner.uiEdgeArrow, undefined);
   // 못 연 무기 보이기(옛 가방): 찾음 → 이름 + 어디서 여나 · 못 찾은 전설 → 그림자 "???"
-  assert.deepEqual(uiSealedLook('milkyway', false), { found: false, legend: true, secret: true, name: '???', word: '미발견', line: '장수풍뎅이를 잡으면 나옵니다' });
+  assert.deepEqual(uiSealedLook('milkyway', false), { found: false, legend: true, secret: true, name: '???', word: '미발견', line: '마지막 보스를 잡으면 나옵니다' });
   assert.deepEqual([uiSealedLook('milkyway', true).name, uiSealedLook('milkyway', true).line], ['은하수', '대장간에서 해금']);
   // 가방 줄 무기 칸 넷(WEAPON_SLOTS): 가진 무기 → 열린 무기 → 봉인 차례로 고르고, 보이는 순서는 무기 차례 그대로
   const w5 = (levels, sealed) => ['split', 'firefly', 'orbit', 'meteor', 'milkyway'].map((id, i) => ({ id, level: levels[i], sealed: sealed.includes(id) }));
@@ -2593,9 +2599,10 @@ test('순수 함수(v0.21): 글틀 채우기(조사) · 막 큰 글씨 · 결과
   assert.equal(uiNextGoal({ ...fallen2, items: { gong: 3, split: 2 }, byWeapon: { gong: { dmg: 90 }, split: { dmg: 10 } } }, { profile: prof({ shards: 200 }) }, gOf()), '대장간에서 징 강화 가능!');
   assert.equal(uiNextGoal(fallen2, { profile: prof({ shards: 3000, weapons: { pio: { found: ['milkyway'], open: [] } } }) }, gOf()), '대장간에서 은하수 해금 가능!');
   assert.equal(uiNextGoal(fallen2, { profile: prof({ shards: 150 }) }, gOf()), GROWTH_COPY.result.next.train);
-  assert.equal(uiNextGoal(fallen2, { profile: prof({ shards: 0 }) }, gOf()), GROWTH_COPY.result.next.act2);
-  assert.equal(uiNextGoal({ ...fallen2, act: 3, bossAt: 540 }, { profile: prof({ shards: 0 }) }, gOf()), GROWTH_COPY.result.next.boss);
-  assert.equal(uiNextGoal({ ...fallen2, act: 1 }, { profile: prof({ shards: 0 }) }, gOf()), GROWTH_COPY.result.next.act1);
+  assert.equal(uiNextGoal(fallen2, { profile: prof({ shards: 0 }) }, gOf()), '왕거미를 잡으면 3막으로 넘어갑니다');
+  assert.equal(uiNextGoal({ ...fallen2, night: 'shore' }, { profile: prof({ shards: 0 }) }, gOf()), '왕문어를 잡으면 3막으로 넘어갑니다', '그 마을의 보스 이름');
+  assert.equal(uiNextGoal({ ...fallen2, act: 3, bossAt: 540 }, { profile: prof({ shards: 0 }) }, gOf()), '장수풍뎅이만 잡으면 클리어!');
+  assert.equal(uiNextGoal({ ...fallen2, act: 1 }, { profile: prof({ shards: 0 }) }, gOf()), '왕밤송이를 잡으면 2막으로 넘어갑니다');
   // 특기 묶음: 캐릭터 id로 시작하는 특기 · 그 밖은 공통
   assert.deepEqual(['heart', 'power', 'pioRate', 'daolField', 'dodamExtra'].map(uiTrainGroupOf), ['common', 'common', 'pio', 'daol', 'dodam']);
   // 성장 계약(stub 또는 core-m): 다음 비용 · 사기(새 프로필) · 해방 · 살 수 있는 수
@@ -4233,7 +4240,7 @@ for (const [width, height] of [[411, 829], [749, 702]]) {
       await page.click('#start-btn');
       await page.waitForSelector('#story');
       const first = (await storyPage(page)).after;
-      assert.match(first.tag, /^2단계 /);
+      assert.equal(first.tag, '과수원 2단계');
       assert.equal(first.next, '다음');
       assert.equal((await storyPage(page, true)).after.next, '출동');
       await page.click('#story-next');
