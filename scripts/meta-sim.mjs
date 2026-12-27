@@ -465,7 +465,7 @@ export function playNight(core, api, spec) {
   const { startNight, stepNight, drainEvents, chooseCard, claimChest, runSummary, hudSnapshot, STEP } = core.sim;
   const C = CHARS[spec.char];
   const first = Boolean(spec.firstNight);
-  const options = { seed: spec.seed, night: 'orchard', firstNight: first, event: first ? null : spec.event ?? null, slot80: spec.slot80 || 'dodam', experiment: first ? null : C.experiment, difficulty: spec.difficulty || 'normal' };
+  const options = { seed: spec.seed, night: spec.night || 'orchard', firstNight: first, event: first ? null : spec.event ?? null, slot80: spec.slot80 || 'dodam', experiment: first ? null : C.experiment, difficulty: spec.difficulty || 'normal' };
   if (spec.meta) options.meta = spec.meta;
   if (spec.step) options.step = spec.step;
   if (spec.embers !== undefined) options.embers = first ? null : spec.embers;
@@ -608,6 +608,7 @@ export function playNight(core, api, spec) {
     act: s.act ?? state.act ?? null, actEst: s.time >= ACT_AT[3] ? 3 : s.time >= ACT_AT[2] ? 2 : 1, actAt: m.actAt,
     level: s.level, levelAt: m.levelAt, levelBy: m.levelBy,
     banked: s.banked, bankedAt: m.bankedAt, goal: s.mission?.goal ?? null, missionAt: s.missionAt ?? null,
+    ...(s.tide ? { tide: s.tide } : null), // v0.33 갯마을
     kills: s.kills, heartsLost: s.heartsLost, hits: m.hits, hitsAct: m.hitsAct, byCause: { ...(s.byCause || {}) }, weapons: { ...(s.weapons || {}) },
     bossAt: s.bossAt ?? null, bossDefeatedAt: s.bossDefeatedAt ?? null, mids: m.mids,
     rank: s.rank?.grade ?? null,

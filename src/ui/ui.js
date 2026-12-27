@@ -263,6 +263,9 @@ const uiFocus = el => {
   try { if (el) el.focus({ preventScroll: true }); } catch { /* 포커스 실패는 무시 */ }
 };
 
+// v0.33 물때 칸의 이름과 색
+const UI_TIDE = Object.freeze({ low: ['썰물', 'low'], warn: ['곧 밀물', 'soon'], wave: ['밀물', 'high'], high: ['밀물', 'high'], ebb: ['썰물', 'low'] });
+
 export function createUI(root, handlers) {
   root.insertAdjacentHTML('beforeend', `
     <div class="hud" id="hud" hidden>
@@ -320,6 +323,7 @@ export function createUI(root, handlers) {
         <span class="boss-icon" id="boss-icon">${icon('beetle')}</span><span class="boss-name" id="boss-name" aria-hidden="true"></span><i><em id="boss-fill"></em></i>
         <span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
       </div>
+      <div class="tide-chip" id="tide-chip" role="img" aria-label="" hidden><i class="tc-ring" aria-hidden="true">${icon('tide')}</i><span class="tc-text" aria-hidden="true"></span><b class="tc-left" aria-hidden="true"></b></div>
       <div class="objective" id="objective" role="status" aria-live="polite" aria-atomic="true" hidden><i class="obj-icon" aria-hidden="true"></i><span class="obj-text"></span></div>
       <div class="quest" id="quest" role="status" hidden><div class="q-top" aria-hidden="true"><i class="q-icon"></i><b class="q-title"></b><span class="q-count"></span><span class="q-left"></span></div><div class="q-reward" aria-hidden="true"></div><i class="q-bar" aria-hidden="true"><em id="quest-fill"></em></i></div>
       <div class="hint" id="hint" aria-live="polite" hidden></div>
@@ -949,6 +953,22 @@ export function createUI(root, handlers) {
     } else if (run.chestKey !== null) {
       hideChest();
     }
+
+    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다
+    const tide = s.tide && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.tide : null;
+    const tideLeft = tide ? Math.ceil(tide.left) : 0;
+    set('tide', tide ? `${tide.phase}|${tideLeft}` : '', (value, before) => {
+      const el = $('#tide-chip');
+      el.hidden = !tide;
+      if (!tide) return;
+      const [name, tone] = UI_TIDE[tide.phase];
+      el.className = `tide-chip ${tone}`;
+      el.querySelector('.tc-text').textContent = name;
+      el.querySelector('.tc-left').textContent = tide.phase === 'wave' || tide.phase === 'ebb' ? '' : String(tideLeft);
+      el.style.setProperty('--k', String(1 - Math.min(1, tide.k)));
+      el.setAttribute('aria-label', `${name} ${tideLeft}초`);
+      if (before && before.split('|')[0] !== tide.phase) uiRestart(el, 'turn');
+    });
 
     // v0.23 지금 할 일(hud.objective { key, text, tone, icon }: main.js가 core/objective.js로 고르고 1초 안에 흔들리지 않게 고른다).
     // 위쪽 HUD 아래 고정 자리에 한 줄. 바뀔 때만 다시 그리고(깜빡임 없음), 힌트 · 띠 · 이름표는 그 아래로 내려간다(.hud.obj-on → --band)

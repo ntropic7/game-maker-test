@@ -8,6 +8,7 @@
 // 성능: 사건 연출은 고정 크기 풀(슬롯 재사용)에 담고, 눈송이·얼음 껍질·불꽃·종이 등은 한 번 구운 캔버스를 drawImage로 그린다.
 //   색은 고정 문자열 + globalAlpha로 바꿔 프레임마다 문자열·객체를 새로 만들지 않는다. 바쁠 때(busy) 입자 수를 줄인다.
 import { BUILDER, DAOL_WEAPONS } from '../core/config.js';
+import { mobArtOf } from './mobArt.js';
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, isOnScreen } from './camera.js';
@@ -40,6 +41,7 @@ const RX_ICE_BODY = { // v0.29 새 몸 크기(mobArt)
   gnawer: [16, 42, 32], burr: [19, 46, 44], apple: [19, 38, 40], worm: [7, 24, 16], owl: [30, 46, 42], kingBurr: [38, 86, 82],
   hopper: [16, 52, 42], bat: [25, 60, 44], starbug: [22, 54, 50], spiderEgg: [18, 34, 44],
   spider: [17, 48, 36], spiderling: [7, 22, 16], wisp: [28, 36, 46], boar: [24, 66, 48], queenSpider: [46, 124, 92],
+  crab: [14, 50, 36], skipper: [14, 56, 38], hermit: [28, 88, 66], starfish: [16, 42, 40], clam: [17, 54, 48], gull: [30, 60, 44], octo: [19, 58, 44], jelly: [24, 42, 48], mantis: [20, 78, 46],
 };
 function rxBodyScale(e) {
   return e.elite ? 1.6 : 1;
@@ -729,7 +731,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
       if (m >= 24) break;
       if (!(e.frozenUntil > state.t) || e.frozenUntil - state.t < dur - 0.12) continue;
       m++;
-      const body = RX_ICE_BODY[e.kind] || RX_ICE_BODY.moth;
+      const body = RX_ICE_BODY[mobArtOf(e)] || RX_ICE_BODY.moth;
       const bs = rxBodyScale(e);
       p.spawn({ kind: 'image', image: snow, x: e.x + 6 * bs, y: e.y - (body[0] + 6) * bs, vx: 10, vy: -26, size: 5.5 * bs, endSize: 1.5, life: 0.55, drag: 2 });
       p.spawn({ kind: 'glow', x: e.x, y: e.y - body[0] * bs, size: body[1] * 0.42 * bs, life: 0.16, color: '#9fdcff', alpha: 0.7 });
@@ -1343,7 +1345,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     ctx.globalCompositeOperation = 'screen';
     for (const e of state.enemies) {
       if (!(e.emberUntil > state.t) || e.dead || !isOnScreen(camera, e.x, e.y, 30)) continue;
-      const body = RX_ICE_BODY[e.kind] || RX_ICE_BODY.moth;
+      const body = RX_ICE_BODY[mobArtOf(e)] || RX_ICE_BODY.moth;
       const bs = rxBodyScale(e);
       const s = (body[1] * 0.42 + 2 * Math.sin(clock * 15 + e.id)) * bs;
       ctx.globalAlpha = 0.5;

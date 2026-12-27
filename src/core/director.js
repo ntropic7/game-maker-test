@@ -26,6 +26,7 @@ import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, 
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 import { KIT_ELITES } from './kit.js';
 import { kitAura } from './kitDraft.js';
+import { jellySpot } from './shoreMobs.js';
 
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
@@ -706,7 +707,7 @@ function setupBeats(state) {
     nextGnawerAt: beatAt(state, beats.gnawers.from),
     gnawerGroups: 0,
     nextBurrAt: beatAt(state, beats.burrs.from),
-    nextAppleAt: beatAt(state, beats.apples.from),
+    nextAppleAt: beats.apples ? beatAt(state, beats.apples.from) : Infinity, // v0.33 갯마을에는 사과가 없다
     nextOwlAt: beatAt(state, beats.owls.from),
     // v0.21 새 적(장면표에 없으면 오지 않는다)
     nextSpiderAt: beats.spiders ? beatAt(state, beats.spiders.from) : Infinity,
@@ -906,7 +907,7 @@ function updateBeats(state) {
     if (!quiet && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
   }
   // 썩은 사과
-  if (t >= beat.nextAppleAt) {
+  if (beats.apples && t >= beat.nextAppleAt) {
     beat.nextAppleAt = t + beats.apples.every;
     if (!quiet && aliveCount(state, 'apple') < beats.apples.maxAlive) spawnAround(state, 'apple', 440, 520);
   }
@@ -925,7 +926,12 @@ function updateBeats(state) {
   }
   if (beats.wisps && t >= beat.nextWispAt) {
     beat.nextWispAt = t + beats.wisps.every;
-    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) spawnAround(state, 'wisp', 420, 500);
+    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) {
+      // v0.33 갯마을 해파리는 밀물 동안 물 위에만 나온다
+      const spot = beats.wisps.tide ? jellySpot(state) : null;
+      if (spot) spawnEnemy(state, 'wisp', spot.x, spot.y);
+      else if (!beats.wisps.tide) spawnAround(state, 'wisp', 420, 500);
+    }
   }
   // v0.21 멧돼지 떼(3막~): 한 가장자리에서 3~5마리
   if (beats.boars && t >= beat.nextBoarAt) {

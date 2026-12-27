@@ -176,6 +176,14 @@ export function buildWorld() {
     work = paint();
     done = false;
   }
+  // 칠해 둔 땅을 버린다(다른 마을에 있는 동안: renderer.js worldOf). 다시 오면 처음부터 칠한다
+  function drop() {
+    if (!done && !ground && !outside) return; // 아직 칠하던 중이면 이어서 칠할 수 있게 둔다
+    ground = null;
+    outside = null;
+    work = paint();
+    done = false;
+  }
   // until = 이 시각(performance.now)까지만 칠한다. 없으면 끝까지. 다 칠했으면 true
   function ready(until = Infinity) {
     while (!done) {
@@ -190,5 +198,5 @@ export function buildWorld() {
     tileDraw(target, ground, camera);
     outside.draw(target, camera);
   }
-  return { props, houses, paths, ready, dress, drawGround };
+  return { props, houses, paths, ready, dress, drop, drawGround };
 }

@@ -44,6 +44,8 @@ const bdStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h)
 const bdBossFace = (g, kind) => { const p = baPose({ s: 1, time: 0.8, shadow: 0 }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 const BD_SCENE = Object.freeze({
   gnaw: [4, -11, 23, g => mbDrawWhole(g, 'gnawer', 1, 2)],
+  starfish: [0, -15, 21, g => mbDrawWhole(g, 'starfish', 0, 0)],
+  gull: [6, -12, 21, g => mbDrawWhole(g, 'gull', 0, 1)],
   king: [0, -64, 78, g => bdBossFace(g, 'kingBurr')],
   queen: [0, -74, 88, g => bdBossFace(g, 'queenSpider')],
   chest: [0, -17, 25, g => bdStamp(g, itChestSprite(false, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],

@@ -5,6 +5,7 @@ import { emit } from './run.js';
 import { resetDropTimers } from './line.js';
 import { dropLoot } from './loot.js';
 import { shellHit } from './captives.js';
+import { clamArmor } from './shoreMobs.js';
 import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
 
 // v0.28 무기마다 준 피해를 세고(결과 화면 · 재는 틀), 진화한 무기가 맞힌 것을 줄 세운다(elements.js가 같은 틱에 비운다).
@@ -89,6 +90,7 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.airborne) return false; // v0.27 뛰어올라 떠 있는 보스는 맞지 않는다(bossLeap.js)
   // 덮치기로 마음먹은 꼬리물이(예고·돌진 중)는 피해를 절반만 받는다: 자동 사격만으로 막지 말고 꼬리를 점선 밖으로 빼야 한다.
   if (enemy.kind === 'biter' && (enemy.state === 'telegraph' || enemy.state === 'dash') && cause !== 'burst' && cause !== 'comet') amount *= 0.5;
+  if (enemy.look === 'clam') amount *= clamArmor(enemy); // v0.33 갯마을 조개: 입을 다물고 있으면 단단하다
   // 합창 자장가로 잠든 적은 더 아프게 맞는다.
   if (enemy.sleep > 0) amount *= EVOLVE.chorus.damageTaken;
   // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐)
@@ -121,7 +123,7 @@ export function killEnemy(state, enemy, cause, amount = 0) {
     if (state.stats.byCause) state.stats.byCause[cause] = (state.stats.byCause[cause] || 0) + 1; // v0.18 원인별 처치(무기 몫)
     // v0.19 종류별 처치(도감·결과). 우두머리는 elite로 따로 센다.
     const kinds = state.stats.kinds || (state.stats.kinds = {});
-    const kindKey = enemy.elite ? 'elite' : enemy.kind;
+    const kindKey = enemy.elite ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자)
     kinds[kindKey] = (kinds[kindKey] || 0) + 1;
     if (state.stats.firstKillAt === null) state.stats.firstKillAt = state.t;
     state.combo.count = state.combo.timer > 0 ? state.combo.count + 1 : 1;
@@ -131,7 +133,7 @@ export function killEnemy(state, enemy, cause, amount = 0) {
   // v0.19: 보통 적을 쓰러뜨릴 때마다 온 화면을 멈추던 정지 프레임(0.035~0.06초)을 없앴다. 꼬리물이·재덩이·밤송이가 잦아지면
   // 조작이 계속 끊겼다(오너: 이동이 뻑뻑하다). 손맛은 렌더 쪽 번쩍임·흔들림이 맡는다. 우두머리만 짧게 멈춘다.
   if (cause !== 'dissolve' && enemy.elite) state.hitStop = Math.max(state.hitStop, 0.07);
-  emit(state, 'enemyKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, cause, amount, hitX: enemy.hitX || 0, hitY: enemy.hitY || 0, combo: state.combo.count, elite: Boolean(enemy.elite) });
+  emit(state, 'enemyKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, cause, amount, hitX: enemy.hitX || 0, hitY: enemy.hitY || 0, combo: state.combo.count, elite: Boolean(enemy.elite), ...(enemy.look ? { look: enemy.look } : null) });
   if (cause !== 'dissolve') dropLoot(state, enemy, cause); // v0.19 빛 방울(pickups.js)
   // v0.27 불씨 능력이 읽는 쓰러진 자리(emberRun.readDead: 연쇄 폭발 · 불나방 친구)
   const embers = state.embers;

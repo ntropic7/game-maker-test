@@ -39,6 +39,7 @@ import { nextFuse } from './fuse.js';
 import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
+import { setupTide, tideHud, updateTide } from './tide.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -47,6 +48,7 @@ export function startNight(options = {}) {
   const state = createRun(options);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
   setupNight(state);
+  setupTide(state); // v0.33 갯마을의 물때
   setupNightEvent(state);
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
@@ -117,6 +119,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   updateBoss(state, scaled);
   updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
+  updateTide(state, scaled); // v0.33 갯마을의 물때(tide.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
@@ -201,6 +204,7 @@ export function hudSnapshot(state) {
     golds: state.stats.golds,
     offerGold: state.cards.offerGold,
     guard: state.player.guard,
+    tide: tideHud(state), // v0.33 갯마을 물때 { phase, left, k, n, wet, pearls } | null
     event: state.event ? {
       id: state.event.id,
       name: state.event.name,
@@ -322,6 +326,7 @@ export function runSummary(state) {
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
+    ...(s.tide ? { tide: { ...s.tide } } : null), // v0.33 갯마을: 바다가 쓸어 간 벌레 · 진주 · 연 조개 · 물에 맞은 수
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,

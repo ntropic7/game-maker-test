@@ -16,11 +16,12 @@ import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
 import { META } from './config.js';
-import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
+import { BEAST_PHASE, jellyDry, ringBoom, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { STEP_MOB_PHASE, updateHopper, updateBat, updateStarbug, updateSpiderEgg } from './stepMobs.js';
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
+import { crabLean, crabPace, skipPace, updateClam, updateJelly } from './shoreMobs.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -32,7 +33,11 @@ const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'wal
 const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
+// v0.33 물속에서는 걷는 몹이 느리고 헤엄치는 몹이 빠르다(tide.js가 적어 두는 enemy.wade). 물때가 없는 밤은 없는 값 = 1
 export function fieldSlow(enemy, t) {
+  return (enemy.wade || 1) * enemySlow(enemy, t);
+}
+function enemySlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
   if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 끈끈이(불씨 능력)
   if (enemy.chillUntil > t) return KIT_SLOW.chill; // v0.28 얼음 속성
@@ -74,6 +79,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
+    ...(state.night && state.night.looks && state.night.looks[kind] ? { look: state.night.looks[kind] } : null), // v0.33 마을마다 다른 모습(갯마을 게 · 조개 …)
     ...overrides,
   };
   state.enemies.push(enemy);
@@ -303,7 +309,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && enemy.phase !== 'air' && enemy.phase !== 'wait') {
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait') {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -327,11 +333,12 @@ export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadiu
   else if (kind === 'biter') updateBiter(state, enemy, dt, taunt);
   else if (kind === 'lump') updateLump(state, enemy, dt, taunt);
   else if (kind === 'gnawer') updateGnawer(state, enemy, dt, taunt);
-  else if (kind === 'burr') updateBurr(state, enemy, dt, taunt);
+  else if (kind === 'burr') (enemy.look === 'clam' ? updateClam : updateBurr)(state, enemy, dt, taunt);
   else if (kind === 'apple' || kind === 'worm' || kind === 'spiderling') updateChaser(state, enemy, dt, taunt);
   else if (kind === 'owl') updateOwl(state, enemy, dt, taunt);
   // v0.21 새 적(beasts.js). 장판 느려짐은 여기서 넘긴다(beasts.js는 이 파일을 읽지 않는다)
   else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
+  else if (kind === 'wisp' && enemy.look === 'jelly') updateJelly(state, enemy, dt, taunt, fieldSlow(enemy, state.t), ringBoom, jellyDry);
   else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   // v0.32 단계의 새 몹(stepMobs.js)
@@ -429,8 +436,9 @@ function updateMoth(state, moth, dt, light2, taunt) {
   const inLight = lightD2 < light2 || (litNow.length > 0 && inLitLantern(moth.x, moth.y));
   // 물결 1 「나방 포위」: 원으로 나타난 나방은 formUntil까지 느리게 좁혀 온다
   const form = moth.formUntil > state.t ? moth.formScale : 1;
-  const speed = moth.speed * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
-  const wobble = Math.sin(state.t * 3.1 + moth.phase) * 0.35;
+  const crab = moth.look === 'crab';
+  const speed = moth.speed * (crab ? crabPace : 1) * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
+  const wobble = crab ? crabLean(state.t, moth.phase) : Math.sin(state.t * 3.1 + moth.phase) * 0.35;
   let mx = dx / distance - (dy / distance) * wobble;
   let my = dy / distance + (dx / distance) * wobble;
   // 가벼운 분리: 겹친 이웃을 밀어내 한 점으로 뭉치지 않게 한다.
@@ -486,7 +494,7 @@ function updateBiter(state, biter, dt, taunt) {
     const mx = (dx / distance) * toward - (dy / distance) * orbit;
     const my = (dy / distance) * toward + (dx / distance) * orbit;
     const length = Math.hypot(mx, my) || 1;
-    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1);
+    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1) * (biter.look === 'skipper' ? skipPace(state.t, biter.phase) : 1) * (biter.wade || 1);
     biter.x += (mx / length) * speed * dt;
     biter.y += (my / length) * speed * dt;
     biter.facing = dx > 0 ? 1 : -1;

@@ -2,6 +2,8 @@
 // 왜: 게임에 든 봇(src/core/bot.js)은 한 밤에 하트를 9개쯤 잃는데 오너는 같은 단계에서 3개를 잃었다. 그 봇에 난이도를 맞추면
 // 오너에게는 쉽다(테스트 #11 "2단계가 오히려 더 쉽게깼다"). 어디로 갈지는 기본 봇이 고르고, 이 파일은 피하기만 바꾼다.
 // 쓰는 법: node scripts/step-balance.mjs --sharp. lag 10이 오너의 v0.31 기록(1 · 2단계 클리어, 하트 3개 잃음)에 가장 가까웠다.
+import { tideHeight } from '../src/core/tideField.js';
+
 const HARMLESS = new Set(['gnawer', 'owl', 'wisp']);
 const LINEAR = new Set(['bat']); // 곧게만 나는 몹
 const AHEAD = 1; // 내다보는 시간(초)
@@ -137,6 +139,11 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
         const along = rx * b.dx + ry * b.dy;
         if (along > -20 && along < b.len + 20 && Math.abs(rx * b.dy - ry * b.dx) < b.w) sum += 1.6 * soon;
       }
+    }
+    // v0.33 갯마을: 물이 들 때와 밀물 동안은 물로 뛰어들지 않는다
+    if (state.tide && (state.tide.phase === 'wave' || state.tide.phase === 'high' || (state.tide.phase === 'warn' && state.tide.dur - state.tide.t < 1.5))) {
+      const h = tideHeight(player.x + dir.x * 46, player.y + dir.y * 46);
+      if (h < 0.95) sum += 1.1 * Math.min(1, (0.95 - h) * 5);
     }
     // 맵 끝으로 몰리지 않게
     const ex = player.x + dir.x * 120;

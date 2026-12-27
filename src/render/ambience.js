@@ -10,6 +10,7 @@ import { isOnScreen } from './camera.js';
 export function createAmbience(world, look = {}) {
   const moteColor = look.mote || '#ffb45a';
   const ashColors = look.ash || ['#ffb070', '#8a8488'];
+  const flyColor = look.fly || '#d8ff9a'; // 과수원은 반딧불, 갯마을은 물가의 푸른 빛
   const rng = createRng(77031);
   const flies = [];
   for (let i = 0; i < 120; i++) { // v0.32 넓어진 마을 전체에(전에는 옛 마을 자리에만 있었다)
@@ -37,7 +38,7 @@ export function createAmbience(world, look = {}) {
     drawOver(ctx, camera, clock, dt, particles, night, air = null) {
       const quiet = Boolean(air && air.quiet);
       ctx.globalCompositeOperation = 'screen';
-      const fly = glowSprite('#d8ff9a', 32);
+      const fly = glowSprite(flyColor, 32);
       const warm = glowSprite('#ffae5a', 32);
       const teal = glowSprite('#5fe3c4', 32);
       if (night > 0.05 && !quiet) {

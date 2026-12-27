@@ -12,13 +12,15 @@ import { HERO_WALK } from './heroLook.js';
 import { heroDrawDaol, heroDrawDodam, heroDrawHammer, heroDrawPio } from './heroFigure.js';
 import { plElder, plHay, plPavilion, plPole, plStall, plWagon, plWall, plWell, plWindmill } from './placeArt.js';
 import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates, prDrawFence, prDrawHouse, prDrawLamp, prDrawMarketPole, prDrawMine, prDrawMushroom, prDrawNest, prDrawRock, prDrawStiltHouse, prDrawStoneLantern, prDrawStump, prDrawTotem, prDrawTower, prDrawTree, prDrawTurretBase } from './propArt.js';
+import { saBoat, saCairn, saCrag, saDriftwood, saJars, saMast, saMound, saNetrack, saPearlShell, saPots, saRack, saReeds, saSaltpile, saSeaPine, saShrine, saStake, saTiderock, saWheel } from './shoreArt.js';
 import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
+import { mbDrawCrab, mbDrawHermit, mbDrawSkipper } from './shoreMobArt.js';
 
 const SPRITE_FRAMES = 8;
 
 // 판에서의 크기: 나방은 백 마리씩 모이고 잿덩이는 넓어서, 그린 크기 그대로 두면 서로 덮고 맞는 자리보다 훨씬 커 보인다
 // 눈은 조명 위에서 따로 그리므로 이 배율을 renderer도 읽는다(자리는 mobArt의 mbEyeAt)
-export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93 });
+export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93, crab: 0.96, skipper: 0.92, hermit: 0.84 });
 
 // fine = 사람 그림(미리 구운 장을 판의 배율로 줄여 담는다): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓴다(장수가 절반)
 // hero = 조종하는 세 사람: 모습(look)이 바뀌고, 쓰러진 자세는 두 장이면 된다
@@ -39,6 +41,10 @@ const SPEC = {
   moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH.ash) },
   biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, MB_BITER.night) },
   lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, MB_LUMP.ash) },
+  // v0.33 갯마을의 떼 · 꼬리물이 · 내려찍는 놈(shoreMobArt.js)
+  crab: { w: 74, h: 56, foot: 48, art: SP_MOB_ART.crab, steps: MB_STEPS.crab, draw: (ctx, f) => mbDrawCrab(ctx, 0, f) },
+  skipper: { w: 80, h: 66, foot: 54, art: SP_MOB_ART.skipper, steps: MB_STEPS.skipper, draw: (ctx, f, o) => mbDrawSkipper(ctx, o.variant || 0, f) },
+  hermit: { w: 112, h: 88, foot: 78, art: SP_MOB_ART.hermit, steps: MB_STEPS.hermit, draw: (ctx, f, o) => mbDrawHermit(ctx, o.variant || 0, f) },
   tree: { w: 78, h: 90, foot: 80, art: 1.04, static: true, draw: (ctx, f, o) => prDrawTree(ctx, o.variant || 0) },
   rock: { w: 36, h: 26, foot: 20, art: 1, static: true, draw: (ctx, f, o) => prDrawRock(ctx, o.variant || 0) },
   bush: { w: 40, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => prDrawBush(ctx, o.variant || 0) },
@@ -63,6 +69,24 @@ const SPEC = {
   cageFront: { w: 38, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawCageFront(ctx) },
   // 갯마을(v0.33)
   fhouse: { w: 100, h: 104, foot: 92, art: 1, static: true, draw: (ctx, f, o) => prDrawStiltHouse(ctx, o.variant || 0, o.lit || 0) },
+  boat: { w: 124, h: 62, foot: 48, art: 1, static: true, draw: (ctx, f, o) => saBoat(ctx, o.variant || 0) },
+  mast: { w: 150, h: 168, foot: 152, art: 1, static: true, draw: ctx => saMast(ctx) },
+  seapine: { w: 128, h: 120, foot: 110, art: 1, static: true, draw: (ctx, f, o) => saSeaPine(ctx, o.variant || 0) },
+  shrine: { w: 110, h: 98, foot: 84, art: 1, static: true, draw: ctx => saShrine(ctx) },
+  crag: { w: 112, h: 120, foot: 106, art: 1, static: true, draw: (ctx, f, o) => saCrag(ctx, o.variant || 0) },
+  mound: { w: 98, h: 66, foot: 54, art: 1, static: true, draw: (ctx, f, o) => saMound(ctx, o.variant || 0) },
+  rack: { w: 80, h: 62, foot: 52, art: 1, static: true, draw: ctx => saRack(ctx) },
+  netrack: { w: 104, h: 76, foot: 64, art: 1, static: true, draw: ctx => saNetrack(ctx) },
+  wheel: { w: 88, h: 80, foot: 66, art: 1, static: true, draw: ctx => saWheel(ctx) },
+  saltpile: { w: 80, h: 64, foot: 54, art: 1, static: true, draw: (ctx, f, o) => saSaltpile(ctx, o.variant || 0) },
+  cairn: { w: 46, h: 60, foot: 50, art: 1, static: true, draw: (ctx, f, o) => saCairn(ctx, o.variant || 0) },
+  stake: { w: 72, h: 48, foot: 38, art: 1, static: true, draw: (ctx, f, o) => saStake(ctx, o.variant || 0) },
+  tiderock: { w: 54, h: 34, foot: 25, art: 1, static: true, draw: (ctx, f, o) => saTiderock(ctx, o.variant || 0) },
+  reeds: { w: 60, h: 62, foot: 54, art: 1, static: true, draw: (ctx, f, o) => saReeds(ctx, o.variant || 0) },
+  jars: { w: 66, h: 48, foot: 38, art: 1, static: true, draw: ctx => saJars(ctx) },
+  pots: { w: 52, h: 34, foot: 25, art: 1, static: true, draw: ctx => saPots(ctx) },
+  pearlshell: { w: 42, h: 36, foot: 25, art: 1, static: true, draw: (ctx, f, o) => saPearlShell(ctx, o.variant === 1) },
+  driftwood: { w: 46, h: 18, foot: 9, art: 1, static: true, draw: ctx => saDriftwood(ctx) },
   nest: { w: 92, h: 76, foot: 60, art: 1.08, static: true, draw: ctx => prDrawNest(ctx) },
   lamp: { w: 58, h: 74, foot: 67, art: 1, static: true, draw: (ctx, f, o) => prDrawLamp(ctx, o.variant || 0, o.lit) },
 };

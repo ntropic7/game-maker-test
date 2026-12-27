@@ -12,7 +12,7 @@ import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
 import { dropFrom } from './line.js';
-import { damageEnemy } from './damage.js';
+import { damageEnemy, killEnemy } from './damage.js';
 import { addWeb } from './webs.js';
 
 // 처음 상태(그림 계약의 문자열 phase). 다른 적의 phase는 흔들림용 숫자라 이 셋만 바꾼다.
@@ -136,13 +136,19 @@ export function updateWisp(state, wisp, dt, taunt, slow = 1) {
 // 터짐: 고리 안 피오는 하트 1, 고리 안(몸 절반 걸침) 적은 boomDamage(원인 'wisp', 처치는 피오 몫이라 빛 방울도 떨군다).
 // 도깨비불은 스스로 사라진다(보상 없음: dissolved). 다른 도깨비불도 맞으면 쓰러진다(유인하는 재미).
 function wispBoom(state, wisp) {
-  const spec = ENEMIES.wisp;
-  const r = wisp.ringR || spec.ringR;
-  const { player } = state;
   wisp.dead = true;
   wisp.dissolved = true;
   wisp.exploded = true;
-  emit(state, 'wispBoom', { x: wisp.x, y: wisp.y, r, id: wisp.id });
+  ringBoom(state, wisp, wisp.ringR || ENEMIES.wisp.ringR);
+}
+// v0.33 갯마을 해파리의 전기 고리도 같은 고리다(해파리는 살아남는다). 물이 빠지면 말라 쓰러진다: 바다가 잡은 것도 내 몫이다
+export function jellyDry(state, jelly) {
+  killEnemy(state, jelly, 'tide');
+}
+export function ringBoom(state, wisp, r) {
+  const spec = ENEMIES.wisp;
+  const { player } = state;
+  emit(state, 'wispBoom', { x: wisp.x, y: wisp.y, r, id: wisp.id, ...(wisp.look ? { look: wisp.look } : null) });
   const reach = r + PLAYER.hurtRadius * 0.5;
   if (dist2(player.x, player.y, wisp.x, wisp.y) < reach * reach) hurtPlayer(state, 'wisp');
   for (const enemy of state.enemies) {

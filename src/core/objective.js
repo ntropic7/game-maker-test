@@ -2,11 +2,12 @@
 // v0.28(오너 테스트 #8): 늘 떠 있던 줄(주민 찾기 · 더 모으기 · 보스 처치하기 …)을 없앴다. 지금 안 하면 잃는 것과 판을 끝내는 데 필요한 것만 띄운다.
 // v0.30(오너 테스트 #9 "중간중간 미션메세지도 그렇고"): "~하기 · ~구출"로 자른 말을 보통 게임이 미션을 시키는 말("~하세요!")로 바꿨다.
 // 위에 있는 것이 먼저다:
-//   첫 판 안내 → 납치 중인 주민 · 상자 → 둥지에 잡힌 주민 → 등대를 갉는 빛갉이 → 진화 준비 → 누리 · 모자란 주민
+//   첫 판 안내 → 밀물 예고(갯마을) → 납치 중인 주민 · 상자 → 둥지에 잡힌 주민 → 등대를 갉는 빛갉이 → 진화 준비 → 누리 · 모자란 주민
 // tone: guide(청록, 첫 판 안내) · danger(빨강, 잃기 직전) · gold(금빛, 진화 · 끝내기)
 import { missionGoal } from './mission.js';
 import { fusedName } from './kit.js';
 import { nextFuse } from './fuse.js';
+import { onLand } from './tideField.js';
 
 const OBJ_STEP = Object.freeze({
   move: Object.freeze({ key: 'step:move', text: '화면을 끌어서 움직이세요', tone: 'guide', icon: 'arrow' }),
@@ -24,6 +25,7 @@ const OBJ_TEXT = Object.freeze({
   fuse: '등대로 가서 진화하세요!',
   nuri: '누리를 등대로 데려가세요!',
   goal: '주민을 {n}명 더 데려오세요!',
+  tide: '섬으로 올라가세요!', // v0.33 갯마을: 밀물 예고 동안 갯벌에 있을 때만(몇 초 남았는지는 왼쪽 물때 칸이 센다)
 });
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
@@ -31,6 +33,7 @@ const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon,
 export function objectiveFor(state) {
   if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
   if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
+  if (state.tide && state.tide.phase === 'warn' && !onLand(state.player.x, state.player.y)) return objMake('tide', OBJ_TEXT.tide, 'danger', 'tide');
   const enemies = state.enemies || [];
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');

@@ -9,7 +9,7 @@ import { TAU, clamp, lerp, easeOutCubic, damp } from '../core/math.js';
 import { fusedEl } from '../core/kit.js';
 import { addTrauma } from './camera.js';
 import { chLace, chThread } from './charArt.js';
-import { MB_BODY } from './mobArt.js';
+import { MB_BODY, mobArtOf } from './mobArt.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
 import { taColor } from './toolArt.js';
 import { lyHalo, lyStar } from './toolLight.js';
@@ -366,7 +366,7 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.beginPath();
     for (const e of state.enemies) {
       if (!e.inPreview || e.dead) continue;
-      const body = MB_BODY[e.kind] || MB_BODY.moth;
+      const body = MB_BODY[mobArtOf(e)] || MB_BODY.moth;
       const bs = thrBodyScale(e);
       const r = body[1] * bs + beat * 1.5;
       ctx.moveTo(e.x + r, e.y - body[0] * bs);

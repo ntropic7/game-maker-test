@@ -1,0 +1,414 @@
+// v0.33 갯마을의 물: 차오르고 밀려오고 빠지는 바다를 그린다(규칙 core/tide.js · 땅 높이 core/tideField.js · 물가 모양 waterPath.js).
+// 이 마을의 규칙은 글보다 물이 먼저 보여야 한다: 갯골에 물이 차오르고, 흰 물마루가 섬 쪽으로 달려오고, 잠긴 자리는 발목이 보이지 않는다.
+// 물은 땅 바로 위에 깔린다(인물 아래). 잠긴 인물 · 몹 · 사물은 발치에 물 접시를 덧그려 "물속에 섰다"로 읽히게 한다.
+// 예고 동안에는 뭍의 테두리가 은은히 빛나고, 내가 갯벌에 있으면 가까운 뭍을 가리키는 화살표가 뜬다. 화살표와 테두리는 민트: 빨강은 몹의 공격뿐이다.
+// 인터페이스(renderer.js scene.fx): reset · handle · startDawn · update · drawUnder · wade(item) · drawFloat(villager) · collect · drawItem · addLights · drawOverDark · drawTop
+import { TIDE } from '../core/config.js';
+import { TAU, clamp, lerp } from '../core/math.js';
+import { nearestLand, tideHeight } from '../core/tideField.js';
+import { isOnScreen } from './camera.js';
+import { createWaterPath } from './waterPath.js';
+
+const SH_LOW = 0.075; // 썰물에도 갯골 바닥에는 물이 남아 있다(걷는 데는 지장 없다)
+const SH_COLORS = Object.freeze({
+  calm: { shallow: 'rgba(58,142,172,0.52)', deep: 'rgba(26,88,136,0.56)', abyss: 'rgba(14,48,96,0.55)', glint: '#bfeaf4', foam: '#eefafa', face: '#2f88ac', wade: 'rgba(66,150,178,0.72)' },
+  wind: { shallow: 'rgba(112,142,112,0.5)', deep: 'rgba(62,96,84,0.58)', abyss: 'rgba(34,58,56,0.55)', glint: '#dfe8c4', foam: '#f6f5e2', face: '#6f8f78', wade: 'rgba(112,142,112,0.72)' },
+  star: { shallow: 'rgba(96,104,222,0.5)', deep: 'rgba(58,54,172,0.58)', abyss: 'rgba(32,28,118,0.55)', glint: '#d8d0ff', foam: '#f2efff', face: '#5f5cd0', wade: 'rgba(100,106,220,0.7)' },
+  dim: { shallow: 'rgba(76,98,114,0.52)', deep: 'rgba(38,52,66,0.62)', abyss: 'rgba(18,26,36,0.6)', glint: '#a9bac6', foam: '#dbe4ea', face: '#4c6272', wade: 'rgba(78,100,116,0.74)' },
+  moon: { shallow: 'rgba(140,80,126,0.5)', deep: 'rgba(88,42,92,0.6)', abyss: 'rgba(48,20,60,0.56)', glint: '#eec4dc', foam: '#fbeaf2', face: '#8a4a80', wade: 'rgba(138,82,126,0.72)' },
+});
+const SH_TILE = 260; // 물결 무늬 한 장이 덮는 월드 크기
+
+// 잔물결 무늬: 끝이 가는 초승달 물결을 흩뿌린 한 장(가장자리가 이어진다)
+const shGlints = new Map();
+function shGlintTile(color) {
+  if (shGlints.has(color)) return shGlints.get(color);
+  const px = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SH_TILE * px;
+  const g = canvas.getContext('2d');
+  g.scale(px, px);
+  g.fillStyle = color;
+  const wave = (x, y, l, h) => {
+    g.beginPath();
+    g.moveTo(x - l, y + h * 0.4);
+    g.quadraticCurveTo(x - l * 0.4, y - h * 1.1, x, y - h * 0.1);
+    g.quadraticCurveTo(x + l * 0.4, y - h * 1.2, x + l, y + h * 0.3);
+    g.quadraticCurveTo(x + l * 0.42, y - h * 0.5, x, y + h * 0.55);
+    g.quadraticCurveTo(x - l * 0.42, y - h * 0.4, x - l, y + h * 0.4);
+    g.fill();
+  };
+  for (let i = 0; i < 30; i++) {
+    const r = k => { const v = Math.sin(i * 91.7 + k * 47.3) * 9631.7; return v - Math.floor(v); };
+    const x = r(1) * SH_TILE;
+    const y = ((i + r(2) * 0.8) / 30) * SH_TILE;
+    const l = 7 + r(3) * 15;
+    g.globalAlpha = 0.3 + r(4) * 0.55;
+    for (const ox of [-SH_TILE, 0, SH_TILE]) for (const oy of [-SH_TILE, 0, SH_TILE]) if (x + ox > -30 && x + ox < SH_TILE + 30 && y + oy > -12 && y + oy < SH_TILE + 12) wave(x + ox, y + oy, l, 2.2 + r(5) * 2);
+  }
+  shGlints.set(color, canvas);
+  return canvas;
+}
+
+// 물마루의 거품 한 송이: 동그란 거품 여럿이 뭉친 모양(아래는 물빛 그늘)
+const shPuffs = new Map();
+function shPuffSprite(step) {
+  if (shPuffs.has(step)) return shPuffs.get(step);
+  const C = SH_COLORS[step] || SH_COLORS.calm;
+  const px = 3;
+  const canvas = document.createElement('canvas');
+  canvas.width = 32 * px;
+  canvas.height = 24 * px;
+  const g = canvas.getContext('2d');
+  g.scale(px, px);
+  const balls = [[8, 13, 6], [16, 9, 7.4], [24, 13, 5.8], [12, 16, 5], [20, 16, 5.2]];
+  const blob = (dx, dy, k, color) => { g.fillStyle = color; g.beginPath(); for (const [x, y, r] of balls) { g.moveTo(x + dx + r * k, y + dy); g.arc(x + dx, y + dy, r * k, 0, TAU); } g.fill(); };
+  blob(0, 0.6, 1.14, 'rgba(14,26,54,0.55)');
+  blob(0, 0, 1, C.glint);
+  blob(-0.6, -1.5, 0.86, C.foam);
+  shPuffs.set(step, canvas);
+  return canvas;
+}
+
+export function createShoreWater() {
+  const maker = createWaterPath();
+  let key = '';
+  let full = null; // 물이 덮은 자리
+  let deep = null;
+  let abyss = null;
+  let band = null; // 물마루가 지나간 안쪽
+  let patterns = null;
+  let patternKey = '';
+  const edge = [];
+
+  // level 0~1의 물을 그린다. wave = 물마루가 도는 중
+  function draw(target, camera, level, clock, step, wave = false) {
+    const C = SH_COLORS[step] || SH_COLORS.calm;
+    const halfW = camera.viewW / 2 + 26;
+    const halfH = camera.viewH / 2 + 26;
+    const [l, t, r, b] = [camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH];
+    const moved = maker.frame(l, t, r, b);
+    // 물가가 숨 쉬듯 오르내린다
+    const sway = wave ? 0 : Math.round(Math.sin(clock * 1.5) * 3) * 0.004 * Math.min(1, level * 6);
+    const at = Math.min(1, level + sway);
+    const next = `${at.toFixed(3)}|${wave ? 1 : 0}`;
+    if (moved || next !== key) {
+      key = next;
+      full = maker.trace(at, edge);
+      deep = maker.trace(at - 0.15);
+      abyss = maker.trace(at - 0.42);
+      band = wave ? maker.trace(at - TIDE.band) : null;
+    }
+    if (patternKey !== step) {
+      patternKey = step;
+      patterns = [target.createPattern(shGlintTile(C.glint), 'repeat'), target.createPattern(shGlintTile(C.glint), 'repeat')];
+    }
+    target.save();
+    target.lineJoin = 'round';
+    target.lineCap = 'round';
+    // 물가의 젖은 땅
+    target.strokeStyle = 'rgba(20,20,44,0.3)';
+    target.lineWidth = 11;
+    target.stroke(full);
+    target.fillStyle = C.shallow;
+    target.fill(full, 'evenodd');
+    target.fillStyle = C.deep;
+    target.fill(deep, 'evenodd');
+    target.fillStyle = C.abyss;
+    target.fill(abyss, 'evenodd');
+    // 반짝이는 잔물결 두 겹이 엇갈려 흐른다
+    patterns.forEach((pattern, i) => {
+      const k = i ? 0.82 : 0.5;
+      const m = new DOMMatrix();
+      m.translateSelf(clock * (i ? -5 : 8) + Math.sin(clock * 0.6 + i) * 5, clock * (i ? 3.4 : 2.2));
+      m.scaleSelf(k, k * (i ? 0.9 : 1));
+      pattern.setTransform(m);
+      target.globalAlpha = i ? 0.17 : 0.34;
+      target.fillStyle = pattern;
+      target.fill(i ? deep : full, 'evenodd');
+    });
+    // 거품: 넓고 옅은 띠 위에 끊어진 흰 줄
+    target.strokeStyle = C.foam;
+    target.globalAlpha = 0.26;
+    target.lineWidth = 7.5;
+    target.stroke(full);
+    target.globalAlpha = 0.8;
+    target.lineWidth = 2;
+    target.setLineDash([58, 9, 21, 6, 83, 13, 12, 8]);
+    target.lineDashOffset = -clock * 6;
+    target.stroke(full);
+    target.globalAlpha = 0.45;
+    target.lineWidth = 3.6;
+    target.setLineDash([17, 71, 33, 49]);
+    target.lineDashOffset = clock * 4;
+    target.stroke(full);
+    target.setLineDash([]);
+    if (band) {
+      // 물마루: 서 있는 물의 앞면(어두운 청록) 위로 흰 마루가 한 뼘 솟는다
+      const crest = new Path2D(full);
+      crest.addPath(band);
+      target.globalAlpha = 0.5;
+      target.strokeStyle = '#0c1430';
+      target.lineWidth = 9;
+      target.stroke(full);
+      target.globalAlpha = 0.95;
+      target.fillStyle = C.face;
+      target.fill(crest, 'evenodd');
+      // 물마루 뒤로 끌리는 거품 줄
+      target.strokeStyle = C.foam;
+      target.globalAlpha = 0.34;
+      target.lineWidth = 6;
+      target.setLineDash([22, 14, 9, 20]);
+      target.lineDashOffset = clock * 60;
+      target.stroke(band);
+      target.setLineDash([]);
+      target.globalAlpha = 1;
+      const puff = shPuffSprite(step);
+      const [hw, hh] = [camera.viewW / 2 + 20, camera.viewH / 2 + 20];
+      for (let i = 0; i < edge.length; i += 2) {
+        const x = edge[i];
+        const y = edge[i + 1];
+        if (Math.abs(x - camera.x) > hw || Math.abs(y - camera.y) > hh) continue;
+        const k = 0.8 + 0.42 * Math.abs(Math.sin(x * 0.37 + y * 0.61)) + 0.12 * Math.sin(clock * 13 + i);
+        target.drawImage(puff, x - 16 * k, y - 17 * k, 32 * k, 24 * k);
+      }
+    }
+    target.restore();
+  }
+  return { draw, edge, maker };
+}
+
+// 발치에 덧그리는 물 접시: 물빛 타원 위에 흰 물테
+const shWade = new Map();
+function shWadeSprite(step) {
+  if (shWade.has(step)) return shWade.get(step);
+  const C = SH_COLORS[step] || SH_COLORS.calm;
+  const px = 3;
+  const canvas = document.createElement('canvas');
+  canvas.width = 72 * px;
+  canvas.height = 34 * px;
+  const g = canvas.getContext('2d');
+  g.scale(px, px);
+  g.translate(36, 17);
+  g.fillStyle = C.wade;
+  g.beginPath();
+  g.ellipse(0, 1, 26, 10, 0, 0, TAU);
+  g.fill();
+  g.lineCap = 'round';
+  g.strokeStyle = C.foam;
+  for (const [rx, ry, w, a, cuts] of [[26, 10, 2.4, 0.95, [[0.1, 1.2], [1.5, 2.7], [3.1, 4.4], [4.8, 6.1]]], [32, 13.4, 1.4, 0.5, [[0.5, 1.7], [2.2, 3.2], [3.9, 5.6]]]]) {
+    g.lineWidth = w;
+    g.globalAlpha = a;
+    for (const [a0, a1] of cuts) { g.beginPath(); g.ellipse(0, 1, rx, ry, 0, a0, a1); g.stroke(); }
+  }
+  shWade.set(step, canvas);
+  return canvas;
+}
+let shArrow = null;
+function shArrowSprite() {
+  if (shArrow) return shArrow;
+  const px = 3;
+  shArrow = document.createElement('canvas');
+  shArrow.width = 44 * px;
+  shArrow.height = 40 * px;
+  const g = shArrow.getContext('2d');
+  g.scale(px, px);
+  g.translate(20, 20);
+  const path = () => { g.beginPath(); g.moveTo(18, 0); g.lineTo(0, -15); g.lineTo(2, -6); g.lineTo(-14, -5); g.lineTo(-14, 5); g.lineTo(2, 6); g.lineTo(0, 15); g.closePath(); };
+  g.lineJoin = 'round';
+  path();
+  g.strokeStyle = '#0c1c2c';
+  g.lineWidth = 6;
+  g.stroke();
+  g.fillStyle = '#7ff0d8';
+  g.fill();
+  g.save();
+  path();
+  g.clip();
+  g.fillStyle = '#d9fff4';
+  g.fillRect(-16, -16, 40, 13);
+  g.restore();
+  return shArrow;
+}
+
+export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
+  const water = createShoreWater();
+  const land = createWaterPath();
+  let landPath = null;
+  let clock = 0;
+  let spray = 0;
+  const shore = { x: 0, y: 0 };
+  let point = 0; // 화살표가 떠 있는 정도(0~1)
+  let pointAt = 0;
+  const opened = new Map(); // 조개 id → 연 때
+
+  const tideOf = state => (state && state.tide) || null;
+  const levelOf = tide => Math.max(SH_LOW, tide ? tide.level : 0);
+  const wetNow = (tide, x, y) => tide && tide.level > TIDE.warnLevel && tideHeight(x, y) < tide.level - TIDE.shallow * 0.5;
+
+  function splash(x, y, n, power) {
+    const C = SH_COLORS[stepOf()] || SH_COLORS.calm;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2;
+      const v = (60 + Math.random() * 90) * power;
+      particles.spawn({ kind: 'shard', x: x + (Math.random() - 0.5) * 18, y: y + (Math.random() - 0.5) * 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gravity: 320, drag: 0.6, size: 1.6 + Math.random() * 2.2, life: 0.5 + Math.random() * 0.25, color: Math.random() < 0.5 ? C.foam : C.glint, spin: 3, additive: false, alpha: 0.95 });
+    }
+  }
+
+  return {
+    reset() { opened.clear(); point = 0; spray = 0; },
+    startDawn() { point = 0; },
+    handle(event) {
+      if (event.type === 'enemyKilled' && event.cause === 'tide') splash(event.x, event.y, 5, 0.9);
+      if (event.type === 'tideHit') { splash(event.x, event.y, 22, 1.4); return true; }
+      if (event.type === 'tideBoss') { splash(event.x, event.y, 26, 1.7); return true; }
+      if (event.type === 'shellOpen') { opened.set(event.id, clock); splash(event.x, event.y - 4, 7, 0.7); }
+      return false;
+    },
+    update(dt, state) {
+      clock += dt;
+      const tide = tideOf(state);
+      if (!tide) return;
+      const { player } = state;
+      const danger = state.phase === 'playing' && ((tide.phase === 'warn' && tideHeight(player.x, player.y) < 1) || (tide.phase === 'wave' || tide.phase === 'high') && wetNow(tide, player.x, player.y));
+      point = clamp(point + (danger ? dt * 4 : -dt * 5), 0, 1);
+      if (danger) {
+        nearestLand(player.x, player.y, 8, shore);
+        const want = Math.atan2(shore.y - player.y, shore.x - player.x);
+        const turn = Math.atan2(Math.sin(want - pointAt), Math.cos(want - pointAt));
+        pointAt += turn * Math.min(1, dt * 10);
+      }
+      // 물마루에서 튀는 물보라
+      if (tide.phase !== 'wave' || !(dt > 0)) return;
+      spray += dt * 90;
+      const { edge } = water;
+      while (spray >= 1) {
+        spray -= 1;
+        if (!edge.length) continue;
+        const i = Math.floor((Math.random() * edge.length) / 2) * 2;
+        if (!isOnScreen(camera, edge[i], edge[i + 1], 6)) continue;
+        const C = SH_COLORS[stepOf()] || SH_COLORS.calm;
+        particles.spawn({ kind: 'shard', x: edge[i], y: edge[i + 1] - 7, vx: (Math.random() - 0.5) * 70, vy: -50 - Math.random() * 80, gravity: 260, drag: 0.5, size: 1.6 + Math.random() * 2.4, life: 0.55, color: Math.random() < 0.6 ? C.foam : C.glint, spin: 3, additive: false, alpha: 0.95 });
+      }
+    },
+    drawUnder(state) {
+      const tide = tideOf(state);
+      water.draw(ctx, camera, levelOf(tide), clock, stepOf(), Boolean(tide) && tide.phase === 'wave');
+    },
+    // 몸을 그린 바로 뒤: 물에 선 것의 발치를 물로 덮는다
+    wade(item, state) {
+      const tide = tideOf(state);
+      if (!tide || tide.level <= TIDE.warnLevel) return;
+      const { type, ref } = item;
+      let w = 0;
+      if (type === 1) w = ref.kind === 'tiderock' ? 19 : ref.kind === 'stake' && !ref.variant ? 8 : ref.kind === 'pots' ? 19 : ref.kind === 'fhouse' ? 36 : 0;
+      else if (type === 5 || type === 7) w = 15;
+      else if (type === 8) w = ref.airborne || ref.midboss || ref.kind === 'owl' || ref.kind === 'bat' || ref.look === 'clam' || ref.look === 'jelly' ? 0 : (ref.r || 11) * 1.35;
+      if (!w || !wetNow(tide, ref.x, ref.y)) return;
+      const k = w / 26;
+      const beat = 1 + Math.sin(clock * 3 + ref.x * 0.05) * 0.05;
+      if (type === 1) ctx.globalAlpha = 0.55; // 사물의 물테는 옅게: 눈은 사람과 몹을 따라가야 한다
+      ctx.drawImage(shWadeSprite(stepOf()), ref.x - 36 * k * beat, ref.y - 19 * k, 72 * k * beat, 34 * k);
+      ctx.globalAlpha = 1;
+    },
+    // 물에 뜬 사람: 허리 아래는 잠기고 나무토막을 붙잡고 있다. 그렸으면 true
+    drawFloat(ref) {
+      if (!ref.wet || ref.seal || ref.nest) return false;
+      const bob = Math.sin(clock * 2.2 + ref.id) * 1.6;
+      const y = ref.y + bob;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ref.x - 40, y - 70, 80, 71);
+      ctx.clip();
+      const look = { time: clock * 1.2 + ref.id * 0.37, moving: false, variant: ref.variant, named: ref.named, pose: 'cheer', lit: false, air: true, flip: ref.id % 2 === 1 };
+      sprites.draw(ctx, ref.kid ? 'kid' : 'villager', ref.x, y + 13, ref.kid ? { ...look, scale: 0.75 } : look);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(ref.x, y + 1);
+      ctx.rotate(Math.sin(clock * 1.7 + ref.id) * 0.09);
+      sprites.draw(ctx, 'driftwood', 0, 0, {});
+      ctx.restore();
+      ctx.drawImage(shWadeSprite(stepOf()), ref.x - 27, y - 5, 54, 25);
+      return true;
+    },
+    // 물에 뜬 배는 물결에 까닥인다(배가 아니거나 바닥에 얹혀 있으면 0)
+    bob(prop, state) {
+      const tide = tideOf(state);
+      if ((prop.kind !== 'boat' && prop.kind !== 'mast') || prop.variant === 2 || !tide || tide.level <= TIDE.warnLevel) return 0;
+      const deep = clamp((tide.level - tideHeight(prop.x, prop.y)) * 4, 0, 1);
+      return deep;
+    },
+    collect(push, state) {
+      const tide = tideOf(state);
+      if (!tide) return;
+      for (const shell of tide.shells) if (isOnScreen(camera, shell.x, shell.y, 40)) push(shell.y, shell);
+    },
+    drawItem(item, state) {
+      const shell = item.ref;
+      const tide = tideOf(state);
+      const under = wetNow(tide, shell.x, shell.y);
+      const at = opened.get(shell.id);
+      const pop = shell.open && at !== undefined ? clamp((clock - at) / 0.3, 0, 1) : 1;
+      const s = shell.open ? 0.9 + Math.sin(pop * Math.PI) * 0.3 : 1 + Math.max(0, Math.sin(clock * 1.6 + shell.id * 1.9) - 0.86) * 0.7;
+      sprites.draw(ctx, 'pearlshell', shell.x, shell.y, { variant: shell.open ? 1 : 0, scale: s, alpha: under ? 0.42 : 1 });
+    },
+    addLights(lighting, state) {
+      const tide = tideOf(state);
+      if (!tide) return;
+      for (const shell of tide.shells) if (!shell.open && !wetNow(tide, shell.x, shell.y) && isOnScreen(camera, shell.x, shell.y, 50)) lighting.add(shell.x, shell.y - 6, 40, 0.5, '#ffe6f0', 0.16);
+    },
+    // 어둠 위: 뭍 테두리(예고 동안) · 조개 반짝임
+    drawOverDark(state, k) {
+      const tide = tideOf(state);
+      if (!tide || k <= 0.02) return;
+      if (tide.phase === 'warn' || tide.phase === 'wave') {
+        const halfW = camera.viewW / 2 + 26;
+        const halfH = camera.viewH / 2 + 26;
+        if (land.frame(camera.x - halfW, camera.y - halfH, camera.x + halfW, camera.y + halfH) || !landPath) landPath = land.trace(0.99);
+        const near = tide.phase === 'wave' ? 1 : tide.t / tide.dur;
+        const beat = 0.5 + 0.5 * Math.sin(clock * lerp(4, 11, near));
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#8ff5de';
+        ctx.globalAlpha = k * Math.min(1, tide.t * 2 + (tide.phase === 'wave' ? 1 : 0)) * (0.12 + beat * 0.14);
+        ctx.lineWidth = 9;
+        ctx.stroke(landPath);
+        ctx.globalAlpha *= 3;
+        ctx.lineWidth = 2;
+        ctx.stroke(landPath);
+        ctx.restore();
+      }
+      for (const shell of tide.shells) {
+        if (shell.open || wetNow(tide, shell.x, shell.y) || !isOnScreen(camera, shell.x, shell.y, 20)) continue;
+        const twinkle = Math.sin(clock * 2.3 + shell.id * 2.1);
+        if (twinkle < 0.1) continue;
+        const r = 7 * twinkle;
+        const [x, y] = [shell.x - 6, shell.y - 13];
+        ctx.globalAlpha = k * twinkle;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const q = i % 2 ? r * 0.2 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    drawTop(state) {
+      if (point <= 0.02) return;
+      const { player } = state;
+      const push = Math.sin(clock * 9) * 4;
+      const d = 52 + push;
+      ctx.save();
+      ctx.globalAlpha = point;
+      ctx.translate(player.x + Math.cos(pointAt) * d, player.y - 14 + Math.sin(pointAt) * d * 0.94);
+      ctx.rotate(pointAt);
+      ctx.drawImage(shArrowSprite(), -16, -16, 35, 32);
+      ctx.restore();
+    },
+  };
+}
+
+// 확인용(도구 v33-shore.mjs): 멈춘 물 한 장
+export function sfxWaterStill(target, camera, level, step, wave = false) {
+  createShoreWater().draw(target, camera, level, 3.2, step, wave);
+}
