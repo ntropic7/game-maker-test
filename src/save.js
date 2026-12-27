@@ -29,9 +29,11 @@ export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
+// 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
+const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 export const MONSTER_GROUPS = Object.freeze([
-  Object.freeze({ id: 'orchard', kinds: Object.freeze(FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))) }),
-  Object.freeze({ id: 'shore', kinds: Object.freeze(MONSTERS_SHORE) }),
+  monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
+  monstersInOrder('shore', MONSTERS_SHORE),
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 export const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));

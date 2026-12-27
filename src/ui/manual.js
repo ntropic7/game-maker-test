@@ -20,7 +20,7 @@ export const UI_MANUAL_PAGES = Object.freeze([
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
   Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '어떤 속성과도 진화할 수 있습니다. 속성에 따라 이름과 능력이 달라집니다.', '진화하면 속성 칸이 비워집니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
-  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 벌레 떼가 등대로 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 등대벌레를 잡으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
+  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레나 불가사리가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
   Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '엽전으로 훈련장에서 능력치를 올리고, 대장간에서 무기를 강화하세요.', '단계를 클리어하면 새 무기가 열립니다.']) }),
 ]);

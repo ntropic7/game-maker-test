@@ -140,7 +140,7 @@ export const UI_STORY_CHAPTERS = Object.freeze({
   ]),
   k2: Object.freeze([
     usPage('port',
-      ['nuri', '배멀미가 제일 무서웠어.'],
+      ['nuri', '뱃멀미가 제일 무서웠어.'],
       ['pio', '이무기보다?'],
       ['nuri', '응.']),
   ]),

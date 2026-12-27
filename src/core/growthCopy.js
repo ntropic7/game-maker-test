@@ -116,14 +116,11 @@ export const GROWTH_COPY = gcFreeze({
     gift: { name: '담금질', line: '모든 무기 공격력 +10%' },
     goldReturn: '속이 다 시원하네!',
   },
-  // 부엉이 둥지: 잡아간 주민 · 상자가 가장자리에 25초 남는다
+  // 둥지(과수원 부엉이 · 갯마을 갈매기): 잡아간 주민 · 상자가 가장자리에 25초 남는다
   nest: {
-    name: '부엉이 둥지',
-    aria: '부엉이 둥지, {n}초 남음',
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
     gone: { villager: '주민을 구하지 못했습니다' },
-    namedRescue: {},
   },
   // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf)
   acts: [

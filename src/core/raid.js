@@ -117,5 +117,5 @@ export function raidQuest(state) {
   const raid = state.raid;
   if (!raid || raid.stage !== 'on') return null;
   const total = Math.max(1, raid.total);
-  return { id: 'raid', title: '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
+  return { id: 'raid', title: state.night.looks ? '불가사리' : '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
 }

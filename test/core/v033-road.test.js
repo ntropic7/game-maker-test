@@ -8,6 +8,8 @@ import { deepScale } from '../../src/core/difficulty.js';
 import { drainEvents, startNight, stepNight } from '../../src/core/sim.js';
 import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
+import { raidQuest } from '../../src/core/raid.js';
+import { MONSTER_NAMES } from '../../src/save.js';
 
 const run = (night, step, extra = {}) => ({ result: 'dawn', time: 580, banked: 120, night, step, character: 'pio', maxLine: 9, maxBurstKills: 9, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], wicks: 0, event: null, tipsNew: [], kinds: {}, deathCause: null, ...extra });
 const fresh = () => ({ ...defaultProfile(), tutorialDone: true });
@@ -150,5 +152,25 @@ test('같은 단계라도 뒤 마을은 몹 체력이 다를 수 있다(ROAD_LAT
     const first = startNight({ seed: 3, firstNight: false, night: ROAD[0], step: n, difficulty: n === 5 ? 'deep' : 'normal' });
     for (const key of ['mothHp', 'enemyHp']) assert.ok(Math.abs(deepScale(state, key) / deepScale(first, key) - (1 + (ROAD_LATER[n - 1] - 1) * i)) < 1e-9, `${night} ${n} ${key}`);
     for (const key of ['bossHp', 'enemySpeed', 'mothRate']) assert.equal(deepScale(state, key), deepScale(first, key), `${night} ${n} ${key}`);
+  }
+});
+
+test('길에 있는 마을은 막 보스와 몹의 작은 그림이 제 것이다(막 막대 · "보스 등장!" 알림에서 왕관이나 나방으로 떨어지지 않는다)', async () => {
+  const { uiIconOr } = await import('../../src/ui/bag.js');
+  const { icon } = await import('../../src/ui/icons.js');
+  const { vnGate } = await import('../../src/ui/villageNames.js');
+  const { SHORE_LOOKS } = await import('../../src/core/config.js');
+  for (const night of ROAD) for (const { n } of NIGHTS[night].acts) {
+    const kind = vnGate(night, n);
+    assert.notEqual(uiIconOr(kind, 'crown'), icon('crown'), `${night} ${n}막 ${kind}`);
+  }
+  for (const look of Object.values(SHORE_LOOKS)) assert.notEqual(uiIconOr(look, 'moth'), icon('moth'), look);
+});
+
+test('등대 습격 칸의 이름은 그 마을에서 등대를 갉는 몹이다(알림은 "불가사리 떼"인데 칸은 "등대벌레"였다)', () => {
+  for (const id of ROAD) {
+    const state = startNight({ seed: 5, firstNight: false, night: id, step: 2 });
+    state.raid = { stage: 'on', total: 6, round: 0 };
+    assert.equal(raidQuest(state).title, MONSTER_NAMES[NIGHTS[id].looks?.gnawer || 'gnawer'], id);
   }
 });

@@ -104,7 +104,9 @@ test('보스 돌진 중 맡기면 줄이 비어 돌진이 주민을 떨어뜨리
 test('보스 격파 뒤 누리가 (인위적으로) 떨어져도 되찾아 새벽까지 갈 수 있다', () => {
   const state = startNight({ seed: 1111, firstNight: false });
   const bot = sturdy(createBot(STRATEGIES.balanced));
-  playUntil(state, bot, s => s.boss?.state === 'dead', 900); // v0.21: 보스가 9:00에 온다(옛 기본 600초 안에는 보스전이 끝나지 않는다)
+  // v0.21: 보스가 9:00에 온다(옛 기본 600초 안에는 보스전이 끝나지 않는다).
+  // v0.33: 등대 원을 기본 크기로 둔다. 보스를 넓어진 원 안에서 잡으면 누리가 곧바로 등대에 들어가 이겨 버려서 떨어뜨릴 수가 없다
+  playUntil(state, bot, s => s.boss?.state === 'dead', 900, s => { s.cards.owned.wideLight = 0; s.lighthouse.radius = 90; });
   assert.equal(state.boss.state, 'dead');
   assert.equal(state.enemies.length, 0, '격파 시 남은 적은 모두 흩어진다(자연 경로로는 누리를 떨어뜨릴 적이 없다)');
   const nuri = state.line[0];

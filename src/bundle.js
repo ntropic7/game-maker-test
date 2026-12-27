@@ -120,14 +120,11 @@ const GROWTH_COPY = gcFreeze({
     gift: { name: '담금질', line: '모든 무기 공격력 +10%' },
     goldReturn: '속이 다 시원하네!',
   },
-  // 부엉이 둥지: 잡아간 주민 · 상자가 가장자리에 25초 남는다
+  // 둥지(과수원 부엉이 · 갯마을 갈매기): 잡아간 주민 · 상자가 가장자리에 25초 남는다
   nest: {
-    name: '부엉이 둥지',
-    aria: '부엉이 둥지, {n}초 남음',
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
     gone: { villager: '주민을 구하지 못했습니다' },
-    namedRescue: {},
   },
   // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf)
   acts: [
@@ -944,7 +941,7 @@ const CARDS = Object.freeze([
 // 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
 const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
-  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 등대벌레부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 적부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
   { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['거기 누구 있어?', '살았다! 고마워!'], joinNote: 7 },
   // 갯마을의 뱃사공(80초). 선물 뱃노래: 물속에서도 걸음이 느려지지 않는다(tide.js)
   { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '물속에서도 느려지지 않습니다' }, lines: ['여기야! 물 들어오기 전에!', '고마워. 같이 가자.'], joinNote: 5 },
@@ -1084,7 +1081,7 @@ const TIDE = Object.freeze({
   shellR: 20, // 조개를 여는 거리
   drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 너무 쉬웠다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
   moonHeal: 0.35, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. 0이면 갯마을 5단계를 봇이 20%, 1이면 67% 깼다
-  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
+  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 서른 개 남짓 주워 과수원보다 엽전이 1할쯤 많다
   // 밀물이 실어 오는 항아리: 물이 다 차면 내가 있는 섬에서 from만큼 떨어진 물 위에 count개가 나타나 speed로 밀려와 물가에 멎는다.
   // 섬에 갇혀 있는 20초 동안 물가를 한 바퀴 돌 까닭이 된다. 남은 것은 다음 물마루가 도로 가져간다
   jars: Object.freeze({ count: 3, from: Object.freeze([95, 150]), speed: 34, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
@@ -1125,7 +1122,7 @@ const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, bo
 const ROAD = Object.freeze(['orchard', 'shore']);
 // 같은 단계에서 뒤 마을의 몹 체력에 곱하는 값(1~5단계. 보스는 같다). 마을이 하나 더 뒤면 늘어난 몫도 한 번 더 붙는다
 // 갯마을은 물때 때문에 같은 체력으로도 과수원보다 어렵다. 3단계만 거꾸로 쉬웠다: 밀물이 별벌레의 4할을 쓸어 간다(봇 열다섯 판에 열네 판을 깼다)
-const ROAD_LATER = Object.freeze([1, 1, 1.08, 1, 1]);
+const ROAD_LATER = Object.freeze([1, 1, 1.04, 1, 1]);
 
 const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -1175,7 +1172,7 @@ const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.68, mothHp: 1.68, enemySpeed: 1.08, mothRate: 1, bossHp: 1.78 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 2.85, mothHp: 2.85, enemySpeed: 1.13, mothRate: 1, bossHp: 2.9 }) }),
+    scale: Object.freeze({ enemyHp: 3, mothHp: 3, enemySpeed: 1.13, mothRate: 1, bossHp: 2.9 }) }),
   Object.freeze({ n: 4, id: 'dim', healMin: 10, name: '깜깜한 밤', rule: '어둠 속에서 박쥐 떼가 날아옵니다', penalty: '주변만 보이고, 등대 체력이 계속 줄어듭니다', mob: 'bat', shards: 2, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 3.15, mothHp: 3.15, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2.95 }) }),
   Object.freeze({ n: 5, id: 'moon', healMin: 0, name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', penalty: '등대에서 하트가 회복되지 않습니다', mob: null, shards: 2.5, goalAdd: 15, scale: null }),
@@ -1191,7 +1188,8 @@ const EMBER_NIGHT = Object.freeze({
 });
 // v0.32 돌풍은 패널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
 const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
-const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2,
+// 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
+const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,
   // v0.32 떨어진 별 조각: life초 남는다. 내가 reach 안에 가면 주워서 둘레 burst의 벌레를 다치게 한다(나방 체력 × power). arm초가 지나면 벌레가 먹고 별벌레가 된다
   piece: Object.freeze({ life: 9, arm: 1.4, reach: 34, burst: 135, power: 6, eatR: 20, pull: 190, max: 6, motes: 4 }),
   bugs: Object.freeze([[0, 2], [200, 3]]) }); // 함께 살아 있는 별벌레 상한([시각, 수])
@@ -2759,7 +2757,7 @@ const ITEMS = Object.freeze([
   g('bell', '자석', ['획득 범위 +50%', '획득 범위 +100%', '획득 범위 +150%']),
   g('coat', '패딩', ['최대 하트 +1', '최대 하트 +2'], { desc: '하트도 1개 회복합니다' }),
   // ── 등대 ── 수치: ECONOMY.cannon, run.js(맡기는 원·충전), LIGHTHOUSE(메아리), BEACON
-  lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙은 등대벌레부터 쏩니다' }),
+  lh('cannon', '등대 대포', ['3.5초마다 발사', '2.5초마다 발사', '대포 2문'], { desc: '등대에 붙은 적부터 쏩니다' }),
   lh('wideLight', '등대 확장', ['불빛 1.5배, 폭발 쿨타임 7초', '불빛 2배, 폭발 쿨타임 5초']),
   lh('echo', '연속 폭발', ['등대가 1번 더 폭발합니다', '등대가 2번 더 폭발합니다']),
   lh('sturdy', '등대 보강', ['등대 체력 +10, 조금씩 회복', '등대 체력 +20, 더 빨리 회복']),
@@ -3433,7 +3431,7 @@ const EMBER_LIST = Object.freeze([
   ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
   ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
   ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
-  ebDef('friend', '빛 구슬', '잡은 나방이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
+  ebDef('friend', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
   ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
   ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
   ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
@@ -12215,8 +12213,8 @@ function settleEnemyDeaths(state) {
     }
     if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
-      // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.
-      if (enemy.kind === 'kingBurr') state.stats.midbossDefeatedAt = state.t;
+      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18" · "왕집게 3:18"). 모두는 stats.midbosses
+      if (enemy.kind === state.night.acts?.[0].boss) state.stats.midbossDefeatedAt = state.t;
       const record = (state.stats.midbosses || []).find(item => item.id === enemy.id);
       if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
       // 처치 공통 길: 금빛 상자(봉인 상자는 core-m이 이 자리에 붙인다). 빛 방울 50은 loot.dropLoot이 enemy.midboss를 보고 낸다(한 길만)
@@ -17473,8 +17471,8 @@ function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale = 1 } =
     ...own,
   });
   state.director.midboss = enemy;
-  // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
-  if (kind === 'kingBurr' && !guest) state.stats.midbossAt = state.t;
+  // midbossAt = 그 마을의 1막 보스가 나타난 시각. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
+  if (kind === state.night.acts?.[0].boss && !guest) state.stats.midbossAt = state.t;
   if (!guest) (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   syncMidboss(state);
   emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind, guest });
@@ -21504,7 +21502,7 @@ function raidQuest(state) {
   const raid = state.raid;
   if (!raid || raid.stage !== 'on') return null;
   const total = Math.max(1, raid.total);
-  return { id: 'raid', title: '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
+  return { id: 'raid', title: state.night.looks ? '불가사리' : '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
 }
 
 // ── src/core/traits.js ──
@@ -22828,7 +22826,8 @@ function runSummary(state) {
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,
     // 예고(130초)에 닿기 전에 판이 끝났으면 사건을 본 것으로 치지 않는다.
-    event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound } : null,
+    event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound,
+      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날 · 떠내려온 배: 등대로 데려온 사람 수
     slot80: state.options.slot80,
     night: state.night.id,
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)
@@ -73685,9 +73684,11 @@ const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr',
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
+// 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
+const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 const MONSTER_GROUPS = Object.freeze([
-  Object.freeze({ id: 'orchard', kinds: Object.freeze(FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))) }),
-  Object.freeze({ id: 'shore', kinds: Object.freeze(MONSTERS_SHORE) }),
+  monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
+  monstersInOrder('shore', MONSTERS_SHORE),
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));
@@ -74703,13 +74704,13 @@ const PIC = {
   worm: [['#8fc44e', picE(5.8, 17, 3.6)], ['#8fc44e', picE(10.2, 15.4, 3.9)], ['#a8dc62', picE(15.8, 11.8, 5.6)], ['+#150c1d', picE(14.6, 11.2, 1.1, 1.5)], ['+#150c1d', picE(18.6, 11.2, 1.1, 1.5)], ['+#d8483e', 'M14.6 14.6h4l-1 1.8-1-1-1 1Z']],
   // v0.33 갯마을의 몹과 보스
   crab: [['#a24654', 'M5.4 15.4 2.2 17.8M6.4 17.8 4 21M18.6 15.4l3.2 2.4M17.6 17.8 20 21', 1.9], ['#ffe6bd', 'M6.6 11.4C2.4 11 1.4 7 3.4 3.4l2 2.8 2.4-2.4c1.2 3.4.8 5.8-1.2 7.6ZM17.4 11.4c4.2-.4 5.2-4.4 3.2-8l-2 2.8-2.4-2.4c-1.2 3.4-.8 5.8 1.2 7.6Z'], ['#d8645c', picE(12, 14.8, 7, 5.2)], ['+#f39a7c', 'M7.4 12.6c1.2-1.4 2.8-2 4.6-2', 1.6], ['+#ffc83e', picE(9.6, 13.4, 1.5)], ['+#ffc83e', picE(14.4, 13.4, 1.5)], ['+#150c1d', picE(9.9, 13.6, 0.7)], ['+#150c1d', picE(14.1, 13.6, 0.7)], ['+#6a2742', 'M9.8 17.4h4.4', 1.3]],
-  skipper: [['#c98a4e', 'M2 18.6c4-1 6.4-4.6 7.4-9.2 6-3 12.4.8 12.4 6 0 3.6-3.4 5-8 5-4.6 0-8-1-11.8-1.8Z'], ['#4f9c9a', 'M11 9.4c.6-3.4 3-6 6-6.8-.6 2.4-.2 4.4 1 6.6Z'], ['+#f0c890', 'M9 18.2c3.6 1.2 8 1.2 11-.6', 1.7], ['#fff6d8', picE(16.6, 9.6, 2.4)], ['+#150c1d', picE(17.3, 9.6, 1.1)], ['+#5e3a2c', 'M16.8 15.4h4.2', 1.4]],
+  skipper: [['#5fa3a4', 'M2 18.6c4-1 6.4-4.6 7.4-9.2 6-3 12.4.8 12.4 6 0 3.6-3.4 5-8 5-4.6 0-8-1-11.8-1.8Z'], ['#5a62c8', 'M11 9.4c.6-3.4 3-6 6-6.8-.6 2.4-.2 4.4 1 6.6Z'], ['+#ecdfae', 'M9 18.2c3.6 1.2 8 1.2 11-.6', 1.7], ['#fff6d8', picE(16.6, 9.6, 2.4)], ['+#150c1d', picE(17.3, 9.6, 1.1)], ['+#294a5c', 'M16.8 15.4h4.2', 1.4]],
   hermit: [['#e2874c', 'M4.4 17.6 2 20.6M7.4 19l-1.2 2.6M15 19l1.2 2.6', 2], ['#d8c3a4', 'M7 17.6C4 9.4 9.4 2.8 15.4 3c4.4.2 6.8 4.2 6 8-.8 4-5.4 7.6-14.4 6.6Z'], ['+#a8687a', 'M17.6 7.8a3.4 3.4 0 1 0-1.4 5.6c3-1.2 3.6-4.6 2.2-7M9.6 9.6c-1.2 2.2-1.2 4.6-.4 7', 1.6], ['#e2874c', 'M7.6 19.6c-4 .4-6-2-5.4-5.2l2.6 1.2.8-2.4c2.4 1 3.4 3.4 2 6.4Z'], ['+#fff6d8', picE(9.4, 17, 1.6)], ['+#150c1d', picE(9.1, 17, 0.7)]],
-  starfish: [['#4f7fd0', picStar(12, 12.8, 10.6, 5.2)], ['+#a8c8ff', 'M12 5.2v4M5 11l3.4 1M19 11l-3.4 1M8.2 19.4l1.6-3M15.8 19.4l-1.6-3', 1.6], ['+#ffb03a', 'M8.8 12l2.6 1.2-2 .9ZM15.2 12l-2.6 1.2 2 .9Z'], ['+#24386e', 'M10.4 16h3.2', 1.3]],
+  starfish: [['#8d63d6', picStar(12, 12.8, 10.6, 5.2)], ['+#ffdf9a', 'M12 5.2v4M5 11l3.4 1M19 11l-3.4 1M8.2 19.4l1.6-3M15.8 19.4l-1.6-3', 1.6], ['+#ffd45e', 'M8.8 12l2.6 1.2-2 .9ZM15.2 12l-2.6 1.2 2 .9Z'], ['+#2c0d3a', 'M10.4 16h3.2', 1.3]],
   clam: [['#4d5aa0', 'M2.4 13.4C3 7 7 3.4 12 3.4s9 3.6 9.6 10c-3 1.6-16.2 1.6-19.2 0Z'], ['+#93a4ee', 'M12 4.4v7.8M7.4 5.8l1.6 6.4M16.6 5.8 15 12.2', 1.5], ['#e8739a', 'M3.6 14.4c5 1.8 11.8 1.8 16.8 0l-1 2.4H4.6Z'], ['#4d5aa0', 'M3 16.4c5.8 1.6 12.2 1.6 18 0-1.2 3-4.6 4.6-9 4.6s-7.8-1.6-9-4.6Z'], ['#fff6ea', picE(12, 15.4, 2.3)], ['+#cfd6f6', picE(11.4, 14.8, 0.7)]],
   gull: [['#e8eef6', 'M4 14.4c0-5 3-8.6 7.4-8.6 4.8 0 8.6 3.6 9.4 9.6.2 3-3 5-8 5-5.4 0-8.8-2-8.8-6Z'], ['#5a6a8c', 'M9.6 10.4c5 .2 9.6 2.2 12.4 6.6-2.8 1.2-8.4 1.4-11 .4-2.2-1-2.8-4-1.4-7Z'], ['#ffb03a', 'M5.4 9.6 1.4 12l4.4 1.8Z'], ['+#150c1d', picE(8, 9.8, 1.1, 1.3)], ['+#e8584e', 'M2.8 12.2l2.6.2', 1.1]],
-  octo: [['#7a4aa0', 'M5 14.4c-2 1-2.4 3-1 4.8M8.6 16.4c-1 1.6-.8 3.4.6 4.6M15.4 16.4c1 1.6.8 3.4-.6 4.6M19 14.4c2 1 2.4 3 1 4.8', 2.6], ['#9a62c4', 'M12 2.6c4.8 0 7.8 3.6 7.8 7.8 0 4-3 6.6-7.8 6.6s-7.8-2.6-7.8-6.6c0-4.2 3-7.8 7.8-7.8Z'], ['+#d8a8ff', 'M7.2 8c.6-2 1.8-3 3.6-3.2', 1.7], ['+#ffd45e', picE(9, 11.6, 1.9, 1.5)], ['+#ffd45e', picE(15, 11.6, 1.9, 1.5)], ['+#150c1d', 'M7.8 11.6h2.4M13.8 11.6h2.4', 1.1]],
-  jelly: [['#8fd8e8', 'M7.4 13c-1.2 2.4.8 3.6-.4 7M11 13.4c-1 2.6.8 4.4-.2 7.4M14.6 13.4c1 2.6-.8 4.4.2 7.4M18 13c1.2 2.2-.8 3.8.2 6.4', 1.7], ['#59b8d8', 'M3 12.6C3 6.8 7 2.8 12 2.8s9 4 9 9.8c-1.4 1.4-3 1.4-4.4.2-1.4 1.4-3 1.4-4.6.2-1.6 1.2-3.2 1.2-4.6-.2-1.4 1.2-3 1.2-4.4-.2Z'], ['+#e0fbff', 'M6.2 9.4C7 6.8 8.6 5.4 11 5.2', 1.8], ['+#12365a', picE(9.6, 10.2, 1, 1.4)], ['+#12365a', picE(14.4, 10.2, 1, 1.4)]],
+  octo: [['#a03c6c', 'M5 14.4c-2 1-2.4 3-1 4.8M8.6 16.4c-1 1.6-.8 3.4.6 4.6M15.4 16.4c1 1.6.8 3.4-.6 4.6M19 14.4c2 1 2.4 3 1 4.8', 2.6], ['#d05c88', 'M12 2.6c4.8 0 7.8 3.6 7.8 7.8 0 4-3 6.6-7.8 6.6s-7.8-2.6-7.8-6.6c0-4.2 3-7.8 7.8-7.8Z'], ['+#ffb4c8', 'M7.2 8c.6-2 1.8-3 3.6-3.2', 1.7], ['+#ffd45e', picE(9, 11.6, 1.9, 1.5)], ['+#ffd45e', picE(15, 11.6, 1.9, 1.5)], ['+#150c1d', 'M7.8 11.6h2.4M13.8 11.6h2.4', 1.1]],
+  jelly: [['#d490f2', 'M7.4 13c-1.2 2.4.8 3.6-.4 7M11 13.4c-1 2.6.8 4.4-.2 7.4M14.6 13.4c1 2.6-.8 4.4.2 7.4M18 13c1.2 2.2-.8 3.8.2 6.4', 1.7], ['#b56be0', 'M3 12.6C3 6.8 7 2.8 12 2.8s9 4 9 9.8c-1.4 1.4-3 1.4-4.4.2-1.4 1.4-3 1.4-4.6.2-1.6 1.2-3.2 1.2-4.6-.2-1.4 1.2-3 1.2-4.4-.2Z'], ['+#f2c4ff', 'M6.2 9.4C7 6.8 8.6 5.4 11 5.2', 1.8], ['+#3a1560', picE(9.6, 10.2, 1, 1.4)], ['+#3a1560', picE(14.4, 10.2, 1, 1.4)]],
   mantis: [['#4f9c86', 'M2.4 17.4C3 12 7.6 8 13.4 8c5 0 8.2 3 8.2 7 0 3.6-3.6 5.4-9 5.4-4.6 0-8-1-10.2-3Z'], ['+#aeeec0', 'M8 11.4c-.8 2.4-.8 5 0 7.6M12 9.6c-.6 3-.6 6.4 0 9.8', 1.4], ['#e07ab0', 'M16.4 9c-1-3 .2-5.4 2.6-6.6-.2 2.2.4 4 1.8 5.6Z'], ['#d8c78e', 'M19.6 16.4c2 .2 3 1.6 2.4 3.6l-4.6-1Z'], ['+#ffb03a', picE(17, 12.6, 1.7)], ['+#150c1d', picE(17.5, 12.6, 0.8)]],
   kingCrab: [['#5e3424', 'M4.6 16.4 1.8 19.4M6.2 18.6 4.4 21.8M16.6 18.4l2 3.4', 2], ['#8a5230', picE(9.6, 15.6, 7, 4.8)], ['#ffe0a8', 'M14.4 15C11 11.6 10.8 5 14.6 1.2l1.2 4.4 4.4-3.2c2.8 4.6 1.6 10.4-2.6 13Z'], ['+#ff9a2e', 'M16.6 6.4c.2 1.8 2 2.8 2 4.8a2.4 2.4 0 0 1-4.8 0c0-1.2.5-1.9 1.2-2.5.4.5.7.6 1 .7-.1-1.2 0-2.1.6-3Z'], ['+#ffc83e', picE(6.8, 13.8, 1.4)], ['+#ffc83e', picE(11, 13.8, 1.4)], ['+#150c1d', picE(7, 14, 0.6)], ['+#150c1d', picE(11.2, 14, 0.6)], ['+#3a1c14', 'M6.4 17.6h5.4', 1.4]],
   kingOcto: [['#7a3560', 'M4.8 15c-2.6.8-3 3.4-1.2 5.8M8.4 17c-1.2 1.6-1 3.4.4 4.6M15.6 17c1.2 1.6 1 3.4-.4 4.6M19.2 15c2.6.8 3 3.4 1.2 5.8', 2.8], ['#a8506e', 'M12 1.8c5.2 0 8.6 3.8 8.6 8.4 0 4.4-3.4 7.2-8.6 7.2s-8.6-2.8-8.6-7.2C3.4 5.6 6.8 1.8 12 1.8Z'], ['+#ffd98a', picE(12, 7.6, 4.2, 4)], ['+#fffbe8', picE(12, 7.6, 1.9, 2.2)], ['+#ffc83e', 'M6.6 11.6l4.2 1.4-3 1.4ZM17.4 11.6l-4.2 1.4 3 1.4Z']],
@@ -76297,7 +76298,7 @@ const UI_STORY_CHAPTERS = Object.freeze({
   ]),
   k2: Object.freeze([
     usPage('port',
-      ['nuri', '배멀미가 제일 무서웠어.'],
+      ['nuri', '뱃멀미가 제일 무서웠어.'],
       ['pio', '이무기보다?'],
       ['nuri', '응.']),
   ]),
@@ -77422,16 +77423,16 @@ const UI_MEET_CARDS = Object.freeze({
   goal: Object.freeze({ group: 'rule', name: '구출 목표', icon: 'people', what: '이만큼 구하고 누리까지 데려오면 이깁니다.', how: '' }), // mission.js 새벽 = 누리 + goal명
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
-  wave: Object.freeze({ group: 'rule', name: '나방 떼', icon: 'moth', what: '나방이 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 벌레를 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
+  wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
+  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 적을 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
-  lantern: Object.freeze({ group: 'thing', name: '가로등', icon: 'lamp', what: '지나가면 켜집니다. 근처에 있던 나방이 불에 뛰어듭니다.', how: '켤 때마다 아이템이 하나 나옵니다.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
+  lantern: Object.freeze({ group: 'thing', name: '가로등', icon: 'lamp', what: '지나가면 켜집니다. 근처에 있던 적이 불에 뛰어듭니다.', how: '켤 때마다 아이템이 하나 나옵니다.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
   chest: Object.freeze({ group: 'thing', name: '상자', icon: 'chest', what: '대장 몬스터를 잡으면 나옵니다.', how: '대장의 색깔에 맞는 속성이 들어 있습니다.' }), // kitDraft.kitChest · KIT_ELITES
   seal: Object.freeze({ group: 'thing', name: '무기 상자', icon: 'seal', what: '아직 없는 무기가 들어 있습니다.', how: '등대로 가져가면 바로 쓸 수 있고, 다음 판부터 카드로도 나옵니다.' }), // meta 봉인 · bankSeals
   trial: Object.freeze({ group: 'thing', name: '추가 칸', icon: 'bag', what: '무기 상자에서 나온 무기는 여기에 들어갑니다.', how: '원래 무기 칸 4개는 그대로입니다.' }), // 판에서 처음 맡긴 상자(state.trial)
-  nest: Object.freeze({ group: 'thing', name: '부엉이 둥지', icon: 'nest', what: '부엉이가 납치한 주민이 갇혀 있습니다.', how: '25초 안에 구해야 합니다.' }), // loot.nestDrop · META.nest.life 25초
+  nest: Object.freeze({ group: 'thing', name: '둥지', icon: 'nest', what: '납치된 주민이 갇혀 있습니다.', how: '25초 안에 구해야 합니다.' }), // loot.nestDrop · META.nest.life 25초
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛
@@ -77583,6 +77584,7 @@ function uiMeetWrite(store, data) {
 
 
 
+
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 
 
@@ -77681,7 +77683,8 @@ function uiCatLabel(cat, card = null) {
   return UI_CAT_LABEL[cat] || (ITEM_CATS[cat] ? ITEM_CATS[cat].label : '');
 }
 
-const uiIconName = name => (name && (ICONS[name] ? name : ICONS[UI_ICON_ALIAS[name]] ? UI_ICON_ALIAS[name] : null)) || null;
+// 칠한 그림만 있는 이름(갯마을 몹 · 보스)도 찾는다: 빠져 있던 때는 갯마을 막 막대에 보스 얼굴 대신 왕관이 나왔다
+const uiIconName = name => (name && (ICONS[name] || picHas(name) ? name : ICONS[UI_ICON_ALIAS[name]] ? UI_ICON_ALIAS[name] : null)) || null;
 // v0.21 그림 팀이 새 그림(재화 엽전 'shard' · 훈련 'train-<id>' · 건물 'building-<id>')을 넣으면 그것을, 아직이면 있는 그림을 쓴다
 const uiIconOr = (name, fallback) => icon(uiIconName(name) || fallback);
 // v0.28 이름이 'shard'로 적혀 있어 그려 둔 엽전 대신 늘 별이 나왔다. 별은 무기 강화 표시라 헷갈린다
@@ -80034,6 +80037,8 @@ const vnGate = (night, act) => {
   return item ? item.boss : vnNight(night).boss;
 };
 const vnBossName = kind => MONSTER_NAMES[kind] || '보스';
+// 같은 일을 하는 몹의 이 마을 모습(등대벌레 → 불가사리, 부엉이 → 갈매기)
+const vnLook = (night, kind) => vnNight(night).looks?.[kind] || kind;
 // 떼로 몰려오는 가장 흔한 몹
 const VN_SWARM = Object.freeze({
   orchard: Object.freeze({ wave: '나방 떼가 몰려옵니다!', icon: 'moth', raid: '벌레 떼가 등대로 몰려옵니다!' }),
@@ -80069,17 +80074,21 @@ const vnSwarm = night => VN_SWARM[night] || VN_SWARM.orchard;
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 
 
-// v0.32 오너 테스트 #12 질문: 단계 차이(a1) · 패널티(a2) · 난이도(a3) · 시작 아이템(a4) + 한 판 더(x3).
+// v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
 // 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
-const UI_SURVEY = [
-  { id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' },
-  { id: 'a2', kind: 'yn', text: '패널티 때문에 짜증이 났나요?' },
-  { id: 'a3', kind: 'yn', text: '전 단계보다 어려웠나요?' },
-  { id: 'a4', kind: 'yn', text: '시작 아이템을 사고 싶었나요?' },
+const UI_SURVEY_HEAD = Object.freeze({
+  first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'b2', kind: 'yn', text: '밀물이 들어오는 게 재미있었나요?' }]),
+  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
+});
+const UI_SURVEY_SAME = Object.freeze([
+  { id: 'b3', kind: 'yn', text: '진화한 무기가 속성마다 다르게 싸웠나요?' },
+  { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
-];
+]);
+const uiSurveyFor = summary => [...UI_SURVEY_HEAD[uiSummaryStep(summary) > 1 ? 'step' : summary.night === 'shore' ? 'shore' : 'first'], ...UI_SURVEY_SAME];
 // 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
-const uiSurveyAnswered = (answers, survey = UI_SURVEY) => survey.filter(q => (q.kind === 'yn'
+const uiSurveyAnswered = (answers, survey) => survey.filter(q => (q.kind === 'yn'
   ? answers[q.id] === true || answers[q.id] === false
   : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
 // 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
@@ -80337,7 +80346,7 @@ function uiRunStats(summary, r) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }
-  if (summary.stolen > 0) parts.push(['moth', `납치된 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push([vnLook(summary.night, 'owl'), `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }
@@ -80578,7 +80587,7 @@ function uiNextGoal(summary, result, growth) {
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
-function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
+function uiSurveyBody(answers, answered, survey) {
   const rows = survey.map((q, n) => {
     const buttons = q.kind === 'yn'
       ? `<button type="button" data-answer="yes" aria-pressed="${answers[q.id] === true}">예</button>
@@ -80597,7 +80606,7 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
 
 // 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
 // 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
-function uiSurveyEnd(answers, survey = UI_SURVEY) {
+function uiSurveyEnd(answers, survey) {
   const answered = uiSurveyAnswered(answers, survey);
   return `<div class="result-end" id="survey">
           <div class="result-foot">
@@ -80661,7 +80670,7 @@ function uiResultMarkup({ summary, answers, result }) {
         ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}
+        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers, uiSurveyFor(summary))}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;
@@ -82079,7 +82088,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
   Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '어떤 속성과도 진화할 수 있습니다. 속성에 따라 이름과 능력이 달라집니다.', '진화하면 속성 칸이 비워집니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
-  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 벌레 떼가 등대로 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 등대벌레를 잡으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
+  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레나 불가사리가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
   Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '엽전으로 훈련장에서 능력치를 올리고, 대장간에서 무기를 강화하세요.', '단계를 클리어하면 새 무기가 열립니다.']) }),
 ]);
@@ -83450,7 +83459,7 @@ function createUI(root, handlers) {
         if (value > (before || 0)) uiRestart(badge, 'pop');
       });
       set('beaconLabel', `${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}/${gnawers}/${beacon.low ? 1 : 0}`, () => {
-        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 등대벌레 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
+        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, ${vnBossName(vnLook(s.night?.id, 'gnawer'))} ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
       });
     }
 
@@ -83793,7 +83802,7 @@ function createUI(root, handlers) {
       hud.classList.toggle('quest-on', Boolean(quest));
       if (!quest) return;
       el.className = `quest${questTimed && questLeft <= 10 ? ' hurry' : ''}${quest.tone === 'danger' ? ' danger' : ''}`;
-      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? 'gnawer' : UI_EVENT_ICON[quest.id] || 'people', 'people');
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? vnLook(nightId, 'gnawer') : UI_EVENT_ICON[quest.id] || 'people', 'people');
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
@@ -85007,7 +85016,7 @@ function createUI(root, handlers) {
       };
       requestAnimationFrame(tick);
     }
-    const surveySet = UI_SURVEY;
+    const surveySet = uiSurveyFor(summary);
     const total = surveySet.length;
     const survey = $('#survey');
     const scroller = $('#result-scroll');

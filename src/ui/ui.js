@@ -23,7 +23,7 @@ import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
 import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
 import { uiCount, uiCountShort, uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
-import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, UI_SURVEY, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
+import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, uiSurveyFor, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStepIntroHtml } from './stepIntro.js';
 import { uiNodeName, uiStageOpen, uiStepVillage, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
 import { uiStartShopRow, uiStartShopBody } from './startShop.js';
@@ -41,7 +41,7 @@ import { AUDIO_CHEST } from '../audio/audio.js';
 // v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
 import { uiRunLogFromHistory, uiRunLogText } from './runLog.js';
-import { vnBossName, vnGate, vnSwarm } from './villageNames.js';
+import { vnBossName, vnGate, vnLook, vnSwarm } from './villageNames.js';
 
 const UI_VILLAGE_ORDER = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
 // 팁 줄 화자 이름(사건 진행자의 "랑: …" 접두어가 없을 때 쓴다). v0.21 대장장이 모루(작가 §1.4)
@@ -651,7 +651,7 @@ export function createUI(root, handlers) {
         if (value > (before || 0)) uiRestart(badge, 'pop');
       });
       set('beaconLabel', `${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}/${gnawers}/${beacon.low ? 1 : 0}`, () => {
-        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 등대벌레 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
+        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, ${vnBossName(vnLook(s.night?.id, 'gnawer'))} ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
       });
     }
 
@@ -994,7 +994,7 @@ export function createUI(root, handlers) {
       hud.classList.toggle('quest-on', Boolean(quest));
       if (!quest) return;
       el.className = `quest${questTimed && questLeft <= 10 ? ' hurry' : ''}${quest.tone === 'danger' ? ' danger' : ''}`;
-      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? 'gnawer' : UI_EVENT_ICON[quest.id] || 'people', 'people');
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? vnLook(nightId, 'gnawer') : UI_EVENT_ICON[quest.id] || 'people', 'people');
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
@@ -2208,7 +2208,7 @@ export function createUI(root, handlers) {
       };
       requestAnimationFrame(tick);
     }
-    const surveySet = UI_SURVEY;
+    const surveySet = uiSurveyFor(summary);
     const total = surveySet.length;
     const survey = $('#survey');
     const scroller = $('#result-scroll');

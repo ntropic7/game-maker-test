@@ -10,6 +10,8 @@ export const vnGate = (night, act) => {
   return item ? item.boss : vnNight(night).boss;
 };
 export const vnBossName = kind => MONSTER_NAMES[kind] || '보스';
+// 같은 일을 하는 몹의 이 마을 모습(등대벌레 → 불가사리, 부엉이 → 갈매기)
+export const vnLook = (night, kind) => vnNight(night).looks?.[kind] || kind;
 // 떼로 몰려오는 가장 흔한 몹
 const VN_SWARM = Object.freeze({
   orchard: Object.freeze({ wave: '나방 떼가 몰려옵니다!', icon: 'moth', raid: '벌레 떼가 등대로 몰려옵니다!' }),

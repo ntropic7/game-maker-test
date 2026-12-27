@@ -104,8 +104,8 @@ export function spawnMidboss(state, kind = 'kingBurr', { guest = false, hpScale 
     ...own,
   });
   state.director.midboss = enemy;
-  // midbossAt은 옛 소비자용 왕밤송이 시각만. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
-  if (kind === 'kingBurr' && !guest) state.stats.midbossAt = state.t;
+  // midbossAt = 그 마을의 1막 보스가 나타난 시각. 모든 중간 보스는 stats.midbosses [{ id, kind, at, defeatedAt }]
+  if (kind === state.night.acts?.[0].boss && !guest) state.stats.midbossAt = state.t;
   if (!guest) (state.stats.midbosses || (state.stats.midbosses = [])).push({ id: enemy.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   syncMidboss(state);
   emit(state, 'midbossSpawn', { x, y, id: enemy.id, hp, name, kind, guest });

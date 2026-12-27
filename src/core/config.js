@@ -553,7 +553,7 @@ export const CARDS = Object.freeze([
 // 이름 있는 주민. 맡긴 직후 레벨업에서 선물 카드가 한 장 끼어든다.
 export const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
-  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 등대벌레부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
+  { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 적부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
   { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['거기 누구 있어?', '살았다! 고마워!'], joinNote: 7 },
   // 갯마을의 뱃사공(80초). 선물 뱃노래: 물속에서도 걸음이 느려지지 않는다(tide.js)
   { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '물속에서도 느려지지 않습니다' }, lines: ['여기야! 물 들어오기 전에!', '고마워. 같이 가자.'], joinNote: 5 },
@@ -693,7 +693,7 @@ export const TIDE = Object.freeze({
   shellR: 20, // 조개를 여는 거리
   drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 너무 쉬웠다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
   moonHeal: 0.35, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. 0이면 갯마을 5단계를 봇이 20%, 1이면 67% 깼다
-  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 25개쯤 주워 과수원보다 엽전이 2할쯤 많다
+  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 서른 개 남짓 주워 과수원보다 엽전이 1할쯤 많다
   // 밀물이 실어 오는 항아리: 물이 다 차면 내가 있는 섬에서 from만큼 떨어진 물 위에 count개가 나타나 speed로 밀려와 물가에 멎는다.
   // 섬에 갇혀 있는 20초 동안 물가를 한 바퀴 돌 까닭이 된다. 남은 것은 다음 물마루가 도로 가져간다
   jars: Object.freeze({ count: 3, from: Object.freeze([95, 150]), speed: 34, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
@@ -734,7 +734,7 @@ export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...
 export const ROAD = Object.freeze(['orchard', 'shore']);
 // 같은 단계에서 뒤 마을의 몹 체력에 곱하는 값(1~5단계. 보스는 같다). 마을이 하나 더 뒤면 늘어난 몫도 한 번 더 붙는다
 // 갯마을은 물때 때문에 같은 체력으로도 과수원보다 어렵다. 3단계만 거꾸로 쉬웠다: 밀물이 별벌레의 4할을 쓸어 간다(봇 열다섯 판에 열네 판을 깼다)
-export const ROAD_LATER = Object.freeze([1, 1, 1.08, 1, 1]);
+export const ROAD_LATER = Object.freeze([1, 1, 1.04, 1, 1]);
 
 export const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -784,7 +784,7 @@ export const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.68, mothHp: 1.68, enemySpeed: 1.08, mothRate: 1, bossHp: 1.78 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 2.85, mothHp: 2.85, enemySpeed: 1.13, mothRate: 1, bossHp: 2.9 }) }),
+    scale: Object.freeze({ enemyHp: 3, mothHp: 3, enemySpeed: 1.13, mothRate: 1, bossHp: 2.9 }) }),
   Object.freeze({ n: 4, id: 'dim', healMin: 10, name: '깜깜한 밤', rule: '어둠 속에서 박쥐 떼가 날아옵니다', penalty: '주변만 보이고, 등대 체력이 계속 줄어듭니다', mob: 'bat', shards: 2, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 3.15, mothHp: 3.15, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2.95 }) }),
   Object.freeze({ n: 5, id: 'moon', healMin: 0, name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', penalty: '등대에서 하트가 회복되지 않습니다', mob: null, shards: 2.5, goalAdd: 15, scale: null }),
@@ -800,7 +800,8 @@ export const EMBER_NIGHT = Object.freeze({
 });
 // v0.32 돌풍은 패널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
 export const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
-export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 3, light: 2,
+// 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
+export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,
   // v0.32 떨어진 별 조각: life초 남는다. 내가 reach 안에 가면 주워서 둘레 burst의 벌레를 다치게 한다(나방 체력 × power). arm초가 지나면 벌레가 먹고 별벌레가 된다
   piece: Object.freeze({ life: 9, arm: 1.4, reach: 34, burst: 135, power: 6, eatR: 20, pull: 190, max: 6, motes: 4 }),
   bugs: Object.freeze([[0, 2], [200, 3]]) }); // 함께 살아 있는 별벌레 상한([시각, 수])

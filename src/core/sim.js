@@ -331,7 +331,8 @@ export function runSummary(state) {
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,
     // 예고(130초)에 닿기 전에 판이 끝났으면 사건을 본 것으로 치지 않는다.
-    event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound } : null,
+    event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound,
+      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날 · 떠내려온 배: 등대로 데려온 사람 수
     slot80: state.options.slot80,
     night: state.night.id,
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)

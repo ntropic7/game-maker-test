@@ -6,6 +6,7 @@ import { ITEM_CATS, ITEMS, ITEM_BY_ID, EVOLUTIONS, EVOLUTION_BY_WEAPON, VILLAGE_
 import { FOUND_FUSIONS, FOUND_ITEMS, MONSTER_GROUPS, MONSTER_NAMES, SHOWN_MONSTERS, formatTime, nightName } from '../save.js';
 import { cdxChest, cdxCoin } from '../render/codexArt.js';
 import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
+import { picHas } from './paintIcons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
@@ -106,7 +107,8 @@ export function uiCatLabel(cat, card = null) {
   return UI_CAT_LABEL[cat] || (ITEM_CATS[cat] ? ITEM_CATS[cat].label : '');
 }
 
-const uiIconName = name => (name && (ICONS[name] ? name : ICONS[UI_ICON_ALIAS[name]] ? UI_ICON_ALIAS[name] : null)) || null;
+// 칠한 그림만 있는 이름(갯마을 몹 · 보스)도 찾는다: 빠져 있던 때는 갯마을 막 막대에 보스 얼굴 대신 왕관이 나왔다
+const uiIconName = name => (name && (ICONS[name] || picHas(name) ? name : ICONS[UI_ICON_ALIAS[name]] ? UI_ICON_ALIAS[name] : null)) || null;
 // v0.21 그림 팀이 새 그림(재화 엽전 'shard' · 훈련 'train-<id>' · 건물 'building-<id>')을 넣으면 그것을, 아직이면 있는 그림을 쓴다
 export const uiIconOr = (name, fallback) => icon(uiIconName(name) || fallback);
 // v0.28 이름이 'shard'로 적혀 있어 그려 둔 엽전 대신 늘 별이 나왔다. 별은 무기 강화 표시라 헷갈린다

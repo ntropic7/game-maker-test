@@ -108,7 +108,8 @@ test('불변식 스캔: 5전략 × (장날·손주들) + 첫 판 2판, 위반 0�
   const report = [];
   for (const strategy of Object.keys(STRATEGIES)) {
     for (const event of ['market', 'grandkids']) {
-      const { problems, summary } = audit(strategy, 303, { firstNight: false, event, slot80: 'dodam' });
+      // v0.33: 마지막 보스의 1단계 체력을 올렸다(BOSS.stepHp). 옛 무기 규칙으로 도는 소심한 봇은 1,060초쯤에 이긴다
+      const { problems, summary } = audit(strategy, 303, { firstNight: false, event, slot80: 'dodam' }, null, 1200);
       report.push(...problems.map(p => `${strategy}/${event}: ${p}`));
       assert.ok(summary.result === 'dawn' || summary.result === 'fallen', `${strategy}/${event} 끝남`);
     }

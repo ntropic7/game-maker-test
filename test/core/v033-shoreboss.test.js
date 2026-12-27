@@ -7,7 +7,7 @@ import { spawnBoss } from '../../src/core/boss.js';
 import { killEnemy } from '../../src/core/damage.js';
 import { inCone, setupMoves, addArc, addCone, addLane, addMover, addRing, arcAt, laneShare, updateMoves } from '../../src/core/bossMoves.js';
 import { makeVillager } from '../../src/core/run.js';
-import { STEP, drainEvents, stepNight } from '../../src/core/sim.js';
+import { STEP, drainEvents, runSummary, stepNight } from '../../src/core/sim.js';
 import { wetAt } from '../../src/core/tideField.js';
 import { placePlayer, quietNight } from './helpers12.js';
 
@@ -287,4 +287,14 @@ test('떠도는 것: 거품은 부딪히면 터지고 물기둥은 나를 따라
   const arc = addArc(state, boss.id, 'claw', 500, 500, 150, Math.PI, Math.PI * 3, 30, 1, 2, { R2: 100, rot: 0 });
   const ends = [0, 0.5, 1].map(u => arcAt(arc, u, {}));
   assert.ok(Math.abs(ends[0].x - 350) < 1e-6 && Math.abs(ends[1].x - 650) < 1e-6 && Math.abs(ends[2].x - 350) < 1e-6);
+});
+
+test('갯마을 1막 보스가 나타난 시각과 쓰러진 시각이 판 기록에 남는다(결과 화면 "왕집게 3:18")', () => {
+  const { state, boss } = fight('kingCrab', 1);
+  run(state, 1);
+  assert.ok(state.stats.midbossAt >= 0 && state.stats.midbossDefeatedAt === null, JSON.stringify([state.stats.midbossAt, state.stats.midbossDefeatedAt]));
+  killEnemy(state, boss, 'burst');
+  run(state, 0.2);
+  const sum = runSummary(state);
+  assert.ok(sum.midbossDefeatedAt > sum.midbossAt, JSON.stringify([sum.midbossAt, sum.midbossDefeatedAt]));
 });

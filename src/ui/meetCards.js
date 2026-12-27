@@ -19,16 +19,16 @@ export const UI_MEET_CARDS = Object.freeze({
   goal: Object.freeze({ group: 'rule', name: '구출 목표', icon: 'people', what: '이만큼 구하고 누리까지 데려오면 이깁니다.', how: '' }), // mission.js 새벽 = 누리 + goal명
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
-  wave: Object.freeze({ group: 'rule', name: '나방 떼', icon: 'moth', what: '나방이 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 벌레를 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
+  wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
+  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 적을 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
-  lantern: Object.freeze({ group: 'thing', name: '가로등', icon: 'lamp', what: '지나가면 켜집니다. 근처에 있던 나방이 불에 뛰어듭니다.', how: '켤 때마다 아이템이 하나 나옵니다.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
+  lantern: Object.freeze({ group: 'thing', name: '가로등', icon: 'lamp', what: '지나가면 켜집니다. 근처에 있던 적이 불에 뛰어듭니다.', how: '켤 때마다 아이템이 하나 나옵니다.' }), // LANTERNS touchR · lightSlow · drops(늘 하나)
   chest: Object.freeze({ group: 'thing', name: '상자', icon: 'chest', what: '대장 몬스터를 잡으면 나옵니다.', how: '대장의 색깔에 맞는 속성이 들어 있습니다.' }), // kitDraft.kitChest · KIT_ELITES
   seal: Object.freeze({ group: 'thing', name: '무기 상자', icon: 'seal', what: '아직 없는 무기가 들어 있습니다.', how: '등대로 가져가면 바로 쓸 수 있고, 다음 판부터 카드로도 나옵니다.' }), // meta 봉인 · bankSeals
   trial: Object.freeze({ group: 'thing', name: '추가 칸', icon: 'bag', what: '무기 상자에서 나온 무기는 여기에 들어갑니다.', how: '원래 무기 칸 4개는 그대로입니다.' }), // 판에서 처음 맡긴 상자(state.trial)
-  nest: Object.freeze({ group: 'thing', name: '부엉이 둥지', icon: 'nest', what: '부엉이가 납치한 주민이 갇혀 있습니다.', how: '25초 안에 구해야 합니다.' }), // loot.nestDrop · META.nest.life 25초
+  nest: Object.freeze({ group: 'thing', name: '둥지', icon: 'nest', what: '납치된 주민이 갇혀 있습니다.', how: '25초 안에 구해야 합니다.' }), // loot.nestDrop · META.nest.life 25초
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛

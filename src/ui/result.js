@@ -20,22 +20,26 @@ import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
-import { vnBossName, vnGate } from './villageNames.js';
+import { vnBossName, vnGate, vnLook } from './villageNames.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// v0.32 오너 테스트 #12 질문: 단계 차이(a1) · 패널티(a2) · 난이도(a3) · 시작 아이템(a4) + 한 판 더(x3).
+// v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
 // 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
-export const UI_SURVEY = [
-  { id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' },
-  { id: 'a2', kind: 'yn', text: '패널티 때문에 짜증이 났나요?' },
-  { id: 'a3', kind: 'yn', text: '전 단계보다 어려웠나요?' },
-  { id: 'a4', kind: 'yn', text: '시작 아이템을 사고 싶었나요?' },
+const UI_SURVEY_HEAD = Object.freeze({
+  first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'b2', kind: 'yn', text: '밀물이 들어오는 게 재미있었나요?' }]),
+  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
+});
+const UI_SURVEY_SAME = Object.freeze([
+  { id: 'b3', kind: 'yn', text: '진화한 무기가 속성마다 다르게 싸웠나요?' },
+  { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
-];
+]);
+export const uiSurveyFor = summary => [...UI_SURVEY_HEAD[uiSummaryStep(summary) > 1 ? 'step' : summary.night === 'shore' ? 'shore' : 'first'], ...UI_SURVEY_SAME];
 // 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
-export const uiSurveyAnswered = (answers, survey = UI_SURVEY) => survey.filter(q => (q.kind === 'yn'
+export const uiSurveyAnswered = (answers, survey) => survey.filter(q => (q.kind === 'yn'
   ? answers[q.id] === true || answers[q.id] === false
   : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
 // 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
@@ -293,7 +297,7 @@ function uiRunStats(summary, r) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }
-  if (summary.stolen > 0) parts.push(['moth', `납치된 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push([vnLook(summary.night, 'owl'), `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }
@@ -534,7 +538,7 @@ export function uiNextGoal(summary, result, growth) {
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
-function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
+function uiSurveyBody(answers, answered, survey) {
   const rows = survey.map((q, n) => {
     const buttons = q.kind === 'yn'
       ? `<button type="button" data-answer="yes" aria-pressed="${answers[q.id] === true}">예</button>
@@ -553,7 +557,7 @@ function uiSurveyBody(answers, answered, survey = UI_SURVEY) {
 
 // 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
 // 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
-function uiSurveyEnd(answers, survey = UI_SURVEY) {
+function uiSurveyEnd(answers, survey) {
   const answered = uiSurveyAnswered(answers, survey);
   return `<div class="result-end" id="survey">
           <div class="result-foot">
@@ -617,7 +621,7 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers)}
+        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers, uiSurveyFor(summary))}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;

@@ -1001,8 +1001,8 @@ export function settleEnemyDeaths(state) {
     }
     if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
-      // v0.21: 중간 보스가 둘(왕밤송이·왕거미). midbossDefeatedAt은 옛 소비자(결과 화면 "왕밤송이 m:ss")용 왕밤송이 시각만, 모두는 stats.midbosses.
-      if (enemy.kind === 'kingBurr') state.stats.midbossDefeatedAt = state.t;
+      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18" · "왕집게 3:18"). 모두는 stats.midbosses
+      if (enemy.kind === state.night.acts?.[0].boss) state.stats.midbossDefeatedAt = state.t;
       const record = (state.stats.midbosses || []).find(item => item.id === enemy.id);
       if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
       // 처치 공통 길: 금빛 상자(봉인 상자는 core-m이 이 자리에 붙인다). 빛 방울 50은 loot.dropLoot이 enemy.midboss를 보고 낸다(한 길만)
