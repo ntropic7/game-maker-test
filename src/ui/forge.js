@@ -54,7 +54,7 @@ export function uiForgeStarLines(id) {
 }
 
 // ── 진화 횟수 칸(대장간 맨 위) ── 마지막 칸은 제한 없음(∞)
-export function uiEvoCard(profile, pending = null, coach = false) {
+export function uiEvoCard(profile, pending = null) {
   const E = GROWTH_COPY.evo;
   const evo = evoState(profile);
   const top = evo.cost == null;
@@ -64,7 +64,7 @@ export function uiEvoCard(profile, pending = null, coach = false) {
   const at = steps.indexOf(evo.max);
   const pips = steps.map((n, i) => `<i class="${i <= at ? 'on' : ''}">${n == null ? icon('infinity') : n}</i>`).join('');
   const next = evo.next == null ? E.nextFree : uiFill(E.next, { n: evo.next });
-  const button = top ? '' : `<button class="fw-btn ${evo.canBuy ? 'can' : 'short'}${ask ? ' ask' : ''}${coach ? ' coach' : ''}" id="evo-buy" type="button" data-evo="1" aria-label="${uiEsc(uiSentences([E.name, next, uiForgeMoney(evo.cost), evo.canBuy ? '' : GROWTH_COPY.shop.short, ask ? GROWTH_COPY.forge.ask : '']))}"><em aria-hidden="true">${uiEsc(ask ? GROWTH_COPY.forge.ask : next)}</em>${uiForgeCoin(evo.cost)}</button>`;
+  const button = top ? '' : `<button class="fw-btn ${evo.canBuy ? 'can' : 'short'}${ask ? ' ask' : ''}" id="evo-buy" type="button" data-evo="1" aria-label="${uiEsc(uiSentences([E.name, next, uiForgeMoney(evo.cost), evo.canBuy ? '' : GROWTH_COPY.shop.short, ask ? GROWTH_COPY.forge.ask : '']))}"><em aria-hidden="true">${uiEsc(ask ? GROWTH_COPY.forge.ask : next)}</em>${uiForgeCoin(evo.cost)}</button>`;
   return `<section class="fe-card${top ? ' top' : ''}" id="evo-card" aria-label="${uiEsc(`${E.name} ${count(evo.max)}`)}">
       <span class="fe-ic" aria-hidden="true">${kiImg('swatter', 'thunder')}</span>
       <span class="fe-body"><b class="fe-name">${uiEsc(E.name)}</b><span class="fe-now">${uiEsc(count(evo.max))}</span><span class="fe-pips" aria-hidden="true">${pips}</span></span>
@@ -73,7 +73,7 @@ export function uiEvoCard(profile, pending = null, coach = false) {
 }
 
 // ── 무기 칸 하나 ── 칸 전체가 단추(누르면 큰 창). 가진 무기는 별, 파는 무기는 값
-function uiForgeTile(entry, fresh) {
+function uiForgeTile(entry, fresh, coach) {
   const F = GROWTH_COPY.forge;
   const { id, state, legend } = entry;
   const secret = state === 'unknown';
@@ -84,7 +84,7 @@ function uiForgeTile(entry, fresh) {
   const foot = state === 'open' ? uiStarRow(star, fresh === id ? star : 0)
     : secret ? `<span class="fw-lock">${uiEsc(F.where.legend)}</span>`
       : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${uiForgeCoin(entry.cost)}</span>`; // 반값은 딱지로 알린다(깎기 전 값은 큰 창에)
-  return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
+  return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}${coach === `fw-open-${id}` ? ' coached' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
       <button class="fw-card" id="fw-open-${id}" type="button" ${secret ? 'aria-disabled="true"' : `data-look-weapon="${id}"`} aria-label="${uiEsc(label)}">
         <span class="fw-ic look-${state === 'open' ? forgeLook(star) : 0}" aria-hidden="true">${uiForgeIcon(id, state === 'open' ? forgeLook(star) : 0)}</span>
         ${entry.full ? `<em class="fw-half" aria-hidden="true">${uiEsc(F.half)}</em>` : legend ? `<em class="fw-half legend" aria-hidden="true">${uiEsc(F.legend)}</em>` : ''}${state === 'open' && entry.canForge ? `<i class="fw-up" aria-hidden="true">${icon('arrow')}</i>` : ''}
@@ -92,13 +92,13 @@ function uiForgeTile(entry, fresh) {
       </button></li>`;
 }
 
-// 묶음 하나의 무기 칸들: 가진 무기 먼저, 파는 무기는 싼 것부터
-export function uiForgeGrid(profile, group, fresh = null) {
+// 묶음 하나의 무기 칸들: 가진 무기 먼저, 파는 무기는 싼 것부터. coach = 첫 안내가 가리키는 칸의 단추 id
+export function uiForgeGrid(profile, group, fresh = null, coach = null) {
   const F = GROWTH_COPY.forge;
   const list = uiForgeEntries(profile, group);
   const mine = list.filter(entry => entry.state === 'open');
   const sale = list.filter(entry => entry.state !== 'open').sort((a, b) => (a.state === 'unknown') - (b.state === 'unknown') || a.cost - b.cost);
-  const block = (id, title, rows) => (rows.length ? `<h3 class="fw-head">${uiEsc(title)}</h3><ul class="fw-grid" id="${id}">${rows.map(entry => uiForgeTile(entry, fresh)).join('')}</ul>` : '');
+  const block = (id, title, rows) => (rows.length ? `<h3 class="fw-head">${uiEsc(title)}</h3><ul class="fw-grid" id="${id}">${rows.map(entry => uiForgeTile(entry, fresh, coach)).join('')}</ul>` : '');
   return `${block('forge-mine', F.mine, mine)}${block('forge-sale', F.sale, sale)}${sale.some(entry => entry.state === 'sale' && !entry.full && !entry.legend) ? `<p class="vl-role">${uiEsc(F.where.seal)}</p>` : ''}`;
 }
 
@@ -127,7 +127,7 @@ export function uiForgeSheet(profile, group, id, opts = {}) {
   else if (entry.forgeCost == null) act = `<span class="fw-btn max" id="fd-max">${uiEsc(F.top)}</span>`;
   else act = `<button class="fw-btn ${entry.canForge ? 'can' : 'short'}" id="fd-up" type="button" data-fd-up="${id}" aria-label="${uiEsc(uiSentences([`${name} ${F.up} ${uiForgeMoney(entry.forgeCost)}`, entry.canForge ? '' : GROWTH_COPY.shop.short]))}"><em aria-hidden="true">${uiEsc(F.up)}</em>${uiForgeCoin(entry.forgeCost)}</button>`;
   return `<section class="fd-sheet${opts.fresh ? ' forged' : ''}${opts.bought ? ' got' : ''}" id="forge-sheet" role="dialog" aria-modal="true" aria-labelledby="fd-name" data-weapon="${id}" data-state="${entry.state}" data-look="${look}">
-      <header class="fd-head"><h3 id="fd-name" tabindex="-1">${uiEsc(name)}</h3>${open ? uiStarRow(star, opts.fresh ? star : 0) : ''}<span class="vl-chip vl-shards" id="fd-coins" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(uiForgeShards(profile))}</b></span><button class="fd-close" id="fd-close" type="button" aria-label="${uiEsc(F.close)}">${icon('close')}</button></header>
+      <header class="fd-head"><h3 id="fd-name" tabindex="-1">${uiEsc(name)}</h3>${open ? uiStarRow(star, opts.fresh ? star : 0) : ''}<span class="vl-chip vl-shards" id="fd-coins" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(uiForgeShards(profile))}</b></span><button class="fd-close" id="fd-close" type="button" aria-label="${uiEsc(F.close)}">${icon('cross')}</button></header>
       <div class="fd-body">
         <div class="fd-show${evolves ? '' : ' one'}">${scene}</div>
         ${looks}

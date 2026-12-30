@@ -107,7 +107,8 @@ export const KIT_BUILD_EVERY = Object.freeze({ scarecrow: 0.6 }); // 도담 설�
 export const KIT_BUILD_WALK = 1.6;
 // v0.31 줍는 판의 망치(config BUILDER.hammer를 덮는다): 더 넓게, 더 자주 휘두르고 피해는 포탑 단계를 따른다.
 // 도담의 무기는 모두 땅에 서 있어서 몸 가까이를 지키는 것이 망치뿐이다(봇 100판: 맞은 것의 일곱에 다섯이 달라붙은 나방)
-export const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4 });
+// v0.36 망치 피해는 포탑 단계마다 고른 값(power)이고, 포탑이 진화하면 fused배다. 포탑 한 발의 배율을 그대로 쓰면 진화한 뒤 망치만 약해진다(대포는 한 발이 몰아서 세다)
+export const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4, power: Object.freeze([1.3, 1.5, 1.8, 2.2, 2.7]), fused: 1.8 });
 // v0.31 캐릭터가 처음부터 드는 무기(탄환 · 포탑)는 단계가 오를수록 한 발도 세진다: 5단계에도 주운 무기의 삼 분의 일이라 다섯 번 올릴 까닭이 없었다
 // v0.36 토템 · 철갑병은 단계가 올라도 큰 적에게는 늘 같은 세기였다(재는 틀: 1단계 91 · 5단계 96). 운석은 3단계에 갑자기 세 배가 됐다
 const KIT_SIGN = Object.freeze({
@@ -130,7 +131,7 @@ export const EVO_SPEC = Object.freeze({
   // 해일: 내 뒤(back)에서 일어나 떼를 쓸고 간다. 앞줄은 가운데가 앞서고 끝은 lag만큼 뒤처진다. carry = 물결에 실려 가는 몫, crests = 물마루 수
   spray: Object.freeze({ every: 3, look: 300, back: 170, run: 860, speed: 600, half: 165, lag: 58, band: 46, crests: 2, gap: 130, carry: 0.5, push: 420, toss: 26, hit: 2, hit2: 1.3, boss: 1.5 }),
   // 태풍: 떼를 쫓아다니며 pull 안을 빨아들이고, core에 든 적을 띄워 돌린다
-  top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 2.2 }),
+  top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 3 }),
   // 월광: 커다란 초승달 칼날 하나가 far까지 갔다가 돌아온다
   boomerang: Object.freeze({ every: 1.85, look: 340, r: 74, far: 430, out: 0.6, hit: 1.6, push: 200, boss: 1.6 }),
   // 천검: 칼 swords자루가 내 둘레에서 min ↔ max로 커졌다 작아진다. 가장 커진 순간 thrust만큼 사방으로 뻗는다
@@ -528,6 +529,12 @@ export function draftPower(state, weaponId) {
   if (!fusedEl(state, weaponId)) return tune;
   const form = FUSE_SPEC.pairPower[weaponId] && FUSE_SPEC.pairPower[weaponId][fusedEl(state, weaponId)];
   return tune * (form || 1) * (FUSE_SPEC.power[weaponId] || 1.5) * (1 + FUSE_SPEC.perLevel * fusePlus(state, weaponId));
+}
+// 도담의 망치: 포탑의 무기 배율(items.weaponPower)에 곱하는 몫. 포탑 몫을 빼고 망치 몫을 넣는다
+export function hammerShare(state) {
+  const level = Math.max(1, Math.min(5, state.cards.owned.turret || 1));
+  const fused = fusedEl(state, 'turret') ? KIT_HAMMER.fused * (1 + FUSE_SPEC.perLevel * fusePlus(state, 'turret')) : 1;
+  return (KIT_TUNE.turret * KIT_HAMMER.power[level - 1] * fused) / draftPower(state, 'turret');
 }
 // 가진 속성 [{ id, level }](칸 순서 = 목록 순서)
 export function ownedElements(state) {

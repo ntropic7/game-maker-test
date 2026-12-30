@@ -23,7 +23,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { EVO_SPEC, KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
+import { EVO_SPEC, KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -350,7 +350,7 @@ function hammer(state, dt) {
   if (!near) return;
   builds.hammerCd = spec.cooldown * gearMult(state, 'cooldown');
   // v0.31 줍는 판에서는 망치도 포탑 단계만큼 세진다: 처음 값 그대로라 뒤로 갈수록 밀어내기만 했다(한 판 3,000마리 가운데 40마리)
-  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') : 1);
+  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') * hammerShare(state) : 1);
   let hits = 0;
   const exp = state.stats.exp;
   for (const enemy of around) {

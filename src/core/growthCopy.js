@@ -317,7 +317,7 @@ export const GROWTH_COPY = gcFreeze({
     preview: { bossIn: '지금 등대로!', bossInAria: '지금 가면 보스도 맞습니다' },
     manualUi: { button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 다시 하기', replayNote: '피오로 첫 판을 다시 합니다. 엽전과 훈련은 그대로 남습니다.' },
     icons: { tapHint: '', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' },
-    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '강화할 무기를 골라 보세요' },
+    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '무기를 하나 눌러 보세요' },
     records: {
       button: '기록', title: '판 기록', empty: '아직 기록이 없습니다', dawn: '클리어', fallen: '실패', act: '{n}막', time: '{time}',
       rescued: '구출 {n}명', rank: '랭크', shards: '엽전', back: '뒤로', open: '이 판 보기', recent: '최근 {n}판',

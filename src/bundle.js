@@ -321,7 +321,7 @@ const GROWTH_COPY = gcFreeze({
     preview: { bossIn: '지금 등대로!', bossInAria: '지금 가면 보스도 맞습니다' },
     manualUi: { button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 다시 하기', replayNote: '피오로 첫 판을 다시 합니다. 엽전과 훈련은 그대로 남습니다.' },
     icons: { tapHint: '', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' },
-    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '강화할 무기를 골라 보세요' },
+    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '무기를 하나 눌러 보세요' },
     records: {
       button: '기록', title: '판 기록', empty: '아직 기록이 없습니다', dawn: '클리어', fallen: '실패', act: '{n}막', time: '{time}',
       rescued: '구출 {n}명', rank: '랭크', shards: '엽전', back: '뒤로', open: '이 판 보기', recent: '최근 {n}판',
@@ -2323,7 +2323,8 @@ const KIT_BUILD_EVERY = Object.freeze({ scarecrow: 0.6 }); // 도담 설치물�
 const KIT_BUILD_WALK = 1.6;
 // v0.31 줍는 판의 망치(config BUILDER.hammer를 덮는다): 더 넓게, 더 자주 휘두르고 피해는 포탑 단계를 따른다.
 // 도담의 무기는 모두 땅에 서 있어서 몸 가까이를 지키는 것이 망치뿐이다(봇 100판: 맞은 것의 일곱에 다섯이 달라붙은 나방)
-const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4 });
+// v0.36 망치 피해는 포탑 단계마다 고른 값(power)이고, 포탑이 진화하면 fused배다. 포탑 한 발의 배율을 그대로 쓰면 진화한 뒤 망치만 약해진다(대포는 한 발이 몰아서 세다)
+const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4, power: Object.freeze([1.3, 1.5, 1.8, 2.2, 2.7]), fused: 1.8 });
 // v0.31 캐릭터가 처음부터 드는 무기(탄환 · 포탑)는 단계가 오를수록 한 발도 세진다: 5단계에도 주운 무기의 삼 분의 일이라 다섯 번 올릴 까닭이 없었다
 // v0.36 토템 · 철갑병은 단계가 올라도 큰 적에게는 늘 같은 세기였다(재는 틀: 1단계 91 · 5단계 96). 운석은 3단계에 갑자기 세 배가 됐다
 const KIT_SIGN = Object.freeze({
@@ -2346,7 +2347,7 @@ const EVO_SPEC = Object.freeze({
   // 해일: 내 뒤(back)에서 일어나 떼를 쓸고 간다. 앞줄은 가운데가 앞서고 끝은 lag만큼 뒤처진다. carry = 물결에 실려 가는 몫, crests = 물마루 수
   spray: Object.freeze({ every: 3, look: 300, back: 170, run: 860, speed: 600, half: 165, lag: 58, band: 46, crests: 2, gap: 130, carry: 0.5, push: 420, toss: 26, hit: 2, hit2: 1.3, boss: 1.5 }),
   // 태풍: 떼를 쫓아다니며 pull 안을 빨아들이고, core에 든 적을 띄워 돌린다
-  top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 2.2 }),
+  top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 3 }),
   // 월광: 커다란 초승달 칼날 하나가 far까지 갔다가 돌아온다
   boomerang: Object.freeze({ every: 1.85, look: 340, r: 74, far: 430, out: 0.6, hit: 1.6, push: 200, boss: 1.6 }),
   // 천검: 칼 swords자루가 내 둘레에서 min ↔ max로 커졌다 작아진다. 가장 커진 순간 thrust만큼 사방으로 뻗는다
@@ -2744,6 +2745,12 @@ function draftPower(state, weaponId) {
   if (!fusedEl(state, weaponId)) return tune;
   const form = FUSE_SPEC.pairPower[weaponId] && FUSE_SPEC.pairPower[weaponId][fusedEl(state, weaponId)];
   return tune * (form || 1) * (FUSE_SPEC.power[weaponId] || 1.5) * (1 + FUSE_SPEC.perLevel * fusePlus(state, weaponId));
+}
+// 도담의 망치: 포탑의 무기 배율(items.weaponPower)에 곱하는 몫. 포탑 몫을 빼고 망치 몫을 넣는다
+function hammerShare(state) {
+  const level = Math.max(1, Math.min(5, state.cards.owned.turret || 1));
+  const fused = fusedEl(state, 'turret') ? KIT_HAMMER.fused * (1 + FUSE_SPEC.perLevel * fusePlus(state, 'turret')) : 1;
+  return (KIT_TUNE.turret * KIT_HAMMER.power[level - 1] * fused) / draftPower(state, 'turret');
 }
 // 가진 속성 [{ id, level }](칸 순서 = 목록 순서)
 function ownedElements(state) {
@@ -10551,7 +10558,7 @@ function hammer(state, dt) {
   if (!near) return;
   builds.hammerCd = spec.cooldown * gearMult(state, 'cooldown');
   // v0.31 줍는 판에서는 망치도 포탑 단계만큼 세진다: 처음 값 그대로라 뒤로 갈수록 밀어내기만 했다(한 판 3,000마리 가운데 40마리)
-  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') : 1);
+  const damage = BUILDER.hammer.damage * gearMult(state, 'damage') * (state.draft ? weaponPower(state, 'turret') * hammerShare(state) : 1);
   let hits = 0;
   const exp = state.stats.exp;
   for (const enemy of around) {
@@ -78670,7 +78677,6 @@ const ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   // v0.36 대장간: 제한 없음 · 닫기 · 시험장
   infinity: '<path d="M12 12c-2-2.8-3.6-4.2-5.6-4.2a4.2 4.2 0 0 0 0 8.4c2 0 3.6-1.4 5.6-4.2 2-2.8 3.6-4.2 5.6-4.2a4.2 4.2 0 0 1 0 8.4c-2 0-3.6-1.4-5.6-4.2Z"/>',
-  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   target: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.1"/><path d="M12 1.8v4M12 18.2v4M1.8 12h4M18.2 12h4"/>',
   // ── v0.12 금빛 등불(진화 4 · 금빛 선물 3 · 심지) ──
   // 별가루 부채: 갈래 빛이 부채처럼 펼쳐지고 끝에 별 파편
@@ -85079,7 +85085,7 @@ function uiForgeStarLines(id) {
 }
 
 // ── 진화 횟수 칸(대장간 맨 위) ── 마지막 칸은 제한 없음(∞)
-function uiEvoCard(profile, pending = null, coach = false) {
+function uiEvoCard(profile, pending = null) {
   const E = GROWTH_COPY.evo;
   const evo = evoState(profile);
   const top = evo.cost == null;
@@ -85089,7 +85095,7 @@ function uiEvoCard(profile, pending = null, coach = false) {
   const at = steps.indexOf(evo.max);
   const pips = steps.map((n, i) => `<i class="${i <= at ? 'on' : ''}">${n == null ? icon('infinity') : n}</i>`).join('');
   const next = evo.next == null ? E.nextFree : uiFill(E.next, { n: evo.next });
-  const button = top ? '' : `<button class="fw-btn ${evo.canBuy ? 'can' : 'short'}${ask ? ' ask' : ''}${coach ? ' coach' : ''}" id="evo-buy" type="button" data-evo="1" aria-label="${uiEsc(uiSentences([E.name, next, uiForgeMoney(evo.cost), evo.canBuy ? '' : GROWTH_COPY.shop.short, ask ? GROWTH_COPY.forge.ask : '']))}"><em aria-hidden="true">${uiEsc(ask ? GROWTH_COPY.forge.ask : next)}</em>${uiForgeCoin(evo.cost)}</button>`;
+  const button = top ? '' : `<button class="fw-btn ${evo.canBuy ? 'can' : 'short'}${ask ? ' ask' : ''}" id="evo-buy" type="button" data-evo="1" aria-label="${uiEsc(uiSentences([E.name, next, uiForgeMoney(evo.cost), evo.canBuy ? '' : GROWTH_COPY.shop.short, ask ? GROWTH_COPY.forge.ask : '']))}"><em aria-hidden="true">${uiEsc(ask ? GROWTH_COPY.forge.ask : next)}</em>${uiForgeCoin(evo.cost)}</button>`;
   return `<section class="fe-card${top ? ' top' : ''}" id="evo-card" aria-label="${uiEsc(`${E.name} ${count(evo.max)}`)}">
       <span class="fe-ic" aria-hidden="true">${kiImg('swatter', 'thunder')}</span>
       <span class="fe-body"><b class="fe-name">${uiEsc(E.name)}</b><span class="fe-now">${uiEsc(count(evo.max))}</span><span class="fe-pips" aria-hidden="true">${pips}</span></span>
@@ -85098,7 +85104,7 @@ function uiEvoCard(profile, pending = null, coach = false) {
 }
 
 // ── 무기 칸 하나 ── 칸 전체가 단추(누르면 큰 창). 가진 무기는 별, 파는 무기는 값
-function uiForgeTile(entry, fresh) {
+function uiForgeTile(entry, fresh, coach) {
   const F = GROWTH_COPY.forge;
   const { id, state, legend } = entry;
   const secret = state === 'unknown';
@@ -85109,7 +85115,7 @@ function uiForgeTile(entry, fresh) {
   const foot = state === 'open' ? uiStarRow(star, fresh === id ? star : 0)
     : secret ? `<span class="fw-lock">${uiEsc(F.where.legend)}</span>`
       : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${uiForgeCoin(entry.cost)}</span>`; // 반값은 딱지로 알린다(깎기 전 값은 큰 창에)
-  return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
+  return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}${coach === `fw-open-${id}` ? ' coached' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
       <button class="fw-card" id="fw-open-${id}" type="button" ${secret ? 'aria-disabled="true"' : `data-look-weapon="${id}"`} aria-label="${uiEsc(label)}">
         <span class="fw-ic look-${state === 'open' ? forgeLook(star) : 0}" aria-hidden="true">${uiForgeIcon(id, state === 'open' ? forgeLook(star) : 0)}</span>
         ${entry.full ? `<em class="fw-half" aria-hidden="true">${uiEsc(F.half)}</em>` : legend ? `<em class="fw-half legend" aria-hidden="true">${uiEsc(F.legend)}</em>` : ''}${state === 'open' && entry.canForge ? `<i class="fw-up" aria-hidden="true">${icon('arrow')}</i>` : ''}
@@ -85117,13 +85123,13 @@ function uiForgeTile(entry, fresh) {
       </button></li>`;
 }
 
-// 묶음 하나의 무기 칸들: 가진 무기 먼저, 파는 무기는 싼 것부터
-function uiForgeGrid(profile, group, fresh = null) {
+// 묶음 하나의 무기 칸들: 가진 무기 먼저, 파는 무기는 싼 것부터. coach = 첫 안내가 가리키는 칸의 단추 id
+function uiForgeGrid(profile, group, fresh = null, coach = null) {
   const F = GROWTH_COPY.forge;
   const list = uiForgeEntries(profile, group);
   const mine = list.filter(entry => entry.state === 'open');
   const sale = list.filter(entry => entry.state !== 'open').sort((a, b) => (a.state === 'unknown') - (b.state === 'unknown') || a.cost - b.cost);
-  const block = (id, title, rows) => (rows.length ? `<h3 class="fw-head">${uiEsc(title)}</h3><ul class="fw-grid" id="${id}">${rows.map(entry => uiForgeTile(entry, fresh)).join('')}</ul>` : '');
+  const block = (id, title, rows) => (rows.length ? `<h3 class="fw-head">${uiEsc(title)}</h3><ul class="fw-grid" id="${id}">${rows.map(entry => uiForgeTile(entry, fresh, coach)).join('')}</ul>` : '');
   return `${block('forge-mine', F.mine, mine)}${block('forge-sale', F.sale, sale)}${sale.some(entry => entry.state === 'sale' && !entry.full && !entry.legend) ? `<p class="vl-role">${uiEsc(F.where.seal)}</p>` : ''}`;
 }
 
@@ -85152,7 +85158,7 @@ function uiForgeSheet(profile, group, id, opts = {}) {
   else if (entry.forgeCost == null) act = `<span class="fw-btn max" id="fd-max">${uiEsc(F.top)}</span>`;
   else act = `<button class="fw-btn ${entry.canForge ? 'can' : 'short'}" id="fd-up" type="button" data-fd-up="${id}" aria-label="${uiEsc(uiSentences([`${name} ${F.up} ${uiForgeMoney(entry.forgeCost)}`, entry.canForge ? '' : GROWTH_COPY.shop.short]))}"><em aria-hidden="true">${uiEsc(F.up)}</em>${uiForgeCoin(entry.forgeCost)}</button>`;
   return `<section class="fd-sheet${opts.fresh ? ' forged' : ''}${opts.bought ? ' got' : ''}" id="forge-sheet" role="dialog" aria-modal="true" aria-labelledby="fd-name" data-weapon="${id}" data-state="${entry.state}" data-look="${look}">
-      <header class="fd-head"><h3 id="fd-name" tabindex="-1">${uiEsc(name)}</h3>${open ? uiStarRow(star, opts.fresh ? star : 0) : ''}<span class="vl-chip vl-shards" id="fd-coins" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(uiForgeShards(profile))}</b></span><button class="fd-close" id="fd-close" type="button" aria-label="${uiEsc(F.close)}">${icon('close')}</button></header>
+      <header class="fd-head"><h3 id="fd-name" tabindex="-1">${uiEsc(name)}</h3>${open ? uiStarRow(star, opts.fresh ? star : 0) : ''}<span class="vl-chip vl-shards" id="fd-coins" aria-hidden="true"><i>${uiShardIcon()}</i><b>${uiCount(uiForgeShards(profile))}</b></span><button class="fd-close" id="fd-close" type="button" aria-label="${uiEsc(F.close)}">${icon('cross')}</button></header>
       <div class="fd-body">
         <div class="fd-show${evolves ? '' : ' one'}">${scene}</div>
         ${looks}
@@ -85414,7 +85420,7 @@ function uiForgePanel(profile, view, opts) {
     ${uiEvoCard(profile, opts.pending || null)}
     <div class="tg-tabs" id="forge-chars" role="group" aria-label="${uiEsc(GROWTH_COPY.buildings.forge.name)}">${tabs}</div>
     ${opts.coach === 'forge' ? uiCoachLine(uiV22Text('village.firstForge'), coachTarget || '') : ''}
-    <div class="fw-list" id="forge-list">${uiForgeGrid(profile, group, opts.forged || null)}</div>`;
+    <div class="fw-list" id="forge-list">${uiForgeGrid(profile, group, opts.forged || null, coachTarget)}</div>`;
 }
 
 // 캐릭터별 가장 멀리 간 곳: 새벽을 봤으면 "새벽 · 가장 빠른 새벽", 아니면 판 기록의 막(있으면)과 가장 오래 버틴 시간

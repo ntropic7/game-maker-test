@@ -208,7 +208,7 @@ function uiForgePanel(profile, view, opts) {
     ${uiEvoCard(profile, opts.pending || null)}
     <div class="tg-tabs" id="forge-chars" role="group" aria-label="${uiEsc(GROWTH_COPY.buildings.forge.name)}">${tabs}</div>
     ${opts.coach === 'forge' ? uiCoachLine(uiV22Text('village.firstForge'), coachTarget || '') : ''}
-    <div class="fw-list" id="forge-list">${uiForgeGrid(profile, group, opts.forged || null)}</div>`;
+    <div class="fw-list" id="forge-list">${uiForgeGrid(profile, group, opts.forged || null, coachTarget)}</div>`;
 }
 
 // 캐릭터별 가장 멀리 간 곳: 새벽을 봤으면 "새벽 · 가장 빠른 새벽", 아니면 판 기록의 막(있으면)과 가장 오래 버틴 시간
