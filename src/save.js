@@ -25,7 +25,8 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi']); // v0.33 갯마을
+  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi', // v0.33 갯마을
+  'fish']); // v0.34 날치: 새 칸은 늘 끝에 붙인다(옛 칸 순서는 그대로)
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
@@ -33,7 +34,7 @@ const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 export const MONSTER_GROUPS = Object.freeze([
   monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
-  monstersInOrder('shore', MONSTERS_SHORE),
+  monstersInOrder('shore', ['crab', 'fish', ...MONSTERS_SHORE.filter(kind => kind !== 'crab' && kind !== 'fish')]), // 가장 흔한 둘이 먼저
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 export const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));

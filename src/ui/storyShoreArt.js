@@ -177,7 +177,7 @@ export const UH_SCENES = {
     usActor(g, 'daol', w * 0.16, h * 0.975, s * 0.86, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.31 - (run.full - run.dist), h * 0.985, s * 0.92, { walk: run, t, hop: usHopAt(t, 2.2) });
   },
-  // 물이 들어온다: 섬 위는 젖지 않고, 갯벌의 게 떼는 떠내려간다
+  // 물이 들어온다: 섬 위는 젖지 않고, 갯벌의 게 떼는 떠내려간다. 물을 타고 조각배 하나가 다가온다
   tide(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.12);
@@ -194,6 +194,17 @@ export const UH_SCENES = {
       else usBug(g, 'crab', x0 - walk + easeInCubic(wet) * w * 0.7, lerp(y0, y + 10 * s, Math.min(1, wet * 4)) + Math.sin(t * 6 + i) * 3 * s, s * 0.72, 0, { spin: wet * 9 });
     }
     uhWater(g, w, h, y, t, s);
+    const near = easeOutCubic(clamp((t - 2.9) / 1.9, 0, 1));
+    if (near > 0) {
+      const bx = lerp(w * 1.3, w * 0.76, near);
+      const by = h * 0.93 + Math.sin(t * 2.3) * 2.4 * s;
+      g.save();
+      g.translate(bx, by);
+      g.rotate(Math.sin(t * 2.3 + 0.7) * 0.03);
+      for (const variant of [0, 1]) usSprite(g, 'ferry', 0, 0, s * 0.92, { variant }, 0, true);
+      g.restore();
+      uhSplash(g, bx - 62 * s, by + 4 * s, 24 * s, near < 1 ? (t * 1.6) % 1 : 0);
+    }
     // 섬
     g.fillStyle = '#d9c08e';
     g.beginPath(); g.ellipse(w * 0.23, h * 1.05, w * 0.4, h * 0.215, 0, 0, TAU); g.fill();

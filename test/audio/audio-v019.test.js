@@ -377,7 +377,9 @@ test('보스(HUD 또는 예고 사건)는 보스곡, 다른 장면 곡에는 긴
   audio.music('rescue');
   assert.equal(audio.status().track, 'shoreStage');
   audio.setIntensity(3, { midboss: true });
-  assert.equal(audio.status().track, 'midboss');
+  assert.equal(audio.status().track, 'shoreBoss', 'v0.34 갯마을 막 보스는 제 곡이 있다');
+  audio.setIntensity(3, { boss: true });
+  assert.equal(audio.status().track, 'shoreLast', '이무기 곡');
 });
 
 test('층 하나를 못 받으면 옛 구조곡, 중간 보스 곡을 못 받으면 층의 4단계 섞음으로 대신하고, file:// 대체 재생은 곡 요소를 쓴다', async () => {

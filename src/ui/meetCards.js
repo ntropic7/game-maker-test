@@ -32,7 +32,7 @@ export const UI_MEET_CARDS = Object.freeze({
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛
-  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆을 따라가면 한 명씩 내립니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
+  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆에 붙으면 한 명씩 건너옵니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
   // ── 적(이름 = 도감 몬스터 칸) ──
   moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '불빛을 보고 모여듭니다. 가장 흔한 몬스터입니다.', how: '' }),
   biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 달려듭니다.' }), // biter telegraph(빨간 점선, renderer)
@@ -51,14 +51,15 @@ export const UI_MEET_CARDS = Object.freeze({
   starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
   bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
   // v0.33 갯마을(config SHORE_LOOKS · SHORE_MOBS)
-  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '옆걸음으로 몰려옵니다. 갯마을에서 가장 흔한 몬스터입니다.', how: '밀물이 들면 물에 쓸려 갑니다.' }), // moth 자리
+  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '갯벌 구멍에서 나와 옆걸음으로 몰려옵니다.', how: '다 같이 잠깐씩 멈춥니다. 그때 빠져나가세요.' }), // moth 자리(썰물). shoreMobs.updateCrab
+  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 와서 한꺼번에 뛰어오릅니다.', how: '배를 빠르게 몰아 들이받으면 잡힙니다.' }), // moth 자리(밀물). shoreMobs.updateSchools · sailRam.updateRam
   skipper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.skipper, icon: 'skipper', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 뛰어듭니다.' }), // biter 자리
   hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'hermit', what: '집게로 땅을 내려찍습니다. 느리지만 단단합니다.', how: '' }), // lump 자리
   starfish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starfish, icon: 'starfish', what: '등대로 기어가서 등대를 갉아먹습니다.', how: '사람은 건드리지 않습니다.' }), // gnawer 자리
   clam: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.clam, icon: 'clam', what: '입을 다물고 있으면 거의 다치지 않습니다.', how: '진주를 쏘려고 입을 벌렸을 때 때리면 크게 다칩니다.' }), // shoreMobs.js 조개
   gull: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gull, icon: 'gull', what: '아직 따라오지 않는 주민을 납치합니다.', how: '날아가는 동안 잡거나, 25초 안에 둥지로 가서 구하세요.' }), // owl 자리
   octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '땅에 먹물을 뱉습니다.', how: '밟으면 느려집니다.' }), // spider 자리
-  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '빨간 원이 보이면 곧 터집니다.' }), // wisp 자리
+  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '배로 들이받으면 감전되어 배가 멈춥니다.' }), // wisp 자리. beasts.stingShip
   mantis: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.mantis, icon: 'mantis', what: '떼로 나와서 똑바로 달려듭니다.', how: '부딪히면 따라오던 주민들이 흩어집니다.' }), // boar 자리
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
@@ -73,7 +74,7 @@ export const UI_MEET_CARDS = Object.freeze({
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있다
+// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있고, v0.34 해파리는 들이받으면 안 되는 하나다
 export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'clam']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
 export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'tide', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'boat']);

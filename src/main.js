@@ -11,7 +11,7 @@ import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
-import { BOSSES, GAME_VERSION, START_SHOP } from './core/config.js';
+import { BOSSES, GAME_VERSION, SAIL, START_SHOP } from './core/config.js';
 import { stepInfo } from './core/difficulty.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
@@ -925,6 +925,7 @@ function frame(now) {
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
     const mood = musicIntensity(hud);
     audio.setIntensity(mood.level, mood);
+    if (state.sail) audio.sail(state.sail.on && state.phase === 'playing' ? state.sail.v / SAIL.speed : 0); // v0.34 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;

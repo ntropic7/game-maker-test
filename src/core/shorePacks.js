@@ -5,13 +5,14 @@
 // 사건: crabHole { x, y, n, dur } · crabPop { x, y, id } · schoolCome { x, y, n, a } · bloom { x, y, n, dur }
 import { ENEMIES, EVENTS, SHORE_MOBS, SHORE_SEA_LOOK } from './config.js';
 import { TAU, clamp, dist2 } from './math.js';
-import { emit, eventActive, newId } from './run.js';
+import { emit, eventActive, newId, showRuleTip } from './run.js';
 import { actSpeedScale, spawnAround, spawnElite, spawnEnemy } from './enemies.js';
 import { deepScale } from './difficulty.js';
 import { atSea } from './sail.js';
 import { tideHeight } from './tideField.js';
 
 const packAct = state => Math.min(3, state.act || 1) - 1;
+const flooded = state => Boolean(state.tide) && state.tide.level > 0.35; // 구멍이 물에 잠기는 높이
 
 // 나방 몫(director.mothCarry)이 한 무리만큼 차면 내보낸다
 export function shoreSwarm(state, director) {
@@ -30,8 +31,7 @@ export function shoreSwarm(state, director) {
   const size = (sea ? SHORE_MOBS.fish : SHORE_MOBS.hole).size[packAct(state)];
   if (director.mothCarry < size) return;
   director.mothCarry -= size;
-  if (sea) spawnSchool(state, size);
-  else openHole(state, size);
+  if (sea || !openHole(state, size)) spawnSchool(state, size);
 }
 
 // 물 위의 한 자리: 내 둘레 min~max. ahead면 가는 쪽 앞을 먼저 본다(마주 달려오게)
@@ -76,10 +76,11 @@ export function spawnSchool(state, count, at = null) {
   if (at && at.a !== undefined) school.a = at.a;
   for (let i = 0; i < count; i++) addFish(state, school, i);
   emit(state, 'schoolCome', { x: spot.x, y: spot.y, n: count, a: school.a });
+  if (atSea(state)) showRuleTip(state, 'sail.ram', '빠르게 몰면 날치를 들이받아 잡습니다', 3);
   return school;
 }
 
-// 게 구멍: 갯벌 눈앞에서 거품이 끓는다. 뭍에 서 있으면 뭍에서도 솟는다
+// 게 구멍: 갯벌 눈앞에서 거품이 끓는다. 뭍에 서 있으면 뭍에서도 솟는다. 물이 찬 동안은 마른 땅에만 연다(자리가 없으면 false)
 function openHole(state, count) {
   const { player, rng, world } = state;
   const { near, warn } = SHORE_MOBS.hole;
@@ -89,22 +90,29 @@ function openHole(state, count) {
     const x = player.x + Math.cos(a) * r;
     const y = player.y + Math.sin(a) * r;
     if (!(x > 30 && x < world.width - 30 && y > 50 && y < world.height - 40)) continue;
+    if (flooded(state) && tideHeight(x, y) < state.tide.level) continue;
     if ((state.holes || []).some(hole => dist2(hole.x, hole.y, x, y) < 90 * 90)) continue;
     (state.holes ||= []).push({ id: newId(state), x, y, at: state.t, next: state.t + warn, left: count, n: count });
     emit(state, 'crabHole', { x, y, n: count, dur: warn });
-    return;
+    return true;
   }
+  return false;
 }
 
-// 떼 물결의 시작(director.startWave). 물때가 어긋나 있으면 그 자리에 맞는 떼로 바꾼다. 사건 상세를 돌려준다
+// 떼 물결의 시작(director.startWave). 물때가 어긋나 있으면(보스가 물을 오래 붙잡았다) 그 물에 맞는 떼로 바꾼다. 사건 상세를 돌려준다
 export function startShoreWave(state, wave) {
   const { player } = state;
-  const sea = atSea(state);
-  const kind = wave.kind === 'march' && sea ? 'school' : wave.kind !== 'march' && !sea ? 'march' : wave.kind;
+  const flood = flooded(state);
+  const kind = wave.kind === 'march' && flood ? 'school' : wave.kind !== 'march' && !flood ? 'march' : wave.kind;
   if (kind === 'march') return { ...march(state, wave.lanes || 5), kind };
   let count = 0;
   if (kind === 'school' || kind === 'storm') count += schoolWave(state, wave.packs || 3, wave.each || 10);
   if (kind === 'bloom' || kind === 'storm') count += bloom(state, wave.count || 9);
+  // 밀물에 섬에 올라가 있으면 섬에서도 구멍이 열린다: 날치는 뭍에 못 오르므로 섬이 쉬는 자리가 되지 않게
+  if (!atSea(state)) {
+    const size = SHORE_MOBS.hole.size[packAct(state)];
+    for (let i = 0; i < 3; i++) if (openHole(state, size)) count += size;
+  }
   return { x: player.x, y: player.y, count, kind };
 }
 
@@ -179,7 +187,7 @@ export function updateShorePacks(state) {
   const { holes, marches, schools } = state;
   if (holes && holes.length) {
     const spec = SHORE_MOBS.hole;
-    const wet = state.tide && state.tide.level > 0.35;
+    const wet = flooded(state);
     for (const hole of holes) {
       if (wet && tideHeight(hole.x, hole.y) < state.tide.level) hole.left = 0; // 물에 잠긴 구멍은 막힌다
       while (hole.left > 0 && state.t >= hole.next) {

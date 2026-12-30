@@ -202,13 +202,13 @@ const GROWTH_COPY = gcFreeze({
   },
   // 갯마을에서는 같은 원인도 다른 몹이 한 일이다(save.js applyRun)
   defeatShore: {
-    moth: '돌게가 많으면 밀물 때 섬으로 올라가세요. 물이 한꺼번에 쓸어 갑니다.',
+    moth: '날치 떼는 배를 빠르게 몰아 들이받으세요. 돌게는 다 같이 멈출 때 빠져나가세요.',
     biter: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
     biterDash: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
     spine: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
     burr: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
     spider: '주꾸미 먹물을 밟으면 느려집니다. 돌아서 가세요.',
-    wisp: '해파리는 터지기 전에 잡거나 멀리 피하세요.',
+    wisp: '해파리는 들이받지 말고 돌아서 가세요. 닿으면 배가 멈춥니다.',
     boar: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
     boarCharge: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
     lighthouse: '불가사리가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
@@ -1171,6 +1171,7 @@ const SAIL = Object.freeze({
   ram: 170, drag: 0.94,
   power: Object.freeze([0.55, 1.05]), // 들이받는 힘 = 지금 나방 체력 × (첫째 + 둘째 × 빠르기 비율). 빠르게만 몰면 떼의 벌레는 밤 끝까지 한 번에 잡힌다
   chief: 2.2, chiefRest: 1.4, // 대장과 보스는 몇 배로 다치고 배가 튕겨 난다. 같은 것을 다시 들이받을 수 있을 때까지(초)
+  combo: Object.freeze({ gap: 1.2, pearls: Object.freeze([[8, 1], [14, 2], [22, 4]]) }), // gap초 안에 이어서 들이받아 잡은 수 → 끊겼을 때 남는 진주
   surf: 170, // 물마루를 타면 이만큼 더 빨라진다
   gust: 105, // 돌풍이 배를 미는 빠르기(걷는 나는 STEP_WIND.player 64)
   splash: Object.freeze({ r: 230, push: 250, surf: 130 }), // 바다에 떨어진 별똥별의 물결: r 안의 배를 push만큼 밀고, 잠깐 surf만큼 더 빠르다
@@ -4460,7 +4461,7 @@ function tideSlowAt(state, x, y) {
 //   물에 들어서면 조각배에 오르고, 뭍이나 갯벌에 닿으면 내려 걷는다. 단추는 없다: 엄지가 가리키는 쪽으로 간다.
 //   배는 미끄러진다. 빠르게 몰면 뱃머리로 벌레를 들이받는다(sailRam.js). 줄에 선 사람은 모두 배에 앉는다: 여섯이 넘으면 배가 뒤에 하나 더 달린다.
 //   등대 섬 물가에 배를 대면 탄 사람이 등대로 뛰어내린다(homeEdge). 배에 탄 동안은 꼬리를 물려도 물살에도 사람을 놓치지 않는다.
-// 상태: state.sail = { on, at(오르내린 때), dir(-1 | 1), v(빠르기), surf(물마루를 탄 몫), moor: { x, y, dir } | null(세워 둔 배), from: { x, y } | null(배가 미끄러져 온 자리), hailAt }
+// 상태: state.sail = { on, at(오르내린 때), dir(-1 | 1), v(빠르기), surf(물마루를 탄 몫), combo · comboAt(이어서 들이받아 잡은 수 · 마지막으로 잡은 때), moor: { x, y, dir } | null(세워 둔 배), from: { x, y } | null(배가 미끄러져 온 자리), hailAt }
 //   배가 없는 밤에는 state.sail이 없다. 사람: villager.aboard(앉았다) · hopK(배로 뛰는 중 0~1) · seatAt
 // player.js · line.js · enemies.js · lighthouse.js가 부르므로 이 파일은 그 넷을 import하지 않는다(순환 금지)
 
@@ -4481,7 +4482,7 @@ const sailEase = k => k * k * (3 - 2 * k);
 // 판은 배에 탄 채로 시작한다
 function setupSail(state) {
   if (!state.tide) return;
-  state.sail = { on: true, at: -1, dir: 1, v: 0, surf: 0, moor: null, from: null, hailAt: 0 };
+  state.sail = { on: true, at: -1, dir: 1, v: 0, surf: 0, combo: 0, comboAt: 0, moor: null, from: null, hailAt: 0 };
   state.player.vx = 70;
   state.player.vy = -60;
 }
@@ -5373,7 +5374,7 @@ function updateSchools(state, dt) {
     school.a = a;
     school.phase = 'aim';
     school.t = 0;
-    emit(state, 'fishAim', { x: school.x, y: school.y, a, n: school.left });
+    emit(state, 'fishAim', { x: school.x, y: school.y, a, n: school.left, dur: S.warn });
   }
   for (const school of schools) school.left = 0;
 }
@@ -19156,6 +19157,7 @@ function lanternHintOnce(state) {
 
 
 const packAct = state => Math.min(3, state.act || 1) - 1;
+const flooded = state => Boolean(state.tide) && state.tide.level > 0.35; // 구멍이 물에 잠기는 높이
 
 // 나방 몫(director.mothCarry)이 한 무리만큼 차면 내보낸다
 function shoreSwarm(state, director) {
@@ -19174,8 +19176,7 @@ function shoreSwarm(state, director) {
   const size = (sea ? SHORE_MOBS.fish : SHORE_MOBS.hole).size[packAct(state)];
   if (director.mothCarry < size) return;
   director.mothCarry -= size;
-  if (sea) spawnSchool(state, size);
-  else openHole(state, size);
+  if (sea || !openHole(state, size)) spawnSchool(state, size);
 }
 
 // 물 위의 한 자리: 내 둘레 min~max. ahead면 가는 쪽 앞을 먼저 본다(마주 달려오게)
@@ -19220,10 +19221,11 @@ function spawnSchool(state, count, at = null) {
   if (at && at.a !== undefined) school.a = at.a;
   for (let i = 0; i < count; i++) addFish(state, school, i);
   emit(state, 'schoolCome', { x: spot.x, y: spot.y, n: count, a: school.a });
+  if (atSea(state)) showRuleTip(state, 'sail.ram', '빠르게 몰면 날치를 들이받아 잡습니다', 3);
   return school;
 }
 
-// 게 구멍: 갯벌 눈앞에서 거품이 끓는다. 뭍에 서 있으면 뭍에서도 솟는다
+// 게 구멍: 갯벌 눈앞에서 거품이 끓는다. 뭍에 서 있으면 뭍에서도 솟는다. 물이 찬 동안은 마른 땅에만 연다(자리가 없으면 false)
 function openHole(state, count) {
   const { player, rng, world } = state;
   const { near, warn } = SHORE_MOBS.hole;
@@ -19233,22 +19235,29 @@ function openHole(state, count) {
     const x = player.x + Math.cos(a) * r;
     const y = player.y + Math.sin(a) * r;
     if (!(x > 30 && x < world.width - 30 && y > 50 && y < world.height - 40)) continue;
+    if (flooded(state) && tideHeight(x, y) < state.tide.level) continue;
     if ((state.holes || []).some(hole => dist2(hole.x, hole.y, x, y) < 90 * 90)) continue;
     (state.holes ||= []).push({ id: newId(state), x, y, at: state.t, next: state.t + warn, left: count, n: count });
     emit(state, 'crabHole', { x, y, n: count, dur: warn });
-    return;
+    return true;
   }
+  return false;
 }
 
-// 떼 물결의 시작(director.startWave). 물때가 어긋나 있으면 그 자리에 맞는 떼로 바꾼다. 사건 상세를 돌려준다
+// 떼 물결의 시작(director.startWave). 물때가 어긋나 있으면(보스가 물을 오래 붙잡았다) 그 물에 맞는 떼로 바꾼다. 사건 상세를 돌려준다
 function startShoreWave(state, wave) {
   const { player } = state;
-  const sea = atSea(state);
-  const kind = wave.kind === 'march' && sea ? 'school' : wave.kind !== 'march' && !sea ? 'march' : wave.kind;
+  const flood = flooded(state);
+  const kind = wave.kind === 'march' && flood ? 'school' : wave.kind !== 'march' && !flood ? 'march' : wave.kind;
   if (kind === 'march') return { ...march(state, wave.lanes || 5), kind };
   let count = 0;
   if (kind === 'school' || kind === 'storm') count += schoolWave(state, wave.packs || 3, wave.each || 10);
   if (kind === 'bloom' || kind === 'storm') count += bloom(state, wave.count || 9);
+  // 밀물에 섬에 올라가 있으면 섬에서도 구멍이 열린다: 날치는 뭍에 못 오르므로 섬이 쉬는 자리가 되지 않게
+  if (!atSea(state)) {
+    const size = SHORE_MOBS.hole.size[packAct(state)];
+    for (let i = 0; i < 3; i++) if (openHole(state, size)) count += size;
+  }
   return { x: player.x, y: player.y, count, kind };
 }
 
@@ -19323,7 +19332,7 @@ function updateShorePacks(state) {
   const { holes, marches, schools } = state;
   if (holes && holes.length) {
     const spec = SHORE_MOBS.hole;
-    const wet = state.tide && state.tide.level > 0.35;
+    const wet = flooded(state);
     for (const hole of holes) {
       if (wet && tideHeight(hole.x, hole.y) < state.tide.level) hole.left = 0; // 물에 잠긴 구멍은 막힌다
       while (hole.left > 0 && state.t >= hole.next) {
@@ -22911,7 +22920,7 @@ const EL_ANGLE = EL_TAU / 6; // 여섯 속성을 둥글게 늘어놓을 때(도�
 
 // ── src/core/sailRam.js ──
 // v0.34 배로 하는 일 둘(수치 config SAIL): 뱃머리로 들이받기, 물에 뜬 사람과 섬 사람 태우기. 배의 움직임은 sail.js
-// 사건: ram { x, y, count, dx, dy, v, big(대장 · 보스를 받았다) } · castaway { x, y, count } · 해파리에 닿으면 shipSting(beasts.js)
+// 사건: ram { x, y, count, dx, dy, v, big(대장 · 보스를 받았다), combo(이어서 잡은 수) } · ramCombo { x, y, count, pearls, coins } · castaway { x, y, count } · 해파리에 닿으면 shipSting(beasts.js)
 
 
 
@@ -22926,8 +22935,22 @@ const RAM_FLY = new Set(['owl', 'bat']); // 위로 지나가는 것
 const RAM_BOW = 14; // 뱃머리가 배 가운데보다 앞선 만큼
 const RAM_AGAIN = 0.45; // 한 마리를 다시 들이받을 때까지(초)
 
+// 이어서 들이받기: gap초 안에 또 잡으면 이어진다. 끊겼을 때 많이 잡았으면 진주가 남는다(떼 한가운데를 가르고 나온 값)
+function endCombo(state, sail) {
+  const { combo } = sail;
+  sail.combo = 0;
+  let pearls = 0;
+  for (const [need, gain] of SAIL.combo.pearls) if (combo >= need) pearls = gain;
+  if (!pearls) return;
+  const { stats, player } = state;
+  stats.tide.pearls += pearls;
+  stats.tide.best = Math.max(stats.tide.best, combo);
+  emit(state, 'ramCombo', { x: player.x, y: player.y, count: combo, pearls, coins: pearls * TIDE.pearl });
+}
+
 function updateRam(state) {
   const { sail, player } = state;
+  if (sail && sail.combo && state.t - sail.comboAt > SAIL.combo.gap) endCombo(state, sail);
   if (!atSea(state) || state.phase !== 'playing') return;
   const v = Math.max(1, sail.v);
   const ux = player.vx / v;
@@ -22935,6 +22958,7 @@ function updateRam(state) {
   const fast = sail.v >= SAIL.ram;
   const hurt = mothUnit(state) * (SAIL.power[0] + SAIL.power[1] * Math.min(1.35, sail.v / SAIL.speed));
   let hits = 0;
+  let kills = 0;
   let big = false;
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.practice || enemy.airborne || RAM_FLY.has(enemy.kind)) continue;
@@ -22956,7 +22980,10 @@ function updateRam(state) {
     const side = Math.sign(ux * dy - uy * dx) || 1;
     const px = ux * 0.55 - uy * 0.83 * side;
     const py = uy * 0.55 + ux * 0.83 * side;
-    damageEnemy(state, enemy, heavy ? hurt * SAIL.chief : hurt, 'ram', px, py, enemy.midboss ? 0 : 30);
+    // 등대로 헤엄쳐 가는 불가사리는 배로 막는다: 한 번 받으면 떨어져 나간다
+    const least = enemy.kind === 'gnawer' ? enemy.maxHp * (heavy ? 0.4 : 1) : 0;
+    damageEnemy(state, enemy, Math.max(least, heavy ? hurt * SAIL.chief : hurt), 'ram', px, py, enemy.midboss ? 0 : 30);
+    if (enemy.dead) kills += 1;
     if (!enemy.dead && !enemy.midboss) { enemy.kvx = px * 260; enemy.kvy = py * 260; }
     hits += 1;
     if (heavy) big = true;
@@ -22973,7 +23000,11 @@ function updateRam(state) {
   if (big) { player.vx *= -0.35; player.vy *= -0.35; }
   if (!hits) return;
   state.stats.rammed = (state.stats.rammed || 0) + hits;
-  emit(state, 'ram', { x: player.x + ux * 48, y: player.y + uy * 34, count: hits, dx: ux, dy: uy, v: sail.v, big });
+  if (kills) {
+    sail.combo += kills;
+    sail.comboAt = state.t;
+  }
+  emit(state, 'ram', { x: player.x + ux * 48, y: player.y + uy * 34, count: hits, dx: ux, dy: uy, v: sail.v, big, combo: sail.combo });
 }
 
 // 배에 오를 사람: 뱃전(scoop)에 닿은 사람은 모두, 섬에 배를 대고 있으면 그 섬 사람이 call 안에서 한 명씩 뛰어온다
@@ -22988,7 +23019,10 @@ function boardPeople(state) {
     if (!canJoinNow(villager) || villager.carried || villager.caged || villager.netUntil !== undefined) continue;
     if (state.line.length >= lineMax(state) && !villager.seal) continue;
     const d = dist2(villager.x, villager.y, player.x, player.y);
-    if (d <= SAIL.scoop ** 2) joinLost(state, i);
+    if (d <= SAIL.scoop ** 2) {
+      joinLost(state, i);
+      showRuleTip(state, 'sail.dock', '등대 섬에 배를 대면 주민이 내립니다', 3);
+    }
     else if (beside && d < best && !villager.wet && !villager.seal && villager.status === 'lost') { best = d; guest = villager; }
   }
   if (!guest || state.t < sail.hailAt || state.line.length >= lineMax(state)) return;
@@ -35724,6 +35758,7 @@ function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
   let ramKick = -10; // 마지막으로 들이받은 때(배가 덜컹인다)
   let shockAt = -10; // 해파리에 감전된 때(배가 부르르 떤다)
   let wakePuff = 0;
+  const wakeLine = []; // 뱃길 한쪽 물결의 점들(x, y, 간 방향), 매 프레임 다시 쓴다
   function drawHull(x, y, dir, lean, riders, hero, afloat, order = 0) {
     const shock = Math.max(0, 1 - (clock - shockAt) / 0.7);
     const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4) + Math.max(0, 1 - (clock - ramKick) / 0.3) * 1.2 + shock * 1.5;
@@ -35807,26 +35842,37 @@ function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       ctx.lineTo(q.x, q.y);
       ctx.stroke();
     }
+    // 양옆으로 벌어지는 물결: 길의 방향을 넓게 고르고, 점 사이의 가운데를 잇는 곡선으로 그어 급하게 돌아도 각지지 않는다
     ctx.lineCap = 'butt';
     for (const side of [-1, 1]) {
-      for (let i = 6; i < reach; i += 4) {
-        const at = k => {
-          const p = trail[n - 1 - k];
-          const q = trail[Math.max(0, n - 4 - k)];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const w = 13 + k * 0.62 + Math.sin(clock * 5 + k * 0.6) * 1.4;
-          return [p.x - (dy / d) * w * side, p.y + (dx / d) * w * side * 0.72];
-        };
-        const [x1, y1] = at(i);
-        const [x2, y2] = at(Math.min(reach, i + 4));
-        const k = 1 - i / reach;
-        ctx.globalAlpha = strong * k * 0.9;
-        ctx.lineWidth = 1.6 + k * 5.2;
+      let count = 0;
+      for (let i = 6; i <= reach; i += 4, count++) {
+        const p = trail[n - 1 - i];
+        const ahead = trail[Math.min(n - 1, n - 1 - i + 7)];
+        const behind = trail[Math.max(0, n - 1 - i - 7)];
+        const dx = ahead.x - behind.x;
+        const dy = ahead.y - behind.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const w = 13 + i * 0.62 + Math.sin(clock * 5 + i * 0.6) * 1.4;
+        const at = count * 4;
+        wakeLine[at] = p.x - (dy / d) * w * side;
+        wakeLine[at + 1] = p.y + (dx / d) * w * side * 0.72;
+        wakeLine[at + 2] = dx / d;
+        wakeLine[at + 3] = dy / d;
+      }
+      for (let c = 1; c < count - 1; c++) {
+        const at = c * 4;
+        const x0 = wakeLine[at - 4]; const y0 = wakeLine[at - 3];
+        const x1 = wakeLine[at]; const y1 = wakeLine[at + 1];
+        const x2 = wakeLine[at + 4]; const y2 = wakeLine[at + 5];
+        // 안쪽으로 접힌 물결(뒤로 가야 할 선이 앞으로 간다)은 긋지 않는다
+        if ((x2 - x0) * wakeLine[at + 2] + (y2 - y0) * wakeLine[at + 3] > -6) continue;
+        const k = 1 - c / (count - 1);
+        ctx.globalAlpha = strong * k * 0.78;
+        ctx.lineWidth = 1.4 + k * 4.4;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
+        ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
         ctx.stroke();
       }
     }
@@ -35899,8 +35945,8 @@ function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
           gain(event.x, event.y - 44, event.coins, 0.18);
         }
       }
-      // 떼를 갯벌로 끌고 나갔다 온 값: 몇 마리를 쓸어 보냈는지와 진주를 주인공 머리 위에
-      if (event.type === 'tideHaul' && state) {
+      // 물마루에 쓸어 보낸 값(tideHaul)과 떼를 가르며 들이받은 값(ramCombo): 몇 마리인지와 진주를 주인공 머리 위에
+      if ((event.type === 'tideHaul' || event.type === 'ramCombo') && state) {
         const { x, y } = state.player;
         particles.spawn({ kind: 'text', text: `${event.count}마리 처치!`, x, y: y - 92, vy: -12, size: 21, life: 1.7, color: '#c8f6ff', additive: false });
         for (let i = 0; i < event.pearls; i++) particles.spawn({ kind: 'image', image: shPearlSprite(), x: x + (i - (event.pearls - 1) / 2) * 15, y: y - 60, vy: -110, gravity: 230, size: 8, endSize: 7, life: 0.85, additive: false, delay: i * 0.05 });
@@ -69142,7 +69188,7 @@ function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // 시험판: 배에 타면 조금 넓게 본다
+  let sailZoom = 1; // v0.34 배에 타면 조금 넓게 본다(SAIL.zoom)
   function drawCaravanTop(state) {
     caravanCovers.length = 0;
     for (let i = 0; i < drawCount; i++) {
@@ -70117,6 +70163,7 @@ function createQuality(limit, Q = QUALITY) {
 //   음악: 곡별 gain ─┬→ musicBus(음량·끄기) → focusFilter(카드 저역통과) → focusGain → duckGain(큰 순간 낮춤) → 최종 합
 //   장날 북 루프 ────┘
 //   갯마을 물소리(합성 루프) → ambBus(효과음 음량·끄기를 따름) → focusFilter
+//   v0.34 뱃전에 갈라지는 물(같은 루프를 높고 빠르게) → 저역통과 → ambBus. 배의 빠르기를 따라 커지고 트인다(sail)
 //   새벽 징글: stingBus(음악 음량을 따름) → 최종 합
 //   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) → 최종 합
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
@@ -70125,8 +70172,8 @@ const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
   battle: 'assets/audio/afterlight-battle-theme.flac',
-  shoreBoss: 'assets/audio/afterlight-shore-crew.flac', // 시험판: 갯마을 중간 보스 「뱃사람 장단」
-  shoreLast: 'assets/audio/afterlight-shore-imugi.flac', // 시험판: 갯마을 이무기
+  shoreBoss: 'assets/audio/afterlight-shore-crew.flac', // v0.34 갯마을 막 보스(왕집게 · 왕문어) 「뱃사람 장단」: 점4분 60BPM
+  shoreLast: 'assets/audio/afterlight-shore-imugi.flac', // v0.34 이무기 「여의주」: 40BPM 느린 걸음에서 몰아친다
   midboss: 'assets/audio/afterlight-midboss-theme.flac', // v0.19 중간 보스(왕밤송이) 곡: 144BPM 48박(20초) 루프
   village: 'assets/audio/afterlight-village-theme.flac', // v0.21 마을 테마: 12/8 점4분 60BPM 48박(48초) 루프, 마을 화면에서만
 };
@@ -70186,14 +70233,13 @@ const AUDIO_FESTIVAL_DUCK = 0.55;
 // 갯마을 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
 const AUDIO_FETCH_ORDER = Object.freeze([
   ['rest'],
-  ['shoreBase', 'shoreRhythm', 'shoreMelody', 'shoreTension', 'shoreBoss', 'levelup', 'chest'],
-  ['shoreLast'],
   // v0.22: 껍데기 깨짐 징글은 첫 판 1:30(작은 포획자)부터 울리므로 과수원 층과 함께 받는다.
   ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission', 'shell'],
   ['midboss', 'midbossSting', 'battle', 'evolve', 'chestGold', 'gold', 'festival', 'dawn'],
   // v0.21: 막 전환 징·봉인 징글·막 층(판 3분 40초부터)·마을 테마(첫 판 뒤 마을)는 그 뒤에 받는다. 막 층과 마을 테마는 쓸 때 디코딩한다.
   ['act2', 'act3', 'seal', 'stageAct2', 'stageAct3', 'village'],
   ['shoreBase', 'shoreRhythm', 'shoreMelody', 'shoreTension'],
+  ['shoreBoss', 'shoreLast'], // v0.34 갯마을 보스 곡
   ['rankS', 'rankA', 'rankB', 'rankC', 'rankD', 'achievement', 'rescue'],
 ]);
 // v0.20 결과 화면 랭크 도장: 등급별 징글·음량(음원끼리 크기를 S > A > B > C > D로 맞춘 값)·음악 낮춤(깊이, 초).
@@ -70386,8 +70432,9 @@ function createAudio(options = {}) {
   const STEM_KEYS = new Set(Object.values(AUDIO_STAGE_SETS).flatMap(set => [...set.keys, ...actKeysOf(set)]));
   // v0.21 쓸 때만 디코딩하는 음원: 막 층(2막부터)과 마을 테마(마을 화면에서만, 떠나면 디코딩 버퍼를 놓는다 — 48초라 약 9MB).
   // 잠금 해제 때 한꺼번에 디코딩하지 않아 1막·제목에서는 메모리를 쓰지 않는다. 원본 바이트는 남겨 다시 받지 않는다.
-  const LAZY_KEYS = new Set([...Object.keys(AUDIO_ACT_URLS), 'village']);
-  const KEEP_RAW = new Set([...STEM_KEYS, 'village']);
+  const SHORE_BOSS_KEYS = ['shoreBoss', 'shoreLast']; // v0.34 갯마을 보스 곡(풀면 한 곡이 18MB쯤): 갯마을 밤에만 디코딩하고, 다른 밤이 되면 놓는다
+  const LAZY_KEYS = new Set([...Object.keys(AUDIO_ACT_URLS), ...SHORE_BOSS_KEYS, 'village']);
+  const KEEP_RAW = new Set([...STEM_KEYS, ...SHORE_BOSS_KEYS, 'village']);
   let act = 1; // v0.21 지금 막(1 초저녁 · 2 한밤 · 3 새벽 직전). 잠금 해제 전에도 기억한다
   // v0.21 막 사이 쉼표(actBreak): start~until(ctx 시간) 동안 긴장도를 낮추고 act막 층을 미룬다. pending은 끝난 뒤 한 번 올리기 전까지 참.
   const freshRest = () => ({ start: 0, until: 0, act: 1, pending: false, ended: false });
@@ -70578,8 +70625,8 @@ function createAudio(options = {}) {
   // 지금 밤의 층 세트(밤을 모르면 과수원). 다른 밤의 층은 그 밤이 될 때까지 디코딩하지 않는다.
   const activeSet = () => AUDIO_STAGE_SETS[night] || AUDIO_STAGE_SETS.orchard;
   const idleStem = name => STEM_KEYS.has(name) && !activeSet().keys.includes(name);
-  // v0.21 쓸 때만 디코딩하는 음원(LAZY_KEYS)을 지금 쓰는가: 마을 테마는 마을 화면에서, 막 층은 지금 밤 세트가 2막 이상일 때.
-  const lazyNeeded = name => (name === 'village' ? wanted === 'village' : act >= 2 && actKeysOf(activeSet()).includes(name));
+  // v0.21 쓸 때만 디코딩하는 음원(LAZY_KEYS)을 지금 쓰는가: 마을 테마는 마을 화면에서, 막 층은 지금 밤 세트가 2막 이상일 때, 갯마을 보스 곡은 갯마을 밤에.
+  const lazyNeeded = name => (name === 'village' ? wanted === 'village' : SHORE_BOSS_KEYS.includes(name) ? night === 'shore' : act >= 2 && actKeysOf(activeSet()).includes(name));
   // 지금 원하는 곡에 필요한 음원을 먼저(함께), 그다음 나머지를 하나씩 디코딩한다.
   async function decodeAll() {
     await Promise.all(namesFor(musicTarget()).map(decodeOne));
@@ -70599,6 +70646,13 @@ function createAudio(options = {}) {
           delete buffers[key];
           delete inflight[key];
         }
+      }
+      // 층이 먼저, 보스 곡은 그다음(첫 막 보스는 3분 뒤에 온다)
+      if (night === 'shore') return Promise.all(SHORE_BOSS_KEYS.map(decodeOne));
+      for (const key of SHORE_BOSS_KEYS) {
+        if (!buffers[key] || playing?.name === key) continue;
+        delete buffers[key];
+        delete inflight[key];
       }
     });
   }
@@ -70626,7 +70680,7 @@ function createAudio(options = {}) {
   // HUD가 보스를 알리면 보스곡이다(보스 예고 사건을 놓쳐도). 층을 못 읽었거나 file:// 대체 재생이면 옛 구조곡으로 둔다.
   function musicTarget() {
     if (wanted === 'village' && failed.village) return 'rest'; // v0.21 마을 테마를 못 읽으면 정비곡(제목 곡)으로
-    if (wanted === 'battle' && night === 'shore' && !fallback && !failed.shoreLast) return 'shoreLast'; // 시험판: 이무기 곡
+    if (wanted === 'battle' && night === 'shore' && !fallback && !failed.shoreLast) return 'shoreLast'; // v0.34 이무기 곡
     if (wanted !== 'rescue') return wanted;
     const set = AUDIO_STAGE_SETS[night];
     if (!set) return wanted;
@@ -71270,6 +71324,44 @@ function createAudio(options = {}) {
       try { old.source.stop(ctx.currentTime + fade + 0.05); } catch { /* 이미 멈춤 */ }
       later(() => { try { old.source.disconnect(); old.gain.disconnect(); } catch { /* 이미 끊김 */ } }, (fade + 0.3) * 1000);
     }
+  }
+
+  // v0.34 뱃전에 갈라지는 물: main.js가 배에 탄 동안 매 프레임 빠르기(0~1)를 넘긴다. 부르지 않으면(멈춤 · 카드 창 · 판 끝) 스스로 잦아든다.
+  let bow = null; // { source, gain, filter, at }
+  function setBow(k) {
+    if (!ctx || !(k > 0) && !bow) return;
+    const now = ctx.currentTime;
+    if (!bow) {
+      const source = ctx.createBufferSource();
+      source.buffer = waterLoop();
+      source.loop = true;
+      source.playbackRate.value = 1.7;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 500;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ambBus);
+      source.start(now, Math.random() * 9);
+      bow = { source, gain, filter, at: -1 };
+    }
+    if (now - bow.at < 0.1) return;
+    bow.at = now;
+    const v = Math.max(0, Math.min(1.4, k));
+    bow.gain.gain.cancelScheduledValues(now);
+    bow.gain.gain.setTargetAtTime(0.5 * v * v, now, 0.16);
+    bow.gain.gain.setTargetAtTime(0, now + 0.4, 0.25);
+    bow.filter.frequency.cancelScheduledValues(now);
+    bow.filter.frequency.setTargetAtTime(420 + 2300 * v, now, 0.2);
+  }
+  function stopBow() {
+    if (!bow) return;
+    const old = bow;
+    bow = null;
+    try { old.gain.gain.cancelScheduledValues(ctx.currentTime); old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12); old.source.stop(ctx.currentTime + 0.7); } catch { /* 이미 멈춤 */ }
+    later(() => { try { old.source.disconnect(); old.filter.disconnect(); old.gain.disconnect(); } catch { /* 이미 끊김 */ } }, 1000);
   }
 
   // 쿨다운 문. 통과한 이름과 그 전 시각을 기억해 두었다가, 그 소리가 음성을 하나도 얻지 못하면(예산이 가득) play()가 쿨다운을 되돌린다.
@@ -72974,10 +73066,96 @@ function createAudio(options = {}) {
       hiss({ dur: 2.8, vol: 0.09, type: 'lowpass', freq: 1200, to: 180, q: 0.8, attack: 0.5, trem: { rate: 1.3, depth: 0.4 }, pri: 2 });
       bubbles(0.8, 1.6, 6, 0.03, 0, 420);
     },
-    tideHit: () => { // 물결이 나를 덮쳤다
-      if (!canPlay('tideHit', 400)) return;
-      slosh(0, 0.7, 0.2, 0, 3);
-      thump(120, 44, 0.24, 0.35, 0, 2);
+    tideRide: () => { // 물마루가 배를 들어 올려 밀어 준다: 철썩 뒤로 쭉 미끄러져 오른다
+      if (!canPlay('tideRide', 800)) return;
+      slosh(0, 0.8, 0.2, 0, 3);
+      thump(96, 40, 0.24, 0.4, 0, 2);
+      hiss({ dur: 0.9, vol: 0.09, type: 'bandpass', freq: 500, to: 2600, q: 0.8, attack: 0.5, delay: 0.1, pri: 2 });
+      tone({ freq: noteHz(-5), to: noteHz(7), type: 'triangle', dur: 0.7, vol: 0.05, attack: 0.3, delay: 0.12, pri: 2 });
+    },
+    // ── v0.34 배와 바다의 떼 ──
+    boatHop: (detail, listenerX) => { // 배에 오르내린다: 널빤지를 딛는 소리와 찰랑
+      if (!canPlay('boatHop', 130)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      knock(0, 172, 0.075, pan);
+      slosh(0.03, 0.32, 0.075, pan, 1);
+    },
+    // 뱃머리로 들이받는다: 뱃전의 '퉁'과 물보라, 이어서 받을수록 한 음씩 오르는 맑은 소리. 대장과 보스는 배가 울리도록 크게
+    shipRam: (detail, listenerX) => {
+      const pan = sidePan(detail, listenerX) * 0.4;
+      if (detail?.big) {
+        if (!canPlay('shipRamBig', 240)) return;
+        thump(104, 34, 0.42, 0.5, 0, 3);
+        knock(0, 126, 0.14, pan);
+        creak(0.04, 58, 34, 0.35, 0.05, pan, 2);
+        slosh(0.02, 0.5, 0.13, pan, 2);
+        return;
+      }
+      if (!canPlay('shipRam', 55)) return;
+      thump(168, 66, 0.17, 0.11, 0, 2);
+      hiss({ dur: 0.13, vol: 0.06, type: 'bandpass', freq: 1700, to: 520, q: 0.8, attack: 0.002, pan, pri: 1 });
+      const step = AUDIO_PENTA[Math.max(0, Math.min(12, (Number(detail?.combo) || 1) - 1))];
+      tone({ freq: noteHz(step), type: 'triangle', dur: 0.16, vol: 0.05, attack: 0.002, pan, pri: 2 });
+    },
+    shipSting: (detail, listenerX) => { // 해파리에 감전된다: 지직거리다 뚝
+      if (!canPlay('shipSting', 300)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      duck(0.35, 0.6);
+      tone({ freq: 92, type: 'sawtooth', dur: 0.55, vol: 0.09, attack: 0.002, filter: { type: 'bandpass', freq: 1500, to: 500, q: 0.8 }, vib: { rate: 47, depth: 40 }, pan, pri: 3 });
+      hiss({ dur: 0.5, vol: 0.1, type: 'highpass', freq: 2600, to: 5200, attack: 0.002, trem: { rate: 38, depth: 0.85 }, pan, pri: 3 });
+      thump(150, 46, 0.26, 0.24, 0, 2);
+    },
+    // 날치 떼: 물속으로 다가온다 → 지느러미를 편다(예고) → 한꺼번에 뛰어오른다. 물이 빠지면 뻘에서 파닥인다
+    schoolCome: (detail, listenerX) => {
+      if (canPlay('schoolCome', 900)) bubbles(0, 0.7, 6, 0.03, sidePan(detail, listenerX) * 0.8, 340, 1);
+    },
+    fishAim: (detail, listenerX) => {
+      if (!canPlay('fishAim', 180)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      const dur = Math.max(0.25, Math.min(1, Number(detail?.dur) || 0.42));
+      hiss({ dur, vol: 0.075, type: 'bandpass', freq: 900, to: 3000, q: 1.3, attack: dur * 0.8, trem: { rate: 32, depth: 0.85 }, pan, pri: 2 });
+      tone({ freq: noteHz(2), to: noteHz(9), type: 'triangle', dur, vol: 0.026, attack: dur * 0.8, pan, pri: 1 });
+    },
+    fishLeap: (detail, listenerX) => {
+      if (!canPlay('fishLeap', 160)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      slosh(0, 0.36, 0.11, pan, 2);
+      hiss({ dur: 0.5, vol: 0.055, type: 'bandpass', freq: 2600, to: 1100, q: 1, attack: 0.03, trem: { rate: 26, depth: 0.8 }, pan, pri: 1 });
+    },
+    fishFlop: (detail, listenerX) => {
+      if (!canPlay('fishFlop', 110)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      thump(210, 96, 0.08, 0.07, 0, 0);
+      hiss({ dur: 0.06, vol: 0.04, type: 'bandpass', freq: 1500, to: 700, attack: 0.002, pan, pri: 0 });
+    },
+    // 게 구멍이 끓는다 → 게가 튀어나온다
+    crabHole: (detail, listenerX) => {
+      if (!canPlay('crabHole', 260)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      bubbles(0, Math.max(0.5, Math.min(1.4, Number(detail?.dur) || 0.9)), 7, 0.045, pan, 230, 2);
+    },
+    crabPop: (detail, listenerX) => {
+      if (!canPlay('crabPop', 90)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      plip(0, 0.045, pan, 300, 1);
+      clack(0.05, 0.028, 1.5, pan, 0);
+    },
+    bloom: () => { // 해파리 밭이 물속에서 빛나며 떠오른다: 유리 같은 음이 번갈아 올라온다
+      if (!canPlay('bloom', 1500)) return;
+      [-5, 2, 6, 11, 14].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 1.1, vol: 0.04, attack: 0.35, delay: i * 0.16, vib: { rate: 5, depth: 9 }, pan: (i % 2 ? 1 : -1) * 0.35, pri: 2 }));
+      bubbles(0.2, 1.2, 7, 0.03, 0, 300);
+    },
+    starSplash: (detail, listenerX) => { // 바다에 별이 떨어졌다: 깊은 '풍덩'과 퍼지는 물결
+      if (!canPlay('starSplash', 200)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      thump(84, 28, 0.36, 0.55, 0, 3);
+      slosh(0, 0.9, 0.18, pan, 3);
+      bubbles(0.3, 0.7, 5, 0.035, pan, 280);
+    },
+    castaway: (detail, listenerX) => { // 물에 뜬 사람이 부른다: 멀리서 '어이, 어이'
+      if (!canPlay('castaway', 2500)) return;
+      const pan = sidePan(detail, listenerX) * 0.8;
+      [0, 0.34].forEach(d => tone({ freq: noteHz(-3), bend: [[0.07, noteHz(1)], [0.24, noteHz(-1)]], type: 'triangle', dur: 0.26, vol: 0.045, attack: 0.03, delay: d, filter: { type: 'bandpass', freq: 900, q: 0.8 }, vib: { rate: 6, depth: 5 }, pan, pri: 2 }));
     },
     tideSweep: detail => { // 벌레가 물에 휩쓸린다: 많을수록 길게
       if (!canPlay('tideSweep', 140)) return;
@@ -74803,6 +74981,8 @@ function createAudio(options = {}) {
     // midboss가 true인 동안은 중간 보스 곡, boss가 true면 보스곡(밤에서만; 다른 장면 곡에는 영향이 없다).
     // deep(true·false)은 깊은 밤 어둡게를 켜고 끈다(undefined면 그대로). 같은 값이면 거의 일을 하지 않는다.
     // v0.21 act(1~3)는 HUD의 막(없으면 undefined → 그대로)이다. 막 사건(actChange)을 놓쳐도 HUD가 막 층을 맞춘다(징글 없이).
+    // v0.34 배의 빠르기(0 멈춤 ~ 1 가장 빠름): 뱃전에 갈라지는 물소리. 배에 타지 않은 밤이나 걷는 동안은 0을 넘긴다
+    sail: setBow,
     // v0.33 물때: 물이 찬 동안 바닷소리가 커진다
     tide(phase) {
       tideAt = phase;
@@ -74854,6 +75034,7 @@ function createAudio(options = {}) {
     setNight(id, { fade = 1.5, deep: deepNight = false } = {}) {
       night = id || null;
       tideAt = null;
+      if (night !== 'shore') stopBow();
       setDeep(deepNight);
       applyNight(Math.max(0.05, fade));
       const ready = ensureStageSet();
@@ -75051,9 +75232,21 @@ const SOUND = {
   clamRise: 'clamRise',
   clamFire: 'clamFire',
   jellyDive: 'jellyDive',
-  tideHit: 'tideHit',
-  boatHop: 'jellyDive', // 시험판: 배에 오르내릴 때 첨벙
-  ram: 'impact', // 시험판: 뱃머리로 들이받을 때
+  // v0.34 내가 모는 배(core/sail.js · sailRam.js)와 바다의 떼(core/shoreMobs.js · shorePacks.js)
+  tideRide: 'tideRide',
+  boatHop: 'boatHop',
+  ram: 'shipRam',
+  ramCombo: 'tideHaul',
+  shipSting: 'shipSting',
+  castaway: 'castaway',
+  schoolCome: 'schoolCome',
+  fishAim: 'fishAim',
+  fishLeap: 'fishLeap',
+  fishFlop: 'fishFlop',
+  crabHole: 'crabHole',
+  crabPop: 'crabPop',
+  bloom: 'bloom',
+  starSplash: 'starSplash',
   tideSweep: 'tideSweep',
   tideHaul: 'tideHaul',
   tideBoss: 'tideBoss',
@@ -75631,7 +75824,8 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi']); // v0.33 갯마을
+  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi', // v0.33 갯마을
+  'fish']); // v0.34 날치: 새 칸은 늘 끝에 붙인다(옛 칸 순서는 그대로)
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
@@ -75639,7 +75833,7 @@ const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 const MONSTER_GROUPS = Object.freeze([
   monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
-  monstersInOrder('shore', MONSTERS_SHORE),
+  monstersInOrder('shore', ['crab', 'fish', ...MONSTERS_SHORE.filter(kind => kind !== 'crab' && kind !== 'fish')]), // 가장 흔한 둘이 먼저
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));
@@ -76655,6 +76849,7 @@ const PIC = {
   worm: [['#8fc44e', picE(5.8, 17, 3.6)], ['#8fc44e', picE(10.2, 15.4, 3.9)], ['#a8dc62', picE(15.8, 11.8, 5.6)], ['+#150c1d', picE(14.6, 11.2, 1.1, 1.5)], ['+#150c1d', picE(18.6, 11.2, 1.1, 1.5)], ['+#d8483e', 'M14.6 14.6h4l-1 1.8-1-1-1 1Z']],
   // v0.33 갯마을의 몹과 보스
   crab: [['#a24654', 'M5.4 15.4 2.2 17.8M6.4 17.8 4 21M18.6 15.4l3.2 2.4M17.6 17.8 20 21', 1.9], ['#ffe6bd', 'M6.6 11.4C2.4 11 1.4 7 3.4 3.4l2 2.8 2.4-2.4c1.2 3.4.8 5.8-1.2 7.6ZM17.4 11.4c4.2-.4 5.2-4.4 3.2-8l-2 2.8-2.4-2.4c-1.2 3.4-.8 5.8 1.2 7.6Z'], ['#d8645c', picE(12, 14.8, 7, 5.2)], ['+#f39a7c', 'M7.4 12.6c1.2-1.4 2.8-2 4.6-2', 1.6], ['+#ffc83e', picE(9.6, 13.4, 1.5)], ['+#ffc83e', picE(14.4, 13.4, 1.5)], ['+#150c1d', picE(9.9, 13.6, 0.7)], ['+#150c1d', picE(14.1, 13.6, 0.7)], ['+#6a2742', 'M9.8 17.4h4.4', 1.3]],
+  fish: [['#d8672f', 'M13.4 14c-1.4 3-3.6 5.6-6.8 7.4-.6-3 .4-5.8 2.8-7.8Z'], ['#35509e', 'M22 12.4c-2-2.8-5-4-8.6-4-3.6 0-6.4 1.3-8.6 3.4L1.6 8.2c.7 2.8.7 5.4 0 8.2l3.4-2.6c2.4 2 5 3 8.4 3 3.6 0 6.6-1.4 8.6-4.4Z'], ['+#f0e4c4', 'M6.4 14.2c2.2 1.5 4.6 2.1 7 2.1 2.8 0 5.2-.8 7.2-2.7-4.6 1-9.4 1.4-14.2.6Z'], ['#f08c46', 'M15 11C12.2 7.8 8.8 4.4 5 2c.2 3.8 2 7.6 5.4 10Z'], ['+#ffd98a', 'M7 4.6c1 2.6 2.6 4.8 5 6.4M9.6 6.2c.8 1.7 1.9 3.2 3.4 4.4', 1.1], ['+#ffd45e', picE(18, 11.5, 1.6)], ['+#150c1d', picE(18.4, 11.5, 0.75)], ['+#ffffff', 'M19.4 14l.8 1.8.9-2.1Z']],
   skipper: [['#5fa3a4', 'M2 18.6c4-1 6.4-4.6 7.4-9.2 6-3 12.4.8 12.4 6 0 3.6-3.4 5-8 5-4.6 0-8-1-11.8-1.8Z'], ['#5a62c8', 'M11 9.4c.6-3.4 3-6 6-6.8-.6 2.4-.2 4.4 1 6.6Z'], ['+#ecdfae', 'M9 18.2c3.6 1.2 8 1.2 11-.6', 1.7], ['#fff6d8', picE(16.6, 9.6, 2.4)], ['+#150c1d', picE(17.3, 9.6, 1.1)], ['+#294a5c', 'M16.8 15.4h4.2', 1.4]],
   hermit: [['#e2874c', 'M4.4 17.6 2 20.6M7.4 19l-1.2 2.6M15 19l1.2 2.6', 2], ['#d8c3a4', 'M7 17.6C4 9.4 9.4 2.8 15.4 3c4.4.2 6.8 4.2 6 8-.8 4-5.4 7.6-14.4 6.6Z'], ['+#a8687a', 'M17.6 7.8a3.4 3.4 0 1 0-1.4 5.6c3-1.2 3.6-4.6 2.2-7M9.6 9.6c-1.2 2.2-1.2 4.6-.4 7', 1.6], ['#e2874c', 'M7.6 19.6c-4 .4-6-2-5.4-5.2l2.6 1.2.8-2.4c2.4 1 3.4 3.4 2 6.4Z'], ['+#fff6d8', picE(9.4, 17, 1.6)], ['+#150c1d', picE(9.1, 17, 0.7)]],
   starfish: [['#8d63d6', picStar(12, 12.8, 10.6, 5.2)], ['+#ffdf9a', 'M12 5.2v4M5 11l3.4 1M19 11l-3.4 1M8.2 19.4l1.6-3M15.8 19.4l-1.6-3', 1.6], ['+#ffd45e', 'M8.8 12l2.6 1.2-2 .9ZM15.2 12l-2.6 1.2 2 .9Z'], ['+#2c0d3a', 'M10.4 16h3.2', 1.3]],
@@ -77474,7 +77669,7 @@ const UH_SCENES = {
     usActor(g, 'daol', w * 0.16, h * 0.975, s * 0.86, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.31 - (run.full - run.dist), h * 0.985, s * 0.92, { walk: run, t, hop: usHopAt(t, 2.2) });
   },
-  // 물이 들어온다: 섬 위는 젖지 않고, 갯벌의 게 떼는 떠내려간다
+  // 물이 들어온다: 섬 위는 젖지 않고, 갯벌의 게 떼는 떠내려간다. 물을 타고 조각배 하나가 다가온다
   tide(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.12);
@@ -77491,6 +77686,17 @@ const UH_SCENES = {
       else usBug(g, 'crab', x0 - walk + easeInCubic(wet) * w * 0.7, lerp(y0, y + 10 * s, Math.min(1, wet * 4)) + Math.sin(t * 6 + i) * 3 * s, s * 0.72, 0, { spin: wet * 9 });
     }
     uhWater(g, w, h, y, t, s);
+    const near = easeOutCubic(clamp((t - 2.9) / 1.9, 0, 1));
+    if (near > 0) {
+      const bx = lerp(w * 1.3, w * 0.76, near);
+      const by = h * 0.93 + Math.sin(t * 2.3) * 2.4 * s;
+      g.save();
+      g.translate(bx, by);
+      g.rotate(Math.sin(t * 2.3 + 0.7) * 0.03);
+      for (const variant of [0, 1]) usSprite(g, 'ferry', 0, 0, s * 0.92, { variant }, 0, true);
+      g.restore();
+      uhSplash(g, bx - 62 * s, by + 4 * s, 24 * s, near < 1 ? (t * 1.6) % 1 : 0);
+    }
     // 섬
     g.fillStyle = '#d9c08e';
     g.beginPath(); g.ellipse(w * 0.23, h * 1.05, w * 0.4, h * 0.215, 0, 0, TAU); g.fill();
@@ -78230,8 +78436,8 @@ const UI_STORY_CHAPTERS = Object.freeze({
       ['daol', '등대지기인 걸 아나 봐. 불 안 꺼지게 지키라고.']),
     usPage('tide',
       ['dodam', '조심해. 여기는 물이 들어왔다 나갔다 해.'],
-      ['daol', '물 들어오면 섬으로 뛰어. 벌레는 다 떠내려가.', 2.6],
-      ['pio', '알았어! 사람들부터 등대로 데려오자!']),
+      ['daol', '물 들어오면 배 타면 되지. 저기 하나 온다!', 3],
+      ['pio', '좋아! 사람들부터 등대로 데려오자!']),
   ]),
   k1: Object.freeze([
     usPage('port',
@@ -79388,7 +79594,7 @@ const UI_MEET_CARDS = Object.freeze({
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛
-  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆을 따라가면 한 명씩 내립니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
+  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆에 붙으면 한 명씩 건너옵니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
   // ── 적(이름 = 도감 몬스터 칸) ──
   moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '불빛을 보고 모여듭니다. 가장 흔한 몬스터입니다.', how: '' }),
   biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 달려듭니다.' }), // biter telegraph(빨간 점선, renderer)
@@ -79407,14 +79613,15 @@ const UI_MEET_CARDS = Object.freeze({
   starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
   bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
   // v0.33 갯마을(config SHORE_LOOKS · SHORE_MOBS)
-  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '옆걸음으로 몰려옵니다. 갯마을에서 가장 흔한 몬스터입니다.', how: '밀물이 들면 물에 쓸려 갑니다.' }), // moth 자리
+  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '갯벌 구멍에서 나와 옆걸음으로 몰려옵니다.', how: '다 같이 잠깐씩 멈춥니다. 그때 빠져나가세요.' }), // moth 자리(썰물). shoreMobs.updateCrab
+  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 와서 한꺼번에 뛰어오릅니다.', how: '배를 빠르게 몰아 들이받으면 잡힙니다.' }), // moth 자리(밀물). shoreMobs.updateSchools · sailRam.updateRam
   skipper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.skipper, icon: 'skipper', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 뛰어듭니다.' }), // biter 자리
   hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'hermit', what: '집게로 땅을 내려찍습니다. 느리지만 단단합니다.', how: '' }), // lump 자리
   starfish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starfish, icon: 'starfish', what: '등대로 기어가서 등대를 갉아먹습니다.', how: '사람은 건드리지 않습니다.' }), // gnawer 자리
   clam: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.clam, icon: 'clam', what: '입을 다물고 있으면 거의 다치지 않습니다.', how: '진주를 쏘려고 입을 벌렸을 때 때리면 크게 다칩니다.' }), // shoreMobs.js 조개
   gull: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gull, icon: 'gull', what: '아직 따라오지 않는 주민을 납치합니다.', how: '날아가는 동안 잡거나, 25초 안에 둥지로 가서 구하세요.' }), // owl 자리
   octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '땅에 먹물을 뱉습니다.', how: '밟으면 느려집니다.' }), // spider 자리
-  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '빨간 원이 보이면 곧 터집니다.' }), // wisp 자리
+  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '배로 들이받으면 감전되어 배가 멈춥니다.' }), // wisp 자리. beasts.stingShip
   mantis: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.mantis, icon: 'mantis', what: '떼로 나와서 똑바로 달려듭니다.', how: '부딪히면 따라오던 주민들이 흩어집니다.' }), // boar 자리
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
@@ -79429,7 +79636,7 @@ const UI_MEET_CARDS = Object.freeze({
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있다
+// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있고, v0.34 해파리는 들이받으면 안 되는 하나다
 const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'clam']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
 const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'tide', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'boat']);
@@ -81992,11 +82199,18 @@ const vnBossName = kind => MONSTER_NAMES[kind] || '보스';
 // 같은 일을 하는 몹의 이 마을 모습(등대벌레 → 불가사리, 부엉이 → 갈매기)
 const vnLook = (night, kind) => vnNight(night).looks?.[kind] || kind;
 // 떼로 몰려오는 가장 흔한 몹
-const VN_SWARM = Object.freeze({
-  orchard: Object.freeze({ wave: '나방 떼가 몰려옵니다!', icon: 'moth', raid: '벌레 떼가 등대로 몰려옵니다!' }),
-  shore: Object.freeze({ wave: '돌게 떼가 몰려옵니다!', icon: 'crab', raid: '불가사리 떼가 등대로 몰려옵니다!' }),
+const VN_RAID = Object.freeze({ orchard: '벌레 떼가 등대로 몰려옵니다!', shore: '불가사리 떼가 등대로 몰려옵니다!' });
+const vnRaid = night => VN_RAID[night] || VN_RAID.orchard;
+// 떼 물결의 띠 [글, 그림]. 과수원은 늘 나방 떼이고, 갯마을은 물때마다 다른 떼가 온다(core/shoreTable.js waves)
+const VN_WAVE = Object.freeze({
+  mixed: Object.freeze(['몬스터 떼가 몰려옵니다!', 'crown']), // 여러 종류가 한꺼번에
+  school: Object.freeze(['날치 떼가 몰려옵니다!', 'fish']),
+  storm: Object.freeze(['날치 떼와 해파리가 몰려옵니다!', 'fish']),
+  bloom: Object.freeze(['해파리 떼가 떠오릅니다!', 'jelly']),
+  march: Object.freeze(['돌게 떼가 지나갑니다!', 'crab']),
+  moths: Object.freeze(['나방 떼가 몰려옵니다!', 'moth']),
 });
-const vnSwarm = night => VN_SWARM[night] || VN_SWARM.orchard;
+const vnWave = kind => VN_WAVE[kind] || VN_WAVE.moths;
 
 // ── src/ui/result.js ──
 // 결과 화면·시작 화면 조각(순수 함수). 이벤트 연결과 스크롤은 ui.js가 맡는다.
@@ -84829,7 +85043,6 @@ const UI_REMARKS = {
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
 const UI_BOSS_NEAR = '보스 등장!';
-const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
@@ -84865,11 +85078,11 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
-    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : vnSwarm(ctx.night).wave, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : vnSwarm(ctx.night).icon, hold: true };
+    case 'waveWarning': return { key: `wave:${event.index}`, text: vnWave(event.kind)[0], tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: vnWave(event.kind)[1], hold: true };
     case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: vnSwarm(ctx.night).raid, tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
+    case 'raidWarn': return { key: `raid:${event.round}`, text: vnRaid(ctx.night), tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -85708,9 +85921,9 @@ function createUI(root, handlers) {
       hideChest();
     }
 
-    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다
+    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다. 보스가 물을 붙잡고 있으면(left null) 이름만
     const tide = s.tide && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.tide : null;
-    const tideLeft = tide ? Math.ceil(tide.left) : 0;
+    const tideLeft = tide && tide.left !== null && tide.phase !== 'wave' && tide.phase !== 'ebb' ? String(Math.ceil(tide.left)) : '';
     set('tide', tide ? `${tide.phase}|${tideLeft}` : '', (value, before) => {
       const el = $('#tide-chip');
       el.hidden = !tide;
@@ -85718,9 +85931,9 @@ function createUI(root, handlers) {
       const [name, tone] = UI_TIDE[tide.phase];
       el.className = `tide-chip ${tone}`;
       el.querySelector('.tc-text').textContent = name;
-      el.querySelector('.tc-left').textContent = tide.phase === 'wave' || tide.phase === 'ebb' ? '' : String(tideLeft);
+      el.querySelector('.tc-left').textContent = tideLeft;
       el.style.setProperty('--k', String(1 - Math.min(1, tide.k)));
-      el.setAttribute('aria-label', `${name} ${tideLeft}초`);
+      el.setAttribute('aria-label', tideLeft ? `${name} ${tideLeft}초` : name);
       if (before && before.split('|')[0] !== tide.phase) uiRestart(el, 'turn');
     });
 
@@ -87359,9 +87572,8 @@ function createUI(root, handlers) {
 // v0.28(오너 테스트 #8): 늘 떠 있던 줄(주민 찾기 · 더 모으기 · 보스 처치하기 …)을 없앴다. 지금 안 하면 잃는 것과 판을 끝내는 데 필요한 것만 띄운다.
 // v0.30(오너 테스트 #9 "중간중간 미션메세지도 그렇고"): "~하기 · ~구출"로 자른 말을 보통 게임이 미션을 시키는 말("~하세요!")로 바꿨다.
 // 위에 있는 것이 먼저다:
-//   첫 판 안내 → 밀물 예고(갯마을) → 납치 중인 주민 · 상자 → 둥지에 잡힌 주민 → 등대를 갉는 빛갉이 → 진화 준비 → 누리 · 모자란 주민
+//   첫 판 안내 → 납치 중인 주민 · 상자 → 둥지에 잡힌 주민 → 등대를 갉는 빛갉이 → 진화 준비 → 누리 · 모자란 주민
 // tone: guide(청록, 첫 판 안내) · danger(빨강, 잃기 직전) · gold(금빛, 진화 · 끝내기)
-
 
 
 
@@ -87383,7 +87595,6 @@ const OBJ_TEXT = Object.freeze({
   fuse: '등대로 가서 진화하세요!',
   nuri: '누리를 등대로 데려가세요!',
   goal: '주민을 {n}명 더 데려오세요!',
-  tide: '섬으로 올라가세요!', // v0.33 갯마을: 밀물 예고 동안 갯벌에 있을 때만(몇 초 남았는지는 왼쪽 물때 칸이 센다)
 });
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
@@ -87391,7 +87602,6 @@ const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon,
 function objectiveFor(state) {
   if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
   if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
-  if (state.tide && state.tide.phase === 'warn' && !onLand(state.player.x, state.player.y)) return objMake('tide', OBJ_TEXT.tide, 'danger', 'tide');
   const enemies = state.enemies || [];
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
@@ -88439,6 +88649,7 @@ function frame(now) {
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
     const mood = musicIntensity(hud);
     audio.setIntensity(mood.level, mood);
+    if (state.sail) audio.sail(state.sail.on && state.phase === 'playing' ? state.sail.v / SAIL.speed : 0); // v0.34 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;

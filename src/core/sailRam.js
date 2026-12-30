@@ -1,8 +1,8 @@
 // v0.34 배로 하는 일 둘(수치 config SAIL): 뱃머리로 들이받기, 물에 뜬 사람과 섬 사람 태우기. 배의 움직임은 sail.js
-// 사건: ram { x, y, count, dx, dy, v, big(대장 · 보스를 받았다) } · castaway { x, y, count } · 해파리에 닿으면 shipSting(beasts.js)
-import { LINE, SAIL } from './config.js';
+// 사건: ram { x, y, count, dx, dy, v, big(대장 · 보스를 받았다), combo(이어서 잡은 수) } · ramCombo { x, y, count, pearls, coins } · castaway { x, y, count } · 해파리에 닿으면 shipSting(beasts.js)
+import { LINE, SAIL, TIDE } from './config.js';
 import { TAU, clamp, dist2 } from './math.js';
-import { emit, lineMax, makeVillager } from './run.js';
+import { emit, lineMax, makeVillager, showRuleTip } from './run.js';
 import { damageBoss, damageEnemy } from './damage.js';
 import { mothUnit } from './enemies.js';
 import { landEdge, tideHeight } from './tideField.js';
@@ -14,8 +14,22 @@ const RAM_FLY = new Set(['owl', 'bat']); // 위로 지나가는 것
 const RAM_BOW = 14; // 뱃머리가 배 가운데보다 앞선 만큼
 const RAM_AGAIN = 0.45; // 한 마리를 다시 들이받을 때까지(초)
 
+// 이어서 들이받기: gap초 안에 또 잡으면 이어진다. 끊겼을 때 많이 잡았으면 진주가 남는다(떼 한가운데를 가르고 나온 값)
+function endCombo(state, sail) {
+  const { combo } = sail;
+  sail.combo = 0;
+  let pearls = 0;
+  for (const [need, gain] of SAIL.combo.pearls) if (combo >= need) pearls = gain;
+  if (!pearls) return;
+  const { stats, player } = state;
+  stats.tide.pearls += pearls;
+  stats.tide.best = Math.max(stats.tide.best, combo);
+  emit(state, 'ramCombo', { x: player.x, y: player.y, count: combo, pearls, coins: pearls * TIDE.pearl });
+}
+
 export function updateRam(state) {
   const { sail, player } = state;
+  if (sail && sail.combo && state.t - sail.comboAt > SAIL.combo.gap) endCombo(state, sail);
   if (!atSea(state) || state.phase !== 'playing') return;
   const v = Math.max(1, sail.v);
   const ux = player.vx / v;
@@ -23,6 +37,7 @@ export function updateRam(state) {
   const fast = sail.v >= SAIL.ram;
   const hurt = mothUnit(state) * (SAIL.power[0] + SAIL.power[1] * Math.min(1.35, sail.v / SAIL.speed));
   let hits = 0;
+  let kills = 0;
   let big = false;
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.practice || enemy.airborne || RAM_FLY.has(enemy.kind)) continue;
@@ -44,7 +59,10 @@ export function updateRam(state) {
     const side = Math.sign(ux * dy - uy * dx) || 1;
     const px = ux * 0.55 - uy * 0.83 * side;
     const py = uy * 0.55 + ux * 0.83 * side;
-    damageEnemy(state, enemy, heavy ? hurt * SAIL.chief : hurt, 'ram', px, py, enemy.midboss ? 0 : 30);
+    // 등대로 헤엄쳐 가는 불가사리는 배로 막는다: 한 번 받으면 떨어져 나간다
+    const least = enemy.kind === 'gnawer' ? enemy.maxHp * (heavy ? 0.4 : 1) : 0;
+    damageEnemy(state, enemy, Math.max(least, heavy ? hurt * SAIL.chief : hurt), 'ram', px, py, enemy.midboss ? 0 : 30);
+    if (enemy.dead) kills += 1;
     if (!enemy.dead && !enemy.midboss) { enemy.kvx = px * 260; enemy.kvy = py * 260; }
     hits += 1;
     if (heavy) big = true;
@@ -61,7 +79,11 @@ export function updateRam(state) {
   if (big) { player.vx *= -0.35; player.vy *= -0.35; }
   if (!hits) return;
   state.stats.rammed = (state.stats.rammed || 0) + hits;
-  emit(state, 'ram', { x: player.x + ux * 48, y: player.y + uy * 34, count: hits, dx: ux, dy: uy, v: sail.v, big });
+  if (kills) {
+    sail.combo += kills;
+    sail.comboAt = state.t;
+  }
+  emit(state, 'ram', { x: player.x + ux * 48, y: player.y + uy * 34, count: hits, dx: ux, dy: uy, v: sail.v, big, combo: sail.combo });
 }
 
 // 배에 오를 사람: 뱃전(scoop)에 닿은 사람은 모두, 섬에 배를 대고 있으면 그 섬 사람이 call 안에서 한 명씩 뛰어온다
@@ -76,7 +98,10 @@ export function boardPeople(state) {
     if (!canJoinNow(villager) || villager.carried || villager.caged || villager.netUntil !== undefined) continue;
     if (state.line.length >= lineMax(state) && !villager.seal) continue;
     const d = dist2(villager.x, villager.y, player.x, player.y);
-    if (d <= SAIL.scoop ** 2) joinLost(state, i);
+    if (d <= SAIL.scoop ** 2) {
+      joinLost(state, i);
+      showRuleTip(state, 'sail.dock', '등대 섬에 배를 대면 주민이 내립니다', 3);
+    }
     else if (beside && d < best && !villager.wet && !villager.seal && villager.status === 'lost') { best = d; guest = villager; }
   }
   if (!guest || state.t < sail.hailAt || state.line.length >= lineMax(state)) return;

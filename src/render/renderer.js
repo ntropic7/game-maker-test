@@ -1866,7 +1866,7 @@ export function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // 시험판: 배에 타면 조금 넓게 본다
+  let sailZoom = 1; // v0.34 배에 타면 조금 넓게 본다(SAIL.zoom)
   function drawCaravanTop(state) {
     caravanCovers.length = 0;
     for (let i = 0; i < drawCount; i++) {

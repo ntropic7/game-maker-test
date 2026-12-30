@@ -149,7 +149,10 @@ const V033_SHORE = [
   { type: 'bossLeap', kind: 'kingCrab', under: true }, { type: 'bossLeapUp', kind: 'kingCrab', under: true },
   { type: 'clamDig' }, { type: 'clamRise', dur: 0.5 }, { type: 'clamFire', count: 3 }, { type: 'clamFire', count: 5, elite: true }, { type: 'jellyDive' },
   ...['warn', 'wave', 'ebb'].map(phase => ({ type: 'tidePhase', phase, dur: 7 })),
-  { type: 'tideHit' }, { type: 'tideSweep', count: 14 }, { type: 'tideHaul', count: 30, pearls: 3, coins: 15 }, { type: 'tideBoss' }, { type: 'shellOpen', drop: 'pearl' }, { type: 'shellOpen', drop: 'heart' },
+  // v0.34 배와 바다의 떼
+  { type: 'tideRide' }, { type: 'boatHop' }, ...[1, 5, 30].map(combo => ({ type: 'ram', count: 1, combo })), { type: 'ram', count: 1, big: true, combo: 0 }, { type: 'ramCombo', count: 14, pearls: 2, coins: 6 }, { type: 'shipSting' }, { type: 'castaway', count: 4 },
+  { type: 'schoolCome', n: 11, a: 0 }, { type: 'fishAim', dur: 0.42 }, { type: 'fishLeap', dur: 0.72 }, { type: 'fishFlop' }, { type: 'crabHole', n: 6, dur: 0.9 }, { type: 'crabPop' }, { type: 'bloom', n: 9 }, { type: 'starSplash', r: 230 },
+  { type: 'tideSweep', count: 14 }, { type: 'tideHaul', count: 30, pearls: 3, coins: 15 }, { type: 'tideBoss' }, { type: 'shellOpen', drop: 'pearl' }, { type: 'shellOpen', drop: 'heart' },
   ...['kingCrab', 'kingOcto', 'imugi'].flatMap(kind => [{ type: 'cineLand', kind }, { type: 'cineRoar', kind }]),
   { type: 'cineSnap', kind: 'kingCrab', i: 0 }, { type: 'cineSnap', kind: 'kingCrab', i: 1 }, { type: 'cineRise', kind: 'imugi' },
   ...[0, 1, 2].map(i => ({ type: 'cineLamp', kind: 'kingOcto', i })), { type: 'cineLamp', kind: 'imugi', i: 2 },
@@ -173,6 +176,47 @@ for (const Context of [FakeContext, NoPannerContext]) {
     }
   });
 }
+
+test('v0.34 배를 몰면 뱃전에 물 갈라지는 소리가 빠르기를 따라 커지고, 부르지 않으면 잦아든다. 다른 밤에는 멈춘다', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  await audio.setNight('shore');
+  audio.music('rescue');
+  advance(2);
+  const before = waterSources(ctx).length;
+  audio.sail(0);
+  assert.equal(waterSources(ctx).length, before, '배에 타기 전에는 만들지 않는다');
+  audio.sail(0.4);
+  const bow = waterSources(ctx).at(-1);
+  assert.equal(waterSources(ctx).length, before + 1);
+  assert.ok(bow.loop && bow.started && bow.playbackRate.value > 1);
+  const gain = bow.outputs[0].outputs[0].gain;
+  const loud = () => gain.events.filter(e => e[0] === 'target' && e[1] > 0).at(-1)[1];
+  const slow = loud();
+  advance(0.2);
+  audio.sail(1);
+  assert.ok(loud() > slow * 3, `${loud()} > ${slow}`);
+  assert.equal(waterSources(ctx).length, before + 1, '루프는 하나');
+  // 마지막으로 부른 뒤에는 0으로 가는 길이 늘 걸려 있다(멈춤 · 카드 창 · 판 끝)
+  const last = gain.events.at(-1);
+  assert.deepEqual([last[0], last[1]], ['target', 0]);
+  assert.ok(last[2] > ctx.currentTime);
+  await audio.setNight('orchard');
+  assert.ok(bow.stoppedAt !== null);
+  const none = createAudio({ AudioContext: null, fetch: fakeFetch });
+  assert.doesNotThrow(() => none.sail(1));
+});
+
+test('v0.34 갯마을 보스 곡은 갯마을 밤에만 디코딩하고, 다른 밤이 되면 놓는다. 다시 가도 새로 받지 않는다', async () => {
+  const { audio } = await unlocked();
+  const own = () => audio.status().decoded.filter(name => ['shoreBoss', 'shoreLast'].includes(name)).sort();
+  assert.deepEqual(own(), []);
+  await audio.setNight('shore');
+  assert.deepEqual(own(), ['shoreBoss', 'shoreLast']);
+  await audio.setNight('orchard');
+  assert.deepEqual(own(), []);
+  await audio.setNight('shore');
+  assert.deepEqual(own(), ['shoreBoss', 'shoreLast']);
+});
 
 test('v0.33 물이 차면 바닷소리가 커지고, 빠지면 멀어지고, 다음 밤에는 제 크기로 돌아온다', async () => {
   const { audio, advance } = await unlocked();

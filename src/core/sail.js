@@ -2,7 +2,7 @@
 //   물에 들어서면 조각배에 오르고, 뭍이나 갯벌에 닿으면 내려 걷는다. 단추는 없다: 엄지가 가리키는 쪽으로 간다.
 //   배는 미끄러진다. 빠르게 몰면 뱃머리로 벌레를 들이받는다(sailRam.js). 줄에 선 사람은 모두 배에 앉는다: 여섯이 넘으면 배가 뒤에 하나 더 달린다.
 //   등대 섬 물가에 배를 대면 탄 사람이 등대로 뛰어내린다(homeEdge). 배에 탄 동안은 꼬리를 물려도 물살에도 사람을 놓치지 않는다.
-// 상태: state.sail = { on, at(오르내린 때), dir(-1 | 1), v(빠르기), surf(물마루를 탄 몫), moor: { x, y, dir } | null(세워 둔 배), from: { x, y } | null(배가 미끄러져 온 자리), hailAt }
+// 상태: state.sail = { on, at(오르내린 때), dir(-1 | 1), v(빠르기), surf(물마루를 탄 몫), combo · comboAt(이어서 들이받아 잡은 수 · 마지막으로 잡은 때), moor: { x, y, dir } | null(세워 둔 배), from: { x, y } | null(배가 미끄러져 온 자리), hailAt }
 //   배가 없는 밤에는 state.sail이 없다. 사람: villager.aboard(앉았다) · hopK(배로 뛰는 중 0~1) · seatAt
 // player.js · line.js · enemies.js · lighthouse.js가 부르므로 이 파일은 그 넷을 import하지 않는다(순환 금지)
 import { GIFTS, SAIL } from './config.js';
@@ -23,7 +23,7 @@ const sailEase = k => k * k * (3 - 2 * k);
 // 판은 배에 탄 채로 시작한다
 export function setupSail(state) {
   if (!state.tide) return;
-  state.sail = { on: true, at: -1, dir: 1, v: 0, surf: 0, moor: null, from: null, hailAt: 0 };
+  state.sail = { on: true, at: -1, dir: 1, v: 0, surf: 0, combo: 0, comboAt: 0, moor: null, from: null, hailAt: 0 };
   state.player.vx = 70;
   state.player.vy = -60;
 }

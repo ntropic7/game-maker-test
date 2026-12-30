@@ -41,7 +41,7 @@ import { AUDIO_CHEST } from '../audio/audio.js';
 // v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
 import { uiRunLogFromHistory, uiRunLogText } from './runLog.js';
-import { vnBossName, vnGate, vnLook, vnSwarm } from './villageNames.js';
+import { vnBossName, vnGate, vnLook, vnRaid, vnWave } from './villageNames.js';
 
 const UI_VILLAGE_ORDER = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
 // 팁 줄 화자 이름(사건 진행자의 "랑: …" 접두어가 없을 때 쓴다). v0.21 대장장이 모루(작가 §1.4)
@@ -69,7 +69,6 @@ const UI_REMARKS = {
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
 const UI_BOSS_NEAR = '보스 등장!';
-const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
@@ -105,11 +104,11 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
-    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : vnSwarm(ctx.night).wave, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : vnSwarm(ctx.night).icon, hold: true };
+    case 'waveWarning': return { key: `wave:${event.index}`, text: vnWave(event.kind)[0], tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: vnWave(event.kind)[1], hold: true };
     case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: vnSwarm(ctx.night).raid, tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
+    case 'raidWarn': return { key: `raid:${event.round}`, text: vnRaid(ctx.night), tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -948,9 +947,9 @@ export function createUI(root, handlers) {
       hideChest();
     }
 
-    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다
+    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다. 보스가 물을 붙잡고 있으면(left null) 이름만
     const tide = s.tide && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.tide : null;
-    const tideLeft = tide ? Math.ceil(tide.left) : 0;
+    const tideLeft = tide && tide.left !== null && tide.phase !== 'wave' && tide.phase !== 'ebb' ? String(Math.ceil(tide.left)) : '';
     set('tide', tide ? `${tide.phase}|${tideLeft}` : '', (value, before) => {
       const el = $('#tide-chip');
       el.hidden = !tide;
@@ -958,9 +957,9 @@ export function createUI(root, handlers) {
       const [name, tone] = UI_TIDE[tide.phase];
       el.className = `tide-chip ${tone}`;
       el.querySelector('.tc-text').textContent = name;
-      el.querySelector('.tc-left').textContent = tide.phase === 'wave' || tide.phase === 'ebb' ? '' : String(tideLeft);
+      el.querySelector('.tc-left').textContent = tideLeft;
       el.style.setProperty('--k', String(1 - Math.min(1, tide.k)));
-      el.setAttribute('aria-label', `${name} ${tideLeft}초`);
+      el.setAttribute('aria-label', tideLeft ? `${name} ${tideLeft}초` : name);
       if (before && before.split('|')[0] !== tide.phase) uiRestart(el, 'turn');
     });
 

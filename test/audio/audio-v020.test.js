@@ -27,7 +27,8 @@ const made = (ctx, fn) => {
 };
 const stemSources = (ctx, pattern, from = 0) => ctx.bufferSources.slice(from).filter(source => pattern.test(source.buffer?.url || ''));
 const stingSources = (ctx, file) => ctx.bufferSources.filter(source => source.buffer?.url === `assets/audio/${file}`);
-const decodedStems = audio => audio.status().decoded.filter(name => /^(stage|shore)/.test(name)).sort();
+// 밤의 층만(v0.34 갯마을 보스 곡 shoreBoss · shoreLast는 audio-shore.test.js가 본다)
+const decodedStems = audio => audio.status().decoded.filter(name => /^(stage|shore)(?!Boss$|Last$)/.test(name)).sort();
 const deepNodes = ctx => ({
   low: ctx.filters.find(filter => filter.type === 'lowshelf' && filter.frequency.value === AUDIO_DEEP.lowFreq),
   high: ctx.filters.find(filter => filter.type === 'highshelf'),
@@ -150,21 +151,21 @@ test('밤별 층 세트: 지금 밤의 층만 디코딩하고, 밤이 바뀌면 
   assert.equal(audio.status().track, 'stage');
 });
 
-test('갯마을의 중간 보스·보스: 함께 쓰는 곡으로 바뀌었다가, 중간 보스를 잡으면 갯마을 층이 돌아온다', async () => {
+test('갯마을의 막 보스 · 이무기: 과수원과 다른 갯마을 곡으로 바뀌었다가, 막 보스를 잡으면 갯마을 층이 돌아온다(v0.34)', async () => {
   const { audio, advance } = await unlocked();
   await audio.setNight('shore');
   audio.music('rescue');
   audio.setIntensity(1);
   advance(3);
   playCue(audio, { type: 'midbossSpawn', x: 1, y: 1 }, SHORE);
-  assert.equal(audio.status().track, 'midboss');
+  assert.equal(audio.status().track, 'shoreBoss');
   advance(10);
   playCue(audio, { type: 'midbossKilled', x: 1, y: 1 }, SHORE);
   audio.setIntensity(1);
   assert.equal(audio.status().track, 'shoreStage');
   advance(3);
-  playCue(audio, { type: 'bossWarning', boss: 'beetle' }, SHORE);
-  assert.equal(audio.status().track, 'battle');
+  playCue(audio, { type: 'bossWarning', boss: 'imugi' }, SHORE);
+  assert.equal(audio.status().track, 'shoreLast');
   advance(5);
   playCue(audio, { type: 'dawn' }, SHORE);
   assert.equal(audio.status().wanted, 'rest');

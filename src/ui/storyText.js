@@ -121,8 +121,8 @@ export const UI_STORY_CHAPTERS = Object.freeze({
       ['daol', '등대지기인 걸 아나 봐. 불 안 꺼지게 지키라고.']),
     usPage('tide',
       ['dodam', '조심해. 여기는 물이 들어왔다 나갔다 해.'],
-      ['daol', '물 들어오면 섬으로 뛰어. 벌레는 다 떠내려가.', 2.6],
-      ['pio', '알았어! 사람들부터 등대로 데려오자!']),
+      ['daol', '물 들어오면 배 타면 되지. 저기 하나 온다!', 3],
+      ['pio', '좋아! 사람들부터 등대로 데려오자!']),
   ]),
   k1: Object.freeze([
     usPage('port',

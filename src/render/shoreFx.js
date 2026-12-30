@@ -348,6 +348,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
   let ramKick = -10; // 마지막으로 들이받은 때(배가 덜컹인다)
   let shockAt = -10; // 해파리에 감전된 때(배가 부르르 떤다)
   let wakePuff = 0;
+  const wakeLine = []; // 뱃길 한쪽 물결의 점들(x, y, 간 방향), 매 프레임 다시 쓴다
   function drawHull(x, y, dir, lean, riders, hero, afloat, order = 0) {
     const shock = Math.max(0, 1 - (clock - shockAt) / 0.7);
     const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4) + Math.max(0, 1 - (clock - ramKick) / 0.3) * 1.2 + shock * 1.5;
@@ -431,26 +432,37 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       ctx.lineTo(q.x, q.y);
       ctx.stroke();
     }
+    // 양옆으로 벌어지는 물결: 길의 방향을 넓게 고르고, 점 사이의 가운데를 잇는 곡선으로 그어 급하게 돌아도 각지지 않는다
     ctx.lineCap = 'butt';
     for (const side of [-1, 1]) {
-      for (let i = 6; i < reach; i += 4) {
-        const at = k => {
-          const p = trail[n - 1 - k];
-          const q = trail[Math.max(0, n - 4 - k)];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const w = 13 + k * 0.62 + Math.sin(clock * 5 + k * 0.6) * 1.4;
-          return [p.x - (dy / d) * w * side, p.y + (dx / d) * w * side * 0.72];
-        };
-        const [x1, y1] = at(i);
-        const [x2, y2] = at(Math.min(reach, i + 4));
-        const k = 1 - i / reach;
-        ctx.globalAlpha = strong * k * 0.9;
-        ctx.lineWidth = 1.6 + k * 5.2;
+      let count = 0;
+      for (let i = 6; i <= reach; i += 4, count++) {
+        const p = trail[n - 1 - i];
+        const ahead = trail[Math.min(n - 1, n - 1 - i + 7)];
+        const behind = trail[Math.max(0, n - 1 - i - 7)];
+        const dx = ahead.x - behind.x;
+        const dy = ahead.y - behind.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const w = 13 + i * 0.62 + Math.sin(clock * 5 + i * 0.6) * 1.4;
+        const at = count * 4;
+        wakeLine[at] = p.x - (dy / d) * w * side;
+        wakeLine[at + 1] = p.y + (dx / d) * w * side * 0.72;
+        wakeLine[at + 2] = dx / d;
+        wakeLine[at + 3] = dy / d;
+      }
+      for (let c = 1; c < count - 1; c++) {
+        const at = c * 4;
+        const x0 = wakeLine[at - 4]; const y0 = wakeLine[at - 3];
+        const x1 = wakeLine[at]; const y1 = wakeLine[at + 1];
+        const x2 = wakeLine[at + 4]; const y2 = wakeLine[at + 5];
+        // 안쪽으로 접힌 물결(뒤로 가야 할 선이 앞으로 간다)은 긋지 않는다
+        if ((x2 - x0) * wakeLine[at + 2] + (y2 - y0) * wakeLine[at + 3] > -6) continue;
+        const k = 1 - c / (count - 1);
+        ctx.globalAlpha = strong * k * 0.78;
+        ctx.lineWidth = 1.4 + k * 4.4;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
+        ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
         ctx.stroke();
       }
     }
@@ -523,8 +535,8 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
           gain(event.x, event.y - 44, event.coins, 0.18);
         }
       }
-      // 떼를 갯벌로 끌고 나갔다 온 값: 몇 마리를 쓸어 보냈는지와 진주를 주인공 머리 위에
-      if (event.type === 'tideHaul' && state) {
+      // 물마루에 쓸어 보낸 값(tideHaul)과 떼를 가르며 들이받은 값(ramCombo): 몇 마리인지와 진주를 주인공 머리 위에
+      if ((event.type === 'tideHaul' || event.type === 'ramCombo') && state) {
         const { x, y } = state.player;
         particles.spawn({ kind: 'text', text: `${event.count}마리 처치!`, x, y: y - 92, vy: -12, size: 21, life: 1.7, color: '#c8f6ff', additive: false });
         for (let i = 0; i < event.pearls; i++) particles.spawn({ kind: 'image', image: shPearlSprite(), x: x + (i - (event.pearls - 1) / 2) * 15, y: y - 60, vy: -110, gravity: 230, size: 8, endSize: 7, life: 0.85, additive: false, delay: i * 0.05 });

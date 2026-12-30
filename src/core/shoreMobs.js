@@ -89,7 +89,7 @@ export function updateSchools(state, dt) {
     school.a = a;
     school.phase = 'aim';
     school.t = 0;
-    emit(state, 'fishAim', { x: school.x, y: school.y, a, n: school.left });
+    emit(state, 'fishAim', { x: school.x, y: school.y, a, n: school.left, dur: S.warn });
   }
   for (const school of schools) school.left = 0;
 }
