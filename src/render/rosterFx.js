@@ -1066,11 +1066,11 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const builds = state.builds;
     if (builds) {
       // 발밑에 막 세운 설치물(도담과 같은 y)은 도담 뒤로(0.5 위로 정렬): 멈춰 서서 여럿 세워도 도담이 가려지지 않는다
-      // 진화한 포탑 · 토템(박격포 · 장승)은 evoFx.js가 그린다
-      if (!rxFusedColor(state, 'turret')) for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
-      if (!rxFusedColor(state, 'totem')) for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
+      // 뽑기 판의 포탑 · 토템과 그 진화(공성포 · 대장군)는 charFx.js가 그린다
+      if (!state.draft) for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
+      if (!state.draft) for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
     }
-    for (const g of ghosts) if (g.on) pushDraw(g.y, 13, g, 2);
+    if (!state.draft) for (const g of ghosts) if (g.on) pushDraw(g.y, 13, g, 2);
   }
 
   function drawItem(item, state) {
@@ -1333,8 +1333,10 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
       ctx.globalCompositeOperation = 'screen';
       if (builds.fires.length) paintFires(builds, state);
       paintMineLights(builds, state);
-      paintTurretGlows(builds, state);
-      paintTotemFlames(builds, state);
+      if (!state.draft) {
+        paintTurretGlows(builds, state);
+        paintTotemFlames(builds, state);
+      }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -1769,7 +1771,11 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
 
   function paintBolts(state) {
     const color = rxFusedColor(state, 'turret') || 'light';
-    for (const shot of state.shots) if (shot.from === 'turret') vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
+    const look = state.draft ? forgeLook(forgeStar(state, 'turret')) : 0;
+    for (const shot of state.shots) if (shot.from === 'turret') {
+      vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
+      if (state.draft) arPut(ctx, 'bullet', shot.x, shot.y, 10.5, Math.atan2(shot.vy, shot.vx), color, look);
+    }
     ctx.globalAlpha = 1;
   }
 

@@ -599,7 +599,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
     const p = particles;
     const tint = evo ? '#6fb8ff' : '#ffb45a';
     p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 10, endSize: 90, life: 0.5, color: tint, width: 4 });
-    p.burst(event.x, event.y - 20, 10, { kind: 'shard', color: '#efd682', speed: 150, life: 0.6, size: 2.4, gravity: 300, spin: 9, additive: false });
+    p.burst(event.x, event.y - 20, 10, { kind: 'shard', color: state.draft ? '#cfd8ea' : '#efd682', speed: 150, life: 0.6, size: 2.4, gravity: 300, spin: 9, additive: false }); // 쇳조각(철갑병) · 지푸라기(허수아비)
     p.spawn({ kind: 'glow', x: event.x + AX_LANTERN_X, y: event.y + AX_LANTERN_Y, size: 26, life: 0.3, color: evo ? '#bfe8ff' : '#fff0c0' });
   }
 
@@ -875,7 +875,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
   // ── 조명: 어둠에 구멍만(싸다). 따뜻한 빛은 조명 위 가산 그림이 맡는다. ──
   function addLights(lighting, state) {
     const builds = state.builds;
-    if (builds && builds.scarecrows) {
+    if (builds && builds.scarecrows && !state.draft) {
       const two = scareLamps(state, axEvolved(state, 'scarecrow')) > 1;
       for (const sc of builds.scarecrows) {
         if (!isOnScreen(camera, sc.x, sc.y, 80)) continue;
@@ -904,7 +904,8 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
   // ── 깊이 정렬: 허수아비와 타며 주저앉는 잔상 ──
   function collect(pushDraw, state) {
     const builds = state.builds;
-    if (builds && builds.scarecrows && !rxFusedColor(state, 'scarecrow')) { // 로봇은 evoFx.js
+    if (state.draft) return; // 뽑기 판의 철갑병 · 거신은 charFx.js
+    if (builds && builds.scarecrows) {
       for (const sc of builds.scarecrows) if (isOnScreen(camera, sc.x, sc.y - 30, 70)) pushDraw(sc.y - 0.5, sc, 0); // 도담 발밑이면 도담 뒤로
     }
     for (const g of scareGhosts) if (g.on) pushDraw(g.y, g, 1);
@@ -1052,7 +1053,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
       for (const pl of statePools) paintPool(pl.x, pl.y, pl.r || 30, stateFade(pl, state.t), pl.id || 0);
     } else for (const pl of pools) if (pl.on) paintPool(pl.x, pl.y, pl.r, poolFade(pl), pl.seed);
     if (fires) for (const f of fires) if (f.kind === 'ring') paintScareRing(f.x, f.y, f.r || 60, stateFade(f, state.t), f.x * 0.37 + f.y * 0.11);
-    if (scare && !rxFusedColor(state, 'scarecrow')) paintScareAuras(builds.scarecrows, state);
+    if (scare && !state.draft) paintScareAuras(builds.scarecrows, state);
     if (charging) paintChargeGlow(state);
     if (builds) paintFirstGlow(builds, state);
     ctx.restore();

@@ -23,7 +23,8 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
+import { EVO_SPEC, KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra } from './kit.js';
+import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
 
@@ -559,6 +560,14 @@ function updateTotems(state, dt) {
     }
     if (state.t < totem.pulseAt) continue;
     totem.pulseAt = state.t + pulse;
+    totem.pulseGap = pulse; // 그림: 마지막으로 울린 때를 거꾸로 센다
+    if (whirl && state.draft) { // 대장군: 끌려온 적을 칼로 찍어 띄운다
+      const before = state.stats.kills;
+      castArea(state, totem.x, totem.y, radius, radius, damage, 'totem', { toss: EVO_SPEC.totem.toss, stun: EVO_SPEC.totem.stun, boss: WEAPON_FORMS.totem.bossScale });
+      exp.totemKills += state.stats.kills - before;
+      emit(state, 'totemPulse', { id: totem.id, x: totem.x, y: totem.y, r: radius, evolved });
+      continue;
+    }
     for (const enemy of state.grid.query(totem.x, totem.y, radius + 24, buildQuery)) {
       if (enemy.dead || enemy.practice) continue;
       const reach = radius + enemy.radius * 0.5;

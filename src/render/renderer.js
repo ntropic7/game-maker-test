@@ -48,6 +48,8 @@ import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
 import { PL_HUB, PL_SAIL, plSails } from './placeArt.js';
 import { taColor } from './toolArt.js';
+import { arPut } from './armoryArt.js';
+import { forgeLook, forgeStar } from '../core/items.js';
 import { nextFuse } from '../core/fuse.js';
 import { raidOn } from '../core/raid.js';
 import { stepInfo } from '../core/difficulty.js';
@@ -1469,6 +1471,7 @@ export function createRenderer(canvas) {
     const color = el ? taColor(el) : gold ? 'gold' : level >= 5 ? '#ff9c3a' : 'light';
     const size = (starry ? 5.4 : level >= 5 ? 6.4 : level >= 3 ? 5.6 : 5) * (gold ? 1.06 : 1);
     const stretch = level >= 4 ? 1.12 : level >= 2 ? 1 : 0.9;
+    const look = forgeLook(forgeStar(state, 'split')); // 대장간 모습
     let glows = 0;
     for (const shot of state.shots) {
       if (shot.from !== 'pio') continue;
@@ -1485,6 +1488,7 @@ export function createRenderer(canvas) {
       if (born === undefined || born > clock) shotBorn.set(shot, born = clock);
       const grow = 0.35 + 0.65 * Math.min(1, (clock - born) / 0.14);
       vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, size * grow, color, stretch);
+      if (state.draft) arPut(ctx, 'bullet', shot.x, shot.y, size * grow * 2.15, Math.atan2(shot.vy, shot.vx), color, look);
       // 별가루 부채(진화): 머리 별. v0.23 PM: 별 15px, 꼬리 중간의 둘째 별은 뺐다
       if (starry) ctx.drawImage(starSprite('gold', (starFrame + (shot.hitId ? 3 : 0)) % 6), shot.x - 7.5, shot.y - 7.5, 15, 15);
     }

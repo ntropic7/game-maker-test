@@ -9,7 +9,8 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgePace, forgeSize, gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
 import { haloHeld } from './legend.js';
-import { elMold } from './kit.js';
+import { EVO_SPEC, elMold } from './kit.js';
+import { castArea } from './casts.js';
 
 const evQuery = [];
 const evNear = [];
@@ -338,7 +339,7 @@ export function netFields(state, dt) {
 // 대포 포탑: 가장 몰린 곳으로 포탄을 띄운다. 반환: 다음 발사까지(초), 과녁이 없으면 0
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
-  const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size');
+  const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size') * (state.draft ? EVO_SPEC.turret.size : 1);
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -427,8 +428,12 @@ export function walkScarecrow(state, crow, dt) {
   if (state.t < crow.stompAt) return 0;
   crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size');
-  const kills = evBlast(state, crow.x, crow.y, r, spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow'), 'stomp');
+  const { size, push, toss, stun } = EVO_SPEC.scarecrow;
+  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
+  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
+  const before = state.stats.kills;
+  if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
+  const kills = state.draft ? state.stats.kills - before : evBlast(state, crow.x, crow.y, r, damage, 'stomp');
   emit(state, 'crowStomp', { x: Math.round(crow.x), y: Math.round(crow.y), r, kills });
   return kills;
 }
@@ -447,7 +452,9 @@ export function updateForms(state, dt) {
     const spec = WEAPON_FORMS.turret;
     for (const shell of fx.shells) {
       if (state.t < shell.hitAt) continue;
-      const kills = evBlast(state, shell.x, shell.y, shell.r, shell.damage, 'shell', { knock: 8, bossScale: spec.bossScale });
+      const { push, toss, stun } = EVO_SPEC.turret;
+      const kills = state.draft ? castArea(state, shell.x, shell.y, shell.r, shell.r, shell.damage, 'shell', { push, toss, stun, boss: spec.bossScale })
+        : evBlast(state, shell.x, shell.y, shell.r, shell.damage, 'shell', { knock: 8, bossScale: spec.bossScale });
       emit(state, 'shellBoom', { x: shell.x, y: shell.y, r: shell.r, kills });
     }
     fx.shells = fx.shells.filter(shell => state.t < shell.hitAt);
