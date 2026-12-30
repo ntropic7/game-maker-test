@@ -240,7 +240,7 @@ export const FUSE_SPEC = Object.freeze({
   slots: 3, // 한 창에 보이는 짝 수
   stop: 1.24, // 합치는 순간 화면이 멎는 시간. 그 사이 렌더(evoFx.js)가 속성이 붙고 → 하얀 그림자로 바뀌고 → 새 모습이 튀어나오는 장면을 보인다
   guard: 2.2, // 그 뒤 무적(멎은 시간은 세지 않는다)
-  wipe: Object.freeze({ r: 430, hit: 14, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(나방 체력의 hit배)
+  wipe: Object.freeze({ r: 430, hit: 3.2, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(깨무는 벌레 체력의 hit배: 덩치도 쓰러진다. 큰 적과 보스는 제 체력의 boss만큼)
   power: Object.freeze({
     split: 6.59, silk: 2.4, blaze: 2.97, turret: 0.86, totem: 2.4, scarecrow: 2.73, firefly: 3.67, orbit: 5.35, meteor: 3.4,
     swatter: 3.37, coil: 6.73, spray: 9.52, top: 1.96, boomerang: 4.41, hoop: 2.67, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,

@@ -10,8 +10,7 @@ import { announce, emit } from './run.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { itemChar } from './items.js';
-import { hpCurveScale } from './enemies.js';
-import { mothHp } from './tools.js';
+import { toughUnit } from './enemies.js';
 
 // 지금 합칠 수 있는 짝 [{ weapon, el }]: 무기는 목록 순서, 속성은 가진 순서. 진화를 다 썼으면 없다
 export const fusePairs = state => (evoLeft(state) ? fuseMatches(state) : []);
@@ -130,7 +129,7 @@ const fuseHit = [];
 function fuseWipe(state, fusing) {
   const spec = FUSE_SPEC.wipe;
   const { player } = state;
-  const damage = mothHp(state, hpCurveScale(state, 'moth')) * spec.hit;
+  const damage = toughUnit(state) * spec.hit;
   let hits = 0;
   for (const enemy of state.grid.query(player.x, player.y, spec.r + 60, fuseHit)) {
     if (enemy.dead || enemy.practice || enemy.airborne) continue;

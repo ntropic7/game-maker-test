@@ -1,7 +1,7 @@
 // v0.36 시험장(오너 테스트 #13 "같은게임같은행위 반복하는거같아서"): 무기 · 진화 · 강화를 누르는 즉시 바꿔 들고 떼를 상대로 휘둘러 본다.
 // 판 밖이다: 하트가 줄지 않고 보상 · 기록 · 물결 · 보스 · 안내가 없다. 밤의 시계가 쉬는 곳은 sim.stepNight가 state.arena를 보고 가른다.
 // 무기를 바꾸면 조용한 판을 새로 만들고(sim.startArena) 선 자리와 떼만 이어받는다: 앞 무기가 남긴 것이 하나도 섞이지 않는다.
-import { ARENA } from './config.js';
+import { ARENA, META } from './config.js';
 import { TAU, clamp } from './math.js';
 import { spawnEnemy } from './enemies.js';
 import { fuseInto } from './fuse.js';
@@ -38,6 +38,7 @@ export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) 
   cards.owned[weapon] = ARENA.level;
   if (el) fuseInto(state, weapon, el);
   state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
+  if (star >= META.forge.max) state.draft.finish[weapon] = META.forge.finish.every - ARENA.finishIn; // 필살은 몇 번 휘두르면 곧 보인다
   if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
   Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
   state.draft.start = false;

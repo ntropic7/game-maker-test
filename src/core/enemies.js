@@ -116,6 +116,12 @@ export function mothUnit(state) {
   return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
 }
 
+// 지금 나오는 깨무는 벌레 한 마리의 체력: "센 적까지 쓸어 버리는 힘"의 자(v0.36 진화하는 순간 · ★5 필살). 덩치는 이것의 세 배, 거미는 두 배쯤이다
+export function toughUnit(state) {
+  const { hp, hpGrowthPer90s = 0 } = ENEMIES.biter;
+  return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'biter') * deepScale(state, 'enemyHp');
+}
+
 // v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
 // 보스가 온 뒤에는 bossSpeed(있으면): 멈춰 서서 싸우는 보스전에 빠른 떼가 겹치지 않게.
 // v0.22(Core-A): 진행표 speedCurve가 있으면 밤 시계로 읽는다(막이 일찍 시작해도 뛰지 않는다). 장수풍뎅이전은 TIMELINE.bossSpeed.

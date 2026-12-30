@@ -1515,8 +1515,8 @@ export const META = Object.freeze({
   forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
     // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
     hit: 1.15, size: 1.15, pace: 0.88,
-    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit · boss = 나방 체력의 배수, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
-    finish: Object.freeze({ every: 45, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 9, boss: 1.5, push: 420, toss: 62, stun: 0.6 }) }),
+    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit = 깨무는 벌레 체력의 배수, boss = 큰 적과 보스의 제 체력 가운데 몫, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
+    finish: Object.freeze({ every: 120, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 2.2, boss: 0.04, push: 420, toss: 62, stun: 0.6 }) }),
   // v0.36 한 판에 진화할 수 있는 수(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고"). 처음 base번, 대장간에서 costs 차례로 산다: 한 번씩 늘다가 마지막에는 제한이 없어진다
   evo: Object.freeze({ base: 2, costs: Object.freeze([3000, 8000, 20000]) }),
   // v0.36 무기 상자로 만나 본 무기는 이 값만 낸다(원래 값은 kit.js KIT_WEAPONS의 price)
@@ -1580,7 +1580,7 @@ export const WEAPON_SEALS = Object.freeze({
 // v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
 // lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
 export const ARENA = Object.freeze({
-  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3,
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3, finishIn: 30,
   hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
   mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
 });

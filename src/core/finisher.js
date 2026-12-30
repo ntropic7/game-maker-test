@@ -4,13 +4,10 @@
 // 잡은 수는 damage.noteHit이 draft.finish에 센다. 필살이 잡은 것(원인 'fin:무기')은 세지 않는다: 혼자 이어지지 않게
 import { META } from './config.js';
 import { castAdd, castArea, castHit, castStart, castTurn } from './casts.js';
-import { hpCurveScale } from './enemies.js';
-import { ENEMIES } from './config.js';
+import { toughUnit } from './enemies.js';
 import { tlCrowd } from './toolBase.js';
 
 const finSpec = META.forge.finish;
-// 지금 나오는 나방 한 마리 체력(tools.mothHp와 같은 셈. tools가 이 파일을 읽어 거꾸로 읽을 수 없다)
-const finMoth = state => (ENEMIES.moth.hp + (ENEMIES.moth.hpGrowthPer90s ? Math.floor(state.t / 90) * ENEMIES.moth.hpGrowthPer90s : 0)) * hpCurveScale(state, 'moth');
 
 // 매 틱: 다 찬 무기가 있으면 하나씩 떨어뜨린다. 과녁이 없으면 기다린다
 export function updateFinish(state, tools) {
@@ -21,7 +18,7 @@ export function updateFinish(state, tools) {
     const spot = tlCrowd(state, player.x, player.y, finSpec.look, finSpec.r * 0.8);
     if (!spot || !castTurn(state, tools, 0.3)) return;
     counts[weapon] = 0;
-    castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: finMoth(state) * finSpec.hit });
+    castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: toughUnit(state) * finSpec.hit });
     castStart(state, 'finish', spot.x, spot.y, { weapon });
     return;
   }
@@ -30,7 +27,7 @@ export const FIN_STEP = Object.freeze({
   finish(state, tools, item) {
     if (!item.hit && state.t >= item.at) {
       item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.84, item.damage, `fin:${item.weapon}`, { push: finSpec.push, stun: finSpec.stun, toss: finSpec.toss, boss: finSpec.boss });
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.84, item.damage, `fin:${item.weapon}`, { push: finSpec.push, stun: finSpec.stun, toss: finSpec.toss, share: finSpec.boss });
       castHit(state, item, item.x, item.y, item.r, hits, { power: 2.2 });
     }
     return state.t > item.at + finSpec.stay;

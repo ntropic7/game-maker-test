@@ -45,7 +45,7 @@ export function castFire(state, fx, every, id = null) {
 }
 
 // 납작한 원(rx × ry) 안 모두에게. push = 바깥으로, squeeze = 가운데로, stun · toss = 멈춤 · 띄움, light = 떨어뜨리는 빛의 배수, boss = 보스에게 주는 배수
-export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1 } = {}) {
+export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1, share = 0 } = {}) {
   let hits = 0;
   for (const enemy of state.grid.query(x, y, Math.max(rx, ry) + 60, castNear)) {
     if (!tlLive(enemy)) continue;
@@ -56,7 +56,7 @@ export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 
     hits++;
     const d = Math.hypot(dx, dy) || 1;
     if (light > 1) enemy.lightMul = light;
-    if (damageEnemy(state, enemy, tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
+    if (damageEnemy(state, enemy, share && enemy.midboss ? enemy.maxHp * share : tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
     if (light > 1) enemy.lightMul = 1;
     if (squeeze) tlPush(enemy, -dx / d, -dy / d, squeeze * Math.min(1, d / 60));
     else if (push) tlPush(enemy, dx / d, dy / d, push);
@@ -65,7 +65,7 @@ export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 
   }
   const boss = tlBoss(state);
   if (boss && ((boss.x - x) / (rx + boss.radius)) ** 2 + ((boss.y - 30 - y) / (ry + boss.radius)) ** 2 <= 1) {
-    damageBoss(state, damage * bossMul, 'shot', id);
+    damageBoss(state, share ? boss.maxHp * share : damage * bossMul, 'shot', id);
     hits++;
   }
   return hits;

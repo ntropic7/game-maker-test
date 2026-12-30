@@ -1994,8 +1994,8 @@ const META = Object.freeze({
   forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
     // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
     hit: 1.15, size: 1.15, pace: 0.88,
-    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit · boss = 나방 체력의 배수, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
-    finish: Object.freeze({ every: 45, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 9, boss: 1.5, push: 420, toss: 62, stun: 0.6 }) }),
+    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit = 깨무는 벌레 체력의 배수, boss = 큰 적과 보스의 제 체력 가운데 몫, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
+    finish: Object.freeze({ every: 120, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 2.2, boss: 0.04, push: 420, toss: 62, stun: 0.6 }) }),
   // v0.36 한 판에 진화할 수 있는 수(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고"). 처음 base번, 대장간에서 costs 차례로 산다: 한 번씩 늘다가 마지막에는 제한이 없어진다
   evo: Object.freeze({ base: 2, costs: Object.freeze([3000, 8000, 20000]) }),
   // v0.36 무기 상자로 만나 본 무기는 이 값만 낸다(원래 값은 kit.js KIT_WEAPONS의 price)
@@ -2059,7 +2059,7 @@ const WEAPON_SEALS = Object.freeze({
 // v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
 // lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
 const ARENA = Object.freeze({
-  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3,
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3, finishIn: 30,
   hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
   mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
 });
@@ -2456,7 +2456,7 @@ const FUSE_SPEC = Object.freeze({
   slots: 3, // 한 창에 보이는 짝 수
   stop: 1.24, // 합치는 순간 화면이 멎는 시간. 그 사이 렌더(evoFx.js)가 속성이 붙고 → 하얀 그림자로 바뀌고 → 새 모습이 튀어나오는 장면을 보인다
   guard: 2.2, // 그 뒤 무적(멎은 시간은 세지 않는다)
-  wipe: Object.freeze({ r: 430, hit: 14, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(나방 체력의 hit배)
+  wipe: Object.freeze({ r: 430, hit: 3.2, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(깨무는 벌레 체력의 hit배: 덩치도 쓰러진다. 큰 적과 보스는 제 체력의 boss만큼)
   power: Object.freeze({
     split: 6.59, silk: 2.4, blaze: 2.97, turret: 0.86, totem: 2.4, scarecrow: 2.73, firefly: 3.67, orbit: 5.35, meteor: 3.4,
     swatter: 3.37, coil: 6.73, spray: 9.52, top: 1.96, boomerang: 4.41, hoop: 2.67, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
@@ -7070,7 +7070,7 @@ function castFire(state, fx, every, id = null) {
 }
 
 // 납작한 원(rx × ry) 안 모두에게. push = 바깥으로, squeeze = 가운데로, stun · toss = 멈춤 · 띄움, light = 떨어뜨리는 빛의 배수, boss = 보스에게 주는 배수
-function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1 } = {}) {
+function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1, share = 0 } = {}) {
   let hits = 0;
   for (const enemy of state.grid.query(x, y, Math.max(rx, ry) + 60, castNear)) {
     if (!tlLive(enemy)) continue;
@@ -7081,7 +7081,7 @@ function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun
     hits++;
     const d = Math.hypot(dx, dy) || 1;
     if (light > 1) enemy.lightMul = light;
-    if (damageEnemy(state, enemy, tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
+    if (damageEnemy(state, enemy, share && enemy.midboss ? enemy.maxHp * share : tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
     if (light > 1) enemy.lightMul = 1;
     if (squeeze) tlPush(enemy, -dx / d, -dy / d, squeeze * Math.min(1, d / 60));
     else if (push) tlPush(enemy, dx / d, dy / d, push);
@@ -7090,7 +7090,7 @@ function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun
   }
   const boss = tlBoss(state);
   if (boss && ((boss.x - x) / (rx + boss.radius)) ** 2 + ((boss.y - 30 - y) / (ry + boss.radius)) ** 2 <= 1) {
-    damageBoss(state, damage * bossMul, 'shot', id);
+    damageBoss(state, share ? boss.maxHp * share : damage * bossMul, 'shot', id);
     hits++;
   }
   return hits;
@@ -11797,6 +11797,12 @@ function mothUnit(state) {
   return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
 }
 
+// 지금 나오는 깨무는 벌레 한 마리의 체력: "센 적까지 쓸어 버리는 힘"의 자(v0.36 진화하는 순간 · ★5 필살). 덩치는 이것의 세 배, 거미는 두 배쯤이다
+function toughUnit(state) {
+  const { hp, hpGrowthPer90s = 0 } = ENEMIES.biter;
+  return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'biter') * deepScale(state, 'enemyHp');
+}
+
 // v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
 // 보스가 온 뒤에는 bossSpeed(있으면): 멈춰 서서 싸우는 보스전에 빠른 떼가 겹치지 않게.
 // v0.22(Core-A): 진행표 speedCurve가 있으면 밤 시계로 읽는다(막이 일찍 시작해도 뛰지 않는다). 장수풍뎅이전은 TIMELINE.bossSpeed.
@@ -13618,1528 +13624,6 @@ function computeRank(state) {
   return { grade, score, parts, goal: missionGoal(state), rescued: s.banked, missionMet: s.banked >= missionGoal(state) };
 }
 
-// ── src/core/armory.js ──
-// v0.36 다시 벼린 진화 무기의 움직임(수치 kit.js EVO_SPEC, 그림 render/armoryVfx.js · armoryFx.js). 설계 docs/design/afterlight-v036-arsenal.md §2
-// 오너 테스트 #13: "쾌감있는 무기가 저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고"
-// → 모두 겨누기 → 크고 드문 한 방 → 뒤끝의 셋을 갖는다. 작은 것 여럿을 늘 뿌리지 않는다.
-// 일섬(cut) · 해일(tide) · 천벌(smite) · 백호(tiger · toll · claw) · 블랙홀(hole) · 신기전(arrow) · 혜성(comet) · 섬광포(beam) · 초신성(nova) · 연꽃(lotus · petals) · 만천화우(rain)
-// ARM_RUN = 매 틱 하나씩, ARM_STEP = tools.casts에 잠깐 사는 것(true를 돌려주면 끝). 난수는 state.rng만 쓴다.
-
-
-
-
-
-
-
-
-const armNear = [];
-const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
-// 큰 적(대장 · 덩치)은 덜 끌려온다
-const armHeavy = enemy => enemy.elite || enemy.radius > 18;
-
-// 쿨타임이 찼고, 떼가 있고, 다른 큰 한 방과 겹치지 않을 때만 그 자리를 돌려준다
-function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15) {
-  if (!castReady(state, fx, dt)) return null;
-  const spot = tlCrowd(state, state.player.x, state.player.y, look, r);
-  if (!spot) {
-    fx.cd = wait;
-    return null;
-  }
-  if (!castTurn(state, tools)) return null;
-  castFire(state, fx, every, id);
-  return spot;
-}
-
-const ARM_RUN = Object.freeze({
-  // 일섬: 떼를 가장 많이 지나는 한 줄을 고른다
-  swatter(state, tools, level, dt) {
-    const evo = evoSpec(state, 'swatter');
-    const fx = tools.swatter;
-    fx.swings.length = 0;
-    const spot = armAim(state, tools, fx, dt, 'swatter', evo.every, evo.look, 90);
-    if (!spot) return;
-    const area = tlArea(state, 'swatter');
-    const half = evo.half * area;
-    const a = tlBestLine(state, spot.x, spot.y, evo.len, half + 14, 12, state.rng.range(0, Math.PI));
-    const at = state.t + evo.windup;
-    castAdd(state, tools, {
-      kind: 'cut', weapon: 'swatter', x: spot.x, y: spot.y, a, len: evo.len * Math.sqrt(area), half, at, at2: at + evo.gap, n: 0,
-      damage: armHit(state, 'swatter', level, evo.hit), damage2: armHit(state, 'swatter', level, evo.hit2),
-    });
-    castStart(state, 'cut', spot.x, spot.y, { a });
-  },
-  // 해일: 내 뒤에서 일어나 떼를 쓸고 간다. 물마루가 잇달아 온다
-  spray(state, tools, level, dt) {
-    const evo = evoSpec(state, 'spray');
-    const fx = tools.spray;
-    fx.list.length = 0;
-    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110);
-    if (!spot) return;
-    const { player } = state;
-    const a = Math.atan2(spot.y - player.y, spot.x - player.x);
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    const area = tlArea(state, 'spray');
-    for (let i = 0; i < evo.crests; i++) {
-      const back = evo.back + i * evo.gap;
-      castAdd(state, tools, {
-        kind: 'tide', weapon: 'spray', x: player.x - cos * back, y: player.y - sin * back, a, vx: cos * evo.speed, vy: sin * evo.speed, left: evo.run + i * evo.gap, run: evo.run + i * evo.gap, crest: i,
-        half: evo.half * area * (i ? 0.86 : 1), hits: new Set(), boss: false, damage: armHit(state, 'spray', level, i ? evo.hit2 : evo.hit),
-      });
-    }
-    castStart(state, 'tide', spot.x, spot.y, { a });
-  },
-  // 천벌: 떼 위로 망치가 떨어진다
-  flail(state, tools, level, dt) {
-    const evo = evoSpec(state, 'flail');
-    const fx = tools.flail;
-    fx.balls.length = 0;
-    const area = tlArea(state, 'flail');
-    const r = evo.r * area;
-    const spot = armAim(state, tools, fx, dt, 'flail', evo.every, evo.look, r * 0.9);
-    if (!spot) return;
-    castAdd(state, tools, {
-      kind: 'smite', weapon: 'flail', x: spot.x, y: spot.y, at: state.t + evo.windup, r, r2: evo.r2 * area, n: 0, damage: armHit(state, 'flail', level, evo.hit), damage2: armHit(state, 'flail', level, evo.hit2),
-    });
-    castStart(state, 'smite', spot.x, spot.y);
-  },
-  // 백호: 내 머리 위에 나타나 울부짖는다
-  gong(state, tools, level, dt) {
-    const evo = evoSpec(state, 'gong');
-    const fx = tools.gong;
-    fx.rings.length = 0;
-    fx.second = null;
-    if (!armAim(state, tools, fx, dt, 'gong', evo.every, evo.clawLook, 80)) return;
-    const { player } = state;
-    castAdd(state, tools, { kind: 'tiger', weapon: 'gong', x: player.x, y: player.y, at: state.t + evo.windup, hit: false, damage: armHit(state, 'gong', level, evo.hit), clawDamage: armHit(state, 'gong', level, evo.clawHit) });
-    castStart(state, 'tiger', player.x, player.y);
-  },
-  // 블랙홀: 떼 한가운데가 벌어진다
-  bubble(state, tools, level, dt) {
-    const evo = evoSpec(state, 'bubble');
-    const fx = tools.bubble;
-    fx.list.length = 0;
-    const area = tlArea(state, 'bubble');
-    const spot = armAim(state, tools, fx, dt, 'bubble', evo.every, evo.look, evo.r * 0.9);
-    if (!spot) return;
-    castAdd(state, tools, {
-      kind: 'hole', weapon: 'bubble', x: spot.x, y: spot.y, at: state.t + evo.grow, until: state.t + evo.grow + evo.hold * gearMult(state, 'duration'), pull: evo.pull * Math.sqrt(area), core: evo.core * area, r: evo.r * area, cd: 0,
-      damage: armHit(state, 'bubble', level, evo.tickHit), boom: armHit(state, 'bubble', level, evo.hit),
-    });
-    castStart(state, 'hole', spot.x, spot.y);
-  },
-  // 신기전: 불화살 다발이 솟았다가 떼 위로 쏟아진다
-  firefly(state, tools, level, dt) {
-    const evo = evoSpec(state, 'firefly');
-    const fx = tools.firefly || (tools.firefly = { cd: 0.4 });
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const spots = [];
-    while (spots.length < evo.spots) {
-      const spot = tlCrowd(state, player.x, player.y, evo.look, evo.spread * 0.8, spots);
-      if (!spot) break;
-      spots.push(spot);
-    }
-    if (!spots.length) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every, 'firefly');
-    const damage = tlDamage(state, 'firefly', tlLevel(KIT_FIREFLY.damage, level)) * evo.hit;
-    const r = evo.r * tlArea(state, 'firefly');
-    const turn = state.rng.range(0, TL_TAU);
-    for (let i = 0; i < evo.count; i++) {
-      const spot = spots[i % spots.length];
-      const far = evo.spread * Math.sqrt((Math.floor(i / spots.length) + 0.35) / Math.ceil(evo.count / spots.length)) * (spots.length > 1 ? 0.72 : 1);
-      const a = turn + i * 2.39996;
-      const x0 = player.x + (i - (evo.count - 1) / 2) * 3;
-      castAdd(state, tools, { kind: 'arrow', weapon: 'firefly', t0: state.t + i * evo.gap, x: x0, y: player.y - 18, x0, y0: player.y - 18, x1: spot.x + Math.cos(a) * far, y1: spot.y + Math.sin(a) * far * 0.86, k: 0, z: 0, r, damage });
-    }
-    castStart(state, 'arrow', player.x, player.y - 18, { n: evo.count });
-  },
-  // 혜성: 하늘에서 비스듬히 떨어져 터진다
-  meteor(state, tools, level, dt) {
-    const evo = evoSpec(state, 'meteor');
-    const fx = tools.meteor || (tools.meteor = { cd: 0.8, side: 1 });
-    const spot = armAim(state, tools, fx, dt, 'meteor', evo.every, evo.look, 110, 0.2);
-    if (!spot) return;
-    fx.side = -fx.side;
-    const a = Math.PI / 2 + fx.side * (0.62 + state.rng.range(-0.14, 0.14)); // 늘 위에서 아래로
-    const area = tlArea(state, 'meteor');
-    const base = tlDamage(state, 'meteor', PIO_WEAPONS.meteor.damage);
-    castAdd(state, tools, {
-      kind: 'comet', weapon: 'meteor', x: spot.x - Math.cos(a) * evo.from, y: spot.y - Math.sin(a) * evo.from, tx: spot.x, ty: spot.y, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.from, from: evo.from,
-      r: evo.r * area, boomR: evo.boom * area, burnR: evo.burnR * area, hits: new Set(), bossAt: state.t + 99, damage: base * evo.hit, boom: base * evo.boomHit, burn: base * evo.burnHit,
-    });
-    castStart(state, 'comet', spot.x, spot.y, { a });
-  },
-  // 섬광포: 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라온다
-  split(state, tools, level, dt) {
-    const evo = evoSpec(state, 'split');
-    const fx = tools.beam || (tools.beam = { cd: 0.9, side: 1 });
-    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80);
-    if (!spot) return;
-    const { player } = state;
-    fx.side = -fx.side;
-    const area = tlArea(state, 'split');
-    const at = state.t + evo.charge;
-    castAdd(state, tools, {
-      kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: Math.atan2(spot.y - player.y + 14, spot.x - player.x), side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
-      len: evo.len * metaMult(state, 'pioRange'), half: evo.half * area * (1 + 0.15 * metaAdd(state, 'pioExtra')), damage: tlDamage(state, 'split', PLAYER.shotDamage) * evo.hit,
-    });
-    castStart(state, 'beam', player.x, player.y);
-  },
-  // 초신성: 빛을 빨아들였다가 내 둘레에서 터진다
-  scatter(state, tools, level, dt) {
-    const evo = evoSpec(state, 'scatter');
-    const fx = tools.scatter || (tools.scatter = { cd: 0.5, list: [] });
-    fx.list.length = 0;
-    if (!armAim(state, tools, fx, dt, 'scatter', evo.every, evo.look, 90)) return;
-    const { player } = state;
-    const area = tlArea(state, 'scatter');
-    castAdd(state, tools, {
-      kind: 'nova', weapon: 'scatter', x: player.x, y: player.y - 8, a: state.rng.range(0, TL_TAU), at: state.t + evo.charge, hit: false, r: evo.r * Math.sqrt(area), rayLen: evo.rayLen, rayHalf: evo.rayHalf * area,
-      damage: armHit(state, 'scatter', level, evo.hit), rayDamage: armHit(state, 'scatter', level, evo.rayHit),
-    });
-    castStart(state, 'nova', player.x, player.y);
-  },
-  // 연꽃: 떼 밑에서 핀다. 실로 두른 자리에서는 그 안을 채우는 큰 연꽃이 핀다(thread.js)
-  blaze(state, tools, level, dt) {
-    const evo = evoSpec(state, 'blaze');
-    const fx = tools.blaze || (tools.blaze = { cd: 0.9 });
-    const area = Math.sqrt(tlArea(state, 'blaze'));
-    const bloom = (x, y, r, at) => {
-      castAdd(state, tools, {
-        kind: 'lotus', weapon: 'blaze', x: Math.round(x), y: Math.round(y), x0: state.player.x, y0: state.player.y - 14, at, openAt: at + evo.open, r, petalR: evo.petalR * area, a: state.rng.range(0, TL_TAU), n: 0,
-        damage: armHit(state, 'blaze', level, evo.hit), petalDamage: armHit(state, 'blaze', level, evo.petalHit), fieldDamage: armHit(state, 'blaze', level, TOOL_SPEC.blaze.tick),
-      });
-      castStart(state, 'lotus', x, y);
-    };
-    if (state.thread) {
-      for (const ring of state.thread.loops) {
-        if (ring.garden) continue;
-        ring.garden = true;
-        bloom(ring.cx, ring.cy, clamp(ring.r, 70, 190), state.t);
-      }
-    }
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const r = evo.r * area * metaMult(state, 'daolField');
-    const spots = [];
-    for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
-      if (!spot) break;
-      spots.push(spot);
-    }
-    if (!spots.length) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every, 'blaze');
-    spots.forEach((spot, i) => bloom(spot.x, spot.y, r, state.t + TOOL_SPEC.blaze.fly + i * 0.18));
-  },
-  // 만천화우: 침이 비처럼 쏟아진다
-  needle(state, tools, level, dt) {
-    const evo = evoSpec(state, 'needle');
-    const fx = tools.needle || (tools.needle = { cd: 0.5, list: [], seams: [] });
-    fx.list.length = 0;
-    fx.seams.length = 0;
-    const area = Math.sqrt(tlArea(state, 'needle'));
-    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
-    if (!spot) return;
-    castAdd(state, tools, {
-      kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
-      damage: armHit(state, 'needle', level, evo.hit), burstDamage: armHit(state, 'needle', level, evo.burstHit),
-    });
-    castStart(state, 'rain', spot.x, spot.y);
-  },
-});
-
-// 큰 적만 조금 덜, 작은 적은 안으로 끌려간다. swirl = 끌려가며 도는 힘
-function armPull(state, x, y, r, force, swirl, dt, core = 12) {
-  for (const enemy of state.grid.query(x, y, r + 30, armNear)) {
-    if (!tlLive(enemy) || enemy.midboss) continue;
-    const dx = x - enemy.x;
-    const dy = y - enemy.y;
-    const d = Math.hypot(dx, dy) || 1;
-    if (d > r || d < core) continue;
-    const k = (armHeavy(enemy) ? 0.28 : 1) * dt;
-    const go = Math.min(d - core, force * k * (0.6 + 0.6 * (1 - d / r)));
-    const side = swirl * k * clamp(1.2 - d / r, 0.2, 1);
-    enemy.x += (dx / d) * go - (dy / d) * side;
-    enemy.y += (dy / d) * go + (dx / d) * side;
-  }
-}
-
-const ARM_STEP = Object.freeze({
-  // 금 → 한 칼(모두 멈춘다) → 그 줄이 터진다
-  cut(state, tools, item) {
-    const evo = evoSpec(state, 'swatter');
-    const x0 = item.x - (Math.cos(item.a) * item.len) / 2;
-    const y0 = item.y - (Math.sin(item.a) * item.len) / 2;
-    if (item.n === 0 && state.t >= item.at) {
-      item.n = 1;
-      const hits = castLine(state, x0, y0, item.a, item.len, item.half, item.damage, 'swatter', { stun: evo.stun, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.half, hits, { a: item.a, power: 1.2, len: item.len });
-    }
-    if (item.n === 1 && state.t >= item.at2) {
-      item.n = 2;
-      const hits = castLine(state, x0, y0, item.a, item.len, item.half * 1.25, item.damage2, 'swatter', { push: evo.push, toss: evo.toss, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.half * 1.25, hits, { a: item.a, power: 1.8, len: item.len, second: true });
-    }
-    return state.t > item.at2 + 0.36;
-  },
-  tide(state, tools, item, dt) {
-    const evo = evoSpec(state, 'spray');
-    item.x += item.vx * dt;
-    item.y += item.vy * dt;
-    item.left -= evo.speed * dt;
-    if (state.phase !== 'playing') return item.left <= 0;
-    const cos = Math.cos(item.a);
-    const sin = Math.sin(item.a);
-    const lag = evo.lag * (item.half / evo.half);
-    let fresh = 0;
-    tlFront(state, item, item.half, lag, evo.band, enemy => {
-      if (!enemy.midboss) { // 물결에 실려 간다
-        const go = evo.speed * evo.carry * (armHeavy(enemy) ? 0.3 : 1) * dt;
-        enemy.x += cos * go;
-        enemy.y += sin * go;
-      }
-      if (item.hits.has(enemy.id)) return;
-      item.hits.add(enemy.id);
-      fresh++;
-      if (damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'spray', cos, sin, 0)) return;
-      tlPush(enemy, cos, sin, evo.push);
-      tlToss(state, enemy, evo.toss, 0.4);
-    });
-    if (!item.boss && tlFrontBoss(state, item, item.half, lag, evo.band)) {
-      item.boss = true;
-      fresh++;
-      damageBoss(state, item.damage * evo.boss, 'shot', 'spray');
-    }
-    // 떼를 덮치는 순간마다 한 번 알린다(소리 · 물보라)
-    if (fresh >= 3 && state.t > (item.crashAt || 0)) {
-      item.crashAt = state.t + 0.16;
-      castHit(state, item, item.x, item.y, item.half, fresh, { a: item.a, power: 1.3 });
-    }
-    return item.left <= 0;
-  },
-  smite(state, tools, item) {
-    const evo = evoSpec(state, 'flail');
-    if (item.n === 0 && state.t >= item.at) {
-      item.n = 1;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.9 });
-    }
-    if (item.n === 1 && state.t >= item.at + evo.second) {
-      item.n = 2;
-      const hits = castArea(state, item.x, item.y, item.r2, item.r2 * 0.84, item.damage2, 'flail', { push: evo.push * 0.8, light: evo.bonus });
-      castHit(state, item, item.x, item.y, item.r2, hits, { power: 0.9, second: true });
-    }
-    return state.t > item.at + 0.5;
-  },
-  // 울부짖으면 소리가 퍼지고(toll), 멈춘 떼를 발톱이 할퀸다(claw)
-  tiger(state, tools, item) {
-    const evo = evoSpec(state, 'gong');
-    const { player } = state;
-    item.x = player.x;
-    item.y = player.y;
-    if (!item.hit && state.t >= item.at) {
-      item.hit = true;
-      const area = tlArea(state, 'gong');
-      castAdd(state, tools, { kind: 'toll', weapon: 'gong', x: item.x, y: item.y - 10, r: 24, max: evo.radius * Math.sqrt(area), damage: item.damage, hits: new Set(), boss: false });
-      castHit(state, item, item.x, item.y - 50, 70, 0, { power: 1.5 });
-      const spots = [];
-      for (let i = 0; i < evo.claws; i++) {
-        const spot = tlCrowd(state, player.x, player.y, evo.clawLook, evo.clawR * 0.9, spots) || spots[0];
-        if (!spot) break;
-        spots.push(spot);
-        const a = Math.atan2(spot.y - player.y, spot.x - player.x) + Math.PI / 2 + (i % 2 ? -0.55 : 0.55);
-        castAdd(state, tools, { kind: 'claw', weapon: 'gong', x: spot.x + (i ? state.rng.range(-12, 12) : 0), y: spot.y, a, at: state.t + evo.clawAt + i * evo.clawGap, r: evo.clawR * area, hit: false, damage: item.clawDamage });
-      }
-    }
-    return state.t > item.at + 0.6;
-  },
-  toll(state, tools, item, dt) {
-    const evo = evoSpec(state, 'gong');
-    item.r = Math.min(item.max, item.r + evo.speed * dt);
-    for (const enemy of state.grid.query(item.x, item.y, item.r + 50, armNear)) {
-      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
-      const dx = enemy.x - item.x;
-      const dy = enemy.y - tlLift(enemy) - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d > item.r + enemy.radius * 0.6) continue;
-      item.hits.add(enemy.id);
-      if (damageEnemy(state, enemy, item.damage, 'gong', dx / d, dy / d, 0)) continue;
-      tlPush(enemy, dx / d, dy / d, evo.push * (1 - 0.6 * (d / item.max)));
-      tlStun(enemy, evo.stun);
-    }
-    if (!item.boss && tlHitBoss(state, item.x, item.y, item.r, item.damage, 'gong')) item.boss = true;
-    return item.r >= item.max;
-  },
-  claw(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const evo = evoSpec(state, 'gong');
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'gong', { push: evo.push, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.2 });
-    }
-    return state.t > item.at + 0.42;
-  },
-  hole(state, tools, item, dt) {
-    const evo = evoSpec(state, 'bubble');
-    if (state.phase !== 'playing') return false;
-    const grown = clamp((state.t - item.t0) / evo.grow, 0, 1);
-    armPull(state, item.x, item.y, item.pull * grown, evo.force, evo.spin, dt);
-    if (state.t < item.at) return false;
-    item.cd -= dt;
-    if (item.cd <= 0) {
-      item.cd += evo.tick * tlPace(state, 'bubble');
-      for (const enemy of state.grid.query(item.x, item.y, item.core + 60, armNear)) {
-        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), item.x, item.y) > (item.core + enemy.radius) ** 2) continue;
-        damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hole', 0, 0, 0);
-      }
-      tlHitBoss(state, item.x, item.y, item.core + 20, item.damage * evo.boss, 'hole');
-    }
-    if (state.t < item.until) return false;
-    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.boom, 'bubble', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
-    castHit(state, item, item.x, item.y, item.r, hits, { power: 2 });
-    return true;
-  },
-  arrow(state, tools, item) {
-    if (state.t < item.t0) return false;
-    const evo = evoSpec(state, 'firefly');
-    item.k = clamp((state.t - item.t0) / evo.rise, 0, 1);
-    item.x = lerp(item.x0, item.x1, item.k);
-    item.y = lerp(item.y0, item.y1, item.k);
-    item.z = evo.high * 4 * item.k * (1 - item.k);
-    if (item.k < 1 || state.phase !== 'playing') return false;
-    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'firefly', { push: evo.push, boss: evo.boss });
-    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
-    return true;
-  },
-  comet(state, tools, item, dt) {
-    const evo = evoSpec(state, 'meteor');
-    item.x += item.vx * dt;
-    item.y += item.vy * dt;
-    item.left -= evo.speed * dt;
-    if (state.phase !== 'playing') return false;
-    if (item.left < evo.low) tlSweepHits(state, item, item.r, item.damage, 'meteor', 0, 9, evo.push);
-    if (item.left > 0) return false;
-    const hits = castArea(state, item.tx, item.ty, item.boomR, item.boomR * 0.88, item.boom, 'meteor', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
-    castHit(state, item, item.tx, item.ty, item.boomR, hits, { power: 2 });
-    const turn = state.rng.range(0, TL_TAU);
-    for (let i = 0; i < evo.burns; i++) {
-      const a = turn + (i / Math.max(1, evo.burns - 1)) * TL_TAU;
-      const far = i ? item.boomR * 0.62 : 0;
-      castAdd(state, tools, { kind: 'scorch', weapon: 'meteor', x: item.tx + Math.cos(a) * far, y: item.ty + Math.sin(a) * far * 0.86, r: item.burnR, until: state.t + evo.burn * gearMult(state, 'duration') * (i ? 0.8 + 0.1 * (i % 3) : 1), cd: 0.12 + i * 0.05, damage: item.burn });
-    }
-    return true;
-  },
-  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', evoSpec(state, 'meteor').tick),
-  beam(state, tools, item, dt) {
-    const evo = evoSpec(state, 'split');
-    const { player } = state;
-    item.x = player.x;
-    item.y = player.y - 14;
-    if (state.phase !== 'playing') return false;
-    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
-      const near = tlNearest(state, player.x, player.y, evo.look);
-      if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) - item.a), -1.6 * dt, 1.6 * dt));
-      return false;
-    }
-    if (!item.lit) {
-      item.lit = true;
-      item.a -= item.side * evo.sweep * 0.5;
-      castHit(state, item, item.x + Math.cos(item.a) * 60, item.y + Math.sin(item.a) * 60, item.half, 0, { a: item.a, power: 1.4 });
-    }
-    item.a = wrapAngle(item.a + ((item.side * evo.sweep) / Math.max(0.1, item.until - item.at)) * dt);
-    item.cd -= dt;
-    if (item.cd <= 0) {
-      item.cd += evo.tick * tlPace(state, 'split');
-      castLine(state, item.x, item.y, item.a, item.len, item.half, item.damage, 'pillar', { push: evo.push, boss: evo.boss });
-    }
-    return state.t >= item.until;
-  },
-  nova(state, tools, item) {
-    const evo = evoSpec(state, 'scatter');
-    const { player } = state;
-    if (!item.hit) {
-      item.x = player.x;
-      item.y = player.y - 8;
-      if (state.t < item.at || state.phase !== 'playing') return false;
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.92, item.damage, 'scatter', { push: evo.push, stun: evo.stun, toss: evo.toss, boss: evo.boss });
-      for (let i = 0; i < evo.rays; i++) castLine(state, item.x, item.y, item.a + (i / evo.rays) * TL_TAU, item.rayLen, item.rayHalf, item.rayDamage, 'scatter', { push: evo.push * 0.5, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 2 });
-    }
-    return state.t > item.at + 0.5;
-  },
-  // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
-  lotus(state, tools, item, dt) {
-    const evo = evoSpec(state, 'blaze');
-    if (state.t < item.at || state.phase !== 'playing') return false;
-    if (item.n === 0) {
-      item.n = 1;
-      castArea(state, item.x, item.y, item.r, item.r * 0.9, item.fieldDamage * 2, 'field', { stun: evo.stun });
-    }
-    if (state.t < item.openAt) {
-      armPull(state, item.x, item.y, item.r * 1.25, evo.drag, 40, dt, 20);
-      return false;
-    }
-    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'petal', { push: evo.push, toss: evo.toss, boss: evo.boss });
-    castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.7 });
-    castAdd(state, tools, { kind: 'petals', weapon: 'blaze', x: item.x, y: item.y, a: item.a, k: 0, from: item.r * 0.5, to: item.r * 0.5 + evo.petalFar, r: item.petalR, hits: new Set(), boss: false, damage: item.petalDamage });
-    castAdd(state, tools, { kind: 'embers', weapon: 'blaze', x: item.x, y: item.y, r: item.r * 0.86, until: state.t + evo.time * gearMult(state, 'duration'), cd: TOOL_SPEC.blaze.tick, damage: item.fieldDamage, big: TOOL_SPEC.blaze.boss });
-    return true;
-  },
-  // 꽃잎 여덟 장이 한 줄씩 날아간다
-  petals(state, tools, item, dt) {
-    const evo = evoSpec(state, 'blaze');
-    if (state.phase !== 'playing') return false;
-    const from = lerp(item.from, item.to, item.k);
-    item.k = Math.min(1, item.k + dt / evo.petalFor);
-    const to = lerp(item.from, item.to, item.k);
-    const boss = tlBoss(state);
-    for (const enemy of state.grid.query(item.x, item.y, to + item.r + 40, armNear)) {
-      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
-      const dx = enemy.x - item.x;
-      const dy = enemy.y - tlLift(enemy) - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d < from - item.r || d > to + item.r) continue;
-      const step = TL_TAU / evo.petals;
-      const off = Math.abs(wrapAngle(Math.atan2(dy, dx) - item.a - Math.round((Math.atan2(dy, dx) - item.a) / step) * step)) * d;
-      if (off > item.r + enemy.radius * 0.7) continue;
-      item.hits.add(enemy.id);
-      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'petal', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
-    }
-    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < boss.radius + item.r) {
-      item.boss = true;
-      damageBoss(state, item.damage * evo.boss, 'shot', 'petal');
-    }
-    return item.k >= 1;
-  },
-  embers: (state, tools, item, dt) => castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep'),
-  rain(state, tools, item) {
-    const evo = evoSpec(state, 'needle');
-    if (state.phase !== 'playing') return false;
-    while (item.i < item.n && state.t >= item.at + (item.i / item.n) * evo.span) {
-      item.i += 1;
-      // 셋 가운데 둘은 떼 속의 적을 겨누고, 하나는 아무 데나
-      const near = state.grid.query(item.x, item.y, item.r, armNear).filter(enemy => tlLive(enemy) && dist2(enemy.x, enemy.y, item.x, item.y) < item.r ** 2);
-      const aim = item.i % 3 && near.length ? near[Math.floor(state.rng.range(0, near.length - 0.001))] : null;
-      const a = state.rng.range(0, TL_TAU);
-      const far = Math.sqrt(state.rng.range(0, 1)) * item.r * 0.92;
-      const x = aim ? aim.x + state.rng.range(-9, 9) : item.x + Math.cos(a) * far;
-      const y = aim ? aim.y + state.rng.range(-7, 7) : item.y + Math.sin(a) * far * 0.88;
-      item.drops.push({ x, y, at: state.t, tilt: state.rng.range(-0.16, 0.16) });
-      tlBlast(state, x, y, item.dropR, item.damage, 'needle', 20, x, y, null, evo.boss);
-      if (item.i % 4 === 1) castHit(state, { kind: 'drop', weapon: 'needle' }, x, y, item.dropR, 1, { power: 0.4 });
-    }
-    if (!item.burst && state.t >= item.burstAt) {
-      item.burst = true;
-      const hits = castArea(state, item.x, item.y, item.r * 1.08, item.r, item.burstDamage, 'needle', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.7 });
-    }
-    return state.t > item.burstAt + 0.4;
-  },
-});
-
-// ── src/core/evoTools.js ──
-// 늘 떠 있는 진화 무기의 움직임(수치 kit.js EVO_SPEC, 이름 KIT_EVOLVED): 용 · 태풍 · 천검 · 행성, 그리고 월광과 화산.
-// 한 방짜리(일섬 · 해일 · 천벌 …)는 armory.js, 캐릭터 무기는 charTools.js.
-// v0.31 오너 테스트 #10: "그 무기에 속성만 입힌 것 같아. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼."
-// → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
-// 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
-
-
-
-
-
-
-
-
-const evoNear = [];
-// 5단계 피해 × 진화 한 방(EVO_SPEC.hit)
-const evoDamage = (state, id, base, hit) => tlDamage(state, id, base) * hit;
-
-// ── 매 틱: 진화한 무기마다 하나 ──
-const EVO_RUN = Object.freeze({
-  coil: (state, tools, level, dt) => evoDragon(state, tools, level, dt),
-  top: (state, tools, level, dt) => evoStorm(state, tools, level, dt),
-  // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
-  boomerang(state, tools, level, dt) {
-    const evo = evoSpec(state, 'boomerang');
-    const fx = tools.boomerang;
-    fx.list.length = 0;
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * 1.3);
-    if (!spot) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every, 'boomerang');
-    fx.side = fx.side === 1 ? -1 : 1;
-    const area = tlArea(state, 'boomerang');
-    castAdd(state, tools, {
-      kind: 'moon', weapon: 'boomerang', x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a: Math.atan2(spot.y - player.y, spot.x - player.x), side: fx.side, t: 0, far: evo.far * Math.sqrt(area), back: false, v: 0, vx: 0, vy: 0,
-      r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'boomerang', tlLevel(TOOL_SPEC.boomerang.damage, level), evo.hit),
-    });
-    castStart(state, 'moon', player.x, player.y);
-  },
-  // 천검: 칼들이 내 둘레를 돌며 커졌다 작아진다. 가장 커진 순간 사방으로 뻗어 나간다(thrust)
-  hoop(state, tools, level, dt) {
-    const evo = evoSpec(state, 'hoop');
-    const fx = tools.hoop;
-    fx.list.length = 0;
-    const { player } = state;
-    const ring = fx.ring || (fx.ring = { id: ++tools.seq, t: 0, r: evo.min, a: 0, x: player.x, y: player.y, turn: 0 });
-    const area = tlArea(state, 'hoop');
-    ring.t += dt / tlPace(state, 'hoop');
-    ring.a = wrapAngle(ring.a + evo.spin * dt);
-    ring.x = player.x;
-    ring.y = player.y - 8;
-    ring.r = (evo.min + (evo.max - evo.min) * (0.5 - 0.5 * Math.cos((ring.t * TL_TAU) / evo.breath))) * Math.sqrt(area);
-    if (state.phase !== 'playing') return;
-    const base = tlLevel(TOOL_SPEC.hoop.damage, level);
-    const damage = evoDamage(state, 'hoop', base, evo.hit);
-    const again = evo.again * tlPace(state, 'hoop');
-    const band = evo.band * Math.sqrt(area);
-    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + band + 50, evoNear)) {
-      if (!tlLive(enemy)) continue;
-      const dx = enemy.x - ring.x;
-      const dy = enemy.y - tlLift(enemy) - ring.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (Math.abs(d - ring.r) > band + enemy.radius * 0.8 || !tlAgain(state, enemy, ring.id, again)) continue;
-      if (!damageEnemy(state, enemy, damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
-    }
-    const boss = tlBoss(state);
-    if (boss && Math.abs(Math.hypot(boss.x - ring.x, boss.y - 30 - ring.y) - ring.r) < band + boss.radius && tlAgain(state, boss, ring.id, again)) damageBoss(state, damage * evo.boss, 'shot', 'hoop');
-    // 한 번 부풀 때마다 한 번 뻗는다
-    const turn = Math.floor(ring.t / evo.breath + 0.5);
-    if (turn <= ring.turn) return;
-    ring.turn = turn;
-    if (!tlNearest(state, player.x, player.y, ring.r + evo.thrust + 40)) return;
-    castAdd(state, tools, { kind: 'thrust', weapon: 'hoop', x: ring.x, y: ring.y, a: ring.a, r: ring.r, to: ring.r + evo.thrust * Math.sqrt(area), k: 0, hits: new Set(), boss: false, struck: 0, damage: evoDamage(state, 'hoop', base, evo.thrustHit) });
-    castStart(state, 'thrust', ring.x, ring.y);
-  },
-  // 화산: 걷는 길에 분화구가 생긴다
-  landmine(state, tools, level, dt) {
-    const evo = evoSpec(state, 'landmine');
-    const fx = tools.landmine;
-    fx.list.length = 0;
-    fx.cd = Math.max(0, fx.cd - dt);
-    const { player } = state;
-    if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
-    const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
-    if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
-    castFire(state, fx, evo.every, 'landmine');
-    if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
-    const area = tlArea(state, 'landmine');
-    const base = tlLevel(TOOL_SPEC.landmine.damage, level);
-    castAdd(state, tools, {
-      kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
-      r: evo.r * area, bombR: evo.bombR * area, damage: evoDamage(state, 'landmine', base, evo.hit), bombDamage: evoDamage(state, 'landmine', base, evo.bombHit),
-    });
-    castStart(state, 'vent', player.x, player.y);
-  },
-  // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
-  orbit(state, tools, level, dt) {
-    const evo = evoSpec(state, 'orbit');
-    const { player } = state;
-    if (state.orbiters) state.orbiters.length = 0;
-    const sky = tools.sky || (tools.sky = { a: 0, list: [] });
-    const count = 2 + forgeMore(state, 'orbit');
-    while (sky.list.length < count) sky.list.push({ id: ++tools.seq, x: player.x, y: player.y, r: evo.r, ring: sky.list.length % 2 === 1 });
-    if (sky.list.length > count) sky.list.length = count;
-    const area = tlArea(state, 'orbit');
-    sky.a = wrapAngle(sky.a + evo.spin * dt);
-    const damage = evoDamage(state, 'orbit', tlLevel(PIO_WEAPONS.orbit.damage, level), evo.hit);
-    const again = evo.again * tlPace(state, 'orbit');
-    sky.list.forEach((orb, i) => {
-      const a = sky.a + (i / sky.list.length) * TL_TAU;
-      orb.a = a;
-      const far = evo.far * (0.5 + 0.5 * area);
-      orb.x = player.x + Math.cos(a) * far;
-      orb.y = player.y - 14 + Math.sin(a) * far;
-      orb.r = evo.r * area;
-      if (state.phase !== 'playing') return;
-      for (const enemy of state.grid.query(orb.x, orb.y, orb.r + 50, evoNear)) {
-        if (!tlLive(enemy)) continue;
-        const dx = enemy.x - orb.x;
-        const dy = enemy.y - tlLift(enemy) - orb.y;
-        if (dx * dx + dy * dy > (orb.r + enemy.radius) ** 2 || !tlAgain(state, enemy, orb.id, again)) continue;
-        // 도는 쪽 앞으로 쳐 낸다
-        const hx = Math.cos(a) * 0.6 - Math.sin(a) * 0.8;
-        const hy = Math.sin(a) * 0.6 + Math.cos(a) * 0.8;
-        if (!damageEnemy(state, enemy, damage, 'orbit', hx, hy, 0)) tlPush(enemy, hx, hy, evo.push);
-      }
-      const boss = tlBoss(state);
-      if (boss && dist2(boss.x, boss.y - 30, orb.x, orb.y) < (orb.r + boss.radius) ** 2 && tlAgain(state, boss, orb.id, again)) damageBoss(state, damage, 'shot', 'orbit');
-    });
-  },
-});
-
-// ── 용 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
-function evoDragon(state, tools, level, dt) {
-  const evo = evoSpec(state, 'coil');
-  const fx = tools.coil;
-  const { player } = state;
-  const d = fx.dragon || (fx.dragon = { id: ++tools.seq, x: player.x, y: player.y - 70, a: 0, path: [], seg: [], breath: 0, cd: 1.1, tick: 0, pickAt: 0, tx: player.x, ty: player.y, busy: false });
-  const live = state.phase === 'playing';
-  if (state.t >= d.pickAt) {
-    d.pickAt = state.t + 0.35;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 64);
-    d.busy = Boolean(spot);
-    if (spot) {
-      d.tx = spot.x;
-      d.ty = spot.y;
-    }
-  }
-  if (!d.busy) { // 적이 없으면 내 둘레를 돈다
-    const a = state.t * 1.9;
-    d.tx = player.x + Math.cos(a) * 116;
-    d.ty = player.y - 24 + Math.sin(a) * 92;
-  }
-  const away = dist2(d.x, d.y, player.x, player.y);
-  const far = away > evo.leash ** 2;
-  if (away > 700 ** 2) { // 되부름 · 순간이동 뒤에는 곁에서 다시 시작한다
-    d.x = player.x;
-    d.y = player.y - 70;
-    d.path.length = 0;
-  }
-  // 과녁을 지나치면 그대로 조금 더 날다가 크게 돌아온다(코앞에서는 덜 꺾는다)
-  const close = !far && dist2(d.x, d.y, d.tx, d.ty) < 50 ** 2;
-  const want = far ? Math.atan2(player.y - d.y, player.x - d.x) : Math.atan2(d.ty - d.y, d.tx - d.x);
-  const turn = evo.turn * (far ? 1.6 : close ? 0.2 : 1) * dt;
-  d.a = wrapAngle(d.a + clamp(wrapAngle(want - d.a), -turn, turn));
-  const v = evo.speed * (far ? 1.45 : d.breath > 0 ? 0.62 : 1);
-  d.x += Math.cos(d.a) * v * dt;
-  d.y += Math.sin(d.a) * v * dt;
-  // 5.5px마다 지나온 길을 적는다: 빠르기가 달라져도 마디 사이가 벌어지지 않는다
-  const { path } = d;
-  const n = path.length;
-  if (!n || dist2(path[n - 2], path[n - 1], d.x, d.y) >= 5.5 ** 2) path.push(d.x, d.y);
-  if (path.length > (evo.seg * evo.step + 90) * 2) path.splice(0, 160);
-  const last = path.length / 2 - 1;
-  for (let i = 0; i < evo.seg; i++) {
-    const at = Math.max(0, last - i * evo.step) * 2;
-    const seg = d.seg[i] || (d.seg[i] = { x: d.x, y: d.y });
-    seg.x = i ? path[at] : d.x;
-    seg.y = i ? path[at + 1] : d.y;
-  }
-  if (!live) return;
-  const base = tlLevel(TOOL_SPEC.coil.damage, level);
-  const damage = evoDamage(state, 'coil', base, evo.hit);
-  const area = tlArea(state, 'coil');
-  const again = evo.again * tlPace(state, 'coil');
-  const r = evo.r * area;
-  for (const seg of d.seg) {
-    for (const enemy of state.grid.query(seg.x, seg.y, r + 40, evoNear)) {
-      if (!tlLive(enemy)) continue;
-      const dx = enemy.x - seg.x;
-      const dy = enemy.y - tlLift(enemy) - seg.y;
-      if (dx * dx + dy * dy > (r + enemy.radius) ** 2 || !tlAgain(state, enemy, d.id, again)) continue;
-      const q = Math.hypot(dx, dy) || 1;
-      damageEnemy(state, enemy, damage, 'dragon', dx / q, dy / q, enemy.midboss || enemy.elite ? 0 : 5);
-    }
-  }
-  const boss = tlBoss(state);
-  if (boss && d.seg.some(seg => dist2(boss.x, boss.y - 30, seg.x, seg.y) < (r + boss.radius) ** 2) && tlAgain(state, boss, d.id, again)) damageBoss(state, damage, 'shot', 'dragon');
-  // 숨결: 머리 앞에 적이 있을 때만
-  const range = evo.range * area;
-  const inCone = (x, y, pad) => {
-    const dx = x - d.x;
-    const dy = y - d.y;
-    const q = Math.hypot(dx, dy) || 1;
-    return q < range + pad && Math.abs(wrapAngle(Math.atan2(dy, dx) - d.a)) < evo.half + Math.min(1.1, pad / q);
-  };
-  if (d.breath > 0) {
-    d.breath -= dt;
-    d.tick -= dt;
-    if (d.tick > 0) return;
-    d.tick += evo.tick;
-    const fire = evoDamage(state, 'coil', base, evo.breathHit);
-    for (const enemy of state.grid.query(d.x, d.y, range + 40, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y - tlLift(enemy), enemy.radius)) damageEnemy(state, enemy, fire, 'breath', 0, 0, 0);
-    if (boss && inCone(boss.x, boss.y - 30, boss.radius)) damageBoss(state, fire, 'shot', 'breath');
-    return;
-  }
-  d.cd -= dt;
-  if (d.cd > 0) return;
-  let ahead = Boolean(boss) && inCone(boss.x, boss.y - 30, boss.radius);
-  if (!ahead) for (const enemy of state.grid.query(d.x, d.y, range * 0.8, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y, enemy.radius)) { ahead = true; break; }
-  if (!ahead) return;
-  d.breath = evo.breath;
-  d.tick = 0;
-  d.cd = evo.every * tlPace(state, 'coil');
-  castStart(state, 'breath', d.x, d.y, { a: d.a });
-}
-
-// ── 태풍 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
-function evoStorm(state, tools, level, dt) {
-  const evo = evoSpec(state, 'top');
-  const fx = tools.top;
-  fx.list.length = 0;
-  const { player } = state;
-  const s = fx.storm || (fx.storm = { id: ++tools.seq, x: player.x + 40, y: player.y - 20, vx: 0, vy: 0, tx: player.x, ty: player.y, pickAt: 0, tick: 0, core: evo.core, pull: evo.pull });
-  const area = tlArea(state, 'top');
-  s.core = evo.core * area;
-  s.pull = evo.pull * area;
-  if (state.t >= s.pickAt) {
-    s.pickAt = state.t + 0.3;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, s.pull * 0.8);
-    const a = state.t * 0.8;
-    s.tx = spot ? spot.x : player.x + Math.cos(a) * 90;
-    s.ty = spot ? spot.y : player.y + Math.sin(a) * 70;
-  }
-  const away = dist2(s.x, s.y, player.x, player.y);
-  const dx = s.tx - s.x;
-  const dy = s.ty - s.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const v = Math.min(evo.speed * (away > 330 ** 2 ? 3.4 : 1), d * 4);
-  const ease = Math.min(1, 5 * dt);
-  s.vx += ((dx / d) * v - s.vx) * ease;
-  s.vy += ((dy / d) * v - s.vy) * ease;
-  s.x += s.vx * dt;
-  s.y += s.vy * dt;
-  if (state.phase !== 'playing') return;
-  s.tick -= dt;
-  const bite = s.tick <= 0;
-  if (bite) s.tick += evo.tick * tlPace(state, 'top');
-  const damage = evoDamage(state, 'top', tlLevel(TOOL_SPEC.top.damage, level), evo.hit);
-  for (const enemy of state.grid.query(s.x, s.y, s.pull + 40, evoNear)) {
-    if (!tlLive(enemy)) continue;
-    const ex = s.x - enemy.x;
-    const ey = s.y - (enemy.y - tlLift(enemy));
-    const q = Math.hypot(ex, ey) || 1;
-    if (q > s.pull + enemy.radius * 0.4) continue;
-    if (!enemy.midboss) {
-      const heavy = enemy.elite || enemy.radius > 18 ? 0.28 : 1;
-      const k = evo.force * heavy * dt * (0.55 + 0.45 * (1 - q / s.pull));
-      const spin = evo.spin * heavy * dt * clamp(1.15 - q / s.pull, 0, 1);
-      if (q > 24) {
-        enemy.x += (ex / q) * Math.min(q - 20, k);
-        enemy.y += (ey / q) * Math.min(q - 20, k);
-      }
-      enemy.x -= (ey / q) * spin;
-      enemy.y += (ex / q) * spin;
-      if (q < s.core * 0.9) tlToss(state, enemy, evo.toss * (0.6 + 0.4 * ((enemy.id % 5) / 4)), 0.62);
-    }
-    if (bite && q < s.core * 1.12 + enemy.radius) damageEnemy(state, enemy, tlBig(enemy) ? damage * evo.boss : damage, 'storm', 0, 0, 0);
-  }
-  if (bite) tlHitBoss(state, s.x, s.y, s.core, damage * evo.boss, 'storm');
-}
-
-// ── 나타났다 사라지는 것들: 매 틱 움직인다. true = 끝 ──
-const EVO_STEP = Object.freeze({
-  moon(state, tools, item, dt) {
-    const evo = evoSpec(state, 'boomerang');
-    const { player } = state;
-    const px = item.x;
-    const py = item.y;
-    item.t += dt;
-    if (!item.back) {
-      const k = Math.min(1, item.t / evo.out);
-      const out = item.far * (1 - (1 - k) ** 2);
-      const bend = Math.sin(k * Math.PI * 0.5) * 54 * item.side;
-      item.x = item.ox + Math.cos(item.a) * out - Math.sin(item.a) * bend;
-      item.y = item.oy + Math.sin(item.a) * out + Math.cos(item.a) * bend;
-      if (k >= 1) {
-        item.back = true;
-        item.v = 140;
-        item.bossAt = -9;
-        item.hits.clear();
-      }
-    } else {
-      item.v = Math.min(800, item.v + 1500 * dt);
-      const dx = player.x - item.x;
-      const dy = player.y - 14 - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d < 26 || item.t > 5) return true;
-      item.x += (dx / d) * Math.min(d, item.v * dt);
-      item.y += (dy / d) * Math.min(d, item.v * dt);
-    }
-    if (dt > 0) {
-      item.vx = (item.x - px) / dt;
-      item.vy = (item.y - py) / dt;
-    }
-    tlSweepHits(state, item, item.r, item.damage, 'boomerang', 0, 9, evo.push, evo.boss);
-    return false;
-  },
-  vent(state, tools, item) {
-    const evo = evoSpec(state, 'landmine');
-    if (item.goneAt) return state.t >= item.goneAt;
-    if (state.phase !== 'playing' || state.t < item.armAt || (state.t < item.holdAt && !tlNearest(state, item.x, item.y, evo.near)) || !castTurn(state, tools)) return false;
-    item.boomAt = state.t;
-    item.goneAt = state.t + evo.span + 0.5;
-    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.88, item.damage, 'landmine', { push: evo.push, toss: evo.toss });
-    castHit(state, item, item.x, item.y, item.r, hits, { power: 1.6 });
-    const turn = state.rng.range(0, TL_TAU);
-    for (let i = 0; i < evo.bombs; i++) {
-      const a = turn + i * 2.39996;
-      const far = evo.from + (evo.to - evo.from) * Math.sqrt((i + 0.5) / evo.bombs);
-      const t0 = state.t + 0.06 + (i / evo.bombs) * evo.span;
-      castAdd(state, tools, { kind: 'lava', weapon: 'landmine', t0, x: item.x, y: item.y, x0: item.x, y0: item.y, x1: item.x + Math.cos(a) * far, y1: item.y + Math.sin(a) * far * 0.86, k: 0, r: item.bombR, damage: item.bombDamage });
-    }
-    return false;
-  },
-  lava(state, tools, item) {
-    item.k = clamp((state.t - item.t0) / 0.52, 0, 1);
-    item.x = lerp(item.x0, item.x1, item.k);
-    item.y = lerp(item.y0, item.y1, item.k);
-    if (item.k < 1) return false;
-    const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'landmine', 90);
-    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
-    return true;
-  },
-  // 뻗어 나가는 칼들: 지나간 자리의 적을 한 번씩 꿰뚫는다
-  thrust(state, tools, item, dt) {
-    const evo = evoSpec(state, 'hoop');
-    if (state.phase !== 'playing') return false;
-    const from = lerp(item.r, item.to, item.k);
-    item.k = Math.min(1, item.k + dt / evo.thrustFor);
-    const to = lerp(item.r, item.to, item.k);
-    for (const enemy of state.grid.query(item.x, item.y, to + 60, evoNear)) {
-      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
-      const dx = enemy.x - item.x;
-      const dy = enemy.y - tlLift(enemy) - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d < from - 30 || d > to + 20 + enemy.radius * 0.6) continue;
-      item.hits.add(enemy.id);
-      item.struck++;
-      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push * 1.3);
-    }
-    const boss = tlBoss(state);
-    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < 40 + boss.radius) {
-      item.boss = true;
-      item.struck++;
-      damageBoss(state, item.damage * evo.boss, 'shot', 'hoop');
-    }
-    if (!item.rang && item.k > 0.3) {
-      item.rang = true;
-      castHit(state, item, item.x, item.y, to, item.struck, { a: item.a, power: 1.4 });
-    }
-    return item.k >= 1;
-  },
-});
-
-// ── src/core/finisher.js ──
-// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떼 한가운데로 떨어진다
-// (오너 테스트 #13 "무기자체에대한 성능 외형 이펙트등도 무기강화 등을 통해 바꿀수 있게끔 하는게 좋겠고").
-// 모든 무기가 함께 쓴다: 무엇이 떨어지는지는 그림(render/finishFx.js)이 무기마다 정한다. 수치는 config META.forge.finish.
-// 잡은 수는 damage.noteHit이 draft.finish에 센다. 필살이 잡은 것(원인 'fin:무기')은 세지 않는다: 혼자 이어지지 않게
-
-
-
-
-
-
-const finSpec = META.forge.finish;
-// 지금 나오는 나방 한 마리 체력(tools.mothHp와 같은 셈. tools가 이 파일을 읽어 거꾸로 읽을 수 없다)
-const finMoth = state => (ENEMIES.moth.hp + (ENEMIES.moth.hpGrowthPer90s ? Math.floor(state.t / 90) * ENEMIES.moth.hpGrowthPer90s : 0)) * hpCurveScale(state, 'moth');
-
-// 매 틱: 다 찬 무기가 있으면 하나씩 떨어뜨린다. 과녁이 없으면 기다린다
-function updateFinish(state, tools) {
-  const counts = state.draft.finish;
-  for (const weapon in counts) {
-    if (counts[weapon] < finSpec.every || state.phase !== 'playing') continue;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, finSpec.look, finSpec.r * 0.8);
-    if (!spot || !castTurn(state, tools, 0.3)) return;
-    counts[weapon] = 0;
-    castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: finMoth(state) * finSpec.hit });
-    castStart(state, 'finish', spot.x, spot.y, { weapon });
-    return;
-  }
-}
-const FIN_STEP = Object.freeze({
-  finish(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.84, item.damage, `fin:${item.weapon}`, { push: finSpec.push, stun: finSpec.stun, toss: finSpec.toss, boss: finSpec.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 2.2 });
-    }
-    return state.t > item.at + finSpec.stay;
-  },
-});
-
-// ── src/core/tools.js ──
-// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
-// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
-// 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
-// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
-// 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
-
-
-
-
-
-
-
-
-
-
-
-
-
-const tlNear = [];
-const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
-const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
-const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
-const TL_CHAR = Object.keys(CHAR_RUN);
-
-function setupTools() {
-  return {
-    seq: 0,
-    casts: [], // 나타났다 사라지는 큰 공격(casts.js)
-    beatAt: 0, // 다음 큰 한 방이 떨어질 수 있는 시각
-    swatter: { cd: 0.5, swings: [] }, // swings { a, flip, t0, at, x, y, r, hit }
-    coil: { tick: 0.3, r: 0, pulseAt: -9, pulseK: 1, echoAt: 0 },
-    spray: { cd: 0.6, list: [] }, // { id, x, y, a, at, vx, vy, half, half0, left, run, hits }
-    top: { list: [] }, // { id, x, y, vx, vy, r, bounceAt }
-    boomerang: { cd: 0.6, list: [] }, // { id, x, y, ox, oy, a, side, t, back, v, r, hits }
-    hoop: { cd: 0.7, list: [], a: null }, // { id, x, y, vx, vy, r, until, hits }
-    flail: { cd: 0.4, balls: [] }, // { id, x, y, vx, vy, r, speed }
-    gong: { cd: 1, rings: [], second: null, roarAt: -9 }, // rings { id, x, y, r, max, damage, push, hits, scale }
-    bubble: { cd: 0.6, list: [] }, // { id, x, y, vx, vy, r, pull, at, until, holdAt(멈춰 끌어당기기 시작한 시각), popAt }
-    landmine: { cd: 0.8, list: [] }, // { id, x, y, armAt }
-  };
-}
-
-function updateTools(state, dt) {
-  if (!state.draft || (state.phase !== 'playing' && state.phase !== 'cards')) return;
-  const tools = state.tools || (state.tools = setupTools());
-  const owned = state.cards.owned;
-  tlSparkReset();
-  const bare = id => owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
-  if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
-  if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
-  if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
-  if (bare('top')) tlTop(state, tools, owned.top, dt);
-  if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
-  if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
-  if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
-  if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
-  if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
-  if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
-  for (const id of TL_CHAR) if (bare(id)) CHAR_RUN[id](state, tools, owned[id], dt);
-  for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
-  updateFinish(state, tools); // 대장간 ★5 필살
-  const { casts } = tools;
-  for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
-}
-
-// ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
-function tlSwatter(state, fx, level, dt) {
-  const spec = TOOL_SPEC.swatter;
-  const { player } = state;
-  const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
-  for (const swing of fx.swings) {
-    if (swing.hit) continue;
-    swing.x = player.x;
-    swing.y = player.y - 8;
-    swing.r = r;
-    if (state.t < swing.at) continue;
-    swing.hit = true;
-    const hits = castSector(state, swing.x, swing.y, r, swing.a, spec.half, tlDamage(state, 'swatter', tlLevel(spec.damage, level)), 'swatter', { push: spec.push, spin: swing.flip });
-    emit(state, 'toolSwat', { x: Math.round(swing.x + Math.cos(swing.a) * r * 0.6), y: Math.round(swing.y + Math.sin(swing.a) * r * 0.6), r, a: swing.a, flip: swing.flip, hits });
-  }
-  if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
-  if (!near) {
-    fx.cd = 0.12;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'swatter');
-  const first = Math.atan2(near.y - player.y, near.x - player.x);
-  const swings = tlLevel(spec.swings, level) + forgeMore(state, 'swatter');
-  fx.swings.length = 0;
-  fx.flip = -(fx.flip || -1);
-  for (let i = 0; i < swings; i++) {
-    const t0 = state.t + i * spec.gap;
-    fx.swings.push({ a: i % 2 ? first + Math.PI : first, flip: i % 2 ? -fx.flip : fx.flip, t0, at: t0 + spec.windup, x: player.x, y: player.y - 8, r, hit: false }); // 두 번째는 등 뒤
-  }
-}
-
-// ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
-function tlCoil(state, fx, level, dt) {
-  const spec = TOOL_SPEC.coil;
-  const { player } = state;
-  fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
-  const beat = scale => {
-    const damage = tlDamage(state, 'coil', tlLevel(spec.damage, level)) * scale;
-    fx.pulseAt = state.t;
-    fx.pulseK = scale;
-    const x = player.x;
-    const y = player.y - 8;
-    const hits = tlBlast(state, x, y, fx.r, damage, 'coil', spec.push, x, y, enemy => { enemy.coilUntil = state.t + spec.tick + 0.2; }); // enemies.fieldSlow
-    if (hits) emit(state, 'toolPulse', { x: Math.round(x), y: Math.round(y), r: fx.r, hits, scale });
-  };
-  if (fx.echoAt && state.t >= fx.echoAt) {
-    fx.echoAt = 0;
-    beat(0.6);
-  }
-  fx.tick -= dt;
-  if (fx.tick > 0) return;
-  fx.tick += spec.tick * tlPace(state, 'coil');
-  beat(1);
-  if (forgeMore(state, 'coil')) fx.echoAt = state.t + 0.24;
-}
-
-// ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
-const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
-function tlSpray(state, tools, level, dt) {
-  const spec = TOOL_SPEC.spray;
-  const fx = tools.spray;
-  const { player } = state;
-  for (let i = fx.list.length - 1; i >= 0; i--) {
-    const wave = fx.list[i];
-    if (state.t < wave.at) { // 아직 떠나지 않은 물결은 나를 따라온다
-      wave.x = player.x;
-      wave.y = player.y - 12;
-      continue;
-    }
-    wave.x += wave.vx * dt;
-    wave.y += wave.vy * dt;
-    wave.left -= spec.speed * dt;
-    wave.half = wave.half0 * (1 + (spec.grow - 1) * (1 - wave.left / wave.run));
-    if (wave.left <= 0) {
-      fx.list.splice(i, 1);
-      continue;
-    }
-    if (state.phase !== 'playing') continue;
-    const lag = wave.half * TL_WAVE_LAG;
-    const hx = Math.cos(wave.a);
-    const hy = Math.sin(wave.a);
-    tlFront(state, wave, wave.half, lag, 26, enemy => {
-      if (wave.hits.has(enemy.id)) return;
-      wave.hits.add(enemy.id);
-      if (!damageEnemy(state, enemy, wave.damage, 'spray', hx, hy, 0)) tlPush(enemy, hx, hy, spec.push);
-      tlSpark(state, 'spray', enemy.x, enemy.y);
-    });
-    if (!wave.boss && tlFrontBoss(state, wave, wave.half, lag, 26)) {
-      wave.boss = true;
-      damageBoss(state, wave.damage, 'shot', 'spray');
-    }
-  }
-  if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
-  if (!spot) {
-    fx.cd = 0.15;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'spray');
-  const aim = Math.atan2(spot.y - player.y + 12, spot.x - player.x);
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'spray');
-  const area = tlArea(state, 'spray');
-  const run = tlLevel(spec.range, level) * Math.sqrt(area);
-  for (let i = 0; i < count; i++) {
-    const a = aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * spec.fan;
-    const half = tlLevel(spec.half, level) * area;
-    fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 12, a, at: state.t + i * spec.gap, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, half, half0: half, left: run, run, hits: new Set(), boss: false, damage: tlDamage(state, 'spray', tlLevel(spec.damage, level)) });
-  }
-  emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y - 12), a: aim });
-}
-
-// ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
-function tlTop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.top;
-  const { player } = state;
-  const list = tools.top.list;
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
-  const speed = tlLevel(spec.speed, level);
-  while (list.length < count) {
-    const a = state.rng.range(0, TL_TAU);
-    list.push({ id: ++tools.seq, x: player.x, y: player.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: spec.r, bounceAt: -9, hitAt: state.t });
-    emit(state, 'toolThrow', { id: 'top', x: Math.round(player.x), y: Math.round(player.y) });
-  }
-  if (list.length > count) list.length = count;
-  const r = spec.r * tlArea(state, 'top');
-  const damage = tlDamage(state, 'top', tlLevel(spec.damage, level));
-  const again = spec.again * tlPace(state, 'top');
-  for (const top of list) {
-    top.r = r;
-    const v = Math.hypot(top.vx, top.vy) || 1;
-    top.vx *= speed / v;
-    top.vy *= speed / v;
-    top.x += top.vx * dt;
-    top.y += top.vy * dt;
-    const bx = clamp(top.x, Math.max(r, player.x - spec.halfW), Math.min(state.world.width - r, player.x + spec.halfW));
-    const by = clamp(top.y, Math.max(r, player.y - spec.halfH), Math.min(state.world.height - r, player.y + spec.halfH));
-    const wall = bx !== top.x || by !== top.y;
-    if (wall || state.t - top.hitAt > spec.seek) {
-      top.hitAt = state.t;
-      if (bx !== top.x) top.vx = (top.x < bx ? 1 : -1) * Math.abs(top.vx);
-      if (by !== top.y) top.vy = (top.y < by ? 1 : -1) * Math.abs(top.vy);
-      top.x = bx;
-      top.y = by;
-      // 상자 안의 적만 노린다. 화면 밖의 적을 노리면 벽에 붙어 떨기만 한다
-      const near = tlNearest(state, top.x, top.y, 300);
-      if (near && Math.abs(near.x - player.x) < spec.halfW && Math.abs(near.y - player.y) < spec.halfH) {
-        const a = Math.atan2(near.y - top.y, near.x - top.x) + state.rng.range(-0.25, 0.25);
-        top.vx = Math.cos(a) * speed;
-        top.vy = Math.sin(a) * speed;
-      }
-    }
-    if (state.phase !== 'playing') continue;
-    let bounced = false;
-    for (const enemy of state.grid.query(top.x, top.y, r + 60, tlNear)) {
-      if (!tlLive(enemy)) continue;
-      const dx = top.x - enemy.x;
-      const dy = top.y - (enemy.y - tlLift(enemy));
-      const reach = r + enemy.radius;
-      if (dx * dx + dy * dy > reach * reach) continue;
-      if (!tlAgain(state, enemy, top.id, again)) continue;
-      const d = Math.hypot(dx, dy) || 1;
-      damageEnemy(state, enemy, enemy.midboss || enemy.radius >= 40 ? damage * spec.bossScale : damage, 'top', -dx / d, -dy / d, enemy.midboss || enemy.elite ? 0 : spec.knock); // 큰 보스 곁에서는 쉬지 않고 튕겨 다른 무기보다 몇 배 셌다
-      top.hitAt = state.t;
-      tlSpark(state, 'top', enemy.x, enemy.y);
-      if (bounced) continue;
-      // 맞은 적의 반대쪽으로 튕긴다. 방금 튕겼으면(plough초) 뚫고 지나가 떼 속을 헤집는다
-      const dot = (top.vx * dx + top.vy * dy) / d;
-      if (dot < 0 && state.t - top.bounceAt > spec.plough) {
-        top.vx -= (2 * dot * dx) / d;
-        top.vy -= (2 * dot * dy) / d;
-        top.bounceAt = state.t;
-        bounced = true;
-      }
-    }
-    const boss = tlBoss(state);
-    if (boss && dist2(boss.x, boss.y - 30, top.x, top.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, top.id, again)) {
-      damageBoss(state, damage * spec.bossScale, 'shot', 'top');
-      top.hitAt = state.t;
-      const dx = top.x - boss.x;
-      const dy = top.y - boss.y + 30;
-      const d = Math.hypot(dx, dy) || 1;
-      top.vx = (dx / d) * speed;
-      top.vy = (dy / d) * speed;
-      top.bounceAt = state.t;
-    }
-  }
-}
-
-// ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
-function tlBoomerang(state, tools, level, dt) {
-  const spec = TOOL_SPEC.boomerang;
-  const fx = tools.boomerang;
-  const { player } = state;
-  const damage = tlDamage(state, 'boomerang', tlLevel(spec.damage, level));
-  for (let i = fx.list.length - 1; i >= 0; i--) {
-    const item = fx.list[i];
-    item.t += dt;
-    if (!item.back) {
-      const k = Math.min(1, item.t / item.dur);
-      const out = item.far * (1 - (1 - k) ** 2);
-      const bend = Math.sin(k * Math.PI * 0.5) * 34 * item.side; // 옆으로 휘어 나간다
-      item.x = item.ox + Math.cos(item.a) * out - Math.sin(item.a) * bend;
-      item.y = item.oy + Math.sin(item.a) * out + Math.cos(item.a) * bend;
-      if (k >= 1) {
-        item.back = true;
-        item.v = 60;
-        item.hits.clear();
-      }
-    } else {
-      item.v = Math.min(560, item.v + 900 * dt);
-      const dx = player.x - item.x;
-      const dy = player.y - 14 - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d < 22 || item.t > 6) {
-        fx.list.splice(i, 1);
-        continue;
-      }
-      item.x += (dx / d) * Math.min(d, item.v * dt);
-      item.y += (dy / d) * Math.min(d, item.v * dt);
-    }
-    tlSweepHits(state, item, item.r, damage, 'boomerang', spec.knock, spec.again);
-  }
-  if (!state.cards.owned.boomerang || fusedEl(state, 'boomerang') || state.phase !== 'playing') return;
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, spec.look);
-  if (!near) {
-    fx.cd = 0.2;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'boomerang');
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'boomerang');
-  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
-  const aim = Math.atan2(near.y - player.y, near.x - player.x);
-  for (let i = 0; i < count; i++) {
-    const a = aim + (count > 1 ? (i - (count - 1) / 2) * (count > 2 ? 0.6 : 0.42) : 0);
-    fx.list.push({
-      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur: (far / spec.speed) * 1.15, far, back: false, v: 0,
-      r: tlLevel(spec.r, level) * tlArea(state, 'boomerang'), hits: new Set(), bossAt: -9,
-    });
-  }
-  emit(state, 'toolThrow', { id: 'boomerang', x: Math.round(player.x), y: Math.round(player.y) });
-}
-
-// ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
-function tlHoop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.hoop;
-  const fx = tools.hoop;
-  const { player, world } = state;
-  if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
-  const damage = tlDamage(state, 'hoop', tlLevel(spec.damage, level));
-  for (let i = fx.list.length - 1; i >= 0; i--) {
-    const item = fx.list[i];
-    item.x += item.vx * dt;
-    item.y += item.vy * dt;
-    if (state.t >= item.until || item.x < -20 || item.y < -20 || item.x > world.width + 20 || item.y > world.height + 20) {
-      fx.list.splice(i, 1);
-      continue;
-    }
-    tlSweepHits(state, item, item.r, damage, 'hoop', 0, 0.35, spec.push);
-  }
-  if (!state.cards.owned.hoop || fusedEl(state, 'hoop') || state.phase !== 'playing') return;
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  let aim = fx.a;
-  if (aim === null || !player.moving) {
-    const near = tlNearest(state, player.x, player.y, 320);
-    if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
-  }
-  if (aim === null) {
-    fx.cd = 0.2;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'hoop');
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'hoop');
-  const r = tlLevel(spec.r, level) * tlArea(state, 'hoop');
-  for (let i = 0; i < count; i++) {
-    const a = aim + (i - (count - 1) / 2) * spec.fan;
-    fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 10, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r, until: state.t + tlLevel(spec.life, level) * gearMult(state, 'duration'), hits: new Set(), bossAt: -9 });
-  }
-  emit(state, 'toolThrow', { id: 'hoop', x: Math.round(player.x), y: Math.round(player.y) });
-}
-
-// ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
-const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
-function tlFlail(state, tools, level, dt) {
-  const spec = TOOL_SPEC.flail;
-  const { player } = state;
-  const balls = tools.flail.balls;
-  const count = 1 + forgeMore(state, 'flail');
-  while (balls.length < count) balls.push({ id: ++tools.seq, x: player.x + (balls.length ? -40 : 40), y: player.y + 20, vx: 0, vy: 0, r: 16, speed: 0 });
-  if (balls.length > count) balls.length = count;
-  balls.forEach((ball, i) => tlFlailBall(state, ball, level, dt, i ? 0.64 : 1));
-}
-// reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
-function tlFlailBall(state, ball, level, dt, reach) {
-  const spec = TOOL_SPEC.flail;
-  const { player } = state;
-  const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
-  const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
-  const base = tlDamage(state, 'flail', tlLevel(spec.damage, level));
-  const dx = player.x - ball.x;
-  const dy = player.y - 12 - ball.y;
-  const d = Math.hypot(dx, dy) || 1;
-  if (d > len) {
-    const pull = (d - len) * TL_CHAIN;
-    ball.vx += (dx / d) * pull * dt;
-    ball.vy += (dy / d) * pull * dt;
-    // 줄 끝에서 바깥으로 달아나는 속도는 줄이고, 옆으로 도는 속도는 살린다(휘두르는 맛)
-    const out = -(ball.vx * dx + ball.vy * dy) / d;
-    if (out > 0) {
-      ball.vx += (dx / d) * out * Math.min(1, 9 * dt);
-      ball.vy += (dy / d) * out * Math.min(1, 9 * dt);
-    }
-  }
-  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다)
-  const idle = player.moving ? 0 : 300;
-  if (idle) {
-    ball.vx += (dy / d) * idle * dt;
-    ball.vy += (-dx / d) * idle * dt;
-  }
-  const drag = Math.exp(-0.75 * dt);
-  ball.vx *= drag;
-  ball.vy *= drag;
-  const v = Math.hypot(ball.vx, ball.vy);
-  if (v > 620) {
-    ball.vx *= 620 / v;
-    ball.vy *= 620 / v;
-  }
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  if (dist2(ball.x, ball.y, player.x, player.y) > 420 * 420) {
-    ball.x = player.x;
-    ball.y = player.y;
-  }
-  ball.r = r;
-  ball.speed = Math.min(620, v);
-  if (state.phase !== 'playing') return;
-  const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
-  tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
-}
-
-// ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
-function tlGong(state, tools, level, dt) {
-  const spec = TOOL_SPEC.gong;
-  const fx = tools.gong;
-  const { player } = state;
-  for (let i = fx.rings.length - 1; i >= 0; i--) {
-    const ring = fx.rings[i];
-    ring.r += spec.speed * dt;
-    const edge = Math.min(ring.r, ring.max);
-    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + 60, tlNear)) {
-      if (!tlLive(enemy) || ring.hits.has(enemy.id)) continue;
-      const dx = enemy.x - ring.x;
-      const dy = enemy.y - tlLift(enemy) - ring.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d > edge + enemy.radius * 0.6) continue;
-      ring.hits.add(enemy.id);
-      if (!damageEnemy(state, enemy, ring.damage, 'gong', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, ring.push);
-    }
-    if (!ring.boss && tlHitBoss(state, ring.x, ring.y, edge, ring.damage, 'gong')) ring.boss = true;
-    if (ring.r >= ring.max) fx.rings.splice(i, 1);
-  }
-  if (!state.cards.owned.gong || fusedEl(state, 'gong') || state.phase !== 'playing') return;
-  const ringOut = scale => {
-    const max = tlLevel(spec.radius, level) * tlArea(state, 'gong');
-    fx.roarAt = state.t;
-    fx.rings.push({ id: ++tools.seq, x: player.x, y: player.y - 8, r: 12, max, damage: tlDamage(state, 'gong', tlLevel(spec.damage, level)) * scale, push: spec.push * scale, hits: new Set(), scale });
-    emit(state, 'toolGong', { x: Math.round(player.x), y: Math.round(player.y), r: max, scale });
-  };
-  if (fx.second !== null && state.t >= fx.second) {
-    fx.left -= 1;
-    fx.second = fx.left > 0 ? state.t + spec.second : null;
-    ringOut(spec.secondScale);
-  }
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  if (!tlNearest(state, player.x, player.y, tlLevel(spec.radius, level) + 50)) {
-    fx.cd = 0.15;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'gong');
-  ringOut(1);
-  fx.left = tlLevel(spec.rings, level) - 1 + forgeMore(state, 'gong');
-  if (fx.left > 0) fx.second = state.t + spec.second;
-}
-
-// ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
-function tlBubble(state, tools, level, dt) {
-  const spec = TOOL_SPEC.bubble;
-  const fx = tools.bubble;
-  const { player } = state;
-  const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');
-  const boss = tlBoss(state);
-  for (let i = fx.list.length - 1; i >= 0; i--) {
-    const ball = fx.list[i];
-    if (ball.popAt) {
-      ball.pull = pop * spec.pull;
-      if (state.phase === 'playing') {
-        for (const enemy of state.grid.query(ball.x, ball.y, ball.pull + 30, tlNear)) {
-          if (!tlLive(enemy) || enemy.midboss) continue;
-          const dx = ball.x - enemy.x;
-          const dy = ball.y - enemy.y;
-          const d = Math.hypot(dx, dy) || 1;
-          if (d > ball.pull || d < 10) continue;
-          const go = Math.min(d - 8, spec.force * (enemy.elite || enemy.radius > 18 ? 0.3 : 1) * dt);
-          enemy.x += (dx / d) * go;
-          enemy.y += (dy / d) * go;
-        }
-      }
-      if (state.t < ball.popAt) continue;
-      fx.list.splice(i, 1);
-      const hits = tlBlast(state, ball.x, ball.y, pop, tlDamage(state, 'bubble', tlLevel(spec.damage, level)), 'bubble', spec.push);
-      emit(state, 'toolPop', { x: Math.round(ball.x), y: Math.round(ball.y), r: pop, hits });
-      continue;
-    }
-    const near = tlNearest(state, ball.x, ball.y, 170);
-    if (near) {
-      const now = Math.atan2(ball.vy, ball.vx);
-      const a = now + clamp(wrapAngle(Math.atan2(near.y - ball.y, near.x - ball.x) - now), -spec.turn * dt, spec.turn * dt);
-      ball.vx = Math.cos(a) * spec.speed;
-      ball.vy = Math.sin(a) * spec.speed;
-    }
-    ball.x += ball.vx * dt;
-    ball.y += ball.vy * dt;
-    if (state.phase !== 'playing') continue;
-    let stop = state.t >= ball.until || (Boolean(boss) && dist2(boss.x, boss.y - 30, ball.x, ball.y) < (ball.r + boss.radius) ** 2);
-    if (!stop) {
-      for (const enemy of state.grid.query(ball.x, ball.y, ball.r + 60, tlNear)) {
-        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), ball.x, ball.y) > (ball.r + enemy.radius) ** 2) continue;
-        stop = true;
-        break;
-      }
-    }
-    if (!stop) continue;
-    ball.holdAt = state.t;
-    ball.popAt = state.t + spec.hold;
-  }
-  if (!state.cards.owned.bubble || fusedEl(state, 'bubble') || state.phase !== 'playing') return;
-  fx.cd -= dt;
-  if (fx.cd > 0) return;
-  const taken = [];
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'bubble');
-  for (let i = 0; i < count; i++) { // 저마다 다른 떼로
-    const spot = tlCrowd(state, player.x, player.y, spec.look, pop, taken) || taken[0];
-    if (!spot) break;
-    taken.push(spot);
-    const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
-    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
-  }
-  if (!taken.length) {
-    fx.cd = 0.2;
-    return;
-  }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'bubble');
-  emit(state, 'toolThrow', { id: 'bubble', x: Math.round(player.x), y: Math.round(player.y) });
-}
-
-// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다
-function tlLandmine(state, tools, level, dt) {
-  const spec = TOOL_SPEC.landmine;
-  const fx = tools.landmine;
-  const { player } = state;
-  if (state.phase !== 'playing') return;
-  const r = tlLevel(spec.radius, level) * tlArea(state, 'landmine');
-  const damage = tlDamage(state, 'landmine', tlLevel(spec.damage, level));
-  const boss = tlBoss(state);
-  for (let i = fx.list.length - 1; i >= 0; i--) {
-    const mine = fx.list[i];
-    if (state.t < mine.armAt) continue;
-    let stepped = Boolean(boss) && dist2(boss.x, boss.y, mine.x, mine.y) < (spec.trigger + boss.radius) ** 2;
-    if (!stepped) {
-      for (const enemy of state.grid.query(mine.x, mine.y, spec.trigger + 60, tlNear)) {
-        if (!tlLive(enemy) || dist2(enemy.x, enemy.y, mine.x, mine.y) > (spec.trigger + enemy.radius) ** 2) continue;
-        stepped = true;
-        break;
-      }
-    }
-    if (!stepped) continue;
-    fx.list.splice(i, 1);
-    const hits = tlBlast(state, mine.x, mine.y, r, damage, 'landmine', spec.push);
-    emit(state, 'toolMine', { x: Math.round(mine.x), y: Math.round(mine.y), r, hits });
-  }
-  if (!state.cards.owned.landmine || fusedEl(state, 'landmine')) return;
-  fx.cd -= dt;
-  if (fx.cd > 0 || Math.hypot(player.vx, player.vy) < spec.walk) return;
-  for (const mine of fx.list) if (dist2(mine.x, mine.y, player.x, player.y) < spec.spacing ** 2) return;
-  fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
-  const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
-  const v = Math.hypot(player.vx, player.vy) || 1;
-  for (const side of pair ? [-20, 20] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(player.x - (player.vy / v) * side), y: Math.round(player.y + (player.vx / v) * side), armAt: state.t + spec.arm, at: state.t });
-  while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();
-  emit(state, 'toolDrop', { x: Math.round(player.x), y: Math.round(player.y) });
-}
-
-// 지금 나오는 나방 한 마리 체력(진화 순간의 큰 한 방 · 혼자 있는 속성이 센 정도를 여기에 맞춘다)
-function mothHp(state, curve) {
-  const moth = ENEMIES.moth;
-  const growth = moth.hpGrowthPer90s ? Math.floor(state.t / 90) * moth.hpGrowthPer90s : 0;
-  return (moth.hp + growth) * curve;
-}
-
 // ── src/core/fuse.js ──
 // v0.28 진화: 무기 5단계 + 속성 3단계를 등대에서 합친다(설계 docs/design/afterlight-v028-draft.md §2~5). 짝이 정해져 있지 않다: 어떤 무기든 어떤 속성과도.
 // v0.36 한 판에 진화할 수 있는 수가 정해져 있다(draft.evoMax, 처음 두 번). 대장간에서 비싸게 늘린다(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고")
@@ -15147,7 +13631,6 @@ function mothHp(state, curve) {
 // 합치는 순간 화면이 멎었다가 둘레의 적을 한꺼번에 쓸어 버린다: 진화가 약해 보였던 것(오너 테스트 #8)을 눈으로도 뒤집는다.
 // 목록 · 수치 kit.js, 창 여는 순서 lighthouse.js, 맞은 적에게 하는 일 elements.js, 그림 render/toolFx.js
 // 사건: fuseReady { weapon, el } · fused { weapon, el, x, y } · fuseWipe { x, y, r, el, hits }
-
 
 
 
@@ -15273,7 +13756,7 @@ const fuseHit = [];
 function fuseWipe(state, fusing) {
   const spec = FUSE_SPEC.wipe;
   const { player } = state;
-  const damage = mothHp(state, hpCurveScale(state, 'moth')) * spec.hit;
+  const damage = toughUnit(state) * spec.hit;
   let hits = 0;
   for (const enemy of state.grid.query(player.x, player.y, spec.r + 60, fuseHit)) {
     if (enemy.dead || enemy.practice || enemy.airborne) continue;
@@ -22649,6 +21132,1525 @@ function raidQuest(state) {
   return { id: 'raid', title: state.night.looks ? '불가사리' : '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
 }
 
+// ── src/core/armory.js ──
+// v0.36 다시 벼린 진화 무기의 움직임(수치 kit.js EVO_SPEC, 그림 render/armoryVfx.js · armoryFx.js). 설계 docs/design/afterlight-v036-arsenal.md §2
+// 오너 테스트 #13: "쾌감있는 무기가 저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고"
+// → 모두 겨누기 → 크고 드문 한 방 → 뒤끝의 셋을 갖는다. 작은 것 여럿을 늘 뿌리지 않는다.
+// 일섬(cut) · 해일(tide) · 천벌(smite) · 백호(tiger · toll · claw) · 블랙홀(hole) · 신기전(arrow) · 혜성(comet) · 섬광포(beam) · 초신성(nova) · 연꽃(lotus · petals) · 만천화우(rain)
+// ARM_RUN = 매 틱 하나씩, ARM_STEP = tools.casts에 잠깐 사는 것(true를 돌려주면 끝). 난수는 state.rng만 쓴다.
+
+
+
+
+
+
+
+
+const armNear = [];
+const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
+// 큰 적(대장 · 덩치)은 덜 끌려온다
+const armHeavy = enemy => enemy.elite || enemy.radius > 18;
+
+// 쿨타임이 찼고, 떼가 있고, 다른 큰 한 방과 겹치지 않을 때만 그 자리를 돌려준다
+function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15) {
+  if (!castReady(state, fx, dt)) return null;
+  const spot = tlCrowd(state, state.player.x, state.player.y, look, r);
+  if (!spot) {
+    fx.cd = wait;
+    return null;
+  }
+  if (!castTurn(state, tools)) return null;
+  castFire(state, fx, every, id);
+  return spot;
+}
+
+const ARM_RUN = Object.freeze({
+  // 일섬: 떼를 가장 많이 지나는 한 줄을 고른다
+  swatter(state, tools, level, dt) {
+    const evo = evoSpec(state, 'swatter');
+    const fx = tools.swatter;
+    fx.swings.length = 0;
+    const spot = armAim(state, tools, fx, dt, 'swatter', evo.every, evo.look, 90);
+    if (!spot) return;
+    const area = tlArea(state, 'swatter');
+    const half = evo.half * area;
+    const a = tlBestLine(state, spot.x, spot.y, evo.len, half + 14, 12, state.rng.range(0, Math.PI));
+    const at = state.t + evo.windup;
+    castAdd(state, tools, {
+      kind: 'cut', weapon: 'swatter', x: spot.x, y: spot.y, a, len: evo.len * Math.sqrt(area), half, at, at2: at + evo.gap, n: 0,
+      damage: armHit(state, 'swatter', level, evo.hit), damage2: armHit(state, 'swatter', level, evo.hit2),
+    });
+    castStart(state, 'cut', spot.x, spot.y, { a });
+  },
+  // 해일: 내 뒤에서 일어나 떼를 쓸고 간다. 물마루가 잇달아 온다
+  spray(state, tools, level, dt) {
+    const evo = evoSpec(state, 'spray');
+    const fx = tools.spray;
+    fx.list.length = 0;
+    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110);
+    if (!spot) return;
+    const { player } = state;
+    const a = Math.atan2(spot.y - player.y, spot.x - player.x);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const area = tlArea(state, 'spray');
+    for (let i = 0; i < evo.crests; i++) {
+      const back = evo.back + i * evo.gap;
+      castAdd(state, tools, {
+        kind: 'tide', weapon: 'spray', x: player.x - cos * back, y: player.y - sin * back, a, vx: cos * evo.speed, vy: sin * evo.speed, left: evo.run + i * evo.gap, run: evo.run + i * evo.gap, crest: i,
+        half: evo.half * area * (i ? 0.86 : 1), hits: new Set(), boss: false, damage: armHit(state, 'spray', level, i ? evo.hit2 : evo.hit),
+      });
+    }
+    castStart(state, 'tide', spot.x, spot.y, { a });
+  },
+  // 천벌: 떼 위로 망치가 떨어진다
+  flail(state, tools, level, dt) {
+    const evo = evoSpec(state, 'flail');
+    const fx = tools.flail;
+    fx.balls.length = 0;
+    const area = tlArea(state, 'flail');
+    const r = evo.r * area;
+    const spot = armAim(state, tools, fx, dt, 'flail', evo.every, evo.look, r * 0.9);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'smite', weapon: 'flail', x: spot.x, y: spot.y, at: state.t + evo.windup, r, r2: evo.r2 * area, n: 0, damage: armHit(state, 'flail', level, evo.hit), damage2: armHit(state, 'flail', level, evo.hit2),
+    });
+    castStart(state, 'smite', spot.x, spot.y);
+  },
+  // 백호: 내 머리 위에 나타나 울부짖는다
+  gong(state, tools, level, dt) {
+    const evo = evoSpec(state, 'gong');
+    const fx = tools.gong;
+    fx.rings.length = 0;
+    fx.second = null;
+    if (!armAim(state, tools, fx, dt, 'gong', evo.every, evo.clawLook, 80)) return;
+    const { player } = state;
+    castAdd(state, tools, { kind: 'tiger', weapon: 'gong', x: player.x, y: player.y, at: state.t + evo.windup, hit: false, damage: armHit(state, 'gong', level, evo.hit), clawDamage: armHit(state, 'gong', level, evo.clawHit) });
+    castStart(state, 'tiger', player.x, player.y);
+  },
+  // 블랙홀: 떼 한가운데가 벌어진다
+  bubble(state, tools, level, dt) {
+    const evo = evoSpec(state, 'bubble');
+    const fx = tools.bubble;
+    fx.list.length = 0;
+    const area = tlArea(state, 'bubble');
+    const spot = armAim(state, tools, fx, dt, 'bubble', evo.every, evo.look, evo.r * 0.9);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'hole', weapon: 'bubble', x: spot.x, y: spot.y, at: state.t + evo.grow, until: state.t + evo.grow + evo.hold * gearMult(state, 'duration'), pull: evo.pull * Math.sqrt(area), core: evo.core * area, r: evo.r * area, cd: 0,
+      damage: armHit(state, 'bubble', level, evo.tickHit), boom: armHit(state, 'bubble', level, evo.hit),
+    });
+    castStart(state, 'hole', spot.x, spot.y);
+  },
+  // 신기전: 불화살 다발이 솟았다가 떼 위로 쏟아진다
+  firefly(state, tools, level, dt) {
+    const evo = evoSpec(state, 'firefly');
+    const fx = tools.firefly || (tools.firefly = { cd: 0.4 });
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const spots = [];
+    while (spots.length < evo.spots) {
+      const spot = tlCrowd(state, player.x, player.y, evo.look, evo.spread * 0.8, spots);
+      if (!spot) break;
+      spots.push(spot);
+    }
+    if (!spots.length) {
+      fx.cd = 0.2;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'firefly');
+    const damage = tlDamage(state, 'firefly', tlLevel(KIT_FIREFLY.damage, level)) * evo.hit;
+    const r = evo.r * tlArea(state, 'firefly');
+    const turn = state.rng.range(0, TL_TAU);
+    for (let i = 0; i < evo.count; i++) {
+      const spot = spots[i % spots.length];
+      const far = evo.spread * Math.sqrt((Math.floor(i / spots.length) + 0.35) / Math.ceil(evo.count / spots.length)) * (spots.length > 1 ? 0.72 : 1);
+      const a = turn + i * 2.39996;
+      const x0 = player.x + (i - (evo.count - 1) / 2) * 3;
+      castAdd(state, tools, { kind: 'arrow', weapon: 'firefly', t0: state.t + i * evo.gap, x: x0, y: player.y - 18, x0, y0: player.y - 18, x1: spot.x + Math.cos(a) * far, y1: spot.y + Math.sin(a) * far * 0.86, k: 0, z: 0, r, damage });
+    }
+    castStart(state, 'arrow', player.x, player.y - 18, { n: evo.count });
+  },
+  // 혜성: 하늘에서 비스듬히 떨어져 터진다
+  meteor(state, tools, level, dt) {
+    const evo = evoSpec(state, 'meteor');
+    const fx = tools.meteor || (tools.meteor = { cd: 0.8, side: 1 });
+    const spot = armAim(state, tools, fx, dt, 'meteor', evo.every, evo.look, 110, 0.2);
+    if (!spot) return;
+    fx.side = -fx.side;
+    const a = Math.PI / 2 + fx.side * (0.62 + state.rng.range(-0.14, 0.14)); // 늘 위에서 아래로
+    const area = tlArea(state, 'meteor');
+    const base = tlDamage(state, 'meteor', PIO_WEAPONS.meteor.damage);
+    castAdd(state, tools, {
+      kind: 'comet', weapon: 'meteor', x: spot.x - Math.cos(a) * evo.from, y: spot.y - Math.sin(a) * evo.from, tx: spot.x, ty: spot.y, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.from, from: evo.from,
+      r: evo.r * area, boomR: evo.boom * area, burnR: evo.burnR * area, hits: new Set(), bossAt: state.t + 99, damage: base * evo.hit, boom: base * evo.boomHit, burn: base * evo.burnHit,
+    });
+    castStart(state, 'comet', spot.x, spot.y, { a });
+  },
+  // 섬광포: 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라온다
+  split(state, tools, level, dt) {
+    const evo = evoSpec(state, 'split');
+    const fx = tools.beam || (tools.beam = { cd: 0.9, side: 1 });
+    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80);
+    if (!spot) return;
+    const { player } = state;
+    fx.side = -fx.side;
+    const area = tlArea(state, 'split');
+    const at = state.t + evo.charge;
+    castAdd(state, tools, {
+      kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: Math.atan2(spot.y - player.y + 14, spot.x - player.x), side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
+      len: evo.len * metaMult(state, 'pioRange'), half: evo.half * area * (1 + 0.15 * metaAdd(state, 'pioExtra')), damage: tlDamage(state, 'split', PLAYER.shotDamage) * evo.hit,
+    });
+    castStart(state, 'beam', player.x, player.y);
+  },
+  // 초신성: 빛을 빨아들였다가 내 둘레에서 터진다
+  scatter(state, tools, level, dt) {
+    const evo = evoSpec(state, 'scatter');
+    const fx = tools.scatter || (tools.scatter = { cd: 0.5, list: [] });
+    fx.list.length = 0;
+    if (!armAim(state, tools, fx, dt, 'scatter', evo.every, evo.look, 90)) return;
+    const { player } = state;
+    const area = tlArea(state, 'scatter');
+    castAdd(state, tools, {
+      kind: 'nova', weapon: 'scatter', x: player.x, y: player.y - 8, a: state.rng.range(0, TL_TAU), at: state.t + evo.charge, hit: false, r: evo.r * Math.sqrt(area), rayLen: evo.rayLen, rayHalf: evo.rayHalf * area,
+      damage: armHit(state, 'scatter', level, evo.hit), rayDamage: armHit(state, 'scatter', level, evo.rayHit),
+    });
+    castStart(state, 'nova', player.x, player.y);
+  },
+  // 연꽃: 떼 밑에서 핀다. 실로 두른 자리에서는 그 안을 채우는 큰 연꽃이 핀다(thread.js)
+  blaze(state, tools, level, dt) {
+    const evo = evoSpec(state, 'blaze');
+    const fx = tools.blaze || (tools.blaze = { cd: 0.9 });
+    const area = Math.sqrt(tlArea(state, 'blaze'));
+    const bloom = (x, y, r, at) => {
+      castAdd(state, tools, {
+        kind: 'lotus', weapon: 'blaze', x: Math.round(x), y: Math.round(y), x0: state.player.x, y0: state.player.y - 14, at, openAt: at + evo.open, r, petalR: evo.petalR * area, a: state.rng.range(0, TL_TAU), n: 0,
+        damage: armHit(state, 'blaze', level, evo.hit), petalDamage: armHit(state, 'blaze', level, evo.petalHit), fieldDamage: armHit(state, 'blaze', level, TOOL_SPEC.blaze.tick),
+      });
+      castStart(state, 'lotus', x, y);
+    };
+    if (state.thread) {
+      for (const ring of state.thread.loops) {
+        if (ring.garden) continue;
+        ring.garden = true;
+        bloom(ring.cx, ring.cy, clamp(ring.r, 70, 190), state.t);
+      }
+    }
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const r = evo.r * area * metaMult(state, 'daolField');
+    const spots = [];
+    for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
+      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
+      if (!spot) break;
+      spots.push(spot);
+    }
+    if (!spots.length) {
+      fx.cd = 0.2;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'blaze');
+    spots.forEach((spot, i) => bloom(spot.x, spot.y, r, state.t + TOOL_SPEC.blaze.fly + i * 0.18));
+  },
+  // 만천화우: 침이 비처럼 쏟아진다
+  needle(state, tools, level, dt) {
+    const evo = evoSpec(state, 'needle');
+    const fx = tools.needle || (tools.needle = { cd: 0.5, list: [], seams: [] });
+    fx.list.length = 0;
+    fx.seams.length = 0;
+    const area = Math.sqrt(tlArea(state, 'needle'));
+    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
+      damage: armHit(state, 'needle', level, evo.hit), burstDamage: armHit(state, 'needle', level, evo.burstHit),
+    });
+    castStart(state, 'rain', spot.x, spot.y);
+  },
+});
+
+// 큰 적만 조금 덜, 작은 적은 안으로 끌려간다. swirl = 끌려가며 도는 힘
+function armPull(state, x, y, r, force, swirl, dt, core = 12) {
+  for (const enemy of state.grid.query(x, y, r + 30, armNear)) {
+    if (!tlLive(enemy) || enemy.midboss) continue;
+    const dx = x - enemy.x;
+    const dy = y - enemy.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > r || d < core) continue;
+    const k = (armHeavy(enemy) ? 0.28 : 1) * dt;
+    const go = Math.min(d - core, force * k * (0.6 + 0.6 * (1 - d / r)));
+    const side = swirl * k * clamp(1.2 - d / r, 0.2, 1);
+    enemy.x += (dx / d) * go - (dy / d) * side;
+    enemy.y += (dy / d) * go + (dx / d) * side;
+  }
+}
+
+const ARM_STEP = Object.freeze({
+  // 금 → 한 칼(모두 멈춘다) → 그 줄이 터진다
+  cut(state, tools, item) {
+    const evo = evoSpec(state, 'swatter');
+    const x0 = item.x - (Math.cos(item.a) * item.len) / 2;
+    const y0 = item.y - (Math.sin(item.a) * item.len) / 2;
+    if (item.n === 0 && state.t >= item.at) {
+      item.n = 1;
+      const hits = castLine(state, x0, y0, item.a, item.len, item.half, item.damage, 'swatter', { stun: evo.stun, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.half, hits, { a: item.a, power: 1.2, len: item.len });
+    }
+    if (item.n === 1 && state.t >= item.at2) {
+      item.n = 2;
+      const hits = castLine(state, x0, y0, item.a, item.len, item.half * 1.25, item.damage2, 'swatter', { push: evo.push, toss: evo.toss, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.half * 1.25, hits, { a: item.a, power: 1.8, len: item.len, second: true });
+    }
+    return state.t > item.at2 + 0.36;
+  },
+  tide(state, tools, item, dt) {
+    const evo = evoSpec(state, 'spray');
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
+    item.left -= evo.speed * dt;
+    if (state.phase !== 'playing') return item.left <= 0;
+    const cos = Math.cos(item.a);
+    const sin = Math.sin(item.a);
+    const lag = evo.lag * (item.half / evo.half);
+    let fresh = 0;
+    tlFront(state, item, item.half, lag, evo.band, enemy => {
+      if (!enemy.midboss) { // 물결에 실려 간다
+        const go = evo.speed * evo.carry * (armHeavy(enemy) ? 0.3 : 1) * dt;
+        enemy.x += cos * go;
+        enemy.y += sin * go;
+      }
+      if (item.hits.has(enemy.id)) return;
+      item.hits.add(enemy.id);
+      fresh++;
+      if (damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'spray', cos, sin, 0)) return;
+      tlPush(enemy, cos, sin, evo.push);
+      tlToss(state, enemy, evo.toss, 0.4);
+    });
+    if (!item.boss && tlFrontBoss(state, item, item.half, lag, evo.band)) {
+      item.boss = true;
+      fresh++;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'spray');
+    }
+    // 떼를 덮치는 순간마다 한 번 알린다(소리 · 물보라)
+    if (fresh >= 3 && state.t > (item.crashAt || 0)) {
+      item.crashAt = state.t + 0.16;
+      castHit(state, item, item.x, item.y, item.half, fresh, { a: item.a, power: 1.3 });
+    }
+    return item.left <= 0;
+  },
+  smite(state, tools, item) {
+    const evo = evoSpec(state, 'flail');
+    if (item.n === 0 && state.t >= item.at) {
+      item.n = 1;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.9 });
+    }
+    if (item.n === 1 && state.t >= item.at + evo.second) {
+      item.n = 2;
+      const hits = castArea(state, item.x, item.y, item.r2, item.r2 * 0.84, item.damage2, 'flail', { push: evo.push * 0.8, light: evo.bonus });
+      castHit(state, item, item.x, item.y, item.r2, hits, { power: 0.9, second: true });
+    }
+    return state.t > item.at + 0.5;
+  },
+  // 울부짖으면 소리가 퍼지고(toll), 멈춘 떼를 발톱이 할퀸다(claw)
+  tiger(state, tools, item) {
+    const evo = evoSpec(state, 'gong');
+    const { player } = state;
+    item.x = player.x;
+    item.y = player.y;
+    if (!item.hit && state.t >= item.at) {
+      item.hit = true;
+      const area = tlArea(state, 'gong');
+      castAdd(state, tools, { kind: 'toll', weapon: 'gong', x: item.x, y: item.y - 10, r: 24, max: evo.radius * Math.sqrt(area), damage: item.damage, hits: new Set(), boss: false });
+      castHit(state, item, item.x, item.y - 50, 70, 0, { power: 1.5 });
+      const spots = [];
+      for (let i = 0; i < evo.claws; i++) {
+        const spot = tlCrowd(state, player.x, player.y, evo.clawLook, evo.clawR * 0.9, spots) || spots[0];
+        if (!spot) break;
+        spots.push(spot);
+        const a = Math.atan2(spot.y - player.y, spot.x - player.x) + Math.PI / 2 + (i % 2 ? -0.55 : 0.55);
+        castAdd(state, tools, { kind: 'claw', weapon: 'gong', x: spot.x + (i ? state.rng.range(-12, 12) : 0), y: spot.y, a, at: state.t + evo.clawAt + i * evo.clawGap, r: evo.clawR * area, hit: false, damage: item.clawDamage });
+      }
+    }
+    return state.t > item.at + 0.6;
+  },
+  toll(state, tools, item, dt) {
+    const evo = evoSpec(state, 'gong');
+    item.r = Math.min(item.max, item.r + evo.speed * dt);
+    for (const enemy of state.grid.query(item.x, item.y, item.r + 50, armNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > item.r + enemy.radius * 0.6) continue;
+      item.hits.add(enemy.id);
+      if (damageEnemy(state, enemy, item.damage, 'gong', dx / d, dy / d, 0)) continue;
+      tlPush(enemy, dx / d, dy / d, evo.push * (1 - 0.6 * (d / item.max)));
+      tlStun(enemy, evo.stun);
+    }
+    if (!item.boss && tlHitBoss(state, item.x, item.y, item.r, item.damage, 'gong')) item.boss = true;
+    return item.r >= item.max;
+  },
+  claw(state, tools, item) {
+    if (!item.hit && state.t >= item.at) {
+      const evo = evoSpec(state, 'gong');
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'gong', { push: evo.push, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.2 });
+    }
+    return state.t > item.at + 0.42;
+  },
+  hole(state, tools, item, dt) {
+    const evo = evoSpec(state, 'bubble');
+    if (state.phase !== 'playing') return false;
+    const grown = clamp((state.t - item.t0) / evo.grow, 0, 1);
+    armPull(state, item.x, item.y, item.pull * grown, evo.force, evo.spin, dt);
+    if (state.t < item.at) return false;
+    item.cd -= dt;
+    if (item.cd <= 0) {
+      item.cd += evo.tick * tlPace(state, 'bubble');
+      for (const enemy of state.grid.query(item.x, item.y, item.core + 60, armNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), item.x, item.y) > (item.core + enemy.radius) ** 2) continue;
+        damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hole', 0, 0, 0);
+      }
+      tlHitBoss(state, item.x, item.y, item.core + 20, item.damage * evo.boss, 'hole');
+    }
+    if (state.t < item.until) return false;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.boom, 'bubble', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 2 });
+    return true;
+  },
+  arrow(state, tools, item) {
+    if (state.t < item.t0) return false;
+    const evo = evoSpec(state, 'firefly');
+    item.k = clamp((state.t - item.t0) / evo.rise, 0, 1);
+    item.x = lerp(item.x0, item.x1, item.k);
+    item.y = lerp(item.y0, item.y1, item.k);
+    item.z = evo.high * 4 * item.k * (1 - item.k);
+    if (item.k < 1 || state.phase !== 'playing') return false;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'firefly', { push: evo.push, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
+    return true;
+  },
+  comet(state, tools, item, dt) {
+    const evo = evoSpec(state, 'meteor');
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
+    item.left -= evo.speed * dt;
+    if (state.phase !== 'playing') return false;
+    if (item.left < evo.low) tlSweepHits(state, item, item.r, item.damage, 'meteor', 0, 9, evo.push);
+    if (item.left > 0) return false;
+    const hits = castArea(state, item.tx, item.ty, item.boomR, item.boomR * 0.88, item.boom, 'meteor', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.tx, item.ty, item.boomR, hits, { power: 2 });
+    const turn = state.rng.range(0, TL_TAU);
+    for (let i = 0; i < evo.burns; i++) {
+      const a = turn + (i / Math.max(1, evo.burns - 1)) * TL_TAU;
+      const far = i ? item.boomR * 0.62 : 0;
+      castAdd(state, tools, { kind: 'scorch', weapon: 'meteor', x: item.tx + Math.cos(a) * far, y: item.ty + Math.sin(a) * far * 0.86, r: item.burnR, until: state.t + evo.burn * gearMult(state, 'duration') * (i ? 0.8 + 0.1 * (i % 3) : 1), cd: 0.12 + i * 0.05, damage: item.burn });
+    }
+    return true;
+  },
+  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', evoSpec(state, 'meteor').tick),
+  beam(state, tools, item, dt) {
+    const evo = evoSpec(state, 'split');
+    const { player } = state;
+    item.x = player.x;
+    item.y = player.y - 14;
+    if (state.phase !== 'playing') return false;
+    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
+      const near = tlNearest(state, player.x, player.y, evo.look);
+      if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) - item.a), -1.6 * dt, 1.6 * dt));
+      return false;
+    }
+    if (!item.lit) {
+      item.lit = true;
+      item.a -= item.side * evo.sweep * 0.5;
+      castHit(state, item, item.x + Math.cos(item.a) * 60, item.y + Math.sin(item.a) * 60, item.half, 0, { a: item.a, power: 1.4 });
+    }
+    item.a = wrapAngle(item.a + ((item.side * evo.sweep) / Math.max(0.1, item.until - item.at)) * dt);
+    item.cd -= dt;
+    if (item.cd <= 0) {
+      item.cd += evo.tick * tlPace(state, 'split');
+      castLine(state, item.x, item.y, item.a, item.len, item.half, item.damage, 'pillar', { push: evo.push, boss: evo.boss });
+    }
+    return state.t >= item.until;
+  },
+  nova(state, tools, item) {
+    const evo = evoSpec(state, 'scatter');
+    const { player } = state;
+    if (!item.hit) {
+      item.x = player.x;
+      item.y = player.y - 8;
+      if (state.t < item.at || state.phase !== 'playing') return false;
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.92, item.damage, 'scatter', { push: evo.push, stun: evo.stun, toss: evo.toss, boss: evo.boss });
+      for (let i = 0; i < evo.rays; i++) castLine(state, item.x, item.y, item.a + (i / evo.rays) * TL_TAU, item.rayLen, item.rayHalf, item.rayDamage, 'scatter', { push: evo.push * 0.5, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 2 });
+    }
+    return state.t > item.at + 0.5;
+  },
+  // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
+  lotus(state, tools, item, dt) {
+    const evo = evoSpec(state, 'blaze');
+    if (state.t < item.at || state.phase !== 'playing') return false;
+    if (item.n === 0) {
+      item.n = 1;
+      castArea(state, item.x, item.y, item.r, item.r * 0.9, item.fieldDamage * 2, 'field', { stun: evo.stun });
+    }
+    if (state.t < item.openAt) {
+      armPull(state, item.x, item.y, item.r * 1.25, evo.drag, 40, dt, 20);
+      return false;
+    }
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'petal', { push: evo.push, toss: evo.toss, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.7 });
+    castAdd(state, tools, { kind: 'petals', weapon: 'blaze', x: item.x, y: item.y, a: item.a, k: 0, from: item.r * 0.5, to: item.r * 0.5 + evo.petalFar, r: item.petalR, hits: new Set(), boss: false, damage: item.petalDamage });
+    castAdd(state, tools, { kind: 'embers', weapon: 'blaze', x: item.x, y: item.y, r: item.r * 0.86, until: state.t + evo.time * gearMult(state, 'duration'), cd: TOOL_SPEC.blaze.tick, damage: item.fieldDamage, big: TOOL_SPEC.blaze.boss });
+    return true;
+  },
+  // 꽃잎 여덟 장이 한 줄씩 날아간다
+  petals(state, tools, item, dt) {
+    const evo = evoSpec(state, 'blaze');
+    if (state.phase !== 'playing') return false;
+    const from = lerp(item.from, item.to, item.k);
+    item.k = Math.min(1, item.k + dt / evo.petalFor);
+    const to = lerp(item.from, item.to, item.k);
+    const boss = tlBoss(state);
+    for (const enemy of state.grid.query(item.x, item.y, to + item.r + 40, armNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < from - item.r || d > to + item.r) continue;
+      const step = TL_TAU / evo.petals;
+      const off = Math.abs(wrapAngle(Math.atan2(dy, dx) - item.a - Math.round((Math.atan2(dy, dx) - item.a) / step) * step)) * d;
+      if (off > item.r + enemy.radius * 0.7) continue;
+      item.hits.add(enemy.id);
+      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'petal', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
+    }
+    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < boss.radius + item.r) {
+      item.boss = true;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'petal');
+    }
+    return item.k >= 1;
+  },
+  embers: (state, tools, item, dt) => castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep'),
+  rain(state, tools, item) {
+    const evo = evoSpec(state, 'needle');
+    if (state.phase !== 'playing') return false;
+    while (item.i < item.n && state.t >= item.at + (item.i / item.n) * evo.span) {
+      item.i += 1;
+      // 셋 가운데 둘은 떼 속의 적을 겨누고, 하나는 아무 데나
+      const near = state.grid.query(item.x, item.y, item.r, armNear).filter(enemy => tlLive(enemy) && dist2(enemy.x, enemy.y, item.x, item.y) < item.r ** 2);
+      const aim = item.i % 3 && near.length ? near[Math.floor(state.rng.range(0, near.length - 0.001))] : null;
+      const a = state.rng.range(0, TL_TAU);
+      const far = Math.sqrt(state.rng.range(0, 1)) * item.r * 0.92;
+      const x = aim ? aim.x + state.rng.range(-9, 9) : item.x + Math.cos(a) * far;
+      const y = aim ? aim.y + state.rng.range(-7, 7) : item.y + Math.sin(a) * far * 0.88;
+      item.drops.push({ x, y, at: state.t, tilt: state.rng.range(-0.16, 0.16) });
+      tlBlast(state, x, y, item.dropR, item.damage, 'needle', 20, x, y, null, evo.boss);
+      if (item.i % 4 === 1) castHit(state, { kind: 'drop', weapon: 'needle' }, x, y, item.dropR, 1, { power: 0.4 });
+    }
+    if (!item.burst && state.t >= item.burstAt) {
+      item.burst = true;
+      const hits = castArea(state, item.x, item.y, item.r * 1.08, item.r, item.burstDamage, 'needle', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.7 });
+    }
+    return state.t > item.burstAt + 0.4;
+  },
+});
+
+// ── src/core/evoTools.js ──
+// 늘 떠 있는 진화 무기의 움직임(수치 kit.js EVO_SPEC, 이름 KIT_EVOLVED): 용 · 태풍 · 천검 · 행성, 그리고 월광과 화산.
+// 한 방짜리(일섬 · 해일 · 천벌 …)는 armory.js, 캐릭터 무기는 charTools.js.
+// v0.31 오너 테스트 #10: "그 무기에 속성만 입힌 것 같아. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼."
+// → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
+// 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
+
+
+
+
+
+
+
+
+const evoNear = [];
+// 5단계 피해 × 진화 한 방(EVO_SPEC.hit)
+const evoDamage = (state, id, base, hit) => tlDamage(state, id, base) * hit;
+
+// ── 매 틱: 진화한 무기마다 하나 ──
+const EVO_RUN = Object.freeze({
+  coil: (state, tools, level, dt) => evoDragon(state, tools, level, dt),
+  top: (state, tools, level, dt) => evoStorm(state, tools, level, dt),
+  // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
+  boomerang(state, tools, level, dt) {
+    const evo = evoSpec(state, 'boomerang');
+    const fx = tools.boomerang;
+    fx.list.length = 0;
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * 1.3);
+    if (!spot) {
+      fx.cd = 0.2;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'boomerang');
+    fx.side = fx.side === 1 ? -1 : 1;
+    const area = tlArea(state, 'boomerang');
+    castAdd(state, tools, {
+      kind: 'moon', weapon: 'boomerang', x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a: Math.atan2(spot.y - player.y, spot.x - player.x), side: fx.side, t: 0, far: evo.far * Math.sqrt(area), back: false, v: 0, vx: 0, vy: 0,
+      r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'boomerang', tlLevel(TOOL_SPEC.boomerang.damage, level), evo.hit),
+    });
+    castStart(state, 'moon', player.x, player.y);
+  },
+  // 천검: 칼들이 내 둘레를 돌며 커졌다 작아진다. 가장 커진 순간 사방으로 뻗어 나간다(thrust)
+  hoop(state, tools, level, dt) {
+    const evo = evoSpec(state, 'hoop');
+    const fx = tools.hoop;
+    fx.list.length = 0;
+    const { player } = state;
+    const ring = fx.ring || (fx.ring = { id: ++tools.seq, t: 0, r: evo.min, a: 0, x: player.x, y: player.y, turn: 0 });
+    const area = tlArea(state, 'hoop');
+    ring.t += dt / tlPace(state, 'hoop');
+    ring.a = wrapAngle(ring.a + evo.spin * dt);
+    ring.x = player.x;
+    ring.y = player.y - 8;
+    ring.r = (evo.min + (evo.max - evo.min) * (0.5 - 0.5 * Math.cos((ring.t * TL_TAU) / evo.breath))) * Math.sqrt(area);
+    if (state.phase !== 'playing') return;
+    const base = tlLevel(TOOL_SPEC.hoop.damage, level);
+    const damage = evoDamage(state, 'hoop', base, evo.hit);
+    const again = evo.again * tlPace(state, 'hoop');
+    const band = evo.band * Math.sqrt(area);
+    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + band + 50, evoNear)) {
+      if (!tlLive(enemy)) continue;
+      const dx = enemy.x - ring.x;
+      const dy = enemy.y - tlLift(enemy) - ring.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (Math.abs(d - ring.r) > band + enemy.radius * 0.8 || !tlAgain(state, enemy, ring.id, again)) continue;
+      if (!damageEnemy(state, enemy, damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
+    }
+    const boss = tlBoss(state);
+    if (boss && Math.abs(Math.hypot(boss.x - ring.x, boss.y - 30 - ring.y) - ring.r) < band + boss.radius && tlAgain(state, boss, ring.id, again)) damageBoss(state, damage * evo.boss, 'shot', 'hoop');
+    // 한 번 부풀 때마다 한 번 뻗는다
+    const turn = Math.floor(ring.t / evo.breath + 0.5);
+    if (turn <= ring.turn) return;
+    ring.turn = turn;
+    if (!tlNearest(state, player.x, player.y, ring.r + evo.thrust + 40)) return;
+    castAdd(state, tools, { kind: 'thrust', weapon: 'hoop', x: ring.x, y: ring.y, a: ring.a, r: ring.r, to: ring.r + evo.thrust * Math.sqrt(area), k: 0, hits: new Set(), boss: false, struck: 0, damage: evoDamage(state, 'hoop', base, evo.thrustHit) });
+    castStart(state, 'thrust', ring.x, ring.y);
+  },
+  // 화산: 걷는 길에 분화구가 생긴다
+  landmine(state, tools, level, dt) {
+    const evo = evoSpec(state, 'landmine');
+    const fx = tools.landmine;
+    fx.list.length = 0;
+    fx.cd = Math.max(0, fx.cd - dt);
+    const { player } = state;
+    if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
+    const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
+    if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
+    castFire(state, fx, evo.every, 'landmine');
+    if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
+    const area = tlArea(state, 'landmine');
+    const base = tlLevel(TOOL_SPEC.landmine.damage, level);
+    castAdd(state, tools, {
+      kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
+      r: evo.r * area, bombR: evo.bombR * area, damage: evoDamage(state, 'landmine', base, evo.hit), bombDamage: evoDamage(state, 'landmine', base, evo.bombHit),
+    });
+    castStart(state, 'vent', player.x, player.y);
+  },
+  // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
+  orbit(state, tools, level, dt) {
+    const evo = evoSpec(state, 'orbit');
+    const { player } = state;
+    if (state.orbiters) state.orbiters.length = 0;
+    const sky = tools.sky || (tools.sky = { a: 0, list: [] });
+    const count = 2 + forgeMore(state, 'orbit');
+    while (sky.list.length < count) sky.list.push({ id: ++tools.seq, x: player.x, y: player.y, r: evo.r, ring: sky.list.length % 2 === 1 });
+    if (sky.list.length > count) sky.list.length = count;
+    const area = tlArea(state, 'orbit');
+    sky.a = wrapAngle(sky.a + evo.spin * dt);
+    const damage = evoDamage(state, 'orbit', tlLevel(PIO_WEAPONS.orbit.damage, level), evo.hit);
+    const again = evo.again * tlPace(state, 'orbit');
+    sky.list.forEach((orb, i) => {
+      const a = sky.a + (i / sky.list.length) * TL_TAU;
+      orb.a = a;
+      const far = evo.far * (0.5 + 0.5 * area);
+      orb.x = player.x + Math.cos(a) * far;
+      orb.y = player.y - 14 + Math.sin(a) * far;
+      orb.r = evo.r * area;
+      if (state.phase !== 'playing') return;
+      for (const enemy of state.grid.query(orb.x, orb.y, orb.r + 50, evoNear)) {
+        if (!tlLive(enemy)) continue;
+        const dx = enemy.x - orb.x;
+        const dy = enemy.y - tlLift(enemy) - orb.y;
+        if (dx * dx + dy * dy > (orb.r + enemy.radius) ** 2 || !tlAgain(state, enemy, orb.id, again)) continue;
+        // 도는 쪽 앞으로 쳐 낸다
+        const hx = Math.cos(a) * 0.6 - Math.sin(a) * 0.8;
+        const hy = Math.sin(a) * 0.6 + Math.cos(a) * 0.8;
+        if (!damageEnemy(state, enemy, damage, 'orbit', hx, hy, 0)) tlPush(enemy, hx, hy, evo.push);
+      }
+      const boss = tlBoss(state);
+      if (boss && dist2(boss.x, boss.y - 30, orb.x, orb.y) < (orb.r + boss.radius) ** 2 && tlAgain(state, boss, orb.id, again)) damageBoss(state, damage, 'shot', 'orbit');
+    });
+  },
+});
+
+// ── 용 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
+function evoDragon(state, tools, level, dt) {
+  const evo = evoSpec(state, 'coil');
+  const fx = tools.coil;
+  const { player } = state;
+  const d = fx.dragon || (fx.dragon = { id: ++tools.seq, x: player.x, y: player.y - 70, a: 0, path: [], seg: [], breath: 0, cd: 1.1, tick: 0, pickAt: 0, tx: player.x, ty: player.y, busy: false });
+  const live = state.phase === 'playing';
+  if (state.t >= d.pickAt) {
+    d.pickAt = state.t + 0.35;
+    const spot = tlCrowd(state, player.x, player.y, evo.look, 64);
+    d.busy = Boolean(spot);
+    if (spot) {
+      d.tx = spot.x;
+      d.ty = spot.y;
+    }
+  }
+  if (!d.busy) { // 적이 없으면 내 둘레를 돈다
+    const a = state.t * 1.9;
+    d.tx = player.x + Math.cos(a) * 116;
+    d.ty = player.y - 24 + Math.sin(a) * 92;
+  }
+  const away = dist2(d.x, d.y, player.x, player.y);
+  const far = away > evo.leash ** 2;
+  if (away > 700 ** 2) { // 되부름 · 순간이동 뒤에는 곁에서 다시 시작한다
+    d.x = player.x;
+    d.y = player.y - 70;
+    d.path.length = 0;
+  }
+  // 과녁을 지나치면 그대로 조금 더 날다가 크게 돌아온다(코앞에서는 덜 꺾는다)
+  const close = !far && dist2(d.x, d.y, d.tx, d.ty) < 50 ** 2;
+  const want = far ? Math.atan2(player.y - d.y, player.x - d.x) : Math.atan2(d.ty - d.y, d.tx - d.x);
+  const turn = evo.turn * (far ? 1.6 : close ? 0.2 : 1) * dt;
+  d.a = wrapAngle(d.a + clamp(wrapAngle(want - d.a), -turn, turn));
+  const v = evo.speed * (far ? 1.45 : d.breath > 0 ? 0.62 : 1);
+  d.x += Math.cos(d.a) * v * dt;
+  d.y += Math.sin(d.a) * v * dt;
+  // 5.5px마다 지나온 길을 적는다: 빠르기가 달라져도 마디 사이가 벌어지지 않는다
+  const { path } = d;
+  const n = path.length;
+  if (!n || dist2(path[n - 2], path[n - 1], d.x, d.y) >= 5.5 ** 2) path.push(d.x, d.y);
+  if (path.length > (evo.seg * evo.step + 90) * 2) path.splice(0, 160);
+  const last = path.length / 2 - 1;
+  for (let i = 0; i < evo.seg; i++) {
+    const at = Math.max(0, last - i * evo.step) * 2;
+    const seg = d.seg[i] || (d.seg[i] = { x: d.x, y: d.y });
+    seg.x = i ? path[at] : d.x;
+    seg.y = i ? path[at + 1] : d.y;
+  }
+  if (!live) return;
+  const base = tlLevel(TOOL_SPEC.coil.damage, level);
+  const damage = evoDamage(state, 'coil', base, evo.hit);
+  const area = tlArea(state, 'coil');
+  const again = evo.again * tlPace(state, 'coil');
+  const r = evo.r * area;
+  for (const seg of d.seg) {
+    for (const enemy of state.grid.query(seg.x, seg.y, r + 40, evoNear)) {
+      if (!tlLive(enemy)) continue;
+      const dx = enemy.x - seg.x;
+      const dy = enemy.y - tlLift(enemy) - seg.y;
+      if (dx * dx + dy * dy > (r + enemy.radius) ** 2 || !tlAgain(state, enemy, d.id, again)) continue;
+      const q = Math.hypot(dx, dy) || 1;
+      damageEnemy(state, enemy, damage, 'dragon', dx / q, dy / q, enemy.midboss || enemy.elite ? 0 : 5);
+    }
+  }
+  const boss = tlBoss(state);
+  if (boss && d.seg.some(seg => dist2(boss.x, boss.y - 30, seg.x, seg.y) < (r + boss.radius) ** 2) && tlAgain(state, boss, d.id, again)) damageBoss(state, damage, 'shot', 'dragon');
+  // 숨결: 머리 앞에 적이 있을 때만
+  const range = evo.range * area;
+  const inCone = (x, y, pad) => {
+    const dx = x - d.x;
+    const dy = y - d.y;
+    const q = Math.hypot(dx, dy) || 1;
+    return q < range + pad && Math.abs(wrapAngle(Math.atan2(dy, dx) - d.a)) < evo.half + Math.min(1.1, pad / q);
+  };
+  if (d.breath > 0) {
+    d.breath -= dt;
+    d.tick -= dt;
+    if (d.tick > 0) return;
+    d.tick += evo.tick;
+    const fire = evoDamage(state, 'coil', base, evo.breathHit);
+    for (const enemy of state.grid.query(d.x, d.y, range + 40, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y - tlLift(enemy), enemy.radius)) damageEnemy(state, enemy, fire, 'breath', 0, 0, 0);
+    if (boss && inCone(boss.x, boss.y - 30, boss.radius)) damageBoss(state, fire, 'shot', 'breath');
+    return;
+  }
+  d.cd -= dt;
+  if (d.cd > 0) return;
+  let ahead = Boolean(boss) && inCone(boss.x, boss.y - 30, boss.radius);
+  if (!ahead) for (const enemy of state.grid.query(d.x, d.y, range * 0.8, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y, enemy.radius)) { ahead = true; break; }
+  if (!ahead) return;
+  d.breath = evo.breath;
+  d.tick = 0;
+  d.cd = evo.every * tlPace(state, 'coil');
+  castStart(state, 'breath', d.x, d.y, { a: d.a });
+}
+
+// ── 태풍 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
+function evoStorm(state, tools, level, dt) {
+  const evo = evoSpec(state, 'top');
+  const fx = tools.top;
+  fx.list.length = 0;
+  const { player } = state;
+  const s = fx.storm || (fx.storm = { id: ++tools.seq, x: player.x + 40, y: player.y - 20, vx: 0, vy: 0, tx: player.x, ty: player.y, pickAt: 0, tick: 0, core: evo.core, pull: evo.pull });
+  const area = tlArea(state, 'top');
+  s.core = evo.core * area;
+  s.pull = evo.pull * area;
+  if (state.t >= s.pickAt) {
+    s.pickAt = state.t + 0.3;
+    const spot = tlCrowd(state, player.x, player.y, evo.look, s.pull * 0.8);
+    const a = state.t * 0.8;
+    s.tx = spot ? spot.x : player.x + Math.cos(a) * 90;
+    s.ty = spot ? spot.y : player.y + Math.sin(a) * 70;
+  }
+  const away = dist2(s.x, s.y, player.x, player.y);
+  const dx = s.tx - s.x;
+  const dy = s.ty - s.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const v = Math.min(evo.speed * (away > 330 ** 2 ? 3.4 : 1), d * 4);
+  const ease = Math.min(1, 5 * dt);
+  s.vx += ((dx / d) * v - s.vx) * ease;
+  s.vy += ((dy / d) * v - s.vy) * ease;
+  s.x += s.vx * dt;
+  s.y += s.vy * dt;
+  if (state.phase !== 'playing') return;
+  s.tick -= dt;
+  const bite = s.tick <= 0;
+  if (bite) s.tick += evo.tick * tlPace(state, 'top');
+  const damage = evoDamage(state, 'top', tlLevel(TOOL_SPEC.top.damage, level), evo.hit);
+  for (const enemy of state.grid.query(s.x, s.y, s.pull + 40, evoNear)) {
+    if (!tlLive(enemy)) continue;
+    const ex = s.x - enemy.x;
+    const ey = s.y - (enemy.y - tlLift(enemy));
+    const q = Math.hypot(ex, ey) || 1;
+    if (q > s.pull + enemy.radius * 0.4) continue;
+    if (!enemy.midboss) {
+      const heavy = enemy.elite || enemy.radius > 18 ? 0.28 : 1;
+      const k = evo.force * heavy * dt * (0.55 + 0.45 * (1 - q / s.pull));
+      const spin = evo.spin * heavy * dt * clamp(1.15 - q / s.pull, 0, 1);
+      if (q > 24) {
+        enemy.x += (ex / q) * Math.min(q - 20, k);
+        enemy.y += (ey / q) * Math.min(q - 20, k);
+      }
+      enemy.x -= (ey / q) * spin;
+      enemy.y += (ex / q) * spin;
+      if (q < s.core * 0.9) tlToss(state, enemy, evo.toss * (0.6 + 0.4 * ((enemy.id % 5) / 4)), 0.62);
+    }
+    if (bite && q < s.core * 1.12 + enemy.radius) damageEnemy(state, enemy, tlBig(enemy) ? damage * evo.boss : damage, 'storm', 0, 0, 0);
+  }
+  if (bite) tlHitBoss(state, s.x, s.y, s.core, damage * evo.boss, 'storm');
+}
+
+// ── 나타났다 사라지는 것들: 매 틱 움직인다. true = 끝 ──
+const EVO_STEP = Object.freeze({
+  moon(state, tools, item, dt) {
+    const evo = evoSpec(state, 'boomerang');
+    const { player } = state;
+    const px = item.x;
+    const py = item.y;
+    item.t += dt;
+    if (!item.back) {
+      const k = Math.min(1, item.t / evo.out);
+      const out = item.far * (1 - (1 - k) ** 2);
+      const bend = Math.sin(k * Math.PI * 0.5) * 54 * item.side;
+      item.x = item.ox + Math.cos(item.a) * out - Math.sin(item.a) * bend;
+      item.y = item.oy + Math.sin(item.a) * out + Math.cos(item.a) * bend;
+      if (k >= 1) {
+        item.back = true;
+        item.v = 140;
+        item.bossAt = -9;
+        item.hits.clear();
+      }
+    } else {
+      item.v = Math.min(800, item.v + 1500 * dt);
+      const dx = player.x - item.x;
+      const dy = player.y - 14 - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 26 || item.t > 5) return true;
+      item.x += (dx / d) * Math.min(d, item.v * dt);
+      item.y += (dy / d) * Math.min(d, item.v * dt);
+    }
+    if (dt > 0) {
+      item.vx = (item.x - px) / dt;
+      item.vy = (item.y - py) / dt;
+    }
+    tlSweepHits(state, item, item.r, item.damage, 'boomerang', 0, 9, evo.push, evo.boss);
+    return false;
+  },
+  vent(state, tools, item) {
+    const evo = evoSpec(state, 'landmine');
+    if (item.goneAt) return state.t >= item.goneAt;
+    if (state.phase !== 'playing' || state.t < item.armAt || (state.t < item.holdAt && !tlNearest(state, item.x, item.y, evo.near)) || !castTurn(state, tools)) return false;
+    item.boomAt = state.t;
+    item.goneAt = state.t + evo.span + 0.5;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.88, item.damage, 'landmine', { push: evo.push, toss: evo.toss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 1.6 });
+    const turn = state.rng.range(0, TL_TAU);
+    for (let i = 0; i < evo.bombs; i++) {
+      const a = turn + i * 2.39996;
+      const far = evo.from + (evo.to - evo.from) * Math.sqrt((i + 0.5) / evo.bombs);
+      const t0 = state.t + 0.06 + (i / evo.bombs) * evo.span;
+      castAdd(state, tools, { kind: 'lava', weapon: 'landmine', t0, x: item.x, y: item.y, x0: item.x, y0: item.y, x1: item.x + Math.cos(a) * far, y1: item.y + Math.sin(a) * far * 0.86, k: 0, r: item.bombR, damage: item.bombDamage });
+    }
+    return false;
+  },
+  lava(state, tools, item) {
+    item.k = clamp((state.t - item.t0) / 0.52, 0, 1);
+    item.x = lerp(item.x0, item.x1, item.k);
+    item.y = lerp(item.y0, item.y1, item.k);
+    if (item.k < 1) return false;
+    const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'landmine', 90);
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
+    return true;
+  },
+  // 뻗어 나가는 칼들: 지나간 자리의 적을 한 번씩 꿰뚫는다
+  thrust(state, tools, item, dt) {
+    const evo = evoSpec(state, 'hoop');
+    if (state.phase !== 'playing') return false;
+    const from = lerp(item.r, item.to, item.k);
+    item.k = Math.min(1, item.k + dt / evo.thrustFor);
+    const to = lerp(item.r, item.to, item.k);
+    for (const enemy of state.grid.query(item.x, item.y, to + 60, evoNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < from - 30 || d > to + 20 + enemy.radius * 0.6) continue;
+      item.hits.add(enemy.id);
+      item.struck++;
+      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push * 1.3);
+    }
+    const boss = tlBoss(state);
+    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < 40 + boss.radius) {
+      item.boss = true;
+      item.struck++;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'hoop');
+    }
+    if (!item.rang && item.k > 0.3) {
+      item.rang = true;
+      castHit(state, item, item.x, item.y, to, item.struck, { a: item.a, power: 1.4 });
+    }
+    return item.k >= 1;
+  },
+});
+
+// ── src/core/finisher.js ──
+// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떼 한가운데로 떨어진다
+// (오너 테스트 #13 "무기자체에대한 성능 외형 이펙트등도 무기강화 등을 통해 바꿀수 있게끔 하는게 좋겠고").
+// 모든 무기가 함께 쓴다: 무엇이 떨어지는지는 그림(render/finishFx.js)이 무기마다 정한다. 수치는 config META.forge.finish.
+// 잡은 수는 damage.noteHit이 draft.finish에 센다. 필살이 잡은 것(원인 'fin:무기')은 세지 않는다: 혼자 이어지지 않게
+
+
+
+
+
+const finSpec = META.forge.finish;
+
+// 매 틱: 다 찬 무기가 있으면 하나씩 떨어뜨린다. 과녁이 없으면 기다린다
+function updateFinish(state, tools) {
+  const counts = state.draft.finish;
+  for (const weapon in counts) {
+    if (counts[weapon] < finSpec.every || state.phase !== 'playing') continue;
+    const { player } = state;
+    const spot = tlCrowd(state, player.x, player.y, finSpec.look, finSpec.r * 0.8);
+    if (!spot || !castTurn(state, tools, 0.3)) return;
+    counts[weapon] = 0;
+    castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: toughUnit(state) * finSpec.hit });
+    castStart(state, 'finish', spot.x, spot.y, { weapon });
+    return;
+  }
+}
+const FIN_STEP = Object.freeze({
+  finish(state, tools, item) {
+    if (!item.hit && state.t >= item.at) {
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.84, item.damage, `fin:${item.weapon}`, { push: finSpec.push, stun: finSpec.stun, toss: finSpec.toss, share: finSpec.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 2.2 });
+    }
+    return state.t > item.at + finSpec.stay;
+  },
+});
+
+// ── src/core/tools.js ──
+// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
+// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
+// 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
+// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
+// 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
+
+
+
+
+
+
+
+
+
+
+
+
+
+const tlNear = [];
+const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
+const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
+const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
+const TL_CHAR = Object.keys(CHAR_RUN);
+
+function setupTools() {
+  return {
+    seq: 0,
+    casts: [], // 나타났다 사라지는 큰 공격(casts.js)
+    beatAt: 0, // 다음 큰 한 방이 떨어질 수 있는 시각
+    swatter: { cd: 0.5, swings: [] }, // swings { a, flip, t0, at, x, y, r, hit }
+    coil: { tick: 0.3, r: 0, pulseAt: -9, pulseK: 1, echoAt: 0 },
+    spray: { cd: 0.6, list: [] }, // { id, x, y, a, at, vx, vy, half, half0, left, run, hits }
+    top: { list: [] }, // { id, x, y, vx, vy, r, bounceAt }
+    boomerang: { cd: 0.6, list: [] }, // { id, x, y, ox, oy, a, side, t, back, v, r, hits }
+    hoop: { cd: 0.7, list: [], a: null }, // { id, x, y, vx, vy, r, until, hits }
+    flail: { cd: 0.4, balls: [] }, // { id, x, y, vx, vy, r, speed }
+    gong: { cd: 1, rings: [], second: null, roarAt: -9 }, // rings { id, x, y, r, max, damage, push, hits, scale }
+    bubble: { cd: 0.6, list: [] }, // { id, x, y, vx, vy, r, pull, at, until, holdAt(멈춰 끌어당기기 시작한 시각), popAt }
+    landmine: { cd: 0.8, list: [] }, // { id, x, y, armAt }
+  };
+}
+
+function updateTools(state, dt) {
+  if (!state.draft || (state.phase !== 'playing' && state.phase !== 'cards')) return;
+  const tools = state.tools || (state.tools = setupTools());
+  const owned = state.cards.owned;
+  tlSparkReset();
+  const bare = id => owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
+  if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
+  if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
+  if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
+  if (bare('top')) tlTop(state, tools, owned.top, dt);
+  if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
+  if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
+  if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
+  if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
+  if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
+  if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
+  for (const id of TL_CHAR) if (bare(id)) CHAR_RUN[id](state, tools, owned[id], dt);
+  for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
+  updateFinish(state, tools); // 대장간 ★5 필살
+  const { casts } = tools;
+  for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
+}
+
+// ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
+function tlSwatter(state, fx, level, dt) {
+  const spec = TOOL_SPEC.swatter;
+  const { player } = state;
+  const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
+  for (const swing of fx.swings) {
+    if (swing.hit) continue;
+    swing.x = player.x;
+    swing.y = player.y - 8;
+    swing.r = r;
+    if (state.t < swing.at) continue;
+    swing.hit = true;
+    const hits = castSector(state, swing.x, swing.y, r, swing.a, spec.half, tlDamage(state, 'swatter', tlLevel(spec.damage, level)), 'swatter', { push: spec.push, spin: swing.flip });
+    emit(state, 'toolSwat', { x: Math.round(swing.x + Math.cos(swing.a) * r * 0.6), y: Math.round(swing.y + Math.sin(swing.a) * r * 0.6), r, a: swing.a, flip: swing.flip, hits });
+  }
+  if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
+  if (!near) {
+    fx.cd = 0.12;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'swatter');
+  const first = Math.atan2(near.y - player.y, near.x - player.x);
+  const swings = tlLevel(spec.swings, level) + forgeMore(state, 'swatter');
+  fx.swings.length = 0;
+  fx.flip = -(fx.flip || -1);
+  for (let i = 0; i < swings; i++) {
+    const t0 = state.t + i * spec.gap;
+    fx.swings.push({ a: i % 2 ? first + Math.PI : first, flip: i % 2 ? -fx.flip : fx.flip, t0, at: t0 + spec.windup, x: player.x, y: player.y - 8, r, hit: false }); // 두 번째는 등 뒤
+  }
+}
+
+// ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
+function tlCoil(state, fx, level, dt) {
+  const spec = TOOL_SPEC.coil;
+  const { player } = state;
+  fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
+  const beat = scale => {
+    const damage = tlDamage(state, 'coil', tlLevel(spec.damage, level)) * scale;
+    fx.pulseAt = state.t;
+    fx.pulseK = scale;
+    const x = player.x;
+    const y = player.y - 8;
+    const hits = tlBlast(state, x, y, fx.r, damage, 'coil', spec.push, x, y, enemy => { enemy.coilUntil = state.t + spec.tick + 0.2; }); // enemies.fieldSlow
+    if (hits) emit(state, 'toolPulse', { x: Math.round(x), y: Math.round(y), r: fx.r, hits, scale });
+  };
+  if (fx.echoAt && state.t >= fx.echoAt) {
+    fx.echoAt = 0;
+    beat(0.6);
+  }
+  fx.tick -= dt;
+  if (fx.tick > 0) return;
+  fx.tick += spec.tick * tlPace(state, 'coil');
+  beat(1);
+  if (forgeMore(state, 'coil')) fx.echoAt = state.t + 0.24;
+}
+
+// ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
+const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
+function tlSpray(state, tools, level, dt) {
+  const spec = TOOL_SPEC.spray;
+  const fx = tools.spray;
+  const { player } = state;
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const wave = fx.list[i];
+    if (state.t < wave.at) { // 아직 떠나지 않은 물결은 나를 따라온다
+      wave.x = player.x;
+      wave.y = player.y - 12;
+      continue;
+    }
+    wave.x += wave.vx * dt;
+    wave.y += wave.vy * dt;
+    wave.left -= spec.speed * dt;
+    wave.half = wave.half0 * (1 + (spec.grow - 1) * (1 - wave.left / wave.run));
+    if (wave.left <= 0) {
+      fx.list.splice(i, 1);
+      continue;
+    }
+    if (state.phase !== 'playing') continue;
+    const lag = wave.half * TL_WAVE_LAG;
+    const hx = Math.cos(wave.a);
+    const hy = Math.sin(wave.a);
+    tlFront(state, wave, wave.half, lag, 26, enemy => {
+      if (wave.hits.has(enemy.id)) return;
+      wave.hits.add(enemy.id);
+      if (!damageEnemy(state, enemy, wave.damage, 'spray', hx, hy, 0)) tlPush(enemy, hx, hy, spec.push);
+      tlSpark(state, 'spray', enemy.x, enemy.y);
+    });
+    if (!wave.boss && tlFrontBoss(state, wave, wave.half, lag, 26)) {
+      wave.boss = true;
+      damageBoss(state, wave.damage, 'shot', 'spray');
+    }
+  }
+  if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  if (!spot) {
+    fx.cd = 0.15;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'spray');
+  const aim = Math.atan2(spot.y - player.y + 12, spot.x - player.x);
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'spray');
+  const area = tlArea(state, 'spray');
+  const run = tlLevel(spec.range, level) * Math.sqrt(area);
+  for (let i = 0; i < count; i++) {
+    const a = aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * spec.fan;
+    const half = tlLevel(spec.half, level) * area;
+    fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 12, a, at: state.t + i * spec.gap, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, half, half0: half, left: run, run, hits: new Set(), boss: false, damage: tlDamage(state, 'spray', tlLevel(spec.damage, level)) });
+  }
+  emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y - 12), a: aim });
+}
+
+// ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
+function tlTop(state, tools, level, dt) {
+  const spec = TOOL_SPEC.top;
+  const { player } = state;
+  const list = tools.top.list;
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
+  const speed = tlLevel(spec.speed, level);
+  while (list.length < count) {
+    const a = state.rng.range(0, TL_TAU);
+    list.push({ id: ++tools.seq, x: player.x, y: player.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: spec.r, bounceAt: -9, hitAt: state.t });
+    emit(state, 'toolThrow', { id: 'top', x: Math.round(player.x), y: Math.round(player.y) });
+  }
+  if (list.length > count) list.length = count;
+  const r = spec.r * tlArea(state, 'top');
+  const damage = tlDamage(state, 'top', tlLevel(spec.damage, level));
+  const again = spec.again * tlPace(state, 'top');
+  for (const top of list) {
+    top.r = r;
+    const v = Math.hypot(top.vx, top.vy) || 1;
+    top.vx *= speed / v;
+    top.vy *= speed / v;
+    top.x += top.vx * dt;
+    top.y += top.vy * dt;
+    const bx = clamp(top.x, Math.max(r, player.x - spec.halfW), Math.min(state.world.width - r, player.x + spec.halfW));
+    const by = clamp(top.y, Math.max(r, player.y - spec.halfH), Math.min(state.world.height - r, player.y + spec.halfH));
+    const wall = bx !== top.x || by !== top.y;
+    if (wall || state.t - top.hitAt > spec.seek) {
+      top.hitAt = state.t;
+      if (bx !== top.x) top.vx = (top.x < bx ? 1 : -1) * Math.abs(top.vx);
+      if (by !== top.y) top.vy = (top.y < by ? 1 : -1) * Math.abs(top.vy);
+      top.x = bx;
+      top.y = by;
+      // 상자 안의 적만 노린다. 화면 밖의 적을 노리면 벽에 붙어 떨기만 한다
+      const near = tlNearest(state, top.x, top.y, 300);
+      if (near && Math.abs(near.x - player.x) < spec.halfW && Math.abs(near.y - player.y) < spec.halfH) {
+        const a = Math.atan2(near.y - top.y, near.x - top.x) + state.rng.range(-0.25, 0.25);
+        top.vx = Math.cos(a) * speed;
+        top.vy = Math.sin(a) * speed;
+      }
+    }
+    if (state.phase !== 'playing') continue;
+    let bounced = false;
+    for (const enemy of state.grid.query(top.x, top.y, r + 60, tlNear)) {
+      if (!tlLive(enemy)) continue;
+      const dx = top.x - enemy.x;
+      const dy = top.y - (enemy.y - tlLift(enemy));
+      const reach = r + enemy.radius;
+      if (dx * dx + dy * dy > reach * reach) continue;
+      if (!tlAgain(state, enemy, top.id, again)) continue;
+      const d = Math.hypot(dx, dy) || 1;
+      damageEnemy(state, enemy, enemy.midboss || enemy.radius >= 40 ? damage * spec.bossScale : damage, 'top', -dx / d, -dy / d, enemy.midboss || enemy.elite ? 0 : spec.knock); // 큰 보스 곁에서는 쉬지 않고 튕겨 다른 무기보다 몇 배 셌다
+      top.hitAt = state.t;
+      tlSpark(state, 'top', enemy.x, enemy.y);
+      if (bounced) continue;
+      // 맞은 적의 반대쪽으로 튕긴다. 방금 튕겼으면(plough초) 뚫고 지나가 떼 속을 헤집는다
+      const dot = (top.vx * dx + top.vy * dy) / d;
+      if (dot < 0 && state.t - top.bounceAt > spec.plough) {
+        top.vx -= (2 * dot * dx) / d;
+        top.vy -= (2 * dot * dy) / d;
+        top.bounceAt = state.t;
+        bounced = true;
+      }
+    }
+    const boss = tlBoss(state);
+    if (boss && dist2(boss.x, boss.y - 30, top.x, top.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, top.id, again)) {
+      damageBoss(state, damage * spec.bossScale, 'shot', 'top');
+      top.hitAt = state.t;
+      const dx = top.x - boss.x;
+      const dy = top.y - boss.y + 30;
+      const d = Math.hypot(dx, dy) || 1;
+      top.vx = (dx / d) * speed;
+      top.vy = (dy / d) * speed;
+      top.bounceAt = state.t;
+    }
+  }
+}
+
+// ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
+function tlBoomerang(state, tools, level, dt) {
+  const spec = TOOL_SPEC.boomerang;
+  const fx = tools.boomerang;
+  const { player } = state;
+  const damage = tlDamage(state, 'boomerang', tlLevel(spec.damage, level));
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const item = fx.list[i];
+    item.t += dt;
+    if (!item.back) {
+      const k = Math.min(1, item.t / item.dur);
+      const out = item.far * (1 - (1 - k) ** 2);
+      const bend = Math.sin(k * Math.PI * 0.5) * 34 * item.side; // 옆으로 휘어 나간다
+      item.x = item.ox + Math.cos(item.a) * out - Math.sin(item.a) * bend;
+      item.y = item.oy + Math.sin(item.a) * out + Math.cos(item.a) * bend;
+      if (k >= 1) {
+        item.back = true;
+        item.v = 60;
+        item.hits.clear();
+      }
+    } else {
+      item.v = Math.min(560, item.v + 900 * dt);
+      const dx = player.x - item.x;
+      const dy = player.y - 14 - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 22 || item.t > 6) {
+        fx.list.splice(i, 1);
+        continue;
+      }
+      item.x += (dx / d) * Math.min(d, item.v * dt);
+      item.y += (dy / d) * Math.min(d, item.v * dt);
+    }
+    tlSweepHits(state, item, item.r, damage, 'boomerang', spec.knock, spec.again);
+  }
+  if (!state.cards.owned.boomerang || fusedEl(state, 'boomerang') || state.phase !== 'playing') return;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  const near = tlNearest(state, player.x, player.y, spec.look);
+  if (!near) {
+    fx.cd = 0.2;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'boomerang');
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'boomerang');
+  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
+  const aim = Math.atan2(near.y - player.y, near.x - player.x);
+  for (let i = 0; i < count; i++) {
+    const a = aim + (count > 1 ? (i - (count - 1) / 2) * (count > 2 ? 0.6 : 0.42) : 0);
+    fx.list.push({
+      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur: (far / spec.speed) * 1.15, far, back: false, v: 0,
+      r: tlLevel(spec.r, level) * tlArea(state, 'boomerang'), hits: new Set(), bossAt: -9,
+    });
+  }
+  emit(state, 'toolThrow', { id: 'boomerang', x: Math.round(player.x), y: Math.round(player.y) });
+}
+
+// ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
+function tlHoop(state, tools, level, dt) {
+  const spec = TOOL_SPEC.hoop;
+  const fx = tools.hoop;
+  const { player, world } = state;
+  if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
+  const damage = tlDamage(state, 'hoop', tlLevel(spec.damage, level));
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const item = fx.list[i];
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
+    if (state.t >= item.until || item.x < -20 || item.y < -20 || item.x > world.width + 20 || item.y > world.height + 20) {
+      fx.list.splice(i, 1);
+      continue;
+    }
+    tlSweepHits(state, item, item.r, damage, 'hoop', 0, 0.35, spec.push);
+  }
+  if (!state.cards.owned.hoop || fusedEl(state, 'hoop') || state.phase !== 'playing') return;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  let aim = fx.a;
+  if (aim === null || !player.moving) {
+    const near = tlNearest(state, player.x, player.y, 320);
+    if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
+  }
+  if (aim === null) {
+    fx.cd = 0.2;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'hoop');
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'hoop');
+  const r = tlLevel(spec.r, level) * tlArea(state, 'hoop');
+  for (let i = 0; i < count; i++) {
+    const a = aim + (i - (count - 1) / 2) * spec.fan;
+    fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 10, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r, until: state.t + tlLevel(spec.life, level) * gearMult(state, 'duration'), hits: new Set(), bossAt: -9 });
+  }
+  emit(state, 'toolThrow', { id: 'hoop', x: Math.round(player.x), y: Math.round(player.y) });
+}
+
+// ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
+const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
+function tlFlail(state, tools, level, dt) {
+  const spec = TOOL_SPEC.flail;
+  const { player } = state;
+  const balls = tools.flail.balls;
+  const count = 1 + forgeMore(state, 'flail');
+  while (balls.length < count) balls.push({ id: ++tools.seq, x: player.x + (balls.length ? -40 : 40), y: player.y + 20, vx: 0, vy: 0, r: 16, speed: 0 });
+  if (balls.length > count) balls.length = count;
+  balls.forEach((ball, i) => tlFlailBall(state, ball, level, dt, i ? 0.64 : 1));
+}
+// reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
+function tlFlailBall(state, ball, level, dt, reach) {
+  const spec = TOOL_SPEC.flail;
+  const { player } = state;
+  const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
+  const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
+  const base = tlDamage(state, 'flail', tlLevel(spec.damage, level));
+  const dx = player.x - ball.x;
+  const dy = player.y - 12 - ball.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > len) {
+    const pull = (d - len) * TL_CHAIN;
+    ball.vx += (dx / d) * pull * dt;
+    ball.vy += (dy / d) * pull * dt;
+    // 줄 끝에서 바깥으로 달아나는 속도는 줄이고, 옆으로 도는 속도는 살린다(휘두르는 맛)
+    const out = -(ball.vx * dx + ball.vy * dy) / d;
+    if (out > 0) {
+      ball.vx += (dx / d) * out * Math.min(1, 9 * dt);
+      ball.vy += (dy / d) * out * Math.min(1, 9 * dt);
+    }
+  }
+  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다)
+  const idle = player.moving ? 0 : 300;
+  if (idle) {
+    ball.vx += (dy / d) * idle * dt;
+    ball.vy += (-dx / d) * idle * dt;
+  }
+  const drag = Math.exp(-0.75 * dt);
+  ball.vx *= drag;
+  ball.vy *= drag;
+  const v = Math.hypot(ball.vx, ball.vy);
+  if (v > 620) {
+    ball.vx *= 620 / v;
+    ball.vy *= 620 / v;
+  }
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  if (dist2(ball.x, ball.y, player.x, player.y) > 420 * 420) {
+    ball.x = player.x;
+    ball.y = player.y;
+  }
+  ball.r = r;
+  ball.speed = Math.min(620, v);
+  if (state.phase !== 'playing') return;
+  const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
+  tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
+}
+
+// ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
+function tlGong(state, tools, level, dt) {
+  const spec = TOOL_SPEC.gong;
+  const fx = tools.gong;
+  const { player } = state;
+  for (let i = fx.rings.length - 1; i >= 0; i--) {
+    const ring = fx.rings[i];
+    ring.r += spec.speed * dt;
+    const edge = Math.min(ring.r, ring.max);
+    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + 60, tlNear)) {
+      if (!tlLive(enemy) || ring.hits.has(enemy.id)) continue;
+      const dx = enemy.x - ring.x;
+      const dy = enemy.y - tlLift(enemy) - ring.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > edge + enemy.radius * 0.6) continue;
+      ring.hits.add(enemy.id);
+      if (!damageEnemy(state, enemy, ring.damage, 'gong', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, ring.push);
+    }
+    if (!ring.boss && tlHitBoss(state, ring.x, ring.y, edge, ring.damage, 'gong')) ring.boss = true;
+    if (ring.r >= ring.max) fx.rings.splice(i, 1);
+  }
+  if (!state.cards.owned.gong || fusedEl(state, 'gong') || state.phase !== 'playing') return;
+  const ringOut = scale => {
+    const max = tlLevel(spec.radius, level) * tlArea(state, 'gong');
+    fx.roarAt = state.t;
+    fx.rings.push({ id: ++tools.seq, x: player.x, y: player.y - 8, r: 12, max, damage: tlDamage(state, 'gong', tlLevel(spec.damage, level)) * scale, push: spec.push * scale, hits: new Set(), scale });
+    emit(state, 'toolGong', { x: Math.round(player.x), y: Math.round(player.y), r: max, scale });
+  };
+  if (fx.second !== null && state.t >= fx.second) {
+    fx.left -= 1;
+    fx.second = fx.left > 0 ? state.t + spec.second : null;
+    ringOut(spec.secondScale);
+  }
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  if (!tlNearest(state, player.x, player.y, tlLevel(spec.radius, level) + 50)) {
+    fx.cd = 0.15;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'gong');
+  ringOut(1);
+  fx.left = tlLevel(spec.rings, level) - 1 + forgeMore(state, 'gong');
+  if (fx.left > 0) fx.second = state.t + spec.second;
+}
+
+// ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
+function tlBubble(state, tools, level, dt) {
+  const spec = TOOL_SPEC.bubble;
+  const fx = tools.bubble;
+  const { player } = state;
+  const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');
+  const boss = tlBoss(state);
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const ball = fx.list[i];
+    if (ball.popAt) {
+      ball.pull = pop * spec.pull;
+      if (state.phase === 'playing') {
+        for (const enemy of state.grid.query(ball.x, ball.y, ball.pull + 30, tlNear)) {
+          if (!tlLive(enemy) || enemy.midboss) continue;
+          const dx = ball.x - enemy.x;
+          const dy = ball.y - enemy.y;
+          const d = Math.hypot(dx, dy) || 1;
+          if (d > ball.pull || d < 10) continue;
+          const go = Math.min(d - 8, spec.force * (enemy.elite || enemy.radius > 18 ? 0.3 : 1) * dt);
+          enemy.x += (dx / d) * go;
+          enemy.y += (dy / d) * go;
+        }
+      }
+      if (state.t < ball.popAt) continue;
+      fx.list.splice(i, 1);
+      const hits = tlBlast(state, ball.x, ball.y, pop, tlDamage(state, 'bubble', tlLevel(spec.damage, level)), 'bubble', spec.push);
+      emit(state, 'toolPop', { x: Math.round(ball.x), y: Math.round(ball.y), r: pop, hits });
+      continue;
+    }
+    const near = tlNearest(state, ball.x, ball.y, 170);
+    if (near) {
+      const now = Math.atan2(ball.vy, ball.vx);
+      const a = now + clamp(wrapAngle(Math.atan2(near.y - ball.y, near.x - ball.x) - now), -spec.turn * dt, spec.turn * dt);
+      ball.vx = Math.cos(a) * spec.speed;
+      ball.vy = Math.sin(a) * spec.speed;
+    }
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    if (state.phase !== 'playing') continue;
+    let stop = state.t >= ball.until || (Boolean(boss) && dist2(boss.x, boss.y - 30, ball.x, ball.y) < (ball.r + boss.radius) ** 2);
+    if (!stop) {
+      for (const enemy of state.grid.query(ball.x, ball.y, ball.r + 60, tlNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), ball.x, ball.y) > (ball.r + enemy.radius) ** 2) continue;
+        stop = true;
+        break;
+      }
+    }
+    if (!stop) continue;
+    ball.holdAt = state.t;
+    ball.popAt = state.t + spec.hold;
+  }
+  if (!state.cards.owned.bubble || fusedEl(state, 'bubble') || state.phase !== 'playing') return;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  const taken = [];
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'bubble');
+  for (let i = 0; i < count; i++) { // 저마다 다른 떼로
+    const spot = tlCrowd(state, player.x, player.y, spec.look, pop, taken) || taken[0];
+    if (!spot) break;
+    taken.push(spot);
+    const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
+    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
+  }
+  if (!taken.length) {
+    fx.cd = 0.2;
+    return;
+  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'bubble');
+  emit(state, 'toolThrow', { id: 'bubble', x: Math.round(player.x), y: Math.round(player.y) });
+}
+
+// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다
+function tlLandmine(state, tools, level, dt) {
+  const spec = TOOL_SPEC.landmine;
+  const fx = tools.landmine;
+  const { player } = state;
+  if (state.phase !== 'playing') return;
+  const r = tlLevel(spec.radius, level) * tlArea(state, 'landmine');
+  const damage = tlDamage(state, 'landmine', tlLevel(spec.damage, level));
+  const boss = tlBoss(state);
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const mine = fx.list[i];
+    if (state.t < mine.armAt) continue;
+    let stepped = Boolean(boss) && dist2(boss.x, boss.y, mine.x, mine.y) < (spec.trigger + boss.radius) ** 2;
+    if (!stepped) {
+      for (const enemy of state.grid.query(mine.x, mine.y, spec.trigger + 60, tlNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y, mine.x, mine.y) > (spec.trigger + enemy.radius) ** 2) continue;
+        stepped = true;
+        break;
+      }
+    }
+    if (!stepped) continue;
+    fx.list.splice(i, 1);
+    const hits = tlBlast(state, mine.x, mine.y, r, damage, 'landmine', spec.push);
+    emit(state, 'toolMine', { x: Math.round(mine.x), y: Math.round(mine.y), r, hits });
+  }
+  if (!state.cards.owned.landmine || fusedEl(state, 'landmine')) return;
+  fx.cd -= dt;
+  if (fx.cd > 0 || Math.hypot(player.vx, player.vy) < spec.walk) return;
+  for (const mine of fx.list) if (dist2(mine.x, mine.y, player.x, player.y) < spec.spacing ** 2) return;
+  fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
+  const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
+  const v = Math.hypot(player.vx, player.vy) || 1;
+  for (const side of pair ? [-20, 20] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(player.x - (player.vy / v) * side), y: Math.round(player.y + (player.vx / v) * side), armAt: state.t + spec.arm, at: state.t });
+  while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();
+  emit(state, 'toolDrop', { x: Math.round(player.x), y: Math.round(player.y) });
+}
+
+// 지금 나오는 나방 한 마리 체력(진화 순간의 큰 한 방 · 혼자 있는 속성이 센 정도를 여기에 맞춘다)
+function mothHp(state, curve) {
+  const moth = ENEMIES.moth;
+  const growth = moth.hpGrowthPer90s ? Math.floor(state.t / 90) * moth.hpGrowthPer90s : 0;
+  return (moth.hp + growth) * curve;
+}
+
 // ── src/core/traits.js ──
 // v0.36 속성이 적에게 하는 일(수치 kit.js ELEMENT_SPEC[…].fuse, 그림 render/traitFx.js). 진화한 무기에 맞은 적의 몸에 바로 보이는 일이 일어난다.
 //   번개 = 감전되어 굳고, 옆 적으로 벼락이 줄줄이 튄다 · 화염 = 몸에 불이 붙고, 쓰러지면 터져 옆으로 번진다 · 얼음 = 통째로 얼고, 다음 한 방에 깨져 파편이 튄다
@@ -23887,6 +23889,7 @@ function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   cards.owned[weapon] = ARENA.level;
   if (el) fuseInto(state, weapon, el);
   state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
+  if (star >= META.forge.max) state.draft.finish[weapon] = META.forge.finish.every - ARENA.finishIn; // 필살은 몇 번 휘두르면 곧 보인다
   if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
   Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
   state.draft.start = false;
