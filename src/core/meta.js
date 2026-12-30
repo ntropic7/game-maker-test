@@ -12,7 +12,7 @@ import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
 import { VOYAGE_PAY } from './voyageTable.js';
 import { GROWTH_COPY } from './growthCopy.js';
-import { KIT_LATE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitForgeIds, kitOpen } from './kit.js';
+import { KIT_SALE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitFor, kitForgeIds, kitOpen } from './kit.js';
 
 // 훈련 단계를 0~최대로 다듬는다(모르는 id·잘못된 값은 0). 판 옵션·저장 정규화가 함께 쓴다.
 export function metaTrainLevels(raw) {
@@ -88,10 +88,15 @@ export function applyMeta(state, meta) {
   const fresh = seal => !found.has(seal.id) && !unsealed.has(seal.id);
   const sealQueue = def.seals.filter(seal => !seal.legend && fresh(seal)).map(seal => seal.id);
   const legend = def.seals.find(seal => seal.legend && fresh(seal));
-  // v0.28 주워 쓰는 판: 봉인 상자에는 아직 안 열린 함께 쓰는 무기가 든다(KIT_LATE 차례). 전설만 대장간에서 푼다. ★는 무기마다 하나(캐릭터가 함께 쓴다)
+  // v0.36 주워 쓰는 판: 무기 상자에는 이 캐릭터가 아직 안 산 무기가 든다. 그 판에서 바로 써 보고(시험 칸), 대장간에서 반값에 산다.
+  // 아직 못 만나 본 것부터, 판마다 다른 무기부터(시드로 돌린다). ★는 무기마다 하나(캐릭터가 함께 쓴다)
   if (state.draft) {
+    const seen = Array.isArray(meta.seen) ? meta.seen : [];
+    const rest = KIT_SALE.filter(id => kitFor(KIT_WEAPON_BY_ID[id], char) && !kitOpen(state, id));
+    const turn = rest.length ? Math.abs(Math.floor(Number(state.seed) || 0)) % rest.length : 0;
+    const order = [...rest.slice(turn), ...rest.slice(0, turn)];
     sealQueue.length = 0;
-    sealQueue.push(...KIT_LATE.filter(id => !kitOpen(state, id)));
+    sealQueue.push(...order.filter(id => !seen.includes(id)), ...order.filter(id => seen.includes(id)));
     open.push(...kitForgeIds(char).filter(id => id !== KIT_LEGENDS[char] && !open.includes(id)));
   }
   const { mult, add } = metaEffects(train, char);

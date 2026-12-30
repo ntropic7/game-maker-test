@@ -42,7 +42,7 @@ export const GROWTH_COPY = gcFreeze({
     daolExtra: { name: '장판 추가', line: '장판 최대 +1', desc: '' },
     dodamReady: { name: '빠른 설치', line: '설치 시간 −6%', desc: '' },
     dodamLife: { name: '튼튼한 설치', line: '설치물 지속 시간 +10%', desc: '' },
-    dodamExtra: { name: '설치 추가', line: '포탑 최대 +1', levels: ['포탑 최대 +1', '토템 · 허수아비 최대 +1'], desc: '' },
+    dodamExtra: { name: '설치 추가', line: '포탑 최대 +1', levels: ['포탑 최대 +1', '토템 · 철갑병 최대 +1'], desc: '' },
   },
   trainTabs: { common: '공통', char: '{name}', charNote: '{name} 전용' },
   // hello · done · short = 건물지기 한마디, locked = 여는 방법, role = 탭 아래 한 줄
@@ -75,17 +75,36 @@ export const GROWTH_COPY = gcFreeze({
       opened: '망루가 열렸습니다!',
     },
   },
-  // 대장간. where = 닫힌 무기를 여는 방법
+  // 대장간. where = 무기를 얻는 방법
   forge: {
-    open: '해금', found: '발견', unknown: '미발견', legend: '전설', unseal: '해금', ask: '한 번 더 누르기', up: '강화', top: '최대',
-    start: '기본',
+    open: '구매', found: '발견', unknown: '미발견', legend: '전설', unseal: '구매', ask: '한 번 더 누르기', up: '강화', top: '최대',
+    start: '기본', mine: '내 무기', sale: '파는 무기', half: '반값', try: '시험장', close: '닫기', bought: '구매 완료!', lookName: '모습',
     where: {
-      seal: '잠긴 무기는 보스나 대장이 떨어뜨리는 무기 상자에서도 나옵니다',
+      seal: '보스나 대장이 떨어뜨리는 무기 상자를 등대로 가져오면, 그 무기를 반값에 살 수 있습니다',
       legend: '마지막 보스를 잡으면 나옵니다',
-      step: '{n}단계 클리어',
     },
     refund: '무기가 개편되어 엽전 {n}개를 돌려받았습니다',
+    // 별마다 바뀌는 것(META.forge). more = ★3에 늘어나는 것, 무기마다 다르다
+    stars: { hit: '공격력 +{n}%', size: '크기 +{n}%', pace: '공격 속도 +{n}%', finish: '필살기: 적 {n}마리마다 거대한 {weapon} 투하' },
+    looks: { 3: '은빛', 5: '흑금' },
+    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
+    more: {
+      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
+      firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
+      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '바위 +1개', cart: '충차 +1대',
+      milkyway: '공격력 +{n}%', moonHalo: '공격력 +{n}%', fireTower: '공격력 +{n}%',
+    },
+    moreEvolved: '진화하면 연달아 한 번 더',
   },
+  // v0.36 한 판에 진화할 수 있는 수
+  evo: {
+    name: '진화 횟수', now: '한 판에 {n}번', free: '제한 없음',
+    next: '{n}번으로 늘리기', nextFree: '제한 없애기',
+    full: '이번 판 진화를 다 썼습니다. 대장간에서 늘릴 수 있습니다',
+    left: '진화 {used}/{max}',
+  },
+  // v0.36 시험장: 무기와 진화를 바로 바꿔 들고 휘둘러 본다
+  arena: { name: '시험장', aria: '시험장, 무기와 진화를 바로 써 보기', leave: '나가기', dps: '초당 피해', weapons: '무기 묶음', elements: '속성', plain: '진화 전' },
   shop: { confirmTrain: '한 번 더 누르기', confirmUnseal: '한 번 더 누르기', short: '엽전 부족', max: '최대', level: '{n}단계' },
   // 무기 상자(보스 · 대장이 떨군다). 등대로 가져가면 그 판부터 쓴다
   seal: {
@@ -198,7 +217,7 @@ export const GROWTH_COPY = gcFreeze({
     shardsTitle: '엽전',
     people: '마을 주민 +{n}',
     seals: '찾은 상자',
-    sealsNew: '새 무기',
+    sealsNew: '이제 반값에 살 수 있습니다',
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
@@ -207,9 +226,10 @@ export const GROWTH_COPY = gcFreeze({
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',
       step: '{n}단계 {name} 해금!',
-      forge: '대장간에서 {weapon} 해금 가능!',
+      forge: '대장간에서 {weapon} 구매 가능!',
       forgeUp: '대장간에서 {weapon} 강화 가능!',
-      forgeSave: '엽전 {n}개만 더 모으면 {weapon} 해금',
+      forgeSave: '엽전 {n}개만 더 모으면 {weapon} 구매',
+      evo: '대장간에서 진화 횟수를 늘릴 수 있습니다',
       train: '훈련장에서 능력치를 올릴 수 있습니다',
       boss: '{boss}만 잡으면 클리어!',
       act3: '3막 보스는 {boss}입니다',
@@ -228,7 +248,7 @@ export const GROWTH_COPY = gcFreeze({
     canBuy: '구매 가능 {n}개',
     tower: { records: '기록', far: '최고 도달', rank: '최고 랭크', dawn: '클리어', none: '-', achv: '도전 과제' },
     sealed: '잠김',
-    sealedFound: '대장간에서 해금',
+    sealedFound: '대장간에서 구매',
     secret: '???',
   },
   v22: {
@@ -255,14 +275,13 @@ export const GROWTH_COPY = gcFreeze({
     trial: { got: '{weapon} 획득!', tag: '새 무기' },
     forge: {
       star: '별 {n}개',
-      perStar: '별 1개마다 공격력 +{damage}%, 카드에도 더 자주 나옵니다',
       done: '다 됐다. 가져가.',
       maxLine: '여긴 더 손볼 데가 없네.',
     },
     preview: { bossIn: '지금 등대로!', bossInAria: '지금 가면 보스도 맞습니다' },
     manualUi: { button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 다시 하기', replayNote: '피오로 첫 판을 다시 합니다. 엽전과 훈련은 그대로 남습니다.' },
     icons: { tapHint: '', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' },
-    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '강화할 무기를 골라 보세요' },
+    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '무기를 하나 눌러 보세요' },
     records: {
       button: '기록', title: '판 기록', empty: '아직 기록이 없습니다', dawn: '클리어', fallen: '실패', act: '{n}막', time: '{time}',
       rescued: '구출 {n}명', rank: '랭크', shards: '엽전', back: '뒤로', open: '이 판 보기', recent: '최근 {n}판',

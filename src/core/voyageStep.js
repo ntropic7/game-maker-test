@@ -2,7 +2,7 @@
 // 길(voyageRoute.js) → 적 → 배(voyage.js) → 보스(voyageBoss.js) → 무기의 차례로 돈다. 무기와 카드 창은 두 밤이 같은 것을 쓴다.
 import { updatePlayer } from './player.js';
 import { recordTrail, updateLine } from './line.js';
-import { updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
+import { mothUnit, updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
 import { updateFiring, updateShots, updateTailLantern, updateCannon, updateComet, updateTwinCannon } from './combat.js';
 import { startDawn, updateLighthouse } from './lighthouse.js';
 import { updateMoves } from './bossMoves.js';
@@ -17,6 +17,7 @@ import { updateEmbers } from './emberRun.js';
 import { updateForms } from './evoForms.js';
 import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
+import { smashElement } from './traits.js';
 import { setupVoyage, updateVoyage, voyAfterDeaths } from './voyage.js';
 import { setupRoute, updateRoute, voyageOver } from './voyageRoute.js';
 import { updateVoyBoss } from './voyageBoss.js';
@@ -28,7 +29,7 @@ export function startVoyage(state) {
   setupVoyage(state);
   if (!state.voyage) return;
   setupRoute(state);
-  state.voyage.onRam.push(partsOnRam);
+  state.voyage.onRam.push(partsOnRam, (st, foe) => smashElement(st, foe, mothUnit(st))); // 배의 장비 · 진화한 무기의 속성
   state.voyage.onBump = partsThorn;
 }
 

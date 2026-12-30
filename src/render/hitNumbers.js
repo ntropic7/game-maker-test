@@ -2,12 +2,14 @@
 // 숫자가 화면을 덮으면 그것도 어지럽다: 한 마리에 하나, 화면에 많아야 스물넷, 0.5초면 사라진다. 자리가 없으면 큰 숫자가 작은 숫자를 밀어낸다.
 // 한 방에 쓰러지는 작은 몹에는 띄우지 않는다: 쓰러진 것이 곧 답이다(떼를 칠 때마다 같은 숫자가 열 개씩 떴다).
 // 한 방은 흰색(진화한 무기는 그 속성 색), 불 · 장판처럼 스치는 피해는 0.5초마다 모아서 작고 옅게. 보스는 0.25초마다 모아서 크게.
+// 그 적 체력의 HN_LEAST에도 못 미치는 피해는 띄우지 않는다(v0.36: 뒤로 갈수록 진화 전 무기의 작은 숫자가 큰 한 방의 숫자를 가렸다).
 // 글자는 색마다 한 번 구워 두고 숫자를 이어 붙여 그린다(판에서 글자를 새로 그리지 않는다).
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { isOnScreen } from './camera.js';
 
 const HN_MAX = 24;
 const HN_LIFE = 0.52;
+const HN_LEAST = 0.05;
 const HN_PX = 44; // 굽는 글자 크기
 const HN_GLYPHS = '0123456789.만';
 const HN_FONT = `900 ${HN_PX}px Afterlight, "Noto Sans KR", system-ui, sans-serif`;
@@ -93,6 +95,7 @@ export function createHitNumbers({ ctx, camera }) {
   function handle(event, state) {
     if (!enabled) return;
     const heavy = event.elite || HN_BOSS.has(event.kind);
+    if (!heavy && event.part < HN_LEAST) return;
     if (event.type === 'enemyHit' || (event.type === 'enemyKilled' && heavy && event.amount > 0 && event.cause !== 'dissolve')) {
       add(event.id || 0, event.x, event.y - (heavy ? 66 : 30), event.amount, tint(state, event.cause), { size: heavy ? 15 : event.amount >= 200 ? 14 : event.amount >= 60 ? 12.5 : 11 });
     } else if (event.type === 'enemyTick') add(event.id || 0, event.x, event.y - 28, event.amount, tint(state, event.cause), { size: 9.5, tick: true });

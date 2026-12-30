@@ -1,7 +1,7 @@
 // v0.35 바다의 적이 움직이고 쏘는 법. 창(voyage.cam)이 북쪽으로 가므로 모든 자리는 창과 함께 흐르고, 그 위에 저마다의 빠르기를 더한다.
 // 배는 배답게 뱃머리를 돌리며 나아간다. 무기에 밀리는 것은 조금만 받는다(떼처럼 튕겨 나가면 배의 무게가 사라진다).
 // enemies.steerEnemy가 SEA_STEER[enemy.voy]를 부른다(enemies.js는 이 파일을 읽지 않는다).
-import { VOYAGE, VOYAGE_FOES } from './voyageTable.js';
+import { VOYAGE, VOYAGE_CROWD, VOYAGE_FOES } from './voyageTable.js';
 import { SEA_STEER, addHazard, fieldSlow, spawnEnemy } from './enemies.js';
 import { voyDeck } from './voyageHull.js';
 import { voySpawn } from './voyage.js';
@@ -56,6 +56,8 @@ export function voyLead(state, seconds, share = 0.5) {
 }
 
 const vfPort = { x: 0, y: 0 };
+// 지금 겨누고 있는 쪽배의 수
+const vfAiming = state => state.enemies.reduce((n, foe) => n + (foe.kind === 'sloop' && foe.aimAt && !foe.dead ? 1 : 0), 0);
 // 겨누기 → 쏘기. fn(foe)이 실제로 쏜다. 겨누는 동안(aimAt) 포문이 붉게 달아오른다
 function vfGunnery(state, foe, spec, fn, ok = true) {
   if (foe.aimAt) {
@@ -66,6 +68,7 @@ function vfGunnery(state, foe, spec, fn, ok = true) {
     return;
   }
   if (state.t < foe.fireAt || !ok || !vfSeen(state, foe)) return;
+  if (foe.kind === 'sloop' && vfAiming(state) >= VOYAGE_CROWD.gunners[state.act - 1]) { foe.fireAt = state.t + 0.25; return; } // 차례를 기다린다
   foe.aimAt = state.t + spec.aim;
   foe.aimT = state.t;
   emit(state, 'voyAim', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind, dur: spec.aim });
@@ -282,7 +285,7 @@ export function voySchool(state, { n = 9, shape = 'vee', x = 0, y = -VOYAGE.ahea
     const rx = ox * dirY + oy * dirX;
     const ry = -ox * dirX + oy * dirY;
     const fish = spawnEnemy(state, 'moth', cam.x + x + rx, cam.y + y + ry, {
-      voy: 'school', look, scripted: true, vx0: dirX * speed, vy0: dirY * speed, dirX, dirY, home, born: state.t,
+      voy: 'school', look, scripted: true, veiled: true, airborne: true, vx0: dirX * speed, vy0: dirY * speed, dirX, dirY, home, born: state.t,
       sway: shape === 'snake' ? 46 : 9, beat: shape === 'snake' ? 2.4 : 3, ph: shape === 'snake' ? i * -0.42 : i * 0.7,
     });
     if (!fish) break;
@@ -296,5 +299,5 @@ export function voySchool(state, { n = 9, shape = 'vee', x = 0, y = -VOYAGE.ahea
 // 배 띄우기: 위에서 들어온다. side = 도는 쪽
 export function voyShipIn(state, kind, x, { y = -VOYAGE.ahead, side = x < 0 ? 1 : -1, ...extra } = {}) {
   const { cam } = state.voyage;
-  return voySpawn(state, kind, cam.x + x, cam.y + y, { side, ...extra });
+  return voySpawn(state, kind, cam.x + x, cam.y + y, { side, veiled: true, airborne: true, ...extra });
 }

@@ -71,6 +71,12 @@ const skCrack = seed => skBake(`crack|${seed}`, 220, g => {
   }
 });
 
+// 한 색의 섬광과 빛살을 미리 굽는다(한 번에 하나). 남은 일이 있으면 true
+export function skWarm(color) {
+  if (!skSprites.has(`flash|${color}`)) { skFlash(color); return true; }
+  for (let seed = 0; seed < 3; seed++) if (!skSprites.has(`rays|${color}|${seed}`)) { skRays(color, seed); return true; }
+  return false;
+}
 // 상태 없이 그리는 한 방(카드 속 그림이 쓴다). t = 때린 뒤 흐른 초
 export function skStrike(g, x, y, r, t, color = 'light', turn = 0.4) {
   if (t < 0 || t >= SK_LIFE) return;

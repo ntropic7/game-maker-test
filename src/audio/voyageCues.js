@@ -11,7 +11,7 @@ export const VOYAGE_CUES = Object.freeze({
   voyFork: 'voyFork', voyTurn: 'voyTurn', voyDive: 'voyDive', voySurge: 'voySurge', voyBossPart: 'voyBossPart', voyBossRam: 'voyBossRam',
   voyBossBreak: 'voyBossBreak', voyBossSmash: 'voyBossSmash', voyPart: 'voyPart', voyCannon: 'voyCannon', voyRocket: 'voyRocket',
   voyRocketHit: 'voyRocketHit', voyThorn: 'voyThorn', voyFlame: 'voyFlame', voyHook: 'voyHook', voyHooked: 'voyHooked', voyDrum: 'voyDrum',
-  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat',
+  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyShotDown: 'voyShotDown', elGust: 'voyGust', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat',
 });
 
 // 이어 부수기의 음: 도 레 미 솔 라 …(반음). 끝까지 오르면 맨 위에 머문다
@@ -291,6 +291,18 @@ export function voyageSounds(kit) {
       const pan = sidePan(detail, listenerX) * 0.6;
       clack(0, 0.17, 0.8, pan, 2);
       tone({ freq: 980, to: 860, type: 'triangle', dur: 0.14, vol: 0.07, attack: 0.001, pan, pri: 1 });
+    },
+    voyGust: (detail, listenerX) => { // 바람을 머금은 배가 부서졌다: 돌풍이 한 번 휙 휘몰아친다
+      if (!canPlay('voyGust', 180)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      hiss({ dur: 0.46, vol: 0.13, type: 'bandpass', freq: 340, to: 1900, q: 1.1, attack: 0.05, pan, pri: 1 });
+      hiss({ dur: 0.5, vol: 0.06, type: 'bandpass', freq: 1500, to: 420, q: 0.9, attack: 0.16, delay: 0.1, pan: -pan, pri: 0 });
+    },
+    voyShotDown: (detail, listenerX) => { // 피오의 탄환이 포탄을 맞혔다: 쇳조각이 튀는 짧은 '팅'. 자주 나므로 작게
+      if (!canPlay('voyShotDown', 110)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      tone({ freq: vary(1480), to: 990, type: 'triangle', dur: 0.07, vol: 0.045, attack: 0.001, pan, pri: 1 });
+      hiss({ dur: 0.09, vol: 0.05, type: 'highpass', freq: 2600, to: 1500, attack: 0.001, pan, pri: 1 });
     },
     // ── 해적 ──
     voyAim: (detail, listenerX) => { // 심지에 불이 붙었다(붉은 예고): 길이가 곧 남은 시간

@@ -1,19 +1,20 @@
 // v0.28 진화: 무기 5단계 + 속성 3단계를 등대에서 합친다(설계 docs/design/afterlight-v028-draft.md §2~5). 짝이 정해져 있지 않다: 어떤 무기든 어떤 속성과도.
+// v0.36 한 판에 진화할 수 있는 수가 정해져 있다(draft.evoMax, 처음 두 번). 대장간에서 비싸게 늘린다(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고")
 // 준비된 채 등대 원에 들어가면 진화 창이 열린다(사람을 데려오지 않아도 된다). 합치면 속성 칸이 비어 다음 무기를 준비할 수 있다.
 // 합치는 순간 화면이 멎었다가 둘레의 적을 한꺼번에 쓸어 버린다: 진화가 약해 보였던 것(오너 테스트 #8)을 눈으로도 뒤집는다.
 // 목록 · 수치 kit.js, 창 여는 순서 lighthouse.js, 맞은 적에게 하는 일 elements.js, 그림 render/toolFx.js
 // 사건: fuseReady { weapon, el } · fused { weapon, el, x, y } · fuseWipe { x, y, r, el, hits }
-import { FUSE_SPEC, KIT_EVOLVED, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, fusedEl, kitFor } from './kit.js';
+import { FUSE_SPEC, KIT_EVOLVED, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, evoLeft, fusedEl, kitFor } from './kit.js';
 import { dist2 } from './math.js';
-import { emit } from './run.js';
+import { announce, emit } from './run.js';
+import { GROWTH_COPY } from './growthCopy.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { itemChar } from './items.js';
-import { hpCurveScale } from './enemies.js';
-import { mothHp } from './tools.js';
+import { toughUnit } from './enemies.js';
 
-// 지금 합칠 수 있는 짝 [{ weapon, el }]: 무기는 목록 순서, 속성은 가진 순서
-export function fusePairs(state) {
-  if (!state.draft) return [];
+// 지금 합칠 수 있는 짝 [{ weapon, el }]: 무기는 목록 순서, 속성은 가진 순서. 진화를 다 썼으면 없다
+export const fusePairs = state => (evoLeft(state) ? fuseMatches(state) : []);
+function fuseMatches(state) {
   const { owned } = state.cards;
   const char = itemChar(state);
   const weapons = KIT_WEAPONS.filter(item => kitFor(item, char) && (owned[item.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, item.id));
@@ -60,6 +61,11 @@ export function noteFuseReady(state) {
   if (!pairs.length) {
     draft.readyAt = null;
     draft.want = false;
+    // 짝은 맞는데 진화를 다 썼다: 한 판에 한 번만 까닭을 알린다
+    if (!draft.fullTold && !evoLeft(state) && fuseMatches(state).length) {
+      draft.fullTold = true;
+      announce(state, null, GROWTH_COPY.evo.full, 3.2, 'info');
+    }
     return;
   }
   if (draft.readyAt !== null) return;
@@ -89,19 +95,25 @@ export function skipFuse(state) {
   state.draft.skip = true;
 }
 
-export function applyFuse(state, weapon, el) {
-  const { cards, draft, player } = state;
-  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
-  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+// 진화한 무기로 바꾸기만 한다(짝 · 연출 · 사건 없이). 시험장(arena.js)은 이것만 쓴다
+export function fuseInto(state, weapon, el) {
+  const { cards, draft } = state;
   const at = Math.round(state.t * 10) / 10;
   draft.fused[weapon] = { el, t: at, plus: 0 };
   draft.fusions.push({ weapon, el, t: at });
-  draft.want = false;
-  draft.readyAt = null;
   // 진화한 모습의 움직임(kit.js KIT_EVOLVED). 도구 열 가지와 등불 · 운석은 fusedEl을 보고 스스로 바뀐다
   const { form } = KIT_EVOLVED[weapon];
   if (form === 'a') cards.evolved[weapon] = true;
   else if (form === 'b') cards.evolvedB[weapon] = true;
+  return at;
+}
+export function applyFuse(state, weapon, el) {
+  const { cards, draft, player } = state;
+  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
+  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+  draft.want = false;
+  draft.readyAt = null;
+  const at = fuseInto(state, weapon, el);
   state.stats.evolutions.push({ id: weapon, card: `fuse:${weapon}:${el}`, t: at, via: 'fuse', el });
   draft.fusing = { weapon, el, x: player.x, y: player.y, t0: state.t, blastAt: state.t + 0.04, done: false };
   state.hitStop = Math.max(state.hitStop, FUSE_SPEC.stop);
@@ -117,7 +129,7 @@ const fuseHit = [];
 function fuseWipe(state, fusing) {
   const spec = FUSE_SPEC.wipe;
   const { player } = state;
-  const damage = mothHp(state, hpCurveScale(state, 'moth')) * spec.hit;
+  const damage = toughUnit(state) * spec.hit;
   let hits = 0;
   for (const enemy of state.grid.query(player.x, player.y, spec.r + 60, fuseHit)) {
     if (enemy.dead || enemy.practice || enemy.airborne) continue;

@@ -4,7 +4,7 @@
 //   다 큰 배(거북선)는 쪽배쯤은 금이 가지 않았어도 그대로 부순다(VOYAGE_FOES crush).
 // 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
 // 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
-import { SHIP_GEAR, VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS, VOYAGE_LEGS } from './voyageTable.js';
+import { SHIP_GEAR, VOYAGE, VOYAGE_CROWD, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS, VOYAGE_LEGS } from './voyageTable.js';
 import { voyDeck, voyGap, voyPointGap, voyShip } from './voyageHull.js';
 import { emit, newId } from './run.js';
 import { mothUnit, spawnEnemy } from './enemies.js';
@@ -61,6 +61,7 @@ export function setupVoyage(state) {
     cracks: 0,
     sunk: 0, // 못 부수고 놓친 배
     crushed: 0,
+    downed: 0, // 피오의 탄환이 떨어뜨린 포탄
     saved: 0,
     log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
@@ -98,7 +99,7 @@ export const voyAt = (state, dx, dy) => ({ x: state.voyage.cam.x + dx, y: state.
 // 적 하나 띄우기: 체력은 "벌레 몇 마리 몫"으로 정한다. 배는 hull만큼 남으면 탄으로는 더 깎이지 않는다(damage.js)
 export function voySpawn(state, kind, x, y, extra = {}) {
   const spec = VOYAGE_FOES[kind];
-  const hp = spec.units * mothUnit(state) * (extra.tough || 1);
+  const hp = spec.units * mothUnit(state) * (extra.tough || 1) * (spec.crack ? VOYAGE_CROWD.hull[state.act - 1] : 1);
   return spawnEnemy(state, kind, x, y, {
     hp, maxHp: hp, hull: spec.crack ? hp * spec.crack : 0, speed: spec.speed, turn: Math.PI, voy: kind, scripted: true, pushX: 0, pushY: 0, born: state.t,
     people: spec.people, fireAt: spec.fire ? state.t + spec.fire.first : 0, ...extra,
@@ -289,6 +290,15 @@ function voyPullSeals(state, dt) {
     box.x += (dx / d) * go;
     box.y += (dy / d) * go + voyage.vy * dt;
   }
+}
+
+// 창 밖에서 들어오는 적은 보이는 곳까지 와야 맞는다
+function voyUnveil(state, foe) {
+  const { cam } = state.voyage;
+  const { open } = VOYAGE;
+  if (Math.abs(foe.x - cam.x) > open.x || foe.y - cam.y < -open.y) return;
+  foe.veiled = false;
+  foe.airborne = false;
 }
 
 // ── 금 ── 탄으로 깎인 배는 돛이 찢기고 금빛으로 빛난다. 더는 쏘지 못하고 화면 아래로 흘러내린다
@@ -628,6 +638,19 @@ function voySweepBehind(state) {
   for (let i = shots.length - 1; i >= 0; i--) if (shots[i].y > cam.y + 620 || Math.abs(shots[i].x - cam.x) > 420) shots.splice(i, 1);
 }
 
+// 피오의 탄환은 날아오는 포탄을 맞혀 떨어뜨린다. 다올은 실이 포탄을 막아 주고(thread.catchShots) 도담은 하트가 하나 많다: 피오만 자주 맞았다
+function voyShootDown(state) {
+  const balls = state.enemyShots;
+  if (state.experiment || !balls.length || !state.shots.length) return;
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const ball = balls[i];
+    if (ball.kind !== 'ball' || !state.shots.some(shot => shot.from === 'pio' && Math.hypot(shot.x - ball.x, shot.y - ball.y) < shot.r + ball.r + VOYAGE.shotDown)) continue;
+    balls.splice(i, 1);
+    state.voyage.downed += 1;
+    emit(state, 'voyShotDown', { x: ball.x, y: ball.y });
+  }
+}
+
 // 한 틱(적이 움직인 다음, 무기가 쏘기 전)
 export function updateVoyage(state, dt) {
   const { voyage, player, lighthouse } = state;
@@ -636,13 +659,18 @@ export function updateVoyage(state, dt) {
   lighthouse.y = player.y;
   lighthouse.hp = lighthouse.maxHp;
   if (voyage.growAt && state.t >= voyage.growAt && state.phase === 'playing' && !voyage.lunge) voyGrowShip(state);
-  for (const foe of state.enemies) if (!foe.dead && !foe.voyBoss && !foe.cracked && foe.hull && foe.hp <= foe.hull + 0.01) voyCrackShip(state, foe);
+  for (const foe of state.enemies) {
+    if (foe.dead || foe.voyBoss || foe.cracked) continue;
+    if (foe.veiled) voyUnveil(state, foe);
+    else if (foe.hull && foe.hp <= foe.hull + 0.01) voyCrackShip(state, foe);
+  }
   voyKeepLunge(state);
   voyPickLunge(state);
   voyTouchFoes(state);
   voyTouchRocks(state);
   voyUpdateGuns(state, dt);
   voyUpdateShells(state, dt);
+  voyShootDown(state);
   voyUpdateBooms(state);
   voyUpdatePeople(state, dt);
   voyPullLoot(state, dt);

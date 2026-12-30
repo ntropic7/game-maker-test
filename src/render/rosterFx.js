@@ -16,8 +16,10 @@ import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
 import { createHeroWings } from './heroWings.js';
 import { hopPose } from './gait.js';
-import { LY_FLY, lyFly, lyLamp, lyWave } from './toolLight.js';
-import { vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
+import { lyWave } from './toolLight.js';
+import { arPut } from './armoryArt.js';
+import { forgeLook, forgeSize, forgeStar } from '../core/items.js';
+import { VX_FORGED, vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
 
@@ -1064,11 +1066,11 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const builds = state.builds;
     if (builds) {
       // 발밑에 막 세운 설치물(도담과 같은 y)은 도담 뒤로(0.5 위로 정렬): 멈춰 서서 여럿 세워도 도담이 가려지지 않는다
-      // 진화한 포탑 · 토템(박격포 · 장승)은 evoFx.js가 그린다
-      if (!rxFusedColor(state, 'turret')) for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
-      if (!rxFusedColor(state, 'totem')) for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
+      // 뽑기 판의 포탑 · 토템과 그 진화(공성포 · 대장군)는 charFx.js가 그린다
+      if (!state.draft) for (const t of builds.turrets) if (isOnScreen(camera, t.x, t.y - 14, 60)) pushDraw(t.y - 0.5, 13, t, 0);
+      if (!state.draft) for (const tm of builds.totems) if (isOnScreen(camera, tm.x, tm.y - 30, 70)) pushDraw(tm.y - 0.5, 13, tm, 1);
     }
-    for (const g of ghosts) if (g.on) pushDraw(g.y, 13, g, 2);
+    if (!state.draft) for (const g of ghosts) if (g.on) pushDraw(g.y, 13, g, 2);
   }
 
   function drawItem(item, state) {
@@ -1331,8 +1333,10 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
       ctx.globalCompositeOperation = 'screen';
       if (builds.fires.length) paintFires(builds, state);
       paintMineLights(builds, state);
-      paintTurretGlows(builds, state);
-      paintTotemFlames(builds, state);
+      if (!state.draft) {
+        paintTurretGlows(builds, state);
+        paintTotemFlames(builds, state);
+      }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -1371,8 +1375,23 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     if (r < 4) return;
     const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
     const sc = RX_ORB_SCALE[level - 1];
-    // 빛으로 된 등이 자국을 끌며 돈다(단계가 오르면 크고 길다). 먹선 두른 종이 등은 소품으로 보여 공격 같지 않았다(오너 테스트 #10)
-    for (const o of orbs) lyLamp(ctx, cx, cy, r, o.a, 0.46 * sc, 0.62 + 0.08 * (level - 1));
+    // v0.36 위성: 띠를 두른 작은 별이 자국을 끌며 돈다(단계가 오르면 크고 길다)
+    const look = forgeLook(forgeStar(state, 'orbit'));
+    const P = vxPalette(VX_FORGED[look]);
+    const long = 0.5 + 0.09 * (level - 1);
+    ctx.lineCap = 'round';
+    for (const o of orbs) {
+      for (let j = 0; j < 3; j++) {
+        ctx.globalAlpha = 0.34 - j * 0.09;
+        ctx.strokeStyle = j ? P[2] : P[4];
+        ctx.lineWidth = (10 - j * 2.4) * sc;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, o.a - long * (0.5 + 0.34 * j), o.a - 0.06);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      arPut(ctx, 'orbit', o.x, o.y, 14.5 * sc, -0.3 + 0.2 * Math.sin(clock * 3 + o.a), VX_FORGED[look], look);
+    }
   }
 
   // 햇무리(회전 등불 진화): 피오를 해로 삼은 빛 테(주황 번짐 · 금빛 선 · 흰 심 + 바깥 무지개 기운)와 천천히 도는 빛살,
@@ -1681,18 +1700,20 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     }
   }
 
-  // 반딧불: 빛 알맹이 + 날아온 길을 따라 굽는 꼬리. 단계가 오르면 몸과 꼬리가 커진다
+  // v0.36 추적탄: 휘어 나는 작은 미사일. 날아온 길에 불꼬리가 굽는다. 단계가 오르면 몸과 꼬리가 커진다
   function paintFireflies(state) {
     const level = Math.min(5, Math.max(1, rxLevel(state, 'firefly') || 1));
-    const color = sgInfused(state) ? '#ffcc22' : LY_FLY;
-    const P = vxPalette(color);
-    const len = RX_TRAIL_LEN * RX_FLY_TRAIL[level - 1];
-    const size = 3.2 + RX_FLY_BODY[level - 1] * 0.2;
+    const gold = sgInfused(state);
+    const look = forgeLook(forgeStar(state, 'firefly'));
+    const P = vxPalette(gold ? '#ffcc22' : VX_FORGED[look]);
+    const len = RX_TRAIL_LEN * 1.3 * RX_FLY_TRAIL[level - 1];
+    const grow = forgeSize(state, 'firefly'); // ★2: 맞는 크기만큼 그림도 커진다
+    const size = (11 + RX_FLY_BODY[level - 1] * 0.28) * grow;
     const pl = state.player;
     const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
-    for (const [k, color2, w, alpha] of [[0.85, P[2], 4.6, 0.26], [0.62, P[3], 2.6, 0.72], [0.34, '#ffffff', 1.4, 0.95]]) {
+    for (const [k, color2, w, alpha] of [[1, P[2], 6.4, 0.3], [0.7, P[3], 3.8, 0.7], [0.4, '#ffffff', 2, 0.95]]) {
       ctx.strokeStyle = color2;
-      ctx.lineWidth = w + (level >= 3 ? 0.5 : 0);
+      ctx.lineWidth = w * grow;
       ctx.globalAlpha = alpha;
       ctx.beginPath();
       for (const shot of state.shots) {
@@ -1704,9 +1725,8 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     }
     for (const shot of state.shots) {
       if (shot.from !== 'firefly') continue;
-      const tr = trails.get(shot);
       ctx.globalAlpha = off(shot);
-      lyFly(ctx, shot.x, shot.y, Math.atan2(shot.vy, shot.vx), size, clock, tr ? tr.phase : 0, color);
+      arPut(ctx, 'firefly', shot.x, shot.y, size, Math.atan2(shot.vy, shot.vx), VX_FORGED[look], look);
     }
     ctx.globalAlpha = 1;
   }
@@ -1751,8 +1771,12 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   }
 
   function paintBolts(state) {
-    const color = rxFusedColor(state, 'turret') || 'light';
-    for (const shot of state.shots) if (shot.from === 'turret') vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
+    const look = state.draft ? forgeLook(forgeStar(state, 'turret')) : 0;
+    const color = rxFusedColor(state, 'turret') || VX_FORGED[look];
+    for (const shot of state.shots) if (shot.from === 'turret') {
+      vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
+      if (state.draft) arPut(ctx, 'bullet', shot.x, shot.y, 10.5, Math.atan2(shot.vy, shot.vx), color, look);
+    }
     ctx.globalAlpha = 1;
   }
 

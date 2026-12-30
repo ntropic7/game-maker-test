@@ -3,11 +3,11 @@
 // v0.21: 새 이름 있는 주민(모루)의 글은 작가 파일 GROWTH_COPY에서 읽는다(growthCopy.js는 아무것도 import하지 않아 순환이 없다).
 import { GROWTH_COPY } from './growthCopy.js';
 // v0.35 갯마을 항해의 숫자표(그 파일은 아무것도 import하지 않는다)
-import { VOYAGE, VOYAGE_ENEMIES, VOYAGE_SCALE } from './voyageTable.js';
+import { VOYAGE, VOYAGE_ENEMIES, VOYAGE_GROW, VOYAGE_LEVELS, VOYAGE_SCALE } from './voyageTable.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.35.0';
+export const GAME_VERSION = '0.36.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 export const WORLD = Object.freeze({
@@ -693,7 +693,7 @@ export const NIGHTS = Object.freeze({
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
     world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
     zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
-    scale: VOYAGE_SCALE, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }) }),
+    scale: VOYAGE_SCALE, grow: VOYAGE_GROW, levels: VOYAGE_LEVELS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }) }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.
@@ -1389,7 +1389,15 @@ export const META = Object.freeze({
   // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
   // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
   // v0.32 값: 무기 하나를 ★5까지 900 → 5,400. refund = v0.27까지의 옛 값(없어진 무기의 ★을 돌려줄 때만 쓴다)
-  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
+  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
+    // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
+    hit: 1.15, size: 1.15, pace: 0.88,
+    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit = 깨무는 벌레 체력의 배수, boss = 큰 적과 보스의 제 체력 가운데 몫, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
+    finish: Object.freeze({ every: 120, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 2.2, boss: 0.04, push: 420, toss: 62, stun: 0.6 }) }),
+  // v0.36 한 판에 진화할 수 있는 수(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고"). 처음 base번, 대장간에서 costs 차례로 산다: 한 번씩 늘다가 마지막에는 제한이 없어진다
+  evo: Object.freeze({ base: 2, costs: Object.freeze([3000, 8000, 20000]) }),
+  // v0.36 무기 상자로 만나 본 무기는 이 값만 낸다(원래 값은 kit.js KIT_WEAPONS의 price)
+  weaponFound: 0.5,
 });
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.
@@ -1444,4 +1452,13 @@ export const WEAPON_SEALS = Object.freeze({
       Object.freeze({ id: 'fireTower', cost: 3000, legend: true }),
     ]),
   }),
+});
+
+// v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
+// lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
+export const ARENA = Object.freeze({
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, crow: Object.freeze([1, 3.2]), fill: 40, span: 3, finishIn: 30,
+  idle: 0.6, turn: 1.1, stroll: 0.8, walkers: Object.freeze(['landmine', 'silk']), // 손을 떼고 idle초가 지나면 걷기 시작한다
+  hp: Object.freeze({ moth: Object.freeze([90, 200]), biter: Object.freeze([220, 420]), lump: Object.freeze([700, 1300]) }), // [진화 전, 진화 뒤]: 그 무기를 들고 있을 무렵의 밤에 나오는 만큼
+  mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
 });

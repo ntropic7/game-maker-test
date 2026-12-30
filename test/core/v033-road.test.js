@@ -33,14 +33,14 @@ test('길의 순서: 한 단계의 마을을 차례로 모두 깨야 다음 단�
   assert.equal(stepTop(profile), STEP_MAX);
 });
 
-test('새 무기와 보스 능력은 단계를 처음 깬 마을에서 한 번 열리고, 첫 클리어 엽전은 칸마다 따로 받는다', () => {
+test('보스 능력은 단계를 처음 깬 마을에서 한 번 열리고, 첫 클리어 엽전은 칸마다 따로 받는다', () => {
   let profile = fresh();
   const powers = [];
   for (const node of ORDER) {
     const won = applyRun(profile, run(node.night, node.step));
     const first = node.night === ROAD[0];
     assert.equal(won.stepUp.embers.length > 0, first && node.step < STEP_MAX, `${node.night} ${node.step} 보스 능력 ${won.stepUp.embers}`);
-    if (!first) assert.equal(won.stepUp.weapons.length, 0);
+    assert.equal(won.stepUp.weapons, undefined, '무기는 단계가 아니라 엽전으로 연다(v0.36)');
     powers.push(...won.stepUp.embers);
     const bonus = won.growth.parts.find(part => part.id === 'stepFirst');
     assert.equal(bonus.amount, META.shards.stepFirst[node.night][node.step - 1]);

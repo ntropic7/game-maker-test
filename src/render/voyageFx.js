@@ -176,6 +176,11 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       case 'voyBoom':
         boom(event.x, event.y, event.r);
         return true;
+      case 'voyShotDown': // 피오의 탄환이 포탄을 맞혔다: 쇳조각과 연기 한 줌
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 5, endSize: 21, life: 0.18, color: '#ffe2a0', width: 3.4 });
+        particles.burst(event.x, event.y, 5, { kind: 'spark', color: '#ffb45e', speed: 190, life: 0.26, size: 2.4 });
+        smoke(event.x, event.y, 2, 9, { color: '#7d7480', life: 0.45 });
+        return true;
       case 'voyRock':
         for (let i = 0; i < 12; i++) particles.spawn({ kind: 'shard', x: event.x, y: event.y - 8, vx: (Math.random() - 0.5) * 320, vy: -60 - Math.random() * 240, gravity: 460, drag: 0.6, size: 3 + Math.random() * 3.4, spin: 9, life: 0.7, color: i % 2 ? '#8d8799' : '#5c566c', additive: false });
         splash(event.x, event.y, 1.3);

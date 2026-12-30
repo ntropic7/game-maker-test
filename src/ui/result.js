@@ -7,7 +7,7 @@
 import { formatTime } from '../save.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
+import { affordableCount, evoState, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
@@ -26,15 +26,16 @@ import { UV_BOSSES, UV_NEXT, uvRunStats, uvWhere } from './voyageCopy.js';
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다)
+// 판 끝의 다섯 질문. 앞의 셋은 그 판에 맞는 것(처음 하는 밤 · 갯마을의 첫 밤 · 2단계부터), 뒤의 둘은 늘 같다.
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다), d1 · d2는 v0.36(오너 테스트 #13)
+const UI_ASK_WEAPON = Object.freeze({ id: 'd1', kind: 'yn', text: '진화한 무기가 시원했나요?' });
+const UI_ASK_ELEMENT = Object.freeze({ id: 'd2', kind: 'yn', text: '속성마다 차이가 느껴졌나요?' });
 const UI_SURVEY_HEAD = Object.freeze({
-  first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }]),
-  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
+  first: Object.freeze([{ id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }, UI_ASK_WEAPON]),
+  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
 });
 const UI_SURVEY_SAME = Object.freeze([
-  { id: 'b3', kind: 'yn', text: '진화한 무기가 속성마다 다르게 싸웠나요?' },
   { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
   { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
 ]);
@@ -527,8 +528,9 @@ export function uiNextGoal(summary, result, growth) {
       const hurt = id => ((summary.byWeapon && summary.byWeapon[id] && summary.byWeapon[id].dmg) || 0);
       const up = list.filter(entry => entry.canForge && used[entry.id]).sort((a, b) => hurt(b.id) - hurt(a.id))[0];
       if (up) return uiFill(N.forgeUp, { weapon: uiSealName(up.id) });
-      const legend = list.find(entry => entry.legend && entry.canUnseal);
-      if (legend) return uiFill(N.forge, { weapon: uiSealName(legend.id) });
+      if (evoState(profile).canBuy) return N.evo;
+      const sale = list.find(entry => entry.legend && entry.canBuy) || list.filter(entry => entry.canBuy).sort((a, b) => b.cost - a.cost)[0];
+      if (sale) return uiFill(N.forge, { weapon: uiSealName(sale.id) });
     }
     const canTrain = view.buildings.training && Object.keys(GROWTH_COPY.train).some(id => {
       const cost = trainCost(profile, id);

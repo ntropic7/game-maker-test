@@ -21,7 +21,7 @@ import { createVoyageFx } from './voyageFx.js';
 import { yardScale } from './voyageBake.js';
 import { VOYAGE } from '../core/voyageTable.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
-import { VX_BOOM_FIT, VX_FOE, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
+import { VX_BOOM_FIT, VX_FOE, VX_FORGED, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
 import { createDawnScene } from './dawn.js';
 import { createGoldenFx, starSprite, noteSprite } from './golden.js';
@@ -50,6 +50,8 @@ import { kiCanvas, kiWarmList } from './kitIcon.js';
 import { prDrawTower } from './propArt.js';
 import { PL_HUB, PL_SAIL, plSails } from './placeArt.js';
 import { taColor } from './toolArt.js';
+import { arPut } from './armoryArt.js';
+import { forgeLook, forgeStar } from '../core/items.js';
 import { nextFuse } from '../core/fuse.js';
 import { raidOn } from '../core/raid.js';
 import { stepInfo } from '../core/difficulty.js';
@@ -361,6 +363,9 @@ export function createRenderer(canvas) {
     garlandFor = null;
   }
 
+  // v0.36 시험장: 아래를 덮은 판의 위 끝(CSS px). 남은 자리의 가운데에 주인공이 오게 카메라를 내린다
+  let liftTop = 0;
+  const viewLift = () => CAMERA_LIFT - (liftTop ? (cssHeight / 2 - (62 + liftTop) / 2) / camera.zoom : 0);
   function setMode(next, state) {
     mode = next;
     if (next === 'night' && state) {
@@ -379,7 +384,7 @@ export function createRenderer(canvas) {
         snapCamera(camera, state.voyage.cam.x, state.voyage.cam.y);
         sailZoom = VOYAGE.zoom;
         scene.world.launch();
-      } else snapCamera(camera, state.player.x, state.player.y - CAMERA_LIFT);
+      } else snapCamera(camera, state.player.x, state.player.y - viewLift());
       queuePrewarm(state);
       sprites.resetCounters();
     }
@@ -889,7 +894,8 @@ export function createRenderer(canvas) {
     if (state) vxHitBeat(state.player.x, state.player.y);
     else vxHitBeat();
     const viewPad = 120;
-    for (const prop of scene.world.props) {
+    const bare = Boolean(state && state.arena); // v0.36 시험장은 트인 들판이다: 나무와 집이 이펙트를 가리지 않게
+    if (!bare) for (const prop of scene.world.props) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
       pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
@@ -1441,7 +1447,8 @@ export function createRenderer(canvas) {
     const dim = 1 - busy * 0.4;
     const starFrame = Math.floor(clock * 14) % 6;
     const el = state.draft && state.draft.fused && state.draft.fused.split ? state.draft.fused.split.el : null;
-    const color = el ? taColor(el) : gold ? 'gold' : level >= 5 ? '#ff9c3a' : 'light';
+    const look = forgeLook(forgeStar(state, 'split')); // 대장간 모습
+    const color = el ? taColor(el) : gold ? 'gold' : level >= 5 && !look ? '#ff9c3a' : VX_FORGED[look];
     const size = (starry ? 5.4 : level >= 5 ? 6.4 : level >= 3 ? 5.6 : 5) * (gold ? 1.06 : 1);
     const stretch = level >= 4 ? 1.12 : level >= 2 ? 1 : 0.9;
     let glows = 0;
@@ -1460,6 +1467,7 @@ export function createRenderer(canvas) {
       if (born === undefined || born > clock) shotBorn.set(shot, born = clock);
       const grow = 0.35 + 0.65 * Math.min(1, (clock - born) / 0.14);
       vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, size * grow, color, stretch);
+      if (state.draft) arPut(ctx, 'bullet', shot.x, shot.y, size * grow * 2.15, Math.atan2(shot.vy, shot.vx), color, look);
       // 별가루 부채(진화): 머리 별. v0.23 PM: 별 15px, 꼬리 중간의 둘째 별은 뺐다
       if (starry) ctx.drawImage(starSprite('gold', (starFrame + (shot.hitId ? 3 : 0)) % 6), shot.x - 7.5, shot.y - 7.5, 15, 15);
     }
@@ -1593,7 +1601,7 @@ export function createRenderer(canvas) {
     for (const enemy of state.enemies) if (enemy.kind === 'lump') lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16);
     if (scene.fx) scene.fx.addLights(lighting, state);
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
-    for (const house of scene.world.houses) {
+    if (!state.arena) for (const house of scene.world.houses) {
       const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
       if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
     }
@@ -2156,7 +2164,7 @@ export function createRenderer(canvas) {
         const by = Math.max(s.y - 27, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
         bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
-      if (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
+      if (!state.arena && (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest')) {
         golden.drawScreen(state, w, h);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
@@ -2441,7 +2449,7 @@ export function createRenderer(canvas) {
       } else {
         // v0.30 오너 테스트 #9 "보스가 나와도 화면중심은 캐릭터가 되어야": 보스 · 금빛 귀환 · 맵 끝 어디서도 가운데는 주인공이다.
         // 전에는 보스와 등대 쪽으로 25~60% 당기고 맵 끝에서 멈췄다. 화면 밖 보스는 가장자리 배지가 가리킨다
-        updateCamera(camera, pl.x, pl.y - CAMERA_LIFT, dt, 12);
+        updateCamera(camera, pl.x, pl.y - viewLift(), dt, 12);
       }
     }
     if (night && cine.follow > 0.001) {
@@ -2547,7 +2555,7 @@ export function createRenderer(canvas) {
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
     lap('beam');
     if (fight) {
-      if (!voyaging) drawLighthouseRing(state);
+      if (!voyaging && !state.arena) drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -2728,6 +2736,7 @@ export function createRenderer(canvas) {
       worldOf(night).dress(id);
       return worldOf(night).ready(until);
     },
+    setLift(top) { liftTop = top; },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,

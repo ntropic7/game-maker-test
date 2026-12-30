@@ -3,7 +3,7 @@
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
 import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, NIGHTS, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
-import { KIT_NIGHT } from './kit.js';
+import { KIT_NIGHT, kitVillage } from './kit.js';
 
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 export function stepInfo(state) {
@@ -16,10 +16,10 @@ export function isDeepNight(state) {
 
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
-// 마을이 단계 배율을 따로 정했으면(NIGHTS[id].scale, v0.35 갯마을의 항해) 그 표만 쓴다.
+// 마을이 단계 배율과 시각의 표를 따로 정했으면(NIGHTS[id].scale · grow, v0.35 갯마을의 항해) 그 둘만 쓴다.
 export function deepScale(state, key) {
-  const sea = state.night && state.night.scale;
-  if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * draftScale(state, key);
+  const { scale: sea, grow } = state.night || {};
+  if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * (state.draft && grow[key] ? rowsAt(grow[key], state.t) : 1);
   const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
@@ -40,11 +40,15 @@ function emberScale(state, key) {
   return n ? 1 + ((EMBER_NIGHT[itemChar(state)] || EMBER_NIGHT.pio)[key] || 0) * n : 1;
 }
 
-// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). 'mothHp' · 'enemyHp'는 같은 표
+// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). v0.36 떼의 벌레('mothHp')와 나머지 적('enemyHp')은 다른 표를 읽는다
+const DRAFT_TABLE = Object.freeze({ enemyHp: 'hp' });
 function draftScale(state, key) {
-  const table = KIT_NIGHT[key === 'mothHp' || key === 'enemyHp' ? 'hp' : key];
-  if (!table) return 1;
-  const { t } = state;
+  const table = KIT_NIGHT[DRAFT_TABLE[key] || key];
+  if (!Array.isArray(table)) return 1;
+  return rowsAt(table, state.t) * kitVillage(state, key);
+}
+// [[시각, 값], …] 사이를 곧게 잇는다
+function rowsAt(table, t) {
   for (let i = 0; i < table.length - 1; i++) {
     const [t0, v0] = table[i];
     const [t1, v1] = table[i + 1];
@@ -52,6 +56,8 @@ function draftScale(state, key) {
   }
   return table[table.length - 1][1];
 }
+// v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
+export const draftGuests = state => (state.draft ? draftScale(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 export function deepGnawerExtra(state) {

@@ -13,6 +13,8 @@ import { LI_FIRE, liArc, liDisc, liFireFrames, liNeedle, liRgba, liRing, liSmoke
 const VX_THEMES = Object.freeze({
   light: ['#7c3a12', '#ee8c30', '#ffc452', '#ffeaa8', '#fffdf2'],
   gold: ['#74400a', '#e6981e', '#ffcb3e', '#fff0a4', '#fffdf2'],
+  silver: ['#26356c', '#6d90e6', '#bdd3ff', '#ecf3ff', '#ffffff'], // 대장간 ★3 은빛
+  onyx: ['#160a2c', '#5d22c4', '#a546ff', '#ffd35a', '#fffbe6'], // 대장간 ★5 흑금: 보랏빛 몸에 금빛 심
   fire: ['#5c1710', '#dc4a1c', '#ff8a2c', '#ffcf58', '#fff6d2'],
   mint: ['#0e4450', '#1f9a90', '#58dcc2', '#c4fff0', '#ffffff'],
   shade: ['#1c0f2c', '#4a2c6e', '#8257b4', '#c9a2ee', '#f4e6ff'],
@@ -35,6 +37,9 @@ export function vxIsFoe(color) {
   }
   return v;
 }
+// 진화 전 무기의 빛은 대장간 모습(0 그대로 · 1 은빛 · 2 흑금)을 따른다: 쇠만이 아니라 벤 자취와 터짐까지 바뀐다(오너 테스트 #13 "무기강화로 외형 이펙트도")
+export const VX_FORGED = Object.freeze(['light', 'silver', 'onyx']);
+export const vxPlain = color => VX_FORGED.includes(color); // 진화 전(속성 색이 아니다)
 const vxPaletteCache = new Map();
 function vxParse(color) {
   if (color[0] === '#') {

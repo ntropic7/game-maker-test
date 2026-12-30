@@ -29,6 +29,7 @@ import { uiStepIntroHtml } from './stepIntro.js';
 import { uiNodeName, uiStageOpen, uiStepVillage, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
 import { uiStartShopRow, uiStartShopBody } from './startShop.js';
 import { uiVillageMount } from './village.js';
+import { uiArenaGroup, uiArenaMount } from './arena.js';
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 import { uiRecordsView, uiRecordSummary, uiShortLog } from './records.js';
 import { uiManualView } from './manual.js';
@@ -1282,7 +1283,7 @@ export function createUI(root, handlers) {
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
     if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, ship: opts.ship || null });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
-    else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse' });
+    else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse', evo: uiKitOn(lastHud && lastHud.items) ? lastHud.items.evo : null });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
       ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card'))}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;
@@ -1646,6 +1647,7 @@ export function createUI(root, handlers) {
 
   // ── 시작 화면 = 등대 마을. 튜토리얼 뒤에는 캐릭터 고르기(세 칸) → 그 캐릭터의 출발 단추 → 스테이지 줄 → 도감 줄 ──
   function showTitle(profile) {
+    closeArena();
     // 너울은 갯마을에서 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
     const people = profile.met?.neoul ? UI_VILLAGE_ORDER : UI_VILLAGE_ORDER.filter(id => id !== 'neoul');
     const lit = profile.windows ?? windowsLit(profile.totalRescued);
@@ -1683,7 +1685,10 @@ export function createUI(root, handlers) {
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
-        <div class="title-links" id="title-links">${villageRow}${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
+        <div class="title-links" id="title-links">${villageRow}<button class="nav-tile title-arena" id="title-arena" type="button" aria-label="${uiEsc(GROWTH_COPY.arena.aria)}">
+          <i class="nt-icon" aria-hidden="true">${uiKitIcon(KIT_WEAPON_BY_ID.swatter, null, 2)}</i>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.arena.name)}</small></span>
+        </button>${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
     closeIntro();
     closeCodex();
     closeVillage();
@@ -1794,6 +1799,7 @@ export function createUI(root, handlers) {
     const achvBtn = $('#achv-btn');
     if (achvBtn) achvBtn.addEventListener('click', () => openAchieve(profile, achvBtn));
     // v0.21 마을 단추: 마을 화면을 연다(사고 푸는 것은 마을 안에서)
+    $('#title-arena')?.addEventListener('click', () => { if (!started) handlers.onArena?.({ from: 'title', char: titleChar }); });
     const villageBtn = $('#title-village');
     if (villageBtn) villageBtn.addEventListener('click', () => { if (!started) openVillage(profile); });
     // 캐릭터 칸: 누르면 고르기만 한다(출발은 아래 단추). 고른 캐릭터의 한 줄과 출발 단추가 바뀐다.
@@ -1822,11 +1828,32 @@ export function createUI(root, handlers) {
   }
 
   // ── v0.21 마을 화면(village.js): 시작 화면의 "마을" · 결과의 "마을로"가 연다. 나가면 시작 화면(캐릭터 고르기)으로 돌아간다.
-  // 사기·풀기는 main.js(handlers.onTrain · onUnseal)가 새 프로필을 만들고 저장한다. 장면 바뀜은 handlers.onVillage(true|false)로 알린다 ──
+  // 사는 일은 main.js(handlers.onTrain · onBuyWeapon · onForge · onBuyEvo)가 새 프로필을 만들고 저장한다. 장면 바뀜은 handlers.onVillage(true|false)로 알린다 ──
   function closeVillage() {
     if (!village) return;
     village.destroy();
     village = null;
+  }
+  // ── v0.36 시험장: 판 위에 이름 줄과 고르는 판. 바꿔 끼우는 일은 main.js(onArena …) ──
+  let arena = null;
+  function openArena(profile, pick) {
+    closeArena();
+    lastProfile = profile;
+    arena = uiArenaMount(root, profile, pick, {
+      pick: change => handlers.onArenaPick(change),
+      leave: () => handlers.onArenaLeave(),
+      forge: weapon => handlers.onArenaLeave(weapon),
+    });
+  }
+  function closeArena() {
+    if (arena) arena.destroy();
+    arena = null;
+  }
+  // 대장간에서 그 무기의 큰 창까지 바로 연다(시험장에서 돌아올 때)
+  function openForge(profile, weapon) {
+    villageMemo.tab = 'forge';
+    villageMemo.char = uiArenaGroup(weapon);
+    openVillage(profile, weapon);
   }
 
   // ── v0.22 시작 화면 로고 아래 작은 단추 둘: 설명서 · 기록(첫 실행은 설명서만) ──
@@ -1981,7 +2008,7 @@ export function createUI(root, handlers) {
     $('#record-back').addEventListener('click', back);
   }
 
-  function openVillage(profile) {
+  function openVillage(profile, weapon = null) {
     if (!profile) return;
     closeIntro();
     closeCodex();
@@ -1993,9 +2020,13 @@ export function createUI(root, handlers) {
       group: villageMemo.group,
       char: villageMemo.char || 'common', // v0.28 함께 쓰는 무기 열셋부터(캐릭터 무기는 옆 탭)
       onTrain: id => (handlers.onTrain ? handlers.onTrain(id) : null),
-      onUnseal: (char, id) => (handlers.onUnseal ? handlers.onUnseal(char, id) : null),
+      // v0.36 무기 사기 · 진화 횟수 사기 · 시험장
+      onBuyWeapon: (char, id) => (handlers.onBuyWeapon ? handlers.onBuyWeapon(char, id) : null),
+      onBuyEvo: () => (handlers.onBuyEvo ? handlers.onBuyEvo() : null),
       // v0.22 대장간 강화 ★(§6): main이 growth.forgeWeapon을 불러 { ok, profile, star, cost, reason }을 돌려준다
       onForge: (char, id) => (handlers.onForge ? handlers.onForge(char, id) : null),
+      onTry: (id, { star }) => handlers.onArena?.({ weapon: id, star, el: null, from: 'forge' }),
+      open: weapon,
       onSeen: key => handlers.onSeen?.(key),
       onTab: id => { villageMemo.tab = id; },
       onGroup: id => { villageMemo.group = id; },
@@ -2281,6 +2312,7 @@ export function createUI(root, handlers) {
 
   function clearScreen() {
     hideVictory();
+    closeArena();
     closeIntro();
     closeCodex();
     closeVillage();
@@ -2571,7 +2603,15 @@ export function createUI(root, handlers) {
     clearScreen,
     showToast,
     // v0.21 마을 화면(시작 화면·결과가 스스로 연다. 하네스·main은 직접 열 수도 있다)
-    showVillage: openVillage,
+    showVillage: profile => openVillage(profile),
+    // v0.36 시험장
+    showArena: openArena,
+    hideArena: closeArena,
+    arenaTick: dps => { if (arena) arena.tick(dps); },
+    arenaTop: () => (arena ? arena.top() : 0),
+    arenaSet: pick => { if (arena) arena.set(pick); },
+    arenaOpen: () => Boolean(arena),
+    showForge: openForge,
     villageOpen: () => (village ? village.tab() : null),
     // 설명 카드가 열려 있으면 그 실험 id(테스트·화면 검토용), 아니면 null.
     introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder)/) || [])[1] || null),

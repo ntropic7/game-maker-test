@@ -5,7 +5,6 @@ import { icon, uiCharFace } from './icons.js';
 import { uiCount, uiEsc, uiShardIcon } from './bag.js';
 import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
-import { KIT_WEAPONS } from '../core/kit.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
 import { NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
 import { stepHp } from '../core/difficulty.js';
@@ -56,10 +55,8 @@ export function uiStepMob(n, night) {
 // v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
 export const UI_STAGE_TRAIT = Object.freeze({ shore: UV_TRAIT });
 const uiStageTrait = night => (UI_STAGE_TRAIT[night] ? `<span class="step-mob"><small>특징</small><i aria-hidden="true">${icon(UI_STAGE_TRAIT[night].icon)}</i><b>${uiEsc(UI_STAGE_TRAIT[night].name)}</b></span>` : '');
-// 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
+// 이 단계를 깨면 열리는 보스 능력(무기는 대장간에서 산다)
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
-export const uiStepWeapons = n => KIT_WEAPONS.filter(item => !item.chars && item.step === n);
-const uiWeaponChips = list => list.map(item => `<span class="su-chip gun" data-weapon="${item.id}"><i aria-hidden="true">${uiKitIcon(item)}</i><b>${uiEsc(item.name)}</b></span>`).join('');
 // 길판(v0.33): 위는 단계 다섯, 아래는 그 단계에서 지나가는 마을들. 마을을 모두 깨면 다음 단계로 넘어가는 길을 그대로 보여 준다.
 // 마을이 하나뿐이면 왼쪽에 마을 이름, 오른쪽에 단계 다섯(v0.27 모양)
 // 단계 칸을 누르면 갈 마을: 그 단계에 다음 차례인 마을이 있으면 거기, 아니면 지금 마을, 아직 안 열렸으면 첫 마을
@@ -109,28 +106,25 @@ export function uiStepPick(profile, sel) {
   const road = many
     ? `<div class="sp-tabs">${nodes}</div><div class="sp-villages">${villages}</div>`
     : `<div class="sp-row"><span class="sp-stage" id="stage-${ROAD[0]}"><i aria-hidden="true">${icon(UI_STAGE_ICON[ROAD[0]])}</i><b>${uiEsc(nightName(ROAD[0]))}</b></span><div class="sp-track" style="--go:${(open - 1) / (STAGE_STEPS.length - 1)}">${nodes}</div></div>`;
-  // 이 밤을 처음 깨면 받는 것: 엽전은 밤마다, 새 무기와 보스 능력은 가장 많이 깬 단계로 열린다
+  // 이 밤을 처음 깨면 받는 것: 엽전은 밤마다, 보스 능력은 가장 많이 깬 단계로 열린다
   const first = now.n > stepCleared(profile, night);
   const fresh = first && now.n > stepTop(profile);
   const prize = fresh ? uiStepPrize(now.n) : [];
-  const guns = fresh ? uiStepWeapons(now.n) : [];
   const penalty = uiStepPenalty(now.n, night);
   const bonus = first ? stepFirstBonus(night, now.n) : 0;
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n, night) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
-      ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
+      ${bonus || prize.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
 }
-// 결과 화면: 길의 다음 칸이 열렸다(save.applyRun의 stepUp { night, cleared, opened: { night, step } | null, embers, weapons })
+// 결과 화면: 길의 다음 칸이 열렸다(save.applyRun의 stepUp { night, cleared, opened: { night, step } | null, embers })
 export function uiStepUpBlock(stepUp) {
   if (!stepUp) return '';
   const next = stepUp.opened ? uiStepOf(stepUp.opened.step) : null;
   const powers = (stepUp.embers || []).map(id => EMBER_BY_ID[id]).filter(Boolean);
   const title = next ? `${uiNodeName(stepUp.opened.night, next.n)} 해금!` : '모든 밤 클리어!';
-  const guns = KIT_WEAPONS.filter(item => (stepUp.weapons || []).includes(item.id));
-  const arms = guns.length ? `<p class="su-powers"><small>새 무기</small>${uiWeaponChips(guns)}</p>` : '';
   const chips = powers.length
     ? `<p class="su-powers"><small>새 보스 능력</small>${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i aria-hidden="true">${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</p>`
     : '';
@@ -142,7 +136,7 @@ export function uiStepUpBlock(stepUp) {
         <p class="su-title">${uiEsc(title)}</p>
         ${news ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
         ${news && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
-        ${arms}${chips}
+        ${chips}
       </div>
     </section>`;
 }

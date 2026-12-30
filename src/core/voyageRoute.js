@@ -2,7 +2,7 @@
 //   구간은 화면에 두는 배의 세기(threat)를 정해 두고 모자라면 저절로 채운다: 빨리 치우는 사람에게는 빨리 온다. 정해진 장면(beats)은 때가 되면 나온다.
 //   갈림길에서는 가운데 바위섬의 왼쪽 · 오른쪽으로 배를 몰아 다음 바다를 고른다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, done, total, fork }
-import { VOYAGE, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
+import { VOYAGE, VOYAGE_CROWD, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
 import { voyNote, voyPeople, voySpawn } from './voyage.js';
 import { voyBall, voySchool, voyShipIn } from './voyageFoes.js';
 import { voyBossSpawn } from './voyageBoss.js';
@@ -42,6 +42,8 @@ export function voyThreat(state) {
   for (const foe of state.enemies) if (!foe.dead && foe.voy) sum += (VR_COST[foe.kind] || 0) * (foe.cracked ? 0.35 : 1);
   return sum;
 }
+// 위에서 내려오는 것까지 세어, 아직 멀쩡한 배가 몇 척인가
+const vrShips = state => state.enemies.reduce((n, foe) => n + (!foe.dead && !foe.cracked && VR_COST[foe.kind] >= 0.5 ? 1 : 0), 0);
 const vrFryCount = state => state.enemies.reduce((n, foe) => n + (!foe.dead && !VOYAGE_FOES[foe.kind] && !foe.midboss ? 1 : 0), 0);
 
 // ── 부르는 법 ──
@@ -59,7 +61,7 @@ const VR_CALLS = {
   },
   squad: state => { VR_CALLS.pass(state); voyShipIn(state, 'sloop', vrSide(state) * 220, { y: -VOYAGE.ahead - 150 }); },
   powder: state => { const x = state.rng.range(-170, 170); for (let i = 0; i < 2; i++) voyShipIn(state, 'powder', x + (i ? 58 : -20), { y: -VOYAGE.ahead - i * 66 }); },
-  shark: state => { const s = vrSide(state); for (let i = 0; i < 2; i++) voySpawn(state, 'shark', state.voyage.cam.x + s * 330, state.voyage.cam.y - 220 + i * 170, { side: i ? 1 : -1, phase: 'swim', turn: -s * 1.4 }); },
+  shark: state => { const s = vrSide(state); for (let i = 0; i < 2; i++) voySpawn(state, 'shark', state.voyage.cam.x + s * 330, state.voyage.cam.y - 220 + i * 170, { side: i ? 1 : -1, phase: 'swim', turn: -s * 1.4, veiled: true, airborne: true }); },
   ghost: state => vrGhost(state, 'sloop', vrSide(state)),
   ghosts: state => { for (const s of [-1, 1]) vrGhost(state, 'sloop', s); vrGhost(state, 'sloop', vrSide(state), 90); },
 };
@@ -145,14 +147,15 @@ function vrFry(state, legId) {
   const { rng } = state;
   const glow = legId === 'glow';
   const n = 8 + state.act * 2 + rng.int(0, 3);
+  const tough = vrLineAt(VOYAGE_CROWD.fryHp, state.t);
   const across = rng.chance(0.34);
   if (across) {
     const s = vrSide(state);
-    voySchool(state, { n, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, -60), from: s * 1.15, speed: 128, home: 20 });
-  } else voySchool(state, { n, shape: VR_SCHOOLS[rng.int(0, VR_SCHOOLS.length - 1)], x: rng.range(-170, 170), from: rng.range(-0.25, 0.25), speed: glow ? 118 : 92 });
+    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, -60), from: s * 1.15, speed: 128, home: 20 });
+  } else voySchool(state, { n, tough, shape: VR_SCHOOLS[rng.int(0, VR_SCHOOLS.length - 1)], x: rng.range(-170, 170), from: rng.range(-0.25, 0.25), speed: glow ? 118 : 92 });
   if (state.act >= 2 && rng.chance(0.3)) for (let i = 0; i < 3; i++) {
     const { cam } = state.voyage;
-    spawnEnemy(state, 'spider', cam.x + rng.range(-220, 220), cam.y - VOYAGE.ahead - i * 40, { voy: 'octo', look: 'octo', ph: rng.next(), born: state.t, scripted: true });
+    spawnEnemy(state, 'spider', cam.x + rng.range(-220, 220), cam.y - VOYAGE.ahead - i * 40, { voy: 'octo', look: 'octo', ph: rng.next(), born: state.t, scripted: true, veiled: true, airborne: true });
   }
 }
 
@@ -185,6 +188,15 @@ function vrStartLeg(state, id) {
   emit(state, 'voyLeg', { id, name: spec.name, act: route.act, x: state.player.x, y: state.player.y });
 }
 
+// 빈자리(room)에 맞는 무리 하나를 부른다
+function vrCallGroup(state, spec, room) {
+  const { route } = state.voyage;
+  const fits = (state.step >= 4 ? [...spec.groups, ...VR_NIGHT] : spec.groups).filter(([, , cost, from]) => route.t >= from && cost <= room + 0.6);
+  let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
+  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
+  if (pick) VR_CALLS[pick[0]](state);
+}
+
 function vrStepLeg(state, dt) {
   const { route } = state.voyage;
   const spec = VOYAGE_LEGS[route.leg];
@@ -197,21 +209,20 @@ function vrStepLeg(state, dt) {
     VR_BEATS[what](state, arg);
   }
   if (!ending) {
-    const press = VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.steps[state.step - 1];
+    const act = route.act - 1;
+    const press = VOYAGE_PRESS.acts[act] * VOYAGE_PRESS.steps[state.step - 1] * VOYAGE_CROWD.ships[act];
     if (route.t >= route.groupAt) {
       const room = vrLineAt(spec.threat, route.t) * press - voyThreat(state);
       if (room > 0.55) {
-        const fits = (state.step >= 4 ? [...spec.groups, ...VR_NIGHT] : spec.groups).filter(([, , cost, from]) => route.t >= from && cost <= room + 0.6);
-        let roll = rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-        const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
-        if (pick) VR_CALLS[pick[0]](state);
-        route.groupAt = route.t + rng.range(1.5, 2.6);
+        vrCallGroup(state, spec, room);
+        if (room > VOYAGE_CROWD.twice) vrCallGroup(state, spec, room - 2);
+        route.groupAt = route.t + VOYAGE_CROWD.every[act] * rng.range(0.7, 1.3);
       } else route.groupAt = route.t + 0.4;
-    }
+    } else if (route.groupAt - route.t > 0.3 && vrShips(state) < VOYAGE_CROWD.few) route.groupAt = route.t + 0.3;
     if (route.t >= route.fryAt) {
-      const want = vrLineAt(spec.fry, route.t) * (0.85 + route.act * 0.15);
+      const want = vrLineAt(spec.fry, route.t) * VOYAGE_CROWD.fry[act];
       if (vrFryCount(state) < want) vrFry(state, route.leg);
-      route.fryAt = route.t + rng.range(1.3, 2.4);
+      route.fryAt = route.t + rng.range(...VOYAGE_CROWD.fryEvery);
     }
     return;
   }

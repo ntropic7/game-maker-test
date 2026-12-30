@@ -140,10 +140,10 @@ export function createFormFx({ ctx, camera, particles, strikes }) {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-      for (const shell of form.shells) shadow(shell, state.t, 9);
+      if (!state.draft) for (const shell of form.shells) shadow(shell, state.t, 9); // 뽑기 판의 공성포는 charFx.js
       for (const piece of form.bomblets) shadow(piece, state.t, 6);
     }
-    if (state.builds) for (const totem of state.builds.totems) if (totem.swirl > 1 && near(totem.x, totem.y, totem.swirl)) faSwirl(ctx, totem.x, totem.y, totem.swirl * 0.8, clock, 0.62 * clamp((totem.until - state.t) / 0.6, 0, 1), tint(state, 'totem'));
+    if (state.builds && !state.draft) for (const totem of state.builds.totems) if (totem.swirl > 1 && near(totem.x, totem.y, totem.swirl)) faSwirl(ctx, totem.x, totem.y, totem.swirl * 0.8, clock, 0.62 * clamp((totem.until - state.t) / 0.6, 0, 1), tint(state, 'totem'));
   }
   function shadow(shot, t, r) {
     const k = clamp((t - shot.at) / (shot.hitAt - shot.at), 0, 1);
@@ -206,7 +206,7 @@ export function createFormFx({ ctx, camera, particles, strikes }) {
         const at = airborne(piece, state.t, 34);
         if (near(at.x, at.y, 20)) faShell(ctx, at.x, at.y, 4.6, clock + piece.x);
       }
-      for (const shell of form.shells) {
+      if (!state.draft) for (const shell of form.shells) {
         const at = airborne(shell, state.t, 74);
         if (near(at.x, at.y, 30)) evShell(ctx, at.x, at.y, 8.6, clock, fusedEl(state, 'turret'));
       }

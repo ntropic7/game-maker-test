@@ -9,7 +9,7 @@ import { GAME_VERSION } from './core/config.js';
 import { GROWTH_COPY } from './core/growthCopy.js';
 import { shardsFor, metaTrainLevels } from './core/meta.js';
 import { metaForgeStars } from './core/meta.js';
-import { KIT_ELEMENTS, KIT_LATE, KIT_LEGENDS, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
+import { KIT_ELEMENTS, KIT_LEGENDS, KIT_SALE, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
 import { META, START_SHOP } from './core/config.js';
 import { START_ITEM_BY_ID } from './core/loadout.js';
 import { UV_DEFEAT, UV_DEFEAT_ANY } from './ui/voyageCopy.js';
@@ -105,7 +105,7 @@ const SAVE_META_BUILDINGS = Object.freeze(['training', 'forge', 'tower']);
 function saveMetaNormalize(raw, profile) {
   const num = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0);
   const m = raw && typeof raw === 'object' ? raw : null;
-  // v0.28 함께 쓰는 무기: 캐릭터마다 따로 풀던 무기를 모두가 함께 쓴다. weapons에는 전설만 남고, pool = 봉인 상자로 찾은 함께 쓰는 무기.
+  // v0.28 함께 쓰는 무기: 캐릭터마다 따로 풀던 무기를 모두가 함께 쓴다. weapons에는 전설만 남고, pool = 봉인 상자로 찾은 무기.
   // 옛 저장이 풀어 둔 무기의 값과 없어진 무기의 ★ 값은 엽전으로 돌려준다(refund = 아직 알리지 않은 몫). 옛 칸이 사라지므로 두 번 돌려주지 않는다
   let refund = 0;
   const listOf = value => (Array.isArray(value) ? value : []);
@@ -137,9 +137,25 @@ function saveMetaNormalize(raw, profile) {
     weapons,
     buildings,
     seen,
-    pool: KIT_LATE.filter(id => pool.has(id)),
+    pool: KIT_SALE.filter(id => pool.has(id)), // 무기 상자로 만나 본 무기: 대장간에서 반값
+    arms: saveArms(m, profile, pool),
+    evo: Math.min(META.evo.costs.length, num(m?.evo)), // v0.36 산 진화 횟수(evoLimit)
     forge: stars,
   };
+}
+
+// v0.36 대장간에서 산 무기(arms). 옛 저장에는 이 칸이 없다: 그때 쓰던 무기(깬 단계 · 무기 상자 · 캐릭터 무기)는 모두 산 것으로 잇는다. 뺏지 않는다
+const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다
+function saveArms(m, profile, pool) {
+  if (m && Array.isArray(m.arms)) return KIT_SALE.filter(id => m.arms.includes(id));
+  if (!(Number(profile?.runs) > 0)) return [];
+  const top = Math.max(...NIGHT_IDS.map(id => stepNormalize(profile, id).best));
+  return KIT_SALE.filter(id => pool.has(id) || (SAVE_OLD_STEP[id] || 0) <= top);
+}
+// 한 판에 진화할 수 있는 수. 마지막 것까지 사면 제한이 없다
+export function evoLimit(profile) {
+  const bought = profile.meta?.evo || 0;
+  return bought >= META.evo.costs.length ? Infinity : META.evo.base + bought;
 }
 
 // 그 캐릭터가 대장간에서 벼릴 수 있는 무기 id 전부(전설 포함). 실제로 벼리려면 열려 있어야 한다(growth.forgeCost).
@@ -191,10 +207,10 @@ function saveGrowthRun(next, summary, stepUp = null, heroUp = null) {
   const weapons = meta.weapons[char];
   const newSeals = [];
   for (const id of new Set(Array.isArray(summary.seals) ? summary.seals : [])) {
-    if (id === legend ? !weapons.found.includes(id) : KIT_LATE.includes(id) && !meta.pool.includes(id)) newSeals.push(id);
+    if (id === legend ? !weapons.found.includes(id) : KIT_SALE.includes(id) && !meta.pool.includes(id) && !meta.arms.includes(id)) newSeals.push(id);
   }
   if (newSeals.includes(legend)) weapons.found = [legend];
-  meta.pool = KIT_LATE.filter(id => meta.pool.includes(id) || newSeals.includes(id));
+  meta.pool = KIT_SALE.filter(id => meta.pool.includes(id) || newSeals.includes(id));
   const before = { ...meta.buildings };
   meta.buildings.training = true; // 한 판을 마쳤다
   meta.buildings.forge = before.forge || Boolean(summary.moruRescued || summary.named?.includes('moru')); // 대장장이 모루를 맡긴 판
@@ -270,7 +286,7 @@ export function selectNight(profile, night, step = null) {
   profile.steps[night].sel = to;
   return profile;
 }
-// 여러 마을 가운데 가장 많이 깬 단계(단계로 열리는 무기 · 능력)
+// 여러 마을 가운데 가장 많이 깬 단계(단계로 열리는 불씨 능력)
 export const stepTop = profile => Math.max(0, ...NIGHT_IDS.map(id => stepCleared(profile, id)));
 // 이번 판의 불씨 능력 옵션(core/embers.js): 깬 단계만큼 열린 능력, 지난 판 첫 창에 나온 것은 되도록 뺀다
 export function emberOptions(profile) {
@@ -278,9 +294,9 @@ export function emberOptions(profile) {
   return { open: emberOpenIds(stepTop(profile)), avoid: [...(profile.embers?.last || [])] };
 }
 
-// v0.28 주워 쓰는 판의 옵션(core/kit.createDraft): 깬 단계와 봉인 상자로 열린 무기, 지난 판 첫 창에 나온 무기는 뒤로
+// v0.28 주워 쓰는 판의 옵션(core/kit.createDraft): 산 무기, 지난 판 첫 창에 나온 무기는 뒤로, 한 판에 진화할 수 있는 수
 export function draftOptions(profile) {
-  return { open: kitOpenIds(profile.tutorialDone ? stepTop(profile) : 0, profile.meta?.pool || []), avoid: [...(profile.kit?.last || [])] };
+  return { open: kitOpenIds(profile.meta?.arms || []), avoid: [...(profile.kit?.last || [])], evoMax: evoLimit(profile) };
 }
 
 export function normalizeProfile(raw) {
@@ -552,7 +568,7 @@ export function applyRun(profile, summary) {
       deep.bestRank = summary.rank.grade;
     }
   }
-  // v0.27 스테이지 단계 · v0.33 길: 새벽을 맞으면 길의 다음 칸이 열리고 그 칸이 골라진다. 새 무기와 보스 능력은 가장 많이 깬 단계로 열린다
+  // v0.27 스테이지 단계 · v0.33 길: 새벽을 맞으면 길의 다음 칸이 열리고 그 칸이 골라진다. 보스 능력은 가장 많이 깬 단계로 열린다
   const steps = next.steps[night];
   const step = summary.step || 1;
   const topBefore = stepTop(next);
@@ -569,7 +585,6 @@ export function applyRun(profile, summary) {
       cleared: steps.best,
       opened,
       embers: EMBER_LIST.filter(fresh).map(item => item.id),
-      weapons: KIT_LATE.filter(id => fresh(KIT_WEAPON_BY_ID[id]) && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
     };
   }
   // v0.33 이 밤을 누구로 깼는지. 그 밤을 처음 깬 판이면 첫 클리어 보너스가 대신한다

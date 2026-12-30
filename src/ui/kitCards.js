@@ -8,10 +8,10 @@ import { kiCanvas, kiImg, kiName } from '../render/kitIcon.js';
 import { uiArrow, uiEsc, uiGx, uiIsLegend, uiItemIcon } from './bag.js';
 import { faceSvg } from './icons.js';
 
-// 칠한 아이콘(없으면 옛 선 그림)
-export function uiKitIcon(item, el = null) {
+// 칠한 아이콘(없으면 옛 선 그림). look = 대장간에서 벼린 모습(0 그대로 · 1 은빛 · 2 흑금)
+export function uiKitIcon(item, el = null, look = 0) {
   const name = kiName(item.icon) || kiName(item.id);
-  return name ? kiImg(name, el) : uiItemIcon(item, item.cat);
+  return name ? kiImg(name, el, look) : uiItemIcon(item, item.cat);
 }
 // 화살표는 글꼴에 없어 그림으로 바꾼다
 export const uiKitText = text => uiEsc(text).split('→').map(part => part.trim()).join(uiArrow());
@@ -70,8 +70,10 @@ export function uiKitWindow(offer) {
   return offer.some(card => card.gold) ? 'gold' : 'level';
 }
 const UI_KIT_TITLE = { start: '무기를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
-export function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false }) {
+// evo = kitHud().evo { used, max }: 한 판에 진화할 수 있는 수가 정해져 있으면 몇 번째를 고르는 중인지 제목 옆에 적는다
+export function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false, evo = null }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
+  if (mode === 'fuse' && evo && evo.max) order += `<small class="kc-count" aria-label="${uiEsc(`이번 판 진화 ${evo.max}번 가운데 ${evo.used + 1}번째`)}">${evo.used + 1}/${evo.max}</small>`;
   return `<div class="cards-head kc-head${reroll ? ' side' : ''}"><p class="kc-title">${uiGx(title)}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
     <div class="kc-list count-${offer.length}">${offer.map(uiKitCard).join('')}</div>`;
 }

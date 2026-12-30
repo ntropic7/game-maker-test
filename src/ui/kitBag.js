@@ -2,12 +2,12 @@
 // 칠한 아이콘을 크게 보이고 글은 이름과 수치만. 하는 일은 설명 창의 움직이는 그림(render/kitArt.js)이 보여 준다.
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_EVOLVED, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
-import { ITEMS, ITEM_BY_ID } from '../core/items.js';
+import { ITEMS, ITEM_BY_ID, forgeLook } from '../core/items.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { kaHas } from '../render/kitArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { cdxPicture } from '../render/codexArt.js';
-import { uiEsc, uiIsLegend, uiStarClass } from './bag.js';
+import { uiCount, uiEsc, uiFill, uiIsLegend, uiShardIcon, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
 import { uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
 import { UV_SOURCES, uvShare } from './voyageCopy.js';
@@ -17,12 +17,15 @@ const uiKbRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).joi
 const uiKbTint = el => (el ? ` style="--kc:${uiKbRgb(KIT_ELEMENT_BY_ID[el].color)}"` : '');
 const uiKbLevel = item => (item.fused ? (item.plus ? `<span class="kc-plus">+${item.plus}</span>` : '') : uiKitPips(item.level, item.level, item.max));
 const uiKbWord = item => (item.fused ? `진화${item.plus ? ` +${item.plus}` : ''}` : `${item.level}단계`);
+// 가진 무기의 그림: 대장간에서 벼린 모습 그대로(은빛 · 흑금)
+const uiKbIcon = item => uiKitIcon(item, item.fused ? item.el : null, forgeLook(item.star || 0));
 const uiKbStars = star => (star ? `<span class="kb-stars" role="img" aria-label="강화 별 ${star}">${Array.from({ length: 5 }, (_, i) => `<i class="st${i < star ? ' on' : ''}">${icon('star')}</i>`).join('')}</span>` : '');
 // 칸 안의 이름: 진화한 무기는 '벼락' 다음에서만 줄이 바뀐다(이름 가운데가 끊기면 다른 이름으로 읽힌다). 여섯 글자 이상은 조금 작게
 const uiKbTileName = item => {
   if (!item.fused || !item.el) return uiEsc(item.name);
   const { pre } = KIT_ELEMENT_BY_ID[item.el];
-  const { name } = KIT_EVOLVED[item.id];
+  const { name, names } = KIT_EVOLVED[item.id];
+  if (names && names[item.el]) return `<span class="kb-main${names[item.el].length > 5 ? ' long' : ''}">${uiEsc(names[item.el])}</span>`; // 뇌룡처럼 제 이름이 따로 있는 짝
   return `<span class="kb-pre">${uiEsc(pre)}</span> <span class="kb-main${name.length > 5 ? ' long' : ''}">${uiEsc(name)}</span>`;
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
@@ -33,7 +36,7 @@ export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {})
   const mini = item => {
     const pips = item.fused ? '' : `<span class="bs-pips${item.max >= 5 ? ' p5' : ''}">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
     const cls = ['bs-slot', 'kb', item.cat === 'element' ? 'e' : 'w', item.fused ? 'fused' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.id === trialId ? 'trial' : ''].filter(Boolean).join(' ');
-    return `<i class="${cls}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>${uiKitIcon(item, item.fused ? item.el : null)}${pips}</i>`;
+    return `<i class="${cls}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>${uiKbIcon(item)}${pips}</i>`;
   };
   const own = items.weapons.filter(item => item.signature);
   const rest = items.weapons.filter(item => !item.signature);
@@ -56,9 +59,9 @@ export function uiKitBagKey(items) {
 function uiKbTile(item) {
   const cls = ['kb-tile', item.fused || item.evolved ? 'fused' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.star ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
-      <span class="kb-ic" aria-hidden="true">${uiKitIcon(item, item.fused ? item.el : null)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
+      <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}<small class="bag-count">${list.length}/${slots}</small></h3>
+const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
     <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
 export function uiKitBagView(hud) {
   const items = hud.items;
@@ -67,7 +70,9 @@ export function uiKitBagView(hud) {
   const trial = items.trial && items.weapons.some(item => item.id === items.trial.id) ? 1 : 0;
   const gifts = items.gifts || [];
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial)}
+  const { evo } = items;
+  const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
+  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
     ${hud.voyage ? '' : uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
@@ -198,22 +203,23 @@ export function uiKitCodexItems(found) {
   const group = (title, list) => `<li class="kx-group"><span class="cx-char">${title}</span><ul class="kb-grid">${list.map(cell).join('')}</ul></li>`;
   return `<ul class="cx-groups">${group('무기', [...KIT_WEAPONS, ...legends])}${group('속성', KIT_ELEMENTS)}${group('장비', ITEMS.filter(item => item.cat === 'gear'))}${group('마을', ITEMS.filter(item => item.cat === 'lighthouse' || item.cat === 'caravan'))}</ul>`;
 }
-// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(닫힌 것은 그림자 + 여는 단계).
+// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값).
 // entries = growth.forgeWeapons(profile, char) ──
 export function uiKitCharWeapons(entries) {
   const known = id => KIT_WEAPON_BY_ID[id] || ITEM_BY_ID[id];
+  const price = entry => `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>`; // 아직 안 산 무기의 대장간 값
   const big = (entry, i) => {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
     const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
-        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
+        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
   const tile = entry => {
     const def = known(entry.id);
-    const shut = entry.state === 'locked';
-    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' })}</span><b>${uiEsc(def.name)}</b>${shut ? `<small>${entry.step}단계 클리어</small>` : uiKbStars(entry.star)}</li>`;
+    const shut = entry.state !== 'open';
+    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? price(entry) : uiKbStars(entry.star)}</li>`;
   };
   const own = entries.filter(entry => entry.group !== 'shared');
   const shared = entries.filter(entry => entry.group === 'shared');

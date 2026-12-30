@@ -1,11 +1,12 @@
 // 피해 적용의 단일 경로. 적·보스 처치 판정과 사건 발행을 한곳에 모아 중복 보상과 순환 import를 막는다.
 // 보스의 단계 전환·격파 연출은 boss.js가 매 틱 hp를 보고 처리한다.
-import { BOSS, BOSS_SOAK, EMBER_POWERS, EVOLVE } from './config.js';
+import { BOSS, BOSS_SOAK, EMBER_POWERS, EVOLVE, META } from './config.js';
 import { emit } from './run.js';
 import { resetDropTimers } from './line.js';
 import { dropLoot } from './loot.js';
 import { shellHit } from './captives.js';
 import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
+import { forgeStar } from './items.js';
 
 // v0.28 무기마다 준 피해를 세고(결과 화면 · 재는 틀), 진화한 무기가 맞힌 것을 줄 세운다(elements.js가 같은 틱에 비운다).
 // 속성은 같은 적에게 again초마다 한 번만 불리되, 그 사이 모인 피해를 한꺼번에 들고 간다: 자주 때리는 무기도 느린 무기도 같은 몫을 받는다.
@@ -14,11 +15,16 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
   const key = source || cause;
   const from = KIT_CAUSE_WEAPON[key] || key;
   const element = from.startsWith('el:') || from.startsWith('et:');
-  const id = element ? from.slice(3) : from;
+  const finish = from.startsWith('fin:'); // 대장간 ★5 필살(finisher.js)
+  const id = element ? from.slice(3) : finish ? from.slice(4) : from;
   const all = state.stats.byWeapon;
   const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
   row.dmg += real;
-  if (dead) row.kills += 1;
+  if (state.arena) state.arena.sum += amount; // 시험장의 초당 피해는 떠오르는 숫자의 합이다(남은 체력에서 자르지 않는다: 강화한 만큼 오른다)
+  if (dead) {
+    row.kills += 1;
+    if (!finish && forgeStar(state, id) >= META.forge.max) state.draft.finish[id] = (state.draft.finish[id] || 0) + 1;
+  }
   const fused = element ? null : state.draft.fused[id];
   if (!fused) return;
   const memo = target.fuseHit || (target.fuseHit = {});
@@ -34,7 +40,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 때린 것(한 방)과 스치는 것(불 · 안개 · 장판처럼 조금씩 계속 들어가는 피해)을 가른다.
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
-const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'spray', 'coil', 'halo', 'crater', 'fire', 'fog', 'stitch', 'veil', 'kiteLine']);
+const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine']);
 const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
@@ -48,7 +54,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
     if (state.t - enemy.tickAt < HIT_TICK_SHOW) return true;
     // 진화한 무기의 불 · 독 · 회오리가 작은 몹을 깎는 숫자는 띄우지 않는다: 떼 전체에 숫자가 깔려 정작 때리는 것이 안 보였다
     if (cause.startsWith('el:') && !enemy.midboss && !enemy.elite && state.draft && state.draft.fused[cause.slice(3)]) return true;
-    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, cause });
+    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, part: enemy.tickSum / enemy.maxHp, cause });
     enemy.tickAt = state.t;
     enemy.tickSum = 0;
     return true;
@@ -91,8 +97,11 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.kind === 'biter' && (enemy.state === 'telegraph' || enemy.state === 'dash') && cause !== 'burst' && cause !== 'comet') amount *= 0.5;
   // 합창 자장가로 잠든 적은 더 아프게 맞는다.
   if (enemy.sleep > 0) amount *= EVOLVE.chorus.damageTaken;
-  // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐)
-  if (enemy.shatter > 1 && enemy.frozenUntil > state.t) amount *= enemy.shatter;
+  // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐). v0.36 얼음 속성: 언 적이 세게 맞으면 깨진다(traits.stepFrozen)
+  if (enemy.shatter > 1 && enemy.frozenUntil > state.t) {
+    amount *= enemy.shatter;
+    if (amount > enemy.maxHp * 0.04 && !HIT_TICKS.has(cause) && !cause.startsWith('el:')) enemy.crackAt = state.t;
+  }
   // v0.27 끈끈이(불씨 능력)를 밟은 적
   if (enemy.snaredUntil > state.t) amount *= EMBER_POWERS.webs.hurt;
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
@@ -110,7 +119,7 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
     killEnemy(state, enemy, cause, amount);
     return true;
   }
-  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, cause });
+  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, part: amount / enemy.maxHp, cause });
   return false;
 }
 

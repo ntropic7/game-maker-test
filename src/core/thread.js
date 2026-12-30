@@ -13,7 +13,7 @@ import { addLight, openGoldWindows, emit, newId, lineMax, lighthouseRecharge, ad
 import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
-import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
+import { forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower } from './items.js';
 import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
 import { threadTouch } from './charTools.js';
@@ -171,7 +171,7 @@ function updateTangle(state, dt) {
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
   // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
-  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) : 1;
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) * forgeSize(state, 'silk') : 1;
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
@@ -832,7 +832,7 @@ function updateGuide(state, dt) {
   thread.guide = null;
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
-  if (state.sail?.on) return; // v0.34 배에 타면 원이 아니라 들이받기다
+  if (state.voyage) return; // v0.35 바다에서는 원이 아니라 들이받기다
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
   // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
   if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;

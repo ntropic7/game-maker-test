@@ -1,12 +1,12 @@
 // v0.21 판 밖 성장 API(Core-M, 설계 §10.3): 마을 화면(훈련장·대장간)·결과 화면·시작 화면·판 시작(main.js)이 쓴다.
 // 모두 순수 함수다: 받은 프로필을 바꾸지 않고, 바꿀 때는 정규화한 새 프로필을 돌려준다(save.normalizeProfile → 옛 저장도 meta가 채워진다).
-// 수치는 config META(훈련·엽전)·WEAPON_SEALS(봉인 무기). 엽전(코드 id shards) 계산은 core/meta.shardsFor 하나(sim 요약과 같은 값).
+// 수치는 config META(훈련·엽전·★·진화 횟수)·WEAPON_SEALS(전설), 무기 값은 kit.js KIT_WEAPONS의 price. 엽전(코드 id shards) 계산은 core/meta.shardsFor 하나(sim 요약과 같은 값).
 import { META, START_SHOP, WEAPON_SEALS } from './core/config.js';
 import { shardsFor } from './core/meta.js';
 import { normalizeProfile, unlockedStartGifts, achievementList } from './save.js';
 import { START_ITEM_BY_ID } from './core/loadout.js';
-import { SAVE_HISTORY_MAX, saveForgeIds, stepTop } from './save.js';
-import { KIT_LEGENDS, KIT_WEAPON_BY_ID, kitOpenIds } from './core/kit.js';
+import { SAVE_HISTORY_MAX, evoLimit, saveForgeIds } from './save.js';
+import { KIT_LEGENDS, KIT_WEAPON_BY_ID } from './core/kit.js';
 
 // 엽전(판 요약 → { total, parts }). 결과 화면은 summary.shards를 그대로 써도 같은 값이다.
 export { shardsFor };
@@ -21,13 +21,13 @@ function growthClone(profile) {
 
 const growthChar = char => (WEAPON_SEALS[char] ? char : 'pio');
 
-// 판 옵션 meta(sim.startNight({ …, meta })): { char, train, found, open, forge, stars } — 그 캐릭터의 찾은·푼 봉인·★만 싣는다.
+// 판 옵션 meta(sim.startNight({ …, meta })): { char, train, found, open, forge, stars, seen } — 그 캐릭터의 찾은·산 전설, ★, 상자로 만나 본 무기(seen)를 싣는다.
 // 훈련은 공통과 세 캐릭터 특기를 모두 싣고, 판이 그 캐릭터 특기만 쓴다. forge(대장간이 열렸나)가 false면 판에 대장장이 모루가 나온다.
 // stars = v0.22 대장간 강화 { [무기 id]: ★ }(판 안 state.meta.forge, Core-W가 피해·머금기 몫에 곱한다).
 export function metaFor(profile, char) {
   const meta = normalizeProfile(profile).meta;
   const id = growthChar(char);
-  return { char: id, train: { ...meta.train }, found: [...meta.weapons[id].found], open: [...meta.weapons[id].open], forge: meta.buildings.forge, stars: { ...meta.forge } };
+  return { char: id, train: { ...meta.train }, found: [...meta.weapons[id].found], open: [...meta.weapons[id].open], forge: meta.buildings.forge, stars: { ...meta.forge }, seen: [...meta.pool] };
 }
 
 // 훈련 다음 단계 값. 이미 최대이거나 모르는 훈련이면 null.
@@ -93,45 +93,77 @@ export function buyStartItems(profile, ids) {
   return { ok: true, profile: next, cost, ids: picks };
 }
 
-// 전설 해방 값. v0.28부터 대장간에서 푸는 것은 전설뿐이다(함께 쓰는 무기는 단계를 깨거나 봉인 상자를 데려오면 열린다). 전설이 아니면 null
-export function unsealCost(char, id) {
-  const seal = id === KIT_LEGENDS[char] ? WEAPON_SEALS[char].seals.find(item => item.id === id) : null;
-  return seal ? seal.cost : null;
+// ── v0.36 무기 사기(오너 테스트 #13 "무기언락자체도 돈으로 하는게 좋지않을까?") ──
+// 대장간에서 산다. 값은 kit.js KIT_WEAPONS의 price, 전설은 WEAPON_SEALS의 cost(마지막 보스의 상자를 찾은 뒤에만 살 수 있다).
+// 무기 상자로 만나 본 무기는 반값(META.weaponFound). 함께 쓰는 무기는 한 번 사면 세 캐릭터가 다 쓴다
+const growthFound = (p, id) => p.meta.pool.includes(id);
+function growthPrice(p, char, id) {
+  if (id === KIT_LEGENDS[char]) return WEAPON_SEALS[char].seals.find(item => item.id === id).cost;
+  const def = KIT_WEAPON_BY_ID[id];
+  if (!def || !def.price || !saveForgeIds(char).includes(id)) return null;
+  return growthFound(p, id) ? Math.round((def.price * META.weaponFound) / 10) * 10 : def.price;
 }
-
-// 풀 수 없는 까닭(풀 수 있으면 null): 'unknown' 봉인 무기 아님 · 'open' 이미 풂 · 'notFound' 봉인 상자를 아직 못 맡김
-// · 'locked' 대장간이 아직 닫힘(판에서 대장장이 모루를 구해야 열린다) · 'shards' 엽전 모자람
-function growthUnsealBlock(p, char, id) {
-  const cost = unsealCost(char, id);
+// 이 저장에서 쓸 수 있는 무기인가(기본 무기 · 처음부터 있는 무기 · 산 무기)
+const growthOpen = (p, char, id) => {
+  if (id === KIT_LEGENDS[char]) return p.meta.weapons[char].open.includes(id);
+  const def = KIT_WEAPON_BY_ID[id];
+  return Boolean(def) && (!def.price || p.meta.arms.includes(id));
+};
+export function weaponCost(profile, char, id) {
+  return growthPrice(normalizeProfile(profile), growthChar(char), id);
+}
+// 살 수 없는 까닭(살 수 있으면 null): 'unknown' 파는 무기가 아님 · 'open' 이미 있음 · 'notFound' 전설 상자를 아직 못 찾음 · 'locked' 대장간이 닫힘(모루를 구해야 열린다) · 'shards' 엽전 모자람
+function growthBuyBlock(p, char, id) {
+  const cost = growthPrice(p, char, id);
   if (cost == null) return 'unknown';
-  const weapons = p.meta.weapons[char];
-  if (weapons.open.includes(id)) return 'open';
-  if (!weapons.found.includes(id)) return 'notFound';
+  if (growthOpen(p, char, id)) return 'open';
+  if (id === KIT_LEGENDS[char] && !p.meta.weapons[char].found.includes(id)) return 'notFound';
   if (!p.meta.buildings.forge) return 'locked';
-  if (p.meta.shards < cost) return 'shards';
-  return null;
+  return p.meta.shards < cost ? 'shards' : null;
 }
-
-// 풀 수 있나: 찾았고(봉인 상자를 등대에 맡겼고) 아직 안 풀었고 대장간이 열렸고 엽전이 넉넉하다
-export function canUnseal(profile, char, id) {
-  return growthUnsealBlock(normalizeProfile(profile), char, id) === null;
+export function canBuyWeapon(profile, char, id) {
+  return Boolean(WEAPON_SEALS[char]) && growthBuyBlock(normalizeProfile(profile), char, id) === null;
 }
-
-// 무기 해방 → { ok, profile, cost, reason? }. 푼 무기는 그 캐릭터 판의 레벨업 카드·상자·금빛 귀환에 나온다(sim applyMeta → open).
-export function unsealWeapon(profile, char, id) {
-  const cost = unsealCost(char, id);
+// 무기 사기 → { ok, profile, cost, reason? }. 산 무기는 다음 판부터 카드에 나온다
+export function buyWeapon(profile, char, id) {
   const next = growthClone(profile);
-  const reason = WEAPON_SEALS[char] ? growthUnsealBlock(next, char, id) : 'unknown';
+  const reason = WEAPON_SEALS[char] ? growthBuyBlock(next, char, id) : 'unknown';
+  const cost = reason === 'unknown' ? null : growthPrice(next, char, id);
   if (reason) return { ok: false, profile, cost, reason };
-  const weapons = next.meta.weapons[char];
   next.meta.shards -= cost;
   next.meta.spentTotal += cost;
-  weapons.open = [id];
+  if (id === KIT_LEGENDS[char]) next.meta.weapons[char].open = [id];
+  else next.meta.arms = [...next.meta.arms, id];
+  return { ok: true, profile: next, cost };
+}
+
+// ── v0.36 한 판에 진화할 수 있는 수(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고") ──
+// { max(지금 한 판에 몇 번 | null 제한 없음), next(사면 몇 번 | null 제한 없음), cost(null이면 다 샀다), canBuy }
+export function evoState(profile) {
+  const p = normalizeProfile(profile);
+  const limit = value => (Number.isFinite(value) ? value : null);
+  const cost = META.evo.costs[p.meta.evo] ?? null;
+  return { max: limit(evoLimit(p)), next: cost == null ? null : limit(evoLimit({ meta: { evo: p.meta.evo + 1 } })), cost, canBuy: growthEvoBlock(p) === null };
+}
+function growthEvoBlock(p) {
+  const cost = META.evo.costs[p.meta.evo];
+  if (cost === undefined) return 'max';
+  if (!p.meta.buildings.forge) return 'locked';
+  return p.meta.shards < cost ? 'shards' : null;
+}
+export function buyEvo(profile) {
+  const next = growthClone(profile);
+  const reason = growthEvoBlock(next);
+  const cost = META.evo.costs[next.meta.evo] ?? null;
+  if (reason) return { ok: false, profile, cost, reason };
+  next.meta.shards -= cost;
+  next.meta.spentTotal += cost;
+  next.meta.evo += 1;
   return { ok: true, profile: next, cost };
 }
 
 // 지금 살 수 있는 것의 수(시작 화면 "마을" 점): 살 수 있는 다음 훈련 단계(공통 + 세 캐릭터 특기, 훈련장이 열렸을 때)
-// + 풀 수 있는 봉인 무기(세 캐릭터, 대장간이 열렸을 때)
+// + 살 수 있는 무기 · 벼릴 수 있는 무기 · 진화 횟수(대장간이 열렸을 때)
 export function affordableCount(profile) {
   const p = normalizeProfile(profile);
   let count = 0;
@@ -142,71 +174,61 @@ export function affordableCount(profile) {
   }
   const ready = new Set(); // 함께 쓰는 무기는 한 번만 센다
   for (const char of GROWTH_CHARS) {
-    if (growthUnsealBlock(p, char, KIT_LEGENDS[char]) === null) count++;
-    for (const weapon of saveForgeIds(char)) if (growthForgeBlock(p, char, weapon) === null) ready.add(weapon);
+    for (const weapon of saveForgeIds(char)) if (growthForgeBlock(p, char, weapon) === null || growthBuyBlock(p, char, weapon) === null) ready.add(weapon);
   }
   count += ready.size;
+  if (growthEvoBlock(p) === null) count++;
   return count;
 }
 
-// 이 저장에서 열린 함께 쓰는 무기인가(어느 밤이든 가장 멀리 깬 단계로 센다)
-function growthOpen(p, id) {
-  const def = KIT_WEAPON_BY_ID[id];
-  if (!def) return false;
-  if (def.chars) return true;
-  return kitOpenIds(stepTop(p), p.meta.pool).includes(id);
-}
-
-// 대장간 무기 목록(v0.28): 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
-// [{ id, group: 'own' | 'shared' | 'legend', state: 'open' | 'found'(찾은 전설) | 'locked'(아직 안 열린 함께 쓰는 무기) | 'unknown'(못 찾은 전설),
-//    step(열리는 단계), cost(전설 해방 값), legend, canUnseal, star(0~5), forgeCost(다음 ★ 값 | null), canForge }]
+// 대장간 무기 목록: 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
+// [{ id, group: 'own' | 'shared' | 'legend', state: 'open'(쓸 수 있다) | 'sale'(살 수 있다) | 'unknown'(못 찾은 전설),
+//    cost(사는 값), full(반값이면 원래 값), legend, canBuy, star(0~5), forgeCost(다음 ★ 값 | null), canForge }]
 export function forgeWeapons(profile, char) {
   const p = normalizeProfile(profile);
   const owner = growthChar(char);
-  const weapons = p.meta.weapons[owner];
   return saveForgeIds(owner).map(id => {
     const legend = id === KIT_LEGENDS[owner];
     const def = KIT_WEAPON_BY_ID[id];
+    const open = growthOpen(p, owner, id);
+    const cost = open ? null : growthPrice(p, owner, id);
     return {
       id,
       group: legend ? 'legend' : def.chars ? 'own' : 'shared',
-      state: legend ? (weapons.open.includes(id) ? 'open' : weapons.found.includes(id) ? 'found' : 'unknown') : growthOpen(p, id) ? 'open' : 'locked',
-      step: def ? def.step || 0 : null,
-      cost: legend ? unsealCost(owner, id) : null,
+      state: open ? 'open' : legend && !p.meta.weapons[owner].found.includes(id) ? 'unknown' : 'sale',
+      cost,
+      full: !open && !legend && cost < def.price ? def.price : null,
       legend,
-      canUnseal: legend && growthUnsealBlock(p, owner, id) === null,
+      canBuy: growthBuyBlock(p, owner, id) === null,
       ...growthForgeFields(p, owner, id),
     };
   });
 }
 
 // ── v0.22 대장간 강화 ★(설계 v022 §6·§12.6) ──
-// 열린 무기(처음 무기·푼 봉인 무기·푼 전설)를 ★1~META.forge.max로 벼린다. 값(엽전)은 META.forge.costs[지금 ★], 전설은 × legendScale.
+// 가진 무기(처음 무기 · 산 무기 · 산 전설)를 ★1~META.forge.max로 벼린다. 값(엽전)은 META.forge.costs[지금 ★], 전설은 × legendScale.
 // 저장 profile.meta.forge[char][무기 id] = ★, 판 안 state.meta.forge = { [무기 id]: ★ }(metaFor → applyMeta). 효과(피해·머금기 몫)는 Core-W.
 
 // 그 캐릭터가 벼릴 수 있는 무기인가(모르는 캐릭터 · 없는 무기는 거짓)
 const growthForgeable = (char, weaponId) => saveForgeIds(char).includes(weaponId);
-// 벼리기 전에 열려 있어야 한다: 전설은 푼 뒤, 함께 쓰는 무기는 열린 뒤
-const growthReady = (p, char, weaponId) => (weaponId === KIT_LEGENDS[char] ? p.meta.weapons[char].open.includes(weaponId) : growthOpen(p, weaponId));
-
 // 지금 ★(0~max). v0.28부터 무기마다 하나라 캐릭터가 함께 쓴다
 function growthStar(p, char, weaponId) {
   return (growthForgeable(char, weaponId) && p.meta.forge[weaponId]) || 0;
 }
 
-// 다음 ★ 값. 그 캐릭터 무기가 아니거나(unknown) 아직 안 풀렸거나(sealed) 최대면 null
+// 다음 ★ 값. 그 캐릭터 무기가 아니거나(unknown) 아직 안 샀거나(sealed) 최대면 null
 function growthForgePrice(p, char, weaponId) {
-  if (!growthForgeable(char, weaponId) || !growthReady(p, char, weaponId)) return null;
+  if (!growthForgeable(char, weaponId) || !growthOpen(p, char, weaponId)) return null;
   const star = growthStar(p, char, weaponId);
   if (star >= META.forge.max) return null;
   return Math.round(META.forge.costs[star] * (weaponId === KIT_LEGENDS[char] ? META.forge.legendScale : 1));
 }
 
-// 벼릴 수 없는 까닭(벼릴 수 있으면 null): 'unknown' 그 캐릭터 무기 아님 · 'sealed' 아직 안 풀린 봉인 무기 · 'max' 최대 ★
+// 벼릴 수 없는 까닭(벼릴 수 있으면 null): 'unknown' 그 캐릭터 무기 아님 · 'sealed' 아직 안 산 무기 · 'max' 최대 ★
 // · 'locked' 대장간이 닫힘(판에서 대장장이 모루를 구해야 열린다) · 'shards' 엽전 모자람
 function growthForgeBlock(p, char, weaponId) {
   if (!growthForgeable(char, weaponId)) return 'unknown';
-  if (!growthReady(p, char, weaponId)) return 'sealed';
+  if (!growthOpen(p, char, weaponId)) return 'sealed';
   if (growthStar(p, char, weaponId) >= META.forge.max) return 'max';
   if (!p.meta.buildings.forge) return 'locked';
   if (p.meta.shards < growthForgePrice(p, char, weaponId)) return 'shards';
@@ -218,7 +240,7 @@ function growthForgeFields(p, char, weaponId) {
   return { star: growthStar(p, char, weaponId), forgeCost: growthForgePrice(p, char, weaponId), canForge: growthForgeBlock(p, char, weaponId) === null };
 }
 
-// 다음 ★ 값(엽전). 최대이거나 잠김(아직 안 풀린 봉인·그 캐릭터 무기 아님)이면 null
+// 다음 ★ 값(엽전). 최대이거나 아직 안 산 무기 · 그 캐릭터 무기가 아니면 null
 export function forgeCost(profile, char, weaponId) {
   return growthForgePrice(normalizeProfile(profile), char, weaponId);
 }

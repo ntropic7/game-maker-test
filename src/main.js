@@ -1,7 +1,7 @@
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
 import { gainPower } from './core/embers.js';
-import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, skipDawn, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
+import { startArena, startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, skipDawn, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
 import { createRenderer } from './render/renderer.js';
@@ -12,8 +12,9 @@ import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
 import { BOSSES, GAME_VERSION, START_SHOP } from './core/config.js';
+import { KIT_EVOLVED, KIT_WEAPON_BY_ID } from './core/kit.js';
 import { stepInfo } from './core/difficulty.js';
-import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
+import { metaFor, buyTraining, buyWeapon, buyEvo, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 import { spawnMidboss } from './core/midboss.js';
 import { spawnEnemy } from './core/enemies.js';
@@ -129,6 +130,7 @@ const audio = createAudio();
 const renderer = createRenderer(canvas);
 const input = createInput(canvas);
 let state = null;
+let arena = null; // v0.36 시험장에 든 것 { char, weapon, el, star, from }
 let scene = 'title'; // title | village | night | result
 let paused = false;
 let accumulator = 0;
@@ -185,14 +187,20 @@ const ui = createUI(root, {
     ui.hideCards();
   },
   // v0.20 결과 화면 소리: UI가 랭크 도장이 닿을 때 { type: 'rankReveal', grade, delay? }, 새 도전 과제 알림 때 { type: 'achievementUnlocked', count }
-  // v0.21 마을: 훈련 { type: 'train', id, level } · 해방 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
+  // v0.21 마을: 훈련 { type: 'train', id, level } · 무기 사기 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
   playCue: event => {
     playCue(audio, event, state);
     haptic(event);
   },
-  // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사기·풀기는 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
+  // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사는 일은 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
   onTrain: id => commitGrowth(buyTraining(profile, id)),
-  onUnseal: (char, id) => commitGrowth(unsealWeapon(profile, char, id)),
+  // v0.36 대장간에서 사기: 무기 · 한 판에 진화할 수 있는 수
+  onBuyWeapon: (char, id) => commitGrowth(buyWeapon(profile, char, id)),
+  onBuyEvo: () => commitGrowth(buyEvo(profile)),
+  // v0.36 시험장: 시작 화면 · 대장간의 무기 창에서 연다. weapon을 주고 나가면 대장간의 그 무기 창으로 간다
+  onArena: pick => openArena(pick),
+  onArenaPick: change => swapArena(change),
+  onArenaLeave: weapon => leaveArena(weapon || null),
   // v0.22 대장간 강화 ★(설계 §6): { ok, profile, star, cost, reason }. 소리 cue('forge')는 마을 화면이 보낸다
   onForge: (char, id) => commitGrowth(forgeWeapon(profile, char, id)),
   // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
@@ -297,6 +305,7 @@ function resize() {
   viewGut = Math.max(0, (width - rect.width) / 2);
   root.style.setProperty('--gut', `${viewGut}px`);
   renderer.resize(Math.max(1, width), Math.max(1, rect.height), quality.dpr);
+  if (arena) renderer.setLift(ui.arenaTop());
   meetReplace(); // v0.23 열린 처음 보는 것 카드의 고리 자리
 }
 
@@ -321,6 +330,8 @@ function showTitle() {
   cineReset();
   ui.hideVictory();
   scene = 'title';
+  arena = null;
+  renderer.setLift(0);
   intro = null;
   ui.hideStepIntro();
   paused = false;
@@ -404,10 +415,66 @@ function startRun(overrides = {}) {
   audio.music(SCENE_MUSIC.night);
 }
 
+// ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
+const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && (!def.chars || def.chars.includes(char)); };
+function dressArena(prev) {
+  const { char, weapon, el, star } = arena;
+  state = startArena({ char, weapon, el, star, seed: 7, meta: metaFor(profile, char) }, prev);
+  accumulator = 0;
+  renderer.setMode('night', state);
+}
+function openArena(pick) {
+  if (scene === 'night' || scene === 'intro') return;
+  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
+  const { chars } = KIT_WEAPON_BY_ID[weapon];
+  const wanted = pick.char || 'pio';
+  arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, from: pick.from || 'title' };
+  audio.unlock();
+  audio.play('ui');
+  meetReset();
+  cineReset();
+  ui.closeStory();
+  ui.clearScreen();
+  ui.hideCards();
+  ui.showHud(false);
+  // 과수원의 맑은 밤 땅이 덜 칠해졌으면(다른 단계를 골라 둔 채 왔다) 여기서 마저 칠한다
+  renderer.prepare(4000, 'calm', 'orchard');
+  scene = 'night';
+  paused = false;
+  frameTimes.length = 0;
+  ui.showArena(profile, arena);
+  renderer.setLift(ui.arenaTop()); // 고르는 판에 가리지 않은 곳의 가운데에 주인공이 선다
+  dressArena(null);
+  input.setEnabled(true);
+  audio.setScene('title');
+  audio.setNight?.('orchard', { deep: false });
+  audio.music(SCENE_MUSIC.night);
+  audio.setIntensity(2, { level: 2 });
+}
+function swapArena(change) {
+  if (!arena || !state) return null;
+  const next = { ...arena, ...change };
+  if (!arenaFits(next.weapon, next.char)) [next.char] = KIT_WEAPON_BY_ID[next.weapon].chars;
+  arena = next;
+  audio.play('ui');
+  dressArena(state);
+  return arena;
+}
+function leaveArena(weapon) {
+  if (!arena) return;
+  const { from } = arena;
+  const back = weapon || (from === 'forge' ? arena.weapon : null);
+  arena = null;
+  audio.play('ui');
+  showTitle();
+  if (back) ui.showForge(profile, back);
+}
+
 function pause(value) {
   if (scene !== 'night' || !state || state.phase === 'ended') return;
   paused = value;
   input.reset();
+  if (arena) return; // 시험장에는 멈춤 화면이 없다(탭을 떠난 동안만 선다)
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
@@ -835,19 +902,19 @@ function victoryStart() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
   // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
   voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
 // v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다
 const seaRush = ({ voyage, player }) => 0.28 + 0.2 * voyage.pace + Math.min(0.5, Math.hypot(player.vx, player.vy) / 620) + (voyage.lunge ? 0.35 : 0);
 let hapticAt = 0;
 function haptic(event) {
-  const pattern = HAPTIC[event.type];
+  const pattern = event.kind === 'finish' && event.type === 'castHit' ? HAPTIC.finish : HAPTIC[event.type]; // ★5 필살은 진화의 한 방보다 길게 울린다
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
   if (event.type === 'voySmash' && (event.soft || now - hapticAt < 110)) return; // 밟고 지나가는 작은 배는 울리지 않는다
-  if (event.type === 'castHit' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
+  if (event.type === 'castHit' && event.kind !== 'finish' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
     navigator.vibrate(event.type === 'voySmash' ? (event.big ? [40, 20, 60] : pattern + Math.min(8, event.chain || 1) * 3) : pattern);
@@ -927,11 +994,14 @@ function frame(now) {
     if (steps === 6) accumulator = 0;
     // 간격이 지났거나 창(레벨업 카드 · 상자)이 닫힌 뒤에 기다리던 카드
     if (!meet.open && !cineHolding() && meet.queue.length) meetTryOpen();
-    const hud = hudFor(state);
-    ui.updateHud(hud);
-    // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
-    const mood = musicIntensity(hud);
-    audio.setIntensity(mood.level, mood);
+    if (arena) ui.arenaTick(state.arena.dps);
+    else {
+      const hud = hudFor(state);
+      ui.updateHud(hud);
+      // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
+      const mood = musicIntensity(hud);
+      audio.setIntensity(mood.level, mood);
+    }
     if (state.voyage && state.phase === 'playing') audio.sail(seaRush(state)); // 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
@@ -973,12 +1043,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (scene === 'night' && !paused) pause(true);
     audio.suspend();
-  } else if (!paused) {
-    audio.resume();
+  } else {
+    if (arena && paused) pause(false);
+    if (!paused) audio.resume();
   }
 });
 addEventListener('keydown', event => {
-  if (event.code === 'Escape' && scene === 'night') pause(!paused);
+  if (event.code === 'Escape' && scene === 'night') { if (arena) leaveArena(null); else pause(!paused); }
   if ((event.code === 'Space' || event.code === 'Enter') && cineSkip()) event.preventDefault();
   if (state?.phase === 'cards' && !paused && /^Digit[1-3]$/.test(event.code)) {
     const index = Number(event.code.slice(5)) - 1;
@@ -1006,6 +1077,8 @@ globalThis.__afterlight = {
   title: () => showTitle(),
   // v0.21 테스트·화면 검토용: 마을 화면을 바로 연다(시작 화면의 "마을" 단추와 같은 길)
   village: () => { showTitle(); ui.showVillage(profile); return ui.villageOpen(); },
+  // v0.36 시험장을 바로 연다({ weapon, el, star, char }) · 바꿔 든다
+  arena: (pick = {}) => { if (arena) { ui.arenaSet(swapArena(pick)); return arena; } if (scene === 'night') showTitle(); openArena(pick); return arena; },
   pause: value => pause(value),
   setInput: vector => input.setOverride(vector),
   card: index => { const card = state?.cards.offer?.[index]; if (card) pickCard(card.id); return card?.id || null; },

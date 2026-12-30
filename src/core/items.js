@@ -379,6 +379,13 @@ export function forgeStar(state, weaponId) {
   return state.meta?.forge?.[weaponId] || 0;
 }
 
+// v0.36 줍는 판에서 ★이 바꾸는 것: ★2 크기 · ★3 하나 더 · ★4 쿨타임. ★3 · ★5에서 생김새(armoryArt.js의 look)도 바뀐다
+export const forgeSize = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 2 ? META.forge.size : 1);
+export const forgeMore = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 3 ? 1 : 0);
+export const forgePace = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 4 ? META.forge.pace : 1);
+export const FORGE_PLAIN = Object.freeze(['silk', 'milkyway', 'moonHalo', 'fireTower']); // 개수가 없는 무기: ★3은 피해가 한 번 더 오른다
+export const forgeLook = star => (star >= 5 ? 2 : star >= 3 ? 1 : 0);
+
 // META.forge(★ 수치, Core-M)가 아직 없는 작업 공간·옛 판에서 쓰는 기본값(설계 §6: ★마다 피해 +4%, 머금기 몫 +12%)
 const FORGE_STAR_DEFAULT = Object.freeze({ perStarDamage: 0.04, perStarInfusion: 0.12 });
 
@@ -392,7 +399,8 @@ export function weaponPower(state, weaponId) {
   const forge = META.forge || FORGE_STAR_DEFAULT;
   const perDamage = forge.perStarDamage ?? FORGE_STAR_DEFAULT.perStarDamage;
   // v0.28 주워 쓰는 판: 기본 낮춤은 KIT_BASE, 진화한 무기는 × draftPower(한 방 배율 + 진화한 뒤 단계)
-  let mult = (state.draft ? KIT_BASE * draftPower(state, weaponId) : INFUSION.baseScale) * (1 + perDamage * star);
+  // v0.36 줍는 판의 ★ 피해 몫은 ★1에서 한 번에 온다(나머지 ★은 크기 · 개수 · 쿨타임 · 필살)
+  let mult = state.draft ? KIT_BASE * draftPower(state, weaponId) * (star >= 1 ? META.forge.hit : 1) * (star >= 3 && FORGE_PLAIN.includes(weaponId) ? META.forge.hit : 1) : INFUSION.baseScale * (1 + perDamage * star);
   if (infusionOn(state)) {
     const perInfusion = forge.perStarInfusion ?? FORGE_STAR_DEFAULT.perStarInfusion;
     mult *= 1 + (INFUSION.mult - 1) * (1 + perInfusion * star);

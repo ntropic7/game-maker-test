@@ -748,7 +748,6 @@ const FA_STILL = Object.freeze({
   'blaze:a': 1.7, 'blaze:b': 0.55, 'iceField:a': 1.35, 'iceField:b': 1.4, 'zapField:a': 0.58, 'zapField:b': 0.5, 'turret:a': 0.55, 'turret:b': 0.5, 'mine:a': 0.95, 'mine:b': 0.8,
   'totem:a': 0.35, 'totem:b': 1.1, 'scarecrow:a': 1.4, 'scarecrow:b': 1.45,
 });
-export const FA_IDS = Object.freeze(Object.keys(FA_SCENES));
 // size×size 칸에 갈래 그림 한 장을 그린다. id = '무기:a' | '무기:b', t = 초(null이면 멈춘 한 장)
 export function faDraw(g, id, size, t = null, char = 'pio') {
   const scene = FA_SCENES[id];

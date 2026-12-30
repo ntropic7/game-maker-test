@@ -1,9 +1,8 @@
 // v0.28 속성 여섯(번개 · 화염 · 얼음 · 독 · 바람 · 폭발). 목록 · 수치는 kit.js ELEMENT_SPEC, 그림은 render/toolFx.js. 설계 docs/design/afterlight-v028-draft.md §4
-// 세 가지 일을 한다: ① 가진 속성은 혼자서도 공격한다(solo) ② 진화한 무기에 맞은 적은 타거나 얼거나 중독된다(fuse) ③ 때린 자리에 속성의 특기가 남는다(trait: traits.js)
-// ②는 damage.js가 맞힌 것을 state.draft.hits에 줄 세우고, 여기서 같은 틱에 한꺼번에 처리한다. 속성이 준 피해('el:…')는 다시 줄에 서지 않는다.
-// 진화 효과는 모두 "그 무기가 준 피해의 몇 배"로 센다: 느리고 센 무기도, 빠르고 약한 무기도 같은 만큼 세진다.
-// 상태: state.elems { patches[] · bombs[] · whirls[] · burning[] · poisoned[] · 특기(traits.js setupTraits) }. 그림은 읽기만 한다.
-// 사건: elZap { points } · elPop { x, y, r } · elFrost { x, y, r } · elSpread { x0, y0, x1, y1 } · elFreeze { x, y }
+// 두 가지 일을 한다: ① 가진 속성은 혼자서도 공격한다(solo) ② 진화한 무기에 맞은 적의 몸에 속성마다 다른 일이 일어난다(fuse: traits.js)
+// ②는 damage.js가 맞힌 것을 state.draft.hits에 줄 세우고, 여기서 같은 틱에 무기마다 묶어 넘긴다. 속성이 준 피해('el:…' · 'et:…')는 다시 줄에 서지 않는다.
+// 상태: state.elems { patches[] · bombs[] · whirls[] · 적에게 걸린 것(traits.js setupTraits) }. 그림은 읽기만 한다.
+// 사건: elZap { points } · elPop { x, y, r } · elFrost { x, y, r } · elFire { x, y, r } · 나머지는 traits.js
 import { ELEMENT_SPEC, ownedElements } from './kit.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
@@ -12,14 +11,13 @@ import { gearMult } from './items.js';
 import { hpCurveScale } from './enemies.js';
 import { mothHp } from './tools.js';
 import { tlCrowd } from './toolBase.js';
-import { feedTrait, setupTraits, traitFreeze, updateTraits } from './traits.js';
+import { fuseHits, setupTraits, traitFreeze, updateTraits } from './traits.js';
 
 const elNear = [];
 const elPicks = [];
-const EL_TAU = Math.PI * 2;
 
 export function setupElements() {
-  return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], burning: [], poisoned: [], drop: null, ring: null, ...setupTraits() };
+  return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], drop: null, ring: null, ...setupTraits() };
 }
 
 const elLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
@@ -53,8 +51,6 @@ export function updateElements(state, dt) {
   const fx = state.elems || (state.elems = setupElements());
   if (state.draft.hits.length) elFused(state, fx);
   updateTraits(state, fx, dt);
-  if (fx.burning.length) elBurn(state, fx, dt);
-  if (fx.poisoned.length) elPoison(state, fx, dt);
   if (state.phase === 'playing') {
     const unit = elUnit(state);
     for (const { id, level } of ownedElements(state)) EL_SOLO[id](state, fx, level, dt, unit);
@@ -65,7 +61,7 @@ export function updateElements(state, dt) {
 }
 
 // ───────── 진화한 무기가 맞힌 적 ─────────
-// 줄: { enemy, amount(그 적에게 모인 피해), weapon, el, x, y, dead }. 한 틱에 무기마다 cap개까지만 다루고, 넘친 몫은 다룬 것에 얹는다(그림이 넘치지 않게)
+// 줄: { enemy, amount(그 적에게 모인 피해), weapon, el, x, y, dead, boss }
 const elGroups = new Map();
 function elFused(state, fx) {
   elGroups.clear();
@@ -75,17 +71,7 @@ function elFused(state, fx) {
     else elGroups.set(hit.weapon, [hit]);
   }
   state.draft.hits.length = 0;
-  for (const [weapon, hits] of elGroups) {
-    const el = hits[0].el;
-    const spec = ELEMENT_SPEC[el].fuse;
-    const step = Math.max(1, hits.length / spec.cap);
-    const boost = Math.min(2.5, step);
-    for (let i = 0; i < hits.length; i += step) {
-      const hit = hits[Math.floor(i)];
-      EL_FUSED[el](state, fx, hit, hit.amount * boost, spec, `el:${weapon}`);
-    }
-    feedTrait(state, fx, weapon, el, hits);
-  }
+  for (const [weapon, hits] of elGroups) fuseHits(state, fx, weapon, hits[0].el, hits);
 }
 
 // 가까운 다른 적 count마리(맞은 적 제외)
@@ -100,145 +86,6 @@ function elNeighbors(state, x, y, r, skip, count) {
   if (elPicks.length > count) elPicks.length = count;
   return elPicks;
 }
-// 보스 하나만 있을 때: 튀거나 끌 옆 적이 없으니 그 몫을 보스에게 바로 준다
-function elBossExtra(state, hit, amount, cause) {
-  if (hit.boss) damageBoss(state, amount, 'shot', cause);
-  else if (!hit.enemy.dead) damageEnemy(state, hit.enemy, amount, cause, 0, 0, 0);
-}
-const elBig = hit => hit.boss || hit.enemy.midboss || hit.enemy.elite;
-
-// 큰 적(보스 · 대장)은 때릴 때마다 덤으로 한 번 더 다친다. 작은 적에게는 상태만 남긴다: 맞은 적마다 불티를 튀기면 무엇이 때렸는지 보이지 않았다
-const elExtra = (state, fx, hit, amount, spec, cause) => { if (elBig(hit)) elBossExtra(state, hit, amount * spec.boss, cause); };
-const EL_FUSED = Object.freeze({
-  thunder: elExtra,
-  gust: elExtra,
-  blast: elExtra,
-  flame(state, fx, hit, amount, spec, cause) {
-    if (hit.boss) {
-      damageBoss(state, amount * spec.boss, 'shot', cause);
-      return;
-    }
-    elIgnite(fx, hit.enemy, amount * spec.dps, cause, state.t + spec.time);
-    if (hit.dead) elSpreadFire(state, fx, hit.enemy, spec);
-  },
-  frost(state, fx, hit, amount, spec, cause) {
-    elBossExtra(state, hit, amount * (elBig(hit) ? spec.boss : spec.share), cause);
-    const { enemy } = hit;
-    if (hit.boss || enemy.dead) return;
-    enemy.chillUntil = state.t + spec.slowTime * gearMult(state, 'duration'); // enemies.fieldSlow
-    if (enemy.midboss) return;
-    enemy.chill = (enemy.chill || 0) + 1;
-    if (enemy.chill < spec.need || (enemy.froze !== undefined && state.t - enemy.froze < spec.gap)) return;
-    traitFreeze(state, enemy, spec.freeze * (enemy.elite ? 0.5 : 1), spec.shatter);
-  },
-  venom(state, fx, hit, amount, spec, cause) {
-    if (hit.boss) {
-      damageBoss(state, amount * spec.boss, 'shot', cause);
-      return;
-    }
-    const { enemy } = hit;
-    if (!enemy.venom) {
-      enemy.venom = { pool: 0, n: 0, cause, until: 0 };
-      fx.poisoned.push(enemy);
-    }
-    const venom = enemy.venom;
-    venom.n = Math.min(spec.max, venom.n + 1);
-    venom.pool += amount * (spec.base + spec.per * venom.n); // 쌓일수록 더 깊이 밴다
-    venom.until = state.t + spec.time;
-    venom.cause = cause;
-  },
-});
-
-// 불: 태울 피해(pool)를 품고 1.1초마다 절반쯤 탄다. 타다 쓰러지면 남은 불이 옆으로 옮는다
-function elIgnite(fx, enemy, pool, cause, until) {
-  if (!enemy.fire) {
-    enemy.fire = { pool: 0, cause, tick: 0, gen: 0 };
-    fx.burning.push(enemy);
-  }
-  enemy.fire.pool += pool;
-  enemy.fire.cause = cause;
-  enemy.burnUntil = Math.max(enemy.burnUntil || 0, until); // 타는 그림은 옛 표시를 그대로 쓴다
-}
-function elSpreadFire(state, fx, enemy, spec) {
-  const fire = enemy.fire;
-  if (!fire || fire.pool <= 0 || fire.gen >= 3) return;
-  const list = elNeighbors(state, enemy.x, enemy.y, spec.spread, enemy, spec.spreadCap).map(item => item.enemy);
-  for (const other of list) {
-    elIgnite(fx, other, fire.pool / Math.max(2, list.length), fire.cause, state.t + spec.time);
-    other.fire.gen = fire.gen + 1;
-    emit(state, 'elSpread', { x0: Math.round(enemy.x), y0: Math.round(enemy.y), x1: Math.round(other.x), y1: Math.round(other.y) });
-  }
-  fire.pool = 0;
-}
-function elBurn(state, fx, dt) {
-  const spec = ELEMENT_SPEC.flame.fuse;
-  let write = 0;
-  const list = fx.burning;
-  const count = list.length;
-  for (let i = 0; i < count; i++) {
-    const enemy = list[i];
-    const fire = enemy.fire;
-    if (enemy.dead) {
-      elSpreadFire(state, fx, enemy, spec);
-      enemy.fire = null;
-      continue;
-    }
-    fire.tick += dt;
-    if (fire.tick >= 0.2) {
-      const share = Math.min(1, fire.tick * 0.9);
-      fire.tick = 0;
-      const bite = fire.pool < enemy.maxHp * 0.01 ? fire.pool : fire.pool * share;
-      fire.pool -= bite;
-      damageEnemy(state, enemy, bite, fire.cause, 0, 0, 0);
-      if (enemy.dead) {
-        fire.pool += Math.max(0, -enemy.hp); // 넘친 불도 옮는다
-        elSpreadFire(state, fx, enemy, spec);
-        enemy.fire = null;
-        continue;
-      }
-    }
-    if (fire.pool <= 0.01) {
-      enemy.fire = null;
-      continue;
-    }
-    list[write++] = enemy;
-  }
-  // 옮겨붙어 뒤에 새로 들어온 것도 지킨다
-  for (let i = count; i < list.length; i++) list[write++] = list[i];
-  list.length = write;
-}
-
-// 독: 천천히 밴 만큼 깎인다
-function elPoison(state, fx, dt) {
-  let write = 0;
-  const list = fx.poisoned;
-  const count = list.length;
-  for (let i = 0; i < count; i++) {
-    const enemy = list[i];
-    const venom = enemy.venom;
-    if (!enemy.dead) {
-      venom.tick = (venom.tick || 0) + dt;
-      if (venom.tick >= 0.25) {
-        const bite = venom.pool < enemy.maxHp * 0.01 ? venom.pool : venom.pool * Math.min(1, venom.tick * 0.55);
-        venom.tick = 0;
-        venom.pool -= bite;
-        damageEnemy(state, enemy, bite, venom.cause, 0, 0, 0);
-      }
-    }
-    if (enemy.dead) {
-      enemy.venom = null;
-      continue;
-    }
-    if (venom.pool <= 0.01 || (state.t > venom.until && venom.pool < enemy.maxHp * 0.02)) {
-      enemy.venom = null;
-      continue;
-    }
-    list[write++] = enemy;
-  }
-  for (let i = count; i < list.length; i++) list[write++] = list[i];
-  list.length = write;
-}
-
 // ───────── 혼자 있는 속성 ─────────
 function elDue(state, fx, id, dt, every) {
   fx.cd[id] = (fx.cd[id] ?? 0.6) - dt;
@@ -426,4 +273,3 @@ function elBombs(state, fx) {
   }
   list.length = write;
 }
-export const EL_ANGLE = EL_TAU / 6; // 여섯 속성을 둥글게 늘어놓을 때(도감 · 진화 연출)
