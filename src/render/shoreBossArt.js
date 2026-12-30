@@ -537,10 +537,16 @@ baRegister('kingCrab', {
     miniClaw: [-20, -56, 40, 64, g => sbMiniClaw(g)],
   },
   warm: ['crabShell0', 'crabFace0', 'crabFace1', 'crabEyeL', 'crabEyeR', 'crabEyeGlowL', 'crabEyeGlowR', 'clawPalm', 'clawFinger', 'clawGlow0', 'miniClaw', 'crabShell1', 'crabCrackGlow', 'clawGlow1'],
+  // p.only = 'claw' | 'body': 바다에서는 물에 잠긴 몸과 물 위로 뻗은 집게를 따로 그린다
   body(g, p) {
     g.scale(p.sx, p.sy);
     const claw = sbClawAt(p);
-    if (!p.bare && claw.back) {
+    if (p.only === 'claw') {
+      sbCrabArm(g, p, claw);
+      sbClawBody(g, claw, p.white);
+      return;
+    }
+    if (!p.bare && claw.back && !p.only) {
       sbCrabArm(g, p, claw);
       sbClawBody(g, claw, p.white);
     }
@@ -567,7 +573,7 @@ baRegister('kingCrab', {
     g.rotate(0.52 + eat * 0.12);
     saDraw(g, 'miniClaw', p.white);
     g.restore();
-    if (!claw.back) {
+    if (!claw.back && !p.only) {
       sbCrabArm(g, p, p.bare ? { x: 104, y: -96 + p.crouch, bend: -1 } : claw);
       if (!p.bare) sbClawBody(g, claw, p.white);
     }
@@ -576,7 +582,8 @@ baRegister('kingCrab', {
     g.scale(p.sx, p.sy);
     const base = g.globalAlpha;
     const claw = sbClawAt(p);
-    if (!p.bare) sbClawLight(g, claw, p.phase2, heat, halo);
+    if (!p.bare && p.only !== 'body') sbClawLight(g, claw, p.phase2, heat, halo);
+    if (p.only === 'claw') return;
     g.save();
     sbCrabMove(g, p);
     if (p.phase2) {

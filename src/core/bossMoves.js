@@ -12,6 +12,7 @@ import { PLAYER } from './config.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit, newId } from './run.js';
 import { hurtPlayer } from './player.js';
+import { voyCore } from './voyageHull.js';
 
 const MV_SNAP = 0.22; // 한꺼번에 치는 것이 하얗게 남아 보이는 시간(이때는 아프지 않다)
 export const setupMoves = () => ({ lanes: [], arcs: [], rings: [], cones: [], movers: [] });
@@ -143,12 +144,15 @@ const mvSpot = { x: 0, y: 0 };
 export function updateMoves(state, dt = 1 / 60) {
   const { moves, player } = state;
   if (!moves) return;
-  const body = PLAYER.hurtRadius;
+  // 맞는 자리: 걷는 나는 가슴의 작은 원 하나, 배(v0.35)는 뱃머리 · 가운데 · 고물의 원 셋
+  const spots = state.voyage ? voyCore(state) : null;
+  const body = spots ? spots[1].r : PLAYER.hurtRadius;
   const strike = item => {
     item.hit = true;
     hurtPlayer(state, item.kind);
   };
-  const onLane = (lane, from, to) => distToSegment(player.x, player.y, lane.x + lane.dx * from, lane.y + lane.dy * from, lane.x + lane.dx * to, lane.y + lane.dy * to) < lane.half + body;
+  const near = (spot, r, lane, from, to) => distToSegment(spot.x, spot.y, lane.x + lane.dx * from, lane.y + lane.dy * from, lane.x + lane.dx * to, lane.y + lane.dy * to) < lane.half + r;
+  const onLane = (lane, from, to) => (spots ? spots.some(spot => near(spot, spot.r, lane, from, to)) : near(player, body, lane, from, to));
   if (moves.lanes.length) {
     mvStep(state, moves.lanes, (lane, first) => {
       const past = state.t - lane.go;
@@ -195,7 +199,7 @@ export function updateMoves(state, dt = 1 / 60) {
       if (!inGap(ring, Math.atan2(player.y - ring.y, player.x - ring.x), (body * 0.4) / Math.max(40, d))) strike(ring);
     });
   }
-  if (moves.cones.length) mvStep(state, moves.cones, (cone, first) => { if (first && inCone(cone, player.x, player.y, body * 0.8)) strike(cone); });
+  if (moves.cones.length) mvStep(state, moves.cones, (cone, first) => { if (first && (spots ? spots.some(spot => inCone(cone, spot.x, spot.y, spot.r * 0.7)) : inCone(cone, player.x, player.y, body * 0.8))) strike(cone); });
   if (moves.movers.length) {
     const { width, height } = state.world;
     mvStep(state, moves.movers, mover => {

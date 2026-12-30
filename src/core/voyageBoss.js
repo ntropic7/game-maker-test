@@ -30,7 +30,7 @@ export function voyBossSpawn(state, kind) {
   const y = voyage.cam.y + spec.y;
   const name = bossTitle(n, midbossName(kind));
   const boss = spawnEnemy(state, kind, x, y, {
-    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, hull: hp * VB_HULL, radius: spec.radius, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
+    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, hull: hp * VB_HULL, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
     bx: 0, by: spec.y, deckAt: 0, move: null, airborne: false, part: [], arms: [], extraAt: state.t + 4, fryAt: state.t + 3, swimAt: state.t + 9, dirX: 0, dirY: 1, aimX: x, aimY: y, aim: Math.PI / 2, armX: x, armY: y, facing: 1, sea: true,
   });
   director.midboss = boss;

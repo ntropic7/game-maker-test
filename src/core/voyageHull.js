@@ -98,3 +98,16 @@ export function voyHurtBy(state, x, y, r = 0) {
   const b = (ship.bow + ship.back) * 0.5 * 0.78 + r;
   return (across / a) ** 2 + (along / b) ** 2 < 1;
 }
+
+// 보스의 띠 · 부채꼴이 재는 배의 속: 앞 · 가운데 · 뒤의 원 셋. 돛과 뱃전 끝은 스쳐도 맞지 않는다
+const voyCoreAt = [{ x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }];
+export function voyCore(state) {
+  const ship = voyShip(state);
+  const { player, voyage } = state;
+  const r = ship.half * 0.5 + 2;
+  voyDeck(voyCoreAt[0], player.x, player.y, voyage.turn, 0, ship.bow * 0.52);
+  voyDeck(voyCoreAt[1], player.x, player.y, voyage.turn, 0, 0);
+  voyDeck(voyCoreAt[2], player.x, player.y, voyage.turn, 0, -ship.back * 0.52);
+  for (const spot of voyCoreAt) spot.r = r;
+  return voyCoreAt;
+}

@@ -934,7 +934,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   let plateFade = 1;
   function collect(pushDraw, state) {
     const lh = state.lighthouse;
-    if (lh && isOnScreen(camera, lh.x, lh.y + 50, 80)) pushDraw(lh.y + BX_PLATE_Y, plateRef, 0);
+    if (lh && !state.voyage && isOnScreen(camera, lh.x, lh.y + 50, 80)) pushDraw(lh.y + BX_PLATE_Y, plateRef, 0);
     // 왕밤송이는 적 목록(drawEnemy)에서만 그린다. state.midboss는 HUD용 거울이라 그리지 않는다.
   }
   function drawItem(item, state) {
