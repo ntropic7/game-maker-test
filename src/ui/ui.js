@@ -42,7 +42,7 @@ import { AUDIO_CHEST } from '../audio/audio.js';
 // v0.23 「친절한 밤」: 처음 보는 것 카드(한 표: meetCards.js, 도감과 같은 글) · 판 기록 복사를 나중에도(runLog.js)
 import { uiMeetCard, uiMeetMarkup } from './meetCards.js';
 import { uiRunLogFromHistory, uiRunLogText } from './runLog.js';
-import { vnBossName, vnGate, vnLook, vnRaid, vnWave } from './villageNames.js';
+import { vnBossName, vnGate } from './villageNames.js';
 
 const UI_VILLAGE_ORDER = ['bori', 'dodam', 'rang', 'nuri', 'neoul'];
 // 팁 줄 화자 이름(사건 진행자의 "랑: …" 접두어가 없을 때 쓴다). v0.21 대장장이 모루(작가 §1.4)
@@ -70,6 +70,8 @@ const UI_REMARKS = {
 // 물결 예고는 예고가 끝날 때까지 깜빡이고, 나머지는 잠깐 떴다가 물러난다. tone: danger(빨강) · info(청록) · plain(보통)
 // v0.27 보스 예고 띠: 이름과 까닭은 등장 연출의 이름 카드(bossCard.js)가 말하므로 여기서는 온다는 것만
 const UI_BOSS_NEAR = '보스 등장!';
+const UI_WAVE_NAME = '나방 떼가 몰려옵니다!';
+const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
@@ -105,12 +107,12 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
-    case 'waveWarning': return { key: `wave:${event.index}`, text: vnWave(event.kind)[0], tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: vnWave(event.kind)[1], hold: true };
+    case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
     case 'eliteSpawn': if (event.kind === 'flagship') return { key: `elite:flagship:${at}`, text: '해적 기함 등장!', tone: 'danger', svg: icon('pirate') };
-      return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+      return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
-    case 'raidWarn': return { key: `raid:${event.round}`, text: vnRaid(ctx.night), tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
+    case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
     case 'lighthouseLow': return { key: 'lighthouseLow', text: '등대가 위험합니다!', tone: 'danger', glyph: 'tower' };
     case 'missionDone': return { key: 'missionDone', text: '구출 목표 달성!', tone: 'gold', glyph: 'check', ms: 2400 };
     case 'dawnBlocked': return { key: `dawnBlocked:${event.need}`, text: `주민을 ${event.need}명 더 데려와야 합니다`, tone: 'info', face: 'nuri', ms: 3000 };
@@ -258,9 +260,6 @@ const uiFocus = el => {
   try { if (el) el.focus({ preventScroll: true }); } catch { /* 포커스 실패는 무시 */ }
 };
 
-// v0.33 물때 칸의 이름과 색
-const UI_TIDE = Object.freeze({ low: ['썰물', 'low'], warn: ['곧 밀물', 'soon'], wave: ['밀물', 'high'], high: ['밀물', 'high'], ebb: ['썰물', 'low'] });
-
 export function createUI(root, handlers) {
   root.insertAdjacentHTML('beforeend', `
     <div class="hud" id="hud" hidden>
@@ -320,7 +319,6 @@ export function createUI(root, handlers) {
         <span class="boss-icon" id="boss-icon">${icon('beetle')}</span><span class="boss-name" id="boss-name" aria-hidden="true"></span><i><em id="boss-fill"></em></i>
         <span class="boss-cages" id="boss-cages" aria-hidden="true" hidden></span>
       </div>
-      <div class="tide-chip" id="tide-chip" role="img" aria-label="" hidden><i class="tc-ring" aria-hidden="true">${icon('tide')}</i><span class="tc-text" aria-hidden="true"></span><b class="tc-left" aria-hidden="true"></b></div>
       <div class="objective" id="objective" role="status" aria-live="polite" aria-atomic="true" hidden><i class="obj-icon" aria-hidden="true"></i><span class="obj-text"></span></div>
       <div class="quest" id="quest" role="status" hidden><div class="q-top" aria-hidden="true"><i class="q-icon"></i><b class="q-title"></b><span class="q-count"></span><span class="q-left"></span></div><div class="q-reward" aria-hidden="true"></div><i class="q-bar" aria-hidden="true"><em id="quest-fill"></em></i></div>
       <div class="hint" id="hint" aria-live="polite" hidden></div>
@@ -656,7 +654,7 @@ export function createUI(root, handlers) {
         if (value > (before || 0)) uiRestart(badge, 'pop');
       });
       set('beaconLabel', `${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}/${gnawers}/${beacon.low ? 1 : 0}`, () => {
-        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, ${vnBossName(vnLook(s.night?.id, 'gnawer'))} ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
+        beaconEl.setAttribute('aria-label', `등대 체력 ${Math.ceil(beacon.hp || 0)}/${beacon.maxHp}${gnawers ? `, 등대벌레 ${gnawers}마리` : ''}${beacon.low ? ', 위험' : ''}`);
       });
     }
 
@@ -712,7 +710,7 @@ export function createUI(root, handlers) {
     set('elites', elites.map(e => `${e.kind}:${Math.round((e.hp ?? 1) * 40)}`).join('|'), value => {
       elitesEl.hidden = !value;
       elitesEl.innerHTML = elites.map(e => `<i class="elite-chip" data-kind="${uiEsc(e.kind)}"><span class="ec-crown">${icon('crown')}</span><b><em style="width:${Math.max(0, Math.min(100, Math.round((e.hp ?? 1) * 100)))}%"></em></b></i>`).join('');
-      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.look || e.kind] || '대장'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '대장 체력');
+      elitesEl.setAttribute('aria-label', elites.map(e => `${UI_ELITE_NAMES[e.kind] || '대장'} 체력 ${Math.round((e.hp ?? 1) * 100)}%`).join(', ') || '대장 체력');
       refreshRow3();
     });
 
@@ -934,7 +932,7 @@ export function createUI(root, handlers) {
 
     // v0.19 물결 예고 띠(나방이 에워싼다!): 예고 동안 깜빡인다. 물결이 시작되면 물러나고 시작 안내는 코어 힌트가 맡는다.
     set('waveWarn', wave && wave.warning ? `${wave.index}:${wave.kind}` : '', value => {
-      if (value) showAlert(uiEventAlert({ type: 'waveWarning', index: wave.index, kind: wave.kind }, { night: nightId }));
+      if (value) showAlert(uiEventAlert({ type: 'waveWarning', index: wave.index, kind: wave.kind }));
       else if (alertKey.startsWith('wave:')) hideWave();
     });
 
@@ -952,22 +950,6 @@ export function createUI(root, handlers) {
     } else if (run.chestKey !== null) {
       hideChest();
     }
-
-    // v0.33 갯마을 물때(hud.tide { phase, left, k }): 왼쪽 위 작은 칸. 고리가 줄어들고, 물이 들기 직전에는 색이 바뀌며 남은 초를 크게 센다. 보스가 물을 붙잡고 있으면(left null) 이름만
-    const tide = s.tide && !['dawn', 'fallen', 'ended'].includes(s.phase) ? s.tide : null;
-    const tideLeft = tide && tide.left !== null && tide.phase !== 'wave' && tide.phase !== 'ebb' ? String(Math.ceil(tide.left)) : '';
-    set('tide', tide ? `${tide.phase}|${tideLeft}` : '', (value, before) => {
-      const el = $('#tide-chip');
-      el.hidden = !tide;
-      if (!tide) return;
-      const [name, tone] = UI_TIDE[tide.phase];
-      el.className = `tide-chip ${tone}`;
-      el.querySelector('.tc-text').textContent = name;
-      el.querySelector('.tc-left').textContent = tideLeft;
-      el.style.setProperty('--k', String(1 - Math.min(1, tide.k)));
-      el.setAttribute('aria-label', tideLeft ? `${name} ${tideLeft}초` : name);
-      if (before && before.split('|')[0] !== tide.phase) uiRestart(el, 'turn');
-    });
 
     // v0.23 지금 할 일(hud.objective { key, text, tone, icon }: main.js가 core/objective.js로 고르고 1초 안에 흔들리지 않게 고른다).
     // 위쪽 HUD 아래 고정 자리에 한 줄. 바뀔 때만 다시 그리고(깜빡임 없음), 힌트 · 띠 · 이름표는 그 아래로 내려간다(.hud.obj-on → --band)
@@ -999,7 +981,7 @@ export function createUI(root, handlers) {
       hud.classList.toggle('quest-on', Boolean(quest));
       if (!quest) return;
       el.className = `quest${questTimed && questLeft <= 10 ? ' hurry' : ''}${quest.tone === 'danger' ? ' danger' : ''}`;
-      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? vnLook(nightId, 'gnawer') : UI_EVENT_ICON[quest.id] || 'people', 'people');
+      el.querySelector('.q-icon').innerHTML = uiIconOr(quest.id === 'raid' ? 'gnawer' : UI_EVENT_ICON[quest.id] || 'people', 'people');
       el.querySelector('.q-title').textContent = quest.title;
       el.querySelector('.q-count').textContent = `${quest.done}/${quest.total}`;
       el.querySelector('.q-left').textContent = questTimed ? formatTime(questLeft) : '';
@@ -2102,7 +2084,7 @@ export function createUI(root, handlers) {
     const item = kit ? uiKitFind(items, id) : items ? uiFindBagItem(items, id, run.char || 'pio') : null;
     if (!item) return false;
     const gear = new Set((items.gear || []).filter(g => g && g.level > 0).map(g => g.id));
-    const body = kit ? uiKitItemInfo(item) : uiItemInfo(item, { gear, found: run.sealFound });
+    const body = kit ? uiKitItemInfo(item, { sea: Boolean(lastHud && lastHud.voyage) }) : uiItemInfo(item, { gear, found: run.sealFound });
     const secret = item.sealed && !item.trial && uiIsLegend(item) && !run.sealFound.has(item.id);
     const evo = item.evolved && !kit ? evolutionOf(item.id, item.form || 'a') : null;
     openPanel({ kind: `item:${item.id}`, title: secret ? GROWTH_COPY.ui.secret : evo ? evo.name : item.name, glyph: 'info', body, origin });
@@ -2563,7 +2545,7 @@ export function createUI(root, handlers) {
         markActGift(Number(event.act) || 0);
         return;
       }
-      showAlert(uiEventAlert(event, { char: run.char, firstNight: run.firstNight, night: run.night }));
+      showAlert(uiEventAlert(event, { char: run.char, firstNight: run.firstNight }));
     },
     // 그 밖의 짧은 경고(필요하면 main.js가 직접): tone은 danger · info · plain
     alert: (text, tone = 'danger', glyph = 'moth') => showAlert({ key: `direct:${text}`, text, tone, glyph }),

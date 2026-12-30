@@ -82,43 +82,16 @@ const SOUND = {
   moveGo: 'moveGo',
   moveRing: 'moveRing',
   burrToss: 'burrToss',
-  // v0.33 갯마을 보스 등장 신호(main.js cineSignal) · 보스 · 몹 · 물때. crabDash · octoRise · octoFan · imugiPass는 같은 순간의 moveWarn · moveGo가 소리를 낸다
+  // 바다 보스의 등장 신호(main.js cineSignal)와 특기. crabDash · imugiPass는 같은 순간의 moveWarn · moveGo가 소리를 낸다
   cineSnap: 'cineSnap',
   cineLamp: 'cineLamp',
   cineRise: 'cineRise',
   crabClaw: 'crabClaw',
-  octoHide: 'octoHide',
-  octoBurst: 'octoBurst',
   inkScreen: 'inkScreen',
   imugiSink: 'imugiSink',
   imugiSurface: 'imugiSurface',
   imugiSpitAim: 'imugiSpitAim',
   imugiSpit: 'imugiSpit',
-  moverPop: 'bubblePop',
-  clamDig: 'clamDig',
-  clamRise: 'clamRise',
-  clamFire: 'clamFire',
-  jellyDive: 'jellyDive',
-  // v0.34 내가 모는 배(core/sail.js · sailRam.js)와 바다의 떼(core/shoreMobs.js · shorePacks.js)
-  tideRide: 'tideRide',
-  boatHop: 'boatHop',
-  ram: 'shipRam',
-  ramCombo: 'tideHaul',
-  shipSting: 'shipSting',
-  castaway: 'castaway',
-  schoolCome: 'schoolCome',
-  fishAim: 'fishAim',
-  fishLeap: 'fishLeap',
-  fishFlop: 'fishFlop',
-  crabHole: 'crabHole',
-  crabPop: 'crabPop',
-  bloom: 'bloom',
-  starSplash: 'starSplash',
-  tideSweep: 'tideSweep',
-  tideHaul: 'tideHaul',
-  tideBoss: 'tideBoss',
-  shellOpen: 'shellOpen',
-  jarOpen: 'jarOpen', // 밀물에 떠내려온 항아리
   windBlade: 'windBlade',
   stoneSmash: 'impact',
   guestKilled: 'guestKilled',
@@ -345,12 +318,8 @@ const CUE_QUEEN_SOUND = {
   midbossLeave: 'queenLeave',
 };
 
-// v0.33 갯마을 막 보스: 왕밤송이와 같은 사건 가운데 재료가 다른 것만. 물때(tidePhase)는 단계마다 다른 소리를 낸다(물이 다 찬 동안과 빠진 뒤는 조용하다)
-const CUE_SHORE_SOUND = {
-  kingCrab: { midbossLeave: 'shoreBossLeave' },
-  kingOcto: { midbossLeave: 'shoreBossLeave', midbossPhase2: 'octoPhase2' },
-};
-const CUE_TIDE_SOUND = { warn: 'tideWarn', wave: 'tideWave', ebb: 'tideEbb' };
+// 대왕문어가 성나는 소리는 왕밤송이와 재료가 다르다
+const CUE_SEA_SOUND = { kingOcto: { midbossPhase2: 'octoPhase2' } };
 
 // v0.21 전설 무기 사건 → 소리. 이름은 core-w가 확정하므로 바뀌면 이 표만 고친다. legendFire는 무기(weapon)별로 나눈다.
 // 은하수는 도는 동안 낮게 흐르는 반짝임(지속음처럼, 과하지 않게), 달무리는 끌어모음과 내리침, 불꽃 망루는 세움·발사·터짐.
@@ -388,8 +357,7 @@ export function playCue(audio, event, state = null) {
   if (type === 'enemyKilled' && state?.voyage && event.cause === 'ram') return; // v0.35 들이받아 부순 배는 voySmash가 낸다
   let sound = SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
-  if (CUE_SHORE_SOUND[event.kind]?.[type]) sound = CUE_SHORE_SOUND[event.kind][type];
-  if (type === 'tidePhase') sound = CUE_TIDE_SOUND[event.phase];
+  if (CUE_SEA_SOUND[event.kind]?.[type]) sound = CUE_SEA_SOUND[event.kind][type];
   if (type === 'starHit' && state?.voyage) sound = 'starSplash';
   if (type === 'eliteSpawn' && event.kind === 'flagship') sound = 'voyFlag'; // 해적 기함
   const legend = CUE_LEGEND_SOUND[type];
@@ -413,10 +381,6 @@ export function playCue(audio, event, state = null) {
   if (type === 'eventEnd') audio.festival(false);
   // v0.19 1탄 적응형 배경음: 사건 신호와 중간 보스 곡. 상자를 여는 동안(시간 멈춤)은 카드처럼 음악을 멀리 둔다.
   if (STAGE_PULSE[type]) audio.pulseIntensity?.(...STAGE_PULSE[type]);
-  if (type === 'tidePhase') {
-    if (event.phase === 'warn') audio.pulseIntensity?.(2, 9); // 물이 들어오기 직전: 음악도 물결 단계로
-    audio.tide?.(event.phase);
-  }
   if (type === 'eliteKilled') audio.pulseIntensity?.(2, 6, { replace: true });
   if (type === 'midbossSpawn' && !event.guest) audio.midbossMusic?.(true); // 5단계 마지막에 함께 나온 보스는 장수풍뎅이 곡을 그대로 둔다
   if (type === 'midbossKilled' || type === 'midbossLeave') audio.midbossMusic?.(false);

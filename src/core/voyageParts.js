@@ -4,7 +4,7 @@
 // 상태: voyage.parts { id: 단 때 } · rockets[] 신기전 · bombs[] 비격진천뢰 · hook { id, t, x, y } 작살 · flame 용의 불(0~1) · drumK · drumUntil 북 · thornAt · plateAt 다음 막을 때
 // 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, id } · voyFlame { on } · voyHook { x, y, id } · voyHooked { x, y, id }
 //   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r } · voyBlock { x, y }
-import { SHIP_GEAR, VOYAGE, VOYAGE_FOES } from './voyageTable.js';
+import { SHIP_GEAR } from './voyageTable.js';
 import { voyDeck, voyShip } from './voyageHull.js';
 import { voyShock, voyUnit } from './voyage.js';
 import { damageEnemy } from './damage.js';

@@ -41,7 +41,7 @@ function hnSheet(color) {
 }
 const hnText = v => (v >= 100000 ? `${Math.round(v / 10000)}만` : v >= 10000 ? `${(v / 10000).toFixed(1)}만` : String(Math.max(1, Math.round(v))));
 
-const HN_BOSS = new Set(['kingBurr', 'queenSpider', 'kingCrab', 'kingOcto']); // 큰 몸: 숫자를 높이 · 크게
+const HN_BOSS = new Set(['kingBurr', 'queenSpider', 'kingCrab', 'kingOcto', 'imugi']); // 큰 몸: 숫자를 높이 · 크게
 
 export function createHitNumbers({ ctx, camera }) {
   const pool = Array.from({ length: HN_MAX }, () => ({ on: false, id: 0, sum: 0, text: '', x: 0, y: 0, t: 0, size: 10, color: '#ffffff', big: 0, tick: false }));

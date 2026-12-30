@@ -17,8 +17,8 @@ function interpTools(tools) {
 }
 
 function interpSingles(state) {
-  const { tools, event, voyage } = state;
-  return [state.player, state.boss, state.midboss, state.nuri, event && event.boat, // v0.33 떠내려온 배
+  const { tools, voyage } = state;
+  return [state.player, state.boss, state.midboss, state.nuri,
     tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // v0.35 북쪽으로 흐르는 창
 }
 

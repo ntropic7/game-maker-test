@@ -4,7 +4,6 @@ import { gainPower } from './core/embers.js';
 import { startNight, stepNight, drainEvents, chooseCard, hudSnapshot, runSummary, skipDawn, forceGoldWindow, claimChest, declineFuse, rerollCards, STEP, characterOf } from './core/sim.js';
 import { snapshotPositions, applyInterpolation, restoreInterpolation } from './core/interp.js';
 import { createBot, STRATEGIES } from './core/bot.js';
-import { createVoyageBot } from './core/botVoyage.js';
 import { createRenderer } from './render/renderer.js';
 import { createQuality } from './render/quality.js';
 import { createAudio } from './audio/audio.js';
@@ -991,12 +990,6 @@ addEventListener('keydown', event => {
 showTitle();
 requestAnimationFrame(frame);
 
-// 봇 하나: 항해하는 밤에는 배를 모는 봇이 손을 대신하고, 카드는 늘 같은 봇이 고른다
-function autoPilot(name) {
-  const walker = createBot(STRATEGIES[name]);
-  const sailor = createVoyageBot();
-  return { ...walker, input: now => (now.voyage ? sailor : walker).input(now), pickCard: now => walker.pickCard(now) };
-}
 globalThis.__afterlight = {
   get state() { return state; },
   get scene() { return scene; },
@@ -1017,7 +1010,7 @@ globalThis.__afterlight = {
   setInput: vector => input.setOverride(vector),
   card: index => { const card = state?.cards.offer?.[index]; if (card) pickCard(card.id); return card?.id || null; },
   // 테스트용: 봇이 입력을 대신한다(상태 주입 없이 같은 입력 경로).
-  autoplay: (name = 'balanced', options = {}) => { autoBot = name ? autoPilot(name) : null; autoCards = options.cards !== false; },
+  autoplay: (name = 'balanced', options = {}) => { autoBot = name ? createBot(STRATEGIES[name]) : null; autoCards = options.cards !== false; },
   // 테스트용: 시간을 빠르게 진행(입력 경로 동일, 렌더 생략)
   // v0.23: 빨리 감기 동안은 처음 보는 것 카드 없이 흐른다(사건은 그대로 지나가고 본 것으로 치지 않는다)
   fastForward: seconds => {

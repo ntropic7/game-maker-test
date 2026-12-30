@@ -39,9 +39,6 @@ import { nextFuse } from './fuse.js';
 import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
-import { setupTide, tideHud, updateTide } from './tide.js';
-import { setupSail } from './sail.js';
-import { boardPeople, castAway, updateRam } from './sailRam.js';
 import { startVoyage, stepVoyage } from './voyageStep.js';
 import { voySalute, voyageHud, voyageSummary } from './voyage.js';
 import { seaHud } from './voyageRoute.js';
@@ -55,9 +52,6 @@ export function startNight(options = {}) {
   startVoyage(state); // v0.35 갯마을은 항해다(voyage*.js): 막 · 떼 · 사건표 대신 길을 따라간다
   if (!state.voyage) {
     setupNight(state);
-    setupTide(state); // v0.33 물때
-    setupSail(state); // v0.34 배에 탄 채로 시작한다. 가까운 물에 세 무리가 떠 있다
-    if (state.sail) castAway(state, 3, 130, 330);
     setupNightEvent(state);
   }
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
@@ -123,7 +117,6 @@ export function stepNight(state, dt, input = ZERO) {
   if (state.thread) updateThread(state, scaled);
   updateLine(state, scaled);
   if (state.phase === 'playing') tryJoin(state);
-  boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다
   updateLost(state, scaled);
   updateDirector(state, scaled);
   updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
@@ -132,11 +125,9 @@ export function stepNight(state, dt, input = ZERO) {
   updateTutorial(state, scaled);
   updateFirstNightTips(state);
   updateEnemies(state, scaled);
-  updateRam(state); // v0.34 뱃머리로 들이받기
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   updateBoss(state, scaled);
-  updateMoves(state, dt); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
-  updateTide(state, scaled); // v0.33 갯마을의 물때(tide.js)
+  updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
@@ -221,7 +212,6 @@ export function hudSnapshot(state) {
     golds: state.stats.golds,
     offerGold: state.cards.offerGold,
     guard: state.player.guard,
-    tide: tideHud(state), // v0.33 갯마을 물때 { phase, left, k, n, wet, pearls } | null
     event: state.event ? {
       id: state.event.id,
       name: state.event.name,
@@ -345,13 +335,12 @@ export function runSummary(state) {
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
     ...(state.voyage ? { voyage: voyageSummary(state) } : null), // v0.35 항해: 배 · 태운 사람 · 들이받은 수
-    ...(s.tide ? { tide: { ...s.tide } } : null), // v0.33 갯마을: 바다가 쓸어 간 벌레 · 진주 · 연 조개 · 물에 맞은 수
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,
     // 예고(130초)에 닿기 전에 판이 끝났으면 사건을 본 것으로 치지 않는다.
     event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound,
-      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날 · 떠내려온 배: 등대로 데려온 사람 수
+      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날: 등대로 데려온 사람 수
     slot80: state.options.slot80,
     night: state.night.id,
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)

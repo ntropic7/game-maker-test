@@ -99,7 +99,6 @@ export const GROWTH_COPY = gcFreeze({
     bankedLegend: '전설 상자 획득!',
     allFound: '엽전 +{n}',
     thief: '부엉이가 상자를 노립니다!',
-    thiefShore: '갈매기가 상자를 노립니다!',
     dawnBank: '',
     chip: '상자', chipAria: '줄에 무기 상자 {n}개',
     sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' },
@@ -116,18 +115,18 @@ export const GROWTH_COPY = gcFreeze({
     gift: { name: '담금질', line: '모든 무기 공격력 +10%' },
     goldReturn: '속이 다 시원하네!',
   },
-  // 둥지(과수원 부엉이 · 갯마을 갈매기): 잡아간 주민 · 상자가 가장자리에 25초 남는다
+  // 부엉이 둥지: 잡아간 주민 · 상자가 가장자리에 25초 남는다
   nest: {
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
     gone: { villager: '주민을 구하지 못했습니다' },
   },
-  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf)
+  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf. 갯마을은 막 대신 바다의 이름이 뜬다)
   acts: [
     null,
     { n: 1, name: '1막', banner: '1막', sub: null },
-    { n: 2, name: '2막', banner: '2막', sub: { orchard: '거미 등장', shore: '주꾸미 등장' } },
-    { n: 3, name: '3막', banner: '3막', sub: { orchard: '멧돼지 떼 등장', shore: '갯가재 떼 등장' } },
+    { n: 2, name: '2막', banner: '2막', sub: { orchard: '거미 등장' } },
+    { n: 3, name: '3막', banner: '3막', sub: { orchard: '멧돼지 떼 등장' } },
   ],
   actBreak: {
     label: '휴식',

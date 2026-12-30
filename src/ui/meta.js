@@ -8,7 +8,7 @@ import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
 import { NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
-import { healMinFor, stepHp } from '../core/difficulty.js';
+import { stepHp } from '../core/difficulty.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
@@ -40,7 +40,7 @@ export function uiStepHard(n, night) {
 }
 export function uiStepHeal(n, night) {
   if (uiAtSea(night)) return uvStepHeal(n);
-  const need = healMinFor(NIGHTS[night], n);
+  const need = STAGE_STEPS[n - 1].healMin;
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
 export function uiStepMob(n, night) {

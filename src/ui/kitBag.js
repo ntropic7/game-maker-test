@@ -85,7 +85,8 @@ export function uiKitFind(items, id) {
   return null;
 }
 const uiKbStats = text => String(text || '').split(' · ').filter(Boolean).map(part => `<li>${uiKitText(part)}</li>`).join('');
-export function uiKitItemInfo(item) {
+// sea = 항해하는 판(내 배가 곧 등대라 갖추는 자리에서 진화한다)
+export function uiKitItemInfo(item, { sea = false } = {}) {
   const art = item.cat === 'element' ? `el-${item.id}` : item.id;
   const el = item.cat === 'weapon' ? item.el : null;
   const pic = kaHas(art) ? `<canvas class="kc-art" data-art="${uiEsc(art)}"${el ? ` data-el="${uiEsc(el)}"` : ''}></canvas>` : `<span class="kc-icon">${uiKitIcon(item, el)}</span>`;
@@ -98,7 +99,7 @@ export function uiKitItemInfo(item) {
   if (item.line) rows.push(`<ul class="kb-stats">${uiKbStats(item.line)}</ul>`);
   if (el) rows.push(`<p class="kb-next"><b>진화</b><span>${uiKitText(fuseGain(item.id, item.plus))}</span></p>`);
   if (item.next) rows.push(`<p class="kb-next"><b>다음 단계</b><span>${uiKitText(item.next)}</span></p>`);
-  if (item.into) rows.push(`<p class="kb-next into"><b>진화</b><span class="kb-into">${kiImg(KIT_WEAPON_BY_ID[item.id].icon, item.into.el)}<strong>${uiEsc(item.into.name)}</strong></span><span>${uiEsc(KIT_EVOLVED[item.id].what)}</span><small>무기 5단계와 속성 3단계를 갖추고 등대로 가면 진화합니다</small></p>`);
+  if (item.into) rows.push(`<p class="kb-next into"><b>진화</b><span class="kb-into">${kiImg(KIT_WEAPON_BY_ID[item.id].icon, item.into.el)}<strong>${uiEsc(item.into.name)}</strong></span><span>${uiEsc(KIT_EVOLVED[item.id].what)}</span><small>무기 5단계와 속성 3단계를 갖추${sea ? '면' : '고 등대로 가면'} 진화합니다</small></p>`);
   return `<div class="kb-info" id="item-info" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <div class="kb-side"><p class="kb-name">${uiKbLevel(item)}${uiKbStars(item.star)}</p>${rows.join('')}</div>

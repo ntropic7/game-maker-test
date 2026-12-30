@@ -484,17 +484,10 @@ export const VX_KILL = Object.freeze({
   bat: [25, 25, 'shade', ['#6c4fc4', '#ff9db8']],
   starbug: [22, 36, '#ffcf6a', ['#4c56c0', '#ffd84a']],
   spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
-  // v0.33 갯마을
-  crab: [13, 22, '#e08a62', ['#c25a55', '#ffe6bd']],
+  // 갯마을 바다
   fish: [8, 24, '#5a86d8', ['#3f5cb8', '#ff8d58']],
-  skipper: [12, 28, '#5a8f98', ['#5d8d92', '#5a62c8']],
-  hermit: [30, 46, '#c8a890', ['#d8c3a4', '#d07a4a']],
-  starfish: [15, 25, '#8d63d6', ['#8d63d6', '#ffdf9a']],
-  clam: [15, 31, '#5a68b4', ['#4d5aa0', '#cfd6f6']],
-  gull: [40, 32, '#9fb0dc', ['#8f9ecb', '#ffffff']],
   octo: [20, 31, 'shade', ['#c4527e', '#ff9cb4']],
   jelly: [26, 27, '#b070ff', ['#e2b8ff']],
-  mantis: [22, 39, '#4f9488', ['#4f9c86', '#f2d48a']],
 });
 export const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반지름 × 이 값
 

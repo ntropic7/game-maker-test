@@ -1,7 +1,7 @@
 // v0.35 바다의 새벽. 해돋이 띠 · "클리어" 글자 · 색종이는 dawn.js가 그리고, 여기서는 물 위의 장면을 맡는다.
 // 뭍의 새벽은 구한 사람이 등대 앞에 모여 서지만 바다에는 설 땅이 없다: 사람들은 작은 배를 타고 내 배를 둘러싸고,
 // 내 배는 축포를 쏜다(core/voyage.js voySalute). 카메라는 갑판의 주인공에게 다가갔다가 물러나며 배를 모두 담는다.
-import { VOYAGE, VOYAGE_SHIPS } from '../core/voyageTable.js';
+import { VOYAGE } from '../core/voyageTable.js';
 import { TAU, clamp, easeInOutSine, easeOutCubic, lerp } from '../core/math.js';
 import { VO_DECK, voOars } from './voyageDeck.js';
 import { yardMine, yardWarmMine } from './voyageBake.js';

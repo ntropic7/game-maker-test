@@ -348,22 +348,6 @@ export function pwWake(g, x, y, a, k, t, s = 1) {
   g.restore();
   g.globalAlpha = was;
 }
-// 진주 한 알
-export function pwPearl(g, x, y, r, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.fillStyle = '#5a4a66';
-  g.beginPath();
-  g.arc(x, y, r + 1, 0, TAU);
-  g.fill();
-  liDisc(g, x, y, r, [[0, '#ffffff'], [0.5, '#fff2ec'], [0.86, '#f0c9d6'], [1, '#c9a2c4']]);
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.arc(x - r * 0.34, y - r * 0.36, r * 0.28, 0, TAU);
-  g.fill();
-  g.globalAlpha = was;
-}
 
 // 구울 것을 미리 굽는다(처음 얻는 순간 끊기지 않게). 하나 구우면 true
 const PW_BODIES = Object.freeze({ spikes: [pwArrowBody], webs: [() => pwGooBody(0), () => pwGooBody(1), () => pwGooBody(2)], brood: [pwPlaneBody] });

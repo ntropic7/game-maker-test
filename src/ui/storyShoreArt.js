@@ -1,6 +1,6 @@
 // 갯마을 이야기 그림(글 storyText.js, 도구 storyKit.js, 과수원 편 storyArt.js). 바다와 갯벌은 vistaArt.js의 place: 'shore'
 // t = 그 장이 열린 뒤 흐른 초. 말풍선이 뜨는 때와 그림이 움직이는 때를 맞춘다(storyText.js의 셋째 칸)
-import { TAU, clamp, lerp, easeInCubic, easeOutCubic, easeInOutSine } from '../core/math.js';
+import { TAU, clamp, lerp, easeOutCubic, easeInOutSine } from '../core/math.js';
 import { bsDrawEmber } from '../render/bossStage.js';
 import { SB_SEG, sbImuFace, sbSnake, sbWithSkin, sbWrapBand } from '../render/shoreBossArt.js';
 import { vsNight } from '../render/vistaArt.js';

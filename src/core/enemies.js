@@ -16,14 +16,12 @@ import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
 import { META } from './config.js';
-import { BEAST_PHASE, jellyDry, ringBoom, updateSpider, updateWisp, updateBoar } from './beasts.js';
+import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { STEP_MOB_PHASE, updateHopper, updateBat, updateStarbug, updateSpiderEgg } from './stepMobs.js';
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
-import { crabBeat, skipPace, updateClam, updateFish, updateJelly, updateSchools } from './shoreMobs.js';
 import { clearMoves } from './bossMoves.js';
-import { sailSafe } from './sail.js';
 import { voyHurtBy } from './voyageHull.js';
 
 const neighbors = [];
@@ -36,11 +34,7 @@ const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'wal
 const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
-// v0.33 물속에서는 걷는 몹이 느리고 헤엄치는 몹이 빠르다(tide.js가 적어 두는 enemy.wade). 물때가 없는 밤은 없는 값 = 1
 export function fieldSlow(enemy, t) {
-  return (enemy.wade || 1) * enemySlow(enemy, t);
-}
-function enemySlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
   if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 끈끈이(불씨 능력)
   if (enemy.chillUntil > t) return KIT_SLOW.chill; // v0.28 얼음 속성
@@ -82,7 +76,6 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
-    ...(state.night && state.night.looks && state.night.looks[kind] ? { look: state.night.looks[kind] } : null), // v0.33 마을마다 다른 모습(갯마을 게 · 조개 …)
     ...overrides,
   };
   state.enemies.push(enemy);
@@ -161,21 +154,19 @@ export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {})
 
 // v0.19 우두머리: 그 종류의 큰 녀석(체력 ×hpMult, 반지름 ×1.6, 속도 ×0.9). 머리 위 체력 막대·금빛 테는 enemy.elite로 그린다.
 // v0.28 aura = 품은 속성(쓰러뜨리면 그 속성이 든 상자. 색은 그림이 enemy.aura를 읽는다)
-// extra(v0.34): 자리(x · y)와 모습을 정해서 부를 때(갯마을 물 위의 대장 날치, shorePacks.shoreChief)
-export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null, extra = null) {
+export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null) {
   const spec = ENEMIES[kind];
   // v0.20 깊은 밤: 우두머리도 보통 적 배율(DIFFICULTY.deep enemyHp · enemySpeed)
   const hp = spec.hp * (ELITE.hpMult[kind] || 10) * deepScale(state, 'enemyHp') * hpCurveScale(state, kind);
-  const body = {
+  const enemy = spawnAround(state, kind, minR, maxR, {
     elite: true,
     aura,
     hp,
     maxHp: hp,
     radius: spec.radius * ELITE.radiusMult,
     speed: spec.speed * ELITE.speedMult * deepScale(state, 'enemySpeed') * actSpeedScale(state),
-  };
-  const enemy = extra ? spawnEnemy(state, kind, extra.x, extra.y, { ...body, ...extra }) : spawnAround(state, kind, minR, maxR, body);
-  if (enemy) emit(state, 'eliteSpawn', { kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
+  });
+  if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
   return enemy;
 }
 
@@ -260,7 +251,6 @@ export function updateEnemies(state, dt) {
   // v0.19 허수아비(도담 설치물): 그 둘레의 적은 허수아비를 노린다. 허수아비는 도담 판(state.builds)에만 있다.
   const taunting = Boolean(state.builds);
   updateWebs(state, dt); // v0.21 거미줄 판 나이 먹이기
-  updateSchools(state, dt); // v0.34 갯마을 날치 떼의 가운데(마리마다의 움직임은 updateMoth → updateFish)
   let following = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -321,7 +311,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && enemy.swim !== 'flop' && !(enemy.hatchUntil > state.t) && !state.voyage && !sailSafe(state, enemy)) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !state.voyage) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -349,12 +339,11 @@ export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadiu
   else if (kind === 'biter') updateBiter(state, enemy, dt, taunt);
   else if (kind === 'lump') updateLump(state, enemy, dt, taunt);
   else if (kind === 'gnawer') updateGnawer(state, enemy, dt, taunt);
-  else if (kind === 'burr') (enemy.look === 'clam' ? updateClam : updateBurr)(state, enemy, dt, taunt);
+  else if (kind === 'burr') updateBurr(state, enemy, dt, taunt);
   else if (kind === 'apple' || kind === 'worm' || kind === 'spiderling') updateChaser(state, enemy, dt, taunt);
   else if (kind === 'owl') updateOwl(state, enemy, dt, taunt);
   // v0.21 새 적(beasts.js). 장판 느려짐은 여기서 넘긴다(beasts.js는 이 파일을 읽지 않는다)
   else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
-  else if (kind === 'wisp' && enemy.look === 'jelly') updateJelly(state, enemy, dt, taunt, fieldSlow(enemy, state.t), ringBoom, jellyDry);
   else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   // v0.32 단계의 새 몹(stepMobs.js)
@@ -399,16 +388,6 @@ function updateMoth(state, moth, dt, light2, taunt) {
     moth.x += moth.streamVx * dt;
     moth.y += moth.streamVy * dt;
     moth.facing = moth.streamVx > 0 ? 1 : -1;
-    return;
-  }
-  // v0.34 갯마을: 날치는 떼를 따라 헤엄치고, 구멍에서 막 나온 게는 잠깐 튀어 오른다(그동안은 닿아도 아프지 않다)
-  if (moth.look === 'fish') {
-    updateFish(state, moth, dt, fieldSlow(moth, state.t), jellyDry); // 물이 빠지면 해파리처럼 말라 쓰러진다
-    return;
-  }
-  if (moth.hatchUntil > state.t) {
-    moth.x += moth.hopX * dt;
-    moth.y += moth.hopY * dt;
     return;
   }
   const target = taunt || player;
@@ -462,9 +441,8 @@ function updateMoth(state, moth, dt, light2, taunt) {
   const inLight = lightD2 < light2 || (litNow.length > 0 && inLitLantern(moth.x, moth.y));
   // 물결 1 「나방 포위」: 원으로 나타난 나방은 formUntil까지 느리게 좁혀 온다
   const form = moth.formUntil > state.t ? moth.formScale : 1;
-  const beat = moth.look === 'crab' ? crabBeat(state.t) : null; // 갯마을 게는 온 떼가 한 박자로 옆걸음한다
-  const speed = moth.speed * (beat ? beat.pace : 1) * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
-  const wobble = beat ? beat.lean : Math.sin(state.t * 3.1 + moth.phase) * 0.35;
+  const speed = moth.speed * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
+  const wobble = Math.sin(state.t * 3.1 + moth.phase) * 0.35;
   let mx = dx / distance - (dy / distance) * wobble;
   let my = dy / distance + (dx / distance) * wobble;
   // 가벼운 분리: 겹친 이웃을 밀어내 한 점으로 뭉치지 않게 한다.
@@ -493,11 +471,9 @@ function eliteSummon(state, moth, dt) {
   if (moth.summonCd > 0 || state.phase !== 'playing' || (state.actBreak && state.t < state.actBreak.until)) return;
   moth.summonCd = spec.every;
   let count = 0;
-  if (moth.swim === 'flop') return; // 물이 빠져 갯벌에 남은 대장 날치
   for (let i = 0; i < spec.count; i++) {
     const a = (i / spec.count) * Math.PI * 2 + moth.phase;
-    const join = moth.school ? { look: moth.look, school: moth.school, slot: [-20 - i * 16, (i % 2 ? 1 : -1) * (14 + i * 5)], swim: 'swim', air: 0, lag: i * 0.02, heading: moth.school.a } : undefined; // 대장 날치가 부른 것은 그 떼에 붙는다
-    if (spawnEnemy(state, 'moth', moth.x + Math.cos(a) * spec.r, moth.y + Math.sin(a) * spec.r, join)) count++;
+    if (spawnEnemy(state, 'moth', moth.x + Math.cos(a) * spec.r, moth.y + Math.sin(a) * spec.r)) count++;
   }
   if (count) emit(state, 'eliteSummon', { id: moth.id, x: moth.x, y: moth.y, count });
 }
@@ -522,7 +498,7 @@ function updateBiter(state, biter, dt, taunt) {
     const mx = (dx / distance) * toward - (dy / distance) * orbit;
     const my = (dy / distance) * toward + (dx / distance) * orbit;
     const length = Math.hypot(mx, my) || 1;
-    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1) * (biter.look === 'skipper' ? skipPace(state.t, biter.phase) : 1) * (biter.wade || 1);
+    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1);
     biter.x += (mx / length) * speed * dt;
     biter.y += (my / length) * speed * dt;
     biter.facing = dx > 0 ? 1 : -1;
@@ -1028,7 +1004,7 @@ export function settleEnemyDeaths(state) {
     }
     if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
-      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18" · "왕집게 3:18"). 모두는 stats.midbosses
+      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18"). 모두는 stats.midbosses
       if (enemy.kind === state.night.acts?.[0].boss) state.stats.midbossDefeatedAt = state.t;
       const record = (state.stats.midbosses || []).find(item => item.id === enemy.id);
       if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
@@ -1105,5 +1081,4 @@ export function syncMidboss(state) {
     mirror.ty = enemy.ty;
     mirror.pulling = Boolean(enemy.pulling);
   }
-  if (enemy.kind === 'kingOcto') mirror.arms = enemy.arms;
 }

@@ -8,8 +8,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { caBloom, caFlames } from './castArt.js';
 import { eaBeams, eaGlow } from './emberArt.js';
 import { liRing } from './lightArt.js';
-import { pwArrow, pwBubble, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPearl, pwPlane, pwRise, pwSplash, pwSwirl, pwWake, pwWarm } from './powerArt.js';
-import { emberPearls } from '../core/emberMult.js';
+import { pwArrow, pwBubble, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPlane, pwRise, pwSplash, pwSwirl, pwWake, pwWarm } from './powerArt.js';
 import { vxPalette } from './vfxArt.js';
 import { EMBER_POWERS } from '../core/config.js';
 
@@ -192,15 +191,6 @@ export function createEmberFx({ ctx, camera, particles, strikes }) {
       }
     }
     if (on.stand) pwHearth(ctx, pl.x, pl.y + 4, embers.fire.r, clock, 0.95);
-    if (on.pearl) {
-      // 주운 만큼 알이 늘어나는 목걸이가 허리를 돈다
-      const k = Math.min(1, (emberPearls(state) * on.pearl.per) / on.pearl.max);
-      const n = k > 0 ? 1 + Math.round(k * 7) : 0;
-      for (let i = 0; i < n; i++) {
-        const a = clock * 1.1 + (i / n) * TAU;
-        pwPearl(ctx, pl.x + Math.cos(a) * 24, pl.y - 15 + Math.sin(a) * 8, 2.9);
-      }
-    }
     if (on.guard) {
       const { guard } = embers;
       const left = guard.up ? 0 : guard.at - state.t;

@@ -132,7 +132,7 @@ function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
   const a = t * 0.8 + 4.2;
   rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
+function rvTower(g, t, f, w, feet, k, char, px) {
   const tx = w * 0.66;
   const s = (feet - 6) / RV_TOWER;
   // 꺼진 등실에서 오르는 연기
@@ -149,7 +149,7 @@ function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
     g.fill();
   }
   g.globalAlpha = 1;
-  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, shore ? 'starfish' : 'gnawer', 1, (f + n) % 8), flip);
+  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
   rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }

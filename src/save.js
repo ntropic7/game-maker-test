@@ -16,7 +16,7 @@ import { UV_DEFEAT, UV_DEFEAT_ANY } from './ui/voyageCopy.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
-const EVENT_IDS = ['market', 'grandkids', 'boat']; // boat: v0.33 갯마을에만
+const EVENT_IDS = ['market', 'grandkids'];
 // 저장하는 밤 = 길 위의 마을(config ROAD). 옛 '안개 나루'(ferry) 칸은 버린다: 한 번도 열린 적이 없다
 const NIGHT_IDS = ROAD;
 export const nightName = id => (NIGHTS[id] || NIGHTS.orchard).name;
@@ -660,7 +660,6 @@ function sceneLine(summary) {
   if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 모두 구출';
   // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
   if (summary.event?.id === 'market' && summary.event.success) return '장 보러 간 주민 8명 모두 구출';
-  if (summary.event?.id === 'boat' && summary.event.success) return '배에 탄 주민 8명 모두 구출';
   if (log.length) return `${formatTime(log[0].t)} 대폭발 · 주민 ${log[0].n} · 적 ${log[0].k}`;
   if (summary.maxBurstKills >= 5) return `폭발 한 번에 ${summary.maxBurstKills}마리 처치`;
   return null;

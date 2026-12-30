@@ -254,9 +254,9 @@ export function vqHotBall() {
     vqDisc(g, -0.6, -0.8, 6.6, [[0, '#fffbe8'], [0.45, '#ffd98a'], [1, '#ff6a3c']]);
   });
 }
-// 물마루 한 토막(왕집게 · 이무기 · 폭풍 바다의 물결 벽): 가로로 이어 붙이면 한 줄의 파도가 된다. 한 토막은 46, 그림은 92 × 84
+// 물마루 한 토막(무쇠집게 · 이무기 · 폭풍 바다의 물결 벽): 가로로 이어 붙이면 한 줄의 파도가 된다. 한 토막은 46, 그림은 92 × 84
 //   몸은 바닷물이고 앞쪽 끝만 붉게 달아 있다: 온통 붉으면 물이 아니라 벽돌담으로 보였다
-export const VQ_SURGE = 46;
+const VQ_SURGE = 46;
 export function vqSurge(f = 0) {
   const n = ((f % 4) + 4) % 4;
   return vqBake(`surge${n}`, 92, 84, 2, g => {

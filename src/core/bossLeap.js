@@ -36,11 +36,10 @@ export function leapStart(state, b) {
 }
 
 // v0.33 천장에서 덮치기(왕거미 4단계 특기 BOSS_SPECIAL.pounce): 같은 동작을 작고 빠르게 hops번 잇는다. 내려앉은 자리에 거미줄이 남는다
-// under(왕집게 BOSS_SPECIAL.burrow) = 하늘이 아니라 갯벌 속으로 숨어 발밑에서 솟는다
 export function pounceStart(state, b, spec) {
   b.leap = { ...spec, left: bmHops(b, spec) - 1 };
   leapSet(b, 'leapCrouch', spec.crouch);
-  emit(state, 'bossLeap', { x: b.x, y: b.y, id: b.id, kind: leapKind(b), dur: spec.crouch, under: Boolean(spec.under) });
+  emit(state, 'bossLeap', { x: b.x, y: b.y, id: b.id, kind: leapKind(b), dur: spec.crouch });
 }
 
 // 뛰는 동안의 한 틱(뛰는 중이 아니면 false). hold(b)는 자리를 싸움터 안으로 되돌리는 함수(장수풍뎅이의 무대)
@@ -56,7 +55,7 @@ export function leapStep(state, b, dt, hold = null) {
     if (b.timer <= 0) {
       leapSet(b, 'leapAir', spec.air);
       b.airborne = true;
-      emit(state, 'bossLeapUp', { x: b.x, y: b.y, id: b.id, kind: leapKind(b), under: Boolean(spec.under) });
+      emit(state, 'bossLeapUp', { x: b.x, y: b.y, id: b.id, kind: leapKind(b) });
     }
   } else if (b.state === 'leapAir') {
     if (spec.air - b.timer > spec.rise) {
@@ -70,14 +69,14 @@ export function leapStep(state, b, dt, hold = null) {
     }
     if (b.timer <= 0) {
       leapSet(b, 'leapDrop', spec.drop);
-      addHazard(state, spec.under ? 'burrow' : b.leap ? 'pounce' : 'leap', b.x, b.y, spec.r, spec.drop, { special: b.leap ? b.id : null });
+      addHazard(state, b.leap ? 'pounce' : 'leap', b.x, b.y, spec.r, spec.drop, { special: b.leap ? b.id : null });
     }
   } else if (b.timer <= 0) {
     b.airborne = false;
     b.leapAt = state.t;
-    emit(state, 'bossSlam', { x: b.x, y: b.y, r: spec.r, id: b.id, kind: leapKind(b), under: Boolean(spec.under) });
+    emit(state, 'bossSlam', { x: b.x, y: b.y, r: spec.r, id: b.id, kind: leapKind(b) });
     if (b.leap) {
-      if (spec.web) addWeb(state, b.x, b.y, spec.web, spec.webLife);
+      addWeb(state, b.x, b.y, spec.web, spec.webLife);
       if (spec.left > 0 && state.phase === 'playing') {
         b.leap.left -= 1;
         leapSet(b, 'leapCrouch', spec.again);

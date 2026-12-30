@@ -299,7 +299,7 @@ export const UI_EYES = '<svg viewBox="0 0 16 10" aria-hidden="true"><circle cx="
 
 // 금빛 도감 칸 → 아이콘, 사건 → 아이콘
 export const UI_CODEX_ICON = { split: 'evo-split', tailLantern: 'evo-tail', knot: 'evo-knot', echo: 'evo-echo', bread: 'gold-bread', cannon: 'gold-cannon', lullaby: 'gold-lullaby' };
-export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child', boat: 'boat' };
+export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child' };
 
 // 이름 있는 주민과 주인공의 얼굴. v0.29: 화면마다 따로 그리던 점 눈 얼굴을 버리고 판 안 그림을 당겨 구운 얼굴(portraitArt.js)을 쓴다.
 // 자리 크기는 전처럼 감싸는 칸의 svg 규칙이 정한다. known이 거짓이면 아직 못 만난 사람의 그림자

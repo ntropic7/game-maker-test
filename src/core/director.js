@@ -24,11 +24,8 @@ import { queueEmber } from './embers.js';
 import { emberMult } from './emberMult.js';
 import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
-import { shoreChief, shoreSwarm, startShoreWave, updateShorePacks } from './shorePacks.js';
-import { atSea } from './sail.js';
 import { KIT_ELITES } from './kit.js';
 import { kitAura } from './kitDraft.js';
-import { jellySpot } from './shoreMobs.js';
 
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
@@ -172,13 +169,11 @@ export function updateDirector(state, dt) {
   if (state.experiment) experimentOpening(state);
 
   // 나방
-  if (state.sail) updateShorePacks(state); // v0.34 갯마을: 끓던 게 구멍과 게 행렬
   if ((!bossDead || waiting) && !resting) {
     director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
-    if (state.sail) shoreSwarm(state, director);
     // 장날 동안 새로 생긴 나방은 반딧불 고리로 몰려간다(떼는 최대 swarmCap마리).
     let swarm = eventActive(state, 'market') ? state.enemies.filter(enemy => enemy.goal === 'market' && !enemy.dead).length : Infinity;
-    while (!state.sail && director.mothCarry >= 1) {
+    while (director.mothCarry >= 1) {
       director.mothCarry -= 1;
       const toRing = swarm < EVENTS.market.swarmCap;
       spawnAround(state, 'moth', 480, 560, toRing ? { goal: 'market' } : undefined);
@@ -191,17 +186,16 @@ export function updateDirector(state, dt) {
   // v0.19 1탄 장면(빛갉이·밤송이·사과·부엉이·우두머리·중간 보스)
   updateBeats(state);
 
-  // 재덩이. v0.34 소라게와 짱뚱어는 배에 탄 동안에는 새로 오지 않는다(갯벌에 산다)
-  const afloat = atSea(state);
+  // 재덩이
   const lumpsFrom = state.firstNight ? TIMELINE.firstNightLumpsFrom : TIMELINE.lumpsFrom;
-  if (state.t >= lumpsFrom && !bossDead && !resting && !afloat && state.t >= director.nextLumpAt) {
+  if (state.t >= lumpsFrom && !bossDead && !resting && state.t >= director.nextLumpAt) {
     director.nextLumpAt = state.t + TIMELINE.lumpInterval;
     const alive = state.enemies.filter(enemy => enemy.kind === 'lump' && !enemy.dead).length;
     if (alive < ENEMIES.lump.maxAlive) spawnAround(state, 'lump', 420, 480);
   }
 
   // 꼬리물이: 줄이 길수록 동시에 더 많이 노린다.
-  if (state.t >= TIMELINE.firstBiter && !bossDead && !resting && !afloat && state.t >= director.nextBiterAt && (!state.firstNight || state.tutorial.done || state.tutorial.flags.biterSpawned)) {
+  if (state.t >= TIMELINE.firstBiter && !bossDead && !resting && state.t >= director.nextBiterAt && (!state.firstNight || state.tutorial.done || state.tutorial.flags.biterSpawned)) {
     const n = state.line.length;
     const cap = n ? Math.min(BITERS.capMax + state.cards.owned.longLine, 1 + Math.floor(n / BITERS.capDiv)) : 1;
     const alive = state.enemies.filter(enemy => enemy.kind === 'biter' && !enemy.dead).length;
@@ -726,7 +720,6 @@ function setupBeats(state) {
     midbossSpawned: false,
   } : null;
   director.midboss = null;
-  if (beats && beats.own) director.mothCarry = 6; // v0.34 갯마을: 첫 날치 떼는 배를 몰자마자 온다
   // v0.21 막·거미줄 판(그림·HUD가 판 시작부터 읽는다)
   state.act = 1;
   state.actAt = 0;
@@ -754,7 +747,7 @@ function setupBeats(state) {
 
 // v0.28 주워 쓰는 판(과수원)은 속성을 품은 대장 다섯(kit.js KIT_ELITES). 첫 판은 원래 시각에 속성만 품는다
 function elitesOf(state, beats) {
-  return state.draft && state.night.acts && !state.firstNight && !beats.own ? KIT_ELITES : beats.elites; // v0.34 갯마을은 물때에 맞춘 제 대장 다섯
+  return state.draft && state.night.acts && !state.firstNight ? KIT_ELITES : beats.elites;
 }
 
 // 물결: 예고(waveWarning) → 시작(waveStart). index는 몇 번째 물결인지(1부터).
@@ -787,7 +780,6 @@ function updateWaves(state) {
 function startWave(state, wave) {
   const { player } = state;
   if (beatsQuiet(state)) return { x: player.x, y: player.y, count: 0 };
-  if (state.sail) return startShoreWave(state, wave); // v0.34 갯마을의 떼(shorePacks.js)
   if (wave.kind === 'ring') {
     // 피오 둘레 반지름 r에 원으로 나타나 느리게 좁혀 온다(dur초 동안 speed)
     const scale = wave.speed / ENEMIES.moth.speed;
@@ -910,7 +902,7 @@ function updateBeats(state) {
   // 밤송이(동시 상한 1 → 2)
   if (t >= beat.nextBurrAt) {
     beat.nextBurrAt = t + beats.burrs.every;
-    if (!quiet && !(beats.burrs.mud && state.tide.phase !== 'low') && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
+    if (!quiet && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
   }
   // 썩은 사과
   if (beats.apples && t >= beat.nextAppleAt) {
@@ -932,12 +924,7 @@ function updateBeats(state) {
   }
   if (beats.wisps && t >= beat.nextWispAt) {
     beat.nextWispAt = t + beats.wisps.every;
-    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) {
-      // v0.33 갯마을 해파리는 밀물 동안 물 위에만 나온다
-      const spot = beats.wisps.tide ? jellySpot(state) : null;
-      if (spot) spawnEnemy(state, 'wisp', spot.x, spot.y);
-      else if (!beats.wisps.tide) spawnAround(state, 'wisp', 420, 500);
-    }
+    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) spawnAround(state, 'wisp', 420, 500);
   }
   // v0.21 멧돼지 떼(3막~): 한 가장자리에서 3~5마리
   if (beats.boars && t >= beat.nextBoarAt) {
@@ -955,7 +942,7 @@ function updateBeats(state) {
     if (!quiet) {
       const kind = elite.kinds[Math.abs(Math.floor(state.seed) || 0) % elite.kinds.length];
       const aura = state.draft ? kitAura(state) : null;
-      const enemy = state.sail ? shoreChief(state, kind, aura) : spawnElite(state, kind, 430, 500, aura);
+      const enemy = spawnElite(state, kind, 430, 500, aura);
       // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번(v0.23 장면표에서 뺐다)
       if (enemy && elite.captor && state.night.acts) armCaptor(state, enemy);
     }
@@ -1099,7 +1086,7 @@ export function nightHud(state) {
   let owls = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
-    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
+    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
     if (enemy.kind === 'gnawer') gnawers++;
     else if (enemy.kind === 'owl') owls++;
   }

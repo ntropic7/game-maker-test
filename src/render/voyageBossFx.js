@@ -1,4 +1,4 @@
-// v0.35 바다의 보스 셋을 그린다: 난파선을 등에 진 왕집게 · 화면을 감싸는 왕문어 · 물 위로 굽이치는 이무기. 규칙은 core/voyageBoss.js, 몸 조각은 shoreBossArt.js.
+// v0.35 바다의 보스 셋을 그린다: 난파선을 등에 진 무쇠집게 · 화면을 감싸는 대왕문어 · 물 위로 굽이치는 이무기. 규칙은 core/voyageBoss.js, 몸 조각은 shoreBossArt.js.
 //   예고(빨간 모양)는 moveFx.js와 renderer.drawTelegraphs가 그린다. 여기는 몸과, 들이받을 곳을 알리는 금빛과, 공격의 볼거리.
 // 인터페이스(voyageFx.js): reset · owns(kind) · handle(event, state) · update(dt, state) · drawBoss(boss, t, player) · drawUnder(state) · collect(push, state) · drawItem(ref, state)
 //   · addLights(lighting, state) · drawGlow(state)(어둠 위) · drawWorld(state)(공격) · drawInk(). 상태는 읽기만 한다.
@@ -391,7 +391,7 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     ctx.globalAlpha = 1;
   }
 
-  // ── 왕집게 ── 난파선을 등에 졌다: 돛대와 찢긴 돛이 등 위로 솟는다
+  // ── 무쇠집게 ── 난파선을 등에 졌다: 돛대와 찢긴 돛이 등 위로 솟는다
   function wreckOnBack(burning, p) {
     const frame = yardFoe('galley', 'pirate', false, 1.86);
     const { s } = p;
@@ -504,7 +504,7 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     if (reach) { p.only = 'claw'; p.dry = true; drawBossBody(ctx, 'kingCrab', p); }
   }
 
-  // ── 왕문어 ── 다리 여럿이 화면 가장자리에서 솟아 싸움터를 감싼다
+  // ── 대왕문어 ── 다리 여럿이 화면 가장자리에서 솟아 싸움터를 감싼다
   const pts = new Array(30).fill(0);
   function limb(n, w0, w1, skin, suck, inkW = 2.6, tone = null) {
     pts.length = n * 2;
@@ -908,7 +908,7 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const s = VOYAGE_BOSS[boss.kind].size;
     if (v.sink < 0.95 && !away(boss)) {
       const p = baPoseFor(boss);
-      if (p.only) { // 왕집게: 잠긴 몸과 물 위의 집게를 나눠 비춘다
+      if (p.only) { // 무쇠집게: 잠긴 몸과 물 위의 집게를 나눠 비춘다
         p.only = 'body';
         p.dry = false;
         drawBossGlow(ctx, boss.kind, p);

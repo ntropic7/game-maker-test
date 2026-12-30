@@ -9,12 +9,10 @@ import { threadShield } from './thread.js';
 
 import { webSlowAt } from './webs.js';
 import { emberBlock } from './emberMult.js';
-import { sailMove } from './sail.js';
 import { voyageMove } from './voyageHelm.js';
 
 export function updatePlayer(state, dt, input) {
   if (state.voyage) { voyageMove(state, dt, input); return; }
-  if (state.sail && sailMove(state, dt, input)) return;
   const player = state.player;
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
   // v0.17 다올(감고 다니는 캐릭터)은 조금 빠르다
@@ -56,7 +54,7 @@ export function hurtPlayer(state, cause) {
     showRuleTip(state, 'threadShield', '실이 대신 끊어졌습니다', 2.4);
     return true;
   }
-  // v0.33 물방울 방패(왕집게의 능력): 방패가 대신 터진다
+  // v0.33 물방울 방패(보스 능력): 방패가 대신 터진다
   if (emberBlock(state)) {
     player.inv = PLAYER.invulnerable;
     return true;

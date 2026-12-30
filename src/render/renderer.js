@@ -66,13 +66,13 @@ const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과�
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
 // 주인공이 뒤에 서면 가려지는 사물의 [가로 반폭, 높이]
-const HIDE_BOX = { tree: [30, 40], house: [30, 40], fhouse: [30, 40], nest: [30, 40], elder: [70, 120], windmill: [26, 100], pavilion: [48, 70], stall: [36, 34], hay: [20, 26] };
+const HIDE_BOX = { tree: [30, 40], house: [30, 40], nest: [30, 40], elder: [70, 120], windmill: [26, 100], pavilion: [48, 70], stall: [36, 34], hay: [20, 26] };
 const GROUND_MS = 9; // 시작 화면에서 프레임마다 마을 땅을 칠하는 시간(v0.31 넓은 마을)
 const PREWARM_MS = 2.5; // 판 시작 뒤 프레임마다 미리 굽기에 쓰는 시간
 const TELEGRAPH_FLASH = 0.3; // 발동 0.3초 전부터 짙은 빨강으로 깜빡인다(예고 문법 3)
 const ENEMY_CONTACT_PAD = 14; // 나방 접촉 직전 예고 거리 여유(월드 단위)
-const WILD_PROPS = { seapine: true, crag: true, tiderock: true, reeds: true, mound: true, cairn: true, stake: true, tree: true, rock: true, bush: true, stump: true, hay: true, stonewall: true, elder: true, fence: true, mushroom: true }; // v0.32 단계마다 색이 바뀌는 사물(집 · 등대 · 가로등은 제 색 그대로)
-const SWAY_PROPS = { tree: true, bush: true, elder: true, hay: true, seapine: true, reeds: true };
+const WILD_PROPS = { tree: true, rock: true, bush: true, stump: true, hay: true, stonewall: true, elder: true, fence: true, mushroom: true }; // v0.32 단계마다 색이 바뀌는 사물(집 · 등대 · 가로등은 제 색 그대로)
+const SWAY_PROPS = { tree: true, bush: true, elder: true, hay: true };
 const NEW_BEAST_KINDS = { spider: true, spiderling: true, wisp: true, boar: true, queenSpider: true, hopper: true, starbug: true, bat: true, spiderEgg: true }; // v0.21 nightBeasts가 그리는 종류(v0.32 단계 몹 넷)
 
 // 기절 표시 "z" 글자를 한 번만 그려 둔다(자장가로 수십 마리가 동시에 잠들어도 가볍게).
@@ -103,7 +103,7 @@ export function createRenderer(canvas) {
   // 마을마다 땅 · 소품 · 공기 · 장소 연출(fx)이 다르다
   const orchardWorld = buildWorld();
   const scenes = { orchard: { id: 'orchard', world: orchardWorld, ambience: createAmbience(orchardWorld), fx: null }, shore: null };
-  // v0.33 갯마을은 처음 고를 때 만든다. 칠한 땅은 한 마을치만 들고 있는다(한 장이 30MB라 폰에서 둘을 함께 들면 무겁다)
+  // 갯마을은 처음 고를 때 만든다. 칠한 땅은 한 마을치만 들고 있는다(한 장이 30MB라 폰에서 둘을 함께 들면 무겁다)
   function sceneOf(night) {
     if (night === 'shore' && !scenes.shore) {
       const world = buildVoyageWorld(); // v0.35 갯마을은 바다를 나아가는 밤이다
@@ -239,8 +239,8 @@ export function createRenderer(canvas) {
       if (titleStepWarm !== picked) { // 고른 마을과 단계에만 나오는 몹 · 보스(v0.33 보스의 몸 빛깔도 단계마다 다르다)
         titleStepWarm = picked;
         const night = NIGHTS[titleNight] || NIGHTS.orchard;
-        if (night.looks) warmMobs({ night });
-        beasts.prewarmStep(titleStep);
+        if (night.voyage) warmFish();
+        else beasts.prewarmStep(titleStep);
         warmBosses(night.acts || [], (STAGE_STEPS.find(step => step.id === titleStep) || STAGE_STEPS[0]).n);
       }
     }
@@ -387,16 +387,17 @@ export function createRenderer(canvas) {
   }
 
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
-  function warmMobs(state = null) {
-    if (state && state.voyage) for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white }); // 항해하는 밤은 날치 떼로 시작한다
+  function warmMobs() {
     for (const white of [false, true]) {
-      // 마을마다 다른 떼 · 꼬리물이 · 내려찍는 놈(자세 1 · 3 · 2). 나방만 앞모습이라 뒤집은 그림이 없다
-      const looks = (state && state.night && state.night.looks) || null;
-      for (const [base, poses] of [['moth', 1], ['biter', 3], ['lump', 2]]) {
-        const kind = (looks && looks[base]) || base;
-        for (let variant = 0; variant < poses; variant++) for (const flip of kind === 'moth' ? [false] : [false, true]) for (let f = 0; f < MB_STEPS[kind]; f++) sprites.prewarm(kind, f, { variant, flip, white });
-      }
+      for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { white });
+      for (const variant of [0, 1, 2]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.biter; f++) sprites.prewarm('biter', f, { variant, flip, white });
+      for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white });
     }
+  }
+  // 바다에서 떼로 나오는 것은 날치와 해적선에 탄 돌게뿐이다. 배와 큰 물고기는 voyageBake.js가 따로 굽는다
+  function warmFish() {
+    for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white });
+    for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.crab; f++) sprites.prewarm('crab', f, { flip, air: true });
   }
   // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
   function warmBosses(acts, step = 1) {
@@ -407,7 +408,8 @@ export function createRenderer(canvas) {
   // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
   function queuePrewarm(state) {
     sprites.clearQueue();
-    warmMobs(state);
+    if (state.voyage) warmFish();
+    else warmMobs();
     // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
     const moruDue = Boolean(state.meta && !state.meta.forge);
     const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
@@ -427,10 +429,6 @@ export function createRenderer(canvas) {
         sprites.prewarm('villager', f, { variant: 0, named: 'rang', moving: false, lit: true, pose: 'walk' });
       }
       for (let variant = 0; variant < 6; variant++) sprites.prewarm('marketPole', 0, { variant });
-    }
-    if (event === 'boat') {
-      for (let part = 0; part < 2; part++) sprites.prewarm('ferry', 0, { variant: part });
-      for (let f = 0; f < 8; f++) for (let variant = 0; variant < 5; variant++) for (const pose of ['cheer', 'idle']) sprites.prewarm('villager', f, { variant, moving: false, lit: true, pose, air: true });
     }
     if (event === 'grandkids') {
       for (let f = 0; f < 8; f++) {
@@ -789,7 +787,6 @@ export function createRenderer(canvas) {
     // 맞은 몸이 튕겨 나갔다가 솜뭉치로 터진다(killFx.js). 등대에서 터진 폭발은 등대에서 바깥으로, 나머지는 주인공에게서 바깥으로
     const home = event.cause === 'burst' || flareKill ? state.lighthouse : state.player;
     kills.fling(event, home.x, home.y, busy, !(state && state.draft && fusedEl(state, KIT_CAUSE_WEAPON[event.cause])));
-    if (event.cause === 'tide') return; // 물에 쓸려 간 몹에게는 불씨도 번쩍임도 없다(물보라는 shoreFx)
     if (((event.cause === 'burst' || flareKill || experimentKill) && ++burstKillsThisFrame > 10) || (killHeat > 10 && event.kind === 'moth')) {
       // 폭발 자체가 큰 연출이므로 11번째부터는 튕기는 몸만(섬광 · 빛 없음).
       return;
@@ -907,13 +904,13 @@ export function createRenderer(canvas) {
     }
     if (dawnScene.active()) {
       dawnScene.collect(pushDraw, clock);
-      if (scene.fx) scene.fx.collect(pushScene, state, true); // v0.34 배와 조개 · 항아리는 새벽에도 제자리에 있다
+      if (scene.fx) scene.fx.collect(pushScene, state, true); // 배는 새벽에도 제자리에 있다
       return;
     }
     const boss = state.boss;
     if (boss && boss.state !== 'dead') pushDraw(boss.y, 10, boss);
-    if (scene.fx) scene.fx.collect(pushScene, state); // v0.33 type 20
-    if (seaBoss) seaBoss.collect(pushSeaBoss, state); // v0.33 type 21(솟은 다리 · 굽이치는 몸)
+    if (scene.fx) scene.fx.collect(pushScene, state); // type 20
+    if (seaBoss) seaBoss.collect(pushSeaBoss, state); // type 21(솟은 다리 · 굽이치는 몸)
     festival.collect(pushDraw, state);
     roster.collect(pushDraw, state); // v0.18 도담 포탑·토템(type 13)
     bestiary.collect(pushBestiary, state); // v0.19 type 14
@@ -970,23 +967,16 @@ export function createRenderer(canvas) {
     const ref = item.ref;
     switch (item.type) {
       case 1:
-        if (ref.kind === 'house' || ref.kind === 'fhouse') sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: item.a });
+        if (ref.kind === 'house') sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: item.a });
         else {
           const skin = WILD_PROPS[ref.kind] && stepLook(stepNow).prop ? stepNow : null;
-          let lean = SWAY_PROPS[ref.kind] ? stepFx.sway(ref.x, ref.y) : 0; // 바람 부는 밤에는 나무가 휜다
-          if (ref.kind === 'reeds') lean += Math.sin(clock * 1.4 + ref.x * 0.03) * 0.06; // 갈대는 언제나 살랑인다(포기마다 위상이 다르다)
-          const afloat = scene.fx && state ? scene.fx.bob(ref, state) : 0; // 물에 뜬 배
-          if (lean || afloat) {
+          const lean = SWAY_PROPS[ref.kind] ? stepFx.sway(ref.x, ref.y) : 0; // 바람 부는 밤에는 나무가 휜다
+          if (lean) {
             ctx.save();
-            if (afloat) {
-              ctx.translate(ref.x, ref.y + Math.sin(clock * 1.3 + ref.x) * 2 * afloat);
-              ctx.rotate(Math.sin(clock * 1.1 + ref.x * 0.7) * 0.05 * afloat);
-              ctx.translate(-ref.x, -ref.y);
-            }
             ctx.transform(1, 0, lean, 1, -lean * ref.y, 0); // 밑동은 그 자리에 두고 위로 갈수록 밀린다
           }
           sprites.draw(ctx, ref.kind, ref.x, ref.y, { variant: ref.variant, lit: ref.lit, skin });
-          if (lean || afloat) ctx.restore();
+          if (lean) ctx.restore();
         }
         if (ref.kind === 'windmill') drawSails(ref.x + PL_HUB.x, ref.y + PL_HUB.y);
         break;
@@ -1003,7 +993,6 @@ export function createRenderer(canvas) {
         sprites.draw(ctx, 'stone', ref.x + (ref.crack ? Math.sin(clock * 60) * 2 : 0), ref.y, { variant: ref.broken ? 2 : ref.hits ? 1 : 0 });
         break;
       case 4: {
-        if (scene.fx && scene.fx.drawFloat(ref)) break; // v0.33 갯마을: 물에 떠 있는 사람
         // v0.21 부엉이 둥지(채 간 것을 내려놓은 자리)와 땅에 떨어진 봉인 상자
         if (ref.nest) {
           seals.drawNest(ref, state);
@@ -1067,13 +1056,6 @@ export function createRenderer(canvas) {
         // 줄에 선 사람: 실제로 나아가는 동안만 뛴다(피오가 뛰어도 제자리인 사람은 서 있다)
         const turn = folkTurn(ref, ref.kid);
         const walks = gaitSpeed(ref, clock).v > 14;
-        // v0.33 떠내려온 배에서 뛰어내리는 사람: 팔을 들고 물 위를 넘어온다
-        const leap = ref.leapAt === undefined ? 1 : (state.t - ref.leapAt) / 0.42;
-        if (leap < 1) {
-          const k = clamp(leap, 0, 1);
-          sprites.draw(ctx, 'villager', ref.x, ref.y - 14 * (1 - k) - Math.sin(k * Math.PI) * 26, { time: clock * 1.6 + ref.id * 0.37, moving: false, variant: ref.variant, pose: 'cheer', lit: true, air: true, flip: ref.facing < 0 });
-          break;
-        }
         sprites.draw(ctx, ref.kid ? 'kid' : 'villager', ref.x, ref.y, {
           time: clock + ref.id * 0.37, turn: walks ? turn : undefined, moving: walks, variant: ref.variant, named: ref.named, lit: true, flip: ref.facing < 0, scale: ref.kid ? 0.75 : 1,
         });
@@ -1140,7 +1122,7 @@ export function createRenderer(canvas) {
         seaBoss.drawItem(ref, state);
         break;
       case 20:
-        scene.fx.drawItem(item, state); // v0.33 그 마을에만 있는 것(진주조개)
+        scene.fx.drawItem(item, state); // 바다의 것(건질 사람 · 바위 · 떠 있는 전리품)
         break;
       case 17:
         legend.drawItem(item, state);
@@ -1206,13 +1188,7 @@ export function createRenderer(canvas) {
 
   // 적이 바라보는 쪽(±1)
   function enemyDir(enemy) {
-    if (enemy.look === 'crab') return crabSide(enemy);
     return enemy.kind !== 'moth' && enemy.facing < 0 ? -1 : 1;
-  }
-  // 게는 옆으로 걷는다: 비껴가는 쪽으로 큰 집게를 내민다(위아래로만 갈 때는 보던 쪽 그대로)
-  function crabSide(enemy) {
-    const g = gaitSpeed(enemy, clock);
-    return Math.abs(g.dx) > 12 ? (g.dx < 0 ? -1 : 1) : g.dir || 1;
   }
   // 맞는 반응(v0.31): 하얗게 번쩍이는 세기는 vfxArt.vxHitState, 밀리고 눌리는 몸짓은 mobGait.mobPose 한 군데서 셈한다.
   const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
@@ -1222,10 +1198,8 @@ export function createRenderer(canvas) {
       particles.spawn({ kind: 'smoke', x: x + side * 5, y: y + 1, vx: side * (24 + Math.random() * 20), vy: -7 - Math.random() * 8, size: 3, endSize: 10, life: 0.36 + Math.random() * 0.1, color: 'rgba(150,136,120,0.38)', additive: false });
     }
   }
-  // v0.34 구멍에서 튀어나오는 게: 뜬 높이(enemy.hatchAt ~ hatchUntil)
-  const hatchLift = enemy => (enemy.hatchUntil > lastStateT ? Math.sin(clamp((lastStateT - enemy.hatchAt) / (enemy.hatchUntil - enemy.hatchAt), 0, 1) * Math.PI) * 24 : 0);
   function drawEnemy(enemy, state) {
-    if (seaBoss && seaBoss.owns(enemy.kind)) { // v0.35 왕집게 · 왕문어 · 이무기
+    if (seaBoss && seaBoss.owns(enemy.kind)) { // v0.35 무쇠집게 · 대왕문어 · 이무기
       seaBoss.drawBoss(enemy, lastStateT, state.player);
       return;
     }
@@ -1261,12 +1235,9 @@ export function createRenderer(canvas) {
     if (enemy.tangledUntil > lastStateT && !frozen) shake += Math.sin(clock * 55 + enemy.id) * 1.2;
     // v0.17 다올 빛실 화상: 타는 적 위로 작은 불티가 오른다(프레임마다 확률로, 많아도 몇 개)
     if (enemy.burnUntil > lastStateT && Math.random() < 0.35) particles.spawn({ kind: 'spark', x: enemy.x + (Math.random() - 0.5) * enemy.radius, y: enemy.y - enemy.radius * 0.6, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: Math.random() < 0.5 ? '#ffb35c' : '#c9a2ff' });
-    const artKind = mobArtOf(enemy);
-    const m = mobPose(enemy, artKind, pose, enemyDir(enemy), clock, frozen);
+    const m = mobPose(enemy, enemy.kind, pose, enemyDir(enemy), clock, frozen);
     const x = enemy.x + shake + m.ox;
-    const pop = hatchLift(enemy);
-    if (pop > 0) sprites.shade(ctx, enemy.x, enemy.y, 13, 0.34);
-    const y = enemy.y + m.oy - pop;
+    const y = enemy.y + m.oy;
     if (m.thud && !frozen && busy < 0.8 && isOnScreen(camera, x, y, 10)) lumpDust(x + m.foot * 11, y);
     // v0.21 막 사이 숨 고르기: 물러나는 나방(enemy.retreatUntil)이 흐려진다(위협이 아니게 읽힌다)
     const fade = enemy.kind === 'moth' && enemy.retreatUntil > lastStateT ? mothFade : 1;
@@ -1284,11 +1255,11 @@ export function createRenderer(canvas) {
       ctx.rotate(m.tilt * m.dir);
       ctx.scale(m.wide, m.tall);
     }
-    sprites.draw(ctx, artKind, plain ? x : 0, plain ? y : 0, mobOpts);
+    sprites.draw(ctx, enemy.kind, plain ? x : 0, plain ? y : 0, mobOpts);
     if (white > 0.01) {
       mobOpts.white = true;
       mobOpts.alpha = white * fade;
-      sprites.draw(ctx, artKind, plain ? x : 0, plain ? y : 0, mobOpts);
+      sprites.draw(ctx, enemy.kind, plain ? x : 0, plain ? y : 0, mobOpts);
     }
     if (!plain) ctx.restore();
     bestiary.drawEnemyOver(enemy, lastStateT); // v0.19 우두머리 테·체력 막대 등
@@ -1416,33 +1387,30 @@ export function createRenderer(canvas) {
     if (boss.shell || boss.cages) drawShellAndCages(boss); // v0.22 우리 셋
   }
 
-  // 누리가 갇힌 우리: 큰 뿔(꼬리) 끝에 사슬로 매달려 흔들린다
+  // 누리가 갇힌 우리: 큰 뿔 끝에 사슬로 매달려 흔들린다
   function drawNuriCage(boss, p) {
     if (p.alt > 700) return;
     const swing = Math.sin(clock * 2.3) * 3 + (boss.state === 'stun' ? Math.sin(clock * 20) * 1.6 : 0) - (boss.state === 'charge' ? (boss.dirX || 0) * 14 : 0);
     const cos = Math.cos(p.lean);
     const sin = Math.sin(p.lean);
-    // 장수풍뎅이는 큰 뿔 끝, 이무기는 꼬리 끝
-    const tail = boss.type === 'imugi';
-    const hx = (tail ? 132 : 41) * p.s * p.sx;
-    const hy = ((tail ? -126 : -178) + p.crouch) * p.s * p.sy;
+    const hx = 41 * p.s * p.sx;
+    const hy = (-178 + p.crouch) * p.s * p.sy;
     const ax = p.x + hx * cos - hy * sin;
     const ay = p.y + hx * sin + hy * cos - p.alt;
-    const big = tail ? 1.2 : 1; // 꼬리는 몸 옆 어두운 땅 위라 조금 크게
     const cx = ax + swing + 5;
-    const cy = ay + 70 * big;
+    const cy = ay + 70;
     ctx.strokeStyle = '#120a08';
     ctx.lineWidth = 3.4;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
-    ctx.lineTo(cx, cy - 34 * big);
+    ctx.lineTo(cx, cy - 34);
     ctx.stroke();
     ctx.strokeStyle = '#c79a5a';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    sprites.draw(ctx, 'cageBack', cx, cy, { scale: big });
-    sprites.draw(ctx, 'villager', cx, cy - 3 * big, { time: clock, named: 'nuri', pose: 'crouch', scale: 0.78 * big });
-    sprites.draw(ctx, 'cageFront', cx, cy, { scale: big });
+    sprites.draw(ctx, 'cageBack', cx, cy);
+    sprites.draw(ctx, 'villager', cx, cy - 3, { time: clock, named: 'nuri', pose: 'crouch', scale: 0.78 });
+    sprites.draw(ctx, 'cageFront', cx, cy);
   }
 
   // 피오 빛탄 단계별 모습(v0.19): 1 = 크림빛 탄, 2 = 금빛 탄 + 두 겹 꼬리, 3 = 흰 금 심 + 주황 테 + 긴 꼬리.
@@ -1609,7 +1577,7 @@ export function createRenderer(canvas) {
     lighting.dim(1);
     stage.addLights(lighting, state); // v0.27 등장·처치·되찾은 불씨 빛
     // 재덩이 불씨 빛(진흙 덩이도 갈라진 틈의 불씨는 같다)
-    for (const enemy of state.enemies) if (enemy.kind === 'lump') { if (enemy.look) lighting.add(enemy.x, enemy.y - 24, 52, 0.36); else lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16); }
+    for (const enemy of state.enemies) if (enemy.kind === 'lump') lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16);
     if (scene.fx) scene.fx.addLights(lighting, state);
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
     for (const house of scene.world.houses) {
@@ -1635,22 +1603,17 @@ export function createRenderer(canvas) {
     for (const enemy of state.enemies) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이·왕밤송이)과 우두머리(1.6배)는 bestiaryFx가 눈까지 그린다
-      if (enemy.look === 'fish') { // v0.34 날치의 눈빛은 몸과 함께 돈다
-        if (scene.fx) scene.fx.drawFishGlow(enemy, state.t, enemy.retreatUntil > state.t ? mothFade : 1);
-        continue;
-      }
-      const artKind = mobArtOf(enemy);
-      const art = SP_MOB_ART[artKind];
-      if (!art || enemy.elite) continue;
+      const art = SP_MOB_ART[enemy.kind];
+      if (!art || enemy.elite || enemy.look) continue; // look = 바다의 날치: 눈까지 몸 그림에 있다
       const pose = enemyPose(enemy);
       // 몸과 같은 몸짓(같은 프레임이면 셈한 값을 돌려받는다): 기울거나 밀린 만큼 눈도 따라간다
-      const m = mobPose(enemy, artKind, pose, enemyDir(enemy), clock, enemy.frozenUntil > state.t);
-      const at = mbEyeAt(artKind, pose, enemy.practice ? 0 : m.f);
+      const m = mobPose(enemy, enemy.kind, pose, enemyDir(enemy), clock, enemy.frozenUntil > state.t);
+      const at = mbEyeAt(enemy.kind, pose, enemy.practice ? 0 : m.f);
       const lx = at.x * art * m.wide;
       const ly = at.y * art;
       const dir = m.dir;
       const ex = enemy.x + m.ox + dir * (lx * Math.cos(m.tilt) - ly * Math.sin(m.tilt));
-      let ey = enemy.y + m.oy - hatchLift(enemy) + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt);
+      let ey = enemy.y + m.oy + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt);
       if (enemy.practice) {
         // 조는 연습 나방: drawEnemy와 같은 느린 오르내림, 배의 불씨는 옅게, 눈은 감는다(아래).
         ey += Math.sin(clock * 1.7 + enemy.id * 0.9) * 2.2;
@@ -1675,22 +1638,20 @@ export function createRenderer(canvas) {
           ctx.globalAlpha = 1;
           ctx.drawImage(flameGlow, ex - 14, ey - 6, 28, 28);
         }
-        if (artKind === 'moth') { // 게는 불씨를 품지 않는다
-          ctx.globalAlpha = 0.45 * fadeM;
-          ctx.drawImage(ember, ex - 7, ey + 4, 14, 14);
-        }
+        ctx.globalAlpha = 0.45 * fadeM;
+        ctx.drawImage(ember, ex - 7, ey + 4, 14, 14);
         ctx.globalAlpha = fadeM;
       } else if (enemy.kind === 'biter') {
         // 꼬리물이: 어둠 속에서도 길쭉한 몸이 자홍 테두리로 희미하게 읽힌다(나방의 둥근 불씨와 구별).
         ctx.globalAlpha = pose === 1 ? 0.5 : 0.28;
         ctx.drawImage(biterGlow, enemy.x - 22 + 2 * dir, enemy.y - 22, 44, 18);
         ctx.globalAlpha = 1;
-      } else if (artKind === 'lump') {
+      } else if (enemy.kind === 'lump') {
         ctx.globalAlpha = enemy.state === 'telegraph' ? 0.7 : 0.35;
         ctx.drawImage(ember, ex - 20, ey - 12, 40, 40);
         ctx.globalAlpha = 1;
       }
-      const eyeLook = MB_EYES[artKind];
+      const eyeLook = MB_EYES[enemy.kind];
       if (enemy.sleep > 0 || enemy.practice) {
         // 합창 자장가로 잠든 적·조는 연습 나방: 눈을 감은 채(가는 빛줄 두 개) 희미하게 빛난다.
         const eye = mbEyeSprite(eyeLook, true, deepEyes);
@@ -1862,7 +1823,7 @@ export function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // v0.34 배에 타면 조금 넓게 본다(SAIL.zoom)
+  let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
   function drawCaravanTop(state) {
     if (state.voyage) { // v0.35 바다에서는 배가 아니라 갑판의 주인공만 다시 그린다(앞에 선 배의 돛을 덮지 않게)
       const at = scene.fx.heroAt();
@@ -1874,7 +1835,7 @@ export function createRenderer(canvas) {
       const item = drawPool[i];
       const ref = item.ref;
       if (item.type === 2) caravanCovers.push([towerX, towerY, 26, 128]);
-      else if (item.type === 1 && (ref.kind === 'tree' || ref.kind === 'house' || ref.kind === 'fhouse' || ref.kind === 'nest')) caravanCovers.push([ref.x, ref.y, 30, 40]);
+      else if (item.type === 1 && (ref.kind === 'tree' || ref.kind === 'house' || ref.kind === 'nest')) caravanCovers.push([ref.x, ref.y, 30, 40]);
       else if (item.type === 10) caravanCovers.push([ref.x, ref.y + 10, 90, 130]);
       else if (item.type === 8 && ref.midboss) caravanCovers.push([ref.x, ref.y + 8, 70, 110]);
     }

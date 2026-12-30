@@ -13,7 +13,7 @@ export const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
 const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
-// v0.33 갯마을의 몹은 모습(enemy.look)이 곧 카드 열쇠다
+// 바다의 몹은 모습(enemy.look)이 곧 카드 열쇠다
 const meetMob = enemy => (typeof enemy.look === 'string' && enemy.look ? enemy.look : MEET_ENEMY_KEY[enemy.kind] || null);
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
 export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage']);
@@ -119,7 +119,6 @@ export function meetScan(state, done = null) {
   const ev = state.event;
   if (ev && ev.stage === 'active') {
     if (ev.id === 'market') add('market', ev.x, ev.y, 'event', null, Math.max(60, ev.r || 0));
-    else if (ev.id === 'boat' && ev.boat && meetInView(state, ev.boat.x, ev.boat.y)) add('boat', ev.boat.x, ev.boat.y, 'event', null, 60);
     else if (ev.id === 'fogBridge') add('fogBridge', ev.x, ev.y, 'event', null, 50);
     else if (ev.id === 'grandkids') {
       let kid = null;

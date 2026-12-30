@@ -18,7 +18,7 @@ const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
   battle: 'assets/audio/afterlight-battle-theme.flac',
-  shoreBoss: 'assets/audio/afterlight-shore-crew.flac', // v0.34 갯마을 막 보스(왕집게 · 왕문어) 「뱃사람 장단」: 점4분 60BPM
+  shoreBoss: 'assets/audio/afterlight-shore-crew.flac', // v0.34 갯마을 막 보스(무쇠집게 · 대왕문어) 「뱃사람 장단」: 점4분 60BPM
   shoreLast: 'assets/audio/afterlight-shore-imugi.flac', // v0.34 이무기 「여의주」: 40BPM 느린 걸음에서 몰아친다
   midboss: 'assets/audio/afterlight-midboss-theme.flac', // v0.19 중간 보스(왕밤송이) 곡: 144BPM 48박(20초) 루프
   village: 'assets/audio/afterlight-village-theme.flac', // v0.21 마을 테마: 12/8 점4분 60BPM 48박(48초) 루프, 마을 화면에서만
@@ -199,8 +199,6 @@ const AUDIO_STAGE_TRACKS = Object.freeze(Object.fromEntries(Object.values(AUDIO_
 // 갯마을 물소리 크기(물소리 버스 기준, 지금 곡별). 기본 음량에서 구조곡보다 폰 대역 약 12dB 아래.
 // 보스곡에서는 3dB 더 낮게, 새벽·결과(정비곡)에는 6dB 낮게 남아 바다가 계속 들린다.
 const AUDIO_WATER_LEVEL = Object.freeze({ rescue: 0.24, shoreStage: 0.22, midboss: 0.17, battle: 0.17, rest: 0.12, shoreBoss: 0.17, shoreLast: 0.17 });
-// v0.33 물때에 따라 바다가 멀어졌다 가까워진다(위 크기에 곱한다)
-const AUDIO_TIDE_LEVEL = Object.freeze({ low: 0.75, warn: 1.1, wave: 1.7, high: 1.55, ebb: 1.1 });
 
 export function createAudio(options = {}) {
   const Context = options.AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -1019,7 +1017,6 @@ export function createAudio(options = {}) {
   }
 
   // 물소리는 갯마을인 동안 흐른다. setNight·곡 전환·잠금 해제에서 부른다. 같은 상태면 아무것도 바꾸지 않는다.
-  let tideAt = null; // 지금 물때(tidePhase 사건의 phase). 밤이 바뀌면 비운다
   function applyNight(fade = 1.5) {
     if (ctx) setWater(night === 'shore', fade);
   }
@@ -1150,7 +1147,7 @@ export function createAudio(options = {}) {
   // 물소리 켜고 끄기(fade초에 걸쳐). 끌 때는 0까지 내린 뒤 멈춘다. 끄는 도중 다시 켜면 새 루프가 겹쳐 들어온다(교차).
   function setWater(on, fade = 1.5) {
     if (!ctx) return;
-    const target = on ? (AUDIO_WATER_LEVEL[musicTarget()] ?? AUDIO_WATER_LEVEL[wanted] ?? AUDIO_WATER_LEVEL.rest) * (AUDIO_TIDE_LEVEL[tideAt] || 1) : 0;
+    const target = on ? (AUDIO_WATER_LEVEL[musicTarget()] ?? AUDIO_WATER_LEVEL[wanted] ?? AUDIO_WATER_LEVEL.rest) : 0;
     if (on && !water) {
       const source = ctx.createBufferSource();
       source.buffer = waterLoop();
@@ -1850,7 +1847,7 @@ export function createAudio(options = {}) {
   };
   // 보스 예고(moveWarn): dur초 동안 무엇이 오는지 재료로 들린다. 끝의 '틱'은 moveWarn이 낸다
   const SHORE_WARN = {
-    crabDash: (dur, pan) => { // 다리 여덟이 갯벌을 점점 빨리 딛는다
+    crabDash: (dur, pan) => { // 다리 여덟이 딱딱거리며 점점 빨라진다
       for (let i = 0; i < 6; i++) clack(dur * (1 - (1 - i / 6) ** 1.6), 0.03 + i * 0.005, 1.5, pan + (i % 2 ? 0.15 : -0.15), 1);
       tone({ freq: 64, to: 118, type: 'sawtooth', dur, vol: 0.05, attack: dur * 0.8, filter: { freq: 320, to: 900 }, pan, pri: 2 });
     },
@@ -1858,30 +1855,13 @@ export function createAudio(options = {}) {
       clack(0, 0.06, 0.75, pan);
       creak(0.03, 34, 88, dur * 0.9, 0.055, pan, 2);
     },
-    claw: (dur, pan) => { // 집게를 뒤로 젖힌다
-      creak(0.02, 30, 74, dur * 0.85, 0.05, pan, 2);
-      tone({ freq: 240, to: 620, type: 'triangle', dur, vol: 0.022, attack: dur * 0.85, pan, pri: 2 });
-    },
-    bubble: (dur, pan) => { // 입에서 거품이 부글거린다
-      bubbles(0, dur, 9, 0.045, pan, 520);
-      hiss({ dur, vol: 0.035, type: 'bandpass', freq: 1500, to: 3200, q: 1.2, attack: dur * 0.7, trem: { rate: 18, depth: 0.7 }, pan, pri: 2 });
-    },
-    armRise: (dur, pan) => { // 뻘 밑에서 거품이 올라온다
+    armRise: (dur, pan) => { // 물 밑에서 거품이 올라온다
       bubbles(0, dur * 0.9, 7, 0.05, pan, 300);
       stretchy(0, dur, 0.04, pan);
     },
     armSlap: (dur, pan) => {
       stretchy(0, dur, 0.06, pan);
       slosh(0, 0.5, 0.05, pan, 1);
-    },
-    armFan: dur => {
-      stretchy(0, dur, 0.05, -0.3);
-      stretchy(0.04, dur, 0.05, 0.3);
-      hiss({ dur, vol: 0.04, type: 'bandpass', freq: 260, to: 900, q: 1.1, attack: dur * 0.85, trem: { rate: 9, depth: 0.5 }, pri: 2 });
-    },
-    ambush: (dur, pan) => { // 발밑이 끓는다
-      bubbles(0, dur, 11, 0.06, pan, 240, 2);
-      tone({ freq: 36, to: 72, type: 'sawtooth', dur, vol: 0.07, attack: dur * 0.8, filter: { freq: 200, to: 560 }, pan, pri: 3 });
     },
     imugiPass: (dur, pan) => { // 먼 데서 물이 갈라지며 다가온다
       hiss({ dur: dur + 0.2, vol: 0.13, type: 'lowpass', freq: 140, to: 760, q: 0.8, attack: dur * 0.95, pan, pri: 3 });
@@ -1895,17 +1875,11 @@ export function createAudio(options = {}) {
       tone({ freq: 118, to: 236, type: 'sawtooth', dur, vol: 0.03, attack: dur * 0.8, filter: { type: 'highpass', freq: 900 }, pan, pri: 2 });
       for (let i = 0; i < 7; i++) hiss({ dur: 0.018, vol: 0.035 + i * 0.005, type: 'highpass', freq: 4200, delay: dur * (1 - (1 - i / 7) ** 1.8), pan: (i % 2 ? 1 : -1) * 0.3, pri: 1 });
     },
-    spout: (dur, pan) => { // 땅 밑에서 물이 차오른다
-      hiss({ dur, vol: 0.07, type: 'bandpass', freq: 240, to: 1500, q: 1.1, attack: dur * 0.85, pan, pri: 2 });
-      bubbles(0, dur, 7, 0.04, pan, 360);
-    },
     beam: (dur, pan) => { // 여의주가 달아오른다
       for (const [semi, detune] of [[-5, 0], [2, 6]]) tone({ freq: noteHz(semi), to: noteHz(semi + 12), type: 'triangle', dur, vol: 0.026, attack: dur * 0.85, detune, vib: { rate: 12, depth: 9 }, pan, pri: 2 });
     },
   };
-  SHORE_WARN.armClock = SHORE_WARN.armFan;
-  SHORE_WARN.armWhirl = SHORE_WARN.armFan;
-  // 다리가 갯벌을 내리친 순간
+  // 다리가 물을 내리친 순간
   const armSplat = pan => {
     thump(105, 36, 0.3, 0.34, 0, 2);
     slosh(0, 0.4, 0.12, pan);
@@ -1922,20 +1896,12 @@ export function createAudio(options = {}) {
       clack(0.15, 0.11, 0.62, pan, 3);
       thump(110, 40, 0.24, 0.3, 0.06, 2);
     },
-    claw: pan => { // 던진 집게가 돌며 난다
-      hiss({ dur: 1, vol: 0.11, type: 'bandpass', freq: 420, to: 1700, attack: 0.15, trem: { rate: 9, depth: 0.6 }, pan, panTo: -pan, pri: 2 });
-      thump(150, 60, 0.16, 0.25, 0, 2);
-    },
     armSlap: armSplat,
-    armFan: armSplat,
-    armClock: armSplat,
     armWhirl: () => hiss({ dur: 1.6, vol: 0.09, type: 'bandpass', freq: 300, to: 700, attack: 0.4, trem: { rate: 5, depth: 0.6 }, pan: -0.6, panTo: 0.6, pri: 2 }),
-    bubble: pan => [0, 0.05, 0.11].forEach(d => plip(d, 0.045, pan, 700, 1)),
-    imugiPass: pan => { // 큰 몸이 갯벌을 가르고 지나간다
+    imugiPass: pan => { // 큰 몸이 물을 가르고 지나간다
       thump(58, 26, 0.45, 1.1, 0, 3);
       hiss({ dur: 1.3, vol: 0.2, type: 'lowpass', freq: 1300, to: 200, q: 0.8, attack: 0.12, trem: { rate: 12, depth: 0.4 }, pan, panTo: -pan, pri: 3 });
     },
-    spout: pan => slosh(0, 1.2, 0.09, pan),
     beam: pan => {
       tone({ freq: noteHz(19), to: noteHz(14), type: 'sawtooth', dur: 0.5, vol: 0.035, attack: 0.004, filter: { type: 'bandpass', freq: 2600, to: 1500, q: 1.4 }, pan, pri: 2 });
       hiss({ dur: 0.4, vol: 0.09, type: 'highpass', freq: 2400, to: 900, attack: 0.002, pan, pri: 2 });
@@ -2167,8 +2133,8 @@ export function createAudio(options = {}) {
         tone({ freq: vary(noteHz(26), 0.04), type: 'triangle', dur: 0.16, vol: 0.02, attack: 0.002, pri: 0 });
       } else if (detail?.kind === 'bolt') {
         if (canPlay('impact-bolt', 90)) thunderclap(0, 1);
-      } else if (detail?.kind === 'armRise' || detail?.kind === 'water') {
-        // 뻘을 뚫고 다리가 솟는다 · 물덩이가 떨어진다
+      } else if (detail?.kind === 'armRise') {
+        // 물을 뚫고 다리가 솟는다
         if (!canPlay('impact-wet', 130)) return;
         thump(120, 44, 0.2, 0.26, 0, 1);
         slosh(0, 0.4, 0.1, 0, 1);
@@ -2232,7 +2198,7 @@ export function createAudio(options = {}) {
         skitter(0.05, 0.5, 0.05);
         return;
       }
-      if (detail?.kind === 'kingOcto') { // 물컹한 몸이 갯벌에 철퍽
+      if (detail?.kind === 'kingOcto') { // 물컹한 몸이 물에 철퍽
         thump(82, 30, 0.4, 0.8, 0, 3);
         slosh(0, 0.8, 0.17, 0, 3);
         bubbles(0.25, 0.6, 5, 0.04, 0, 340);
@@ -2248,21 +2214,11 @@ export function createAudio(options = {}) {
     // 내려찍기: 웅크리며 조여드는 저음 · 솟구치는 바람(떨어지는 소리는 cineLand)
     bossLeap: detail => {
       if (!canPlay('bossLeap', 800)) return;
-      if (detail?.under) { // 왕집게가 갯벌을 파고든다
-        slosh(0, 0.6, 0.09, 0, 3);
-        for (let i = 0; i < 5; i++) clack(i * 0.08, 0.035, 1.3, (i % 2 ? 1 : -1) * 0.2, 1);
-        return;
-      }
       tone({ freq: 58, to: 116, type: 'sawtooth', dur: 0.5, vol: 0.09, attack: 0.3, filter: { freq: 260, to: 700 }, pri: 3 });
       hiss({ dur: 0.5, vol: 0.05, type: 'bandpass', freq: 400, to: 1400, q: 1, attack: 0.42, pri: 2 });
     },
     bossLeapUp: detail => {
       if (!canPlay('bossLeapUp', 800)) return;
-      if (detail?.under) { // 다 숨었다: 뻘 밑에서 부글거리며 따라온다
-        slosh(0, 0.4, 0.1, 0, 3);
-        bubbles(0.1, 0.9, 8, 0.05, 0, 260, 2);
-        return;
-      }
       thump(120, 44, 0.32, 0.4, 0, 3);
       hiss({ dur: 0.7, vol: 0.13, type: 'bandpass', freq: 500, to: 3400, q: 0.8, attack: 0.06, pri: 3 });
       tone({ freq: 1500, to: 380, type: 'sine', dur: 1.0, vol: 0.025, attack: 0.3, delay: 0.95, pri: 2 });
@@ -2783,13 +2739,13 @@ export function createAudio(options = {}) {
       hiss({ dur: 0.5, vol: 0.1 * k, type: 'lowpass', freq: 700, to: 110, pri: 3 });
       tone({ freq: 220, to: 150, type: 'square', dur: 0.06, vol: 0.02 * k, filter: { freq: 900 }, delay: 0.02, pri: 2 });
     },
-    // v0.33 왕집게 등장: 어둠 속에서 큰 집게가 두 번 맞부딪는다
+    // v0.33 무쇠집게 등장: 어둠 속에서 큰 집게가 두 번 맞부딪는다
     cineSnap: detail => {
       const i = Number(detail?.i) || 0;
       clack(0, 0.13 + i * 0.05, 0.62 - i * 0.08, i ? 0.25 : -0.25, 3);
       thump(120, 46, 0.18 + i * 0.08, 0.3, 0.01, 3);
     },
-    // 왕문어 머리의 등불이 깜박인다 · 이무기 뒤로 번개가 친다
+    // 대왕문어 머리의 등불이 깜박인다 · 이무기 뒤로 번개가 친다
     cineLamp: detail => {
       if (detail?.kind === 'imugi') {
         thunderclap(0, 1.5, 0, 3);
@@ -2809,28 +2765,14 @@ export function createAudio(options = {}) {
       tone({ freq: 34, to: 74, type: 'sawtooth', dur: 1.6, vol: 0.09, attack: 1.2, filter: { freq: 180, to: 520 }, pri: 3 });
       bubbles(0.2, 1.2, 8, 0.045, 0, 240, 2);
     },
-    // ── v0.33 갯마을 보스 · 몹 · 물때 ──
-    // 왕집게가 큰 집게를 치켜든다(내리찍기 예고)
+    // ── 바다 보스의 특기 ──
+    // 무쇠집게가 큰 집게를 치켜든다(내리찍기 예고)
     crabClaw: (detail, listenerX) => {
       if (!canPlay('crabClaw', 300)) return;
       const pan = sidePan(detail, listenerX) * 0.5;
       const dur = Math.max(0.4, Math.min(1.6, Number(detail?.dur) || 1));
       creak(0, 36, 82, dur * 0.85, 0.055, pan, 2);
       tone({ freq: 2100, type: 'sine', dur: 0.05, vol: 0.034, delay: dur - 0.25, pan, pri: 2 });
-    },
-    // 왕문어: 먹물 속으로 숨음 · 솟구침 · 화면에 먹물
-    octoHide: (detail, listenerX) => {
-      if (!canPlay('octoHide', 300)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      hiss({ dur: 0.7, vol: 0.13, type: 'lowpass', freq: 1600, to: 140, attack: 0.04, pan, pri: 2 });
-      [700, 560, 440, 340].forEach((hz, i) => tone({ freq: hz, to: hz * 0.6, type: 'sine', dur: 0.09, vol: 0.04, delay: 0.1 + i * 0.09, pan, pri: 1 }));
-    },
-    octoBurst: (detail, listenerX) => {
-      if (!canPlay('octoBurst', 300)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      thump(96, 32, 0.4, 0.5, 0, 3);
-      slosh(0, 0.6, 0.17, pan, 3);
-      stretchy(0, 0.3, 0.06, pan);
     },
     inkScreen: () => {
       if (!canPlay('inkScreen', 800)) return;
@@ -2864,180 +2806,12 @@ export function createAudio(options = {}) {
       thump(210, 80, 0.18, 0.16, 0, 2);
       hiss({ dur: 0.3, vol: 0.11, type: 'bandpass', freq: 800, to: 2400, attack: 0.02, pan, pri: 2 });
     },
-    bubblePop: (detail, listenerX) => {
-      if (canPlay('bubblePop', 70)) plip(0, 0.05, sidePan(detail, listenerX) * 0.6, 820, 0);
-    },
-    // 가시조개: 숨음 · 올라옴 · 가시를 뱉음
-    clamDig: (detail, listenerX) => {
-      if (canPlay('clamDig', 260)) hiss({ dur: 0.4, vol: 0.035, type: 'lowpass', freq: 900, to: 260, attack: 0.1, trem: { rate: 14, depth: 0.6 }, pan: sidePan(detail, listenerX) * 0.7, pri: 0 });
-    },
-    clamRise: (detail, listenerX) => {
-      if (!canPlay('clamRise', 200)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      hiss({ dur: 0.35, vol: 0.05, type: 'lowpass', freq: 500, to: 1300, attack: 0.25, trem: { rate: 16, depth: 0.6 }, pan, pri: 1 });
-      plip(0.2, 0.04, pan, 520, 1);
-    },
-    clamFire: (detail, listenerX) => {
-      if (!canPlay('clamFire', 120)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      clack(0, detail?.elite ? 0.07 : 0.05, detail?.elite ? 0.8 : 1.15, pan, 1);
-      hiss({ dur: 0.12, vol: 0.05, type: 'bandpass', freq: 2800, to: 1100, q: 1.6, attack: 0.002, pan, pri: 1 });
-    },
-    // 해파리가 물속으로 숨어 헤엄쳐 온다
-    jellyDive: (detail, listenerX) => {
-      if (!canPlay('jellyDive', 160)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      hiss({ dur: 0.3, vol: 0.045, type: 'lowpass', freq: 1500, to: 300, attack: 0.03, pan, pri: 1 });
-      [560, 430].forEach((hz, i) => tone({ freq: hz, to: hz * 0.6, type: 'sine', dur: 0.08, vol: 0.03, delay: i * 0.08, pan, pri: 0 }));
-    },
-    // 물때: 종이 두 번 울리고 바다가 다가온다 → 밀려든다 → 빠진다
-    tideWarn: detail => {
-      if (!canPlay('tideWarn', 2000)) return;
-      const dur = Math.max(2, Math.min(9, Number(detail?.dur) || 7));
-      [0, 0.75].forEach(d => {
-        tone({ freq: noteHz(-5), type: 'triangle', dur: 1.3, vol: 0.075, attack: 0.002, delay: d, pri: 3 });
-        tone({ freq: noteHz(-5) * 2.76, type: 'sine', dur: 0.5, vol: 0.03, attack: 0.002, delay: d, pri: 2 });
-      });
-      hiss({ dur: dur + 0.4, vol: 0.13, type: 'lowpass', freq: 130, to: 620, q: 0.8, attack: dur * 0.92, trem: { rate: 0.8, depth: 0.25 }, pri: 3 });
-    },
-    tideWave: () => {
-      if (!canPlay('tideWave', 2000)) return;
-      duck(0.45, 1.8);
-      thump(60, 26, 0.42, 1.5, 0, 3);
-      hiss({ dur: 2.4, vol: 0.24, type: 'lowpass', freq: 1900, to: 260, q: 0.7, attack: 0.5, trem: { rate: 5, depth: 0.25 }, pan: -0.4, panTo: 0.4, pri: 3 });
-      hiss({ dur: 1.8, vol: 0.07, type: 'bandpass', freq: 3200, to: 1100, q: 0.7, attack: 0.6, delay: 0.1, pri: 2 });
-    },
-    tideEbb: () => {
-      if (!canPlay('tideEbb', 2000)) return;
-      hiss({ dur: 2.8, vol: 0.09, type: 'lowpass', freq: 1200, to: 180, q: 0.8, attack: 0.5, trem: { rate: 1.3, depth: 0.4 }, pri: 2 });
-      bubbles(0.8, 1.6, 6, 0.03, 0, 420);
-    },
-    tideRide: () => { // 물마루가 배를 들어 올려 밀어 준다: 철썩 뒤로 쭉 미끄러져 오른다
-      if (!canPlay('tideRide', 800)) return;
-      slosh(0, 0.8, 0.2, 0, 3);
-      thump(96, 40, 0.24, 0.4, 0, 2);
-      hiss({ dur: 0.9, vol: 0.09, type: 'bandpass', freq: 500, to: 2600, q: 0.8, attack: 0.5, delay: 0.1, pri: 2 });
-      tone({ freq: noteHz(-5), to: noteHz(7), type: 'triangle', dur: 0.7, vol: 0.05, attack: 0.3, delay: 0.12, pri: 2 });
-    },
-    // ── v0.34 배와 바다의 떼 ──
-    boatHop: (detail, listenerX) => { // 배에 오르내린다: 널빤지를 딛는 소리와 찰랑
-      if (!canPlay('boatHop', 130)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      knock(0, 172, 0.075, pan);
-      slosh(0.03, 0.32, 0.075, pan, 1);
-    },
-    // 뱃머리로 들이받는다: 뱃전의 '퉁'과 물보라, 이어서 받을수록 한 음씩 오르는 맑은 소리. 대장과 보스는 배가 울리도록 크게
-    shipRam: (detail, listenerX) => {
-      const pan = sidePan(detail, listenerX) * 0.4;
-      if (detail?.big) {
-        if (!canPlay('shipRamBig', 240)) return;
-        thump(104, 34, 0.42, 0.5, 0, 3);
-        knock(0, 126, 0.14, pan);
-        creak(0.04, 58, 34, 0.35, 0.05, pan, 2);
-        slosh(0.02, 0.5, 0.13, pan, 2);
-        return;
-      }
-      if (!canPlay('shipRam', 55)) return;
-      thump(168, 66, 0.17, 0.11, 0, 2);
-      hiss({ dur: 0.13, vol: 0.06, type: 'bandpass', freq: 1700, to: 520, q: 0.8, attack: 0.002, pan, pri: 1 });
-      const step = AUDIO_PENTA[Math.max(0, Math.min(12, (Number(detail?.combo) || 1) - 1))];
-      tone({ freq: noteHz(step), type: 'triangle', dur: 0.16, vol: 0.05, attack: 0.002, pan, pri: 2 });
-    },
-    shipSting: (detail, listenerX) => { // 해파리에 감전된다: 지직거리다 뚝
-      if (!canPlay('shipSting', 300)) return;
-      const pan = sidePan(detail, listenerX) * 0.4;
-      duck(0.35, 0.6);
-      tone({ freq: 92, type: 'sawtooth', dur: 0.55, vol: 0.09, attack: 0.002, filter: { type: 'bandpass', freq: 1500, to: 500, q: 0.8 }, vib: { rate: 47, depth: 40 }, pan, pri: 3 });
-      hiss({ dur: 0.5, vol: 0.1, type: 'highpass', freq: 2600, to: 5200, attack: 0.002, trem: { rate: 38, depth: 0.85 }, pan, pri: 3 });
-      thump(150, 46, 0.26, 0.24, 0, 2);
-    },
-    // 날치 떼: 물속으로 다가온다 → 지느러미를 편다(예고) → 한꺼번에 뛰어오른다. 물이 빠지면 뻘에서 파닥인다
-    schoolCome: (detail, listenerX) => {
-      if (canPlay('schoolCome', 900)) bubbles(0, 0.7, 6, 0.03, sidePan(detail, listenerX) * 0.8, 340, 1);
-    },
-    fishAim: (detail, listenerX) => {
-      if (!canPlay('fishAim', 180)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      const dur = Math.max(0.25, Math.min(1, Number(detail?.dur) || 0.42));
-      hiss({ dur, vol: 0.075, type: 'bandpass', freq: 900, to: 3000, q: 1.3, attack: dur * 0.8, trem: { rate: 32, depth: 0.85 }, pan, pri: 2 });
-      tone({ freq: noteHz(2), to: noteHz(9), type: 'triangle', dur, vol: 0.026, attack: dur * 0.8, pan, pri: 1 });
-    },
-    fishLeap: (detail, listenerX) => {
-      if (!canPlay('fishLeap', 160)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      slosh(0, 0.36, 0.11, pan, 2);
-      hiss({ dur: 0.5, vol: 0.055, type: 'bandpass', freq: 2600, to: 1100, q: 1, attack: 0.03, trem: { rate: 26, depth: 0.8 }, pan, pri: 1 });
-    },
-    fishFlop: (detail, listenerX) => {
-      if (!canPlay('fishFlop', 110)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      thump(210, 96, 0.08, 0.07, 0, 0);
-      hiss({ dur: 0.06, vol: 0.04, type: 'bandpass', freq: 1500, to: 700, attack: 0.002, pan, pri: 0 });
-    },
-    // 게 구멍이 끓는다 → 게가 튀어나온다
-    crabHole: (detail, listenerX) => {
-      if (!canPlay('crabHole', 260)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      bubbles(0, Math.max(0.5, Math.min(1.4, Number(detail?.dur) || 0.9)), 7, 0.045, pan, 230, 2);
-    },
-    crabPop: (detail, listenerX) => {
-      if (!canPlay('crabPop', 90)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      plip(0, 0.045, pan, 300, 1);
-      clack(0.05, 0.028, 1.5, pan, 0);
-    },
-    bloom: () => { // 해파리 밭이 물속에서 빛나며 떠오른다: 유리 같은 음이 번갈아 올라온다
-      if (!canPlay('bloom', 1500)) return;
-      [-5, 2, 6, 11, 14].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 1.1, vol: 0.04, attack: 0.35, delay: i * 0.16, vib: { rate: 5, depth: 9 }, pan: (i % 2 ? 1 : -1) * 0.35, pri: 2 }));
-      bubbles(0.2, 1.2, 7, 0.03, 0, 300);
-    },
     starSplash: (detail, listenerX) => { // 바다에 별이 떨어졌다: 깊은 '풍덩'과 퍼지는 물결
       if (!canPlay('starSplash', 200)) return;
       const pan = sidePan(detail, listenerX) * 0.5;
       thump(84, 28, 0.36, 0.55, 0, 3);
       slosh(0, 0.9, 0.18, pan, 3);
       bubbles(0.3, 0.7, 5, 0.035, pan, 280);
-    },
-    castaway: (detail, listenerX) => { // 물에 뜬 사람이 부른다: 멀리서 '어이, 어이'
-      if (!canPlay('castaway', 2500)) return;
-      const pan = sidePan(detail, listenerX) * 0.8;
-      [0, 0.34].forEach(d => tone({ freq: noteHz(-3), bend: [[0.07, noteHz(1)], [0.24, noteHz(-1)]], type: 'triangle', dur: 0.26, vol: 0.045, attack: 0.03, delay: d, filter: { type: 'bandpass', freq: 900, q: 0.8 }, vib: { rate: 6, depth: 5 }, pan, pri: 2 }));
-    },
-    tideSweep: detail => { // 벌레가 물에 휩쓸린다: 많을수록 길게
-      if (!canPlay('tideSweep', 140)) return;
-      bubbles(0, 0.5, Math.max(2, Math.min(7, Math.round((Number(detail?.count) || 1) / 2))), 0.05, 0, 520);
-    },
-    tideHaul: detail => { // 쓸려 간 자리에 진주가 남았다
-      if (!canPlay('tideHaul', 800)) return;
-      const n = Math.max(1, Math.min(6, Number(detail?.pearls) || 1));
-      for (let i = 0; i < Math.min(5, n + 2); i++) bell([0, 4, 7, 12, 16][i], 0.055, i * 0.08, 0.7, 2);
-    },
-    tideBoss: () => { // 보스가 물결에 비틀거린다
-      if (!canPlay('tideBoss', 800)) return;
-      slosh(0, 0.8, 0.2, 0, 3);
-      thump(84, 30, 0.4, 0.7, 0, 3);
-      creak(0.1, 60, 30, 0.5, 0.05, 0, 2);
-    },
-    shellOpen: (detail, listenerX) => { // 조가비를 열었다
-      if (!canPlay('shellOpen', 160)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      clack(0, 0.07, 1.1, pan, 2);
-      bell(detail?.drop === 'pearl' ? 12 : 7, 0.06, 0.06, 0.6, 2, pan);
-      if (detail?.drop === 'pearl') bell(19, 0.045, 0.14, 0.7, 2, pan);
-    },
-    jarOpen: (detail, listenerX) => { // 떠내려온 항아리가 깨진다: 오지그릇 '짝' + 든 것
-      if (!canPlay('jarOpen', 120)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      knock(0, 250, 0.08, pan);
-      hiss({ dur: 0.08, vol: 0.05, type: 'highpass', freq: 2400, delay: 0.005, pan, pri: 2 });
-      bell(detail?.drop === 'pearl' ? 12 : 7, 0.05, 0.07, 0.6, 2, pan);
-      if (detail?.drop === 'pearl') bell(19, 0.04, 0.15, 0.7, 2, pan);
-    },
-    // 물속에 붙들렸던 막 보스가 떠난다(먹이를 놓침): 몸을 끌고 물로 돌아간다
-    shoreBossLeave: (detail, listenerX) => {
-      if (!canPlay('shoreBossLeave', 1000)) return;
-      slosh(0, 1.4, 0.12, sidePan(detail, listenerX) * 0.6);
-      bubbles(0.5, 1, 6, 0.04, 0, 300);
     },
     octoPhase2: () => {
       if (!canPlay('octoPhase2', 2000)) return;
@@ -3359,11 +3133,6 @@ export function createAudio(options = {}) {
         return;
       }
       const side = sidePan(detail, listenerX);
-      // v0.33 떠내려온 배: 물때의 뱃고동과 같은 때에 온다. 1.3초 뒤에 짧은 뱃노래 한 마디만(겹치지 않게)
-      if (detail?.id === 'boat') {
-        flute([9, 12, 9, 7, 4], 1.3, beat * 0.45, 0.042, side * 0.6);
-        return;
-      }
       const call = side || -0.6;
       const answer = -call * 0.7;
       duck(0.22, 2.6);
@@ -3377,10 +3146,6 @@ export function createAudio(options = {}) {
       if (!canPlay('eventStart', 2000)) return;
       if (detail?.id === 'grandkids') {
         [0, 4, 7, 12].forEach((semi, i) => musicBox(semi, 0.045, 0.07 * i, (i - 1.5) * 0.25));
-        return;
-      }
-      if (detail?.id === 'boat') {
-        [0, 0.17].forEach((at, i) => knock(at, i ? 150 : 178, 0.07, sidePan(detail, listenerX))); // 뱃전이 물가에 툭툭 닿는다
         return;
       }
       const t = gridDelay(1, 0.5);
@@ -3400,11 +3165,11 @@ export function createAudio(options = {}) {
       }
       if (ok) {
         duck(0.3, 1.4);
-        if (detail?.id !== 'boat') [[0, 'low'], [0.18, 'low'], [0.27, 'high'], [0.36, 'low']].forEach(([at, kind], i) => festDrum(kind, at, i % 2 ? 0.4 : -0.4, i === 3 ? 1.2 : 1));
+        [[0, 'low'], [0.18, 'low'], [0.27, 'high'], [0.36, 'low']].forEach(([at, kind], i) => festDrum(kind, at, i % 2 ? 0.4 : -0.4, i === 3 ? 1.2 : 1));
         [0, 4, 7, 12].forEach((semi, i) => bell(semi, 0.05, 0.36 + i * 0.05, 0.8, 2));
         flute([12, 14, 12, 16], 0.5, 0.07, 0.035);
       } else {
-        if (detail?.id !== 'boat') festDrum('low', 0, 0, 0.7);
+        festDrum('low', 0, 0, 0.7);
         tone({ freq: noteHz(-5), type: 'triangle', dur: 0.3, vol: 0.035, delay: 0.1, pri: 2 });
         tone({ freq: noteHz(0), type: 'triangle', dur: 0.6, vol: 0.035, delay: 0.35, pri: 2 });
       }
@@ -4832,11 +4597,6 @@ export function createAudio(options = {}) {
     // v0.21 act(1~3)는 HUD의 막(없으면 undefined → 그대로)이다. 막 사건(actChange)을 놓쳐도 HUD가 막 층을 맞춘다(징글 없이).
     // v0.34 배의 빠르기(0 멈춤 ~ 1 가장 빠름): 뱃전에 갈라지는 물소리. 배에 타지 않은 밤이나 걷는 동안은 0을 넘긴다
     sail: setBow,
-    // v0.33 물때: 물이 찬 동안 바닷소리가 커진다
-    tide(phase) {
-      tideAt = phase;
-      applyNight(phase === 'wave' ? 1.2 : 2.5);
-    },
     setIntensity(level, { midboss = false, boss = false, deep: deepNow, act: actNow } = {}) {
       setDeep(deepNow);
       if (actNow !== undefined && actNow !== null) setActValue(actNow);
@@ -4882,7 +4642,6 @@ export function createAudio(options = {}) {
     // 잠금 해제 전에 불러도 기억했다가 첫 터치에서 적용한다. 같은 값을 다시 넘기면 아무것도 바꾸지 않는다.
     setNight(id, { fade = 1.5, deep: deepNight = false } = {}) {
       night = id || null;
-      tideAt = null;
       if (night !== 'shore') stopBow();
       setDeep(deepNight);
       applyNight(Math.max(0.05, fade));

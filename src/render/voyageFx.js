@@ -18,7 +18,7 @@ import { yardFoe, yardForget, yardMine, yardPump, yardWarmFoe, yardWarmMine } fr
 import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
 import {
-  VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, VQ_SURGE,
+  VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH,
   vqBattery, vqFlame, vqFloat, vqFog, vqHotBall, vqLace, vqMuzzle, vqMyBall, vqPuffer, vqRain, vqRipple, vqScrap, vqShark, vqSign, vqSpit, vqSplash, vqSurge,
 } from './voyageBits.js';
 
@@ -1179,12 +1179,6 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     get flow() { return flow; },
     get clock() { return clock; },
     heroAt: () => bowAt,
-    drawFloat: () => false,
-    bob: () => 0,
-    bow: () => null,
-    drawFishGlow() {},
-    fishLift: () => 0,
-    warm() {},
     pump: yardPump,
     wetness: () => wetK,
     stormLight: () => bolt,

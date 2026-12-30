@@ -1,13 +1,13 @@
 // v0.33 갯마을 보스 셋의 그림(설계 docs/design/afterlight-v033-road-and-bosses.md §5). 붓 · 굽기 · 단계 빛깔은 bossArt.js를 그대로 쓴다.
 // 공통 문법도 같다: 정면을 보는 큰 몸 + 훔쳐 간 등대 불이 속에서 비친다. 불이 있는 자리가 곧 그 보스가 커진 까닭이다.
-//   왕집게 = 불을 집은 집게 하나만 엄청나게 커졌다 · 왕문어 = 삼킨 불이 머리에 등롱처럼 켜졌다 · 이무기 = 불을 여의주로 삼아 감고 있다
+//   무쇠집게 = 불을 집은 집게 하나만 엄청나게 커졌다 · 대왕문어 = 삼킨 불이 머리에 등롱처럼 켜졌다 · 이무기 = 불을 여의주로 삼아 감고 있다
 // 기준 크기(1배)는 판정 반지름(56 · 60 · 64). 원점은 발밑 가운데, 위가 음수. 다리 · 집게 · 긴 몸은 매 프레임 그린다.
 import { TAU, lerp } from '../core/math.js';
 import { BA_KIT, baRegister } from './bossArt.js';
 
 const { withSkin: sbSkin, INK, tone: sbTone, ink: saInkIt, linear: saLinear, radial: saRadial, spike: saSpikeIt, limb: saLimb, hash: saHash, stepAt: saStepAt, draw: saDraw } = BA_KIT;
 
-// ───────────────────────── 왕집게 ─────────────────────────
+// ───────────────────────── 무쇠집게 ─────────────────────────
 // 넓은 등딱지 + 뿔 달린 자루눈 + 따개비. 집게 하나가 몸보다 크고, 그 손바닥 속에서 불이 탄다
 const SB_CRAB_BODY = p => {
   p.moveTo(0, -128);
@@ -685,7 +685,7 @@ export function sbTentacle(g, pts, w0, w1, { body = '#7a3560', lite = '#c87aa0',
   g.stroke();
 }
 
-// ───────────────────────── 왕문어 ─────────────────────────
+// ───────────────────────── 대왕문어 ─────────────────────────
 // 큰 머리가 등롱처럼 속에서 빛난다(가로 살이 비친다). 눈은 가로로 째졌고 눈썹 돌기가 뿔 같다
 const SB_OCTO_HEAD = p => {
   p.moveTo(-38, -38);

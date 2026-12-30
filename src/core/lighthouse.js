@@ -31,9 +31,10 @@ import { hpCurveScale } from './enemies.js';
 import { drawEmbers, emberPending, gainPower } from './embers.js';
 import { kitChest, kitFuseCard, kitGoldWindow, kitHud, kitLevelUp, kitStartWindow, kitWindow } from './kitDraft.js';
 import { applyFuse, fuseChoices, fusePending, noteFuseReady, skipFuse, updateFuse } from './fuse.js';
-import { homeEdge } from './sail.js';
 
 const caught = [];
+// 등대 원의 가장자리까지 남은 거리(0보다 작으면 들어왔다)
+const homeEdge = ({ player, lighthouse }) => Math.hypot(player.x - lighthouse.x, player.y - lighthouse.y) - lighthouse.radius;
 
 export function updateLighthouse(state, dt) {
   const lighthouse = state.lighthouse;
@@ -45,7 +46,7 @@ export function updateLighthouse(state, dt) {
   }
   updatePreview(state, dt);
   updateBossIn(state);
-  // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정). v0.34 갯마을에서는 배를 등대 섬에 대도 된다(sail.homeEdge)
+  // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정).
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
   const holdNuri = windowsPending(state) && state.line.some(villager => villager.named === 'nuri');
   // v0.21 봉인 상자는 주민보다 먼저 맡긴다(등불 상자 창이 열려 시간이 멈추고, 받은 뒤 주민 맡기기가 이어진다)

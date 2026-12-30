@@ -1,7 +1,7 @@
 // v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
-import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, NIGHTS, RANK, ROAD, ROAD_LATER, STAGE_STEPS } from './config.js';
+import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, NIGHTS, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
 import { KIT_NIGHT } from './kit.js';
 
@@ -20,7 +20,7 @@ export function isDeepNight(state) {
 export function deepScale(state, key) {
   const sea = state.night && state.night.scale;
   if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * draftScale(state, key);
-  const extra = (state.draft ? draftScale(state, key) : emberScale(state, key)) * laterVillage(state, key);
+  const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
     return (scale ? scale[key] ?? 1 : 1) * extra;
@@ -28,15 +28,12 @@ export function deepScale(state, key) {
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
 }
-// v0.33 같은 단계라도 길에서 뒤에 있는 마을은 몹 체력이 다를 수 있다(보스는 같다). 화면의 "적 체력 +N%"도 이 값을 읽는다
-export const roadHp = (night, step) => 1 + (ROAD_LATER[step - 1] - 1) * Math.max(0, ROAD.indexOf(night));
 // 화면의 "적 체력 +N%"가 읽는 값
 export function stepHp(id, step) {
   const own = NIGHTS[id] && NIGHTS[id].scale;
   if (own) return own[step - 1].enemyHp ?? 1;
-  return (step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1) * roadHp(id, step);
+  return step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1;
 }
-const laterVillage = (state, key) => (key === 'mothHp' || key === 'enemyHp' ? roadHp(state.night?.id, stepInfo(state).n) : 1);
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
 function emberScale(state, key) {
   const n = state.embers && state.embers.powers ? state.embers.powers.length : 0;
@@ -63,19 +60,18 @@ export function deepGnawerExtra(state) {
   return own && own.gnawerExtra !== undefined ? own.gnawerExtra : DIFFICULTY.deep.gnawerExtra;
 }
 
-// 등대에 데려오면 하트가 차는 인원(0 = 안 찬다). 마을마다 다를 수 있다(night.heal: 갯마을은 배로 태워 온다)
-export const healMinFor = (night, step) => (night && night.heal ? night.heal[step - 1] : STAGE_STEPS[step - 1].healMin);
-export const healMinOf = state => healMinFor(state.night, stepInfo(state).n);
+// 등대에 데려오면 하트가 차는 인원(0 = 안 찬다)
+export const healMinOf = state => stepInfo(state).healMin;
 // 주민 n명을 데려가면 차는 하트 수
 export function healFor(state, n) {
   const need = healMinOf(state);
-  return need && n >= need ? LIGHTHOUSE.healPerBank + Math.floor((n - need) / (state.night.healMore || LIGHTHOUSE.healPerExtraVillagers)) : 0;
+  return need && n >= need ? LIGHTHOUSE.healPerBank + Math.floor((n - need) / LIGHTHOUSE.healPerExtraVillagers) : 0;
 }
 
-// 구조 목표(새벽 조건): 첫 판 MISSION.firstNightGoal, 그 밖 MISSION.goal(마을에 제 목표가 있으면 night.goal), 깊은 밤이면 + goalAdd.
+// 구조 목표(새벽 조건): 첫 판 MISSION.firstNightGoal, 그 밖 MISSION.goal, 깊은 밤이면 + goalAdd.
 // mission.missionGoal(state)이 이 값을 돌려주도록 PM이 잇는다(mission.js는 Core-N 파일이 아니다).
 export function rescueGoalFor(state) {
-  const base = state.firstNight ? MISSION.firstNightGoal : state.night.goal ?? MISSION.goal;
+  const base = state.firstNight ? MISSION.firstNightGoal : MISSION.goal;
   return base + (state.difficulty === 'deep' ? DIFFICULTY.deep.goalAdd : stepInfo(state).goalAdd);
 }
 

@@ -20,7 +20,7 @@ import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
-import { vnBossName, vnGate, vnLook } from './villageNames.js';
+import { vnBossName, vnGate } from './villageNames.js';
 import { uvRunStats } from './voyageCopy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
@@ -299,7 +299,7 @@ function uiRunStats(summary, r) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }
-  if (summary.stolen > 0) parts.push([vnLook(summary.night, 'owl'), `납치된 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push(['owl', `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }

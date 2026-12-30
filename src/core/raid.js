@@ -31,9 +31,8 @@ export function updateRaid(state) {
 
 // 다음 습격: 보스 · 막 사이 숨 고르기와 겹치지 않게 기다리고, 너무 늦었으면 그 차례는 거른다
 function planRaid(state, raid) {
-  const times = state.night.raids || RAID.at; // v0.34 마을마다 다르다(갯마을은 모두 밀물에 헤엄쳐 온다)
-  if (raid.round >= times.length) return;
-  const due = beatAt(state, times[raid.round]) - RAID.warn;
+  if (raid.round >= RAID.at.length) return;
+  const due = beatAt(state, RAID.at[raid.round]) - RAID.warn;
   if (state.t < due) return;
   if (state.t > due + RAID.late) { raid.round += 1; return; }
   if (actBreakOn(state) || state.boss || midbossAlive(state)) return;
@@ -118,5 +117,5 @@ export function raidQuest(state) {
   const raid = state.raid;
   if (!raid || raid.stage !== 'on') return null;
   const total = Math.max(1, raid.total);
-  return { id: 'raid', title: state.night.looks ? '불가사리' : '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
+  return { id: 'raid', title: '등대벌레', done: Math.min(total, Math.max(0, total - raidLeft(state))), total, left: null, dur: 1, reward: RAID.gold[raid.round] ? '황금 상자' : '상자', tone: 'danger' };
 }

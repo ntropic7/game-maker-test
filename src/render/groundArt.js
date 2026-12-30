@@ -14,14 +14,8 @@ const GD_CALM = Object.freeze({
   soil: '#4d4558', ridge: '#6d5f6c', ridgeLight: '#8b7a84',
 });
 let GD = GD_CALM; // 지금 칠하는 땅의 색 묶음(v0.32 단계마다 다르다: stepLook.js)
-// v0.33 다른 마을의 땅(shoreGround.js)도 같은 붓을 쓴다: 색 묶음을 바꾸고 칠한 뒤, 돌려받은 옛 묶음으로 되돌린다
-export function gdPalette(colors) {
-  const keep = GD;
-  GD = colors ? { ...GD_CALM, ...colors } : GD_CALM;
-  return keep;
-}
 
-export function gdRing(rng, x, y, rx, ry, n, rough) {
+function gdRing(rng, x, y, rx, ry, n, rough) {
   const pts = [];
   const a0 = rng.range(0, TAU);
   for (let i = 0; i < n; i++) {
@@ -34,7 +28,7 @@ export function gdRing(rng, x, y, rx, ry, n, rough) {
 // 땅에 드리우는 사물 그늘의 반폭
 const GD_SHADE = Object.freeze({ tree: 40, house: 66, windmill: 62, elder: 96, pavilion: 82, stall: 48, wagon: 44, well: 34, hay: 36 });
 // 점들을 부드럽게 잇는 닫힌 모양
-export function gdTrace(ctx, pts, dx = 0, dy = 0) {
+function gdTrace(ctx, pts, dx = 0, dy = 0) {
   const n = pts.length;
   ctx.beginPath();
   ctx.moveTo((pts[n - 1][0] + pts[0][0]) / 2 + dx, (pts[n - 1][1] + pts[0][1]) / 2 + dy);
@@ -50,7 +44,7 @@ export function gdCurve(path, t) {
   return { x: u * u * path.from.x + 2 * u * t * path.mid.x + t * t * path.to.x, y: u * u * path.from.y + 2 * u * t * path.mid.y + t * t * path.to.y };
 }
 // 길 한 줄기: 폭이 일렁이는 띠
-export function gdRibbon(ctx, path, half, rough, phase, drop = 0) {
+function gdRibbon(ctx, path, half, rough, phase, drop = 0) {
   const n = 64;
   const left = [];
   const right = [];
@@ -68,7 +62,7 @@ export function gdRibbon(ctx, path, half, rough, phase, drop = 0) {
   }
   gdTrace(ctx, left.concat(right.reverse()));
 }
-export function gdTuft(ctx, x, y, s, light, lean) {
+function gdTuft(ctx, x, y, s, light, lean) {
   ctx.fillStyle = GD.bladeLow;
   ctx.beginPath();
   ctx.ellipse(x + 1, y + 0.4, 5 * s, 1.7 * s, 0, 0, TAU);
@@ -83,7 +77,7 @@ export function gdTuft(ctx, x, y, s, light, lean) {
     ctx.fill();
   }
 }
-export function gdFlower(ctx, x, y, r, color) {
+function gdFlower(ctx, x, y, r, color) {
   ctx.strokeStyle = GD.bladeLow;
   ctx.lineWidth = 0.9;
   ctx.beginPath();
@@ -103,7 +97,7 @@ export function gdFlower(ctx, x, y, r, color) {
   ctx.arc(x, y, r * 0.42, 0, TAU);
   ctx.fill();
 }
-export function gdPebble(ctx, x, y, rx, ry, base = GD.stone[0]) {
+function gdPebble(ctx, x, y, rx, ry, base = GD.stone[0]) {
   ctx.fillStyle = 'rgba(24,40,52,0.5)';
   ctx.beginPath();
   ctx.ellipse(x + rx * 0.18, y + ry * 0.4, rx, ry, 0, 0, TAU);
@@ -118,7 +112,7 @@ export function gdPebble(ctx, x, y, rx, ry, base = GD.stone[0]) {
   ctx.fill();
 }
 // 디딤돌: 살짝 각진 납작 돌
-export function gdSlab(ctx, rng, x, y, rx, ry) {
+function gdSlab(ctx, rng, x, y, rx, ry) {
   const pts = gdRing(rng, x, y, rx, ry, 7, 0.12);
   ctx.fillStyle = 'rgba(22,40,52,0.55)';
   gdTrace(ctx, pts, 0.8, 1.8);
@@ -135,7 +129,7 @@ export function gdSlab(ctx, rng, x, y, rx, ry) {
 }
 
 // 등대 광장: 고리마다 엇갈린 조약돌 바닥. 빛은 왼쪽 위에서 온다(돌마다 위쪽 모서리가 밝다)
-export function gdPlaza(ctx, rng, x, y, R) {
+function gdPlaza(ctx, rng, x, y, R) {
   ctx.fillStyle = GD.rim;
   gdTrace(ctx, gdRing(rng, x, y + 2, R + 9, R + 9, 40, 0.018));
   ctx.fill();

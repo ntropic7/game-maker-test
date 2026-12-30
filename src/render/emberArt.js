@@ -13,7 +13,7 @@ import { mbDrawWhole } from './mobArt.js';
 import { rxFlameSprite } from './rosterFx.js';
 import { vxBand, vxBlast } from './vfxArt.js';
 import { caBloom, caFlames } from './castArt.js';
-import { pwArrow, pwBubble, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPearl, pwPlane, pwRise, pwSplash, pwSwirl, pwWake } from './powerArt.js';
+import { pwArrow, pwBubble, pwFireball, pwGoo, pwGum, pwHearth, pwLamp, pwOrb, pwPlane, pwRise, pwSplash, pwSwirl, pwWake } from './powerArt.js';
 import { skStrike } from './strikeFx.js';
 
 const eaBaked = new Map();
@@ -550,25 +550,6 @@ const EA_SCENES = {
     }
     pwSplash(g, 50, 58, 42, boom, 3);
   },
-  // 진주를 하나씩 주울 때마다 목걸이에 꿰이고, 쏘는 화살이 커진다
-  pearl(g, time, char) {
-    const t = eaLoop(time, 3);
-    eaBack(g, '#6a4a5c');
-    const n = Math.min(5, Math.floor(t / 0.4));
-    const next = clamp((t - n * 0.4) / 0.4, 0, 1);
-    for (let i = 0; i < 5; i++) {
-      const a = Math.PI * (0.94 - 0.22 * i);
-      const x = 34 + Math.cos(a) * 25;
-      const y = 40 - Math.sin(a) * 21;
-      if (i < n) pwPearl(g, x, y, 4.4);
-      else if (i === n && t < 2) pwPearl(g, lerp(72, x, easeOutCubic(next)), lerp(88, y, easeOutCubic(next)), 4.4);
-    }
-    eaEnemy(g, 84, 62, 0.62, time, 1, clamp((t - 2.55) / 0.2, 0, 1));
-    eaHero(g, char, 34, 88, 0.6, time);
-    const shot = eaPulse(t, 2.1, 0.34);
-    if (shot > 0 && shot < 1) pwArrow(g, lerp(44, 80, shot), lerp(68, 58, shot), -0.26, 0.6);
-    skStrike(g, 82, 56, 26, t - 2.44, 'light', 2);
-  },
 };
 
 // 등대 빛줄기 두 개(걷는 등대): 카드 그림과 판 안이 함께 쓴다
@@ -606,7 +587,7 @@ export function eaHeart(g, x, y, s) {
 }
 
 // 가만히 보여 줄 때(움직임 줄이기 · 도감)의 한순간
-const EA_STILL = Object.freeze({ trail: 1.3, crowd: 3.2, solo: 0.35, chain: 1.12, posts: 0.33, walker: 0.35, popup: 0.98, friend: 0.6, glass: 0.4, greed: 0.7, stand: 2.4, quick: 0.8, spikes: 0.6, roller: 0.92, webs: 0.8, brood: 0.62, surf: 1.72, guard: 0.95, swirl: 1.1, pearl: 1.5 });
+const EA_STILL = Object.freeze({ trail: 1.3, crowd: 3.2, solo: 0.35, chain: 1.12, posts: 0.33, walker: 0.35, popup: 0.98, friend: 0.6, glass: 0.4, greed: 0.7, stand: 2.4, quick: 0.8, spikes: 0.6, roller: 0.92, webs: 0.8, brood: 0.62, surf: 1.72, guard: 0.95, swirl: 1.1 });
 
 // (0, 0)~(size, size)에 능력 그림 한 장. t = 초(null이면 멈춘 그림)
 export function eaDraw(g, id, size, t = null, char = 'pio') {

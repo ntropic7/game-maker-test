@@ -9,7 +9,7 @@
 // 상태(enemy.state = 거울 state): 'enter' 내려앉기 · 'walk' 걷기 · 'novaCharge' 부풂(가시 고리 예고) · 'rollAim' 돌진 예고선 ·
 //   'roll' 구르기 · 'spiralCharge' 소용돌이 예고 · 'spiral' 소용돌이 · 'recover' 숨 고르기. timer/timerMax는 그 상태의 남은·전체 시간.
 // v0.24(오너 테스트 #5): 패턴마다 외치던 안내 줄(가시 고리·굴러 돌진·소용돌이)은 뺐다. 빨간 예고 원·예고선이 말한다(사건은 그대로).
-import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL, SHORE_BOSS } from './config.js';
+import { ENEMIES, MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL } from './config.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { clamp, dist2, distToSegment } from './math.js';
 import { emit } from './run.js';
@@ -18,7 +18,6 @@ import { killEnemy } from './damage.js';
 import { spawnEnemy, fireSpines, fireSpine, fieldSlow, syncMidboss } from './enemies.js';
 import { deepScale, stepInfo } from './difficulty.js';
 import { queenSpawnFields, queenStep, queenPhase2, queenInterrupt } from './queenSpider.js';
-import { crabFields, crabInterrupt, crabStep, octoFields, octoInterrupt, octoPhase2, octoStep } from './shoreBoss.js';
 import { bmRunway, clearMoves } from './bossMoves.js';
 import { shellStaggered } from './captives.js';
 import { isLeaping, leapStart, leapStep, leapWait } from './bossLeap.js';
@@ -27,8 +26,6 @@ import { bossSeen, bossStride, bossTitle, castShadows, specialCancel, specialEnd
 // 패턴을 따로 둔 보스: spec = 수치(등장 자리 · 2단계 문턱), fields = 처음 칸, step = 한 틱, leap = 2단계 내려찍기를 하나. 여기 없으면 왕밤송이다
 const MB_KINDS = Object.freeze({
   queenSpider: Object.freeze({ spec: MIDBOSS.queenSpider, fields: queenSpawnFields, step: queenStep, phase2: queenPhase2, interrupt: queenInterrupt, leap: true }),
-  kingCrab: Object.freeze({ spec: SHORE_BOSS.kingCrab, fields: crabFields, step: crabStep, interrupt: crabInterrupt, leap: true }),
-  kingOcto: Object.freeze({ spec: SHORE_BOSS.kingOcto, fields: octoFields, step: octoStep, phase2: octoPhase2, interrupt: octoInterrupt, leap: false }),
 });
 
 // v0.22 성난 보스(director.enrageActBoss가 enemy.enraged를 켠다): 패턴 대기가 ×ENRAGE.pace로 짧아진다(대기를 1/pace 빠르기로 줄인다)
@@ -172,7 +169,7 @@ export function updateMidboss(state, dt) {
     return;
   }
   const { player } = state;
-  // v0.21 왕거미 · v0.33 왕집게 · 왕문어: 패턴은 제 파일(몸통 접촉·자리 고정은 아래 같은 길)
+  // v0.21 왕거미: 패턴은 queenSpider.js(몸통 접촉·자리 고정은 아래 같은 길)
   if (own) {
     own.step(state, mb, dt);
     midbossTouch(state, mb);
@@ -276,7 +273,7 @@ export function updateMidboss(state, dt) {
 
 // 몸통 접촉(왕밤송이 구르기 밖, 내려앉는 중 제외): 닿으면 하트 1(원인 = 종류)
 function midbossTouch(state, mb) {
-  if (mb.state === 'enter' || mb.state === 'roll' || mb.state === 'dash' || mb.airborne) return; // 달리는 몸은 그 띠가 맞힌다
+  if (mb.state === 'enter' || mb.state === 'roll' || mb.airborne) return;
   const { player } = state;
   const r = mb.radius + PLAYER.hurtRadius;
   if (dist2(mb.x, mb.y, player.x, player.y) < r * r) hurtPlayer(state, mb.kind);

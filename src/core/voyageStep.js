@@ -51,7 +51,7 @@ export function stepVoyage(state, dt, scaled, input) {
   updateVoyage(state, scaled);
   updateParts(state, scaled);
   updateVoyBoss(state, scaled);
-  updateMoves(state, scaled);
+  updateMoves(state);
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled);
   if (state.builds) updateBuilder(state, scaled, input);

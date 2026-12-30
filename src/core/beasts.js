@@ -7,12 +7,12 @@
 // 사건: spiderSpit {x, y, tx, ty} · webLand {x, y, r}(webs.js) · wispBlink {x, y} · wispBoom {x, y, r} · boarAim {x, y, angle} · boarCharge {}
 // 공격은 0.7~0.9초 넘게 예고한다(규칙). 맵 안으로만 막는다.
 // 이 파일은 enemies.js를 import하지 않는다(enemies.js가 이 파일을 읽는다: 순환 금지). 장판 느려짐은 부르는 쪽이 slow로 넘긴다.
-import { ENEMIES, PLAYER, LINE, SHORE_MOBS } from './config.js';
+import { ENEMIES, PLAYER, LINE } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
 import { dropFrom } from './line.js';
-import { damageEnemy, killEnemy } from './damage.js';
+import { damageEnemy } from './damage.js';
 import { addWeb } from './webs.js';
 
 // 처음 상태(그림 계약의 문자열 phase). 다른 적의 phase는 흔들림용 숫자라 이 셋만 바꾼다.
@@ -136,30 +136,13 @@ export function updateWisp(state, wisp, dt, taunt, slow = 1) {
 // 터짐: 고리 안 피오는 하트 1, 고리 안(몸 절반 걸침) 적은 boomDamage(원인 'wisp', 처치는 피오 몫이라 빛 방울도 떨군다).
 // 도깨비불은 스스로 사라진다(보상 없음: dissolved). 다른 도깨비불도 맞으면 쓰러진다(유인하는 재미).
 function wispBoom(state, wisp) {
+  const spec = ENEMIES.wisp;
+  const r = wisp.ringR || spec.ringR;
+  const { player } = state;
   wisp.dead = true;
   wisp.dissolved = true;
   wisp.exploded = true;
-  ringBoom(state, wisp, wisp.ringR || ENEMIES.wisp.ringR);
-}
-// v0.33 갯마을 해파리의 전기 고리도 같은 고리다(해파리는 살아남는다). 물이 빠지면 말라 쓰러진다: 바다가 잡은 것도 내 몫이다
-export function jellyDry(state, jelly) {
-  killEnemy(state, jelly, 'tide');
-}
-// v0.34 배로 해파리를 들이받았다: 그 자리에서 전기가 터져 배가 멎는다(해파리도 터진다). 떼 속에서 터뜨리면 떼도 함께 맞는다
-export function stingShip(state, jelly) {
-  const { player } = state;
-  ringBoom(state, jelly, Math.max(jelly.ringR, 70));
-  player.vx *= SHORE_MOBS.jelly.sting;
-  player.vy *= SHORE_MOBS.jelly.sting;
-  jelly.dead = true;
-  jelly.dissolved = true;
-  jelly.exploded = true;
-  emit(state, 'shipSting', { x: jelly.x, y: jelly.y, id: jelly.id });
-}
-export function ringBoom(state, wisp, r) {
-  const spec = ENEMIES.wisp;
-  const { player } = state;
-  emit(state, 'wispBoom', { x: wisp.x, y: wisp.y, r, id: wisp.id, ...(wisp.look ? { look: wisp.look } : null) });
+  emit(state, 'wispBoom', { x: wisp.x, y: wisp.y, r, id: wisp.id });
   const reach = r + PLAYER.hurtRadius * 0.5;
   if (dist2(player.x, player.y, wisp.x, wisp.y) < reach * reach) hurtPlayer(state, 'wisp');
   for (const enemy of state.enemies) {

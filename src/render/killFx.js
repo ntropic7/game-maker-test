@@ -8,15 +8,15 @@ import { isOnScreen, punchCamera } from './camera.js';
 
 const KL_MAX = 44; // 한꺼번에 날아가는 몸
 const KL_PX = 2.2; // 굽는 배율
-const KL_ALT = Object.freeze({ owl: 27, gull: 27 }); // 부엉이 · 갈매기 그림은 몸 가운데가 원점이다
+const KL_ALT = Object.freeze({ owl: 27 }); // 부엉이 그림은 몸 가운데가 원점이다
 const KL_POSE = Object.freeze({ fish: 1 }); // 날치는 물보라가 없는 자세로 튕겨 난다
 // 화면을 미는 큰 한 방(px). 맞은 적이 없으면 밀지 않는다
 const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
 const KL_FLAT = new Set(['swatter', 'flail', 'anvil', 'totem']);
 const KL_FLAT_MAX = 6;
-const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6, hermit: 0.38, mantis: 0.5, gull: 0.75, octo: 0.7, clam: 0.5 });
-// 마을마다 모습이 다른 몹은 그 모습으로 쓰러진다
+const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6, octo: 0.7 });
+// 바다의 몹(날치 · 주꾸미 · 해파리)은 제 모습으로 쓰러진다
 const klArt = event => (typeof event.look === 'string' && VX_KILL[event.look] ? event.look : event.kind);
 
 // 몹 한 마리를 제 색과 하얀 색 두 장으로 굽는다
@@ -68,7 +68,7 @@ export function createKillFx({ ctx, particles, camera }) {
     const mid = MB_BODY[kind][0] * s;
     if (!isOnScreen(camera, event.x, event.y, 40)) return;
     if (live >= (busy > 0.5 ? 26 : KL_MAX)) {
-      if (event.cause !== 'tide') pop(kind, event.x, event.y - mid, s, 1);
+      pop(kind, event.x, event.y - mid, s, 1);
       return;
     }
     const slot = slots.find(item => !item.on);
@@ -81,17 +81,6 @@ export function createKillFx({ ctx, particles, camera }) {
     sweepN++;
     sweepX += dx / d;
     sweepY += dy / d;
-    if (event.cause === 'tide') {
-      // 밀물에 휩쓸린 몹: 날아가지 않고 물결에 떠내려가다가 가라앉는다
-      const away = Math.atan2(event.y - fromY, event.x - fromX) + (Math.random() - 0.5) * 0.9;
-      const pull = 70 + Math.random() * 70;
-      Object.assign(slot, { on: true, kind, s, x: event.x, y: event.y, vx: Math.cos(away) * pull, vy: Math.sin(away) * pull * 0.8, flat: false, tide: true, lift: 0, spin: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 2.2), flip: Math.random() < 0.5 ? -1 : 1, t: 0, dur: 0.75 + Math.random() * 0.5, busy });
-      sweepN--;
-      sweepX -= dx / d;
-      sweepY -= dy / d;
-      return;
-    }
-    slot.tide = false;
     const flat = stamp && KL_FLAT.has(event.cause) && slots.reduce((n, b) => n + (b.on && b.flat ? 1 : 0), 0) < KL_FLAT_MAX;
     const push = flat ? 0 : (300 + Math.random() * 170) * (KL_HEAVY[kind] || 1) * (event.elite ? 0.5 : 1);
     slot.on = true;
@@ -131,7 +120,7 @@ export function createKillFx({ ctx, particles, camera }) {
     for (const b of slots) {
       if (!b.on) continue;
       b.t += dt;
-      const k = Math.exp(-dt * (b.tide ? 0.8 : 5));
+      const k = Math.exp(-dt * 5);
       b.vx *= k;
       b.vy *= k;
       b.x += b.vx * dt;
@@ -139,10 +128,6 @@ export function createKillFx({ ctx, particles, camera }) {
       if (b.t < b.dur) continue;
       b.on = false;
       live--;
-      if (b.tide) {
-        if (isOnScreen(camera, b.x, b.y, 10)) particles.spawn({ kind: 'ring', x: b.x, y: b.y, size: 5, endSize: 17, life: 0.4, color: '#d6eeff', width: 1.8 });
-        continue;
-      }
       pop(b.kind, b.x, b.y - (b.flat ? 6 : MB_BODY[b.kind][0] * b.s + b.lift * b.t * (1 - (b.t / b.dur) * 0.5)), b.s * (b.flat ? 0.8 : 1), b.busy);
     }
   }
@@ -153,22 +138,6 @@ export function createKillFx({ ctx, particles, camera }) {
       if (!b.on) continue;
       const body = klBody(b.kind);
       const k = clamp(b.t / b.dur, 0, 1);
-      if (b.tide) {
-        // 물 위로 나온 만큼만 보이고, 뱅글 돌며 작아지고 가라앉는다
-        const size = b.s * (1 - 0.34 * k);
-        const dip = 6 + 26 * k * k;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(b.x - 70, b.y - 110, 140, 112);
-        ctx.clip();
-        ctx.translate(b.x, b.y - body.mid * size + dip * b.s + Math.sin(b.t * 9 + b.x) * 2);
-        ctx.rotate(b.spin * b.t + Math.sin(b.t * 7) * 0.2);
-        ctx.scale(b.flip * size, size);
-        ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-        ctx.drawImage(body.plain, -body.w / 2, body.mid - body.foot, body.w, body.h);
-        ctx.restore();
-        continue;
-      }
       const first = Math.max(0, 1 - b.t / 0.06);
       const s = b.s * (1 - 0.3 * k * k);
       // 하얀 것은 처음 두 프레임뿐: 그 뒤는 제 색으로 날아간다(뿌연 유령처럼 보이지 않게)
