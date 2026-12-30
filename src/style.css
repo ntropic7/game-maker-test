@@ -3128,6 +3128,9 @@ button.stb-row:active { transform: translateY(2px); }
 .mn-lines { font-size: 15px; color: #eef1ff; }
 .mn-dots, .story-dots { gap: 8px; }
 .mn-dot, .story-dots i { width: 11px; height: 11px; border-radius: 4px; background: #46539e; box-shadow: 0 0 0 2px var(--ink2); }
+/* 설명서는 일곱 쪽이라(v0.35) 320px에서도 이전 · 다음 단추 사이에 들어가게 점이 화면 폭을 따라 줄어든다 */
+.mn-dots { gap: min(8px, 1.25vw); }
+.mn-dot { width: min(11px, 2.5vw); height: min(11px, 2.5vw); }
 .mn-dot.on, .story-dots i.on { background: #ffc83e; box-shadow: 0 0 0 2px var(--ink2); }
 .mn-replay { border-top: 3px solid #171d48; }
 /* 판 기록 */

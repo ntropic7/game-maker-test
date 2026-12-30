@@ -21,7 +21,7 @@ import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { vnBossName, vnGate } from './villageNames.js';
-import { uvRunStats } from './voyageCopy.js';
+import { UV_NEXT, uvRunStats } from './voyageCopy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
@@ -536,7 +536,7 @@ export function uiNextGoal(summary, result, growth) {
   }
   if (summary.result === 'dawn') return '';
   const act = summary.bossAt != null ? 3 : uiNum(summary.act);
-  const line = summary.bossAt != null ? N.boss : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
+  const line = summary.bossAt != null ? N.boss : summary.voyage && act ? (act === 3 ? N.boss : UV_NEXT) : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 

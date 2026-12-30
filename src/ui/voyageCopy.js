@@ -53,6 +53,7 @@ export const UV_DEFEAT = Object.freeze({
   beam: '빛줄기 사이에는 빈 곳이 있습니다.',
   wrap: '이무기가 긴 몸으로 에워싸면 끊긴 틈으로 빠져나오세요.',
 });
+export const UV_NEXT = '{boss}를 잡으면 더 먼 바다로 나아갑니다'; // 결과 화면의 다음 목표. 바다에는 막 번호가 없다
 export const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
 
 // ── 결과 화면의 한 줄: [그림, 글] ──

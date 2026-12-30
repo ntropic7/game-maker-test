@@ -76882,7 +76882,7 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'daolS', name: '다올 S', line: '다올로 S 랭크 받기', reward: { title: '장판 달인' }, check: s => s.character === 'daol' && rankAtLeast(s, 'S') },
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크 받기', reward: { title: '포탑 장인' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
-  { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '뱃사공 친구' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
+  { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '새벽 바다 항해사' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
   { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
   { id: 'chain25', name: '연속 충파', line: '해적선 25척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 25 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
@@ -76995,6 +76995,7 @@ const UV_DEFEAT = Object.freeze({
   beam: '빛줄기 사이에는 빈 곳이 있습니다.',
   wrap: '이무기가 긴 몸으로 에워싸면 끊긴 틈으로 빠져나오세요.',
 });
+const UV_NEXT = '{boss}를 잡으면 더 먼 바다로 나아갑니다'; // 결과 화면의 다음 목표. 바다에는 막 번호가 없다
 const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
 
 // ── 결과 화면의 한 줄: [그림, 글] ──
@@ -84465,7 +84466,7 @@ function uiNextGoal(summary, result, growth) {
   }
   if (summary.result === 'dawn') return '';
   const act = summary.bossAt != null ? 3 : uiNum(summary.act);
-  const line = summary.bossAt != null ? N.boss : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
+  const line = summary.bossAt != null ? N.boss : summary.voyage && act ? (act === 3 ? N.boss : UV_NEXT) : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
@@ -85951,7 +85952,7 @@ function uiShortLog(text) {
 }
 
 // ── src/ui/manual.js ──
-// 설명서 6쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 마을. 쪽마다 그림 셋 + 두세 줄.
+// 설명서 7쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 해전(v0.35 갯마을) ⑦ 마을. 쪽마다 그림 셋 + 두세 줄.
 // v0.30(오너 테스트 #9 "설명서애 있는 문구도 그렇고"): 보통 게임 도움말처럼 "~합니다 · ~하세요"로 쓴다. 쪽마다 줄 수와 길이를 억지로 맞추지 않고,
 // "A + B"나 쌍점으로 잇지 않는다. 사실은 코드로 확인했다(쪽마다 근거 주석).
 // 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
@@ -85973,17 +85974,20 @@ const UI_MANUAL_PAGES = Object.freeze([
   Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '어떤 속성과도 진화할 수 있습니다. 속성에 따라 이름과 능력이 달라집니다.', '진화하면 속성 칸이 비워집니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
   Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
+  // 갯마을의 바다(voyage.js): 배가 곧 집이라 진화도 그 자리에서 된다 · 금 간 배(cracked)만 들이받는다 · 태운 사람만큼 배가 커지고 그때마다 장비 하나(embers SHIP_PARTS)
+  Object.freeze({ title: '해전', lines: Object.freeze(['갯마을에서는 배를 몹니다. 등대로 돌아가지 않아도 그 자리에서 무기가 진화합니다.', '해적선을 계속 공격하면 금이 가서 빛납니다. 그때 들이받아 부수세요.', '사람을 구할수록 배가 커지고, 커질 때마다 장비를 하나 답니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
   Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '엽전으로 훈련장에서 능력치를 올리고, 대장간에서 무기를 강화하세요.', '단계를 클리어하면 새 무기가 열립니다.']) }),
 ]);
 
-// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 엽전 → 훈련장 → 대장간
+// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 해적선 → 금 간 배 → 다 자란 내 배 / 엽전 → 훈련장 → 대장간
 const UI_MANUAL_ICONS = Object.freeze([
   Object.freeze(['lost', 'bank', 'goal']),
   Object.freeze(['bank', 'infuse', 'gold']),
   Object.freeze(['kingBurr', 'queenSpider', 'beetle']),
   Object.freeze(['kit:flail', 'kit:el-flame', 'kit:flail:flame']), // 그린 아이콘(render/kitIcon.js): 무기 + 속성 = 진화한 무기
   Object.freeze(['gnawer', 'bank', 'chest']),
+  Object.freeze(['sloop', 'ram', 'ship']),
   Object.freeze(['coin', 'training', 'forge']),
 ]);
 
