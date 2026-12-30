@@ -4,7 +4,10 @@
 // 일부러 소리를 내지 않는 사건: shotHit(enemyHit이 대신), light·runEnd·enemySpawned·clusterAppeared·villagerHiding·tutorial(화면 연출로 충분),
 // slam(같은 프레임의 hazardImpact가 대신), bankResult·tip·nearMiss(배너·팁 글자), hurtPulse·hazardFizzle(화면 연출),
 // v0.19: spineHit(같은 순간 playerHit cause 'spine'이 '콕'을 낸다), chestOpened 뒤 UI 룰렛(소리는 AUDIO_CHEST 길이에 맞춰 스스로 멈춘다).
+import { VOYAGE_CUES, voyageMood } from './voyageCues.js';
+
 const SOUND = {
+  ...VOYAGE_CUES, // v0.35 항해(voyageCues.js)
   shot: 'shoot',
   storyLine: 'storyLine', // v0.31 이야기 말풍선이 하나 뜰 때(event.who)
   enemyHit: 'hit',
@@ -382,10 +385,13 @@ export function playCue(audio, event, state = null) {
   if (type === 'enemyKilled' && event.kind === 'wisp') audio.play('wispSnuff', event, state?.player?.x);
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
+  if (type === 'enemyKilled' && state?.voyage && event.cause === 'ram') return; // v0.35 들이받아 부순 배는 voySmash가 낸다
   let sound = SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
   if (CUE_SHORE_SOUND[event.kind]?.[type]) sound = CUE_SHORE_SOUND[event.kind][type];
   if (type === 'tidePhase') sound = CUE_TIDE_SOUND[event.phase];
+  if (type === 'starHit' && state?.voyage) sound = 'starSplash';
+  if (type === 'eliteSpawn' && event.kind === 'flagship') sound = 'voyFlag'; // 해적 기함
   const legend = CUE_LEGEND_SOUND[type];
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
@@ -433,6 +439,7 @@ export function playCue(audio, event, state = null) {
 // v0.21 act: hud.act.n(1~3, 설계 §10.2 hud.act { n, name, t })이 있을 때만 붙인다. 없으면 필드도 없다(엔진은 지금 막을 둔다).
 export function musicIntensity(hud) {
   if (!hud) return { level: 1, midboss: false, boss: false, deep: undefined };
+  if (hud.voyage) return { level: voyageMood(hud), midboss: Boolean(hud.midboss) && hud.midboss.hp > 0, boss: false, deep: hud.difficulty === undefined || hud.difficulty === null ? undefined : hud.difficulty === 'deep' };
   const boss = hud.bossHp !== null && hud.bossHp !== undefined;
   const midboss = Boolean(hud.midboss) && !(hud.midboss.hp <= 0);
   const wave = hud.wave && typeof hud.wave === 'object' ? Boolean(hud.wave.active || hud.wave.warning) : Boolean(hud.waveActive || hud.waveWarning);

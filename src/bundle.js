@@ -23800,7 +23800,6 @@ function tideHud(state) {
 
 
 
-
 const VOY_CARD_HOLD = 2.3; // 배가 커지는 모습을 본 다음 장비 창을 연다
 
 function setupVoyage(state) {
@@ -23945,11 +23944,9 @@ function voyUpdatePeople(state, dt) {
 
 function voyBoardOne(state, p) {
   const { voyage, stats, player } = state;
-  const before = stats.banked;
   voyage.saved += 1;
   stats.banked += 1;
   voyage.crew = Math.min(9, (voyage.crew || 0) + 1);
-  noteRescue(state, before);
   emit(state, 'voyBoard', { x: player.x, y: player.y, n: voyage.saved, variant: p.variant, kid: p.kid });
   const every = VOYAGE.heal[state.step - 1] || 0;
   if (every) {
@@ -75343,6 +75340,416 @@ function createQuality(limit, Q = QUALITY) {
   return q;
 }
 
+// ── src/audio/voyageCues.js ──
+// v0.35 항해의 소리: 내 배와 해적선이 부딪고 쏘고 가라앉는 소리를 audio.js의 합성 재료(tone · hiss · thump …)로 만든다.
+// 듣는 차례가 곧 놀이의 차례다: 금이 간다(맑은 종 둘) → 내닫는다(차오르는 바람) → 부순다(나무가 쪼개지는 '콰작'과 낮은 쿵) → 일제 포격(쿠구구궁).
+// 이어 부술수록 부서지는 소리 위의 음이 5음 음계를 한 칸씩 오른다. 내 포는 묵직하고 짧게, 해적의 포는 마르고 멀게 들리게 갈랐다.
+// kit은 audio.js createAudio가 넘기는 재료 묶음이다. 이 파일은 audio.js를 읽지 않는다(서로 읽으면 묶음이 꼬인다).
+
+// 사건 → 소리 이름. 여기 없는 사건(voyWhirlIn 등 그림만 있는 것)은 소리가 없다
+const VOYAGE_CUES = Object.freeze({
+  voyBoard: 'voyBoard', voyGrow: 'voyGrow', voyBoom: 'voyBoom', voyCrack: 'voyCrack', voyLunge: 'voyLunge', voySmash: 'voySmash',
+  voyBump: 'voyBump', voyCrush: 'voyCrush', voyGuns: 'voyGuns', voyShell: 'voyShell', voySplash: 'voySplash', voyRock: 'voyRock',
+  voySunk: 'voySunk', voyAim: 'voyAim', voyFire: 'voyFire', voyDash: 'voyDash', voyGhost: 'voyGhost', voyLeg: 'voyLeg',
+  voyFork: 'voyFork', voyTurn: 'voyTurn', voyDive: 'voyDive', voySurge: 'voySurge', voyBossPart: 'voyBossPart', voyBossRam: 'voyBossRam',
+  voyBossBreak: 'voyBossBreak', voyBossSmash: 'voyBossSmash', voyPart: 'voyPart', voyCannon: 'voyCannon', voyRocket: 'voyRocket',
+  voyRocketHit: 'voyRocketHit', voyThorn: 'voyThorn', voyFlame: 'voyFlame', voyHook: 'voyHook', voyHooked: 'voyHooked', voyDrum: 'voyDrum',
+  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat', voyFlag: 'voyFlag',
+});
+
+// 이어 부수기의 음: 도 레 미 솔 라 …(반음). 끝까지 오르면 맨 위에 머문다
+const VA_CHAIN = Object.freeze([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]);
+const voyageChainSemi = chain => VA_CHAIN[Math.max(0, Math.min(VA_CHAIN.length - 1, Math.round(Number(chain) || 1) - 1))];
+
+// HUD → 음악의 긴장도(0~4). 갈림길과 숨 돌릴 때는 고요, 바다가 깊어질수록 한 단계씩, 해적 기함이 있거나 하트가 얼마 안 남으면 3
+function voyageMood(hud) {
+  const { voyage } = hud;
+  if (voyage.phase === 'fork' || voyage.phase === 'calm') return hud.t < 6 ? 1 : 0;
+  if (hud.midboss && hud.midboss.hp > 0) return 4;
+  const act = hud.act && Number.isFinite(hud.act.n) ? hud.act.n : 1;
+  if ((hud.elites && hud.elites.length) || (Number.isFinite(hud.hearts) && hud.hearts <= 2)) return 3;
+  return act >= 2 ? 2 : 1;
+}
+
+function voyageSounds(kit) {
+  const { duck, canPlay, vary, noteHz, drum, anvil, jingSynth, boatHorn, playSting, sidePan, roar, bubbles, plip, creak } = kit;
+  // 배경음에 묻히지 않게 이 파일의 소리는 재료보다 크게 낸다(부수는 순간의 0.1초가 음악과 같은 크기: tools/cues.mjs · seamix.mjs로 잰 값)
+  const LOUD = 1.75;
+  const tone = o => kit.tone({ ...o, vol: o.vol * LOUD });
+  const hiss = o => kit.hiss({ ...o, vol: o.vol * LOUD });
+  const thump = (from, to, vol, dur, delay = 0, pri = 2) => kit.thump(from, to, Math.min(0.85, vol * LOUD), dur, delay, pri);
+  const bell = (semi, vol, delay, dur, pri, pan) => kit.bell(semi, vol * LOUD, delay, dur, pri, pan);
+  const knock = (delay, freq, vol, pan, pri) => kit.knock(delay, freq, vol * LOUD, pan, pri);
+  const slosh = (delay, dur, vol, pan, pri) => kit.slosh(delay, dur, vol * LOUD, pan, pri);
+  const clack = (delay, vol, pitch, pan, pri) => kit.clack(delay, vol * LOUD, pitch, pan, pri);
+  const thunderclap = (delay, k, pan, pri) => kit.thunderclap(delay, k * 1.3, pan, pri);
+
+  // ── 재료 ──
+  // 폰 스피커는 280Hz 아래를 거의 내지 못한다: 낮은 '쿵'마다 배음이 있는 톱니를 얹어 가운데 소리로도 들리게 한다
+  const growl = (delay, from, to, dur, vol, cut, pan, pri) => tone({ freq: from, to, type: 'sawtooth', dur, vol, attack: 0.002, delay, filter: { type: 'lowpass', freq: cut, to: Math.max(160, cut * 0.16), q: 0.9 }, pan, pri });
+  // 나무배가 쪼개진다: '콰작' 하고 찢어지는 앞머리(저격의 '탕'처럼 위에서 아래로 훑는다) + 널빤지가 제각각 떨어지는 소리 n개
+  const timber = (delay, vol, n, pan, pri = 2) => {
+    hiss({ dur: 0.46, vol: vol * 1.9, type: 'bandpass', freq: 3600, to: 520, q: 0.5, attack: 0.001, delay, pan, pri: Math.min(3, pri + 1) });
+    growl(delay, 330, 90, 0.36, vol * 1.05, 2600, pan, pri);
+    for (let i = 0; i < n; i++) {
+      const at = delay + 0.018 + (i / n) ** 1.3 * 0.3;
+      const f = 150 + Math.random() * 330;
+      tone({ freq: f, to: f * 0.82, type: 'triangle', dur: 0.09, vol: vol * (0.8 - (0.5 * i) / n), attack: 0.001, delay: at, pan: pan + (Math.random() - 0.5) * 0.5, pri });
+      if (i % 2 === 0) hiss({ dur: 0.03, vol: vol * 0.5, type: 'bandpass', freq: 1500 + Math.random() * 1600, q: 2, attack: 0.001, delay: at, pan, pri: Math.max(0, pri - 1) });
+    }
+  };
+  // 포 한 문: 배 안에서 듣는 포라 낮은 '퉁'이 앞서고 연기 '푸'가 짧게 따른다
+  const gun = (delay, vol, pitch, pan, pri, full = true) => {
+    tone({ freq: vary(150 * pitch, 0.05), to: 50 * pitch, type: 'sine', dur: 0.3, vol, attack: 0.002, delay, pan, pri });
+    if (full) growl(delay, 230 * pitch, 66 * pitch, 0.3, vol * 0.6, 1700 * pitch, pan, pri);
+    hiss({ dur: 0.28, vol: vol * 0.95, type: 'bandpass', freq: 1900 * pitch, to: 420, q: 0.5, attack: 0.001, delay, pan, pri });
+  };
+  // 화약이 터진다. k가 클수록 크고 낮다
+  const blast = (delay, k, pan, pri = 3) => {
+    tone({ freq: 118 - 22 * k, to: 27, type: 'sine', dur: 0.34 + 0.3 * k, vol: 0.26 + 0.18 * k, attack: 0.002, delay, pan: pan * 0.5, pri });
+    growl(delay, 200 - 30 * k, 48, 0.55 + 0.35 * k, 0.1 + 0.07 * k, 2300, pan, pri);
+    hiss({ dur: 0.75 + 0.7 * k, vol: 0.17 + 0.12 * k, type: 'lowpass', freq: 3800, to: 220, q: 0.6, attack: 0.001, delay, pan, pri });
+    hiss({ dur: 0.09, vol: 0.12 + 0.07 * k, type: 'bandpass', freq: 3200, to: 1000, q: 0.5, attack: 0.001, delay, pan, pri: Math.max(1, pri - 1) });
+  };
+  // 금빛: 맑은 종 둘(솔 → 레)이 짧게 오른다. '이제 들이받을 수 있다'는 신호는 어디서나 이 소리다
+  const gold = (delay, vol, pan, pri = 2) => {
+    bell(7, vol, delay, 0.42, pri, pan);
+    bell(14, vol * 0.85, delay + 0.075, 0.6, pri, pan);
+  };
+  // 큰 북 '둥': 대취타의 용고. 가죽이 울리는 낮은 음 + 채가 닿는 소리
+  const warDrum = (delay, vol, pri = 2) => {
+    tone({ freq: vary(92, 0.02), to: 46, type: 'sine', dur: 0.62, vol, attack: 0.003, delay, pri });
+    growl(delay, 240, 120, 0.42, vol * 0.46, 1300, 0, pri);
+    hiss({ dur: 0.05, vol: vol * 0.45, type: 'bandpass', freq: 1500, to: 500, q: 0.6, attack: 0.001, delay, pri });
+  };
+  // 나발: 한 음을 길게 뻗다 끝이 살짝 솟는다
+  const nabal = (delay, semi, dur, vol, pan = 0, pri = 3) => [[-7, 1], [6, 0.7]].forEach(([detune, share]) =>
+    tone({ freq: noteHz(semi), bend: [[dur * 0.7, noteHz(semi)], [dur * 0.9, noteHz(semi + 1.6)]], type: 'sawtooth', detune, dur, vol: vol * share, attack: 0.07, hold: dur * 0.6, delay, filter: { type: 'lowpass', freq: 700, to: 1900, q: 1.4 }, vib: { rate: 5.2, depth: 2.2 }, pan, pri }));
+  // 흐느끼는 바람(유령선 · 난파선 무덤)
+  const wail = (delay, semi, dur, vol, pan = 0, pri = 2) =>
+    tone({ freq: noteHz(semi), bend: [[dur * 0.35, noteHz(semi + 1.5)], [dur, noteHz(semi - 3)]], type: 'sine', dur, vol, attack: dur * 0.4, delay, vib: { rate: 4.4, depth: noteHz(semi) * 0.022 }, pan, pri });
+
+  // 새 바다에 들어선다: 북 두 번 뒤에 그 바다의 소리가 온다
+  const seas = {
+    fleet: () => { nabal(0.05, -17, 1.15, 0.05); warDrum(0.5, 0.26); warDrum(0.78, 0.3); },
+    armada: () => { nabal(0.05, -17, 0.8, 0.055, -0.3); nabal(0.6, -12, 1.3, 0.055, 0.3); [0, 0.25, 0.5, 0.62, 0.75, 1].forEach((d, i) => warDrum(d, 0.2 + i * 0.025, 3)); },
+    reef: () => { slosh(0, 1.1, 0.16, -0.45); slosh(0.35, 1.2, 0.17, 0.45); [0.2, 0.55, 0.8].forEach((d, i) => knock(d, 120 - i * 14, 0.1, i % 2 ? 0.4 : -0.4)); },
+    graves: () => { creak(0, 46, 24, 1.1, 0.08, -0.35, 3); wail(0.15, 2, 1.7, 0.05, 0.3, 3); creak(0.7, 30, 52, 0.9, 0.06, 0.4); },
+    fog: () => { boatHorn(0, { dur: 1.7, vol: 0.05, pan: 0.5, echo: true, pri: 3 }); hiss({ dur: 2, vol: 0.04, type: 'bandpass', freq: 420, to: 700, q: 1.4, attack: 1, pri: 2 }); },
+    glow: () => { [-5, 2, 7, 11, 14, 19].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 1.3, vol: 0.045, attack: 0.3, delay: i * 0.13, vib: { rate: 5, depth: 8 }, pan: (i % 2 ? 1 : -1) * 0.4, pri: 3 })); bubbles(0.2, 1.2, 6, 0.03, 0, 320); },
+    whirl: () => { hiss({ dur: 2, vol: 0.15, type: 'bandpass', freq: 300, to: 900, q: 1.1, attack: 0.7, wobble: { rate: 1.6, depth: 180 }, spin: { rate: 0.9, depth: 0.75 }, pri: 3 }); tone({ freq: 46, to: 74, type: 'sine', dur: 1.8, vol: 0.14, attack: 1, pri: 3 }); },
+    storm: () => { thunderclap(0.05, 1.1, 0.3, 3); hiss({ dur: 2.2, vol: 0.12, type: 'bandpass', freq: 380, to: 1100, q: 0.8, attack: 0.9, wobble: { rate: 0.8, depth: 220 }, pan: -0.6, panTo: 0.6, pri: 3 }); warDrum(0.9, 0.28); },
+  };
+
+  return {
+    // ── 부수기 ──
+    voyCrack: (detail, listenerX) => { // 금이 갔다: 나무가 '쩍' 갈라지고 금빛 종
+      if (!canPlay('voyCrack', 90)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.055, vol: 0.12, type: 'bandpass', freq: 1900, to: 900, q: 1.6, attack: 0.001, pan, pri: 2 });
+      knock(0.004, 260, 0.09, pan);
+      gold(0.03, 0.08, pan);
+    },
+    voyLunge: (detail, listenerX) => { // 내닫는다: 물을 가르며 차오르는 짧은 바람과 '이얏' 대신 돛대가 우는 소리
+      if (!canPlay('voyLunge', 120)) return;
+      const pan = sidePan({ x: detail?.tx }, listenerX) * 0.6;
+      hiss({ dur: 0.24, vol: 0.13, type: 'bandpass', freq: 460, to: 3400, q: 0.9, attack: 0.18, panTo: pan, pri: 2 });
+      tone({ freq: 74, to: 168, type: 'sawtooth', dur: 0.22, vol: 0.05, attack: 0.16, filter: { freq: 420, to: 1500 }, pri: 2 });
+    },
+    voySmash: (detail, listenerX) => { // 들이받아 부순다: 이 판에서 가장 자주, 가장 시원하게 들려야 하는 소리
+      const pan = sidePan({ x: detail?.sx }, listenerX) * 0.5;
+      if (detail?.soft) { // 뗏목과 작은 배를 그대로 밟고 지나간다
+        if (!canPlay('voySmashSoft', 60)) return;
+        thump(150, 52, 0.22, 0.16, 0, 2);
+        timber(0, 0.1, 3, pan, 1);
+        return;
+      }
+      if (!canPlay('voySmash', 70)) return;
+      const chain = Math.max(1, Number(detail?.chain) || 1);
+      const big = Boolean(detail?.big);
+      const k = Math.min(1, (chain - 1) / 9);
+      duck(big ? 0.62 : 0.4 + 0.12 * k, big ? 1 : 0.42);
+      thump(big ? 92 : 118, big ? 25 : 34, big ? 0.52 : 0.38 + 0.06 * k, big ? 0.95 : 0.6, 0, 3);
+      timber(0, big ? 0.2 : 0.17, big ? 9 : 5, pan);
+      slosh(0.05, big ? 0.9 : 0.5, big ? 0.17 : 0.1, pan, 2);
+      const semi = voyageChainSemi(chain);
+      bell(semi, 0.09, 0.03, 0.55, 3, pan);
+      if (chain >= 3) bell(semi + 7, 0.05, 0.06, 0.5, 2, pan);
+      if (chain >= 6) tone({ freq: noteHz(semi + 12), type: 'sawtooth', dur: 0.4, vol: 0.02, attack: 0.01, delay: 0.05, filter: { freq: 3200, to: 1100 }, pan, pri: 2 });
+      if (big) { jingSynth(0.02, 0.9, 0.75); [0, 0.1, 0.19].forEach(d => warDrum(0.16 + d, 0.22)); }
+    },
+    voyGuns: detail => { // 함포: 평소에는 한 번에 '퉁', 들이받은 뒤에는 차례로 '쿠구구궁'
+      const ports = Math.max(1, Math.min(7, Number(detail?.ports) || 1));
+      if (detail?.all) {
+        if (!canPlay('voyVolley', 180)) return;
+        for (let i = 0; i < ports + 1; i++) gun(0.02 + i * 0.042, 0.23 - i * 0.012, 0.95 - i * 0.03, (i % 2 ? 1 : -1) * 0.35, 2, i === 0 || i === ports);
+        thump(66, 27, 0.26, 0.5, 0.03, 2);
+        return;
+      }
+      if (!canPlay('voyGuns', 120)) return;
+      gun(0, 0.12 + ports * 0.012, 1.08, 0, 1);
+      if (ports >= 3) gun(0.035, 0.1, 0.98, 0.2, 0);
+    },
+    voyShell: (detail, listenerX) => { // 탄이 배에 박힌다
+      if (!canPlay('voyShell', 140)) return;
+      const pan = sidePan(detail, listenerX);
+      const f = vary(detail?.big ? 240 : 330, 0.12);
+      tone({ freq: f, to: f * 0.8, type: 'triangle', dur: 0.11, vol: detail?.big ? 0.13 : 0.08, attack: 0.001, pan, pri: 1 });
+      hiss({ dur: 0.07, vol: detail?.big ? 0.1 : 0.06, type: 'bandpass', freq: 2100, to: 700, q: 0.8, attack: 0.001, pan, pri: 0 });
+    },
+    voySplash: (detail, listenerX) => { // 빗나간 탄이 물기둥을 올린다
+      if (!canPlay('voySplash', 260)) return;
+      hiss({ dur: 0.24, vol: 0.045, type: 'bandpass', freq: 1500, to: 420, q: 0.6, attack: 0.012, pan: sidePan(detail, listenerX), pri: 0 });
+    },
+    voySunk: (detail, listenerX) => { // 부수지 못한 배가 가라앉는다: 길게 삐걱이며 거품으로
+      if (!canPlay('voySunk', 260)) return;
+      const pan = sidePan(detail, listenerX);
+      creak(0, 52, 28, 0.6, 0.05, pan, 1);
+      bubbles(0.15, 0.7, 6, 0.035, pan, 260, 1);
+    },
+    voyBoom: (detail, listenerX) => { // 화약배가 터진다
+      if (!canPlay('voyBoom', 130)) return;
+      const pan = sidePan(detail, listenerX) * 0.7;
+      duck(0.42, 0.8);
+      blast(0, 1, pan);
+      slosh(0.12, 0.8, 0.12, pan, 2);
+      timber(0.05, 0.08, 4, pan, 1);
+    },
+    voyRock: (detail, listenerX) => { // 바위가 깨진다
+      if (!canPlay('voyRock', 120)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      thump(130, 48, 0.24, 0.34, 0, 2);
+      hiss({ dur: 0.24, vol: 0.13, type: 'bandpass', freq: 2900, to: 900, q: 0.8, attack: 0.001, pan, pri: 2 });
+      [0.06, 0.11, 0.17].forEach((d, i) => tone({ freq: vary(900 - i * 170, 0.1), to: 500 - i * 80, type: 'triangle', dur: 0.05, vol: 0.05, attack: 0.001, delay: d, pan, pri: 1 }));
+    },
+    voyBump: (detail, listenerX) => { // 금 가지 않은 배나 바위에 부딪혔다: 둔하고 답답한 '퍽'. 맑은 음이 없다
+      if (!canPlay('voyBump', 220)) return;
+      const pan = sidePan(detail, listenerX) * 0.4;
+      const k = detail?.safe ? 0.5 : 1;
+      thump(96, 44, 0.32 * k, 0.24, 0, 2);
+      growl(0, 150, 62, 0.4, 0.17 * k, 1000, pan, 2);
+      hiss({ dur: 0.24, vol: 0.16 * k, type: 'bandpass', freq: 640, to: 300, q: 0.7, attack: 0.001, pan, pri: 2 });
+      creak(0.05, 64, 38, 0.32, 0.11 * k, pan, 1);
+    },
+    voyCrush: (detail, listenerX) => { // 작은 것이 뱃머리에 튕겨 나간다: 많이 겹치므로 아주 짧고 작게
+      if (!canPlay('voyCrush', 65)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      plip(0, 0.06, pan, vary(620, 0.25), 0);
+      hiss({ dur: 0.045, vol: 0.05, type: 'bandpass', freq: 1300, to: 700, q: 1, attack: 0.001, pan, pri: 0 });
+    },
+    // ── 사람과 배 ──
+    voyBoard: detail => { // 사람이 갑판에 오른다: 널빤지 '톡'과 반가운 두 음. 탄 사람이 늘수록 살짝 높다
+      if (!canPlay('voyBoard', 75)) return;
+      const n = Math.max(0, Number(detail?.n) || 0);
+      const semi = [0, 2, 4, 7, 9][n % 5];
+      knock(0, 260, 0.06, 0, 1);
+      tone({ freq: noteHz(semi + (detail?.kid ? 12 : 5)), to: noteHz(semi + (detail?.kid ? 14 : 7)), type: 'triangle', dur: 0.24, vol: 0.075, attack: 0.008, delay: 0.02, pri: 1 });
+    },
+    voyGrow: detail => { // 배가 커진다: 징과 북, 망치질 뒤에 나발이 길게 뻗고 화음이 열린다
+      if (!canPlay('voyGrow', 1500)) return;
+      const stage = Math.max(1, Math.min(3, Number(detail?.stage) || 1));
+      duck(0.75, 3);
+      jingSynth(0, 1.05, 1);
+      warDrum(0, 0.4, 3);
+      [0.16, 0.3, 0.42, 0.52, 0.6, 0.67].forEach((d, i) => { anvil(d, 0.8 + i * 0.07); knock(d + 0.02, 150 + i * 22, 0.08, i % 2 ? 0.3 : -0.3, 3); });
+      if (!playSting('evolve', { sfx: true, gain: 0.7 + stage * 0.08, delay: 0.72 })) {
+        [-12, -5, 0, 4, 7, 12].forEach((semi, i) => tone({ freq: noteHz(semi), type: i < 2 ? 'sawtooth' : 'triangle', dur: 1.9, vol: 0.045, attack: 0.02, delay: 0.78 + i * 0.012, filter: { freq: 2600, to: 900 }, pri: 3 }));
+      }
+      nabal(0.78, -12 + stage * 2, 1.7, 0.05, 0, 3);
+      warDrum(0.78, 0.42, 3);
+      if (stage >= 2) { warDrum(1.14, 0.3, 3); warDrum(1.32, 0.34, 3); }
+      if (stage >= 3) roar(0.8, 0.8); // 거북선의 용머리가 운다
+    },
+    voyPart: detail => { // 장비를 단다: 망치 세 번에 그 장비의 소리 하나
+      if (!canPlay('voyPart', 500)) return;
+      duck(0.5, 1.1);
+      [0, 0.13, 0.24].forEach((d, i) => { anvil(d, 0.9 + i * 0.1); knock(d + 0.01, 170, 0.09, 0, 3); });
+      const voice = { cannon: () => blast(0.42, 0.8, 0), rockets: () => [0, 0.06, 0.12, 0.18].forEach(d => hiss({ dur: 0.3, vol: 0.06, type: 'bandpass', freq: 900, to: 3800, q: 2, attack: 0.05, delay: 0.42 + d, pan: d * 5 - 0.5, pri: 3 })),
+        dragon: () => roar(0.7, 0.9), drum: () => { warDrum(0.42, 0.36, 3); warDrum(0.66, 0.4, 3); }, bombs: () => blast(0.5, 0.6, 0),
+        sails: () => hiss({ dur: 0.6, vol: 0.12, type: 'lowpass', freq: 500, to: 1800, attack: 0.2, delay: 0.38, pri: 3 }) }[detail?.id];
+      if (voice) voice();
+      else { clack(0.42, 0.13, 0.6, 0, 3); jingSynth(0.42, 1.5, 0.5); }
+    },
+    // ── 배에 단 장비 ──
+    voyCannon: () => { // 천자총통: 가장 큰 포. 쏜 뒤에 메아리가 바다를 건너온다
+      if (!canPlay('voyCannon', 260)) return;
+      duck(0.36, 0.6);
+      blast(0, 1.05, 0, 3);
+      tone({ freq: 70, to: 32, type: 'sine', dur: 0.6, vol: 0.09, attack: 0.05, delay: 0.32, pan: 0.5, pri: 1 });
+      hiss({ dur: 0.7, vol: 0.035, type: 'lowpass', freq: 700, to: 140, attack: 0.08, delay: 0.32, pan: 0.5, pri: 1 });
+    },
+    voyRocket: detail => { // 신기전: 불화살이 저마다 다른 높이로 '피융'
+      if (!canPlay('voyRocket', 45)) return;
+      const i = Math.max(0, Number(detail?.i) || 0);
+      const pan = ((i % 5) - 2) * 0.25;
+      hiss({ dur: 0.3, vol: 0.085, type: 'bandpass', freq: 1300 + (i % 4) * 260, to: 4200, q: 2, attack: 0.03, pan, pri: 1 });
+      tone({ freq: 700 + (i % 4) * 90, to: 1900, type: 'triangle', dur: 0.2, vol: 0.014, attack: 0.03, pan, pri: 0 });
+    },
+    voyRocketHit: (detail, listenerX) => {
+      if (!canPlay('voyRocketHit', 60)) return;
+      const pan = sidePan(detail, listenerX);
+      thump(190, 60, 0.12, 0.12, 0, 1);
+      hiss({ dur: 0.3, vol: 0.1, type: 'bandpass', freq: 2500, to: 600, q: 0.6, attack: 0.001, pan, pri: 1 });
+    },
+    voyThorn: (detail, listenerX) => { // 철갑 가시가 뱃전을 긁는다
+      if (!canPlay('voyThorn', 130)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: vary(1450, 0.08), to: 1150, type: 'triangle', dur: 0.13, vol: 0.06, attack: 0.001, pan, pri: 1 });
+      hiss({ dur: 0.14, vol: 0.12, type: 'bandpass', freq: 3000, to: 1500, q: 1.6, attack: 0.002, trem: { rate: 48, depth: 0.7 }, pan, pri: 1 });
+    },
+    voyFlame: detail => { // 용머리가 불을 뿜는다(뿜기 시작할 때만)
+      if (!detail?.on || !canPlay('voyFlame', 500)) return;
+      hiss({ dur: 1.1, vol: 0.12, type: 'lowpass', freq: 500, to: 1500, q: 0.8, attack: 0.12, trem: { rate: 21, depth: 0.4 }, pri: 2 });
+      tone({ freq: 84, to: 58, type: 'sawtooth', dur: 0.7, vol: 0.05, attack: 0.06, filter: { freq: 600, to: 260 }, vib: { rate: 9, depth: 7 }, pri: 2 });
+    },
+    voyHook: detail => { // 작살을 쏜다: 사슬이 풀려 나간다
+      if (!canPlay('voyHook', 200)) return;
+      gun(0, 0.13, 1.25, 0, 2);
+      for (let i = 0; i < 6; i++) tone({ freq: vary(2100, 0.1), type: 'square', dur: 0.022, vol: 0.035, attack: 0.001, delay: 0.03 + i * 0.032, filter: { type: 'bandpass', freq: 2600, q: 3 }, pri: 1 });
+    },
+    voyHooked: (detail, listenerX) => { // 박혔다: 쇠가 나무에 꽂히고 줄이 팽팽해진다
+      if (!canPlay('voyHooked', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      knock(0, 270, 0.17, pan);
+      tone({ freq: 1320, to: 1180, type: 'triangle', dur: 0.16, vol: 0.065, attack: 0.001, pan, pri: 2 });
+      creak(0.05, 40, 96, 0.4, 0.05, pan, 2);
+    },
+    voyDrum: detail => { // 전투북: 부술 때마다 '둥 둥', 달아오를수록 크게
+      if (!canPlay('voyDrum', 380)) return;
+      const k = Math.max(0, Math.min(1, Number(detail?.k) || 0.3));
+      warDrum(0.1, 0.2 + 0.12 * k);
+      warDrum(0.32, 0.22 + 0.14 * k);
+    },
+    voyBombs: () => { // 비격진천뢰를 던진다: 통에서 '퐁' 하고 심지가 탄다
+      if (!canPlay('voyBombs', 260)) return;
+      tone({ freq: 210, to: 90, type: 'sine', dur: 0.14, vol: 0.13, attack: 0.002, pri: 2 });
+      hiss({ dur: 0.7, vol: 0.03, type: 'highpass', freq: 3400, attack: 0.05, trem: { rate: 30, depth: 0.7 }, delay: 0.05, pri: 1 });
+    },
+    voyBombHit: (detail, listenerX) => {
+      if (!canPlay('voyBombHit', 80)) return;
+      blast(0, 0.45, sidePan(detail, listenerX) * 0.8, 2);
+    },
+    voyBlock: (detail, listenerX) => { // 방패판이 탄을 튕긴다
+      if (!canPlay('voyBlock', 90)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      clack(0, 0.17, 0.8, pan, 2);
+      tone({ freq: 980, to: 860, type: 'triangle', dur: 0.14, vol: 0.07, attack: 0.001, pan, pri: 1 });
+    },
+    // ── 해적 ──
+    voyAim: (detail, listenerX) => { // 심지에 불이 붙었다(붉은 예고): 길이가 곧 남은 시간
+      if (!canPlay('voyAim', 170)) return;
+      const pan = sidePan(detail, listenerX);
+      const dur = Math.max(0.25, Math.min(1.4, Number(detail?.dur) || 0.6));
+      if (detail?.kind === 'shark') { hiss({ dur, vol: 0.06, type: 'bandpass', freq: 380, to: 1300, q: 1.2, attack: dur * 0.85, pan, pri: 1 }); return; }
+      hiss({ dur, vol: 0.036, type: 'highpass', freq: 3000, to: 5200, attack: dur * 0.85, trem: { rate: 34, depth: 0.75 }, pan, pri: 1 });
+    },
+    voyFire: (detail, listenerX) => { // 해적의 포: 내 포보다 마르고 멀다. 구포(mortar)는 통에서 '퐁' 솟는다
+      if (!canPlay(detail?.big ? 'voyFireBig' : 'voyFire', detail?.big ? 130 : 110)) return;
+      const pan = sidePan(detail, listenerX);
+      const k = detail?.big ? 1 : 0.6;
+      if (detail?.mortar) { tone({ freq: 230, to: 84, type: 'triangle', dur: 0.22, vol: 0.2, attack: 0.002, pan, pri: 2 }); hiss({ dur: 0.7, vol: 0.03, type: 'bandpass', freq: 2400, to: 900, q: 2.4, attack: 0.05, delay: 0.1, pan, pri: 1 }); return; }
+      growl(0, 170, 62, 0.26, 0.15 * k, 1200, pan, 1);
+      hiss({ dur: 0.26, vol: 0.14 * k, type: 'bandpass', freq: 1000, to: 360, q: 0.6, attack: 0.001, pan, pri: 1 });
+    },
+    voyDash: (detail, listenerX) => {
+      if (!canPlay('voyDash', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.42, vol: 0.17, type: 'bandpass', freq: 1700, to: 500, q: 0.7, attack: 0.02, pan, panTo: -pan * 0.6, pri: 2 });
+      thump(120, 56, 0.12, 0.18, 0, 1);
+    },
+    voyGhost: (detail, listenerX) => {
+      if (!canPlay('voyGhost', 1300)) return;
+      const pan = sidePan(detail, listenerX);
+      wail(0, 5, 1.2, 0.034, pan, 1);
+      creak(0.3, 30, 44, 0.7, 0.035, pan, 1);
+    },
+    voyFlag: () => { // 해적 기함: 저쪽의 나발과 큰북. 내 나발보다 낮고 비틀린다
+      if (!canPlay('voyFlag', 2000)) return;
+      duck(0.45, 2);
+      nabal(0, -24, 1.3, 0.07, 0.25);
+      nabal(0.06, -23, 1.2, 0.035, -0.25);
+      [0, 0.42, 0.84, 1.05].forEach((d, i) => warDrum(d, 0.3 + i * 0.03, 3));
+    },
+    // ── 길 ──
+    voyLeg: detail => {
+      if (!canPlay('voyLeg', 1500)) return;
+      duck(0.4, 1.6);
+      const sea = seas[detail?.id];
+      if (sea) sea();
+      else warDrum(0, 0.3, 3);
+    },
+    voyFork: () => { // 갈림길 표지가 보인다: 왼쪽에서 한 번, 오른쪽에서 한 번
+      if (!canPlay('voyFork', 1500)) return;
+      bell(2, 0.07, 0, 0.9, 3, -0.6);
+      bell(7, 0.07, 0.32, 1, 3, 0.6);
+    },
+    voyTurn: detail => { // 물길을 골랐다: 돛이 '펄럭' 부풀고 음이 그쪽에서 열린다
+      if (!canPlay('voyTurn', 800)) return;
+      const pan = detail?.side ? 0.45 : -0.45;
+      hiss({ dur: 0.35, vol: 0.12, type: 'lowpass', freq: 420, to: 1700, attack: 0.12, pan, pri: 2 });
+      [0, 7, 12].forEach((semi, i) => bell(semi, 0.05, 0.08 + i * 0.07, 0.6, 2, pan));
+    },
+    voySurge: () => { // 큰 물결이 몰려온다
+      if (!canPlay('voySurge', 1200)) return;
+      hiss({ dur: 2, vol: 0.17, type: 'lowpass', freq: 180, to: 900, q: 0.8, attack: 1.4, pri: 3 });
+      thump(54, 28, 0.3, 1.2, 0.9, 2);
+    },
+    voyWhirlIn: () => { // 소용돌이에 붙들렸다: 물이 둘레를 돈다
+      if (!canPlay('voyWhirlIn', 900)) return;
+      hiss({ dur: 1.3, vol: 0.14, type: 'bandpass', freq: 380, to: 1300, q: 1.1, attack: 0.3, spin: { rate: 1.5, depth: 0.8 }, pri: 3 });
+      tone({ freq: 60, to: 104, type: 'sine', dur: 1.1, vol: 0.12, attack: 0.5, pri: 2 });
+    },
+    voySpat: detail => { // 소용돌이가 뱉어 낸다
+      if (!canPlay(detail?.foe ? 'voySpatFoe' : 'voySpat', 300)) return;
+      slosh(0, detail?.foe ? 0.4 : 0.7, detail?.foe ? 0.07 : 0.17, 0, 2);
+      if (!detail?.foe) tone({ freq: 120, to: 420, type: 'triangle', dur: 0.3, vol: 0.06, attack: 0.05, pri: 2 });
+    },
+    // ── 바다의 보스 ──
+    voyDive: detail => { // 물속으로 들어가거나 솟는다
+      if (!canPlay('voyDive', 400)) return;
+      if (detail?.up) { thump(74, 28, 0.42, 0.7, 0, 3); slosh(0, 1.1, 0.22, 0, 3); return; }
+      slosh(0, 0.9, 0.15, 0, 2);
+      bubbles(0.3, 1.1, 9, 0.045, 0, 240, 2);
+    },
+    voyBossPart: detail => { // 집게가 박혔다 · 다리가 늘어졌다 · 머리가 숙었다: 큰 금빛. 떨림이 이어지는 동안이 기회다
+      if (!canPlay('voyBossPart', 260)) return;
+      const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.6));
+      gold(0, 0.095, 0, 3);
+      bell(19, 0.06, 0.16, 0.9, 3);
+      tone({ freq: noteHz(7), type: 'triangle', dur, vol: 0.026, attack: 0.1, hold: dur * 0.5, delay: 0.12, vib: { rate: 9, depth: 11 }, pri: 2 });
+    },
+    voyBossRam: () => { // 보스의 약해진 데를 들이받았다: 껍데기가 울리는 가장 무거운 충돌
+      if (!canPlay('voyBossRam', 240)) return;
+      duck(0.55, 0.9);
+      thump(100, 24, 0.55, 0.75, 0, 3);
+      blast(0, 0.5, 0, 3);
+      clack(0, 0.2, 0.5, 0, 3);
+      timber(0, 0.19, 5, 0, 3);
+      jingSynth(0.03, 1.15, 0.7);
+      bell(12, 0.07, 0.05, 0.8, 3);
+      bell(19, 0.05, 0.1, 0.8, 3);
+    },
+    voyBossBreak: () => { // 온몸에 금이 갔다: 소리가 빠지고 금빛만 떨린다. 들이받기를 기다리는 고요
+      if (!canPlay('voyBossBreak', 2000)) return;
+      duck(0.85, 3.2);
+      thump(70, 24, 0.5, 1.3, 0, 3);
+      timber(0, 0.13, 8, 0);
+      [0, 7, 12, 16, 19].forEach((semi, i) => bell(semi, 0.07, 0.12 + i * 0.09, 1.6, 3, (i - 2) * 0.2));
+      for (let i = 0; i < 4; i++) warDrum(1 + i * 0.75, 0.24 + i * 0.03, 2); // 심장처럼
+    },
+    voyBossSmash: detail => { // 보스를 끝냈다
+      if (!canPlay('voyBossSmash', 2000)) return;
+      duck(0.9, 3.4);
+      blast(0, 1.6, 0, 3);
+      thump(58, 20, 0.6, 1.7, 0.02, 3);
+      timber(0.02, 0.17, 10, 0);
+      if (!playSting('shell', { sfx: true, gain: detail?.last ? 1 : 0.85, delay: 0.04 })) [0, 4, 7, 12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.08, 0.1 + i * 0.06, 1.6, 3, (i - 3) * 0.15));
+      slosh(0.2, 1.8, 0.2, 0, 3);
+      drum(0.3, 0.55, 3);
+    },
+  };
+}
+
 // ── src/audio/audio.js ──
 // 소리: 음악(1탄 과수원 적응형 층 4개·중간 보스·보스·정비·옛 구조곡), 징글(새벽·금빛 종·레벨업·진화·상자·나팔·경보·중간 보스 등장),
 // 장날 북 루프를 디코딩해 재생하고, 효과음은 WebAudio로 합성한다(외부 샘플 없음).
@@ -75358,6 +75765,8 @@ function createQuality(limit, Q = QUALITY) {
 //   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) → 최종 합
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
 //   v0.21 막 층(act2 한밤·act3 새벽 직전)도 같은 곡 gain으로 모인다(아래 AUDIO_ACTS). 마을 화면은 마을 테마(village) 한 곡이다.
+
+
 const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
@@ -80084,6 +80493,9 @@ function createAudio(options = {}) {
     },
   };
 
+  // v0.35 항해의 소리(voyageCues.js): 같은 재료로 만든 소리를 이 표에 더한다
+  Object.assign(SOUNDS, voyageSounds({ tone, hiss, duck, canPlay, vary, noteHz, thump, drum, bell, knock, creak, plip, bubbles, slosh, clack, thunderclap, roar, anvil, jingSynth, boatHorn, playSting, sidePan }));
+
   // 장면 곡 전환(music·setScene). 장면 전환(keepFocus 없음)은 카드 집중·장날 북·긴장도·막을 처음으로 되돌린다.
   function playMusic(name, fade = 1.0, opts = {}) {
     if (!opts.keepFocus) {
@@ -80330,7 +80742,10 @@ function createAudio(options = {}) {
 // 일부러 소리를 내지 않는 사건: shotHit(enemyHit이 대신), light·runEnd·enemySpawned·clusterAppeared·villagerHiding·tutorial(화면 연출로 충분),
 // slam(같은 프레임의 hazardImpact가 대신), bankResult·tip·nearMiss(배너·팁 글자), hurtPulse·hazardFizzle(화면 연출),
 // v0.19: spineHit(같은 순간 playerHit cause 'spine'이 '콕'을 낸다), chestOpened 뒤 UI 룰렛(소리는 AUDIO_CHEST 길이에 맞춰 스스로 멈춘다).
+
+
 const SOUND = {
+  ...VOYAGE_CUES, // v0.35 항해(voyageCues.js)
   shot: 'shoot',
   storyLine: 'storyLine', // v0.31 이야기 말풍선이 하나 뜰 때(event.who)
   enemyHit: 'hit',
@@ -80708,10 +81123,13 @@ function playCue(audio, event, state = null) {
   if (type === 'enemyKilled' && event.kind === 'wisp') audio.play('wispSnuff', event, state?.player?.x);
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
+  if (type === 'enemyKilled' && state?.voyage && event.cause === 'ram') return; // v0.35 들이받아 부순 배는 voySmash가 낸다
   let sound = SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
   if (CUE_SHORE_SOUND[event.kind]?.[type]) sound = CUE_SHORE_SOUND[event.kind][type];
   if (type === 'tidePhase') sound = CUE_TIDE_SOUND[event.phase];
+  if (type === 'starHit' && state?.voyage) sound = 'starSplash';
+  if (type === 'eliteSpawn' && event.kind === 'flagship') sound = 'voyFlag'; // 해적 기함
   const legend = CUE_LEGEND_SOUND[type];
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
@@ -80759,6 +81177,7 @@ function playCue(audio, event, state = null) {
 // v0.21 act: hud.act.n(1~3, 설계 §10.2 hud.act { n, name, t })이 있을 때만 붙인다. 없으면 필드도 없다(엔진은 지금 막을 둔다).
 function musicIntensity(hud) {
   if (!hud) return { level: 1, midboss: false, boss: false, deep: undefined };
+  if (hud.voyage) return { level: voyageMood(hud), midboss: Boolean(hud.midboss) && hud.midboss.hp > 0, boss: false, deep: hud.difficulty === undefined || hud.difficulty === null ? undefined : hud.difficulty === 'deep' };
   const boss = hud.bossHp !== null && hud.bossHp !== undefined;
   const midboss = Boolean(hud.midboss) && !(hud.midboss.hp <= 0);
   const wave = hud.wave && typeof hud.wave === 'object' ? Boolean(hud.wave.active || hud.wave.warning) : Boolean(hud.waveActive || hud.waveWarning);
@@ -94283,17 +94702,22 @@ function victoryStart() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
+  // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
+  voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
+// v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다
+const seaRush = ({ voyage, player }) => 0.28 + 0.2 * voyage.pace + Math.min(0.5, Math.hypot(player.vx, player.vy) / 620) + (voyage.lunge ? 0.35 : 0);
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
+  if (event.type === 'voySmash' && (event.soft || now - hapticAt < 110)) return; // 밟고 지나가는 작은 배는 울리지 않는다
   if (event.type === 'castHit' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
-    navigator.vibrate(pattern);
+    navigator.vibrate(event.type === 'voySmash' ? (event.big ? [40, 20, 60] : pattern + Math.min(8, event.chain || 1) * 3) : pattern);
   } catch {
     // iframe 권한 정책 등으로 막히면 무시
   }
@@ -94375,7 +94799,7 @@ function frame(now) {
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
     const mood = musicIntensity(hud);
     audio.setIntensity(mood.level, mood);
-    if (state.sail) audio.sail(state.sail.on && state.phase === 'playing' ? state.sail.v / SAIL.speed : 0); // v0.34 뱃전에 갈라지는 물소리
+    if (state.voyage && state.phase === 'playing') audio.sail(seaRush(state)); // 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;

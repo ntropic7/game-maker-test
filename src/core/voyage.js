@@ -12,7 +12,6 @@ import { damageEnemy, killEnemy } from './damage.js';
 import { healPlayer, hurtPlayer } from './player.js';
 import { addPickup } from './loot.js';
 import { queueEmber } from './embers.js';
-import { noteRescue } from './mission.js';
 import { metaNoteSealBanked } from './meta.js';
 import { clamp } from './math.js';
 
@@ -160,11 +159,9 @@ function voyUpdatePeople(state, dt) {
 
 function voyBoardOne(state, p) {
   const { voyage, stats, player } = state;
-  const before = stats.banked;
   voyage.saved += 1;
   stats.banked += 1;
   voyage.crew = Math.min(9, (voyage.crew || 0) + 1);
-  noteRescue(state, before);
   emit(state, 'voyBoard', { x: player.x, y: player.y, n: voyage.saved, variant: p.variant, kid: p.kid });
   const every = VOYAGE.heal[state.step - 1] || 0;
   if (every) {

@@ -12,7 +12,7 @@ import { playCue, SCENE_MUSIC, musicIntensity } from './audio/cues.js';
 import { createInput } from './input.js';
 import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
-import { BOSSES, GAME_VERSION, SAIL, START_SHOP } from './core/config.js';
+import { BOSSES, GAME_VERSION, START_SHOP } from './core/config.js';
 import { stepInfo } from './core/difficulty.js';
 import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
@@ -836,17 +836,22 @@ function victoryStart() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
+  // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
+  voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
+// v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다
+const seaRush = ({ voyage, player }) => 0.28 + 0.2 * voyage.pace + Math.min(0.5, Math.hypot(player.vx, player.vy) / 620) + (voyage.lunge ? 0.35 : 0);
 let hapticAt = 0;
 function haptic(event) {
   const pattern = HAPTIC[event.type];
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
+  if (event.type === 'voySmash' && (event.soft || now - hapticAt < 110)) return; // 밟고 지나가는 작은 배는 울리지 않는다
   if (event.type === 'castHit' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
-    navigator.vibrate(pattern);
+    navigator.vibrate(event.type === 'voySmash' ? (event.big ? [40, 20, 60] : pattern + Math.min(8, event.chain || 1) * 3) : pattern);
   } catch {
     // iframe 권한 정책 등으로 막히면 무시
   }
@@ -928,7 +933,7 @@ function frame(now) {
     // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
     const mood = musicIntensity(hud);
     audio.setIntensity(mood.level, mood);
-    if (state.sail) audio.sail(state.sail.on && state.phase === 'playing' ? state.sail.v / SAIL.speed : 0); // v0.34 뱃전에 갈라지는 물소리
+    if (state.voyage && state.phase === 'playing') audio.sail(seaRush(state)); // 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
   fps.simMs = fps.simMs * 0.95 + (performance.now() - simStart) * 0.05;

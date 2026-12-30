@@ -12,6 +12,8 @@
 //   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) → 최종 합
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
 //   v0.21 막 층(act2 한밤·act3 새벽 직전)도 같은 곡 gain으로 모인다(아래 AUDIO_ACTS). 마을 화면은 마을 테마(village) 한 곡이다.
+import { voyageSounds } from './voyageCues.js';
+
 const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
@@ -4737,6 +4739,9 @@ export function createAudio(options = {}) {
       if (detail?.legend) goldReveal(0.8);
     },
   };
+
+  // v0.35 항해의 소리(voyageCues.js): 같은 재료로 만든 소리를 이 표에 더한다
+  Object.assign(SOUNDS, voyageSounds({ tone, hiss, duck, canPlay, vary, noteHz, thump, drum, bell, knock, creak, plip, bubbles, slosh, clack, thunderclap, roar, anvil, jingSynth, boatHorn, playSting, sidePan }));
 
   // 장면 곡 전환(music·setScene). 장면 전환(keepFocus 없음)은 카드 집중·장날 북·긴장도·막을 처음으로 되돌린다.
   function playMusic(name, fade = 1.0, opts = {}) {
