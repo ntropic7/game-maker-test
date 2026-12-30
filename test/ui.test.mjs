@@ -4278,7 +4278,11 @@ const winRun = page => page.evaluate(async () => {
   s.player.x = s.lighthouse.x + 40;
   s.player.y = s.lighthouse.y + 120;
   a.setInput({ x: -0.2, y: -1 });
-  for (let i = 0; i < 400 && s.phase !== 'dawn'; i++) { clear(); a.fastForward(1 / 60); }
+  for (let i = 0; i < 400 && s.phase !== 'dawn'; i++) {
+    clear();
+    if (Math.hypot(s.player.x - s.lighthouse.x, s.player.y - s.lighthouse.y) < 40) a.setInput({ x: 0, y: 0 }); // 등대 앞에 선다: 고를 창이 남아 있으면 누리는 창을 고른 뒤에 맡겨진다(지나쳐 버리면 안 맡겨진다)
+    a.fastForward(1 / 60);
+  }
   a.setInput(null);
   return s.phase;
 });
