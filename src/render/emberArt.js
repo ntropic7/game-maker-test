@@ -593,7 +593,7 @@ export function eaBeams(g, x, y, length, a, alpha) {
   g.globalAlpha = base;
   g.globalCompositeOperation = was;
 }
-function eaHeart(g, x, y, s) {
+export function eaHeart(g, x, y, s) {
   g.fillStyle = '#ff6a86';
   g.strokeStyle = '#ffe2ea';
   g.lineWidth = 1.1;

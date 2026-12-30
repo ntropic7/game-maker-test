@@ -11,6 +11,7 @@ import { glowSprite } from './particles.js';
 import { vxBlast, vxHitState, vxPuffFrames } from './vfxArt.js';
 import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
+import { VO_DECK, voOars } from './voyageDeck.js';
 import { SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
 import { yardFoe, yardForget, yardMine, yardPump, yardWarmFoe, yardWarmMine } from './voyageBake.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
@@ -22,17 +23,6 @@ import {
 
 const VO_ART = Object.freeze({ raft: 'raft', sloop: 'sloop', powder: 'powder', galley: 'galley', flagship: 'flag' });
 // 주인공이 서는 갑판의 자리 [f, z] · 돛대 끝 [f, z] · 사람이 앉는 자리 [s, f, z]
-const VO_DECK = Object.freeze([
-  Object.freeze({ hero: [-4, 5], mast: null, seats: Object.freeze([[-7, -24, 6], [7, -26, 6], [-6, 16, 6], [6, 18, 6]]) }),
-  Object.freeze({ hero: [-14, 8], mast: [14, 84], seats: Object.freeze([[-12, -34, 9], [11, -30, 9], [-13, -8, 9], [14, -12, 9], [0, -46, 11]]) }),
-  Object.freeze({ hero: [-34, 46], mast: [34, 116], seats: Object.freeze([[-26, -56, 26], [25, -58, 26], [-27, -10, 26], [27, -12, 26], [-12, -2, 26], [13, 2, 26], [0, -60, 26], [-22, 12, 26]]) }),
-  Object.freeze({ hero: [-36, 54], mast: [27, 120], seats: Object.freeze([[-13, -76, 20], [13, -76, 20], [0, -80, 20]]) }),
-]);
-const VO_OARS = Object.freeze([
-  Object.freeze([[-2, 18, 28]]), null,
-  Object.freeze([[-44, 30, 26], [-22, 32, 27], [0, 33, 27], [22, 33, 26], [42, 30, 24]]),
-  Object.freeze([[-54, 37, 26], [-32, 40, 28], [-10, 40, 28], [12, 40, 28], [34, 38, 27], [54, 33, 24]]),
-]);
 const VO_FOE_MAST = Object.freeze({ sloop: [10, 78, 24], galley: [26, 112, 30], flagship: [8, 140, 40] });
 const VO_CREW = Object.freeze({ sloop: Object.freeze([[-6, -26, 9], [7, 28, 10]]), galley: Object.freeze([[-20, -44, 17], [18, 40, 18], [-14, 52, 19]]), flagship: Object.freeze([[-30, 34, 23], [28, 26, 23], [-14, 62, 25], [16, -84, 52]]) });
 const VO_DARK = Object.freeze({ fleet: 0.24, reef: 0.26, graves: 0.36, fog: 0.22, glow: 0.42, whirl: 0.3, storm: 0.42, armada: 0.34, dawn: 0 });
@@ -698,39 +688,6 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  function drawOars(stage, x, y, turn, push) {
-    const list = VO_OARS[stage];
-    if (!list) return;
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1]) for (let i = 0; i < list.length; i++) {
-      const [f, s, len] = list[i];
-      const beat = clock * (2.6 + push * 1.6) + i * 0.32;
-      const swing = Math.sin(beat);
-      const lift = Math.cos(beat) > 0 ? 5 : -1;
-      const a = vmPoint(turn, side * (s - 5), f, 10);
-      const b = vmPoint(turn, side * (s + len), f + swing * 15 - 4, lift);
-      for (const [w, color] of [[4.6, PEN_INK], [2.4, '#b57a45']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(x + a[0], y + a[1]);
-        ctx.lineTo(x + b[0], y + b[1]);
-        ctx.stroke();
-      }
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      ctx.fillStyle = PEN_INK;
-      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 7.4, 4.2, ang, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#d9a062';
-      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 5.6, 2.6, ang, 0, TAU); ctx.fill();
-      if (lift < 0) {
-        ctx.globalAlpha = 0.7;
-        ctx.strokeStyle = '#f2fdfd';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1] + 2, 9, 4, 0, 0, TAU); ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
   const bowAt = { x: 0, y: 0, k: 1 };
   // 내 배. hero(x, y) = 갑판 위에 주인공을 그린다
   function drawSail(state, hero) {
@@ -747,7 +704,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const x = player.x + shake + kickX * kick * 4;
     const y = player.y + bob + kickY * kick * 3;
     const roll = Math.sin(clock * 1.25) * 0.014 * heave + voyage.lean * 0.05 + shake * 0.012;
-    drawOars(stage, x, y, turn, rush + voyage.stick * 0.6);
+    voOars(ctx, stage, x, y, turn, rush + voyage.stick * 0.6, clock);
     const blink = player.inv > 0 && player.hurt > 0 && Math.floor(clock * 16) % 2 === 0;
     const frame = yardMine(stage, partsNow, turn);
     ctx.save();

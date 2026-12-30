@@ -24392,7 +24392,14 @@ function voyageHud(state) {
   const ship = voyShip(state);
   const next = VOYAGE_SHIPS[voyage.stage + 1] || null;
   return { stage: voyage.stage, name: ship.name, saved: voyage.saved, need: next ? next.need : null, from: ship.need, next: next ? next.name : null, chain: state.t < voyage.chainUntil ? voyage.chain : 0,
-    parts: Object.keys(voyage.parts), leagues: Math.round(voyage.trip / 100) / 10 };
+    parts: Object.keys(voyage.parts), leagues: Math.round(voyage.trip / 100) / 10, phase: voyage.route.phase, cells: voyRouteCells(state) };
+}
+// 뱃길에서 지나온 칸(구간 하나 · 보스 하나가 한 칸). 구간 안에서는 지난 시간만큼 조금씩 는다
+function voyRouteCells(state) {
+  const { route } = state.voyage;
+  if (route.phase === 'leg') return route.cells + Math.min(1, route.t / VOYAGE_LEGS[route.leg].dur) * 0.98;
+  if (route.phase === 'boss') { const boss = state.voyage.boss; return route.cells + (boss && !boss.dead ? 0.5 * (1 - boss.hp / boss.maxHp) : 0.5) + 0.2; }
+  return route.cells;
 }
 function voyageSummary(state) {
   const { voyage } = state;
@@ -26569,9 +26576,9 @@ function hudSnapshot(state) {
     builds: buildCounts(state),
     weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
     // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
-    beacon: beaconSnapshot(state),
+    beacon: state.voyage ? null : beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state),
     voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
@@ -38327,6 +38334,61 @@ function buildVoyageWorld() {
   };
 }
 
+// ── src/render/voyageDeck.js ──
+// v0.35 내 배의 갑판: 주인공과 사람이 서는 자리, 돛대 끝, 노. 판(voyageFx.js)과 장비 카드(voyageCardArt.js)가 함께 쓴다.
+
+
+
+
+// 배 단계마다 hero [앞, 위] · 돛대 끝 [앞, 위] · 태운 사람의 자리 [옆, 앞, 위]
+const VO_DECK = Object.freeze([
+  Object.freeze({ hero: [-4, 5], mast: null, seats: Object.freeze([[-7, -24, 6], [7, -26, 6], [-6, 16, 6], [6, 18, 6]]) }),
+  Object.freeze({ hero: [-14, 8], mast: [14, 84], seats: Object.freeze([[-12, -34, 9], [11, -30, 9], [-13, -8, 9], [14, -12, 9], [0, -46, 11]]) }),
+  Object.freeze({ hero: [-34, 46], mast: [34, 116], seats: Object.freeze([[-26, -56, 26], [25, -58, 26], [-27, -10, 26], [27, -12, 26], [-12, -2, 26], [13, 2, 26], [0, -60, 26], [-22, 12, 26]]) }),
+  Object.freeze({ hero: [-36, 54], mast: [27, 120], seats: Object.freeze([[-13, -76, 20], [13, -76, 20], [0, -80, 20]]) }),
+]);
+// 노: [앞, 뱃전까지의 옆 거리, 길이]
+const VO_OARS = Object.freeze([
+  Object.freeze([[-2, 18, 28]]), null,
+  Object.freeze([[-44, 30, 26], [-22, 32, 27], [0, 33, 27], [22, 33, 26], [42, 30, 24]]),
+  Object.freeze([[-54, 37, 26], [-32, 40, 28], [-10, 40, 28], [12, 40, 28], [34, 38, 27], [54, 33, 24]]),
+]);
+
+// 노를 젓는다. push = 힘차게 젓는 만큼
+function voOars(ctx, stage, x, y, turn, push, clock) {
+  const list = VO_OARS[stage];
+  if (!list) return;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) for (let i = 0; i < list.length; i++) {
+    const [f, s, len] = list[i];
+    const beat = clock * (2.6 + push * 1.6) + i * 0.32;
+    const swing = Math.sin(beat);
+    const lift = Math.cos(beat) > 0 ? 5 : -1;
+    const a = vmPoint(turn, side * (s - 5), f, 10);
+    const b = vmPoint(turn, side * (s + len), f + swing * 15 - 4, lift);
+    for (const [w, color] of [[4.6, PEN_INK], [2.4, '#b57a45']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x + a[0], y + a[1]);
+      ctx.lineTo(x + b[0], y + b[1]);
+      ctx.stroke();
+    }
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    ctx.fillStyle = PEN_INK;
+    ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 7.4, 4.2, ang, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#d9a062';
+    ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 5.6, 2.6, ang, 0, TAU); ctx.fill();
+    if (lift < 0) {
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = '#f2fdfd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1] + 2, 9, 4, 0, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
 // ── src/render/bossArt.js ──
 // v0.27 보스 그림(설계 docs/design/afterlight-v027-embers.md §3). 오너 테스트 #7: "보스몹이 주는 어떤 멋있음 웅장함은 안 느껴지는 듯?"
 // 전 그림은 옆모습 작은 벌레(무당벌레에 뿔)라 크게 늘려도 웅장하지 않았다. 셋 다 정면을 보는 큰 몸으로 새로 그린다.
@@ -42961,6 +43023,46 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
 const VJ_HOOK = Object.freeze([[-12, 8], [-15, 8], [-31, 6], [-34, 4]]); // 작살이 놓인 자리 [s, f](voyageGear.js VG_AT.harpoon)
 const vjAt = { x: 0, y: 0 };
 
+// 신기전 한 발: 오른쪽이 앞. flick = 불꼬리의 일렁임
+function vjRocket(ctx, x, y, a, flick) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = 'rgba(255,120,40,0.85)';
+  ctx.beginPath(); ctx.moveTo(-9, -4.4); ctx.quadraticCurveTo(-22 * flick, -3, -36 * flick, 0); ctx.quadraticCurveTo(-22 * flick, 3, -9, 4.4); ctx.fill();
+  ctx.fillStyle = '#fff0b0';
+  ctx.beginPath(); ctx.moveTo(-9, -2.4); ctx.lineTo(-22 * flick, 0); ctx.lineTo(-9, 2.4); ctx.fill();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = PEN_INK; ctx.lineWidth = 6.4;
+  ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
+  ctx.strokeStyle = '#e8d2a0'; ctx.lineWidth = 2.8;
+  ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
+  ctx.strokeStyle = '#e2503a'; ctx.lineWidth = 4.6;
+  ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(3, 0); ctx.stroke();
+  ctx.fillStyle = '#f4f7fb';
+  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(9, -4.4); ctx.lineTo(9, 4.4); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// 작살과 밧줄. sag = 밧줄이 늘어진 만큼
+function vjHook(ctx, x0, y0, x1, y1, sag) {
+  for (const [w, color] of [[6, PEN_INK], [3, '#e6c88a']]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag, x1, y1);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
+  ctx.beginPath();
+  ctx.moveTo(16, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath();
+  ctx.lineWidth = 5; ctx.strokeStyle = PEN_INK; ctx.stroke();
+  ctx.fillStyle = '#f2f6fb'; ctx.fill();
+  ctx.restore();
+}
+
 function createVoyageGearFx({ ctx, camera, particles, water }) {
   const { splash, scatter, smoke, ring, blast, boom } = water;
   const fires = []; // 용의 불길 한 덩이씩 { x, y, vx, vy, t, d, s }
@@ -43096,22 +43198,7 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
       const x1 = lerp(x0, hook.x, k);
       const y1 = lerp(y0, hook.y - 14, k);
       const taut = hook.hit ? 2 * Math.sin(clock * 60) : 12 * (1 - k);
-      for (const [w, color] of [[6, PEN_INK], [3, '#e6c88a']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + taut, x1, y1);
-        ctx.stroke();
-      }
-      ctx.save();
-      ctx.translate(x1, y1);
-      ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
-      ctx.beginPath();
-      ctx.moveTo(16, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath();
-      ctx.lineWidth = 5; ctx.strokeStyle = PEN_INK; ctx.stroke();
-      ctx.fillStyle = '#f2f6fb'; ctx.fill();
-      ctx.restore();
+      vjHook(ctx, x0, y0, x1, y1, taut);
     }
     // 용의 불길: 먼저 나온(멀리 간) 것부터
     if (fires.length) {
@@ -43152,24 +43239,7 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
     const { voyage } = state;
     for (const shot of voyage.rockets) {
       if (!isOnScreen(camera, shot.x, shot.y, 40)) continue;
-      ctx.save();
-      ctx.translate(shot.x, shot.y - 8);
-      ctx.rotate(shot.a);
-      const flick = 0.75 + 0.45 * Math.sin(clock * 70 + shot.i * 2);
-      ctx.fillStyle = 'rgba(255,120,40,0.85)';
-      ctx.beginPath(); ctx.moveTo(-9, -4.4); ctx.quadraticCurveTo(-22 * flick, -3, -36 * flick, 0); ctx.quadraticCurveTo(-22 * flick, 3, -9, 4.4); ctx.fill();
-      ctx.fillStyle = '#fff0b0';
-      ctx.beginPath(); ctx.moveTo(-9, -2.4); ctx.lineTo(-22 * flick, 0); ctx.lineTo(-9, 2.4); ctx.fill();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = PEN_INK; ctx.lineWidth = 6.4;
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
-      ctx.strokeStyle = '#e8d2a0'; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
-      ctx.strokeStyle = '#e2503a'; ctx.lineWidth = 4.6;
-      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(3, 0); ctx.stroke();
-      ctx.fillStyle = '#f4f7fb';
-      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(9, -4.4); ctx.lineTo(9, 4.4); ctx.closePath(); ctx.fill();
-      ctx.restore();
+      vjRocket(ctx, shot.x, shot.y - 8, shot.a, 0.75 + 0.45 * Math.sin(clock * 70 + shot.i * 2));
     }
     const ball = vqMyBall();
     for (const bomb of voyage.bombs) {
@@ -43213,19 +43283,9 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
 
 
 
+
 const VO_ART = Object.freeze({ raft: 'raft', sloop: 'sloop', powder: 'powder', galley: 'galley', flagship: 'flag' });
 // 주인공이 서는 갑판의 자리 [f, z] · 돛대 끝 [f, z] · 사람이 앉는 자리 [s, f, z]
-const VO_DECK = Object.freeze([
-  Object.freeze({ hero: [-4, 5], mast: null, seats: Object.freeze([[-7, -24, 6], [7, -26, 6], [-6, 16, 6], [6, 18, 6]]) }),
-  Object.freeze({ hero: [-14, 8], mast: [14, 84], seats: Object.freeze([[-12, -34, 9], [11, -30, 9], [-13, -8, 9], [14, -12, 9], [0, -46, 11]]) }),
-  Object.freeze({ hero: [-34, 46], mast: [34, 116], seats: Object.freeze([[-26, -56, 26], [25, -58, 26], [-27, -10, 26], [27, -12, 26], [-12, -2, 26], [13, 2, 26], [0, -60, 26], [-22, 12, 26]]) }),
-  Object.freeze({ hero: [-36, 54], mast: [27, 120], seats: Object.freeze([[-13, -76, 20], [13, -76, 20], [0, -80, 20]]) }),
-]);
-const VO_OARS = Object.freeze([
-  Object.freeze([[-2, 18, 28]]), null,
-  Object.freeze([[-44, 30, 26], [-22, 32, 27], [0, 33, 27], [22, 33, 26], [42, 30, 24]]),
-  Object.freeze([[-54, 37, 26], [-32, 40, 28], [-10, 40, 28], [12, 40, 28], [34, 38, 27], [54, 33, 24]]),
-]);
 const VO_FOE_MAST = Object.freeze({ sloop: [10, 78, 24], galley: [26, 112, 30], flagship: [8, 140, 40] });
 const VO_CREW = Object.freeze({ sloop: Object.freeze([[-6, -26, 9], [7, 28, 10]]), galley: Object.freeze([[-20, -44, 17], [18, 40, 18], [-14, 52, 19]]), flagship: Object.freeze([[-30, 34, 23], [28, 26, 23], [-14, 62, 25], [16, -84, 52]]) });
 const VO_DARK = Object.freeze({ fleet: 0.24, reef: 0.26, graves: 0.36, fog: 0.22, glow: 0.42, whirl: 0.3, storm: 0.42, armada: 0.34, dawn: 0 });
@@ -43891,39 +43951,6 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  function drawOars(stage, x, y, turn, push) {
-    const list = VO_OARS[stage];
-    if (!list) return;
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1]) for (let i = 0; i < list.length; i++) {
-      const [f, s, len] = list[i];
-      const beat = clock * (2.6 + push * 1.6) + i * 0.32;
-      const swing = Math.sin(beat);
-      const lift = Math.cos(beat) > 0 ? 5 : -1;
-      const a = vmPoint(turn, side * (s - 5), f, 10);
-      const b = vmPoint(turn, side * (s + len), f + swing * 15 - 4, lift);
-      for (const [w, color] of [[4.6, PEN_INK], [2.4, '#b57a45']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(x + a[0], y + a[1]);
-        ctx.lineTo(x + b[0], y + b[1]);
-        ctx.stroke();
-      }
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      ctx.fillStyle = PEN_INK;
-      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 7.4, 4.2, ang, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#d9a062';
-      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 5.6, 2.6, ang, 0, TAU); ctx.fill();
-      if (lift < 0) {
-        ctx.globalAlpha = 0.7;
-        ctx.strokeStyle = '#f2fdfd';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1] + 2, 9, 4, 0, 0, TAU); ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
   const bowAt = { x: 0, y: 0, k: 1 };
   // 내 배. hero(x, y) = 갑판 위에 주인공을 그린다
   function drawSail(state, hero) {
@@ -43940,7 +43967,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const x = player.x + shake + kickX * kick * 4;
     const y = player.y + bob + kickY * kick * 3;
     const roll = Math.sin(clock * 1.25) * 0.014 * heave + voyage.lean * 0.05 + shake * 0.012;
-    drawOars(stage, x, y, turn, rush + voyage.stick * 0.6);
+    voOars(ctx, stage, x, y, turn, rush + voyage.stick * 0.6, clock);
     const blink = player.inv > 0 && player.hurt > 0 && Math.floor(clock * 16) % 2 === 0;
     const frame = yardMine(stage, partsNow, turn);
     ctx.save();
@@ -82038,6 +82065,21 @@ const PIC = {
   'em-guard': [['#8adcf8', picE(12, 12, 10)], ['+#d6f6ff', picE(12, 12, 8.4)], ['#ffc83e', 'M12 6.200c1.800 1.300 3.600 1.900 5.400 2-.1 5-1.700 8.200-5.400 10-3.700-1.800-5.300-5-5.400-10 1.800-.1 3.600-.7 5.400-2Z'], ['+#fff0b0', 'M12 7.800c1.300.9 2.600 1.300 3.900 1.500-.2 3.600-1.300 5.900-3.900 7.300Z'], ['+#ffffff', 'M4.600 9.400a8 8 0 0 1 4-4.600', 1.800]],
   'em-swirl': [['#2f86c0', picE(12, 12.600, 10.200, 9.200)], ['+#8fe2ff', 'M12.300 12.700c.9-1.500 3.200-.6 3 1.200-.3 2.600-3.900 3.400-5.900 1.600-2.700-2.400-1.700-7.100 2-8.400 4.500-1.600 9 1.800 8.700 6.600', 2.600], ['+#ffffff', 'M3.800 13.400c-.4-4.600 2.800-8 6.800-8.900M17.800 18.200c-1.500 1.500-3.600 2.300-5.800 2.200', 1.700], ['+#174f7a', picE(12.200, 13.200, 1.500)]],
   'em-pearl': [['#c9962e', 'M3.400 3.600c.4 8.400 3.900 12.400 8.600 12.400s8.200-4 8.600-12.400', 1.700], ['#f4d3dc', picE(3.700, 6.200, 2.100)], ['#f4d3dc', picE(5.700, 11.200, 2.300)], ['#f4d3dc', picE(20.300, 6.200, 2.100)], ['#f4d3dc', picE(18.300, 11.200, 2.300)], ['#fff2ec', picE(12, 17, 4.700)], ['+#e8b8cc', 'M8.200 18.800c1.800 2.600 5.800 2.600 7.600 0-1 3.600-6.600 3.600-7.600 0Z'], ['+#ffffff', picE(10.500, 15.500, 1.500)]],
+  // v0.35 내 배 네 단계: 나룻배 · 돛단배 · 판옥선 · 거북선
+  'ship-skiff': [['#8a5a38', 'M19.600 5.200 9 17', 2], ['#d8a066', 'M21.800 2.600 17 6.200l2 2.200Z'], ['#a8683a', 'M1.600 13h20.800c-.6 4.600-3.600 7.400-7.800 7.400H9.400c-4.200 0-7.200-2.800-7.800-7.400Z'], ['+#d8a066', 'M3 14.800h18', 1.900], ['+#7a4a2c', 'M5.400 17.800h13.200', 1.300]],
+  'ship-sail': [['#8a5a38', 'M11.600 1.600v16', 1.900], ['#fff0d4', 'M13.200 2.600c5.800 1.600 7 8 3.400 12-1.600.6-3 .6-4.200.4 1.600-3.800 1.800-8 .8-12.400Z'], ['#ffd9a8', 'M10 5.200c.4 3.600-.2 6.800-1.400 9.600-1.600 0-3.200-.2-4.600-.8 2.800-2.200 4.800-5.200 6-8.800Z'], ['+#e2604e', 'M14.600 9.600c1.400.2 2.800 0 3.800-.4', 1.800], ['#a8683a', 'M1.400 16h21.200c-1 3.800-3.600 6-7.200 6H8.600c-3.600 0-6.200-2.200-7.200-6Z'], ['+#d8a066', 'M2.800 17.600h18.400', 1.600]],
+  'ship-panok': [['#8a5a38', 'M7 1.600v9', 1.700], ['#e2604e', 'M7.600 1.400c2 1.400 3.600 0 6 1v4.200c-2.400-1-4 .4-6-1Z'], ['#4fa862', 'M12.400 8.600 14.600 5.400h5l2 3.200Z'], ['#fff0d4', 'M14 8.600h6v3.400h-6Z'], ['#c98a4e', 'M2.800 11.400h18.800v4.200H2.800Z'], ['+#7a4a2c', 'M6 12.600v2M9.600 12.600v2M13.200 12.600v2M16.800 12.600v2', 1.500], ['#a8683a', 'M1 15.400h22c-.8 4-3.400 6.800-7 6.800H8c-3.600 0-6.200-2.800-7-6.800Z'], ['+#d8a066', 'M2.600 17h18.800', 1.600], ['+#3a4158', `${picE(7.400, 19.600, 1)}${picE(12, 19.600, 1)}${picE(16.600, 19.600, 1)}`]],
+  'ship-turtle': [['#2f9a78', 'M4.400 13.400c-2-.6-3-2.200-2.800-4.400L.6 6.600l3-.2c1.600-1.200 4-.6 4.600 1.400l.6 4.600Z'], ['+#ffe08a', picE(4, 8.200, 0.900)], ['#ff7a2e', 'M1.400 10.200c-1 .4-1.400 1.400-1 2.600 1 0 2-.2 2.600-1.200Z'], ['#3f8f6c', 'M5.600 15.400C6.200 9 10 5.200 14.400 5.200s7.800 3.800 8.400 10.200Z'], ['+#7cc79a', 'M8.200 13.600c.8-3.800 3-6.200 6.200-6.200s5.200 2.400 6 6.200Z'], ['+#2c6a50', 'M12 8.200v5.400M17 8.200v5.400M9.200 11h10.600', 1.200], ['#f0f4fa', 'M9.800 6.800 8.800 3l3 2.400ZM14 5.200l.4-4 1.800 3.800ZM18.600 6.600l2-3.200.2 4.600Z'], ['#a8683a', 'M3.200 15h19.600c-.8 4.200-3.200 7-6.800 7H9.600c-3.400 0-5.800-2.800-6.400-7Z'], ['+#d8a066', 'M4.600 16.600h17', 1.500], ['+#3a4158', `${picE(9, 19.400, 1)}${picE(13, 19.400, 1)}${picE(17, 19.400, 1)}`]],
+  // v0.35 배에 다는 장비: 천자총통 · 신기전 · 철갑 가시 · 용머리 · 작살 · 전투북 · 비격진천뢰 · 방패판 · 쌍돛
+  'em-cannon': [['#8a4a2c', 'M2.6 21.4 5.4 14.8h8.4l3 6.6Z'], ['#5b6480', 'M3.4 11.8 14.6 3.4l5.2 6.8L8.4 18.4a4.6 4.6 0 0 1-5-6.6Z'], ['+#8f9ab8', 'M5.8 11.6 15 4.8', 1.9], ['#3a4158', 'M13.8 2.8 16.4 1l6 8-2.6 1.8Z'], ['+#ffc83e', 'M8.6 8.2l4.9 6.4', 1.7], ['#ffc83e', picE(8.4, 20.2, 2.5)], ['+#7a4a12', picE(8.4, 20.2, 0.9)]],
+  'em-rockets': [['#ff9a2e', 'M4.6 17 2 22.4M9.8 17.8 9 22.6M15 17l1.4 5.2', 2.6], ['#e8d2a0', 'M5 17.4 8.400 6.400M10 18 12 5.600M14.800 17.400 15.800 7', 2], ['#e2503a', 'M5.600 15.200 7.600 8.800M10.500 15 11.500 8.600M15.100 14.600 15.600 9.200', 3], ['#f4f7fb', 'M9.900 1.200 11 7 6.600 5.600ZM13.200.4 14.600 6.400 10.200 5.800ZM17.200 2 18.200 7.800 13.600 7.200Z'], ['+#ffe08a', picStar(20.400, 13.600, 2.400, 0.900, 4)]],
+  'em-thorns': [['#f0f4fa', 'M5.600 12 1 6.400l7 2.400ZM9 7 8.600.8l4 5.400ZM15 7l4.600-4.800-1.800 6.600ZM18.400 12 23.400 10.800l-4.600 4.400Z'], ['#3f8f6c', 'M2.400 19.800c0-7.200 4-12.600 9.600-12.600s9.600 5.400 9.600 12.600Z'], ['+#7cc79a', 'M5 17.800c.4-4.600 3-8.200 7-8.200s6.600 3.600 7 8.200Z'], ['+#2c6a50', 'M8.600 10.600v7M15.400 10.600v7M5.400 14.400h13.200', 1.400], ['#8a5a38', 'M1.600 19.400h20.800v2.800H1.600Z']],
+  'em-dragon': [['#ff7a2e', 'M1.400 15.400c2.600-.6 3.600-2.400 6.200-2.200l2.600 5.600c-3.400 3-6.400 1-8.800 2.800 1-1.800.4-4 0-6.200Z'], ['+#ffe08a', 'M3.800 17c1.600-.4 2.800-1 4.200-1l1.200 2.400c-2 1.200-3.600.6-5.400 1Z'], ['#ffc83e', 'M15.400 5.400 14 .8l4 3.200ZM19 6.800l3.200-4 .4 5.200Z'], ['#2f9a78', 'M22.400 22V11.400c0-4.400-3.200-7.200-7.400-6.800-3 .3-4.600 2-5.800 3.800l-3.600 2.200c-1 .8-.8 2.400.6 2.800l5 .8-3 2.200c.6 1.600 2.400 2.400 4.400 2.200V22Z'], ['+#7ad8a8', 'M20.400 20.600v-9c0-3-2-5-5-4.800', 1.700], ['+#fff6cf', picE(13.800, 9.600, 1.700)], ['+#150c1d', picE(13.400, 9.800, 0.800)]],
+  'em-harpoon': [['#c98a4e', 'M8.600 15.400C4.600 15 1.600 17 2.600 19.600s5.200 2.800 7.400.8 1.600-5.200-1.400-5-4 3-2 4', 1.900], ['#8a5a38', 'M8.800 15.200 16.400 7.600', 2.800], ['#dfe6f2', 'M22.400 1.600 20.200 12.200l-3.400-2.800-3.600 1.800 1.800-3.800-2.800-3.200Z'], ['+#ffffff', 'M20.800 3.200 15.600 4.800l1.600 1.800Z']],
+  'em-drum': [['#e8d2a0', 'M3.200 2.200 9.800 8.400M20.800 2.200l-6.600 6.200', 2], ['#e2503a', picE(3.200, 2.400, 2.100)], ['#e2503a', picE(20.800, 2.400, 2.100)], ['#c2352e', 'M3 11.600v6.200c0 2.600 4 4.600 9 4.600s9-2 9-4.600v-6.200Z'], ['+#ffc83e', 'M4.200 15.400c1.600 1.600 4.400 2.400 7.800 2.400s6.200-.8 7.800-2.400', 1.700], ['#fff0d4', picE(12, 11.400, 9, 4.200)], ['+#e2503a', 'M12 8.600c2.600 0 4.400 1.200 4.400 2.800S14.600 14.200 12 14.200c1.600-.4 1.600-2.200 0-2.800s-1.600-2.400 0-2.800Z'], ['+#2f6fc0', 'M12 8.600c-2.600 0-4.400 1.200-4.400 2.800s1.800 2.800 4.400 2.800c1.600-.4 1.600-2.200 0-2.800s-1.600-2.400 0-2.800Z']],
+  'em-bombs': [['#ff9a2e', 'M9 6.200C9 3.600 11 2.400 13.200 3.200', 1.800], ['#4b5266', picE(8.600, 13, 6.800)], ['+#8f9ab8', picE(6.600, 10.800, 2.100, 1.500)], ['#4b5266', picE(17.400, 17.400, 4.600)], ['+#8f9ab8', picE(16.200, 15.900, 1.400, 1)], ['#ffc83e', picStar(15.400, 4, 3.300, 1.300, 6)], ['+#fff6cf', picE(15.400, 4, 1.100)], ['#ffc83e', picStar(20.200, 11.200, 2.200, 0.900, 5)]],
+  'em-plates': [['#8a5a38', picE(12, 12, 10.200)], ['+#d8a066', picE(12, 12, 8.600)], ['+#c2352e', picE(12, 12, 6.400)], ['+#ffc83e', picE(12, 12, 4.300)], ['+#8a2f2a', picE(12, 12, 2.500)], ['+#fff0b0', 'M5 9.200a7.800 7.800 0 0 1 4.200-4.400', 1.800], ['+#ffe08a', `${picE(12, 3.100, 0.900)}${picE(12, 20.900, 0.900)}${picE(3.100, 12, 0.900)}${picE(20.900, 12, 0.900)}`]],
+  'em-sails': [['#8a5a38', 'M7.600 2v16M16.800 5v13', 1.900], ['#fff0d4', 'M8.800 2.600c5.200 1 5.600 8 1 12.600-2.600.4-5.800.2-7.800-.8 3.400-3 5.600-7 6.800-11.800Z'], ['+#e2604e', 'M4.800 11.600c2.400.8 4.800.8 6.800.2', 1.700], ['#ffd9a8', 'M17.600 5.600c4 1 4.800 6 1.400 9.600-1.800.4-3.600.2-5 0 2-2.600 3.200-6 3.600-9.600Z'], ['#a8683a', 'M1.800 17.600h20.400l-3 4.600H5.200Z'], ['+#d8a066', 'M4.400 19h15.200', 1.400]],
   // 이야기책 · 기록장(시작 화면)
   story: [['#e8d2a4', 'M2.2 5.2c3.6-1.3 7-1.2 9.8.6 2.8-1.8 6.2-1.9 9.8-.6v14c-3.6-1.2-7-1-9.8.8-2.8-1.8-6.2-2-9.8-.8Z'], ['+#fff6dc', 'M3.9 6.7c2.7-.8 4.9-.5 7.1.7v10.7c-2.2-1-4.5-1.2-7.1-.6ZM20.1 6.7c-2.7-.8-4.9-.5-7.1.7v10.7c2.2-1 4.5-1.2 7.1-.6Z'], ['+#c8743a', 'M5.9 10h3.3M5.9 13h3.3M14.8 10h3.3M14.8 13h3.3', 1.3]],
   record: [['#c98a4e', picR(4, 3.6, 16, 17.8, 2)], ['+#fff6dc', picR(6.2, 6.2, 11.6, 13, 1)], ['+#4fb98a', 'M8.4 10.2l1.2 1.2 2-2.4M8.4 15l1.2 1.2 2-2.4', 1.5], ['+#a5907a', 'M13.6 10.6h2.6M13.6 15.4h2.6', 1.5], ['#b9c2d8', picR(8.6, 1.9, 6.8, 3.5, 1.1)]],
@@ -85537,10 +85579,411 @@ function uiEmberAlert(n) {
   return { key: `ember:${n}`, text: `등대 불을 되찾았습니다! (${n}/${UI_EMBER_TOTAL})`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
 }
 
+// ── src/render/voyageCardArt.js ──
+// v0.35 배의 장비를 고르는 카드의 움직이는 그림(창 ui/emberCards.js). 능력 그림(emberArt.js)처럼 따로 그린 그림이 아니라,
+// 판에서 보는 그대로의 배에 그 장비를 달고 실제 크기의 바다 한 칸에서 한 번 써 보인다: 고르면 배가 이렇게 바뀐다.
+//   지금까지 단 장비도 함께 실려 있다. 움직임은 모두 시각 t만으로 정해진다(판의 상태를 읽지 않는다).
+
+
+
+
+
+
+
+
+
+
+
+const VC_SIDE = Object.freeze([176, 208, 244, 264]); // 카드 한 변이 비추는 바다의 폭(배가 커질수록 넓게)
+let vcSea = null;
+const vcRand = (i, k = 1) => { const v = Math.sin(i * 73.1 + k * 19.7) * 8317.3; return v - Math.floor(v); };
+const vcIn = (t, from, dur) => clamp((t - from) / dur, 0, 1);
+
+// 한 장면이 쓰는 붓. W = 폭, 배와 적과 터짐을 판과 같은 그림으로 놓는다
+function vcBrush(g, t, { stage, parts, char, clock }) {
+  const W = VC_SIDE[stage];
+  const ship = VOYAGE_SHIPS[stage];
+  const deck = VO_DECK[stage];
+  const key = [...parts].sort().join(','); // 판의 창고(voyageBake.js)와 같은 열쇠: 고른 뒤 그대로 쓴다
+  const spot = (x, y, turn, s, f, z = 0) => { const [a, b] = vmPoint(turn, s, f, z); return [x + a, y + b]; };
+  return {
+    g, t, W, stage, ship, spot,
+    sea(speed) {
+      vcSea = vcSea || createSea();
+      vcSea.draw(g, { x: W / 2, y: W / 2, viewW: W, viewH: W }, { tone: 'fleet', flow: clock * speed + 300, clock });
+    },
+    // 지나온 물길: at(age) = 그만큼 전의 배 자리
+    wake(at, speed, n = 7) {
+      for (let i = n; i >= 1; i--) {
+        const age = i * 0.13;
+        const [x, y, turn] = at(t - age);
+        const [bx, by] = spot(x, y, turn, 0, -ship.back);
+        const r = ship.half * (0.9 + i * 0.1);
+        g.globalAlpha = 0.72 * (1 - i / (n + 1));
+        g.drawImage(vqLace(i + Math.floor(t * 6)), bx - r, by + speed * age - r * 0.75, r * 2, r * 1.5);
+      }
+      g.globalAlpha = 1;
+    },
+    mine(x, y, turn, { rush = 0, white = 0 } = {}) {
+      voOars(g, stage, x, y, turn, 0.4 + rush, t);
+      const frame = yardMine(stage, key, turn);
+      g.save();
+      g.translate(x, y + Math.sin(t * 1.9) * 1.4);
+      g.rotate(frame.rest);
+      g.scale(1 - rush * 0.03, 1 + rush * 0.045);
+      g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+      if (white > 0.02) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = white;
+        g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+      }
+      g.restore();
+      const [hx, hy] = spot(x, y, turn, 0, deck.hero[0], deck.hero[1]);
+      eaHero(g, char, hx, hy, 0.94, t);
+    },
+    foe(x, y, turn, { cracked = false, white = 0, alpha = 1, scale = 0.92 } = {}) {
+      if (alpha <= 0.02) return;
+      if (cracked) eaGlow(g, '#ffc84a', x, y, 78 * scale, alpha * 0.9);
+      const frame = yardFoe('sloop', 'pirate', cracked, turn);
+      g.save();
+      g.translate(x, y + Math.sin(t * 1.7 + x) * 1.4);
+      g.rotate(frame.rest);
+      g.scale(scale, scale);
+      g.globalAlpha = alpha;
+      g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+      if (white > 0.02) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = white * alpha;
+        g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+      }
+      g.restore();
+      g.globalAlpha = 1;
+    },
+    blast(x, y, r, from, color = 'fire', dur = 0.5) {
+      const k = (t - from) / dur;
+      if (k > 0 && k < 1) vxBlast(g, x, y, r, k, color, 0.34, x);
+    },
+    splash(x, y, s, from) {
+      const k = (t - from) / 0.6;
+      if (k > 0 && k < 1) g.drawImage(vqSplash(Math.floor(k * VQ_SPLASH)), x - 48 * s, y - 86 * s, 96 * s, 120 * s);
+    },
+    scraps(x, y, from, n = 11, power = 1) {
+      const k = (t - from) / 0.85;
+      if (k <= 0 || k >= 1) return;
+      for (let i = 0; i < n; i++) {
+        const a = vcRand(i, 3) * TAU;
+        const d = easeOutCubic(k) * (34 + vcRand(i, 4) * 62) * power;
+        g.save();
+        g.translate(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.72 - Math.sin(k * Math.PI) * (26 + vcRand(i, 5) * 34));
+        g.rotate(a + k * (vcRand(i, 6) - 0.5) * 16);
+        g.globalAlpha = Math.min(1, (1 - k) * 2.4);
+        g.drawImage(vqScrap(i % 5), -20, -10, 40, 20);
+        g.restore();
+      }
+    },
+    ring(x, y, r0, r1, from, dur, color, w) {
+      const k = (t - from) / dur;
+      if (k <= 0 || k >= 1) return;
+      g.globalAlpha = 1 - k;
+      g.strokeStyle = color;
+      g.lineWidth = w * (1 - k * 0.7);
+      g.beginPath(); g.ellipse(x, y, lerp(r0, r1, easeOutCubic(k)), lerp(r0, r1, easeOutCubic(k)) * 0.82, 0, 0, TAU); g.stroke();
+      g.globalAlpha = 1;
+    },
+  };
+}
+// 배의 방향 h로 d만큼 나아간 자리
+const vcAhead = (x, y, h, d) => [x + Math.sin(h) * d, y - Math.cos(h) * d * 0.86];
+
+// 장면마다 한 바퀴의 길이(초)와 그리는 법. b = 붓, t는 한 바퀴 안의 시각
+const VC_SCENES = Object.freeze({
+  cannon: { loop: 2.4, still: 0.72, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0.72;
+    const kick = t > 0.45 ? Math.exp(-(t - 0.45) * 6) * 9 : 0;
+    const [x, y] = [W * 0.31 - Math.sin(h) * kick, W * 0.7 + Math.cos(h) * kick];
+    b.wake(() => [x, y, h], 62);
+    const shots = [[0.6, 0.58], [0.86, 0.8]].map(([k, at]) => ({ p: vcAhead(x, y, h, W * k), hit: at }));
+    const back = vcIn(t, 2.05, 0.3);
+    for (const { p, hit } of shots) b.foe(p[0], p[1] + (t > hit ? (t - hit) * 10 : 0), h + 1.7, { cracked: t > hit && back < 0.5, white: t > hit ? Math.max(0, 1 - (t - hit) / 0.16) : 0, alpha: t > 2.05 ? Math.abs(1 - back * 2) : 1 });
+    b.mine(x, y, h);
+    const [mx, my] = vcAhead(x, y, h, ship.bow * 0.92);
+    b.blast(mx, my - 10, 46, 0.45, 'fire', 0.4);
+    if (t > 0.45 && t < 1.4) {
+      const d = ship.bow + (t - 0.45) * 460;
+      const [px, py] = vcAhead(x, y, h, d);
+      g.strokeStyle = 'rgba(255,214,140,0.5)';
+      g.lineWidth = 16;
+      g.lineCap = 'round';
+      const [qx, qy] = vcAhead(x, y, h, Math.max(ship.bow, d - 60));
+      g.beginPath(); g.moveTo(qx, qy - 8); g.lineTo(px, py - 8); g.stroke();
+      g.drawImage(vqMyBall(), px - 29, py - 37, 58, 58);
+    }
+    for (const { p, hit } of shots) { b.blast(p[0], p[1] - 8, 52, hit, 'gold', 0.4); b.scraps(p[0], p[1], hit, 7, 0.8); }
+  } },
+  rockets: { loop: 2.5, still: 0.92, draw(b, t) {
+    const { g, W } = b;
+    const h = 0.16;
+    const [x, y] = [W * 0.46, W * 0.74];
+    b.wake(() => [x, y, h], 62);
+    const aims = [[0.2, 0.17], [0.78, 0.2]].map(([u, v]) => [W * u, W * v]);
+    const landed = side => t > 1.12 + side * 0.03;
+    const back = vcIn(t, 2.15, 0.3);
+    aims.forEach(([ax, ay], i) => b.foe(ax, ay, i ? 3.6 : 2.7, { cracked: landed(i) && back < 0.5, white: t > 1 && t < 1.5 ? 0.5 + 0.5 * Math.sin(t * 60) : 0, alpha: t > 2.15 ? Math.abs(1 - back * 2) : 1 }));
+    b.mine(x, y, h);
+    const [sx, sy] = b.spot(x, y, h, -10, -12, 40);
+    for (let i = 0; i < 12; i++) {
+      const from = 0.3 + i * 0.045;
+      const k = (t - from) / 0.72;
+      const [ax, ay] = aims[i % 2];
+      const ex = ax + (vcRand(i, 1) - 0.5) * 46;
+      const ey = ay + (vcRand(i, 2) - 0.5) * 34;
+      if (k >= 1) { b.blast(ex, ey - 4, 36, from + 0.72, 'fire', 0.36); continue; }
+      if (k <= 0) continue;
+      const e = k * k * 0.55 + k * 0.45;
+      const cx = sx + ((i % 6) - 2.5) * W * 0.17;
+      const cy = sy - W * 0.34;
+      const at = q => [(1 - q) ** 2 * sx + 2 * (1 - q) * q * cx + q * q * ex, (1 - q) ** 2 * sy + 2 * (1 - q) * q * cy + q * q * ey];
+      const [px, py] = at(e);
+      const [nx, ny] = at(e + 0.02);
+      vjRocket(g, px, py, Math.atan2(ny - py, nx - px), 0.8 + 0.3 * Math.sin(t * 60 + i));
+    }
+  } },
+  thorns: { loop: 2.4, still: 0.66, draw(b, t) {
+    const { W, ship } = b;
+    const h = 0.62;
+    const hit = 0.62;
+    const go = easeOutCubic(vcIn(t, 0.38, 0.24)) - easeOutCubic(vcIn(t, 1.3, 0.9));
+    const reach = W * 0.24;
+    const at = q => { void q; return vcAhead(W * 0.3, W * 0.76, h, reach * go); };
+    const [x, y] = at(t);
+    b.wake(q => [...at(q), h], 62);
+    const [ex, ey] = vcAhead(W * 0.3, W * 0.76, h, reach + ship.bow + 26);
+    const back = vcIn(t, 1.9, 0.4);
+    if (t < hit) b.foe(ex, ey, h + 1.75);
+    else b.foe(ex, ey, h + 1.75, { alpha: back });
+    b.mine(x, y, h, { rush: t > 0.38 && t < 0.8 ? 1 : 0 });
+    b.ring(ex, ey, 18, 104, hit, 0.5, '#ffffff', 12);
+    b.blast(ex, ey - 6, 70, hit, 'light', 0.5);
+    b.scraps(ex, ey, hit, 15, 1.15);
+    for (let i = 0; i < 4; i++) b.splash(ex + Math.cos(i * 1.7) * 46, ey + 12 + Math.sin(i * 1.7) * 24, 0.8, hit + 0.03 * i);
+  } },
+  dragon: { loop: 2.4, still: 1.1, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0.7;
+    const [x, y] = [W * 0.3, W * 0.72];
+    b.wake(() => [x, y, h], 62);
+    const [ex, ey] = vcAhead(x, y, h, ship.bow + W * 0.36);
+    const back = vcIn(t, 2.1, 0.3);
+    const on = t > 0.15 && t < 1.95;
+    b.foe(ex, ey, h + 2.5, { cracked: t > 1.15 && back < 0.5, white: on && t > 0.4 ? 0.28 + 0.28 * Math.sin(t * 34) : 0, alpha: t > 2.1 ? Math.abs(1 - back * 2) : 1 });
+    b.mine(x, y, h);
+    const [mx, my] = vcAhead(x, y, h, ship.bow + 12);
+    if (on) eaGlow(g, '#ff8a3a', ...vcAhead(x, y, h, ship.bow + 70), 96, 0.9);
+    for (let i = 0; i < 26; i++) {
+      const life = 0.52;
+      const born = Math.floor((t - 0.15) / life - i / 26) * life + (i / 26) * life + 0.15;
+      const k = (t - born) / life;
+      if (k < 0 || k >= 1 || born < 0.1 || born > 1.8) continue;
+      const a = h - Math.PI / 2 + (vcRand(i + Math.floor(born * 9), 5) + vcRand(i, 7) - 1) * 0.4;
+      const d = (1 - Math.exp(-2.2 * k)) * W * 0.56;
+      const r = (8 + 27 * k ** 0.8) * (0.85 + vcRand(i, 9) * 0.35);
+      g.save();
+      g.translate(mx + Math.cos(a) * d, my - 14 + Math.sin(a) * d * 0.86);
+      g.rotate(i + t * 3);
+      g.globalAlpha = k > 0.72 ? (1 - k) / 0.28 : 1;
+      g.drawImage(vqFireball(Math.floor(k * 5)), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  } },
+  harpoon: { loop: 2.8, still: 0.86, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0.6;
+    const pull = easeOutCubic(vcIn(t, 0.62, 0.6));
+    const ram = 1.62;
+    const go = easeOutCubic(vcIn(t, 1.45, 0.18)) - easeOutCubic(vcIn(t, 2.0, 0.6));
+    const at = () => vcAhead(W * 0.28, W * 0.76, h, W * 0.1 * go);
+    const [x, y] = at();
+    b.wake(() => [x, y, h], 62);
+    const far = vcAhead(W * 0.28, W * 0.76, h, W * 0.8);
+    const near = vcAhead(W * 0.28, W * 0.76, h, W * 0.1 + ship.bow + 22);
+    const ex = lerp(far[0], near[0], pull);
+    const ey = lerp(far[1], near[1], pull);
+    const back = vcIn(t, 2.35, 0.4);
+    if (t < ram) b.foe(ex, ey, h + lerp(1.8, 1.2, pull), { cracked: t > 0.66, white: t > 0.5 ? Math.max(0, 1 - (t - 0.5) / 0.14) : 0 });
+    else b.foe(far[0], far[1], h + 1.8, { alpha: back });
+    b.mine(x, y, h, { rush: t > 1.45 && t < 1.8 ? 1 : 0 });
+    if (t > 0.34 && t < 1.4) {
+      const k = vcIn(t, 0.34, 0.16);
+      const [x0, y0] = b.spot(x, y, h, -15, 6, 26);
+      vjHook(g, x0, y0, lerp(x0, ex, k), lerp(y0, ey - 12, k), pull > 0 ? 2 * Math.sin(t * 60) : 12 * (1 - k));
+    }
+    b.blast(near[0], near[1] - 6, 66, ram, 'gold', 0.5);
+    b.scraps(near[0], near[1], ram, 13);
+  } },
+  drum: { loop: 2.6, still: 1.2, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0;
+    const [x, y] = [W * 0.5, W * 0.72];
+    const on = 0.8;
+    b.wake(() => [x, y, h], 62);
+    if (t > on) for (let i = 0; i < 2; i++) {
+      const k = ((t - on) / 0.44 + i * 0.5) % 1;
+      const r = ship.half + 14 + k * W * 0.34;
+      g.globalAlpha = (1 - k) * 0.85 * Math.min(1, (2.6 - t) * 4);
+      g.strokeStyle = i ? '#ff8a4a' : '#ffd36a';
+      g.lineWidth = 8 * (1 - k) + 1.5;
+      g.beginPath(); g.ellipse(x, y + 6, r, r * 0.8, 0, 0, TAU); g.stroke();
+    }
+    g.globalAlpha = 1;
+    b.mine(x, y, h, { white: t > on ? 0.16 * Math.exp(-((t - on) % 0.22) * 14) : 0 });
+    // 빨라지는 탄: 북이 울리기 전에는 드문드문, 울린 뒤에는 쏟아진다
+    const shots = [];
+    for (let at = 0.1; at < on; at += 0.36) shots.push(at);
+    for (let at = on; at < 2.5; at += 0.09) shots.push(at);
+    shots.forEach((from, i) => {
+      const k = (t - from) / 0.5;
+      if (k <= 0 || k >= 1) return;
+      const a = -Math.PI / 2 + (from < on ? 0 : (((i * 7) % 5) - 2) * 0.24);
+      const [hx, hy] = b.spot(x, y, h, 0, VO_DECK[b.stage].hero[0], VO_DECK[b.stage].hero[1] + 30);
+      const d = k * W * 0.86;
+      const px = hx + Math.cos(a) * d;
+      const py = hy + Math.sin(a) * d;
+      g.lineCap = 'round';
+      for (const [w, color] of [[8, 'rgba(255,170,60,0.55)'], [4, '#fff3bd']]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(px, py); g.lineTo(px - Math.cos(a) * 17, py - Math.sin(a) * 17); g.stroke(); }
+    });
+  } },
+  bombs: { loop: 2.6, still: 0.9, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0.3;
+    const hit = 0.56;
+    const go = easeOutCubic(vcIn(t, 0.36, 0.2)) - easeOutCubic(vcIn(t, 1.6, 0.8));
+    const [x, y] = vcAhead(W * 0.38, W * 0.82, h, W * 0.13 * go);
+    b.wake(() => [x, y, h], 62);
+    const [ex, ey] = vcAhead(W * 0.38, W * 0.82, h, W * 0.13 + ship.bow + 20);
+    const back = vcIn(t, 2.15, 0.35);
+    b.foe(ex, ey, h + 1.7, { cracked: true, alpha: t < hit ? 1 : back });
+    b.mine(x, y, h, { rush: t > 0.36 && t < 0.75 ? 1 : 0 });
+    b.blast(ex, ey - 6, 60, hit, 'gold', 0.45);
+    b.scraps(ex, ey, hit, 11);
+    [[0.13, 0.3], [0.5, 0.1], [0.89, 0.36]].forEach(([u, v], i) => {
+      const land = hit + 0.62 + i * 0.09;
+      const k = vcIn(t, hit, land - hit);
+      const bx = lerp(ex, W * u, k);
+      const by = lerp(ey, W * v, k);
+      if (k > 0 && k < 1) {
+        g.save();
+        g.translate(bx, by - Math.sin(k * Math.PI) * 56);
+        g.rotate(t * 10 + i);
+        g.drawImage(vqMyBall(), -20, -20, 40, 40);
+        g.fillStyle = Math.sin(t * 50) > 0 ? '#fff2b0' : '#ff9a3a';
+        g.beginPath(); g.arc(10, -8, 4.4, 0, TAU); g.fill();
+        g.restore();
+      }
+      b.blast(W * u, W * v, 66, land, 'fire', 0.55);
+    });
+  } },
+  plates: { loop: 2.4, still: 0.74, draw(b, t) {
+    const { g, W, ship } = b;
+    const h = 0.12;
+    const [x, y] = [W * 0.4, W * 0.7];
+    b.wake(() => [x, y, h], 62);
+    b.mine(x, y, h);
+    const reach = ship.half + 26;
+    [[0.7, -0.72], [1.3, -0.28], [1.9, -1.1]].forEach(([at, a], i) => {
+      const [cx, cy] = [x + Math.cos(a) * reach, y - 8 + Math.sin(a) * reach];
+      const k = (t - at) / 0.32;
+      if (k < 0) {
+        const d = (at - t) * W * 0.95;
+        if (d < W) g.drawImage(vqHotBall(), cx + Math.cos(a) * d - 20, cy + Math.sin(a) * d - 20, 40, 40);
+        return;
+      }
+      if (k >= 1) return;
+      g.globalAlpha = 1 - k;
+      for (const [w, color] of [[12 * (1 - k) + 3, 'rgba(214,60,44,0.9)'], [5, '#ffe9b0']]) {
+        g.strokeStyle = color;
+        g.lineWidth = w;
+        g.beginPath(); g.arc(x, y - 8, reach + 16 * k, a - 0.62, a + 0.62); g.stroke();
+      }
+      for (let j = 0; j < 7; j++) { const q = a + (vcRand(j, i) - 0.5) * 1.8; const d = k * (18 + vcRand(j, i + 4) * 34); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(cx + Math.cos(q) * d, cy + Math.sin(q) * d, 2.8 * (1 - k * 0.5), 0, TAU); g.fill(); }
+      g.globalAlpha = 1;
+    });
+    // 하트 둘
+    for (let i = 0; i < 2; i++) { const pop = vcIn(t, 0.1 + i * 0.14, 0.22); const s = W * 0.044 * (pop < 1 ? 1.4 * Math.sin(pop * 2.2) : 1 + 0.06 * Math.sin(t * 5 + i)); if (pop > 0) eaHeart(g, W * (0.11 + i * 0.14), W * 0.13, s); }
+  } },
+  sails: { loop: 2.6, still: 0.5, draw(b, t) {
+    const { g, W } = b;
+    const at = q => { const p = (q / 2.6) * TAU; return [W * (0.5 + 0.2 * Math.sin(p)), W * 0.62, Math.cos(p) * 0.5]; };
+    const [x, y, h] = at(t);
+    b.wake(at, 250, 9);
+    b.mine(x, y, h, { rush: 0.5 });
+    g.lineCap = 'round';
+    g.strokeStyle = '#f2fdff';
+    for (let i = 0; i < 15; i++) {
+      const k = (t * (1.3 + vcRand(i, 2) * 0.7) + vcRand(i, 3)) % 1;
+      const px = W * vcRand(i, 1);
+      g.globalAlpha = 0.5 * Math.sin(k * Math.PI);
+      g.lineWidth = 1.6 + vcRand(i, 4) * 1.6;
+      g.beginPath(); g.moveTo(px, k * W * 1.25 - W * 0.15); g.lineTo(px, k * W * 1.25 - W * 0.15 + W * 0.17); g.stroke();
+    }
+    g.globalAlpha = 1;
+  } },
+});
+
+const vcHas = id => Boolean(VC_SCENES[id]);
+// (0, 0)~(size, size)에 장비 그림 한 장. t = 초(null이면 멈춘 그림). opt = { stage, parts(이미 단 것), char }
+function vcDraw(g, id, size, t, opt) {
+  const scene = VC_SCENES[id];
+  if (!scene) return false;
+  const now = t === null ? scene.still : t % scene.loop;
+  const b = vcBrush(g, now, { stage: clamp(opt.stage || 1, 1, 3), parts: [...new Set([...(opt.parts || []), id])], char: opt.char || 'pio', clock: t === null ? 3 : t });
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, size, size);
+  g.clip();
+  g.scale(size / b.W, size / b.W);
+  b.sea(id === 'sails' ? 250 : 62);
+  scene.draw(b, now);
+  g.restore();
+  return true;
+}
+
+// ── src/ui/voyageCopy.js ──
+// v0.35 항해(갯마을)에서만 쓰는 말과 그림 이름. 등대 마을의 말(등대 · 불씨 · 줄)이 바다에 새어 나오지 않게 한곳에 모은다.
+
+
+const UV_SHIP_ICONS = Object.freeze(['ship-skiff', 'ship-sail', 'ship-panok', 'ship-turtle']);
+const uvShipName = stage => VOYAGE_SHIPS[Math.max(0, Math.min(VOYAGE_SHIPS.length - 1, stage || 0))].name;
+
+// 장비 고르기 창의 머리
+const UV_BOSS_NAME = Object.freeze({ kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기' });
+function uvPartHead(from, name) {
+  return { title: from === 'ship' ? `${name} 완성!` : `${UV_BOSS_NAME[from] || '보스'} 격침!`, sub: '배에 달 장비를 하나 고르세요' };
+}
+
+// 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
+const UV_SOURCES = Object.freeze({
+  ram: Object.freeze(['충파', 'em-thorns']),
+  shock: Object.freeze(['충파 물결', 'em-thorns']),
+  broadside: Object.freeze(['함포', 'em-cannon']),
+  powder: Object.freeze(['화약선 폭발', 'em-bombs']),
+  whirl: Object.freeze(['소용돌이', 'em-swirl']),
+  thunder: Object.freeze(['벼락', 'thunder']),
+  cannonball: Object.freeze(['천자총통', 'em-cannon']),
+  rocket: Object.freeze(['신기전', 'em-rockets']),
+  thorns: Object.freeze(['철갑 가시', 'em-thorns']),
+  dragonfire: Object.freeze(['용머리', 'em-dragon']),
+  harpoon: Object.freeze(['작살', 'em-harpoon']),
+  thunderbomb: Object.freeze(['비격진천뢰', 'em-bombs']),
+});
+
 // ── src/ui/emberCards.js ──
 // v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
 // 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
+
+
 
 
 
@@ -85575,24 +86018,30 @@ function uiEmberCard(card, index) {
       <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }
-// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업) }
+// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업), ship(항해하는 밤이면 { stage, name, parts }: 능력 대신 배의 장비를 고른다) }
 function uiEmberMarkup(offer, opts = {}) {
-  const head = UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
+  const { ship = null } = opts;
+  const head = ship ? uvPartHead(opts.from, ship.name) : UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
   const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
-  const pips = Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('');
-  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title gx hot" data-t="${head.title}">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p><span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${pips}</span>${opts.reroll || ''}</div>
+  const pips = ship ? '' : `<span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('')}</span>`;
+  return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title gx hot" data-t="${head.title}">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p>${pips}${opts.reroll || ''}</div>
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 
 // 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
-function uiEmberPlay(host, char = 'pio', still = false) {
+// ship = 항해하는 밤의 배 { stage, parts }: 장비 그림은 지금 내 배에 달아 보인다
+function uiEmberPlay(host, char = 'pio', still = false, ship = null) {
   const list = [...host.querySelectorAll('canvas.em-art')];
   const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
   let frame = 0;
   let start = null;
   let last = -1;
+  let first = 0; // 장비 카드의 첫 장은 배를 새로 굽는다: 한 프레임에 하나씩만
   const paint = t => {
-    for (const canvas of list) {
+    first += 1;
+    for (let i = 0; i < list.length; i++) {
+      const canvas = list[i];
+      if (ship && t !== null && i >= first) continue;
       const size = Math.round((canvas.clientWidth || UI_EMBER_ART) * ratio);
       if (!size) continue;
       if (canvas.width !== size) canvas.width = canvas.height = size;
@@ -85600,6 +86049,7 @@ function uiEmberPlay(host, char = 'pio', still = false) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
       if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
+      else if (vcHas(canvas.dataset.ember)) vcDraw(g, canvas.dataset.ember, size, t, { stage: ship ? ship.stage : 2, parts: ship ? ship.parts : [], char });
       else eaDraw(g, canvas.dataset.ember, size, t, char);
     }
   };
@@ -85620,6 +86070,71 @@ function uiEmberPlay(host, char = 'pio', still = false) {
   paint(0);
   frame = requestAnimationFrame(loop);
   return () => cancelAnimationFrame(frame);
+}
+
+// ── src/ui/voyageHud.js ──
+// v0.35 항해하는 밤의 위쪽 표시. 등대 마을의 줄 · 구출 목표 · 등대 체력 · 막 막대 자리에 두 가지만 둔다:
+//   배 표시 = 지금 배와 다음 배 사이에 태운 사람이 차오르는 막대. 길 막대 = 새벽까지의 뱃길 위를 내 배가 나아간다(보스 셋과 해).
+// 표시할 값은 코어의 hud.voyage(core/voyage.js voyageHud)에서만 읽는다.
+
+
+
+
+const UV_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
+const uvSpot = cell => 4 + (cell / UV_CELLS) * 86; // 뱃길 막대의 %. 오른쪽 끝에는 해가 있다
+// 막마다 구간의 끝(작은 점)과 보스(그림)
+const UV_STOPS = VOYAGE_ROUTE.flatMap((act, i) => {
+  const from = VOYAGE_ROUTE.slice(0, i).reduce((sum, item) => sum + item.legs.length + 1, 0);
+  return [...act.legs.map((_, k) => ({ cell: from + k + 1, boss: null })).slice(0, -1), { cell: from + act.legs.length + 0.62, boss: act.boss }];
+});
+
+const uvShipMarkup = () => `<div class="ship-pill" id="ship-pill" role="img" aria-label="" hidden>
+            <i class="sp-ship" id="sp-ship" aria-hidden="true"></i>
+            <span class="sp-mid" aria-hidden="true"><span class="sp-top"><i>${icon('people')}</i><b id="sp-n">0</b><small id="sp-need"></small></span><i class="sp-bar"><em id="sp-fill"></em></i></span>
+            <i class="sp-next" id="sp-next" aria-hidden="true"></i>
+          </div>`;
+const uvRouteMarkup = () => `<div class="route-bar" id="route-bar" role="img" aria-label="" hidden>
+          <i class="rb-track" aria-hidden="true"><em id="rb-fill"></em></i>
+          ${UV_STOPS.map(stop => `<i class="${stop.boss ? 'rb-boss' : 'rb-dot'}" data-cell="${stop.cell}" style="left:${uvSpot(stop.cell).toFixed(1)}%" aria-hidden="true">${stop.boss ? icon(stop.boss) : ''}</i>`).join('')}
+          <i class="rb-sun" aria-hidden="true">${icon('sun')}</i>
+          <i class="rb-boat" id="rb-boat" aria-hidden="true">${icon('ship-sail')}</i>
+        </div>`;
+
+// $ = 화면 안 찾기, set(열쇠, 값, 바뀌었을 때) = ui.js의 바뀐 것만 고치는 도구, fx(요소, 연출) = 한 번 튀는 연출
+function uvHudUpdate($, set, s, fx) {
+  const v = s.voyage || null;
+  set('sea', Boolean(v), on => {
+    $('#hud').classList.toggle('sea', on);
+    $('#ship-pill').hidden = !on;
+    $('#route-bar').hidden = !on;
+  });
+  if (!v) return;
+  set('seaShip', v.stage, (stage, before) => {
+    $('#sp-ship').innerHTML = icon(UV_SHIP_ICONS[stage]);
+    $('#rb-boat').innerHTML = icon(UV_SHIP_ICONS[stage]);
+    $('#sp-next').innerHTML = v.need === null ? '' : icon(UV_SHIP_ICONS[stage + 1]);
+    $('#ship-pill').classList.toggle('full', v.need === null);
+    if (before !== undefined && stage > before) fx($('#ship-pill'), 'grow');
+  });
+  set('seaSaved', `${v.saved}/${v.need ?? ''}`, (value, before) => {
+    $('#sp-n').textContent = String(v.saved);
+    $('#sp-need').textContent = v.need === null ? '명' : `/${v.need}`;
+    $('#sp-fill').style.width = `${v.need === null ? 100 : Math.min(100, Math.round(((v.saved - v.from) / Math.max(1, v.need - v.from)) * 100))}%`;
+    $('#ship-pill').setAttribute('aria-label', `${uvShipName(v.stage)}, 구출 ${v.saved}명${v.need === null ? '' : `, ${v.need}명이면 ${uvShipName(v.stage + 1)}`}`);
+    if (before !== undefined && v.saved > Number(String(before).split('/')[0])) fx($('#ship-pill'), 'bump');
+  });
+  set('seaRoute', Math.round(v.cells * 100), () => {
+    const at = uvSpot(v.cells);
+    $('#rb-fill').style.width = `${at.toFixed(1)}%`;
+    $('#rb-boat').style.left = `${at.toFixed(1)}%`;
+    const bossNow = v.phase === 'boss';
+    for (const stop of $('#route-bar').querySelectorAll('[data-cell]')) {
+      const cell = Number(stop.dataset.cell);
+      stop.classList.toggle('past', cell < v.cells - (bossNow ? 0.9 : 0.05));
+      stop.classList.toggle('now', bossNow && Math.abs(cell - v.cells) < 0.9);
+    }
+    $('#route-bar').setAttribute('aria-label', `뱃길 ${Math.round((v.cells / UV_CELLS) * 100)}%`);
+  });
 }
 
 // ── src/ui/formCards.js ──
@@ -90117,6 +90632,7 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 
 
 
+
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 
 
@@ -90336,6 +90852,7 @@ const UI_HEART_FX = ['hit', 'heal'];
 // v0.24 하트 한 줄에 둘 수(넘으면 두 줄)
 const UI_HEART_ROW = 6;
 const UI_MISSION_FX = ['bump', 'ding'];
+const UI_SHIP_FX = ['bump', 'grow'];
 const uiFlash = (el, cls, group) => {
   el.classList.remove(...group);
   uiRestart(el, cls);
@@ -90366,6 +90883,7 @@ function createUI(root, handlers) {
             <span class="mc-text" aria-hidden="true"><span class="mc-top" id="mission-top">구출</span><span class="mc-main" id="mission-main"></span></span>
             <i class="mc-bar" aria-hidden="true"><em id="mission-fill"></em></i>
           </div>
+          ${uvShipMarkup()}
         </div>
         <button class="icon-button pause-button" id="pause-btn" type="button" aria-label="일시정지"><span class="pause-glyph" aria-hidden="true"></span></button>
       </div>
@@ -90392,6 +90910,7 @@ function createUI(root, handlers) {
             <span class="dawn-sun" aria-hidden="true">${icon('sun')}</span>
           </div>
         </div>
+        ${uvRouteMarkup()}
       </div>
       <div class="hud-row hud-row3" id="hud-row3">
         <button class="bag-strip" id="bag-strip" type="button" aria-label="가방 열기" hidden><span class="bs-body" id="bag-body"></span><i class="bs-infuse" id="infusion" aria-hidden="true" hidden><em id="infusion-fill"></em></i></button>
@@ -90631,6 +91150,7 @@ function createUI(root, handlers) {
       if (seals.length > (before ? before.split(',').filter(Boolean).length : 0)) uiRestart(sealChip, 'pop');
     });
 
+    uvHudUpdate($, set, s, (el, name) => uiFlash(el, name, UI_SHIP_FX)); // v0.35 항해하는 밤: 배와 뱃길
     const pill = $('#line-pill');
     set('line', `${s.line}/${s.lineMax}`, (value, before) => {
       $('#line-count').textContent = s.line;
@@ -91375,11 +91895,11 @@ function createUI(root, handlers) {
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
     const teach = !gold && !actGift && !ember && !form && !kit && run.firstNight && run.offers === 1 && Boolean(uiV22Text('tutorial.card'));
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${ember && opts.ship ? ' sea' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? '보스 능력 고르기' : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
+    cards.setAttribute('aria-label', ember ? (opts.ship ? '배 장비 고르기' : '보스 능력 고르기') : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
-    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
+    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, ship: opts.ship || null });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
     else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse' });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
@@ -91388,7 +91908,7 @@ function createUI(root, handlers) {
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
-    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion());
+    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion(), opts.ship || null);
     else if (kit) emberStop = uiKitPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
@@ -92869,6 +93389,7 @@ function hintPaceAt(pace, t) {
 
 
 
+
 // 얼굴 그림은 한 번 구워 계속 쓰므로, 인물 그림을 다 받은 뒤에 화면을 만든다
 await heroSheetsReady;
 
@@ -93269,6 +93790,7 @@ function cardWindowOpts() {
     from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
     n: embers.offers.length,
     char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
+    ship: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_SHIPS[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.35 배의 장비 창
   };
 }
 

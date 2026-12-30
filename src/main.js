@@ -23,6 +23,7 @@ import { spawnBoss } from './core/boss.js';
 import { armActBoss } from './core/director.js';
 // v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
 import { meetTarget, meetEnemyKey } from './core/meet.js';
+import { VOYAGE_SHIPS } from './core/voyageTable.js';
 import { objectiveFor, objectivePace, createObjectivePace } from './core/objective.js';
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
@@ -430,6 +431,7 @@ function cardWindowOpts() {
     from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
     n: embers.offers.length,
     char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
+    ship: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_SHIPS[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.35 배의 장비 창
   };
 }
 

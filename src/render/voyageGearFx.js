@@ -12,6 +12,46 @@ import { vqFireball, vqMyBall } from './voyageBits.js';
 const VJ_HOOK = Object.freeze([[-12, 8], [-15, 8], [-31, 6], [-34, 4]]); // 작살이 놓인 자리 [s, f](voyageGear.js VG_AT.harpoon)
 const vjAt = { x: 0, y: 0 };
 
+// 신기전 한 발: 오른쪽이 앞. flick = 불꼬리의 일렁임
+export function vjRocket(ctx, x, y, a, flick) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = 'rgba(255,120,40,0.85)';
+  ctx.beginPath(); ctx.moveTo(-9, -4.4); ctx.quadraticCurveTo(-22 * flick, -3, -36 * flick, 0); ctx.quadraticCurveTo(-22 * flick, 3, -9, 4.4); ctx.fill();
+  ctx.fillStyle = '#fff0b0';
+  ctx.beginPath(); ctx.moveTo(-9, -2.4); ctx.lineTo(-22 * flick, 0); ctx.lineTo(-9, 2.4); ctx.fill();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = PEN_INK; ctx.lineWidth = 6.4;
+  ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
+  ctx.strokeStyle = '#e8d2a0'; ctx.lineWidth = 2.8;
+  ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
+  ctx.strokeStyle = '#e2503a'; ctx.lineWidth = 4.6;
+  ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(3, 0); ctx.stroke();
+  ctx.fillStyle = '#f4f7fb';
+  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(9, -4.4); ctx.lineTo(9, 4.4); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// 작살과 밧줄. sag = 밧줄이 늘어진 만큼
+export function vjHook(ctx, x0, y0, x1, y1, sag) {
+  for (const [w, color] of [[6, PEN_INK], [3, '#e6c88a']]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag, x1, y1);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
+  ctx.beginPath();
+  ctx.moveTo(16, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath();
+  ctx.lineWidth = 5; ctx.strokeStyle = PEN_INK; ctx.stroke();
+  ctx.fillStyle = '#f2f6fb'; ctx.fill();
+  ctx.restore();
+}
+
 export function createVoyageGearFx({ ctx, camera, particles, water }) {
   const { splash, scatter, smoke, ring, blast, boom } = water;
   const fires = []; // 용의 불길 한 덩이씩 { x, y, vx, vy, t, d, s }
@@ -147,22 +187,7 @@ export function createVoyageGearFx({ ctx, camera, particles, water }) {
       const x1 = lerp(x0, hook.x, k);
       const y1 = lerp(y0, hook.y - 14, k);
       const taut = hook.hit ? 2 * Math.sin(clock * 60) : 12 * (1 - k);
-      for (const [w, color] of [[6, PEN_INK], [3, '#e6c88a']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + taut, x1, y1);
-        ctx.stroke();
-      }
-      ctx.save();
-      ctx.translate(x1, y1);
-      ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
-      ctx.beginPath();
-      ctx.moveTo(16, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath();
-      ctx.lineWidth = 5; ctx.strokeStyle = PEN_INK; ctx.stroke();
-      ctx.fillStyle = '#f2f6fb'; ctx.fill();
-      ctx.restore();
+      vjHook(ctx, x0, y0, x1, y1, taut);
     }
     // 용의 불길: 먼저 나온(멀리 간) 것부터
     if (fires.length) {
@@ -203,24 +228,7 @@ export function createVoyageGearFx({ ctx, camera, particles, water }) {
     const { voyage } = state;
     for (const shot of voyage.rockets) {
       if (!isOnScreen(camera, shot.x, shot.y, 40)) continue;
-      ctx.save();
-      ctx.translate(shot.x, shot.y - 8);
-      ctx.rotate(shot.a);
-      const flick = 0.75 + 0.45 * Math.sin(clock * 70 + shot.i * 2);
-      ctx.fillStyle = 'rgba(255,120,40,0.85)';
-      ctx.beginPath(); ctx.moveTo(-9, -4.4); ctx.quadraticCurveTo(-22 * flick, -3, -36 * flick, 0); ctx.quadraticCurveTo(-22 * flick, 3, -9, 4.4); ctx.fill();
-      ctx.fillStyle = '#fff0b0';
-      ctx.beginPath(); ctx.moveTo(-9, -2.4); ctx.lineTo(-22 * flick, 0); ctx.lineTo(-9, 2.4); ctx.fill();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = PEN_INK; ctx.lineWidth = 6.4;
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
-      ctx.strokeStyle = '#e8d2a0'; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(12, 0); ctx.stroke();
-      ctx.strokeStyle = '#e2503a'; ctx.lineWidth = 4.6;
-      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(3, 0); ctx.stroke();
-      ctx.fillStyle = '#f4f7fb';
-      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(9, -4.4); ctx.lineTo(9, 4.4); ctx.closePath(); ctx.fill();
-      ctx.restore();
+      vjRocket(ctx, shot.x, shot.y - 8, shot.a, 0.75 + 0.45 * Math.sin(clock * 70 + shot.i * 2));
     }
     const ball = vqMyBall();
     for (const bomb of voyage.bombs) {

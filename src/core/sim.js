@@ -255,9 +255,9 @@ export function hudSnapshot(state) {
     builds: buildCounts(state),
     weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
     // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
-    beacon: beaconSnapshot(state),
+    beacon: state.voyage ? null : beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state),
     voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]

@@ -3,7 +3,7 @@
 //   둘레의 배에 또 금을 낸다 → 갇힌 사람이 날아와 탄다 → 탄 사람만큼 배가 커지고, 몇 사람마다 하트가 찬다. 공격이 곧 버티는 길이다.
 // 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
 // 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
-import { SHIP_GEAR, VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS } from './voyageTable.js';
+import { SHIP_GEAR, VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS, VOYAGE_LEGS } from './voyageTable.js';
 import { voyDeck, voyGap, voyPointGap, voyShip } from './voyageHull.js';
 import { emit, newId } from './run.js';
 import { mothUnit, spawnEnemy } from './enemies.js';
@@ -625,7 +625,14 @@ export function voyageHud(state) {
   const ship = voyShip(state);
   const next = VOYAGE_SHIPS[voyage.stage + 1] || null;
   return { stage: voyage.stage, name: ship.name, saved: voyage.saved, need: next ? next.need : null, from: ship.need, next: next ? next.name : null, chain: state.t < voyage.chainUntil ? voyage.chain : 0,
-    parts: Object.keys(voyage.parts), leagues: Math.round(voyage.trip / 100) / 10 };
+    parts: Object.keys(voyage.parts), leagues: Math.round(voyage.trip / 100) / 10, phase: voyage.route.phase, cells: voyRouteCells(state) };
+}
+// 뱃길에서 지나온 칸(구간 하나 · 보스 하나가 한 칸). 구간 안에서는 지난 시간만큼 조금씩 는다
+function voyRouteCells(state) {
+  const { route } = state.voyage;
+  if (route.phase === 'leg') return route.cells + Math.min(1, route.t / VOYAGE_LEGS[route.leg].dur) * 0.98;
+  if (route.phase === 'boss') { const boss = state.voyage.boss; return route.cells + (boss && !boss.dead ? 0.5 * (1 - boss.hp / boss.maxHp) : 0.5) + 0.2; }
+  return route.cells;
 }
 export function voyageSummary(state) {
   const { voyage } = state;
