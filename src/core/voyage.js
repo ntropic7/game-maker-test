@@ -1,6 +1,7 @@
 // v0.35 갯마을 항해의 규칙(설계 docs/design/afterlight-v035-voyage.md).
 //   무기와 대포로 해적선에 금을 낸다 → 금빛으로 빛나는 배 가까이 가면 뱃머리가 저절로 내닫아 부순다(충파) → 물결과 일제 포격이
 //   둘레의 배에 또 금을 낸다 → 갇힌 사람이 날아와 탄다 → 탄 사람만큼 배가 커지고, 몇 사람마다 하트가 찬다. 공격이 곧 버티는 길이다.
+//   다 큰 배(거북선)는 쪽배쯤은 금이 가지 않았어도 그대로 부순다(VOYAGE_FOES crush).
 // 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
 // 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
 import { SHIP_GEAR, VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS, VOYAGE_LEGS } from './voyageTable.js';
@@ -56,10 +57,13 @@ export function setupVoyage(state) {
     chainUntil: 0,
     bestChain: 0,
     rams: 0,
+    rammed: {}, // 한 번 들이받아 본 보스의 몸(claw · arm · head): 안내 한 줄은 그때까지만
     cracks: 0,
     sunk: 0, // 못 부수고 놓친 배
     crushed: 0,
     saved: 0,
+    lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
+    arms: VOYAGE.arms, // 무기 피해에 곱한다(emberMult 'damage')
     healLeft: VOYAGE.heal[state.step - 1] || 0,
     growAt: 0,
     guns: 0, // 다음 포격까지
@@ -410,7 +414,7 @@ function voyTouchFoes(state) {
     if (Math.abs(foe.x - player.x) > 210 || Math.abs(foe.y - player.y) > 220) continue;
     if (voyGap(state, foe) > 0) continue;
     const spec = VOYAGE_FOES[foe.kind];
-    if (foe.cracked || foe.ramOpen > state.t || (spec && spec.soft)) { voySmashShip(state, foe); continue; }
+    if (foe.cracked || foe.ramOpen > state.t || (spec && (spec.soft || voyage.stage >= spec.crush))) { voySmashShip(state, foe); continue; }
     if (foe.airborne) continue;
     if (!spec) {
       // 작은 것은 배에 깔린다. 가시 · 전기가 있는 것(sting)만 아프다

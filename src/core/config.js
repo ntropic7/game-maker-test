@@ -5,7 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 // v0.33 갯마을 땅 모양(그 파일은 아무것도 import하지 않는다)
 import { SHORE_LANTERNS, SHORE_SHELLS, SHORE_ZONES } from './shoreMap.js';
 import { SHORE_BEATS, SHORE_RAIDS, SHORE_TIMES } from './shoreTable.js';
-import { VOYAGE, VOYAGE_ENEMIES } from './voyageTable.js';
+import { VOYAGE, VOYAGE_ENEMIES, VOYAGE_SCALE } from './voyageTable.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
@@ -775,7 +775,7 @@ export const NIGHTS = Object.freeze({
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
     world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
     zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
-    goal: 110, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), slot80: 'neoul' }),
+    scale: VOYAGE_SCALE, goal: 110, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), slot80: 'neoul' }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.

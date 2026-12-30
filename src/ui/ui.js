@@ -106,7 +106,8 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: vnWave(event.kind)[0], tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: vnWave(event.kind)[1], hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': if (event.kind === 'flagship') return { key: `elite:flagship:${at}`, text: '해적 기함 등장!', tone: 'danger', svg: icon('pirate') };
+      return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.look || event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: vnRaid(ctx.night), tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -669,7 +670,7 @@ export function createUI(root, handlers) {
       const powers = s.embers ? s.embers.powers : [];
       const kit = uiKitOn(items);
       set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
-        const model = kit ? uiKitStrip(items, { powers }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
+        const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         bagStrip.classList.toggle('kit', kit);
         $('#bag-body').innerHTML = model.html;
         run.stripLabel = model.label;
@@ -1088,18 +1089,19 @@ export function createUI(root, handlers) {
     // v0.27 보스가 쓰러진 직후(불씨가 날아오는 동안)도 미룬다: 창이 닫힌 뒤, 창이 안 열리면 몇 초 뒤
     if (uiCardsOpen() || cineShown || event.later) {
       run.bannerAct = model.act;
-      run.bannerLater = { act: model.act, at: performance.now() };
+      run.bannerLater = { act: model.act, sea: event.sea, at: performance.now() };
       if (event.later) setTimeout(flushActBanner, 5200);
       return;
     }
     run.bannerLater = null;
     clearTimeout(actTimer);
     actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
-    actBanner.className = `act-banner act-${model.act}`;
+    actBanner.className = `act-banner act-${model.act}${model.sea ? ' sea' : ''}`;
     actBanner.setAttribute('aria-label', model.label);
     actBanner.hidden = false;
     hud.classList.add('act-on'); // 큰 글씨가 떠 있는 2초 동안 숨 고르기 줄은 물러난다(겹침 방지)
     run.bannerAct = model.act;
+    run.bannerSea = event.sea;
     hideNightCard();
     uiRestart(actBanner, 'show');
     actTimer = setTimeout(hideActBanner, model.ms);
@@ -1118,7 +1120,7 @@ export function createUI(root, handlers) {
     const later = run.bannerLater;
     if (!later || hud.hidden || uiCardsOpen() || cineShown) return;
     run.bannerLater = null;
-    if (performance.now() - later.at <= 15000) showActBanner({ act: later.act });
+    if (performance.now() - later.at <= 15000) showActBanner({ act: later.act, sea: later.sea });
   }
 
   // ── v0.21 막 선물(D5, 작가 §2.5): actGift 사건 뒤 처음 열리는 카드 창은 제목이 "달밤 선물!"(그 막 이름).
@@ -1251,7 +1253,7 @@ export function createUI(root, handlers) {
     cardToken += 1;
     // v0.21 막 큰 글씨가 떠 있으면 접어 두었다가 창이 닫힌 뒤 다시 띄운다(카드 제목과 겹치지 않게)
     if (!actBanner.hidden) {
-      run.bannerLater = { act: run.bannerAct || 1, at: performance.now() };
+      run.bannerLater = { act: run.bannerAct || 1, sea: run.bannerSea, at: performance.now() };
       hideActBanner();
     }
     const token = cardToken;
@@ -2482,6 +2484,7 @@ export function createUI(root, handlers) {
       run.breathUntil = 0;
       run.breathAct = 0;
       run.bannerAct = 0;
+      run.bannerSea = null;
       run.bannerLater = null;
       run.emberKind = null;
       run.alertQueue = [];
@@ -2533,6 +2536,12 @@ export function createUI(root, handlers) {
         return;
       }
       if (event.type === 'midbossKilled' && run.emberKind === event.kind) return;
+      // v0.35 항해: 막이 바뀌었다는 말 대신, 새 바다에 들어설 때 그 바다의 이름
+      if (event.type === 'voyLeg') {
+        showActBanner({ act: event.act, sea: event.name });
+        return;
+      }
+      if (event.type === 'actChange' && lastHud && lastHud.voyage) return;
       if (event.type === 'actChange') {
         showActBanner({ ...event, later: Boolean(run.emberKind) });
         return;

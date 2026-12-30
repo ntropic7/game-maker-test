@@ -8,6 +8,7 @@ export const VOYAGE = Object.freeze({
   height: 42000,
   start: 900, // 남쪽 끝에서 이만큼 떨어진 곳에서 떠난다
   scroll: 62, // 화면이 북쪽으로 가는 빠르기(초당)
+  run: 1.9, // 싸움이 없는 물길(갈림길로 가는 동안)은 바람을 타고 이만큼 빨리 지난다
   zoom: 0.86,
   // 화면(창)의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
   view: Object.freeze({ w: 256, h: 515 }),
@@ -17,13 +18,16 @@ export const VOYAGE = Object.freeze({
   // 충파: 금이 간 배가 reach 안에 오면 저절로 달려든다. 달려드는 동안과 부순 뒤 safe초는 다치지 않는다
   ram: Object.freeze({ reach: 118, behind: 62, speed: 640, time: 0.5, safe: 0.55, gap: 0.12, away: -0.25,
     shock: 96, shockPer: 15, // 부술 때 둘레로 퍼지는 물결의 반지름 = shock + shockPer × 배 단계
-    hurt: 6, hurtPer: 0.12, // 그 물결이 다른 배에 주는 피해(벌레 한 마리의 체력을 1로 셈) · 이어 부술수록 hurtPer씩 는다
+    hurt: 4.5, hurtPer: 0.1, // 그 물결이 다른 배에 주는 피해(벌레 한 마리의 체력을 1로 셈) · 이어 부술수록 hurtPer씩 는다
     push: 190, chain: 3.4, chainMax: 12, gale: 1.7, galeSpeed: 1.2, stop: 0.055, stopBig: 0.1 }),
   bump: Object.freeze({ hurt: 0.22, push: 330, slow: 0.5 }), // 멀쩡한 배에 부딪쳤을 때: 그 배가 깎이는 몫 · 서로 밀리는 세기
   sink: 10, // 금이 간 배가 떠 있는 시간. 지나면 반만 남기고 가라앉는다
   drift: 24, // 금이 간 배가 화면 아래로 흘러내리는 빠르기
   motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
-  heal: Object.freeze([10, 12, 15, 20, 0]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  light: 0.55,
+  arms: 1.8,
+  heal: Object.freeze([34, 38, 42, 46, 70]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  port: Object.freeze([2, 2, 2, 2, 2]), // 새 바다에 들어설 때 차는 하트(1~5단계): 잘 못 부수는 사람도 다음 바다까지 버티면 숨을 돌린다
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
   ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
@@ -33,20 +37,20 @@ export const VOYAGE = Object.freeze({
 // 내 배 네 단계. need = 태운 사람 수. 자리 숫자는 render/voyageShipArt.js의 선체와 같다(back 고물 · bow 뱃머리 · half 반폭)
 export const VOYAGE_SHIPS = Object.freeze([
   Object.freeze({ id: 'skiff', name: '나룻배', need: 0, back: 44, bow: 48, half: 19, speed: 1.05, hearts: 0, guns: Object.freeze([]) }),
-  Object.freeze({ id: 'sail', name: '돛단배', need: 16, back: 58, bow: 64, half: 25, speed: 1, hearts: 1, guns: Object.freeze([[20, 0]]) }),
-  Object.freeze({ id: 'panok', name: '판옥선', need: 52, back: 74, bow: 82, half: 33, speed: 0.96, hearts: 1, guns: Object.freeze([[31, -52], [36, 20], [33, 44]]) }),
-  Object.freeze({ id: 'turtle', name: '거북선', need: 110, back: 84, bow: 90, half: 40, speed: 0.94, hearts: 2, guns: Object.freeze([[34, -52], [40, -26], [40, 0], [38, 26], [32, 50]]) }),
+  Object.freeze({ id: 'sail', name: '돛단배', need: 18, back: 58, bow: 64, half: 25, speed: 1, hearts: 1, guns: Object.freeze([[20, 0]]) }),
+  Object.freeze({ id: 'panok', name: '판옥선', need: 110, back: 74, bow: 82, half: 33, speed: 0.96, hearts: 1, guns: Object.freeze([[31, -52], [36, 20], [33, 44]]) }),
+  Object.freeze({ id: 'turtle', name: '거북선', need: 270, back: 84, bow: 90, half: 40, speed: 0.94, hearts: 2, guns: Object.freeze([[34, -52], [40, -26], [40, 0], [38, 26], [32, 50]]) }),
 ]);
 
 // 내 대포(양 뱃전에 하나씩 짝으로 단다). damage = 벌레 한 마리의 체력을 1로 셈
-export const VOYAGE_GUN = Object.freeze({ every: 2.6, reach: 330, speed: 520, damage: 1.7, r: 9, life: 0.8, splash: 34 });
+export const VOYAGE_GUN = Object.freeze({ every: 2.6, reach: 330, speed: 520, damage: 0.7, r: 9, life: 0.8, splash: 34 });
 
 // 바다에서만 나오는 적(kind = ENEMIES 이름). hp = 벌레 한 마리의 체력을 1로 셈(나올 때 곱한다)
-// hull = 배의 자리 [고물, 뱃머리, 반폭]. crack = 이만큼 남으면 금이 간다 · people = 갇힌 사람 · light = 부쉈을 때의 빛
+// hull = 배의 자리 [고물, 뱃머리, 반폭]. crack = 이만큼 남으면 금이 간다 · crush = 내 배가 이 단계(3 = 거북선)면 멀쩡해도 들이받아 부순다 · people = 갇힌 사람 · light = 부쉈을 때의 빛
 export const VOYAGE_FOES = Object.freeze({
   raft: Object.freeze({ hp: 10, units: 2.6, speed: 46, radius: 21, hull: Object.freeze([17, 17, 21]), soft: true, people: 0, light: 3 }),
-  sloop: Object.freeze({ hp: 10, units: 12, speed: 150, radius: 26, hull: Object.freeze([48, 56, 21]), crack: 0.42, people: 2, light: 9, turn: 2.3, keep: Object.freeze([150, 235]), fire: Object.freeze({ every: 3.1, first: 1.3, aim: 0.55, speed: 168, balls: 1 }) }),
-  powder: Object.freeze({ hp: 10, units: 7, speed: 40, radius: 26, hull: Object.freeze([42, 44, 22]), powder: true, people: 0, light: 6, turn: 1.4, boom: Object.freeze({ r: 150, hurt: 26, fuse: 0.55 }) }),
+  sloop: Object.freeze({ hp: 10, units: 12, speed: 150, radius: 26, hull: Object.freeze([48, 56, 21]), crack: 0.42, crush: 3, people: 2, light: 9, turn: 2.3, keep: Object.freeze([150, 235]), fire: Object.freeze({ every: 3.1, first: 1.3, aim: 0.55, speed: 168, balls: 1 }) }),
+  powder: Object.freeze({ hp: 10, units: 7, speed: 40, radius: 26, hull: Object.freeze([42, 44, 22]), powder: true, people: 0, light: 6, turn: 1.4, boom: Object.freeze({ r: 150, hurt: 15, fuse: 0.55 }) }),
   galley: Object.freeze({ hp: 10, units: 38, speed: 62, radius: 41, hull: Object.freeze([72, 82, 35]), crack: 0.36, people: 7, light: 26, turn: 1.1, fire: Object.freeze({ every: 4.4, first: 1.8, aim: 0.85, speed: 138, balls: 3 }) }),
   flagship: Object.freeze({ hp: 10, units: 150, speed: 54, radius: 56, hull: Object.freeze([104, 108, 50]), crack: 0.3, people: 14, light: 80, turn: 0.8, fire: Object.freeze({ every: 3.6, first: 2.2, aim: 0.9, speed: 142, balls: 5 }) }),
   shark: Object.freeze({ hp: 10, units: 5, speed: 96, radius: 17, people: 0, light: 4, charge: Object.freeze({ aim: 0.95, speed: 470, time: 0.95, rest: 1.7, near: 330 }) }),
@@ -64,9 +68,9 @@ export const VOYAGE_ENEMIES = Object.freeze({ ...Object.fromEntries(Object.entri
 // groups = [부르는 법, 무게, 세기, 처음 나오는 때], 저절로 채운다: 빨리 치우면 빨리 온다. beats = 정해진 때의 장면
 const voyLegSpec = spec => Object.freeze({ dur: 70, ...spec, threat: Object.freeze(spec.threat.map(Object.freeze)), fry: Object.freeze(spec.fry.map(Object.freeze)), groups: Object.freeze(spec.groups.map(Object.freeze)), beats: Object.freeze(spec.beats.map(Object.freeze)) });
 export const VOYAGE_LEGS = Object.freeze({
-  fleet: voyLegSpec({ name: '해적 선단', sign: '', dur: 74, threat: [[0, 0], [7, 1], [20, 2.2], [40, 3.6], [62, 5]], fry: [[0, 8], [20, 14], [50, 20]],
+  fleet: voyLegSpec({ name: '해적 선단', sign: '', dur: 74, threat: [[0, 0.4], [6, 1.2], [20, 2.4], [40, 3.6], [62, 5]], fry: [[0, 8], [20, 14], [50, 20]],
     groups: [['sloop', 4, 1, 0], ['pair', 3, 2, 18], ['pass', 2, 3, 34], ['powder', 2, 1, 40]],
-    beats: [[0.8, 'rafts', 3], [5, 'swim', 3], [13, 'cargo', 'heal'], [21, 'swim', 4], [30, 'galley'], [38, 'rafts', 4], [47, 'cargo', 'magnet'], [52, 'swim', 5], [60, 'galley']] }),
+    beats: [[0.3, 'prey'], [1.4, 'rafts', 3], [7, 'swim', 3], [13, 'cargo', 'heal'], [21, 'swim', 4], [30, 'galley'], [38, 'rafts', 4], [47, 'cargo', 'magnet'], [52, 'swim', 5], [60, 'galley']] }),
   reef: voyLegSpec({ name: '암초 해협', sign: 'reef', threat: [[0, 1], [15, 2.4], [40, 3.6], [60, 4.6]], fry: [[0, 10], [40, 18]],
     groups: [['sloop', 3, 1, 0], ['pair', 2, 2, 16], ['powder', 3, 1, 8]],
     beats: [[4, 'battery'], [14, 'swim', 5], [20, 'battery'], [24, 'cargo', 'pouch'], [33, 'battery'], [40, 'swim', 6], [46, 'battery'], [52, 'cargo', 'heal'], [57, 'galley']] }),
@@ -96,26 +100,29 @@ export const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'armada']), boss: 'imugi' }),
 ]);
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
+// 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
+const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
+export const VOYAGE_SCALE = Object.freeze([voyScale(1, 1, 1), voyScale(1.35, 1.35, 1.03), voyScale(1.8, 1.8, 1.06), voyScale(2.2, 2.2, 1.08), voyScale(2.7, 2.7, 1.1)]);
 export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1, 1.14, 1.24, 1.32, 1.42]), calm: 3.2 });
 
 // ── 보스 ── 창은 멈추고 물만 흐른다. y = 창 가운데에서 위로(큰 몸이 화면 위쪽을 채운다), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
 // ram = 물에 박혀 금빛으로 빛나는 집게 · 다리 · 머리를 들이받았을 때 깎이는 몫(최대 체력에 곱한다). 안 들이받아도 이길 수 있다
-// deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
+// soak = 1초에 이 몫보다 많이 들어오는 피해는 크게 줄인다(순식간에 녹지 않게. damage.soakBoss). deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
 export const VOYAGE_BOSS = Object.freeze({
-  kingCrab: Object.freeze({ hp: 3000, radius: 92, size: 1.72, y: -232, sway: 118, touch: 96, enter: 2.2, gap: 0.95, ram: 0.07, enrage: 46,
+  kingCrab: Object.freeze({ hp: 14000, soak: 0.026, radius: 92, size: 1.72, y: -200, sway: 118, touch: 96, enter: 2.2, gap: 0.95, ram: 0.06, enrage: 46,
     deck: Object.freeze(['slam', 'barrels', 'slam', 'sweep', 'surge', 'slam', 'dash']), deck2: Object.freeze(['dash', 'slam', 'barrels', 'sweep', 'slam', 'surge']),
     slam: Object.freeze({ warn: 0.98, again: 0.72, r: 82, reach: 440, stuck: 1.5, lead: 0.3 }),
     sweep: Object.freeze({ warn: 1.05, again: 0.8, half: 0.7, r: 372 }),
     barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 50 }),
     surge: Object.freeze({ warn: 0.85, speed: 196, step: 46, hole: 118, gap: 0.62 }),
     dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 78, run: 0.95, back: 0.7 }) }),
-  kingOcto: Object.freeze({ hp: 8600, radius: 96, size: 1.7, y: -236, sway: 70, touch: 98, enter: 2.2, gap: 0.85, ram: 0.045, enrage: 50,
+  kingOcto: Object.freeze({ hp: 160000, soak: 0.024, radius: 96, size: 1.7, y: -204, sway: 70, touch: 98, enter: 2.2, gap: 0.85, ram: 0.035, enrage: 50,
     deck: Object.freeze(['slap', 'pillars', 'slap', 'ink', 'slap', 'spin']), deck2: Object.freeze(['spin', 'slap', 'pillars', 'slap', 'ink', 'slap', 'pillars']),
     slap: Object.freeze({ warn: 1.12, n: 2, len: 470, half: 27, stay: 1.7, apart: 158 }),
     pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 47 }),
     ink: Object.freeze({ dur: 3.4, squids: 4 }),
     spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 128, arms: 3, len: 330, half: 23, from: 74, turn: 0.62, time: 5.2, back: 0.8 }) }),
-  imugi: Object.freeze({ hp: 25000, radius: 84, size: 1.62, y: -238, sway: 96, touch: 86, enter: 2.6, gap: 0.8, ram: 0.05, enrage: 62,
+  imugi: Object.freeze({ hp: 300000, soak: 0.02, radius: 84, size: 1.62, y: -206, sway: 96, touch: 86, enter: 2.6, gap: 0.8, ram: 0.045, enrage: 62,
     deck: Object.freeze(['pass', 'spit', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['pass', 'beams', 'thunder', 'coil', 'pass', 'spit', 'surge']),
     pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 460, len: 960, half: 54, run: 1.05, tail: 520, stun: 2.3 }),
     spit: Object.freeze({ warn: 0.9, gap: 0.55, waves: 3, n: 5, spread: 0.24, speed: 214 }),
@@ -132,7 +139,7 @@ export const VOYAGE_WATER = Object.freeze({
   // 폭풍 바다의 벼락: 하나는 내 배에, 나머지는 해적선이나 그 둘레에. 맞은 배는 금이 간다
   storm: Object.freeze({ first: 3, gap: Object.freeze([4.2, 5.8]), n: 3, r: 50, warn: 1.05, apart: 0.14, spread: 190, hitR: 96, hit: 9 }),
   // 돌풍: 2단계의 규칙이자 폭풍 바다의 날씨. 좌우로 번갈아 분다. ship · foe · fry = 미는 빠르기
-  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, ship: 96, foe: 46, fry: 92, boss: 0.6 }),
+  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, ship: 96, foe: 46, fry: 92, boss: 0.6, reef: 0.45 }), // boss · reef = 보스와 싸울 때 · 암초 사이에서는 약하게
   // 별똥별: 3단계의 규칙. 떨어진 자리의 배는 금이 간다
   star: Object.freeze({ first: 12, gap: Object.freeze([6.5, 9.5]), warn: 1.4, r: 58, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 104, hit: 9, light: 2 }),
 });
@@ -140,13 +147,13 @@ export const VOYAGE_WATER = Object.freeze({
 // ── 배에 다는 장비 ── 배가 커질 때마다, 막 보스를 잡을 때마다 셋 가운데 하나를 고른다. 규칙은 voyageParts.js, 이름과 글은 embers.js SHIP_PARTS
 // 단 것은 배의 모습에 그대로 보인다(render/voyageShipArt.js vsFit). hit = 벌레 한 마리의 체력을 1로 셈
 export const SHIP_GEAR = Object.freeze({
-  cannon: Object.freeze({ every: 3.4, first: 0.8, reach: 520, speed: 560, r: 19, life: 1.3, hit: 9, boss: 1.5, splash: 60 }), // 천자총통: 꿰뚫는 큰 포탄
-  rockets: Object.freeze({ every: 5, first: 1.2, n: 12, gap: 0.05, speed: 410, turn: 6.5, life: 2.4, r: 44, hit: 1.5, boss: 1.6 }), // 신기전: 적을 찾아가는 로켓 화살
+  cannon: Object.freeze({ every: 3.4, first: 0.8, reach: 520, speed: 560, r: 19, life: 1.3, hit: 6.5, boss: 1.5, splash: 60 }), // 천자총통: 꿰뚫는 큰 포탄
+  rockets: Object.freeze({ every: 5, first: 1.2, n: 12, gap: 0.05, speed: 410, turn: 6.5, life: 2.4, r: 44, hit: 0.85, boss: 1.6 }), // 신기전: 적을 찾아가는 로켓 화살
   thorns: Object.freeze({ every: 8, hit: 0.72 }), // 철갑 가시: 멀쩡한 배를 들이받아도 다치지 않는다(그 배는 체력의 hit만큼 깎인다)
-  dragon: Object.freeze({ reach: 190, half: 0.44, tick: 0.2, hit: 0.8, boss: 1.1 }), // 용머리: 뱃머리 앞의 부채꼴이 탄다
+  dragon: Object.freeze({ reach: 190, half: 0.44, tick: 0.2, hit: 0.5, boss: 1.1 }), // 용머리: 뱃머리 앞의 부채꼴이 탄다
   harpoon: Object.freeze({ every: 4.2, first: 1, reach: 340, pull: 0.6, near: 86, hit: 0.75, big: 0.3 }), // 작살: 배 하나를 끌어온다
   drum: Object.freeze({ time: 4, base: 0.22, per: 0.09, max: 0.75 }), // 전투북: 배를 부술 때마다 모든 무기가 빨라진다
-  bombs: Object.freeze({ n: 3, r: 84, hit: 7, out: Object.freeze([70, 150]), reach: 260, fuse: 0.55 }), // 비격진천뢰
+  bombs: Object.freeze({ n: 3, r: 84, hit: 4.5, out: Object.freeze([70, 150]), reach: 260, fuse: 0.55 }), // 비격진천뢰
   plates: Object.freeze({ hearts: 2, every: 2.6, reach: 26 }), // 방패판: 하트 둘, 날아오는 포탄을 한 발씩 막는다
   sails: Object.freeze({ speed: 1.2, reach: 1.45 }), // 쌍돛
 });

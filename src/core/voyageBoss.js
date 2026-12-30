@@ -30,7 +30,7 @@ export function voyBossSpawn(state, kind) {
   const y = voyage.cam.y + spec.y;
   const name = bossTitle(n, midbossName(kind));
   const boss = spawnEnemy(state, kind, x, y, {
-    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, hull: hp * VB_HULL, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
+    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, hull: hp * VB_HULL, soakCap: spec.soak, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
     bx: 0, by: spec.y, deckAt: 0, move: null, airborne: false, part: [], arms: [], extraAt: state.t + 4, fryAt: state.t + 3, swimAt: state.t + 9, dirX: 0, dirY: 1, aimX: x, aimY: y, aim: Math.PI / 2, armX: x, armY: y, facing: 1, sea: true,
   });
   director.midboss = boss;
@@ -65,6 +65,7 @@ function vbRammed(state, part) {
   if (!boss || boss.dead || boss.id !== part.bossPart) return;
   const spec = VOYAGE_BOSS[boss.kind];
   emit(state, 'voyBossRam', { x: part.x, y: part.y, id: boss.id, kind: boss.kind });
+  state.voyage.rammed[part.kind] = true;
   damageEnemy(state, boss, boss.maxHp * spec.ram, 'burst', 0, 0, 0);
   if (part.arm) part.arm.cut = state.t;
   if (boss.kind === 'kingCrab' && !boss.cracked) { vbDropParts(state, boss); clearMoves(state, boss.id); bmSet(boss, 'reel', 1.25); }
@@ -564,6 +565,7 @@ function vbTouch(state, boss) {
     voyage.pushY = 260;
     voyage.pushX = (dx / d) * 160;
     voyage.rams += 1;
+    voyage.rammed.head = true;
     voyage.galeUntil = state.t + VOYAGE.ram.gale;
     state.hitStop = Math.max(state.hitStop, 0.11);
     emit(state, 'voyBossRam', { x: (player.x + boss.x) / 2, y: (player.y + boss.y) / 2, id: boss.id, kind: boss.kind });

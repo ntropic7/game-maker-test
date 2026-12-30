@@ -77,7 +77,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
 // v0.28 주워 쓰는 판은 상한이 더 낮다(kit.KIT_SOAK). loose = 기절처럼 더 받는 때의 배율
 function soakBoss(state, b, amount, loose = 1) {
   const spec = state.draft ? KIT_SOAK : BOSS_SOAK;
-  const cap = b.maxHp * spec.perSec * loose;
+  const cap = b.maxHp * (b.soakCap || spec.perSec) * loose; // soakCap = v0.35 바다의 보스(voyageTable.js)
   b.soak = Math.max(0, (b.soak || 0) - cap * (state.t - (b.soakAt ?? state.t)));
   b.soakAt = state.t;
   const full = Math.min(amount, Math.max(0, cap * spec.burst - b.soak));

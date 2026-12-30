@@ -233,8 +233,9 @@ function uiRunEmbers(summary) {
   const ids = summary.embers && Array.isArray(summary.embers.powers) ? summary.embers.powers : [];
   const powers = ids.map(id => EMBER_BY_ID[id]).filter(Boolean);
   if (!powers.length) return '';
-  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`보스 능력: ${powers.map(item => item.name).join(', ')}`)}">
-      <p class="rb-title" aria-hidden="true">보스 능력</p>
+  const title = summary.embers.title || '보스 능력'; // v0.35 항해하는 밤에는 '배 장비'
+  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`${title}: ${powers.map(item => item.name).join(', ')}`)}">
+      <p class="rb-title" aria-hidden="true">${uiEsc(title)}</p>
       <span class="re-list" aria-hidden="true">${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i>${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</span>
     </section>`;
 }

@@ -29,8 +29,29 @@ const OBJ_TEXT = Object.freeze({
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
 
+// v0.35 항해하는 밤에는 등대로 오라는 말이 없다. 금빛이면 들이받는다는 것 하나만 말하고, 한 번 해 본 것은 다시 말하지 않는다
+const OBJ_SEA = Object.freeze({
+  finish: objMake('sea:finish', '들이받아 끝내세요!', 'gold', 'sea-ram'),
+  crack: objMake('sea:crack', '금빛 배를 들이받으세요!', 'gold', 'sea-ram'),
+  claw: objMake('sea:claw', '금빛 집게를 들이받으세요!', 'gold', 'sea-ram'),
+  arm: objMake('sea:arm', '금빛 다리를 들이받으세요!', 'gold', 'sea-ram'),
+  head: objMake('sea:head', '금빛 머리를 들이받으세요!', 'gold', 'sea-ram'),
+});
+function objSea(state) {
+  const { voyage } = state;
+  const { boss } = voyage;
+  if (boss && !boss.dead) {
+    if (boss.cracked) return OBJ_SEA.finish;
+    if (boss.ramOpen > state.t) return voyage.rammed.head ? null : OBJ_SEA.head;
+    const part = boss.part.find(item => !item.dead && item.ramOpen > state.t);
+    return part && !voyage.rammed[part.kind] ? OBJ_SEA[part.kind] : null;
+  }
+  return !voyage.rams && state.enemies.some(foe => foe.cracked && !foe.dead) ? OBJ_SEA.crack : null;
+}
+
 export function objectiveFor(state) {
   if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
+  if (state.voyage) return objSea(state);
   if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
   const enemies = state.enemies || [];
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);

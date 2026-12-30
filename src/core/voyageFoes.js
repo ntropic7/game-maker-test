@@ -80,7 +80,12 @@ SEA_STEER.sloop = (state, foe, dt) => {
   const dy = player.y - foe.y;
   const d = Math.hypot(dx, dy) || 1;
   const toMe = Math.atan2(dx, -dy);
-  if (foe.plan === 'pass') {
+  if (foe.plan === 'flee') {
+    // 달아나는 배: 뱃머리를 북쪽에 둔 채 따라잡힌다
+    foe.turn = damp(wrapAngle(foe.turn), Math.sin(state.t * 1.1 + foe.id) * 0.34, 3, dt);
+    vfDrift(state, foe, Math.sin(foe.turn) * 74, clamp(-160 - (foe.y - voyage.cam.y), 0, 150), dt);
+    if (state.t - foe.born > 8) foe.plan = 'round';
+  } else if (foe.plan === 'pass') {
     vfSail(state, foe, foe.course, spec.speed * 0.72, dt);
     if (foe.y > player.y + 60) foe.plan = 'round';
   } else {

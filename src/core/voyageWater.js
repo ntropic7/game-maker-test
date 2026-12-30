@@ -98,7 +98,7 @@ function vwLand(state) {
     if (state.t < drop.at) continue;
     drops.splice(i, 1);
     const spec = VOYAGE_WATER[drop.kind];
-    const kills = voyShock(state, drop.x, drop.y, spec.hitR, spec.hit, 170, drop.kind === 'storm' ? 'thunder' : 'skyStar');
+    const kills = voyShock(state, drop.x, drop.y, spec.hitR, spec.hit, 170, drop.kind === 'storm' ? 'seaBolt' : 'skyStar');
     if (drop.kind === 'star') {
       voyLight(state, drop.x, drop.y, spec.light);
       emit(state, 'starHit', { x: drop.x, y: drop.y, r: spec.r, kills });
@@ -164,7 +164,7 @@ function vwWind(state, run, dt, storm) {
   }
   // 0.5초에 걸쳐 세지고 0.6초에 걸쳐 잦아든다
   wind.k = clamp((state.t - wind.from) / 0.5, 0, 1) * clamp((wind.until - state.t) / 0.6, 0, 1);
-  const k = wind.k * (voyage.boss ? spec.boss : 1);
+  const k = wind.k * (voyage.boss ? spec.boss : voyage.route.leg === 'reef' ? spec.reef : 1);
   voyage.driftX += wind.dx * spec.ship * k;
   voyage.driftY += wind.dy * spec.ship * k * 0.8;
   for (const foe of state.enemies) {

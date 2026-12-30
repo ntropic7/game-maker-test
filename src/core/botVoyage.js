@@ -4,6 +4,7 @@
 import { VOYAGE, VOYAGE_FOES } from './voyageTable.js';
 import { voyShip } from './voyageHull.js';
 import { inCone } from './bossMoves.js';
+import { vrLane } from './voyageRoute.js';
 
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
@@ -22,8 +23,10 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const low = player.hearts <= 2;
     let best = null;
     let score = -Infinity;
+    const reef = route && route.leg === 'reef';
     const put = (x, y, worth, id) => {
       if (Math.abs(x - cam.x) > 240 || y - cam.y > 330 || y - cam.y < -330) return;
+      if (reef && Math.abs(x - vrLane(state, y)) > 130) return; // 바위 사이로는 쫓아가지 않는다
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 260 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
@@ -31,6 +34,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     for (const foe of state.enemies) {
       if (foe.dead) continue;
       if (foe.cracked || foe.ramOpen > state.t) put(foe.x, foe.y, foe.midboss ? 4 : 1.7, foe.id);
+      else if (VOYAGE_FOES[foe.kind] && voyage.stage >= VOYAGE_FOES[foe.kind].crush && !foe.ghost) put(foe.x, foe.y, 1.3, foe.id);
       else if (VOYAGE_FOES[foe.kind] && VOYAGE_FOES[foe.kind].soft) put(foe.x, foe.y, foe.cargo === 'heal' && low ? 2 : 0.9, foe.id);
     }
     for (const p of voyage.people) if (p.state === 'float') put(p.x, p.y, 1.1, p.id);
@@ -51,6 +55,8 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       if (d < near) { near = d; foeX = foe.x; }
     }
     const boss = voyage.boss;
+    // 암초 해협: 물길 가운데를 따라 바위를 미리 비켜 둔다
+    if (reef) return { x: vrLane(state, player.y - 110), y: cam.y + 90, id: null, must: true };
     return { x: foeX === null ? cam.x : foeX * 0.6 + cam.x * 0.4, y: boss && !boss.dead ? cam.y + 95 : cam.y + 90, id: null, soft: true };
   }
 
@@ -91,7 +97,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         if (foe.sting) T.foes.push({ x, y, ...track(foe.id, foe.x, foe.y), rx: foe.radius + ship.half + 10, ry: foe.radius + ship.bow * 0.7 + 8, w: 2.4 });
         continue;
       }
-      if (spec.soft || foe.ramOpen > state.t) continue;
+      if (spec.soft || foe.ramOpen > state.t || voyage.stage >= spec.crush) continue;
       const v = track(foe.id, foe.x, foe.y);
       if (spec.boom) { T.foes.push({ x, y, ...v, rx: spec.boom.r * 0.62 + ship.half, ry: spec.boom.r * 0.62 + ship.bow * 0.6, w: 1.5 }); continue; }
       const long = spec.hull ? (spec.hull[0] + spec.hull[1]) / 2 : foe.radius;
@@ -142,8 +148,8 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       const blend = 1 - Math.exp(-steer.sharp * dt);
       vx += (now.x * steer.side * k - vx) * blend;
       vy += (now.y * (now.y < 0 ? steer.up : steer.down) * k - vy) * blend;
-      x = Math.max(-room.side, Math.min(room.side, x + vx * dt));
-      y = Math.max(-room.up, Math.min(room.down, y + vy * dt));
+      x = Math.max(-room.side, Math.min(room.side, x + (vx + voyage.driftX) * dt));
+      y = Math.max(-room.up, Math.min(room.down, y + (vy + voyage.driftY) * dt));
       const soon = 1.35 - t * 0.8;
       for (let j = 0; j < T.shots.length; j++) {
         if (gone.has(j)) continue;

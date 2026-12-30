@@ -22,8 +22,8 @@ export function emberBlock(state) {
 }
 export function emberMult(state, key) {
   const on = state.embers && state.embers.on;
-  if (!on) return 1;
-  let mult = 1;
+  let mult = state.voyage && key === 'damage' ? state.voyage.arms : 1; // v0.35 바다의 배는 단단하고 띄엄띄엄 온다: 고른 무기가 함포에 묻히지 않게
+  if (!on) return mult;
   if (key === 'damage') {
     if (on.crowd) mult *= 1 + Math.min(on.crowd.max, on.crowd.per * ebPeople(state.line));
     if (on.solo && !state.line.length) mult *= on.solo.damage;

@@ -7,6 +7,7 @@ import { GROWTH_COPY, actSubOf } from '../core/growthCopy.js';
 export const UI_ACT_BANNER_MS = 2000;
 export function uiActBannerModel(event, night = 'orchard') {
   const act = Math.max(1, Math.round(Number(event && event.act) || 1));
+  if (event && event.sea) return { act, big: event.sea, sub: '', label: event.sea, ms: UI_ACT_BANNER_MS, sea: true }; // v0.35 항해: 막 번호 대신 새로 들어선 바다의 이름
   const copy = GROWTH_COPY.acts[act] || null;
   const banner = (copy && copy.banner) || `${act}막${event && event.name ? ` · ${event.name}` : ''}`;
   const cut = banner.indexOf(' · ');

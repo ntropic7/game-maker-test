@@ -325,6 +325,7 @@ export function addLight(state, amount, source, n = 0) {
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
   if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
+  if (state.voyage) amount *= state.voyage.lightK; // v0.35 바다에는 빛이 훨씬 많이 뜬다: 레벨은 다른 마을과 비슷하게 오르도록 나눈다
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });

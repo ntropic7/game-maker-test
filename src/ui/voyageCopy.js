@@ -17,7 +17,7 @@ export const UV_SOURCES = Object.freeze({
   broadside: Object.freeze(['함포', 'em-cannon']),
   powder: Object.freeze(['화약선 폭발', 'em-bombs']),
   whirl: Object.freeze(['소용돌이', 'em-swirl']),
-  thunder: Object.freeze(['벼락', 'thunder']),
+  seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
   cannonball: Object.freeze(['천자총통', 'em-cannon']),
   rocket: Object.freeze(['신기전', 'em-rockets']),
   thorns: Object.freeze(['철갑 가시', 'em-thorns']),

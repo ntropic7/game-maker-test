@@ -3671,6 +3671,9 @@ button.stb-row:active { transform: translateY(2px); }
   .sp-mid { min-width: 56px; }
   .sp-next svg { width: 27px; height: 27px; }
 }
+/* 새 바다에 들어설 때의 이름: 막 번호보다 글자가 많아 한 치수 작다 */
+.act-banner.sea .ab-big { font-size: clamp(38px, 12.4vw, 58px); letter-spacing: 0.02em; }
+.act-banner.sea .gx { --gx-a: #ffffff; --gx-b: #9fe6ff; --gx-c: #2f8ed0; }
 /* 배의 장비 창: 바다빛 바탕에 놋쇠 테 */
 .cards.ember.sea { background: radial-gradient(130% 80% at 50% 100%, rgba(48, 150, 200, 0.42), transparent 74%), linear-gradient(180deg, rgba(10, 26, 54, 0), rgba(10, 26, 54, 0.9) 34px, rgba(8, 20, 46, 0.97)); }
 .cards.sea .ember-card { background: linear-gradient(100deg, #1f6a94, #1d3166 58%); box-shadow: inset 0 0 0 3.5px #ffc84e, inset 0 6px 0 rgba(255, 255, 255, 0.3), 0 0 0 3px var(--ink2), 0 7px 0 1px rgba(14, 10, 32, 0.5); }

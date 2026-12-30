@@ -142,10 +142,11 @@ export function gainPower(state, id) {
 // HUD · 가방 · 요약이 읽는 목록
 export function embersHud(state) {
   const embers = state.embers;
-  if (!embers) return { got: 0, powers: [] };
-  return { got: embers.got, powers: embers.powers.map(id => ({ id, name: EMBER_BY_ID[id].name, line: EMBER_BY_ID[id].line, tip: EMBER_BY_ID[id].tip })) };
+  const title = state.voyage ? '배 장비' : '보스 능력';
+  if (!embers) return { got: 0, title, powers: [] };
+  return { got: embers.got, title, powers: embers.powers.map(id => ({ id, name: EMBER_BY_ID[id].name, line: EMBER_BY_ID[id].line, tip: EMBER_BY_ID[id].tip })) };
 }
 export function embersSummary(state) {
   const embers = state.embers;
-  return embers && embers.open ? { got: embers.got, powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
+  return embers && embers.open ? { got: embers.got, title: state.voyage ? '배 장비' : '보스 능력', powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
 }

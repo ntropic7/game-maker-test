@@ -1,7 +1,7 @@
 // v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
-import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, RANK, ROAD, ROAD_LATER, STAGE_STEPS } from './config.js';
+import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, NIGHTS, RANK, ROAD, ROAD_LATER, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
 import { KIT_NIGHT } from './kit.js';
 
@@ -16,7 +16,10 @@ export function isDeepNight(state) {
 
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
+// 마을이 단계 배율을 따로 정했으면(NIGHTS[id].scale, v0.35 갯마을의 항해) 그 표만 쓴다.
 export function deepScale(state, key) {
+  const sea = state.night && state.night.scale;
+  if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * draftScale(state, key);
   const extra = (state.draft ? draftScale(state, key) : emberScale(state, key)) * laterVillage(state, key);
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
@@ -27,6 +30,12 @@ export function deepScale(state, key) {
 }
 // v0.33 같은 단계라도 길에서 뒤에 있는 마을은 몹 체력이 다를 수 있다(보스는 같다). 화면의 "적 체력 +N%"도 이 값을 읽는다
 export const roadHp = (night, step) => 1 + (ROAD_LATER[step - 1] - 1) * Math.max(0, ROAD.indexOf(night));
+// 화면의 "적 체력 +N%"가 읽는 값
+export function stepHp(id, step) {
+  const own = NIGHTS[id] && NIGHTS[id].scale;
+  if (own) return own[step - 1].enemyHp ?? 1;
+  return (step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1) * roadHp(id, step);
+}
 const laterVillage = (state, key) => (key === 'mothHp' || key === 'enemyHp' ? roadHp(state.night?.id, stepInfo(state).n) : 1);
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
 function emberScale(state, key) {

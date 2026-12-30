@@ -5,6 +5,7 @@
 //   drawOverDark(어둠 위) · drawFx(폭발) · drawShots(탄) · pump(미리 굽기) · camera(창의 자리)
 import { VOYAGE, VOYAGE_FOES, VOYAGE_SHIPS } from '../core/voyageTable.js';
 import { voyDeck } from '../core/voyageHull.js';
+import { stepInfo } from '../core/difficulty.js';
 import { TAU, clamp, lerp, wrapAngle } from '../core/math.js';
 import { addFlash, addTrauma, isOnScreen, punchCamera } from './camera.js';
 import { glowSprite } from './particles.js';
@@ -1174,7 +1175,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage, player } = state;
     if (!voyage) return;
     const ship = VOYAGE_SHIPS[voyage.stage];
-    lighting.add(player.x, player.y - 10, 190 + ship.half * 3.2, 1, '#ffd9a0', 0.16);
+    const dim = stepInfo(state).id === 'dim';
+    if (!dim) lighting.add(player.x, player.y - 10, 190 + ship.half * 3.2, 1, '#ffd9a0', 0.16); // 깜깜한 밤의 등불은 renderer가 stepFx.sight만큼만 비춘다
     for (const foe of state.enemies) {
       if (!VO_ART[foe.kind] || foe.dead || !isOnScreen(camera, foe.x, foe.y, 120)) continue;
       if (foe.cracked) lighting.add(foe.x, foe.y - 8, foe.radius * 3.2, 0.95, '#ffc542', 0.34);
@@ -1194,8 +1196,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
 
   // 바다마다의 어둠. 물이 달빛을 되비쳐 뭍보다 밝고, 폭풍과 해파리 바다만 어둡다
-  function dark() {
-    const want = VO_DARK[toneNow] ?? 0.3;
+  function dark(state) {
+    const want = (VO_DARK[toneNow] ?? 0.3) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.24 : 0);
     darkNow += (want - darkNow) * 0.03;
     return darkNow * (1 - bolt * 0.7);
   }
