@@ -123,6 +123,41 @@ export function afShatter(g, x, y, r, k, seed, few = false) {
   g.globalAlpha = base;
 }
 
+// ── 솟는 얼음 기둥 ── 나를 둘러 한 바퀴 솟았다가 가라앉는다(혼자 있는 얼음). 원점 = 밑동
+const afSpike = i => afBake(`spike|${i}`, 72, 124, g => {
+  g.translate(36, 114);
+  const [w, h, lean] = [[17, 98, 5], [14, 78, -6], [19, 64, 3]][i];
+  const face = (p, fill) => { g.beginPath(); p.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
+  const out = [[-w, 0], [-w * 0.86, -h * 0.62], [lean, -h], [w * 0.9, -h * 0.56], [w, 0], [0, 7]];
+  g.shadowColor = 'rgba(120,215,255,0.9)';
+  g.shadowBlur = 9;
+  face(out, '#7cc8f4');
+  g.shadowBlur = 0;
+  face([out[0], out[1], out[2], [-w * 0.1, -h * 0.5], [-w * 0.16, 4]], '#e8faff');
+  face([out[2], out[3], out[4], [w * 0.36, 3], [w * 0.3, -h * 0.5]], '#3f8cd2');
+  g.beginPath(); out.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+  g.strokeStyle = '#123a6c'; g.lineWidth = 4.6; g.lineJoin = 'round'; g.stroke();
+  g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-w * 0.62, -h * 0.14); g.lineTo(-w * 0.52, -h * 0.56); g.lineTo(lean * 0.4, -h * 0.84); g.stroke();
+});
+const AF_RING = Array.from({ length: 18 }, (_, i) => (i / 18) * TAU).sort((a, b) => Math.sin(a) - Math.sin(b)); // 뒤쪽부터
+export function afFrostRing(g, x, y, r, k, seed) {
+  if (k <= 0 || k >= 1) return;
+  const base = g.globalAlpha;
+  g.globalAlpha = base * (k < 0.66 ? 1 : 1 - (k - 0.66) / 0.34);
+  AF_RING.forEach((a, i) => {
+    const wait = penHash(i, seed % 9) * 0.14;
+    const up = clamp((k - wait) / 0.16, 0, 1);
+    if (up <= 0) return;
+    const pop = up < 1 ? easeOutCubic(up) * 1.16 : 1 + 0.16 * Math.max(0, 1 - (k - wait - 0.16) / 0.1);
+    const d = r * (0.8 + penHash(i, 61) * 0.14);
+    const s = 0.4 + penHash(i, 63) * 0.24;
+    const px = x + Math.cos(a) * d;
+    const py = y + Math.sin(a) * d * 0.86 + 8;
+    g.drawImage(afSpike(i % 3), px - 36 * s, py - 114 * s * pop, 72 * s, 124 * s * pop);
+  });
+  g.globalAlpha = base;
+}
+
 // ── 몸에 붙은 불 ── 여덟 장이 되풀이된다. 아래가 넓고 위로 갈라져 오른다. 원점 = 몸 가운데, 아래는 발밑
 const AF_FLAMES = 8;
 const afFlame = f => afGrain(`flame|${f}`, 72, 104, ['#8a1c04', '#ff5a14', '#ffa02a', '#ffe06a', '#ffffff'], (u, v) => {
@@ -141,12 +176,30 @@ const afFlame = f => afGrain(`flame|${f}`, 72, 104, ['#8a1c04', '#ff5a14', '#ffa
   return [clamp((1 - d * 0.72) * 1.06 - up * 0.5 + (n - 0.5) * 0.5 + 0.16, 0, 1), body * foot * tip];
 });
 export function afFlamePut(g, x, y, r, t, seed, alpha = 1) {
-  const w = r * 3;
-  const h = r * 3.7;
+  const big = 0.86 + (seed % 5) * 0.07; // 여럿이 타도 같은 불이 줄지어 서지 않게 키 · 폭 · 방향을 몹마다 다르게
+  const w = r * (seed % 3 ? 2.9 : 2.5) * (seed % 2 ? -1 : 1);
+  const h = r * 3.7 * big;
   const base = g.globalAlpha;
+  g.save();
   g.globalAlpha = base * alpha;
-  g.drawImage(afFlame(Math.floor(t * 15 + seed * 3.1) % AF_FLAMES), x - w / 2, y + r * 1.04 - h, w, h);
-  g.globalAlpha = base;
+  g.translate(x, y + r * 1.04);
+  g.scale(w < 0 ? -1 : 1, 1);
+  g.drawImage(afFlame(Math.floor(t * 15 + seed * 3.1) % AF_FLAMES), -Math.abs(w) / 2, -h, Math.abs(w), h);
+  g.restore();
+}
+// 땅에 번진 불(혼자 있는 화염): 크고 작은 불길이 뒤에서 앞으로 겹쳐 선다
+export function afFireField(g, x, y, r, t, seed, alpha = 1) {
+  if (alpha <= 0.02) return;
+  for (let row = 0; row < 3; row++) {
+    const n = row === 1 ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const id = row * 4 + i + seed;
+      const wide = row === 1 ? 0.8 : 0.58;
+      const px = x + r * wide * ((n === 1 ? 0 : i / (n - 1)) * 2 - 1) + (penHash(id, 51) - 0.5) * r * 0.18;
+      const py = y + r * (row - 1) * 0.44 + (penHash(id, 53) - 0.5) * r * 0.14;
+      afFlamePut(g, px, py - r * 0.1, r * (0.21 + penHash(id, 55) * 0.1), t, id, alpha * 0.94);
+    }
+  }
 }
 
 // ── 감전 ── 몸을 감는 번개 넉 장이 빠르게 바뀐다
@@ -349,7 +402,7 @@ export function afChain(g, points, k, seed, color = '#ffe95c', wide = 1) {
 const AF_WARM = Object.freeze({
   thunder: [() => { for (let i = 0; i < 4; i++) afArc(i); afFlash('#ffe95c'); }],
   flame: [0, 2, 4, 6].map(i => () => { afFlame(i); afFlame(i + 1); }),
-  frost: [() => { for (let i = 0; i < 3; i++) { afIce(i); afShard(i); } afFlash('#8fe3ff'); }],
+  frost: [() => { for (let i = 0; i < 3; i++) { afIce(i); afShard(i); } afFlash('#8fe3ff'); }, () => { for (let i = 0; i < 3; i++) afSpike(i); }],
   venom: [() => { for (let i = 0; i < 4; i++) afSick(i); }, () => afFog(0), () => afFog(1)],
   gust: [() => afWind()],
   blast: [() => afFlash('#ff9de0')],

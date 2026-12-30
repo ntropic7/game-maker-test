@@ -71,22 +71,6 @@ const caHandBody = color => liBody(`ca-hand|${color}`, 170, 210, 1.3, vxPalette(
   c.quadraticCurveTo(4, 46, 6, 68);
   c.stroke();
 }, { rim: 7, glow: 13 });
-export function caHand(g, x, y, h, a, color, flip = false, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  liPut(g, caHandBody(color), x, y, (h / 200) * 170, (h / 200) * 210, a, flip);
-  g.globalAlpha = was;
-}
-// k = 0(벌린 채) → 1(마주침). 왼손 · 오른손이 (x, y)에서 만난다
-export function caHands(g, x, y, rx, ry, k, color, alpha = 1) {
-  const q = k * k * k;
-  const gap = lerp(rx * 1.12, ry * 0.47, q);
-  const h = ry * 2.05 * (1.14 - 0.14 * q);
-  const lift = (1 - q) * ry * 0.34;
-  caHand(g, x - gap, y - lift, h, lerp(-0.42, 0.05, q), color, false, alpha);
-  caHand(g, x + gap, y - lift, h, lerp(0.42, -0.05, q), color, true, alpha);
-}
 
 // ── 비룡 ── 머리(오른쪽을 본다) · 몸(마디를 잇는 띠) · 등지느러미 · 다리 · 꼬리
 const caDragonHead = (color, open) => liBody(`ca-dragon${open}|${color}`, 170, 150, 1.5, vxPalette(color), c => {
@@ -358,31 +342,6 @@ const caTruckBody = color => liBody(`ca-truck|${color}`, 200, 140, 1.4, vxPalett
     c.fill();
   }
 }, { rim: 6, glow: 12 });
-export function caTruck(g, x, y, s, t, dir, color, alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y - 28 * s + Math.sin(t * 26) * 1.3 * s);
-  if (dir < 0) g.scale(-1, 1);
-  g.rotate(Math.sin(t * 19) * 0.016);
-  // 앞을 비추는 불빛
-  const beam = g.createLinearGradient(82 * s, 0, 200 * s, 0);
-  beam.addColorStop(0, liRgba(P[4], 0.6));
-  beam.addColorStop(1, liRgba(P[2], 0));
-  g.fillStyle = beam;
-  g.beginPath();
-  g.moveTo(82 * s, 2 * s);
-  g.lineTo(200 * s, -20 * s);
-  g.lineTo(200 * s, 40 * s);
-  g.lineTo(82 * s, 14 * s);
-  g.fill();
-  g.drawImage(caTruckBody(color), -100 * s, -70 * s, 200 * s, 140 * s);
-  g.restore();
-  // 경광등
-  lyHalo(g, x + dir * 42 * s, y - 84 * s, 24 * s * (0.8 + 0.2 * Math.sin(t * 22)), Math.floor(t * 7) % 2 ? '#ffffff' : P[2], 0.9 * alpha);
-  g.globalAlpha = was;
-}
 const caFogSprite = color => caBake(`fog|${color}`, 160, 160, 1, g => {
   const P = vxPalette(color);
   for (let i = 0; i < 15; i++) {
@@ -392,86 +351,6 @@ const caFogSprite = color => caBake(`fog|${color}`, 160, 160, 1, g => {
     liDisc(g, Math.cos(a) * d, Math.sin(a) * d * 0.86, r, [[0, liRgba(P[4], 0.3)], [0.55, liRgba(P[3], 0.17)], [1, liRgba(P[3], 0)]]);
   }
 });
-export function caFog(g, x, y, r, t, seed, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha * 0.85;
-  const s = r * 2.5 * (1 + 0.05 * Math.sin(t * 1.7 + seed));
-  liPut(g, caFogSprite(color), x, y, s, s * 0.88, seed * 1.3 + t * 0.22 * (seed % 2 ? 1 : -1));
-  g.globalAlpha = was;
-}
-
-// ── 토네이도 ── (x, y) = 바닥 가운데. h = 높이. 도는 띠를 아래에서 위로 쌓는다
-export function caStorm(g, x, y, core, h, t, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const w = k => core * (0.26 + 0.9 * k ** 1.25);
-  const sway = k => Math.sin(t * 2.6 + k * 3.4) * core * 0.2 * k;
-  g.save();
-  g.lineCap = 'round';
-  // 비치는 몸
-  const body = g.createLinearGradient(0, y - h, 0, y);
-  body.addColorStop(0, liRgba(P[3], 0.1));
-  body.addColorStop(0.2, liRgba(P[3], 0.34));
-  body.addColorStop(1, liRgba(P[2], 0.62));
-  g.beginPath();
-  for (let i = 0; i <= 10; i++) { const k = i / 10; g.lineTo(x + sway(k) - w(k), y - h * k); }
-  for (let i = 10; i >= 0; i--) { const k = i / 10; g.lineTo(x + sway(k) + w(k), y - h * k); }
-  // 어두운 속을 먼저 깐다: 옅은 바람색도 땅과 또렷하게 갈린다
-  g.globalAlpha = was * alpha * 0.5;
-  g.fillStyle = P[0];
-  g.fill();
-  g.globalAlpha = was * alpha;
-  g.fillStyle = body;
-  g.fill();
-  // 바닥 먼지 고리
-  g.strokeStyle = liRgba(P[3], 0.55);
-  g.lineWidth = 5;
-  for (let i = 0; i < 3; i++) {
-    const a = t * 7 + (i / 3) * TAU;
-    g.beginPath();
-    g.ellipse(x, y, core * 0.86, core * 0.3, 0, a, a + 1.2);
-    g.stroke();
-  }
-  for (let i = 0; i < 12; i++) {
-    const k = (i + 0.4) / 12;
-    const rx = w(k);
-    const ry = rx * 0.27;
-    const cx = x + sway(k);
-    const cy = y - h * k;
-    const a = t * (13 - 5 * k) + i * 1.9;
-    // 뒤쪽 띠는 옅게, 앞쪽 띠는 하얗게
-    g.globalAlpha = was * alpha * 0.55;
-    g.strokeStyle = P[2];
-    g.lineWidth = 5 + 5 * k;
-    g.beginPath();
-    g.ellipse(cx, cy, rx, ry, 0, Math.PI, TAU);
-    g.stroke();
-    g.globalAlpha = was * alpha;
-    const start = ((a % TAU) + TAU) % TAU;
-    for (const [off, len, tone, lw] of [[0, 2, P[2], 7 + 3 * k], [0.14, 1.7, '#ffffff', 2.6 + 1.5 * k], [Math.PI, 1.5, P[3], 3.4 + 1.4 * k]]) {
-      const from = (start + off) % TAU;
-      // 앞쪽 반(0~π)에 걸친 몫만 그린다
-      const a0 = Math.max(0, from);
-      const a1 = Math.min(Math.PI, from + len);
-      if (a1 > a0) { g.strokeStyle = tone; g.lineWidth = lw; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, a0, a1); g.stroke(); }
-      if (from + len > TAU) { g.strokeStyle = tone; g.lineWidth = lw; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, from + len - TAU); g.stroke(); }
-    }
-  }
-  // 함께 도는 조각
-  g.fillStyle = '#ffffff';
-  for (let i = 0; i < 9; i++) {
-    const k = (penHash(i, 71) + t * 0.45) % 1;
-    const a = t * 9 + i * 2.1;
-    if (Math.sin(a) < -0.2) continue;
-    g.globalAlpha = was * alpha * (1 - k) * 0.95;
-    g.beginPath();
-    g.arc(x + sway(k) + Math.cos(a) * w(k) * 1.16, y - h * k + Math.sin(a) * w(k) * 0.3, 2.6, 0, TAU);
-    g.fill();
-  }
-  g.restore();
-}
 
 // ── 초승달 ── 볼록한 쪽이 앞(오른쪽)
 const caMoonBody = color => liBody(`ca-moon|${color}`, 160, 160, 1.4, vxPalette(color), c => {
@@ -482,68 +361,6 @@ const caMoonBody = color => liBody(`ca-moon|${color}`, 160, 160, 1.4, vxPalette(
   c.closePath();
   c.fill();
 }, { rim: 8, glow: 14 });
-export function caMoon(g, x, y, r, a, t, color, alpha = 1, trail = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  const s = r / 58;
-  if (trail > 0) {
-    // 두 뿔 끝에서 뒤로 흐르는 빛과 몸 뒤의 잔상
-    for (const side of [-1, 1]) {
-      g.save();
-      g.translate(-18 * s, side * 50 * s);
-      liTail(g, 96 * s * trail, 5 * s, P[4], P[2]);
-      g.restore();
-    }
-    for (let i = 3; i > 0; i--) {
-      g.globalAlpha = was * alpha * 0.2 * (1 - i * 0.2);
-      g.drawImage(caMoonBody(color), (-80 - i * 20 * trail) * s, -80 * s, 160 * s, 160 * s);
-    }
-    g.globalAlpha = was * alpha;
-  }
-  g.rotate(Math.sin(t * 15) * 0.1);
-  g.drawImage(caMoonBody(color), -80 * s, -80 * s, 160 * s, 160 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
-
-// ── 훌라후프 ── 색과 흰색이 번갈아 감긴 고리
-export function caHula(g, x, y, r, a, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.save();
-  g.lineCap = 'butt';
-  const ring = (w, tone, q) => {
-    g.globalAlpha = was * alpha * q;
-    g.strokeStyle = tone;
-    g.lineWidth = w;
-    g.beginPath();
-    g.arc(x, y, r, a, a + TAU);
-    g.stroke();
-  };
-  ring(34, P[2], 0.16);
-  ring(21, P[2], 0.3);
-  ring(12.5, P[2], 1);
-  ring(9, '#ffffff', 1);
-  const n = 14;
-  g.setLineDash([(r * TAU) / n / 2, (r * TAU) / n / 2]);
-  ring(9, P[2], 1);
-  ring(5, P[3], 0.8);
-  g.setLineDash([]);
-  // 위쪽에 맺힌 빛
-  g.globalAlpha = was * alpha * 0.9;
-  g.strokeStyle = '#ffffff';
-  g.lineCap = 'round';
-  g.lineWidth = 2.6;
-  g.beginPath();
-  g.arc(x, y, r + 1.5, -2.3, -1.2);
-  g.stroke();
-  g.restore();
-}
 
 // ── 도깨비방망이 ── 세워 든 모양(머리가 위). 100×200
 const caClubBody = color => liBody(`ca-club|${color}`, 140, 220, 1.4, vxPalette(color), c => {
@@ -578,19 +395,6 @@ const caClubBody = color => liBody(`ca-club|${color}`, 140, 220, 1.4, vxPalette(
   }
   c.stroke();
 }, { rim: 7, glow: 13 });
-// (x, y) = 내리치는 자리, k = 0(쳐듦) → 1(바닥). side = 어느 쪽에서 내리치나
-export function caClub(g, x, y, r, k, side, color, alpha = 1) {
-  const s = r / 74;
-  const q = k ** 2.6;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x - side * 122 * s, y + 14 * s); // 자루 끝을 잡고 돌린다
-  g.rotate(side * lerp(-0.25, Math.PI / 2 + 0.02, q));
-  g.drawImage(caClubBody(color), -70 * s, -175 * s, 140 * s, 220 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 범종 ── 140×180
 const caBellBody = color => liBody(`ca-bell|${color}`, 150, 180, 1.4, vxPalette(color), c => {
@@ -628,23 +432,6 @@ const caBellBody = color => liBody(`ca-bell|${color}`, 150, 180, 1.4, vxPalette(
     c.stroke();
   }
 }, { rim: 7, glow: 14 });
-// (x, y) = 종의 가운데. hit = 맞은 뒤 흐른 초(음수 = 아직). 당목(나무 막대)이 왼쪽에서 와서 친다
-export function caBell(g, x, y, s, hit, color, alpha = 1) {
-  const was = g.globalAlpha;
-  const swing = hit > 0 ? Math.sin(hit * 17) * 0.2 * Math.exp(-hit * 4.4) : 0;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y - 68 * s);
-  g.rotate(swing);
-  g.drawImage(caBellBody(color), -75 * s, -22 * s, 150 * s, 180 * s);
-  g.restore();
-  g.save();
-  const off = hit < 0 ? -hit * 330 : Math.min(46, hit * 170);
-  g.translate(x - (56 + off) * s, y + 10 * s);
-  liTail(g, 86 * s, 9.5 * s, '#ffffff', vxPalette(color)[3]);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 고래 ── 오른쪽을 본다. 280×170
 const caWhaleBody = color => liBody(`ca-whale|${color}`, 290, 180, 1.3, vxPalette(color), c => {
@@ -689,30 +476,6 @@ const caWhaleBody = color => liBody(`ca-whale|${color}`, 290, 180, 1.3, vxPalett
   c.bezierCurveTo(-14, 40, 0, 26, 18, 18);
   c.stroke();
 }, { rim: 9, glow: 15 });
-export function caWhale(g, x, y, s, a, t, color, alpha = 1, flip = false) {
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  if (flip) g.scale(-1, 1);
-  g.rotate(a);
-  g.drawImage(caWhaleBody(color), -145 * s, -90 * s, 290 * s, 180 * s);
-  // 등에서 뿜는 물줄기
-  const P = vxPalette(color);
-  g.lineCap = 'round';
-  for (const [tone, w] of [[P[2], 7], ['#ffffff', 3.4]]) {
-    g.strokeStyle = tone;
-    g.lineWidth = w * s;
-    for (const side of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(44 * s, -50 * s);
-      g.bezierCurveTo(44 * s, -72 * s, (44 + side * 8) * s, -86 * s, (44 + side * 24) * s, (-78 + Math.sin(t * 16) * 3) * s);
-      g.stroke();
-    }
-  }
-  g.restore();
-  g.globalAlpha = was;
-}
 // 물보라: 물 왕관이 솟았다 흩어진다. 다른 빛과 같은 결(하얀 속 · 색 테)로 일곱 장을 구워 넘긴다
 const CA_SPLASH = 7;
 const caSplashFrame = (color, f) => liBody(`ca-splash${f}|${color}`, 250, 200, 1, vxPalette(color), c => {
@@ -759,22 +522,6 @@ const caSplashFrame = (color, f) => liBody(`ca-splash${f}|${color}`, 250, 200, 1
     c.fill();
   });
 }, { rim: 7, glow: 10 });
-export function caSplash(g, x, y, r, k, color, seed = 0) {
-  if (k <= 0 || k >= 1) return;
-  const was = g.globalAlpha;
-  const s = (r / 74) * 1.12;
-  g.globalAlpha = was * Math.min(1, (1 - k) * 2.6);
-  liPut(g, caSplashFrame(color, Math.min(CA_SPLASH - 1, Math.floor(k * CA_SPLASH))), x, y - 46 * s, 250 * s, 200 * s, 0, seed > 1);
-  g.globalAlpha = was;
-}
-// 솟기 전의 잔물결(우리 것이라 빨강이 아니다)
-export function caRipple(g, x, y, r, k, color) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * 0.55 * Math.min(1, k * 4);
-  liDisc(g, x, y, r * (0.4 + 0.5 * k), [[0, liRgba(P[4], 0.85)], [0.5, liRgba(P[2], 0.5)], [1, liRgba(P[2], 0)]]);
-  g.globalAlpha = was;
-}
 
 // ── 화산 ── (x, y) = 산 밑 가운데. 몸은 속성 색으로 달아오른 바위, 하얀 것은 용암
 const caPeakBody = color => caBake(`peak|${color}`, 176, 136, 1.4, g => {
@@ -890,26 +637,6 @@ export function caFireball(g, x, y, r, a, t, color, alpha = 1) {
 }
 
 // ── 불꽃놀이 ── 폭죽 하나 · 터진 꽃
-export function caRocket(g, x, y, a, t, color, alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  lyHalo(g, x, y, 20, P[2], 0.7);
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  liTail(g, 58, 4.6, '#ffffff', P[2]);
-  g.restore();
-  g.fillStyle = P[4];
-  for (let i = 0; i < 4; i++) {
-    const k = (t * 3 + i / 4) % 1;
-    g.globalAlpha = was * alpha * (1 - k);
-    g.beginPath();
-    g.arc(x - Math.cos(a) * (16 + k * 46) + Math.sin(i * 7 + t * 20) * 5, y - Math.sin(a) * (16 + k * 46) + Math.cos(i * 5 + t * 20) * 5, 1.9, 0, TAU);
-    g.fill();
-  }
-  g.globalAlpha = was;
-}
 const caBloomSprite = (color, seed) => caBake(`bloom|${color}|${seed}`, 260, 260, 1.2, g => {
   const P = vxPalette(color);
   for (const [n, from, to, w, head, tail] of [[18, 46, 118, 3.8, '#ffffff', P[2]], [12, 20, 72, 3.2, P[4], P[2]]]) {
@@ -971,43 +698,8 @@ const caMoonOrb = color => liBody(`ca-orb|${color}`, 150, 150, 1.4, vxPalette(co
   c.closePath();
   c.fill();
 }, { rim: 6, glow: 13 });
-export function caOrb(g, x, y, r, t, sun, color, alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  lyHalo(g, x, y, r * 2.3, P[2], 0.5);
-  const s = (r / 34) * 150;
-  liPut(g, sun ? caSunBody(color) : caMoonOrb(color), x, y, s, s, sun ? t * 1.6 : Math.sin(t * 2) * 0.2);
-  g.globalAlpha = was;
-}
 
 // ── 혜성 ── 머리가 a 쪽
-export function caComet(g, x, y, r, a, t, color, alpha = 1, len = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  g.globalAlpha = was * alpha * 0.85;
-  liTail(g, r * 9.5 * len, r * 0.86, P[2], P[2]);
-  g.globalAlpha = was * alpha;
-  for (const [dy, l, w] of [[-0.42, 6.8, 0.3], [0.5, 5.6, 0.24], [0.06, 8.2, 0.56]]) {
-    g.save();
-    g.translate(-r * 0.3, dy * r + Math.sin(t * 21 + dy * 9) * r * 0.06);
-    liTail(g, r * l * len, r * w, '#ffffff', P[3]);
-    g.restore();
-  }
-  g.restore();
-  lyHalo(g, x, y, r * 2.4, P[2], 0.8 * alpha);
-  g.save();
-  g.translate(x, y);
-  g.rotate(t * 7);
-  const s = r * 3.5;
-  g.drawImage(vxBoomFrames(color)[1 + (Math.floor(t * 18) % 2)], -s / 2, -s / 2, s, s);
-  g.restore();
-  g.globalAlpha = was;
-}
 // 바닥에 남은 불길: 혀 넷이 넘실댄다
 export function caFlames(g, x, y, r, t, seed, color, alpha = 1) {
   if (alpha <= 0.02) return;

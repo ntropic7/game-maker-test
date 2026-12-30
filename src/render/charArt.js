@@ -1,11 +1,11 @@
 // v0.31 피오 · 다올만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js). 도담의 것은 buildArt.js.
 // 규칙은 castArt.js와 같다: 먹선 없이 하얀 속 → 색 테 → 번짐. 진화 전에는 언제나 금빛('light'), 진화하면 속성 색.
 // color = 'light' 또는 속성 색(toolArt.taColor). t = 초, k = 0~1 진행.
-import { TAU, clamp, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
+import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { hsPin, hsPut } from './heroSheet.js';
-import { liArc, liBody, liCanvas, liDisc, liParse, liPut, liRgba, liTail } from './lightArt.js';
+import { liBody, liCanvas, liDisc, liParse, liRgba, liTail } from './lightArt.js';
 import { penHash } from './pen.js';
-import { lyCord, lyHalo } from './toolLight.js';
+import { lyHalo } from './toolLight.js';
 import { vxPalette } from './vfxArt.js';
 
 const chSprites = new Map();
@@ -39,7 +39,6 @@ export function chLeaf(c, x0, y0, x1, y1, w, at = 0.4) {
 }
 const chPoly = (c, points) => { c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
 
-// ───────── 피오 ─────────
 // ── 산탄 ── 빛 알갱이(오른쪽이 앞)
 const chShotBody = color => chBake(`shot|${color}`, 64, 22, 2, g => {
   const P = vxPalette(color);
@@ -48,17 +47,6 @@ const chShotBody = color => chBake(`shot|${color}`, 64, 22, 2, g => {
   liTail(g, 40, 5.4, P[4], P[2]);
   liTail(g, 22, 3.1, '#ffffff', P[4]);
 });
-export function chShot(g, x, y, a, r, color = 'light', alpha = 1) {
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  const s = r / 6.2;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  g.drawImage(chShotBody(color), -46 * s, -11 * s, 64 * s, 22 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 // 총구에서 터지는 부채꼴 불빛. t = 쏜 뒤 흐른 초
 const chMuzzleBody = color => chBake(`muzzle|${color}`, 150, 130, 1.4, g => {
   const P = vxPalette(color);
@@ -75,19 +63,6 @@ const chMuzzleBody = color => chBake(`muzzle|${color}`, 150, 130, 1.4, g => {
   }
   liDisc(g, 14, 0, 22, [[0, '#ffffff'], [0.45, liRgba(P[4], 0.9)], [1, liRgba(P[2], 0)]]);
 });
-export function chMuzzle(g, x, y, a, r, t, color = 'light') {
-  const k = t / 0.13;
-  if (k < 0 || k >= 1) return;
-  const was = g.globalAlpha;
-  const s = (r / 100) * (0.72 + 0.4 * easeOutCubic(k));
-  g.globalAlpha = was * (1 - k * k);
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  g.drawImage(chMuzzleBody(color), -9 * s, -65 * s, 150 * s, 130 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 해바라기 ── 발밑에 누운 큰 꽃(위에서 본 모양). 180×180
 const chPetalRing = color => liBody(`ch-petals|${color}`, 190, 190, 1.3, vxPalette(color), c => {
@@ -127,22 +102,6 @@ const chSunflowerBody = color => chBake(`sunflower|${color}`, 190, 190, 1.3, g =
     g.fill();
   }
 });
-// open = 0(오므림) → 1(활짝), hot = 씨를 뿌리는 동안 1
-export function chSunflower(g, x, y, r, a, open, hot, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const s = (r / 86) * (0.4 + 0.6 * open) * (1 + 0.08 * hot);
-  g.globalAlpha = was * alpha;
-  lyHalo(g, x, y, r * (1.3 + 0.35 * hot), P[2], 0.35 + 0.35 * hot);
-  g.save();
-  g.translate(x, y);
-  g.scale(1, 0.62); // 땅에 누웠다
-  g.rotate(a);
-  g.drawImage(chSunflowerBody(color), -95 * s, -95 * s, 190 * s, 190 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 const chSeedBody = color => liBody(`ch-seed|${color}`, 46, 26, 2, vxPalette(color), c => {
   c.beginPath();
   c.moveTo(16, 0);
@@ -157,22 +116,6 @@ const chSeedBody = color => liBody(`ch-seed|${color}`, 46, 26, 2, vxPalette(colo
   c.quadraticCurveTo(0, 4.4, 10, 1.6);
   c.stroke();
 }, { rim: 3.6, glow: 6 });
-export function chSeed(g, x, y, a, r, color, alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const s = r / 9.5;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  g.save();
-  g.translate(-6 * s, 0);
-  liTail(g, 30 * s, 5 * s, liRgba(P[3], 0.85), P[2]);
-  g.restore();
-  g.drawImage(chSeedBody(color), -23 * s, -13 * s, 46 * s, 26 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 저격 ── 과녁을 겨누는 모서리 넷과 점선(빨강은 적의 예고라 쓰지 않는다)
 export function chReticle(g, x, y, r, k, color = 'light', alpha = 1) {
@@ -205,24 +148,6 @@ export function chReticle(g, x, y, r, k, color = 'light', alpha = 1) {
   g.restore();
   g.globalAlpha = was;
 }
-export function chAimLine(g, x0, y0, x1, y1, t, color = 'light', alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.save();
-  g.globalAlpha = was * alpha;
-  g.lineCap = 'round';
-  g.strokeStyle = P[3];
-  g.lineWidth = 2.6;
-  g.setLineDash([3, 11]);
-  g.lineDashOffset = -t * 90;
-  g.beginPath();
-  g.moveTo(x0, y0);
-  g.lineTo(x1, y1);
-  g.stroke();
-  g.restore();
-  g.globalAlpha = was;
-}
 // 한 줄로 꿰뚫은 빛. t = 쏜 뒤 흐른 초(0.26초에 가늘어지며 사라진다)
 const chBeamBody = color => chBake(`beam|${color}`, 256, 40, 1, g => {
   const P = vxPalette(color);
@@ -245,21 +170,6 @@ const chBeamBody = color => chBake(`beam|${color}`, 256, 40, 1, g => {
   strip(7.4, P[4], 0.8, 1);
   strip(4.6, '#ffffff', 1, 1);
 });
-export function chBeam(g, x, y, a, len, w, t, color = 'light') {
-  const k = t / 0.26;
-  if (k < 0 || k >= 1) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const fat = w * 3 * (k < 0.16 ? 1.15 : 1 - (k - 0.16) ** 0.7 * 0.9);
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  g.globalAlpha = was * (1 - k ** 3);
-  g.drawImage(chBeamBody(color), 0, -fat / 2, len, fat);
-  g.restore();
-  lyHalo(g, x + Math.cos(a) * 10, y + Math.sin(a) * 10, w * 3.4 * (1 - k * 0.5), P[3], 1 - k);
-  g.globalAlpha = was;
-}
 
 // ── 빛의 창 ── 오른쪽을 겨눈 창. 200×52
 const chSpearBody = color => liBody(`ch-spear|${color}`, 214, 60, 1.4, vxPalette(color), c => {
@@ -299,25 +209,6 @@ const chSpearBody = color => liBody(`ch-spear|${color}`, 214, 60, 1.4, vxPalette
   c.lineTo(82, 0);
   c.stroke();
 }, { rim: 4.6, glow: 11 });
-export function chSpear(g, x, y, a, s, color, alpha = 1, trail = 0) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a);
-  if (trail > 0) {
-    g.save();
-    g.translate(30 * s, 0);
-    liTail(g, 300 * s * trail, 17 * s, liRgba(P[2], 0.7), P[2]);
-    liTail(g, 210 * s * trail, 8 * s, P[4], P[3]);
-    g.restore();
-  } else lyHalo(g, 20 * s, 0, 52 * s, P[2], 0.5);
-  g.drawImage(chSpearBody(color), -107 * s, -30 * s, 214 * s, 60 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 핑퐁 ── 튕기는 하얀 공
 const chBallBody = color => liBody(`ch-ball|${color}`, 48, 48, 2, vxPalette(color), c => {
@@ -329,21 +220,6 @@ const chBallBody = color => liBody(`ch-ball|${color}`, 48, 48, 2, vxPalette(colo
   c.arc(-7, -5, 15, -0.5, 1.5);
   c.stroke();
 }, { rim: 5, glow: 8 });
-export function chBall(g, x, y, r, a, vx, vy, color = 'light', alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const v = Math.hypot(vx, vy);
-  g.globalAlpha = was * alpha;
-  if (v > 30) {
-    g.save();
-    g.translate(x, y);
-    g.rotate(Math.atan2(vy, vx));
-    liTail(g, r * 4.6, r * 0.92, liRgba(P[3], 0.8), P[2]);
-    g.restore();
-  }
-  liPut(g, chBallBody(color), x, y, (r / 14) * 48 * 1.12, (r / 14) * 48 * 1.12, a);
-  g.globalAlpha = was;
-}
 // ── 핀볼 ── 부딪히면 튕겨 내는 기둥(위가 볼록한 접시)과 쇠구슬
 const chPostBody = color => liBody(`ch-post|${color}`, 96, 88, 1.6, vxPalette(color), c => {
   c.beginPath();
@@ -369,18 +245,6 @@ const chPostBody = color => liBody(`ch-post|${color}`, 96, 88, 1.6, vxPalette(co
   c.closePath();
   c.fill();
 }, { rim: 5, glow: 9 });
-// hit = 부딪힌 뒤 흐른 초
-export function chPost(g, x, y, s, hit, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const jolt = hit >= 0 && hit < 0.3 ? 1 - hit / 0.3 : 0;
-  const q = s * (1 + 0.32 * jolt * Math.cos(hit * 30));
-  g.globalAlpha = was * alpha;
-  lyHalo(g, x, y, (34 + 40 * jolt) * s, P[2], 0.35 + 0.6 * jolt);
-  g.drawImage(chPostBody(color), x - 48 * q, y - 44 * q, 96 * q, 88 * q);
-  g.globalAlpha = was;
-}
 const chSteelBody = color => chBake(`steel|${color}`, 100, 100, 1.8, g => {
   const P = vxPalette(color);
   liDisc(g, 0, 0, 48, [[0, liRgba(P[2], 0.8)], [0.6, liRgba(P[2], 0.5)], [1, liRgba(P[2], 0)]]);
@@ -405,22 +269,6 @@ const chSteelBody = color => chBake(`steel|${color}`, 100, 100, 1.8, g => {
   g.ellipse(-10, -13, 9, 5.6, -0.7, 0, TAU);
   g.fill();
 });
-export function chSteel(g, x, y, r, vx, vy, color, alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  if (Math.hypot(vx, vy) > 0.5) {
-    g.save();
-    g.translate(x, y);
-    g.rotate(Math.atan2(vy, vx));
-    liTail(g, r * 8.5, r * 1.02, liRgba(P[2], 0.75), P[2]);
-    liTail(g, r * 5.6, r * 0.6, P[4], P[3]);
-    g.restore();
-  }
-  const s = (r / 29) * 100;
-  g.drawImage(chSteelBody(color), x - s / 2, y - s / 2, s, s);
-  g.globalAlpha = was;
-}
 
 // ── 분신 · 수호신 ── 주인공 그림을 빛으로 바꾼다: 어두운 곳은 진한 색, 밝은 곳은 하얗게(얼굴과 옷 주름이 남는다)
 export function chSpirit(who, name, color, px = 2.4, staff = false) {
@@ -490,30 +338,7 @@ const chStaffBody = color => liBody(`ch-staff|${color}`, 236, 84, 1.3, vxPalette
   c.quadraticCurveTo(100, 8, 96, 22);
   c.stroke();
 }, { rim: 5, glow: 13 });
-export function chGuardian(g, x, y, a, half, r, swing, spin, t, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const left = Math.cos(a) < 0;
-  const lean = Math.cos(a) * 14;
-  // 몸은 비치게: 아래의 몹과 주인공이 보인다
-  lyHalo(g, x, y - 96, 150, P[2], 0.34 * alpha);
-  chSpiritPut(g, 'pio', 'i0', x + lean, y + 14 + Math.sin(t * 5) * 2, 3.3, color, left, 0.84 * alpha);
-  const at = a + spin * half * (swing * 2 - 1);
-  g.globalAlpha = was * alpha;
-  const cy = y - 46; // 허리 높이에서 돈다
-  if (swing > 0 && swing < 1) liArc(g, x, cy, r * 0.8, a - spin * half * 1.02, at, r * 0.36, P, 0.95);
-  g.save();
-  g.translate(x + Math.cos(at) * r * 0.5, cy + Math.sin(at) * r * 0.5);
-  g.rotate(at);
-  const s = r / 214;
-  g.drawImage(chStaffBody(color), -118 * s, -42 * s, 236 * s, 84 * s);
-  g.restore();
-  lyHalo(g, x + Math.cos(at) * r * 0.9, cy + Math.sin(at) * r * 0.9, 58, P[3], 0.9 * alpha);
-  g.globalAlpha = was;
-}
 
-// ───────── 다올 ─────────
 // ── 실 ── 지나온 길에 남는 굵은 빛줄기. 앞 점일수록 오래돼 가늘고 옅다. 빛 알갱이가 내 쪽으로 흐른다. core = 하얀 심만(조명 위에 한 번 더)
 export function chThread(g, points, w, t, color = 'light', alpha = 1, core = false) {
   const n = points.length;
@@ -627,14 +452,6 @@ const chMeadowBody = color => chBake(`meadow|${color}`, 224, 224, 1.2, g => {
     for (const lean of [-4, 0, 4]) chLeaf(g, x, y + 5, x + lean, y - 7 - penHash(i, 5) * 5, 1.9);
   }
 });
-export function chMeadow(g, x, y, r, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  const s = r * 2.24;
-  g.drawImage(chMeadowBody(color), x - s / 2, y - s / 2, s, s);
-  g.globalAlpha = was;
-}
 const chFlowerBody = (color, seed) => liBody(`ch-flower${seed}|${color}`, 60, 60, 2, vxPalette(color), c => {
   const n = [5, 6, 8][seed];
   for (let i = 0; i < n; i++) {
@@ -654,25 +471,6 @@ const chFlowerBody = (color, seed) => liBody(`ch-flower${seed}|${color}`, 60, 60
   c.arc(0, 0, 6.4, 0, TAU);
   c.stroke();
 }, { rim: 4.4, glow: 7 });
-// grow = 0 → 1(핀 정도). 꽃은 선 채로 화면을 본다
-export function chFlower(g, x, y, s, grow, t, seed, color, alpha = 1) {
-  if (alpha <= 0.02 || grow <= 0) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const q = s * easeOutBack(Math.min(1, grow));
-  const sway = Math.sin(t * 2.4 + seed * 1.7) * 2.4;
-  const top = y - 16 * q;
-  g.globalAlpha = was * alpha;
-  g.strokeStyle = P[3];
-  g.lineWidth = 2.4 * q;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.moveTo(x, y);
-  g.quadraticCurveTo(x, y - 8 * q, x + sway, top);
-  g.stroke();
-  g.drawImage(chFlowerBody(color, Math.abs(Math.floor(seed)) % 3), x + sway - 26 * q, top - 26 * q, 52 * q, 52 * q);
-  g.globalAlpha = was;
-}
 // 터지며 흩날리는 꽃잎
 const chPetalBody = color => liBody(`ch-petal|${color}`, 30, 22, 2, vxPalette(color), c => {
   c.beginPath();
@@ -682,18 +480,6 @@ const chPetalBody = color => liBody(`ch-petal|${color}`, 30, 22, 2, vxPalette(co
   c.bezierCurveTo(7, 8.6, -5, 8.6, -10, 0);
   c.fill();
 }, { rim: 3.4, glow: 4 });
-export function chPetals(g, x, y, r, k, seed, color) {
-  const was = g.globalAlpha;
-  const out = easeOutCubic(k);
-  g.globalAlpha = was * Math.min(1, (1 - k) * 2.2);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU + seed;
-    const d = r * (0.24 + 0.86 * out) * (0.76 + penHash(i, 3 + seed) * 0.4);
-    const s = (r / 50) * (1.1 - 0.4 * k) * 30;
-    liPut(g, chPetalBody(color), x + Math.cos(a) * d, y + Math.sin(a) * d * 0.86 + 14 * k * k, s, s * 0.74, a + k * 3 * (i % 2 ? 1 : -1));
-  }
-  g.globalAlpha = was;
-}
 
 // ── 바늘 ── 오른쪽이 끝. 실은 귀에서 뒤로 흐른다
 const chNeedleBody = color => liBody(`ch-needle|${color}`, 84, 24, 2, vxPalette(color), c => {
@@ -709,36 +495,6 @@ const chNeedleBody = color => liBody(`ch-needle|${color}`, 84, 24, 2, vxPalette(
   c.ellipse(-23.5, 0, 5.4, 1.7, 0, 0, TAU);
   c.fill();
 }, { rim: 2.6, glow: 7 });
-export function chNeedle(g, x, y, a, s, color = 'light', alpha = 1) {
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  liPut(g, chNeedleBody(color), x, y, 84 * s, 24 * s, a);
-  g.globalAlpha = was;
-}
-// 바느질 자국: 빛 줄 위에 하얀 땀이 놓인다
-export function chSeam(g, x0, y0, x1, y1, t, color = 'light', alpha = 1, w = 3) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.save();
-  g.lineCap = 'round';
-  const line = (wide, tone, q) => {
-    g.globalAlpha = was * alpha * q;
-    g.strokeStyle = tone;
-    g.lineWidth = wide;
-    g.beginPath();
-    g.moveTo(x0, y0);
-    g.lineTo(x1, y1);
-    g.stroke();
-  };
-  line(w * 3.4, P[2], 0.26);
-  line(w * 0.8, P[2], 0.9);
-  g.setLineDash([13, 9]);
-  g.lineDashOffset = -t * 40;
-  line(w * 1.35, '#ffffff', 1);
-  g.restore();
-  g.globalAlpha = was;
-}
 // ── 재봉틀 ── 오른쪽으로 가며 박는다. (x, y) = 바늘 끝이 닿는 자리. 210×170
 const chSewBody = color => liBody(`ch-sew|${color}`, 236, 190, 1.4, vxPalette(color), c => {
   // 몸통: 오른쪽 기둥 · 위 팔 · 왼쪽 머리(그림은 왼쪽 머리에 바늘. 놓을 때 뒤집는다)
@@ -787,127 +543,6 @@ const chSewBody = color => liBody(`ch-sew|${color}`, 236, 190, 1.4, vxPalette(co
   c.lineTo(66, 10);
   c.stroke();
 }, { rim: 6, glow: 14 });
-export function chSew(g, x, y, s, stab, dir, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.scale(dir < 0 ? s : -s, s); // 바늘이 앞, 몸통이 뒤에서 따라간다
-  const down = Math.abs(stab); // 0 = 꽂힘, 1 = 들림
-  g.save();
-  g.translate(0, -6 - down * 30);
-  g.rotate(Math.PI / 2);
-  g.drawImage(chNeedleBody(color), -64, -17, 92, 34);
-  g.restore();
-  g.translate(68, -62 - down * 6);
-  g.drawImage(chSewBody(color), -118, -95, 236, 190);
-  g.restore();
-  lyHalo(g, x, y, 34 * s, P[3], 0.8 * (1 - down) * alpha);
-  g.globalAlpha = was;
-}
-// 박음질 자국: x자 땀이 이어진다. pull = 0(느슨) → 1(당겨짐)
-export function chStitches(g, x0, y0, a, len, pull, color, alpha = 1) {
-  if (alpha <= 0.02 || len < 4) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const n = Math.max(1, Math.round(len / 34));
-  const half = 17 * (1 - pull * 0.82);
-  g.save();
-  g.translate(x0, y0);
-  g.rotate(a);
-  g.lineCap = 'round';
-  for (const [w, tone, q] of [[13, P[2], 0.32], [6, P[2], 1], [3, '#ffffff', 1]]) {
-    g.globalAlpha = was * alpha * q;
-    g.strokeStyle = tone;
-    g.lineWidth = w * (1 + pull * 0.5);
-    g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const at = (i / n) * len;
-      const to = ((i + 0.78) / n) * len;
-      g.moveTo(at, -half);
-      g.lineTo(to, half);
-      g.moveTo(at, half);
-      g.lineTo(to, -half);
-    }
-    g.stroke();
-  }
-  g.restore();
-  g.globalAlpha = was;
-}
-
-// ── 올가미 ── 꼰 밧줄 고리와 내 손까지 이어진 줄
-export function chLasso(g, x, y, r, t, hx, hy, color = 'light', alpha = 1, flat = 0.86) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const a = Math.atan2(hy - y, hx - x);
-  g.globalAlpha = was * alpha;
-  const kx = x + Math.cos(a) * r;
-  const ky = y + Math.sin(a) * r * flat;
-  if (Math.hypot(hx - x, hy - y) > r) lyCord(g, hx, hy, kx, ky, t, P, 3.2);
-  g.save();
-  g.translate(x, y);
-  g.scale(1, flat);
-  g.lineCap = 'butt';
-  const ring = (w, tone, q) => {
-    g.globalAlpha = was * alpha * q;
-    g.strokeStyle = tone;
-    g.lineWidth = w;
-    g.beginPath();
-    g.arc(0, 0, r, 0, TAU);
-    g.stroke();
-  };
-  ring(17, P[2], 0.24);
-  ring(8.5, P[2], 1);
-  const n = Math.max(10, Math.round((r * TAU) / 15));
-  g.setLineDash([(r * TAU) / n * 0.62, (r * TAU) / n * 0.38]);
-  g.lineDashOffset = t * 60;
-  ring(6, '#ffffff', 1);
-  g.restore();
-  g.globalAlpha = was * alpha;
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.arc(kx, ky, 6, 0, TAU);
-  g.fill();
-  g.globalAlpha = was;
-}
-// ── 실뜨기 ── 마디 n개를 셋씩 건너 잇는 별. shown = 건 가닥 수(소수 = 긋는 중)
-export function chCradle(g, x, y, r, a, n, shown, tight, t, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const node = i => { const q = a + (((i * 3) % n) / n) * TAU; return [x + Math.cos(q) * r, y + Math.sin(q) * r * 0.9]; };
-  g.save();
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  for (const [w, tone, q] of [[17 + 10 * tight, P[2], 0.24], [6.5 + 3 * tight, P[2], 0.95], [3 + 2 * tight, '#ffffff', 1]]) {
-    g.globalAlpha = was * alpha * q;
-    g.strokeStyle = tone;
-    g.lineWidth = w;
-    g.beginPath();
-    for (let i = 0; i < Math.min(n, Math.ceil(shown)); i++) {
-      const [x0, y0] = node(i);
-      const [x1, y1] = node(i + 1);
-      const k = clamp(shown - i, 0, 1);
-      g.moveTo(x0, y0);
-      g.lineTo(lerp(x0, x1, k), lerp(y0, y1, k));
-    }
-    g.stroke();
-  }
-  g.restore();
-  for (let i = 0; i <= Math.min(n - 1, shown); i++) {
-    const [px, py] = node(i);
-    lyHalo(g, px, py, 24 + 10 * tight, P[3], 0.8 * alpha);
-    g.globalAlpha = was * alpha;
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.arc(px, py, 6.4, 0, TAU);
-    g.fill();
-  }
-  g.globalAlpha = was;
-}
 
 // ── 연 ── 방패연(위가 앞). 휜 머릿살, 이마의 반달, 가운데 방구멍, 아래쪽 색 띠
 const chKiteBody = color => chBake(`kite|${color}`, 84, 104, 1.8, g => {
@@ -948,35 +583,6 @@ const chKiteBody = color => chBake(`kite|${color}`, 84, 104, 1.8, g => {
   g.lineTo(0, 34);
   g.stroke();
 });
-export function chKite(g, x, y, r, a, t, color = 'light', alpha = 1) {
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  const s = r / 27;
-  g.globalAlpha = was * alpha;
-  g.save();
-  g.translate(x, y);
-  g.rotate(a + Math.PI / 2 + Math.sin(t * 9) * 0.08);
-  // 꼬리 둘이 물결친다
-  g.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    for (const [w, tone, q] of [[7 * s, P[2], 0.8], [3.4 * s, '#ffffff', 0.95]]) {
-      g.globalAlpha = was * alpha * q;
-      g.strokeStyle = tone;
-      g.lineWidth = w;
-      g.beginPath();
-      for (let i = 0; i <= 8; i++) {
-        const px = side * 17 * s + Math.sin(t * 13 - i * 0.7 + side) * i * 1.3 * s;
-        const py = (38 + i * 6) * s;
-        if (i) g.lineTo(px, py); else g.moveTo(px, py);
-      }
-      g.stroke();
-    }
-  }
-  g.globalAlpha = was * alpha;
-  g.drawImage(chKiteBody(color), -42 * s, -52 * s, 84 * s, 104 * s);
-  g.restore();
-  g.globalAlpha = was;
-}
 
 // ── 봉황 ── 오른쪽으로 난다. 몸 · 날개 · 꽁지깃을 따로 구워 날개를 친다
 const chPhoenixBody = color => liBody(`ch-phoenix|${color}`, 170, 130, 1.4, vxPalette(color), c => {
@@ -1059,40 +665,6 @@ const chPlumeBody = color => liBody(`ch-plume|${color}`, 230, 60, 1.2, vxPalette
   c.ellipse(-86, 1, 11, 7, 0, 0, TAU);
   c.stroke();
 }, { rim: 4.6, glow: 10 });
-export function chPhoenix(g, x, y, s, a, dir, t, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  lyHalo(g, x, y, 170 * s, P[2], 0.42 * alpha);
-  g.save();
-  g.translate(x, y);
-  if (dir < 0) g.scale(-1, 1);
-  g.rotate(dir < 0 ? -a : a);
-  g.scale(s, s);
-  g.globalAlpha = was * alpha;
-  const flap = Math.sin(t * 9);
-  const wing = (canvas, turn) => {
-    g.save();
-    g.translate(4, -6);
-    g.rotate(turn);
-    g.scale(1, 0.92 + 0.12 * flap);
-    g.drawImage(canvas, -165, -165, 330, 330);
-    g.restore();
-  };
-  wing(chWingFar(color), 1.02 - flap * 0.42);
-  for (let i = 0; i < 4; i++) {
-    g.save();
-    g.translate(-52, 8);
-    g.rotate((i - 1.5) * 0.2 + Math.sin(t * 7 - i) * 0.08);
-    const q = [0.84, 1.08, 1.02, 0.8][i];
-    g.drawImage(chPlumeBody(color), -212 * q, -30 * q, 230 * q, 60 * q);
-    g.restore();
-  }
-  g.drawImage(chPhoenixBody(color), -85, -65, 170, 130);
-  wing(chWingBody(color), -0.06 - flap * 0.5);
-  g.restore();
-  g.globalAlpha = was;
-}
 const chFeatherBody = color => liBody(`ch-feather|${color}`, 34, 74, 2, vxPalette(color), c => {
   c.beginPath();
   c.moveTo(0, -30);
@@ -1112,15 +684,6 @@ const chFeatherBody = color => liBody(`ch-feather|${color}`, 34, 74, 2, vxPalett
   c.lineTo(-9, -2);
   c.stroke();
 }, { rim: 4, glow: 7 });
-// h = 땅에서 떨어진 높이
-export function chFeather(g, x, y, h, t, seed, color, alpha = 1) {
-  if (alpha <= 0.02) return;
-  const was = g.globalAlpha;
-  g.globalAlpha = was * alpha;
-  const sway = Math.sin(t * 8 + seed);
-  liPut(g, chFeatherBody(color), x + sway * 8, y - h - 14, 34, 74, sway * 0.6);
-  g.globalAlpha = was;
-}
 
 // ── 오로라 ── 실이 놓인 길 위에 선 빛의 장막. 띠 셋(밝기가 다른 주름)을 구워 길을 따라 촘촘히 세운다
 const chVeilBody = (color, fold) => chBake(`veil${fold}|${color}`, 12, 160, 1, g => {

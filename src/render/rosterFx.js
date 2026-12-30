@@ -16,7 +16,7 @@ import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
 import { createHeroWings } from './heroWings.js';
 import { hopPose } from './gait.js';
-import { LY_FLY, lyFly, lyWave } from './toolLight.js';
+import { lyWave } from './toolLight.js';
 import { arPut } from './armoryArt.js';
 import { forgeLook, forgeStar } from '../core/items.js';
 import { vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';

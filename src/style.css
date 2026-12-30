@@ -2145,6 +2145,7 @@ button.stb-row:active { transform: translateY(2px); }
 .boss-row .boss-name { margin-right: 0; opacity: 1; }
 /* 보스와 싸우는 동안 띠 · 안내는 보스 몸을 덮지 않게 아래쪽에 */
 .hud.boss-on .wave-banner, .hud.boss-on .hint, .hud.boss-on .night-card { top: auto; bottom: calc(15% + var(--safe-b, 0px)); }
+.hud.boss-on.wave-on.obj-on:not(.quest-on) .wave-banner { top: auto; } /* 위 규칙보다 세밀한 .wave-on.obj-on 규칙이 top을 되살려 띠가 위아래로 늘어난 붉은 판이 됐다 */
 /* 금빛 띠의 둘째 줄(불씨 띠) */
 
 /* 되찾은 불씨: 막 막대의 지난 보스 자리에 불꽃이 켜진다 */

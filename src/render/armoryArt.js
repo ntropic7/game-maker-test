@@ -323,7 +323,6 @@ const AR_PAINT = {
   }],
 };
 Object.assign(AR_PAINT, AR_HERO); // 피오 · 다올 · 도담 전용 무기
-const AR_IDS = Object.freeze(Object.keys(AR_PAINT));
 
 // 굽기: 몸을 그린 뒤 둘레에 빛 번짐을 입힌다
 function arBake(id, color, look) {
@@ -361,8 +360,6 @@ function arBake(id, color, look) {
   arCache.set(key, out);
   return out;
 }
-export const arHas = id => Boolean(AR_PAINT[id]);
-export const arIds = () => AR_IDS;
 export const arSprite = (id, color = 'light', look = 0) => arBake(id, color, look);
 // 놓기: r = 무기 반지름(그림 단위 100이 r이 된다), a = 돌린 각
 export function arPut(g, id, x, y, r, a = 0, color = 'light', look = 0, sx = 1, sy = 1) {

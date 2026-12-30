@@ -12,10 +12,11 @@ import { kiCanvas, kiName } from './kitIcon.js';
 import { isOnScreen } from './camera.js';
 import { eaGlow } from './emberArt.js';
 import { vxBoom, vxHitFrames, vxPalette } from './vfxArt.js';
-import { taBomb, taColor, taFire, taFleck, taFrostWave, taIceStar, taPool, taWhirl, taZap } from './toolArt.js';
+import { taBomb, taColor, taFleck, taIceStar, taPool } from './toolArt.js';
+import { afChain, afFireField, afFrostRing } from './afflictArt.js';
 import { createTraitFx } from './traitFx.js';
 import { arPut } from './armoryArt.js';
-import { avChain, avMagic, avPull, avRoar, avSlash, avWave } from './armoryVfx.js';
+import { avChain, avCyclone, avMagic, avNova, avPull, avRoar, avSlash, avWave } from './armoryVfx.js';
 
 const TF_MAX = 90;
 const bareOf = (state, id) => state.cards.owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
@@ -91,14 +92,14 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         if (near(event.points[1].x, event.points[1].y)) particles.burst(event.points[1].x, event.points[1].y, 5, { kind: 'spark', speed: 210, life: 0.24, size: 2.6, color: '#fff2a0' });
         return true;
       case 'elPop':
-        push({ kind: 'boom', dur: 0.46, x: event.x, y: event.y, r: event.r * 0.95, color: '#ff8ad6' });
+        push({ kind: 'nova', dur: 0.46, x: event.x, y: event.y, r: event.r * 0.95, color: '#ff9de0' });
         if (near(event.x, event.y, event.r)) {
           strikes.strike(event.x, event.y, event.r * 0.7, '#ff8ad6', { power: 0.6, dust: 3 });
           particles.burst(event.x, event.y, 9, { speed: 210, life: 0.55, size: 2.8, color: Math.random() < 0.5 ? '#ffd25a' : '#ff9de0', gravity: 190 });
         }
         return true;
       case 'elFrost':
-        push({ kind: 'frost', dur: 0.5, x: event.x, y: event.y, r: event.r });
+        push({ kind: 'frost', dur: 0.72, x: event.x, y: event.y, r: event.r, seed: Math.floor(Math.random() * 99) });
         return true;
       case 'elFreeze':
         if (near(event.x, event.y)) push({ kind: 'ice', dur: 0.32, x: event.x, y: event.y, r: 24 });
@@ -184,7 +185,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     const { tools, elems, player } = state;
     for (let i = 0, used = 0; i < items.length && used < 8; i++) {
       const it = items[i];
-      if ((it.kind !== 'boom' && it.kind !== 'zap') || it.small) continue;
+      if ((it.kind !== 'boom' && it.kind !== 'nova' && it.kind !== 'zap') || it.small) continue;
       const k = 1 - it.t / it.dur;
       if (it.kind === 'zap') lighting.add(it.points[1].x, it.points[1].y, 90, 0.8 * k, '#ffe95c', 0.3 * k);
       else lighting.add(it.x, it.y, it.r * 1.4, 0.8 * k, vxPalette(it.color)[2], 0.24 * k);
@@ -267,10 +268,10 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       for (const patch of elems.patches) {
         if (patch.kind === 'pool' || !near(patch.x, patch.y, patch.r + 20)) continue;
         const k = clamp((state.t - patch.at) / 0.16, 0, 1) * clamp((patch.until - state.t) / 0.5, 0, 1);
-        if (patch.kind === 'fire') taFire(ctx, patch.x, patch.y, patch.r, clock, patch.id, k);
+        if (patch.kind === 'fire') afFireField(ctx, patch.x, patch.y, patch.r, clock, patch.id, k);
         else taPool(ctx, patch.x, patch.y - 6, patch.r, clock, patch.id, true, 0.85 * k);
       }
-      for (const whirl of elems.whirls) if (near(whirl.x, whirl.y, whirl.r)) taWhirl(ctx, whirl.x, whirl.y, whirl.r, clock, 0.92, whirl.id);
+      for (const whirl of elems.whirls) if (near(whirl.x, whirl.y, whirl.r)) avCyclone(ctx, whirl.x, whirl.y + whirl.r * 0.34, whirl.r * 0.5, whirl.r * 1.36, clock + whirl.id, taColor('gust'), 0.9);
       for (const bomb of elems.bombs) {
         const k = clamp((state.t - bomb.at) / Math.max(0.05, bomb.hitAt - bomb.at), 0, 1);
         taBomb(ctx, lerp(bomb.x0, bomb.x, k), lerp(bomb.y0, bomb.y, k) - Math.sin(k * Math.PI) * 74, clock);
@@ -368,10 +369,14 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
           } else vxBoom(ctx, it.x, it.y, it.r, k, it.color);
           break;
         case 'zap':
-          taZap(ctx, it.points, k, it.seed + Math.floor(it.t * 24), it.wide);
+          afChain(ctx, it.points, k, it.seed + Math.floor(it.t * 24) * 7, '#ffe95c', it.wide);
+          break;
+        case 'nova':
+          if (near(it.x, it.y, it.r)) avNova(ctx, it.x, it.y, it.r, clamp(k, 0.001, 0.999), it.color, 0.4);
           break;
         case 'frost':
-          taFrostWave(ctx, it.x, it.y, it.r, k);
+          if (it.t < 0.4) avRoar(ctx, it.x, it.y, it.r, clamp(it.t / 0.4, 0.001, 0.999), '#8fe3ff');
+          afFrostRing(ctx, it.x, it.y, it.r, k, it.seed);
           break;
         case 'ice':
           taIceStar(ctx, it.x, it.y, it.r, k);

@@ -1,4 +1,4 @@
-// 진화하는 순간의 연출(v0.30)을 판 안에 그린다. 그림 조각 evoArt.js.
+// 진화하는 순간의 연출(v0.30)을 판 안에 그린다. 그림 조각 armoryIcon.js.
 // 함께 쓰는 무기 열셋의 진화(일섬 · 용 · 화산 …)는 castFx.js, 캐릭터마다 따로 나오는 무기(도담 설치물까지)와 그 진화는 charFx.js가 그린다. 여기서 불러 렌더러에는 한 덩어리로 보인다.
 // 바탕 무기는 toolFx · rosterFx · arsenalFx · threadFx가 그리고, 진화한 무기는 여기서만 그린다(그쪽은 fusedEl이면 건너뛴다).
 // 도는 빛 · 포탄 · 솟는 기둥처럼 state.formFx에 있는 것은 formFx.js가 같은 조각으로 그린다.
@@ -14,8 +14,10 @@ import { kiCanvas, kiForm } from './kitIcon.js';
 import { liRgba } from './lightArt.js';
 import { pfTextSprite } from './practiceFx.js';
 import { taColor, taFleck } from './toolArt.js';
-import { vxBand, vxBoom, vxPalette } from './vfxArt.js';
-import { evShow, evWhite } from './evoArt.js';
+import { vxBand, vxPalette } from './vfxArt.js';
+import { avNova } from './armoryVfx.js';
+import { AI_EVO } from './armoryIcon.js';
+import { evWhite } from './evoArt.js';
 
 const EF_CAST = 10; // collect의 a: 10부터는 castFx, 20부터는 charFx의 것
 const EF_CHAR = 20;
@@ -152,7 +154,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     const color = taColor(el);
     const P = vxPalette(color);
     const out = clamp((t - EF_STOP) / 0.32, 0, 1);
-    const cy = y - 104;
+    const cy = y - 112;
     const old = kiCanvas(weapon, null, 256);
     ctx.save();
     if (out < 1) {
@@ -165,7 +167,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (t < EF_SHOW) {
       const join = clamp((t - 0.06) / (EF_JOIN - 0.06), 0, 1);
       const flick = clamp((t - EF_JOIN) / (EF_SHOW - EF_JOIN), 0, 1);
-      const s = 88 * (0.6 + 0.4 * easeOutCubic(clamp(t / 0.12, 0, 1))) * (1 + 0.42 * flick * flick);
+      const s = 104 * (0.6 + 0.4 * easeOutCubic(clamp(t / 0.12, 0, 1))) * (1 + 0.5 * flick * flick);
       eaGlow(ctx, color, x, cy, s * (0.7 + 0.7 * flick), 0.95);
       if (flick > 0) rays(x, cy, 80 + 150 * flick * flick, t * 1.6, P[2], 0.5 * flick);
       // 속성이 왼쪽 위와 오른쪽 위에서 휘어 들어와 무기에 붙는다
@@ -197,15 +199,20 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     } else {
       const k = t - EF_SHOW;
       const pop = 1 + 0.62 * Math.exp(-k * 13) * Math.cos(k * 26);
-      const s = 2.02 * pop * (1 - 0.45 * out);
+      const s = 2.75 * pop * (1 - 0.55 * out);
       const fade = 1 - out;
-      rays(x, cy, 250 * Math.min(1, 0.55 + k * 4), t * 0.9, P[2], 0.62 * fade);
-      rays(x, cy, 160 * Math.min(1, 0.55 + k * 4), -t * 1.2 + 0.2, P[3], 0.6 * fade);
-      eaGlow(ctx, color, x, cy, 128, fade);
-      if (k < 0.4) vxBoom(ctx, x, cy, 116, clamp(k / 0.4, 0, 0.999), color, 0.04);
+      rays(x, cy, 330 * Math.min(1, 0.55 + k * 4), t * 0.9, P[2], 0.62 * fade);
+      rays(x, cy, 200 * Math.min(1, 0.55 + k * 4), -t * 1.2 + 0.2, P[3], 0.6 * fade);
+      eaGlow(ctx, color, x, cy, 150, fade);
+      if (k < 0.46) avNova(ctx, x, cy, 150, clamp(k / 0.46, 0.001, 0.999), color, 0.04);
       if (fade > 0.02) {
         ctx.globalAlpha = fade;
-        evShow(ctx, weapon, x, lerp(cy, y - 40, out * out), s, clock, el);
+        ctx.save(); // 64칸 아이콘 그림을 크게: 판 위에서 볼 바로 그 모습이다
+        ctx.translate(x, lerp(cy, y - 40, out * out));
+        ctx.scale(s, s);
+        ctx.translate(-32, -32);
+        AI_EVO[weapon](ctx, clock, color);
+        ctx.restore();
         ctx.globalAlpha = 1;
       }
       if (k < 0.1) {
@@ -218,7 +225,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
       const grow = clamp((k - 0.05) / 0.12, 0, 1);
       const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
       if (name) {
-        const size = 34 * (1.5 - 0.5 * easeOutCubic(grow));
+        const size = 40 * (1.7 - 0.7 * easeOutCubic(grow));
         ctx.globalAlpha = grow * (1 - clamp((t - EF_NAME) / 0.3, 0, 1));
         ctx.drawImage(name.canvas, x - (name.w * size) / 2, y + 34 - (name.h * size) / 2, name.w * size, name.h * size);
       }

@@ -1,8 +1,9 @@
-// 카드 속 움직이는 그림의 바탕: 땅 · 적 · 주인공(100×100 칸). 무기 그림 kitArt.js와 진화 그림 evoScenes.js가 함께 쓴다.
+// 카드 속 움직이는 그림의 바탕: 땅 · 적 · 주인공(100×100 칸). 무기 그림 armoryScenes.js와 속성 그림 kitArt.js가 함께 쓴다.
 import { clamp, easeOutCubic } from '../core/math.js';
-import { eaBack, eaBackRoll, eaBurst, eaEnemy, eaFlame, eaGlow, eaHero, eaLoop, eaTurn } from './emberArt.js';
-import { faIced } from './formArt.js';
-import { taColor, taFleck, taPool, taWhirl, taZap } from './toolArt.js';
+import { afArcPut, afChain, afCloudPut, afFlamePut, afFusePut, afIcePut, afShatter, afSickPut, afWindPut } from './afflictArt.js';
+import { avNova } from './armoryVfx.js';
+import { eaBack, eaBackRoll, eaEnemy, eaHero, eaTurn } from './emberArt.js';
+import { taColor } from './toolArt.js';
 import { vxHitFrames } from './vfxArt.js';
 
 const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
@@ -14,42 +15,64 @@ function kaPop(g, x, y, k) {
   if (k < 0 || k >= 1) return;
   g.drawImage(vxHitFrames('#ffcf6a')[Math.min(3, Math.floor(k * 4))], x - 15, y - 15, 30, 30);
 }
-// 적 [x, y, at]: at초에 맞는다. 속성이 있으면 맞은 뒤의 모습이 속성마다 다르다(타고 · 얼고 · 중독되고 …)
-const KA_LINGER = Object.freeze({ flame: 0.55, frost: 0.7, venom: 0.75, thunder: 0.14, gust: 0.3, blast: 0.1 });
+// 적 [x, y, at]: at초에 맞는다. 속성이 있으면 맞은 뒤의 모습이 판 안과 똑같이 갈린다(afflictArt.js):
+//   번개 = 감전되고 옆으로 튄다 · 불 = 타다가 터진다 · 얼음 = 얼었다가 깨진다 · 독 = 녹아 독구름이 된다 · 바람 = 멀리 날아간다 · 폭발 = 부풀다 터진다
+const KA_LINGER = Object.freeze({ flame: 0.42, frost: 0.46, venom: 0.5, thunder: 0.3, gust: 0.34, blast: 0.26 });
 export function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
   const list = [...foes].sort((a, b) => a[1] - b[1]);
+  const at05 = (x, y, draw) => { g.save(); g.translate(x, y); g.scale(0.5, 0.5); draw(); g.restore(); };
   for (const [x, y, at] of list) {
     const seed = x * 0.7 + y;
+    const n = Math.round(seed) % 7;
     const back = easeOutCubic(clamp(now / 0.25, 0, 1));
     const size = s * (0.4 + 0.6 * back);
     const past = now - at;
-    const stay = el ? KA_LINGER[el] : 0.12;
     if (past < 0) {
       eaEnemy(g, x, y, size, clock, seed);
       continue;
     }
-    if (el === 'frost' && past < stay + 0.18) {
-      if (past < stay) faIced(g, x, y, size, clock, seed, clamp(past / 0.16, 0.05, 1));
-      else eaBurst(g, x, y - 6, 15, (past - stay) / 0.18, '#bfeaff', 7);
+    if (!el) {
+      if (past < 0.12) eaEnemy(g, x, y, size, clock, seed, 0.55);
+      kaPop(g, x, y - 6, past / 0.28);
       continue;
     }
-    if (past < stay) eaEnemy(g, x, y, size, clock, seed, el === 'flame' || el === 'venom' ? 0.15 + 0.6 * (past / stay) : 0.55);
-    if (past < 0.14 && el) eaGlow(g, taColor(el), x, y - 8 * s, 16 * s + 5, 0.6);
-    if (el === 'flame' && past < stay + 0.2) for (let i = 0; i < 3; i++) eaFlame(g, x + (i - 1) * 5, y + 2, 15 - Math.abs(i - 1) * 4, clock, seed + i, 1 - clamp((past - stay) / 0.2, 0, 1));
-    else if (el === 'venom' && past < stay + 0.3) {
-      taPool(g, x, y, 13, clock, seed, false, 0.9 * (1 - clamp((past - stay) / 0.3, 0, 1)));
-      for (let i = 0; i < 3; i++) taFleck(g, 'venom', x + (i - 1) * 6, y - 12 - eaLoop(clock * 1.4 + i * 0.4, 1) * 14, 3.4, clock, i);
-    } else if (el === 'gust' && past < 0.6) taWhirl(g, x, y + 2, 26, clock, 1 - past / 0.6, seed);
-    else if (el === 'blast') eaBurst(g, x, y - 5, 23, past / 0.4, '#ff8ad6', 9);
-    else if (!el) kaPop(g, x, y - 6, past / 0.28);
+    const stay = KA_LINGER[el];
+    const k = past / stay;
+    const mid = y - 6;
+    const after = (past - stay) / 0.4;
+    if (el === 'gust') { // 가운데에서 바깥으로 날아간다
+      const d = Math.hypot(x - 42, y - 66) || 1;
+      const [ux, uy] = [(x - 42) / d, (y - 66) / d];
+      if (k < 1) {
+        const far = 46 * k * (1.5 - 0.5 * k);
+        eaEnemy(g, x + ux * far, y + uy * far - 9 * Math.sin(k * Math.PI), size, clock, seed, 0.3 * (1 - k));
+        at05(x + ux * far, mid + uy * far - 9 * Math.sin(k * Math.PI), () => afWindPut(g, 0, 0, 19, ux * 620, uy * 620, 1 - k * 0.6));
+      }
+      continue;
+    }
+    if (k < 1) {
+      eaEnemy(g, x, y, el === 'blast' ? size * (1 + 0.24 * k) : size, clock, seed, el === 'frost' ? 0 : 0.15 + 0.5 * k);
+      at05(x, mid, () => {
+        if (el === 'thunder') afArcPut(g, 0, 0, 19, clock, n);
+        else if (el === 'flame') afFlamePut(g, 0, 3, 19, clock, n);
+        else if (el === 'frost') afIcePut(g, 0, 2, 17, 1 + 0.35 * Math.max(0, 1 - past / 0.12), n);
+        else if (el === 'venom') afSickPut(g, 0, 0, 19, clock, n);
+        else afFusePut(g, 0, 0, 19, k, clock);
+      });
+    } else if (after < 1) at05(x, mid, () => {
+      if (el === 'frost') afShatter(g, 0, 0, 40, after, n, true);
+      else if (el === 'venom') afCloudPut(g, 0, 4, 34 + 8 * after, clock, n, 1 - after * after);
+      else if (el === 'flame') avNova(g, 0, 0, 38, after, taColor(el), n);
+      else if (el === 'blast') avNova(g, 0, 0, 50, after, taColor(el), n);
+    });
   }
   // 번개는 맞은 적에서 다음 적으로 튄다
-  if (el === 'thunder') foes.forEach(([x, y, at], i) => {
-    const k = (now - at) / 0.3;
-    if (k < 0 || k >= 1) return;
+  if (el === 'thunder') at05(0, 0, () => foes.forEach(([x, y, at], i) => {
+    const k = (now - at) / 0.34;
+    if (k < 0 || k >= 1 || foes.length < 2) return;
     const [nx, ny] = foes[(i + 1) % foes.length];
-    taZap(g, [{ x, y: y - 6 }, { x: nx, y: ny - 6 }], k, i + 1 + Math.floor(now * 20), 0.62);
-  });
+    afChain(g, [{ x: x * 2, y: y * 2 - 12 }, { x: nx * 2, y: ny * 2 - 12 }], k, i + 1 + Math.floor(now * 20), taColor(el), 0.72);
+  }));
 }
 // moving = 걸은 거리(그림 단위): 그만큼 다리가 돈다. 안 걷는 장면은 넘기지 않는다(제자리에서 달리는 그림을 만들지 않는다)
 export const kaHero = (g, char, t, x = 20, y = 90, walked = null, flip = false) => eaHero(g, char, x, y, 0.56, t, walked === null ? false : eaTurn(walked, char, 0.56), flip);

@@ -13,7 +13,9 @@ const KL_POSE = Object.freeze({ fish: 1 }); // 날치는 물보라가 없는 자
 // 화면을 미는 큰 한 방(px). 맞은 적이 없으면 밀지 않는다
 const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
-const KL_FLAT = new Set(['swatter', 'flail', 'anvil', 'totem']);
+const KL_FLAT = new Set(['flail', 'anvil', 'totem']);
+// v0.36 칼에 맞으면 몸이 두 동강으로 갈라진다(대검 · 수리검 · 칼바퀴와 그 진화 · 진화 전의 톱날)
+const KL_BLADE = new Set(['swatter', 'boomerang', 'hoop']);
 const KL_FLAT_MAX = 6;
 const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6, hermit: 0.38, mantis: 0.5, gull: 0.75, octo: 0.7, clam: 0.5 });
 // 마을마다 모습이 다른 몹은 그 모습으로 쓰러진다
@@ -92,6 +94,7 @@ export function createKillFx({ ctx, particles, camera }) {
       return;
     }
     slot.tide = false;
+    slot.cut = false;
     const flat = stamp && KL_FLAT.has(event.cause) && slots.reduce((n, b) => n + (b.on && b.flat ? 1 : 0), 0) < KL_FLAT_MAX;
     const push = flat ? 0 : (300 + Math.random() * 170) * (KL_HEAVY[kind] || 1) * (event.elite ? 0.5 : 1);
     slot.on = true;
@@ -102,11 +105,12 @@ export function createKillFx({ ctx, particles, camera }) {
     slot.vx = (dx / d) * push;
     slot.vy = (dy / d) * push * 0.8;
     slot.flat = flat;
+    slot.cut = !flat && (KL_BLADE.has(event.cause) || (stamp && event.cause === 'top'));
     slot.lift = flat ? 0 : 90 + Math.random() * 80;
     slot.spin = flat ? 0 : (dx >= 0 ? 1 : -1) * (6 + Math.random() * 7) * (KL_HEAVY[kind] || 1);
     slot.flip = dx > 0 ? -1 : 1; // 맞은 쪽을 보며 밀려난다
     slot.t = 0;
-    slot.dur = flat ? 0.2 : 0.16 + Math.random() * 0.06;
+    slot.dur = flat ? 0.2 : slot.cut ? 0.26 : 0.16 + Math.random() * 0.06;
     slot.busy = busy;
     // 때린 쪽으로 튀는 불티 두엇: 맞은 방향이 읽힌다
     const back = Math.atan2(dy, dx);
@@ -182,6 +186,22 @@ export function createKillFx({ ctx, particles, camera }) {
         ctx.drawImage(body.plain, -body.w / 2, -body.foot, body.w, body.h);
         ctx.globalAlpha *= white;
         if (white > 0.02) ctx.drawImage(body.white, -body.w / 2, -body.foot, body.w, body.h);
+        ctx.restore();
+        continue;
+      }
+      if (b.cut) { // 위아래 반쪽이 저마다 돌며 벌어진다
+        const art = white > 0.3 ? body.white : body.plain;
+        const half = art.height / 2;
+        const lean = b.flip * 0.32;
+        for (const q of [-1, 1]) {
+          ctx.save();
+          ctx.translate(b.x - q * lean * 26 * k, b.y - body.mid * b.s - b.lift * 0.5 * b.t + q * (3 + 24 * k) * b.s);
+          ctx.rotate(lean + q * b.t * 5.4);
+          ctx.scale(b.flip * s, s);
+          ctx.globalAlpha = k > 0.55 ? (1 - k) / 0.45 : 1;
+          ctx.drawImage(art, 0, q < 0 ? 0 : half, art.width, half, -body.w / 2, body.mid - body.foot + (q < 0 ? 0 : body.h / 2), body.w, body.h / 2);
+          ctx.restore();
+        }
         ctx.restore();
         continue;
       }

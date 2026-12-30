@@ -8,7 +8,7 @@ import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
 import { forgeLook, forgeStar } from '../core/items.js';
 import { isOnScreen } from './camera.js';
 import { liDisc } from './lightArt.js';
-import { arHas, arPut, arSprite } from './armoryArt.js';
+import { arPut } from './armoryArt.js';
 import { avBeam, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avNova, avPlunge, avRoar, avTrail, avWave, avWarm } from './armoryVfx.js';
 import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent, caWarm } from './castArt.js';
 import { taColor } from './toolArt.js';
@@ -428,15 +428,9 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
           if (k > 0.66) avPlunge(ctx, it.x, ground - high - R * 0.9, R * 1.3, 260, color, (k - 0.66) / 0.34);
           ctx.globalAlpha = clamp(k * 3.4, 0, 1);
           arPut(ctx, 'hammer', it.x, ground - high - R * 0.84, R, 0, color, look);
-        } else {
-          const back = clamp((t - it.at - 0.2) / 0.22, 0, 1);
-          ctx.globalAlpha = 1 - back;
-          avPlunge(ctx, it.x, ground - R * 0.9, R * 1.3, 230, color, 1 - clamp((t - it.at) / 0.16, 0, 1));
-          const hop = t - it.at < 0.1 ? 1 - (t - it.at) / 0.1 : 0;
-          arPut(ctx, 'hammer', it.x, ground - R * 0.84 * (1 - 0.12 * hop), R, 0, color, look, 1 + 0.1 * hop, 1 - 0.12 * hop);
+          ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 1;
-        break;
+        break; // 내리꽂힌 뒤의 망치는 터지는 빛 위에(drawFx)
       }
       case 'tiger': {
         const k = windup(state, it);
@@ -444,7 +438,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         const big = it.hit ? 1.16 - 0.1 * easeOutCubic(clamp((t - it.at) / 0.2, 0, 1)) : 0.62 + 0.38 * easeOutBack(k);
         const shake = it.hit && after < 0.6 ? Math.sin(clock * 90) * 2.4 : 0;
         ctx.globalAlpha = it.hit ? 1 - clamp((after - 0.55) / 0.45, 0, 1) : clamp(k * 2.4, 0, 1);
-        arPut(ctx, 'tiger', it.x + shake, it.y - 86, 66 * big, 0, color, look);
+        arPut(ctx, 'tiger', it.x + shake, it.y - 118, 66 * big, 0, color, look); // 주인공 머리 위: 얼굴이 몸을 가리지 않는다
         ctx.globalAlpha = 1;
         break;
       }
@@ -550,6 +544,19 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
       }
     }
+    if (fusedEl(state, 'flail') && state.tools) for (const it of state.tools.casts) if (it.kind === 'smite' && state.t >= it.at && near(it.x, it.y, 260)) drawStruck(it, state);
+  }
+  // 바닥에 꽂힌 망치: 눌렸다 펴지며 잠깐 서 있다가 사라진다
+  function drawStruck(it, state) {
+    const R = it.r * 0.86;
+    const ground = it.y + 12;
+    const gone = state.t - it.at;
+    const color = colorOf(state, 'flail');
+    const hop = gone < 0.1 ? 1 - gone / 0.1 : 0;
+    ctx.globalAlpha = 1 - clamp((gone - 0.24) / 0.22, 0, 1);
+    avPlunge(ctx, it.x, ground - R * 0.9, R * 1.3, 230, color, 1 - clamp(gone / 0.16, 0, 1));
+    arPut(ctx, 'hammer', it.x, ground - R * 0.84 * (1 - 0.12 * hop), R, 0, color, forgeLook(forgeStar(state, 'flail')), 1 + 0.1 * hop, 1 - 0.12 * hop);
+    ctx.globalAlpha = 1;
   }
   // 초신성의 빛살: 열 갈래 긴 빛이 화면 끝까지 뻗는다
   function novaRays(it, k) {
@@ -558,4 +565,3 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   }
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
-export const castIconReady = id => arHas(id) && Boolean(arSprite(id));

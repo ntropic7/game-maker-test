@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { benchRun } from '../../scripts/weapon-bench.mjs';
 import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName } from '../../src/core/kit.js';
 import { objectivePace, createObjectivePace } from '../../src/core/objective.js';
-import { EV_ICON } from '../../src/render/evoArt.js';
-import { EV_SCENES } from '../../src/render/evoScenes.js';
+import { AI_BASE, AI_EVO } from '../../src/render/armoryIcon.js';
+import { AS_BASE, AS_EVO } from '../../src/render/armoryScenes.js';
 
 const some = (events, type, ok = () => true) => events.some(event => event.type === type && ok(event));
 const cast = kind => state => state.tools.casts.some(item => item.kind === kind);
@@ -44,7 +44,7 @@ const SIGN = {
 
 test('무기 28종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
   const ids = KIT_WEAPONS.map(def => def.id).sort();
-  for (const table of [KIT_EVOLVED, EV_ICON, EV_SCENES, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
+  for (const table of [KIT_EVOLVED, AI_EVO, AS_BASE, AS_EVO, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
   for (const id of ids) assert.notEqual(KIT_EVOLVED[id].name, KIT_WEAPON_BY_ID[id].name);
 });
 

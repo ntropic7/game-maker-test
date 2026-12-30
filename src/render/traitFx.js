@@ -37,7 +37,7 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
       }
       case 'elBurst':
         if (!near(x, y, r + 30)) return true;
-        push({ kind: 'nova', dur: 0.42, x, y: y - 8, r: r * 0.9, color: '#ff8a3c' });
+        push({ kind: 'nova', dur: 0.42, x, y: y - 8, r: r * 0.9, color: '#ff7a1e' });
         particles.burst(x, y - 8, 6, { kind: 'spark', speed: 250, life: 0.4, size: 2.8, color: '#ffd27a', gravity: 160 });
         return true;
       case 'elShatter':
@@ -89,6 +89,7 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
   function drawBodies(state) {
     const { t } = state;
     let n = 0;
+    let burning = 0;
     for (const enemy of state.enemies) {
       if (enemy.dead || n >= TX_BODY) continue;
       const frozen = enemy.frozenUntil > t;
@@ -113,7 +114,10 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
         const left = enemy.frozenUntil - t;
         afIcePut(ctx, x + (left < 0.25 ? Math.sin(clock * 80) * 1.2 : 0), y, r, age < 0.12 ? 1.34 - 0.34 * (age / 0.12) : 1, enemy.id, 0.94);
       } else if (fused) afFusePut(ctx, x, y, r, clamp((t - enemy.fuseAt) / Math.max(0.05, enemy.fuseEnd - enemy.fuseAt), 0, 1), clock);
-      else if (fire) afFlamePut(ctx, x, y, r, clock, enemy.id, 0.95 * clamp((enemy.burnUntil - t) / 0.3, 0.3, 1));
+      else if (fire) { // 떼가 한꺼번에 타면 몇만 크게 타고 나머지는 작게: 불기둥이 벽처럼 서지 않게
+        burning++;
+        afFlamePut(ctx, x, y + (burning > 14 ? r * 0.2 : 0), burning > 14 ? r * 0.66 : r * 0.92, clock, enemy.id, (burning > 14 ? 0.8 : 0.95) * clamp((enemy.burnUntil - t) / 0.3, 0.3, 1));
+      }
       else if (zap) afArcPut(ctx, x, y, r, clock, enemy.id, clamp((enemy.zapUntil - t) / 0.12, 0, 1));
       else if (sick) afSickPut(ctx, x, y, r, clock, enemy.id, 0.95);
     }
