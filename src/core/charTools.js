@@ -622,7 +622,7 @@ export const CHAR_EVO = Object.freeze({
     castAdd(state, tools, { kind: 'house', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + evo.warn, r: evo.r * area, r2: evo.r2 * area, hit: 0, damage: ctEvo(state, 'anvil', level, evo.hit), damage2: ctEvo(state, 'anvil', level, evo.hit2) });
     castStart(state, 'house', spot.x, spot.y);
   },
-  // 기관차: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
+  // 철마: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
   cart(state, tools, level, dt) {
     const evo = evoSpec(state, 'cart');
     const fx = ctFx(tools, 'cart', () => ({ cd: 0.8 }));

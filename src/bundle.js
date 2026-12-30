@@ -487,7 +487,7 @@ const SHORE_RAIDS = table([139, 304, 450]);
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.34.0';
+const GAME_VERSION = '0.36.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -2388,7 +2388,7 @@ const EVO_SPEC = Object.freeze({
   kite: Object.freeze({ every: 2.5, look: 290, wide: 660, rise: 230, dive: 0.95, r: 94, push: 230, hit: 5, feathers: 9, featherR: 54, featherHit: 1.5, boss: 2 }),
   // 태산: 하늘에서 산이 떨어져 깔아뭉개고, second초 뒤 땅이 한 번 더 뒤집힌다
   anvil: Object.freeze({ every: 2.6, look: 270, warn: 0.46, r: 142, push: 300, stun: 0.75, toss: 50, hit: 3, second: 0.3, r2: 196, hit2: 1.3, boss: 1.4 }),
-  // 기관차: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
+  // 철마: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
   cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 660, cars: 4, gap: 76, r: 42, again: 0.2, carHit: 0.8, push: 340, hit: 2, boss: 1 }),
   // 도담 설치물 셋: 날아가고 끌어당기고 걷는 것은 evoForms.js(config WEAPON_FORMS), 여기는 때리는 순간의 세기만
   // 공성포: 포탄이 떨어진 자리에서 모두 떠오르며 튕겨 나간다 · 대장군: 칼로 땅을 찍어 끌려온 적을 띄운다 · 거신: 밟은 둘레를 날린다
@@ -2504,12 +2504,14 @@ const FUSE_SPEC = Object.freeze({
 });
 
 // 누적 빛 문턱(레벨 2부터). 상한이 없다: 9분 판에 22~25번 오른다(v0.27은 6:40에 29번을 다 올리고 그 뒤가 비었다)
-const KIT_LIGHT_STEPS = [20, 34, 50, 66, 82, 97, 112, 126, 140, 154, 168, 182, 196, 210, 224, 238, 252, 266, 280, 294, 306, 318, 330, 342, 354];
+// v0.36 벌레가 두 배로 나오니(KIT_NIGHT.mothRate) 빛도 그만큼 는다. 8단계부터 값을 올려 오르는 빠르기를 그대로 둔다
+const KIT_LIGHT_STEPS = [20, 34, 52, 71, 91, 112, 129, 145, 175, 207, 242, 280, 321, 365, 411, 460, 511, 566, 596, 625, 651, 677, 702, 728, 753];
+const KIT_LIGHT_MORE = 24; // 표가 끝난 뒤 한 단계마다 늘어나는 값
 const KIT_LIGHT_LEVELS = Object.freeze((() => {
   const out = [];
   let sum = 0;
   for (let i = 0; i < 90; i++) {
-    sum += i < KIT_LIGHT_STEPS.length ? KIT_LIGHT_STEPS[i] : 354 + 12 * (i - KIT_LIGHT_STEPS.length + 1);
+    sum += i < KIT_LIGHT_STEPS.length ? KIT_LIGHT_STEPS[i] : KIT_LIGHT_STEPS[KIT_LIGHT_STEPS.length - 1] + KIT_LIGHT_MORE * (i - KIT_LIGHT_STEPS.length + 1);
     out.push(sum);
   }
   return out;
@@ -2555,11 +2557,22 @@ const KIT_SOAK = Object.freeze({ perSec: 0.034, burst: 3, over: 0.12, stun: 2.4,
 
 // 주워 쓰는 판의 밤: 시각에 따라 체력에 곱한다(difficulty.deepScale). v0.27의 EMBER_NIGHT(능력을 얻을 때마다 밤이 세진다) 자리다.
 // 진화하는 순간 적도 함께 단단해지면 "진화했는데 약해진 것 같다"가 된다. 그래서 무엇을 얻었는지와 상관없이 시각으로만 오른다
+//
+// v0.36 떼의 벌레와 센 적을 나눈다(오너 테스트 #13 "진화해도 멋도맛도없다"). 전에는 둘이 같은 표로 단단해져서, 진화한 무기로 한 번 때려도
+// 3막의 벌레가 거의 안 죽었다(봇 18판, 멀쩡한 벌레가 한 방에 죽은 몫: 1단계 7% · 2단계와 4단계 0%).
+//   떼의 벌레(mothHp)  한 방에 쓸려 나간다. 대신 두세 배로 몰려온다(mothRate) → 휘두를 때마다 떼가 사라진다(60~90%)
+//   센 적(hp · guests)  밤송이 · 거미 · 도깨비불 · 멧돼지 · 재덩이가 더 단단하고 더 자주 온다 → 난이도는 이쪽이 맡는다. 피할 것이 있는 적이다
+const kitRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const KIT_NIGHT = Object.freeze({
-  hp: Object.freeze([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]].map(row => Object.freeze(row))),
-  bossHp: Object.freeze([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]].map(row => Object.freeze(row))),
-  mothRate: Object.freeze([[0, 1], [180, 1.05], [330, 1.15], [440, 1.2]].map(row => Object.freeze(row))),
+  mothHp: kitRows([[0, 1], [90, 1], [200, 1.1], [270, 1], [330, 0.8], [440, 0.55], [540, 0.45]]),
+  hp: kitRows([[0, 1], [90, 1], [200, 2.2], [330, 3.6], [440, 4.8], [540, 6]]),
+  bossHp: kitRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]),
+  mothRate: kitRows([[0, 1.1], [120, 1.3], [200, 1.8], [330, 2.6], [440, 3.2]]),
+  guests: kitRows([[0, 1], [60, 1.15], [150, 1.4], [220, 1.9], [330, 2.3], [440, 2.6]]), // 센 적이 오는 간격을 나누고, 함께 있을 수 있는 수에 곱한다(director.updateBeats)
+  // 마을마다 한 번 더 곱하는 몫. 갯마을은 물때에 따라 나올 수 있는 적이 반씩이라 같은 수로는 한산하다. mote = 벌레가 떨어뜨리는 빛(수가 는 만큼 낮춘다)
+  village: Object.freeze({ shore: Object.freeze({ mothRate: 1.35, guests: 1.5, mote: 0.82 }) }),
 });
+const kitVillage = (state, key) => (state.draft && KIT_NIGHT.village[state.night?.id]?.[key]) || 1;
 
 // 기본 배율: v0.27의 INFUSION.baseScale(0.76) 자리. 무기 칸이 다섯이라 하나하나는 조금 낮춘다(봇으로 맞춘 값)
 const KIT_BASE = 0.8;
@@ -2625,7 +2638,7 @@ const soloStat = (id, key, label, unit = '') => kitStat(key, label, ELEMENT_SPEC
 const KIT_ELEMENTS = Object.freeze([
   kitE('thunder', '번개', '벼락', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어집니다', '맞은 적이 감전되고 옆으로 벼락이 튑니다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '쿨타임', '초')]),
   kitE('flame', '화염', '화염', '#ff8a3c', '#a03a10', '적이 모인 곳에 불이 납니다', '맞은 적이 불타고, 쓰러지면 터져 번집니다', [soloStat('flame', 'r', '범위'), soloStat('flame', 'life', '지속 시간', '초')]),
-  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞은 적이 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
+  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞으면 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
   kitE('venom', '독', '맹독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '맞은 적이 독에 녹습니다. 보스에게 강합니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
   kitE('gust', '바람', '돌풍', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '맞은 적이 멀리 날아가 적들을 들이받습니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
   kitE('blast', '폭발', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭탄을 던집니다', '맞은 적이 잠시 뒤 줄줄이 터집니다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
@@ -2664,7 +2677,7 @@ const KIT_EVOLVED = Object.freeze({
   totem: kitEvo('대장군', '주변 적을 끌어당겨 태웁니다', 'gust', 'b'),
   scarecrow: kitEvo('거신', '쇠 거인이 걸어 다니며 밟습니다', 'thunder', 'b'),
   anvil: kitEvo('태산', '하늘에서 산이 떨어집니다', 'gust'),
-  cart: kitEvo('기관차', '철길이 깔리고 기차가 지나갑니다', 'flame'),
+  cart: kitEvo('철마', '철길이 깔리고 기차가 지나갑니다', 'flame'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다
@@ -3576,7 +3589,7 @@ function addLight(state, amount, source, n = 0) {
   if (state.arena) return; // v0.36 시험장에서는 레벨이 오르지 않는다
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
-  if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
+  if (source === 'mote') amount *= emberMult(state, 'mote') * kitVillage(state, 'mote'); // v0.27 욕심쟁이 등불 · v0.36 벌레가 더 많은 마을
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });
@@ -8765,7 +8778,7 @@ const CHAR_EVO = Object.freeze({
     castAdd(state, tools, { kind: 'house', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + evo.warn, r: evo.r * area, r2: evo.r2 * area, hit: 0, damage: ctEvo(state, 'anvil', level, evo.hit), damage2: ctEvo(state, 'anvil', level, evo.hit2) });
     castStart(state, 'house', spot.x, spot.y);
   },
-  // 기관차: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
+  // 철마: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
   cart(state, tools, level, dt) {
     const evo = evoSpec(state, 'cart');
     const fx = ctFx(tools, 'cart', () => ({ cd: 0.8 }));
@@ -10921,18 +10934,22 @@ function emberScale(state, key) {
   return n ? 1 + ((EMBER_NIGHT[itemChar(state)] || EMBER_NIGHT.pio)[key] || 0) * n : 1;
 }
 
-// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). 'mothHp' · 'enemyHp'는 같은 표
+// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). v0.36 떼의 벌레('mothHp')와 나머지 적('enemyHp')은 다른 표를 읽는다
+const DRAFT_TABLE = Object.freeze({ enemyHp: 'hp' });
 function draftScale(state, key) {
-  const table = KIT_NIGHT[key === 'mothHp' || key === 'enemyHp' ? 'hp' : key];
-  if (!table) return 1;
+  const table = KIT_NIGHT[DRAFT_TABLE[key] || key];
+  if (!Array.isArray(table)) return 1;
+  const extra = kitVillage(state, key);
   const { t } = state;
   for (let i = 0; i < table.length - 1; i++) {
     const [t0, v0] = table[i];
     const [t1, v1] = table[i + 1];
-    if (t < t1) return v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0);
+    if (t < t1) return (v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0)) * extra;
   }
-  return table[table.length - 1][1];
+  return table[table.length - 1][1] * extra;
 }
+// v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
+const draftGuests = state => (state.draft ? draftScale(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 function deepGnawerExtra(state) {
@@ -19957,7 +19974,7 @@ function updateDirector(state, dt) {
   const afloat = atSea(state);
   const lumpsFrom = state.firstNight ? TIMELINE.firstNightLumpsFrom : TIMELINE.lumpsFrom;
   if (state.t >= lumpsFrom && !bossDead && !resting && !afloat && state.t >= director.nextLumpAt) {
-    director.nextLumpAt = state.t + TIMELINE.lumpInterval;
+    director.nextLumpAt = state.t + TIMELINE.lumpInterval / draftGuests(state);
     const alive = state.enemies.filter(enemy => enemy.kind === 'lump' && !enemy.dead).length;
     if (alive < ENEMIES.lump.maxAlive) spawnAround(state, 'lump', 420, 480);
   }
@@ -20657,6 +20674,7 @@ function updateBeats(state) {
   const quiet = beatsQuiet(state);
   // v0.22: [시각, 수] 표와 문턱(포위·부엉이 둘)은 지금 막 안의 명목 시각으로 읽는다(다음 막 것은 그 막이 시작해야 온다)
   const nt = nightNominal(state);
+  const more = draftGuests(state); // v0.36 센 적은 더 자주, 더 많이(빛갉이와 우두머리는 그대로: 등대와 상자의 박자다)
   // 빛갉이 무리(맵 가장자리 → 등대). 보스 예고 조금 전부터는 새 무리가 없다. v0.21: 첫 판도 보통 무리(옛 첫 판 2마리 상한 없음).
   if (t >= beat.nextGnawerAt && t < bossWarnAt(state) - beats.gnawers.stopBeforeBoss) {
     const spec = beats.gnawers;
@@ -20671,17 +20689,17 @@ function updateBeats(state) {
   }
   // 밤송이(동시 상한 1 → 2)
   if (t >= beat.nextBurrAt) {
-    beat.nextBurrAt = t + beats.burrs.every;
-    if (!quiet && !(beats.burrs.mud && state.tide.phase !== 'low') && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
+    beat.nextBurrAt = t + beats.burrs.every / more;
+    if (!quiet && !(beats.burrs.mud && state.tide.phase !== 'low') && aliveCount(state, 'burr') < Math.round(stepTable(beats.burrs.maxAlive, nt) * more)) spawnAround(state, 'burr', 420, 480);
   }
   // 썩은 사과
   if (beats.apples && t >= beat.nextAppleAt) {
-    beat.nextAppleAt = t + beats.apples.every;
-    if (!quiet && aliveCount(state, 'apple') < beats.apples.maxAlive) spawnAround(state, 'apple', 440, 520);
+    beat.nextAppleAt = t + beats.apples.every / more;
+    if (!quiet && aliveCount(state, 'apple') < Math.round(beats.apples.maxAlive * more)) spawnAround(state, 'apple', 440, 520);
   }
   // 도둑 부엉이(v0.21: 2막부터, 첫 판도 같다)
   if (t >= beat.nextOwlAt) {
-    beat.nextOwlAt = t + beats.owls.every;
+    beat.nextOwlAt = t + beats.owls.every / more;
     if (!quiet) {
       const n = nt >= beats.owls.pairFrom ? 2 : 1;
       for (let i = 0; i < n; i++) spawnAround(state, 'owl', 460, 540);
@@ -20689,12 +20707,12 @@ function updateBeats(state) {
   }
   // v0.21 밤거미(2막~)·도깨비불(5:10~): 살아 있는 수가 상한([시각, 수] 표)보다 적으면 한 마리(화면 밖 고리에서)
   if (beats.spiders && t >= beat.nextSpiderAt) {
-    beat.nextSpiderAt = t + beats.spiders.every;
-    if (!quiet && aliveCount(state, 'spider') < stepTable(beats.spiders.maxAlive, nt)) spawnAround(state, 'spider', 440, 520);
+    beat.nextSpiderAt = t + beats.spiders.every / more;
+    if (!quiet && aliveCount(state, 'spider') < Math.round(stepTable(beats.spiders.maxAlive, nt) * more)) spawnAround(state, 'spider', 440, 520);
   }
   if (beats.wisps && t >= beat.nextWispAt) {
-    beat.nextWispAt = t + beats.wisps.every;
-    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) {
+    beat.nextWispAt = t + beats.wisps.every / more;
+    if (!quiet && aliveCount(state, 'wisp') < Math.round(stepTable(beats.wisps.maxAlive, nt) * more)) {
       // v0.33 갯마을 해파리는 밀물 동안 물 위에만 나온다
       const spot = beats.wisps.tide ? jellySpot(state) : null;
       if (spot) spawnEnemy(state, 'wisp', spot.x, spot.y);
@@ -20704,8 +20722,8 @@ function updateBeats(state) {
   // v0.21 멧돼지 떼(3막~): 한 가장자리에서 3~5마리
   if (beats.boars && t >= beat.nextBoarAt) {
     const spec = beats.boars;
-    beat.nextBoarAt = t + state.rng.range(spec.every[0], spec.every[1]);
-    if (!quiet && aliveCount(state, 'boar') < spec.maxAlive) {
+    beat.nextBoarAt = t + state.rng.range(spec.every[0], spec.every[1]) / more;
+    if (!quiet && aliveCount(state, 'boar') < Math.round(spec.maxAlive * more)) {
       spawnBoarHerd(state, state.rng.int(spec.herd[0], spec.herd[1]), beat.boarHerds === 0);
       beat.boarHerds += 1;
     }
@@ -42720,7 +42738,7 @@ function arGlowLine(g, E, width, ...pts) {
 // ── src/render/armoryHero.js ──
 // v0.36 무기고: 피오 · 다올 · 도담 전용 무기의 생김새. 붓은 armoryPen.js, 굽고 놓는 일은 armoryArt.js가 한다.
 // 피오: 탄환 · 장총(저격) · 빛의 창 · 연쇄 구슬 · 별(성좌) · 수호신 / 다올: 은침 · 사슬 올가미 · 그물추 · 송골매 · 봉황 · 연꽃 · 꽃잎
-// 도담: 포탑과 공성포(받침 · 포신) · 토템 · 대장군 · 철갑병 · 거신 · 바위 · 태산 · 충차 · 기관차와 짐칸
+// 도담: 포탑과 공성포(받침 · 포신) · 토템 · 대장군 · 철갑병 · 거신 · 바위 · 태산 · 충차 · 철마와 짐칸
 // 그림 단위와 방향은 armoryArt.js와 같다. 서 있는 것(토템 · 대장군 · 철갑병 · 거신 · 태산)은 발밑이 그림 아래쪽이다(AR_FOOT).
 
 
@@ -43299,7 +43317,7 @@ const AR_HERO = {
     arGlowLine(g, E, look ? 4.4 : 3.2, -98, 28, 30, 30);
     arGem(g, 62, 0, look ? 14 : 11, E);
   }],
-  // 기관차: 앞에 쟁기날을 단 쇳덩이(위에서 본 모습)
+  // 철마: 앞에 쟁기날을 단 쇳덩이(위에서 본 모습)
   loco: [340, 200, (g, M, E, look) => {
     for (const x of [-96, -44, 8, 60]) for (const s of [-1, 1]) arBody(g, p => p.roundRect(x - 20, s * 60 - 14, 40, 28, 9), arLin(g, 0, s * 60 - 14, 0, s * 60 + 14, M.mid, M.lo), M.ink, 5);
     for (const s of [-1, 1]) { arBody(g, p => p.roundRect(-104, s * 60 - 5, 176, 10, 5), M.trim[1], M.ink, 3.6); }
@@ -52876,7 +52894,7 @@ function hvFalling(g, id, x, y, u, h, spin, land, color, look, alpha = 1) {
   hvStand(g, id, x, y - h, u, color, look, 1 + squash, 1 - squash, spin);
   g.globalAlpha = base;
 }
-// 기관차와 짐칸: at(s) → { x, y, a }. 뒤 칸부터 놓는다. s = 머리가 간 거리, long = 길의 길이
+// 철마와 짐칸: at(s) → { x, y, a }. 뒤 칸부터 놓는다. s = 머리가 간 거리, long = 길의 길이
 function hvTrain(g, at, s, long, cars, gap, u, t, color, look, alpha = 1) {
   const base = g.globalAlpha;
   const P = vxPalette(color);
@@ -62462,7 +62480,7 @@ function createCastFx({ ctx, camera, particles, strikes }) {
 }
 
 // ── src/render/buildArt.js ──
-// v0.31 도담만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js): 모루 → 초가집, 수레 → 기관차.
+// v0.31 도담만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js): 모루 → 초가집, 수레 → 철마.
 // 규칙은 castArt.js와 같다: 먹선 없이 하얀 속 → 색 테 → 번짐. color = 'light' 또는 속성 색.
 
 
@@ -62471,7 +62489,7 @@ function createCastFx({ ctx, camera, particles, strikes }) {
 
 
 
-// ── 기관차 ── 위에서 비스듬히 본 모양이라 어느 쪽으로 굽은 철길이든 그대로 따라간다. 오른쪽이 앞
+// ── 철마(기차) ── 위에서 비스듬히 본 모양이라 어느 쪽으로 굽은 철길이든 그대로 따라간다. 오른쪽이 앞
 const buSpot = { x: 0, y: 0, a: 0 };
 // 철길: 침목과 두 줄. shown = 놓인 길이(앞에서부터), gone = 지나간 뒤 사라진 길이
 function buRails(g, it, shown, gone, color, alpha = 1) {
@@ -62532,7 +62550,7 @@ function buPuff(g, x, y, k, color) {
 // ── src/render/charFx.js ──
 // 캐릭터마다 따로 나오는 무기와 그 진화를 판 위에 놓는다(움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
 // 피오: 탄환 → 섬광포(castFx.js) · 산탄 → 초신성(castFx.js) · 저격 → 빛의 창 · 연쇄탄 → 성좌 · 분신 → 수호신
-// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 기관차
+// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 철마
 // v0.36 오너 테스트 #13 "저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고" → 모두 몸이 있는 무기로 새로 그리고, 때리는 순간 굵고 하얀 것 하나가 지나간다.
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
@@ -62568,7 +62586,7 @@ const HX_SIEGE = 0.55; // 공성포 포탄이 나는 시간(WEAPON_FORMS.turret.
 function createCharFx({ ctx, camera, particles, strikes }) {
   let clock = 0;
   let items = []; // 때린 뒤의 여운 { kind, t, dur, … }
-  let puffs = []; // 기관차가 남긴 연기 { x, y, t, color }
+  let puffs = []; // 철마가 남긴 연기 { x, y, t, color }
   let puffAt = 0;
   let veilK = 0; // 오로라가 서는 정도
   const warmed = new Set();
@@ -83105,7 +83123,7 @@ const AS_EVO = Object.freeze({
     const hop = t > boom && t < again ? Math.sin(asIn(t, boom, again) * Math.PI) * 9 : 0;
     if (k > 0) hvFalling(g, 'mountain', 58, 92, 23.5, t < boom ? 130 * (1 - k * k) : hop, 0, t < boom ? 0 : t < again ? t - boom : t - again + 0.001, c, 0, 1 - asIn(t, again + 0.35, again + 0.6));
   },
-  cart(g, time, char, el) { // 기관차
+  cart(g, time, char, el) { // 철마
     const t = eaLoop(time, 2);
     const c = taColor(el);
     kaBack(g, el);

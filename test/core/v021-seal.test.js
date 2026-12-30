@@ -18,7 +18,7 @@ import { armActBoss } from '../../src/core/director.js';
 import { updateSealThieves, sealThiefAlive } from '../../src/core/sealThief.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { GROWTH_COPY } from '../../src/core/growthCopy.js';
-import { KIT_LATE, kitOpenIds } from '../../src/core/kit.js';
+import { KIT_SALE, kitOpenIds } from '../../src/core/kit.js';
 import { applyRun, defaultProfile } from '../../src/save.js';
 import { metaFor } from '../../src/growth.js';
 import { run } from './helpers.js';
@@ -643,7 +643,7 @@ test('모루는 성장 없는 판·대장간이 열린 프로필에는 나오지
 
 // ── 한 판 전체(봇): 기록이 서로 맞는다 ──
 test('봇 한 판(성장 판): 맡긴 상자는 모두 떨어졌던 것이고 잃은 것과 겹치지 않으며, applyRun이 무기는 pool·전설은 그 캐릭터에 남긴다', () => {
-  const state = startNight({ seed: 11, firstNight: false, meta: { char: 'pio', train: { revive: 1 } }, draft: { open: kitOpenIds(0, []) } });
+  const state = startNight({ seed: 11, firstNight: false, meta: { char: 'pio', train: { revive: 1 } }, draft: { open: kitOpenIds([]) } });
   const bot = createBot(STRATEGIES.balanced);
   for (let i = 0; i < 700 * 60 && state.phase !== 'ended'; i++) {
     if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
@@ -658,7 +658,8 @@ test('봇 한 판(성장 판): 맡긴 상자는 모두 떨어졌던 것이고 �
   assert.ok(!log.dropped.some(id => state.meta.sealQueue.includes(id)), '떨어진 봉인은 대기열에 없다');
   if (summary.result === 'dawn') assert.ok(!state.line.some(item => item.seal) && !state.lost.some(item => item.seal), '새벽이면 남은 봉인이 없다');
   const profile = applyRun(defaultProfile(), summary).profile;
-  assert.deepEqual(profile.meta.pool, KIT_LATE.filter(id => summary.seals.includes(id)));
+  assert.deepEqual(profile.meta.pool, KIT_SALE.filter(id => summary.seals.includes(id)), '상자로 만난 무기는 반값이 된다');
+  assert.deepEqual(profile.meta.arms, [], '사기 전에는 내 무기가 아니다(v0.36)');
   assert.deepEqual(profile.meta.weapons.pio.found, ['milkyway'].filter(id => summary.seals.includes(id)));
   const first = summary.result === 'dawn' ? META.shards.stepFirst.orchard[0] : 0; // v0.32 1단계를 처음 깨면 한 번 더 받는다
   assert.equal(profile.meta.shards, summary.shards.total + first);

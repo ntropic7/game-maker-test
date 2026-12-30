@@ -172,7 +172,7 @@ export const EVO_SPEC = Object.freeze({
   kite: Object.freeze({ every: 2.5, look: 290, wide: 660, rise: 230, dive: 0.95, r: 94, push: 230, hit: 5, feathers: 9, featherR: 54, featherHit: 1.5, boss: 2 }),
   // 태산: 하늘에서 산이 떨어져 깔아뭉개고, second초 뒤 땅이 한 번 더 뒤집힌다
   anvil: Object.freeze({ every: 2.6, look: 270, warn: 0.46, r: 142, push: 300, stun: 0.75, toss: 50, hit: 3, second: 0.3, r2: 196, hit2: 1.3, boss: 1.4 }),
-  // 기관차: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
+  // 철마: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
   cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 660, cars: 4, gap: 76, r: 42, again: 0.2, carHit: 0.8, push: 340, hit: 2, boss: 1 }),
   // 도담 설치물 셋: 날아가고 끌어당기고 걷는 것은 evoForms.js(config WEAPON_FORMS), 여기는 때리는 순간의 세기만
   // 공성포: 포탄이 떨어진 자리에서 모두 떠오르며 튕겨 나간다 · 대장군: 칼로 땅을 찍어 끌려온 적을 띄운다 · 거신: 밟은 둘레를 날린다
@@ -288,12 +288,14 @@ export const FUSE_SPEC = Object.freeze({
 });
 
 // 누적 빛 문턱(레벨 2부터). 상한이 없다: 9분 판에 22~25번 오른다(v0.27은 6:40에 29번을 다 올리고 그 뒤가 비었다)
-const KIT_LIGHT_STEPS = [20, 34, 50, 66, 82, 97, 112, 126, 140, 154, 168, 182, 196, 210, 224, 238, 252, 266, 280, 294, 306, 318, 330, 342, 354];
+// v0.36 벌레가 두 배로 나오니(KIT_NIGHT.mothRate) 빛도 그만큼 는다. 8단계부터 값을 올려 오르는 빠르기를 그대로 둔다
+const KIT_LIGHT_STEPS = [20, 34, 52, 71, 91, 112, 129, 145, 175, 207, 242, 280, 321, 365, 411, 460, 511, 566, 596, 625, 651, 677, 702, 728, 753];
+const KIT_LIGHT_MORE = 24; // 표가 끝난 뒤 한 단계마다 늘어나는 값
 export const KIT_LIGHT_LEVELS = Object.freeze((() => {
   const out = [];
   let sum = 0;
   for (let i = 0; i < 90; i++) {
-    sum += i < KIT_LIGHT_STEPS.length ? KIT_LIGHT_STEPS[i] : 354 + 12 * (i - KIT_LIGHT_STEPS.length + 1);
+    sum += i < KIT_LIGHT_STEPS.length ? KIT_LIGHT_STEPS[i] : KIT_LIGHT_STEPS[KIT_LIGHT_STEPS.length - 1] + KIT_LIGHT_MORE * (i - KIT_LIGHT_STEPS.length + 1);
     out.push(sum);
   }
   return out;
@@ -339,11 +341,22 @@ export const KIT_SOAK = Object.freeze({ perSec: 0.034, burst: 3, over: 0.12, stu
 
 // 주워 쓰는 판의 밤: 시각에 따라 체력에 곱한다(difficulty.deepScale). v0.27의 EMBER_NIGHT(능력을 얻을 때마다 밤이 세진다) 자리다.
 // 진화하는 순간 적도 함께 단단해지면 "진화했는데 약해진 것 같다"가 된다. 그래서 무엇을 얻었는지와 상관없이 시각으로만 오른다
+//
+// v0.36 떼의 벌레와 센 적을 나눈다(오너 테스트 #13 "진화해도 멋도맛도없다"). 전에는 둘이 같은 표로 단단해져서, 진화한 무기로 한 번 때려도
+// 3막의 벌레가 거의 안 죽었다(봇 18판, 멀쩡한 벌레가 한 방에 죽은 몫: 1단계 7% · 2단계와 4단계 0%).
+//   떼의 벌레(mothHp)  한 방에 쓸려 나간다. 대신 두세 배로 몰려온다(mothRate) → 휘두를 때마다 떼가 사라진다(60~90%)
+//   센 적(hp · guests)  밤송이 · 거미 · 도깨비불 · 멧돼지 · 재덩이가 더 단단하고 더 자주 온다 → 난이도는 이쪽이 맡는다. 피할 것이 있는 적이다
+const kitRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 export const KIT_NIGHT = Object.freeze({
-  hp: Object.freeze([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]].map(row => Object.freeze(row))),
-  bossHp: Object.freeze([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]].map(row => Object.freeze(row))),
-  mothRate: Object.freeze([[0, 1], [180, 1.05], [330, 1.15], [440, 1.2]].map(row => Object.freeze(row))),
+  mothHp: kitRows([[0, 1], [90, 1], [200, 1.1], [270, 1], [330, 0.8], [440, 0.55], [540, 0.45]]),
+  hp: kitRows([[0, 1], [90, 1], [200, 2.2], [330, 3.6], [440, 4.8], [540, 6]]),
+  bossHp: kitRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]),
+  mothRate: kitRows([[0, 1.1], [120, 1.3], [200, 1.8], [330, 2.6], [440, 3.2]]),
+  guests: kitRows([[0, 1], [60, 1.15], [150, 1.4], [220, 1.9], [330, 2.3], [440, 2.6]]), // 센 적이 오는 간격을 나누고, 함께 있을 수 있는 수에 곱한다(director.updateBeats)
+  // 마을마다 한 번 더 곱하는 몫. 갯마을은 물때에 따라 나올 수 있는 적이 반씩이라 같은 수로는 한산하다. mote = 벌레가 떨어뜨리는 빛(수가 는 만큼 낮춘다)
+  village: Object.freeze({ shore: Object.freeze({ mothRate: 1.35, guests: 1.5, mote: 0.82 }) }),
 });
+export const kitVillage = (state, key) => (state.draft && KIT_NIGHT.village[state.night?.id]?.[key]) || 1;
 
 // 기본 배율: v0.27의 INFUSION.baseScale(0.76) 자리. 무기 칸이 다섯이라 하나하나는 조금 낮춘다(봇으로 맞춘 값)
 export const KIT_BASE = 0.8;
@@ -409,7 +422,7 @@ const soloStat = (id, key, label, unit = '') => kitStat(key, label, ELEMENT_SPEC
 export const KIT_ELEMENTS = Object.freeze([
   kitE('thunder', '번개', '벼락', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어집니다', '맞은 적이 감전되고 옆으로 벼락이 튑니다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '쿨타임', '초')]),
   kitE('flame', '화염', '화염', '#ff8a3c', '#a03a10', '적이 모인 곳에 불이 납니다', '맞은 적이 불타고, 쓰러지면 터져 번집니다', [soloStat('flame', 'r', '범위'), soloStat('flame', 'life', '지속 시간', '초')]),
-  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞은 적이 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
+  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞으면 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
   kitE('venom', '독', '맹독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '맞은 적이 독에 녹습니다. 보스에게 강합니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
   kitE('gust', '바람', '돌풍', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '맞은 적이 멀리 날아가 적들을 들이받습니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
   kitE('blast', '폭발', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭탄을 던집니다', '맞은 적이 잠시 뒤 줄줄이 터집니다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
@@ -448,7 +461,7 @@ export const KIT_EVOLVED = Object.freeze({
   totem: kitEvo('대장군', '주변 적을 끌어당겨 태웁니다', 'gust', 'b'),
   scarecrow: kitEvo('거신', '쇠 거인이 걸어 다니며 밟습니다', 'thunder', 'b'),
   anvil: kitEvo('태산', '하늘에서 산이 떨어집니다', 'gust'),
-  cart: kitEvo('기관차', '철길이 깔리고 기차가 지나갑니다', 'flame'),
+  cart: kitEvo('철마', '철길이 깔리고 기차가 지나갑니다', 'flame'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다

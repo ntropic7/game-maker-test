@@ -1,6 +1,6 @@
 // v0.36 무기고: 피오 · 다올 · 도담 전용 무기의 생김새. 붓은 armoryPen.js, 굽고 놓는 일은 armoryArt.js가 한다.
 // 피오: 탄환 · 장총(저격) · 빛의 창 · 연쇄 구슬 · 별(성좌) · 수호신 / 다올: 은침 · 사슬 올가미 · 그물추 · 송골매 · 봉황 · 연꽃 · 꽃잎
-// 도담: 포탑과 공성포(받침 · 포신) · 토템 · 대장군 · 철갑병 · 거신 · 바위 · 태산 · 충차 · 기관차와 짐칸
+// 도담: 포탑과 공성포(받침 · 포신) · 토템 · 대장군 · 철갑병 · 거신 · 바위 · 태산 · 충차 · 철마와 짐칸
 // 그림 단위와 방향은 armoryArt.js와 같다. 서 있는 것(토템 · 대장군 · 철갑병 · 거신 · 태산)은 발밑이 그림 아래쪽이다(AR_FOOT).
 import { TAU } from '../core/math.js';
 import { penHash } from './pen.js';
@@ -579,7 +579,7 @@ export const AR_HERO = {
     arGlowLine(g, E, look ? 4.4 : 3.2, -98, 28, 30, 30);
     arGem(g, 62, 0, look ? 14 : 11, E);
   }],
-  // 기관차: 앞에 쟁기날을 단 쇳덩이(위에서 본 모습)
+  // 철마: 앞에 쟁기날을 단 쇳덩이(위에서 본 모습)
   loco: [340, 200, (g, M, E, look) => {
     for (const x of [-96, -44, 8, 60]) for (const s of [-1, 1]) arBody(g, p => p.roundRect(x - 20, s * 60 - 14, 40, 28, 9), arLin(g, 0, s * 60 - 14, 0, s * 60 + 14, M.mid, M.lo), M.ink, 5);
     for (const s of [-1, 1]) { arBody(g, p => p.roundRect(-104, s * 60 - 5, 176, 10, 5), M.trim[1], M.ink, 3.6); }

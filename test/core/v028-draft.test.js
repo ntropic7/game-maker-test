@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, stepNight, drainEvents, chooseCard, claimChest, rerollCards, hudSnapshot, runSummary, forceGoldWindow, STEP } from '../../src/core/sim.js';
-import { KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_LATE, KIT_LEGENDS, KIT_SHARED, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, draftWeaponCount, kitOpenIds, ownedElements } from '../../src/core/kit.js';
+import { KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_LEGENDS, KIT_SALE, KIT_SHARED, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, draftWeaponCount, kitOpenIds, ownedElements } from '../../src/core/kit.js';
 import { kitAura, kitCard, kitChest, kitLevelOf, kitLevelUp, kitWindow } from '../../src/core/kitDraft.js';
 import { gearCount, villageCount, ITEM_BY_ID } from '../../src/core/items.js';
 import { uiKitCharWeapons, uiKitItemInfo } from '../../src/ui/kitBag.js';
@@ -55,10 +55,22 @@ test('목록: 무기 28(함께 쓰는 것 13 + 캐릭터마다 5) · 속성 6', 
     assert.equal(def.max, KIT_WEAPON_MAX, def.id);
     for (const stat of def.stats) assert.ok(stat.values.length >= KIT_WEAPON_MAX, `${def.id} ${stat.label}`);
   }
-  assert.deepEqual(kitOpenIds(0, []), KIT_SHARED.filter(id => !KIT_LATE.includes(id)), '처음 저장: 늦게 열리는 넷만 잠긴다');
-  assert.ok(kitOpenIds(1, []).includes('hoop') && !kitOpenIds(1, []).includes('bubble'));
-  assert.ok(kitOpenIds(0, ['meteor']).includes('meteor'), '무기 상자로 데려오면 단계 전에도 열린다');
-  assert.equal(kitOpenIds(3, []).length, 13);
+});
+
+test('v0.36 무기는 엽전으로 산다: 값이 붙은 무기만 잠겨 있고, 캐릭터마다 처음부터 쓸 수 있는 무기가 충분하다(오너 테스트 #13 "무기언락자체도 돈으로")', () => {
+  const free = kitOpenIds([]);
+  assert.deepEqual(free, KIT_WEAPONS.filter(def => !def.signature && !def.price).map(def => def.id), '처음 저장: 값이 붙은 무기만 잠긴다');
+  assert.ok(KIT_SALE.every(id => !free.includes(id)));
+  assert.deepEqual(kitOpenIds(['hoop']).filter(id => !free.includes(id)), ['hoop'], '산 것만 열린다');
+  assert.equal(kitOpenIds(KIT_SALE).length, KIT_WEAPONS.filter(def => !def.signature).length, '다 사면 기본 무기를 뺀 모두');
+  const prices = KIT_SALE.map(id => KIT_WEAPONS.find(def => def.id === id).price);
+  assert.deepEqual(prices, [...prices].sort((a, b) => a - b), '싼 것부터');
+  assert.ok(prices[0] <= 300 && prices.at(-1) >= 2000, '첫 무기는 몇 판이면 사고, 마지막 무기는 비싸다');
+  for (const char of CHARS) {
+    const mine = KIT_WEAPONS.filter(def => !def.signature && (!def.chars || def.chars.includes(char)));
+    assert.ok(mine.filter(def => !def.price).length >= 6, `${char}: 처음부터 쓰는 무기 여섯 이상`);
+    assert.ok(mine.some(def => def.chars && !def.price), `${char}: 전용 무기도 하나는 처음부터`);
+  }
 });
 
 test('첫 창: 그 캐릭터만 쓰는 무기 하나 + 함께 쓰는 무기 둘. 지난 판 첫 창에 나온 것은 뒤로 밀려 판마다 다르게 시작한다', () => {
@@ -81,14 +93,14 @@ test('첫 창: 그 캐릭터만 쓰는 무기 하나 + 함께 쓰는 무기 둘.
 });
 
 test('열린 무기만 나온다(draft.open) · 다른 캐릭터의 무기는 나오지 않는다', () => {
-  const open = kitOpenIds(0, []);
+  const open = kitOpenIds([]);
   for (const char of CHARS) {
     const state = quiet(char, { draft: { open } });
     for (let i = 0; i < 40; i++) {
       for (const card of kitWindow(state)) {
         if (card.cat !== 'weapon') continue;
         const def = KIT_WEAPONS.find(item => item.id === card.id);
-        assert.ok(def.chars ? def.chars.includes(char) : open.includes(card.id), `${char}: ${card.id}`);
+        assert.ok(def.signature === char || (open.includes(card.id) && (!def.chars || def.chars.includes(char))), `${char}: ${card.id}`);
       }
     }
   }

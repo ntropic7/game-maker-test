@@ -1,4 +1,4 @@
-// v0.31 도담만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js): 모루 → 초가집, 수레 → 기관차.
+// v0.31 도담만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js): 모루 → 초가집, 수레 → 철마.
 // 규칙은 castArt.js와 같다: 먹선 없이 하얀 속 → 색 테 → 번짐. color = 'light' 또는 속성 색.
 import { TAU } from '../core/math.js';
 import { trainAt } from '../core/charTools.js';
@@ -7,7 +7,7 @@ import { liDisc, liRgba } from './lightArt.js';
 import { penHash } from './pen.js';
 import { vxPalette } from './vfxArt.js';
 
-// ── 기관차 ── 위에서 비스듬히 본 모양이라 어느 쪽으로 굽은 철길이든 그대로 따라간다. 오른쪽이 앞
+// ── 철마(기차) ── 위에서 비스듬히 본 모양이라 어느 쪽으로 굽은 철길이든 그대로 따라간다. 오른쪽이 앞
 const buSpot = { x: 0, y: 0, a: 0 };
 // 철길: 침목과 두 줄. shown = 놓인 길이(앞에서부터), gone = 지나간 뒤 사라진 길이
 export function buRails(g, it, shown, gone, color, alpha = 1) {

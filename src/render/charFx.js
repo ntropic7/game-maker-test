@@ -1,6 +1,6 @@
 // 캐릭터마다 따로 나오는 무기와 그 진화를 판 위에 놓는다(움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
 // 피오: 탄환 → 섬광포(castFx.js) · 산탄 → 초신성(castFx.js) · 저격 → 빛의 창 · 연쇄탄 → 성좌 · 분신 → 수호신
-// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 기관차
+// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 철마
 // v0.36 오너 테스트 #13 "저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고" → 모두 몸이 있는 무기로 새로 그리고, 때리는 순간 굵고 하얀 것 하나가 지나간다.
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
@@ -36,7 +36,7 @@ const HX_SIEGE = 0.55; // 공성포 포탄이 나는 시간(WEAPON_FORMS.turret.
 export function createCharFx({ ctx, camera, particles, strikes }) {
   let clock = 0;
   let items = []; // 때린 뒤의 여운 { kind, t, dur, … }
-  let puffs = []; // 기관차가 남긴 연기 { x, y, t, color }
+  let puffs = []; // 철마가 남긴 연기 { x, y, t, color }
   let puffAt = 0;
   let veilK = 0; // 오로라가 서는 정도
   const warmed = new Set();

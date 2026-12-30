@@ -3,7 +3,7 @@
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
 import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, RANK, ROAD, ROAD_LATER, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
-import { KIT_NIGHT } from './kit.js';
+import { KIT_NIGHT, kitVillage } from './kit.js';
 
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 export function stepInfo(state) {
@@ -34,18 +34,22 @@ function emberScale(state, key) {
   return n ? 1 + ((EMBER_NIGHT[itemChar(state)] || EMBER_NIGHT.pio)[key] || 0) * n : 1;
 }
 
-// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). 'mothHp' · 'enemyHp'는 같은 표
+// v0.28 주워 쓰는 판: 시각으로만 세진다(kit.js KIT_NIGHT). v0.36 떼의 벌레('mothHp')와 나머지 적('enemyHp')은 다른 표를 읽는다
+const DRAFT_TABLE = Object.freeze({ enemyHp: 'hp' });
 function draftScale(state, key) {
-  const table = KIT_NIGHT[key === 'mothHp' || key === 'enemyHp' ? 'hp' : key];
-  if (!table) return 1;
+  const table = KIT_NIGHT[DRAFT_TABLE[key] || key];
+  if (!Array.isArray(table)) return 1;
+  const extra = kitVillage(state, key);
   const { t } = state;
   for (let i = 0; i < table.length - 1; i++) {
     const [t0, v0] = table[i];
     const [t1, v1] = table[i + 1];
-    if (t < t1) return v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0);
+    if (t < t1) return (v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0)) * extra;
   }
-  return table[table.length - 1][1];
+  return table[table.length - 1][1] * extra;
 }
+// v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
+export const draftGuests = state => (state.draft ? draftScale(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 export function deepGnawerExtra(state) {

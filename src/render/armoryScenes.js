@@ -774,7 +774,7 @@ export const AS_EVO = Object.freeze({
     const hop = t > boom && t < again ? Math.sin(asIn(t, boom, again) * Math.PI) * 9 : 0;
     if (k > 0) hvFalling(g, 'mountain', 58, 92, 23.5, t < boom ? 130 * (1 - k * k) : hop, 0, t < boom ? 0 : t < again ? t - boom : t - again + 0.001, c, 0, 1 - asIn(t, again + 0.35, again + 0.6));
   },
-  cart(g, time, char, el) { // 기관차
+  cart(g, time, char, el) { // 철마
     const t = eaLoop(time, 2);
     const c = taColor(el);
     kaBack(g, el);

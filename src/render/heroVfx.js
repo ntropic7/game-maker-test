@@ -242,7 +242,7 @@ export function hvFalling(g, id, x, y, u, h, spin, land, color, look, alpha = 1)
   hvStand(g, id, x, y - h, u, color, look, 1 + squash, 1 - squash, spin);
   g.globalAlpha = base;
 }
-// 기관차와 짐칸: at(s) → { x, y, a }. 뒤 칸부터 놓는다. s = 머리가 간 거리, long = 길의 길이
+// 철마와 짐칸: at(s) → { x, y, a }. 뒤 칸부터 놓는다. s = 머리가 간 거리, long = 길의 길이
 export function hvTrain(g, at, s, long, cars, gap, u, t, color, look, alpha = 1) {
   const base = g.globalAlpha;
   const P = vxPalette(color);

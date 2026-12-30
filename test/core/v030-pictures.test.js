@@ -33,8 +33,8 @@ test('이름이 다르면 그림도 다르다(긴 자장가만 자장가 그림�
 });
 
 test('시작 화면의 시작 선물과 결과의 과제 보상도 판 안과 같은 그림을 쓴다', () => {
-  const meta = readFileSync(new URL('../../src/ui/meta.js', import.meta.url), 'utf8');
-  assert.match(meta, /uiKitIcon\(item\)/);
-  assert.match(meta, /uiKitIcon\(gift\)/);
-  assert.doesNotMatch(meta, /uiItemIcon/);
+  const read = name => readFileSync(new URL(`../../src/ui/${name}.js`, import.meta.url), 'utf8');
+  assert.match(read('startShop'), /uiKitIcon\(ITEM_BY_ID\[id\]\)/, '시작 아이템');
+  assert.match(read('meta'), /uiKitIcon\(gift\)/, '과제 보상');
+  for (const name of ['startShop', 'meta', 'forge', 'arena']) assert.doesNotMatch(read(name), /uiItemIcon/, name);
 });

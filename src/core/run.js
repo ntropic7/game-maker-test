@@ -5,7 +5,7 @@ import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, 
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
-import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft } from './kit.js';
+import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft, kitVillage } from './kit.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -325,7 +325,7 @@ export function addLight(state, amount, source, n = 0) {
   if (state.arena) return; // v0.36 시험장에서는 레벨이 오르지 않는다
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
-  if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
+  if (source === 'mote') amount *= emberMult(state, 'mote') * kitVillage(state, 'mote'); // v0.27 욕심쟁이 등불 · v0.36 벌레가 더 많은 마을
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });
