@@ -388,9 +388,8 @@ export function createDawnScene(roadAt) {
   function dwBurst(ctx, w, h, camera, clock, t) {
     const k = easeOutCubic(clamp((t - 1.2) / 0.6, 0, 1));
     if (k <= 0) return;
-    const ship = shore ? sea.at() : null;
-    const x = ((ship ? ship.x : lh.x + 2) - camera.x) * camera.zoom + w / 2;
-    const y = ((ship ? ship.y - 20 : lh.y + DW_SPOT.hero[1] - 34) - camera.y) * camera.zoom + h / 2;
+    const x = (lh.x + 2 - camera.x) * camera.zoom + w / 2;
+    const y = (lh.y + DW_SPOT.hero[1] - 34 - camera.y) * camera.zoom + h / 2;
     const r = Math.max(w, h) * 0.5 * (0.6 + 0.4 * k);
     const beam = ctx.createRadialGradient(x, y, 10, x, y, r);
     beam.addColorStop(0, `rgba(255,250,214,${0.6 * k})`);
@@ -519,7 +518,7 @@ export function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      dwBurst(ctx, w, h, camera, clock, t);
+      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 붉은 돛 둘레의 고른 빛살은 욱일기로 보인다. 축포가 그 자리를 맡는다
       // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;

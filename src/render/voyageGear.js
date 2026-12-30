@@ -2,7 +2,7 @@
 // 배의 면(voyageShipArt.vsMyShip)에 덧붙여 함께 굽는다: 매 프레임 따로 그리지 않는다.
 //   자리는 [우현 s, 앞 f, 위 z]. 배 단계(1 돛단배 · 2 판옥선 · 3 거북선)마다 놓이는 데가 다르다. 나룻배(0)에는 장비가 없지만 시험판을 위해 1의 자리를 쓴다
 import { vmMix, vmPoint } from './voyageMesh.js';
-import { vsCannon, vsDragon, vsWing } from './voyageShipArt.js';
+import { vsCannon, vsDragon, vsTaegeuk, vsWing } from './voyageShipArt.js';
 
 const VG_IRON = '#7f8796';
 const VG_INK = 'rgba(21,12,29,0.85)';
@@ -100,12 +100,7 @@ function vgDrum(mesh, s, f, z, k) {
     g.strokeStyle = '#8f2a22';
     g.lineWidth = 1.6 * k;
     g.beginPath(); g.arc(0, 0, r * 0.94, 0, Math.PI * 2); g.stroke();
-    for (const [color, a] of [['#d8402f', Math.PI], ['#2f63b8', 0]]) {
-      g.fillStyle = color;
-      g.beginPath(); g.arc(0, 0, r * 0.56, a, a + Math.PI); g.fill();
-    }
-    g.fillStyle = '#d8402f'; g.beginPath(); g.arc(r * 0.28, 0, r * 0.28, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#2f63b8'; g.beginPath(); g.arc(-r * 0.28, 0, r * 0.28, 0, Math.PI * 2); g.fill();
+    vsTaegeuk(g, 0, 0, r * 0.56);
     g.restore();
   }, { bias: 1.3 });
 }

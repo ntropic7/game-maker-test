@@ -123,22 +123,19 @@ export function vsCannon(mesh, s, f, z, ds, df, size = 1, metal = VS_BRONZE) {
   mesh.tube(s + ds * 9 * size, f + df * 9 * size, z + 5.2 * size, ds, df, 2.4 * size, 3.5 * size, 3.5 * size, vmMix(metal, '#ffe0a0', 0.25), { mouth: VS_BLACK, bias: 0.6 });
 }
 
-// 새벽빛 구조대의 표: 붉은 해와 빛살
-function vsSun(g, x, y, r, color = '#c8402c') {
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = color;
-  g.lineWidth = r * 0.34;
-  g.lineCap = 'round';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    g.beginPath();
-    g.moveTo(x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r * 1.4);
-    g.lineTo(x + Math.cos(a) * r * 1.85, y + Math.sin(a) * r * 1.85);
-    g.stroke();
-  }
+// 돛과 북의 표: 태극. 태극기처럼 붉은 쪽의 머리가 왼쪽 위, 푸른 쪽의 머리가 오른쪽 아래다. disc = 뒤에 까는 흰 바탕
+// 처음에는 붉은 해와 빛살이었다. 흰 돛 위의 붉은 해는 욱일기로 보인다: 내 배에는 해 무늬를 쓰지 않는다
+export function vsTaegeuk(g, x, y, r, disc = null) {
+  const dot = (px, py, pr, color, from = 0, to = Math.PI * 2) => { g.fillStyle = color; g.beginPath(); g.arc(px, py, pr, from, to); g.fill(); };
+  g.save();
+  g.translate(x, y);
+  if (disc) dot(0, 0, r * 1.26, disc);
+  g.rotate(0.588);
+  dot(0, 0, r, '#d8402f', Math.PI, Math.PI * 2);
+  dot(0, 0, r, '#2f63b8', 0, Math.PI);
+  dot(-r / 2, 0, r / 2, '#d8402f');
+  dot(r / 2, 0, r / 2, '#2f63b8');
+  g.restore();
 }
 
 function vsShield(mesh, s, f, z, side, color, r = 5.4) {
@@ -184,7 +181,7 @@ export function vsMyShip(stage = 0) {
     const st = vsStations({ back: -58, front: 64, wide: 25, top: 16, deck: 8, nose: 7, bow: 13, stern: 8 });
     mesh.hull(st, { ...VS_WOOD, planks: 4, strakes: 3 });
     mesh.post(0, 14, 8, 84, 2.6, 1.8, '#6b3d26', { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 13, 30, 82, 40, '#dba94f', '#8a4a26', { crest: (g, x, y) => vsSun(g, x, y, 4.6) });
+    for (const side of [-1, 1]) vsWing(mesh, side, 13, 30, 82, 40, '#dba94f', '#8a4a26', { crest: (g, x, y) => vsTaegeuk(g, x, y, 6.4, '#fff3d6') });
     for (const side of [-1, 1]) vsCannon(mesh, side * 20, 0, 9, side, 0, 0.9);
     vsBarrel(mesh, 9, -40, 9);
     vsLantern(mesh, -8, -50, 14, 34);
@@ -201,7 +198,7 @@ export function vsMyShip(stage = 0) {
     for (const side of [-1, 1]) for (const f of [-52, -8, 20, 44]) { const q = vsAt(up, f); vsCannon(mesh, side * (q.w - 7), f, 25, side, 0, 0.95); }
     for (const side of [-1, 1]) for (const f of [-62, -30, 6, 32]) { const q = vsAt(up, f); vsShield(mesh, side * q.w, f, 31, side, side > 0 ? '#b7402f' : '#c14a34'); }
     mesh.post(0, 34, 25, 116, 3.2, 2.2, '#6b3d26', { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 33, 56, 112, 50, '#efe0b8', '#a8382c', { ribs: 5, sweep: 12, crest: (g, x, y) => vsSun(g, x, y, 6) });
+    for (const side of [-1, 1]) vsWing(mesh, side, 33, 56, 112, 50, '#efe0b8', '#8a5a38', { ribs: 5, sweep: 12, crest: (g, x, y) => vsTaegeuk(g, x, y, 9) });
     vsLantern(mesh, 0, -64, 26, 30, 5);
     return { mesh, st: up };
   }
@@ -230,7 +227,7 @@ export function vsMyShip(stage = 0) {
   }, { bias: 5 });
   for (const side of [-1, 1]) for (const f of [-52, -26, 0, 26, 50]) { const q = vsAt(st, f); vsCannon(mesh, side * (q.w - 4), f, 13, side, 0, 1.0, '#c8923f'); }
   vsDragon(mesh, 80, 22);
-  for (const side of [-1, 1]) vsWing(mesh, side, 26, 64, 116, 58, '#c23a2e', '#f0bd55', { ribs: 5, sweep: 20, crest: (g, x, y) => vsSun(g, x, y, 6.4, '#ffd873') });
+  for (const side of [-1, 1]) vsWing(mesh, side, 26, 64, 116, 58, '#c23a2e', '#f0bd55', { ribs: 5, sweep: 20, crest: (g, x, y) => vsTaegeuk(g, x, y, 8.6, '#ffe9b0') });
   mesh.post(0, 27, 52, 120, 3.4, 2.4, '#5a3020', { n: 7, bias: 2.4 });
   return { mesh, st };
 }
