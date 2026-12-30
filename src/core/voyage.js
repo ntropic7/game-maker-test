@@ -605,7 +605,7 @@ export function updateVoyage(state, dt) {
   lighthouse.y = player.y;
   lighthouse.hp = lighthouse.maxHp;
   if (voyage.growAt && state.t >= voyage.growAt && state.phase === 'playing' && !voyage.lunge) voyGrowShip(state);
-  for (const foe of state.enemies) if (!foe.dead && !foe.cracked && foe.hull && foe.hp <= foe.hull + 0.01) voyCrackShip(state, foe);
+  for (const foe of state.enemies) if (!foe.dead && !foe.voyBoss && !foe.cracked && foe.hull && foe.hp <= foe.hull + 0.01) voyCrackShip(state, foe);
   voyKeepLunge(state);
   voyPickLunge(state);
   voyTouchFoes(state);

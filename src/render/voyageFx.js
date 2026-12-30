@@ -97,8 +97,9 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     splashes.push({ x, y, f: flow, t: -delay, s: size, d: 0.46 + size * 0.1 });
   }
   function scatter(x, y, n, power, { ghost = false, dx = 0, dy = 0, cloth = true } = {}) {
+    n = Math.ceil(n * 0.72); // 널조각이 바다를 덮으면 적과 포탄이 안 보인다
     for (let i = 0; i < n; i++) {
-      if (scraps.length > 150) scraps.shift();
+      if (scraps.length > 90) scraps.shift();
       const a = Math.random() * TAU;
       const v = (50 + Math.random() * 190) * power;
       const kind = cloth && i % 6 === 5 ? 4 : i % 9 === 4 ? 5 : Math.floor(Math.random() * 4);
@@ -297,13 +298,13 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = scraps.length - 1; i >= 0; i--) {
       const s = scraps[i];
       s.t += dt;
-      if (s.wet) { if (clock - s.wet > 1.1) scraps.splice(i, 1); continue; }
+      if (s.wet) { if (clock - s.wet > 0.8) scraps.splice(i, 1); continue; }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
       s.vz -= 520 * dt;
       s.r += s.w * dt;
-      if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 2 === 0 && ripples.length < 40) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
+      if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 3 === 0 && ripples.length < 24) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
     }
     // 내 물길
     if (state.phase === 'playing' || state.phase === 'dawn') {
@@ -562,7 +563,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   function drawScrap(s) {
     const y = (s.wet ? s.y + flow - s.f : s.y) - s.z;
     if (!isOnScreen(camera, s.x, y, 20)) return;
-    const a = s.wet ? clamp((1.1 - (clock - s.wet)) * 1.6, 0, 1) * 0.85 : 1;
+    const a = s.wet ? clamp((0.8 - (clock - s.wet)) * 1.5, 0, 1) * 0.8 : 1;
     ctx.save();
     ctx.translate(s.x, y);
     ctx.rotate(s.r);
