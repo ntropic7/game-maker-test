@@ -100,6 +100,7 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
   if (enemy.shell && enemy.shell.on && cause !== 'burst') amount *= shellHit(state, enemy);
   if (enemy.midboss && cause !== 'burst' && state.night.acts) amount = soakBoss(state, enemy, amount);
+  if (enemy.hull) amount = Math.min(amount, Math.max(0, enemy.hp - enemy.hull)); // v0.35 해적선: 탄으로는 금이 갈 만큼까지만 깎인다. 부수는 것은 뱃머리(voyage.js)
   enemy.hp -= amount;
   const tick = markHit(state, enemy, amount, cause, dirX, dirY);
   if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);

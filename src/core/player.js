@@ -10,8 +10,10 @@ import { threadShield } from './thread.js';
 import { webSlowAt } from './webs.js';
 import { emberBlock } from './emberMult.js';
 import { sailMove } from './sail.js';
+import { voyageMove } from './voyageHelm.js';
 
 export function updatePlayer(state, dt, input) {
+  if (state.voyage) { voyageMove(state, dt, input); return; }
   if (state.sail && sailMove(state, dt, input)) return;
   const player = state.player;
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));

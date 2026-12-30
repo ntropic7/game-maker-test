@@ -42,6 +42,9 @@ import { kitLevelOf } from './kitDraft.js';
 import { setupTide, tideHud, updateTide } from './tide.js';
 import { setupSail } from './sail.js';
 import { boardPeople, castAway, updateRam } from './sailRam.js';
+import { startVoyage, stepVoyage } from './voyageStep.js';
+import { voyageHud, voyageSummary } from './voyage.js';
+import { seaHud } from './voyageRoute.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -49,11 +52,14 @@ const ZERO = { x: 0, y: 0 };
 export function startNight(options = {}) {
   const state = createRun(options);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
-  setupNight(state);
-  setupTide(state); // v0.33 갯마을의 물때
-  setupSail(state); // v0.34 갯마을은 배에 탄 채로 시작한다. 가까운 물에 세 무리가 떠 있다
-  if (state.sail) castAway(state, 3, 130, 330);
-  setupNightEvent(state);
+  startVoyage(state); // v0.35 갯마을은 항해다(voyage*.js): 막 · 떼 · 사건표 대신 길을 따라간다
+  if (!state.voyage) {
+    setupNight(state);
+    setupTide(state); // v0.33 물때
+    setupSail(state); // v0.34 배에 탄 채로 시작한다. 가까운 물에 세 무리가 떠 있다
+    if (state.sail) castAway(state, 3, 130, 330);
+    setupNightEvent(state);
+  }
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
@@ -107,6 +113,10 @@ export function stepNight(state, dt, input = ZERO) {
   const scaled = dt * state.timeScale;
   state.t += scaled;
   rebuildGrid(state);
+  if (state.voyage) {
+    stepVoyage(state, dt, scaled, input); // v0.35 항해하는 밤은 한 틱의 차례가 다르다
+    return;
+  }
   updatePlayer(state, scaled, input);
   recordTrail(state);
   if (state.thread) updateThread(state, scaled);
@@ -248,9 +258,10 @@ export function hudSnapshot(state) {
     beacon: beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
     mission: missionSnapshot(state),
+    voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
-    ...nightHud(state),
+    ...(state.voyage ? seaHud(state) : nightHud(state)),
     // v0.19 가방(Core-A): { weapons, gear, lighthouse, caravan, gifts } 항목마다 { id, name, icon, level, max, line, next, evolved, evoReady, evoGear, … }
     items: itemsHud(state),
     rerolls: state.cards.rerolls,
@@ -332,6 +343,7 @@ export function runSummary(state) {
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
+    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // v0.35 항해: 배 · 태운 사람 · 들이받은 수
     ...(s.tide ? { tide: { ...s.tide } } : null), // v0.33 갯마을: 바다가 쓸어 간 벌레 · 진주 · 연 조개 · 물에 맞은 수
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,

@@ -5,6 +5,7 @@ import { GROWTH_COPY } from './growthCopy.js';
 // v0.33 갯마을 땅 모양(그 파일은 아무것도 import하지 않는다)
 import { SHORE_LANTERNS, SHORE_SHELLS, SHORE_ZONES } from './shoreMap.js';
 import { SHORE_BEATS, SHORE_RAIDS, SHORE_TIMES } from './shoreTable.js';
+import { VOYAGE, VOYAGE_ENEMIES } from './voyageTable.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
@@ -192,6 +193,7 @@ export const ENEMIES = Object.freeze({
   // v0.33 갯마을의 1막 · 2막 보스(패턴 shoreBoss.js, 수치 SHORE_BOSS)
   kingCrab: { hp: 1900, speed: 70, radius: 56 },
   kingOcto: { hp: 5600, speed: 46, radius: 60 },
+  ...VOYAGE_ENEMIES, // v0.35 갯마을 바다의 배와 상어(수치 voyageTable.js, 움직임 voyageFoes.js)
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
@@ -768,15 +770,12 @@ export const NIGHTS = Object.freeze({
     // v0.31 손주 넷이 숨은 자리: 큰길 넷의 끝이 아니라 네 모퉁이 가까운 쪽(먼 끝 넷을 45초에 돌 수는 없다)
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
-  // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돌고 배를 몬다. v0.34 시간표는 제 것이다(shoreTable.js). 배에 탄 채 바다에서 시작한다
-  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['boat', 'market', 'grandkids']), raids: SHORE_RAIDS, // 갯마을 첫 판은 이 마을에만 있는 배부터
-    // v0.34 배로는 걸을 때의 두 배 가까이 데려온다(봇: 한 판에 150 → 280명). 그래서 목표도 크고, 하트가 차는 인원은 배 한 척(6명) · 두 척(12명)이다.
-    // 그 뒤로도 배 한 척(healMore)에 하트 하나다
-    goal: 150, heal: Object.freeze([3, 8, 12, 12, 0]), healMore: 6,
-    shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 560, y: 1470 }),
-    marketZone: 'south', slot80: 'neoul', // 장날은 밀물에도 안 잠기는 선착장 섬에서 열리고, 80초에는 뱃사공이 온다
-    kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),
-    raidBox: Object.freeze({ x: 500, y: 700 }) }),
+  // v0.35 갯마을은 등대를 오가지 않는다: 배를 몰아 북쪽 바다로 나아가며 해적선과 싸운다(voyage*.js, 수치 voyageTable.js, 설계 docs/design/afterlight-v035-voyage.md).
+  // 진행표(timeline)에서는 몹 체력 곡선만 읽는다. 구간과 보스는 voyageRoute.js가 정한다
+  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
+    world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
+    zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
+    goal: 110, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), slot80: 'neoul' }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.

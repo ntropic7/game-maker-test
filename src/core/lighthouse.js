@@ -347,7 +347,7 @@ function resolveBank(state) {
   if ((nuri && !blockDawn(state)) || waitingDone) startDawn(state);
 }
 
-function startDawn(state) {
+export function startDawn(state) {
   const lighthouse = state.lighthouse;
   state.phase = 'dawn';
   state.endTimer = 0;

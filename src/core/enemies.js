@@ -24,6 +24,7 @@ import { KIT_SLOW } from './kit.js';
 import { crabBeat, skipPace, updateClam, updateFish, updateJelly, updateSchools } from './shoreMobs.js';
 import { clearMoves } from './bossMoves.js';
 import { sailSafe } from './sail.js';
+import { voyHurtBy } from './voyageHull.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -205,7 +206,7 @@ function resolveHazard(state, hazard) {
     return;
   }
   const r = hazard.r + PLAYER.radius * 0.6;
-  if (dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
+  if (state.voyage ? voyHurtBy(state, hazard.x, hazard.y, hazard.r * 0.8) : dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
   if (hazard.kind === 'burrDrop') fireSpines(state, hazard.x, hazard.y, hazard.spines, hazard.aim, 'burr', hazard.speed, hazard.life); // v0.33 밤송이 비
   if (hazard.kind === 'slam') {
     // 원 안의 가장 앞쪽 주민부터 떨어진다.
@@ -320,7 +321,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && enemy.swim !== 'flop' && !(enemy.hatchUntil > state.t) && !sailSafe(state, enemy)) {
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && enemy.swim !== 'flop' && !(enemy.hatchUntil > state.t) && !state.voyage && !sailSafe(state, enemy)) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -336,11 +337,15 @@ export function updateEnemies(state, dt) {
   updateEnemyShots(state, dt);
 }
 
+// v0.35 갯마을 항해의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
+export const SEA_STEER = {};
+
 // 종류별 한 틱 행동. taunt = 허수아비 { x, y, id } | null(있으면 피오·꼬리·등대 대신 그쪽을 노린다).
 // light2 = 피오 등불 반지름²(나방 느려짐). 테스트는 가짜 허수아비로 이 함수를 직접 부른다.
 export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadius(state) ** 2) {
   const kind = enemy.kind;
-  if (kind === 'moth') updateMoth(state, enemy, dt, light2, taunt);
+  if (enemy.voy && SEA_STEER[enemy.voy]) SEA_STEER[enemy.voy](state, enemy, dt);
+  else if (kind === 'moth') updateMoth(state, enemy, dt, light2, taunt);
   else if (kind === 'biter') updateBiter(state, enemy, dt, taunt);
   else if (kind === 'lump') updateLump(state, enemy, dt, taunt);
   else if (kind === 'gnawer') updateGnawer(state, enemy, dt, taunt);
@@ -994,7 +999,7 @@ export function updateEnemyShots(state, dt) {
       continue;
     }
     const r = (shot.r || SPINES.r) + PLAYER.hurtRadius;
-    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, shot.kind)) {
+    if ((state.voyage ? voyHurtBy(state, shot.x, shot.y, shot.r || SPINES.r) : dist2(shot.x, shot.y, player.x, player.y) < r * r) && hurtPlayer(state, shot.kind)) {
       emit(state, 'spineHit', { x: shot.x, y: shot.y, from: shot.from });
       shots.splice(i, 1);
     }
