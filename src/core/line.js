@@ -8,6 +8,7 @@ import { showRuleTip, announce } from './run.js';
 import { expireNests } from './loot.js';
 import { itemChar } from './items.js';
 import { webSlowAt } from './webs.js';
+import { atSea, seatLine } from './sail.js';
 
 const TRAIL_STEP = 3;
 
@@ -60,6 +61,10 @@ export function lineSlots(state, count, spacing = LINE.spacing) {
 }
 
 export function updateLine(state, dt) {
+  if (atSea(state)) { // v0.34 갯마을: 배에 탄 동안은 자리에 앉아 있다
+    seatLine(state);
+    return;
+  }
   const slots = lineSlots(state, state.line.length);
   state.line.forEach((villager, i) => {
     const slot = slots[i];

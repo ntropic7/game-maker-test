@@ -10,8 +10,10 @@ import { threadShield } from './thread.js';
 import { webSlowAt } from './webs.js';
 import { tideSlowAt } from './tideField.js';
 import { emberBlock } from './emberMult.js';
+import { sailMove } from './sail.js';
 
 export function updatePlayer(state, dt, input) {
+  if (state.sail && sailMove(state, dt, input)) return;
   const player = state.player;
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
   // v0.17 다올(감고 다니는 캐릭터)은 조금 빠르다

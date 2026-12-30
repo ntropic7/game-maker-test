@@ -4,10 +4,11 @@
 import { GROWTH_COPY } from './growthCopy.js';
 // v0.33 갯마을 땅 모양(그 파일은 아무것도 import하지 않는다)
 import { SHORE_LANTERNS, SHORE_SHELLS, SHORE_ZONES } from './shoreMap.js';
+import { SHORE_BEATS, SHORE_RAIDS, SHORE_TIMES } from './shoreTable.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.33.0';
+export const GAME_VERSION = '0.34.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 export const WORLD = Object.freeze({
@@ -555,8 +556,8 @@ export const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
   { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 적부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
   { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['거기 누구 있어?', '살았다! 고마워!'], joinNote: 7 },
-  // 갯마을의 뱃사공(80초). 선물 뱃노래: 물속에서도 걸음이 느려지지 않는다(tide.js)
-  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '물속에서도 느려지지 않습니다' }, lines: ['여기야! 물 들어오기 전에!', '고마워. 같이 가자.'], joinNote: 5 },
+  // 갯마을의 뱃사공(80초). 선물 뱃노래: 배가 더 빨라진다(sail.js)
+  { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배가 더 빨라집니다' }, lines: ['여기야! 나 좀 태워 줘!', '고마워. 노는 내가 저을게.'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
   // 맡기면 대장간이 열린다. 글은 작가의 GROWTH_COPY.moru(calls·join·joinBy·gift), 선물 담금질 수치는 META.moru.temper
   { id: 'moru', name: GROWTH_COPY.moru.name, at: 150, zone: 'north', gift: { id: 'temper', name: GROWTH_COPY.moru.gift.name, line: GROWTH_COPY.moru.gift.line }, lines: [GROWTH_COPY.moru.calls[0], GROWTH_COPY.moru.join], joinBy: GROWTH_COPY.moru.joinBy, joinNote: 2 },
@@ -577,7 +578,7 @@ export const GIFTS = Object.freeze({
   bread: { maxHeartBonus: 1 },
   cannon: { interval: 3, damage: 40, range: 300 },
   lullaby: { stun: 2 },
-  song: { slow: 1 }, // 뱃노래(너울): 물속 걸음 배율(TIDE.slow 대신, tide.js)
+  song: { sail: 1.14 }, // 뱃노래(너울): 배 빠르기 배율(sail.js)
 });
 
 // ── v0.12 금빛 귀환 ──
@@ -642,7 +643,8 @@ export const EVENTS = Object.freeze({
   grandkids: { host: 'bori', name: '손주 찾기', count: 4, weight: 2, homeSpeed: 60, duration: 45, reward: 'goldChest' },
   // v0.33 떠내려온 배(갯마을에만, driftBoat.js): 뱃고동이 울릴 때 맵 밖에서 나타나 물마루에 실려 오고, 밀물 동안 물가를 따라 떠간다.
   // 배에서 reach 안에 있으면 hop초에 한 명씩 뛰어내린다(처음은 first초). duration은 배가 물가에 닿은 때부터 잰다(밀물 20 + 빠짐 5 + 등대로 데려갈 시간)
-  boat: { host: 'neoul', name: '떠내려온 배', villagers: 8, reach: 116, first: 0.35, hop: 1.15, duration: 38, reward: 'goldChest' },
+  // come = 물이 이미 차 있을 때 맵 밖에서 물가까지 오는 시간(초), cruise = 물가를 따라 오가는 빠르기. reachSea = 내가 배에 타고 있을 때 건너올 수 있는 거리
+  boat: { host: 'neoul', name: '떠내려온 배', villagers: 8, reach: 116, reachSea: 165, first: 0.35, hop: 0.9, duration: 38, come: 8, cruise: 46, reward: 'goldChest' },
   graceAfter: 8, // 사건이 끝난 뒤 이 시간 안에 시작한 맡기기도 사건 맡기기로 센다(장날 174초 눈부신 결함)
   rewardDrop: Object.freeze({ dx: 0, dy: 118 }), // v0.26 성공 상자가 떨어지는 자리(등대 중심에서)
 });
@@ -675,56 +677,78 @@ export const ONBOARDING = Object.freeze({
 });
 
 
-// ── v0.33 물때(갯마을의 규칙 하나, core/tide.js) ──
-// 썰물(low) → 예고(warn: 뱃고동, 갯골에 물이 찬다) → 물마루(wave: 물이 섬으로 밀려든다) → 밀물(high) → 빠짐(ebb) → 썰물.
-// 물마루가 지나가는 순간 갯벌에 선 벌레는 쓸려 간다. 나도 맞으면 하트 하나를 잃고 뒤에 선 사람을 놓친다.
+// ── v0.33 물때(갯마을의 규칙 하나, core/tide.js) ── v0.34 물이 들면 배를 몬다(core/sail.js)
+// 밀물(high) → 빠짐(ebb) → 썰물(low) → 예고(warn: 뱃고동, 갯골에 물이 찬다) → 물마루(wave) → 밀물.
+// 밀물과 썰물의 길이는 갯마을 시간표(shoreTable.js SHORE_TURNS)가 정한다: 밤의 절반 넘게 배 위에 있고, 썰물은 짧은 갯벌걷이다.
+// 물마루가 지나가는 순간 갯벌에 선 벌레는 쓸려 간다. 나는 배에 올라 물마루를 탄다(SAIL.surf)
 // 물마루의 빠르기 = reach × (1 − warnLevel) ÷ wave = 초당 122px: 벌레(66~110)보다 빠르고 나(185)보다 느리다
 export const TIDE = Object.freeze({
-  first: 26, low: 45, warn: 7, wave: 1.7, high: 20, ebb: 5, // 초. first = 판을 시작하고 첫 예고까지
+  warn: 5, wave: 1.7, ebb: 5, // 초
+  fight: Object.freeze({ high: 24, low: 17 }), // 막 보스가 반쯤 다친 뒤로 밀물과 썰물이 번갈아 드는 길이(초)
   warnLevel: 0.2, // 예고 동안 물이 차는 높이(갯골과 가장 먼 바닥)
   reach: 260, // 뭍에서 이만큼 떨어지면 가장 낮은 바닥
   cell: 20, // 높이를 미리 셈해 두는 칸(px)
   band: 0.075, // 물마루의 두께(높이)
-  player: 0.62, mob: 0.6, swim: 1.12, // 물속 걸음 배율: 나 · 걷는 벌레 · 헤엄치는 벌레
+  player: 0.62, mob: 0.6, swim: 1.12, // 물속 걸음 배율: 나(배가 없을 때) · 걷는 벌레 · 헤엄치는 벌레
   shallow: 0.1, // 물가에서 이만큼(약 26px)은 발목 물이다: 느려지지도 떠내려가지도 않는다
   hold: 1.2, drift: 1.5, // 물속에서 줄 끝 사람이 버티는 시간 · 그다음 한 명씩 떠내려가는 간격(초)
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
-  float: 80, // 물에 뜬 것이 뭍으로 밀려오는 빠르기(px/초)
+  float: 80, // 물에 뜬 사람이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
   drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 너무 쉬웠다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
   moonHeal: 0.35, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. 0이면 갯마을 5단계를 봇이 20%, 1이면 67% 깼다
   pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 서른 개 남짓 주워 과수원보다 엽전이 1할쯤 많다
-  // 밀물이 실어 오는 항아리: 물이 다 차면 내가 있는 섬에서 from만큼 떨어진 물 위에 count개가 나타나 speed로 밀려와 물가에 멎는다.
-  // 섬에 갇혀 있는 20초 동안 물가를 한 바퀴 돌 까닭이 된다. 남은 것은 다음 물마루가 도로 가져간다
-  jars: Object.freeze({ count: 3, from: Object.freeze([95, 150]), speed: 34, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
+  // 밀물이 실어 오는 항아리: 물이 다 차면 내 둘레 from만큼 떨어진 물 위에 count개가 떠서 speed로 흘러간다. 배로 스치면 깨지고, 남은 것은 다음 물마루가 가져간다
+  jars: Object.freeze({ count: 5, from: Object.freeze([210, 620]), speed: 16, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
+});
+
+// ── v0.34 내가 모는 배(core/sail.js · sailRam.js) ── 물에 들어서면 오르고, 뭍이나 갯벌에 닿으면 내린다.
+// 배는 미끄러진다: 노를 저으면 서서히 빨라지고(pull), 손을 떼도 한참 흘러간다(glide). 빠르기가 곧 무기다: ram보다 빠르면 작은 벌레를 들이받아 잡고 닿아도 아프지 않다.
+// 하나 받을 때마다 배가 느려지므로(drag) 떼 한가운데에 오래 있으면 멈춰 서고, 그때부터는 물린다
+export const SAIL = Object.freeze({
+  speed: 325, pull: 2.5, turn: 3.6, glide: 1.25, // 걷기는 185
+  ram: 170, drag: 0.94,
+  power: Object.freeze([0.55, 1.05]), // 들이받는 힘 = 지금 나방 체력 × (첫째 + 둘째 × 빠르기 비율). 빠르게만 몰면 떼의 벌레는 밤 끝까지 한 번에 잡힌다
+  chief: 2.2, chiefRest: 1.4, // 대장과 보스는 몇 배로 다치고 배가 튕겨 난다. 같은 것을 다시 들이받을 수 있을 때까지(초)
+  surf: 170, // 물마루를 타면 이만큼 더 빨라진다
+  gust: 105, // 돌풍이 배를 미는 빠르기(걷는 나는 STEP_WIND.player 64)
+  splash: Object.freeze({ r: 230, push: 250, surf: 130 }), // 바다에 떨어진 별똥별의 물결: r 안의 배를 push만큼 밀고, 잠깐 surf만큼 더 빠르다
+  dock: 40, // 등대 섬 물가에서 이만큼 안이면 탄 사람이 등대로 뛰어내린다(내가 내릴 필요가 없다)
+  scoop: 58, // 물에 뜬 사람은 이만큼만 스쳐도 배에 오른다(걸을 때는 35)
+  beside: 62, call: 190, hail: 0.13, // 물가(beside 안)에 배를 대면 call 안의 섬 사람이 hail초마다 한 명씩 뛰어와 탄다
+  castaway: Object.freeze({ groups: 3, size: Object.freeze([3, 5]), most: 34 }), // 물이 다 찰 때마다 떠내려오는 무리 수 · 한 무리의 사람 수 · 길 잃은 사람이 이만큼 있으면 더 오지 않는다
+  zoom: 0.86, // 배에 타면 이만큼 넓게 본다
+  seats: 6, tow: 114, // 배 하나에 여섯 자리. 넘으면 뒤에 배가 하나 더 달린다
 });
 
 // ── v0.33 갯마을의 몹(core/shoreMobs.js) ──
 // 몹은 "맡은 일"(enemy.kind: 떼 · 꼬리 물기 · 내려찍기 …)이 과수원과 같고 모습(enemy.look)이 마을 것이다: 난이도 셈은 그대로 두고
-// 그림과 이름, 그리고 아래 셋의 움직임이 다르다. 표에 없는 일(과수원 사과)은 이 마을에 없다
+// 그림과 이름, 움직임이 다르다. 표에 없는 일(과수원 사과)은 이 마을에 없다
 export const SHORE_LOOKS = Object.freeze({ moth: 'crab', biter: 'skipper', lump: 'hermit', gnawer: 'starfish', burr: 'clam', owl: 'gull', spider: 'octo', wisp: 'jelly', boar: 'mantis' });
+export const SHORE_SEA_LOOK = Object.freeze({ moth: 'fish' }); // v0.34 떼의 벌레는 물 위에서는 날치다
 export const SHORE_MOBS = Object.freeze({
-  // 게: 똑바로 오지 않고 옆으로 갈지자를 그린다(period초마다 방향을 바꾼다). pace만큼 빨라 다가오는 빠르기는 나방과 비슷하다
-  crab: Object.freeze({ lean: 1.15, period: 1.5, pace: 1.32 }),
+  // 게(v0.34): 저마다 갈지자로 오던 것을 한 박자로 맞췄다. 모두 같은 쪽으로 척척 걷다가(walk) 함께 멈춰 집게를 들고(rest) 반대쪽으로 간다.
+  // lean = 앞으로 1 갈 때 옆으로 가는 몫. 그래서 떼가 나를 가운데 두고 돌다가 거꾸로 돈다. pace로 다가오는 빠르기를 맞춘다
+  crab: Object.freeze({ lean: 1.7, walk: 1.05, rest: 0.3, pace: 2.0 }),
+  // 게 구멍: 갯벌 near 거리에 warn초 동안 거품이 끓다가 every초마다 한 마리씩 나온다. 구멍 하나에 size마리
+  hole: Object.freeze({ near: Object.freeze([215, 330]), warn: 0.9, every: 0.16, size: Object.freeze([4, 6, 8]), hatch: 0.3 }),
+  // 게 행렬: 줄(apart 간격)마다 pack마리씩 뭉쳐 gap을 두고 번갈아 반대쪽으로 지나간다. 틈으로 건너거나 줄 사이에 선다
+  march: Object.freeze({ apart: 104, pack: 4, step: 40, gap: 150, packs: 3, speed: 128, from: 330, cross: 8.5 }),
+  // 날치 떼: 떼 하나가 한 몸처럼 헤엄쳐(cruise) 내 앞길로 온다. aim 안에서 지느러미를 세우고(warn) 한꺼번에 뛰어올라 덮친 뒤(leap) 지나쳤다가(past) 돌아온다.
+  // 배가 빠르면 마주 받아 잡고, 느리면 물린다. size = 막마다 한 떼의 마릿수. 물이 빠지면 갯벌에 남아 파닥이다(flop초) 마른다
+  fish: Object.freeze({ size: Object.freeze([8, 11, 13]), cruise: 1.55, turn: 1.9, lead: 0.7, aim: 235, warn: 0.42, leap: 0.72, leapLen: 235, past: 0.9, gap: 27, lag: 0.1, flop: 5.5, from: Object.freeze([470, 560]) }),
   // 짱뚱어: 톡톡 튀며 다가온다(hop초에 한 번, 뜬 동안 빠르고 내려앉으면 잠깐 멈춘다)
   skipper: Object.freeze({ hop: 0.62, air: 0.55, fast: 1.62, slow: 0.26 }),
   // 조개: 한자리에 붙어 있다. 닫혀 있으면 단단하고(받는 피해 ×armor), 입을 벌려(charge) 나를 겨눠 진주를 쏜 뒤 open초 동안 벌리고 있다.
-  // 내가 digAt보다 멀어지면 갯벌로 파고들어(dig, 그동안 맞지 않는다) 내 앞쪽 near 거리에서 솟는다(rise)
+  // 내가 digAt보다 멀어지면 갯벌로 파고들어(dig, 그동안 맞지 않는다) 내 앞쪽 near 거리에서 솟는다(rise). v0.34 물이 들면 파고든 채 물이 빠지기를 기다린다
   clam: Object.freeze({ armor: 0.35, shots: 3, spread: 0.24, eliteShots: 7, open: 1.9, rest: 3.3, digAt: 330, dig: 0.9, rise: 0.7, near: Object.freeze([175, 235]), shotSpeed: 150, shotLife: 2.2 }),
   // 해파리: 물에서만 산다. 다가와 물속으로 잠겼다가 나와 가까운 물에서 떠올라 전기 고리를 터뜨린다(그래도 살아 있다). 물이 빠지면 dry초 뒤 마른다
-  jelly: Object.freeze({ rest: 4.2, reach: 95, dry: 2.6, from: Object.freeze([210, 430]), lastCall: 5 }),
-});
-// 갯마을 장면표: 과수원 표에서 다른 것만 바꾼다. 사과는 없고, 조개는 일찍부터 나오며, 해파리는 밀물 동안에만 나온다
-export const SHORE_BEATS = Object.freeze({
-  ...NIGHT_BEATS,
-  apples: null,
-  midbosses: Object.freeze(NIGHT_BEATS.midbosses.map((item, i) => Object.freeze({ ...item, kind: ['kingCrab', 'kingOcto'][i] }))),
-  burrs: Object.freeze({ from: 72, every: 9, maxAlive: Object.freeze([[72, 1], [170, 2], [330, 3]]) }),
-  wisps: Object.freeze({ from: 30, every: 1.6, maxAlive: Object.freeze([[30, 2], [110, 3], [220, 4], [310, 5], [440, 7]]), tide: true }),
-  waves: Object.freeze(NIGHT_BEATS.waves.map(wave => (wave.apples ? Object.freeze({ at: wave.at, kind: wave.kind, mult: wave.mult, dur: wave.dur }) : wave))),
+  // v0.34 배로 들이받으면 감전된다(sting: 배의 빠르기에 곱한다). 해파리 밭(bloom)은 잠기지 않고 떠 있기만 하는 것들이다: apart 간격으로 솟아(rise) life초 머문다
+  jelly: Object.freeze({ rest: 4.2, reach: 95, dry: 2.6, from: Object.freeze([210, 430]), lastCall: 5, sting: 0.15, bloom: Object.freeze({ apart: 168, drift: 15, rise: 1.1, life: 17 }) }),
 });
 
+export const SHORE_TIMELINE = Object.freeze({ ...TIMELINE, ...SHORE_TIMES });
 export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, boss: ['kingCrab', 'kingOcto', 'imugi'][i] })));
 
 // ── 밤 정의(v0.13~) ── 밤마다 다른 것: 맵 크기·등대 위치(world), 길 잃은 주민 구역(zones), 진행표(timeline), 보스, 사건.
@@ -742,9 +766,9 @@ export const NIGHTS = Object.freeze({
     // v0.31 손주 넷이 숨은 자리: 큰길 넷의 끝이 아니라 네 모퉁이 가까운 쪽(먼 끝 넷을 45초에 돌 수는 없다)
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
-  // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돈다
-  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['boat', 'market', 'grandkids']), // 갯마을 첫 판은 이 마을에만 있는 배부터
-    shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 812, y: 1262 }),
+  // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돌고 배를 몬다. v0.34 시간표는 제 것이다(shoreTable.js). 배에 탄 채 바다에서 시작한다
+  shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['boat', 'market', 'grandkids']), raids: SHORE_RAIDS, // 갯마을 첫 판은 이 마을에만 있는 배부터
+    shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 560, y: 1470 }),
     marketZone: 'south', slot80: 'neoul', // 장날은 밀물에도 안 잠기는 선착장 섬에서 열리고, 80초에는 뱃사공이 온다
     kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }),

@@ -1,5 +1,5 @@
 // v0.33 갯마을 땅의 높이와 물(물때의 흐름은 tide.js, 자리 표는 shoreMap.js).
-// 높이: 뭍(섬 · 둑길) 1 이상 · 갯벌은 뭍에서 멀수록 낮아 0까지 · 갯골은 더 낮다. 물 높이(state.tide.level)보다 낮은 곳이 잠긴다.
+// 높이: 섬 1 이상 · 둑길 0.74~0.96(썰물의 길, 밀물에는 잠긴다) · 갯벌은 뭍에서 멀수록 낮아 0까지 · 갯골은 더 낮다. 물 높이(state.tide.level)보다 낮은 곳이 잠긴다.
 // 칸(TIDE.cell)마다 미리 셈해 두고 사이는 이어 읽는다. 물때가 없는 밤(state.tide 없음)은 모든 함수가 "마른 땅"이다.
 // player.js · enemies.js · line.js가 읽으므로 이 파일은 config · math · shoreMap만 읽는다(순환 금지)
 import { TIDE } from './config.js';
@@ -43,7 +43,10 @@ function buildGrid() {
       const y = j * cell - TF_PAD;
       const d = landEdge(x, y);
       if (d <= 0) {
-        h[j * cols + i] = 1 + Math.min(1, -d / 60);
+        // v0.34 둑길은 밀물에 잠긴다(섬과 섬 사이는 배로 건넌다). 섬은 그대로 마른 땅
+        let isleD = Infinity;
+        for (const isle of SHORE_ISLES) isleD = Math.min(isleD, isleEdge(isle, x, y));
+        h[j * cols + i] = isleD <= 0 ? 1 + Math.min(1, -isleD / 60) : Math.max(0.74, 0.96 - isleD / 90);
         continue;
       }
       // 갯벌은 뭍에서 멀어질수록 낮아지고, 자잘한 물결 무늬만큼 고르지 않다
@@ -131,8 +134,7 @@ export function wetAt(state, x, y) {
   const { tide } = state;
   return Boolean(tide) && tide.level > TIDE.warnLevel && tideHeight(x, y) < tide.level - TIDE.shallow;
 }
-// 걸음 배율: 물속이면 ×TIDE.player(뱃노래를 받았으면 그대로)
+// 걸음 배율: 물속이면 ×TIDE.player
 export function tideSlowAt(state, x, y) {
-  if (!state.tide || !wetAt(state, x, y)) return 1;
-  return state.cards.gifts.song ? 1 : TIDE.player;
+  return state.tide && wetAt(state, x, y) ? TIDE.player : 1;
 }

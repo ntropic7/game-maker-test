@@ -20,7 +20,7 @@ export const UI_MEET_CARDS = Object.freeze({
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 적을 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
+  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '물이 들면 배를 몰고 다닙니다. 물에 뜬 사람을 태우세요.', how: '빠르게 몰면 뱃머리로 적을 들이받습니다.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──

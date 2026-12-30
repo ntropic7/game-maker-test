@@ -1,10 +1,9 @@
-// v0.33 떠내려온 배: 갯마을에만 있는 판 중 사건(nightEvent.js가 부른다). 설계 docs/design/afterlight-v033-road-and-bosses.md §4
-//   뱃고동이 울리면 맵 밖에 배가 나타나 갯골을 타고 들어오고, 물마루에 실려 섬 앞에 닿는다.
-//   밀물 동안 물가를 따라 천천히 떠간다. 배 옆(EVENTS.boat.reach)에 있으면 탄 사람이 한 명씩 뛰어내려 줄에 선다.
+// v0.33 떠내려온 배: 갯마을에만 있는 판 중 사건(nightEvent.js가 부른다). 설계 docs/design/afterlight-v034-boat-village.md §5
+//   뱃고동이 울리면 맵 밖에 배가 나타나 갯골을 타고 들어와 섬 앞에 닿는다. 물이 찬 동안 물가를 따라 오간다.
+//   v0.34 내 배를 그 옆에 붙이면(reachSea) 탄 사람이 한 명씩 건너온다. 걸어서 물가에 있어도(reach) 뛰어내린다.
 //   물이 빠지면 그 자리에 얹힌다. 시간이 끝나면 남은 사람도 배에서 내린다(잃는 사람 없음).
-// 밀물 20초는 섬에 갇혀 기다리는 시간이었다. 이 사건은 그 시간에 물가를 따라 걸으며 싸우게 한다.
 // 탄 사람은 내릴 때까지 state.lost에 넣지 않는다: 갈매기 · 호루라기 · 물에 떠밀리는 규칙이 건드리지 않는다.
-// 상태: event.boat = { x, y, dir(-1 | 1), route, leg(들어오는 길의 길이), gone(온 거리), speed, aground, near, hopIn, full, riders: [{ …주민, seat }] }
+// 상태: event.boat = { x, y, dir(-1 | 1), route, leg(들어오는 길의 길이), gone(온 거리), way(-1 | 1), dueAt(섬 앞에 닿는 때), aground, near, hopIn, full, riders: [{ …주민, seat }] }
 // 사건: boatHop { x, y, id, left }
 import { EVENTS, TIDE } from './config.js';
 import { dist2 } from './math.js';
@@ -12,11 +11,12 @@ import { announce, emit, lineMax, makeVillager, showRuleTip } from './run.js';
 import { joinLost } from './line.js';
 import { SHORE_FERRIES } from './shoreMap.js';
 import { nearestLand } from './tideField.js';
+import { atSea } from './sail.js';
 
 const boatStand = { x: 0, y: 0 };
 
-// 배가 올 때인가: 뱃고동이 막 울렸다(물이 들기까지 warn + wave초)
-export const boatDue = state => Boolean(state.tide) && state.tide.phase === 'warn';
+// 배가 올 때인가: 뱃고동이 막 울렸거나, 물이 차 있고 아직 한참 머문다
+export const boatDue = state => Boolean(state.tide) && (state.tide.phase === 'warn' || (state.tide.phase === 'high' && state.tide.dur - state.tide.t > 24));
 
 function boatRoute(points) {
   const route = [];
@@ -39,7 +39,7 @@ function boatPlace(boat) {
   const k = Math.min(1, Math.max(0, (gone - a.at) / Math.max(1e-6, b.at - a.at)));
   boat.x = a.x + (b.x - a.x) * k;
   boat.y = a.y + (b.y - a.y) * k;
-  if (Math.abs(b.x - a.x) > 12) boat.dir = b.x > a.x ? 1 : -1; // 위아래로 갈 때는 보던 쪽을 그대로 본다
+  if (Math.abs(b.x - a.x) > 12) boat.dir = (b.x > a.x ? 1 : -1) * boat.way; // 위아래로 갈 때는 보던 쪽을 그대로 본다
 }
 
 // 예고: 어느 모퉁이의 어느 쪽에서 올지 고르고 사람을 태운다. 지금 선 자리에서 가까운 모퉁이로 와서 찾아다니지 않게 한다
@@ -59,10 +59,10 @@ export function launchBoat(state, event) {
   const route = boatRoute([...lead, ...coast]);
   const leg = boatLength([...lead, coast[0]]);
   const riders = Array.from({ length: spec.villagers }, (_, seat) => Object.assign(makeVillager(state, 0, 0, { cluster: 'boat' }), { crowd: true, seat }));
-  // 물이 빠지는 동안은 물 높이만큼 느려지므로 절반만 간다
-  event.boat = { x: 0, y: 0, dir: 1, route, leg, gone: 0, speed: (route[route.length - 1].at - leg) / (TIDE.high + TIDE.ebb * 0.5), aground: false, near: false, hopIn: spec.first, full: false, riders };
+  const dueAt = state.t + (tide.phase === 'warn' ? tide.dur - tide.t + TIDE.wave : spec.come);
+  event.boat = { x: 0, y: 0, dir: 1, way: 1, route, leg, gone: 0, dueAt, aground: false, near: false, hopIn: spec.first, full: false, riders };
   boatPlace(event.boat);
-  event.startAt = state.t + tide.dur - tide.t + TIDE.wave;
+  event.startAt = dueAt;
   event.endAt = event.startAt + spec.duration;
   boatMark(event);
 }
@@ -73,19 +73,22 @@ const boatMark = event => {
   event.markers = boat.riders.length ? [{ x: boat.x, y: boat.y, kind: 'boat' }] : [];
 };
 
-function sail(state, boat, dt) {
+function driftOn(state, boat, dt) {
   const { tide } = state;
   if (boat.aground || !tide) return;
-  let speed = 0;
+  const end = boat.route[boat.route.length - 1].at;
   if (boat.gone < boat.leg) {
-    // 들어오는 길: 물이 다 차는 순간에 물가에 닿도록 맞춘다
-    const left = tide.phase === 'warn' ? tide.dur - tide.t + TIDE.wave : tide.phase === 'wave' ? tide.dur - tide.t : 0;
-    speed = (boat.leg - boat.gone) / Math.max(dt, left);
-  } else if (tide.phase === 'high') speed = boat.speed;
-  else if (tide.phase === 'ebb') speed = boat.speed * tide.level;
-  else boat.aground = true;
-  if (!(speed > 0)) return;
-  boat.gone = Math.min(boat.route[boat.route.length - 1].at, boat.gone + speed * dt);
+    // 들어오는 길: 물이 다 차는 순간(이미 차 있었으면 come초 뒤)에 물가에 닿도록 맞춘다
+    boat.gone = Math.min(boat.leg, boat.gone + ((boat.leg - boat.gone) / Math.max(dt, boat.dueAt - state.t)) * dt);
+  } else if (tide.phase === 'low') {
+    boat.aground = true;
+    return;
+  } else {
+    // 물가를 따라 끝까지 갔다가 되돌아온다
+    boat.gone += boat.way * EVENTS.boat.cruise * tide.level * dt;
+    if (boat.gone >= end) { boat.gone = end; boat.way = -1; }
+    if (boat.gone < boat.leg) { boat.gone = boat.leg; boat.way = 1; }
+  }
   boatPlace(boat);
 }
 
@@ -94,7 +97,7 @@ function letOff(state, event, dt) {
   const spec = EVENTS.boat;
   const { boat } = event;
   const { player } = state;
-  boat.near = boat.riders.length > 0 && dist2(boat.x, boat.y, player.x, player.y) <= spec.reach * spec.reach;
+  boat.near = boat.riders.length > 0 && dist2(boat.x, boat.y, player.x, player.y) <= (atSea(state) ? spec.reachSea : spec.reach) ** 2;
   if (!boat.near) {
     boat.hopIn = Math.max(boat.hopIn, spec.first);
     return;
@@ -117,13 +120,13 @@ function letOff(state, event, dt) {
 }
 
 export function startBoat(state) {
-  showRuleTip(state, 'boat.near', '배를 따라가면 한 명씩 내립니다', 3.2);
+  showRuleTip(state, 'boat.near', '옆에 붙으면 한 명씩 건너옵니다', 3.2);
 }
 
 // 예고부터 끝난 뒤까지 부른다(물이 빠지면 얹혀서 그대로 남는다)
 export function updateBoat(state, event, dt) {
   if (!event.boat) return;
-  sail(state, event.boat, dt);
+  driftOn(state, event.boat, dt);
   if (event.stage === 'active') letOff(state, event, dt);
   else event.boat.near = false;
   if (event.stage !== 'done') boatMark(event);

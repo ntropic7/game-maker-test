@@ -7,7 +7,7 @@
 // 사건: spiderSpit {x, y, tx, ty} · webLand {x, y, r}(webs.js) · wispBlink {x, y} · wispBoom {x, y, r} · boarAim {x, y, angle} · boarCharge {}
 // 공격은 0.7~0.9초 넘게 예고한다(규칙). 맵 안으로만 막는다.
 // 이 파일은 enemies.js를 import하지 않는다(enemies.js가 이 파일을 읽는다: 순환 금지). 장판 느려짐은 부르는 쪽이 slow로 넘긴다.
-import { ENEMIES, PLAYER, LINE } from './config.js';
+import { ENEMIES, PLAYER, LINE, SHORE_MOBS } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { hurtPlayer } from './player.js';
@@ -144,6 +144,17 @@ function wispBoom(state, wisp) {
 // v0.33 갯마을 해파리의 전기 고리도 같은 고리다(해파리는 살아남는다). 물이 빠지면 말라 쓰러진다: 바다가 잡은 것도 내 몫이다
 export function jellyDry(state, jelly) {
   killEnemy(state, jelly, 'tide');
+}
+// v0.34 배로 해파리를 들이받았다: 그 자리에서 전기가 터져 배가 멎는다(해파리도 터진다). 떼 속에서 터뜨리면 떼도 함께 맞는다
+export function stingShip(state, jelly) {
+  const { player } = state;
+  ringBoom(state, jelly, Math.max(jelly.ringR, 70));
+  player.vx *= SHORE_MOBS.jelly.sting;
+  player.vy *= SHORE_MOBS.jelly.sting;
+  jelly.dead = true;
+  jelly.dissolved = true;
+  jelly.exploded = true;
+  emit(state, 'shipSting', { x: jelly.x, y: jelly.y, id: jelly.id });
 }
 export function ringBoom(state, wisp, r) {
   const spec = ENEMIES.wisp;

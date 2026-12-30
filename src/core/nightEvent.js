@@ -3,7 +3,7 @@
 // - market(반딧불 장날, 진행자 랑): 먼 구역에 주민 8명이 춤추는 고리가 열리고 나방이 그리로 몰린다.
 //   주민을 데려가면 나방 떼가 따라오므로, 등대까지 끌고 가 금빛으로 터뜨리는 장면이 저절로 생긴다.
 // - grandkids(보리의 손주들): 네 구역 끝에 아이가 한 명씩 숨어 있다. 아이는 2명 몫이고, 넷을 한 번에 맡기면 금빛이 확정이다.
-// - boat(떠내려온 배, 진행자 너울. v0.33 갯마을에만): 밀물에 실려 온 배가 섬 물가를 따라 떠간다. 옆을 따라가면 탄 사람이 한 명씩 내린다(driftBoat.js).
+// - boat(떠내려온 배, 진행자 너울. v0.33 갯마을에만): 밀물에 실려 온 배가 섬 물가를 따라 오간다. 내 배를 옆에 붙이면 탄 사람이 한 명씩 건너온다(driftBoat.js).
 // 실패 벌칙은 없다. 남은 주민은 그대로 남고, 남은 아이는 스스로 등대로 걸어간다.
 // v0.26(설계 docs/design/afterlight-v026-story-flare.md §5): 사건마다 할 일 · 진행 · 남은 시간 · 보상이 사건 칸에 보인다(questFor).
 // 장날은 장터 사람 모두, 손주 찾기는 손주 넷 모두를 시간 안에 등대로 데려오면(몇 번에 나눠도 된다) 성공이고, 등대 앞에 금빛 상자가 떨어진다.
@@ -31,6 +31,7 @@ export function setupNightEvent(state) {
     startAt: times.startAt,
     // v0.26: 사건마다 길이(duration)가 있으면 시작 + 길이(장날 40초 · 손주 45초), 없으면 진행표 그대로
     endAt: spec.duration ? times.startAt + spec.duration : times.endAt,
+    act: times.act || 0, // v0.34 갯마을: 이 막이 시작한 때부터 센다(물때와 어긋나지 않게)
     kidsBanked: 0, // v0.26 사건 중에 등대로 데려온 손주(사건 칸 진행 · 성공 판정)
     crowdTotal: id === 'market' ? spec.villagers + 1 : id === 'boat' ? spec.villagers : 0, // v0.26 장터 사람(랑 포함) · v0.33 배에 탄 사람
     crowdHome: 0,
@@ -54,6 +55,14 @@ export function setupNightEvent(state) {
 export function updateNightEvent(state, dt) {
   const event = state.event;
   if (!event) return;
+  if (event.stage === 'scheduled' && event.act) {
+    if ((state.act || 1) < event.act) return;
+    const shift = state.actAt - state.night.acts[event.act - 1].at;
+    event.announceAt += shift;
+    event.startAt += shift;
+    event.endAt += shift;
+    event.act = 0;
+  }
   if (event.stage === 'scheduled' && state.t >= event.announceAt && !state.boss && (event.id !== 'boat' || boatDue(state))) announceEvent(state, event);
   else if (event.stage === 'announce' && state.t >= event.startAt) startEvent(state, event);
   else if (event.stage === 'active') {

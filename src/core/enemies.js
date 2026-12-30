@@ -21,8 +21,9 @@ import { STEP_MOB_PHASE, updateHopper, updateBat, updateStarbug, updateSpiderEgg
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
-import { crabLean, crabPace, skipPace, updateClam, updateJelly } from './shoreMobs.js';
+import { crabBeat, skipPace, updateClam, updateFish, updateJelly, updateSchools } from './shoreMobs.js';
 import { clearMoves } from './bossMoves.js';
+import { sailSafe } from './sail.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -109,6 +110,12 @@ export function hpCurveScale(state, kind = null) {
   return table[table.length - 1][1];
 }
 
+// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(v0.34 뱃머리로 들이받기)
+export function mothUnit(state) {
+  const { hp, hpGrowthPer90s } = ENEMIES.moth;
+  return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
+}
+
 // v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
 // 보스가 온 뒤에는 bossSpeed(있으면): 멈춰 서서 싸우는 보스전에 빠른 떼가 겹치지 않게.
 // v0.22(Core-A): 진행표 speedCurve가 있으면 밤 시계로 읽는다(막이 일찍 시작해도 뛰지 않는다). 장수풍뎅이전은 TIMELINE.bossSpeed.
@@ -153,18 +160,20 @@ export function spawnAround(state, kind, minR = 480, maxR = 560, overrides = {})
 
 // v0.19 우두머리: 그 종류의 큰 녀석(체력 ×hpMult, 반지름 ×1.6, 속도 ×0.9). 머리 위 체력 막대·금빛 테는 enemy.elite로 그린다.
 // v0.28 aura = 품은 속성(쓰러뜨리면 그 속성이 든 상자. 색은 그림이 enemy.aura를 읽는다)
-export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null) {
+// extra(v0.34): 자리(x · y)와 모습을 정해서 부를 때(갯마을 물 위의 대장 날치, shorePacks.shoreChief)
+export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null, extra = null) {
   const spec = ENEMIES[kind];
   // v0.20 깊은 밤: 우두머리도 보통 적 배율(DIFFICULTY.deep enemyHp · enemySpeed)
   const hp = spec.hp * (ELITE.hpMult[kind] || 10) * deepScale(state, 'enemyHp') * hpCurveScale(state, kind);
-  const enemy = spawnAround(state, kind, minR, maxR, {
+  const body = {
     elite: true,
     aura,
     hp,
     maxHp: hp,
     radius: spec.radius * ELITE.radiusMult,
     speed: spec.speed * ELITE.speedMult * deepScale(state, 'enemySpeed') * actSpeedScale(state),
-  });
+  };
+  const enemy = extra ? spawnEnemy(state, kind, extra.x, extra.y, { ...body, ...extra }) : spawnAround(state, kind, minR, maxR, body);
   if (enemy) emit(state, 'eliteSpawn', { kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
   return enemy;
 }
@@ -250,6 +259,7 @@ export function updateEnemies(state, dt) {
   // v0.19 허수아비(도담 설치물): 그 둘레의 적은 허수아비를 노린다. 허수아비는 도담 판(state.builds)에만 있다.
   const taunting = Boolean(state.builds);
   updateWebs(state, dt); // v0.21 거미줄 판 나이 먹이기
+  updateSchools(state, dt); // v0.34 갯마을 날치 떼의 가운데(마리마다의 움직임은 updateMoth → updateFish)
   let following = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -310,7 +320,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait') {
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && enemy.swim !== 'flop' && !(enemy.hatchUntil > state.t) && !sailSafe(state, enemy)) {
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -386,6 +396,16 @@ function updateMoth(state, moth, dt, light2, taunt) {
     moth.facing = moth.streamVx > 0 ? 1 : -1;
     return;
   }
+  // v0.34 갯마을: 날치는 떼를 따라 헤엄치고, 구멍에서 막 나온 게는 잠깐 튀어 오른다(그동안은 닿아도 아프지 않다)
+  if (moth.look === 'fish') {
+    updateFish(state, moth, dt, fieldSlow(moth, state.t), jellyDry); // 물이 빠지면 해파리처럼 말라 쓰러진다
+    return;
+  }
+  if (moth.hatchUntil > state.t) {
+    moth.x += moth.hopX * dt;
+    moth.y += moth.hopY * dt;
+    return;
+  }
   const target = taunt || player;
   let dx = target.x - moth.x;
   let dy = target.y - moth.y;
@@ -437,9 +457,9 @@ function updateMoth(state, moth, dt, light2, taunt) {
   const inLight = lightD2 < light2 || (litNow.length > 0 && inLitLantern(moth.x, moth.y));
   // 물결 1 「나방 포위」: 원으로 나타난 나방은 formUntil까지 느리게 좁혀 온다
   const form = moth.formUntil > state.t ? moth.formScale : 1;
-  const crab = moth.look === 'crab';
-  const speed = moth.speed * (crab ? crabPace : 1) * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
-  const wobble = crab ? crabLean(state.t, moth.phase) : Math.sin(state.t * 3.1 + moth.phase) * 0.35;
+  const beat = moth.look === 'crab' ? crabBeat(state.t) : null; // 갯마을 게는 온 떼가 한 박자로 옆걸음한다
+  const speed = moth.speed * (beat ? beat.pace : 1) * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
+  const wobble = beat ? beat.lean : Math.sin(state.t * 3.1 + moth.phase) * 0.35;
   let mx = dx / distance - (dy / distance) * wobble;
   let my = dy / distance + (dx / distance) * wobble;
   // 가벼운 분리: 겹친 이웃을 밀어내 한 점으로 뭉치지 않게 한다.
@@ -468,9 +488,11 @@ function eliteSummon(state, moth, dt) {
   if (moth.summonCd > 0 || state.phase !== 'playing' || (state.actBreak && state.t < state.actBreak.until)) return;
   moth.summonCd = spec.every;
   let count = 0;
+  if (moth.swim === 'flop') return; // 물이 빠져 갯벌에 남은 대장 날치
   for (let i = 0; i < spec.count; i++) {
     const a = (i / spec.count) * Math.PI * 2 + moth.phase;
-    if (spawnEnemy(state, 'moth', moth.x + Math.cos(a) * spec.r, moth.y + Math.sin(a) * spec.r)) count++;
+    const join = moth.school ? { look: moth.look, school: moth.school, slot: [-20 - i * 16, (i % 2 ? 1 : -1) * (14 + i * 5)], swim: 'swim', air: 0, lag: i * 0.02, heading: moth.school.a } : undefined; // 대장 날치가 부른 것은 그 떼에 붙는다
+    if (spawnEnemy(state, 'moth', moth.x + Math.cos(a) * spec.r, moth.y + Math.sin(a) * spec.r, join)) count++;
   }
   if (count) emit(state, 'eliteSummon', { id: moth.id, x: moth.x, y: moth.y, count });
 }

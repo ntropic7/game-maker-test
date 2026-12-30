@@ -31,6 +31,7 @@ import { hpCurveScale } from './enemies.js';
 import { drawEmbers, emberPending, gainPower } from './embers.js';
 import { kitChest, kitFuseCard, kitGoldWindow, kitHud, kitLevelUp, kitStartWindow, kitWindow } from './kitDraft.js';
 import { applyFuse, fuseChoices, fusePending, noteFuseReady, skipFuse, updateFuse } from './fuse.js';
+import { homeEdge } from './sail.js';
 
 const caught = [];
 
@@ -44,17 +45,14 @@ export function updateLighthouse(state, dt) {
   }
   updatePreview(state, dt);
   updateBossIn(state);
-  // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정).
-  const { player } = state;
+  // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정). v0.34 갯마을에서는 배를 등대 섬에 대도 된다(sail.homeEdge)
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
   const holdNuri = windowsPending(state) && state.line.some(villager => villager.named === 'nuri');
   // v0.21 봉인 상자는 주민보다 먼저 맡긴다(등불 상자 창이 열려 시간이 멈추고, 받은 뒤 주민 맡기기가 이어진다)
-  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal)
-    && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
+  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal) && homeEdge(state) < 0) {
     bankSeals(state);
   }
-  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.length && !holdNuri
-    && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
+  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.length && !holdNuri && homeEdge(state) < 0) {
     startBank(state);
   }
   if (lighthouse.absorbing.length) {
@@ -87,7 +85,7 @@ export function updateLighthouse(state, dt) {
     }
   }
   // v0.28 진화: 준비된 채 원에 들어오면 진화 창이 열린다(fuse.js). 맡기기가 먼저 끝나야 열리므로 들어온 것을 기억해 둔다
-  if (state.draft) updateFuse(state, dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius);
+  if (state.draft) updateFuse(state, homeEdge(state) < 0);
   // 메아리 폭발까지 다 터진 뒤에 카드를 연다(카드 뒤 슬로모션에서 터지지 않게). 금빛 창이 먼저다.
   const cards = state.cards;
   const ember = emberPending(state); // v0.27 불씨 능력 창이 맨 먼저다
@@ -105,10 +103,9 @@ function updatePreview(state, dt) {
   const lighthouse = state.lighthouse;
   const preview = lighthouse.preview;
   const memo = lighthouse.previewState;
-  const { player } = state;
   const n = lineWeight(state);
   const quiet = state.firstNight && state.t < GOLD.previewQuietBefore;
-  const edge = Math.sqrt(dist2(player.x, player.y, lighthouse.x, lighthouse.y)) - lighthouse.radius;
+  const edge = homeEdge(state);
   const show = !quiet && state.phase === 'playing' && lighthouse.charge >= 1 && n > 0
     && !lighthouse.pending && !lighthouse.absorbing.length && edge <= GOLD.previewDistance;
   if (!show) {
@@ -173,9 +170,8 @@ function updateBossIn(state) {
     preview.bossIn = false;
     return;
   }
-  const { player } = state;
   const n = lineWeight(state);
-  const edge = Math.sqrt(dist2(player.x, player.y, lighthouse.x, lighthouse.y)) - lighthouse.radius;
+  const edge = homeEdge(state);
   const near = state.phase === 'playing' && n > 0 && !lighthouse.pending && !lighthouse.absorbing.length && edge <= GOLD.previewDistance;
   const reach = near ? shellsInReach(state, burstRadius(n)) : [];
   let any = false;

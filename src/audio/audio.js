@@ -15,6 +15,8 @@ const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
   battle: 'assets/audio/afterlight-battle-theme.flac',
+  shoreBoss: 'assets/audio/afterlight-shore-crew.flac', // 시험판: 갯마을 중간 보스 「뱃사람 장단」
+  shoreLast: 'assets/audio/afterlight-shore-imugi.flac', // 시험판: 갯마을 이무기
   midboss: 'assets/audio/afterlight-midboss-theme.flac', // v0.19 중간 보스(왕밤송이) 곡: 144BPM 48박(20초) 루프
   village: 'assets/audio/afterlight-village-theme.flac', // v0.21 마을 테마: 12/8 점4분 60BPM 48박(48초) 루프, 마을 화면에서만
 };
@@ -66,7 +68,7 @@ const STING_URLS = {
 const AUDIO_LAYER_URLS = { festival: 'assets/audio/afterlight-market-drums.flac' };
 // 곡별 빠르기. 루프가 정확히 정수 박이라 곡 시작 시각만 알면 박자 격자를 계산할 수 있다(장날 북·사건 예고 북 정렬).
 // 갯마을 층은 12/8이라 점4분음표를 한 박으로 센다(80BPM = 0.75초).
-const AUDIO_TRACK_BPM = { rescue: 112, rest: 84, battle: 132, stage: 120, midboss: 144, shoreStage: 80, village: 60 };
+const AUDIO_TRACK_BPM = { rescue: 112, rest: 84, battle: 132, stage: 120, midboss: 144, shoreStage: 80, village: 60, shoreBoss: 60, shoreLast: 40 };
 // 장날 북은 이 빠르기의 곡(과수원 층) 위에서만 깐다. 깔리는 동안 리듬 층은 이만큼으로 물린다(북 두 벌이 엉키지 않게).
 const AUDIO_FESTIVAL_BPM = 120;
 const AUDIO_FESTIVAL_DUCK = 0.55;
@@ -74,6 +76,8 @@ const AUDIO_FESTIVAL_DUCK = 0.55;
 // 갯마을 층은 그 뒤에, 결과 화면 징글(랭크·도전 과제)과 대체용 옛 구조곡은 맨 끝에 받는다.
 const AUDIO_FETCH_ORDER = Object.freeze([
   ['rest'],
+  ['shoreBase', 'shoreRhythm', 'shoreMelody', 'shoreTension', 'shoreBoss', 'levelup', 'chest'],
+  ['shoreLast'],
   // v0.22: 껍데기 깨짐 징글은 첫 판 1:30(작은 포획자)부터 울리므로 과수원 층과 함께 받는다.
   ['stageBase', 'stageRhythm', 'stageMelody', 'stageTension', 'levelup', 'chest', 'horn', 'alarm', 'mission', 'shell'],
   ['midboss', 'midbossSting', 'battle', 'evolve', 'chestGold', 'gold', 'festival', 'dawn'],
@@ -192,7 +196,7 @@ const AUDIO_STAGE_SETS = Object.freeze({
 const AUDIO_STAGE_TRACKS = Object.freeze(Object.fromEntries(Object.values(AUDIO_STAGE_SETS).map(set => [set.track, set])));
 // 갯마을 물소리 크기(물소리 버스 기준, 지금 곡별). 기본 음량에서 구조곡보다 폰 대역 약 12dB 아래.
 // 보스곡에서는 3dB 더 낮게, 새벽·결과(정비곡)에는 6dB 낮게 남아 바다가 계속 들린다.
-const AUDIO_WATER_LEVEL = Object.freeze({ rescue: 0.24, shoreStage: 0.22, midboss: 0.17, battle: 0.17, rest: 0.12 });
+const AUDIO_WATER_LEVEL = Object.freeze({ rescue: 0.24, shoreStage: 0.22, midboss: 0.17, battle: 0.17, rest: 0.12, shoreBoss: 0.17, shoreLast: 0.17 });
 // v0.33 물때에 따라 바다가 멀어졌다 가까워진다(위 크기에 곱한다)
 const AUDIO_TIDE_LEVEL = Object.freeze({ low: 0.75, warn: 1.1, wave: 1.7, high: 1.55, ebb: 1.1 });
 
@@ -288,7 +292,7 @@ export function createAudio(options = {}) {
   // 저역통과를 거치는 층: 어느 단계에서든 cut이 있는 층(리듬)과, 깊은 밤에 덮어 까는 긴장 층.
   const cutStems = spec => spec.stems.filter(stem => stem === 'tension' || spec.levels.some(level => level[`${stem}Cut`]));
   // 깊은 밤 어둡게를 거는 곡(밤 음악). 정비곡(제목·새벽·결과)은 깊은 밤에도 그대로다.
-  const NIGHT_MUSIC = new Set(['stage', 'shoreStage', 'midboss', 'battle', 'rescue']);
+  const NIGHT_MUSIC = new Set(['stage', 'shoreStage', 'midboss', 'battle', 'rescue', 'shoreBoss', 'shoreLast']);
   let trackBus = null; // 곡 gain이 모이는 곳 → 깊은 밤 셸프 → musicBus
   let deep = false; // v0.20 깊은 밤(setNight·setIntensity의 deep)
   let deepOn = false; // 지금 실제로 건 어둡게(밤 음악일 때만)
@@ -512,10 +516,12 @@ export function createAudio(options = {}) {
   // HUD가 보스를 알리면 보스곡이다(보스 예고 사건을 놓쳐도). 층을 못 읽었거나 file:// 대체 재생이면 옛 구조곡으로 둔다.
   function musicTarget() {
     if (wanted === 'village' && failed.village) return 'rest'; // v0.21 마을 테마를 못 읽으면 정비곡(제목 곡)으로
+    if (wanted === 'battle' && night === 'shore' && !fallback && !failed.shoreLast) return 'shoreLast'; // 시험판: 이무기 곡
     if (wanted !== 'rescue') return wanted;
     const set = AUDIO_STAGE_SETS[night];
     if (!set) return wanted;
-    if (stage.boss) return 'battle';
+    if (stage.boss) return night === 'shore' && !fallback && !failed.shoreLast ? 'shoreLast' : 'battle';
+    if (stageMidboss() && night === 'shore' && !fallback && !failed.shoreBoss) return 'shoreBoss';
     if (stageMidboss() && (fallback || !failed.midboss)) return 'midboss';
     if (fallback || set.keys.some(key => failed[key])) return 'rescue';
     return set.track;
@@ -538,7 +544,7 @@ export function createAudio(options = {}) {
     // 장날 북은 같은 빠르기(과수원 층) 위에서만 깐다. 중간 보스 곡이면 잠깐 걷었다가 층이 돌아오면 다시 깔고,
     // 다른 곡(보스·새벽·결과·옛 구조곡)으로 바뀌면 함께 걷어 낸다.
     if (AUDIO_TRACK_BPM[name] !== AUDIO_FESTIVAL_BPM) {
-      if (name === 'midboss') stopFestival(fade);
+      if (name === 'midboss' || name === 'shoreBoss') stopFestival(fade);
       else setFestival(false, fade);
     }
     const now = ctx.currentTime;
@@ -847,8 +853,8 @@ export function createAudio(options = {}) {
     // 곡 바꾸기: 층 → 중간 보스 곡은 등장 징글이 덮는 동안 빠르게, 중간 보스 곡 → 층은 격파 소리가 지나간 뒤 천천히.
     const target = musicTarget();
     if (wanted === 'rescue' && playing && playing.name !== target) {
-      if (target === 'midboss') startTrack(target, 0.8);
-      else if (playing.name === 'midboss') startTrack(target, 2.0, 1.0);
+      if (target === 'midboss' || target === 'shoreBoss') startTrack(target, 0.8);
+      else if (playing.name === 'midboss' || playing.name === 'shoreBoss') startTrack(target, 2.0, 1.0);
       else startTrack(target, 1.2);
     }
     applyStageMix(span);

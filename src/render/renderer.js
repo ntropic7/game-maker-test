@@ -1050,6 +1050,10 @@ export function createRenderer(canvas) {
           seals.drawLine(ref, state); // v0.21 줄에 선 봉인 상자
           break;
         }
+        if (state.sail && state.sail.on && scene.fx && scene.fx.drawHopper) { // 시험판: 배에 탄 사람은 배가 그린다
+          if (!ref.aboard) scene.fx.drawHopper(ref);
+          break;
+        }
         // 줄에 선 사람: 실제로 나아가는 동안만 뛴다(피오가 뛰어도 제자리인 사람은 서 있다)
         const turn = folkTurn(ref, ref.kid);
         const walks = gaitSpeed(ref, clock).v > 14;
@@ -1077,6 +1081,16 @@ export function createRenderer(canvas) {
         break;
       }
       case 7: {
+        if (state && state.sail && state.sail.on && scene.fx && scene.fx.drawSail && !(state.phase === 'fallen' || state.result === 'fallen')) {
+          scene.fx.drawSail(state, (px, py) => {
+            // 뱃머리에 선 주인공: 서 있는 모습으로 그린다
+            const still = Object.assign(Object.create(Object.getPrototypeOf(ref)), ref, { x: px, y: py, moving: false });
+            const alpha = ref.inv > 0 && Math.floor(clock * 18) % 2 === 0 ? 0.45 : 1;
+            if (state.experiment === 'builder') roster.drawHero(still, state, alpha, false, heroLook, sig.heroGlow(), 0);
+            else roster.drawRunner(still, state, alpha, false, (ref.guard ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, heroLook, sig.heroGlow(), 0);
+          });
+          break;
+        }
         const player = ref;
         const down = state.phase === 'fallen' || state.result === 'fallen';
         const blink = !down && player.inv > 0 && Math.floor(clock * 18) % 2 === 0;
@@ -1838,6 +1852,7 @@ export function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
+  let sailZoom = 1; // 시험판: 배에 타면 조금 넓게 본다
   function drawCaravanTop(state) {
     caravanCovers.length = 0;
     for (let i = 0; i < drawCount; i++) {
@@ -2345,7 +2360,9 @@ export function createRenderer(canvas) {
     bossShot = cine.on && cine.follow > 0.25;
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
     const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
-    zoomCamera(camera, night ? cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) : 1);
+    const atSea = night && state.sail && state.sail.on && state.phase !== 'dawn';
+    sailZoom += ((atSea ? 0.86 : 1) - sailZoom) * Math.min(1, dt * 2.2);
+    zoomCamera(camera, night ? Math.max(0.78, cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
     // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
     if (Boolean(dawnShot) !== dawnSharp) {
       dawnSharp = Boolean(dawnShot);

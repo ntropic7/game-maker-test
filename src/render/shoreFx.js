@@ -11,6 +11,7 @@ import { itCoinSprite } from './itemArt.js';
 import { pwPearl } from './powerArt.js';
 import { SA_FERRY_SEATS } from './shoreArt.js';
 import { createWaterPath } from './waterPath.js';
+import { SAIL, SAIL_HERO, SAIL_SEATS, sailHulls } from '../core/sail.js';
 
 const SH_LOW = 0.075; // 썰물에도 갯골 바닥에는 물이 남아 있다(걷는 데는 지장 없다)
 const SH_COLORS = Object.freeze({
@@ -340,6 +341,117 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     ctx.restore();
   }
 
+  // ── 시험판: 내가 모는 배 ── 배 안쪽 → 탄 사람 → 주인공(뱃머리) → 앞쪽 옆구리 → 물테
+  let ramKick = -10;
+  let wakePuff = 0;
+  const sailPose = { v: 0, tilt: 0 };
+  function drawHull(x, y, dir, lean, riders, hero, afloat, order = 0) {
+    const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4) + Math.max(0, 1 - (clock - ramKick) / 0.3) * 1.2;
+    const bob = afloat ? Math.sin(clock * 2.3 + order * 1.7) * 1.7 : 0;
+    const tilt = afloat ? Math.sin(clock * 1.6 + order) * 0.022 + lean + kick * 0.05 * Math.sin(clock * 24) : 0.05;
+    ctx.save();
+    ctx.translate(x, y + bob + kick * 1.5);
+    ctx.rotate(tilt * dir);
+    ctx.scale(dir, 1);
+    sprites.draw(ctx, 'ferry', 0, 0, { variant: 0 });
+    ctx.restore();
+    // 사람은 뒤집지 않고 제자리에 세운다
+    for (const { villager, seat } of riders) {
+      const [sx, sy] = SAIL_SEATS[seat];
+      const cheer = clock - ramKick < 0.9 || Math.sin(clock * 0.8 + seat * 2.1) > 0.7;
+      sprites.draw(ctx, villager.kid ? 'kid' : 'villager', x + sx * dir, y + sy + bob - lean * sx * dir * 0.8, { time: clock * 1.3 + seat * 0.41, moving: false, variant: villager.variant, named: villager.named, pose: cheer ? 'cheer' : 'idle', lit: true, air: true, flip: villager.facing < 0, scale: villager.kid ? 0.75 : 1 });
+    }
+    if (hero) hero(x + SAIL_HERO[0] * dir, y + SAIL_HERO[1] + bob);
+    ctx.save();
+    ctx.translate(x, y + bob + kick * 1.5);
+    ctx.rotate(tilt * dir);
+    ctx.scale(dir, 1);
+    sprites.draw(ctx, 'ferry', 0, 0, { variant: 1 });
+    ctx.restore();
+    if (afloat) {
+      const beat = 1 + Math.sin(clock * 2.3 + order) * 0.03;
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(shWadeSprite(stepOf()), x - 88 * beat, y - 13, 176 * beat, 33);
+      ctx.globalAlpha = 1;
+    }
+  }
+  function drawSailRow(state, hero) {
+    const { sail, player, line } = state;
+    const hulls = sailHulls(state);
+    // 배에 막 오를 때는 세워 둔 자리에서 미끄러져 온다
+    const slide = sail.from ? clamp((state.t - sail.at) / 0.3, 0, 1) : 1;
+    const rows = hulls.map((hull, n) => ({ ...hull, n, riders: [] }));
+    line.forEach((villager, i) => { if (villager.aboard) rows[Math.floor(i / SAIL.seats)].riders.push({ villager, seat: i % SAIL.seats }); });
+    if (slide < 1) { rows[0].x = lerp(sail.from.x, player.x, slide); rows[0].y = lerp(sail.from.y, player.y, slide); }
+    const lean = clamp(player.vy / SAIL.speed, -1, 1) * 0.13 - clamp(sail.v / SAIL.speed, 0, 1) * 0.045;
+    // 뗏목을 잇는 밧줄
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let n = 1; n < rows.length; n++) {
+      const a = rows[n - 1];
+      const b = rows[n];
+      for (const [width, color] of [[4.4, 'rgba(24,16,30,0.8)'], [2.2, '#e6cf98']]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(a.x - a.dir * 60, a.y - 18);
+        ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 4, b.x + b.dir * 62, b.y - 24);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    for (const row of [...rows].sort((a, b) => a.y - b.y)) drawHull(row.x, row.y, row.dir, row.n ? lean * 0.5 : lean, row.riders, row.n ? null : hero, true, row.n);
+  }
+  // 뱃길: 지나온 길을 따라 벌어지며 옅어지는 물거품 두 줄과 가운데 거품
+  function drawWake(state) {
+    const { sail, trail } = state;
+    if (!sail || !sail.on || trail.length < 8) return;
+    const C = SH_COLORS[stepOf()] || SH_COLORS.calm;
+    const strong = clamp((sail.v - 60) / 200, 0, 1);
+    if (strong <= 0.02) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = C.foam;
+    const n = trail.length;
+    const reach = Math.min(n - 3, 74);
+    // 배 바로 뒤의 흰 거품길
+    for (let i = 5; i < reach * 0.62; i += 3) {
+      const p = trail[n - 1 - i];
+      const k = 1 - i / (reach * 0.62);
+      ctx.globalAlpha = strong * k * 0.34;
+      ctx.lineWidth = 8 + (1 - k) * 22 + Math.sin(clock * 9 + i) * 2;
+      const q = trail[Math.max(0, n - 4 - i)];
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    for (const side of [-1, 1]) {
+      for (let i = 6; i < reach; i += 4) {
+        const at = k => {
+          const p = trail[n - 1 - k];
+          const q = trail[Math.max(0, n - 4 - k)];
+          const dx = p.x - q.x;
+          const dy = p.y - q.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const w = 13 + k * 0.62 + Math.sin(clock * 5 + k * 0.6) * 1.4;
+          return [p.x - (dy / d) * w * side, p.y + (dx / d) * w * side * 0.72];
+        };
+        const [x1, y1] = at(i);
+        const [x2, y2] = at(Math.min(reach, i + 4));
+        const k = 1 - i / reach;
+        ctx.globalAlpha = strong * k * 0.9;
+        ctx.lineWidth = 1.6 + k * 5.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // 여덟 모 반짝임 하나(열 수 있는 것)
   function glint(x, y, size, twinkle, k) {
     if (twinkle < 0.1) return;
@@ -366,6 +478,15 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       if (event.type === 'enemyKilled' && event.cause === 'tide') splash(event.x, event.y, 5, 0.9);
       if (event.type === 'boatHop') { boatPulse = clock; splash(event.x, event.y + 6, 5, 0.7); return true; }
       if (event.type === 'tideHit') { splash(event.x, event.y, 22, 1.4); return true; }
+      if (event.type === 'ram') { // 뱃머리에서 튀는 물
+        ramKick = clock;
+        for (let i = 0; i < 9 + event.count * 3; i++) {
+          const a = Math.atan2(event.dy, event.dx) + (Math.random() - 0.5) * 2.2;
+          const v = 90 + Math.random() * 170;
+          particles.spawn({ kind: 'shard', x: event.x, y: event.y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - 60, gravity: 300, drag: 0.7, size: 2 + Math.random() * 3, life: 0.5, color: Math.random() < 0.6 ? '#eefafa' : '#bfeaf4', spin: 4, additive: false });
+        }
+        return true;
+      }
       if (event.type === 'tideBoss') { splash(event.x, event.y, 26, 1.7); return true; }
       if (event.type === 'jarOpen') { // 깨진 조각이 튄다
         for (let i = 0; i < 9; i++) {
@@ -398,13 +519,25 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       const boat = boatOf(state);
       boatGlow = clamp(boatGlow + (boat && boat.near && state.phase === 'playing' ? dt * 5 : -dt * 5), 0, 1);
       const { player } = state;
-      const danger = state.phase === 'playing' && ((tide.phase === 'warn' && tideHeight(player.x, player.y) < 1) || (tide.phase === 'wave' || tide.phase === 'high') && wetNow(tide, player.x, player.y));
+      const danger = !state.sail && state.phase === 'playing' && ((tide.phase === 'warn' && tideHeight(player.x, player.y) < 1) || (tide.phase === 'wave' || tide.phase === 'high') && wetNow(tide, player.x, player.y));
       point = clamp(point + (danger ? dt * 4 : -dt * 5), 0, 1);
       if (danger) {
         nearestLand(player.x, player.y, 8, shore);
         const want = Math.atan2(shore.y - player.y, shore.x - player.x);
         const turn = Math.atan2(Math.sin(want - pointAt), Math.cos(want - pointAt));
         pointAt += turn * Math.min(1, dt * 10);
+      }
+      // 빠르게 몰 때 뱃머리에서 갈라지는 물
+      const sail = state.sail;
+      if (sail && sail.on && sail.v > 150 && dt > 0) {
+        wakePuff += dt * (sail.v - 110) * 0.16;
+        const ux = player.vx / sail.v;
+        const uy = player.vy / sail.v;
+        while (wakePuff >= 1) {
+          wakePuff -= 1;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          particles.spawn({ kind: 'shard', x: player.x + ux * 58 - uy * side * 9, y: player.y + uy * 22 + ux * side * 6 - 2, vx: ux * 40 - uy * side * (60 + Math.random() * 50), vy: uy * 40 + ux * side * (45 + Math.random() * 40) - 46, gravity: 260, drag: 0.6, size: 1.6 + Math.random() * 2.6, life: 0.42, color: Math.random() < 0.65 ? '#eefafa' : '#bfeaf4', spin: 3, additive: false, alpha: 0.95 });
+        }
       }
       // 물마루에서 튀는 물보라
       if (tide.phase !== 'wave' || !(dt > 0)) return;
@@ -422,12 +555,14 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     drawUnder(state) {
       const tide = tideOf(state);
       water.draw(ctx, camera, levelOf(tide), clock, stepOf(), Boolean(tide) && tide.phase === 'wave');
+      if (state && state.sail) drawWake(state);
     },
     // 몸을 그린 바로 뒤: 물에 선 것의 발치를 물로 덮는다
     wade(item, state) {
       const tide = tideOf(state);
       if (!tide || tide.level <= TIDE.warnLevel) return;
       const { type, ref } = item;
+      if ((type === 5 || type === 7) && state.sail && state.sail.on) return;
       let w = 0;
       if (type === 1) w = ref.kind === 'tiderock' ? 19 : ref.kind === 'stake' && !ref.variant ? 8 : ref.kind === 'pots' ? 19 : ref.kind === 'fhouse' ? 36 : 0;
       else if (type === 5 || type === 7) w = 15;
@@ -438,6 +573,11 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       if (type === 1) ctx.globalAlpha = 0.55; // 사물의 물테는 옅게: 눈은 사람과 몹을 따라가야 한다
       ctx.drawImage(shWadeSprite(stepOf()), ref.x - 36 * k * beat, ref.y - 19 * k, 72 * k * beat, 34 * k);
       ctx.globalAlpha = 1;
+    },
+    drawSail(state, hero) { drawSailRow(state, hero); },
+    drawHopper(ref) { // 배로 뛰어오르는 사람
+      const k = clamp(ref.hopK || 0, 0, 1);
+      sprites.draw(ctx, ref.kid ? 'kid' : 'villager', ref.x, ref.y - Math.sin(k * Math.PI) * 30, { time: clock * 1.6 + ref.id * 0.37, moving: false, variant: ref.variant, named: ref.named, pose: 'cheer', lit: true, air: true, flip: ref.facing < 0, scale: ref.kid ? 0.75 : 1 });
     },
     // 물에 뜬 사람: 허리 아래는 잠기고 나무토막을 붙잡고 있다. 그렸으면 true
     drawFloat(ref) {
@@ -473,8 +613,14 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       for (const jar of tide.jars) if (isOnScreen(camera, jar.x, jar.y, 40)) push(jar.y, jar);
       const boat = boatOf(state);
       if (boat && isOnScreen(camera, boat.x, boat.y - 30, 130)) push(boat.y + 6, boat);
+      const moor = state.sail && !state.sail.on && state.sail.moor;
+      if (moor && isOnScreen(camera, moor.x, moor.y - 30, 130)) push(moor.y - 4, moor);
     },
     drawItem(item, state) {
+      if (state && state.sail && item.ref === state.sail.moor) {
+        drawHull(item.ref.x, item.ref.y, item.ref.dir, 0, [], null, levelOf(tideOf(state)) > TIDE.warnLevel);
+        return;
+      }
       if (item.ref.riders) {
         drawBoat(item.ref, state);
         drawRope(item.ref, state);
@@ -504,6 +650,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     addLights(lighting, state) {
       const tide = tideOf(state);
       if (!tide) return;
+      if (state.sail) for (const hull of state.sail.on ? sailHulls(state) : state.sail.moor ? [state.sail.moor] : []) if (isOnScreen(camera, hull.x, hull.y - 50, 170)) lighting.add(hull.x - hull.dir * 40, hull.y - 60, 118 + Math.sin(clock * 5) * 4, 0.95, '#ffd08a', 0.24);
       for (const shell of tide.shells) if (!shell.open && !wetNow(tide, shell.x, shell.y) && isOnScreen(camera, shell.x, shell.y, 50)) lighting.add(shell.x, shell.y - 6, 40, 0.5, '#ffe6f0', 0.16);
       for (const jar of tide.jars) if (isOnScreen(camera, jar.x, jar.y, 60)) lighting.add(jar.x, jar.y - 12, 58, 0.8, '#ffe2b0', 0.16);
       const boat = boatOf(state); // 배의 등롱

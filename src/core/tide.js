@@ -1,41 +1,68 @@
-// v0.33 물때: 갯마을의 규칙 하나(수치 config TIDE, 땅 높이 tideField.js, 자리 shoreMap.js). 설계 docs/design/afterlight-v033-road-and-bosses.md §4
+// v0.33 물때: 갯마을의 규칙 하나(수치 config TIDE, 땅 높이 tideField.js, 자리 shoreMap.js). 설계 docs/design/afterlight-v034-boat-village.md
+//   밀물(high)  섬만 마른 땅이다. 배를 몰고 다닌다(sail.js). 물에 뜬 사람과 항아리가 떠내려온다. 막은 밀물로 시작한다
+//   빠짐(ebb)   물이 빠진다. 배가 갯벌에 얹히면 내려 걷는다. 못 나간 날치는 갯벌에 남는다
 //   썰물(low)   갯벌이 다 드러난다. 진주조개와 사람이 갯벌에 있다
-//   예고(warn)  뱃고동이 울리고 갯골에 물이 찬다. 뭍으로 올라갈 시간이다
-//   물마루(wave) 물이 섬 쪽으로 밀려든다. 물마루가 지나가는 자리의 벌레는 쓸려 가고, 나도 맞으면 하트를 잃고 뒤에 선 사람을 놓친다
-//   밀물(high)  섬과 둑길만 마른 땅이다. 물속에서는 걸음이 느리고, 오래 있으면 줄 끝 사람이 떠내려간다. 물에 뜬 것은 뭍으로 밀려온다. 항아리 셋이 떠내려온다
-//   빠짐(ebb)   물이 빠진다. 조개가 다시 입을 다문다
-// 떼를 갯벌로 끌고 나갔다가 물이 들기 직전에 섬으로 올라오면 떼가 통째로 쓸려 간다: 이 마을에서 제일 센 무기는 바다다.
-// 상태: state.tide = { phase, t, dur, level 0~1(물 높이), n(몇 번째 밀물), hit, soak, shells: [{ id, x, y, open }], jars: [{ id, x, y, tx, ty, rest(물가에 멎었다) }] }
+//   예고(warn)  뱃고동이 울리고 갯골에 물이 찬다
+//   물마루(wave) 물이 섬 쪽으로 밀려든다. 물마루가 지나가는 자리의 벌레는 쓸려 가고, 나는 배에 올라 물마루를 탄다
+// 돌아서는 때는 시간표가 정한다(shoreTable.js SHORE_TURNS). 막 보스는 제 물때를 붙잡고, 반쯤 다치면 물이 번갈아 드나든다(tideWant).
+// 상태: state.tide = { phase, t, dur(붙잡혀 있으면 Infinity), level 0~1(물 높이), n(몇 번째 밀물), rode(이번 물마루를 탔다), soak, fight: { id, at } | null(반쯤 다친 보스),
+//                    shells: [{ id, x, y, open }], jars: [{ id, x, y, vx, vy }] }
 // 사람: villager.wet(물에 떠 있다)
 // 적: enemy.wet(물속에 있다) · enemy.wade(걸음 배율, enemies.fieldSlow가 읽는다)
-// 사건: tidePhase { phase, dur, n } · tideHit { x, y } · tideBoss { x, y, id } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · jarOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
-import { ECONOMY, PLAYER, TIDE } from './config.js';
+// 사건: tidePhase { phase, dur, n } · tideRide { x, y }(물마루를 탔다) · tideBoss { x, y, id } · tideSweep { x, y, count } · tideHaul { count, pearls, coins } · shellOpen { id, x, y, drop } · jarOpen { id, x, y, drop } · 쓸려 간 벌레는 enemyKilled { cause: 'tide' }
+import { ECONOMY, PLAYER, SAIL, TIDE } from './config.js';
 import { TAU, clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, killEnemy } from './damage.js';
 import { dropFrom } from './line.js';
-import { hurtPlayer } from './player.js';
 import { addPickup } from './loot.js';
-import { isleEdge, landEdge, tideHeight, towardLand, wetAt } from './tideField.js';
-import { SHORE_ISLES } from './shoreMap.js';
+import { landEdge, tideHeight, towardLand, wetAt } from './tideField.js';
+import { SHORE_TURNS } from './shoreTable.js';
 import { stepInfo } from './difficulty.js';
+import { atSea } from './sail.js';
+import { castAway } from './sailRam.js';
 
 const TD_NEXT = Object.freeze({ low: 'warn', warn: 'wave', wave: 'high', high: 'ebb', ebb: 'low' });
 const TD_FLY = new Set(['owl', 'bat']); // 물에 닿지 않는다
-const TD_SWIM = new Set(['wisp']); // 물에서 산다
+const TD_SWIM = new Set(['wisp', 'spider', 'boar', 'fish']); // 헤엄친다: 해파리 · 주꾸미 · 갯가재 · 날치
 const TD_WASH = 0.3; // 물마루가 도는 동안 줄을 살피는 간격(초): 한 틱에 한 명씩 떨어지면 소리와 알림이 쏟아진다
-const tdSafe = enemy => TD_FLY.has(enemy.kind) || TD_SWIM.has(enemy.kind) || enemy.look === 'clam' || enemy.phase === 'air'; // 조개는 바닥을 꽉 문다
+const tdSwims = enemy => TD_SWIM.has(enemy.kind) || TD_SWIM.has(enemy.look);
+const tdSafe = enemy => TD_FLY.has(enemy.kind) || tdSwims(enemy) || enemy.look === 'clam' || enemy.phase === 'air'; // 조개는 바닥을 꽉 문다
 const tdDir = { x: 0, y: 0 };
 const tdEase = k => k * k * (3 - 2 * k);
 
 export function setupTide(state) {
   if (!state.night.shells) return;
   state.tide = {
-    phase: 'low', t: 0, dur: TIDE.first, level: 0, n: 0, hit: false, caught: 0, soak: 0, washAt: 0,
+    phase: 'high', t: 0, dur: SHORE_TURNS[1][0], level: 1, n: 1, rode: true, caught: 0, soak: 0, washAt: 0, fight: null,
     shells: state.night.shells.map((spot, i) => ({ id: i + 1, x: spot.x, y: spot.y, open: false })),
     jars: [],
   };
-  state.stats.tide = { swept: 0, best: 0, pearls: 0, shells: 0, jars: 0, hits: 0 };
+  state.stats.tide = { swept: 0, best: 0, pearls: 0, shells: 0, jars: 0 };
+}
+
+// 지금 있어야 할 물때 { phase: 'high' | 'low', left(돌아서기까지 초. 붙잡혀 있으면 Infinity) }
+export function tideWant(state) {
+  const { tide } = state;
+  const mb = state.director && state.director.midboss;
+  const boss = mb && !mb.dead ? mb : state.boss;
+  // 마지막 보스가 쓰러지면 바다가 잔잔해진다: 물이 그대로 멈추고, 누리를 데려간다
+  if (boss && boss === state.boss && boss.state === 'dead') return { phase: tide.phase === 'low' || tide.phase === 'ebb' ? 'low' : 'high', left: Infinity };
+  if (boss) {
+    const home = boss.sea ? 'high' : 'low';
+    if (boss.hp > boss.maxHp * 0.5) return { phase: home, left: Infinity };
+    // 반쯤 다친 순간부터 제 물때가 아닌 쪽 → 제 물때 → … 로 번갈아 든다
+    if (!tide.fight || tide.fight.id !== boss.id) tide.fight = { id: boss.id, at: state.t };
+    const away = home === 'high' ? 'low' : 'high';
+    const lap = TIDE.fight.high + TIDE.fight.low;
+    const at = (state.t - tide.fight.at) % lap;
+    return at < TIDE.fight[away] ? { phase: away, left: TIDE.fight[away] - at } : { phase: home, left: lap - at };
+  }
+  const turns = SHORE_TURNS[state.act || 1] || SHORE_TURNS[3];
+  const at = state.t - (state.actAt || 0);
+  let i = 0;
+  while (i < turns.length && at >= turns[i]) i += 1;
+  return { phase: i % 2 ? 'low' : 'high', left: i < turns.length ? turns[i] - at : Infinity };
 }
 
 export function tideLevel(phase, k) {
@@ -49,22 +76,22 @@ export function tideLevel(phase, k) {
 export function updateTide(state, dt) {
   const { tide } = state;
   if (!tide || !(dt > 0)) return;
-  // 마지막 보스가 쓰러지면 바다가 잔잔해진다: 물이 빠진 채로 누리를 데려간다
-  const calm = Boolean(state.boss && state.boss.state === 'dead');
-  if (calm && tide.phase !== 'low' && tide.phase !== 'ebb') enterPhase(state, tide, 'ebb');
-  if (!calm || tide.phase !== 'low') tide.t += dt;
-  let first = false;
-  if (tide.t >= tide.dur) {
-    enterPhase(state, tide, TD_NEXT[tide.phase]);
-    first = true;
+  tide.t += dt;
+  // 밀물과 썰물은 시간표가 돌아서라고 할 때까지 머문다. 그 사이의 셋(빠짐 · 예고 · 물마루)은 제 길이대로 흐른다
+  let turn = tide.t >= tide.dur;
+  if (tide.phase === 'high' || tide.phase === 'low') {
+    const want = tideWant(state);
+    turn = want.phase !== tide.phase;
+    tide.dur = tide.t + (turn ? 0 : want.left);
   }
+  if (turn) enterPhase(state, tide, TD_NEXT[tide.phase]);
+  const first = turn;
   tide.level = tideLevel(tide.phase, clamp(tide.t / tide.dur, 0, 1));
   if (tide.phase === 'wave') sweep(state, tide, first);
   wadeAll(state, tide);
   if (state.phase !== 'playing') return;
   washLine(state, tide, dt);
   floatPeople(state, tide, dt);
-  floatPickups(state, tide, dt);
   touchShells(state, tide);
   driftJars(state, tide, dt);
 }
@@ -72,10 +99,10 @@ export function updateTide(state, dt) {
 function enterPhase(state, tide, phase) {
   tide.phase = phase;
   tide.t = 0;
-  tide.dur = TIDE[phase];
+  tide.dur = TIDE[phase] ?? tideWant(state).left;
   if (phase === 'warn') {
     tide.n += 1;
-    tide.hit = false;
+    tide.rode = false;
     tide.washAt = 0;
     tide.caught = 0;
   }
@@ -88,7 +115,10 @@ function enterPhase(state, tide, phase) {
     if (pearls) emit(state, 'tideHaul', { count: tide.caught, pearls, coins: pearls * TIDE.pearl });
   }
   if (phase === 'wave') tide.jars.length = 0;
-  if (phase === 'high' && state.phase === 'playing') bringJars(state, tide);
+  if (phase === 'high' && state.phase === 'playing') {
+    bringJars(state, tide);
+    castAway(state, SAIL.castaway.groups);
+  }
   if (phase === 'low') {
     for (const shell of tide.shells) shell.open = false;
     strandBoss(state);
@@ -148,12 +178,13 @@ function sweep(state, tide, first) {
   }
   if (state.phase !== 'playing') return;
   const { player } = state;
-  if (!tide.hit && caught(player.x, player.y) && hurtPlayer(state, 'tide')) {
-    tide.hit = true;
-    state.stats.tide.hits += 1;
-    emit(state, 'tideHit', { x: player.x, y: player.y });
+  // 물마루가 나를 배에 태워 밀어 준다: 한동안 더 빠르다
+  if (!tide.rode && caught(player.x, player.y)) {
+    tide.rode = true;
+    state.sail.surf = SAIL.surf;
+    emit(state, 'tideRide', { x: player.x, y: player.y });
   }
-  if (tide.t < tide.washAt) return;
+  if (tide.t < tide.washAt || atSea(state)) return;
   tide.washAt = tide.t + TD_WASH;
   const index = state.line.findIndex(villager => villager.named !== 'nuri' && !villager.joining && tideHeight(villager.x, villager.y) < tide.level - TIDE.shallow);
   if (index >= 0) dropFrom(state, index, 'tide');
@@ -164,14 +195,14 @@ function wadeAll(state, tide) {
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
     enemy.wet = deep && tideHeight(enemy.x, enemy.y) < tide.level - TIDE.shallow;
-    enemy.wade = !enemy.wet || enemy.midboss || TD_FLY.has(enemy.kind) ? 1 : TD_SWIM.has(enemy.kind) ? TIDE.swim : TIDE.mob;
+    enemy.wade = !enemy.wet || enemy.midboss || TD_FLY.has(enemy.kind) ? 1 : tdSwims(enemy) ? TIDE.swim : TIDE.mob;
   }
 }
 
 // 물속에 오래 서 있으면 줄 끝 사람부터 떠내려간다(다시 닿으면 돌아온다)
 function washLine(state, tide, dt) {
   const tail = state.line[state.line.length - 1];
-  if (!tail || tail.named === 'nuri' || state.cards.gifts.song || !wetAt(state, tail.x, tail.y)) {
+  if (atSea(state) || !tail || tail.named === 'nuri' || !wetAt(state, tail.x, tail.y)) {
     tide.soak = 0;
     return;
   }
@@ -193,17 +224,6 @@ function floatPeople(state, tide, dt) {
     towardLand(villager.x, villager.y, tdDir);
     villager.x += tdDir.x * TIDE.float * 0.5 * dt;
     villager.y += tdDir.y * TIDE.float * 0.5 * dt;
-  }
-}
-
-// 물에 뜬 빛 방울과 물건은 가까운 뭍으로 밀려온다: 바다가 잡은 몫도 내 것이다
-function floatPickups(state, tide, dt) {
-  if (tide.level <= TIDE.warnLevel) return;
-  for (const pickup of state.pickups) {
-    if (pickup.fly || tideHeight(pickup.x, pickup.y) >= Math.min(1, tide.level)) continue;
-    towardLand(pickup.x, pickup.y, tdDir);
-    pickup.x += tdDir.x * TIDE.float * dt;
-    pickup.y += tdDir.y * TIDE.float * dt;
   }
 }
 
@@ -235,42 +255,33 @@ function seaLoot(state, drops, at) {
   return { drop: kind, coins: kind === 'pearl' ? TIDE.pearl : 0 };
 }
 
-// 물이 다 찼다: 내가 있는 섬의 세 쪽 물 위에 항아리가 하나씩 떠 있다가 밀려온다
+// 물이 다 찼다: 내 둘레의 물 위에 항아리가 띄엄띄엄 떠서 천천히 흘러간다
 function bringJars(state, tide) {
-  const { player, rng } = state;
-  const { count, from } = TIDE.jars;
-  let isle = SHORE_ISLES[0];
-  for (const item of SHORE_ISLES) if (isleEdge(item, player.x, player.y) < isleEdge(isle, player.x, player.y)) isle = item;
+  const { player, rng, world } = state;
+  const { count, from, speed } = TIDE.jars;
   const base = rng.range(0, TAU);
   tide.jars.length = 0;
-  // 세 쪽에 하나씩. 둑길 위나 맵 밖이면 조금씩 돌려 가며 다시 고른다
-  for (let tries = 0; tries < 40 && tide.jars.length < count; tries++) {
+  for (let tries = 0; tries < 60 && tide.jars.length < count; tries++) {
     const a = base + (tide.jars.length * TAU) / count + tries * 0.37 + rng.range(-0.3, 0.3);
-    const far = rng.range(from[0], from[1]);
-    let r = Math.min(isle.rx, isle.ry);
-    while (r < 700 && isleEdge(isle, isle.x + Math.cos(a) * r, isle.y + Math.sin(a) * r) < far) r += 8;
-    const x = isle.x + Math.cos(a) * r;
-    const y = isle.y + Math.sin(a) * r;
-    if (landEdge(x, y) < far * 0.6 || x < 24 || y < 40 || x > state.world.width - 24 || y > state.world.height - 24) continue;
-    if (tide.jars.some(jar => dist2(jar.x, jar.y, x, y) < 130 * 130)) continue;
-    tide.jars.push({ id: tide.n * 10 + tide.jars.length, x, y, tx: isle.x, ty: isle.y, rest: false }); // 그 섬 쪽으로 밀려가다 물가에서 멎는다
+    const r = rng.range(from[0], from[1]);
+    const x = player.x + Math.cos(a) * r;
+    const y = player.y + Math.sin(a) * r;
+    if (x < 60 || y < 90 || x > world.width - 60 || y > world.height - 60 || landEdge(x, y) < 46) continue;
+    if (tide.jars.some(jar => dist2(jar.x, jar.y, x, y) < 150 * 150)) continue;
+    const way = rng.range(0, TAU);
+    tide.jars.push({ id: tide.n * 10 + tide.jars.length, x, y, vx: Math.cos(way) * speed, vy: Math.sin(way) * speed });
   }
 }
 
 function driftJars(state, tide, dt) {
   const { player } = state;
-  const reach = (TIDE.jars.r + PLAYER.radius) ** 2;
+  const reach = ((atSea(state) ? SAIL.scoop * 0.8 : TIDE.jars.r) + PLAYER.radius) ** 2;
   for (let i = tide.jars.length - 1; i >= 0; i--) {
     const jar = tide.jars[i];
-    if (!jar.rest) {
-      const dx = jar.tx - jar.x;
-      const dy = jar.ty - jar.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 1 || landEdge(jar.x, jar.y) <= 9 || tide.phase === 'low') jar.rest = true;
-      else {
-        jar.x += (dx / d) * TIDE.jars.speed * dt;
-        jar.y += (dy / d) * TIDE.jars.speed * dt;
-      }
+    // 물가 앞에서는 멎는다. 물이 빠지면 그 자리에 얹힌다
+    if (tide.level > 0.6 && landEdge(jar.x + jar.vx * 2, jar.y + jar.vy * 2) > 24) {
+      jar.x += jar.vx * dt;
+      jar.y += jar.vy * dt;
     }
     if (dist2(jar.x, jar.y, player.x, player.y) > reach) continue;
     tide.jars.splice(i, 1);
@@ -279,9 +290,9 @@ function driftJars(state, tide, dt) {
   }
 }
 
-// 화면이 읽는 물때: left = 이 때가 끝날 때까지(초), k = 0~1
+// 화면이 읽는 물때: left = 이 때가 끝날 때까지(초. 보스가 붙잡고 있으면 null), k = 0~1
 export function tideHud(state) {
   const { tide } = state;
   if (!tide) return null;
-  return { phase: tide.phase, left: Math.max(0, tide.dur - tide.t), k: clamp(tide.t / tide.dur, 0, 1), n: tide.n, wet: wetAt(state, state.player.x, state.player.y), pearls: state.stats.tide.pearls };
+  return { phase: tide.phase, left: Number.isFinite(tide.dur) ? Math.max(0, tide.dur - tide.t) : null, k: Number.isFinite(tide.dur) ? clamp(tide.t / tide.dur, 0, 1) : 0, n: tide.n, wet: wetAt(state, state.player.x, state.player.y), pearls: state.stats.tide.pearls };
 }

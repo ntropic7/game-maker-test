@@ -40,6 +40,8 @@ import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
 import { setupTide, tideHud, updateTide } from './tide.js';
+import { setupSail } from './sail.js';
+import { boardPeople, castAway, updateRam } from './sailRam.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -49,6 +51,8 @@ export function startNight(options = {}) {
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
   setupNight(state);
   setupTide(state); // v0.33 갯마을의 물때
+  setupSail(state); // v0.34 갯마을은 배에 탄 채로 시작한다. 가까운 물에 세 무리가 떠 있다
+  if (state.sail) castAway(state, 3, 130, 330);
   setupNightEvent(state);
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
@@ -108,6 +112,7 @@ export function stepNight(state, dt, input = ZERO) {
   if (state.thread) updateThread(state, scaled);
   updateLine(state, scaled);
   if (state.phase === 'playing') tryJoin(state);
+  boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다
   updateLost(state, scaled);
   updateDirector(state, scaled);
   updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
@@ -116,6 +121,7 @@ export function stepNight(state, dt, input = ZERO) {
   updateTutorial(state, scaled);
   updateFirstNightTips(state);
   updateEnemies(state, scaled);
+  updateRam(state); // v0.34 뱃머리로 들이받기
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   updateBoss(state, scaled);
   updateMoves(state, dt); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)

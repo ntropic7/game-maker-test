@@ -97,6 +97,8 @@ const SOUND = {
   clamFire: 'clamFire',
   jellyDive: 'jellyDive',
   tideHit: 'tideHit',
+  boatHop: 'jellyDive', // 시험판: 배에 오르내릴 때 첨벙
+  ram: 'impact', // 시험판: 뱃머리로 들이받을 때
   tideSweep: 'tideSweep',
   tideHaul: 'tideHaul',
   tideBoss: 'tideBoss',

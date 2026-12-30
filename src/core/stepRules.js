@@ -5,17 +5,20 @@
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
 // v0.32 단계마다 새 몹과 패널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
-// 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
-import { STEP_WIND, STEP_STAR, STEP_DIM, ENEMIES } from './config.js';
+// v0.34 갯마을에서는 같은 규칙이 배에 걸린다: 돌풍은 배를 밀고(sail.sailMove. 등지면 빠르고 맞받으면 느리다), 바다에 떨어진 별은 물결을 일으켜 배를 민다(splashShip)
+// 사건: starSplash { x, y, r } · windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
+import { STEP_WIND, STEP_STAR, STEP_DIM, ENEMIES, SAIL } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
-import { stepInfo, deepScale } from './difficulty.js';
-import { addHazard, hpCurveScale } from './enemies.js';
+import { stepInfo } from './difficulty.js';
+import { addHazard, mothUnit } from './enemies.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { addPickup } from './loot.js';
 import { spawnStarbug, updatePacks } from './stepPacks.js';
 import { nightNominal } from './director.js';
 import { hatchEggs, updateBossFires } from './stepBoss.js';
+import { atSea } from './sail.js';
+import { tideHeight } from './tideField.js';
 
 const stepNear = [];
 
@@ -66,8 +69,10 @@ function updateWind(state, run, dt) {
   const wx = wind.dx * wind.k * dt;
   const wy = wind.dy * wind.k * dt;
   const { player, world } = state;
-  player.x = clamp(player.x + wx * spec.player, 20, world.width - 20);
-  player.y = clamp(player.y + wy * spec.player, 30, world.height - 16);
+  if (!atSea(state)) {
+    player.x = clamp(player.x + wx * spec.player, 20, world.width - 20);
+    player.y = clamp(player.y + wy * spec.player, 30, world.height - 16);
+  }
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.midboss || enemy.practice || enemy.flare) continue;
     const push = enemy.kind === 'moth' && !enemy.elite ? spec.moth : spec.heavy;
@@ -78,8 +83,7 @@ function updateWind(state, run, dt) {
 
 function starsSparse(state) {
   const { midboss } = state.director;
-  if ((midboss && !midboss.dead) || (state.boss && state.boss.state !== 'dead')) return true;
-  return Boolean(state.tide && state.tide.phase !== 'low' && state.tide.phase !== 'ebb');
+  return Boolean((midboss && !midboss.dead) || (state.boss && state.boss.state !== 'dead'));
 }
 // ── 별똥별: 빨간 원(예고) → 떨어진다. 원 안의 적은 크게 다치고 빛 조각이 남는다. 나를 노리는 것 하나 + 둘레에 몇 개
 function updateStars(state, run) {
@@ -88,7 +92,7 @@ function updateStars(state, run) {
   if (state.t >= run.next && state.phase === 'playing') {
     run.next = state.t + state.rng.range(spec.gap[0], spec.gap[1]);
     const { player, world } = state;
-    // v0.33 보스와 싸우는 동안, 갯마을에서 섬으로 뛰는 동안과 물이 차 섬에 갇힌 동안에는 하나씩만 떨어진다(피할 자리가 좁다)
+    // v0.33 보스와 싸우는 동안에는 하나씩만 떨어진다(피할 자리가 좁다)
     const count = starsSparse(state) ? 1 : spec.count[Math.min(spec.count.length, state.act || 1) - 1];
     for (let i = 0; i < count; i++) {
       const a = state.rng.range(0, Math.PI * 2);
@@ -180,8 +184,7 @@ function pickPiece(state, piece) {
 }
 // 별이 터지는 자리 둘레의 적을 다치게 한다(power = 지금 나방 체력의 몇 배). 쓰러뜨린 수를 돌려준다
 function starBlast(state, x, y, r, power) {
-  const moth = ENEMIES.moth;
-  const unit = (moth.hp + Math.floor(state.t / 90) * (moth.hpGrowthPer90s || 0)) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
+  const unit = mothUnit(state);
   let kills = 0;
   for (const enemy of state.grid.query(x, y, r + 60, stepNear)) {
     if (enemy.dead || enemy.practice || dist2(enemy.x, enemy.y, x, y) > (r + enemy.radius * 0.6) ** 2) continue;
@@ -201,6 +204,20 @@ function starLand(state, x, y, small = false) {
     addPickup(state, 'mote', clamp(x + Math.cos(a) * 20, 16, state.world.width - 16), clamp(y + Math.sin(a) * 14, 24, state.world.height - 16), spec.light);
   }
   emit(state, 'starHit', { x, y, r, kills });
+  splashShip(state, x, y, small ? 0.6 : 1);
+}
+// v0.34 별이 바다에 떨어지면 물결이 둥글게 번져 배를 민다. 등 뒤에 떨어지면 그 물결을 타고 더 빨리 간다
+function splashShip(state, x, y, k) {
+  const { sail, tide, player } = state;
+  if (!atSea(state) || tideHeight(x, y) >= tide.level) return;
+  const { r, push, surf } = SAIL.splash;
+  const d = Math.sqrt(dist2(player.x, player.y, x, y)) || 1;
+  const near = clamp(1.25 - d / r, 0, 1) * k;
+  emit(state, 'starSplash', { x, y, r: r * k });
+  if (!near) return;
+  player.vx += ((player.x - x) / d) * push * near;
+  player.vy += ((player.y - y) / d) * push * near;
+  sail.surf = Math.max(sail.surf, surf * near);
 }
 
 // ── 꺼져 가는 등대: 저절로 준다. 바닥(floor) 아래로는 저절로 꺼지지 않는다(갉는 벌레만 끌 수 있다)
