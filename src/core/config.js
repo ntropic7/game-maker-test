@@ -1512,7 +1512,9 @@ export const META = Object.freeze({
   // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
   // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
   // v0.32 값: 무기 하나를 ★5까지 900 → 5,400. refund = v0.27까지의 옛 값(없어진 무기의 ★을 돌려줄 때만 쓴다)
-  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
+  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
+    // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
+    hit: 1.15, size: 1.15, pace: 0.88 }),
 });
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.

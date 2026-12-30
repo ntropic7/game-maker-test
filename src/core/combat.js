@@ -94,7 +94,7 @@ export function updateFiring(state, dt) {
   if (state.stats.exp && overdriveOn(state)) state.stats.exp.overdriveTime = (state.stats.exp.overdriveTime || 0) + dt;
   // v0.27 빛기둥(빛탄 둘째 진화): 등대처럼 도는 빛줄기(evoForms.js). 부챗살은 접고 가장 가까운 적만 가는 빛탄(shots단계)으로 막는다
   const sweeping = isFormB(state, 'split');
-  if (sweeping) sweepPillar(state, dt);
+  if (sweeping && !state.draft) sweepPillar(state, dt); // v0.36 줍는 판의 진화는 섬광포다(armory.js)
   player.fireCd -= dt;
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)

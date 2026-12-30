@@ -1972,7 +1972,9 @@ const META = Object.freeze({
   // 전설은 × legendScale. ★마다 그 무기 기본 피해 +perStarDamage, 빛을 머금었을 때 더하는 몫 +perStarInfusion(★5면 머금기 1.35 → 1.56).
   // 저장 profile.meta.forge[char][weaponId] = ★(save.js), 판 안 state.meta.forge = { [weaponId]: ★ }(meta.applyMeta). 배율 적용은 Core-W(items.forgeStar).
   // v0.32 값: 무기 하나를 ★5까지 900 → 5,400. refund = v0.27까지의 옛 값(없어진 무기의 ★을 돌려줄 때만 쓴다)
-  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5 }),
+  forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
+    // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
+    hit: 1.15, size: 1.15, pace: 0.88 }),
 });
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.
@@ -2195,24 +2197,24 @@ const KIT_ELEMENT_MAX = 3;
 
 // 단계별 수치. 배열은 [1, 2, 3, 4, 5]단계. 카드 글은 이 수치에서 바로 만든다(kitLine): 글과 수치가 어긋날 수 없다
 const TOOL_SPEC = Object.freeze({
-  // 파리채: 가까운 적 쪽 바닥을 크게 내리친다. 3단계부터 앞뒤로 두 번
-  swatter: Object.freeze({ damage: [26, 34, 40, 52, 68], every: [1.5, 1.4, 1.35, 1.2, 1.05], radius: [60, 66, 72, 80, 90], swings: [1, 1, 2, 2, 2], reach: 76, look: 190, windup: 0.13, gap: 0.24, push: 230 }),
-  // 모기향: 둘레 연기 안에 든 적이 계속 다치고 조금 느려진다
-  coil: Object.freeze({ damage: [9, 12, 15, 20, 24], radius: [78, 88, 100, 112, 128], tick: 0.4, slow: 0.86 }),
-  // 분무기: 걷는 반대쪽으로 뿌린다(도망칠 때 뒤따라오는 적이 맞는다)
-  spray: Object.freeze({ damage: [9, 12, 15, 19, 24], range: [150, 166, 182, 202, 224], half: [0.42, 0.46, 0.5, 0.55, 0.62], on: [1.1, 1.2, 1.35, 1.5, 1.7], every: [2.2, 2.1, 2.05, 2, 1.9], tick: 0.14, push: 26, turn: 7 }),
-  // 팽이: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
+  // 대검: 가까운 적 쪽을 크게 벤다(half = 부채의 반각). 3단계부터 앞뒤로 두 번
+  swatter: Object.freeze({ damage: [30, 38, 44, 56, 74], every: [1.5, 1.4, 1.35, 1.2, 1.05], radius: [112, 120, 128, 140, 156], half: 1.08, swings: [1, 1, 2, 2, 2], look: 190, windup: 0.15, gap: 0.26, push: 250 }),
+  // 수호진: 발밑의 진이 tick초마다 한 번씩 크게 울린다. 안에 든 적은 다치고 조금 느려진다
+  coil: Object.freeze({ damage: [19, 26, 33, 43, 52], radius: [80, 90, 102, 114, 130], tick: 0.8, push: 46, slow: 0.86 }),
+  // 파동: 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고(half → half × grow) 닿은 적을 밀어낸다
+  spray: Object.freeze({ damage: [30, 38, 46, 56, 70], count: [1, 1, 2, 2, 3], every: [1.35, 1.3, 1.3, 1.25, 1.15], range: [240, 255, 272, 295, 320], half: [40, 44, 48, 54, 62], grow: 1.5, speed: 440, gap: 0.16, fan: 0.26, push: 200, look: 270 }),
+  // 톱날: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
   top: Object.freeze({ damage: [40, 49, 60, 74, 92], count: [1, 2, 2, 3, 4], speed: [300, 315, 330, 345, 360], r: 21, again: 0.3, plough: 0.24, seek: 0.3, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
-  // 부메랑: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
+  // 수리검: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
   boomerang: Object.freeze({ damage: [22, 27, 33, 41, 52], count: [1, 1, 2, 2, 3], every: [1.9, 1.8, 1.8, 1.6, 1.5], far: [210, 225, 240, 255, 275], r: [15, 16, 17, 19, 22], speed: 330, look: 320, again: 0.3, knock: 4 }),
-  // 굴렁쇠: 걷는 쪽으로 굴러가며 모두 뚫는다
+  // 칼바퀴: 걷는 쪽으로 굴러가며 모두 뚫는다
   hoop: Object.freeze({ damage: [36, 45, 51, 60, 73], count: [1, 1, 2, 2, 3], every: [1.7, 1.6, 1.65, 1.6, 1.55], r: [26, 30, 32, 36, 42], life: [1.4, 1.5, 1.6, 1.8, 2], speed: 265, fan: 0.42, push: 150 }),
-  // 쇠공: 줄에 매달려 끌려온다. 빨리 휘두를수록 아프다. 줄에 닿은 적도 chain배로 다친다
+  // 철퇴: 줄에 매달려 끌려온다. 빨리 휘두를수록 아프다. 줄에 닿은 적도 chain배로 다친다
   flail: Object.freeze({ damage: [98, 127, 164, 211, 273], len: [104, 114, 124, 136, 150], r: [22, 25, 28, 32, 38], again: 0.28, slowAt: 80, fastAt: 330, minScale: 0.55, maxScale: 1.6, push: 190, chain: 0.4, chainR: 9 }),
-  // 징: 울릴 때마다 소리가 퍼지며 밀어낸다. 3단계부터 두 번 울린다
+  // 포효: 울부짖을 때마다 소리가 퍼지며 밀어낸다. 3단계부터 두 번 울린다
   gong: Object.freeze({ damage: [21, 27, 33, 42, 54], radius: [118, 132, 146, 164, 188], every: [2.7, 2.6, 2.5, 2.3, 2.1], rings: [1, 1, 2, 2, 2], speed: 400, second: 0.32, secondScale: 0.6, band: 22, push: 290 }),
-  // 비눗방울: 둥둥 떠가다 닿은 적을 hold초 가둔 뒤 터진다. 터질 때 둘레(pop)도 함께 맞는다
-  bubble: Object.freeze({ damage: [14, 16, 18, 21, 25], count: [2, 3, 3, 4, 5], every: [1.7, 1.6, 1.5, 1.4, 1.3], r: [17, 19, 21, 23, 26], pop: [44, 47, 51, 55, 60], speed: 118, life: 3.4, look: 330, turn: 2.6, hold: 0.42, push: 120 }),
+  // 중력구: 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레(pop × pull배)의 적을 hold초 동안 끌어당긴 뒤 터진다
+  bubble: Object.freeze({ damage: [26, 30, 35, 41, 49], count: [1, 2, 2, 3, 3], every: [1.9, 1.85, 1.7, 1.65, 1.5], r: [17, 19, 21, 23, 26], pop: [54, 58, 62, 67, 73], speed: 190, life: 2.2, look: 330, turn: 3.2, hold: 0.5, pull: 1.6, force: 260, push: 150 }),
   // 지뢰: 걸을 때 발밑에 놓는다
   landmine: Object.freeze({ damage: [30, 38, 48, 61, 78], radius: [60, 68, 76, 86, 98], every: [1.35, 1.25, 1.15, 1.05, 0.95], max: [6, 8, 10, 12, 14], arm: 0.4, trigger: 24, spacing: 34, push: 130, walk: 60 }),
   // ── v0.31 캐릭터마다 따로 나오는 무기(charTools.js) ──
@@ -2301,58 +2303,61 @@ const KIT_SPLIT_PIERCE = Object.freeze([0, 0, 1, 1, 2]); // 탄환 · 포탑 단
 // 반딧불은 첫 무기로 골라도 할 일을 하게 1단계부터 넷, 한 번씩 꿰뚫는다(v0.28 판만. 나머지 수치는 PIO_WEAPONS.firefly)
 const KIT_FIREFLY = Object.freeze({ ...PIO_WEAPONS.firefly, count: Object.freeze([4, 5, 5, 6, 7]), pierce: Object.freeze([1, 1, 2, 2, 3]), interval: Object.freeze([1.3, 1.2, 1.15, 1.1, 1]), damage: Object.freeze([14, 15, 17, 19, 21]), boss: 0.45 });
 
-// v0.31 진화한 무기의 움직임 수치(evoTools.js). 피해는 5단계 수치 × hit.
-// 오너 테스트 #10 "아직도 그 무기에 속성만 입힌 것 같다. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼" → 진화하면 아예 다른 것이 된다. 바탕 무기의 코드는 하나도 쓰지 않는다.
+// 진화한 무기의 움직임 수치(evoTools.js · armory.js · charTools.js). 피해는 5단계 수치 × hit.
+// v0.31 오너 테스트 #10 "그 무기에 속성만 입힌 것 같다" → 진화하면 아예 다른 것이 된다. 바탕 무기의 코드는 하나도 쓰지 않는다.
+// v0.36 오너 테스트 #13 "쾌감있는 무기가 저격나가고 창형태로되는거 말곤 진화해도 멋도맛도없다" → 모두 겨누기(windup) → 크고 드문 한 방 → 뒤끝의 셋을 갖는다.
 const EVO_SPEC = Object.freeze({
-  // 거인의 손: 떼가 모인 곳 양옆에서 손바닥 둘이 마주친다. squeeze = 가운데로 모이는 힘
-  swatter: Object.freeze({ every: 1.5, look: 250, rx: 150, ry: 92, windup: 0.34, stun: 0.4, squeeze: 300, toss: 34, hit: 1.35, boss: 1.4 }),
-  // 비룡: 떼 사이를 누비고 다닌다. seg = 몸 마디 수, step = 마디 사이 틱, every초마다 breath초 동안 불을 뿜는다
-  coil: Object.freeze({ seg: 11, step: 4, speed: 330, turn: 3.7, look: 260, leash: 300, r: 23, again: 0.32, hit: 1.2, every: 3, breath: 0.85, range: 230, half: 0.4, tick: 0.15, breathHit: 0.7 }),
-  // 소독차: 화면을 가로질러 달리며 치고, 지나간 길에 안개를 남긴다
-  spray: Object.freeze({ every: 3.2, look: 260, run: 680, speed: 440, r: 42, hit: 4.2, push: 320, step: 48, fogR: 60, fog: 2.6, tick: 0.3, fogHit: 0.62, slow: 0.7 }),
-  // 토네이도: 떼를 쫓아다니며 pull 안을 빨아들이고, core에 든 적을 띄워 돌린다
-  top: Object.freeze({ speed: 160, look: 340, core: 62, pull: 142, force: 165, spin: 210, tick: 0.25, hit: 0.24, toss: 58, boss: 2.2 }),
-  // 초승달: 커다란 초승달 하나가 far까지 갔다가 돌아온다
-  boomerang: Object.freeze({ every: 1.85, look: 330, r: 58, far: 420, out: 0.6, hit: 1.6, push: 170 }),
-  // 훌라후프: 내 둘레에서 min ↔ max로 커졌다 작아진다
-  hoop: Object.freeze({ min: 62, max: 206, breath: 2.3, band: 24, again: 0.42, hit: 0.68, push: 250, spin: 4.4 }),
-  // 도깨비방망이: 떼를 내리친다. 잡은 적은 빛을 bonus배로 떨어뜨린다
-  flail: Object.freeze({ every: 1.2, look: 215, r: 108, windup: 0.27, stun: 0.3, push: 230, hit: 0.52, toss: 26, bonus: 2, boss: 1.6 }),
-  // 범종: 종소리가 화면 끝까지 퍼진다. 맞은 적은 잠깐 멈춘다
-  gong: Object.freeze({ every: 3.4, windup: 0.24, radius: 430, speed: 620, stun: 0.55, push: 300, hit: 2.4 }),
-  // 고래: 떼 아래에서 솟아올라 leap만큼 날아 다시 떨어진다. 두 번 때린다
-  bubble: Object.freeze({ every: 2.8, look: 300, warn: 0.38, r: 116, air: 0.95, leap: 215, high: 128, r2: 100, stun: 0.5, toss: 92, hit: 6.8, hit2: 4.6, boss: 1.35 }),
+  // 일섬: 떼를 가로질러 금이 간다(windup) → 한 칼에 모두 멈춘다(hit) → gap초 뒤 그 줄이 통째로 터진다(hit2)
+  swatter: Object.freeze({ every: 1.8, look: 270, len: 660, half: 46, windup: 0.4, gap: 0.28, stun: 0.5, push: 280, toss: 48, hit: 0.8, hit2: 2, boss: 1.5 }),
+  // 용: 떼 사이를 누비고 다닌다. seg = 몸 마디 수, step = 마디 사이 틱, every초마다 breath초 동안 숨결을 뿜는다
+  coil: Object.freeze({ seg: 13, step: 4, speed: 340, turn: 3.7, look: 270, leash: 310, r: 28, again: 0.32, hit: 0.6, every: 2.8, breath: 0.95, range: 262, half: 0.36, tick: 0.15, breathHit: 0.38 }),
+  // 해일: 내 뒤(back)에서 일어나 떼를 쓸고 간다. 앞줄은 가운데가 앞서고 끝은 lag만큼 뒤처진다. carry = 물결에 실려 가는 몫, crests = 물마루 수
+  spray: Object.freeze({ every: 3, look: 300, back: 170, run: 860, speed: 600, half: 165, lag: 58, band: 46, crests: 2, gap: 130, carry: 0.5, push: 420, toss: 26, hit: 2, hit2: 1.3, boss: 1.3 }),
+  // 태풍: 떼를 쫓아다니며 pull 안을 빨아들이고, core에 든 적을 띄워 돌린다
+  top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 2.2 }),
+  // 월광: 커다란 초승달 칼날 하나가 far까지 갔다가 돌아온다
+  boomerang: Object.freeze({ every: 1.85, look: 340, r: 74, far: 430, out: 0.6, hit: 1.6, push: 200 }),
+  // 천검: 칼 swords자루가 내 둘레에서 min ↔ max로 커졌다 작아진다. 가장 커진 순간 thrust만큼 사방으로 뻗는다
+  hoop: Object.freeze({ swords: 12, min: 62, max: 172, breath: 2.4, band: 26, again: 0.42, hit: 0.6, push: 230, spin: 3.2, thrust: 116, thrustFor: 0.24, thrustHit: 1.6, boss: 1.3 }),
+  // 천벌: 하늘에서 거대한 망치가 떨어진다. 잡은 적은 빛을 bonus배로 떨어뜨린다. second초 뒤 땅울림(r2 · hit2)이 한 번 더
+  flail: Object.freeze({ every: 1.9, look: 230, r: 130, windup: 0.46, stun: 0.5, push: 320, hit: 0.9, toss: 48, bonus: 2, second: 0.16, r2: 200, hit2: 0.35, boss: 1.6 }),
+  // 백호: 울부짖는 소리에 화면 안의 적이 모두 멈추고(stun), 큰 발톱 claws번이 떼를 할퀸다
+  gong: Object.freeze({ every: 3.3, windup: 0.42, radius: 430, speed: 760, stun: 0.75, push: 240, hit: 1.1, claws: 3, clawLook: 330, clawAt: 0.22, clawGap: 0.17, clawR: 98, clawHit: 2.6, boss: 1.5 }),
+  // 블랙홀: grow초 동안 벌어져 hold초 동안 pull 안을 삼키다가 크게 터진다
+  bubble: Object.freeze({ every: 3, look: 310, grow: 0.28, hold: 1.4, core: 50, pull: 185, force: 260, spin: 180, tick: 0.25, tickHit: 0.6, r: 165, hit: 6, push: 340, toss: 58, stun: 0.3, boss: 1.4 }),
   // 화산: 걷는 길에 생긴다. 적이 near 안에 오거나 hold초가 지나면 터지고, 용암 bombs개가 떨어진다
-  landmine: Object.freeze({ every: 2.1, max: 4, near: 96, arm: 0.5, hold: 4, r: 94, hit: 1.9, push: 240, toss: 52, bombs: 8, span: 1.1, from: 58, to: 176, bombR: 46, bombHit: 0.85, spacing: 90 }),
-  // 불꽃놀이: 폭죽이 떼를 쫓아가 크게 터진다
-  firefly: Object.freeze({ every: 1.05, count: 5, look: 340, speed: 330, turn: 5.6, life: 1.7, r: 60, push: 90, hit: 0.42, boss: 3.8 }),
-  // 해와 달: 커다란 해와 달이 내 둘레를 돈다
-  orbit: Object.freeze({ far: 138, r: 31, spin: 2.7, again: 0.42, push: 330, hit: 2.4 }),
-  // 혜성: 떼를 지나 화면을 가로지르고 불길을 남긴다
-  meteor: Object.freeze({ every: 2.7, look: 280, r: 40, speed: 900, run: 1080, push: 260, hit: 2.6, step: 62, burn: 1.7, burnR: 46, tick: 0.3, burnHit: 0.3 }),
+  landmine: Object.freeze({ every: 2.2, max: 4, near: 100, arm: 0.5, hold: 4, r: 108, hit: 2.4, push: 260, toss: 58, bombs: 9, span: 1, from: 62, to: 184, bombR: 50, bombHit: 0.95, spacing: 90 }),
+  // 신기전: 불화살 count발이 솟았다가(rise초) 떼 spots곳 위로 쏟아진다
+  firefly: Object.freeze({ every: 1.7, count: 14, look: 350, rise: 0.62, gap: 0.04, high: 200, r: 56, spread: 104, spots: 3, push: 110, hit: 0.5, boss: 2.2 }),
+  // 행성: 커다란 행성 둘이 내 둘레를 돌며 밀어 버린다
+  orbit: Object.freeze({ far: 142, r: 42, spin: 2.4, again: 0.42, push: 360, hit: 2.2 }),
+  // 혜성: from만큼 먼 하늘에서 비스듬히 떨어진다. 땅에 가까운 low부터는 지나는 적도 치고, 떨어진 자리가 크게 터진 뒤 불길 burns곳이 남는다
+  meteor: Object.freeze({ every: 2.8, look: 290, from: 620, speed: 980, r: 46, low: 250, push: 280, hit: 1.6, boom: 156, boomHit: 3.6, toss: 60, stun: 0.3, burns: 5, burn: 1.9, burnR: 52, tick: 0.3, burnHit: 0.3, boss: 1.4 }),
   // ── 캐릭터 무기 ──
-  // 해바라기: 발밑에 핀 해바라기가 씨 burst개를 span초 동안 사방으로 뿌린다
-  scatter: Object.freeze({ every: 1.5, look: 300, burst: 34, span: 0.6, speed: 430, far: 330, r: 11, pierce: 3, push: 130, hit: 1.3 }),
-  // 빛의 창: 머리 위에 뜬 창 count개가 차례로 날아간다. 창 하나는 every초 뒤 다시 뜬다
+  // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다
+  split: Object.freeze({ every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 1.5 }),
+  // 초신성: 빛을 charge초 빨아들였다가 r만큼 터진다. 빛살 rays가닥이 rayLen까지 뻗는다
+  scatter: Object.freeze({ every: 2.1, look: 270, charge: 0.42, r: 225, push: 420, stun: 0.35, toss: 44, hit: 3.2, rays: 10, rayLen: 390, rayHalf: 17, rayHit: 1.2, boss: 1.4 }),
+  // 빛의 창: 머리 위에 뜬 창 count개가 차례로 날아간다. 창 하나는 every초 뒤 다시 뜬다(오너가 좋아한 것이라 그대로 둔다)
   snipe: Object.freeze({ count: 5, every: 1.7, gap: 0.2, look: 420, speed: 1150, run: 620, r: 21, push: 200, hit: 1.5, boss: 1.25 }),
-  // 핀볼: 내 둘레 기둥 posts개 사이를 공이 별 모양으로 튕긴다. 기둥에 맞을 때마다 둘레가 터진다
-  pong: Object.freeze({ posts: 5, far: 166, spin: 0.35, speed: 780, r: 24, push: 240, hit: 1.5, boom: 80, boomHit: 1.7, boss: 2.6 }),
-  // 수호신: 커다란 내가 나타나 지팡이를 좌우로 휘두른다
-  twin: Object.freeze({ every: 1.7, look: 250, windup: 0.3, gap: 0.34, swings: 2, r: 205, half: 1.35, push: 330, stun: 0.25, hit: 6, boss: 1.2 }),
+  // 성좌: 내 둘레 별 posts개 사이를 빛이 별 모양으로 달린다. 별에 닿을 때마다 둘레가 터진다
+  pong: Object.freeze({ posts: 5, far: 172, spin: 0.35, speed: 900, r: 26, push: 240, hit: 1.5, boom: 88, boomHit: 1.7, boss: 2.6 }),
+  // 수호신: 거대한 수호신이 나타나 큰 칼을 좌우로 휘두른다
+  twin: Object.freeze({ every: 1.8, look: 250, windup: 0.34, gap: 0.36, swings: 2, r: 215, half: 1.35, push: 340, stun: 0.3, hit: 6, boss: 1.2 }),
   // 오로라: 실 위로 장막이 서고, every초마다 장막을 따라 빛이 달린다(run초). reach = 장막에서 닿는 거리
-  silk: Object.freeze({ every: 1.5, run: 0.5, reach: 62, push: 200, hit: 1 }),
-  // 꽃밭: 꽃 flowers송이가 핀 장판. 적이 near 안에 오면 터지고 regrow초 뒤 다시 핀다. 쓰러진 자리에도 꽃이 핀다(gens번까지)
-  blaze: Object.freeze({ every: 2.2, beds: 2, bed: 84, time: 4.4, flowers: 8, near: 34, r: 50, regrow: 1.3, push: 90, hit: 0.9, gens: 3, grow: 2, sprouts: 12, delay: 0.22, boss: 2.2 }),
-  // 재봉틀: 커다란 바늘이 len 길이를 stabs번 박고, 실을 당겨 pull 안의 적을 한 줄로 조인다
-  needle: Object.freeze({ every: 2.1, look: 270, len: 380, stabs: 11, gap: 0.05, r: 48, toss: 30, pull: 84, stun: 0.5, hit: 1.5, pullHit: 2.6, boss: 2.2 }),
-  // 실뜨기: 별 모양으로 실 nodes가닥을 걸고 한꺼번에 조인다
-  lasso: Object.freeze({ every: 2.5, look: 280, r: 165, nodes: 7, weave: 0.42, tight: 0.36, to: 52, stun: 0.6, toss: 40, push: 200, lineHit: 0.5, hit: 2.4, boss: 1.4 }),
+  silk: Object.freeze({ every: 1.5, run: 0.5, reach: 66, push: 200, hit: 1 }),
+  // 연꽃: 떼 beds곳 밑에서 큰 연꽃이 open초 동안 피며 적을 모으고(drag) 터진다. 꽃잎 petals장이 petalFar까지 날아가고, 자리는 time초 동안 탄다
+  blaze: Object.freeze({ every: 2.3, beds: 2, r: 112, open: 0.5, drag: 130, stun: 0.3, toss: 56, push: 240, hit: 5, petals: 8, petalFar: 190, petalR: 26, petalFor: 0.34, petalHit: 1.6, time: 2.2, boss: 2 }),
+  // 만천화우: 침 drops개가 span초 동안 떼 위로 쏟아지고, after초 뒤 박힌 침이 한꺼번에 터진다
+  needle: Object.freeze({ every: 2.3, look: 280, r: 140, drops: 32, span: 0.85, dropR: 40, hit: 1.3, after: 0.24, burstHit: 4.4, stun: 0.5, toss: 42, push: 170, boss: 2.2 }),
+  // 천라지망: 하늘에서 그물이 덮여 실 nodes가닥이 걸리고 한꺼번에 조인다
+  lasso: Object.freeze({ every: 2.5, look: 280, r: 172, nodes: 7, weave: 0.42, tight: 0.36, to: 52, stun: 0.6, toss: 44, push: 220, lineHit: 0.5, hit: 2.6, boss: 1.4 }),
   // 봉황: dive초 동안 떼를 스치듯 내려왔다 올라간다. 깃털 feathers개가 떨어져 터진다
-  kite: Object.freeze({ every: 2.5, look: 290, wide: 640, rise: 230, dive: 0.95, r: 86, push: 220, hit: 5, feathers: 9, featherR: 50, featherHit: 1.5, boss: 2 }),
-  // 초가집: 하늘에서 떨어져 깔아뭉개고, second초 뒤 한 번 더 튄다
-  anvil: Object.freeze({ every: 2.5, look: 270, warn: 0.42, r: 132, push: 280, stun: 0.7, toss: 46, hit: 3, second: 0.32, r2: 178, hit2: 1.2 }),
+  kite: Object.freeze({ every: 2.5, look: 290, wide: 660, rise: 230, dive: 0.95, r: 94, push: 230, hit: 5, feathers: 9, featherR: 54, featherHit: 1.5, boss: 2 }),
+  // 태산: 하늘에서 산이 떨어져 깔아뭉개고, second초 뒤 땅이 한 번 더 뒤집힌다
+  anvil: Object.freeze({ every: 2.6, look: 270, warn: 0.46, r: 142, push: 300, stun: 0.75, toss: 50, hit: 3, second: 0.3, r2: 196, hit2: 1.3 }),
   // 기관차: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
-  cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 620, cars: 5, gap: 48, r: 36, again: 0.2, carHit: 0.8, push: 320, hit: 2, boss: 1.6 }),
+  cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 660, cars: 5, gap: 52, r: 39, again: 0.2, carHit: 0.8, push: 340, hit: 2, boss: 1.6 }),
 });
 
 // v0.33 속성마다 진화한 무기가 움직이는 법도 달라진다: 번개 = 더 자주(every, 늘 돌아다니는 것은 fast), 얼음 = 더 크게(size), 독 = 더 오래(time), 바람 = 더 멀리 · 빠르게(reach).
@@ -2361,26 +2366,27 @@ const EL_MOLD = Object.freeze({
   thunder: Object.freeze({ every: 0.82, fast: 1.2 }), flame: Object.freeze({}), frost: Object.freeze({ size: 1.2 }), venom: Object.freeze({ time: 1.4 }), gust: Object.freeze({ reach: 1.25 }), blast: Object.freeze({}),
 });
 const EVO_MOLD = Object.freeze({
-  swatter: { every: ['every', 'windup'], size: ['rx', 'ry'], time: ['stun'], reach: ['look'] },
+  swatter: { every: ['every', 'windup'], size: ['half'], time: ['stun'], reach: ['len', 'look'] },
   coil: { every: ['again', 'tick', 'every'], size: ['r'], time: ['breath'], reach: ['speed', 'range'] },
-  spray: { every: ['every'], size: ['r', 'fogR'], time: ['fog'], reach: ['speed', 'run'] },
+  spray: { every: ['every'], size: ['half'], time: ['run'], reach: ['speed', 'run'] },
   top: { every: ['tick'], fast: ['speed'], size: ['core'], time: [], reach: ['speed', 'pull', 'force'] },
   boomerang: { every: ['every'], size: ['r'], time: [], reach: ['far', 'look'] },
-  hoop: { every: ['again', 'breath'], size: ['band'], time: [], reach: ['max'] },
-  flail: { every: ['every', 'windup'], size: ['r'], time: ['stun'], reach: ['look'] },
-  gong: { every: ['every'], size: ['radius'], time: ['stun'], reach: ['radius', 'speed'] },
-  bubble: { every: ['every'], size: ['r', 'r2'], time: ['stun'], reach: ['leap', 'look'] },
+  hoop: { every: ['again', 'breath'], size: ['band'], time: [], reach: ['max', 'thrust'] },
+  flail: { every: ['every', 'windup'], size: ['r', 'r2'], time: ['stun'], reach: ['look'] },
+  gong: { every: ['every'], size: ['radius', 'clawR'], time: ['stun'], reach: ['radius', 'speed', 'clawLook'] },
+  bubble: { every: ['every'], size: ['r', 'core'], time: ['hold'], reach: ['pull', 'force', 'look'] },
   landmine: { every: ['every'], size: ['r', 'bombR'], time: ['span'], reach: ['to'] },
-  firefly: { every: ['every'], size: ['r'], time: [], reach: ['speed', 'look'] },
+  firefly: { every: ['every'], size: ['r'], time: [], reach: ['look', 'spread'] },
   orbit: { every: ['again'], size: ['r'], time: [], reach: ['far', 'spin'] },
-  meteor: { every: ['every'], size: ['r', 'burnR'], time: ['burn'], reach: ['speed', 'run'] },
-  scatter: { every: ['every'], size: ['r'], time: [], reach: ['far', 'speed'] },
+  meteor: { every: ['every'], size: ['r', 'boom', 'burnR'], time: ['burn'], reach: ['speed', 'look'] },
+  split: { every: ['every', 'charge'], size: ['half'], time: ['fire'], reach: ['len', 'sweep'] },
+  scatter: { every: ['every', 'charge'], size: ['r', 'rayHalf'], time: ['stun'], reach: ['rayLen'] },
   snipe: { every: ['every', 'gap'], size: ['r'], time: [], reach: ['run', 'speed'] },
   pong: { every: [], fast: ['speed'], size: ['r', 'boom'], time: [], reach: ['far', 'speed'] },
   twin: { every: ['every', 'windup', 'gap'], size: ['r'], time: ['stun'], reach: ['half'] },
   silk: { every: ['every', 'run'], size: ['reach'], time: [], reach: ['reach'] },
-  blaze: { every: ['every', 'regrow'], size: ['bed', 'r'], time: ['time'], reach: ['near'] },
-  needle: { every: ['every', 'gap'], size: ['r', 'pull'], time: ['stun'], reach: ['len'] },
+  blaze: { every: ['every', 'open'], size: ['r', 'petalR'], time: ['time'], reach: ['petalFar', 'drag'] },
+  needle: { every: ['every', 'span'], size: ['r', 'dropR'], time: ['stun'], reach: ['look'] },
   lasso: { every: ['every', 'weave'], size: ['r'], time: ['stun'], reach: ['look'] },
   kite: { every: ['every'], size: ['r', 'featherR'], time: [], reach: ['wide', 'look'] },
   anvil: { every: ['every'], size: ['r', 'r2'], time: ['stun'], reach: ['look'] },
@@ -2504,18 +2510,18 @@ const toolStat = (id, key, label, unit = '', extra = {}) => kitStat(key, label, 
 // 무기 목록. step = 그 단계를 깨면 열린다(0 = 처음부터). what = 처음 얻을 때 카드 한 줄. stats = 단계마다 바뀌는 수치(카드 글이 여기서 나온다)
 const KIT_WEAPONS = Object.freeze([
   // ── 함께 쓰는 무기 13 ──
-  kitW('swatter', '파리채', '가까운 적을 파리채로 내리칩니다', { step: 0, stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '크기'), toolStat('swatter', 'every', '쿨타임', '초')] }),
-  kitW('coil', '모기향', '주변에 모기향 연기를 피웁니다', { step: 0, stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
-  kitW('spray', '분무기', '등 뒤로 벌레약을 뿌립니다', { step: 0, stats: [toolStat('spray', 'damage', '피해'), toolStat('spray', 'range', '거리'), toolStat('spray', 'on', '뿌리는 시간', '초')] }),
-  kitW('top', '팽이', '여기저기 튕기면서 적을 때립니다', { step: 0, stats: [toolStat('top', 'count', '팽이', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
-  kitW('boomerang', '부메랑', '던지면 적을 때리고 돌아옵니다', { step: 0, stats: [toolStat('boomerang', 'count', '부메랑', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
-  kitW('hoop', '굴렁쇠', '걷는 방향으로 굴러가며 적을 뚫습니다', { step: 1, stats: [toolStat('hoop', 'count', '굴렁쇠', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
-  kitW('flail', '쇠공', '쇠공을 끌고 다닙니다. 빠를수록 세집니다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '줄 길이')] }),
-  kitW('gong', '징', '징을 울려 주변 적을 밀어냅니다', { step: 0, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
-  kitW('bubble', '비눗방울', '적을 비눗방울에 가뒀다가 터뜨립니다', { step: 2, stats: [toolStat('bubble', 'count', '비눗방울', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
+  kitW('swatter', '대검', '큰 칼로 앞의 적을 한꺼번에 벱니다', { step: 0, stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '거리'), toolStat('swatter', 'every', '쿨타임', '초')] }),
+  kitW('coil', '수호진', '발밑의 진이 울릴 때마다 주변 적이 다칩니다', { step: 0, stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
+  kitW('spray', '파동', '물결이 밀려가며 적을 밀어냅니다', { step: 0, stats: [toolStat('spray', 'count', '파동', '번'), toolStat('spray', 'damage', '피해'), toolStat('spray', 'half', '크기'), toolStat('spray', 'every', '쿨타임', '초')] }),
+  kitW('top', '톱날', '톱날이 여기저기 튕기며 적을 벱니다', { step: 0, stats: [toolStat('top', 'count', '톱날', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
+  kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { step: 0, stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
+  kitW('hoop', '칼바퀴', '걷는 방향으로 굴러가며 적을 가릅니다', { step: 1, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
+  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { step: 1, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '줄 길이')] }),
+  kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { step: 0, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
+  kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { step: 2, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
   kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { step: 0, stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
-  kitW('firefly', '반딧불', '반딧불이 적을 끝까지 쫓아갑니다', { step: 0, stats: [kitStat('count', '반딧불', KIT_FIREFLY.count, '마리'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
-  kitW('orbit', '회전 등불', '내 주위를 돌면서 적을 때립니다', { step: 0, stats: [kitStat('count', '등불', PIO_WEAPONS.orbit.count, '개'), kitStat('damage', '피해', kitTuned('orbit', PIO_WEAPONS.orbit.damage)), kitStat('hitR', '크기', PIO_WEAPONS.orbit.hitR), kitStat('radius', '거리', PIO_WEAPONS.orbit.radius)] }),
+  kitW('firefly', '추적탄', '적을 끝까지 쫓아가는 탄을 쏩니다', { step: 0, stats: [kitStat('count', '추적탄', KIT_FIREFLY.count, '발'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
+  kitW('orbit', '위성', '내 주위를 돌면서 적을 때립니다', { step: 0, stats: [kitStat('count', '위성', PIO_WEAPONS.orbit.count, '개'), kitStat('damage', '피해', kitTuned('orbit', PIO_WEAPONS.orbit.damage)), kitStat('hitR', '크기', PIO_WEAPONS.orbit.hitR), kitStat('radius', '거리', PIO_WEAPONS.orbit.radius)] }),
   kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { step: 3, stats: [kitStat('count', '운석', PIO_WEAPONS.meteor.count, '개'), kitStat('radius', '폭발 범위', PIO_WEAPONS.meteor.radius), kitStat('interval', '쿨타임', PIO_WEAPONS.meteor.interval, '초')] }),
   // ── 캐릭터 기본 무기(처음부터 갖고 있고 네 칸에 세지 않는다) ──
   kitW('split', '탄환', '가까운 적을 자동으로 쏩니다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '탄환', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
@@ -2525,15 +2531,15 @@ const KIT_WEAPONS = Object.freeze([
   // ── 캐릭터마다 따로 나오는 무기(네 칸에 든다) ──
   kitW('scatter', '산탄', '가까운 적에게 총알을 넓게 뿌립니다', { chars: ['pio'], step: 0, stats: [toolStat('scatter', 'pellets', '총알', '발'), toolStat('scatter', 'damage', '피해'), toolStat('scatter', 'pierce', '관통', '번'), toolStat('scatter', 'range', '거리'), toolStat('scatter', 'every', '쿨타임', '초')] }),
   kitW('snipe', '저격', '가장 튼튼한 적을 노려 꿰뚫습니다', { chars: ['pio'], step: 0, stats: [toolStat('snipe', 'shots', '연속', '발'), toolStat('snipe', 'damage', '피해'), toolStat('snipe', 'every', '쿨타임', '초')] }),
-  kitW('pong', '핑퐁', '공이 적들 사이를 튕겨 다닙니다', { chars: ['pio'], step: 0, stats: [toolStat('pong', 'balls', '공', '개'), toolStat('pong', 'bounces', '튕기는 횟수', '번'), toolStat('pong', 'damage', '피해'), toolStat('pong', 'every', '쿨타임', '초')] }),
+  kitW('pong', '연쇄탄', '적에서 적으로 튕겨 다닙니다', { chars: ['pio'], step: 0, stats: [toolStat('pong', 'balls', '연쇄탄', '발'), toolStat('pong', 'bounces', '튕기는 횟수', '번'), toolStat('pong', 'damage', '피해'), toolStat('pong', 'every', '쿨타임', '초')] }),
   kitW('twin', '분신', '분신이 따라다니면서 같이 쏩니다', { chars: ['pio'], step: 0, stats: [toolStat('twin', 'count', '분신', '명'), toolStat('twin', 'pierce', '관통', '번'), toolStat('twin', 'damage', '피해'), toolStat('twin', 'fire', '쿨타임', '초')] }),
-  kitW('needle', '바늘', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], step: 0, stats: [toolStat('needle', 'count', '바늘', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
+  kitW('needle', '은침', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], step: 0, stats: [toolStat('needle', 'count', '은침', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
   kitW('lasso', '올가미', '적을 한데 모아 꽉 조입니다', { chars: ['daol'], step: 0, stats: [toolStat('lasso', 'count', '올가미', '개'), toolStat('lasso', 'damage', '피해'), toolStat('lasso', 'r', '크기'), toolStat('lasso', 'every', '쿨타임', '초')] }),
-  kitW('kite', '연', '연이 날아다니면서 적을 들이받습니다', { chars: ['daol'], step: 0, stats: [toolStat('kite', 'count', '연', '개'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
+  kitW('kite', '송골매', '송골매가 날아다니며 적을 덮칩니다', { chars: ['daol'], step: 0, stats: [toolStat('kite', 'count', '송골매', '마리'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
   kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
-  kitW('scarecrow', '허수아비', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', BUILDER.scarecrow.burstDamage), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
-  kitW('anvil', '모루', '적 머리 위로 모루를 떨어뜨립니다', { chars: ['dodam'], step: 0, stats: [toolStat('anvil', 'count', '모루', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
-  kitW('cart', '수레', '수레를 굴려 적을 밀어냅니다', { chars: ['dodam'], step: 0, stats: [toolStat('cart', 'count', '수레', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
+  kitW('scarecrow', '철갑병', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], step: 0, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', BUILDER.scarecrow.burstDamage), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
+  kitW('anvil', '바위', '적 머리 위로 바위를 떨어뜨립니다', { chars: ['dodam'], step: 0, stats: [toolStat('anvil', 'count', '바위', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
+  kitW('cart', '충차', '쇠머리 충차가 적을 밀고 나갑니다', { chars: ['dodam'], step: 0, stats: [toolStat('cart', 'count', '충차', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
 ]);
 const KIT_WEAPON_BY_ID = Object.freeze(Object.fromEntries(KIT_WEAPONS.map(item => [item.id, item])));
 const KIT_SHARED = Object.freeze(KIT_WEAPONS.filter(item => !item.chars).map(item => item.id));
@@ -2565,35 +2571,35 @@ const KIT_ELEMENT_BY_ID = Object.freeze(Object.fromEntries(KIT_ELEMENTS.map(item
 // v0.31 진화하면 다른 것이 된다(팽이 → 토네이도). "번개 왕팽이"는 아무리 봐도 팽이에 번개를 입힌 것이다(오너 테스트 #10).
 // v0.33 그 이름 앞에 속성마다 정해진 말이 붙는다: 벼락 토네이도 · 얼음 토네이도(오너 메모 #12 "속성이 다르면 수식어를 다르게"). 하는 일도 다르다(EL_MOLD · trait).
 // what = 카드 · 가방의 한 줄. show = 아직 진화하지 않은 무기 카드에 미리 보이는 그림의 속성(든 속성이 있으면 그것). form = 옛 진화 움직임을 함께 켜는 표시. 나머지는 EVO_SPEC
-const kitEvo = (name, what, show, form = null) => kitFreeze({ name, what, show, form });
+const kitEvo = (name, what, show, form = null, names = null) => kitFreeze({ name, what, show, form, names });
 const KIT_EVOLVED = Object.freeze({
-  swatter: kitEvo('거인의 손', '큰 손 두 개가 적을 내리칩니다', 'thunder'),
-  coil: kitEvo('비룡', '용이 날아다니며 불을 뿜습니다', 'flame'),
-  spray: kitEvo('소독차', '적을 치고 달리며 약을 뿌립니다', 'venom'),
-  top: kitEvo('토네이도', '적을 쫓아가 빨아들입니다', 'gust'),
-  boomerang: kitEvo('초승달', '큰 초승달이 날아갔다 돌아옵니다', 'thunder'),
-  hoop: kitEvo('훌라후프', '커졌다 작아지며 적을 밀어냅니다', 'blast'),
-  flail: kitEvo('도깨비방망이', '잡은 적이 경험치를 2배로 줍니다', 'flame'),
-  gong: kitEvo('범종', '종소리를 들은 적이 모두 멈춥니다', 'thunder'),
-  bubble: kitEvo('고래', '고래가 적들 밑에서 솟아오릅니다', 'frost'),
+  swatter: kitEvo('일섬', '한 칼에 가르고, 그 줄이 터집니다', 'thunder'),
+  coil: kitEvo('용', '용이 떼를 누비며 숨결을 뿜습니다', 'flame', null, kitFreeze({ thunder: '뇌룡', flame: '화룡', frost: '빙룡', venom: '독룡', gust: '풍룡', blast: '폭룡' })),
+  spray: kitEvo('해일', '큰 물결이 적을 모두 쓸어 갑니다', 'frost'),
+  top: kitEvo('태풍', '적을 빨아들여 하늘로 띄웁니다', 'gust', null, kitFreeze({ gust: '초강력 태풍' })),
+  boomerang: kitEvo('월광', '큰 초승달 칼날이 떼를 벱니다', 'thunder'),
+  hoop: kitEvo('천검', '칼 열두 자루가 돌다가 뻗어 나갑니다', 'thunder'),
+  flail: kitEvo('천벌', '큰 망치가 떨어집니다. 경험치 2배', 'flame'),
+  gong: kitEvo('백호', '적을 모두 멈춰 세우고 할큅니다', 'frost'),
+  bubble: kitEvo('블랙홀', '떼를 삼켰다가 크게 터집니다', 'venom'),
   landmine: kitEvo('화산', '걸어간 길에서 용암이 터집니다', 'flame'),
-  firefly: kitEvo('불꽃놀이', '폭죽이 적을 쫓아가 터집니다', 'blast'),
-  orbit: kitEvo('해와 달', '해와 달이 내 주위를 돕니다', 'flame'),
-  meteor: kitEvo('혜성', '화면을 가로질러 불길을 남깁니다', 'frost'),
-  split: kitEvo('광선', '빛줄기 둘이 돌면서 적을 벱니다', 'thunder', 'b'),
-  scatter: kitEvo('해바라기', '사방으로 해바라기씨를 쏩니다', 'flame'),
+  firefly: kitEvo('신기전', '불화살이 비처럼 쏟아집니다', 'blast'),
+  orbit: kitEvo('행성', '행성 두 개가 돌며 적을 밀어냅니다', 'flame'),
+  meteor: kitEvo('혜성', '혜성이 떨어져 떼를 날려 버립니다', 'frost'),
+  split: kitEvo('섬광포', '굵은 빛줄기로 떼를 훑습니다', 'thunder', 'b'),
+  scatter: kitEvo('초신성', '빛을 모았다가 사방으로 터집니다', 'flame'),
   snipe: kitEvo('빛의 창', '창 다섯 개가 적에게 날아갑니다', 'thunder'),
-  pong: kitEvo('핀볼', '쇠구슬이 기둥에 튕겨 터집니다', 'blast'),
-  twin: kitEvo('수호신', '거대한 분신이 지팡이를 휘두릅니다', 'thunder'),
+  pong: kitEvo('성좌', '별 사이로 빛이 달리며 터집니다', 'blast'),
+  twin: kitEvo('수호신', '거대한 수호신이 칼을 휘두릅니다', 'thunder'),
   silk: kitEvo('오로라', '오로라가 실을 타고 적을 태웁니다', 'gust'),
-  blaze: kitEvo('꽃밭', '적이 밟으면 터지는 꽃이 핍니다', 'blast'),
-  needle: kitEvo('재봉틀', '커다란 바늘이 적을 박음질합니다', 'frost'),
-  lasso: kitEvo('실뜨기', '별 모양 실로 묶어서 조입니다', 'venom'),
+  blaze: kitEvo('연꽃', '떼 밑에서 큰 연꽃이 피며 터집니다', 'blast'),
+  needle: kitEvo('만천화우', '침이 비처럼 쏟아져 함께 터집니다', 'frost'),
+  lasso: kitEvo('천라지망', '그물이 덮어 꼼짝 못 하게 조입니다', 'venom'),
   kite: kitEvo('봉황', '적을 덮치고 깃털을 떨어뜨립니다', 'flame'),
-  turret: kitEvo('박격포', '적이 모인 곳에 포탄을 쏩니다', 'flame', 'b'),
-  totem: kitEvo('장승', '주변 적을 끌어당깁니다', 'gust', 'b'),
-  scarecrow: kitEvo('로봇', '로봇이 걸어 다니며 적을 밟습니다', 'thunder', 'b'),
-  anvil: kitEvo('초가집', '하늘에서 초가집이 떨어집니다', 'gust'),
+  turret: kitEvo('공성포', '적이 모인 곳에 큰 포탄을 쏩니다', 'flame', 'b'),
+  totem: kitEvo('대장군', '주변 적을 끌어당겨 태웁니다', 'gust', 'b'),
+  scarecrow: kitEvo('거신', '쇠 거인이 걸어 다니며 밟습니다', 'thunder', 'b'),
+  anvil: kitEvo('태산', '하늘에서 산이 떨어집니다', 'gust'),
   cart: kitEvo('기관차', '철길이 깔리고 기차가 지나갑니다', 'flame'),
 });
 
@@ -2609,7 +2615,7 @@ const KIT_CAUSE_WEAPON = Object.freeze({
   totem: 'totem',
   scarecrow: 'scarecrow', stomp: 'scarecrow',
   milkyway: 'milkyway', milkyDust: 'milkyway', moonHalo: 'moonHalo', fireTower: 'fireTower',
-  swatter: 'swatter', coil: 'coil', dragon: 'coil', spray: 'spray', truck: 'spray', fog: 'spray', top: 'top', storm: 'top', boomerang: 'boomerang', hoop: 'hoop', flail: 'flail', gong: 'gong', bubble: 'bubble', landmine: 'landmine',
+  swatter: 'swatter', coil: 'coil', dragon: 'coil', breath: 'coil', spray: 'spray', top: 'top', storm: 'top', boomerang: 'boomerang', hoop: 'hoop', flail: 'flail', gong: 'gong', bubble: 'bubble', hole: 'bubble', landmine: 'landmine',
   silk: 'silk', veil: 'silk', flare: 'silk', field: 'blaze', petal: 'blaze', needle: 'needle', stitch: 'needle', lasso: 'lasso', kite: 'kite', kiteLine: 'kite',
   scatter: 'scatter', snipe: 'snipe', pong: 'pong', twin: 'twin', anvil: 'anvil', cart: 'cart',
 });
@@ -2688,7 +2694,10 @@ function kitName(state, id) {
   return el ? fusedName(id, el) : def.name;
 }
 // 속성을 모르면(아직 안 가졌으면) 수식어 없이
-const fusedName = (weaponId, el = null) => `${el ? `${KIT_ELEMENT_BY_ID[el].pre} ` : ''}${KIT_EVOLVED[weaponId].name}`;
+const fusedName = (weaponId, el = null) => {
+  const { name, names } = KIT_EVOLVED[weaponId];
+  return el ? (names && names[el]) || `${KIT_ELEMENT_BY_ID[el].pre} ${name}` : name;
+};
 
 // 진화 카드의 숫자(오너 테스트 #8 "진화했는데 약해진 것 같다"): 아예 다른 무기라 한 방끼리는 견줄 수 없다. 재어 본 배수 하나만 적는다
 const fuseGain = (weaponId, plus = 0) => `공격력 ${Math.round(FUSE_SPEC.times[weaponId] * (1 + FUSE_SPEC.perLevel * plus) * 10) / 10}배`;
@@ -3117,6 +3126,13 @@ function forgeStar(state, weaponId) {
   return state.meta?.forge?.[weaponId] || 0;
 }
 
+// v0.36 줍는 판에서 ★이 바꾸는 것: ★2 크기 · ★3 하나 더 · ★4 쿨타임. ★3 · ★5에서 생김새(armoryArt.js의 look)도 바뀐다
+const forgeSize = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 2 ? META.forge.size : 1);
+const forgeMore = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 3 ? 1 : 0);
+const forgePace = (state, weaponId) => (state.draft && forgeStar(state, weaponId) >= 4 ? META.forge.pace : 1);
+const FORGE_PLAIN = Object.freeze(['silk', 'milkyway', 'moonHalo', 'fireTower']); // 개수가 없는 무기: ★3은 피해가 한 번 더 오른다
+const forgeLook = star => (star >= 5 ? 2 : star >= 3 ? 1 : 0);
+
 // META.forge(★ 수치, Core-M)가 아직 없는 작업 공간·옛 판에서 쓰는 기본값(설계 §6: ★마다 피해 +4%, 머금기 몫 +12%)
 const FORGE_STAR_DEFAULT = Object.freeze({ perStarDamage: 0.04, perStarInfusion: 0.12 });
 
@@ -3130,7 +3146,8 @@ function weaponPower(state, weaponId) {
   const forge = META.forge || FORGE_STAR_DEFAULT;
   const perDamage = forge.perStarDamage ?? FORGE_STAR_DEFAULT.perStarDamage;
   // v0.28 주워 쓰는 판: 기본 낮춤은 KIT_BASE, 진화한 무기는 × draftPower(한 방 배율 + 진화한 뒤 단계)
-  let mult = (state.draft ? KIT_BASE * draftPower(state, weaponId) : INFUSION.baseScale) * (1 + perDamage * star);
+  // v0.36 줍는 판의 ★ 피해 몫은 ★1에서 한 번에 온다(나머지 ★은 크기 · 개수 · 쿨타임 · 필살)
+  let mult = state.draft ? KIT_BASE * draftPower(state, weaponId) * (star >= 1 ? META.forge.hit : 1) * (star >= 3 && FORGE_PLAIN.includes(weaponId) ? META.forge.hit : 1) : INFUSION.baseScale * (1 + perDamage * star);
   if (infusionOn(state)) {
     const perInfusion = forge.perStarInfusion ?? FORGE_STAR_DEFAULT.perStarInfusion;
     mult *= 1 + (INFUSION.mult - 1) * (1 + perInfusion * star);
@@ -5705,7 +5722,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 때린 것(한 방)과 스치는 것(불 · 안개 · 장판처럼 조금씩 계속 들어가는 피해)을 가른다.
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
-const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'spray', 'coil', 'halo', 'crater', 'fire', 'fog', 'stitch', 'veil', 'kiteLine']);
+const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine']);
 const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
@@ -6304,13 +6321,13 @@ function updateMilkyway(state, dt) {
   const spec = LEGEND.milkyway;
   const fx = legendFx(state);
   const arms = legendBy(spec.arms, level);
-  const area = gearMult(state, 'area');
+  const area = gearMult(state, 'area') * forgeSize(state, 'milkyway');
   const len = legendBy(spec.len, level) * area;
   const width = legendBy(spec.width, level) * area;
   // 손놀림·등잔 기름(재사용 장비)과 피오 특기 연사(pioCooldown)는 더 빨리 돌게 한다(갈래가 다시 오는 대기 시간이 줄어든다).
   // 카드 고르는 동안은 판 시간처럼 느려진다(dt에 이미 timeScale이 들어 있다)
   // v0.22 빛을 머금은 동안도 더 빨리 돈다(무기 대기 × weaponHaste)
-  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
+  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * forgePace(state, 'milkyway'));
   const step = (LEGEND_TAU / arms);
   const before = Math.floor(fx.milkyTurn / step);
   fx.milkyTurn += spin * dt;
@@ -6404,12 +6421,12 @@ function triggerMoonHalo(state, x, y, loopR) {
   if (state.t < fx.haloReadyAt) return null;
   const spec = LEGEND.moonHalo;
   // 큰 불씨(범위 장비)와 다올 특기 넓은 장판(daolField)이 달무리도 넓힌다
-  const area = gearMult(state, 'area') * metaMult(state, 'daolField');
+  const area = gearMult(state, 'area') * metaMult(state, 'daolField') * forgeSize(state, 'moonHalo');
   const core = Math.min(spec.coreMax, Math.max(spec.coreMin, loopR));
   const r = Math.round((core + legendBy(spec.reach, level)) * area);
   // 끌 적이 하나도 없으면 띄우지 않는다(빈 원에 대기를 쓰지 않게: 다음 원에서 뜬다)
   if (!haloHasPrey(state, x, y, r)) return null;
-  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state);
+  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'moonHalo');
   fx.haloSeq += 1;
   const halo = {
     id: fx.haloSeq, x: Math.round(x), y: Math.round(y),
@@ -6574,7 +6591,7 @@ function raiseFireTower(state, level) {
     y = Math.round(Math.max(60, Math.min(state.world.height - 20, lh.y + uy * spec.lighthouseClear)));
   }
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
-  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state);
+  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state) * forgePace(state, 'fireTower');
   const towers = legendState(state).fireTower;
   const life = legendBy(spec.life, level) * gearMult(state, 'duration') * metaMult(state, 'dodamLife');
   const near = towers.find(tower => dist2(tower.x, tower.y, x, y) < spec.spacing * spec.spacing);
@@ -6604,7 +6621,7 @@ function fireVolley(state, tower) {
   const range = spec.range * gearMult(state, 'area');
   const topY = tower.y - spec.top;
   const want = legendBy(spec.targets, level);
-  const blast = legendBy(spec.blast, level) * gearMult(state, 'area');
+  const blast = legendBy(spec.blast, level) * gearMult(state, 'area') * forgeSize(state, 'fireTower');
   const pool = [];
   for (const enemy of state.grid.query(tower.x, topY, range, legendQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -6631,7 +6648,7 @@ function fireVolley(state, tower) {
     else towerPicks.push(item);
   }
   for (let i = 0; towerPicks.length < want && i < towerSkipped.length; i++) towerPicks.push(towerSkipped[i]);
-  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state);
+  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'fireTower');
   for (const pick of towerPicks) {
     tower.shells.push({ x: tower.x, y: topY, tx: Math.round(pick.x), ty: Math.round(pick.y), t: 0, tMax: spec.flight, r: Math.round(blast) });
   }
@@ -7012,7 +7029,7 @@ function netFields(state, dt) {
 // 대포 포탑: 가장 몰린 곳으로 포탄을 띄운다. 반환: 다음 발사까지(초), 과녁이 없으면 0
 function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
-  const r = spec.radius * gearMult(state, 'area') * elMold(state, 'turret', 'size');
+  const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size');
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -7026,7 +7043,7 @@ function fireShell(state, turret) {
   state.formFx.shells.push(shell);
   emit(state, 'shellShot', { id: turret.id, x: turret.x, y: turret.y - 18, tx: x, ty: y, dur: spec.flight });
   // 포탑끼리 한꺼번에 같은 곳을 쏘지 않게 포탑 번호로 조금씩 어긋난다
-  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'turret', 'every');
+  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'turret') * elMold(state, 'turret', 'every');
 }
 
 // 튀는 지뢰: 터진 자리에서 작은 지뢰 넷이 사방으로 튀어 delay초 뒤 터진다
@@ -7050,7 +7067,7 @@ function scatterBomblets(state, mine, radius, damage) {
 // 회오리 토템: 둘레 적을 끌어당기며 돌린다(큰 적은 조금만, 막 보스는 그대로)
 function swirlTotem(state, totem, dt) {
   const spec = WEAPON_FORMS.totem;
-  const r = spec.pull * gearMult(state, 'area') * elMold(state, 'totem', 'reach');
+  const r = spec.pull * gearMult(state, 'area') * forgeSize(state, 'totem') * elMold(state, 'totem', 'reach');
   totem.swirl = r; // 그림
   for (const enemy of state.grid.query(totem.x, totem.y, r + 20, evQuery)) {
     if (!evHits(enemy) || enemy.midboss || enemy.stun > 0.5) continue;
@@ -7099,9 +7116,9 @@ function walkScarecrow(state, crow, dt) {
   }
   if (crow.stompAt === undefined) crow.stompAt = state.t + spec.stomp;
   if (state.t < crow.stompAt) return 0;
-  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'scarecrow', 'every');
+  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * elMold(state, 'scarecrow', 'size');
+  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size');
   const kills = evBlast(state, crow.x, crow.y, r, spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow'), 'stomp');
   emit(state, 'crowStomp', { x: Math.round(crow.x), y: Math.round(crow.y), r, kills });
   return kills;
@@ -7249,13 +7266,13 @@ function launchFireflies(state, dt, level) {
   const { player } = state;
   const evolved = isEvolved(state, 'firefly');
   // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
-  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0);
+  const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) + 2 * forgeMore(state, 'firefly');
   const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
   if (!targets.length) {
     fx.fireflyCd = 0.3;
     return;
   }
-  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
+  fx.fireflyCd += byLevel(spec.interval, level) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * forgePace(state, 'firefly'); // v0.21 피오 특기 연사
   const hop = isFormB(state, 'firefly') ? WEAPON_FORMS.firefly : null; // v0.27 튀는 반딧불
   const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'firefly') * (hop ? hop.damageScale : 1);
   const pierce = hop ? 0 : byLevel(spec.pierce, level);
@@ -7320,9 +7337,9 @@ function spinOrbit(state, dt, level) {
   const fx = weaponState(state);
   const { player } = state;
   const evolved = isEvolved(state, 'orbit');
-  const area = gearMult(state, 'area');
+  const area = gearMult(state, 'area') * forgeSize(state, 'orbit');
   fx.orbitAngle = (fx.orbitAngle + spec.spin * dt * (state.phase === 'cards' ? 0.1 : 1)) % TWO_PI;
-  let count = byLevel(spec.count, level);
+  let count = byLevel(spec.count, level) + forgeMore(state, 'orbit');
   let radius = byLevel(spec.radius, level) * area;
   if (evolved) {
     // 해무리: 등불 6개, 반지름이 rMin ↔ rMax로 breath초마다 한 번 숨쉰다(판 시각 기준이라 결정적)
@@ -7341,9 +7358,9 @@ function spinOrbit(state, dt, level) {
   const damage = byLevel(spec.damage, level) * gearMult(state, 'damage') * weaponPower(state, 'orbit') * (toss ? toss.damage : 1);
   const knock = byLevel(spec.knock, level);
   // 같은 적을 다시 때리기까지(perEnemyCd)가 등불의 대기다: 빛을 머금은 동안 × weaponHaste
-  const hitGap = (toss ? toss.gap : spec.perEnemyCd) * weaponHaste(state);
+  const hitGap = (toss ? toss.gap : spec.perEnemyCd) * weaponHaste(state) * forgePace(state, 'orbit');
   // v0.21 5단계 커다란 등불: 닿는 반지름이 단계를 따른다(등불 객체 r로 아트에 알린다)
-  const hitR = toss ? toss.hitR * area : byLevel(spec.hitR, level);
+  const hitR = toss ? toss.hitR * area : byLevel(spec.hitR, level) * forgeSize(state, 'orbit');
   if (!state.orbiters) state.orbiters = [];
   const orbs = state.orbiters;
   if (orbs.length > count) orbs.length = count;
@@ -7447,9 +7464,9 @@ function updateMeteors(state, dt, level) {
     fx.meteorCd = evolved ? evo.every : spec.retry;
     return;
   }
-  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state); // v0.21 피오 특기 연사
-  const count = evolved ? 1 : byLevel(spec.count, level);
-  const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area');
+  fx.meteorCd += (evolved ? evo.every : byLevel(spec.interval, level)) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * forgePace(state, 'meteor'); // v0.21 피오 특기 연사
+  const count = evolved ? 1 : byLevel(spec.count, level) + forgeMore(state, 'meteor');
+  const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'meteor');
   // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
   for (let i = 0; i < count && pool.length; i++) {
@@ -7663,7 +7680,9 @@ const tlQuery = [];
 
 const tlLevel = (values, level) => values[Math.min(values.length, level) - 1];
 const tlDamage = (state, id, base) => base * gearMult(state, 'damage') * weaponPower(state, id);
-const tlPace = state => gearMult(state, 'cooldown') * weaponHaste(state);
+// id를 주면 그 무기의 대장간 ★ 몫까지(★2 크기 · ★4 쿨타임)
+const tlPace = (state, id = null) => gearMult(state, 'cooldown') * weaponHaste(state) * (id ? forgePace(state, id) : 1);
+const tlArea = (state, id) => gearMult(state, 'area') * forgeSize(state, id);
 const tlLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
 // 보스와 보스만 한 적(대장). 무기마다 정한 보스 배수가 여기에 붙는다
 const tlBig = enemy => Boolean(enemy.midboss) || enemy.radius >= 40;
@@ -7747,6 +7766,54 @@ function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
+// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
+const tlLined = [];
+function tlBestLine(state, x, y, len, half, n, from = 0) {
+  tlLined.length = 0;
+  for (const enemy of state.grid.query(x, y, len / 2, tlQuery)) if (tlLive(enemy)) tlLined.push(enemy);
+  let best = from;
+  let bestN = -1;
+  for (let i = 0; i < n; i++) {
+    const a = from + (i / n) * Math.PI;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    let sum = 0;
+    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss ? 5 : 1;
+    if (sum > bestN) {
+      bestN = sum;
+      best = a;
+    }
+  }
+  return best;
+}
+// 앞줄이 휜 물결(파동 · 해일)에 닿은 적마다 each(enemy). item.x, y = 앞줄 가운데, 끝은 lag만큼 뒤처진다. band = 물결의 두께
+function tlFront(state, item, half, lag, band, each) {
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const back = (lag + band) * 0.5;
+  for (const enemy of state.grid.query(item.x - cos * back, item.y - sin * back, half + band + 60, tlQuery)) {
+    if (!tlLive(enemy)) continue;
+    const dx = enemy.x - item.x;
+    const dy = enemy.y - tlLift(enemy) - item.y;
+    const side = dy * cos - dx * sin;
+    if (Math.abs(side) > half + enemy.radius * 0.6) continue;
+    const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+    if (along > enemy.radius * 0.7 || along < -band - enemy.radius * 0.6) continue;
+    each(enemy);
+  }
+}
+function tlFrontBoss(state, item, half, lag, band) {
+  const boss = tlBoss(state);
+  if (!boss) return false;
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const dx = boss.x - item.x;
+  const dy = boss.y - 30 - item.y;
+  const side = dy * cos - dx * sin;
+  const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+  return Math.abs(side) < half + boss.radius && along < boss.radius && along > -band - boss.radius;
+}
+
 // 잠깐 멈춰 세운다(막 보스는 그대로, 대장 · 덩치는 짧게)
 function tlStun(enemy, seconds) {
   if (enemy.dead || enemy.midboss) return;
@@ -7841,6 +7908,8 @@ function tlBallHits(state, ball, damage, again, push, spec) {
 
 
 
+
+
 const castNear = [];
 
 function castAdd(state, tools, item) {
@@ -7867,8 +7936,13 @@ function castReady(state, fx, dt) {
   fx.cd = Math.max(0, fx.cd - dt);
   return fx.cd <= 0 && state.phase === 'playing';
 }
-function castFire(state, fx, every) {
-  fx.cd = every * tlPace(state);
+// 대장간 ★3을 단 진화 무기는 세 번에 한 번 연달아 나간다(바탕 무기는 개수가 하나 는다)
+const CAST_AGAIN = 0.42;
+function castFire(state, fx, every, id = null) {
+  fx.cd = every * tlPace(state, id);
+  if (!id || !fusedEl(state, id) || !forgeMore(state, id)) return;
+  fx.beat = ((fx.beat || 0) + 1) % 4;
+  if (fx.beat === 3) fx.cd = Math.min(fx.cd, CAST_AGAIN);
 }
 
 // 납작한 원(rx × ry) 안 모두에게. push = 바깥으로, squeeze = 가운데로, stun · toss = 멈춤 · 띄움, light = 떨어뜨리는 빛의 배수, boss = 보스에게 주는 배수
@@ -7900,7 +7974,7 @@ function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun
 
 // 한 줄(x, y에서 a쪽으로 len, 반폭 half)에 걸린 모두에게. 맞은 적은 줄 옆으로 밀려난다. 반환: 맞힌 수
 // aim = 겨눈 적(이 적만 온 피해를 받고, 줄에 걸린 나머지는 rest배)
-function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun = 0, boss: bossMul = 1, aim = null, rest = 1 } = {}) {
+function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun = 0, toss = 0, boss: bossMul = 1, aim = null, rest = 1 } = {}) {
   const cos = Math.cos(a);
   const sin = Math.sin(a);
   let hits = 0;
@@ -7917,6 +7991,7 @@ function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun = 0, b
     const hy = sin * 0.7 + cos * 0.7 * s;
     if (damageEnemy(state, enemy, (tlBig(enemy) ? damage * bossMul : damage) * (aim && enemy !== aim ? rest : 1), id, hx, hy, 0)) continue;
     if (push) tlPush(enemy, hx, hy, push);
+    if (toss) tlToss(state, enemy, toss, 0.42);
     if (stun) tlStun(enemy, stun);
   }
   const boss = tlBoss(state);
@@ -7962,7 +8037,7 @@ function castSector(state, x, y, r, a, half, damage, id, { push = 0, stun = 0, s
 function castPatch(state, item, dt, cause, tick, slow = false) {
   item.cd -= dt;
   if (item.cd <= 0) {
-    item.cd += tick * tlPace(state);
+    item.cd += tick * tlPace(state, item.weapon);
     for (const enemy of state.grid.query(item.x, item.y, item.r + 40, castNear)) {
       if (!tlLive(enemy) || dist2(enemy.x, enemy.y, item.x, item.y) > (item.r + enemy.radius * 0.5) ** 2) continue;
       if (slow) enemy.coilUntil = state.t + tick + 0.25;
@@ -7976,10 +8051,10 @@ function castPatch(state, item, dt, cause, tick, slow = false) {
 }
 
 // ── src/core/charTools.js ──
-// v0.31 캐릭터마다 따로 나오는 무기(수치 kit.js TOOL_SPEC · EVO_SPEC, 그림 render/charArt.js · charFx.js).
+// v0.31 캐릭터마다 따로 나오는 무기(수치 kit.js TOOL_SPEC · EVO_SPEC, 그림 render/charFx.js).
 // 오너 테스트 #10: "공통 무기들도 있어야 하는 건 맞지만 캐릭터 전용 무기들도 많이 있어야 할 듯해."
-// 피오(쏘기): 산탄 · 저격 · 핑퐁 · 분신 / 다올(실 · 장판): 장판 · 바늘 · 올가미 · 연 / 도담(만들기): 모루 · 수레(포탑 · 토템 · 허수아비는 builder.js).
-// CHAR_RUN = 바탕 무기, CHAR_EVO = 진화한 무기(바탕의 움직임을 이어받지 않는다), CHAR_STEP = tools.casts에 잠깐 사는 것. true를 돌려주면 끝.
+// 피오(쏘기): 산탄 · 저격 · 연쇄탄 · 분신 / 다올(실 · 장판): 장판 · 은침 · 올가미 · 송골매 / 도담(만들기): 바위 · 충차(포탑 · 토템 · 철갑병은 builder.js).
+// CHAR_RUN = 바탕 무기, CHAR_EVO = 진화한 무기(바탕의 움직임을 이어받지 않는다. 섬광포 · 초신성 · 연꽃 · 만천화우는 armory.js), CHAR_STEP = tools.casts에 잠깐 사는 것. true를 돌려주면 끝.
 // 난수는 판의 시드 난수(state.rng)만 쓴다.
 
 
@@ -7990,8 +8065,8 @@ function castPatch(state, item, dt, cause, tick, slow = false) {
 
 
 const ctNear = [];
-const ctArea = state => gearMult(state, 'area');
-const ctGolden = 2.39996; // 해바라기 씨 · 꽃자리가 고르게 퍼지는 각도
+const ctArea = tlArea;
+const ctMany = (state, id, values, level) => tlLevel(values, level) + forgeMore(state, id); // 대장간 ★3이면 하나 더
 const ctFx = (tools, id, make) => tools[id] || (tools[id] = make());
 const ctHit = (state, id, level) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level));
 const ctEvo = (state, id, level, hit) => ctHit(state, id, level) * hit;
@@ -8039,21 +8114,6 @@ function ctStrongest(state, x, y, range, n) {
 }
 const ctAim = (x, y, target) => Math.atan2(target.y - (target.kind === 'boss' || target.midboss ? 30 : 0) - y, target.x - x);
 
-// 원 안을 때리고 쓰러진 자리를 돌려준다(꽃밭: 쓰러진 자리에 또 꽃이 핀다)
-function ctReap(state, x, y, r, damage, id, push, big = 1) {
-  const fell = [];
-  for (const enemy of state.grid.query(x, y, r + 60, ctNear)) {
-    if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), x, y) > (r + enemy.radius * 0.6) ** 2) continue;
-    const dx = enemy.x - x;
-    const dy = enemy.y - y;
-    const d = Math.hypot(dx, dy) || 1;
-    if (damageEnemy(state, enemy, tlBig(enemy) ? damage * big : damage, id, dx / d, dy / d, 0)) fell.push({ x: enemy.x, y: enemy.y });
-    else tlPush(enemy, dx / d, dy / d, push);
-  }
-  if (tlHitBoss(state, x, y, r, damage * big, id)) fell.boss = true;
-  return fell;
-}
-
 // 실 한 가닥에 닿은 적(바늘이 남긴 실 · 연줄): 틱마다 조금씩
 function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
   const reach = Math.hypot(x1 - x0, y1 - y0) / 2;
@@ -8080,10 +8140,10 @@ const CHAR_RUN = Object.freeze({
       fx.cd = 0.12;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'scatter');
     const a = ctAim(player.x, player.y - 12, near);
-    const n = tlLevel(spec.pellets, level);
-    const far = tlLevel(spec.range, level) * Math.sqrt(ctArea(state));
+    const n = tlLevel(spec.pellets, level) + 3 * forgeMore(state, 'scatter');
+    const far = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'scatter'));
     const damage = ctHit(state, 'scatter', level);
     for (let i = 0; i < n; i++) {
       const to = a + (i / (n - 1) - 0.5) * 2 * spec.half + state.rng.range(-0.05, 0.05);
@@ -8110,32 +8170,33 @@ const CHAR_RUN = Object.freeze({
         }
         if (state.phase === 'playing' && state.t >= aim.at) {
           aim.hit = true;
-          const hits = castLine(state, aim.x, aim.y, aim.a, spec.len, spec.w * Math.sqrt(ctArea(state)), ctHit(state, 'snipe', level), 'snipe', { push: spec.push, aim: aim.target, rest: spec.rest });
+          const hits = castLine(state, aim.x, aim.y, aim.a, spec.len, spec.w * Math.sqrt(ctArea(state, 'snipe')), ctHit(state, 'snipe', level), 'snipe', { push: spec.push, aim: aim.target, rest: spec.rest });
           aim.target = null;
           castHit(state, { kind: 'snipe', weapon: 'snipe' }, aim.x + Math.cos(aim.a) * aim.d, aim.y + Math.sin(aim.a) * aim.d, 40, hits, { a: aim.a, power: 1 });
         }
       } else if (state.t > aim.at + 0.3) fx.aims.splice(i, 1);
     }
     if (!castReady(state, fx, dt)) return;
-    const targets = ctStrongest(state, player.x, player.y, spec.look, tlLevel(spec.shots, level));
+    const shots = ctMany(state, 'snipe', spec.shots, level);
+    const targets = ctStrongest(state, player.x, player.y, spec.look, shots);
     if (!targets.length) {
       fx.cd = 0.15;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
-    for (let i = 0; i < tlLevel(spec.shots, level); i++) {
+    castFire(state, fx, tlLevel(spec.every, level), 'snipe');
+    for (let i = 0; i < shots; i++) {
       const target = targets[i % targets.length];
       const t0 = state.t + i * spec.gap;
       fx.aims.push({ id: ++tools.seq, t0, at: t0 + spec.aim, target, x: player.x, y: player.y - 14, a: ctAim(player.x, player.y - 14, target), d: 200, hit: false, len: spec.len });
     }
   },
-  // 핑퐁: 공이 적에서 적으로 튕긴다. 곁에 다른 적이 없으면 내게 돌아왔다가 다시 날아간다
+  // 연쇄탄: 빛이 적에서 적으로 튕긴다. 곁에 다른 적이 없으면 내게 돌아왔다가 다시 날아간다
   pong(state, tools, level, dt) {
     const spec = TOOL_SPEC.pong;
     const fx = ctFx(tools, 'pong', () => ({ cd: 0.6, list: [] }));
     const { player } = state;
     const damage = ctHit(state, 'pong', level);
-    const r = spec.r * Math.sqrt(ctArea(state));
+    const r = spec.r * Math.sqrt(ctArea(state, 'pong'));
     for (let i = fx.list.length - 1; i >= 0; i--) {
       const ball = fx.list[i];
       if (ball.home) {
@@ -8183,7 +8244,7 @@ const CHAR_RUN = Object.freeze({
       else if (!ball.target) ball.home = true;
     }
     if (!castReady(state, fx, dt)) return;
-    const balls = tlLevel(spec.balls, level);
+    const balls = ctMany(state, 'pong', spec.balls, level);
     if (fx.list.length > balls * 2) return;
     const taken = [];
     const { x, y } = player;
@@ -8196,7 +8257,7 @@ const CHAR_RUN = Object.freeze({
       taken.push(target);
       fx.list.push({ id: ++tools.seq, x, y: y - 14, vx: 0, vy: 0, tx: target.x, ty: target.y, target, home: false, hops: tlLevel(spec.bounces, level), last: 0, r, run: 0, leg: Math.max(30, Math.hypot(target.x - x, target.y - y)), hitAt: -9 });
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'pong');
     emit(state, 'toolThrow', { id: 'pong', x: Math.round(x), y: Math.round(y) });
   },
   // 분신: 뒤를 따라다니면서 저마다 가까운 적을 쏜다
@@ -8204,7 +8265,7 @@ const CHAR_RUN = Object.freeze({
     const spec = TOOL_SPEC.twin;
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: Math.PI / 2 }));
     const { player } = state;
-    const count = tlLevel(spec.count, level);
+    const count = ctMany(state, 'twin', spec.count, level);
     if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
     while (fx.list.length < count) fx.list.push({ id: ++tools.seq, x: player.x, y: player.y, vx: 0, vy: 0, moving: false, facing: player.facing || 1, cd: 0.3 + fx.list.length * 0.12, shotAt: -9 });
     fx.list.forEach((twin, i) => {
@@ -8229,7 +8290,7 @@ const CHAR_RUN = Object.freeze({
         twin.cd = 0.1;
         return;
       }
-      twin.cd += tlLevel(spec.fire, level) * tlPace(state);
+      twin.cd += tlLevel(spec.fire, level) * tlPace(state, 'twin');
       const to = ctAim(nx, ny - 14, near);
       twin.shotAt = state.t;
       if (Math.abs(Math.cos(to)) > 0.2) twin.facing = Math.cos(to) < 0 ? -1 : 1;
@@ -8244,9 +8305,9 @@ const CHAR_RUN = Object.freeze({
     const fx = ctFx(tools, 'blaze', () => ({ cd: 0.9 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const r = tlLevel(spec.r, level) * ctArea(state) * metaMult(state, 'daolField');
+    const r = tlLevel(spec.r, level) * ctArea(state, 'blaze') * metaMult(state, 'daolField');
     const spots = [];
-    for (let i = 0; i < tlLevel(spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
+    for (let i = 0; i < ctMany(state, 'blaze', spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
       const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
@@ -8259,18 +8320,18 @@ const CHAR_RUN = Object.freeze({
       fx.cd = 0.2;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'blaze');
     emit(state, 'toolThrow', { id: 'blaze', x: Math.round(player.x), y: Math.round(player.y) });
   },
-  // 바늘: 적을 꿰뚫고 지나간 자리에 실이 남아 닿는 적을 태운다
+  // 은침: 적을 꿰뚫고 지나간 자리에 실이 남아 닿는 적을 태운다
   needle(state, tools, level, dt) {
     const spec = TOOL_SPEC.needle;
     const fx = ctFx(tools, 'needle', () => ({ cd: 0.5, list: [], seams: [] }));
     ctNeedles(state, fx, level, dt);
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const count = tlLevel(spec.count, level);
-    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state));
+    const count = ctMany(state, 'needle', spec.count, level);
+    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
     const taken = [];
     for (let i = 0; i < count; i++) {
       const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
@@ -8285,7 +8346,7 @@ const CHAR_RUN = Object.freeze({
       fx.cd = 0.15;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'needle');
     emit(state, 'toolThrow', { id: 'needle', x: Math.round(player.x), y: Math.round(player.y) });
   },
   // 올가미: 떼에 던져 한데 끌어모은 뒤 조인다
@@ -8294,9 +8355,9 @@ const CHAR_RUN = Object.freeze({
     const fx = ctFx(tools, 'lasso', () => ({ cd: 0.8 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const r = tlLevel(spec.r, level) * ctArea(state);
+    const r = tlLevel(spec.r, level) * ctArea(state, 'lasso');
     const spots = [];
-    for (let i = 0; i < tlLevel(spec.count, level); i++) {
+    for (let i = 0; i < ctMany(state, 'lasso', spec.count, level); i++) {
       const spot = tlCrowd(state, player.x, player.y, spec.look, r * 0.9, spots);
       if (!spot) break;
       spots.push(spot);
@@ -8307,17 +8368,17 @@ const CHAR_RUN = Object.freeze({
       fx.cd = 0.15;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'lasso');
     emit(state, 'toolThrow', { id: 'lasso', x: Math.round(player.x), y: Math.round(player.y) });
   },
-  // 연: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
+  // 송골매: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
   kite(state, tools, level, dt) {
     const spec = TOOL_SPEC.kite;
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     const { player } = state;
-    const count = tlLevel(spec.count, level);
-    const len = tlLevel(spec.len, level) * Math.sqrt(ctArea(state));
-    const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state));
+    const count = ctMany(state, 'kite', spec.count, level);
+    const len = tlLevel(spec.len, level) * Math.sqrt(ctArea(state, 'kite'));
+    const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'kite'));
     const damage = ctHit(state, 'kite', level);
     while (fx.list.length < count) fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 40, a: -Math.PI / 2 + fx.list.length * 2, pickAt: 0, tx: player.x, ty: player.y });
     const spots = [];
@@ -8345,7 +8406,7 @@ const CHAR_RUN = Object.freeze({
       kite.y += Math.sin(kite.a) * v * dt;
       kite.r = r;
       if (state.phase !== 'playing') return;
-      const again = spec.again * tlPace(state);
+      const again = spec.again * tlPace(state, 'kite');
       for (const enemy of state.grid.query(kite.x, kite.y, r + 60, ctNear)) {
         if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), kite.x, kite.y) > (r + enemy.radius) ** 2 || !tlAgain(state, enemy, kite.id, again)) continue;
         const hx = Math.cos(kite.a);
@@ -8357,15 +8418,15 @@ const CHAR_RUN = Object.freeze({
       ctThread(state, player.x, player.y - 16, kite.x, kite.y, spec.lineR, damage * spec.line, 'kiteLine', -kite.id, again, 0);
     });
   },
-  // 모루: 떼 위로 떨어진다
+  // 바위: 떼 위로 떨어진다
   anvil(state, tools, level, dt) {
     const spec = TOOL_SPEC.anvil;
     const fx = ctFx(tools, 'anvil', () => ({ cd: 0.7 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const r = tlLevel(spec.r, level) * ctArea(state);
+    const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
     const spots = [];
-    for (let i = 0; i < tlLevel(spec.count, level); i++) {
+    for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
       const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
@@ -8375,28 +8436,28 @@ const CHAR_RUN = Object.freeze({
       fx.cd = 0.15;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'anvil');
   },
-  // 수레: 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
+  // 충차: 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
   cart(state, tools, level, dt) {
     const spec = TOOL_SPEC.cart;
     const fx = ctFx(tools, 'cart', () => ({ cd: 0.8 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const spots = [];
-    const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state));
-    for (let i = 0; i < tlLevel(spec.count, level); i++) {
+    const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
+    for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
       const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
-      castAdd(state, tools, { kind: 'cart', weapon: 'cart', x: player.x + Math.cos(a) * 18, y: player.y + Math.sin(a) * 18, a, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, left: tlLevel(spec.run, level), r, damage: ctHit(state, 'cart', level), blastR: spec.blast * ctArea(state) });
+      castAdd(state, tools, { kind: 'cart', weapon: 'cart', x: player.x + Math.cos(a) * 18, y: player.y + Math.sin(a) * 18, a, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, left: tlLevel(spec.run, level), r, damage: ctHit(state, 'cart', level), blastR: spec.blast * ctArea(state, 'cart') });
     }
     if (!spots.length) {
       fx.cd = 0.15;
       return;
     }
-    castFire(state, fx, tlLevel(spec.every, level));
+    castFire(state, fx, tlLevel(spec.every, level), 'cart');
     emit(state, 'toolThrow', { id: 'cart', x: Math.round(player.x), y: Math.round(player.y) });
   },
 });
@@ -8423,46 +8484,12 @@ function ctNeedles(state, fx, level, dt) {
       fx.seams.splice(i, 1);
       continue;
     }
-    if (state.phase === 'playing') ctThread(state, seam.x0, seam.y0, seam.x1, seam.y1, spec.seamR, damage * spec.seamHit, 'stitch', seam.id, spec.tick * tlPace(state), 0.4);
+    if (state.phase === 'playing') ctThread(state, seam.x0, seam.y0, seam.x1, seam.y1, spec.seamR, damage * spec.seamHit, 'stitch', seam.id, spec.tick * tlPace(state, 'needle'), 0.4);
   }
 }
 
 // ───────── 진화한 무기 ─────────
 const CHAR_EVO = Object.freeze({
-  // 해바라기: 발밑에 핀 해바라기가 씨를 사방으로 뿌린다
-  scatter(state, tools, level, dt) {
-    const evo = evoSpec(state, 'scatter');
-    const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
-    const { player } = state;
-    const bloom = fx.bloom || (fx.bloom = { a: 0, left: 0, next: 0, at: -9, born: state.t });
-    ctFly(state, fx.list, dt, 'scatter', evo.push);
-    if (state.phase !== 'playing') return;
-    if (bloom.left > 0) {
-      bloom.next -= dt;
-      const damage = ctEvo(state, 'scatter', level, evo.hit);
-      const far = evo.far * Math.sqrt(ctArea(state));
-      while (bloom.left > 0 && bloom.next <= 0) {
-        bloom.next += evo.span / evo.burst;
-        bloom.left -= 1;
-        bloom.a = wrapAngle(bloom.a + ctGolden);
-        const cos = Math.cos(bloom.a);
-        const sin = Math.sin(bloom.a);
-        fx.list.push({ id: ++tools.seq, x: player.x + cos * 26, y: player.y - 6 + sin * 20, vx: cos * evo.speed, vy: sin * evo.speed, r: evo.r, left: far, pierce: evo.pierce, damage, last: 0, seed: true });
-      }
-      return;
-    }
-    if (!castReady(state, fx, dt)) return;
-    if (!tlNearest(state, player.x, player.y, evo.look)) {
-      fx.cd = 0.15;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    bloom.left = evo.burst;
-    bloom.next = 0;
-    bloom.at = state.t;
-    castStart(state, 'bloom', player.x, player.y);
-  },
   // 빛의 창: 머리 위에 뜬 창이 차례로 날아가 모두 꿰뚫는다
   snipe(state, tools, level, dt) {
     const evo = evoSpec(state, 'snipe');
@@ -8486,19 +8513,19 @@ const CHAR_EVO = Object.freeze({
     }
     fx.turn = ((fx.turn || 0) + 1) % targets.length;
     const a = ctAim(ready.x, ready.y, targets[fx.turn]);
-    castAdd(state, tools, { kind: 'spear', weapon: 'snipe', x: ready.x, y: ready.y, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.run, r: evo.r * Math.sqrt(ctArea(state)), hits: new Set(), bossAt: -9, damage: ctEvo(state, 'snipe', level, evo.hit) });
+    castAdd(state, tools, { kind: 'spear', weapon: 'snipe', x: ready.x, y: ready.y, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.run, r: evo.r * Math.sqrt(ctArea(state, 'snipe')), hits: new Set(), bossAt: -9, damage: ctEvo(state, 'snipe', level, evo.hit) });
     castStart(state, 'spear', ready.x, ready.y, { a });
     ready.t0 = state.t + 0.1;
-    ready.readyAt = state.t + evo.every * tlPace(state);
-    fx.cd = evo.gap * tlPace(state);
+    ready.readyAt = state.t + evo.every * tlPace(state, 'snipe');
+    fx.cd = evo.gap * tlPace(state, 'snipe');
   },
-  // 핀볼: 내 둘레 기둥 사이를 공이 별 모양으로 튕긴다. 기둥에 맞을 때마다 둘레가 터진다
+  // 성좌: 내 둘레 별 사이를 빛이 별 모양으로 달린다. 별에 닿을 때마다 둘레가 터진다
   pong(state, tools, level, dt) {
     const evo = evoSpec(state, 'pong');
     const fx = ctFx(tools, 'pong', () => ({ cd: 0.6, list: [] }));
     fx.list.length = 0;
     const { player } = state;
-    const area = Math.sqrt(ctArea(state));
+    const area = Math.sqrt(ctArea(state, 'pong'));
     const table = fx.table || (fx.table = { a: -Math.PI / 2, posts: Array.from({ length: evo.posts }, () => ({ x: player.x, y: player.y, hitAt: -9 })), at: 0, to: 2, k: 0, born: state.t });
     table.a = wrapAngle(table.a + evo.spin * dt);
     table.posts.forEach((post, i) => {
@@ -8512,7 +8539,7 @@ const CHAR_EVO = Object.freeze({
     ball.r = evo.r * area;
     const leg = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     const busy = state.phase === 'playing' && (table.k > 0 || tlNearest(state, player.x, player.y, evo.far * area + 90));
-    if (busy) table.k = Math.min(1, table.k + ((evo.speed / tlPace(state)) * dt) / leg);
+    if (busy) table.k = Math.min(1, table.k + ((evo.speed / tlPace(state, 'pong')) * dt) / leg);
     const px = ball.x;
     const py = ball.y;
     ball.x = lerp(from.x, to.x, table.k);
@@ -8532,7 +8559,7 @@ const CHAR_EVO = Object.freeze({
     const hits = tlBlast(state, to.x, to.y, r, ctEvo(state, 'pong', level, evo.boomHit), 'pong', evo.push, to.x, to.y, null, evo.boss);
     castHit(state, { kind: 'post', weapon: 'pong' }, to.x, to.y, r, hits, { power: 0.8 });
   },
-  // 수호신: 커다란 내가 나타나 등불 지팡이를 좌우로 휘두른다
+  // 수호신: 거대한 수호신이 나타나 큰 칼을 좌우로 휘두른다
   twin(state, tools, level, dt) {
     const evo = evoSpec(state, 'twin');
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: 0 }));
@@ -8547,51 +8574,10 @@ const CHAR_EVO = Object.freeze({
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'twin');
     const a = Math.atan2(spot.y - player.y, spot.x - player.x);
-    castAdd(state, tools, { kind: 'guardian', weapon: 'twin', x: player.x, y: player.y, a, side: Math.cos(a) < 0 ? -1 : 1, n: 0, at: state.t + evo.windup, end: state.t + evo.windup + evo.gap * (evo.swings - 1) + 0.34, r: evo.r * Math.sqrt(ctArea(state)), damage: ctEvo(state, 'twin', level, evo.hit) });
+    castAdd(state, tools, { kind: 'guardian', weapon: 'twin', x: player.x, y: player.y, a, side: Math.cos(a) < 0 ? -1 : 1, n: 0, at: state.t + evo.windup, end: state.t + evo.windup + evo.gap * (evo.swings - 1) + 0.34, r: evo.r * Math.sqrt(ctArea(state, 'twin')), damage: ctEvo(state, 'twin', level, evo.hit) });
     castStart(state, 'guardian', player.x, player.y);
-  },
-  // 꽃밭: 장판에 꽃이 피고, 적이 다가오면 터진다. 쓰러진 자리에도 꽃이 핀다
-  blaze(state, tools, level, dt) {
-    const spec = TOOL_SPEC.blaze;
-    const evo = evoSpec(state, 'blaze');
-    const fx = ctFx(tools, 'blaze', () => ({ cd: 0.9 }));
-    const { player } = state;
-    const plant = (x, y, r, until, at) => {
-      const n = clamp(Math.round((r / 74) * evo.flowers), 5, 14);
-      const flowers = [];
-      for (let i = 0; i < n; i++) {
-        const d = r * 0.88 * Math.sqrt((i + 0.5) / n);
-        const a = i * ctGolden + tools.seq;
-        flowers.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.9, at: at + 0.08 + i * 0.03 });
-      }
-      castAdd(state, tools, { kind: 'garden', weapon: 'blaze', x, y, x0: player.x, y0: player.y - 14, at, until, r, cd: spec.tick, live: false, flowers, damage: ctHit(state, 'blaze', level) * spec.tick, big: spec.boss, popDamage: ctEvo(state, 'blaze', level, evo.hit), popR: evo.r * Math.sqrt(ctArea(state)) });
-    };
-    // 실로 원을 두른 자리(thread.js가 깐 큰 장판)에도 꽃이 핀다
-    if (state.thread) {
-      for (const ring of state.thread.loops) {
-        if (ring.garden) continue;
-        ring.garden = true;
-        plant(ring.cx, ring.cy, clamp(ring.r, 60, 170), ring.until, state.t);
-      }
-    }
-    if (!castReady(state, fx, dt)) return;
-    const r = evo.bed * ctArea(state) * metaMult(state, 'daolField');
-    const spots = [];
-    for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look + 20, r, spots);
-      if (!spot) break;
-      spots.push(spot);
-      const at = state.t + spec.fly + i * 0.12;
-      plant(Math.round(spot.x), Math.round(spot.y), r, at + evo.time * gearMult(state, 'duration'), at);
-    }
-    if (!spots.length) {
-      fx.cd = 0.2;
-      return;
-    }
-    castFire(state, fx, evo.every);
-    emit(state, 'toolThrow', { id: 'blaze', x: Math.round(player.x), y: Math.round(player.y) });
   },
   // 오로라: 실 위로 빛의 장막이 서고(닿은 적은 thread.js가 센다), every초마다 장막을 따라 빛이 달린다
   silk(state, tools, level, dt) {
@@ -8607,7 +8593,7 @@ const CHAR_EVO = Object.freeze({
       const from = Math.floor(was * points.length);
       const to = Math.floor(flare.k * points.length);
       const damage = ctEvo(state, 'silk', level, evo.hit);
-      const r = evo.reach * Math.sqrt(ctArea(state));
+      const r = evo.reach * Math.sqrt(ctArea(state, 'silk'));
       for (let i = from; i < to && state.phase === 'playing'; i += 3) {
         const p = points[i];
         if (!p) break;
@@ -8629,47 +8615,24 @@ const CHAR_EVO = Object.freeze({
       return;
     }
     if (!castReady(state, fx, dt) || thread.length < 90) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'silk');
     fx.flare = { k: 0, hits: new Set(), boss: false, x: thread.points[0].x, y: thread.points[0].y };
     castStart(state, 'flare', state.player.x, state.player.y);
   },
-  // 재봉틀: 커다란 바늘이 떼를 가로질러 박음질하고, 실을 당겨 한 줄로 조인다
-  needle(state, tools, level, dt) {
-    const evo = evoSpec(state, 'needle');
-    const fx = ctFx(tools, 'needle', () => ({ cd: 0.5, list: [], seams: [] }));
-    fx.list.length = 0;
-    fx.seams.length = 0;
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 90);
-    if (!spot) {
-      fx.cd = 0.15;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    const next = tlCrowd(state, spot.x, spot.y, evo.len * 0.6, 70, [spot]);
-    const a = next ? Math.atan2(next.y - spot.y, next.x - spot.x) : state.rng.range(-0.5, 0.5);
-    const back = evo.len * (next ? 0.36 : 0.5);
-    const x0 = spot.x - Math.cos(a) * back;
-    const y0 = spot.y - Math.sin(a) * back;
-    castAdd(state, tools, { kind: 'sew', weapon: 'needle', x: x0, y: y0, x0, y0, a, len: evo.len, n: evo.stabs, i: 0, at: state.t + 0.12, pullAt: 0, r: evo.r * Math.sqrt(ctArea(state)), damage: ctEvo(state, 'needle', level, evo.hit), pullDamage: ctEvo(state, 'needle', level, evo.pullHit) });
-    castStart(state, 'sew', spot.x, spot.y);
-  },
-  // 실뜨기: 떼 위에 별 모양으로 실을 걸고, 한꺼번에 조인다
+  // 천라지망: 떼 위에 그물을 덮고, 한꺼번에 조인다
   lasso(state, tools, level, dt) {
     const evo = evoSpec(state, 'lasso');
     const fx = ctFx(tools, 'lasso', () => ({ cd: 0.8 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const r = evo.r * Math.sqrt(ctArea(state));
+    const r = evo.r * Math.sqrt(ctArea(state, 'lasso'));
     const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.8);
     if (!spot) {
       fx.cd = 0.15;
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'lasso');
     const t1 = state.t + 0.1 + evo.weave;
     castAdd(state, tools, { kind: 'cradle', weapon: 'lasso', x: spot.x, y: spot.y, a: state.rng.range(0, TL_TAU), n: evo.nodes, i: 0, at: state.t + 0.1, tightAt: t1, until: t1 + evo.tight, r, now: r, to: evo.to, held: null, lineDamage: ctEvo(state, 'lasso', level, evo.lineHit), damage: ctEvo(state, 'lasso', level, evo.hit) });
     castStart(state, 'cradle', spot.x, spot.y);
@@ -8688,27 +8651,27 @@ const CHAR_EVO = Object.freeze({
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'kite');
     fx.dir = fx.dir === 1 ? -1 : 1;
-    const area = Math.sqrt(ctArea(state));
+    const area = Math.sqrt(ctArea(state, 'kite'));
     const x0 = spot.x - (fx.dir * evo.wide) / 2;
     castAdd(state, tools, { kind: 'phoenix', weapon: 'kite', x: x0, y: spot.y - evo.rise, cx: spot.x, cy: spot.y, dir: fx.dir, k: 0, vx: fx.dir, vy: 1, r: evo.r * area, hits: new Set(), bossAt: -9, dropped: 0, damage: ctEvo(state, 'kite', level, evo.hit), featherDamage: ctEvo(state, 'kite', level, evo.featherHit), featherR: evo.featherR * area });
     castStart(state, 'phoenix', spot.x, spot.y);
   },
-  // 초가집: 하늘에서 집이 떨어진다
+  // 태산: 하늘에서 산이 떨어진다
   anvil(state, tools, level, dt) {
     const evo = evoSpec(state, 'anvil');
     const fx = ctFx(tools, 'anvil', () => ({ cd: 0.7 }));
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const area = Math.sqrt(ctArea(state));
+    const area = Math.sqrt(ctArea(state, 'anvil'));
     const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * area * 0.9);
     if (!spot) {
       fx.cd = 0.15;
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'anvil');
     castAdd(state, tools, { kind: 'house', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + evo.warn, r: evo.r * area, r2: evo.r2 * area, hit: 0, damage: ctEvo(state, 'anvil', level, evo.hit), damage2: ctEvo(state, 'anvil', level, evo.hit2) });
     castStart(state, 'house', spot.x, spot.y);
   },
@@ -8724,10 +8687,10 @@ const CHAR_EVO = Object.freeze({
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'cart');
     const second = tlCrowd(state, player.x, player.y, evo.look, 90, [first]);
     const path = ctRails(state, first, second, evo.run);
-    castAdd(state, tools, { kind: 'train', weapon: 'cart', x: path[0], y: path[1], path, long: ctRailLength(path), s: -evo.lay * evo.speed, go: state.t + evo.lay, r: evo.r * Math.sqrt(ctArea(state)), damage: ctEvo(state, 'cart', level, evo.hit) });
+    castAdd(state, tools, { kind: 'train', weapon: 'cart', x: path[0], y: path[1], path, long: ctRailLength(path), s: -evo.lay * evo.speed, go: state.t + evo.lay, r: evo.r * Math.sqrt(ctArea(state, 'cart')), damage: ctEvo(state, 'cart', level, evo.hit) });
     castStart(state, 'train', first.x, first.y);
   },
 });
@@ -8841,68 +8804,6 @@ const CHAR_STEP = Object.freeze({
       castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
     }
     return castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep');
-  },
-  garden(state, tools, item, dt) {
-    const evo = evoSpec(state, 'blaze');
-    if (state.t < item.at) return false;
-    if (!item.live) {
-      item.live = true;
-      castHit(state, item, item.x, item.y, item.r, 0, { power: 0.5 });
-    }
-    if (state.phase === 'playing') {
-      for (const flower of item.flowers) {
-        if (state.t < flower.at || state.t < (tools.popAt || 0)) continue;
-        if (!tlNearest(state, flower.x, flower.y, evo.near)) continue;
-        tools.popAt = state.t + 0.035; // 한꺼번에 터지지 않고 줄지어 터진다
-        flower.at = state.t + evo.regrow;
-        flower.popAt = state.t;
-        ctPop(state, tools, item, flower.x, flower.y, 1);
-      }
-    }
-    return castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep');
-  },
-  sprout(state, tools, item) {
-    if (state.t < item.at) return false;
-    ctPop(state, tools, item, item.x, item.y, item.gen + 1);
-    return true;
-  },
-  sew(state, tools, item) {
-    const evo = evoSpec(state, 'needle');
-    if (state.phase !== 'playing') return false;
-    while (item.i < item.n && state.t >= item.at) {
-      const k = item.i / (item.n - 1);
-      item.x = item.x0 + Math.cos(item.a) * item.len * k;
-      item.y = item.y0 + Math.sin(item.a) * item.len * k;
-      item.i += 1;
-      item.stabAt = item.at;
-      item.at += evo.gap;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'needle', { toss: evo.toss, tossFor: 0.36, boss: evo.boss });
-      castHit(state, { kind: 'stab', weapon: 'needle' }, item.x, item.y, item.r, hits, { power: 0.5 });
-      if (item.i === item.n) item.pullAt = state.t + 0.16;
-    }
-    if (item.pullAt && !item.pulled && state.t >= item.pullAt) {
-      item.pulled = true;
-      const cos = Math.cos(item.a);
-      const sin = Math.sin(item.a);
-      let hits = 0;
-      for (const enemy of state.grid.query(item.x0 + (cos * item.len) / 2, item.y0 + (sin * item.len) / 2, item.len / 2 + evo.pull + 40, ctNear)) {
-        if (!tlLive(enemy)) continue;
-        const dx = enemy.x - item.x0;
-        const dy = enemy.y - tlLift(enemy) - item.y0;
-        const along = dx * cos + dy * sin;
-        const side = dy * cos - dx * sin;
-        if (along < -20 || along > item.len + 20 || Math.abs(side) > evo.pull) continue;
-        hits++;
-        const s = side < 0 ? 1 : -1;
-        if (damageEnemy(state, enemy, tlBig(enemy) ? item.pullDamage * evo.boss : item.pullDamage, 'needle', -sin * s, cos * s, 0)) continue;
-        tlPush(enemy, -sin * s, cos * s, 240 * Math.min(1, Math.abs(side) / 40));
-        tlStun(enemy, evo.stun);
-      }
-      const boss = tlBoss(state);
-      if (boss && distToSegment(boss.x, boss.y - 30, item.x0, item.y0, item.x0 + cos * item.len, item.y0 + sin * item.len) < evo.pull * 0.6 + boss.radius) damageBoss(state, item.pullDamage * evo.boss, 'shot', 'needle');
-      castHit(state, { kind: 'seam', weapon: 'needle' }, item.x0 + (cos * item.len) / 2, item.y0 + (sin * item.len) / 2, item.len / 2, hits, { a: item.a, power: 1.2 });
-    }
-    return Boolean(item.pulled) && state.t > item.pullAt + 0.34;
   },
   lasso(state, tools, item, dt) {
     const spec = TOOL_SPEC.lasso;
@@ -9041,20 +8942,6 @@ function ctPlough(state, item, x, y, r, damage, cos, sin, push, again, aside = f
   if (boss && dist2(boss.x, boss.y - 30, x, y) < (r + boss.radius) ** 2 && tlAgain(state, boss, item.id, again)) damageBoss(state, damage * big, 'shot', 'cart');
 }
 
-// 꽃이 터진다. 쓰러진 자리에 새 꽃이 피어 조금 뒤 또 터진다(gen번까지)
-function ctPop(state, tools, item, x, y, gen) {
-  const evo = evoSpec(state, 'blaze');
-  const fell = ctReap(state, x, y, item.popR, item.popDamage, 'petal', evo.push, evo.boss);
-  castHit(state, { kind: 'petal', weapon: 'blaze' }, x, y, item.popR, fell.length, { power: 0.5 });
-  if (gen >= evo.gens) return;
-  let grown = 0;
-  for (const spot of fell) {
-    if (grown >= evo.grow || tools.casts.reduce((n, other) => n + (other.kind === 'sprout' ? 1 : 0), 0) >= evo.sprouts) break;
-    grown++;
-    castAdd(state, tools, { kind: 'sprout', weapon: 'blaze', x: spot.x, y: spot.y, at: state.t + evo.delay + state.rng.range(0, 0.16), gen, popR: item.popR, popDamage: item.popDamage });
-  }
-}
-
 // 실에 닿은 적(thread.js가 틱마다 부른다): 처음 닿는 순간은 한 방(번쩍임 · 숫자 · 살짝 밀림), 그 뒤로는 조금씩.
 // 오너 테스트 #10 "그은 선에도 데미지가 들어가나?" → 들어가는데 보이지 않았다
 function threadTouch(state, enemy, dps, px, py, big) {
@@ -9063,7 +8950,7 @@ function threadTouch(state, enemy, dps, px, py, big) {
   const damage = dps * spec.tick * (enemy.midboss || enemy.elite ? big : 1);
   enemy.coilUntil = Math.max(enemy.coilUntil || 0, state.t + spec.tick + 0.2); // 닿아 있는 동안 느려진다
   const first = enemy.silkT === undefined || state.t - enemy.silkT > spec.fresh;
-  if (!first && state.t - enemy.silkT < spec.tick * tlPace(state)) return false;
+  if (!first && state.t - enemy.silkT < spec.tick * tlPace(state, 'silk')) return false;
   enemy.silkT = state.t;
   if (!first) return damageEnemy(state, enemy, damage, veil ? 'veil' : 'burn', 0, 0, 0);
   const dx = enemy.x - px;
@@ -9248,7 +9135,7 @@ function updateTangle(state, dt) {
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
   // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
-  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) : 1;
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) * forgeSize(state, 'silk') : 1;
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
@@ -10404,7 +10291,7 @@ function raiseBuild(state, kind, still = true) {
   if (!level) return;
   const list = builds[BUILD_LIST_KEY[kind]];
   const near = nearestOwn(list, player.x, player.y, BUILDER[kind].spacing || 40);
-  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state) * ((state.draft && KIT_BUILD_EVERY[kind]) || 1);
+  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state) * ((state.draft && KIT_BUILD_EVERY[kind]) || 1) * forgePace(state, kind);
   builds.readyAt[kind] = null;
   refreshReady(builds);
   if (still) {
@@ -10465,7 +10352,7 @@ function buildLifeScale(state) {
 }
 
 function scarecrowTaunt(state, level) {
-  return (isEvolved(state, 'scarecrow') ? WEAPON_EVOLVE.scarecrow.taunt : byLevel(BUILDER.scarecrow.taunt, level)) * gearMult(state, 'area');
+  return (isEvolved(state, 'scarecrow') ? WEAPON_EVOLVE.scarecrow.taunt : byLevel(BUILDER.scarecrow.taunt, level)) * gearMult(state, 'area') * forgeSize(state, 'scarecrow');
 }
 
 function buildMax(state, kind, level) {
@@ -10475,7 +10362,7 @@ function buildMax(state, kind, level) {
   // v0.28 지뢰는 함께 쓰는 무기라 따로다(tools.js). 2단계는 토템 · 허수아비
   const second = state.draft ? kind === 'totem' || kind === 'scarecrow' : kind === 'totem' || kind === 'mine';
   const bonus = kind === 'turret' ? (extra >= 1 ? 1 : 0) : second ? (extra >= 2 ? 1 : 0) : 0;
-  return (kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max) + bonus + fuseExtra(state, kind, 'max', 0); // v0.28 진화하면 하나 더
+  return (kind === 'turret' && isEvolved(state, 'turret') ? max + WEAPON_EVOLVE.turret.maxAdd : max) + bonus + fuseExtra(state, kind, 'max', 0) + forgeMore(state, kind); // v0.28 진화하면 하나 더
 }
 
 // 고쳐 세우기: 수명을 처음으로(허수아비는 체력도), repairedAt으로 반짝인다
@@ -10619,7 +10506,7 @@ function updateTurrets(state, dt, live) {
   const evolved = isEvolved(state, 'turret');
   const cannon = isFormB(state, 'turret'); // v0.27 대포 포탑
   // v0.22 포탑 연사 간격 × weaponHaste(머금은 동안 0.8), 탄 피해 × weaponPower(기본 낮춤·★·머금기. 쏘는 순간 값이 탄에 실린다)
-  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const fire = byLevel(spec.fire, level) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'turret');
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'turret');
   // v0.21 3차: 토템 불길 안의 포탑은 쏘는 간격 × totem.turretBoost(토템이 없으면 그대로)
   const boostR = builds.totems.length ? totemRadius(state) : 0;
@@ -10660,7 +10547,7 @@ function updateTurrets(state, dt, live) {
     for (let s = 0; s < shots; s++) {
       // 두 발은 ±0.06, v0.21 5단계 세 발은 −0.12 · 0 · +0.12(가운데를 기준으로 0.12 간격)
       const a = aim + (s - (shots - 1) / 2) * 0.12;
-      state.shots.push({ x: turret.x + Math.cos(a) * 12, y: turret.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * spec.shotSpeed, vy: Math.sin(a) * spec.shotSpeed, life: spec.range / spec.shotSpeed + 0.15, damage, from: evolved ? 'phoenix' : 'turret', r: evolved ? evo.shotR : 5, pierce: evolved ? evo.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, level) + fuseExtra(state, 'turret', 'pierce', 0) : 0, hitId: 0 });
+      state.shots.push({ x: turret.x + Math.cos(a) * 12, y: turret.y - 14 + Math.sin(a) * 12, vx: Math.cos(a) * spec.shotSpeed, vy: Math.sin(a) * spec.shotSpeed, life: spec.range / spec.shotSpeed + 0.15, damage, from: evolved ? 'phoenix' : 'turret', r: evolved ? evo.shotR : 5 * forgeSize(state, 'turret'), pierce: evolved ? evo.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, level) + fuseExtra(state, 'turret', 'pierce', 0) : 0, hitId: 0 });
     }
     emit(state, 'turretShot', { id: turret.id, x: turret.x, y: turret.y - 14, aim, evolved });
   }
@@ -10731,7 +10618,7 @@ function updateMines(state) {
 // 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
 function totemRadius(state) {
   const level = weaponLevel(state, 'totem') || 1;
-  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * fuseExtra(state, 'totem', 'radius', 1);
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1);
 }
 
 function updateTotems(state, dt) {
@@ -10741,7 +10628,7 @@ function updateTotems(state, dt) {
   const level = weaponLevel(state, 'totem') || 1;
   const evolved = isEvolved(state, 'totem');
   const radius = totemRadius(state);
-  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state);
+  const pulse = (evolved ? evo.pulse : spec.pulse) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'totem');
   const whirl = isFormB(state, 'totem'); // v0.27 회오리 토템
   const damage = spec.damage * gearMult(state, 'damage') * weaponPower(state, 'totem') * (whirl ? WEAPON_FORMS.totem.damageScale : 1);
   const bossDamage = damage * (whirl ? WEAPON_FORMS.totem.bossScale : 1);
@@ -10824,7 +10711,7 @@ function burstScarecrow(state, crow, level, second = false) {
   const spec = BUILDER.scarecrow;
   const evo = WEAPON_EVOLVE.scarecrow;
   const exp = state.stats.exp;
-  const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area') * fuseExtra(state, 'scarecrow', 'radius', 1);
+  const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * fuseExtra(state, 'scarecrow', 'radius', 1);
   const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.burstScale : 1);
   const kills = buildBlast(state, crow.x, crow.y, r, damage, 'scarecrow');
   exp.scarecrowBursts += 1;
@@ -12871,7 +12758,7 @@ function updateFiring(state, dt) {
   if (state.stats.exp && overdriveOn(state)) state.stats.exp.overdriveTime = (state.stats.exp.overdriveTime || 0) + dt;
   // v0.27 빛기둥(빛탄 둘째 진화): 등대처럼 도는 빛줄기(evoForms.js). 부챗살은 접고 가장 가까운 적만 가는 빛탄(shots단계)으로 막는다
   const sweeping = isFormB(state, 'split');
-  if (sweeping) sweepPillar(state, dt);
+  if (sweeping && !state.draft) sweepPillar(state, dt); // v0.36 줍는 판의 진화는 섬광포다(armory.js)
   player.fireCd -= dt;
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)
@@ -13607,11 +13494,541 @@ function computeRank(state) {
   return { grade, score, parts, goal: missionGoal(state), rescued: s.banked, missionMet: s.banked >= missionGoal(state) };
 }
 
+// ── src/core/armory.js ──
+// v0.36 다시 벼린 진화 무기의 움직임(수치 kit.js EVO_SPEC, 그림 render/armoryVfx.js · armoryFx.js). 설계 docs/design/afterlight-v036-arsenal.md §2
+// 오너 테스트 #13: "쾌감있는 무기가 저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고"
+// → 모두 겨누기 → 크고 드문 한 방 → 뒤끝의 셋을 갖는다. 작은 것 여럿을 늘 뿌리지 않는다.
+// 일섬(cut) · 해일(tide) · 천벌(smite) · 백호(tiger · toll · claw) · 블랙홀(hole) · 신기전(arrow) · 혜성(comet) · 섬광포(beam) · 초신성(nova) · 연꽃(lotus · petals) · 만천화우(rain)
+// ARM_RUN = 매 틱 하나씩, ARM_STEP = tools.casts에 잠깐 사는 것(true를 돌려주면 끝). 난수는 state.rng만 쓴다.
+
+
+
+
+
+
+
+
+const armNear = [];
+const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
+// 큰 적(대장 · 덩치)은 덜 끌려온다
+const armHeavy = enemy => enemy.elite || enemy.radius > 18;
+
+// 쿨타임이 찼고, 떼가 있고, 다른 큰 한 방과 겹치지 않을 때만 그 자리를 돌려준다
+function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15) {
+  if (!castReady(state, fx, dt)) return null;
+  const spot = tlCrowd(state, state.player.x, state.player.y, look, r);
+  if (!spot) {
+    fx.cd = wait;
+    return null;
+  }
+  if (!castTurn(state, tools)) return null;
+  castFire(state, fx, every, id);
+  return spot;
+}
+
+const ARM_RUN = Object.freeze({
+  // 일섬: 떼를 가장 많이 지나는 한 줄을 고른다
+  swatter(state, tools, level, dt) {
+    const evo = evoSpec(state, 'swatter');
+    const fx = tools.swatter;
+    fx.swings.length = 0;
+    const spot = armAim(state, tools, fx, dt, 'swatter', evo.every, evo.look, 90);
+    if (!spot) return;
+    const area = tlArea(state, 'swatter');
+    const half = evo.half * area;
+    const a = tlBestLine(state, spot.x, spot.y, evo.len, half + 14, 12, state.rng.range(0, Math.PI));
+    const at = state.t + evo.windup;
+    castAdd(state, tools, {
+      kind: 'cut', weapon: 'swatter', x: spot.x, y: spot.y, a, len: evo.len * Math.sqrt(area), half, at, at2: at + evo.gap, n: 0,
+      damage: armHit(state, 'swatter', level, evo.hit), damage2: armHit(state, 'swatter', level, evo.hit2),
+    });
+    castStart(state, 'cut', spot.x, spot.y, { a });
+  },
+  // 해일: 내 뒤에서 일어나 떼를 쓸고 간다. 물마루가 잇달아 온다
+  spray(state, tools, level, dt) {
+    const evo = evoSpec(state, 'spray');
+    const fx = tools.spray;
+    fx.list.length = 0;
+    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110);
+    if (!spot) return;
+    const { player } = state;
+    const a = Math.atan2(spot.y - player.y, spot.x - player.x);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const area = tlArea(state, 'spray');
+    for (let i = 0; i < evo.crests; i++) {
+      const back = evo.back + i * evo.gap;
+      castAdd(state, tools, {
+        kind: 'tide', weapon: 'spray', x: player.x - cos * back, y: player.y - sin * back, a, vx: cos * evo.speed, vy: sin * evo.speed, left: evo.run + i * evo.gap, run: evo.run + i * evo.gap, crest: i,
+        half: evo.half * area * (i ? 0.86 : 1), hits: new Set(), boss: false, damage: armHit(state, 'spray', level, i ? evo.hit2 : evo.hit),
+      });
+    }
+    castStart(state, 'tide', spot.x, spot.y, { a });
+  },
+  // 천벌: 떼 위로 망치가 떨어진다
+  flail(state, tools, level, dt) {
+    const evo = evoSpec(state, 'flail');
+    const fx = tools.flail;
+    fx.balls.length = 0;
+    const area = tlArea(state, 'flail');
+    const r = evo.r * area;
+    const spot = armAim(state, tools, fx, dt, 'flail', evo.every, evo.look, r * 0.9);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'smite', weapon: 'flail', x: spot.x, y: spot.y, at: state.t + evo.windup, r, r2: evo.r2 * area, n: 0, damage: armHit(state, 'flail', level, evo.hit), damage2: armHit(state, 'flail', level, evo.hit2),
+    });
+    castStart(state, 'smite', spot.x, spot.y);
+  },
+  // 백호: 내 머리 위에 나타나 울부짖는다
+  gong(state, tools, level, dt) {
+    const evo = evoSpec(state, 'gong');
+    const fx = tools.gong;
+    fx.rings.length = 0;
+    fx.second = null;
+    if (!armAim(state, tools, fx, dt, 'gong', evo.every, evo.clawLook, 80)) return;
+    const { player } = state;
+    castAdd(state, tools, { kind: 'tiger', weapon: 'gong', x: player.x, y: player.y, at: state.t + evo.windup, hit: false, damage: armHit(state, 'gong', level, evo.hit), clawDamage: armHit(state, 'gong', level, evo.clawHit) });
+    castStart(state, 'tiger', player.x, player.y);
+  },
+  // 블랙홀: 떼 한가운데가 벌어진다
+  bubble(state, tools, level, dt) {
+    const evo = evoSpec(state, 'bubble');
+    const fx = tools.bubble;
+    fx.list.length = 0;
+    const area = tlArea(state, 'bubble');
+    const spot = armAim(state, tools, fx, dt, 'bubble', evo.every, evo.look, evo.r * 0.9);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'hole', weapon: 'bubble', x: spot.x, y: spot.y, at: state.t + evo.grow, until: state.t + evo.grow + evo.hold * gearMult(state, 'duration'), pull: evo.pull * Math.sqrt(area), core: evo.core * area, r: evo.r * area, cd: 0,
+      damage: armHit(state, 'bubble', level, evo.tickHit), boom: armHit(state, 'bubble', level, evo.hit),
+    });
+    castStart(state, 'hole', spot.x, spot.y);
+  },
+  // 신기전: 불화살 다발이 솟았다가 떼 위로 쏟아진다
+  firefly(state, tools, level, dt) {
+    const evo = evoSpec(state, 'firefly');
+    const fx = tools.firefly || (tools.firefly = { cd: 0.4 });
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const spots = [];
+    while (spots.length < evo.spots) {
+      const spot = tlCrowd(state, player.x, player.y, evo.look, evo.spread * 0.8, spots);
+      if (!spot) break;
+      spots.push(spot);
+    }
+    if (!spots.length) {
+      fx.cd = 0.2;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'firefly');
+    const damage = tlDamage(state, 'firefly', tlLevel(KIT_FIREFLY.damage, level)) * evo.hit;
+    const r = evo.r * tlArea(state, 'firefly');
+    const turn = state.rng.range(0, TL_TAU);
+    for (let i = 0; i < evo.count; i++) {
+      const spot = spots[i % spots.length];
+      const far = evo.spread * Math.sqrt((Math.floor(i / spots.length) + 0.35) / Math.ceil(evo.count / spots.length)) * (spots.length > 1 ? 0.72 : 1);
+      const a = turn + i * 2.39996;
+      const x0 = player.x + (i - (evo.count - 1) / 2) * 3;
+      castAdd(state, tools, { kind: 'arrow', weapon: 'firefly', t0: state.t + i * evo.gap, x: x0, y: player.y - 18, x0, y0: player.y - 18, x1: spot.x + Math.cos(a) * far, y1: spot.y + Math.sin(a) * far * 0.86, k: 0, z: 0, r, damage });
+    }
+    castStart(state, 'arrow', player.x, player.y - 18, { n: evo.count });
+  },
+  // 혜성: 하늘에서 비스듬히 떨어져 터진다
+  meteor(state, tools, level, dt) {
+    const evo = evoSpec(state, 'meteor');
+    const fx = tools.meteor || (tools.meteor = { cd: 0.8, side: 1 });
+    const spot = armAim(state, tools, fx, dt, 'meteor', evo.every, evo.look, 110, 0.2);
+    if (!spot) return;
+    fx.side = -fx.side;
+    const a = Math.PI / 2 + fx.side * (0.62 + state.rng.range(-0.14, 0.14)); // 늘 위에서 아래로
+    const area = tlArea(state, 'meteor');
+    const base = tlDamage(state, 'meteor', PIO_WEAPONS.meteor.damage);
+    castAdd(state, tools, {
+      kind: 'comet', weapon: 'meteor', x: spot.x - Math.cos(a) * evo.from, y: spot.y - Math.sin(a) * evo.from, tx: spot.x, ty: spot.y, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.from, from: evo.from,
+      r: evo.r * area, boomR: evo.boom * area, burnR: evo.burnR * area, hits: new Set(), bossAt: state.t + 99, damage: base * evo.hit, boom: base * evo.boomHit, burn: base * evo.burnHit,
+    });
+    castStart(state, 'comet', spot.x, spot.y, { a });
+  },
+  // 섬광포: 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라온다
+  split(state, tools, level, dt) {
+    const evo = evoSpec(state, 'split');
+    const fx = tools.beam || (tools.beam = { cd: 0.9, side: 1 });
+    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80);
+    if (!spot) return;
+    const { player } = state;
+    fx.side = -fx.side;
+    const area = tlArea(state, 'split');
+    const at = state.t + evo.charge;
+    castAdd(state, tools, {
+      kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: Math.atan2(spot.y - player.y + 14, spot.x - player.x), side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
+      len: evo.len * metaMult(state, 'pioRange'), half: evo.half * area * (1 + 0.15 * metaAdd(state, 'pioExtra')), damage: tlDamage(state, 'split', PLAYER.shotDamage) * evo.hit,
+    });
+    castStart(state, 'beam', player.x, player.y);
+  },
+  // 초신성: 빛을 빨아들였다가 내 둘레에서 터진다
+  scatter(state, tools, level, dt) {
+    const evo = evoSpec(state, 'scatter');
+    const fx = tools.scatter || (tools.scatter = { cd: 0.5, list: [] });
+    fx.list.length = 0;
+    if (!armAim(state, tools, fx, dt, 'scatter', evo.every, evo.look, 90)) return;
+    const { player } = state;
+    const area = tlArea(state, 'scatter');
+    castAdd(state, tools, {
+      kind: 'nova', weapon: 'scatter', x: player.x, y: player.y - 8, a: state.rng.range(0, TL_TAU), at: state.t + evo.charge, hit: false, r: evo.r * Math.sqrt(area), rayLen: evo.rayLen, rayHalf: evo.rayHalf * area,
+      damage: armHit(state, 'scatter', level, evo.hit), rayDamage: armHit(state, 'scatter', level, evo.rayHit),
+    });
+    castStart(state, 'nova', player.x, player.y);
+  },
+  // 연꽃: 떼 밑에서 핀다. 실로 두른 자리에서는 그 안을 채우는 큰 연꽃이 핀다(thread.js)
+  blaze(state, tools, level, dt) {
+    const evo = evoSpec(state, 'blaze');
+    const fx = tools.blaze || (tools.blaze = { cd: 0.9 });
+    const area = Math.sqrt(tlArea(state, 'blaze'));
+    const bloom = (x, y, r, at) => {
+      castAdd(state, tools, {
+        kind: 'lotus', weapon: 'blaze', x: Math.round(x), y: Math.round(y), x0: state.player.x, y0: state.player.y - 14, at, openAt: at + evo.open, r, petalR: evo.petalR * area, a: state.rng.range(0, TL_TAU), n: 0,
+        damage: armHit(state, 'blaze', level, evo.hit), petalDamage: armHit(state, 'blaze', level, evo.petalHit), fieldDamage: armHit(state, 'blaze', level, TOOL_SPEC.blaze.tick),
+      });
+      castStart(state, 'lotus', x, y);
+    };
+    if (state.thread) {
+      for (const ring of state.thread.loops) {
+        if (ring.garden) continue;
+        ring.garden = true;
+        bloom(ring.cx, ring.cy, clamp(ring.r, 70, 190), state.t);
+      }
+    }
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const r = evo.r * area * metaMult(state, 'daolField');
+    const spots = [];
+    for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
+      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
+      if (!spot) break;
+      spots.push(spot);
+    }
+    if (!spots.length) {
+      fx.cd = 0.2;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'blaze');
+    spots.forEach((spot, i) => bloom(spot.x, spot.y, r, state.t + TOOL_SPEC.blaze.fly + i * 0.18));
+  },
+  // 만천화우: 침이 비처럼 쏟아진다
+  needle(state, tools, level, dt) {
+    const evo = evoSpec(state, 'needle');
+    const fx = tools.needle || (tools.needle = { cd: 0.5, list: [], seams: [] });
+    fx.list.length = 0;
+    fx.seams.length = 0;
+    const area = Math.sqrt(tlArea(state, 'needle'));
+    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
+    if (!spot) return;
+    castAdd(state, tools, {
+      kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
+      damage: armHit(state, 'needle', level, evo.hit), burstDamage: armHit(state, 'needle', level, evo.burstHit),
+    });
+    castStart(state, 'rain', spot.x, spot.y);
+  },
+});
+
+// 큰 적만 조금 덜, 작은 적은 안으로 끌려간다. swirl = 끌려가며 도는 힘
+function armPull(state, x, y, r, force, swirl, dt, core = 12) {
+  for (const enemy of state.grid.query(x, y, r + 30, armNear)) {
+    if (!tlLive(enemy) || enemy.midboss) continue;
+    const dx = x - enemy.x;
+    const dy = y - enemy.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > r || d < core) continue;
+    const k = (armHeavy(enemy) ? 0.28 : 1) * dt;
+    const go = Math.min(d - core, force * k * (0.6 + 0.6 * (1 - d / r)));
+    const side = swirl * k * clamp(1.2 - d / r, 0.2, 1);
+    enemy.x += (dx / d) * go - (dy / d) * side;
+    enemy.y += (dy / d) * go + (dx / d) * side;
+  }
+}
+
+const ARM_STEP = Object.freeze({
+  // 금 → 한 칼(모두 멈춘다) → 그 줄이 터진다
+  cut(state, tools, item) {
+    const evo = evoSpec(state, 'swatter');
+    const x0 = item.x - (Math.cos(item.a) * item.len) / 2;
+    const y0 = item.y - (Math.sin(item.a) * item.len) / 2;
+    if (item.n === 0 && state.t >= item.at) {
+      item.n = 1;
+      const hits = castLine(state, x0, y0, item.a, item.len, item.half, item.damage, 'swatter', { stun: evo.stun, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.half, hits, { a: item.a, power: 1.2, len: item.len });
+    }
+    if (item.n === 1 && state.t >= item.at2) {
+      item.n = 2;
+      const hits = castLine(state, x0, y0, item.a, item.len, item.half * 1.25, item.damage2, 'swatter', { push: evo.push, toss: evo.toss, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.half * 1.25, hits, { a: item.a, power: 1.8, len: item.len, second: true });
+    }
+    return state.t > item.at2 + 0.36;
+  },
+  tide(state, tools, item, dt) {
+    const evo = evoSpec(state, 'spray');
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
+    item.left -= evo.speed * dt;
+    if (state.phase !== 'playing') return item.left <= 0;
+    const cos = Math.cos(item.a);
+    const sin = Math.sin(item.a);
+    const lag = evo.lag * (item.half / evo.half);
+    let fresh = 0;
+    tlFront(state, item, item.half, lag, evo.band, enemy => {
+      if (!enemy.midboss) { // 물결에 실려 간다
+        const go = evo.speed * evo.carry * (armHeavy(enemy) ? 0.3 : 1) * dt;
+        enemy.x += cos * go;
+        enemy.y += sin * go;
+      }
+      if (item.hits.has(enemy.id)) return;
+      item.hits.add(enemy.id);
+      fresh++;
+      if (damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'spray', cos, sin, 0)) return;
+      tlPush(enemy, cos, sin, evo.push);
+      tlToss(state, enemy, evo.toss, 0.4);
+    });
+    if (!item.boss && tlFrontBoss(state, item, item.half, lag, evo.band)) {
+      item.boss = true;
+      fresh++;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'spray');
+    }
+    // 떼를 덮치는 순간마다 한 번 알린다(소리 · 물보라)
+    if (fresh >= 3 && state.t > (item.crashAt || 0)) {
+      item.crashAt = state.t + 0.16;
+      castHit(state, item, item.x, item.y, item.half, fresh, { a: item.a, power: 1.3 });
+    }
+    return item.left <= 0;
+  },
+  smite(state, tools, item) {
+    const evo = evoSpec(state, 'flail');
+    if (item.n === 0 && state.t >= item.at) {
+      item.n = 1;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.9 });
+    }
+    if (item.n === 1 && state.t >= item.at + evo.second) {
+      item.n = 2;
+      const hits = castArea(state, item.x, item.y, item.r2, item.r2 * 0.84, item.damage2, 'flail', { push: evo.push * 0.8, light: evo.bonus });
+      castHit(state, item, item.x, item.y, item.r2, hits, { power: 0.9, second: true });
+    }
+    return state.t > item.at + 0.5;
+  },
+  // 울부짖으면 소리가 퍼지고(toll), 멈춘 떼를 발톱이 할퀸다(claw)
+  tiger(state, tools, item) {
+    const evo = evoSpec(state, 'gong');
+    const { player } = state;
+    item.x = player.x;
+    item.y = player.y;
+    if (!item.hit && state.t >= item.at) {
+      item.hit = true;
+      const area = tlArea(state, 'gong');
+      castAdd(state, tools, { kind: 'toll', weapon: 'gong', x: item.x, y: item.y - 10, r: 24, max: evo.radius * Math.sqrt(area), damage: item.damage, hits: new Set(), boss: false });
+      castHit(state, item, item.x, item.y - 50, 70, 0, { power: 1.5 });
+      const spots = [];
+      for (let i = 0; i < evo.claws; i++) {
+        const spot = tlCrowd(state, player.x, player.y, evo.clawLook, evo.clawR * 0.9, spots) || spots[0];
+        if (!spot) break;
+        spots.push(spot);
+        const a = Math.atan2(spot.y - player.y, spot.x - player.x) + Math.PI / 2 + (i % 2 ? -0.55 : 0.55);
+        castAdd(state, tools, { kind: 'claw', weapon: 'gong', x: spot.x + (i ? state.rng.range(-12, 12) : 0), y: spot.y, a, at: state.t + evo.clawAt + i * evo.clawGap, r: evo.clawR * area, hit: false, damage: item.clawDamage });
+      }
+    }
+    return state.t > item.at + 0.6;
+  },
+  toll(state, tools, item, dt) {
+    const evo = evoSpec(state, 'gong');
+    item.r = Math.min(item.max, item.r + evo.speed * dt);
+    for (const enemy of state.grid.query(item.x, item.y, item.r + 50, armNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > item.r + enemy.radius * 0.6) continue;
+      item.hits.add(enemy.id);
+      if (damageEnemy(state, enemy, item.damage, 'gong', dx / d, dy / d, 0)) continue;
+      tlPush(enemy, dx / d, dy / d, evo.push * (1 - 0.6 * (d / item.max)));
+      tlStun(enemy, evo.stun);
+    }
+    if (!item.boss && tlHitBoss(state, item.x, item.y, item.r, item.damage, 'gong')) item.boss = true;
+    return item.r >= item.max;
+  },
+  claw(state, tools, item) {
+    if (!item.hit && state.t >= item.at) {
+      const evo = evoSpec(state, 'gong');
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'gong', { push: evo.push, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.2 });
+    }
+    return state.t > item.at + 0.42;
+  },
+  hole(state, tools, item, dt) {
+    const evo = evoSpec(state, 'bubble');
+    if (state.phase !== 'playing') return false;
+    const grown = clamp((state.t - item.t0) / evo.grow, 0, 1);
+    armPull(state, item.x, item.y, item.pull * grown, evo.force, evo.spin, dt);
+    if (state.t < item.at) return false;
+    item.cd -= dt;
+    if (item.cd <= 0) {
+      item.cd += evo.tick * tlPace(state, 'bubble');
+      for (const enemy of state.grid.query(item.x, item.y, item.core + 60, armNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), item.x, item.y) > (item.core + enemy.radius) ** 2) continue;
+        damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hole', 0, 0, 0);
+      }
+      tlHitBoss(state, item.x, item.y, item.core + 20, item.damage * evo.boss, 'hole');
+    }
+    if (state.t < item.until) return false;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.boom, 'bubble', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 2 });
+    return true;
+  },
+  arrow(state, tools, item) {
+    if (state.t < item.t0) return false;
+    const evo = evoSpec(state, 'firefly');
+    item.k = clamp((state.t - item.t0) / evo.rise, 0, 1);
+    item.x = lerp(item.x0, item.x1, item.k);
+    item.y = lerp(item.y0, item.y1, item.k);
+    item.z = evo.high * 4 * item.k * (1 - item.k);
+    if (item.k < 1 || state.phase !== 'playing') return false;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'firefly', { push: evo.push, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
+    return true;
+  },
+  comet(state, tools, item, dt) {
+    const evo = evoSpec(state, 'meteor');
+    item.x += item.vx * dt;
+    item.y += item.vy * dt;
+    item.left -= evo.speed * dt;
+    if (state.phase !== 'playing') return false;
+    if (item.left < evo.low) tlSweepHits(state, item, item.r, item.damage, 'meteor', 0, 9, evo.push);
+    if (item.left > 0) return false;
+    const hits = castArea(state, item.tx, item.ty, item.boomR, item.boomR * 0.88, item.boom, 'meteor', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.tx, item.ty, item.boomR, hits, { power: 2 });
+    const turn = state.rng.range(0, TL_TAU);
+    for (let i = 0; i < evo.burns; i++) {
+      const a = turn + (i / Math.max(1, evo.burns - 1)) * TL_TAU;
+      const far = i ? item.boomR * 0.62 : 0;
+      castAdd(state, tools, { kind: 'scorch', weapon: 'meteor', x: item.tx + Math.cos(a) * far, y: item.ty + Math.sin(a) * far * 0.86, r: item.burnR, until: state.t + evo.burn * gearMult(state, 'duration') * (i ? 0.8 + 0.1 * (i % 3) : 1), cd: 0.12 + i * 0.05, damage: item.burn });
+    }
+    return true;
+  },
+  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', evoSpec(state, 'meteor').tick),
+  beam(state, tools, item, dt) {
+    const evo = evoSpec(state, 'split');
+    const { player } = state;
+    item.x = player.x;
+    item.y = player.y - 14;
+    if (state.phase !== 'playing') return false;
+    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
+      const near = tlNearest(state, player.x, player.y, evo.look);
+      if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) - item.a), -1.6 * dt, 1.6 * dt));
+      return false;
+    }
+    if (!item.lit) {
+      item.lit = true;
+      item.a -= item.side * evo.sweep * 0.5;
+      castHit(state, item, item.x + Math.cos(item.a) * 60, item.y + Math.sin(item.a) * 60, item.half, 0, { a: item.a, power: 1.4 });
+    }
+    item.a = wrapAngle(item.a + ((item.side * evo.sweep) / Math.max(0.1, item.until - item.at)) * dt);
+    item.cd -= dt;
+    if (item.cd <= 0) {
+      item.cd += evo.tick * tlPace(state, 'split');
+      castLine(state, item.x, item.y, item.a, item.len, item.half, item.damage, 'pillar', { push: evo.push, boss: evo.boss });
+    }
+    return state.t >= item.until;
+  },
+  nova(state, tools, item) {
+    const evo = evoSpec(state, 'scatter');
+    const { player } = state;
+    if (!item.hit) {
+      item.x = player.x;
+      item.y = player.y - 8;
+      if (state.t < item.at || state.phase !== 'playing') return false;
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.92, item.damage, 'scatter', { push: evo.push, stun: evo.stun, toss: evo.toss, boss: evo.boss });
+      for (let i = 0; i < evo.rays; i++) castLine(state, item.x, item.y, item.a + (i / evo.rays) * TL_TAU, item.rayLen, item.rayHalf, item.rayDamage, 'scatter', { push: evo.push * 0.5, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 2 });
+    }
+    return state.t > item.at + 0.5;
+  },
+  // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
+  lotus(state, tools, item, dt) {
+    const evo = evoSpec(state, 'blaze');
+    if (state.t < item.at || state.phase !== 'playing') return false;
+    if (item.n === 0) {
+      item.n = 1;
+      castArea(state, item.x, item.y, item.r, item.r * 0.9, item.fieldDamage * 2, 'field', { stun: evo.stun });
+    }
+    if (state.t < item.openAt) {
+      armPull(state, item.x, item.y, item.r * 1.25, evo.drag, 40, dt, 20);
+      return false;
+    }
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'petal', { push: evo.push, toss: evo.toss, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { a: item.a, power: 1.7 });
+    castAdd(state, tools, { kind: 'petals', weapon: 'blaze', x: item.x, y: item.y, a: item.a, k: 0, from: item.r * 0.5, to: item.r * 0.5 + evo.petalFar, r: item.petalR, hits: new Set(), boss: false, damage: item.petalDamage });
+    castAdd(state, tools, { kind: 'embers', weapon: 'blaze', x: item.x, y: item.y, r: item.r * 0.86, until: state.t + evo.time * gearMult(state, 'duration'), cd: TOOL_SPEC.blaze.tick, damage: item.fieldDamage, big: TOOL_SPEC.blaze.boss });
+    return true;
+  },
+  // 꽃잎 여덟 장이 한 줄씩 날아간다
+  petals(state, tools, item, dt) {
+    const evo = evoSpec(state, 'blaze');
+    if (state.phase !== 'playing') return false;
+    const from = lerp(item.from, item.to, item.k);
+    item.k = Math.min(1, item.k + dt / evo.petalFor);
+    const to = lerp(item.from, item.to, item.k);
+    const boss = tlBoss(state);
+    for (const enemy of state.grid.query(item.x, item.y, to + item.r + 40, armNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < from - item.r || d > to + item.r) continue;
+      const step = TL_TAU / evo.petals;
+      const off = Math.abs(wrapAngle(Math.atan2(dy, dx) - item.a - Math.round((Math.atan2(dy, dx) - item.a) / step) * step)) * d;
+      if (off > item.r + enemy.radius * 0.7) continue;
+      item.hits.add(enemy.id);
+      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'petal', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
+    }
+    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < boss.radius + item.r) {
+      item.boss = true;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'petal');
+    }
+    return item.k >= 1;
+  },
+  embers: (state, tools, item, dt) => castPatch(state, item, dt, 'ember', TOOL_SPEC.blaze.tick, 'deep'),
+  rain(state, tools, item) {
+    const evo = evoSpec(state, 'needle');
+    if (state.phase !== 'playing') return false;
+    while (item.i < item.n && state.t >= item.at + (item.i / item.n) * evo.span) {
+      item.i += 1;
+      // 셋 가운데 둘은 떼 속의 적을 겨누고, 하나는 아무 데나
+      const near = state.grid.query(item.x, item.y, item.r, armNear).filter(enemy => tlLive(enemy) && dist2(enemy.x, enemy.y, item.x, item.y) < item.r ** 2);
+      const aim = item.i % 3 && near.length ? near[Math.floor(state.rng.range(0, near.length - 0.001))] : null;
+      const a = state.rng.range(0, TL_TAU);
+      const far = Math.sqrt(state.rng.range(0, 1)) * item.r * 0.92;
+      const x = aim ? aim.x + state.rng.range(-9, 9) : item.x + Math.cos(a) * far;
+      const y = aim ? aim.y + state.rng.range(-7, 7) : item.y + Math.sin(a) * far * 0.88;
+      item.drops.push({ x, y, at: state.t, tilt: state.rng.range(-0.16, 0.16) });
+      tlBlast(state, x, y, item.dropR, item.damage, 'needle', 20, x, y, null, evo.boss);
+      if (item.i % 4 === 1) castHit(state, { kind: 'drop', weapon: 'needle' }, x, y, item.dropR, 1, { power: 0.4 });
+    }
+    if (!item.burst && state.t >= item.burstAt) {
+      item.burst = true;
+      const hits = castArea(state, item.x, item.y, item.r * 1.08, item.r, item.burstDamage, 'needle', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.7 });
+    }
+    return state.t > item.burstAt + 0.4;
+  },
+});
+
 // ── src/core/evoTools.js ──
-// v0.31 진화한 무기 열셋의 움직임(수치 kit.js EVO_SPEC, 이름 KIT_EVOLVED, 그림 render/castArt.js · castFx.js).
-// 오너 테스트 #10: "아직도 속성을 모아 진화했을 때 그냥 그 무기에 속성만 입힌 것 같아. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼."
-// → 바탕 무기의 움직임을 이어받지 않는다. 모기향은 용이 되어 날아다니고, 비눗방울은 고래가 되어 솟아오르고, 지뢰는 화산이 되어 터진다.
-// 늘 떠 있는 것(용 · 토네이도 · 훌라후프 · 해와 달)은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
+// 늘 떠 있는 진화 무기의 움직임(수치 kit.js EVO_SPEC, 이름 KIT_EVOLVED): 용 · 태풍 · 천검 · 행성, 그리고 월광과 화산.
+// 한 방짜리(일섬 · 해일 · 천벌 …)는 armory.js, 캐릭터 무기는 charTools.js.
+// v0.31 오너 테스트 #10: "그 무기에 속성만 입힌 것 같아. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼."
+// → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
+// 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
 
 
 
@@ -13621,55 +14038,14 @@ function computeRank(state) {
 
 
 const evoNear = [];
-const evoArea = state => gearMult(state, 'area');
 // 5단계 피해 × 진화 한 방(EVO_SPEC.hit)
 const evoDamage = (state, id, base, hit) => tlDamage(state, id, base) * hit;
 
 // ── 매 틱: 진화한 무기마다 하나 ──
 const EVO_RUN = Object.freeze({
-  // 거인의 손: 떼가 모인 곳 양옆에서 마주친다
-  swatter(state, tools, level, dt) {
-    const evo = evoSpec(state, 'swatter');
-    const fx = tools.swatter;
-    fx.swings.length = 0;
-    if (!castReady(state, fx, dt)) return;
-    const spot = tlCrowd(state, state.player.x, state.player.y, evo.look, evo.rx * 0.8);
-    if (!spot) {
-      fx.cd = 0.15;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    const area = evoArea(state);
-    castAdd(state, tools, { kind: 'hands', weapon: 'swatter', x: spot.x, y: spot.y, at: state.t + evo.windup, rx: evo.rx * area, ry: evo.ry * area, hit: false, damage: evoDamage(state, 'swatter', tlLevel(TOOL_SPEC.swatter.damage, level), evo.hit) });
-  },
   coil: (state, tools, level, dt) => evoDragon(state, tools, level, dt),
-  // 소독차: 번갈아 왼쪽 · 오른쪽에서 달려온다
-  spray(state, tools, level, dt) {
-    const evo = evoSpec(state, 'spray');
-    const fx = tools.spray;
-    fx.live = false;
-    fx.on = 0;
-    if (!castReady(state, fx, dt)) return;
-    const { player, world } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 100);
-    if (!spot) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    fx.dir = fx.dir === 1 ? -1 : 1;
-    const area = evoArea(state);
-    const base = tlLevel(TOOL_SPEC.spray.damage, level);
-    const item = castAdd(state, tools, {
-      kind: 'truck', weapon: 'spray', x: spot.x - fx.dir * evo.run * 0.5, y: clamp(spot.y + 8, 50, world.height - 30), dir: fx.dir, vx: fx.dir * evo.speed, vy: 0, left: evo.run, fogAt: 0,
-      r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'spray', base, evo.hit), fogDamage: evoDamage(state, 'spray', base, evo.fogHit), fogR: evo.fogR * area,
-    });
-    castStart(state, 'truck', spot.x, item.y);
-  },
   top: (state, tools, level, dt) => evoStorm(state, tools, level, dt),
-  // 초승달: 떼 쪽으로 크게 던진다
+  // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
   boomerang(state, tools, level, dt) {
     const evo = evoSpec(state, 'boomerang');
     const fx = tools.boomerang;
@@ -13682,97 +14058,50 @@ const EVO_RUN = Object.freeze({
       return;
     }
     if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'boomerang');
     fx.side = fx.side === 1 ? -1 : 1;
-    const area = evoArea(state);
+    const area = tlArea(state, 'boomerang');
     castAdd(state, tools, {
       kind: 'moon', weapon: 'boomerang', x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a: Math.atan2(spot.y - player.y, spot.x - player.x), side: fx.side, t: 0, far: evo.far * Math.sqrt(area), back: false, v: 0, vx: 0, vy: 0,
       r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'boomerang', tlLevel(TOOL_SPEC.boomerang.damage, level), evo.hit),
     });
     castStart(state, 'moon', player.x, player.y);
   },
-  // 훌라후프: 내 둘레에서 커졌다 작아진다. 고리에 닿은 적이 다치고 바깥으로 밀린다
+  // 천검: 칼들이 내 둘레를 돌며 커졌다 작아진다. 가장 커진 순간 사방으로 뻗어 나간다(thrust)
   hoop(state, tools, level, dt) {
     const evo = evoSpec(state, 'hoop');
     const fx = tools.hoop;
     fx.list.length = 0;
     const { player } = state;
-    const ring = fx.ring || (fx.ring = { id: ++tools.seq, t: 0, r: evo.min, a: 0, x: player.x, y: player.y });
-    ring.t += dt;
+    const ring = fx.ring || (fx.ring = { id: ++tools.seq, t: 0, r: evo.min, a: 0, x: player.x, y: player.y, turn: 0 });
+    const area = tlArea(state, 'hoop');
+    ring.t += dt / tlPace(state, 'hoop');
     ring.a = wrapAngle(ring.a + evo.spin * dt);
     ring.x = player.x;
     ring.y = player.y - 8;
-    ring.r = (evo.min + (evo.max - evo.min) * (0.5 - 0.5 * Math.cos((ring.t * TL_TAU) / evo.breath))) * evoArea(state);
+    ring.r = (evo.min + (evo.max - evo.min) * (0.5 - 0.5 * Math.cos((ring.t * TL_TAU) / evo.breath))) * Math.sqrt(area);
     if (state.phase !== 'playing') return;
-    const damage = evoDamage(state, 'hoop', tlLevel(TOOL_SPEC.hoop.damage, level), evo.hit);
-    const again = evo.again * tlPace(state);
-    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + evo.band + 50, evoNear)) {
+    const base = tlLevel(TOOL_SPEC.hoop.damage, level);
+    const damage = evoDamage(state, 'hoop', base, evo.hit);
+    const again = evo.again * tlPace(state, 'hoop');
+    const band = evo.band * Math.sqrt(area);
+    for (const enemy of state.grid.query(ring.x, ring.y, ring.r + band + 50, evoNear)) {
       if (!tlLive(enemy)) continue;
       const dx = enemy.x - ring.x;
       const dy = enemy.y - tlLift(enemy) - ring.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (Math.abs(d - ring.r) > evo.band + enemy.radius * 0.8 || !tlAgain(state, enemy, ring.id, again)) continue;
+      if (Math.abs(d - ring.r) > band + enemy.radius * 0.8 || !tlAgain(state, enemy, ring.id, again)) continue;
       if (!damageEnemy(state, enemy, damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push);
     }
     const boss = tlBoss(state);
-    if (boss && Math.abs(Math.hypot(boss.x - ring.x, boss.y - 30 - ring.y) - ring.r) < evo.band + boss.radius && tlAgain(state, boss, ring.id, again)) damageBoss(state, damage, 'shot', 'hoop');
-  },
-  // 도깨비방망이: 떼를 내리친다. 잡은 적은 빛을 두 배로 떨어뜨린다
-  flail(state, tools, level, dt) {
-    const evo = evoSpec(state, 'flail');
-    const fx = tools.flail;
-    fx.balls.length = 0;
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const r = evo.r * evoArea(state);
-    const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.9);
-    if (!spot) {
-      fx.cd = 0.15;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    castAdd(state, tools, { kind: 'club', weapon: 'flail', x: spot.x, y: spot.y, side: spot.x < player.x ? -1 : 1, at: state.t + evo.windup, r, hit: false, damage: evoDamage(state, 'flail', tlLevel(TOOL_SPEC.flail.damage, level), evo.hit) });
-  },
-  // 범종: 머리 위에 종이 나타나 울린다
-  gong(state, tools, level, dt) {
-    const evo = evoSpec(state, 'gong');
-    const fx = tools.gong;
-    fx.rings.length = 0;
-    fx.second = null;
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    if (!tlNearest(state, player.x, player.y, 260)) {
-      fx.cd = 0.15;
-      return;
-    }
-    if (!castTurn(state, tools, 0.22)) return;
-    castFire(state, fx, evo.every);
-    castAdd(state, tools, { kind: 'bell', weapon: 'gong', x: player.x, y: player.y, at: state.t + evo.windup, hit: false, damage: evoDamage(state, 'gong', tlLevel(TOOL_SPEC.gong.damage, level), evo.hit) });
-  },
-  // 고래: 떼 아래에서 솟아올라, 다음으로 붐비는 쪽으로 넘어가 떨어진다
-  bubble(state, tools, level, dt) {
-    const evo = evoSpec(state, 'bubble');
-    const fx = tools.bubble;
-    fx.list.length = 0;
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const area = evoArea(state);
-    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * 0.9);
-    if (!spot) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    const next = tlCrowd(state, spot.x, spot.y, evo.leap * 1.5, evo.r, [spot]);
-    const a = next ? Math.atan2(next.y - spot.y, next.x - spot.x) : state.rng.range(0, TL_TAU);
-    const base = tlLevel(TOOL_SPEC.bubble.damage, level);
-    castAdd(state, tools, {
-      kind: 'whale', weapon: 'bubble', x: spot.x, y: spot.y, x0: spot.x, y0: spot.y, x1: spot.x + Math.cos(a) * evo.leap, y1: spot.y + Math.sin(a) * evo.leap * 0.8, at: state.t + evo.warn, end: state.t + evo.warn + evo.air, up: false, k: 0,
-      r: evo.r * area, r2: evo.r2 * area, damage: evoDamage(state, 'bubble', base, evo.hit), damage2: evoDamage(state, 'bubble', base, evo.hit2),
-    });
-    castStart(state, 'whale', spot.x, spot.y, { r: evo.r * area });
+    if (boss && Math.abs(Math.hypot(boss.x - ring.x, boss.y - 30 - ring.y) - ring.r) < band + boss.radius && tlAgain(state, boss, ring.id, again)) damageBoss(state, damage * evo.boss, 'shot', 'hoop');
+    // 한 번 부풀 때마다 한 번 뻗는다
+    const turn = Math.floor(ring.t / evo.breath + 0.5);
+    if (turn <= ring.turn) return;
+    ring.turn = turn;
+    if (!tlNearest(state, player.x, player.y, ring.r + evo.thrust + 40)) return;
+    castAdd(state, tools, { kind: 'thrust', weapon: 'hoop', x: ring.x, y: ring.y, a: ring.a, r: ring.r, to: ring.r + evo.thrust * Math.sqrt(area), k: 0, hits: new Set(), boss: false, struck: 0, damage: evoDamage(state, 'hoop', base, evo.thrustHit) });
+    castStart(state, 'thrust', ring.x, ring.y);
   },
   // 화산: 걷는 길에 분화구가 생긴다
   landmine(state, tools, level, dt) {
@@ -13784,9 +14113,9 @@ const EVO_RUN = Object.freeze({
     if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
     const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
     if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
-    castFire(state, fx, evo.every);
+    castFire(state, fx, evo.every, 'landmine');
     if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
-    const area = evoArea(state);
+    const area = tlArea(state, 'landmine');
     const base = tlLevel(TOOL_SPEC.landmine.damage, level);
     castAdd(state, tools, {
       kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
@@ -13794,47 +14123,22 @@ const EVO_RUN = Object.freeze({
     });
     castStart(state, 'vent', player.x, player.y);
   },
-  // 불꽃놀이: 폭죽 여럿이 떼를 하나씩 맡아 쫓아간다
-  firefly(state, tools, level, dt) {
-    const evo = evoSpec(state, 'firefly');
-    const fx = tools.firefly || (tools.firefly = { cd: 0.4 });
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const spots = [];
-    for (let i = 0; i < evo.count; i++) {
-      const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r, spots);
-      if (!spot) break;
-      spots.push(spot);
-    }
-    if (!spots.length) {
-      fx.cd = 0.2;
-      return;
-    }
-    castFire(state, fx, evo.every);
-    const damage = evoDamage(state, 'firefly', tlLevel(KIT_FIREFLY.damage, level), evo.hit);
-    const r = evo.r * evoArea(state);
-    for (let i = 0; i < evo.count; i++) {
-      const spot = spots[i % spots.length];
-      const again = i >= spots.length ? 34 : 0; // 떼가 적으면 같은 떼에 조금씩 빗겨 터진다
-      const a = -Math.PI / 2 + (i - (evo.count - 1) / 2) * 0.55;
-      castAdd(state, tools, {
-        kind: 'rocket', weapon: 'firefly', x: player.x, y: player.y - 18, a, v: evo.speed * 0.7, tx: spot.x + state.rng.range(-again, again), ty: spot.y + state.rng.range(-again, again), until: state.t + evo.life + i * 0.05, r, damage,
-      });
-    }
-    castStart(state, 'rocket', player.x, player.y - 18, { n: evo.count });
-  },
-  // 해와 달: 마주 보고 돈다
+  // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
   orbit(state, tools, level, dt) {
     const evo = evoSpec(state, 'orbit');
     const { player } = state;
     if (state.orbiters) state.orbiters.length = 0;
-    const sky = tools.sky || (tools.sky = { a: 0, list: [{ id: ++tools.seq, sun: true, x: player.x, y: player.y, r: evo.r }, { id: ++tools.seq, sun: false, x: player.x, y: player.y, r: evo.r }] });
-    const area = evoArea(state);
+    const sky = tools.sky || (tools.sky = { a: 0, list: [] });
+    const count = 2 + forgeMore(state, 'orbit');
+    while (sky.list.length < count) sky.list.push({ id: ++tools.seq, x: player.x, y: player.y, r: evo.r, ring: sky.list.length % 2 === 1 });
+    if (sky.list.length > count) sky.list.length = count;
+    const area = tlArea(state, 'orbit');
     sky.a = wrapAngle(sky.a + evo.spin * dt);
     const damage = evoDamage(state, 'orbit', tlLevel(PIO_WEAPONS.orbit.damage, level), evo.hit);
-    const again = evo.again * tlPace(state);
+    const again = evo.again * tlPace(state, 'orbit');
     sky.list.forEach((orb, i) => {
-      const a = sky.a + i * Math.PI;
+      const a = sky.a + (i / sky.list.length) * TL_TAU;
+      orb.a = a;
       const far = evo.far * (0.5 + 0.5 * area);
       orb.x = player.x + Math.cos(a) * far;
       orb.y = player.y - 14 + Math.sin(a) * far;
@@ -13854,32 +14158,9 @@ const EVO_RUN = Object.freeze({
       if (boss && dist2(boss.x, boss.y - 30, orb.x, orb.y) < (orb.r + boss.radius) ** 2 && tlAgain(state, boss, orb.id, again)) damageBoss(state, damage, 'shot', 'orbit');
     });
   },
-  // 혜성: 하늘에서 비스듬히 내려와 떼를 뚫고 지나간다
-  meteor(state, tools, level, dt) {
-    const evo = evoSpec(state, 'meteor');
-    const fx = tools.meteor || (tools.meteor = { cd: 0.8, side: 1 });
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 110);
-    if (!spot) {
-      fx.cd = 0.2;
-      return;
-    }
-    if (!castTurn(state, tools)) return;
-    castFire(state, fx, evo.every);
-    fx.side = -fx.side;
-    const a = fx.side > 0 ? 0.62 + state.rng.range(-0.16, 0.16) : Math.PI - 0.62 + state.rng.range(-0.16, 0.16);
-    const area = evoArea(state);
-    const base = PIO_WEAPONS.meteor.damage;
-    castAdd(state, tools, {
-      kind: 'comet', weapon: 'meteor', x: spot.x - Math.cos(a) * evo.run * 0.52, y: spot.y - Math.sin(a) * evo.run * 0.52, a, vx: Math.cos(a) * evo.speed, vy: Math.sin(a) * evo.speed, left: evo.run, burnAt: evo.run * 0.7,
-      r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'meteor', base, evo.hit), burnDamage: evoDamage(state, 'meteor', base, evo.burnHit), burnR: evo.burnR * area,
-    });
-    castStart(state, 'comet', spot.x, spot.y, { a });
-  },
 });
 
-// ── 비룡 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
+// ── 용 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
 function evoDragon(state, tools, level, dt) {
   const evo = evoSpec(state, 'coil');
   const fx = tools.coil;
@@ -13930,8 +14211,8 @@ function evoDragon(state, tools, level, dt) {
   if (!live) return;
   const base = tlLevel(TOOL_SPEC.coil.damage, level);
   const damage = evoDamage(state, 'coil', base, evo.hit);
-  const area = evoArea(state);
-  const again = evo.again * tlPace(state);
+  const area = tlArea(state, 'coil');
+  const again = evo.again * tlPace(state, 'coil');
   const r = evo.r * area;
   for (const seg of d.seg) {
     for (const enemy of state.grid.query(seg.x, seg.y, r + 40, evoNear)) {
@@ -13945,7 +14226,7 @@ function evoDragon(state, tools, level, dt) {
   }
   const boss = tlBoss(state);
   if (boss && d.seg.some(seg => dist2(boss.x, boss.y - 30, seg.x, seg.y) < (r + boss.radius) ** 2) && tlAgain(state, boss, d.id, again)) damageBoss(state, damage, 'shot', 'dragon');
-  // 불 뿜기: 머리 앞에 적이 있을 때만
+  // 숨결: 머리 앞에 적이 있을 때만
   const range = evo.range * area;
   const inCone = (x, y, pad) => {
     const dx = x - d.x;
@@ -13959,8 +14240,8 @@ function evoDragon(state, tools, level, dt) {
     if (d.tick > 0) return;
     d.tick += evo.tick;
     const fire = evoDamage(state, 'coil', base, evo.breathHit);
-    for (const enemy of state.grid.query(d.x, d.y, range + 40, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y - tlLift(enemy), enemy.radius)) damageEnemy(state, enemy, fire, 'coil', 0, 0, 0);
-    if (boss && inCone(boss.x, boss.y - 30, boss.radius)) damageBoss(state, fire, 'shot', 'coil');
+    for (const enemy of state.grid.query(d.x, d.y, range + 40, evoNear)) if (tlLive(enemy) && inCone(enemy.x, enemy.y - tlLift(enemy), enemy.radius)) damageEnemy(state, enemy, fire, 'breath', 0, 0, 0);
+    if (boss && inCone(boss.x, boss.y - 30, boss.radius)) damageBoss(state, fire, 'shot', 'breath');
     return;
   }
   d.cd -= dt;
@@ -13970,18 +14251,18 @@ function evoDragon(state, tools, level, dt) {
   if (!ahead) return;
   d.breath = evo.breath;
   d.tick = 0;
-  d.cd = evo.every * tlPace(state);
+  d.cd = evo.every * tlPace(state, 'coil');
   castStart(state, 'breath', d.x, d.y, { a: d.a });
 }
 
-// ── 토네이도 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
+// ── 태풍 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
 function evoStorm(state, tools, level, dt) {
   const evo = evoSpec(state, 'top');
   const fx = tools.top;
   fx.list.length = 0;
   const { player } = state;
   const s = fx.storm || (fx.storm = { id: ++tools.seq, x: player.x + 40, y: player.y - 20, vx: 0, vy: 0, tx: player.x, ty: player.y, pickAt: 0, tick: 0, core: evo.core, pull: evo.pull });
-  const area = evoArea(state);
+  const area = tlArea(state, 'top');
   s.core = evo.core * area;
   s.pull = evo.pull * area;
   if (state.t >= s.pickAt) {
@@ -14004,7 +14285,7 @@ function evoStorm(state, tools, level, dt) {
   if (state.phase !== 'playing') return;
   s.tick -= dt;
   const bite = s.tick <= 0;
-  if (bite) s.tick += evo.tick * tlPace(state);
+  if (bite) s.tick += evo.tick * tlPace(state, 'top');
   const damage = evoDamage(state, 'top', tlLevel(TOOL_SPEC.top.damage, level), evo.hit);
   for (const enemy of state.grid.query(s.x, s.y, s.pull + 40, evoNear)) {
     if (!tlLive(enemy)) continue;
@@ -14031,29 +14312,6 @@ function evoStorm(state, tools, level, dt) {
 
 // ── 나타났다 사라지는 것들: 매 틱 움직인다. true = 끝 ──
 const EVO_STEP = Object.freeze({
-  hands(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const evo = evoSpec(state, 'swatter');
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.rx, item.ry, item.damage, 'swatter', { squeeze: evo.squeeze, stun: evo.stun, toss: evo.toss, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.ry, hits, { power: 1.6 });
-    }
-    return state.t > item.at + 0.34;
-  },
-  truck(state, tools, item, dt) {
-    const evo = evoSpec(state, 'spray');
-    const step = Math.abs(item.vx) * dt;
-    item.x += item.vx * dt;
-    item.left -= step;
-    item.fogAt -= step;
-    if (item.fogAt <= 0) {
-      item.fogAt += evo.step;
-      castAdd(state, tools, { kind: 'fog', weapon: 'spray', x: item.x - item.dir * 26, y: item.y - 4 + state.rng.range(-9, 9), r: item.fogR, until: state.t + evo.fog * gearMult(state, 'duration'), cd: 0.05 + state.rng.range(0, evo.tick), damage: item.fogDamage });
-    }
-    tlSweepHits(state, item, item.r, item.damage, 'truck', 0, 9, evo.push);
-    return item.left <= 0;
-  },
-  fog: (state, tools, item, dt) => castPatch(state, item, dt, 'fog', evoSpec(state, 'spray').tick, true),
   moon(state, tools, item, dt) {
     const evo = evoSpec(state, 'boomerang');
     const { player } = state;
@@ -14088,59 +14346,6 @@ const EVO_STEP = Object.freeze({
     tlSweepHits(state, item, item.r, item.damage, 'boomerang', 0, 9, evo.push);
     return false;
   },
-  club(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const evo = evoSpec(state, 'flail');
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flail', { push: evo.push, stun: evo.stun, toss: evo.toss, light: evo.bonus, boss: evo.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.5 });
-    }
-    return state.t > item.at + 0.3;
-  },
-  bell(state, tools, item) {
-    const evo = evoSpec(state, 'gong');
-    item.x = state.player.x;
-    item.y = state.player.y;
-    if (!item.hit && state.t >= item.at) {
-      item.hit = true;
-      castAdd(state, tools, { kind: 'toll', weapon: 'gong', x: item.x, y: item.y - 10, r: 24, max: evo.radius * Math.sqrt(evoArea(state)), damage: item.damage, hits: new Set(), boss: false });
-      castHit(state, item, item.x, item.y - 60, 60, 0, { power: 1.4 });
-    }
-    return state.t > item.at + 0.55;
-  },
-  toll(state, tools, item, dt) {
-    const evo = evoSpec(state, 'gong');
-    item.r = Math.min(item.max, item.r + evo.speed * dt);
-    for (const enemy of state.grid.query(item.x, item.y, item.r + 50, evoNear)) {
-      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
-      const dx = enemy.x - item.x;
-      const dy = enemy.y - tlLift(enemy) - item.y;
-      const d = Math.hypot(dx, dy) || 1;
-      if (d > item.r + enemy.radius * 0.6) continue;
-      item.hits.add(enemy.id);
-      if (damageEnemy(state, enemy, item.damage, 'gong', dx / d, dy / d, 0)) continue;
-      tlPush(enemy, dx / d, dy / d, evo.push * (1 - 0.6 * (d / item.max)));
-      tlStun(enemy, evo.stun);
-    }
-    if (!item.boss && tlHitBoss(state, item.x, item.y, item.r, item.damage, 'gong')) item.boss = true;
-    return item.r >= item.max;
-  },
-  whale(state, tools, item) {
-    const evo = evoSpec(state, 'bubble');
-    if (state.t < item.at) return false;
-    if (!item.up) {
-      item.up = true;
-      const hits = castArea(state, item.x0, item.y0, item.r, item.r * 0.88, item.damage, 'bubble', { push: 70, toss: evo.toss, tossFor: 0.62, stun: evo.stun, boss: evo.boss });
-      castHit(state, item, item.x0, item.y0, item.r, hits, { power: 1.7, wave: true });
-    }
-    item.k = clamp((state.t - item.at) / (item.end - item.at), 0, 1);
-    item.x = lerp(item.x0, item.x1, item.k);
-    item.y = lerp(item.y0, item.y1, item.k);
-    if (item.k < 1) return false;
-    const hits = castArea(state, item.x1, item.y1, item.r2, item.r2 * 0.88, item.damage2, 'bubble', { push: 260, stun: 0.3, boss: evo.boss });
-    castHit(state, item, item.x1, item.y1, item.r2, hits, { power: 1.4, wave: true, down: true });
-    return true;
-  },
   vent(state, tools, item) {
     const evo = evoSpec(state, 'landmine');
     if (item.goneAt) return state.t >= item.goneAt;
@@ -14167,41 +14372,45 @@ const EVO_STEP = Object.freeze({
     castHit(state, item, item.x, item.y, item.r, hits, { power: 0.6 });
     return true;
   },
-  rocket(state, tools, item, dt) {
-    const evo = evoSpec(state, 'firefly');
-    item.v = Math.min(evo.speed * 1.5, item.v + 420 * dt);
-    const want = Math.atan2(item.ty - item.y, item.tx - item.x);
-    const turn = evo.turn * (1 + (state.t - item.t0) * 2.4) * dt; // 늦을수록 잘 꺾는다(과녁 둘레를 맴돌지 않게)
-    item.a = wrapAngle(item.a + clamp(wrapAngle(want - item.a), -turn, turn));
-    item.x += Math.cos(item.a) * item.v * dt;
-    item.y += Math.sin(item.a) * item.v * dt;
-    if (dist2(item.x, item.y, item.tx, item.ty) > 18 ** 2 && state.t < item.until) return false;
-    const hits = castArea(state, item.x, item.y, item.r, item.r, item.damage, 'firefly', { push: evo.push, boss: evo.boss });
-    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.7, a: item.a });
-    return true;
-  },
-  comet(state, tools, item, dt) {
-    const evo = evoSpec(state, 'meteor');
-    const step = evo.speed * dt;
-    item.x += item.vx * dt;
-    item.y += item.vy * dt;
-    item.left -= step;
-    if (item.left < item.burnAt && item.left > evo.run * 0.08) {
-      item.burnAt = item.left - evo.step;
-      castAdd(state, tools, { kind: 'scorch', weapon: 'meteor', x: item.x, y: item.y + 6, r: item.burnR, until: state.t + evo.burn * gearMult(state, 'duration'), cd: 0.12, damage: item.burnDamage });
+  // 뻗어 나가는 칼들: 지나간 자리의 적을 한 번씩 꿰뚫는다
+  thrust(state, tools, item, dt) {
+    const evo = evoSpec(state, 'hoop');
+    if (state.phase !== 'playing') return false;
+    const from = lerp(item.r, item.to, item.k);
+    item.k = Math.min(1, item.k + dt / evo.thrustFor);
+    const to = lerp(item.r, item.to, item.k);
+    for (const enemy of state.grid.query(item.x, item.y, to + 60, evoNear)) {
+      if (!tlLive(enemy) || item.hits.has(enemy.id)) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - tlLift(enemy) - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < from - 30 || d > to + 20 + enemy.radius * 0.6) continue;
+      item.hits.add(enemy.id);
+      item.struck++;
+      if (!damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'hoop', dx / d, dy / d, 0)) tlPush(enemy, dx / d, dy / d, evo.push * 1.3);
     }
-    tlSweepHits(state, item, item.r, item.damage, 'meteor', 0, 9, evo.push);
-    return item.left <= 0;
+    const boss = tlBoss(state);
+    if (boss && !item.boss && Math.abs(Math.hypot(boss.x - item.x, boss.y - 30 - item.y) - to) < 40 + boss.radius) {
+      item.boss = true;
+      item.struck++;
+      damageBoss(state, item.damage * evo.boss, 'shot', 'hoop');
+    }
+    if (!item.rang && item.k > 0.3) {
+      item.rang = true;
+      castHit(state, item, item.x, item.y, to, item.struck, { a: item.a, power: 1.4 });
+    }
+    return item.k >= 1;
   },
-  scorch: (state, tools, item, dt) => castPatch(state, item, dt, 'crater', evoSpec(state, 'meteor').tick),
 });
 
 // ── src/core/tools.js ──
-// v0.28 함께 쓰는 새 무기 열 가지의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js). 설계 docs/design/afterlight-v028-draft.md §3
-// 파리채 · 모기향 · 분무기 · 팽이 · 부메랑 · 굴렁쇠 · 쇠공 · 징 · 비눗방울 · 지뢰. (반딧불 · 회전 등불 · 운석은 옛 weapons.js가 그대로 맡는다)
-// 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 분무기 · 지뢰는 도망칠 때, 굴렁쇠는 앞으로 갈 때, 쇠공은 크게 돌 때, 모기향은 떼 속을 지날 때.
-// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
-// 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits }
+// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
+// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
+// 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
+// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
+// 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
+
+
 
 
 
@@ -14213,8 +14422,8 @@ const EVO_STEP = Object.freeze({
 
 
 const tlNear = [];
-const TL_FUSED = Object.freeze({ ...EVO_RUN, ...CHAR_EVO });
-const TL_STEP = Object.freeze({ ...EVO_STEP, ...CHAR_STEP });
+const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
+const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP });
 const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
 const TL_CHAR = Object.keys(CHAR_RUN);
 
@@ -14223,15 +14432,15 @@ function setupTools() {
     seq: 0,
     casts: [], // 나타났다 사라지는 큰 공격(casts.js)
     beatAt: 0, // 다음 큰 한 방이 떨어질 수 있는 시각
-    swatter: { cd: 0.5, swings: [] }, // swings { a, t0, at, r, hit }
-    coil: { tick: 0.2, r: 0 },
-    spray: { a: 0, on: 0, cd: 0.6, tick: 0, range: 0, half: 0, live: false },
+    swatter: { cd: 0.5, swings: [] }, // swings { a, flip, t0, at, x, y, r, hit }
+    coil: { tick: 0.3, r: 0, pulseAt: -9, pulseK: 1, echoAt: 0 },
+    spray: { cd: 0.6, list: [] }, // { id, x, y, a, at, vx, vy, half, half0, left, run, hits }
     top: { list: [] }, // { id, x, y, vx, vy, r, bounceAt }
     boomerang: { cd: 0.6, list: [] }, // { id, x, y, ox, oy, a, side, t, back, v, r, hits }
     hoop: { cd: 0.7, list: [], a: null }, // { id, x, y, vx, vy, r, until, hits }
     flail: { cd: 0.4, balls: [] }, // { id, x, y, vx, vy, r, speed }
-    gong: { cd: 1, rings: [], second: null }, // rings { id, x, y, r, max, damage, push, hits, scale }
-    bubble: { cd: 0.6, list: [] }, // { id, x, y, vx, vy, r, at, until, held(가둔 적), popAt }
+    gong: { cd: 1, rings: [], second: null, roarAt: -9 }, // rings { id, x, y, r, max, damage, push, hits, scale }
+    bubble: { cd: 0.6, list: [] }, // { id, x, y, vx, vy, r, pull, at, until, holdAt(멈춰 끌어당기기 시작한 시각), popAt }
     landmine: { cd: 0.8, list: [] }, // { id, x, y, armAt }
   };
 }
@@ -14244,7 +14453,7 @@ function updateTools(state, dt) {
   const bare = id => owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
   if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
   if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
-  if (bare('spray')) tlSpray(state, tools.spray, owned.spray, dt);
+  if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
   if (bare('top')) tlTop(state, tools, owned.top, dt);
   if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
   if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
@@ -14258,119 +14467,128 @@ function updateTools(state, dt) {
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
 }
 
-// ── 파리채 ── 가까운 적 쪽으로 휘둘러(windup) 바닥을 내리친다. 손에 든 것이라 맞는 자리는 내리치는 순간의 내 자리에서 잰다
+// ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
 function tlSwatter(state, fx, level, dt) {
   const spec = TOOL_SPEC.swatter;
   const { player } = state;
-  const r = tlLevel(spec.radius, level) * gearMult(state, 'area');
+  const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
   for (const swing of fx.swings) {
-    if (swing.hit || state.t < swing.at) continue;
-    swing.hit = true;
-    const reach = swing.reach;
-    swing.x = player.x + Math.cos(swing.a) * reach;
-    swing.y = player.y - 8 + Math.sin(swing.a) * reach;
+    if (swing.hit) continue;
+    swing.x = player.x;
+    swing.y = player.y - 8;
     swing.r = r;
-    const hits = tlBlast(state, swing.x, swing.y, r, tlDamage(state, 'swatter', tlLevel(spec.damage, level)), 'swatter', spec.push, player.x, player.y);
-    emit(state, 'toolSwat', { x: Math.round(swing.x), y: Math.round(swing.y), r, a: swing.a, hits });
+    if (state.t < swing.at) continue;
+    swing.hit = true;
+    const hits = castSector(state, swing.x, swing.y, r, swing.a, spec.half, tlDamage(state, 'swatter', tlLevel(spec.damage, level)), 'swatter', { push: spec.push, spin: swing.flip });
+    emit(state, 'toolSwat', { x: Math.round(swing.x + Math.cos(swing.a) * r * 0.6), y: Math.round(swing.y + Math.sin(swing.a) * r * 0.6), r, a: swing.a, flip: swing.flip, hits });
   }
-  if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.24) fx.swings.length = 0;
+  if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, spec.look);
+  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
   if (!near) {
-    fx.cd = 0.15;
+    fx.cd = 0.12;
     return;
   }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state);
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'swatter');
   const first = Math.atan2(near.y - player.y, near.x - player.x);
-  const reach = clamp(Math.hypot(near.x - player.x, near.y - player.y) + r * 0.3, r * 0.62, spec.reach + r * 0.25); // 코앞의 떼를 두고 빈 땅을 치지 않게
-  const swings = tlLevel(spec.swings, level);
+  const swings = tlLevel(spec.swings, level) + forgeMore(state, 'swatter');
   fx.swings.length = 0;
+  fx.flip = -(fx.flip || -1);
   for (let i = 0; i < swings; i++) {
-    const a = i ? first + Math.PI : first; // 두 번째는 등 뒤
     const t0 = state.t + i * spec.gap;
-    fx.swings.push({ a, t0, at: t0 + spec.windup, x: player.x, y: player.y, r, reach, hit: false });
+    fx.swings.push({ a: i % 2 ? first + Math.PI : first, flip: i % 2 ? -fx.flip : fx.flip, t0, at: t0 + spec.windup, x: player.x, y: player.y - 8, r, hit: false }); // 두 번째는 등 뒤
   }
 }
 
-// ── 모기향 ──
+// ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
 function tlCoil(state, fx, level, dt) {
   const spec = TOOL_SPEC.coil;
   const { player } = state;
-  fx.r = tlLevel(spec.radius, level) * gearMult(state, 'area');
+  fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
+  const beat = scale => {
+    const damage = tlDamage(state, 'coil', tlLevel(spec.damage, level)) * scale;
+    fx.pulseAt = state.t;
+    fx.pulseK = scale;
+    const x = player.x;
+    const y = player.y - 8;
+    const hits = tlBlast(state, x, y, fx.r, damage, 'coil', spec.push, x, y, enemy => { enemy.coilUntil = state.t + spec.tick + 0.2; }); // enemies.fieldSlow
+    if (hits) emit(state, 'toolPulse', { x: Math.round(x), y: Math.round(y), r: fx.r, hits, scale });
+  };
+  if (fx.echoAt && state.t >= fx.echoAt) {
+    fx.echoAt = 0;
+    beat(0.6);
+  }
   fx.tick -= dt;
   if (fx.tick > 0) return;
-  fx.tick += spec.tick * tlPace(state);
-  const damage = tlDamage(state, 'coil', tlLevel(spec.damage, level));
-  for (const enemy of state.grid.query(player.x, player.y, fx.r + 60, tlNear)) {
-    if (!tlLive(enemy)) continue;
-    const reach = fx.r + enemy.radius * 0.5;
-    if (dist2(enemy.x, enemy.y - tlLift(enemy), player.x, player.y - 8) > reach * reach) continue;
-    enemy.coilUntil = state.t + spec.tick + 0.2; // enemies.fieldSlow
-    damageEnemy(state, enemy, damage, 'coil', 0, 0, 0);
-  }
-  tlHitBoss(state, player.x, player.y - 8, fx.r, damage, 'coil');
+  fx.tick += spec.tick * tlPace(state, 'coil');
+  beat(1);
+  if (forgeMore(state, 'coil')) fx.echoAt = state.t + 0.24;
 }
 
-// ── 분무기 ── 걷는 반대쪽으로. 멈춰 있으면 가까운 적 쪽으로 돌린다
-function tlSpray(state, fx, level, dt) {
+// ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
+const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
+function tlSpray(state, tools, level, dt) {
   const spec = TOOL_SPEC.spray;
+  const fx = tools.spray;
   const { player } = state;
-  let want = fx.a;
-  if (player.moving) want = Math.atan2(-player.vy, -player.vx);
-  else {
-    const near = tlNearest(state, player.x, player.y, spec.range[spec.range.length - 1] + 40);
-    if (near) want = Math.atan2(near.y - player.y, near.x - player.x);
-  }
-  fx.a = wrapAngle(fx.a + clamp(wrapAngle(want - fx.a), -spec.turn * dt, spec.turn * dt));
-  fx.range = tlLevel(spec.range, level) * gearMult(state, 'area');
-  fx.half = tlLevel(spec.half, level);
-  fx.live = fx.on > 0;
-  if (fx.on <= 0) {
-    fx.cd -= dt;
-    if (fx.cd > 0) return;
-    if (!tlNearest(state, player.x, player.y, fx.range + 60)) {
-      fx.cd = 0.15;
-      return;
+  for (let i = fx.list.length - 1; i >= 0; i--) {
+    const wave = fx.list[i];
+    if (state.t < wave.at) { // 아직 떠나지 않은 물결은 나를 따라온다
+      wave.x = player.x;
+      wave.y = player.y - 12;
+      continue;
     }
-    const on = tlLevel(spec.on, level) * gearMult(state, 'duration');
-    fx.on = on;
-    fx.cd += Math.max(0.12, tlLevel(spec.every, level) * tlPace(state) - on);
-    fx.tick = 0;
-    fx.live = true;
-    emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y) });
+    wave.x += wave.vx * dt;
+    wave.y += wave.vy * dt;
+    wave.left -= spec.speed * dt;
+    wave.half = wave.half0 * (1 + (spec.grow - 1) * (1 - wave.left / wave.run));
+    if (wave.left <= 0) {
+      fx.list.splice(i, 1);
+      continue;
+    }
+    if (state.phase !== 'playing') continue;
+    const lag = wave.half * TL_WAVE_LAG;
+    const hx = Math.cos(wave.a);
+    const hy = Math.sin(wave.a);
+    tlFront(state, wave, wave.half, lag, 26, enemy => {
+      if (wave.hits.has(enemy.id)) return;
+      wave.hits.add(enemy.id);
+      if (!damageEnemy(state, enemy, wave.damage, 'spray', hx, hy, 0)) tlPush(enemy, hx, hy, spec.push);
+      tlSpark(state, 'spray', enemy.x, enemy.y);
+    });
+    if (!wave.boss && tlFrontBoss(state, wave, wave.half, lag, 26)) {
+      wave.boss = true;
+      damageBoss(state, wave.damage, 'shot', 'spray');
+    }
   }
-  fx.on -= dt;
-  fx.tick -= dt;
-  if (fx.tick > 0) return;
-  fx.tick += spec.tick;
-  const damage = tlDamage(state, 'spray', tlLevel(spec.damage, level));
-  const y0 = player.y - 12;
-  for (const enemy of state.grid.query(player.x, y0, fx.range + 40, tlNear)) {
-    if (!tlLive(enemy)) continue;
-    const dx = enemy.x - player.x;
-    const dy = enemy.y - tlLift(enemy) - y0;
-    const d = Math.hypot(dx, dy) || 1;
-    if (d > fx.range + enemy.radius * 0.6) continue;
-    // 코앞에서는 각도가 넓어진다(몸에 붙은 적도 맞게)
-    if (Math.abs(wrapAngle(Math.atan2(dy, dx) - fx.a)) > fx.half + Math.min(1.2, enemy.radius / d)) continue;
-    damageEnemy(state, enemy, damage, 'spray', dx / d, dy / d, enemy.midboss || enemy.elite ? 0 : spec.push * spec.tick);
+  if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
+  fx.cd -= dt;
+  if (fx.cd > 0) return;
+  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  if (!spot) {
+    fx.cd = 0.15;
+    return;
   }
-  const boss = tlBoss(state);
-  if (boss) {
-    const dx = boss.x - player.x;
-    const dy = boss.y - 30 - y0;
-    const d = Math.hypot(dx, dy) || 1;
-    if (d < fx.range + boss.radius && Math.abs(wrapAngle(Math.atan2(dy, dx) - fx.a)) < fx.half + boss.radius / d) damageBoss(state, damage, 'shot', 'spray');
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'spray');
+  const aim = Math.atan2(spot.y - player.y + 12, spot.x - player.x);
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'spray');
+  const area = tlArea(state, 'spray');
+  const run = tlLevel(spec.range, level) * Math.sqrt(area);
+  for (let i = 0; i < count; i++) {
+    const a = aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * spec.fan;
+    const half = tlLevel(spec.half, level) * area;
+    fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 12, a, at: state.t + i * spec.gap, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, half, half0: half, left: run, run, hits: new Set(), boss: false, damage: tlDamage(state, 'spray', tlLevel(spec.damage, level)) });
   }
+  emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y - 12), a: aim });
 }
 
-// ── 팽이 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
+// ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
 function tlTop(state, tools, level, dt) {
   const spec = TOOL_SPEC.top;
   const { player } = state;
   const list = tools.top.list;
-  const count = tlLevel(spec.count, level);
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
   const speed = tlLevel(spec.speed, level);
   while (list.length < count) {
     const a = state.rng.range(0, TL_TAU);
@@ -14378,9 +14596,9 @@ function tlTop(state, tools, level, dt) {
     emit(state, 'toolThrow', { id: 'top', x: Math.round(player.x), y: Math.round(player.y) });
   }
   if (list.length > count) list.length = count;
-  const r = spec.r * gearMult(state, 'area');
+  const r = spec.r * tlArea(state, 'top');
   const damage = tlDamage(state, 'top', tlLevel(spec.damage, level));
-  const again = spec.again * tlPace(state);
+  const again = spec.again * tlPace(state, 'top');
   for (const top of list) {
     top.r = r;
     const v = Math.hypot(top.vx, top.vy) || 1;
@@ -14442,7 +14660,7 @@ function tlTop(state, tools, level, dt) {
   }
 }
 
-// ── 부메랑 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
+// ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
 function tlBoomerang(state, tools, level, dt) {
   const spec = TOOL_SPEC.boomerang;
   const fx = tools.boomerang;
@@ -14484,21 +14702,21 @@ function tlBoomerang(state, tools, level, dt) {
     fx.cd = 0.2;
     return;
   }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state);
-  const count = tlLevel(spec.count, level);
-  const far = tlLevel(spec.far, level) * Math.sqrt(gearMult(state, 'area'));
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'boomerang');
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'boomerang');
+  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const aim = Math.atan2(near.y - player.y, near.x - player.x);
   for (let i = 0; i < count; i++) {
     const a = aim + (count > 1 ? (i - (count - 1) / 2) * (count > 2 ? 0.6 : 0.42) : 0);
     fx.list.push({
       id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur: (far / spec.speed) * 1.15, far, back: false, v: 0,
-      r: tlLevel(spec.r, level) * gearMult(state, 'area'), hits: new Set(), bossAt: -9,
+      r: tlLevel(spec.r, level) * tlArea(state, 'boomerang'), hits: new Set(), bossAt: -9,
     });
   }
   emit(state, 'toolThrow', { id: 'boomerang', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
-// ── 굴렁쇠 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
+// ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
 function tlHoop(state, tools, level, dt) {
   const spec = TOOL_SPEC.hoop;
   const fx = tools.hoop;
@@ -14527,9 +14745,9 @@ function tlHoop(state, tools, level, dt) {
     fx.cd = 0.2;
     return;
   }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state);
-  const count = tlLevel(spec.count, level);
-  const r = tlLevel(spec.r, level) * gearMult(state, 'area');
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'hoop');
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'hoop');
+  const r = tlLevel(spec.r, level) * tlArea(state, 'hoop');
   for (let i = 0; i < count; i++) {
     const a = aim + (i - (count - 1) / 2) * spec.fan;
     fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 10, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r, until: state.t + tlLevel(spec.life, level) * gearMult(state, 'duration'), hits: new Set(), bossAt: -9 });
@@ -14537,17 +14755,24 @@ function tlHoop(state, tools, level, dt) {
   emit(state, 'toolThrow', { id: 'hoop', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
-// ── 쇠공 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
+// ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
 const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
 function tlFlail(state, tools, level, dt) {
   const spec = TOOL_SPEC.flail;
   const { player } = state;
   const balls = tools.flail.balls;
-  if (!balls.length) balls.push({ id: ++tools.seq, x: player.x + 40, y: player.y + 20, vx: 0, vy: 0, r: 16, speed: 0 });
-  const len = tlLevel(spec.len, level) * gearMult(state, 'area');
-  const r = tlLevel(spec.r, level) * gearMult(state, 'area');
+  const count = 1 + forgeMore(state, 'flail');
+  while (balls.length < count) balls.push({ id: ++tools.seq, x: player.x + (balls.length ? -40 : 40), y: player.y + 20, vx: 0, vy: 0, r: 16, speed: 0 });
+  if (balls.length > count) balls.length = count;
+  balls.forEach((ball, i) => tlFlailBall(state, ball, level, dt, i ? 0.64 : 1));
+}
+// reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
+function tlFlailBall(state, ball, level, dt, reach) {
+  const spec = TOOL_SPEC.flail;
+  const { player } = state;
+  const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
+  const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
   const base = tlDamage(state, 'flail', tlLevel(spec.damage, level));
-  const [ball] = balls;
   const dx = player.x - ball.x;
   const dy = player.y - 12 - ball.y;
   const d = Math.hypot(dx, dy) || 1;
@@ -14586,10 +14811,10 @@ function tlFlail(state, tools, level, dt) {
   ball.speed = Math.min(620, v);
   if (state.phase !== 'playing') return;
   const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
-  tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state), spec.push * (0.4 + k), spec);
+  tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
 }
 
-// ── 징 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
+// ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
 function tlGong(state, tools, level, dt) {
   const spec = TOOL_SPEC.gong;
   const fx = tools.gong;
@@ -14612,12 +14837,14 @@ function tlGong(state, tools, level, dt) {
   }
   if (!state.cards.owned.gong || fusedEl(state, 'gong') || state.phase !== 'playing') return;
   const ringOut = scale => {
-    const max = tlLevel(spec.radius, level) * gearMult(state, 'area');
+    const max = tlLevel(spec.radius, level) * tlArea(state, 'gong');
+    fx.roarAt = state.t;
     fx.rings.push({ id: ++tools.seq, x: player.x, y: player.y - 8, r: 12, max, damage: tlDamage(state, 'gong', tlLevel(spec.damage, level)) * scale, push: spec.push * scale, hits: new Set(), scale });
     emit(state, 'toolGong', { x: Math.round(player.x), y: Math.round(player.y), r: max, scale });
   };
   if (fx.second !== null && state.t >= fx.second) {
-    fx.second = null;
+    fx.left -= 1;
+    fx.second = fx.left > 0 ? state.t + spec.second : null;
     ringOut(spec.secondScale);
   }
   fx.cd -= dt;
@@ -14626,84 +14853,80 @@ function tlGong(state, tools, level, dt) {
     fx.cd = 0.15;
     return;
   }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state);
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'gong');
   ringOut(1);
-  if (tlLevel(spec.rings, level) > 1) fx.second = state.t + spec.second;
+  fx.left = tlLevel(spec.rings, level) - 1 + forgeMore(state, 'gong');
+  if (fx.left > 0) fx.second = state.t + spec.second;
 }
 
-// ── 비눗방울 ── 둥둥 떠가며 가까운 적 쪽으로 휜다. 작은 적은 방울에 갇혀 떠올랐다가 함께 터진다
+// ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
 function tlBubble(state, tools, level, dt) {
   const spec = TOOL_SPEC.bubble;
   const fx = tools.bubble;
   const { player } = state;
-  const damage = tlDamage(state, 'bubble', tlLevel(spec.damage, level));
-  const pop = tlLevel(spec.pop, level) * gearMult(state, 'area');
+  const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');
   const boss = tlBoss(state);
-  const burst = b => {
-    const hits = tlBlast(state, b.x, b.y, pop, damage, 'bubble', spec.push);
-    emit(state, 'toolPop', { x: Math.round(b.x), y: Math.round(b.y), r: pop, hits });
-  };
   for (let i = fx.list.length - 1; i >= 0; i--) {
-    const b = fx.list[i];
-    if (b.popAt) {
-      if (b.held && !b.held.dead) {
-        b.x = b.held.x;
-        b.y = b.held.y;
+    const ball = fx.list[i];
+    if (ball.popAt) {
+      ball.pull = pop * spec.pull;
+      if (state.phase === 'playing') {
+        for (const enemy of state.grid.query(ball.x, ball.y, ball.pull + 30, tlNear)) {
+          if (!tlLive(enemy) || enemy.midboss) continue;
+          const dx = ball.x - enemy.x;
+          const dy = ball.y - enemy.y;
+          const d = Math.hypot(dx, dy) || 1;
+          if (d > ball.pull || d < 10) continue;
+          const go = Math.min(d - 8, spec.force * (enemy.elite || enemy.radius > 18 ? 0.3 : 1) * dt);
+          enemy.x += (dx / d) * go;
+          enemy.y += (dy / d) * go;
+        }
       }
-      if (state.t < b.popAt) continue;
+      if (state.t < ball.popAt) continue;
       fx.list.splice(i, 1);
-      if (b.held) b.held.bubbled = 0;
-      burst(b);
+      const hits = tlBlast(state, ball.x, ball.y, pop, tlDamage(state, 'bubble', tlLevel(spec.damage, level)), 'bubble', spec.push);
+      emit(state, 'toolPop', { x: Math.round(ball.x), y: Math.round(ball.y), r: pop, hits });
       continue;
     }
-    if (state.t >= b.until) {
-      fx.list.splice(i, 1);
-      burst(b);
-      continue;
+    const near = tlNearest(state, ball.x, ball.y, 170);
+    if (near) {
+      const now = Math.atan2(ball.vy, ball.vx);
+      const a = now + clamp(wrapAngle(Math.atan2(near.y - ball.y, near.x - ball.x) - now), -spec.turn * dt, spec.turn * dt);
+      ball.vx = Math.cos(a) * spec.speed;
+      ball.vy = Math.sin(a) * spec.speed;
     }
-    // 가까운 적 쪽으로 천천히 휜다(방울마다 조금씩 다르게 흔들린다)
-    const near = tlNearest(state, b.x, b.y, 150, enemy => enemy.bubbled > state.t);
-    const want = near ? Math.atan2(near.y - b.y, near.x - b.x) : Math.atan2(b.vy, b.vx) + Math.sin(state.t * 2.4 + b.id) * 0.5;
-    const now = Math.atan2(b.vy, b.vx);
-    const a = now + clamp(wrapAngle(want - now), -spec.turn * dt, spec.turn * dt);
-    b.vx = Math.cos(a) * spec.speed;
-    b.vy = Math.sin(a) * spec.speed;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
     if (state.phase !== 'playing') continue;
-    let hit = Boolean(boss) && dist2(boss.x, boss.y - 30, b.x, b.y) < (b.r + boss.radius) ** 2;
-    let held = null;
-    if (!hit) {
-      for (const enemy of state.grid.query(b.x, b.y, b.r + 60, tlNear)) {
-        if (!tlLive(enemy) || enemy.bubbled > state.t || dist2(enemy.x, enemy.y - tlLift(enemy), b.x, b.y) > (b.r + enemy.radius) ** 2) continue;
-        hit = true;
-        if (!enemy.midboss && !enemy.elite && enemy.radius <= 20) held = enemy;
+    let stop = state.t >= ball.until || (Boolean(boss) && dist2(boss.x, boss.y - 30, ball.x, ball.y) < (ball.r + boss.radius) ** 2);
+    if (!stop) {
+      for (const enemy of state.grid.query(ball.x, ball.y, ball.r + 60, tlNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), ball.x, ball.y) > (ball.r + enemy.radius) ** 2) continue;
+        stop = true;
         break;
       }
     }
-    if (!hit) continue;
-    b.held = held;
-    b.popAt = state.t + (held ? spec.hold : 0.001);
-    if (held) {
-      held.bubbled = b.popAt + 0.05;
-      held.stun = Math.max(held.stun || 0, spec.hold);
-    }
+    if (!stop) continue;
+    ball.holdAt = state.t;
+    ball.popAt = state.t + spec.hold;
   }
   if (!state.cards.owned.bubble || fusedEl(state, 'bubble') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, spec.look);
-  if (!near) {
+  const taken = [];
+  const count = tlLevel(spec.count, level) + forgeMore(state, 'bubble');
+  for (let i = 0; i < count; i++) { // 저마다 다른 떼로
+    const spot = tlCrowd(state, player.x, player.y, spec.look, pop, taken) || taken[0];
+    if (!spot) break;
+    taken.push(spot);
+    const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
+    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
+  }
+  if (!taken.length) {
     fx.cd = 0.2;
     return;
   }
-  fx.cd += tlLevel(spec.every, level) * tlPace(state);
-  const count = tlLevel(spec.count, level);
-  const aim = Math.atan2(near.y - player.y, near.x - player.x);
-  for (let i = 0; i < count; i++) {
-    const a = aim + (i - (count - 1) / 2) * 0.62 + state.rng.range(-0.12, 0.12);
-    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * gearMult(state, 'area'), at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), held: null, popAt: 0 });
-  }
+  fx.cd += tlLevel(spec.every, level) * tlPace(state, 'bubble');
   emit(state, 'toolThrow', { id: 'bubble', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
@@ -14713,7 +14936,7 @@ function tlLandmine(state, tools, level, dt) {
   const fx = tools.landmine;
   const { player } = state;
   if (state.phase !== 'playing') return;
-  const r = tlLevel(spec.radius, level) * gearMult(state, 'area');
+  const r = tlLevel(spec.radius, level) * tlArea(state, 'landmine');
   const damage = tlDamage(state, 'landmine', tlLevel(spec.damage, level));
   const boss = tlBoss(state);
   for (let i = fx.list.length - 1; i >= 0; i--) {
@@ -14736,9 +14959,11 @@ function tlLandmine(state, tools, level, dt) {
   fx.cd -= dt;
   if (fx.cd > 0 || Math.hypot(player.vx, player.vy) < spec.walk) return;
   for (const mine of fx.list) if (dist2(mine.x, mine.y, player.x, player.y) < spec.spacing ** 2) return;
-  fx.cd = tlLevel(spec.every, level) * tlPace(state);
-  fx.list.push({ id: ++tools.seq, x: Math.round(player.x), y: Math.round(player.y), armAt: state.t + spec.arm, at: state.t });
-  while (fx.list.length > tlLevel(spec.max, level)) fx.list.shift();
+  fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
+  const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
+  const v = Math.hypot(player.vx, player.vy) || 1;
+  for (const side of pair ? [-20, 20] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(player.x - (player.vy / v) * side), y: Math.round(player.y + (player.vx / v) * side), armAt: state.t + spec.arm, at: state.t });
+  while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();
   emit(state, 'toolDrop', { x: Math.round(player.x), y: Math.round(player.y) });
 }
 
@@ -23758,7 +23983,7 @@ function interpLists(state) {
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
   const { scatter, snipe, pong, twin, needle, kite } = tools;
-  return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
+  return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.spray.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
     scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list];
 }
 
@@ -61035,11 +61260,1042 @@ function createToolFx({ ctx, camera, particles, strikes }) {
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
 
+// ── src/render/armoryArt.js ──
+// v0.36 무기고: 무기 한 자루 한 자루의 생김새(설계 docs/design/afterlight-v036-arsenal.md §2).
+// 오너 테스트 #13 "무기이름 디자인등 성능 구림 · 무슨 소독차가뭐냐" → 하얀 빛 스티커였던 무기를 어두운 쇠에 빛나는 날을 세운 물건으로 다시 그린다.
+// 판 안 · 카드 · 가방 · 대장간 · 무기고가 모두 이 그림 하나를 쓴다: 카드에서 본 것이 그대로 떨어진다.
+// 그림 단위: 가운데가 원점, 무기 반지름이 100. 방향이 있는 것은 오른쪽(+x)을 본다(망치 · 바위처럼 떨어지는 것은 아래가 땅).
+// look = 대장간에서 벼린 모습 0 쇠 · 1 은빛 · 2 흑금. 빛 색(color)은 속성에서 온다.
+
+
+
+
+
+const AR_PX = 1.3; // 그림 단위 1 = 굽는 화소
+const arCache = new Map();
+
+// 쇠붙이 색: ink 먹선 · lo 그늘 · mid 몸 · hi 빛 · top 날 끝 · trim 장식 셋
+const AR_METAL = Object.freeze([
+  Object.freeze({ ink: '#0c1022', lo: '#252e4c', mid: '#5b6c96', hi: '#a9bbe2', top: '#f3f8ff', trim: Object.freeze(['#5a3412', '#b87a2c', '#f2cf84']) }),
+  Object.freeze({ ink: '#08172c', lo: '#235083', mid: '#66a6e4', hi: '#c2e8ff', top: '#ffffff', trim: Object.freeze(['#1f4a78', '#7fd2ff', '#ffffff']) }),
+  Object.freeze({ ink: '#120818', lo: '#1a1226', mid: '#3b2a52', hi: '#8a6cb4', top: '#ffe9a8', trim: Object.freeze(['#7a3f08', '#ffb52c', '#fff3b8']) }),
+]);
+
+// ── 붓 ──
+function arLin(g, x0, y0, x1, y1, ...stops) {
+  const grad = g.createLinearGradient(x0, y0, x1, y1);
+  stops.forEach((color, i) => grad.addColorStop(stops.length < 2 ? 0 : i / (stops.length - 1), color));
+  return grad;
+}
+function arRad(g, x, y, r, ...stops) {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  stops.forEach((color, i) => grad.addColorStop(stops.length < 2 ? 0 : i / (stops.length - 1), color));
+  return grad;
+}
+// 먹선을 두른 몸
+function arBody(g, draw, fill, ink, line = 4.5) {
+  g.beginPath();
+  draw(g);
+  if (line > 0) {
+    g.strokeStyle = ink;
+    g.lineWidth = line * 2;
+    g.stroke();
+  }
+  g.fillStyle = fill;
+  g.fill();
+}
+const arPoly = (...pts) => p => { for (let i = 0; i < pts.length; i += 2) p[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1]); p.closePath(); };
+const arDot = (x, y, r) => p => { p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU); };
+const arOval = (x, y, rx, ry, a = 0) => p => p.ellipse(x, y, rx, ry, a, 0, TAU);
+function arLine(g, color, width, ...pts) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.beginPath();
+  for (let i = 0; i < pts.length; i += 2) g[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1]);
+  g.stroke();
+}
+// 안쪽에만 칠한다
+function arInside(g, draw, paint) {
+  g.save();
+  g.beginPath();
+  draw(g);
+  g.clip();
+  paint(g);
+  g.restore();
+}
+// 빛나는 보석 · 심지
+function arGem(g, x, y, r, E) {
+  arBody(g, arDot(x, y, r), arRad(g, x - r * 0.2, y - r * 0.25, r * 1.1, '#ffffff', E[3], E[2], E[1]), E[0], 2.4);
+}
+// 빛 줄(홈에 흐르는 힘)
+function arGlowLine(g, E, width, ...pts) {
+  arLine(g, liRgba(E[2], 0.5), width * 2.6, ...pts);
+  arLine(g, E[3], width * 1.3, ...pts);
+  arLine(g, '#ffffff', width * 0.6, ...pts);
+}
+
+// ── 그리기 목록 ── [너비, 높이, 그리기(g, M 쇠, E 빛, look)]
+const AR_PAINT = {
+  // 대검: 넓은 양날. 가운데 홈으로 빛이 흐른다
+  swatter: [250, 124, (g, M, E, look) => {
+    const blade = arPoly(-52, -20, 40, -27, 74, -23, 118, 0, 74, 23, 40, 27, -52, 20, -44, 0);
+    arBody(g, blade, M.mid, M.ink, 5);
+    arInside(g, blade, () => {
+      g.fillStyle = arLin(g, 0, -27, 0, 0, M.top, M.hi, M.mid);
+      g.fillRect(-60, -30, 190, 30);
+      g.fillStyle = arLin(g, 0, 0, 0, 27, M.mid, M.lo, M.hi);
+      g.fillRect(-60, 0, 190, 30);
+      g.fillStyle = liRgba(M.top, 0.9);
+      g.beginPath(); arPoly(-52, -20, 40, -27, 74, -23, 118, 0, 72, -17, 40, -20, -52, -14)(g); g.fill();
+      g.fillStyle = liRgba(M.lo, 0.55);
+      for (const x of [-22, 6, 34]) { g.beginPath(); arPoly(x, 8, x + 18, 7, x + 11, 22, x - 6, 21)(g); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); arPoly(50, -30, 64, -30, 40, 30, 26, 30)(g); g.fill();
+    });
+    arGlowLine(g, E, 4.4, -44, 0, 84, 0);
+    if (look) for (const x of [-30, -4, 22]) arGlowLine(g, E, 1.9, x, -10, x + 11, 0, x, 10);
+    // 코등이: 양쪽으로 뻗은 날개
+    arBody(g, arPoly(-66, -11, -60, -44, -40, -54, -48, -16, -38, 0, -48, 16, -40, 54, -60, 44, -66, 11), arLin(g, 0, -54, 0, 54, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4);
+    if (look > 1) for (const s of [-1, 1]) arBody(g, arPoly(-44, s * 50, -14, s * 42, -42, s * 30), s < 0 ? M.trim[1] : M.trim[0], M.ink, 3);
+    arBody(g, p => p.roundRect(-104, -8, 42, 16, 4), arLin(g, 0, -8, 0, 8, '#6a4a6a', '#33233f'), M.ink, 4);
+    for (const x of [-98, -88, -78]) arLine(g, M.trim[1], 3, x, -7, x + 5, 7);
+    arBody(g, arDot(-108, 0, 11), arRad(g, -111, -4, 13, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4);
+    arGem(g, -54, 0, 10, E);
+  }],
+  // 천검의 칼: 가늘고 곧다. 빛으로 된 날
+  blade: [232, 62, (g, M, E, look) => {
+    const blade = arPoly(-44, -7.5, 78, -8.5, 108, 0, 78, 8.5, -44, 7.5);
+    arBody(g, blade, arLin(g, 0, -9, 0, 9, M.top, M.hi, M.mid, M.hi), M.ink, 4);
+    arInside(g, blade, () => {
+      g.fillStyle = arLin(g, -44, 0, 108, 0, liRgba(E[2], 0.05), liRgba(E[2], 0.75), liRgba(E[3], 0.95));
+      g.fillRect(-44, 0, 160, 10);
+    });
+    arGlowLine(g, E, 2.2, -34, 0, 88, 0);
+    arBody(g, arPoly(-54, -6, -50, -22, -42, -22, -42, 22, -50, 22, -54, 6), arLin(g, 0, -22, 0, 22, M.trim[2], M.trim[1], M.trim[0]), M.ink, 3.4);
+    if (look) arGem(g, -47, 0, 5.5, E);
+    arBody(g, p => p.roundRect(-88, -5, 34, 10, 3), '#3a2a48', M.ink, 3.4);
+    arBody(g, arDot(-92, 0, 6.5), M.trim[1], M.ink, 3.2);
+    arLine(g, E[2], 4, -98, 0, -108, 7, -112, 2);
+  }],
+  // 톱날: 열네 이빨이 한쪽으로 휘었다
+  top: [226, 226, (g, M, E, look) => {
+    const n = look > 1 ? 10 : 12;
+    const teeth = p => {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU;
+        const b = ((i + 0.62) / n) * TAU;
+        const c = ((i + 1) / n) * TAU;
+        if (!i) p.moveTo(Math.cos(a) * 74, Math.sin(a) * 74);
+        p.quadraticCurveTo(Math.cos((a + b) / 2) * 90, Math.sin((a + b) / 2) * 90, Math.cos(b) * (look > 1 ? 106 : 102), Math.sin(b) * (look > 1 ? 106 : 102));
+        p.lineTo(Math.cos(c) * 74, Math.sin(c) * 74);
+      }
+      p.closePath();
+    };
+    arBody(g, teeth, arRad(g, 0, 0, 104, M.lo, M.lo, M.mid, M.hi, M.top), M.ink, 5);
+    arInside(g, teeth, () => {
+      for (let i = 0; i < 3; i++) { // 갈린 결: 빛이 세 갈래로 비친다
+        g.fillStyle = liRgba(M.top, 0.42);
+        g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 112, i * (TAU / 3) + 0.2, i * (TAU / 3) + 0.62); g.closePath(); g.fill();
+      }
+    });
+    arBody(g, arDot(0, 0, 50), arRad(g, -14, -16, 66, M.hi, M.mid, M.lo), M.ink, 4);
+    for (let i = 0; i < 4; i++) {
+      const a = i * (TAU / 4) + 0.4;
+      arBody(g, arDot(Math.cos(a) * 34, Math.sin(a) * 34, 8), M.ink, M.trim[1], 1.8);
+    }
+    g.strokeStyle = liRgba(E[2], 0.9); g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 62, 0, TAU); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; g.stroke();
+    arGem(g, 0, 0, 17, E);
+  }],
+  // 수리검: 굽은 날 넷
+  boomerang: [222, 222, (g, M, E, look) => {
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.rotate(i * (TAU / 4));
+      const wing = p => { p.moveTo(-6, -16); p.quadraticCurveTo(30, -44, 104, -22); p.quadraticCurveTo(66, -2, 40, 20); p.quadraticCurveTo(24, 26, 6, 20); p.closePath(); };
+      arBody(g, wing, arLin(g, 20, -40, 44, 22, M.top, M.hi, M.mid, M.lo), M.ink, 5);
+      arInside(g, wing, () => {
+        g.fillStyle = liRgba(M.lo, 0.7);
+        g.beginPath(); g.moveTo(-6, 0); g.quadraticCurveTo(40, -14, 104, -22); g.quadraticCurveTo(66, -2, 40, 20); g.lineTo(0, 26); g.closePath(); g.fill();
+      });
+      arGlowLine(g, E, 2.4, 22, -8, 78, -18);
+      if (look > 1) arBody(g, arPoly(46, 12, 74, 22, 52, -2), M.trim[1], M.ink, 3);
+      g.restore();
+    }
+    arBody(g, arDot(0, 0, 27), arRad(g, -8, -9, 34, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4.4);
+    arGem(g, 0, 0, 13, E);
+  }],
+  // 월광: 커다란 초승달 칼날. 바깥이 빛나는 날, 안쪽이 쇠 등이다
+  moon: [250, 270, (g, M, E, look) => {
+    const outer = p => { p.moveTo(-84, -122); p.bezierCurveTo(24, -128, 98, -66, 98, 0); p.bezierCurveTo(98, 66, 24, 128, -84, 122); };
+    const moon = p => { outer(p); p.bezierCurveTo(-10, 92, 34, 52, 34, 0); p.bezierCurveTo(34, -52, -10, -92, -84, -122); p.closePath(); };
+    arBody(g, moon, arLin(g, 0, 0, 98, 0, E[1], E[2], E[3], '#ffffff'), E[0], 4);
+    arInside(g, moon, () => {
+      // 쇠 등: 안쪽을 따라 어둡게
+      g.strokeStyle = M.lo; g.lineWidth = 34; g.beginPath(); g.moveTo(-84, 122); g.bezierCurveTo(-10, 92, 34, 52, 34, 0); g.bezierCurveTo(34, -52, -10, -92, -84, -122); g.stroke();
+      g.strokeStyle = M.mid; g.lineWidth = 20; g.stroke();
+      g.strokeStyle = liRgba(M.hi, 0.9); g.lineWidth = 6; g.stroke();
+      // 날 끝: 하얗게 섰다
+      g.strokeStyle = '#ffffff'; g.lineWidth = 15; g.beginPath(); outer(g); g.stroke();
+      g.strokeStyle = liRgba(E[4], 0.9); g.lineWidth = 3; g.beginPath(); g.moveTo(-60, -112); g.bezierCurveTo(30, -110, 78, -58, 78, 0); g.bezierCurveTo(78, 58, 30, 110, -60, 112); g.stroke();
+    });
+    for (const s of [-1, 1]) arBody(g, arPoly(26, s * 40, -8, s * 44, 14, s * 60), M.trim[1], M.ink, 3.4);
+    arBody(g, arPoly(36, -17, 6, 0, 36, 17), M.trim[1], M.ink, 3.6);
+    arGem(g, 47, 0, look ? 11 : 8, E);
+  }],
+  // 칼바퀴: 굵은 테에 날 여덟
+  hoop: [226, 226, (g, M, E, look) => {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      g.save();
+      g.rotate((i / n) * TAU);
+      arBody(g, p => { p.moveTo(64, -16); p.quadraticCurveTo(88, -14, 106, 8); p.quadraticCurveTo(84, 12, 64, 16); p.closePath(); }, arLin(g, 64, -14, 80, 14, M.top, M.hi, M.lo), M.ink, 4);
+      g.restore();
+    }
+    g.lineCap = 'butt';
+    g.strokeStyle = M.ink; g.lineWidth = 34; g.beginPath(); g.arc(0, 0, 60, 0, TAU); g.stroke();
+    g.strokeStyle = arLin(g, -50, -60, 50, 60, M.hi, M.mid, M.lo); g.lineWidth = 25; g.stroke();
+    g.strokeStyle = liRgba(M.top, 0.8); g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 69, 3.5, 5.4); g.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + 0.4;
+      arLine(g, M.ink, 15, 0, 0, Math.cos(a) * 50, Math.sin(a) * 50);
+      arLine(g, M.mid, 8, 0, 0, Math.cos(a) * 50, Math.sin(a) * 50);
+    }
+    g.strokeStyle = liRgba(E[2], 0.85); g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 60, 0, TAU); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.8; g.stroke();
+    arBody(g, arDot(0, 0, 21), arRad(g, -6, -7, 26, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4);
+    arGem(g, 0, 0, look ? 12 : 9, E);
+    g.lineCap = 'round';
+  }],
+  // 철퇴: 가시 쇠공
+  flail: [214, 214, (g, M, E, look) => {
+    const n = look > 1 ? 10 : 9;
+    for (let i = 0; i < n; i++) {
+      g.save();
+      g.rotate((i / n) * TAU + 0.2);
+      arBody(g, arPoly(50, -17, 100, 0, 50, 17), arLin(g, 50, -14, 62, 14, M.top, M.hi, M.lo), M.ink, 4.4);
+      if (look) arLine(g, liRgba(E[2], 0.9), 3, 62, 0, 92, 0);
+      g.restore();
+    }
+    arBody(g, arDot(0, 0, 63), arRad(g, -22, -26, 96, M.hi, M.mid, M.lo, M.ink), M.ink, 5);
+    g.strokeStyle = liRgba(E[2], 0.8); g.lineWidth = 7; g.beginPath(); g.ellipse(0, 4, 58, 20, 0.25, 0, TAU); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.2; g.stroke();
+    for (const [x, y, s] of [[-20, -24, 1], [22, -14, 0.9], [-4, 26, 0.95]]) {
+      arBody(g, arPoly(x - 13 * s, y + 7 * s, x - 3 * s, y - 17 * s, x + 14 * s, y + 5 * s, x, y + 13 * s), arLin(g, x - 10, y - 12, x + 10, y + 10, M.top, M.hi, M.lo), M.ink, 3);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(-30, -38, 11, 6, -0.7, 0, TAU); g.fill();
+  }],
+  // 천벌의 망치: 자루가 위로, 머리가 아래로. 땅을 치는 면이 y = 84
+  hammer: [260, 330, (g, M, E, look) => {
+    g.translate(0, 62);
+    arBody(g, p => p.roundRect(-13, -214, 26, 168, 8), arLin(g, -13, 0, 13, 0, '#7a5a7c', '#4a3358', '#241730'), M.ink, 5);
+    for (let y = -204; y < -62; y += 20) arLine(g, M.trim[1], 5, -12, y, 12, y + 11);
+    arBody(g, arDot(0, -218, 17), arRad(g, -6, -224, 20, M.trim[2], M.trim[1], M.trim[0]), M.ink, 5);
+    const head = arPoly(-108, -52, -84, -66, 84, -66, 108, -52, 108, 20, 84, 36, -84, 36, -108, 20);
+    arBody(g, head, M.mid, M.ink, 7);
+    arInside(g, head, () => {
+      g.fillStyle = arLin(g, 0, -66, 0, 36, M.top, M.hi, M.mid, M.lo, M.lo); g.fillRect(-110, -68, 220, 106);
+      g.fillStyle = liRgba(M.ink, 0.45); g.beginPath(); arPoly(-110, 0, -84, 36, -110, 40)(g); arPoly(110, 0, 84, 36, 110, 40)(g); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); arPoly(-60, -66, -30, -66, -62, 36, -92, 36)(g); g.fill();
+    });
+    for (const s of [-1, 1]) arBody(g, arPoly(s * 64, -72, s * 90, -72, s * 90, 42, s * 64, 42), arLin(g, 0, -72, 0, 42, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4);
+    // 가운데 새겨진 벼락 문양
+    arBody(g, arDot(0, -15, 34), arRad(g, 0, -15, 36, M.lo, M.ink), M.trim[1], 3.5);
+    g.save(); g.translate(0, -15); g.scale(1.12, 1.12);
+    arBody(g, arPoly(5, -25, -14, 3, -2, 3, -6, 25, 15, -5, 3, -5), arLin(g, 0, -25, 0, 25, '#ffffff', E[3], E[2]), E[0], 2.4);
+    g.restore();
+    if (look) for (const s of [-1, 1]) arGem(g, s * 77, -15, 9, E);
+  }],
+  // 백호의 얼굴: 정면으로 울부짖는다. 이마에 王 무늬
+  tiger: [280, 270, (g, M, E) => {
+    const ink = '#0f1530';
+    const fur = p => { // 볼털이 불꽃처럼 뻗는다
+      p.moveTo(-46, -84); p.lineTo(-78, -124); p.lineTo(-96, -70); p.lineTo(-126, -56); p.lineTo(-102, -34); p.lineTo(-134, -6); p.lineTo(-100, 6); p.lineTo(-124, 44); p.lineTo(-84, 42); p.lineTo(-92, 84); p.lineTo(-56, 72); p.lineTo(-46, 112); p.lineTo(-20, 104); p.lineTo(0, 124);
+      p.lineTo(20, 104); p.lineTo(46, 112); p.lineTo(56, 72); p.lineTo(92, 84); p.lineTo(84, 42); p.lineTo(124, 44); p.lineTo(100, 6); p.lineTo(134, -6); p.lineTo(102, -34); p.lineTo(126, -56); p.lineTo(96, -70); p.lineTo(78, -124); p.lineTo(46, -84); p.quadraticCurveTo(0, -100, -46, -84); p.closePath();
+    };
+    arBody(g, fur, arRad(g, 0, -20, 140, '#ffffff', '#f4f8ff', '#cfdcf6', E[3], E[2]), ink, 5.5);
+    for (const s of [-1, 1]) arBody(g, arPoly(s * 66, -84, s * 77, -108, s * 86, -76), E[2], ink, 2.5);
+    g.fillStyle = ink;
+    for (const s of [-1, 1]) {
+      for (const pts of [[s * 30, -90, s * 34, -66, s * 46, -84], [s * 112, -52, s * 68, -46, s * 100, -32], [s * 122, -6, s * 74, -14, s * 98, 8], [s * 116, 42, s * 70, 14, s * 84, 40], [s * 90, 80, s * 58, 36, s * 58, 72]]) { g.beginPath(); arPoly(...pts)(g); g.fill(); }
+    }
+    // 이마의 王
+    for (const [y, w, t] of [[-88, 17, 7], [-73, 13, 6], [-58, 19, 7]]) { g.beginPath(); arPoly(-w, y - t * 0.2, 0, y - t * 0.6, w, y - t * 0.2, w - 4, y + t * 0.5, 0, y + t * 0.4, -w + 4, y + t * 0.5)(g); g.fill(); }
+    g.beginPath(); arPoly(-3.4, -90, 3.4, -90, 5, -54, 0, -42, -5, -54)(g); g.fill();
+    // 콧등 주름
+    for (const s of [-1, 1]) { arLine(g, liRgba(ink, 0.7), 4, s * 9, -18, s * 17, -6); arLine(g, liRgba(ink, 0.55), 3.4, s * 8, -8, s * 15, 3); }
+    // 눈: 눈썹 밑에서 치켜뜬 빛
+    for (const s of [-1, 1]) {
+      const eye = p => { p.moveTo(s * 18, -20); p.lineTo(s * 40, -40); p.lineTo(s * 74, -46); p.quadraticCurveTo(s * 58, -14, s * 18, -20); p.closePath(); };
+      arBody(g, eye, arRad(g, s * 44, -30, 28, '#ffffff', '#ffffff', E[3], E[2]), ink, 5);
+      g.fillStyle = ink; g.beginPath(); g.ellipse(s * 44, -30, 2.8, 8, s * 0.2, 0, TAU); g.fill();
+      g.beginPath(); arPoly(s * 8, -24, s * 40, -52, s * 84, -58, s * 78, -44, s * 42, -40, s * 16, -20)(g); g.fill();
+    }
+    // 코 · 벌린 입 · 송곳니
+    arBody(g, arPoly(-17, 4, 17, 4, 6, 18, -6, 18), arLin(g, 0, 4, 0, 18, '#ffb7c8', '#a83e6c'), ink, 3);
+    const mouth = p => { p.moveTo(-50, 30); p.lineTo(-20, 22); p.lineTo(0, 28); p.lineTo(20, 22); p.lineTo(50, 30); p.quadraticCurveTo(48, 84, 0, 104); p.quadraticCurveTo(-48, 84, -50, 30); p.closePath(); };
+    arBody(g, mouth, arRad(g, 0, 66, 52, '#ffffff', E[3], E[2], E[1], '#1a1030'), ink, 4.5);
+    for (const s of [-1, 1]) {
+      arBody(g, p => { p.moveTo(s * 42, 28); p.lineTo(s * 20, 24); p.quadraticCurveTo(s * 32, 48, s * 27, 66); p.quadraticCurveTo(s * 42, 50, s * 42, 28); p.closePath(); }, '#ffffff', ink, 2.6);
+      arBody(g, arPoly(s * 32, 88, s * 14, 98, s * 21, 66), '#ffffff', ink, 2.6);
+    }
+    for (const x of [-10, 0, 10]) { g.fillStyle = '#ffffff'; g.beginPath(); arPoly(x - 4.4, 25, x + 4.4, 25, x, 36)(g); g.fill(); }
+  }],
+  // 중력구: 빛을 삼키는 검은 구슬
+  bubble: [226, 226, (g, M, E, look) => {
+    g.save(); g.rotate(-0.5);
+    g.strokeStyle = liRgba(E[2], 0.9); g.lineWidth = 8; g.beginPath(); g.ellipse(0, 0, 104, 32, 0, Math.PI, TAU); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.stroke();
+    g.restore();
+    liDisc(g, 0, 0, 86, [[0, '#05030f'], [0.62, '#0a0720'], [0.8, liRgba(E[1], 1)], [0.92, E[3]], [1, liRgba(E[2], 0)]]);
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 70, 3.5, 5.1); g.stroke();
+    for (let i = 0; i < 9; i++) { const a = i * 2.4; const d = 20 + (i % 3) * 14; g.fillStyle = i % 2 ? '#ffffff' : E[3]; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 1.8 + (i % 2), 0, TAU); g.fill(); }
+    g.save(); g.rotate(-0.5);
+    g.strokeStyle = E[3]; g.lineWidth = 9; g.beginPath(); g.ellipse(0, 0, 104, 32, 0, 0.1, Math.PI - 0.1); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3.4; g.stroke();
+    g.restore();
+    if (look) for (const a of [0.7, 3.9]) arBody(g, arDot(Math.cos(a) * 92, Math.sin(a) * 70, 9), E[4], E[0], 2.5);
+  }],
+  // 지뢰: 위에서 본 쇠 접시. 누름쇠 여섯
+  landmine: [214, 200, (g, M, E, look) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.26;
+      g.save(); g.translate(0, 4); g.rotate(a);
+      arBody(g, p => p.roundRect(56, -12, 40, 24, 6), arLin(g, 0, -12, 0, 12, M.hi, M.mid, M.lo), M.ink, 4.5);
+      if (look) arGlowLine(g, E, 2, 72, 0, 90, 0);
+      g.restore();
+    }
+    arBody(g, arOval(0, 10, 74, 66), M.lo, M.ink, 5);
+    arBody(g, arOval(0, 0, 74, 64), arRad(g, -22, -26, 104, M.hi, M.mid, M.lo), M.ink, 0);
+    g.strokeStyle = M.trim[1]; g.lineWidth = 6; g.beginPath(); g.ellipse(0, 0, 56, 47, 0, 0, TAU); g.stroke();
+    g.strokeStyle = liRgba(M.top, 0.8); g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, 68, 58, 0, 3.5, 5.3); g.stroke();
+    arBody(g, arOval(0, 0, 36, 30), arRad(g, 0, 0, 38, '#1c1430', '#0c0a1c'), M.ink, 3.5);
+    arGem(g, 0, -2, 20, E);
+  }],
+  // 추적탄: 날개 달린 빛 탄두
+  firefly: [226, 96, (g, M, E, look) => {
+    for (const s of [-1, 1]) {
+      arBody(g, arPoly(-44, s * 12, -82, s * 40, -58, s * 40, -8, s * 15), arLin(g, -82, 0, -8, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 4);
+      if (look) arBody(g, arPoly(6, s * 14, -8, s * 32, 8, s * 32, 30, s * 14), M.trim[1], M.ink, 3.4);
+    }
+    const shell = p => { p.moveTo(-62, -17); p.lineTo(38, -19); p.quadraticCurveTo(82, -14, 106, 0); p.quadraticCurveTo(82, 14, 38, 19); p.lineTo(-62, 17); p.closePath(); };
+    arBody(g, shell, arLin(g, 0, -19, 0, 19, M.top, M.hi, M.mid, M.lo), M.ink, 4.6);
+    arInside(g, shell, () => { g.fillStyle = arLin(g, 34, 0, 106, 0, E[2], E[3], '#ffffff'); g.fillRect(40, -22, 80, 44); g.fillStyle = M.ink; g.fillRect(34, -22, 5, 44); g.fillRect(-44, -22, 4, 44); });
+    arGlowLine(g, E, 3, -34, 0, 26, 0);
+    arBody(g, arPoly(-62, -12, -74, -9, -74, 9, -62, 12), M.lo, M.ink, 3.4);
+  }],
+  // 신기전: 화약통이 달린 큰 화살
+  arrow: [240, 74, (g, M, E) => {
+    arBody(g, p => p.roundRect(-92, -3.6, 150, 7.2, 3), arLin(g, 0, -4, 0, 4, '#f0c890', '#8a5a2c'), M.ink, 3);
+    for (const s of [-1, 1]) arBody(g, p => { p.moveTo(-62, s * 3); p.lineTo(-84, s * 21); p.lineTo(-110, s * 21); p.lineTo(-94, s * 3); p.closePath(); }, arLin(g, -110, 0, -62, 0, E[1], E[2], E[3]), M.ink, 3);
+    arBody(g, p => p.roundRect(-34, -13, 62, 26, 8), arLin(g, 0, -13, 0, 13, '#fff2cc', '#e0a24a', '#8a4a1c'), M.ink, 3.6);
+    arLine(g, M.ink, 3, -20, -12, -20, 12); arLine(g, M.ink, 3, 14, -12, 14, 12);
+    arBody(g, arPoly(50, -21, 112, 0, 50, 21, 60, 0), arLin(g, 0, -20, 0, 20, M.top, M.hi, M.mid, M.lo), M.ink, 3.8);
+    arGlowLine(g, E, 2, 62, 0, 100, 0);
+  }],
+  // 위성: 쇠고리를 두른 작은 달
+  orbit: [226, 226, (g, M, E, look) => {
+    arBody(g, arDot(0, 0, 66), arRad(g, -24, -26, 104, '#ffffff', E[3], E[2], E[1], E[0]), M.ink, 5);
+    arInside(g, arDot(0, 0, 66), () => {
+      for (const [x, y, r] of [[-24, 14, 15], [20, -22, 11], [26, 26, 17], [-8, -40, 9], [-44, -14, 8]]) { g.fillStyle = liRgba(E[1], 0.6); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = liRgba(E[4], 0.55); g.beginPath(); g.arc(x + r * 0.2, y + r * 0.24, r * 0.76, 0, TAU); g.fill(); }
+      g.fillStyle = liRgba(E[0], 0.4); g.beginPath(); g.arc(0, 0, 70, 0, TAU); g.arc(-20, -20, 72, 0, TAU, true); g.fill();
+    });
+    g.save(); g.rotate(-0.42);
+    g.strokeStyle = M.ink; g.lineWidth = 22; g.beginPath(); g.ellipse(0, 0, 98, 28, 0, -0.16, Math.PI + 0.16); g.stroke();
+    g.strokeStyle = arLin(g, -98, 0, 98, 0, M.hi, M.top, M.mid, M.top, M.hi); g.lineWidth = 13; g.stroke();
+    if (look) { g.strokeStyle = E[3]; g.lineWidth = 3.5; g.stroke(); }
+    g.restore();
+  }],
+  // 행성: 띠를 두르고 고리를 찬 큰 별
+  planet: [300, 236, (g, M, E) => {
+    const ring = (from, to) => {
+      g.save(); g.rotate(-0.3);
+      for (const [rx, ry, w, c] of [[136, 34, 13, liRgba(E[1], 0.95)], [136, 34, 6, E[3]], [116, 28, 7, liRgba(E[2], 0.85)], [150, 38, 3, '#ffffff']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, from, to); g.stroke(); }
+      g.restore();
+    };
+    ring(Math.PI, TAU);
+    arBody(g, arDot(0, 0, 84), E[2], E[0], 4);
+    arInside(g, arDot(0, 0, 84), () => {
+      g.save(); g.rotate(-0.3);
+      const bands = [E[3], E[2], E[4], E[1], E[3], E[2], E[1], E[4], E[2]];
+      bands.forEach((c, i) => { // 구름 띠: 물결친다
+        const y = -88 + i * 20;
+        g.fillStyle = c; g.beginPath(); g.moveTo(-96, y);
+        for (let k = 0; k <= 8; k++) g.lineTo(-96 + k * 24, y + Math.sin(k * 1.3 + i * 2) * 4);
+        g.lineTo(96, y + 26); g.lineTo(-96, y + 26); g.closePath(); g.fill();
+      });
+      g.fillStyle = E[1]; g.beginPath(); g.ellipse(26, 22, 24, 12, 0, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(24, 20, 14, 6, 0, 0, TAU); g.fill();
+      g.restore();
+      g.fillStyle = arRad(g, -34, -38, 150, 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0.05)', liRgba(E[0], 0.55), liRgba(E[0], 0.95)); g.fillRect(-90, -90, 180, 180);
+    });
+    ring(0.02, Math.PI - 0.02);
+  }],
+  // 운석: 갈라진 틈으로 빛이 새는 바위
+  meteor: [220, 214, (g, M, E, look) => {
+    const rock = p => { const n = 11; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; const r = 84 + (penHash(i, 7) - 0.5) * 34; p[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } p.closePath(); };
+    arBody(g, rock, arRad(g, 34, 30, 150, '#8a7688', '#4e3f58', '#241a30'), '#0e0a18', 6);
+    arInside(g, rock, () => {
+      g.fillStyle = 'rgba(255,244,230,0.24)'; g.beginPath(); arPoly(-90, -60, 6, -96, 34, -44, -24, -20, -60, 6)(g); g.fill();
+      g.fillStyle = 'rgba(12,6,20,0.5)'; g.beginPath(); arPoly(90, 20, 40, 34, 14, 90, 90, 90)(g); g.fill();
+      for (const pts of [[-86, 8, -44, 12, -14, -14, 20, -2, 50, -34, 92, -30], [-14, -14, -28, -56, -10, -92], [20, -2, 26, 40, 4, 92], [-44, 12, -56, 56, -40, 84]]) arGlowLine(g, E, look ? 5.6 : 4.2, ...pts);
+    });
+    // 앞(오른쪽)이 달아올랐다
+    arInside(g, rock, () => { g.fillStyle = arLin(g, 20, 0, 98, 0, liRgba(E[2], 0), liRgba(E[2], 0.85), '#ffffff'); g.fillRect(10, -110, 110, 220); });
+  }],
+};
+const AR_IDS = Object.freeze(Object.keys(AR_PAINT));
+
+// 굽기: 몸을 그린 뒤 둘레에 빛 번짐을 입힌다
+function arBake(id, color, look) {
+  const key = `${id}|${color}|${look}`;
+  let out = arCache.get(key);
+  if (out) return out;
+  const [w, h, paint] = AR_PAINT[id];
+  const E = vxPalette(color);
+  const glow = 26;
+  const W = (w + glow * 2) * AR_PX;
+  const H = (h + glow * 2) * AR_PX;
+  const body = liCanvas(W, H);
+  const b = body.getContext('2d');
+  b.lineJoin = 'round';
+  b.lineCap = 'round';
+  b.scale(AR_PX, AR_PX);
+  b.translate(w / 2 + glow, h / 2 + glow);
+  paint(b, AR_METAL[look], E, look);
+  out = liCanvas(W, H);
+  const g = out.getContext('2d');
+  const far = W + 60;
+  g.shadowColor = liRgba(E[2], 0.95);
+  g.shadowOffsetX = far;
+  g.shadowBlur = glow * 0.8 * AR_PX;
+  g.drawImage(body, -far, 0);
+  g.shadowBlur = glow * 0.3 * AR_PX;
+  g.globalAlpha = 0.8;
+  g.drawImage(body, -far, 0);
+  g.globalAlpha = 1;
+  g.shadowColor = 'transparent';
+  g.shadowOffsetX = 0;
+  g.drawImage(body, 0, 0);
+  out.arW = (w + glow * 2) / 100;
+  out.arH = (h + glow * 2) / 100;
+  arCache.set(key, out);
+  return out;
+}
+const arHas = id => Boolean(AR_PAINT[id]);
+const arIds = () => AR_IDS;
+const arSprite = (id, color = 'light', look = 0) => arBake(id, color, look);
+// 놓기: r = 무기 반지름(그림 단위 100이 r이 된다), a = 돌린 각
+function arPut(g, id, x, y, r, a = 0, color = 'light', look = 0, sx = 1, sy = 1) {
+  const sprite = arBake(id, color, look);
+  const w = sprite.arW * r;
+  const h = sprite.arH * r;
+  if (!a && sx === 1 && sy === 1) { g.drawImage(sprite, x - w / 2, y - h / 2, w, h); return; }
+  g.save();
+  g.translate(x, y);
+  if (a) g.rotate(a);
+  if (sx !== 1 || sy !== 1) g.scale(sx, sy);
+  g.drawImage(sprite, -w / 2, -h / 2, w, h);
+  g.restore();
+}
+
+// ── src/render/armoryVfx.js ──
+// v0.36 무기고의 한 방: 베기 · 가르기 · 빛줄기 · 물결 · 폭발 · 할퀴기 · 구멍 · 마법진 · 태풍(설계 docs/design/afterlight-v036-arsenal.md §2).
+// 저격과 빛의 창이 시원했던 까닭은 "굵고 밝은 것 하나가 화면을 가로지른다"였다. 그래서 여기 것은 모두 크고, 하얀 심이 굵고, 0.4초 안에 사라진다.
+// 결이 있는 것(베기 · 빛줄기 · 물결 · 소용돌이)은 색마다 한 번 구워 두고, 판에서는 그 그림을 돌리고 늘여 놓기만 한다(폰에서 가볍게).
+// k = 진행도 0~1, P = vxPalette 다섯 색(테 · 진한 · 바탕 · 밝은 · 심지).
+
+
+
+
+
+const avCache = new Map();
+function avBake(key, w, h, draw) {
+  let out = avCache.get(key);
+  if (!out) {
+    out = liCanvas(w, h);
+    const g = out.getContext('2d');
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    draw(g, w, h);
+    avCache.set(key, out);
+  }
+  return out;
+}
+// 점마다 셈해 굽는다: paint(u, v) → [뜨거움 0~1, 진하기 0~1]
+function avGrain(key, w, h, P, paint) {
+  return avBake(key, w, h, g => {
+    const image = g.createImageData(w, h);
+    const stops = [liParse(P[1]), liParse(P[2]), liParse(P[3]), liParse(P[4]), [255, 255, 255]];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [heat, alpha] = paint(x / w, y / h);
+      if (alpha <= 0.004) continue;
+      const t = clamp(heat, 0, 0.9999) * 4;
+      const i = Math.floor(t);
+      const q = t - i;
+      const at = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) image.data[at + c] = stops[i][c] + (stops[i + 1][c] - stops[i][c]) * q;
+      image.data[at + 3] = Math.min(255, alpha * 255);
+    }
+    g.putImageData(image, 0, 0);
+  });
+}
+
+// ── 베기 ── 오른쪽(+x)을 보는 초승달. 바깥이 하얗게 서고 안쪽으로 결이 찢어진다. 세 장: 막 벤 것 · 벌어진 것 · 흩어지는 것
+const AV_SLASH = 256;
+function avSlashFrame(color, f) {
+  const P = vxPalette(color);
+  return avGrain(`slash|${color}|${f}`, AV_SLASH, AV_SLASH, P, (u, v) => {
+    const x = (u - 0.42) * 2.32;
+    const y = (v - 0.5) * 2.32;
+    const d = Math.hypot(x, y);
+    const a = Math.atan2(y, x); // -1.9(꼬리) → 1.5(머리)
+    const s = (a + 1.95) / 3.5;
+    if (s < 0 || s > 1 || d > 1.06) return [0, 0];
+    const fat = Math.sin(Math.min(1, s * 1.1) * Math.PI * 0.94) ** 0.7; // 가운데가 굵다
+    const inner = 1 - (0.5 + f * 0.05) * fat;
+    if (d < inner - 0.02) return [0, 0];
+    const t = clamp((d - inner) / (1 - inner + 0.001), 0, 1); // 0 안쪽 → 1 날
+    const grain = liFbm(a * 3.4 + 4, d * 13 + f * 3);
+    const tear = f * 0.24 + (1 - t) * 0.5;
+    const body = liStep(tear - 0.16, tear + 0.16, grain + t * 0.42);
+    const edge = 1 - liStep(0.985, 1.03, d);
+    const ends = liStep(0, 0.2, s) * (1 - liStep(0.93, 1, s));
+    const heat = 0.12 + t ** 1.5 * 0.95 + (grain - 0.5) * 0.3 - f * 0.14;
+    return [heat, clamp(body * edge * ends * (0.35 + 0.65 * t) * 1.25, 0, 1)];
+  });
+}
+// r = 날이 닿는 반지름, a = 벤 쪽, flip = 거꾸로 휘두름
+function avSlash(g, x, y, r, a, k, color, flip = 1, alpha = 1) {
+  if (k <= 0 || k >= 1) return;
+  const f = k < 0.3 ? 0 : k < 0.62 ? 1 : 2;
+  const swing = easeOutCubic(Math.min(1, k / 0.3));
+  const s = r * 2.32 * (0.9 + 0.12 * easeOutCubic(k));
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a - flip * (1 - swing) * 1.5);
+  if (flip < 0) g.scale(1, -1);
+  g.globalAlpha = base * alpha * (k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5);
+  g.drawImage(avSlashFrame(color, f), -s * 0.42, -s * 0.5, s, s);
+  if (k < 0.2) { g.globalCompositeOperation = 'lighter'; g.globalAlpha *= 0.55; g.drawImage(avSlashFrame(color, 0), -s * 0.42, -s * 0.5, s, s); }
+  g.restore();
+}
+
+// 양 끝이 뾰족한 긴 줄(볼록하다). 원점이 가운데
+function avLens(g, reach, w, color, bow = 0) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(-reach, 0);
+  g.quadraticCurveTo(0, -w * 2 + bow, reach, 0);
+  g.quadraticCurveTo(0, w * 2 + bow, -reach, 0);
+  g.fill();
+}
+
+// ── 가르기(일섬) ── 화면을 가로지르는 한 줄. 하얀 속에 검은 금이 가고, 그 자리가 벌어졌다가 닫힌다. x · y = 가운데
+function avCut(g, x, y, a, len, w, k, color) {
+  if (k <= 0 || k >= 1) return;
+  const P = vxPalette(color);
+  const open = k < 0.16 ? easeOutCubic(k / 0.16) : (1 - (k - 0.16) / 0.84) ** 1.6;
+  const reach = len * (0.5 + 0.06 * k) * easeOutCubic(Math.min(1, k / 0.1));
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.globalAlpha = base * Math.min(1, open * 1.6);
+  avLens(g, reach * 1.05, w * 1.7 * open + 3, liRgba(P[2], 0.3));
+  avLens(g, reach, w * 1.12 * open + 1.8, P[2]);
+  avLens(g, reach * 0.99, w * 0.84 * open + 1.4, P[4]);
+  avLens(g, reach * 0.98, w * 0.6 * open + 1, '#ffffff');
+  if (k > 0.05) avLens(g, reach * 0.9, w * 0.17 * open, P[0]); // 갈라진 금
+  g.restore();
+  g.globalAlpha = base;
+}
+// 가르기 전의 금: 실처럼 가는 빛이 뻗고, 그 위를 빛 한 점이 달린다
+function avCutLine(g, x, y, a, len, k, color) {
+  if (k <= 0) return;
+  const P = vxPalette(color);
+  const reach = len * 0.5 * easeOutCubic(Math.min(1, k * 2.2));
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.globalAlpha = base * (0.5 + 0.5 * k);
+  avLens(g, reach, 3.4 + 3 * k, liRgba(P[2], 0.5));
+  avLens(g, reach, 1.5, '#ffffff');
+  const at = -reach + 2 * reach * ((k * 1.6) % 1);
+  g.translate(at, 0);
+  liNeedle(g, 26, 5, '#ffffff');
+  liNeedle(g, 20, 4, P[4], Math.PI / 2);
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 빛줄기(섬광포) ── 흐르는 결을 구워 두 번 겹쳐 흘린다. 하얀 심 · 밝은 몸 · 색 번짐
+const AV_BEAM_W = 256;
+const AV_BEAM_H = 96;
+const avBeamTex = color => {
+  const P = vxPalette(color);
+  return avGrain(`beam|${color}`, AV_BEAM_W, AV_BEAM_H, P, (u, v) => {
+    const y = Math.abs(v - 0.5) * 2;
+    const a = u * TAU;
+    // 양 끝이 이어지게 원 위에서 결을 읽는다
+    const n = liFbm(Math.cos(a) * 2.2 + v * 7 + 11, Math.sin(a) * 2.2 + v * 7 + 3);
+    const edge = 0.7 + (n - 0.5) * 0.62;
+    const core = 1 - liStep(0.18, 0.5 + (n - 0.5) * 0.3, y);
+    const body = 1 - liStep(edge * 0.72, edge, y);
+    const halo = (1 - y) ** 2 * 0.34;
+    return [0.3 + core * 0.72 + (n - 0.5) * 0.3 - y * 0.25, clamp(body * 0.95 + halo, 0, 1)];
+  });
+};
+const avHalo = color => {
+  const P = vxPalette(color);
+  return avGrain(`halo|${color}`, 128, 64, [P[1], P[1], P[2], P[2], P[3]], (u, v) => {
+    const y = Math.abs(v - 0.5) * 2;
+    return [0.6 - y * 0.4, (1 - y) ** 2.2 * liStep(0, 0.1, u) * (1 - liStep(0.86, 1, u))];
+  });
+};
+// (x, y)에서 a 쪽으로 len, 굵기 w(반폭). k = 세기 0~1, t = 흐르는 시각
+function avBeam(g, x, y, a, len, w, t, color, k = 1) {
+  if (k <= 0.02) return;
+  const P = vxPalette(color);
+  const tex = avBeamTex(color);
+  const base = g.globalAlpha;
+  const wide = w * (0.35 + 0.65 * k) * (1 + 0.05 * Math.sin(t * 61));
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  // 바깥 번짐
+  g.globalAlpha = base * k * 0.62;
+  g.drawImage(avHalo(color), -wide * 0.5, -wide * 3, len + wide, wide * 6);
+  g.beginPath();
+  g.rect(0, -wide * 1.6, len, wide * 3.2);
+  g.clip();
+  const h = wide * 2.9;
+  const tile = h * (AV_BEAM_W / AV_BEAM_H) * 1.25;
+  for (const [speed, op, squash] of [[1500, 'source-over', 1], [2300, 'lighter', 0.7]]) {
+    g.globalCompositeOperation = op;
+    g.globalAlpha = base * k * (op === 'lighter' ? 0.6 : 1);
+    const shift = (t * speed) % tile;
+    for (let at = shift - tile; at < len; at += tile) g.drawImage(tex, at, (-h * squash) / 2, tile + (op === 'lighter' ? 0 : 0.4), h * squash);
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = base * k;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, -wide * 0.34, len, wide * 0.68);
+  g.restore();
+  // 총구 · 끝의 빛
+  const flare = (px, py, r) => {
+    g.globalAlpha = base * k;
+    liDisc(g, px, py, r, [[0, '#ffffff'], [0.36, '#ffffff'], [0.6, liRgba(P[3], 0.8)], [1, liRgba(P[2], 0)]]);
+  };
+  flare(x, y, wide * 2.1 * (0.94 + 0.08 * Math.sin(t * 47)));
+  g.globalAlpha = base;
+}
+// 모으는 빛: 둘레의 빛줄이 안으로 빨려 들고 가운데가 부푼다
+function avCharge(g, x, y, r, k, t, color) {
+  if (k <= 0) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  for (let i = 0; i < 11; i++) {
+    const p = (t * 2.6 + penHash(i, 5)) % 1;
+    const a = i * 2.4 + penHash(i, 9) * 2;
+    const d = r * (1.5 - 1.3 * p);
+    g.save();
+    g.rotate(a);
+    g.translate(d, 0);
+    g.globalAlpha = base * k * Math.sin(p * Math.PI);
+    g.rotate(Math.PI);
+    liTail(g, r * 0.5 * (1 - p * 0.4), 2.6, '#ffffff', P[2]);
+    g.restore();
+  }
+  g.globalAlpha = base * Math.min(1, k * 1.3);
+  liDisc(g, 0, 0, r * (0.3 + 0.55 * k), [[0, '#ffffff'], [0.45, '#ffffff'], [0.7, liRgba(P[3], 0.8)], [1, liRgba(P[2], 0)]]);
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 물결 ── 오른쪽으로 밀려온다. 앞머리가 하얗게 말리고 뒤로 길게 끌린다. big = 해일(거품 머리가 크다)
+const AV_WAVE_W = 256;
+const AV_WAVE_H = 384;
+const avWaveTex = (color, big, dim = 0) => {
+  const P = vxPalette(color);
+  return avGrain(`wave|${color}|${big ? 1 : 0}|${dim}`, AV_WAVE_W, AV_WAVE_H, P, (u, v) => {
+    const s = (v - 0.5) * 2; // -1 ~ 1 물결을 따라
+    const lip = 0.94 - (big ? 0.34 : 0.62) * s * s - 0.035 * (big ? 1 + Math.sin(v * 37) * 0.5 : 0); // 앞머리가 선 자리
+    const curl = big ? 0.03 * Math.abs(Math.sin(v * 21 + 0.7)) : 0;
+    const d = lip + curl - u; // 앞머리에서 뒤로
+    if (d < -0.02 || u < 0.01) return [0, 0];
+    const depth = (big ? 0.78 : 0.6) * (1 - 0.55 * s * s);
+    const t = clamp(d / depth, 0, 1);
+    const n = liFbm(u * 5 - v * 1.4 + 2, v * 15 + 7);
+    const streak = liFbm(u * 2.4 + 9, v * 34 + 1);
+    const ends = 1 - liStep(0.8, 1, Math.abs(s) + (n - 0.5) * 0.12);
+    const foam = 1 - liStep(0.05, big ? 0.24 : 0.17, d + (n - 0.5) * (big ? 0.2 : 0.1));
+    const body = liStep(t * 0.86 - 0.12, t * 0.86 + 0.26, streak + (1 - t) * 0.2);
+    const front = liStep(-0.02, 0.012, d);
+    if (dim) return [0.12 + foam * 0.34 + (n - 0.5) * 0.4, clamp((foam * 0.8 + body * (1 - t) * 0.9) * ends * front, 0, 1)];
+    return [0.2 + foam * 0.95 + (1 - t) * 0.3 + (n - 0.5) * 0.35 - t * 0.2, clamp((foam + body * (1 - t) * 0.9) * ends * front, 0, 1)];
+  });
+};
+// (x, y) = 앞머리 가운데, half = 반폭, deep = 뒤로 끌리는 길이
+function avWave(g, x, y, a, half, deep, color, alpha = 1, big = false, t = 0) {
+  if (alpha <= 0.02) return;
+  const tex = avWaveTex(color, big);
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.globalAlpha = base * alpha;
+  if (big) { // 뒤따르는 짙은 물결 둘
+    const dim = avWaveTex(color, true, 1);
+    g.globalAlpha = base * alpha * 0.6;
+    g.drawImage(dim, -deep * 1.72, -half * 0.8, deep * 1.1, half * 1.6);
+    g.globalAlpha = base * alpha * 0.9;
+    g.drawImage(dim, -deep * 1.32, -half * 0.92, deep * 1.1, half * 1.84);
+    g.globalAlpha = base * alpha;
+  }
+  g.drawImage(tex, -deep * 0.95, -half * (1 + 0.02 * Math.sin(t * 9)), deep * 1.02, half * 2 * (1 + 0.02 * Math.sin(t * 9)));
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 초신성 ── 하얗게 부풀고, 빛살이 화면 끝까지 뻗고, 불껍질이 퍼진다
+const avStar = (color, seed) => avBake(`star|${color}|${seed}`, 512, 512, g => {
+  const P = vxPalette(color);
+  g.translate(256, 256);
+  for (let i = 0; i < 22; i++) {
+    const long = penHash(i, 11 + seed);
+    const len = 130 + long * 122;
+    g.save();
+    g.rotate((i / 22) * TAU + (penHash(i, 13 + seed) - 0.5) * 0.26);
+    g.translate(len, 0);
+    g.scale(-1, 1);
+    const grad = g.createLinearGradient(0, 0, len, 0);
+    grad.addColorStop(0, liRgba(P[2], 0)); grad.addColorStop(0.5, liRgba(P[3], 0.85)); grad.addColorStop(1, '#ffffff');
+    g.fillStyle = grad;
+    const w = 9 + (1 - long) * 11;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(len, -w); g.lineTo(len, w); g.closePath(); g.fill();
+    g.restore();
+  }
+  liDisc(g, 0, 0, 120, [[0, '#ffffff'], [0.5, '#ffffff'], [0.72, liRgba(P[4], 0.8)], [1, liRgba(P[3], 0)]]);
+});
+const avFires = new Map();
+const avFire = color => {
+  let list = avFires.get(color);
+  if (!list) { list = liFireFrames(vxPalette(color)); avFires.set(color, list); }
+  return list;
+};
+function avNova(g, x, y, r, k, color, turn = 0.3) {
+  if (k <= 0 || k >= 1) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const e = easeOutCubic(Math.min(1, k * 1.7));
+  // 불껍질: 퍼지며 찢어진다
+  const frames = avFire(color);
+  const f = Math.min(frames.length - 1, Math.floor(clamp((k - 0.04) / 0.9, 0, 0.999) * frames.length));
+  const s = (r * 2 * (0.42 + 0.66 * e) * LI_FIRE.side) / (LI_FIRE.r * 2);
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.globalAlpha = base * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
+  g.drawImage(frames[f], -s / 2, -s / 2, s, s);
+  g.rotate(1.9);
+  g.globalAlpha *= 0.7;
+  g.drawImage(frames[Math.min(frames.length - 1, f + 1)], -s * 0.4, -s * 0.4, s * 0.8, s * 0.8);
+  if (k < 0.5) {
+    const q = r * 2.9 * (0.42 + 0.72 * easeOutCubic(k / 0.5));
+    g.globalAlpha = base * (1 - (k / 0.5) ** 2);
+    g.drawImage(avStar(color, 0), -q / 2, -q / 2, q, q);
+  }
+  g.restore();
+  g.globalAlpha = base;
+  liRing(g, x, y, r * (0.3 + 0.78 * e), r * 0.26 * (1 - k) + 1.5, P, clamp((1 - k) * 0.9, 0, 0.62));
+}
+
+// ── 할퀴기 ── 나란한 세 줄이 차례로 찢는다
+function avClaw(g, x, y, r, a, k, color) {
+  if (k <= 0 || k >= 1) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  for (let i = -1; i <= 1; i++) {
+    const q = clamp((k - (i + 1) * 0.07) / 0.86, 0, 1);
+    if (q <= 0 || q >= 1) continue;
+    const grow = easeOutCubic(Math.min(1, q / 0.22));
+    const thin = q < 0.22 ? 1 : (1 - (q - 0.22) / 0.78) ** 1.4;
+    g.save();
+    g.translate(0, i * r * 0.42);
+    const len = r * (i ? 1.02 : 1.24);
+    const bend = r * 0.2;
+    const w = r * 0.13 * thin;
+    const claw = (kw, color2) => {
+      g.fillStyle = color2;
+      g.beginPath();
+      g.moveTo(-len, bend * 0.6);
+      g.quadraticCurveTo(-len * 0.1, -bend - w * kw, -len + 2 * len * grow, bend * 0.4);
+      g.quadraticCurveTo(-len * 0.1, -bend + w * kw * 1.5, -len, bend * 0.6);
+      g.fill();
+    };
+    g.globalAlpha = base * Math.min(1, thin * 1.5);
+    claw(2.2, liRgba(P[2], 0.5));
+    claw(1.35, P[2]);
+    claw(0.92, P[4]);
+    claw(0.5, '#ffffff');
+    g.restore();
+  }
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 블랙홀 ── 소용돌이 팔이 감겨 들고 가운데는 아무것도 비치지 않는다
+const avSwirl = color => {
+  const P = vxPalette(color);
+  return avGrain(`swirl|${color}`, 320, 320, P, (u, v) => {
+    const x = (u - 0.5) * 2;
+    const y = (v - 0.5) * 2;
+    const d = Math.hypot(x, y);
+    if (d > 1 || d < 0.1) return [0, 0];
+    const a = Math.atan2(y, x) + Math.log(d + 0.08) * 3.1;
+    const arm = 0.5 + 0.5 * Math.cos(a * 3);
+    const n = liFbm(Math.cos(a) * 2.4 + d * 5 + 6, Math.sin(a) * 2.4 + 4);
+    const dens = arm ** 1.6 * 0.85 + (n - 0.42) * 0.9;
+    const fade = liStep(0.12, 0.3, d) * (1 - liStep(0.5, 1, d));
+    return [1.05 - d * 0.95 + (n - 0.5) * 0.5, clamp(dens * fade * 1.15, 0, 1)];
+  });
+};
+function avHole(g, x, y, r, t, color, k = 1) {
+  if (k <= 0.02) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const tex = avSwirl(color);
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = base * k * 0.5; // 둘레가 어두워진다
+  liDisc(g, 0, 0, r * 1.05, [[0, 'rgba(4,2,14,1)'], [0.5, 'rgba(4,2,14,0.7)'], [1, 'rgba(4,2,14,0)']]);
+  for (const [spin, size, a] of [[-5.2, 1, 1], [-8.4, 0.66, 0.9]]) {
+    g.save();
+    g.rotate(t * spin);
+    g.globalAlpha = base * k * a;
+    const s = r * 2 * size * (0.4 + 0.6 * k);
+    g.drawImage(tex, -s / 2, -s / 2, s, s);
+    g.restore();
+  }
+  // 빨려 드는 빛줄
+  for (let i = 0; i < 9; i++) {
+    const p = (t * 1.5 + penHash(i, 21)) % 1;
+    const a = i * 2.4 - p * 2.2 - t * 1.4;
+    const d = r * (1.12 - 0.86 * p * p);
+    g.save();
+    g.rotate(a);
+    g.translate(d, 0);
+    g.rotate(Math.PI - 0.7);
+    g.globalAlpha = base * k * Math.sin(p * Math.PI) * 0.9;
+    liTail(g, r * 0.34, 2.4, '#ffffff', P[2]);
+    g.restore();
+  }
+  const c = r * 0.3 * (0.94 + 0.06 * Math.sin(t * 17));
+  g.globalAlpha = base * k;
+  liDisc(g, 0, 0, c * 1.7, [[0, '#030108'], [0.54, '#030108'], [0.6, '#ffffff'], [0.72, liRgba(P[3], 0.9)], [1, liRgba(P[2], 0)]]);
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 마법진 ── 두 겹의 글자 고리가 서로 반대로 돈다
+const avRune = (color, ring) => avBake(`rune|${color}|${ring}`, 440, 440, g => {
+  const P = vxPalette(color);
+  g.translate(220, 220);
+  g.strokeStyle = liRgba(P[3], 0.95);
+  g.fillStyle = liRgba(P[3], 0.95);
+  g.shadowColor = P[2];
+  g.shadowBlur = 14;
+  if (!ring) { // 바깥: 굵은 테 안에 팔괘 여덟
+    g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 202, 0, TAU); g.stroke();
+    g.lineWidth = 2.4; g.beginPath(); g.arc(0, 0, 150, 0, TAU); g.stroke();
+    for (let i = 0; i < 8; i++) {
+      g.save(); g.rotate((i / 8) * TAU); g.translate(176, 0); g.rotate(Math.PI / 2); g.lineWidth = 6;
+      for (let j = 0; j < 3; j++) { // 이은 줄(양)과 끊긴 줄(음)
+        const y = -13 + j * 13;
+        g.beginPath();
+        if ((i >> j) & 1) { g.moveTo(-22, y); g.lineTo(22, y); } else { g.moveTo(-22, y); g.lineTo(-7, y); g.moveTo(7, y); g.lineTo(22, y); }
+        g.stroke();
+      }
+      g.restore();
+      const a = ((i + 0.5) / 8) * TAU;
+      g.beginPath(); g.arc(Math.cos(a) * 176, Math.sin(a) * 176, 4.5, 0, TAU); g.fill();
+    }
+  } else { // 안: 여덟 모 별과 감기는 물결 셋
+    g.lineWidth = 4;
+    g.beginPath(); for (let i = 0; i <= 8; i++) { const a = ((i * 3) / 8) * TAU; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 140, Math.sin(a) * 140); } g.stroke();
+    g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 52, 0, TAU); g.stroke();
+    for (let i = 0; i < 3; i++) { g.save(); g.rotate((i / 3) * TAU); g.lineWidth = 9; g.beginPath(); g.arc(18, 0, 22, Math.PI * 0.9, TAU * 0.98); g.stroke(); g.restore(); }
+  }
+});
+// pulse = 막 울린 뒤 0~1(고리가 밝아졌다 가라앉는다)
+function avMagic(g, x, y, r, t, color, k = 1, pulse = 1) {
+  if (k <= 0.02) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const s = r * 2.2;
+  const lit = (1 - pulse) ** 2;
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = base * k * (0.14 + 0.26 * lit);
+  liDisc(g, 0, 0, r, [[0, liRgba(P[2], 0)], [0.55, liRgba(P[2], 0.35)], [0.94, liRgba(P[2], 0.9)], [1, liRgba(P[2], 0)]]);
+  for (const [ring, spin] of [[0, 0.5], [1, -0.8]]) {
+    g.save();
+    g.rotate(t * spin);
+    g.globalAlpha = base * k * (0.5 + 0.5 * lit);
+    g.drawImage(avRune(color, ring), -s / 2, -s / 2, s, s);
+    g.restore();
+  }
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 태풍 ── 층층이 도는 바람 고리. 아래가 좁고 위가 넓다. blades = 함께 도는 조각을 놓는 함수
+const avGale = color => {
+  const P = vxPalette(color);
+  return avGrain(`gale|${color}`, 256, 256, P, (u, v) => {
+    const x = (u - 0.5) * 2;
+    const y = (v - 0.5) * 2;
+    const d = Math.hypot(x, y);
+    if (d > 1 || d < 0.3) return [0, 0];
+    const a = Math.atan2(y, x);
+    const n = liFbm(Math.cos(a) * 1.6 + d * 2 + 3, Math.sin(a) * 1.6 + d * 9 + 5);
+    const band = liStep(0.34, 0.62, d) * (1 - liStep(0.86, 1, d));
+    const cut = liStep(0.36, 0.62, n + 0.18 * Math.sin(a * 2 + d * 4));
+    return [0.1 + cut * 0.52 + (d - 0.6) * 0.5 + (n - 0.5) * 0.3, clamp(band * (0.24 + cut * 0.9), 0, 1)];
+  });
+};
+function avCyclone(g, x, y, r, high, t, color, k = 1, blades = null) {
+  if (k <= 0.02) return;
+  const tex = avGale(color);
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  const n = 8;
+  g.save();
+  g.globalAlpha = base * k * 0.5;
+  g.translate(x, y);
+  g.save(); g.scale(1, 0.42); liDisc(g, 0, 0, r * 1.2, [[0, 'rgba(6,8,18,0.8)'], [1, 'rgba(6,8,18,0)']]); g.restore();
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const wide = r * (0.42 + 0.95 * u ** 1.25);
+    const sway = Math.sin(t * 3 + u * 3.4) * r * 0.16 * u;
+    const py = -high * u;
+    g.save();
+    g.translate(sway, py);
+    g.scale(1, 0.4);
+    g.rotate(t * (9 - 3.4 * u) + i * 1.3);
+    g.globalAlpha = base * k * (0.92 - 0.24 * u);
+    g.drawImage(tex, -wide * 1.12, -wide * 1.12, wide * 2.24, wide * 2.24);
+    g.restore();
+    if (blades && i % 2) {
+      for (let j = 0; j < 2; j++) {
+        const a = -t * (9 - 3.4 * u) * 0.9 + i * 1.7 + j * Math.PI;
+        g.globalAlpha = base * k;
+        blades(g, sway + Math.cos(a) * wide * 0.95, py + Math.sin(a) * wide * 0.38, a, Math.sin(a) > 0 ? 1 : 0.72);
+      }
+    }
+  }
+  // 가운데를 꿰는 빛 기둥
+  const grad = g.createLinearGradient(0, 0, 0, -high);
+  grad.addColorStop(0, liRgba(P[4], 0.55)); grad.addColorStop(1, liRgba(P[3], 0));
+  g.globalAlpha = base * k;
+  g.fillStyle = grad;
+  g.beginPath(); g.moveTo(-r * 0.12, 0); g.lineTo(r * 0.12, 0); g.lineTo(r * 0.3, -high); g.lineTo(-r * 0.3, -high); g.closePath(); g.fill();
+  g.restore();
+  g.globalAlpha = base;
+}
+
+// ── 떨어지는 것의 꼬리 ── 위에서 내리꽂히는 빛줄 셋
+function avPlunge(g, x, y, w, high, color, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  for (const [dx, kw, kh] of [[0, 1, 1], [-0.42, 0.3, 0.8], [0.44, 0.26, 0.72]]) {
+    const grad = g.createLinearGradient(0, y - high * kh, 0, y);
+    grad.addColorStop(0, liRgba(P[2], 0)); grad.addColorStop(0.45, liRgba(P[2], 0.75)); grad.addColorStop(0.8, P[3]); grad.addColorStop(1, '#ffffff');
+    g.globalAlpha = base * alpha * (dx ? 0.95 : 0.85);
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(x + dx * w - w * kw * 0.42, y); g.lineTo(x + dx * w, y - high * kh); g.lineTo(x + dx * w + w * kw * 0.42, y); g.closePath(); g.fill();
+  }
+  g.globalAlpha = base;
+}
+// 불꼬리(혜성 · 불화살 · 추적탄): 오른쪽이 머리, 원점 = 머리. 흔들리는 불 세 겹
+function avTrail(g, x, y, a, len, w, t, color, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  for (const [kl, kw, tone, op, f] of [[1, 1, P[2], 0.5, 13], [0.8, 0.74, P[2], 0.95, 17], [0.62, 0.52, P[3], 1, 23], [0.42, 0.3, '#ffffff', 1, 29]]) {
+    const wob = Math.sin(t * f) * w * 0.2;
+    const l = len * kl * (0.94 + 0.08 * Math.sin(t * f * 1.7));
+    g.globalAlpha = base * alpha * op;
+    g.fillStyle = tone;
+    g.beginPath();
+    g.moveTo(w * kw * 0.7, 0);
+    g.quadraticCurveTo(w * kw * 0.5, -w * kw, -w * 0.4, -w * kw * 0.94);
+    g.quadraticCurveTo(-l * 0.5, -w * kw * 0.5 + wob, -l, wob * 1.4);
+    g.quadraticCurveTo(-l * 0.5, w * kw * 0.5 + wob, -w * 0.4, w * kw * 0.94);
+    g.quadraticCurveTo(w * kw * 0.5, w * kw, w * kw * 0.7, 0);
+    g.fill();
+  }
+  g.restore();
+  g.globalAlpha = base;
+}
+// 울부짖음: 앞에서 뒤로 겹치는 소리 활 넷
+function avRoar(g, x, y, r, k, color) {
+  if (k <= 0 || k >= 1) return;
+  const P = vxPalette(color);
+  for (let i = 0; i < 3; i++) {
+    const q = clamp(k * 1.35 - i * 0.14, 0, 1);
+    if (q <= 0 || q >= 1) continue;
+    liRing(g, x, y, r * easeOutCubic(q), r * 0.11 * (1 - q) + 2, P, (1 - q) * (1 - i * 0.24) * 1.1);
+  }
+}
+
+// ── 미리 굽기 ── 진화가 가까운 무기의 결을 한 번에 하나씩 굽는다. 구웠으면 true(그 프레임은 이것만)
+const AV_BODIES = Object.freeze({
+  swatter: [color => avFire(color), color => avStar(color, 0)],
+  coil: [],
+  spray: [color => avWaveTex(color, true), color => avWaveTex(color, true, 1)],
+  top: [color => avGale(color)],
+  boomerang: [],
+  hoop: [],
+  flail: [color => avFire(color), color => avStar(color, 0)],
+  gong: [],
+  bubble: [color => avSwirl(color), color => avFire(color), color => avStar(color, 0)],
+  landmine: [color => avFire(color), color => avStar(color, 0)],
+  firefly: [color => avFire(color)],
+  meteor: [color => avFire(color), color => avStar(color, 0)],
+  split: [color => avBeamTex(color), color => avHalo(color)],
+  scatter: [color => avFire(color), color => avStar(color, 0)],
+});
+const avReady = new Set();
+function avWarm(weapon, color) {
+  const list = AV_BODIES[weapon] || [];
+  for (let i = 0; i < list.length; i++) {
+    const key = `${weapon}|${color}|${i}`;
+    if (avReady.has(key)) continue;
+    avReady.add(key);
+    list[i](color);
+    return true;
+  }
+  return false;
+}
+
 // ── src/render/castFx.js ──
-// v0.31 진화한 무기 열셋을 판 위에 그린다(움직임 core/evoTools.js · casts.js, 모습 castArt.js, 때리는 순간 strikeFx.js).
-// 늘 떠 있는 것: 비룡(tools.coil.dragon) · 토네이도(tools.top.storm) · 훌라후프(tools.hoop.ring) · 해와 달(tools.sky). 나타났다 사라지는 것: tools.casts.
-// 층: 바닥에 깔리는 것(안개 · 불길 · 그림자)은 인물 아래, 산 · 소독차 · 토네이도 · 방망이는 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
-// 한 번에 여러 개가 나와도 읽히게: 내 몸에 겹치면 옅어지고, 때린 뒤의 여운은 0.4초를 넘기지 않는다(오너 테스트 #10 "이펙트가 너무 정신없어").
+// 진화한 무기를 판 위에 그린다(움직임 core/evoTools.js · armory.js · casts.js, 생김새 armoryArt.js, 큰 한 방 armoryVfx.js, 때리는 순간 strikeFx.js).
+// v0.36 오너 테스트 #13 "진화해도 멋도맛도없고" → 겨누는 동안은 곧 무엇이 올지 보이고, 때리는 순간은 굵고 하얀 것 하나가 화면을 가로지르고, 0.4초 안에 걷힌다.
+// 늘 떠 있는 것: 용(tools.coil.dragon) · 태풍(tools.top.storm) · 천검(tools.hoop.ring) · 행성(tools.sky). 나타났다 사라지는 것: tools.casts.
+// 층: 바닥에 깔리는 것(그림자 · 불길)은 인물 아래, 화산은 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
+// 캐릭터 무기(연꽃 · 만천화우 · 봉황 …)는 charFx.js가 그린다.
 
 
 
@@ -61049,7 +62305,10 @@ function createToolFx({ ctx, camera, particles, strikes }) {
 
 
 
-const CF_MAX = 60;
+
+
+const CF_MAX = 48;
+const CF_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
 const CF_WARM = Object.freeze(KIT_WEAPONS.map(weapon => weapon.id));
 const CF_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
 
@@ -61068,17 +62327,20 @@ function createCastFx({ ctx, camera, particles, strikes }) {
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
   function push(item) {
     if (items.length >= CF_MAX) items.shift();
-    item.t = 0;
+    if (item.t === undefined) item.t = 0;
+    if (item.kind === 'nova' && items.reduce((n, it) => n + (it.kind === 'nova' && it.t < 0.3 ? 1 : 0), 0) >= CF_NOVA) return;
     items.push(item);
   }
   const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || '#ffd25a';
+  const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
   const offHero = (player, x, y, inner, span, least = 0.3) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, least, 1);
+  const chips = (x, y, n, color, speed = 260) => particles.burst(x, y, n, { kind: 'spark', speed, life: 0.34, size: 2.6, color, gravity: 240 });
 
   function handle(event, state) {
     if (event.type === 'castStart') {
-      if (event.kind === 'moon' || event.kind === 'rocket') {
-        if (near(event.x, event.y)) particles.burst(event.x, event.y - 14, 5, { kind: 'spark', speed: 170, life: 0.24, size: 2, color: '#fffbe6' });
+      if (event.kind === 'moon' || event.kind === 'arrow') {
+        if (near(event.x, event.y)) chips(event.x, event.y - 14, 5, '#fffbe6', 170);
       } else if (event.kind === 'vent' && near(event.x, event.y)) {
         particles.burst(event.x, event.y, 5, { kind: 'smoke', color: 'rgba(196,180,164,0.4)', speed: 70, life: 0.4, size: 5, endSize: 13, additive: false });
       }
@@ -61086,34 +62348,77 @@ function createCastFx({ ctx, camera, particles, strikes }) {
     }
     if (event.type !== 'castHit') return false;
     const { kind, x, y, r } = event;
-    if (!near(x, y, r + 60)) return true;
+    if (!near(x, y, kind === 'cut' ? event.len / 2 + 60 : r + 60)) return true;
     const color = colorOf(state, event.weapon);
     const power = event.power || 1;
     switch (kind) {
-      case 'hands':
-        strikes.strike(x, y, r * 1.05, color, { power, dust: 9 });
+      case 'cut': // 첫 칼은 조용히 갈라지고, 둘째에 그 줄이 터진다
+        if (event.second) {
+          const cos = Math.cos(event.a);
+          const sin = Math.sin(event.a);
+          for (let i = 0; i < 5; i++) {
+            const at = ((i - 2) / 4) * Math.min(event.len, 520) * 0.86;
+            push({ kind: 'nova', t: -0.02 * Math.abs(i - 2), dur: 0.42, x: x + cos * at, y: y + sin * at, r: r * (i === 2 ? 1.5 : 1.16), color, seed: i });
+          }
+          strikes.strike(x, y, r * 1.8, color, { power, dust: 9, a: event.a });
+          for (let i = -2; i <= 2; i++) chips(x + cos * i * 90, y + sin * i * 90, 4, '#ffffff', 330);
+        } else strikes.strike(x, y, r * 0.9, color, { power: 0.8, ground: false, dust: 0, a: event.a, rays: false });
         break;
-      case 'club':
-        strikes.strike(x, y, r * 0.96, color, { power, dust: 9, a: Math.PI / 2 });
+      case 'tide':
+        strikes.strike(x, y, r * 0.5, color, { power: power * 0.7, ground: false, dust: 0, rays: false });
+        for (let i = 0; i < 9; i++) {
+          const side = (Math.random() - 0.5) * r * 1.7;
+          particles.spawn({ kind: 'dot', x: x - Math.sin(event.a) * side, y: y + Math.cos(event.a) * side, vx: Math.cos(event.a) * 260 * Math.random(), vy: -150 - Math.random() * 200, gravity: 620, size: 2 + Math.random() * 2.4, life: 0.6, color: Math.random() < 0.5 ? '#ffffff' : color });
+        }
         break;
-      case 'bell':
-        strikes.strike(x, y - 14, r * 0.9, color, { power, ground: false, dust: 0 });
+      case 'smite':
+        if (event.second) push({ kind: 'roar', dur: 0.42, x, y, r: r * 1.06, color });
+        else {
+          push({ kind: 'nova', dur: 0.46, x, y: y - 8, r: r * 0.92, color, seed: 1 });
+          strikes.strike(x, y, r * 1.1, color, { power, dust: 12 });
+          chips(x, y - 6, 12, '#fff3c4', 380);
+        }
         break;
-      case 'whale':
-        push({ kind: 'splash', dur: 0.62, x, y, r, color, seed: event.down ? 3 : 0 });
-        strikes.strike(x, y, r * 0.72, color, { power, dust: 0, rays: false });
-        for (let i = 0; i < 9; i++) particles.spawn({ kind: 'dot', x: x + (Math.random() - 0.5) * r, y: y - 8, vx: (Math.random() - 0.5) * 250, vy: -160 - Math.random() * 190, gravity: 620, size: 2 + Math.random() * 2, life: 0.6, color: '#f2fbff' });
+      case 'tiger':
+        strikes.strike(x, y - 40, r, color, { power: 1, ground: false, dust: 0 });
+        break;
+      case 'claw':
+        strikes.strike(x, y, r * 0.8, color, { power: power * 0.9, dust: 5, a: event.a, rays: false });
+        chips(x, y, 6, '#ffffff', 300);
+        break;
+      case 'hole':
+        push({ kind: 'nova', dur: 0.5, x, y, r: r * 0.98, color, seed: 2 });
+        strikes.strike(x, y, r * 0.96, color, { power, dust: 10 });
+        chips(x, y, 12, '#ffffff', 420);
+        break;
+      case 'arrow':
+        push({ kind: 'pop', dur: 0.3, x, y: y - 4, r: r * 0.95, color, seed: Math.floor(Math.random() * 90) });
+        strikes.strike(x, y - 4, r * 0.5, color, { power: 0.5, ground: false, dust: 2, rays: false });
+        break;
+      case 'comet':
+        push({ kind: 'nova', dur: 0.56, x, y: y - 6, r: r * 1.02, color, seed: 3 });
+        strikes.strike(x, y, r * 1.06, color, { power, dust: 14 });
+        chips(x, y - 6, 14, '#fff3c4', 440);
+        break;
+      case 'beam':
+        strikes.strike(x, y, r * 1.4, color, { power, ground: false, dust: 0, a: event.a, rays: false });
+        break;
+      case 'nova':
+        push({ kind: 'nova', dur: 0.56, x, y, r: r * 1.04, color, seed: event.a, rays: evoSpec(state, 'scatter') });
+        strikes.strike(x, y, r * 0.9, color, { power, dust: 10 });
+        chips(x, y, 14, '#ffffff', 480);
+        break;
+      case 'thrust':
+        strikes.strike(x, y, r * 0.5, color, { power: 0.8, ground: false, dust: 0, rays: false });
         break;
       case 'vent':
         push({ kind: 'erupt', dur: 0.78, x, y: y - 40, r: r * 0.86, color });
-        strikes.strike(x, y - 6, r * 0.96, color, { power, dust: 7 });
+        push({ kind: 'nova', dur: 0.4, x, y: y - 6, r: r * 0.8, color, seed: 4 });
+        strikes.strike(x, y - 6, r * 0.96, color, { power, dust: 9 });
         break;
       case 'lava':
+        push({ kind: 'pop', dur: 0.3, x, y: y - 4, r: r * 0.9, color, seed: Math.floor(Math.random() * 90) });
         strikes.strike(x, y, r * 0.86, color, { power, dust: 3 });
-        break;
-      case 'rocket':
-        push({ kind: 'bloom', dur: 0.52, x, y: y - 6, r: r * 1.12, color, seed: Math.floor(Math.random() * 90) });
-        strikes.strike(x, y - 6, r * 0.46, color, { power, ground: false, dust: 0, rays: false });
         break;
       default:
         break;
@@ -61142,7 +62447,7 @@ function createCastFx({ ctx, camera, particles, strikes }) {
       for (const el of mine ? [mine] : CF_ELEMENTS) {
         const key = `${id}|${el}`;
         if (warmed.has(key) || (!mine && (owned[el] || 0) < 2)) continue;
-        if (!caWarm(id, taColor(el))) warmed.add(key);
+        if (!avWarm(id, taColor(el)) && !caWarm(id, taColor(el))) warmed.add(key);
         return;
       }
     }
@@ -61161,6 +62466,23 @@ function createCastFx({ ctx, camera, particles, strikes }) {
     ctx.ellipse(x, y, rx, rx * 0.4, 0, 0, TAU);
     ctx.fill();
   }
+  const windup = (state, it) => clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+  // 떨어질 자리: 어두운 바닥에 빛 테가 좁아 든다
+  function target(x, y, r, k, color) {
+    const P = vxPalette(color);
+    ctx.globalAlpha = 0.28 + 0.3 * k;
+    ctx.fillStyle = '#0a0c18';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (0.5 + 0.5 * k), r * (0.5 + 0.5 * k) * 0.72, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.9 * k;
+    ctx.strokeStyle = P[3];
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (1.5 - 0.5 * k), r * (1.5 - 0.5 * k) * 0.72, 0, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   function drawUnder(state) {
     if (!state.draft || !state.tools || state.phase === 'fallen') return;
     const { tools } = state;
@@ -61170,46 +62492,44 @@ function createCastFx({ ctx, camera, particles, strikes }) {
       if (k > 0 && k < 1 && near(enemy.x, enemy.y)) shade(enemy.x, enemy.y, enemy.radius * (1 - 0.3 * Math.sin(k * Math.PI)), 0.34);
     }
     for (const it of tools.casts) {
-      if (!near(it.x, it.y, 150)) continue;
       const color = colorOf(state, it.weapon);
       switch (it.kind) {
-        case 'fog':
-          caFog(ctx, it.x, it.y, it.r, clock, it.id, color, clamp((state.t - it.t0) / 0.25, 0, 1) * clamp((it.until - state.t) / 0.7, 0, 1));
-          break;
         case 'scorch': {
+          if (!near(it.x, it.y, it.r + 20)) break;
           const k = clamp((it.until - state.t) / 0.45, 0, 1);
           liDisc(ctx, it.x, it.y, it.r, [[0, `rgba(20,8,6,${0.5 * k})`], [0.7, `rgba(20,8,6,${0.3 * k})`], [1, 'rgba(20,8,6,0)']]);
           break;
         }
-        case 'whale':
-          if (!it.up) caRipple(ctx, it.x0, it.y0, it.r, clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1), color);
-          else shade(it.x, it.y, 92 * (1 - 0.35 * Math.sin(it.k * Math.PI)), 0.34);
+        case 'smite':
+          if (!it.n && near(it.x, it.y, it.r)) target(it.x, it.y, it.r, windup(state, it), color);
+          break;
+        case 'comet':
+          if (near(it.tx, it.ty, it.boomR)) target(it.tx, it.ty, it.boomR * 0.8, 1 - it.left / it.from, color);
+          break;
+        case 'arrow':
+          if (state.t >= it.t0 && near(it.x, it.y)) shade(it.x, it.y, 9, 0.2);
           break;
         case 'lava':
         case 'moon':
-          shade(it.x, it.y + (it.kind === 'moon' ? 22 : 4), it.kind === 'moon' ? it.r * 0.6 : 11, 0.24);
-          break;
-        case 'club':
-          if (!it.hit) shade(it.x, it.y, it.r * 0.8 * clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0.2, 1), 0.3);
+          if (near(it.x, it.y, 90)) shade(it.x, it.y + (it.kind === 'moon' ? 24 : 4), it.kind === 'moon' ? it.r * 0.7 : 11, 0.24);
           break;
         default:
           break;
       }
     }
     const dragon = tools.coil.dragon;
-    if (dragon && fusedEl(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 34, 13 - i * 0.6, 0.17);
+    if (dragon && fusedEl(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 36, 15 - i * 0.6, 0.2);
     const storm = tools.top.storm;
     if (storm && fusedEl(state, 'top') && near(storm.x, storm.y, storm.pull)) {
       // 빨아들이는 범위: 안으로 감기는 옅은 줄기 넷
-      const color = colorOf(state, 'top');
-      const P = vxPalette(color);
+      const P = vxPalette(colorOf(state, 'top'));
       ctx.save();
       ctx.lineCap = 'round';
       for (let i = 0; i < 5; i++) {
         const k = (clock * 0.8 + i / 5) % 1;
         const a = i * 1.257 + clock * 1.8;
         const d = storm.pull * (1 - k * 0.66);
-        ctx.globalAlpha = 0.34 * Math.sin(k * Math.PI);
+        ctx.globalAlpha = 0.3 * Math.sin(k * Math.PI);
         ctx.strokeStyle = P[3];
         ctx.lineWidth = 5 * (1 - k * 0.5);
         ctx.beginPath();
@@ -61231,23 +62551,39 @@ function createCastFx({ ctx, camera, particles, strikes }) {
     };
     for (const it of tools.casts) {
       const color = colorOf(state, it.weapon);
-      if (it.kind === 'truck') { lit(it.x, it.y - 24, 110, 0.95, color); lit(it.x + it.dir * 110, it.y, 90, 0.7, color, 0.12); } else if (it.kind === 'whale') lit(it.x, it.y - 40, it.up ? 170 : 110, 0.9, color);
-      else if (it.kind === 'comet') lit(it.x, it.y, 170, 1, color, 0.3);
-      else if (it.kind === 'moon') lit(it.x, it.y, 100, 0.9, color);
-      else if (it.kind === 'scorch') lit(it.x, it.y - 8, it.r * 1.7, 0.85 * clamp((it.until - state.t) / 0.4, 0, 1), color, 0.28);
-      else if (it.kind === 'fog') { if (it.id % 2) lit(it.x, it.y, it.r * 1.6, 0.6, color, 0.08); } else if (it.kind === 'vent') lit(it.x, it.y - 30, it.goneAt ? 170 : 120, 1, color, 0.2);
-      else if (it.kind === 'hands' || it.kind === 'club') lit(it.x, it.y - 30, 130, 0.7, color, 0.12);
-      else if (it.kind === 'rocket') lit(it.x, it.y, 46, 0.8, color);
+      switch (it.kind) {
+        case 'cut': {
+          const k = it.n ? 1 : windup(state, it) * 0.4;
+          for (let i = -1; i <= 1; i++) lit(it.x + Math.cos(it.a) * i * 150, it.y + Math.sin(it.a) * i * 150, 150, 0.9 * k, color, 0.2 * k);
+          break;
+        }
+        case 'tide': lit(it.x - Math.cos(it.a) * 40, it.y - Math.sin(it.a) * 40, it.half * 1.3, 0.9, color, 0.16); break;
+        case 'smite': lit(it.x, it.y - 20, it.r * 1.2, it.n ? 0.9 * clamp(1 - (state.t - it.at) / 0.4, 0, 1) : 0.7 * windup(state, it), color); break;
+        case 'tiger': lit(it.x, it.y - 60, 150, 0.9, color); break;
+        case 'hole': lit(it.x, it.y, it.pull * 0.8, 0.85, color, 0.2); break;
+        case 'arrow': if (state.t >= it.t0 && it.id % 2) lit(it.x, it.y - it.z, 60, 0.8, color, 0.14); break;
+        case 'comet': lit(it.x, it.y, 170, 1, color, 0.3); break;
+        case 'beam':
+          if (it.lit) for (let i = 0; i < 4; i++) lit(it.x + Math.cos(it.a) * (60 + i * 120), it.y + Math.sin(it.a) * (60 + i * 120), 130, 1, color, 0.26);
+          else lit(it.x, it.y, 110, windup(state, it), color);
+          break;
+        case 'nova': if (!it.hit) lit(it.x, it.y, 150, windup(state, it), color, 0.3); break;
+        case 'moon': lit(it.x, it.y, 120, 0.95, color); break;
+        case 'thrust': lit(it.x, it.y, lerp(it.r, it.to, it.k) * 1.15, 0.8, color, 0.1); break;
+        case 'scorch': lit(it.x, it.y - 8, it.r * 1.7, 0.85 * clamp((it.until - state.t) / 0.4, 0, 1), color, 0.28); break;
+        case 'vent': lit(it.x, it.y - 30, it.goneAt ? 170 : 120, 1, color, 0.2); break;
+        default: break;
+      }
     }
-    for (const it of items) if (it.kind !== 'splash') lit(it.x, it.y, it.r * 1.6, 0.9 * (1 - it.t / it.dur), it.color, 0.24 * (1 - it.t / it.dur));
+    for (const it of items) if (it.t > 0) lit(it.x, it.y, it.r * 1.6, 0.95 * (1 - it.t / it.dur), it.color, 0.26 * (1 - it.t / it.dur));
     const has = id => fusedEl(state, id);
     if (has('coil') && tools.coil.dragon) {
       const { seg, a } = tools.coil.dragon;
-      for (let i = 0; i < seg.length; i += 3) lit(seg[i].x, seg[i].y, 74, 0.8, colorOf(state, 'coil'), 0.16);
-      if (breathK > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 140, 0.9 * breathK, colorOf(state, 'coil'), 0.26);
+      for (let i = 0; i < seg.length; i += 3) lit(seg[i].x, seg[i].y, 78, 0.8, colorOf(state, 'coil'), 0.16);
+      if (breathK > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 150, 0.9 * breathK, colorOf(state, 'coil'), 0.26);
     }
-    if (has('top') && tools.top.storm) lit(tools.top.storm.x, tools.top.storm.y - 50, 130, 0.8, colorOf(state, 'top'), 0.14);
-    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) lit(orb.x, orb.y, 100, 0.95, colorOf(state, 'orbit'));
+    if (has('top') && tools.top.storm) lit(tools.top.storm.x, tools.top.storm.y - 50, 150, 0.8, colorOf(state, 'top'), 0.14);
+    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) lit(orb.x, orb.y, 110, 0.95, colorOf(state, 'orbit'));
     if (has('hoop') && tools.hoop.ring) lit(tools.hoop.ring.x, tools.hoop.ring.y, tools.hoop.ring.r * 1.18, 0.6, colorOf(state, 'hoop'), 0.06);
   }
 
@@ -61255,19 +62591,14 @@ function createCastFx({ ctx, camera, particles, strikes }) {
   function collect(add, state) {
     const { tools } = state;
     if (!state.draft || !tools || state.phase === 'fallen') return;
-    for (const it of tools.casts) {
-      if (it.kind === 'vent') { if (near(it.x, it.y, 110)) add(it.y - 2, it, 0); } else if (it.kind === 'truck' && near(it.x, it.y, 150)) add(it.y + 4, it, 1);
-    }
+    for (const it of tools.casts) if (it.kind === 'vent' && near(it.x, it.y, 110)) add(it.y - 2, it, 0);
   }
   function drawItem(item, state) {
     const it = item.ref;
-    const color = colorOf(state, it.weapon);
-    if (item.a === 0) {
-      const grow = easeOutCubic(clamp((state.t - it.t0) / 0.34, 0, 1));
-      const boom = it.goneAt ? clamp(1 - (state.t - it.boomAt) / 0.7, 0, 1) : 0;
-      const fade = it.goneAt ? clamp((it.goneAt - state.t) / 0.4, 0, 1) : 1;
-      caVent(ctx, it.x, it.y, 0.8, clock, color, { grow, boom, alpha: fade * offHero(state.player, it.x, it.y - 20, 16, 34, 0.55) });
-    } else caTruck(ctx, it.x, it.y, 0.98, clock, it.dir, color, clamp(it.left / 70, 0, 1) * clamp((evoSpec(state, 'spray').run - it.left) / 70, 0, 1));
+    const grow = easeOutCubic(clamp((state.t - it.t0) / 0.34, 0, 1));
+    const boom = it.goneAt ? clamp(1 - (state.t - it.boomAt) / 0.7, 0, 1) : 0;
+    const fade = it.goneAt ? clamp((it.goneAt - state.t) / 0.4, 0, 1) : 1;
+    caVent(ctx, it.x, it.y, 0.94, clock, colorOf(state, it.weapon), { grow, boom, alpha: fade * offHero(state.player, it.x, it.y - 20, 16, 34, 0.55) });
   }
 
   // ── 조명 위 ──
@@ -61275,70 +62606,226 @@ function createCastFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !state.tools || state.phase === 'fallen') return;
     const { tools, player } = state;
     const has = id => fusedEl(state, id);
-    for (const it of tools.casts) {
-      if (!near(it.x, it.y, it.kind === 'comet' ? 420 : 190)) continue;
-      const color = colorOf(state, it.weapon);
-      switch (it.kind) {
-        case 'scorch':
-          caFlames(ctx, it.x, it.y, it.r * 0.92, clock, it.id, color, 0.8 * clamp((state.t - it.t0) / 0.12, 0, 1) * clamp((it.until - state.t) / 0.45, 0, 1));
-          break;
-        case 'moon':
-          caMoon(ctx, it.x, it.y, it.r * 1.06, Math.atan2(it.vy || 0, it.vx || 1), clock, color, offHero(player, it.x, it.y, 20, 60), clamp(Math.hypot(it.vx, it.vy) / 420, 0.2, 1.1));
-          break;
-        case 'lava': {
-          if (state.t < it.t0) break;
-          const h = Math.sin(it.k * Math.PI) * 96 + 40 * (1 - it.k);
-          const up = Math.cos(it.k * Math.PI) * 96 * Math.PI - 40;
-          caFireball(ctx, it.x, it.y - h, 11, Math.atan2(it.y1 - it.y0 - up, it.x1 - it.x0), clock + it.id, color);
-          break;
-        }
-        case 'rocket':
-          caRocket(ctx, it.x, it.y, it.a, clock + it.id * 0.3, color);
-          break;
-        default:
-          break;
-      }
+    for (const it of tools.casts) if (it.kind === 'scorch' && near(it.x, it.y, 90)) {
+      caFlames(ctx, it.x, it.y, it.r * 0.92, clock, it.id, colorOf(state, it.weapon), 0.8 * clamp((state.t - it.t0) / 0.12, 0, 1) * clamp((it.until - state.t) / 0.45, 0, 1));
     }
-    if (has('hoop') && tools.hoop.ring) {
-      const ring = tools.hoop.ring;
-      caHula(ctx, ring.x, ring.y, ring.r, ring.a, colorOf(state, 'hoop'), rise('hoop') * 0.96);
-    }
+    if (has('hoop') && tools.hoop.ring) drawSwords(state, tools);
     if (has('top') && tools.top.storm) {
       const s = tools.top.storm;
-      if (near(s.x, s.y, 180)) caStorm(ctx, s.x, s.y + 6, s.core * 0.98, 150, clock, colorOf(state, 'top'), 0.94 * rise('top') * offHero(player, s.x, s.y, 26, 60, 0.35));
+      if (near(s.x, s.y, 200)) {
+        const color = colorOf(state, 'top');
+        const look = lookOf(state, 'top');
+        ctx.globalAlpha = 0.96 * rise('top') * offHero(player, s.x, s.y, 26, 60, 0.4);
+        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'top', px, py, 15 * size, clock * 14 + a, color, look));
+        ctx.globalAlpha = 1;
+      }
     }
-    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) if (near(orb.x, orb.y, 80)) caOrb(ctx, orb.x, orb.y, orb.r, clock, orb.sun, colorOf(state, 'orbit'), rise('orbit'));
+    if (has('orbit') && tools.sky) drawPlanets(state, tools.sky);
     if (has('coil') && tools.coil.dragon && tools.coil.dragon.seg.length > 1) {
       const d = tools.coil.dragon;
       const color = colorOf(state, 'coil');
+      const evo = evoSpec(state, 'coil');
       const k = rise('coil');
-      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evoSpec(state, 'coil').range, evoSpec(state, 'coil').half, clock, color, breathK * 0.92);
-      caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.86, fire: breathK });
+      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evo.range, evo.half, clock, color, breathK * 0.92);
+      caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.96, fire: breathK });
     }
-    // 큰 것은 다른 이펙트보다 위에
-    for (const it of tools.casts) {
-      const color = colorOf(state, it.weapon);
-      if (it.kind === 'toll') { if (near(it.x, it.y, it.r)) lyWave(ctx, it.x, it.y, it.r, it.max, vxPalette(color), 1.25); } else if (it.kind === 'whale' && it.up) {
-        if (!near(it.x, it.y, 260)) continue;
-        const h = evoSpec(state, 'bubble').high * 4 * it.k * (1 - it.k);
-        const flip = it.x1 < it.x0;
-        const rise0 = evoSpec(state, 'bubble').high * 4 * (1 - 2 * it.k);
-        const run = Math.abs(it.x1 - it.x0) + 60;
-        caWhale(ctx, it.x, it.y - h - 26, 0.86, -Math.atan2(rise0, run) * 0.72, clock, color, 1, flip);
-      } else if (it.kind === 'comet' && near(it.x, it.y, 420)) caComet(ctx, it.x, it.y, it.r * 0.94, it.a, clock, color, clamp(it.left / 90, 0, 1), 1);
-      else if (it.kind === 'hands' && near(it.x, it.y, 260)) {
-        const k = it.hit ? 1 : clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = it.hit ? 1 - clamp((state.t - it.at - 0.1) / 0.22, 0, 1) : clamp(k * 3, 0, 1) * (0.5 + 0.5 * k);
-        caHands(ctx, it.x, it.y - 12, it.rx, it.ry, k, color, out);
-      } else if (it.kind === 'club' && near(it.x, it.y, 260)) {
-        const k = it.hit ? 1 : clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = it.hit ? 1 - clamp((state.t - it.at - 0.1) / 0.18, 0, 1) : clamp(k * 3, 0, 1) * (0.55 + 0.45 * k);
-        caClub(ctx, it.x, it.y - 6, it.r * 0.86, k, it.side, color, out);
-      } else if (it.kind === 'bell') {
-        const k = clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = clamp(k * 2, 0, 1) * clamp((it.at + 0.55 - state.t) / 0.25, 0, 1);
-        caBell(ctx, it.x, it.y - 96 - 26 * (1 - easeOutCubic(k)), 0.62, state.t - it.at, color, out);
+    for (const it of tools.casts) drawCast(state, it);
+  }
+  // 천검: 뻗어 나가는 동안은 고리의 칼이 곧 그 칼이다
+  function drawSwords(state, tools) {
+    const { ring } = tools.hoop;
+    const evo = evoSpec(state, 'hoop');
+    const color = colorOf(state, 'hoop');
+    const look = lookOf(state, 'hoop');
+    const out = tools.casts.find(it => it.kind === 'thrust');
+    if (out) faces.set('hoop', 0.2);
+    const k = out ? 0 : rise('hoop');
+    if (k <= 0) return;
+    const P = vxPalette(color);
+    ctx.globalAlpha = 0.3 * k;
+    ctx.strokeStyle = P[2];
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.r, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 0.8 * k;
+    ctx.strokeStyle = P[4];
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    for (let i = 0; i < evo.swords; i++) {
+      const a = ring.a + (i / evo.swords) * TAU;
+      ctx.globalAlpha = k;
+      arPut(ctx, 'blade', ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 32, a + 0.55, color, look);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawPlanets(state, sky) {
+    const color = colorOf(state, 'orbit');
+    const look = lookOf(state, 'orbit');
+    const P = vxPalette(color);
+    const k = rise('orbit');
+    const { player } = state;
+    sky.list.forEach((orb, i) => {
+      if (!near(orb.x, orb.y, 100)) return;
+      const far = Math.hypot(orb.x - player.x, orb.y - player.y + 14);
+      ctx.lineCap = 'round';
+      for (let j = 0; j < 3; j++) { // 지나온 길: 굵은 데서 가는 데로
+        ctx.globalAlpha = k * (0.34 - j * 0.1);
+        ctx.strokeStyle = j ? P[2] : P[3];
+        ctx.lineWidth = orb.r * (0.9 - j * 0.24);
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 14, far, (orb.a || 0) - 0.3 - j * 0.26, (orb.a || 0) - 0.04 - j * 0.22);
+        ctx.stroke();
       }
+      ctx.globalAlpha = k;
+      arPut(ctx, 'planet', orb.x, orb.y, orb.r * 1.34 * (0.6 + 0.4 * k), i % 2 ? 0.5 : -0.32, color, look, i % 2 ? -1 : 1, 1);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCast(state, it) {
+    const { player } = state;
+    const color = colorOf(state, it.weapon);
+    const look = lookOf(state, it.weapon);
+    const { t } = state;
+    switch (it.kind) {
+      case 'cut': {
+        if (!near(it.x, it.y, it.len / 2)) break;
+        if (t < it.at) {
+          const k = windup(state, it);
+          avCutLine(ctx, it.x, it.y, it.a, it.len, k, color);
+        } else {
+          const k = (t - it.at) / 0.46;
+          avCut(ctx, it.x, it.y, it.a, it.len * 1.1, it.half * 1.25, k, color);
+          // 큰 칼이 줄을 따라 지나간다
+          const go = clamp((t - it.at) / 0.13, 0, 1);
+          if (go < 1) arPut(ctx, 'swatter', it.x + Math.cos(it.a) * it.len * (go - 0.5) * 0.9, it.y + Math.sin(it.a) * it.len * (go - 0.5) * 0.9, 92, it.a, color, look);
+        }
+        break;
+      }
+      case 'tide': {
+        if (!near(it.x, it.y, it.half + 120)) break;
+        const gone = it.run - it.left;
+        const k = clamp(gone / 130, 0, 1) * clamp(it.left / 150, 0, 1);
+        avWave(ctx, it.x, it.y, it.a, it.half * (0.72 + 0.28 * k), it.crest ? 108 : 146, color, k * (it.crest ? 0.8 : 1), true, clock);
+        break;
+      }
+      case 'smite': {
+        if (!near(it.x, it.y, 260)) break;
+        const R = it.r * 0.86;
+        const ground = it.y + 12;
+        if (t < it.at) { // 하늘에 떠올랐다가 마지막 삼 분의 일에 내리꽂힌다
+          const k = windup(state, it);
+          const drop = k < 0.66 ? 1 : 1 - easeInCubic((k - 0.66) / 0.34);
+          const high = 250 * drop * (0.84 + 0.16 * easeOutCubic(Math.min(1, k * 1.8)));
+          if (k > 0.66) avPlunge(ctx, it.x, ground - high - R * 0.9, R * 1.3, 260, color, (k - 0.66) / 0.34);
+          ctx.globalAlpha = clamp(k * 3.4, 0, 1);
+          arPut(ctx, 'hammer', it.x, ground - high - R * 0.84, R, 0, color, look);
+        } else {
+          const back = clamp((t - it.at - 0.2) / 0.22, 0, 1);
+          ctx.globalAlpha = 1 - back;
+          avPlunge(ctx, it.x, ground - R * 0.9, R * 1.3, 230, color, 1 - clamp((t - it.at) / 0.16, 0, 1));
+          const hop = t - it.at < 0.1 ? 1 - (t - it.at) / 0.1 : 0;
+          arPut(ctx, 'hammer', it.x, ground - R * 0.84 * (1 - 0.12 * hop), R, 0, color, look, 1 + 0.1 * hop, 1 - 0.12 * hop);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'tiger': {
+        const k = windup(state, it);
+        const after = clamp((t - it.at) / 0.6, 0, 1);
+        const big = it.hit ? 1.16 - 0.1 * easeOutCubic(clamp((t - it.at) / 0.2, 0, 1)) : 0.62 + 0.38 * easeOutBack(k);
+        const shake = it.hit && after < 0.6 ? Math.sin(clock * 90) * 2.4 : 0;
+        ctx.globalAlpha = it.hit ? 1 - clamp((after - 0.55) / 0.45, 0, 1) : clamp(k * 2.4, 0, 1);
+        arPut(ctx, 'tiger', it.x + shake, it.y - 86, 66 * big, 0, color, look);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'toll':
+        avRoar(ctx, it.x, it.y, it.max, clamp(it.r / it.max, 0.01, 0.99) * 0.8, color);
+        break;
+      case 'claw':
+        if (t > it.at - 0.05 && near(it.x, it.y, it.r)) avClaw(ctx, it.x, it.y, it.r * 1.16, it.a, clamp((t - it.at + 0.05) / 0.46, 0.001, 0.999), color);
+        break;
+      case 'hole': {
+        if (!near(it.x, it.y, it.pull)) break;
+        const evo = evoSpec(state, 'bubble');
+        const k = easeOutCubic(clamp((t - it.t0) / evo.grow, 0, 1));
+        const end = clamp((it.until - t) / 0.16, 0, 1); // 터지기 직전 한 점으로 오그라든다
+        avHole(ctx, it.x, it.y, it.pull * 0.86 * (0.3 + 0.7 * end), clock, color, k);
+        break;
+      }
+      case 'arrow': {
+        if (t < it.t0 || !near(it.x, it.y - it.z, 60)) break;
+        const evo = evoSpec(state, 'firefly');
+        const vy = (it.y1 - it.y0) - evo.high * 4 * (1 - 2 * it.k);
+        const a = Math.atan2(vy, it.x1 - it.x0);
+        avTrail(ctx, it.x, it.y - it.z, a, 52, 8, clock + it.id, color, clamp(it.k * 6, 0, 1));
+        arPut(ctx, 'arrow', it.x, it.y - it.z, 21, a, color, look);
+        break;
+      }
+      case 'comet': {
+        if (!near(it.x, it.y, 420)) break;
+        const k = clamp((1 - it.left / it.from) * 5, 0, 1);
+        avTrail(ctx, it.x, it.y, it.a, 250, it.r * 0.95, clock, color, k);
+        ctx.globalAlpha = k;
+        arPut(ctx, 'meteor', it.x, it.y, it.r * 1.16, clock * 7, color, look);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'beam': {
+        const cos = Math.cos(it.a);
+        const sin = Math.sin(it.a);
+        if (!it.lit) avCharge(ctx, it.x + cos * 26, it.y + sin * 26, 42, windup(state, it), clock, color);
+        else avBeam(ctx, it.x + cos * 26, it.y + sin * 26, it.a, it.len, it.half * 0.92, clock, color, clamp((t - it.at) / 0.06, 0, 1) * clamp((it.until - t) / 0.14, 0, 1));
+        break;
+      }
+      case 'nova':
+        if (!it.hit) avCharge(ctx, it.x, it.y, 92, windup(state, it), clock, color);
+        break;
+      case 'thrust': {
+        const evo = evoSpec(state, 'hoop');
+        const at = lerp(it.r, it.to, easeOutCubic(it.k));
+        const P = vxPalette(color);
+        for (let i = 0; i < evo.swords; i++) {
+          const a = it.a + (i / evo.swords) * TAU;
+          const x = it.x + Math.cos(a) * at;
+          const y = it.y + Math.sin(a) * at;
+          if (!near(x, y, 70)) continue;
+          ctx.globalAlpha = 1 - clamp((it.k - 0.72) / 0.28, 0, 1);
+          avTrail(ctx, x + Math.cos(a) * 18, y + Math.sin(a) * 18, a, 40 + (at - it.r) * 1.1, 11, clock + i, color, 0.8);
+          arPut(ctx, 'blade', x, y, 44, a, color, look);
+        }
+        ctx.globalAlpha = 0.5 * (1 - it.k);
+        ctx.strokeStyle = P[4];
+        ctx.lineWidth = 10 * (1 - it.k) + 1;
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, at + 26, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'moon': {
+        if (!near(it.x, it.y, 130)) break;
+        const a = Math.atan2(it.vy || 0, it.vx || 1);
+        const v = clamp(Math.hypot(it.vx, it.vy) / 500, 0.1, 1.2);
+        const dim = offHero(player, it.x, it.y, 20, 60);
+        for (let i = 3; i >= 0; i--) {
+          ctx.globalAlpha = dim * (i ? 0.34 - i * 0.08 : 1);
+          arPut(ctx, 'moon', it.x - Math.cos(a) * i * 20 * v, it.y - Math.sin(a) * i * 20 * v, it.r * 1.02 * (1 - i * 0.05), a, color, look);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'lava': {
+        if (t < it.t0 || !near(it.x, it.y, 160)) break;
+        const h = Math.sin(it.k * Math.PI) * 96 + 40 * (1 - it.k);
+        const up = Math.cos(it.k * Math.PI) * 96 * Math.PI - 40;
+        caFireball(ctx, it.x, it.y - h, 13, Math.atan2(it.y1 - it.y0 - up, it.x1 - it.x0), clock + it.id, color);
+        break;
+      }
+      default:
+        break;
     }
   }
 
@@ -61346,15 +62833,25 @@ function createCastFx({ ctx, camera, particles, strikes }) {
   function drawFx(state) {
     if (!state.draft) return;
     for (const it of items) {
+      if (it.t <= 0 || !near(it.x, it.y, it.r + 120)) continue;
       const k = clamp(it.t / it.dur, 0.001, 0.999);
-      if (!near(it.x, it.y, it.r + 120)) continue;
-      if (it.kind === 'splash') caSplash(ctx, it.x, it.y, it.r * 0.98, k, it.color, it.seed);
-      else if (it.kind === 'erupt') caErupt(ctx, it.x, it.y, it.r, k, clock, it.color);
-      else if (it.kind === 'bloom') caBloom(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      if (it.kind === 'erupt') caErupt(ctx, it.x, it.y, it.r, k, clock, it.color);
+      else if (it.kind === 'roar') avRoar(ctx, it.x, it.y, it.r, k, it.color);
+      else if (it.kind === 'pop') avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      else {
+        if (it.rays) novaRays(it, k);
+        avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      }
     }
+  }
+  // 초신성의 빛살: 열 갈래 긴 빛이 화면 끝까지 뻗는다
+  function novaRays(it, k) {
+    const { rays, rayLen, rayHalf } = it.rays;
+    for (let i = 0; i < rays; i++) avCut(ctx, it.x + Math.cos(it.seed + (i / rays) * TAU) * rayLen * 0.52, it.y + Math.sin(it.seed + (i / rays) * TAU) * rayLen * 0.52, it.seed + (i / rays) * TAU, rayLen, rayHalf * 0.8, k * 1.25, it.color);
   }
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
+const castIconReady = id => arHas(id) && Boolean(arSprite(id));
 
 // ── src/render/charFx.js ──
 // v0.31 캐릭터마다 따로 나오는 무기와 그 진화를 판 위에 놓는다(움직임 core/charTools.js, 모습 charArt.js · buildArt.js, 때리는 순간 strikeFx.js).

@@ -558,3 +558,33 @@ export function avRoar(g, x, y, r, k, color) {
     liRing(g, x, y, r * easeOutCubic(q), r * 0.11 * (1 - q) + 2, P, (1 - q) * (1 - i * 0.24) * 1.1);
   }
 }
+
+// ── 미리 굽기 ── 진화가 가까운 무기의 결을 한 번에 하나씩 굽는다. 구웠으면 true(그 프레임은 이것만)
+const AV_BODIES = Object.freeze({
+  swatter: [color => avFire(color), color => avStar(color, 0)],
+  coil: [],
+  spray: [color => avWaveTex(color, true), color => avWaveTex(color, true, 1)],
+  top: [color => avGale(color)],
+  boomerang: [],
+  hoop: [],
+  flail: [color => avFire(color), color => avStar(color, 0)],
+  gong: [],
+  bubble: [color => avSwirl(color), color => avFire(color), color => avStar(color, 0)],
+  landmine: [color => avFire(color), color => avStar(color, 0)],
+  firefly: [color => avFire(color)],
+  meteor: [color => avFire(color), color => avStar(color, 0)],
+  split: [color => avBeamTex(color), color => avHalo(color)],
+  scatter: [color => avFire(color), color => avStar(color, 0)],
+});
+const avReady = new Set();
+export function avWarm(weapon, color) {
+  const list = AV_BODIES[weapon] || [];
+  for (let i = 0; i < list.length; i++) {
+    const key = `${weapon}|${color}|${i}`;
+    if (avReady.has(key)) continue;
+    avReady.add(key);
+    list[i](color);
+    return true;
+  }
+  return false;
+}

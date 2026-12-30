@@ -3,14 +3,16 @@
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, weaponPower, weaponHaste } from './items.js';
+import { forgePace, forgeSize, gearMult, weaponPower, weaponHaste } from './items.js';
 
 export const TL_TAU = Math.PI * 2;
 const tlQuery = [];
 
 export const tlLevel = (values, level) => values[Math.min(values.length, level) - 1];
 export const tlDamage = (state, id, base) => base * gearMult(state, 'damage') * weaponPower(state, id);
-export const tlPace = state => gearMult(state, 'cooldown') * weaponHaste(state);
+// id를 주면 그 무기의 대장간 ★ 몫까지(★2 크기 · ★4 쿨타임)
+export const tlPace = (state, id = null) => gearMult(state, 'cooldown') * weaponHaste(state) * (id ? forgePace(state, id) : 1);
+export const tlArea = (state, id) => gearMult(state, 'area') * forgeSize(state, id);
 export const tlLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
 // 보스와 보스만 한 적(대장). 무기마다 정한 보스 배수가 여기에 붙는다
 export const tlBig = enemy => Boolean(enemy.midboss) || enemy.radius >= 40;
@@ -94,6 +96,54 @@ export function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
+// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
+const tlLined = [];
+export function tlBestLine(state, x, y, len, half, n, from = 0) {
+  tlLined.length = 0;
+  for (const enemy of state.grid.query(x, y, len / 2, tlQuery)) if (tlLive(enemy)) tlLined.push(enemy);
+  let best = from;
+  let bestN = -1;
+  for (let i = 0; i < n; i++) {
+    const a = from + (i / n) * Math.PI;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    let sum = 0;
+    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss ? 5 : 1;
+    if (sum > bestN) {
+      bestN = sum;
+      best = a;
+    }
+  }
+  return best;
+}
+// 앞줄이 휜 물결(파동 · 해일)에 닿은 적마다 each(enemy). item.x, y = 앞줄 가운데, 끝은 lag만큼 뒤처진다. band = 물결의 두께
+export function tlFront(state, item, half, lag, band, each) {
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const back = (lag + band) * 0.5;
+  for (const enemy of state.grid.query(item.x - cos * back, item.y - sin * back, half + band + 60, tlQuery)) {
+    if (!tlLive(enemy)) continue;
+    const dx = enemy.x - item.x;
+    const dy = enemy.y - tlLift(enemy) - item.y;
+    const side = dy * cos - dx * sin;
+    if (Math.abs(side) > half + enemy.radius * 0.6) continue;
+    const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+    if (along > enemy.radius * 0.7 || along < -band - enemy.radius * 0.6) continue;
+    each(enemy);
+  }
+}
+export function tlFrontBoss(state, item, half, lag, band) {
+  const boss = tlBoss(state);
+  if (!boss) return false;
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const dx = boss.x - item.x;
+  const dy = boss.y - 30 - item.y;
+  const side = dy * cos - dx * sin;
+  const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+  return Math.abs(side) < half + boss.radius && along < boss.radius && along > -band - boss.radius;
+}
+
 // 잠깐 멈춰 세운다(막 보스는 그대로, 대장 · 덩치는 짧게)
 export function tlStun(enemy, seconds) {
   if (enemy.dead || enemy.midboss) return;

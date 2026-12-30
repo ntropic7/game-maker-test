@@ -1,19 +1,21 @@
-// v0.31 진화한 무기 열셋을 판 위에 그린다(움직임 core/evoTools.js · casts.js, 모습 castArt.js, 때리는 순간 strikeFx.js).
-// 늘 떠 있는 것: 비룡(tools.coil.dragon) · 토네이도(tools.top.storm) · 훌라후프(tools.hoop.ring) · 해와 달(tools.sky). 나타났다 사라지는 것: tools.casts.
-// 층: 바닥에 깔리는 것(안개 · 불길 · 그림자)은 인물 아래, 산 · 소독차 · 토네이도 · 방망이는 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
-// 한 번에 여러 개가 나와도 읽히게: 내 몸에 겹치면 옅어지고, 때린 뒤의 여운은 0.4초를 넘기지 않는다(오너 테스트 #10 "이펙트가 너무 정신없어").
-import { TAU, clamp, easeOutCubic } from '../core/math.js';
+// 진화한 무기를 판 위에 그린다(움직임 core/evoTools.js · armory.js · casts.js, 생김새 armoryArt.js, 큰 한 방 armoryVfx.js, 때리는 순간 strikeFx.js).
+// v0.36 오너 테스트 #13 "진화해도 멋도맛도없고" → 겨누는 동안은 곧 무엇이 올지 보이고, 때리는 순간은 굵고 하얀 것 하나가 화면을 가로지르고, 0.4초 안에 걷힌다.
+// 늘 떠 있는 것: 용(tools.coil.dragon) · 태풍(tools.top.storm) · 천검(tools.hoop.ring) · 행성(tools.sky). 나타났다 사라지는 것: tools.casts.
+// 층: 바닥에 깔리는 것(그림자 · 불길)은 인물 아래, 화산은 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
+// 캐릭터 무기(연꽃 · 만천화우 · 봉황 …)는 charFx.js가 그린다.
+import { TAU, clamp, easeInCubic, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
+import { forgeLook, forgeStar } from '../core/items.js';
 import { isOnScreen } from './camera.js';
 import { liDisc } from './lightArt.js';
-import {
-  caBell, caBloom, caBreath, caClub, caComet, caDragon, caErupt, caFireball, caFlames, caFog, caHands, caHula, caMoon, caOrb, caRipple, caRocket, caSplash, caStorm, caTruck, caVent, caWarm, caWhale,
-} from './castArt.js';
-import { lyWave } from './toolLight.js';
+import { arHas, arPut, arSprite } from './armoryArt.js';
+import { avBeam, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avNova, avPlunge, avRoar, avTrail, avWave, avWarm } from './armoryVfx.js';
+import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent, caWarm } from './castArt.js';
 import { taColor } from './toolArt.js';
 import { vxPalette } from './vfxArt.js';
 
-const CF_MAX = 60;
+const CF_MAX = 48;
+const CF_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
 const CF_WARM = Object.freeze(KIT_WEAPONS.map(weapon => weapon.id));
 const CF_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
 
@@ -32,17 +34,20 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
   function push(item) {
     if (items.length >= CF_MAX) items.shift();
-    item.t = 0;
+    if (item.t === undefined) item.t = 0;
+    if (item.kind === 'nova' && items.reduce((n, it) => n + (it.kind === 'nova' && it.t < 0.3 ? 1 : 0), 0) >= CF_NOVA) return;
     items.push(item);
   }
   const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || '#ffd25a';
+  const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
   const offHero = (player, x, y, inner, span, least = 0.3) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, least, 1);
+  const chips = (x, y, n, color, speed = 260) => particles.burst(x, y, n, { kind: 'spark', speed, life: 0.34, size: 2.6, color, gravity: 240 });
 
   function handle(event, state) {
     if (event.type === 'castStart') {
-      if (event.kind === 'moon' || event.kind === 'rocket') {
-        if (near(event.x, event.y)) particles.burst(event.x, event.y - 14, 5, { kind: 'spark', speed: 170, life: 0.24, size: 2, color: '#fffbe6' });
+      if (event.kind === 'moon' || event.kind === 'arrow') {
+        if (near(event.x, event.y)) chips(event.x, event.y - 14, 5, '#fffbe6', 170);
       } else if (event.kind === 'vent' && near(event.x, event.y)) {
         particles.burst(event.x, event.y, 5, { kind: 'smoke', color: 'rgba(196,180,164,0.4)', speed: 70, life: 0.4, size: 5, endSize: 13, additive: false });
       }
@@ -50,34 +55,77 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     }
     if (event.type !== 'castHit') return false;
     const { kind, x, y, r } = event;
-    if (!near(x, y, r + 60)) return true;
+    if (!near(x, y, kind === 'cut' ? event.len / 2 + 60 : r + 60)) return true;
     const color = colorOf(state, event.weapon);
     const power = event.power || 1;
     switch (kind) {
-      case 'hands':
-        strikes.strike(x, y, r * 1.05, color, { power, dust: 9 });
+      case 'cut': // 첫 칼은 조용히 갈라지고, 둘째에 그 줄이 터진다
+        if (event.second) {
+          const cos = Math.cos(event.a);
+          const sin = Math.sin(event.a);
+          for (let i = 0; i < 5; i++) {
+            const at = ((i - 2) / 4) * Math.min(event.len, 520) * 0.86;
+            push({ kind: 'nova', t: -0.02 * Math.abs(i - 2), dur: 0.42, x: x + cos * at, y: y + sin * at, r: r * (i === 2 ? 1.5 : 1.16), color, seed: i });
+          }
+          strikes.strike(x, y, r * 1.8, color, { power, dust: 9, a: event.a });
+          for (let i = -2; i <= 2; i++) chips(x + cos * i * 90, y + sin * i * 90, 4, '#ffffff', 330);
+        } else strikes.strike(x, y, r * 0.9, color, { power: 0.8, ground: false, dust: 0, a: event.a, rays: false });
         break;
-      case 'club':
-        strikes.strike(x, y, r * 0.96, color, { power, dust: 9, a: Math.PI / 2 });
+      case 'tide':
+        strikes.strike(x, y, r * 0.5, color, { power: power * 0.7, ground: false, dust: 0, rays: false });
+        for (let i = 0; i < 9; i++) {
+          const side = (Math.random() - 0.5) * r * 1.7;
+          particles.spawn({ kind: 'dot', x: x - Math.sin(event.a) * side, y: y + Math.cos(event.a) * side, vx: Math.cos(event.a) * 260 * Math.random(), vy: -150 - Math.random() * 200, gravity: 620, size: 2 + Math.random() * 2.4, life: 0.6, color: Math.random() < 0.5 ? '#ffffff' : color });
+        }
         break;
-      case 'bell':
-        strikes.strike(x, y - 14, r * 0.9, color, { power, ground: false, dust: 0 });
+      case 'smite':
+        if (event.second) push({ kind: 'roar', dur: 0.42, x, y, r: r * 1.06, color });
+        else {
+          push({ kind: 'nova', dur: 0.46, x, y: y - 8, r: r * 0.92, color, seed: 1 });
+          strikes.strike(x, y, r * 1.1, color, { power, dust: 12 });
+          chips(x, y - 6, 12, '#fff3c4', 380);
+        }
         break;
-      case 'whale':
-        push({ kind: 'splash', dur: 0.62, x, y, r, color, seed: event.down ? 3 : 0 });
-        strikes.strike(x, y, r * 0.72, color, { power, dust: 0, rays: false });
-        for (let i = 0; i < 9; i++) particles.spawn({ kind: 'dot', x: x + (Math.random() - 0.5) * r, y: y - 8, vx: (Math.random() - 0.5) * 250, vy: -160 - Math.random() * 190, gravity: 620, size: 2 + Math.random() * 2, life: 0.6, color: '#f2fbff' });
+      case 'tiger':
+        strikes.strike(x, y - 40, r, color, { power: 1, ground: false, dust: 0 });
+        break;
+      case 'claw':
+        strikes.strike(x, y, r * 0.8, color, { power: power * 0.9, dust: 5, a: event.a, rays: false });
+        chips(x, y, 6, '#ffffff', 300);
+        break;
+      case 'hole':
+        push({ kind: 'nova', dur: 0.5, x, y, r: r * 0.98, color, seed: 2 });
+        strikes.strike(x, y, r * 0.96, color, { power, dust: 10 });
+        chips(x, y, 12, '#ffffff', 420);
+        break;
+      case 'arrow':
+        push({ kind: 'pop', dur: 0.3, x, y: y - 4, r: r * 0.95, color, seed: Math.floor(Math.random() * 90) });
+        strikes.strike(x, y - 4, r * 0.5, color, { power: 0.5, ground: false, dust: 2, rays: false });
+        break;
+      case 'comet':
+        push({ kind: 'nova', dur: 0.56, x, y: y - 6, r: r * 1.02, color, seed: 3 });
+        strikes.strike(x, y, r * 1.06, color, { power, dust: 14 });
+        chips(x, y - 6, 14, '#fff3c4', 440);
+        break;
+      case 'beam':
+        strikes.strike(x, y, r * 1.4, color, { power, ground: false, dust: 0, a: event.a, rays: false });
+        break;
+      case 'nova':
+        push({ kind: 'nova', dur: 0.56, x, y, r: r * 1.04, color, seed: event.a, rays: evoSpec(state, 'scatter') });
+        strikes.strike(x, y, r * 0.9, color, { power, dust: 10 });
+        chips(x, y, 14, '#ffffff', 480);
+        break;
+      case 'thrust':
+        strikes.strike(x, y, r * 0.5, color, { power: 0.8, ground: false, dust: 0, rays: false });
         break;
       case 'vent':
         push({ kind: 'erupt', dur: 0.78, x, y: y - 40, r: r * 0.86, color });
-        strikes.strike(x, y - 6, r * 0.96, color, { power, dust: 7 });
+        push({ kind: 'nova', dur: 0.4, x, y: y - 6, r: r * 0.8, color, seed: 4 });
+        strikes.strike(x, y - 6, r * 0.96, color, { power, dust: 9 });
         break;
       case 'lava':
+        push({ kind: 'pop', dur: 0.3, x, y: y - 4, r: r * 0.9, color, seed: Math.floor(Math.random() * 90) });
         strikes.strike(x, y, r * 0.86, color, { power, dust: 3 });
-        break;
-      case 'rocket':
-        push({ kind: 'bloom', dur: 0.52, x, y: y - 6, r: r * 1.12, color, seed: Math.floor(Math.random() * 90) });
-        strikes.strike(x, y - 6, r * 0.46, color, { power, ground: false, dust: 0, rays: false });
         break;
       default:
         break;
@@ -106,7 +154,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       for (const el of mine ? [mine] : CF_ELEMENTS) {
         const key = `${id}|${el}`;
         if (warmed.has(key) || (!mine && (owned[el] || 0) < 2)) continue;
-        if (!caWarm(id, taColor(el))) warmed.add(key);
+        if (!avWarm(id, taColor(el)) && !caWarm(id, taColor(el))) warmed.add(key);
         return;
       }
     }
@@ -125,6 +173,23 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     ctx.ellipse(x, y, rx, rx * 0.4, 0, 0, TAU);
     ctx.fill();
   }
+  const windup = (state, it) => clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+  // 떨어질 자리: 어두운 바닥에 빛 테가 좁아 든다
+  function target(x, y, r, k, color) {
+    const P = vxPalette(color);
+    ctx.globalAlpha = 0.28 + 0.3 * k;
+    ctx.fillStyle = '#0a0c18';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (0.5 + 0.5 * k), r * (0.5 + 0.5 * k) * 0.72, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.9 * k;
+    ctx.strokeStyle = P[3];
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (1.5 - 0.5 * k), r * (1.5 - 0.5 * k) * 0.72, 0, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   function drawUnder(state) {
     if (!state.draft || !state.tools || state.phase === 'fallen') return;
     const { tools } = state;
@@ -134,46 +199,44 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       if (k > 0 && k < 1 && near(enemy.x, enemy.y)) shade(enemy.x, enemy.y, enemy.radius * (1 - 0.3 * Math.sin(k * Math.PI)), 0.34);
     }
     for (const it of tools.casts) {
-      if (!near(it.x, it.y, 150)) continue;
       const color = colorOf(state, it.weapon);
       switch (it.kind) {
-        case 'fog':
-          caFog(ctx, it.x, it.y, it.r, clock, it.id, color, clamp((state.t - it.t0) / 0.25, 0, 1) * clamp((it.until - state.t) / 0.7, 0, 1));
-          break;
         case 'scorch': {
+          if (!near(it.x, it.y, it.r + 20)) break;
           const k = clamp((it.until - state.t) / 0.45, 0, 1);
           liDisc(ctx, it.x, it.y, it.r, [[0, `rgba(20,8,6,${0.5 * k})`], [0.7, `rgba(20,8,6,${0.3 * k})`], [1, 'rgba(20,8,6,0)']]);
           break;
         }
-        case 'whale':
-          if (!it.up) caRipple(ctx, it.x0, it.y0, it.r, clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1), color);
-          else shade(it.x, it.y, 92 * (1 - 0.35 * Math.sin(it.k * Math.PI)), 0.34);
+        case 'smite':
+          if (!it.n && near(it.x, it.y, it.r)) target(it.x, it.y, it.r, windup(state, it), color);
+          break;
+        case 'comet':
+          if (near(it.tx, it.ty, it.boomR)) target(it.tx, it.ty, it.boomR * 0.8, 1 - it.left / it.from, color);
+          break;
+        case 'arrow':
+          if (state.t >= it.t0 && near(it.x, it.y)) shade(it.x, it.y, 9, 0.2);
           break;
         case 'lava':
         case 'moon':
-          shade(it.x, it.y + (it.kind === 'moon' ? 22 : 4), it.kind === 'moon' ? it.r * 0.6 : 11, 0.24);
-          break;
-        case 'club':
-          if (!it.hit) shade(it.x, it.y, it.r * 0.8 * clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0.2, 1), 0.3);
+          if (near(it.x, it.y, 90)) shade(it.x, it.y + (it.kind === 'moon' ? 24 : 4), it.kind === 'moon' ? it.r * 0.7 : 11, 0.24);
           break;
         default:
           break;
       }
     }
     const dragon = tools.coil.dragon;
-    if (dragon && fusedEl(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 34, 13 - i * 0.6, 0.17);
+    if (dragon && fusedEl(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 36, 15 - i * 0.6, 0.2);
     const storm = tools.top.storm;
     if (storm && fusedEl(state, 'top') && near(storm.x, storm.y, storm.pull)) {
       // 빨아들이는 범위: 안으로 감기는 옅은 줄기 넷
-      const color = colorOf(state, 'top');
-      const P = vxPalette(color);
+      const P = vxPalette(colorOf(state, 'top'));
       ctx.save();
       ctx.lineCap = 'round';
       for (let i = 0; i < 5; i++) {
         const k = (clock * 0.8 + i / 5) % 1;
         const a = i * 1.257 + clock * 1.8;
         const d = storm.pull * (1 - k * 0.66);
-        ctx.globalAlpha = 0.34 * Math.sin(k * Math.PI);
+        ctx.globalAlpha = 0.3 * Math.sin(k * Math.PI);
         ctx.strokeStyle = P[3];
         ctx.lineWidth = 5 * (1 - k * 0.5);
         ctx.beginPath();
@@ -195,23 +258,39 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     };
     for (const it of tools.casts) {
       const color = colorOf(state, it.weapon);
-      if (it.kind === 'truck') { lit(it.x, it.y - 24, 110, 0.95, color); lit(it.x + it.dir * 110, it.y, 90, 0.7, color, 0.12); } else if (it.kind === 'whale') lit(it.x, it.y - 40, it.up ? 170 : 110, 0.9, color);
-      else if (it.kind === 'comet') lit(it.x, it.y, 170, 1, color, 0.3);
-      else if (it.kind === 'moon') lit(it.x, it.y, 100, 0.9, color);
-      else if (it.kind === 'scorch') lit(it.x, it.y - 8, it.r * 1.7, 0.85 * clamp((it.until - state.t) / 0.4, 0, 1), color, 0.28);
-      else if (it.kind === 'fog') { if (it.id % 2) lit(it.x, it.y, it.r * 1.6, 0.6, color, 0.08); } else if (it.kind === 'vent') lit(it.x, it.y - 30, it.goneAt ? 170 : 120, 1, color, 0.2);
-      else if (it.kind === 'hands' || it.kind === 'club') lit(it.x, it.y - 30, 130, 0.7, color, 0.12);
-      else if (it.kind === 'rocket') lit(it.x, it.y, 46, 0.8, color);
+      switch (it.kind) {
+        case 'cut': {
+          const k = it.n ? 1 : windup(state, it) * 0.4;
+          for (let i = -1; i <= 1; i++) lit(it.x + Math.cos(it.a) * i * 150, it.y + Math.sin(it.a) * i * 150, 150, 0.9 * k, color, 0.2 * k);
+          break;
+        }
+        case 'tide': lit(it.x - Math.cos(it.a) * 40, it.y - Math.sin(it.a) * 40, it.half * 1.3, 0.9, color, 0.16); break;
+        case 'smite': lit(it.x, it.y - 20, it.r * 1.2, it.n ? 0.9 * clamp(1 - (state.t - it.at) / 0.4, 0, 1) : 0.7 * windup(state, it), color); break;
+        case 'tiger': lit(it.x, it.y - 60, 150, 0.9, color); break;
+        case 'hole': lit(it.x, it.y, it.pull * 0.8, 0.85, color, 0.2); break;
+        case 'arrow': if (state.t >= it.t0 && it.id % 2) lit(it.x, it.y - it.z, 60, 0.8, color, 0.14); break;
+        case 'comet': lit(it.x, it.y, 170, 1, color, 0.3); break;
+        case 'beam':
+          if (it.lit) for (let i = 0; i < 4; i++) lit(it.x + Math.cos(it.a) * (60 + i * 120), it.y + Math.sin(it.a) * (60 + i * 120), 130, 1, color, 0.26);
+          else lit(it.x, it.y, 110, windup(state, it), color);
+          break;
+        case 'nova': if (!it.hit) lit(it.x, it.y, 150, windup(state, it), color, 0.3); break;
+        case 'moon': lit(it.x, it.y, 120, 0.95, color); break;
+        case 'thrust': lit(it.x, it.y, lerp(it.r, it.to, it.k) * 1.15, 0.8, color, 0.1); break;
+        case 'scorch': lit(it.x, it.y - 8, it.r * 1.7, 0.85 * clamp((it.until - state.t) / 0.4, 0, 1), color, 0.28); break;
+        case 'vent': lit(it.x, it.y - 30, it.goneAt ? 170 : 120, 1, color, 0.2); break;
+        default: break;
+      }
     }
-    for (const it of items) if (it.kind !== 'splash') lit(it.x, it.y, it.r * 1.6, 0.9 * (1 - it.t / it.dur), it.color, 0.24 * (1 - it.t / it.dur));
+    for (const it of items) if (it.t > 0) lit(it.x, it.y, it.r * 1.6, 0.95 * (1 - it.t / it.dur), it.color, 0.26 * (1 - it.t / it.dur));
     const has = id => fusedEl(state, id);
     if (has('coil') && tools.coil.dragon) {
       const { seg, a } = tools.coil.dragon;
-      for (let i = 0; i < seg.length; i += 3) lit(seg[i].x, seg[i].y, 74, 0.8, colorOf(state, 'coil'), 0.16);
-      if (breathK > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 140, 0.9 * breathK, colorOf(state, 'coil'), 0.26);
+      for (let i = 0; i < seg.length; i += 3) lit(seg[i].x, seg[i].y, 78, 0.8, colorOf(state, 'coil'), 0.16);
+      if (breathK > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 150, 0.9 * breathK, colorOf(state, 'coil'), 0.26);
     }
-    if (has('top') && tools.top.storm) lit(tools.top.storm.x, tools.top.storm.y - 50, 130, 0.8, colorOf(state, 'top'), 0.14);
-    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) lit(orb.x, orb.y, 100, 0.95, colorOf(state, 'orbit'));
+    if (has('top') && tools.top.storm) lit(tools.top.storm.x, tools.top.storm.y - 50, 150, 0.8, colorOf(state, 'top'), 0.14);
+    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) lit(orb.x, orb.y, 110, 0.95, colorOf(state, 'orbit'));
     if (has('hoop') && tools.hoop.ring) lit(tools.hoop.ring.x, tools.hoop.ring.y, tools.hoop.ring.r * 1.18, 0.6, colorOf(state, 'hoop'), 0.06);
   }
 
@@ -219,19 +298,14 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   function collect(add, state) {
     const { tools } = state;
     if (!state.draft || !tools || state.phase === 'fallen') return;
-    for (const it of tools.casts) {
-      if (it.kind === 'vent') { if (near(it.x, it.y, 110)) add(it.y - 2, it, 0); } else if (it.kind === 'truck' && near(it.x, it.y, 150)) add(it.y + 4, it, 1);
-    }
+    for (const it of tools.casts) if (it.kind === 'vent' && near(it.x, it.y, 110)) add(it.y - 2, it, 0);
   }
   function drawItem(item, state) {
     const it = item.ref;
-    const color = colorOf(state, it.weapon);
-    if (item.a === 0) {
-      const grow = easeOutCubic(clamp((state.t - it.t0) / 0.34, 0, 1));
-      const boom = it.goneAt ? clamp(1 - (state.t - it.boomAt) / 0.7, 0, 1) : 0;
-      const fade = it.goneAt ? clamp((it.goneAt - state.t) / 0.4, 0, 1) : 1;
-      caVent(ctx, it.x, it.y, 0.8, clock, color, { grow, boom, alpha: fade * offHero(state.player, it.x, it.y - 20, 16, 34, 0.55) });
-    } else caTruck(ctx, it.x, it.y, 0.98, clock, it.dir, color, clamp(it.left / 70, 0, 1) * clamp((evoSpec(state, 'spray').run - it.left) / 70, 0, 1));
+    const grow = easeOutCubic(clamp((state.t - it.t0) / 0.34, 0, 1));
+    const boom = it.goneAt ? clamp(1 - (state.t - it.boomAt) / 0.7, 0, 1) : 0;
+    const fade = it.goneAt ? clamp((it.goneAt - state.t) / 0.4, 0, 1) : 1;
+    caVent(ctx, it.x, it.y, 0.94, clock, colorOf(state, it.weapon), { grow, boom, alpha: fade * offHero(state.player, it.x, it.y - 20, 16, 34, 0.55) });
   }
 
   // ── 조명 위 ──
@@ -239,70 +313,226 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !state.tools || state.phase === 'fallen') return;
     const { tools, player } = state;
     const has = id => fusedEl(state, id);
-    for (const it of tools.casts) {
-      if (!near(it.x, it.y, it.kind === 'comet' ? 420 : 190)) continue;
-      const color = colorOf(state, it.weapon);
-      switch (it.kind) {
-        case 'scorch':
-          caFlames(ctx, it.x, it.y, it.r * 0.92, clock, it.id, color, 0.8 * clamp((state.t - it.t0) / 0.12, 0, 1) * clamp((it.until - state.t) / 0.45, 0, 1));
-          break;
-        case 'moon':
-          caMoon(ctx, it.x, it.y, it.r * 1.06, Math.atan2(it.vy || 0, it.vx || 1), clock, color, offHero(player, it.x, it.y, 20, 60), clamp(Math.hypot(it.vx, it.vy) / 420, 0.2, 1.1));
-          break;
-        case 'lava': {
-          if (state.t < it.t0) break;
-          const h = Math.sin(it.k * Math.PI) * 96 + 40 * (1 - it.k);
-          const up = Math.cos(it.k * Math.PI) * 96 * Math.PI - 40;
-          caFireball(ctx, it.x, it.y - h, 11, Math.atan2(it.y1 - it.y0 - up, it.x1 - it.x0), clock + it.id, color);
-          break;
-        }
-        case 'rocket':
-          caRocket(ctx, it.x, it.y, it.a, clock + it.id * 0.3, color);
-          break;
-        default:
-          break;
-      }
+    for (const it of tools.casts) if (it.kind === 'scorch' && near(it.x, it.y, 90)) {
+      caFlames(ctx, it.x, it.y, it.r * 0.92, clock, it.id, colorOf(state, it.weapon), 0.8 * clamp((state.t - it.t0) / 0.12, 0, 1) * clamp((it.until - state.t) / 0.45, 0, 1));
     }
-    if (has('hoop') && tools.hoop.ring) {
-      const ring = tools.hoop.ring;
-      caHula(ctx, ring.x, ring.y, ring.r, ring.a, colorOf(state, 'hoop'), rise('hoop') * 0.96);
-    }
+    if (has('hoop') && tools.hoop.ring) drawSwords(state, tools);
     if (has('top') && tools.top.storm) {
       const s = tools.top.storm;
-      if (near(s.x, s.y, 180)) caStorm(ctx, s.x, s.y + 6, s.core * 0.98, 150, clock, colorOf(state, 'top'), 0.94 * rise('top') * offHero(player, s.x, s.y, 26, 60, 0.35));
+      if (near(s.x, s.y, 200)) {
+        const color = colorOf(state, 'top');
+        const look = lookOf(state, 'top');
+        ctx.globalAlpha = 0.96 * rise('top') * offHero(player, s.x, s.y, 26, 60, 0.4);
+        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'top', px, py, 15 * size, clock * 14 + a, color, look));
+        ctx.globalAlpha = 1;
+      }
     }
-    if (has('orbit') && tools.sky) for (const orb of tools.sky.list) if (near(orb.x, orb.y, 80)) caOrb(ctx, orb.x, orb.y, orb.r, clock, orb.sun, colorOf(state, 'orbit'), rise('orbit'));
+    if (has('orbit') && tools.sky) drawPlanets(state, tools.sky);
     if (has('coil') && tools.coil.dragon && tools.coil.dragon.seg.length > 1) {
       const d = tools.coil.dragon;
       const color = colorOf(state, 'coil');
+      const evo = evoSpec(state, 'coil');
       const k = rise('coil');
-      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evoSpec(state, 'coil').range, evoSpec(state, 'coil').half, clock, color, breathK * 0.92);
-      caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.86, fire: breathK });
+      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evo.range, evo.half, clock, color, breathK * 0.92);
+      caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.96, fire: breathK });
     }
-    // 큰 것은 다른 이펙트보다 위에
-    for (const it of tools.casts) {
-      const color = colorOf(state, it.weapon);
-      if (it.kind === 'toll') { if (near(it.x, it.y, it.r)) lyWave(ctx, it.x, it.y, it.r, it.max, vxPalette(color), 1.25); } else if (it.kind === 'whale' && it.up) {
-        if (!near(it.x, it.y, 260)) continue;
-        const h = evoSpec(state, 'bubble').high * 4 * it.k * (1 - it.k);
-        const flip = it.x1 < it.x0;
-        const rise0 = evoSpec(state, 'bubble').high * 4 * (1 - 2 * it.k);
-        const run = Math.abs(it.x1 - it.x0) + 60;
-        caWhale(ctx, it.x, it.y - h - 26, 0.86, -Math.atan2(rise0, run) * 0.72, clock, color, 1, flip);
-      } else if (it.kind === 'comet' && near(it.x, it.y, 420)) caComet(ctx, it.x, it.y, it.r * 0.94, it.a, clock, color, clamp(it.left / 90, 0, 1), 1);
-      else if (it.kind === 'hands' && near(it.x, it.y, 260)) {
-        const k = it.hit ? 1 : clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = it.hit ? 1 - clamp((state.t - it.at - 0.1) / 0.22, 0, 1) : clamp(k * 3, 0, 1) * (0.5 + 0.5 * k);
-        caHands(ctx, it.x, it.y - 12, it.rx, it.ry, k, color, out);
-      } else if (it.kind === 'club' && near(it.x, it.y, 260)) {
-        const k = it.hit ? 1 : clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = it.hit ? 1 - clamp((state.t - it.at - 0.1) / 0.18, 0, 1) : clamp(k * 3, 0, 1) * (0.55 + 0.45 * k);
-        caClub(ctx, it.x, it.y - 6, it.r * 0.86, k, it.side, color, out);
-      } else if (it.kind === 'bell') {
-        const k = clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
-        const out = clamp(k * 2, 0, 1) * clamp((it.at + 0.55 - state.t) / 0.25, 0, 1);
-        caBell(ctx, it.x, it.y - 96 - 26 * (1 - easeOutCubic(k)), 0.62, state.t - it.at, color, out);
+    for (const it of tools.casts) drawCast(state, it);
+  }
+  // 천검: 뻗어 나가는 동안은 고리의 칼이 곧 그 칼이다
+  function drawSwords(state, tools) {
+    const { ring } = tools.hoop;
+    const evo = evoSpec(state, 'hoop');
+    const color = colorOf(state, 'hoop');
+    const look = lookOf(state, 'hoop');
+    const out = tools.casts.find(it => it.kind === 'thrust');
+    if (out) faces.set('hoop', 0.2);
+    const k = out ? 0 : rise('hoop');
+    if (k <= 0) return;
+    const P = vxPalette(color);
+    ctx.globalAlpha = 0.3 * k;
+    ctx.strokeStyle = P[2];
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.r, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 0.8 * k;
+    ctx.strokeStyle = P[4];
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    for (let i = 0; i < evo.swords; i++) {
+      const a = ring.a + (i / evo.swords) * TAU;
+      ctx.globalAlpha = k;
+      arPut(ctx, 'blade', ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r, 32, a + 0.55, color, look);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawPlanets(state, sky) {
+    const color = colorOf(state, 'orbit');
+    const look = lookOf(state, 'orbit');
+    const P = vxPalette(color);
+    const k = rise('orbit');
+    const { player } = state;
+    sky.list.forEach((orb, i) => {
+      if (!near(orb.x, orb.y, 100)) return;
+      const far = Math.hypot(orb.x - player.x, orb.y - player.y + 14);
+      ctx.lineCap = 'round';
+      for (let j = 0; j < 3; j++) { // 지나온 길: 굵은 데서 가는 데로
+        ctx.globalAlpha = k * (0.34 - j * 0.1);
+        ctx.strokeStyle = j ? P[2] : P[3];
+        ctx.lineWidth = orb.r * (0.9 - j * 0.24);
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 14, far, (orb.a || 0) - 0.3 - j * 0.26, (orb.a || 0) - 0.04 - j * 0.22);
+        ctx.stroke();
       }
+      ctx.globalAlpha = k;
+      arPut(ctx, 'planet', orb.x, orb.y, orb.r * 1.34 * (0.6 + 0.4 * k), i % 2 ? 0.5 : -0.32, color, look, i % 2 ? -1 : 1, 1);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCast(state, it) {
+    const { player } = state;
+    const color = colorOf(state, it.weapon);
+    const look = lookOf(state, it.weapon);
+    const { t } = state;
+    switch (it.kind) {
+      case 'cut': {
+        if (!near(it.x, it.y, it.len / 2)) break;
+        if (t < it.at) {
+          const k = windup(state, it);
+          avCutLine(ctx, it.x, it.y, it.a, it.len, k, color);
+        } else {
+          const k = (t - it.at) / 0.46;
+          avCut(ctx, it.x, it.y, it.a, it.len * 1.1, it.half * 1.25, k, color);
+          // 큰 칼이 줄을 따라 지나간다
+          const go = clamp((t - it.at) / 0.13, 0, 1);
+          if (go < 1) arPut(ctx, 'swatter', it.x + Math.cos(it.a) * it.len * (go - 0.5) * 0.9, it.y + Math.sin(it.a) * it.len * (go - 0.5) * 0.9, 92, it.a, color, look);
+        }
+        break;
+      }
+      case 'tide': {
+        if (!near(it.x, it.y, it.half + 120)) break;
+        const gone = it.run - it.left;
+        const k = clamp(gone / 130, 0, 1) * clamp(it.left / 150, 0, 1);
+        avWave(ctx, it.x, it.y, it.a, it.half * (0.72 + 0.28 * k), it.crest ? 108 : 146, color, k * (it.crest ? 0.8 : 1), true, clock);
+        break;
+      }
+      case 'smite': {
+        if (!near(it.x, it.y, 260)) break;
+        const R = it.r * 0.86;
+        const ground = it.y + 12;
+        if (t < it.at) { // 하늘에 떠올랐다가 마지막 삼 분의 일에 내리꽂힌다
+          const k = windup(state, it);
+          const drop = k < 0.66 ? 1 : 1 - easeInCubic((k - 0.66) / 0.34);
+          const high = 250 * drop * (0.84 + 0.16 * easeOutCubic(Math.min(1, k * 1.8)));
+          if (k > 0.66) avPlunge(ctx, it.x, ground - high - R * 0.9, R * 1.3, 260, color, (k - 0.66) / 0.34);
+          ctx.globalAlpha = clamp(k * 3.4, 0, 1);
+          arPut(ctx, 'hammer', it.x, ground - high - R * 0.84, R, 0, color, look);
+        } else {
+          const back = clamp((t - it.at - 0.2) / 0.22, 0, 1);
+          ctx.globalAlpha = 1 - back;
+          avPlunge(ctx, it.x, ground - R * 0.9, R * 1.3, 230, color, 1 - clamp((t - it.at) / 0.16, 0, 1));
+          const hop = t - it.at < 0.1 ? 1 - (t - it.at) / 0.1 : 0;
+          arPut(ctx, 'hammer', it.x, ground - R * 0.84 * (1 - 0.12 * hop), R, 0, color, look, 1 + 0.1 * hop, 1 - 0.12 * hop);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'tiger': {
+        const k = windup(state, it);
+        const after = clamp((t - it.at) / 0.6, 0, 1);
+        const big = it.hit ? 1.16 - 0.1 * easeOutCubic(clamp((t - it.at) / 0.2, 0, 1)) : 0.62 + 0.38 * easeOutBack(k);
+        const shake = it.hit && after < 0.6 ? Math.sin(clock * 90) * 2.4 : 0;
+        ctx.globalAlpha = it.hit ? 1 - clamp((after - 0.55) / 0.45, 0, 1) : clamp(k * 2.4, 0, 1);
+        arPut(ctx, 'tiger', it.x + shake, it.y - 86, 66 * big, 0, color, look);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'toll':
+        avRoar(ctx, it.x, it.y, it.max, clamp(it.r / it.max, 0.01, 0.99) * 0.8, color);
+        break;
+      case 'claw':
+        if (t > it.at - 0.05 && near(it.x, it.y, it.r)) avClaw(ctx, it.x, it.y, it.r * 1.16, it.a, clamp((t - it.at + 0.05) / 0.46, 0.001, 0.999), color);
+        break;
+      case 'hole': {
+        if (!near(it.x, it.y, it.pull)) break;
+        const evo = evoSpec(state, 'bubble');
+        const k = easeOutCubic(clamp((t - it.t0) / evo.grow, 0, 1));
+        const end = clamp((it.until - t) / 0.16, 0, 1); // 터지기 직전 한 점으로 오그라든다
+        avHole(ctx, it.x, it.y, it.pull * 0.86 * (0.3 + 0.7 * end), clock, color, k);
+        break;
+      }
+      case 'arrow': {
+        if (t < it.t0 || !near(it.x, it.y - it.z, 60)) break;
+        const evo = evoSpec(state, 'firefly');
+        const vy = (it.y1 - it.y0) - evo.high * 4 * (1 - 2 * it.k);
+        const a = Math.atan2(vy, it.x1 - it.x0);
+        avTrail(ctx, it.x, it.y - it.z, a, 52, 8, clock + it.id, color, clamp(it.k * 6, 0, 1));
+        arPut(ctx, 'arrow', it.x, it.y - it.z, 21, a, color, look);
+        break;
+      }
+      case 'comet': {
+        if (!near(it.x, it.y, 420)) break;
+        const k = clamp((1 - it.left / it.from) * 5, 0, 1);
+        avTrail(ctx, it.x, it.y, it.a, 250, it.r * 0.95, clock, color, k);
+        ctx.globalAlpha = k;
+        arPut(ctx, 'meteor', it.x, it.y, it.r * 1.16, clock * 7, color, look);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'beam': {
+        const cos = Math.cos(it.a);
+        const sin = Math.sin(it.a);
+        if (!it.lit) avCharge(ctx, it.x + cos * 26, it.y + sin * 26, 42, windup(state, it), clock, color);
+        else avBeam(ctx, it.x + cos * 26, it.y + sin * 26, it.a, it.len, it.half * 0.92, clock, color, clamp((t - it.at) / 0.06, 0, 1) * clamp((it.until - t) / 0.14, 0, 1));
+        break;
+      }
+      case 'nova':
+        if (!it.hit) avCharge(ctx, it.x, it.y, 92, windup(state, it), clock, color);
+        break;
+      case 'thrust': {
+        const evo = evoSpec(state, 'hoop');
+        const at = lerp(it.r, it.to, easeOutCubic(it.k));
+        const P = vxPalette(color);
+        for (let i = 0; i < evo.swords; i++) {
+          const a = it.a + (i / evo.swords) * TAU;
+          const x = it.x + Math.cos(a) * at;
+          const y = it.y + Math.sin(a) * at;
+          if (!near(x, y, 70)) continue;
+          ctx.globalAlpha = 1 - clamp((it.k - 0.72) / 0.28, 0, 1);
+          avTrail(ctx, x + Math.cos(a) * 18, y + Math.sin(a) * 18, a, 40 + (at - it.r) * 1.1, 11, clock + i, color, 0.8);
+          arPut(ctx, 'blade', x, y, 44, a, color, look);
+        }
+        ctx.globalAlpha = 0.5 * (1 - it.k);
+        ctx.strokeStyle = P[4];
+        ctx.lineWidth = 10 * (1 - it.k) + 1;
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, at + 26, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'moon': {
+        if (!near(it.x, it.y, 130)) break;
+        const a = Math.atan2(it.vy || 0, it.vx || 1);
+        const v = clamp(Math.hypot(it.vx, it.vy) / 500, 0.1, 1.2);
+        const dim = offHero(player, it.x, it.y, 20, 60);
+        for (let i = 3; i >= 0; i--) {
+          ctx.globalAlpha = dim * (i ? 0.34 - i * 0.08 : 1);
+          arPut(ctx, 'moon', it.x - Math.cos(a) * i * 20 * v, it.y - Math.sin(a) * i * 20 * v, it.r * 1.02 * (1 - i * 0.05), a, color, look);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'lava': {
+        if (t < it.t0 || !near(it.x, it.y, 160)) break;
+        const h = Math.sin(it.k * Math.PI) * 96 + 40 * (1 - it.k);
+        const up = Math.cos(it.k * Math.PI) * 96 * Math.PI - 40;
+        caFireball(ctx, it.x, it.y - h, 13, Math.atan2(it.y1 - it.y0 - up, it.x1 - it.x0), clock + it.id, color);
+        break;
+      }
+      default:
+        break;
     }
   }
 
@@ -310,12 +540,22 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   function drawFx(state) {
     if (!state.draft) return;
     for (const it of items) {
+      if (it.t <= 0 || !near(it.x, it.y, it.r + 120)) continue;
       const k = clamp(it.t / it.dur, 0.001, 0.999);
-      if (!near(it.x, it.y, it.r + 120)) continue;
-      if (it.kind === 'splash') caSplash(ctx, it.x, it.y, it.r * 0.98, k, it.color, it.seed);
-      else if (it.kind === 'erupt') caErupt(ctx, it.x, it.y, it.r, k, clock, it.color);
-      else if (it.kind === 'bloom') caBloom(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      if (it.kind === 'erupt') caErupt(ctx, it.x, it.y, it.r, k, clock, it.color);
+      else if (it.kind === 'roar') avRoar(ctx, it.x, it.y, it.r, k, it.color);
+      else if (it.kind === 'pop') avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      else {
+        if (it.rays) novaRays(it, k);
+        avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
+      }
     }
+  }
+  // 초신성의 빛살: 열 갈래 긴 빛이 화면 끝까지 뻗는다
+  function novaRays(it, k) {
+    const { rays, rayLen, rayHalf } = it.rays;
+    for (let i = 0; i < rays; i++) avCut(ctx, it.x + Math.cos(it.seed + (i / rays) * TAU) * rayLen * 0.52, it.y + Math.sin(it.seed + (i / rays) * TAU) * rayLen * 0.52, it.seed + (i / rays) * TAU, rayLen, rayHalf * 0.8, k * 1.25, it.color);
   }
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
+export const castIconReady = id => arHas(id) && Boolean(arSprite(id));

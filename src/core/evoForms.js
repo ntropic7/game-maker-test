@@ -7,7 +7,7 @@ import { WEAPON_FORMS, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
+import { forgePace, forgeSize, gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
 import { haloHeld } from './legend.js';
 import { elMold } from './kit.js';
 
@@ -338,7 +338,7 @@ export function netFields(state, dt) {
 // 대포 포탑: 가장 몰린 곳으로 포탄을 띄운다. 반환: 다음 발사까지(초), 과녁이 없으면 0
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
-  const r = spec.radius * gearMult(state, 'area') * elMold(state, 'turret', 'size');
+  const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size');
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -352,7 +352,7 @@ export function fireShell(state, turret) {
   state.formFx.shells.push(shell);
   emit(state, 'shellShot', { id: turret.id, x: turret.x, y: turret.y - 18, tx: x, ty: y, dur: spec.flight });
   // 포탑끼리 한꺼번에 같은 곳을 쏘지 않게 포탑 번호로 조금씩 어긋난다
-  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'turret', 'every');
+  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'turret') * elMold(state, 'turret', 'every');
 }
 
 // 튀는 지뢰: 터진 자리에서 작은 지뢰 넷이 사방으로 튀어 delay초 뒤 터진다
@@ -376,7 +376,7 @@ export function scatterBomblets(state, mine, radius, damage) {
 // 회오리 토템: 둘레 적을 끌어당기며 돌린다(큰 적은 조금만, 막 보스는 그대로)
 export function swirlTotem(state, totem, dt) {
   const spec = WEAPON_FORMS.totem;
-  const r = spec.pull * gearMult(state, 'area') * elMold(state, 'totem', 'reach');
+  const r = spec.pull * gearMult(state, 'area') * forgeSize(state, 'totem') * elMold(state, 'totem', 'reach');
   totem.swirl = r; // 그림
   for (const enemy of state.grid.query(totem.x, totem.y, r + 20, evQuery)) {
     if (!evHits(enemy) || enemy.midboss || enemy.stun > 0.5) continue;
@@ -425,9 +425,9 @@ export function walkScarecrow(state, crow, dt) {
   }
   if (crow.stompAt === undefined) crow.stompAt = state.t + spec.stomp;
   if (state.t < crow.stompAt) return 0;
-  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'scarecrow', 'every');
+  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * elMold(state, 'scarecrow', 'size');
+  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size');
   const kills = evBlast(state, crow.x, crow.y, r, spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow'), 'stomp');
   emit(state, 'crowStomp', { x: Math.round(crow.x), y: Math.round(crow.y), r, kills });
   return kills;
