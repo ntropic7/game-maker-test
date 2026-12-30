@@ -6,16 +6,18 @@ import { ROAD } from './core/config.js';
 export const START_GIFT_ITEMS = Object.freeze(['boots', 'bell', 'flint', 'oil', 'bigEmber', 'bottle', 'coat']);
 
 const charDawn = (summary, char) => summary.result === 'dawn' && summary.character === char;
+// 줍는 판(v0.28~)은 진화를 fusions와 evolutions 두 곳에 적는다: 한 곳만 세야 두 번이 네 번이 되지 않는다
+const evoCount = summary => (Array.isArray(summary.fusions) ? summary.fusions : summary.evolutions || []).length;
 const rankAtLeast = (summary, grade) => ['D', 'C', 'B', 'A', 'S'].indexOf(summary.rank?.grade) >= ['D', 'C', 'B', 'A', 'S'].indexOf(grade);
 
 // check(summary, profile) → true면 달성. progress(profile)는 누적 과제의 [지금, 목표].
 export const ACHIEVEMENTS = Object.freeze([
   { id: 'firstDawn', name: '첫 클리어', line: '처음으로 클리어하기', reward: { gift: 'boots' }, check: s => s.result === 'dawn' },
-  { id: 'firstEvo', name: '첫 진화', line: '무기를 처음으로 진화시키기', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length + (s.fusions || []).length > 0 },
+  { id: 'firstEvo', name: '첫 진화', line: '무기를 처음으로 진화시키기', reward: { gift: 'oil' }, check: s => evoCount(s) > 0 },
   { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명 구출하기', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
   // v0.36 한 판에 진화할 수 있는 수가 둘에서 시작한다(대장간에서 늘린다): 한 번이라도 늘려야 닿는다
-  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 3 },
+  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => evoCount(s) >= 3 },
   { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },

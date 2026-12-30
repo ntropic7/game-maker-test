@@ -5,7 +5,8 @@
 //   "같은게임같은행위 반복하는거같아서"                              → 시험장: 무기를 바로 바꿔 들고 휘둘러 본다
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drainEvents, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
+import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
+import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
 import { ARENA, ENEMIES, META } from '../../src/core/config.js';
 import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, evoLeft, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
@@ -61,6 +62,22 @@ test('한 판에 진화는 산 만큼만: 다 쓰면 진화도, 새 속성 카�
 });
 
 // ───────── 떼의 벌레와 센 적 ─────────
+test('도전 과제 "진화 전문가"는 정말 세 번 진화해야 받는다: 한 번의 진화가 두 번으로 세이지 않는다', () => {
+  const evo3 = ACHIEVEMENT_BY_ID.evo3;
+  assert.match(evo3.line, /3번/);
+  const state = quiet();
+  state.draft.evoMax = 3;
+  const got = [];
+  for (const [weapon, el] of [['swatter', 'flame'], ['coil', 'frost'], ['boomerang', 'thunder']]) {
+    state.cards.owned[weapon] = 5;
+    state.cards.owned[el] = 5;
+    assert.ok(applyFuse(state, weapon, el), `${weapon}:${el}`);
+    got.push(evo3.check(runSummary(state), {}));
+  }
+  assert.deepEqual(got, [false, false, true]);
+  assert.equal(ACHIEVEMENT_BY_ID.firstEvo.check(runSummary(quiet()), {}), false);
+});
+
 test('밤의 세기는 둘로 나뉜다: 떼의 벌레는 뒤로 갈수록 무르고 많이, 센 적은 단단하고 자주 온다. 옛 규칙의 밤은 그대로다', () => {
   const at = (t, extra) => { const state = quiet(extra); state.t = t; return state; };
   const hp = (state, kind) => spawnEnemy(state, kind, 900, 900, FROZEN).maxHp;
