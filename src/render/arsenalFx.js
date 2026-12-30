@@ -22,7 +22,9 @@ import { starSprite } from './golden.js';
 import { rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
 import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
 import { kiCanvas } from './kitIcon.js';
-import { lyStar } from './toolLight.js';
+import { arPut } from './armoryArt.js';
+import { avNova, avTrail } from './armoryVfx.js';
+import { forgeLook, forgeStar } from '../core/items.js';
 
 const AX_INK = '#140f1f';
 const AX_WEAPONS = ['split', 'firefly', 'orbit', 'meteor', 'silk', 'blaze', 'iceField', 'zapField', 'turret', 'mine', 'totem', 'scarecrow'];
@@ -377,6 +379,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
   const evoFlags = new Uint8Array(AX_WEAPONS.length);
   let evoReady = false;
   const impacts = axPool(14); // 별똥별 충돌
+  let meteorLook = 0; // 대장간 별에 따른 운석의 빛깔
   const warns = axPool(12); // 별똥별 예고(state.meteors가 없을 때만 사건으로)
   const flourishes = axPool(10); // 진화 변신
   const scareGhosts = axPool(4); // 타며 주저앉는 허수아비
@@ -498,7 +501,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
     const it = axTake(impacts);
     it.on = true;
     it.t = 0;
-    it.dur = evo ? 0.26 : 0.34; // v0.23 PM: 0.36·0.5 → 0.26·0.34(짧게 번쩍이고 사라진다)
+    it.dur = evo ? 0.26 : 0.4;
     it.x = x;
     it.y = y;
     it.r = r;
@@ -1268,6 +1271,7 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
     ctx.save();
     if (ice) paintIceShots(state);
     const evoAll = axEvolved(state, 'meteor');
+    meteorLook = forgeLook(forgeStar(state, 'meteor'));
     const color = rxFusedColor(state, 'meteor') || (evoAll ? '#9fb8ff' : 'gold');
     const level = axLevel(state, 'meteor') || 1;
     if (hasMeteors && !rxFusedColor(state, 'meteor')) for (const m of meteors) if (m.impactAt > state.t) paintFallingStar(m.x, m.y, meteorK(m, state.t), Boolean(m.evolved) || evoAll, level, m.id || 0, color);
@@ -1290,9 +1294,12 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
     const hx = lerp(sx, ex, e);
     const hy = lerp(sy, ey, e);
     if (!isOnScreen(camera, hx, hy, 80)) return;
-    // v0.21 4·5단계 별똥이 더 크다. v0.23 PM: 크기 차 1~1.55 → 1~1.2, 꼬리 (50 + 90k) → (26 + 40k), 굵기 14 → 9
-    const size = evo ? 0.75 : level >= 5 ? 1.2 : level >= 4 ? 1.16 : level >= 3 ? 1.12 : level >= 2 ? 1.05 : 1;
-    lyStar(ctx, hx, hy, (evo ? 8 : 11.5) * size, Math.atan2(ey - sy, ex - sx), clock + id, 0.7 + 0.6 * k, vxPalette(color === 'gold' ? 'light' : color));
+    // v0.36 운석: 금이 간 바위가 불꼬리를 끌고 내려온다(단계가 오르면 크다)
+    const size = (evo ? 0.8 : level >= 5 ? 1.24 : level >= 3 ? 1.12 : 1) * 17;
+    const a = Math.atan2(ey - sy, ex - sx);
+    const tone = color === 'gold' ? 'light' : color;
+    avTrail(ctx, hx, hy, a, size * (2.6 + 2.6 * k), size * 0.86, clock + id, tone, 0.95);
+    arPut(ctx, 'meteor', hx, hy, size, clock * 6 + id, tone, meteorLook);
   }
 
   // ── 폭발·입자 위: 별똥별 충돌, 허수아비 터짐, 얼음 조각, 천둥 벼락, 진화 변신, 고쳐 세움 ──
@@ -1311,7 +1318,9 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
 
   // v0.29: 번쩍임과 고리 둘 → 작은 터짐 그림 하나(짧게: 떨어진 자리의 몹이 바로 다시 보여야 한다)
   function paintImpact(it) {
-    vxBoom(ctx, it.x, it.y - 4, it.r * (it.evolved ? 0.5 : 0.68), clamp(it.t / it.dur, 0, 0.999), it.color, 0.4);
+    const k = clamp(it.t / it.dur, 0.001, 0.999);
+    if (it.evolved) vxBoom(ctx, it.x, it.y - 4, it.r * 0.5, k, it.color, 0.4);
+    else avNova(ctx, it.x, it.y - 6, it.r * 0.88, k, it.color === 'gold' ? 'light' : it.color, it.x % 6);
   }
 
   // 눈보라 얼음 조각(코어 탄 from 'iceShard'): 날아가는 쪽으로 돌린 얼음 조각 + 짧은 서리 꼬리

@@ -93,8 +93,11 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   if (enemy.look === 'clam') amount *= clamArmor(enemy); // v0.33 갯마을 조개: 입을 다물고 있으면 단단하다
   // 합창 자장가로 잠든 적은 더 아프게 맞는다.
   if (enemy.sleep > 0) amount *= EVOLVE.chorus.damageTaken;
-  // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐)
-  if (enemy.shatter > 1 && enemy.frozenUntil > state.t) amount *= enemy.shatter;
+  // v0.18 다올 얼음 장판 3단계: 언 적은 모든 피해 ×1.5(깨짐). v0.36 얼음 속성: 언 적이 세게 맞으면 깨진다(traits.stepFrozen)
+  if (enemy.shatter > 1 && enemy.frozenUntil > state.t) {
+    amount *= enemy.shatter;
+    if (amount > enemy.maxHp * 0.04 && !HIT_TICKS.has(cause) && !cause.startsWith('el:')) enemy.crackAt = state.t;
+  }
   // v0.27 끈끈이(불씨 능력)를 밟은 적
   if (enemy.snaredUntil > state.t) amount *= EMBER_POWERS.webs.hurt;
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.

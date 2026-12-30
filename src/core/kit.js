@@ -66,39 +66,33 @@ export const TOOL_SPEC = Object.freeze({
 export const ELEMENT_SPEC = Object.freeze({
   thunder: Object.freeze({
     solo: Object.freeze({ every: [1.5, 1.35, 1.2], count: [1, 2, 3], chain: [1, 2, 2], hit: 3.2, range: 300, jump: 110 }),
-    fuse: Object.freeze({ again: 0.3, cap: 20, boss: 0.75 }), // 벼락은 여럿에게 나뉘어 떨어져 보스 앞에서 약하다: 덤을 더 준다
-    // 벼락 bolts개가 때린 곳 둘레(range)의 다른 적에게 떨어진다
-    trait: Object.freeze({ every: 0.75, bolts: 3, gap: 0.07, range: 220, r: 42, most: 4, share: 0.9 }),
+    // 맞은 적에서 옆 적으로 벼락 chains줄이 튄다. 한 줄이 reach 안의 적을 jumps마리까지 잇고, 맞은 적은 stun초 굳는다(rest초에 한 번)
+    fuse: Object.freeze({ again: 0.22, every: 0.3, chains: 3, jumps: 5, reach: 140, stun: 0.26, rest: 0.9, most: 9, share: 0.8 }),
   }),
   flame: Object.freeze({
     solo: Object.freeze({ every: [2.3, 2.1, 1.8], r: [48, 56, 66], life: [2.4, 2.8, 3.2], hit: 0.55, range: 300 }), // hit = 초당
-    fuse: Object.freeze({ again: 0.3, time: 2.4, dps: 0.4, spread: 62, spreadCap: 2, cap: 20, boss: 0.4 }),
-    // 불바다: 때린 자리가 life초 동안 탄다
-    trait: Object.freeze({ every: 1.15, r: 74, life: 3, tick: 0.3, most: 6, share: 0.75, max: 5 }),
+    // 몸에 불이 붙어 타고(dps), 쓰러지면 r만큼 터지며 옆 적에게 옮는다(heat = 받은 피해의 몫. 그 적 체력의 full배까지. depth번까지 이어진다)
+    fuse: Object.freeze({ again: 0.3, time: 2.2, dps: 0.35, boss: 0.7, heat: 0.4, full: 1.2, r: 64, most: 5, depth: 3, queue: 26 }),
   }),
   frost: Object.freeze({
     solo: Object.freeze({ every: [3, 2.7, 2.3], r: [92, 112, 134], slow: [1.8, 2.2, 2.6], freeze: [0, 0, 0.9], hit: 1.4 }),
-    fuse: Object.freeze({ again: 0.25, slowTime: 2, need: 4, freeze: 0.9, gap: 2.4, shatter: 1.5, share: 0.12, cap: 20, boss: 0.4 }),
-    // 얼음 기둥: 때린 자리를 spikes개가 둘러싸고 솟는다. 적은 지나갈 수 없고, life초 뒤 깨지면서 한 번 더 다친다(land = 솟을 때의 몫)
-    trait: Object.freeze({ every: 1.3, spikes: 6, ring: 62, r: 25, life: 2.3, freeze: 0.9, shatter: 1.4, land: 0.55, most: 5, share: 1.35, max: 18 }),
+    // 닿자마자 freeze초 동안 통째로 언다. 언 적은 다음 한 방에 shatter배로 맞고 깨지며, 파편이 r 안의 적 shards마리에게 튀어 그 적도 언다
+    fuse: Object.freeze({ again: 0.2, slowTime: 2, freeze: 1.1, gap: 2.2, shatter: 1.6, boss: 0.5, shard: 0.3, shards: 4, r: 74 }),
   }),
   venom: Object.freeze({
     solo: Object.freeze({ every: [0.62, 0.54, 0.46], r: [32, 38, 45], life: [2.6, 3.1, 3.6], hit: 0.5, cap: 12 }), // hit = 초당
-    fuse: Object.freeze({ again: 0.2, time: 4, base: 0.2, per: 0.08, max: 6, cap: 20, boss: 0.58 }),
-    // 독구름: life초 동안 떼를 쫓아다닌다
-    trait: Object.freeze({ every: 1.6, r: 70, life: 4.6, speed: 74, look: 260, tick: 0.3, most: 6, share: 0.75, max: 4 }),
+    // 맞을수록 깊이 중독되고(base + per × 겹), 쓰러진 자리에 life초 동안 독구름이 남는다. rot = 쓰러진 적 체력의 몫이 구름의 힘이 된다. 보스에게 가장 세다(boss)
+    fuse: Object.freeze({ again: 0.2, time: 4, base: 0.3, per: 0.06, max: 6, boss: 1, cloud: 0.5, rot: 0.3, r: 62, grow: 1.7, life: 2.6, clouds: 6, most: 6 }),
   }),
   gust: Object.freeze({
     solo: Object.freeze({ count: [1, 1, 2], r: [70, 86, 100], pull: [120, 140, 165], hit: 0.1, tick: 0.4, speed: 78, look: 260 }),
-    fuse: Object.freeze({ again: 0.3, cap: 20, boss: 0.58 }),
-    // 회오리: 때린 자리에서 나와 다음 떼까지 달리며 적을 끌고 간다
-    trait: Object.freeze({ every: 1.7, r: 92, life: 2.6, speed: 128, look: 320, pull: 230, tick: 0.25, most: 6, share: 0.6, max: 3 }),
+    // 맞은 적이 push만큼 날아가며 적 crash마리까지 들이받는다. 받힌 적도 depth번까지 이어서 날아간다
+    fuse: Object.freeze({ again: 0.3, boss: 0.6, share: 0.45, push: 1000, daze: 0.42, toss: 22, max: 26, crash: 3, depth: 1, self: 0.35 }),
   }),
   blast: Object.freeze({
     solo: Object.freeze({ every: [2.1, 1.9, 1.6], r: [52, 60, 70], count: [1, 1, 2], hit: 0.85, range: 290, flight: 0.45 }),
-    fuse: Object.freeze({ again: 0.3, cap: 20, boss: 0.4 }),
-    // 두 번째 폭발: delay초 뒤 같은 자리가 더 크게 터진다
-    trait: Object.freeze({ every: 0.95, delay: 0.38, r: 104, push: 250, most: 7, share: 0.85 }),
+    // 맞은 자리 spots곳이 delay초 뒤 터진다. 그 폭발에 쓰러진 적도 depth번까지 이어서 터진다(next = 받은 피해의 몫)
+    fuse: Object.freeze({ again: 0.25, every: 0.3, delay: 0.32, spots: 3, r: 82, push: 260, most: 7, share: 0.8, next: 0.7, depth: 3 }),
   }),
 });
 
@@ -376,12 +370,12 @@ const kitE = (id, name, pre, color, dark, what, fused, stats) => kitFreeze({ id,
 const soloStat = (id, key, label, unit = '') => kitStat(key, label, ELEMENT_SPEC[id].solo[key], unit);
 // 속성: what = 혼자 있을 때, fused = 무기와 합쳤을 때, pre = 진화한 무기 이름 앞에 붙는 말(벼락 토네이도)
 export const KIT_ELEMENTS = Object.freeze([
-  kitE('thunder', '번개', '벼락', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어집니다', '공격이 빨라지고 주변에 벼락이 떨어집니다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '쿨타임', '초')]),
-  kitE('flame', '화염', '화염', '#ff8a3c', '#a03a10', '적이 모인 곳에 불이 납니다', '때린 자리에 불이 나서 계속 탑니다', [soloStat('flame', 'r', '범위'), soloStat('flame', 'life', '지속 시간', '초')]),
-  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '더 커지고, 때린 자리에 얼음 기둥이 솟습니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
-  kitE('venom', '독', '맹독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '때린 자리에서 독구름이 나와 적을 쫓아갑니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
-  kitE('gust', '바람', '돌풍', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '더 멀리 가고, 회오리가 나와 적을 끌고 갑니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
-  kitE('blast', '폭발', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭죽을 던집니다', '때린 자리가 잠시 뒤 더 크게 터집니다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
+  kitE('thunder', '번개', '벼락', '#ffe95c', '#a8761a', '가까운 적에게 벼락이 떨어집니다', '맞은 적이 감전되고 옆으로 벼락이 튑니다', [soloStat('thunder', 'count', '벼락', '번'), soloStat('thunder', 'every', '쿨타임', '초')]),
+  kitE('flame', '화염', '화염', '#ff8a3c', '#a03a10', '적이 모인 곳에 불이 납니다', '맞은 적이 불타고, 쓰러지면 터져 번집니다', [soloStat('flame', 'r', '범위'), soloStat('flame', 'life', '지속 시간', '초')]),
+  kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞은 적이 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
+  kitE('venom', '독', '맹독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '맞은 적이 독에 녹습니다. 보스에게 강합니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
+  kitE('gust', '바람', '돌풍', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '맞은 적이 멀리 날아가 적들을 들이받습니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
+  kitE('blast', '폭발', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭탄을 던집니다', '맞은 적이 잠시 뒤 줄줄이 터집니다', [soloStat('blast', 'count', '폭죽', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
 ]);
 export const KIT_ELEMENT_BY_ID = Object.freeze(Object.fromEntries(KIT_ELEMENTS.map(item => [item.id, item])));
 

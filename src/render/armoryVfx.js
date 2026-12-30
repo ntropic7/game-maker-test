@@ -588,3 +588,67 @@ export function avWarm(weapon, color) {
   }
   return false;
 }
+
+// ── 쇠사슬 ── 고리 두 가지(옆 · 앞)를 번갈아 꿴다. slack = 늘어진 정도 0~1
+const AV_LINK = Object.freeze([['#e6edf8', '#93a1bd', '#333d56'], ['#f4fbff', '#7fc0ec', '#1f4a78'], ['#ffdf8a', '#b8862e', '#3a2410']]);
+const avLink = (look, edge) => avBake(`link|${look}|${edge}`, 48, 32, g => {
+  const [hi, mid, low] = AV_LINK[look] || AV_LINK[0];
+  g.translate(24, 16);
+  g.beginPath();
+  g.ellipse(0, 0, 18, edge ? 3.4 : 9.4, 0, 0, TAU);
+  g.lineWidth = edge ? 6.4 : 9; g.strokeStyle = low; g.stroke();
+  g.lineWidth = edge ? 3.8 : 5.4; g.strokeStyle = mid; g.stroke();
+  g.lineWidth = edge ? 1.4 : 1.8; g.strokeStyle = hi;
+  g.beginPath(); g.ellipse(0, edge ? -0.6 : -1.2, 17.4, edge ? 3 : 9, 0, Math.PI * 1.04, Math.PI * 1.9); g.stroke();
+});
+export function avChain(g, x0, y0, x1, y1, w, slack = 0.4, look = 0) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const d = Math.hypot(dx, dy);
+  if (d < 6) return;
+  const n = Math.max(2, Math.round(d / (w * 0.86)));
+  const sag = Math.min(34, d * 0.26) * slack;
+  let px = x0;
+  let py = y0;
+  for (let i = 1; i <= n; i++) {
+    const k = i / n;
+    const x = x0 + dx * k;
+    const y = y0 + dy * k + Math.sin(k * Math.PI) * sag;
+    const a = Math.atan2(y - py, x - px);
+    const s = Math.hypot(x - px, y - py) * 1.44;
+    const h = w * 0.98;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    g.save();
+    g.transform(cos, sin, -sin, cos, (x + px) / 2, (y + py) / 2);
+    g.drawImage(avLink(look, i % 2), -s / 2, -h / 2, s, h);
+    g.restore();
+    px = x;
+    py = y;
+  }
+}
+
+// ── 끌어당김 ── 둘레가 어두워지고 빛줄이 감기며 안으로 든다(중력구)
+export function avPull(g, x, y, r, t, color, k = 1) {
+  if (k <= 0.02) return;
+  const P = vxPalette(color);
+  const base = g.globalAlpha;
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = base * k * 0.42;
+  liDisc(g, 0, 0, r, [[0, 'rgba(6,4,18,1)'], [0.6, 'rgba(6,4,18,0.55)'], [1, 'rgba(6,4,18,0)']]);
+  for (let i = 0; i < 12; i++) {
+    const p = (t * 2.1 + penHash(i, 41)) % 1;
+    const a = i * 2.4 - p * 1.5;
+    const d = r * (1.02 - 0.8 * p * p);
+    g.save();
+    g.rotate(a);
+    g.translate(d, 0);
+    g.rotate(Math.PI - 0.55);
+    g.globalAlpha = base * k * Math.sin(p * Math.PI);
+    liTail(g, r * 0.36 * (1 - 0.4 * p), 2.4, '#ffffff', P[2]);
+    g.restore();
+  }
+  g.restore();
+  g.globalAlpha = base;
+}
