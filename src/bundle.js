@@ -1149,8 +1149,8 @@ const TIDE = Object.freeze({
   reach: 260, // 뭍에서 이만큼 떨어지면 가장 낮은 바닥
   cell: 20, // 높이를 미리 셈해 두는 칸(px)
   band: 0.075, // 물마루의 두께(높이)
-  player: 0.62, mob: 0.6, swim: 1.12, // 물속 걸음 배율: 나(배가 없을 때) · 걷는 벌레 · 헤엄치는 벌레
-  shallow: 0.1, // 물가에서 이만큼(약 26px)은 발목 물이다: 느려지지도 떠내려가지도 않는다
+  mob: 0.6, swim: 1.12, // 물속 걸음 배율: 걷는 벌레 · 헤엄치는 벌레(나는 물에 들어서면 배에 오른다)
+  shallow: 0.1, // 물가에서 이만큼(약 26px)은 발목 물이다: 배에 오르지도 떠내려가지도 않는다
   hold: 1.2, drift: 1.5, // 물속에서 줄 끝 사람이 버티는 시간 · 그다음 한 명씩 떠내려가는 간격(초)
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
   float: 80, // 물에 뜬 사람이 뭍으로 밀려오는 빠르기(px/초)
@@ -4454,10 +4454,6 @@ function wetAt(state, x, y) {
   const { tide } = state;
   return Boolean(tide) && tide.level > TIDE.warnLevel && tideHeight(x, y) < tide.level - TIDE.shallow;
 }
-// 걸음 배율: 물속이면 ×TIDE.player
-function tideSlowAt(state, x, y) {
-  return state.tide && wetAt(state, x, y) ? TIDE.player : 1;
-}
 
 // ── src/core/sail.js ──
 // v0.34 배를 모는 갯마을(수치 config SAIL). 설계 docs/design/afterlight-v034-boat-village.md §2
@@ -4813,8 +4809,9 @@ function say(state, named, text, duration = 1.6, at = null) {
 }
 
 // index번째 주민부터 꼬리까지 떨어뜨린다(매듭 카드면 그 한 명만).
+// v0.34 배에 앉은 사람은 떨어지지 않는다: 바다에서 지킬 것은 내 하트와 배의 빠르기다(갈매기만 한 명씩 낚아챈다, enemies.js)
 function dropFrom(state, index, cause) {
-  if (index < 0 || index >= state.line.length) return 0;
+  if (index < 0 || index >= state.line.length || atSea(state)) return 0;
   const knot = state.cards.owned.knot > 0;
   const removed = knot ? state.line.splice(index, 1) : state.line.splice(index);
   const time = recoverTime(state);
@@ -9987,14 +9984,13 @@ function applyThreadXform(state, id) {
 
 
 
-
 function updatePlayer(state, dt, input) {
   if (state.sail && sailMove(state, dt, input)) return;
   const player = state.player;
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
   // v0.17 다올(감고 다니는 캐릭터)은 조금 빠르다
   // v0.19 가벼운 신(장비 speed)이 더한다. v0.21 거미줄 판 위에서는 ×ENEMIES.spider.webSlow(webs.js)
-  const speed = PLAYER.speed * (state.experiment === 'weaver' ? WEAVER.speedScale : 1) * gearMult(state, 'speed') * webSlowAt(state, player.x, player.y) * tideSlowAt(state, player.x, player.y); // v0.33 갯마을 물속은 느리다
+  const speed = PLAYER.speed * (state.experiment === 'weaver' ? WEAVER.speedScale : 1) * gearMult(state, 'speed') * webSlowAt(state, player.x, player.y);
   const targetVx = magnitude > 0 ? (input.x / Math.max(magnitude, 1e-6)) * magnitude * speed : 0;
   const targetVy = magnitude > 0 ? (input.y / Math.max(magnitude, 1e-6)) * magnitude * speed : 0;
   // 빠르게 붙되 순간 정지·출발이 딱딱하지 않게 짧은 가감속을 준다. v0.19: 18 → 26, 반대로 돌 때 34(방향 전환이 굼뜨지 않게)
@@ -23104,6 +23100,8 @@ const TD_WASH = 0.3; // 물마루가 도는 동안 줄을 살피는 간격(초):
 const tdSwims = enemy => TD_SWIM.has(enemy.kind) || TD_SWIM.has(enemy.look);
 const tdSafe = enemy => TD_FLY.has(enemy.kind) || tdSwims(enemy) || enemy.look === 'clam' || enemy.phase === 'air'; // 조개는 바닥을 꽉 문다
 const tdDir = { x: 0, y: 0 };
+// 물이 다 차도 젖지 않을 자리에 서 있는가. 갯벌에 서 있으면 곧 배에 오르므로 그 사이 뒤에 선 사람을 물살에 놓치지 않는다
+const tdDry = state => !atSea(state) && tideHeight(state.player.x, state.player.y) >= 1 - TIDE.shallow;
 const tdEase = k => k * k * (3 - 2 * k);
 
 function setupTide(state) {
@@ -23194,10 +23192,9 @@ function enterPhase(state, tide, phase) {
     bringJars(state, tide);
     castAway(state, SAIL.castaway.groups);
   }
-  if (phase === 'low') {
-    for (const shell of tide.shells) shell.open = false;
-    strandBoss(state);
-  }
+  // 조개는 물에 잠겨 있던 동안 다시 입을 다물었다(다 빠진 뒤에 닫으면 물이 빠지는 동안 연 조개를 한 번 더 열 수 있다)
+  if (phase === 'ebb') for (const shell of tide.shells) shell.open = false;
+  if (phase === 'low') strandBoss(state);
   emit(state, 'tidePhase', { phase, dur: tide.dur, n: tide.n });
 }
 
@@ -23223,15 +23220,17 @@ function sweep(state, tide, first) {
   let sx = 0;
   let sy = 0;
   for (const enemy of state.enemies) {
-    if (enemy.dead || enemy.practice || enemy.sweptN === tide.n || tdSafe(enemy) || !caught(enemy.x, enemy.y)) continue;
-    enemy.sweptN = tide.n;
+    if (enemy.dead || enemy.practice || enemy.sweptN === tide.n || tdSafe(enemy)) continue;
     if (enemy.midboss) {
-      if (!enemy.airborne && !enemy.sea) {
-        enemy.shellStaggerUntil = state.t + TIDE.boss;
-        emit(state, 'tideBoss', { x: enemy.x, y: enemy.y, id: enemy.id });
-      }
+      // 막 보스는 물마루를 뛰어넘어도 밀려드는 물에 내려앉으면 휘청인다(뛰는 때에 따라 틈이 생기고 말고 하지 않게)
+      if (enemy.airborne || enemy.sea || tideHeight(enemy.x, enemy.y) >= tide.level) continue;
+      enemy.sweptN = tide.n;
+      enemy.shellStaggerUntil = state.t + TIDE.boss;
+      emit(state, 'tideBoss', { x: enemy.x, y: enemy.y, id: enemy.id });
       continue;
     }
+    if (!caught(enemy.x, enemy.y)) continue;
+    enemy.sweptN = tide.n;
     // 물에 밀려 뭍 쪽으로 넘어진다(그림이 읽는 방향)
     towardLand(enemy.x, enemy.y, tdDir);
     if (enemy.elite || enemy.guest) {
@@ -23259,7 +23258,7 @@ function sweep(state, tide, first) {
     state.sail.surf = SAIL.surf;
     emit(state, 'tideRide', { x: player.x, y: player.y });
   }
-  if (tide.t < tide.washAt || atSea(state)) return;
+  if (tide.t < tide.washAt || !tdDry(state)) return;
   tide.washAt = tide.t + TD_WASH;
   const index = state.line.findIndex(villager => villager.named !== 'nuri' && !villager.joining && tideHeight(villager.x, villager.y) < tide.level - TIDE.shallow);
   if (index >= 0) dropFrom(state, index, 'tide');
@@ -23274,10 +23273,10 @@ function wadeAll(state, tide) {
   }
 }
 
-// 물속에 오래 서 있으면 줄 끝 사람부터 떠내려간다(다시 닿으면 돌아온다)
+// 나는 섬에 올랐는데 줄 끝이 물속에 있으면 끝 사람부터 떠내려간다(다시 닿으면 돌아온다)
 function washLine(state, tide, dt) {
   const tail = state.line[state.line.length - 1];
-  if (atSea(state) || !tail || tail.named === 'nuri' || !wetAt(state, tail.x, tail.y)) {
+  if (!tail || tail.named === 'nuri' || !tdDry(state) || !wetAt(state, tail.x, tail.y)) {
     tide.soak = 0;
     return;
   }
@@ -82216,10 +82215,10 @@ const vnWave = kind => VN_WAVE[kind] || VN_WAVE.moths;
 
 
 // v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. c1은 v0.34(물때가 아니라 배를 묻는다)
 const UI_SURVEY_HEAD = Object.freeze({
   first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'b2', kind: 'yn', text: '밀물이 들어오는 게 재미있었나요?' }]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'c1', kind: 'yn', text: '배를 모는 게 재미있었나요?' }]),
   step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
 });
 const UI_SURVEY_SAME = Object.freeze([

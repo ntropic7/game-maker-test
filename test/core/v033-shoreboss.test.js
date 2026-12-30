@@ -7,24 +7,28 @@ import { spawnBoss } from '../../src/core/boss.js';
 import { killEnemy } from '../../src/core/damage.js';
 import { inCone, setupMoves, addArc, addCone, addLane, addMover, addRing, arcAt, laneShare, updateMoves } from '../../src/core/bossMoves.js';
 import { makeVillager } from '../../src/core/run.js';
-import { STEP, drainEvents, runSummary, stepNight } from '../../src/core/sim.js';
+import { STEP, drainEvents, hudSnapshot, runSummary, stepNight } from '../../src/core/sim.js';
 import { wetAt } from '../../src/core/tideField.js';
 import { placePlayer, quietNight } from './helpers12.js';
 
 const KINDS = ['kingCrab', 'kingOcto', 'imugi'];
 const OPEN = { x: 800, y: 1560 };
 
-function fight(kind, step, { seed = 5, options = {}, tide = false } = {}) {
+// 보스는 제 물때를 붙잡는다(tide.tideWant): 왕집게는 썰물의 갯벌, 왕문어와 이무기는 밀물의 바다. 체력이 끝없어 반쯤 다치지 않으므로 물은 뒤집히지 않는다
+function fight(kind, step, { seed = 5, options = {}, at = null } = {}) {
   const state = quietNight({ seed, night: 'shore', firstNight: false, step, difficulty: step === 5 ? 'deep' : 'normal', experiment: 'bullets' });
   state.lighthouse.hp = state.lighthouse.maxHp = 1e6;
-  if (!tide) state.tide.dur = 1e9; // 물때는 멈춰 둔다
+  if (kind === 'kingCrab') {
+    Object.assign(state.tide, { phase: 'low', t: 0, dur: Infinity, level: 0 });
+    state.sail.on = false;
+  }
   let boss;
   if (kind === 'imugi') {
     spawnBoss(state);
     boss = state.boss;
-    placePlayer(state, state.lighthouse.x + 40, state.lighthouse.y + 200);
+    placePlayer(state, at ? at.x : state.lighthouse.x + 40, at ? at.y : state.lighthouse.y + 200);
   } else {
-    placePlayer(state, OPEN.x, OPEN.y);
+    placePlayer(state, at ? at.x : OPEN.x, at ? at.y : OPEN.y);
     boss = spawnMidboss(state, kind, options);
   }
   boss.hp = boss.maxHp = 1e9;
@@ -155,10 +159,13 @@ test('왕문어: 솟은 다리가 그 순간의 내 쪽으로 쓰러지고, 반�
   assert.deepEqual(fans.slice(0, 2).map(e => e.n), [3, 4]);
 });
 
-test('이무기: 잠겼다가 머리부터 꼬리까지 지나가며 줄을 끊는다. 지나가는 동안만 맞고, 싸움터 안에서 솟는다', () => {
-  const { state, boss } = fight('imugi', 1);
+const ISLE = { x: 800, y: 1010 }; // 등대 섬 위(마른 땅)
+const SEA = { x: 560, y: 860 }; // 등대 섬 앞바다
+function passOver(at) {
+  const { state, boss } = fight('imugi', 1, { at });
   run(state, 14, { stop: e => e.type === 'imugiSink' });
   assert.ok(boss.airborne);
+  placePlayer(state, at.x, at.y);
   run(state, 1, { stop: e => e.type === 'moveWarn' && e.kind === 'imugiPass' });
   const [lane] = state.moves.lanes;
   assert.ok(lane.go - state.t > 1.1);
@@ -168,42 +175,73 @@ test('이무기: 잠겼다가 머리부터 꼬리까지 지나가며 줄을 끊�
   const seen = run(state, 3.2, { stop: e => e.type === 'imugiSurface' });
   assert.ok(seen.some(e => e.type === 'imugiPass'));
   assert.ok(seen.some(e => e.type === 'playerHit' && e.cause === 'imugiPass'));
-  assert.ok(seen.some(e => e.type === 'villagerDropped'));
   assert.equal(boss.airborne, false);
   const d = Math.hypot(boss.x - boss.home.x, boss.y - boss.home.y);
   assert.ok(d < 365, `싸움터 안 ${d.toFixed(0)}`);
   assert.equal(state.moves.lanes.length, 0);
-  // 나와 가까운 자리로 솟고, 마른 땅이면 얹혀서 세 배로 맞는 틈이 생긴다
-  assert.ok(Math.hypot(boss.x - state.player.x, boss.y - state.player.y) < IMUGI.near + 40);
+  assert.ok(Math.hypot(boss.x - state.player.x, boss.y - state.player.y) < IMUGI.near + 40, '나와 가까운 자리로 솟는다');
+  return { state, boss, seen };
+}
+
+test('이무기: 잠겼다가 머리부터 꼬리까지 지나가며 줄을 끊는다. 지나가는 동안만 맞고, 마른 땅으로 꾀면 얹혀서 크게 다친다', () => {
+  const { state, boss, seen } = passOver(ISLE);
+  assert.equal(state.sail.on, false);
+  assert.ok(seen.some(e => e.type === 'villagerDropped'));
+  assert.equal(wetAt(state, boss.x, boss.y), false);
   assert.equal(boss.state, 'stun');
   assert.ok(boss.timer > 2);
 });
 
-test('이무기: 물이 찬 자리에 솟으면 얹히지 않고 그대로 헤엄친다', () => {
-  const { state, boss } = fight('imugi', 1, { tide: true });
-  run(state, 14, { stop: e => e.type === 'imugiPass' });
-  Object.assign(state.tide, { phase: 'high', t: 0, dur: 99, level: 1 });
-  const seen = run(state, 3.2, { each: s => { s.tide.level = 0.99; }, stop: e => e.type === 'imugiSurface' });
-  assert.ok(seen.some(e => e.type === 'imugiSurface'));
-  assert.equal(wetAt(state, boss.x, boss.y) ? 'recover' : 'stun', boss.state);
+test('이무기: 물이 찬 자리에 솟으면 얹히지 않고 그대로 헤엄친다. 배에 앉은 사람은 놓치지 않는다', () => {
+  const { state, boss, seen } = passOver(SEA);
+  assert.ok(state.sail.on);
+  assert.equal(seen.filter(e => e.type === 'villagerDropped').length, 0);
+  assert.ok(wetAt(state, boss.x, boss.y));
+  assert.equal(boss.state, 'recover');
+});
+
+test('물때: 막 보스는 제 물때를 붙잡고, 반쯤 다치면 물이 번갈아 드나든다. 마지막 보스가 쓰러지면 물이 멈춘다', () => {
+  for (const kind of KINDS) {
+    const { state, boss } = fight(kind, 1);
+    const home = kind === 'kingCrab' ? 'low' : 'high';
+    const away = home === 'low' ? 'high' : 'low';
+    run(state, 25);
+    assert.equal(state.tide.phase, home, `${kind}: 25초가 지나도 그대로다`);
+    assert.equal(hudSnapshot(state).tide.left, null, '언제 돌아서는지 정해지지 않았다');
+    const hold = s => { boss.hp = 0.45e9; if (s.player.hearts < 3) s.player.hearts = 3; };
+    const seen = run(state, TIDE.fight.high + TIDE.fight.low + 1, { each: hold }).filter(e => e.type === 'tidePhase').map(e => [e.phase, e.t]);
+    const at = phase => seen.find(item => item[0] === phase)[1];
+    const [outWay, backWay] = home === 'low' ? ['warn', 'ebb'] : ['ebb', 'warn'];
+    assert.ok(at(outWay) < at(away) && at(away) < at(backWay), `${kind}: ${seen.map(item => item[0])}`);
+    assert.ok(Math.abs(at(backWay) - at(outWay) - TIDE.fight[away]) < 0.1, '제 물때가 아닌 쪽에 머무는 시간');
+    if (kind !== 'imugi') continue;
+    const before = state.tide.phase;
+    boss.hp = 0;
+    run(state, 20);
+    assert.ok(state.tide.phase === before || state.tide.phase === 'high' || state.tide.phase === 'low');
+    const calm = state.tide.phase;
+    run(state, 30);
+    assert.equal(state.tide.phase, calm, '누리를 데려가는 동안 물이 바뀌지 않는다');
+  }
 });
 
 test('물때: 왕집게는 물마루에 휘청이고, 왕문어와 이무기는 물이 다 빠지면 얹혀 힘이 빠진다', () => {
-  const crab = fight('kingCrab', 1, { tide: true });
-  const wave = run(crab.state, 40, { each: s => placePlayer(s, 460, 1530), stop: e => e.type === 'tideBoss' }); // 둘레 230이 모두 갯벌인 자리
+  const hurt = boss => () => { boss.hp = 0.45e9; };
+  const crab = fight('kingCrab', 1);
+  const mud = s => placePlayer(s, 460, 1530); // 둘레 230이 모두 갯벌인 자리
+  run(crab.state, 10, { each: mud }); // 왕집게가 내 곁으로 걸어온다
+  const wave = run(crab.state, 12, { each: s => { hurt(crab.boss)(); mud(s); }, stop: e => e.type === 'tideBoss' });
   assert.ok(wave.some(e => e.type === 'tideBoss' && e.id === crab.boss.id));
   assert.equal(crab.state.tide.phase, 'wave');
   run(crab.state, 0.05);
   assert.equal(crab.boss.state, 'walk', '하던 공격을 놓는다');
   for (const kind of ['kingOcto', 'imugi']) {
-    const { state, boss } = fight(kind, 1, { tide: true });
-    run(state, TIDE.first + TIDE.warn + TIDE.wave + TIDE.high + TIDE.ebb - 0.5);
+    const { state, boss } = fight(kind, 1);
+    run(state, 4);
+    run(state, 6, { each: hurt(boss), stop: e => e.type === 'tidePhase' && e.phase === 'ebb' });
     assert.equal(state.tide.phase, 'ebb');
-    if (kind === 'imugi') {
-      assert.ok(run(state, 5).some(e => e.type === 'bossStun' && e.by === 'tide'));
-      const before = boss.hp;
-      assert.ok(IMUGI.stunTime > 2 && before > 0);
-    } else assert.ok(run(state, 3).some(e => e.type === 'tideBoss' && e.id === boss.id) || boss.airborne);
+    const seen = run(state, TIDE.ebb + 5, { each: hurt(boss), stop: e => (e.type === 'bossStun' && e.by === 'tide') || (e.type === 'tideBoss' && e.id === boss.id) });
+    assert.ok(seen.some(e => (kind === 'imugi' ? e.type === 'bossStun' && e.by === 'tide' : e.type === 'tideBoss' && e.id === boss.id)), kind);
   }
 });
 

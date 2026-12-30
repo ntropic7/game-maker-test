@@ -134,7 +134,3 @@ export function wetAt(state, x, y) {
   const { tide } = state;
   return Boolean(tide) && tide.level > TIDE.warnLevel && tideHeight(x, y) < tide.level - TIDE.shallow;
 }
-// 걸음 배율: 물속이면 ×TIDE.player
-export function tideSlowAt(state, x, y) {
-  return state.tide && wetAt(state, x, y) ? TIDE.player : 1;
-}

@@ -830,7 +830,7 @@ test('순수 함수(v0.19): 조사, 질문 5개, 캐릭터 기록 줄, 종류·�
   const { ICONS, UI_ICON_ALIAS } = await import('../src/ui/icons.js');
   assert.deepEqual(['피오', '다올', '도담', '마을', '불씨 과수원'].map(uiToward), ['피오로', '다올로', '도담으로', '마을로', '불씨 과수원으로']);
   assert.deepEqual([{ step: 1 }, { night: 'shore', step: 1 }, { night: 'shore', step: 2 }, { night: 'orchard', step: 3 }].map(s => uiSurveyFor(s).map(q => q.id).join(' ')),
-    ['z1 z3 b3 b4 x3', 'b1 b2 b3 b4 x3', 'a1 b5 b3 b4 x3', 'a1 b5 b3 b4 x3'], 'v0.33 질문: 그 판에 맞는 둘 + 늘 같은 셋');
+    ['z1 z3 b3 b4 x3', 'b1 c1 b3 b4 x3', 'a1 b5 b3 b4 x3', 'a1 b5 b3 b4 x3'], 'v0.33 질문: 그 판에 맞는 둘 + 늘 같은 셋');
   assert.equal(uiSurveyFor({}).find(q => q.id === 'x3').text, '바로 한 판 더 하고 싶나요?', 'x3 문구는 그대로(기록 비교)');
   assert.equal(uiSurveyAnswered({ z1: true, z3: false, b4: 'none', x3: 'yes' }, uiSurveyFor({})), 2, 'false도 답, 형식이 틀리면 안 센다');
   // 종류: cat이 먼저, 없으면 옛 kind·아이템 정의로
@@ -4238,38 +4238,56 @@ for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
 }
 
 for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
-  test(`v0.33 ${width}×${height} 갯마을 판: 물때 칸은 가방 줄과 왼쪽이 맞고, 종이 울리면 옆에 할 일 줄이 선다. 보스 셋이 나와도 오류가 없다`, async () => {
+  test(`v0.34 ${width}×${height} 갯마을 판: 배에 탄 채 밀물로 시작하고, 물때 칸은 가방 줄과 왼쪽이 맞고 할 일 줄과 겹치지 않는다. 보스 셋이 나와도 오류가 없다`, async () => {
     const env = await open({ width, height });
     const { page, errors } = env;
     const look = () => page.evaluate(() => {
       const r = el => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
       const [chip, obj] = ['#tide-chip', '#objective'].map(sel => document.querySelector(sel));
-      return { hidden: chip.hidden, label: chip.getAttribute('aria-label'), chip: r(chip), bag: r(document.querySelector('.bag-strip')), obj: obj.hidden ? null : { ...r(obj), text: obj.textContent.trim() } };
+      const { state } = window.__afterlight;
+      return { hidden: chip.hidden, label: chip.getAttribute('aria-label'), chip: r(chip), bag: r(document.querySelector('.bag-strip')), obj: obj.hidden ? null : { ...r(obj), text: obj.textContent.trim() }, sail: state.sail.on };
     });
+    // 그 물때가 될 때까지 벌레를 치우며 빨리 감는다
+    const until = phase => page.evaluate(want => {
+      const a = window.__afterlight; const s = a.state;
+      for (let i = 0; i < 900 && s.tide.phase !== want; i++) { for (const e of s.enemies) e.dead = true; s.player.hearts = s.player.maxHearts; while (s.phase === 'cards') a.card(0); a.fastForward(0.1); }
+      return s.tide.phase;
+    }, phase);
+    const apart = seen => {
+      assert.ok(seen.chip.l >= 0 && seen.chip.r <= width, '화면 안');
+      if (!seen.obj) return;
+      assert.ok(seen.obj.l >= seen.chip.r - 1 || seen.obj.t >= seen.chip.b - 1, `할 일 줄과 겹침 ${JSON.stringify(seen)}`);
+      assert.ok(seen.obj.l >= 0 && seen.obj.r <= width, `할 일 줄이 화면 안 ${JSON.stringify(seen.obj)}`);
+    };
     try {
       await page.evaluate(() => { const a = window.__afterlight; a.setCine(false); a.start({ seed: 7, firstNight: false, night: 'shore', step: 1, anyStep: true }); a.state.draft.start = false; });
       await page.waitForFunction(() => !document.querySelector('#tide-chip').hidden);
+      const high = await look();
+      assert.match(high.label, /^밀물 (2\d|30)초$/);
+      assert.equal(high.sail, true, '배에 탄 채 시작한다');
+      assert.ok(Math.abs(high.chip.l - high.bag.l) <= 4, `물때 칸 ${high.chip.l} · 가방 줄 ${high.bag.l}`);
+      assert.ok(high.chip.t >= high.bag.b - 1, '가방 줄 아래');
+      apart(high);
+      assert.equal(await until('low'), 'low');
+      await page.waitForFunction(() => /^썰물 \d+초$/.test(document.querySelector('#tide-chip').getAttribute('aria-label')), null, { timeout: 4000 });
       const low = await look();
-      assert.match(low.label, /^썰물 2\d초$/);
-      assert.ok(Math.abs(low.chip.l - low.bag.l) <= 4, `물때 칸 ${low.chip.l} · 가방 줄 ${low.bag.l}`);
-      assert.ok(low.chip.t >= low.bag.b - 1, '가방 줄 아래');
-      // 종이 울릴 때까지: 섬 밖에 세워 두면 "섬으로 올라가세요!"가 뜬다
-      const rang = await page.evaluate(async () => {
+      assert.equal(low.sail, false, '물이 빠지면 걷는다');
+      apart(low);
+      assert.equal(await until('warn'), 'warn');
+      await page.waitForFunction(() => /^곧 밀물 \d초$/.test(document.querySelector('#tide-chip').getAttribute('aria-label')), null, { timeout: 4000 });
+      apart(await look());
+      // 할 일 줄이 서 있을 때도 겹치지 않는다: 불가사리가 등대에 붙으면 줄이 뜬다
+      await page.evaluate(async () => {
         const a = window.__afterlight; const s = a.state;
-        for (let i = 0; i < 400 && s.tide.phase !== 'warn'; i++) { for (const e of s.enemies) e.dead = true; s.player.hearts = s.player.maxHearts; while (s.phase === 'cards') a.card(0); a.fastForward(0.1); }
-        const { onLand } = await import('/src/core/tideField.js');
-        const { x, y } = s.player;
-        for (let r = 0; r < 700 && onLand(s.player.x, s.player.y); r += 10) for (let k = 0; k < 12 && onLand(s.player.x, s.player.y); k++) Object.assign(s.player, { x: x + Math.cos(k / 2) * r, y: y + Math.sin(k / 2) * r });
-        return { phase: s.tide.phase, land: onLand(s.player.x, s.player.y) };
+        const { spawnEnemy } = await import('/src/core/enemies.js');
+        spawnEnemy(s, 'gnawer', s.lighthouse.x + 70, s.lighthouse.y + 40, { hp: 1e6, maxHp: 1e6 });
+        for (let i = 0; i < 60 && !s.enemies.some(e => e.kind === 'gnawer' && e.state === 'gnaw'); i++) { s.player.hearts = s.player.maxHearts; a.fastForward(0.1); }
       });
-      assert.deepEqual(rang, { phase: 'warn', land: false });
-      await page.waitForFunction(() => document.querySelector('#objective').textContent.trim() === '섬으로 올라가세요!', null, { timeout: 4000 });
+      await page.waitForFunction(() => document.querySelector('#objective').textContent.trim() === '불가사리부터 잡으세요!', null, { timeout: 4000 });
       await page.waitForTimeout(500);
-      const warn = await look();
-      assert.match(warn.label, /^곧 밀물 \d초$/);
-      assert.ok(warn.obj.l >= warn.chip.r - 1 || warn.obj.t >= warn.chip.b - 1, `할 일 줄과 겹침 ${JSON.stringify(warn)}`);
-      assert.ok(warn.obj.l >= 0 && warn.obj.r <= width, `할 일 줄이 화면 안 ${JSON.stringify(warn.obj)}`);
-      for (const b of [low, warn]) assert.ok(b.chip.l >= 0 && b.chip.r <= width, '화면 안');
+      const gnawed = await look();
+      assert.ok(gnawed.obj);
+      apart(gnawed);
       for (const kind of ['kingCrab', 'kingOcto', 'imugi']) {
         const on = await page.evaluate(async kind => {
           const a = window.__afterlight; const s = a.state;

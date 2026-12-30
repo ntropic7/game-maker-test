@@ -29,6 +29,8 @@ const TD_WASH = 0.3; // 물마루가 도는 동안 줄을 살피는 간격(초):
 const tdSwims = enemy => TD_SWIM.has(enemy.kind) || TD_SWIM.has(enemy.look);
 const tdSafe = enemy => TD_FLY.has(enemy.kind) || tdSwims(enemy) || enemy.look === 'clam' || enemy.phase === 'air'; // 조개는 바닥을 꽉 문다
 const tdDir = { x: 0, y: 0 };
+// 물이 다 차도 젖지 않을 자리에 서 있는가. 갯벌에 서 있으면 곧 배에 오르므로 그 사이 뒤에 선 사람을 물살에 놓치지 않는다
+const tdDry = state => !atSea(state) && tideHeight(state.player.x, state.player.y) >= 1 - TIDE.shallow;
 const tdEase = k => k * k * (3 - 2 * k);
 
 export function setupTide(state) {
@@ -119,10 +121,9 @@ function enterPhase(state, tide, phase) {
     bringJars(state, tide);
     castAway(state, SAIL.castaway.groups);
   }
-  if (phase === 'low') {
-    for (const shell of tide.shells) shell.open = false;
-    strandBoss(state);
-  }
+  // 조개는 물에 잠겨 있던 동안 다시 입을 다물었다(다 빠진 뒤에 닫으면 물이 빠지는 동안 연 조개를 한 번 더 열 수 있다)
+  if (phase === 'ebb') for (const shell of tide.shells) shell.open = false;
+  if (phase === 'low') strandBoss(state);
   emit(state, 'tidePhase', { phase, dur: tide.dur, n: tide.n });
 }
 
@@ -148,15 +149,17 @@ function sweep(state, tide, first) {
   let sx = 0;
   let sy = 0;
   for (const enemy of state.enemies) {
-    if (enemy.dead || enemy.practice || enemy.sweptN === tide.n || tdSafe(enemy) || !caught(enemy.x, enemy.y)) continue;
-    enemy.sweptN = tide.n;
+    if (enemy.dead || enemy.practice || enemy.sweptN === tide.n || tdSafe(enemy)) continue;
     if (enemy.midboss) {
-      if (!enemy.airborne && !enemy.sea) {
-        enemy.shellStaggerUntil = state.t + TIDE.boss;
-        emit(state, 'tideBoss', { x: enemy.x, y: enemy.y, id: enemy.id });
-      }
+      // 막 보스는 물마루를 뛰어넘어도 밀려드는 물에 내려앉으면 휘청인다(뛰는 때에 따라 틈이 생기고 말고 하지 않게)
+      if (enemy.airborne || enemy.sea || tideHeight(enemy.x, enemy.y) >= tide.level) continue;
+      enemy.sweptN = tide.n;
+      enemy.shellStaggerUntil = state.t + TIDE.boss;
+      emit(state, 'tideBoss', { x: enemy.x, y: enemy.y, id: enemy.id });
       continue;
     }
+    if (!caught(enemy.x, enemy.y)) continue;
+    enemy.sweptN = tide.n;
     // 물에 밀려 뭍 쪽으로 넘어진다(그림이 읽는 방향)
     towardLand(enemy.x, enemy.y, tdDir);
     if (enemy.elite || enemy.guest) {
@@ -184,7 +187,7 @@ function sweep(state, tide, first) {
     state.sail.surf = SAIL.surf;
     emit(state, 'tideRide', { x: player.x, y: player.y });
   }
-  if (tide.t < tide.washAt || atSea(state)) return;
+  if (tide.t < tide.washAt || !tdDry(state)) return;
   tide.washAt = tide.t + TD_WASH;
   const index = state.line.findIndex(villager => villager.named !== 'nuri' && !villager.joining && tideHeight(villager.x, villager.y) < tide.level - TIDE.shallow);
   if (index >= 0) dropFrom(state, index, 'tide');
@@ -199,10 +202,10 @@ function wadeAll(state, tide) {
   }
 }
 
-// 물속에 오래 서 있으면 줄 끝 사람부터 떠내려간다(다시 닿으면 돌아온다)
+// 나는 섬에 올랐는데 줄 끝이 물속에 있으면 끝 사람부터 떠내려간다(다시 닿으면 돌아온다)
 function washLine(state, tide, dt) {
   const tail = state.line[state.line.length - 1];
-  if (atSea(state) || !tail || tail.named === 'nuri' || !wetAt(state, tail.x, tail.y)) {
+  if (!tail || tail.named === 'nuri' || !tdDry(state) || !wetAt(state, tail.x, tail.y)) {
     tide.soak = 0;
     return;
   }

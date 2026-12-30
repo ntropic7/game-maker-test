@@ -186,8 +186,9 @@ export function say(state, named, text, duration = 1.6, at = null) {
 }
 
 // index번째 주민부터 꼬리까지 떨어뜨린다(매듭 카드면 그 한 명만).
+// v0.34 배에 앉은 사람은 떨어지지 않는다: 바다에서 지킬 것은 내 하트와 배의 빠르기다(갈매기만 한 명씩 낚아챈다, enemies.js)
 export function dropFrom(state, index, cause) {
-  if (index < 0 || index >= state.line.length) return 0;
+  if (index < 0 || index >= state.line.length || atSea(state)) return 0;
   const knot = state.cards.owned.knot > 0;
   const removed = knot ? state.line.splice(index, 1) : state.line.splice(index);
   const time = recoverTime(state);
