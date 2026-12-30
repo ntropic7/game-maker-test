@@ -381,12 +381,12 @@ export function seaHud(state) {
   let k = Math.min(1, route.step * per);
   if (route.phase === 'leg') k += Math.min(1, route.t / VOYAGE_LEGS[route.leg].dur) * per;
   if (route.phase === 'boss' || route.phase === 'end') k = 1;
-  const elites = state.enemies.filter(foe => !foe.dead && foe.elite && !foe.cracked).map(foe => ({ id: foe.id, kind: foe.kind, hp: Math.max(0, Math.min(1, (foe.hp - foe.hull) / (foe.maxHp - foe.hull))) }));
   const boss = mb && !mb.dead ? { name: mb.name, hp: Math.max(0, Math.min(1, mb.hp / mb.maxHp)), phase2: Boolean(mb.phase2), kind: mb.kind } : null;
   const ab = state.actBoss;
   const owner = director.actBossRef;
   return {
-    midboss: boss, elites, wave: null, threats: { gnawers: 0, owls: 0 }, bossDue: state.night.timeline.bossArrive, marks: [],
+    midboss: boss, elites: [], wave: null, // 기함의 체력은 배 아래 막대로 보인다(render/voyageFx.js)
+    threats: { gnawers: 0, owls: 0 }, bossDue: state.night.timeline.bossArrive, marks: [],
     act: { n: route.act, name: route.leg ? VOYAGE_LEGS[route.leg].name : null, t: Math.max(0, state.t - state.actAt) }, actBreak: null,
     actBoss: ab && owner ? { kind: ab.kind, look: owner.look || 1, hp: Math.max(0, Math.round(owner.hp)), maxHp: Math.round(owner.maxHp), shell: null, cagesLeft: 0, enraged: Boolean(ab.enraged) } : null,
     night: { id: state.night.id, name: state.night.name, act: route.act, acts: VOYAGE_ROUTE.length, actProgress: k, bossAlive: route.phase === 'boss' }, infusion: null,

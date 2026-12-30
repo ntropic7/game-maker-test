@@ -4391,7 +4391,7 @@ for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
       await page.click(`[data-card="${cards[1].id}"]`);
       await page.waitForFunction(() => window.__afterlight.state.embers.powers.length === 1, null, { timeout: 5000 });
       assert.deepEqual(await page.evaluate(() => window.__afterlight.state.embers.powers), [cards[1].id.replace('ember:', '')]);
-      await page.waitForFunction(() => /^돛단배, 구출 \d+명, 110명이면 판옥선$/.test(document.querySelector('#ship-pill').getAttribute('aria-label')), null, { timeout: 4000 });
+      await page.waitForFunction(() => /^돛단배, 구출 \d+명, 120명이면 판옥선$/.test(document.querySelector('#ship-pill').getAttribute('aria-label')), null, { timeout: 4000 });
 
       // 장비를 다섯까지 달아도 위쪽 무기 줄이 화면 밖으로 나가지 않는다
       const strip = await page.evaluate(async () => {
@@ -4406,6 +4406,17 @@ for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
       await page.waitForTimeout(200);
       const full = await layout('장비 다섯');
       assert.ok(!full['#bag-strip'].missing && full['#bag-strip'].x + full['#bag-strip'].w <= width - 6, `무기 줄 ${JSON.stringify(full['#bag-strip'])}`);
+      // 해적 기함이 나와도 그 줄에 체력 칸을 더하지 않는다: 자리가 없어 화면 밖으로 밀렸다. 기함의 체력은 배 아래 막대로 보인다
+      const flag = await page.evaluate(async () => {
+        const a = window.__afterlight; const s = a.state;
+        const { voySpawn } = await import('/src/core/voyage.js');
+        const foe = voySpawn(s, 'flagship', s.player.x, s.player.y - 260, { elite: true, side: 1 });
+        foe.hp = foe.hull + (foe.maxHp - foe.hull) * 0.6;
+        a.fastForward(1 / 30);
+        a.render();
+        return { on: s.enemies.includes(foe) && !foe.cracked, chip: !document.querySelector('#elites').hidden };
+      });
+      assert.deepEqual(flag, { on: true, chip: false });
 
       // 보스 셋: 다 자란 배로 만난다. 보스의 체력 줄이 떠도 배 표시 · 뱃길과 겹치지 않는다
       for (const [i, kind] of ['kingCrab', 'kingOcto', 'imugi'].entries()) {

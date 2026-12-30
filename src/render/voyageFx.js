@@ -860,16 +860,17 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const list = hands.map(h => at(...h)).sort((a, b) => a[1] - b[1]);
       list.forEach(([cx, cy], i) => sprites.draw(ctx, 'crab', cx, cy, { time: clock * (foe.cracked ? 2.2 : 0.8) + seed * 0.3 + i * 0.4, scale: 0.46, air: true, flip: (seed + i) % 2 === 1 }));
     }
-    // 큰 배는 얼마나 더 때려야 금이 가는지 막대로 보인다
-    if (!foe.cracked && !foe.ghost && foe.radius >= 40 && foe.hp < foe.maxHp && foe.kind !== 'flagship') {
-      const left = clamp((foe.hp - foe.hull) / (foe.maxHp - foe.hull), 0, 1);
-      const w = foe.radius * 1.5;
-      ctx.fillStyle = 'rgba(16,8,20,0.8)';
-      ctx.fillRect(x - w / 2 - 1.5, y + foe.radius + 13, w + 3, 7);
-      ctx.fillStyle = '#ff5a4a';
-      ctx.fillRect(x - w / 2, y + foe.radius + 14.5, w * left, 4);
-    }
+    // 큰 배는 얼마나 더 때려야 금이 가는지 막대로 보인다(기함의 막대는 drawTop)
+    if (foe.radius >= 40 && foe.kind !== 'flagship') hullBar(foe, x, y + foe.radius + 14.5, foe.radius * 1.5, 4);
     return true;
+  }
+  function hullBar(foe, x, y, w, h) {
+    if (foe.dead || foe.cracked || foe.ghost || foe.hp >= foe.maxHp) return;
+    const edge = h > 5 ? 2.5 : 1.5;
+    ctx.fillStyle = 'rgba(16,8,20,0.8)';
+    ctx.fillRect(x - w / 2 - edge, y - edge, w + edge * 2, h + edge * 2);
+    ctx.fillStyle = '#ff5a4a';
+    ctx.fillRect(x - w / 2, y, w * clamp((foe.hp - foe.hull) / (foe.maxHp - foe.hull), 0, 1), h);
   }
   function drawCargo(foe, x, y, s) {
     // 짐을 묶어 둔 뗏목: 상자가 실려 있다
@@ -1129,8 +1130,14 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     ctx.globalAlpha = 1;
   }
-  // 이어 부순 수: 부순 자리 위로 크게 떠오른다
-  function drawTop() {
+  // 맨 위: 기함의 체력과 이어 부순 수
+  function drawTop(state) {
+    // 기함의 막대는 굵게, 폭발에 가리지 않게. 위쪽 줄에는 장비를 다섯 달면 체력 칸을 둘 자리가 없다
+    for (const foe of state.enemies) {
+      if (foe.kind !== 'flagship' || !isOnScreen(camera, foe.x, foe.y, 60)) continue;
+      hullBar(foe, clamp(foe.x, camera.x - camera.viewW / 2 + 72, camera.x + camera.viewW / 2 - 72), foe.y + foe.radius + 22, 120, 8);
+    }
+    // 이어 부순 수는 부순 자리 위로 크게 떠오른다
     for (const w of words) {
       const k = w.t / 0.95;
       const s = (w.t < 0.1 ? 0.5 + (w.t / 0.1) * 0.75 : 1.25 - Math.min(0.25, (w.t - 0.1) * 1.6)) * Math.min(1.5, 0.86 + w.n * 0.07);
