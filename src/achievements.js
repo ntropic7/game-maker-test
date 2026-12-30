@@ -14,8 +14,8 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'firstEvo', name: '첫 진화', line: '무기를 처음으로 진화시키기', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length + (s.fusions || []).length > 0 },
   { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명 구출하기', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
-  // v0.28 한 판에 네댓 번 진화하는 규칙이 되어 다섯으로 올렸다(이미 받은 저장은 그대로)
-  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 5번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 5 },
+  // v0.36 한 판에 진화할 수 있는 수가 둘에서 시작한다(대장간에서 늘린다): 한 번이라도 늘려야 닿는다
+  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 3 },
   { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },

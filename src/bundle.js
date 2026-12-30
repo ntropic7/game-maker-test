@@ -77357,8 +77357,8 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'firstEvo', name: '첫 진화', line: '무기를 처음으로 진화시키기', reward: { gift: 'oil' }, check: s => (s.evolutions || []).length + (s.fusions || []).length > 0 },
   { id: 'rescue80', name: '구조대장', line: '한 판에 주민 80명 구출하기', reward: { gift: 'bell' }, check: s => s.banked >= 80 },
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
-  // v0.28 한 판에 네댓 번 진화하는 규칙이 되어 다섯으로 올렸다(이미 받은 저장은 그대로)
-  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 5번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 5 },
+  // v0.36 한 판에 진화할 수 있는 수가 둘에서 시작한다(대장간에서 늘린다): 한 번이라도 늘려야 닿는다
+  { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 3 },
   { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
@@ -83275,8 +83275,10 @@ function uiKitWindow(offer) {
   return offer.some(card => card.gold) ? 'gold' : 'level';
 }
 const UI_KIT_TITLE = { start: '무기를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
-function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false }) {
+// evo = kitHud().evo { used, max }: 한 판에 진화할 수 있는 수가 정해져 있으면 몇 번째를 고르는 중인지 제목 옆에 적는다
+function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false, evo = null }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
+  if (mode === 'fuse' && evo && evo.max) order += `<small class="kc-count" aria-label="${uiEsc(`이번 판 진화 ${evo.max}번 가운데 ${evo.used + 1}번째`)}">${evo.used + 1}/${evo.max}</small>`;
   return `<div class="cards-head kc-head${reroll ? ' side' : ''}"><p class="kc-title">${uiGx(title)}${order}</p>${reroll}${later ? '<button class="kc-later" id="kc-later" type="button">나중에</button>' : ''}</div>
     <div class="kc-list count-${offer.length}">${offer.map(uiKitCard).join('')}</div>`;
 }
@@ -83344,7 +83346,8 @@ const uiKbStars = star => (star ? `<span class="kb-stars" role="img" aria-label=
 const uiKbTileName = item => {
   if (!item.fused || !item.el) return uiEsc(item.name);
   const { pre } = KIT_ELEMENT_BY_ID[item.el];
-  const { name } = KIT_EVOLVED[item.id];
+  const { name, names } = KIT_EVOLVED[item.id];
+  if (names && names[item.el]) return `<span class="kb-main${names[item.el].length > 5 ? ' long' : ''}">${uiEsc(names[item.el])}</span>`; // 뇌룡처럼 제 이름이 따로 있는 짝
   return `<span class="kb-pre">${uiEsc(pre)}</span> <span class="kb-main${name.length > 5 ? ' long' : ''}">${uiEsc(name)}</span>`;
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
@@ -83380,7 +83383,7 @@ function uiKbTile(item) {
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
       <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}<small class="bag-count">${list.length}/${slots}</small></h3>
+const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
     <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
 function uiKitBagView(hud) {
   const items = hud.items;
@@ -83389,7 +83392,9 @@ function uiKitBagView(hud) {
   const trial = items.trial && items.weapons.some(item => item.id === items.trial.id) ? 1 : 0;
   const gifts = items.gifts || [];
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial)}
+  const { evo } = items;
+  const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
+  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
     ${uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
@@ -88225,7 +88230,7 @@ function createUI(root, handlers) {
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
     if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
-    else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse' });
+    else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse', evo: uiKitOn(lastHud && lastHud.items) ? lastHud.items.evo : null });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
       ${teach ? `<p class="cards-sub teach-sub" id="cards-teach"><span class="cs-tower" aria-hidden="true">${icon('mote')}</span>${uiEsc(uiV22Text('tutorial.card'))}</p>` : ''}
       <div class="card-list count-${offer.length}">${offer.map((card, i) => uiCardMarkup(card, i, ctx)).join('')}</div>`;

@@ -7,7 +7,7 @@ import { EMBER_BY_ID } from '../core/embers.js';
 import { kaHas } from '../render/kitArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { cdxPicture } from '../render/codexArt.js';
-import { uiCount, uiEsc, uiIsLegend, uiShardIcon, uiStarClass } from './bag.js';
+import { uiCount, uiEsc, uiFill, uiIsLegend, uiShardIcon, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
 import { uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
 
@@ -23,7 +23,8 @@ const uiKbStars = star => (star ? `<span class="kb-stars" role="img" aria-label=
 const uiKbTileName = item => {
   if (!item.fused || !item.el) return uiEsc(item.name);
   const { pre } = KIT_ELEMENT_BY_ID[item.el];
-  const { name } = KIT_EVOLVED[item.id];
+  const { name, names } = KIT_EVOLVED[item.id];
+  if (names && names[item.el]) return `<span class="kb-main${names[item.el].length > 5 ? ' long' : ''}">${uiEsc(names[item.el])}</span>`; // 뇌룡처럼 제 이름이 따로 있는 짝
   return `<span class="kb-pre">${uiEsc(pre)}</span> <span class="kb-main${name.length > 5 ? ' long' : ''}">${uiEsc(name)}</span>`;
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
@@ -59,7 +60,7 @@ function uiKbTile(item) {
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
       <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}<small class="bag-count">${list.length}/${slots}</small></h3>
+const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
     <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
 export function uiKitBagView(hud) {
   const items = hud.items;
@@ -68,7 +69,9 @@ export function uiKitBagView(hud) {
   const trial = items.trial && items.weapons.some(item => item.id === items.trial.id) ? 1 : 0;
   const gifts = items.gifts || [];
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial)}
+  const { evo } = items;
+  const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
+  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
     ${uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
