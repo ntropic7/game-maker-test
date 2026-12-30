@@ -828,13 +828,13 @@ export const CHAR_STEP = Object.freeze({
     const evo = evoSpec(state, 'anvil');
     if (item.hit === 0 && state.t >= item.at) {
       item.hit = 1;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'anvil', { push: evo.push, stun: evo.stun, toss: evo.toss });
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'anvil', { push: evo.push, stun: evo.stun, toss: evo.toss, boss: evo.boss });
       castHit(state, item, item.x, item.y, item.r, hits, { power: 1.7 });
     }
     // 한 번 더 퉁 튀면서 먼지가 크게 퍼진다
     if (item.hit === 1 && state.t >= item.at + evo.second) {
       item.hit = 2;
-      const hits = castArea(state, item.x, item.y, item.r2, item.r2 * 0.86, item.damage2, 'anvil', { push: evo.push * 0.8 });
+      const hits = castArea(state, item.x, item.y, item.r2, item.r2 * 0.86, item.damage2, 'anvil', { push: evo.push * 0.8, boss: evo.boss });
       castHit(state, item, item.x, item.y, item.r2, hits, { power: 1, second: true });
     }
     return state.t > item.at + evo.second + 0.5;

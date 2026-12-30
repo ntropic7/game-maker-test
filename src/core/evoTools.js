@@ -317,7 +317,7 @@ export const EVO_STEP = Object.freeze({
       item.vx = (item.x - px) / dt;
       item.vy = (item.y - py) / dt;
     }
-    tlSweepHits(state, item, item.r, item.damage, 'boomerang', 0, 9, evo.push);
+    tlSweepHits(state, item, item.r, item.damage, 'boomerang', 0, 9, evo.push, evo.boss);
     return false;
   },
   vent(state, tools, item) {

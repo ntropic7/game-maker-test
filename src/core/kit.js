@@ -19,19 +19,20 @@ export const TOOL_SPEC = Object.freeze({
   // 수호진: 발밑의 진이 tick초마다 한 번씩 크게 울린다. 안에 든 적은 다치고 조금 느려진다
   coil: Object.freeze({ damage: [19, 26, 33, 43, 52], radius: [80, 90, 102, 114, 130], tick: 0.8, push: 46, slow: 0.86 }),
   // 파동: 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고(half → half × grow) 닿은 적을 밀어낸다
-  spray: Object.freeze({ damage: [30, 38, 46, 56, 70], count: [1, 1, 2, 2, 3], every: [1.35, 1.3, 1.3, 1.25, 1.15], range: [240, 255, 272, 295, 320], half: [40, 44, 48, 54, 62], grow: 1.5, speed: 440, gap: 0.16, fan: 0.26, push: 200, look: 270 }),
+  spray: Object.freeze({ damage: [13, 17, 20, 24, 30], count: [1, 1, 2, 2, 3], every: [1.35, 1.3, 1.3, 1.25, 1.15], range: [240, 255, 272, 295, 320], half: [40, 44, 48, 54, 62], grow: 1.5, speed: 440, gap: 0.16, fan: 0.26, push: 200, look: 270 }),
   // 톱날: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
-  top: Object.freeze({ damage: [40, 49, 60, 74, 92], count: [1, 2, 2, 3, 4], speed: [300, 315, 330, 345, 360], r: 21, again: 0.3, plough: 0.24, seek: 0.3, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
+  top: Object.freeze({ damage: [74, 78, 84, 92, 110], count: [1, 2, 2, 3, 4], speed: [300, 315, 330, 345, 360], r: 21, again: 0.3, plough: 0.24, seek: 0.3, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
   // 수리검: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
   boomerang: Object.freeze({ damage: [22, 27, 33, 41, 52], count: [1, 1, 2, 2, 3], every: [1.9, 1.8, 1.8, 1.6, 1.5], far: [210, 225, 240, 255, 275], r: [15, 16, 17, 19, 22], speed: 330, look: 320, again: 0.3, knock: 4 }),
   // 칼바퀴: 걷는 쪽으로 굴러가며 모두 뚫는다
-  hoop: Object.freeze({ damage: [36, 45, 51, 60, 73], count: [1, 1, 2, 2, 3], every: [1.7, 1.6, 1.65, 1.6, 1.55], r: [26, 30, 32, 36, 42], life: [1.4, 1.5, 1.6, 1.8, 2], speed: 265, fan: 0.42, push: 150 }),
+  hoop: Object.freeze({ damage: [84, 88, 92, 95, 98], count: [1, 1, 2, 2, 3], every: [1.7, 1.6, 1.65, 1.6, 1.55], r: [26, 30, 32, 36, 42], life: [1.4, 1.5, 1.6, 1.8, 2], speed: 265, fan: 0.42, push: 150 }),
   // 철퇴: 줄에 매달려 끌려온다. 빨리 휘두를수록 아프다. 줄에 닿은 적도 chain배로 다친다
-  flail: Object.freeze({ damage: [98, 127, 164, 211, 273], len: [104, 114, 124, 136, 150], r: [22, 25, 28, 32, 38], again: 0.28, slowAt: 80, fastAt: 330, minScale: 0.55, maxScale: 1.6, push: 190, chain: 0.4, chainR: 9 }),
+  // v0.36 줄은 거의 길어지지 않는다: 단계마다 길어지면 공이 떼 바깥을 돌아 5단계가 4단계보다 약했다(재는 틀). 대신 공이 커진다
+  flail: Object.freeze({ damage: [60, 72, 84, 100, 125], len: [96, 98, 100, 102, 104], r: [22, 26, 30, 36, 44], again: 0.28, slowAt: 80, fastAt: 330, minScale: 0.55, maxScale: 1.6, push: 190, chain: 0.4, chainR: 9 }),
   // 포효: 울부짖을 때마다 소리가 퍼지며 밀어낸다. 3단계부터 두 번 울린다
   gong: Object.freeze({ damage: [21, 27, 33, 42, 54], radius: [118, 132, 146, 164, 188], every: [2.7, 2.6, 2.5, 2.3, 2.1], rings: [1, 1, 2, 2, 2], speed: 400, second: 0.32, secondScale: 0.6, band: 22, push: 290 }),
   // 중력구: 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레(pop × pull배)의 적을 hold초 동안 끌어당긴 뒤 터진다
-  bubble: Object.freeze({ damage: [26, 30, 35, 41, 49], count: [1, 2, 2, 3, 3], every: [1.9, 1.85, 1.7, 1.65, 1.5], r: [17, 19, 21, 23, 26], pop: [54, 58, 62, 67, 73], speed: 190, life: 2.2, look: 330, turn: 3.2, hold: 0.5, pull: 1.6, force: 260, push: 150 }),
+  bubble: Object.freeze({ damage: [22, 23, 25, 28, 31], count: [1, 2, 2, 3, 3], every: [1.9, 1.85, 1.7, 1.65, 1.5], r: [17, 19, 21, 23, 26], pop: [54, 58, 62, 67, 73], speed: 190, life: 2.2, look: 330, turn: 3.2, hold: 0.5, pull: 1.6, force: 260, push: 150 }),
   // 지뢰: 걸을 때 발밑에 놓는다
   landmine: Object.freeze({ damage: [30, 38, 48, 61, 78], radius: [60, 68, 76, 86, 98], every: [1.35, 1.25, 1.15, 1.05, 0.95], max: [6, 8, 10, 12, 14], arm: 0.4, trigger: 24, spacing: 34, push: 130, walk: 60 }),
   // ── v0.31 캐릭터마다 따로 나오는 무기(charTools.js) ──
@@ -42,7 +43,7 @@ export const TOOL_SPEC = Object.freeze({
   // 핑퐁(피오): 공이 적에서 적으로 튕긴다. 곁에 다른 적이 없으면 내게 돌아왔다가 다시 간다
   pong: Object.freeze({ damage: [60, 64, 69, 75, 84], balls: [1, 1, 2, 2, 3], bounces: [7, 9, 9, 11, 13], every: [1.35, 1.3, 1.3, 1.2, 1.1], speed: 500, r: 11, look: 320, hop: 200, push: 110, boss: 0.45 }),
   // 분신(피오): 뒤를 따라다니면서 저마다 가까운 적을 쏜다
-  twin: Object.freeze({ count: [1, 1, 2, 2, 3], damage: [50, 56, 58, 64, 72], fire: [0.46, 0.4, 0.4, 0.34, 0.28], pierce: [1, 1, 1, 2, 2], far: 60, range: 230, speed: 480, r: 7, boss: 0.45 }),
+  twin: Object.freeze({ count: [1, 1, 2, 2, 3], damage: [80, 84, 86, 90, 96], fire: [0.46, 0.4, 0.4, 0.34, 0.28], pierce: [1, 1, 1, 2, 2], far: 60, range: 230, speed: 480, r: 7, boss: 0.45 }),
   // 실(다올): 지나간 길이 곧 무기다. damage는 초당. fresh초 만에 다시 닿으면 touch배 한 방, 닿아 있는 동안은 tick초마다 조금씩
   silk: Object.freeze({ damage: [34, 48, 62, 78, 96], tick: 0.3, fresh: 0.9, touch: 2.4, push: 70 }),
   // 장판(다올): 적이 모인 곳에 저절로 깔린다. damage는 초당, land = 깔리는 순간의 배수
@@ -72,27 +73,27 @@ export const ELEMENT_SPEC = Object.freeze({
   flame: Object.freeze({
     solo: Object.freeze({ every: [2.3, 2.1, 1.8], r: [48, 56, 66], life: [2.4, 2.8, 3.2], hit: 0.55, range: 300 }), // hit = 초당
     // 몸에 불이 붙어 타고(dps), 쓰러지면 r만큼 터지며 옆 적에게 옮는다(heat = 받은 피해의 몫. 그 적 체력의 full배까지. depth번까지 이어진다)
-    fuse: Object.freeze({ again: 0.3, time: 2.2, dps: 0.35, boss: 0.7, heat: 0.4, full: 1.2, r: 64, most: 5, depth: 3, queue: 26 }),
+    fuse: Object.freeze({ again: 0.3, time: 2.2, dps: 0.32, boss: 0.7, heat: 0.36, full: 1.2, r: 64, most: 5, depth: 3, queue: 26 }),
   }),
   frost: Object.freeze({
     solo: Object.freeze({ every: [3, 2.7, 2.3], r: [92, 112, 134], slow: [1.8, 2.2, 2.6], freeze: [0, 0, 0.9], hit: 1.4 }),
     // 닿자마자 freeze초 동안 통째로 언다. 언 적은 다음 한 방에 shatter배로 맞고 깨지며, 파편이 r 안의 적 shards마리에게 튀어 그 적도 언다
-    fuse: Object.freeze({ again: 0.2, slowTime: 2, freeze: 1.1, gap: 2.2, shatter: 1.6, boss: 0.5, shard: 0.3, shards: 4, r: 74 }),
+    fuse: Object.freeze({ again: 0.2, slowTime: 2, freeze: 1.1, gap: 2.2, shatter: 1.75, boss: 0.4, shard: 0.44, shards: 5, r: 78 }),
   }),
   venom: Object.freeze({
     solo: Object.freeze({ every: [0.62, 0.54, 0.46], r: [32, 38, 45], life: [2.6, 3.1, 3.6], hit: 0.5, cap: 12 }), // hit = 초당
     // 맞을수록 깊이 중독되고(base + per × 겹), 쓰러진 자리에 life초 동안 독구름이 남는다. rot = 쓰러진 적 체력의 몫이 구름의 힘이 된다. 보스에게 가장 세다(boss)
-    fuse: Object.freeze({ again: 0.2, time: 4, base: 0.3, per: 0.06, max: 6, boss: 1, cloud: 0.5, rot: 0.3, r: 62, grow: 1.7, life: 2.6, clouds: 6, most: 6 }),
+    fuse: Object.freeze({ again: 0.2, time: 4, base: 0.26, per: 0.06, max: 6, boss: 1.1, cloud: 0.5, rot: 0.3, r: 62, grow: 1.7, life: 2.6, clouds: 6, most: 6 }),
   }),
   gust: Object.freeze({
     solo: Object.freeze({ count: [1, 1, 2], r: [70, 86, 100], pull: [120, 140, 165], hit: 0.1, tick: 0.4, speed: 78, look: 260 }),
     // 맞은 적이 push만큼 날아가며 적 crash마리까지 들이받는다. 받힌 적도 depth번까지 이어서 날아간다
-    fuse: Object.freeze({ again: 0.3, boss: 0.6, share: 0.45, push: 1000, daze: 0.42, toss: 22, max: 26, crash: 3, depth: 1, self: 0.35 }),
+    fuse: Object.freeze({ again: 0.3, boss: 0.45, share: 1, push: 1000, daze: 0.42, toss: 22, max: 26, crash: 3, depth: 1, self: 0.55 }),
   }),
   blast: Object.freeze({
     solo: Object.freeze({ every: [2.1, 1.9, 1.6], r: [52, 60, 70], count: [1, 1, 2], hit: 0.85, range: 290, flight: 0.45 }),
     // 맞은 자리 spots곳이 delay초 뒤 터진다. 그 폭발에 쓰러진 적도 depth번까지 이어서 터진다(next = 받은 피해의 몫)
-    fuse: Object.freeze({ again: 0.25, every: 0.3, delay: 0.32, spots: 3, r: 82, push: 260, most: 7, share: 0.8, next: 0.7, depth: 3 }),
+    fuse: Object.freeze({ again: 0.25, every: 0.3, delay: 0.32, spots: 3, r: 82, push: 260, most: 7, share: 0.66, next: 0.66, depth: 3 }),
   }),
 });
 
@@ -108,7 +109,11 @@ export const KIT_BUILD_WALK = 1.6;
 // 도담의 무기는 모두 땅에 서 있어서 몸 가까이를 지키는 것이 망치뿐이다(봇 100판: 맞은 것의 일곱에 다섯이 달라붙은 나방)
 export const KIT_HAMMER = Object.freeze({ trigger: 40, radius: 58, knock: 230, cooldown: 0.4 });
 // v0.31 캐릭터가 처음부터 드는 무기(탄환 · 포탑)는 단계가 오를수록 한 발도 세진다: 5단계에도 주운 무기의 삼 분의 일이라 다섯 번 올릴 까닭이 없었다
-const KIT_SIGN = Object.freeze({ split: Object.freeze([1, 1.1, 1.25, 1.5, 1.85]), turret: Object.freeze([1.3, 1.5, 1.8, 2.2, 2.7]) });
+// v0.36 토템 · 철갑병은 단계가 올라도 큰 적에게는 늘 같은 세기였다(재는 틀: 1단계 91 · 5단계 96). 운석은 3단계에 갑자기 세 배가 됐다
+const KIT_SIGN = Object.freeze({
+  split: Object.freeze([2, 2, 2.05, 2.2, 2.5]), turret: Object.freeze([2.6, 2.6, 2.7, 2.9, 3.4]),
+  totem: Object.freeze([0.6, 0.75, 1, 1.25, 1.6]), scarecrow: Object.freeze([0.7, 0.85, 1, 1.2, 1.6]), meteor: Object.freeze([1, 1, 0.8, 0.8, 0.85]),
+});
 const kitTuned = (id, values) => values.map((value, i) => Math.round(value * (KIT_TUNE[id] || 1) * (KIT_SIGN[id] ? KIT_SIGN[id][i] : 1) * 10) / 10);
 export const KIT_SPLIT_PIERCE = Object.freeze([0, 0, 1, 1, 2]); // 탄환 · 포탑 단계별 꿰뚫기(v0.28 판만)
 // 반딧불은 첫 무기로 골라도 할 일을 하게 1단계부터 넷, 한 번씩 꿰뚫는다(v0.28 판만. 나머지 수치는 PIO_WEAPONS.firefly)
@@ -123,55 +128,55 @@ export const EVO_SPEC = Object.freeze({
   // 용: 떼 사이를 누비고 다닌다. seg = 몸 마디 수, step = 마디 사이 틱, every초마다 breath초 동안 숨결을 뿜는다
   coil: Object.freeze({ seg: 13, step: 4, speed: 340, turn: 3.7, look: 270, leash: 310, r: 28, again: 0.32, hit: 0.6, every: 2.8, breath: 0.95, range: 262, half: 0.36, tick: 0.15, breathHit: 0.38 }),
   // 해일: 내 뒤(back)에서 일어나 떼를 쓸고 간다. 앞줄은 가운데가 앞서고 끝은 lag만큼 뒤처진다. carry = 물결에 실려 가는 몫, crests = 물마루 수
-  spray: Object.freeze({ every: 3, look: 300, back: 170, run: 860, speed: 600, half: 165, lag: 58, band: 46, crests: 2, gap: 130, carry: 0.5, push: 420, toss: 26, hit: 2, hit2: 1.3, boss: 1.3 }),
+  spray: Object.freeze({ every: 3, look: 300, back: 170, run: 860, speed: 600, half: 165, lag: 58, band: 46, crests: 2, gap: 130, carry: 0.5, push: 420, toss: 26, hit: 2, hit2: 1.3, boss: 1.5 }),
   // 태풍: 떼를 쫓아다니며 pull 안을 빨아들이고, core에 든 적을 띄워 돌린다
   top: Object.freeze({ speed: 170, look: 350, core: 78, pull: 185, force: 190, spin: 230, tick: 0.25, hit: 0.24, toss: 66, boss: 2.2 }),
   // 월광: 커다란 초승달 칼날 하나가 far까지 갔다가 돌아온다
-  boomerang: Object.freeze({ every: 1.85, look: 340, r: 74, far: 430, out: 0.6, hit: 1.6, push: 200 }),
+  boomerang: Object.freeze({ every: 1.85, look: 340, r: 74, far: 430, out: 0.6, hit: 1.6, push: 200, boss: 1.6 }),
   // 천검: 칼 swords자루가 내 둘레에서 min ↔ max로 커졌다 작아진다. 가장 커진 순간 thrust만큼 사방으로 뻗는다
-  hoop: Object.freeze({ swords: 12, min: 62, max: 172, breath: 2.4, band: 26, again: 0.42, hit: 0.6, push: 230, spin: 3.2, thrust: 116, thrustFor: 0.24, thrustHit: 1.6, boss: 1.3 }),
+  hoop: Object.freeze({ swords: 12, min: 62, max: 172, breath: 2.4, band: 26, again: 0.42, hit: 0.6, push: 230, spin: 3.2, thrust: 116, thrustFor: 0.24, thrustHit: 1.6, boss: 1.8 }),
   // 천벌: 하늘에서 거대한 망치가 떨어진다. 잡은 적은 빛을 bonus배로 떨어뜨린다. second초 뒤 땅울림(r2 · hit2)이 한 번 더
   flail: Object.freeze({ every: 1.9, look: 230, r: 130, windup: 0.46, stun: 0.5, push: 320, hit: 0.9, toss: 48, bonus: 2, second: 0.16, r2: 200, hit2: 0.35, boss: 1.6 }),
   // 백호: 울부짖는 소리에 화면 안의 적이 모두 멈추고(stun), 큰 발톱 claws번이 떼를 할퀸다
   gong: Object.freeze({ every: 3.3, windup: 0.42, radius: 430, speed: 760, stun: 0.75, push: 240, hit: 1.1, claws: 3, clawLook: 330, clawAt: 0.22, clawGap: 0.17, clawR: 98, clawHit: 2.6, boss: 1.5 }),
   // 블랙홀: grow초 동안 벌어져 hold초 동안 pull 안을 삼키다가 크게 터진다
-  bubble: Object.freeze({ every: 3, look: 310, grow: 0.28, hold: 1.4, core: 50, pull: 185, force: 260, spin: 180, tick: 0.25, tickHit: 0.6, r: 165, hit: 6, push: 340, toss: 58, stun: 0.3, boss: 1.4 }),
+  bubble: Object.freeze({ every: 3, look: 310, grow: 0.28, hold: 1.4, core: 50, pull: 185, force: 260, spin: 180, tick: 0.25, tickHit: 0.6, r: 165, hit: 6, push: 340, toss: 58, stun: 0.3, boss: 2 }),
   // 화산: 걷는 길에 생긴다. 적이 near 안에 오거나 hold초가 지나면 터지고, 용암 bombs개가 떨어진다
   landmine: Object.freeze({ every: 2.2, max: 4, near: 100, arm: 0.5, hold: 4, r: 108, hit: 2.4, push: 260, toss: 58, bombs: 9, span: 1, from: 62, to: 184, bombR: 50, bombHit: 0.95, spacing: 90 }),
   // 신기전: 불화살 count발이 솟았다가(rise초) 떼 spots곳 위로 쏟아진다
-  firefly: Object.freeze({ every: 1.7, count: 14, look: 350, rise: 0.62, gap: 0.04, high: 200, r: 56, spread: 104, spots: 3, push: 110, hit: 0.5, boss: 2.2 }),
+  firefly: Object.freeze({ every: 1.7, count: 14, look: 350, rise: 0.62, gap: 0.04, high: 200, r: 56, spread: 104, spots: 3, push: 110, hit: 0.5, boss: 1.6 }),
   // 행성: 커다란 행성 둘이 내 둘레를 돌며 밀어 버린다
   orbit: Object.freeze({ far: 142, r: 42, spin: 2.4, again: 0.42, push: 360, hit: 2.2 }),
   // 혜성: from만큼 먼 하늘에서 비스듬히 떨어진다. 땅에 가까운 low부터는 지나는 적도 치고, 떨어진 자리가 크게 터진 뒤 불길 burns곳이 남는다
   meteor: Object.freeze({ every: 2.8, look: 290, from: 620, speed: 980, r: 46, low: 250, push: 280, hit: 1.6, boom: 156, boomHit: 3.6, toss: 60, stun: 0.3, burns: 5, burn: 1.9, burnR: 52, tick: 0.3, burnHit: 0.3, boss: 1.4 }),
   // ── 캐릭터 무기 ──
   // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다
-  split: Object.freeze({ every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 1.5 }),
+  split: Object.freeze({ every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 0.65 }),
   // 초신성: 빛을 charge초 빨아들였다가 r만큼 터진다. 빛살 rays가닥이 rayLen까지 뻗는다
-  scatter: Object.freeze({ every: 2.1, look: 270, charge: 0.42, r: 225, push: 420, stun: 0.35, toss: 44, hit: 3.2, rays: 10, rayLen: 390, rayHalf: 17, rayHit: 1.2, boss: 1.4 }),
+  scatter: Object.freeze({ every: 2.1, look: 270, charge: 0.42, r: 225, push: 420, stun: 0.35, toss: 44, hit: 3.2, rays: 10, rayLen: 390, rayHalf: 17, rayHit: 1.2, boss: 1.6 }),
   // 빛의 창: 머리 위에 뜬 창 count개가 차례로 날아간다. 창 하나는 every초 뒤 다시 뜬다(오너가 좋아한 것이라 그대로 둔다)
   snipe: Object.freeze({ count: 5, every: 1.7, gap: 0.2, look: 420, speed: 1150, run: 620, r: 21, push: 200, hit: 1.5, boss: 1.25 }),
   // 성좌: 내 둘레 별 posts개 사이를 빛이 별 모양으로 달린다. 별에 닿을 때마다 둘레가 터진다
-  pong: Object.freeze({ posts: 5, far: 172, spin: 0.35, speed: 900, r: 26, push: 240, hit: 1.5, boom: 88, boomHit: 1.7, boss: 2.6 }),
+  pong: Object.freeze({ posts: 5, far: 172, spin: 0.35, speed: 900, r: 26, push: 240, hit: 1.5, boom: 88, boomHit: 1.7, boss: 1.8 }),
   // 수호신: 거대한 수호신이 나타나 큰 칼을 좌우로 휘두른다
-  twin: Object.freeze({ every: 1.8, look: 250, windup: 0.34, gap: 0.36, swings: 2, r: 215, half: 1.35, push: 340, stun: 0.3, hit: 6, boss: 1.2 }),
+  twin: Object.freeze({ every: 1.8, look: 250, windup: 0.34, gap: 0.36, swings: 2, r: 215, half: 1.35, push: 340, stun: 0.3, hit: 6, boss: 1.6 }),
   // 오로라: 실 위로 장막이 서고, every초마다 장막을 따라 빛이 달린다(run초). reach = 장막에서 닿는 거리
   silk: Object.freeze({ every: 1.5, run: 0.5, reach: 66, push: 200, hit: 1 }),
   // 연꽃: 떼 beds곳 밑에서 큰 연꽃이 open초 동안 피며 적을 모으고(drag) 터진다. 꽃잎 petals장이 petalFar까지 날아가고, 자리는 time초 동안 탄다
   blaze: Object.freeze({ every: 2.3, beds: 2, r: 112, open: 0.5, drag: 130, stun: 0.3, toss: 56, push: 240, hit: 5, petals: 8, petalFar: 190, petalR: 26, petalFor: 0.34, petalHit: 1.6, time: 2.2, boss: 2 }),
   // 만천화우: 침 drops개가 span초 동안 떼 위로 쏟아지고, after초 뒤 박힌 침이 한꺼번에 터진다
-  needle: Object.freeze({ every: 2.3, look: 280, r: 140, drops: 32, span: 0.85, dropR: 40, hit: 1.3, after: 0.24, burstHit: 4.4, stun: 0.5, toss: 42, push: 170, boss: 2.2 }),
+  needle: Object.freeze({ every: 2.3, look: 280, r: 140, drops: 32, span: 0.85, dropR: 40, hit: 1.3, after: 0.24, burstHit: 4.4, stun: 0.5, toss: 42, push: 170, boss: 1.1 }),
   // 천라지망: 하늘에서 그물이 덮여 실 nodes가닥이 걸리고 한꺼번에 조인다
   lasso: Object.freeze({ every: 2.5, look: 280, r: 172, nodes: 7, weave: 0.42, tight: 0.36, to: 52, stun: 0.6, toss: 44, push: 220, lineHit: 0.5, hit: 2.6, boss: 1.4 }),
   // 봉황: dive초 동안 떼를 스치듯 내려왔다 올라간다. 깃털 feathers개가 떨어져 터진다
   kite: Object.freeze({ every: 2.5, look: 290, wide: 660, rise: 230, dive: 0.95, r: 94, push: 230, hit: 5, feathers: 9, featherR: 54, featherHit: 1.5, boss: 2 }),
   // 태산: 하늘에서 산이 떨어져 깔아뭉개고, second초 뒤 땅이 한 번 더 뒤집힌다
-  anvil: Object.freeze({ every: 2.6, look: 270, warn: 0.46, r: 142, push: 300, stun: 0.75, toss: 50, hit: 3, second: 0.3, r2: 196, hit2: 1.3 }),
+  anvil: Object.freeze({ every: 2.6, look: 270, warn: 0.46, r: 142, push: 300, stun: 0.75, toss: 50, hit: 3, second: 0.3, r2: 196, hit2: 1.3, boss: 1.4 }),
   // 기관차: 떼와 떼를 잇는 철길이 깔리고(lay초) 기차 cars칸이 지나간다
-  cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 660, cars: 4, gap: 76, r: 42, again: 0.2, carHit: 0.8, push: 340, hit: 2, boss: 1.6 }),
+  cart: Object.freeze({ every: 3, look: 320, lay: 0.42, run: 760, speed: 660, cars: 4, gap: 76, r: 42, again: 0.2, carHit: 0.8, push: 340, hit: 2, boss: 1 }),
   // 도담 설치물 셋: 날아가고 끌어당기고 걷는 것은 evoForms.js(config WEAPON_FORMS), 여기는 때리는 순간의 세기만
   // 공성포: 포탄이 떨어진 자리에서 모두 떠오르며 튕겨 나간다 · 대장군: 칼로 땅을 찍어 끌려온 적을 띄운다 · 거신: 밟은 둘레를 날린다
-  turret: Object.freeze({ size: 1.22, push: 250, toss: 34, stun: 0.25 }),
+  turret: Object.freeze({ size: 1.22, push: 250, toss: 34, stun: 0.25, boss: 2.9 }),
   totem: Object.freeze({ toss: 26, stun: 0.3 }),
   scarecrow: Object.freeze({ size: 1.36, push: 230, toss: 30, stun: 0.25 }),
 });
@@ -236,18 +241,45 @@ export const FUSE_SPEC = Object.freeze({
   guard: 2.2, // 그 뒤 무적(멎은 시간은 세지 않는다)
   wipe: Object.freeze({ r: 430, hit: 14, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(나방 체력의 hit배)
   power: Object.freeze({
-    split: 1, silk: 0.7, blaze: 1, turret: 0.48, totem: 1.3, scarecrow: 0.9, firefly: 1.45, orbit: 1.6, meteor: 1.7,
-    swatter: 1.3, coil: 1.55, spray: 1.45, top: 1.25, boomerang: 1.45, hoop: 1.5, flail: 1.05, gong: 1.8, bubble: 1.15, landmine: 1.45,
-    scatter: 1.5, snipe: 0.38, pong: 0.74, twin: 0.5, needle: 1.4, lasso: 0.9, kite: 1.1, anvil: 1.05, cart: 2.1,
+    split: 6.59, silk: 2.4, blaze: 2.97, turret: 0.86, totem: 2.4, scarecrow: 2.73, firefly: 3.67, orbit: 5.35, meteor: 3.4,
+    swatter: 3.37, coil: 6.73, spray: 9.52, top: 1.96, boomerang: 4.41, hoop: 2.67, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
+    scatter: 1.63, snipe: 0.82, pong: 1.47, twin: 0.71, needle: 2.2, lasso: 1.54, kite: 2.86, anvil: 1.94, cart: 5.14,
   }),
   // 카드에 적는 배수: 떼를 상대로 5단계 무기의 몇 배나 세지나(재는 틀 scripts/weapon-bench.mjs, 여섯 속성의 가운데. 시험이 어긋나지 않는지 본다)
   times: Object.freeze({
-    swatter: 4, coil: 4.5, spray: 3, top: 7.5, boomerang: 3.5, hoop: 4, flail: 6.5, gong: 4.5, bubble: 3.5, landmine: 5, firefly: 5, orbit: 4, meteor: 2.5,
-    split: 6.5, silk: 4.5, blaze: 3.5, turret: 6.5, totem: 6.5, scarecrow: 5.5, scatter: 4, snipe: 3, pong: 4.5, twin: 6, needle: 3, lasso: 3.5, kite: 3, anvil: 3, cart: 2.5,
+    swatter: 6.5, coil: 6.5, spray: 5, top: 11, boomerang: 5.5, hoop: 6.5, flail: 6.5, gong: 7, bubble: 5, landmine: 7, firefly: 6.5, orbit: 7.5, meteor: 4,
+    split: 7, silk: 6.5, blaze: 4, turret: 7.5, totem: 5, scarecrow: 5, scatter: 6.5, snipe: 4.5, pong: 6, twin: 6, needle: 4, lasso: 4, kite: 4.5, anvil: 5.5, cart: 4.5,
   }),
   // 짝마다 고르는 배율: 속성을 따로 든 것보다 덜 세지는 짝은 올리고, 넘치는 짝은 낮춘다(재는 틀로 맞춘 값)
   pairPower: Object.freeze({
-    split: Object.freeze({ gust: 1.22 }), landmine: Object.freeze({ gust: 1.4 }), gong: Object.freeze({ flame: 1.35, frost: 1.35, blast: 1.35 }), meteor: Object.freeze({ gust: 1.1, frost: 1.2 }), snipe: Object.freeze({ gust: 1.1 }), cart: Object.freeze({ gust: 0.85, flame: 1.1, frost: 1.2, blast: 1.15 }),
+    split: Object.freeze({ thunder: 1.12, flame: 0.9, frost: 1.08, venom: 0.67, gust: 1.18, blast: 1.15 }),
+    silk: Object.freeze({ thunder: 0.96, flame: 0.86, frost: 1.29, venom: 0.81, gust: 1.49, blast: 0.78 }),
+    blaze: Object.freeze({ thunder: 0.86, flame: 0.75, frost: 1.19, venom: 0.6, gust: 1.8, blast: 1.2 }),
+    turret: Object.freeze({ thunder: 0.93, flame: 0.87, gust: 1.07, blast: 1.17 }),
+    totem: Object.freeze({ thunder: 0.96, flame: 1.05, frost: 1.42, venom: 1.1, gust: 0.81, blast: 0.79 }),
+    scarecrow: Object.freeze({ thunder: 0.92, flame: 1.04, frost: 0.95, gust: 0.79, blast: 1.38 }),
+    firefly: Object.freeze({ thunder: 1.05, flame: 0.8, frost: 1.15, venom: 0.77, gust: 1.8, blast: 0.75 }),
+    orbit: Object.freeze({ thunder: 1.39, flame: 1.17, frost: 0.94, venom: 1.04, gust: 0.63 }),
+    meteor: Object.freeze({ thunder: 1.22, flame: 0.87, venom: 0.73, gust: 1.2, blast: 1.08 }),
+    swatter: Object.freeze({ flame: 0.87, frost: 0.97, venom: 0.85, gust: 1.79, blast: 0.8 }),
+    coil: Object.freeze({ thunder: 1.07, flame: 0.66, frost: 1.31, venom: 0.59, gust: 1.78 }),
+    spray: Object.freeze({ thunder: 1.18, frost: 0.79, venom: 1.26, gust: 0.58, blast: 1.49 }),
+    top: Object.freeze({ flame: 1.45, frost: 1.69, venom: 1.1, gust: 0.59, blast: 0.62 }),
+    boomerang: Object.freeze({ flame: 0.9, frost: 1.07, venom: 0.75, gust: 1.5, blast: 0.92 }),
+    hoop: Object.freeze({ flame: 0.85, frost: 1.31, venom: 0.86, gust: 1.08 }),
+    flail: Object.freeze({ flame: 0.88, frost: 0.88, venom: 1.1, gust: 1.15, blast: 1.04 }),
+    gong: Object.freeze({ flame: 0.78, frost: 0.84, venom: 0.83, gust: 1.8 }),
+    bubble: Object.freeze({ flame: 1.68, frost: 1.38, venom: 1.2, gust: 0.59, blast: 0.59 }),
+    landmine: Object.freeze({ thunder: 0.85, flame: 0.94, frost: 1.04, venom: 0.87, gust: 1.3, blast: 1.08 }),
+    scatter: Object.freeze({ thunder: 0.88, flame: 0.73, frost: 1.76, venom: 0.92, gust: 1.14, blast: 0.84 }),
+    snipe: Object.freeze({ thunder: 1.26, flame: 0.73, frost: 1.32, venom: 0.75, gust: 1.06, blast: 1.04 }),
+    pong: Object.freeze({ thunder: 1.09, flame: 1.04, venom: 0.93, blast: 0.95 }),
+    twin: Object.freeze({ thunder: 0.95, flame: 0.82, venom: 0.94, gust: 1.14, blast: 1.21 }),
+    needle: Object.freeze({ thunder: 0.96, flame: 0.62, frost: 1.54, venom: 0.64, gust: 1.75, blast: 0.97 }),
+    lasso: Object.freeze({ thunder: 1.06, flame: 1.33, frost: 1.22, venom: 1.21, gust: 0.72, blast: 0.67 }),
+    kite: Object.freeze({ thunder: 1.42, flame: 1.04, frost: 0.87, venom: 0.94, blast: 0.83 }),
+    anvil: Object.freeze({ thunder: 0.89, flame: 0.96, frost: 0.86, venom: 1.06, gust: 1.1, blast: 1.17 }),
+    cart: Object.freeze({ thunder: 1.43, flame: 0.93, frost: 0.76, venom: 0.89, gust: 0.82, blast: 1.35 }),
   }),
   // 캐릭터 기본 무기의 모양이 커지는 몫(개수 · 크기). 함께 쓰는 무기는 EVO_SPEC이 맡는다
   extra: Object.freeze({
@@ -332,7 +364,7 @@ export const KIT_WEAPONS = Object.freeze([
   kitW('top', '톱날', '톱날이 여기저기 튕기며 적을 벱니다', { price: 400, stats: [toolStat('top', 'count', '톱날', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
   kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
   kitW('hoop', '칼바퀴', '걷는 방향으로 굴러가며 적을 가릅니다', { price: 900, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
-  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기'), toolStat('flail', 'len', '줄 길이')] }),
+  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기')] }),
   kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { price: 700, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
   kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { price: 1600, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
   kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
@@ -352,8 +384,8 @@ export const KIT_WEAPONS = Object.freeze([
   kitW('needle', '은침', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], stats: [toolStat('needle', 'count', '은침', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
   kitW('lasso', '올가미', '적을 한데 모아 꽉 조입니다', { chars: ['daol'], stats: [toolStat('lasso', 'count', '올가미', '개'), toolStat('lasso', 'damage', '피해'), toolStat('lasso', 'r', '크기'), toolStat('lasso', 'every', '쿨타임', '초')] }),
   kitW('kite', '송골매', '송골매가 날아다니며 적을 덮칩니다', { chars: ['daol'], price: 1000, stats: [toolStat('kite', 'count', '송골매', '마리'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
-  kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
-  kitW('scarecrow', '철갑병', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], price: 700, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', BUILDER.scarecrow.burstDamage), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
+  kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('damage', '피해', kitTuned('totem', [0, 1, 2, 3, 4].map(() => BUILDER.totem.damage))), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
+  kitW('scarecrow', '철갑병', '적을 끌어모은 뒤 폭발합니다', { chars: ['dodam'], price: 700, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', kitTuned('scarecrow', BUILDER.scarecrow.burstDamage)), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
   kitW('anvil', '바위', '적 머리 위로 바위를 떨어뜨립니다', { chars: ['dodam'], stats: [toolStat('anvil', 'count', '바위', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
   kitW('cart', '충차', '쇠머리 충차가 적을 밀고 나갑니다', { chars: ['dodam'], price: 1500, stats: [toolStat('cart', 'count', '충차', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
 ]);

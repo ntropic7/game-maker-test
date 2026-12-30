@@ -452,8 +452,8 @@ export function updateForms(state, dt) {
     const spec = WEAPON_FORMS.turret;
     for (const shell of fx.shells) {
       if (state.t < shell.hitAt) continue;
-      const { push, toss, stun } = EVO_SPEC.turret;
-      const kills = state.draft ? castArea(state, shell.x, shell.y, shell.r, shell.r, shell.damage, 'shell', { push, toss, stun, boss: spec.bossScale })
+      const { push, toss, stun, boss } = EVO_SPEC.turret;
+      const kills = state.draft ? castArea(state, shell.x, shell.y, shell.r, shell.r, shell.damage, 'shell', { push, toss, stun, boss })
         : evBlast(state, shell.x, shell.y, shell.r, shell.damage, 'shell', { knock: 8, bossScale: spec.bossScale });
       emit(state, 'shellBoom', { x: shell.x, y: shell.y, r: shell.r, kills });
     }
