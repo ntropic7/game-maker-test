@@ -16,10 +16,10 @@ const UV_STEPS = Object.freeze({
   2: Object.freeze({ rule: '', penalty: '돌풍이 불면 배가 밀립니다' }),
   3: Object.freeze({ rule: '떨어지는 별에 해적선도 부서집니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
   4: Object.freeze({ rule: '어느 바다에서나 유령선이 나타납니다', penalty: '등불이 닿는 곳만 보입니다', mob: Object.freeze({ name: '유령선', icon: 'sea-ghost' }) }),
-  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '하트가 거의 회복되지 않습니다' }),
+  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '돌풍과 별똥별, 유령선이 모두 나옵니다' }),
 });
 export const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
-export const uvStepHeal = n => (n > 1 && n < 5 ? `주민 ${VOYAGE.heal[n - 1]}명마다 하트 회복` : '');
+export const uvStepHeal = n => (n > 1 ? `주민 ${VOYAGE.heal[n - 1]}명마다 하트 회복` : '');
 // 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
 export const UV_TRAIT = Object.freeze({ name: '해전', icon: 'ship-turtle' });
 export const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '배를 몰아 북쪽 바다로 나아갑니다', how: '금이 가서 빛나는 해적선을 들이받으세요' });

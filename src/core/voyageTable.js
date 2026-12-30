@@ -26,7 +26,7 @@ export const VOYAGE = Object.freeze({
   motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
   light: 0.55,
   arms: 1.8,
-  heal: Object.freeze([34, 37, 40, 42, 44]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  heal: Object.freeze([38, 40, 44, 46, 48]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
   port: Object.freeze([2, 2, 2, 2, 2]), // 새 바다에 들어설 때 차는 하트(1~5단계): 잘 못 부수는 사람도 다음 바다까지 버티면 숨을 돌린다
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
@@ -107,7 +107,7 @@ export const VOYAGE_PAY = 0.32;
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
 export const VOYAGE_SCALE = Object.freeze([voyScale(1, 1, 1), voyScale(1.35, 1.35, 1.03), voyScale(1.85, 1.85, 1.05), voyScale(2, 2, 1.07), voyScale(2.4, 2.4, 1.08)]);
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1, 1.1, 1.22, 1.16, 1.2]), calm: 3.2 });
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.13, 1.24, 1.19, 1.2]), calm: 3.2 });
 
 // ── 보스 ── 창은 멈추고 물만 흐른다. y = 창 가운데에서 위로(큰 몸이 화면 위쪽을 채운다), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
 // ram = 물에 박혀 금빛으로 빛나는 집게 · 다리 · 머리를 들이받았을 때 깎이는 몫(최대 체력에 곱한다). 안 들이받아도 이길 수 있다
