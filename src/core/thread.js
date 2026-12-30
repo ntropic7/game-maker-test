@@ -832,6 +832,7 @@ function updateGuide(state, dt) {
   thread.guide = null;
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
+  if (state.sail?.on) return; // v0.34 배에 타면 원이 아니라 들이받기다
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
   // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
   if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;

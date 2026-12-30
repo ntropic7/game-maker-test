@@ -1,4 +1,4 @@
-// v0.15 연습 무리: 실험 판 1.2초에 피오 옆에 조는 나방이 나온다. 따라 할 모양(A 점선 원, B 통로 화살표)이 보이고, 해 보면 한꺼번에 터진다.
+// v0.15 연습 무리: 실험 판 1.2초에(갯마을은 처음 갯벌을 밟을 때) 피오 옆에 조는 나방이 나온다. 따라 할 모양(A 점선 원, B 통로 화살표)이 보이고, 해 보면 한꺼번에 터진다.
 // v0.14 오너 테스트에서 새 동작을 한 번도 제대로 못 써 봤다(A 고리 1번, B 떼기 0번). 첫 3초 안에 반드시 한 번 성공하게 한다.
 // 조는 나방(enemy.practice)은 움직이지 않고 닿아도 아프지 않다(enemies.js). 다 잡으면 practiceDone, 16초까지 못 잡으면 깨어난다.
 // phase: 'show'(따라 할 모양) → B만 'ready'(불씨 준비, 느려짐, 손 떼기 안내) → 'fired'(떼서 타들어 가는 중) → 'done' | 'missed'
@@ -7,12 +7,15 @@ import { EXPERIMENT, OVERDRIVE } from './config.js';
 import { clamp } from './math.js';
 import { emit, addOverdrive } from './run.js';
 import { spawnEnemy } from './enemies.js';
+import { atSea } from './sail.js';
 
 export function updatePractice(state) {
   if (!state.experiment || state.experiment === 'builder') return; // 도담은 연습 대신 첫 포탑 안내(builder.js)
   const spec = EXPERIMENT.practice;
   if (!state.practice) {
-    if (state.phase === 'playing' && state.t >= spec.at) startPractice(state);
+    // v0.34 갯마을은 배를 탄 채 시작한다: 미끄러지는 배로는 작은 원을 그리기 어렵고 조는 게는 들이받히지도 않는다. 물이 빠져 처음 갯벌을 밟으면 낸다
+    const afoot = !state.sail || (!atSea(state) && state.tide.phase === 'low');
+    if (state.phase === 'playing' && state.t >= spec.at && afoot) startPractice(state);
     return;
   }
   const practice = state.practice;
@@ -28,7 +31,7 @@ export function updatePractice(state) {
     addOverdrive(state, OVERDRIVE.practice, 'practice'); // 첫 맛보기: 연습 성공 = 탄막 폭주
     return;
   }
-  if (state.t >= spec.timeout) {
+  if (state.sail ? state.t >= practice.startedAt + spec.timeout || state.tide.phase === 'warn' : state.t >= spec.timeout) {
     // 못 잡은 나방은 깨어나 평소처럼 움직인다.
     for (const moth of alive) moth.practice = false;
     endSlow(state);

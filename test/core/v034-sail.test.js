@@ -530,6 +530,31 @@ test('별똥별이 바다에 떨어지면 물결이 배를 민다. 돌풍도 배
   assert.ok(starry.player.x > at.x + 10, `물결에 ${(starry.player.x - at.x).toFixed(0)}`);
 });
 
+test('다올의 원 그리기 연습은 바다가 아니라 처음 갯벌을 밟을 때 나온다. 물이 다시 들기 전에 끝나고, 배에서는 원을 권하지 않는다', () => {
+  const state = sea({ experiment: 'weaver' });
+  const calm = s => { s.enemies = s.enemies.filter(e => e.practice); s.player.hearts = 6; if (s.phase !== 'playing') s.phase = 'playing'; return still; };
+  let seen = run(state, 20, calm);
+  assert.equal(atSea(state), true);
+  assert.equal(count(seen, 'practiceStart'), 0, '배에 타고 있는 동안은 나오지 않는다');
+  // 날치 떼가 옆에 있어도 점선 원이 뜨지 않는다
+  for (let i = 0; i < 5; i++) spawnEnemy(state, 'moth', state.player.x + 90 + i * 8, state.player.y, { hp: 1e9, maxHp: 1e9, speed: 0 });
+  run(state, 0.5);
+  assert.equal(state.thread.guide, null);
+  seen = run(state, 20, calm);
+  assert.equal(state.tide.phase, 'low');
+  assert.equal(count(seen, 'practiceStart'), 1, '갯벌에 내리면 나온다');
+  const { practice } = state;
+  assert.ok(practice.startedAt >= 35 && practice.startedAt < 36, `${practice.startedAt}`);
+  assert.ok(tideHeight(practice.x, practice.y) >= 0 && practice.count === 8);
+  assert.equal(practice.phase, 'show');
+  seen = run(state, 13, calm);
+  assert.equal(count(seen, 'practiceMissed'), 1, '16초 안에 못 그리면 깨어난다');
+  assert.ok(state.t < SHORE_TURNS[1][1], '물이 다시 들기 전이다');
+  // 과수원은 그대로 1.2초에 나온다
+  const orchard = startNight({ seed: 5, firstNight: false, night: 'orchard', experiment: 'weaver' });
+  assert.equal(count(run(orchard, 1.4), 'practiceStart'), 1);
+});
+
 test('봇이 배를 몰아 1막을 넘긴다: 물 위에서 날치를 받아 잡고, 사람을 태워 등대에 내려 준다', () => {
   const state = startNight({ seed: 8, firstNight: false, night: 'shore', slot80: 'neoul' });
   const bot = createBot(STRATEGIES.balanced);
