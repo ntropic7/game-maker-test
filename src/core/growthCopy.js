@@ -284,7 +284,7 @@ export const GROWTH_COPY = gcFreeze({
     canBuy: '구매 가능 {n}개',
     tower: { records: '기록', far: '최고 도달', rank: '최고 랭크', dawn: '클리어', none: '-', achv: '도전 과제' },
     sealed: '잠김',
-    sealedFound: '대장간에서 해금',
+    sealedFound: '대장간에서 구매',
     secret: '???',
   },
   v22: {

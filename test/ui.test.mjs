@@ -2571,7 +2571,7 @@ test('순수 함수(v0.21): 글틀 채우기(조사) · 막 큰 글씨 · 결과
   assert.equal(banner.uiEdgeArrow, undefined);
   // 못 연 무기 보이기(옛 가방): 찾음 → 이름 + 어디서 여나 · 못 찾은 전설 → 그림자 "???"
   assert.deepEqual(uiSealedLook('milkyway', false), { found: false, legend: true, secret: true, name: '???', word: '미발견', line: '마지막 보스를 잡으면 나옵니다' });
-  assert.deepEqual([uiSealedLook('milkyway', true).name, uiSealedLook('milkyway', true).line], ['은하수', '대장간에서 해금']);
+  assert.deepEqual([uiSealedLook('milkyway', true).name, uiSealedLook('milkyway', true).line], ['은하수', '대장간에서 구매']);
   // 가방 줄 무기 칸 넷(WEAPON_SLOTS): 가진 무기 → 열린 무기 → 봉인 차례로 고르고, 보이는 순서는 무기 차례 그대로
   const w5 = (levels, sealed) => ['split', 'firefly', 'orbit', 'meteor', 'milkyway'].map((id, i) => ({ id, level: levels[i], sealed: sealed.includes(id) }));
   assert.deepEqual(uiStripWeapons(w5([1, 0, 0, 0, 0], ['orbit', 'meteor', 'milkyway'])).map(w => w.id), ['split', 'firefly', 'orbit', 'meteor']);
@@ -3125,7 +3125,7 @@ test('하네스 카드·가방(v0.21): 무기 단계 점 5개, 전설 무기는 
       ['split', null, false, '빛탄', null, null, true],
       ['firefly', null, false, '반딧불', null, null, true],
       ['orbit', 'unknown', false, '회전 등불', '잠김 미발견', '보스나 대장이 떨어뜨리는 무기 상자를 등대로 가져오면, 그 무기를 반값에 살 수 있습니다', false],
-      ['meteor', 'found', false, '별똥별', '잠김 발견', '대장간에서 해금', false],
+      ['meteor', 'found', false, '별똥별', '잠김 발견', '대장간에서 구매', false],
       ['milkyway', 'unknown', true, '???', '잠김 미발견', '마지막 보스를 잡으면 나옵니다', false],
     ]);
     assert.deepEqual(await overflowX(page), [], '봉인 줄이 든 가방 가로 넘침');
