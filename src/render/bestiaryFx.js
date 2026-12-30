@@ -313,7 +313,7 @@ export function bxWebShot(s) {
 // 처치 연출 대상(이 모듈이 그리는 종류)
 const BX_KINDS = { gnawer: true, burr: true, apple: true, worm: true, owl: true, kingBurr: true };
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const BX_HEAD = { moth: 40, biter: 32, lump: 62, gnawer: 30, burr: 40, apple: 44, worm: 16, owl: 27, kingBurr: 92, crab: 36, skipper: 36, hermit: 62, starfish: 36, clam: 46, gull: 28 };
+const BX_HEAD = { moth: 40, biter: 32, lump: 62, gnawer: 30, burr: 40, apple: 44, worm: 16, owl: 27, kingBurr: 92, crab: 36, fish: 17, skipper: 36, hermit: 62, starfish: 36, clam: 46, gull: 28 };
 
 // carried(v, x, y, swing, clock): v0.21 부엉이가 나르는 것이 봉인 상자면 그 그림을 대신 그리고 true(sealFx). 없으면 주민 그림.
 export function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, stage = null }) {
@@ -510,7 +510,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       }
       case 'eliteSpawn': {
         // 우두머리 등장(화면 밖): 그 종류 큰 그림을 미리 굽기 대기열에 넣는다
-        const big = bxBigSheet(event.kind, look);
+        const big = event.look === 'fish' ? null : bxBigSheet(event.kind, look); // 대장 날치는 packFx가 굽는다
         if (big) for (let pose = 0; pose < big.poses; pose++) for (let f = 0; f < big.steps; f++) sprites.prewarm(() => { bxFrame(big, pose, f, false); });
         // 우두머리 등장: 금빛 고리 두 겹 + 섬광 + 금 불티
         const r = 30;
@@ -1015,6 +1015,11 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       return true;
     }
     return false;
+  }
+
+  // v0.34 대장 날치: 몸과 눈은 packFx가 그리고, 발밑 고리 · 왕관 · 체력 막대만 여기서 같은 것을 얹는다. lift = 뜬 높이
+  function noteFish(e, lift) {
+    note(e, 'fish', 0, 0, 1, 1, 1, 0, -lift, 0, lift);
   }
 
   // 등대 뒤(북쪽)에 붙은 빛갉이는 탑에 가려진다: 조명 위 레이어(빛 주머니·눈)도 그리지 않는다
@@ -1774,7 +1779,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     let ex = 0;
     let ey = 0;
     let scale = r.s;
-    if (r.sunk) return; // 갯벌에 잠긴 조개
+    if (r.sunk || r.kind === 'fish') return; // 갯벌에 잠긴 조개 · 눈빛을 따로 그리는 날치
     const art = mobArtOf(e);
     switch (r.kind !== 'old' && art !== e.kind ? 'look' : r.kind) {
       case 'look': {
@@ -1843,7 +1848,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const e = r.e;
     const v = vis.get(e);
     const kind = r.kind === 'king' ? 'kingBurr' : mobArtOf(e);
-    const head = (BX_HEAD[kind] || 30) * r.s + (r.kind === 'owl' ? r.alt : 0);
+    const head = (BX_HEAD[kind] || 30) * r.s + (r.kind === 'owl' || r.kind === 'fish' ? r.alt : 0);
     const bob = Math.sin(clock * 3 + e.id) * 1.5;
     const top = e.y - head - 6 + bob;
     const crown = bxCrownSprite();
@@ -2097,6 +2102,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     drawBeacon,
     drawTowerExtras,
     towerShake,
+    noteFish,
     beamLevel,
     gnawCount,
     deepNight: isDeep,

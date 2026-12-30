@@ -486,6 +486,7 @@ export const VX_KILL = Object.freeze({
   spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
   // v0.33 갯마을
   crab: [13, 22, '#e08a62', ['#c25a55', '#ffe6bd']],
+  fish: [8, 24, '#5a86d8', ['#3f5cb8', '#ff8d58']],
   skipper: [12, 28, '#5a8f98', ['#5d8d92', '#5a62c8']],
   hermit: [30, 46, '#c8a890', ['#d8c3a4', '#d07a4a']],
   starfish: [15, 25, '#8d63d6', ['#8d63d6', '#ffdf9a']],

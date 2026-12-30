@@ -22,7 +22,7 @@ export const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis',
+  'crab', 'fish', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis',
   'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
   'market', 'grandkids', 'boat',
 ]);

@@ -1,17 +1,19 @@
 // v0.33 갯마을의 물: 차오르고 밀려오고 빠지는 바다를 그린다(규칙 core/tide.js · 땅 높이 core/tideField.js · 물가 모양 waterPath.js).
 // 이 마을의 규칙은 글보다 물이 먼저 보여야 한다: 갯골에 물이 차오르고, 흰 물마루가 섬 쪽으로 달려오고, 잠긴 자리는 발목이 보이지 않는다.
 // 물은 땅 바로 위에 깔린다(인물 아래). 잠긴 인물 · 몹 · 사물은 발치에 물 접시를 덧그려 "물속에 섰다"로 읽히게 한다.
-// 예고 동안에는 뭍의 테두리가 은은히 빛나고, 내가 갯벌에 있으면 가까운 뭍을 가리키는 화살표가 뜬다. 화살표와 테두리는 민트: 빨강은 몹의 공격뿐이다.
-// 인터페이스(renderer.js scene.fx): reset · handle · startDawn · update · drawUnder · wade(item) · drawFloat(villager) · collect · drawItem · addLights · drawOverDark · drawTop
-import { TIDE } from '../core/config.js';
+// v0.34 배를 모는 마을: 내가 모는 배(뱃전 · 탄 사람 · 뱃길 · 물보라)도 여기서 그린다(규칙 core/sail.js). 날치 떼 · 게 구멍 · 해파리 밭은 packFx.js에 맡긴다.
+// 인터페이스(renderer.js scene.fx): reset · warm · handle · startDawn · update · drawUnder · wade(item) · drawSail · drawHopper · drawFloat(villager) · bob · collect · drawItem ·
+//   drawFish · fishLift · drawFishGlow · addLights · drawOverDark · drawTop
+import { SAIL, TIDE } from '../core/config.js';
 import { TAU, clamp, lerp } from '../core/math.js';
+import { SAIL_HERO, SAIL_SEATS, sailHulls } from '../core/sail.js';
 import { nearestLand, tideHeight } from '../core/tideField.js';
 import { isOnScreen } from './camera.js';
 import { itCoinSprite } from './itemArt.js';
 import { pwPearl } from './powerArt.js';
 import { SA_FERRY_SEATS } from './shoreArt.js';
 import { createWaterPath } from './waterPath.js';
-import { SAIL, SAIL_HERO, SAIL_SEATS, sailHulls } from '../core/sail.js';
+import { createPackFx } from './packFx.js';
 
 const SH_LOW = 0.075; // 썰물에도 갯골 바닥에는 물이 남아 있다(걷는 데는 지장 없다)
 const SH_COLORS = Object.freeze({
@@ -255,6 +257,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
   let point = 0; // 화살표가 떠 있는 정도(0~1)
   let pointAt = 0;
   const opened = new Map(); // 조개 id → 연 때
+  const packs = createPackFx({ ctx, camera, particles, sprites, colorOf: () => SH_COLORS[stepOf()] || SH_COLORS.calm });
 
   const tideOf = state => (state && state.tide) || null;
   const levelOf = tide => Math.max(SH_LOW, tide ? tide.level : 0);
@@ -341,12 +344,14 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     ctx.restore();
   }
 
-  // ── 시험판: 내가 모는 배 ── 배 안쪽 → 탄 사람 → 주인공(뱃머리) → 앞쪽 옆구리 → 물테
-  let ramKick = -10;
+  // ── 내가 모는 배(core/sail.js) ── 배 안쪽 → 탄 사람 → 주인공(뱃머리) → 앞쪽 옆구리 → 물테. 여섯이 넘으면 뒤에 달린 배도 같은 그림이다
+  let ramKick = -10; // 마지막으로 들이받은 때(배가 덜컹인다)
+  let shockAt = -10; // 해파리에 감전된 때(배가 부르르 떤다)
   let wakePuff = 0;
-  const sailPose = { v: 0, tilt: 0 };
   function drawHull(x, y, dir, lean, riders, hero, afloat, order = 0) {
-    const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4) + Math.max(0, 1 - (clock - ramKick) / 0.3) * 1.2;
+    const shock = Math.max(0, 1 - (clock - shockAt) / 0.7);
+    const kick = Math.max(0, 1 - (clock - boatPulse) / 0.4) + Math.max(0, 1 - (clock - ramKick) / 0.3) * 1.2 + shock * 1.5;
+    if (shock > 0) x += Math.sin(clock * 74) * 2.6 * shock;
     const bob = afloat ? Math.sin(clock * 2.3 + order * 1.7) * 1.7 : 0;
     const tilt = afloat ? Math.sin(clock * 1.6 + order) * 0.022 + lean + kick * 0.05 * Math.sin(clock * 24) : 0.05;
     ctx.save();
@@ -472,12 +477,27 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
   }
 
   return {
-    reset() { opened.clear(); point = 0; spray = 0; boatPulse = -10; boatGlow = 0; },
+    reset() { opened.clear(); point = 0; spray = 0; boatPulse = -10; boatGlow = 0; ramKick = -10; shockAt = -10; packs.reset(); },
+    warm: packs.warm,
+    drawFish: packs.drawFish,
+    fishLift: packs.fishLift,
+    drawFishGlow: packs.drawFishGlow,
     startDawn() { point = 0; },
     handle(event, state) {
       if (event.type === 'enemyKilled' && event.cause === 'tide') splash(event.x, event.y, 5, 0.9);
       if (event.type === 'boatHop') { boatPulse = clock; splash(event.x, event.y + 6, 5, 0.7); return true; }
-      if (event.type === 'tideHit') { splash(event.x, event.y, 22, 1.4); return true; }
+      if (event.type === 'shipSting') shockAt = clock;
+      if (packs.handle(event, state)) return true;
+      if (event.type === 'tideRide') { // 물마루가 배를 들어 올려 밀어 준다
+        splash(event.x, event.y, 22, 1.5);
+        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 26, endSize: 96, life: 0.5, color: '#eefafa', width: 5, additive: false });
+        return true;
+      }
+      if (event.type === 'starSplash') { // 바다에 떨어진 별: 물기둥이 솟고 물결이 퍼진다
+        splash(event.x, event.y, 26, 1.9);
+        for (let i = 0; i < 2; i++) particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 20 + i * 26, endSize: event.r * (0.72 + i * 0.28), life: 0.55 + i * 0.12, color: i ? '#cfe6ff' : '#fff6dc', width: 6 - i * 2, additive: false, delay: i * 0.08 });
+        return true;
+      }
       if (event.type === 'ram') { // 뱃머리에서 튀는 물
         ramKick = clock;
         for (let i = 0; i < 9 + event.count * 3; i++) {
@@ -514,6 +534,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     },
     update(dt, state) {
       clock += dt;
+      packs.update(dt, state);
       const tide = tideOf(state);
       if (!tide) return;
       const boat = boatOf(state);
@@ -556,6 +577,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       const tide = tideOf(state);
       water.draw(ctx, camera, levelOf(tide), clock, stepOf(), Boolean(tide) && tide.phase === 'wave');
       if (state && state.sail) drawWake(state);
+      if (state) packs.drawUnder(state);
     },
     // 몸을 그린 바로 뒤: 물에 선 것의 발치를 물로 덮는다
     wade(item, state) {
@@ -566,7 +588,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
       let w = 0;
       if (type === 1) w = ref.kind === 'tiderock' ? 19 : ref.kind === 'stake' && !ref.variant ? 8 : ref.kind === 'pots' ? 19 : ref.kind === 'fhouse' ? 36 : 0;
       else if (type === 5 || type === 7) w = 15;
-      else if (type === 8) w = ref.airborne || ref.midboss || ref.kind === 'owl' || ref.kind === 'bat' || ref.look === 'clam' || ref.look === 'jelly' ? 0 : (ref.r || 11) * 1.35;
+      else if (type === 8) w = ref.airborne || ref.midboss || ref.kind === 'owl' || ref.kind === 'bat' || ref.look === 'clam' || ref.look === 'jelly' || ref.look === 'fish' || ref.hatchUntil > state.t ? 0 : (ref.r || 11) * 1.35;
       if (!w || !wetNow(tide, ref.x, ref.y)) return;
       const k = w / 26;
       const beat = 1 + Math.sin(clock * 3 + ref.x * 0.05) * 0.05;
@@ -660,6 +682,7 @@ export function createShoreFx({ ctx, camera, particles, sprites, stepOf }) {
     drawOverDark(state, k) {
       const tide = tideOf(state);
       if (!tide || k <= 0.02) return;
+      packs.drawOverDark(state, k);
       if (tide.phase === 'warn' || tide.phase === 'wave') {
         const halfW = camera.viewW / 2 + 26;
         const halfH = camera.viewH / 2 + 26;

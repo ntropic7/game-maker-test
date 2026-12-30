@@ -27,6 +27,7 @@ const MG_STEP = Object.freeze({
   spiderEgg: [{ hz: 0.8 }, { hz: 2 }],
   // v0.33 갯마을(짱뚱어의 튀기와 해파리의 갓은 판의 시각에 맞춘다: 아래 mgBeat)
   crab: [{ stride: 27, most: 3.4 }],
+  fish: [{ hz: 2.2 }],
   skipper: [{ hz: 1.6 }, { hz: 1.6 }, { stride: 80, most: 3.6 }],
   hermit: [{ stride: 40, most: 1.4 }, { hz: 0.9 }],
   starfish: [{ stride: 26, most: 2 }, { hz: 1.5 }],
@@ -45,9 +46,9 @@ const mgBeat = Object.freeze({
 const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36, hopper: 0.3, starbug: 0.2, skipper: 0.3, mantis: 0.24 });
 const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5, skipper: 0.62, mantis: 0.44 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
-const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2, crab: 0.05, starfish: 0.1, gull: 0.18, octo: 0.06, jelly: 0.22 });
+const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2, crab: 0.05, fish: 0.05, starfish: 0.1, gull: 0.18, octo: 0.06, jelly: 0.22 });
 // 맞는 순간 밀리고 눌리는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
-const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5, crab: 1.1, skipper: 0.9, hermit: 0.35, starfish: 0.9, clam: 0.3, gull: 0.7, octo: 0.7, jelly: 1, mantis: 0.45 });
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5, crab: 1.1, fish: 1, skipper: 0.9, hermit: 0.35, starfish: 0.9, clam: 0.3, gull: 0.7, octo: 0.7, jelly: 1, mantis: 0.45 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);

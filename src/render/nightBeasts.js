@@ -21,7 +21,7 @@ import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from 
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeAt, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob, mobArtOf } from './mobArt.js';
 import { mbDrawJelly, mbDrawMantis, mbDrawOcto } from './shoreMobArt.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
-import { ENEMIES } from '../core/config.js';
+import { ENEMIES, SHORE_MOBS } from '../core/config.js';
 import { stepInfo } from '../core/difficulty.js';
 import { mobPose } from './mobGait.js';
 import { VX_BOOM_FIT, VX_FOE, vxBoomFrames, vxHitState, vxWhiten } from './vfxArt.js';
@@ -1315,6 +1315,32 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ctx.globalAlpha = 1;
       }
       r.sunk = true;
+      return;
+    }
+    if (ph === 'rise' || ph === 'sink') {
+      // v0.34 해파리 밭: 물 밑이 먼저 빛나고, 갓이 물을 가르며 솟는다. 때가 되면 거꾸로 가라앉는다
+      const k = ph === 'rise' ? clamp((e.t || 0) / SHORE_MOBS.jelly.bloom.rise, 0, 1) : clamp(1 - (e.t || 0) / 0.7, 0, 1);
+      const out = easeOutCubic(clamp((k - 0.45) / 0.55, 0, 1)); // 물 위로 나온 몫
+      ctx.globalAlpha = 0.5 * Math.min(1, k * 3) * (1 - out * 0.6);
+      ctx.fillStyle = '#2a1148';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y, (8 + 11 * k) * s, (4 + 4 * k) * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.75 * Math.min(1, k * 2.4);
+      const halo = (26 + 14 * k + 3 * Math.sin(clock * 11 + e.id)) * s;
+      ctx.drawImage(glowSprite('#c48aff'), e.x - halo, e.y - halo * 0.72, halo * 2, halo * 1.44);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      if (out > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(e.x - 50, e.y - 90, 100, 92);
+        ctx.clip();
+        blit(nbFrame(sheet, 0, r.frame, false), sheet, e.x, e.y - r.alt + 46 * (1 - out), 1, s, s, 0.4 + 0.6 * out, 1, 0);
+        ctx.restore();
+      }
+      r.sunk = out < 0.7;
       return;
     }
     let grow = 1;

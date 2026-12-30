@@ -142,10 +142,10 @@ export const GROWTH_COPY = gcFreeze({
   enemies: {
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
     // v0.33 갯마을(config SHORE_LOOKS): 과수원의 어느 몹과 같은 일을 하는 다른 몹
-    crab: '돌게', skipper: '짱뚱어', hermit: '소라게', starfish: '불가사리', clam: '가시조개', gull: '갈매기', octo: '주꾸미', jelly: '해파리', mantis: '갯가재',
+    crab: '돌게', fish: '날치', skipper: '짱뚱어', hermit: '소라게', starfish: '불가사리', clam: '가시조개', gull: '갈매기', octo: '주꾸미', jelly: '해파리', mantis: '갯가재',
     kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기',
   },
-  eliteNames: { boar: '대장 멧돼지', crab: '대장 돌게', hermit: '대장 소라게', clam: '대장 가시조개', mantis: '대장 갯가재' },
+  eliteNames: { boar: '대장 멧돼지', crab: '대장 돌게', fish: '대장 날치', hermit: '대장 소라게', clam: '대장 가시조개', mantis: '대장 갯가재' },
   enemyWarn: {
     wisp: '도깨비불',
     queenSpider: '왕거미',

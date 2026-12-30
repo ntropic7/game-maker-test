@@ -38,8 +38,9 @@ const CDX_ART = Object.freeze({
   hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
   starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
   bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
-  // v0.33 갯마을의 아홉
+  // v0.33 갯마을의 아홉(v0.34 날치까지 열)
   crab: [0, -14, 28, 'sea', g => mbDrawWhole(g, 'crab', 0, 1)],
+  fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
   skipper: [2, -14, 31, 'leaf', g => mbDrawWhole(g, 'skipper', 0, 1)],
   hermit: [0, -29, 43, 'amber', g => mbDrawWhole(g, 'hermit', 0, 1)],
   starfish: [0, -16, 26, 'sea', g => mbDrawWhole(g, 'starfish', 0, 1)],

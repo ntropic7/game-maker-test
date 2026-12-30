@@ -9,6 +9,7 @@ import { isOnScreen, punchCamera } from './camera.js';
 const KL_MAX = 44; // 한꺼번에 날아가는 몸
 const KL_PX = 2.2; // 굽는 배율
 const KL_ALT = Object.freeze({ owl: 27, gull: 27 }); // 부엉이 · 갈매기 그림은 몸 가운데가 원점이다
+const KL_POSE = Object.freeze({ fish: 1 }); // 날치는 물보라가 없는 자세로 튕겨 난다
 // 화면을 미는 큰 한 방(px). 맞은 적이 없으면 밀지 않는다
 const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
@@ -37,7 +38,7 @@ function klBody(kind) {
     g.lineJoin = 'round';
     g.lineCap = 'round';
     g.translate(0, -(KL_ALT[kind] || 0));
-    mbDrawWhole(g, kind, 0, 2);
+    mbDrawWhole(g, kind, KL_POSE[kind] || 0, 2);
     if (white) vxWhiten(g, canvas.width, canvas.height);
     return canvas;
   };

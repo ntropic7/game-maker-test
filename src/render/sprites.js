@@ -15,12 +15,13 @@ import { prDrawBush, prDrawCageBack, prDrawCageFront, prDrawCannon, prDrawCrates
 import { saBoat, saFerry, saJar, saCairn, saCrag, saDriftwood, saJars, saMast, saMound, saNetrack, saPearlShell, saPots, saRack, saReeds, saSaltpile, saSeaPine, saShrine, saStake, saTiderock, saWheel } from './shoreArt.js';
 import { MB_BITER, MB_LUMP, MB_MOTH, MB_STEPS, mbDrawBiter, mbDrawLump, mbDrawMoth } from './mobArt.js';
 import { mbDrawCrab, mbDrawHermit, mbDrawSkipper } from './shoreMobArt.js';
+import { mbDrawFish, mbDrawFishTop } from './fishArt.js';
 
 const SPRITE_FRAMES = 8;
 
 // 판에서의 크기: 나방은 백 마리씩 모이고 잿덩이는 넓어서, 그린 크기 그대로 두면 서로 덮고 맞는 자리보다 훨씬 커 보인다
 // 눈은 조명 위에서 따로 그리므로 이 배율을 renderer도 읽는다(자리는 mobArt의 mbEyeAt)
-export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93, crab: 0.96, skipper: 0.92, hermit: 0.84 });
+export const SP_MOB_ART = Object.freeze({ moth: 0.9, biter: 1, lump: 0.93, crab: 0.96, skipper: 0.92, hermit: 0.84, fish: 0.86, fishFlop: 0.8, fishChief: 1.42 });
 
 // fine = 사람 그림(미리 구운 장을 판의 배율로 줄여 담는다): 왼쪽을 볼 때는 구운 그림을 뒤집어 쓴다(장수가 절반)
 // hero = 조종하는 세 사람: 모습(look)이 바뀌고, 쓰러진 자세는 두 장이면 된다
@@ -45,6 +46,10 @@ const SPEC = {
   crab: { w: 74, h: 56, foot: 48, art: SP_MOB_ART.crab, steps: MB_STEPS.crab, draw: (ctx, f) => mbDrawCrab(ctx, 0, f) },
   skipper: { w: 80, h: 66, foot: 54, art: SP_MOB_ART.skipper, steps: MB_STEPS.skipper, draw: (ctx, f, o) => mbDrawSkipper(ctx, o.variant || 0, f) },
   hermit: { w: 112, h: 88, foot: 78, art: SP_MOB_ART.hermit, steps: MB_STEPS.hermit, draw: (ctx, f, o) => mbDrawHermit(ctx, o.variant || 0, f) },
+  // v0.34 날치(fishArt.js): 위에서 본 몸이라 원점이 한가운데이고, 가는 쪽으로 돌려 찍는다(packFx.js). fishFlop = 갯벌에서 파닥이는 옆모습
+  fish: { w: 72, h: 72, foot: 36, art: SP_MOB_ART.fish, steps: MB_STEPS.fish, draw: (ctx, f, o) => mbDrawFishTop(ctx, o.variant || 0, f) },
+  fishFlop: { w: 88, h: 62, foot: 48, art: SP_MOB_ART.fishFlop, steps: 4, draw: (ctx, f) => mbDrawFish(ctx, 1, f) },
+  fishChief: { w: 116, h: 116, foot: 58, art: SP_MOB_ART.fishChief, steps: MB_STEPS.fish, draw: (ctx, f, o) => mbDrawFishTop(ctx, o.variant || 0, f) },
   tree: { w: 78, h: 90, foot: 80, art: 1.04, static: true, draw: (ctx, f, o) => prDrawTree(ctx, o.variant || 0) },
   rock: { w: 36, h: 26, foot: 20, art: 1, static: true, draw: (ctx, f, o) => prDrawRock(ctx, o.variant || 0) },
   bush: { w: 40, h: 30, foot: 24, art: 1, static: true, draw: (ctx, f, o) => prDrawBush(ctx, o.variant || 0) },

@@ -379,6 +379,7 @@ export function createRenderer(canvas) {
 
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
   function warmMobs(state = null) {
+    if (state && state.sail && scene.fx) scene.fx.warm(MB_STEPS.fish); // v0.34 갯마을은 바다에서 시작한다: 첫 몹이 날치다
     for (const white of [false, true]) {
       // 마을마다 다른 떼 · 꼬리물이 · 내려찍는 놈(자세 1 · 3 · 2). 나방만 앞모습이라 뒤집은 그림이 없다
       const looks = (state && state.night && state.night.looks) || null;
@@ -1050,7 +1051,7 @@ export function createRenderer(canvas) {
           seals.drawLine(ref, state); // v0.21 줄에 선 봉인 상자
           break;
         }
-        if (state.sail && state.sail.on && scene.fx && scene.fx.drawHopper) { // 시험판: 배에 탄 사람은 배가 그린다
+        if (state.sail && state.sail.on && scene.fx && scene.fx.drawHopper) { // v0.34 배에 탄 사람은 배가 그린다
           if (!ref.aboard) scene.fx.drawHopper(ref);
           break;
         }
@@ -1218,7 +1219,14 @@ export function createRenderer(canvas) {
       particles.spawn({ kind: 'smoke', x: x + side * 5, y: y + 1, vx: side * (24 + Math.random() * 20), vy: -7 - Math.random() * 8, size: 3, endSize: 10, life: 0.36 + Math.random() * 0.1, color: 'rgba(150,136,120,0.38)', additive: false });
     }
   }
+  // v0.34 구멍에서 튀어나오는 게: 뜬 높이(enemy.hatchAt ~ hatchUntil)
+  const hatchLift = enemy => (enemy.hatchUntil > lastStateT ? Math.sin(clamp((lastStateT - enemy.hatchAt) / (enemy.hatchUntil - enemy.hatchAt), 0, 1) * Math.PI) * 24 : 0);
   function drawEnemy(enemy) {
+    if (enemy.look === 'fish' && scene.fx) { // v0.34 날치: 위에서 본 몸을 가는 쪽으로 돌려 그린다(packFx.js)
+      scene.fx.drawFish(enemy, lastStateT, enemy.retreatUntil > lastStateT ? mothFade : 1);
+      if (enemy.elite) bestiary.noteFish(enemy, scene.fx.fishLift(enemy));
+      return;
+    }
     if (shoreBoss.owns(enemy.kind)) { // v0.33 왕집게 · 왕문어
       shoreBoss.drawEnemy(enemy, lastStateT);
       if ((enemy.shell || enemy.cages) && baPoseFor(enemy).sink < 0.2) drawShellAndCages(enemy);
@@ -1254,7 +1262,9 @@ export function createRenderer(canvas) {
     const artKind = mobArtOf(enemy);
     const m = mobPose(enemy, artKind, pose, enemyDir(enemy), clock, frozen);
     const x = enemy.x + shake + m.ox;
-    const y = enemy.y + m.oy;
+    const pop = hatchLift(enemy);
+    if (pop > 0) sprites.shade(ctx, enemy.x, enemy.y, 13, 0.34);
+    const y = enemy.y + m.oy - pop;
     if (m.thud && !frozen && busy < 0.8 && isOnScreen(camera, x, y, 10)) lumpDust(x + m.foot * 11, y);
     // v0.21 막 사이 숨 고르기: 물러나는 나방(enemy.retreatUntil)이 흐려진다(위협이 아니게 읽힌다)
     const fade = enemy.kind === 'moth' && enemy.retreatUntil > lastStateT ? mothFade : 1;
@@ -1629,6 +1639,10 @@ export function createRenderer(canvas) {
     for (const enemy of state.enemies) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이·왕밤송이)과 우두머리(1.6배)는 bestiaryFx가 눈까지 그린다
+      if (enemy.look === 'fish') { // v0.34 날치의 눈빛은 몸과 함께 돈다
+        if (scene.fx) scene.fx.drawFishGlow(enemy, state.t, enemy.retreatUntil > state.t ? mothFade : 1);
+        continue;
+      }
       const artKind = mobArtOf(enemy);
       const art = SP_MOB_ART[artKind];
       if (!art || enemy.elite) continue;
@@ -1640,7 +1654,7 @@ export function createRenderer(canvas) {
       const ly = at.y * art;
       const dir = m.dir;
       const ex = enemy.x + m.ox + dir * (lx * Math.cos(m.tilt) - ly * Math.sin(m.tilt));
-      let ey = enemy.y + m.oy + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt);
+      let ey = enemy.y + m.oy - hatchLift(enemy) + lx * Math.sin(m.tilt) + ly * Math.cos(m.tilt);
       if (enemy.practice) {
         // 조는 연습 나방: drawEnemy와 같은 느린 오르내림, 배의 불씨는 옅게, 눈은 감는다(아래).
         ey += Math.sin(clock * 1.7 + enemy.id * 0.9) * 2.2;
