@@ -124,7 +124,7 @@ export function killEnemy(state, enemy, cause, amount = 0) {
     if (state.stats.byCause) state.stats.byCause[cause] = (state.stats.byCause[cause] || 0) + 1; // v0.18 원인별 처치(무기 몫)
     // v0.19 종류별 처치(도감·결과). 우두머리는 elite로 따로 센다.
     const kinds = state.stats.kinds || (state.stats.kinds = {});
-    const kindKey = enemy.elite ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자)
+    const kindKey = enemy.skin === 'ghost' ? 'ghostShip' : enemy.elite && !enemy.hull ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
     kinds[kindKey] = (kinds[kindKey] || 0) + 1;
     if (state.stats.firstKillAt === null) state.stats.firstKillAt = state.t;
     state.combo.count = state.combo.timer > 0 ? state.combo.count + 1 : 1;

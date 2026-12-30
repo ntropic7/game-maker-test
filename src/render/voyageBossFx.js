@@ -258,7 +258,11 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       const side = Math.random() < 0.5 ? -1 : 1;
       if (Math.random() < dt * 60) water.splash(boss.lane.x + boss.lane.dx * (at - q) - boss.lane.dy * boss.lane.half * side, boss.lane.y + boss.lane.dy * (at - q) + boss.lane.dx * boss.lane.half * side, 1);
     }
-    if (boss.state === 'enter') spray(40, boss.x, boss.y, 1.5, 300);
+    if (boss.state === 'enter' && Math.random() < dt * 22) { // 솟는 몸의 가장자리에서 물이 튄다(얼굴과 배를 가리지 않게 양옆으로)
+      const a = (Math.random() - 0.5) * 1.5 + (Math.random() < 0.5 ? 0 : Math.PI);
+      const wide = 175 * VOYAGE_BOSS[boss.kind].size;
+      water.splash(boss.x + Math.cos(a) * wide, boss.y + 10 + Math.sin(a) * wide * 0.34, 1.3 + Math.random() * 0.7);
+    }
     if (boss.state === 'broken' && Math.random() < dt * 26) {
       const s = VOYAGE_BOSS[boss.kind].size;
       const a = Math.random() * TAU;

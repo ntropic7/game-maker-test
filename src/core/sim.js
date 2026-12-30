@@ -338,7 +338,7 @@ export function runSummary(state) {
     byCause: { ...(s.byCause || {}) },
     kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
     // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state), // v0.35 항해에는 구출 목표가 없다
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),

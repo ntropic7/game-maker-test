@@ -106,7 +106,7 @@ const GROWTH_COPY = gcFreeze({
     thiefShore: '갈매기가 상자를 노립니다!',
     dawnBank: '',
     chip: '상자', chipAria: '줄에 무기 상자 {n}개',
-    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이', kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기' },
+    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' },
     by: {},
     nuri: { legendDrop: {}, dawnBank: {} },
   },
@@ -145,11 +145,11 @@ const GROWTH_COPY = gcFreeze({
   },
   enemies: {
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
-    // v0.33 갯마을(config SHORE_LOOKS): 과수원의 어느 몹과 같은 일을 하는 다른 몹
-    crab: '돌게', fish: '날치', skipper: '짱뚱어', hermit: '소라게', starfish: '불가사리', clam: '가시조개', gull: '갈매기', octo: '주꾸미', jelly: '해파리', mantis: '갯가재',
-    kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기',
+    // v0.35 갯마을의 바다
+    sloop: '해적 쪽배', galley: '해적 전선', powder: '화약배', battery: '해안 포대', flagship: '해적 기함', ghostShip: '유령선', shark: '상어', fish: '날치', jelly: '해파리', octo: '주꾸미', puffer: '복어',
+    kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
-  eliteNames: { boar: '대장 멧돼지', crab: '대장 돌게', fish: '대장 날치', hermit: '대장 소라게', clam: '대장 가시조개', mantis: '대장 갯가재' },
+  eliteNames: { boar: '대장 멧돼지' },
   enemyWarn: {
     wisp: '도깨비불',
     queenSpider: '왕거미',
@@ -177,41 +177,6 @@ const GROWTH_COPY = gcFreeze({
     blade: '장수풍뎅이가 일으킨 바람에는 칼날이 섞여 있습니다.',
     starRow: '별똥별이 줄지어 떨어질 때는 옆으로 피하세요.',
     quake: '땅에 퍼지는 고리에는 빈틈이 있습니다.',
-    clawSlam: '왕집게는 집게를 내려친 뒤에 잠깐 움직이지 못합니다.',
-    crabDash: '왕집게는 옆으로 끝까지 달렸다가 되돌아옵니다.',
-    clawSweep: '왕집게가 휘두를 때는 반대쪽으로 피하세요.',
-    bubble: '줄지어 오는 거품에는 빈 곳이 있습니다.',
-    burrow: '왕집게가 땅에 숨으면 멈추지 말고 달리세요.',
-    claw: '던진 집게는 크게 돌아서 되돌아옵니다.',
-    kingCrab: '왕집게와 조금 떨어져서 싸우세요.',
-    armRise: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
-    armSlap: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
-    armFan: '왕문어가 내려친 다리 사이에는 빈 곳이 있습니다.',
-    armClock: '왕문어가 한 바퀴 쓸 때는 이미 지나간 쪽으로 피하세요.',
-    ambush: '왕문어가 사라지면 멈추지 말고 달리세요.',
-    armWhirl: '소용돌이에서는 다리가 도는 쪽으로 같이 도세요.',
-    kingOcto: '왕문어와 조금 떨어져서 싸우세요.',
-    imugiPass: '이무기가 땅에 숨으면 곧 긴 몸으로 지나갑니다. 옆으로 피하세요.',
-    water: '이무기가 입을 벌리면 곧 물을 뱉습니다.',
-    wrap: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
-    crush: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
-    bolt: '번개는 서 있던 자리에 떨어집니다. 계속 움직이세요.',
-    spout: '물기둥은 따라옵니다. 크게 돌아서 따돌리세요.',
-    beam: '빛줄기 사이에는 빈 곳이 있습니다.',
-    tide: '물이 들면 배를 몰고, 물이 빠지면 갯벌을 걷습니다.',
-  },
-  // 갯마을에서는 같은 원인도 다른 몹이 한 일이다(save.js applyRun)
-  defeatShore: {
-    moth: '날치 떼는 배를 빠르게 몰아 들이받으세요. 돌게는 다 같이 멈출 때 빠져나가세요.',
-    biter: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
-    biterDash: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
-    spine: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
-    burr: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
-    spider: '주꾸미 먹물을 밟으면 느려집니다. 돌아서 가세요.',
-    wisp: '해파리는 들이받지 말고 돌아서 가세요. 닿으면 배가 멈춥니다.',
-    boar: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
-    boarCharge: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
-    lighthouse: '불가사리가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
   },
   legends: {
     milkyway: {
@@ -559,6 +524,10 @@ const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 2, legs: Object.freeze([Object.freeze(['fog', 'glow']), 'whirl']), boss: 'kingOcto' }),
   Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'armada']), boss: 'imugi' }),
 ]);
+// 랭크의 만점(mission.computeRank): 태운 사람 · 들이받아 부순 배 · 한 번에 이어 부순 배 · 이만큼 하트를 잃으면 0점. 봇이 깬 판의 가운데 값보다 조금 위에 둔다
+const VOYAGE_RANK = Object.freeze({ saved: 520, rams: 200, chain: 10, hurt: 30 });
+// 태운 사람 한 명당 엽전(meta.js). 바다에서는 과수원의 네 배쯤 되는 사람을 태운다
+const VOYAGE_PAY = 0.32;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
@@ -3963,6 +3932,7 @@ function polygonCentroid(points) {
 
 
 
+
 // 훈련 단계를 0~최대로 다듬는다(모르는 id·잘못된 값은 0). 판 옵션·저장 정규화가 함께 쓴다.
 function metaTrainLevels(raw) {
   const out = {};
@@ -4221,7 +4191,7 @@ function shardsFor(summary) {
   // 옛 요약(중간 보스 수가 없다)은 중간 보스 처치 시각이 있으면 1마리로 센다
   const midbosses = s.midbossKills != null ? count(s.midbossKills) : s.midbossDefeatedAt != null ? 1 : 0;
   const sealCash = count(s.sealCash);
-  add('villagers', banked, banked * spec.perVillager);
+  add('villagers', banked, Math.floor(banked * spec.perVillager * (s.voyage ? VOYAGE_PAY : 1))); // v0.35 항해는 태우는 사람이 네 배쯤이다
   add('time', time, Math.floor(time / spec.perSeconds));
   add('kills', kills, Math.floor(kills / spec.perKills));
   add('midboss', midbosses, midbosses * spec.midboss);
@@ -5984,7 +5954,7 @@ function killEnemy(state, enemy, cause, amount = 0) {
     if (state.stats.byCause) state.stats.byCause[cause] = (state.stats.byCause[cause] || 0) + 1; // v0.18 원인별 처치(무기 몫)
     // v0.19 종류별 처치(도감·결과). 우두머리는 elite로 따로 센다.
     const kinds = state.stats.kinds || (state.stats.kinds = {});
-    const kindKey = enemy.elite ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자)
+    const kindKey = enemy.skin === 'ghost' ? 'ghostShip' : enemy.elite && !enemy.hull ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
     kinds[kindKey] = (kinds[kindKey] || 0) + 1;
     if (state.stats.firstKillAt === null) state.stats.firstKillAt = state.t;
     state.combo.count = state.combo.timer > 0 ? state.combo.count + 1 : 1;
@@ -13945,6 +13915,7 @@ function questFor(state) {
 
 
 
+
 // 첫 판 60 · 과수원 90(v0.21 10분 판) · 깊은 밤 + DIFFICULTY.deep.goalAdd(15, difficulty.js)
 function missionGoal(state) {
   return rescueGoalFor(state);
@@ -13994,21 +13965,31 @@ function computeRank(state) {
   const out = s.deathCause === 'lighthouse';
   const progress = Math.min(1, state.t / bossDueOf(state));
   const evolutions = (s.evolutions || []).length;
-  const parts = [
+  const { voyage } = state;
+  const growth = { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` };
+  // v0.35 항해: 등대와 대폭발 대신 들이받아 부순 배와 이어 부순 배를 센다
+  const parts = (voyage ? [
+    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, voyage.saved / VOYAGE_RANK.saved), note: `${voyage.saved}명` },
+    { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
+    { id: 'ram', label: '충파', max: 15, score: 15 * Math.min(1, voyage.rams / VOYAGE_RANK.rams), note: `${voyage.rams}번` },
+    { id: 'chain', label: '연속', max: 10, score: 10 * Math.min(1, voyage.bestChain / VOYAGE_RANK.chain), note: `${voyage.bestChain}척` },
+    { id: 'safe', label: '하트', max: 10, score: 10 * Math.max(0, 1 - s.heartsLost / VOYAGE_RANK.hurt), note: `${s.heartsLost}개 잃음` },
+    growth,
+  ] : [
     { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / (RANK.rescueFull * ((state.night.goal ?? MISSION.goal) / MISSION.goal))), note: `${s.banked}명` },
     { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'gold', label: '대폭발', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
     // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점
     { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / (RANK.beaconLostFull || BEACON.hp)), note: out ? '꺼짐' : `피해 ${Math.round(s.beaconLost || 0)}` },
     { id: 'safe', label: '하트', max: 10, score: Math.max(0, 10 - RANK.heartCost * s.heartsLost), note: `${s.heartsLost}개 잃음` },
-    { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` },
-  ].map(part => ({ ...part, score: round1(part.score) }));
+    growth,
+  ]).map(part => ({ ...part, score: round1(part.score) }));
   // 깊은 밤은 RANK.deepBonus(×1.1, 100 상한)
   const score = rankScoreFor(state, parts.reduce((sum, part) => sum + part.score, 0));
   let grade = RANK.grades.find(([, min]) => score >= min)[0];
   // 새벽을 못 맞으면 B가 상한(판을 끝내야 높은 랭크)
   if (!dawn && (grade === 'S' || grade === 'A')) grade = 'B';
-  return { grade, score, parts, goal: missionGoal(state), rescued: s.banked, missionMet: s.banked >= missionGoal(state) };
+  return { grade, score, parts, goal: voyage ? null : missionGoal(state), rescued: s.banked, missionMet: !voyage && s.banked >= missionGoal(state) };
 }
 
 // ── src/core/evoTools.js ──
@@ -21333,9 +21314,9 @@ const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'crab', 'fish', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis',
+  'sloop', 'galley', 'powder', 'battery', 'flagship', 'shark', 'fish', 'jelly', 'octo', 'puffer',
   'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
-  'market', 'grandkids', 'boat',
+  'market', 'grandkids',
 ]);
 // 첫 판 안내 단계(director STEPS 차례) · 열쇠마다 열리는 단계 번호(없으면 첫 맡기기 단계 'bank'부터)
 const MEET_STEPS = Object.freeze(['move', 'moths', 'bori', 'second', 'toLighthouse', 'bank', 'free', 'secondBank', 'done']);
@@ -23846,6 +23827,7 @@ function setupVoyage(state) {
     sunk: 0, // 못 부수고 놓친 배
     crushed: 0,
     saved: 0,
+    log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
     arms: VOYAGE.arms, // 무기 피해에 곱한다(emberMult 'damage')
     healLeft: VOYAGE.heal[state.step - 1] || 0,
@@ -23873,6 +23855,7 @@ function setupVoyage(state) {
   };
 }
 
+const voyNote = (state, what) => { state.voyage.log.push([Math.round(state.t * 10) / 10, what]); };
 const voyUnit = state => mothUnit(state);
 // 창 안의 자리(가운데에서 dx, dy) → 판의 자리
 const voyAt = (state, dx, dy) => ({ x: state.voyage.cam.x + dx, y: state.voyage.cam.y + dy });
@@ -23971,6 +23954,7 @@ function voyGrowShip(state) {
   player.inv = Math.max(player.inv, 1.6);
   voyage.safeUntil = Math.max(voyage.safeUntil, state.t + 1.6);
   voyShock(state, player.x, player.y, 230, 9, 300);
+  voyNote(state, `ship${voyage.stage}`);
   emit(state, 'voyGrow', { x: player.x, y: player.y, stage: voyage.stage, name: ship.name, saved: voyage.saved });
   state.cards.holdUntil = Math.max(state.cards.holdUntil || 0, state.t + VOY_CARD_HOLD);
   queueEmber(state, 'ship');
@@ -24423,7 +24407,7 @@ function voyRouteCells(state) {
 function voyageSummary(state) {
   const { voyage } = state;
   if (!voyage) return null;
-  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip) };
+  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
 }
 
 // ── src/core/voyageFoes.js ──
@@ -24772,6 +24756,7 @@ function voyBossSpawn(state, kind) {
   stats.midbosses.push({ id: boss.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   voyage.boss = boss;
   syncMidboss(state);
+  voyNote(state, kind);
   emit(state, 'midbossSpawn', { x, y, id: boss.id, hp, name, kind, sea: true, last: state.act === 3 });
   return boss;
 }
@@ -24795,6 +24780,7 @@ function vbRammed(state, part) {
   const boss = state.director.midboss;
   if (!boss || boss.dead || boss.id !== part.bossPart) return;
   const spec = VOYAGE_BOSS[boss.kind];
+  voyNote(state, `hit ${part.kind}`);
   emit(state, 'voyBossRam', { x: part.x, y: part.y, id: boss.id, kind: boss.kind });
   state.voyage.rammed[part.kind] = true;
   damageEnemy(state, boss, boss.maxHp * spec.ram, 'burst', 0, 0, 0);
@@ -25299,6 +25285,7 @@ function vbTouch(state, boss) {
     voyage.rammed.head = true;
     voyage.galeUntil = state.t + VOYAGE.ram.gale;
     state.hitStop = Math.max(state.hitStop, 0.11);
+    voyNote(state, 'hit head');
     emit(state, 'voyBossRam', { x: (player.x + boss.x) / 2, y: (player.y + boss.y) / 2, id: boss.id, kind: boss.kind });
     damageEnemy(state, boss, boss.maxHp * spec.ram * 1.5, 'burst', 0, 0, 0);
     voyShock(state, boss.x, boss.y, 170, 8, 220, 'shock', boss);
@@ -25337,6 +25324,7 @@ function vbBreak(state, boss) {
   state.enemyShots.length = 0;
   state.hazards.length = 0;
   state.hitStop = Math.max(state.hitStop, 0.16);
+  voyNote(state, `broke ${boss.kind}`);
   emit(state, 'voyBossBreak', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind, last: state.act === 3 });
 }
 function vbSmash(state, boss) {
@@ -25349,6 +25337,7 @@ function vbSmash(state, boss) {
   voyage.rams += 1;
   voyage.galeUntil = state.t + 2.6;
   state.hitStop = Math.max(state.hitStop, 0.24);
+  voyNote(state, `down ${boss.kind}`);
   emit(state, 'voyBossSmash', { x: boss.x, y: boss.y, px: player.x, py: player.y, id: boss.id, kind: boss.kind, look: boss.look, last });
   boss.airborne = false;
   boss.hull = 0;
@@ -25433,6 +25422,7 @@ function vbHold(boss) {
 //   구간은 화면에 두는 배의 세기(threat)를 정해 두고 모자라면 저절로 채운다: 빨리 치우는 사람에게는 빨리 온다. 정해진 장면(beats)은 때가 되면 나온다.
 //   갈림길에서는 가운데 바위섬의 왼쪽 · 오른쪽으로 배를 몰아 다음 바다를 고른다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, done, total, fork }
+
 
 
 
@@ -25611,6 +25601,7 @@ function vrStartLeg(state, id) {
   if (route.taken.length) healPlayer(state, VOYAGE.port[state.step - 1] || 0);
   route.taken.push(id);
   state.voyage.stormAt = 0;
+  voyNote(state, id);
   emit(state, 'voyLeg', { id, name: spec.name, act: route.act, x: state.player.x, y: state.player.y });
 }
 
@@ -25686,13 +25677,21 @@ function vrStepFork(state) {
   vrStartLeg(state, fork.of[fork.side]);
 }
 
+// 보스가 솟기 직전: 물이 부풀어 배를 아래로 밀어낸다. 배가 보스의 몸 위에 얹힌 채 등장 장면을 보지 않게
+function vrMakeRoom(state) {
+  const { voyage, player } = state;
+  voyage.pushY = Math.max(voyage.pushY, clamp((voyage.cam.y + 150 - player.y) * 4, 0, 520));
+}
 function vrStartBoss(state) {
   const { route } = state.voyage;
   const { boss } = vrAct(route);
   route.phase = 'boss';
   route.t = 0;
-  // 남은 떼와 배는 달아난다
-  for (const foe of state.enemies) if (!foe.dead && foe.voy && !foe.cracked && !foe.moored) { foe.dead = true; foe.dissolved = true; }
+  // 남은 떼와 배는 달아난다. 보스가 솟을 자리에 떠 있던 것(복어 · 해파리)과 날아오던 탄도 걷어 낸다
+  const { cam } = state.voyage;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy && !foe.cracked && (!foe.moored || foe.y < cam.y + 130)) { foe.dead = true; foe.dissolved = true; }
+  state.enemyShots.length = 0;
+  state.hazards.length = 0;
   voyBossSpawn(state, boss);
 }
 function vrStepBoss(state) {
@@ -25743,6 +25742,7 @@ function updateRoute(state, dt) {
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }
   else if (route.phase === 'calm') {
+    if (route.then === 'boss' && route.until - state.t < 1.5) vrMakeRoom(state);
     if (state.t < route.until) return;
     if (route.then === 'boss') vrStartBoss(state);
     else if (route.then === 'cell' || !route.then) vrOpen(state);
@@ -26696,7 +26696,7 @@ function runSummary(state) {
     byCause: { ...(s.byCause || {}) },
     kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
     // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state), // v0.35 항해에는 구출 목표가 없다
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
@@ -38199,6 +38199,12 @@ function vyRun() {
   if (!vyFrames.has(job.key)) vyBake(job);
   return true;
 }
+// 도감의 그림: 창고에 넣지 않고 부른 자리에 바로 그린다(한 번만 그리는 곳). 가운데가 (0, 0)
+function yardDraw(g, kind, { skin = 'pirate', cracked = false, stage = 0, parts = '', turn = 0 } = {}) {
+  const { mesh } = vyMesh(kind, skin, cracked, stage, parts);
+  if (cracked) vmPaint(g, mesh, turn, { line: 5, ink: VY_GOLD });
+  vmPaint(g, mesh, turn);
+}
 // ms만큼 굽는다. 남은 장 수를 돌려준다. 한 장이 길 수 있어 언제나 한 장은 넘겨도 된다
 function yardPump(ms) {
   const until = performance.now() + ms;
@@ -41949,6 +41955,76 @@ function vqSign(id, name, side) {
     g.fillText(name, 18 * s, 1);
   });
 }
+// ── 바다의 몹 ── 판(voyageFx.js)과 도감(codexArt.js)이 같은 그림을 쓴다. 가운데가 (0, 0)
+// 상어: 뱃머리 쪽이 위. swim = 꼬리가 휘는 만큼, wild = 달려들 때
+function vqShark(g, { swim = 0, wild = false, white = false } = {}) {
+  const body = grow => {
+    g.beginPath();
+    g.moveTo(0, -36 - grow);
+    g.bezierCurveTo(13 + grow, -26, 14 + grow, 2, 5 + swim * 0.4, 26);
+    g.lineTo(13 + swim + grow, 44 + grow);
+    g.lineTo(swim, 36);
+    g.lineTo(-13 + swim - grow, 44 + grow);
+    g.lineTo(-5 + swim * 0.4, 26);
+    g.bezierCurveTo(-14 - grow, 2, -13 - grow, -26, 0, -36 - grow);
+    g.closePath();
+    g.moveTo(10, -8); g.lineTo(27 + grow, 8); g.lineTo(9, 5);
+    g.moveTo(-10, -8); g.lineTo(-27 - grow, 8); g.lineTo(-9, 5);
+  };
+  body(3);
+  g.fillStyle = PEN_INK;
+  g.fill();
+  body(0);
+  g.fillStyle = white ? '#ffffff' : wild ? '#7f94ad' : '#4a627e';
+  g.fill();
+  g.fillStyle = 'rgba(214,230,240,0.55)';
+  g.beginPath(); g.ellipse(-4, -10, 3.2, 17, 0.06, 0, TAU); g.fill();
+  // 등지느러미
+  g.fillStyle = PEN_INK;
+  g.beginPath(); g.moveTo(-2.5, 12); g.quadraticCurveTo(-1, -14, 7, -17); g.quadraticCurveTo(5, 0, 4.5, 12); g.closePath(); g.fill();
+  g.fillStyle = '#93a9c0';
+  g.beginPath(); g.moveTo(-0.5, 9); g.quadraticCurveTo(0.5, -9, 5, -12); g.quadraticCurveTo(3.4, 0, 3, 9); g.closePath(); g.fill();
+  g.fillStyle = wild ? '#ff3b3f' : '#ffe08a';
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -23, 2.2, 0, TAU); g.fill(); }
+}
+// 복어: 가시를 세우고 떠 있다
+function vqPuffer(g, white = false) {
+  const spikes = (inner, outer) => {
+    g.beginPath();
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? inner : outer; g.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = PEN_INK;
+  spikes(15, 23.5);
+  g.fillStyle = '#ffb648';
+  spikes(13, 20);
+  g.fillStyle = white ? '#ffffff' : '#f0862e';
+  g.beginPath(); g.arc(0, 0, 13.6, 0, TAU); g.fill();
+  g.fillStyle = '#ffe6b4';
+  g.beginPath(); g.ellipse(0, 5, 10, 7.4, 0, 0, TAU); g.fill();
+  g.fillStyle = '#ffffff';
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -3.5, 4, 0, TAU); g.fill(); }
+  g.fillStyle = PEN_INK;
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 5.4, -3, 1.9, 0, TAU); g.fill(); }
+  g.strokeStyle = PEN_INK;
+  g.lineWidth = 1.6;
+  g.beginPath(); g.ellipse(0, 5, 3, 2.4, 0, 0, TAU); g.stroke();
+}
+// 암초 위의 대포. recoil = 쏜 뒤에 밀린 만큼
+function vqBattery(g, { recoil = 0, white = false } = {}) {
+  const part = (path, fill, line = 3.4) => { g.beginPath(); path(); g.strokeStyle = PEN_INK; g.lineWidth = line; g.stroke(); g.fillStyle = white ? '#ffffff' : fill; g.fill(); };
+  part(() => g.ellipse(0, 6, 27, 11, 0, 0, TAU), '#5a3a34');
+  part(() => { g.moveTo(-17, 5); g.lineTo(-11, -12); g.lineTo(10, -12); g.lineTo(16, 5); g.closePath(); }, '#8f2f33');
+  g.save();
+  g.translate(0, -12);
+  g.rotate(-0.86);
+  part(() => { g.moveTo(-14 - recoil, -10); g.lineTo(26 - recoil, -8); g.lineTo(26 - recoil, 8); g.lineTo(-14 - recoil, 10); g.quadraticCurveTo(-22 - recoil, 0, -14 - recoil, -10); }, '#6f7482');
+  part(() => g.rect(20 - recoil, -10.5, 8, 21), '#8f95a6', 2.6);
+  g.fillStyle = 'rgba(255,255,255,0.35)';
+  g.fillRect(-10 - recoil, -6.4, 28, 3);
+  g.restore();
+}
 const vqDropAll = () => { for (const canvas of vqStore.values()) canvas.width = canvas.height = 0; vqStore.clear(); };
 
 // ── src/render/voyageBossFx.js ──
@@ -42212,7 +42288,11 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       const side = Math.random() < 0.5 ? -1 : 1;
       if (Math.random() < dt * 60) water.splash(boss.lane.x + boss.lane.dx * (at - q) - boss.lane.dy * boss.lane.half * side, boss.lane.y + boss.lane.dy * (at - q) + boss.lane.dx * boss.lane.half * side, 1);
     }
-    if (boss.state === 'enter') spray(40, boss.x, boss.y, 1.5, 300);
+    if (boss.state === 'enter' && Math.random() < dt * 22) { // 솟는 몸의 가장자리에서 물이 튄다(얼굴과 배를 가리지 않게 양옆으로)
+      const a = (Math.random() - 0.5) * 1.5 + (Math.random() < 0.5 ? 0 : Math.PI);
+      const wide = 175 * VOYAGE_BOSS[boss.kind].size;
+      water.splash(boss.x + Math.cos(a) * wide, boss.y + 10 + Math.sin(a) * wide * 0.34, 1.3 + Math.random() * 0.7);
+    }
     if (boss.state === 'broken' && Math.random() < dt * 26) {
       const s = VOYAGE_BOSS[boss.kind].size;
       const a = Math.random() * TAU;
@@ -44172,34 +44252,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.rotate(foe.turn);
     const swim = Math.sin(clock * (dash ? 18 : 6) + foe.id) * (dash ? 5 : 3.4);
     ctx.globalAlpha = dash ? 0.98 : 0.86;
-    const body = grow => {
-      ctx.beginPath();
-      ctx.moveTo(0, -36 - grow);
-      ctx.bezierCurveTo(13 + grow, -26, 14 + grow, 2, 5 + swim * 0.4, 26);
-      ctx.lineTo(13 + swim + grow, 44 + grow);
-      ctx.lineTo(swim, 36);
-      ctx.lineTo(-13 + swim - grow, 44 + grow);
-      ctx.lineTo(-5 + swim * 0.4, 26);
-      ctx.bezierCurveTo(-14 - grow, 2, -13 - grow, -26, 0, -36 - grow);
-      ctx.closePath();
-      ctx.moveTo(10, -8); ctx.lineTo(27 + grow, 8); ctx.lineTo(9, 5);
-      ctx.moveTo(-10, -8); ctx.lineTo(-27 - grow, 8); ctx.lineTo(-9, 5);
-    };
-    body(3);
-    ctx.fillStyle = PEN_INK;
-    ctx.fill();
-    body(0);
-    ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : dash || aim ? '#7f94ad' : '#4a627e';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(214,230,240,0.55)';
-    ctx.beginPath(); ctx.ellipse(-4, -10, 3.2, 17, 0.06, 0, TAU); ctx.fill();
-    // 등지느러미
-    ctx.fillStyle = PEN_INK;
-    ctx.beginPath(); ctx.moveTo(-2.5, 12); ctx.quadraticCurveTo(-1, -14, 7, -17); ctx.quadraticCurveTo(5, 0, 4.5, 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#93a9c0';
-    ctx.beginPath(); ctx.moveTo(-0.5, 9); ctx.quadraticCurveTo(0.5, -9, 5, -12); ctx.quadraticCurveTo(3.4, 0, 3, 9); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = aim || dash ? '#ff3b3f' : '#ffe08a';
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 6, -23, 2.2, 0, TAU); ctx.fill(); }
+    vqShark(ctx, { swim, wild: dash || aim, white: hit.white > 0.3 });
     ctx.restore();
     ctx.globalAlpha = 1;
     if (dash && Math.random() < 0.6) splash(foe.x - foe.ax * 20, foe.y - foe.ay * 16, 0.5);
@@ -44229,27 +44282,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.save();
     ctx.translate(foe.x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = PEN_INK;
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? 15 : 23.5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffb648';
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? 13 : 20; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : '#f0862e';
-    ctx.beginPath(); ctx.arc(0, 0, 13.6, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffe6b4';
-    ctx.beginPath(); ctx.ellipse(0, 5, 10, 7.4, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 6, -3.5, 4, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = PEN_INK;
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 5.4, -3, 1.9, 0, TAU); ctx.fill(); }
-    ctx.strokeStyle = PEN_INK;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 5, 3, 2.4, 0, 0, TAU); ctx.stroke();
+    vqPuffer(ctx, hit.white > 0.3);
     ctx.restore();
     wadeRing(foe.x, foe.y + 7, 19, 0.85);
   }
@@ -44262,18 +44295,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.save();
     ctx.translate(foe.x + hit.kx * 4 * hit.push, y);
     ctx.scale(flip, 1);
-    const part = (path, fill, line = 3.4) => { ctx.beginPath(); path(); ctx.strokeStyle = PEN_INK; ctx.lineWidth = line; ctx.stroke(); ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : fill; ctx.fill(); };
-    part(() => ctx.ellipse(0, 6, 27, 11, 0, 0, TAU), '#5a3a34');
-    part(() => { ctx.moveTo(-17, 5); ctx.lineTo(-11, -12); ctx.lineTo(10, -12); ctx.lineTo(16, 5); ctx.closePath(); }, '#8f2f33');
-    ctx.save();
-    ctx.translate(0, -12);
-    ctx.rotate(-0.86);
-    const recoil = foe.fireAt - t > 2.6 ? 6 : 0;
-    part(() => { ctx.moveTo(-14 - recoil, -10); ctx.lineTo(26 - recoil, -8); ctx.lineTo(26 - recoil, 8); ctx.lineTo(-14 - recoil, 10); ctx.quadraticCurveTo(-22 - recoil, 0, -14 - recoil, -10); }, '#6f7482');
-    part(() => ctx.rect(20 - recoil, -10.5, 8, 21), '#8f95a6', 2.6);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(-10 - recoil, -6.4, 28, 3);
-    ctx.restore();
+    vqBattery(ctx, { recoil: foe.fireAt - t > 2.6 ? 6 : 0, white: hit.white > 0.3 });
     ctx.restore();
     sprites.draw(ctx, 'crab', foe.x - 20 * flip, foe.y - 14, { time: clock + foe.id, scale: 0.5, air: true, flip: flip > 0 });
     if (foe.hp < foe.maxHp) {
@@ -81340,7 +81362,7 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
   // v0.28 한 판에 네댓 번 진화하는 규칙이 되어 다섯으로 올렸다(이미 받은 저장은 그대로)
   { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 5번 진화시키기', reward: { gift: 'bigEmber' }, check: s => (s.evolutions || []).length + (s.fusions || []).length >= 5 },
-  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
+  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !s.voyage && !(s.beaconLost > 0) }, // 항해에는 지킬 등대가 없다
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
   { id: 'midbossFast', name: '밤 까기', line: '왕밤송이를 40초 안에 잡기', reward: { title: '밤 까기 달인' }, check: s => s.night !== 'shore' && s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
@@ -81351,6 +81373,8 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크 받기', reward: { title: '포탑 장인' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
   { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '뱃사공 친구' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
+  { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
+  { id: 'chain12', name: '연속 충파', line: '해적선 12척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 12 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
@@ -81405,9 +81429,91 @@ function achievementList(profile) {
   return ACHIEVEMENTS.filter(item => !item.hidden).map(item => ({ id: item.id, name: item.name, line: item.line, done: Boolean(got[item.id]), reward: item.reward, progress: item.progress ? item.progress(profile) : null }));
 }
 
+// ── src/ui/voyageCopy.js ──
+// v0.35 항해(갯마을)에서만 쓰는 말과 그림 이름. 등대 마을의 말(등대 · 불씨 · 줄)이 바다에 새어 나오지 않게 한곳에 모은다.
+
+
+
+const UV_SHIP_ICONS = Object.freeze(['ship-skiff', 'ship-sail', 'ship-panok', 'ship-turtle']);
+const uvShipName = stage => VOYAGE_SHIPS[Math.max(0, Math.min(VOYAGE_SHIPS.length - 1, stage || 0))].name;
+
+// 장비 고르기 창의 머리
+function uvPartHead(from, name) {
+  return { title: from === 'ship' ? `${name} 완성!` : `${GROWTH_COPY.enemies[from] || '보스'} 격침!`, sub: '배에 달 장비를 하나 고르세요' };
+}
+
+// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty 자리). 새로 나오는 적이 있으면 mob { name, icon } ──
+const UV_STEPS = Object.freeze({
+  1: Object.freeze({ rule: '', penalty: '' }),
+  2: Object.freeze({ rule: '', penalty: '돌풍이 불면 배가 밀립니다' }),
+  3: Object.freeze({ rule: '떨어지는 별에 해적선도 부서집니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
+  4: Object.freeze({ rule: '어느 바다에서나 유령선이 나타납니다', penalty: '등불이 닿는 곳만 보입니다', mob: Object.freeze({ name: '유령선', icon: 'sea-ghost' }) }),
+  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '하트가 거의 회복되지 않습니다' }),
+});
+const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
+const uvStepHeal = n => (n > 1 && n < 5 ? `주민 ${VOYAGE.heal[n - 1]}명마다 하트 회복` : '');
+// 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
+const UV_TRAIT = Object.freeze({ name: '해전', icon: 'ship-turtle' });
+const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '배를 몰아 북쪽 바다로 나아갑니다', how: '금빛으로 갈라진 해적선을 들이받으세요' });
+
+// ── 결과 화면: 왜 쓰러졌나(열쇠 = 다친 까닭) ──
+const UV_DEFEAT = Object.freeze({
+  hull: '금이 가지 않은 배에 부딪히면 하트를 잃습니다. 금빛으로 갈라진 배를 들이받으세요.',
+  rock: '바위에 부딪히면 하트를 잃습니다. 바위 사이 물길로 지나가세요.',
+  powder: '화약배는 터지면서 둘레를 다 날려 버립니다. 떨어져 있을 때 쏘아 터뜨리세요.',
+  shark: '상어는 잠깐 멈췄다가 똑바로 달려듭니다. 옆으로 피하세요.',
+  ball: '해적선은 쏘기 전에 붉게 빛납니다. 그때 자리를 옮기세요.',
+  mortar: '하늘에서 떨어지는 포탄은 붉은 원 안에 떨어집니다.',
+  surge: '큰 물결에는 끊긴 곳이 하나 있습니다. 그리로 지나가세요.',
+  jelly: '해파리는 들이받지 말고 돌아서 가세요.',
+  whirl: '소용돌이 가운데로 끌려가면 하트를 잃습니다. 가장자리로 지나가세요.',
+  seaBolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',
+  skyStar: '별똥별은 붉은 원 안에 떨어집니다.',
+  kingCrab: '보스의 몸에 부딪히면 하트를 잃습니다. 집게가 금빛으로 빛날 때 들이받으세요.',
+  clawSlam: '내려친 집게는 잠시 물에 박힙니다. 비켜섰다가 그 집게를 들이받으세요.',
+  clawSweep: '집게를 옆으로 휘두를 때는 반대쪽이 비어 있습니다.',
+  crabDash: '물속에 숨으면 옆에서 나타나 화면을 가로지릅니다. 붉은 길에서 벗어나세요.',
+  kingOcto: '보스의 몸에 부딪히면 하트를 잃습니다. 늘어진 다리가 금빛으로 빛날 때 들이받으세요.',
+  armSlap: '내려친 다리는 잠시 물에 붙어 있습니다. 비켜섰다가 그 다리를 들이받으세요.',
+  armRise: '다리는 배가 가는 쪽에서 솟습니다. 방향을 바꾸며 피하세요.',
+  armWhirl: '다리가 돌 때는 도는 쪽으로 같이 도세요.',
+  ambush: '문어가 물속으로 사라지면 화면 가운데에서 솟아오릅니다.',
+  imugi: '보스의 몸에 부딪히면 하트를 잃습니다. 머리가 금빛으로 빛날 때 들이받으세요.',
+  imugiPass: '이무기가 물속에 숨으면 곧 긴 몸으로 바다를 가로지릅니다. 붉은 길에서 벗어나세요.',
+  water: '이무기가 입을 벌리면 곧 물을 뱉습니다. 옆으로 피하세요.',
+  bolt: '벼락은 배가 가는 쪽에 떨어집니다. 방향을 바꾸며 피하세요.',
+  beam: '빛줄기 사이에는 빈 곳이 있습니다.',
+  wrap: '이무기가 둘레를 감으면 끊긴 틈으로 빠져나오세요.',
+});
+const UV_DEFEAT_ANY = '금빛으로 갈라진 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
+
+// ── 결과 화면의 한 줄: [그림, 글] ──
+function uvRunStats(voyage) {
+  const list = [[UV_SHIP_ICONS[voyage.stage] || UV_SHIP_ICONS[0], voyage.ship], ['sea-ram', `충파 ${voyage.rams}번`]];
+  if (voyage.chain > 1) list.push(['star', `${voyage.chain}척 연속`]);
+  return list;
+}
+
+// 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
+const UV_SOURCES = Object.freeze({
+  ram: Object.freeze(['충파', 'em-thorns']),
+  shock: Object.freeze(['충파 물결', 'em-thorns']),
+  broadside: Object.freeze(['함포', 'em-cannon']),
+  powder: Object.freeze(['화약선 폭발', 'em-bombs']),
+  whirl: Object.freeze(['소용돌이', 'em-swirl']),
+  seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
+  cannonball: Object.freeze(['천자총통', 'em-cannon']),
+  rocket: Object.freeze(['신기전', 'em-rockets']),
+  thorns: Object.freeze(['철갑 가시', 'em-thorns']),
+  dragonfire: Object.freeze(['용머리', 'em-dragon']),
+  harpoon: Object.freeze(['작살', 'em-harpoon']),
+  thunderbomb: Object.freeze(['비격진천뢰', 'em-bombs']),
+});
+
 // ── src/save.js ──
 // 판 사이 기억: 숫자 영구 강화 없이 "누가 마을에 돌아왔는지"와 기록만 남긴다. 자리 비움 수입은 없다(사용자 결정).
 // localStorage가 막혀도(사생활 보호 창·아티팩트 미리보기) 게임은 정상 진행되고 저장만 생략된다.
+
 
 
 
@@ -81433,16 +81539,16 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi', // v0.33 갯마을
-  'fish']); // v0.34 날치: 새 칸은 늘 끝에 붙인다(옛 칸 순서는 그대로)
+  // v0.35 갯마을은 바다다: 갯벌의 일곱(돌게 · 짱뚱어 · 소라게 · 불가사리 · 가시조개 · 갈매기 · 갯가재)은 없어졌고 배들이 들어왔다
+  'sloop', 'galley', 'powder', 'battery', 'flagship', 'ghostShip', 'shark', 'fish', 'jelly', 'octo', 'puffer', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
-const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
+const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('sloop'));
 // 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 const MONSTER_GROUPS = Object.freeze([
   monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
-  monstersInOrder('shore', ['crab', 'fish', ...MONSTERS_SHORE.filter(kind => kind !== 'crab' && kind !== 'fish')]), // 가장 흔한 둘이 먼저
+  monstersInOrder('shore', MONSTERS_SHORE),
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));
@@ -81936,7 +82042,7 @@ function applyRun(profile, summary) {
     builder: '포탑은 적이 오는 길에 세우세요.',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : (summary.night === 'shore' && GROWTH_COPY.defeatShore[summary.deathCause]) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
+  const defeatHint = summary.result === 'dawn' ? null : (summary.voyage && (UV_DEFEAT[summary.deathCause] || UV_DEFEAT_ANY)) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록 ──
@@ -82552,6 +82658,8 @@ const PIC = {
   // v0.35 바다의 알림: 금빛을 들이받는 뱃머리 · 해적 깃발
   'sea-ram': [['#ffc83e', picStar(16.4, 7.6, 7.4, 3.3, 8)], ['+#fff6cf', picE(16.4, 7.6, 2.5)], ['#a8683a', 'M1.6 15.2C4.8 9.800 9.400 7.400 15.600 8.400c.8 6-1.600 11-7 14Z'], ['+#e8b878', 'M4.600 15.400c2.400-3.400 5.400-5 9-5.200', 1.700], ['+#7a4224', 'M15.200 8.800 5.400 18.600', 1.500]],
   'sea-bolt': [['#7f8fc4', 'M5.400 12.400a4.200 4.200 0 0 1 .8-8.200 5.800 5.800 0 0 1 11-.4 4.400 4.400 0 0 1 1.600 8.600Z'], ['+#aab8e4', 'M6.600 6.600c1.400-2.800 4.200-4 7-3', 1.900], ['#ffd43a', 'M13.200 9.400 7.200 16.400h3.800l-1.400 6.200 7.800-8.800h-4.400l2-4.400Z']],
+  // 유령선: 찢긴 돛과 푸른 등불
+  'sea-ghost': [['#5a6f86', 'M11.400 1.800v15', 1.900], ['#d9fbf2', 'M13 2.800c5.400 1.400 6.800 6.400 4.200 11.400l-1.800-1.800-1.400 2.200-1.600-2c1.200-3.200 1.300-6.400.6-9.800Z'], ['#a9e6da', 'M9.900 4.800c.4 3.400-.2 6.400-1.300 9l-1.500-1.600-1.300 1.500-1.900-.9c2.800-2 4.900-4.700 6-8Z'], ['+#5fb8ac', 'M14.800 7.600l2.600 1M14.600 10.400l2 .4', 1.300], ['#6d8a9c', 'M1.400 15.800h21.200c-.9 3.900-3.600 6.200-7.200 6.200H8.600c-3.600 0-6.300-2.300-7.200-6.200Z'], ['+#b8ece2', 'M2.900 17.500h18.200', 1.600], ['+#8ffbe6', picE(19.300, 13.700, 1.700)]],
   pirate: [['#8a5a38', 'M4.200 1.600v20.800', 2.200], ['#342a46', 'M5.400 2.800c5 2.600 9.600-1.600 16.600.8-1.400 3.800-1.400 7.800.2 11.800-6.600-2.200-11.200 1.800-16.800-.6Z'], ['+#fff0d4', 'M9 13.400l8.600-3.200M9.400 10l8.200 3.800', 1.500], ['+#fff0d4', picE(13.400, 8.200, 3.600, 3.100)], ['+#342a46', picE(12, 8.400, 1)], ['+#342a46', picE(14.800, 8.400, 1)]],
   // 이야기책 · 기록장(시작 화면)
   story: [['#e8d2a4', 'M2.2 5.2c3.6-1.3 7-1.2 9.8.6 2.8-1.8 6.2-1.9 9.8-.6v14c-3.6-1.2-7-1-9.8.8-2.8-1.8-6.2-2-9.8-.8Z'], ['+#fff6dc', 'M3.9 6.7c2.7-.8 4.9-.5 7.1.7v10.7c-2.2-1-4.5-1.2-7.1-.6ZM20.1 6.7c-2.7-.8-4.9-.5-7.1.7v10.7c2.2-1 4.5-1.2 7.1-.6Z'], ['+#c8743a', 'M5.9 10h3.3M5.9 13h3.3M14.8 10h3.3M14.8 13h3.3', 1.3]],
@@ -83126,7 +83234,8 @@ function usCaged(g, cx, cy, s, t) {
 
 
 
-const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, tide: 5.4, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
+
+const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, fleet: 5.2, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
 
 const UH_VISTA = Object.freeze({ ...US_VISTA, place: 'shore' });
 const UH_MOON = Object.freeze([0.7, 0.36, 32]);
@@ -83208,6 +83317,15 @@ function uhWrap(g, x, y, s, t, front, up) {
 }
 function uhHouse(g, x, y, s, variant, lit, flip = false) {
   usSprite(g, 'fhouse', x, y, s, { variant, lit }, 0, flip);
+}
+
+// 구워 둔 배 한 장(render/voyageBake.js)을 붙인다
+function uhShip(g, frame, x, y, k) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+  g.restore();
 }
 
 const UH_SCENES = {
@@ -83297,45 +83415,42 @@ const UH_SCENES = {
     usActor(g, 'daol', w * 0.16, h * 0.975, s * 0.86, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.31 - (run.full - run.dist), h * 0.985, s * 0.92, { walk: run, t, hop: usHopAt(t, 2.2) });
   },
-  // 물이 들어온다: 섬 위는 젖지 않고, 갯벌의 게 떼는 떠내려간다. 물을 타고 조각배 하나가 다가온다
-  tide(g, w, h, t) {
+  // 해적선들이 사람들을 싣고 북쪽으로 간다. 둘째 말에서 뭍에 매어 둔 나룻배가 눈에 띈다
+  fleet(g, w, h, t) {
     const s = h / 235;
-    uhBack(g, w, h, t, 0.12);
-    const rise = easeInOutSine(clamp((t - 2.4) / 1.7, 0, 1));
-    const y = lerp(h * 1.06, h * 0.86, rise);
-    // 게 떼: 물이 닿으면 뒤집혀 떠내려간다
-    for (let i = 0; i < 7; i++) {
-      const x0 = w * (0.6 + (i % 4) * 0.12) + (i > 3 ? 16 * s : 0);
-      const y0 = h * (i > 3 ? 0.975 : 0.9);
-      const wet = clamp((t - 2.9 - (y0 < h * 0.94 ? 0.5 : 0) - (i % 3) * 0.12) / 1.8, 0, 1);
-      if (wet >= 1) continue;
-      const walk = Math.min(t, 2.9) * 5 * s;
-      if (wet <= 0) usBug(g, 'crab', x0 - walk, y0, s * 0.72, Math.floor(t * 9 + i) % 8);
-      else usBug(g, 'crab', x0 - walk + easeInCubic(wet) * w * 0.7, lerp(y0, y + 10 * s, Math.min(1, wet * 4)) + Math.sin(t * 6 + i) * 3 * s, s * 0.72, 0, { spin: wet * 9 });
+    uhBack(g, w, h, t, 0.34);
+    uhWater(g, w, h, h * 0.63, t, s, ['rgba(26,82,122,0.96)', '#bfe4ee', '#6db4cc']);
+    // [자리 x · y, 크기, 배, 뱃머리, 차례, 고물이 물에 닿는 높이] 멀리 있는 것부터. 천천히 멀어진다
+    const away = 1 - 0.13 * easeInOutSine(clamp(t / 9, 0, 1));
+    for (const [px, py, k, kind, turn, i, stern] of [[0.5, 0.63, 0.2, 'sloop', 0.12, 0, 38], [0.7, 0.635, 0.22, 'galley', -0.1, 1, 57], [0.93, 0.66, 0.34, 'galley', -0.26, 2, 57], [0.36, 0.67, 0.36, 'sloop', 0.3, 3, 38], [0.62, 0.73, 0.52, 'flag', 0.1, 4, 83]]) {
+      const x = w * (0.62 + (px - 0.62) * away);
+      const y = h * (0.6 + (py - 0.6) * away) + Math.sin(t * 1.7 + i * 1.9) * 1.6 * s;
+      const size = k * s * away;
+      usGlow(g, '#ff6a4a', x, y - 14 * size, 46 * size, 0.4 + 0.12 * Math.sin(t * 5 + i * 2));
+      uhShip(g, yardFoe(kind, 'pirate', false, turn), x, y, size);
+      const foot = x - turn * stern * size;
+      g.fillStyle = 'rgba(30,90,130,0.86)'; // 물에 잠긴 아랫도리
+      g.beginPath(); g.ellipse(foot, y + (stern + 8) * size, stern * 0.72 * size, 11 * size, 0, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(226,246,250,0.85)';
+      g.lineWidth = Math.max(1, 4 * size);
+      g.beginPath(); g.ellipse(foot, y + (stern - 6) * size, stern * 0.66 * size, 8 * size, 0, 0.1, Math.PI - 0.1); g.stroke();
     }
-    uhWater(g, w, h, y, t, s);
-    const near = easeOutCubic(clamp((t - 2.9) / 1.9, 0, 1));
-    if (near > 0) {
-      const bx = lerp(w * 1.3, w * 0.76, near);
-      const by = h * 0.93 + Math.sin(t * 2.3) * 2.4 * s;
-      g.save();
-      g.translate(bx, by);
-      g.rotate(Math.sin(t * 2.3 + 0.7) * 0.03);
-      for (const variant of [0, 1]) usSprite(g, 'ferry', 0, 0, s * 0.92, { variant }, 0, true);
-      g.restore();
-      uhSplash(g, bx - 62 * s, by + 4 * s, 24 * s, near < 1 ? (t * 1.6) % 1 : 0);
-    }
-    // 섬
+    // 우리 배: 뭍에 매어 두었다. 다올이 가리키면 한 번 출렁인다
+    const call = clamp((t - 3) / 0.9, 0, 1);
+    const bob = Math.sin(t * 2.1) * 1.8 * s - Math.sin(call * Math.PI) * 9 * s;
+    if (call > 0 && call < 1) usGlow(g, '#ffd46a', w * 0.82, h * 0.9, 74 * s, 0.6 * Math.sin(call * Math.PI));
+    uhShip(g, yardMine(0, '', -0.42), w * 0.82, h * 0.92 + bob, s * 0.98);
+    if (call > 0) uhSplash(g, w * 0.82, h * 0.97, 34 * s, call);
+    // 뭍
     g.fillStyle = '#d9c08e';
-    g.beginPath(); g.ellipse(w * 0.23, h * 1.05, w * 0.4, h * 0.215, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.2, h * 1.05, w * 0.44, h * 0.215, 0, 0, TAU); g.fill();
     g.fillStyle = '#458577';
-    g.beginPath(); g.ellipse(w * 0.22, h * 1.05, w * 0.37, h * 0.2, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.19, h * 1.06, w * 0.41, h * 0.2, 0, 0, TAU); g.fill();
     g.fillStyle = '#2f6a68';
-    g.beginPath(); g.ellipse(w * 0.23, h * 1.08, w * 0.35, h * 0.2, 0, 0, TAU); g.fill();
-    usSprite(g, 'seapine', w * 0.05, h * 0.9, s * 0.8, { variant: 1 });
-    usActor(g, 'dodam', w * 0.17, h * 0.94, s * 0.9, { t: t + 0.4 });
-    usActor(g, 'daol', w * 0.3, h * 0.95, s * 0.9, { t: t + 0.9 });
-    usActor(g, 'pio', w * 0.43, h * 0.965, s * 0.94, { t, hop: usHopAt(t, 4.7) });
+    g.beginPath(); g.ellipse(w * 0.2, h * 1.09, w * 0.39, h * 0.2, 0, 0, TAU); g.fill();
+    usActor(g, 'dodam', w * 0.13, h * 0.95, s * 0.9, { t: t + 0.4 });
+    usActor(g, 'daol', w * 0.28, h * 0.965, s * 0.9, { t: t + 0.9, hop: usHopAt(t, 3) });
+    usActor(g, 'pio', w * 0.43, h * 0.98, s * 0.94, { t, hop: usHopAt(t, 4.9) });
   },
   // 깬 다음 날 새벽의 갯마을: 등대가 켜졌고 사람들이 배 옆에 나와 있다
   port(g, w, h, t) {
@@ -83404,7 +83519,7 @@ const UH_SCENES = {
     usActor(g, 'pio', w * 0.36, h * 0.99, s * 0.94, { t, hop: usHopAt(t, 0.5) });
     usActor(g, 'nuri', w * 0.5, h * 0.985, s * 0.94, { t: t + 0.7, pose: t > 4.1 ? 'crouch' : null });
   },
-  // 4단계 앞: 등대가 어두워진다. 셋째 말 앞에 이무기의 몸이 획 지나가고 누리가 없어진다
+  // 4단계 앞: 달도 별도 없이 등대까지 어두워진다. 셋째 말 앞에 이무기의 몸이 획 지나가고 누리가 없어진다
   ink(g, w, h, t) {
     const s = h / 235;
     const fade = easeInOutSine(clamp(t / 2.4, 0, 1));
@@ -83432,7 +83547,7 @@ const UH_SCENES = {
     }
     usActor(g, 'pio', w * 0.36, h * 0.99, s * 0.94, { t, flip: t > 5 && t < 6 });
   },
-  // 5단계 앞: 붉은 달을 등지고 이무기와 왕집게가 서 있다. 누리는 벌써 우리 안
+  // 5단계 앞: 붉은 달을 등지고 이무기와 무쇠집게가 서 있다. 누리는 벌써 우리 안
   redsea(g, w, h, t) {
     const s = h / 235;
     vsNight(g, w, h, t, { ...UH_VISTA, moon: UH_MOON, tone: 'red' });
@@ -84061,17 +84176,17 @@ const UI_STORY_CHAPTERS = Object.freeze({
     usPage('snatch',
       ['nuri', '왜 또 나야! 나 이 동네 사람도 아니잖아!'],
       ['pio', '누리야!'],
-      ['daol', '등대지기인 걸 아나 봐. 불 안 꺼지게 지키라고.']),
-    usPage('tide',
-      ['dodam', '조심해. 여기는 물이 들어왔다 나갔다 해.'],
-      ['daol', '물 들어오면 배 타면 되지. 저기 하나 온다!', 3],
-      ['pio', '좋아! 사람들부터 등대로 데려오자!']),
+      ['daol', '마을 사람들은 해적들이 배에 태워 갔대!']),
+    usPage('fleet',
+      ['dodam', '저 배들이 다 해적선이야. 북쪽 바다로 가고 있어.', 0.4],
+      ['daol', '우리도 배 있잖아. 저거!', 3],
+      ['pio', '좋아! 전부 따라잡자!', 4.9]),
   ]),
   k1: Object.freeze([
     usPage('port',
       ['nuri', '갯마을 등대도 켰다!'],
-      ['pio', '이무기는 바다로 도망갔어.'],
-      ['dodam', '용이 되고 싶으면 착한 일을 해야지.'],
+      ['pio', '이무기는 바다 밑으로 도망갔어.'],
+      ['dodam', '해적들은 배가 없어서 헤엄쳐 갔고.'],
       ['nuri', '얼른 집에 가자. 우리 등대 비워 놨잖아.']),
   ]),
   h2: Object.freeze([
@@ -84100,8 +84215,8 @@ const UI_STORY_CHAPTERS = Object.freeze({
   ]),
   h4: Object.freeze([
     usPage('ink',
-      ['nuri', '등대 기름 챙겨 왔는데… 배에 두고 내렸다.'],
-      ['dodam', '그럼 또 사람들 등불로 버텨야겠네.'],
+      ['nuri', '오늘은 바다가 왜 이렇게 까매?'],
+      ['dodam', '달도 별도 없어. 배에 단 등불만 보고 가야 돼.'],
       ['pio', '근데 누리 어디 갔어?', 5],
       ['daol', '벌써 잡혀갔어.']),
   ]),
@@ -84143,14 +84258,15 @@ function uiStoryRead(store) {
   try {
     const raw = JSON.parse((store && store.getItem(UI_STORY_KEY)) || 'null');
     const seen = (raw && raw.seen) || {};
-    return Object.fromEntries(UI_STORY_IDS.filter(id => seen[id]).map(id => [id, true]));
+    const old = raw && Number(raw.v) < 2 ? 'h1' : ''; // v0.35 갯마을의 첫 이야기가 해적 이야기로 바뀌었다: 예전 것을 본 사람에게도 한 번 보인다
+    return Object.fromEntries(UI_STORY_IDS.filter(id => seen[id] && id !== old).map(id => [id, true]));
   } catch {
     return {};
   }
 }
 function uiStoryWrite(store, seen) {
   try {
-    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 1, seen }));
+    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 2, seen }));
     return true;
   } catch {
     return false;
@@ -84617,6 +84733,8 @@ function runHistory(profile) {
 
 
 
+
+
 const CDX_PX = 176;
 const CDX_BG = Object.freeze({
   sea: Object.freeze(['#7cc4c0', '#235266']), sky: Object.freeze(['#7fb4e0', '#23457a']), leaf: Object.freeze(['#a6cf7c', '#2f6248']), dusk: Object.freeze(['#b294e6', '#432a72']),
@@ -84624,6 +84742,8 @@ const CDX_BG = Object.freeze({
 });
 const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
 const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
+// v0.35 물에 뜬 것: 뱃머리를 보는 쪽으로 돌려 세우고, 물에 닿는 자리에 옅은 거품을 깐다
+const cdxShip = (g, wide, kind, o) => { g.fillStyle = 'rgba(226,250,248,0.34)'; g.beginPath(); g.ellipse(0, wide * 0.16, wide, wide * 0.62, 0, 0, TAU); g.fill(); yardDraw(g, kind, { turn: 2.5, ...o }); };
 const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 // [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
 const CDX_ART = Object.freeze({
@@ -84642,17 +84762,18 @@ const CDX_ART = Object.freeze({
   hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
   starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
   bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
-  // v0.33 갯마을의 아홉(v0.34 날치까지 열)
-  crab: [0, -14, 28, 'sea', g => mbDrawWhole(g, 'crab', 0, 1)],
+  // v0.35 갯마을의 바다
+  sloop: [0, -14, 66, 'sea', g => cdxShip(g, 54, 'sloop')],
+  galley: [0, -20, 92, 'sky', g => cdxShip(g, 78, 'galley')],
+  powder: [0, -8, 50, 'ember', g => cdxShip(g, 46, 'powder')],
+  battery: [0, -16, 56, 'amber', g => { drawSeaRock(g, 0, 6, 44, 3, 'reef', true); g.translate(2, -20); vqBattery(g); }],
+  flagship: [0, -26, 124, 'dusk', g => cdxShip(g, 108, 'flag')],
+  ghostShip: [0, -14, 66, 'night', g => cdxShip(g, 54, 'sloop', { skin: 'ghost' })],
+  shark: [0, 0, 44, 'sea', g => { g.scale(1, 0.86); g.rotate(2.5); vqShark(g, { swim: 4 }); }],
+  puffer: [0, 0, 28, 'leaf', g => vqPuffer(g)],
   fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
-  skipper: [2, -14, 31, 'leaf', g => mbDrawWhole(g, 'skipper', 0, 1)],
-  hermit: [0, -29, 43, 'amber', g => mbDrawWhole(g, 'hermit', 0, 1)],
-  starfish: [0, -16, 26, 'sea', g => mbDrawWhole(g, 'starfish', 0, 1)],
-  clam: [0, -18, 29, 'dusk', g => mbDrawWhole(g, 'clam', 2, 1)],
-  gull: [2, -8, 34, 'sky', g => mbDrawWhole(g, 'gull', 0, 1)],
   octo: [0, -19, 31, 'night', g => mbDrawWhole(g, 'octo', 0, 1)],
   jelly: [0, -24, 30, 'night', g => mbDrawWhole(g, 'jelly', 0, 1)],
-  mantis: [0, -21, 40, 'leaf', g => mbDrawWhole(g, 'mantis', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -84674,7 +84795,8 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
-  boat: [3, -36, 80, 'sea', g => { saFerry(g, 0); SA_FERRY_SEATS.forEach(([x, y], i) => cdxPerson(g, x, y, 0.72, i % 5, null, i % 3 ? 'idle' : 'cheer')); saFerry(g, 1); }], // v0.33 떠내려온 배
+  ship: [0, -26, 100, 'sea', g => cdxShip(g, 90, 'mine', { stage: 3 })], // v0.35 다 자란 내 배
+  ram: [0, -14, 62, 'ember', g => cdxShip(g, 54, 'sloop', { cracked: true })], // 금빛으로 갈라진 배
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽
@@ -85211,7 +85333,9 @@ const UI_MEET_CARDS = Object.freeze({
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '물이 들면 배를 몰고 다닙니다. 물에 뜬 사람을 태우세요.', how: '빠르게 몰면 뱃머리로 적을 들이받습니다.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
+  // v0.35 갯마을의 항해(voyage.js)
+  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금빛으로 갈라진 배를 들이받으면 부서집니다.', how: '부서지면서 둘레의 배까지 갈라집니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
+  ship: Object.freeze({ group: 'rule', name: '배', icon: 'ship-turtle', what: '주민을 많이 태울수록 큰 배로 바뀝니다.', how: '나룻배, 돛단배, 판옥선, 거북선 차례입니다.' }), // VOYAGE_SHIPS need
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
@@ -85223,7 +85347,6 @@ const UI_MEET_CARDS = Object.freeze({
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛
-  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆에 붙으면 한 명씩 건너옵니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
   // ── 적(이름 = 도감 몬스터 칸) ──
   moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '불빛을 보고 모여듭니다. 가장 흔한 몬스터입니다.', how: '' }),
   biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 달려듭니다.' }), // biter telegraph(빨간 점선, renderer)
@@ -85241,34 +85364,36 @@ const UI_MEET_CARDS = Object.freeze({
   hopper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hopper, icon: 'hopper', what: '떼로 모여서 한꺼번에 뜁니다.', how: '바닥의 빨간 원으로 내려옵니다.' }), // stepMobs.updateHopper tx · ty
   starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
   bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
-  // v0.33 갯마을(config SHORE_LOOKS · SHORE_MOBS)
-  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '갯벌 구멍에서 나와 옆걸음으로 몰려옵니다.', how: '다 같이 잠깐씩 멈춥니다. 그때 빠져나가세요.' }), // moth 자리(썰물). shoreMobs.updateCrab
-  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 와서 한꺼번에 뛰어오릅니다.', how: '배를 빠르게 몰아 들이받으면 잡힙니다.' }), // moth 자리(밀물). shoreMobs.updateSchools · sailRam.updateRam
-  skipper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.skipper, icon: 'skipper', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 뛰어듭니다.' }), // biter 자리
-  hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'hermit', what: '집게로 땅을 내려찍습니다. 느리지만 단단합니다.', how: '' }), // lump 자리
-  starfish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starfish, icon: 'starfish', what: '등대로 기어가서 등대를 갉아먹습니다.', how: '사람은 건드리지 않습니다.' }), // gnawer 자리
-  clam: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.clam, icon: 'clam', what: '입을 다물고 있으면 거의 다치지 않습니다.', how: '진주를 쏘려고 입을 벌렸을 때 때리면 크게 다칩니다.' }), // shoreMobs.js 조개
-  gull: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gull, icon: 'gull', what: '아직 따라오지 않는 주민을 납치합니다.', how: '날아가는 동안 잡거나, 25초 안에 둥지로 가서 구하세요.' }), // owl 자리
-  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '땅에 먹물을 뱉습니다.', how: '밟으면 느려집니다.' }), // spider 자리
-  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '배로 들이받으면 감전되어 배가 멈춥니다.' }), // wisp 자리. beasts.stingShip
-  mantis: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.mantis, icon: 'mantis', what: '떼로 나와서 똑바로 달려듭니다.', how: '부딪히면 따라오던 주민들이 흩어집니다.' }), // boar 자리
+  // v0.35 갯마을의 바다(voyageTable.js VOYAGE_FOES)
+  sloop: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.sloop, icon: 'pirate', what: '옆으로 돌면서 대포를 쏩니다. 쏘기 전에 붉게 빛납니다.', how: '주민 2명이 갇혀 있습니다.' }), // fire.aim · people 2
+  galley: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.galley, icon: 'pirate', what: '느리지만 튼튼하고, 대포를 세 발씩 쏩니다.', how: '주민 7명이 갇혀 있습니다.' }), // balls 3 · people 7
+  powder: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.powder, icon: 'pirate', what: '부서지면 크게 터집니다. 해적선도 함께 다칩니다.', how: '가까이 있을 때 터지면 내 배도 다칩니다.' }), // boom r 150 · hurt 15
+  battery: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.battery, icon: 'pirate', what: '바위 위에서 포탄을 높이 쏘아 올립니다.', how: '포탄은 붉은 원 안에 떨어집니다.' }), // VOYAGE_FOES.battery.fire
+  flagship: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.flagship, icon: 'pirate', what: '해적선 가운데 가장 큽니다. 대포를 다섯 발씩 쏩니다.', how: '주민 14명이 갇혀 있습니다. 부수면 상자가 나옵니다.' }), // balls 5 · people 14 · elite
+  ghostShip: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.ghostShip, icon: 'pirate', what: '안개 속에 숨어 있다가 가까이에서 나타납니다.', how: '' }), // voyageRoute.vrGhost showAt
+  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '잠깐 멈췄다가 배로 똑바로 달려듭니다.', how: '' }), // charge.aim 0.95초
+  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // moth 자리
+  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물에 떠 있습니다. 부딪히면 하트를 잃습니다.', how: '' }), // sting
+  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '배를 따라 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // spider 자리
+  puffer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.puffer, icon: 'fish', what: '물에 떠 있다가 가까이 가면 터집니다.', how: '해적선 옆에서 터뜨리면 해적선이 다칩니다.' }), // boom r 74 · hurt 9
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
-  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
-  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // MIDBOSS.queenSpider summon · pull
-  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '3막 보스입니다. 등대를 들이받고 누리를 잡아갔습니다.', how: '' }), // boss.defeatBoss → 누리
-  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '갯마을 1막 보스입니다. 등대 불을 집은 집게만 커졌습니다.', how: '' }),
-  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '갯마을 2막 보스입니다. 등대 불을 삼켜서 머리가 환합니다.', how: '' }),
-  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '갯마을 3막 보스입니다. 용이 되려고 등대 불을 훔쳤습니다.', how: '누리도 잡아갔습니다.' }),
+  // 보스: 무엇을 하는지만 적는다(v0.35: "무슨 짓을 한 범인" 같은 글은 뺐다. 오너 테스트 #13)
+  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
+  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '새끼 거미를 부르고, 거미줄을 던져 끌어당깁니다.', how: '거미줄은 옆으로 피하세요.' }), // summon · pull
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '뿔을 앞세워 달려들고, 뛰어올라 내려찍습니다.', how: '석등에 부딪히면 잠시 기절합니다.' }), // charge · leap
+  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '집게가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // voyageBoss.js slam · dash
+  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '다리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // slap · ink
+  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '머리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // pass · beam · bolt
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있고, v0.34 해파리는 들이받으면 안 되는 하나다
-const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'clam']);
+// v0.35 바다의 적은 모두 보이는 대로 피하고 들이받으면 되므로 멈춰 알리지 않는다
+const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
-const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'tide', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'boat']);
+const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'ram', 'ship']);
 // 카드 머리 색 무리
 const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss' });
 
@@ -85299,13 +85424,13 @@ function uiMeetLit(key, profile, seen) {
       return (Number(p.runs) || 0) > 0;
     case 'gold':
       return (Number(p.records && p.records.goldReturns) || 0) > 0;
-    case 'tide':
+    case 'ram':
+    case 'ship':
       return (Number(p.nights && p.nights.shore && p.nights.shore.runs) || 0) > 0;
     case 'nuri':
       return Boolean(p.met && p.met.nuri);
     case 'market':
     case 'grandkids':
-    case 'boat':
       return Boolean(p.events && p.events[key]);
     case 'infuse':
       return Array.isArray(p.history) && p.history.some(entry => entry && entry.infusion && Number(entry.infusion.count) > 0);
@@ -86022,30 +86147,43 @@ function uiCodexView(profile, opts = {}) {
 
 // ── src/ui/bossCard.js ──
 // v0.27 보스 이름 카드 · 불씨 띠(설계 docs/design/afterlight-v027-embers.md §2 · §3).
-// 오너 테스트 #7 "보스몹들이 왜 그 몹이어야 하지?": 보스마다 왜 커졌는지(불씨를 삼킨 까닭) 한 줄을 등장할 때 말한다. 싸우는 법은 말하지 않는다.
+// v0.35 오너 테스트 #13 "보스설명이 짜침. 무슨 ~~범인 이거 나만너무 유치한가?": 까닭 한 줄과 "등대 불 1/3"을 뺐다.
+// 보스가 포효하는 순간 붓으로 그은 먹 자국 위에 이름만 크게 찍힌다. 어떤 보스인지는 몸집과 소리가 말한다.
 
 
 
 
-const UI_BOSS_CARD = Object.freeze({
-  kingBurr: Object.freeze({ n: 1, name: '왕밤송이', why: '등대 불을 먹고 커진 밤송이' }),
-  queenSpider: Object.freeze({ n: 2, name: '왕거미', why: '등대 불을 먹고 커진 거미' }),
-  beetle: Object.freeze({ n: 3, name: '장수풍뎅이', why: '등대를 들이받은 범인' }),
-  // v0.33 갯마을
-  kingCrab: Object.freeze({ n: 1, name: '왕집게', why: '등대 불을 집은 집게만 커진 농게' }),
-  kingOcto: Object.freeze({ n: 2, name: '왕문어', why: '등대 불을 삼켜서 머리가 환한 문어' }),
-  imugi: Object.freeze({ n: 3, name: '이무기', why: '용이 되려고 등대 불을 훔친 범인' }),
-});
-const UI_BOSS_LAST = Object.freeze({ kingBurr: '장수풍뎅이', kingCrab: '이무기' });
+
+const UI_BOSS_KINDS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi']);
 const UI_EMBER_TOTAL = 3;
 
+// 먹 자국: 왼쪽에서 굵게 눌러 오른쪽으로 갈라지며 빠지는 붓질. 켤 때 한 번만 만든다(고정 난수라 늘 같은 모양)
+const BK_INK = (() => {
+  let s = 77;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  // 가장자리: 듬성듬성 놓은 점을 부드럽게 잇는다
+  const edge = (from, to, y, bow, k) => {
+    const pts = [];
+    for (let i = 0; i <= 9; i++) { const q = i / 9; pts.push([from + (to - from) * q, y + Math.sin(q * Math.PI) * bow + (rnd() - 0.5) * k]); }
+    return pts.map(([x, y0], i) => { const n = pts[i + 1]; return n ? `Q${x.toFixed(1)} ${y0.toFixed(1)} ${((x + n[0]) / 2).toFixed(1)} ${((y0 + n[1]) / 2).toFixed(1)}` : `L${x.toFixed(1)} ${y0.toFixed(1)}`; }).join('');
+  };
+  let d = `M10 62Q2 40 16 20${edge(18, 366, 13, -5, 6)}L372 88${edge(366, 24, 87, 6, 7)}Q4 86 10 62Z`;
+  // 마른 붓이 갈라진 끝: 가닥가닥 길이가 다르게 빠진다
+  for (let i = 0; i < 11; i++) {
+    const y = 12 + i * 7;
+    const w = 4.2 + rnd() * 3.4;
+    const x1 = 384 + rnd() * 34 - Math.abs(i - 5) * 2.4;
+    d += `M356 ${(y - 0.6).toFixed(1)}L${(x1 - 9).toFixed(1)} ${(y - 0.2).toFixed(1)}Q${x1.toFixed(1)} ${(y + w * 0.5).toFixed(1)} ${(x1 - 8).toFixed(1)} ${(y + w).toFixed(1)}L356 ${(y + w + 0.8).toFixed(1)}Z`;
+  }
+  return d;
+})();
+
 // step = 밤의 단계(2단계부터 이름 앞에 '푸른' · '별빛' · '검은' · '붉은'이 붙는다)
-// again = 5단계 마지막 싸움에 다시 나온 1막 보스(왕밤송이 · 왕집게): 등대 불 이야기 대신 마지막 보스 편이라고만 적는다
+// again = 5단계 마지막 싸움에 다시 나온 1막 보스: 제 이름 그대로
 function uiBossCardMarkup(kind, again = false, step = 1) {
-  const card = UI_BOSS_CARD[kind];
-  if (!card) return '';
-  const kick = again ? '' : `<span class="bk-kick"><i aria-hidden="true">${icon('ember')}</i>등대 불 ${card.n}/${UI_EMBER_TOTAL}</span>`;
-  return `${kick}<b class="bk-name">${uiGx(again ? card.name : bossTitle(step, card.name), 'hot')}</b><i class="bk-line" aria-hidden="true"></i><span class="bk-why">${again ? `${UI_BOSS_LAST[kind] || '보스'}를 도우러 다시 왔습니다` : card.why}</span>`;
+  if (!UI_BOSS_KINDS.includes(kind)) return '';
+  const name = again ? MONSTER_NAMES[kind] : bossTitle(step, MONSTER_NAMES[kind]);
+  return `<span class="bk-ink" aria-hidden="true"><svg viewBox="0 0 420 100" preserveAspectRatio="none"><path d="${BK_INK}"/></svg></span><b class="bk-name${name.length > 6 ? ' long' : ''}">${uiGx(name, 'hot')}</b>`;
 }
 
 // 되찾은 불씨 띠(ui.showAlert 꼴)
@@ -86423,35 +86561,6 @@ function vcDraw(g, id, size, t, opt) {
   return true;
 }
 
-// ── src/ui/voyageCopy.js ──
-// v0.35 항해(갯마을)에서만 쓰는 말과 그림 이름. 등대 마을의 말(등대 · 불씨 · 줄)이 바다에 새어 나오지 않게 한곳에 모은다.
-
-
-const UV_SHIP_ICONS = Object.freeze(['ship-skiff', 'ship-sail', 'ship-panok', 'ship-turtle']);
-const uvShipName = stage => VOYAGE_SHIPS[Math.max(0, Math.min(VOYAGE_SHIPS.length - 1, stage || 0))].name;
-
-// 장비 고르기 창의 머리
-const UV_BOSS_NAME = Object.freeze({ kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기' });
-function uvPartHead(from, name) {
-  return { title: from === 'ship' ? `${name} 완성!` : `${UV_BOSS_NAME[from] || '보스'} 격침!`, sub: '배에 달 장비를 하나 고르세요' };
-}
-
-// 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
-const UV_SOURCES = Object.freeze({
-  ram: Object.freeze(['충파', 'em-thorns']),
-  shock: Object.freeze(['충파 물결', 'em-thorns']),
-  broadside: Object.freeze(['함포', 'em-cannon']),
-  powder: Object.freeze(['화약선 폭발', 'em-bombs']),
-  whirl: Object.freeze(['소용돌이', 'em-swirl']),
-  seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
-  cannonball: Object.freeze(['천자총통', 'em-cannon']),
-  rocket: Object.freeze(['신기전', 'em-rockets']),
-  thorns: Object.freeze(['철갑 가시', 'em-thorns']),
-  dragonfire: Object.freeze(['용머리', 'em-dragon']),
-  harpoon: Object.freeze(['작살', 'em-harpoon']),
-  thunderbomb: Object.freeze(['비격진천뢰', 'em-bombs']),
-});
-
 // ── src/ui/emberCards.js ──
 // v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
@@ -86468,10 +86577,8 @@ const UI_EMBER_HEAD = Object.freeze({
   start: Object.freeze({ title: '능력을 고르세요', sub: '' }),
   kingBurr: Object.freeze({ title: '왕밤송이 처치!', sub: '능력을 하나 고르세요' }),
   queenSpider: Object.freeze({ title: '왕거미 처치!', sub: '능력을 하나 고르세요' }),
-  kingCrab: Object.freeze({ title: '왕집게 처치!', sub: '능력을 하나 고르세요' }),
-  kingOcto: Object.freeze({ title: '왕문어 처치!', sub: '능력을 하나 고르세요' }),
 });
-const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }), kingCrab: Object.freeze({ name: '왕집게', icon: 'kingCrab' }), kingOcto: Object.freeze({ name: '왕문어', icon: 'kingOcto' }) });
+const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
 const UI_EMBER_SLOTS = 3;
 
 const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -88068,6 +88175,7 @@ function uiStartShopBody(profile, char, cart = []) {
 
 
 
+
 // ── 스테이지 = 길 위의 마을(config ROAD) ──
 const UI_STAGE_ICON = Object.freeze({ orchard: 'tree', shore: 'boat' });
 // 시작 화면에서 고를 수 있는 밤인가
@@ -88080,28 +88188,34 @@ const uiNodeName = (night, step) => `${nightShort(night)} ${step}단계`;
 const UI_STEP_ICON = Object.freeze({ calm: 'moon', wind: 'wind', star: 'skyStar', dim: 'dimTower', moon: 'redMoon' });
 const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.round(Number(n)) || 1)) - 1];
 const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
-const uiStepRule = n => uiStepOf(n).rule || '';
+const uiAtSea = night => Boolean(NIGHTS[night] && NIGHTS[night].voyage); // v0.35 항해하는 마을은 단계마다 달라지는 것도 바다의 것이다(voyageCopy.js)
+const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
 const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
-const uiStepPenalty = n => uiStepOf(n).penalty || '';
+const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
 // 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
 function uiStepHard(n, night) {
   const hp = stepHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
 function uiStepHeal(n, night) {
+  if (uiAtSea(night)) return uvStepHeal(n);
   const need = healMinFor(NIGHTS[night], n);
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
-function uiStepMob(n) {
+function uiStepMob(n, night) {
+  if (uiAtSea(night)) {
+    const { mob } = uvStep(n);
+    return mob ? `<span class="step-mob"><small>새 적</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
+  }
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);
   return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
 }
 // v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
-const UI_STAGE_TRAIT = Object.freeze({ shore: Object.freeze({ name: '밀물', icon: 'tide' }) });
+const UI_STAGE_TRAIT = Object.freeze({ shore: UV_TRAIT });
 const uiStageTrait = night => (UI_STAGE_TRAIT[night] ? `<span class="step-mob"><small>특징</small><i aria-hidden="true">${icon(UI_STAGE_TRAIT[night].icon)}</i><b>${uiEsc(UI_STAGE_TRAIT[night].name)}</b></span>` : '');
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
@@ -88161,11 +88275,11 @@ function uiStepPick(profile, sel) {
   const fresh = first && now.n > stepTop(profile);
   const prize = fresh ? uiStepPrize(now.n) : [];
   const guns = fresh ? uiStepWeapons(now.n) : [];
-  const penalty = uiStepPenalty(now.n);
+  const penalty = uiStepPenalty(now.n, night);
   const bonus = first ? stepFirstBonus(night, now.n) : 0;
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
-      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n) || uiStageTrait(night)}</p>
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n, night) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
       ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
@@ -88344,14 +88458,15 @@ const vnWave = kind => VN_WAVE[kind] || VN_WAVE.moths;
 
 
 
+
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 
 
 // v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. c1은 v0.34(물때가 아니라 배를 묻는다)
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다)
 const UI_SURVEY_HEAD = Object.freeze({
   first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'c1', kind: 'yn', text: '배를 모는 게 재미있었나요?' }]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }]),
   step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
 });
 const UI_SURVEY_SAME = Object.freeze([
@@ -88611,12 +88726,12 @@ function uiFoundStrip(found) {
 
 // 상자·등롱·금빛 귀환·중간 보스 한 줄(0인 것은 뺀다)
 function uiRunStats(summary, r) {
-  const parts = [];
+  const parts = summary.voyage ? uvRunStats(summary.voyage) : [];
   if (summary.chests > 0) parts.push(['chest', `상자 ${summary.chests}개`]);
   if (summary.lanternsLit > 0) parts.push(['lamp', `가로등 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
   if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
-  if (summary.midbossDefeatedAt != null) {
+  if (summary.midbossDefeatedAt != null && !summary.voyage) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }
@@ -88960,27 +89075,29 @@ function uiResultMarkup({ summary, answers, result }) {
 
 
 
-// v0.33 새 마을에 처음 가는 1단계: 마을 이름을 크게 쓰고, 그 마을에만 있는 규칙 하나를 도감과 같은 글로 보여 준다
-const UI_PLACE_RULE = Object.freeze({ shore: 'tide' });
+
+// v0.33 새 마을에 처음 가는 1단계: 마을 이름을 크게 쓰고, 그 마을에서 하는 일을 한 장으로 보여 준다
+const UI_PLACE = Object.freeze({ shore: UV_PLACE });
 
 function uiStepIntroHtml(night, n) {
   const step = uiStepOf(n);
-  const place = n === 1 ? uiMeetCard(UI_PLACE_RULE[night]) : null;
+  const place = n === 1 ? UI_PLACE[night] : null;
   if (place) {
-    const plain = text => uiEsc(String(text).replace(/\.$/, ''));
     return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STAGE_ICON[night])}</i>
       <p class="si-no">${step.n}단계</p>
       <h2 class="si-name">${uiEsc(nightName(night))}</h2>
-      <div class="si-card"><i class="si-pic" aria-hidden="true">${uiMeetArt(place)}</i><p><small>${uiEsc(place.name)}</small><b>${plain(place.what)}</b><span>${plain(place.how)}</span></p></div>
+      <div class="si-card"><i class="si-pic" aria-hidden="true">${icon(place.icon)}</i><p><small>${uiEsc(place.name)}</small><b>${uiEsc(place.what)}</b><span>${uiEsc(place.how)}</span></p></div>
       <div class="si-bar" aria-hidden="true"><i></i></div>
     </div>`;
   }
-  const mob = step.mob ? cdxPicture(step.mob) : '';
+  const sea = Boolean(NIGHTS[night] && NIGHTS[night].voyage); // 바다에는 단계마다 늘어나는 땅의 몹이 없다: 4단계의 유령선만
+  const mobId = sea ? (step.id === 'dim' ? 'ghostShip' : '') : step.mob;
+  const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
-    ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몹</small><b>${uiEsc(MONSTER_NAMES[step.mob] || step.mob)}</b><span>${uiEsc(uiStepRule(n))}</span></p></div>`
-    : uiStepRule(n) ? `<div class="si-card"><p><small>보스</small><b>${uiEsc(uiStepRule(n))}</b></p></div>` : '';
-  const penalty = uiStepPenalty(n) ? `<div class="si-card bad"><p><small>패널티</small><b>${uiEsc(uiStepPenalty(n))}</b></p></div>` : '';
+    ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몹</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
+    : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
+  const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>패널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
   const hard = [uiStepHard(n, night), uiStepHeal(n, night)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
@@ -92243,7 +92360,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step) || uiEsc(uiStepRule(step))}</span>${uiStepPenalty(step) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;

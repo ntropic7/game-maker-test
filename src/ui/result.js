@@ -21,15 +21,16 @@ import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { vnBossName, vnGate, vnLook } from './villageNames.js';
+import { uvRunStats } from './voyageCopy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
 // v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. c1은 v0.34(물때가 아니라 배를 묻는다)
+// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다)
 const UI_SURVEY_HEAD = Object.freeze({
   first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'c1', kind: 'yn', text: '배를 모는 게 재미있었나요?' }]),
+  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }]),
   step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
 });
 const UI_SURVEY_SAME = Object.freeze([
@@ -289,12 +290,12 @@ function uiFoundStrip(found) {
 
 // 상자·등롱·금빛 귀환·중간 보스 한 줄(0인 것은 뺀다)
 function uiRunStats(summary, r) {
-  const parts = [];
+  const parts = summary.voyage ? uvRunStats(summary.voyage) : [];
   if (summary.chests > 0) parts.push(['chest', `상자 ${summary.chests}개`]);
   if (summary.lanternsLit > 0) parts.push(['lamp', `가로등 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
   if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
-  if (summary.midbossDefeatedAt != null) {
+  if (summary.midbossDefeatedAt != null && !summary.voyage) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }

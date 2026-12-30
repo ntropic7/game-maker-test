@@ -61,6 +61,7 @@ export function setupVoyage(state) {
     sunk: 0, // 못 부수고 놓친 배
     crushed: 0,
     saved: 0,
+    log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
     arms: VOYAGE.arms, // 무기 피해에 곱한다(emberMult 'damage')
     healLeft: VOYAGE.heal[state.step - 1] || 0,
@@ -88,6 +89,7 @@ export function setupVoyage(state) {
   };
 }
 
+export const voyNote = (state, what) => { state.voyage.log.push([Math.round(state.t * 10) / 10, what]); };
 export const voyUnit = state => mothUnit(state);
 // 창 안의 자리(가운데에서 dx, dy) → 판의 자리
 export const voyAt = (state, dx, dy) => ({ x: state.voyage.cam.x + dx, y: state.voyage.cam.y + dy });
@@ -186,6 +188,7 @@ function voyGrowShip(state) {
   player.inv = Math.max(player.inv, 1.6);
   voyage.safeUntil = Math.max(voyage.safeUntil, state.t + 1.6);
   voyShock(state, player.x, player.y, 230, 9, 300);
+  voyNote(state, `ship${voyage.stage}`);
   emit(state, 'voyGrow', { x: player.x, y: player.y, stage: voyage.stage, name: ship.name, saved: voyage.saved });
   state.cards.holdUntil = Math.max(state.cards.holdUntil || 0, state.t + VOY_CARD_HOLD);
   queueEmber(state, 'ship');
@@ -638,5 +641,5 @@ function voyRouteCells(state) {
 export function voyageSummary(state) {
   const { voyage } = state;
   if (!voyage) return null;
-  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip) };
+  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
 }

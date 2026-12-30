@@ -19,7 +19,7 @@ import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
 import {
   VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, VQ_SURGE,
-  vqFlame, vqFloat, vqFog, vqHotBall, vqLace, vqMuzzle, vqMyBall, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge,
+  vqBattery, vqFlame, vqFloat, vqFog, vqHotBall, vqLace, vqMuzzle, vqMyBall, vqPuffer, vqRain, vqRipple, vqScrap, vqShark, vqSign, vqSpit, vqSplash, vqSurge,
 } from './voyageBits.js';
 
 const VO_ART = Object.freeze({ raft: 'raft', sloop: 'sloop', powder: 'powder', galley: 'galley', flagship: 'flag' });
@@ -866,34 +866,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.rotate(foe.turn);
     const swim = Math.sin(clock * (dash ? 18 : 6) + foe.id) * (dash ? 5 : 3.4);
     ctx.globalAlpha = dash ? 0.98 : 0.86;
-    const body = grow => {
-      ctx.beginPath();
-      ctx.moveTo(0, -36 - grow);
-      ctx.bezierCurveTo(13 + grow, -26, 14 + grow, 2, 5 + swim * 0.4, 26);
-      ctx.lineTo(13 + swim + grow, 44 + grow);
-      ctx.lineTo(swim, 36);
-      ctx.lineTo(-13 + swim - grow, 44 + grow);
-      ctx.lineTo(-5 + swim * 0.4, 26);
-      ctx.bezierCurveTo(-14 - grow, 2, -13 - grow, -26, 0, -36 - grow);
-      ctx.closePath();
-      ctx.moveTo(10, -8); ctx.lineTo(27 + grow, 8); ctx.lineTo(9, 5);
-      ctx.moveTo(-10, -8); ctx.lineTo(-27 - grow, 8); ctx.lineTo(-9, 5);
-    };
-    body(3);
-    ctx.fillStyle = PEN_INK;
-    ctx.fill();
-    body(0);
-    ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : dash || aim ? '#7f94ad' : '#4a627e';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(214,230,240,0.55)';
-    ctx.beginPath(); ctx.ellipse(-4, -10, 3.2, 17, 0.06, 0, TAU); ctx.fill();
-    // 등지느러미
-    ctx.fillStyle = PEN_INK;
-    ctx.beginPath(); ctx.moveTo(-2.5, 12); ctx.quadraticCurveTo(-1, -14, 7, -17); ctx.quadraticCurveTo(5, 0, 4.5, 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#93a9c0';
-    ctx.beginPath(); ctx.moveTo(-0.5, 9); ctx.quadraticCurveTo(0.5, -9, 5, -12); ctx.quadraticCurveTo(3.4, 0, 3, 9); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = aim || dash ? '#ff3b3f' : '#ffe08a';
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 6, -23, 2.2, 0, TAU); ctx.fill(); }
+    vqShark(ctx, { swim, wild: dash || aim, white: hit.white > 0.3 });
     ctx.restore();
     ctx.globalAlpha = 1;
     if (dash && Math.random() < 0.6) splash(foe.x - foe.ax * 20, foe.y - foe.ay * 16, 0.5);
@@ -923,27 +896,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.save();
     ctx.translate(foe.x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = PEN_INK;
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? 15 : 23.5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffb648';
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? 13 : 20; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : '#f0862e';
-    ctx.beginPath(); ctx.arc(0, 0, 13.6, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffe6b4';
-    ctx.beginPath(); ctx.ellipse(0, 5, 10, 7.4, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 6, -3.5, 4, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = PEN_INK;
-    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(side * 5.4, -3, 1.9, 0, TAU); ctx.fill(); }
-    ctx.strokeStyle = PEN_INK;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(0, 5, 3, 2.4, 0, 0, TAU); ctx.stroke();
+    vqPuffer(ctx, hit.white > 0.3);
     ctx.restore();
     wadeRing(foe.x, foe.y + 7, 19, 0.85);
   }
@@ -956,18 +909,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.save();
     ctx.translate(foe.x + hit.kx * 4 * hit.push, y);
     ctx.scale(flip, 1);
-    const part = (path, fill, line = 3.4) => { ctx.beginPath(); path(); ctx.strokeStyle = PEN_INK; ctx.lineWidth = line; ctx.stroke(); ctx.fillStyle = hit.white > 0.3 ? '#ffffff' : fill; ctx.fill(); };
-    part(() => ctx.ellipse(0, 6, 27, 11, 0, 0, TAU), '#5a3a34');
-    part(() => { ctx.moveTo(-17, 5); ctx.lineTo(-11, -12); ctx.lineTo(10, -12); ctx.lineTo(16, 5); ctx.closePath(); }, '#8f2f33');
-    ctx.save();
-    ctx.translate(0, -12);
-    ctx.rotate(-0.86);
-    const recoil = foe.fireAt - t > 2.6 ? 6 : 0;
-    part(() => { ctx.moveTo(-14 - recoil, -10); ctx.lineTo(26 - recoil, -8); ctx.lineTo(26 - recoil, 8); ctx.lineTo(-14 - recoil, 10); ctx.quadraticCurveTo(-22 - recoil, 0, -14 - recoil, -10); }, '#6f7482');
-    part(() => ctx.rect(20 - recoil, -10.5, 8, 21), '#8f95a6', 2.6);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(-10 - recoil, -6.4, 28, 3);
-    ctx.restore();
+    vqBattery(ctx, { recoil: foe.fireAt - t > 2.6 ? 6 : 0, white: hit.white > 0.3 });
     ctx.restore();
     sprites.draw(ctx, 'crab', foe.x - 20 * flip, foe.y - 14, { time: clock + foe.id, scale: 0.5, air: true, flip: flip > 0 });
     if (foe.hp < foe.maxHp) {

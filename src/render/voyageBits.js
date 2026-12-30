@@ -639,4 +639,74 @@ export function vqSign(id, name, side) {
     g.fillText(name, 18 * s, 1);
   });
 }
+// ── 바다의 몹 ── 판(voyageFx.js)과 도감(codexArt.js)이 같은 그림을 쓴다. 가운데가 (0, 0)
+// 상어: 뱃머리 쪽이 위. swim = 꼬리가 휘는 만큼, wild = 달려들 때
+export function vqShark(g, { swim = 0, wild = false, white = false } = {}) {
+  const body = grow => {
+    g.beginPath();
+    g.moveTo(0, -36 - grow);
+    g.bezierCurveTo(13 + grow, -26, 14 + grow, 2, 5 + swim * 0.4, 26);
+    g.lineTo(13 + swim + grow, 44 + grow);
+    g.lineTo(swim, 36);
+    g.lineTo(-13 + swim - grow, 44 + grow);
+    g.lineTo(-5 + swim * 0.4, 26);
+    g.bezierCurveTo(-14 - grow, 2, -13 - grow, -26, 0, -36 - grow);
+    g.closePath();
+    g.moveTo(10, -8); g.lineTo(27 + grow, 8); g.lineTo(9, 5);
+    g.moveTo(-10, -8); g.lineTo(-27 - grow, 8); g.lineTo(-9, 5);
+  };
+  body(3);
+  g.fillStyle = PEN_INK;
+  g.fill();
+  body(0);
+  g.fillStyle = white ? '#ffffff' : wild ? '#7f94ad' : '#4a627e';
+  g.fill();
+  g.fillStyle = 'rgba(214,230,240,0.55)';
+  g.beginPath(); g.ellipse(-4, -10, 3.2, 17, 0.06, 0, TAU); g.fill();
+  // 등지느러미
+  g.fillStyle = PEN_INK;
+  g.beginPath(); g.moveTo(-2.5, 12); g.quadraticCurveTo(-1, -14, 7, -17); g.quadraticCurveTo(5, 0, 4.5, 12); g.closePath(); g.fill();
+  g.fillStyle = '#93a9c0';
+  g.beginPath(); g.moveTo(-0.5, 9); g.quadraticCurveTo(0.5, -9, 5, -12); g.quadraticCurveTo(3.4, 0, 3, 9); g.closePath(); g.fill();
+  g.fillStyle = wild ? '#ff3b3f' : '#ffe08a';
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -23, 2.2, 0, TAU); g.fill(); }
+}
+// 복어: 가시를 세우고 떠 있다
+export function vqPuffer(g, white = false) {
+  const spikes = (inner, outer) => {
+    g.beginPath();
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? inner : outer; g.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = PEN_INK;
+  spikes(15, 23.5);
+  g.fillStyle = '#ffb648';
+  spikes(13, 20);
+  g.fillStyle = white ? '#ffffff' : '#f0862e';
+  g.beginPath(); g.arc(0, 0, 13.6, 0, TAU); g.fill();
+  g.fillStyle = '#ffe6b4';
+  g.beginPath(); g.ellipse(0, 5, 10, 7.4, 0, 0, TAU); g.fill();
+  g.fillStyle = '#ffffff';
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -3.5, 4, 0, TAU); g.fill(); }
+  g.fillStyle = PEN_INK;
+  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 5.4, -3, 1.9, 0, TAU); g.fill(); }
+  g.strokeStyle = PEN_INK;
+  g.lineWidth = 1.6;
+  g.beginPath(); g.ellipse(0, 5, 3, 2.4, 0, 0, TAU); g.stroke();
+}
+// 암초 위의 대포. recoil = 쏜 뒤에 밀린 만큼
+export function vqBattery(g, { recoil = 0, white = false } = {}) {
+  const part = (path, fill, line = 3.4) => { g.beginPath(); path(); g.strokeStyle = PEN_INK; g.lineWidth = line; g.stroke(); g.fillStyle = white ? '#ffffff' : fill; g.fill(); };
+  part(() => g.ellipse(0, 6, 27, 11, 0, 0, TAU), '#5a3a34');
+  part(() => { g.moveTo(-17, 5); g.lineTo(-11, -12); g.lineTo(10, -12); g.lineTo(16, 5); g.closePath(); }, '#8f2f33');
+  g.save();
+  g.translate(0, -12);
+  g.rotate(-0.86);
+  part(() => { g.moveTo(-14 - recoil, -10); g.lineTo(26 - recoil, -8); g.lineTo(26 - recoil, 8); g.lineTo(-14 - recoil, 10); g.quadraticCurveTo(-22 - recoil, 0, -14 - recoil, -10); }, '#6f7482');
+  part(() => g.rect(20 - recoil, -10.5, 8, 21), '#8f95a6', 2.6);
+  g.fillStyle = 'rgba(255,255,255,0.35)';
+  g.fillRect(-10 - recoil, -6.4, 28, 3);
+  g.restore();
+}
 export const vqDropAll = () => { for (const canvas of vqStore.values()) canvas.width = canvas.height = 0; vqStore.clear(); };

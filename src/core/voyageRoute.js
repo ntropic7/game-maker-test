@@ -3,7 +3,7 @@
 //   갈림길에서는 가운데 바위섬의 왼쪽 · 오른쪽으로 배를 몰아 다음 바다를 고른다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, done, total, fork }
 import { VOYAGE, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
-import { voyPeople, voySpawn } from './voyage.js';
+import { voyNote, voyPeople, voySpawn } from './voyage.js';
 import { voyBall, voySchool, voyShipIn } from './voyageFoes.js';
 import { voyBossSpawn } from './voyageBoss.js';
 import { midbossName } from './midboss.js';
@@ -12,6 +12,7 @@ import { queueEmber } from './embers.js';
 import { spawnEnemy } from './enemies.js';
 import { healPlayer } from './player.js';
 import { NIGHTS } from './config.js';
+import { clamp } from './math.js';
 
 const VR_COST = Object.freeze({ raft: 0.3, sloop: 1, powder: 0.5, galley: 3, flagship: 8, shark: 0.8, battery: 1, puffer: 0 });
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
@@ -180,6 +181,7 @@ function vrStartLeg(state, id) {
   if (route.taken.length) healPlayer(state, VOYAGE.port[state.step - 1] || 0);
   route.taken.push(id);
   state.voyage.stormAt = 0;
+  voyNote(state, id);
   emit(state, 'voyLeg', { id, name: spec.name, act: route.act, x: state.player.x, y: state.player.y });
 }
 
@@ -255,13 +257,21 @@ function vrStepFork(state) {
   vrStartLeg(state, fork.of[fork.side]);
 }
 
+// 보스가 솟기 직전: 물이 부풀어 배를 아래로 밀어낸다. 배가 보스의 몸 위에 얹힌 채 등장 장면을 보지 않게
+function vrMakeRoom(state) {
+  const { voyage, player } = state;
+  voyage.pushY = Math.max(voyage.pushY, clamp((voyage.cam.y + 150 - player.y) * 4, 0, 520));
+}
 function vrStartBoss(state) {
   const { route } = state.voyage;
   const { boss } = vrAct(route);
   route.phase = 'boss';
   route.t = 0;
-  // 남은 떼와 배는 달아난다
-  for (const foe of state.enemies) if (!foe.dead && foe.voy && !foe.cracked && !foe.moored) { foe.dead = true; foe.dissolved = true; }
+  // 남은 떼와 배는 달아난다. 보스가 솟을 자리에 떠 있던 것(복어 · 해파리)과 날아오던 탄도 걷어 낸다
+  const { cam } = state.voyage;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy && !foe.cracked && (!foe.moored || foe.y < cam.y + 130)) { foe.dead = true; foe.dissolved = true; }
+  state.enemyShots.length = 0;
+  state.hazards.length = 0;
   voyBossSpawn(state, boss);
 }
 function vrStepBoss(state) {
@@ -312,6 +322,7 @@ export function updateRoute(state, dt) {
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }
   else if (route.phase === 'calm') {
+    if (route.then === 'boss' && route.until - state.t < 1.5) vrMakeRoom(state);
     if (state.t < route.until) return;
     if (route.then === 'boss') vrStartBoss(state);
     else if (route.then === 'cell' || !route.then) vrOpen(state);

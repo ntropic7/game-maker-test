@@ -112,6 +112,12 @@ function vyRun() {
   if (!vyFrames.has(job.key)) vyBake(job);
   return true;
 }
+// 도감의 그림: 창고에 넣지 않고 부른 자리에 바로 그린다(한 번만 그리는 곳). 가운데가 (0, 0)
+export function yardDraw(g, kind, { skin = 'pirate', cracked = false, stage = 0, parts = '', turn = 0 } = {}) {
+  const { mesh } = vyMesh(kind, skin, cracked, stage, parts);
+  if (cracked) vmPaint(g, mesh, turn, { line: 5, ink: VY_GOLD });
+  vmPaint(g, mesh, turn);
+}
 // ms만큼 굽는다. 남은 장 수를 돌려준다. 한 장이 길 수 있어 언제나 한 장은 넘겨도 된다
 export function yardPump(ms) {
   const until = performance.now() + ms;

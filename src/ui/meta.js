@@ -7,12 +7,13 @@ import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
-import { DIFFICULTY, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
 import { healMinFor, stepHp } from '../core/difficulty.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
 import { forgeWeapons } from '../growth.js';
+import { UV_TRAIT, uvStep, uvStepHeal } from './voyageCopy.js';
 
 // ── 스테이지 = 길 위의 마을(config ROAD) ──
 export const UI_STAGE_ICON = Object.freeze({ orchard: 'tree', shore: 'boat' });
@@ -26,28 +27,34 @@ export const uiNodeName = (night, step) => `${nightShort(night)} ${step}단계`;
 export const UI_STEP_ICON = Object.freeze({ calm: 'moon', wind: 'wind', star: 'skyStar', dim: 'dimTower', moon: 'redMoon' });
 export const uiStepOf = n => STAGE_STEPS[Math.max(1, Math.min(STEP_MAX, Math.round(Number(n)) || 1)) - 1];
 export const uiStepName = n => `${uiStepOf(n).n}단계 ${uiStepOf(n).name}`;
-export const uiStepRule = n => uiStepOf(n).rule || '';
+const uiAtSea = night => Boolean(NIGHTS[night] && NIGHTS[night].voyage); // v0.35 항해하는 마을은 단계마다 달라지는 것도 바다의 것이다(voyageCopy.js)
+export const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
 export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
-export const uiStepPenalty = n => uiStepOf(n).penalty || '';
+export const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
 // 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
 export function uiStepHard(n, night) {
   const hp = stepHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
 export function uiStepHeal(n, night) {
+  if (uiAtSea(night)) return uvStepHeal(n);
   const need = healMinFor(NIGHTS[night], n);
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
-export function uiStepMob(n) {
+export function uiStepMob(n, night) {
+  if (uiAtSea(night)) {
+    const { mob } = uvStep(n);
+    return mob ? `<span class="step-mob"><small>새 적</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
+  }
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);
   return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
 }
 // v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
-export const UI_STAGE_TRAIT = Object.freeze({ shore: Object.freeze({ name: '밀물', icon: 'tide' }) });
+export const UI_STAGE_TRAIT = Object.freeze({ shore: UV_TRAIT });
 const uiStageTrait = night => (UI_STAGE_TRAIT[night] ? `<span class="step-mob"><small>특징</small><i aria-hidden="true">${icon(UI_STAGE_TRAIT[night].icon)}</i><b>${uiEsc(UI_STAGE_TRAIT[night].name)}</b></span>` : '');
 // 이 단계를 깨면 열리는 것: 함께 쓰는 무기 + 보스 능력
 export const uiStepPrize = n => EMBER_LIST.filter(item => item.step === n);
@@ -107,11 +114,11 @@ export function uiStepPick(profile, sel) {
   const fresh = first && now.n > stepTop(profile);
   const prize = fresh ? uiStepPrize(now.n) : [];
   const guns = fresh ? uiStepWeapons(now.n) : [];
-  const penalty = uiStepPenalty(now.n);
+  const penalty = uiStepPenalty(now.n, night);
   const bonus = first ? stepFirstBonus(night, now.n) : 0;
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
-      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n) || uiStageTrait(night)}</p>
+      <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n, night) || uiStageTrait(night)}</p>
       ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
       ${bonus || prize.length || guns.length ? `<p class="sp-prize${guns.length > 1 ? ' tight' : ''}" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${uiWeaponChips(guns)}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;

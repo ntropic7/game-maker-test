@@ -13,10 +13,8 @@ export const UI_EMBER_HEAD = Object.freeze({
   start: Object.freeze({ title: '능력을 고르세요', sub: '' }),
   kingBurr: Object.freeze({ title: '왕밤송이 처치!', sub: '능력을 하나 고르세요' }),
   queenSpider: Object.freeze({ title: '왕거미 처치!', sub: '능력을 하나 고르세요' }),
-  kingCrab: Object.freeze({ title: '왕집게 처치!', sub: '능력을 하나 고르세요' }),
-  kingOcto: Object.freeze({ title: '왕문어 처치!', sub: '능력을 하나 고르세요' }),
 });
-const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }), kingCrab: Object.freeze({ name: '왕집게', icon: 'kingCrab' }), kingOcto: Object.freeze({ name: '왕문어', icon: 'kingOcto' }) });
+const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
 export const UI_EMBER_SLOTS = 3;
 
 const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);

@@ -2126,19 +2126,17 @@ button.stb-row:active { transform: translateY(2px); }
 .cine-bar.top { top: 0; transform-origin: top; }
 .cine-bar.bottom { bottom: 0; transform-origin: bottom; }
 .cine-on .cine-bar { transform: scaleY(1); }
-.boss-card { position: absolute; left: 0; right: 0; bottom: calc(11% + var(--safe-b, 0px)); display: grid; justify-items: center; gap: 4px; padding: 26px 12px 18px; pointer-events: none; font-family: var(--font); text-align: center; }
+.boss-card { position: absolute; left: 0; right: 0; bottom: calc(11% + var(--safe-b, 0px)); display: grid; justify-items: center; gap: 4px; padding: 24px 12px 26px; isolation: isolate; pointer-events: none; font-family: var(--font); text-align: center; }
 .boss-card[hidden] { display: none; }
-.bk-kick { display: inline-flex; align-items: center; gap: 5px; font-size: clamp(15px, 4.2vw, 18px); font-weight: 800; letter-spacing: 0.04em; }
-.bk-kick i { display: grid; }
-.bk-kick svg { fill: rgba(255, 150, 50, 0.45); }
-.bk-name { font-size: clamp(40px, 11.6vw, 66px); font-weight: 800; line-height: 1.12; letter-spacing: 0.02em; white-space: nowrap; color: #fff1dc; }
-.bk-line { display: block; width: min(72%, 330px); margin: 2px 0 4px; }
-.bk-why { font-size: clamp(16px, 4.5vw, 20px); font-weight: 700; line-height: 1.35; word-break: keep-all; }
-.boss-card.show .bk-name { animation: bk-slam 0.34s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-.boss-card.show .bk-line { animation: bk-line 0.42s 0.12s ease-out both; }
-.boss-card.show .bk-kick, .boss-card.show .bk-why { animation: fade-up 0.32s 0.26s ease-out both; }
+.bk-ink { position: absolute; inset: 0 1% 0 -4%; z-index: -1; }
+.bk-ink svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 16px rgba(255, 58, 36, 0.6)); }
+.bk-ink path { fill: #130b1f; }
+.bk-name { font-size: clamp(46px, 13.8vw, 80px); font-weight: 800; line-height: 1.1; letter-spacing: 0.03em; white-space: nowrap; color: #fff1dc; }
+.bk-name.long { font-size: clamp(34px, 10.4vw, 62px); letter-spacing: 0.01em; }
+.boss-card.show .bk-ink { animation: bk-ink 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.boss-card.show .bk-name { animation: bk-slam 0.34s 0.13s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes bk-ink { from { clip-path: inset(-30% 104% -30% -4%); } to { clip-path: inset(-30% -8% -30% -4%); } }
 @keyframes bk-slam { from { opacity: 0; transform: scale(1.9); filter: blur(5px); } 70% { opacity: 1; transform: scale(0.97); filter: none; } to { transform: none; } }
-@keyframes bk-line { from { transform: scaleX(0); } }
 /* 보스전: 가방 줄이 물러나고 보스 막대가 그 자리로 올라온다(위쪽 덩어리가 얇아져 큰 보스가 덜 가린다). 이름은 싸우는 내내 막대 앞에 */
 .hud.boss-on .hud-row3 { display: none; }
 
@@ -2642,12 +2640,7 @@ button.stb-row:active { transform: translateY(2px); }
 .act-banner.act-3 .gx { --gx-a: #fff3d8; --gx-b: #ffb84a; --gx-c: #f2583a; }
 .ab-sub, .act-banner.act-2 .ab-sub, .act-banner.act-3 .ab-sub { color: #fff; text-shadow: var(--txo2); }
 .ab-line { display: none; }
-.boss-card { background: radial-gradient(60% 78% at 50% 56%, rgba(14, 10, 32, 0.78), rgba(14, 10, 32, 0.42) 60%, transparent 100%); }
-.bk-kick { color: #ffdf9a; text-shadow: var(--txo); }
-.bk-kick svg { width: 30px; height: 30px; margin: -5px 0; }
 .bk-name { text-shadow: none; }
-.bk-why { color: #fff; text-shadow: var(--txo); }
-.bk-line { height: 4px; border-radius: 3px; background: linear-gradient(90deg, transparent, #ff9a3a 18%, #ffe9b0 50%, #ff9a3a 82%, transparent); }
 
 /* ── 메뉴 화면 공용: 뒤 그늘 · 큰 단추(금) · 보통 단추(남색) · 판 틀 · 새 것 표시 ──
    큰 단추는 두 톤 금판 + 두꺼운 턱 + 먹 테 글자. 판은 색 틀 4px을 먹선이 감싼다(안쪽 글이 틀을 넘지 않게 테두리로 그린다) */

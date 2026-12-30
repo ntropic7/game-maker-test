@@ -10,8 +10,10 @@ import { kiCanvas } from './kitIcon.js';
 import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
 import { ptBackdrop } from './portraitArt.js';
 import { prDrawTower } from './propArt.js';
-import { SA_FERRY_SEATS, saFerry } from './shoreArt.js';
 import { vxBoomFrames } from './vfxArt.js';
+import { yardDraw } from './voyageBake.js';
+import { vqBattery, vqPuffer, vqShark } from './voyageBits.js';
+import { drawSeaRock } from './voyageSea.js';
 
 const CDX_PX = 176;
 const CDX_BG = Object.freeze({
@@ -20,6 +22,8 @@ const CDX_BG = Object.freeze({
 });
 const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
 const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
+// v0.35 물에 뜬 것: 뱃머리를 보는 쪽으로 돌려 세우고, 물에 닿는 자리에 옅은 거품을 깐다
+const cdxShip = (g, wide, kind, o) => { g.fillStyle = 'rgba(226,250,248,0.34)'; g.beginPath(); g.ellipse(0, wide * 0.16, wide, wide * 0.62, 0, 0, TAU); g.fill(); yardDraw(g, kind, { turn: 2.5, ...o }); };
 const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 // [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
 const CDX_ART = Object.freeze({
@@ -38,17 +42,18 @@ const CDX_ART = Object.freeze({
   hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
   starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
   bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
-  // v0.33 갯마을의 아홉(v0.34 날치까지 열)
-  crab: [0, -14, 28, 'sea', g => mbDrawWhole(g, 'crab', 0, 1)],
+  // v0.35 갯마을의 바다
+  sloop: [0, -14, 66, 'sea', g => cdxShip(g, 54, 'sloop')],
+  galley: [0, -20, 92, 'sky', g => cdxShip(g, 78, 'galley')],
+  powder: [0, -8, 50, 'ember', g => cdxShip(g, 46, 'powder')],
+  battery: [0, -16, 56, 'amber', g => { drawSeaRock(g, 0, 6, 44, 3, 'reef', true); g.translate(2, -20); vqBattery(g); }],
+  flagship: [0, -26, 124, 'dusk', g => cdxShip(g, 108, 'flag')],
+  ghostShip: [0, -14, 66, 'night', g => cdxShip(g, 54, 'sloop', { skin: 'ghost' })],
+  shark: [0, 0, 44, 'sea', g => { g.scale(1, 0.86); g.rotate(2.5); vqShark(g, { swim: 4 }); }],
+  puffer: [0, 0, 28, 'leaf', g => vqPuffer(g)],
   fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
-  skipper: [2, -14, 31, 'leaf', g => mbDrawWhole(g, 'skipper', 0, 1)],
-  hermit: [0, -29, 43, 'amber', g => mbDrawWhole(g, 'hermit', 0, 1)],
-  starfish: [0, -16, 26, 'sea', g => mbDrawWhole(g, 'starfish', 0, 1)],
-  clam: [0, -18, 29, 'dusk', g => mbDrawWhole(g, 'clam', 2, 1)],
-  gull: [2, -8, 34, 'sky', g => mbDrawWhole(g, 'gull', 0, 1)],
   octo: [0, -19, 31, 'night', g => mbDrawWhole(g, 'octo', 0, 1)],
   jelly: [0, -24, 30, 'night', g => mbDrawWhole(g, 'jelly', 0, 1)],
-  mantis: [0, -21, 40, 'leaf', g => mbDrawWhole(g, 'mantis', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -70,7 +75,8 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
-  boat: [3, -36, 80, 'sea', g => { saFerry(g, 0); SA_FERRY_SEATS.forEach(([x, y], i) => cdxPerson(g, x, y, 0.72, i % 5, null, i % 3 ? 'idle' : 'cheer')); saFerry(g, 1); }], // v0.33 떠내려온 배
+  ship: [0, -26, 100, 'sea', g => cdxShip(g, 90, 'mine', { stage: 3 })], // v0.35 다 자란 내 배
+  ram: [0, -14, 62, 'ember', g => cdxShip(g, 54, 'sloop', { cracked: true })], // 금빛으로 갈라진 배
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽

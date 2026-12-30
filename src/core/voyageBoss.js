@@ -6,7 +6,7 @@
 // 사건: voyBossPart { x, y, id, kind, dur } · voyBossRam { x, y, id, kind } · voyBossBreak { x, y, kind } · voyBossSmash { x, y, kind, last } · voySurge { x, y }
 import { VOYAGE, VOYAGE_BOSS } from './voyageTable.js';
 import { voyGap, voyShip } from './voyageHull.js';
-import { voyLight, voyPeople, voyShock, voySpawn, voyVolley } from './voyage.js';
+import { voyLight, voyNote, voyPeople, voyShock, voySpawn, voyVolley } from './voyage.js';
 import { voyBall, voyLead, voySchool, voyShipIn } from './voyageFoes.js';
 import { addHazard, spawnEnemy, syncMidboss } from './enemies.js';
 import { addCone, addLane, addRing, bmSet, clearMoves, warnMove } from './bossMoves.js';
@@ -41,6 +41,7 @@ export function voyBossSpawn(state, kind) {
   stats.midbosses.push({ id: boss.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
   voyage.boss = boss;
   syncMidboss(state);
+  voyNote(state, kind);
   emit(state, 'midbossSpawn', { x, y, id: boss.id, hp, name, kind, sea: true, last: state.act === 3 });
   return boss;
 }
@@ -64,6 +65,7 @@ function vbRammed(state, part) {
   const boss = state.director.midboss;
   if (!boss || boss.dead || boss.id !== part.bossPart) return;
   const spec = VOYAGE_BOSS[boss.kind];
+  voyNote(state, `hit ${part.kind}`);
   emit(state, 'voyBossRam', { x: part.x, y: part.y, id: boss.id, kind: boss.kind });
   state.voyage.rammed[part.kind] = true;
   damageEnemy(state, boss, boss.maxHp * spec.ram, 'burst', 0, 0, 0);
@@ -568,6 +570,7 @@ function vbTouch(state, boss) {
     voyage.rammed.head = true;
     voyage.galeUntil = state.t + VOYAGE.ram.gale;
     state.hitStop = Math.max(state.hitStop, 0.11);
+    voyNote(state, 'hit head');
     emit(state, 'voyBossRam', { x: (player.x + boss.x) / 2, y: (player.y + boss.y) / 2, id: boss.id, kind: boss.kind });
     damageEnemy(state, boss, boss.maxHp * spec.ram * 1.5, 'burst', 0, 0, 0);
     voyShock(state, boss.x, boss.y, 170, 8, 220, 'shock', boss);
@@ -606,6 +609,7 @@ function vbBreak(state, boss) {
   state.enemyShots.length = 0;
   state.hazards.length = 0;
   state.hitStop = Math.max(state.hitStop, 0.16);
+  voyNote(state, `broke ${boss.kind}`);
   emit(state, 'voyBossBreak', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind, last: state.act === 3 });
 }
 function vbSmash(state, boss) {
@@ -618,6 +622,7 @@ function vbSmash(state, boss) {
   voyage.rams += 1;
   voyage.galeUntil = state.t + 2.6;
   state.hitStop = Math.max(state.hitStop, 0.24);
+  voyNote(state, `down ${boss.kind}`);
   emit(state, 'voyBossSmash', { x: boss.x, y: boss.y, px: player.x, py: player.y, id: boss.id, kind: boss.kind, look: boss.look, last });
   boss.airborne = false;
   boss.hull = 0;

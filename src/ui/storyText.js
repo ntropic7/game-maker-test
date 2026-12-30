@@ -118,17 +118,17 @@ export const UI_STORY_CHAPTERS = Object.freeze({
     usPage('snatch',
       ['nuri', '왜 또 나야! 나 이 동네 사람도 아니잖아!'],
       ['pio', '누리야!'],
-      ['daol', '등대지기인 걸 아나 봐. 불 안 꺼지게 지키라고.']),
-    usPage('tide',
-      ['dodam', '조심해. 여기는 물이 들어왔다 나갔다 해.'],
-      ['daol', '물 들어오면 배 타면 되지. 저기 하나 온다!', 3],
-      ['pio', '좋아! 사람들부터 등대로 데려오자!']),
+      ['daol', '마을 사람들은 해적들이 배에 태워 갔대!']),
+    usPage('fleet',
+      ['dodam', '저 배들이 다 해적선이야. 북쪽 바다로 가고 있어.', 0.4],
+      ['daol', '우리도 배 있잖아. 저거!', 3],
+      ['pio', '좋아! 전부 따라잡자!', 4.9]),
   ]),
   k1: Object.freeze([
     usPage('port',
       ['nuri', '갯마을 등대도 켰다!'],
-      ['pio', '이무기는 바다로 도망갔어.'],
-      ['dodam', '용이 되고 싶으면 착한 일을 해야지.'],
+      ['pio', '이무기는 바다 밑으로 도망갔어.'],
+      ['dodam', '해적들은 배가 없어서 헤엄쳐 갔고.'],
       ['nuri', '얼른 집에 가자. 우리 등대 비워 놨잖아.']),
   ]),
   h2: Object.freeze([
@@ -157,8 +157,8 @@ export const UI_STORY_CHAPTERS = Object.freeze({
   ]),
   h4: Object.freeze([
     usPage('ink',
-      ['nuri', '등대 기름 챙겨 왔는데… 배에 두고 내렸다.'],
-      ['dodam', '그럼 또 사람들 등불로 버텨야겠네.'],
+      ['nuri', '오늘은 바다가 왜 이렇게 까매?'],
+      ['dodam', '달도 별도 없어. 배에 단 등불만 보고 가야 돼.'],
       ['pio', '근데 누리 어디 갔어?', 5],
       ['daol', '벌써 잡혀갔어.']),
   ]),
@@ -200,14 +200,15 @@ export function uiStoryRead(store) {
   try {
     const raw = JSON.parse((store && store.getItem(UI_STORY_KEY)) || 'null');
     const seen = (raw && raw.seen) || {};
-    return Object.fromEntries(UI_STORY_IDS.filter(id => seen[id]).map(id => [id, true]));
+    const old = raw && Number(raw.v) < 2 ? 'h1' : ''; // v0.35 갯마을의 첫 이야기가 해적 이야기로 바뀌었다: 예전 것을 본 사람에게도 한 번 보인다
+    return Object.fromEntries(UI_STORY_IDS.filter(id => seen[id] && id !== old).map(id => [id, true]));
   } catch {
     return {};
   }
 }
 export function uiStoryWrite(store, seen) {
   try {
-    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 1, seen }));
+    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 2, seen }));
     return true;
   } catch {
     return false;

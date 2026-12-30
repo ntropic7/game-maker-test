@@ -12,6 +12,7 @@ import { metaForgeStars } from './core/meta.js';
 import { KIT_ELEMENTS, KIT_LATE, KIT_LEGENDS, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
 import { META, START_SHOP } from './core/config.js';
 import { START_ITEM_BY_ID } from './core/loadout.js';
+import { UV_DEFEAT, UV_DEFEAT_ANY } from './ui/voyageCopy.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
@@ -25,16 +26,16 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi', // v0.33 갯마을
-  'fish']); // v0.34 날치: 새 칸은 늘 끝에 붙인다(옛 칸 순서는 그대로)
+  // v0.35 갯마을은 바다다: 갯벌의 일곱(돌게 · 짱뚱어 · 소라게 · 불가사리 · 가시조개 · 갈매기 · 갯가재)은 없어졌고 배들이 들어왔다
+  'sloop', 'galley', 'powder', 'battery', 'flagship', 'ghostShip', 'shark', 'fish', 'jelly', 'octo', 'puffer', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
-const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
+const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('sloop'));
 // 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 export const MONSTER_GROUPS = Object.freeze([
   monstersInOrder('orchard', FOUND_MONSTERS.filter(kind => !MONSTERS_SHORE.includes(kind) && !MONSTERS_ANY.includes(kind))),
-  monstersInOrder('shore', ['crab', 'fish', ...MONSTERS_SHORE.filter(kind => kind !== 'crab' && kind !== 'fish')]), // 가장 흔한 둘이 먼저
+  monstersInOrder('shore', MONSTERS_SHORE),
   Object.freeze({ id: 'any', kinds: Object.freeze(MONSTERS_ANY) }),
 ].filter(group => group.id === 'any' || ROAD.includes(group.id)));
 export const SHOWN_MONSTERS = Object.freeze(MONSTER_GROUPS.flatMap(group => group.kinds));
@@ -528,7 +529,7 @@ export function applyRun(profile, summary) {
     builder: '포탑은 적이 오는 길에 세우세요.',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : (summary.night === 'shore' && GROWTH_COPY.defeatShore[summary.deathCause]) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
+  const defeatHint = summary.result === 'dawn' ? null : (summary.voyage && (UV_DEFEAT[summary.deathCause] || UV_DEFEAT_ANY)) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록 ──
