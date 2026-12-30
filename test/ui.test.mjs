@@ -868,10 +868,10 @@ test('순수 함수(v0.19): 조사, 질문 5개, 캐릭터 기록 줄, 종류·�
     assert.ok(ICONS[name] || ICONS[UI_ICON_ALIAS[name]], `${item.id}: 그림 ${name}`);
     assert.notEqual(name, 'heart', `${item.id}: 하트로 떨어지지 않음`);
   }
-  // 도감 수: 진화 168(v0.31 무기 28 × 속성 6) · 몬스터 31(두 마을) · 아이템 53(무기 28 · 전설 3 · 속성 6 · 장비와 마을 16, 한 번 쓰는 것 제외)
+  // 도감 수: 진화 168(v0.31 무기 28 × 속성 6) · 몬스터 32(두 마을. v0.34 날치가 늘었다) · 아이템 53(무기 28 · 전설 3 · 속성 6 · 장비와 마을 16, 한 번 쓰는 것 제외)
   const counts = uiFoundCounts({ found: { evolutions: { split: true }, fusions: { 'gong:flame': true }, monsters: { moth: true, beetle: true }, items: { split: true, rice: true } } });
-  assert.deepEqual(counts, { evolutions: { lit: 1, total: 168 }, monsters: { lit: 2, total: 31 }, items: { lit: 1, total: 53 } });
-  assert.equal(uiFoundLine(counts), '진화 1/168 · 몬스터 2/31 · 아이템 1/53');
+  assert.deepEqual(counts, { evolutions: { lit: 1, total: 168 }, monsters: { lit: 2, total: 32 }, items: { lit: 1, total: 53 } });
+  assert.equal(uiFoundLine(counts), '진화 1/168 · 몬스터 2/32 · 아이템 1/53');
   assert.deepEqual(uiFoundCounts(null).items, { lit: 0, total: 53 });
   // 캐릭터 기록 줄(시작 화면 칸)
   assert.deepEqual(uiCharRecordLines({ runs: 3, clears: 2, fastestDawn: 291 }), ['클리어 2번', '최고 4:51']);
@@ -1080,8 +1080,8 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915], [430, 932]]) 
       assert.match(await text('#step-line'), /^1단계 맑은 밤/, '고른 단계의 이름');
       assert.equal(await page.locator('.deep-pill, #gift-row').count(), 0, '옛 깊은 밤 단추 · 옛 시작 선물 줄은 없다');
       assert.equal(await page.getAttribute('#start-shop', 'aria-label'), '시작 아이템 고르기', 'v0.32 시작 아이템은 엽전으로 산다');
-      assert.match(await text('#codex-btn'), /^도감 ?0\/252$/, 'v0.29 단추에는 모은 수 하나만(진화 168 + 몬스터 31 + 아이템 53)');
-      assert.match(await page.getAttribute('#codex-btn', 'aria-label'), /진화 ?0\/168.*몬스터 ?0\/31.*아이템 ?0\/53/, '읽기 도우미에는 갈래마다');
+      assert.match(await text('#codex-btn'), /^도감 ?0\/253$/, 'v0.29 단추에는 모은 수 하나만(진화 168 + 몬스터 32 + 아이템 53)');
+      assert.match(await page.getAttribute('#codex-btn', 'aria-label'), /진화 ?0\/168.*몬스터 ?0\/32.*아이템 ?0\/53/, '읽기 도우미에는 갈래마다');
       assert.equal(await page.locator('#lab, #night-tile, #night-locked, #title-codex, .face-card, .records').count(), 0, '옛 밤 카드·도감 띠·기록 줄 없음(기록은 도감 안)');
       const list = await rects(page, ['#char-pio', '#char-daol', '#char-dodam', '#start-btn', '#char-info', '#stage-row', '#codex-btn', '#achv-btn', '#title-village']);
       // 스테이지 줄은 누르는 곳이 아니다(알림판): 터치 크기 검사에서 뺀다
@@ -1176,7 +1176,7 @@ test('하네스 도감(v0.28): 도감 줄 → 진화 168칸(무기 28 × 속성 
       records: { fastestDawn: 291, maxLine: 12, maxBurstKills: 40, goldReturns: 3, maxK: 20 },
       found: { fusions: { 'split:thunder': true, 'split:frost': true, 'top:blast': true }, monsters: { moth: true, gnawer: true }, items: { split: true, flint: true, top: true } },
     });
-    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /^도감8\/252$/);
+    assert.match((await page.textContent('#codex-btn')).replace(/\s+/g, ''), /^도감8\/253$/);
     await page.click('#codex-btn');
     assert.equal(await page.evaluate(() => window.ui.codexOpen()), true);
     const info = await page.evaluate(() => {

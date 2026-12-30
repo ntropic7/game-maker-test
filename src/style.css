@@ -1909,6 +1909,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 @keyframes tide-soon { to { transform: scale(1.06); } }
 @keyframes tide-turn { 0% { transform: scale(0.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @media (max-width: 380px) { .tide-chip { padding-right: 8px; } .tide-chip .tc-text { display: none; } }
+/* 좁은 화면에서 할 일 줄이 함께 서면 그림과 초만(v0.34 "곧 밀물 3"이 두근거리며 커지면 "불가사리부터 잡으세요!"에 닿았다) */
+@media (max-width: 480px) { .hud.obj-on .tide-chip { padding-right: 8px; } .hud.obj-on .tide-chip .tc-text { display: none; } }
 .hud.quest-on .tide-chip { padding-right: 8px; }
 .hud.quest-on .tide-chip .tc-text { display: none; } /* 사건 칸(장날 · 손주 찾기 · 떠내려온 배)이 옆에 서면 그림과 초만 */
 @media (max-width: 340px) { .tide-chip:not([hidden]) ~ .quest { left: calc(50% + 16px); max-width: calc(100% - 80px); } } /* 좁은 화면: 물때 칸에 닿지 않게 오른쪽으로 비킨다 */

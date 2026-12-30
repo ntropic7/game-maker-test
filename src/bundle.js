@@ -1168,7 +1168,7 @@ const TIDE = Object.freeze({
 // 하나 받을 때마다 배가 느려지므로(drag) 떼 한가운데에 오래 있으면 멈춰 서고, 그때부터는 물린다
 const SAIL = Object.freeze({
   speed: 325, pull: 2.5, turn: 3.6, glide: 1.25, // 걷기는 185
-  ram: 170, drag: 0.94, steps: Object.freeze([1, 1.25, 1.3, 1.38, 1.38]), // steps = 단계마다 ram에 곱하는 값: 밤이 깊을수록 떼가 억세서 더 빨라야 받아 낸다. 힘은 벌레 체력을 따라 세지므로 이것이 없으면 뒤 단계의 바다가 오히려 쉽다
+  ram: 170, drag: 0.94, steps: Object.freeze([1, 1.25, 1.3, 1.38, 1.46]), // steps = 단계마다 ram에 곱하는 값: 밤이 깊을수록 떼가 억세서 더 빨라야 받아 낸다. 힘은 벌레 체력을 따라 세지므로 이것이 없으면 뒤 단계의 바다가 오히려 쉽다
   power: Object.freeze([0.55, 1.05]), // 들이받는 힘 = 지금 나방 체력 × (첫째 + 둘째 × 빠르기 비율). 빠르게만 몰면 떼의 벌레는 밤 끝까지 한 번에 잡힌다
   chief: 2.2, chiefRest: 1.4, // 대장과 보스는 몇 배로 다치고 배가 튕겨 난다. 같은 것을 다시 들이받을 수 있을 때까지(초)
   combo: Object.freeze({ gap: 1.2, pearls: Object.freeze([[8, 1], [14, 2], [22, 4]]) }), // gap초 안에 이어서 들이받아 잡은 수 → 끊겼을 때 남는 진주
@@ -1218,8 +1218,9 @@ const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, bo
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
 const ROAD = Object.freeze(['orchard', 'shore']);
 // 같은 단계에서 뒤 마을의 몹 체력에 곱하는 값(1~5단계. 보스는 같다). 마을이 하나 더 뒤면 늘어난 몫도 한 번 더 붙는다
-// 갯마을: 2단계에서 사람을 배로 실어 나르며 하트를 채우는 속도가 메뚜기와 돌풍을 앞질러, 체력을 그대로 두면 봇이 열여덟 판에 열일곱 판을 깼다(v0.34)
-const ROAD_LATER = Object.freeze([1, 1.25, 1.04, 1, 1]);
+// 갯마을(v0.34, 봇으로 잼): 2단계는 사람을 배로 실어 나르며 하트를 채우는 속도가 메뚜기와 돌풍을 앞질러, 그대로 두면 열여덟 판에 열일곱 판을 깼다.
+// 5단계는 그만큼 자란 무기가 갯벌의 떼를 쉽게 치워 4단계보다 쉬웠다(4단계 41%, 5단계 49%)
+const ROAD_LATER = Object.freeze([1, 1.25, 1.04, 1, 1.08]);
 
 const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.

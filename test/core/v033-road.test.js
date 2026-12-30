@@ -122,13 +122,15 @@ test('저장 잇기: 누구로 깼는지 적지 않던 저장은 남아 있는 �
   assert.deepEqual(odd.steps.orchard.by, { pio: [1, 2], daol: [], dodam: [] }, '망가진 목록은 다듬는다');
 });
 
-test('조개의 하트: 등대가 하트를 주지 않는 5단계에는 드물게만 나오고, 나머지 하트 자리에서는 진주가 나온다', () => {
+// v0.34 갯벌을 걷는 때가 줄어 한 판에 여는 조개가 열하나쯤이다(전에는 열여섯). 그래서 5단계의 몫(TIDE.moonHeal)을 0.35에서 0.7로 올렸다: 한 판에 하나가 안 되는 것은 그대로다
+test('조개의 하트: 등대가 하트를 주지 않는 5단계에는 다른 단계보다 적게 나오고(한 판에 하나가 안 된다), 나머지 하트 자리에서는 진주가 나온다', () => {
+  const draws = 1500;
   const open = step => {
     const state = startNight({ seed: 5, firstNight: false, night: 'shore', step, difficulty: step === 5 ? 'deep' : 'normal' });
     state.director.quiet = true;
     state.player.inv = 1e9;
     const seen = {};
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < draws; i++) {
       const shell = state.tide.shells[0];
       shell.open = false;
       state.tide.phase = 'low';
@@ -142,8 +144,10 @@ test('조개의 하트: 등대가 하트를 주지 않는 5단계에는 드물�
   };
   const calm = open(1);
   const moon = open(5);
-  assert.ok(calm.heal > 10 && calm.pearl > 120, JSON.stringify(calm));
-  assert.ok(moon.heal > 0 && moon.heal < calm.heal * 0.7 && moon.pearl > 150, JSON.stringify(moon));
+  const share = (seen, kind) => seen[kind] / draws;
+  assert.ok(Math.abs(share(calm, 'heal') - 0.09) < 0.025 && Math.abs(share(calm, 'pearl') - 0.43) < 0.05, JSON.stringify(calm));
+  assert.ok(moon.heal > 0 && moon.heal < calm.heal && moon.pearl > calm.pearl, JSON.stringify([calm, moon]));
+  assert.ok(share(moon, 'heal') * 11 < 1, `한 판에 ${(share(moon, 'heal') * 11).toFixed(1)}개`);
 });
 
 test('같은 단계라도 뒤 마을은 몹 체력이 다를 수 있다(ROAD_LATER). 보스 체력과 속도 · 수는 같다', () => {
