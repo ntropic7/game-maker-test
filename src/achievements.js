@@ -28,7 +28,7 @@ export const ACHIEVEMENTS = Object.freeze([
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
   { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '뱃사공 친구' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
   { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
-  { id: 'chain12', name: '연속 충파', line: '해적선 12척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 12 },
+  { id: 'chain25', name: '연속 충파', line: '해적선 25척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 25 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },

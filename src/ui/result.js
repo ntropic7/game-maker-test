@@ -433,7 +433,7 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}" aria-hidden="true"></canvas>
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}

@@ -120,7 +120,7 @@ function kdPool(state, exclude = null) {
   const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
   const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
   for (const item of ITEMS) {
-    if (item.cat !== 'gear' && !isVillageItem(item)) continue;
+    if (item.cat !== 'gear' && (state.voyage || !isVillageItem(item))) continue; // v0.35 항해에는 지킬 등대가 없어 마을 물건은 나오지 않는다
     const level = kitLevelOf(state, item.id);
     if (level >= kitMaxOf(state, item.id)) continue;
     if (item.cat === 'gear') {

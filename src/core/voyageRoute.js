@@ -63,12 +63,12 @@ const VR_CALLS = {
   ghost: state => vrGhost(state, 'sloop', vrSide(state)),
   ghosts: state => { for (const s of [-1, 1]) vrGhost(state, 'sloop', s); vrGhost(state, 'sloop', vrSide(state), 90); },
 };
-// 유령선: 안개 속에서 스르르 나타난다. 다 나타나기 전에는 쏘지도 부딪치지도 않는다
+// 유령선: 안개 속에서 스르르 나타난다. 다 나타나기 전에는 쏘지도 부딪치지도 않는다. 가까이에서 갑자기 나오는 만큼 선체는 약하다(금이 빨리 간다)
 function vrGhost(state, kind, s, dy = 0) {
   const { cam } = state.voyage;
   const x = cam.x + s * state.rng.range(120, 205);
   const y = cam.y + dy - state.rng.range(120, 330);
-  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.85 });
+  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.6 });
   emit(state, 'voyGhost', { x, y, id: ghost.id });
   return ghost;
 }
@@ -77,7 +77,7 @@ function vrShowGhosts(state) {
     if (!foe.ghost || foe.dead || state.t < foe.showAt) continue;
     foe.ghost = false;
     foe.airborne = false;
-    foe.fireAt = state.t + 0.7;
+    foe.fireAt = state.t + 1.1;
   }
 }
 

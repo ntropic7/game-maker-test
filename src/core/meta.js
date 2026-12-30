@@ -250,6 +250,7 @@ export function metaSummary(state) {
     difficulty: state.difficulty,
     step: state.step, // 빠뜨리면 2~4단계 엽전이 1단계와 같아진다(v0.27 개발 중 실제로 그랬다)
     embers: state.embers,
+    voyage: Boolean(state.voyage), // 빠뜨리면 바다에서 태운 사람이 한 명 한 닢으로 세어진다
   });
   return out;
 }

@@ -383,7 +383,7 @@ export function planRun(profile, night = null) {
 export function planNight(profile, night = 'orchard') {
   if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
   const list = NIGHTS[night].events;
-  const event = list.find(id => !profile.events[id]) || eventDue(profile, list);
+  const event = list.length ? list.find(id => !profile.events[id]) || eventDue(profile, list) : null; // v0.35 항해하는 마을에는 사건표가 없다
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
   const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
   return { firstNight: false, event, slot80 };
@@ -729,6 +729,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }

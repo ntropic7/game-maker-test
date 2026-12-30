@@ -1,7 +1,7 @@
 // v0.35 항해하는 밤의 "땅": 바다 한 장(voyageSea.js)이 화면을 채우고 창과 함께 흐른다. 구간이 바뀌면 물빛이 섞이며 넘어간다.
 // world.js와 같은 약속: { props, houses, paths, ready(until), dress(단계), drop(), drawGround(target, camera) } + sail(state, dt, dawned)
 import { clamp } from '../core/math.js';
-import { createSea, seaDrop, seaWarm } from './voyageSea.js';
+import { SEA_DRIFT, createSea, seaDrop, seaWarm } from './voyageSea.js';
 import { yardLeft, yardPump, yardWarmFoe, yardWarmMine } from './voyageBake.js';
 import { heroSheetsReady } from './heroSheet.js';
 
@@ -15,6 +15,7 @@ export function buildVoyageWorld() {
   let mix = 1;
   let clock = 0;
   let flow = 0;
+  let drift = 0; // 새벽에는 판의 시계가 멈춘다: 물은 여기서 계속 흘린다(voyageFx.js와 같은 셈)
   let heave = 1;
   let rest = 0;
   let faces = false; // 우리 안의 사람 그림은 주민 그림판이 다 읽힌 뒤에 굽는다
@@ -49,7 +50,7 @@ export function buildVoyageWorld() {
       tone = 'fleet';
       from = null;
       mix = 1;
-      clock = flow = rest = 0;
+      clock = flow = rest = drift = 0;
       heave = 1;
       ask();
     },
@@ -57,7 +58,8 @@ export function buildVoyageWorld() {
       const { voyage } = state;
       if (!voyage) return;
       clock += dt;
-      flow = voyage.flow;
+      if (dawned) drift += dt * SEA_DRIFT;
+      flow = voyage.flow + drift;
       const { route } = voyage;
       const want = dawned ? 'dawn' : voyage.boss && voyage.boss.kind === 'imugi' ? 'storm' : (route && route.leg) || tone;
       if (want !== tone) {

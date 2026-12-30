@@ -10,7 +10,7 @@ import { cdxPicture } from '../render/codexArt.js';
 import { uiEsc, uiIsLegend, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
 import { uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
-import { UV_SOURCES } from './voyageCopy.js';
+import { UV_SOURCES, uvShare } from './voyageCopy.js';
 
 export const uiKitOn = items => Boolean(items && items.kit);
 const uiKbRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
@@ -114,7 +114,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
   let rest = 0;
-  for (const [id, row] of Object.entries(byWeapon || {})) {
+  for (const [id, row] of Object.entries(uvShare(byWeapon))) {
     const dmg = Number(row && row.dmg) || 0;
     if (dmg <= 0) continue;
     all += dmg;

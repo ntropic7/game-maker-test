@@ -451,7 +451,7 @@ const VOYAGE = Object.freeze({
   motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
   light: 0.55,
   arms: 1.8,
-  heal: Object.freeze([34, 38, 42, 46, 70]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  heal: Object.freeze([34, 37, 40, 42, 44]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
   port: Object.freeze([2, 2, 2, 2, 2]), // 새 바다에 들어설 때 차는 하트(1~5단계): 잘 못 부수는 사람도 다음 바다까지 버티면 숨을 돌린다
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
@@ -524,15 +524,15 @@ const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 2, legs: Object.freeze([Object.freeze(['fog', 'glow']), 'whirl']), boss: 'kingOcto' }),
   Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'armada']), boss: 'imugi' }),
 ]);
-// 랭크의 만점(mission.computeRank): 태운 사람 · 들이받아 부순 배 · 한 번에 이어 부순 배 · 이만큼 하트를 잃으면 0점. 봇이 깬 판의 가운데 값보다 조금 위에 둔다
-const VOYAGE_RANK = Object.freeze({ saved: 520, rams: 200, chain: 10, hurt: 30 });
+// 랭크의 만점(mission.computeRank): 태운 사람 · 들이받아 부순 배 · 한 번에 이어 부순 배 · 이만큼 하트를 잃으면 0점. 봇이 깬 판의 위쪽 넷에 하나쯤에 둔다(봇의 가운데는 A)
+const VOYAGE_RANK = Object.freeze({ saved: 720, rams: 270, chain: 25, hurt: 30 });
 // 태운 사람 한 명당 엽전(meta.js). 바다에서는 과수원의 네 배쯤 되는 사람을 태운다
 const VOYAGE_PAY = 0.32;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-const VOYAGE_SCALE = Object.freeze([voyScale(1, 1, 1), voyScale(1.35, 1.35, 1.03), voyScale(1.8, 1.8, 1.06), voyScale(2.2, 2.2, 1.08), voyScale(2.7, 2.7, 1.1)]);
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1, 1.14, 1.24, 1.32, 1.42]), calm: 3.2 });
+const VOYAGE_SCALE = Object.freeze([voyScale(1, 1, 1), voyScale(1.35, 1.35, 1.03), voyScale(1.85, 1.85, 1.05), voyScale(2, 2, 1.07), voyScale(2.4, 2.4, 1.08)]);
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1, 1.1, 1.22, 1.16, 1.2]), calm: 3.2 });
 
 // ── 보스 ── 창은 멈추고 물만 흐른다. y = 창 가운데에서 위로(큰 몸이 화면 위쪽을 채운다), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
 // ram = 물에 박혀 금빛으로 빛나는 집게 · 다리 · 머리를 들이받았을 때 깎이는 몫(최대 체력에 곱한다). 안 들이받아도 이길 수 있다
@@ -545,7 +545,7 @@ const VOYAGE_BOSS = Object.freeze({
     barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 50 }),
     surge: Object.freeze({ warn: 0.85, speed: 196, step: 46, hole: 118, gap: 0.62 }),
     dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 78, run: 0.95, back: 0.7 }) }),
-  kingOcto: Object.freeze({ hp: 160000, soak: 0.024, radius: 96, size: 1.7, y: -204, sway: 70, touch: 98, enter: 2.2, gap: 0.85, ram: 0.035, enrage: 50,
+  kingOcto: Object.freeze({ hp: 160000, soak: 0.022, radius: 96, size: 1.7, y: -204, sway: 70, touch: 98, enter: 2.2, gap: 0.85, ram: 0.03, enrage: 50,
     deck: Object.freeze(['slap', 'pillars', 'slap', 'ink', 'slap', 'spin']), deck2: Object.freeze(['spin', 'slap', 'pillars', 'slap', 'ink', 'slap', 'pillars']),
     slap: Object.freeze({ warn: 1.12, n: 2, len: 470, half: 27, stay: 1.7, apart: 158 }),
     pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 47 }),
@@ -4169,6 +4169,7 @@ function metaSummary(state) {
     difficulty: state.difficulty,
     step: state.step, // 빠뜨리면 2~4단계 엽전이 1단계와 같아진다(v0.27 개발 중 실제로 그랬다)
     embers: state.embers,
+    voyage: Boolean(state.voyage), // 빠뜨리면 바다에서 태운 사람이 한 명 한 닢으로 세어진다
   });
   return out;
 }
@@ -15394,7 +15395,7 @@ function kdPool(state, exclude = null) {
   const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
   const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
   for (const item of ITEMS) {
-    if (item.cat !== 'gear' && !isVillageItem(item)) continue;
+    if (item.cat !== 'gear' && (state.voyage || !isVillageItem(item))) continue; // v0.35 항해에는 지킬 등대가 없어 마을 물건은 나오지 않는다
     const level = kitLevelOf(state, item.id);
     if (level >= kitMaxOf(state, item.id)) continue;
     if (item.cat === 'gear') {
@@ -23818,9 +23819,10 @@ function setupVoyage(state) {
     lungeAt: 0,
     safeUntil: 0,
     galeUntil: 0,
-    chain: 0,
+    chain: 0, // 이어 부순 배(세기 · 소리에 쓰는 값이라 VOYAGE.ram.chainMax에서 멈춘다)
+    streak: 0, // 이어 부순 배를 끝까지 센 것(화면 글자 · 기록)
     chainUntil: 0,
-    bestChain: 0,
+    bestChain: 0, // streak의 가장 큰 값
     rams: 0,
     rammed: {}, // 한 번 들이받아 본 보스의 몸(claw · arm · head): 안내 한 줄은 그때까지만
     cracks: 0,
@@ -24111,6 +24113,14 @@ function voyKeepLunge(state) {
   } else voyAimLunge(state, foe);
 }
 
+// 들이받아 부순 배의 남은 체력도 무기별 피해에 넣는다(killEnemy는 세지 않는다). 빼면 가장 많이 한 일이 표에서 0%로 보인다
+function voyNoteRam(state, foe) {
+  const all = state.stats.byWeapon;
+  if (!all) return;
+  const row = all.ram || (all.ram = { dmg: 0, kills: 0 });
+  row.dmg += Math.max(0, foe.hp);
+  row.kills += 1;
+}
 // 충파: 부순다. 물결과 일제 포격이 둘레의 배에 또 금을 내서 이어 부술 수 있다
 function voySmashShip(state, foe) {
   const { ram } = VOYAGE;
@@ -24124,6 +24134,7 @@ function voySmashShip(state, foe) {
   const y = player.y + dy * 0.72;
   voyage.rams += 1;
   if (soft) {
+    voyNoteRam(state, foe);
     killEnemy(state, foe, 'ram');
     voyLight(state, foe.x, foe.y, spec.light);
     voyShock(state, foe.x, foe.y, 58, 1.4, 60, 'shock', foe);
@@ -24131,9 +24142,10 @@ function voySmashShip(state, foe) {
     if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
     return;
   }
-  voyage.chain = state.t < voyage.chainUntil ? Math.min(ram.chainMax, voyage.chain + 1) : 1;
+  voyage.streak = state.t < voyage.chainUntil ? voyage.streak + 1 : 1;
+  voyage.chain = Math.min(ram.chainMax, voyage.streak);
   voyage.chainUntil = state.t + ram.chain;
-  voyage.bestChain = Math.max(voyage.bestChain, voyage.chain);
+  voyage.bestChain = Math.max(voyage.bestChain, voyage.streak);
   voyage.safeUntil = Math.max(voyage.safeUntil, state.t + ram.safe);
   voyage.galeUntil = state.t + ram.gale;
   voyage.lunge = null;
@@ -24141,9 +24153,10 @@ function voySmashShip(state, foe) {
   const big = foe.radius >= 40;
   state.hitStop = Math.max(state.hitStop, big ? ram.stopBig : ram.stop);
   const r = ram.shock + ram.shockPer * voyage.stage + (big ? 34 : 0);
+  voyNoteRam(state, foe);
   killEnemy(state, foe, 'ram');
   voyLight(state, foe.x, foe.y, spec.light * (1 + 0.12 * (voyage.chain - 1)));
-  emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, skin: foe.skin || null, turn: foe.turn, size: foe.size || 1, soft: false, big, chain: voyage.chain, dx: dx / d, dy: dy / d, r, people: foe.people || 0 });
+  emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, skin: foe.skin || null, turn: foe.turn, size: foe.size || 1, soft: false, big, chain: voyage.chain, streak: voyage.streak, dx: dx / d, dy: dy / d, r, people: foe.people || 0 });
   voyShock(state, x, y, r, ram.hurt * (1 + ram.hurtPer * (voyage.chain - 1)) * (big ? 1.5 : 1), ram.push, 'shock', foe);
   if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
   if (foe.onSmash) foe.onSmash(state, foe);
@@ -24261,6 +24274,21 @@ function voyVolley(state, all = false) {
   }
   if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all });
   return ports.length;
+}
+// 새벽을 맞으면 축포를 세 번 쏜다. 탄은 없다: 소리와 연기, 하늘의 불꽃(render/voyageDawn.js)
+const VOY_SALUTE = Object.freeze([1.5, 2.2, 2.9]);
+function voySalute(state) {
+  const { voyage, player } = state;
+  voyage.turn *= 0.95;
+  const n = voyage.salutes || 0;
+  if (n >= VOY_SALUTE.length || state.endTimer < VOY_SALUTE[n]) return;
+  voyage.salutes = n + 1;
+  const ports = [];
+  for (const side of [-1, 1]) for (const [s, f] of voyShip(state).guns) {
+    voyDeck(voyGunAt, player.x, player.y, voyage.turn, s * side, f);
+    ports.push({ x: voyGunAt.x, y: voyGunAt.y, dx: Math.cos(voyage.turn) * side, dy: Math.sin(voyage.turn) * side });
+  }
+  if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all: true, salute: true });
 }
 function voyUpdateGuns(state, dt) {
   const { voyage } = state;
@@ -25483,12 +25511,12 @@ const VR_CALLS = {
   ghost: state => vrGhost(state, 'sloop', vrSide(state)),
   ghosts: state => { for (const s of [-1, 1]) vrGhost(state, 'sloop', s); vrGhost(state, 'sloop', vrSide(state), 90); },
 };
-// 유령선: 안개 속에서 스르르 나타난다. 다 나타나기 전에는 쏘지도 부딪치지도 않는다
+// 유령선: 안개 속에서 스르르 나타난다. 다 나타나기 전에는 쏘지도 부딪치지도 않는다. 가까이에서 갑자기 나오는 만큼 선체는 약하다(금이 빨리 간다)
 function vrGhost(state, kind, s, dy = 0) {
   const { cam } = state.voyage;
   const x = cam.x + s * state.rng.range(120, 205);
   const y = cam.y + dy - state.rng.range(120, 330);
-  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.85 });
+  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.6 });
   emit(state, 'voyGhost', { x, y, id: ghost.id });
   return ghost;
 }
@@ -25497,7 +25525,7 @@ function vrShowGhosts(state) {
     if (!foe.ghost || foe.dead || state.t < foe.showAt) continue;
     foe.ghost = false;
     foe.airborne = false;
-    foe.fireAt = state.t + 0.7;
+    foe.fireAt = state.t + 1.1;
   }
 }
 
@@ -26452,6 +26480,7 @@ function stepNight(state, dt, input = ZERO) {
       updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
+      if (state.voyage) voySalute(state); // v0.35 바다에서는 축포를 쏜다
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
@@ -36513,6 +36542,8 @@ const SEA_TONES = Object.freeze({
   dawn: Object.freeze({ deep: '#2f7fb4', mid: '#4aa4cf', lite: '#84cfe4', crest: '#dff6f4', foam: '#ffffff', glint: '#fff2c4' }),
 });
 
+const SEA_DRIFT = 46; // 새벽에 물이 흐르는 빠르기(초당)
+
 const seaRand = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const seaCanvas = (size, px) => {
   const canvas = document.createElement('canvas');
@@ -38314,6 +38345,7 @@ function buildVoyageWorld() {
   let mix = 1;
   let clock = 0;
   let flow = 0;
+  let drift = 0; // 새벽에는 판의 시계가 멈춘다: 물은 여기서 계속 흘린다(voyageFx.js와 같은 셈)
   let heave = 1;
   let rest = 0;
   let faces = false; // 우리 안의 사람 그림은 주민 그림판이 다 읽힌 뒤에 굽는다
@@ -38348,7 +38380,7 @@ function buildVoyageWorld() {
       tone = 'fleet';
       from = null;
       mix = 1;
-      clock = flow = rest = 0;
+      clock = flow = rest = drift = 0;
       heave = 1;
       ask();
     },
@@ -38356,7 +38388,8 @@ function buildVoyageWorld() {
       const { voyage } = state;
       if (!voyage) return;
       clock += dt;
-      flow = voyage.flow;
+      if (dawned) drift += dt * SEA_DRIFT;
+      flow = voyage.flow + drift;
       const { route } = voyage;
       const want = dawned ? 'dawn' : voyage.boss && voyage.boss.kind === 'imugi' ? 'storm' : (route && route.leg) || tone;
       if (want !== tone) {
@@ -43435,6 +43468,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let partsNow = '';
   let shownStage = 0;
   let sunrise = false;
+  let drift = 0; // 새벽에 판이 멈춘 동안 물이 흐른 만큼(voyageWorld.js와 같은 셈)
   let darkNow = VO_DARK.fleet;
   const trail = []; // 내 배가 지나온 물길 { x, y, f, t, v, turn }
   const wrecks = []; // 두 동강 난 배
@@ -43463,6 +43497,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     partsNow = '';
     shownStage = 0;
     sunrise = false;
+    drift = 0;
     toneNow = 'fleet';
     bosses.reset();
     gear.reset();
@@ -43638,7 +43673,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     kickY = -e.dy;
     punchCamera(camera, e.dx, e.dy, 4.4 * big);
     addTrauma(camera, 0.3 * big);
-    if (e.chain >= 2) words.push({ x: e.x, y: e.y - 60, text: `${e.chain}연속`, t: 0, n: e.chain });
+    if (e.streak >= 2) words.push({ x: e.x, y: e.y - 60, text: `${e.streak}연속`, t: 0, n: e.chain });
   }
   function sink(e, power) {
     const kind = VO_ART[e.kind];
@@ -43659,7 +43694,8 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     clock += dt;
-    flow = voyage.flow;
+    if (sunrise) drift += dt * SEA_DRIFT;
+    flow = voyage.flow + drift;
     const { route } = voyage;
     const leg = route && route.leg;
     kick = Math.max(0, kick - dt * 4.2);
@@ -43684,7 +43720,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 3 === 0 && ripples.length < 24) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
     }
     // 내 물길
-    if (state.phase === 'playing' || state.phase === 'dawn') {
+    if (state.phase === 'playing' || sunrise) {
       const ship = VOYAGE_SHIPS[voyage.stage];
       const at = { x: 0, y: 0 };
       voyDeck(at, state.player.x, state.player.y, voyage.turn, 0, -ship.back * 0.8);
@@ -45294,11 +45330,151 @@ const vsDawnSea = (g, w, h, top, s, front) => vsAtDawn(() => {
   g.restore();
 });
 
+// ── src/render/voyageDawn.js ──
+// v0.35 바다의 새벽. 해돋이 띠 · "클리어" 글자 · 색종이는 dawn.js가 그리고, 여기서는 물 위의 장면을 맡는다.
+// 뭍의 새벽은 구한 사람이 등대 앞에 모여 서지만 바다에는 설 땅이 없다: 사람들은 작은 배를 타고 내 배를 둘러싸고,
+// 내 배는 축포를 쏜다(core/voyage.js voySalute). 카메라는 갑판의 주인공에게 다가갔다가 물러나며 배를 모두 담는다.
+
+
+
+
+
+
+// 작은 배가 서는 자리(내 배 가운데에서). 앞에서부터 채운다: 양옆이 먼저다
+const VD_BERTH = Object.freeze([[-132, 6], [134, -14], [-150, 122], [152, 108], [-74, 206], [80, 216], [2, 262]]);
+const VD_SHOT = Object.freeze({ near: 1.72, far: 1.17, in: Object.freeze([0.2, 1.4]), out: Object.freeze([3, 4.5]), mast: 150 }); // mast = 배 가운데에서 돛대 끝까지
+const VD_SPARKS = Object.freeze(['#ffd257', '#ff8fb0', '#8ff0dc', '#fff3cf', '#c9b2ff']);
+const vdRand = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 43758.5453; return v - Math.floor(v); };
+
+function createVoyageDawn() {
+  let startAt = -1;
+  let ship = null; // 내 배의 자리(state.player). 새벽에도 앞으로 나아가므로 작은 배는 그때그때 이 자리에서 잰다
+  const boats = [];
+  const lead = {};
+  const view = { x: 0, y: 0, zoom: 1 };
+  const people = [];
+
+  return {
+    reset() { startAt = -1; boats.length = 0; },
+    warm() { yardWarmMine(0); },
+    start(clock, state) {
+      startAt = clock;
+      boats.length = 0;
+      ship = state.player;
+      const n = clamp(Math.ceil(state.voyage.saved / 90), 3, VD_BERTH.length);
+      for (let i = 0; i < n; i++) {
+        const [dx, dy] = VD_BERTH[i];
+        boats.push({ id: i, x: 0, y: 0, dx, dy, turn: 0, wait: 0.1 + i * 0.16, folk: i % 3 === 1 ? 4 : 3, row: 1 });
+      }
+    },
+    // 갑판에서 무기를 치켜들고 뛰는 주인공(배의 자리는 그대로다)
+    hero(player, clock) {
+      const t = clock - startAt;
+      Object.assign(lead, player, { moving: false, inv: 0, guard: 0 });
+      lead.cheer = t > 0.5;
+      lead.hop = lead.cheer ? clamp((((clock) / 0.95) % 1) / 0.74, 0, 1) : undefined;
+      return lead;
+    },
+    // 볼 자리와 배율. band = 해돋이 띠의 높이(px): 돛대 끝이 그 아래에 들어와야 한다
+    shot(player, clock, h, base, calm, band) {
+      const t = clock - startAt;
+      const near = easeInOutSine(clamp((t - VD_SHOT.in[0]) / (VD_SHOT.in[1] - VD_SHOT.in[0]), 0, 1));
+      const far = easeInOutSine(clamp((t - VD_SHOT.out[0]) / (VD_SHOT.out[1] - VD_SHOT.out[0]), 0, 1));
+      const px = base * VOYAGE.zoom;
+      const close = Math.min(VD_SHOT.near, (h * 0.94 - band) / ((VD_SHOT.mast + 116) * px));
+      const zoom = calm ? 1 : lerp(lerp(1, close, near), VD_SHOT.far, far);
+      const foot = band + 10 + VD_SHOT.mast * px * zoom;
+      view.zoom = zoom;
+      view.x = player.x;
+      view.y = lerp(player.y - 30, player.y - (foot - h * 0.5) / (px * zoom), near);
+      return view;
+    },
+    at: () => ship,
+    collect(push, clock) {
+      const t = clock - startAt;
+      for (const boat of boats) {
+        const k = easeOutCubic(clamp((t - boat.wait) / 1.9, 0, 1));
+        // 뒤와 옆에서 노를 저어 다가온다
+        boat.x = ship.x + boat.dx * (1.7 - 0.7 * k);
+        boat.y = ship.y + boat.dy + 330 * (1 - k);
+        boat.row = 1 - k;
+        boat.turn = -Math.sign(boat.dx) * (0.05 + 0.2 * (1 - k) * k * 4) * (Math.abs(boat.dx) > 20 ? 1 : 0);
+        push(boat.y, 11, boat);
+      }
+    },
+    drawBoat(ctx, sprites, boat, clock) {
+      const x = boat.x;
+      const y = boat.y + Math.sin(clock * 1.6 + boat.id * 1.7) * 1.6;
+      const roll = Math.sin(clock * 1.3 + boat.id) * 0.02;
+      ctx.fillStyle = 'rgba(10,44,84,0.16)'; // 물에 비친 그늘(두 번 겹쳐 그려진다)
+      ctx.beginPath(); ctx.ellipse(x, y + 6, 27, 52, 0, 0, TAU); ctx.fill();
+      voOars(ctx, 0, x, y, boat.turn, boat.row, clock + boat.id * 0.4);
+      const frame = yardMine(0, '', boat.turn);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(frame.rest + roll);
+      ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+      ctx.restore();
+      people.length = 0;
+      const { seats } = VO_DECK[0];
+      for (let i = 0; i < boat.folk; i++) {
+        const [px, py] = vmPoint(boat.turn + roll, seats[i][0] * 1.25, seats[i][1], seats[i][2]);
+        people.push({ x: x + px, y: y + py, i });
+      }
+      people.sort((a, b) => a.y - b.y);
+      for (const who of people) {
+        const n = boat.id * 4 + who.i;
+        const hop = clamp((((clock + n * 0.31) / 0.95) % 1) / 0.74, 0, 1);
+        sprites.hop(ctx, 'villager', who.x, who.y, boat.row > 0.4 ? 0 : hop, 8, { time: clock + n * 0.29, variant: (n * 3 + 1) % 5, lit: true, flip: boat.dx > 0, moving: false, pose: 'cheer', air: true });
+      }
+    },
+    // 하늘의 불꽃(화면 좌표): 축포에 맞춰 터지고, 결과 화면이 뜰 때까지 이어진다
+    fireworks(ctx, w, band, clock) {
+      const t = clock - startAt;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 40; i++) {
+        const age = t - (i < 10 ? 0.5 + i * 0.26 : 3.1 + (i - 10) * 0.42); // 처음에는 잇달아, 뒤에는 드문드문
+        if (age < 0 || age > 1.25) continue;
+        const x = w * (0.12 + 0.76 * vdRand(i, 1));
+        const y = band * (0.2 + 0.46 * vdRand(i, 2));
+        const far = (40 + 34 * vdRand(i, 3)) * (w / 411);
+        const color = VD_SPARKS[i % VD_SPARKS.length];
+        if (age < 0.12) {
+          ctx.globalAlpha = 1 - age / 0.12;
+          ctx.fillStyle = '#fffbe6';
+          ctx.beginPath(); ctx.arc(x, y, far * 0.5, 0, TAU); ctx.fill();
+        }
+        const open = easeOutCubic(clamp(age / 0.6, 0, 1));
+        const fade = clamp((1.25 - age) / 0.7, 0, 1);
+        for (let ring = 0; ring < 2; ring++) {
+          const n = ring ? 9 : 16;
+          const r = far * open * (ring ? 0.55 : 1);
+          ctx.strokeStyle = ring ? '#fffbe6' : color;
+          ctx.lineWidth = (ring ? 1.8 : 2.6) * (0.5 + 0.5 * fade);
+          ctx.globalAlpha = fade;
+          ctx.beginPath();
+          for (let j = 0; j < n; j++) {
+            const a = (j / n) * TAU + i;
+            const drop = age * age * 16;
+            const tail = r * (0.42 + 0.5 * open * (1 - fade));
+            ctx.moveTo(x + Math.cos(a) * tail, y + Math.sin(a) * tail + drop * 0.6);
+            ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r + drop);
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    },
+  };
+}
+
 // ── src/render/dawn.js ──
 // 새벽 연출(감정의 보상): 화면 위에 해돋이가 펼쳐지고 어둠이 걷히며,
 // 이번 밤에 구한 주민과 누리가 등대 문에서 한 명씩 나와 등대 앞에 모여 손을 흔든다.
 // 판이 끝나 결과 화면이 떠도 뒤에서 계속 이어진다(렌더러 시계 기준).
 // v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse).
+
 
 
 
@@ -45316,7 +45492,6 @@ const DW_SPOT = Object.freeze({ hero: Object.freeze([-21, 128]), nuri: Object.fr
 const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.76 }); // near = 가장 많이 당기는 배율, heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
 const DW_TOWER = 140; // 등대 밑동에서 등실 지붕 처마까지(판 단위): "클리어" 글자 바로 아래에 불 켜진 등실이 보이게
 const DW_CROWD = 128; // 주인공 발에서 뒷줄 머리 꼭대기까지(판 단위). 해돋이 띠가 머리를 자르지 않게 이만큼 비워 둔다
-const DW_ASHORE = 0.55; // 배에서 섬으로 뛰어내리는 초
 const DW_CONFETTI = Object.freeze(['#ffd257', '#ff9ab4', '#7fe3cf', '#fff6dc', '#b9a0f0']);
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
 const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
@@ -45369,6 +45544,19 @@ function dwNext(g, w, art) {
   });
   g.drawImage(cold, x - size / 2, level - 7 * s - size + 6 * s, size, size);
 }
+// 돌아갈 마을(v0.35 항해): 수평선의 작은 섬에 물 위의 집과 불이 켜진 등대가 보인다
+function dwHome(g, w, art) {
+  const { s, level } = art;
+  const x = w * 0.17;
+  g.fillStyle = '#7e5478';
+  g.beginPath(); g.ellipse(x, level + 2, 62 * s, 12 * s, 0, Math.PI, TAU); g.fill();
+  g.fillStyle = '#b06f80';
+  g.beginPath(); g.ellipse(x - 4 * s, level + 2, 53 * s, 8.4 * s, 0, Math.PI, TAU); g.fill();
+  dwAt(g, x + 34 * s, level - 3 * s, 0.24 * s, c => saSeaPine(c, 1));
+  dwAt(g, x - 34 * s, level + 1 * s, 0.24 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x - 10 * s, level + 2 * s, 0.27 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x + 16 * s, level - 4 * s, 0.4 * s, prDrawTower);
+}
 function dwWord(px) {
   return dwLayer(190, 76, px, g => {
     g.font = '800 54px Afterlight, "Noto Sans KR", sans-serif';
@@ -45393,7 +45581,8 @@ function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
-  let shore = false; // 갯마을의 아침: 강 대신 바다, 사과나무 대신 소나무와 갈대
+  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다
+  const sea = createVoyageDawn();
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
@@ -45405,8 +45594,10 @@ function createDawnScene(roadAt) {
     startAt = clock;
     figures.length = 0;
     dwPlace(state.night);
+    if (shore) sea.start(clock, state);
     lh.x = state.lighthouse.x;
     lh.y = state.lighthouse.y;
+    if (shore) return; // 사람들은 작은 배에 타고 있다
     const stats = state.stats || {};
     // 이름 있는 주민: 누리가 맨 앞, 나머지는 이번 밤에 맡긴 순서
     const named = ['nuri', ...new Set((stats.namedBanked || []).filter(id => id !== 'nuri'))];
@@ -45449,16 +45640,16 @@ function createDawnScene(roadAt) {
     const band = dwBand(h);
     const s = clamp(Math.min(w / 411, band / 286), 0.7, 1.3);
     const bank = Math.round(band * 0.75); // 이쪽 둑
-    const level = Math.round(shore ? vsDawnLevel(bank) : band * 0.6); // 강 건너 기슭(갯마을은 수평선)
+    const level = Math.round(shore ? vsDawnLevel(bank) : band * 0.6); // 강 건너 기슭(바다에서는 수평선)
     const made = { key: dwKey(w, h), w, band, s, level, bank, todo: [] };
-    const pad = 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼
+    const pad = shore ? Math.round(band * 0.36) : 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼(바다에서는 노을빛 물이 판의 물빛으로 넘어가는 폭)
     made.deep = band + pad;
     made.todo.push(
       () => { made.sky = dwLayer(w, band, px, g => vsDawnSky(g, w, band, level)); },
       () => { made.cloud = dwLayer(76, 34, px * 1.3, g => vsDawnCloud(g, 33, 24, 1.1)); },
       () => {
         made.mid = dwLayer(w, band, px, g => {
-          if (shore) { vsDawnSea(g, w, made.deep, bank, s, false); return; }
+          if (shore) { vsDawnSea(g, w, made.deep, bank, s, false); dwHome(g, w, made); return; }
           g.save();
           g.beginPath(); g.rect(0, 0, w, level); g.clip();
           vsDawnRidge(g, w, level, level * 0.42);
@@ -45476,13 +45667,29 @@ function createDawnScene(roadAt) {
       () => { if (next && !shore) dwNext(made.mid.getContext('2d'), w, made); },
       () => {
         made.front = dwLayer(w, made.deep, px, g => {
-          if (shore) vsDawnSea(g, w, made.deep, bank, s, true);
-          else vsDawnBank(g, w, made.deep, bank, s);
+          if (shore) {
+            // 노을을 비춘 물이 옅어지며 판의 바다가 된다
+            const from = bank - 5 * s; // 먼바다 그림의 물거품 선까지 덮는다
+            const glow = g.createLinearGradient(0, from, 0, made.deep);
+            for (const [at, color] of [[0, 'rgb(222,140,134)'], [0.2, 'rgb(230,164,142)'], [0.42, 'rgb(214,186,162)'], [0.7, 'rgba(176,200,184,0.62)'], [1, 'rgba(140,196,200,0)']]) glow.addColorStop(at, color);
+            g.fillStyle = glow;
+            g.fillRect(0, from, w, made.deep - from);
+            for (let i = 0; i < 30; i++) {
+              const q = ((i * 7) % 30) / 30;
+              const y = bank + 3 + q * (made.deep - bank - 14);
+              g.globalAlpha = 0.8 * (1 - q * 0.9);
+              g.fillStyle = i % 3 ? '#ffd9a4' : '#b0708c';
+              g.beginPath(); g.roundRect(((i * 0.618) % 1) * w - 20, y, (16 + ((i * 13) % 30) + q * 30) * s, 1.8 + q * 1.6, 1.4); g.fill();
+            }
+            g.globalAlpha = 1;
+            return;
+          }
+          vsDawnBank(g, w, made.deep, bank, s);
           // 마을의 북쪽 길이 둑을 넘어 강가까지 이어진다
           const road = roadAt(made.deep);
           if (road) {
             const endX = lerp(road.x, w * 0.5, 0.35);
-            for (const [k, color] of [[1.18, shore ? '#8b7078' : '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
+            for (const [k, color] of [[1.18, '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
               g.fillStyle = color;
               g.beginPath();
               g.moveTo(road.x - road.half * k, made.deep + 2);
@@ -45507,7 +45714,7 @@ function createDawnScene(roadAt) {
     // 앞줄 나무: 가운데(등대 지붕 자리)는 비우고 양옆으로 갈수록 크다. 뒤에서 앞으로 그린다
     const trees = [];
     const n = Math.max(10, Math.round(w / 32));
-    for (let i = 0; i <= n; i++) {
+    if (!shore) for (let i = 0; i <= n; i++) {
       const u = i / n;
       const side = Math.abs(u - 0.5) * 2;
       if (side < 0.16) continue;
@@ -45520,7 +45727,7 @@ function createDawnScene(roadAt) {
         // 판 안 나무(밤 빛깔)를 따로 그려 아침 볕으로 물들인 뒤 둑에 얹는다: 위쪽은 노랗게, 아래쪽은 옅게
         const some = trees.slice(i, i + 3);
         const grove = dwLayer(w, made.deep, px, c => {
-          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (shore ? (tree.bush ? saReeds : saSeaPine) : tree.bush ? prDrawBush : prDrawTree)(b, tree.v));
+          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (tree.bush ? prDrawBush : prDrawTree)(b, tree.v));
           c.globalCompositeOperation = 'source-atop';
           const warm = c.createLinearGradient(0, band - 62 * s, 0, made.deep);
           warm.addColorStop(0, 'rgba(255,214,110,0.46)');
@@ -45653,8 +45860,9 @@ function createDawnScene(roadAt) {
   function dwBurst(ctx, w, h, camera, clock, t) {
     const k = easeOutCubic(clamp((t - 1.2) / 0.6, 0, 1));
     if (k <= 0) return;
-    const x = (lh.x + 2 - camera.x) * camera.zoom + w / 2;
-    const y = (lh.y + DW_SPOT.hero[1] - 34 - camera.y) * camera.zoom + h / 2;
+    const ship = shore ? sea.at() : null;
+    const x = ((ship ? ship.x : lh.x + 2) - camera.x) * camera.zoom + w / 2;
+    const y = ((ship ? ship.y - 20 : lh.y + DW_SPOT.hero[1] - 34) - camera.y) * camera.zoom + h / 2;
     const r = Math.max(w, h) * 0.5 * (0.6 + 0.4 * k);
     const beam = ctx.createRadialGradient(x, y, 10, x, y, r);
     beam.addColorStop(0, `rgba(255,250,214,${0.6 * k})`);
@@ -45690,11 +45898,12 @@ function createDawnScene(roadAt) {
 
   return {
     start,
-    reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
+    reset() { startAt = -1; teaserAt = -1; figures.length = 0; sea.reset(); },
     active: () => startAt >= 0,
     // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). night = 밤 정의(teaser = 다음 마을이 있는가)
     prepare(w, h, ratio, night, bake) {
       dwPlace(night);
+      if (shore) sea.warm();
       if (art && art.key === dwKey(w, h)) return;
       const made = art = dwPlan(w, h, ratio);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
@@ -45704,20 +45913,20 @@ function createDawnScene(roadAt) {
       if (teaserAt < 0) teaserAt = clock;
     },
     // 주인공은 모임 맨 앞으로 걸어 나와 함께 뛴다(판의 자리는 그대로 두고 그리는 자리만 옮긴다)
-    // bow = v0.34 갯마을에서 배에 탄 채 새벽을 맞았으면 뱃머리에 선 자리. 배는 물가에 두고 섬으로 폴짝 뛰어내린다
-    hero(player, clock, bow = null) {
+    hero(player, clock) {
+      if (shore) return sea.hero(player, clock);
       const t = clock - startAt;
       const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
       const x = lh.x + DW_SPOT.hero[0];
-      const from = bow || player;
-      Object.assign(lead, player, { x: lerp(from.x, x, k), moving: k > 0 && k < 1, facing: from.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
-      lead.y = lerp(from.y, lh.y + DW_SPOT.hero[1], k);
-      lead.hop = k >= 1 ? dwHop(clock, 0) : bow && t < DW_ASHORE ? clamp(t / DW_ASHORE, 0, 1) : undefined; // 몸만 뜬다(그림자는 땅에)
+      Object.assign(lead, player, { x: lerp(player.x, x, k), moving: k > 0 && k < 1, facing: player.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
+      lead.y = lerp(player.y, lh.y + DW_SPOT.hero[1], k);
+      lead.hop = k >= 1 ? dwHop(clock, 0) : undefined; // 몸만 뜬다(그림자는 땅에)
       lead.cheer = k >= 1; // 무기를 번쩍 든다
       return lead;
     },
     // 카메라: 볼 자리와 배율. h = 화면 높이(CSS px), base = 평소 배율. calm(움직임 줄이기)이면 당기지 않고 자리만 옮긴다
     shot(player, clock, h, base, calm) {
+      if (shore) return sea.shot(player, clock, h, base, calm, dwBand(h));
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
@@ -45743,6 +45952,7 @@ function createDawnScene(roadAt) {
     },
     collect(pushDraw, clock) {
       if (startAt < 0) return;
+      if (shore) { sea.collect(pushDraw, clock); return; }
       const t = clock - startAt;
       for (const fig of figures) {
         const k = clamp((t - fig.appear) / 0.8, 0, 1);
@@ -45756,6 +45966,7 @@ function createDawnScene(roadAt) {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
+      if (shore) { sea.drawBoat(ctx, sprites, fig, clock); return; }
       const look = { time: clock + fig.id * 0.29, named: fig.named, variant: fig.variant, lit: true, flip: fig.tx < lh.x, alpha: fig.alpha };
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
@@ -45769,7 +45980,7 @@ function createDawnScene(roadAt) {
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       // 밤에 칠한 땅 빛깔을 아침으로: 부드러운 빛 합성으로 채도와 밝기를 함께 올린다(이 장면 몇 초 동안만)
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = 0.9 * k;
+      ctx.globalAlpha = (shore ? 0.34 : 0.9) * k; // 바다까지 노랗게 물들이면 물이 잿빛 풀색이 된다
       ctx.fillStyle = '#ffd95e';
       ctx.fillRect(0, low * 0.8, w, h - low * 0.8);
       ctx.globalCompositeOperation = 'source-over';
@@ -45799,13 +46010,15 @@ function createDawnScene(roadAt) {
       ctx.globalCompositeOperation = 'source-over';
       crowd(dwScene(ctx, w, h, pixelRatio, clock, t));
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      if (shore && !calm) sea.fireworks(ctx, w, low, clock);
       dwTitle(ctx, w, h, t);
       if (!calm) dwPaper(ctx, w, h, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;
         const r = 40 + Math.random() * 160;
-        particles.spawn({ kind: 'glow', x: lh.x + Math.cos(a) * r, y: lh.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
+        const from = shore ? sea.at() : lh;
+        particles.spawn({ kind: 'glow', x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
       }
       if (camera) camera.trauma = Math.min(camera.trauma, 0.2);
     },
@@ -73407,7 +73620,7 @@ function createRenderer(canvas) {
         pushDraw(pos.y + 200, 6, villager, pos.k);
       }
     }
-    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock, scene.fx && scene.fx.bow(state)) : state.player;
+    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock) : state.player;
     pushDraw(hero.y, 7, hero);
     for (const enemy of state.enemies) {
       // v0.21 막 보스는 몸·다리가 커서(v0.27 다리 끝 ±155, 배 위로 200) 가장자리에서 툭 나타나지 않게 넉넉히 본다
@@ -74915,7 +75128,7 @@ function createRenderer(canvas) {
     if (night && fallenAt < 0 && (state.phase === 'fallen' || state.result === 'fallen')) fallenAt = clock;
     if (night && !dawnScene.active() && !stage.homing() && (state.phase === 'dawn' || state.result === 'dawn')) startDawn(state);
     const dawnK = night ? dawnScene.progress(clock) : 0;
-    const fight = night && !dawnScene.active() && fallenAt < 0; // v0.29 새벽이 오거나 쓰러지면 무기 · 탄 · 떨어진 것 · 예고는 모두 걷힌다(사람과 몹만 남는다)
+    const fight = night && !dawnScene.active() && fallenAt < 0 && !(state.voyage && state.phase === 'dawn'); // v0.29 새벽이 오거나 쓰러지면 무기 · 탄 · 떨어진 것 · 예고는 모두 걷힌다(사람과 몹만 남는다)
     if (night && boss && boss.state === 'dead') ashTurn = Math.min(1, ashTurn + dt * 0.5);
     if (ashTimer > 0) ashTimer -= dt;
     if (night) {
@@ -81374,7 +81587,7 @@ const ACHIEVEMENTS = Object.freeze([
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
   { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '뱃사공 친구' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
   { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
-  { id: 'chain12', name: '연속 충파', line: '해적선 12척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 12 },
+  { id: 'chain25', name: '연속 충파', line: '해적선 25척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 25 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
@@ -81494,12 +81707,20 @@ function uvRunStats(voyage) {
   return list;
 }
 
+// 들이받은 것은 까닭이 셋으로 적힌다(남은 체력 ram · 물결 shock · 보스의 몸 burst). 표에서는 '충파' 한 줄로 모은다
+function uvShare(byWeapon) {
+  const all = byWeapon || {};
+  if (!all.shock && !all.broadside) return all; // 등대 마을의 burst는 등대 폭발이다
+  const { ram, shock, burst, ...rest } = all;
+  const list = [ram, shock, burst].filter(Boolean);
+  if (!list.length) return all;
+  return { ...rest, ram: { dmg: list.reduce((sum, row) => sum + (Number(row.dmg) || 0), 0), kills: list.reduce((sum, row) => sum + (Number(row.kills) || 0), 0) } };
+}
 // 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
 const UV_SOURCES = Object.freeze({
-  ram: Object.freeze(['충파', 'em-thorns']),
-  shock: Object.freeze(['충파 물결', 'em-thorns']),
+  ram: Object.freeze(['충파', 'sea-ram']),
   broadside: Object.freeze(['함포', 'em-cannon']),
-  powder: Object.freeze(['화약선 폭발', 'em-bombs']),
+  powder: Object.freeze(['화약배 폭발', 'em-bombs']),
   whirl: Object.freeze(['소용돌이', 'em-swirl']),
   seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
   cannonball: Object.freeze(['천자총통', 'em-cannon']),
@@ -81896,7 +82117,7 @@ function planRun(profile, night = null) {
 function planNight(profile, night = 'orchard') {
   if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
   const list = NIGHTS[night].events;
-  const event = list.find(id => !profile.events[id]) || eventDue(profile, list);
+  const event = list.length ? list.find(id => !profile.events[id]) || eventDue(profile, list) : null; // v0.35 항해하는 마을에는 사건표가 없다
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
   const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
   return { firstNight: false, event, slot80 };
@@ -82242,6 +82463,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }
@@ -87992,7 +88214,7 @@ function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
   let rest = 0;
-  for (const [id, row] of Object.entries(byWeapon || {})) {
+  for (const [id, row] of Object.entries(uvShare(byWeapon))) {
     const dmg = Number(row && row.dmg) || 0;
     if (dmg <= 0) continue;
     all += dmg;
@@ -88869,7 +89091,7 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}" aria-hidden="true"></canvas>
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
@@ -90409,6 +90631,7 @@ function uiRecordSummary(entry) {
   copy('difficulty', e.difficulty);
   copy('step', uiRecNum(e.step)); // v0.27 스테이지 단계 · 고른 불씨 능력
   copy('embers', Array.isArray(e.embers) ? { powers: e.embers } : null);
+  copy('voyage', e.voyage && Array.isArray(e.voyage.parts) ? e.voyage : null); // v0.35 항해한 배
   copy('deathCause', e.deathCause);
   copy('golds', e.golds);
   copy('kills', e.kills);
@@ -90916,8 +91139,11 @@ function xsMount(canvas, id, reduced) {
 
 
 
+
 const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
+const RV_SHIP = Object.freeze([0.78, 0.6, 0.5, 0.47]); // 배 단계마다의 배율
+const RV_TURN = Object.freeze({ win: 2.42, lost: -2.35 }); // 깬 판은 뱃머리가 사람들에게 가리지 않게 바깥쪽 앞으로, 쓰러진 판은 주인공 쪽으로
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
 function rvAt(g, x, y, s, draw, flip = false) {
@@ -90931,8 +91157,27 @@ function rvAt(g, x, y, s, draw, flip = false) {
 }
 const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
+// v0.35 항해: 이번 판에 키운 배가 장비를 단 모습 그대로 물가에 닿아 있다. 쓰러졌으면 기울어 반쯤 잠긴다
+function rvShip(g, x, y, s, ship, lost) {
+  g.save();
+  g.translate(x, y);
+  if (lost) {
+    g.beginPath(); g.rect(-160 * s, -190 * s, 320 * s, 222 * s); g.clip();
+    g.translate(0, 16 * s);
+    g.rotate(0.3);
+  } else {
+    g.fillStyle = 'rgba(40,28,60,0.28)';
+    g.beginPath(); g.ellipse(-4 * s, 22 * s, 92 * s, 30 * s, 0, 0, TAU); g.fill();
+  }
+  g.scale(s, s);
+  yardDraw(g, 'mine', { stage: ship.stage, parts: ship.parts, turn: lost ? RV_TURN.lost : RV_TURN.win });
+  g.restore();
+  if (!lost) return;
+  g.fillStyle = 'rgba(150,190,220,0.75)'; // 잠긴 뱃전에 이는 물
+  for (const [dx, dy, wide] of [[-62, 34, 46], [4, 42, 60], [58, 31, 38]]) { g.beginPath(); g.roundRect(x + (dx - wide / 2) * s, y + dy * s, wide * s, 3.4 * s, 1.7 * s); g.fill(); }
+}
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
-function rvStage(w, h, px, feet, k, kind, shore) {
+function rvStage(w, h, px, feet, k, kind, shore, ship) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
@@ -90958,11 +91203,13 @@ function rvStage(w, h, px, feet, k, kind, shore) {
     d.fillRect(0, 0, w, h);
     g.drawImage(dark, 0, 0, w, h);
   } else {
-    rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
+    if (ship) rvAt(g, w * 0.3, back - 6 * k, Math.min(0.42 * k, (back - 10) / RV_TOWER), prDrawTower);
+    else rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
     rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => (shore ? prDrawStiltHouse : prDrawHouse)(c, 1, win ? 1 : 0));
   }
   rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => (shore ? saSeaPine(c, 1) : prDrawTree(c, 0)));
-  rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => { if (kind !== 'tower') { if (shore) saBoat(c, 0); else prDrawTree(c, 2); } });
+  if (ship) rvShip(g, w * (win ? 0.775 : 0.83), back - (win ? 9 : 4) * k, RV_SHIP[ship.stage] * k * (win ? 1.12 : 1), ship, !win);
+  else if (kind !== 'tower') rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => prDrawTree(c, 2));
   if (win) {
     // 아침 볕이 땅까지 번진다
     const sun = g.createRadialGradient(w * 0.5, feet - 26 * k, 4, w * 0.5, feet - 26 * k, w * 0.52);
@@ -91038,7 +91285,8 @@ function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
 // canvas = 머리 칸을 덮는 캔버스, feet = 발 디딜 높이(px, 제목 바로 위), hidden() = 스크롤로 안 보이는 동안 true
-function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', feet, reduced = false, hidden = () => false }) {
+// ship = 항해한 판의 배 "단계:장비,장비"(result.js). 갯마을의 옛 기록에는 없다
+function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship = '', feet, reduced = false, hidden = () => false }) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (w < 60 || h < 60 || !(feet > 40)) return null;
@@ -91047,7 +91295,8 @@ function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', feet, 
   canvas.height = Math.round(h * px);
   const k = clamp((feet - RV_SKY) / RV_TALL, 0.6, 1.7);
   const shore = night === 'shore';
-  const stage = rvStage(w, h, px, feet, k, kind, shore);
+  const [level, parts = ''] = ship.split(':');
+  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean).sort().join(',') } : null);
   const g = canvas.getContext('2d');
   const paint = t => {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -93162,6 +93411,7 @@ function createUI(root, handlers) {
       char: canvas.dataset.char,
       kind: canvas.dataset.kind,
       night: canvas.dataset.night,
+      ship: canvas.dataset.ship || '', // 항해한 판의 배 "단계:장비,장비"
       feet: $('#result-title').offsetTop - 3,
       reduced: uiReducedMotion(),
       hidden: () => scroller.scrollTop > canvas.offsetHeight,

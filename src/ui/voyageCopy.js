@@ -62,12 +62,20 @@ export function uvRunStats(voyage) {
   return list;
 }
 
+// 들이받은 것은 까닭이 셋으로 적힌다(남은 체력 ram · 물결 shock · 보스의 몸 burst). 표에서는 '충파' 한 줄로 모은다
+export function uvShare(byWeapon) {
+  const all = byWeapon || {};
+  if (!all.shock && !all.broadside) return all; // 등대 마을의 burst는 등대 폭발이다
+  const { ram, shock, burst, ...rest } = all;
+  const list = [ram, shock, burst].filter(Boolean);
+  if (!list.length) return all;
+  return { ...rest, ram: { dmg: list.reduce((sum, row) => sum + (Number(row.dmg) || 0), 0), kills: list.reduce((sum, row) => sum + (Number(row.kills) || 0), 0) } };
+}
 // 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
 export const UV_SOURCES = Object.freeze({
-  ram: Object.freeze(['충파', 'em-thorns']),
-  shock: Object.freeze(['충파 물결', 'em-thorns']),
+  ram: Object.freeze(['충파', 'sea-ram']),
   broadside: Object.freeze(['함포', 'em-cannon']),
-  powder: Object.freeze(['화약선 폭발', 'em-bombs']),
+  powder: Object.freeze(['화약배 폭발', 'em-bombs']),
   whirl: Object.freeze(['소용돌이', 'em-swirl']),
   seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
   cannonball: Object.freeze(['천자총통', 'em-cannon']),

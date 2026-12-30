@@ -52,9 +52,10 @@ export function setupVoyage(state) {
     lungeAt: 0,
     safeUntil: 0,
     galeUntil: 0,
-    chain: 0,
+    chain: 0, // 이어 부순 배(세기 · 소리에 쓰는 값이라 VOYAGE.ram.chainMax에서 멈춘다)
+    streak: 0, // 이어 부순 배를 끝까지 센 것(화면 글자 · 기록)
     chainUntil: 0,
-    bestChain: 0,
+    bestChain: 0, // streak의 가장 큰 값
     rams: 0,
     rammed: {}, // 한 번 들이받아 본 보스의 몸(claw · arm · head): 안내 한 줄은 그때까지만
     cracks: 0,
@@ -345,6 +346,14 @@ function voyKeepLunge(state) {
   } else voyAimLunge(state, foe);
 }
 
+// 들이받아 부순 배의 남은 체력도 무기별 피해에 넣는다(killEnemy는 세지 않는다). 빼면 가장 많이 한 일이 표에서 0%로 보인다
+function voyNoteRam(state, foe) {
+  const all = state.stats.byWeapon;
+  if (!all) return;
+  const row = all.ram || (all.ram = { dmg: 0, kills: 0 });
+  row.dmg += Math.max(0, foe.hp);
+  row.kills += 1;
+}
 // 충파: 부순다. 물결과 일제 포격이 둘레의 배에 또 금을 내서 이어 부술 수 있다
 function voySmashShip(state, foe) {
   const { ram } = VOYAGE;
@@ -358,6 +367,7 @@ function voySmashShip(state, foe) {
   const y = player.y + dy * 0.72;
   voyage.rams += 1;
   if (soft) {
+    voyNoteRam(state, foe);
     killEnemy(state, foe, 'ram');
     voyLight(state, foe.x, foe.y, spec.light);
     voyShock(state, foe.x, foe.y, 58, 1.4, 60, 'shock', foe);
@@ -365,9 +375,10 @@ function voySmashShip(state, foe) {
     if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
     return;
   }
-  voyage.chain = state.t < voyage.chainUntil ? Math.min(ram.chainMax, voyage.chain + 1) : 1;
+  voyage.streak = state.t < voyage.chainUntil ? voyage.streak + 1 : 1;
+  voyage.chain = Math.min(ram.chainMax, voyage.streak);
   voyage.chainUntil = state.t + ram.chain;
-  voyage.bestChain = Math.max(voyage.bestChain, voyage.chain);
+  voyage.bestChain = Math.max(voyage.bestChain, voyage.streak);
   voyage.safeUntil = Math.max(voyage.safeUntil, state.t + ram.safe);
   voyage.galeUntil = state.t + ram.gale;
   voyage.lunge = null;
@@ -375,9 +386,10 @@ function voySmashShip(state, foe) {
   const big = foe.radius >= 40;
   state.hitStop = Math.max(state.hitStop, big ? ram.stopBig : ram.stop);
   const r = ram.shock + ram.shockPer * voyage.stage + (big ? 34 : 0);
+  voyNoteRam(state, foe);
   killEnemy(state, foe, 'ram');
   voyLight(state, foe.x, foe.y, spec.light * (1 + 0.12 * (voyage.chain - 1)));
-  emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, skin: foe.skin || null, turn: foe.turn, size: foe.size || 1, soft: false, big, chain: voyage.chain, dx: dx / d, dy: dy / d, r, people: foe.people || 0 });
+  emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, skin: foe.skin || null, turn: foe.turn, size: foe.size || 1, soft: false, big, chain: voyage.chain, streak: voyage.streak, dx: dx / d, dy: dy / d, r, people: foe.people || 0 });
   voyShock(state, x, y, r, ram.hurt * (1 + ram.hurtPer * (voyage.chain - 1)) * (big ? 1.5 : 1), ram.push, 'shock', foe);
   if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
   if (foe.onSmash) foe.onSmash(state, foe);
@@ -495,6 +507,21 @@ export function voyVolley(state, all = false) {
   }
   if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all });
   return ports.length;
+}
+// 새벽을 맞으면 축포를 세 번 쏜다. 탄은 없다: 소리와 연기, 하늘의 불꽃(render/voyageDawn.js)
+const VOY_SALUTE = Object.freeze([1.5, 2.2, 2.9]);
+export function voySalute(state) {
+  const { voyage, player } = state;
+  voyage.turn *= 0.95;
+  const n = voyage.salutes || 0;
+  if (n >= VOY_SALUTE.length || state.endTimer < VOY_SALUTE[n]) return;
+  voyage.salutes = n + 1;
+  const ports = [];
+  for (const side of [-1, 1]) for (const [s, f] of voyShip(state).guns) {
+    voyDeck(voyGunAt, player.x, player.y, voyage.turn, s * side, f);
+    ports.push({ x: voyGunAt.x, y: voyGunAt.y, dx: Math.cos(voyage.turn) * side, dy: Math.sin(voyage.turn) * side });
+  }
+  if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all: true, salute: true });
 }
 function voyUpdateGuns(state, dt) {
   const { voyage } = state;

@@ -13,7 +13,7 @@ import { vxBlast, vxHitState, vxPuffFrames } from './vfxArt.js';
 import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
 import { VO_DECK, voOars } from './voyageDeck.js';
-import { SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
+import { SEA_DRIFT, SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
 import { yardFoe, yardForget, yardMine, yardPump, yardWarmFoe, yardWarmMine } from './voyageBake.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
@@ -49,6 +49,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let partsNow = '';
   let shownStage = 0;
   let sunrise = false;
+  let drift = 0; // 새벽에 판이 멈춘 동안 물이 흐른 만큼(voyageWorld.js와 같은 셈)
   let darkNow = VO_DARK.fleet;
   const trail = []; // 내 배가 지나온 물길 { x, y, f, t, v, turn }
   const wrecks = []; // 두 동강 난 배
@@ -77,6 +78,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     partsNow = '';
     shownStage = 0;
     sunrise = false;
+    drift = 0;
     toneNow = 'fleet';
     bosses.reset();
     gear.reset();
@@ -252,7 +254,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     kickY = -e.dy;
     punchCamera(camera, e.dx, e.dy, 4.4 * big);
     addTrauma(camera, 0.3 * big);
-    if (e.chain >= 2) words.push({ x: e.x, y: e.y - 60, text: `${e.chain}연속`, t: 0, n: e.chain });
+    if (e.streak >= 2) words.push({ x: e.x, y: e.y - 60, text: `${e.streak}연속`, t: 0, n: e.chain });
   }
   function sink(e, power) {
     const kind = VO_ART[e.kind];
@@ -273,7 +275,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     clock += dt;
-    flow = voyage.flow;
+    if (sunrise) drift += dt * SEA_DRIFT;
+    flow = voyage.flow + drift;
     const { route } = voyage;
     const leg = route && route.leg;
     kick = Math.max(0, kick - dt * 4.2);
@@ -298,7 +301,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 3 === 0 && ripples.length < 24) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
     }
     // 내 물길
-    if (state.phase === 'playing' || state.phase === 'dawn') {
+    if (state.phase === 'playing' || sunrise) {
       const ship = VOYAGE_SHIPS[voyage.stage];
       const at = { x: 0, y: 0 };
       voyDeck(at, state.player.x, state.player.y, voyage.turn, 0, -ship.back * 0.8);

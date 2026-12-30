@@ -898,7 +898,7 @@ export function createRenderer(canvas) {
         pushDraw(pos.y + 200, 6, villager, pos.k);
       }
     }
-    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock, scene.fx && scene.fx.bow(state)) : state.player;
+    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock) : state.player;
     pushDraw(hero.y, 7, hero);
     for (const enemy of state.enemies) {
       // v0.21 막 보스는 몸·다리가 커서(v0.27 다리 끝 ±155, 배 위로 200) 가장자리에서 툭 나타나지 않게 넉넉히 본다
@@ -2406,7 +2406,7 @@ export function createRenderer(canvas) {
     if (night && fallenAt < 0 && (state.phase === 'fallen' || state.result === 'fallen')) fallenAt = clock;
     if (night && !dawnScene.active() && !stage.homing() && (state.phase === 'dawn' || state.result === 'dawn')) startDawn(state);
     const dawnK = night ? dawnScene.progress(clock) : 0;
-    const fight = night && !dawnScene.active() && fallenAt < 0; // v0.29 새벽이 오거나 쓰러지면 무기 · 탄 · 떨어진 것 · 예고는 모두 걷힌다(사람과 몹만 남는다)
+    const fight = night && !dawnScene.active() && fallenAt < 0 && !(state.voyage && state.phase === 'dawn'); // v0.29 새벽이 오거나 쓰러지면 무기 · 탄 · 떨어진 것 · 예고는 모두 걷힌다(사람과 몹만 남는다)
     if (night && boss && boss.state === 'dead') ashTurn = Math.min(1, ashTurn + dt * 0.5);
     if (ashTimer > 0) ashTimer -= dt;
     if (night) {

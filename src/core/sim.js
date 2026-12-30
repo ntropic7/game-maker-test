@@ -43,7 +43,7 @@ import { setupTide, tideHud, updateTide } from './tide.js';
 import { setupSail } from './sail.js';
 import { boardPeople, castAway, updateRam } from './sailRam.js';
 import { startVoyage, stepVoyage } from './voyageStep.js';
-import { voyageHud, voyageSummary } from './voyage.js';
+import { voySalute, voyageHud, voyageSummary } from './voyage.js';
 import { seaHud } from './voyageRoute.js';
 
 export const STEP = 1 / 60;
@@ -94,6 +94,7 @@ export function stepNight(state, dt, input = ZERO) {
       updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
+      if (state.voyage) voySalute(state); // v0.35 바다에서는 축포를 쏜다
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;

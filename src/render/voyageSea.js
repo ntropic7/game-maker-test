@@ -18,6 +18,8 @@ export const SEA_TONES = Object.freeze({
   dawn: Object.freeze({ deep: '#2f7fb4', mid: '#4aa4cf', lite: '#84cfe4', crest: '#dff6f4', foam: '#ffffff', glint: '#fff2c4' }),
 });
 
+export const SEA_DRIFT = 46; // 새벽에 물이 흐르는 빠르기(초당)
+
 const seaRand = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const seaCanvas = (size, px) => {
   const canvas = document.createElement('canvas');

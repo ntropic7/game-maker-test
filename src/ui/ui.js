@@ -1964,6 +1964,7 @@ export function createUI(root, handlers) {
       char: canvas.dataset.char,
       kind: canvas.dataset.kind,
       night: canvas.dataset.night,
+      ship: canvas.dataset.ship || '', // 항해한 판의 배 "단계:장비,장비"
       feet: $('#result-title').offsetTop - 3,
       reduced: uiReducedMotion(),
       hidden: () => scroller.scrollTop > canvas.offsetHeight,

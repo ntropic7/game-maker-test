@@ -7,11 +7,14 @@ import { folkShot, heroShot, shotHop } from '../render/heroShot.js';
 import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawStiltHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
-import { saBoat, saSeaPine } from '../render/shoreArt.js';
+import { saSeaPine } from '../render/shoreArt.js';
 import { vsNight } from '../render/vistaArt.js';
+import { yardDraw } from '../render/voyageBake.js';
 
 const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
+const RV_SHIP = Object.freeze([0.78, 0.6, 0.5, 0.47]); // 배 단계마다의 배율
+const RV_TURN = Object.freeze({ win: 2.42, lost: -2.35 }); // 깬 판은 뱃머리가 사람들에게 가리지 않게 바깥쪽 앞으로, 쓰러진 판은 주인공 쪽으로
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
 function rvAt(g, x, y, s, draw, flip = false) {
@@ -25,8 +28,27 @@ function rvAt(g, x, y, s, draw, flip = false) {
 }
 const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
+// v0.35 항해: 이번 판에 키운 배가 장비를 단 모습 그대로 물가에 닿아 있다. 쓰러졌으면 기울어 반쯤 잠긴다
+function rvShip(g, x, y, s, ship, lost) {
+  g.save();
+  g.translate(x, y);
+  if (lost) {
+    g.beginPath(); g.rect(-160 * s, -190 * s, 320 * s, 222 * s); g.clip();
+    g.translate(0, 16 * s);
+    g.rotate(0.3);
+  } else {
+    g.fillStyle = 'rgba(40,28,60,0.28)';
+    g.beginPath(); g.ellipse(-4 * s, 22 * s, 92 * s, 30 * s, 0, 0, TAU); g.fill();
+  }
+  g.scale(s, s);
+  yardDraw(g, 'mine', { stage: ship.stage, parts: ship.parts, turn: lost ? RV_TURN.lost : RV_TURN.win });
+  g.restore();
+  if (!lost) return;
+  g.fillStyle = 'rgba(150,190,220,0.75)'; // 잠긴 뱃전에 이는 물
+  for (const [dx, dy, wide] of [[-62, 34, 46], [4, 42, 60], [58, 31, 38]]) { g.beginPath(); g.roundRect(x + (dx - wide / 2) * s, y + dy * s, wide * s, 3.4 * s, 1.7 * s); g.fill(); }
+}
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
-function rvStage(w, h, px, feet, k, kind, shore) {
+function rvStage(w, h, px, feet, k, kind, shore, ship) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
@@ -52,11 +74,13 @@ function rvStage(w, h, px, feet, k, kind, shore) {
     d.fillRect(0, 0, w, h);
     g.drawImage(dark, 0, 0, w, h);
   } else {
-    rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
+    if (ship) rvAt(g, w * 0.3, back - 6 * k, Math.min(0.42 * k, (back - 10) / RV_TOWER), prDrawTower);
+    else rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
     rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => (shore ? prDrawStiltHouse : prDrawHouse)(c, 1, win ? 1 : 0));
   }
   rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => (shore ? saSeaPine(c, 1) : prDrawTree(c, 0)));
-  rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => { if (kind !== 'tower') { if (shore) saBoat(c, 0); else prDrawTree(c, 2); } });
+  if (ship) rvShip(g, w * (win ? 0.775 : 0.83), back - (win ? 9 : 4) * k, RV_SHIP[ship.stage] * k * (win ? 1.12 : 1), ship, !win);
+  else if (kind !== 'tower') rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => prDrawTree(c, 2));
   if (win) {
     // 아침 볕이 땅까지 번진다
     const sun = g.createRadialGradient(w * 0.5, feet - 26 * k, 4, w * 0.5, feet - 26 * k, w * 0.52);
@@ -132,7 +156,8 @@ function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
 // canvas = 머리 칸을 덮는 캔버스, feet = 발 디딜 높이(px, 제목 바로 위), hidden() = 스크롤로 안 보이는 동안 true
-export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', feet, reduced = false, hidden = () => false }) {
+// ship = 항해한 판의 배 "단계:장비,장비"(result.js). 갯마을의 옛 기록에는 없다
+export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship = '', feet, reduced = false, hidden = () => false }) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (w < 60 || h < 60 || !(feet > 40)) return null;
@@ -141,7 +166,8 @@ export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard',
   canvas.height = Math.round(h * px);
   const k = clamp((feet - RV_SKY) / RV_TALL, 0.6, 1.7);
   const shore = night === 'shore';
-  const stage = rvStage(w, h, px, feet, k, kind, shore);
+  const [level, parts = ''] = ship.split(':');
+  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean).sort().join(',') } : null);
   const g = canvas.getContext('2d');
   const paint = t => {
     g.setTransform(1, 0, 0, 1, 0, 0);
