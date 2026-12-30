@@ -31,8 +31,8 @@ function liNoise(x, y) {
   return a + (b - a) * v;
 }
 // 축을 돌려 겹친다: 그대로 겹치면 바둑판 결이 보인다
-const liFbm = (x, y) => liNoise(x, y) * 0.56 + liNoise(x * 1.52 + y * 1.38 + 7.3, y * 1.52 - x * 1.38 + 1.9) * 0.3 + liNoise(x * 3.9 - y * 1.6 + 3.1, y * 3.9 + x * 1.6 + 9.7) * 0.14;
-const liStep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+export const liFbm = (x, y) => liNoise(x, y) * 0.56 + liNoise(x * 1.52 + y * 1.38 + 7.3, y * 1.52 - x * 1.38 + 1.9) * 0.3 + liNoise(x * 3.9 - y * 1.6 + 3.1, y * 3.9 + x * 1.6 + 9.7) * 0.14;
+export const liStep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 export function liParse(color) {
   if (color[0] === '#') {
