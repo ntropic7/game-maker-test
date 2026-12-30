@@ -322,17 +322,17 @@ const VOYAGE = Object.freeze({
     shock: 96, shockPer: 15, // 부술 때 둘레로 퍼지는 물결의 반지름 = shock + shockPer × 배 단계
     hurt: 4.5, hurtPer: 0.1, // 그 물결이 다른 배에 주는 피해(벌레 한 마리의 체력을 1로 셈) · 이어 부술수록 hurtPer씩 는다
     push: 190, chain: 3.4, chainMax: 12, gale: 1.7, galeSpeed: 1.2, stop: 0.055, stopBig: 0.1 }),
-  bump: Object.freeze({ hurt: 0.22, push: 330, slow: 0.5 }), // 멀쩡한 배에 부딪쳤을 때: 그 배가 깎이는 몫 · 서로 밀리는 세기
+  bump: Object.freeze({ hurt: 0.22, push: 330, grace: 1.2 }), // 멀쩡한 배에 부딪쳤을 때: 그 배가 깎이는 몫 · 서로 밀리는 세기 · 화면에 나타난 지 grace초까지는 다치지 않는다
   sink: 10, // 금이 간 배가 떠 있는 시간. 지나면 반만 남기고 가라앉는다
   drift: 24, // 금이 간 배가 화면 아래로 흘러내리는 빠르기
   motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
   light: 0.36, // 얻는 빛에 곱한다: 레벨은 다른 마을과 비슷하게 오른다
   arms: 5.4, // 고른 무기의 피해에 곱한다. 바다의 배는 단단하고 띄엄띄엄 와서, 뭍의 세기 그대로면 함포와 충파에 묻힌다
-  heal: Object.freeze([150, 160, 170, 180, 190]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  heal: Object.freeze([130, 140, 165, 250, 255]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
   ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
-  open: Object.freeze({ x: 238, y: 392 }), // 창 안으로 이만큼 들어와야 무기가 닿는다: 멀리 가는 무기가 화면 밖에서 줄 선 배를 다 부숴 바다가 비었다
+  open: Object.freeze({ x: 238, y: 392, down: 474 }), // 창 안으로 이만큼 들어와야 무기가 닿는다: 멀리 가는 무기가 화면 밖에서 줄 선 배를 다 부숴 바다가 비었다
   shotCap: 90,
   shotDown: -4, // 피오의 탄환이 포탄을 맞혔다고 보는 여유(두 몸의 반지름에 더한다. 스치기만 해서는 안 떨어진다)
 });
@@ -420,7 +420,7 @@ const VOYAGE_PAY = 0.32;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-const VOYAGE_SCALE = Object.freeze([voyScale(2, 2, 1), voyScale(2.9, 2.9, 1.03), voyScale(4, 4, 1.05), voyScale(5.7, 5.7, 1.07), voyScale(8, 8, 1.08)]);
+const VOYAGE_SCALE = Object.freeze([voyScale(1.85, 1.85, 1), voyScale(2.6, 2.6, 1.03), voyScale(3.75, 3.75, 1.05), voyScale(5.4, 5.9, 1.07), voyScale(7.8, 8, 1.08)]);
 // 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
 const VOYAGE_LEVELS = Object.freeze((() => {
   const steps = [20, 34, 50, 66, 82, 97, 112];
@@ -435,19 +435,20 @@ const VOYAGE_LEVELS = Object.freeze((() => {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
 const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.12, 1.2, 1.32, 1.27, 1.3]), calm: 3.2 });
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.08, 1.12, 1.24, 1.46, 1.22]), calm: 3.2 });
 
 // 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
 //   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다
 //   few = 화면에 이보다 적게 남으면 기다리지 않고 바로 부른다(빨리 치우면 빨리 온다)
 //   hull = 배의 단단함(VOYAGE_FOES units)에 곱한다
 //   fry · fryEvery · fryHp = 작은 떼의 수 · 사이 · 체력(시각을 따라 무르게: 한 번 휘두르면 떼가 쓸려 나간다)
+//   ahead = 클수록 북쪽에서 온다. 1막에는 거의 앞에서, 뒤로 갈수록 옆과 뒤에서도 치고 들어온다
 //   gunners = 한꺼번에 겨누는 쪽배의 수 · volley = 쪽배가 한 번에 쏘는 포탄의 수(큰 배는 broad만큼 더 쏜다). 달려드는 배는 포탄을 튕겨 내므로(voyage.voyParry) 빗발쳐도 뚫고 갈 길이 있다
 const VOYAGE_CROWD = Object.freeze({
   ships: Object.freeze([1.15, 1.3, 1.4]), every: Object.freeze([1.25, 0.95, 0.8]), twice: 3.4, few: 2,
   hull: Object.freeze([1, 1.2, 1.4]),
   fry: Object.freeze([1.6, 2, 2.2]), fryEvery: Object.freeze([0.7, 1.3]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
-  gunners: Object.freeze([3, 4, 6]), volley: Object.freeze([1, 2, 3]), broad: Object.freeze([0, 1, 2]),
+  ahead: Object.freeze([2, 1.2, 1]), gunners: Object.freeze([3, 4, 6]), volley: Object.freeze([1, 2, 3]), broad: Object.freeze([0, 1, 2]),
 });
 
 // ── 보스 ── 창은 멈추고 물만 흐른다. y = 창 가운데에서 위로(큰 몸이 화면 위쪽을 채운다), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
@@ -21997,9 +21998,11 @@ function voyPullSeals(state, dt) {
 function voyUnveil(state, foe) {
   const { cam } = state.voyage;
   const { open } = VOYAGE;
-  if (Math.abs(foe.x - cam.x) > open.x || foe.y - cam.y < -open.y) return;
+  const dy = foe.y - cam.y;
+  if (Math.abs(foe.x - cam.x) > open.x || dy < -open.y || dy > open.down) return;
   foe.veiled = false;
   foe.airborne = false;
+  foe.seenAt = state.t;
 }
 
 // ── 금 ── 탄으로 깎인 배는 돛이 찢기고 금빛으로 빛난다. 더는 쏘지 못하고 화면 아래로 흘러내린다
@@ -22116,7 +22119,8 @@ function voyBumpShip(state, foe) {
   const dy = player.y - foe.y;
   const d = Math.hypot(dx, dy) || 1;
   const heavy = foe.radius >= 40 || foe.kind === 'battery' ? 0.25 : 1;
-  const safe = state.t < voyage.safeUntil;
+  // 화면에 막 나타난 배에는 부딪쳐도 밀리기만 한다: 보고 피할 틈이 없었다(봇이 부딪쳐 다친 것 셋 중 하나가 나타난 지 0.7초 안이었다)
+  const safe = state.t < voyage.safeUntil || state.t < (foe.seenAt ?? -9) + bump.grace;
   voyage.pushX = clamp(voyage.pushX + (dx / d) * bump.push * 0.4, -bump.push, bump.push);
   voyage.pushY = clamp(voyage.pushY + (dy / d) * bump.push * 0.4, -bump.push, bump.push);
   foe.pushX = (foe.pushX || 0) - (dx / d) * bump.push * 0.3 * heavy;
@@ -23479,15 +23483,42 @@ const vrSide = state => (state.rng.chance(0.5) ? 1 : -1);
 // 물길(암초 사이의 빈 길)의 가운데: 구간마다 천천히 굽이친다
 const vrLane = (state, y) => VOYAGE.width / 2 + Math.sin(y / 420 + state.voyage.route.lane) * 190 + Math.sin(y / 173) * 46;
 
+// 옆이나 뒤에서 치고 들어오는 배. 북쪽에서만 오면 화면의 아래쪽 절반이 늘 비고, 뱃머리를 돌릴 일이 없다
+// 들어오는 자리는 내 배에서 떨어뜨린다: 안 보이던 배에 옆구리를 받히면 피할 길이 없었다
+const VR_CLEAR = 250;
+function vrFlank(state, s, y) {
+  const { player, voyage } = state;
+  const x = s * (VOYAGE.view.w + 70);
+  const mx = player.x - voyage.cam.x;
+  const my = player.y - voyage.cam.y;
+  const clear = Math.sqrt(Math.max(0, VR_CLEAR ** 2 - (x - mx) ** 2));
+  if (Math.abs(y - my) < clear) y = my + (my > 0 ? -clear : clear);
+  return voyShipIn(state, 'sloop', x, { y, side: s, turn: -s * (Math.PI / 2) });
+}
+function vrBehind(state, x) {
+  const mx = state.player.x - state.voyage.cam.x;
+  if (Math.abs(x - mx) < 130) x = mx + (mx > 0 ? -150 : 150);
+  return voyShipIn(state, 'sloop', x, { y: VOYAGE.view.h + 66, turn: 0 });
+}
+
 const VR_CALLS = {
-  sloop: state => voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200)),
-  pair: state => { for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s }); },
+  sloop: state => {
+    const roll = state.t < 16 ? 1 : state.rng.next() * VOYAGE_CROWD.ahead[state.act - 1]; // 떠난 지 얼마 안 되었을 때는 앞만 보게 한다
+    if (roll < 0.36) return vrFlank(state, state.player.x < state.voyage.cam.x === roll < 0.29 ? 1 : -1, state.rng.range(-170, 200)); // 거의 언제나 넓은 쪽에서
+    if (roll < 0.48) return vrBehind(state, vrSide(state) * state.rng.range(40, 190));
+    return voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200));
+  },
+  pair: state => {
+    // 양옆에서 함께 조여 들거나, 북쪽에서 나란히 온다
+    if (state.rng.chance(0.6 / VOYAGE_CROWD.ahead[state.act - 1])) { const y = state.rng.range(-90, 140); for (const s of [-1, 1]) vrFlank(state, s, y + s * 34); return; }
+    for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s });
+  },
   pass: state => {
     // 쐐기로 내려오며 쏘고, 지나치면 돌아서 둘레를 돈다
     const x = state.rng.range(-90, 90);
     for (const m of [-1, 0, 1]) voyShipIn(state, 'sloop', x + m * 78, { y: -VOYAGE.ahead - Math.abs(m) * 74, side: m || vrSide(state), plan: 'pass', course: Math.PI, turn: Math.PI });
   },
-  squad: state => { VR_CALLS.pass(state); voyShipIn(state, 'sloop', vrSide(state) * 220, { y: -VOYAGE.ahead - 150 }); },
+  squad: state => { VR_CALLS.pass(state); vrBehind(state, vrSide(state) * 130); },
   powder: state => { const x = state.rng.range(-170, 170); for (let i = 0; i < 2; i++) voyShipIn(state, 'powder', x + (i ? 58 : -20), { y: -VOYAGE.ahead - i * 66 }); },
   shark: state => { const s = vrSide(state); for (let i = 0; i < 2; i++) voySpawn(state, 'shark', state.voyage.cam.x + s * 330, state.voyage.cam.y - 220 + i * 170, { side: i ? 1 : -1, phase: 'swim', turn: -s * 1.4, veiled: true, airborne: true }); },
   ghost: state => vrGhost(state, 'sloop', vrSide(state)),
@@ -23498,7 +23529,7 @@ function vrGhost(state, kind, s, dy = 0) {
   const { cam } = state.voyage;
   const x = cam.x + s * state.rng.range(120, 205);
   const y = cam.y + dy - state.rng.range(120, 330);
-  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.6 });
+  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.75, people: kind === 'sloop' ? 1 : 5 });
   emit(state, 'voyGhost', { x, y, id: ghost.id });
   return ghost;
 }
@@ -23507,6 +23538,7 @@ function vrShowGhosts(state) {
     if (!foe.ghost || foe.dead || state.t < foe.showAt) continue;
     foe.ghost = false;
     foe.airborne = false;
+    foe.seenAt = state.t;
     foe.fireAt = state.t + 1.1;
   }
 }
@@ -23576,10 +23608,10 @@ function vrFry(state, legId) {
   const glow = legId === 'glow';
   const n = 8 + state.act * 2 + rng.int(0, 3);
   const tough = vrLineAt(VOYAGE_CROWD.fryHp, state.t);
-  const across = rng.chance(0.34);
+  const across = rng.chance(0.42);
   if (across) {
     const s = vrSide(state);
-    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, -60), from: s * 1.15, speed: 128, home: 20 });
+    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, 90), from: s * 1.15, speed: 128, home: 20 });
   } else voySchool(state, { n, tough, shape: VR_SCHOOLS[rng.int(0, VR_SCHOOLS.length - 1)], x: rng.range(-170, 170), from: rng.range(-0.25, 0.25), speed: glow ? 118 : 92 });
   if (state.act >= 2 && rng.chance(0.3)) for (let i = 0; i < 3; i++) {
     const { cam } = state.voyage;
@@ -88458,7 +88490,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
   Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
   // 갯마을의 바다(voyage.js): 배가 곧 집이라 진화도 그 자리에서 된다 · 금 간 배(cracked)만 들이받는다 · 태운 사람만큼 배가 커지고 그때마다 장비 하나(embers SHIP_PARTS)
-  Object.freeze({ title: '해전', lines: Object.freeze(['갯마을에서는 배를 몹니다. 등대로 돌아가지 않아도 그 자리에서 무기가 진화합니다.', '해적선을 계속 공격하면 금이 가서 빛납니다. 그때 들이받아 부수세요.', '사람을 구할수록 배가 커지고, 커질 때마다 장비를 하나 답니다.']) }),
+  Object.freeze({ title: '해전', lines: Object.freeze(['갯마을에서는 배를 몹니다. 등대로 돌아가지 않아도 그 자리에서 무기가 진화합니다.', '해적선을 계속 공격하면 금이 가서 빛납니다. 그때 들이받아 부수세요. 들이받는 동안에는 포탄에 맞지 않습니다.', '사람을 구할수록 배가 커지고, 커질 때마다 장비를 하나 답니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간(무기 사기 · 강화) · 상자로 만난 무기는 반값(META.weaponFound)
   Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '훈련장에서는 능력치를 올리고, 대장간에서는 무기를 사고 강화합니다.', '무기 상자를 등대로 가져오면 그 무기 값이 반값이 됩니다.']) }),
 ]);

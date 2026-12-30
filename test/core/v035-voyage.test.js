@@ -235,6 +235,12 @@ test('멀쩡한 배에 부딪치면 하트 하나를 잃고 그 배도 깎인다
   dummy(calm, 'galley', 0, -70);
   sail(calm, 0.4);
   assert.equal(calm.player.hearts, calm.player.maxHearts);
+  // 화면에 막 나타난 배에는 부딪쳐도 밀리기만 한다(보고 피할 틈이 없었다)
+  const fresh = quietSea();
+  const sudden = dummy(fresh, 'galley', 0, -70, { veiled: true, airborne: true });
+  const soft = sail(fresh, 0.4);
+  assert.ok(!sudden.veiled && count(soft, 'voyBump') >= 1);
+  assert.equal(fresh.player.hearts, fresh.player.maxHearts);
 });
 
 test('작은 것은 배에 깔리고, 해파리처럼 쏘는 것만 아프다. 뗏목은 처음부터 부서진다', () => {
@@ -461,6 +467,26 @@ test('해적선은 화면에 들어온 뒤에야 맞는다: 멀리 가는 무기
   let opened = null;
   sail(state, 8, STILL, { god: true, each: s => { if (!opened && !ship.airborne) opened = s.voyage.cam.y - ship.y; } });
   assert.ok(opened > VOYAGE.open.y - 20 && opened <= VOYAGE.open.y + 1, `창 가운데에서 ${opened?.toFixed(0)}만큼 위에서 열린다`);
+});
+
+test('해적선은 앞에서만 오지 않는다: 옆과 뒤에서도 오고, 들어오는 자리는 내 배에서 멀다', () => {
+  const from = { north: 0, side: 0, south: 0 };
+  for (let seed = 1; seed <= 6; seed++) {
+    const state = seaNight({ seed, step: 2 });
+    const known = new Set();
+    sail(state, 70, s => chase(s), { god: true, each: s => {
+      const { cam, route } = s.voyage;
+      for (const foe of s.enemies) {
+        if (known.has(foe.id) || !foe.veiled || foe.kind !== 'sloop') continue;
+        known.add(foe.id);
+        const where = Math.abs(foe.x - cam.x) > VOYAGE.view.w ? 'side' : foe.y > cam.y ? 'south' : 'north';
+        from[where] += 1;
+        assert.ok(Math.hypot(foe.x - s.player.x, foe.y - s.player.y) > 120, `${where}: 바로 곁에서 나오지 않는다`);
+        assert.ok(where === 'north' || s.t > 14, `떠난 지 얼마 안 되었을 때(${route.t.toFixed(0)}초)는 앞에서만`);
+      }
+    } });
+  }
+  assert.ok(from.north > from.side && from.side > 0 && from.south > 0, JSON.stringify(from));
 });
 
 test('쪽배는 차례로 쏜다: 배가 아무리 많아도 한꺼번에 겨누는 수가 정해져 있고, 뒤 막일수록 한 번에 여러 발을 쏜다', () => {

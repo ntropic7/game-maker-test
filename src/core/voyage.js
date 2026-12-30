@@ -301,6 +301,7 @@ function voyUnveil(state, foe) {
   if (Math.abs(foe.x - cam.x) > open.x || dy < -open.y || dy > open.down) return;
   foe.veiled = false;
   foe.airborne = false;
+  foe.seenAt = state.t;
 }
 
 // ── 금 ── 탄으로 깎인 배는 돛이 찢기고 금빛으로 빛난다. 더는 쏘지 못하고 화면 아래로 흘러내린다
@@ -417,7 +418,8 @@ function voyBumpShip(state, foe) {
   const dy = player.y - foe.y;
   const d = Math.hypot(dx, dy) || 1;
   const heavy = foe.radius >= 40 || foe.kind === 'battery' ? 0.25 : 1;
-  const safe = state.t < voyage.safeUntil;
+  // 화면에 막 나타난 배에는 부딪쳐도 밀리기만 한다: 보고 피할 틈이 없었다(봇이 부딪쳐 다친 것 셋 중 하나가 나타난 지 0.7초 안이었다)
+  const safe = state.t < voyage.safeUntil || state.t < (foe.seenAt ?? -9) + bump.grace;
   voyage.pushX = clamp(voyage.pushX + (dx / d) * bump.push * 0.4, -bump.push, bump.push);
   voyage.pushY = clamp(voyage.pushY + (dy / d) * bump.push * 0.4, -bump.push, bump.push);
   foe.pushX = (foe.pushX || 0) - (dx / d) * bump.push * 0.3 * heavy;

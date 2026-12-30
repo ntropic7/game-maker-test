@@ -70,14 +70,14 @@ function vrBehind(state, x) {
 
 const VR_CALLS = {
   sloop: state => {
-    const roll = state.t < 16 ? 1 : state.rng.next(); // 떠난 지 얼마 안 되었을 때는 앞만 보게 한다
+    const roll = state.t < 16 ? 1 : state.rng.next() * VOYAGE_CROWD.ahead[state.act - 1]; // 떠난 지 얼마 안 되었을 때는 앞만 보게 한다
     if (roll < 0.36) return vrFlank(state, state.player.x < state.voyage.cam.x === roll < 0.29 ? 1 : -1, state.rng.range(-170, 200)); // 거의 언제나 넓은 쪽에서
     if (roll < 0.48) return vrBehind(state, vrSide(state) * state.rng.range(40, 190));
     return voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200));
   },
   pair: state => {
     // 양옆에서 함께 조여 들거나, 북쪽에서 나란히 온다
-    if (state.rng.chance(0.55)) { const y = state.rng.range(-90, 140); for (const s of [-1, 1]) vrFlank(state, s, y + s * 34); return; }
+    if (state.rng.chance(0.6 / VOYAGE_CROWD.ahead[state.act - 1])) { const y = state.rng.range(-90, 140); for (const s of [-1, 1]) vrFlank(state, s, y + s * 34); return; }
     for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s });
   },
   pass: state => {
@@ -96,7 +96,7 @@ function vrGhost(state, kind, s, dy = 0) {
   const { cam } = state.voyage;
   const x = cam.x + s * state.rng.range(120, 205);
   const y = cam.y + dy - state.rng.range(120, 330);
-  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.6 });
+  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.75, people: kind === 'sloop' ? 1 : 5 });
   emit(state, 'voyGhost', { x, y, id: ghost.id });
   return ghost;
 }
@@ -105,6 +105,7 @@ function vrShowGhosts(state) {
     if (!foe.ghost || foe.dead || state.t < foe.showAt) continue;
     foe.ghost = false;
     foe.airborne = false;
+    foe.seenAt = state.t;
     foe.fireAt = state.t + 1.1;
   }
 }
