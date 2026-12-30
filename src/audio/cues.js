@@ -133,24 +133,26 @@ const SOUND = {
   bomblets: 'formPop',
   bombletBoom: 'emberBlast',
   crowStomp: 'formStomp',
-  // v0.28 줍는 무기(core/tools.js) · 속성(core/elements.js) · 진화(core/fuse.js). 맞는 소리는 enemyHit이 맡으므로 toolHit · beeSting · elSpread · elFire · toolDrop · fuseLater는 소리가 없다
+  // v0.36 무기(core/tools.js · charTools.js) · 진화와 필살(core/casts.js · finisher.js) · 속성(core/elements.js · traits.js). 소리는 audio/armorySound.js.
+  // 맞는 소리는 enemyHit이 맡으므로 toolHit · beeSting · elFire · toolDrop · fuseLater는 소리가 없다
   toolSwat: 'toolSwat',
+  toolPulse: 'toolPulse',
   toolGong: 'toolGong',
   toolMine: 'mineBoom',
   toolThrow: 'toolThrow',
   toolPop: 'toolPop',
-  castStart: 'castStart', // v0.31 진화한 무기 · 캐릭터 무기(core/casts.js). 종류(kind)마다 소리가 다르다
+  castStart: 'castStart', // 겨누는 소리와 맞는 소리. 종류(kind)마다 다르다
   castHit: 'castHit',
   elZap: 'elZap',
   elPop: 'elPop',
   elFrost: 'formFrost',
   elFreeze: 'freeze',
-  // v0.33 속성의 특기(core/traits.js). traitFire · traitCloud · traitQuake는 때리는 소리에 묻혀 소리가 없다
-  traitBolt: 'traitBolt',
-  traitSpikes: 'formFrost',
-  traitShatter: 'traitShatter',
-  traitGust: 'traitGust',
-  traitBoom: 'traitBoom',
+  elChain: 'elChain',
+  elBurst: 'elBurst',
+  elShatter: 'elShatter',
+  elCloud: 'elCloud',
+  elCrash: 'elCrash',
+  elBoom: 'elBoom',
   fuseReady: 'evoReady',
   fused: 'fused',
   fuseWipe: 'fuseWipe',

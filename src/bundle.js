@@ -71552,6 +71552,408 @@ function createQuality(limit, Q = QUALITY) {
   return q;
 }
 
+// ── src/audio/armorySound.js ──
+// v0.36 무기 소리: 기본 무기 · 진화 · 속성 · ★5 필살 (오너 테스트 #13 "무기진화해도 멋도없고")
+// 새 무기는 "겨누기 → 한 방 → 뒤끝"으로 때린다. 소리도 그 셋이다.
+//   겨누기(castStart): 한 방이 떨어질 때까지 차오른다. 길이는 core/kit.js의 windup · charge · warn과 같다
+//   한 방(castHit): 마른 '탁'이 먼저, 그 밑에 낮은 '쿵'. 이 둘이 붙어야 때린 소리로 들린다
+//   뒤끝: 무기마다 재료가 다르다(쇠 · 물 · 돌 · 불 · 유리)
+// 무기가 넷이라 소리가 겹친다: 자주 나는 것(기본 무기 · 속성)은 짧고 작게(pri 0), 진화의 큰 한 방은 pri 1, 필살만 2.
+// audio.js가 합성 기본기를 넘겨주고, 돌려받은 표를 SOUNDS에 펼친다
+function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, sidePan, duck, clock }) {
+  const side = (detail, listenerX, k = 0.6) => sidePan(detail, listenerX) * k;
+  // ── 재료 ──
+  const snap = (vol, pan, delay = 0, pri = 1) => hiss({ dur: 0.028, vol, type: 'highpass', freq: 2400, attack: 0.001, delay, pan, pri });
+  const boom = (k, pan, delay = 0, pri = 1) => {
+    snap(0.1 * k, pan, delay, pri);
+    thump(vary(150, 0.05), 30, 0.32 * k, 0.28 + 0.24 * k, delay, pri);
+    tone({ freq: 480, to: 130, type: 'triangle', dur: 0.16 + 0.05 * k, vol: 0.085 * k, attack: 0.001, delay, pan, pri }); // 폰 스피커는 300Hz 아래를 거의 못 낸다: 가운데 소리로도 '쿵'이 들리게
+    hiss({ dur: 0.28 + 0.26 * k, vol: 0.095 * k, type: 'lowpass', freq: 2600, to: 150, attack: 0.003, delay, pan, pri });
+  };
+  // 쇠가 우는 '챙': 배음이 어긋난 높은 사인 셋
+  const clang = (base, vol, dur, pan, delay = 0, pri = 0) => {
+    for (const [ratio, k] of [[1, 1], [1.51, 0.6], [2.37, 0.36]]) tone({ freq: vary(base * ratio, 0.008), type: 'sine', dur: dur * (0.7 + k * 0.4), vol: vol * k, attack: 0.001, delay, pan, pri });
+  };
+  // 칼바람
+  const swish = (from, to, vol, dur, pan, delay = 0, pri = 0) => hiss({ dur, vol, type: 'bandpass', freq: from, to, q: 1.3, attack: dur * 0.35, delay, pan, pri });
+  // 짐승이 우는 소리: 거칠게 떠는 톱니 + 거친 숨
+  const growl = (from, to, vol, dur, pan, pri = 1) => {
+    tone({ freq: from, to, type: 'sawtooth', dur, vol, attack: 0.04, filter: { type: 'bandpass', freq: 640, to: 330, q: 1.1 }, vib: { rate: 27, depth: from * 0.16 }, pan, pri });
+    hiss({ dur: dur * 0.9, vol: vol * 0.8, type: 'bandpass', freq: 900, to: 380, q: 0.8, attack: 0.05, trem: { rate: 31, depth: 0.7 }, pan, pri });
+  };
+  const zap = (vol, pan, delay = 0, pri = 0) => {
+    hiss({ dur: 0.05, vol, type: 'highpass', freq: 3200, attack: 0.001, delay, pan, pri });
+    tone({ freq: vary(118, 0.15), to: 52, type: 'sawtooth', dur: 0.11, vol: vol * 0.8, filter: { type: 'bandpass', freq: 1900, to: 700, q: 2 }, delay, pan, pri });
+  };
+  // 돌이 부서져 구르는 뒤끝
+  const rubble = (vol, pan, delay = 0.06, n = 4, pri = 0) => {
+    for (let i = 0; i < n; i++) hiss({ dur: 0.05, vol: vol * (1 - i / (n + 1)), type: 'bandpass', freq: vary(620, 0.35), q: 2.6, delay: delay + i * 0.055, pan: pan + (i % 2 ? 0.25 : -0.25), pri });
+  };
+  // 잇달아 나는 속성 소리는 0.3초 안에 이어지면 한 칸씩 올라간다: 줄줄이 터지는 게 귀로도 들린다
+  const steps = { crash: [0, -1e9], boom: [0, -1e9], burst: [0, -1e9] };
+  const climb = name => {
+    const now = clock();
+    const rec = steps[name];
+    rec[0] = now - rec[1] < 300 ? Math.min(9, rec[0] + 1) : 0;
+    rec[1] = now;
+    return rec[0];
+  };
+
+  // ── 진화한 무기가 겨눈다 ──
+  const START = {
+    cut: pan => { // 스르릉
+      swish(700, 5200, 0.08, 0.36, pan);
+      clang(2640, 0.02, 0.5, pan, 0.04);
+    },
+    tide: pan => { // 물이 일어선다
+      hiss({ dur: 1.2, vol: 0.085, type: 'lowpass', freq: 260, to: 1500, attack: 0.4, pan: -pan * 0.5, panTo: pan, pri: 1 });
+      tone({ freq: 66, to: 112, type: 'sine', dur: 0.9, vol: 0.07, attack: 0.35, pan, pri: 0 });
+    },
+    smite: pan => { // 하늘에서 내려온다
+      tone({ freq: 1700, to: 260, type: 'sine', dur: 0.44, vol: 0.024, attack: 0.1, pan, pri: 0 });
+      for (const d of [0.12, 0.26]) zap(0.028, pan, d);
+    },
+    tiger: pan => { // 숨을 들이쉰다
+      hiss({ dur: 0.42, vol: 0.055, type: 'bandpass', freq: 280, to: 1250, q: 0.9, attack: 0.34, pan, pri: 0 });
+      tone({ freq: 62, to: 84, type: 'sawtooth', dur: 0.42, vol: 0.04, attack: 0.3, filter: { freq: 360 }, vib: { rate: 22, depth: 9 }, pan, pri: 0 });
+    },
+    hole: pan => { // 모든 소리가 빨려 든다
+      tone({ freq: 210, to: 36, type: 'sine', dur: 1.6, vol: 0.075, attack: 0.18, pan, pri: 1 });
+      hiss({ dur: 1.6, vol: 0.05, type: 'bandpass', freq: 380, to: 2600, q: 1.4, attack: 1.3, spin: { rate: 2.4, depth: 0.6 }, pan, pri: 0 });
+    },
+    arrow: pan => { // 슈슈슈슉
+      for (let i = 0; i < 6; i++) swish(vary(900, 0.1), 3200, 0.1, 0.17, pan + (i % 2 ? 0.3 : -0.3), i * 0.075);
+    },
+    comet: pan => {
+      hiss({ dur: 0.85, vol: 0.085, type: 'bandpass', freq: 2700, to: 340, q: 0.9, attack: 0.16, pan: -pan, panTo: pan, pri: 1 });
+      tone({ freq: 640, to: 130, type: 'sawtooth', dur: 0.75, vol: 0.02, filter: { freq: 1100 }, pan, pri: 0 });
+    },
+    beam: pan => { // 우웅 하고 차오른다
+      tone({ freq: 196, to: 784, type: 'sawtooth', dur: 0.37, vol: 0.03, attack: 0.33, filter: { freq: 700, to: 3000 }, pan, pri: 0 });
+      tone({ freq: 392, to: 1568, type: 'sine', dur: 0.37, vol: 0.026, attack: 0.33, pan, pri: 0 });
+    },
+    nova: pan => { // 빛을 들이마신다
+      hiss({ dur: 0.44, vol: 0.05, type: 'bandpass', freq: 600, to: 5200, q: 1.1, attack: 0.41, pan, pri: 0 });
+      tone({ freq: 294, to: 1175, type: 'triangle', dur: 0.43, vol: 0.026, attack: 0.38, pan, pri: 0 });
+    },
+    lotus: pan => {
+      [0, 4, 7, 11].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.26, vol: 0.03, attack: 0.01, delay: i * 0.09, pan, pri: 0 }));
+    },
+    rain: pan => { // 바늘이 쏟아진다
+      hiss({ dur: 1, vol: 0.036, type: 'highpass', freq: 3800, to: 5600, attack: 0.12, trem: { rate: 34, depth: 0.7 }, pan, pri: 0 });
+      for (let i = 0; i < 5; i++) tone({ freq: vary(3400, 0.2), type: 'sine', dur: 0.06, vol: 0.007, attack: 0.001, delay: 0.16 + i * 0.13, pan: pan + (i % 2 ? 0.3 : -0.3), pri: 0 });
+    },
+    spear: pan => { // 챙
+      clang(1760, 0.022, 0.34, pan);
+      swish(900, 3400, 0.07, 0.18, pan);
+    },
+    guardian: pan => { // 낮은 합창이 일어선다
+      for (const semi of [-12, -5, 0]) tone({ freq: noteHz(semi) * 0.985, to: noteHz(semi), type: 'triangle', dur: 0.8, vol: 0.026, attack: 0.12, pan, pri: 1 });
+    },
+    flare: pan => tone({ freq: noteHz(19), to: noteHz(26), type: 'sine', dur: 0.5, vol: 0.014, attack: 0.12, vib: { rate: 7, depth: 12 }, pan, pri: 0 }),
+    cradle: pan => { // 줄을 하나씩 친다
+      [0, 3, 7, 10].forEach((semi, i) => tone({ freq: noteHz(7 + semi), type: 'triangle', dur: 0.18, vol: 0.018, attack: 0.001, delay: i * 0.07, pan, pri: 0 }));
+    },
+    phoenix: pan => { // 봉황의 울음과 날갯짓
+      tone({ freq: 740, to: 1480, type: 'sawtooth', dur: 0.4, vol: 0.05, attack: 0.05, filter: { type: 'bandpass', freq: 1700, q: 1.4 }, vib: { rate: 9, depth: 26 }, pan: -pan, panTo: pan, pri: 1 });
+      hiss({ dur: 0.9, vol: 0.09, type: 'lowpass', freq: 700, to: 1500, attack: 0.12, trem: { rate: 6, depth: 0.6 }, pan: -pan, panTo: pan, pri: 0 });
+    },
+    house: pan => { // 큰 그림자가 덮인다
+      tone({ freq: 430, to: 96, type: 'sine', dur: 0.48, vol: 0.045, attack: 0.08, pan, pri: 0 });
+      hiss({ dur: 0.48, vol: 0.05, type: 'lowpass', freq: 240, to: 900, attack: 0.42, pan, pri: 0 });
+    },
+    train: pan => { // 뿌우 + 칙칙폭폭
+      for (const freq of [523, 659, 784]) tone({ freq, type: 'square', dur: 0.42, vol: 0.011, attack: 0.03, filter: { freq: 1500 }, vib: { rate: 5, depth: 6 }, pan, pri: 1 });
+      hiss({ dur: 1.6, vol: 0.055, type: 'lowpass', freq: 900, attack: 0.1, trem: { rate: 8, depth: 0.85 }, pan: -pan, panTo: pan, pri: 1 });
+    },
+    moon: pan => {
+      swish(420, 1900, 0.1, 0.42, pan);
+      clang(1480, 0.014, 0.5, pan);
+    },
+    thrust: pan => { // 칼이 튀어나간다
+      swish(1500, 5200, 0.07, 0.16, pan);
+      clang(2350, 0.017, 0.3, pan, 0.02);
+    },
+    vent: pan => hiss({ dur: 0.34, vol: 0.13, type: 'lowpass', freq: 220, to: 700, attack: 0.2, pan, pri: 0 }),
+    breath: pan => hiss({ dur: 0.85, vol: 0.12, type: 'lowpass', freq: 420, to: 2000, attack: 0.07, trem: { rate: 19, depth: 0.45 }, pan, pri: 0 }),
+    // ★5 필살: 하늘에서 거대한 무기가 떨어진다
+    finish: pan => {
+      tone({ freq: 1900, to: 210, type: 'sine', dur: 0.5, vol: 0.045, attack: 0.12, pan, pri: 2 });
+      hiss({ dur: 0.5, vol: 0.07, type: 'bandpass', freq: 3400, to: 420, q: 0.9, attack: 0.3, pan, pri: 2 });
+    },
+  };
+
+  // ── 맞는 순간 ──
+  const HIT = {
+    cut: (pan, detail) => {
+      if (!detail.second) { // 베는 순간은 높고 짧게, 다 멈춘 뒤에 터진다
+        snap(0.13, pan);
+        swish(5600, 1300, 0.09, 0.15, pan, 0, 1);
+        clang(3100, 0.022, 0.42, pan, 0.01, 1);
+      } else boom(1.1, pan);
+    },
+    tide: pan => { // 철썩
+      thump(vary(118, 0.05), 34, 0.24, 0.42, 0, 1);
+      hiss({ dur: 0.55, vol: 0.15, type: 'bandpass', freq: 1500, to: 420, q: 0.7, attack: 0.006, pan, pri: 1 });
+    },
+    smite: (pan, detail) => {
+      if (detail.second) hiss({ dur: 0.8, vol: 0.2, type: 'lowpass', freq: 1100, to: 130, attack: 0.01, trem: { rate: 15, depth: 0.5 }, pan, pri: 0 });
+      else {
+        boom(1.3, pan);
+        zap(0.09, pan, 0, 1);
+        clang(410, 0.03, 0.7, pan, 0.02);
+      }
+    },
+    tiger: pan => { // 어흥
+      growl(124, 62, 0.24, 0.8, pan);
+      thump(96, 34, 0.2, 0.4, 0, 1);
+    },
+    claw: pan => { // 좌악
+      for (const d of [0, 0.035, 0.07]) swish(3600, 900, 0.13, 0.13, pan, d, 1);
+      thump(vary(150, 0.06), 48, 0.2, 0.24, 0.03, 1);
+    },
+    hole: pan => { // 한 점으로 오므라들었다가 터진다
+      boom(1.25, pan);
+      tone({ freq: 44, to: 28, type: 'sine', dur: 0.7, vol: 0.16, attack: 0.02, pan, pri: 1 });
+    },
+    arrow: pan => {
+      thump(vary(186, 0.08), 58, 0.11, 0.15, 0, 0);
+      hiss({ dur: 0.12, vol: 0.045, type: 'lowpass', freq: 2300, to: 320, pan, pri: 0 });
+    },
+    comet: pan => {
+      boom(1.45, pan);
+      rubble(0.045, pan, 0.14, 5);
+    },
+    beam: pan => { // 줄기가 나가는 동안 이어진다
+      boom(0.6, pan);
+      tone({ freq: 185, to: 165, type: 'sawtooth', dur: 0.8, vol: 0.036, attack: 0.02, hold: 0.45, filter: { freq: 2600, to: 1100 }, vib: { rate: 24, depth: 5 }, pan, pri: 1 });
+      hiss({ dur: 0.8, vol: 0.05, type: 'bandpass', freq: 3000, to: 1700, q: 0.8, attack: 0.02, trem: { rate: 28, depth: 0.35 }, pan, pri: 1 });
+    },
+    nova: pan => {
+      boom(1.35, pan);
+      [12, 19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.6, vol: 0.026, attack: 0.002, delay: 0.02 + i * 0.03, pan, pri: 0 }));
+    },
+    lotus: pan => {
+      boom(0.85, pan);
+      hiss({ dur: 0.6, vol: 0.06, type: 'bandpass', freq: 420, to: 1900, q: 0.8, attack: 0.06, trem: { rate: 18, depth: 0.4 }, pan, pri: 0 });
+      [7, 12, 16].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.4, vol: 0.02, delay: i * 0.03, pan, pri: 0 }));
+    },
+    rain: pan => {
+      boom(0.8, pan);
+      clang(2700, 0.026, 0.5, pan, 0.01, 1);
+    },
+    drop: pan => {
+      hiss({ dur: 0.022, vol: 0.03, type: 'highpass', freq: 4200, attack: 0.001, pan, pri: 0 });
+      thump(vary(260, 0.1), 110, 0.05, 0.05, 0, 0);
+    },
+    // 캐릭터 무기
+    snipe: pan => { // 탕!
+      thump(vary(210, 0.04), 50, 0.17, 0.26, 0, 1);
+      hiss({ dur: 0.2, vol: 0.1, type: 'bandpass', freq: 3600, to: 700, q: 0.6, attack: 0.001, pan, pri: 1 });
+    },
+    post: pan => { // 별자리: 땡 + 펑
+      for (const [freq, vol] of [[1318, 0.03], [1976, 0.018]]) tone({ freq: vary(freq, 0.03), type: 'triangle', dur: 0.22, vol, attack: 0.001, pan, pri: 0 });
+      thump(vary(160, 0.08), 60, 0.12, 0.2, 0, 0);
+    },
+    guardian: pan => { // 큰 칼이 쓸고 지나간다
+      swish(360, 2100, 0.2, 0.32, pan, 0, 1);
+      snap(0.07, pan, 0.03);
+      thump(vary(116, 0.05), 36, 0.26, 0.42, 0.03, 1);
+    },
+    field: pan => {
+      thump(vary(140, 0.06), 62, 0.1, 0.18, 0, 0);
+      hiss({ dur: 0.18, vol: 0.036, type: 'lowpass', freq: 1200, to: 320, attack: 0.004, pan, pri: 0 });
+    },
+    lasso: pan => { // 꽉 조인다
+      tone({ freq: 230, to: 460, type: 'sawtooth', dur: 0.1, vol: 0.022, filter: { type: 'bandpass', freq: 900, q: 2 }, pan, pri: 0 });
+      thump(vary(150, 0.05), 58, 0.14, 0.22, 0.05, 0);
+    },
+    cradle: pan => {
+      tone({ freq: 190, to: 480, type: 'sawtooth', dur: 0.12, vol: 0.026, filter: { type: 'bandpass', freq: 900, q: 2 }, pan, pri: 0 });
+      boom(0.9, pan, 0.05);
+      clang(1240, 0.018, 0.4, pan, 0.05);
+    },
+    feather: pan => {
+      thump(vary(168, 0.08), 64, 0.09, 0.16, 0, 0);
+      hiss({ dur: 0.16, vol: 0.03, type: 'bandpass', freq: 700, to: 2200, q: 0.9, attack: 0.02, pan, pri: 0 });
+    },
+    anvil: pan => { // 바위: 쿵, 와르르
+      snap(0.06, pan);
+      thump(vary(112, 0.05), 36, 0.24, 0.34, 0, 1);
+      rubble(0.05, pan);
+    },
+    house: (pan, detail) => { // 태산: 두 번째는 땅이 울린다
+      if (detail.second) hiss({ dur: 0.8, vol: 0.22, type: 'lowpass', freq: 1000, to: 120, attack: 0.01, trem: { rate: 13, depth: 0.5 }, pan, pri: 0 });
+      else {
+        boom(1.5, pan);
+        rubble(0.06, pan, 0.1, 6);
+      }
+    },
+    cart: pan => { // 와장창
+      thump(vary(138, 0.06), 50, 0.16, 0.24, 0, 0);
+      [0, 0.05, 0.11].forEach((d, i) => tone({ freq: vary(420 - i * 70, 0.1), to: 180, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1300 }, delay: d, pan: pan + (i - 1) * 0.25, pri: 0 }));
+    },
+    vent: pan => { // 쿠구궁
+      boom(1.4, pan);
+      hiss({ dur: 0.8, vol: 0.07, type: 'lowpass', freq: 520, to: 120, attack: 0.05, trem: { rate: 17, depth: 0.5 }, pan, pri: 0 });
+    },
+    lava: pan => {
+      thump(vary(172, 0.08), 58, 0.11, 0.19, 0, 0);
+      hiss({ dur: 0.13, vol: 0.032, type: 'lowpass', freq: 1500, to: 280, pan, pri: 0 });
+    },
+    thrust: pan => {
+      snap(0.09, pan);
+      clang(2350, 0.02, 0.36, pan, 0, 1);
+      thump(vary(140, 0.05), 46, 0.18, 0.26, 0, 1);
+    },
+    finish: pan => {
+      duck(0.35, 0.7);
+      boom(1.75, pan, 0, 2);
+      tone({ freq: 52, to: 26, type: 'sine', dur: 0.9, vol: 0.2, attack: 0.01, pan, pri: 2 });
+      [0, 7, 12, 19].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.9, vol: 0.03, attack: 0.003, delay: 0.04 + i * 0.035, pan, pri: 2 }));
+      rubble(0.05, pan, 0.16, 6, 1);
+    },
+  };
+  // 같은 소리가 겹쳐 뭉개지지 않게 종류마다 쉬는 시간(ms). 작은 것이 잇달아 떨어지는 것만 짧다
+  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240 };
+
+  // ── 기본 무기가 나갈 때 ──
+  const THROW = {
+    spray: pan => { // 파동: 슈웅
+      hiss({ dur: 0.34, vol: 0.1, type: 'bandpass', freq: 300, to: 1500, q: 0.9, attack: 0.08, pan, pri: 0 });
+      tone({ freq: 150, to: 74, type: 'sine', dur: 0.26, vol: 0.06, attack: 0.01, pan, pri: 0 });
+    },
+    top: pan => { // 톱날이 돈다
+      tone({ freq: 210, to: 330, type: 'sawtooth', dur: 0.3, vol: 0.018, attack: 0.05, filter: { type: 'bandpass', freq: 2400, q: 2 }, vib: { rate: 40, depth: 18 }, pan, pri: 0 });
+      clang(2900, 0.007, 0.25, pan);
+    },
+    boomerang: pan => hiss({ dur: 0.3, vol: 0.05, type: 'highpass', freq: 2600, to: 4200, attack: 0.03, trem: { rate: 24, depth: 0.85 }, pan, pri: 0 }),
+    hoop: pan => { // 칼바퀴가 구른다
+      hiss({ dur: 0.4, vol: 0.07, type: 'bandpass', freq: 900, to: 2300, q: 1.2, attack: 0.05, trem: { rate: 19, depth: 0.7 }, pan, pri: 0 });
+      clang(2100, 0.008, 0.25, pan);
+    },
+    bubble: pan => tone({ freq: 74, to: 138, type: 'sine', dur: 0.34, vol: 0.07, attack: 0.05, vib: { rate: 13, depth: 7 }, pan, pri: 0 }), // 중력구: 우웅
+    scatter: pan => { // 펑!
+      thump(vary(176, 0.08), 58, 0.12, 0.17, 0, 0);
+      hiss({ dur: 0.1, vol: 0.06, type: 'bandpass', freq: 2100, to: 520, q: 0.7, attack: 0.002, pan, pri: 0 });
+    },
+    pong: pan => tone({ freq: vary(880, 0.05), to: 610, type: 'triangle', dur: 0.06, vol: 0.05, attack: 0.001, pan, pri: 0 }),
+    twin: pan => tone({ freq: vary(noteHz(19), 0.02), to: noteHz(12), type: 'triangle', dur: 0.07, vol: 0.026, attack: 0.002, pan, pri: 0 }),
+    needle: pan => {
+      swish(3000, 6400, 0.06, 0.11, pan);
+      clang(3800, 0.005, 0.12, pan);
+    },
+    lasso: pan => { for (const d of [0, 0.09]) swish(620, 1400, 0.08, 0.1, pan, d); },
+    cart: pan => { // 덜컹덜컹
+      thump(vary(120, 0.08), 62, 0.09, 0.16, 0, 0);
+      hiss({ dur: 0.8, vol: 0.03, type: 'lowpass', freq: 420, attack: 0.05, trem: { rate: 13, depth: 0.7 }, pan, pri: 0 });
+    },
+    blaze: pan => hiss({ dur: 0.2, vol: 0.08, type: 'bandpass', freq: 300, to: 1000, q: 0.9, attack: 0.07, pan, pri: 0 }),
+  };
+
+  return {
+    toolSwat: (detail, listenerX) => { // 대검: 쉬익, 퍽
+      if (!canPlay('toolSwat', 200)) return;
+      const pan = side(detail, listenerX, 0.5);
+      swish(700, 3600, 0.06, 0.16, pan);
+      if (!detail?.hits) return;
+      snap(0.07, pan, 0.05, 0);
+      thump(vary(170, 0.08), 56, 0.15, 0.18, 0.05, 0);
+      clang(2500, 0.008, 0.25, pan, 0.05);
+    },
+    toolPulse: (detail, listenerX) => { // 수호진이 울린다
+      if (!canPlay('toolPulse', 420)) return;
+      const pan = side(detail, listenerX, 0.3);
+      const k = Number(detail?.scale) || 1;
+      thump(126, 62, 0.09 * k, 0.2, 0, 0);
+      for (const semi of [-5, 2]) tone({ freq: noteHz(semi), type: 'sine', dur: 0.34, vol: 0.016 * k, attack: 0.008, pan, pri: 0 });
+    },
+    toolGong: (detail, listenerX) => { // 포효: 어흥. 메아리는 작게
+      if (!canPlay('toolGong', 180)) return;
+      const k = Number(detail?.scale) || 1;
+      growl(k < 1 ? 132 : 112, k < 1 ? 80 : 66, 0.075 * k, 0.42, side(detail, listenerX, 0.3), 0);
+      thump(112, 50, 0.12 * k, 0.22, 0, 0);
+    },
+    toolThrow: (detail, listenerX) => {
+      const id = THROW[detail?.id] ? detail.id : 'boomerang';
+      if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
+      THROW[id](side(detail, listenerX, 0.4));
+    },
+    toolPop: (detail, listenerX) => { // 중력구: 훅 빨아들였다가 쿵
+      if (!canPlay('toolPop', 130)) return;
+      const pan = side(detail, listenerX);
+      snap(0.05, pan, 0, 0);
+      thump(vary(132, 0.08), 38, 0.18, 0.26, 0, 0);
+      tone({ freq: 420, to: 92, type: 'sine', dur: 0.12, vol: 0.04, pan, pri: 0 });
+    },
+    castStart: (detail, listenerX) => {
+      const kind = detail?.kind;
+      if (!START[kind] || !canPlay(`castStart:${kind}`, 260)) return;
+      START[kind](side(detail, listenerX));
+    },
+    castHit: (detail, listenerX) => {
+      const kind = detail?.kind;
+      if (!HIT[kind] || !canPlay(`castHit:${kind}${detail.second ? ':2' : ''}`, HIT_GAP[kind] || 160)) return;
+      HIT[kind](side(detail, listenerX), detail);
+    },
+    // ── 속성 ── 여섯이 저마다 다른 재료: 전기 · 불 · 유리 · 거품 · 나무 · 화약
+    elZap: (detail, listenerX) => {
+      if (!canPlay('elZap', 90)) return;
+      zap(0.065, side(detail?.points?.[0], listenerX, 0.5));
+    },
+    elChain: (detail, listenerX) => { // 번개가 적에서 적으로 튄다: 파지직
+      if (!canPlay('elChain', 95)) return;
+      const pan = side(detail?.points?.[0], listenerX);
+      zap(0.085, pan);
+      zap(0.05, pan + 0.2, 0.05);
+      thump(vary(128, 0.08), 44, 0.13, 0.18, 0.01, 0);
+    },
+    elBurst: (detail, listenerX) => { // 불타던 적이 터진다: 펑, 화르르
+      if (!canPlay('elBurst', 62)) return;
+      const pan = side(detail, listenerX);
+      const up = 1 + climb('burst') * 0.06;
+      thump(vary(176, 0.06) * up, 52, 0.14, 0.18, 0, 0);
+      hiss({ dur: 0.3, vol: 0.09, type: 'bandpass', freq: 420 * up, to: 2300, q: 0.8, attack: 0.02, trem: { rate: 23, depth: 0.4 }, pan, pri: 0 });
+    },
+    elShatter: (detail, listenerX) => { // 언 적이 깨진다: 쨍그랑
+      if (!canPlay('elShatter', 70)) return;
+      const pan = side(detail, listenerX);
+      hiss({ dur: 0.09, vol: 0.075, type: 'highpass', freq: 4000, attack: 0.001, pan, pri: 0 });
+      [0, 0.025, 0.06, 0.1].forEach((d, i) => tone({ freq: vary(noteHz(36 - i * 5), 0.06), type: 'triangle', dur: 0.12, vol: 0.03, attack: 0.001, delay: d, pan: pan + (i % 2 ? 0.2 : -0.2), pri: 0 }));
+      if (detail?.big) thump(150, 48, 0.18, 0.24, 0, 1);
+    },
+    elCloud: (detail, listenerX) => { // 독구름: 부글, 푸슈
+      if (!canPlay('elCloud', 260)) return;
+      const pan = side(detail, listenerX);
+      [0, 0.06, 0.13].forEach((d, i) => plip(d, 0.05, pan + (i - 1) * 0.2, 260 + i * 90, 0));
+      hiss({ dur: 0.45, vol: 0.03, type: 'bandpass', freq: 900, to: 420, q: 0.9, attack: 0.06, pan, pri: 0 });
+    },
+    elCrash: (detail, listenerX) => { // 날아간 적이 들이받는다: 볼링 핀이 딱딱딱. 이어질수록 높아진다
+      if (!canPlay('elCrash', 48)) return;
+      const pan = side(detail, listenerX);
+      const freq = noteHz(penta(climb('crash')) - 12);
+      tone({ freq, to: freq * 0.9, type: 'triangle', dur: 0.08, vol: 0.075, attack: 0.001, pan, pri: 0 });
+      thump(vary(200, 0.08), 84, 0.12, 0.08, 0, 0);
+      hiss({ dur: 0.03, vol: 0.05, type: 'bandpass', freq: 1900, q: 1.2, attack: 0.001, pan, pri: 0 });
+    },
+    elBoom: (detail, listenerX) => { // 줄줄이 터진다
+      if (!canPlay('elBoom', 80)) return;
+      const pan = side(detail, listenerX);
+      const up = 1 + climb('boom') * 0.07;
+      const k = detail?.gen ? 0.75 : 1;
+      snap(0.06 * k, pan, 0, 0);
+      thump(vary(142, 0.05) * up, 36, 0.22 * k, 0.3, 0, 0);
+      hiss({ dur: 0.26, vol: 0.065 * k, type: 'lowpass', freq: 2400 * up, to: 240, attack: 0.002, pan, pri: 0 });
+    },
+    elPop: (detail, listenerX) => {
+      if (!canPlay('elPop', 120)) return;
+      const pan = side(detail, listenerX);
+      thump(vary(165, 0.08), 52, 0.12, 0.28, 0, 0);
+      hiss({ dur: 0.18, vol: 0.05, type: 'lowpass', freq: 2100, to: 300, pan, pri: 0 });
+    },
+  };
+}
+
 // ── src/audio/audio.js ──
 // 소리: 음악(1탄 과수원 적응형 층 4개·중간 보스·보스·정비·옛 구조곡), 징글(새벽·금빛 종·레벨업·진화·상자·나팔·경보·중간 보스 등장),
 // 장날 북 루프를 디코딩해 재생하고, 효과음은 WebAudio로 합성한다(외부 샘플 없음).
@@ -71567,6 +71969,8 @@ function createQuality(limit, Q = QUALITY) {
 //   효과음·금빛 종: 소리마다 gain → [StereoPanner] → sfxBus(음량·끄기) → 최종 합
 //   v0.19 1탄 과수원: 구조곡 자리에 층 4개(stage)가 각자 gain(+리듬·긴장 층은 저역통과)을 거쳐 곡 gain으로 모인다(아래 AUDIO_STAGE).
 //   v0.21 막 층(act2 한밤·act3 새벽 직전)도 같은 곡 gain으로 모인다(아래 AUDIO_ACTS). 마을 화면은 마을 테마(village) 한 곡이다.
+
+
 const TRACK_URLS = {
   rescue: 'assets/audio/afterlight-rescue-theme.flac',
   rest: 'assets/audio/afterlight-rest-theme.flac',
@@ -73952,185 +74356,8 @@ function createAudio(options = {}) {
       thump(98, 40, 0.13, 0.2, 0, 1);
       tone({ freq: vary(240, 0.08), to: 150, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1100 }, delay: 0.01, pan, pri: 0 });
     },
-    // ── v0.28 줍는 무기 · 속성 · 진화 ── 무기가 넷이라 소리가 겹친다: 휘두르고 던지는 소리는 짧고 작게, 진화만 크게
-    toolSwat: (detail, listenerX) => {
-      if (!canPlay('toolSwat', 260)) return;
-      const pan = sidePan(detail, listenerX) * 0.5;
-      hiss({ dur: 0.1, vol: 0.035, type: 'bandpass', freq: 900, to: 3000, q: 1, attack: 0.03, pan, pri: 0 });
-      thump(vary(210, 0.08), 90, 0.06, 0.16, 0.07, 0);
-      hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2200, delay: 0.07, pan, pri: 0 });
-    },
-    toolGong: () => {
-      if (!canPlay('toolGong', 700)) return;
-      thump(130, 70, 0.1, 0.16, 0, 0);
-      [[174, 1.1, 0.034], [262, 0.8, 0.018], [471, 0.55, 0.012], [733, 0.3, 0.007]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 5, depth: 2 }, pri: 0 }));
-    },
-    toolThrow: (detail, listenerX) => {
-      const id = detail?.id || 'top';
-      if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
-      const pan = sidePan(detail, listenerX) * 0.4;
-      if (id === 'spray') hiss({ dur: 0.22, vol: 0.022, type: 'highpass', freq: 3600, to: 5200, attack: 0.02, pan, pri: 0 });
-      else if (id === 'scatter') { // 펑!
-        thump(vary(176, 0.08), 58, 0.12, 0.17, 0, 0);
-        hiss({ dur: 0.1, vol: 0.06, type: 'bandpass', freq: 2100, to: 520, q: 0.7, attack: 0.002, pan, pri: 0 });
-      } else if (id === 'pong') tone({ freq: vary(880, 0.05), to: 610, type: 'triangle', dur: 0.06, vol: 0.036, attack: 0.001, pan, pri: 0 });
-      else if (id === 'twin') tone({ freq: vary(noteHz(19), 0.02), to: noteHz(12), type: 'triangle', dur: 0.07, vol: 0.014, attack: 0.002, pan, pri: 0 });
-      else if (id === 'needle') hiss({ dur: 0.11, vol: 0.03, type: 'highpass', freq: 3000, to: 6400, attack: 0.02, pan, pri: 0 });
-      else if (id === 'lasso') for (const d of [0, 0.09]) hiss({ dur: 0.1, vol: 0.028, type: 'bandpass', freq: 620, to: 1400, q: 1.3, attack: 0.04, delay: d, pan, pri: 0 });
-      else if (id === 'cart') { // 덜컹덜컹
-        thump(vary(120, 0.08), 62, 0.09, 0.16, 0, 0);
-        hiss({ dur: 0.8, vol: 0.03, type: 'lowpass', freq: 420, attack: 0.05, trem: { rate: 13, depth: 0.7 }, pan, pri: 0 });
-      } else if (id === 'blaze') hiss({ dur: 0.2, vol: 0.026, type: 'bandpass', freq: 300, to: 1000, q: 0.9, attack: 0.07, pan, pri: 0 });
-      else hiss({ dur: 0.16, vol: 0.026, type: 'bandpass', freq: id === 'hoop' ? 500 : 800, to: id === 'boomerang' ? 2200 : 1500, q: 1.1, attack: 0.05, pan, pri: 0 });
-    },
-    // v0.31 진화한 무기(core/casts.js). 나타나는 소리는 무엇이 오는지 알게(경적 · 휘파람 · 불길), 때리는 소리는 낮고 묵직하게
-    castStart: (detail, listenerX) => {
-      const kind = detail?.kind;
-      if (!canPlay(`castStart:${kind}`, 260)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      if (kind === 'truck') { // 빵빵 + 부릉
-        for (const d of [0, 0.15]) for (const freq of [392, 494]) tone({ freq, type: 'square', dur: 0.1, vol: 0.016, delay: d, filter: { freq: 1900 }, pan, pri: 1 });
-        tone({ freq: 62, to: 88, type: 'sawtooth', dur: 1.3, vol: 0.05, attack: 0.2, filter: { freq: 420 }, vib: { rate: 24, depth: 7 }, pan: -pan, panTo: pan, pri: 1 });
-      } else if (kind === 'moon') hiss({ dur: 0.42, vol: 0.055, type: 'bandpass', freq: 420, to: 1900, q: 1.2, attack: 0.12, pan, pri: 0 });
-      else if (kind === 'whale') { // 물 밑에서 올라오는 울음
-        tone({ freq: 108, to: 196, type: 'sine', dur: 0.5, vol: 0.075, attack: 0.16, vib: { rate: 5, depth: 8 }, pan, pri: 1 });
-        hiss({ dur: 0.4, vol: 0.03, type: 'lowpass', freq: 260, to: 900, attack: 0.2, pan, pri: 0 });
-      } else if (kind === 'vent') hiss({ dur: 0.24, vol: 0.035, type: 'lowpass', freq: 360, to: 160, attack: 0.03, pan, pri: 0 });
-      else if (kind === 'rocket') for (let i = 0; i < 3; i++) tone({ freq: vary(820 + i * 140, 0.06), to: 1900 + i * 160, type: 'sine', dur: 0.26, vol: 0.011, delay: i * 0.045, pan: pan + (i - 1) * 0.35, pri: 0 });
-      else if (kind === 'comet') {
-        hiss({ dur: 0.85, vol: 0.085, type: 'bandpass', freq: 2700, to: 340, q: 0.9, attack: 0.16, pan: -pan, panTo: pan, pri: 1 });
-        tone({ freq: 640, to: 130, type: 'sawtooth', dur: 0.75, vol: 0.02, filter: { freq: 1100 }, pan, pri: 0 });
-      } else if (kind === 'breath') hiss({ dur: 0.85, vol: 0.06, type: 'lowpass', freq: 380, to: 1700, attack: 0.07, trem: { rate: 19, depth: 0.45 }, pan, pri: 0 });
-      // 캐릭터 무기의 진화
-      else if (kind === 'bloom') { // 해바라기: 활짝 피며 씨를 쏟는다
-        [0, 4, 7].forEach((semi, i) => tone({ freq: noteHz(12 + semi), type: 'triangle', dur: 0.16, vol: 0.02, delay: i * 0.05, pan, pri: 0 }));
-        hiss({ dur: 0.7, vol: 0.034, type: 'bandpass', freq: 1500, to: 2600, q: 1, attack: 0.05, trem: { rate: 26, depth: 0.7 }, pan, pri: 0 });
-      } else if (kind === 'spear') { // 빛의 창: 챙
-        for (const [freq, vol] of [[1760, 0.018], [2637, 0.012]]) tone({ freq: vary(freq, 0.01), type: 'sine', dur: 0.34, vol, attack: 0.002, pan, pri: 0 });
-        hiss({ dur: 0.18, vol: 0.036, type: 'bandpass', freq: 900, to: 3400, q: 1.2, attack: 0.05, pan, pri: 0 });
-      } else if (kind === 'guardian') { // 수호신: 낮은 합창이 일어선다
-        for (const semi of [-12, -5, 0]) tone({ freq: noteHz(semi) * 0.985, to: noteHz(semi), type: 'triangle', dur: 0.8, vol: 0.026, attack: 0.12, pan, pri: 1 });
-      } else if (kind === 'flare') tone({ freq: noteHz(19), to: noteHz(26), type: 'sine', dur: 0.5, vol: 0.014, attack: 0.12, vib: { rate: 7, depth: 12 }, pan, pri: 0 });
-      else if (kind === 'sew') hiss({ dur: 0.9, vol: 0.026, type: 'bandpass', freq: 1300, q: 1.6, attack: 0.02, trem: { rate: 11, depth: 0.9 }, pan, pri: 0 }); // 재봉틀이 돈다
-      else if (kind === 'cradle') [0, 3, 7, 10].forEach((semi, i) => tone({ freq: noteHz(7 + semi), type: 'triangle', dur: 0.18, vol: 0.018, attack: 0.001, delay: i * 0.07, pan, pri: 0 })); // 실을 하나씩 건다
-      else if (kind === 'phoenix') { // 봉황의 울음과 날갯짓
-        tone({ freq: 740, to: 1480, type: 'sawtooth', dur: 0.36, vol: 0.022, attack: 0.05, filter: { type: 'bandpass', freq: 1700, q: 2 }, vib: { rate: 9, depth: 26 }, pan: -pan, panTo: pan, pri: 1 });
-        hiss({ dur: 0.9, vol: 0.05, type: 'lowpass', freq: 700, to: 1500, attack: 0.12, trem: { rate: 6, depth: 0.6 }, pan: -pan, panTo: pan, pri: 0 });
-      } else if (kind === 'house') tone({ freq: 760, to: 210, type: 'sine', dur: 0.55, vol: 0.03, attack: 0.04, pan, pri: 0 }); // 휘이익
-      else if (kind === 'train') { // 뿌우 + 칙칙폭폭
-        for (const freq of [523, 659, 784]) tone({ freq, type: 'square', dur: 0.42, vol: 0.011, attack: 0.03, filter: { freq: 1500 }, vib: { rate: 5, depth: 6 }, pan, pri: 1 });
-        hiss({ dur: 1.6, vol: 0.055, type: 'lowpass', freq: 900, attack: 0.1, trem: { rate: 8, depth: 0.85 }, pan: -pan, panTo: pan, pri: 1 });
-      }
-    },
-    castHit: (detail, listenerX) => {
-      const kind = detail?.kind;
-      if (!canPlay(`castHit:${kind}`, kind === 'lava' || kind === 'stab' ? 90 : kind === 'rocket' || kind === 'post' ? 110 : 160)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      if (kind === 'hands') { // 짝!
-        thump(vary(150, 0.05), 46, 0.2, 0.44, 0, 1);
-        hiss({ dur: 0.085, vol: 0.13, type: 'highpass', freq: 1300, pan, pri: 1 });
-      } else if (kind === 'club') { // 뚝딱!
-        thump(vary(118, 0.05), 36, 0.24, 0.48, 0, 1);
-        for (const [freq, d] of [[620, 0], [880, 0.09]]) tone({ freq: vary(freq, 0.02), type: 'triangle', dur: 0.07, vol: 0.04, delay: d, pan, pri: 1 });
-        hiss({ dur: 0.12, vol: 0.06, type: 'lowpass', freq: 1700, to: 260, pan, pri: 0 });
-      } else if (kind === 'bell') { // 범종: 낮고 길게
-        thump(92, 44, 0.18, 0.34, 0, 1);
-        [[98, 2.4, 0.07], [196, 1.7, 0.038], [262, 1.1, 0.02], [415, 0.8, 0.013], [587, 0.45, 0.009]].forEach(([freq, dur, vol]) => tone({ freq: vary(freq, 0.006), type: 'sine', dur, vol, attack: 0.004, vib: { rate: 2.4, depth: 1.6 }, pri: 1 }));
-      } else if (kind === 'whale') { // 첨벙
-        thump(vary(detail.down ? 128 : 104, 0.05), 34, 0.28, detail.down ? 0.34 : 0.44, 0, 1);
-        hiss({ dur: 0.5, vol: 0.095, type: 'bandpass', freq: 1500, to: 420, q: 0.7, attack: 0.006, pan, pri: 1 });
-      } else if (kind === 'vent') { // 쿠구궁
-        thump(88, 28, 0.42, 0.56, 0, 2);
-        hiss({ dur: 0.6, vol: 0.11, type: 'lowpass', freq: 2300, to: 170, attack: 0.005, pan, pri: 1 });
-      } else if (kind === 'lava') {
-        thump(vary(172, 0.08), 58, 0.11, 0.19, 0, 0);
-        hiss({ dur: 0.13, vol: 0.032, type: 'lowpass', freq: 1500, to: 280, pan, pri: 0 });
-      } else if (kind === 'rocket') { // 펑, 자글자글
-        thump(vary(196, 0.08), 64, 0.12, 0.23, 0, 0);
-        [0.05, 0.1, 0.17, 0.25].forEach((d, i) => hiss({ dur: 0.03, vol: 0.026 - i * 0.004, type: 'highpass', freq: 3000 + i * 500, delay: d, pan: pan + (i % 2 ? 0.3 : -0.3), pri: 0 }));
-      // 캐릭터 무기
-      } else if (kind === 'snipe') { // 탕!
-        thump(vary(210, 0.04), 50, 0.17, 0.26, 0, 1);
-        hiss({ dur: 0.2, vol: 0.1, type: 'bandpass', freq: 3600, to: 700, q: 0.6, attack: 0.001, pan, pri: 1 });
-      } else if (kind === 'post') { // 핀볼 기둥: 땡 + 펑
-        for (const [freq, vol] of [[1318, 0.03], [1976, 0.018]]) tone({ freq: vary(freq, 0.03), type: 'triangle', dur: 0.22, vol, attack: 0.001, pan, pri: 0 });
-        thump(vary(160, 0.08), 60, 0.12, 0.2, 0, 0);
-      } else if (kind === 'guardian') { // 큰 지팡이가 쓸고 지나간다
-        hiss({ dur: 0.34, vol: 0.09, type: 'bandpass', freq: 260, to: 1300, q: 0.8, attack: 0.09, pan, pri: 1 });
-        thump(vary(116, 0.05), 38, 0.22, 0.4, 0.04, 1);
-      } else if (kind === 'field' || kind === 'garden') { // 장판이 바닥에 깔린다
-        thump(vary(140, 0.06), 62, 0.1, 0.18, 0, 0);
-        hiss({ dur: 0.18, vol: 0.036, type: 'lowpass', freq: 1200, to: 320, attack: 0.004, pan, pri: 0 });
-      } else if (kind === 'petal') {
-        tone({ freq: vary(700, 0.1), to: 330, type: 'sine', dur: 0.1, vol: 0.03, pan, pri: 0 });
-        hiss({ dur: 0.16, vol: 0.03, type: 'highpass', freq: 2600, to: 4600, attack: 0.02, pan, pri: 0 });
-      } else if (kind === 'stab') { // 탁
-        thump(vary(240, 0.06), 100, 0.12, 0.09, 0, 0);
-        hiss({ dur: 0.03, vol: 0.05, type: 'highpass', freq: 2800, attack: 0.001, pan, pri: 0 });
-      } else if (kind === 'seam') { // 실을 죽 당긴다
-        hiss({ dur: 0.2, vol: 0.05, type: 'bandpass', freq: 900, to: 3200, q: 1.6, attack: 0.05, pan, pri: 0 });
-        thump(vary(140, 0.05), 56, 0.14, 0.2, 0.14, 0);
-      } else if (kind === 'lasso' || kind === 'cradle') { // 꽉 조인다
-        const big = kind === 'cradle';
-        tone({ freq: big ? 190 : 230, to: big ? 420 : 460, type: 'sawtooth', dur: 0.1, vol: 0.022, filter: { type: 'bandpass', freq: 900, q: 2 }, pan, pri: 0 });
-        thump(vary(big ? 122 : 150, 0.05), big ? 42 : 58, big ? 0.2 : 0.14, big ? 0.32 : 0.22, 0.05, big ? 1 : 0);
-      } else if (kind === 'feather') {
-        thump(vary(168, 0.08), 64, 0.09, 0.16, 0, 0);
-        tone({ freq: vary(noteHz(24), 0.03), type: 'sine', dur: 0.2, vol: 0.012, pan, pri: 0 });
-      } else if (kind === 'anvil') { // 쿵 + 땡
-        thump(vary(112, 0.05), 38, 0.22, 0.34, 0, 1);
-        for (const [freq, dur, vol] of [[931, 0.5, 0.034], [1489, 0.32, 0.02], [2217, 0.2, 0.012]]) tone({ freq: vary(freq, 0.01), type: 'sine', dur, vol, attack: 0.001, pan, pri: 1 });
-      } else if (kind === 'house') { // 쿠웅: 두 번째는 조금 작게
-        const k = detail.second ? 0.6 : 1;
-        thump(86, 26, 0.42 * k, 0.6, 0, 2);
-        hiss({ dur: 0.5, vol: 0.1 * k, type: 'lowpass', freq: 1500, to: 160, attack: 0.004, pan, pri: 1 });
-      } else if (kind === 'cart') { // 와장창
-        thump(vary(138, 0.06), 50, 0.16, 0.24, 0, 0);
-        [0, 0.05, 0.11].forEach((d, i) => tone({ freq: vary(420 - i * 70, 0.1), to: 180, type: 'square', dur: 0.05, vol: 0.02, filter: { freq: 1300 }, delay: d, pan: pan + (i - 1) * 0.25, pri: 0 }));
-      }
-    },
-    toolPop: (detail, listenerX) => { // 비눗방울이 터진다
-      if (!canPlay('toolPop', 130)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      tone({ freq: vary(560, 0.08), to: 1150, type: 'sine', dur: 0.07, vol: 0.045, pan, pri: 0 });
-      thump(vary(190, 0.08), 84, 0.07, 0.15, 0.015, 0);
-    },
-    elZap: (detail, listenerX) => {
-      if (!canPlay('elZap', 90)) return;
-      const pan = sidePan(detail?.points?.[0], listenerX) * 0.5;
-      tone({ freq: vary(110, 0.1), type: 'sawtooth', dur: 0.08, vol: 0.034, filter: { type: 'bandpass', freq: 1800, q: 3 }, pan, pri: 0 });
-      hiss({ dur: 0.05, vol: 0.045, type: 'highpass', freq: 3400, pan, pri: 0 });
-    },
-    elPop: (detail, listenerX) => {
-      if (!canPlay('elPop', 120)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      thump(vary(165, 0.08), 52, 0.12, 0.28, 0, 0);
-      hiss({ dur: 0.18, vol: 0.05, type: 'lowpass', freq: 2100, to: 300, pan, pri: 0 });
-    },
-    // v0.33 속성의 특기: 벼락 · 얼음이 깨짐 · 회오리가 나감 · 두 번째 폭발
-    traitBolt: (detail, listenerX) => {
-      if (!canPlay('traitBolt', 110)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      hiss({ dur: 0.06, vol: 0.06, type: 'highpass', freq: 3000, attack: 0.001, pan, pri: 0 });
-      tone({ freq: vary(96, 0.1), to: 44, type: 'sawtooth', dur: 0.16, vol: 0.036, filter: { type: 'bandpass', freq: 1200, q: 1.4 }, pan, pri: 0 });
-      thump(vary(120, 0.06), 44, 0.14, 0.22, 0.02, 0);
-    },
-    traitShatter: (detail, listenerX) => {
-      if (!canPlay('traitShatter', 200)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      hiss({ dur: 0.12, vol: 0.045, type: 'highpass', freq: 4200, attack: 0.001, pan, pri: 0 });
-      [0, 0.03, 0.07].forEach((d, i) => tone({ freq: vary(noteHz(31 - i * 5), 0.03), type: 'triangle', dur: 0.09, vol: 0.02, attack: 0.001, delay: d, pan: pan + (i - 1) * 0.2, pri: 0 }));
-    },
-    traitGust: (detail, listenerX) => {
-      if (!canPlay('traitGust', 420)) return;
-      hiss({ dur: 0.5, vol: 0.036, type: 'bandpass', freq: 620, to: 1700, q: 1.1, attack: 0.14, spin: { rate: 2.6, depth: 0.5 }, pan: sidePan(detail, listenerX) * 0.5, pri: 0 });
-    },
-    traitBoom: (detail, listenerX) => {
-      if (!canPlay('traitBoom', 160)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      thump(vary(138, 0.06), 34, 0.26, 0.42, 0, 1);
-      hiss({ dur: 0.32, vol: 0.075, type: 'lowpass', freq: 2400, to: 220, attack: 0.002, pan, pri: 1 });
-    },
+    // ── 무기 · 진화 · 속성(v0.36 audio/armorySound.js) ──
+    ...armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, sidePan, duck, clock }),
     // ── v0.33 보스 특기(core/bossSpecial.js) ── 예고(dur초)는 무엇이 오는지 재료로 들리고, 끝나기 0.25초 전에 모두 같은 '틱'이 난다
     moveWarn: (detail, listenerX) => {
       const kind = detail?.kind;
@@ -76668,24 +76895,26 @@ const SOUND = {
   bomblets: 'formPop',
   bombletBoom: 'emberBlast',
   crowStomp: 'formStomp',
-  // v0.28 줍는 무기(core/tools.js) · 속성(core/elements.js) · 진화(core/fuse.js). 맞는 소리는 enemyHit이 맡으므로 toolHit · beeSting · elSpread · elFire · toolDrop · fuseLater는 소리가 없다
+  // v0.36 무기(core/tools.js · charTools.js) · 진화와 필살(core/casts.js · finisher.js) · 속성(core/elements.js · traits.js). 소리는 audio/armorySound.js.
+  // 맞는 소리는 enemyHit이 맡으므로 toolHit · beeSting · elFire · toolDrop · fuseLater는 소리가 없다
   toolSwat: 'toolSwat',
+  toolPulse: 'toolPulse',
   toolGong: 'toolGong',
   toolMine: 'mineBoom',
   toolThrow: 'toolThrow',
   toolPop: 'toolPop',
-  castStart: 'castStart', // v0.31 진화한 무기 · 캐릭터 무기(core/casts.js). 종류(kind)마다 소리가 다르다
+  castStart: 'castStart', // 겨누는 소리와 맞는 소리. 종류(kind)마다 다르다
   castHit: 'castHit',
   elZap: 'elZap',
   elPop: 'elPop',
   elFrost: 'formFrost',
   elFreeze: 'freeze',
-  // v0.33 속성의 특기(core/traits.js). traitFire · traitCloud · traitQuake는 때리는 소리에 묻혀 소리가 없다
-  traitBolt: 'traitBolt',
-  traitSpikes: 'formFrost',
-  traitShatter: 'traitShatter',
-  traitGust: 'traitGust',
-  traitBoom: 'traitBoom',
+  elChain: 'elChain',
+  elBurst: 'elBurst',
+  elShatter: 'elShatter',
+  elCloud: 'elCloud',
+  elCrash: 'elCrash',
+  elBoom: 'elBoom',
   fuseReady: 'evoReady',
   fused: 'fused',
   fuseWipe: 'fuseWipe',
@@ -90392,14 +90621,14 @@ function victoryStart() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 14, chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80] });
 let hapticAt = 0;
 function haptic(event) {
-  const pattern = HAPTIC[event.type];
+  const pattern = event.kind === 'finish' && event.type === 'castHit' ? HAPTIC.finish : HAPTIC[event.type]; // ★5 필살은 진화의 한 방보다 길게 울린다
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
-  if (event.type === 'castHit' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
+  if (event.type === 'castHit' && event.kind !== 'finish' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
     navigator.vibrate(pattern);
