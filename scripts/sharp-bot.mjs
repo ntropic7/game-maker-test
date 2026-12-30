@@ -144,6 +144,7 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
     const out = new Set();
     const track = state.sail && state.sail.on ? seaTrack(state, dir) : null;
     let bumps = 0; // 이 길에서 들이받을 작은 벌레 수: 하나마다 배가 느려진다
+    const ram = core.config.SAIL ? core.config.SAIL.ram * core.config.SAIL.steps[(state.step || 1) - 1] : 0;
     // 새 방향이 손에 닿기 전까지 가는 길(이미 정해 둔 방향들)
     const drift = [];
     if (steady) {
@@ -199,7 +200,7 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
           ey = f.y + f.vy * t;
         }
         const d = Math.hypot(px - ex, py - ey) - f.r;
-        if (track && f.small && track[k][2] * core.config.SAIL.drag ** bumps > core.config.SAIL.ram * 0.95) { // 빠르면 튕겨 낸다
+        if (track && f.small && track[k][2] * core.config.SAIL.drag ** bumps > ram * 0.95) { // 빠르면 튕겨 낸다
           if (d < 46) { bumps++; out.add(i); }
           continue;
         }

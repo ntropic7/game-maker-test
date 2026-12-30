@@ -5,7 +5,7 @@ import { applyThreadXform } from './thread.js';
 import { spendHeatOnBank, applyHeatXform } from './heat.js';
 import { dist2 } from './math.js';
 import { addLight, emit, lighthouseRadius, lighthouseRecharge, villagerWeight, lineWeight, goldThresholds, showRuleTip, levelThresholds } from './run.js';
-import { stepInfo } from './difficulty.js';
+import { healFor } from './difficulty.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { say } from './line.js';
@@ -298,10 +298,10 @@ function resolveBank(state) {
     // 회복은 충전된 등대가 터질 때만(최대 10초에 1회). 자주 조금씩 맡기는 퇴화 전략이 회복으로 이득 보지 않게 한다.
     // v0.32 단계가 오를수록 더 많이 데려와야 회복한다(3 → 5 → 8 → 10명, 5단계는 회복 없음). 봇이 한 판에 하트를 열댓 개씩 채우니
     // 몹의 체력을 아무리 올려도 어려워지지 않았다
-    const healMin = stepInfo(state).healMin ?? LIGHTHOUSE.healMinVillagers;
-    if (healMin && n >= healMin) {
+    const heal = healFor(state, n);
+    if (heal) {
       const before = state.player.hearts;
-      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - healMin) / LIGHTHOUSE.healPerExtraVillagers));
+      healPlayer(state, heal);
       healed = state.player.hearts - before;
     }
     // 금빛 판정: 폭발 피해를 주기 전에 반경 안 적 K를 센다. 사람 n과 K가 둘 다 문턱 이상이면 금빛.

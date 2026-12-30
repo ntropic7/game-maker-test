@@ -739,7 +739,6 @@ export function createRenderer(canvas) {
   function startDawn(state) {
     addFlash(camera, 0.7, '#ffe8c0');
     dawnScene.start(clock, state);
-    if (scene.fx) scene.fx.startDawn(state);
   }
 
   // 처치 연출: 종류마다 다르게(나방=재 가루와 불티, 꼬리물이=자홍 그림자 연기, 재덩이=돌 파편과 큰 불씨)
@@ -2657,7 +2656,6 @@ export function createRenderer(canvas) {
       evoFx.drawTop(state, () => drawItem({ type: 7, ref: state.player, a: 0 }, state, true)); // 진화하는 순간: 주인공은 어둠 위로
       stage.drawOver(state); // v0.27 등장 빛줄기·처치·떠오른 불씨
       seals.drawTop(state); // v0.21 둥지 남은 시간 고리
-      if (scene.fx) scene.fx.drawTop(state); // v0.33 갯마을: 뭍을 가리키는 화살표
       v21Ms += performance.now() - t21;
       lap('expTop');
     } else lap('eyesTele');

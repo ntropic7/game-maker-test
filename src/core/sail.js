@@ -17,6 +17,7 @@ import { webSlowAt } from './webs.js';
 export const SAIL_SEATS = Object.freeze([[-41, -21], [-20, -20], [1, -20], [-50, -11], [-29, -9], [-8, -8]].map(Object.freeze));
 export const SAIL_HERO = Object.freeze([37, -19]);
 const SAIL_AGROUND = 0.05; // 물 높이에서 이만큼 얕아지면 뱃머리가 닿는다
+const SAIL_LAND = 0.12; // 메뚜기가 내려앉는 순간으로 치는 시간(초)
 const SAIL_NEAR = 420; // 이보다 가까이 세워 둔 배는 발밑으로 미끄러져 온다
 const sailEase = k => k * k * (3 - 2 * k);
 
@@ -29,6 +30,8 @@ export function setupSail(state) {
 }
 
 export const atSea = state => Boolean(state.sail && state.sail.on);
+// 이보다 빠르면 작은 벌레를 들이받아 잡는다
+export const ramSpeed = state => SAIL.ram * SAIL.steps[(state.step || 1) - 1];
 
 function climbAboard(state, sail, player) {
   sail.on = true;
@@ -143,10 +146,12 @@ export function seatLine(state) {
   });
 }
 
-// 이 적은 지금 닿아도 아프지 않은가: 빠른 배는 작은 벌레를 튕겨 낸다. 예고하고 달려드는 것(갯가재 돌진 · 짱뚱어 덮치기)과 보스는 배가 빨라도 아프다
+// 이 적은 지금 닿아도 아프지 않은가: 빠른 배는 작은 벌레를 튕겨 낸다. 빨갛게 예고하고 오는 것은 배가 빨라도 아프다
+// (갯가재 돌진 · 짱뚱어 덮치기 · 길을 보이고 날아드는 박쥐 · 빨간 원으로 막 내려앉은 메뚜기, 그리고 보스): 빨간 자리는 언제나 피해야 할 자리다
 export function sailSafe(state, enemy) {
-  if (!atSea(state) || state.sail.v <= SAIL.ram * 0.8 || enemy.midboss) return false;
-  return enemy.phase !== 'charge' && enemy.state !== 'dash';
+  if (!atSea(state) || state.sail.v <= ramSpeed(state) * 0.8 || enemy.midboss) return false;
+  if (enemy.kind === 'bat' || enemy.phase === 'charge' || enemy.state === 'dash') return false;
+  return !(enemy.kind === 'hopper' && enemy.phase === 'sit' && enemy.t < SAIL_LAND);
 }
 
 // 등대 앞까지 남은 거리(0보다 작으면 다 왔다). 배에 타고 있으면 등대 섬 물가도 등대 앞이다: 배를 대면 탄 사람이 뛰어내린다

@@ -5,6 +5,7 @@ import { SAIL } from './config.js';
 import { dist2 } from './math.js';
 import { lineMax } from './run.js';
 import { landEdge, tideHeight } from './tideField.js';
+import { ramSpeed } from './sail.js';
 
 const BSA_CALL = SAIL.call - 24; // 섬 사람을 부를 때 이만큼 안에 배를 댄다
 const BSA_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
@@ -91,6 +92,7 @@ export function sailSteer(state, goal) {
   const { player, sail } = state;
   const { boss } = state;
   const top = SAIL.speed + sail.surf;
+  const ram = ramSpeed(state);
   let best = -Infinity;
   let pick = { x: 0, y: 0 };
   const d0 = Math.hypot(goal.x - player.x, goal.y - player.y) || 1;
@@ -109,7 +111,7 @@ export function sailSteer(state, goal) {
       const soon = 1.3 - t;
       if (x < 60 || y < 80 || x > state.world.width - 60 || y > state.world.height - 50) cost += 0.3;
       if (bsaDry(state, x, y) && !(goal.land && Math.hypot(goal.x - x, goal.y - y) < 330)) { cost += 1.5 * soon; break; }
-      const fast = Math.hypot(vx, vy) > SAIL.ram;
+      const fast = Math.hypot(vx, vy) > ram;
       for (const enemy of state.enemies) {
         if (enemy.dead || met.has(enemy) || enemy.kind === 'owl' || (enemy.airborne && enemy.phase !== 'blinkAim')) continue;
         const jelly = enemy.look === 'jelly';

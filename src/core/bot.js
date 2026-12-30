@@ -9,7 +9,7 @@ import { burstRadius, countK } from './lighthouse.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
-import { stepInfo } from './difficulty.js';
+import { healMinOf } from './difficulty.js';
 import { arcAt, inCone, inGap } from './bossMoves.js';
 import { tideHeight } from './tideField.js';
 import { boatSide } from './driftBoat.js';
@@ -38,11 +38,11 @@ export const STRATEGIES = Object.freeze({
   builderNaive: { bankAt: 6, lure: 0, useStones: true, mode: 'builderNaive' },
 });
 
-// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(STAGE_STEPS healMin, 5단계 0 = 안 찬다):
+// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(difficulty.healMinOf, 5단계 0 = 안 찬다):
 // 다쳤으면 그 수를 채워서 가고, 모자라면 위급해도 서두르지 않는다(가 봐야 차지 않는다). 새벽이 구조 목표에 막혀 있으면 1명부터
 function bankPlan(state, base, n) {
   const { player } = state;
-  const healMin = stepInfo(state).healMin || 0;
+  const healMin = healMinOf(state);
   return {
     at: state.dawnBlocked ? 1 : Math.min(Math.max(base, player.hearts < player.maxHearts ? healMin : 0), lineMax(state)),
     urgent: n > 0 && player.hearts <= 2 && healMin > 0 && (healMin <= 3 || n >= healMin),

@@ -2,7 +2,7 @@
 // - 새벽 = 누리를 데려옴 + 주민 goal명 이상 맡김(손주는 2명 몫, 기존 banked와 같은 셈).
 //   누리를 먼저 데려왔는데 모자라면 누리는 등대에서 기다리고(state.dawnBlocked) 밤이 이어진다. 목표를 채우는 맡기기에서 새벽이 온다.
 // - 랭크 = 항목 점수 합 100점 → S·A·B·C·D(config RANK).
-import { RANK, BEACON } from './config.js';
+import { RANK, BEACON, MISSION } from './config.js';
 import { emit } from './run.js';
 import { rescueGoalFor, rankScoreFor } from './difficulty.js';
 
@@ -56,7 +56,7 @@ export function computeRank(state) {
   const progress = Math.min(1, state.t / bossDueOf(state));
   const evolutions = (s.evolutions || []).length;
   const parts = [
-    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
+    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / (RANK.rescueFull * ((state.night.goal ?? MISSION.goal) / MISSION.goal))), note: `${s.banked}명` },
     { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'gold', label: '대폭발', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
     // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점

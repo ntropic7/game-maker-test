@@ -6,7 +6,7 @@ import { emit, lineMax, makeVillager, showRuleTip } from './run.js';
 import { damageBoss, damageEnemy } from './damage.js';
 import { mothUnit } from './enemies.js';
 import { landEdge, tideHeight } from './tideField.js';
-import { atSea } from './sail.js';
+import { atSea, ramSpeed } from './sail.js';
 import { canJoinNow, joinLost } from './line.js';
 import { stingShip } from './beasts.js';
 
@@ -34,7 +34,7 @@ export function updateRam(state) {
   const v = Math.max(1, sail.v);
   const ux = player.vx / v;
   const uy = player.vy / v;
-  const fast = sail.v >= SAIL.ram;
+  const fast = sail.v >= ramSpeed(state);
   const hurt = mothUnit(state) * (SAIL.power[0] + SAIL.power[1] * Math.min(1.35, sail.v / SAIL.speed));
   let hits = 0;
   let kills = 0;

@@ -5,8 +5,8 @@
 // - 금빛 선물: 목도리(피오 스프라이트에 구움)와 날아가는 목도리, 쌍둥이 포신과 포구 섬광, 잠든 적의 음표와 합창
 // 성능: 매 프레임 그라디언트나 오프스크린 그리기를 하지 않는다. 처음 한 번 구운 스프라이트(drawImage)와 짧은 경로만 쓴다.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { EVOLVE, LIGHTHOUSE } from '../core/config.js';
-import { stepInfo } from '../core/difficulty.js';
+import { EVOLVE } from '../core/config.js';
+import { healFor, healMinOf } from '../core/difficulty.js';
 import { lineWeight, goldThresholds } from '../core/run.js';
 import { glowSprite } from './particles.js';
 import { worldToScreen, addFlash, addTrauma, isOnScreen } from './camera.js';
@@ -1054,12 +1054,12 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
-  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계마다 필요한 사람 수가 다르다(STAGE_STEPS healMin)
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf)
   function drawHealHint(state, x, top) {
-    const { healMin } = stepInfo(state);
+    const healMin = healMinOf(state);
     if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
     const left = healMin - pv.n;
-    const text = left > 0 ? `${left}명 더` : `+${LIGHTHOUSE.healPerBank + Math.floor(-left / LIGHTHOUSE.healPerExtraVillagers)}`;
+    const text = left > 0 ? `${left}명 더` : `+${healFor(state, pv.n)}`;
     ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';
     ctx.textAlign = 'left';
     const tw = ctx.measureText(text).width + 34;

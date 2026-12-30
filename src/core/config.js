@@ -695,9 +695,9 @@ export const TIDE = Object.freeze({
   elite: 0.18, eliteStun: 1.6, boss: 2.6, // 대장이 물마루에 맞으면 잃는 체력(비율)과 기절(초) · 보스가 휘청이는 시간(초)
   float: 80, // 물에 뜬 사람이 뭍으로 밀려오는 빠르기(px/초)
   shellR: 20, // 조개를 여는 거리
-  drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 서른 개쯤 연다. 하트가 0.14면 판마다 너덧 개라 너무 쉬웠다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
-  moonHeal: 0.35, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. 0이면 갯마을 5단계를 봇이 20%, 1이면 67% 깼다
-  pearl: 3, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). 봇이 한 판에 서른 개 남짓 주워 과수원보다 엽전이 1할쯤 많다
+  drops: Object.freeze([['pearl', 0.43], ['pouch', 0.23], ['heal', 0.09], ['magnet', 0.13], ['bomb', 0.12]]), // 한 판에 열두 개쯤 연다. 등대가 하트를 안 주는 밤(5단계)에는 moonHeal만큼만 하트이고 나머지는 진주다
+  moonHeal: 0.7, // 5단계에서 하트 자리가 정말 하트일 확률: 한 판에 하나쯤. v0.34 갯벌을 걷는 때가 줄어 여는 조개도 열여섯에서 열하나로 줄었다(그래서 0.35 → 0.7)
+  pearl: 2, // 진주 하나 = 판이 끝날 때 엽전 몇 닢(meta.shardsFor). v0.34 배로는 한 판에 마흔 개쯤 줍고 사람도 두 배 가까이 데려와서 3닢을 2닢으로 낮췄다
   // 밀물이 실어 오는 항아리: 물이 다 차면 내 둘레 from만큼 떨어진 물 위에 count개가 떠서 speed로 흘러간다. 배로 스치면 깨지고, 남은 것은 다음 물마루가 가져간다
   jars: Object.freeze({ count: 5, from: Object.freeze([210, 620]), speed: 16, r: 24, drops: Object.freeze([['pearl', 0.6], ['pouch', 0.2], ['magnet', 0.1], ['bomb', 0.1]]) }),
   haul: Object.freeze([[12, 1], [25, 3], [45, 6]]), // 한 번의 물마루에 쓸려 간 벌레 수 → 물마루가 남기는 진주(떼를 끌고 나갔다 온 값)
@@ -708,7 +708,7 @@ export const TIDE = Object.freeze({
 // 하나 받을 때마다 배가 느려지므로(drag) 떼 한가운데에 오래 있으면 멈춰 서고, 그때부터는 물린다
 export const SAIL = Object.freeze({
   speed: 325, pull: 2.5, turn: 3.6, glide: 1.25, // 걷기는 185
-  ram: 170, drag: 0.94,
+  ram: 170, drag: 0.94, steps: Object.freeze([1, 1.25, 1.3, 1.38, 1.38]), // steps = 단계마다 ram에 곱하는 값: 밤이 깊을수록 떼가 억세서 더 빨라야 받아 낸다. 힘은 벌레 체력을 따라 세지므로 이것이 없으면 뒤 단계의 바다가 오히려 쉽다
   power: Object.freeze([0.55, 1.05]), // 들이받는 힘 = 지금 나방 체력 × (첫째 + 둘째 × 빠르기 비율). 빠르게만 몰면 떼의 벌레는 밤 끝까지 한 번에 잡힌다
   chief: 2.2, chiefRest: 1.4, // 대장과 보스는 몇 배로 다치고 배가 튕겨 난다. 같은 것을 다시 들이받을 수 있을 때까지(초)
   combo: Object.freeze({ gap: 1.2, pearls: Object.freeze([[8, 1], [14, 2], [22, 4]]) }), // gap초 안에 이어서 들이받아 잡은 수 → 끊겼을 때 남는 진주
@@ -758,8 +758,8 @@ export const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...
 // 다 만든 마을만 이 줄에 넣는다. 나중에 끼워 넣어도 저장은 그대로 이어진다(save.js stepUnlocked)
 export const ROAD = Object.freeze(['orchard', 'shore']);
 // 같은 단계에서 뒤 마을의 몹 체력에 곱하는 값(1~5단계. 보스는 같다). 마을이 하나 더 뒤면 늘어난 몫도 한 번 더 붙는다
-// 갯마을은 물때 때문에 같은 체력으로도 과수원보다 어렵다. 3단계만 거꾸로 쉬웠다: 밀물이 별벌레의 4할을 쓸어 간다(봇 열다섯 판에 열네 판을 깼다)
-export const ROAD_LATER = Object.freeze([1, 1, 1.04, 1, 1]);
+// 갯마을: 2단계에서 사람을 배로 실어 나르며 하트를 채우는 속도가 메뚜기와 돌풍을 앞질러, 체력을 그대로 두면 봇이 열여덟 판에 열일곱 판을 깼다(v0.34)
+export const ROAD_LATER = Object.freeze([1, 1.25, 1.04, 1, 1]);
 
 export const NIGHTS = Object.freeze({
   // beats = 장면표(NIGHT_BEATS), acts = 3막(ACTS). 막이 없는 밤(시험용)은 판 내내 1막이다.
@@ -769,6 +769,9 @@ export const NIGHTS = Object.freeze({
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
   // v0.33 갯마을: 물때(tide.js)가 땅을 바꾼다. shells가 있는 밤만 물때가 돌고 배를 몬다. v0.34 시간표는 제 것이다(shoreTable.js). 배에 탄 채 바다에서 시작한다
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', world: WORLD, zones: SHORE_ZONES, timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze(['boat', 'market', 'grandkids']), raids: SHORE_RAIDS, // 갯마을 첫 판은 이 마을에만 있는 배부터
+    // v0.34 배로는 걸을 때의 두 배 가까이 데려온다(봇: 한 판에 150 → 280명). 그래서 목표도 크고, 하트가 차는 인원은 배 한 척(6명) · 두 척(12명)이다.
+    // 그 뒤로도 배 한 척(healMore)에 하트 하나다
+    goal: 150, heal: Object.freeze([3, 8, 12, 12, 0]), healMore: 6,
     shells: SHORE_SHELLS, lanternPosts: SHORE_LANTERNS, looks: SHORE_LOOKS, playerStart: Object.freeze({ x: 560, y: 1470 }),
     marketZone: 'south', slot80: 'neoul', // 장날은 밀물에도 안 잠기는 선착장 섬에서 열리고, 80초에는 뱃사공이 온다
     kidSpots: Object.freeze([{ x: 752, y: 470 }, { x: 1360, y: 1040 }, { x: 868, y: 1730 }, { x: 240, y: 1190 }]),

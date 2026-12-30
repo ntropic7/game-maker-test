@@ -7,8 +7,8 @@ import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { KIT_WEAPONS } from '../core/kit.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
-import { DIFFICULTY, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
-import { roadHp } from '../core/difficulty.js';
+import { DIFFICULTY, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
+import { healMinFor, roadHp } from '../core/difficulty.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
@@ -36,7 +36,10 @@ export function uiStepHard(n, night) {
   const hp = (n === 5 ? DIFFICULTY.deep.enemyHp : uiStepOf(n).scale?.enemyHp || 1) * roadHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-export const uiStepHeal = n => (n > 1 && uiStepOf(n).healMin ? `주민 ${uiStepOf(n).healMin}명부터 하트 회복` : '');
+export function uiStepHeal(n, night) {
+  const need = healMinFor(NIGHTS[night], n);
+  return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
+}
 export function uiStepMob(n) {
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
