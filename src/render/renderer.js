@@ -19,7 +19,7 @@ import { buildWorld } from './world.js';
 import { buildShoreWorld } from './shoreWorld.js';
 import { createShoreFx } from './shoreFx.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
-import { VX_BOOM_FIT, VX_FOE, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
+import { VX_BOOM_FIT, VX_FOE, VX_FORGED, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
 import { createDawnScene } from './dawn.js';
 import { createGoldenFx, starSprite, noteSprite } from './golden.js';
@@ -1468,10 +1468,10 @@ export function createRenderer(canvas) {
     const dim = 1 - busy * 0.4;
     const starFrame = Math.floor(clock * 14) % 6;
     const el = state.draft && state.draft.fused && state.draft.fused.split ? state.draft.fused.split.el : null;
-    const color = el ? taColor(el) : gold ? 'gold' : level >= 5 ? '#ff9c3a' : 'light';
+    const look = forgeLook(forgeStar(state, 'split')); // 대장간 모습
+    const color = el ? taColor(el) : gold ? 'gold' : level >= 5 && !look ? '#ff9c3a' : VX_FORGED[look];
     const size = (starry ? 5.4 : level >= 5 ? 6.4 : level >= 3 ? 5.6 : 5) * (gold ? 1.06 : 1);
     const stretch = level >= 4 ? 1.12 : level >= 2 ? 1 : 0.9;
-    const look = forgeLook(forgeStar(state, 'split')); // 대장간 모습
     let glows = 0;
     for (const shot of state.shots) {
       if (shot.from !== 'pio') continue;

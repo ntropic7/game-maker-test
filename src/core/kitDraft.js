@@ -5,7 +5,7 @@
 import { ECONOMY, GOLD_CARDS, NAMED } from './config.js';
 import {
   KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_OFFER, KIT_TOP, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, FUSE_SPEC,
-  KIT_EVOLVED, KIT_SHARED, draftWeaponCount, fuseGain, fusedEl, fusedName, fusePlus, isElement, kitDef, kitFor, kitInto, kitLine, kitName, kitNow, kitOpen, ownedElements,
+  KIT_EVOLVED, KIT_SHARED, draftWeaponCount, evoLeft, fuseGain, fusedEl, fusedName, fusePlus, isElement, kitDef, kitFor, kitInto, kitLine, kitName, kitNow, kitOpen, ownedElements,
 } from './kit.js';
 import { ITEMS, ITEM_BY_ID, forgeStar, gearCount, isVillageItem, itemChar, itemFor, itemLine, legendOpen, villageCount } from './items.js';
 import { fusePairs } from './fuse.js';
@@ -75,6 +75,7 @@ export function kitCard(state, id, gain = 1, extra = {}) {
 }
 // 이 카드를 고르면 새로 진화할 수 있게 되나
 function kdMakesReady(state, id, level) {
+  if (!evoLeft(state)) return false;
   const owned = kdOwned(state);
   if (isElement(id)) return level >= KIT_ELEMENT_MAX && KIT_WEAPONS.some(item => (owned[item.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, item.id));
   const def = kitDef(id);
@@ -110,12 +111,14 @@ function kdPool(state, exclude = null) {
     if (level ? level < item.max : slots > 0 && legendOpen(state, item.id)) add(item.id, level ? 'ownWeapon' : 'newWeapon', level ? 1 : 0.5);
   }
   const elements = ownedElements(state);
-  const waiting = KIT_WEAPONS.some(def => (owned[def.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, def.id)); // 속성만 기다리는 무기가 있다
+  const evos = evoLeft(state);
+  const waiting = evos > 0 && KIT_WEAPONS.some(def => (owned[def.id] || 0) >= KIT_WEAPON_MAX && !fusedEl(state, def.id)); // 속성만 기다리는 무기가 있다
   for (const def of KIT_ELEMENTS) {
     const level = owned[def.id] || 0;
     if (!level) {
-      if (elements.length < KIT_ELEMENT_SLOTS) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
-    } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : 1);
+      // 속성은 진화에 쓸 만큼만 나온다. 진화를 다 쓰면 새 속성은 나오지 않는다
+      if (elements.length < Math.min(KIT_ELEMENT_SLOTS, evos)) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
+    } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : evos ? 1 : 0.4);
   }
   const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
   const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
@@ -191,7 +194,7 @@ export function kitWindow(state, exclude = null) {
   const elements = ownedElements(state);
   if (n <= KIT_OFFER.freshWeaponUntil) take(['newWeapon']);
   if (n >= KIT_OFFER.elementFrom && !elements.length) take(['newElement']);
-  else if (draft.dry.element >= KIT_OFFER.dryMax) take(['ownElement']);
+  else if (evoLeft(state) && draft.dry.element >= KIT_OFFER.dryMax) take(['ownElement']);
   if (picks.length < 3 && draft.dry.weapon >= KIT_OFFER.dryMax) take(['ownWeapon']);
   if (picks.length < 3 && n > 1 && !picks.some(entry => KD_OWN.includes(entry.group))) take(KD_OWN);
   while (picks.length < 3) {
@@ -270,7 +273,7 @@ export function kitChest(state, gold = false, el = null) {
       ...(owned ? { el: owned } : {}), ...(max === Infinity ? { plus: was + 1 - KIT_WEAPON_MAX } : {}), ...(item.legend ? { legend: true } : {}), isNew: was === 0,
     });
   };
-  if (el && levelOf(el) < KIT_ELEMENT_MAX && (levelOf(el) > 0 || ownedElements(state).length < KIT_ELEMENT_SLOTS)) give(el);
+  if (el && levelOf(el) < KIT_ELEMENT_MAX && (levelOf(el) > 0 || ownedElements(state).length < Math.min(KIT_ELEMENT_SLOTS, evoLeft(state)))) give(el);
   while (rewards.length < total) {
     const pool = kdPool(state).filter(entry => !entry.group.startsWith('new') && levelOf(entry.id) < kitMaxOf(state, entry.id));
     for (const entry of pool) entry.weight = (entry.group === 'ownWeapon' || entry.group === 'fused' ? spec.weaponWeight : entry.group === 'ownElement' ? 1.6 : 1) / (1 + (ahead[entry.id] || 0));
@@ -291,11 +294,12 @@ export function kitFuseCard(state, { weapon, el }) {
 
 // 속성을 품은 대장이 고르는 속성: 키우던 것이 먼저, 칸이 비면 새것도
 export function kitAura(state) {
+  if (!evoLeft(state)) return null; // 진화를 다 썼다: 보통 대장(상자에는 무기 · 장비 단계)
   const elements = ownedElements(state);
   const pool = [];
   for (const def of KIT_ELEMENTS) {
     const own = elements.find(item => item.id === def.id);
-    if (own ? own.level < KIT_ELEMENT_MAX : elements.length < KIT_ELEMENT_SLOTS) pool.push({ id: def.id, group: 'x', weight: own ? 3 : 1 });
+    if (own ? own.level < KIT_ELEMENT_MAX : elements.length < Math.min(KIT_ELEMENT_SLOTS, evoLeft(state))) pool.push({ id: def.id, group: 'x', weight: own ? 3 : 1 });
   }
   if (!pool.length) for (const def of KIT_ELEMENTS) pool.push({ id: def.id, group: 'x', weight: 1 });
   return kdDraw(state, pool).id;
@@ -346,6 +350,7 @@ export function kitHud(state) {
     gifts,
     slots: { weapon: KIT_WEAPON_SLOTS, element: KIT_ELEMENT_SLOTS, gear: KIT_GEAR_SLOTS, village: KIT_VILLAGE_SLOTS, used: draftWeaponCount(state, char) + kdLegends(state, char) },
     fuse: pairs, // 지금 등대에서 합칠 수 있는 짝
+    evo: { used: state.draft.fusions.length, max: Number.isFinite(state.draft.evoMax) ? state.draft.evoMax : null }, // 한 판에 진화할 수 있는 수(null = 제한 없음)
     trial: state.trial ? { id: state.trial.weapon, level: owned[state.trial.weapon] || 0 } : null,
   };
 }

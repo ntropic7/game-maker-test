@@ -6,7 +6,7 @@ import { hsPin, hsPut } from './heroSheet.js';
 import { liBody, liCanvas, liDisc, liParse, liRgba, liTail } from './lightArt.js';
 import { penHash } from './pen.js';
 import { lyHalo } from './toolLight.js';
-import { vxPalette } from './vfxArt.js';
+import { vxPalette, vxPlain } from './vfxArt.js';
 
 const chSprites = new Map();
 export function chBake(key, w, h, px, draw) {
@@ -759,7 +759,7 @@ const CH_BARE = Object.freeze({
 });
 const chReady = new Set();
 export function chWarm(weapon, color) {
-  const list = (color === 'light' ? CH_BARE : CH_BODIES)[weapon] || [];
+  const list = (vxPlain(color) ? CH_BARE : CH_BODIES)[weapon] || [];
   for (let i = 0; i < list.length; i++) {
     const key = `${weapon}|${color}|${i}`;
     if (chReady.has(key)) continue;

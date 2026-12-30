@@ -11,7 +11,7 @@ import { nextFuse } from '../core/fuse.js';
 import { kiCanvas, kiName } from './kitIcon.js';
 import { isOnScreen } from './camera.js';
 import { eaGlow } from './emberArt.js';
-import { vxBoom, vxHitFrames, vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxBoom, vxHitFrames, vxPalette } from './vfxArt.js';
 import { taBomb, taColor, taFleck, taIceStar, taPool } from './toolArt.js';
 import { afChain, afFireField, afFrostRing } from './afflictArt.js';
 import { createTraitFx } from './traitFx.js';
@@ -34,6 +34,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     coilK = 0;
   }
   const lookOf = (state, id) => forgeLook(forgeStar(state, id)); // 대장간 별이 오르면 쇠가 은빛 · 흑금으로 바뀐다
+  const tintOf = (state, id) => VX_FORGED[lookOf(state, id)]; // 벤 자취 · 터짐 · 번짐의 빛도 함께
   function push(item) {
     if (items.length >= TF_MAX) items.shift();
     item.t = 0;
@@ -62,17 +63,17 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
   function handle(event, state) {
     switch (event.type) {
       case 'toolSwat': // 벤 자취는 나를 따라오고, 맞은 자리에서만 번쩍인다
-        push({ kind: 'slash', dur: 0.36, r: event.r, a: event.a, flip: event.flip });
-        if (event.hits) strikes.strike(event.x, event.y, event.r * 0.42, 'light', { power: event.hits > 5 ? 1.1 : 0.8, a: event.a, dust: 4, ground: false });
+        push({ kind: 'slash', dur: 0.36, r: event.r, a: event.a, flip: event.flip, color: tintOf(state, 'swatter') });
+        if (event.hits) strikes.strike(event.x, event.y, event.r * 0.42, tintOf(state, 'swatter'), { power: event.hits > 5 ? 1.1 : 0.8, a: event.a, dust: 4, ground: false });
         return true;
       case 'toolPulse':
         return true;
       case 'toolGong':
-        strikes.strike(event.x, event.y - 8, 34, 'light', { power: 0.5, ground: false, dust: 0 });
+        strikes.strike(event.x, event.y - 8, 34, tintOf(state, 'gong'), { power: 0.5, ground: false, dust: 0 });
         return true;
       case 'toolMine': {
-        push({ kind: 'boom', dur: 0.44, x: event.x, y: event.y - 6, r: event.r * 0.95, color: 'light' });
-        strikes.strike(event.x, event.y - 4, event.r * 0.8, 'light', { power: 0.9, dust: 5 });
+        push({ kind: 'boom', dur: 0.44, x: event.x, y: event.y - 6, r: event.r * 0.95, color: tintOf(state, 'landmine') });
+        strikes.strike(event.x, event.y - 4, event.r * 0.8, tintOf(state, 'landmine'), { power: 0.9, dust: 5 });
         return true;
       }
       case 'toolThrow':
@@ -81,7 +82,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         return true;
       case 'toolPop': // 비눗방울이 터진다
         if (near(event.x, event.y, event.r)) {
-          strikes.strike(event.x, event.y, event.r * 0.86, 'light', { power: 0.6, ground: false, dust: 0 });
+          strikes.strike(event.x, event.y, event.r * 0.86, tintOf(state, 'bubble'), { power: 0.6, ground: false, dust: 0 });
           particles.burst(event.x, event.y, 5, { kind: 'spark', speed: 190, life: 0.26, size: 2, color: '#f4fff8' });
         }
         return true;
@@ -138,7 +139,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
   function drawUnder(state) {
     if (!state.draft) return;
     const { tools, elems, player } = state;
-    if (tools && coilK > 0.03) avMagic(ctx, player.x, player.y - 8, tools.coil.r * (0.86 + 0.14 * coilK), clock, 'light', 0.8 * coilK, clamp((state.t - tools.coil.pulseAt) / 0.42, 0, 1));
+    if (tools && coilK > 0.03) avMagic(ctx, player.x, player.y - 8, tools.coil.r * (0.86 + 0.14 * coilK), clock, tintOf(state, 'coil'), 0.8 * coilK, clamp((state.t - tools.coil.pulseAt) / 0.42, 0, 1));
     traits.drawUnder(state);
     if (elems) {
       for (const patch of elems.patches) {
@@ -169,7 +170,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         const armed = state.t >= mine.armAt;
         const drop = clamp(1 - (state.t - mine.at) / 0.16, 0, 1);
         shade(mine.x, mine.y + 6, 15);
-        arPut(ctx, 'landmine', mine.x, mine.y - 3 - drop * 16, 15, mine.id * 0.7, 'light', look, 1, 0.86);
+        arPut(ctx, 'landmine', mine.x, mine.y - 3 - drop * 16, 15, mine.id * 0.7, VX_FORGED[look], look, 1, 0.86);
         if (armed) { // 켜진 불빛이 깜빡인다
           const beat = 0.5 + 0.5 * Math.sin(clock * 9 + mine.id);
           eaGlow(ctx, '#ffd25a', mine.x, mine.y - 4, 13 + 5 * beat, 0.35 + 0.4 * beat);
@@ -227,7 +228,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     const base = ctx.globalAlpha;
     for (let i = steps; i > 0; i--) {
       ctx.globalAlpha = base * (0.34 - 0.09 * i);
-      arPut(ctx, id, x - (vx / v) * gap * i, y - (vy / v) * gap * i, r * (1 - 0.06 * i), a - 0.5 * i, 'light', look);
+      arPut(ctx, id, x - (vx / v) * gap * i, y - (vy / v) * gap * i, r * (1 - 0.06 * i), a - 0.5 * i, VX_FORGED[look], look);
     }
     ctx.globalAlpha = base;
   }
@@ -239,7 +240,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       ctx.globalAlpha = born * clamp((ref.until - state.t) / 0.2, 0, 1);
       const look = lookOf(state, 'hoop');
       smear('hoop', ref.x, ref.y - 4, ref.r * 1.16, spin, ref.vx, ref.vy, look, 2, ref.r * 0.42);
-      arPut(ctx, 'hoop', ref.x, ref.y - 4, ref.r * 1.16 * (0.62 + 0.38 * born), spin, 'light', look);
+      arPut(ctx, 'hoop', ref.x, ref.y - 4, ref.r * 1.16 * (0.62 + 0.38 * born), spin, VX_FORGED[look], look);
       ctx.globalAlpha = 1;
       return;
     }
@@ -247,12 +248,12 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     if (item.a === 1) {
       const look = lookOf(state, 'top');
       smear('top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, ref.vx, ref.vy, look, 2, ref.r * 0.55);
-      arPut(ctx, 'top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, 'light', look);
+      arPut(ctx, 'top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, VX_FORGED[look], look);
     } else {
       const look = lookOf(state, 'boomerang');
       const spin = clock * 17 * (ref.side || 1) + ref.id;
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), 'light', look, 1.04, 1.04);
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, 'light', look);
+      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), VX_FORGED[look], look, 1.04, 1.04);
+      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, VX_FORGED[look], look);
     }
     ctx.globalAlpha = 1;
   }
@@ -281,7 +282,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     if (tools.spray.list.length && !fusedEl(state, 'spray')) for (const wave of tools.spray.list) {
       if (wave.half0 === undefined || state.t < wave.at || !near(wave.x, wave.y, wave.half + 40)) continue;
       const gone = wave.run - wave.left;
-      avWave(ctx, wave.x, wave.y, wave.a, wave.half * 1.08, 66 + 0.24 * gone, 'light', clamp(gone / 34, 0, 1) * clamp(wave.left / 90, 0, 1), false, clock);
+      avWave(ctx, wave.x, wave.y, wave.a, wave.half * 1.08, 66 + 0.24 * gone, tintOf(state, 'spray'), clamp(gone / 34, 0, 1) * clamp(wave.left / 90, 0, 1), false, clock);
     }
     if (bareOf(state, 'flail')) {
       const look = lookOf(state, 'flail');
@@ -289,15 +290,15 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         const fast = clamp((ball.speed - 100) / 300, 0, 1);
         avChain(ctx, player.x + 5, player.y - 15, ball.x, ball.y, ball.r * 0.7, 1 - 0.55 * fast, look);
         if (fast > 0.15) smear('flail', ball.x, ball.y, ball.r * 1.34, ballA, ball.vx, ball.vy, look, 3, ball.r * 0.62 * fast);
-        arPut(ctx, 'flail', ball.x, ball.y, ball.r * 1.34, ballA, 'light', look);
+        arPut(ctx, 'flail', ball.x, ball.y, ball.r * 1.34, ballA, VX_FORGED[look], look);
       }
     }
     if (bareOf(state, 'gong')) {
-      for (const ring of tools.gong.rings) avRoar(ctx, ring.x, ring.y, ring.max * 1.06, clamp((ring.r / ring.max) * 0.74, 0.02, 0.98), 'light');
+      for (const ring of tools.gong.rings) avRoar(ctx, ring.x, ring.y, ring.max * 1.06, clamp((ring.r / ring.max) * 0.74, 0.02, 0.98), tintOf(state, 'gong'));
       const k = (state.t - tools.gong.roarAt) / 0.42;
       if (k > 0 && k < 1) { // 울부짖는 순간만 범의 얼굴이 스친다
         ctx.globalAlpha = 0.9 * Math.min(1, k * 6) * (1 - clamp((k - 0.45) / 0.55, 0, 1));
-        arPut(ctx, 'tiger', player.x, player.y - 92 - 6 * easeOutCubic(k), 30 * (0.72 + 0.42 * easeOutCubic(Math.min(1, k * 2.4))), 0, 'light', lookOf(state, 'gong'));
+        arPut(ctx, 'tiger', player.x, player.y - 92 - 6 * easeOutCubic(k), 30 * (0.72 + 0.42 * easeOutCubic(Math.min(1, k * 2.4))), 0, tintOf(state, 'gong'), lookOf(state, 'gong'));
         ctx.globalAlpha = 1;
       }
     }
@@ -307,9 +308,9 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         if (!near(b.x, b.y, b.r + 60)) continue;
         // 멈춰 서면 둘레의 빛줄이 안으로 빨려 들고, 터지기 직전 한 점으로 오그라든다
         const hold = b.popAt ? clamp((state.t - b.holdAt) / Math.max(0.05, b.popAt - b.holdAt), 0, 1) : 0;
-        if (b.popAt) avPull(ctx, b.x, b.y, b.pull, clock, 'light', 0.9);
+        if (b.popAt) avPull(ctx, b.x, b.y, b.pull, clock, VX_FORGED[look], 0.9);
         const size = b.popAt ? (hold < 0.7 ? 1.1 + 0.35 * hold : 1.35 * (1 - (hold - 0.7) / 0.3) + 0.2) : clamp((state.t - b.at) / 0.18, 0.2, 1);
-        arPut(ctx, 'bubble', b.x, b.y, b.r * 1.36 * size, 0.3 * Math.sin(clock * 2 + b.id), 'light', look);
+        arPut(ctx, 'bubble', b.x, b.y, b.r * 1.36 * size, 0.3 * Math.sin(clock * 2 + b.id), VX_FORGED[look], look);
       }
     }
     // 대검: 뒤로 젖혔다가 한 번에 훑는다. 칼이 지나간 자리에는 초승달이 남는다(drawFx의 slash)
@@ -325,7 +326,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         const a = swing.a + swing.flip * (state.t < swing.at ? -1.25 - 0.45 * easeOutCubic(up) : lerp(-1.7, 1.5, easeOutCubic(cut)));
         const reach = swing.r * 0.5;
         ctx.globalAlpha = (0.35 + 0.65 * up) * fade;
-        arPut(ctx, 'swatter', player.x + Math.cos(a) * reach, player.y - 8 + Math.sin(a) * reach, swing.r * 0.52, a, 'light', look);
+        arPut(ctx, 'swatter', player.x + Math.cos(a) * reach, player.y - 8 + Math.sin(a) * reach, swing.r * 0.52, a, VX_FORGED[look], look);
       }
       ctx.globalAlpha = 1;
     }
@@ -360,7 +361,7 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       const k = it.t / it.dur;
       switch (it.kind) {
         case 'slash':
-          avSlash(ctx, state.player.x, state.player.y - 8, it.r, it.a, clamp(k, 0.001, 0.999), 'light', it.flip);
+          avSlash(ctx, state.player.x, state.player.y - 8, it.r, it.a, clamp(k, 0.001, 0.999), it.color, it.flip);
           break;
         case 'boom':
           if (!near(it.x, it.y, it.r)) break;

@@ -241,7 +241,7 @@ export const CHAR_RUN = Object.freeze({
       const to = ctAim(nx, ny - 14, near);
       twin.shotAt = state.t;
       if (Math.abs(Math.cos(to)) > 0.2) twin.facing = Math.cos(to) < 0 ? -1 : 1;
-      fx.shots.push({ id: ++tools.seq, x: nx + Math.cos(to) * 10, y: ny - 14 + Math.sin(to) * 10, vx: Math.cos(to) * spec.speed, vy: Math.sin(to) * spec.speed, r: spec.r, left: spec.range * 1.25, pierce: tlLevel(spec.pierce, level), damage: ctHit(state, 'twin', level), last: 0 });
+      fx.shots.push({ id: ++tools.seq, x: nx + Math.cos(to) * 10, y: ny - 14 + Math.sin(to) * 10, vx: Math.cos(to) * spec.speed, vy: Math.sin(to) * spec.speed, r: spec.r * ctArea(state, 'twin'), left: spec.range * 1.25, pierce: tlLevel(spec.pierce, level), damage: ctHit(state, 'twin', level), last: 0 });
       emit(state, 'toolThrow', { id: 'twin', x: Math.round(nx), y: Math.round(ny - 14), a: to });
     });
     ctFly(state, fx.shots, dt, 'twin', 46, spec.boss);

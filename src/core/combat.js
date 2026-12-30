@@ -4,7 +4,7 @@ import { PLAYER, LINE, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS, WEAPON_FORMS 
 import { dist2 } from './math.js';
 import { emit, overdriveOn } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, isEvolved, isFormB, itemLevel } from './items.js';
+import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel } from './items.js';
 import { metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 import { byLevel, fireflyBurst } from './weapons.js';
@@ -76,9 +76,10 @@ function starShards(state, x, y) {
 
 // 빛탄 갈래에 extra발을 더한다(피오 특기 부채살): 한 줄기면 ±0.08로 둘, 갈래가 있으면 같은 폭(맨 왼쪽~맨 오른쪽)에 n + extra발을 고르게 편다
 const SPLIT_PAIR = Object.freeze([-0.08, 0.08]);
+const SPLIT_TRIO = Object.freeze([-0.12, 0, 0.12]);
 function splitFan(offsets, extra) {
   if (!extra) return offsets;
-  if (offsets.length === 1) return SPLIT_PAIR;
+  if (offsets.length === 1) return extra > 1 ? SPLIT_TRIO : SPLIT_PAIR;
   const count = offsets.length + extra;
   const lo = offsets[0];
   const hi = offsets[offsets.length - 1];
@@ -105,17 +106,17 @@ export function updateFiring(state, dt) {
       const splitSpec = PIO_WEAPONS.split;
       const splitLevel = sweeping ? WEAPON_FORMS.split.shots : state.cards.owned.split || 1;
       // v0.21 피오 특기 부채살(pioExtra 1 이상): 모든 단계에서 빛탄 +1발(같은 부채 폭 안에 고르게 다시 편다)
-      const offsets = splitFan(byLevel(splitSpec.spread, splitLevel), metaAdd(state, 'pioExtra') >= 1 ? 1 : 0);
+      const offsets = splitFan(byLevel(splitSpec.spread, splitLevel), (metaAdd(state, 'pioExtra') >= 1 ? 1 : 0) + forgeMore(state, 'split')); // 대장간 ★3: 한 발 더
       // v0.19 부싯돌(피해 장비)·등잔 기름(재사용 장비)이 빛탄에도 붙는다(줄 주민 탄은 장비를 받지 않는다)
       // v0.22 무기 배율(기본 낮춤·대장간 ★·빛 머금기)도 쏘는 순간에 싣는다(줄 주민 탄은 무기가 아니라 받지 않는다)
       const damage = PLAYER.shotDamage * byLevel(splitSpec.damageScale, splitLevel) * (state.experiment ? EXPERIMENT.shotDamageScale : 1) * gearMult(state, 'damage') * weaponPower(state, 'split');
-      const radius = byLevel(splitSpec.r, splitLevel) * fuseExtra(state, 'split', 'r', 1);
+      const radius = byLevel(splitSpec.r, splitLevel) * fuseExtra(state, 'split', 'r', 1) * forgeSize(state, 'split');
       // v0.16 탄막 폭주: 발사 ×2, 양옆 두 발 더
       const surge = overdriveOn(state);
       for (const offset of offsets) fire(state, player.x, player.y, target, damage, 'pio', offset, radius);
       if (surge) for (const offset of OVERDRIVE.sideShots) fire(state, player.x, player.y, target, damage, 'pio', offset, radius);
       // v0.21 피오 특기 연사(pioCooldown): 대기 시간에 곱한다. v0.22 빛을 머금은 동안은 × INFUSION.cooldown(기본 연사 5발은 그대로)
-      player.fireCd += (1 / (PLAYER.fireRate * (surge ? OVERDRIVE.fireMult : 1))) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state);
+      player.fireCd += (1 / (PLAYER.fireRate * (surge ? OVERDRIVE.fireMult : 1))) * gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * forgePace(state, 'split');
       emit(state, 'shot', { x: player.x, y: player.y, from: 'pio' });
     } else {
       player.fireCd = 0.05;

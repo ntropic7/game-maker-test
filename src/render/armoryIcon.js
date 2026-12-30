@@ -10,70 +10,72 @@ import { eaGlow } from './emberArt.js';
 import { figDrawPerson } from './figureArt.js';
 import { hsPut } from './heroSheet.js';
 import { hvBed, hvConstellation, hvCord, hvNet, hvTurret } from './heroVfx.js';
-import { vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const aiIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
-const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, 'light', look); };
+const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, aiC(look), look); };
 
+const aiC = (look = 0) => VX_FORGED[look]; // 벼린 모습의 빛(0 그대로 · 1 은빛 · 2 흑금)
 export const AI_BASE = Object.freeze({
   // ── 함께 쓰는 무기 ──
-  swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, 'light', look),
+  swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, aiC(look), look),
   coil(g, look) {
-    if (look) eaGlow(g, look === 2 ? '#ffb52c' : '#7fd2ff', 32, 32, 30, 0.5);
-    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.31, () => avMagic(g, 0, 0, 92, 0.4, 'light', 1, 0.3));
+    if (look) eaGlow(g, vxPalette(aiC(look))[2], 32, 32, 30, 0.5);
+    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.31, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
   },
-  spray(g) {
-    aiIn(g, 30, 33, 0.34, () => avWave(g, -28, 0, -0.35, 62, 70, 'light', 0.6, false, 0.1));
-    aiIn(g, 34, 32, 0.34, () => avWave(g, 42, -14, -0.35, 88, 92, 'light', 1, false, 0.5));
+  spray(g, look) {
+    aiIn(g, 30, 33, 0.34, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.6, false, 0.1));
+    aiIn(g, 34, 32, 0.34, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
   },
-  top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, 'light', look),
-  boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, 'light', look),
-  hoop: (g, look) => arPut(g, 'hoop', 32, 32, 27, 0.2, 'light', look),
-  flail: (g, look) => arPut(g, 'flail', 33, 32, 28, 0.2, 'light', look),
-  gong: (g, look) => arPut(g, 'tiger', 32, 32, 22.5, 0, 'light', look),
-  bubble: (g, look) => arPut(g, 'bubble', 32, 32, 27, 0, 'light', look),
-  landmine: (g, look) => arPut(g, 'landmine', 32, 33, 28, 0, 'light', look),
+  top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, aiC(look), look),
+  boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, aiC(look), look),
+  hoop: (g, look) => arPut(g, 'hoop', 32, 32, 27, 0.2, aiC(look), look),
+  flail: (g, look) => arPut(g, 'flail', 33, 32, 28, 0.2, aiC(look), look),
+  gong: (g, look) => arPut(g, 'tiger', 32, 32, 22.5, 0, aiC(look), look),
+  bubble: (g, look) => arPut(g, 'bubble', 32, 32, 27, 0, aiC(look), look),
+  landmine: (g, look) => arPut(g, 'landmine', 32, 33, 28, 0, aiC(look), look),
   firefly(g, look) {
-    avTrail(g, 36, 28, -0.7, 40, 9, 0.3, 'light', 0.9);
-    arPut(g, 'firefly', 37, 27, 24, -0.7, 'light', look);
+    avTrail(g, 36, 28, -0.7, 40, 9, 0.3, aiC(look), 0.9);
+    arPut(g, 'firefly', 37, 27, 24, -0.7, aiC(look), look);
   },
-  orbit: (g, look) => arPut(g, 'orbit', 32, 32, 27, 0, 'light', look),
+  orbit: (g, look) => arPut(g, 'orbit', 32, 32, 27, 0, aiC(look), look),
   meteor(g, look) {
-    avTrail(g, 40, 40, 0.8, 56, 17, 0.3, 'light', 1);
-    arPut(g, 'meteor', 40, 40, 19, 0.5, 'light', look);
+    avTrail(g, 40, 40, 0.8, 56, 17, 0.3, aiC(look), 1);
+    arPut(g, 'meteor', 40, 40, 19, 0.5, aiC(look), look);
   },
   // ── 피오 ──
   split: (g, look) => aiFan(g, 4, 60, 44, 15, [-1.28, -0.79, -0.3], look),
   scatter(g, look) { aiFan(g, 6, 58, 46, 10.5, [-1.4, -1.09, -0.79, -0.48, -0.17], look); aiFan(g, 6, 58, 22, 9, [-1.1, -0.47], look); },
-  snipe: (g, look) => arPut(g, 'rifle', 32, 32, 27.5, -0.72, 'light', look),
+  snipe: (g, look) => arPut(g, 'rifle', 32, 32, 27.5, -0.72, aiC(look), look),
   pong(g, look) {
     aiIn(g, 0, 0, 0.4, () => { // 앞뒤로 이어지는 번개
-      afChain(g, [{ x: 10, y: 150 }, { x: 70, y: 92 }], 0.2, 3, vxPalette('light')[2], 0.7);
-      afChain(g, [{ x: 94, y: 66 }, { x: 152, y: 10 }], 0.2, 5, vxPalette('light')[2], 0.7);
+      afChain(g, [{ x: 10, y: 150 }, { x: 70, y: 92 }], 0.2, 3, vxPalette(aiC(look))[2], 0.7);
+      afChain(g, [{ x: 94, y: 66 }, { x: 152, y: 10 }], 0.2, 5, vxPalette(aiC(look))[2], 0.7);
     });
-    arPut(g, 'chainorb', 33, 32, 22, 0.3, 'light', look);
+    arPut(g, 'chainorb', 33, 32, 22, 0.3, aiC(look), look);
   },
-  twin(g) { // 뒤에 빛으로 된 피오가 하나 더 선다
-    chSpiritPut(g, 'pio', 'i0', 44, 54, 0.78, 'light', false, 0.9, true);
+  twin(g, look = 0) { // 뒤에 빛으로 된 피오가 하나 더 선다. 벼린 모습은 그 빛의 색
+    chSpiritPut(g, 'pio', 'i0', 44, 54, 0.78, aiC(look), false, 0.9, true);
     g.save();
     g.translate(21, 59);
-    if (!hsPut(g, 'pio', 'i0', 0.78)) figDrawPerson(g, 'pio', 0, 0.9);
+    g.scale(0.78, 0.78);
+    if (!hsPut(g, 'pio', 'play', 'i0')) figDrawPerson(g, 'pio', 0, 1.15);
     g.restore();
   },
   // ── 다올 ──
-  blaze: (g, look) => hvBed(g, 32, 32, 28, 0.2, 'light', 1, look),
+  blaze: (g, look) => hvBed(g, 32, 32, 28, 0.2, aiC(look), 1, look),
   needle(g, look) {
-    hvCord(g, 6, 58, 28, 36, 1.6, vxPalette('light'), 0.9, 0.5);
-    arPut(g, 'needle', 36, 28, 28, -0.79, 'light', look);
+    hvCord(g, 6, 58, 28, 36, 1.6, vxPalette(aiC(look)), 0.9, 0.5);
+    arPut(g, 'needle', 36, 28, 28, -0.79, aiC(look), look);
   },
-  lasso: (g, look) => arPut(g, 'snare', 32, 32, 25.5, 0, 'light', look),
-  kite: (g, look) => arPut(g, 'falcon', 32, 32, 21.5, -0.7, 'light', look),
+  lasso: (g, look) => arPut(g, 'snare', 32, 32, 25.5, 0, aiC(look), look),
+  kite: (g, look) => arPut(g, 'falcon', 32, 32, 21.5, -0.7, aiC(look), look),
   // ── 도담 ──
-  turret: (g, look) => hvTurret(g, 30, 56, 23, -0.42, 0, 'light', look),
-  totem: (g, look) => arPut(g, 'totem', 32, 32, 19.5, 0, 'light', look),
-  scarecrow: (g, look) => arPut(g, 'knight', 32, 32, 22.5, 0, 'light', look),
-  anvil: (g, look) => arPut(g, 'boulder', 32, 32, 27, 0, 'light', look),
-  cart: (g, look) => arPut(g, 'ram', 32, 32, 23, -0.4, 'light', look),
+  turret: (g, look) => hvTurret(g, 30, 56, 23, -0.42, 0, aiC(look), look),
+  totem: (g, look) => arPut(g, 'totem', 32, 32, 19.5, 0, aiC(look), look),
+  scarecrow: (g, look) => arPut(g, 'knight', 32, 32, 22.5, 0, aiC(look), look),
+  anvil: (g, look) => arPut(g, 'boulder', 32, 32, 27, 0, aiC(look), look),
+  cart: (g, look) => arPut(g, 'ram', 32, 32, 23, -0.4, aiC(look), look),
 });
 
 const AI_DRAGON = (() => { // 똬리를 튼 용: 머리(오른쪽 위) → 가슴이 아래로 돌아 꼬리가 왼쪽 위로

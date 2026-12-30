@@ -1,12 +1,13 @@
 // 피해 적용의 단일 경로. 적·보스 처치 판정과 사건 발행을 한곳에 모아 중복 보상과 순환 import를 막는다.
 // 보스의 단계 전환·격파 연출은 boss.js가 매 틱 hp를 보고 처리한다.
-import { BOSS, BOSS_SOAK, EMBER_POWERS, EVOLVE } from './config.js';
+import { BOSS, BOSS_SOAK, EMBER_POWERS, EVOLVE, META } from './config.js';
 import { emit } from './run.js';
 import { resetDropTimers } from './line.js';
 import { dropLoot } from './loot.js';
 import { shellHit } from './captives.js';
 import { clamArmor } from './shoreMobs.js';
 import { ELEMENT_SPEC, KIT_CAUSE_WEAPON, KIT_SOAK } from './kit.js';
+import { forgeStar } from './items.js';
 
 // v0.28 무기마다 준 피해를 세고(결과 화면 · 재는 틀), 진화한 무기가 맞힌 것을 줄 세운다(elements.js가 같은 틱에 비운다).
 // 속성은 같은 적에게 again초마다 한 번만 불리되, 그 사이 모인 피해를 한꺼번에 들고 간다: 자주 때리는 무기도 느린 무기도 같은 몫을 받는다.
@@ -15,11 +16,15 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
   const key = source || cause;
   const from = KIT_CAUSE_WEAPON[key] || key;
   const element = from.startsWith('el:') || from.startsWith('et:');
-  const id = element ? from.slice(3) : from;
+  const finish = from.startsWith('fin:'); // 대장간 ★5 필살(finisher.js)
+  const id = element ? from.slice(3) : finish ? from.slice(4) : from;
   const all = state.stats.byWeapon;
   const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
   row.dmg += real;
-  if (dead) row.kills += 1;
+  if (dead) {
+    row.kills += 1;
+    if (!finish && forgeStar(state, id) >= META.forge.max) state.draft.finish[id] = (state.draft.finish[id] || 0) + 1;
+  }
   const fused = element ? null : state.draft.fused[id];
   if (!fused) return;
   const memo = target.fuseHit || (target.fuseHit = {});

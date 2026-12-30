@@ -1832,7 +1832,7 @@ export function createUI(root, handlers) {
   }
 
   // ── v0.21 마을 화면(village.js): 시작 화면의 "마을" · 결과의 "마을로"가 연다. 나가면 시작 화면(캐릭터 고르기)으로 돌아간다.
-  // 사기·풀기는 main.js(handlers.onTrain · onUnseal)가 새 프로필을 만들고 저장한다. 장면 바뀜은 handlers.onVillage(true|false)로 알린다 ──
+  // 사는 일은 main.js(handlers.onTrain · onBuyWeapon · onForge · onBuyEvo)가 새 프로필을 만들고 저장한다. 장면 바뀜은 handlers.onVillage(true|false)로 알린다 ──
   function closeVillage() {
     if (!village) return;
     village.destroy();
@@ -2002,7 +2002,9 @@ export function createUI(root, handlers) {
       group: villageMemo.group,
       char: villageMemo.char || 'common', // v0.28 함께 쓰는 무기 열셋부터(캐릭터 무기는 옆 탭)
       onTrain: id => (handlers.onTrain ? handlers.onTrain(id) : null),
-      onUnseal: (char, id) => (handlers.onUnseal ? handlers.onUnseal(char, id) : null),
+      // v0.36 무기 사기 · 진화 횟수 사기 · 시험장
+      onBuyWeapon: (char, id) => (handlers.onBuyWeapon ? handlers.onBuyWeapon(char, id) : null),
+      onBuyEvo: () => (handlers.onBuyEvo ? handlers.onBuyEvo() : null),
       // v0.22 대장간 강화 ★(§6): main이 growth.forgeWeapon을 불러 { ok, profile, star, cost, reason }을 돌려준다
       onForge: (char, id) => (handlers.onForge ? handlers.onForge(char, id) : null),
       onSeen: key => handlers.onSeen?.(key),

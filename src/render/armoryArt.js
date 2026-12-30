@@ -8,7 +8,7 @@ import { penHash } from './pen.js';
 import { liCanvas, liDisc, liRgba } from './lightArt.js';
 import { AR_METAL, arBody, arDot, arGem, arGlowLine, arInside, arLin, arLine, arOval, arPoly, arRad } from './armoryPen.js';
 import { AR_HERO } from './armoryHero.js';
-import { vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const AR_PX = 1.3; // 그림 단위 1 = 굽는 화소
 const arCache = new Map();
@@ -361,9 +361,16 @@ function arBake(id, color, look) {
   return out;
 }
 export const arSprite = (id, color = 'light', look = 0) => arBake(id, color, look);
+// 모습을 따로 주지 않은 그림(카드 속 장면)을 잠깐 은빛 · 흑금으로 그린다: 대장간 미리 보기. arGlow() = 그때 진화 전 무기의 빛
+let arLookNow = 0;
+export const arGlow = () => VX_FORGED[arLookNow];
+export function arWithLook(look, draw) {
+  arLookNow = look;
+  try { draw(); } finally { arLookNow = 0; }
+}
 // 놓기: r = 무기 반지름(그림 단위 100이 r이 된다), a = 돌린 각
-export function arPut(g, id, x, y, r, a = 0, color = 'light', look = 0, sx = 1, sy = 1) {
-  const sprite = arBake(id, color, look);
+export function arPut(g, id, x, y, r, a = 0, color = arGlow(), look = 0, sx = 1, sy = 1) {
+  const sprite = arBake(id, color, look || arLookNow);
   const w = sprite.arW * r;
   const h = sprite.arH * r;
   if (!a && sx === 1 && sy === 1) { g.drawImage(sprite, x - w / 2, y - h / 2, w, h); return; }

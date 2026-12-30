@@ -17,7 +17,7 @@ import { buPuff, buRails } from './buildArt.js';
 import { chAurora, chFlare, chReticle, chSpiritPut, chWarm } from './charArt.js';
 import { hvBed, hvBird, hvConstellation, hvCord, hvDraw, hvFalling, hvGuardian, hvLotus, hvNet, hvPetals, hvPin, hvRifle, hvShards, hvSnare, hvStatue, hvTrain, hvTurret } from './heroVfx.js';
 import { taColor } from './toolArt.js';
-import { vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxPalette, vxPlain } from './vfxArt.js';
 
 const HX_MAX = 40;
 const HX_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
@@ -58,8 +58,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     if (item.t === undefined) item.t = 0;
     items.push(item);
   }
-  const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || 'light';
   const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
+  const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || VX_FORGED[lookOf(state, weapon)]; // 진화 전에는 대장간 모습의 빛
   const has = (state, weapon) => state.cards.owned[weapon] > 0;
   const bare = (state, weapon) => has(state, weapon) && !fusedEl(state, weapon);
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
@@ -77,7 +77,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         if (near(event.x, event.y)) {
           const mx = event.x + Math.cos(event.aim) * 25;
           const my = event.y - 2 + Math.sin(event.aim) * 25;
-          push({ kind: 'flash', dur: 0.1, x: mx, y: my, r: 17, a: event.aim, color: 'light' });
+          push({ kind: 'flash', dur: 0.1, x: mx, y: my, r: 17, a: event.aim, color: colorOf(state, 'turret') });
           particles.burst(mx, my, 2, { kind: 'spark', color: '#ffe0a0', speed: 260, life: 0.16, size: 2, angle: event.aim, spread: 0.5 });
         }
         return true;
@@ -255,12 +255,12 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
       if (!kitFor(kitDef(id), char)) continue;
       const mine = fusedEl(state, id);
       const list = [];
-      if (!mine && (owned[id] || state.t > 2)) list.push('light');
+      if (!mine && (owned[id] || state.t > 2)) list.push(VX_FORGED[lookOf(state, id)]);
       if (mine) list.push(taColor(mine));
       else if ((owned[id] || 0) >= 4) for (const el of HX_ELEMENTS) if ((owned[el] || 0) >= 2) list.push(taColor(el));
       const look = lookOf(state, id);
       for (const color of list) {
-        for (const art of HX_ART[id][color === 'light' ? 0 : 1]) {
+        for (const art of HX_ART[id][vxPlain(color) ? 0 : 1]) {
           const key = `${art}|${color}|${look}`;
           if (warmed.has(key)) continue;
           warmed.add(key);
@@ -344,7 +344,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
       }
     }
     if (bare(state, 'needle') && tools.needle) {
-      const P = vxPalette('light');
+      const P = vxPalette(colorOf(state, 'needle'));
       for (const seam of tools.needle.seams) {
         const k = seam.until === Infinity ? 1 : clamp((seam.until - state.t) / 0.35, 0, 1);
         if (near((seam.x0 + seam.x1) / 2, (seam.y0 + seam.y1) / 2, 190)) hvCord(ctx, seam.x0, seam.y0, seam.x1, seam.y1, 1.9, P, (0.6 + 0.2 * Math.sin(clock * 9 + seam.id)) * k);
@@ -451,7 +451,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const turn = gaitTurn(it, GAIT_STRIDE.pio, clock);
         const name = it.moving ? `w${Math.floor((((turn % 1) + 1) % 1) * 12) % 12}` : `i${Math.floor(clock * 2.4 + it.id) % 4}`;
         const kick = clamp(1 - (state.t - it.shotAt) / 0.1, 0, 1);
-        chSpiritPut(ctx, 'pio', name, it.x - it.facing * kick * 2.4, it.y, 0.9, 'light', it.facing < 0, 0.78 * offHero(state.player, it.x, it.y - 18, 8, 30, 0.35), true);
+        chSpiritPut(ctx, 'pio', name, it.x - it.facing * kick * 2.4, it.y, 0.9, colorOf(state, 'twin'), it.facing < 0, 0.78 * offHero(state.player, it.x, it.y - 18, 8, 30, 0.35), true);
         break;
       }
       case 1: {
@@ -527,24 +527,25 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     const hy = player.y - 22;
     // 매 줄 · 송골매
     if (tools.kite && bare(state, 'kite')) {
-      const P = vxPalette('light');
+      const tint = colorOf(state, 'kite');
+      const P = vxPalette(tint);
       const look = lookOf(state, 'kite');
       for (const kite of tools.kite.list) {
         hvCord(ctx, hx, hy, kite.x, kite.y, 1.5, P, 0.6, 0.06 * Math.sin(clock * 2 + kite.id));
         if (!near(kite.x, kite.y)) continue;
         const dim = offHero(player, kite.x, kite.y, 10, 40, 0.4);
         const flap = Math.cos(clock * 13 + kite.id * 2);
-        for (let i = 2; i > 0; i--) hvBird(ctx, 'falcon', kite.x - Math.cos(kite.a) * i * 13, kite.y - Math.sin(kite.a) * i * 13, kite.r * 1.02, kite.a, flap, 'light', look, dim * 0.2);
-        hvBird(ctx, 'falcon', kite.x, kite.y, kite.r * 1.05, kite.a, flap, 'light', look, dim);
+        for (let i = 2; i > 0; i--) hvBird(ctx, 'falcon', kite.x - Math.cos(kite.a) * i * 13, kite.y - Math.sin(kite.a) * i * 13, kite.r * 1.02, kite.a, flap, tint, look, dim * 0.2);
+        hvBird(ctx, 'falcon', kite.x, kite.y, kite.r * 1.05, kite.a, flap, tint, look, dim);
       }
     }
-    if (tools.scatter && bare(state, 'scatter')) for (const it of tools.scatter.list) if (near(it.x, it.y, 30)) shot(it.x, it.y, it.vx, it.vy, it.r * 1.5, 'light', lookOf(state, 'scatter'), clamp(it.left / 46, 0, 1));
-    if (tools.twin && bare(state, 'twin')) for (const it of tools.twin.shots) if (near(it.x, it.y, 30)) shot(it.x, it.y, it.vx, it.vy, it.r * 1.55, 'light', lookOf(state, 'twin'), clamp(it.left / 40, 0, 1));
+    if (tools.scatter && bare(state, 'scatter')) for (const it of tools.scatter.list) if (near(it.x, it.y, 30)) shot(it.x, it.y, it.vx, it.vy, it.r * 1.5, colorOf(state, 'scatter'), lookOf(state, 'scatter'), clamp(it.left / 46, 0, 1));
+    if (tools.twin && bare(state, 'twin')) for (const it of tools.twin.shots) if (near(it.x, it.y, 30)) shot(it.x, it.y, it.vx, it.vy, it.r * 1.55, colorOf(state, 'twin'), lookOf(state, 'twin'), clamp(it.left / 40, 0, 1));
     if (tools.snipe && has(state, 'snipe')) drawSnipe(state, tools.snipe, player);
     if (tools.pong && has(state, 'pong')) drawPong(state, tools.pong, player);
     if (tools.needle && bare(state, 'needle')) for (const item of tools.needle.list) if (near(item.x, item.y)) {
-      avTrail(ctx, item.x, item.y, item.a, 90, 5, clock, 'light', 0.9);
-      arPut(ctx, 'needle', item.x, item.y, 27, item.a, 'light', lookOf(state, 'needle'));
+      avTrail(ctx, item.x, item.y, item.a, 90, 5, clock, colorOf(state, 'needle'), 0.9);
+      arPut(ctx, 'needle', item.x, item.y, 27, item.a, colorOf(state, 'needle'), lookOf(state, 'needle'));
     }
     // 오로라: 실 위에 선 장막과 그 위를 달리는 빛
     if (veilK > 0.03 && state.thread && fusedEl(state, 'silk')) {
@@ -569,7 +570,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
           const tx = aim.x + Math.cos(aim.a) * aim.d;
           const ty = aim.y + Math.sin(aim.a) * aim.d;
           avCutLine(ctx, aim.x + Math.cos(aim.a) * (30 + aim.d) / 2, aim.y + Math.sin(aim.a) * (30 + aim.d) / 2, aim.a, Math.max(20, aim.d - 30), 0.3 + 0.5 * k, color);
-          chReticle(ctx, tx, ty, 23, k, 'light', Math.min(1, k * 3));
+          chReticle(ctx, tx, ty, 23, k, color, Math.min(1, k * 3));
         }
         hvRifle(ctx, aim.x, aim.y - 4, aim.a, 31, aim.hit ? Math.exp(-since * 11) : 0, color, look, clamp((state.t - aim.t0) / 0.08, 0, 1) * (aim.hit ? 1 - clamp((since - 0.16) / 0.14, 0, 1) : 1));
       }
@@ -733,9 +734,10 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
       const x = player.x + Math.cos(scatter.a) * 14;
       const y = player.y - 12 + Math.sin(scatter.a) * 14;
       if (k > 0 && k < 1) {
-        avSlash(ctx, x, y, 74, scatter.a, k, 'light', 1, 0.95);
-        avSlash(ctx, x, y, 52, scatter.a, k, 'light', -1, 0.8);
-        hvRifle(ctx, player.x, player.y - 14, scatter.a, 26, 1 - k, 'light', lookOf(state, 'scatter'), 1 - k * k);
+        const tint = colorOf(state, 'scatter');
+        avSlash(ctx, x, y, 74, scatter.a, k, tint, 1, 0.95);
+        avSlash(ctx, x, y, 52, scatter.a, k, tint, -1, 0.8);
+        hvRifle(ctx, player.x, player.y - 14, scatter.a, 26, 1 - k, tint, lookOf(state, 'scatter'), 1 - k * k);
       }
     }
     if (snipe && bare(state, 'snipe')) for (const aim of snipe.aims) if (aim.hit) { // 저격: 굵은 한 줄이 끝까지 꿰뚫는다
@@ -743,7 +745,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
       if (k <= 0 || k >= 1) continue;
       const cos = Math.cos(aim.a);
       const sin = Math.sin(aim.a);
-      avCut(ctx, aim.x + cos * (aim.len / 2 + 30), aim.y + sin * (aim.len / 2 + 30), aim.a, aim.len * 1.04, TOOL_SPEC.snipe.w * 1.5, k, 'light');
+      avCut(ctx, aim.x + cos * (aim.len / 2 + 30), aim.y + sin * (aim.len / 2 + 30), aim.a, aim.len * 1.04, TOOL_SPEC.snipe.w * 1.5, k, colorOf(state, 'snipe'));
     }
     for (const it of items) {
       if (it.t <= 0 || !near(it.x, it.y, it.r + 80)) continue;

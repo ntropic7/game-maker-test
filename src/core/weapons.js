@@ -98,7 +98,7 @@ function launchFireflies(state, dt, level) {
     const target = targets[i % targets.length];
     // 부채꼴로 흩어 날린 뒤 휘어 들어간다
     const a = Math.atan2(target.y - player.y, target.x - player.x) + (i - (count - 1) / 2) * 0.7;
-    const shot = { x: player.x, y: player.y - 14, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, life, damage, from: 'firefly', r: spec.r, pierce, hitId: 0, homing: true, target };
+    const shot = { x: player.x, y: player.y - 14, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, life, damage, from: 'firefly', r: spec.r * forgeSize(state, 'firefly'), pierce, hitId: 0, homing: true, target };
     if (evolved) shot.burst = true; // combat.updateShots가 맞힌 자리에서 fireflyBurst를 부른다
     if (hop) shot.hops = hop.hops; // combat.updateShots가 맞힐 때마다 evoForms.hopFirefly를 부른다
     state.shots.push(shot);

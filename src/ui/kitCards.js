@@ -8,10 +8,10 @@ import { kiCanvas, kiImg, kiName } from '../render/kitIcon.js';
 import { uiArrow, uiEsc, uiGx, uiIsLegend, uiItemIcon } from './bag.js';
 import { faceSvg } from './icons.js';
 
-// 칠한 아이콘(없으면 옛 선 그림)
-export function uiKitIcon(item, el = null) {
+// 칠한 아이콘(없으면 옛 선 그림). look = 대장간에서 벼린 모습(0 그대로 · 1 은빛 · 2 흑금)
+export function uiKitIcon(item, el = null, look = 0) {
   const name = kiName(item.icon) || kiName(item.id);
-  return name ? kiImg(name, el) : uiItemIcon(item, item.cat);
+  return name ? kiImg(name, el, look) : uiItemIcon(item, item.cat);
 }
 // 화살표는 글꼴에 없어 그림으로 바꾼다
 export const uiKitText = text => uiEsc(text).split('→').map(part => part.trim()).join(uiArrow());

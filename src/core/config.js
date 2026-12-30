@@ -1514,7 +1514,13 @@ export const META = Object.freeze({
   // v0.32 값: 무기 하나를 ★5까지 900 → 5,400. refund = v0.27까지의 옛 값(없어진 무기의 ★을 돌려줄 때만 쓴다)
   forge: Object.freeze({ costs: Object.freeze([200, 400, 800, 1500, 2500]), refund: Object.freeze([60, 100, 160, 240, 340]), legendScale: 1.5, perStarDamage: 0.04, perStarInfusion: 0.12, max: 5,
     // v0.36 줍는 판의 ★(오너 테스트 #13 "무기강화로 성능 외형 이펙트를 바꿀 수 있게"): 하나마다 바뀌는 것이 정해져 있다. ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금, finisher.js)
-    hit: 1.15, size: 1.15, pace: 0.88 }),
+    hit: 1.15, size: 1.15, pace: 0.88,
+    // ★5 필살(finisher.js): 그 무기로 every마리를 잡을 때마다. hit · boss = 나방 체력의 배수, drop = 떨어지는 데 걸리는 시간, stay = 꽂혀 있는 시간
+    finish: Object.freeze({ every: 45, look: 300, r: 165, drop: 0.5, stay: 0.55, hit: 9, boss: 1.5, push: 420, toss: 62, stun: 0.6 }) }),
+  // v0.36 한 판에 진화할 수 있는 수(오너 테스트 #13 "진화개수정해놓고 돈으로 진화제한해제 비싸게파는게낫겠고"). 처음 base번, 대장간에서 costs 차례로 산다: 한 번씩 늘다가 마지막에는 제한이 없어진다
+  evo: Object.freeze({ base: 2, costs: Object.freeze([3000, 8000, 20000]) }),
+  // v0.36 무기 상자로 만나 본 무기는 이 값만 낸다(원래 값은 kit.js KIT_WEAPONS의 price)
+  weaponFound: 0.5,
 });
 
 // ── v0.32 시작 아이템(오너 테스트 #11 "스타트아이템은 돈주고 구매해야지") ── 판마다 엽전으로 사서 그 판에만 쓴다. 한 판에 max개까지.

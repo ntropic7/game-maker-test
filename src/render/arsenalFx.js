@@ -507,7 +507,8 @@ export function createArsenalFx({ ctx, camera, particles, sprites, strikes }) {
     it.r = r;
     it.evolved = evo;
     it.level = level;
-    it.color = rxFusedColor(state, 'meteor') || (evo ? '#9fb8ff' : 'gold');
+    const forged = forgeLook(forgeStar(state, 'meteor'));
+    it.color = rxFusedColor(state, 'meteor') || (evo ? '#9fb8ff' : forged ? VX_FORGED[forged] : 'gold');
     const q = 1 - busy * 0.5;
     // v0.23 PM: 불티 (10 + 단계×4) → (4 + 단계), 날리는 금별은 뺐다(v0.31), 검은 파편·연기는 뺐다(적을 가렸다)
     if (evo) {

@@ -7,7 +7,7 @@
 import { formatTime } from '../save.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
+import { affordableCount, evoState, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
@@ -523,8 +523,9 @@ export function uiNextGoal(summary, result, growth) {
       const hurt = id => ((summary.byWeapon && summary.byWeapon[id] && summary.byWeapon[id].dmg) || 0);
       const up = list.filter(entry => entry.canForge && used[entry.id]).sort((a, b) => hurt(b.id) - hurt(a.id))[0];
       if (up) return uiFill(N.forgeUp, { weapon: uiSealName(up.id) });
-      const legend = list.find(entry => entry.legend && entry.canUnseal);
-      if (legend) return uiFill(N.forge, { weapon: uiSealName(legend.id) });
+      if (evoState(profile).canBuy) return N.evo;
+      const sale = list.find(entry => entry.legend && entry.canBuy) || list.filter(entry => entry.canBuy).sort((a, b) => b.cost - a.cost)[0];
+      if (sale) return uiFill(N.forge, { weapon: uiSealName(sale.id) });
     }
     const canTrain = view.buildings.training && Object.keys(GROWTH_COPY.train).some(id => {
       const cost = trainCost(profile, id);

@@ -6,10 +6,12 @@
 import { TAU, clamp, easeInCubic, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
 import { forgeLook, forgeStar } from '../core/items.js';
-import { isOnScreen } from './camera.js';
+import { META } from '../core/config.js';
+import { addTrauma, isOnScreen } from './camera.js';
 import { liDisc } from './lightArt.js';
 import { arPut } from './armoryArt.js';
 import { avBeam, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avNova, avPlunge, avRoar, avTrail, avWave, avWarm } from './armoryVfx.js';
+import { gfDrop, gfMark, gfShardAt, gfWarm } from './finishFx.js';
 import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent, caWarm } from './castArt.js';
 import { taColor } from './toolArt.js';
 import { vxPalette } from './vfxArt.js';
@@ -39,6 +41,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     items.push(item);
   }
   const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || '#ffd25a';
+  const finOf = (state, weapon) => taColor(fusedEl(state, weapon)) || 'onyx'; // 필살의 빛: 진화했으면 그 속성, 아니면 흑금
   const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
   const offHero = (player, x, y, inner, span, least = 0.3) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, least, 1);
@@ -56,9 +59,21 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     if (event.type !== 'castHit') return false;
     const { kind, x, y, r } = event;
     if (!near(x, y, kind === 'cut' ? event.len / 2 + 60 : r + 60)) return true;
-    const color = colorOf(state, event.weapon);
+    const color = kind === 'finish' ? finOf(state, event.weapon) : colorOf(state, event.weapon);
     const power = event.power || 1;
     switch (kind) {
+      case 'finish': { // 대장간 ★5 필살: 거대한 무기가 꽂힌다
+        push({ kind: 'nova', dur: 0.62, x, y: y - 4, r: r * 1.08, color, seed: 5 });
+        push({ kind: 'roar', dur: 0.5, x, y, r: r * 1.3, color });
+        strikes.strike(x, y, r * 1.1, color, { power, dust: 14 });
+        addTrauma(camera, 0.16);
+        const gold = vxPalette('onyx');
+        for (let i = 0; i < 16; i++) {
+          const [px, py, a] = gfShardAt(x, y, r, i, 16);
+          particles.spawn({ kind: 'spark', x: px, y: py, vx: Math.cos(a) * 420, vy: Math.sin(a) * 300 - 120, gravity: 520, size: 3, life: 0.5, color: i % 3 ? gold[3] : gold[2] });
+        }
+        break;
+      }
       case 'cut': // 첫 칼은 조용히 갈라지고, 둘째에 그 줄이 터진다
         if (event.second) {
           const cos = Math.cos(event.a);
@@ -148,6 +163,12 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   // 곧 진화할 수 있는 짝(무기 4단계부터 · 속성 2단계부터)은 모습을 미리 굽는다: 진화하는 순간 멈칫하지 않게 한 프레임에 하나씩
   function warm(state) {
     const { owned } = state.cards;
+    for (const id in owned) { // 다 벼린 무기: 떨어질 큰 그림을 미리 굽는다
+      if (forgeStar(state, id) < META.forge.max || warmed.has(`fin|${id}`)) continue;
+      warmed.add(`fin|${id}`);
+      gfWarm(id);
+      return;
+    }
     for (const id of CF_WARM) {
       const mine = fusedEl(state, id);
       if (!mine && (owned[id] || 0) < 4) continue;
@@ -210,6 +231,9 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         case 'smite':
           if (!it.n && near(it.x, it.y, it.r)) target(it.x, it.y, it.r, windup(state, it), color);
           break;
+        case 'finish':
+          if (!it.hit && near(it.x, it.y, it.r)) gfMark(ctx, it.x, it.y, it.r, clamp(1 - (it.at - state.t) / META.forge.finish.drop, 0, 1), finOf(state, it.weapon));
+          break;
         case 'comet':
           if (near(it.tx, it.ty, it.boomR)) target(it.tx, it.ty, it.boomR * 0.8, 1 - it.left / it.from, color);
           break;
@@ -266,6 +290,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         }
         case 'tide': lit(it.x - Math.cos(it.a) * 40, it.y - Math.sin(it.a) * 40, it.half * 1.3, 0.9, color, 0.16); break;
         case 'smite': lit(it.x, it.y - 20, it.r * 1.2, it.n ? 0.9 * clamp(1 - (state.t - it.at) / 0.4, 0, 1) : 0.7 * windup(state, it), color); break;
+        case 'finish': lit(it.x, it.y - 60, it.r * 1.3, it.hit ? 0.8 * clamp(1 - (state.t - it.at) / 0.5, 0, 1) : 0.5, finOf(state, it.weapon)); break;
         case 'tiger': lit(it.x, it.y - 60, 150, 0.9, color); break;
         case 'hole': lit(it.x, it.y, it.pull * 0.8, 0.85, color, 0.2); break;
         case 'arrow': if (state.t >= it.t0 && it.id % 2) lit(it.x, it.y - it.z, 60, 0.8, color, 0.14); break;
@@ -396,6 +421,9 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     const look = lookOf(state, it.weapon);
     const { t } = state;
     switch (it.kind) {
+      case 'finish': // 꽂힌 뒤는 터지는 빛 위에(drawFx)
+        if (!it.hit && near(it.x, it.y - 120, 320)) gfDrop(ctx, it.weapon, it.x, it.y, it.r, clamp(1 - (it.at - t) / META.forge.finish.drop, 0, 1), 0, META.forge.finish.stay, finOf(state, it.weapon), clock);
+        break;
       case 'cut': {
         if (!near(it.x, it.y, it.len / 2)) break;
         if (t < it.at) {
@@ -543,6 +571,11 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         if (it.rays) novaRays(it, k);
         avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed);
       }
+    }
+    if (state.tools) for (const it of state.tools.casts) if (it.kind === 'finish' && it.hit && near(it.x, it.y, 260)) {
+      const { player } = state;
+      const over = Math.abs(player.x - it.x) < it.r * 0.7 && player.y < it.y + 20 && player.y > it.y - it.r * 1.5; // 주인공을 덮으면 옅게
+      gfDrop(ctx, it.weapon, it.x, it.y, it.r, 1, Math.max(0.001, state.t - it.at), META.forge.finish.stay, finOf(state, it.weapon), clock, over ? 0.45 : 1);
     }
     if (fusedEl(state, 'flail') && state.tools) for (const it of state.tools.casts) if (it.kind === 'smite' && state.t >= it.at && near(it.x, it.y, 260)) drawStruck(it, state);
   }

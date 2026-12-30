@@ -14,10 +14,11 @@ import { TL_TAU, tlAgain, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';
+import { FIN_STEP, updateFinish } from './finisher.js';
 
 const tlNear = [];
 const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
-const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP });
+const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
 const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
 const TL_CHAR = Object.keys(CHAR_RUN);
 
@@ -57,6 +58,7 @@ export function updateTools(state, dt) {
   if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
   for (const id of TL_CHAR) if (bare(id)) CHAR_RUN[id](state, tools, owned[id], dt);
   for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
+  updateFinish(state, tools); // 대장간 ★5 필살
   const { casts } = tools;
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
 }

@@ -2,7 +2,7 @@
 // 고르는 순간 글보다 그림이 먼저 말한다: 적이 오고, 무기가 때리고, 적이 사라진다. 바탕 · 적 · 주인공은 kitStage.js. 상태는 모른다.
 import { TAU, clamp, easeInCubic, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { afChain } from './afflictArt.js';
-import { arPut } from './armoryArt.js';
+import { arGlow, arPut } from './armoryArt.js';
 import { avBeam, avChain, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avMagic, avNova, avPlunge, avPull, avRoar, avSlash, avTrail, avWave } from './armoryVfx.js';
 import { buRails } from './buildArt.js';
 import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent } from './castArt.js';
@@ -15,15 +15,15 @@ import { vxPalette } from './vfxArt.js';
 
 const asIn = (t, from, to) => clamp((t - from) / (to - from), 0, 1);
 const asAt = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
-const asBoom = (g, x, y, r, since, color = 'light', turn = 0.3, dur = 0.5) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avNova(g, 0, 0, r * 2, since / dur, color, turn)); };
-const asRoar = (g, x, y, r, since, color = 'light', dur = 0.44) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avRoar(g, 0, 0, r * 2, since / dur, color)); };
+const asBoom = (g, x, y, r, since, color = arGlow(), turn = 0.3, dur = 0.5) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avNova(g, 0, 0, r * 2, since / dur, color, turn)); };
+const asRoar = (g, x, y, r, since, color = arGlow(), dur = 0.44) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avRoar(g, 0, 0, r * 2, since / dur, color)); };
 const asFade = (g, a, draw) => { if (a <= 0.02) return; const base = g.globalAlpha; g.globalAlpha = base * Math.min(1, a); draw(); g.globalAlpha = base; };
 // 맞고 떠오른 적: at초에 맞아 높이 h까지 솟았다 사라진다
 const asToss = (foes, t, at, h) => foes.map(([x, y]) => { const k = asIn(t, at, at + 0.45); return [x, y - h * 4 * k * (1 - k), k > 0 && k < 1 ? at + 0.45 : t < at ? at + 9 : at + 0.45]; });
 // 밀려난 적: (cx, cy)에서 바깥으로 far만큼
 const asShove = (foes, t, at, cx, cy, far, gone = 0.2) => foes.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; const k = far * easeOutCubic(asIn(t, at, at + 0.22)); return [x + ((x - cx) / d) * k, y + ((y - cy) / d) * k, at + gone]; });
 // 날아가는 탄 하나
-const asShot = (g, x0, y0, x1, y1, k, u, color = 'light', id = 'bullet', tail = 1) => {
+const asShot = (g, x0, y0, x1, y1, k, u, color = arGlow(), id = 'bullet', tail = 1) => {
   if (k <= 0 || k >= 1) return;
   const a = Math.atan2(y1 - y0, x1 - x0);
   const x = lerp(x0, x1, k);
@@ -42,14 +42,14 @@ export const AS_BASE = Object.freeze({
     kaHero(g, char, time, 26, 86);
     const cut = asIn(t, 0.42, 0.52);
     const a = -0.22 + (t < 0.42 ? -1.3 - 0.4 * asIn(t, 0.12, 0.4) : lerp(-1.7, 1.5, easeOutCubic(cut)));
-    if (t > 0.46) asAt(g, 30, 68, 0.5, () => avSlash(g, 0, 0, 112, -0.22, asIn(t, 0.46, 0.9), 'light', 1));
+    if (t > 0.46) asAt(g, 30, 68, 0.5, () => avSlash(g, 0, 0, 112, -0.22, asIn(t, 0.46, 0.9), arGlow(), 1));
     asFade(g, asIn(t, 0.08, 0.2) * (1 - asIn(t, 0.6, 0.74)), () => arPut(g, 'swatter', 30 + Math.cos(a) * 25, 68 + Math.sin(a) * 25, 25, a));
   },
   coil(g, time, char) {
     const t = eaLoop(time, 2.4);
     kaBack(g);
     const beat = [0.6, 1.3, 2].map(at => clamp((t - at) / 0.42, 0, 1)).reduce((k, q) => (q > 0 && q < 1 ? q : k), 1);
-    asAt(g, 50, 66, 0.5, () => avMagic(g, 0, 0, 84, time, 'light', 1, beat));
+    asAt(g, 50, 66, 0.5, () => avMagic(g, 0, 0, 84, time, arGlow(), 1, beat));
     const come = (x, y, at) => [lerp(x, 50, 0.36 * asIn(t, 0, at)), lerp(y, 66, 0.36 * asIn(t, 0, at)), at];
     kaFoes(g, [come(8, 52, 0.62), come(94, 44, 1.32), come(86, 96, 1.34), come(16, 98, 2.02)], t, time);
     kaHero(g, char, time, 50, 78);
@@ -61,7 +61,7 @@ export const AS_BASE = Object.freeze({
     const x = lerp(24, 108, run);
     kaFoes(g, [[50, 50], [62, 66], [56, 82], [78, 56]].map(([fx, fy]) => { const k = clamp(x + 4 - fx, 0, 20); return [fx + k, fy, 0.2 + 0.8 * ((fx + 16 - 24) / 84)]; }), t, time);
     kaHero(g, char, time, 17, 90);
-    if (run > 0 && run < 1) asAt(g, x, lerp(74, 62, run), 0.5, () => avWave(g, 0, 0, -0.14, 46 + 40 * run, 78, 'light', Math.min(1, run * 6) * (1 - asIn(run, 0.8, 1)), false, time));
+    if (run > 0 && run < 1) asAt(g, x, lerp(74, 62, run), 0.5, () => avWave(g, 0, 0, -0.14, 46 + 40 * run, 78, arGlow(), Math.min(1, run * 6) * (1 - asIn(run, 0.8, 1)), false, time));
   },
   top(g, time, char) {
     const len = 2.4;
@@ -107,7 +107,7 @@ export const AS_BASE = Object.freeze({
     kaBack(g);
     const at = 0.45;
     kaFoes(g, asShove(asRing(5, 25, 50, 66, 0.4), t, at + 0.05, 50, 66, 16, 0.55), t, time);
-    asRoar(g, 50, 64, 50, t - at, 'light', 0.6);
+    asRoar(g, 50, 64, 50, t - at, arGlow(), 0.6);
     kaHero(g, char, time, 50, 82);
     const k = asIn(t, at - 0.2, at + 0.45);
     asFade(g, Math.min(1, k * 5) * (1 - asIn(k, 0.6, 1)), () => arPut(g, 'tiger', 50 + (t > at ? Math.sin(time * 80) * 0.8 : 0), 40, 19 * (0.7 + 0.4 * easeOutBack(Math.min(1, k * 2.4)))));
@@ -122,7 +122,7 @@ export const AS_BASE = Object.freeze({
     const go = asIn(t, 0.08, 0.45);
     const held = asIn(t, 0.45, pop);
     if (go > 0 && t < pop) {
-      if (held > 0) asAt(g, 68, 56, 0.5, () => avPull(g, 0, 0, 68, time, 'light', 0.95));
+      if (held > 0) asAt(g, 68, 56, 0.5, () => avPull(g, 0, 0, 68, time, arGlow(), 0.95));
       const size = held > 0 ? (held < 0.8 ? 1 + 0.3 * held : 1.24 * (1 - (held - 0.8) / 0.2) + 0.15) : go;
       arPut(g, 'bubble', lerp(24, 68, easeOutCubic(go)), lerp(74, 56, easeOutCubic(go)), 14 * size, 0.2 * Math.sin(time * 3));
     }
@@ -133,7 +133,7 @@ export const AS_BASE = Object.freeze({
     kaBack(g);
     const boom = 1;
     const walk = asIn(t, 0, boom);
-    const mine = (x, y, on) => { arPut(g, 'landmine', x, y, 9.5, 0.4, 'light', 0, 1, 0.86); asFade(g, on * (0.5 + 0.5 * Math.sin(time * 12)), () => arPut(g, 'star', x, y - 0.5, 4, 0)); };
+    const mine = (x, y, on) => { arPut(g, 'landmine', x, y, 9.5, 0.4, arGlow(), 0, 1, 0.86); asFade(g, on * (0.5 + 0.5 * Math.sin(time * 12)), () => arPut(g, 'star', x, y - 0.5, 4, 0)); };
     if (t < boom) mine(40, 74, 1);
     mine(66, 84, t > 0.4 ? 1 : 0);
     kaFoes(g, asToss([[lerp(4, 38, walk), 74], [lerp(-8, 27, walk), 62], [lerp(0, 33, walk), 90]], t, boom, 18), t, time);
@@ -154,7 +154,7 @@ export const AS_BASE = Object.freeze({
       const [px, py] = spot(k);
       const [nx, ny] = spot(k + 0.03);
       const a = Math.atan2(ny - py, nx - px);
-      avTrail(g, px, py, a, 26, 5, time, 'light', 0.95);
+      avTrail(g, px, py, a, 26, 5, time, arGlow(), 0.95);
       arPut(g, 'firefly', px, py, 8.5, a);
     });
   },
@@ -176,7 +176,7 @@ export const AS_BASE = Object.freeze({
     asFade(g, t < hit ? 0.5 * k : 0, () => { g.fillStyle = '#06080e'; g.beginPath(); g.ellipse(66, 66, 24 * k, 15 * k, 0, 0, TAU); g.fill(); });
     kaFoes(g, asToss([[54, 62], [76, 60], [66, 78]], t, hit, 14), t, time);
     kaHero(g, char, time);
-    if (t > 0.1 && t < hit) { const x = lerp(112, 66, k); const y = lerp(-34, 62, k); avTrail(g, x, y, 2.02, 62, 13, time, 'light', 1); arPut(g, 'meteor', x, y, 13, time * 8); }
+    if (t > 0.1 && t < hit) { const x = lerp(112, 66, k); const y = lerp(-34, 62, k); avTrail(g, x, y, 2.02, 62, 13, time, arGlow(), 1); arPut(g, 'meteor', x, y, 13, time * 8); }
     asBoom(g, 66, 64, 32, t - hit);
   },
   // ───────── 피오 ─────────
@@ -195,8 +195,8 @@ export const AS_BASE = Object.freeze({
     kaFoes(g, asShove([[52, 56], [60, 72], [70, 48], [78, 66], [66, 86], [88, 56]], t, at + 0.06, 20, 80, 12, 0.14), t, time);
     kaHero(g, char, time, 20 - kick * 3, 90);
     for (let i = 0; i < 9; i++) { const a = -0.2 + (i / 8 - 0.5) * 1.05; const far = 72 + (i % 3) * 9; asShot(g, 32, 70, 32 + Math.cos(a) * far, 70 + Math.sin(a) * far, asIn(t, at, at + 0.34), 5.6); }
-    hvRifle(g, 21 - kick * 3, 74, -0.2, 15, kick, 'light', 0, asIn(t, 0.06, 0.14) * (1 - asIn(t, 0.7, 0.85)));
-    if (t > at) asAt(g, 36, 70, 0.5, () => { avSlash(g, 0, 0, 66, -0.2, asIn(t, at, at + 0.24), 'light', 1); avSlash(g, 0, 0, 46, -0.2, asIn(t, at, at + 0.24), 'light', -1); });
+    hvRifle(g, 21 - kick * 3, 74, -0.2, 15, kick, arGlow(), 0, asIn(t, 0.06, 0.14) * (1 - asIn(t, 0.7, 0.85)));
+    if (t > at) asAt(g, 36, 70, 0.5, () => { avSlash(g, 0, 0, 66, -0.2, asIn(t, at, at + 0.24), arGlow(), 1); avSlash(g, 0, 0, 46, -0.2, asIn(t, at, at + 0.24), arGlow(), -1); });
   },
   snipe(g, time, char) {
     const t = eaLoop(time, 1.5);
@@ -206,9 +206,9 @@ export const AS_BASE = Object.freeze({
     const kick = t > boom ? Math.exp(-(t - boom) * 10) : 0;
     kaFoes(g, [[46, 65, boom], [65, 54, boom], [84, 44, boom], [58, 90, boom + 9], [92, 80, boom + 9]], t, time);
     kaHero(g, char, time, 18, 92);
-    if (t > 0.1 && t < boom) { avCutLine(g, 60, 52, a, 76, asIn(t, 0.1, boom), 'light'); asAt(g, 84, 38, 0.5, () => chReticle(g, 0, 0, 24, asIn(t, 0.12, boom), 'light', 1)); }
-    hvRifle(g, 19, 76, a, 19, kick, 'light', 0, asIn(t, 0.04, 0.14) * (1 - asIn(t, 1.15, 1.3)));
-    if (t > boom) avCut(g, 74, 45, a, 104, 9, asIn(t, boom, boom + 0.34), 'light');
+    if (t > 0.1 && t < boom) { avCutLine(g, 60, 52, a, 76, asIn(t, 0.1, boom), arGlow()); asAt(g, 84, 38, 0.5, () => chReticle(g, 0, 0, 24, asIn(t, 0.12, boom), arGlow(), 1)); }
+    hvRifle(g, 19, 76, a, 19, kick, arGlow(), 0, asIn(t, 0.04, 0.14) * (1 - asIn(t, 1.15, 1.3)));
+    if (t > boom) avCut(g, 74, 45, a, 104, 9, asIn(t, boom, boom + 0.34), arGlow());
   },
   pong(g, time, char) {
     const t = eaLoop(time, 1.6);
@@ -220,8 +220,8 @@ export const AS_BASE = Object.freeze({
     const i = t < 0.1 ? -1 : at.findIndex(q => t < q);
     path.slice(1).forEach(([x, y], j) => { // 지나온 줄에는 번개가 잠깐 남는다
       const since = t - at[j];
-      if (since > 0 && since < 0.3) asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: path[j][0] * 2, y: path[j][1] * 2 }, { x: x * 2, y: y * 2 }], 0.2 + since * 2.2, j + Math.floor(time * 18), vxPalette('light')[2], 0.9));
-      asBoom(g, x, y, 12, since, 'light', j, 0.3);
+      if (since > 0 && since < 0.3) asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: path[j][0] * 2, y: path[j][1] * 2 }, { x: x * 2, y: y * 2 }], 0.2 + since * 2.2, j + Math.floor(time * 18), vxPalette(arGlow())[2], 0.9));
+      asBoom(g, x, y, 12, since, arGlow(), j, 0.3);
     });
     if (i < 0) return;
     const k = asIn(t, i ? at[i - 1] : 0.1, at[i]);
@@ -229,7 +229,7 @@ export const AS_BASE = Object.freeze({
     const [x1, y1] = path[i + 1];
     const x = lerp(x0, x1, k);
     const y = lerp(y0, y1, k);
-    if (k > 0.1) asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: x0 * 2, y: y0 * 2 }, { x: x * 2, y: y * 2 }], 0.18, i + Math.floor(time * 18), vxPalette('light')[2], 0.9));
+    if (k > 0.1) asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: x0 * 2, y: y0 * 2 }, { x: x * 2, y: y * 2 }], 0.18, i + Math.floor(time * 18), vxPalette(arGlow())[2], 0.9));
     arPut(g, 'chainorb', x, y, 12, time * 15);
   },
   twin(g, time) {
@@ -237,7 +237,7 @@ export const AS_BASE = Object.freeze({
     kaBack(g);
     const foes = [[70, 32, 0.42], [88, 54, 0.46], [72, 78, 0.72], [90, 86, 0.78]];
     kaFoes(g, foes, t, time);
-    chSpiritPut(g, 'pio', `i${Math.floor(time * 2.4) % 4}`, 40, 60 + Math.sin(time * 5) * 0.6, 0.56, 'light', false, 0.95, true);
+    chSpiritPut(g, 'pio', `i${Math.floor(time * 2.4) % 4}`, 40, 60 + Math.sin(time * 5) * 0.6, 0.56, arGlow(), false, 0.95, true);
     kaHero(g, 'pio', time, 20, 92);
     for (const [x0, y0, i] of [[46, 46, 0], [46, 46, 2], [27, 76, 1], [27, 76, 3]]) { const [x, y, at] = foes[i]; asShot(g, x0, y0, x, y - 4, asIn(t, at - 0.3, at), 7); }
   },
@@ -250,7 +250,7 @@ export const AS_BASE = Object.freeze({
     kaFoes(g, [0.5, 1.3, 2.1, 2.8].map((q, i) => { const [x, y] = at(q); return [x + (i % 2 ? 3 : -3), y + 4, q + 0.3]; }), t, time);
     const pts = [];
     for (let i = 26; i >= 0; i--) { const [x, y] = at(t - i * 0.062); pts.push({ x, y }); }
-    chThread(g, pts, 4, time);
+    chThread(g, pts, 4, time, arGlow());
     const [hx, hy] = at(t);
     kaHero(g, char, time, hx, hy + 4, (t / len) * 175, Math.sin((t / len) * TAU) > 0);
   },
@@ -259,7 +259,7 @@ export const AS_BASE = Object.freeze({
     kaBack(g);
     const land = 0.42;
     const on = asIn(t, land, land + 0.14) * (1 - asIn(t, 2.1, 2.4));
-    asAt(g, 64, 62, 0.5, () => hvBed(g, 0, 0, 64, time, 'light', on));
+    asAt(g, 64, 62, 0.5, () => hvBed(g, 0, 0, 64, time, arGlow(), on));
     kaFoes(g, [[52, 56, 0.6], [77, 58, 0.95], [66, 76, 1.3], [62, 44, 1.65]], t, time);
     kaHero(g, char, time, 17, 92);
     const k = asIn(t, 0.08, land);
@@ -273,9 +273,9 @@ export const AS_BASE = Object.freeze({
     const k = asIn(t, 0.12, 0.44);
     const at = x => 0.12 + 0.32 * ((x - x0) / (x1 - x0));
     kaFoes(g, [[48, 65, at(48)], [68, 56, at(68)], [88, 45, at(88)], [58, lerp(98, 62, asIn(t, 0.2, 1.1)), 1.1], [80, lerp(12, 46, asIn(t, 0.2, 1.3)), 1.32]], t, time);
-    if (k > 0) hvCord(g, x0, y0, lerp(x0, x1, k), lerp(y0, y1, k), 1.3, vxPalette('light'), 1 - asIn(t, 1.55, 1.85));
+    if (k > 0) hvCord(g, x0, y0, lerp(x0, x1, k), lerp(y0, y1, k), 1.3, vxPalette(arGlow()), 1 - asIn(t, 1.55, 1.85));
     kaHero(g, char, time, 19, 92);
-    asShot(g, x0, y0, x1, y1, k, 14, 'light', 'needle');
+    asShot(g, x0, y0, x1, y1, k, 14, arGlow(), 'needle');
   },
   lasso(g, time, char) {
     const t = eaLoop(time, 1.6);
@@ -287,7 +287,7 @@ export const AS_BASE = Object.freeze({
     kaHero(g, char, time, 17, 93);
     const k = asIn(t, 0.06, land);
     const r = t < land ? 58 * (0.3 + 0.7 * k) : lerp(58, 22, pull);
-    if (k > 0 && t < snap + 0.12) asAt(g, 0, 0, 0.5, () => hvSnare(g, lerp(22, 62, k) * 2, (lerp(78, 60, k) - Math.sin(k * Math.PI) * 16) * 2, r, 44, 156, 'light', 0, 1 - asIn(t, snap, snap + 0.12)));
+    if (k > 0 && t < snap + 0.12) asAt(g, 0, 0, 0.5, () => hvSnare(g, lerp(22, 62, k) * 2, (lerp(78, 60, k) - Math.sin(k * Math.PI) * 16) * 2, r, 44, 156, arGlow(), 0, 1 - asIn(t, snap, snap + 0.12)));
     asBoom(g, 62, 62, 22, t - snap);
   },
   kite(g, time, char) {
@@ -300,8 +300,8 @@ export const AS_BASE = Object.freeze({
     const [x, y] = at(t);
     const [nx, ny] = at(t + 0.04);
     const a = Math.atan2(ny - y, nx - x);
-    hvCord(g, 49, 77, x, y, 0.8, vxPalette('light'), 0.7, 0.08);
-    for (let i = 2; i >= 0; i--) hvBird(g, 'falcon', x - Math.cos(a) * i * 5, y - Math.sin(a) * i * 5, 14, a, Math.cos(time * 13), 'light', 0, i ? 0.24 : 1);
+    hvCord(g, 49, 77, x, y, 0.8, vxPalette(arGlow()), 0.7, 0.08);
+    for (let i = 2; i >= 0; i--) hvBird(g, 'falcon', x - Math.cos(a) * i * 5, y - Math.sin(a) * i * 5, 14, a, Math.cos(time * 13), arGlow(), 0, i ? 0.24 : 1);
   },
   // ───────── 도담 ─────────
   turret(g, time) {
@@ -312,8 +312,8 @@ export const AS_BASE = Object.freeze({
     const on = foes.findIndex(foe => t < foe[2] + 0.05);
     const target = foes[on < 0 ? 0 : on];
     const aim = Math.atan2(target[1] - 6 - 64, target[0] - 30);
-    hvTurret(g, 30, 76, 16, aim, clamp(1 - Math.abs(t - target[2] + 0.22) / 0.1, 0, 1), 'light', 0);
-    foes.forEach(([x, y, at], i) => { asShot(g, 40, 60, x, y - 6, asIn(t, at - 0.22, at), 7.4); asBoom(g, x, y - 5, 11, t - at, 'light', i, 0.3); });
+    hvTurret(g, 30, 76, 16, aim, clamp(1 - Math.abs(t - target[2] + 0.22) / 0.1, 0, 1), arGlow(), 0);
+    foes.forEach(([x, y, at], i) => { asShot(g, 40, 60, x, y - 6, asIn(t, at - 0.22, at), 7.4); asBoom(g, x, y - 5, 11, t - at, arGlow(), i, 0.3); });
     kaHero(g, 'dodam', time, 12, 97);
   },
   totem(g, time) {
@@ -321,8 +321,8 @@ export const AS_BASE = Object.freeze({
     kaBack(g);
     const at = 0.4;
     kaFoes(g, asShove([[24, 60], [78, 52], [74, 86], [36, 42]], t, at + 0.08, 50, 68, 5, 0.14), t, time);
-    asRoar(g, 50, 70, 46, t - at, 'light', 0.56);
-    hvStatue(g, 'totem', 50, 84, 17, time, 'light', 0, { stomp: t > at ? 1 - asIn(t, at, at + 0.24) : 0, white: t > at ? 0.5 * (1 - asIn(t, at, at + 0.24)) : 0 });
+    asRoar(g, 50, 70, 46, t - at, arGlow(), 0.56);
+    hvStatue(g, 'totem', 50, 84, 17, time, arGlow(), 0, { stomp: t > at ? 1 - asIn(t, at, at + 0.24) : 0, white: t > at ? 0.5 * (1 - asIn(t, at, at + 0.24)) : 0 });
     kaHero(g, 'dodam', time, 13, 97);
   },
   scarecrow(g, time) {
@@ -331,9 +331,9 @@ export const AS_BASE = Object.freeze({
     const boom = 1.3;
     const k = easeOutCubic(asIn(t, 0, 1.1));
     kaFoes(g, asToss([[8, 44], [96, 40], [92, 92], [22, 96]].map(([x, y], i) => [lerp(x, 54 + Math.cos(i * 1.57 + 0.6) * 15, k), lerp(y, 64 + Math.sin(i * 1.57 + 0.6) * 13, k)]), t, boom, 12), t, time);
-    if (t < boom) hvStatue(g, 'knight', 54, 80, 17, time, 'light', 0, { walk: Math.sin(time * 34) * 0.2 * k, white: 0.8 * asIn(t, 1.05, boom) });
+    if (t < boom) hvStatue(g, 'knight', 54, 80, 17, time, arGlow(), 0, { walk: Math.sin(time * 34) * 0.2 * k, white: 0.8 * asIn(t, 1.05, boom) });
     asBoom(g, 54, 64, 36, t - boom);
-    if (t > boom) asAt(g, 54, 64, 0.5, () => hvShards(g, 0, 0, 76, asIn(t, boom, boom + 0.6), 17, 'light'));
+    if (t > boom) asAt(g, 54, 64, 0.5, () => hvShards(g, 0, 0, 76, asIn(t, boom, boom + 0.6), 17, arGlow()));
     kaHero(g, 'dodam', time, 13, 97);
   },
   anvil(g, time) {
@@ -345,7 +345,7 @@ export const AS_BASE = Object.freeze({
     kaFoes(g, asToss([[50, 66], [76, 64], [64, 82]], t, boom, 12), t, time);
     kaHero(g, 'dodam', time, 17, 92);
     asRoar(g, 63, 70, 34, t - boom);
-    if (k > 0 && t < boom + 0.5) hvFalling(g, 'boulder', 63, 80, 21, t < boom ? 100 * (1 - k * k) : 0, t < boom ? (1 - k) * 1.3 : 0, t < boom ? 0 : t - boom, 'light', 0, 1 - asIn(t, boom + 0.3, boom + 0.5));
+    if (k > 0 && t < boom + 0.5) hvFalling(g, 'boulder', 63, 80, 21, t < boom ? 100 * (1 - k * k) : 0, t < boom ? (1 - k) * 1.3 : 0, t < boom ? 0 : t - boom, arGlow(), 0, 1 - asIn(t, boom + 0.3, boom + 0.5));
   },
   cart(g, time) {
     const t = eaLoop(time, 1.55);
@@ -354,7 +354,7 @@ export const AS_BASE = Object.freeze({
     const x = lerp(22, 80, asIn(t, 0.08, boom));
     kaFoes(g, [[44, 70], [58, 82], [68, 74]].map(([fx, fy], i) => [Math.max(fx, x + 17 + i * 3), fy, boom + i * 0.02]), t, time);
     kaHero(g, 'dodam', time, 13, 92);
-    if (t < boom) { avTrail(g, x - 8, 76, 0, 44, 9, time, 'light', 0.8); asFade(g, asIn(t, 0.04, 0.14), () => arPut(g, 'ram', x, 76 + Math.sin(time * 40) * 0.4, 17)); }
+    if (t < boom) { avTrail(g, x - 8, 76, 0, 44, 9, time, arGlow(), 0.8); asFade(g, asIn(t, 0.04, 0.14), () => arPut(g, 'ram', x, 76 + Math.sin(time * 40) * 0.4, 17)); }
     asBoom(g, 90, 74, 30, t - boom);
   },
 });

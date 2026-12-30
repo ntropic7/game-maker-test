@@ -19,7 +19,7 @@ import { hopPose } from './gait.js';
 import { lyWave } from './toolLight.js';
 import { arPut } from './armoryArt.js';
 import { forgeLook, forgeStar } from '../core/items.js';
-import { vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
+import { VX_FORGED, vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
 
@@ -1377,7 +1377,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const sc = RX_ORB_SCALE[level - 1];
     // v0.36 위성: 띠를 두른 작은 별이 자국을 끌며 돈다(단계가 오르면 크고 길다)
     const look = forgeLook(forgeStar(state, 'orbit'));
-    const P = vxPalette('light');
+    const P = vxPalette(VX_FORGED[look]);
     const long = 0.5 + 0.09 * (level - 1);
     ctx.lineCap = 'round';
     for (const o of orbs) {
@@ -1390,7 +1390,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      arPut(ctx, 'orbit', o.x, o.y, 14.5 * sc, -0.3 + 0.2 * Math.sin(clock * 3 + o.a), 'light', look);
+      arPut(ctx, 'orbit', o.x, o.y, 14.5 * sc, -0.3 + 0.2 * Math.sin(clock * 3 + o.a), VX_FORGED[look], look);
     }
   }
 
@@ -1704,10 +1704,10 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   function paintFireflies(state) {
     const level = Math.min(5, Math.max(1, rxLevel(state, 'firefly') || 1));
     const gold = sgInfused(state);
-    const P = vxPalette(gold ? '#ffcc22' : 'light');
+    const look = forgeLook(forgeStar(state, 'firefly'));
+    const P = vxPalette(gold ? '#ffcc22' : VX_FORGED[look]);
     const len = RX_TRAIL_LEN * 1.3 * RX_FLY_TRAIL[level - 1];
     const size = 11 + RX_FLY_BODY[level - 1] * 0.28;
-    const look = forgeLook(forgeStar(state, 'firefly'));
     const pl = state.player;
     const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
     for (const [k, color2, w, alpha] of [[1, P[2], 6.4, 0.3], [0.7, P[3], 3.8, 0.7], [0.4, '#ffffff', 2, 0.95]]) {
@@ -1725,7 +1725,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     for (const shot of state.shots) {
       if (shot.from !== 'firefly') continue;
       ctx.globalAlpha = off(shot);
-      arPut(ctx, 'firefly', shot.x, shot.y, size, Math.atan2(shot.vy, shot.vx), 'light', look);
+      arPut(ctx, 'firefly', shot.x, shot.y, size, Math.atan2(shot.vy, shot.vx), VX_FORGED[look], look);
     }
     ctx.globalAlpha = 1;
   }
@@ -1770,8 +1770,8 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   }
 
   function paintBolts(state) {
-    const color = rxFusedColor(state, 'turret') || 'light';
     const look = state.draft ? forgeLook(forgeStar(state, 'turret')) : 0;
+    const color = rxFusedColor(state, 'turret') || VX_FORGED[look];
     for (const shot of state.shots) if (shot.from === 'turret') {
       vxDrawBolt(ctx, shot.x, shot.y, shot.vx, shot.vy, 5.2, color, 0.9);
       if (state.draft) arPut(ctx, 'bullet', shot.x, shot.y, 10.5, Math.atan2(shot.vy, shot.vx), color, look);

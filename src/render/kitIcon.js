@@ -7,7 +7,7 @@ import { AI_BASE, AI_EVO } from './armoryIcon.js';
 import { figDrawPerson } from './figureArt.js';
 import { hsUrl } from './heroSheet.js';
 import { taBomb, taColor, taFleck, taWhirl } from './toolArt.js';
-import { vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const KI_INK = '#1a1016';
 const KI = 64;
@@ -79,14 +79,15 @@ function kiSteam(g, spots) {
 
 const KI_DRAW = {
   ...AI_BASE, // 무기 28종(armoryIcon.js)
-  silk(g) { // 실패와 빛나는 실
-    kiShape(g, kiGrad(g, 14, 0, 42, 0, '#ffe9a0', '#ffc24a', '#c9791c'), kiBox(14, 15, 27, 34, 4));
-    kiLine(g, 'rgba(150,84,20,0.75)', 1.8, c => {
+  silk(g, look = 0) { // 실패와 빛나는 실(벼린 모습은 실의 색)
+    const P = vxPalette(VX_FORGED[look]);
+    kiShape(g, look ? kiGrad(g, 14, 0, 42, 0, P[3], P[2], P[1]) : kiGrad(g, 14, 0, 42, 0, '#ffe9a0', '#ffc24a', '#c9791c'), kiBox(14, 15, 27, 34, 4));
+    kiLine(g, look ? P[0] : 'rgba(150,84,20,0.75)', 1.8, c => {
       for (let y = 20; y < 48; y += 5) { c.moveTo(15, y + 2.4); c.lineTo(40, y - 1.6); }
     }, false);
     for (const y of [7, 47]) kiShape(g, kiGrad(g, 0, y, 0, y + 10, '#e0a060', '#8a5228'), kiBox(9, y, 37, 10, 4));
-    eaGlow(g, '#ffd25a', 52, 44, 17, 0.8);
-    kiLine(g, '#ffe08a', 4, c => {
+    eaGlow(g, look ? P[2] : '#ffd25a', 52, 44, 17, 0.8);
+    kiLine(g, look ? P[3] : '#ffe08a', 4, c => {
       c.moveTo(41, 26);
       c.bezierCurveTo(60, 24, 61, 40, 50, 43);
       c.bezierCurveTo(42, 46, 46, 58, 58, 57);

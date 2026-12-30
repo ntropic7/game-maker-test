@@ -13,7 +13,7 @@ import { createUI } from './ui/ui.js';
 import { loadProfile, saveProfile, applyRun, planRun, isUnlocked, stepOpen, selectNight, emberOptions, draftOptions, clearRefund } from './save.js';
 import { BOSSES, GAME_VERSION, SAIL, START_SHOP } from './core/config.js';
 import { stepInfo } from './core/difficulty.js';
-import { metaFor, buyTraining, unsealWeapon, forgeWeapon, buyStartItems } from './growth.js';
+import { metaFor, buyTraining, buyWeapon, buyEvo, forgeWeapon, buyStartItems } from './growth.js';
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 import { spawnMidboss } from './core/midboss.js';
 import { spawnEnemy } from './core/enemies.js';
@@ -184,14 +184,16 @@ const ui = createUI(root, {
     ui.hideCards();
   },
   // v0.20 결과 화면 소리: UI가 랭크 도장이 닿을 때 { type: 'rankReveal', grade, delay? }, 새 도전 과제 알림 때 { type: 'achievementUnlocked', count }
-  // v0.21 마을: 훈련 { type: 'train', id, level } · 해방 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
+  // v0.21 마을: 훈련 { type: 'train', id, level } · 무기 사기 { type: 'unseal', char, weapon, legend } — 소리와 함께 진동(HAPTIC)
   playCue: event => {
     playCue(audio, event, state);
     haptic(event);
   },
-  // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사기·풀기는 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
+  // ── v0.21 마을(판 밖 성장, growth.js 계약 §10.3): 사는 일은 순수 함수가 새 프로필을 돌려주고, 여기서 바꿔 끼우고 저장한다 ──
   onTrain: id => commitGrowth(buyTraining(profile, id)),
-  onUnseal: (char, id) => commitGrowth(unsealWeapon(profile, char, id)),
+  // v0.36 대장간에서 사기: 무기 · 한 판에 진화할 수 있는 수
+  onBuyWeapon: (char, id) => commitGrowth(buyWeapon(profile, char, id)),
+  onBuyEvo: () => commitGrowth(buyEvo(profile)),
   // v0.22 대장간 강화 ★(설계 §6): { ok, profile, star, cost, reason }. 소리 cue('forge')는 마을 화면이 보낸다
   onForge: (char, id) => commitGrowth(forgeWeapon(profile, char, id)),
   // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
