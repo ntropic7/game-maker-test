@@ -2,7 +2,7 @@
 // 판 밖이다: 하트가 줄지 않고 보상 · 기록 · 물결 · 보스 · 안내가 없다. 밤의 시계가 쉬는 곳은 sim.stepNight가 state.arena를 보고 가른다.
 // 무기를 바꾸면 조용한 판을 새로 만들고(sim.startArena) 선 자리와 떼만 이어받는다: 앞 무기가 남긴 것이 하나도 섞이지 않는다.
 import { ARENA, META } from './config.js';
-import { TAU, clamp } from './math.js';
+import { clamp } from './math.js';
 import { spawnEnemy } from './enemies.js';
 import { fuseInto } from './fuse.js';
 
@@ -18,7 +18,7 @@ function arenaKind(state) {
 }
 function arenaPlace(state, ring) {
   const { player, rng, world } = state;
-  const a = rng.range(0, TAU);
+  const a = rng.range(Math.PI * 0.84, Math.PI * 2.16); // 아래쪽 140도는 비운다: 고르는 판이 가려서, 거기서 터지는 한 방은 안 보인다
   const r = rng.range(ring[0], ring[1]);
   return [clamp(player.x + Math.cos(a) * r, 40, world.width - 40), clamp(player.y + Math.sin(a) * r, 40, world.height - 40)];
 }
@@ -32,14 +32,17 @@ function arenaSpawn(state, ring, at = null) {
 // 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
 export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   const { player, cards } = state;
-  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0 };
+  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
   state.t = ARENA.t;
   for (const id in cards.owned) cards.owned[id] = 0;
   cards.owned[weapon] = ARENA.level;
   if (el) fuseInto(state, weapon, el);
   state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
   if (star >= META.forge.max) state.draft.finish[weapon] = META.forge.finish.every - ARENA.finishIn; // 필살은 몇 번 휘두르면 곧 보인다
-  if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
+  // 고른 무기만 보인다: 피오의 탄환 · 다올의 실 · 도담의 망치처럼 늘 나가는 것은 쉰다(망치는 포탑의 몫이라 포탑을 들면 휘두른다)
+  if (weapon !== 'split') player.fireCd = 1e9;
+  if (state.builds && weapon !== 'turret') state.builds.hammerCd = 1e9;
+  state.arena.thread = weapon === 'silk';
   Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
   state.draft.start = false;
   if (state.practice) state.practice = { ...state.practice, phase: 'done' };
@@ -56,6 +59,15 @@ export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) 
   return state;
 }
 
+// 걸어야 나오는 무기(지뢰 · 실)는 손을 떼고 있으면 주인공이 알아서 원을 그리며 걷는다: 무기를 누르자마자 그 무기가 보인다
+export function arenaInput(state, dt, input) {
+  const { arena } = state;
+  arena.rest = input.x || input.y ? 0 : arena.rest + dt;
+  if (arena.rest < ARENA.idle || !ARENA.walkers.includes(arena.weapon)) return input;
+  const a = state.t * ARENA.turn;
+  return { x: Math.cos(a) * ARENA.stroll, y: Math.sin(a) * ARENA.stroll };
+}
+
 // 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
 export function updateArena(state) {
   const { player, cards, arena, builds, lighthouse } = state;
@@ -68,7 +80,7 @@ export function updateArena(state) {
   cards.pendingGold = 0;
   cards.goldQueue.length = 0;
   // 도담: 세우는 것을 오래 기다리지 않는다
-  if (builds) for (const kind in builds.cds) if (builds.cds[kind] > ARENA.build) builds.cds[kind] = ARENA.build;
+  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], ARENA.build[kind] ?? builds.cds[kind]);
   let alive = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;

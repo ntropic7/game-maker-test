@@ -202,7 +202,13 @@ function raiseBuild(state, kind, still = true) {
     state.stats.exp.stillBuilds += 1;
   }
   if (still && builds.built === 1 && state.tip && state.tip.text === BUILDER_STILL_TIP) state.tip.until = Math.min(state.tip.until, state.t + 1.2); // 연습 성공: 안내를 곧 내린다
-  if (near) repairBuild(state, kind, near, level);
+  // v0.36 철갑병은 고쳐 세우지 않는다: 곁에 선 헌 것이 그 자리에서 터지고 새것이 선다(제자리에 서 있으면 영영 안 터졌다)
+  const swap = near && state.draft && kind === 'scarecrow';
+  if (swap) {
+    list.splice(list.indexOf(near), 1);
+    burstScarecrow(state, near, level);
+  }
+  if (near && !swap) repairBuild(state, kind, near, level);
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;

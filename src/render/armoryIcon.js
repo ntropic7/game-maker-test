@@ -16,16 +16,31 @@ const aiIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s);
 const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, aiC(look), look); };
 
 const aiC = (look = 0) => VX_FORGED[look]; // 벼린 모습의 빛(0 그대로 · 1 은빛 · 2 흑금)
+// 빛으로만 된 무기(수호진 · 파동 · 장판)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 어두운 판을 깐다
+function aiPlate(g) {
+  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
+  dark.addColorStop(0, '#4a4783');
+  dark.addColorStop(1, '#1f1c42');
+  g.fillStyle = dark;
+  g.beginPath();
+  g.arc(32, 32, 29.5, 0, TAU);
+  g.fill();
+  g.strokeStyle = '#0e0a20';
+  g.lineWidth = 2.4;
+  g.stroke();
+}
 export const AI_BASE = Object.freeze({
   // ── 함께 쓰는 무기 ──
   swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, aiC(look), look),
   coil(g, look) {
+    aiPlate(g);
     if (look) eaGlow(g, vxPalette(aiC(look))[2], 32, 32, 30, 0.5);
-    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.31, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
+    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.29, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
   },
   spray(g, look) {
-    aiIn(g, 30, 33, 0.34, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.6, false, 0.1));
-    aiIn(g, 34, 32, 0.34, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
+    aiPlate(g);
+    aiIn(g, 30, 33, 0.3, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.7, false, 0.1));
+    aiIn(g, 32, 33, 0.3, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
   },
   top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, aiC(look), look),
   boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, aiC(look), look),
@@ -63,7 +78,10 @@ export const AI_BASE = Object.freeze({
     g.restore();
   },
   // ── 다올 ──
-  blaze: (g, look) => hvBed(g, 32, 32, 28, 0.2, aiC(look), 1, look),
+  blaze(g, look) {
+    aiPlate(g);
+    hvBed(g, 32, 32, 26, 0.2, aiC(look), 1, look);
+  },
   needle(g, look) {
     hvCord(g, 6, 58, 28, 36, 1.6, vxPalette(aiC(look)), 0.9, 0.5);
     arPut(g, 'needle', 36, 28, 28, -0.79, aiC(look), look);

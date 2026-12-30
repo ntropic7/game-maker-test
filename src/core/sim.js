@@ -42,7 +42,7 @@ import { kitLevelOf } from './kitDraft.js';
 import { setupTide, tideHud, updateTide } from './tide.js';
 import { setupSail } from './sail.js';
 import { boardPeople, castAway, updateRam } from './sailRam.js';
-import { ARENA_EXP, setupArena, updateArena } from './arena.js';
+import { ARENA_EXP, setupArena, updateArena, arenaInput } from './arena.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -114,9 +114,10 @@ export function stepNight(state, dt, input = ZERO) {
   const calm = Boolean(state.arena); // v0.36 시험장: 밤의 시계 · 안내 · 등대가 쉰다
   state.t += scaled;
   rebuildGrid(state);
+  if (calm) input = arenaInput(state, scaled, input);
   updatePlayer(state, scaled, input);
   recordTrail(state);
-  if (state.thread) updateThread(state, scaled);
+  if (state.thread && !(calm && !state.arena.thread)) updateThread(state, scaled);
   updateLine(state, scaled);
   if (state.phase === 'playing') tryJoin(state);
   boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다

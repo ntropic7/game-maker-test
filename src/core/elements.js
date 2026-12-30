@@ -15,7 +15,6 @@ import { fuseHits, setupTraits, traitFreeze, updateTraits } from './traits.js';
 
 const elNear = [];
 const elPicks = [];
-const EL_TAU = Math.PI * 2;
 
 export function setupElements() {
   return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], drop: null, ring: null, ...setupTraits() };
@@ -274,4 +273,3 @@ function elBombs(state, fx) {
   }
   list.length = write;
 }
-export const EL_ANGLE = EL_TAU / 6; // 여섯 속성을 둥글게 늘어놓을 때(도감 · 진화 연출)

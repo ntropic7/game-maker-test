@@ -2059,7 +2059,8 @@ const WEAPON_SEALS = Object.freeze({
 // v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
 // lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
 const ARENA = Object.freeze({
-  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3, finishIn: 30,
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: Object.freeze({ turret: 0.35, mine: 0.35, totem: 0.35, scarecrow: 1 }), span: 3, finishIn: 30,
+  idle: 0.6, turn: 1.1, stroll: 0.8, walkers: Object.freeze(['landmine', 'silk']), // 손을 떼고 idle초가 지나면 걷기 시작한다
   hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
   mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
 });
@@ -5836,7 +5837,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
     if (state.t - enemy.tickAt < HIT_TICK_SHOW) return true;
     // 진화한 무기의 불 · 독 · 회오리가 작은 몹을 깎는 숫자는 띄우지 않는다: 떼 전체에 숫자가 깔려 정작 때리는 것이 안 보였다
     if (cause.startsWith('el:') && !enemy.midboss && !enemy.elite && state.draft && state.draft.fused[cause.slice(3)]) return true;
-    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, cause });
+    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, part: enemy.tickSum / enemy.maxHp, cause });
     enemy.tickAt = state.t;
     enemy.tickSum = 0;
     return true;
@@ -5901,7 +5902,7 @@ function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, knockback 
     killEnemy(state, enemy, cause, amount);
     return true;
   }
-  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, cause });
+  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, part: amount / enemy.maxHp, cause });
   return false;
 }
 
@@ -10410,7 +10411,13 @@ function raiseBuild(state, kind, still = true) {
     state.stats.exp.stillBuilds += 1;
   }
   if (still && builds.built === 1 && state.tip && state.tip.text === BUILDER_STILL_TIP) state.tip.until = Math.min(state.tip.until, state.t + 1.2); // 연습 성공: 안내를 곧 내린다
-  if (near) repairBuild(state, kind, near, level);
+  // v0.36 철갑병은 고쳐 세우지 않는다: 곁에 선 헌 것이 그 자리에서 터지고 새것이 선다(제자리에 서 있으면 영영 안 터졌다)
+  const swap = near && state.draft && kind === 'scarecrow';
+  if (swap) {
+    list.splice(list.indexOf(near), 1);
+    burstScarecrow(state, near, level);
+  }
+  if (near && !swap) repairBuild(state, kind, near, level);
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
@@ -23146,7 +23153,6 @@ function updateTraits(state, fx, dt) {
 
 const elNear = [];
 const elPicks = [];
-const EL_TAU = Math.PI * 2;
 
 function setupElements() {
   return { seq: 0, cd: {}, patches: [], bombs: [], whirls: [], drop: null, ring: null, ...setupTraits() };
@@ -23405,7 +23411,6 @@ function elBombs(state, fx) {
   }
   list.length = write;
 }
-const EL_ANGLE = EL_TAU / 6; // 여섯 속성을 둥글게 늘어놓을 때(도감 · 진화 연출)
 
 // ── src/core/sailRam.js ──
 // v0.34 배로 하는 일 둘(수치 config SAIL): 뱃머리로 들이받기, 물에 뜬 사람과 섬 사람 태우기. 배의 움직임은 sail.js
@@ -23869,7 +23874,7 @@ function arenaKind(state) {
 }
 function arenaPlace(state, ring) {
   const { player, rng, world } = state;
-  const a = rng.range(0, TAU);
+  const a = rng.range(Math.PI * 0.84, Math.PI * 2.16); // 아래쪽 140도는 비운다: 고르는 판이 가려서, 거기서 터지는 한 방은 안 보인다
   const r = rng.range(ring[0], ring[1]);
   return [clamp(player.x + Math.cos(a) * r, 40, world.width - 40), clamp(player.y + Math.sin(a) * r, 40, world.height - 40)];
 }
@@ -23883,14 +23888,17 @@ function arenaSpawn(state, ring, at = null) {
 // 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
 function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   const { player, cards } = state;
-  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0 };
+  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
   state.t = ARENA.t;
   for (const id in cards.owned) cards.owned[id] = 0;
   cards.owned[weapon] = ARENA.level;
   if (el) fuseInto(state, weapon, el);
   state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
   if (star >= META.forge.max) state.draft.finish[weapon] = META.forge.finish.every - ARENA.finishIn; // 필살은 몇 번 휘두르면 곧 보인다
-  if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
+  // 고른 무기만 보인다: 피오의 탄환 · 다올의 실 · 도담의 망치처럼 늘 나가는 것은 쉰다(망치는 포탑의 몫이라 포탑을 들면 휘두른다)
+  if (weapon !== 'split') player.fireCd = 1e9;
+  if (state.builds && weapon !== 'turret') state.builds.hammerCd = 1e9;
+  state.arena.thread = weapon === 'silk';
   Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
   state.draft.start = false;
   if (state.practice) state.practice = { ...state.practice, phase: 'done' };
@@ -23907,6 +23915,15 @@ function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   return state;
 }
 
+// 걸어야 나오는 무기(지뢰 · 실)는 손을 떼고 있으면 주인공이 알아서 원을 그리며 걷는다: 무기를 누르자마자 그 무기가 보인다
+function arenaInput(state, dt, input) {
+  const { arena } = state;
+  arena.rest = input.x || input.y ? 0 : arena.rest + dt;
+  if (arena.rest < ARENA.idle || !ARENA.walkers.includes(arena.weapon)) return input;
+  const a = state.t * ARENA.turn;
+  return { x: Math.cos(a) * ARENA.stroll, y: Math.sin(a) * ARENA.stroll };
+}
+
 // 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
 function updateArena(state) {
   const { player, cards, arena, builds, lighthouse } = state;
@@ -23919,7 +23936,7 @@ function updateArena(state) {
   cards.pendingGold = 0;
   cards.goldQueue.length = 0;
   // 도담: 세우는 것을 오래 기다리지 않는다
-  if (builds) for (const kind in builds.cds) if (builds.cds[kind] > ARENA.build) builds.cds[kind] = ARENA.build;
+  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], ARENA.build[kind] ?? builds.cds[kind]);
   let alive = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -24062,9 +24079,10 @@ function stepNight(state, dt, input = ZERO) {
   const calm = Boolean(state.arena); // v0.36 시험장: 밤의 시계 · 안내 · 등대가 쉰다
   state.t += scaled;
   rebuildGrid(state);
+  if (calm) input = arenaInput(state, scaled, input);
   updatePlayer(state, scaled, input);
   recordTrail(state);
-  if (state.thread) updateThread(state, scaled);
+  if (state.thread && !(calm && !state.arena.thread)) updateThread(state, scaled);
   updateLine(state, scaled);
   if (state.phase === 'playing') tryJoin(state);
   boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다
@@ -53000,16 +53018,31 @@ const aiIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s);
 const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, aiC(look), look); };
 
 const aiC = (look = 0) => VX_FORGED[look]; // 벼린 모습의 빛(0 그대로 · 1 은빛 · 2 흑금)
+// 빛으로만 된 무기(수호진 · 파동 · 장판)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 어두운 판을 깐다
+function aiPlate(g) {
+  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
+  dark.addColorStop(0, '#4a4783');
+  dark.addColorStop(1, '#1f1c42');
+  g.fillStyle = dark;
+  g.beginPath();
+  g.arc(32, 32, 29.5, 0, TAU);
+  g.fill();
+  g.strokeStyle = '#0e0a20';
+  g.lineWidth = 2.4;
+  g.stroke();
+}
 const AI_BASE = Object.freeze({
   // ── 함께 쓰는 무기 ──
   swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, aiC(look), look),
   coil(g, look) {
+    aiPlate(g);
     if (look) eaGlow(g, vxPalette(aiC(look))[2], 32, 32, 30, 0.5);
-    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.31, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
+    for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.29, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
   },
   spray(g, look) {
-    aiIn(g, 30, 33, 0.34, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.6, false, 0.1));
-    aiIn(g, 34, 32, 0.34, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
+    aiPlate(g);
+    aiIn(g, 30, 33, 0.3, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.7, false, 0.1));
+    aiIn(g, 32, 33, 0.3, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
   },
   top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, aiC(look), look),
   boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, aiC(look), look),
@@ -53047,7 +53080,10 @@ const AI_BASE = Object.freeze({
     g.restore();
   },
   // ── 다올 ──
-  blaze: (g, look) => hvBed(g, 32, 32, 28, 0.2, aiC(look), 1, look),
+  blaze(g, look) {
+    aiPlate(g);
+    hvBed(g, 32, 32, 26, 0.2, aiC(look), 1, look);
+  },
   needle(g, look) {
     hvCord(g, 6, 58, 28, 36, 1.6, vxPalette(aiC(look)), 0.9, 0.5);
     arPut(g, 'needle', 36, 28, 28, -0.79, aiC(look), look);
@@ -63822,12 +63858,14 @@ function createKillFx({ ctx, particles, camera }) {
 // 숫자가 화면을 덮으면 그것도 어지럽다: 한 마리에 하나, 화면에 많아야 스물넷, 0.5초면 사라진다. 자리가 없으면 큰 숫자가 작은 숫자를 밀어낸다.
 // 한 방에 쓰러지는 작은 몹에는 띄우지 않는다: 쓰러진 것이 곧 답이다(떼를 칠 때마다 같은 숫자가 열 개씩 떴다).
 // 한 방은 흰색(진화한 무기는 그 속성 색), 불 · 장판처럼 스치는 피해는 0.5초마다 모아서 작고 옅게. 보스는 0.25초마다 모아서 크게.
+// 그 적 체력의 HN_LEAST에도 못 미치는 피해는 띄우지 않는다(v0.36: 뒤로 갈수록 진화 전 무기의 작은 숫자가 큰 한 방의 숫자를 가렸다).
 // 글자는 색마다 한 번 구워 두고 숫자를 이어 붙여 그린다(판에서 글자를 새로 그리지 않는다).
 
 
 
 const HN_MAX = 24;
 const HN_LIFE = 0.52;
+const HN_LEAST = 0.05;
 const HN_PX = 44; // 굽는 글자 크기
 const HN_GLYPHS = '0123456789.만';
 const HN_FONT = `900 ${HN_PX}px Afterlight, "Noto Sans KR", system-ui, sans-serif`;
@@ -63913,6 +63951,7 @@ function createHitNumbers({ ctx, camera }) {
   function handle(event, state) {
     if (!enabled) return;
     const heavy = event.elite || HN_BOSS.has(event.kind);
+    if (!heavy && event.part < HN_LEAST) return;
     if (event.type === 'enemyHit' || (event.type === 'enemyKilled' && heavy && event.amount > 0 && event.cause !== 'dissolve')) {
       add(event.id || 0, event.x, event.y - (heavy ? 66 : 30), event.amount, tint(state, event.cause), { size: heavy ? 15 : event.amount >= 200 ? 14 : event.amount >= 60 ? 12.5 : 11 });
     } else if (event.type === 'enemyTick') add(event.id || 0, event.x, event.y - 28, event.amount, tint(state, event.cause), { size: 9.5, tick: true });
@@ -83586,18 +83625,19 @@ function uiKitCodexItems(found) {
 // entries = growth.forgeWeapons(profile, char) ──
 function uiKitCharWeapons(entries) {
   const known = id => KIT_WEAPON_BY_ID[id] || ITEM_BY_ID[id];
+  const price = entry => `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>`; // 아직 안 산 무기의 대장간 값
   const big = (entry, i) => {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
     const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
-        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
+        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
   const tile = entry => {
     const def = known(entry.id);
     const shut = entry.state !== 'open';
-    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>` : uiKbStars(entry.star)}</li>`;
+    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? price(entry) : uiKbStars(entry.star)}</li>`;
   };
   const own = entries.filter(entry => entry.group !== 'shared');
   const shared = entries.filter(entry => entry.group === 'shared');

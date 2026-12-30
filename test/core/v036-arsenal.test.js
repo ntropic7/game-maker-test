@@ -195,3 +195,24 @@ test('시험장: 초당 피해가 보이고, 진화하면 늘고, 별 다섯이�
     assert.ok(fell !== null, `${id}: 12초 안에 필살이 없다`);
   }
 });
+
+test('시험장: 손을 놓고 있어도 2초(철갑병은 3초) 안에 맞히기 시작하고(걸어야 나오는 무기는 알아서 걷는다), 고른 무기만 때린다', () => {
+  // 다올의 실은 고리를 닫으면 장판이 되고, 도담의 망치는 포탑의 몫이다
+  const own = { silk: ['silk', 'blaze'], turret: ['turret', 'hammer'] };
+  for (const def of KIT_WEAPONS) {
+    for (const char of def.chars || ['pio', 'daol', 'dodam']) {
+      const state = startArena({ char, weapon: def.id });
+      const { x, y } = state.player;
+      let first = null;
+      for (let i = 0; i < 4 / STEP; i++) {
+        stepNight(state, STEP);
+        if (first === null && drainEvents(state).some(e => ['enemyHit', 'enemyKilled', 'enemyTick'].includes(e.type))) first = i * STEP;
+      }
+      const name = `${char} ${def.id}`;
+      assert.ok(first !== null && first < (def.id === 'scarecrow' ? 3 : 2), `${name}: 첫 타격 ${first}`);
+      assert.equal(Math.hypot(state.player.x - x, state.player.y - y) > 1, ARENA.walkers.includes(def.id), `${name}: 걷는다`);
+      const hit = Object.keys(state.stats.byWeapon).filter(id => state.stats.byWeapon[id].dmg > 0);
+      assert.deepEqual(hit.filter(id => !(own[def.id] || [def.id]).includes(id)), [], name);
+    }
+  }
+});

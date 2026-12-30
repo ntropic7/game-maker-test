@@ -54,7 +54,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
     if (state.t - enemy.tickAt < HIT_TICK_SHOW) return true;
     // 진화한 무기의 불 · 독 · 회오리가 작은 몹을 깎는 숫자는 띄우지 않는다: 떼 전체에 숫자가 깔려 정작 때리는 것이 안 보였다
     if (cause.startsWith('el:') && !enemy.midboss && !enemy.elite && state.draft && state.draft.fused[cause.slice(3)]) return true;
-    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, cause });
+    emit(state, 'enemyTick', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount: enemy.tickSum, part: enemy.tickSum / enemy.maxHp, cause });
     enemy.tickAt = state.t;
     enemy.tickSum = 0;
     return true;
@@ -119,7 +119,7 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
     killEnemy(state, enemy, cause, amount);
     return true;
   }
-  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, cause });
+  if (!tick) emit(state, 'enemyHit', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, amount, part: amount / enemy.maxHp, cause });
   return false;
 }
 
