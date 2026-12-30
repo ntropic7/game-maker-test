@@ -745,8 +745,8 @@ export const SHORE_MOBS = Object.freeze({
   // 내가 digAt보다 멀어지면 갯벌로 파고들어(dig, 그동안 맞지 않는다) 내 앞쪽 near 거리에서 솟는다(rise). v0.34 물이 들면 파고든 채 물이 빠지기를 기다린다
   clam: Object.freeze({ armor: 0.35, shots: 3, spread: 0.24, eliteShots: 7, open: 1.9, rest: 3.3, digAt: 330, dig: 0.9, rise: 0.7, near: Object.freeze([175, 235]), shotSpeed: 150, shotLife: 2.2 }),
   // 해파리: 물에서만 산다. 다가와 물속으로 잠겼다가 나와 가까운 물에서 떠올라 전기 고리를 터뜨린다(그래도 살아 있다). 물이 빠지면 dry초 뒤 마른다
-  // v0.34 배로 들이받으면 감전된다(sting: 배의 빠르기에 곱한다). 해파리 밭(bloom)은 잠기지 않고 떠 있기만 하는 것들이다: apart 간격으로 솟아(rise) life초 머문다
-  jelly: Object.freeze({ rest: 4.2, reach: 95, dry: 2.6, from: Object.freeze([210, 430]), lastCall: 5, sting: 0.15, bloom: Object.freeze({ apart: 168, drift: 15, rise: 1.1, life: 17 }) }),
+  // v0.34 배로 들이받으면 감전된다(sting: 배의 빠르기에 곱한다). 해파리 밭(bloom)은 잠기지 않고 떠 있기만 하는 것들이다: 내 앞길 둘레 reach 안에 apart 간격으로 솟아(rise) life초 머문다. 배로 사이를 누비는 자리다
+  jelly: Object.freeze({ rest: 4.2, reach: 95, dry: 2.6, from: Object.freeze([210, 430]), lastCall: 5, sting: 0.15, bloom: Object.freeze({ reach: 580, apart: 156, drift: 15, rise: 1.1, life: 17 }) }),
 });
 
 export const SHORE_TIMELINE = Object.freeze({ ...TIMELINE, ...SHORE_TIMES });

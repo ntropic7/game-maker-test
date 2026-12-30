@@ -885,7 +885,7 @@ export function createRenderer(canvas) {
         pushDraw(pos.y + 200, 6, villager, pos.k);
       }
     }
-    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock) : state.player;
+    const hero = dawnScene.active() ? dawnScene.hero(state.player, clock, scene.fx && scene.fx.bow(state)) : state.player;
     pushDraw(hero.y, 7, hero);
     for (const enemy of state.enemies) {
       // v0.21 막 보스는 몸·다리가 커서(v0.27 다리 끝 ±155, 배 위로 200) 가장자리에서 툭 나타나지 않게 넉넉히 본다
@@ -894,6 +894,7 @@ export function createRenderer(canvas) {
     }
     if (dawnScene.active()) {
       dawnScene.collect(pushDraw, clock);
+      if (scene.fx) scene.fx.collect(pushScene, state, true); // v0.34 배와 조개 · 항아리는 새벽에도 제자리에 있다
       return;
     }
     const boss = state.boss;
@@ -1081,18 +1082,18 @@ export function createRenderer(canvas) {
         break;
       }
       case 7: {
-        if (state && state.sail && state.sail.on && scene.fx && scene.fx.drawSail && !(state.phase === 'fallen' || state.result === 'fallen')) {
+        const down = state.phase === 'fallen' || state.result === 'fallen';
+        if (state && state.sail && state.sail.on && scene.fx && scene.fx.drawSail && !dawnScene.active()) {
           scene.fx.drawSail(state, (px, py) => {
-            // 뱃머리에 선 주인공: 서 있는 모습으로 그린다
+            // 뱃머리에 선 주인공: 서 있는 모습으로 그린다. 쓰러졌으면 배 안에 주저앉는다
             const still = Object.assign(Object.create(Object.getPrototypeOf(ref)), ref, { x: px, y: py, moving: false });
-            const alpha = ref.inv > 0 && Math.floor(clock * 18) % 2 === 0 ? 0.45 : 1;
-            if (state.experiment === 'builder') roster.drawHero(still, state, alpha, false, heroLook, sig.heroGlow(), 0);
-            else roster.drawRunner(still, state, alpha, false, (ref.guard ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, heroLook, sig.heroGlow(), 0);
+            const alpha = !down && ref.inv > 0 && Math.floor(clock * 18) % 2 === 0 ? 0.45 : 1;
+            if (state.experiment === 'builder') roster.drawHero(still, state, alpha, down, heroLook, sig.heroGlow(), 0);
+            else roster.drawRunner(still, state, alpha, down, (ref.guard && !down ? 1 : 0) + (state.experiment === 'weaver' ? 2 : 0), clock, heroLook, sig.heroGlow(), 0);
           });
           break;
         }
         const player = ref;
-        const down = state.phase === 'fallen' || state.result === 'fallen';
         const blink = !down && player.inv > 0 && Math.floor(clock * 18) % 2 === 0;
         if (state.experiment === 'builder') {
           // v0.18 도담(설치 캐릭터): 피오 대신 대장장이 도담을 그린다(같은 자리·방향·무적 깜빡임)
@@ -2470,7 +2471,7 @@ export function createRenderer(canvas) {
     scene.world.drawGround(ctx, camera);
     lap('ground');
     if (night && scene.fx) {
-      scene.fx.drawUnder(state); // 그 마을의 땅 위(인물 아래)
+      scene.fx.drawUnder(state, dawnScene.active()); // 그 마을의 땅 위(인물 아래)
       lap('water');
     }
     particles.draw(ctx, 'under');

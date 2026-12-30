@@ -43,10 +43,10 @@ export const SHORE_BEATS = Object.freeze({
   waves: table([
     Object.freeze({ at: 70, kind: 'school', packs: 3, each: 10, dur: 10 }),
     Object.freeze({ at: 109, kind: 'march', lanes: 5, dur: 11 }),
-    Object.freeze({ at: 148, kind: 'bloom', count: 9, dur: 18 }),
+    Object.freeze({ at: 148, kind: 'bloom', count: 16, dur: 18 }),
     Object.freeze({ at: 314, kind: 'school', packs: 4, each: 12, dur: 12 }),
     Object.freeze({ at: 347, kind: 'march', lanes: 7, dur: 12 }),
-    Object.freeze({ at: 464, kind: 'storm', packs: 3, each: 12, count: 9, dur: 16 }),
+    Object.freeze({ at: 464, kind: 'storm', packs: 3, each: 12, count: 14, dur: 16 }),
     Object.freeze({ at: 508, kind: 'march', lanes: 7, dur: 12 }),
   ]),
   waveWarning: 5,

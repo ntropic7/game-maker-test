@@ -19,6 +19,7 @@ const DW_SPOT = Object.freeze({ hero: Object.freeze([-21, 128]), nuri: Object.fr
 const DW_SHOT = Object.freeze({ near: 2.5, far: 1.12, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.8, 6]), heroAt: 0.76 }); // near = 가장 많이 당기는 배율, heroAt = 주인공이 서는 화면 높이(위 1/3은 해돋이가 덮는다)
 const DW_TOWER = 140; // 등대 밑동에서 등실 지붕 처마까지(판 단위): "클리어" 글자 바로 아래에 불 켜진 등실이 보이게
 const DW_CROWD = 128; // 주인공 발에서 뒷줄 머리 꼭대기까지(판 단위). 해돋이 띠가 머리를 자르지 않게 이만큼 비워 둔다
+const DW_ASHORE = 0.55; // 배에서 섬으로 뛰어내리는 초
 const DW_CONFETTI = Object.freeze(['#ffd257', '#ff9ab4', '#7fe3cf', '#fff6dc', '#b9a0f0']);
 const DW_SLIDE = 0.9; // 해돋이 띠가 내려오는 초
 const DW_WORD = 1.35; // "클리어"가 찍히는 때(초)
@@ -406,13 +407,15 @@ export function createDawnScene(roadAt) {
       if (teaserAt < 0) teaserAt = clock;
     },
     // 주인공은 모임 맨 앞으로 걸어 나와 함께 뛴다(판의 자리는 그대로 두고 그리는 자리만 옮긴다)
-    hero(player, clock) {
+    // bow = v0.34 갯마을에서 배에 탄 채 새벽을 맞았으면 뱃머리에 선 자리. 배는 물가에 두고 섬으로 폴짝 뛰어내린다
+    hero(player, clock, bow = null) {
       const t = clock - startAt;
       const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
       const x = lh.x + DW_SPOT.hero[0];
-      Object.assign(lead, player, { x: lerp(player.x, x, k), moving: k > 0 && k < 1, facing: player.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
-      lead.y = lerp(player.y, lh.y + DW_SPOT.hero[1], k);
-      lead.hop = k < 1 ? undefined : dwHop(clock, 0); // 몸만 뜬다(그림자는 땅에)
+      const from = bow || player;
+      Object.assign(lead, player, { x: lerp(from.x, x, k), moving: k > 0 && k < 1, facing: from.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
+      lead.y = lerp(from.y, lh.y + DW_SPOT.hero[1], k);
+      lead.hop = k >= 1 ? dwHop(clock, 0) : bow && t < DW_ASHORE ? clamp(t / DW_ASHORE, 0, 1) : undefined; // 몸만 뜬다(그림자는 땅에)
       lead.cheer = k >= 1; // 무기를 번쩍 든다
       return lead;
     },

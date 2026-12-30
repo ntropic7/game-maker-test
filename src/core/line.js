@@ -62,7 +62,7 @@ export function lineSlots(state, count, spacing = LINE.spacing) {
 
 export function updateLine(state, dt) {
   if (atSea(state)) { // v0.34 갯마을: 배에 탄 동안은 자리에 앉아 있다
-    seatLine(state);
+    seatLine(state, dt);
     return;
   }
   const slots = lineSlots(state, state.line.length);

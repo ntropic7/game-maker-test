@@ -107,7 +107,7 @@ export function startShoreWave(state, wave) {
   if (kind === 'march') return { ...march(state, wave.lanes || 5), kind };
   let count = 0;
   if (kind === 'school' || kind === 'storm') count += schoolWave(state, wave.packs || 3, wave.each || 10);
-  if (kind === 'bloom' || kind === 'storm') count += bloom(state, wave.count || 9);
+  if (kind === 'bloom' || kind === 'storm') count += bloom(state, wave.count || 14);
   // 밀물에 섬에 올라가 있으면 섬에서도 구멍이 열린다: 날치는 뭍에 못 오르므로 섬이 쉬는 자리가 되지 않게
   if (!atSea(state)) {
     const size = SHORE_MOBS.hole.size[packAct(state)];
@@ -138,13 +138,13 @@ function schoolWave(state, packs, each) {
 // 해파리 밭: 내가 갈 쪽 둘레에 apart 간격으로 솟는다. 발밑에는 솟지 않는다
 function bloom(state, count) {
   const { player, rng, world } = state;
-  const { apart, rise, life } = SHORE_MOBS.jelly.bloom;
+  const { reach, apart, rise, life } = SHORE_MOBS.jelly.bloom;
   const cx = clamp(player.x + player.vx * 0.9, 120, world.width - 120);
   const cy = clamp(player.y + player.vy * 0.9, 140, world.height - 140);
   const spots = [];
-  for (let tries = 0; tries < 160 && spots.length < count; tries++) {
+  for (let tries = 0; tries < 220 && spots.length < count; tries++) {
     const a = rng.range(0, TAU);
-    const r = Math.sqrt(rng.range(0.05, 1)) * 430;
+    const r = Math.sqrt(rng.range(0.04, 1)) * reach;
     const x = cx + Math.cos(a) * r;
     const y = cy + Math.sin(a) * r;
     if (x < 50 || y < 70 || x > world.width - 50 || y > world.height - 50 || tideHeight(x, y) > 0.8) continue;

@@ -3,7 +3,7 @@
 //   배는 미끄러진다. 빠르게 몰면 뱃머리로 벌레를 들이받는다(sailRam.js). 줄에 선 사람은 모두 배에 앉는다: 여섯이 넘으면 배가 뒤에 하나 더 달린다.
 //   등대 섬 물가에 배를 대면 탄 사람이 등대로 뛰어내린다(homeEdge). 배에 탄 동안은 꼬리를 물려도 물살에도 사람을 놓치지 않는다.
 // 상태: state.sail = { on, at(오르내린 때), dir(-1 | 1), v(빠르기), surf(물마루를 탄 몫), combo · comboAt(이어서 들이받아 잡은 수 · 마지막으로 잡은 때), moor: { x, y, dir } | null(세워 둔 배), from: { x, y } | null(배가 미끄러져 온 자리), hailAt }
-//   배가 없는 밤에는 state.sail이 없다. 사람: villager.aboard(앉았다) · hopK(배로 뛰는 중 0~1) · seatAt
+//   배가 없는 밤에는 state.sail이 없다. 사람: villager.aboard(앉았다) · hopK(배로 뛰는 중 0~1) · hopT(뛰기 시작한 뒤 초. 없으면 이제 뛴다)
 // player.js · line.js · enemies.js · lighthouse.js가 부르므로 이 파일은 그 넷을 import하지 않는다(순환 금지)
 import { GIFTS, SAIL } from './config.js';
 import { clamp, damp } from './math.js';
@@ -38,7 +38,7 @@ function climbAboard(state, sail, player) {
   sail.at = state.t;
   sail.from = sail.moor && Math.hypot(sail.moor.x - player.x, sail.moor.y - player.y) < SAIL_NEAR ? { x: sail.moor.x, y: sail.moor.y } : null;
   sail.moor = null;
-  for (const villager of state.line) villager.seatAt = undefined;
+  for (const villager of state.line) villager.hopT = undefined;
   emit(state, 'boatHop', { x: player.x, y: player.y });
 }
 function stepAshore(state, sail, player) {
@@ -50,7 +50,7 @@ function stepAshore(state, sail, player) {
   player.vy *= 0.45;
   state.trail = [{ x: player.x, y: player.y }];
   for (const villager of state.line) {
-    villager.seatAt = undefined;
+    villager.hopT = undefined;
     villager.aboard = false;
     villager.joining = true;
   }
@@ -119,8 +119,9 @@ export function sailHulls(state) {
   return hulls;
 }
 
-// 줄에 선 사람을 배에 앉힌다. 막 탄 사람은 서 있던 자리에서 뛰어온다(멀수록 오래)
-export function seatLine(state) {
+// 줄에 선 사람을 배에 앉힌다. 막 탄 사람은 서 있던 자리에서 뛰어온다(멀수록 오래).
+// 뛰는 시간은 판의 시계(state.t)가 아니라 dt로 센다: 새벽이 오면 판의 시계가 멈춰 뛰던 사람이 공중에 매달렸다
+export function seatLine(state, dt) {
   const { line } = state;
   const hulls = sailHulls(state);
   line.forEach((villager, i) => {
@@ -128,14 +129,14 @@ export function seatLine(state) {
     const [sx, sy] = SAIL_SEATS[i % SAIL.seats];
     const x = hull.x + sx * hull.dir;
     const y = hull.y + sy;
-    if (villager.seatAt === undefined || villager.joining) {
-      villager.seatAt = state.t;
+    if (villager.hopT === undefined || villager.joining) {
+      villager.hopT = 0;
       villager.joining = false;
       villager.seatX = villager.x;
       villager.seatY = villager.y;
       villager.hopFor = 0.36 + Math.min(0.5, Math.hypot(x - villager.x, y - villager.y) / 420);
-    }
-    const k = clamp((state.t - villager.seatAt) / villager.hopFor, 0, 1);
+    } else villager.hopT += dt;
+    const k = clamp(villager.hopT / villager.hopFor, 0, 1);
     const e = sailEase(k);
     villager.x = villager.seatX + (x - villager.seatX) * e;
     villager.y = villager.seatY + (y - villager.seatY) * e;
