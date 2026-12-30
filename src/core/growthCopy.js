@@ -87,7 +87,7 @@ export const GROWTH_COPY = gcFreeze({
     // 별마다 바뀌는 것(META.forge). more = ★3에 늘어나는 것, 무기마다 다르다
     stars: { hit: '공격력 +{n}%', size: '크기 +{n}%', pace: '공격 속도 +{n}%', finish: '필살기: 적 {n}마리마다 거대한 {weapon} 투하' },
     looks: { 3: '은빛', 5: '흑금' },
-    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
+    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
     more: {
       swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
       firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
@@ -103,6 +103,8 @@ export const GROWTH_COPY = gcFreeze({
     full: '이번 판 진화를 다 썼습니다. 대장간에서 늘릴 수 있습니다',
     left: '진화 {used}/{max}',
   },
+  // v0.36 시험장: 무기와 진화를 바로 바꿔 들고 휘둘러 본다
+  arena: { name: '시험장', aria: '시험장, 무기와 진화를 바로 써 보기', leave: '나가기', dps: '초당 피해', weapons: '무기 묶음', elements: '속성', plain: '진화 전' },
   shop: { confirmTrain: '한 번 더 누르기', confirmUnseal: '한 번 더 누르기', short: '엽전 부족', max: '최대', level: '{n}단계' },
   // 무기 상자(보스 · 대장이 떨군다). 등대로 가져가면 그 판부터 쓴다
   seal: {

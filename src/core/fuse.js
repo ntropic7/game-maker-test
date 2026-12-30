@@ -96,19 +96,25 @@ export function skipFuse(state) {
   state.draft.skip = true;
 }
 
-export function applyFuse(state, weapon, el) {
-  const { cards, draft, player } = state;
-  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
-  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+// 진화한 무기로 바꾸기만 한다(짝 · 연출 · 사건 없이). 시험장(arena.js)은 이것만 쓴다
+export function fuseInto(state, weapon, el) {
+  const { cards, draft } = state;
   const at = Math.round(state.t * 10) / 10;
   draft.fused[weapon] = { el, t: at, plus: 0 };
   draft.fusions.push({ weapon, el, t: at });
-  draft.want = false;
-  draft.readyAt = null;
   // 진화한 모습의 움직임(kit.js KIT_EVOLVED). 도구 열 가지와 등불 · 운석은 fusedEl을 보고 스스로 바뀐다
   const { form } = KIT_EVOLVED[weapon];
   if (form === 'a') cards.evolved[weapon] = true;
   else if (form === 'b') cards.evolvedB[weapon] = true;
+  return at;
+}
+export function applyFuse(state, weapon, el) {
+  const { cards, draft, player } = state;
+  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
+  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+  draft.want = false;
+  draft.readyAt = null;
+  const at = fuseInto(state, weapon, el);
   state.stats.evolutions.push({ id: weapon, card: `fuse:${weapon}:${el}`, t: at, via: 'fuse', el });
   draft.fusing = { weapon, el, x: player.x, y: player.y, t0: state.t, blastAt: state.t + 0.04, done: false };
   state.hitStop = Math.max(state.hitStop, FUSE_SPEC.stop);

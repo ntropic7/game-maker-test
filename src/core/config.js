@@ -1576,3 +1576,11 @@ export const WEAPON_SEALS = Object.freeze({
     ]),
   }),
 });
+
+// v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
+// lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
+export const ARENA = Object.freeze({
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3,
+  hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
+  mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
+});

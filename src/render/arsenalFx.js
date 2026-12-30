@@ -20,7 +20,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { starSprite } from './golden.js';
 import { rxFlameSprite, rxFusedColor, rxPutFlame, rxSnowSprite } from './rosterFx.js';
-import { VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
+import { VX_FORGED, VX_BOOM_FIT, vxBand, vxBoom, vxBoomFrames, vxDrawBolt, vxLightning, vxPalette } from './vfxArt.js';
 import { kiCanvas } from './kitIcon.js';
 import { arPut } from './armoryArt.js';
 import { avNova, avTrail } from './armoryVfx.js';

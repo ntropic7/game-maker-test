@@ -83,7 +83,7 @@ function uiForgeTile(entry, fresh) {
   const label = uiSentences([name, state === 'open' ? `별 ${star}개` : secret ? F.where.legend : `${F.unseal} ${uiForgeMoney(entry.cost)}`, state === 'open' && entry.canForge ? `${F.up} ${uiForgeMoney(entry.forgeCost)}` : '', state === 'sale' && !entry.canBuy ? GROWTH_COPY.shop.short : '']);
   const foot = state === 'open' ? uiStarRow(star, fresh === id ? star : 0)
     : secret ? `<span class="fw-lock">${uiEsc(F.where.legend)}</span>`
-      : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${entry.full ? `<s>${uiCount(entry.full)}</s>` : ''}${uiForgeCoin(entry.cost)}</span>`;
+      : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${uiForgeCoin(entry.cost)}</span>`; // 반값은 딱지로 알린다(깎기 전 값은 큰 창에)
   return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
       <button class="fw-card" id="fw-open-${id}" type="button" ${secret ? 'aria-disabled="true"' : `data-look-weapon="${id}"`} aria-label="${uiEsc(label)}">
         <span class="fw-ic look-${state === 'open' ? forgeLook(star) : 0}" aria-hidden="true">${uiForgeIcon(id, state === 'open' ? forgeLook(star) : 0)}</span>

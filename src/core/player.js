@@ -35,7 +35,7 @@ export function updatePlayer(state, dt, input) {
 
 export function hurtPlayer(state, cause) {
   const player = state.player;
-  if (player.inv > 0 || state.phase !== 'playing') return false;
+  if (player.inv > 0 || state.phase !== 'playing' || state.arena) return false; // 시험장에서는 다치지 않는다
   // 스침 불꽃: 열기 25 이상이면 하트 대신 열기가 흩어진다(방패)
   if (heatShield(state)) {
     player.inv = PLAYER.invulnerable;

@@ -42,6 +42,7 @@ import { kitLevelOf } from './kitDraft.js';
 import { setupTide, tideHud, updateTide } from './tide.js';
 import { setupSail } from './sail.js';
 import { boardPeople, castAway, updateRam } from './sailRam.js';
+import { ARENA_EXP, setupArena, updateArena } from './arena.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -62,6 +63,11 @@ export function startNight(options = {}) {
   if (options.meta) applyMeta(state, options.meta);
   if (options.startItems) applyStartItems(state, options.startItems); // v0.32 엽전으로 산 시작 아이템
   return state;
+}
+
+// v0.36 시험장(arena.js): 조용한 과수원 밤에 고른 무기 하나만 들고 선다. meta = 그 캐릭터가 키운 힘(growth.metaFor), prev = 방금까지 돌던 시험장
+export function startArena({ char = 'pio', weapon = 'swatter', el = null, star = 0, seed = 7, meta = null } = {}, prev = null) {
+  return setupArena(startNight({ seed, firstNight: false, experiment: ARENA_EXP[char], draft: { open: null }, meta }), { weapon, el, star }, prev);
 }
 
 function rebuildGrid(state) {
@@ -105,6 +111,7 @@ export function stepNight(state, dt, input = ZERO) {
     return;
   }
   const scaled = dt * state.timeScale;
+  const calm = Boolean(state.arena); // v0.36 시험장: 밤의 시계 · 안내 · 등대가 쉰다
   state.t += scaled;
   rebuildGrid(state);
   updatePlayer(state, scaled, input);
@@ -114,12 +121,14 @@ export function stepNight(state, dt, input = ZERO) {
   if (state.phase === 'playing') tryJoin(state);
   boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다
   updateLost(state, scaled);
-  updateDirector(state, scaled);
-  updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
-  updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
-  updateNightEvent(state, scaled);
-  updateTutorial(state, scaled);
-  updateFirstNightTips(state);
+  if (!calm) {
+    updateDirector(state, scaled);
+    updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
+    updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
+    updateNightEvent(state, scaled);
+    updateTutorial(state, scaled);
+    updateFirstNightTips(state);
+  }
   updateEnemies(state, scaled);
   updateRam(state); // v0.34 뱃머리로 들이받기
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
@@ -139,19 +148,22 @@ export function stepNight(state, dt, input = ZERO) {
   updateCannon(state, scaled);
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
-  updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
-  updateRaid(state); // v0.31 등대 습격(2단계부터)
-  if (state.experiment === 'graze') updateHeat(state, scaled, input);
-  if (state.experiment) updatePractice(state);
-  updateLighthouse(state, scaled);
-  updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  if (!calm) {
+    updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
+    updateRaid(state); // v0.31 등대 습격(2단계부터)
+    if (state.experiment === 'graze') updateHeat(state, scaled, input);
+    if (state.experiment) updatePractice(state);
+    updateLighthouse(state, scaled);
+    updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  }
   updatePickups(state, scaled); // v0.19 빛 방울·상자·등롱
   updateFlares(state); // v0.26 등대 불길: 끝난 끌기 정리(flareEnd)
   settleEnemyDeaths(state); // v0.19 처치 뒤처리(사과 갈라짐·부엉이 주민 되찾기·우두머리 상자)와 중간 보스 거울(state.midboss)
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
-  updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
+  if (calm) updateArena(state);
+  else updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
 

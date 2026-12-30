@@ -91,7 +91,7 @@ const GROWTH_COPY = gcFreeze({
     // 별마다 바뀌는 것(META.forge). more = ★3에 늘어나는 것, 무기마다 다르다
     stars: { hit: '공격력 +{n}%', size: '크기 +{n}%', pace: '공격 속도 +{n}%', finish: '필살기: 적 {n}마리마다 거대한 {weapon} 투하' },
     looks: { 3: '은빛', 5: '흑금' },
-    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
+    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
     more: {
       swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
       firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
@@ -107,6 +107,8 @@ const GROWTH_COPY = gcFreeze({
     full: '이번 판 진화를 다 썼습니다. 대장간에서 늘릴 수 있습니다',
     left: '진화 {used}/{max}',
   },
+  // v0.36 시험장: 무기와 진화를 바로 바꿔 들고 휘둘러 본다
+  arena: { name: '시험장', aria: '시험장, 무기와 진화를 바로 써 보기', leave: '나가기', dps: '초당 피해', weapons: '무기 묶음', elements: '속성', plain: '진화 전' },
   shop: { confirmTrain: '한 번 더 누르기', confirmUnseal: '한 번 더 누르기', short: '엽전 부족', max: '최대', level: '{n}단계' },
   // 무기 상자(보스 · 대장이 떨군다). 등대로 가져가면 그 판부터 쓴다
   seal: {
@@ -2054,6 +2056,14 @@ const WEAPON_SEALS = Object.freeze({
   }),
 });
 
+// v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
+// lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
+const ARENA = Object.freeze({
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, span: 3,
+  hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
+  mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
+});
+
 // ── src/core/rng.js ──
 // 시드 고정 난수(mulberry32). 같은 시드와 같은 입력이면 같은 판이 재현되어 테스트·버그 재현이 가능하다.
 function createRng(seed = 1) {
@@ -3531,6 +3541,7 @@ function levelThresholds(state) {
 // 빛(경험치) 더하기와 레벨업. 등대·빛 방울·빛실 고리·떼기가 함께 쓴다(lighthouse.js에서 옮김: 순환 import 방지).
 function addLight(state, amount, source, n = 0) {
   if (amount <= 0) return;
+  if (state.arena) return; // v0.36 시험장에서는 레벨이 오르지 않는다
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
   if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
@@ -9944,7 +9955,7 @@ function updatePlayer(state, dt, input) {
 
 function hurtPlayer(state, cause) {
   const player = state.player;
-  if (player.inv > 0 || state.phase !== 'playing') return false;
+  if (player.inv > 0 || state.phase !== 'playing' || state.arena) return false; // 시험장에서는 다치지 않는다
   // 스침 불꽃: 열기 25 이상이면 하트 대신 열기가 흩어진다(방패)
   if (heatShield(state)) {
     player.inv = PLAYER.invulnerable;
@@ -15172,19 +15183,25 @@ function skipFuse(state) {
   state.draft.skip = true;
 }
 
-function applyFuse(state, weapon, el) {
-  const { cards, draft, player } = state;
-  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
-  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+// 진화한 무기로 바꾸기만 한다(짝 · 연출 · 사건 없이). 시험장(arena.js)은 이것만 쓴다
+function fuseInto(state, weapon, el) {
+  const { cards, draft } = state;
   const at = Math.round(state.t * 10) / 10;
   draft.fused[weapon] = { el, t: at, plus: 0 };
   draft.fusions.push({ weapon, el, t: at });
-  draft.want = false;
-  draft.readyAt = null;
   // 진화한 모습의 움직임(kit.js KIT_EVOLVED). 도구 열 가지와 등불 · 운석은 fusedEl을 보고 스스로 바뀐다
   const { form } = KIT_EVOLVED[weapon];
   if (form === 'a') cards.evolved[weapon] = true;
   else if (form === 'b') cards.evolvedB[weapon] = true;
+  return at;
+}
+function applyFuse(state, weapon, el) {
+  const { cards, draft, player } = state;
+  if (!fusePairs(state).some(pair => pair.weapon === weapon && pair.el === el)) return false;
+  cards.owned[el] = 0; // 속성은 무기 안으로 들어가고 칸이 빈다
+  draft.want = false;
+  draft.readyAt = null;
+  const at = fuseInto(state, weapon, el);
   state.stats.evolutions.push({ id: weapon, card: `fuse:${weapon}:${el}`, t: at, via: 'fuse', el });
   draft.fusing = { weapon, el, x: player.x, y: player.y, t0: state.t, blastAt: state.t + 0.04, done: false };
   state.hitStop = Math.max(state.hitStop, FUSE_SPEC.stop);
@@ -23772,8 +23789,105 @@ function tideHud(state) {
   return { phase: tide.phase, left: Number.isFinite(tide.dur) ? Math.max(0, tide.dur - tide.t) : null, k: Number.isFinite(tide.dur) ? clamp(tide.t / tide.dur, 0, 1) : 0, n: tide.n, wet: wetAt(state, state.player.x, state.player.y), pearls: state.stats.tide.pearls };
 }
 
+// ── src/core/arena.js ──
+// v0.36 시험장(오너 테스트 #13 "같은게임같은행위 반복하는거같아서"): 무기 · 진화 · 강화를 누르는 즉시 바꿔 들고 떼를 상대로 휘둘러 본다.
+// 판 밖이다: 하트가 줄지 않고 보상 · 기록 · 물결 · 보스 · 안내가 없다. 밤의 시계가 쉬는 곳은 sim.stepNight가 state.arena를 보고 가른다.
+// 무기를 바꾸면 조용한 판을 새로 만들고(sim.startArena) 선 자리와 떼만 이어받는다: 앞 무기가 남긴 것이 하나도 섞이지 않는다.
+
+
+
+
+
+const ARENA_EXP = Object.freeze({ pio: null, daol: 'weaver', dodam: 'builder' });
+
+function arenaKind(state) {
+  let roll = state.rng.range(0, 1);
+  for (const [kind, share] of ARENA.mix) {
+    roll -= share;
+    if (roll < 0) return kind;
+  }
+  return ARENA.mix[0][0];
+}
+function arenaPlace(state, ring) {
+  const { player, rng, world } = state;
+  const a = rng.range(0, TAU);
+  const r = rng.range(ring[0], ring[1]);
+  return [clamp(player.x + Math.cos(a) * r, 40, world.width - 40), clamp(player.y + Math.sin(a) * r, 40, world.height - 40)];
+}
+function arenaSpawn(state, ring, at = null) {
+  const kind = at ? at.kind : arenaKind(state);
+  const [x, y] = at ? [at.x, at.y] : arenaPlace(state, ring);
+  const hp = ARENA.hp[kind];
+  return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, cooldown: 1e9 }); // 덮치지도 내려찍지도 않는다: 걸어오기만 한다
+}
+
+// 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
+function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
+  const { player, cards } = state;
+  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0 };
+  state.t = ARENA.t;
+  for (const id in cards.owned) cards.owned[id] = 0;
+  cards.owned[weapon] = ARENA.level;
+  if (el) fuseInto(state, weapon, el);
+  state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
+  if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
+  Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
+  state.draft.start = false;
+  if (state.practice) state.practice = { ...state.practice, phase: 'done' };
+  const from = prev ? prev.player : ARENA;
+  player.x = from.x;
+  player.y = from.y;
+  player.facing = prev ? prev.player.facing : 1;
+  state.trail = [{ x: player.x, y: player.y }];
+  state.enemies.length = 0;
+  const live = prev ? prev.enemies.filter(enemy => !enemy.dead) : [];
+  for (const enemy of live) arenaSpawn(state, null, enemy);
+  for (let i = live.length; i < ARENA.mobs; i++) arenaSpawn(state, prev ? ARENA.far : ARENA.near);
+  state.events.length = 0;
+  return state;
+}
+
+// 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
+function updateArena(state) {
+  const { player, cards, arena, builds, lighthouse } = state;
+  player.hearts = player.maxHearts;
+  lighthouse.hp = lighthouse.maxHp;
+  state.enemyShots.length = 0;
+  state.pickups.length = 0;
+  state.light = 0;
+  cards.pendingLevels = 0;
+  cards.pendingGold = 0;
+  cards.goldQueue.length = 0;
+  // 도담: 세우는 것을 오래 기다리지 않는다
+  if (builds) for (const kind in builds.cds) if (builds.cds[kind] > ARENA.build) builds.cds[kind] = ARENA.build;
+  let alive = 0;
+  for (const enemy of state.enemies) {
+    if (enemy.dead) continue;
+    alive++;
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
+    const d = Math.hypot(dx, dy);
+    if (d > ARENA.lost) [enemy.x, enemy.y] = arenaPlace(state, ARENA.far); // 멀리 두고 온 것은 앞으로 데려온다
+    else if (d < ARENA.room && d > 0) { // 다치지 않으니 떼가 몸 위에 쌓인다: 주인공이 보이게 한 걸음 비켜 선다
+      const out = Math.min(ARENA.room - d, 2.4);
+      enemy.x += (dx / d) * out;
+      enemy.y += (dy / d) * out;
+    }
+  }
+  for (; alive < ARENA.mobs; alive++) arenaSpawn(state, ARENA.far);
+  if (state.t < arena.markAt) return;
+  arena.markAt = state.t + 0.25;
+  let sum = 0;
+  for (const id in state.stats.byWeapon) sum += state.stats.byWeapon[id].dmg;
+  arena.marks.push([state.t, sum]);
+  if (arena.marks.length > ARENA.span * 4 + 1) arena.marks.shift();
+  const [t0, s0] = arena.marks[0];
+  arena.dps = state.t - t0 >= 0.9 ? (sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
+}
+
 // ── src/core/sim.js ──
 // 한 판의 진행(step)과 외부 공개 API. 화면·소리·UI·테스트·봇은 이 모듈만 통해 게임을 움직인다.
+
 
 
 
@@ -23839,6 +23953,11 @@ function startNight(options = {}) {
   return state;
 }
 
+// v0.36 시험장(arena.js): 조용한 과수원 밤에 고른 무기 하나만 들고 선다. meta = 그 캐릭터가 키운 힘(growth.metaFor), prev = 방금까지 돌던 시험장
+function startArena({ char = 'pio', weapon = 'swatter', el = null, star = 0, seed = 7, meta = null } = {}, prev = null) {
+  return setupArena(startNight({ seed, firstNight: false, experiment: ARENA_EXP[char], draft: { open: null }, meta }), { weapon, el, star }, prev);
+}
+
 function rebuildGrid(state) {
   state.grid.clear();
   for (const enemy of state.enemies) {
@@ -23880,6 +23999,7 @@ function stepNight(state, dt, input = ZERO) {
     return;
   }
   const scaled = dt * state.timeScale;
+  const calm = Boolean(state.arena); // v0.36 시험장: 밤의 시계 · 안내 · 등대가 쉰다
   state.t += scaled;
   rebuildGrid(state);
   updatePlayer(state, scaled, input);
@@ -23889,12 +24009,14 @@ function stepNight(state, dt, input = ZERO) {
   if (state.phase === 'playing') tryJoin(state);
   boardPeople(state); // v0.34 물에 뜬 사람과 섬 사람이 배에 오른다
   updateLost(state, scaled);
-  updateDirector(state, scaled);
-  updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
-  updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
-  updateNightEvent(state, scaled);
-  updateTutorial(state, scaled);
-  updateFirstNightTips(state);
+  if (!calm) {
+    updateDirector(state, scaled);
+    updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
+    updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
+    updateNightEvent(state, scaled);
+    updateTutorial(state, scaled);
+    updateFirstNightTips(state);
+  }
   updateEnemies(state, scaled);
   updateRam(state); // v0.34 뱃머리로 들이받기
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
@@ -23914,19 +24036,22 @@ function stepNight(state, dt, input = ZERO) {
   updateCannon(state, scaled);
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
-  updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
-  updateRaid(state); // v0.31 등대 습격(2단계부터)
-  if (state.experiment === 'graze') updateHeat(state, scaled, input);
-  if (state.experiment) updatePractice(state);
-  updateLighthouse(state, scaled);
-  updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  if (!calm) {
+    updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
+    updateRaid(state); // v0.31 등대 습격(2단계부터)
+    if (state.experiment === 'graze') updateHeat(state, scaled, input);
+    if (state.experiment) updatePractice(state);
+    updateLighthouse(state, scaled);
+    updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  }
   updatePickups(state, scaled); // v0.19 빛 방울·상자·등롱
   updateFlares(state); // v0.26 등대 불길: 끝난 끌기 정리(flareEnd)
   settleEnemyDeaths(state); // v0.19 처치 뒤처리(사과 갈라짐·부엉이 주민 되찾기·우두머리 상자)와 중간 보스 거울(state.midboss)
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
-  updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
+  if (calm) updateArena(state);
+  else updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
 
@@ -46295,6 +46420,12 @@ const skCrack = seed => skBake(`crack|${seed}`, 220, g => {
   }
 });
 
+// 한 색의 섬광과 빛살을 미리 굽는다(한 번에 하나). 남은 일이 있으면 true
+function skWarm(color) {
+  if (!skSprites.has(`flash|${color}`)) { skFlash(color); return true; }
+  for (let seed = 0; seed < 3; seed++) if (!skSprites.has(`rays|${color}|${seed}`)) { skRays(color, seed); return true; }
+  return false;
+}
 // 상태 없이 그리는 한 방(카드 속 그림이 쓴다). t = 때린 뒤 흐른 초
 function skStrike(g, x, y, r, t, color = 'light', turn = 0.4) {
   if (t < 0 || t >= SK_LIFE) return;
@@ -52382,9 +52513,18 @@ const AV_BODIES = Object.freeze({
   split: [color => avBeamTex(color), color => avHalo(color)],
   scatter: [color => avFire(color), color => avStar(color, 0)],
 });
+// 진화 전 무기의 한 방(기본 빛 · 은빛 · 흑금)
+const AV_BARE = Object.freeze({
+  swatter: [0, 1, 2].map(f => color => avSlashFrame(color, f)),
+  coil: [color => avRune(color, 0), color => avRune(color, 1)],
+  spray: [color => avWaveTex(color, false)],
+  bubble: [color => avSwirl(color)],
+  landmine: [color => avFire(color), color => avStar(color, 0)],
+  top: [], boomerang: [], hoop: [], flail: [], gong: [], firefly: [], meteor: [], orbit: [],
+});
 const avReady = new Set();
 function avWarm(weapon, color) {
-  const list = AV_BODIES[weapon] || [];
+  const list = (vxPlain(color) && AV_BARE[weapon]) || AV_BODIES[weapon] || [];
   for (let i = 0; i < list.length; i++) {
     const key = `${weapon}|${color}|${i}`;
     if (avReady.has(key)) continue;
@@ -61638,7 +61778,7 @@ function gfMark(g, x, y, r, k, color) {
   g.beginPath();
   g.arc(0, 0, r * (0.34 + 0.5 * k), 0, TAU);
   g.fill();
-  for (const [wide, tone, q] of [[7, P[2], 0.5], [2.6, P[3], 1]]) {
+  for (const [wide, tone, q] of [[9, P[0], 0.55], [5, P[3], 1], [1.8, '#ffffff', 0.9]]) { // 또렷한 금빛 테(적의 붉은 경고와 헷갈리지 않게)
     g.globalAlpha = q * Math.min(1, k * 3);
     g.strokeStyle = tone;
     g.lineWidth = wide;
@@ -61685,6 +61825,7 @@ const gfShardAt = (x, y, r, i, n) => { const a = (i / n) * TAU + 0.3; const d = 
 // 늘 떠 있는 것: 용(tools.coil.dragon) · 태풍(tools.top.storm) · 천검(tools.hoop.ring) · 행성(tools.sky). 나타났다 사라지는 것: tools.casts.
 // 층: 바닥에 깔리는 것(그림자 · 불길)은 인물 아래, 화산은 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
 // 캐릭터 무기(연꽃 · 만천화우 · 봉황 …)는 charFx.js가 그린다.
+
 
 
 
@@ -61849,6 +61990,13 @@ function createCastFx({ ctx, camera, particles, strikes }) {
       if (forgeStar(state, id) < META.forge.max || warmed.has(`fin|${id}`)) continue;
       warmed.add(`fin|${id}`);
       gfWarm(id);
+      return;
+    }
+    for (const id of CF_WARM) { // 가진 무기의 지금 빛(대장간 별을 따라 은빛 · 흑금)
+      const tint = VX_FORGED[lookOf(state, id)];
+      const key = `bare|${id}|${tint}`;
+      if (!owned[id] || fusedEl(state, id) || warmed.has(key)) continue;
+      if (!avWarm(id, tint) && !skWarm(tint)) warmed.add(key);
       return;
     }
     for (const id of CF_WARM) {
@@ -68927,6 +69075,9 @@ function createRenderer(canvas) {
     garlandFor = null;
   }
 
+  // v0.36 시험장: 아래를 덮은 판의 위 끝(CSS px). 남은 자리의 가운데에 주인공이 오게 카메라를 내린다
+  let liftTop = 0;
+  const viewLift = () => CAMERA_LIFT - (liftTop ? (cssHeight / 2 - (62 + liftTop) / 2) / camera.zoom : 0);
   function setMode(next, state) {
     mode = next;
     if (next === 'night' && state) {
@@ -68937,7 +69088,7 @@ function createRenderer(canvas) {
     }
     resetEffects();
     if (next === 'night' && state) {
-      snapCamera(camera, state.player.x, state.player.y - CAMERA_LIFT);
+      snapCamera(camera, state.player.x, state.player.y - viewLift());
       queuePrewarm(state);
       sprites.resetCounters();
     }
@@ -69433,7 +69584,8 @@ function createRenderer(canvas) {
     if (state) vxHitBeat(state.player.x, state.player.y);
     else vxHitBeat();
     const viewPad = 120;
-    for (const prop of scene.world.props) {
+    const bare = Boolean(state && state.arena); // v0.36 시험장은 트인 들판이다: 나무와 집이 이펙트를 가리지 않게
+    if (!bare) for (const prop of scene.world.props) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
       pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
@@ -70185,7 +70337,7 @@ function createRenderer(canvas) {
     for (const enemy of state.enemies) if (enemy.kind === 'lump') { if (enemy.look) lighting.add(enemy.x, enemy.y - 24, 52, 0.36); else lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16); }
     if (scene.fx) scene.fx.addLights(lighting, state);
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
-    for (const house of scene.world.houses) {
+    if (!state.arena) for (const house of scene.world.houses) {
       const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
       if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
     }
@@ -70740,7 +70892,7 @@ function createRenderer(canvas) {
         const by = Math.max(s.y - 27, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
         bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
-      if (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
+      if (!state.arena && (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest')) {
         golden.drawScreen(state, w, h);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
@@ -71019,7 +71171,7 @@ function createRenderer(canvas) {
       } else {
         // v0.30 오너 테스트 #9 "보스가 나와도 화면중심은 캐릭터가 되어야": 보스 · 금빛 귀환 · 맵 끝 어디서도 가운데는 주인공이다.
         // 전에는 보스와 등대 쪽으로 25~60% 당기고 맵 끝에서 멈췄다. 화면 밖 보스는 가장자리 배지가 가리킨다
-        updateCamera(camera, pl.x, pl.y - CAMERA_LIFT, dt, 12);
+        updateCamera(camera, pl.x, pl.y - viewLift(), dt, 12);
       }
     }
     if (night && cine.follow > 0.001) {
@@ -71124,7 +71276,7 @@ function createRenderer(canvas) {
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
     lap('beam');
     if (fight) {
-      drawLighthouseRing(state);
+      if (!state.arena) drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -71300,6 +71452,7 @@ function createRenderer(canvas) {
       worldOf(night).dress(id);
       return worldOf(night).ready(until);
     },
+    setLift(top) { liftTop = top; },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,
@@ -84671,7 +84824,7 @@ function uiForgeTile(entry, fresh) {
   const label = uiSentences([name, state === 'open' ? `별 ${star}개` : secret ? F.where.legend : `${F.unseal} ${uiForgeMoney(entry.cost)}`, state === 'open' && entry.canForge ? `${F.up} ${uiForgeMoney(entry.forgeCost)}` : '', state === 'sale' && !entry.canBuy ? GROWTH_COPY.shop.short : '']);
   const foot = state === 'open' ? uiStarRow(star, fresh === id ? star : 0)
     : secret ? `<span class="fw-lock">${uiEsc(F.where.legend)}</span>`
-      : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${entry.full ? `<s>${uiCount(entry.full)}</s>` : ''}${uiForgeCoin(entry.cost)}</span>`;
+      : `<span class="fw-price${entry.canBuy ? '' : ' short'}">${uiForgeCoin(entry.cost)}</span>`; // 반값은 딱지로 알린다(깎기 전 값은 큰 창에)
   return `<li class="fw-item ${state}${legend ? ' legend' : ''}${ready ? ' ready' : ''}" id="forge-${id}" data-weapon="${id}" data-state="${state}">
       <button class="fw-card" id="fw-open-${id}" type="button" ${secret ? 'aria-disabled="true"' : `data-look-weapon="${id}"`} aria-label="${uiEsc(label)}">
         <span class="fw-ic look-${state === 'open' ? forgeLook(star) : 0}" aria-hidden="true">${uiForgeIcon(id, state === 'open' ? forgeLook(star) : 0)}</span>
@@ -85538,6 +85691,127 @@ function uiVillageMount(host, profile, ctx = {}) {
       cancelAnimationFrame(drawRaf);
       removeEventListener('keydown', onKey);
     },
+  };
+}
+
+// ── src/ui/arena.js ──
+// v0.36 시험장 화면(오너 테스트 #13): 판 그림(캔버스) 위에 위쪽 이름 줄과 아래쪽 고르는 판만 얹는다. 무기 · 속성 · 모습을 누르면 그 자리에서 바뀐다.
+// 여기는 그리기와 누르기만 한다. 판은 core/arena.js, 바꿔 끼우는 일은 main.js(onArena).
+
+
+
+
+
+
+
+
+
+
+const UI_ARN_STARS = [0, 3, 5]; // 기본 · 은빛 · 흑금
+const uiArenaGroup = weapon => { const def = KIT_WEAPON_BY_ID[weapon]; return def && def.chars ? def.chars[0] : 'common'; };
+const uiArenaIds = group => (group === 'common' ? KIT_SHARED : kitForgeIds(group).filter(id => KIT_WEAPON_BY_ID[id] && !KIT_SHARED.includes(id)));
+const uiArenaName = pick => (pick.el ? fusedName(pick.weapon, pick.el) : KIT_WEAPON_BY_ID[pick.weapon].name);
+// 아직 안 산 무기의 값(산 무기 · 처음부터 있는 무기는 null)
+function uiArenaCost(profile, weapon) {
+  const char = (KIT_WEAPON_BY_ID[weapon].chars || ['pio'])[0];
+  const entry = forgeWeapons(profile, char).find(item => item.id === weapon);
+  return entry && entry.state === 'sale' ? entry.cost : null;
+}
+
+// on: { pick(바뀐 것) → 새 pick, leave(), forge(무기) }
+function uiArenaMount(root, profile, first, on) {
+  const A = GROWTH_COPY.arena;
+  let pick = { ...first };
+  let group = uiArenaGroup(pick.weapon);
+  let told = pick.el ? 'el' : 'weapon'; // 한 줄 설명: 마지막에 누른 것
+  const cost = Object.fromEntries(KIT_WEAPONS.map(item => [item.id, uiArenaCost(profile, item.id)]));
+  const el = document.createElement('section');
+  el.className = 'arena';
+  el.id = 'arena';
+  el.setAttribute('aria-label', A.name);
+  el.innerHTML = `<header class="arn-top">
+      <button class="arn-back" id="arena-back" type="button" aria-label="${uiEsc(A.leave)}">${icon('arrow')}</button>
+      <div class="arn-name" id="arena-name" aria-live="polite"></div>
+      <div class="arn-dps" id="arena-dps"><small>${uiEsc(A.dps)}</small><b>0</b></div>
+    </header>
+    <button class="arn-buy" id="arena-buy" type="button" hidden></button>
+    <div class="arn-panel">
+      <p class="arn-line" id="arena-line"></p>
+      <div class="arn-row">
+        <div class="arn-tabs" role="group" aria-label="${uiEsc(A.weapons)}">${UI_FORGE_GROUPS.map(id => { const c = UI_CHARS.find(item => item.id === id); return `<button class="arn-tab" id="arena-tab-${id}" type="button" data-arn-tab="${id}" aria-label="${uiEsc(c ? c.name : GROWTH_COPY.trainTabs.common)}">${c ? uiCharFace(c.exp || 'pio') : `<span aria-hidden="true">${uiEsc(GROWTH_COPY.trainTabs.common)}</span>`}</button>`; }).join('')}</div>
+        <div class="arn-stars" role="group" aria-label="${uiEsc(GROWTH_COPY.forge.up)}" id="arena-stars"></div>
+      </div>
+      <ul class="arn-list" id="arena-list"></ul>
+      <div class="arn-els" role="group" aria-label="${uiEsc(A.elements)}" id="arena-els"></div>
+    </div>`;
+  root.append(el);
+  const $a = sel => el.querySelector(sel);
+
+  function paintList() {
+    $a('#arena-list').innerHTML = uiArenaIds(group).map(id => `<li><button class="arn-weapon" id="arena-w-${id}" type="button" data-arn-weapon="${id}" aria-label="${uiEsc(KIT_WEAPON_BY_ID[id].name)}"><i aria-hidden="true">${uiKitIcon(KIT_WEAPON_BY_ID[id])}</i><b aria-hidden="true">${uiEsc(KIT_WEAPON_BY_ID[id].name)}</b>${cost[id] ? `<em aria-hidden="true">${uiShardIcon()}</em>` : ''}</button></li>`).join('');
+  }
+  function paint() {
+    const { weapon, star } = pick;
+    const look = forgeLook(star);
+    el.dataset.weapon = weapon;
+    el.dataset.el = pick.el || '';
+    el.dataset.star = star;
+    $a('#arena-name').innerHTML = `<b>${uiEsc(uiArenaName(pick))}</b>${star ? uiStarRow(star) : ''}`;
+    $a('#arena-line').textContent = told === 'el' && pick.el ? KIT_ELEMENT_BY_ID[pick.el].fused : pick.el ? KIT_EVOLVED[weapon].what : KIT_WEAPON_BY_ID[weapon].what;
+    for (const button of el.querySelectorAll('[data-arn-tab]')) button.setAttribute('aria-pressed', String(button.dataset.arnTab === group));
+    for (const button of el.querySelectorAll('[data-arn-weapon]')) button.setAttribute('aria-pressed', String(button.dataset.arnWeapon === weapon));
+    $a('#arena-stars').innerHTML = UI_ARN_STARS.map((need, i) => `<button class="arn-star" id="arena-star-${need}" type="button" data-arn-star="${need}" aria-pressed="${look === i}" aria-label="${uiEsc(need ? `${GROWTH_COPY.forge.looks[need]}, 별 ${need}개` : GROWTH_COPY.forge.start)}"><span class="fw-ic look-${i}" aria-hidden="true">${uiKitIcon(KIT_WEAPON_BY_ID[weapon], null, i)}</span>${need ? `<em aria-hidden="true">${icon('star')}${need}</em>` : ''}</button>`).join('');
+    $a('#arena-els').innerHTML = [null, ...KIT_ELEMENTS].map(item => `<button class="arn-el" id="arena-el-${item ? item.id : 'none'}" type="button" data-arn-el="${item ? item.id : ''}" aria-pressed="${(pick.el || '') === (item ? item.id : '')}"${item ? ` style="--el:${item.color}"` : ''}><i aria-hidden="true">${item ? uiKitIcon(item) : uiKitIcon(KIT_WEAPON_BY_ID[weapon], null, look)}</i><b>${uiEsc(item ? item.pre : A.plain)}</b></button>`).join('');
+    const buy = $a('#arena-buy');
+    buy.hidden = !cost[weapon];
+    if (cost[weapon]) buy.innerHTML = `<span>${uiEsc(GROWTH_COPY.forge.unseal)}</span><i aria-hidden="true">${uiShardIcon()}</i><b>${uiCount(cost[weapon])}</b>`;
+  }
+  const show = id => { const at = $a(`#arena-w-${id}`); if (at) at.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+  const choose = change => {
+    pick = on.pick(change) || pick;
+    paint();
+  };
+  el.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { arnTab, arnWeapon, arnStar, arnEl } = button.dataset;
+    if (button.id === 'arena-back') on.leave();
+    else if (button.id === 'arena-buy') on.forge(pick.weapon);
+    else if (arnTab) {
+      if (arnTab === group) return;
+      group = arnTab;
+      paintList();
+      told = 'weapon';
+      choose({ weapon: uiArenaIds(group)[0] });
+    } else if (arnWeapon) {
+      told = 'weapon';
+      choose({ weapon: arnWeapon });
+    } else if (arnStar !== undefined) choose({ star: Number(arnStar) });
+    else if (arnEl !== undefined) {
+      told = arnEl ? 'el' : 'weapon';
+      choose({ el: arnEl || null });
+    }
+  });
+  paintList();
+  paint();
+  show(pick.weapon);
+  const number = $a('#arena-dps b');
+  let shown = 0;
+  return {
+    tick(dps) { // 숫자가 덜컥이지 않게 다가간다
+      shown += (dps - shown) * 0.2;
+      const next = uiCount(Math.round(shown / 10) * 10);
+      if (number.textContent !== next) number.textContent = next;
+    },
+    top: () => $a('.arn-panel').getBoundingClientRect().top,
+    set(next) { // 밖에서 바꿔 끼웠을 때(확인 도구)
+      pick = { ...next };
+      if (uiArenaGroup(pick.weapon) !== group) { group = uiArenaGroup(pick.weapon); paintList(); }
+      told = pick.el ? 'el' : 'weapon';
+      paint();
+      show(pick.weapon);
+    },
+    destroy() { el.remove(); },
   };
 }
 
@@ -86432,6 +86706,7 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 // HUD 세 줄: [하트 · 줄 칩 · 멈춤] / [레벨(빛) · 등대 불빛 · 새벽 바] / [가방 줄 · 우두머리]. 그 아래 중간 보스·보스 막대, 힌트 띠.
 // 잠깐 뜨는 이름표(밤 이름·보스 이름)와 물결 띠는 힌트 띠를 빌려 쓰고, 힌트·배너가 오면 물러난다.
 // HUD는 값이 바뀔 때만 DOM을 고쳐 매 프레임 비용을 줄인다.
+
 
 
 
@@ -88122,7 +88397,10 @@ function createUI(root, handlers) {
           <div class="char-tiles" id="char-tiles">${uiCharTiles(profile, titleChar)}</div>
           <div class="char-start" id="char-start">${uiStartBlock(profile, titleChar, startOpts())}</div>
         </section>
-        <div class="title-links" id="title-links">${villageRow}${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
+        <div class="title-links" id="title-links">${villageRow}<button class="nav-tile title-arena" id="title-arena" type="button" aria-label="${uiEsc(GROWTH_COPY.arena.aria)}">
+          <i class="nt-icon" aria-hidden="true">${uiKitIcon(KIT_WEAPON_BY_ID.swatter, null, 2)}</i>
+          <span class="nt-text" aria-hidden="true"><small>${uiEsc(GROWTH_COPY.arena.name)}</small></span>
+        </button>${uiCodexRow(profile)}${uiAchieveBtn(profile)}</div>`;
     closeIntro();
     closeCodex();
     closeVillage();
@@ -88233,6 +88511,7 @@ function createUI(root, handlers) {
     const achvBtn = $('#achv-btn');
     if (achvBtn) achvBtn.addEventListener('click', () => openAchieve(profile, achvBtn));
     // v0.21 마을 단추: 마을 화면을 연다(사고 푸는 것은 마을 안에서)
+    $('#title-arena')?.addEventListener('click', () => { if (!started) handlers.onArena?.({ from: 'title', char: titleChar }); });
     const villageBtn = $('#title-village');
     if (villageBtn) villageBtn.addEventListener('click', () => { if (!started) openVillage(profile); });
     // 캐릭터 칸: 누르면 고르기만 한다(출발은 아래 단추). 고른 캐릭터의 한 줄과 출발 단추가 바뀐다.
@@ -88266,6 +88545,27 @@ function createUI(root, handlers) {
     if (!village) return;
     village.destroy();
     village = null;
+  }
+  // ── v0.36 시험장: 판 위에 이름 줄과 고르는 판. 바꿔 끼우는 일은 main.js(onArena …) ──
+  let arena = null;
+  function openArena(profile, pick) {
+    closeArena();
+    lastProfile = profile;
+    arena = uiArenaMount(root, profile, pick, {
+      pick: change => handlers.onArenaPick(change),
+      leave: () => handlers.onArenaLeave(),
+      forge: weapon => handlers.onArenaLeave(weapon),
+    });
+  }
+  function closeArena() {
+    if (arena) arena.destroy();
+    arena = null;
+  }
+  // 대장간에서 그 무기의 큰 창까지 바로 연다(시험장에서 돌아올 때)
+  function openForge(profile, weapon) {
+    villageMemo.tab = 'forge';
+    villageMemo.char = uiArenaGroup(weapon);
+    openVillage(profile, weapon);
   }
 
   // ── v0.22 시작 화면 로고 아래 작은 단추 둘: 설명서 · 기록(첫 실행은 설명서만) ──
@@ -88419,7 +88719,7 @@ function createUI(root, handlers) {
     $('#record-back').addEventListener('click', back);
   }
 
-  function openVillage(profile) {
+  function openVillage(profile, weapon = null) {
     if (!profile) return;
     closeIntro();
     closeCodex();
@@ -88436,6 +88736,8 @@ function createUI(root, handlers) {
       onBuyEvo: () => (handlers.onBuyEvo ? handlers.onBuyEvo() : null),
       // v0.22 대장간 강화 ★(§6): main이 growth.forgeWeapon을 불러 { ok, profile, star, cost, reason }을 돌려준다
       onForge: (char, id) => (handlers.onForge ? handlers.onForge(char, id) : null),
+      onTry: (id, { star }) => handlers.onArena?.({ weapon: id, star, el: null, from: 'forge' }),
+      open: weapon,
       onSeen: key => handlers.onSeen?.(key),
       onTab: id => { villageMemo.tab = id; },
       onGroup: id => { villageMemo.group = id; },
@@ -88721,6 +89023,7 @@ function createUI(root, handlers) {
 
   function clearScreen() {
     hideVictory();
+    closeArena();
     closeIntro();
     closeCodex();
     closeVillage();
@@ -89004,7 +89307,15 @@ function createUI(root, handlers) {
     clearScreen,
     showToast,
     // v0.21 마을 화면(시작 화면·결과가 스스로 연다. 하네스·main은 직접 열 수도 있다)
-    showVillage: openVillage,
+    showVillage: profile => openVillage(profile),
+    // v0.36 시험장
+    showArena: openArena,
+    hideArena: closeArena,
+    arenaTick: dps => { if (arena) arena.tick(dps); },
+    arenaTop: () => (arena ? arena.top() : 0),
+    arenaSet: pick => { if (arena) arena.set(pick); },
+    arenaOpen: () => Boolean(arena),
+    showForge: openForge,
     villageOpen: () => (village ? village.tab() : null),
     // 설명 카드가 열려 있으면 그 실험 id(테스트·화면 검토용), 아니면 null.
     introOpen: () => (intro.hidden ? null : (intro.className.match(/exp-(weaver|builder)/) || [])[1] || null),
@@ -89195,6 +89506,7 @@ function hintPaceAt(pace, t) {
 
 
 
+
 // v0.22 테스트·캡처 도우미(debug.winAct · toBoss)가 막 보스를 부르고 쓰러뜨린다(코어 함수 그대로)
 
 
@@ -89309,6 +89621,7 @@ const audio = createAudio();
 const renderer = createRenderer(canvas);
 const input = createInput(canvas);
 let state = null;
+let arena = null; // v0.36 시험장에 든 것 { char, weapon, el, star, from }
 let scene = 'title'; // title | village | night | result
 let paused = false;
 let accumulator = 0;
@@ -89375,6 +89688,10 @@ const ui = createUI(root, {
   // v0.36 대장간에서 사기: 무기 · 한 판에 진화할 수 있는 수
   onBuyWeapon: (char, id) => commitGrowth(buyWeapon(profile, char, id)),
   onBuyEvo: () => commitGrowth(buyEvo(profile)),
+  // v0.36 시험장: 시작 화면 · 대장간의 무기 창에서 연다. weapon을 주고 나가면 대장간의 그 무기 창으로 간다
+  onArena: pick => openArena(pick),
+  onArenaPick: change => swapArena(change),
+  onArenaLeave: weapon => leaveArena(weapon || null),
   // v0.22 대장간 강화 ★(설계 §6): { ok, profile, star, cost, reason }. 소리 cue('forge')는 마을 화면이 보낸다
   onForge: (char, id) => commitGrowth(forgeWeapon(profile, char, id)),
   // 처음 안내(마을 첫 방문 · 대장간 첫 인사)는 한 번만: profile.meta.seen[key]
@@ -89479,6 +89796,7 @@ function resize() {
   viewGut = Math.max(0, (width - rect.width) / 2);
   root.style.setProperty('--gut', `${viewGut}px`);
   renderer.resize(Math.max(1, width), Math.max(1, rect.height), quality.dpr);
+  if (arena) renderer.setLift(ui.arenaTop());
   meetReplace(); // v0.23 열린 처음 보는 것 카드의 고리 자리
 }
 
@@ -89503,6 +89821,8 @@ function showTitle() {
   cineReset();
   ui.hideVictory();
   scene = 'title';
+  arena = null;
+  renderer.setLift(0);
   intro = null;
   ui.hideStepIntro();
   paused = false;
@@ -89586,10 +89906,66 @@ function startRun(overrides = {}) {
   audio.music(SCENE_MUSIC.night);
 }
 
+// ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
+const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && (!def.chars || def.chars.includes(char)); };
+function dressArena(prev) {
+  const { char, weapon, el, star } = arena;
+  state = startArena({ char, weapon, el, star, seed: 7, meta: metaFor(profile, char) }, prev);
+  accumulator = 0;
+  renderer.setMode('night', state);
+}
+function openArena(pick) {
+  if (scene === 'night' || scene === 'intro') return;
+  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
+  const { chars } = KIT_WEAPON_BY_ID[weapon];
+  const wanted = pick.char || 'pio';
+  arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, from: pick.from || 'title' };
+  audio.unlock();
+  audio.play('ui');
+  meetReset();
+  cineReset();
+  ui.closeStory();
+  ui.clearScreen();
+  ui.hideCards();
+  ui.showHud(false);
+  // 과수원의 맑은 밤 땅이 덜 칠해졌으면(다른 단계를 골라 둔 채 왔다) 여기서 마저 칠한다
+  renderer.prepare(4000, 'calm', 'orchard');
+  scene = 'night';
+  paused = false;
+  frameTimes.length = 0;
+  ui.showArena(profile, arena);
+  renderer.setLift(ui.arenaTop()); // 고르는 판에 가리지 않은 곳의 가운데에 주인공이 선다
+  dressArena(null);
+  input.setEnabled(true);
+  audio.setScene('title');
+  audio.setNight?.('orchard', { deep: false });
+  audio.music(SCENE_MUSIC.night);
+  audio.setIntensity(2, { level: 2 });
+}
+function swapArena(change) {
+  if (!arena || !state) return null;
+  const next = { ...arena, ...change };
+  if (!arenaFits(next.weapon, next.char)) [next.char] = KIT_WEAPON_BY_ID[next.weapon].chars;
+  arena = next;
+  audio.play('ui');
+  dressArena(state);
+  return arena;
+}
+function leaveArena(weapon) {
+  if (!arena) return;
+  const { from } = arena;
+  const back = weapon || (from === 'forge' ? arena.weapon : null);
+  arena = null;
+  audio.play('ui');
+  showTitle();
+  if (back) ui.showForge(profile, back);
+}
+
 function pause(value) {
   if (scene !== 'night' || !state || state.phase === 'ended') return;
   paused = value;
   input.reset();
+  if (arena) return; // 시험장에는 멈춤 화면이 없다(탭을 떠난 동안만 선다)
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
@@ -90103,11 +90479,14 @@ function frame(now) {
     if (steps === 6) accumulator = 0;
     // 간격이 지났거나 창(레벨업 카드 · 상자)이 닫힌 뒤에 기다리던 카드
     if (!meet.open && !cineHolding() && meet.queue.length) meetTryOpen();
-    const hud = hudFor(state);
-    ui.updateHud(hud);
-    // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
-    const mood = musicIntensity(hud);
-    audio.setIntensity(mood.level, mood);
+    if (arena) ui.arenaTick(state.arena.dps);
+    else {
+      const hud = hudFor(state);
+      ui.updateHud(hud);
+      // v0.19 적응형 배경음: 판 긴장도(고요·평소·물결·우두머리/등대 위험·중간 보스)에 맞춰 과수원 층을 켜고 끈다
+      const mood = musicIntensity(hud);
+      audio.setIntensity(mood.level, mood);
+    }
     if (state.sail) audio.sail(state.sail.on && state.phase === 'playing' ? state.sail.v / SAIL.speed : 0); // v0.34 뱃전에 갈라지는 물소리
     if (state.phase === 'ended') endRun();
   }
@@ -90149,12 +90528,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (scene === 'night' && !paused) pause(true);
     audio.suspend();
-  } else if (!paused) {
-    audio.resume();
+  } else {
+    if (arena && paused) pause(false);
+    if (!paused) audio.resume();
   }
 });
 addEventListener('keydown', event => {
-  if (event.code === 'Escape' && scene === 'night') pause(!paused);
+  if (event.code === 'Escape' && scene === 'night') { if (arena) leaveArena(null); else pause(!paused); }
   if ((event.code === 'Space' || event.code === 'Enter') && cineSkip()) event.preventDefault();
   if (state?.phase === 'cards' && !paused && /^Digit[1-3]$/.test(event.code)) {
     const index = Number(event.code.slice(5)) - 1;
@@ -90182,6 +90562,8 @@ globalThis.__afterlight = {
   title: () => showTitle(),
   // v0.21 테스트·화면 검토용: 마을 화면을 바로 연다(시작 화면의 "마을" 단추와 같은 길)
   village: () => { showTitle(); ui.showVillage(profile); return ui.villageOpen(); },
+  // v0.36 시험장을 바로 연다({ weapon, el, star, char }) · 바꿔 든다
+  arena: (pick = {}) => { if (arena) { ui.arenaSet(swapArena(pick)); return arena; } if (scene === 'night') showTitle(); openArena(pick); return arena; },
   pause: value => pause(value),
   setInput: vector => input.setOverride(vector),
   card: index => { const card = state?.cards.offer?.[index]; if (card) pickCard(card.id); return card?.id || null; },

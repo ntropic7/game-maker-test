@@ -362,6 +362,9 @@ export function createRenderer(canvas) {
     garlandFor = null;
   }
 
+  // v0.36 시험장: 아래를 덮은 판의 위 끝(CSS px). 남은 자리의 가운데에 주인공이 오게 카메라를 내린다
+  let liftTop = 0;
+  const viewLift = () => CAMERA_LIFT - (liftTop ? (cssHeight / 2 - (62 + liftTop) / 2) / camera.zoom : 0);
   function setMode(next, state) {
     mode = next;
     if (next === 'night' && state) {
@@ -372,7 +375,7 @@ export function createRenderer(canvas) {
     }
     resetEffects();
     if (next === 'night' && state) {
-      snapCamera(camera, state.player.x, state.player.y - CAMERA_LIFT);
+      snapCamera(camera, state.player.x, state.player.y - viewLift());
       queuePrewarm(state);
       sprites.resetCounters();
     }
@@ -868,7 +871,8 @@ export function createRenderer(canvas) {
     if (state) vxHitBeat(state.player.x, state.player.y);
     else vxHitBeat();
     const viewPad = 120;
-    for (const prop of scene.world.props) {
+    const bare = Boolean(state && state.arena); // v0.36 시험장은 트인 들판이다: 나무와 집이 이펙트를 가리지 않게
+    if (!bare) for (const prop of scene.world.props) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
       pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
@@ -1620,7 +1624,7 @@ export function createRenderer(canvas) {
     for (const enemy of state.enemies) if (enemy.kind === 'lump') { if (enemy.look) lighting.add(enemy.x, enemy.y - 24, 52, 0.36); else lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16); }
     if (scene.fx) scene.fx.addLights(lighting, state);
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
-    for (const house of scene.world.houses) {
+    if (!state.arena) for (const house of scene.world.houses) {
       const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
       if (lit > 0 && isOnScreen(camera, house.x, house.y, 80)) lighting.add(house.x, house.y - 26, 40 + lit * 16, 0.8, '#ffcf7a', 0.2);
     }
@@ -2175,7 +2179,7 @@ export function createRenderer(canvas) {
         const by = Math.max(s.y - 27, under); // 보스 이름과 체력 막대에 겹쳐 둘 다 못 읽던 것(HUD는 캔버스 위에 있다)
         bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
-      if (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest') {
+      if (!state.arena && (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest')) {
         golden.drawScreen(state, w, h);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
@@ -2454,7 +2458,7 @@ export function createRenderer(canvas) {
       } else {
         // v0.30 오너 테스트 #9 "보스가 나와도 화면중심은 캐릭터가 되어야": 보스 · 금빛 귀환 · 맵 끝 어디서도 가운데는 주인공이다.
         // 전에는 보스와 등대 쪽으로 25~60% 당기고 맵 끝에서 멈췄다. 화면 밖 보스는 가장자리 배지가 가리킨다
-        updateCamera(camera, pl.x, pl.y - CAMERA_LIFT, dt, 12);
+        updateCamera(camera, pl.x, pl.y - viewLift(), dt, 12);
       }
     }
     if (night && cine.follow > 0.001) {
@@ -2559,7 +2563,7 @@ export function createRenderer(canvas) {
     if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
     lap('beam');
     if (fight) {
-      drawLighthouseRing(state);
+      if (!state.arena) drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -2735,6 +2739,7 @@ export function createRenderer(canvas) {
       worldOf(night).dress(id);
       return worldOf(night).ready(until);
     },
+    setLift(top) { liftTop = top; },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     handleEvent,
     render,

@@ -322,6 +322,7 @@ export function levelThresholds(state) {
 // 빛(경험치) 더하기와 레벨업. 등대·빛 방울·빛실 고리·떼기가 함께 쓴다(lighthouse.js에서 옮김: 순환 import 방지).
 export function addLight(state, amount, source, n = 0) {
   if (amount <= 0) return;
+  if (state.arena) return; // v0.36 시험장에서는 레벨이 오르지 않는다
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
   if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불

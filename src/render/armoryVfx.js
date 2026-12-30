@@ -5,7 +5,7 @@
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { penHash } from './pen.js';
 import { liCanvas, liDisc, liFbm, liFireFrames, liNeedle, liParse, liRgba, liRing, liStep, liTail, LI_FIRE } from './lightArt.js';
-import { vxPalette } from './vfxArt.js';
+import { vxPalette, vxPlain } from './vfxArt.js';
 
 const avCache = new Map();
 function avBake(key, w, h, draw) {
@@ -576,9 +576,18 @@ const AV_BODIES = Object.freeze({
   split: [color => avBeamTex(color), color => avHalo(color)],
   scatter: [color => avFire(color), color => avStar(color, 0)],
 });
+// 진화 전 무기의 한 방(기본 빛 · 은빛 · 흑금)
+const AV_BARE = Object.freeze({
+  swatter: [0, 1, 2].map(f => color => avSlashFrame(color, f)),
+  coil: [color => avRune(color, 0), color => avRune(color, 1)],
+  spray: [color => avWaveTex(color, false)],
+  bubble: [color => avSwirl(color)],
+  landmine: [color => avFire(color), color => avStar(color, 0)],
+  top: [], boomerang: [], hoop: [], flail: [], gong: [], firefly: [], meteor: [], orbit: [],
+});
 const avReady = new Set();
 export function avWarm(weapon, color) {
-  const list = AV_BODIES[weapon] || [];
+  const list = (vxPlain(color) && AV_BARE[weapon]) || AV_BODIES[weapon] || [];
   for (let i = 0; i < list.length; i++) {
     const key = `${weapon}|${color}|${i}`;
     if (avReady.has(key)) continue;

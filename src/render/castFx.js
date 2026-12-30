@@ -14,7 +14,8 @@ import { avBeam, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avNova, 
 import { gfDrop, gfMark, gfShardAt, gfWarm } from './finishFx.js';
 import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent, caWarm } from './castArt.js';
 import { taColor } from './toolArt.js';
-import { vxPalette } from './vfxArt.js';
+import { skWarm } from './strikeFx.js';
+import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const CF_MAX = 48;
 const CF_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
@@ -167,6 +168,13 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       if (forgeStar(state, id) < META.forge.max || warmed.has(`fin|${id}`)) continue;
       warmed.add(`fin|${id}`);
       gfWarm(id);
+      return;
+    }
+    for (const id of CF_WARM) { // 가진 무기의 지금 빛(대장간 별을 따라 은빛 · 흑금)
+      const tint = VX_FORGED[lookOf(state, id)];
+      const key = `bare|${id}|${tint}`;
+      if (!owned[id] || fusedEl(state, id) || warmed.has(key)) continue;
+      if (!avWarm(id, tint) && !skWarm(tint)) warmed.add(key);
       return;
     }
     for (const id of CF_WARM) {

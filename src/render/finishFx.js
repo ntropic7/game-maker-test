@@ -26,7 +26,7 @@ export function gfMark(g, x, y, r, k, color) {
   g.beginPath();
   g.arc(0, 0, r * (0.34 + 0.5 * k), 0, TAU);
   g.fill();
-  for (const [wide, tone, q] of [[7, P[2], 0.5], [2.6, P[3], 1]]) {
+  for (const [wide, tone, q] of [[9, P[0], 0.55], [5, P[3], 1], [1.8, '#ffffff', 0.9]]) { // 또렷한 금빛 테(적의 붉은 경고와 헷갈리지 않게)
     g.globalAlpha = q * Math.min(1, k * 3);
     g.strokeStyle = tone;
     g.lineWidth = wide;

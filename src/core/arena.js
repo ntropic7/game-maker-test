@@ -1,0 +1,94 @@
+// v0.36 시험장(오너 테스트 #13 "같은게임같은행위 반복하는거같아서"): 무기 · 진화 · 강화를 누르는 즉시 바꿔 들고 떼를 상대로 휘둘러 본다.
+// 판 밖이다: 하트가 줄지 않고 보상 · 기록 · 물결 · 보스 · 안내가 없다. 밤의 시계가 쉬는 곳은 sim.stepNight가 state.arena를 보고 가른다.
+// 무기를 바꾸면 조용한 판을 새로 만들고(sim.startArena) 선 자리와 떼만 이어받는다: 앞 무기가 남긴 것이 하나도 섞이지 않는다.
+import { ARENA } from './config.js';
+import { TAU, clamp } from './math.js';
+import { spawnEnemy } from './enemies.js';
+import { fuseInto } from './fuse.js';
+
+export const ARENA_EXP = Object.freeze({ pio: null, daol: 'weaver', dodam: 'builder' });
+
+function arenaKind(state) {
+  let roll = state.rng.range(0, 1);
+  for (const [kind, share] of ARENA.mix) {
+    roll -= share;
+    if (roll < 0) return kind;
+  }
+  return ARENA.mix[0][0];
+}
+function arenaPlace(state, ring) {
+  const { player, rng, world } = state;
+  const a = rng.range(0, TAU);
+  const r = rng.range(ring[0], ring[1]);
+  return [clamp(player.x + Math.cos(a) * r, 40, world.width - 40), clamp(player.y + Math.sin(a) * r, 40, world.height - 40)];
+}
+function arenaSpawn(state, ring, at = null) {
+  const kind = at ? at.kind : arenaKind(state);
+  const [x, y] = at ? [at.x, at.y] : arenaPlace(state, ring);
+  const hp = ARENA.hp[kind];
+  return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, cooldown: 1e9 }); // 덮치지도 내려찍지도 않는다: 걸어오기만 한다
+}
+
+// 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
+export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
+  const { player, cards } = state;
+  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0 };
+  state.t = ARENA.t;
+  for (const id in cards.owned) cards.owned[id] = 0;
+  cards.owned[weapon] = ARENA.level;
+  if (el) fuseInto(state, weapon, el);
+  state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
+  if (weapon !== 'split') player.fireCd = 1e9; // 피오의 기본 탄환은 쉰다
+  Object.assign(state, { line: [], lost: [], stones: [], lanterns: [], bubbles: [], event: null });
+  state.draft.start = false;
+  if (state.practice) state.practice = { ...state.practice, phase: 'done' };
+  const from = prev ? prev.player : ARENA;
+  player.x = from.x;
+  player.y = from.y;
+  player.facing = prev ? prev.player.facing : 1;
+  state.trail = [{ x: player.x, y: player.y }];
+  state.enemies.length = 0;
+  const live = prev ? prev.enemies.filter(enemy => !enemy.dead) : [];
+  for (const enemy of live) arenaSpawn(state, null, enemy);
+  for (let i = live.length; i < ARENA.mobs; i++) arenaSpawn(state, prev ? ARENA.far : ARENA.near);
+  state.events.length = 0;
+  return state;
+}
+
+// 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
+export function updateArena(state) {
+  const { player, cards, arena, builds, lighthouse } = state;
+  player.hearts = player.maxHearts;
+  lighthouse.hp = lighthouse.maxHp;
+  state.enemyShots.length = 0;
+  state.pickups.length = 0;
+  state.light = 0;
+  cards.pendingLevels = 0;
+  cards.pendingGold = 0;
+  cards.goldQueue.length = 0;
+  // 도담: 세우는 것을 오래 기다리지 않는다
+  if (builds) for (const kind in builds.cds) if (builds.cds[kind] > ARENA.build) builds.cds[kind] = ARENA.build;
+  let alive = 0;
+  for (const enemy of state.enemies) {
+    if (enemy.dead) continue;
+    alive++;
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
+    const d = Math.hypot(dx, dy);
+    if (d > ARENA.lost) [enemy.x, enemy.y] = arenaPlace(state, ARENA.far); // 멀리 두고 온 것은 앞으로 데려온다
+    else if (d < ARENA.room && d > 0) { // 다치지 않으니 떼가 몸 위에 쌓인다: 주인공이 보이게 한 걸음 비켜 선다
+      const out = Math.min(ARENA.room - d, 2.4);
+      enemy.x += (dx / d) * out;
+      enemy.y += (dy / d) * out;
+    }
+  }
+  for (; alive < ARENA.mobs; alive++) arenaSpawn(state, ARENA.far);
+  if (state.t < arena.markAt) return;
+  arena.markAt = state.t + 0.25;
+  let sum = 0;
+  for (const id in state.stats.byWeapon) sum += state.stats.byWeapon[id].dmg;
+  arena.marks.push([state.t, sum]);
+  if (arena.marks.length > ARENA.span * 4 + 1) arena.marks.shift();
+  const [t0, s0] = arena.marks[0];
+  arena.dps = state.t - t0 >= 0.9 ? (sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
+}
