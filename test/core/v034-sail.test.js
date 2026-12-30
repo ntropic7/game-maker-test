@@ -265,6 +265,23 @@ test('해파리에 닿으면 배가 감전된다: 하트 하나를 잃고 멈칫
   }
 });
 
+test('날치를 받아 내는 순간 해파리에 함께 닿아도 먼저 받은 것은 그대로 셈한다: 물보라, 받은 수, 이어 받기 진주', () => {
+  const state = sea();
+  state.player.inv = 1e9;
+  for (let i = 0; i < 8; i++) spawnEnemy(state, 'moth', OPEN.x + 30, OPEN.y + (i - 3.5) * 4, { speed: 0 });
+  spawnEnemy(state, 'wisp', OPEN.x + 40, OPEN.y, { mine: true });
+  const late = spawnEnemy(state, 'moth', OPEN.x + 30, OPEN.y, { speed: 0, hp: 1e9, maxHp: 1e9 });
+  place(state, OPEN, { x: 310, y: 0 });
+  const seen = run(state, DT, right);
+  assert.equal(count(seen, 'shipSting'), 1);
+  const ram = seen.find(e => e.type === 'ram');
+  assert.deepEqual(ram && [ram.count, ram.combo], [8, 8]);
+  assert.equal(state.stats.rammed, 8);
+  assert.equal(late.rammedAt, undefined, '감전된 뒤에는 더 받지 못한다');
+  run(state, SAIL.combo.gap + 0.3, still, seen);
+  assert.equal(state.stats.tide.pearls, 1);
+});
+
 // ───────── 사람 ─────────
 test('물에 뜬 사람은 스치기만 해도 오르고, 섬에 배를 대면 섬 사람이 한 명씩 뛰어와 탄다', () => {
   const state = sea();

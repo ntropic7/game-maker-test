@@ -22979,6 +22979,7 @@ function updateRam(state) {
   let hits = 0;
   let kills = 0;
   let big = false;
+  let stung = false;
   for (const enemy of state.enemies) {
     if (enemy.dead || enemy.practice || enemy.airborne || RAM_FLY.has(enemy.kind)) continue;
     const jelly = enemy.look === 'jelly';
@@ -22991,9 +22992,10 @@ function updateRam(state) {
     const reach = (jelly ? 44 : 56) + enemy.radius * (enemy.midboss ? 0.8 : 1);
     if (dx * dx + dy * dy > reach * reach) continue;
     enemy.rammedAt = state.t;
-    if (jelly) { // 해파리에 닿으면 배가 감전된다. 천천히 스쳐도 터진다
+    if (jelly) { // 해파리에 닿으면 배가 감전된다. 천천히 스쳐도 터진다. 더 받지는 못하지만 같은 틱에 먼저 받은 것은 아래에서 셈한다
       stingShip(state, enemy);
-      return;
+      stung = true;
+      break;
     }
     // 뱃전을 따라 옆으로 튕겨 난다
     const side = Math.sign(ux * dy - uy * dx) || 1;
@@ -23009,7 +23011,7 @@ function updateRam(state) {
     else { player.vx *= SAIL.drag; player.vy *= SAIL.drag; }
   }
   const { boss } = state;
-  if (fast && boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && !(state.t - boss.rammedAt < SAIL.chiefRest)
+  if (fast && !stung && boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne && !(state.t - boss.rammedAt < SAIL.chiefRest)
     && dist2(boss.x, boss.y, player.x + ux * RAM_BOW, player.y + uy * RAM_BOW) < (56 + boss.radius * 0.8) ** 2) {
     boss.rammedAt = state.t;
     damageBoss(state, hurt * SAIL.chief, 'ram');
