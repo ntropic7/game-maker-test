@@ -1003,7 +1003,7 @@ const NAMED = Object.freeze([
   { id: 'bori', name: '보리 할머니', at: 6, gift: { id: 'bread', name: '빵', line: '최대 하트 +1, 하트 전부 회복' }, lines: ['거기 누구 없니?', '고맙다, 얘야.'], joinNote: 0 },
   { id: 'dodam', name: '대장장이 도담', at: 80, zone: 'east', gift: { id: 'cannon', name: '등대 대포', line: '등대에 붙은 적부터 쏩니다' }, lines: ['여기야! 좀 도와줘!', '고맙다. 같이 가자.'], joinNote: 4 },
   { id: 'rang', name: '악사 랑', at: 80, zone: 'west', gift: { id: 'lullaby', name: '자장가', line: '등대가 폭발하면 남은 적이 잠듭니다' }, lines: ['거기 누구 있어?', '살았다! 고마워!'], joinNote: 7 },
-  // 갯마을의 뱃사공(80초). 선물 뱃노래: 배가 더 빨라진다(sail.js)
+  // 갯마을의 뱃사공. v0.35 항해에는 이름 있는 주민이 서지 않아 판에 나오지 않는다. 전에 만난 저장의 마을 얼굴 줄 · 목소리만 쓴다
   { id: 'neoul', name: '뱃사공 너울', at: 80, zone: 'east', gift: { id: 'song', name: '뱃노래', line: '배가 더 빨라집니다' }, lines: ['여기야! 나 좀 태워 줘!', '고마워. 노는 내가 저을게.'], joinNote: 5 },
   // v0.21 대장장이 모루(도담의 스승, Core-M): 80초 슬롯이 아니다. 성장 판에서 대장간이 닫혀 있으면 at초(2:30)에 zone(북쪽)에 나온다(moru.js).
   // 맡기면 대장간이 열린다. 글은 작가의 GROWTH_COPY.moru(calls·join·joinBy·gift), 선물 담금질 수치는 META.moru.temper
@@ -1025,7 +1025,6 @@ const GIFTS = Object.freeze({
   bread: { maxHeartBonus: 1 },
   cannon: { interval: 3, damage: 40, range: 300 },
   lullaby: { stun: 2 },
-  song: { sail: 1.14 }, // 뱃노래(너울): 배 빠르기 배율(sail.js)
 });
 
 // ── v0.12 금빛 귀환 ──
@@ -1142,7 +1141,7 @@ const NIGHTS = Object.freeze({
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
     world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
     zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
-    scale: VOYAGE_SCALE, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), slot80: 'neoul' }),
+    scale: VOYAGE_SCALE, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }) }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.
@@ -29741,7 +29740,7 @@ function mbDrawSpiderEgg(g, pose, f) {
 }
 
 // ── src/render/fishArt.js ──
-// v0.34 날치: 갯마을 밀물의 떼(나방 자리, enemy.look 'fish'). 설계 docs/design/afterlight-v034-boat-village.md §3
+// 날치: 바다의 떼(나방 자리, enemy.look 'fish'). v0.34에 그렸고 v0.35 항해(voyageFoes.voySchool)가 쓴다
 // 배에서 내려다보는 적이라 위에서 본 모습이 본모습이다: 가는 쪽으로 몸을 통째로 돌려 그린다(놓는 일은 packFx.js).
 // 헤엄칠 때는 날개를 접어 짙은 쪽빛 몸만 보이고, 뛰어오르기 직전에 주황 날개를 편다. 색과 윤곽이 바뀌는 것이 곧 예고다.
 // 옆모습은 카드 · 도감(날아오른 모습)과 갯벌(파닥이는 모습)에만 쓴다.
@@ -71164,7 +71163,7 @@ const VOYAGE_CUES = Object.freeze({
   voyFork: 'voyFork', voyTurn: 'voyTurn', voyDive: 'voyDive', voySurge: 'voySurge', voyBossPart: 'voyBossPart', voyBossRam: 'voyBossRam',
   voyBossBreak: 'voyBossBreak', voyBossSmash: 'voyBossSmash', voyPart: 'voyPart', voyCannon: 'voyCannon', voyRocket: 'voyRocket',
   voyRocketHit: 'voyRocketHit', voyThorn: 'voyThorn', voyFlame: 'voyFlame', voyHook: 'voyHook', voyHooked: 'voyHooked', voyDrum: 'voyDrum',
-  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat', voyFlag: 'voyFlag',
+  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat',
 });
 
 // 이어 부수기의 음: 도 레 미 솔 라 …(반음). 끝까지 오르면 맨 위에 머문다
@@ -76965,13 +76964,13 @@ const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
 const uvStepHeal = n => (n > 1 && n < 5 ? `주민 ${VOYAGE.heal[n - 1]}명마다 하트 회복` : '');
 // 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
 const UV_TRAIT = Object.freeze({ name: '해전', icon: 'ship-turtle' });
-const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '배를 몰아 북쪽 바다로 나아갑니다', how: '금빛으로 갈라진 해적선을 들이받으세요' });
+const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '배를 몰아 북쪽 바다로 나아갑니다', how: '금이 가서 빛나는 해적선을 들이받으세요' });
 
 // ── 결과 화면: 왜 쓰러졌나(열쇠 = 다친 까닭) ──
 const UV_DEFEAT = Object.freeze({
-  hull: '금이 가지 않은 배에 부딪히면 하트를 잃습니다. 금빛으로 갈라진 배를 들이받으세요.',
+  hull: '멀쩡한 배에 부딪히면 하트를 잃습니다. 금이 가서 빛나는 배만 들이받으세요.',
   rock: '바위에 부딪히면 하트를 잃습니다. 바위 사이 물길로 지나가세요.',
-  powder: '화약배는 터지면서 둘레를 다 날려 버립니다. 떨어져 있을 때 쏘아 터뜨리세요.',
+  powder: '화약배가 터지면 주변이 다 휩쓸립니다. 멀리 떨어지세요.',
   shark: '상어는 잠깐 멈췄다가 똑바로 달려듭니다. 옆으로 피하세요.',
   ball: '해적선은 쏘기 전에 붉게 빛납니다. 그때 자리를 옮기세요.',
   mortar: '하늘에서 떨어지는 포탄은 붉은 원 안에 떨어집니다.',
@@ -76980,23 +76979,23 @@ const UV_DEFEAT = Object.freeze({
   whirl: '소용돌이 가운데로 끌려가면 하트를 잃습니다. 가장자리로 지나가세요.',
   seaBolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',
   skyStar: '별똥별은 붉은 원 안에 떨어집니다.',
-  kingCrab: '보스의 몸에 부딪히면 하트를 잃습니다. 집게가 금빛으로 빛날 때 들이받으세요.',
+  kingCrab: '보스의 몸에 부딪히면 하트를 잃습니다. 노랗게 빛나는 집게만 들이받으세요.',
   clawSlam: '내려친 집게는 잠시 물에 박힙니다. 비켜섰다가 그 집게를 들이받으세요.',
   clawSweep: '집게를 옆으로 휘두를 때는 반대쪽이 비어 있습니다.',
   crabDash: '물속에 숨으면 옆에서 나타나 화면을 가로지릅니다. 붉은 길에서 벗어나세요.',
-  kingOcto: '보스의 몸에 부딪히면 하트를 잃습니다. 늘어진 다리가 금빛으로 빛날 때 들이받으세요.',
+  kingOcto: '보스의 몸에 부딪히면 하트를 잃습니다. 노랗게 빛나는 다리만 들이받으세요.',
   armSlap: '내려친 다리는 잠시 물에 붙어 있습니다. 비켜섰다가 그 다리를 들이받으세요.',
   armRise: '다리는 배가 가는 쪽에서 솟습니다. 방향을 바꾸며 피하세요.',
   armWhirl: '다리가 돌 때는 도는 쪽으로 같이 도세요.',
   ambush: '문어가 물속으로 사라지면 화면 가운데에서 솟아오릅니다.',
-  imugi: '보스의 몸에 부딪히면 하트를 잃습니다. 머리가 금빛으로 빛날 때 들이받으세요.',
+  imugi: '보스의 몸에 부딪히면 하트를 잃습니다. 머리가 노랗게 빛날 때만 들이받으세요.',
   imugiPass: '이무기가 물속에 숨으면 곧 긴 몸으로 바다를 가로지릅니다. 붉은 길에서 벗어나세요.',
   water: '이무기가 입을 벌리면 곧 물을 뱉습니다. 옆으로 피하세요.',
   bolt: '벼락은 배가 가는 쪽에 떨어집니다. 방향을 바꾸며 피하세요.',
   beam: '빛줄기 사이에는 빈 곳이 있습니다.',
-  wrap: '이무기가 둘레를 감으면 끊긴 틈으로 빠져나오세요.',
+  wrap: '이무기가 긴 몸으로 에워싸면 끊긴 틈으로 빠져나오세요.',
 });
-const UV_DEFEAT_ANY = '금빛으로 갈라진 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
+const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
 
 // ── 결과 화면의 한 줄: [그림, 글] ──
 function uvRunStats(voyage) {
@@ -77417,7 +77416,7 @@ function planNight(profile, night = 'orchard') {
   const list = NIGHTS[night].events;
   const event = list.length ? list.find(id => !profile.events[id]) || eventDue(profile, list) : null; // v0.35 항해하는 마을에는 사건표가 없다
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
-  const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
+  const slot80 = NIGHTS[night].voyage ? null : event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam';
   return { firstNight: false, event, slot80 };
 }
 
@@ -80843,7 +80842,7 @@ const UI_MEET_CARDS = Object.freeze({
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
   // v0.35 갯마을의 항해(voyage.js)
-  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금빛으로 갈라진 배를 들이받으면 부서집니다.', how: '부서지면서 둘레의 배까지 갈라집니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
+  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금이 가서 빛나는 배를 들이받으면 부서집니다.', how: '부서지면서 옆의 배에도 금이 갑니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
   ship: Object.freeze({ group: 'rule', name: '배', icon: 'ship-turtle', what: '주민을 많이 태울수록 큰 배로 바뀝니다.', how: '나룻배, 돛단배, 판옥선, 거북선 차례입니다.' }), // VOYAGE_SHIPS need
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
@@ -80890,9 +80889,9 @@ const UI_MEET_CARDS = Object.freeze({
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '새끼 거미를 부르고, 거미줄을 던져 끌어당깁니다.', how: '거미줄은 옆으로 피하세요.' }), // summon · pull
   beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '뿔을 앞세워 달려들고, 뛰어올라 내려찍습니다.', how: '석등에 부딪히면 잠시 기절합니다.' }), // charge · leap
-  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '집게가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // voyageBoss.js slam · dash
-  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '다리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // slap · ink
-  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '머리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // pass · beam · bolt
+  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '노랗게 빛나는 집게를 들이받으면 큰 피해를 줍니다.' }), // voyageBoss.js slam · dash
+  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '노랗게 빛나는 다리를 들이받으면 큰 피해를 줍니다.' }), // slap · ink
+  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '노랗게 빛나는 머리를 들이받으면 큰 피해를 줍니다.' }), // pass · beam · bolt
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
@@ -89343,10 +89342,10 @@ const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon,
 // v0.35 항해하는 밤에는 등대로 오라는 말이 없다. 금빛이면 들이받는다는 것 하나만 말하고, 한 번 해 본 것은 다시 말하지 않는다
 const OBJ_SEA = Object.freeze({
   finish: objMake('sea:finish', '들이받아 끝내세요!', 'gold', 'sea-ram'),
-  crack: objMake('sea:crack', '금빛 배를 들이받으세요!', 'gold', 'sea-ram'),
-  claw: objMake('sea:claw', '금빛 집게를 들이받으세요!', 'gold', 'sea-ram'),
-  arm: objMake('sea:arm', '금빛 다리를 들이받으세요!', 'gold', 'sea-ram'),
-  head: objMake('sea:head', '금빛 머리를 들이받으세요!', 'gold', 'sea-ram'),
+  crack: objMake('sea:crack', '빛나는 배를 들이받으세요!', 'gold', 'sea-ram'),
+  claw: objMake('sea:claw', '빛나는 집게를 들이받으세요!', 'gold', 'sea-ram'),
+  arm: objMake('sea:arm', '빛나는 다리를 들이받으세요!', 'gold', 'sea-ram'),
+  head: objMake('sea:head', '빛나는 머리를 들이받으세요!', 'gold', 'sea-ram'),
 });
 function objSea(state) {
   const { voyage } = state;

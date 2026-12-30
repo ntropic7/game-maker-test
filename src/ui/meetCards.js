@@ -21,7 +21,7 @@ export const UI_MEET_CARDS = Object.freeze({
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
   // v0.35 갯마을의 항해(voyage.js)
-  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금빛으로 갈라진 배를 들이받으면 부서집니다.', how: '부서지면서 둘레의 배까지 갈라집니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
+  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금이 가서 빛나는 배를 들이받으면 부서집니다.', how: '부서지면서 옆의 배에도 금이 갑니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
   ship: Object.freeze({ group: 'rule', name: '배', icon: 'ship-turtle', what: '주민을 많이 태울수록 큰 배로 바뀝니다.', how: '나룻배, 돛단배, 판옥선, 거북선 차례입니다.' }), // VOYAGE_SHIPS need
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
@@ -68,9 +68,9 @@ export const UI_MEET_CARDS = Object.freeze({
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '새끼 거미를 부르고, 거미줄을 던져 끌어당깁니다.', how: '거미줄은 옆으로 피하세요.' }), // summon · pull
   beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '뿔을 앞세워 달려들고, 뛰어올라 내려찍습니다.', how: '석등에 부딪히면 잠시 기절합니다.' }), // charge · leap
-  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '집게가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // voyageBoss.js slam · dash
-  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '다리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // slap · ink
-  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '머리가 금빛으로 빛날 때 들이받으면 크게 다칩니다.' }), // pass · beam · bolt
+  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '노랗게 빛나는 집게를 들이받으면 큰 피해를 줍니다.' }), // voyageBoss.js slam · dash
+  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '노랗게 빛나는 다리를 들이받으면 큰 피해를 줍니다.' }), // slap · ink
+  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '노랗게 빛나는 머리를 들이받으면 큰 피해를 줍니다.' }), // pass · beam · bolt
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.

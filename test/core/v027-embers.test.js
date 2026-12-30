@@ -40,16 +40,16 @@ const dummy = (state, x, y, extra = {}) => spawnEnemy(state, 'moth', x, y, { ...
 const lost = enemy => HP - enemy.hp;
 const count = (events, type, kind = null) => events.filter(e => e.type === type && (!kind || e.kind === kind)).length;
 
-test('능력 목록: 스물. 이름 · 효과 한 줄이 있고(덧붙일 것이 있을 때만 둘째 줄), 단계로 여는 것은 단계 순서대로 늘어난다', () => {
-  assert.equal(EMBER_LIST.length, 20);
-  assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 20);
+test('능력 목록: 열아홉. 이름 · 효과 한 줄이 있고(덧붙일 것이 있을 때만 둘째 줄), 단계로 여는 것은 단계 순서대로 늘어난다', () => {
+  assert.equal(EMBER_LIST.length, 19); // v0.35 진주 목걸이는 물때와 함께 없어졌다
+  assert.equal(new Set(EMBER_LIST.map(e => e.name)).size, 19);
   for (const item of EMBER_LIST) {
     assert.ok(item.line && typeof item.tip === 'string' && EMBER_POWERS[item.id], item.id);
     assert.ok(item.line.length <= 34 && item.tip.length <= 30, `${item.id} 글 길이`);
   }
   const open = [0, 1, 2, 3, 4, 5].map(n => emberOpenIds(n).length);
   for (let i = 1; i < 5; i++) assert.ok(open[i] > open[i - 1], `${i}단계를 깨면 새 능력`);
-  assert.equal(open[4], 20);
+  assert.equal(open[4], 19);
   assert.equal(STAGE_STEPS.length, 5);
 });
 
@@ -72,7 +72,7 @@ test('첫 창: 0.9초 뒤 세 장. 보스 능력은 아직 안 나오고, 지난
 });
 
 test('보스 뒤 창: 그 보스의 능력이 꼭 하나(하나만) 들어가고, 가진 것 · 지나친 것은 다시 나오지 않는다', () => {
-  for (const [boss, kinds] of [['kingBurr', ['kingBurr']], ['queenSpider', ['kingBurr', 'queenSpider']], ['kingCrab', ['kingCrab']], ['kingOcto', ['kingCrab', 'kingOcto']]]) {
+  for (const [boss, kinds] of [['kingBurr', ['kingBurr']], ['queenSpider', ['kingBurr', 'queenSpider']]]) {
     for (let seed = 1; seed <= 20; seed++) {
       const state = quiet(['trail'], { seed });
       state.embers = { ...state.embers, open: emberOpenIds(0), queue: [], offers: [['trail', 'chain', 'posts']], kinds: [...kinds] };
@@ -337,15 +337,6 @@ test('물 소용돌이: 흩어진 적을 한곳으로 모은다. 보스는 끌�
   step(around, EMBER_POWERS.swirl.first + 0.1);
   assert.equal(around.embers.swirl.on, true);
   assert.ok(Math.hypot(around.embers.swirl.x - around.player.x, around.embers.swirl.y - around.player.y) >= EMBER_POWERS.swirl.away - 1);
-});
-
-test('진주 목걸이: 이번 판에 주운 진주만큼 세진다(최대 +60%). 물때가 없는 밤에는 0', () => {
-  const state = quiet(['pearl']);
-  assert.equal(emberMult(state, 'damage'), 1);
-  state.stats.tide = { pearls: 10 };
-  assert.ok(Math.abs(emberMult(state, 'damage') - 1.2) < 1e-9);
-  state.stats.tide.pearls = 400;
-  assert.ok(Math.abs(emberMult(state, 'damage') - 1.6) < 1e-9);
 });
 
 test('능력 처치는 em- 이름으로 센다(무기 원인과 섞이지 않게)', () => {

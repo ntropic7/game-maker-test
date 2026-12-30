@@ -297,9 +297,8 @@ test('80초 슬롯: 장날 판은 도담(랑은 진행자), 손주들 판은 손
   assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: false } }).slot80, 'rang');
   assert.equal(planNight({ ...base, runs: 5, events: { market: true, grandkids: false }, history: [{ event: 'grandkids' }] }).slot80, 'dodam');
   assert.equal(planNight({ ...base, runs: 5, events: { market: true, grandkids: true }, lastEvent: 'market' }).event, 'grandkids');
-  // v0.33 갯마을의 80초는 언제나 그 마을의 뱃사공이다. 갯마을 첫 판의 사건은 그 마을에만 있는 배다(그 뒤는 v033-boat.test.js)
-  assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: true }, lastEvent: 'grandkids' }, 'shore').slot80, 'neoul');
-  assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: true }, lastEvent: 'grandkids' }, 'shore').event, 'boat');
+  // v0.35 갯마을은 항해다: 판 중간의 사건이 없다(볼거리는 voyageRoute.js의 바다가 맡는다)
+  assert.equal(planNight({ ...base, runs: 4, events: { market: true, grandkids: true }, lastEvent: 'grandkids' }, 'shore').event, null);
 });
 
 test('G3 손주들 판의 80초 주민은 판이 거듭되면 도담과 랑이 번갈아 나온다', () => {

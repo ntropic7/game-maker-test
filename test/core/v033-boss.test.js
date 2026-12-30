@@ -50,13 +50,13 @@ const specials = events => events.filter(e => e.type === 'bossSpecial').map(e =>
 
 // 고치기 전: 셋 중 하나는 보스가 화면 밖(옆으로 245~437)에 있을 때 특기가 시작됐다. 밤송이는 떨어지는데 왕밤송이가 안 보였다
 test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸음보다 빠르게 따라온다', () => {
-  for (const [kind, step] of [['kingBurr', 3], ['queenSpider', 5], ['beetle', 3], ['kingCrab', 3], ['kingOcto', 2], ['imugi', 3]]) {
+  for (const [kind, step] of [['kingBurr', 3], ['queenSpider', 5], ['beetle', 3]]) {
     const { state, boss } = fight(kind, step);
     run(state, 6, { stop: () => boss.state !== 'enter' });
     if (BOSSES[kind].last) Object.assign(boss, { x: LH.x - 160, y: LH.y + 60 });
     const from = { x: boss.x, y: boss.y };
     Object.assign(boss, { spCd: 0, state: 'walk', timer: 0 });
-    for (const key of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd', 'chargeTimer', 'ashTimer', 'slamCd', 'dashCd', 'riseCd', 'passCd', 'spitCd']) if (key in boss) boss[key] = 99;
+    for (const key of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd', 'chargeTimer', 'ashTimer']) if (key in boss) boss[key] = 99;
     // 옆으로 280 떨어져 서 있는다(맵 가운데 쪽으로)
     const side = from.x < state.world.width / 2 ? 1 : -1;
     const stand = () => { state.player.x = from.x + side * 280; state.player.y = from.y; };
@@ -71,15 +71,15 @@ test('보스는 화면에 보일 때만 특기를 쓴다. 안 보이면 내 걸�
 });
 
 // 화면 밖에서 서서 가시를 뿜느라 그만큼 더 뒤처졌다(왕밤송이가 보이는 시간 45%). 구르기 · 돌진 · 지나가기는 달려드는 공격이라 멀어도 한다
-test('서서 하는 기본 공격(가시 고리 · 거미줄 · 다리 솟기 · 물대포)도 화면에 보일 때만 한다', () => {
-  const ready = { kingBurr: ['novaCd', 'spiralCd'], queenSpider: ['pullCd', 'summonCd', 'fanCd'], kingOcto: ['fanCd', 'riseCd'], imugi: ['spitCd'] };
+test('서서 하는 기본 공격(가시 고리 · 거미줄)도 화면에 보일 때만 한다', () => {
+  const ready = { kingBurr: ['novaCd', 'spiralCd'], queenSpider: ['pullCd', 'summonCd', 'fanCd'] };
   for (const [kind, keys] of Object.entries(ready)) for (const key of keys) {
     const { state, boss } = fight(kind, 1);
     run(state, 6, { stop: () => boss.state !== 'enter' });
     if (BOSSES[kind].last) Object.assign(boss, { x: LH.x - 160, y: LH.y + 60 });
     const from = { x: boss.x, y: boss.y };
     Object.assign(boss, { state: 'walk', timer: 0, phase2: key === 'spiralCd', leapCd: 99 });
-    for (const cd of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd', 'riseCd', 'passCd', 'spitCd']) if (cd in boss) boss[cd] = cd === key ? 0 : 99;
+    for (const cd of ['chargeCd', 'novaCd', 'spiralCd', 'pullCd', 'summonCd', 'fanCd']) if (cd in boss) boss[cd] = cd === key ? 0 : 99;
     const side = from.x < state.world.width / 2 ? 1 : -1;
     const stand = () => { state.player.x = from.x + side * 280; state.player.y = from.y; };
     stand();

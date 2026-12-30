@@ -3,13 +3,9 @@
 // 규칙: 마을을 차례로 모두 깨면 다음 단계가 열린다. 이미 깬 밤은 언제나 다시 할 수 있다. 마을 수(config ROAD)가 늘어도 같은 규칙이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { META, NIGHTS, ROAD, ROAD_LATER, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
-import { deepScale } from '../../src/core/difficulty.js';
-import { drainEvents, startNight, stepNight } from '../../src/core/sim.js';
+import { META, NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../../src/core/config.js';
 import { defaultProfile, normalizeProfile, applyRun, emberOptions, isUnlocked, planRun, recommendNight, roadNext, selectNight, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked } from '../../src/save.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
-import { raidQuest } from '../../src/core/raid.js';
-import { MONSTER_NAMES } from '../../src/save.js';
 
 const run = (night, step, extra = {}) => ({ result: 'dawn', time: 580, banked: 120, night, step, character: 'pio', maxLine: 9, maxBurstKills: 9, named: [], golds: 0, dazzling: 0, maxK: 0, goldLog: [], bankLog: [], evolved: [], goldGifts: [], wicks: 0, event: null, tipsNew: [], kinds: {}, deathCause: null, ...extra });
 const fresh = () => ({ ...defaultProfile(), tutorialDone: true });
@@ -122,59 +118,14 @@ test('저장 잇기: 누구로 깼는지 적지 않던 저장은 남아 있는 �
   assert.deepEqual(odd.steps.orchard.by, { pio: [1, 2], daol: [], dodam: [] }, '망가진 목록은 다듬는다');
 });
 
-// v0.34 갯벌을 걷는 때가 줄어 한 판에 여는 조개가 열하나쯤이다(전에는 열여섯). 그래서 5단계의 몫(TIDE.moonHeal)을 0.35에서 0.7로 올렸다: 한 판에 하나가 안 되는 것은 그대로다
-test('조개의 하트: 등대가 하트를 주지 않는 5단계에는 다른 단계보다 적게 나오고(한 판에 하나가 안 된다), 나머지 하트 자리에서는 진주가 나온다', () => {
-  const draws = 1500;
-  const open = step => {
-    const state = startNight({ seed: 5, firstNight: false, night: 'shore', step, difficulty: step === 5 ? 'deep' : 'normal' });
-    state.director.quiet = true;
-    state.player.inv = 1e9;
-    const seen = {};
-    for (let i = 0; i < draws; i++) {
-      const shell = state.tide.shells[0];
-      shell.open = false;
-      state.tide.phase = 'low';
-      Object.assign(state.tide, { t: 0, level: 0 });
-      Object.assign(state.player, { x: shell.x, y: shell.y, vx: 0, vy: 0 });
-      stepNight(state, 1 / 60, { x: 0, y: 0 });
-      if (state.phase === 'cards') state.phase = 'playing';
-      for (const e of drainEvents(state)) if (e.type === 'shellOpen') seen[e.drop] = (seen[e.drop] || 0) + 1;
-    }
-    return seen;
-  };
-  const calm = open(1);
-  const moon = open(5);
-  const share = (seen, kind) => seen[kind] / draws;
-  assert.ok(Math.abs(share(calm, 'heal') - 0.09) < 0.025 && Math.abs(share(calm, 'pearl') - 0.43) < 0.05, JSON.stringify(calm));
-  assert.ok(moon.heal > 0 && moon.heal < calm.heal && moon.pearl > calm.pearl, JSON.stringify([calm, moon]));
-  assert.ok(share(moon, 'heal') * 11 < 1, `한 판에 ${(share(moon, 'heal') * 11).toFixed(1)}개`);
-});
-
-test('같은 단계라도 뒤 마을은 몹 체력이 다를 수 있다(ROAD_LATER). 보스 체력과 속도 · 수는 같다', () => {
-  for (const { n } of STAGE_STEPS) for (const [i, night] of ROAD.entries()) {
-    const state = startNight({ seed: 3, firstNight: false, night, step: n, difficulty: n === 5 ? 'deep' : 'normal' });
-    const first = startNight({ seed: 3, firstNight: false, night: ROAD[0], step: n, difficulty: n === 5 ? 'deep' : 'normal' });
-    for (const key of ['mothHp', 'enemyHp']) assert.ok(Math.abs(deepScale(state, key) / deepScale(first, key) - (1 + (ROAD_LATER[n - 1] - 1) * i)) < 1e-9, `${night} ${n} ${key}`);
-    for (const key of ['bossHp', 'enemySpeed', 'mothRate']) assert.equal(deepScale(state, key), deepScale(first, key), `${night} ${n} ${key}`);
-  }
-});
-
 test('길에 있는 마을은 막 보스와 몹의 작은 그림이 제 것이다(막 막대 · "보스 등장!" 알림에서 왕관이나 나방으로 떨어지지 않는다)', async () => {
   const { uiIconOr } = await import('../../src/ui/bag.js');
   const { icon } = await import('../../src/ui/icons.js');
   const { vnGate } = await import('../../src/ui/villageNames.js');
-  const { SHORE_LOOKS } = await import('../../src/core/config.js');
   for (const night of ROAD) for (const { n } of NIGHTS[night].acts) {
     const kind = vnGate(night, n);
     assert.notEqual(uiIconOr(kind, 'crown'), icon('crown'), `${night} ${n}막 ${kind}`);
   }
-  for (const look of Object.values(SHORE_LOOKS)) assert.notEqual(uiIconOr(look, 'moth'), icon('moth'), look);
-});
-
-test('등대 습격 칸의 이름은 그 마을에서 등대를 갉는 몹이다(알림은 "불가사리 떼"인데 칸은 "등대벌레"였다)', () => {
-  for (const id of ROAD) {
-    const state = startNight({ seed: 5, firstNight: false, night: id, step: 2 });
-    state.raid = { stage: 'on', total: 6, round: 0 };
-    assert.equal(raidQuest(state).title, MONSTER_NAMES[NIGHTS[id].looks?.gnawer || 'gnawer'], id);
-  }
+  // v0.35 바다의 적: 해적선 · 바다의 떼
+  for (const look of ['fish', 'jelly', 'octo', 'pirate']) assert.notEqual(uiIconOr(look, 'moth'), icon('moth'), look);
 });

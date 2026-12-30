@@ -31,10 +31,10 @@ const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon,
 // v0.35 항해하는 밤에는 등대로 오라는 말이 없다. 금빛이면 들이받는다는 것 하나만 말하고, 한 번 해 본 것은 다시 말하지 않는다
 const OBJ_SEA = Object.freeze({
   finish: objMake('sea:finish', '들이받아 끝내세요!', 'gold', 'sea-ram'),
-  crack: objMake('sea:crack', '금빛 배를 들이받으세요!', 'gold', 'sea-ram'),
-  claw: objMake('sea:claw', '금빛 집게를 들이받으세요!', 'gold', 'sea-ram'),
-  arm: objMake('sea:arm', '금빛 다리를 들이받으세요!', 'gold', 'sea-ram'),
-  head: objMake('sea:head', '금빛 머리를 들이받으세요!', 'gold', 'sea-ram'),
+  crack: objMake('sea:crack', '빛나는 배를 들이받으세요!', 'gold', 'sea-ram'),
+  claw: objMake('sea:claw', '빛나는 집게를 들이받으세요!', 'gold', 'sea-ram'),
+  arm: objMake('sea:arm', '빛나는 다리를 들이받으세요!', 'gold', 'sea-ram'),
+  head: objMake('sea:head', '빛나는 머리를 들이받으세요!', 'gold', 'sea-ram'),
 });
 function objSea(state) {
   const { voyage } = state;

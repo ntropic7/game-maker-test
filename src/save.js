@@ -385,7 +385,7 @@ export function planNight(profile, night = 'orchard') {
   const list = NIGHTS[night].events;
   const event = list.length ? list.find(id => !profile.events[id]) || eventDue(profile, list) : null; // v0.35 항해하는 마을에는 사건표가 없다
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
-  const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
+  const slot80 = NIGHTS[night].voyage ? null : event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam';
   return { firstNight: false, event, slot80 };
 }
 
