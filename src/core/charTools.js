@@ -9,7 +9,7 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoard, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSeaLook, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const ctNear = [];
 const ctArea = tlArea;
@@ -255,7 +255,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'blaze') * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'blaze', spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, {
@@ -278,7 +278,7 @@ export const CHAR_RUN = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const count = ctMany(state, 'needle', spec.count, level);
-    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
+    const range = tlSeaLook(state, tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle')));
     const taken = [];
     for (let i = 0; i < count; i++) {
       const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
@@ -305,7 +305,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'lasso');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'lasso', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r * 0.9, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r * 0.9, spots);
       if (!spot) break;
       spots.push(spot);
       const at = state.t + spec.fly + i * 0.18;
@@ -573,7 +573,7 @@ export const CHAR_EVO = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const r = evo.r * Math.sqrt(ctArea(state, 'lasso'));
-    const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.8);
+    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, evo.look), r * 0.8);
     if (!spot) {
       fx.cd = 0.15;
       return;
@@ -744,6 +744,7 @@ export const CHAR_STEP = Object.freeze({
   },
   // 장판: 날아가 깔리는 순간 한 번 크게, 그 뒤로는 조금씩
   field(state, tools, item, dt) {
+    tlBoard(state, item);
     if (state.t < item.at) return false;
     if (!item.live) {
       item.live = true;

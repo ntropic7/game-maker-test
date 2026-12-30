@@ -66,7 +66,7 @@ export function setupVoyage(state) {
     saved: 0,
     log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
-    arms: VOYAGE.arms, // 무기 피해에 곱한다(emberMult 'damage')
+    arms: VOYAGE.arms * (VOYAGE.craft[state.experiment] || 1), // 무기 피해에 곱한다(emberMult 'damage')
     healLeft: VOYAGE.heal[state.step - 1] || 0,
     growAt: 0,
     guns: 0, // 다음 포격까지

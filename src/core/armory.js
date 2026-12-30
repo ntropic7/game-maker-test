@@ -9,7 +9,7 @@ import { clamp, dist2, lerp, wrapAngle } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlArea, tlBestLine, tlBig, tlBlast, tlBoard, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSeaLook, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const armNear = [];
 const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
@@ -207,7 +207,7 @@ export const ARM_RUN = Object.freeze({
     const r = evo.r * area * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, TOOL_SPEC.blaze.look + 20), r, spots);
       if (!spot) break;
       spots.push(spot);
     }
@@ -226,7 +226,7 @@ export const ARM_RUN = Object.freeze({
     fx.list.length = 0;
     fx.seams.length = 0;
     const area = Math.sqrt(tlArea(state, 'needle'));
-    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
+    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, tlSeaLook(state, evo.look), evo.r * 0.8);
     if (!spot) return;
     castAdd(state, tools, {
       kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
@@ -459,6 +459,7 @@ export const ARM_STEP = Object.freeze({
   // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
   lotus(state, tools, item, dt) {
     const evo = evoSpec(state, 'blaze');
+    tlBoard(state, item);
     if (state.t < item.at || state.phase !== 'playing') return false;
     if (item.n === 0) {
       item.n = 1;

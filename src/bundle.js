@@ -328,7 +328,8 @@ const VOYAGE = Object.freeze({
   motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
   light: 0.36, // 얻는 빛에 곱한다: 레벨은 다른 마을과 비슷하게 오른다
   arms: 5.4, // 고른 무기의 피해에 곱한다. 바다의 배는 단단하고 띄엄띄엄 와서, 뭍의 세기 그대로면 함포와 충파에 묻힌다
-  heal: Object.freeze([130, 140, 165, 250, 255]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  craft: Object.freeze({ weaver: 1.35 }), // 캐릭터에 따라 arms에 더 곱한다
+  heal: Object.freeze([160, 170, 235, 265, 270]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
   ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
@@ -420,7 +421,7 @@ const VOYAGE_PAY = 0.32;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-const VOYAGE_SCALE = Object.freeze([voyScale(1.85, 1.85, 1), voyScale(2.6, 2.6, 1.03), voyScale(3.75, 3.75, 1.05), voyScale(5.4, 5.9, 1.07), voyScale(7.8, 8, 1.08)]);
+const VOYAGE_SCALE = Object.freeze([voyScale(2.3, 2.05, 1), voyScale(3.1, 2.85, 1.03), voyScale(4.45, 4.3, 1.05), voyScale(6.45, 6.8, 1.07), voyScale(8.4, 8.5, 1.08)]);
 // 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
 const VOYAGE_LEVELS = Object.freeze((() => {
   const steps = [20, 34, 50, 66, 82, 97, 112];
@@ -435,7 +436,7 @@ const VOYAGE_LEVELS = Object.freeze((() => {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
 const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.08, 1.12, 1.24, 1.46, 1.22]), calm: 3.2 });
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.14, 1.26, 1.36, 1.22]), calm: 3.2 });
 
 // 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
 //   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다
@@ -6111,13 +6112,14 @@ function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
+// 보스는 다섯, 해적선(hull)은 네 마리로 친다: 바다에서 넓은 무기가 배를 두고 물고기 떼에만 떨어졌다
 const tlPicks = [];
 function tlCrowd(state, x, y, range, r, skip = null) {
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
   }
   const boss = tlBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
@@ -6135,6 +6137,25 @@ function tlCrowd(state, x, y, range, r, skip = null) {
     }
   }
   return { x: best.x, y: best.y, n: bestN };
+}
+// 바다의 배는 멀리서부터 보이고 그 거리에서 쏜다: 가까이 와야 닿던 다올의 장판 · 침 · 올가미는 바다에서 더 멀리 던진다
+// (쪽배가 보인 뒤 금이 갈 때까지 피오 1.4초 · 도담 1.2초인데 다올만 2.7초였다)
+const TL_SEA_LOOK = 1.6;
+const tlSeaLook = (state, look) => (state.voyage ? look * TL_SEA_LOOK : look);
+// 바다의 배는 한자리에 서 있지 않다: 배를 겨눠 던진 것(다올의 장판 · 연꽃)은 그 배에 올라붙어 함께 간다. 물 위에 깔면 배가 그냥 지나가 버린다
+function tlBoard(state, item) {
+  if (!state.voyage) return;
+  if (item.ship === undefined) {
+    item.ship = null;
+    let near = 14 ** 2;
+    for (const enemy of state.grid.query(item.x, item.y, 60, tlQuery)) {
+      const d = enemy.hull && tlLive(enemy) ? dist2(enemy.x, enemy.y, item.x, item.y) : Infinity;
+      if (d < near) { near = d; item.ship = enemy; }
+    }
+  }
+  if (!item.ship || item.ship.dead) return;
+  item.x = item.ship.x;
+  item.y = item.ship.y;
 }
 // (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
 const tlLined = [];
@@ -7664,7 +7685,7 @@ const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'blaze') * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'blaze', spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, {
@@ -7687,7 +7708,7 @@ const CHAR_RUN = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const count = ctMany(state, 'needle', spec.count, level);
-    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
+    const range = tlSeaLook(state, tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle')));
     const taken = [];
     for (let i = 0; i < count; i++) {
       const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
@@ -7714,7 +7735,7 @@ const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'lasso');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'lasso', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r * 0.9, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r * 0.9, spots);
       if (!spot) break;
       spots.push(spot);
       const at = state.t + spec.fly + i * 0.18;
@@ -7982,7 +8003,7 @@ const CHAR_EVO = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const r = evo.r * Math.sqrt(ctArea(state, 'lasso'));
-    const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.8);
+    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, evo.look), r * 0.8);
     if (!spot) {
       fx.cd = 0.15;
       return;
@@ -8153,6 +8174,7 @@ const CHAR_STEP = Object.freeze({
   },
   // 장판: 날아가 깔리는 순간 한 번 크게, 그 뒤로는 조금씩
   field(state, tools, item, dt) {
+    tlBoard(state, item);
     if (state.t < item.at) return false;
     if (!item.live) {
       item.live = true;
@@ -19568,7 +19590,7 @@ const ARM_RUN = Object.freeze({
     const r = evo.r * area * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, TOOL_SPEC.blaze.look + 20), r, spots);
       if (!spot) break;
       spots.push(spot);
     }
@@ -19587,7 +19609,7 @@ const ARM_RUN = Object.freeze({
     fx.list.length = 0;
     fx.seams.length = 0;
     const area = Math.sqrt(tlArea(state, 'needle'));
-    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
+    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, tlSeaLook(state, evo.look), evo.r * 0.8);
     if (!spot) return;
     castAdd(state, tools, {
       kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
@@ -19820,6 +19842,7 @@ const ARM_STEP = Object.freeze({
   // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
   lotus(state, tools, item, dt) {
     const evo = evoSpec(state, 'blaze');
+    tlBoard(state, item);
     if (state.t < item.at || state.phase !== 'playing') return false;
     if (item.n === 0) {
       item.n = 1;
@@ -21767,7 +21790,7 @@ function setupVoyage(state) {
     saved: 0,
     log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
-    arms: VOYAGE.arms, // 무기 피해에 곱한다(emberMult 'damage')
+    arms: VOYAGE.arms * (VOYAGE.craft[state.experiment] || 1), // 무기 피해에 곱한다(emberMult 'damage')
     healLeft: VOYAGE.heal[state.step - 1] || 0,
     growAt: 0,
     guns: 0, // 다음 포격까지

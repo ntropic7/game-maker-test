@@ -522,6 +522,24 @@ test('피오의 탄환은 포탄을 맞혀 떨어뜨린다. 실이 막아 주는
   }
 });
 
+test('다올의 불 장판은 겨눈 배에 올라붙어 함께 가고, 뭍보다 멀리 던진다(다올만 쪽배에 금을 내는 데 두 배가 걸렸다)', () => {
+  const state = quietSea({ character: 'weaver' });
+  const foe = dummy(state, 'galley', -60, -330);
+  let burning = 0;
+  let apart = 0;
+  sail(state, 5, STILL, { god: true, each: s => {
+    foe.x += 1.4;
+    const field = s.tools && s.tools.casts.find(item => item.kind === 'field' && item.live);
+    if (!field) return;
+    burning += 1;
+    apart = Math.max(apart, Math.hypot(field.x - foe.x, field.y - foe.y));
+  } });
+  assert.ok(burning > 60, `장판이 ${burning}틱 탔다`);
+  assert.ok(apart < 12, `배에서 가장 멀어진 거리 ${apart.toFixed(1)}`);
+  assert.ok(foe.hp < foe.maxHp);
+  assert.ok(state.voyage.arms > quietSea().voyage.arms);
+});
+
 test('진화한 무기에 맞은 배를 부수면 그 속성이 둘레의 배로 터진다: 여섯이 저마다 다르다', () => {
   assert.deepEqual(Object.keys(VOYAGE_SPARK).sort(), ['blast', 'flame', 'frost', 'gust', 'thunder', 'venom']);
   const run = el => {
@@ -786,7 +804,8 @@ test('봇이 1막을 끝까지 몬다: 들이받고, 태우고, 배를 키운다
   for (const [i, character] of CHARS.entries()) {
     const state = seaNight({ seed: 31 + i, character });
     const bot = createBot(STRATEGIES.balanced);
-    for (let k = 0; k < 260 / STEP && state.act < 2 && state.phase !== 'ended'; k++) {
+    // 키운 것이 하나도 없는 판이다: 무쇠집게는 보통 30~50초, 다올이 늦게 자란 판은 80초까지 버틴다
+    for (let k = 0; k < 300 / STEP && state.act < 2 && state.phase !== 'ended'; k++) {
       state.player.hearts = Math.max(state.player.hearts, 3);
       if (state.phase === 'cards') chooseCard(state, bot.pickCard(state));
       stepNight(state, STEP, bot.input(state));

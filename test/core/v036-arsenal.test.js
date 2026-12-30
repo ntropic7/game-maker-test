@@ -88,7 +88,7 @@ test('밤의 세기는 둘로 나뉜다: 떼의 벌레는 뒤로 갈수록 무�
   assert.ok(deepScale(at(540), 'mothRate') > deepScale(at(60), 'mothRate') * 2, '떼는 두 배 넘게 많아진다');
   assert.equal(draftGuests(at(0)), 1);
   assert.ok(draftGuests(at(500)) >= 2.5, '센 적이 오는 간격이 짧아진다');
-  assert.ok(draftGuests(at(300, { night: 'shore' })) > draftGuests(at(300)), '갯마을은 배로 피하기 쉬워 센 적이 더 온다');
+  assert.equal(draftGuests(at(300, { night: 'shore' })), draftGuests(at(300)), '갯마을의 몫은 여기에 없다: 바다는 제 표를 쓴다(voyageTable.js)');
   const old = quiet({ draft: null });
   old.t = 500;
   assert.equal(draftGuests(old), 1);
