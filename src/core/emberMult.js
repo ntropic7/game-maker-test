@@ -32,6 +32,8 @@ export function emberMult(state, key) {
   } else if (key === 'speed') {
     if (on.solo && !state.line.length) mult *= on.solo.speed;
     if (on.surf && state.embers.surf) mult *= 1 + on.surf.speed * state.embers.surf.k;
+  } else if (key === 'cooldown') {
+    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // v0.35 전투북: 배를 부순 뒤 잠깐
   } else if (key === 'mote') {
     if (on.greed) mult *= on.greed.light;
   } else if (key === 'crowdRate') {

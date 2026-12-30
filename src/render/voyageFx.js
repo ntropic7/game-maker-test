@@ -11,12 +11,13 @@ import { glowSprite } from './particles.js';
 import { vxBlast, vxHitState, vxPuffFrames } from './vfxArt.js';
 import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
-import { SEA_TONES, drawSeaRock, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
+import { SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
 import { yardFoe, yardForget, yardMine, yardPump, yardWarmFoe, yardWarmMine } from './voyageBake.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
+import { createVoyageGearFx } from './voyageGearFx.js';
 import {
-  VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_SCRAPS, VQ_SPLASH, VQ_SURGE,
-  vqFlame, vqFloat, vqFoam, vqFog, vqHotBall, vqMuzzle, vqMyBall, vqRain, vqScrap, vqSign, vqSpit, vqSplash, vqSurge,
+  VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, VQ_SURGE,
+  vqFlame, vqFloat, vqFog, vqHotBall, vqLace, vqMuzzle, vqMyBall, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge,
 } from './voyageBits.js';
 
 const VO_ART = Object.freeze({ raft: 'raft', sloop: 'sloop', powder: 'powder', galley: 'galley', flagship: 'flag' });
@@ -62,6 +63,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const wrecks = []; // 두 동강 난 배
   const scraps = []; // 튀는 널조각
   const splashes = [];
+  const ripples = []; // 널조각이 떨어진 자리
   const puffs = []; // 포연
   const muzzles = [];
   const blasts = [];
@@ -74,7 +76,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const boxed = (canvas, x, y, w, h) => ctx.drawImage(canvas, x - w / 2, y - h / 2, w, h);
 
   function reset() {
-    for (const list of [trail, wrecks, scraps, splashes, puffs, muzzles, blasts, rings, words, crew]) list.length = 0;
+    for (const list of [trail, wrecks, scraps, splashes, ripples, puffs, muzzles, blasts, rings, words, crew]) list.length = 0;
     clock = flow = kick = fogK = rainK = wetK = bolt = 0;
     growAt = lungeAt = -9;
     boltNext = 6;
@@ -86,11 +88,12 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     sunrise = false;
     toneNow = 'fleet';
     bosses.reset();
+    gear.reset();
   }
 
   // ── 튀는 것 ──
   function splash(x, y, size = 1, delay = 0) {
-    if (splashes.length > 60) splashes.shift();
+    if (splashes.length > 44) splashes.shift();
     splashes.push({ x, y, f: flow, t: -delay, s: size, d: 0.46 + size * 0.1 });
   }
   function scatter(x, y, n, power, { ghost = false, dx = 0, dy = 0, cloth = true } = {}) {
@@ -119,11 +122,18 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     if (n >= 10) ring(x, y, 40, 160 + 150 * power, 0.7, '#f2fdfd', 5 + 6 * power);
   }
   // 보스 셋의 그림은 따로 둔다(voyageBossFx.js). 물보라와 폭발은 여기 것을 함께 쓴다
-  const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water: { splash, scatter, smoke, ring, blast, boom } });
+  const water = { splash, scatter, smoke, ring, blast, boom };
+  const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
+  const gear = createVoyageGearFx({ ctx, camera, particles, water }); // 배에 단 장비
 
   // 사건 → 연출. true면 다른 연출로 넘기지 않는다
   function handle(event, state) {
     const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 160);
+    if (gear.handle(event, state)) {
+      if (event.type === 'voyCannon') kick = 1.5;
+      if (event.type === 'voyPart') growAt = clock - 0.12; // 장비를 다는 순간 배가 한 번 들썩인다
+      return true;
+    }
     switch (event.type) {
       case 'voyGuns':
         for (const p of event.ports) {
@@ -195,7 +205,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         growAt = clock;
         ring(event.x, event.y, 40, 260, 0.75, '#ffe08a', 14);
         ring(event.x, event.y, 20, 170, 0.6, '#ffffff', 8, 0.12);
-        for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; splash(event.x + Math.cos(a) * 88, event.y + Math.sin(a) * 66, 1.15, i * 0.012); }
+        for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; splash(event.x + Math.cos(a) * 92, event.y + Math.sin(a) * 68, 1.15, i * 0.02); }
         particles.burst(event.x, event.y - 20, 40, { kind: 'spark', color: '#ffe08a', speed: 420, life: 0.7, size: 3.2 });
         addFlash(camera, 0.4, '#fff2cc');
         addTrauma(camera, 0.5);
@@ -203,7 +213,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       case 'voyLeg':
         return true;
       case 'voyDive':
-        for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; splash(event.x + Math.cos(a) * 74, event.y + 14 + Math.sin(a) * 44, 1.5, i * 0.02); }
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; splash(event.x + Math.cos(a) * 78, event.y + 14 + Math.sin(a) * 46, 1.5, i * 0.03); }
         ring(event.x, event.y + 14, 40, 170, 0.8, '#eefafa', 9);
         addTrauma(camera, event.up ? 0.5 : 0.3);
         return true;
@@ -237,12 +247,12 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     const big = e.big ? 1.45 : 1;
     sink({ ...e, x: e.sx, y: e.sy }, 1);
-    scatter(e.x, e.y, Math.round(17 * big), 1.05 * big, { ghost, dx: e.dx, dy: e.dy });
+    scatter(e.x, e.y, Math.round(13 * big), 1.05 * big, { ghost, dx: e.dx, dy: e.dy });
     blasts.push({ x: e.x, y: e.y - 14, r: 58 * big, t: 0, d: 0.5, color: 'gold', turn: Math.random() * 6 });
     ring(e.x, e.y, 26, e.r * 1.08, 0.46, '#fff3c0', 13 * big);
-    for (let i = 0; i < 7; i++) {
-      const a = Math.atan2(e.dy, e.dx) + (i / 6 - 0.5) * 3.6;
-      splash(e.x + Math.cos(a) * 42 * big, e.y + Math.sin(a) * 32 * big, (0.95 + Math.random() * 0.4) * big, i * 0.014);
+    for (let i = 0; i < 5; i++) {
+      const a = Math.atan2(e.dy, e.dx) + (i / 4 - 0.5) * 3.4;
+      splash(e.x + Math.cos(a) * 44 * big, e.y + Math.sin(a) * 33 * big, (0.95 + Math.random() * 0.4) * big, i * 0.022);
     }
     particles.burst(e.x, e.y - 14, 16, { kind: 'spark', color: '#fff1c0', speed: 430, life: 0.36, size: 3.4 });
     kick = 1.6;
@@ -263,7 +273,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ring(x, y, r * 0.3, r * 1.25, 0.5, '#ffd9a0', 10);
     scatter(x, y, 12, 1.2, { cloth: false });
     smoke(x, y - 12, 9, r * 0.24, { color: '#8a7f8c', life: 1.5, spread: r * 0.9, lift: 40 });
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; splash(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.52, 1.1, 0.03 + i * 0.012); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + r; splash(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.52, 1.1, 0.03 + i * 0.02); }
     addTrauma(camera, clamp(r / 420, 0.12, 0.4));
   }
 
@@ -278,6 +288,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const step = (list, fn) => { for (let i = list.length - 1; i >= 0; i--) { const item = list[i]; item.t += dt; if (item.t >= item.d) list.splice(i, 1); else if (fn) fn(item); } };
     step(wrecks, w => { w.x += w.vx * dt; w.y += w.vy * dt; w.vx *= Math.exp(-2 * dt); w.vy *= Math.exp(-2 * dt); });
     step(splashes);
+    step(ripples);
     step(puffs, p => { p.x += p.vx * dt; p.y += (p.vy + voyage.vy * 0.35) * dt; const q = Math.exp(-2.6 * dt); p.vx *= q; p.vy *= q; });
     step(blasts);
     step(rings);
@@ -286,13 +297,13 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = scraps.length - 1; i >= 0; i--) {
       const s = scraps[i];
       s.t += dt;
-      if (s.wet) { if (clock - s.wet > 1.5) scraps.splice(i, 1); continue; }
+      if (s.wet) { if (clock - s.wet > 1.1) scraps.splice(i, 1); continue; }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
       s.vz -= 520 * dt;
       s.r += s.w * dt;
-      if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 3 === 0) splash(s.x, s.y, 0.42); }
+      if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 2 === 0 && ripples.length < 40) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
     }
     // 내 물길
     if (state.phase === 'playing' || state.phase === 'dawn') {
@@ -335,6 +346,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     warm(state);
     bosses.update(dt, state);
+    gear.update(dt, state);
   }
 
   // 곧 나올 그림을 미리 굽는다: 바다마다 나오는 배가 다르다
@@ -370,8 +382,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const k = clamp(1 - age / 3.1, 0, 1) * Math.min(1, p.v);
       if (k <= 0.03) continue;
       const w = ship.half * (0.95 + age * 0.42);
-      ctx.globalAlpha = k * 0.72;
-      ctx.drawImage(vqFoam(i), p.x - w, adrift(p) - w * 0.72, w * 2, w * 1.44);
+      ctx.globalAlpha = k * 0.6;
+      ctx.drawImage(vqLace(i), p.x - w, adrift(p) - w * 0.72, w * 2, w * 1.44);
     }
     // 양옆으로 벌어지는 거품 줄: 배에 가까울수록 희고, 벌어지며 흩어진다
     for (let i = 0; i < n - 1; i++) {
@@ -385,7 +397,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       for (const side of [-1, 1]) {
         const x = p.x + Math.cos(p.turn) * out * side;
         const y = adrift(p) + Math.sin(p.turn) * out * side * 0.8;
-        ctx.drawImage(vqFoam(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
+        ctx.drawImage(vqLace(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
       }
     }
     if (glow) {
@@ -453,7 +465,11 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.restore();
     });
     ctx.globalAlpha = 1;
-    for (const rock of voyage.rocks) if (rock.kind === 'whirl' && isOnScreen(camera, rock.x, rock.y, rock.r + 40)) drawSeaWhirl(ctx, rock.x, rock.y, rock.r * 1.12, clock);
+    for (const rock of voyage.rocks) {
+      if (rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2)) continue;
+      if (rock.kind === 'whirl') drawSeaWhirl(ctx, rock.x, rock.y, rock.r * 1.12, clock);
+      else drawSeaRockFoot(ctx, rock.x, rock.y, rock.r, rock.seed, toneNow, clock, rock.kind === 'fort');
+    }
     drawTrail(state);
     // 부서져 가라앉는 배: 두 동강이 벌어지며 돌고 어두워진다
     for (const w of wrecks) drawWreck(w);
@@ -481,6 +497,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       shadow(state.player.x, state.player.y, voyage.turn, ship.half, (ship.back + ship.bow) * 0.52, 0.34);
     }
     for (const s of scraps) if (s.wet) drawScrap(s);
+    for (const r of ripples) if (isOnScreen(camera, r.x, adrift(r), 30)) ctx.drawImage(vqRipple(Math.floor((r.t / r.d) * VQ_RIPPLE)), r.x - 28, adrift(r) - 18, 56, 36);
+    gear.drawUnder(state);
     for (const r of rings) {
       if (r.t < 0) continue;
       const k = r.t / r.d;
@@ -535,15 +553,16 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.restore();
     }
     // 잠기는 자리의 거품
-    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.85;
-    const f = 74 * w.s * (0.7 + ease * 0.5) * (w.kind === 'sloop' ? 0.8 : w.kind === 'galley' ? 1.2 : w.kind === 'flag' ? 1.7 : 0.7);
-    ctx.drawImage(vqFoam(Math.floor(clock * 7) % 4), w.x - f, y - f * 0.62, f * 2, f * 1.3);
+    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.9;
+    const f = 70 * w.s * (0.7 + ease * 0.5) * (w.kind === 'sloop' ? 0.8 : w.kind === 'galley' ? 1.2 : w.kind === 'flag' ? 1.7 : 0.7);
+    ctx.drawImage(vqLace(Math.floor(clock * 5 + w.x)), w.x - f, y - f * 0.62, f * 2, f * 1.3);
+    ctx.drawImage(vqLace(Math.floor(clock * 5 + w.x) + 2), w.x - f * 0.7, y - f * 0.5, f * 1.4, f);
     ctx.globalAlpha = 1;
   }
   function drawScrap(s) {
     const y = (s.wet ? s.y + flow - s.f : s.y) - s.z;
     if (!isOnScreen(camera, s.x, y, 20)) return;
-    const a = s.wet ? clamp(1.5 - (clock - s.wet), 0, 1) * 0.85 : 1;
+    const a = s.wet ? clamp((1.1 - (clock - s.wet)) * 1.6, 0, 1) * 0.85 : 1;
     ctx.save();
     ctx.translate(s.x, y);
     ctx.rotate(s.r);
@@ -602,7 +621,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       return;
     }
     if (ref.kind === 'rock' || ref.kind === 'fort') {
-      drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow, clock, ref.kind === 'fort');
+      drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow, ref.kind === 'fort');
       return;
     }
     drawPerson(ref, state);
@@ -1054,6 +1073,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     drawRush(state);
+    gear.drawOver(state);
     for (const s of scraps) if (!s.wet) drawScrap(s);
     for (const s of splashes) {
       if (s.t < 0) continue;
@@ -1118,6 +1138,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   function drawShots(state) {
     const { voyage } = state;
     if (!voyage) return;
+    gear.drawShots(state);
     const ball = vqMyBall();
     for (const s of voyage.shells) {
       if (!isOnScreen(camera, s.x, s.y, 30)) continue;
@@ -1205,7 +1226,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
     for (const p of voyage.people) if (p.state === 'float') lighting.add(p.x, p.y - 8, 62, 0.85, '#ffe6a8', 0.24);
     for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 40, 0.8);
-    for (const s of voyage.shells) lighting.add(s.x, s.y, 46, 0.7);
+    for (const s of voyage.shells) lighting.add(s.x, s.y, s.big ? 100 : 46, 0.7);
+    gear.addLights(lighting, state);
     for (const foe of state.enemies) {
       if (foe.look === 'jelly') lighting.add(foe.x, foe.y - 16, 76, 0.9, '#d2a0ff', 0.26);
       else if (foe.look === 'fish') lighting.add(foe.x, foe.y, 34, 0.42);

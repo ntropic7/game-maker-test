@@ -28,7 +28,7 @@ export function voyageMove(state, dt, input) {
   const want = -VOYAGE.scroll * voyage.pace * (state.phase === 'dawn' ? 0.6 : 1);
   voyage.vy = damp(voyage.vy, want, 1.6, dt);
   voyage.cam.y += voyage.vy * dt;
-  voyage.flow += VOYAGE.scroll * voyage.stream * (1 - voyage.pace) * dt; // 창이 멈춘 동안에도(보스) 물은 흐른다
+  voyage.flow += (VOYAGE.scroll + voyage.vy) * voyage.stream * dt; // 창이 멈춘 동안에도(보스) 물은 같은 빠르기로 흐른다
   voyage.trip += -voyage.vy * dt;
 
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
@@ -49,17 +49,19 @@ export function voyageMove(state, dt, input) {
     player.vx = damp(player.vx, ux * magnitude * steer.side * k, sharp, dt);
     player.vy = damp(player.vy, uy * magnitude * (uy < 0 ? steer.up : steer.down) * k, sharp, dt);
   }
-  player.x += (player.vx + voyage.pushX) * dt;
-  player.y += (player.vy + voyage.vy + voyage.pushY) * dt;
+  player.x += (player.vx + voyage.pushX + voyage.driftX) * dt;
+  player.y += (player.vy + voyage.vy + voyage.pushY + voyage.driftY) * dt;
   const back = Math.exp(-4.2 * dt);
   voyage.pushX *= back;
   voyage.pushY *= back;
   const room = voyRoom(state);
   player.x = clamp(player.x, room.left, room.right);
   player.y = clamp(player.y, room.top, room.bottom);
-  // 창은 좌우로만 배를 따라간다(바다가 화면보다 넓다)
+  // 창은 좌우로만 배를 따라간다(바다가 화면보다 넓다). 갈림길에서는 양쪽 물길이 함께 보이게 바위섬에 맞춘다
   const half = VOYAGE.view.w;
-  voyage.cam.x = damp(voyage.cam.x, clamp(player.x, half, VOYAGE.width - half), 3.4, dt);
+  const { route } = voyage;
+  const mid = route && route.fork ? route.fork.x : player.x;
+  voyage.cam.x = damp(voyage.cam.x, clamp(mid, half, VOYAGE.width - half), route && route.fork ? 1.9 : 3.4, dt);
 
   // 뱃머리: 늘 북쪽을 보고 가는 배라 좌우로 기울 뿐 뒤로는 돌지 않는다
   const ahead = lunge ? Math.max(120, -player.vy) : 175 - Math.min(0, player.vy) * 0.35 - Math.max(0, player.vy) * 0.2;

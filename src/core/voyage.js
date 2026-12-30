@@ -3,7 +3,7 @@
 //   둘레의 배에 또 금을 낸다 → 갇힌 사람이 날아와 탄다 → 탄 사람만큼 배가 커지고, 몇 사람마다 하트가 찬다. 공격이 곧 버티는 길이다.
 // 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
 // 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
-import { VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS } from './voyageTable.js';
+import { SHIP_GEAR, VOYAGE, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS } from './voyageTable.js';
 import { voyDeck, voyGap, voyPointGap, voyShip } from './voyageHull.js';
 import { emit, newId } from './run.js';
 import { mothUnit, spawnEnemy } from './enemies.js';
@@ -12,6 +12,7 @@ import { healPlayer, hurtPlayer } from './player.js';
 import { addPickup } from './loot.js';
 import { queueEmber } from './embers.js';
 import { noteRescue } from './mission.js';
+import { metaNoteSealBanked } from './meta.js';
 import { clamp } from './math.js';
 
 const VOY_CARD_HOLD = 2.3; // 배가 커지는 모습을 본 다음 장비 창을 연다
@@ -41,6 +42,9 @@ export function setupVoyage(state) {
     stickY: 0,
     pushX: 0,
     pushY: 0,
+    driftX: 0, // 물살 · 바람이 미는 빠르기(voyageWater.js가 매 틱 적는다)
+    driftY: 0,
+    drops: [], // 하늘에서 떨어지는 것(벼락 · 별)
     sails: 1, // 쌍돛
     slow: 1,
     slowUntil: 0,
@@ -63,7 +67,19 @@ export function setupVoyage(state) {
     people: [], // 물에 뜬 사람 · 배로 날아오는 사람
     booms: [], // 조금 뒤에 터질 것(화약선이 이어 터진다)
     rocks: [], // 섬 · 암초 · 난파선(붙박이)
-    parts: {}, // 배에 단 장비 { id: 단 때 }
+    parts: {}, // 배에 단 장비 { id: 단 때 }(voyageParts.js)
+    partAt: {}, // 장비가 다음에 움직일 때
+    rockets: [],
+    rocketLeft: 0,
+    rocketAt: 0,
+    bombs: [],
+    hook: null,
+    flame: 0,
+    flameOn: false,
+    drumK: 0,
+    drumUntil: 0,
+    onRam: [], // 배를 부순 순간 부를 것(voyageParts.js. 서로 읽는 고리를 피한다)
+    onBump: null,
     boss: null,
     route: null,
   };
@@ -235,10 +251,38 @@ function voyPullLoot(state, dt) {
     if (item.y > voyage.cam.y + VOYAGE.lost) { state.pickups.splice(i, 1); continue; }
     if (item.kind === 'mote') {
       if (!item.fly && d < motes.reach) { item.fly = true; item.speed = motes.speed; }
-    } else if (d < 330) {
-      item.x += (dx / d) * Math.min(d, 300 * dt);
-      item.y += (dy / d) * Math.min(d, 300 * dt) + voyage.vy * dt;
+      continue;
     }
+    // 상자는 어디에 떨어졌든, 주먹밥 같은 것은 가까이 가면 배로 날아온다(되돌아가 주울 수 없는 판이다)
+    const chest = item.kind === 'chest' || item.kind === 'goldChest';
+    if (!item.fly && !(chest || d < motes.item)) continue;
+    item.fly = true;
+    item.pull = Math.min(620, (item.pull || 120) + 720 * dt);
+    const go = Math.min(d, item.pull * dt);
+    item.x += (dx / d) * go;
+    item.y += (dy / d) * go + voyage.vy * dt;
+  }
+  voyPullSeals(state, dt);
+}
+// 봉인 상자(무기 도면)는 배로 날아와 그대로 실린다: 등대까지 지켜 갈 길이 없는 마을이다
+function voyPullSeals(state, dt) {
+  const { player, voyage } = state;
+  for (let i = state.lost.length - 1; i >= 0; i--) {
+    const box = state.lost[i];
+    if (!box.seal) continue;
+    box.age = (box.age || 0) + dt;
+    if (box.age < 0.9) { box.y += voyage.vy * dt; continue; }
+    const dx = player.x - box.x;
+    const dy = player.y - box.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d < 30) {
+      state.lost.splice(i, 1);
+      metaNoteSealBanked(state, box, player.x, player.y);
+      continue;
+    }
+    const go = Math.min(d, (260 + box.age * 200) * dt);
+    box.x += (dx / d) * go;
+    box.y += (dy / d) * go + voyage.vy * dt;
   }
 }
 
@@ -260,7 +304,7 @@ function voyPickLunge(state) {
   if (voyage.lunge || state.t < voyage.lungeAt || state.phase !== 'playing') return;
   let best = null;
   let bestGap = Infinity;
-  const reach = ram.reach * (voyage.parts.sails ? 1.4 : 1);
+  const reach = ram.reach * (voyage.parts.sails ? SHIP_GEAR.sails.reach : 1);
   for (const foe of state.enemies) {
     if (foe.dead || !(foe.cracked || foe.ramOpen > state.t)) continue;
     const dx = foe.x - player.x;
@@ -334,7 +378,7 @@ function voySmashShip(state, foe) {
   if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
   if (foe.onSmash) foe.onSmash(state, foe);
   voyVolley(state, true);
-  if (voyage.onRam) for (const fn of voyage.onRam) fn(state, foe, x, y);
+  for (const fn of voyage.onRam) fn(state, foe, x, y);
 }
 
 // 멀쩡한 배에 부딪쳤다: 서로 밀리고, 그 배도 깎이고, 나는 하트를 잃는다
@@ -352,6 +396,7 @@ function voyBumpShip(state, foe) {
   foe.pushY = (foe.pushY || 0) - (dy / d) * bump.push * 0.3 * heavy;
   if (state.t < (foe.bumpAt || 0)) return;
   foe.bumpAt = state.t + 0.7;
+  if (!safe && voyage.onBump && voyage.onBump(state, foe)) return; // 철갑 가시
   emit(state, 'voyBump', { x: (player.x + foe.x) / 2, y: (player.y + foe.y) / 2, id: foe.id, safe });
   damageEnemy(state, foe, Math.max(foe.maxHp * bump.hurt, 2 * mothUnit(state)), 'ram', -dx / d, -dy / d, 0);
   if (!safe) hurtPlayer(state, 'hull');
@@ -465,13 +510,16 @@ function voyUpdateShells(state, dt) {
     let hit = null;
     for (const foe of state.enemies) {
       if (foe.dead || foe.airborne) continue;
-      if (Math.abs(foe.x - shell.x) > 130 || Math.abs(foe.y - shell.y) > 130) continue;
+      if (Math.abs(foe.x - shell.x) > 150 || Math.abs(foe.y - shell.y) > 150) continue;
+      if (shell.seen && shell.seen.includes(foe.id)) continue; // 꿰뚫는 포탄은 한 배를 한 번만 친다
       if (voyPointGap(foe, shell.x, shell.y) < shell.r) { hit = foe; break; }
     }
     if (hit) {
       const v = Math.hypot(shell.vx, shell.vy) || 1;
-      damageEnemy(state, hit, shell.damage * mothUnit(state), 'broadside', shell.vx / v, shell.vy / v, 0);
-      if (shell.splash) voyShock(state, shell.x, shell.y, shell.splash, shell.damage * 0.5, 40, 'broadside', hit);
+      const cause = shell.cause || 'broadside';
+      if (shell.seen) shell.seen.push(hit.id);
+      damageEnemy(state, hit, shell.damage * (hit.midboss ? shell.bossK || 1 : 1) * mothUnit(state), cause, shell.vx / v, shell.vy / v, 0);
+      if (shell.splash) voyShock(state, shell.x, shell.y, shell.splash, shell.damage * 0.4, 60, cause, hit);
       emit(state, 'voyShell', { x: shell.x, y: shell.y, big: Boolean(shell.big), id: hit.id });
       if (!shell.pierce) continue;
       if (shell.pierce > 0) shell.pierce -= 1;

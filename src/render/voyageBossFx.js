@@ -55,7 +55,7 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
 
   // ───────────────────────── 사건 ─────────────────────────
-  const ringOfSplash = (x, y, n, rx, ry, size, gap = 0.012) => { for (let i = 0; i < n; i++) { const a = (i / n) * TAU; water.splash(x + Math.cos(a) * rx, y + Math.sin(a) * ry, size * (0.8 + 0.4 * vkHash(i + x)), i * gap); } };
+  const ringOfSplash = (x, y, many, rx, ry, size, gap = 0.012) => { const n = Math.ceil(many * 0.55); gap *= 2.4; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; water.splash(x + Math.cos(a) * rx, y + Math.sin(a) * ry, size * (0.8 + 0.4 * vkHash(i + x)), i * gap); } };
   function handle(event, state) {
     const { x, y } = event;
     const boss = state.voyage && state.voyage.boss;

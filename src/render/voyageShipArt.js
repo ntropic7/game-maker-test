@@ -66,7 +66,7 @@ function vsLantern(mesh, s, f, z, h = 26, r = 4.6) {
 }
 
 // 날개돛: 살대로 접었다 펴는 자리돛을 양옆으로 활짝 편다(순풍에 나비처럼 편 돛). 가운데가 열려 갑판과 주인공이 보인다
-function vsWing(mesh, side, f, z0, z1, wide, cloth, trim, { sweep = 10, ribs = 4, crest = null } = {}) {
+export function vsWing(mesh, side, f, z0, z1, wide, cloth, trim, { sweep = 10, ribs = 4, crest = null } = {}) {
   const s0 = side * 3.5;
   const s1 = side * (3.5 + wide);
   const p = (u, v) => { // u 0~1 바깥으로, v 0~1 위로. 바깥 끝이 뒤로 젖고 배가 부르다
@@ -117,7 +117,7 @@ function vsWing(mesh, side, f, z0, z1, wide, cloth, trim, { sweep = 10, ribs = 4
 }
 
 // 대포 하나: 뱃전에서 옆으로 내민다. out = 1 우현 · -1 좌현, 앞으로 겨누면 df = 1
-function vsCannon(mesh, s, f, z, ds, df, size = 1, metal = VS_BRONZE) {
+export function vsCannon(mesh, s, f, z, ds, df, size = 1, metal = VS_BRONZE) {
   mesh.box(s - 3.4 * size, s + 3.4 * size, f - 3 * size, f + 3 * size, z, z + 3 * size, '#6b3d26', { line: 0.6 });
   mesh.tube(s - ds * 4 * size, f - df * 4 * size, z + 5.2 * size, ds, df, 15 * size, 3.4 * size, 2.7 * size, metal, { mouth: VS_BLACK, bias: 0.4 });
   mesh.tube(s + ds * 9 * size, f + df * 9 * size, z + 5.2 * size, ds, df, 2.4 * size, 3.5 * size, 3.5 * size, vmMix(metal, '#ffe0a0', 0.25), { mouth: VS_BLACK, bias: 0.6 });
@@ -171,7 +171,7 @@ function vsBarrel(mesh, s, f, z, r = 4.4, h = 8) {
 }
 
 // ── 내 배 ──
-export function vsMyShip(stage = 0, parts = []) {
+export function vsMyShip(stage = 0) {
   const mesh = vmMesh();
   if (stage === 0) {
     const st = vsStations({ back: -44, front: 48, wide: 19, top: 12, deck: 5, nose: 7, bow: 10, stern: 5 });
@@ -333,7 +333,7 @@ function vsShell(mesh) {
 }
 
 // 용머리: 뱃머리 위로 솟아 앞을 노려본다. 위에서 보면 뿔 · 눈썹 · 콧등 · 턱수염
-function vsDragon(mesh, f0, z0) {
+export function vsDragon(mesh, f0, z0) {
   // 목
   for (let i = 0; i < 5; i++) {
     const k = i / 5;
@@ -583,7 +583,7 @@ export const VS_FOE_BOX = Object.freeze({
 
 export const VS_BOX = Object.freeze([
   Object.freeze({ x: -66, y: -74, w: 132, h: 132 }),
-  Object.freeze({ x: -84, y: -100, w: 168, h: 172 }),
-  Object.freeze({ x: -104, y: -120, w: 208, h: 212 }),
-  Object.freeze({ x: -122, y: -142, w: 244, h: 246 }),
+  Object.freeze({ x: -84, y: -114, w: 168, h: 186 }),
+  Object.freeze({ x: -106, y: -140, w: 212, h: 232 }),
+  Object.freeze({ x: -124, y: -152, w: 248, h: 256 }),
 ]);

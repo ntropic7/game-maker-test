@@ -67,6 +67,30 @@ export function vqFoam(i) {
   });
 }
 // 벌어지는 물마루 한 가닥(가로로 길다. 위쪽이 솟은 등)
+// 배가 지나간 자리의 성긴 거품(5장): 구름처럼 뭉치지 않고 레이스처럼 비친다
+export function vqLace(i) {
+  const n = ((i % 5) + 5) % 5;
+  return vqBake(`lace${n}`, 64, 48, 2, g => {
+    g.scale(1, 0.75);
+    for (let j = 0; j < 26; j++) {
+      const a = vqRand(j, n) * TAU;
+      const d = 29 * Math.sqrt(vqRand(j, n + 9));
+      const r = (1 + vqRand(j, n + 21) * 3.4) * (1.15 - d / 42);
+      g.globalAlpha = 0.5 + 0.5 * (1 - d / 30);
+      g.fillStyle = j % 3 ? '#f4fdfd' : '#c9ebf0';
+      g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 1.25, r, a, 0, TAU); g.fill();
+    }
+    g.strokeStyle = '#eefafb';
+    for (let j = 0; j < 6; j++) {
+      const a = vqRand(j, n + 40) * TAU;
+      const d = 8 + vqRand(j, n + 50) * 17;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(Math.cos(a) * d * 0.7, Math.sin(a) * d * 0.7, 5 + vqRand(j, n + 60) * 5, 3.4 + vqRand(j, n + 70) * 3, a, 0.4, 0.4 + 3.6 + vqRand(j, n) * 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  });
+}
 export function vqCrest() {
   return vqBake('crest', 48, 20, 2, g => {
     g.fillStyle = '#f2fdfd';
@@ -85,65 +109,93 @@ export function vqCrest() {
 }
 // 물기둥(8장): 둥근 물줄기 몇이 왕관처럼 솟았다가 방울로 흩어진다. 발치가 (0, 26)
 export const VQ_SPLASH = 8;
+// 물이 왕관처럼 솟는다: 뒤쪽 벽(그늘) → 앞쪽 벽(밝다) → 흰 마루 → 튀는 방울. 손가락처럼 선 물줄기는 산호로 보였다
 export function vqSplash(f, tint = '#8cc6da') {
   const i = clamp(f, 0, VQ_SPLASH - 1);
   return vqBake(`splash${i}${tint}`, 96, 120, 2, g => {
-    const k = (i + 0.6) / VQ_SPLASH;
-    const up = Math.sin(Math.min(1, k * 1.12 + 0.06) * Math.PI) ** 0.75;
-    const fade = clamp((1 - k) * 2.4, 0, 1);
+    const k = (i + 0.5) / VQ_SPLASH;
+    const tall = 44 * Math.sin(Math.min(1, k * 1.08 + 0.1) * Math.PI) ** 0.85;
+    const fade = clamp((1 - k) * 2.6, 0, 1);
+    const R = 11 + 21 * k ** 0.7;
+    const flat = 0.44;
     g.translate(0, 26);
     // 발치의 물결 고리
     g.strokeStyle = '#ffffff';
-    for (const [r, w, a] of [[0.6, 5, 0.9], [1, 2.4, 0.5]]) {
-      g.globalAlpha = a * fade;
+    for (const [r, w, al] of [[1.18, 3.4, 0.85], [1.18 + 0.75 * k, 1.8, 0.5]]) {
+      g.globalAlpha = al * fade;
       g.lineWidth = w * (1 - k * 0.6);
       g.beginPath();
-      g.ellipse(0, 0, 12 + 34 * k * r + 4 * r, (12 + 34 * k * r + 4 * r) * 0.5, 0, 0, TAU);
+      g.ellipse(0, 1, R * r + 3, (R * r + 3) * flat, 0, 0, TAU);
       g.stroke();
     }
-    const jets = [[-1, 0.42, 3.4], [1.02, 0.5, 3.8], [-0.56, 0.72, 4.4], [0.5, 0.86, 5], [-0.08, 1, 6]];
-    const body = g.createLinearGradient(0, -60, 0, 4);
-    body.addColorStop(0, '#ffffff');
-    body.addColorStop(0.6, '#f0fbfd');
-    body.addColorStop(1, '#bfe2ee');
-    const jet = ([u, tall, r], grow) => {
-      const h = 62 * tall * up;
-      const bx = u * 11;
-      const tx = u * (15 + 26 * k);
-      const rr = r * (1 - 0.35 * k) + grow;
-      const w = 6.4 * (1 - 0.5 * k) + grow;
-      const neck = 1.9 * (1 - 0.6 * k) + grow;
-      g.beginPath();
-      g.moveTo(bx - w, 2);
-      g.quadraticCurveTo(bx + (tx - bx) * 0.3 - neck, -h * 0.5, tx - rr * 0.94, -h + rr * 0.3);
-      g.arc(tx, -h, rr, Math.PI * 0.9, Math.PI * 2.1);
-      g.quadraticCurveTo(bx + (tx - bx) * 0.3 + neck, -h * 0.5, bx + w, 2);
-      g.closePath();
-      g.fill();
+    const spikes = 9;
+    const rim = a => {
+      const u = ((a / TAU) * spikes + 0.35) % 1;
+      const n = Math.floor((a / TAU) * spikes + 0.35) % spikes;
+      const peak = 0.62 + vqRand(n, 71) * 0.38;
+      return tall * (0.42 + 0.58 * peak * Math.sin(u * Math.PI) ** 1.5);
     };
-    // 푸른 그늘 → 흰 물
-    for (const [grow, color, dx] of [[1.5, tint, 0.9], [0, body, 0]]) {
-      g.save();
-      g.translate(dx, dx);
-      g.fillStyle = color;
-      g.globalAlpha = fade * (grow ? 0.9 : 1);
-      if (up > 0.08) for (const j of jets) jet(j, grow);
-      g.beginPath();
-      g.ellipse(0, 1, (17 + grow) * (1 - k * 0.3), (6.4 + grow) * (1 - k * 0.3), 0, 0, TAU);
-      g.fill();
-      // 방울
-      for (let j = 0; j < 9; j++) {
-        const u = (j / 8) * 2 - 1;
-        const t = Math.min(1, k * (0.9 + vqRand(j, 8) * 0.3));
-        const x = u * (10 + 40 * t);
-        const y = -(26 + vqRand(j, 9) * 58) * Math.sin(t * Math.PI) * (1.1 - Math.abs(u) * 0.35) - 2;
-        const r = (1.8 + vqRand(j, 10) * 2.2) * (1 - 0.5 * k) + grow * 0.6;
-        g.beginPath();
-        g.ellipse(x, y, r, r * 1.15, 0, 0, TAU);
-        g.fill();
+    const wall = (from, to, fill, line) => {
+      const N = 40;
+      const top = [];
+      for (let j = 0; j <= N; j++) {
+        const a = from + ((to - from) * j) / N;
+        const h = rim(a);
+        const out = R * (1.02 + 0.0085 * h);
+        top.push([Math.cos(a) * out, Math.sin(a) * out * flat - h]);
       }
-      g.restore();
+      g.beginPath();
+      top.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)));
+      for (let j = N; j >= 0; j--) { const a = from + ((to - from) * j) / N; g.lineTo(Math.cos(a) * R * 0.94, Math.sin(a) * R * 0.94 * flat + 2); }
+      g.closePath();
+      g.fillStyle = fill;
+      g.fill();
+      g.beginPath();
+      top.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = line;
+      g.stroke();
+    };
+    if (tall > 3) {
+      g.globalAlpha = fade * 0.85;
+      wall(Math.PI, TAU, tint, 1.8);
+      const body = g.createLinearGradient(0, -tall, 0, R * flat + 2);
+      body.addColorStop(0, 'rgba(255,255,255,0.96)');
+      body.addColorStop(0.55, 'rgba(228,246,250,0.86)');
+      body.addColorStop(1, 'rgba(176,218,232,0.7)');
+      g.globalAlpha = fade;
+      wall(0, Math.PI, body, 2.6);
     }
+    // 방울
+    for (let j = 0; j < 11; j++) {
+      const a = (j / 11) * TAU + 0.4;
+      const t = Math.min(1, k * (0.86 + vqRand(j, 8) * 0.34));
+      const x = Math.cos(a) * (R * 0.9 + 16 * t);
+      const y = Math.sin(a) * (R * 0.9 + 16 * t) * flat - (30 + vqRand(j, 9) * 52) * Math.sin(t * Math.PI) - 2;
+      const r = (1.7 + vqRand(j, 10) * 2.1) * (1 - 0.45 * k);
+      g.globalAlpha = fade;
+      g.fillStyle = tint;
+      g.beginPath(); g.ellipse(x + 0.7, y + 0.8, r + 0.8, r + 1, 0, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.ellipse(x, y, r, r * 1.12, 0, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+}
+// 작은 것이 물에 떨어진 자리: 동그란 물결만 번진다(6장)
+export const VQ_RIPPLE = 6;
+export function vqRipple(f) {
+  const i = clamp(f, 0, VQ_RIPPLE - 1);
+  return vqBake(`ripple${i}`, 56, 36, 2, g => {
+    const k = (i + 0.5) / VQ_RIPPLE;
+    g.strokeStyle = '#f2fdfd';
+    for (const [r, w, a] of [[1, 2.2, 0.85], [0.55, 1.5, 0.6]]) {
+      g.globalAlpha = a * (1 - k);
+      g.lineWidth = w;
+      g.beginPath(); g.ellipse(0, 0, 5 + 19 * k * r, (5 + 19 * k * r) * 0.5, 0, 0, TAU); g.stroke();
+    }
+    if (i < 3) { g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; for (const [x, y] of [[-6, -5], [5, -7], [1, -10]]) { g.beginPath(); g.arc(x * (1 + k), y * (1 + k), 1.5, 0, TAU); g.fill(); } }
+    g.globalAlpha = 1;
   });
 }
 
@@ -473,6 +525,29 @@ export function vqFlame(f) {
     lick(13, 42, '#ff5a22', 0);
     lick(9.4, 30, '#ffa62e', 0.8);
     lick(5.2, 18, '#fff0a8', 1.6);
+  });
+}
+
+// 용이 뿜는 불길 한 덩이(5장): 흰 심 → 주황 → 붉은빛 → 그을음. 가장자리가 울퉁불퉁해 겹치면 한 줄기 불이 된다
+export function vqFireball(f) {
+  const i = clamp(f, 0, 4);
+  return vqBake(`fireball${i}`, 80, 80, 1.6, g => {
+    const blob = (r, k, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      for (let j = 0; j <= 40; j++) {
+        const a = (j / 40) * TAU;
+        const q = r * (1 + 0.13 * Math.sin(a * 5 + k + i) + 0.07 * Math.sin(a * 9 - k * 2));
+        if (j) g.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+        else g.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+      }
+      g.fill();
+    };
+    const [rim, mid, core, heart] = [['#ff9a2e', '#ffc94a', '#fff0a8', '#ffffff'], ['#f2641e', '#ff9a2e', '#ffd45a', '#fff6c8'], ['#d63a1c', '#f7701f', '#ffa838', '#ffe08a'], ['#8f2420', '#d2421e', '#f2742a', '#ffb24a'], ['#4a2430', '#7c2c2a', '#b2412a', '#e0672e']][i];
+    blob(31, 0, rim);
+    blob(23, 1.3, mid);
+    blob(15, 2.6, core);
+    blob(7.4, 4, heart);
   });
 }
 

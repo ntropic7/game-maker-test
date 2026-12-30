@@ -4,6 +4,7 @@
 // 이 파일은 목록 · 뽑기 · 고르기만 맡는다. 매 틱 움직임은 emberRun.js, 피해 · 속도 배율은 emberMult.js, 그림은 render/emberFx.js.
 // 켜는 법: startNight({ embers: { open: [id…], avoid: [id…] } }). 없으면(옛 테스트 · 첫 판) 능력 창이 열리지 않는다.
 import { EMBER_POWERS } from './config.js';
+import { SHIP_GEAR } from './voyageTable.js';
 import { emit } from './run.js';
 
 // 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
@@ -31,7 +32,20 @@ export const EMBER_LIST = Object.freeze([
   ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { boss: 'kingOcto' }),
   ebDef('pearl', '진주 목걸이', '이번 판에 주운 진주 1개당 공격력 +2%', '최대 +60%', { boss: 'kingOcto' }),
 ]);
-export const EMBER_BY_ID = Object.freeze(Object.fromEntries(EMBER_LIST.map(item => [item.id, item])));
+// v0.35 배에 다는 장비(갯마을 항해): 배가 커질 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 불씨 능력의 것을 함께 쓴다.
+// 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
+export const SHIP_PARTS = Object.freeze([
+  ebDef('cannon', '천자총통', '거대한 포탄이 배를 꿰뚫고 날아갑니다', '3.4초마다 한 발 쏩니다'),
+  ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
+  ebDef('thorns', '철갑 가시', '멀쩡한 배를 들이받아도 다치지 않습니다', '8초마다 한 번, 부딪친 배가 크게 부서집니다'),
+  ebDef('dragon', '용머리', '뱃머리에서 불을 뿜습니다', '앞에 있는 적이 계속 탑니다'),
+  ebDef('harpoon', '작살', '해적선을 끌어와 부서지기 직전으로 만듭니다', '4초마다 던집니다'),
+  ebDef('drum', '전투북', '배를 부수면 4초 동안 모든 무기가 빨라집니다', '이어서 부술수록 더 빨라집니다'),
+  ebDef('bombs', '비격진천뢰', '배를 부수면 폭탄 3개가 튀어 나가 터집니다', ''),
+  ebDef('plates', '방패판', '최대 하트 +2, 날아오는 포탄을 막습니다', '2.6초마다 한 발씩 막습니다'),
+  ebDef('sails', '쌍돛', '배가 20% 빨라집니다', '더 멀리 있는 배도 들이받습니다'),
+]);
+export const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
 // 깬 단계 수(0~5)로 열려 있는 능력
 export function emberOpenIds(cleared = 0) {
@@ -61,7 +75,7 @@ export function emberPending(state) {
 // 보스에게서 불씨를 되찾은 뒤의 창(막 선물 대신). 능력이 없는 판이면 false(옛 막 선물 카드로)
 export function queueEmber(state, from) {
   const embers = state.embers;
-  if (!embers || !embers.open) return false;
+  if (!embers || (!embers.open && !state.voyage)) return false;
   embers.queue.push({ from });
   emit(state, 'emberReady', { from });
   return true;
@@ -72,6 +86,7 @@ export function drawEmbers(state, exclude = null) {
   const embers = state.embers;
   const head = embers.queue[0] || { from: null };
   const owned = new Set(embers.powers);
+  if (state.voyage) return ebDrawParts(state, owned, exclude);
   const fits = item => !owned.has(item.id) && embers.open.includes(item.id) && (!item.boss || embers.kinds.includes(item.boss) || item.boss === head.from);
   const late = new Set([...embers.offers.flat(), ...(embers.offers.length ? [] : embers.avoid), ...(exclude || [])]);
   const pick = list => {
@@ -98,12 +113,23 @@ export function drawEmbers(state, exclude = null) {
   return out;
 }
 
+// 배에 달 장비 셋(v0.35): 이번 판에 아직 안 보인 것을 먼저 보여 준다
+function ebDrawParts(state, owned, exclude) {
+  const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
+  const left = SHIP_PARTS.filter(item => !owned.has(item.id));
+  const out = [];
+  for (const list of [left.filter(item => !seen.has(item.id)), left.filter(item => seen.has(item.id))]) {
+    while (out.length < 3 && list.length) out.push(list.splice(state.rng.int(0, list.length - 1), 1)[0]);
+  }
+  return out;
+}
+
 export function gainPower(state, id) {
   const embers = state.embers;
   const item = EMBER_BY_ID[id];
   if (!embers || !item || embers.powers.includes(id)) return false;
   embers.powers.push(id);
-  embers.on = { ...(embers.on || {}), [id]: EMBER_POWERS[id] };
+  embers.on = { ...(embers.on || {}), [id]: SHIP_GEAR[id] || EMBER_POWERS[id] };
   const { player } = state;
   if (id === 'glass') {
     player.maxHearts = Math.min(player.maxHearts, EMBER_POWERS.glass.hearts);

@@ -4,7 +4,7 @@
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, done, total, fork }
 import { VOYAGE, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
 import { voyPeople, voySpawn } from './voyage.js';
-import { voySchool, voyShipIn } from './voyageFoes.js';
+import { voyBall, voySchool, voyShipIn } from './voyageFoes.js';
 import { voyBossSpawn } from './voyageBoss.js';
 import { midbossName } from './midboss.js';
 import { emit } from './run.js';
@@ -118,6 +118,14 @@ const VR_BEATS = {
     const { cam, rocks } = state.voyage;
     rocks.push({ id: state.nextId += 1, kind: 'whirl', soft: true, x: cam.x + state.rng.range(-130, 130), y: cam.y - VOYAGE.ahead - 90, r: 168, seed: state.rng.int(0, 99) });
   },
+  // 폭풍 바다의 큰 물결: 화면을 가로막는 물마루 하나. 낮은 곳(빈칸)으로 넘어간다
+  wave: state => {
+    const { cam } = state.voyage;
+    const y = cam.y - VOYAGE.ahead;
+    const hole = Math.max(cam.x - 180, Math.min(cam.x + 180, state.player.x + vrSide(state) * state.rng.range(70, 190)));
+    for (let x = cam.x - VOYAGE.view.w - 90; x <= cam.x + VOYAGE.view.w + 90; x += 46) if (Math.abs(x - hole) > 66) voyBall(state, x, y, Math.PI / 2, 150, { r: 13, kind: 'surge', life: 9 });
+    emit(state, 'voySurge', { x: hole, y, hole });
+  },
 };
 function vrDropCargo(state, raft) {
   if (raft.dissolved) return;
@@ -164,6 +172,7 @@ function vrStartLeg(state, id) {
   const spec = VOYAGE_LEGS[id];
   Object.assign(route, { phase: 'leg', leg: id, t: 0, beat: 0, groupAt: 1.5, fryAt: 2, fork: null, rock: state.voyage.cam.y - VOYAGE.ahead, lane: state.rng.range(0, 6) });
   route.taken.push(id);
+  state.voyage.stormAt = 0;
   emit(state, 'voyLeg', { id, name: spec.name, act: route.act, x: state.player.x, y: state.player.y });
 }
 
@@ -222,7 +231,8 @@ function vrOpen(state) {
   route.phase = 'fork';
   route.t = 0;
   route.fork = { x, y, of, side: 0 };
-  for (const [dx, dy, r] of [[0, 96, 30], [0, 44, 46], [0, -30, 62], [0, -118, 70], [0, -205, 66]]) rocks.push({ id: state.nextId += 1, kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed: Math.abs(dy) % 97 });
+  // seed % 5 = 봉우리의 짜임(render/voyageSea.js seaPeaks): 낮은 바위에서 시작해 솔이 선 섬, 두 뿔, 바위산으로 이어진다
+  for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: state.nextId += 1, kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
   emit(state, 'voyFork', { x, y, of: [...of] });
 }
 function vrStepFork(state) {

@@ -20,18 +20,23 @@ import { updateElements } from './elements.js';
 import { setupVoyage, updateVoyage, voyAfterDeaths } from './voyage.js';
 import { setupRoute, updateRoute, voyageOver } from './voyageRoute.js';
 import { updateVoyBoss } from './voyageBoss.js';
+import { updateWater } from './voyageWater.js';
+import { partsOnRam, partsThorn, updateParts } from './voyageParts.js';
 
 // 판을 열 때(sim.startNight)
 export function startVoyage(state) {
   setupVoyage(state);
-  if (state.voyage) setupRoute(state);
+  if (!state.voyage) return;
+  setupRoute(state);
+  state.voyage.onRam.push(partsOnRam);
+  state.voyage.onBump = partsThorn;
 }
 
 // 도담이 세운 것은 배에 매달려 함께 간다(바다에 두고 가면 8초 만에 화면 밖이다)
 function voyTow(state, dt) {
   const { builds, voyage } = state;
   if (!builds) return;
-  for (const list of [builds.items, builds.turrets, builds.mines, builds.totems, builds.dummies]) if (Array.isArray(list)) for (const item of list) item.y += voyage.vy * dt;
+  for (const list of [builds.turrets, builds.mines, builds.totems, builds.scarecrows, builds.fires, builds.afterBursts]) for (const item of list) item.y += voyage.vy * dt;
 }
 
 export function stepVoyage(state, dt, scaled, input) {
@@ -42,7 +47,9 @@ export function stepVoyage(state, dt, scaled, input) {
   voyTow(state, scaled);
   updateRoute(state, scaled);
   updateEnemies(state, scaled);
+  updateWater(state, scaled);
   updateVoyage(state, scaled);
+  updateParts(state, scaled);
   updateVoyBoss(state, scaled);
   updateMoves(state, scaled);
   updateFiring(state, scaled);

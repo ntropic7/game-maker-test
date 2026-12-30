@@ -1,6 +1,7 @@
 // v0.35 배 그림 창고. 면으로 짠 배(voyageShipArt.js)를 뱃머리 방향마다 한 장씩 구워 두고, 그릴 때는 가장 가까운 장을 조금 돌려 붙인다.
 //   큰 배 한 장은 굽는 데 몇 ms가 든다. 필요한 장이 아직 없으면 옆 장으로 때우고 줄에 세워 한 프레임에 조금씩 굽는다(pump).
 //   금이 간 배는 따로 굽는다: 돛이 찢기고, 금빛 테를 두르고, 선체에 금이 간다. 창고는 판이 바뀌어도 남는다(다시 굽지 않게).
+import { vgFit } from './voyageGear.js';
 import { TAU, wrapAngle } from '../core/math.js';
 import { brushKeep, brushMob } from './brush.js';
 import { vmMesh, vmPaint, vmPoint } from './voyageMesh.js';
@@ -68,7 +69,11 @@ function vyMesh(kind, skin, cracked, stage, parts) {
   const key = kind === 'mine' ? `mine|${stage}|${parts}` : `${kind}|${skin}|${cracked ? 1 : 0}`;
   let item = vyMeshes.get(key);
   if (!item) {
-    if (kind === 'mine') item = { mesh: vsMyShip(stage, parts ? parts.split(',') : []).mesh, box: VS_BOX[stage] };
+    if (kind === 'mine') {
+      const { mesh } = vsMyShip(stage);
+      if (parts) vgFit(mesh, stage, parts.split(','));
+      item = { mesh, box: VS_BOX[stage] };
+    }
     else {
       const { mesh, st } = vsFoeShip(kind, skin);
       item = { mesh: cracked ? vyCrackMarks(vyTear(mesh), st) : mesh, box: VS_FOE_BOX[kind] };
