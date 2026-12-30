@@ -155,6 +155,8 @@ const V035_SEA = [
   // 장비
   ...['cannon', 'sails'].map(id => ({ type: 'voyPart', id })), { type: 'voyCannon', dx: 0, dy: -1 }, { type: 'voyRocket', i: 0 }, { type: 'voyRocketHit', r: 44 }, { type: 'voyThorn', id: 9 }, { type: 'voyFlame', on: true }, { type: 'voyHook', id: 9 }, { type: 'voyHooked', id: 9 },
   { type: 'voyDrum', k: 0.4 }, { type: 'voyBombs', n: 3 }, { type: 'voyBombHit', r: 84 }, { type: 'voyBlock', a: 1 },
+  // 떨어뜨리고 튕겨 낸 포탄 · 부순 배에서 터지는 돌풍
+  { type: 'voyShotDown' }, { type: 'elGust', r: 205 },
   // 보스 셋: 예고 · 공격 · 빛나는 몸 · 끝
   ...['crabDash', 'clawSweep', 'mortar', 'surge', 'armRise', 'armSlap', 'bolt', 'beam', 'imugiPass', 'wrap'].map(kind => ({ type: 'moveWarn', kind, dur: 1 })),
   ...['crabDash', 'clawSweep', 'armSlap', 'armWhirl', 'imugiPass', 'beam'].map(kind => ({ type: 'moveGo', kind })), { type: 'moveRing', kind: 'wrap' },

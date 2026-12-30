@@ -105,7 +105,7 @@ SEA_STEER.sloop = (state, foe, dt) => {
     const side = Math.sin(wrapAngle(Math.atan2(at.x - foe.x, -(at.y - foe.y)) - foe.turn)) >= 0 ? 1 : -1;
     voyDeck(vfPort, foe.x, foe.y, foe.turn, 20 * side, 4);
     const angle = Math.atan2(at.y - vfPort.y, at.x - vfPort.x);
-    const balls = spec.fire.balls + (state.step >= 4 ? 1 : 0) + (foe.elder ? 1 : 0);
+    const balls = VOYAGE_CROWD.volley[state.act - 1] + (state.step >= 4 ? 1 : 0);
     for (let i = 0; i < balls; i++) voyBall(state, vfPort.x, vfPort.y, angle + (i - (balls - 1) / 2) * 0.2, spec.fire.speed * vfPace(state));
     emit(state, 'voyFire', { x: vfPort.x, y: vfPort.y, a: angle, big: false });
   }, d < 440);
@@ -127,7 +127,7 @@ SEA_STEER.galley = (state, foe, dt) => {
   vfGunnery(state, foe, spec.fire, () => {
     const down = player.y > foe.y ? 1 : -1;
     const broad = Math.sign(Math.cos(foe.turn - Math.PI / 2)) || 1; // 아래를 향한 뱃전
-    const balls = spec.fire.balls + (state.step >= 3 ? 1 : 0);
+    const balls = spec.fire.balls + VOYAGE_CROWD.broad[state.act - 1] + (state.step >= 3 ? 1 : 0);
     for (let i = 0; i < balls; i++) {
       voyDeck(vfPort, foe.x, foe.y, foe.turn, 34 * broad * down, (i - (balls - 1) / 2) * 34);
       voyBall(state, vfPort.x, vfPort.y, down * Math.PI / 2 + (i - (balls - 1) / 2) * -0.07 * down, spec.fire.speed * vfPace(state), { r: 7 });

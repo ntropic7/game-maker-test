@@ -281,7 +281,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     kickY = -e.dy;
     punchCamera(camera, e.dx, e.dy, 4.4 * big);
     addTrauma(camera, 0.3 * big);
-    if (e.streak >= 2) words.push({ x: e.x, y: e.y - 60, text: `${e.streak}연속`, t: 0, n: e.chain });
+    if (e.streak >= 2) words.splice(0, words.length, { x: e.x, y: e.y - 60, text: `${e.streak}연속`, t: 0, n: e.chain }); // 앞의 수는 지운다: 겹치면 둘 다 못 읽는다
   }
   function sink(e, power) {
     const kind = VO_ART[e.kind];

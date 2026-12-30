@@ -107,77 +107,88 @@ export function vqCrest() {
     g.fill();
   });
 }
-// 물기둥(8장): 둥근 물줄기 몇이 왕관처럼 솟았다가 방울로 흩어진다. 발치가 (0, 26)
+// 물보라(8장): 휘어진 물줄기 여럿이 부챗살로 솟아 바깥으로 넘어가고, 끝에서 방울이 떨어져 나간다. 발치가 (0, 26)
+// 곧고 뾰족한 물왕관은 얼음 조각으로 보였다(빙결 무기 곁에서 더 그랬다). 끝이 둥글게 휘어 넘어가야 물이다
 export const VQ_SPLASH = 8;
-// 물이 왕관처럼 솟는다: 뒤쪽 벽(그늘) → 앞쪽 벽(밝다) → 흰 마루 → 튀는 방울. 손가락처럼 선 물줄기는 산호로 보였다
+// [수직에서 기운 각, 길이] — 뒤쪽 일곱은 높고 앞쪽 다섯은 낮다
+const VQ_JETS = Object.freeze({ back: [[-1.28, 30], [-0.9, 43], [-0.5, 56], [0.02, 58], [0.46, 52], [0.92, 42], [1.27, 31]], front: [[-1.12, 23], [-0.56, 31], [0.1, 26], [0.62, 33], [1.16, 22]] });
 export function vqSplash(f, tint = '#8cc6da') {
   const i = clamp(f, 0, VQ_SPLASH - 1);
   return vqBake(`splash${i}${tint}`, 96, 120, 2, g => {
     const k = (i + 0.5) / VQ_SPLASH;
-    const tall = 44 * Math.sin(Math.min(1, k * 1.08 + 0.1) * Math.PI) ** 0.85;
     const fade = clamp((1 - k) * 2.6, 0, 1);
-    const R = 11 + 21 * k ** 0.7;
     const flat = 0.44;
+    const R = 9 + 17 * k ** 0.7;
+    const up = Math.sin(Math.min(1, k * 1.02 + 0.13) * Math.PI) ** 0.75;
     g.translate(0, 26);
-    // 발치의 물결 고리
+    g.lineJoin = 'round';
+    // 발치에서 번지는 물결 고리
     g.strokeStyle = '#ffffff';
-    for (const [r, w, al] of [[1.18, 3.4, 0.85], [1.18 + 0.75 * k, 1.8, 0.5]]) {
+    for (const [r, w, al] of [[R + 9, 3, 0.8], [R + 11 + 13 * k, 1.6, 0.5]]) {
       g.globalAlpha = al * fade;
       g.lineWidth = w * (1 - k * 0.6);
-      g.beginPath();
-      g.ellipse(0, 1, R * r + 3, (R * r + 3) * flat, 0, 0, TAU);
-      g.stroke();
+      g.beginPath(); g.ellipse(0, 1, r, r * flat, 0, 0, TAU); g.stroke();
     }
-    const spikes = 9;
-    const rim = a => {
-      const u = ((a / TAU) * spikes + 0.35) % 1;
-      const n = Math.floor((a / TAU) * spikes + 0.35) % spikes;
-      const peak = 0.62 + vqRand(n, 71) * 0.38;
-      return tall * (0.42 + 0.58 * peak * Math.sin(u * Math.PI) ** 1.5);
-    };
-    const wall = (from, to, fill, line) => {
-      const N = 40;
-      const top = [];
-      for (let j = 0; j <= N; j++) {
-        const a = from + ((to - from) * j) / N;
-        const h = rim(a);
-        const out = R * (1.02 + 0.0085 * h);
-        top.push([Math.cos(a) * out, Math.sin(a) * out * flat - h]);
-      }
+    // 물줄기 하나: 발치에서 곧게 솟다가 끝이 바깥으로 넘어간다
+    const jet = ([lean, long], foot, grow) => {
+      const out = Math.sin(lean);
+      const h = long * up * Math.cos(lean * 0.62);
+      const bx = out * R * 0.92;
+      const by = foot * R * flat * Math.cos(lean);
+      const cx = bx + out * 5;
+      const cy = by - h * 0.92;
+      const tx = bx + out * (9 + long * 0.34 * (0.4 + k));
+      const ty = Math.min(by - 3, by - h + Math.abs(out) * (5 + 22 * k * k) + 3 * k);
+      const w = (6.8 * (1 - 0.6 * k) + 1.2) * (long > 40 ? 1.12 : 1) + grow;
+      const tip = 2.8 * (1 - 0.4 * k) + grow;
+      const d = Math.hypot(tx - cx, ty - cy) || 1;
+      const nx = (-(ty - cy) / d) * tip;
+      const ny = ((tx - cx) / d) * tip;
       g.beginPath();
-      top.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)));
-      for (let j = N; j >= 0; j--) { const a = from + ((to - from) * j) / N; g.lineTo(Math.cos(a) * R * 0.94, Math.sin(a) * R * 0.94 * flat + 2); }
+      g.moveTo(bx - w, by + 2 + grow);
+      g.quadraticCurveTo(cx - w * 0.72, cy + 4, tx - nx, ty - ny);
+      g.lineTo(tx + nx, ty + ny);
+      g.quadraticCurveTo(cx + w * 0.72, cy + 4, bx + w, by + 2 + grow);
       g.closePath();
-      g.fillStyle = fill;
       g.fill();
-      g.beginPath();
-      top.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = line;
-      g.stroke();
+      g.beginPath(); g.arc(tx, ty, tip, 0, TAU); g.fill();
+      return [tx, ty, out];
     };
-    if (tall > 3) {
-      g.globalAlpha = fade * 0.85;
-      wall(Math.PI, TAU, tint, 1.8);
-      const body = g.createLinearGradient(0, -tall, 0, R * flat + 2);
-      body.addColorStop(0, 'rgba(255,255,255,0.96)');
-      body.addColorStop(0.55, 'rgba(228,246,250,0.86)');
-      body.addColorStop(1, 'rgba(176,218,232,0.7)');
-      g.globalAlpha = fade;
-      wall(0, Math.PI, body, 2.6);
-    }
-    // 방울
-    for (let j = 0; j < 11; j++) {
-      const a = (j / 11) * TAU + 0.4;
-      const t = Math.min(1, k * (0.86 + vqRand(j, 8) * 0.34));
-      const x = Math.cos(a) * (R * 0.9 + 16 * t);
-      const y = Math.sin(a) * (R * 0.9 + 16 * t) * flat - (30 + vqRand(j, 9) * 52) * Math.sin(t * Math.PI) - 2;
-      const r = (1.7 + vqRand(j, 10) * 2.1) * (1 - 0.45 * k);
-      g.globalAlpha = fade;
+    const row = (list, foot, fill) => {
       g.fillStyle = tint;
-      g.beginPath(); g.ellipse(x + 0.7, y + 0.8, r + 0.8, r + 1, 0, 0, TAU); g.fill();
+      for (const item of list) jet(item, foot, 1.7);
+      g.fillStyle = fill;
+      return list.map(item => jet(item, foot, 0));
+    };
+    if (up > 0.12) {
+      const far = g.createLinearGradient(0, -58, 0, 6);
+      far.addColorStop(0, '#ffffff');
+      far.addColorStop(1, '#a9d8e6');
+      const near = g.createLinearGradient(0, -34, 0, 14);
+      near.addColorStop(0, '#ffffff');
+      near.addColorStop(1, '#d6eff5');
+      g.globalAlpha = fade * 0.94;
+      const tips = row(VQ_JETS.back, -1, far);
+      g.globalAlpha = fade;
+      tips.push(...row(VQ_JETS.front, 1, near));
+      // 끝에서 떨어져 나가는 방울
+      tips.forEach(([x, y, out], j) => {
+        const gap = 4 + 11 * k + vqRand(j, 41) * 4;
+        const r = (1.6 + vqRand(j, 42) * 1.6) * (1 - 0.3 * k);
+        const dx = clamp(x + out * gap, -44, 44);
+        const dy = y - gap * (0.9 - Math.abs(out) * 0.5) + 16 * k * k;
+        g.fillStyle = tint;
+        g.beginPath(); g.arc(dx + 0.5, dy + 0.7, r + 0.9, 0, TAU); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(dx, dy, r, 0, TAU); g.fill();
+      });
+      // 발치에서 부글거리는 거품
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.ellipse(x, y, r, r * 1.12, 0, 0, TAU); g.fill();
+      for (let j = 0; j < 11; j++) {
+        const a = (j / 11) * TAU + 0.2;
+        const r = 3.2 + vqRand(j, 83) * 3.1;
+        g.beginPath(); g.ellipse(Math.cos(a) * (R + 3), Math.sin(a) * (R + 3) * flat + 2, r * 1.3, r * 0.86, 0, 0, TAU); g.fill();
+      }
     }
     g.globalAlpha = 1;
   });

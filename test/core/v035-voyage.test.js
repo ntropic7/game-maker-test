@@ -5,15 +5,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP, chooseCard, drainEvents, hudSnapshot, runSummary, startNight, stepNight } from '../../src/core/sim.js';
 import { NIGHTS, STAGE_STEPS } from '../../src/core/config.js';
-import { SHIP_GEAR, VOYAGE, VOYAGE_BOSS, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PAY, VOYAGE_ROUTE, VOYAGE_SCALE, VOYAGE_SHIPS } from '../../src/core/voyageTable.js';
+import { SHIP_GEAR, VOYAGE, VOYAGE_BOSS, VOYAGE_CROWD, VOYAGE_FOES, VOYAGE_GROW, VOYAGE_LEGS, VOYAGE_LEVELS, VOYAGE_PAY, VOYAGE_ROUTE, VOYAGE_SCALE, VOYAGE_SHIPS, VOYAGE_SPARK } from '../../src/core/voyageTable.js';
 import { voyPeople, voySpawn, voyUnit, voyageHud } from '../../src/core/voyage.js';
-import { voyBall, voySchool } from '../../src/core/voyageFoes.js';
+import { voyBall, voySchool, voyShipIn } from '../../src/core/voyageFoes.js';
 import { voyGap } from '../../src/core/voyageHull.js';
 import { vrLane } from '../../src/core/voyageRoute.js';
 import { voyBossSpawn } from '../../src/core/voyageBoss.js';
 import { SHIP_PARTS, emberOpenIds, gainPower } from '../../src/core/embers.js';
 import { gearMult } from '../../src/core/items.js';
 import { damageEnemy } from '../../src/core/damage.js';
+import { levelThresholds } from '../../src/core/run.js';
 import { deepScale } from '../../src/core/difficulty.js';
 import { objectiveFor } from '../../src/core/objective.js';
 import { STRATEGIES, createBot } from '../../src/core/bot.js';
@@ -62,7 +63,7 @@ function board(state, n) {
   const out = [];
   for (let left = n; left > 0; left -= 10) {
     voyPeople(state, state.player.x, state.player.y - 60, Math.min(10, left));
-    out.push(...sail(state, 1.6, STILL, { cards: false }));
+    out.push(...sail(state, 1.6, STILL, { cards: false, each: s => { s.player.inv = 1; } }));
   }
   assert.equal(state.voyage.saved, want, `${n}명이 탔다`);
   return out;
@@ -190,6 +191,22 @@ test('충파: 엄지를 반대로 밀고 있으면 달려들지 않는다(원하
   assert.equal(count(sail(state, 1.2, STILL, { each: s => { foe.hx = foe.x = s.player.x; foe.hy = foe.y = s.player.y - 150; } }), 'voyLunge') > 0, true, '손을 떼면 달려든다');
 });
 
+test('충파는 방패다: 달려드는 동안과 막 부순 뒤에는 날아오는 포탄을 튕겨 낸다. 달려들지 않으면 맞는다', () => {
+  const rain = state => { for (const dx of [-14, 0, 14]) voyBall(state, state.player.x + dx, state.player.y - 84, Math.PI / 2, 320); };
+  const idle = quietSea();
+  rain(idle);
+  assert.equal(hurts(sail(idle, 0.8)).length, 1, '가만히 있으면 맞는다');
+  assert.equal(idle.voyage.parried, 0);
+  const state = quietSea();
+  crack(state, dummy(state, 'sloop', 0, -190));
+  let rained = false;
+  const events = sail(state, 1.6, { x: 0, y: -1 }, { each: s => { if (s.voyage.lunge && !rained) { rained = true; rain(s); } } });
+  assert.ok(rained && count(events, 'voySmash') === 1);
+  assert.equal(hurts(events).length, 0, '부수는 순간에는 다치지 않는다');
+  assert.ok(state.voyage.parried >= 1, `${state.voyage.parried}발`);
+  assert.equal(count(events, 'voyShotDown'), state.voyage.parried, '튕겨 낸 자리에 불꽃이 튄다');
+});
+
 test('이어 부수기: 부순 물결과 일제 포격이 옆의 배에 금을 내서, 세 척을 이어 부순다', () => {
   const state = quietSea();
   state.voyage.stage = 1;
@@ -278,7 +295,7 @@ test('못 부순 배는 10초 뒤 가라앉으며 사람의 절반을 물에 남
   assert.equal(state.voyage.saved, 5);
 });
 
-test('배가 큰다: 사람 18 · 110 · 270명에 한 단계씩. 하트가 늘고, 그때마다 장비 셋 가운데 하나를 고른다', () => {
+test('배가 큰다: 사람 18 · 120 · 390명에 한 단계씩. 하트가 늘고, 그때마다 장비 셋 가운데 하나를 고른다', () => {
   const state = quietSea();
   const picked = [];
   for (let stage = 1; stage < VOYAGE_SHIPS.length; stage++) {
@@ -308,7 +325,7 @@ test('공격이 곧 버티는 길: 사람을 정한 만큼 태울 때마다 하�
   STAGE_STEPS.forEach(({ n }) => {
     const need = VOYAGE.heal[n - 1];
     const state = quietSea({ step: n });
-    state.voyage.stage = 1; // 배가 크며 차는 하트와 섞이지 않게
+    state.voyage.stage = 3; // 배가 크며 차는 하트와 섞이지 않게
     state.player.hearts = 1;
     board(state, need - 1);
     assert.equal(state.player.hearts, 1);
@@ -434,18 +451,87 @@ test('뱃길: 막마다 바다 둘과 보스 하나. 갈림길은 셋이고, 민
   }
 });
 
-test('새 바다에 들어서면 하트가 둘 찬다', () => {
-  const state = seaNight({ seed: 9 });
-  const { voyage } = state;
-  sail(state, 3);
-  Object.assign(voyage.route, { t: VOYAGE_LEGS.fleet.dur + 7, beat: 99 });
-  sail(state, 0.1);
-  assert.equal(voyage.route.phase, 'fork');
-  state.enemies.length = 0;
-  state.player.hearts = 1;
-  sail(state, 14, { x: -1, y: 0 }, { stop: e => e.type === 'voyLeg', each: s => { s.player.inv = 1; s.voyage.healLeft = 99; s.voyage.people.length = 0; } });
-  assert.equal(voyage.route.phase, 'leg');
-  assert.equal(state.player.hearts, 1 + VOYAGE.port[0]);
+test('해적선은 화면에 들어온 뒤에야 맞는다: 멀리 가는 무기도 화면 밖의 배를 부수지 못한다', () => {
+  const state = quietSea();
+  const { cam } = state.voyage;
+  const ship = voyShipIn(state, 'sloop', 60, { fireAt: 1e9, plan: 'pass', course: Math.PI, turn: Math.PI });
+  const school = voySchool(state, { n: 5 });
+  assert.ok([ship, ...school].every(foe => foe.airborne), '무기가 겨누지 않는다');
+  assert.ok(cam.y - ship.y > VOYAGE.open.y);
+  let opened = null;
+  sail(state, 8, STILL, { god: true, each: s => { if (!opened && !ship.airborne) opened = s.voyage.cam.y - ship.y; } });
+  assert.ok(opened > VOYAGE.open.y - 20 && opened <= VOYAGE.open.y + 1, `창 가운데에서 ${opened?.toFixed(0)}만큼 위에서 열린다`);
+});
+
+test('쪽배는 차례로 쏜다: 배가 아무리 많아도 한꺼번에 겨누는 수가 정해져 있고, 뒤 막일수록 한 번에 여러 발을 쏜다', () => {
+  for (const act of [1, 2, 3]) {
+    const state = quietSea({ seed: 5 + act });
+    state.act = act;
+    for (let i = 0; i < 12; i++) voySpawn(state, 'sloop', ...at(state, (i - 5.5) * 38, -240 - (i % 3) * 50), { side: i % 2 ? 1 : -1, fireAt: 0 });
+    let most = 0;
+    let before = 0;
+    const salvos = [];
+    sail(state, 5, STILL, { god: true, each: s => {
+      most = Math.max(most, s.enemies.filter(foe => foe.aimAt && !foe.dead).length);
+      s.player.inv = 1;
+      before = s.enemyShots.length;
+    }, stop: e => { if (e.type === 'voyFire') salvos.push(state.enemyShots.length - before); return false; } });
+    assert.equal(most, VOYAGE_CROWD.gunners[act - 1], `${act}막`);
+    assert.ok(salvos.length > 4 && Math.max(...salvos) >= VOYAGE_CROWD.volley[act - 1], `${act}막 한 번에 ${Math.max(...salvos)}발`);
+  }
+  for (const list of [VOYAGE_CROWD.gunners, VOYAGE_CROWD.volley, VOYAGE_CROWD.ships]) assert.ok(list.every((n, i) => !i || n > list[i - 1]), '막마다 거세진다');
+});
+
+test('피오의 탄환은 포탄을 맞혀 떨어뜨린다. 실이 막아 주는 다올과 하트가 많은 도담의 바다에는 없다', () => {
+  for (const character of CHARS) {
+    const state = quietSea({ character });
+    const [x, y] = at(state, 120, -200);
+    voyBall(state, x, y, Math.PI / 2, 0);
+    const ball = state.enemyShots[0];
+    ball.vy = 0;
+    state.shots.push({ id: 9e6, x, y: y + 6, vx: 0, vy: -1, r: 5, life: 1, damage: 1, pierce: 0, hits: [], from: 'pio' });
+    const events = sail(state, 0.05);
+    assert.equal(state.voyage.downed, character ? 0 : 1, `${character || '피오'}`);
+    assert.equal(count(events, 'voyShotDown'), character ? 0 : 1);
+  }
+});
+
+test('진화한 무기에 맞은 배를 부수면 그 속성이 둘레의 배로 터진다: 여섯이 저마다 다르다', () => {
+  assert.deepEqual(Object.keys(VOYAGE_SPARK).sort(), ['blast', 'flame', 'frost', 'gust', 'thunder', 'venom']);
+  const run = el => {
+    const state = quietSea();
+    const prey = dummy(state, 'sloop', 0, -120);
+    const beside = [-1, 1].map(s => dummy(state, 'galley', s * 82, -150));
+    sail(state, 0.05);
+    crack(state, prey);
+    Object.assign(prey, el ? { seaEl: el, seaBy: 'split' } : null);
+    voyBall(state, ...at(state, 60, -200), Math.PI / 2, 0);
+    state.enemyShots[0].vy = 0;
+    const events = sail(state, 3, { x: 0, y: -1 }, { god: true, stop: e => e.type === 'voySmash' });
+    assert.equal(count(events, 'voySmash'), 1, `${el}: 부쉈다`);
+    const frozen = beside.filter(foe => foe.frozenUntil > state.t).length;
+    const pushed = Math.abs(beside[0].pushX || 0);
+    const after = sail(state, 0.6, STILL, { god: true });
+    return { events: [...events, ...after].map(e => e.type), clouds: state.elems.clouds.length, frozen, pushed, balls: state.enemyShots.length, hurt: beside.reduce((sum, foe) => sum + (foe.maxHp - foe.hp) / foe.maxHp, 0) };
+  };
+  const plain = run(null);
+  const got = Object.fromEntries(Object.keys(VOYAGE_SPARK).map(el => [el, run(el)]));
+  for (const [el, r] of Object.entries(got)) assert.ok(r.hurt > plain.hurt, `${el}: 둘레의 배가 더 깎인다 (${r.hurt.toFixed(2)} > ${plain.hurt.toFixed(2)})`);
+  assert.ok(got.thunder.events.includes('elChain'), '벼락이 튄다');
+  assert.ok(got.frost.events.includes('elShatter') && got.frost.frozen >= 1, '둘레의 배가 언다');
+  assert.ok(got.venom.clouds >= 1, '독구름이 남는다');
+  assert.ok(got.gust.events.includes('elGust') && got.gust.pushed > plain.pushed && got.gust.balls < plain.balls, '돌풍이 배를 밀고 포탄을 쓸어 낸다');
+  assert.ok(got.flame.events.some(type => type.startsWith('elBurst') || type === 'elFlame') || got.flame.hurt > plain.hurt, '불이 옮겨붙는다');
+});
+
+test('바다의 세기와 레벨은 제 표를 따른다: 뭍의 표가 바뀌어도 바다는 그대로다', () => {
+  assert.equal(NIGHTS.shore.scale, VOYAGE_SCALE);
+  assert.equal(NIGHTS.shore.grow, VOYAGE_GROW);
+  const state = seaNight();
+  assert.equal(levelThresholds(state), VOYAGE_LEVELS);
+  assert.notEqual(levelThresholds(startNight({ seed: 1, night: 'village', step: 1, firstNight: false, draft: {} })), VOYAGE_LEVELS);
+  VOYAGE_LEVELS.forEach((n, i) => assert.ok(!i || n - VOYAGE_LEVELS[i - 1] >= (i > 1 ? VOYAGE_LEVELS[i - 1] - VOYAGE_LEVELS[i - 2] : 0), `레벨 ${i + 2}: 문턱의 사이가 줄지 않는다`));
+  for (const rows of Object.values(VOYAGE_GROW)) assert.ok(rows.every(([t, k], i) => !i || (t > rows[i - 1][0] && k >= rows[i - 1][1])));
 });
 
 test('떠난 지 8초 안에 첫 해적선을 들이받을 수 있다(첫 장면이 새 놀이를 보여 준다)', () => {

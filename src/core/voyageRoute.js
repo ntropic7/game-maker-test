@@ -10,7 +10,6 @@ import { midbossName } from './midboss.js';
 import { emit } from './run.js';
 import { queueEmber } from './embers.js';
 import { spawnEnemy } from './enemies.js';
-import { healPlayer } from './player.js';
 import { NIGHTS } from './config.js';
 import { clamp } from './math.js';
 
@@ -51,15 +50,42 @@ const vrSide = state => (state.rng.chance(0.5) ? 1 : -1);
 // 물길(암초 사이의 빈 길)의 가운데: 구간마다 천천히 굽이친다
 export const vrLane = (state, y) => VOYAGE.width / 2 + Math.sin(y / 420 + state.voyage.route.lane) * 190 + Math.sin(y / 173) * 46;
 
+// 옆이나 뒤에서 치고 들어오는 배. 북쪽에서만 오면 화면의 아래쪽 절반이 늘 비고, 뱃머리를 돌릴 일이 없다
+// 들어오는 자리는 내 배에서 떨어뜨린다: 안 보이던 배에 옆구리를 받히면 피할 길이 없었다
+const VR_CLEAR = 250;
+function vrFlank(state, s, y) {
+  const { player, voyage } = state;
+  const x = s * (VOYAGE.view.w + 70);
+  const mx = player.x - voyage.cam.x;
+  const my = player.y - voyage.cam.y;
+  const clear = Math.sqrt(Math.max(0, VR_CLEAR ** 2 - (x - mx) ** 2));
+  if (Math.abs(y - my) < clear) y = my + (my > 0 ? -clear : clear);
+  return voyShipIn(state, 'sloop', x, { y, side: s, turn: -s * (Math.PI / 2) });
+}
+function vrBehind(state, x) {
+  const mx = state.player.x - state.voyage.cam.x;
+  if (Math.abs(x - mx) < 130) x = mx + (mx > 0 ? -150 : 150);
+  return voyShipIn(state, 'sloop', x, { y: VOYAGE.view.h + 66, turn: 0 });
+}
+
 const VR_CALLS = {
-  sloop: state => voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200)),
-  pair: state => { for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s }); },
+  sloop: state => {
+    const roll = state.t < 16 ? 1 : state.rng.next(); // 떠난 지 얼마 안 되었을 때는 앞만 보게 한다
+    if (roll < 0.36) return vrFlank(state, state.player.x < state.voyage.cam.x === roll < 0.29 ? 1 : -1, state.rng.range(-170, 200)); // 거의 언제나 넓은 쪽에서
+    if (roll < 0.48) return vrBehind(state, vrSide(state) * state.rng.range(40, 190));
+    return voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200));
+  },
+  pair: state => {
+    // 양옆에서 함께 조여 들거나, 북쪽에서 나란히 온다
+    if (state.rng.chance(0.55)) { const y = state.rng.range(-90, 140); for (const s of [-1, 1]) vrFlank(state, s, y + s * 34); return; }
+    for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s });
+  },
   pass: state => {
     // 쐐기로 내려오며 쏘고, 지나치면 돌아서 둘레를 돈다
     const x = state.rng.range(-90, 90);
     for (const m of [-1, 0, 1]) voyShipIn(state, 'sloop', x + m * 78, { y: -VOYAGE.ahead - Math.abs(m) * 74, side: m || vrSide(state), plan: 'pass', course: Math.PI, turn: Math.PI });
   },
-  squad: state => { VR_CALLS.pass(state); voyShipIn(state, 'sloop', vrSide(state) * 220, { y: -VOYAGE.ahead - 150 }); },
+  squad: state => { VR_CALLS.pass(state); vrBehind(state, vrSide(state) * 130); },
   powder: state => { const x = state.rng.range(-170, 170); for (let i = 0; i < 2; i++) voyShipIn(state, 'powder', x + (i ? 58 : -20), { y: -VOYAGE.ahead - i * 66 }); },
   shark: state => { const s = vrSide(state); for (let i = 0; i < 2; i++) voySpawn(state, 'shark', state.voyage.cam.x + s * 330, state.voyage.cam.y - 220 + i * 170, { side: i ? 1 : -1, phase: 'swim', turn: -s * 1.4, veiled: true, airborne: true }); },
   ghost: state => vrGhost(state, 'sloop', vrSide(state)),
@@ -148,10 +174,10 @@ function vrFry(state, legId) {
   const glow = legId === 'glow';
   const n = 8 + state.act * 2 + rng.int(0, 3);
   const tough = vrLineAt(VOYAGE_CROWD.fryHp, state.t);
-  const across = rng.chance(0.34);
+  const across = rng.chance(0.42);
   if (across) {
     const s = vrSide(state);
-    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, -60), from: s * 1.15, speed: 128, home: 20 });
+    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, 90), from: s * 1.15, speed: 128, home: 20 });
   } else voySchool(state, { n, tough, shape: VR_SCHOOLS[rng.int(0, VR_SCHOOLS.length - 1)], x: rng.range(-170, 170), from: rng.range(-0.25, 0.25), speed: glow ? 118 : 92 });
   if (state.act >= 2 && rng.chance(0.3)) for (let i = 0; i < 3; i++) {
     const { cam } = state.voyage;
@@ -181,7 +207,6 @@ function vrStartLeg(state, id) {
   const { route } = state.voyage;
   const spec = VOYAGE_LEGS[id];
   Object.assign(route, { phase: 'leg', leg: id, t: 0, beat: 0, groupAt: 1.5, fryAt: 2, fork: null, rock: state.voyage.cam.y - VOYAGE.ahead, lane: state.rng.range(0, 6) });
-  if (route.taken.length) healPlayer(state, VOYAGE.port[state.step - 1] || 0);
   route.taken.push(id);
   state.voyage.stormAt = 0;
   voyNote(state, id);

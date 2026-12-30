@@ -5,7 +5,7 @@
 // 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
 // 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
 import { SHIP_GEAR, VOYAGE, VOYAGE_CROWD, VOYAGE_FOES, VOYAGE_GUN, VOYAGE_SHIPS, VOYAGE_LEGS } from './voyageTable.js';
-import { voyDeck, voyGap, voyPointGap, voyShip } from './voyageHull.js';
+import { voyDeck, voyGap, voyHurtBy, voyPointGap, voyShip } from './voyageHull.js';
 import { emit, newId } from './run.js';
 import { mothUnit, spawnEnemy } from './enemies.js';
 import { damageEnemy, killEnemy } from './damage.js';
@@ -62,6 +62,7 @@ export function setupVoyage(state) {
     sunk: 0, // 못 부수고 놓친 배
     crushed: 0,
     downed: 0, // 피오의 탄환이 떨어뜨린 포탄
+    parried: 0, // 달려들며 튕겨 낸 포탄
     saved: 0,
     log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
     lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
@@ -296,7 +297,8 @@ function voyPullSeals(state, dt) {
 function voyUnveil(state, foe) {
   const { cam } = state.voyage;
   const { open } = VOYAGE;
-  if (Math.abs(foe.x - cam.x) > open.x || foe.y - cam.y < -open.y) return;
+  const dy = foe.y - cam.y;
+  if (Math.abs(foe.x - cam.x) > open.x || dy < -open.y || dy > open.down) return;
   foe.veiled = false;
   foe.airborne = false;
 }
@@ -651,6 +653,19 @@ function voyShootDown(state) {
   }
 }
 
+// 달려드는 배는 포탄을 뱃머리로 튕겨 낸다: 부수는 순간에 포탄을 맞으면 가장 신나야 할 때가 가장 아픈 때가 된다(봇이 맞은 포탄 셋 중 둘이 그때였다)
+function voyParry(state) {
+  if (state.t >= state.voyage.safeUntil) return;
+  const balls = state.enemyShots;
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const ball = balls[i];
+    if (ball.kind !== 'ball' || !voyHurtBy(state, ball.x, ball.y, ball.r + 6)) continue;
+    balls.splice(i, 1);
+    state.voyage.parried += 1;
+    emit(state, 'voyShotDown', { x: ball.x, y: ball.y });
+  }
+}
+
 // 한 틱(적이 움직인 다음, 무기가 쏘기 전)
 export function updateVoyage(state, dt) {
   const { voyage, player, lighthouse } = state;
@@ -671,6 +686,7 @@ export function updateVoyage(state, dt) {
   voyUpdateGuns(state, dt);
   voyUpdateShells(state, dt);
   voyShootDown(state);
+  voyParry(state);
   voyUpdateBooms(state);
   voyUpdatePeople(state, dt);
   voyPullLoot(state, dt);
