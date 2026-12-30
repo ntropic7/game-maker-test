@@ -2511,6 +2511,22 @@ button.stb-row:active { transform: translateY(2px); }
   .bs-slot.em { width: 22px; height: 22px; }
   .bs-slot.em svg { width: 18px; height: 18px; }
 }
+/* 배의 장비가 넷을 넘으면 칸을 줄이고, 좁은 폭에서는 장비를 조금씩 겹친다(줄이 화면 밖으로 나가지 않게) */
+.bag-strip:is([data-n='4'], [data-n='5']) { gap: 4px; padding: 0 5px 2px 4px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-group { gap: 3px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-slot.w { width: 26px; height: 26px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-slot.w .kit-ic { width: 25px; height: 25px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .kb.empty.w { width: 24px; height: 24px; }
+.bag-strip:is([data-n='4'], [data-n='5']) :is(.bs-slot.kb.e, .kb.empty.e, .bs-slot.em) { width: 22px; height: 22px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-slot.kb.e .kit-ic { width: 19px; height: 19px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-slot.em svg { width: 18px; height: 18px; }
+.bag-strip:is([data-n='4'], [data-n='5']) .bs-embers { gap: 0; }
+.bag-strip:is([data-n='4'], [data-n='5']) .em + .em { margin-left: clamp(-7px, (100vw - 390px) / 6, 2px); }
+@media (max-width: 345px) {
+  .bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) :is(.bs-slot.w, .kb.empty.w) { width: 22px; height: 22px; }
+  .bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) .bs-slot.w .kit-ic { width: 21px; height: 21px; }
+  .bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) :is(.bs-slot.kb.e, .kb.empty.e) { width: 19px; height: 19px; }
+}
 .elite-chip { gap: 0; height: 28px; padding: 0; background: none; box-shadow: none; }
 .elite-chip .ec-crown { position: relative; z-index: 2; }
 .elite-chip svg { width: 28px; height: 28px; margin: -2px -6px 0 0; }

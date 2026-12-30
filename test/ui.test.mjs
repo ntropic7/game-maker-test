@@ -4299,6 +4299,20 @@ for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
       assert.deepEqual(await page.evaluate(() => window.__afterlight.state.embers.powers), [cards[1].id.replace('ember:', '')]);
       await page.waitForFunction(() => /^돛단배, 구출 \d+명, 110명이면 판옥선$/.test(document.querySelector('#ship-pill').getAttribute('aria-label')), null, { timeout: 4000 });
 
+      // 장비를 다섯까지 달아도 위쪽 무기 줄이 화면 밖으로 나가지 않는다
+      const strip = await page.evaluate(async () => {
+        const a = window.__afterlight; const s = a.state;
+        const { SHIP_PARTS, gainPower } = await import('/src/core/embers.js');
+        for (const { id } of SHIP_PARTS) if (s.embers.powers.length < 5 && !s.embers.powers.includes(id)) gainPower(s, id);
+        for (let i = 0; i < 40; i++) { s.player.hearts = s.player.maxHearts; while (s.phase === 'cards') a.card(0); a.fastForward(1 / 30); }
+        return s.embers.powers.length;
+      });
+      assert.equal(strip, 5);
+      await page.waitForFunction(() => document.querySelectorAll('#bag-strip .em').length === 5, null, { timeout: 4000 });
+      await page.waitForTimeout(200);
+      const full = await layout('장비 다섯');
+      assert.ok(!full['#bag-strip'].missing && full['#bag-strip'].x + full['#bag-strip'].w <= width - 6, `무기 줄 ${JSON.stringify(full['#bag-strip'])}`);
+
       // 보스 셋: 다 자란 배로 만난다. 보스의 체력 줄이 떠도 배 표시 · 뱃길과 겹치지 않는다
       for (const [i, kind] of ['kingCrab', 'kingOcto', 'imugi'].entries()) {
         const on = await page.evaluate(async ([kind, act]) => {

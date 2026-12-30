@@ -83583,7 +83583,7 @@ function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
-  const embers = powers.length ? `<i class="bs-sep"></i>${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}` : '';
+  const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
   const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;
@@ -87561,6 +87561,7 @@ function createUI(root, handlers) {
       set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
         const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         bagStrip.classList.toggle('kit', kit);
+        bagStrip.dataset.n = String(powers.length); // 배의 장비는 다섯까지 는다: 많아지면 칸을 줄인다(style.css)
         $('#bag-body').innerHTML = model.html;
         run.stripLabel = model.label;
         bagStrip.setAttribute('aria-label', `${model.label}${run.infuseLabel}`);

@@ -40,7 +40,7 @@ export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {})
   const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
-  const embers = powers.length ? `<i class="bs-sep"></i>${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}` : '';
+  const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
   const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;

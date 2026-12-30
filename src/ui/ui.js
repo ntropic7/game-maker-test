@@ -670,6 +670,7 @@ export function createUI(root, handlers) {
       set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
         const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         bagStrip.classList.toggle('kit', kit);
+        bagStrip.dataset.n = String(powers.length); // 배의 장비는 다섯까지 는다: 많아지면 칸을 줄인다(style.css)
         $('#bag-body').innerHTML = model.html;
         run.stripLabel = model.label;
         bagStrip.setAttribute('aria-label', `${model.label}${run.infuseLabel}`);
