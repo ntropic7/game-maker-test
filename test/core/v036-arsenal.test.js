@@ -158,7 +158,7 @@ test('깨무는 벌레의 자(toughUnit)는 지금 나오는 깨무는 벌레의
 });
 
 // ───────── 시험장 ─────────
-test('시험장: 무기 28 × (진화 전 + 속성 여섯)을 모두 들어 본다. 다치지 않고, 창이 뜨지 않고, 주워 쌓이는 것이 없고, 떼가 줄지 않는다', () => {
+test('시험장: 무기 28 × (진화 전 + 속성 여섯)을 모두 들어 본다. 다치지 않고, 창이 뜨지 않고, 주워 쌓이는 것이 없다. 다 쓰러뜨려도 떼는 곧 다시 찬다', () => {
   let prev = null;
   for (const def of KIT_WEAPONS) {
     const char = charOf(def);
@@ -169,11 +169,14 @@ test('시험장: 무기 28 × (진화 전 + 속성 여섯)을 모두 들어 본�
       const events = [];
       for (let i = 0; i < 1.6 / STEP; i++) { stepNight(state, STEP, stroll(state, i)); events.push(...drainEvents(state)); }
       assert.deepEqual([state.phase, state.timeScale, state.player.hearts, state.pickups.length, state.light], ['playing', 1, state.player.maxHearts, 0, 0], name);
-      assert.equal(state.enemies.filter(e => !e.dead).length >= ARENA.mobs, true, `${name}: 떼 ${state.enemies.length}`);
       for (const type of ['cardsOffered', 'levelUp', 'chestOpened', 'playerHit', 'waveWarning', 'fuseReady', 'ended']) assert.ok(!events.some(e => e.type === type), `${name}: ${type}`);
       prev = { char, state };
     }
   }
+  const state = startArena({ weapon: 'swatter' });
+  for (const enemy of state.enemies) enemy.dead = true;
+  for (let i = 0; i < 2.5 / STEP; i++) stepNight(state, STEP);
+  assert.ok(state.enemies.filter(e => !e.dead).length > ARENA.mobs * 0.7, `떼 ${state.enemies.length}`);
 });
 
 test('시험장: 초당 피해가 보이고, 진화하면 늘고, 별 다섯이면 몇 초 안에 필살이 떨어진다', () => {

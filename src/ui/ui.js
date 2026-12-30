@@ -1657,6 +1657,7 @@ export function createUI(root, handlers) {
 
   // ── 시작 화면 = 등대 마을. 튜토리얼 뒤에는 캐릭터 고르기(세 칸) → 그 캐릭터의 출발 단추 → 스테이지 줄 → 도감 줄 ──
   function showTitle(profile) {
+    closeArena();
     // 너울은 갯마을에서 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
     const people = profile.met?.neoul ? UI_VILLAGE_ORDER : UI_VILLAGE_ORDER.filter(id => id !== 'neoul');
     const lit = profile.windows ?? windowsLit(profile.totalRescued);

@@ -80,10 +80,11 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       case 'toolDrop':
       case 'elFire':
         return true;
-      case 'toolPop': // 비눗방울이 터진다
+      case 'toolPop': // 중력구: 끌어모은 떼와 함께 터진다
         if (near(event.x, event.y, event.r)) {
-          strikes.strike(event.x, event.y, event.r * 0.86, tintOf(state, 'bubble'), { power: 0.6, ground: false, dust: 0 });
-          particles.burst(event.x, event.y, 5, { kind: 'spark', speed: 190, life: 0.26, size: 2, color: '#f4fff8' });
+          push({ kind: 'nova', dur: 0.42, x: event.x, y: event.y, r: event.r * 0.98, color: tintOf(state, 'bubble') });
+          strikes.strike(event.x, event.y, event.r * 0.9, tintOf(state, 'bubble'), { power: 0.9, dust: 4 });
+          particles.burst(event.x, event.y, 9, { kind: 'spark', speed: 240, life: 0.3, size: 2.6, color: '#fff3d0' });
         }
         return true;
       case 'toolHit': // 맞은 자리의 별은 어느 무기든 renderer.sparkStruck이 그린다(여기서도 그리면 두 개가 겹쳤다)

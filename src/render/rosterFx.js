@@ -18,7 +18,7 @@ import { createHeroWings } from './heroWings.js';
 import { hopPose } from './gait.js';
 import { lyWave } from './toolLight.js';
 import { arPut } from './armoryArt.js';
-import { forgeLook, forgeStar } from '../core/items.js';
+import { forgeLook, forgeSize, forgeStar } from '../core/items.js';
 import { VX_FORGED, vxBand, vxDrawBolt, vxLightning, vxPalette, vxSwoosh } from './vfxArt.js';
 import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
 import { penBlob, penDot, penFigure, penLimb, penLine, penOnly, penPart } from './pen.js';
@@ -1707,12 +1707,13 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const look = forgeLook(forgeStar(state, 'firefly'));
     const P = vxPalette(gold ? '#ffcc22' : VX_FORGED[look]);
     const len = RX_TRAIL_LEN * 1.3 * RX_FLY_TRAIL[level - 1];
-    const size = 11 + RX_FLY_BODY[level - 1] * 0.28;
+    const grow = forgeSize(state, 'firefly'); // ★2: 맞는 크기만큼 그림도 커진다
+    const size = (11 + RX_FLY_BODY[level - 1] * 0.28) * grow;
     const pl = state.player;
     const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
     for (const [k, color2, w, alpha] of [[1, P[2], 6.4, 0.3], [0.7, P[3], 3.8, 0.7], [0.4, '#ffffff', 2, 0.95]]) {
       ctx.strokeStyle = color2;
-      ctx.lineWidth = w;
+      ctx.lineWidth = w * grow;
       ctx.globalAlpha = alpha;
       ctx.beginPath();
       for (const shot of state.shots) {

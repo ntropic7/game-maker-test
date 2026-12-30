@@ -21,6 +21,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
   const all = state.stats.byWeapon;
   const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
   row.dmg += real;
+  if (state.arena) state.arena.sum += amount; // 시험장의 초당 피해는 떠오르는 숫자의 합이다(남은 체력에서 자르지 않는다: 강화한 만큼 오른다)
   if (dead) {
     row.kills += 1;
     if (!finish && forgeStar(state, id) >= META.forge.max) state.draft.finish[id] = (state.draft.finish[id] || 0) + 1;

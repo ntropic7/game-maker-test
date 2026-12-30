@@ -25,14 +25,14 @@ function arenaPlace(state, ring) {
 function arenaSpawn(state, ring, at = null) {
   const kind = at ? at.kind : arenaKind(state);
   const [x, y] = at ? [at.x, at.y] : arenaPlace(state, ring);
-  const hp = ARENA.hp[kind];
+  const hp = ARENA.hp[kind][state.arena.el ? 1 : 0];
   return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, cooldown: 1e9 }); // 덮치지도 내려찍지도 않는다: 걸어오기만 한다
 }
 
 // 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
 export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   const { player, cards } = state;
-  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
+  state.arena = { weapon, el, star, sum: 0, room: 0, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
   state.t = ARENA.t;
   for (const id in cards.owned) cards.owned[id] = 0;
   cards.owned[weapon] = ARENA.level;
@@ -69,7 +69,7 @@ export function arenaInput(state, dt, input) {
 }
 
 // 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
-export function updateArena(state) {
+export function updateArena(state, dt) {
   const { player, cards, arena, builds, lighthouse } = state;
   player.hearts = player.maxHearts;
   lighthouse.hp = lighthouse.maxHp;
@@ -79,8 +79,8 @@ export function updateArena(state) {
   cards.pendingLevels = 0;
   cards.pendingGold = 0;
   cards.goldQueue.length = 0;
-  // 도담: 세우는 것을 오래 기다리지 않는다
-  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], ARENA.build[kind] ?? builds.cds[kind]);
+  // 도담: 세우는 것을 오래 기다리지 않는다. 철갑병은 새로 설 때마다 헌 것이 터지니 첫 번째만 빠르다
+  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], kind === 'scarecrow' ? ARENA.crow[state.stats.exp.scarecrowBursts ? 1 : 0] : ARENA.build);
   let alive = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -95,13 +95,13 @@ export function updateArena(state) {
       enemy.y += (dy / d) * out;
     }
   }
-  for (; alive < ARENA.mobs; alive++) arenaSpawn(state, ARENA.far);
+  // 쓰러진 자리는 초당 fill마리씩 다시 찬다(한꺼번에 세우면 넓게 퍼지는 물결이 새로 선 것까지 잇달아 쓸어 갔다)
+  arena.room = Math.min(arena.room + dt * ARENA.fill, 2);
+  for (; alive < ARENA.mobs && arena.room >= 1; alive++, arena.room--) arenaSpawn(state, ARENA.far);
   if (state.t < arena.markAt) return;
   arena.markAt = state.t + 0.25;
-  let sum = 0;
-  for (const id in state.stats.byWeapon) sum += state.stats.byWeapon[id].dmg;
-  arena.marks.push([state.t, sum]);
+  arena.marks.push([state.t, arena.sum]);
   if (arena.marks.length > ARENA.span * 4 + 1) arena.marks.shift();
   const [t0, s0] = arena.marks[0];
-  arena.dps = state.t - t0 >= 0.9 ? (sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
+  arena.dps = state.t - t0 >= 0.9 ? (arena.sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
 }

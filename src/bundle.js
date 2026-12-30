@@ -2059,9 +2059,9 @@ const WEAPON_SEALS = Object.freeze({
 // v0.36 시험장(arena.js): 처음 서는 자리 · 판의 시각(적과 속성의 세기가 이 시각을 따른다) · 떼의 수와 나오는 거리 · 한 마리 체력 · 섞이는 비율.
 // lost = 이만큼 멀어진 적은 다시 앞에 세운다, room = 주인공 둘레에 비워 두는 자리, build = 도담이 다음 것을 세울 때까지, span = 초당 피해를 재는 몇 초
 const ARENA = Object.freeze({
-  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: Object.freeze({ turret: 0.35, mine: 0.35, totem: 0.35, scarecrow: 1 }), span: 3, finishIn: 30,
+  x: 800, y: 480, t: 240, level: 5, mobs: 56, near: Object.freeze([120, 330]), far: Object.freeze([330, 450]), lost: 620, room: 52, build: 0.35, crow: Object.freeze([1, 3.2]), fill: 40, span: 3, finishIn: 30,
   idle: 0.6, turn: 1.1, stroll: 0.8, walkers: Object.freeze(['landmine', 'silk']), // 손을 떼고 idle초가 지나면 걷기 시작한다
-  hp: Object.freeze({ moth: 260, biter: 520, lump: 1500 }),
+  hp: Object.freeze({ moth: Object.freeze([90, 200]), biter: Object.freeze([220, 420]), lump: Object.freeze([700, 1300]) }), // [진화 전, 진화 뒤]: 그 무기를 들고 있을 무렵의 밤에 나오는 만큼
   mix: Object.freeze([Object.freeze(['moth', 0.82]), Object.freeze(['biter', 0.12]), Object.freeze(['lump', 0.06])]),
 });
 
@@ -5804,6 +5804,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
   const all = state.stats.byWeapon;
   const row = all[id] || (all[id] = { dmg: 0, kills: 0 });
   row.dmg += real;
+  if (state.arena) state.arena.sum += amount; // 시험장의 초당 피해는 떠오르는 숫자의 합이다(남은 체력에서 자르지 않는다: 강화한 만큼 오른다)
   if (dead) {
     row.kills += 1;
     if (!finish && forgeStar(state, id) >= META.forge.max) state.draft.finish[id] = (state.draft.finish[id] || 0) + 1;
@@ -23881,14 +23882,14 @@ function arenaPlace(state, ring) {
 function arenaSpawn(state, ring, at = null) {
   const kind = at ? at.kind : arenaKind(state);
   const [x, y] = at ? [at.x, at.y] : arenaPlace(state, ring);
-  const hp = ARENA.hp[kind];
+  const hp = ARENA.hp[kind][state.arena.el ? 1 : 0];
   return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, cooldown: 1e9 }); // 덮치지도 내려찍지도 않는다: 걸어오기만 한다
 }
 
 // 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
 function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
   const { player, cards } = state;
-  state.arena = { weapon, el, star, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
+  state.arena = { weapon, el, star, sum: 0, room: 0, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
   state.t = ARENA.t;
   for (const id in cards.owned) cards.owned[id] = 0;
   cards.owned[weapon] = ARENA.level;
@@ -23925,7 +23926,7 @@ function arenaInput(state, dt, input) {
 }
 
 // 매 걸음: 다치지 않고, 쌓이지 않고, 쓰러진 만큼 다시 걸어온다
-function updateArena(state) {
+function updateArena(state, dt) {
   const { player, cards, arena, builds, lighthouse } = state;
   player.hearts = player.maxHearts;
   lighthouse.hp = lighthouse.maxHp;
@@ -23935,8 +23936,8 @@ function updateArena(state) {
   cards.pendingLevels = 0;
   cards.pendingGold = 0;
   cards.goldQueue.length = 0;
-  // 도담: 세우는 것을 오래 기다리지 않는다
-  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], ARENA.build[kind] ?? builds.cds[kind]);
+  // 도담: 세우는 것을 오래 기다리지 않는다. 철갑병은 새로 설 때마다 헌 것이 터지니 첫 번째만 빠르다
+  if (builds) for (const kind in builds.cds) builds.cds[kind] = Math.min(builds.cds[kind], kind === 'scarecrow' ? ARENA.crow[state.stats.exp.scarecrowBursts ? 1 : 0] : ARENA.build);
   let alive = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
@@ -23951,15 +23952,15 @@ function updateArena(state) {
       enemy.y += (dy / d) * out;
     }
   }
-  for (; alive < ARENA.mobs; alive++) arenaSpawn(state, ARENA.far);
+  // 쓰러진 자리는 초당 fill마리씩 다시 찬다(한꺼번에 세우면 넓게 퍼지는 물결이 새로 선 것까지 잇달아 쓸어 갔다)
+  arena.room = Math.min(arena.room + dt * ARENA.fill, 2);
+  for (; alive < ARENA.mobs && arena.room >= 1; alive++, arena.room--) arenaSpawn(state, ARENA.far);
   if (state.t < arena.markAt) return;
   arena.markAt = state.t + 0.25;
-  let sum = 0;
-  for (const id in state.stats.byWeapon) sum += state.stats.byWeapon[id].dmg;
-  arena.marks.push([state.t, sum]);
+  arena.marks.push([state.t, arena.sum]);
   if (arena.marks.length > ARENA.span * 4 + 1) arena.marks.shift();
   const [t0, s0] = arena.marks[0];
-  arena.dps = state.t - t0 >= 0.9 ? (sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
+  arena.dps = state.t - t0 >= 0.9 ? (arena.sum - s0) / (state.t - t0) : 0; // 요 몇 초 동안의 초당 피해
 }
 
 // ── src/core/sim.js ──
@@ -24128,7 +24129,7 @@ function stepNight(state, dt, input = ZERO) {
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
-  if (calm) updateArena(state);
+  if (calm) updateArena(state, scaled);
   else updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
@@ -45476,12 +45477,13 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const look = forgeLook(forgeStar(state, 'firefly'));
     const P = vxPalette(gold ? '#ffcc22' : VX_FORGED[look]);
     const len = RX_TRAIL_LEN * 1.3 * RX_FLY_TRAIL[level - 1];
-    const size = 11 + RX_FLY_BODY[level - 1] * 0.28;
+    const grow = forgeSize(state, 'firefly'); // ★2: 맞는 크기만큼 그림도 커진다
+    const size = (11 + RX_FLY_BODY[level - 1] * 0.28) * grow;
     const pl = state.player;
     const off = shot => clamp((Math.hypot(shot.x - pl.x, shot.y - pl.y + 18) - 14) / 34, 0.2, 1); // 주인공 몸에 겹치면 옅게
     for (const [k, color2, w, alpha] of [[1, P[2], 6.4, 0.3], [0.7, P[3], 3.8, 0.7], [0.4, '#ffffff', 2, 0.95]]) {
       ctx.strokeStyle = color2;
-      ctx.lineWidth = w;
+      ctx.lineWidth = w * grow;
       ctx.globalAlpha = alpha;
       ctx.beginPath();
       for (const shot of state.shots) {
@@ -61522,10 +61524,11 @@ function createToolFx({ ctx, camera, particles, strikes }) {
       case 'toolDrop':
       case 'elFire':
         return true;
-      case 'toolPop': // 비눗방울이 터진다
+      case 'toolPop': // 중력구: 끌어모은 떼와 함께 터진다
         if (near(event.x, event.y, event.r)) {
-          strikes.strike(event.x, event.y, event.r * 0.86, tintOf(state, 'bubble'), { power: 0.6, ground: false, dust: 0 });
-          particles.burst(event.x, event.y, 5, { kind: 'spark', speed: 190, life: 0.26, size: 2, color: '#f4fff8' });
+          push({ kind: 'nova', dur: 0.42, x: event.x, y: event.y, r: event.r * 0.98, color: tintOf(state, 'bubble') });
+          strikes.strike(event.x, event.y, event.r * 0.9, tintOf(state, 'bubble'), { power: 0.9, dust: 4 });
+          particles.burst(event.x, event.y, 9, { kind: 'spark', speed: 240, life: 0.3, size: 2.6, color: '#fff3d0' });
         }
         return true;
       case 'toolHit': // 맞은 자리의 별은 어느 무기든 renderer.sparkStruck이 그린다(여기서도 그리면 두 개가 겹쳤다)
@@ -88693,6 +88696,7 @@ function createUI(root, handlers) {
 
   // ── 시작 화면 = 등대 마을. 튜토리얼 뒤에는 캐릭터 고르기(세 칸) → 그 캐릭터의 출발 단추 → 스테이지 줄 → 도감 줄 ──
   function showTitle(profile) {
+    closeArena();
     // 너울은 갯마을에서 만난 뒤에만 마을 얼굴 줄에 선다(첫 실행 화면은 그대로 4명).
     const people = profile.met?.neoul ? UI_VILLAGE_ORDER : UI_VILLAGE_ORDER.filter(id => id !== 'neoul');
     const lit = profile.windows ?? windowsLit(profile.totalRescued);

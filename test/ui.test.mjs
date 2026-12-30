@@ -4936,3 +4936,75 @@ test('결과의 무기 칸(v0.30): 셋부터 여덟까지 좁은 폰 · 접은 �
     await env.close();
   }
 });
+
+// v0.36 시험장(오너 테스트 #13 "같은게임같은행위 반복하는거같아서"): 나와도 고르는 판이 마을 위에 남던 것을 여기서 잡는다
+for (const [width, height] of [[320, 568], [411, 829]]) {
+  test(`${width}×${height} 통합 시험장(v0.36): 첫 화면에서 들어가 무기 · 속성 · 모습을 누르면 바로 바뀌고, 안 산 무기는 구매를 누르면 대장간 창으로, 대장간에서 들어갔다 나오면 보던 창으로 돌아온다. 저장은 바뀌지 않는다`, async () => {
+    const env = await open({ width, height });
+    const { page, errors } = env;
+    const arena = () => page.evaluate(() => { const { arena: a, char, experiment, player } = window.__afterlight.state; return { weapon: a.weapon, el: a.el, star: a.star, exp: experiment || null, x: Math.round(player.x), char }; });
+    const name = () => page.textContent('#arena-name b');
+    try {
+      await page.evaluate(() => {
+        const a = window.__afterlight; const p = a.profile;
+        a.setStory(false); a.setMeet(false);
+        p.tutorialDone = true; p.runs = 9;
+        Object.assign(p.meta, { buildings: { training: true, forge: true, tower: true }, shards: 5200, arms: ['spray'], pool: ['top'], forge: { swatter: 3 }, seen: { village: true, forge: true, coachTrain: true, coachForge: true } });
+        a.title();
+      });
+      const saved = await page.evaluate(() => JSON.stringify(window.__afterlight.profile));
+      await page.click('#title-arena');
+      await page.waitForSelector('#arena');
+      assert.deepEqual([(await arena()).weapon, (await arena()).el, await name()], ['coil', 'flame', '화룡'], '진화한 모습부터 보인다');
+      const parts = await rects(page, ['.arn-top', '#arena-back', '.arn-panel', '#arena-line', '#arena-list', '#arena-els', '#arena-stars', '#arena-el-blast', '#arena-star-5']);
+      for (const r of parts) assert.ok(!r.missing && r.x >= -0.5 && r.right <= width + 0.5 && r.y >= -0.5 && r.bottom <= height + 0.5, `${r.sel} ${JSON.stringify(r)}`);
+      for (const r of await rects(page, ['#arena-back', '#arena-w-coil', '#arena-el-frost', '#arena-star-3', '#arena-tab-daol'])) assert.ok(r.w >= 34 && r.h >= 34, `누르는 칸 ${JSON.stringify(r)}`);
+      assert.ok(parts[2].y > height * 0.45, `떼가 보일 자리 ${parts[2].y}`);
+      // 무기 줄은 옆으로 밀어서 본다. 나머지는 모두 화면 안
+      assert.deepEqual(await page.$$eval('#arena *', (all, w) => all.filter(el => !el.closest('#arena-list') && el.getBoundingClientRect().right > w + 0.5).map(el => el.className || el.tagName), width), [], '시험장 가로 넘침');
+      // 누르면 그 자리에서 바뀐다
+      await page.click('#arena-el-frost');
+      assert.deepEqual([(await arena()).el, await name()], ['frost', '빙룡']);
+      assert.equal(await page.textContent('#arena-line'), '맞으면 통째로 얼고, 한 번 더 치면 깨집니다');
+      await page.click('#arena-star-5');
+      assert.deepEqual([(await arena()).star, await page.locator('#arena-name .st.on').count()], [5, 5]);
+      await page.click('#arena-tab-dodam');
+      assert.deepEqual([(await arena()).weapon, (await arena()).exp], ['turret', 'builder'], '도담 무기를 누르면 도담이 든다');
+      await page.click('#arena-tab-common');
+      await page.click('#arena-w-swatter');
+      assert.equal(await page.isHidden('#arena-buy'), true, '처음부터 있는 무기는 값이 없다');
+      // 안 산 무기도 들어 본다. 값을 누르면 대장간의 그 무기 창
+      await page.click('#arena-w-meteor');
+      assert.equal((await arena()).weapon, 'meteor');
+      assert.match(await page.textContent('#arena-buy'), /구매.*2,200/);
+      await page.click('#arena-buy');
+      await page.waitForSelector('#forge-sheet');
+      assert.deepEqual([await page.locator('#arena').count(), await page.textContent('#fd-name'), await page.evaluate(() => window.__afterlight.state)], [0, '운석', null], '시험장은 남지 않는다');
+      await page.click('#fd-close');
+      await page.click('#village-leave');
+      await page.waitForSelector('#start-btn');
+      // 대장간에서 들어가면 보던 무기 창으로 돌아온다(진화 전, 내 별 그대로)
+      await page.click('#title-village');
+      await page.click('#vtab-forge');
+      await page.click('#fw-open-swatter');
+      await page.click('#fd-try');
+      await page.waitForSelector('#arena');
+      assert.deepEqual([(await arena()).weapon, (await arena()).el, (await arena()).star], ['swatter', null, 3]);
+      await page.click('#arena-back');
+      await page.waitForSelector('#forge-sheet');
+      assert.deepEqual([await page.locator('#arena').count(), await page.textContent('#fd-name')], [0, '대검']);
+      await page.click('#fd-close');
+      await page.click('#village-leave');
+      // 첫 화면에서 들어가면 첫 화면으로. Esc도 나가기다
+      await page.click('#title-arena');
+      await page.waitForSelector('#arena');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#start-btn');
+      assert.equal(await page.locator('#arena').count(), 0);
+      assert.equal(await page.evaluate(() => JSON.stringify(window.__afterlight.profile)), saved, '시험장은 저장을 바꾸지 않는다');
+      assert.deepEqual(errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}
