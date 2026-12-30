@@ -657,6 +657,19 @@ test('새벽: 이무기를 부수면 축포 세 번을 쏘고 판이 끝난다. 
   assert.equal(summary.midbossKills, 3 - 1, '마지막 보스는 따로 센다');
 });
 
+test('어디까지 갔는지 요약에 남는다: 바다에서는 그 바다, 보스와 싸우다 지면 그 보스', () => {
+  const state = seaNight({ seed: 5 });
+  sail(state, 6, STILL, { god: true });
+  assert.equal(runSummary(state).voyage.at, 'fleet');
+  const { route } = state.voyage;
+  Object.assign(route, { phase: 'boss' });
+  voyBossSpawn(state, 'kingOcto');
+  assert.equal(runSummary(state).voyage.at, 'kingOcto');
+  Object.assign(route, { phase: 'fork', leg: null });
+  state.voyage.boss = null;
+  assert.equal(runSummary(state).voyage.at, route.taken.at(-1) || null, '갈림길에서는 방금 지난 바다');
+});
+
 test('봇이 1막을 끝까지 몬다: 들이받고, 태우고, 배를 키운다(세 사람 모두)', () => {
   for (const [i, character] of CHARS.entries()) {
     const state = seaNight({ seed: 31 + i, character });

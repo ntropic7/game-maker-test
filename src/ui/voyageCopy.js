@@ -1,5 +1,5 @@
 // v0.35 항해(갯마을)에서만 쓰는 말과 그림 이름. 등대 마을의 말(등대 · 불씨 · 줄)이 바다에 새어 나오지 않게 한곳에 모은다.
-import { VOYAGE, VOYAGE_SHIPS } from '../core/voyageTable.js';
+import { VOYAGE, VOYAGE_LEGS, VOYAGE_ROUTE, VOYAGE_SHIPS } from '../core/voyageTable.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UV_SHIP_ICONS = Object.freeze(['ship-skiff', 'ship-sail', 'ship-panok', 'ship-turtle']);
@@ -55,6 +55,10 @@ export const UV_DEFEAT = Object.freeze({
 });
 export const UV_NEXT = '{boss}를 잡으면 더 먼 바다로 나아갑니다'; // 결과 화면의 다음 목표. 바다에는 막 번호가 없다
 export const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
+
+// 어디서 쓰러졌나: 바다의 이름, 보스와 싸우던 때는 보스의 이름(요약 voyage.at)
+export const uvWhere = at => (VOYAGE_LEGS[at] ? VOYAGE_LEGS[at].name : GROWTH_COPY.enemies[at] || '');
+export const UV_BOSSES = Object.freeze(VOYAGE_ROUTE.map(act => act.boss)); // 결과 화면의 뱃길 줄
 
 // ── 결과 화면의 한 줄: [그림, 글] ──
 export function uvRunStats(voyage) {

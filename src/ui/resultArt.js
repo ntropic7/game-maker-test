@@ -4,7 +4,8 @@
 import { TAU, clamp } from '../core/math.js';
 import { FIG_BEAT, FIG_BOX, figDrawKid, figDrawPerson } from '../render/figureArt.js';
 import { folkShot, heroShot, shotHop } from '../render/heroShot.js';
-import { mbDrawWhole } from '../render/mobArt.js';
+import { MB_STEPS, mbDrawWhole } from '../render/mobArt.js';
+import { mbDrawCrab } from '../render/shoreMobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawStiltHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
 import { saSeaPine } from '../render/shoreArt.js';
@@ -120,10 +121,20 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
+// v0.35 바닷가로 떠밀려 온 판: 해적 게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
+const RV_CRABS = Object.freeze([[-62, -7, 0.62, 0, false], [47, -8, 0.56, 2.6, true], [-38, 5, 0.74, 4.4, false]]);
 function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
-  const fly = shore ? 'jelly' : 'moth'; // 둘레를 맴도는 것
+  const fly = 'moth'; // 둘레를 맴도는 것
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
+  if (shore) {
+    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => mbDrawCrab(c, 0, Math.floor(t * 9 + off * 3) % MB_STEPS.crab), flip);
+    crab(RV_CRABS[0]);
+    crab(RV_CRABS[1]);
+    rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
+    crab(RV_CRABS[2]);
+    return;
+  }
   for (const [i, off] of [[0, 0], [1, 2.1]]) {
     const a = t * 0.8 + off;
     rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + i * 3) % 8));

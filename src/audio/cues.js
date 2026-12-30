@@ -364,6 +364,7 @@ export function playCue(audio, event, state = null) {
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
+  if (type === 'fallen' && state?.voyage) audio.play('voyLost', event, state.player?.x); // v0.35 바다에서 쓰러지면 배가 부서진다
   if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   if (sound) audio.play(sound, event, state?.player?.x);
   // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.

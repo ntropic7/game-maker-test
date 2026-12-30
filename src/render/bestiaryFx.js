@@ -357,7 +357,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     pickLook(state);
     const L = look;
     const deep = isDeep(state);
-    for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) {
+    if (!(state && state.voyage)) for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) { // 바다에는 땅의 몹이 없다. 시작 화면에서는 판이 없다(null)
       const sheet = L.sheets[kind];
       for (let pose = 0; pose < sheet.poses; pose++) {
         for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { bxFrame(sheet, pose, f, false); });

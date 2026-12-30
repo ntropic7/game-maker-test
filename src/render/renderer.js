@@ -399,17 +399,22 @@ export function createRenderer(canvas) {
     for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white });
     for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.crab; f++) sprites.prewarm('crab', f, { flip, air: true });
   }
+  // 바다의 사람은 널에 매달리거나 갑판에 앉는다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
+  function warmCrew() {
+    for (const pose of ['cheer', 'crouch', 'idle']) {
+      for (const [kind, looks] of [['villager', 5], ['kid', 4]]) {
+        for (let variant = 0; variant < looks; variant++) for (const flip of [false, true]) for (let f = 0; f < 8; f++) sprites.prewarm(kind, f, { variant, flip, pose, moving: false, lit: true, air: true });
+      }
+    }
+  }
   // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
   function warmBosses(acts, step = 1) {
     for (const { boss } of acts) for (const bake of bossArtWarm(boss, step)) sprites.prewarm(bake);
   }
 
-  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤의 적 팔레트 전부(프레임·자세·좌우·피격 흰빛),
-  // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
-  function queuePrewarm(state) {
-    sprites.clearQueue();
-    if (state.voyage) warmFish();
-    else warmMobs();
+  // 땅의 몹 · 줄과 길 잃은 주민 · 흡수 환호 · 사건(장날 춤 · 손주)
+  function warmLand(state) {
+    warmMobs();
     // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
     const moruDue = Boolean(state.meta && !state.meta.forge);
     const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
@@ -440,6 +445,14 @@ export function createRenderer(canvas) {
         }
       }
     }
+  }
+  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤에 나오는 것 전부와 금빛 별 · 음표. 프레임마다 PREWARM_MS만큼만 굽는다.
+  function queuePrewarm(state) {
+    sprites.clearQueue();
+    if (state.voyage) {
+      warmFish();
+      warmCrew();
+    } else warmLand(state);
     sprites.prewarm(() => {
       for (let i = 0; i < 6; i++) for (const tint of ['gold', 'silver', 'warm']) starSprite(tint, i);
       for (const color of ['#e6dcff', '#ffe6a0', '#ffc8e0']) { noteSprite(0, color); noteSprite(1, color); }
@@ -2253,7 +2266,7 @@ export function createRenderer(canvas) {
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
   // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
   // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
-  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118] }); // [중심 높이, 밝은 반지름](세계 단위)
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 128] }); // [중심 높이, 밝은 반지름](세계 단위)
   let darkTower = null;
   // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
   function drawDarkTower(k) {
@@ -2277,9 +2290,9 @@ export function createRenderer(canvas) {
     if (Math.random() < 0.3) particles.spawn({ kind: 'smoke', x: towerX + (Math.random() - 0.5) * 8, y: towerY - 118, vx: 6, vy: -26, size: 5, endSize: 15, life: 1.4, color: 'rgba(150,146,176,0.5)', additive: false });
   }
   function drawFallenOverlay(state) {
-    const k = clamp((clock - fallenAt) / 0.9, 0, 1);
+    const k = clamp((clock - fallenAt - (state.voyage ? 0.35 : 0)) / 0.9, 0, 1); // 바다에서는 배가 부서지는 것을 먼저 보여 준다
     const tower = state.lighthouse.hp <= 0;
-    const [up, r] = tower ? FALLEN_SPOT.tower : FALLEN_SPOT.hero;
+    const [up, r] = tower ? FALLEN_SPOT.tower : state.voyage ? FALLEN_SPOT.ship : FALLEN_SPOT.hero;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'saturation';
     ctx.globalAlpha = k * 0.85;

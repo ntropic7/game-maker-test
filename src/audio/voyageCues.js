@@ -3,7 +3,7 @@
 // 이어 부술수록 부서지는 소리 위의 음이 5음 음계를 한 칸씩 오른다. 내 포는 묵직하고 짧게, 해적의 포는 마르고 멀게 들리게 갈랐다.
 // kit은 audio.js createAudio가 넘기는 재료 묶음이다. 이 파일은 audio.js를 읽지 않는다(서로 읽으면 묶음이 꼬인다).
 
-// 사건 → 소리 이름. 여기 없는 사건(voyWhirlIn 등 그림만 있는 것)은 소리가 없다
+// 사건 → 소리 이름. 여기 없는 사건(voyFlame { on: false } 등 그림만 있는 것)은 소리가 없다
 export const VOYAGE_CUES = Object.freeze({
   voyBoard: 'voyBoard', voyGrow: 'voyGrow', voyBoom: 'voyBoom', voyCrack: 'voyCrack', voyLunge: 'voyLunge', voySmash: 'voySmash',
   voyBump: 'voyBump', voyCrush: 'voyCrush', voyGuns: 'voyGuns', voyShell: 'voyShell', voySplash: 'voySplash', voyRock: 'voyRock',
@@ -403,6 +403,15 @@ export function voyageSounds(kit) {
       if (!playSting('shell', { sfx: true, gain: detail?.last ? 1 : 0.85, delay: 0.04 })) [0, 4, 7, 12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.08, 0.1 + i * 0.06, 1.6, 3, (i - 3) * 0.15));
       slosh(0.2, 1.8, 0.2, 0, 3);
       drum(0.3, 0.55, 3);
+    },
+    voyLost: () => { // 내 배가 부서진다: 뱃머리에서 고물까지 세 번 터지고(그림 render/voyageLost.js와 같은 때), 삐걱이며 잠긴다. 그 위로 fallen의 가락이 내려온다
+      if (!canPlay('voyLost', 2000)) return;
+      duck(0.75, 2.8);
+      [0, 0.13, 0.26].forEach((d, i) => blast(d, i ? 0.7 : 1.2, (i - 1) * 0.3, 3));
+      timber(0.03, 0.22, 12, 0, 3);
+      creak(0.45, 46, 22, 1.2, 0.055, 0, 2);
+      slosh(0.3, 1.5, 0.15, 0, 2);
+      bubbles(0.8, 1.2, 9, 0.04, 0, 240, 2);
     },
   };
 }

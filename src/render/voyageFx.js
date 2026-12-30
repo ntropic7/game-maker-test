@@ -14,9 +14,10 @@ import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
 import { VO_DECK, voOars } from './voyageDeck.js';
 import { SEA_DRIFT, SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWake, drawSeaWhirl } from './voyageSea.js';
-import { yardFoe, yardForget, yardMine, yardPump, yardWarmFoe, yardWarmMine } from './voyageBake.js';
+import { yardFoe, yardForget, yardMine, yardPump, yardReadyMine, yardWarmFoe, yardWarmMine } from './voyageBake.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
+import { createVoyageLost } from './voyageLost.js';
 import {
   VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH,
   vqBattery, vqFlame, vqFloat, vqFog, vqHotBall, vqLace, vqMuzzle, vqMyBall, vqPuffer, vqRain, vqRipple, vqScrap, vqShark, vqSign, vqSpit, vqSplash, vqSurge,
@@ -46,6 +47,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let trailAt = null;
   let warmLeg = '';
   let warmStage = -1;
+  let tidy = false; // 지난 모습의 배를 버릴 차례
   let partsNow = '';
   let shownStage = 0;
   let sunrise = false;
@@ -82,6 +84,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     toneNow = 'fleet';
     bosses.reset();
     gear.reset();
+    lost.reset();
   }
 
   // ── 튀는 것 ──
@@ -119,6 +122,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const water = { splash, scatter, smoke, ring, blast, boom };
   const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
   const gear = createVoyageGearFx({ ctx, camera, particles, water }); // 배에 단 장비
+  const lost = createVoyageLost({ ctx, sprites, water, halves, wadeRing }); // 쓰러지는 순간: 내 배가 부서진다
 
   // 사건 → 연출. true면 다른 연출로 넘기지 않는다
   function handle(event, state) {
@@ -211,6 +215,20 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         ring(event.x, event.y + 14, 40, 170, 0.8, '#eefafa', 9);
         addTrauma(camera, event.up ? 0.5 : 0.3);
         return true;
+      case 'voyWhirlIn': { // 물살에 붙들렸다: 뱃전 둘레로 물이 차례로 감긴다
+        const { x, y } = state.player;
+        const from = Math.atan2(y - event.y, x - event.x);
+        for (let i = 0; i < 7; i++) splash(x + Math.cos(from + i * 0.8) * 62, y + 8 + Math.sin(from + i * 0.8) * 42, 0.72, i * 0.045);
+        kick = Math.max(kick, 0.7);
+        addTrauma(camera, 0.12);
+        return true;
+      }
+      case 'voySpat': // 소용돌이가 뱉어낸다: 한가운데에서 물기둥이 솟고 물이 밀려난다
+        if (!near) return true;
+        for (let i = 0, n = event.foe ? 4 : 9; i < n; i++) { const a = (i / n) * TAU; const far = event.foe ? 26 : 50; splash(event.x + Math.cos(a) * far, event.y + Math.sin(a) * far * 0.6, event.foe ? 1 : 1.5, i * 0.02); }
+        ring(event.x, event.y, 24, event.foe ? 100 : 200, 0.55, '#eefafa', event.foe ? 6 : 11);
+        if (!event.foe) { kick = 1.6; addTrauma(camera, 0.34); }
+        return true;
       case 'voySurge':
         addTrauma(camera, 0.22);
         return true;
@@ -218,6 +236,10 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         if (!VO_ART[event.kind] && event.kind !== 'shark') return false;
         if (event.cause !== 'ram' && event.kind === 'raft') { scatter(event.x, event.y, 8, 0.7, { cloth: false }); splash(event.x, event.y, 0.9); }
         return true;
+      case 'fallen':
+        lost.begin(state, crew, partsNow);
+        addFlash(camera, 0.3, '#ffe9d0');
+        return false; // 화면이 어두워지는 일은 renderer가 이어서 한다
       case 'hazardImpact':
         if (event.kind !== 'mortar') return false;
         blasts.push({ x: event.x, y: event.y - 6, r: event.r * 0.92, t: 0, d: 0.5, color: 'foe', turn: Math.random() * 6 });
@@ -342,6 +364,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     warm(state);
     bosses.update(dt, state);
     gear.update(dt, state);
+    lost.update(dt);
   }
 
   // 곧 나올 그림을 미리 굽는다: 바다마다 나오는 배가 다르다
@@ -349,9 +372,13 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     const parts = Object.keys(voyage.parts).sort().join(',');
     if (voyage.stage !== warmStage || parts !== partsNow) {
-      if (parts !== partsNow) { yardWarmMine(voyage.stage, parts, true); partsNow = parts; }
+      yardWarmMine(voyage.stage, parts, true);
+      partsNow = parts;
       warmStage = voyage.stage;
+      tidy = true;
     }
+    // 지금 배가 다 구워지면 지난 모습은 버린다. 맨 나룻배는 새벽에 마중 오는 배와 다음 판에 다시 쓴다
+    if (tidy && yardReadyMine(voyage.stage, parts)) { tidy = false; yardForget('mine|', [`mine|${voyage.stage}|${parts}|`, `mine|${voyage.stage + 1}|${parts}|`, 'mine|0||']); }
     if (voyage.stage < 3 && voyage.saved >= (VOYAGE_SHIPS[voyage.stage].need + VOYAGE_SHIPS[voyage.stage + 1].need) / 2 && warmLeg !== `ship${voyage.stage}` ) yardWarmMine(voyage.stage + 1, parts);
     const { route } = voyage;
     const next = route && (route.leg || route.phase);
@@ -508,22 +535,17 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     ctx.globalAlpha = 1;
   }
-  function drawWreck(w) {
-    const k = w.t / w.d;
-    const frame = yardFoe(w.kind, w.skin, false, w.turn); // 금빛은 들이받으라는 뜻이라, 부서진 조각은 제 빛깔로 돌아간다
+  // 배 한 장(frame)을 가운데의 들쭉날쭉한 금으로 나눠 두 동강을 벌린다. ease = 벌어진 만큼(0~1), dip = 잠기는 깊이
+  function halves(frame, x, y, { turn, spin, power, s: size, dip = 10 }, ease, alpha) {
     const { canvas, box } = frame;
-    const ease = 1 - (1 - k) ** 2;
-    const y = adrift(w);
-    if (!isOnScreen(camera, w.x, y, 170)) return;
-    const c = Math.cos(w.turn);
-    const s = Math.sin(w.turn);
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
     for (const half of [-1, 1]) {
-      const apart = half * (6 + 34 * ease * (0.4 + w.power * 0.6)) * w.s;
+      const apart = half * (6 + 34 * ease * (0.4 + power * 0.6)) * size;
       ctx.save();
-      ctx.translate(w.x + s * apart, y - c * apart * 0.8 + 10 * ease);
-      ctx.rotate(half * w.spin * ease * 0.5 * (0.5 + w.power * 0.5));
-      ctx.scale(w.s * (1 - ease * 0.08), w.s * (1 - ease * 0.2));
-      // 배 가운데를 가로지르는 들쭉날쭉한 금으로 나눈다
+      ctx.translate(x + s * apart, y - c * apart * 0.8 + dip * ease);
+      ctx.rotate(half * spin * ease * 0.5 * (0.5 + power * 0.5));
+      ctx.scale(size * (1 - ease * 0.08), size * (1 - ease * 0.2));
       ctx.beginPath();
       const far = 260;
       const nx = c;
@@ -543,10 +565,18 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.closePath();
       ctx.clip();
       ctx.rotate(frame.rest);
-      ctx.globalAlpha = clamp((1 - k) * 1.9, 0, 1) * (k > 0.35 ? 0.86 : 1);
+      ctx.globalAlpha = alpha;
       ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
       ctx.restore();
     }
+  }
+  function drawWreck(w) {
+    const k = w.t / w.d;
+    const ease = 1 - (1 - k) ** 2;
+    const y = adrift(w);
+    if (!isOnScreen(camera, w.x, y, 170)) return;
+    // 금빛은 들이받으라는 뜻이라, 부서진 조각은 제 빛깔로 돌아간다
+    halves(yardFoe(w.kind, w.skin, false, w.turn), w.x, y, w, ease, clamp((1 - k) * 1.9, 0, 1) * (k > 0.35 ? 0.86 : 1));
     // 잠기는 자리의 거품
     ctx.globalAlpha = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.9;
     const f = 70 * w.s * (0.7 + ease * 0.5) * (w.kind === 'sloop' ? 0.8 : w.kind === 'galley' ? 1.2 : w.kind === 'flag' ? 1.7 : 0.7);
@@ -696,6 +726,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   // 내 배. hero(x, y) = 갑판 위에 주인공을 그린다
   function drawSail(state, hero) {
     const { voyage, player } = state;
+    if (lost.on) { lost.draw(hero, clock); return; }
     const { stage, turn } = voyage;
     const deck = VO_DECK[stage];
     const grown = clock - growAt;
@@ -1149,6 +1180,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   // 예고 장판 안에 든 배: 장판 위에 뱃전의 테두리를 한 줄 비춘다
   function drawGhost(state) {
     const { player, voyage } = state;
+    if (lost.on) return;
     let hidden = false;
     for (const h of state.hazards) if (!h.resolved && Math.hypot(player.x - h.x, player.y - h.y) < h.r + 70) { hidden = true; break; }
     if (!hidden) return;

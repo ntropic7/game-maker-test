@@ -668,5 +668,7 @@ function voyRouteCells(state) {
 export function voyageSummary(state) {
   const { voyage } = state;
   if (!voyage) return null;
-  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
+  const { route, boss } = voyage;
+  const at = route.phase === 'boss' && boss ? boss.kind : route.leg || route.taken[route.taken.length - 1] || null; // 어디까지 갔나: 바다 이름 · 싸우던 보스
+  return { stage: voyage.stage, ship: voyShip(state).name, at, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
 }

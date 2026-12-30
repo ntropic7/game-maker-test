@@ -190,6 +190,20 @@ test('v0.35 항해의 소리 목록과 시험하는 사건이 맞는다(새 사�
   assert.deepEqual(Object.keys(VOYAGE_CUES).filter(type => !tested.has(type)), []);
 });
 
+test('v0.35 바다에서 쓰러지면 배가 부서지는 소리가 더해진다. 뭍에서는 가락만 내려온다', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  const made = async (night, state) => {
+    await audio.setNight(night);
+    advance(6);
+    const before = ctx.created.sources;
+    playCue(audio, { type: 'fallen', cause: 'ball', x: 700, y: 900 }, state);
+    return ctx.created.sources - before;
+  };
+  const land = await made('orchard', { night: { id: 'orchard' }, player: { x: 700, y: 900 } });
+  const sea = await made('shore', AT_SEA);
+  assert.ok(land >= 7 && sea > land + 12, `뭍 ${land} · 바다 ${sea}`);
+});
+
 test('v0.35 이어 부술수록 부서지는 소리 위의 음이 한 칸씩 오르고, 끝까지 오르면 머문다', () => {
   const steps = Array.from({ length: 30 }, (_, i) => voyageChainSemi(i + 1));
   assert.equal(steps[0], 0);

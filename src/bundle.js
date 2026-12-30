@@ -21782,7 +21782,9 @@ function voyRouteCells(state) {
 function voyageSummary(state) {
   const { voyage } = state;
   if (!voyage) return null;
-  return { stage: voyage.stage, ship: voyShip(state).name, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
+  const { route, boss } = voyage;
+  const at = route.phase === 'boss' && boss ? boss.kind : route.leg || route.taken[route.taken.length - 1] || null; // 어디까지 갔나: 바다 이름 · 싸우던 보스
+  return { stage: voyage.stage, ship: voyShip(state).name, at, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
 }
 
 // ── src/core/voyageFoes.js ──
@@ -34524,9 +34526,11 @@ function yardClear() {
   vyJobs.length = 0;
   vyQueued.clear();
 }
-// 더 쓰지 않는 그림(지난 단계의 배 · 갈아 단 장비 앞의 모습)을 버린다
-function yardForget(prefix, keep = null) {
-  for (const [key, { canvas }] of vyFrames) if (key.startsWith(prefix) && !(keep && key.startsWith(keep))) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
+// 더 쓰지 않는 그림과 그 면(지난 단계의 배 · 장비를 달기 앞의 모습)을 버린다. keep = 남길 머리말들
+function yardForget(prefix, keep = []) {
+  const drop = key => key.startsWith(prefix) && !keep.some(head => key.startsWith(head));
+  for (const [key, { canvas }] of vyFrames) if (drop(key)) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
+  for (const key of vyMeshes.keys()) if (drop(`${key}|`)) vyMeshes.delete(key);
 }
 const yardBytes = () => { let n = 0; for (const { canvas } of vyFrames.values()) n += canvas.width * canvas.height * 4; return n; };
 
@@ -39688,12 +39692,106 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
   return { reset, handle, update, drawUnder, drawOver, drawShots, addLights };
 }
 
+// ── src/render/voyageLost.js ──
+// v0.35 바다에서 쓰러지는 순간(사건 fallen): 내 배가 두 동강 나 가라앉고, 주인공과 타고 있던 사람들은 널조각을 붙들고 물에 떠 남는다.
+// 뭍에서는 주인공이 주저앉으면 진 것이 보이지만, 바다에서는 여태 키운 배가 멀쩡히 서 있으면 왜 졌는지 보이지 않는다.
+// 어두워지는 막(renderer.drawFallenOverlay)이 내 배만 제 빛깔로 다시 그리므로, 여기 것은 모두 drawSail 한 자리에서 그린다.
+
+
+
+
+
+
+const VL_SPLIT = 2.4; // 두 동강이 다 가라앉기까지(초). 결과 화면은 1.8초 뒤에 덮는다
+const VL_JUMP = 0.6; // 갑판에서 물로 떨어지는 시간
+
+// tools = voyageFx가 넘기는 것: water(물보라 · 연기 · 폭발) · halves(배 한 장을 두 동강으로) · wadeRing(물에 잠긴 자리)
+function createVoyageLost({ ctx, sprites, water, halves, wadeRing }) {
+  let lost = null;
+
+  function begin(state, crew, parts) {
+    const { voyage, player } = state;
+    const { stage, turn } = voyage;
+    const { x, y } = player;
+    const big = 1 + stage * 0.24;
+    const folk = VO_DECK[stage].seats.map((seat, i) => ({ seat, who: crew[i] })).filter(item => item.who).map(({ seat, who }, i, all) => {
+      const from = vmPoint(turn, ...seat);
+      const a = (i / all.length) * TAU + 0.5;
+      return { who, from: [from[0], from[1]], to: [Math.cos(a) * (62 + stage * 10 + (i % 2) * 16), Math.sin(a) * (40 + stage * 6) + 18], wait: 0.05 + (i % 3) * 0.05 };
+    });
+    lost = { x, y, stage, turn, parts, t: 0, spin: turn < 0 ? 1 : -1, folk };
+    // 뱃머리에서 고물까지 세 번 터진다
+    for (const [k, f] of [0.1, 0.55, -0.6].entries()) {
+      const at = vmPoint(turn, (k - 1) * 9, f * 52 * big, 10);
+      water.blast(x + at[0], y + at[1], (k ? 40 : 66) * big, 'fire', 0.62, k * 0.13);
+      water.smoke(x + at[0], y + at[1] - 8, 6, 17 * big, { color: '#7d7280', life: 1.7, spread: 34 * big, lift: 62 });
+    }
+    water.scatter(x, y, Math.round(20 * big), 1.15);
+    water.ring(x, y, 30, 150 * big, 0.8, '#f2fdfd', 9);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; water.splash(x + Math.cos(a) * 62 * big, y + Math.sin(a) * 44 * big, 1.25, 0.04 + i * 0.03); }
+  }
+
+  // 널조각을 붙들고 뜬 사람 하나. draw(x, y)가 몸을 그린다. k = 떨어진 만큼(0 갑판, 1 물)
+  function afloat(px, py, k, bob, plank, draw) {
+    if (k < 1) { draw(px, py); return; }
+    ctx.save();
+    ctx.translate(px, py + 5 + bob);
+    ctx.rotate(0.1 * Math.sin(px + bob));
+    ctx.scale(plank, plank);
+    ctx.drawImage(vqScrap(Math.abs(Math.round(px)) % 4), -22, -11, 44, 22);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px - 40, py - 80 + bob, 80, 82);
+    ctx.clip();
+    draw(px, py + 9 + bob);
+    ctx.restore();
+    wadeRing(px, py + 3 + bob, 14 * plank, 0.9);
+  }
+
+  // hero(x, y) = 주인공을 그린다(쓰러진 몸)
+  function draw(hero, clock) {
+    const { x, y, stage, turn } = lost;
+    const k = clamp(lost.t / VL_SPLIT, 0, 1);
+    const ease = 1 - (1 - k) ** 2.4;
+    const frame = yardMine(stage, lost.parts, turn);
+    halves(frame, x, y, { turn, spin: lost.spin, power: 1.5, s: 1, dip: 26 }, ease, clamp((1 - k) * 2, 0, 1));
+    // 잠기는 자리의 거품
+    const f = (74 + stage * 24) * (0.75 + ease * 0.5);
+    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.5 + 0.12) * Math.PI) * 0.85;
+    ctx.drawImage(vqLace(Math.floor(clock * 5)), x - f, y - f * 0.55, f * 2, f * 1.3);
+    ctx.globalAlpha = 1;
+    const fall = clamp(lost.t / VL_JUMP, 0, 1);
+    const deck = vmPoint(turn, 0, ...VO_DECK[stage].hero);
+    const list = lost.folk.map((man, i) => {
+      const q = clamp((lost.t - man.wait) / VL_JUMP, 0, 1);
+      return { q, i, who: man.who, x: x + man.from[0] + (man.to[0] - man.from[0]) * q, y: y + man.from[1] + (man.to[1] - man.from[1]) * q, z: Math.sin(q * Math.PI) * 46 };
+    });
+    list.push({ q: fall, x: x + deck[0] * (1 - fall), y: y + deck[1] * (1 - fall) + 14 * fall, z: Math.sin(fall * Math.PI) * 30, hero: true });
+    list.sort((a, b) => a.y - b.y);
+    for (const one of list) {
+      const bob = one.q < 1 ? 0 : Math.sin(clock * 2 + (one.i || 0) * 1.7) * 1.8;
+      if (one.hero) { afloat(one.x, one.y - one.z, one.q, bob, 1.9, hero); continue; }
+      const { who } = one;
+      afloat(one.x, one.y - one.z, one.q, bob, 1.12, (px, py) => sprites.draw(ctx, who.kid ? 'kid' : 'villager', px, py, { time: clock * 1.3 + one.i, moving: false, variant: who.v, lit: true, air: true, flip: one.i % 2 === 1, scale: who.kid ? 0.66 : 0.84, pose: one.q < 1 ? 'cheer' : 'crouch' }));
+    }
+  }
+
+  return {
+    begin, draw,
+    reset() { lost = null; },
+    update(dt) { if (lost) lost.t += dt; },
+    get on() { return Boolean(lost); },
+  };
+}
+
 // ── src/render/voyageFx.js ──
 // v0.35 항해하는 밤의 그림(설계 docs/design/afterlight-v035-voyage.md §6). 규칙은 core/voyage*.js, 여기는 보여 주기만 한다.
 //   배(물자국 · 그늘 · 노 · 깃발 · 갑판의 사람) · 금이 간 배의 금빛 · 두 동강 나 가라앉는 배 · 튀는 널조각 · 포탄과 물기둥 · 물에 뜬 사람 · 바위 · 소용돌이 · 안개와 비
 // 물에 붙은 것(거품 · 잔해 · 물자국)은 창이 멈춘 동안에도 물과 함께 아래로 흐른다: 자리마다 태어난 때의 flow를 적어 두고 그 차이를 더한다.
 // 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawEnemy(적의 배) · drawSail(내 배) · drawFish · wade · addLights ·
 //   drawOverDark(어둠 위) · drawFx(폭발) · drawShots(탄) · pump(미리 굽기) · camera(창의 자리)
+
 
 
 
@@ -39734,6 +39832,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let trailAt = null;
   let warmLeg = '';
   let warmStage = -1;
+  let tidy = false; // 지난 모습의 배를 버릴 차례
   let partsNow = '';
   let shownStage = 0;
   let sunrise = false;
@@ -39770,6 +39869,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     toneNow = 'fleet';
     bosses.reset();
     gear.reset();
+    lost.reset();
   }
 
   // ── 튀는 것 ──
@@ -39807,6 +39907,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const water = { splash, scatter, smoke, ring, blast, boom };
   const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
   const gear = createVoyageGearFx({ ctx, camera, particles, water }); // 배에 단 장비
+  const lost = createVoyageLost({ ctx, sprites, water, halves, wadeRing }); // 쓰러지는 순간: 내 배가 부서진다
 
   // 사건 → 연출. true면 다른 연출로 넘기지 않는다
   function handle(event, state) {
@@ -39899,6 +40000,20 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         ring(event.x, event.y + 14, 40, 170, 0.8, '#eefafa', 9);
         addTrauma(camera, event.up ? 0.5 : 0.3);
         return true;
+      case 'voyWhirlIn': { // 물살에 붙들렸다: 뱃전 둘레로 물이 차례로 감긴다
+        const { x, y } = state.player;
+        const from = Math.atan2(y - event.y, x - event.x);
+        for (let i = 0; i < 7; i++) splash(x + Math.cos(from + i * 0.8) * 62, y + 8 + Math.sin(from + i * 0.8) * 42, 0.72, i * 0.045);
+        kick = Math.max(kick, 0.7);
+        addTrauma(camera, 0.12);
+        return true;
+      }
+      case 'voySpat': // 소용돌이가 뱉어낸다: 한가운데에서 물기둥이 솟고 물이 밀려난다
+        if (!near) return true;
+        for (let i = 0, n = event.foe ? 4 : 9; i < n; i++) { const a = (i / n) * TAU; const far = event.foe ? 26 : 50; splash(event.x + Math.cos(a) * far, event.y + Math.sin(a) * far * 0.6, event.foe ? 1 : 1.5, i * 0.02); }
+        ring(event.x, event.y, 24, event.foe ? 100 : 200, 0.55, '#eefafa', event.foe ? 6 : 11);
+        if (!event.foe) { kick = 1.6; addTrauma(camera, 0.34); }
+        return true;
       case 'voySurge':
         addTrauma(camera, 0.22);
         return true;
@@ -39906,6 +40021,10 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         if (!VO_ART[event.kind] && event.kind !== 'shark') return false;
         if (event.cause !== 'ram' && event.kind === 'raft') { scatter(event.x, event.y, 8, 0.7, { cloth: false }); splash(event.x, event.y, 0.9); }
         return true;
+      case 'fallen':
+        lost.begin(state, crew, partsNow);
+        addFlash(camera, 0.3, '#ffe9d0');
+        return false; // 화면이 어두워지는 일은 renderer가 이어서 한다
       case 'hazardImpact':
         if (event.kind !== 'mortar') return false;
         blasts.push({ x: event.x, y: event.y - 6, r: event.r * 0.92, t: 0, d: 0.5, color: 'foe', turn: Math.random() * 6 });
@@ -40030,6 +40149,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     warm(state);
     bosses.update(dt, state);
     gear.update(dt, state);
+    lost.update(dt);
   }
 
   // 곧 나올 그림을 미리 굽는다: 바다마다 나오는 배가 다르다
@@ -40037,9 +40157,13 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     const parts = Object.keys(voyage.parts).sort().join(',');
     if (voyage.stage !== warmStage || parts !== partsNow) {
-      if (parts !== partsNow) { yardWarmMine(voyage.stage, parts, true); partsNow = parts; }
+      yardWarmMine(voyage.stage, parts, true);
+      partsNow = parts;
       warmStage = voyage.stage;
+      tidy = true;
     }
+    // 지금 배가 다 구워지면 지난 모습은 버린다. 맨 나룻배는 새벽에 마중 오는 배와 다음 판에 다시 쓴다
+    if (tidy && yardReadyMine(voyage.stage, parts)) { tidy = false; yardForget('mine|', [`mine|${voyage.stage}|${parts}|`, `mine|${voyage.stage + 1}|${parts}|`, 'mine|0||']); }
     if (voyage.stage < 3 && voyage.saved >= (VOYAGE_SHIPS[voyage.stage].need + VOYAGE_SHIPS[voyage.stage + 1].need) / 2 && warmLeg !== `ship${voyage.stage}` ) yardWarmMine(voyage.stage + 1, parts);
     const { route } = voyage;
     const next = route && (route.leg || route.phase);
@@ -40196,22 +40320,17 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     ctx.globalAlpha = 1;
   }
-  function drawWreck(w) {
-    const k = w.t / w.d;
-    const frame = yardFoe(w.kind, w.skin, false, w.turn); // 금빛은 들이받으라는 뜻이라, 부서진 조각은 제 빛깔로 돌아간다
+  // 배 한 장(frame)을 가운데의 들쭉날쭉한 금으로 나눠 두 동강을 벌린다. ease = 벌어진 만큼(0~1), dip = 잠기는 깊이
+  function halves(frame, x, y, { turn, spin, power, s: size, dip = 10 }, ease, alpha) {
     const { canvas, box } = frame;
-    const ease = 1 - (1 - k) ** 2;
-    const y = adrift(w);
-    if (!isOnScreen(camera, w.x, y, 170)) return;
-    const c = Math.cos(w.turn);
-    const s = Math.sin(w.turn);
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
     for (const half of [-1, 1]) {
-      const apart = half * (6 + 34 * ease * (0.4 + w.power * 0.6)) * w.s;
+      const apart = half * (6 + 34 * ease * (0.4 + power * 0.6)) * size;
       ctx.save();
-      ctx.translate(w.x + s * apart, y - c * apart * 0.8 + 10 * ease);
-      ctx.rotate(half * w.spin * ease * 0.5 * (0.5 + w.power * 0.5));
-      ctx.scale(w.s * (1 - ease * 0.08), w.s * (1 - ease * 0.2));
-      // 배 가운데를 가로지르는 들쭉날쭉한 금으로 나눈다
+      ctx.translate(x + s * apart, y - c * apart * 0.8 + dip * ease);
+      ctx.rotate(half * spin * ease * 0.5 * (0.5 + power * 0.5));
+      ctx.scale(size * (1 - ease * 0.08), size * (1 - ease * 0.2));
       ctx.beginPath();
       const far = 260;
       const nx = c;
@@ -40231,10 +40350,18 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.closePath();
       ctx.clip();
       ctx.rotate(frame.rest);
-      ctx.globalAlpha = clamp((1 - k) * 1.9, 0, 1) * (k > 0.35 ? 0.86 : 1);
+      ctx.globalAlpha = alpha;
       ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
       ctx.restore();
     }
+  }
+  function drawWreck(w) {
+    const k = w.t / w.d;
+    const ease = 1 - (1 - k) ** 2;
+    const y = adrift(w);
+    if (!isOnScreen(camera, w.x, y, 170)) return;
+    // 금빛은 들이받으라는 뜻이라, 부서진 조각은 제 빛깔로 돌아간다
+    halves(yardFoe(w.kind, w.skin, false, w.turn), w.x, y, w, ease, clamp((1 - k) * 1.9, 0, 1) * (k > 0.35 ? 0.86 : 1));
     // 잠기는 자리의 거품
     ctx.globalAlpha = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.9;
     const f = 70 * w.s * (0.7 + ease * 0.5) * (w.kind === 'sloop' ? 0.8 : w.kind === 'galley' ? 1.2 : w.kind === 'flag' ? 1.7 : 0.7);
@@ -40384,6 +40511,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   // 내 배. hero(x, y) = 갑판 위에 주인공을 그린다
   function drawSail(state, hero) {
     const { voyage, player } = state;
+    if (lost.on) { lost.draw(hero, clock); return; }
     const { stage, turn } = voyage;
     const deck = VO_DECK[stage];
     const grown = clock - growAt;
@@ -40837,6 +40965,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   // 예고 장판 안에 든 배: 장판 위에 뱃전의 테두리를 한 줄 비춘다
   function drawGhost(state) {
     const { player, voyage } = state;
+    if (lost.on) return;
     let hidden = false;
     for (const h of state.hazards) if (!h.resolved && Math.hypot(player.x - h.x, player.y - h.y) < h.r + 70) { hidden = true; break; }
     if (!hidden) return;
@@ -53862,7 +53991,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     pickLook(state);
     const L = look;
     const deep = isDeep(state);
-    for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) {
+    if (!(state && state.voyage)) for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) { // 바다에는 땅의 몹이 없다. 시작 화면에서는 판이 없다(null)
       const sheet = L.sheets[kind];
       for (let pose = 0; pose < sheet.poses; pose++) {
         for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { bxFrame(sheet, pose, f, false); });
@@ -68734,17 +68863,22 @@ function createRenderer(canvas) {
     for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white });
     for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.crab; f++) sprites.prewarm('crab', f, { flip, air: true });
   }
+  // 바다의 사람은 널에 매달리거나 갑판에 앉는다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
+  function warmCrew() {
+    for (const pose of ['cheer', 'crouch', 'idle']) {
+      for (const [kind, looks] of [['villager', 5], ['kid', 4]]) {
+        for (let variant = 0; variant < looks; variant++) for (const flip of [false, true]) for (let f = 0; f < 8; f++) sprites.prewarm(kind, f, { variant, flip, pose, moving: false, lit: true, air: true });
+      }
+    }
+  }
   // v0.27 보스 그림(큰 장이라 한 조각씩): 1막 · 2막 · 3막 순서
   function warmBosses(acts, step = 1) {
     for (const { boss } of acts) for (const bake of bossArtWarm(boss, step)) sprites.prewarm(bake);
   }
 
-  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤의 적 팔레트 전부(프레임·자세·좌우·피격 흰빛),
-  // 줄·길 잃은 주민, 흡수 환호, 사건(장날 춤·손주), 금빛 별·음표. 프레임마다 PREWARM_MS만큼만 굽는다.
-  function queuePrewarm(state) {
-    sprites.clearQueue();
-    if (state.voyage) warmFish();
-    else warmMobs();
+  // 땅의 몹 · 줄과 길 잃은 주민 · 흡수 환호 · 사건(장날 춤 · 손주)
+  function warmLand(state) {
+    warmMobs();
     // v0.21 대장간이 닫힌 판은 2:30에 대장장이 모루가 나온다: 처음 나타나는 순간 그림을 굽느라 멈칫하지 않게 미리 굽는다
     const moruDue = Boolean(state.meta && !state.meta.forge);
     const named = ['bori', state.options && state.options.slot80, 'nuri', moruDue && 'moru'].filter(Boolean);
@@ -68775,6 +68909,14 @@ function createRenderer(canvas) {
         }
       }
     }
+  }
+  // 판 시작 미리 굽기(v0.12 오너 기기의 한 번뿐인 약 100ms 튐 대응): 이 밤에 나오는 것 전부와 금빛 별 · 음표. 프레임마다 PREWARM_MS만큼만 굽는다.
+  function queuePrewarm(state) {
+    sprites.clearQueue();
+    if (state.voyage) {
+      warmFish();
+      warmCrew();
+    } else warmLand(state);
     sprites.prewarm(() => {
       for (let i = 0; i < 6; i++) for (const tint of ['gold', 'silver', 'warm']) starSprite(tint, i);
       for (const color of ['#e6dcff', '#ffe6a0', '#ffc8e0']) { noteSprite(0, color); noteSprite(1, color); }
@@ -70588,7 +70730,7 @@ function createRenderer(canvas) {
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
   // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
   // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
-  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118] }); // [중심 높이, 밝은 반지름](세계 단위)
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 128] }); // [중심 높이, 밝은 반지름](세계 단위)
   let darkTower = null;
   // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
   function drawDarkTower(k) {
@@ -70612,9 +70754,9 @@ function createRenderer(canvas) {
     if (Math.random() < 0.3) particles.spawn({ kind: 'smoke', x: towerX + (Math.random() - 0.5) * 8, y: towerY - 118, vx: 6, vy: -26, size: 5, endSize: 15, life: 1.4, color: 'rgba(150,146,176,0.5)', additive: false });
   }
   function drawFallenOverlay(state) {
-    const k = clamp((clock - fallenAt) / 0.9, 0, 1);
+    const k = clamp((clock - fallenAt - (state.voyage ? 0.35 : 0)) / 0.9, 0, 1); // 바다에서는 배가 부서지는 것을 먼저 보여 준다
     const tower = state.lighthouse.hp <= 0;
-    const [up, r] = tower ? FALLEN_SPOT.tower : FALLEN_SPOT.hero;
+    const [up, r] = tower ? FALLEN_SPOT.tower : state.voyage ? FALLEN_SPOT.ship : FALLEN_SPOT.hero;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'saturation';
     ctx.globalAlpha = k * 0.85;
@@ -71155,7 +71297,7 @@ function createQuality(limit, Q = QUALITY) {
 // 이어 부술수록 부서지는 소리 위의 음이 5음 음계를 한 칸씩 오른다. 내 포는 묵직하고 짧게, 해적의 포는 마르고 멀게 들리게 갈랐다.
 // kit은 audio.js createAudio가 넘기는 재료 묶음이다. 이 파일은 audio.js를 읽지 않는다(서로 읽으면 묶음이 꼬인다).
 
-// 사건 → 소리 이름. 여기 없는 사건(voyWhirlIn 등 그림만 있는 것)은 소리가 없다
+// 사건 → 소리 이름. 여기 없는 사건(voyFlame { on: false } 등 그림만 있는 것)은 소리가 없다
 const VOYAGE_CUES = Object.freeze({
   voyBoard: 'voyBoard', voyGrow: 'voyGrow', voyBoom: 'voyBoom', voyCrack: 'voyCrack', voyLunge: 'voyLunge', voySmash: 'voySmash',
   voyBump: 'voyBump', voyCrush: 'voyCrush', voyGuns: 'voyGuns', voyShell: 'voyShell', voySplash: 'voySplash', voyRock: 'voyRock',
@@ -71555,6 +71697,15 @@ function voyageSounds(kit) {
       if (!playSting('shell', { sfx: true, gain: detail?.last ? 1 : 0.85, delay: 0.04 })) [0, 4, 7, 12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.08, 0.1 + i * 0.06, 1.6, 3, (i - 3) * 0.15));
       slosh(0.2, 1.8, 0.2, 0, 3);
       drum(0.3, 0.55, 3);
+    },
+    voyLost: () => { // 내 배가 부서진다: 뱃머리에서 고물까지 세 번 터지고(그림 render/voyageLost.js와 같은 때), 삐걱이며 잠긴다. 그 위로 fallen의 가락이 내려온다
+      if (!canPlay('voyLost', 2000)) return;
+      duck(0.75, 2.8);
+      [0, 0.13, 0.26].forEach((d, i) => blast(d, i ? 0.7 : 1.2, (i - 1) * 0.3, 3));
+      timber(0.03, 0.22, 12, 0, 3);
+      creak(0.45, 46, 22, 1.2, 0.055, 0, 2);
+      slosh(0.3, 1.5, 0.15, 0, 2);
+      bubbles(0.8, 1.2, 9, 0.04, 0, 240, 2);
     },
   };
 }
@@ -76670,6 +76821,7 @@ function playCue(audio, event, state = null) {
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
+  if (type === 'fallen' && state?.voyage) audio.play('voyLost', event, state.player?.x); // v0.35 바다에서 쓰러지면 배가 부서진다
   if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   if (sound) audio.play(sound, event, state?.player?.x);
   // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.
@@ -76997,6 +77149,10 @@ const UV_DEFEAT = Object.freeze({
 });
 const UV_NEXT = '{boss}를 잡으면 더 먼 바다로 나아갑니다'; // 결과 화면의 다음 목표. 바다에는 막 번호가 없다
 const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
+
+// 어디서 쓰러졌나: 바다의 이름, 보스와 싸우던 때는 보스의 이름(요약 voyage.at)
+const uvWhere = at => (VOYAGE_LEGS[at] ? VOYAGE_LEGS[at].name : GROWTH_COPY.enemies[at] || '');
+const UV_BOSSES = Object.freeze(VOYAGE_ROUTE.map(act => act.boss)); // 결과 화면의 뱃길 줄
 
 // ── 결과 화면의 한 줄: [그림, 글] ──
 function uvRunStats(voyage) {
@@ -77760,7 +77916,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
-    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }
@@ -84318,9 +84474,10 @@ function uiShardPartN(part) {
 }
 
 // 막 셋 줄(초저녁 → 달밤 → 동틀 녘 → 해): 도달한 막까지 불이 켜지고, 새벽을 봤으면 해까지
-function uiActTrack(reached, win) {
+// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 뱃길 막대와 같은 그림)
+function uiActTrack(reached, win, sea = false) {
   const acts = GROWTH_COPY.acts.filter(Boolean);
-  const segs = acts.map(act => `<span class="at-seg${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
+  const segs = acts.map((act, i) => `<span class="at-seg${sea ? ' sea' : ''}${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${sea ? icon(UV_BOSSES[i]) : uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
   return `<div class="act-track${win ? ' dawn' : ''}" id="result-acts" aria-hidden="true">${segs}<i class="at-link" aria-hidden="true"></i><i class="at-sun" aria-hidden="true">${icon('sun')}</i></div>`;
 }
 
@@ -84330,6 +84487,7 @@ function uiReachLine(summary) {
   const act = uiNum(summary.act);
   const copy = GROWTH_COPY.acts[act];
   if (!act || !copy) return '';
+  if (summary.voyage && uvWhere(summary.voyage.at)) return `${uvWhere(summary.voyage.at)} · ${formatTime(summary.time)}`;
   const vars = { n: act, act: copy.name, time: formatTime(summary.time) };
   const by = Array.isArray(GROWTH_COPY.result.reachedBy) ? GROWTH_COPY.result.reachedBy[act] : null;
   return uiFill(by || GROWTH_COPY.result.reached, vars);
@@ -84364,7 +84522,7 @@ function uiReachHead(summary, r, rankLabel) {
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
-      ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
+      ${win || known ? uiActTrack(win ? 3 : act, win, Boolean(summary.voyage)) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
       ${sub ? `<p class="result-sub" id="result-scene">${uiEsc(sub)}</p>` : ''}
@@ -86415,6 +86573,7 @@ function xsMount(canvas, id, reduced) {
 
 
 
+
 const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
 const RV_SHIP = Object.freeze([0.78, 0.6, 0.5, 0.47]); // 배 단계마다의 배율
@@ -86524,10 +86683,20 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
+// v0.35 바닷가로 떠밀려 온 판: 해적 게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
+const RV_CRABS = Object.freeze([[-62, -7, 0.62, 0, false], [47, -8, 0.56, 2.6, true], [-38, 5, 0.74, 4.4, false]]);
 function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
-  const fly = shore ? 'jelly' : 'moth'; // 둘레를 맴도는 것
+  const fly = 'moth'; // 둘레를 맴도는 것
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
+  if (shore) {
+    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => mbDrawCrab(c, 0, Math.floor(t * 9 + off * 3) % MB_STEPS.crab), flip);
+    crab(RV_CRABS[0]);
+    crab(RV_CRABS[1]);
+    rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
+    crab(RV_CRABS[2]);
+    return;
+  }
   for (const [i, off] of [[0, 0], [1, 2.1]]) {
     const a = t * 0.8 + off;
     rvAt(g, cx + Math.cos(a) * 58 * k, feet - 26 * k + Math.sin(a) * 9 * k, 0.56 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + i * 3) % 8));

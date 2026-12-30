@@ -137,9 +137,11 @@ export function yardClear() {
   vyJobs.length = 0;
   vyQueued.clear();
 }
-// 더 쓰지 않는 그림(지난 단계의 배 · 갈아 단 장비 앞의 모습)을 버린다
-export function yardForget(prefix, keep = null) {
-  for (const [key, { canvas }] of vyFrames) if (key.startsWith(prefix) && !(keep && key.startsWith(keep))) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
+// 더 쓰지 않는 그림과 그 면(지난 단계의 배 · 장비를 달기 앞의 모습)을 버린다. keep = 남길 머리말들
+export function yardForget(prefix, keep = []) {
+  const drop = key => key.startsWith(prefix) && !keep.some(head => key.startsWith(head));
+  for (const [key, { canvas }] of vyFrames) if (drop(key)) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
+  for (const key of vyMeshes.keys()) if (drop(`${key}|`)) vyMeshes.delete(key);
 }
 export const yardBytes = () => { let n = 0; for (const { canvas } of vyFrames.values()) n += canvas.width * canvas.height * 4; return n; };
 
