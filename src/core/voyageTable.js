@@ -19,7 +19,9 @@ export const VOYAGE = Object.freeze({
   ram: Object.freeze({ reach: 118, behind: 62, speed: 640, time: 0.5, safe: 0.55, gap: 0.12, away: -0.25,
     shock: 96, shockPer: 15, // 부술 때 둘레로 퍼지는 물결의 반지름 = shock + shockPer × 배 단계
     hurt: 4.5, hurtPer: 0.1, // 그 물결이 다른 배에 주는 피해(벌레 한 마리의 체력을 1로 셈) · 이어 부술수록 hurtPer씩 는다
-    push: 190, chain: 3.4, chainMax: 12, gale: 1.7, galeSpeed: 1.2, stop: 0.055, stopBig: 0.1 }),
+    push: 190,
+    // 이어 부수기로 치는 사이(초, 막마다). v0.37 배가 늘어 3.4초로는 2막부터 끊길 틈이 없었다(봇 여섯 판의 가장 긴 연속 192~242척). 끊길 만해야 이어 가는 맛이 난다
+    chain: Object.freeze([2.6, 1.6, 1.2]), chainMax: 12, gale: 1.7, galeSpeed: 1.2, stop: 0.055, stopBig: 0.1 }),
   bump: Object.freeze({ hurt: 0.22, push: 330, grace: 1.2 }), // 멀쩡한 배에 부딪쳤을 때: 그 배가 깎이는 몫 · 서로 밀리는 세기 · 화면에 나타난 지 grace초까지는 다치지 않는다
   sink: 10, // 금이 간 배가 떠 있는 시간. 지나면 반만 남기고 가라앉는다
   drift: 24, // 금이 간 배가 화면 아래로 흘러내리는 빠르기
@@ -27,7 +29,7 @@ export const VOYAGE = Object.freeze({
   light: 0.36, // 얻는 빛에 곱한다: 레벨은 다른 마을과 비슷하게 오른다
   arms: 5.4, // 고른 무기의 피해에 곱한다. 바다의 배는 단단하고 띄엄띄엄 와서, 뭍의 세기 그대로면 함포와 충파에 묻힌다
   craft: Object.freeze({ weaver: 1.35 }), // 캐릭터에 따라 arms에 더 곱한다
-  heal: Object.freeze([160, 170, 235, 265, 270]), // 몇 사람을 태울 때마다 하트 하나(1~5단계)
+  heal: Object.freeze([330, 370, 470, 540, 560]), // 몇 사람을 태울 때마다 하트 하나(1~5단계). v0.37 태우는 사람이 절반 넘게 늘어 두 배로 올렸다(전에는 160 · 170 · 235 · 265 · 270)
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
   ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
@@ -51,8 +53,8 @@ export const VOYAGE_SPARK = Object.freeze({
 export const VOYAGE_SHIPS = Object.freeze([
   Object.freeze({ id: 'skiff', name: '나룻배', need: 0, back: 44, bow: 48, half: 19, speed: 1.05, hearts: 0, guns: Object.freeze([]) }),
   Object.freeze({ id: 'sail', name: '돛단배', need: 18, back: 58, bow: 64, half: 25, speed: 1, hearts: 1, guns: Object.freeze([[20, 0]]) }),
-  Object.freeze({ id: 'panok', name: '판옥선', need: 120, back: 74, bow: 82, half: 33, speed: 0.96, hearts: 1, guns: Object.freeze([[31, -52], [36, 20], [33, 44]]) }),
-  Object.freeze({ id: 'turtle', name: '거북선', need: 390, back: 84, bow: 90, half: 40, speed: 0.94, hearts: 2, guns: Object.freeze([[34, -52], [40, -26], [40, 0], [38, 26], [32, 50]]) }),
+  Object.freeze({ id: 'panok', name: '판옥선', need: 130, back: 74, bow: 82, half: 33, speed: 0.96, hearts: 1, guns: Object.freeze([[31, -52], [36, 20], [33, 44]]) }),
+  Object.freeze({ id: 'turtle', name: '거북선', need: 500, back: 84, bow: 90, half: 40, speed: 0.94, hearts: 2, guns: Object.freeze([[34, -52], [40, -26], [40, 0], [38, 26], [32, 50]]) }),
 ]);
 
 // 내 대포(양 뱃전에 하나씩 짝으로 단다). damage = 벌레 한 마리의 체력을 1로 셈
@@ -113,19 +115,19 @@ export const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'armada']), boss: 'imugi' }),
 ]);
 // 랭크의 만점(mission.computeRank): 태운 사람 · 들이받아 부순 배 · 한 번에 이어 부순 배 · 이만큼 하트를 잃으면 0점. 봇이 깬 판의 위쪽 넷에 하나쯤에 둔다(봇의 가운데는 A)
-export const VOYAGE_RANK = Object.freeze({ saved: 720, rams: 270, chain: 25, hurt: 30 });
+export const VOYAGE_RANK = Object.freeze({ saved: 1500, rams: 800, chain: 70, hurt: 30 });
 // 태운 사람 한 명당 엽전(meta.js). 바다에서는 과수원의 네 배쯤 되는 사람을 태운다
-export const VOYAGE_PAY = 0.32;
+export const VOYAGE_PAY = 0.22;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-export const VOYAGE_SCALE = Object.freeze([voyScale(2.3, 2.05, 1), voyScale(3.1, 2.85, 1.03), voyScale(4.45, 4.3, 1.05), voyScale(6.45, 6.8, 1.07), voyScale(8.4, 8.5, 1.08)]);
+export const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.4, 3.6, 1.03), voyScale(6.6, 5.6, 1.05), voyScale(11, 9.6, 1.07), voyScale(13, 11.6, 1.08)]);
 // 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
 export const VOYAGE_LEVELS = Object.freeze((() => {
-  const steps = [20, 34, 50, 66, 82, 97, 112];
+  const steps = [20, 34, 52, 72, 94, 116, 138];
   const out = [];
   for (let i = 0, sum = 0; i < 60; i++) {
-    sum += steps[i] ?? 112 + 14 * (i - steps.length + 1);
+    sum += steps[i] ?? 138 + 22 * (i - steps.length + 1); // v0.37 배가 늘어 빛도 절반쯤 더 뜬다: 레벨은 전처럼 오르게(전에는 112에서 14씩)
     out.push(sum);
   }
   return out;

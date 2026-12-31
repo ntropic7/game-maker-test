@@ -301,7 +301,7 @@ test('못 부순 배는 10초 뒤 가라앉으며 사람의 절반을 물에 남
   assert.equal(state.voyage.saved, 5);
 });
 
-test('배가 큰다: 사람 18 · 120 · 390명에 한 단계씩. 하트가 늘고, 그때마다 장비 셋 가운데 하나를 고른다', () => {
+test('배가 큰다: 사람 18 · 130 · 500명에 한 단계씩. 하트가 늘고, 그때마다 장비 셋 가운데 하나를 고른다', () => {
   const state = quietSea();
   const picked = [];
   for (let stage = 1; stage < VOYAGE_SHIPS.length; stage++) {

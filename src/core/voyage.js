@@ -390,7 +390,7 @@ function voySmashShip(state, foe) {
   }
   voyage.streak = state.t < voyage.chainUntil ? voyage.streak + 1 : 1;
   voyage.chain = Math.min(ram.chainMax, voyage.streak);
-  voyage.chainUntil = state.t + ram.chain;
+  voyage.chainUntil = state.t + ram.chain[state.act - 1];
   voyage.bestChain = Math.max(voyage.bestChain, voyage.streak);
   voyage.safeUntil = Math.max(voyage.safeUntil, state.t + ram.safe);
   voyage.galeUntil = state.t + ram.gale;
