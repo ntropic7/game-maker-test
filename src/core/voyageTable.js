@@ -136,8 +136,9 @@ export const VOYAGE_LEVELS = Object.freeze((() => {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
 export const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
+//   rage = 보스가 화나기까지의 시간(VOYAGE_BOSS enrage)에 곱하는 몫. 뒤 단계일수록 빨리 화가 나고, 5단계는 처음부터 화나 있다
 //   pace = 적의 배가 달리고 쏘고 포탄이 날아오는 빠르기(단계마다). 배의 체력만 올리면 오래 두들길 뿐 위험하지 않아서, 단계는 이것으로 먼저 올린다
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.22, 1.32, 1.46, 1.26]), pace: Object.freeze([1, 1.14, 1.2, 1.3, 1.14]), calm: 3.2 });
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.2, 1.3, 1.37, 1.22]), pace: Object.freeze([1, 1.14, 1.2, 1.28, 1.2]), rage: Object.freeze([1, 0.8, 0.5, 0.3, 0]), calm: 3.2 });
 
 // 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
 //   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다

@@ -4,7 +4,7 @@
 // 공격의 모양은 bossMoves.js(띠 · 고리 · 부채꼴)와 enemies.addHazard(둥근 자리)를 그대로 쓴다. 그림은 render/voyageBossFx.js.
 // 상태(boss.state): 'enter' 솟는다 · 'walk' 겨눈다 · 'reel' 들이받혀 젖혀졌다 · 'broken' 금빛으로 부서졌다 · 그 밖은 공격마다(MOVES의 이름 그대로)
 // 사건: voyBossPart { x, y, id, kind, dur } · voyBossRam { x, y, id, kind } · voyBossBreak { x, y, kind } · voyBossSmash { x, y, kind, last } · voySurge { x, y }
-import { VOYAGE, VOYAGE_BOSS } from './voyageTable.js';
+import { VOYAGE, VOYAGE_BOSS, VOYAGE_PRESS } from './voyageTable.js';
 import { voyGap, voyShip } from './voyageHull.js';
 import { voyLight, voyNote, voyPeople, voyShock, voySpawn, voyVolley } from './voyage.js';
 import { voyBall, voyLead, voySchool, voyShipIn } from './voyageFoes.js';
@@ -35,7 +35,7 @@ export function voyBossSpawn(state, kind) {
   });
   director.midboss = boss;
   director.actBossRef = boss;
-  state.actBoss = { act: state.act, kind, id: boss.id, spawnAt: state.t, enrageAt: state.step === 5 ? state.t : state.t + spec.enrage, enraged: false };
+  state.actBoss = { act: state.act, kind, id: boss.id, spawnAt: state.t, enrageAt: state.t + spec.enrage * VOYAGE_PRESS.rage[n - 1], enraged: false };
   if (state.act === 1) stats.midbossAt = state.t;
   if (state.act === 3) stats.bossAt = state.t;
   stats.midbosses.push({ id: boss.id, kind, at: Math.round(state.t * 10) / 10, defeatedAt: null });
