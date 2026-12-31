@@ -2871,10 +2871,10 @@ for (const [width, height] of [[320, 568], [390, 844]]) {
       assert.deepEqual(await page.$$eval('#result-acts .at-seg', l => l.map(el => [el.textContent, el.classList.contains('on'), el.classList.contains('now')])), [['1막', true, false], ['2막', true, true], ['3막', false, false]]);
       assert.equal(await page.locator('#result-scene').count(), 0, '"맡긴 주민은 모두 무사해."는 도달 줄이 대신한다');
       // 2. 받은 엽전: 항목 넷이 하나씩(늦어지는 애니메이션), 합계는 0에서 146까지
-      assert.deepEqual(await page.$$eval('#result-shards .sb-part', l => l.map(li => [li.dataset.part, li.querySelector('.sb-label').textContent, li.querySelector('.sb-n')?.textContent || '', li.querySelector('.sb-amt').textContent])), [['villagers', '구출한 주민', '34명', '+34'], ['time', '버틴 시간', '6:12', '+62'], ['kills', '처치', '412', '+20'], ['midboss', '중간 보스', '', '+30']]);
+      assert.deepEqual(await page.$$eval('#result-shards .sb-part', l => l.map(li => [li.dataset.part, li.querySelector('.sb-label').textContent, li.querySelector('.sb-n')?.textContent || '', li.querySelector('.sb-amt').textContent])), [['villagers', '구출', '34명', '+34'], ['time', '버틴 시간', '6:12', '+62'], ['kills', '처치', '412', '+20'], ['midboss', '중간 보스', '', '+30']]);
       const delays = await page.$$eval('#result-shards .sb-part', l => l.map(li => parseFloat(getComputedStyle(li).animationDelay)));
       assert.ok(delays.every((d, i) => i === 0 || d > delays[i - 1]), `하나씩 차오른다 ${delays}`);
-      assert.match(await page.getAttribute('#result-shards', 'aria-label'), /^엽전 146개: 구출한 주민 34, 버틴 시간 62, 처치 20, 중간 보스 30$/);
+      assert.match(await page.getAttribute('#result-shards', 'aria-label'), /^엽전 146개: 구출 34, 버틴 시간 62, 처치 20, 중간 보스 30$/);
       await page.waitForFunction(() => document.querySelector('#shards-total').textContent === '+146', null, { timeout: 4000 });
       // 3·4. 마을 주민 · 열린 건물 · 상자로 만나 본 무기(대장간 값이 반값)
       assert.equal(await t('#result-people'), '마을 주민 +34');
@@ -2911,7 +2911,7 @@ for (const [width, height] of [[320, 568], [390, 844]]) {
       // 1막에서 쓰러진 첫 판: 살 게 없으면 다음 목표는 쓰러진 자리, 마을로에 점 없음
       await show({ ...V21_RESULT.summary, act: 1, time: 168 }, { shards: 58, parts: [{ id: 'villagers', n: 8, amount: 8 }, { id: 'time', n: 168, amount: 28 }, { id: 'first', n: 1, amount: 30 }], people: 8, newSeals: [], opened: [] }, { shards: 0, weapons: {} }, [{ at: 1, result: 'fallen', time: 168, experiment: null }]);
       assert.equal(await t('#result-reach'), '1막 · 2:48', '첫 판은 최고 기록 꼬리표 없음');
-      assert.deepEqual(await page.$$eval('#result-shards .sb-label', l => l.map(el => el.textContent)), ['구출한 주민', '버틴 시간', '첫 판']);
+      assert.deepEqual(await page.$$eval('#result-shards .sb-label', l => l.map(el => el.textContent)), ['구출', '버틴 시간', '첫 판']);
       assert.equal(await t('#result-next'), '왕밤송이를 잡으면 2막으로 넘어갑니다');
       assert.doesNotMatch(await page.getAttribute('#village-btn', 'class'), /\bhas-buy\b/);
       assert.equal(await page.locator('#result-seals').count(), 0);

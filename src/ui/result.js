@@ -359,9 +359,9 @@ export function uiResultSeq(growth) {
 function uiShardPartN(part) {
   const n = Number(part.n);
   if (!Number.isFinite(n) || n <= 0) return '';
-  if (part.id === 'villagers') return `${Math.round(n)}${GROWTH_COPY.people.unit}`;
+  if (part.id === 'villagers') return `${uiCount(n)}${GROWTH_COPY.people.unit}`; // 바다에서는 천 명이 넘는다
   if (part.id === 'time') return formatTime(n);
-  if (part.id === 'kills') return String(Math.round(n));
+  if (part.id === 'kills') return uiCount(n);
   if (part.id === 'midboss' && n > 1) return `×${Math.round(n)}`;
   return '';
 }
@@ -412,7 +412,7 @@ function uiReachHead(summary, r, rankLabel) {
   const reach = uiReachLine(summary);
   const best = reach && uiReachBest(summary, r);
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
-  const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
+  const sub = r.scene || (win ? `주민 ${uiCount(banked)}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
       <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win, Boolean(summary.voyage)) : ''}
@@ -447,7 +447,7 @@ function uiGainsBlock(growth) {
   const R = GROWTH_COPY.result;
   const gainAt = uiGainAt(growth);
   const people = growth.people > 0
-    ? `<span class="gain-people" id="result-people"><i aria-hidden="true">${icon('people')}</i>${uiEsc(uiFill(R.people, { n: growth.people }))}</span>`
+    ? `<span class="gain-people" id="result-people"><i aria-hidden="true">${icon('people')}</i>${uiEsc(uiFill(R.people, { n: uiCount(growth.people) }))}</span>`
     : '';
   const opened = growth.opened.map(id => `<span class="gain-open" data-building="${uiEsc(id)}"><i aria-hidden="true">${icon('house')}</i>${uiEsc(GROWTH_COPY.buildings[id].opened || GROWTH_COPY.buildings[id].name)}</span>`).join('');
   const row = people || opened ? `<p class="gain-row" id="result-gains" style="--d:${gainAt.toFixed(2)}s">${people}${opened}</p>` : '';
