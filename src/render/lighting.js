@@ -23,6 +23,42 @@ function makeHoleSprite(size = 128) {
   return canvas;
 }
 
+// 등대 불빛 모양의 구멍: 모양(폭 · 벌어지는 만큼)마다 한 번만 굽고 돌려 붙인다. 겹친 띠 넷이 가장자리를 부드럽게 한다
+const LIGHT_FAR = 1.08; // 판정보다 이만큼 멀리까지 스러진다
+const beamHoles = new Map();
+function beamHole(b, far, wide) {
+  const key = `${Math.round((b.half / wide) * 50)}|${Math.round((b.from / b.reach) * 20)}`;
+  let canvas = beamHoles.get(key);
+  if (canvas) return canvas;
+  const w = 256;
+  const h = 128;
+  canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d');
+  const fade = g.createLinearGradient(0, 0, w, 0);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(Math.min(0.4, b.from / b.reach), 'rgba(0,0,0,1)');
+  fade.addColorStop(0.72, 'rgba(0,0,0,0.9)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fade;
+  const near = (b.half / wide) * (h / 2);
+  const end = h / 2 / LIGHT_BANDS[0][0];
+  for (const [q, k] of LIGHT_BANDS) {
+    g.globalAlpha = k;
+    g.beginPath();
+    g.moveTo(0, h / 2 - near * q);
+    g.lineTo(w, h / 2 - end * q);
+    g.lineTo(w, h / 2 + end * q);
+    g.lineTo(0, h / 2 + near * q);
+    g.closePath();
+    g.fill();
+  }
+  if (beamHoles.size > 40) beamHoles.clear();
+  beamHoles.set(key, canvas);
+  return canvas;
+}
+
 export function createLighting() {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -68,7 +104,7 @@ export function createLighting() {
     addShape(image, x, y, w, h, intensity = 1) {
       shapes.push({ image, x, y, w, h, intensity: intensity * dimK });
     },
-    // (x, y)에서 a 쪽으로 뻗는 불빛. 반폭 = half + 거리 × tan. 겹친 띠 넷이 가장자리를 부드럽게 한다
+    // (x, y)에서 a 쪽으로 뻗는 불빛. 반폭 = half + 거리 × tan
     addBeam(x, y, a, from, reach, half, tan, intensity = 1) {
       beams.push({ x, y, a, from, reach, half, tan, intensity: intensity * dimK });
     },
@@ -114,24 +150,11 @@ export function createLighting() {
       for (const b of beams) {
         const c = Math.cos(b.a) * scale;
         const n = Math.sin(b.a) * scale;
+        const far = b.reach * LIGHT_FAR;
+        const wide = (b.half + far * b.tan) * LIGHT_BANDS[0][0];
         ctx.setTransform(c, n, -n, c, b.x * scale + ox, b.y * scale + oy);
-        const fade = ctx.createLinearGradient(0, 0, b.reach * 1.08, 0);
-        fade.addColorStop(0, 'rgba(0,0,0,0)');
-        fade.addColorStop(Math.min(0.4, b.from / b.reach), 'rgba(0,0,0,1)');
-        fade.addColorStop(0.72, 'rgba(0,0,0,0.9)');
-        fade.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = fade;
-        for (const [q, k] of LIGHT_BANDS) {
-          const w1 = (b.half + b.reach * 1.08 * b.tan) * q;
-          ctx.globalAlpha = Math.min(1, k * b.intensity);
-          ctx.beginPath();
-          ctx.moveTo(0, -b.half * q);
-          ctx.lineTo(b.reach * 1.08, -w1);
-          ctx.lineTo(b.reach * 1.08, w1);
-          ctx.lineTo(0, b.half * q);
-          ctx.closePath();
-          ctx.fill();
-        }
+        ctx.globalAlpha = Math.min(1, b.intensity);
+        ctx.drawImage(beamHole(b, far, wide), 0, -wide, far, wide * 2);
       }
       beams.length = 0;
       main.setTransform(1, 0, 0, 1, 0, 0);
