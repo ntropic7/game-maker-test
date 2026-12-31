@@ -538,7 +538,7 @@ export const CHAR_EVO = Object.freeze({
     if (flare) {
       const was = flare.k;
       flare.k = Math.min(1, flare.k + dt / evo.run);
-      const points = thread.sea && thread.sea.points.length > 8 ? thread.sea.points : thread.points; // 바다에서는 배로 뻗은 장막 위를 달린다
+      const { points } = thread;
       const from = Math.floor(was * points.length);
       const to = Math.floor(flare.k * points.length);
       const damage = ctEvo(state, 'silk', level, evo.hit);

@@ -106,7 +106,7 @@ export function hpCurveScale(state, kind = null) {
   return table[table.length - 1][1];
 }
 
-// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(v0.34 뱃머리로 들이받기)
+// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(갯마을의 등대 불빛과 거북 장비)
 export function mothUnit(state) {
   const { hp, hpGrowthPer90s } = ENEMIES.moth;
   return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');

@@ -74,7 +74,6 @@ export function setupVoyage(state) {
 
 export const voyNote = (state, what) => { state.voyage.log.push([Math.round(state.t * 10) / 10, what]); };
 export const voyUnit = state => toughUnit(state);
-export const voyFry = foe => foe.kind === 'moth' && Boolean(foe.voy);
 
 // 센 적 하나 띄우기: 체력은 "깨무는 벌레 몇 마리 몫"으로 정한다(과수원의 센 적과 같은 자)
 export function voySpawn(state, kind, x, y, extra = {}) {
@@ -217,7 +216,6 @@ export function voyLatch(state, foe, dps) {
 }
 
 // ── 빛 ── 쓰러진 적의 빛은 등대로 돌아간다(pickups.js가 자리를 묻는다)
-export const voyLightHome = (state, pickup) => state.t - pickup.born >= VOYAGE.motes.wait;
 
 export function voyLight(state, x, y, total) {
   const n = Math.max(1, Math.min(8, Math.round(total / 3)));
@@ -339,5 +337,5 @@ export function voyageSummary(state) {
   if (!voyage) return null;
   const { route, boss } = voyage;
   const at = route.phase === 'boss' && boss ? boss.kind : route.leg || route.taken[route.taken.length - 1] || null; // 어디까지 갔나: 바다 이름 · 싸우던 보스
-  return { stage: voyage.stage, ship: VOYAGE_STAGES[voyage.stage].name, at, saved: state.stats.banked, swept: voyage.swept || 0, parts: Object.keys(voyage.parts), cells: route.cells, taken: [...route.taken], log: voyage.log.map(row => [...row]) };
+  return { stage: voyage.stage, ship: VOYAGE_STAGES[voyage.stage].name, at, saved: state.stats.banked, swept: voyage.swept || 0, cuts: voyage.cuts || 0, bites: voyage.bites || 0, parts: Object.keys(voyage.parts), cells: route.cells, taken: [...route.taken], log: voyage.log.map(row => [...row]) };
 }

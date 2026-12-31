@@ -1,33 +1,32 @@
 // v0.38 돌거북의 몸(갯마을). 등딱지는 납작한 타원이고 가운데에 등대가 서 있다: 배는 들어가지 못하고, 바다의 적은 여기에 올라붙는다.
 // 읽기만 하는 셈이다. beacon.js · run.js · enemies.js가 함께 읽으므로 다른 규칙 파일을 읽지 않는다(swarmRule.js도 잎이다).
-import { SHIP_GEAR, VOYAGE, VOYAGE_STAGES } from './voyageTable.js';
+import { SEA_SHELL, SEA_HOME, SHIP_GEAR, VOYAGE, VOYAGE_STAGES } from './voyageTable.js';
 import { swarmAt } from './swarmRule.js';
 
-const { shell, home } = VOYAGE;
-export const SHELL_X = home.x;
-export const SHELL_Y = home.y + shell.dy;
+export const SHELL_X = SEA_HOME.x;
+export const SHELL_Y = SEA_HOME.y + SEA_SHELL.dy;
 
 // 등딱지 가장자리의 한 자리(a = 가운데에서 본 각도, out = 가장자리에서 바깥으로)
 export function shellPoint(out, a, pad = 0) {
-  out.x = SHELL_X + Math.cos(a) * (shell.rx + pad);
-  out.y = SHELL_Y + Math.sin(a) * (shell.ry + pad);
+  out.x = SHELL_X + Math.cos(a) * (SEA_SHELL.rx + pad);
+  out.y = SHELL_Y + Math.sin(a) * (SEA_SHELL.ry + pad);
   return out;
 }
 // 가운데에서 본 각도(타원을 둥글게 펴서 잰다)
-export const shellAngle = (x, y) => Math.atan2((y - SHELL_Y) / shell.ry, (x - SHELL_X) / shell.rx);
+export const shellAngle = (x, y) => Math.atan2((y - SHELL_Y) / SEA_SHELL.ry, (x - SHELL_X) / SEA_SHELL.rx);
 // 가장자리까지 남은 거리(0보다 작으면 안에 들었다). 타원이라 어림값이지만 판정에는 넉넉하다
 export function shellGap(x, y) {
   const dx = x - SHELL_X;
   const dy = y - SHELL_Y;
   const d = Math.hypot(dx, dy);
-  if (d < 1e-6) return -shell.ry;
-  const k = Math.hypot(dx / shell.rx, dy / shell.ry);
+  if (d < 1e-6) return -SEA_SHELL.ry;
+  const k = Math.hypot(dx / SEA_SHELL.rx, dy / SEA_SHELL.ry);
   return d - d / k;
 }
 // (x, y)를 등딱지 밖으로 pad만큼 떨어지게 옮긴다. 옮겼으면 true
 export function shellPush(at, pad) {
-  const rx = shell.rx + pad;
-  const ry = shell.ry + pad;
+  const rx = SEA_SHELL.rx + pad;
+  const ry = SEA_SHELL.ry + pad;
   const dx = at.x - SHELL_X;
   const dy = at.y - SHELL_Y;
   const k = Math.hypot(dx / rx, dy / ry);

@@ -55,11 +55,6 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
         if (!near(x, y, 40)) return true;
         push({ kind: 'crash', dur: 0.2, x, y: y - 10, r: 24 });
         return true;
-      case 'elGust': // v0.35 바람을 머금은 배가 부서졌다: 돌풍이 사방으로 터진다
-        if (!near(x, y, r + 30)) return true;
-        push({ kind: 'gust', dur: 0.62, x, y: y - 6, r, color: taColor('gust') });
-        punchCamera(camera, 0, -1, 1.6);
-        return true;
       case 'elCloud':
         return true;
       default:
@@ -97,10 +92,6 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
     let burning = 0;
     for (const enemy of state.enemies) {
       if (enemy.dead || n >= TX_BODY) continue;
-      if (enemy.cracked && enemy.seaEl) { // v0.35 바다: 금이 간 배는 부서질 때까지 속성을 머금고 있다(부수면 터진다)
-        if (near(enemy.x, enemy.y, 60)) { n++; drawCharged(enemy, t); }
-        continue;
-      }
       const frozen = enemy.frozenUntil > t;
       const fused = enemy.fuseEnd > t;
       const fire = enemy.burnUntil > t;
@@ -129,25 +120,6 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
       }
       else if (zap) afArcPut(ctx, x, y, r, clock, enemy.id, clamp((enemy.zapUntil - t) / 0.12, 0, 1));
       else if (sick) afSickPut(ctx, x, y, r, clock, enemy.id, 0.95);
-    }
-  }
-  // 금이 간 배가 머금은 속성: 금빛은 그대로 두고(들이받으라는 뜻) 그 위에 얼음 · 불 · 벼락 · 독 · 바람 · 불씨가 얹힌다
-  function drawCharged(enemy, t) {
-    const r = clamp(enemy.radius, 22, 46);
-    const { x } = enemy;
-    const y = enemy.y - r * 0.55;
-    const on = clamp((t - enemy.crackedAt) / 0.18, 0, 1);
-    switch (enemy.seaEl) {
-      case 'frost': afIcePut(ctx, x, y, r, 1.3 - 0.3 * on, enemy.id, 0.8); break;
-      case 'flame': afFlamePut(ctx, x, y, r * 0.95, clock, enemy.id, 0.95 * on); break;
-      case 'thunder': afArcPut(ctx, x, y, r, clock, enemy.id, on); break;
-      case 'venom': afSickPut(ctx, x, y, r, clock, enemy.id, 0.95 * on); break;
-      case 'blast': afFusePut(ctx, x, y, r, 0.35 + 0.15 * Math.sin(clock * 5 + enemy.id), clock, on); break;
-      default: // 바람: 배 둘레를 감아 도는 세 줄기
-        for (let i = 0; i < 3; i++) {
-          const a = clock * 4.6 + enemy.id + (i * TAU) / 3;
-          afWindPut(ctx, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, r * 0.42, -Math.sin(a) * 420, Math.cos(a) * 250, 0.8 * on);
-        }
     }
   }
   const tossUp = (enemy, t) => {

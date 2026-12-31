@@ -243,7 +243,6 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
         used++;
         lighting.add(pts[i].x, pts[i].y - 2, 46, 0.45 + 0.4 * (i / n));
       }
-      if (th.sea) for (let i = 4; i < th.sea.points.length; i += 7) lighting.add(th.sea.points[i].x, th.sea.points[i].y - 2, 50, 0.7);
       if (nearK > 0.02 && th.nearX != null) lighting.add(th.nearX, th.nearY - 2, 70, 0.6 * nearK, '#ffd45a', 0.26 * nearK);
     }
     const color = vxPalette(fieldColor(state))[2];
@@ -300,15 +299,6 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state));
     ctx.restore();
   }
-  // v0.36 바다: 뱃머리에서 배로 뻗은 실(core/seaArms.js). 배 위로 걸리므로 조명 위에서 한 번에 그린다
-  function drawSea(state) {
-    const { sea } = state.thread;
-    if (!sea || sea.points.length < 3 || !silkShown(state)) return;
-    chThread(ctx, sea.points, silkWidth(state) * 0.92, clock, silkTint(state), 0.95);
-    const tip = sea.points[sea.points.length - 1];
-    lyStar(ctx, tip.x, tip.y, 10 + 3 * Math.sin(clock * 16), 0, clock * 1.4, 0.01);
-  }
-
   // ── 조명 위 ──
   function drawWorld(state) {
     const th = state.thread;
@@ -318,7 +308,6 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state), 0.55, true);
-    drawSea(state);
     // 닫힘 예고: 닫을 수 있는 점이 가까우면 나와 그 점 사이가 이어지고 이음매가 반짝인다
     if (nearK > 0.03 && th.nearX != null) {
       const { nearX: nx, nearY: ny } = th;

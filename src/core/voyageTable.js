@@ -52,6 +52,9 @@ export const VOYAGE_STAGES = Object.freeze([
   Object.freeze({ id: 'iron', name: '철갑 거북', need: 120, hp: 35, hearts: 1 }),
 ]);
 
+export const SEA_HOME = VOYAGE.home; // 등대(돌거북)가 있는 자리
+export const SEA_SHELL = VOYAGE.shell; // 등딱지의 반폭 · 반높이
+
 // ── 바다의 적(kind = ENEMIES 이름) ── units = 깨무는 벌레(toughUnit) 한 마리의 체력을 1로 셈(나올 때 곱한다)
 //   speed = 빠르기 · bite = 등대를 한 번 무는 피해 · every = 무는 사이(초) · light = 쓰러뜨렸을 때의 빛 · cost = 화면에 두는 적의 세기로 셈한 값
 //   soft = 몸에 닿아도 다치지 않는다

@@ -4,9 +4,9 @@
 import { TAU } from '../core/math.js';
 import { PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
 
-const SM_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
-const SM_SIDES = Object.freeze([-1, 1]);
-const smPhase = f => (f / 8) * TAU;
+const SX_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
+const SX_SIDES = Object.freeze([-1, 1]);
+const sxPhase = f => (f / 8) * TAU;
 const smMix = (a, b, k) => a + (b - a) * k;
 
 // ───────────── 상어 ───────────── 코 -42 ~ 꼬리 46. pose 1 = 달려들 때(눈이 붉고 이가 보인다)
@@ -16,7 +16,7 @@ const SM_SHARK = Object.freeze([
 ]);
 export function smShark(g, f = 0, pose = 0) {
   const P = SM_SHARK[pose];
-  const ph = smPhase(f);
+  const ph = sxPhase(f);
   const sway = t => Math.sin(ph - t * 2.6) * (pose ? 4.6 : 7) * t ** 1.5; // t 0 코 ~ 1 꼬리
   const wide = t => (t < 0.32 ? 13.4 * Math.sin(Math.min(1, t / 0.32) * Math.PI * 0.5) ** 0.72 : smMix(13.4, 2.4, ((t - 0.32) / 0.68) ** 0.92));
   const at = t => [sway(t), -42 + t * 74];
@@ -31,7 +31,7 @@ export function smShark(g, f = 0, pose = 0) {
     g.rotate(bend);
     penPart(g, P.fin, p => { p.moveTo(-3, -4); p.quadraticCurveTo(-7, 8, -19, 19); p.quadraticCurveTo(-7, 15, 0, 9); p.quadraticCurveTo(7, 15, 19, 19); p.quadraticCurveTo(7, 8, 3, -4); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.6, sy: 2, lx: 1, ly: 1.4 });
     g.restore();
-    for (const s of SM_SIDES) {
+    for (const s of SX_SIDES) {
       const [x, y] = at(0.36);
       const flap = Math.sin(ph + (s > 0 ? 0 : 0.6)) * 1.8;
       penPart(g, P.fin, p => { p.moveTo(x + s * 9, y - 6); p.quadraticCurveTo(x + s * 21, y - 2, x + s * (32 + flap), y + 17); p.quadraticCurveTo(x + s * 19, y + 11, x + s * 8, y + 10); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.6, sy: 2.4, lx: 1, ly: 1.6 });
@@ -43,7 +43,7 @@ export function smShark(g, f = 0, pose = 0) {
       inside: c => {
         c.strokeStyle = 'rgba(24,30,58,0.7)';
         c.lineWidth = 1.3;
-        for (let i = 0; i < 3; i++) for (const s of SM_SIDES) { const [x, y] = at(0.3 + i * 0.045); c.beginPath(); c.moveTo(x + s * 6.4, y); c.quadraticCurveTo(x + s * 9.4, y + 2, x + s * 11.6, y + 0.4); c.stroke(); }
+        for (let i = 0; i < 3; i++) for (const s of SX_SIDES) { const [x, y] = at(0.3 + i * 0.045); c.beginPath(); c.moveTo(x + s * 6.4, y); c.quadraticCurveTo(x + s * 9.4, y + 2, x + s * 11.6, y + 0.4); c.stroke(); }
         c.fillStyle = P.belly; // 옆구리로 비치는 흰 배
         c.globalAlpha = 0.55;
         c.beginPath(); c.ellipse(-9, -10, 2.4, 13, 0.12, 0, TAU); c.fill();
@@ -57,7 +57,7 @@ export function smShark(g, f = 0, pose = 0) {
       penFill(g, '#6a1430', p => { p.moveTo(-8, -37); p.quadraticCurveTo(0, -49, 8, -37); p.quadraticCurveTo(0, -33, -8, -37); });
       for (let i = 0; i < 5; i++) penSpike(g, -6 + i * 3, -38.6 - (i === 2 ? 3 : i % 4 ? 2 : 0), Math.PI / 2, 4.2, 1.2, 0, ['#c8ccd8', '#ffffff', '#ffffff'], { line: 0.4 });
     }
-    for (const s of SM_SIDES) { penBlob(g, PEN_INK, s * 7.4 + sway(0.14), -29, 2.9, 3.3, 0, { line: 0.4 }); penDot(g, P.eye, s * 7.6 + sway(0.14), -29.4, 1.8, 2.2); }
+    for (const s of SX_SIDES) { penBlob(g, PEN_INK, s * 7.4 + sway(0.14), -29, 2.9, 3.3, 0, { line: 0.4 }); penDot(g, P.eye, s * 7.6 + sway(0.14), -29.4, 1.8, 2.2); }
   }, 2.1, 1, P.halo);
 }
 
@@ -65,7 +65,7 @@ export function smShark(g, f = 0, pose = 0) {
 const SM_EEL = Object.freeze({ body: '#efe2b4', shade: '#a88a6a', light: '#fffbe2', band: '#3b2c58', head: '#4a3870', headShade: '#251a44', headLight: '#9c86d8', halo: '#8a70c8' });
 export function smEel(g, f = 0, pose = 0) {
   const P = SM_EEL;
-  const ph = smPhase(f);
+  const ph = sxPhase(f);
   const long = 104;
   const at = t => [Math.sin(ph - t * 6.4) * (pose ? 5 : 3 + 12 * Math.min(1, t * 1.5)) * (t < 0.06 ? 0.4 : 1), -40 + t * long * (pose ? 0.84 : 1)];
   const wide = t => (t < 0.8 ? 7.4 - t * 2.4 : smMix(5.5, 0.8, ((t - 0.8) / 0.2) ** 1.3));
@@ -101,7 +101,7 @@ export function smEel(g, f = 0, pose = 0) {
     // 머리: 세모꼴에 볼이 부풀었다
     const [hx, hy] = at(0);
     penPart(g, P.head, p => penCurve(p, [[hx, hy - 13], [hx + 6.6, hy - 6], [hx + 9.6, hy + 3], [hx + 5.4, hy + 10], [hx, hy + 11], [hx - 5.4, hy + 10], [hx - 9.6, hy + 3], [hx - 6.6, hy - 6]]), { shade: P.headShade, light: P.headLight, sx: 2.6, sy: 1.6, lx: 1.6, ly: 1.4, line: 1 });
-    for (const s of SM_SIDES) { // 독니와 눈
+    for (const s of SX_SIDES) { // 독니와 눈
       penSpike(g, hx + s * 3, hy - 10, -Math.PI / 2 + s * 0.24, 6.6, 1.3, 0, ['#c8ccd8', '#ffffff', '#ffffff'], { line: 0.5 });
       penBlob(g, PEN_INK, hx + s * 5.6, hy - 1, 2.7, 3.3, s * 0.3, { line: 0.4 });
       penDot(g, '#8dff6a', hx + s * 5.8, hy - 1.4, 1.7, 2.2, s * 0.3);
@@ -110,10 +110,10 @@ export function smEel(g, f = 0, pose = 0) {
 }
 
 // ───────────── 불가사리 ───────────── 가운데가 원점, 위에서 본 몸(헤엄칠 때는 판에서 빙글빙글 돌린다)
-const SM_STAR = Object.freeze({ body: '#e8653f', shade: '#8c2238', light: '#ffc08a', dot: '#ffe6b0', dotDark: '#a83a34', mouth: '#4a0f24', halo: '#ff9a6a' });
+const SX_STAR = Object.freeze({ body: '#e8653f', shade: '#8c2238', light: '#ffc08a', dot: '#ffe6b0', dotDark: '#a83a34', mouth: '#4a0f24', halo: '#ff9a6a' });
 export function smStar(g, f = 0, pose = 0) {
-  const P = SM_STAR;
-  const ph = smPhase(f);
+  const P = SX_STAR;
+  const ph = sxPhase(f);
   const pts = [];
   const arms = [];
   for (let i = 0; i < 5; i++) {
@@ -139,8 +139,8 @@ export function smStar(g, f = 0, pose = 0) {
     if (pose) { // 유리를 갉는 둥근 입
       const gape = 5 + Math.sin(ph * 2) * 0.9;
       penPart(g, P.mouth, p => p.ellipse(0, 0.6, gape, gape, 0, 0, TAU), { line: 0.9 });
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; penSpike(g, Math.cos(a) * gape, 0.6 + Math.sin(a) * gape, a + Math.PI, 3.2, 1.1, 0, SM_BONE, { line: 0.3 }); }
-    } else for (const s of SM_SIDES) { penBlob(g, PEN_INK, s * 3.4, -1.4, 2.3, 2.9, s * -0.2, { line: 0.3 }); penDot(g, '#fff2a0', s * 3.4, -1.8, 1.2, 1.6); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; penSpike(g, Math.cos(a) * gape, 0.6 + Math.sin(a) * gape, a + Math.PI, 3.2, 1.1, 0, SX_BONE, { line: 0.3 }); }
+    } else for (const s of SX_SIDES) { penBlob(g, PEN_INK, s * 3.4, -1.4, 2.3, 2.9, s * -0.2, { line: 0.3 }); penDot(g, '#fff2a0', s * 3.4, -1.8, 1.2, 1.6); }
   }, 1.9, 1, P.halo);
 }
 
@@ -148,13 +148,13 @@ export function smStar(g, f = 0, pose = 0) {
 const SM_PUFF = Object.freeze({ body: '#ffb23e', shade: '#c8602a', light: '#ffe79a', belly: '#fff3d4', spot: '#a8502c', fin: '#ff8a3a', finShade: '#b84a2a', halo: '#ffca70' });
 export function smPuffer(g, f = 0, pose = 0) {
   const P = SM_PUFF;
-  const ph = smPhase(f);
+  const ph = sxPhase(f);
   const r = pose ? 21 + Math.sin(ph * 2) * 0.8 : 13.4;
   const y0 = -r * 0.72;
   penFigure(g, () => {
     // 꼬리와 옆지느러미
     const flap = Math.sin(ph * 2) * 0.3;
-    for (const s of SM_SIDES) {
+    for (const s of SX_SIDES) {
       g.save();
       g.translate(s * r * 0.92, y0 + 1);
       g.rotate(s * (0.2 + flap));
@@ -164,7 +164,7 @@ export function smPuffer(g, f = 0, pose = 0) {
     const spikes = pose ? 20 : 13;
     for (let i = 0; i < spikes; i++) {
       const a = (i / spikes) * TAU + 0.12;
-      penSpike(g, Math.cos(a) * r * 0.93, y0 + Math.sin(a) * r * 0.9, a, pose ? 10 : 5, pose ? 2.6 : 1.9, 0, SM_BONE, { line: 0.6 });
+      penSpike(g, Math.cos(a) * r * 0.93, y0 + Math.sin(a) * r * 0.9, a, pose ? 10 : 5, pose ? 2.6 : 1.9, 0, SX_BONE, { line: 0.6 });
     }
     penBlob(g, P.body, 0, y0, r, r * 0.95, 0, {
       shade: P.shade, light: P.light, sx: 3, sy: 4, lx: 2, ly: 2.6, line: 1,
@@ -177,13 +177,13 @@ export function smPuffer(g, f = 0, pose = 0) {
         c.globalAlpha = 1;
       },
     });
-    for (const s of SM_SIDES) {
+    for (const s of SX_SIDES) {
       penBlob(g, '#ffffff', s * r * 0.44, y0 - r * 0.14, r * 0.27, r * 0.29, 0, { line: 0.9, shade: '#c9d2e0', sx: 0.8, sy: 1 });
       penDot(g, PEN_INK, s * r * (pose ? 0.42 : 0.4), y0 - r * 0.1, r * (pose ? 0.1 : 0.14));
       if (pose) penLine(g, PEN_INK, 2, p => { p.moveTo(s * r * 0.16, y0 - r * 0.36); p.lineTo(s * r * 0.72, y0 - r * 0.52); });
     }
     penPart(g, '#8c2238', p => p.ellipse(0, y0 + r * 0.34, r * (pose ? 0.13 : 0.2), r * 0.13, 0, 0, TAU), { line: 1 });
-    if (pose) for (const s of SM_SIDES) penBlob(g, '#ff8a6a', s * r * 0.62, y0 + r * 0.24, r * 0.15, r * 0.1, 0, { line: 0 });
+    if (pose) for (const s of SX_SIDES) penBlob(g, '#ff8a6a', s * r * 0.62, y0 + r * 0.24, r * 0.15, r * 0.1, 0, { line: 0 });
   }, 1.9, 1, P.halo);
 }
 
@@ -202,7 +202,7 @@ function smClaw(g, s, open, P) {
 }
 export function smHermit(g, f = 0, pose = 0) {
   const P = SM_HERM;
-  const ph = smPhase(f);
+  const ph = sxPhase(f);
   const up = pose === 1 ? -3 : -Math.abs(Math.sin(ph)) * 1.6;
   const rock = pose === 1 ? -0.1 : Math.sin(ph) * 0.045;
   g.translate(-7, 0);
@@ -223,7 +223,7 @@ export function smHermit(g, f = 0, pose = 0) {
     ring(-24, -29, 9.4, 8.4, 0.78, 0.6);
     ring(-16, -21, 15, 13, 0.7, 0.8);
     ring(-1.6, -8, 25, 21, 0.44, 1);
-    for (const [x, y, a, l] of [[-9.4, -27, -1.9, 11], [3, -27, -1.52, 12.4], [15.4, -21.6, -1.04, 11], [-24.4, -16, -2.9, 8.4], [-24, -3, 2.94, 8]]) penSpike(g, x, y, a, l, 3.6, 1, SM_BONE, { line: 0.7 });
+    for (const [x, y, a, l] of [[-9.4, -27, -1.9, 11], [3, -27, -1.52, 12.4], [15.4, -21.6, -1.04, 11], [-24.4, -16, -2.9, 8.4], [-24, -3, 2.94, 8]]) penSpike(g, x, y, a, l, 3.6, 1, SX_BONE, { line: 0.7 });
     for (const [x, y, r] of [[-11, -2, 3.4], [-5.6, 3.6, 2.6], [-15.6, 4.4, 2.4]]) { penBlob(g, '#c9c3c6', x, y, r, r * 0.86, 0, { shade: '#7f7788', sx: 0.9, sy: 1.2, line: 0.7 }); penDot(g, '#2c2134', x - 0.2, y - 0.4, r * 0.42, r * 0.34); }
     penLimb(g, P.weed, 2.6, p => { p.moveTo(4, -26); p.quadraticCurveTo(-1, -19, 2.6, -12 + Math.sin(ph) * 1.4); p.moveTo(7.6, -25.4); p.quadraticCurveTo(5.4, -19, 8.8, -15 + Math.sin(ph + 1) * 1.4); }, { inner: 0.6, light: '#a5d68c' });
     penPart(g, '#2c1628', p => { p.ellipse(15, 4.4, 13, 13.6, 0.36, 0, TAU); }, { line: 1.2 });
@@ -233,7 +233,7 @@ export function smHermit(g, f = 0, pose = 0) {
     penPart(g, P.leg, p => { p.moveTo(6, -24 + up); p.quadraticCurveTo(20, -30 + up, 30, -20 + up); p.quadraticCurveTo(30, -10 + up, 20, -8 + up); p.quadraticCurveTo(8, -9 + up, 6, -24 + up); p.closePath(); }, { shade: P.legDark, light: P.legLight, sx: 2.6, sy: 3.4, lx: 1.4, ly: 2, line: 1 });
     for (const [x, y] of [[16.4, -34.4], [26.8, -34.4]]) { penBlob(g, '#2a1020', x, y + up, 4, 4, 0, { line: 0.8 }); penDot(g, '#ffd84a', x + 0.8, y + up - 0.4, 2, 2.2); }
     penFill(g, '#42121c', p => { p.ellipse(24, -14 + up, 5, 3, 0.1, 0, TAU); });
-    for (const x of [21.4, 24.4, 27.2]) penSpike(g, x, -16 + up, Math.PI / 2 - 0.1, 5, 1.4, 0, SM_BONE, { line: 0.5 });
+    for (const x of [21.4, 24.4, 27.2]) penSpike(g, x, -16 + up, Math.PI / 2 - 0.1, 5, 1.4, 0, SX_BONE, { line: 0.5 });
     const an = Math.sin(ph) * 2.4;
     penLimb(g, P.legDark, 1.6, p => { p.moveTo(28, -22 + up); p.quadraticCurveTo(40, -36 + an, 47, -31 + an); p.moveTo(28, -20 + up); p.quadraticCurveTo(42, -24 - an, 50, -17 - an); }, { inner: 0.4 });
     for (let i = 0; i < 2; i++) {
@@ -256,7 +256,7 @@ const SM_ANGL = Object.freeze({ body: '#5b4480', shade: '#2a1a4a', light: '#a78a
 export const SM_ROD = Object.freeze([14, -66]); // 낚싯대가 솟는 이마
 export function smAngler(g, f = 0, pose = 0) {
   const P = SM_ANGL;
-  const ph = smPhase(f);
+  const ph = sxPhase(f);
   const up = Math.sin(ph) * 1.4;
   const gape = pose ? 23 : 8 + Math.sin(ph) * 1.4; // 턱이 벌어진 만큼
   penFigure(g, () => {
@@ -285,13 +285,13 @@ export function smAngler(g, f = 0, pose = 0) {
       const t = i / 6;
       const x = -4 + t * 45;
       const y = -33.4 - Math.sin(t * 2.6) * 3.4 + up;
-      penSpike(g, x, y, Math.PI / 2 + (t - 0.5) * 0.2, i % 2 ? 16 : 11, 2.4, i % 2 ? 1.4 : 0.6, SM_BONE, { line: 0.7 });
+      penSpike(g, x, y, Math.PI / 2 + (t - 0.5) * 0.2, i % 2 ? 16 : 11, 2.4, i % 2 ? 1.4 : 0.6, SX_BONE, { line: 0.7 });
     }
     for (let i = 0; i < 6; i++) { // 아랫니
       const t = i / 5;
       const x = 2 + t * 41;
       const y = -14.6 + up + gape * (0.9 + t * 0.02) - Math.abs(t - 0.5) * 6 - t * t * 7;
-      penSpike(g, x, y, -Math.PI / 2 + 0.14, i % 2 ? 12 : 18, 2.6, -1, SM_BONE, { line: 0.7 });
+      penSpike(g, x, y, -Math.PI / 2 + 0.14, i % 2 ? 12 : 18, 2.6, -1, SX_BONE, { line: 0.7 });
     }
     // 가슴지느러미
     g.save();
@@ -318,7 +318,7 @@ export function smLure(g) {
   }, 1.6);
   penLine(g, 'rgba(168,72,40,0.6)', 0.9, p => { for (const x of [-4.4, 0, 4.4]) { p.moveTo(x * 0.7, -8.4); p.quadraticCurveTo(x * 1.5, 0, x * 0.7, 8.4); } });
   penDot(g, '#ffffff', -2.2, -2.6, 2, 2.8);
-  for (const s of SM_SIDES) penLine(g, '#c2566a', 1.4, p => { p.moveTo(s * 1.6, 10.6); p.quadraticCurveTo(s * 3, 15, s * 1.2, 19); });
+  for (const s of SX_SIDES) penLine(g, '#c2566a', 1.4, p => { p.moveTo(s * 1.6, 10.6); p.quadraticCurveTo(s * 3, 15, s * 1.2, 19); });
 }
 
 // ───────────── 함지박 ───────────── 물에 뜬 사람이 탄다. 뒤쪽 테 → 사람 → 앞쪽 몸통 순서로 그린다. k = 결의 무늬
@@ -338,7 +338,7 @@ export function smTubFront(g, k = 0) {
   }, 1.8);
   penLine(g, P.light, 1.4, p => { p.moveTo(-18.4, -6.6); p.quadraticCurveTo(-9, 1.8, 0, 1.8); p.quadraticCurveTo(9, 1.8, 18.4, -6.6); });
   // 두 귀(손잡이)
-  for (const s of SM_SIDES) penFigure(g, () => penLimb(g, P.rim, 3, p => { p.moveTo(s * 18.4, -6); p.quadraticCurveTo(s * 25, -5, s * 20, -0.4); }, { inner: 0.7, light: P.light }), 1.3);
+  for (const s of SX_SIDES) penFigure(g, () => penLimb(g, P.rim, 3, p => { p.moveTo(s * 18.4, -6); p.quadraticCurveTo(s * 25, -5, s * 20, -0.4); }, { inner: 0.7, light: P.light }), 1.3);
 }
 // 함지박에 꽂은 작은 등불: 멀리서도 사람인 줄 안다
 export function smTubLamp(g) {

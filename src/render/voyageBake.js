@@ -51,7 +51,6 @@ export function yardPump(ms) {
   return vyJobs.length;
 }
 export const yardLeft = () => vyJobs.length;
-export const yardZoom = () => vyScale;
 export function yardScale(k) {
   const next = Math.min(2.3, Math.max(1.2, k));
   if (Math.abs(next - vyScale) < 0.05) return;
@@ -68,7 +67,6 @@ export function yardClear() {
 export function yardForget(prefix, keep = []) {
   for (const [key, { canvas }] of vyFrames) if (key.startsWith(prefix) && !keep.some(head => key.startsWith(head))) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
 }
-export const yardBytes = () => { let n = 0; for (const { canvas } of vyFrames.values()) n += canvas.width * canvas.height * 4; return n; };
 
 // ── 내 배 ──
 function vyBoatMesh(sails) {

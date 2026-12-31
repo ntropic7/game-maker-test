@@ -163,8 +163,8 @@ const GROWTH_COPY = gcFreeze({
   },
   enemies: {
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
-    // v0.35 갯마을의 바다
-    sloop: '해적 쪽배', galley: '해적 전선', powder: '화약배', battery: '해안 포대', flagship: '해적 기함', ghostShip: '유령선', shark: '상어', fish: '날치', jelly: '해파리', octo: '주꾸미', puffer: '복어',
+    // 갯마을의 바다(v0.38)
+    crab: '돌게', star: '불가사리', shark: '상어', puffer: '복어', jelly: '해파리', octo: '주꾸미', eel: '바다뱀', hermit: '소라게', angler: '초롱아귀', fish: '날치',
     kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
   eliteNames: { boar: '대장 멧돼지' },
@@ -300,215 +300,198 @@ function actSubOf(act, night) {
 }
 
 // ── src/core/voyageTable.js ──
-// v0.35 갯마을 항해의 숫자표(설계 docs/design/afterlight-v035-voyage.md). config.js가 읽어 NIGHTS.shore와 ENEMIES에 넣는다.
-// 오너 테스트 #13 "배타는거말고 달라진거없음 … 난이도 너무쉬움 … 같은행위 반복하는거같아서". 갯마을은 등대를 오가는 마을이 아니라
-// 북쪽 바다로 나아가는 해전이 된다: 무기와 대포로 해적선에 금을 내고, 뱃머리로 들이받아 부수고, 갇힌 사람을 태울수록 배가 커진다.
+// v0.38 갯마을의 숫자표(설계 docs/design/afterlight-v038-turtle.md). config.js가 읽어 NIGHTS.shore와 ENEMIES에 넣는다.
+// 오너 테스트 #14 "새벽빛구조대의 등대를지키는거가 공통된거라고 생각됐는데 이건 전혀다른느낌 … 배가 제멋대로 움직여 … 등대의 ㄷ자도 안보여서".
+// 비석을 지던 돌거북이 과수원의 그 등대를 업고 밤바다를 건넌다. 나는 작은 배로 그 둘레를 돌며 등대 불빛을 돌려 적을 태우고,
+// 바다에 빠진 사람을 건져 등대에 올린다. 맡기기 · 대폭발 · 무기 · 카드는 과수원과 같은 규칙을 쓴다.
 
-// 바다는 폭 WIDTH의 긴 띠다. 배는 남쪽 끝에서 떠나 북쪽(y가 작아지는 쪽)으로 간다
+const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
+
+// 좌표는 거북과 함께 간다: 등대는 home에 서 있고 바다가 흘러온다(voyage.flowX · flowY). 그래서 엄지를 떼면 배도 화면의 그 자리에 선다
 const VOYAGE = Object.freeze({
-  width: 900,
-  height: 42000,
-  start: 900, // 남쪽 끝에서 이만큼 떨어진 곳에서 떠난다
-  scroll: 62, // 화면이 북쪽으로 가는 빠르기(초당)
-  run: 1.9, // 싸움이 없는 물길(갈림길로 가는 동안)은 바람을 타고 이만큼 빨리 지난다
+  width: 1400,
+  height: 1900,
+  home: Object.freeze({ x: 700, y: 1000 }),
+  scroll: 62, // 바다가 남쪽으로 흘러오는 빠르기(초당)
   zoom: 0.86,
-  // 화면(창)의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
-  view: Object.freeze({ w: 256, h: 515 }),
-  room: Object.freeze({ side: 226, up: 330, down: 318 }), // 창 가운데에서 배가 갈 수 있는 끝
-  rest: 168, // 떠날 때 배의 자리(창 가운데에서 아래로)
-  steer: Object.freeze({ side: 246, up: 214, down: 232, sharp: 10.5, turn: 0.84, turnRate: 7.5 }),
-  // 충파: 금이 간 배가 reach 안에 오면 저절로 달려든다. 달려드는 동안과 부순 뒤 safe초는 다치지 않는다
-  ram: Object.freeze({ reach: 118, behind: 62, speed: 640, time: 0.5, safe: 0.55, gap: 0.12, away: -0.25,
-    shock: 96, shockPer: 15, // 부술 때 둘레로 퍼지는 물결의 반지름 = shock + shockPer × 배 단계
-    hurt: 4.5, hurtPer: 0.1, // 그 물결이 다른 배에 주는 피해(벌레 한 마리의 체력을 1로 셈) · 이어 부술수록 hurtPer씩 는다
-    push: 190,
-    // 이어 부수기로 치는 사이(초, 막마다). v0.37 배가 늘어 3.4초로는 2막부터 끊길 틈이 없었다(봇 여섯 판의 가장 긴 연속 192~242척). 끊길 만해야 이어 가는 맛이 난다
-    chain: Object.freeze([2.6, 1.6, 1.2]), chainMax: 12, gale: 1.7, galeSpeed: 1.2, stop: 0.055, stopBig: 0.1 }),
-  bump: Object.freeze({ hurt: 0.22, push: 330, grace: 1.2 }), // 멀쩡한 배에 부딪쳤을 때: 그 배가 깎이는 몫 · 서로 밀리는 세기 · 화면에 나타난 지 grace초까지는 다치지 않는다
-  sink: 10, // 금이 간 배가 떠 있는 시간. 지나면 반만 남기고 가라앉는다
-  drift: 24, // 금이 간 배가 화면 아래로 흘러내리는 빠르기
-  motes: Object.freeze({ wait: 0.32, reach: 430, speed: 330, item: 250 }), // 빛은 이만큼 뒤에 배로 날아온다. item = 주먹밥 · 자석 같은 물건이 끌려오는 거리
-  light: 0.36, // 얻는 빛에 곱한다: 레벨은 다른 마을과 비슷하게 오른다
-  arms: 5.4, // 고른 무기의 피해에 곱한다. 바다의 배는 단단하고 띄엄띄엄 와서, 뭍의 세기 그대로면 함포와 충파에 묻힌다
-  craft: Object.freeze({ weaver: 1.35 }), // 캐릭터에 따라 arms에 더 곱한다
-  heal: Object.freeze([330, 430, 530, 610, 630]), // 몇 사람을 태울 때마다 하트 하나(1~5단계). v0.37 태우는 사람이 절반 넘게 늘어 두 배로 올렸다(전에는 160 · 170 · 235 · 265 · 270)
-  swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
-  lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
-  ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
-  open: Object.freeze({ x: 238, y: 392, down: 474 }), // 창 안으로 이만큼 들어와야 무기가 닿는다: 멀리 가는 무기가 화면 밖에서 줄 선 배를 다 부숴 바다가 비었다
+  view: Object.freeze({ w: 239, h: 482 }), // 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
+  room: Object.freeze({ side: 300, up: 480, down: 345 }), // 등대에서 배가 갈 수 있는 끝
+  rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
+  // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
+  boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로
+  shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
+  dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
+  berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
+  hp: 60, // 등대 체력(훈련 beacon과 거북이 자란 몫을 더한다)
+  latchCap: 2.4, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
+  tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
+  lost: 560, // 등대에서 아래로 이만큼 떠내려간 것은 거둔다
+  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 위로)
+  light: 1, // 얻는 빛에 곱한다
+  motes: Object.freeze({ wait: 0.55, speed: 250, gain: 420, near: 26, item: 150 }), // 쓰러진 적의 빛은 등대로 돌아간다. item = 주먹밥 · 자석을 배가 끌어당기는 거리
+  goldK: voyRows([[0, 10], [60, 13], [180, 20], [330, 28], [540, 38]]), // 대폭발에 드는 적의 수(시각마다)
   shotCap: 90,
-  shotDown: -4, // 피오의 탄환이 포탄을 맞혔다고 보는 여유(두 몸의 반지름에 더한다. 스치기만 해서는 안 떨어진다)
 });
 
-// 진화한 무기에 맞은 배를 들이받아 부수면 그 무기의 속성이 둘레의 배로 터져 나간다(traits.smashElement).
-// hit · pool = 벌레 한 마리의 체력을 1로 셈: 배와 함께 단단해지므로 언제나 비슷한 수의 배에 금을 낸다
-const VOYAGE_SPARK = Object.freeze({
-  thunder: Object.freeze({ jumps: 4, reach: 240, hit: 4.2 }), // 배에서 배로 벼락이 튄다
-  flame: Object.freeze({ r: 128, hit: 3.4 }), // 불바다가 되고 둘레의 배에 옮겨붙는다
-  frost: Object.freeze({ r: 148, hit: 2.2, freeze: 1.8, shatter: 1.5 }), // 둘레의 배가 통째로 언다(쏘지도 움직이지도 못한다)
-  venom: Object.freeze({ r: 92, pool: 9, life: 3.2 }), // 독구름이 남는다
-  gust: Object.freeze({ r: 205, hit: 2, push: 420 }), // 돌풍이 배를 밀어내고 날아오던 포탄을 쓸어 낸다
-  blast: Object.freeze({ r: 126, hit: 4.4, delay: 0.24 }), // 한 박자 뒤 또 터진다
+// 등대 불빛: 언제나 내 배가 있는 쪽을 비춘다. half = 등대에서 u만큼 떨어진 곳의 반폭 = half + u × tan
+//   burn = 1초에 주는 피해(작은 물고기 한 마리의 체력을 1로 셈), tough = 덩치 큰 적에게는 깨무는 벌레 한 마리의 체력을 1로 셈
+//   slow = 빛 속에서 느려지는 몫 · turn = 1초에 도는 각도의 끝
+const VOYAGE_BEAM = Object.freeze({
+  from: 56, tick: 0.12, turn: 7.5, ease: 16,
+  reach: Object.freeze([350, 430, 510, 600]), half: Object.freeze([24, 28, 32, 37]), tan: Object.freeze([0.1, 0.125, 0.15, 0.18]),
+  burn: Object.freeze([3.2, 3.9, 4.7, 5.8]), tough: Object.freeze([0.2, 0.24, 0.29, 0.35]), boss: 0.4,
+  slow: 0.5, big: 0.72, // big = 덩치 큰 적은 덜 느려진다
+  spin: 0.85, // 사람을 올릴 때 빛이 한 바퀴 도는 시간
+  flare: Object.freeze({ time: 2.6, burn: 1.9, half: 1.35 }), // 대폭발 뒤 잠깐 굵고 뜨겁다
 });
 
-// 내 배 네 단계. need = 태운 사람 수. 자리 숫자는 render/voyageShipArt.js의 선체와 같다(back 고물 · bow 뱃머리 · half 반폭)
-const VOYAGE_SHIPS = Object.freeze([
-  Object.freeze({ id: 'skiff', name: '나룻배', need: 0, back: 44, bow: 48, half: 19, speed: 1.05, hearts: 0, guns: Object.freeze([]) }),
-  Object.freeze({ id: 'sail', name: '돛단배', need: 18, back: 58, bow: 64, half: 25, speed: 1, hearts: 1, guns: Object.freeze([[20, 0]]) }),
-  Object.freeze({ id: 'panok', name: '판옥선', need: 130, back: 74, bow: 82, half: 33, speed: 0.96, hearts: 1, guns: Object.freeze([[31, -52], [36, 20], [33, 44]]) }),
-  Object.freeze({ id: 'turtle', name: '거북선', need: 500, back: 84, bow: 90, half: 40, speed: 0.94, hearts: 2, guns: Object.freeze([[34, -52], [40, -26], [40, 0], [38, 26], [32, 50]]) }),
+// 돌거북이 자라는 네 단계. need = 등대에 올린 사람 수. hp = 그 단계에서 등대 체력에 더해지는 몫(누적)
+const VOYAGE_STAGES = Object.freeze([
+  Object.freeze({ id: 'stone', name: '돌거북', need: 0, hp: 0, hearts: 0 }),
+  Object.freeze({ id: 'village', name: '거북 마을', need: 14, hp: 10, hearts: 1 }),
+  Object.freeze({ id: 'fort', name: '거북 성', need: 55, hp: 20, hearts: 1 }),
+  Object.freeze({ id: 'iron', name: '철갑 거북', need: 120, hp: 35, hearts: 1 }),
 ]);
 
-// 내 대포(양 뱃전에 하나씩 짝으로 단다). damage = 벌레 한 마리의 체력을 1로 셈
-const VOYAGE_GUN = Object.freeze({ every: 2.6, reach: 330, speed: 520, damage: 0.5, r: 9, life: 0.8, splash: 34 });
+const SEA_HOME = VOYAGE.home; // 등대(돌거북)가 있는 자리
+const SEA_SHELL = VOYAGE.shell; // 등딱지의 반폭 · 반높이
 
-// 바다에서만 나오는 적(kind = ENEMIES 이름). hp = 벌레 한 마리의 체력을 1로 셈(나올 때 곱한다)
-// hull = 배의 자리 [고물, 뱃머리, 반폭]. crack = 이만큼 남으면 금이 간다 · crush = 내 배가 이 단계(3 = 거북선)면 멀쩡해도 들이받아 부순다 · people = 갇힌 사람 · light = 부쉈을 때의 빛
+// ── 바다의 적(kind = ENEMIES 이름) ── units = 깨무는 벌레(toughUnit) 한 마리의 체력을 1로 셈(나올 때 곱한다)
+//   speed = 빠르기 · bite = 등대를 한 번 무는 피해 · every = 무는 사이(초) · light = 쓰러뜨렸을 때의 빛 · cost = 화면에 두는 적의 세기로 셈한 값
+//   soft = 몸에 닿아도 다치지 않는다
 const VOYAGE_FOES = Object.freeze({
-  raft: Object.freeze({ hp: 10, units: 2.6, speed: 46, radius: 21, hull: Object.freeze([17, 17, 21]), soft: true, people: 0, light: 3 }),
-  sloop: Object.freeze({ hp: 10, units: 12, speed: 150, radius: 26, hull: Object.freeze([48, 56, 21]), crack: 0.42, crush: 3, people: 2, light: 9, turn: 2.3, keep: Object.freeze([150, 235]), fire: Object.freeze({ every: 3.1, first: 1.3, aim: 0.55, speed: 180 }) }),
-  powder: Object.freeze({ hp: 10, units: 7, speed: 40, radius: 26, hull: Object.freeze([42, 44, 22]), powder: true, people: 0, light: 6, turn: 1.4, boom: Object.freeze({ r: 140, hurt: 11, fuse: 0.55 }) }),
-  galley: Object.freeze({ hp: 10, units: 38, speed: 62, radius: 41, hull: Object.freeze([72, 82, 35]), crack: 0.36, people: 7, light: 26, turn: 1.1, fire: Object.freeze({ every: 4.4, first: 1.8, aim: 0.85, speed: 138, balls: 3 }) }),
-  flagship: Object.freeze({ hp: 10, units: 150, speed: 54, radius: 56, hull: Object.freeze([104, 108, 50]), crack: 0.3, people: 14, light: 80, turn: 0.8, fire: Object.freeze({ every: 3.6, first: 2.2, aim: 0.9, speed: 142, balls: 5 }) }),
-  shark: Object.freeze({ hp: 10, units: 5, speed: 96, radius: 17, people: 0, light: 4, charge: Object.freeze({ aim: 0.95, speed: 470, time: 0.95, rest: 1.7, near: 330 }) }),
-  puffer: Object.freeze({ hp: 10, units: 2.2, speed: 14, radius: 15, people: 0, light: 3, boom: Object.freeze({ r: 74, hurt: 9, fuse: 0.6 }) }),
-  battery: Object.freeze({ hp: 10, units: 17, speed: 0, radius: 30, people: 0, light: 14, fire: Object.freeze({ every: 3.3, first: 1.2, aim: 1.15, r: 52 }) }),
-  // 보스의 몸 가운데 물에 박힌 곳(voyageBoss.js). 무기는 겨누지 않고 뱃머리만 닿는다
-  claw: Object.freeze({ hp: 10, units: 1, speed: 0, radius: 44, people: 0, light: 10 }),
-  arm: Object.freeze({ hp: 10, units: 1, speed: 0, radius: 30, hull: Object.freeze([150, 190, 24]), people: 0, light: 8 }),
+  crab: Object.freeze({ units: 1.1, speed: 50, radius: 17, bite: 0.8, every: 1.1, light: 4, cost: 1 }), // 돌게: 등딱지로 기어올라 등대 문을 두드린다
+  star: Object.freeze({ units: 0.45, speed: 66, radius: 13, light: 3, cost: 0.5, soft: true, cling: 7 }), // 불가사리: 등대 꼭대기에 들러붙어 불빛을 가린다
+  shark: Object.freeze({ units: 1.15, speed: 104, radius: 18, bite: 2.4, light: 5, cost: 1, charge: Object.freeze({ aim: 0.95, speed: 480, time: 1, rest: 2, near: 300 }) }), // 상어: 빨간 길을 보이고 달려든다
+  puffer: Object.freeze({ units: 0.5, speed: 22, radius: 15, bite: 2.6, light: 3, cost: 0.4, soft: true, boom: Object.freeze({ r: 78, hurt: 1.5, fuse: 0.65 }) }), // 복어: 떠내려오다 터진다
+  jelly: Object.freeze({ units: 0.55, speed: 0, radius: 17, light: 3, cost: 0.2, soft: true, zap: Object.freeze({ r: 62, warn: 0.9, every: 3.4 }) }), // 해파리: 빨간 고리가 번쩍일 때 닿으면 다친다
+  octo: Object.freeze({ units: 0.95, speed: 62, radius: 17, light: 5, cost: 1, keep: Object.freeze([215, 285]), spit: Object.freeze({ every: 3.4, first: 1.2, aim: 0.8, speed: 150, bite: 1.5 }) }), // 문어: 멀리서 먹물을 뱉는다
+  eel: Object.freeze({ units: 0.6, speed: 128, radius: 13, bite: 1.1, every: 0.9, light: 4, cost: 0.7 }), // 바다뱀: 굽이치며 빠르게 와서 등대를 감는다
+  hermit: Object.freeze({ units: 5.5, speed: 27, radius: 32, bite: 3.2, every: 1.5, light: 16, cost: 3 }), // 소라게: 느리고 단단하다. 등딱지에 닿으면 들이받는다
+  angler: Object.freeze({ units: 15, speed: 30, radius: 40, bite: 4, every: 1.6, light: 60, cost: 5, lure: 250, belly: 4 }), // 초롱아귀(우두머리): 가짜 등불로 떠 있는 사람을 꾄다
+  // 보스의 몸 가운데 물 위로 나온 곳(voyageBoss.js)
+  claw: Object.freeze({ units: 1, speed: 0, radius: 40, light: 10, soft: true }),
+  arm: Object.freeze({ units: 1, speed: 0, radius: 26, light: 8, soft: true }),
 });
-// config.ENEMIES가 받는 모양(spawnEnemy가 읽는 칸만)
-const VOYAGE_ENEMIES = Object.freeze({ ...Object.fromEntries(Object.entries(VOYAGE_FOES).map(([id, f]) => [id, Object.freeze({ hp: f.hp, speed: f.speed, radius: f.radius })])), imugi: Object.freeze({ hp: 25000, speed: 54, radius: 84 }) });
+// config.ENEMIES가 받는 모양(spawnEnemy가 읽는 칸만). 체력은 voyage.voySpawn이 units로 다시 매긴다
+const VOYAGE_ENEMIES = Object.freeze({ ...Object.fromEntries(Object.entries(VOYAGE_FOES).map(([id, f]) => [id, Object.freeze({ hp: 40, speed: f.speed, radius: f.radius })])), imugi: Object.freeze({ hp: 25000, speed: 54, radius: 84 }) });
 
-// ── 구간 ── 한 막 = 구간 둘과 보스. 구간마다 하는 일이 다르다. 갈림길에서 고르지 않은 바다는 이번 판에 나오지 않는다
-// threat = 화면에 두는 배의 세기([시각, 값]. 뗏목 0.3 · 쪽배 1 · 화약선 0.5 · 상어 0.8 · 포대 1 · 큰 배 3 · 기함 8), fry = 작은 떼의 수
+// ── 구간 ── 한 막 = 바다 둘과 보스. 바다마다 적이 오는 법이 다르다. 갈림길에서 고르지 않은 바다는 이번 판에 나오지 않는다
+// fry = 화면에 두는 작은 물고기의 수([시각, 값]) · threat = 센 적의 세기(VOYAGE_FOES cost의 합) · turn = 떼가 몰려오는 쪽이 바뀌는 사이(초) · fronts = 한꺼번에 몰려오는 쪽의 수
 // groups = [부르는 법, 무게, 세기, 처음 나오는 때], 저절로 채운다: 빨리 치우면 빨리 온다. beats = 정해진 때의 장면
-const voyLegSpec = spec => Object.freeze({ dur: 70, ...spec, threat: Object.freeze(spec.threat.map(Object.freeze)), fry: Object.freeze(spec.fry.map(Object.freeze)), groups: Object.freeze(spec.groups.map(Object.freeze)), beats: Object.freeze(spec.beats.map(Object.freeze)) });
+const voyLegSpec = spec => Object.freeze({ dur: 64, turn: 11, fronts: 1, ...spec, threat: voyRows(spec.threat), fry: voyRows(spec.fry), groups: voyRows(spec.groups), beats: voyRows(spec.beats) });
 const VOYAGE_LEGS = Object.freeze({
-  fleet: voyLegSpec({ name: '해적 선단', sign: '', dur: 74, threat: [[0, 0.4], [6, 1.2], [20, 2.4], [40, 3.6], [62, 5]], fry: [[0, 8], [20, 14], [50, 20]],
-    groups: [['sloop', 4, 1, 0], ['pair', 3, 2, 18], ['pass', 2, 3, 34], ['powder', 1, 1, 40]],
-    beats: [[0.3, 'prey'], [1.4, 'rafts', 3], [7, 'swim', 3], [13, 'cargo', 'heal'], [21, 'swim', 4], [30, 'galley'], [38, 'rafts', 4], [47, 'cargo', 'magnet'], [52, 'swim', 5], [60, 'galley']] }),
-  reef: voyLegSpec({ name: '암초 해협', sign: 'reef', threat: [[0, 1], [15, 2.4], [40, 3.6], [60, 4.6]], fry: [[0, 10], [40, 18]],
-    groups: [['sloop', 3, 1, 0], ['pair', 2, 2, 16], ['powder', 1.6, 1, 8]],
-    beats: [[4, 'battery'], [14, 'swim', 5], [20, 'battery'], [24, 'cargo', 'pouch'], [33, 'battery'], [40, 'swim', 6], [46, 'battery'], [52, 'cargo', 'heal'], [57, 'galley']] }),
-  graves: voyLegSpec({ name: '난파선 무덤', sign: 'graves', threat: [[0, 0.8], [15, 2.2], [40, 3.4], [60, 4.4]], fry: [[0, 8], [40, 14]],
-    groups: [['shark', 4, 1.6, 0], ['sloop', 2, 1, 14], ['pair', 1, 2, 34]],
-    beats: [[1, 'mines', 5], [6, 'wreck', 'pouch'], [15, 'wreck', 'chest'], [22, 'mines', 6], [28, 'swim', 5], [35, 'wreck', 'heal'], [42, 'mines', 7], [48, 'wreck', 'bomb'], [55, 'swim', 6]] }),
-  fog: voyLegSpec({ name: '안개 바다', sign: 'fog', threat: [[0, 1.4], [20, 3], [45, 4.6], [62, 6]], fry: [[0, 10], [40, 16]],
-    groups: [['ghost', 4, 1.2, 0], ['ghosts', 2, 3, 18]],
-    beats: [[3, 'swim', 5], [14, 'cargo', 'heal'], [22, 'ghostgalley'], [34, 'swim', 7], [42, 'cargo', 'pouch'], [48, 'ghostgalley'], [58, 'swim', 6]] }),
-  glow: voyLegSpec({ name: '해파리 바다', sign: 'glow', threat: [[0, 1], [20, 2.4], [45, 3.8], [62, 5]], fry: [[0, 20], [40, 34]],
-    groups: [['sloop', 3, 1, 0], ['pair', 2, 2, 14], ['shark', 2, 1.6, 20]],
-    beats: [[1, 'jellies', 9], [12, 'cargo', 'magnet'], [18, 'swim', 6], [22, 'jellies', 12], [36, 'galley'], [40, 'jellies', 13], [50, 'swim', 7], [56, 'galley']] }),
-  whirl: voyLegSpec({ name: '소용돌이 바다', sign: 'whirl', threat: [[0, 1.6], [20, 3.4], [45, 5], [62, 6.4]], fry: [[0, 14], [40, 24]],
-    groups: [['pair', 3, 2, 0], ['pass', 2, 3, 12], ['powder', 1, 1, 6], ['shark', 1, 1.6, 20]],
-    beats: [[2, 'whirl'], [10, 'swim', 6], [19, 'whirl'], [26, 'flagship'], [38, 'whirl'], [44, 'cargo', 'heal'], [50, 'swim', 8], [55, 'whirl']] }),
-  storm: voyLegSpec({ name: '폭풍 바다', sign: 'storm', threat: [[0, 2], [20, 3.8], [45, 5.6], [62, 7]], fry: [[0, 12], [40, 20]],
-    groups: [['pair', 3, 2, 0], ['pass', 3, 3, 10], ['powder', 0.8, 1, 6]],
-    beats: [[2, 'swim', 6], [9, 'wave'], [12, 'cargo', 'heal'], [20, 'galley'], [26, 'wave'], [32, 'galley'], [36, 'swim', 8], [43, 'wave'], [46, 'cargo', 'pouch'], [52, 'galley'], [58, 'wave']] }),
-  armada: voyLegSpec({ name: '해적 대함대', sign: 'armada', dur: 78, threat: [[0, 3], [20, 5.5], [45, 8], [66, 9.5]], fry: [[0, 12], [40, 22]],
-    groups: [['pair', 3, 2, 0], ['pass', 3, 3, 0], ['powder', 1, 1, 0], ['squad', 2, 4, 20]],
-    beats: [[1, 'rafts', 5], [8, 'galley'], [16, 'swim', 8], [22, 'galley'], [28, 'cargo', 'heal'], [34, 'flagship'], [50, 'galley'], [54, 'swim', 8], [62, 'cargo', 'bomb']] }),
+  shoal: voyLegSpec({ name: '앞바다', sign: '', dur: 66, turn: 13, threat: [[0, 0], [16, 0.6], [30, 1.6], [66, 3]], fry: [[0, 6], [6, 14], [24, 24], [66, 36]],
+    groups: [['stars', 2, 1, 15], ['shark', 2, 1, 32], ['crabs', 2, 2, 40]],
+    beats: [[0.2, 'swim', 3, 'near'], [7, 'swim', 3], [15, 'stars', 2], [18, 'swim', 4], [26, 'ring', 20], [31, 'swim', 3], [34, 'shark'], [40, 'cargo', 'heal'], [44, 'swim', 5], [52, 'ring', 28], [57, 'swim', 4]] }),
+  reef: voyLegSpec({ name: '암초 해협', sign: 'reef', turn: 10, threat: [[0, 1], [15, 2.4], [40, 4], [62, 5]], fry: [[0, 18], [20, 31], [62, 47]],
+    groups: [['crabs', 4, 2, 0], ['stars', 2, 1.5, 8], ['octos', 1.4, 2, 24], ['shark', 1, 1, 30]],
+    beats: [[1, 'swim', 4], [9, 'swim', 4], [14, 'cargo', 'pouch'], [20, 'crabs', 4], [24, 'swim', 5], [32, 'ring', 30], [37, 'swim', 5], [44, 'cargo', 'heal'], [48, 'crabs', 5], [52, 'swim', 6]] }),
+  graves: voyLegSpec({ name: '난파선 무덤', sign: 'graves', turn: 11, threat: [[0, 1], [15, 2.2], [40, 3.8], [62, 5]], fry: [[0, 16], [20, 30], [62, 43]],
+    groups: [['puffers', 3, 1.2, 0], ['hermit', 2, 3, 12], ['shark', 2, 1, 20], ['crabs', 1, 2, 26]],
+    beats: [[1, 'wreck', 5], [8, 'puffers', 5], [13, 'cargo', 'chest'], [18, 'wreck', 6], [26, 'hermit'], [30, 'swim', 4], [35, 'wreck', 7], [41, 'ring', 30], [46, 'cargo', 'heal'], [50, 'puffers', 7], [53, 'wreck', 6]] }),
+  fog: voyLegSpec({ name: '안개 바다', sign: 'fog', turn: 9, fronts: 2, threat: [[0, 1.6], [20, 3.4], [45, 5], [62, 6.4]], fry: [[0, 24], [20, 40], [62, 57]],
+    groups: [['eels', 4, 2.1, 0], ['octos', 2, 2, 12], ['stars', 1.4, 1.5, 6], ['sharks', 1.4, 2, 26]],
+    beats: [[1, 'swim', 5], [8, 'angler'], [12, 'swim', 5], [20, 'cargo', 'heal'], [24, 'ring', 40], [30, 'swim', 6], [38, 'angler'], [42, 'swim', 6], [48, 'cargo', 'pouch'], [52, 'ring', 46], [56, 'swim', 5]] }),
+  glow: voyLegSpec({ name: '해파리 바다', sign: 'glow', turn: 10, fronts: 2, threat: [[0, 1.4], [20, 3], [45, 4.6], [62, 6]], fry: [[0, 26], [20, 47], [62, 68]],
+    groups: [['octos', 2, 2, 8], ['sharks', 2, 2, 18], ['eels', 2, 2.1, 0], ['stars', 1, 1.5, 6]],
+    beats: [[0.5, 'jellies', 9], [3, 'swim', 5], [14, 'jellies', 11], [18, 'swim', 6], [23, 'cargo', 'bomb'], [28, 'ring', 46], [33, 'jellies', 12], [37, 'swim', 6], [44, 'cargo', 'heal'], [48, 'jellies', 13], [53, 'swim', 7]] }),
+  whirl: voyLegSpec({ name: '소용돌이 바다', sign: 'whirl', turn: 9, fronts: 2, threat: [[0, 2], [20, 4], [45, 5.8], [62, 7]], fry: [[0, 30], [20, 49], [62, 68]],
+    groups: [['sharks', 3, 2, 0], ['crabs', 2, 2, 8], ['eels', 2, 2.1, 12], ['hermit', 1.4, 3, 20], ['octos', 1.4, 2, 16]],
+    beats: [[1, 'whirl'], [3, 'swim', 6], [14, 'whirl'], [16, 'swim', 6], [24, 'cargo', 'heal'], [28, 'ring', 50], [33, 'whirl'], [35, 'swim', 7], [44, 'cargo', 'bomb'], [47, 'whirl'], [50, 'swim', 7], [55, 'ring', 54]] }),
+  storm: voyLegSpec({ name: '폭풍 바다', sign: 'storm', turn: 8, fronts: 2, threat: [[0, 2.4], [20, 4.6], [45, 6.6], [62, 8]], fry: [[0, 35], [20, 57], [62, 78]],
+    groups: [['eels', 3, 2.1, 0], ['sharks', 3, 2, 0], ['octos', 2, 2, 10], ['hermit', 1.6, 3, 14], ['stars', 1.2, 1.5, 6]],
+    beats: [[1, 'swim', 6], [10, 'swim', 6], [15, 'cargo', 'heal'], [22, 'ring', 56], [28, 'swim', 7], [36, 'angler'], [40, 'swim', 7], [46, 'cargo', 'pouch'], [50, 'ring', 62], [55, 'swim', 7]] }),
+  abyss: voyLegSpec({ name: '검은 바다', sign: 'abyss', dur: 72, turn: 7.5, fronts: 3, threat: [[0, 3], [20, 5.6], [45, 8], [66, 9.6]], fry: [[0, 39], [20, 65], [66, 91]],
+    groups: [['eels', 3, 2.1, 0], ['sharks', 3, 2, 0], ['hermit', 2, 3, 6], ['octos', 2, 2, 0], ['crabs', 2, 2, 0], ['stars', 1.4, 1.5, 0]],
+    beats: [[1, 'swim', 7], [6, 'angler'], [12, 'ring', 60], [18, 'swim', 7], [24, 'cargo', 'heal'], [30, 'hermit'], [33, 'swim', 8], [40, 'ring', 70], [44, 'angler'], [48, 'swim', 8], [54, 'cargo', 'bomb'], [60, 'ring', 76], [64, 'swim', 8]] }),
 });
 // 막마다의 길. 둘이 적힌 칸이 갈림길이다
 const VOYAGE_ROUTE = Object.freeze([
-  Object.freeze({ act: 1, legs: Object.freeze(['fleet', Object.freeze(['reef', 'graves'])]), boss: 'kingCrab' }),
+  Object.freeze({ act: 1, legs: Object.freeze(['shoal', Object.freeze(['reef', 'graves'])]), boss: 'kingCrab' }),
   Object.freeze({ act: 2, legs: Object.freeze([Object.freeze(['fog', 'glow']), 'whirl']), boss: 'kingOcto' }),
-  Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'armada']), boss: 'imugi' }),
+  Object.freeze({ act: 3, legs: Object.freeze([Object.freeze(['storm', 'reef']), 'abyss']), boss: 'imugi' }),
 ]);
-// 랭크의 만점(mission.computeRank): 태운 사람 · 들이받아 부순 배 · 한 번에 이어 부순 배 · 이만큼 하트를 잃으면 0점. 봇이 깬 판의 위쪽 넷에 하나쯤에 둔다(봇의 가운데는 A)
-const VOYAGE_RANK = Object.freeze({ saved: 1500, rams: 800, chain: 70, hurt: 30 });
-// 태운 사람 한 명당 엽전(meta.js). 바다에서는 과수원의 네 배쯤 되는 사람을 태운다
-const VOYAGE_PAY = 0.22;
-// 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
-// 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
-const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.7, 3.9, 1.05), voyScale(6.8, 5.7, 1.13), voyScale(9.8, 9, 1.19), voyScale(13.5, 11.6, 1.2)]);
-// 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
-const VOYAGE_LEVELS = Object.freeze((() => {
-  const steps = [20, 34, 52, 72, 94, 116, 138];
-  const out = [];
-  for (let i = 0, sum = 0; i < 60; i++) {
-    sum += steps[i] ?? 138 + 22 * (i - steps.length + 1); // v0.37 배가 늘어 빛도 절반쯤 더 뜬다: 레벨은 전처럼 오르게(전에는 112에서 14씩)
-    out.push(sum);
-  }
-  return out;
-})());
-// 시각을 따라 단단해지는 몫(뭍의 KIT_NIGHT 자리). 바다의 배는 떼의 벌레가 아니라서 따로 둔다: 고른 무기가 자라는 만큼 오른다
-const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
-const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
-const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
-//   rage = 보스가 화나기까지의 시간(VOYAGE_BOSS enrage)에 곱하는 몫. 뒤 단계일수록 빨리 화가 나고, 5단계는 처음부터 화나 있다
-//   pace = 적의 배가 달리고 쏘고 포탄이 날아오는 빠르기(단계마다). 배의 체력만 올리면 오래 두들길 뿐 위험하지 않아서, 단계는 이것으로 먼저 올린다
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.2, 1.27, 1.4, 1.22]), pace: Object.freeze([1, 1.14, 1.21, 1.27, 1.2]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), calm: 3.2 });
 
-// 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
-//   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다
-//   few = 화면에 이보다 적게 남으면 기다리지 않고 바로 부른다(빨리 치우면 빨리 온다)
-//   hull = 배의 단단함(VOYAGE_FOES units)에 곱한다
-//   fry · fryEvery · fryHp = 작은 떼의 수 · 사이 · 체력(시각을 따라 무르게: 한 번 휘두르면 떼가 쓸려 나간다)
-//   ahead = 클수록 북쪽에서 온다. 1막에는 거의 앞에서, 뒤로 갈수록 옆과 뒤에서도 치고 들어온다
-//   gunners = 한꺼번에 겨누는 쪽배의 수 · volley = 쪽배가 한 번에 쏘는 포탄의 수(큰 배는 broad만큼 더 쏜다). 달려드는 배는 포탄을 튕겨 내므로(voyage.voyParry) 빗발쳐도 뚫고 갈 길이 있다
-const VOYAGE_CROWD = Object.freeze({
-  // v0.37 배와 작은 떼를 절반쯤 더: 봇 여섯 판의 화면 안 적이 1막 뒤쪽 9~12, 2·3막 7~9(가운데값)로, 치우고 나면 두세 척뿐인 때가 잦았다
-  ships: Object.freeze([1.5, 1.85, 2]), every: Object.freeze([1, 0.7, 0.6]), twice: 3, few: 3,
-  hull: Object.freeze([1, 1.2, 1.4]),
-  fry: Object.freeze([2.1, 2.9, 3.3]), fryEvery: Object.freeze([0.45, 0.9]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
-  ahead: Object.freeze([2, 1.2, 1]), gunners: Object.freeze([3, 4, 6]), volley: Object.freeze([1, 2, 3]), broad: Object.freeze([0, 1, 2]),
+// ── 떼 ── 작은 물고기는 불빛에 홀려 등대로 몰려든다. 모자라면 한 덩이씩 채운다(과수원의 떼와 같은 생각)
+const VOYAGE_FRY = Object.freeze({
+  speed: 70, // 여기에 막의 빠르기(enemies.actSpeedScale)와 단계의 빠르기를 곱한다
+  mine: 0.2, // 이 몫은 등대 대신 나를 쫓는다
+  gather: 0.72, // 이 몫은 지금 몰려오는 쪽에서 온다(나머지는 아무 데서나)
+  spread: 0.55, // 몰려오는 쪽의 좌우 폭(라디안)
+  every: Object.freeze([0.22, 0.45]), // 덩이와 덩이 사이
+  far: 0.2, // 아직 화면 밖에 있는 물고기는 이만큼만 센다
+  orbit: Object.freeze({ share: 0.6, time: Object.freeze([2.4, 5]), pad: Object.freeze([38, 104]) }), // 이 몫은 등대 둘레를 맴돌다 달려든다(불빛에 홀려서)
+  pack: voyRows([[0, 7], [40, 12], [110, 19], [220, 28], [330, 38], [440, 48]]),
+  warn: 1.6, // 쪽이 바뀌기 이만큼 전에 물결이 먼저 인다(사건 voyFront)
+  step: Object.freeze([1, 1.06, 1.12, 1.16, 1.2]),
+  boss: Object.freeze([20, 32, 40]), // 보스와 싸우는 동안 화면에 두는 수(막마다)
+  // 사람을 태우고 등대로 돌아가면 불빛을 본 물고기가 등대 둘레에서 함께 떠오른다(과수원의 떼가 집까지 따라오는 것과 같다. swarmRule.SWARM.home): 등대에 닿는 순간 함께 터진다
+  home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]) }),
 });
+// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.5, 2.2, 2.7]), threat: Object.freeze([1, 1.1, 1.2, 1.3, 1.35]), pace: Object.freeze([1, 1.08, 1.14, 1.2, 1.24]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1, 1.1, 1.2, 1.3, 1.4]), calm: 3.2 });
 
-// ── 보스 ── 창은 멈추고 물만 흐른다. y = 창 가운데에서 위로(큰 몸이 화면 위쪽을 채운다), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
-// ram = 물에 박혀 금빛으로 빛나는 집게 · 다리 · 머리를 들이받았을 때 깎이는 몫(최대 체력에 곱한다). 안 들이받아도 이길 수 있다
+// 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
+const VOYAGE_RANK = Object.freeze({ saved: 190 });
+
+// ── 보스 ── 보스도 등대를 노린다. x · y = 등대에서 본 자리(위쪽), size = 그림 배율, touch = 닿으면 다치는 몸의 반지름
 // soak = 1초에 이 몫보다 많이 들어오는 피해는 크게 줄인다(순식간에 녹지 않게. damage.soakBoss). deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
+// 등대를 치는 공격(grip · wrap · lunge)은 힘을 모으는 동안 weak만큼(최대 체력의 몫) 맞으면 끊긴다: 끊기면 stun초 휘청인다
 const VOYAGE_BOSS = Object.freeze({
-  // v0.37 soak 0.022 · 0.019 · 0.017 → 0.019 · 0.0165 · 0.0132: 각성한 무기 앞에서 세 보스가 28 · 33 · 41초에 끝났다(봇 36판). 마지막 보스는 1분은 버텨야 마지막답다
-  kingCrab: Object.freeze({ hp: 14000, soak: 0.019, radius: 92, size: 1.72, y: -200, sway: 118, touch: 96, enter: 2.2, gap: 0.95, ram: 0.06, enrage: 46,
-    deck: Object.freeze(['slam', 'barrels', 'slam', 'sweep', 'surge', 'slam', 'dash']), deck2: Object.freeze(['dash', 'slam', 'barrels', 'sweep', 'slam', 'surge']),
-    slam: Object.freeze({ warn: 0.98, again: 0.72, r: 82, reach: 440, stuck: 1.5, lead: 0.3 }),
-    sweep: Object.freeze({ warn: 1.05, again: 0.8, half: 0.7, r: 372 }),
-    barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 50 }),
+  kingCrab: Object.freeze({ hp: 9500, soak: 0.034, radius: 92, size: 1.62, y: -312, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
+    deck: Object.freeze(['slam', 'grip', 'barrels', 'slam', 'sweep', 'grip', 'surge', 'slam', 'dash']), deck2: Object.freeze(['grip', 'slam', 'barrels', 'dash', 'grip', 'sweep', 'slam', 'surge']),
+    grip: Object.freeze({ warn: 1.7, weak: 0.045, hold: 2.6, bite: 1.6, stun: 2.4 }),
+    slam: Object.freeze({ warn: 0.98, again: 0.72, r: 78, reach: 520, stuck: 0.9, lead: 0.3 }),
+    sweep: Object.freeze({ warn: 1.05, again: 0.8, half: 0.62, r: 420 }),
+    barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 48 }),
     surge: Object.freeze({ warn: 0.85, speed: 196, step: 46, hole: 118, gap: 0.62 }),
-    dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 78, run: 0.95, back: 0.7 }) }),
-  kingOcto: Object.freeze({ hp: 160000, soak: 0.0165, radius: 96, size: 1.7, y: -204, sway: 70, touch: 98, enter: 2.2, gap: 0.85, ram: 0.03, enrage: 50,
-    deck: Object.freeze(['slap', 'pillars', 'slap', 'ink', 'slap', 'spin']), deck2: Object.freeze(['spin', 'slap', 'pillars', 'slap', 'ink', 'slap', 'pillars']),
-    slap: Object.freeze({ warn: 1.12, n: 2, len: 470, half: 27, stay: 1.7, apart: 158 }),
-    pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 47 }),
+    dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 74, run: 0.95, back: 0.7 }) }),
+  kingOcto: Object.freeze({ hp: 66000, soak: 0.028, radius: 96, size: 1.6, y: -318, sway: 64, touch: 94, enter: 2.2, gap: 0.85, enrage: 50,
+    deck: Object.freeze(['slap', 'wrap', 'pillars', 'slap', 'ink', 'wrap', 'slap', 'spin']), deck2: Object.freeze(['wrap', 'spin', 'slap', 'pillars', 'wrap', 'ink', 'slap', 'pillars']),
+    wrap: Object.freeze({ warn: 1.2, n: 3, weak: 0.016, hold: 6, bite: 0.55, stun: 2.2 }),
+    slap: Object.freeze({ warn: 1.12, n: 2, len: 520, half: 26, stay: 1.1, apart: 158 }),
+    pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 46 }),
     ink: Object.freeze({ dur: 3.4, squids: 4 }),
-    spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 128, arms: 3, len: 330, half: 23, from: 74, turn: 0.62, time: 5.2, back: 0.8 }) }),
-  imugi: Object.freeze({ hp: 300000, soak: 0.0132, radius: 84, size: 1.62, y: -206, sway: 96, touch: 86, enter: 2.6, gap: 0.8, ram: 0.045, enrage: 62,
-    deck: Object.freeze(['pass', 'spit', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['pass', 'beams', 'thunder', 'coil', 'pass', 'spit', 'surge']),
-    pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 460, len: 960, half: 54, run: 1.05, tail: 520, stun: 2.3 }),
+    spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 210, arms: 3, len: 250, half: 22, from: 0, turn: 0.62, time: 5.2, back: 0.8 }) }),
+  imugi: Object.freeze({ hp: 140000, soak: 0.0205, radius: 84, size: 1.52, y: -322, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
+    deck: Object.freeze(['lunge', 'pass', 'spit', 'lunge', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['lunge', 'pass', 'beams', 'lunge', 'thunder', 'coil', 'pass', 'spit', 'surge']),
+    lunge: Object.freeze({ warn: 1.9, again: 1.4, weak: 0.04, bite: 7, stun: 2.8 }),
+    pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 480, len: 1000, half: 52, run: 1.05, tail: 520, stun: 1 }),
     spit: Object.freeze({ warn: 0.9, gap: 0.55, waves: 3, n: 5, spread: 0.24, speed: 214 }),
-    thunder: Object.freeze({ warn: 0.95, gap: 0.62, waves: 4, n: 4, r: 50, near: 150 }),
-    coil: Object.freeze({ warn: 1.15, r0: 300, r1: 104, speed: -62, band: 62, gap: 0.62, turn: 0.5, dizzy: 1.9 }),
-    beams: Object.freeze({ warn: 1.05, half: 21, len: 960, from: 1.2, to: 0.2, time: 2.5 }),
+    thunder: Object.freeze({ warn: 0.95, gap: 0.62, waves: 4, n: 4, r: 48, near: 150 }),
+    coil: Object.freeze({ warn: 1.15, r0: 330, r1: 150, speed: -56, band: 56, gap: 0.62, turn: 0.5, dizzy: 1.4 }),
+    beams: Object.freeze({ warn: 1.05, half: 20, len: 960, from: 1.2, to: 0.2, time: 2.5 }),
     surge: Object.freeze({ warn: 0.85, speed: 216, step: 46, hole: 122, gap: 0.6 }) }),
 });
 
-// ── 물과 하늘(voyageWater.js) ── 위험은 해적선에도 똑같이 걸린다: 소용돌이 · 벼락 · 별은 배에 금을 낸다
+// ── 물과 하늘(voyageWater.js) ──
 const VOYAGE_WATER = Object.freeze({
-  // 소용돌이: 가장자리에서 pull, 가운데로 갈수록 pullIn까지 끌린다. eye 안에 들면 하트를 잃고 튕겨 나온다. 해적선은 foeEye 안에서 금이 간다
-  whirl: Object.freeze({ pull: 34, pullIn: 128, spin: 30, spinIn: 92, eye: 34, spit: 520, safe: 1.2, foe: 1.35, foeEye: 56, fryEye: 40 }),
-  // 폭풍 바다의 벼락: 하나는 내 배에, 나머지는 해적선이나 그 둘레에. 맞은 배는 금이 간다
-  storm: Object.freeze({ first: 3, gap: Object.freeze([4.2, 5.8]), n: 3, r: 50, warn: 1.05, apart: 0.14, spread: 190, hitR: 96, hit: 9 }),
-  // 돌풍: 2단계의 규칙이자 폭풍 바다의 날씨. 좌우로 번갈아 분다. ship · foe · fry = 미는 빠르기
-  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, ship: 96, foe: 46, fry: 92, boss: 0.6, reef: 0.45 }), // boss · reef = 보스와 싸울 때 · 암초 사이에서는 약하게
-  // 별똥별: 3단계의 규칙. 떨어진 자리의 배는 금이 간다
-  star: Object.freeze({ first: 12, gap: Object.freeze([6.5, 9.5]), warn: 1.4, r: 58, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 104, hit: 9, light: 2 }),
+  // 소용돌이: 떠 있는 사람과 적을 빨아들인다. 내 배는 끌려가지 않지만 한가운데(eye)에 들면 다친다
+  whirl: Object.freeze({ r: 170, pull: 30, pullIn: 96, spin: 34, spinIn: 100, eye: 38, foe: 1.1, person: 0.5, kill: 30 }),
+  storm: Object.freeze({ first: 3, gap: Object.freeze([4.2, 5.8]), n: 3, r: 50, warn: 1.05, apart: 0.14, spread: 190, hitR: 92, hit: 1.6 }),
+  // 돌풍: 2단계의 규칙이자 폭풍 바다의 날씨. 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(foe) 등대 불빛이 가늘어진다(beam)
+  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, foe: 1.45, beam: 0.7 }),
+  // 별똥별: 3단계의 규칙. 떨어진 자리의 적도 다친다
+  star: Object.freeze({ first: 12, gap: Object.freeze([6.5, 9.5]), warn: 1.4, r: 56, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 100, hit: 1.6, light: 2 }),
+  dim: Object.freeze({ leak: 0.055, beam: 0.85 }), // 깜깜한 밤: 등대 체력이 조금씩 샌다
 });
 
-// ── 배에 다는 장비 ── 배가 커질 때마다, 막 보스를 잡을 때마다 셋 가운데 하나를 고른다. 규칙은 voyageParts.js, 이름과 글은 embers.js SHIP_PARTS
-// 단 것은 배의 모습에 그대로 보인다(render/voyageShipArt.js vsFit). hit = 벌레 한 마리의 체력을 1로 셈
+// ── 거북에 다는 장비 ── 거북이 자랄 때마다, 막 보스를 잡을 때마다 셋 가운데 하나를 고른다. 규칙은 voyageParts.js, 이름과 글은 embers.js SHIP_PARTS
+// 단 것은 거북의 모습에 그대로 보인다(render/turtleArt.js). hit = 깨무는 벌레 한 마리의 체력을 1로 셈
 const SHIP_GEAR = Object.freeze({
-  cannon: Object.freeze({ every: 3.4, first: 0.8, reach: 520, speed: 560, r: 19, life: 1.3, hit: 6.5, boss: 1.5, splash: 60 }), // 천자총통: 꿰뚫는 큰 포탄
-  rockets: Object.freeze({ every: 5, first: 1.2, n: 12, gap: 0.05, speed: 410, turn: 6.5, life: 2.4, r: 44, hit: 0.85, boss: 1.6 }), // 신기전: 적을 찾아가는 로켓 화살
-  thorns: Object.freeze({ every: 8, hit: 0.72 }), // 철갑 가시: 멀쩡한 배를 들이받아도 다치지 않는다(그 배는 체력의 hit만큼 깎인다)
-  dragon: Object.freeze({ reach: 190, half: 0.44, tick: 0.2, hit: 0.5, boss: 1.1 }), // 용머리: 뱃머리 앞의 부채꼴이 탄다
-  harpoon: Object.freeze({ every: 4.2, first: 1, reach: 340, pull: 0.6, near: 86, hit: 0.75, big: 0.3 }), // 작살: 배 하나를 끌어온다
-  drum: Object.freeze({ time: 4, base: 0.22, per: 0.09, max: 0.75 }), // 전투북: 배를 부술 때마다 모든 무기가 빨라진다
-  bombs: Object.freeze({ n: 3, r: 84, hit: 4.5, out: Object.freeze([70, 150]), reach: 260, fuse: 0.55 }), // 비격진천뢰
-  plates: Object.freeze({ hearts: 2, every: 2.6, reach: 26 }), // 방패판: 하트 둘, 날아오는 포탄을 한 발씩 막는다
-  sails: Object.freeze({ speed: 1.2, reach: 1.45 }), // 쌍돛
+  cannon: Object.freeze({ every: 3, first: 0.8, reach: 520, speed: 560, r: 18, life: 1.2, hit: 1.1, boss: 1.6 }), // 천자총통: 가장 큰 적을 꿰뚫는 포탄
+  rockets: Object.freeze({ every: 5, first: 1.2, n: 12, gap: 0.05, speed: 410, turn: 6.5, life: 2.4, r: 46, hit: 0.24, boss: 1.6 }), // 신기전: 적을 찾아가는 로켓 화살
+  thorns: Object.freeze({ every: 1.3, hit: 0.5, reach: 34 }), // 철갑 가시: 등딱지에 붙은 적을 찌른다
+  dragon: Object.freeze({ reach: 215, half: 0.42, tick: 0.2, hit: 0.13, boss: 1.2, turn: 3.2 }), // 용머리: 거북이 가까운 적에게 불을 뿜는다
+  net: Object.freeze({ reach: 105, slots: 4 }), // 구명줄: 떠 있는 사람이 멀리서도 줄에 붙고, 네 명 더 데려온다
+  drum: Object.freeze({ time: 7, rate: 0.45 }), // 북: 사람을 올리면 모든 무기가 빨라진다
+  bombs: Object.freeze({ n: 7, r: 88, hit: 1.1, out: Object.freeze([150, 300]), reach: 460, fuse: 0.6 }), // 비격진천뢰: 등대가 터질 때 사방으로 날아간다
+  plates: Object.freeze({ hp: 25, guard: 0.35 }), // 방패판: 등대 체력이 늘고 덜 깎인다
+  sails: Object.freeze({ speed: 1.18, hearts: 1 }), // 쌍돛: 내 배가 빨라지고 하트가 는다
+  mirror: Object.freeze({ reach: 0.72, burn: 0.75 }), // 뒷거울: 반대쪽에도 불빛이 나간다
+  lens: Object.freeze({ half: 1.55, burn: 1.15 }), // 큰 유리: 불빛이 훨씬 굵어진다
 });
 
 // ── src/core/config.js ──
@@ -516,12 +499,12 @@ const SHIP_GEAR = Object.freeze({
 // 밸런스 봇·사람 테스트 결과로 이 파일만 고쳐 조정한다.
 // v0.21: 새 이름 있는 주민(모루)의 글은 작가 파일 GROWTH_COPY에서 읽는다(growthCopy.js는 아무것도 import하지 않아 순환이 없다).
 
-// v0.35 갯마을 항해의 숫자표(그 파일은 아무것도 import하지 않는다)
+// 갯마을의 숫자표(그 파일은 아무것도 import하지 않는다)
 
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.37.0';
+const GAME_VERSION = '0.38.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -705,7 +688,7 @@ const ENEMIES = Object.freeze({
   // 갯마을 바다의 1막 · 2막 보스. 여기 값은 처치 셈과 도감이 읽는 바탕이고, 바다에서의 체력과 싸움은 voyageTable.js VOYAGE_BOSS가 정한다
   kingCrab: { hp: 1900, speed: 70, radius: 56 },
   kingOcto: { hp: 5600, speed: 46, radius: 60 },
-  ...VOYAGE_ENEMIES, // v0.35 갯마을 바다의 배와 상어(수치 voyageTable.js, 움직임 voyageFoes.js)
+  ...VOYAGE_ENEMIES, // 갯마을 바다의 적(수치 voyageTable.js, 움직임 voyageFoes.js)
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
@@ -1185,7 +1168,7 @@ const ONBOARDING = Object.freeze({
 });
 
 
-// ── v0.35 갯마을 항해의 진행표 ── 구간과 보스가 오는 때는 voyageRoute.js가 정한다. 여기서는 몹 체력 곡선과, 화면 위 막대가 막의 길이를 짐작하는 명목 시각만 읽는다
+// ── 갯마을의 진행표 ── 구간과 보스가 오는 때는 voyageRoute.js가 정한다. 여기서는 몹 체력 곡선과, 화면 위 막대가 막의 길이를 짐작하는 명목 시각만 읽는다
 const SHORE_TIMELINE = Object.freeze({ ...TIMELINE, bossWarning: 525, bossArrive: 535 });
 const SHORE_BEATS = Object.freeze({ midbosses: Object.freeze([Object.freeze({ kind: 'kingCrab', at: 178 }), Object.freeze({ kind: 'kingOcto', at: 372 })]) });
 const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, boss: ['kingCrab', 'kingOcto', 'imugi'][i] })));
@@ -1202,12 +1185,12 @@ const NIGHTS = Object.freeze({
     // v0.31 손주 넷이 숨은 자리: 큰길 넷의 끝이 아니라 네 모퉁이 가까운 쪽(먼 끝 넷을 45초에 돌 수는 없다)
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
-  // v0.35 갯마을은 등대를 오가지 않는다: 배를 몰아 북쪽 바다로 나아가며 해적선과 싸운다(voyage*.js, 수치 voyageTable.js, 설계 docs/design/afterlight-v035-voyage.md).
-  // 진행표(timeline)에서는 몹 체력 곡선만 읽는다. 구간과 보스는 voyageRoute.js가 정한다
+  // v0.38 갯마을: 돌거북이 과수원의 그 등대를 업고 밤바다를 건넌다. 나는 작은 배로 그 둘레를 돌며 등대를 지킨다(voyage*.js, 수치 voyageTable.js, 설계 docs/design/afterlight-v038-turtle.md).
+  // 좌표는 거북과 함께 간다: 등대는 언제나 home에 서 있고 바다가 흘러온다. 진행표(timeline)에서는 몹 체력 곡선만 읽는다. 구간과 보스는 voyageRoute.js가 정한다
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
-    world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
+    world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: VOYAGE.home, ruins: Object.freeze([]) }),
     zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
-    scale: VOYAGE_SCALE, grow: VOYAGE_GROW, levels: VOYAGE_LEVELS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }) }),
+    playerStart: Object.freeze({ x: VOYAGE.home.x + VOYAGE.rest.x, y: VOYAGE.home.y + VOYAGE.rest.y }) }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.
@@ -2021,12 +2004,9 @@ function emberBlock(state) {
   embers.guard.at = state.t + spec.every;
   return true;
 }
-// v0.36 바다는 화면이 0.86배로 멀어지고 배가 벌레보다 크다. 무기를 뭍의 크기 그대로 두면 작아 보이고 배 한 척을 스치기만 한다
-const EB_SEA_SIZE = 1.2;
 function emberMult(state, key) {
   const on = state.embers && state.embers.on;
-  let mult = state.voyage && key === 'damage' ? state.voyage.arms : 1; // v0.35 바다의 배는 단단하고 띄엄띄엄 온다: 고른 무기가 함포에 묻히지 않게
-  if (state.voyage && key === 'area') mult = EB_SEA_SIZE;
+  let mult = 1;
   if (!on) return mult;
   if (key === 'damage') {
     if (on.crowd) mult *= 1 + Math.min(on.crowd.max, on.crowd.per * ebPeople(state.line));
@@ -2036,7 +2016,7 @@ function emberMult(state, key) {
     if (on.solo && !state.line.length) mult *= on.solo.speed;
     if (on.surf && state.embers.surf) mult *= 1 + on.surf.speed * state.embers.surf.k;
   } else if (key === 'cooldown') {
-    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // v0.35 전투북: 배를 부순 뒤 잠깐
+    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // 전투북: 등대가 터진 뒤 잠깐
   } else if (key === 'mote') {
     if (on.greed) mult *= on.greed.light;
   } else if (key === 'crowdRate') {
@@ -2355,32 +2335,6 @@ const EVO_AWAKE = Object.freeze({
   scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
 });
 
-// v0.36 갯마을 바다의 배는 벌레보다 크고, 띄엄띄엄 있고, 나에게서 150~235만큼 떨어져 돈다. 뭍에서 떼를 쓸던 모양 그대로면 닿지 않거나 한 척만 스친다
-// (배 상대로 잰 초당 피해: 빛의 창 3,225 · 성좌 1,014 · 화산 571 · 오로라 556 · 대장군 182 · 거신 7).
-// EVO_SEA = 진화한 무기의 모양에 곱하는 몫 · SEA_ARMS = 한 방에 곱하는 몫 [진화하기 전, 진화한 뒤]. 크기는 모든 무기가 함께 커진다(emberMult.js)
-const EVO_SEA = Object.freeze({
-  swatter: Object.freeze({ look: 1.4 }), coil: Object.freeze({ look: 1.5, leash: 1.4, speed: 1.15 }), spray: Object.freeze({ look: 1.3 }),
-  top: Object.freeze({ look: 1.4, speed: 1.7, pull: 1.15 }), boomerang: Object.freeze({ look: 1.25 }), hoop: Object.freeze({ max: 1.15, thrust: 1.3 }),
-  flail: Object.freeze({ look: 1.7 }), gong: Object.freeze({ clawLook: 1.3 }), bubble: Object.freeze({ look: 1.4 }), landmine: Object.freeze({ every: 0.72 }),
-  firefly: Object.freeze({ look: 1.2 }), orbit: Object.freeze({ far: 1.3 }), meteor: Object.freeze({ look: 1.4 }), split: Object.freeze({ look: 1.2 }),
-  scatter: Object.freeze({ look: 1.4, r: 1.2, rayLen: 1.25, rayHalf: 1.4 }), pong: Object.freeze({ far: 1.35, speed: 1.5, r: 1.2, boom: 1.25 }), twin: Object.freeze({ look: 1.5, r: 1.2 }),
-  silk: Object.freeze({ every: 0.8 }), kite: Object.freeze({ look: 1.3 }), anvil: Object.freeze({ look: 1.6 }), cart: Object.freeze({ look: 1.4, speed: 1.3 }),
-});
-// 진화하기 전의 무기도 같다: 뭍의 크기 그대로면 수호진 · 포효 · 위성 · 대검 · 철퇴 · 운석이 배에 닿는 시간이 열에 한두 번뿐이라 첫 카드로 고른 무기가 노는 것처럼 보였다
-const TOOL_SEA = Object.freeze({
-  swatter: Object.freeze({ radius: 1.3 }), coil: Object.freeze({ radius: 1.3 }), spray: Object.freeze({ look: 1.3, range: 1.2 }), top: Object.freeze({ r: 1.2, speed: 1.1, halfW: 1.3, halfH: 1.3 }),
-  boomerang: Object.freeze({ far: 1.15, r: 1.25, look: 1.2, speed: 1.35 }), hoop: Object.freeze({ r: 1.3, speed: 1.4 }), flail: Object.freeze({ len: 1.3 }),
-  gong: Object.freeze({ radius: 1.25 }), bubble: Object.freeze({ speed: 1.8, turn: 1.7, pop: 1.3 }), orbit: Object.freeze({ radius: 1.4, hitR: 1.4 }), meteor: Object.freeze({ range: 1.5, radius: 1.3 }),
-  scatter: Object.freeze({ look: 1.3, range: 1.4 }), twin: Object.freeze({ range: 1.3 }), kite: Object.freeze({ len: 1.5, speed: 1.25, r: 1.2 }),
-});
-const SEA_THROW = 390; // 지뢰와 화산은 걷는 길에 놓지 않고 이 안의 배가 갈 자리로 던진다
-const SEA_ARMS = Object.freeze({
-  coil: Object.freeze([1.1, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1.2, 1.1]), boomerang: Object.freeze([1.3, 1]), flail: Object.freeze([0.95, 1.2]), gong: Object.freeze([0.95, 1]), landmine: Object.freeze([0.6, 1]),
-  bubble: Object.freeze([1.5, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.1, 1.2]), meteor: Object.freeze([1.05, 1.1]), scatter: Object.freeze([1, 1.6]),
-  pong: Object.freeze([1, 1.4]), twin: Object.freeze([1, 1.1]), silk: Object.freeze([0.55, 1]), kite: Object.freeze([1, 1.15]),
-  turret: Object.freeze([1, 1.6]), totem: Object.freeze([0.85, 1.5]), scarecrow: Object.freeze([1.3, 1.5]), anvil: Object.freeze([1.4, 1.6]), cart: Object.freeze([1.1, 1.6]),
-});
-
 // v0.33 속성마다 진화한 무기가 움직이는 법도 달라진다: 번개 = 더 자주(every, 늘 돌아다니는 것은 fast), 얼음 = 더 크게(size), 독 = 더 오래(time), 바람 = 더 멀리 · 빠르게(reach).
 // 화염 · 폭발은 때린 자리에 남는 것이 크다. EVO_MOLD = 무기마다 어느 수치가 그 넷에 드나(같은 낱말이라도 무기마다 뜻이 다르다: 기차의 gap은 칸 사이 거리다)
 const EL_MOLD = Object.freeze({
@@ -2418,28 +2372,13 @@ const evoMolded = new Map();
 function evoSpec(state, id) {
   const el = fusedEl(state, id);
   const awake = isAwake(state, id);
-  const sea = (state.voyage && EVO_SEA[id]) || null;
-  if (!el || (!awake && !sea && (!EVO_MOLD[id] || !Object.keys(EL_MOLD[el]).length))) return EVO_SPEC[id];
-  const key = `${id}|${el}|${awake ? 1 : 0}${sea ? 'sea' : ''}`;
+  if (!el || (!awake && (!EVO_MOLD[id] || !Object.keys(EL_MOLD[el]).length))) return EVO_SPEC[id];
+  const key = `${id}|${el}|${awake ? 1 : 0}`;
   let spec = evoMolded.get(key);
   if (!spec) {
     spec = { ...EVO_SPEC[id], ...(awake ? EVO_AWAKE[id] : null) };
     if (EVO_MOLD[id]) for (const [kind, k] of Object.entries(EL_MOLD[el])) for (const field of EVO_MOLD[id][kind] || []) spec[field] *= k;
-    if (sea) for (const [field, k] of Object.entries(sea)) spec[field] *= k;
     evoMolded.set(key, Object.freeze(spec));
-  }
-  return spec;
-}
-// 진화하기 전 무기의 수치. 바다에서는 TOOL_SEA만큼 모양이 다르다. base = 옛 weapons.js가 맡는 위성 · 운석의 표(config.js PIO_WEAPONS)
-const toolMolded = new Map();
-function toolSpec(state, id, base = TOOL_SPEC[id]) {
-  const sea = state.voyage && TOOL_SEA[id];
-  if (!sea) return base;
-  let spec = toolMolded.get(base);
-  if (!spec) {
-    spec = { ...base };
-    for (const [field, k] of Object.entries(sea)) spec[field] = Array.isArray(spec[field]) ? spec[field].map(v => v * k) : spec[field] * k;
-    toolMolded.set(base, Object.freeze(spec)); // 바탕 표마다(위성 · 운석은 옛 판의 표와 줍는 판의 표가 다르다)
   }
   return spec;
 }
@@ -2576,7 +2515,7 @@ const KIT_NIGHT = Object.freeze({
   // 단계(1~5)마다 곱하는 몫. 떼의 벌레는 STAGE_STEPS의 체력 배율 대신 이것만 받는다: 세 배로 단단해지면 3단계부터 진화한 무기를 맞고도 절반 넘게 서 있었다
   // (멀쩡한 벌레가 한 방에 죽은 몫: 1 · 2단계 85%, 3단계 43%, 4단계 30%). 어려워지는 몫은 피할 것이 있는 센 적이 더 자주 와서 맡는다
   step: Object.freeze({ mothHp: Object.freeze([1, 1.45, 1.8, 1.9, 2.1]), guests: Object.freeze([1, 1, 1.2, 1.3, 1.3]) }),
-  // 마을마다 한 번 더 곱하는 몫({ mothRate, guests, mote }). 갯마을의 바다는 제 표만 쓴다(voyageTable.js VOYAGE_GROW)
+  // 마을마다 한 번 더 곱하는 몫({ mothRate, guests, mote }).
   village: Object.freeze({}),
 });
 const kitVillage = (state, key) => (state.draft && KIT_NIGHT.village[state.night?.id]?.[key]) || 1;
@@ -2750,8 +2689,7 @@ function fuseExtra(state, weaponId, key, fallback) {
 // 무기 한 방 배율(items.weaponPower가 곱한다)
 function draftPower(state, weaponId) {
   const sign = KIT_SIGN[weaponId];
-  const sea = (state.voyage && SEA_ARMS[weaponId]) || null;
-  const tune = (KIT_TUNE[weaponId] || 1) * (sign ? sign[Math.max(1, Math.min(5, state.cards.owned[weaponId] || 1)) - 1] : 1) * (sea ? sea[fusedEl(state, weaponId) ? 1 : 0] : 1);
+  const tune = (KIT_TUNE[weaponId] || 1) * (sign ? sign[Math.max(1, Math.min(5, state.cards.owned[weaponId] || 1)) - 1] : 1);
   if (!fusedEl(state, weaponId)) return tune;
   const form = FUSE_SPEC.pairPower[weaponId] && FUSE_SPEC.pairPower[weaponId][fusedEl(state, weaponId)];
   const rise = (isAwake(state, weaponId) && EVO_AWAKE[weaponId].power) || 1;
@@ -3398,9 +3336,58 @@ function swarmPath(state, moth, dt) {
 // 장날의 나방은 고리로 가는 길이라 떼로 세지 않는다
 const swarmCounts = moth => moth.kind === 'moth' && !moth.dead && !moth.elite && !moth.goal && !moth.scripted && !moth.practice;
 
+// ── src/core/voyageHull.js ──
+// v0.38 돌거북의 몸(갯마을). 등딱지는 납작한 타원이고 가운데에 등대가 서 있다: 배는 들어가지 못하고, 바다의 적은 여기에 올라붙는다.
+// 읽기만 하는 셈이다. beacon.js · run.js · enemies.js가 함께 읽으므로 다른 규칙 파일을 읽지 않는다(swarmRule.js도 잎이다).
+
+
+
+const SHELL_X = SEA_HOME.x;
+const SHELL_Y = SEA_HOME.y + SEA_SHELL.dy;
+
+// 등딱지 가장자리의 한 자리(a = 가운데에서 본 각도, out = 가장자리에서 바깥으로)
+function shellPoint(out, a, pad = 0) {
+  out.x = SHELL_X + Math.cos(a) * (SEA_SHELL.rx + pad);
+  out.y = SHELL_Y + Math.sin(a) * (SEA_SHELL.ry + pad);
+  return out;
+}
+// 가운데에서 본 각도(타원을 둥글게 펴서 잰다)
+const shellAngle = (x, y) => Math.atan2((y - SHELL_Y) / SEA_SHELL.ry, (x - SHELL_X) / SEA_SHELL.rx);
+// 가장자리까지 남은 거리(0보다 작으면 안에 들었다). 타원이라 어림값이지만 판정에는 넉넉하다
+function shellGap(x, y) {
+  const dx = x - SHELL_X;
+  const dy = y - SHELL_Y;
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-6) return -SEA_SHELL.ry;
+  const k = Math.hypot(dx / SEA_SHELL.rx, dy / SEA_SHELL.ry);
+  return d - d / k;
+}
+// (x, y)를 등딱지 밖으로 pad만큼 떨어지게 옮긴다. 옮겼으면 true
+function shellPush(at, pad) {
+  const rx = SEA_SHELL.rx + pad;
+  const ry = SEA_SHELL.ry + pad;
+  const dx = at.x - SHELL_X;
+  const dy = at.y - SHELL_Y;
+  const k = Math.hypot(dx / rx, dy / ry);
+  if (k >= 1) return false;
+  if (k < 1e-6) {
+    at.y = SHELL_Y + ry;
+    return true;
+  }
+  at.x = SHELL_X + dx / k;
+  at.y = SHELL_Y + dy / k;
+  return true;
+}
+// 거북이 자란 만큼 · 방패판을 단 만큼 등대가 튼튼하다(beacon.beaconMax가 읽는다)
+const voyShellHp = state => VOYAGE.hp + VOYAGE_STAGES[state.voyage.stage].hp + (state.voyage.parts.plates ? SHIP_GEAR.plates.hp : 0);
+// 대폭발에 드는 적의 수(run.goldThresholds가 읽는다)
+const voyGoldK = state => Math.round(swarmAt(VOYAGE.goldK, state.t));
+
 // ── src/core/run.js ──
 // 한 판(밤)의 상태 생성과 공용 도우미. 시뮬레이션은 성능을 위해 상태를 직접 바꾸고(mutable),
 // 화면·소리·UI는 state.events에 쌓인 사건만 읽어 반응한다(계약: docs/design/afterlight-v011-engine.md).
+
+
 
 
 
@@ -3670,7 +3657,7 @@ function lineWeight(state) {
 function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
   // 밤마다 적 문턱이 다를 수 있다.
-  return { n: GOLD.n, k: swarmGoldK(state, state.night.goldK ?? GOLD.k) };
+  return { n: GOLD.n, k: state.voyage ? voyGoldK(state) : swarmGoldK(state, state.night.goldK ?? GOLD.k) };
 }
 
 function eventActive(state, id) {
@@ -3678,7 +3665,7 @@ function eventActive(state, id) {
 }
 
 function lineMax(state) {
-  return 12 + state.cards.owned.longLine * 4;
+  return 12 + state.cards.owned.longLine * 4 + (state.voyage && state.voyage.parts.net ? SHIP_GEAR.net.slots : 0);
 }
 
 function lanternRadius(state) {
@@ -3686,7 +3673,7 @@ function lanternRadius(state) {
 }
 
 function lighthouseRadius(state) {
-  return [90, 140, 180][state.cards.owned.wideLight];
+  return (state.voyage ? [VOYAGE.dock, VOYAGE.dock + 30, VOYAGE.dock + 56] : [90, 140, 180])[state.cards.owned.wideLight];
 }
 
 function lighthouseRecharge(state) {
@@ -3718,7 +3705,6 @@ function overdriveOn(state) {
 // 첫 판(튜토리얼)은 첫 문턱만 낮은 FIRST_NIGHT_LIGHT_LEVELS(첫 맡기기에서 첫 카드 창, 온보딩 그대로).
 function levelThresholds(state) {
   if (state.experiment === 'thread' || state.experiment === 'graze') return LEVEL_THRESHOLDS;
-  if (state.night.levels) return state.night.levels; // v0.35 갯마을의 바다는 제 문턱을 쓴다
   if (state.draft) return state.firstNight ? KIT_FIRST_LIGHT_LEVELS : KIT_LIGHT_LEVELS; // v0.28 상한 없는 완만한 곡선
   return state.firstNight ? FIRST_NIGHT_LIGHT_LEVELS : LIGHT_LEVELS;
 }
@@ -3730,7 +3716,7 @@ function addLight(state, amount, source, n = 0) {
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
   if (source === 'mote') amount *= emberMult(state, 'mote') * kitVillage(state, 'mote'); // v0.27 욕심쟁이 등불 · v0.36 벌레가 더 많은 마을
-  if (state.voyage) amount *= state.voyage.lightK; // v0.35 바다에는 빛이 훨씬 많이 뜬다: 레벨은 다른 마을과 비슷하게 오르도록 나눈다
+  if (state.voyage) amount *= state.voyage.lightK; // 갯마을의 레벨이 과수원과 비슷하게 오르도록 맞춘다(voyageTable.js VOYAGE.light)
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });
@@ -3788,18 +3774,20 @@ const EMBER_LIST = Object.freeze([
   ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
   ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
 ]);
-// v0.35 배에 다는 장비(갯마을 항해): 배가 커질 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 불씨 능력의 것을 함께 쓴다.
+// v0.38 거북에 다는 장비(갯마을): 거북이 자랄 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 보스 능력의 것을 함께 쓴다.
 // 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
 const SHIP_PARTS = Object.freeze([
-  ebDef('cannon', '천자총통', '거대한 포탄이 배를 꿰뚫고 날아갑니다', '3.4초마다 한 발 쏩니다'),
+  ebDef('cannon', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
   ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
-  ebDef('thorns', '철갑 가시', '멀쩡한 배를 들이받아도 다치지 않습니다', '8초마다 한 번, 부딪친 배가 크게 부서집니다'),
-  ebDef('dragon', '용머리', '뱃머리에서 불을 뿜습니다', '앞에 있는 적이 계속 탑니다'),
-  ebDef('harpoon', '작살', '해적선을 끌어와 부서지기 직전으로 만듭니다', '4초마다 던집니다'),
-  ebDef('drum', '전투북', '배를 부수면 4초 동안 모든 무기가 빨라집니다', '이어서 부술수록 더 빨라집니다'),
-  ebDef('bombs', '비격진천뢰', '배를 부수면 폭탄 3개가 튀어 나가 터집니다', ''),
-  ebDef('plates', '방패판', '최대 하트 +2, 날아오는 포탄을 막습니다', '2.6초마다 한 발씩 막습니다'),
-  ebDef('sails', '쌍돛', '배가 20% 빨라집니다', '더 멀리 있는 배도 들이받습니다'),
+  ebDef('thorns', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
+  ebDef('dragon', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
+  ebDef('mirror', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
+  ebDef('lens', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
+  ebDef('net', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
+  ebDef('drum', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
+  ebDef('bombs', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
+  ebDef('plates', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
+  ebDef('sails', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
 ]);
 const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
@@ -3869,7 +3857,7 @@ function drawEmbers(state, exclude = null) {
   return out;
 }
 
-// 배에 달 장비 셋(v0.35): 이번 판에 아직 안 보인 것을 먼저 보여 준다
+// 거북에 달 장비 셋: 이번 판에 아직 안 보인 것을 먼저 보여 준다
 function ebDrawParts(state, owned, exclude) {
   const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
   const left = SHIP_PARTS.filter(item => !owned.has(item.id));
@@ -3898,13 +3886,13 @@ function gainPower(state, id) {
 // HUD · 가방 · 요약이 읽는 목록
 function embersHud(state) {
   const embers = state.embers;
-  const title = state.voyage ? '배 장비' : '보스 능력';
+  const title = state.voyage ? '거북 장비' : '보스 능력';
   if (!embers) return { got: 0, title, powers: [] };
   return { got: embers.got, title, powers: embers.powers.map(id => ({ id, name: EMBER_BY_ID[id].name, line: EMBER_BY_ID[id].line, tip: EMBER_BY_ID[id].tip })) };
 }
 function embersSummary(state) {
   const embers = state.embers;
-  return embers && embers.open ? { got: embers.got, title: state.voyage ? '배 장비' : '보스 능력', powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
+  return embers && embers.open ? { got: embers.got, title: state.voyage ? '거북 장비' : '보스 능력', powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
 }
 
 // ── src/core/spatial.js ──
@@ -4033,7 +4021,6 @@ function polygonCentroid(points) {
 // state.meta가 없으면(옛 판·실험 판·기존 테스트) 모든 무기가 열리고 곱은 1이다. 그때 이 모듈의 도우미는 상태를 바꾸지 않고 난수도 쓰지 않는다
 // (옛 판 재현이 한 틱도 어긋나지 않게).
 // 이 모듈은 config·items·run·growthCopy만 읽는다(loot·lighthouse·player·sim이 이 모듈을 읽으므로 순환을 막는다).
-
 
 
 
@@ -4281,7 +4268,6 @@ function metaSummary(state) {
     difficulty: state.difficulty,
     step: state.step, // 빠뜨리면 2~4단계 엽전이 1단계와 같아진다(v0.27 개발 중 실제로 그랬다)
     embers: state.embers,
-    voyage: Boolean(state.voyage), // 빠뜨리면 바다에서 태운 사람이 한 명 한 닢으로 세어진다
   });
   return out;
 }
@@ -4304,7 +4290,7 @@ function shardsFor(summary) {
   // 옛 요약(중간 보스 수가 없다)은 중간 보스 처치 시각이 있으면 1마리로 센다
   const midbosses = s.midbossKills != null ? count(s.midbossKills) : s.midbossDefeatedAt != null ? 1 : 0;
   const sealCash = count(s.sealCash);
-  add('villagers', banked, Math.floor(banked * spec.perVillager * (s.voyage ? VOYAGE_PAY : 1))); // v0.35 항해는 태우는 사람이 네 배쯤이다
+  add('villagers', banked, Math.floor(banked * spec.perVillager));
   add('time', time, Math.floor(time / spec.perSeconds));
   add('kills', kills, Math.floor(kills / spec.perKills));
   add('midboss', midbosses, midbosses * spec.midboss);
@@ -4604,7 +4590,11 @@ function webSlowAt(state, x, y) {
 
 
 
+
 const TRAIL_STEP = 3;
+// 갯마을에서는 사람이 함지박을 타고 줄에 매달린다: 배 꽁무니에서 시작해 함지박 폭만큼 띄운다
+const lineGap = state => (state.voyage ? VOYAGE.tow.gap : LINE.spacing);
+const lineHead = state => (state.voyage ? VOYAGE.tow.head : LINE.spacing);
 
 function recordTrail(state) {
   const { player, trail } = state;
@@ -4612,19 +4602,19 @@ function recordTrail(state) {
   if (dist2(last.x, last.y, player.x, player.y) >= TRAIL_STEP * TRAIL_STEP) {
     trail.push({ x: player.x, y: player.y });
     // 필요한 길이(최대 행렬 × 간격)보다 넉넉히 남기고 오래된 점을 버린다.
-    const keep = Math.ceil(((lineMax(state) + 2) * LINE.spacing + 60) / TRAIL_STEP);
+    const keep = Math.ceil((lineHead(state) + (lineMax(state) + 1) * lineGap(state) + 60) / TRAIL_STEP);
     if (trail.length > keep) trail.splice(0, trail.length - keep);
   }
 }
 
 // 머리(피오)부터 길을 거슬러 각 주민 자리(slot)를 한 번에 계산한다.
-function lineSlots(state, count, spacing = LINE.spacing) {
+function lineSlots(state, count, spacing = lineGap(state)) {
   const slots = [];
   const { player, trail } = state;
   let prevX = player.x;
   let prevY = player.y;
   let walked = 0;
-  let target = spacing;
+  let target = state.voyage ? VOYAGE.tow.head : spacing;
   let index = trail.length - 1;
   while (slots.length < count) {
     if (index < 0) {
@@ -4793,6 +4783,7 @@ function dropFrom(state, index, cause) {
     villager.timer = time;
     villager.timerMax = time;
     villager.joining = false;
+    if (state.voyage) villager.afloat = true; // 갯마을: 물에 떠서 흘러간다(voyageWater.js)
     villager.netUntil = net ? state.t + EVOLVE.net.rejoinAfter : undefined;
     // 넘어지듯 바깥으로 조금 밀려난다.
     const angle = state.rng.range(0, Math.PI * 2);
@@ -4831,7 +4822,8 @@ function updateLost(state, dt) {
         else villager.timer = Math.max(villager.timer, 0);
         continue;
       }
-      if (villager.timer <= 0 && villager.netUntil === undefined) {
+      if (villager.timer <= 0 && villager.afloat) villager.status = 'lost'; // 바다에는 숨을 덤불이 없다: 그대로 떠 있다
+      else if (villager.timer <= 0 && villager.netUntil === undefined) {
         // 시간이 지나면 피오에게서 먼 쪽 근처 덤불로 걸어가 다시 웅크린다.
         const away = Math.atan2(villager.y - state.player.y, villager.x - state.player.x) + state.rng.range(-0.6, 0.6);
         villager.status = 'hiding';
@@ -5297,7 +5289,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 때린 것(한 방)과 스치는 것(불 · 안개 · 장판처럼 조금씩 계속 들어가는 피해)을 가른다.
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
-const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine']);
+const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine', 'beam']);
 const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
@@ -5339,7 +5331,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
 // v0.28 주워 쓰는 판은 상한이 더 낮다(kit.KIT_SOAK). loose = 기절처럼 더 받는 때의 배율
 function soakBoss(state, b, amount, loose = 1) {
   const spec = state.draft ? KIT_SOAK : BOSS_SOAK;
-  const cap = b.maxHp * (b.soakCap || spec.perSec) * loose; // soakCap = v0.35 바다의 보스(voyageTable.js)
+  const cap = b.maxHp * (b.soakCap || spec.perSec) * loose; // soakCap = 바다의 보스(voyageTable.js)
   b.soak = Math.max(0, (b.soak || 0) - cap * (state.t - (b.soakAt ?? state.t)));
   b.soakAt = state.t;
   const full = Math.min(amount, Math.max(0, cap * spec.burst - b.soak));
@@ -5364,7 +5356,6 @@ function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, knockback 
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
   if (enemy.shell && enemy.shell.on && cause !== 'burst') amount *= shellHit(state, enemy);
   if (enemy.midboss && cause !== 'burst' && state.night.acts) amount = soakBoss(state, enemy, amount);
-  if (enemy.hull) amount = Math.min(amount, Math.max(0, enemy.hp - enemy.hull)); // v0.35 해적선: 탄으로는 금이 갈 만큼까지만 깎인다. 부수는 것은 뱃머리(voyage.js)
   enemy.hp -= amount;
   const tick = markHit(state, enemy, amount, cause, dirX, dirY);
   if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);
@@ -5388,7 +5379,7 @@ function killEnemy(state, enemy, cause, amount = 0) {
     if (state.stats.byCause) state.stats.byCause[cause] = (state.stats.byCause[cause] || 0) + 1; // v0.18 원인별 처치(무기 몫)
     // v0.19 종류별 처치(도감·결과). 우두머리는 elite로 따로 센다.
     const kinds = state.stats.kinds || (state.stats.kinds = {});
-    const kindKey = enemy.skin === 'ghost' ? 'ghostShip' : enemy.elite && !enemy.hull ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
+    const kindKey = enemy.elite && !enemy.voy ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
     kinds[kindKey] = (kinds[kindKey] || 0) + 1;
     if (state.stats.firstKillAt === null) state.stats.firstKillAt = state.t;
     state.combo.count = state.combo.timer > 0 ? state.combo.count + 1 : 1;
@@ -6340,14 +6331,14 @@ function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
-// 보스는 다섯, 해적선(hull)은 네 마리로 친다: 바다에서 넓은 무기가 배를 두고 물고기 떼에만 떨어졌다
+// 보스는 다섯 마리로 친다
 const tlPicks = [];
 function tlCrowd(state, x, y, range, r, skip = null) {
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
   }
   const boss = tlBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
@@ -6365,25 +6356,6 @@ function tlCrowd(state, x, y, range, r, skip = null) {
     }
   }
   return { x: best.x, y: best.y, n: bestN };
-}
-// 바다의 배는 멀리서부터 보이고 그 거리에서 쏜다: 가까이 와야 닿던 다올의 장판 · 침 · 올가미는 바다에서 더 멀리 던진다
-// (쪽배가 보인 뒤 금이 갈 때까지 피오 1.4초 · 도담 1.2초인데 다올만 2.7초였다)
-const TL_SEA_LOOK = 1.6;
-const tlSeaLook = (state, look) => (state.voyage ? look * TL_SEA_LOOK : look);
-// 바다의 배는 한자리에 서 있지 않다: 배를 겨눠 던진 것(다올의 장판 · 연꽃)은 그 배에 올라붙어 함께 간다. 물 위에 깔면 배가 그냥 지나가 버린다
-function tlBoard(state, item) {
-  if (!state.voyage) return;
-  if (item.ship === undefined) {
-    item.ship = null;
-    let near = 14 ** 2;
-    for (const enemy of state.grid.query(item.x, item.y, 60, tlQuery)) {
-      const d = enemy.hull && tlLive(enemy) ? dist2(enemy.x, enemy.y, item.x, item.y) : Infinity;
-      if (d < near) { near = d; item.ship = enemy; }
-    }
-  }
-  if (!item.ship || item.ship.dead) return;
-  item.x = item.ship.x;
-  item.y = item.ship.y;
 }
 // (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
 const tlLined = [];
@@ -7085,17 +7057,12 @@ function swirlTotem(state, totem, dt) {
 
 // 걷는 허수아비: 적이 몰린 쪽으로 걸어가되 도담 곁(near)으로는 오지 않는다(적을 도담에게 끌고 오면 약해진다, v0.21 QA).
 // stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
-// v0.36 바다에서는 가장 가까운 배로 물살을 가르며 가서(EV_CROW_SEA) 뱃전에 붙어 두드린다. 진화하기 전의 철갑병도 바다에서는 그렇게 한다
-const EV_CROW_SEA = Object.freeze({ speed: 4.2, near: 40, look: 420, base: 0.5 });
-const evCrowSea = Object.freeze({ ...WEAPON_FORMS.scarecrow, speed: WEAPON_FORMS.scarecrow.speed * EV_CROW_SEA.speed, near: EV_CROW_SEA.near, look: EV_CROW_SEA.look, retarget: 0.2 });
-const evNearAny = (state, x, y, r) => Boolean(evCrowded(state, x, y, r, r, 1));
 function walkScarecrow(state, crow, dt) {
-  const { voyage } = state;
-  const spec = voyage ? evCrowSea : WEAPON_FORMS.scarecrow;
+  const spec = WEAPON_FORMS.scarecrow;
   const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
-    const spot = evCrowded(state, crow.x, crow.y, spec.look, voyage ? 60 : 110, 10);
+    const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
     crow.tx = spot ? spot.x : player.x + 150;
     crow.ty = spot ? spot.y : player.y;
     // 가려는 곳이 도담 곁이면 도담에게서 near만큼 떨어진 자리로 돌린다
@@ -7131,13 +7098,9 @@ function walkScarecrow(state, crow, dt) {
   if (state.t < crow.stompAt) return 0;
   crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
   const { size, push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
-  if (voyage && !evNearAny(state, crow.x, crow.y, spec.stompR * size)) { // 헤엄쳐 가는 동안에는 헛발질하지 않는다
-    crow.stompAt = state.t + 0.1;
-    return 0;
-  }
   crow.stompedAt = state.t;
   const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
-  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? 1 : EV_CROW_SEA.base);
+  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const before = state.stats.kills;
   if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
   const kills = state.draft ? state.stats.kills - before : evBlast(state, crow.x, crow.y, r, damage, 'stomp');
@@ -7204,94 +7167,6 @@ function stepCraters(state, dt) {
   state.formFx.craters = state.formFx.craters.filter(crater => state.t < crater.until);
 }
 
-// ── src/core/seaArms.js ──
-// v0.36 갯마을 바다에서만 다르게 움직이는 무기(세기와 모양의 표는 kit.js EVO_SEA · SEA_ARMS).
-// 배는 내가 지나온 길로 오지 않고 멀찍이 떨어져 돈다. 땅에 놓는 것을 앞세운 무기는 바다에서 배에 거의 닿지 않았다(배 상대 초당 피해: 철갑병 3 · 토템 91 · 실 252, 견주면 저격 1,697)
-// → 실은 뱃머리에서 뻗어 나가 가까운 배들을 꿰고, 지뢰와 화산은 배가 갈 자리로 날아가고, 철갑병은 배까지 헤엄쳐 간다.
-
-
-
-
-
-// look = 첫 배를 찾는 거리 · hop = 배에서 배로 건너가는 거리 · ships = 단계마다 꿰는 배의 수(evolved · awake = 오로라) · step = 실 점 사이 · grow = 뻗는 빠르기 · sag = 휘는 정도
-const SEA_SILK = Object.freeze({ look: 285, hop: 250, ships: Object.freeze([1, 1, 2, 2, 3]), evolved: 4, awake: 6, step: 11, grow: 1500, sag: 0.24, pick: 0.2 });
-const seaTaken = [];
-const seaDone = foe => seaTaken.includes(foe);
-
-// 바다의 실(thread.js가 매 틱 부른다): thread.sea = 뱃머리에서 가까운 배들을 차례로 꿰는 점들. 닿은 배를 지지는 일은 뒤따르는 실과 같다(thread.updateTangle)
-function seaThread(state, dt, level) {
-  const { thread, player } = state;
-  const sea = thread.sea || (thread.sea = { points: [], foes: [], long: 0, pickAt: 0, legs: [] });
-  if (state.phase !== 'playing' || !level) {
-    sea.points.length = 0;
-    return;
-  }
-  const evolved = Boolean(fusedEl(state, 'silk'));
-  const most = evolved ? (isAwake(state, 'silk') ? SEA_SILK.awake : SEA_SILK.evolved) : tlLevel(SEA_SILK.ships, level);
-  const wide = 0.5 + 0.5 * gearMult(state, 'area');
-  if (state.t >= sea.pickAt || sea.foes.some(foe => foe.dead || foe.cracked || foe.state === 'dead')) {
-    sea.pickAt = state.t + SEA_SILK.pick;
-    seaTaken.length = 0;
-    let from = player;
-    for (let i = 0; i < most; i++) {
-      const foe = tlNearest(state, from.x, from.y, (i ? SEA_SILK.hop : SEA_SILK.look) * wide, seaDone);
-      if (!foe) break;
-      seaTaken.push(foe);
-      from = foe;
-    }
-    // 앞에서부터 그대로인 데까지는 뻗은 채로 두고, 그 뒤만 새로 뻗는다
-    let same = 0;
-    while (same < seaTaken.length && seaTaken[same] === sea.foes[same]) same++;
-    let kept = 0;
-    for (let i = 0; i < same; i++) kept += sea.legs[i] || 0;
-    sea.long = Math.min(sea.long, kept);
-    sea.foes = seaTaken.slice();
-  }
-  sea.long += SEA_SILK.grow * dt;
-  sea.points.length = 0;
-  sea.legs.length = 0;
-  let left = sea.long;
-  let x0 = player.x;
-  let y0 = player.y - 26;
-  sea.foes.forEach((foe, n) => {
-    const x1 = foe.x;
-    const y1 = foe.y - (foe.kind === 'boss' || foe.midboss ? 30 : 6);
-    const d = Math.hypot(x1 - x0, y1 - y0) || 1;
-    sea.legs.push(d);
-    if (left <= 0) return;
-    // 좌우로 번갈아 휘고, 휜 정도가 천천히 출렁인다
-    const bow = d * SEA_SILK.sag * (n % 2 ? -1 : 1) * (0.8 + 0.35 * Math.sin(state.t * 2.6 + n * 1.7));
-    const mx = (x0 + x1) / 2 - ((y1 - y0) / d) * bow * 2;
-    const my = (y0 + y1) / 2 + ((x1 - x0) / d) * bow * 2;
-    const steps = Math.max(2, Math.round(d / SEA_SILK.step));
-    const to = clamp(left / d, 0, 1);
-    for (let i = n ? 1 : 0; i <= steps; i++) {
-      const k = (i / steps) * to;
-      const u = 1 - k;
-      sea.points.push({ x: u * u * x0 + 2 * u * k * mx + k * k * x1, y: u * u * y0 + 2 * u * k * my + k * k * y1 });
-    }
-    left -= d;
-    x0 = x1;
-    y0 = y1;
-  });
-}
-
-// 던져 둔 것이 닿기까지(sec초) 배가 갈 자리. spot = tlCrowd가 고른 자리
-function seaLead(state, spot, sec) {
-  let foe = null;
-  let best = 40 ** 2;
-  for (const enemy of state.grid.query(spot.x, spot.y, 60, seaNear)) {
-    const d = tlLive(enemy) && enemy.hull ? dist2(enemy.x, enemy.y, spot.x, spot.y) : Infinity;
-    if (d < best) {
-      best = d;
-      foe = enemy;
-    }
-  }
-  if (!foe || foe.v === undefined || foe.moored || tlBoss(state)) return spot;
-  return { ...spot, x: spot.x + Math.sin(foe.turn) * foe.v * sec, y: spot.y + (state.voyage.vy - Math.cos(foe.turn) * foe.v * 0.86) * sec };
-}
-const seaNear = [];
-
 // ── src/core/weapons.js ──
 // v0.19 무기(캐릭터 안의 다양화). 피오(탄막): 반딧불(유도탄) · 회전 등불 · 별똥 + 진화(도깨비 반딧불 · 해무리 · 유성우).
 // 다올(장판): 얼음 장판 · 번개 장판은 thread.js 장판이 부른다 + 진화(눈보라 얼음 조각 · 천둥 장판).
@@ -7299,7 +7174,6 @@ const seaNear = [];
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
 // v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
 // v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
-
 
 
 
@@ -7446,7 +7320,7 @@ function fireflyBurst(state, x, y) {
 // ── 회전 등불 · 해무리 ──
 // 등불 자리는 객체를 다시 써서(새로 만들지 않아서) 렌더 보간(interp.js px·py)이 이어진다.
 function spinOrbit(state, dt, level) {
-  const spec = toolSpec(state, 'orbit', state.draft ? KIT_ORBIT : PIO_WEAPONS.orbit);
+  const spec = state.draft ? KIT_ORBIT : PIO_WEAPONS.orbit;
   const fx = weaponState(state);
   const { player } = state;
   const evolved = isEvolved(state, 'orbit');
@@ -7567,7 +7441,7 @@ function updateMeteors(state, dt, level) {
   }
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
-  const spec = toolSpec(state, 'meteor', state.draft ? KIT_METEOR : PIO_WEAPONS.meteor);
+  const spec = state.draft ? KIT_METEOR : PIO_WEAPONS.meteor;
   const evo = WEAPON_EVOLVE.meteor;
   const evolved = isEvolved(state, 'meteor');
   const { player } = state;
@@ -7585,7 +7459,7 @@ function updateMeteors(state, dt, level) {
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
-    const target = state.voyage ? seaLead(state, pool[k], spec.warn) : pool[k]; // 바다의 배는 떨어지기 전에 비켜난다: 갈 자리에 떨어뜨린다
+    const target = pool[k];
     pool[k] = pool[pool.length - 1];
     pool.pop();
     fx.meteorSeq = (fx.meteorSeq || 0) + 1;
@@ -7599,7 +7473,7 @@ function updateMeteors(state, dt, level) {
 function meteorTargets(state, x, y, range) {
   const pool = [];
   for (const enemy of state.grid.query(x, y, range, weaponQuery)) {
-    if (enemy.dead || enemy.practice || (state.voyage && enemy.airborne)) continue; // 바다에서 이미 금이 간 배에는 떨어뜨리지 않는다
+    if (enemy.dead || enemy.practice || (state.voyage && enemy.airborne)) continue; // 바다: 아직 물 밑에 있는 것에는 떨어뜨리지 않는다
     if (dist2(enemy.x, enemy.y, x, y) > range * range) continue;
     pool.push(enemy);
   }
@@ -7860,7 +7734,7 @@ function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
 const CHAR_RUN = Object.freeze({
   // 산탄: 가까운 적 쪽으로 부채꼴. 코앞에서 쏠수록 많이 맞고 크게 밀린다
   scatter(state, tools, level, dt) {
-    const spec = toolSpec(state, 'scatter');
+    const spec = TOOL_SPEC.scatter;
     const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
@@ -7979,7 +7853,7 @@ const CHAR_RUN = Object.freeze({
     const taken = [];
     const { x, y } = player;
     for (let i = 0; i < balls; i++) {
-      const target = tlNearest(state, x, y, tlSeaLook(state, spec.look), enemy => taken.includes(enemy)) || taken[0];
+      const target = tlNearest(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
       if (!target) {
         fx.cd = 0.15;
         return;
@@ -7992,7 +7866,7 @@ const CHAR_RUN = Object.freeze({
   },
   // 분신: 뒤를 따라다니면서 저마다 가까운 적을 쏜다
   twin(state, tools, level, dt) {
-    const spec = toolSpec(state, 'twin');
+    const spec = TOOL_SPEC.twin;
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: Math.PI / 2 }));
     const { player } = state;
     const count = ctMany(state, 'twin', spec.count, level);
@@ -8038,7 +7912,7 @@ const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'blaze') * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'blaze', spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, {
@@ -8061,7 +7935,7 @@ const CHAR_RUN = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const count = ctMany(state, 'needle', spec.count, level);
-    const range = tlSeaLook(state, tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle')));
+    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
     const taken = [];
     for (let i = 0; i < count; i++) {
       const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
@@ -8088,7 +7962,7 @@ const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'lasso');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'lasso', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r * 0.9, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r * 0.9, spots);
       if (!spot) break;
       spots.push(spot);
       const at = state.t + spec.fly + i * 0.18;
@@ -8103,7 +7977,7 @@ const CHAR_RUN = Object.freeze({
   },
   // 송골매: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
   kite(state, tools, level, dt) {
-    const spec = toolSpec(state, 'kite');
+    const spec = TOOL_SPEC.kite;
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     const { player } = state;
     const count = ctMany(state, 'kite', spec.count, level);
@@ -8157,7 +8031,7 @@ const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, { kind: 'anvil', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.warn + i * 0.16, r, hit: false, damage: ctHit(state, 'anvil', level) });
@@ -8177,7 +8051,7 @@ const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), 80, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -8321,7 +8195,7 @@ const CHAR_EVO = Object.freeze({
     if (flare) {
       const was = flare.k;
       flare.k = Math.min(1, flare.k + dt / evo.run);
-      const points = thread.sea && thread.sea.points.length > 8 ? thread.sea.points : thread.points; // 바다에서는 배로 뻗은 장막 위를 달린다
+      const { points } = thread;
       const from = Math.floor(was * points.length);
       const to = Math.floor(flare.k * points.length);
       const damage = ctEvo(state, 'silk', level, evo.hit);
@@ -8358,14 +8232,14 @@ const CHAR_EVO = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const r = evo.r * Math.sqrt(ctArea(state, 'lasso'));
-    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, evo.look), r * 0.8);
+    const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.8);
     if (!spot) {
       fx.cd = 0.15;
       return;
     }
     if (!castTurn(state, tools)) return;
     castFire(state, fx, evo.every, 'lasso');
-    castSpots(state, spot, evo.nets, tlSeaLook(state, evo.look), r * 0.9).forEach((to, i) => { // 각성: 그물 둘
+    castSpots(state, spot, evo.nets, evo.look, r * 0.9).forEach((to, i) => { // 각성: 그물 둘
       const at = state.t + 0.1 + i * 0.24;
       castAdd(state, tools, { kind: 'cradle', weapon: 'lasso', t0: at - 0.1, x: to.x, y: to.y, a: state.rng.range(0, TL_TAU), n: evo.nodes, i: 0, at, tightAt: at + evo.weave, until: at + evo.weave + evo.tight, r, now: r, to: evo.to, held: null, lineDamage: ctEvo(state, 'lasso', level, evo.lineHit), damage: ctEvo(state, 'lasso', level, evo.hit) });
     });
@@ -8534,7 +8408,6 @@ const CHAR_STEP = Object.freeze({
   },
   // 장판: 날아가 깔리는 순간 한 번 크게, 그 뒤로는 조금씩
   field(state, tools, item, dt) {
-    tlBoard(state, item);
     if (state.t < item.at) return false;
     if (!item.live) {
       item.live = true;
@@ -8723,7 +8596,6 @@ function threadTouch(state, enemy, dps, px, py, big) {
 
 
 
-
 const threadQuery = [];
 
 function setupThread(state) {
@@ -8839,7 +8711,6 @@ function updateThread(state, dt) {
   thread.length = headD - points[0].d;
   thread.canClose = thread.max >= THREAD.minLength;
   updateLure(state);
-  if (state.voyage) seaThread(state, dt, weaponLevel(state, 'silk')); // v0.36 바다의 실은 뱃머리에서 가까운 배로 뻗는다
   updateTangle(state, dt);
   findClosure(state, headD);
   thread.hx = player.x;
@@ -9540,7 +9411,6 @@ function updateGuide(state, dt) {
   thread.guide = null;
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
-  if (state.voyage) return; // v0.35 바다에서는 원이 아니라 들이받기다
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
   // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
   if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;
@@ -9603,195 +9473,87 @@ function applyThreadXform(state, id) {
   }
 }
 
-// ── src/core/voyageHull.js ──
-// v0.35 배의 몸(자리 셈만): 뱃머리 방향으로 길쭉한 몸끼리 닿았는지 본다. 원으로 재면 옆을 스쳐도 부딪치거나 앞이 닿아도 안 부딪쳤다.
-// 화면은 비스듬히 내려다본 바다라 앞뒤 길이가 위아래로는 HULL_FLAT만큼 눌려 보인다(render/voyageMesh.js VM_FLAT). 판정도 보이는 대로 잰다.
-// 이 파일은 수표와 셈 도구만 읽는다(enemies.js와 voyage.js가 함께 부른다).
-
-
-
-const HULL_FLAT = 0.8;
-
-const voyShip = state => VOYAGE_SHIPS[state.voyage.stage];
-
-// 배의 앞뒤 등뼈(반폭만큼 안쪽)를 out = [ax, ay, bx, by, r]에 적는다. turn = 뱃머리 방향(0 = 북쪽, + = 동쪽)
-function voySpine(out, x, y, turn, back, bow, half) {
-  const sx = Math.sin(turn);
-  const sy = -Math.cos(turn) * HULL_FLAT;
-  const r = half * 0.92;
-  const a = Math.max(0, back - r);
-  const b = Math.max(0, bow - r);
-  out[0] = x - sx * a;
-  out[1] = y - sy * a;
-  out[2] = x + sx * b;
-  out[3] = y + sy * b;
-  out[4] = r;
-  return out;
-}
-const voyMineAt = [0, 0, 0, 0, 0];
-const voyFoeAt = [0, 0, 0, 0, 0];
-
-function voyMySpine(state, out = voyMineAt) {
-  const ship = voyShip(state);
-  return voySpine(out, state.player.x, state.player.y, state.voyage.turn, ship.back, ship.bow, ship.half);
-}
-function voyFoeSpine(foe, out = voyFoeAt) {
-  const spec = VOYAGE_FOES[foe.kind];
-  if (!spec || !spec.hull) {
-    out[0] = out[2] = foe.x;
-    out[1] = out[3] = foe.y;
-    out[4] = foe.radius;
-    return out;
-  }
-  const k = foe.size || 1;
-  return voySpine(out, foe.x, foe.y, foe.turn || 0, spec.hull[0] * k, spec.hull[1] * k, spec.hull[2] * k);
-}
-
-function voyPointSpine(x, y, s) {
-  const dx = s[2] - s[0];
-  const dy = s[3] - s[1];
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? clamp(((x - s[0]) * dx + (y - s[1]) * dy) / l2, 0, 1) : 0;
-  return Math.hypot(x - s[0] - dx * t, y - s[1] - dy * t);
-}
-// 두 등뼈 사이의 거리(서로 가로지르면 0). 끝 네 점과 가운데만 재도 배 크기에서는 넉넉하다
-function voySpineGap(a, b) {
-  const d1x = a[2] - a[0];
-  const d1y = a[3] - a[1];
-  const d2x = b[2] - b[0];
-  const d2y = b[3] - b[1];
-  const cross = d1x * d2y - d1y * d2x;
-  if (Math.abs(cross) > 1e-6) {
-    const t = ((b[0] - a[0]) * d2y - (b[1] - a[1]) * d2x) / cross;
-    const u = ((b[0] - a[0]) * d1y - (b[1] - a[1]) * d1x) / cross;
-    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
-  }
-  return Math.min(voyPointSpine(a[0], a[1], b), voyPointSpine(a[2], a[3], b), voyPointSpine(b[0], b[1], a), voyPointSpine(b[2], b[3], a));
-}
-
-// 내 배와 적의 몸 사이 빈틈(0보다 작으면 닿았다)
-function voyGap(state, foe) {
-  const mine = voyMySpine(state);
-  const other = voyFoeSpine(foe);
-  return voySpineGap(mine, other) - mine[4] - other[4];
-}
-
-// 점(내 포탄)에서 적의 몸까지
-function voyPointGap(foe, x, y) {
-  const s = voyFoeSpine(foe);
-  return voyPointSpine(x, y, s) - s[4];
-}
-// 배 위의 자리(s 우현 · f 앞)를 판의 자리로
-function voyDeck(out, x, y, turn, s, f) {
-  const c = Math.cos(turn);
-  const n = Math.sin(turn);
-  out.x = x + s * c + f * n;
-  out.y = y + (s * n - f * c) * HULL_FLAT;
-  return out;
-}
-
-// 적 탄 · 위험한 원이 내 배에 닿았나. 그림보다 작게 본다: 뱃전을 스친 탄은 맞지 않는다
-function voyHurtBy(state, x, y, r = 0) {
-  const ship = voyShip(state);
-  const { player, voyage } = state;
-  const dx = x - player.x;
-  const dy = (y - player.y) / HULL_FLAT;
-  const c = Math.cos(voyage.turn);
-  const s = Math.sin(voyage.turn);
-  const across = dx * c + dy * s;
-  const along = dx * s - dy * c - (ship.bow - ship.back) / 2;
-  const a = ship.half * 0.6 + r;
-  const b = (ship.bow + ship.back) * 0.5 * 0.78 + r;
-  return (across / a) ** 2 + (along / b) ** 2 < 1;
-}
-
-// 보스의 띠 · 부채꼴이 재는 배의 속: 앞 · 가운데 · 뒤의 원 셋. 돛과 뱃전 끝은 스쳐도 맞지 않는다
-const voyCoreAt = [{ x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }];
-function voyCore(state) {
-  const ship = voyShip(state);
-  const { player, voyage } = state;
-  const r = ship.half * 0.5 + 2;
-  voyDeck(voyCoreAt[0], player.x, player.y, voyage.turn, 0, ship.bow * 0.52);
-  voyDeck(voyCoreAt[1], player.x, player.y, voyage.turn, 0, 0);
-  voyDeck(voyCoreAt[2], player.x, player.y, voyage.turn, 0, -ship.back * 0.52);
-  for (const spot of voyCoreAt) spot.r = r;
-  return voyCoreAt;
-}
-
 // ── src/core/voyageHelm.js ──
-// v0.35 배 몰기와 바다 창: 화면(창)이 북쪽으로 흐르고, 엄지는 그 안에서 배를 민다. 손을 떼면 배는 화면의 그 자리에 머문다.
-// player.updatePlayer가 부른다. 그래서 이 파일은 player.js를 읽지 않는다(들이받기 · 하트 · 사람은 voyage.js).
-// state.voyage = {
-//   cam {x, y}, vy(창이 이 틱에 가는 빠르기, 음수 = 북쪽), pace(0 = 보스 앞에서 멈춤), flow(그림: 물이 흘러온 거리),
-//   stage(배 단계), turn(뱃머리, 0 = 북쪽), lunge{ id, until, fx, fy } | null, safeUntil, galeUntil, …  나머지는 voyage.js }
+// v0.38 배 몰기(갯마을). player.updatePlayer가 부른다. 그래서 이 파일은 player.js를 읽지 않는다.
+// 배는 엄지가 미는 쪽으로, 미는 만큼만 간다. 바람 · 물살 · 부딪침 · 자동으로 내닫는 것은 하나도 없다
+// (오너 테스트 #14 "배가 제멋대로 움직여 … 알아서 박으러가서 조정이 안되는데?"). 거북과 바위에는 막혀 미끄러질 뿐이다.
+// 좌표는 거북과 함께 가므로(voyageTable.js VOYAGE) 엄지를 떼면 배는 화면의 그 자리에 선다.
 
 
 
 
 
-function voyageOn(state) {
-  return Boolean(state.voyage);
-}
+const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
-// 창 가운데에서 배가 갈 수 있는 끝(세계 좌표)
-function voyRoom(state) {
-  const { cam } = state.voyage;
-  const { room } = VOYAGE;
-  return { left: Math.max(34, cam.x - room.side), right: Math.min(VOYAGE.width - 34, cam.x + room.side), top: cam.y - room.up, bottom: cam.y + room.down };
+// 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)
+function voyDock(state, dt) {
+  const { voyage, player } = state;
+  const { home, berth, boat } = VOYAGE;
+  const x = home.x + berth.x;
+  const y = home.y + berth.y;
+  const above = player.y < home.y + 60;
+  const tx = above ? home.x + (player.x < home.x ? -140 : 140) : x; // 위쪽에 있었으면 옆으로 돌아 내려온다
+  const ty = above ? home.y + 90 : y;
+  player.vx = player.vy = 0;
+  player.x = damp(player.x, tx, 3.4, dt);
+  player.y = damp(player.y, ty, 3.4, dt);
+  shellPush(player, boat.r);
+  voyage.turn = wrapAngle(voyage.turn + wrapAngle(berth.turn - voyage.turn) * Math.min(1, dt * 2.6));
+  voyage.lean = damp(voyage.lean, 0, 3, dt);
+  voyage.stick = 0;
+  voyage.goX = voyage.goY = 0;
+  player.facing = 1;
 }
 
 function voyageMove(state, dt, input) {
-  const voyage = state.voyage;
-  const player = state.player;
-  const ship = voyShip(state);
-  const { steer, ram } = VOYAGE;
-  // 창이 먼저 간다: 멈췄다 갈 때도 부드럽게
-  const want = -VOYAGE.scroll * voyage.pace * (state.phase === 'dawn' ? 0.6 : 1);
-  voyage.vy = damp(voyage.vy, want, 1.6, dt);
-  voyage.cam.y += voyage.vy * dt;
-  voyage.flow += (VOYAGE.scroll + voyage.vy) * voyage.stream * dt; // 창이 멈춘 동안에도(보스) 물은 같은 빠르기로 흐른다
-  voyage.trip += -voyage.vy * dt;
-
-  const magnitude = Math.min(1, Math.hypot(input.x, input.y));
-  const ux = magnitude > 0 ? input.x / Math.max(1e-6, Math.hypot(input.x, input.y)) : 0;
-  const uy = magnitude > 0 ? input.y / Math.max(1e-6, Math.hypot(input.x, input.y)) : 0;
-  voyage.stick = magnitude;
-  voyage.stickX = ux;
-  voyage.stickY = uy;
-  const lunge = voyage.lunge;
-  if (lunge) {
-    // 충파: 겨눈 배로 내닫는다. 방향은 매 틱 다시 겨눈다(그 배도 흘러가고 있다)
-    player.vx = damp(player.vx, lunge.fx * ram.speed, 26, dt);
-    player.vy = damp(player.vy, lunge.fy * ram.speed, 26, dt);
-  } else {
-    const gale = voyage.galeUntil > state.t ? ram.galeSpeed : 1;
-    const k = ship.speed * gearMult(state, 'speed') * gale * (voyage.slowUntil > state.t ? voyage.slow : 1) * voyage.sails;
-    const sharp = magnitude > 0 ? steer.sharp : steer.sharp * 0.8;
-    player.vx = damp(player.vx, ux * magnitude * steer.side * k, sharp, dt);
-    player.vy = damp(player.vy, uy * magnitude * (uy < 0 ? steer.up : steer.down) * k, sharp, dt);
+  const { voyage, player } = state;
+  const { boat, room, home, cam } = VOYAGE;
+  const size = Math.hypot(input.x, input.y);
+  const push = Math.min(1, size);
+  const ux = size > 1e-6 ? input.x / size : 0;
+  const uy = size > 1e-6 ? input.y / size : 0;
+  const speed = boatSpeed(state) * push;
+  voyage.stick = push;
+  const sharp = push > 0 ? (player.vx * ux + player.vy * uy < 0 ? boat.sharp * 1.4 : boat.sharp) : boat.stop;
+  player.vx = damp(player.vx, ux * speed, sharp, dt);
+  player.vy = damp(player.vy, uy * speed, sharp, dt);
+  const fromX = player.x;
+  const fromY = player.y;
+  player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
+  player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
+  // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다
+  for (const rock of voyage.rocks) {
+    if (rock.soft || rock.gone) continue;
+    const dx = player.x - rock.x;
+    const dy = player.y - rock.y;
+    const near = rock.r + boat.r * 0.8;
+    const d = Math.hypot(dx, dy);
+    if (d >= near) continue;
+    const k = d > 1e-6 ? near / d : 0;
+    player.x = k ? rock.x + dx * k : rock.x + near;
+    player.y = k ? rock.y + dy * k : rock.y;
   }
-  player.x += (player.vx + voyage.pushX + voyage.driftX) * dt;
-  player.y += (player.vy + voyage.vy + voyage.pushY + voyage.driftY) * dt;
-  const back = Math.exp(-4.2 * dt);
-  voyage.pushX *= back;
-  voyage.pushY *= back;
-  const room = voyRoom(state);
-  player.x = clamp(player.x, room.left, room.right);
-  player.y = clamp(player.y, room.top, room.bottom);
-  // 창은 좌우로만 배를 따라간다(바다가 화면보다 넓다). 갈림길에서는 양쪽 물길이 함께 보이게 바위섬에 맞춘다
-  const half = VOYAGE.view.w;
-  const { route } = voyage;
-  const mid = route && route.fork ? route.fork.x : player.x;
-  voyage.cam.x = damp(voyage.cam.x, clamp(mid, half, VOYAGE.width - half), route && route.fork ? 1.9 : 3.4, dt);
+  shellPush(player, boat.r);
+  if (dt > 0) { // 막혔으면 막힌 만큼 느려진다(뱃머리와 물살 그림이 실제로 간 쪽을 본다)
+    voyage.goX = (player.x - fromX) / dt;
+    voyage.goY = (player.y - fromY) / dt;
+  }
 
-  // 뱃머리: 늘 북쪽을 보고 가는 배라 좌우로 기울 뿐 뒤로는 돌지 않는다
-  const ahead = lunge ? Math.max(120, -player.vy) : 175 - Math.min(0, player.vy) * 0.35 - Math.max(0, player.vy) * 0.2;
-  const aim = clamp(Math.atan2(player.vx, ahead), -steer.turn, steer.turn);
-  voyage.turn += clamp(wrapAngle(aim - voyage.turn), -1, 1) * Math.min(1, (lunge ? 16 : steer.turnRate) * dt);
-  voyage.lean = damp(voyage.lean, clamp(player.vx / steer.side, -1, 1), 6, dt);
-
-  player.moving = false; // 갑판에 서 있다(걷는 자세를 쓰지 않는다)
+  // 뱃머리: 배가 물을 가르는 쪽. 서 있으면 바다가 흘러오는 쪽(북쪽)을 본다
+  const wx = voyage.goX - voyage.flowX * 0.55;
+  const wy = voyage.goY - voyage.flowY * 0.55;
+  const aim = Math.atan2(wx, -wy);
+  voyage.turn = wrapAngle(voyage.turn + clamp(wrapAngle(aim - voyage.turn), -1, 1) * Math.min(1, boat.turn * dt));
+  voyage.lean = damp(voyage.lean, clamp(wrapAngle(aim - voyage.turn) * 1.4, -1, 1), 6, dt);
   if (Math.abs(player.vx) > 24) player.facing = player.vx > 0 ? 1 : -1;
+
+  // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
+  const tx = home.x + (player.x - home.x) * cam.x;
+  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? cam.boss : 0);
+  voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
+  voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
+
+  player.moving = false; // 배에 타고 있다(걷는 자세를 쓰지 않는다)
   player.inv = Math.max(0, player.inv - dt);
   player.hurt = Math.max(0, player.hurt - dt);
 }
@@ -9835,7 +9597,7 @@ function updatePlayer(state, dt, input) {
 function hurtPlayer(state, cause) {
   const player = state.player;
   if (player.inv > 0 || state.phase !== 'playing' || state.arena) return false; // 시험장에서는 다치지 않는다
-  if (state.voyage && state.t < state.voyage.safeUntil) return false; // v0.35 충파로 달려드는 동안과 막 부순 뒤에는 무엇에도 다치지 않는다
+  if (state.voyage && state.t < state.voyage.safeUntil) return false; // 갯마을: 막 보스를 쓰러뜨린 직후(남은 공격에 억울하게 맞지 않게)
   // 스침 불꽃: 열기 25 이상이면 하트 대신 열기가 흩어진다(방패)
   if (heatShield(state)) {
     player.inv = PLAYER.invulnerable;
@@ -9956,15 +9718,18 @@ function gainEmber(state, kind, x, y) {
 
 
 
+
+
 // 튼튼한 등대 단계별 최대치 더하기·초당 회복. v0.21 공통 훈련 beacon(state.meta.beacon, meta.applyMeta)도 더한다.
 function beaconMax(state) {
   const sturdy = state.cards?.owned?.sturdy || 0;
-  return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
+  return (state.voyage ? voyShellHp(state) : BEACON.hp) + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
 }
 
 // cap = 이번 틱에 같은 까닭(cause)으로 깎일 수 있는 합계의 한도(갉는 벌레가 몇 마리든)
 function damageLighthouse(state, amount, cause = 'gnaw', cap = Infinity) {
   const lighthouse = state.lighthouse;
+  if (state.voyage && state.voyage.parts.plates) amount *= 1 - SHIP_GEAR.plates.guard; // 갯마을: 거북에 두른 방패판
   if (cap < Infinity) {
     if (lighthouse.capAt !== state.t) { lighthouse.capAt = state.t; lighthouse.capSum = 0; }
     amount = Math.min(amount, cap - lighthouse.capSum);
@@ -10029,7 +9794,7 @@ function beaconSnapshot(state) {
     hp: Math.ceil(lighthouse.hp),
     maxHp: lighthouse.maxHp,
     low: lighthouse.hp <= lighthouse.maxHp * BEACON.lowAt,
-    gnawers: state.enemies.reduce((sum, enemy) => sum + (enemy.kind === 'gnawer' && enemy.state === 'gnaw' && !enemy.dead ? 1 : 0), 0),
+    gnawers: state.enemies.reduce((sum, enemy) => sum + (!enemy.dead && ((enemy.kind === 'gnawer' && enemy.state === 'gnaw') || enemy.grip !== undefined || enemy.phase === 'knock') ? 1 : 0), 0), // grip · knock = 거북에 붙은 바다의 적
   };
 }
 
@@ -10286,7 +10051,7 @@ function totemLife(state) {
 }
 
 // v0.36 뭍의 철갑병(진화 전): 짧게 서고, 떼가 모이면 바로 터진다(kit.js KIT_CROW)
-const crowEager = state => Boolean(state.draft) && !state.voyage && !isFormB(state, 'scarecrow');
+const crowEager = state => Boolean(state.draft) && !isFormB(state, 'scarecrow');
 function scarecrowLife(state, level) {
   return (byLevel(BUILDER.scarecrow.life, level) * (crowEager(state) ? KIT_CROW.life : 1) + (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.lifeAdd : 0)) * buildLifeScale(state);
 }
@@ -10647,7 +10412,7 @@ function updateScarecrows(state, dt) {
   const spec = BUILDER.scarecrow;
   const level = weaponLevel(state, 'scarecrow') || 1;
   const evolved = isEvolved(state, 'scarecrow');
-  const walker = isFormB(state, 'scarecrow') || Boolean(state.voyage); // v0.27 걷는 허수아비 · v0.36 바다에서는 처음부터 배로 헤엄쳐 간다
+  const walker = isFormB(state, 'scarecrow'); // v0.27 걷는 허수아비
   const taunt = scarecrowTaunt(state, level);
   const eager = crowEager(state) && !evolved ? byLevel(KIT_CROW.crowd, level) : Infinity; // 이만큼 모이면 기다리지 않고 터진다
   const blast = eager < Infinity ? crowBlast(state, level) : 0;
@@ -10781,10 +10546,7 @@ function isDeepNight(state) {
 
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
-// 마을이 단계 배율과 시각의 표를 따로 정했으면(NIGHTS[id].scale · grow, v0.35 갯마을의 항해) 그 둘만 쓴다.
 function deepScale(state, key) {
-  const { scale: sea, grow } = state.night || {};
-  if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * (state.draft && grow[key] ? rowsAt(grow[key], state.t) : 1);
   const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
   const mine = state.draft && KIT_NIGHT.step[key]; // 줍는 판이 단계마다의 몫을 따로 정한 것(떼의 벌레 · 센 적의 수)
   if (mine) return mine[stepInfo(state).n - 1] * extra;
@@ -10795,10 +10557,8 @@ function deepScale(state, key) {
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
 }
-// 화면의 "적 체력 +N%"가 읽는 값: 그 마을 1단계에 견준 배수(바다의 1단계는 배가 벌레보다 단단해 1이 아니다)
-function stepHp(id, step) {
-  const own = NIGHTS[id] && NIGHTS[id].scale;
-  if (own) return (own[step - 1].enemyHp ?? 1) / (own[0].enemyHp ?? 1);
+// 화면의 "적 체력 +N%"가 읽는 값: 1단계에 견준 배수
+function stepHp(step) {
   return step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1;
 }
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
@@ -10824,7 +10584,7 @@ function rowsAt(table, t) {
   return table[table.length - 1][1];
 }
 // v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
-const draftGuests = state => (state.draft ? (state.night?.scale ? draftScale : deepScale)(state, 'guests') : 1);
+const draftGuests = state => (state.draft ? deepScale(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 function deepGnawerExtra(state) {
@@ -11324,7 +11084,6 @@ function flarePullRadius(burstR, gold = false) {
 
 
 
-
 const MV_SNAP = 0.22; // 한꺼번에 치는 것이 하얗게 남아 보이는 시간(이때는 아프지 않다)
 const setupMoves = () => ({ lanes: [], arcs: [], rings: [], cones: [] });
 const mvOf = state => state.moves || (state.moves = setupMoves());
@@ -11435,15 +11194,12 @@ const mvSpot = { x: 0, y: 0 };
 function updateMoves(state) {
   const { moves, player } = state;
   if (!moves) return;
-  // 맞는 자리: 걷는 나는 가슴의 작은 원 하나, 배(v0.35)는 뱃머리 · 가운데 · 고물의 원 셋
-  const spots = state.voyage ? voyCore(state) : null;
-  const body = spots ? spots[1].r : PLAYER.hurtRadius;
+  const body = PLAYER.hurtRadius; // 맞는 자리: 가슴의 작은 원 하나
   const strike = item => {
     item.hit = true;
     hurtPlayer(state, item.kind);
   };
-  const near = (spot, r, lane, from, to) => distToSegment(spot.x, spot.y, lane.x + lane.dx * from, lane.y + lane.dy * from, lane.x + lane.dx * to, lane.y + lane.dy * to) < lane.half + r;
-  const onLane = (lane, from, to) => (spots ? spots.some(spot => near(spot, spot.r, lane, from, to)) : near(player, body, lane, from, to));
+  const onLane = (lane, from, to) => distToSegment(player.x, player.y, lane.x + lane.dx * from, lane.y + lane.dy * from, lane.x + lane.dx * to, lane.y + lane.dy * to) < lane.half + body;
   if (moves.lanes.length) {
     mvStep(state, moves.lanes, (lane, first) => {
       const past = state.t - lane.go;
@@ -11490,7 +11246,7 @@ function updateMoves(state) {
       if (!inGap(ring, Math.atan2(player.y - ring.y, player.x - ring.x), (body * 0.4) / Math.max(40, d))) strike(ring);
     });
   }
-  if (moves.cones.length) mvStep(state, moves.cones, (cone, first) => { if (first && (spots ? spots.some(spot => inCone(cone, spot.x, spot.y, spot.r * 0.7)) : inCone(cone, player.x, player.y, body * 0.8))) strike(cone); });
+  if (moves.cones.length) mvStep(state, moves.cones, (cone, first) => { if (first && inCone(cone, player.x, player.y, body * 0.8)) strike(cone); });
 }
 
 // ── src/core/enemies.js ──
@@ -11602,7 +11358,7 @@ function hpCurveScale(state, kind = null) {
   return table[table.length - 1][1];
 }
 
-// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(v0.34 뱃머리로 들이받기)
+// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(갯마을의 등대 불빛과 거북 장비)
 function mothUnit(state) {
   const { hp, hpGrowthPer90s } = ENEMIES.moth;
   return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
@@ -11701,7 +11457,7 @@ function resolveHazard(state, hazard) {
     return;
   }
   const r = hazard.r + PLAYER.radius * 0.6;
-  if (state.voyage ? voyHurtBy(state, hazard.x, hazard.y, hazard.r * 0.8) : dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
+  if (dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
   if (hazard.kind === 'burrDrop') fireSpines(state, hazard.x, hazard.y, hazard.spines, hazard.aim, 'burr', hazard.speed, hazard.life); // v0.33 밤송이 비
   if (hazard.kind === 'slam') {
     // 원 안의 가장 앞쪽 주민부터 떨어진다.
@@ -11815,7 +11571,7 @@ function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !state.voyage) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !enemy.soft && enemy.grip === undefined) { // soft · grip = 갯마을: 해치지 않는 것 · 거북에 붙어 버린 것
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -11831,7 +11587,7 @@ function updateEnemies(state, dt) {
   updateEnemyShots(state, dt);
 }
 
-// v0.35 갯마을 항해의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
+// 갯마을 바다의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
 const SEA_STEER = {};
 
 // 종류별 한 틱 행동. taunt = 허수아비 { x, y, id } | null(있으면 피오·꼬리·등대 대신 그쪽을 노린다).
@@ -12479,8 +12235,13 @@ function updateEnemyShots(state, dt) {
       shots.splice(i, 1);
       continue;
     }
+    if (state.voyage && shot.kind !== 'ink' && shellGap(shot.x, shot.y) < 0) { // 갯마을: 등딱지가 막아 준다(등대로 가는 먹물은 voyageFoes.settleFoes가 받는다)
+      emit(state, 'voyClink', { x: shot.x, y: shot.y });
+      shots.splice(i, 1);
+      continue;
+    }
     const r = (shot.r || SPINES.r) + PLAYER.hurtRadius;
-    if ((state.voyage ? voyHurtBy(state, shot.x, shot.y, shot.r || SPINES.r) : dist2(shot.x, shot.y, player.x, player.y) < r * r) && hurtPlayer(state, shot.kind)) {
+    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, shot.kind)) {
       emit(state, 'spineHit', { x: shot.x, y: shot.y, from: shot.from });
       shots.splice(i, 1);
     }
@@ -13227,23 +12988,15 @@ function computeRank(state) {
   const evolutions = (s.evolutions || []).length;
   const { voyage } = state;
   const growth = { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` };
-  // v0.35 항해: 등대와 대폭발 대신 들이받아 부순 배와 이어 부순 배를 센다
-  const parts = (voyage ? [
-    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, voyage.saved / VOYAGE_RANK.saved), note: `${voyage.saved.toLocaleString('en-US')}명` },
-    { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
-    { id: 'ram', label: '충파', max: 15, score: 15 * Math.min(1, voyage.rams / VOYAGE_RANK.rams), note: `${voyage.rams}번` },
-    { id: 'chain', label: '연속', max: 10, score: 10 * Math.min(1, voyage.bestChain / VOYAGE_RANK.chain), note: `${voyage.bestChain}척` },
-    { id: 'safe', label: '하트', max: 10, score: 10 * Math.max(0, 1 - s.heartsLost / VOYAGE_RANK.hurt), note: `${s.heartsLost}개 잃음` },
-    growth,
-  ] : [
-    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / RANK.rescueFull), note: `${s.banked}명` },
+  const parts = [
+    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, s.banked / (voyage ? VOYAGE_RANK.saved : RANK.rescueFull)), note: `${s.banked}명` },
     { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'gold', label: '대폭발', max: 15, score: Math.min(15, ((s.golds || 0) + (s.dazzling || 0)) * RANK.goldEach), note: `${s.golds || 0}번` },
     // v0.21: 10분 판은 갉히는 시간이 길어 RANK.beaconLostFull(없으면 BEACON.hp)만큼 잃으면 0점
     { id: 'beacon', label: '등대', max: 10, score: out ? 0 : 10 * Math.max(0, 1 - (s.beaconLost || 0) / (RANK.beaconLostFull || BEACON.hp)), note: out ? '꺼짐' : `피해 ${Math.round(s.beaconLost || 0)}` },
     { id: 'safe', label: '하트', max: 10, score: Math.max(0, 10 - RANK.heartCost * s.heartsLost), note: `${s.heartsLost}개 잃음` },
     growth,
-  ]).map(part => ({ ...part, score: round1(part.score) }));
+  ].map(part => ({ ...part, score: round1(part.score) }));
   // 깊은 밤은 RANK.deepBonus(×1.1, 100 상한)
   const score = rankScoreFor(state, parts.reduce((sum, part) => sum + part.score, 0));
   let grade = RANK.grades.find(([, min]) => score >= min)[0];
@@ -13548,7 +13301,7 @@ function kdPool(state, exclude = null) {
   const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
   const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
   for (const item of ITEMS) {
-    if (item.cat !== 'gear' && (state.voyage || !isVillageItem(item))) continue; // v0.35 항해에는 지킬 등대가 없어 마을 물건은 나오지 않는다
+    if (item.cat !== 'gear' && !isVillageItem(item)) continue;
     const level = kitLevelOf(state, item.id);
     if (level >= kitMaxOf(state, item.id)) continue;
     if (item.cat === 'gear') {
@@ -16725,6 +16478,7 @@ function updateCaged(state, dt) {
 
 
 
+
 const pickupBombHits = [];
 const SIM_HZ_FOR_CHEST = 60; // 상자 저절로 받기: stepNight 한 번 = 1/60초로 센다(상자 창에서는 게임 시간이 멈춰 있다)
 
@@ -16744,7 +16498,9 @@ function updatePickups(state, dt) {
 }
 
 // 빛 방울: 줍기 반지름(40 × 바람 방울) 안에 들면 가속해 날아와 먹힌다. 자석이 붙인 방울(eta)은 남은 시간 안에 도착한다.
+// v0.38 갯마을: 빼앗겼던 등대의 빛이라 저절로 등대로 돌아간다(잠깐 떠 있다가 VOYAGE.motes만큼 빨라지며)
 function pickupMotes(state, dt) {
+  if (state.voyage) { pickupHome(state, dt); return; }
   const spec = ECONOMY.motes;
   const { player } = state;
   const reach = spec.pickR * gearMult(state, 'magnet');
@@ -16795,6 +16551,34 @@ function pickupMotes(state, dt) {
   }
 }
 
+function pickupHome(state, dt) {
+  const spec = VOYAGE.motes;
+  const { x, y } = VOYAGE.home;
+  const top = y - 60; // 등대 몸통 가운데로 빨려 든다
+  const { pickups } = state;
+  let gained = 0;
+  let write = 0;
+  for (const pickup of pickups) {
+    if (pickup.kind === 'mote' && state.t - pickup.born >= spec.wait) {
+      pickup.fly = true;
+      const dx = x - pickup.x;
+      const dy = top - pickup.y;
+      const d = Math.hypot(dx, dy) || 1;
+      pickup.speed = (pickup.speed || spec.speed) + spec.gain * dt;
+      const step = Math.min(d, pickup.speed * dt);
+      pickup.x += (dx / d) * step;
+      pickup.y += (dy / d) * step;
+      if (d - step <= spec.near) { gained += pickup.value; continue; }
+    }
+    pickups[write++] = pickup;
+  }
+  pickups.length = write;
+  if (!gained) return;
+  state.stats.motes += gained;
+  addLight(state, gained, 'mote');
+  moteGainState(state).amount += gained;
+}
+
 function moteGainState(state) {
   if (!state.moteFx) state.moteFx = { amount: 0, at: -1 };
   return state.moteFx;
@@ -16804,7 +16588,8 @@ function moteGainState(state) {
 function flushMoteGain(state) {
   const fx = state.moteFx;
   if (!fx || fx.amount <= 0 || state.t - fx.at < ECONOMY.motes.gainGap) return;
-  emit(state, 'moteGain', { amount: fx.amount, x: state.player.x, y: state.player.y, total: state.light });
+  const at = state.voyage ? VOYAGE.home : state.player; // 갯마을의 빛은 등대로 든다
+  emit(state, 'moteGain', { amount: fx.amount, x: at.x, y: at.y, total: state.light });
   fx.amount = 0;
   fx.at = state.t;
 }
@@ -18765,8 +18550,9 @@ const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 // 몇 초마다 둘러보나(판 시간). 적 200마리를 훑어도 싸다
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
-const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
-// 바다의 몹은 모습(enemy.look)이 곧 카드 열쇠다
+const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar',
+  crab: 'crab', star: 'star', shark: 'shark', puffer: 'puffer', jelly: 'jelly', octo: 'octo', eel: 'eel', hermit: 'hermit', angler: 'angler' });
+// 모습(enemy.look)이 있으면 그것이 카드 열쇠다: 바다의 작은 물고기는 규칙으로는 나방이다
 const meetMob = enemy => (typeof enemy.look === 'string' && enemy.look ? enemy.look : MEET_ENEMY_KEY[enemy.kind] || null);
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
 const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage']);
@@ -18775,7 +18561,7 @@ const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'sloop', 'galley', 'powder', 'battery', 'flagship', 'shark', 'fish', 'jelly', 'octo', 'puffer',
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler',
   'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
   'market', 'grandkids',
 ]);
@@ -18788,7 +18574,7 @@ const MEET_BANK_NEAR = 140;
 // 적 하나의 카드 열쇠(없으면 null): 우두머리 → elite, 중간 보스 → 그 kind, 그 밖은 표
 function meetEnemyKey(enemy) {
   if (!enemy) return null;
-  if (enemy.elite) return 'elite';
+  if (enemy.elite && !enemy.voy) return 'elite'; // 바다의 우두머리(초롱아귀)는 제 카드가 있다
   if (enemy.midboss) return MEET_BOSS_KEYS.includes(enemy.kind) ? enemy.kind : 'kingBurr';
   return meetMob(enemy);
 }
@@ -20289,7 +20075,7 @@ const ARM_RUN = Object.freeze({
     const r = evo.r * area * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < evo.beds + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, TOOL_SPEC.blaze.look + 20), r, spots);
+      const spot = tlCrowd(state, player.x, player.y, TOOL_SPEC.blaze.look + 20, r, spots);
       if (!spot) break;
       spots.push(spot);
     }
@@ -20308,7 +20094,7 @@ const ARM_RUN = Object.freeze({
     fx.list.length = 0;
     fx.seams.length = 0;
     const area = Math.sqrt(tlArea(state, 'needle'));
-    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, tlSeaLook(state, evo.look), evo.r * 0.8);
+    const spot = armAim(state, tools, fx, dt, 'needle', evo.every, evo.look, evo.r * 0.8);
     if (!spot) return;
     castAdd(state, tools, {
       kind: 'rain', weapon: 'needle', x: spot.x, y: spot.y, r: evo.r * area, dropR: evo.dropR * area, at: state.t + 0.16, n: evo.drops, i: 0, drops: [], burstAt: state.t + 0.16 + evo.span + evo.after, burst: false,
@@ -20541,7 +20327,6 @@ const ARM_STEP = Object.freeze({
   // 피는 동안 안으로 모으고, 활짝 피는 순간 터지며 꽃잎이 날아간다
   lotus(state, tools, item, dt) {
     const evo = evoSpec(state, 'blaze');
-    tlBoard(state, item);
     if (state.t < item.at || state.phase !== 'playing') return false;
     if (item.n === 0) {
       item.n = 1;
@@ -20615,7 +20400,6 @@ const ARM_STEP = Object.freeze({
 // v0.31 오너 테스트 #10: "그 무기에 속성만 입힌 것 같아. 이거 진화해서 쓰고 싶다는 느낌을 줘야 돼."
 // → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
 // 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
-
 
 
 
@@ -20712,23 +20496,18 @@ const EVO_RUN = Object.freeze({
     fx.list.length = 0;
     fx.cd = Math.max(0, fx.cd - dt);
     const { player } = state;
-    if (fx.cd > 0 || state.phase !== 'playing' || (!state.voyage && Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk)) return;
+    if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
     const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
-    let at = player;
-    if (state.voyage) {
-      const spot = tlCrowd(state, player.x, player.y, SEA_THROW, evo.r, vents) || tlCrowd(state, player.x, player.y, SEA_THROW, evo.r);
-      if (!spot) return;
-      at = seaLead(state, spot, evo.arm);
-    } else if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
+    if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
     castFire(state, fx, evo.every, 'landmine');
     if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
     const area = tlArea(state, 'landmine');
     const base = tlLevel(TOOL_SPEC.landmine.damage, level);
     castAdd(state, tools, {
-      kind: 'vent', weapon: 'landmine', x: Math.round(at.x), y: Math.round(at.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
+      kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
       r: evo.r * area, bombR: evo.bombR * area, damage: evoDamage(state, 'landmine', base, evo.hit), bombDamage: evoDamage(state, 'landmine', base, evo.bombHit),
     });
-    castStart(state, 'vent', at.x, at.y);
+    castStart(state, 'vent', player.x, player.y);
   },
   // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
   orbit(state, tools, level, dt) {
@@ -21079,7 +20858,6 @@ const FIN_STEP = Object.freeze({
 
 
 
-
 const tlNear = [];
 const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
 const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
@@ -21127,12 +20905,9 @@ function updateTools(state, dt) {
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
 }
 
-// 바다의 배는 던진 것이 닿기 전에 비켜난다: 날아갈 동안 갈 자리를 겨눈다(뭍에서는 그대로). secs = 거리를 날아가는 데 걸리는 시간
-const tlAhead = (state, spot, secs) => (spot && state.voyage ? seaLead(state, spot, secs(Math.hypot(spot.x - state.player.x, spot.y - state.player.y))) : spot);
-
 // ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
 function tlSwatter(state, fx, level, dt) {
-  const spec = toolSpec(state, 'swatter');
+  const spec = TOOL_SPEC.swatter;
   const { player } = state;
   const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
   for (const swing of fx.swings) {
@@ -21148,7 +20923,7 @@ function tlSwatter(state, fx, level, dt) {
   if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, Math.min(tlSeaLook(state, spec.look), r + 40));
+  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
   if (!near) {
     fx.cd = 0.12;
     return;
@@ -21166,7 +20941,7 @@ function tlSwatter(state, fx, level, dt) {
 
 // ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
 function tlCoil(state, fx, level, dt) {
-  const spec = toolSpec(state, 'coil');
+  const spec = TOOL_SPEC.coil;
   const { player } = state;
   fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
   const beat = scale => {
@@ -21192,7 +20967,7 @@ function tlCoil(state, fx, level, dt) {
 // ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
 const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
 function tlSpray(state, tools, level, dt) {
-  const spec = toolSpec(state, 'spray');
+  const spec = TOOL_SPEC.spray;
   const fx = tools.spray;
   const { player } = state;
   for (let i = fx.list.length - 1; i >= 0; i--) {
@@ -21228,7 +21003,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlAhead(state, tlCrowd(state, player.x, player.y, spec.look, 60), d => d / spec.speed);
+  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
   if (!spot) {
     fx.cd = 0.15;
     return;
@@ -21248,7 +21023,7 @@ function tlSpray(state, tools, level, dt) {
 
 // ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
 function tlTop(state, tools, level, dt) {
-  const spec = toolSpec(state, 'top');
+  const spec = TOOL_SPEC.top;
   const { player } = state;
   const list = tools.top.list;
   const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
@@ -21325,7 +21100,7 @@ function tlTop(state, tools, level, dt) {
 
 // ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
 function tlBoomerang(state, tools, level, dt) {
-  const spec = toolSpec(state, 'boomerang');
+  const spec = TOOL_SPEC.boomerang;
   const fx = tools.boomerang;
   const { player } = state;
   const damage = tlDamage(state, 'boomerang', tlLevel(spec.damage, level));
@@ -21362,7 +21137,7 @@ function tlBoomerang(state, tools, level, dt) {
   if (fx.cd > 0) return;
   const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const dur = (far / spec.speed) * 1.15;
-  const near = tlAhead(state, tlNearest(state, player.x, player.y, spec.look), d => dur * (1 - Math.sqrt(Math.max(0, 1 - d / far)))); // 갈수록 느려진다
+  const near = tlNearest(state, player.x, player.y, spec.look);
   if (!near) {
     fx.cd = 0.2;
     return;
@@ -21382,7 +21157,7 @@ function tlBoomerang(state, tools, level, dt) {
 
 // ── 칼바퀴 ── 걷는 쪽의 적에게 굴러간다(없으면 가까운 적, 그것도 없으면 걷던 쪽)
 function tlHoop(state, tools, level, dt) {
-  const spec = toolSpec(state, 'hoop');
+  const spec = TOOL_SPEC.hoop;
   const fx = tools.hoop;
   const { player, world } = state;
   if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
@@ -21400,10 +21175,10 @@ function tlHoop(state, tools, level, dt) {
   if (!state.cards.owned.hoop || fusedEl(state, 'hoop') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  // 걷는 쪽에 있는 적을 먼저 고르고, 앞이 비었으면 가까운 적에게 굴린다: 떼를 등지고 걸을 때마다 빈 땅으로 굴러갔다. 바다에서는 늘 가까운 배
+  // 걷는 쪽에 있는 적을 먼저 고르고, 앞이 비었으면 가까운 적에게 굴린다: 떼를 등지고 걸을 때마다 빈 땅으로 굴러갔다
   let aim = fx.a;
-  const front = aim !== null && player.moving && !state.voyage ? tlNearest(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
-  const near = front || tlAhead(state, tlNearest(state, player.x, player.y, 320), d => d / spec.speed);
+  const front = aim !== null && player.moving ? tlNearest(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
+  const near = front || tlNearest(state, player.x, player.y, 320);
   if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   if (aim === null) {
     fx.cd = 0.2;
@@ -21422,9 +21197,8 @@ function tlHoop(state, tools, level, dt) {
 // ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
 const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
 const TL_CHAIN_TOP = 620; // 공이 낼 수 있는 가장 빠른 빠르기
-const TL_CHAIN_SEA = Object.freeze({ spin: 760, top: 880 }); // 바다
 function tlFlail(state, tools, level, dt) {
-  const spec = toolSpec(state, 'flail');
+  const spec = TOOL_SPEC.flail;
   const { player } = state;
   const balls = tools.flail.balls;
   const count = 1 + forgeMore(state, 'flail');
@@ -21434,7 +21208,7 @@ function tlFlail(state, tools, level, dt) {
 }
 // reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
 function tlFlailBall(state, ball, level, dt, reach) {
-  const spec = toolSpec(state, 'flail');
+  const spec = TOOL_SPEC.flail;
   const { player } = state;
   const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
   const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
@@ -21453,9 +21227,8 @@ function tlFlailBall(state, ball, level, dt, reach) {
       ball.vy += (dy / d) * out * Math.min(1, 9 * dt);
     }
   }
-  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다). 바다에서는 늘 크게 돈다: 끌려오기만 하면 배는 앞에 있고 공은 고물 뒤에 있다
-  const idle = state.voyage ? TL_CHAIN_SEA.spin : player.moving ? 260 : 300;
-  const top = state.voyage ? TL_CHAIN_SEA.top : TL_CHAIN_TOP;
+  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다).
+  const idle = player.moving ? 260 : 300;
   if (idle) {
     ball.vx += (dy / d) * idle * dt;
     ball.vy += (-dx / d) * idle * dt;
@@ -21464,9 +21237,9 @@ function tlFlailBall(state, ball, level, dt, reach) {
   ball.vx *= drag;
   ball.vy *= drag;
   const v = Math.hypot(ball.vx, ball.vy);
-  if (v > top) {
-    ball.vx *= top / v;
-    ball.vy *= top / v;
+  if (v > TL_CHAIN_TOP) {
+    ball.vx *= TL_CHAIN_TOP / v;
+    ball.vy *= TL_CHAIN_TOP / v;
   }
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
@@ -21475,7 +21248,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
     ball.y = player.y;
   }
   ball.r = r;
-  ball.speed = Math.min(top, v);
+  ball.speed = Math.min(TL_CHAIN_TOP, v);
   if (state.phase !== 'playing') return;
   const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
   tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
@@ -21483,7 +21256,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
 
 // ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
 function tlGong(state, tools, level, dt) {
-  const spec = toolSpec(state, 'gong');
+  const spec = TOOL_SPEC.gong;
   const fx = tools.gong;
   const { player } = state;
   for (let i = fx.rings.length - 1; i >= 0; i--) {
@@ -21528,7 +21301,7 @@ function tlGong(state, tools, level, dt) {
 
 // ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
 function tlBubble(state, tools, level, dt) {
-  const spec = toolSpec(state, 'bubble');
+  const spec = TOOL_SPEC.bubble;
   const fx = tools.bubble;
   const { player } = state;
   const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');
@@ -21583,7 +21356,7 @@ function tlBubble(state, tools, level, dt) {
   const taken = [];
   const count = tlLevel(spec.count, level) + forgeMore(state, 'bubble');
   for (let i = 0; i < count; i++) { // 저마다 다른 떼로
-    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), pop, taken) || taken[0];
+    const spot = tlCrowd(state, player.x, player.y, spec.look, pop, taken) || taken[0];
     if (!spot) break;
     taken.push(spot);
     const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
@@ -21597,8 +21370,7 @@ function tlBubble(state, tools, level, dt) {
   emit(state, 'toolThrow', { id: 'bubble', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
-// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다. 바다에서는 배가 갈 자리로 던져 물에 띄운다(TL_MINE_SEA만큼 멀리서도 터진다)
-const TL_MINE_SEA = 30;
+// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다.
 function tlLandmine(state, tools, level, dt) {
   const spec = TOOL_SPEC.landmine;
   const fx = tools.landmine;
@@ -21607,7 +21379,7 @@ function tlLandmine(state, tools, level, dt) {
   const r = tlLevel(spec.radius, level) * tlArea(state, 'landmine');
   const damage = tlDamage(state, 'landmine', tlLevel(spec.damage, level));
   const boss = tlBoss(state);
-  const trigger = spec.trigger + (state.voyage ? TL_MINE_SEA : 0);
+  const { trigger } = spec;
   for (let i = fx.list.length - 1; i >= 0; i--) {
     const mine = fx.list[i];
     if (state.t < mine.armAt) continue;
@@ -21628,16 +21400,6 @@ function tlLandmine(state, tools, level, dt) {
   fx.cd -= dt;
   if (fx.cd > 0) return;
   const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
-  if (state.voyage) {
-    const spot = tlCrowd(state, player.x, player.y, SEA_THROW, r, fx.list) || tlCrowd(state, player.x, player.y, SEA_THROW, r);
-    if (!spot) return;
-    const to = seaLead(state, spot, spec.arm);
-    fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
-    for (const side of pair ? [-24, 24] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(to.x + side), y: Math.round(to.y), x0: player.x, y0: player.y - 16, armAt: state.t + spec.arm, at: state.t });
-    while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();
-    emit(state, 'toolThrow', { id: 'landmine', x: Math.round(player.x), y: Math.round(player.y) });
-    return;
-  }
   if (Math.hypot(player.vx, player.vy) < spec.walk) return;
   for (const mine of fx.list) if (dist2(mine.x, mine.y, player.x, player.y) < spec.spacing ** 2) return;
   fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
@@ -21662,8 +21424,7 @@ function mothHp(state, curve) {
 // 세기는 무기가 준 피해로 정한다: 느리고 센 무기도, 빠르고 약한 무기도 같은 몫을 얻는다. 속성이 준 피해('el:무기' = 조금씩, 'et:무기' = 한 방)는 다시 몫이 되지 않는다(damage.noteHit).
 // 상태(그림은 읽기만): state.elems { traits{ 무기: { pool, at, heavy, peak } } · burning[] · bursts[] · frozen[] · poisoned[] · clouds[] · flung[] · marks[] }
 //   적에게 적는 것: zapUntil(감전) · burnUntil · fire(불) · frozenUntil · iceAt(얼음) · venom(독) · flungAt(날아감) · fuseAt · fuseEnd(곧 터짐)
-// 사건: elGust { x, y, r }(바다) · elChain { points } · elBurst { x, y, r } · elShatter { x, y, r, big } · elCloud { x, y, r } · elCrash { x, y } · elBoom { x, y, r, gen } · elFreeze { x, y }
-
+// 사건: elChain { points } · elBurst { x, y, r } · elShatter { x, y, r, big } · elCloud { x, y, r } · elCrash { x, y } · elBoom { x, y, r, gen } · elFreeze { x, y }
 
 
 
@@ -21738,74 +21499,8 @@ function trBossExtra(state, hit, amount, cause) {
 // ── 진화한 무기가 맞힌 적(elements.js가 무기마다 한 틱에 한 번 부른다) ──
 // hits: { enemy, amount(그 적에게 모인 피해), weapon, el, x, y, dead, boss }
 function fuseHits(state, fx, weapon, el, hits) {
-  if (state.voyage) for (const { enemy, boss } of hits) if (!boss && !enemy.midboss) { enemy.seaEl = el; enemy.seaBy = weapon; }
   TR_HIT[el](state, fx, weapon, hits, ELEMENT_SPEC[el].fuse);
 }
-
-// ── v0.35 바다: 부순 배에서 속성이 한 번 더 터진다 ──
-// 진화한 무기에 맞은 배(seaEl)를 들이받아 부수면 그 속성이 둘레의 배로 옮아간다. 무엇으로 진화했느냐에 따라 이어 부수는 모습이 달라진다.
-// unit = 벌레 한 마리의 체력. 사건은 속성의 것을 그대로 쓰고, 바람만 새로 낸다: elGust { x, y, r }
-function smashElement(state, foe, unit) {
-  const fx = state.elems;
-  if (!foe.seaEl || !fx) return;
-  const spec = VOYAGE_SPARK[foe.seaEl];
-  foe.frozenUntil = 0; // 쓰러질 때 저절로 깨지는 얼음 · 저절로 남는 독구름과 겹치지 않게
-  foe.crackAt = undefined;
-  if (foe.venom) foe.venom.done = true;
-  TR_SMASH[foe.seaEl](state, fx, foe, spec, (foe.radius >= 40 ? 1.4 : 1) * unit, `et:${foe.seaBy}`);
-}
-const trAround = (state, foe, r) => state.grid.query(foe.x, foe.y, r + 60, trNear).filter(other => other !== foe && tlLive(other) && dist2(other.x, other.y, foe.x, foe.y) < (r + other.radius * 0.6) ** 2);
-const TR_SMASH = Object.freeze({
-  thunder(state, fx, foe, spec, unit, cause) {
-    const points = [{ x: Math.round(foe.x), y: Math.round(foe.y) }];
-    const used = new Set([foe]);
-    for (let i = 0; i < spec.jumps; i++) {
-      const from = points[points.length - 1];
-      let next = null;
-      let bestD = spec.reach ** 2;
-      for (const other of state.grid.query(from.x, from.y, spec.reach, trNear)) {
-        const d = dist2(other.x, other.y, from.x, from.y);
-        if (used.has(other) || !tlLive(other) || d >= bestD) continue;
-        next = other;
-        bestD = d;
-      }
-      if (!next) break;
-      used.add(next);
-      points.push({ x: Math.round(next.x), y: Math.round(next.y - tlLift(next)) });
-      if (!damageEnemy(state, next, unit * spec.hit, cause, 0, 0, 0)) trShock(state, next, ELEMENT_SPEC.thunder.fuse);
-    }
-    if (points.length < 2) points.unshift({ x: points[0].x + 26, y: points[0].y - 230 }); // 옆에 아무도 없으면 하늘에서 내리친다
-    emit(state, 'elChain', { points });
-  },
-  flame(state, fx, foe, spec, unit) {
-    const heat = unit * spec.hit;
-    if (foe.fire) Object.assign(foe.fire, { heat, r: spec.r, wide: true }); // 타던 배는 stepBurning이 다음 틱에 터뜨린다
-    else fx.bursts.push({ x: foe.x, y: foe.y, heat, r: spec.r, weapon: foe.seaBy, gen: 0 });
-  },
-  frost(state, fx, foe, spec, unit, cause) {
-    emit(state, 'elShatter', { x: Math.round(foe.x), y: Math.round(foe.y), r: spec.r, big: true });
-    for (const other of trAround(state, foe, spec.r)) if (!damageEnemy(state, other, unit * spec.hit, cause, 0, 0, 0) && !other.midboss) traitFreeze(state, other, spec.freeze, spec.shatter, 0, foe.seaBy);
-  },
-  venom(state, fx, foe, spec, unit) {
-    trCloud(state, fx, foe.x, foe.y, unit * spec.pool, foe.seaBy, { ...ELEMENT_SPEC.venom.fuse, ...spec });
-  },
-  gust(state, fx, foe, spec, unit, cause) {
-    emit(state, 'elGust', { x: Math.round(foe.x), y: Math.round(foe.y), r: spec.r });
-    for (const other of trAround(state, foe, spec.r)) {
-      const d = Math.hypot(other.x - foe.x, other.y - foe.y) || 1;
-      if (!other.midboss) {
-        other.pushX = (other.pushX || 0) + ((other.x - foe.x) / d) * spec.push;
-        other.pushY = (other.pushY || 0) + ((other.y - foe.y) / d) * spec.push;
-      }
-      damageEnemy(state, other, unit * spec.hit, cause, 0, 0, 0);
-    }
-    const shots = state.enemyShots;
-    for (let i = shots.length - 1; i >= 0; i--) if (dist2(shots[i].x, shots[i].y, foe.x, foe.y) < spec.r ** 2) shots.splice(i, 1);
-  },
-  blast(state, fx, foe, spec, unit) {
-    trMark(state, fx, foe.x, foe.y, spec.r, state.t + spec.delay, unit * spec.hit, 0, foe.seaBy, 1);
-  },
-});
 
 // 얼린다: 언 적은 다음 한 방이 더 아프다(damage.js shatter). 언 적이 세게 맞거나 쓰러지면 깨지며 파편이 튄다(stepFrozen). ice = 파편 하나의 피해. elements.js도 쓴다
 function traitFreeze(state, enemy, time, shatter, ice = 0, cause = null) {
@@ -22476,12 +22171,11 @@ function elBombs(state, fx) {
 }
 
 // ── src/core/voyage.js ──
-// v0.35 갯마을 항해의 규칙(설계 docs/design/afterlight-v035-voyage.md).
-//   무기와 대포로 해적선에 금을 낸다 → 금빛으로 빛나는 배 가까이 가면 뱃머리가 저절로 내닫아 부순다(충파) → 물결과 일제 포격이
-//   둘레의 배에 또 금을 낸다 → 갇힌 사람이 날아와 탄다 → 탄 사람만큼 배가 커지고, 몇 사람마다 하트가 찬다. 공격이 곧 버티는 길이다.
-//   다 큰 배(거북선)는 쪽배쯤은 금이 가지 않았어도 그대로 부순다(VOYAGE_FOES crush).
-// 색의 약속: 금빛 = 들이받는다 · 붉은빛 = 피한다 · 작은 것은 배에 깔린다 · 멀쩡한 배에 부딪치면 다친다.
-// 배 몰기와 창은 voyageHelm.js, 몸 셈은 voyageHull.js, 적의 움직임은 voyageFoes.js, 구간과 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
+// v0.38 갯마을의 규칙(설계 docs/design/afterlight-v038-turtle.md). 돌거북이 등대를 업고 밤바다를 건넌다.
+//   등대 불빛은 언제나 내 배가 있는 쪽을 비춘다 → 빛에 든 적은 느려지고 탄다 → 그래서 적이 오는 쪽에 내가 서야 등대가 산다.
+//   바다에 떠 있는 사람은 가까이 가면 함지박째 줄에 매달리고, 거북에 닿으면 등대로 올라간다. 그 뒤는 과수원과 같다(lighthouse.js: 맡기기 · 폭발 · 대폭발).
+//   올라간 사람만큼 거북이 자란다: 불빛이 굵어지고, 등대가 튼튼해지고, 장비를 하나 고른다.
+// 배 몰기는 voyageHelm.js, 거북의 몸은 voyageHull.js, 적의 움직임은 voyageFoes.js, 바다와 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
 
 
 
@@ -22493,700 +22187,322 @@ function elBombs(state, fx) {
 
 
 
-const VOY_CARD_HOLD = 2.3; // 배가 커지는 모습을 본 다음 장비 창을 연다
+
+const VOY_CARD_HOLD = 1.7; // 거북이 자라는 모습을 본 다음 장비 창을 연다
+const VOY_JOIN = 46; // 떠 있는 사람이 줄에 붙는 거리
 
 function setupVoyage(state) {
   if (!state.night.voyage || state.experiment === 'thread' || state.experiment === 'graze') return;
-  const x = VOYAGE.width / 2;
-  const y = VOYAGE.height - VOYAGE.start;
+  const { home, rest } = VOYAGE;
   const { player, lighthouse } = state;
-  player.x = lighthouse.x = x;
-  player.y = lighthouse.y = y;
-  state.trail = [{ x, y }];
+  player.x = home.x + rest.x;
+  player.y = home.y + rest.y;
+  Object.assign(lighthouse, { x: home.x, y: home.y, radius: VOYAGE.dock });
+  state.trail = [{ x: player.x, y: player.y }];
   state.line = [];
   state.lost = [];
+  const a = Math.atan2(rest.y, rest.x);
   state.voyage = {
-    cam: { x, y: y - VOYAGE.rest },
-    vy: -VOYAGE.scroll * 0.4,
-    pace: 1,
-    stream: 1, // 창이 멈춘 동안 물이 흐르는 빠르기(그림)
-    flow: 0,
+    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y },
+    flowX: 0, // 바다가 흘러오는 빠르기(초당). 거북이 갈림길에서 비켜 가면 옆으로도 흐른다
+    flowY: VOYAGE.scroll,
+    seaX: 0, // 흘러온 거리(그림: 물결)
+    seaY: 0,
     trip: 0,
-    stage: 0,
-    turn: 0,
+    turn: 0, // 뱃머리(0 = 북쪽)
     lean: 0,
     stick: 0,
-    stickX: 0,
-    stickY: 0,
-    pushX: 0,
-    pushY: 0,
-    driftX: 0, // 물살 · 바람이 미는 빠르기(voyageWater.js가 매 틱 적는다)
-    driftY: 0,
-    drops: [], // 하늘에서 떨어지는 것(벼락 · 별)
-    sails: 1, // 쌍돛
-    slow: 1,
-    slowUntil: 0,
-    lunge: null,
-    lungeAt: 0,
-    safeUntil: 0,
-    galeUntil: 0,
-    chain: 0, // 이어 부순 배(세기 · 소리에 쓰는 값이라 VOYAGE.ram.chainMax에서 멈춘다)
-    streak: 0, // 이어 부순 배를 끝까지 센 것(화면 글자 · 기록)
-    chainUntil: 0,
-    bestChain: 0, // streak의 가장 큰 값
-    rams: 0,
-    rammed: {}, // 한 번 들이받아 본 보스의 몸(claw · arm · head): 안내 한 줄은 그때까지만
-    cracks: 0,
-    sunk: 0, // 못 부수고 놓친 배
-    crushed: 0,
-    downed: 0, // 피오의 탄환이 떨어뜨린 포탄
-    parried: 0, // 달려들며 튕겨 낸 포탄
-    saved: 0,
-    log: [], // 판 기록 [[때, 일]]: 구간 · 배 · 보스(voyNote)
-    lightK: VOYAGE.light, // 얻는 빛에 곱한다(run.addLight)
-    arms: VOYAGE.arms * (VOYAGE.craft[state.experiment] || 1), // 무기 피해에 곱한다(emberMult 'damage')
-    healLeft: VOYAGE.heal[state.step - 1] || 0,
+    goX: 0,
+    goY: 0,
+    sails: 1,
+    stage: 0,
     growAt: 0,
-    guns: 0, // 다음 포격까지
-    shells: [],
-    people: [], // 물에 뜬 사람 · 배로 날아오는 사람
-    booms: [], // 조금 뒤에 터질 것(화약선이 이어 터진다)
-    rocks: [], // 섬 · 암초 · 난파선(붙박이)
-    parts: {}, // 배에 단 장비 { id: 단 때 }(voyageParts.js)
-    partAt: {}, // 장비가 다음에 움직일 때
+    // 등대 불빛: a 방향 · on 켜진 정도 · cover 가린 불가사리 수 · wind 돌풍에 가늘어진 몫 · spinAt 사람을 올려 한 바퀴 도는 때 · hotUntil 대폭발 뒤 뜨거운 때
+    beam: { a, on: 0, cover: 0, wrap: 0, wind: 1, spinAt: -9, spinFrom: 0, hotUntil: 0, tickAt: 0, level: 0, hits: 0 },
+    safeUntil: 0, // 이때까지는 다치지 않는다(보스를 쓰러뜨린 직후)
+    rocks: [], // 섬 · 암초 · 난파선 · 소용돌이(바다와 함께 흘러간다)
+    drops: [], // 하늘에서 떨어지는 것(벼락 · 별)
+    parts: {}, // 거북에 단 장비 { id: 단 때 }(voyageParts.js)
+    partAt: {},
     rockets: [],
     rocketLeft: 0,
     rocketAt: 0,
     bombs: [],
-    hook: null,
+    shells: [], // 천자총통의 포탄
     flame: 0,
     flameOn: false,
+    head: 0, // 거북 머리가 보는 쪽(좌우 -1~1)
     drumK: 0,
     drumUntil: 0,
-    onRam: [], // 배를 부순 순간 부를 것(voyageParts.js. 서로 읽는 고리를 피한다)
-    onBump: null,
+    log: [], // 판 기록 [[때, 일]]
+    lightK: VOYAGE.light,
+    met: {}, // 처음 본 적
     boss: null,
     route: null,
   };
+  if (state.draft) state.swarm = { light: 0, sea: true }; // 떼가 주는 빛은 과수원과 같은 셈이다(swarmRule.swarmPays): 1초에 쌓이는 만큼만 나온다
+  lighthouse.maxHp = beaconMax(state);
+  lighthouse.hp = lighthouse.maxHp;
 }
 
 const voyNote = (state, what) => { state.voyage.log.push([Math.round(state.t * 10) / 10, what]); };
-const voyUnit = state => mothUnit(state);
-// 창 안의 자리(가운데에서 dx, dy) → 판의 자리
-const voyAt = (state, dx, dy) => ({ x: state.voyage.cam.x + dx, y: state.voyage.cam.y + dy });
+const voyUnit = state => toughUnit(state);
 
-// 적 하나 띄우기: 체력은 "벌레 몇 마리 몫"으로 정한다. 배는 hull만큼 남으면 탄으로는 더 깎이지 않는다(damage.js)
+// 센 적 하나 띄우기: 체력은 "깨무는 벌레 몇 마리 몫"으로 정한다(과수원의 센 적과 같은 자)
 function voySpawn(state, kind, x, y, extra = {}) {
   const spec = VOYAGE_FOES[kind];
-  const hp = spec.units * mothUnit(state) * (extra.tough || 1) * (spec.crack ? VOYAGE_CROWD.hull[state.act - 1] : 1);
-  return spawnEnemy(state, kind, x, y, {
-    hp, maxHp: hp, hull: spec.crack ? hp * spec.crack : 0, speed: spec.speed, turn: Math.PI, voy: kind, scripted: true, pushX: 0, pushY: 0, born: state.t,
-    people: spec.people, fireAt: spec.fire ? state.t + spec.fire.first : 0, ...extra,
-  });
+  const hp = spec.units * toughUnit(state) * (extra.tough || 1);
+  return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, voy: kind, scripted: true, lightMul: extra.elite ? 1 : spec.light, soft: Boolean(spec.soft), born: state.t, phase: 'swim', ph: state.rng.range(0, 6.28), at: state.t, turn: 0, ...extra });
 }
 
-// ── 사람 ── 물에 떠 있거나(float) 부서진 배에서 튕겨 나와(toss) 배로 날아온다(fly)
-function voyPeople(state, x, y, count, how = 'float', spread = 40) {
-  const { voyage, rng } = state;
+// ── 사람 ── 바다에 떠서 흘러온다. 줄 · 되찾기는 과수원의 규칙 그대로다(line.js). 떠 있는 사람은 state.lost에 산다
+function voyPeople(state, x, y, count, spread = 34) {
+  const out = [];
   for (let i = 0; i < count; i++) {
-    const a = rng.range(0, Math.PI * 2);
-    const r = how === 'float' ? spread * Math.sqrt((i + 0.4) / count) : 8;
-    voyage.people.push({
-      id: newId(state), state: how, t: 0, wait: how === 'toss' ? 0.34 + i * VOYAGE.swim.gap * 0.6 : 0,
-      x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.75, vx: how === 'toss' ? Math.cos(a) * rng.range(70, 170) : 0, vy: how === 'toss' ? Math.sin(a) * rng.range(50, 120) : 0,
-      variant: rng.int(0, 4), kid: rng.chance(0.18), z: 0, sx: 0, sy: 0,
-    });
+    const a = i * 2.39996 + 0.7;
+    const r = count === 1 ? 0 : spread * Math.sqrt((i + 0.35) / count);
+    const villager = makeVillager(state, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
+    villager.afloat = true;
+    villager.child = state.rng.chance(0.16);
+    villager.bob = state.rng.range(0, 6.28);
+    state.lost.push(villager);
+    out.push(villager);
+  }
+  return out;
+}
+
+// 가까이 온 사람이 줄에 붙는다(sim의 tryJoin 자리)
+function voyJoin(state) {
+  if (state.phase !== 'playing') return;
+  const { player, voyage } = state;
+  const reach = VOY_JOIN + (voyage.parts.net ? voyage.netReach || 0 : 0);
+  for (let i = state.lost.length - 1; i >= 0; i--) {
+    const villager = state.lost[i];
+    if (!canJoinNow(villager) || villager.lured) continue;
+    if (state.line.length >= lineMax(state) && !villager.seal) continue;
+    if (Math.hypot(villager.x - player.x, villager.y - player.y) > reach) continue;
+    joinLost(state, i);
   }
 }
 
-function voyUpdatePeople(state, dt) {
+// 줄에 매달린 함지박은 등딱지를 넘지 않고 돌아 나간다
+function voyTow(state) {
+  for (const villager of state.line) shellPush(villager, 9);
+}
+
+// ── 등대 불빛 ──
+const beamLevel = state => state.voyage.stage;
+// 지금 불빛의 모양(그림과 판정이 함께 읽는다)
+function beamShape(state) {
+  const { beam, parts, stage } = state.voyage;
+  const hot = state.t < beam.hotUntil;
+  const dim = Math.max(0.3, 1 - 0.24 * beam.cover - 0.2 * beam.wrap) * beam.wind;
+  const lens = parts.lens ? SHIP_GEAR.lens.half : 1;
+  return { a: beam.a, on: beam.on, dim, hot, from: VOYAGE_BEAM.from, reach: VOYAGE_BEAM.reach[stage] * (hot ? 1.12 : 1), half: VOYAGE_BEAM.half[stage] * lens * (0.55 + 0.45 * dim) * (hot ? VOYAGE_BEAM.flare.half : 1),
+    tan: VOYAGE_BEAM.tan[stage] * (parts.lens ? 1 + (lens - 1) * 0.7 : 1) * (0.55 + 0.45 * dim), burn: dim * (hot ? VOYAGE_BEAM.flare.burn : 1) * (parts.lens ? SHIP_GEAR.lens.burn : 1) };
+}
+// (x, y)가 불빛 안인가. back = 뒷거울의 빛
+function beamHits(shape, x, y, pad = 0, back = 0) {
+  const dx = x - VOYAGE.home.x;
+  const dy = y - VOYAGE.home.y;
+  const cos = back ? -Math.cos(shape.a) : Math.cos(shape.a);
+  const sin = back ? -Math.sin(shape.a) : Math.sin(shape.a);
+  const u = dx * cos + dy * sin;
+  if (u < shape.from - pad || u > shape.reach * (back || 1) + pad) return false;
+  return Math.abs(dy * cos - dx * sin) < shape.half + Math.max(0, u) * shape.tan + pad;
+}
+
+function voyAimBeam(state, dt) {
   const { voyage, player } = state;
-  const { swim } = VOYAGE;
-  const ship = voyShip(state);
-  const list = voyage.people;
-  let write = 0;
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    p.t += dt;
-    if (p.state === 'toss') {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= Math.exp(-3 * dt);
-      p.vy *= Math.exp(-3 * dt);
-      p.z = Math.sin(Math.min(1, p.t / p.wait) * Math.PI) * 26;
-      if (p.t >= p.wait) { p.state = 'fly'; p.t = 0; p.sx = p.x; p.sy = p.y; }
-    } else if (p.state === 'float') {
-      const d = Math.hypot(p.x - player.x, (p.y - player.y) / 0.8);
-      if (d < swim.reach + ship.half && state.phase === 'playing' && !(voyage.boardAt > state.t)) {
-        voyage.boardAt = state.t + swim.gap;
-        p.state = 'fly';
-        p.t = 0;
-        p.sx = p.x;
-        p.sy = p.y;
-      } else if (p.y > voyage.cam.y + VOYAGE.lost) {
-        state.stats.leftBehind = (state.stats.leftBehind || 0) + 1;
-        continue;
-      }
-    } else {
-      // 배로 뛰어오른다: 0.42초에 호를 그리며
-      const k = Math.min(1, p.t / 0.42);
-      p.x = p.sx + (player.x - p.sx) * k;
-      p.y = p.sy + (player.y - p.sy) * k;
-      p.z = Math.sin(k * Math.PI) * 34;
-      if (k >= 1) { voyBoardOne(state, p); continue; }
-    }
-    list[write++] = p;
+  const { beam } = voyage;
+  const { home } = VOYAGE;
+  const dx = player.x - home.x;
+  const dy = player.y - home.y;
+  const spin = clamp((state.t - beam.spinAt) / VOYAGE_BEAM.spin, 0, 1);
+  if (spin < 1) { // 사람을 올리면 등대가 한 바퀴 바다를 쓸고 제자리로 돌아온다
+    const e = spin < 0.5 ? 2 * spin * spin : 1 - (2 - 2 * spin) ** 2 / 2;
+    beam.a = wrapAngle(beam.spinFrom + e * Math.PI * 2);
+    return;
   }
-  list.length = write;
+  if (Math.hypot(dx, dy) < 30) return;
+  const off = wrapAngle(Math.atan2(dy, dx) - beam.a);
+  beam.a = wrapAngle(beam.a + clamp(off * Math.min(1, VOYAGE_BEAM.ease * dt), -VOYAGE_BEAM.turn * dt, VOYAGE_BEAM.turn * dt));
 }
 
-function voyBoardOne(state, p) {
-  const { voyage, stats, player } = state;
-  voyage.saved += 1;
-  stats.banked += 1;
-  voyage.crew = Math.min(9, (voyage.crew || 0) + 1);
-  emit(state, 'voyBoard', { x: player.x, y: player.y, n: voyage.saved, variant: p.variant, kid: p.kid });
-  const every = VOYAGE.heal[state.step - 1] || 0;
-  if (every) {
-    voyage.healLeft -= 1;
-    if (voyage.healLeft <= 0) {
-      voyage.healLeft = every;
-      healPlayer(state, 1);
-    }
-  }
-  const next = VOYAGE_SHIPS[voyage.stage + 1];
-  if (next && !voyage.growAt && voyage.saved >= next.need) voyage.growAt = state.t + 0.35;
-}
-
-// 배가 커진다: 둘레를 밀어내고, 하트가 늘고, 장비를 하나 고른다
-function voyGrowShip(state) {
-  const { voyage, player } = state;
-  voyage.growAt = 0;
-  voyage.stage += 1;
-  const ship = voyShip(state);
-  player.maxHearts += ship.hearts;
-  healPlayer(state, ship.hearts + 1);
-  player.inv = Math.max(player.inv, 1.6);
-  voyage.safeUntil = Math.max(voyage.safeUntil, state.t + 1.6);
-  voyShock(state, player.x, player.y, 230, 9, 300);
-  voyNote(state, `ship${voyage.stage}`);
-  emit(state, 'voyGrow', { x: player.x, y: player.y, stage: voyage.stage, name: ship.name, saved: voyage.saved });
-  state.cards.holdUntil = Math.max(state.cards.holdUntil || 0, state.t + VOY_CARD_HOLD);
-  queueEmber(state, 'ship');
-}
-
-// ── 물결 · 폭발 ── units = 벌레 한 마리의 체력을 1로 셈. 배는 금이 갈 때까지만 깎인다
-function voyShock(state, x, y, r, units, push = 0, cause = 'shock', skip = null) {
-  const damage = units * mothUnit(state);
+function voyBurnBeam(state) {
+  const { voyage } = state;
+  const { beam } = voyage;
+  if (state.t < beam.tickAt || beam.on < 0.5 || state.phase !== 'playing') return;
+  beam.tickAt = state.t + VOYAGE_BEAM.tick;
+  const shape = beamShape(state);
+  const mirror = voyage.parts.mirror ? SHIP_GEAR.mirror : null;
+  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * VOYAGE_BEAM.tick * shape.burn;
+  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * VOYAGE_BEAM.tick * shape.burn;
   let hits = 0;
-  for (const enemy of state.enemies) {
-    if (enemy.dead || enemy === skip) continue;
-    const dx = enemy.x - x;
-    const dy = (enemy.y - y) / 0.8;
-    const d = Math.hypot(dx, dy) || 1;
-    const edge = d - enemy.radius;
-    if (edge > r) continue;
-    const near = clamp(1 - edge / r, 0, 1);
-    if (push && !enemy.midboss) {
-      enemy.pushX = (enemy.pushX || 0) + (dx / d) * push * (0.35 + near * 0.65);
-      enemy.pushY = (enemy.pushY || 0) + (dy / d) * push * (0.35 + near * 0.65);
-    }
-    if (enemy.airborne) continue;
+  for (const foe of state.enemies) {
+    if (foe.dead || foe.airborne || foe.practice) continue;
+    const pad = foe.midboss ? foe.radius * 0.5 : foe.radius * 0.7;
+    let k = beamHits(shape, foe.x, foe.y, pad) ? 1 : 0;
+    if (!k && mirror && beamHits(shape, foe.x, foe.y, pad, mirror.reach)) k = mirror.burn;
+    if (!k) continue;
+    foe.litUntil = state.t + VOYAGE_BEAM.tick * 1.6;
+    if (!foe.litAt || state.t - foe.litAt > 1.2) emit(state, 'beamCatch', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind });
+    foe.litAt = state.t;
     hits += 1;
-    damageEnemy(state, enemy, damage * (enemy.midboss ? 1.6 : 0.55 + near * 0.45), cause, dx / d, dy / d, 0);
+    const soft = foe.kind === 'moth' && !foe.elite;
+    damageEnemy(state, foe, (soft ? fry : tough * (foe.midboss ? VOYAGE_BEAM.boss * 3 : 1)) * k, 'beam', 0, 0, 0);
   }
-  return hits;
-}
-
-// 화약이 터진다: 적 · 나를 가리지 않는다. delay초 뒤에 터진다(옆의 화약선이 차례로)
-function voyBoom(state, x, y, r, units, delay = 0) {
-  state.voyage.booms.push({ x, y, r, units, at: state.t + delay });
-}
-function voyUpdateBooms(state) {
-  const { booms } = state.voyage;
-  for (let i = booms.length - 1; i >= 0; i--) {
-    const boom = booms[i];
-    if (state.t < boom.at) continue;
-    booms.splice(i, 1);
-    emit(state, 'voyBoom', { x: boom.x, y: boom.y, r: boom.r });
-    voyShock(state, boom.x, boom.y, boom.r, boom.units, 240, 'powder');
-    const { player, voyage } = state;
-    if (state.t >= voyage.safeUntil && Math.hypot(player.x - boom.x, (player.y - boom.y) / 0.8) < boom.r * 0.72 + voyShip(state).half * 0.5) hurtPlayer(state, 'powder');
+  beam.hits = hits;
+  // 등대로 날아오던 먹물은 빛 속에서 말라 버린다
+  const shots = state.enemyShots;
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const shot = shots[i];
+    if (shot.kind !== 'ink' || !beamHits(shape, shot.x, shot.y, shot.r * 0.4)) continue;
+    shot.heat = (shot.heat || 0) + VOYAGE_BEAM.tick;
+    if (shot.heat < 0.2) continue;
+    shots.splice(i, 1);
+    emit(state, 'voyDry', { x: shot.x, y: shot.y });
   }
 }
 
-// ── 빛 ── 부순 자리에 여러 방울로 흩었다가 배로 날아온다
+function updateBeam(state, dt) {
+  const { beam } = state.voyage;
+  beam.level = state.voyage.stage;
+  beam.on = damp(beam.on, state.phase === 'fallen' || state.t < 0.35 ? 0 : 1, 3.2, dt);
+  beam.cover = 0;
+  for (const foe of state.enemies) if (!foe.dead && foe.cling) beam.cover += 1;
+  voyAimBeam(state, dt);
+  voyBurnBeam(state);
+}
+
+// ── 등딱지에 붙은 것 ── 붙은 자리를 지키고 갉는다. 얼마가 붙든 1초에 latchCap까지만 깎인다
+const vgAt = { x: 0, y: 0 };
+function voyLatch(state, foe, dps) {
+  if (foe.grip === undefined) {
+    foe.grip = Math.atan2((foe.y - SHELL_Y) / VOYAGE.shell.ry, (foe.x - SHELL_X) / VOYAGE.shell.rx);
+    foe.gripAt = state.t;
+    emit(state, 'voyLatch', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind });
+  }
+  state.voyage.gnaw = (state.voyage.gnaw || 0) + dps;
+  shellPoint(vgAt, foe.grip, foe.radius * 0.35);
+  return vgAt;
+}
+
+// ── 빛 ── 쓰러진 적의 빛은 등대로 돌아간다(pickups.js가 자리를 묻는다)
+
 function voyLight(state, x, y, total) {
-  const n = clamp(Math.round(total / 4), 1, 12);
+  const n = Math.max(1, Math.min(8, Math.round(total / 3)));
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996;
-    const r = n === 1 ? 0 : 14 + 30 * ((i % 4) / 3);
-    addPickup(state, 'mote', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, total / n);
+    const r = n === 1 ? 0 : 10 + 16 * Math.sqrt(i / n);
+    addPickup(state, 'mote', x + Math.cos(a) * r, y + Math.sin(a) * r, Math.max(1, Math.round(total / n)));
   }
 }
-function voyPullLoot(state, dt) {
-  const { motes } = VOYAGE;
-  const { player, voyage } = state;
-  for (let i = state.pickups.length - 1; i >= 0; i--) {
-    const item = state.pickups[i];
-    if (state.t - item.born < (item.kind === 'mote' ? motes.wait : 0.7)) continue;
+
+// 둘레를 한 번에 때린다(포탄 · 폭탄 · 벼락). units = 깨무는 벌레 한 마리의 체력을 1로 셈. 작은 물고기는 언제나 한 방이다. 돌려주는 값 = 쓰러뜨린 수
+function voyShock(state, x, y, r, units, push = 0, cause = 'shock', skip = null) {
+  let kills = 0;
+  const tough = units * toughUnit(state);
+  const fry = mothUnit(state) * 2.2;
+  for (const foe of state.enemies) {
+    if (foe.dead || foe.airborne || foe.practice || foe === skip) continue;
+    const dx = foe.x - x;
+    const dy = foe.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d > r + foe.radius * 0.7) continue;
+    const fall = 1 - 0.4 * clamp(d / r, 0, 1);
+    if (damageEnemy(state, foe, foe.kind === 'moth' && !foe.elite ? fry : tough * fall, cause, 0, 0, 0)) { kills += 1; continue; }
+    if (push && !foe.midboss && !foe.moored && !foe.bossPart && d > 1) {
+      foe.kvx += (dx / d) * push * fall;
+      foe.kvy += (dy / d) * push * fall;
+    }
+  }
+  return kills;
+}
+
+// ── 거북이 자란다 ──
+function voyGrow(state) {
+  const { voyage, player, lighthouse } = state;
+  const next = VOYAGE_STAGES[voyage.stage + 1];
+  if (!next || state.stats.banked < next.need || state.phase !== 'playing' || lighthouse.pending) return;
+  voyage.stage += 1;
+  voyage.growAt = state.t;
+  player.maxHearts += next.hearts;
+  healPlayer(state, next.hearts);
+  voyNote(state, next.id);
+  emit(state, 'turtleGrow', { stage: voyage.stage, id: next.id, name: next.name, x: lighthouse.x, y: lighthouse.y });
+  state.cards.openIn = VOY_CARD_HOLD;
+  queueEmber(state, 'turtle');
+}
+
+// 뒤로 떠내려간 것은 거둔다(보상 없음)
+function voySweep(state) {
+  const { home, lost } = VOYAGE;
+  for (const foe of state.enemies) {
+    if (foe.dead || foe.midboss || foe.bossPart) continue;
+    if (foe.y > home.y + lost + foe.radius || Math.abs(foe.x - home.x) > 660 || foe.y < home.y - 960) { foe.dead = true; foe.dissolved = true; }
+  }
+  const { rocks } = state.voyage;
+  for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].y - rocks[i].r > home.y + lost + 60 || Math.abs(rocks[i].x - home.x) > 720) rocks.splice(i, 1);
+  for (let i = state.lost.length - 1; i >= 0; i--) {
+    const villager = state.lost[i];
+    if (villager.y < home.y + lost && Math.abs(villager.x - home.x) < 620) continue;
+    state.lost.splice(i, 1);
+    state.voyage.swept = (state.voyage.swept || 0) + 1;
+  }
+  const { pickups } = state;
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && pickups[i].y > home.y + lost) pickups.splice(i, 1);
+}
+
+// 주먹밥 · 상자는 가까이 가면 배로 끌려온다
+function voyPullItems(state, dt) {
+  const { player } = state;
+  const reach = VOYAGE.motes.item;
+  for (const item of state.pickups) {
+    if (item.kind === 'mote' || state.t - item.born < 0.5) continue;
     const dx = player.x - item.x;
     const dy = player.y - item.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (item.y > voyage.cam.y + VOYAGE.lost) { state.pickups.splice(i, 1); continue; }
-    if (item.kind === 'mote') {
-      if (!item.fly && d < motes.reach) { item.fly = true; item.speed = motes.speed; }
-      continue;
-    }
-    // 상자는 어디에 떨어졌든, 주먹밥 같은 것은 가까이 가면 배로 날아온다(되돌아가 주울 수 없는 판이다)
-    const chest = item.kind === 'chest' || item.kind === 'goldChest';
-    if (!item.fly && !(chest || d < motes.item)) continue;
-    item.fly = true;
-    item.pull = Math.min(620, (item.pull || 120) + 720 * dt);
-    const go = Math.min(d, item.pull * dt);
-    item.x += (dx / d) * go;
-    item.y += (dy / d) * go + voyage.vy * dt;
-  }
-  voyPullSeals(state, dt);
-}
-// 봉인 상자(무기 도면)는 배로 날아와 그대로 실린다: 등대까지 지켜 갈 길이 없는 마을이다
-function voyPullSeals(state, dt) {
-  const { player, voyage } = state;
-  for (let i = state.lost.length - 1; i >= 0; i--) {
-    const box = state.lost[i];
-    if (!box.seal) continue;
-    box.age = (box.age || 0) + dt;
-    if (box.age < 0.9) { box.y += voyage.vy * dt; continue; }
-    const dx = player.x - box.x;
-    const dy = player.y - box.y;
-    const d = Math.hypot(dx, dy) || 1;
-    if (d < 30) {
-      state.lost.splice(i, 1);
-      metaNoteSealBanked(state, box, player.x, player.y);
-      continue;
-    }
-    const go = Math.min(d, (260 + box.age * 200) * dt);
-    box.x += (dx / d) * go;
-    box.y += (dy / d) * go + voyage.vy * dt;
-  }
-}
-
-// 창 밖에서 들어오는 적은 보이는 곳까지 와야 맞는다
-function voyUnveil(state, foe) {
-  const { cam } = state.voyage;
-  const { open } = VOYAGE;
-  const dy = foe.y - cam.y;
-  if (Math.abs(foe.x - cam.x) > open.x || dy < -open.y || dy > open.down) return;
-  foe.veiled = false;
-  foe.airborne = false;
-  foe.seenAt = state.t;
-}
-
-// ── 금 ── 탄으로 깎인 배는 돛이 찢기고 금빛으로 빛난다. 더는 쏘지 못하고 화면 아래로 흘러내린다
-function voyCrackShip(state, foe) {
-  foe.cracked = true;
-  foe.airborne = true; // 무기가 더는 겨누지 않는다(남은 일은 뱃머리의 몫)
-  foe.crackedAt = state.t;
-  foe.sinkAt = state.t + VOYAGE.sink;
-  foe.aimAt = 0;
-  state.voyage.cracks += 1;
-  emit(state, 'voyCrack', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind });
-}
-
-// 뱃머리가 노릴 배: 가까운 금 간 배. 엄지를 반대로 밀고 있으면 달려들지 않는다
-function voyPickLunge(state) {
-  const { ram } = VOYAGE;
-  const { voyage, player } = state;
-  if (voyage.lunge || state.t < voyage.lungeAt || state.phase !== 'playing') return;
-  let best = null;
-  let bestGap = Infinity;
-  const reach = ram.reach * (voyage.parts.sails ? SHIP_GEAR.sails.reach : 1);
-  for (const foe of state.enemies) {
-    if (foe.dead || !(foe.cracked || foe.ramOpen > state.t)) continue;
-    const dx = foe.x - player.x;
-    const dy = foe.y - player.y;
-    if (Math.abs(dx) > 330 || Math.abs(dy) > 330) continue;
-    const gap = voyGap(state, foe);
-    if (gap > (dy > 36 ? ram.behind : reach) || gap >= bestGap) continue;
-    const d = Math.hypot(dx, dy) || 1;
-    if (voyage.stick > 0.35 && (voyage.stickX * dx + voyage.stickY * dy) / d < ram.away) continue;
-    best = foe;
-    bestGap = gap;
-  }
-  if (!best) return;
-  voyage.lunge = { id: best.id, until: state.t + ram.time, fx: 0, fy: -1 };
-  voyage.safeUntil = Math.max(voyage.safeUntil, state.t + ram.time + 0.1);
-  voyAimLunge(state, best);
-  emit(state, 'voyLunge', { x: player.x, y: player.y, id: best.id, tx: best.x, ty: best.y });
-}
-function voyAimLunge(state, foe) {
-  const { player, voyage } = state;
-  const dx = foe.x - player.x;
-  const dy = foe.y - player.y;
-  const d = Math.hypot(dx, dy) || 1;
-  voyage.lunge.fx = dx / d;
-  voyage.lunge.fy = dy / d;
-}
-function voyKeepLunge(state) {
-  const { voyage } = state;
-  if (!voyage.lunge) return;
-  const foe = state.enemies.find(enemy => enemy.id === voyage.lunge.id);
-  if (!foe || foe.dead || state.t >= voyage.lunge.until) {
-    voyage.lunge = null;
-    voyage.lungeAt = state.t + VOYAGE.ram.gap;
-  } else voyAimLunge(state, foe);
-}
-
-// 들이받아 부순 배의 남은 체력도 무기별 피해에 넣는다(killEnemy는 세지 않는다). 빼면 가장 많이 한 일이 표에서 0%로 보인다
-function voyNoteRam(state, foe) {
-  const all = state.stats.byWeapon;
-  if (!all) return;
-  const row = all.ram || (all.ram = { dmg: 0, kills: 0 });
-  row.dmg += Math.max(0, foe.hp);
-  row.kills += 1;
-}
-// 충파: 부순다. 물결과 일제 포격이 둘레의 배에 또 금을 내서 이어 부술 수 있다
-function voySmashShip(state, foe) {
-  const { ram } = VOYAGE;
-  const { voyage, player } = state;
-  const spec = VOYAGE_FOES[foe.kind];
-  const soft = Boolean(spec.soft);
-  const dx = foe.x - player.x;
-  const dy = foe.y - player.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const x = player.x + dx * 0.72;
-  const y = player.y + dy * 0.72;
-  voyage.rams += 1;
-  if (soft) {
-    voyNoteRam(state, foe);
-    killEnemy(state, foe, 'ram');
-    voyLight(state, foe.x, foe.y, spec.light);
-    voyShock(state, foe.x, foe.y, 58, 1.4, 60, 'shock', foe);
-    emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, turn: foe.turn, size: foe.size || 1, soft: true, chain: 0, dx: dx / d, dy: dy / d, r: 58, people: foe.people || 0 });
-    if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
-    return;
-  }
-  voyage.streak = state.t < voyage.chainUntil ? voyage.streak + 1 : 1;
-  voyage.chain = Math.min(ram.chainMax, voyage.streak);
-  voyage.chainUntil = state.t + ram.chain[state.act - 1];
-  voyage.bestChain = Math.max(voyage.bestChain, voyage.streak);
-  voyage.safeUntil = Math.max(voyage.safeUntil, state.t + ram.safe);
-  voyage.galeUntil = state.t + ram.gale;
-  voyage.lunge = null;
-  voyage.lungeAt = state.t + ram.gap;
-  const big = foe.radius >= 40;
-  state.hitStop = Math.max(state.hitStop, big ? ram.stopBig : ram.stop);
-  const r = ram.shock + ram.shockPer * voyage.stage + (big ? 34 : 0);
-  voyNoteRam(state, foe);
-  killEnemy(state, foe, 'ram');
-  voyLight(state, foe.x, foe.y, spec.light * (1 + 0.12 * (voyage.chain - 1)));
-  emit(state, 'voySmash', { x, y, sx: foe.x, sy: foe.y, id: foe.id, kind: foe.kind, skin: foe.skin || null, turn: foe.turn, size: foe.size || 1, soft: false, big, chain: voyage.chain, streak: voyage.streak, dx: dx / d, dy: dy / d, r, people: foe.people || 0 });
-  voyShock(state, x, y, r, ram.hurt * (1 + ram.hurtPer * (voyage.chain - 1)) * (big ? 1.5 : 1), ram.push, 'shock', foe);
-  if (foe.people) voyPeople(state, foe.x, foe.y, foe.people, 'toss');
-  if (foe.onSmash) foe.onSmash(state, foe);
-  voyVolley(state, true);
-  for (const fn of voyage.onRam) fn(state, foe, x, y);
-}
-
-// 멀쩡한 배에 부딪쳤다: 서로 밀리고, 그 배도 깎이고, 나는 하트를 잃는다
-function voyBumpShip(state, foe) {
-  const { bump } = VOYAGE;
-  const { voyage, player } = state;
-  const dx = player.x - foe.x;
-  const dy = player.y - foe.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const heavy = foe.radius >= 40 || foe.kind === 'battery' ? 0.25 : 1;
-  // 화면에 막 나타난 배에는 부딪쳐도 밀리기만 한다: 보고 피할 틈이 없었다(봇이 부딪쳐 다친 것 셋 중 하나가 나타난 지 0.7초 안이었다)
-  const safe = state.t < voyage.safeUntil || state.t < (foe.seenAt ?? -9) + bump.grace;
-  voyage.pushX = clamp(voyage.pushX + (dx / d) * bump.push * 0.4, -bump.push, bump.push);
-  voyage.pushY = clamp(voyage.pushY + (dy / d) * bump.push * 0.4, -bump.push, bump.push);
-  foe.pushX = (foe.pushX || 0) - (dx / d) * bump.push * 0.3 * heavy;
-  foe.pushY = (foe.pushY || 0) - (dy / d) * bump.push * 0.3 * heavy;
-  if (state.t < (foe.bumpAt || 0)) return;
-  foe.bumpAt = state.t + 0.7;
-  if (!safe && voyage.onBump && voyage.onBump(state, foe)) return; // 철갑 가시
-  emit(state, 'voyBump', { x: (player.x + foe.x) / 2, y: (player.y + foe.y) / 2, id: foe.id, safe });
-  damageEnemy(state, foe, Math.max(foe.maxHp * bump.hurt, 2 * mothUnit(state)), 'ram', -dx / d, -dy / d, 0);
-  if (!safe) hurtPlayer(state, 'hull');
-}
-
-// 뱃머리와 뱃전에 닿은 것들
-function voyTouchFoes(state) {
-  const { player, voyage } = state;
-  for (const foe of state.enemies) {
-    if (foe.dead || foe.midboss || foe.ghost) continue;
-    if (Math.abs(foe.x - player.x) > 210 || Math.abs(foe.y - player.y) > 220) continue;
-    if (voyGap(state, foe) > 0) continue;
-    const spec = VOYAGE_FOES[foe.kind];
-    if (foe.cracked || foe.ramOpen > state.t || (spec && (spec.soft || voyage.stage >= spec.crush))) { voySmashShip(state, foe); continue; }
-    if (foe.airborne) continue;
-    if (!spec) {
-      // 작은 것은 배에 깔린다. 가시 · 전기가 있는 것(sting)만 아프다
-      if (foe.sting && state.t >= voyage.safeUntil) hurtPlayer(state, foe.sting);
-      voyage.crushed += 1;
-      killEnemy(state, foe, 'ram');
-      emit(state, 'voyCrush', { x: foe.x, y: foe.y, kind: foe.kind, look: foe.look || null });
-      continue;
-    }
-    if (spec.boom) { killEnemy(state, foe, 'ram'); continue; } // 터지는 것은 afterDeaths가 터뜨린다
-    if (foe.kind === 'shark') {
-      if (state.t < voyage.safeUntil || foe.phase !== 'dash') { killEnemy(state, foe, 'ram'); voyLight(state, foe.x, foe.y, spec.light); } else if (hurtPlayer(state, 'shark')) foe.t = 99;
-      continue;
-    }
-    voyBumpShip(state, foe);
-  }
-}
-
-// 이 틱에 쓰러진 것의 뒤처리: 화약선 · 복어는 터지고, 상어 · 포대는 빛을 흩는다
-function voyAfterDeaths(state) {
-  for (const foe of state.enemies) {
-    if (!foe.dead || foe.voyDone || !foe.voy) continue;
-    foe.voyDone = true;
-    if (foe.dissolved) continue;
-    const spec = VOYAGE_FOES[foe.kind];
-    if (!spec) continue;
-    if (spec.boom) {
-      voyLight(state, foe.x, foe.y, spec.light);
-      voyBoom(state, foe.x, foe.y, spec.boom.r, spec.boom.hurt, spec.powder ? 0.13 : 0.05);
-    } else if (!spec.hull) voyLight(state, foe.x, foe.y, spec.light);
-    if (foe.onDeath) foe.onDeath(state, foe);
-  }
-}
-
-// ── 대포 ──
-const voyGunAt = { x: 0, y: 0 };
-function voyGunTarget(state, x, y, side, taken) {
-  const { player, voyage } = state;
-  const reach = VOYAGE_GUN.reach;
-  let best = null;
-  let score = Infinity;
-  const nx = Math.cos(voyage.turn) * side;
-  for (const foe of state.enemies) {
-    if (foe.dead || foe.airborne || foe.practice) continue;
-    const dx = foe.x - x;
-    const dy = foe.y - y;
-    const d = Math.hypot(dx, dy) - foe.radius;
-    if (d > reach || dx * nx < -26) continue;
-    const ship = VOYAGE_FOES[foe.kind] && VOYAGE_FOES[foe.kind].hull;
-    const s = d + (ship || foe.midboss ? 0 : 160) + (taken.includes(foe) ? 90 : 0) + Math.abs(foe.y - player.y) * 0.1;
-    if (s < score) { score = s; best = foe; }
-  }
-  return best;
-}
-// 뱃전 양쪽이 함께 쏜다. all = 충파 뒤의 일제 포격(겨눌 것이 없어도 옆으로 쏜다)
-function voyVolley(state, all = false) {
-  const { voyage, player } = state;
-  const ship = voyShip(state);
-  if (!ship.guns.length) return 0;
-  const taken = [];
-  const ports = [];
-  for (const side of [-1, 1]) {
-    for (const [s, f] of ship.guns) {
-      voyDeck(voyGunAt, player.x, player.y, voyage.turn, s * side, f);
-      const foe = voyGunTarget(state, voyGunAt.x, voyGunAt.y, side, taken);
-      if (!foe && !all) continue;
-      if (foe) taken.push(foe);
-      const nx = Math.cos(voyage.turn) * side;
-      const ny = Math.sin(voyage.turn) * side;
-      let dx = foe ? foe.x - voyGunAt.x : nx * 200;
-      let dy = foe ? foe.y - voyGunAt.y : ny * 200;
-      const d = Math.hypot(dx, dy) || 1;
-      dx /= d;
-      dy /= d;
-      voyage.shells.push({ id: newId(state), x: voyGunAt.x, y: voyGunAt.y, vx: dx * VOYAGE_GUN.speed, vy: dy * VOYAGE_GUN.speed + voyage.vy, life: VOYAGE_GUN.life, r: VOYAGE_GUN.r, damage: VOYAGE_GUN.damage * (voyage.gunPower || 1), born: state.t });
-      ports.push({ x: voyGunAt.x, y: voyGunAt.y, dx, dy });
-    }
-  }
-  if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all });
-  return ports.length;
-}
-// 새벽을 맞으면 축포를 세 번 쏜다. 탄은 없다: 소리와 연기, 하늘의 불꽃(render/voyageDawn.js)
-const VOY_SALUTE = Object.freeze([1.5, 2.2, 2.9]);
-function voySalute(state) {
-  const { voyage, player } = state;
-  voyage.turn *= 0.95;
-  const n = voyage.salutes || 0;
-  if (n >= VOY_SALUTE.length || state.endTimer < VOY_SALUTE[n]) return;
-  voyage.salutes = n + 1;
-  const ports = [];
-  for (const side of [-1, 1]) for (const [s, f] of voyShip(state).guns) {
-    voyDeck(voyGunAt, player.x, player.y, voyage.turn, s * side, f);
-    ports.push({ x: voyGunAt.x, y: voyGunAt.y, dx: Math.cos(voyage.turn) * side, dy: Math.sin(voyage.turn) * side });
-  }
-  if (ports.length) emit(state, 'voyGuns', { x: player.x, y: player.y, ports, all: true, salute: true });
-}
-function voyUpdateGuns(state, dt) {
-  const { voyage } = state;
-  if (state.phase !== 'playing') return;
-  voyage.guns -= dt * (voyage.gunRate || 1);
-  if (voyage.guns > 0) return;
-  voyage.guns = voyVolley(state) ? VOYAGE_GUN.every : 0.25;
-}
-function voyUpdateShells(state, dt) {
-  const list = state.voyage.shells;
-  let write = 0;
-  for (let i = 0; i < list.length; i++) {
-    const shell = list[i];
-    shell.x += shell.vx * dt;
-    shell.y += shell.vy * dt;
-    shell.life -= dt;
-    let hit = null;
-    for (const foe of state.enemies) {
-      if (foe.dead || foe.airborne) continue;
-      if (Math.abs(foe.x - shell.x) > 150 || Math.abs(foe.y - shell.y) > 150) continue;
-      if (shell.seen && shell.seen.includes(foe.id)) continue; // 꿰뚫는 포탄은 한 배를 한 번만 친다
-      if (voyPointGap(foe, shell.x, shell.y) < shell.r) { hit = foe; break; }
-    }
-    if (hit) {
-      const v = Math.hypot(shell.vx, shell.vy) || 1;
-      const cause = shell.cause || 'broadside';
-      if (shell.seen) shell.seen.push(hit.id);
-      damageEnemy(state, hit, shell.damage * (hit.midboss ? shell.bossK || 1 : 1) * mothUnit(state), cause, shell.vx / v, shell.vy / v, 0);
-      if (shell.splash) voyShock(state, shell.x, shell.y, shell.splash, shell.damage * 0.4, 60, cause, hit);
-      emit(state, 'voyShell', { x: shell.x, y: shell.y, big: Boolean(shell.big), id: hit.id });
-      if (!shell.pierce) continue;
-      if (shell.pierce > 0) shell.pierce -= 1;
-    }
-    if (shell.life <= 0) {
-      emit(state, 'voySplash', { x: shell.x, y: shell.y, r: shell.r });
-      continue;
-    }
-    list[write++] = shell;
-  }
-  list.length = write;
-}
-
-// ── 붙박이(섬 · 암초 · 난파선) ── { id, kind, x, y, r, … } 닿으면 튕기고 하트를 잃는다
-function voyTouchRocks(state) {
-  const { voyage, player } = state;
-  const ship = voyShip(state);
-  for (let i = voyage.rocks.length - 1; i >= 0; i--) {
-    const rock = voyage.rocks[i];
-    if (rock.y - rock.r > voyage.cam.y + VOYAGE.lost + 60) { voyage.rocks.splice(i, 1); continue; }
-    if (rock.gone || rock.soft) continue;
-    if (Math.abs(rock.x - player.x) > rock.r + 120 || Math.abs(rock.y - player.y) > rock.r + 120) continue;
-    // 선체를 세 자리로 재서 가장 깊이 박힌 곳을 민다
-    let deep = 0;
-    let px = 0;
-    let py = 0;
-    for (const f of [-ship.back * 0.55, 0, ship.bow * 0.62]) {
-      voyDeck(voyGunAt, player.x, player.y, voyage.turn, 0, f);
-      const dx = voyGunAt.x - rock.x;
-      const dy = (voyGunAt.y - rock.y) / 0.8;
-      const d = Math.hypot(dx, dy) || 1;
-      const over = rock.r + ship.half * 0.72 - d;
-      if (over > deep) { deep = over; px = dx / d; py = dy / d; }
-    }
-    if (deep <= 0) continue;
-    player.x += px * deep;
-    player.y += py * deep * 0.8;
-    if (rock.breakable && (voyage.stage >= 2 || state.t < voyage.safeUntil)) {
-      rock.gone = true;
-      emit(state, 'voyRock', { x: rock.x, y: rock.y, r: rock.r });
-      if (rock.light) voyLight(state, rock.x, rock.y, rock.light);
-      continue;
-    }
-    voyage.pushX = px * 210;
-    voyage.pushY = py * 170;
-    if (state.t < (rock.bumpAt || 0)) continue;
-    rock.bumpAt = state.t + 0.7;
-    emit(state, 'voyBump', { x: rock.x + px * -rock.r, y: rock.y - py * rock.r, rock: true, safe: state.t < voyage.safeUntil });
-    if (state.t >= voyage.safeUntil) hurtPlayer(state, 'rock');
-  }
-}
-
-// 뒤로 처졌거나 멀리 흘러간 것은 거둔다(보상 없음)
-function voySweepBehind(state) {
-  const { cam } = state.voyage;
-  for (const enemy of state.enemies) {
-    if (enemy.dead || enemy.midboss) continue;
-    if (enemy.cracked && state.t >= enemy.sinkAt) {
-      // 끝내 못 부순 배: 스스로 가라앉으며 빛을 반만 남긴다. 갇힌 사람은 물에 뜬다
-      const spec = VOYAGE_FOES[enemy.kind];
-      enemy.dead = true;
-      enemy.dissolved = true;
-      state.voyage.sunk += 1;
-      voyLight(state, enemy.x, enemy.y, spec.light * 0.5);
-      if (enemy.people) voyPeople(state, enemy.x, enemy.y, Math.ceil(enemy.people / 2), 'float', 34);
-      emit(state, 'voySunk', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind, turn: enemy.turn });
-      continue;
-    }
-    if (enemy.y > cam.y + VOYAGE.lost + (enemy.radius || 0) || (Math.abs(enemy.x - cam.x) > 620 && state.t - (enemy.born || 0) > 4)) {
-      enemy.dead = true;
-      enemy.dissolved = true;
-    }
-  }
-  const shots = state.enemyShots;
-  for (let i = shots.length - 1; i >= 0; i--) if (shots[i].y > cam.y + 620 || Math.abs(shots[i].x - cam.x) > 420) shots.splice(i, 1);
-}
-
-// 피오의 탄환은 날아오는 포탄을 맞혀 떨어뜨린다. 다올은 실이 포탄을 막아 주고(thread.catchShots) 도담은 하트가 하나 많다: 피오만 자주 맞았다
-function voyShootDown(state) {
-  const balls = state.enemyShots;
-  if (state.experiment || !balls.length || !state.shots.length) return;
-  for (let i = balls.length - 1; i >= 0; i--) {
-    const ball = balls[i];
-    if (ball.kind !== 'ball' || !state.shots.some(shot => shot.from === 'pio' && Math.hypot(shot.x - ball.x, shot.y - ball.y) < shot.r + ball.r + VOYAGE.shotDown)) continue;
-    balls.splice(i, 1);
-    state.voyage.downed += 1;
-    emit(state, 'voyShotDown', { x: ball.x, y: ball.y });
-  }
-}
-
-// 달려드는 배는 포탄을 뱃머리로 튕겨 낸다: 부수는 순간에 포탄을 맞으면 가장 신나야 할 때가 가장 아픈 때가 된다(봇이 맞은 포탄 셋 중 둘이 그때였다)
-function voyParry(state) {
-  if (state.t >= state.voyage.safeUntil) return;
-  const balls = state.enemyShots;
-  for (let i = balls.length - 1; i >= 0; i--) {
-    const ball = balls[i];
-    if (ball.kind !== 'ball' || !voyHurtBy(state, ball.x, ball.y, ball.r + 6)) continue;
-    balls.splice(i, 1);
-    state.voyage.parried += 1;
-    emit(state, 'voyShotDown', { x: ball.x, y: ball.y });
+    if (d > reach) continue;
+    const step = Math.min(d, (90 + 260 * (1 - d / reach)) * dt);
+    item.x += (dx / d) * step;
+    item.y += (dy / d) * step;
   }
 }
 
 // 한 틱(적이 움직인 다음, 무기가 쏘기 전)
 function updateVoyage(state, dt) {
-  const { voyage, player, lighthouse } = state;
-  // 등대는 배에 실려 간다: 진화 창과 옛 규칙이 등대 자리를 묻는다. 맡기기는 없다
-  lighthouse.x = player.x;
-  lighthouse.y = player.y;
-  lighthouse.hp = lighthouse.maxHp;
-  if (voyage.growAt && state.t >= voyage.growAt && state.phase === 'playing' && !voyage.lunge) voyGrowShip(state);
-  for (const foe of state.enemies) {
-    if (foe.dead || foe.voyBoss || foe.cracked) continue;
-    if (foe.veiled) voyUnveil(state, foe);
-    else if (foe.hull && foe.hp <= foe.hull + 0.01) voyCrackShip(state, foe);
+  const { voyage, player } = state;
+  voyage.head = damp(voyage.head, clamp((player.x - VOYAGE.home.x) / 170, -1, 1), 1.8, dt); // 거북은 내 배를 눈으로 좇는다
+  updateBeam(state, dt);
+  voyGrow(state);
+  voyPullItems(state, dt);
+  voySweep(state);
+}
+
+// 줄이 등대에 오르기 시작하면 불빛이 한 바퀴 돈다(voyageStep이 사건을 보고 부른다)
+function voySpin(state, gold = false) {
+  const { beam } = state.voyage;
+  if (state.t - beam.spinAt > VOYAGE_BEAM.spin) {
+    beam.spinAt = state.t;
+    beam.spinFrom = beam.a;
   }
-  voyKeepLunge(state);
-  voyPickLunge(state);
-  voyTouchFoes(state);
-  voyTouchRocks(state);
-  voyUpdateGuns(state, dt);
-  voyUpdateShells(state, dt);
-  voyShootDown(state);
-  voyParry(state);
-  voyUpdateBooms(state);
-  voyUpdatePeople(state, dt);
-  voyPullLoot(state, dt);
-  voySweepBehind(state);
+  if (gold) beam.hotUntil = state.t + VOYAGE_BEAM.flare.time;
 }
 
 // ── 화면 · 요약이 읽는 것 ──
 function voyageHud(state) {
   const { voyage } = state;
   if (!voyage) return null;
-  const ship = voyShip(state);
-  const next = VOYAGE_SHIPS[voyage.stage + 1] || null;
-  return { stage: voyage.stage, name: ship.name, saved: voyage.saved, need: next ? next.need : null, from: ship.need, next: next ? next.name : null, chain: state.t < voyage.chainUntil ? voyage.chain : 0,
-    parts: Object.keys(voyage.parts), leagues: Math.round(voyage.trip / 100) / 10, phase: voyage.route.phase, cells: voyRouteCells(state) };
+  const now = VOYAGE_STAGES[voyage.stage];
+  const next = VOYAGE_STAGES[voyage.stage + 1] || null;
+  return { stage: voyage.stage, name: now.name, saved: state.stats.banked, need: next ? next.need : null, from: now.need, next: next ? next.name : null, parts: Object.keys(voyage.parts), phase: voyage.route.phase, cells: voyRouteCells(state) };
 }
-// 뱃길에서 지나온 칸(구간 하나 · 보스 하나가 한 칸). 구간 안에서는 지난 시간만큼 조금씩 는다
+// 바닷길에서 지나온 칸(바다 하나 · 보스 하나가 한 칸). 바다 안에서는 지난 시간만큼 조금씩 는다
 function voyRouteCells(state) {
-  const { route } = state.voyage;
+  const { route, boss } = state.voyage;
   if (route.phase === 'leg') return route.cells + Math.min(1, route.t / VOYAGE_LEGS[route.leg].dur) * 0.98;
-  if (route.phase === 'boss') { const boss = state.voyage.boss; return route.cells + (boss && !boss.dead ? 0.5 * (1 - boss.hp / boss.maxHp) : 0.5) + 0.2; }
+  if (route.phase === 'boss') return route.cells + (boss && !boss.dead ? 0.5 * (1 - boss.hp / boss.maxHp) : 0.5) + 0.2;
   return route.cells;
 }
 function voyageSummary(state) {
@@ -23194,13 +22510,15 @@ function voyageSummary(state) {
   if (!voyage) return null;
   const { route, boss } = voyage;
   const at = route.phase === 'boss' && boss ? boss.kind : route.leg || route.taken[route.taken.length - 1] || null; // 어디까지 갔나: 바다 이름 · 싸우던 보스
-  return { stage: voyage.stage, ship: voyShip(state).name, at, saved: voyage.saved, rams: voyage.rams, chain: voyage.bestChain, cracks: voyage.cracks, sunk: voyage.sunk, crushed: voyage.crushed, parts: Object.keys(voyage.parts), trip: Math.round(voyage.trip), log: voyage.log.map(item => [...item]) };
+  return { stage: voyage.stage, ship: VOYAGE_STAGES[voyage.stage].name, at, saved: state.stats.banked, swept: voyage.swept || 0, cuts: voyage.cuts || 0, bites: voyage.bites || 0, parts: Object.keys(voyage.parts), cells: route.cells, taken: [...route.taken], log: voyage.log.map(row => [...row]) };
 }
 
 // ── src/core/voyageFoes.js ──
-// v0.35 바다의 적이 움직이고 쏘는 법. 창(voyage.cam)이 북쪽으로 가므로 모든 자리는 창과 함께 흐르고, 그 위에 저마다의 빠르기를 더한다.
-// 배는 배답게 뱃머리를 돌리며 나아간다. 무기에 밀리는 것은 조금만 받는다(떼처럼 튕겨 나가면 배의 무게가 사라진다).
-// enemies.steerEnemy가 SEA_STEER[enemy.voy]를 부른다(enemies.js는 이 파일을 읽지 않는다).
+// v0.38 갯마을의 적(설계 docs/design/afterlight-v038-turtle.md). 바다의 것들은 불빛에 홀려 등대로 몰려든다: 열에 여덟은 나를 지나쳐 등대로 간다.
+// 등딱지에 닿으면 저마다의 법으로 등대를 해친다. 빨간 예고가 있는 것(상어 · 복어 · 해파리 · 문어 · 아귀)만 나를 노린다.
+// enemies.SEA_STEER에 이름(enemy.voy)으로 꽂는다. 체력은 voyage.voySpawn, 부르는 때는 voyageRoute.js.
+// enemy.turn = 헤엄치는 쪽(0 = 북쪽, 시계 방향). 사건: voyLatch · voyKnock { x, y, kind } · voyCling { x, y, id } · voySharkAim { x, y, tx, ty, dur } · voySharkBite { x, y }
+//   · voyPuff { x, y, r, dur } · voyBurst { x, y, r } · voyZap { x, y, r } · voySpit { x, y } · voyInk { x, y } · voySwallow { x, y, id } · voyFreed { x, y, n } · voyRise { x, y, id }
 
 
 
@@ -23208,307 +22526,502 @@ function voyageSummary(state) {
 
 
 
-const vfSeen = (state, foe, padX = 236, padY = 470) => Math.abs(foe.x - state.voyage.cam.x) < padX && Math.abs(foe.y - state.voyage.cam.y) < padY;
-const vfPace = state => VOYAGE_PRESS.pace[state.step - 1];
 
-// 창과 함께 흐르며 vx, vy로 간다. 바깥에서 민 만큼(무기)은 조금만, 충파 물결이 민 것(push)은 그대로 받는다
-function vfDrift(state, foe, vx, vy, dt, take = 0.12) {
-  if (foe.hx === undefined) { foe.hx = foe.x; foe.hy = foe.y; }
-  foe.hx += (foe.x - foe.hx) * take;
-  foe.hy += (foe.y - foe.hy) * take;
-  foe.kvx = foe.kvy = 0;
-  foe.hx += (vx + (foe.pushX || 0)) * dt;
-  foe.hy += (vy + (foe.pushY || 0) + (foe.moored ? 0 : state.voyage.vy)) * dt;
-  const back = Math.exp(-3.4 * dt);
-  foe.pushX = (foe.pushX || 0) * back;
-  foe.pushY = (foe.pushY || 0) * back;
-  foe.x = foe.hx;
-  foe.y = foe.hy;
-}
-// 뱃머리를 want로 돌리며 앞으로
-function vfSail(state, foe, want, speed, dt) {
-  const slow = fieldSlow(foe, state.t);
-  const rate = VOYAGE_FOES[foe.kind].turn * dt * slow;
-  foe.turn += clamp(wrapAngle(want - foe.turn), -rate, rate);
-  foe.v = damp(foe.v ?? speed, speed * slow, 2.4, dt);
-  vfDrift(state, foe, Math.sin(foe.turn) * foe.v, -Math.cos(foe.turn) * foe.v * 0.86, dt);
-}
-// 금이 간 배: 키를 잃고 빙글 돌며 흘러내린다
-function vfAdrift(state, foe, dt) {
-  if (!foe.cracked) return false;
-  foe.spin = foe.spin ?? (foe.id % 2 ? 1 : -1) * 0.22;
-  foe.turn += foe.spin * dt;
-  foe.v = damp(foe.v || 0, 0, 1.6, dt);
-  vfDrift(state, foe, Math.sin(foe.turn) * foe.v, -Math.cos(foe.turn) * foe.v * 0.86 + VOYAGE.drift, dt);
-  return true;
+
+
+
+
+
+const FRY_GNAW = 0.15; // 작은 물고기 한 마리가 1초에 깎는 등대 체력(모두 합쳐 VOYAGE.latchCap까지)
+const vfAt = { x: 0, y: 0 };
+const vfHurt = state => VOYAGE_PRESS.hurt[state.step - 1];
+// 적의 빠르기에 곱하는 몫: 단계 · 돌풍 · 불빛 · 무기가 깐 장판
+function vfPace(state, foe, big = true) {
+  const gust = state.stepRun && state.stepRun.wind && state.stepRun.wind.on ? 1 + (VOYAGE_WATER.wind.foe - 1) * state.stepRun.wind.k : 1;
+  const lit = foe.litUntil > state.t ? (big ? VOYAGE_BEAM.big : VOYAGE_BEAM.slow) : 1;
+  return VOYAGE_PRESS.pace[state.step - 1] * gust * lit * fieldSlow(foe, state.t);
 }
 
-// 적의 포탄: 붉게 달군 쇠공. 창과 함께 흐르므로 보이는 대로 피하면 된다
-function voyBall(state, x, y, angle, speed, extra = {}) {
+// (tx, ty)로 헤엄친다. 몸을 돌리는 데 시간이 걸린다(rate = 1초에 도는 각도). weave = 좌우로 굽이치는 폭
+function vfSwim(state, foe, tx, ty, speed, dt, rate = 5, weave = 0, beat = 5) {
+  const dx = tx - foe.x;
+  const dy = ty - foe.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const want = Math.atan2(dx, -dy) + (weave ? Math.sin(state.t * beat + foe.ph) * weave : 0);
+  const off = wrapAngle(want - foe.turn);
+  foe.turn = wrapAngle(foe.turn + clamp(off, -rate * dt, rate * dt));
+  const v = Math.min(speed * dt, d);
+  foe.x += Math.sin(foe.turn) * v;
+  foe.y -= Math.cos(foe.turn) * v;
+  foe.facing = Math.sin(foe.turn) > 0 ? 1 : -1;
+  return d;
+}
+const vfFace = (foe, x, y) => Math.atan2(x - foe.x, -(y - foe.y));
+// 등딱지에서 이 적이 갈 자리
+const vfMark = (foe, pad = 0) => shellPoint(vfAt, foe.mark ?? (foe.mark = Math.atan2((foe.y - SHELL_Y) / VOYAGE.shell.ry, (foe.x - SHELL_X) / VOYAGE.shell.rx)), pad);
+
+// ── 떠오르는 것 ── 물 밑에서 스르르 올라온다. 다 올라오기 전에는 맞지도 해치지도 않는다
+function vfRising(state, foe) {
+  if (!foe.riseAt) return false;
+  if (state.t < foe.riseAt) return true;
+  foe.riseAt = 0;
+  foe.airborne = false;
+  emit(state, 'voyRise', { x: foe.x, y: foe.y, id: foe.id });
+  return false;
+}
+
+// ── 작은 물고기 떼 ──
+SEA_STEER.fry = (state, foe, dt) => {
+  if (foe.flare && flareStep(state, foe, dt)) return;
+  if (vfRising(state, foe)) return;
+  if (foe.grip !== undefined) {
+    // 붙어서 갉는다: 등대를 보고 파닥인다
+    const at = voyLatch(state, foe, FRY_GNAW * vfHurt(state));
+    foe.x = damp(foe.x, at.x, 12, dt);
+    foe.y = damp(foe.y, at.y, 12, dt);
+    foe.turn = vfFace(foe, SHELL_X, SHELL_Y) + Math.sin(state.t * 13 + foe.ph) * 0.3;
+    return;
+  }
+  const speed = foe.speed * vfPace(state, foe, false);
+  if (foe.aim === 'me') {
+    vfSwim(state, foe, state.player.x, state.player.y, speed * 0.96, dt, 3.4, 0.35);
+    return;
+  }
+  // 불빛에 홀린 것은 등대 둘레를 맴돌다 달려든다
+  if (foe.orbit && !foe.orbitEnd && shellGap(foe.x, foe.y) < foe.orbit + 26) foe.orbitEnd = state.t + foe.orbitFor;
+  if (foe.orbitEnd > state.t) {
+    const a = shellAngle(foe.x, foe.y) + foe.dir * 0.5;
+    shellPoint(vfAt, a, foe.orbit + Math.sin(state.t * 2 + foe.ph) * 9);
+    vfSwim(state, foe, vfAt.x, vfAt.y, speed * 1.25, dt, 5, 0.18);
+    foe.mark = a;
+    return;
+  }
+  const to = vfMark(foe, -6);
+  vfSwim(state, foe, to.x, to.y, speed, dt, 4.2, 0.4);
+  if (shellGap(foe.x, foe.y) < foe.radius * 0.4) voyLatch(state, foe, 0);
+};
+
+// ── 돌게 ── 등딱지로 기어올라 등대 밑동을 두드린다
+SEA_STEER.crab = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.crab;
+  const pace = vfPace(state, foe);
+  const { home } = VOYAGE;
+  if (foe.phase === 'swim') {
+    const to = vfMark(foe, 0);
+    vfSwim(state, foe, to.x, to.y, foe.speed * pace, dt, 4, 0.25, 3);
+    if (shellGap(foe.x, foe.y) < 4) { foe.phase = 'climb'; foe.at = state.t; foe.soft = true; emit(state, 'voyLatch', { x: foe.x, y: foe.y, id: foe.id, kind: 'crab' }); }
+    return;
+  }
+  const dx = foe.x - home.x;
+  const dy = foe.y - home.y;
+  const d = Math.hypot(dx, dy) || 1;
+  foe.turn = vfFace(foe, home.x, home.y);
+  if (d > 34) {
+    const step = Math.min(d - 33, 30 * pace * dt);
+    foe.x -= (dx / d) * step;
+    foe.y -= (dy / d) * step;
+    foe.knockAt = state.t + 0.5;
+    return;
+  }
+  foe.phase = 'knock';
+  if (state.t < foe.knockAt) return;
+  foe.knockAt = state.t + spec.every / pace;
+  damageLighthouse(state, spec.bite * vfHurt(state), 'crab');
+  emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'crab' });
+};
+
+// ── 불가사리 ── 등대를 타고 올라 등불을 가린다. 뜨거워서 오래는 못 버틴다
+SEA_STEER.star = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.star;
+  const { home } = VOYAGE;
+  if (foe.phase === 'swim') {
+    const to = vfMark(foe, 0);
+    vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 5, 0.3, 3);
+    if (shellGap(foe.x, foe.y) < 4) { foe.phase = 'climb'; foe.at = state.t; foe.fromX = foe.x; foe.fromY = foe.y; foe.side = foe.x < home.x ? -1 : 1; }
+    return;
+  }
+  if (foe.phase === 'climb') {
+    const k = clamp((state.t - foe.at) / 1.3, 0, 1);
+    const g = Math.min(1, k * 2);
+    foe.x = foe.fromX + (home.x + foe.side * 12 - foe.fromX) * g;
+    foe.y = foe.fromY + (home.y + 3 - foe.fromY) * g;
+    foe.z = Math.max(0, k * 2 - 1) * 96;
+    if (k < 1) return;
+    foe.phase = 'cling';
+    foe.cling = state.t;
+    emit(state, 'voyCling', { x: home.x, y: home.y, id: foe.id });
+    return;
+  }
+  if (state.t - foe.cling > spec.cling) killEnemy(state, foe, 'beam');
+};
+
+// ── 상어 ── 둘레를 돌다 빨간 길을 보이고 곧게 달려든다. 겨누는 동안 많이 맞으면 물러난다
+SEA_STEER.shark = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.shark;
+  const { aim, speed, time, rest, near } = spec.charge;
+  const { player } = state;
+  const { home } = VOYAGE;
+  const pace = vfPace(state, foe);
+  if (foe.phase === 'swim') {
+    // 등대에서 near쯤 떨어진 원을 따라 돈다
+    const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.7;
+    vfSwim(state, foe, home.x + Math.cos(a) * near * 0.72, home.y + Math.sin(a) * near * 0.95, foe.speed * pace, dt, 3.6, 0.18, 3);
+    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > VOYAGE.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > VOYAGE.view.h - 30) return;
+    foe.goal = state.rng.chance(0.58) ? 'home' : 'me';
+    const tx = foe.goal === 'home' ? SHELL_X : player.x + player.vx * 0.4;
+    const ty = foe.goal === 'home' ? SHELL_Y : player.y + player.vy * 0.4;
+    foe.aim = Math.atan2(ty - foe.y, tx - foe.x);
+    foe.len = Math.min(speed * time, Math.hypot(tx - foe.x, ty - foe.y) + (foe.goal === 'home' ? -VOYAGE.shell.ry * 0.7 : 130));
+    foe.phase = 'aim';
+    foe.at = state.t;
+    foe.aimHp = foe.hp;
+    emit(state, 'voySharkAim', { x: foe.x, y: foe.y, tx: foe.x + Math.cos(foe.aim) * foe.len, ty: foe.y + Math.sin(foe.aim) * foe.len, dur: aim, id: foe.id, home: foe.goal === 'home' });
+    return;
+  }
+  if (foe.phase === 'aim') {
+    const want = foe.aim + Math.PI / 2;
+    foe.turn = wrapAngle(foe.turn + clamp(wrapAngle(want - foe.turn), -7 * dt, 7 * dt));
+    if (foe.aimHp - foe.hp > foe.maxHp * 0.4) { foe.phase = 'swim'; foe.at = state.t; emit(state, 'voyFlinch', { x: foe.x, y: foe.y, id: foe.id }); return; }
+    if (state.t - foe.at < aim) return;
+    foe.phase = 'dash';
+    foe.at = state.t;
+    foe.gone = 0;
+    foe.cut = false;
+    emit(state, 'voySharkDash', { x: foe.x, y: foe.y, id: foe.id });
+    return;
+  }
+  const step = Math.min(speed * dt, foe.len - foe.gone);
+  foe.x += Math.cos(foe.aim) * step;
+  foe.y += Math.sin(foe.aim) * step;
+  foe.gone += step;
+  foe.turn = foe.aim + Math.PI / 2;
+  if (!foe.cut && state.line.length) { // 달려드는 길에 줄이 걸리면 거기부터 사람이 떨어진다
+    const index = state.line.findIndex(v => Math.hypot(v.x - foe.x, v.y - foe.y) < foe.radius + 8);
+    if (index >= 0) { foe.cut = true; dropFrom(state, index, 'shark'); }
+  }
+  if (foe.gone < foe.len - 1) return;
+  if (foe.goal === 'home' && shellGap(foe.x, foe.y) < 40) {
+    damageLighthouse(state, spec.bite * vfHurt(state), 'shark');
+    emit(state, 'voySharkBite', { x: foe.x, y: foe.y, id: foe.id });
+    const d = Math.hypot(foe.x - SHELL_X, foe.y - SHELL_Y) || 1;
+    foe.kvx = ((foe.x - SHELL_X) / d) * 300;
+    foe.kvy = ((foe.y - SHELL_Y) / d) * 300;
+  }
+  foe.phase = 'swim';
+  foe.at = state.t;
+  foe.side = -(foe.side || 1);
+};
+
+// ── 복어 ── 떠내려오다 등대나 내 배 가까이에서 부풀어 터진다. 적도 함께 다친다
+function vfBoom(state, foe) {
+  const { boom, bite } = VOYAGE_FOES.puffer;
+  const { player } = state;
+  foe.dead = true;
+  foe.dissolved = true;
+  emit(state, 'voyBurst', { x: foe.x, y: foe.y, r: boom.r });
+  if (shellGap(foe.x, foe.y) < boom.r * 0.7) damageLighthouse(state, bite * vfHurt(state), 'puffer');
+  if (Math.hypot(player.x - foe.x, player.y - foe.y) < boom.r + 6) hurtPlayer(state, 'puffer');
+  voyShock(state, foe.x, foe.y, boom.r, boom.hurt, 140, 'puffer', foe);
+}
+SEA_STEER.puffer = (state, foe, dt) => {
+  const { boom } = VOYAGE_FOES.puffer;
+  if (foe.phase === 'fuse') {
+    if (state.t - foe.at >= boom.fuse) vfBoom(state, foe);
+    return;
+  }
+  const to = vfMark(foe, 10);
+  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  if (shellGap(foe.x, foe.y) > 24 && Math.hypot(state.player.x - foe.x, state.player.y - foe.y) > 58) return;
+  foe.phase = 'fuse';
+  foe.at = state.t;
+  emit(state, 'voyPuff', { x: foe.x, y: foe.y, r: boom.r, dur: boom.fuse, id: foe.id });
+};
+
+// ── 해파리 ── 바다에 떠서 흘러온다. 빨간 고리가 다 차면 번쩍인다
+SEA_STEER.jelly = (state, foe) => {
+  const { zap } = VOYAGE_FOES.jelly;
+  const beat = (state.t + foe.ph * 0.5) % zap.every;
+  foe.turn = Math.sin(state.t * 0.8 + foe.ph) * 0.25;
+  foe.warn = beat > zap.every - zap.warn ? (beat - (zap.every - zap.warn)) / zap.warn : 0;
+  if (foe.warn > 0) { foe.zapped = false; return; }
+  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - VOYAGE.view.h - 20) {
+    foe.zapped = true;
+    foe.zapAt = state.t;
+    emit(state, 'voyZap', { x: foe.x, y: foe.y, r: zap.r, id: foe.id });
+    if (Math.hypot(state.player.x - foe.x, state.player.y - foe.y) < zap.r + 6) hurtPlayer(state, 'jelly');
+  }
+};
+
+// ── 문어 ── 멀찍이 돌며 먹물을 뱉는다. 셋에 둘은 등대로, 하나는 나에게. 등대로 가는 먹물은 불빛에 닿으면 마른다
+function voyInk(state, x, y, tx, ty, speed, home) {
+  const a = Math.atan2(ty - y, tx - x);
+  state.enemyShots.push({ id: newId(state), x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 6, r: 8, kind: home ? 'ink' : 'inkball', from: 'octo', sea: true, home });
+  if (state.enemyShots.length > VOYAGE.shotCap) state.enemyShots.splice(0, state.enemyShots.length - VOYAGE.shotCap);
+}
+SEA_STEER.octo = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.octo;
+  const { home } = VOYAGE;
+  const pace = vfPace(state, foe);
+  const d = Math.hypot(foe.x - home.x, foe.y - home.y);
+  if (foe.phase === 'aim') {
+    foe.turn = vfFace(foe, home.x, home.y);
+    if (state.t - foe.at < spec.spit.aim) return;
+    foe.phase = 'swim';
+    foe.at = state.t;
+    foe.fireAt = state.t + spec.spit.every / pace;
+    const atMe = foe.goal === 'me';
+    const { player } = state;
+    voyInk(state, foe.x, foe.y, atMe ? player.x + player.vx * 0.5 : home.x, atMe ? player.y + player.vy * 0.5 : home.y - 10, spec.spit.speed * pace, !atMe);
+    emit(state, 'voySpit', { x: foe.x, y: foe.y, id: foe.id });
+    return;
+  }
+  const keep = (spec.keep[0] + spec.keep[1]) / 2;
+  const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.4;
+  vfSwim(state, foe, home.x + Math.cos(a) * keep * 0.82, home.y + Math.sin(a) * keep * 1.12, foe.speed * pace, dt, 3, 0.2, 3);
+  if (state.t < foe.fireAt || d > spec.keep[1] + 60) return;
+  foe.phase = 'aim';
+  foe.at = state.t;
+  foe.goal = state.rng.chance(0.66) ? 'home' : 'me';
+};
+
+// ── 바다뱀 ── 크게 굽이치며 빠르게 와서 등딱지를 문다
+SEA_STEER.eel = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.eel;
+  const pace = vfPace(state, foe);
+  if (foe.grip !== undefined) {
+    const at = voyLatch(state, foe, 0);
+    foe.x = damp(foe.x, at.x, 9, dt);
+    foe.y = damp(foe.y, at.y, 9, dt);
+    foe.turn = vfFace(foe, SHELL_X, SHELL_Y) + Math.sin(state.t * 6 + foe.ph) * 0.2;
+    if (state.t < foe.knockAt) return;
+    foe.knockAt = state.t + spec.every / pace;
+    damageLighthouse(state, spec.bite * vfHurt(state), 'eel');
+    emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'eel' });
+    return;
+  }
+  const to = vfMark(foe, -4);
+  vfSwim(state, foe, to.x, to.y, foe.speed * pace, dt, 6, 0.95, 3.4);
+  if (shellGap(foe.x, foe.y) < 6) { voyLatch(state, foe, 0); foe.knockAt = state.t + 0.7; foe.soft = true; }
+};
+
+// ── 소라게 ── 느리고 단단하다. 등딱지에 닿으면 물러섰다가 들이받는다
+SEA_STEER.hermit = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.hermit;
+  const pace = vfPace(state, foe);
+  const to = vfMark(foe, 0);
+  if (foe.phase === 'ram') {
+    const k = (state.t - foe.at) / (spec.every / pace);
+    const back = k < 0.62 ? Math.sin((k / 0.62) * Math.PI * 0.5) * 26 : 26 * (1 - ((k - 0.62) / 0.38) ** 2) - 6 * ((k - 0.62) / 0.38);
+    const nx = Math.cos(foe.mark);
+    const ny = Math.sin(foe.mark);
+    foe.x = to.x + nx * (foe.radius * 0.72 + back);
+    foe.y = to.y + ny * (foe.radius * 0.72 + back);
+    foe.turn = vfFace(foe, SHELL_X, SHELL_Y);
+    foe.push = k;
+    if (k < 1) return;
+    foe.at = state.t;
+    damageLighthouse(state, spec.bite * vfHurt(state), 'hermit');
+    emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'hermit' });
+    return;
+  }
+  vfSwim(state, foe, to.x, to.y, foe.speed * pace, dt, 2.4, 0.12, 2);
+  if (shellGap(foe.x, foe.y) < foe.radius * 0.75) { foe.phase = 'ram'; foe.at = state.t; foe.mark = Math.atan2((foe.y - SHELL_Y) / VOYAGE.shell.ry, (foe.x - SHELL_X) / VOYAGE.shell.rx); }
+};
+
+// ── 초롱아귀(우두머리) ── 가짜 등불로 떠 있는 사람을 꾀어 삼킨다. 쓰러뜨리면 삼킨 사람이 모두 떠오른다
+SEA_STEER.angler = (state, foe, dt) => {
+  if (vfRising(state, foe)) return;
+  const spec = VOYAGE_FOES.angler;
+  const { player } = state;
+  const pace = vfPace(state, foe);
+  const bx = foe.x + Math.sin(foe.turn) * foe.radius * 1.3;
+  const by = foe.y - Math.cos(foe.turn) * foe.radius * 1.3;
+  foe.lureX = bx;
+  foe.lureY = by;
+  for (let i = state.lost.length - 1; i >= 0; i--) {
+    const villager = state.lost[i];
+    if (!villager.afloat || villager.seal) continue;
+    const dx = bx - villager.x;
+    const dy = by - villager.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > spec.lure) continue;
+    if (d < 20) {
+      state.lost.splice(i, 1);
+      foe.belly = (foe.belly || 0) + 1;
+      foe.gulpAt = state.t;
+      emit(state, 'voySwallow', { x: villager.x, y: villager.y, id: foe.id });
+      continue;
+    }
+    const step = 58 * dt;
+    villager.x += (dx / d) * step;
+    villager.y += (dy / d) * step;
+    villager.hexed = state.t + 0.3;
+  }
+  if (foe.phase === 'bite') { // 빨간 원이 차면 문다
+    if (state.t - foe.at >= 0.9) { foe.phase = 'swim'; foe.at = state.t; }
+    return;
+  }
+  const to = vfMark(foe, 0);
+  const gap = shellGap(foe.x, foe.y);
+  if (Math.hypot(player.x - foe.x, player.y - foe.y) < 128 && state.t - foe.at > 2.6 / pace) {
+    foe.phase = 'bite';
+    foe.at = state.t;
+    foe.biteX = player.x + player.vx * 0.3;
+    foe.biteY = player.y + player.vy * 0.3;
+    foe.turn = vfFace(foe, foe.biteX, foe.biteY);
+    addHazard(state, 'chomp', foe.biteX, foe.biteY, 50, 0.85);
+    emit(state, 'voyChomp', { x: foe.x, y: foe.y, id: foe.id });
+    return;
+  }
+  if (gap > foe.radius * 0.8) { vfSwim(state, foe, to.x, to.y, foe.speed * pace, dt, 1.8, 0.1, 1.4); foe.knockAt = state.t + 0.8; return; }
+  foe.turn = damp(foe.turn, foe.turn + wrapAngle(vfFace(foe, SHELL_X, SHELL_Y) - foe.turn), 5, dt);
+  if (state.t < foe.knockAt) return;
+  foe.knockAt = state.t + spec.every / pace;
+  foe.snapAt = state.t;
+  damageLighthouse(state, spec.bite * vfHurt(state), 'angler');
+  emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'angler' });
+};
+
+// 한 틱의 끝에 부른다: 갉힌 몫을 등대에서 깎고, 쓰러진 것이 남기는 것을 놓는다
+function settleFoes(state, dt) {
+  const { voyage } = state;
+  if (voyage.gnaw) {
+    damageLighthouse(state, Math.min(voyage.gnaw, VOYAGE.latchCap * vfHurt(state)) * dt, 'gnaw');
+    voyage.gnaw = 0;
+  }
+  // 등대로 날아온 먹물
   const shots = state.enemyShots;
-  shots.push({ id: newId(state), x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed + state.voyage.vy, life: 5, r: 6, kind: 'ball', from: 'ship', sea: true, ...extra });
-  if (shots.length > VOYAGE.shotCap) shots.splice(0, shots.length - VOYAGE.shotCap);
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const shot = shots[i];
+    if (shot.kind !== 'ink' || Math.hypot(shot.x - VOYAGE.home.x, shot.y - (VOYAGE.home.y - 8)) > 30) continue;
+    shots.splice(i, 1);
+    damageLighthouse(state, VOYAGE_FOES.octo.spit.bite * vfHurt(state), 'ink');
+    emit(state, 'voyInk', { x: shot.x, y: shot.y });
+  }
+  for (const foe of state.enemies) {
+    if (!foe.dead || foe.spilled || foe.dissolved) continue;
+    foe.spilled = true;
+    if (foe.kind === 'angler') {
+      const n = (foe.belly || 0) + VOYAGE_FOES.angler.belly;
+      voyPeople(state, foe.x, foe.y, n, 46);
+      emit(state, 'voyFreed', { x: foe.x, y: foe.y, n });
+    } else if (foe.kind === 'puffer') { // 멀리서 잡으면 그 자리에서 터져 둘레의 적이 다친다
+      const { boom } = VOYAGE_FOES.puffer;
+      emit(state, 'voyBurst', { x: foe.x, y: foe.y, r: boom.r, good: true });
+      voyShock(state, foe.x, foe.y, boom.r, boom.hurt, 140, 'puffer', foe);
+    } else if (foe.kind === 'jelly') {
+      emit(state, 'voyPop', { x: foe.x, y: foe.y, r: 74 });
+      voyShock(state, foe.x, foe.y, 74, 0.35, 60, 'jellypop', foe);
+    }
+  }
 }
-// 내가 있을 자리(leadSec초 뒤. 창과 함께 흐르는 빠르기로 셈한다)
+
+// ── 부르는 법 ──
+// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리
+function voyEdge(state, a, out = 64) {
+  const { cam } = state.voyage;
+  const w = VOYAGE.view.w + out;
+  const h = VOYAGE.view.h + out;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const r = Math.min(w / Math.max(1e-6, Math.abs(cos)), h / Math.max(1e-6, Math.abs(sin)));
+  return { x: cam.x + cos * r, y: cam.y + sin * r };
+}
+const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
+  voy: 'fry', look: 'fish', speed: VOYAGE_FRY.speed * deepScale(state, 'enemySpeed') * actSpeedScale(state), aim: 'home', mark: a, ph: state.rng.range(0, 6.28), turn: Math.atan2(VOYAGE.home.x - x, -(VOYAGE.home.y - y)), born: state.t, ...extra,
+});
+
+// 작은 물고기 한 떼. a = 오는 쪽(등대에서 본 각도), aim 'home' | 'me'
+//   ball 둥글게 · vee 쐐기 · snake 굽은 줄 · line 가로 줄
+function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64 } = {}) {
+  const at = voyEdge(state, a, out);
+  const fx = Math.cos(a);
+  const fy = Math.sin(a);
+  const list = [];
+  const { orbit } = VOYAGE_FRY;
+  const ring = aim === 'home' && state.rng.chance(orbit.share) ? { orbit: state.rng.range(...orbit.pad), orbitFor: state.rng.range(...orbit.time), dir: state.rng.sign() } : null; // 한 떼는 같은 쪽으로 돈다
+  for (let i = 0; i < n; i++) {
+    let along = 0; // 뒤로
+    let side = 0; // 옆으로
+    if (shape === 'vee') { const row = Math.ceil(i / 2); along = row * 17; side = (i % 2 ? 1 : -1) * row * 15; }
+    else if (shape === 'snake') { along = i * 15; side = Math.sin(i * 0.62) * 34; }
+    else if (shape === 'line') { const row = i % 2; along = row * 20; side = (i - (n - 1) / 2) * 13; }
+    else { const r = 17 * Math.sqrt(i); const t = i * 2.39996; along = r + Math.cos(t) * r; side = Math.sin(t) * r; }
+    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim });
+    if (fish) list.push(fish);
+  }
+  if (list.length) emit(state, 'voySchool', { x: at.x, y: at.y, n: list.length, shape, a });
+  return list;
+}
+
+// 사방에서 떠올라 한꺼번에 조여 온다. gap = 비어 있는 쪽의 폭(라디안)
+function voyRing(state, n, { rise = 1.1, rx = 214, ry = 318, gap = 0 } = {}) {
+  const { home } = VOYAGE;
+  const hole = state.rng.range(0, Math.PI * 2);
+  const list = [];
+  const rows = Math.max(1, Math.round(n / 26));
+  for (let i = 0; i < n; i++) {
+    const row = i % rows;
+    const a = (i / n) * Math.PI * 2;
+    if (gap && Math.abs(wrapAngle(a - hole)) < gap / 2) continue;
+    const fish = vfFryOne(state, home.x + Math.cos(a) * (rx + row * 24), home.y - 12 + Math.sin(a) * (ry + row * 24), a, { riseAt: state.t + rise + row * 0.12, airborne: true, siege: true });
+    if (fish) { fish.speed *= 0.86; list.push(fish); }
+  }
+  emit(state, 'voySiege', { x: home.x, y: home.y, n: list.length, rx, ry, dur: rise });
+  return list;
+}
+
+// 등대로 돌아오는 배를 따라 거북 둘레에서 떠오르는 물고기. 배가 오는 쪽(a)은 비워 둔다
+function voyLure(state, n, a) {
+  const { rise, ring } = VOYAGE_FRY.home;
+  let born = 0;
+  for (let i = 0; i < n; i++) {
+    const at = a + 0.5 + ((i * 0.618) % 1) * (Math.PI * 2 - 1);
+    const pad = ring[0] + (ring[1] - ring[0]) * ((i * 0.381) % 1);
+    const fish = vfFryOne(state, SHELL_X + Math.cos(at) * (VOYAGE.shell.rx + pad), SHELL_Y + Math.sin(at) * (VOYAGE.shell.ry + pad), at, { riseAt: state.t + rise + ((i * 0.27) % 1) * 0.3, airborne: true, siege: true });
+    if (fish) born += 1;
+  }
+  if (born) emit(state, 'voyLure', { x: VOYAGE.home.x, y: VOYAGE.home.y, n: born, dur: rise });
+}
+
+// 센 적 하나가 a 쪽에서 들어온다. rise = 화면 안에서 떠오른다(등대에서 rise.r만큼 떨어진 자리)
+function voyEnter(state, kind, a, { out = 70, shift = 0, rise = null, ...extra } = {}) {
+  let { x, y } = voyEdge(state, a, out);
+  x += -Math.sin(a) * shift;
+  y += Math.cos(a) * shift;
+  if (rise) {
+    x = VOYAGE.home.x + Math.cos(a) * rise.r - Math.sin(a) * shift;
+    y = VOYAGE.home.y + Math.sin(a) * rise.r * 1.2 + Math.cos(a) * shift;
+    Object.assign(extra, { riseAt: state.t + (rise.t || 1), airborne: true });
+  }
+  return voySpawn(state, kind, x, y, { turn: Math.atan2(VOYAGE.home.x - x, -(VOYAGE.home.y - y)), side: state.rng.chance(0.5) ? 1 : -1, fireAt: state.t + 1.6 + state.rng.range(0, 1), knockAt: 0, ...extra });
+}
+
+// 내가 있을 자리(leadSec초 뒤)
 function voyLead(state, seconds, share = 0.5) {
   const { player } = state;
   return { x: player.x + player.vx * seconds * share, y: player.y + player.vy * seconds * share };
 }
-
-const vfPort = { x: 0, y: 0 };
-// 지금 겨누고 있는 쪽배의 수
-const vfAiming = state => state.enemies.reduce((n, foe) => n + (foe.kind === 'sloop' && foe.aimAt && !foe.dead ? 1 : 0), 0);
-// 겨누기 → 쏘기. fn(foe)이 실제로 쏜다. 겨누는 동안(aimAt) 포문이 붉게 달아오른다
-function vfGunnery(state, foe, spec, fn, ok = true) {
-  if (foe.aimAt) {
-    if (state.t < foe.aimAt) return;
-    foe.aimAt = 0;
-    fn();
-    foe.fireAt = state.t + (spec.every / vfPace(state)) * state.rng.range(0.85, 1.15);
-    return;
-  }
-  if (state.t < foe.fireAt || !ok || !vfSeen(state, foe)) return;
-  if (foe.kind === 'sloop' && vfAiming(state) >= VOYAGE_CROWD.gunners[state.act - 1]) { foe.fireAt = state.t + 0.25; return; } // 차례를 기다린다
-  foe.aimAt = state.t + spec.aim;
-  foe.aimT = state.t;
-  emit(state, 'voyAim', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind, dur: spec.aim });
-}
-
-// ── 쪽배 ── 내 둘레를 돌며 옆구리의 포를 쏜다. plan 'pass' = 줄지어 지나가며 쏜다
-SEA_STEER.sloop = (state, foe, dt) => {
-  if (vfAdrift(state, foe, dt)) return;
-  const spec = VOYAGE_FOES.sloop;
-  const { player, voyage } = state;
-  const dx = player.x - foe.x;
-  const dy = player.y - foe.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const toMe = Math.atan2(dx, -dy);
-  if (foe.plan === 'flee') {
-    // 달아나는 배: 뱃머리를 북쪽에 둔 채 따라잡힌다
-    foe.turn = damp(wrapAngle(foe.turn), Math.sin(state.t * 1.1 + foe.id) * 0.34, 3, dt);
-    vfDrift(state, foe, Math.sin(foe.turn) * 74, clamp(-160 - (foe.y - voyage.cam.y), 0, 150), dt);
-    if (state.t - foe.born > 8) foe.plan = 'round';
-  } else if (foe.plan === 'pass') {
-    vfSail(state, foe, foe.course, spec.speed * 0.72, dt);
-    if (foe.y > player.y + 60) foe.plan = 'round';
-  } else {
-    const [near, far] = spec.keep;
-    let want = toMe + foe.side * (d > far ? 0.4 : d < near ? 2.5 : 1.52);
-    // 창 밖으로 돌지 않게 안쪽으로 튼다
-    const rx = foe.x - voyage.cam.x;
-    const ry = foe.y - voyage.cam.y;
-    if (Math.abs(rx) > 205) { want = Math.atan2(-rx, -(-ry) * 0.4 + 40); foe.side = rx > 0 ? 1 : -1; } else if (ry > 330) want = Math.atan2(-rx * 0.4, 260);
-    vfSail(state, foe, want, spec.speed * vfPace(state) * (d > far * 1.7 ? 1.3 : 1), dt);
-  }
-  vfGunnery(state, foe, spec.fire, () => {
-    const at = voyLead(state, d / spec.fire.speed, 0.45);
-    const side = Math.sin(wrapAngle(Math.atan2(at.x - foe.x, -(at.y - foe.y)) - foe.turn)) >= 0 ? 1 : -1;
-    voyDeck(vfPort, foe.x, foe.y, foe.turn, 20 * side, 4);
-    const angle = Math.atan2(at.y - vfPort.y, at.x - vfPort.x);
-    const balls = VOYAGE_CROWD.volley[state.act - 1] + (state.step >= 4 ? 1 : 0);
-    for (let i = 0; i < balls; i++) voyBall(state, vfPort.x, vfPort.y, angle + (i - (balls - 1) / 2) * 0.2, spec.fire.speed * vfPace(state));
-    emit(state, 'voyFire', { x: vfPort.x, y: vfPort.y, a: angle, big: false });
-  }, d < 440);
-};
-
-// ── 큰 배 ── 옆을 보이며 화면을 가로지르고, 뱃전 아래로 포탄을 나란히 떨군다. 배 밑이 위험하다
-SEA_STEER.galley = (state, foe, dt) => {
-  if (vfAdrift(state, foe, dt)) return;
-  const spec = VOYAGE_FOES.galley;
-  const { voyage, player } = state;
-  const rx = foe.x - voyage.cam.x;
-  const ry = foe.y - voyage.cam.y;
-  if (Math.abs(rx) > 150 && Math.sign(rx) === foe.side) foe.side = -foe.side;
-  // 물 위로 쓸려 내려온다. 내 배 높이를 지나치면 북쪽으로 다시 치고 오른다
-  if (ry > -60) foe.climb = true;
-  else if (ry < -300) foe.climb = false;
-  const want = ry < -330 ? foe.side * 2.5 : foe.climb ? foe.side * 0.62 : foe.side * (Math.PI / 2 + 0.3);
-  vfSail(state, foe, want, spec.speed * (ry < -330 ? 1.7 : 1), dt);
-  vfGunnery(state, foe, spec.fire, () => {
-    const down = player.y > foe.y ? 1 : -1;
-    const broad = Math.sign(Math.cos(foe.turn - Math.PI / 2)) || 1; // 아래를 향한 뱃전
-    const balls = spec.fire.balls + VOYAGE_CROWD.broad[state.act - 1] + (state.step >= 3 ? 1 : 0);
-    for (let i = 0; i < balls; i++) {
-      voyDeck(vfPort, foe.x, foe.y, foe.turn, 34 * broad * down, (i - (balls - 1) / 2) * 34);
-      voyBall(state, vfPort.x, vfPort.y, down * Math.PI / 2 + (i - (balls - 1) / 2) * -0.07 * down, spec.fire.speed * vfPace(state), { r: 7 });
-    }
-    foe.salvo = (foe.salvo || 0) + 1;
-    if (foe.salvo % 2) foe.fireAt = 0;
-    emit(state, 'voyFire', { x: foe.x, y: foe.y + 24 * down, a: down * Math.PI / 2, big: true });
-  }, Math.abs(player.x - foe.x) < 200);
-  if (foe.fireAt === 0) foe.fireAt = state.t + 0.05;
-};
-
-// ── 기함 ── 위쪽에 버티고 서서 부채꼴과 나란한 줄을 번갈아 쏜다
-SEA_STEER.flagship = (state, foe, dt) => {
-  if (vfAdrift(state, foe, dt)) return;
-  const spec = VOYAGE_FOES.flagship;
-  const { voyage, player } = state;
-  const rx = foe.x - voyage.cam.x;
-  const ry = foe.y - voyage.cam.y;
-  if (Math.abs(rx) > 108 && Math.sign(rx) === foe.side) foe.side = -foe.side;
-  const rate = spec.turn * dt;
-  const want = Math.PI - foe.side * 0.62; // 뱃머리를 내 쪽으로 비스듬히
-  foe.turn += clamp(wrapAngle(want - foe.turn), -rate, rate);
-  const slow = fieldSlow(foe, state.t);
-  foe.v = damp(foe.v || 0, foe.side * 58 * slow, 1.6, dt);
-  vfDrift(state, foe, foe.v, clamp(-250 - ry, -90, 90) * 0.9, dt, 0.04);
-  vfGunnery(state, foe, spec.fire, () => {
-    foe.salvo = (foe.salvo || 0) + 1;
-    const speed = spec.fire.speed * vfPace(state);
-    if (foe.salvo % 3 === 0) {
-      // 나란한 줄: 빈칸 하나로 빠져나간다
-      const hole = clamp(Math.round((player.x - foe.x) / 52) + state.rng.int(-1, 1), -3, 3);
-      for (let i = -4; i <= 4; i++) if (i !== hole) voyBall(state, foe.x + i * 52, foe.y + 40, Math.PI / 2, speed * 0.86, { r: 7 });
-    } else {
-      const a = Math.atan2(player.y - foe.y, player.x - foe.x);
-      const n = spec.fire.balls + (state.step >= 3 ? 2 : 0);
-      for (let i = 0; i < n; i++) voyBall(state, foe.x + Math.cos(a) * 40, foe.y + Math.sin(a) * 34, a + (i - (n - 1) / 2) * 0.21, speed, { r: 7 });
-    }
-    emit(state, 'voyFire', { x: foe.x, y: foe.y + 40, a: Math.PI / 2, big: true });
-  });
-};
-
-// ── 뗏목 ── 흘러내려 온다. 처음부터 들이받아 부술 수 있다
-SEA_STEER.raft = (state, foe, dt) => {
-  foe.turn += (foe.spin || 0) * dt;
-  vfDrift(state, foe, Math.sin(state.t * 1.1 + foe.id) * 8, foe.speed, dt);
-};
-
-// ── 화약선 ── 느리게 내 쪽으로 흘러온다. 쏘면 터져서 둘레의 배에 금을 낸다
-SEA_STEER.powder = (state, foe, dt) => {
-  const want = Math.atan2(clamp(state.player.x - foe.x, -160, 160), 190) ;
-  foe.turn += clamp(wrapAngle(Math.PI - want - foe.turn), -dt, dt);
-  vfDrift(state, foe, clamp(state.player.x - foe.x, -22, 22), foe.speed, dt);
-};
-
-// ── 상어 ── 둘레를 돌다가, 붉은 길을 보이고 곧게 달려든다
-SEA_STEER.shark = (state, foe, dt) => {
-  const spec = VOYAGE_FOES.shark.charge;
-  const { player } = state;
-  foe.t = (foe.t || 0) + dt;
-  const dx = player.x - foe.x;
-  const dy = player.y - foe.y;
-  const d = Math.hypot(dx, dy) || 1;
-  if (!foe.phase || foe.phase === 'swim' || typeof foe.phase === 'number') {
-    if (typeof foe.phase === 'number') foe.phase = 'swim';
-    const want = Math.atan2(dx, -dy) + foe.side * (d > 260 ? 0.3 : 1.45);
-    foe.turn += clamp(wrapAngle(want - foe.turn), -2.8 * dt, 2.8 * dt);
-    vfDrift(state, foe, Math.sin(foe.turn) * 128, -Math.cos(foe.turn) * 110, dt);
-    if (foe.t > spec.rest + (foe.id % 5) * 0.24 && d < spec.near && vfSeen(state, foe)) {
-      foe.phase = 'aim';
-      foe.t = 0;
-      const at = voyLead(state, spec.aim * 0.6, 0.6);
-      const a = Math.atan2(at.y - foe.y, at.x - foe.x);
-      foe.ax = Math.cos(a);
-      foe.ay = Math.sin(a);
-      emit(state, 'voyAim', { x: foe.x, y: foe.y, id: foe.id, kind: 'shark', dur: spec.aim });
-    }
-  } else if (foe.phase === 'aim') {
-    foe.turn += clamp(wrapAngle(Math.atan2(foe.ax, -foe.ay) - foe.turn), -7 * dt, 7 * dt);
-    vfDrift(state, foe, -foe.ax * 18, -foe.ay * 18, dt);
-    if (foe.t >= spec.aim) { foe.phase = 'dash'; foe.t = 0; emit(state, 'voyDash', { x: foe.x, y: foe.y, id: foe.id }); }
-  } else {
-    vfDrift(state, foe, foe.ax * spec.speed, foe.ay * spec.speed, dt, 0);
-    if (foe.t >= spec.time) { foe.phase = 'swim'; foe.t = 0; foe.side = -foe.side; }
-  }
-};
-
-// ── 복어 ── 바다에 붙박여 떠 있다. 닿으면 터지고, 쏘면 둘레를 함께 터뜨린다
-SEA_STEER.puffer = (state, foe, dt) => {
-  foe.moored = true;
-  vfDrift(state, foe, Math.sin(state.t * 0.9 + foe.id) * 9, Math.cos(state.t * 0.7 + foe.id) * 5, dt);
-};
-
-// ── 암초 포대 ── 바위 위의 포. 내가 갈 자리에 붉은 원을 그리고 포탄을 떨군다
-SEA_STEER.battery = (state, foe, dt) => {
-  foe.moored = true;
-  foe.pushX = foe.pushY = 0;
-  vfDrift(state, foe, 0, 0, dt, 0);
-  const spec = VOYAGE_FOES.battery.fire;
-  const { player } = state;
-  const d = Math.hypot(player.x - foe.x, player.y - foe.y);
-  foe.look2 = Math.atan2(player.x - foe.x, -(player.y - foe.y));
-  if (state.t < foe.fireAt || !vfSeen(state, foe, 250, 500) || d > 620) return;
-  foe.fireAt = state.t + (spec.every / vfPace(state)) * state.rng.range(0.9, 1.15);
-  const shots = state.step >= 3 ? 2 : 1;
-  for (let i = 0; i < shots; i++) {
-    const at = voyLead(state, spec.aim, i ? 0.1 : 0.55);
-    addHazard(state, 'mortar', at.x + (i ? state.rng.range(-70, 70) : 0), at.y + state.voyage.vy * spec.aim, spec.r, spec.aim, { owner: foe.id, fromX: foe.x, fromY: foe.y - 30 });
-  }
-  emit(state, 'voyFire', { x: foe.x, y: foe.y - 26, a: -Math.PI / 2, big: true, mortar: true });
-};
-
-// ── 작은 떼 ── 줄지어 헤엄쳐 온다. 배에 깔리면 빛이 된다. lane = 떼가 가는 길(창에서 본 빠르기)
-SEA_STEER.school = (state, foe, dt) => {
-  const slow = fieldSlow(foe, state.t);
-  const wave = Math.cos(state.t * foe.beat + foe.ph) * foe.sway * foe.beat;
-  const home = clamp((state.player.x - foe.x) * 0.5, -foe.home, foe.home);
-  const vx = (foe.vx0 + home - foe.dirY * wave) * slow;
-  const vy = (foe.vy0 + foe.dirX * wave) * slow;
-  foe.turn = Math.atan2(vx, -vy);
-  foe.facing = vx >= 0 ? 1 : -1;
-  vfDrift(state, foe, vx, vy, dt, 0.5);
-};
-// 새끼 문어: 움찔움찔 물을 뿜으며 다가온다
-SEA_STEER.octo = (state, foe, dt) => {
-  const beat = (state.t * 0.9 + foe.ph) % 1;
-  const push = beat < 0.35 ? 190 : 24;
-  const dx = state.player.x - foe.x;
-  const dy = state.player.y - foe.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const slow = fieldSlow(foe, state.t);
-  foe.facing = dx > 0 ? 1 : -1;
-  vfDrift(state, foe, (dx / d) * push * slow, (dy / d) * push * slow, dt, 0.5);
-};
-// 해파리: 붙박여 떠다닌다. 닿으면 감전된다
-SEA_STEER.jelly = (state, foe, dt) => {
-  foe.moored = true;
-  vfDrift(state, foe, Math.sin(state.t * 0.5 + foe.ph) * 12, Math.cos(state.t * 0.42 + foe.ph) * 9, dt, 0.3);
-};
-
-// ── 떼 부르기 ── shape: vee 쐐기 · line 가로줄 · snake 뱀 · ring 고리 · wall 두 줄
-function voySchool(state, { n = 9, shape = 'vee', x = 0, y = -VOYAGE.ahead, from = 0, speed = 96, look = 'fish', tough = 1, home = 46 } = {}) {
-  const { cam } = state.voyage;
-  const dirX = Math.sin(from); // from = 가는 방향(0 = 아래로, + = 오른쪽 아래로)
-  const dirY = Math.cos(from);
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    let ox = 0;
-    let oy = 0;
-    const m = i - (n - 1) / 2;
-    if (shape === 'vee') { ox = m * 25; oy = -Math.abs(m) * 21; }
-    else if (shape === 'line') { ox = m * 27; oy = (i % 2) * -13; }
-    else if (shape === 'snake') { oy = -i * 25; }
-    else if (shape === 'ring') { const a = (i / n) * Math.PI * 2; ox = Math.cos(a) * 54; oy = Math.sin(a) * 42 - 50; }
-    else { ox = (Math.floor(i / 2) - n / 4) * 30; oy = (i % 2) * -30; }
-    const rx = ox * dirY + oy * dirX;
-    const ry = -ox * dirX + oy * dirY;
-    const fish = spawnEnemy(state, 'moth', cam.x + x + rx, cam.y + y + ry, {
-      voy: 'school', look, scripted: true, veiled: true, airborne: true, vx0: dirX * speed, vy0: dirY * speed, dirX, dirY, home, born: state.t,
-      sway: shape === 'snake' ? 46 : 9, beat: shape === 'snake' ? 2.4 : 3, ph: shape === 'snake' ? i * -0.42 : i * 0.7,
-    });
-    if (!fish) break;
-    fish.hp *= tough;
-    fish.maxHp *= tough;
-    out.push(fish);
-  }
-  return out;
-}
-
-// 배 띄우기: 위에서 들어온다. side = 도는 쪽
-function voyShipIn(state, kind, x, { y = -VOYAGE.ahead, side = x < 0 ? 1 : -1, ...extra } = {}) {
-  const { cam } = state.voyage;
-  return voySpawn(state, kind, cam.x + x, cam.y + y, { side, veiled: true, airborne: true, ...extra });
+// 보스가 쏘는 탄(voyageBoss.js)
+function voyBall(state, x, y, angle, speed, extra = {}) {
+  const shots = state.enemyShots;
+  shots.push({ id: newId(state), x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 5, r: 6, kind: 'ball', from: 'boss', sea: true, ...extra });
+  if (shots.length > VOYAGE.shotCap) shots.splice(0, shots.length - VOYAGE.shotCap);
 }
 
 // ── src/core/voyageBoss.js ──
-// v0.35 바다의 보스 셋(무쇠집게 · 대왕문어 · 이무기). 화면 위쪽을 채우는 큰 몸이 창과 함께 버티고 서고, 나는 그 아래 물에서 피하며 쏜다.
-//   금빛 약속은 보스에게도 같다: 크게 치고 나면 집게 · 다리 · 머리가 물에 박혀 금빛으로 빛난다 → 들이받으면 크게 깎인다(안 들이받아도 이긴다).
-//   체력이 다하면 몸 전체가 금빛으로 부서지고, 뱃머리로 마지막 한 방을 먹인다(놓쳐도 잠시 뒤 스스로 쓰러진다).
-// 공격의 모양은 bossMoves.js(띠 · 고리 · 부채꼴)와 enemies.addHazard(둥근 자리)를 그대로 쓴다. 그림은 render/voyageBossFx.js.
-// 상태(boss.state): 'enter' 솟는다 · 'walk' 겨눈다 · 'reel' 들이받혀 젖혀졌다 · 'broken' 금빛으로 부서졌다 · 그 밖은 공격마다(MOVES의 이름 그대로)
-// 사건: voyBossPart { x, y, id, kind, dur } · voyBossRam { x, y, id, kind } · voyBossBreak { x, y, kind } · voyBossSmash { x, y, kind, last } · voySurge { x, y }
+// v0.38 바다의 보스 셋(무쇠집게 · 대왕문어 · 이무기). 등대의 불을 노리고 거북의 앞을 막아선다.
+//   저마다 등대를 치는 공격이 하나씩 있다: 무쇠집게는 등딱지를 움켜쥐고(grip), 대왕문어는 다리로 등대를 감고(wrap), 이무기는 등불을 물러 내리꽂힌다(lunge).
+//   힘을 모으는 동안 그 몸(집게 · 다리 · 머리)이 금빛으로 빛난다. 그동안 세게 때리면 끊기고, 등대를 터뜨려도 떨어져 나간다. 못 끊어도 이길 수 있다.
+//   나를 치는 공격은 모두 빨간 예고가 먼저 온다. 공격의 모양은 bossMoves.js(띠 · 고리 · 부채꼴)와 enemies.addHazard(둥근 자리). 그림은 render/voyageBossFx.js.
+// 상태(boss.state): 'enter' 솟는다 · 'walk' 겨눈다 · 'reel' 끊겨서 젖혀졌다 · 그 밖은 공격마다(VB_MOVES의 이름 그대로)
+// 사건: voyBossPart { x, y, id, kind, dur } · voyBossCut { x, y, id, kind } · voyBossBite { x, y, kind } · voyBossDown { x, y, kind, last } · voySurge { x, y }
 
 
 
@@ -23523,20 +23036,19 @@ function voyShipIn(state, kind, x, { y = -VOYAGE.ahead, side = x < 0 ? 1 : -1, .
 
 
 
-const VB_BREAK = 7; // 금빛으로 부서진 채 뱃머리를 기다리는 시간
-const VB_HULL = 0.012; // 이만큼 남으면 부서진다(그 아래로는 탄이 깎지 못한다)
+
 
 function voyBossSpawn(state, kind) {
   const spec = VOYAGE_BOSS[kind];
   const { voyage, director, stats } = state;
   const hp = spec.hp * deepScale(state, 'bossHp');
   const { n } = stepInfo(state);
-  const x = voyage.cam.x;
-  const y = voyage.cam.y + spec.y;
+  const { x } = SEA_HOME;
+  const y = SEA_HOME.y + spec.y;
   const name = bossTitle(n, midbossName(kind));
   const boss = spawnEnemy(state, kind, x, y, {
-    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, hull: hp * VB_HULL, soakCap: spec.soak, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
-    bx: 0, by: spec.y, deckAt: 0, move: null, airborne: false, part: [], arms: [], extraAt: state.t + 4, fryAt: state.t + 3, swimAt: state.t + 9, dirX: 0, dirY: 1, aimX: x, aimY: y, aim: Math.PI / 2, armX: x, armY: y, facing: 1, sea: true,
+    midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, soakCap: spec.soak, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
+    bx: 0, by: spec.y, deckAt: 0, move: null, airborne: false, part: [], arms: [], extraAt: state.t + 4, swimAt: state.t + 6, aimX: x, aimY: y, aim: Math.PI / 2, armX: x, armY: y, facing: 1, sea: true,
   });
   director.midboss = boss;
   director.actBossRef = boss;
@@ -23554,10 +23066,12 @@ function voyBossSpawn(state, kind) {
 const vbQuick = boss => (boss.enraged ? 1.28 : boss.phase2 ? 1.12 : 1);
 const vbMore = (state, from) => (state.step >= from ? 1 : 0);
 const vbFree = state => state.phase === 'playing';
+const vbHurt = state => VOYAGE_PRESS.hurt[state.step - 1];
 
-// 금빛으로 빛나는 몸(집게 · 다리): 들이받으면 보스가 크게 깎이고 젖혀진다
-function vbGold(state, boss, kind, x, y, dur, extra = {}) {
-  const part = voySpawn(state, kind, x, y, { airborne: true, ramOpen: state.t + dur, moored: false, bossPart: boss.id, onSmash: vbRammed, ...extra });
+// ── 등대를 치는 몸(금빛) ── 무기가 저절로 겨누는 적이다. 쓰러뜨리면 그 공격이 끊긴다
+function vbPart(state, boss, kind, x, y, dur, weak, extra = {}) {
+  const hp = boss.maxHp * weak;
+  const part = voySpawn(state, kind, x, y, { hp, maxHp: hp, bossPart: boss.id, open: state.t + dur, soft: true, moored: false, ...extra });
   boss.part.push(part);
   emit(state, 'voyBossPart', { x, y, id: part.id, kind, dur });
   return part;
@@ -23565,34 +23079,156 @@ function vbGold(state, boss, kind, x, y, dur, extra = {}) {
 function vbDropParts(state, boss) {
   for (const part of boss.part) if (!part.dead) { part.dead = true; part.dissolved = true; }
   boss.part.length = 0;
+  state.voyage.beam.wrap = 0;
 }
-function vbRammed(state, part) {
+// 끊겼다: 보스가 크게 휘청인다
+function vbCut(state, boss, stun, share = 0.02) {
+  vbDropParts(state, boss);
+  clearMoves(state, boss.id);
+  boss.sp = null;
+  boss.arms.length = 0;
+  boss.lane = null;
+  boss.airborne = false;
+  state.voyage.cuts = (state.voyage.cuts || 0) + 1;
+  voyNote(state, `cut ${boss.kind}`);
+  emit(state, 'voyBossCut', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind });
+  state.hitStop = Math.max(state.hitStop, 0.1);
+  bmSet(boss, 'reel', stun);
+  damageEnemy(state, boss, boss.maxHp * share, 'burst', 0, 0, 0);
+}
+const vbPartsLeft = boss => boss.part.reduce((n, part) => n + (part.dead ? 0 : 1), 0);
+function vbBite(state, boss, amount) {
+  state.voyage.bites = (state.voyage.bites || 0) + 1;
+  damageLighthouse(state, amount * vbHurt(state), boss.kind);
+  emit(state, 'voyBossBite', { x: SEA_HOME.x, y: SEA_HOME.y, kind: boss.kind, id: boss.id });
+}
+// 등대가 터지면 등대에 붙은 것이 모두 떨어져 나간다(voyageStep이 맡기기 결과를 보고 부른다)
+function voyBossBurst(state) {
   const boss = state.director.midboss;
-  if (!boss || boss.dead || boss.id !== part.bossPart) return;
-  const spec = VOYAGE_BOSS[boss.kind];
-  voyNote(state, `hit ${part.kind}`);
-  emit(state, 'voyBossRam', { x: part.x, y: part.y, id: boss.id, kind: boss.kind });
-  state.voyage.rammed[part.kind] = true;
-  damageEnemy(state, boss, boss.maxHp * spec.ram, 'burst', 0, 0, 0);
-  if (part.arm) part.arm.cut = state.t;
-  if (boss.kind === 'kingCrab' && !boss.cracked) { vbDropParts(state, boss); clearMoves(state, boss.id); bmSet(boss, 'reel', 1.25); }
+  if (!boss || boss.dead || !boss.voyBoss) return;
+  if (boss.part.length || boss.state === 'lungeAim') vbCut(state, boss, VOYAGE_BOSS[boss.kind][boss.move]?.stun || 2, 0.03);
 }
 
-// 물마루 한 줄: 구멍 하나로 빠져나간다
+// 물마루 한 줄: 구멍 하나로 빠져나가거나 거북 뒤에 숨는다
 function vbSurge(state, boss, spec, hole) {
-  const { cam } = state.voyage;
-  const y = cam.y + boss.by + 40;
-  for (let x = -VOYAGE.view.w - 20; x <= VOYAGE.view.w + 20; x += spec.step) {
-    if (Math.abs(cam.x + x - hole) < spec.hole / 2) continue;
-    voyBall(state, cam.x + x, y, Math.PI / 2, spec.speed, { r: 13, kind: 'surge', life: 6 });
+  const y = SEA_HOME.y + boss.by + 40;
+  for (let x = -330; x <= 330; x += spec.step) {
+    if (Math.abs(SEA_HOME.x + x - hole) < spec.hole / 2) continue;
+    voyBall(state, SEA_HOME.x + x, y, Math.PI / 2, spec.speed, { r: 13, kind: 'surge', life: 6 });
   }
   emit(state, 'voySurge', { x: boss.x, y, hole });
 }
-const vbHole = (state, spread) => clamp(state.player.x + state.rng.range(-spread, spread), state.voyage.cam.x - 190, state.voyage.cam.x + 190);
+// 구멍은 거북이 막지 않는 양옆에 난다
+const vbHole = state => SEA_HOME.x + state.rng.sign() * state.rng.range(150, 225);
 
-// ── 공격 ── start가 false면 이번엔 건너뛴다. step이 true면 끝났다
+// ── 공격 ── step이 true면 끝났다
 const VB_MOVES = {
-  // 집게를 치켜들었다가 내리꽂는다. 다 치고 나면 집게가 물 밑 바위에 박힌다
+  // 무쇠집게: 큰 집게로 등딱지를 움켜쥔다
+  grip: {
+    start(state, boss, spec) {
+      const { grip } = spec;
+      const side = state.rng.sign();
+      const dur = grip.warn / vbQuick(boss);
+      boss.gripSide = side;
+      boss.armX = SEA_HOME.x + side * 64;
+      boss.armY = SEA_HOME.y - 52;
+      bmSet(boss, 'gripAim', dur);
+      vbPart(state, boss, 'claw', boss.armX, boss.armY, dur + grip.hold, grip.weak);
+      emit(state, 'voyGripAim', { x: boss.armX, y: boss.armY, dur, id: boss.id });
+    },
+    step(state, boss, spec) {
+      const { grip } = spec;
+      if (!vbPartsLeft(boss)) { vbCut(state, boss, grip.stun); return false; }
+      if (boss.timer > 0) {
+        if (boss.state !== 'grip' || state.t < boss.next) return false;
+        boss.next = state.t + 0.5;
+        vbBite(state, boss, grip.bite * 0.5);
+        return false;
+      }
+      if (boss.state === 'gripAim') {
+        bmSet(boss, 'grip', grip.hold);
+        boss.next = state.t + 0.5;
+        vbBite(state, boss, grip.bite);
+        return false;
+      }
+      vbDropParts(state, boss);
+      return true;
+    },
+  },
+  // 대왕문어: 다리가 솟아 등대를 감는다. 감긴 만큼 불빛이 어두워진다
+  wrap: {
+    start(state, boss, spec) {
+      const { wrap } = spec;
+      const n = wrap.n + (boss.phase2 ? 1 : 0) + vbMore(state, 4);
+      const dur = wrap.warn / vbQuick(boss);
+      const turn = state.rng.range(0, Math.PI * 2);
+      boss.arms.length = 0;
+      for (let i = 0; i < n; i++) {
+        const a = turn + (i / n) * Math.PI * 2;
+        const at = shellPoint({ x: 0, y: 0 }, a, 16);
+        const part = vbPart(state, boss, 'arm', at.x, at.y, dur + wrap.hold, wrap.weak, { a });
+        boss.arms.push({ x: at.x, y: at.y, a, at: state.t, go: state.t + dur, end: state.t + dur + wrap.hold, part, hug: true, seed: i });
+      }
+      bmSet(boss, 'hugAim', dur);
+      emit(state, 'voyWrapAim', { x: SHELL_X, y: SHELL_Y, dur, n, id: boss.id });
+    },
+    step(state, boss, spec) {
+      const { wrap } = spec;
+      const left = vbPartsLeft(boss);
+      for (const arm of boss.arms) if (arm.part && arm.part.dead && !arm.cut) arm.cut = state.t;
+      if (!left) { vbCut(state, boss, wrap.stun); return false; }
+      if (boss.state === 'hugAim') {
+        if (boss.timer > 0) return false;
+        bmSet(boss, 'hug', wrap.hold);
+        boss.next = state.t;
+      }
+      state.voyage.beam.wrap = left;
+      if (state.t >= boss.next) {
+        boss.next = state.t + 0.8;
+        vbBite(state, boss, wrap.bite * left);
+      }
+      if (boss.timer > 0) return false;
+      vbDropParts(state, boss);
+      boss.arms.length = 0;
+      return true;
+    },
+  },
+  // 이무기: 옆에서 고개를 치켜들었다가 등불을 물러 내리꽂힌다. 그 길에 있으면 나도 다친다
+  lunge: {
+    start(state, boss, spec) {
+      boss.left = (boss.phase2 ? 2 : 1) + vbMore(state, 4);
+      vbAimLunge(state, boss, spec.lunge, spec.lunge.warn);
+    },
+    step(state, boss, spec) {
+      const { lunge } = spec;
+      if (boss.state === 'lungeAim') {
+        if (boss.weakHp - boss.hp >= boss.maxHp * lunge.weak) { vbCut(state, boss, lunge.stun, 0.01); return false; }
+        if (boss.timer > 0) return false;
+        bmSet(boss, 'lunge', 0.42);
+        boss.fromX = boss.x;
+        boss.fromY = boss.y;
+        emit(state, 'voyLunge', { x: boss.x, y: boss.y, id: boss.id });
+        return false;
+      }
+      if (boss.state === 'lunge') {
+        const k = clamp(1 - boss.timer / 0.42, 0, 1);
+        boss.x = boss.fromX + (SEA_HOME.x - boss.fromX) * 0.72 * k * k;
+        boss.y = boss.fromY + (SEA_HOME.y - 60 - boss.fromY) * 0.72 * k * k;
+        if (boss.timer > 0) return false;
+        vbBite(state, boss, lunge.bite);
+        boss.left -= 1;
+        bmSet(boss, 'lungeBack', 0.7);
+        return false;
+      }
+      const k = clamp(1 - boss.timer / 0.7, 0, 1);
+      boss.x = damp(boss.x, boss.fromX, 4 * k + 1, 1 / 60);
+      boss.y = damp(boss.y, boss.fromY, 4 * k + 1, 1 / 60);
+      if (boss.timer > 0) return false;
+      if (boss.left > 0 && vbFree(state)) { vbAimLunge(state, boss, lunge, lunge.again); return false; }
+      return true;
+    },
+  },
+  // 집게를 치켜들었다가 내 자리에 내리꽂는다
   slam: {
     start(state, boss, spec) {
       boss.left = (boss.phase2 ? 2 : 1) + vbMore(state, 4);
@@ -23603,13 +23239,9 @@ const VB_MOVES = {
       if (boss.state === 'clawUp') {
         boss.left -= 1;
         if (boss.left > 0 && vbFree(state)) vbRaise(state, boss, spec.slam, spec.slam.again);
-        else {
-          bmSet(boss, 'stuck', spec.slam.stuck);
-          vbGold(state, boss, 'claw', boss.armX, boss.armY, spec.slam.stuck);
-        }
+        else bmSet(boss, 'stuck', spec.slam.stuck);
         return false;
       }
-      vbDropParts(state, boss);
       return true;
     },
   },
@@ -23631,7 +23263,7 @@ const VB_MOVES = {
       return true;
     },
   },
-  // 등에 진 난파선에서 술통이 쏟아진다
+  // 등에 진 난파선에서 바위를 집어 던진다
   barrels: {
     start(state, boss, spec) {
       const { warn, n, every, r } = spec.barrels;
@@ -23649,7 +23281,7 @@ const VB_MOVES = {
   surge: {
     start(state, boss, spec) {
       boss.left = (boss.phase2 ? 3 : 2) + vbMore(state, 3);
-      boss.hole = vbHole(state, 110);
+      boss.hole = vbHole(state);
       bmSet(boss, boss.kind === 'imugi' ? 'spoutCall' : 'foam', spec.surge.warn);
       if (boss.kind === 'imugi') boss.sp = { t: 0 };
       warnMove(state, 'surge', boss.x, boss.y, spec.surge.warn);
@@ -23660,7 +23292,7 @@ const VB_MOVES = {
       if (boss.left <= 0) { boss.sp = null; return true; }
       vbSurge(state, boss, spec.surge, boss.hole);
       boss.left -= 1;
-      boss.hole = vbHole(state, 150);
+      boss.hole = vbHole(state);
       boss.timer = boss.left > 0 ? spec.surge.gap : 0.5;
       return false;
     },
@@ -23675,7 +23307,6 @@ const VB_MOVES = {
     },
     step(state, boss, spec, dt) {
       const { dash } = spec;
-      const { cam } = state.voyage;
       if (boss.state === 'sink') {
         if (boss.timer > 0) return false;
         vbAimDash(state, boss, dash);
@@ -23694,8 +23325,8 @@ const VB_MOVES = {
         if (boss.left > 0 && vbFree(state)) { vbAimDash(state, boss, dash); return false; }
         boss.lane = null;
         bmSet(boss, 'rise', dash.back);
-        boss.x = cam.x + boss.bx;
-        boss.y = cam.y + spec.y;
+        boss.x = SEA_HOME.x + boss.bx;
+        boss.y = SEA_HOME.y + spec.y;
         emit(state, 'voyDive', { x: boss.x, y: boss.y, kind: boss.kind, up: true });
       } else if (boss.timer <= 0) {
         boss.airborne = false;
@@ -23709,7 +23340,6 @@ const VB_MOVES = {
   slap: {
     start(state, boss, spec) {
       const { slap } = spec;
-      const { cam } = state.voyage;
       const n = slap.n + (boss.phase2 ? 1 : 0) + vbMore(state, 4);
       const go = state.t + slap.warn / vbQuick(boss);
       boss.arms.length = 0;
@@ -23718,8 +23348,8 @@ const VB_MOVES = {
       for (let i = 0; i < n; i++) {
         const side = (i % 2 ? -1 : 1) * from;
         const row = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * slap.apart;
-        const y = clamp(at.y + row, cam.y - 150, cam.y + 370);
-        const x = cam.x - side * 292;
+        const y = clamp(at.y + row, SEA_HOME.y - 260, SEA_HOME.y + 330);
+        const x = SEA_HOME.x - side * 330;
         const a = Math.atan2(clamp((at.y - y) * 0.35, -60, 60) + state.rng.range(-40, 40), side * 300);
         const arm = { x, y, a, len: slap.len, half: slap.half, at: state.t, go, end: go + slap.stay, cut: 0, seed: i };
         boss.arms.push(arm);
@@ -23731,14 +23361,9 @@ const VB_MOVES = {
     step(state, boss, spec) {
       if (boss.timer > 0) return false;
       if (boss.state === 'slap') {
-        for (const arm of boss.arms) {
-          const mid = arm.len * 0.5;
-          vbGold(state, boss, 'arm', arm.x + Math.cos(arm.a) * mid, arm.y + Math.sin(arm.a) * mid, spec.slap.stay, { turn: arm.a + Math.PI / 2, arm });
-        }
         bmSet(boss, 'hold', spec.slap.stay);
         return false;
       }
-      vbDropParts(state, boss);
       boss.arms.length = 0;
       return true;
     },
@@ -23767,7 +23392,7 @@ const VB_MOVES = {
     start(state, boss, spec) {
       emit(state, 'inkScreen', { x: boss.x, y: boss.y, dur: spec.ink.dur });
       const n = spec.ink.squids + (boss.phase2 ? 2 : 0);
-      for (let i = 0; i < n; i++) spawnEnemy(state, 'spider', boss.x + (i - (n - 1) / 2) * 52, boss.y + 70, { voy: 'octo', look: 'octo', ph: i / n, born: state.t, scripted: true });
+      for (let i = 0; i < n; i++) voySpawn(state, 'octo', boss.x + (i - (n - 1) / 2) * 62, boss.y + 80, { side: i % 2 ? 1 : -1, tough: 0.6, fireAt: state.t + 1.4 + i * 0.3 });
       bmSet(boss, 'ink', 1.1);
       boss.sp = { t: 0 };
     },
@@ -23778,7 +23403,7 @@ const VB_MOVES = {
       return true;
     },
   },
-  // 잠겼다가 화면 한가운데로 솟아 다리를 돌린다: 다리와 함께 둘레를 돈다
+  // 거북 밑으로 잠겨 들어 다리를 뻗고 돌린다: 다리와 함께 거북 둘레를 돈다
   spin: {
     start(state, boss, spec) {
       bmSet(boss, 'sink', spec.spin.sink);
@@ -23787,29 +23412,24 @@ const VB_MOVES = {
     },
     step(state, boss, spec, dt) {
       const { spin } = spec;
-      const { cam } = state.voyage;
       if (boss.timer > 0) return false;
       if (boss.state === 'sink') {
-        boss.x = cam.x;
-        boss.y = cam.y + 10;
-        addHazard(state, 'ambush', boss.x, boss.y, spin.r, spin.warn, { special: boss.id });
-        bmSet(boss, 'under', spin.warn);
-      } else if (boss.state === 'under') {
-        boss.airborne = false;
+        boss.x = SHELL_X;
+        boss.y = SHELL_Y;
         const dir = state.rng.sign();
         const n = spin.arms + vbMore(state, 4);
         const a0 = Math.atan2(state.player.y - boss.y, state.player.x - boss.x) + Math.PI / n;
-        for (let i = 0; i < n; i++) addLane(state, boss.id, 'armWhirl', boss.x, boss.y, a0 + (i / n) * Math.PI * 2, spin.len, spin.half, 0.9, spin.time, { spin: dir * spin.turn * (boss.phase2 ? 1.2 : 1), r0: spin.from });
+        for (let i = 0; i < n; i++) addLane(state, boss.id, 'armWhirl', boss.x, boss.y, a0 + (i / n) * Math.PI * 2, spin.r + spin.len, spin.half, spin.warn, spin.time, { spin: dir * spin.turn * (boss.phase2 ? 1.2 : 1), r0: 70 });
         boss.sp = { t: 0, dir, k: 0 };
-        bmSet(boss, 'whirl', 0.9 + spin.time);
+        bmSet(boss, 'under', spin.warn);
+        warnMove(state, 'armWhirl', boss.x, boss.y, spin.warn);
+      } else if (boss.state === 'under') {
+        bmSet(boss, 'whirl', spin.time);
         emit(state, 'voyDive', { x: boss.x, y: boss.y, kind: boss.kind, up: true });
       } else if (boss.state === 'whirl') {
-        bmSet(boss, 'sink2', 0.55);
-        boss.airborne = true;
         boss.sp = null;
-      } else if (boss.state === 'sink2') {
-        boss.x = cam.x + boss.bx;
-        boss.y = cam.y + spec.y;
+        boss.x = SEA_HOME.x + boss.bx;
+        boss.y = SEA_HOME.y + spec.y;
         bmSet(boss, 'rise2', spin.back);
       } else {
         boss.airborne = false;
@@ -23819,7 +23439,7 @@ const VB_MOVES = {
     },
   },
 
-  // 긴 몸이 바다를 가로지른다. 다 지나가면 머리가 물 위로 떨어져 정신을 못 차린다
+  // 긴 몸이 거북 밑을 지나 바다를 가로지른다. 다 지나가면 잠깐 고개를 떨군다
   pass: {
     start(state, boss, spec) {
       bmSet(boss, 'sink', spec.pass.sink);
@@ -23830,7 +23450,6 @@ const VB_MOVES = {
     },
     step(state, boss, spec) {
       const { pass } = spec;
-      const { cam } = state.voyage;
       if (boss.state === 'sink') {
         if (boss.timer <= 0) vbAimPass(state, boss, pass, pass.warn);
       } else if (boss.state === 'passAim') {
@@ -23853,9 +23472,7 @@ const VB_MOVES = {
         boss.lane = null;
         vbDizzy(state, boss, pass.stun);
       } else if (boss.state === 'stun') {
-        if (boss.timer > 0) return false;
-        boss.ramOpen = 0;
-        return true;
+        return boss.timer <= 0;
       }
       return false;
     },
@@ -23910,25 +23527,24 @@ const VB_MOVES = {
       return true;
     },
   },
-  // 몸으로 배를 에워싸고 조인다: 도는 틈으로 빠져나간다. 놓치고 나면 어지러워한다
+  // 몸으로 거북을 통째로 감아 조인다: 도는 틈으로 빠져나간다. 다 조이면 등대가 삐걱거린다
   coil: {
     start(state, boss, spec) {
       const { coil } = spec;
-      const { cam } = state.voyage;
       const { player } = state;
-      const x = clamp(player.x, cam.x - 40, cam.x + 40);
-      const y = clamp(player.y, cam.y - 60, cam.y + 170);
+      const x = SHELL_X;
+      const y = SHELL_Y;
       const gap = Math.atan2(player.y - y, player.x - x) + state.rng.sign() * state.rng.range(1.4, 2.4);
-      const ring = addRing(state, boss.id, 'wrap', x, y, coil, [gap], coil.warn, state.rng.sign() * coil.turn * (boss.phase2 ? 1.25 : 1));
+      const ring = addRing(state, boss.id, 'coil', x, y, coil, [gap], coil.warn, state.rng.sign() * coil.turn * (boss.phase2 ? 1.25 : 1));
       boss.sp = { t: 0, ring };
       boss.airborne = true;
       boss.x = x;
       boss.y = y;
-      bmSet(boss, 'wrap', ring.end - state.t);
-      warnMove(state, 'wrap', x, y, coil.warn);
+      bmSet(boss, 'coil', ring.end - state.t);
+      warnMove(state, 'coil', x, y, coil.warn);
     },
     step(state, boss, spec, dt) {
-      if (boss.state === 'wrap') {
+      if (boss.state === 'coil') {
         const { ring } = boss.sp;
         boss.sp.t += dt;
         if (ring.on) {
@@ -23940,14 +23556,13 @@ const VB_MOVES = {
         if (boss.timer > 0) return false;
         // 다 조였다: 가운데가 터진다
         emit(state, 'hazardImpact', { kind: 'crush', x: ring.x, y: ring.y, r: ring.r1 });
-        if (vbFree(state) && Math.hypot(state.player.x - ring.x, state.player.y - ring.y) < ring.r1) hurtPlayer(state, 'wrap');
+        if (vbFree(state) && Math.hypot(state.player.x - ring.x, state.player.y - ring.y) < ring.r1) hurtPlayer(state, 'coil');
+        vbBite(state, boss, 2);
         boss.sp = null;
         vbDizzy(state, boss, spec.coil.dizzy);
         return false;
       }
-      if (boss.timer > 0) return false;
-      boss.ramOpen = 0;
-      return true;
+      return boss.timer <= 0;
     },
   },
   // 여의주 빛줄기 둘이 양쪽에서 모여든다: 머리 바로 아래만 안전하다
@@ -23955,7 +23570,7 @@ const VB_MOVES = {
     start(state, boss, spec) {
       const { beams } = spec;
       boss.sp = { t: 0 };
-      boss.bx = clamp(state.player.x - state.voyage.cam.x, -120, 120) * 0.5;
+      boss.bx = clamp(state.player.x - SEA_HOME.x, -140, 140) * 0.6;
       boss.hold = true;
       const rate = (beams.from - beams.to) / Math.max(0.1, beams.time - 0.25);
       for (const side of [-1, 1]) addLane(state, boss.id, 'beam', boss.x, boss.y - 30, Math.PI / 2 + side * beams.from, beams.len, beams.half, beams.warn, beams.time, { spin: -side * rate, r0: 40 });
@@ -23972,6 +23587,20 @@ const VB_MOVES = {
   },
 };
 
+function vbAimLunge(state, boss, lunge, warn) {
+  const dur = warn / vbQuick(boss);
+  const a = -Math.PI / 2 + state.rng.sign() * state.rng.range(0.5, 1.25);
+  boss.x = SEA_HOME.x + Math.cos(a) * 262;
+  boss.y = SEA_HOME.y + Math.sin(a) * 300;
+  boss.airborne = false;
+  boss.facing = SEA_HOME.x > boss.x ? 1 : -1;
+  boss.aim = Math.atan2(SEA_HOME.y - 40 - boss.y, SEA_HOME.x - boss.x);
+  boss.weakHp = boss.hp;
+  boss.weakMax = boss.maxHp * lunge.weak;
+  boss.lane = addLane(state, boss.id, 'imugiLunge', boss.x, boss.y, boss.aim, Math.hypot(SEA_HOME.x - boss.x, SEA_HOME.y - 40 - boss.y) - 70, 40, dur, 0);
+  bmSet(boss, 'lungeAim', dur);
+  emit(state, 'voyLungeAim', { x: boss.x, y: boss.y, dur, id: boss.id });
+}
 function vbRaise(state, boss, slam, warn) {
   const at = voyLead(state, warn, slam.lead);
   const dx = at.x - boss.x;
@@ -23996,15 +23625,15 @@ function vbAimSweep(state, boss, sweep, warn) {
   warnMove(state, 'clawSweep', boss.x, boss.y, dur);
 }
 function vbAimDash(state, boss, dash) {
-  const { cam } = state.voyage;
-  const side = state.player.x > cam.x ? 1 : -1; // 먼 쪽에서 온다
-  const y = clamp(voyLead(state, dash.warn, 0.4).y, cam.y - 60, cam.y + 300);
-  boss.lane = addLane(state, boss.id, 'crabDash', cam.x - side * 400, y, side > 0 ? 0 : Math.PI, 800, dash.half, dash.warn, dash.run);
+  const side = state.player.x > SEA_HOME.x ? 1 : -1; // 먼 쪽에서 온다
+  let y = clamp(voyLead(state, dash.warn, 0.4).y, SEA_HOME.y - 250, SEA_HOME.y + 270);
+  if (Math.abs(y - SHELL_Y) < 158) y = SHELL_Y + (y < SHELL_Y ? -158 : 158); // 거북은 비켜 지나간다
+  boss.lane = addLane(state, boss.id, 'crabDash', SEA_HOME.x - side * 400, y, side > 0 ? 0 : Math.PI, 800, dash.half, dash.warn, dash.run);
   boss.aim = boss.lane.a;
   boss.x = boss.lane.x;
   boss.y = y;
   bmSet(boss, 'dashAim', dash.warn);
-  warnMove(state, 'crabDash', cam.x, y, dash.warn);
+  warnMove(state, 'crabDash', SEA_HOME.x, y, dash.warn);
 }
 function vbAimPass(state, boss, pass, warn) {
   const { player, rng } = state;
@@ -24016,127 +23645,60 @@ function vbAimPass(state, boss, pass, warn) {
   bmSet(boss, 'passAim', warn);
   warnMove(state, 'imugiPass', player.x, player.y, warn);
 }
-// 머리가 내 앞 물 위로 떨어져 어지러워한다: 머리째 금빛이다
+// 고개를 떨군다: 겨누지 않는 틈
 function vbDizzy(state, boss, time) {
-  const { cam } = state.voyage;
-  boss.x = clamp(state.player.x + state.rng.range(-60, 60), cam.x - 130, cam.x + 130);
-  boss.y = clamp(state.player.y - 215, cam.y - 190, cam.y + 40);
+  boss.x = clamp(state.player.x + state.rng.range(-60, 60), SEA_HOME.x - 150, SEA_HOME.x + 150);
+  boss.y = SEA_HOME.y - 250;
   boss.airborne = false;
-  boss.ramOpen = state.t + time;
-  boss.ramOnce = false;
   bmSet(boss, 'stun', time);
   emit(state, 'imugiSurface', { x: boss.x, y: boss.y });
-  emit(state, 'voyBossPart', { x: boss.x, y: boss.y, id: boss.id, kind: 'head', dur: time });
 }
 
-// 싸우는 동안에도 바다는 비지 않는다: 화약선 · 쪽배 · 작은 떼 · 떠내려온 사람
+// 싸우는 동안에도 바다는 비지 않는다(작은 떼는 voyageRoute.vrBossFry): 센 적 · 떠내려오는 사람(사람을 올려 터뜨리면 등대에 붙은 것이 떨어진다)
+const VB_GUESTS = Object.freeze({ 1: ['crab', 'star', 'puffer'], 2: ['eel', 'shark', 'octo'], 3: ['eel', 'shark', 'star'] });
 function vbExtras(state, boss) {
-  const { rng, voyage } = state;
-  const { cam } = voyage;
+  const { rng } = state;
   if (state.t >= boss.extraAt) {
-    boss.extraAt = state.t + rng.range(6.5, 8.5) / (state.act >= 2 ? 1.2 : 1);
-    const s = rng.sign();
-    if (rng.chance(0.5)) voySpawn(state, 'powder', cam.x + s * 292, cam.y + rng.range(-200, -40), { turn: -s * 1.4, side: -s });
-    else voyShipIn(state, 'sloop', s * 300, { y: rng.range(-140, 60), side: -s, turn: -s * 1.4 });
-  }
-  if (state.t >= boss.fryAt) {
-    boss.fryAt = state.t + rng.range(3.4, 4.8);
-    const s = rng.sign();
-    voySchool(state, { n: 8 + state.act * 2, shape: rng.chance(0.5) ? 'vee' : 'snake', x: s * 340, y: rng.range(-60, 260), from: -s * (Math.PI / 2 - 0.2), speed: 132, home: 24 });
+    boss.extraAt = state.t + rng.range(6, 8) / VOYAGE_PRESS.acts[state.act - 1];
+    const list = VB_GUESTS[state.act];
+    const a = rng.range(0, 1) * Math.PI; // 아래쪽 반에서: 위는 보스의 자리다
+    const kind = list[rng.int(0, list.length - 1)];
+    for (let i = 0; i < 2; i++) voyEnter(state, kind, a, { shift: (i - 0.5) * 60 });
   }
   if (state.t >= boss.swimAt) {
-    boss.swimAt = state.t + rng.range(11, 14);
-    voyPeople(state, cam.x + rng.range(-190, 190), cam.y + rng.range(20, 240), 3, 'float', 26);
+    boss.swimAt = state.t + rng.range(7.5, 9.5);
+    voyPeople(state, SEA_HOME.x + rng.sign() * rng.range(130, 240), SEA_HOME.y - 330 + rng.range(-30, 60), 5, 40);
   }
 }
 
+// 몸에 닿으면 다친다(밀리지 않는다)
 function vbTouch(state, boss) {
-  const { voyage, player } = state;
-  if (boss.airborne && !boss.cracked) return;
-  if (boss.state === 'enter' || boss.state === 'pass' || boss.state === 'dash' || boss.state === 'wrap') return; // 달리는 몸은 그 띠가 맞힌다
+  const { player } = state;
+  if (boss.airborne || boss.state === 'enter' || boss.state === 'pass' || boss.state === 'dash' || boss.state === 'coil' || boss.state === 'reel') return; // 달리는 몸은 그 띠가 맞힌다
   const spec = VOYAGE_BOSS[boss.kind];
-  if (boss.cracked) {
-    if (voyGap(state, boss) <= 0) vbSmash(state, boss);
-    return;
-  }
-  const dx = player.x - boss.x;
-  const dy = (player.y - boss.y) / 0.8;
-  const d = Math.hypot(dx, dy) || 1;
-  if (boss.ramOpen > state.t) {
-    // 어지러운 머리(이무기): 부서지지 않고 크게 깎인 다음 물러난다
-    if (voyGap(state, boss) > 0) return;
-    boss.ramOpen = 0;
-    voyage.lunge = null;
-    voyage.lungeAt = state.t + 0.5;
-    voyage.safeUntil = state.t + 1;
-    voyage.pushY = 260;
-    voyage.pushX = (dx / d) * 160;
-    voyage.rams += 1;
-    voyage.rammed.head = true;
-    voyage.galeUntil = state.t + VOYAGE.ram.gale;
-    state.hitStop = Math.max(state.hitStop, 0.11);
-    voyNote(state, 'hit head');
-    emit(state, 'voyBossRam', { x: (player.x + boss.x) / 2, y: (player.y + boss.y) / 2, id: boss.id, kind: boss.kind });
-    damageEnemy(state, boss, boss.maxHp * spec.ram * 1.5, 'burst', 0, 0, 0);
-    voyShock(state, boss.x, boss.y, 170, 8, 220, 'shock', boss);
-    voyLight(state, boss.x, boss.y + 30, 16);
-    voyVolley(state, true);
-    if (!boss.cracked) bmSet(boss, 'stun', 0.8);
-    return;
-  }
-  const room = spec.touch * 0.9 + voyShip(state).half * 0.7;
-  if (d > room) return;
-  player.x += (dx / d) * (room - d);
-  player.y += (dy / d) * (room - d) * 0.8;
-  voyage.pushX = (dx / d) * 240;
-  voyage.pushY = (dy / d) * 200;
-  if (state.t >= voyage.safeUntil) hurtPlayer(state, boss.kind);
+  if (Math.hypot(player.x - boss.x, (player.y - boss.y) / 0.8) < spec.touch * 0.86) hurtPlayer(state, boss.kind);
 }
 
-// 체력이 다했다: 온몸에 금이 가고 금빛이 새어 나온다
-function vbBreak(state, boss) {
+// 쓰러졌다(상자를 놓는 settleEnemyDeaths보다 먼저 부른다)
+function settleVoyBoss(state) {
+  const boss = state.voyage.boss;
+  if (!boss || !boss.dead || boss.downed) return;
+  boss.downed = true;
+  const last = state.act === 3;
   vbDropParts(state, boss);
   clearMoves(state, boss.id);
-  boss.arms.length = 0;
-  boss.lane = null;
-  boss.sp = null;
-  boss.hold = false;
-  boss.cracked = true;
-  boss.airborne = true;
-  boss.ramOpen = 0;
-  boss.sinkAt = Infinity;
-  bmSet(boss, 'broken', VB_BREAK);
-  const { cam } = state.voyage;
-  // 화면 밖이나 물속에서 부서졌으면 앞으로 데려온다
-  boss.fromX = clamp(boss.x, cam.x - 150, cam.x + 150);
-  boss.x = boss.fromX;
-  boss.y = clamp(boss.y, cam.y - 230, cam.y + 40);
   state.enemyShots.length = 0;
   state.hazards.length = 0;
-  state.hitStop = Math.max(state.hitStop, 0.16);
-  voyNote(state, `broke ${boss.kind}`);
-  emit(state, 'voyBossBreak', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind, last: state.act === 3 });
-}
-function vbSmash(state, boss) {
-  if (boss.dead) return;
-  const { voyage, player } = state;
-  const last = state.act === 3;
-  voyage.lunge = null;
-  voyage.lungeAt = state.t + 1;
-  voyage.safeUntil = state.t + 2.4;
-  voyage.rams += 1;
-  voyage.galeUntil = state.t + 2.6;
   state.hitStop = Math.max(state.hitStop, 0.24);
-  voyNote(state, `down ${boss.kind}`);
-  emit(state, 'voyBossSmash', { x: boss.x, y: boss.y, px: player.x, py: player.y, id: boss.id, kind: boss.kind, look: boss.look, last });
-  boss.airborne = false;
-  boss.hull = 0;
+  state.voyage.safeUntil = state.t + 2.4;
+  boss.x = clamp(boss.x, SEA_HOME.x - 170, SEA_HOME.x + 170);
+  boss.y = clamp(boss.y, SEA_HOME.y - 330, SEA_HOME.y + 120);
   if (last) boss.dissolved = true; // 마지막 보스는 상자를 남기지 않는다: 새벽이 온다
-  killEnemy(state, boss, 'ram');
-  voyShock(state, boss.x, boss.y, 620, 60, 260, 'shock', boss);
+  voyNote(state, `down ${boss.kind}`);
+  emit(state, 'voyBossDown', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind, look: boss.look, last });
+  voyShock(state, SEA_HOME.x, SEA_HOME.y, 700, 9, 260, 'shock', boss);
   voyLight(state, boss.x, boss.y, 90);
-  voyPeople(state, boss.x, boss.y, last ? 12 : 8, 'toss');
-  voyVolley(state, true);
+  voyPeople(state, boss.x, boss.y + 40, last ? 4 : 8, 60);
   if (last) {
     const record = state.stats.midbosses.find(item => item.id === boss.id);
     if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
@@ -24147,17 +23709,8 @@ function vbSmash(state, boss) {
 function updateVoyBoss(state, dt) {
   const boss = state.director.midboss;
   if (!boss || boss.dead || !boss.voyBoss) return;
-  const { cam } = state.voyage;
   const spec = VOYAGE_BOSS[boss.kind];
   boss.kvx = boss.kvy = 0;
-  if (!boss.cracked && boss.hp <= boss.hull + 0.01) vbBreak(state, boss);
-  if (boss.cracked) {
-    boss.timer -= dt;
-    boss.y = damp(boss.y, cam.y - 96, 0.9, dt);
-    if (boss.timer <= 0) vbSmash(state, boss);
-    else vbTouch(state, boss);
-    return vbHold(boss);
-  }
   if (!boss.phase2 && boss.hp <= boss.maxHp * 0.5) {
     boss.phase2 = true;
     boss.deckAt = 0;
@@ -24170,8 +23723,8 @@ function updateVoyBoss(state, dt) {
   if (boss.frozenUntil > state.t + 1.2) boss.frozenUntil = state.t + 1.2;
   boss.timer -= dt * (held && boss.state === 'walk' ? 0.45 : 1);
   if (boss.state === 'enter') {
-    boss.x = cam.x;
-    boss.y = cam.y + spec.y;
+    boss.x = SEA_HOME.x;
+    boss.y = SEA_HOME.y + spec.y;
     if (boss.timer <= 0) bmSet(boss, 'walk', 0.7);
     return vbHold(boss);
   }
@@ -24189,13 +23742,12 @@ function updateVoyBoss(state, dt) {
     boss.sp = null;
     bmSet(boss, 'walk', spec.gap / vbQuick(boss));
   }
-  // 자리: 위쪽에서 천천히 좌우로 움직인다. 크게 움직이는 공격 동안은 그 공격이 자리를 정한다
-  const own = boss.state === 'walk' || boss.state === 'recover';
-  if (own) {
-    const want = Math.sin(state.t * 0.52 + boss.id) * spec.sway + clamp(state.player.x - cam.x, -80, 80) * 0.5;
+  // 자리: 거북의 앞에서 천천히 좌우로 움직인다. 크게 움직이는 공격 동안은 그 공격이 자리를 정한다
+  if (boss.state === 'walk' || boss.state === 'recover' || (boss.state === 'reel' && boss.kind !== 'imugi')) {
+    const want = Math.sin(state.t * 0.52 + boss.id) * spec.sway + clamp(state.player.x - SEA_HOME.x, -80, 80) * 0.4;
     boss.bx = damp(boss.bx, want, 1.4, dt);
-    boss.x = damp(boss.x, cam.x + boss.bx, 3, dt);
-    boss.y = damp(boss.y, cam.y + spec.y, 3, dt);
+    boss.x = damp(boss.x, SEA_HOME.x + boss.bx, 3, dt);
+    boss.y = damp(boss.y, SEA_HOME.y + spec.y, 3, dt);
     boss.facing = state.player.x > boss.x ? 1 : -1;
   }
   vbTouch(state, boss);
@@ -24208,10 +23760,12 @@ function vbHold(boss) {
 }
 
 // ── src/core/voyageRoute.js ──
-// v0.35 항해의 길: 구간(leg) → 갈림길(fork) → 구간 → 보스를 막 셋만큼 잇는다. 등대를 오가는 막(director.js) 대신 이 파일이 진행을 맡는다.
-//   구간은 화면에 두는 배의 세기(threat)를 정해 두고 모자라면 저절로 채운다: 빨리 치우는 사람에게는 빨리 온다. 정해진 장면(beats)은 때가 되면 나온다.
-//   갈림길에서는 가운데 바위섬의 왼쪽 · 오른쪽으로 배를 몰아 다음 바다를 고른다.
-// state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, done, total, fork }
+// v0.38 바닷길: 바다(leg) → 갈림길(fork) → 바다 → 보스를 막 셋만큼 잇는다. 과수원의 막 · 떼 · 사건표(director.js) 자리를 이 파일이 맡는다.
+//   떼는 한쪽에서 몰려오고(front) 그쪽이 자꾸 바뀐다: 물결이 먼저 일고 1.6초 뒤에 온다. 그래서 등대 불빛을 그리로 돌려 두어야 한다.
+//   가끔 사방에서 한꺼번에 떠오른다(siege): 불빛 하나로는 모자라니 사람을 올려 터뜨릴 때다.
+//   갈림길에서는 거북이 내 배가 있는 쪽으로 따라온다.
+// state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, fronts[], frontAt, next, cells, taken, fork }
+// 사건: voyLeg { id, name, act } · voyFront { a, x, y, dur } · voyFork { x, y, of } · voyTurn { side, id }
 
 
 
@@ -24223,20 +23777,16 @@ function vbHold(boss) {
 
 
 
-const VR_COST = Object.freeze({ raft: 0.3, sloop: 1, powder: 0.5, galley: 3, flagship: 8, shark: 0.8, battery: 1, puffer: 0 });
+
+
+
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
-
-const vrLineAt = (table, t) => {
-  if (t <= table[0][0]) return table[0][1];
-  for (let i = 1; i < table.length; i++) {
-    if (t < table[i][0]) return table[i - 1][1] + ((table[i][1] - table[i - 1][1]) * (t - table[i - 1][0])) / (table[i][0] - table[i - 1][0]);
-  }
-  return table[table.length - 1][1];
-};
+const VR_WHO = Object.freeze({ weaver: 0.8, builder: 0.92 }); // 다올의 빛실과 도담의 등불은 피오의 활보다 넓게 못 쓴다(과수원의 떼와 같은 까닭)
+const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 function setupRoute(state) {
   const { director, stats } = state;
-  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, cells: 0, until: 1.2, fork: null, taken: [], rock: 0, lane: 0 };
+  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0 };
   Object.assign(director, { waves: [], actStarts: [null, 0, null, null], bossKilledAt: [null, null, null, null], actBossRef: null, shellOwners: [], beat: null, midboss: null, marks: [], quiet: true });
   Object.assign(state, { actBoss: null, infusion: null, act: 1, actAt: 0, actBreak: null, webs: [] });
   Object.assign(state.wave, { kind: null, mult: 1, current: 0 });
@@ -24248,176 +23798,160 @@ const vrAct = route => VOYAGE_ROUTE[route.act - 1];
 
 function voyThreat(state) {
   let sum = 0;
-  for (const foe of state.enemies) if (!foe.dead && foe.voy) sum += (VR_COST[foe.kind] || 0) * (foe.cracked ? 0.35 : 1);
+  for (const foe of state.enemies) if (!foe.dead && !foe.bossPart && foe.voy && VOYAGE_FOES[foe.voy]) sum += VOYAGE_FOES[foe.voy].cost || 0;
   return sum;
 }
-// 위에서 내려오는 것까지 세어, 아직 멀쩡한 배가 몇 척인가
-const vrShips = state => state.enemies.reduce((n, foe) => n + (!foe.dead && !foe.cracked && VR_COST[foe.kind] >= 0.5 ? 1 : 0), 0);
-const vrFryCount = state => state.enemies.reduce((n, foe) => n + (!foe.dead && !VOYAGE_FOES[foe.kind] && !foe.midboss ? 1 : 0), 0);
+const voyFryCount = state => state.enemies.reduce((n, foe) => n + (!foe.dead && foe.voy === 'fry' ? 1 : 0), 0);
 
-// ── 부르는 법 ──
-const vrSide = state => (state.rng.chance(0.5) ? 1 : -1);
-// 물길(암초 사이의 빈 길)의 가운데: 구간마다 천천히 굽이친다
-const vrLane = (state, y) => VOYAGE.width / 2 + Math.sin(y / 420 + state.voyage.route.lane) * 190 + Math.sin(y / 173) * 46;
-
-// 옆이나 뒤에서 치고 들어오는 배. 북쪽에서만 오면 화면의 아래쪽 절반이 늘 비고, 뱃머리를 돌릴 일이 없다
-// 들어오는 자리는 내 배에서 떨어뜨린다: 안 보이던 배에 옆구리를 받히면 피할 길이 없었다
-const VR_CLEAR = 250;
-function vrFlank(state, s, y) {
-  const { player, voyage } = state;
-  const x = s * (VOYAGE.view.w + 70);
-  const mx = player.x - voyage.cam.x;
-  const my = player.y - voyage.cam.y;
-  const clear = Math.sqrt(Math.max(0, VR_CLEAR ** 2 - (x - mx) ** 2));
-  if (Math.abs(y - my) < clear) y = my + (my > 0 ? -clear : clear);
-  return voyShipIn(state, 'sloop', x, { y, side: s, turn: -s * (Math.PI / 2) });
+// ── 몰려오는 쪽 ──
+// 지금 쪽에서 많이 벗어난 쪽을 고른다: 불빛을 크게 돌려야 한다
+function vrPickFront(state, from) {
+  const { rng } = state;
+  if (from === undefined) return rng.chance(0.5) ? rng.range(-0.5, 0.2) : Math.PI + rng.range(-0.2, 0.5);
+  return wrapAngle(from + rng.sign() * rng.range(1.7, 2.9));
 }
-function vrBehind(state, x) {
-  const mx = state.player.x - state.voyage.cam.x;
-  if (Math.abs(x - mx) < 130) x = mx + (mx > 0 ? -150 : 150);
-  return voyShipIn(state, 'sloop', x, { y: VOYAGE.view.h + 66, turn: 0 });
+function vrFronts(state, spec, dt) {
+  const { route } = state.voyage;
+  if (!route.next && state.t >= route.frontAt - VOYAGE_FRY.warn) {
+    route.next = [];
+    for (let i = 0; i < spec.fronts; i++) route.next.push(vrPickFront(state, i ? route.next[i - 1] : route.fronts[0]));
+    for (const a of route.next) emit(state, 'voyFront', { a, ...voyEdge(state, a, 0), dur: VOYAGE_FRY.warn });
+  }
+  if (state.t < route.frontAt) return;
+  route.fronts = route.next;
+  route.next = null;
+  route.frontAt = state.t + spec.turn * state.rng.range(0.85, 1.15);
+  route.fryAt = Math.min(route.fryAt, route.t + 0.05); // 쪽이 바뀌면 바로 한 덩이
+  route.rush = 2; // 새 쪽에서 처음 두 덩이는 꼭 그쪽에서 온다
 }
-
-const VR_CALLS = {
-  sloop: state => {
-    const roll = state.t < 16 ? 1 : state.rng.next() * VOYAGE_CROWD.ahead[state.act - 1]; // 떠난 지 얼마 안 되었을 때는 앞만 보게 한다
-    if (roll < 0.36) return vrFlank(state, state.player.x < state.voyage.cam.x === roll < 0.29 ? 1 : -1, state.rng.range(-170, 200)); // 거의 언제나 넓은 쪽에서
-    if (roll < 0.48) return vrBehind(state, vrSide(state) * state.rng.range(40, 190));
-    return voyShipIn(state, 'sloop', vrSide(state) * state.rng.range(60, 200));
-  },
-  pair: state => {
-    // 양옆에서 함께 조여 들거나, 북쪽에서 나란히 온다
-    if (state.rng.chance(0.6 / VOYAGE_CROWD.ahead[state.act - 1])) { const y = state.rng.range(-90, 140); for (const s of [-1, 1]) vrFlank(state, s, y + s * 34); return; }
-    for (const s of [-1, 1]) voyShipIn(state, 'sloop', s * state.rng.range(150, 215), { y: -VOYAGE.ahead + s * 26, side: -s });
-  },
-  pass: state => {
-    // 쐐기로 내려오며 쏘고, 지나치면 돌아서 둘레를 돈다
-    const x = state.rng.range(-90, 90);
-    for (const m of [-1, 0, 1]) voyShipIn(state, 'sloop', x + m * 78, { y: -VOYAGE.ahead - Math.abs(m) * 74, side: m || vrSide(state), plan: 'pass', course: Math.PI, turn: Math.PI });
-  },
-  squad: state => { VR_CALLS.pass(state); vrBehind(state, vrSide(state) * 130); },
-  powder: state => { const x = state.rng.range(-170, 170); for (let i = 0; i < 2; i++) voyShipIn(state, 'powder', x + (i ? 58 : -20), { y: -VOYAGE.ahead - i * 66 }); },
-  shark: state => { const s = vrSide(state); for (let i = 0; i < 2; i++) voySpawn(state, 'shark', state.voyage.cam.x + s * 330, state.voyage.cam.y - 220 + i * 170, { side: i ? 1 : -1, phase: 'swim', turn: -s * 1.4, veiled: true, airborne: true }); },
-  ghost: state => vrGhost(state, 'sloop', vrSide(state)),
-  ghosts: state => { for (const s of [-1, 1]) vrGhost(state, 'sloop', s); vrGhost(state, 'sloop', vrSide(state), 90); },
+const vrFrontAngle = (state, spread = VOYAGE_FRY.spread) => {
+  const { fronts } = state.voyage.route;
+  const a = fronts.length ? fronts[state.rng.int(0, fronts.length - 1)] : state.rng.range(0, Math.PI * 2);
+  return a + state.rng.range(-spread, spread);
 };
-// 유령선: 안개 속에서 스르르 나타난다. 다 나타나기 전에는 쏘지도 부딪치지도 않는다. 가까이에서 갑자기 나오는 만큼 선체는 약하다(금이 빨리 간다)
-function vrGhost(state, kind, s, dy = 0) {
+
+// ── 작은 물고기 ── 화면에 모자란 만큼 한 덩이씩 채운다
+const VR_SHAPES = Object.freeze(['ball', 'vee', 'snake', 'ball', 'line']);
+function vrFry(state, want) {
+  const { route } = state.voyage;
+  const { rng } = state;
+  if (route.t < route.fryAt) return;
+  route.fryAt = route.t + rng.range(...VOYAGE_FRY.every);
+  const room = want - vrFryNear(state);
+  if (room < 3) return;
+  const pack = swarmAt(VOYAGE_FRY.pack, state.t);
+  const n = Math.max(4, Math.round(Math.min(pack * rng.range(0.8, 1.2), room + pack * 0.35)));
+  const rush = route.rush > 0;
+  if (rush) route.rush -= 1;
+  const a = rush || route.phase === 'boss' || rng.chance(VOYAGE_FRY.gather) ? vrFrontAngle(state) : rng.range(0, Math.PI * 2);
+  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine) ? 'me' : 'home' });
+}
+// 화면 안의 물고기를 센다. 아직 화면 밖에서 오는 것은 조금만 친다: 화면이 비지 않아야 한다
+function vrFryNear(state) {
   const { cam } = state.voyage;
-  const x = cam.x + s * state.rng.range(120, 205);
-  const y = cam.y + dy - state.rng.range(120, 330);
-  const ghost = voySpawn(state, kind, x, y, { side: -s, skin: 'ghost', ghost: true, airborne: true, showAt: state.t + 1.3, turn: Math.PI + s * 0.5, tough: 0.75, people: kind === 'sloop' ? 1 : 5 });
-  emit(state, 'voyGhost', { x, y, id: ghost.id });
-  return ghost;
-}
-function vrShowGhosts(state) {
-  for (const foe of state.enemies) {
-    if (!foe.ghost || foe.dead || state.t < foe.showAt) continue;
-    foe.ghost = false;
-    foe.airborne = false;
-    foe.seenAt = state.t;
-    foe.fireAt = state.t + 1.1;
-  }
+  let n = 0;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < VOYAGE.view.w + 10 && Math.abs(foe.y - cam.y) < VOYAGE.view.h ? 1 : VOYAGE_FRY.far;
+  return n;
 }
 
-const VR_BEATS = {
-  // 판을 여는 배: 붙잡은 사람을 싣고 달아나다 따라잡힌다. 몇 발이면 금이 가서, 첫 들이받기가 떠난 지 몇 초 만에 나온다
-  prey: state => voyShipIn(state, 'sloop', state.rng.range(-46, 46), { y: -VOYAGE.ahead + 96, side: vrSide(state), plan: 'flee', turn: 0, tough: 0.42, people: 3, fireAt: state.t + 6 }),
-  rafts: (state, n) => { const x = state.rng.range(-60, 60); const lean = vrSide(state) * 34; for (let i = 0; i < n; i++) voyShipIn(state, 'raft', x + lean * i, { y: -VOYAGE.ahead - i * 62, spin: (i % 2 ? 1 : -1) * 0.12, turn: Math.PI + lean * 0.006 }); },
-  cargo: (state, item) => voyShipIn(state, 'raft', state.rng.range(-150, 150), { cargo: item, spin: 0.16, onDeath: vrDropCargo }),
-  wreck: (state, item) => {
-    const x = state.voyage.cam.x + state.rng.range(-140, 140);
-    voySpawn(state, 'raft', x, state.voyage.cam.y - VOYAGE.ahead, { cargo: item, wreck: true, size: 1.9, tough: 9, radius: 36, speed: 0, moored: true, spin: 0, turn: state.rng.range(0.6, 2.4), onDeath: vrDropCargo, people: 3 });
-  },
-  galley: state => voyShipIn(state, 'galley', vrSide(state) * 190, { y: -VOYAGE.ahead - 40 }),
-  ghostgalley: state => { const g = vrGhost(state, 'galley', vrSide(state)); g.showAt = state.t + 1.9; },
-  flagship: state => { const f = voyShipIn(state, 'flagship', 0, { y: -VOYAGE.ahead - 60, elite: true, side: vrSide(state) }); emit(state, 'eliteSpawn', { kind: 'flagship', x: f.x, y: f.y, id: f.id, hp: f.hp, aura: null }); },
-  swim: (state, n) => { const { cam } = state.voyage; voyPeople(state, cam.x + state.rng.range(-170, 170), cam.y - VOYAGE.ahead, n, 'float', 22 + n * 6); },
-  battery: state => {
-    const { cam, rocks } = state.voyage;
-    const y = cam.y - VOYAGE.ahead - 40;
-    const lane = vrLane(state, y);
-    const s = lane > VOYAGE.width / 2 ? -1 : 1;
-    const x = Math.max(70, Math.min(VOYAGE.width - 70, lane + s * 205));
-    rocks.push({ id: state.nextId += 1, kind: 'fort', x, y, r: 52, seed: state.rng.int(0, 99) });
-    voySpawn(state, 'battery', x, y - 6, { moored: true });
-  },
-  mines: (state, n) => {
-    const { cam } = state.voyage;
-    const x0 = state.rng.range(-40, 40);
-    for (let i = 0; i < n; i++) voySpawn(state, 'puffer', cam.x + x0 + (i - (n - 1) / 2) * 76, cam.y - VOYAGE.ahead - Math.sin(i * 1.9) * 60 - 40, { moored: true });
-  },
-  jellies: (state, n) => {
-    const { cam } = state.voyage;
-    const gap = state.rng.range(-130, 130); // 빠져나갈 틈
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / 5);
-      const x = -260 + (i % 5) * 130 + (row % 2) * 62;
-      if (Math.abs(x - gap) < 58) continue;
-      spawnEnemy(state, 'wisp', cam.x + x, cam.y - VOYAGE.ahead - row * 150, { voy: 'jelly', look: 'jelly', sting: 'jelly', ph: i * 1.3, born: state.t, moored: true, scripted: true });
-    }
-  },
-  whirl: state => {
-    const { cam, rocks } = state.voyage;
-    rocks.push({ id: state.nextId += 1, kind: 'whirl', soft: true, x: cam.x + state.rng.range(-130, 130), y: cam.y - VOYAGE.ahead - 90, r: 168, seed: state.rng.int(0, 99) });
-  },
-  // 폭풍 바다의 큰 물결: 화면을 가로막는 물마루 하나. 낮은 곳(빈칸)으로 넘어간다
-  wave: state => {
-    const { cam } = state.voyage;
-    const y = cam.y - VOYAGE.ahead;
-    const hole = Math.max(cam.x - 180, Math.min(cam.x + 180, state.player.x + vrSide(state) * state.rng.range(70, 190)));
-    for (let x = cam.x - VOYAGE.view.w - 90; x <= cam.x + VOYAGE.view.w + 90; x += 46) if (Math.abs(x - hole) > 66) voyBall(state, x, y, Math.PI / 2, 150, { r: 13, kind: 'surge', life: 9 });
-    emit(state, 'voySurge', { x: hole, y, hole });
-  },
+// 사람을 태우고 불이 찬 등대로 다가가면 불빛을 본 물고기가 거북 둘레에서 떠오른다
+function vrHome(state) {
+  const { route } = state.voyage;
+  const { player, lighthouse, t } = state;
+  const { home: lure } = VOYAGE_FRY;
+  const n = state.line.reduce((sum, member) => sum + (member.seal ? 0 : 1), 0);
+  if (t < (route.lureAt || 0) || n < lure.line || lighthouse.charge < lure.charge || lighthouse.pending) return;
+  const dx = SEA_HOME.x - player.x;
+  const dy = SEA_HOME.y - player.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d < lure.near[0] || d > lure.near[1] || (player.vx * dx + player.vy * dy) / d < VOYAGE.boat.speed * lure.toward) return;
+  route.lureAt = t + lure.every;
+  const grow = lure.grow[0] + (lure.grow[1] - lure.grow[0]) * Math.min(1, t / 440);
+  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * (VR_WHO[state.experiment] ?? 1)), Math.atan2(-dy, -dx));
+}
+
+// ── 센 적을 부르는 법 ── cost만큼 자리가 비면 저절로 부른다
+const vrLand = state => { // 게는 가까운 바위에서 뛰어내린다
+  const near = state.voyage.rocks.filter(rock => rock.kind === 'rock' && !rock.gone && Math.abs(rock.y - SEA_HOME.y) < 330 && Math.abs(rock.x - SEA_HOME.x) < 340);
+  return near.length ? near[state.rng.int(0, near.length - 1)] : null;
 };
-function vrDropCargo(state, raft) {
-  if (raft.dissolved) return;
-  state.pickups.push({ id: state.nextId += 1, kind: raft.cargo, x: raft.x, y: raft.y, value: raft.cargo === 'heal' ? 1 : raft.cargo === 'pouch' ? 12 : 0, born: state.t, ...(raft.cargo === 'chest' ? { gold: false, el: null } : null) });
-}
-
-// 깜깜한 밤과 붉은 달 뜬 밤에는 어느 바다에서나 유령선이 섞인다([부르는 법, 무게, 세기, 처음 나오는 때])
-const VR_NIGHT = Object.freeze([['ghost', 3, 1.2, 6], ['ghosts', 1.5, 3, 26]]);
-
-// 작은 떼: 모자라면 한 떼씩. 구간마다 모양이 다르다
-const VR_SCHOOLS = Object.freeze(['vee', 'snake', 'line', 'wall', 'ring']);
-function vrFry(state, legId) {
-  const { rng } = state;
-  const glow = legId === 'glow';
-  const n = 8 + state.act * 2 + rng.int(0, 3);
-  const tough = vrLineAt(VOYAGE_CROWD.fryHp, state.t);
-  const across = rng.chance(0.42);
-  if (across) {
-    const s = vrSide(state);
-    voySchool(state, { n, tough, shape: rng.chance(0.5) ? 'vee' : 'snake', x: -s * 350, y: rng.range(-380, 90), from: s * 1.15, speed: 128, home: 20 });
-  } else voySchool(state, { n, tough, shape: VR_SCHOOLS[rng.int(0, VR_SCHOOLS.length - 1)], x: rng.range(-170, 170), from: rng.range(-0.25, 0.25), speed: glow ? 118 : 92 });
-  if (state.act >= 2 && rng.chance(0.3)) for (let i = 0; i < 3; i++) {
-    const { cam } = state.voyage;
-    spawnEnemy(state, 'spider', cam.x + rng.range(-220, 220), cam.y - VOYAGE.ahead - i * 40, { voy: 'octo', look: 'octo', ph: rng.next(), born: state.t, scripted: true, veiled: true, airborne: true });
-  }
-}
-
-// 암초: 물길 바깥에 놓는다. 언제나 지나갈 길이 있다
-function vrRocks(state) {
-  const { route, rocks, cam } = state.voyage;
-  const { rng } = state;
-  while (route.rock > cam.y - VOYAGE.ahead - 120) {
-    route.rock -= 104;
-    const y = route.rock;
-    const lane = vrLane(state, y);
-    for (const s of [-1, 1]) {
-      const x = lane + s * rng.range(158, 210);
-      if (x > 20 && x < VOYAGE.width - 20 && rng.chance(0.78)) rocks.push({ id: state.nextId += 1, kind: 'rock', x, y: y + rng.range(-34, 34), r: rng.range(34, 54), seed: rng.int(0, 99) });
-      const far = lane + s * rng.range(300, 420);
-      if (far > 0 && far < VOYAGE.width) rocks.push({ id: state.nextId += 1, kind: 'rock', x: far, y: y + rng.range(-30, 30), r: rng.range(40, 66), seed: rng.int(0, 99) });
+const VR_CALLS = {
+  crabs: (state, n = 2) => {
+    for (let i = 0; i < n; i++) {
+      const rock = vrLand(state);
+      if (rock) { voySpawn(state, 'crab', rock.x, rock.y, { riseAt: state.t + 0.3 + i * 0.25, airborne: true }); continue; }
+      voyEnter(state, 'crab', vrFrontAngle(state, 0.4), { shift: (i - (n - 1) / 2) * 46 });
     }
-    if (rng.chance(0.3)) rocks.push({ id: state.nextId += 1, kind: 'rock', small: true, breakable: true, light: 4, x: lane + rng.range(-70, 70), y: y + 40, r: rng.range(17, 23), seed: rng.int(0, 99) });
+  },
+  stars: (state, n = 2) => { const a = state.rng.range(0, Math.PI * 2); for (let i = 0; i < n; i++) voyEnter(state, 'star', a, { shift: (i - (n - 1) / 2) * 52, rise: { r: 250, t: 0.9 + i * 0.15 } }); },
+  shark: state => voyEnter(state, 'shark', state.rng.range(0, Math.PI * 2)),
+  sharks: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'shark', a + s * Math.PI, { side: s ? 1 : -1, at: state.t + s * 0.6 }); },
+  octos: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'octo', a + s * 2.4, { rise: { r: 262, t: 1.1 }, side: s ? 1 : -1 }); },
+  eels: (state, n = 3) => { const a = vrFrontAngle(state, 0.3); for (let i = 0; i < n; i++) voyEnter(state, 'eel', a, { shift: (i - (n - 1) / 2) * 58, out: 80 + i * 26 }); },
+  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) voySpawn(state, 'puffer', SEA_HOME.x + state.rng.sign() * state.rng.range(20, 235), SEA_HOME.y - VOYAGE.ahead + 30 - i * 44); },
+  hermit: state => voyEnter(state, 'hermit', vrFrontAngle(state, 0.5)),
+};
+
+// 우두머리: 쓰러뜨리면 속성이 든 상자를 떨군다
+function vrElite(state, kind, extra = {}) {
+  const spec = VOYAGE_FOES[kind];
+  const foe = voyEnter(state, kind, vrFrontAngle(state, 0.6), { elite: true, aura: state.draft ? kitAura(state) : null, ...extra });
+  if (!foe) return;
+  if (kind !== 'angler') { foe.radius = spec.radius * 1.55; foe.big = 1.55; }
+  emit(state, 'eliteSpawn', { kind, x: foe.x, y: foe.y, id: foe.id, hp: foe.hp, aura: foe.aura });
+}
+
+const vrSide = (state, near, far) => SEA_HOME.x + state.rng.sign() * state.rng.range(near, far);
+const VR_BEATS = {
+  ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
+  elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
+  angler: state => vrElite(state, 'angler', { rise: { r: 252, t: 1.4 } }),
+  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * (VR_WHO[state.experiment] ?? 1))),
+  // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
+  swim: (state, n, near) => {
+    if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
+    voyPeople(state, vrSide(state, 138, 240), SEA_HOME.y - VOYAGE.ahead + 20, n, 20 + n * 5);
+  },
+  cargo: (state, item) => { const box = addPickup(state, item, vrSide(state, 130, 235), SEA_HOME.y - VOYAGE.ahead + 20, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
+  // 뒤집힌 배에 여럿이 매달려 온다
+  wreck: (state, n) => {
+    const x = vrSide(state, 170, 232);
+    const y = SEA_HOME.y - VOYAGE.ahead - 20;
+    state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
+    voyPeople(state, x, y - 4, n, 44);
+  },
+  // 해파리 밭: 빈틈이 하나 있다. 가운데는 거북이 헤치고 간다
+  jellies: (state, n) => {
+    const gap = vrSide(state, 130, 240);
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / 4);
+      const x = SEA_HOME.x + [-226, -132, 132, 226][i % 4] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
+      if (Math.abs(x - gap) < 50) continue;
+      voySpawn(state, 'jelly', x, SEA_HOME.y - VOYAGE.ahead - row * 128, { moored: true });
+    }
+  },
+  whirl: state => { const x = vrSide(state, 165, 250); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: SEA_HOME.y - VOYAGE.ahead - 60, r: 170, seed: state.rng.int(0, 99) }); },
+};
+
+// 암초: 양옆에 늘어선다. 가운데 물길은 언제나 넓다
+function vrRocks(state, dt) {
+  const { route, rocks } = state.voyage;
+  const { rng } = state;
+  route.rock -= state.voyage.flowY * dt;
+  if (route.rock > 0) return;
+  route.rock += 96;
+  const y = SEA_HOME.y - VOYAGE.ahead - 70;
+  for (const s of [-1, 1]) {
+    if (rng.chance(0.72)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(246, 330), y: y + rng.range(-30, 30), r: rng.range(30, 48), seed: rng.int(0, 99) });
+    if (rng.chance(0.4)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(400, 470), y: y + rng.range(-30, 30), r: rng.range(40, 66), seed: rng.int(0, 99) });
   }
+  if (rng.chance(0.24)) rocks.push({ id: newId(state), kind: 'rock', small: true, soft: true, breakable: true, light: 4, x: vrSide(state, 130, 215), y: y + 40, r: rng.range(16, 21), seed: rng.int(0, 99) });
 }
 
 function vrStartLeg(state, id) {
   const { route } = state.voyage;
   const spec = VOYAGE_LEGS[id];
-  Object.assign(route, { phase: 'leg', leg: id, t: 0, beat: 0, groupAt: 1.5, fryAt: 2, fork: null, rock: state.voyage.cam.y - VOYAGE.ahead, lane: state.rng.range(0, 6) });
+  Object.assign(route, { phase: 'leg', leg: id, t: 0, beat: 0, groupAt: 1.5, fryAt: 0.6, fork: null, rock: 0, fronts: [], next: null, frontAt: state.t + VOYAGE_FRY.warn });
   route.taken.push(id);
   state.voyage.stormAt = 0;
   voyNote(state, id);
@@ -24427,10 +23961,10 @@ function vrStartLeg(state, id) {
 // 빈자리(room)에 맞는 무리 하나를 부른다
 function vrCallGroup(state, spec, room) {
   const { route } = state.voyage;
-  const fits = (state.step >= 4 ? [...spec.groups, ...VR_NIGHT] : spec.groups).filter(([, , cost, from]) => route.t >= from && cost <= room + 0.6);
+  const fits = spec.groups.filter(([, , cost, from]) => route.t >= from && cost <= room + 0.5);
+  if (!fits.length) return;
   let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
-  if (pick) VR_CALLS[pick[0]](state);
+  VR_CALLS[(fits.find(item => (roll -= item[1]) < 0) || fits[0])[0]](state);
 }
 
 function vrStepLeg(state, dt) {
@@ -24439,31 +23973,24 @@ function vrStepLeg(state, dt) {
   const { rng } = state;
   route.t += dt;
   const ending = route.t >= spec.dur;
-  if (route.leg === 'reef' && !ending) vrRocks(state);
+  if (route.leg === 'reef' && !ending) vrRocks(state, dt);
   while (route.beat < spec.beats.length && route.t >= spec.beats[route.beat][0]) {
-    const [, what, arg] = spec.beats[route.beat++];
-    VR_BEATS[what](state, arg);
+    const [, what, arg, more] = spec.beats[route.beat++];
+    VR_BEATS[what](state, arg, more);
   }
   if (!ending) {
-    const act = route.act - 1;
-    const press = VOYAGE_PRESS.acts[act] * VOYAGE_PRESS.steps[state.step - 1] * VOYAGE_CROWD.ships[act];
-    if (route.t >= route.groupAt) {
-      const room = vrLineAt(spec.threat, route.t) * press - voyThreat(state);
-      if (room > 0.55) {
-        vrCallGroup(state, spec, room);
-        if (room > VOYAGE_CROWD.twice) vrCallGroup(state, spec, room - 2);
-        route.groupAt = route.t + VOYAGE_CROWD.every[act] * rng.range(0.7, 1.3);
-      } else route.groupAt = route.t + 0.4;
-    } else if (route.groupAt - route.t > 0.3 && vrShips(state) < VOYAGE_CROWD.few) route.groupAt = route.t + 0.3;
-    if (route.t >= route.fryAt) {
-      const want = vrLineAt(spec.fry, route.t) * VOYAGE_CROWD.fry[act];
-      if (vrFryCount(state) < want) vrFry(state, route.leg);
-      route.fryAt = route.t + rng.range(...VOYAGE_CROWD.fryEvery);
-    }
+    vrFronts(state, spec, dt);
+    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * (VR_WHO[state.experiment] ?? 1));
+    if (route.t < route.groupAt) return;
+    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] - voyThreat(state);
+    if (room > 0.45) {
+      vrCallGroup(state, spec, room);
+      route.groupAt = route.t + rng.range(0.6, 1.3);
+    } else route.groupAt = route.t + 0.4;
     return;
   }
-  // 끝: 남은 배를 치울 틈을 주고 다음 칸으로
-  if (voyThreat(state) < 1.2 || route.t > spec.dur + 7) vrNext(state);
+  // 끝: 남은 것을 치울 틈을 주고 다음 칸으로
+  if (voyThreat(state) + voyFryCount(state) * 0.12 < 1.6 || route.t > spec.dur + 6) vrNext(state);
 }
 
 function vrNext(state) {
@@ -24472,51 +23999,59 @@ function vrNext(state) {
   route.step += 1;
   const act = vrAct(route);
   route.leg = null;
+  route.fronts = [];
   if (route.step < act.legs.length) vrOpen(state);
   else { route.phase = 'calm'; route.until = state.t + VOYAGE_PRESS.calm; route.then = 'boss'; emit(state, route.act === 3 ? 'bossWarning' : 'midbossWarning', { kind: act.boss, boss: act.boss, name: midbossName(act.boss), at: state.t + VOYAGE_PRESS.calm }); }
 }
 function vrOpen(state) {
-  const { route, cam, rocks } = state.voyage;
+  const { route, rocks } = state.voyage;
   const cell = vrAct(route).legs[route.step];
-  if (typeof cell === 'string') { route.phase = 'calm'; route.until = state.t + 1.4; route.then = cell; return; }
+  if (typeof cell === 'string') { route.phase = 'calm'; route.until = state.t + (state.t < 1 ? 0 : 1.4); route.then = cell; return; }
   // 갈림길: 이미 지난 바다는 다른 것으로 바꾼다
   const of = cell.map(id => (route.taken.includes(id) ? (id === 'reef' ? 'graves' : 'glow') : id));
   if (state.rng.chance(0.5)) of.reverse();
-  const y = cam.y - VOYAGE.ahead - 230;
-  const x = VOYAGE.width / 2;
-  route.phase = 'fork';
-  route.t = 0;
-  route.fork = { x, y, of, side: 0 };
-  // 가는 길에 떠내려온 것들: 바람을 타고 지나며 줍고 부순다
-  VR_BEATS.rafts(state, 3);
-  voyPeople(state, cam.x + state.rng.range(-120, 120), cam.y - VOYAGE.ahead + 130, 4, 'float', 40);
+  const { x } = SEA_HOME;
+  const y = SEA_HOME.y - VOYAGE.ahead - 230;
+  Object.assign(route, { phase: 'fork', t: 0, fork: { x, y, of, side: -1, turned: 0 } });
+  voyPeople(state, vrSide(state, 140, 230), SEA_HOME.y - VOYAGE.ahead + 60, 4, 34);
   // seed % 5 = 봉우리의 짜임(render/voyageSea.js seaPeaks): 낮은 바위에서 시작해 솔이 선 섬, 두 뿔, 바위산으로 이어진다
-  for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: state.nextId += 1, kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
+  for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: newId(state), kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
   emit(state, 'voyFork', { x, y, of: [...of] });
 }
+// 바위섬이 다가오면 거북이 내 배가 있는 쪽으로 비켜 간다. 바다가 옆으로 흐르므로 섬 · 사람 · 물건이 모두 함께 옮겨 간다
 function vrStepFork(state) {
-  const { route } = state.voyage;
+  const { route, flowY, flowX } = state.voyage;
   const { fork } = route;
-  const { player } = state;
-  fork.side = player.x < fork.x ? 0 : 1;
-  if (player.y > fork.y + 70) return;
-  emit(state, 'voyTurn', { x: player.x, y: player.y, side: fork.side, id: fork.of[fork.side] });
-  vrStartLeg(state, fork.of[fork.side]);
+  fork.x += flowX * (1 / 60);
+  fork.y += flowY * (1 / 60);
+  if (fork.side < 0) {
+    fork.lean = state.player.x < SEA_HOME.x ? 0 : 1;
+    if (fork.y < SEA_HOME.y - 385) return;
+    fork.side = fork.lean;
+    emit(state, 'voyTurn', { x: state.player.x, y: state.player.y, side: fork.side, id: fork.of[fork.side] });
+    return;
+  }
+  if (fork.y > SEA_HOME.y + 60) vrStartLeg(state, fork.of[fork.side]);
 }
 
-// 보스가 솟기 직전: 물이 부풀어 배를 아래로 밀어낸다. 배가 보스의 몸 위에 얹힌 채 등장 장면을 보지 않게
-function vrMakeRoom(state) {
-  const { voyage, player } = state;
-  voyage.pushY = Math.max(voyage.pushY, clamp((voyage.cam.y + 150 - player.y) * 4, 0, 520));
+// 싸우는 동안에도 떼는 온다. 위쪽은 보스의 자리라 아래와 양옆에서만 온다
+function vrBossFry(state) {
+  const { route } = state.voyage;
+  if (state.t >= route.frontAt) {
+    route.fronts = [state.rng.range(-0.1, 0.45) * Math.PI, state.rng.range(0.55, 1.1) * Math.PI];
+    route.frontAt = state.t + 9;
+  }
+  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * (VR_WHO[state.experiment] ?? 1));
 }
 function vrStartBoss(state) {
   const { route } = state.voyage;
   const { boss } = vrAct(route);
   route.phase = 'boss';
   route.t = 0;
-  // 남은 떼와 배는 달아난다. 보스가 솟을 자리에 떠 있던 것(복어 · 해파리)과 날아오던 탄도 걷어 낸다
-  const { cam } = state.voyage;
-  for (const foe of state.enemies) if (!foe.dead && foe.voy && !foe.cracked && (!foe.moored || foe.y < cam.y + 130)) { foe.dead = true; foe.dissolved = true; }
+  route.fryAt = 0;
+  route.frontAt = 0;
+  // 남은 떼는 달아난다. 보스가 솟을 자리에 떠 있던 것과 날아오던 탄도 걷어 낸다
+  for (const foe of state.enemies) if (!foe.dead && foe.voy && foe.grip === undefined && !foe.elite) { foe.dead = true; foe.dissolved = true; }
   state.enemyShots.length = 0;
   state.hazards.length = 0;
   voyBossSpawn(state, boss);
@@ -24527,6 +24062,7 @@ function vrStepBoss(state) {
   const owner = director.actBossRef;
   const ab = state.actBoss;
   if (ab && owner && !owner.dead) {
+    if (owner.state !== 'enter') vrBossFry(state);
     if (!ab.enraged && state.t >= ab.enrageAt) {
       ab.enraged = true;
       owner.enraged = true;
@@ -24538,8 +24074,6 @@ function vrStepBoss(state) {
   state.actBoss = null;
   director.actBossRef = null;
   route.cells += 1;
-  state.enemyShots.length = 0;
-  state.hazards.length = 0;
   state.voyage.boss = null;
   if (route.act >= VOYAGE_ROUTE.length) { route.phase = 'end'; route.until = state.t + 3.4; state.stats.bossDefeatedAt = state.t; return; }
   const from = vrAct(route).boss;
@@ -24551,37 +24085,38 @@ function vrStepBoss(state) {
   queueEmber(state, from);
   emit(state, 'actChange', { act: route.act, name: null, banner: null });
   route.phase = 'calm';
-  route.until = state.t + 3.4;
+  route.until = state.t + 4;
   route.then = 'cell';
 }
 
 function updateRoute(state, dt) {
-  const { route } = state.voyage;
-  const voyage = state.voyage;
+  const { voyage } = state;
+  const { route } = voyage;
+  // 바다가 흘러오는 빠르기. 싸움이 없는 물길은 바람을 타고 빨리 지난다. 갈림길에서는 옆으로도 흐른다(왼쪽으로 가면 바다가 오른쪽으로)
+  const swift = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
+  const bend = route.phase === 'fork' && route.fork.side >= 0 && Math.abs(route.fork.x - SEA_HOME.x) < 236 ? (route.fork.side ? -1 : 1) : 0;
+  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1), 1.6, dt);
+  voyage.flowX = damp(voyage.flowX, bend * VR_PASS, 2.6, dt);
   if (state.phase !== 'playing') return;
-  if (route.leg === 'fog' || voyage.fogged) vrShowGhosts(state);
-  voyage.fogged = state.enemies.some(foe => foe.ghost);
-  // 보스 앞에서는 창이 멈춘다(물은 그대로 흐른다). 마지막 보스는 달리면서 싸운다
-  const hold = route.phase === 'boss' && route.act < 3;
-  const run = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
-  voyage.pace = hold ? 0 : run ? VOYAGE.run : 1;
+  if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다
+  vrHome(state);
   if (route.phase === 'leg') vrStepLeg(state, dt);
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }
   else if (route.phase === 'calm') {
-    if (route.then === 'boss' && route.until - state.t < 1.5) vrMakeRoom(state);
     if (state.t < route.until) return;
-    if (route.then === 'boss') vrStartBoss(state);
-    else if (route.then === 'cell' || !route.then) vrOpen(state);
-    else vrStartLeg(state, route.then);
-    if (route.phase !== 'calm') route.then = null;
+    const { then } = route;
+    route.then = null;
+    if (then === 'boss') vrStartBoss(state);
+    else if (then === 'cell' || !then) vrOpen(state);
+    else vrStartLeg(state, then);
   }
 }
 
-// 새벽을 열 때인가(sim이 묻는다): 이무기를 쓰러뜨리고 잠깐 뒤
+// 새벽을 열 때인가(voyageStep이 묻는다): 이무기를 쓰러뜨리고 잠깐 뒤
 const voyageOver = state => Boolean(state.voyage) && state.voyage.route.phase === 'end' && state.t >= state.voyage.route.until;
 
-// 위쪽 막대: 막마다 한 칸, 그 막의 구간이 지난 만큼 찬다
+// 위쪽 막대: 막마다 한 칸, 그 막의 바다를 지난 만큼 찬다
 function seaHud(state) {
   const { route } = state.voyage;
   const { director } = state;
@@ -24591,26 +24126,26 @@ function seaHud(state) {
   let k = Math.min(1, route.step * per);
   if (route.phase === 'leg') k += Math.min(1, route.t / VOYAGE_LEGS[route.leg].dur) * per;
   if (route.phase === 'boss' || route.phase === 'end') k = 1;
-  const boss = mb && !mb.dead ? { name: mb.name, hp: Math.max(0, Math.min(1, mb.hp / mb.maxHp)), phase2: Boolean(mb.phase2), kind: mb.kind } : null;
+  const boss = mb && !mb.dead ? { name: mb.name, hp: clamp(mb.hp / mb.maxHp, 0, 1), phase2: Boolean(mb.phase2), kind: mb.kind } : null;
   const ab = state.actBoss;
   const owner = director.actBossRef;
+  const elites = [];
+  for (const foe of state.enemies) if (!foe.dead && foe.elite) elites.push({ id: foe.id, kind: foe.kind, hp: clamp(foe.hp / foe.maxHp, 0, 1) });
   return {
-    midboss: boss, elites: [], wave: null, // 기함의 체력은 배 아래 막대로 보인다(render/voyageFx.js)
+    midboss: boss, elites, wave: null,
     threats: { gnawers: 0, owls: 0 }, bossDue: state.night.timeline.bossArrive, marks: [],
     act: { n: route.act, name: route.leg ? VOYAGE_LEGS[route.leg].name : null, t: Math.max(0, state.t - state.actAt) }, actBreak: null,
     actBoss: ab && owner ? { kind: ab.kind, look: owner.look || 1, hp: Math.max(0, Math.round(owner.hp)), maxHp: Math.round(owner.maxHp), shell: null, cagesLeft: 0, enraged: Boolean(ab.enraged) } : null,
-    night: { id: state.night.id, name: state.night.name, act: route.act, acts: VOYAGE_ROUTE.length, actProgress: k, bossAlive: route.phase === 'boss' }, infusion: null,
+    night: { id: state.night.id, name: state.night.name, act: route.act, acts: VOYAGE_ROUTE.length, actProgress: k, bossAlive: route.phase === 'boss' }, infusion: infusionHud(state),
   };
 }
-const voyRouteShare = state => Math.min(1, state.voyage.route.cells / VR_CELLS);
-const isVoyageNight = id => Boolean(NIGHTS[id] && NIGHTS[id].voyage);
 
 // ── src/core/voyageWater.js ──
-// v0.35 바다의 물과 하늘: 창이 멈춘 동안 흘러내리는 물건 · 소용돌이 · 폭풍 바다의 벼락 · 단계마다의 돌풍과 별똥별.
-// 위험은 양쪽에 똑같이 걸린다: 소용돌이 · 벼락 · 별은 해적선에도 금을 낸다. 피하기만 하는 것이 아니라 적을 그리로 끌고 갈 수 있다.
+// v0.38 바다의 물과 하늘(갯마을): 흘러오는 바다 · 소용돌이 · 폭풍 바다의 벼락 · 단계마다의 돌풍과 별똥별과 어둠.
+// 좌표가 거북과 함께 가므로 물에 떠 있는 것(사람 · 물건 · 바위 · 해파리 · 지나온 물길)이 voyage.flowX · flowY만큼 흘러간다.
+// 내 배는 무엇에도 끌려가지 않는다(오너 테스트 #14 "배가 제멋대로 움직여"). 소용돌이와 바람은 사람과 적만 움직인다.
 // 돌풍과 별의 상태(state.stepRun)와 사건은 뭍의 밤(stepRules.js)과 같은 모양이라 그림(render/stepFx.js)과 소리를 함께 쓴다.
-// 내 배를 미는 힘은 voyage.driftX · driftY에 적어 두고 다음 틱에 voyageHelm이 더한다.
-// 사건: voyWhirlIn { x, y, id }(물살에 걸렸다) · voySpat { x, y, id, foe }(소용돌이가 뱉어냈다) · windWarn · windStart · windEnd · starFall · starHit
+// 사건: voyWhirl { x, y, id }(누군가 한가운데로 빨려 들었다) · windWarn · windStart · windEnd · starFall · starHit
 
 
 
@@ -24622,83 +24157,95 @@ const isVoyageNight = id => Boolean(NIGHTS[id] && NIGHTS[id].voyage);
 
 
 
-// 물살 · 바람이 적을 옮긴다. 배의 셈 자리(hx, hy: voyageFoes.vfDrift)도 함께 옮겨야 다음 틱에 되돌아가지 않는다
-function vwShift(foe, dx, dy) {
-  foe.x += dx;
-  foe.y += dy;
-  if (foe.hx !== undefined) { foe.hx += dx; foe.hy += dy; }
-}
-const vwMovable = foe => !foe.dead && !foe.midboss && !foe.moored && !foe.bossPart && !foe.practice;
 
-// 창은 멈춰도 물은 흐른다: 바위 · 뜬 사람 · 땅 물건 · 붙박인 적이 물과 함께 내려간다
-function vwStill(state, dt) {
+
+// ── 바다가 흘러온다 ──
+function vwFlow(state, dt) {
   const { voyage } = state;
-  const slip = (VOYAGE.scroll + voyage.vy) * voyage.stream * dt;
-  if (slip < 0.01) return;
-  for (const rock of voyage.rocks) rock.y += slip;
-  for (const p of voyage.people) if (p.state === 'float') p.y += slip;
-  for (const item of state.pickups) if (!item.fly) item.y += slip;
-  for (const foe of state.enemies) if (foe.moored && !foe.dead) vwShift(foe, 0, slip);
+  const dx = voyage.flowX * dt;
+  const dy = voyage.flowY * dt;
+  voyage.seaX += dx;
+  voyage.seaY += dy;
+  voyage.trip += Math.hypot(dx, dy);
+  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
+  for (const villager of state.lost) {
+    if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
+    villager.x += dx;
+    villager.y += dy;
+    shellPush(villager, 14); // 거북에 걸리면 등딱지를 따라 돌아 흘러간다
+  }
+  for (const item of state.pickups) {
+    if (item.kind === 'mote') continue;
+    item.x += dx;
+    item.y += dy;
+    shellPush(item, 16);
+  }
+  for (const foe of state.enemies) {
+    if (!foe.moored || foe.dead) continue;
+    foe.x += dx;
+    foe.y += dy;
+    if (shellGap(foe.x, foe.y) < foe.radius) shellPush(foe, foe.radius);
+  }
+  // 지나온 물길도 뒤로 흐른다: 배가 서 있어도 함지박 줄이 물살을 따라 뒤로 늘어진다
+  const { trail } = state;
+  for (let i = 0; i < trail.length; i++) { trail[i].x += dx; trail[i].y += dy; }
 }
 
-// ── 소용돌이 ── 빨려 들며 빙글 돈다. 거슬러 노를 저으면 빠져나온다
+// 부서지는 작은 바위: 배가 스치면 깨져 빛이 나온다
+function vwRocks(state) {
+  const { rocks } = state.voyage;
+  const { player } = state;
+  for (let i = rocks.length - 1; i >= 0; i--) {
+    const rock = rocks[i];
+    if (!rock.breakable || Math.hypot(player.x - rock.x, player.y - rock.y) > rock.r + VOYAGE.boat.r) continue;
+    rocks.splice(i, 1);
+    voyLight(state, rock.x, rock.y, rock.light);
+    emit(state, 'voyCrumble', { x: rock.x, y: rock.y, r: rock.r });
+  }
+}
+
+// ── 소용돌이 ── 떠 있는 사람과 적을 빨아들인다. 내 배는 끌려가지 않지만 한가운데에 들면 다친다
+const vwAt = { x: 0, y: 0, d: 0 };
+function vwSuck(pit, x, y, k, dt) {
+  const spec = VOYAGE_WATER.whirl;
+  const dx = pit.x - x;
+  const dy = (pit.y - y) / 0.8;
+  const d = Math.hypot(dx, dy) || 1;
+  vwAt.d = d;
+  if (d > pit.r) return null;
+  const near = 1 - d / pit.r;
+  const pull = (spec.pull + spec.pullIn * near) * k * dt;
+  const spin = (spec.spin + spec.spinIn * near) * k * dt;
+  vwAt.x = (dx / d) * pull - (dy / d) * spin;
+  vwAt.y = ((dy / d) * pull + (dx / d) * spin) * 0.8;
+  return vwAt;
+}
 function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.gone) continue;
-    if (pit.y < voyage.cam.y - VOYAGE.ahead - 60) continue;
-    // 내 배
-    let dx = pit.x - player.x;
-    let dy = (pit.y - player.y) / 0.8;
-    let d = Math.hypot(dx, dy) || 1;
-    if (d < pit.r && !(pit.quietUntil > state.t)) {
-      const k = 1 - d / pit.r;
-      const pull = spec.pull + spec.pullIn * k;
-      const spin = spec.spin + spec.spinIn * k;
-      voyage.driftX += (dx / d) * pull - (dy / d) * spin;
-      voyage.driftY += ((dy / d) * pull + (dx / d) * spin) * 0.8;
-      if (!pit.inside) emit(state, 'voyWhirlIn', { x: pit.x, y: pit.y, id: pit.id });
-      pit.inside = true;
-      if (d < spec.eye + voyShip(state).half * 0.3) {
-        // 한가운데: 부딪히고 튕겨 나온다. 미는 쪽이 있으면 그쪽으로, 없으면 들어온 반대쪽으로
-        const out = voyage.stick > 0.3 ? { x: voyage.stickX, y: voyage.stickY } : { x: -dx / d, y: -dy / d };
-        voyage.pushX = out.x * spec.spit;
-        voyage.pushY = out.y * spec.spit * 0.8;
-        pit.quietUntil = state.t + 1;
-        emit(state, 'voySpat', { x: pit.x, y: pit.y, id: pit.id, foe: false });
-        if (state.t >= voyage.safeUntil && hurtPlayer(state, 'whirl')) voyage.safeUntil = Math.max(voyage.safeUntil, state.t + spec.safe);
-      }
-    } else pit.inside = false;
-    // 해적선과 떼: 나보다 세게 끌린다. 한가운데에 닿은 배는 돛대가 부러져 금빛으로 빛난다
+    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
+    if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
+    for (const villager of state.lost) {
+      const go = vwSuck(pit, villager.x, villager.y, spec.person, dt);
+      if (!go || vwAt.d < spec.eye * 0.8) continue;
+      villager.x += go.x;
+      villager.y += go.y;
+    }
     for (const foe of state.enemies) {
-      if (!vwMovable(foe) || foe.ghost) continue;
-      dx = pit.x - foe.x;
-      dy = (pit.y - foe.y) / 0.8;
-      if (Math.abs(dx) > pit.r || Math.abs(dy) > pit.r) continue;
-      d = Math.hypot(dx, dy) || 1;
-      if (d > pit.r) continue;
-      const k = 1 - d / pit.r;
-      const heavy = foe.radius >= 50 ? 0.4 : foe.radius >= 40 ? 0.75 : 1;
-      const pull = (spec.pull + spec.pullIn * k) * spec.foe * heavy * dt;
-      const spin = (spec.spin + spec.spinIn * k) * spec.foe * heavy * dt;
-      vwShift(foe, (dx / d) * pull - (dy / d) * spin, ((dy / d) * pull + (dx / d) * spin) * 0.8);
-      const ship = VOYAGE_FOES[foe.kind];
-      if (ship && ship.hull) {
-        if (foe.turn !== undefined) foe.turn += (0.4 + 1.6 * k) * heavy * dt;
-        if (!foe.cracked && d < spec.foeEye && foe.hull) {
-          emit(state, 'voySpat', { x: pit.x, y: pit.y, id: pit.id, foe: true });
-          damageEnemy(state, foe, foe.radius >= 50 ? foe.maxHp * 0.3 * dt : foe.hp, 'whirl', 0, 0, 0);
-        }
-      } else if (d < spec.fryEye) {
-        killEnemy(state, foe, 'whirl');
-        voyLight(state, foe.x, foe.y, 1);
-      }
+      if (foe.dead || foe.midboss || foe.moored || foe.bossPart || foe.airborne || foe.grip !== undefined || foe.cling) continue;
+      const go = vwSuck(pit, foe.x, foe.y, spec.foe * (foe.radius > 28 ? 0.4 : 1), dt);
+      if (!go) continue;
+      foe.x += go.x;
+      foe.y += go.y;
+      if (foe.kind !== 'moth' || foe.elite || vwAt.d > spec.kill) continue;
+      killEnemy(state, foe, 'whirl');
+      if (state.t - (pit.gulpAt || -9) > 0.5) { pit.gulpAt = state.t; emit(state, 'voyWhirl', { x: pit.x, y: pit.y, id: pit.id }); }
     }
   }
 }
 
-// 하늘에서 떨어진 것(벼락 · 별)이 둘레의 배와 떼를 친다. 내 하트는 addHazard의 둥근 자리가 따로 잰다
+// 하늘에서 떨어진 것(벼락 · 별)이 둘레의 적을 친다. 내 하트는 addHazard의 둥근 자리가 따로 잰다
 function vwLand(state) {
   const { drops } = state.voyage;
   for (let i = drops.length - 1; i >= 0; i--) {
@@ -24715,16 +24262,11 @@ function vwLand(state) {
 }
 function vwDrop(state, kind, x, y, warn) {
   const spec = VOYAGE_WATER[kind];
-  const px = clamp(x, 30, VOYAGE.width - 30);
-  addHazard(state, kind === 'storm' ? 'bolt' : 'skyStar', px, y, spec.r, warn);
-  state.voyage.drops.push({ kind, x: px, y, at: state.t + warn });
-  if (kind === 'star') emit(state, 'starFall', { x: px, y, r: spec.r, dur: warn });
-}
-// 지금 화면에 있는 해적선 하나(벼락이 노린다)
-function vwSomeShip(state) {
-  const { cam } = state.voyage;
-  const seen = state.enemies.filter(foe => !foe.dead && !foe.cracked && foe.hull && !foe.midboss && !foe.ghost && Math.abs(foe.x - cam.x) < 230 && foe.y > cam.y - 420 && foe.y < cam.y + 330);
-  return seen.length ? seen[state.rng.int(0, seen.length - 1)] : null;
+  const at = { x: clamp(x, SEA_HOME.x - VOYAGE.room.side - 20, SEA_HOME.x + VOYAGE.room.side + 20), y };
+  shellPush(at, spec.r * 0.5); // 거북 위에는 떨어지지 않는다
+  addHazard(state, kind === 'storm' ? 'bolt' : 'skyStar', at.x, at.y, spec.r, warn);
+  state.voyage.drops.push({ kind, x: at.x, y: at.y, at: state.t + warn });
+  if (kind === 'star') emit(state, 'starFall', { x: at.x, y: at.y, r: spec.r, dur: warn });
 }
 
 function vwStorm(state) {
@@ -24736,20 +24278,18 @@ function vwStorm(state) {
   const n = spec.n + (state.step >= 3 ? 1 : 0) + (state.step >= 5 ? 1 : 0);
   for (let i = 0; i < n; i++) {
     const warn = spec.warn + i * spec.apart;
-    const at = voyLead(state, warn, i === 0 ? 0.5 : 0);
-    const ship = i === 1 ? vwSomeShip(state) : null;
-    if (ship) vwDrop(state, 'storm', ship.x, ship.y + voyage.vy * warn, warn);
-    else if (i === 0) vwDrop(state, 'storm', at.x, at.y + voyage.vy * warn, warn);
-    else vwDrop(state, 'storm', player.x + rng.range(-spec.spread, spec.spread), player.y + rng.range(-spec.spread, 60) + voyage.vy * warn, warn);
+    const at = i ? { x: player.x + rng.range(-spec.spread, spec.spread), y: player.y + rng.range(-spec.spread, spec.spread * 0.7) } : voyLead(state, warn, 0.5);
+    vwDrop(state, 'storm', at.x, at.y, warn);
   }
 }
 
-// ── 돌풍 ── 좌우로 번갈아 분다. 내 배도 적도 밀린다(보스는 버틴다)
-function vwWind(state, run, dt, storm) {
+// ── 돌풍 ── 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(voyageFoes.vfPace) 등대 불빛이 가늘어진다
+function vwWind(state, run, storm) {
   const spec = VOYAGE_WATER.wind;
   const { voyage, rng } = state;
-  const wind = run.wind;
+  const { wind } = run;
   if (!wind) {
+    voyage.beam.wind = 1;
     if (!run.next) run.next = state.t + (storm ? spec.stormFirst : spec.first);
     if (state.t < run.next || state.phase !== 'playing') return;
     const side = run.side = -(run.side || (rng.chance(0.5) ? 1 : -1));
@@ -24767,19 +24307,13 @@ function vwWind(state, run, dt, storm) {
     const gap = storm ? spec.stormGap : spec.gap;
     run.wind = null;
     run.next = state.t + rng.range(gap[0], gap[1]);
+    voyage.beam.wind = 1;
     emit(state, 'windEnd', {});
     return;
   }
   // 0.5초에 걸쳐 세지고 0.6초에 걸쳐 잦아든다
   wind.k = clamp((state.t - wind.from) / 0.5, 0, 1) * clamp((wind.until - state.t) / 0.6, 0, 1);
-  const k = wind.k * (voyage.boss ? spec.boss : voyage.route.leg === 'reef' ? spec.reef : 1);
-  voyage.driftX += wind.dx * spec.ship * k;
-  voyage.driftY += wind.dy * spec.ship * k * 0.8;
-  for (const foe of state.enemies) {
-    if (!vwMovable(foe)) continue;
-    const push = (foe.hull ? spec.foe : spec.fry) * k * dt;
-    vwShift(foe, wind.dx * push, wind.dy * push * 0.8);
-  }
+  voyage.beam.wind = 1 - (1 - spec.beam) * wind.k;
 }
 
 // ── 별똥별 ── 하나는 내 배에, 나머지는 둘레에
@@ -24794,39 +24328,46 @@ function vwStars(state) {
     const warn = spec.warn + i * 0.18;
     if (i === 0) {
       const at = voyLead(state, warn, 0.4);
-      vwDrop(state, 'star', at.x + rng.range(-24, 24), at.y + rng.range(-20, 20) + voyage.vy * warn, warn);
+      vwDrop(state, 'star', at.x + rng.range(-24, 24), at.y + rng.range(-20, 20), warn);
       continue;
     }
     const a = rng.range(0, Math.PI * 2);
     const d = rng.range(spec.near, spec.far);
-    vwDrop(state, 'star', player.x + Math.cos(a) * d, player.y + Math.sin(a) * d * 0.8 + voyage.vy * warn, warn);
+    vwDrop(state, 'star', player.x + Math.cos(a) * d, player.y + Math.sin(a) * d * 0.8, warn);
   }
 }
 
-// 한 틱(적이 움직인 다음). 단계의 규칙: 2 바람 · 3 별똥별 · 4 깜깜한 밤(유령선 떼는 voyageRoute, 어둠은 그림) · 5 모두
+// ── 꺼져 가는 밤 ── 등대가 저절로 어두워진다. 반까지만 준다(그 아래는 적만 끌 수 있다)
+function vwDim(state, dt) {
+  const { lighthouse } = state;
+  if (state.phase !== 'playing' || lighthouse.hp <= lighthouse.maxHp * 0.5) return;
+  damageLighthouse(state, VOYAGE_WATER.dim.leak * dt, 'dim');
+}
+
+// 한 틱(적이 움직인 다음). 단계의 규칙: 2 돌풍 · 3 별똥별 · 4 꺼져 가는 밤 · 5 모두
 function updateWater(state, dt) {
   const { voyage } = state;
-  voyage.driftX = 0;
-  voyage.driftY = 0;
-  vwStill(state, dt);
+  vwFlow(state, dt);
   if (state.phase === 'dawn') return;
   const run = state.stepRun ||= { next: 0, wind: null, stars: [] };
   const { id } = stepInfo(state);
   const storm = voyage.route.leg === 'storm';
+  vwRocks(state);
   vwWhirls(state, dt);
   if (storm) vwStorm(state);
-  if (storm || run.wind || id === 'wind' || id === 'moon') vwWind(state, run, dt, storm);
+  if (storm || run.wind || id === 'wind' || id === 'moon') vwWind(state, run, storm);
   if (id === 'star' || id === 'moon') vwStars(state);
+  if (id === 'dim' || id === 'moon') vwDim(state, dt);
   vwLand(state);
 }
 
 // ── src/core/voyageParts.js ──
-// v0.35 배에 다는 장비(갯마을 항해). 배가 커질 때와 막 보스를 잡은 뒤에 셋 가운데 하나를 고른다(창 · 뽑기는 embers.js와 lighthouse.js의 능력 창을 함께 쓴다).
-// 고른 장비는 배의 모습에 보이고(voyage.parts → render/voyageShipArt.js) 저마다 혼자서 큰일을 한다: 숫자가 아니라 싸우는 법이 달라진다.
-// 숫자는 voyageTable.js SHIP_GEAR, 이름과 글은 embers.js SHIP_PARTS.
-// 상태: voyage.parts { id: 단 때 } · rockets[] 신기전 · bombs[] 비격진천뢰 · hook { id, t, x, y } 작살 · flame 용의 불(0~1) · drumK · drumUntil 북 · thornAt · plateAt 다음 막을 때
-// 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, id } · voyFlame { on } · voyHook { x, y, id } · voyHooked { x, y, id }
-//   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r } · voyBlock { x, y }
+// v0.38 거북에 다는 장비(갯마을). 거북이 자랄 때와 막 보스를 잡은 뒤에 셋 가운데 하나를 고른다(창 · 뽑기는 embers.js와 lighthouse.js의 능력 창을 함께 쓴다).
+// 고른 장비는 거북의 모습에 보이고(voyage.parts → render/turtleArt.js) 저마다 등대를 지키는 법을 하나씩 바꾼다.
+// 숫자는 voyageTable.js SHIP_GEAR, 이름과 글은 embers.js SHIP_PARTS. 불빛을 바꾸는 둘(mirror · lens)은 voyage.beamShape가, 구명줄(net)은 voyage.voyJoin이 읽는다.
+// 상태: voyage.parts { id: 단 때 } · partAt { id: 다음 때 } · shells[] 포탄 · rockets[] 신기전 · bombs[] 비격진천뢰 · flame(0~1) · flameA 불의 방향 · drumK · drumUntil 북
+// 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyShellHit { x, y } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, n } · voyFlame { on }
+//   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r }
 
 
 
@@ -24835,12 +24376,13 @@ function updateWater(state, dt) {
 
 
 
-const vpAt = { x: 0, y: 0 };
-const vpBow = (state, f = 1) => { const ship = voyShip(state); return voyDeck(vpAt, state.player.x, state.player.y, state.voyage.turn, 0, ship.bow * f); };
-const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < 250 && foe.y > state.voyage.cam.y - 500 && foe.y < state.voyage.cam.y + 420;
+
 const vpOpen = foe => !foe.dead && !foe.airborne && !foe.practice;
+const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < VOYAGE.view.w + 20 && Math.abs(foe.y - state.voyage.cam.y) < VOYAGE.view.h + 10;
+// 장비가 때리는 피해: 작은 물고기는 한 방, 나머지는 units만큼
+const vpHit = (state, foe, units, boss = 1) => (foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 2.2 : units * voyUnit(state) * (foe.midboss ? boss : 1));
 
-// 새로 고른 장비를 배에 단다(그 자리에서 듣는 것도 여기서)
+// 새로 고른 장비를 거북에 단다(그 자리에서 듣는 것도 여기서)
 function vpFit(state) {
   const { voyage, embers, player } = state;
   if (!embers) return;
@@ -24848,46 +24390,68 @@ function vpFit(state) {
     if (!SHIP_GEAR[id] || voyage.parts[id]) continue;
     voyage.parts[id] = state.t || 0.01;
     const spec = SHIP_GEAR[id];
-    if (id === 'plates') {
+    if (id === 'sails') {
+      voyage.sails = spec.speed;
       player.maxHearts += spec.hearts;
       healPlayer(state, spec.hearts);
-    } else if (id === 'sails') voyage.sails = spec.speed;
+    } else if (id === 'net') voyage.netReach = spec.reach;
     if (spec.first) voyage.partAt[id] = state.t + spec.first;
-    emit(state, 'voyPart', { id, x: player.x, y: player.y });
+    emit(state, 'voyPart', { id, x: SEA_HOME.x, y: SEA_HOME.y });
   }
 }
 const vpReady = (state, id) => state.voyage.parts[id] && state.phase === 'playing' && state.t >= (state.voyage.partAt[id] || 0);
+// 북이 울리는 동안 거북의 장비도 함께 빨라진다
+const vpDrum = state => (state.voyage.drumUntil > state.t ? state.voyage.drumK : 0);
 
-// ── 천자총통 ── 가장 큰 적을 겨눠 꿰뚫는 포탄 한 발
-function vpCannon(state) {
-  if (!vpReady(state, 'cannon')) return;
-  const spec = SHIP_GEAR.cannon;
+// ── 천자총통 ── 거북의 어깨에서 가장 큰 적을 겨눠 꿰뚫는 포탄 한 발
+function vpCannon(state, dt) {
   const { voyage } = state;
-  const from = vpBow(state, 0.8);
-  const { x, y } = from;
-  let best = null;
-  let score = -Infinity;
-  for (const foe of state.enemies) {
-    if (!vpOpen(foe) || !vpSeen(state, foe)) continue;
-    const d = Math.hypot(foe.x - x, foe.y - y);
-    if (d > spec.reach) continue;
-    const s = Math.log(foe.maxHp / voyUnit(state) + 1) * 90 - d * 0.35;
-    if (s > score) { score = s; best = foe; }
+  const spec = SHIP_GEAR.cannon;
+  if (vpReady(state, 'cannon')) {
+    let best = null;
+    let score = -Infinity;
+    for (const foe of state.enemies) {
+      if (!vpOpen(foe) || !vpSeen(state, foe)) continue;
+      const d = Math.hypot(foe.x - SEA_HOME.x, foe.y - SEA_HOME.y);
+      if (d > spec.reach) continue;
+      const s = Math.log(foe.maxHp / voyUnit(state) + 1) * 90 - d * 0.35;
+      if (s > score) { score = s; best = foe; }
+    }
+    if (best) {
+      voyage.partAt.cannon = state.t + spec.every / (1 + vpDrum(state));
+      const side = best.x < SEA_HOME.x ? -1 : 1;
+      const x = SEA_HOME.x + side * 58;
+      const y = SEA_HOME.y - 44;
+      const a = Math.atan2(best.y - y, best.x - x);
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      voyage.shells.push({ id: newId(state), x: x + dx * 22, y: y + dy * 22, vx: dx * spec.speed, vy: dy * spec.speed, life: spec.life, r: spec.r, seen: [], born: state.t });
+      voyage.kick = { side, at: state.t };
+      emit(state, 'voyCannon', { x: x + dx * 22, y: y + dy * 22, dx, dy, side });
+    }
   }
-  if (!best) return;
-  voyage.partAt.cannon = state.t + spec.every / (1 + vpDrum(state));
-  const a = Math.atan2(best.y - y, best.x - x);
-  const dx = Math.cos(a);
-  const dy = Math.sin(a);
-  voyage.shells.push({ id: newId(state), x, y, vx: dx * spec.speed, vy: dy * spec.speed + voyage.vy, life: spec.life, r: spec.r, damage: spec.hit, bossK: spec.boss, big: true, pierce: 99, seen: [], splash: spec.splash, cause: 'cannonball', born: state.t });
-  voyage.pushX -= dx * 70;
-  voyage.pushY -= dy * 70;
-  emit(state, 'voyCannon', { x, y, dx, dy });
+  const list = voyage.shells;
+  let write = 0;
+  for (let i = 0; i < list.length; i++) {
+    const shell = list[i];
+    shell.x += shell.vx * dt;
+    shell.y += shell.vy * dt;
+    shell.life -= dt;
+    if (shell.life <= 0) continue;
+    for (const foe of state.enemies) {
+      if (!vpOpen(foe) || shell.seen.includes(foe.id) || Math.hypot(foe.x - shell.x, foe.y - shell.y) > foe.radius + shell.r) continue;
+      shell.seen.push(foe.id);
+      damageEnemy(state, foe, vpHit(state, foe, spec.hit, spec.boss), 'cannonball', shell.vx / spec.speed, shell.vy / spec.speed, 120);
+      emit(state, 'voyShellHit', { x: foe.x, y: foe.y, id: foe.id });
+    }
+    list[write++] = shell;
+  }
+  list.length = write;
 }
 
-// ── 신기전 ── 고물에서 솟아 부채처럼 퍼졌다가 저마다 적을 찾아간다
+// ── 신기전 ── 등딱지 뒤의 화차에서 솟아 부채처럼 퍼졌다가 저마다 적을 찾아간다
 function vpRockets(state, dt) {
-  const { voyage, player } = state;
+  const { voyage } = state;
   const spec = SHIP_GEAR.rockets;
   if (vpReady(state, 'rockets') && state.enemies.some(foe => vpOpen(foe) && vpSeen(state, foe))) {
     voyage.partAt.rockets = state.t + spec.every / (1 + vpDrum(state));
@@ -24898,9 +24462,10 @@ function vpRockets(state, dt) {
     const i = spec.n - voyage.rocketLeft;
     voyage.rocketLeft -= 1;
     voyage.rocketAt += spec.gap;
-    voyDeck(vpAt, player.x, player.y, voyage.turn, (i % 4) * 5 - 8, -voyShip(state).back * 0.3);
-    voyage.rockets.push({ id: newId(state), x: vpAt.x, y: vpAt.y - 14, a: -Math.PI / 2 + voyage.turn + (((i * 5) % spec.n) / (spec.n - 1) - 0.5) * 2.1, v: spec.speed * 0.7, t: 0, target: null, i });
-    emit(state, 'voyRocket', { x: vpAt.x, y: vpAt.y - 14, i });
+    const x = SEA_HOME.x + (i % 4) * 7 - 10;
+    const y = SEA_HOME.y + 34;
+    voyage.rockets.push({ id: newId(state), x, y, a: -Math.PI / 2 + (((i * 5) % spec.n) / (spec.n - 1) - 0.5) * 2.6, v: spec.speed * 0.7, t: 0, target: null, i });
+    emit(state, 'voyRocket', { x, y, i });
   }
   const list = voyage.rockets;
   let write = 0;
@@ -24916,7 +24481,7 @@ function vpRockets(state, dt) {
     }
     shot.v = damp(shot.v, spec.speed * 1.25, 3, dt);
     shot.x += Math.cos(shot.a) * shot.v * dt;
-    shot.y += (Math.sin(shot.a) * shot.v + voyage.vy) * dt;
+    shot.y += Math.sin(shot.a) * shot.v * dt;
     if (foe && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.radius + 12) {
       const { x, y } = shot;
       emit(state, 'voyRocketHit', { x, y, r: spec.r });
@@ -24933,28 +24498,48 @@ function vpRocketTarget(state, shot) {
   const near = [];
   for (const foe of state.enemies) if (vpOpen(foe) && vpSeen(state, foe)) near.push(foe);
   if (!near.length) return null;
-  // 배와 보스를 먼저, 같은 적에게 몰리지 않게 순번으로 나눈다
-  near.sort((a, b) => (b.hull || b.midboss ? 1 : 0) - (a.hull || a.midboss ? 1 : 0) || Math.hypot(a.x - shot.x, a.y - shot.y) - Math.hypot(b.x - shot.x, b.y - shot.y));
-  return near[shot.i % Math.min(near.length, 7)];
+  // 등대에 가까운 것과 큰 것을 먼저, 같은 적에게 몰리지 않게 순번으로 나눈다
+  const rank = foe => Math.hypot(foe.x - SEA_HOME.x, foe.y - SEA_HOME.y) - (foe.midboss ? 400 : foe.voy !== 'fry' ? 130 : 0);
+  near.sort((a, b) => rank(a) - rank(b));
+  return near[shot.i % Math.min(near.length, 9)];
 }
 
-// ── 용머리 ── 앞의 부채꼴이 탄다
+// ── 철갑 가시 ── 등딱지에 붙거나 들이받는 적을 찌른다
+function vpThorns(state) {
+  if (!vpReady(state, 'thorns')) return;
+  const spec = SHIP_GEAR.thorns;
+  const near = state.enemies.filter(foe => vpOpen(foe) && !foe.midboss && !foe.cling && shellGap(foe.x, foe.y) < spec.reach + foe.radius * 0.5);
+  if (!near.length) return;
+  state.voyage.partAt.thorns = state.t + spec.every / (1 + vpDrum(state));
+  for (const foe of near) {
+    const d = Math.hypot(foe.x - SHELL_X, foe.y - SHELL_Y) || 1;
+    damageEnemy(state, foe, vpHit(state, foe, spec.hit), 'thorns', (foe.x - SHELL_X) / d, (foe.y - SHELL_Y) / d, 0);
+  }
+  emit(state, 'voyThorn', { x: SHELL_X, y: SHELL_Y, n: near.length });
+}
+
+// ── 용머리 ── 거북이 고개를 돌려 가까운 적에게 불을 뿜는다
+function turtleMouth(state, out) { // 거북 입의 자리(그림도 이 자리에서 불을 뿜는다)
+  out.x = SEA_HOME.x + state.voyage.head * 34;
+  out.y = SEA_HOME.y - 148 + Math.abs(state.voyage.head) * 10;
+  return out;
+}
+const vpAt = { x: 0, y: 0 };
 function vpDragon(state, dt) {
   const { voyage } = state;
   if (!voyage.parts.dragon) return;
   const spec = SHIP_GEAR.dragon;
-  const { x, y } = vpBow(state, 0.95);
-  const aim = voyage.turn - Math.PI / 2;
-  const inFire = (foe, wide) => {
-    const dx = foe.x - x;
-    const dy = (foe.y - y) / 0.86;
-    const d = Math.hypot(dx, dy);
-    if (d - foe.radius > spec.reach * wide) return false;
-    if (d < foe.radius) return true;
-    return Math.abs(wrapAngle(Math.atan2(dy, dx) - aim)) < spec.half * wide + Math.asin(Math.min(1, foe.radius / Math.max(d, 1)));
-  };
-  let hot = false;
-  if (state.phase === 'playing') for (const foe of state.enemies) if (vpOpen(foe) && inFire(foe, 1.12)) { hot = true; break; }
+  const { x, y } = turtleMouth(state, vpAt);
+  if (voyage.flameA === undefined) voyage.flameA = -Math.PI / 2;
+  let best = null;
+  let near = Infinity;
+  if (state.phase === 'playing') for (const foe of state.enemies) {
+    if (!vpOpen(foe)) continue;
+    const d = Math.hypot(foe.x - x, foe.y - y) - foe.radius;
+    if (d < spec.reach && d < near) { near = d; best = foe; }
+  }
+  if (best) voyage.flameA += clamp(wrapAngle(Math.atan2(best.y - y, best.x - x) - voyage.flameA), -spec.turn * dt, spec.turn * dt);
+  const hot = Boolean(best);
   if (hot !== voyage.flameOn && (hot || state.t > (voyage.flameHold || 0))) {
     voyage.flameOn = hot;
     emit(state, 'voyFlame', { on: hot });
@@ -24964,59 +24549,18 @@ function vpDragon(state, dt) {
   voyage.flameTick = (voyage.flameTick || 0) - dt * (1 + vpDrum(state));
   if (!voyage.flameOn || voyage.flameTick > 0) return;
   voyage.flameTick = spec.tick;
-  for (const foe of state.enemies) if (vpOpen(foe) && inFire(foe, 1)) damageEnemy(state, foe, spec.hit * (foe.midboss ? spec.boss : 1) * voyUnit(state), 'dragonfire', 0, -1, 0);
-}
-
-// ── 작살 ── 멀쩡한 배 하나를 걸어 끌어온다. 끌려온 배는 금이 간다
-function vpHarpoon(state, dt) {
-  const { voyage, player } = state;
-  if (!voyage.parts.harpoon) return;
-  const spec = SHIP_GEAR.harpoon;
-  const { hook } = voyage;
-  if (hook) {
-    const foe = state.enemies.find(enemy => enemy.id === hook.id);
-    hook.t += dt;
-    if (!foe || foe.dead || foe.cracked || hook.t > spec.pull + 0.3) { voyage.hook = null; return; }
-    hook.x = foe.x;
-    hook.y = foe.y;
-    const fly = clamp(hook.t / 0.16, 0, 1);
-    if (fly < 1) return;
-    if (!hook.hit) {
-      hook.hit = true;
-      emit(state, 'voyHooked', { x: foe.x, y: foe.y, id: foe.id });
-    }
-    const dx = player.x - foe.x;
-    const dy = player.y - foe.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const heavy = foe.radius >= 50 ? 0.16 : foe.radius >= 40 ? 0.5 : 1;
-    const go = Math.min(Math.max(0, d - spec.near - foe.radius), 620 * heavy * dt);
-    foe.x += (dx / d) * go;
-    foe.y += (dy / d) * go;
-    if (foe.hx !== undefined) { foe.hx = foe.x; foe.hy = foe.y; }
-    if (hook.t >= spec.pull) {
-      damageEnemy(state, foe, foe.maxHp * (foe.radius >= 50 ? spec.big * 0.5 : foe.radius >= 40 ? spec.big : spec.hit), 'harpoon', dx / d, dy / d, 0);
-      voyage.hook = null;
-    }
-    return;
-  }
-  if (!vpReady(state, 'harpoon') || voyage.lunge) return;
-  let best = null;
-  let near = spec.reach;
   for (const foe of state.enemies) {
-    if (!vpOpen(foe) || !foe.hull || foe.midboss || foe.bossPart || foe.moored || !vpSeen(state, foe)) continue;
-    const d = Math.hypot(foe.x - player.x, foe.y - player.y);
-    if (d < near) { near = d; best = foe; }
+    if (!vpOpen(foe)) continue;
+    const dx = foe.x - x;
+    const dy = foe.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d - foe.radius > spec.reach) continue;
+    if (d > foe.radius && Math.abs(wrapAngle(Math.atan2(dy, dx) - voyage.flameA)) > spec.half + Math.asin(Math.min(1, foe.radius / d))) continue;
+    damageEnemy(state, foe, foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 0.7 : vpHit(state, foe, spec.hit, spec.boss), 'dragonfire', 0, 0, 0);
   }
-  if (!best) return;
-  voyage.partAt.harpoon = state.t + spec.every / (1 + vpDrum(state));
-  voyage.hook = { id: best.id, t: 0, x: best.x, y: best.y, hit: false };
-  emit(state, 'voyHook', { x: player.x, y: player.y, id: best.id, tx: best.x, ty: best.y });
 }
 
-// ── 북 ── 배를 부술 때마다 잠깐 모든 무기가 빨라진다(items.gearMult 'cooldown' → emberMult.js가 읽는다)
-const vpDrum = state => (state.voyage.drumUntil > state.t ? state.voyage.drumK : 0);
-
-// ── 비격진천뢰 ── 부순 자리에서 폭탄이 튀어 나가 굴러가다 터진다
+// ── 비격진천뢰 ── 등대에서 튀어 나가 떨어진 자리에서 터진다
 function vpBombs(state) {
   const { bombs } = state.voyage;
   const spec = SHIP_GEAR.bombs;
@@ -25024,8 +24568,8 @@ function vpBombs(state) {
     const bomb = bombs[i];
     const k = clamp((state.t - bomb.at) / spec.fuse, 0, 1);
     bomb.x = bomb.sx + (bomb.tx - bomb.sx) * k;
-    bomb.y = bomb.sy + (bomb.ty - bomb.sy) * k + state.voyage.vy * (state.t - bomb.at);
-    bomb.z = Math.sin(k * Math.PI) * 46;
+    bomb.y = bomb.sy + (bomb.ty - bomb.sy) * k;
+    bomb.z = 40 * (1 - k) + Math.sin(k * Math.PI) * 70;
     if (k < 1) continue;
     bombs.splice(i, 1);
     emit(state, 'voyBombHit', { x: bomb.x, y: bomb.y, r: spec.r });
@@ -25033,76 +24577,42 @@ function vpBombs(state) {
   }
 }
 
-// 배를 부순 순간(voyage.voySmashShip · voyageBoss가 부른다)
-function partsOnRam(state, foe, x, y) {
+// 충전된 등대에 사람을 올려 터뜨린 순간(voyageStep이 부른다): 북이 울리고 폭탄이 날아간다
+function partsOnBank(state) {
   const { voyage, rng } = state;
   if (voyage.parts.drum) {
     const spec = SHIP_GEAR.drum;
-    voyage.drumK = Math.min(spec.max, spec.base + spec.per * Math.max(0, voyage.chain - 1));
+    voyage.drumK = spec.rate;
     voyage.drumUntil = state.t + spec.time;
-    voyage.guns = Math.min(voyage.guns, 0.6);
-    emit(state, 'voyDrum', { x: state.player.x, y: state.player.y, k: voyage.drumK });
+    emit(state, 'voyDrum', { x: SEA_HOME.x, y: SEA_HOME.y, k: spec.rate });
   }
-  if (voyage.parts.bombs) {
-    const spec = SHIP_GEAR.bombs;
-    const near = state.enemies.filter(e => vpOpen(e) && Math.hypot(e.x - x, e.y - y) < spec.reach).sort((a, b) => (b.hull || b.midboss ? 1 : 0) - (a.hull || a.midboss ? 1 : 0) || a.id - b.id);
-    const spin = rng.range(0, Math.PI * 2);
-    for (let i = 0; i < spec.n; i++) {
-      const mark = near[i];
-      const a = spin + (i / spec.n) * Math.PI * 2;
-      const d = rng.range(spec.out[0], spec.out[1]);
-      voyage.bombs.push({ id: newId(state), at: state.t + i * 0.05, sx: x, sy: y, x, y, z: 0, tx: mark ? mark.x : x + Math.cos(a) * d, ty: mark ? mark.y : y + Math.sin(a) * d * 0.8 });
-    }
-    emit(state, 'voyBombs', { x, y, n: spec.n });
+  if (!voyage.parts.bombs) return;
+  const spec = SHIP_GEAR.bombs;
+  const near = state.enemies.filter(foe => vpOpen(foe) && Math.hypot(foe.x - SEA_HOME.x, foe.y - SEA_HOME.y) < spec.reach).sort((a, b) => (b.voy !== 'fry' ? 1 : 0) - (a.voy !== 'fry' ? 1 : 0) || a.id - b.id);
+  const spin = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < spec.n; i++) {
+    const mark = near[i];
+    const a = spin + (i / spec.n) * Math.PI * 2;
+    const d = rng.range(spec.out[0], spec.out[1]);
+    voyage.bombs.push({ id: newId(state), at: state.t + i * 0.05, sx: SEA_HOME.x, sy: SEA_HOME.y - 60, x: SEA_HOME.x, y: SEA_HOME.y - 60, z: 40, tx: mark ? mark.x : SEA_HOME.x + Math.cos(a) * d, ty: mark ? mark.y : SEA_HOME.y + Math.sin(a) * d * 1.1 });
   }
+  emit(state, 'voyBombs', { x: SEA_HOME.x, y: SEA_HOME.y, n: spec.n });
 }
 
-// ── 철갑 가시 ── 멀쩡한 배에 부딪칠 때 voyage.voyBumpShip이 묻는다: 막아 냈으면 true
-function partsThorn(state, foe) {
-  const { voyage } = state;
-  if (!voyage.parts.thorns || state.t < (voyage.thornAt || 0)) return false;
-  const spec = SHIP_GEAR.thorns;
-  voyage.thornAt = state.t + spec.every;
-  emit(state, 'voyThorn', { x: (foe.x + state.player.x) / 2, y: (foe.y + state.player.y) / 2, id: foe.id });
-  if (foe.maxHp) damageEnemy(state, foe, foe.maxHp * (foe.radius >= 50 ? 0.25 : spec.hit), 'thorns', 0, -1, 0);
-  return true;
-}
-
-// ── 방패판 ── 배에 닿기 직전의 포탄 한 발을 튕긴다
-function vpPlates(state) {
-  const { voyage, player } = state;
-  if (!voyage.parts.plates || state.t < (voyage.plateAt || 0)) return;
-  const spec = SHIP_GEAR.plates;
-  const ship = voyShip(state);
-  const shots = state.enemyShots;
-  for (let i = 0; i < shots.length; i++) {
-    const shot = shots[i];
-    if (shot.kind === 'surge') continue;
-    const dx = shot.x - player.x;
-    const dy = (shot.y - player.y) / 0.8;
-    if (Math.hypot(dx, dy) > ship.bow * 0.8 + spec.reach) continue;
-    shots.splice(i, 1);
-    voyage.plateAt = state.t + spec.every;
-    emit(state, 'voyBlock', { x: shot.x, y: shot.y, a: Math.atan2(dy, dx) });
-    return;
-  }
-}
-
-// 한 틱(배가 움직이고 부순 다음)
 function updateParts(state, dt) {
   vpFit(state);
-  vpCannon(state);
+  vpCannon(state, dt);
   vpRockets(state, dt);
+  vpThorns(state);
   vpDragon(state, dt);
-  vpHarpoon(state, dt);
   vpBombs(state);
-  vpPlates(state);
-  if (state.voyage.parts.drum) state.voyage.gunRate = 1 + vpDrum(state);
 }
 
 // ── src/core/voyageStep.js ──
-// v0.35 항해하는 밤의 한 틱. 등대를 오가는 밤(sim.stepNight)과 하는 일이 달라 순서를 따로 둔다: 막 · 떼 · 사건 · 물때 · 습격 · 맡기기가 없고
-// 길(voyageRoute.js) → 적 → 배(voyage.js) → 보스(voyageBoss.js) → 무기의 차례로 돈다. 무기와 카드 창은 두 밤이 같은 것을 쓴다.
+// v0.38 갯마을 한 틱. 과수원(sim.stepNight)과 같은 규칙 파일을 쓰되 다섯이 다르다: 막 · 떼 · 사건표 자리에 바닷길(voyageRoute.js),
+// 단계 규칙 자리에 물과 하늘(voyageWater.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
+// 줄 · 맡기기 · 대폭발 · 등대 체력 · 무기와 카드는 과수원의 것을 그대로 부른다.
+
 
 
 
@@ -25130,17 +24640,21 @@ function updateParts(state, dt) {
 // 판을 열 때(sim.startNight)
 function startVoyage(state) {
   setupVoyage(state);
-  if (!state.voyage) return;
-  setupRoute(state);
-  state.voyage.onRam.push(partsOnRam, (st, foe) => smashElement(st, foe, mothUnit(st))); // 배의 장비 · 진화한 무기의 속성
-  state.voyage.onBump = partsThorn;
+  if (state.voyage) setupRoute(state);
 }
 
-// 도담이 세운 것은 배에 매달려 함께 간다(바다에 두고 가면 8초 만에 화면 밖이다)
-function voyTow(state, dt) {
-  const { builds, voyage } = state;
-  if (!builds) return;
-  for (const list of [builds.turrets, builds.mines, builds.totems, builds.scarecrows, builds.fires, builds.afterBursts]) for (const item of list) item.y += voyage.vy * dt;
+// 등대가 한 일(맡기기 시작 · 터짐)을 보고 불빛 · 북 · 폭탄이 뒤따른다. 이번 틱에 새로 난 사건만 읽는다
+function vsAnswer(state, from) {
+  const { events } = state;
+  for (let i = from; i < events.length; i++) {
+    const event = events[i];
+    if (event.type === 'bankStart') voySpin(state);
+    else if (event.type === 'bankResult' && event.charged) {
+      if (event.tier === 'gold' || event.tier === 'dazzling') voySpin(state, true); // 대폭발 뒤에는 불빛이 잠깐 굵고 뜨겁다
+      voyBossBurst(state);
+      partsOnBank(state);
+    }
+  }
 }
 
 function stepVoyage(state, dt, scaled, input) {
@@ -25148,7 +24662,9 @@ function stepVoyage(state, dt, scaled, input) {
   recordTrail(state);
   if (state.thread) updateThread(state, scaled);
   updateLine(state, scaled);
-  voyTow(state, scaled);
+  voyTow(state);
+  voyJoin(state);
+  updateLost(state, scaled);
   updateRoute(state, scaled);
   updateEnemies(state, scaled);
   updateWater(state, scaled);
@@ -25170,10 +24686,14 @@ function stepVoyage(state, dt, scaled, input) {
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
   if (state.experiment) updatePractice(state);
+  const mark = state.events.length;
   updateLighthouse(state, scaled);
+  vsAnswer(state, mark);
+  updateBeacon(state, scaled);
   updatePickups(state, scaled);
   updateFlares(state);
-  voyAfterDeaths(state);
+  settleFoes(state, scaled);
+  settleVoyBoss(state);
   settleEnemyDeaths(state);
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
@@ -25345,13 +24865,14 @@ function updateArena(state, dt) {
 
 
 
+
 const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
 
 function startNight(options = {}) {
   const state = createRun(options);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
-  startVoyage(state); // v0.35 갯마을은 항해다(voyage*.js): 막 · 떼 · 사건표 대신 길을 따라간다
+  startVoyage(state); // 갯마을(voyage*.js): 막 · 떼 · 사건표 대신 바닷길을 따라간다
   if (!state.voyage) {
     setupNight(state);
     setupNightEvent(state);
@@ -25392,10 +24913,10 @@ function stepNight(state, dt, input = ZERO) {
     const limit = state.phase === 'fallen' ? 1.8 : 3.4;
     if (state.phase === 'dawn') {
       // 새벽 연출 중에도 피오와 줄은 천천히 움직일 수 있다.
-      updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
+      if (state.voyage) voyDock(state, dt);
+      else updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
-      if (state.voyage) voySalute(state); // v0.35 바다에서는 축포를 쏜다
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
@@ -25417,7 +24938,7 @@ function stepNight(state, dt, input = ZERO) {
   state.t += scaled;
   rebuildGrid(state);
   if (state.voyage) {
-    stepVoyage(state, dt, scaled, input); // v0.35 항해하는 밤은 한 틱의 차례가 다르다
+    stepVoyage(state, dt, scaled, input); // 갯마을은 한 틱의 차례가 조금 다르다
     return;
   }
   if (calm) input = arenaInput(state, scaled, input);
@@ -25560,10 +25081,10 @@ function hudSnapshot(state) {
     builds: buildCounts(state),
     weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
     // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
-    beacon: state.voyage ? null : beaconSnapshot(state),
+    beacon: beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
     mission: state.voyage ? null : missionSnapshot(state),
-    voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
+    voyage: voyageHud(state), // 갯마을: 거북이 자란 단계 · 다음 단계까지 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
     ...(state.voyage ? seaHud(state) : nightHud(state)),
@@ -25643,12 +25164,12 @@ function runSummary(state) {
     byCause: { ...(s.byCause || {}) },
     kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
     // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
-    mission: state.voyage ? null : missionSnapshot(state), // v0.35 항해에는 구출 목표가 없다
+    mission: state.voyage ? null : missionSnapshot(state), // 갯마을에는 구출 목표가 없다(거북이 자라는 데 쓰인다)
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
-    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // v0.35 항해: 배 · 태운 사람 · 들이받은 수
+    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // 갯마을: 거북 단계 · 어디까지 갔나
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,
@@ -25689,7 +25210,7 @@ function interpLists(state) {
   const { tools, elems, voyage } = state; // v0.28 새 무기 · 회오리 · v0.33 독구름
   return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters,
     ...(tools ? interpTools(tools) : []), elems && elems.whirls, elems && elems.clouds, elems && elems.gusts,
-    ...(voyage ? [voyage.shells, voyage.people, voyage.rocks] : [])]; // v0.35 함포알 · 물에 뜬 사람 · 흐르는 바위
+    ...(voyage ? [voyage.shells, voyage.rockets, voyage.bombs, voyage.rocks] : [])]; // 갯마을: 거북이 쏜 것 · 흐르는 바위
 }
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
@@ -25701,7 +25222,7 @@ function interpTools(tools) {
 function interpSingles(state) {
   const { tools, voyage } = state;
   return [state.player, state.boss, state.midboss, state.nuri,
-    tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // v0.35 북쪽으로 흐르는 창
+    tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // 갯마을의 창
 }
 
 function remember(entity) {
@@ -25755,9 +25276,11 @@ function restoreInterpolation() {
 }
 
 // ── src/core/botVoyage.js ──
-// v0.35 항해하는 밤을 모는 봇(재는 틀 · 자동 시험용). 창(화면)에 대고 본 자리로만 생각한다: 1초 앞을 내다보고 열일곱 방향 가운데
-// 덜 맞고 얻는 것이 많은 쪽으로 민다. 정한 방향은 lag 틱 뒤에 손에 닿는다(사람의 반응 시간). 카드는 부르는 봇이 고른다.
-// 얻는 것: 금빛으로 빛나는 배 > 하트가 적을 때의 회복 > 물에 뜬 사람 > 뗏목. 없으면 가까운 배를 무기가 닿을 거리에 두고 아래쪽에서 기다린다.
+// v0.38 갯마을을 모는 봇(재는 틀 · 자동 시험용). 1초 앞을 내다보고 열일곱 방향 가운데 덜 맞고 얻는 것이 많은 쪽으로 민다.
+// 정한 방향은 lag 틱 뒤에 손에 닿는다(사람의 반응 시간). 카드는 부르는 봇이 고른다.
+// 하는 일: 사람을 건진다 → 등대가 차 있으면 태우러 간다 → 그 밖에는 적이 가장 많이 몰려오는 쪽에 서서 불빛을 비춘다.
+
+
 
 
 
@@ -25766,162 +25289,150 @@ function restoreInterpolation() {
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
 const BV_SAMPLES = 9;
+const { room } = VOYAGE;
 
 function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
   let tick = 0;
   let held = { x: 0, y: 0 };
   const plans = [];
-  const seen = new Map(); // 적 id → 앞서 본 자리(창에서 본 빠르기를 잰다)
+  const seen = new Map(); // 적 id → 앞서 본 자리(빠르기를 잰다)
   let target = null;
+  let side = 0; // 갈림길에서 고른 쪽
+  const at = { x: 0, y: 0 };
+
+  // 적이 가장 많이 몰려오는 쪽
+  function hotSide(state) {
+    let best = null;
+    let most = 0;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      let sum = 0;
+      for (const foe of state.enemies) {
+        if (foe.dead || foe.airborne || foe.moored) continue;
+        const gap = Math.max(0, shellGap(foe.x, foe.y));
+        if (gap > 330) continue;
+        const off = Math.abs(wrapAngle(Math.atan2(foe.y - SEA_HOME.y, foe.x - SEA_HOME.x) - a));
+        if (off > 0.5) continue;
+        const spec = VOYAGE_FOES[foe.kind];
+        sum += (foe.midboss ? 6 : foe.bossPart ? 16 : foe.voy === 'fry' ? 1 : 3 + 2 * ((spec && spec.cost) || 1)) * (1 - off * 0.9) / (1 + gap / 130);
+      }
+      if (sum > most) { most = sum; best = a; }
+    }
+    return best === null ? null : { a: best, most };
+  }
 
   function goalOf(state) {
-    const { voyage, player } = state;
-    const { cam, route } = voyage;
+    const { voyage, player, lighthouse, line } = state;
+    const { route } = voyage;
     const low = player.hearts <= 2;
+    const dim = lighthouse.hp < lighthouse.maxHp * 0.45;
+    const people = line.filter(v => !v.seal).length;
+    const ready = lighthouse.charge >= 0.92 && !lighthouse.pending;
+    const boss = voyage.boss && !voyage.boss.dead ? voyage.boss : null;
+    const gripped = boss && boss.part.some(part => !part.dead);
+    const full = line.length >= lineMax(state);
+    const hot = hotSide(state);
+    // 태우러 간다
+    if (line.length && ((ready && (people >= 5 || gripped || (dim && people >= 2))) || (full && ready) || line.some(v => v.seal) || (dim && people >= 6))) {
+      const a = hot ? hot.a : Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
+      const now = Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
+      const go = Math.abs(wrapAngle(a - now)) < 1.2 ? a : now; // 멀리 돌아가지 않는다
+      return { x: SEA_HOME.x + Math.cos(go) * 122, y: SEA_HOME.y + Math.sin(go) * 118, id: 'dock', must: true };
+    }
+    if (route.phase === 'fork' && route.fork && route.fork.side < 0) {
+      side ||= state.rng.chance(0.5) ? 1 : -1;
+      if (route.fork.y > SEA_HOME.y - 560) return { x: SEA_HOME.x + side * 170, y: SEA_HOME.y - 20, id: 'fork', must: true };
+    } else side = 0;
     let best = null;
     let score = -Infinity;
-    const reef = route && route.leg === 'reef';
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - cam.x) > 240 || y - cam.y > 330 || y - cam.y < -330) return;
-      if (reef && Math.abs(x - vrLane(state, y)) > 130) return; // 바위 사이로는 쫓아가지 않는다
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 330) return;
       const d = Math.hypot(x - player.x, y - player.y);
-      const s = worth * 260 - d + (target === id ? 40 : 0);
+      const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
-    for (const foe of state.enemies) {
-      if (foe.dead) continue;
-      if (foe.cracked || foe.ramOpen > state.t) put(foe.x, foe.y, foe.midboss ? 4 : 1.7, foe.id);
-      else if (VOYAGE_FOES[foe.kind] && voyage.stage >= VOYAGE_FOES[foe.kind].crush && !foe.ghost) put(foe.x, foe.y, 1.3, foe.id);
-      else if (VOYAGE_FOES[foe.kind] && VOYAGE_FOES[foe.kind].soft) put(foe.x, foe.y, foe.cargo === 'heal' && low ? 2 : 0.9, foe.id);
-    }
-    for (const p of voyage.people) if (p.state === 'float') put(p.x, p.y, 1.1, p.id);
-    for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y, item.kind === 'heal' && low ? 2 : 1, item.id);
-    if (route && route.phase === 'fork' && route.fork) {
-      const side = voyage.forkSide || (voyage.forkSide = state.rng.chance(0.5) ? 1 : -1);
-      return { x: route.fork.x + side * 150, y: cam.y + 130, id: 'fork', must: true };
-    }
-    voyage.forkSide = 0;
+    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
+    for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
+    if (gripped) for (const part of boss.part) if (!part.dead) { const a = Math.atan2(part.y - SEA_HOME.y, part.x - SEA_HOME.x); put(SEA_HOME.x + Math.cos(a) * 172, SEA_HOME.y + Math.sin(a) * 160, 1.6, `part${part.id}`); }
+    const press = hot ? hot.most : 0;
     target = best ? best.id : null;
-    if (best && score > -160) return best;
-    // 빈 물에서는 가까운 배를 앞에 두고 기다린다
-    let foeX = null;
-    let near = 520;
-    for (const foe of state.enemies) {
-      if (foe.dead || foe.cracked || !VOYAGE_FOES[foe.kind]) continue;
-      const d = Math.hypot(foe.x - player.x, foe.y - player.y);
-      if (d < near) { near = d; foeX = foe.x; }
-    }
-    const boss = voyage.boss;
-    // 암초 해협: 물길 가운데를 따라 바위를 미리 비켜 둔다
-    if (reef) return { x: vrLane(state, player.y - 110), y: cam.y + 90, id: null, must: true };
-    return { x: foeX === null ? cam.x : foeX * 0.6 + cam.x * 0.4, y: boss && !boss.dead ? cam.y + 95 : cam.y + 90, id: null, soft: true };
+    if (best && score > (dim ? 120 : 0) + Math.min(220, press * 6)) return best;
+    if (!hot) return best || { x: SEA_HOME.x + 60, y: SEA_HOME.y + 170, id: null, soft: true };
+    return { x: SEA_HOME.x + Math.cos(hot.a) * 178, y: SEA_HOME.y + Math.sin(hot.a) * 176, id: null, soft: true };
   }
 
   function threats(state) {
     const { voyage, player } = state;
-    const { cam } = voyage;
-    const ship = voyShip(state);
-    const vy = voyage.vy;
     const T = { shots: [], discs: [], foes: [], bands: [], cones: [], spins: [], rings: [] };
-    for (const s of state.enemyShots) {
-      const rx = s.x - player.x;
-      const ry = s.y - player.y;
-      if (Math.abs(rx) < 330 && Math.abs(ry) < 420) T.shots.push({ x: s.x - cam.x, y: s.y - cam.y, vx: s.vx, vy: s.vy - vy, r: s.r + 5 });
-    }
-    for (const h of state.hazards) if (!h.resolved) T.discs.push({ x: h.x - cam.x, y: h.y - cam.y, vy: -vy, r: h.r * 0.8 + 8, from: h.dur - h.t - 0.07, to: h.dur - h.t + 0.09 });
-    for (const boom of voyage.booms) T.discs.push({ x: boom.x - cam.x, y: boom.y - cam.y, vy: -vy, r: boom.r * 0.72 + ship.half * 0.5, from: boom.at - state.t - 0.1, to: boom.at - state.t + 0.1 });
-    const track = (id, x, y) => {
-      const old = seen.get(id);
+    for (const s of state.enemyShots) if (Math.abs(s.x - player.x) < 330 && Math.abs(s.y - player.y) < 420) T.shots.push({ x: s.x, y: s.y, vx: s.vx, vy: s.vy, r: s.r + 9 });
+    for (const h of state.hazards) if (!h.resolved) T.discs.push({ x: h.x, y: h.y, r: h.r + 16, from: h.dur - h.t - 0.08, to: h.dur - h.t + 0.1 });
+    const track = foe => {
+      const old = seen.get(foe.id);
       const dt = old ? (tick - old.tick) / 60 : 0;
-      return dt > 0 && dt < 0.4 ? { vx: (x - cam.x - old.x) / dt, vy: (y - cam.y - old.y) / dt } : { vx: 0, vy: 0 };
+      return dt > 0 && dt < 0.4 ? { vx: (foe.x - old.x) / dt, vy: (foe.y - old.y) / dt } : { vx: 0, vy: 0 };
     };
     for (const foe of state.enemies) {
-      if (foe.dead || foe.cracked || foe.ghost) continue;
-      const spec = VOYAGE_FOES[foe.kind];
-      const x = foe.x - cam.x;
-      const y = foe.y - cam.y;
-      if (foe.midboss) {
-        if (foe.airborne || foe.state === 'enter' || foe.ramOpen > state.t) continue;
-        T.foes.push({ x, y, vx: 0, vy: 0, rx: foe.radius + ship.half * 0.8, ry: foe.radius * 0.85 + ship.half, w: 2.6 });
+      if (foe.dead || foe.airborne) continue;
+      if (Math.abs(foe.x - player.x) > 380 || Math.abs(foe.y - player.y) > 420) continue;
+      if (foe.midboss) { if (foe.state !== 'enter' && foe.state !== 'reel') T.foes.push({ x: foe.x, y: foe.y, vx: 0, vy: 0, r: foe.radius + 16, w: 2.6 }); continue; }
+      if (foe.kind === 'shark' && (foe.phase === 'aim' || foe.phase === 'dash')) {
+        const left = foe.phase === 'aim' ? 0.95 - (state.t - foe.at) : 0;
+        T.bands.push({ x: foe.x, y: foe.y, dx: Math.cos(foe.aim), dy: Math.sin(foe.aim), len: foe.len, w: foe.radius + 18, from: Math.max(0, left - 0.05), to: left + foe.len / 480 + 0.1, k: 2.4 });
         continue;
       }
-      if (foe.airborne) continue;
-      if (foe.kind === 'shark') {
-        if (foe.phase === 'aim' || foe.phase === 'dash') T.bands.push({ x, y, dx: foe.ax, dy: foe.ay, len: 520, w: 17 + ship.half * 0.8, from: foe.phase === 'aim' ? 0.95 - foe.t : 0, to: 2.1 - (foe.phase === 'aim' ? foe.t : 0.95), k: 2 });
-        continue;
-      }
-      if (!spec) {
-        if (foe.sting) T.foes.push({ x, y, ...track(foe.id, foe.x, foe.y), rx: foe.radius + ship.half + 10, ry: foe.radius + ship.bow * 0.7 + 8, w: 2.4 });
-        continue;
-      }
-      if (spec.soft || foe.ramOpen > state.t || voyage.stage >= spec.crush) continue;
-      const v = track(foe.id, foe.x, foe.y);
-      if (spec.boom) { T.foes.push({ x, y, ...v, rx: spec.boom.r * 0.62 + ship.half, ry: spec.boom.r * 0.62 + ship.bow * 0.6, w: 1.5 }); continue; }
-      const long = spec.hull ? (spec.hull[0] + spec.hull[1]) / 2 : foe.radius;
-      const half = spec.hull ? spec.hull[2] : foe.radius;
-      const s = Math.abs(Math.sin(foe.turn || 0));
-      T.foes.push({ x, y, ...v, rx: half + (long - half) * s + ship.half + 8, ry: (long + (half - long) * s) * 0.8 + ship.bow * 0.7 + 6, w: 2.2 });
+      if (foe.kind === 'puffer') { T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: 92, w: foe.phase === 'fuse' ? 2.4 : 0.9 }); continue; }
+      if (foe.kind === 'jelly') { const { zap } = VOYAGE_FOES.jelly; const beat = (state.t + foe.ph * 0.5) % zap.every; T.discs.push({ x: foe.x, y: foe.y, vy: voyage.flowY, r: zap.r + 16, from: zap.every - beat - 0.1, to: zap.every - beat + 0.2 }); continue; }
+      if (foe.soft || foe.grip !== undefined) continue;
+      T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: foe.radius + 14, w: 2.2 });
     }
     for (const rock of voyage.rocks) {
-      if (rock.gone || Math.abs(rock.y - player.y) > 460) continue;
-      if (rock.kind === 'whirl') { T.foes.push({ x: rock.x - cam.x, y: rock.y - cam.y, vx: 0, vy: -vy, rx: 84, ry: 74, w: 0.9 }); continue; }
-      if (!rock.soft) T.foes.push({ x: rock.x - cam.x, y: rock.y - cam.y, vx: 0, vy: -vy, rx: rock.r + ship.half * 0.8 + 6, ry: rock.r * 0.8 + ship.bow * 0.7 + 6, w: 2.6 });
+      if (Math.abs(rock.y - player.y) > 460) continue;
+      if (rock.kind === 'whirl') T.foes.push({ x: rock.x, y: rock.y, vx: voyage.flowX, vy: voyage.flowY, r: VOYAGE_WATER.whirl.eye + 22, w: 2.4 });
+      else if (!rock.soft) T.foes.push({ x: rock.x, y: rock.y, vx: voyage.flowX, vy: voyage.flowY, r: rock.r + 12, w: 0.6 });
     }
     const { moves } = state;
     if (moves) {
       for (const lane of moves.lanes) {
-        const x = lane.x - cam.x;
-        const y = lane.y - cam.y;
-        if (lane.spin) T.spins.push({ x, y, a: lane.a, spin: lane.spin, len: lane.len, r0: lane.r0 || 0, w: lane.half + ship.half * 0.7 + 6, from: lane.go - state.t, to: lane.end - state.t });
-        else if (lane.run || !lane.on) T.bands.push({ x, y, dx: lane.dx, dy: lane.dy, len: lane.len, w: lane.half + ship.half * 0.8 + 4, from: Math.max(0, lane.go - state.t - 0.06), to: lane.end - state.t, k: 2.4 });
+        if (lane.spin) T.spins.push({ x: lane.x, y: lane.y, a: lane.a, spin: lane.spin, len: lane.len, r0: lane.r0 || 0, w: lane.half + 16, from: lane.go - state.t, to: lane.end - state.t });
+        else if (lane.run || !lane.on) T.bands.push({ x: lane.x, y: lane.y, dx: lane.dx, dy: lane.dy, len: lane.len, w: lane.half + 16, from: Math.max(0, lane.go - state.t - 0.06), to: lane.end - state.t, k: 2.4 });
       }
       for (const cone of moves.cones) if (!cone.on) T.cones.push({ cone, at: cone.go - state.t });
-      for (const ring of moves.rings) T.rings.push({ x: ring.x - cam.x, y: ring.y - cam.y, r: ring.on ? ring.r : ring.r0, speed: ring.speed, go: Math.max(0, ring.go - state.t), gaps: ring.gaps, gap: ring.gap, turn: ring.turn, half: ring.band / 2 + ship.half * 0.6 + 6 });
+      for (const ring of moves.rings) T.rings.push({ x: ring.x, y: ring.y, r: ring.on ? ring.r : ring.r0, speed: ring.speed, go: Math.max(0, ring.go - state.t), gaps: ring.gaps, gap: ring.gap, turn: ring.turn, half: ring.band / 2 + 14 });
     }
     return T;
   }
 
   // 이 방향으로 1.1초 가면 얼마나 맞나
   function risk(state, T, dir) {
-    const { voyage, player } = state;
-    const { cam } = voyage;
-    const ship = voyShip(state);
-    const { steer, room } = VOYAGE;
-    const k = ship.speed * voyage.sails;
-    let x = player.x - cam.x;
-    let y = player.y - cam.y;
-    let vx = player.vx;
-    let vy = player.vy;
+    const { player } = state;
+    const speed = boatSpeed(state);
+    let { x, y, vx, vy } = player;
     let sum = 0;
     const dt = BV_AHEAD / BV_SAMPLES;
-    const hitA = ship.half * 0.6;
-    const hitB = (ship.bow + ship.back) * 0.39;
     const gone = new Set();
     for (let i = 1; i <= BV_SAMPLES; i++) {
       const t = i * dt;
       let now = held;
       for (const plan of plans) if (plan.at <= tick + t * 60) now = plan.dir;
       if (t * 60 >= lag) now = dir;
-      const blend = 1 - Math.exp(-steer.sharp * dt);
-      vx += (now.x * steer.side * k - vx) * blend;
-      vy += (now.y * (now.y < 0 ? steer.up : steer.down) * k - vy) * blend;
-      x = Math.max(-room.side, Math.min(room.side, x + (vx + voyage.driftX) * dt));
-      y = Math.max(-room.up, Math.min(room.down, y + (vy + voyage.driftY) * dt));
+      const blend = 1 - Math.exp(-VOYAGE.boat.sharp * dt);
+      vx += (now.x * speed - vx) * blend;
+      vy += (now.y * speed - vy) * blend;
+      at.x = Math.max(SEA_HOME.x - room.side, Math.min(SEA_HOME.x + room.side, x + vx * dt));
+      at.y = Math.max(SEA_HOME.y - room.up, Math.min(SEA_HOME.y + room.down, y + vy * dt));
+      shellPush(at, VOYAGE.boat.r);
+      ({ x, y } = at);
       const soon = 1.35 - t * 0.8;
       for (let j = 0; j < T.shots.length; j++) {
         if (gone.has(j)) continue;
         const s = T.shots[j];
-        const dx = (x - s.x - s.vx * t) / (hitA + s.r);
-        const dy = (y - s.y - s.vy * t) / (hitB + s.r);
-        const d = dx * dx + dy * dy;
-        if (d < 1) { sum += 2.6 * soon; gone.add(j); } else if (d < 2.2) sum += 0.12 * soon;
+        const d = Math.hypot(x - s.x - s.vx * t, y - s.y - s.vy * t) / s.r;
+        if (d < 1) { sum += 2.6 * soon; gone.add(j); } else if (d < 1.6) sum += 0.12 * soon;
       }
-      for (const c of T.discs) if (t >= c.from && t <= c.to) { const dx = (x - c.x) / (hitA + c.r); const dy = (y - c.y - c.vy * t) / (hitB + c.r); if (dx * dx + dy * dy < 1) sum += 3.4 * soon; }
+      for (const c of T.discs) if (t >= c.from && t <= c.to && Math.hypot(x - c.x, y - c.y - (c.vy || 0) * t) < c.r) sum += 3.4 * soon;
       for (const f of T.foes) {
-        const dx = (x - f.x - f.vx * t) / f.rx;
-        const dy = (y - f.y - f.vy * t) / f.ry;
-        const d = dx * dx + dy * dy;
-        if (d < 1) sum += f.w * soon * (1.2 - d * 0.6); else if (d < 1.9) sum += 0.12 * f.w * soon;
+        const d = Math.hypot(x - f.x - f.vx * t, y - f.y - f.vy * t) / f.r;
+        if (d < 1) sum += f.w * soon * (1.2 - d * 0.6); else if (d < 1.5) sum += 0.12 * f.w * soon;
       }
       for (const b of T.bands) {
         if (t < b.from || t > b.to) continue;
@@ -25930,7 +25441,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         const along = rx * b.dx + ry * b.dy;
         if (along > -30 && along < b.len + 30 && Math.abs(rx * b.dy - ry * b.dx) < b.w) sum += (b.k || 2) * soon;
       }
-      for (const c of T.cones) if (Math.abs(t - c.at) < dt * 0.6 && inCone(c.cone, x + cam.x, y + cam.y, 20)) sum += 3.4 * soon;
+      for (const c of T.cones) if (Math.abs(t - c.at) < dt * 0.6 && inCone(c.cone, x, y, 14)) sum += 3.4 * soon;
       for (const s of T.spins) {
         if (t < s.from - 0.1 || t > s.to) continue;
         const rx = x - s.x;
@@ -25949,7 +25460,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         const d = Math.hypot(rx, ry);
         if (d > g.r + g.half) continue;
         const a = Math.atan2(ry, rx) - g.turn * t;
-        const off = Math.min(...g.gaps.map(at => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))))) - g.gap * 0.7;
+        const off = Math.min(...g.gaps.map(gap => Math.abs(wrapAngle(a - gap)))) - g.gap * 0.7;
         if (off > 0) sum += (Math.abs(d - r) < g.half ? 2.6 * soon : 0) + Math.min(1, off) * 0.3;
       }
     }
@@ -25961,22 +25472,35 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       const { voyage, player } = state;
       tick += 1;
       if (!voyage || state.phase !== 'playing') return { x: 0, y: 0 };
-      const { cam } = voyage;
       if (tick % every === 0) {
         const goal = goalOf(state);
         const T = threats(state);
-        const gx = goal.x - player.x;
-        const gy = goal.y - player.y;
+        let gx = goal.x - player.x;
+        let gy = goal.y - player.y;
         const d = Math.hypot(gx, gy) || 1;
-        const pull = goal.must ? 1.5 : goal.soft ? 0.5 * Math.min(1, d / 70) : 0.95 * Math.min(1, d / 26);
+        gx /= d;
+        gy /= d;
+        // 거북이 사이에 있으면 둘레를 돌아간다
+        const mx = player.x + gx * Math.min(d, 90);
+        const my = player.y + gy * Math.min(d, 90);
+        if (d > 60 && shellGap(mx, my) < VOYAGE.boat.r) {
+          const now = Math.atan2(player.y - SHELL_Y, player.x - SHELL_X);
+          const way = Math.sign(wrapAngle(Math.atan2(goal.y - SHELL_Y, goal.x - SHELL_X) - now)) || 1;
+          gx = -Math.sin(now) * way + Math.cos(now) * 0.25;
+          gy = Math.cos(now) * way + Math.sin(now) * 0.25;
+          const g = Math.hypot(gx, gy);
+          gx /= g;
+          gy /= g;
+        }
+        const pull = goal.must ? 1.4 : goal.soft ? 0.6 * Math.min(1, d / 60) : 0.95 * Math.min(1, d / 24);
         let best = -Infinity;
         let pick = held;
-        for (const dir of [{ x: 0, y: 0 }, { x: gx / d, y: gy / d }, ...BV_DIRS]) {
-          const score = ((dir.x * gx + dir.y * gy) / d) * pull + (dir.x * held.x + dir.y * held.y) * 0.1 - risk(state, T, dir) * care;
+        for (const dir of [{ x: 0, y: 0 }, { x: gx, y: gy }, ...BV_DIRS]) {
+          const score = (dir.x * gx + dir.y * gy) * pull + (dir.x * held.x + dir.y * held.y) * 0.1 - risk(state, T, dir) * care;
           if (score > best) { best = score; pick = dir; }
         }
         plans.push({ at: tick + lag, dir: pick });
-        for (const foe of state.enemies) seen.set(foe.id, { x: foe.x - cam.x, y: foe.y - cam.y, tick });
+        for (const foe of state.enemies) seen.set(foe.id, { x: foe.x, y: foe.y, tick });
         if (tick % 600 === 0) for (const [id, s] of seen) if (tick - s.tick > 60) seen.delete(id);
       }
       while (plans.length && plans[0].at <= tick) held = plans.shift().dir;
@@ -26044,7 +25568,7 @@ function norm(x, y) {
 
 function createBot(strategy = STRATEGIES.balanced) {
   const memory = { wanderAngle: 0 };
-  const sailor = createVoyageBot(); // v0.35 항해하는 밤에는 배를 모는 봇이 손을 대신하고, 카드는 이 봇이 고른다
+  const sailor = createVoyageBot(); // 갯마을에서는 배를 모는 봇이 손을 대신하고, 카드는 이 봇이 고른다
   return {
     strategy,
     memory, // QA 계측용(실험 봇의 판 안 기록)
@@ -29345,6 +28869,7 @@ function createParticles(capacity = 1800) {
 
 const LIGHT_SCALE = 0.5; // 어둠 막 해상도 비율
 const WARM_SCALE = 0.25; // 따뜻한 빛 판의 해상도 비율(번짐이라 거칠어도 된다)
+const LIGHT_BANDS = Object.freeze([[1.3, 0.24], [1.08, 0.3], [0.9, 0.36], [0.66, 0.4]]); // 띠의 폭 · 지우는 몫
 const WARM_CAP = 0.5; // 빛이 아무리 겹쳐도 화면에 더하는 양의 위 끝(그 빛 색의 비율)
 
 function makeHoleSprite(size = 128) {
@@ -29373,6 +28898,7 @@ function createLighting() {
   let dimK = 1; // v0.27 보스 등장 동안 둘레 불빛을 낮춘다(어둠 속에 보스만 남게)
   // 모양 있는 구멍(v0.13 안개 띠): 미리 구운 캔버스의 투명도 그대로 어둠 막을 지운다(둥근 구멍 여러 개보다 싸고 모양이 산다).
   const shapes = [];
+  const beams = []; // v0.38 등대 불빛(갯마을): 점점 넓어지는 띠 모양의 구멍
   let lastCount = 0; // 계측: 직전 프레임의 빛 수(구멍·가산)
   let width = 1;
   let height = 1;
@@ -29404,6 +28930,10 @@ function createLighting() {
     dim(k) { dimK = k; },
     addShape(image, x, y, w, h, intensity = 1) {
       shapes.push({ image, x, y, w, h, intensity: intensity * dimK });
+    },
+    // (x, y)에서 a 쪽으로 뻗는 불빛. 반폭 = half + 거리 × tan. 겹친 띠 넷이 가장자리를 부드럽게 한다
+    addBeam(x, y, a, from, reach, half, tan, intensity = 1) {
+      beams.push({ x, y, a, from, reach, half, tan, intensity: intensity * dimK });
     },
     // camera 변환 정보로 어둠 막을 그리고 main ctx(화면 좌표, setTransform 초기화 상태)에 합성한다.
     render(main, camera, pixelRatio, darkness, tint = '#050a18') {
@@ -29444,6 +28974,29 @@ function createLighting() {
         ctx.drawImage(shape.image, sx, 0, sw, shape.image.height, x0, y, x1 - x0, h);
       }
       shapes.length = 0;
+      for (const b of beams) {
+        const c = Math.cos(b.a) * scale;
+        const n = Math.sin(b.a) * scale;
+        ctx.setTransform(c, n, -n, c, b.x * scale + ox, b.y * scale + oy);
+        const fade = ctx.createLinearGradient(0, 0, b.reach * 1.08, 0);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(Math.min(0.4, b.from / b.reach), 'rgba(0,0,0,1)');
+        fade.addColorStop(0.72, 'rgba(0,0,0,0.9)');
+        fade.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fade;
+        for (const [q, k] of LIGHT_BANDS) {
+          const w1 = (b.half + b.reach * 1.08 * b.tan) * q;
+          ctx.globalAlpha = Math.min(1, k * b.intensity);
+          ctx.beginPath();
+          ctx.moveTo(0, -b.half * q);
+          ctx.lineTo(b.reach * 1.08, -w1);
+          ctx.lineTo(b.reach * 1.08, w1);
+          ctx.lineTo(0, b.half * q);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      beams.length = 0;
       main.setTransform(1, 0, 0, 1, 0, 0);
       main.globalCompositeOperation = 'source-over';
       main.globalAlpha = 1;
@@ -29482,7 +29035,7 @@ function createLighting() {
       lastCount = lightCount;
       lightCount = 0;
     },
-    clear() { lightCount = 0; shapes.length = 0; },
+    clear() { lightCount = 0; shapes.length = beams.length = 0; },
     count: () => lastCount,
   };
 }
@@ -34390,7 +33943,7 @@ function buildWorld() {
 }
 
 // ── src/render/voyageSea.js ──
-// v0.35 항해하는 바다의 물과 바위. 배가 나아가는 느낌은 물이 만든다: 큰 너울 · 물결 · 반짝임을 세 장의 이음 무늬로 구워 두고
+// v0.35 바다의 물과 바위. 거북이 나아가는 느낌은 물이 만든다: 큰 너울 · 물결 · 반짝임을 세 장의 이음 무늬로 구워 두고
 // 저마다 다른 빠르기로 흘린다(가까운 물결이 더 빨리 지나간다). 구간마다 물빛이 다르고, 넘어갈 때는 1.6초 동안 섞인다.
 // 무늬는 가장자리가 이어진다. 매 프레임 하는 일은 그림 몇 장을 붙이는 것뿐이다.
 
@@ -34399,14 +33952,14 @@ const SEA_TILE = 480; // 무늬 한 장이 덮는 바다의 크기
 const SEA_PX = 1.35;
 // 물빛: deep 깊은 골 · mid 바탕 · lite 너울의 등 · crest 물결 · foam 거품 · glint 달빛
 const SEA_TONES = Object.freeze({
-  fleet: Object.freeze({ deep: '#154468', mid: '#1d5f88', lite: '#2f83a8', crest: '#8fd0de', foam: '#effbfc', glint: '#fff0c4' }),
+  shoal: Object.freeze({ deep: '#154468', mid: '#1d5f88', lite: '#2f83a8', crest: '#8fd0de', foam: '#effbfc', glint: '#fff0c4' }),
   reef: Object.freeze({ deep: '#125c68', mid: '#1c8486', lite: '#44b0a2', crest: '#aeeed8', foam: '#f6fff9', glint: '#fff6cc' }),
   graves: Object.freeze({ deep: '#27483f', mid: '#386356', lite: '#558670', crest: '#b1d6b2', foam: '#eaf6e2', glint: '#e6f2c0' }),
   fog: Object.freeze({ deep: '#3b5268', mid: '#516d86', lite: '#7391a8', crest: '#c2d6e0', foam: '#f3f8fa', glint: '#ffffff' }),
   glow: Object.freeze({ deep: '#132658', mid: '#1c387f', lite: '#2d53ac', crest: '#62e6f4', foam: '#d2fcff', glint: '#8ffcff' }),
   whirl: Object.freeze({ deep: '#0f3f5e', mid: '#165878', lite: '#257c95', crest: '#80d8d6', foam: '#ecfdf8', glint: '#dffcf0' }),
   storm: Object.freeze({ deep: '#24344c', mid: '#344a66', lite: '#4d6782', crest: '#a5bacc', foam: '#f2f6f9', glint: '#dfe9f2' }),
-  armada: Object.freeze({ deep: '#3a2856', mid: '#54346c', lite: '#814a7c', crest: '#ffb08a', foam: '#fff0e2', glint: '#ffd08a' }),
+  abyss: Object.freeze({ deep: '#0b1632', mid: '#132348', lite: '#23406e', crest: '#7f9fd0', foam: '#e2ebfa', glint: '#a9c2ff' }),
   dawn: Object.freeze({ deep: '#2f7fb4', mid: '#4aa4cf', lite: '#84cfe4', crest: '#dff6f4', foam: '#ffffff', glint: '#fff2c4' }),
 });
 
@@ -34582,15 +34135,15 @@ function createSea() {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
-  // flow = 창이 멈춘 동안 물이 흘러온 거리. heave = 물결의 세기(폭풍 1.6)
-  function draw(ctx, camera, { tone, from = null, mix = 1, flow = 0, clock = 0, heave = 1 }) {
+  // side · flow = 물이 옆으로 · 아래로 흘러온 거리. heave = 물결의 세기(폭풍 1.6)
+  function draw(ctx, camera, { tone, from = null, mix = 1, side = 0, flow = 0, clock = 0, heave = 1 }) {
     const pass = (name, a) => {
-      lay(ctx, camera, seaTile(name, 'swell'), SEA_TILE, Math.sin(clock * 0.23) * 10, flow, a);
-      lay(ctx, camera, seaTile(name, 'wide'), SEA_TILE * 1.3, Math.sin(clock * 0.5) * 16 * heave, flow + clock * 9 * heave, a * Math.min(1, 0.6 * heave));
-      lay(ctx, camera, seaTile(name, 'fine'), SEA_TILE, 90 + Math.sin(clock * 0.8 + 2) * 9, flow + clock * 17 * heave + Math.sin(clock * 1.3) * 3, a * 0.85);
+      lay(ctx, camera, seaTile(name, 'swell'), SEA_TILE, side + Math.sin(clock * 0.23) * 10, flow, a);
+      lay(ctx, camera, seaTile(name, 'wide'), SEA_TILE * 1.3, side + Math.sin(clock * 0.5) * 16 * heave, flow + clock * 9 * heave, a * Math.min(1, 0.6 * heave));
+      lay(ctx, camera, seaTile(name, 'fine'), SEA_TILE, side + 90 + Math.sin(clock * 0.8 + 2) * 9, flow + clock * 17 * heave + Math.sin(clock * 1.3) * 3, a * 0.85);
       const twinkle = 0.45 + 0.3 * Math.sin(clock * 2.1);
-      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 0.9, Math.sin(clock * 0.7) * 6, flow + clock * 6, a * twinkle, 'screen');
-      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 1.15, 130 - Math.sin(clock * 0.6) * 8, 210 + flow + clock * 12, a * (0.9 - twinkle), 'screen');
+      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 0.9, side + Math.sin(clock * 0.7) * 6, flow + clock * 6, a * twinkle, 'screen');
+      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 1.15, side + 130 - Math.sin(clock * 0.6) * 8, 210 + flow + clock * 12, a * (0.9 - twinkle), 'screen');
     };
     if (from && mix < 1) pass(from, 1);
     pass(tone, from ? clamp(mix, 0, 1) : 1);
@@ -34628,13 +34181,13 @@ function seaFootAt(foot, a, k) {
   return [(x0 + (x1 - x0) * e) * k, (y0 + (y1 - y0) * e) * k + 2];
 }
 // 봉우리의 짜임 다섯: 뾰족한 바위산 · 낮은 너럭바위 · 솔이 선 섬 · 두 뿔 · 부러진 돛대가 박힌 바위. 줄지어 놓아도 같은 나무처럼 보이지 않게
-const seaPeaks = (kind, fort) => (fort ? [{ x: 0, y: 0, w: 47, h: 26, flat: 0.82 }] : [
+const seaPeaks = kind => [
   [{ x: -9, y: -13, w: 27, h: 60, flat: 0.16 }, { x: 19, y: -5, w: 23, h: 37, flat: 0.22 }, { x: -22, y: 1, w: 24, h: 26, flat: 0.3 }, { x: 6, y: 11, w: 30, h: 19, flat: 0.42 }],
   [{ x: 15, y: -9, w: 29, h: 26, flat: 0.46 }, { x: -19, y: -3, w: 27, h: 19, flat: 0.52 }, { x: 3, y: 11, w: 31, h: 13, flat: 0.6 }],
   [{ x: 2, y: -2, w: 43, h: 27, flat: 0.74, green: true }, { x: -24, y: 11, w: 19, h: 12, flat: 0.5 }, { x: 22, y: 13, w: 17, h: 9, flat: 0.55 }],
   [{ x: -19, y: -7, w: 23, h: 52, flat: 0.12 }, { x: 19, y: -3, w: 24, h: 40, flat: 0.15 }, { x: 0, y: 10, w: 31, h: 16, flat: 0.45 }],
   [{ x: -14, y: -8, w: 28, h: 22, flat: 0.42 }, { x: 20, y: 0, w: 22, h: 30, flat: 0.26 }, { x: -2, y: 12, w: 28, h: 12, flat: 0.55 }],
-][kind]);
+][kind];
 // 솔 한 그루: 둥글게 뭉친 잎 세 덩이와 휜 줄기
 function seaPine(g, x, y, s) {
   g.save();
@@ -34670,16 +34223,16 @@ function seaStuckMast(g, x, y) {
   g.restore();
 }
 // layer: 'foot' 물속 밑동과 둘레의 거품(모든 바위의 밑동을 먼저 깔아 한 섬으로 이어진다) · 'top' 봉우리와 앞쪽 거품
-function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
+function seaRock(seed, tone = 'shoal', layer = 'top') {
   const kind = seed % 5;
-  const key = `${kind}|${tone}|${fort ? 1 : 0}|${layer}`;
+  const key = `${kind}|${tone}|${layer}`;
   let canvas = seaRocks.get(key);
   if (canvas) return canvas;
   const made = seaCanvas(160, 2);
   canvas = made.canvas;
   const { g } = made;
   g.translate(80, 100);
-  const C = SEA_TONES[tone] || SEA_TONES.fleet;
+  const C = SEA_TONES[tone] || SEA_TONES.shoal;
   const n = 11;
   const foot = [];
   foot.turn = kind * 0.7;
@@ -34706,7 +34259,7 @@ function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
   }
   g.lineJoin = 'round';
   // 봉우리들: 뒤에서 앞으로 겹쳐 쌓는다. 저마다 왼쪽은 달빛, 오른쪽은 그늘
-  const peaks = seaPeaks(kind, fort);
+  const peaks = seaPeaks(kind);
   const line = '#140f20';
   peaks.forEach((p, m) => {
     const q = 9;
@@ -34717,7 +34270,7 @@ function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
       const r = p.w * (0.86 + seaRand(i + m * 13, kind + 3) * 0.24);
       base.push([p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.62]);
       const t = p.flat * (0.8 + seaRand(i + m * 7, kind + 5) * 0.4);
-      top.push([p.x + Math.cos(a) * r * t + (fort ? 0 : (seaRand(m, kind + 40) - 0.5) * 9), p.y + Math.sin(a) * r * 0.62 * t - p.h * (0.93 + seaRand(i + m, kind + 8) * 0.12)]);
+      top.push([p.x + Math.cos(a) * r * t + (seaRand(m, kind + 40) - 0.5) * 9, p.y + Math.sin(a) * r * 0.62 * t - p.h * (0.93 + seaRand(i + m, kind + 8) * 0.12)]);
     }
     // 테두리는 몸보다 한 겹 넓게 먼저
     g.strokeStyle = line;
@@ -34760,15 +34313,15 @@ function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
     g.strokeStyle = 'rgba(20,14,32,0.45)';
     g.lineWidth = 1.2;
     g.stroke();
-    if (fort || p.green) {
+    if (p.green) {
       g.save();
       g.clip();
       for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#8fa873' : '#7a9364'; g.beginPath(); g.ellipse(p.x - 40 + seaRand(i, 21) * 80, p.y - p.h - 16 + seaRand(i, 22) * 34, 7 + seaRand(i, 23) * 7, 4, 0, 0, TAU); g.fill(); }
       g.restore();
     }
   });
-  if (!fort && kind === 2) { seaPine(g, -13, -30, 0.86); seaPine(g, 17, -29, 1.06); seaPine(g, 2, -21, 0.72); }
-  if (!fort && kind === 4) seaStuckMast(g, -12, -20);
+  if (kind === 2) { seaPine(g, -13, -30, 0.86); seaPine(g, 17, -29, 1.06); seaPine(g, 2, -21, 0.72); }
+  if (kind === 4) seaStuckMast(g, -12, -20);
   // 젖은 밑단과 앞쪽 거품: 물이 바위를 핥는다
   g.save();
   g.globalCompositeOperation = 'source-atop';
@@ -34792,14 +34345,14 @@ function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
   return canvas;
 }
 // 바위 한 덩이를 (x, y)에. r = 몸 반지름(그림은 반지름 50짜리). 밑동(drawSeaRockFoot)을 모두 깐 다음 봉우리를 그린다
-function drawSeaRockFoot(ctx, x, y, r, seed, tone, clock, fort = false) {
+function drawSeaRockFoot(ctx, x, y, r, seed, tone, clock) {
   const k = r / 50;
   const breath = 1 + Math.sin(clock * 1.6 + seed) * 0.022;
-  ctx.drawImage(seaRock(seed, tone, fort, 'foot'), x - 80 * k * breath, y - 100 * k, 160 * k * breath, 160 * k);
+  ctx.drawImage(seaRock(seed, tone, 'foot'), x - 80 * k * breath, y - 100 * k, 160 * k * breath, 160 * k);
 }
-function drawSeaRock(ctx, x, y, r, seed, tone, fort = false) {
+function drawSeaRock(ctx, x, y, r, seed, tone) {
   const k = r / 50;
-  ctx.drawImage(seaRock(seed, tone, fort, 'top'), x - 80 * k, y - 100 * k, 160 * k, 160 * k);
+  ctx.drawImage(seaRock(seed, tone, 'top'), x - 80 * k, y - 100 * k, 160 * k, 160 * k);
 }
 
 // ── 소용돌이 ── 두 겹의 나선을 서로 다른 빠르기로 돌린다
@@ -34858,84 +34411,12 @@ function drawSeaWhirl(ctx, x, y, r, clock, alpha = 1) {
   ctx.restore();
 }
 
-// ── 물자국 ── 배의 둘레와 뒤에 남는 거품 한 장(뱃머리가 위). 비스듬한 물결이 깃처럼 줄지어 벌어지고 가운데는 부글거린다
-let seaWakeArt = null;
-function seaWake() {
-  if (seaWakeArt) return seaWakeArt;
-  const { canvas, g } = seaCanvas(260, 1.5);
-  g.translate(130, 78);
-  // 뒤로 흐려지는 밝은 물길: 부드러운 덩이를 겹쳐 가장자리가 보이지 않게 한다
-  for (let i = 0; i < 15; i++) {
-    const q = i / 14;
-    const r = 17 + q * 27;
-    const y = 30 + q * 128;
-    const blob = g.createRadialGradient(0, y, 0, 0, y, r);
-    blob.addColorStop(0, `rgba(236,252,252,${0.15 * (1 - q) ** 1.1})`);
-    blob.addColorStop(1, 'rgba(236,252,252,0)');
-    g.fillStyle = blob;
-    g.fillRect(-r, y - r, r * 2, r * 2);
-  }
-  for (const side of [-1, 1]) {
-    // 뱃머리에서 갈라져 배 옆을 감싸는 물마루
-    for (const [w, a] of [[9, 0.24], [4.2, 0.9]]) {
-      g.strokeStyle = '#f2fdfd';
-      g.lineWidth = w;
-      g.globalAlpha = a;
-      g.beginPath();
-      g.moveTo(side * 2, -54);
-      g.bezierCurveTo(side * 16, -44, side * 23, -24, side * 27, 2);
-      g.stroke();
-    }
-    // 깃 물결: 뒤로 갈수록 벌어지고 옅어진다
-    for (let i = 0; i < 11; i++) {
-      const q = i / 11;
-      const x = side * (25 + q * 58);
-      const y = -6 + q * 150;
-      const l = 13 + q * 15;
-      g.save();
-      g.translate(x, y);
-      g.rotate(side * (0.62 + q * 0.2));
-      g.globalAlpha = 0.85 * (1 - q) ** 1.25;
-      g.fillStyle = '#f2fdfd';
-      g.beginPath();
-      g.moveTo(-l, 0);
-      g.quadraticCurveTo(0, -l * 0.34, l, 0);
-      g.quadraticCurveTo(0, -l * 0.34 + 5.4 * (1 - q * 0.5), -l, 0);
-      g.fill();
-      g.restore();
-    }
-  }
-  for (let i = 0; i < 84; i++) {
-    const q = seaRand(i, 1) ** 1.2;
-    g.globalAlpha = 0.72 * (1 - q) * (0.35 + seaRand(i, 5) * 0.65);
-    g.fillStyle = '#f2fdfd';
-    g.beginPath();
-    g.ellipse((seaRand(i, 2) - 0.5) * (24 + q * 40), 38 + q * 126, 2 + seaRand(i, 3) * 5.4, 1.5 + seaRand(i, 4) * 3.6, 0, 0, TAU);
-    g.fill();
-  }
-  seaWakeArt = canvas;
-  return canvas;
-}
-// 배 밑에 깐다. half · long = 배의 반폭 · 반길이
-function drawSeaWake(ctx, x, y, turn, half, long, alpha) {
-  if (alpha <= 0.02) return;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(1, 0.8);
-  ctx.rotate(turn);
-  ctx.scale(half / 21, long / 50);
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(seaWake(), -130, -78, 260, 260);
-  ctx.restore();
-}
-
 // ── src/render/voyageMesh.js ──
 // v0.35 배를 굽는 작은 입체 틀(설계 docs/design/afterlight-v035-voyage.md §6).
 // 배는 뱃머리를 어디로든 돌린다. 옆모습 한 장을 뒤집어 쓰던 v0.34의 배는 언제나 같은 쪽을 보아 "배를 탔다"는 느낌이 얇았다.
 // 그래서 배를 면으로 짜 두고, 뱃머리 방향마다 한 장씩 구워 쓴다. 매 프레임 셈하지 않는다.
 //   배의 자리 [s, f, z]: s 오른쪽(우현) · f 앞(뱃머리) · z 위. 화면은 남쪽 하늘에서 비스듬히 내려다본다
 //   그리는 법은 다른 그림과 같다(pen.js): 바깥만 굵은 먹선 · 딱 끊기는 명암 · 빛은 왼쪽 위
-
 
 
 const VM_FLAT = 0.8; // 바닥이 눌리는 만큼(1이면 바로 위에서 본 것)
@@ -35193,31 +34674,12 @@ function vmPaint(g, mesh, turn, { line = 2.2, ink = PEN_INK } = {}) {
   }
 }
 
-// 한 장 굽기. box = { x, y, w, h }(판 단위, 배 가운데가 0,0) · k = 판 1단위가 몇 픽셀인가
-function vmBake(mesh, turn, box, k, o = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(box.w * k);
-  canvas.height = Math.ceil(box.h * k);
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  g.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
-  vmPaint(g, mesh, turn, o);
-  if (o.brush !== 0) brushMob(g, k, (o.foot ?? box.h * 0.7) * k, o.brush || 1.6);
-  if (o.after) o.after(g, turn);
-  return brushKeep(canvas);
-}
-
 // ── src/render/voyageShipArt.js ──
-// v0.35 배 그림(면으로 짠 것을 voyageMesh.js가 뱃머리 방향마다 굽는다).
-//   내 배는 네 단계로 자란다: 나룻배 → 돛단배 → 판옥선 → 거북선. 사람을 구할수록 커지고, 고른 장비가 갑판에 그대로 실린다
-//   자리는 [우현 s, 앞 f, 위 z]. 단위는 판 단위다
+// v0.38 내 배(갯마을): 등대를 업은 돌거북의 둘레를 도는 작은 돛단배. 면으로 짜 두고 voyageBake.js가 뱃머리 방향마다 굽는다.
+//   자리는 [우현 s, 앞 f, 위 z]. 단위는 판 단위다. 돛에는 태극을 그린다
 
 
-
-const VS_WOOD = Object.freeze({ side: '#7d4a2c', band: '#8f5834', deck: '#c08a50', inner: '#6b3d26', rail: '#b57a45' });
-const VS_NAVY = Object.freeze({ side: '#6a3a28', band: '#2f6d6a', deck: '#b98550', inner: '#57301f', rail: '#d39a55' });
-const VS_IRON = Object.freeze({ side: '#54302a', band: '#8a2f2a', deck: '#a87546', inner: '#43241d', rail: '#e0a94e' });
-const VS_BRONZE = '#b8823c';
-const VS_BLACK = '#241a22';
+const VS_WOOD = Object.freeze({ side: '#7d4a2c', band: '#2f6d8a', deck: '#c99a5c', inner: '#6b3d26', rail: '#e0ae66' });
 
 const vsEase = k => k * k * (3 - 2 * k);
 // 옆에서 본 뱃전 · 위에서 본 폭의 흐름을 단면으로 자른다. nose = 뱃머리 끝의 반폭, tail = 고물의 반폭
@@ -35325,13 +34787,6 @@ function vsWing(mesh, side, f, z0, z1, wide, cloth, trim, { sweep = 10, ribs = 4
   }
 }
 
-// 대포 하나: 뱃전에서 옆으로 내민다. out = 1 우현 · -1 좌현, 앞으로 겨누면 df = 1
-function vsCannon(mesh, s, f, z, ds, df, size = 1, metal = VS_BRONZE) {
-  mesh.box(s - 3.4 * size, s + 3.4 * size, f - 3 * size, f + 3 * size, z, z + 3 * size, '#6b3d26', { line: 0.6 });
-  mesh.tube(s - ds * 4 * size, f - df * 4 * size, z + 5.2 * size, ds, df, 15 * size, 3.4 * size, 2.7 * size, metal, { mouth: VS_BLACK, bias: 0.4 });
-  mesh.tube(s + ds * 9 * size, f + df * 9 * size, z + 5.2 * size, ds, df, 2.4 * size, 3.5 * size, 3.5 * size, vmMix(metal, '#ffe0a0', 0.25), { mouth: VS_BLACK, bias: 0.6 });
-}
-
 // 돛과 북의 표: 태극. 태극기처럼 붉은 쪽의 머리가 왼쪽 위, 푸른 쪽의 머리가 오른쪽 아래다. disc = 뒤에 까는 흰 바탕
 // 처음에는 붉은 해와 빛살이었다. 흰 돛 위의 붉은 해는 욱일기로 보인다: 내 배에는 해 무늬를 쓰지 않는다
 function vsTaegeuk(g, x, y, r, disc = null) {
@@ -35347,764 +34802,81 @@ function vsTaegeuk(g, x, y, r, disc = null) {
   g.restore();
 }
 
-function vsShield(mesh, s, f, z, side, color, r = 5.4) {
-  mesh.mark(s, f, z, (g, x, y, turn, stage) => {
-    // 뱃전에 세운 둥근 방패: 옆에서 볼수록 납작하다
-    const squash = Math.max(0.34, Math.abs(Math.sin(turn + side * 0.9)));
-    g.beginPath();
-    g.ellipse(x, y, r * (0.5 + 0.5 * squash) + stage, r + stage, 0, 0, Math.PI * 2);
-    if (stage) { g.fill(); return; }
-    g.fillStyle = color;
-    g.fill();
-    g.strokeStyle = 'rgba(21,12,29,0.8)';
-    g.lineWidth = 0.9;
-    g.stroke();
-    g.fillStyle = '#f0c869';
-    g.beginPath();
-    g.ellipse(x, y, r * 0.28, r * 0.34, 0, 0, Math.PI * 2);
-    g.fill();
-  }, { bias: 0.6 });
-}
-
-function vsBarrel(mesh, s, f, z, r = 4.4, h = 8) {
-  mesh.post(s, f, z, z + h, r, r * 0.92, '#8a5530', { n: 9, top: '#a56c3e' });
-  mesh.mark(s, f, z + h * 0.5, (g, x, y, turn, stage) => {
-    if (stage) return;
-    g.strokeStyle = '#3d2a2c';
-    g.lineWidth = 1.2;
-    for (const dy of [-1.6, 1.9]) { g.beginPath(); g.ellipse(x, y + dy, r * 1.0, r * 0.62, 0, 0.1, Math.PI - 0.1); g.stroke(); }
-  }, { bias: 0.8 });
-}
-
-// ── 내 배 ──
-function vsMyShip(stage = 0) {
+// ── 내 배 ── 돛을 활짝 편 작은 배. 가운데가 열려 주인공이 보인다. 쌍돛(sails)을 달면 고물에 푸른 돛이 하나 더 선다
+const VS_BOX = Object.freeze({ x: -62, y: -84, w: 124, h: 146 });
+// 주인공이 서는 자리 · 돛대 끝 [앞, 위] · 줄을 매는 고물
+const VS_DECK = Object.freeze({ hero: Object.freeze([-9, 6]), mast: Object.freeze([12, 70]), tail: Object.freeze([-41, 8]), half: 16, long: 41 });
+function vsBoat(sails = false) {
   const mesh = vmMesh();
-  if (stage === 0) {
-    const st = vsStations({ back: -44, front: 48, wide: 19, top: 12, deck: 5, nose: 7, bow: 10, stern: 5 });
-    mesh.hull(st, { ...VS_WOOD, planks: 3 });
-    for (const f of [-18, 6, 26]) { const q = vsAt(st, f); mesh.box(-q.w * 0.92, q.w * 0.92, f - 2.6, f + 2.6, q.top - 5, q.top - 2.4, '#a56c3e', { line: 0.7 }); }
-    vsLantern(mesh, 0, -38, 8, 30);
-    return { mesh, st };
+  const st = vsStations({ back: -41, front: 47, wide: 17, top: 12, deck: 5, nose: 5, bow: 11, stern: 6 });
+  mesh.hull(st, { ...VS_WOOD, planks: 3, strakes: 2 });
+  for (const f of [-24, 22]) { const q = vsAt(st, f); mesh.box(-q.w * 0.92, q.w * 0.92, f - 2.4, f + 2.4, q.top - 5, q.top - 2.4, '#a56c3e', { line: 0.7 }); }
+  mesh.post(0, 12, 5, 70, 2.3, 1.6, '#6b3d26', { n: 7, bias: 1 });
+  for (const side of [-1, 1]) vsWing(mesh, side, 11, 25, 67, 31, '#f0ddb0', '#a5552a', { sweep: 9, crest: (g, x, y) => vsTaegeuk(g, x, y, 6.2, '#fffaf0') });
+  if (sails) {
+    mesh.post(0, -31, 6, 58, 2, 1.4, '#6b3d26', { n: 7, bias: 1 });
+    for (const side of [-1, 1]) vsWing(mesh, side, -32, 21, 54, 27, '#3f7fc4', '#e8f0fa', { sweep: 8, ribs: 3 });
   }
-  if (stage === 1) {
-    const st = vsStations({ back: -58, front: 64, wide: 25, top: 16, deck: 8, nose: 7, bow: 13, stern: 8 });
-    mesh.hull(st, { ...VS_WOOD, planks: 4, strakes: 3 });
-    mesh.post(0, 14, 8, 84, 2.6, 1.8, '#6b3d26', { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 13, 30, 82, 40, '#dba94f', '#8a4a26', { crest: (g, x, y) => vsTaegeuk(g, x, y, 6.4, '#fff3d6') });
-    for (const side of [-1, 1]) vsCannon(mesh, side * 20, 0, 9, side, 0, 0.9);
-    vsBarrel(mesh, 9, -40, 9);
-    vsLantern(mesh, -8, -50, 14, 34);
-    return { mesh, st };
-  }
-  if (stage === 2) {
-    const st = vsStations({ back: -74, front: 82, wide: 33, top: 15, deck: 14, nose: 14, bow: 9, stern: 7, tail: 0.8 });
-    mesh.hull(st, { ...VS_NAVY, planks: 0, strakes: 3 });
-    // 윗갑판: 방패널을 두른 싸움 갑판
-    const up = vsStations({ back: -68, front: 66, wide: 38, top: 33, deck: 25, nose: 25, bow: 4, stern: 4, tail: 0.86, base: 1 }).map(q => ({ ...q, b: q.w * 0.97 }));
-    const lift = up.map(q => ({ ...q }));
-    mesh.hull(lift.map(q => ({ ...q })), { side: '#8d4a30', band: '#2f7d78', deck: '#cf9a5e', inner: '#5e3322', rail: '#e2ae62', planks: 6, strakes: 2 });
-    vsTower(mesh, 0, -34, 25, 17, 16, 20);
-    for (const side of [-1, 1]) for (const f of [-52, -8, 20, 44]) { const q = vsAt(up, f); vsCannon(mesh, side * (q.w - 7), f, 25, side, 0, 0.95); }
-    for (const side of [-1, 1]) for (const f of [-62, -30, 6, 32]) { const q = vsAt(up, f); vsShield(mesh, side * q.w, f, 31, side, side > 0 ? '#b7402f' : '#c14a34'); }
-    mesh.post(0, 34, 25, 116, 3.2, 2.2, '#6b3d26', { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 33, 56, 112, 50, '#efe0b8', '#8a5a38', { ribs: 5, sweep: 12, crest: (g, x, y) => vsTaegeuk(g, x, y, 9) });
-    vsLantern(mesh, 0, -64, 26, 30, 5);
-    return { mesh, st: up };
-  }
-  const st = vsStations({ back: -84, front: 90, wide: 40, top: 17, deck: 16, nose: 17, bow: 10, stern: 8, tail: 0.8 });
-  mesh.hull(st, { ...VS_IRON, planks: 0, strakes: 3 });
-  vsShell(mesh);
-  vsTower(mesh, 0, VS_DECK4.f, VS_DECK4.z, VS_DECK4.w, VS_DECK4.l, VS_DECK4.h, '#8a2f2a', '#e0b062', 1.2);
-  // 꼬리
-  mesh.mark(0, -84, 14, (g, x, y, turn, stage) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate(turn * 0.8);
-    g.beginPath();
-    g.moveTo(-9, -8);
-    g.quadraticCurveTo(-6, 8, 5, 15);
-    g.quadraticCurveTo(14, 17, 12, 9);
-    g.quadraticCurveTo(7, 10, 9, -8);
-    g.closePath();
-    if (stage) { g.lineWidth = stage * 2; g.stroke(); g.fill(); g.restore(); return; }
-    g.fillStyle = '#4d9a78';
-    g.fill();
-    g.strokeStyle = 'rgba(21,12,29,0.85)';
-    g.lineWidth = 1.1;
-    g.stroke();
-    g.restore();
-  }, { bias: 5 });
-  for (const side of [-1, 1]) for (const f of [-52, -26, 0, 26, 50]) { const q = vsAt(st, f); vsCannon(mesh, side * (q.w - 4), f, 13, side, 0, 1.0, '#c8923f'); }
-  vsDragon(mesh, 80, 22);
-  for (const side of [-1, 1]) vsWing(mesh, side, 26, 64, 116, 58, '#c23a2e', '#f0bd55', { ribs: 5, sweep: 20, crest: (g, x, y) => vsTaegeuk(g, x, y, 8.6, '#ffe9b0') });
-  mesh.post(0, 27, 52, 120, 3.4, 2.4, '#5a3020', { n: 7, bias: 2.4 });
-  return { mesh, st };
-}
-
-// 장대(지휘대): 붉은 난간을 두른 높은 자리. 주인공이 여기 선다
-function vsTower(mesh, s, f, z, w, l, h, wall = '#8f352c', floor = '#d8a35e', over = 0) {
-  mesh.box(s - w, s + w, f - l, f + l, z, z + h, floor, { side: wall, line: 0.9, bias: 0.6 + over });
-  mesh.box(s - w - 2.4, s + w + 2.4, f - l - 2.4, f + l + 2.4, z + h, z + h + 2.2, floor, { side: '#b5762f', line: 0.8, bias: 0.8 + over });
-  // 벽의 문살
-  mesh.mark(s, f - l, z + h * 0.5, (g, x, y, turn, stage) => {
-    if (stage) return;
-    g.strokeStyle = '#e8b65a';
-    g.lineWidth = 1;
-    for (let i = 1; i < 6; i++) {
-      const u = -w + (i / 6) * w * 2;
-      const a = vmPoint(turn, s + u, f - l - 0.2, z + 3);
-      const b = vmPoint(turn, s + u, f - l - 0.2, z + h - 3);
-      g.beginPath();
-      g.moveTo(...a);
-      g.lineTo(...b);
-      g.stroke();
-    }
-  }, { bias: 0.9 + over });
-  const rail = (s0, f0, s1, f1, bias) => {
-    mesh.face([[s0, f0, z + h + 2], [s1, f1, z + h + 2], [s1, f1, z + h + 8], [s0, f0, z + h + 8]], '#c0432f', { both: true, line: 0.8, bias });
-  };
-  rail(s - w - 1, f + l + 1, s + w + 1, f + l + 1, 1 + over);
-  rail(s - w - 1, f - l - 1, s - w - 1, f + l + 1, 1 + over);
-  rail(s + w + 1, f - l - 1, s + w + 1, f + l + 1, 1 + over);
-}
-
-const VS_DECK4 = Object.freeze({ f: -36, z: 46, w: 19, l: 17, h: 8 }); // 거북선의 장대: 주인공이 선다
-// 거북 등딱지: 육각 철판과 쇠못
-const VS_SHELL = Object.freeze({ back: -84, front: 72, wide: 45, rise: 40, base: 19 });
-function vsShellAt(u, v) { // u -1~1 앞뒤, v -1~1 좌우
-  const { back, front, wide, rise, base } = VS_SHELL;
-  const f = (front + back) / 2 + u * (front - back) / 2;
-  const taper = Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 3.2));
-  const w = wide * (0.36 + 0.64 * taper);
-  const s = v * w;
-  const z = base + rise * Math.sqrt(Math.max(0, 1 - v * v * 0.94)) * (0.42 + 0.58 * taper) - 6;
-  return [s, f, z];
-}
-function vsShell(mesh) {
-  const rows = 14;
-  const cols = 10;
-  for (let i = 0; i < rows; i++) {
-    for (let j = 0; j < cols; j++) {
-      const u0 = -1 + (i / rows) * 2;
-      const u1 = -1 + ((i + 1) / rows) * 2;
-      const v0 = -1 + (j / cols) * 2;
-      const v1 = -1 + ((j + 1) / cols) * 2;
-      mesh.face([vsShellAt(u0, v0), vsShellAt(u0, v1), vsShellAt(u1, v1), vsShellAt(u1, v0)], '#1f4a45', { line: 0, bias: 0.6 });
-    }
-  }
-  // 육각 철판: 등을 따라 다섯 줄
-  const cell = (cu, cv, ru, rv) => Array.from({ length: 6 }, (_, k) => {
-    const a = (k / 6) * Math.PI * 2;
-    return vsShellAt(cu + Math.cos(a) * ru, Math.max(-1, Math.min(1, cv + Math.sin(a) * rv)));
-  });
-  for (let r = 0; r < 5; r++) {
-    const cv = (r - 2) * 0.4;
-    const odd = r % 2;
-    for (let i = 0; i < (odd ? 5 : 6); i++) {
-      const cu = -0.8 + (i + (odd ? 0.5 : 0)) * 0.315;
-      const mid = vsShellAt(cu, cv);
-      if (Math.abs(cu) > 0.93 || (Math.abs(mid[0]) < 25 && Math.abs(mid[1] - VS_DECK4.f) < 26)) continue; // 장대가 앉은 자리는 비운다
-      const pts = cell(cu, cv, 0.168, 0.205);
-      const inner = cell(cu, cv, 0.1, 0.122);
-      mesh.face(pts, '#4d9a78', { line: 1.3, bias: 1.1, both: true });
-      mesh.face(inner, '#7cc79a', { line: 0.5, bias: 1.3, both: true });
-      // 쇠못
-      mesh.mark(...mid, (g, x, y, turn, stage) => {
-        const tip = vmPoint(turn, mid[0], mid[1], mid[2] + 13);
-        g.beginPath();
-        g.moveTo(x - 3.2 - stage, y + stage * 0.6);
-        g.lineTo(tip[0], tip[1] - stage);
-        g.lineTo(x + 3.2 + stage, y + stage * 0.6);
-        g.closePath();
-        if (stage) { g.fill(); return; }
-        g.fillStyle = '#e9edf0';
-        g.fill();
-        g.fillStyle = '#8d97a6';
-        g.beginPath();
-        g.moveTo(tip[0], tip[1]);
-        g.lineTo(x + 3.2, y);
-        g.lineTo(x + 0.4, y);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = 'rgba(21,12,29,0.85)';
-        g.lineWidth = 0.7;
-        g.beginPath();
-        g.moveTo(x - 3.2, y);
-        g.lineTo(tip[0], tip[1]);
-        g.lineTo(x + 3.2, y);
-        g.stroke();
-      }, { bias: 1.9 });
-    }
-  }
-}
-
-// 용머리: 뱃머리 위로 솟아 앞을 노려본다. 위에서 보면 뿔 · 눈썹 · 콧등 · 턱수염
-function vsDragon(mesh, f0, z0) {
-  // 목
-  for (let i = 0; i < 5; i++) {
-    const k = i / 5;
-    const r = 10.5 - k * 2;
-    mesh.tube(0, f0 - 10 + k * 22, z0 + 4 + k * 13, 0, 1, 7, r, r - 0.6, '#3b8a66', { n: 9, bias: 1.2 + k * 0.2, line: 0 });
-  }
-  mesh.mark(0, f0 + 20, z0 + 24, (g, x, y, turn, stage) => vsDragonHead(g, x, y, turn, stage), { bias: 4 });
-}
-function vsDragonHead(g, x, y, turn, stage) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(turn * 0.8);
-  const part = (fill, path, line = 1) => {
-    g.beginPath();
-    path(g);
-    if (stage) { g.lineWidth = stage * 2; g.stroke(); g.fill(); return; }
-    g.fillStyle = fill;
-    g.fill();
-    if (line) { g.strokeStyle = 'rgba(21,12,29,0.85)'; g.lineWidth = line; g.stroke(); }
-  };
-  // 갈기
-  for (const side of [-1, 1]) part('#d9502f', p => { p.moveTo(side * 5, 8); p.quadraticCurveTo(side * 20, 12, side * 22, 1); p.quadraticCurveTo(side * 17, 5, side * 14, -1); p.quadraticCurveTo(side * 19, -4, side * 18, -11); p.quadraticCurveTo(side * 12, -5, side * 7, -6); p.closePath(); });
-  // 뿔
-  for (const side of [-1, 1]) part('#f2dfae', p => { p.moveTo(side * 4, -1); p.quadraticCurveTo(side * 9, 8, side * 17, 14); p.quadraticCurveTo(side * 12, 15, side * 6, 8); p.lineTo(side * 1.5, 3); p.closePath(); });
-  // 머리통과 콧등
-  part('#469a70', p => { p.moveTo(-11, -4); p.quadraticCurveTo(-12, 8, 0, 9); p.quadraticCurveTo(12, 8, 11, -4); p.quadraticCurveTo(10, -13, 6.5, -20); p.quadraticCurveTo(0, -25, -6.5, -20); p.quadraticCurveTo(-10, -13, -11, -4); p.closePath(); }, 1.2);
-  if (!stage) {
-    g.fillStyle = 'rgba(214,255,196,0.35)';
-    g.beginPath();
-    g.moveTo(-9, -3);
-    g.quadraticCurveTo(-8, -14, -4, -20);
-    g.quadraticCurveTo(-3, -10, -4, 2);
-    g.closePath();
-    g.fill();
-  }
-  part('#5fb584', p => { p.moveTo(-4, -8); p.quadraticCurveTo(-6, -18, -4.6, -21); p.quadraticCurveTo(0, -24, 4.6, -21); p.quadraticCurveTo(6, -18, 4, -8); p.quadraticCurveTo(0, -5, -4, -8); p.closePath(); }, 0.8);
-  for (const side of [-1, 1]) {
-    part('#ffcf4a', p => p.ellipse(side * 6.4, -5.5, 3.5, 2.7, side * 0.5, 0, Math.PI * 2), 0.9);
-    if (!stage) { g.fillStyle = '#7a1420'; g.beginPath(); g.ellipse(side * 6.6, -6.3, 1.2, 1.6, 0, 0, Math.PI * 2); g.fill(); }
-    part('#f0b54a', p => { p.moveTo(side * 2, -7); p.quadraticCurveTo(side * 6, -11, side * 12, -6); p.quadraticCurveTo(side * 7, -8, side * 3, -4); p.closePath(); }, 0.7);
-    if (!stage) { g.fillStyle = '#143a2c'; g.beginPath(); g.ellipse(side * 2.4, -19.2, 1.1, 0.8, 0, 0, Math.PI * 2); g.fill(); }
-    // 수염
-    if (!stage) { g.strokeStyle = '#f0b54a'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(side * 5, -18); g.quadraticCurveTo(side * 14, -24, side * 15, -13); g.stroke(); }
-  }
-  g.restore();
-}
-
-// ── 게 해적단의 배 ── 검은 나무에 핏빛 띠. skin: 'pirate' | 'ghost'
-const VS_FOE = Object.freeze({
-  pirate: Object.freeze({ side: '#4b2a30', band: '#8f2f33', deck: '#96684c', inner: '#3a2027', rail: '#b0483c', sail: '#3a2c3e', trim: '#d04a3c', bone: '#f2e4c8', metal: '#6f7482', log: '#7d5a3e' }),
-  ghost: Object.freeze({ side: '#2f5a64', band: '#3f8f92', deck: '#78b4ae', inner: '#24444e', rail: '#8fe0d0', sail: '#a9e8dc', trim: '#e6fff4', bone: '#123c46', metal: '#8fc6c8', log: '#5f8f90' }),
-});
-// 해적 표: 집게를 든 게 머리뼈
-function vsCrabMark(g, x, y, r, color, eye) {
-  g.fillStyle = color;
-  g.strokeStyle = color;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.ellipse(x, y, r, r * 0.78, 0, 0, Math.PI * 2);
-  g.fill();
-  g.lineWidth = r * 0.34;
-  for (const side of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(x + side * r * 0.7, y - r * 0.4);
-    g.quadraticCurveTo(x + side * r * 1.6, y - r * 0.6, x + side * r * 1.4, y - r * 1.4);
-    g.stroke();
-    g.beginPath();
-    g.arc(x + side * r * 1.25, y - r * 1.6, r * 0.46, side > 0 ? -0.5 : Math.PI - 2.4, side > 0 ? 2.4 + 1.2 : Math.PI + 0.5 + 1.2);
-    g.stroke();
-    for (const k of [0.1, 0.55]) {
-      g.beginPath();
-      g.moveTo(x + side * r * 0.8, y + r * k);
-      g.lineTo(x + side * r * 1.5, y + r * (k + 0.45));
-      g.stroke();
-    }
-  }
-  g.fillStyle = eye;
-  for (const side of [-1, 1]) {
-    g.beginPath();
-    g.ellipse(x + side * r * 0.38, y - r * 0.12, r * 0.22, r * 0.28, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-}
-
-// 사람을 가둔 우리: 창살 사이로 얼굴이 보인다(들이받아 부수면 풀려난다)
-function vsCage(mesh, s, f, z, w, l, h, heads, P) {
-  mesh.box(s - w, s + w, f - l, f + l, z, z + 1.5, '#5a3a34', { line: 0.8, bias: 0.3 });
-  const spots = [];
-  for (let i = 0; i < heads; i++) spots.push([s + (((i * 7) % 5) / 4 - 0.5) * w * 1.3, f + (((i * 3) % 4) / 3 - 0.5) * l * 1.2]);
-  spots.sort((a, b) => b[1] - a[1]);
-  spots.forEach(([a, b], i) => mesh.mark(a, b, z + 1.5, (g, x, y, turn, stage) => {
-    if (stage) return;
-    g.save();
-    g.translate(x, y);
-    g.scale(i % 2 ? -0.44 : 0.44, 0.44);
-    figDrawPerson(g, 0, false, { variant: i }, i % 3 === 1 ? 'cheer' : 'crouch', false);
-    g.restore();
-  }, { bias: 0.9 + i * 0.01 }));
-  mesh.mark(s, f, z + h, (g, x, y, turn, stage) => {
-    const p = (a, b, c) => vmPoint(turn, s + a * w, f + b * l, z + c * h);
-    const seg = (a, b) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); };
-    g.lineWidth = 1.5 + (stage ? stage * 1.3 : 0);
-    if (!stage) g.strokeStyle = P.metal;
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [-0.5, -1], [0.5, -1]]) seg(p(a, b, 0), p(a, b, 1));
-    if (!stage) g.strokeStyle = vmMix(P.metal, '#ffffff', 0.25);
-    g.lineWidth = 2 + (stage ? stage * 1.3 : 0);
-    const c = [p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)];
-    for (let i = 0; i < 4; i++) seg(c[i], c[(i + 1) % 4]);
-    g.lineWidth = 1.3 + (stage ? stage * 1.3 : 0);
-    for (const u of [-0.5, 0, 0.5]) seg(p(u, -1, 1), p(u, 1, 1));
-  }, { bias: 2 });
-}
-
-// kind: raft 뗏목 · sloop 쪽배 · galley 큰 배 · powder 화약선 · flag 기함
-function vsFoeShip(kind, skin = 'pirate') {
-  const P = VS_FOE[skin];
-  const mesh = vmMesh();
-  const wood = { side: P.side, band: P.band, deck: P.deck, inner: P.inner, rail: P.rail };
-  const mark = r => ({ crest: (g, x, y) => vsCrabMark(g, x, y, r, P.bone, P.sail) });
-  if (kind === 'raft') {
-    for (let i = 0; i < 5; i++) mesh.tube(-14 + i * 7, -21 + (i % 2) * 3, 3, 0, 1, 40 - (i % 2) * 5, 3.8, 3.6, P.log, { n: 7, mouth: '#c99a68', line: 0.7 });
-    for (const f of [-12, 12]) mesh.box(-17, 17, f - 1.4, f + 1.4, 6, 8, P.inner, { line: 0.6, bias: 0.5 });
-    return { mesh, st: null };
-  }
-  if (kind === 'sloop') {
-    const st = vsStations({ back: -48, front: 56, wide: 21, top: 15, deck: 8, nose: 3, bow: 13, stern: 9 });
-    mesh.hull(st, { ...wood, planks: 3, strakes: 3 });
-    mesh.post(0, 10, 8, 78, 2.4, 1.6, P.inner, { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 9, 28, 74, 34, P.sail, P.trim, mark(5));
-    for (const side of [-1, 1]) vsCannon(mesh, side * 16, -8, 8, side, 0, 0.8, P.metal);
-    vsRedLamp(mesh, 0, -42, 14, 24);
-    return { mesh, st };
-  }
-  if (kind === 'powder') {
-    const st = vsStations({ back: -42, front: 44, wide: 22, top: 13, deck: 6, nose: 8, bow: 8, stern: 6 });
-    mesh.hull(st, { ...wood, planks: 3, strakes: 2 });
-    for (const [s, f] of [[-9, 18], [9, 18], [-10, 2], [10, 2], [0, 10], [-9, -14], [9, -14], [0, -6]]) vsBarrel(mesh, s, f, 6, 6.4, 11);
-    for (const [s, f] of [[-5, 10], [6, 6], [0, -4]]) vsBarrel(mesh, s, f, 17, 6.2, 11);
-    mesh.mark(0, 4, 24, (g, x, y, turn, stage) => {
-      g.beginPath();
-      g.arc(x, y, 6.4 + stage, 0, Math.PI * 2);
-      if (stage) { g.fill(); return; }
-      g.fillStyle = '#e2442f';
-      g.fill();
-      g.strokeStyle = '#3a1418';
-      g.lineWidth = 1;
-      g.stroke();
-      g.fillStyle = '#ffe08a'; // 불꽃 표
-      g.beginPath();
-      g.moveTo(x, y - 4.6);
-      g.quadraticCurveTo(x + 4.6, y + 0.5, x + 2, y + 3.4);
-      g.quadraticCurveTo(x, y + 5, x - 2.2, y + 3.2);
-      g.quadraticCurveTo(x - 4.2, y, x - 1.2, y - 1.4);
-      g.closePath();
-      g.fill();
-    }, { bias: 3 });
-    return { mesh, st };
-  }
-  if (kind === 'galley') {
-    const st = vsStations({ back: -72, front: 82, wide: 35, top: 25, deck: 16, nose: 7, bow: 15, stern: 13, tail: 0.76 });
-    mesh.hull(st, { ...wood, planks: 5, strakes: 3 });
-    vsCage(mesh, 0, -14, 16, 17, 15, 22, 6, P);
-    for (const side of [-1, 1]) for (const f of [-34, -8, 18]) { const q = vsAt(st, f); vsCannon(mesh, side * (q.w - 5), f, 17, side, 0, 0.95, P.metal); }
-    mesh.post(0, 26, 16, 112, 3.2, 2, P.inner, { n: 7, bias: 1 });
-    for (const side of [-1, 1]) vsWing(mesh, side, 25, 50, 106, 48, P.sail, P.trim, { ribs: 5, ...mark(7.4) });
-    mesh.box(-19, 19, -68, -50, 18, 34, P.deck, { side: P.band, line: 0.9, bias: 0.4 });
-    vsRedLamp(mesh, -12, -64, 34, 18);
-    vsRedLamp(mesh, 12, -64, 34, 18);
-    return { mesh, st };
-  }
-  // 기함: 뱃머리에 집게, 우리 둘, 돛대 둘
-  const st = vsStations({ back: -104, front: 108, wide: 50, top: 33, deck: 22, nose: 14, bow: 19, stern: 18, tail: 0.76, n: 13 });
-  mesh.hull(st, { ...wood, planks: 7, strakes: 3, railWide: 3.4 });
-  vsCage(mesh, 0, -36, 22, 26, 17, 25, 9, P);
-  for (const side of [-1, 1]) for (const f of [-62, -34, -6, 22, 48]) { const q = vsAt(st, f); vsCannon(mesh, side * (q.w - 6), f, 23, side, 0, 1.15, '#c8923f'); }
-  mesh.post(0, 8, 22, 140, 4, 2.6, P.inner, { n: 7, bias: 1 });
-  for (const side of [-1, 1]) vsWing(mesh, side, 7, 62, 134, 64, P.sail, '#e0a94e', { ribs: 6, sweep: 14, ...mark(10) });
-  mesh.box(-32, 32, -100, -74, 26, 48, P.deck, { side: P.band, line: 1, bias: 0.4 });
-  mesh.box(-34, 34, -102, -72, 48, 51, '#e0a94e', { side: '#a8692c', line: 0.8, bias: 0.6 });
-  for (const side of [-1, 1]) vsClaw(mesh, side * 20, 92, 34, side);
-  for (const s of [-24, 0, 24]) vsRedLamp(mesh, s, -92, 51, 16);
-  return { mesh, st };
-}
-
-function vsRedLamp(mesh, s, f, z, h) {
-  mesh.post(s, f, z, z + h, 1.1, 0.9, '#3a2027', { n: 5 });
-  mesh.mark(s, f, z + h, (g, x, y, turn, stage) => {
-    g.beginPath();
-    g.ellipse(x, y, 4 + stage, 4.8 + stage, 0, 0, Math.PI * 2);
-    if (stage) { g.fill(); return; }
-    g.fillStyle = '#e23c34';
-    g.fill();
-    g.fillStyle = '#ffc48a';
-    g.beginPath();
-    g.ellipse(x - 0.6, y - 0.6, 1.9, 2.4, 0, 0, Math.PI * 2);
-    g.fill();
-  }, { bias: 1 });
-}
-
-// 기함 뱃머리의 집게
-function vsClaw(mesh, s, f, z, side) {
-  mesh.mark(s, f, z, (g, x, y, turn, stage) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate(turn + side * 0.2);
-    g.scale(side, 1);
-    const part = (fill, path) => {
-      g.beginPath();
-      path(g);
-      if (stage) { g.lineWidth = stage * 2; g.stroke(); g.fill(); return; }
-      g.fillStyle = fill;
-      g.fill();
-      g.strokeStyle = 'rgba(21,12,29,0.85)';
-      g.lineWidth = 1.2;
-      g.stroke();
-    };
-    part('#c23c32', p => { p.moveTo(-8, 10); p.quadraticCurveTo(-15, -4, -7, -20); p.quadraticCurveTo(-4, -28, 3, -31); p.quadraticCurveTo(0, -22, 2, -14); p.lineTo(5, -12); p.quadraticCurveTo(6, -22, 13, -26); p.quadraticCurveTo(15, -12, 10, -2); p.quadraticCurveTo(8, 6, 6, 11); p.closePath(); });
-    if (!stage) {
-      g.fillStyle = 'rgba(255,190,150,0.5)';
-      g.beginPath();
-      g.ellipse(-6, -8, 2.4, 9, 0.2, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.restore();
-  }, { bias: 3 });
-}
-
-// 두 동강: 앞쪽(+1) 또는 뒤쪽(-1) 면만 남긴 것. 부서진 자리는 들쭉날쭉하다
-function vsHalf(mesh, sign, cut = 0) {
-  const out = vmMesh();
-  for (const face of mesh.faces) {
-    if (face.at) { if ((face.at[1] - cut) * sign > 0) out.faces.push(face); continue; }
-    let f = 0;
-    for (const p of face.pts) f += p[1];
-    if ((f / face.pts.length - cut) * sign > -2) out.faces.push(face);
-  }
-  return out;
-}
-
-const VS_FOE_BOX = Object.freeze({
-  raft: Object.freeze({ x: -32, y: -34, w: 64, h: 66 }),
-  sloop: Object.freeze({ x: -76, y: -90, w: 152, h: 152 }),
-  powder: Object.freeze({ x: -58, y: -64, w: 116, h: 112 }),
-  galley: Object.freeze({ x: -106, y: -126, w: 212, h: 214 }),
-  flag: Object.freeze({ x: -144, y: -166, w: 288, h: 288 }),
-});
-
-const VS_BOX = Object.freeze([
-  Object.freeze({ x: -66, y: -74, w: 132, h: 132 }),
-  Object.freeze({ x: -84, y: -114, w: 168, h: 186 }),
-  Object.freeze({ x: -106, y: -140, w: 212, h: 232 }),
-  Object.freeze({ x: -124, y: -152, w: 248, h: 256 }),
-]);
-
-// ── src/render/voyageGear.js ──
-// v0.35 배에 다는 장비의 모습(규칙은 core/voyageParts.js). 고른 장비가 갑판 위에 그대로 실려, 판마다 배가 다르게 생긴다.
-// 배의 면(voyageShipArt.vsMyShip)에 덧붙여 함께 굽는다: 매 프레임 따로 그리지 않는다.
-//   자리는 [우현 s, 앞 f, 위 z]. 배 단계(1 돛단배 · 2 판옥선 · 3 거북선)마다 놓이는 데가 다르다. 나룻배(0)에는 장비가 없지만 시험판을 위해 1의 자리를 쓴다
-
-
-
-const VG_IRON = '#7f8796';
-const VG_INK = 'rgba(21,12,29,0.85)';
-const vgRow = (...rows) => Object.freeze(rows.map(Object.freeze));
-// 장비마다 [돛단배, 판옥선, 거북선]의 자리. 배열의 뜻은 VG_FIT의 함수마다 다르다
-// 돛이 높이 솟아 뱃머리 쪽 갑판을 가린다: 보여야 하는 것은 돛대보다 뒤(f가 작은 쪽)에 둔다
-const VG_AT = Object.freeze({
-  cannon: vgRow([13, -10, 9, 1.55], [17, -2, 26, 2], [20, -5, 53, 2.25]),
-  rockets: vgRow([-1, -40, 9, 0.95], [-13, 1, 26, 1.05], [-14, -2, 56, 1.15]),
-  dragon: vgRow([50, 15], [70, 25], null),
-  harpoon: vgRow([-15, -10, 11, 0.95], [-31, -10, 29, 1.15], [-34, -14, 41, 1.25]),
-  drum: vgRow([13, -30, 9, 0.95], [28, -36, 26, 1.25], [26, -62, 40, 1.25]),
-  bombs: vgRow([-14, -30, 9, 0.85], [-28, -36, 26, 1.1], [-25, -64, 39, 1.2]),
-  // 가시: 뱃전을 따라 [f, 반폭] · 높이 · 길이 · 충각 [f, z, 길이, 굵기]
-  thorns: vgRow([[[-40, 21], [-20, 25], [2, 25], [22, 23], [40, 16]], 11, 11, [58, 8, 36, 5.6]], [[[-60, 35], [-38, 39], [-14, 39], [10, 39], [32, 37], [52, 30]], 22, 13, [78, 9, 42, 7.6]], [[[-66, 36], [-40, 41], [-14, 41], [12, 41], [36, 40], [60, 33]], 13, 16, [84, 8, 40, 8.4]]),
-  // 방패: 뱃전에서 꽃잎처럼 바깥으로 젖혀 세운다. [앞 s, f, 뒤 s, f] · 아래 z · 솟는 높이 · 젖히는 폭
-  plates: vgRow([[[17, 40, 24, 20], [25, 18, 26, -4], [26, -6, 23, -28]], 14, 13, 13], [[[27, 58, 36, 34], [38, 32, 39, 6], [39, 4, 38, -24], [38, -26, 35, -52]], 31, 15, 15], [[[30, 72, 40, 44], [41, 42, 42, 12], [42, 10, 42, -22], [42, -24, 38, -54]], 20, 17, 18]),
-  sails: vgRow([-52, 12, 46, 27], [-72, 24, 66, 37], [-82, 32, 74, 42]),
-});
-
-function vgSpike(mesh, s, f, z, ds, df, len, r, color = '#c9d0da') {
-  mesh.tube(s, f, z, ds, df, len, r, 0.35, color, { n: 6, bias: 0.8, line: 0 });
-  mesh.tube(s - ds * 1.2, f - df * 1.2, z, ds, df, 2.6, r * 1.35, r * 1.2, VG_IRON, { n: 6, bias: 0.7, line: 0.6 });
-}
-// 로켓 화살 묶음(신기전): 기울인 틀에 열두 발이 꽂혀 있다
-function vgRack(mesh, s, f, z, k) {
-  const w = 12 * k;
-  const l = 7 * k;
-  mesh.box(s - w, s + w, f - l, f + l, z, z + 5 * k, '#8a4a30', { side: '#6b3324', line: 0.8, bias: 0.5 });
-  mesh.box(s - w - 1.5, s + w + 1.5, f - l - 1.5, f + l + 1.5, z + 5 * k, z + 8 * k, '#c2453a', { side: '#8f2f2a', line: 0.8, bias: 0.7 });
-  for (let row = 2; row >= 0; row--) {
-    for (let i = 0; i < 4; i++) {
-      const a = s + (i - 1.5) * 5.6 * k;
-      const b = f + (row - 1) * 4.2 * k;
-      mesh.mark(a, b, z + 9 * k, (g, x, y, turn, stage) => {
-        const tip = vmPoint(turn, a, b + 7 * k, z + 25 * k);
-        const low = [x, y];
-        g.lineCap = 'round';
-        if (stage) { g.lineWidth = 2.4 * k + stage * 2; g.beginPath(); g.moveTo(...low); g.lineTo(...tip); g.stroke(); return; }
-        g.strokeStyle = '#e8d2a0';
-        g.lineWidth = 1.7 * k;
-        g.beginPath(); g.moveTo(...low); g.lineTo(...tip); g.stroke();
-        // 화약통과 촉
-        const mid = [low[0] + (tip[0] - low[0]) * 0.62, low[1] + (tip[1] - low[1]) * 0.62];
-        g.strokeStyle = '#e2503a';
-        g.lineWidth = 3.4 * k;
-        g.beginPath(); g.moveTo(...mid); g.lineTo(low[0] + (tip[0] - low[0]) * 0.9, low[1] + (tip[1] - low[1]) * 0.9); g.stroke();
-        g.fillStyle = '#f3f6fa';
-        g.beginPath(); g.arc(tip[0], tip[1], 1.7 * k, 0, Math.PI * 2); g.fill();
-      }, { bias: 1.4 + (2 - row) * 0.2 });
-    }
-  }
-}
-function vgHarpoon(mesh, s, f, z, k) {
-  mesh.post(s, f, z, z + 7 * k, 3.6 * k, 2.8 * k, '#6b3d26', { n: 7, bias: 0.6 });
-  mesh.tube(s, f - 12 * k, z + 9 * k, 0.16, 1, 22 * k, 3 * k, 2.4 * k, '#8d5a34', { n: 7, bias: 1 });
-  mesh.mark(s + 3 * k, f + 14 * k, z + 10 * k, (g, x, y, turn, stage) => {
-    const tail = vmPoint(turn, s, f - 14 * k, z + 10 * k);
-    const tip = vmPoint(turn, s + 5 * k, f + 30 * k, z + 11 * k);
-    const a = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]);
-    g.lineCap = 'round';
-    g.lineWidth = 2.6 * k + (stage ? stage * 2 : 0);
-    if (!stage) g.strokeStyle = '#dfe5ee';
-    g.beginPath(); g.moveTo(...tail); g.lineTo(...tip); g.stroke();
-    g.beginPath();
-    g.moveTo(tip[0] + Math.cos(a) * 7 * k, tip[1] + Math.sin(a) * 7 * k);
-    for (const t of [2.5, -2.5]) g.lineTo(tip[0] + Math.cos(a + t) * 9 * k, tip[1] + Math.sin(a + t) * 9 * k);
-    g.closePath();
-    if (stage) { g.lineWidth = stage * 2; g.stroke(); g.fill(); return; }
-    g.fillStyle = '#f4f7fb';
-    g.fill();
-    g.strokeStyle = VG_INK;
-    g.lineWidth = 0.9;
-    g.stroke();
-  }, { bias: 1.6 });
-  // 감아 둔 밧줄
-  mesh.mark(s, f - 9 * k, z + 2, (g, x, y, turn, stage) => {
-    g.beginPath(); g.ellipse(x, y, 6 * k + (stage || 0), 4 * k + (stage || 0), 0, 0, Math.PI * 2);
-    if (stage) { g.fill(); return; }
-    g.fillStyle = '#c9a567'; g.fill();
-    g.strokeStyle = 'rgba(90,56,26,0.8)'; g.lineWidth = 0.9;
-    for (const r of [0.86, 0.56, 0.26]) { g.beginPath(); g.ellipse(x, y, 6 * k * r, 4 * k * r, 0, 0, Math.PI * 2); g.stroke(); }
-  }, { bias: 0.5 });
-}
-// 싸움북: 붉은 통에 흰 가죽, 태극 무늬
-function vgDrum(mesh, s, f, z, k) {
-  const r = 8 * k;
-  mesh.box(s - r, s + r, f - r * 0.7, f + r * 0.7, z, z + 3 * k, '#6b3d26', { line: 0.7, bias: 0.4 });
-  mesh.post(s, f, z + 3 * k, z + 14 * k, r, r, '#c23a2e', { n: 12, top: '#f4e6c6', bias: 0.7 });
-  mesh.mark(s, f, z + 14 * k, (g, x, y, turn, stage) => {
-    if (stage) return;
-    g.save();
-    g.translate(x, y);
-    g.scale(1, 0.8);
-    g.strokeStyle = '#8f2a22';
-    g.lineWidth = 1.6 * k;
-    g.beginPath(); g.arc(0, 0, r * 0.94, 0, Math.PI * 2); g.stroke();
-    vsTaegeuk(g, 0, 0, r * 0.56);
-    g.restore();
-  }, { bias: 1.3 });
-}
-// 비격진천뢰: 상자에 담긴 무쇠 폭탄 셋
-function vgBombs(mesh, s, f, z, k) {
-  mesh.box(s - 10 * k, s + 10 * k, f - 8 * k, f + 8 * k, z, z + 5 * k, '#a56c3e', { side: '#7d4a2c', line: 0.8, bias: 0.5 });
-  for (const [a, b, c] of [[-4.6, 2, 9], [4.8, 2.4, 9], [0, -3.4, 9.6], [0.4, 0, 16]]) {
-    mesh.mark(s + a * k, f + b * k, z + c * k, (g, x, y, turn, stage) => {
-      const r = 5.2 * k;
-      g.beginPath(); g.arc(x, y, r + (stage || 0), 0, Math.PI * 2);
-      if (stage) { g.fill(); return; }
-      const ball = g.createRadialGradient(x - r * 0.4, y - r * 0.45, 0.5, x, y, r);
-      ball.addColorStop(0, '#8b93a6'); ball.addColorStop(0.5, '#454a5c'); ball.addColorStop(1, '#23212f');
-      g.fillStyle = ball; g.fill();
-      g.strokeStyle = VG_INK; g.lineWidth = 0.9; g.stroke();
-      g.fillStyle = '#ffb545'; g.beginPath(); g.arc(x + r * 0.3, y - r * 0.8, 1.5 * k, 0, Math.PI * 2); g.fill();
-    }, { bias: 1 + c * 0.05 });
-  }
-}
-// 뱃전에 두른 큰 방패: 붉은 판에 금테
-function vgPlates(mesh, panels, z, rise, flare) {
-  for (const side of [-1, 1]) {
-    for (const [s0, f0, s1, f1] of panels) {
-      const at = (u, v) => [side * (s0 + (s1 - s0) * u + flare * v), f0 + (f1 - f0) * u, z + rise * v];
-      mesh.face([at(0.03, 0), at(0.97, 0), at(0.97, 0.8), at(0.5, 1.08), at(0.03, 0.8)], '#a52c26', { both: true, line: 1.2, bias: 1.2 });
-      mesh.face([at(0.14, 0.12), at(0.86, 0.12), at(0.86, 0.72), at(0.5, 0.94), at(0.14, 0.72)], '#d9503e', { both: true, line: 0.8, bias: 1.4 });
-      mesh.face([at(0.3, 0.44), at(0.5, 0.18), at(0.7, 0.44), at(0.5, 0.74)], '#ffcf5e', { both: true, line: 0.7, bias: 1.6 });
-    }
-  }
-}
-
-// 고른 장비를 배의 면에 덧붙인다
-function vgFit(mesh, stage, parts) {
-  const i = Math.max(0, stage - 1);
-  for (const id of parts) {
-    const at = VG_AT[id] && VG_AT[id][i];
-    if (id === 'cannon') vsCannon(mesh, at[0], at[1], at[2], 0, 1, at[3], '#4b5266');
-    else if (id === 'rockets') vgRack(mesh, ...at);
-    else if (id === 'harpoon') vgHarpoon(mesh, ...at);
-    else if (id === 'drum') vgDrum(mesh, ...at);
-    else if (id === 'bombs') vgBombs(mesh, ...at);
-    else if (id === 'plates') vgPlates(mesh, ...at);
-    else if (id === 'sails') {
-      const [f, z0, z1, wide] = at;
-      mesh.post(0, f, z0, z1 + 5, 2.4, 1.7, '#6b3d26', { n: 7, bias: 1 });
-      for (const side of [-1, 1]) vsWing(mesh, side, f, z0 + (z1 - z0) * 0.18, z1, wide, '#3f8fc4', '#e9f4ff', { ribs: 3, sweep: 9 });
-    } else if (id === 'thorns') {
-      const [rows, z, len, ram] = at;
-      for (const side of [-1, 1]) for (const [f, w] of rows) vgSpike(mesh, side * (w - 1), f, z, side, 0.28, len, 3.1);
-      const [f, rz, rl, rr] = ram;
-      mesh.tube(0, f, rz, 0, 1, rl, rr, 0.6, '#dfe5ee', { n: 8, bias: 2.2, line: 0 });
-      mesh.tube(0, f - 2, rz, 0, 1, 5, rr * 1.3, rr * 1.15, vmMix(VG_IRON, '#ffd27a', 0.35), { n: 8, bias: 2, line: 0.8 });
-    } else if (id === 'dragon') {
-      if (at) vsDragon(mesh, at[0], at[1]);
-      else {
-        // 거북선에는 이미 용머리가 있다: 입에 불을 문 모습으로 바뀐다
-        mesh.mark(0, 106, 40, (g, x, y, turn, step) => {
-          if (step) return;
-          g.save();
-          g.translate(x, y);
-          g.rotate(turn * 0.8);
-          for (const [r, color] of [[15, 'rgba(255,96,40,0.55)'], [10, 'rgba(255,176,60,0.8)'], [5.4, '#fff3c0']]) {
-            g.fillStyle = color;
-            g.beginPath();
-            g.moveTo(-r * 0.8, 2);
-            g.quadraticCurveTo(-r * 0.9, -r * 0.7, 0, -r * 1.7);
-            g.quadraticCurveTo(r * 0.9, -r * 0.7, r * 0.8, 2);
-            g.quadraticCurveTo(0, r * 0.6, -r * 0.8, 2);
-            g.fill();
-          }
-          g.restore();
-        }, { bias: 6 });
-      }
-    }
-  }
-}
-
-// ── src/render/voyageBake.js ──
-// v0.35 배 그림 창고. 면으로 짠 배(voyageShipArt.js)를 뱃머리 방향마다 한 장씩 구워 두고, 그릴 때는 가장 가까운 장을 조금 돌려 붙인다.
-//   큰 배 한 장은 굽는 데 몇 ms가 든다. 필요한 장이 아직 없으면 옆 장으로 때우고 줄에 세워 한 프레임에 조금씩 굽는다(pump).
-//   금이 간 배는 따로 굽는다: 돛이 찢기고, 금빛 테를 두르고, 선체에 금이 간다. 창고는 판이 바뀌어도 남는다(다시 굽지 않게).
-
-
-
-
-
-
-const VY_MINE = Object.freeze({ n: 13, step: 8 * Math.PI / 180 }); // 내 배는 북쪽에서 ±48°만 돈다
-const VY_TURNS = Object.freeze({ raft: 12, powder: 16, sloop: 24, galley: 24, flag: 20 });
-const VY_CRACKED = Object.freeze({ sloop: 16, galley: 16, flag: 12, raft: 12, powder: 16 }); // 금이 간 배는 천천히 돈다
-const VY_GOLD = '#ffc53d';
-
-const vyFrames = new Map(); // 열쇠 → { canvas, box }
-const vyMeshes = new Map();
-const vyJobs = [];
-const vyQueued = new Set();
-let vyScale = 1.8;
-
-const vyRand = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 9631.7; return v - Math.floor(v); };
-
-// 찢긴 돛: 돛 조각을 듬성듬성 떼어 낸다(무늬도 함께)
-function vyTear(mesh) {
-  const out = vmMesh();
-  let i = 0;
-  for (const face of mesh.faces) {
-    if (face.at && face.bias === 6) continue;
-    if (face.lit === 0 && face.bias === 1.5) { i += 1; if (vyRand(i, 3) < 0.42 || vyRand(Math.floor(i / 5), 8) < 0.2) continue; }
-    out.faces.push(face);
-  }
-  return out;
-}
-// 선체에 번진 금빛 금: 갑판을 가로지르고 옆구리로 흘러내린다
-function vyCrackMarks(mesh, st) {
-  if (!st) return mesh;
-  const f0 = st[0].f;
-  const f1 = st[st.length - 1].f;
-  const at = f => { for (let i = 1; i < st.length; i++) if (f <= st[i].f) return st[i]; return st[st.length - 1]; };
-  const bolts = [];
-  for (let i = 0; i < 4; i++) {
-    const f = f0 + (f1 - f0) * (0.2 + i * 0.2);
-    const q = at(f);
-    const side = i % 2 ? 1 : -1;
-    const pts = [[side * q.w, f, q.top]];
-    for (let k = 1; k <= 5; k++) pts.push([side * q.w * (1 - k * 0.32), f + (vyRand(i * 7 + k, 2) - 0.5) * 24, q.deck + 0.6]);
-    bolts.push({ pts, bias: -3.4 });
-    const down = [[side * q.w, f, q.top]];
-    for (let k = 1; k <= 3; k++) down.push([side * (q.w + (q.b - q.w) * k * 0.33), f + (vyRand(i * 5 + k, 4) - 0.5) * 16, q.top * (1 - k * 0.32)]);
-    bolts.push({ pts: down, bias: -1.2, side });
-  }
-  for (const { pts, bias, side } of bolts) {
-    mesh.mark(...pts[1], (g, x, y, turn, stage) => {
-      if (stage || (side && Math.sin(turn) * side < 0.05)) return;
-      const line = pts.map(p => vmPoint(turn, ...p));
-      for (const [w, color] of [[5.4, 'rgba(255,170,40,0.55)'], [2.6, '#ffd75e'], [1.1, '#fffbe0']]) {
-        g.strokeStyle = color;
-        g.lineWidth = w;
-        g.beginPath();
-        line.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b)));
-        g.stroke();
-      }
-    }, { bias });
-  }
+  vsLantern(mesh, 0, 40, 14, 20, 4.4);
   return mesh;
 }
 
-function vyMesh(kind, skin, cracked, stage, parts) {
-  const key = kind === 'mine' ? `mine|${stage}|${parts}` : `${kind}|${skin}|${cracked ? 1 : 0}`;
-  let item = vyMeshes.get(key);
-  if (!item) {
-    if (kind === 'mine') {
-      const { mesh } = vsMyShip(stage);
-      if (parts) vgFit(mesh, stage, parts.split(','));
-      item = { mesh, box: VS_BOX[stage] };
-    }
-    else {
-      const { mesh, st } = vsFoeShip(kind, skin);
-      item = { mesh: cracked ? vyCrackMarks(vyTear(mesh), st) : mesh, box: VS_FOE_BOX[kind] };
-    }
-    vyMeshes.set(key, item);
-  }
-  return item;
-}
+// ── src/render/voyageBake.js ──
+// v0.35 바다의 그림 창고 → v0.38 무엇이든 굽는다. 거북의 조각(turtleArt.js) · 내 배(voyageShipArt.js) · 바다의 적(seaMobArt.js)을 열쇠마다 한 장씩 구워 둔다.
+//   한 장을 굽는 데 몇 ms가 들기도 한다. 곧 쓸 것은 줄에 세워 한 프레임에 조금씩 굽는다(yardPump). 창고는 판이 바뀌어도 남는다(다시 굽지 않게).
 
-function vyBake(job) {
-  const { mesh, box } = vyMesh(job.kind, job.skin, job.cracked, job.stage, job.parts);
-  const k = vyScale;
+
+
+
+
+const VY_TURNS = 24; // 내 배의 뱃머리 방향
+const vyFrames = new Map(); // 열쇠 → { canvas, box }
+const vyJobs = [];
+const vyQueued = new Set();
+const vyBoats = new Map(); // 쌍돛을 달았나 → 면
+let vyScale = 1.8;
+
+// brush = 붓질의 크기(0 = 하지 않는다)
+function vyBake({ key, box, draw, brush }) {
+  const k = vyScale * (box.k || 1);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(box.w * k);
   canvas.height = Math.ceil(box.h * k);
-  const g = canvas.getContext('2d', { willReadFrequently: true });
+  const g = canvas.getContext('2d', brush ? { willReadFrequently: true } : undefined);
   g.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
-  if (job.cracked) vmPaint(g, mesh, job.turn, { line: 5, ink: VY_GOLD });
-  vmPaint(g, mesh, job.turn);
-  brushMob(g, k, box.h * 0.7 * k, 1.6);
-  const frame = { canvas: brushKeep(canvas), box, at: 0 };
-  vyFrames.set(job.key, frame);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  draw(g);
+  if (brush) brushMob(g, k, box.h * 0.7 * k, brush);
+  const frame = { canvas: brush ? brushKeep(canvas) : canvas, box };
+  vyFrames.set(key, frame);
   return frame;
 }
-
-function vyQueue(job, first = false) {
-  if (vyFrames.has(job.key) || vyQueued.has(job.key)) return;
-  vyQueued.add(job.key);
-  if (first) vyJobs.unshift(job);
-  else vyJobs.push(job);
+// 지금 그릴 그림. 없으면 이 자리에서 굽는다
+function yardFrame(key, box, draw, brush = 0) {
+  return vyFrames.get(key) || vyBake({ key, box, draw, brush });
 }
-function vyRun() {
-  const job = vyJobs.shift();
-  if (!job) return false;
-  vyQueued.delete(job.key);
-  if (!vyFrames.has(job.key)) vyBake(job);
-  return true;
-}
-// 도감의 그림: 창고에 넣지 않고 부른 자리에 바로 그린다(한 번만 그리는 곳). 가운데가 (0, 0)
-function yardDraw(g, kind, { skin = 'pirate', cracked = false, stage = 0, parts = '', turn = 0 } = {}) {
-  const { mesh } = vyMesh(kind, skin, cracked, stage, parts);
-  if (cracked) vmPaint(g, mesh, turn, { line: 5, ink: VY_GOLD });
-  vmPaint(g, mesh, turn);
+const yardPeek = key => vyFrames.get(key) || null;
+// 미리 구울 그림. first = 줄의 맨 앞에
+function yardWarm(key, box, draw, brush = 0, first = false) {
+  if (vyFrames.has(key) || vyQueued.has(key)) return;
+  vyQueued.add(key);
+  if (first) vyJobs.unshift({ key, box, draw, brush });
+  else vyJobs.push({ key, box, draw, brush });
 }
 // ms만큼 굽는다. 남은 장 수를 돌려준다. 한 장이 길 수 있어 언제나 한 장은 넘겨도 된다
 function yardPump(ms) {
   const until = performance.now() + ms;
-  while (vyJobs.length && performance.now() < until) vyRun();
+  while (vyJobs.length && performance.now() < until) {
+    const job = vyJobs.shift();
+    vyQueued.delete(job.key);
+    if (!vyFrames.has(job.key)) vyBake(job);
+  }
   return vyJobs.length;
 }
 const yardLeft = () => vyJobs.length;
 function yardScale(k) {
-  const next = Math.min(2.1, Math.max(1.2, k));
+  const next = Math.min(2.3, Math.max(1.2, k));
   if (Math.abs(next - vyScale) < 0.05) return;
   vyScale = next;
   yardClear();
@@ -36115,82 +34887,43 @@ function yardClear() {
   vyJobs.length = 0;
   vyQueued.clear();
 }
-// 더 쓰지 않는 그림과 그 면(지난 단계의 배 · 장비를 달기 앞의 모습)을 버린다. keep = 남길 머리말들
+// 더 쓰지 않는 그림(지난 단계의 거북 · 장비를 달기 앞의 모습)을 버린다. keep = 남길 머리말들
 function yardForget(prefix, keep = []) {
-  const drop = key => key.startsWith(prefix) && !keep.some(head => key.startsWith(head));
-  for (const [key, { canvas }] of vyFrames) if (drop(key)) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
-  for (const key of vyMeshes.keys()) if (drop(`${key}|`)) vyMeshes.delete(key);
+  for (const [key, { canvas }] of vyFrames) if (key.startsWith(prefix) && !keep.some(head => key.startsWith(head))) { canvas.width = canvas.height = 0; vyFrames.delete(key); }
 }
-const yardBytes = () => { let n = 0; for (const { canvas } of vyFrames.values()) n += canvas.width * canvas.height * 4; return n; };
 
-function vyMineJob(stage, parts, i) {
-  return { key: `mine|${stage}|${parts}|${i}`, kind: 'mine', stage, parts, turn: (i - (VY_MINE.n - 1) / 2) * VY_MINE.step };
+// ── 내 배 ──
+function vyBoatMesh(sails) {
+  let mesh = vyBoats.get(sails);
+  if (!mesh) vyBoats.set(sails, (mesh = vsBoat(sails)));
+  return mesh;
 }
-function vyFoeJob(kind, skin, cracked, i) {
-  const n = (cracked ? VY_CRACKED : VY_TURNS)[kind];
-  return { key: `${kind}|${skin}|${cracked ? 1 : 0}|${i}`, kind, skin, cracked, turn: (i / n) * TAU };
+const vyBoatKey = (sails, i) => `boat|${sails ? 1 : 0}|${i}`;
+const vyBoatDraw = (sails, i) => g => vmPaint(g, vyBoatMesh(sails), (i / VY_TURNS) * TAU);
+function yardWarmBoat(sails = false, first = false) {
+  for (let i = 0; i < VY_TURNS; i++) yardWarm(vyBoatKey(sails, i), VS_BOX, vyBoatDraw(sails, i), 1.6, first);
 }
-// 미리 구울 것: 내 배 한 단계
-function yardWarmMine(stage, parts = '', first = false) {
-  const mid = (VY_MINE.n - 1) / 2;
-  const order = Array.from({ length: VY_MINE.n }, (_, i) => i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
-  for (const i of first ? order.reverse() : order) vyQueue(vyMineJob(stage, parts, i), first);
-}
-// 적의 배 한 가지. headings = [가운데 방향, 폭]만 굽는다(없으면 모두)
-function yardWarmFoe(kind, skin = 'pirate', cracked = false, span = null) {
-  const n = (cracked ? VY_CRACKED : VY_TURNS)[kind];
-  for (let i = 0; i < n; i++) if (!span || Math.abs(wrapAngle((i / n) * TAU - span[0])) <= span[1]) vyQueue(vyFoeJob(kind, skin, cracked, i));
-}
-const yardReadyMine = (stage, parts = '') => { for (let i = 0; i < VY_MINE.n; i++) if (!vyFrames.has(`mine|${stage}|${parts}|${i}`)) return false; return true; };
-
 const vyOut = { canvas: null, box: null, rest: 0 };
-function vyPick(make, n, step, at, full) {
-  const want = make(at);
-  let frame = vyFrames.get(want.key);
+// 내 배의 지금 모습. rest = 그림에서 더 돌려야 할 각
+function yardBoat(turn, sails = false) {
+  const at = ((Math.round((turn / TAU) * VY_TURNS) % VY_TURNS) + VY_TURNS) % VY_TURNS;
   let used = at;
-  if (!frame) {
-    vyQueue(want, true);
-    // 옆 장으로 때운다
-    for (let d = 1; d <= (full ? 3 : 2) && !frame; d++) {
-      for (const s of [-d, d]) {
-        const i = full ? (at + s + n) % n : at + s;
-        if (i < 0 || i >= n) continue;
-        frame = vyFrames.get(make(i).key);
-        if (frame) { used = i; break; }
-      }
-    }
-    if (!frame) {
-      // 하나도 없다: 지금 굽는다
-      vyQueued.delete(want.key);
-      const q = vyJobs.indexOf(want);
-      if (q >= 0) vyJobs.splice(q, 1);
-      frame = vyBake(want);
-      used = at;
-    }
-  }
+  let frame = vyFrames.get(vyBoatKey(sails, at));
+  for (let d = 1; d <= 3 && !frame; d++) for (const s of [-d, d]) { const i = (at + s + VY_TURNS) % VY_TURNS; frame ||= vyFrames.get(vyBoatKey(sails, i)); if (frame) { used = i; break; } } // 옆 장으로 때운다
+  if (!frame) frame = yardFrame(vyBoatKey(sails, at), VS_BOX, vyBoatDraw(sails, at), 1.6);
+  else if (used !== at) yardWarm(vyBoatKey(sails, at), VS_BOX, vyBoatDraw(sails, at), 1.6, true);
   vyOut.canvas = frame.canvas;
   vyOut.box = frame.box;
-  vyOut.index = used;
+  vyOut.rest = wrapAngle(turn - (used / VY_TURNS) * TAU);
   return vyOut;
 }
-// 내 배의 지금 모습. rest = 그림에서 더 돌려야 할 각
-function yardMine(stage, parts, turn) {
-  const mid = (VY_MINE.n - 1) / 2;
-  const at = Math.max(0, Math.min(VY_MINE.n - 1, Math.round(turn / VY_MINE.step + mid)));
-  const out = vyPick(i => vyMineJob(stage, parts, i), VY_MINE.n, VY_MINE.step, at, false);
-  out.rest = turn - (out.index - mid) * VY_MINE.step;
-  return out;
-}
-function yardFoe(kind, skin, cracked, turn) {
-  const n = (cracked ? VY_CRACKED : VY_TURNS)[kind];
-  const at = ((Math.round((turn / TAU) * n) % n) + n) % n;
-  const out = vyPick(i => vyFoeJob(kind, skin, cracked, i), n, TAU / n, at, true);
-  out.rest = wrapAngle(turn - (out.index / n) * TAU);
-  return out;
+// 창고에 넣지 않고 부른 자리에 바로 그린다(이야기 · 카드 · 도감처럼 한 번만 그리는 곳). 가운데가 (0, 0)
+function yardPaintBoat(g, turn = 0, sails = false) {
+  vmPaint(g, vyBoatMesh(sails), turn);
 }
 
 // ── src/render/voyageWorld.js ──
-// v0.35 항해하는 밤의 "땅": 바다 한 장(voyageSea.js)이 화면을 채우고 창과 함께 흐른다. 구간이 바뀌면 물빛이 섞이며 넘어간다.
+// v0.38 바다를 건너는 밤의 "땅": 바다 한 장(voyageSea.js)이 화면을 채우고 거북이 나아가는 만큼 흘러온다. 구간이 바뀌면 물빛이 섞이며 넘어간다.
 // world.js와 같은 약속: { props, houses, paths, ready(until), dress(단계), drop(), drawGround(target, camera) } + sail(state, dt, dawned)
 
 
@@ -36198,51 +34931,50 @@ function yardFoe(kind, skin, cracked, turn) {
 
 
 // 다음에 올 수 있는 바다: 미리 굽는다
-const VW_NEXT = Object.freeze({ fleet: ['reef', 'graves'], reef: ['fog', 'glow', 'armada'], graves: ['fog', 'glow', 'armada'], fog: ['whirl'], glow: ['whirl'], whirl: ['storm', 'reef', 'graves'], storm: ['armada'], armada: ['storm', 'dawn'], dawn: [] });
+const VW_NEXT = Object.freeze({ shoal: ['reef', 'graves'], reef: ['fog', 'glow', 'abyss'], graves: ['fog', 'glow', 'abyss'], fog: ['whirl'], glow: ['whirl'], whirl: ['storm', 'reef', 'graves'], storm: ['abyss'], abyss: ['dawn'] });
 
-function buildVoyageWorld() {
+// warm() = 거북 · 함지박 · 바다의 적처럼 판의 그림 쪽(voyageFx.js)이 굽는 것
+function buildVoyageWorld(warm = () => {}) {
   const sea = createSea();
-  let tone = 'fleet';
+  let tone = 'shoal';
   let from = null;
   let mix = 1;
   let clock = 0;
+  let side = 0;
   let flow = 0;
   let drift = 0; // 새벽에는 판의 시계가 멈춘다: 물은 여기서 계속 흘린다(voyageFx.js와 같은 셈)
   let heave = 1;
   let rest = 0;
-  let faces = false; // 우리 안의 사람 그림은 주민 그림판이 다 읽힌 뒤에 굽는다
+  let faces = false; // 주민 그림판이 다 읽힌 뒤에 판을 연다
   let asked = false;
   heroSheetsReady.then(() => { faces = true; });
 
   function ask() {
     if (asked) return;
     asked = true;
-    yardWarmMine(0);
-    yardWarmFoe('raft');
-    yardWarmFoe('sloop');
-    yardWarmFoe('powder');
-    yardWarmMine(1);
+    yardWarmBoat(false);
+    warm();
   }
   return {
     props: [],
     houses: [],
     paths: [],
     get tone() { return tone; },
-    // 밤 소개 화면이 떠 있는 동안: 첫 바다와 첫 배들
+    // 밤 소개 화면이 떠 있는 동안: 첫 바다와 거북
     ready(until = Infinity) {
       ask();
-      while (seaWarm('fleet')) if (performance.now() > until) return false;
-      if (until === Infinity) return true; // 판이 바로 열리면 남은 배는 판에서 조금씩 굽는다
+      while (seaWarm('shoal')) if (performance.now() > until) return false;
+      if (until === Infinity) return true; // 판이 바로 열리면 남은 그림은 판에서 조금씩 굽는다
       return faces && yardPump(until - performance.now()) === 0;
     },
     dress() {},
     drop() {},
     // 판이 열릴 때
     launch() {
-      tone = 'fleet';
+      tone = 'shoal';
       from = null;
       mix = 1;
-      clock = flow = rest = drift = 0;
+      clock = side = flow = rest = drift = 0;
       heave = 1;
       ask();
     },
@@ -36251,9 +34983,10 @@ function buildVoyageWorld() {
       if (!voyage) return;
       clock += dt;
       if (dawned) drift += dt * SEA_DRIFT;
-      flow = voyage.flow + drift;
+      side = voyage.seaX;
+      flow = voyage.seaY + drift;
       const { route } = voyage;
-      const want = dawned ? 'dawn' : voyage.boss && voyage.boss.kind === 'imugi' ? 'storm' : (route && route.leg) || tone;
+      const want = dawned ? 'dawn' : (route && route.leg) || tone; // 보스와 싸우는 동안은 그 앞의 바다 그대로
       if (want !== tone) {
         from = mix < 0.5 && from ? from : tone;
         tone = want;
@@ -36263,7 +34996,7 @@ function buildVoyageWorld() {
         mix = Math.min(1, mix + dt / (dawned ? 2.6 : 3));
         if (mix >= 1) from = null;
       }
-      heave += ((tone === 'storm' ? 1.7 : tone === 'whirl' ? 1.25 : 1) - heave) * Math.min(1, dt * 0.8);
+      heave += ((tone === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi') ? 1.7 : tone === 'whirl' || tone === 'abyss' ? 1.25 : 1) - heave) * Math.min(1, dt * 0.8);
       rest += dt;
       if (rest > 0.22) { // 한 번에 한 장만: 갈림길에 닿기 전에 두 바다가 다 구워진다
         rest = 0;
@@ -36272,65 +35005,2987 @@ function buildVoyageWorld() {
       }
     },
     drawGround(target, camera) {
-      sea.draw(target, camera, { tone, from, mix: clamp(mix, 0, 1), flow, clock, heave });
+      sea.draw(target, camera, { tone, from, mix: clamp(mix, 0, 1), side, flow, clock, heave });
     },
     left: yardLeft,
   };
 }
 
-// ── src/render/voyageDeck.js ──
-// v0.35 내 배의 갑판: 주인공과 사람이 서는 자리, 돛대 끝, 노. 판(voyageFx.js)과 장비 카드(voyageCardArt.js)가 함께 쓴다.
+// ── src/render/seaMobArt.js ──
+// v0.38 갯마을 바다의 적과 함지박 그림(굽는 것만. 판에 놓는 일은 seaMobFx.js). 재료는 pen.js: 굵은 먹선 · 두 톤 명암 · 제 색 테.
+//   위에서 본 것(가는 쪽으로 몸을 돌린다, 주둥이가 위): 상어 · 바다뱀 · 불가사리   앞에서 본 것(오른쪽을 본다): 소라게 · 초롱아귀 · 복어
+//   돌게 · 문어 · 해파리는 shoreMobArt.js, 날치 떼는 fishArt.js의 그림을 쓴다. f = 0~8(한 번 도는 몸짓)
 
 
 
+const SX_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
+const SX_SIDES = Object.freeze([-1, 1]);
+const sxPhase = f => (f / 8) * TAU;
+const smMix = (a, b, k) => a + (b - a) * k;
 
-// 배 단계마다 hero [앞, 위] · 돛대 끝 [앞, 위] · 태운 사람의 자리 [옆, 앞, 위]
-const VO_DECK = Object.freeze([
-  Object.freeze({ hero: [-4, 5], mast: null, seats: Object.freeze([[-7, -24, 6], [7, -26, 6], [-6, 16, 6], [6, 18, 6]]) }),
-  Object.freeze({ hero: [-14, 8], mast: [14, 84], seats: Object.freeze([[-12, -34, 9], [11, -30, 9], [-13, -8, 9], [14, -12, 9], [0, -46, 11]]) }),
-  Object.freeze({ hero: [-34, 46], mast: [34, 116], seats: Object.freeze([[-26, -56, 26], [25, -58, 26], [-27, -10, 26], [27, -12, 26], [-12, -2, 26], [13, 2, 26], [0, -60, 26], [-22, 12, 26]]) }),
-  Object.freeze({ hero: [-36, 54], mast: [27, 120], seats: Object.freeze([[-13, -76, 20], [13, -76, 20], [0, -80, 20]]) }),
+// ───────────── 상어 ───────────── 코 -42 ~ 꼬리 46. pose 1 = 달려들 때(눈이 붉고 이가 보인다)
+const SM_SHARK = Object.freeze([
+  Object.freeze({ body: '#5a7798', shade: '#2c3f60', light: '#a9c6e2', fin: '#4a6484', belly: '#e4edf2', eye: '#ffd84a', halo: '#6f94c4' }),
+  Object.freeze({ body: '#6f86a6', shade: '#3b3358', light: '#d2e0f2', fin: '#5b6488', belly: '#fff2ee', eye: '#ff4a3c', halo: '#ff8a7a' }),
 ]);
-// 노: [앞, 뱃전까지의 옆 거리, 길이]
-const VO_OARS = Object.freeze([
-  Object.freeze([[-2, 18, 28]]), null,
-  Object.freeze([[-44, 30, 26], [-22, 32, 27], [0, 33, 27], [22, 33, 26], [42, 30, 24]]),
-  Object.freeze([[-54, 37, 26], [-32, 40, 28], [-10, 40, 28], [12, 40, 28], [34, 38, 27], [54, 33, 24]]),
-]);
-
-// 노를 젓는다. push = 힘차게 젓는 만큼
-function voOars(ctx, stage, x, y, turn, push, clock) {
-  const list = VO_OARS[stage];
-  if (!list) return;
-  ctx.lineCap = 'round';
-  for (const side of [-1, 1]) for (let i = 0; i < list.length; i++) {
-    const [f, s, len] = list[i];
-    const beat = clock * (2.6 + push * 1.6) + i * 0.32;
-    const swing = Math.sin(beat);
-    const lift = Math.cos(beat) > 0 ? 5 : -1;
-    const a = vmPoint(turn, side * (s - 5), f, 10);
-    const b = vmPoint(turn, side * (s + len), f + swing * 15 - 4, lift);
-    for (const [w, color] of [[4.6, PEN_INK], [2.4, '#b57a45']]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(x + a[0], y + a[1]);
-      ctx.lineTo(x + b[0], y + b[1]);
-      ctx.stroke();
+function smShark(g, f = 0, pose = 0) {
+  const P = SM_SHARK[pose];
+  const ph = sxPhase(f);
+  const sway = t => Math.sin(ph - t * 2.6) * (pose ? 4.6 : 7) * t ** 1.5; // t 0 코 ~ 1 꼬리
+  const wide = t => (t < 0.32 ? 13.4 * Math.sin(Math.min(1, t / 0.32) * Math.PI * 0.5) ** 0.72 : smMix(13.4, 2.4, ((t - 0.32) / 0.68) ** 0.92));
+  const at = t => [sway(t), -42 + t * 74];
+  const n = 12;
+  const side = s => Array.from({ length: n }, (_, i) => { const t = i / (n - 1); const [x, y] = at(t); return [x + s * wide(t), y]; });
+  penFigure(g, () => {
+    // 꼬리지느러미 · 가슴지느러미
+    const [tx, ty] = at(1);
+    const bend = Math.cos(ph - 2.6) * (pose ? 0.2 : 0.34);
+    g.save();
+    g.translate(tx, ty - 3);
+    g.rotate(bend);
+    penPart(g, P.fin, p => { p.moveTo(-3, -4); p.quadraticCurveTo(-7, 8, -19, 19); p.quadraticCurveTo(-7, 15, 0, 9); p.quadraticCurveTo(7, 15, 19, 19); p.quadraticCurveTo(7, 8, 3, -4); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.6, sy: 2, lx: 1, ly: 1.4 });
+    g.restore();
+    for (const s of SX_SIDES) {
+      const [x, y] = at(0.36);
+      const flap = Math.sin(ph + (s > 0 ? 0 : 0.6)) * 1.8;
+      penPart(g, P.fin, p => { p.moveTo(x + s * 9, y - 6); p.quadraticCurveTo(x + s * 21, y - 2, x + s * (32 + flap), y + 17); p.quadraticCurveTo(x + s * 19, y + 11, x + s * 8, y + 10); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.6, sy: 2.4, lx: 1, ly: 1.6 });
+      const [x2, y2] = at(0.7);
+      penPart(g, P.fin, p => { p.moveTo(x2 + s * 4, y2 - 3); p.lineTo(x2 + s * 14, y2 + 9); p.lineTo(x2 + s * 3, y2 + 6); p.closePath(); }, { shade: P.shade });
     }
-    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    ctx.fillStyle = PEN_INK;
-    ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 7.4, 4.2, ang, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#d9a062';
-    ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1], 5.6, 2.6, ang, 0, TAU); ctx.fill();
-    if (lift < 0) {
-      ctx.globalAlpha = 0.7;
-      ctx.strokeStyle = '#f2fdfd';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(x + b[0], y + b[1] + 2, 9, 4, 0, 0, TAU); ctx.stroke();
+    penPart(g, P.body, p => penCurve(p, [[0, -44], ...side(1).slice(1), ...side(-1).slice(1).reverse()]), {
+      shade: P.shade, light: P.light, sx: 4, sy: 1.6, lx: 2.4, ly: 1.4, line: 1,
+      inside: c => {
+        c.strokeStyle = 'rgba(24,30,58,0.7)';
+        c.lineWidth = 1.3;
+        for (let i = 0; i < 3; i++) for (const s of SX_SIDES) { const [x, y] = at(0.3 + i * 0.045); c.beginPath(); c.moveTo(x + s * 6.4, y); c.quadraticCurveTo(x + s * 9.4, y + 2, x + s * 11.6, y + 0.4); c.stroke(); }
+        c.fillStyle = P.belly; // 옆구리로 비치는 흰 배
+        c.globalAlpha = 0.55;
+        c.beginPath(); c.ellipse(-9, -10, 2.4, 13, 0.12, 0, TAU); c.fill();
+        c.globalAlpha = 1;
+      },
+    });
+    // 등지느러미
+    const [dx, dy] = at(0.5);
+    penPart(g, P.fin, p => { p.moveTo(dx - 2.6, dy + 10); p.quadraticCurveTo(dx - 3.4, dy - 8, dx + 5, dy - 13); p.quadraticCurveTo(dx + 4, dy, dx + 3.4, dy + 10); p.closePath(); }, { shade: P.shade, light: P.light, sx: 1.6, sy: 0.4, lx: 1, ly: 1 });
+    if (pose) { // 벌린 입
+      penFill(g, '#6a1430', p => { p.moveTo(-8, -37); p.quadraticCurveTo(0, -49, 8, -37); p.quadraticCurveTo(0, -33, -8, -37); });
+      for (let i = 0; i < 5; i++) penSpike(g, -6 + i * 3, -38.6 - (i === 2 ? 3 : i % 4 ? 2 : 0), Math.PI / 2, 4.2, 1.2, 0, ['#c8ccd8', '#ffffff', '#ffffff'], { line: 0.4 });
+    }
+    for (const s of SX_SIDES) { penBlob(g, PEN_INK, s * 7.4 + sway(0.14), -29, 2.9, 3.3, 0, { line: 0.4 }); penDot(g, P.eye, s * 7.6 + sway(0.14), -29.4, 1.8, 2.2); }
+  }, 2.1, 1, P.halo);
+}
+
+// ───────────── 바다뱀 ───────────── 검고 흰 띠. pose 1 = 등딱지를 문 모습(입을 벌리지 않고 몸이 조인다)
+const SM_EEL = Object.freeze({ body: '#efe2b4', shade: '#a88a6a', light: '#fffbe2', band: '#3b2c58', head: '#4a3870', headShade: '#251a44', headLight: '#9c86d8', halo: '#8a70c8' });
+function smEel(g, f = 0, pose = 0) {
+  const P = SM_EEL;
+  const ph = sxPhase(f);
+  const long = 104;
+  const at = t => [Math.sin(ph - t * 6.4) * (pose ? 5 : 3 + 12 * Math.min(1, t * 1.5)) * (t < 0.06 ? 0.4 : 1), -40 + t * long * (pose ? 0.84 : 1)];
+  const wide = t => (t < 0.8 ? 7.4 - t * 2.4 : smMix(5.5, 0.8, ((t - 0.8) / 0.2) ** 1.3));
+  const n = 24;
+  const rim = s => Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1);
+    const [x, y] = at(t);
+    const [x1, y1] = at(Math.min(1, t + 0.01));
+    const d = Math.hypot(x1 - x, y1 - y) || 1;
+    return [x + s * wide(t) * ((y1 - y) / d || 1), y - s * wide(t) * ((x1 - x) / d)];
+  });
+  const body = p => penCurve(p, [...rim(1), ...rim(-1).reverse()]);
+  penFigure(g, () => {
+    penPart(g, P.body, body, {
+      shade: P.shade, light: P.light, sx: 2.4, sy: 1.4, lx: 1.4, ly: 0.8, line: 1,
+      inside: c => {
+        c.strokeStyle = P.band;
+        c.lineWidth = 6.4;
+        c.lineCap = 'butt';
+        for (let i = 0; i < 9; i++) {
+          const t = 0.14 + i * 0.095;
+          const [x, y] = at(t);
+          const [x1, y1] = at(t + 0.01);
+          const d = Math.hypot(x1 - x, y1 - y) || 1;
+          c.beginPath(); c.moveTo(x - ((y1 - y) / d) * 12, y + ((x1 - x) / d) * 12); c.lineTo(x + ((y1 - y) / d) * 12, y - ((x1 - x) / d) * 12); c.stroke();
+        }
+        c.lineCap = 'round';
+      },
+    });
+    // 납작한 꼬리지느러미
+    const [tx, ty] = at(0.97);
+    penPart(g, P.head, p => { p.moveTo(tx - 1.4, ty - 8); p.quadraticCurveTo(tx - 7, ty + 4, tx, ty + 11); p.quadraticCurveTo(tx + 7, ty + 4, tx + 1.4, ty - 8); p.closePath(); }, { shade: P.headShade, light: P.headLight });
+    // 머리: 세모꼴에 볼이 부풀었다
+    const [hx, hy] = at(0);
+    penPart(g, P.head, p => penCurve(p, [[hx, hy - 13], [hx + 6.6, hy - 6], [hx + 9.6, hy + 3], [hx + 5.4, hy + 10], [hx, hy + 11], [hx - 5.4, hy + 10], [hx - 9.6, hy + 3], [hx - 6.6, hy - 6]]), { shade: P.headShade, light: P.headLight, sx: 2.6, sy: 1.6, lx: 1.6, ly: 1.4, line: 1 });
+    for (const s of SX_SIDES) { // 독니와 눈
+      penSpike(g, hx + s * 3, hy - 10, -Math.PI / 2 + s * 0.24, 6.6, 1.3, 0, ['#c8ccd8', '#ffffff', '#ffffff'], { line: 0.5 });
+      penBlob(g, PEN_INK, hx + s * 5.6, hy - 1, 2.7, 3.3, s * 0.3, { line: 0.4 });
+      penDot(g, '#8dff6a', hx + s * 5.8, hy - 1.4, 1.7, 2.2, s * 0.3);
+    }
+  }, 2, 1, P.halo);
+}
+
+// ───────────── 불가사리 ───────────── 가운데가 원점, 위에서 본 몸(헤엄칠 때는 판에서 빙글빙글 돌린다)
+const SX_STAR = Object.freeze({ body: '#e8653f', shade: '#8c2238', light: '#ffc08a', dot: '#ffe6b0', dotDark: '#a83a34', mouth: '#4a0f24', halo: '#ff9a6a' });
+function smStar(g, f = 0, pose = 0) {
+  const P = SX_STAR;
+  const ph = sxPhase(f);
+  const pts = [];
+  const arms = [];
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + (i / 5) * TAU + Math.sin(ph + i * 1.7) * (pose ? 0.05 : 0.13);
+    const len = 21 + Math.sin(ph + i * 2.1) * (pose ? 0.8 : 1.8);
+    arms.push([a, len]);
+    pts.push([Math.cos(a - 0.24) * len * 0.84, Math.sin(a - 0.24) * len * 0.84], [Math.cos(a) * len, Math.sin(a) * len], [Math.cos(a + 0.24) * len * 0.84, Math.sin(a + 0.24) * len * 0.84]);
+    const mid = a + TAU / 10;
+    pts.push([Math.cos(mid) * 9.4, Math.sin(mid) * 9.4]);
+  }
+  penFigure(g, () => {
+    penPart(g, P.body, p => penCurve(p, pts), {
+      shade: P.shade, light: P.light, sx: 2.6, sy: 3, lx: 1.5, ly: 1.8, line: 1,
+      inside: c => {
+        for (const [a, len] of arms) for (const [k, r] of [[0.3, 1.7], [0.5, 1.8], [0.68, 1.5], [0.85, 1.1]]) {
+          const x = Math.cos(a) * len * k;
+          const y = Math.sin(a) * len * k;
+          c.fillStyle = P.dotDark; c.beginPath(); c.arc(x + 0.5, y + 0.7, r, 0, TAU); c.fill();
+          c.fillStyle = P.dot; c.beginPath(); c.arc(x, y, r * 0.9, 0, TAU); c.fill();
+        }
+      },
+    });
+    if (pose) { // 유리를 갉는 둥근 입
+      const gape = 5 + Math.sin(ph * 2) * 0.9;
+      penPart(g, P.mouth, p => p.ellipse(0, 0.6, gape, gape, 0, 0, TAU), { line: 0.9 });
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; penSpike(g, Math.cos(a) * gape, 0.6 + Math.sin(a) * gape, a + Math.PI, 3.2, 1.1, 0, SX_BONE, { line: 0.3 }); }
+    } else for (const s of SX_SIDES) { penBlob(g, PEN_INK, s * 3.4, -1.4, 2.3, 2.9, s * -0.2, { line: 0.3 }); penDot(g, '#fff2a0', s * 3.4, -1.8, 1.2, 1.6); }
+  }, 1.9, 1, P.halo);
+}
+
+// ───────────── 복어 ───────────── pose 0 = 헤엄(가시를 눕혔다) · 1 = 부풀어 터지기 직전
+const SM_PUFF = Object.freeze({ body: '#ffb23e', shade: '#c8602a', light: '#ffe79a', belly: '#fff3d4', spot: '#a8502c', fin: '#ff8a3a', finShade: '#b84a2a', halo: '#ffca70' });
+function smPuffer(g, f = 0, pose = 0) {
+  const P = SM_PUFF;
+  const ph = sxPhase(f);
+  const r = pose ? 21 + Math.sin(ph * 2) * 0.8 : 13.4;
+  const y0 = -r * 0.72;
+  penFigure(g, () => {
+    // 꼬리와 옆지느러미
+    const flap = Math.sin(ph * 2) * 0.3;
+    for (const s of SX_SIDES) {
+      g.save();
+      g.translate(s * r * 0.92, y0 + 1);
+      g.rotate(s * (0.2 + flap));
+      penPart(g, P.fin, p => { p.moveTo(-s * 3, -4); p.quadraticCurveTo(s * 8, -9, s * 12, -4); p.quadraticCurveTo(s * 9, 1, s * 11, 5); p.quadraticCurveTo(s * 5, 6, -s * 3, 4); p.closePath(); }, { shade: P.finShade, light: P.light });
+      g.restore();
+    }
+    const spikes = pose ? 20 : 13;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * TAU + 0.12;
+      penSpike(g, Math.cos(a) * r * 0.93, y0 + Math.sin(a) * r * 0.9, a, pose ? 10 : 5, pose ? 2.6 : 1.9, 0, SX_BONE, { line: 0.6 });
+    }
+    penBlob(g, P.body, 0, y0, r, r * 0.95, 0, {
+      shade: P.shade, light: P.light, sx: 3, sy: 4, lx: 2, ly: 2.6, line: 1,
+      inside: c => {
+        c.fillStyle = P.belly;
+        c.beginPath(); c.ellipse(0, y0 + r * 0.56, r * 0.8, r * 0.52, 0, 0, TAU); c.fill();
+        c.fillStyle = P.spot;
+        c.globalAlpha = 0.75;
+        for (const [x, y, q] of [[-0.55, -0.62, 0.15], [0.1, -0.78, 0.13], [0.6, -0.5, 0.15], [-0.2, -0.45, 0.09], [0.36, -0.68, 0.08]]) { c.beginPath(); c.ellipse(x * r, y0 + y * r, q * r, q * r * 0.8, 0, 0, TAU); c.fill(); }
+        c.globalAlpha = 1;
+      },
+    });
+    for (const s of SX_SIDES) {
+      penBlob(g, '#ffffff', s * r * 0.44, y0 - r * 0.14, r * 0.27, r * 0.29, 0, { line: 0.9, shade: '#c9d2e0', sx: 0.8, sy: 1 });
+      penDot(g, PEN_INK, s * r * (pose ? 0.42 : 0.4), y0 - r * 0.1, r * (pose ? 0.1 : 0.14));
+      if (pose) penLine(g, PEN_INK, 2, p => { p.moveTo(s * r * 0.16, y0 - r * 0.36); p.lineTo(s * r * 0.72, y0 - r * 0.52); });
+    }
+    penPart(g, '#8c2238', p => p.ellipse(0, y0 + r * 0.34, r * (pose ? 0.13 : 0.2), r * 0.13, 0, 0, TAU), { line: 1 });
+    if (pose) for (const s of SX_SIDES) penBlob(g, '#ff8a6a', s * r * 0.62, y0 + r * 0.24, r * 0.15, r * 0.1, 0, { line: 0 });
+  }, 1.9, 1, P.halo);
+}
+
+// ───────────── 소라게 ───────────── 집채만 한 소라를 이고 온다. pose 1 = 들이받으려고 집게를 치켜든다
+const SM_HERM = Object.freeze({ shell: '#d8c3a4', shellShade: '#84697a', shellLight: '#fff3d6', band: '#a8687a', leg: '#d07a4a', legDark: '#8a4236', legLight: '#ffc08a', claw: '#e2874c', clawShade: '#97463a', clawLight: '#ffd29a', weed: '#5f9a5a', halo: '#8f7a80' });
+function smClaw(g, s, open, P) {
+  g.save();
+  g.scale(s, s);
+  penPart(g, P.claw, p => { p.moveTo(-3, 3); p.quadraticCurveTo(1, 9.4, 11, 8); p.quadraticCurveTo(17.4, 6.6, 21.4, 1.8); p.quadraticCurveTo(15, 3.6, 11.4, 2.4); p.lineTo(9.6, 0.6); p.lineTo(4, -1); p.closePath(); }, { shade: P.clawShade, light: P.clawLight, sx: 1.4, sy: 1.8, lx: 0.8, ly: 1.1, line: 0.8 });
+  g.save();
+  g.translate(4, -2);
+  g.rotate(-open);
+  penPart(g, P.claw, p => { p.moveTo(-6, 3); p.quadraticCurveTo(-3.4, -8.4, 7, -7.6); p.quadraticCurveTo(15.4, -6.6, 18, 2.4); p.quadraticCurveTo(12.6, -0.8, 9, 0.2); p.lineTo(6.4, 2.2); p.lineTo(1, 4); p.closePath(); }, { shade: P.clawShade, light: P.clawLight, sx: 1.4, sy: 2, lx: 0.9, ly: 1.2, line: 0.8 });
+  g.restore();
+  g.restore();
+}
+function smHermit(g, f = 0, pose = 0) {
+  const P = SM_HERM;
+  const ph = sxPhase(f);
+  const up = pose === 1 ? -3 : -Math.abs(Math.sin(ph)) * 1.6;
+  const rock = pose === 1 ? -0.1 : Math.sin(ph) * 0.045;
+  g.translate(-7, 0);
+  penFigure(g, () => {
+    for (let i = 0; i < 3; i++) {
+      const sw = pose === 1 ? 0 : Math.sin(ph + i * 2.1 + 1.4) * 3;
+      const lift = pose === 1 ? 0 : Math.max(0, Math.cos(ph + i * 2.1 + 1.4)) * 3;
+      penLimb(g, P.legDark, 5, p => { p.moveTo(2 + i * 6, -16 + up); p.quadraticCurveTo(-8 + i * 14, -22 + up, -14 + i * 15 + sw, -2.4 - lift); }, { inner: 0.8 });
+    }
+    g.save();
+    g.translate(-4, -22 + up);
+    g.rotate(rock);
+    const ring = (x, y, rx, ry, rot, k) => penBlob(g, P.shell, x, y, rx, ry, rot, {
+      shade: P.shellShade, light: P.shellLight, sx: 4.4 * k, sy: 5.4 * k, lx: 1.8 * k, ly: 2.6 * k, line: 1,
+      inside: c => { c.strokeStyle = P.band; c.globalAlpha = 0.72; c.lineWidth = 3 * k; for (const q of [0.5, 0.86]) { c.beginPath(); c.ellipse(x + rx * 0.5, y + ry * 0.42, rx * q * 1.3, ry * q * 1.24, rot, Math.PI * 0.86, Math.PI * 1.72); c.stroke(); } c.globalAlpha = 1; },
+    });
+    penSpike(g, -26, -33, -2.36, 15, 5.4, 1.4, [P.shellShade, P.shell, P.shellLight], { line: 0.9 });
+    ring(-24, -29, 9.4, 8.4, 0.78, 0.6);
+    ring(-16, -21, 15, 13, 0.7, 0.8);
+    ring(-1.6, -8, 25, 21, 0.44, 1);
+    for (const [x, y, a, l] of [[-9.4, -27, -1.9, 11], [3, -27, -1.52, 12.4], [15.4, -21.6, -1.04, 11], [-24.4, -16, -2.9, 8.4], [-24, -3, 2.94, 8]]) penSpike(g, x, y, a, l, 3.6, 1, SX_BONE, { line: 0.7 });
+    for (const [x, y, r] of [[-11, -2, 3.4], [-5.6, 3.6, 2.6], [-15.6, 4.4, 2.4]]) { penBlob(g, '#c9c3c6', x, y, r, r * 0.86, 0, { shade: '#7f7788', sx: 0.9, sy: 1.2, line: 0.7 }); penDot(g, '#2c2134', x - 0.2, y - 0.4, r * 0.42, r * 0.34); }
+    penLimb(g, P.weed, 2.6, p => { p.moveTo(4, -26); p.quadraticCurveTo(-1, -19, 2.6, -12 + Math.sin(ph) * 1.4); p.moveTo(7.6, -25.4); p.quadraticCurveTo(5.4, -19, 8.8, -15 + Math.sin(ph + 1) * 1.4); }, { inner: 0.6, light: '#a5d68c' });
+    penPart(g, '#2c1628', p => { p.ellipse(15, 4.4, 13, 13.6, 0.36, 0, TAU); }, { line: 1.2 });
+    penLine(g, P.shellLight, 2, p => { p.ellipse(15, 4.4, 13.4, 14, 0.36, Math.PI * 0.9, Math.PI * 1.7); });
+    g.restore();
+    for (const [x, y] of [[16.4, -34.4], [26.8, -34.4]]) penLimb(g, P.leg, 4, p => { p.moveTo(smMix(18, x, 0.4), -20 + up); p.quadraticCurveTo(x - 1, -28 + up, x, y + up); }, { inner: 0.8, light: P.legLight });
+    penPart(g, P.leg, p => { p.moveTo(6, -24 + up); p.quadraticCurveTo(20, -30 + up, 30, -20 + up); p.quadraticCurveTo(30, -10 + up, 20, -8 + up); p.quadraticCurveTo(8, -9 + up, 6, -24 + up); p.closePath(); }, { shade: P.legDark, light: P.legLight, sx: 2.6, sy: 3.4, lx: 1.4, ly: 2, line: 1 });
+    for (const [x, y] of [[16.4, -34.4], [26.8, -34.4]]) { penBlob(g, '#2a1020', x, y + up, 4, 4, 0, { line: 0.8 }); penDot(g, '#ffd84a', x + 0.8, y + up - 0.4, 2, 2.2); }
+    penFill(g, '#42121c', p => { p.ellipse(24, -14 + up, 5, 3, 0.1, 0, TAU); });
+    for (const x of [21.4, 24.4, 27.2]) penSpike(g, x, -16 + up, Math.PI / 2 - 0.1, 5, 1.4, 0, SX_BONE, { line: 0.5 });
+    const an = Math.sin(ph) * 2.4;
+    penLimb(g, P.legDark, 1.6, p => { p.moveTo(28, -22 + up); p.quadraticCurveTo(40, -36 + an, 47, -31 + an); p.moveTo(28, -20 + up); p.quadraticCurveTo(42, -24 - an, 50, -17 - an); }, { inner: 0.4 });
+    for (let i = 0; i < 2; i++) {
+      const sw = pose === 1 ? 0 : Math.sin(ph + i * 2.4) * 3.6;
+      const lift = pose === 1 ? 0 : Math.max(0, Math.cos(ph + i * 2.4)) * 3.4;
+      penLimb(g, P.leg, 5.6, p => { p.moveTo(10 + i * 7, -14 + up); p.quadraticCurveTo(6 + i * 16, -20 + up, 3 + i * 17 + sw, -2 - lift); }, { inner: 0.9, light: P.legLight });
+    }
+    const [ex, ey, cx, cy, a, open] = pose === 1 ? [38, -30, 36, -48 + Math.sin(ph) * 0.8, -1.5, 0.5] : [35, -10 + up, 33, -13 + up + Math.sin(ph) * 1.2, 0.14, 0.24];
+    penLimb(g, P.leg, 7, p => { p.moveTo(23, -15 + up); p.quadraticCurveTo(ex + 4, ey + 3, cx, cy); }, { inner: 1, light: P.legLight });
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(a);
+    smClaw(g, 1.42, open, P);
+    g.restore();
+  }, 2.3, 1, P.halo);
+}
+
+// ───────────── 초롱아귀(우두머리) ───────────── 몸의 절반이 입이다. pose 1 = 입을 쩍 벌린다. 이마의 낚싯대와 가짜 등불은 판에서 그린다(smLure)
+const SM_ANGL = Object.freeze({ body: '#5b4480', shade: '#2a1a4a', light: '#a78ad8', belly: '#8f7a9c', bellyShade: '#4d3a68', fin: '#c2566a', finShade: '#6a2450', finLight: '#ffa08a', mouth: '#2a0820', gum: '#a8325a', wart: '#7d62a8', halo: '#8e6cd0' });
+const SM_ROD = Object.freeze([14, -66]); // 낚싯대가 솟는 이마
+function smAngler(g, f = 0, pose = 0) {
+  const P = SM_ANGL;
+  const ph = sxPhase(f);
+  const up = Math.sin(ph) * 1.4;
+  const gape = pose ? 23 : 8 + Math.sin(ph) * 1.4; // 턱이 벌어진 만큼
+  penFigure(g, () => {
+    // 꼬리
+    g.save();
+    g.translate(-40, -26 + up);
+    g.rotate(Math.sin(ph) * 0.24);
+    penPart(g, P.fin, p => { p.moveTo(6, -8); p.quadraticCurveTo(-14, -16, -27, -25); p.quadraticCurveTo(-21, -9, -28, 0); p.quadraticCurveTo(-20, 5, -24, 19); p.quadraticCurveTo(-10, 12, 6, 8); p.closePath(); }, { shade: P.finShade, light: P.finLight, inside: c => { c.strokeStyle = 'rgba(88,16,56,0.6)'; c.lineWidth = 1.4; for (const y of [-14, -4, 4, 11]) { c.beginPath(); c.moveTo(4, y * 0.3); c.lineTo(-23, y * 1.3); c.stroke(); } } });
+    g.restore();
+    // 등지느러미: 가시가 선 부채
+    penPart(g, P.fin, p => { p.moveTo(-34, -46 + up); p.quadraticCurveTo(-32, -72 + up, -23, -76 + up); p.lineTo(-19, -66 + up); p.lineTo(-10, -80 + up); p.lineTo(-6, -67 + up); p.lineTo(3, -76 + up); p.quadraticCurveTo(6, -62 + up, 4, -52 + up); p.closePath(); }, { shade: P.finShade, light: P.finLight });
+    // 몸
+    penPart(g, P.body, p => penCurve(p, [[-44, -26 + up], [-36, -50 + up], [-12, -64 + up], [16, -64 + up], [36, -50 + up], [44, -36 + up], [36, -24 + up], [22, -8 + up], [-6, 0 + up], [-30, -7 + up]]), {
+      shade: P.shade, light: P.light, sx: 5, sy: 6, lx: 2.6, ly: 3.4, line: 1.1,
+      inside: c => {
+        c.fillStyle = P.belly;
+        c.beginPath(); c.ellipse(-2, 2 + up, 34, 15, 0, 0, TAU); c.fill();
+        c.fillStyle = P.wart;
+        for (const [x, y, r] of [[-28, -40, 4], [-18, -52, 3], [-34, -26, 3], [-8, -56, 2.6], [-22, -30, 2.4], [2, -58, 2]]) { c.beginPath(); c.arc(x, y + up, r, 0, TAU); c.fill(); }
+      },
+    });
+    // 입: 위턱 아래로 까만 속, 아래턱이 앞으로 나온다
+    penPart(g, P.mouth, p => { p.moveTo(-12, -30 + up); p.quadraticCurveTo(14, -40 + up, 45, -34 + up); p.quadraticCurveTo(48, -30 + up + gape, 36, -24 + up + gape); p.quadraticCurveTo(8, -14 + up + gape * 0.9, -12, -30 + up); p.closePath(); }, { line: 1.2, inside: c => { c.fillStyle = P.gum; c.beginPath(); c.ellipse(10, -20 + up + gape * 0.7, 17, 6, -0.1, 0, TAU); c.fill(); } });
+    penPart(g, P.body, p => { p.moveTo(-14, -31 + up); p.quadraticCurveTo(-4, -15 + up + gape * 0.86, 18, -13 + up + gape); p.quadraticCurveTo(39, -14 + up + gape, 48, -30 + up + gape * 0.7); p.quadraticCurveTo(46, -10 + up + gape, 24, -3 + up + gape * 0.8); p.quadraticCurveTo(-8, 1 + up + gape * 0.4, -20, -20 + up); p.closePath(); }, { shade: P.shade, light: P.light, sx: 2, sy: 5, lx: 1.6, ly: 2, line: 1 });
+    for (let i = 0; i < 7; i++) { // 윗니
+      const t = i / 6;
+      const x = -4 + t * 45;
+      const y = -33.4 - Math.sin(t * 2.6) * 3.4 + up;
+      penSpike(g, x, y, Math.PI / 2 + (t - 0.5) * 0.2, i % 2 ? 16 : 11, 2.4, i % 2 ? 1.4 : 0.6, SX_BONE, { line: 0.7 });
+    }
+    for (let i = 0; i < 6; i++) { // 아랫니
+      const t = i / 5;
+      const x = 2 + t * 41;
+      const y = -14.6 + up + gape * (0.9 + t * 0.02) - Math.abs(t - 0.5) * 6 - t * t * 7;
+      penSpike(g, x, y, -Math.PI / 2 + 0.14, i % 2 ? 12 : 18, 2.6, -1, SX_BONE, { line: 0.7 });
+    }
+    // 가슴지느러미
+    g.save();
+    g.translate(-16, -12 + up);
+    g.rotate(0.3 + Math.sin(ph) * 0.3);
+    penPart(g, P.fin, p => { p.moveTo(4, -7); p.quadraticCurveTo(-12, -6, -24, 6); p.quadraticCurveTo(-16, 8, -15, 15); p.quadraticCurveTo(-6, 11, 0, 14); p.quadraticCurveTo(6, 6, 4, -7); p.closePath(); }, { shade: P.finShade, light: P.finLight });
+    g.restore();
+    // 눈: 작고 매섭다
+    penBlob(g, P.shade, 14, -48 + up, 9.4, 8.4, 0, { line: 0.6 });
+    penBlob(g, '#fff0a0', 15, -47 + up, 6.4, 6.2, 0, { line: 0.8, shade: '#d99a3a', sx: 1, sy: 1.4 });
+    penDot(g, PEN_INK, 17, -46.4 + up, 1.9, 4);
+    penPart(g, P.body, p => { p.moveTo(2, -54 + up); p.quadraticCurveTo(14, -61 + up, 27, -47 + up); p.quadraticCurveTo(14, -53 + up, 2, -54 + up); p.closePath(); }, { light: P.light, lx: 0.8, ly: 1.2 });
+    // 낚싯대가 솟는 혹
+    penBlob(g, P.body, SM_ROD[0], SM_ROD[1] + 2 + up, 5, 4.4, 0, { shade: P.shade, light: P.light });
+  }, 2.4, 1.2, P.halo);
+}
+// 가짜 등불: 사람이 켜 둔 종이 등처럼 생겼다. 가운데가 원점
+function smLure(g) {
+  penGlow(g, 0, 0, 30, '#ffb84a', 0.9);
+  penFigure(g, () => {
+    penBlob(g, '#ffcf6a', 0, 0, 8.4, 9.4, 0, { shade: '#e07a3a', light: '#fff6c8', sx: 1.8, sy: 2, lx: 1.4, ly: 1.8 });
+    penPart(g, '#7a3a4a', p => { p.rect(-4.6, -11.4, 9.2, 3.2); p.closePath(); }, { line: 0.7 });
+    penPart(g, '#7a3a4a', p => { p.rect(-3.8, 8, 7.6, 2.8); p.closePath(); }, { line: 0.7 });
+  }, 1.6);
+  penLine(g, 'rgba(168,72,40,0.6)', 0.9, p => { for (const x of [-4.4, 0, 4.4]) { p.moveTo(x * 0.7, -8.4); p.quadraticCurveTo(x * 1.5, 0, x * 0.7, 8.4); } });
+  penDot(g, '#ffffff', -2.2, -2.6, 2, 2.8);
+  for (const s of SX_SIDES) penLine(g, '#c2566a', 1.4, p => { p.moveTo(s * 1.6, 10.6); p.quadraticCurveTo(s * 3, 15, s * 1.2, 19); });
+}
+
+// ───────────── 함지박 ───────────── 물에 뜬 사람이 탄다. 뒤쪽 테 → 사람 → 앞쪽 몸통 순서로 그린다. k = 결의 무늬
+const SM_WOOD = Object.freeze({ body: '#a9693c', shade: '#6b3a26', light: '#dfa364', rim: '#c98a52', inside: '#4f2c20' });
+function smTubBack(g) {
+  const P = SM_WOOD;
+  penFigure(g, () => penPart(g, P.rim, p => p.ellipse(0, -9, 20, 9.4, 0, 0, TAU), { shade: P.shade, light: P.light }), 1.8);
+  penFill(g, P.inside, p => p.ellipse(0, -8.4, 16.6, 7, 0, 0, TAU));
+}
+function smTubFront(g, k = 0) {
+  const P = SM_WOOD;
+  penFigure(g, () => {
+    penPart(g, P.body, p => { p.moveTo(-20, -9); p.quadraticCurveTo(-18.4, 5, -9, 7.6); p.quadraticCurveTo(0, 9.6, 9, 7.6); p.quadraticCurveTo(18.4, 5, 20, -9); p.quadraticCurveTo(10, 0.6, 0, 0.6); p.quadraticCurveTo(-10, 0.6, -20, -9); p.closePath(); }, {
+      shade: P.shade, light: P.light, sx: 4, sy: 2.4, lx: 1.4, ly: 1.4, line: 1,
+      inside: c => { c.strokeStyle = 'rgba(78,38,22,0.55)'; c.lineWidth = 1.2; for (const x of [-11, -4 + k, 5 - k, 12]) { c.beginPath(); c.moveTo(x, -4); c.quadraticCurveTo(x * 0.96, 3, x * 0.8, 9); c.stroke(); } },
+    });
+  }, 1.8);
+  penLine(g, P.light, 1.4, p => { p.moveTo(-18.4, -6.6); p.quadraticCurveTo(-9, 1.8, 0, 1.8); p.quadraticCurveTo(9, 1.8, 18.4, -6.6); });
+  // 두 귀(손잡이)
+  for (const s of SX_SIDES) penFigure(g, () => penLimb(g, P.rim, 3, p => { p.moveTo(s * 18.4, -6); p.quadraticCurveTo(s * 25, -5, s * 20, -0.4); }, { inner: 0.7, light: P.light }), 1.3);
+}
+// 함지박에 꽂은 작은 등불: 멀리서도 사람인 줄 안다
+function smTubLamp(g) {
+  penFigure(g, () => penLimb(g, '#7a4a2c', 1.8, p => { p.moveTo(0, 0); p.lineTo(0, -21); p.lineTo(6, -23); }, { inner: 0.4 }), 1.2);
+  penGlow(g, 7, -16, 16, '#ffcf6a', 0.95);
+  penFigure(g, () => penBlob(g, '#ffd97a', 7, -16.4, 3.6, 4.4, 0, { light: '#fffbe0', shade: '#e08a3a' }), 1.2);
+  penOnly(() => penDot(g, '#ffffff', 6.2, -17.4, 1));
+}
+
+// ───────────── 뒤집힌 배 ───────────── 바닥을 드러내고 떠 있는 나무배. 둘레에 사람들이 함지박을 대고 매달린다
+function smHull(g) {
+  const P = Object.freeze({ body: '#7d5038', shade: '#46281f', light: '#b98356', keel: '#5a3426' });
+  const hull = p => { p.moveTo(-58, -4); p.quadraticCurveTo(-56, -22, -34, -28); p.quadraticCurveTo(4, -36, 38, -25); p.quadraticCurveTo(57, -17, 64, -1); p.quadraticCurveTo(52, 13, 28, 18); p.quadraticCurveTo(-6, 24, -40, 17); p.quadraticCurveTo(-57, 11, -58, -4); p.closePath(); };
+  penFigure(g, () => {
+    penPart(g, P.body, hull, {
+      shade: P.shade, light: P.light, sx: 3, sy: 9, lx: 2, ly: 3, line: 1.2,
+      inside: c => {
+        c.lineCap = 'round';
+        // 널의 이음: 바닥을 따라 휘어 뱃머리로 모인다
+        for (const [k, w] of [[-0.62, 1.4], [-0.3, 1.5], [0.32, 1.7], [0.66, 1.7]]) {
+          c.strokeStyle = 'rgba(48,22,16,0.62)';
+          c.lineWidth = w;
+          c.beginPath(); c.moveTo(-58, -4 + k * 18); c.quadraticCurveTo(0, -5 + k * 34, 62, -2 + k * 3); c.stroke();
+        }
+        c.strokeStyle = 'rgba(48,22,16,0.5)';
+        c.lineWidth = 1.2;
+        for (const [x, y] of [[-30, -20], [8, -23], [34, -12], [-12, -9], [20, 3], [-38, 4], [-4, 12]]) { c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 1.4, y + 4); c.stroke(); }
+        // 이끼와 물때
+        c.fillStyle = 'rgba(70,130,98,0.55)';
+        for (const [x, y, rx, ry] of [[-42, 9, 14, 6], [-10, 17, 17, 5], [34, 12, 15, 5], [46, -14, 9, 4]]) { c.beginPath(); c.ellipse(x, y, rx, ry, 0.1, 0, TAU); c.fill(); }
+      },
+    });
+    // 용골: 등뼈처럼 솟은 줄
+    penLimb(g, P.keel, 5, p => { p.moveTo(-55, -7); p.quadraticCurveTo(2, -13, 61, -3); }, { inner: 1, light: P.light });
+    // 뚫린 구멍
+    penFill(g, '#1d0f14', p => { p.moveTo(-28, -22); p.lineTo(-19, -26); p.lineTo(-13, -20); p.lineTo(-4, -22); p.lineTo(-7, -14); p.lineTo(-17, -11); p.lineTo(-22, -15); p.lineTo(-31, -14); p.closePath(); });
+    // 부러진 키
+    penPart(g, P.body, p => { p.moveTo(-54, -9); p.lineTo(-68, -15); p.lineTo(-70, -2); p.lineTo(-56, 1); p.closePath(); }, { shade: P.shade, light: P.light });
+  }, 2.6, 1.2, '#9a7a5a');
+  // 따개비
+  for (const [x, y, r] of [[14, 11, 2.6], [20, 13.4, 2], [9, 14.4, 1.8], [-46, -9, 2.2], [40, -19, 1.9]]) { penBlob(g, '#d9d2c2', x, y, r, r * 0.86, 0, { line: 0.7, shade: '#8f877c' }); penDot(g, '#4a3a3a', x, y - 0.3, r * 0.34); }
+}
+
+// ───────────── 난파선 조각 ───────────── 무쇠집게가 등에 진 배: 들린 뱃머리와 드러난 갈비뼈, 부러진 돛대에 걸린 찢긴 돛. 밑동 가운데가 (0, 0)
+function smWreck(g) {
+  const P = Object.freeze({ body: '#74513c', shade: '#38241e', light: '#b48a5e', rib: '#8c6a4c', pale: '#e0c094', sail: '#9d9484', sailLo: '#5b5349', sailHi: '#d2cab6' });
+  const hull = p => {
+    p.moveTo(-126, -108); p.quadraticCurveTo(-104, -34, -46, 4); p.quadraticCurveTo(14, 34, 74, 20);
+    p.lineTo(62, 4); p.lineTo(86, -6); p.lineTo(68, -22); p.lineTo(96, -38); p.lineTo(80, -50);
+    p.quadraticCurveTo(4, -44, -66, -92); p.quadraticCurveTo(-98, -112, -126, -108); p.closePath();
+  };
+  penFigure(g, () => {
+    // 돛대 · 활대 · 찢긴 돛
+    penLimb(g, P.rib, 14, p => { p.moveTo(-14, -30); p.lineTo(20, -226); }, { inner: 1.4, light: P.light, cap: 'butt' });
+    penPart(g, P.pale, p => { p.moveTo(12, -222); p.lineTo(15, -246); p.lineTo(20, -231); p.lineTo(25, -252); p.lineTo(28, -224); p.closePath(); }, { shade: P.rib, sx: 3, sy: 0 });
+    penPart(g, P.sail, p => {
+      p.moveTo(-74, -166); p.quadraticCurveTo(10, -176, 104, -200); p.quadraticCurveTo(98, -168, 108, -128);
+      p.lineTo(92, -140); p.lineTo(84, -104); p.lineTo(66, -132); p.lineTo(50, -92); p.lineTo(30, -122); p.lineTo(16, -106); p.lineTo(-2, -138); p.lineTo(-20, -98); p.lineTo(-36, -128); p.lineTo(-62, -112); p.quadraticCurveTo(-60, -140, -74, -166); p.closePath();
+    }, {
+      shade: P.sailLo, light: P.sailHi, sx: 6, sy: 9, lx: 2, ly: 4, line: 1.4,
+      inside: c => {
+        c.strokeStyle = 'rgba(62,54,48,0.5)';
+        c.lineWidth = 2;
+        for (const x of [-46, -14, 40, 74]) { c.beginPath(); c.moveTo(x, -190); c.quadraticCurveTo(x + 5, -150, x - 2, -100); c.stroke(); }
+        c.fillStyle = 'rgba(38,30,34,0.62)'; // 뚫린 구멍
+        c.beginPath(); c.ellipse(-34, -146, 9, 6, 0.4, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(62, -164, 12, 7, -0.3, 0, TAU); c.fill();
+      },
+    });
+    penLimb(g, P.rib, 9, p => { p.moveTo(-86, -163); p.lineTo(116, -203); }, { inner: 1.3, light: P.light });
+    // 드러난 갈비뼈: 부러진 오른쪽
+    for (const [x0, y0, cx, cy, x1, y1, w] of [[52, 6, 118, -4, 128, -66, 9], [44, -4, 104, -26, 104, -92, 8.4], [30, -14, 74, -40, 72, -98, 7.6]]) penLimb(g, P.rib, w, p => { p.moveTo(x0, y0); p.quadraticCurveTo(cx, cy, x1, y1); }, { inner: 1.3, light: P.light });
+    // 뱃머리
+    penPart(g, P.body, hull, {
+      shade: P.shade, light: P.light, sx: 5, sy: 16, lx: 3, ly: 5, line: 1.5,
+      inside: c => {
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(44,24,20,0.66)';
+        c.lineWidth = 2.4;
+        for (const k of [0.24, 0.48, 0.74]) { c.beginPath(); c.moveTo(-124, -106 + k * 8); c.quadraticCurveTo(-60 + k * 14, -70 + k * 96, 92, -46 + k * 70); c.stroke(); }
+        c.lineWidth = 1.7;
+        for (const [x, y] of [[-78, -72], [-44, -52], [-6, -40], [36, -32], [-60, -44], [-20, -18], [24, -8], [52, -22], [-32, -8], [10, 14]]) { c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 3, y + 6); c.stroke(); }
+        c.fillStyle = 'rgba(74,132,100,0.55)';
+        for (const [x, y, rx, ry] of [[-48, 2, 26, 8], [16, 24, 34, 9], [-84, -48, 16, 8]]) { c.beginPath(); c.ellipse(x, y, rx, ry, 0.35, 0, TAU); c.fill(); }
+      },
+    });
+    // 뱃전: 밝은 테
+    penLimb(g, P.light, 6, p => { p.moveTo(-128, -110); p.quadraticCurveTo(-96, -114, -64, -94); p.quadraticCurveTo(4, -46, 80, -52); }, { inner: 1.2, light: P.pale });
+    penFill(g, '#1c0f15', p => { p.moveTo(-30, -36); p.lineTo(-16, -40); p.lineTo(-8, -30); p.lineTo(6, -32); p.lineTo(0, -18); p.lineTo(-14, -14); p.lineTo(-22, -20); p.lineTo(-36, -20); p.closePath(); });
+  }, 3.4, 1.4, '#a5876a');
+  // 늘어진 밧줄과 물풀
+  penLine(g, '#3a2a26', 3, p => { p.moveTo(18, -214); p.quadraticCurveTo(-64, -150, -118, -110); p.moveTo(100, -198); p.quadraticCurveTo(116, -150, 104, -92); });
+  for (const [x, y, l] of [[-70, -164, 30], [-92, -78, 34], [44, 18, 24], [-18, 20, 26]]) penLimb(g, '#3f7a5a', 4, p => { p.moveTo(x, y); p.quadraticCurveTo(x + 7, y + l * 0.5, x - 3, y + l); }, { inner: 1, light: '#74b088' });
+  for (const [x, y, r] of [[-26, 10, 4.6], [-16, 15, 3.6], [32, 22, 4.2], [42, 18, 3], [-98, -84, 3.8]]) { penBlob(g, '#d9d2c2', x, y, r, r * 0.86, 0, { line: 0.9, shade: '#8f877c' }); penDot(g, '#4a3a3a', x, y - 0.4, r * 0.34); }
+}
+
+// ── src/render/voyageBits.js ──
+// v0.35 바다의 작은 그림들: 거품 · 포탄 · 먹물 · 물기둥 · 널조각 · 떠다니는 것 · 안개 · 비 · 갈림길 팻말.
+// 모두 처음 쓸 때 한 번 굽고 판에서는 붙이기만 한다. 색의 약속: 내 것은 검은 쇠와 주황 불꽃, 적의 것은 붉게 달군 쇠.
+
+
+
+const vqStore = new Map();
+const vqRand = (i, k) => { const v = Math.sin(i * 73.3 + k * 129.7) * 23417.1; return v - Math.floor(v); };
+// 이름 · 크기(판 단위) · 배율로 한 장. 가운데가 (0, 0)
+function vqBake(key, w, h, k, draw) {
+  let canvas = vqStore.get(key);
+  if (canvas) return canvas;
+  canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * k);
+  canvas.height = Math.ceil(h * k);
+  const g = canvas.getContext('2d');
+  g.setTransform(k, 0, 0, k, canvas.width / 2, canvas.height / 2);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  draw(g);
+  vqStore.set(key, canvas);
+  return canvas;
+}
+const vqDisc = (g, x, y, r, stops) => {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  for (const [at, color] of stops) grad.addColorStop(at, color);
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+};
+
+// ── 물 ──
+function vqFoam(i) {
+  return vqBake(`foam${i % 4}`, 64, 52, 2, g => {
+    const s = (i % 4) * 40;
+    const blobs = [];
+    for (let n = 0; n < 10; n++) {
+      const a = (n / 10) * TAU + vqRand(n, s + 1) * 0.9;
+      const d = n < 3 ? 5 * vqRand(n, s + 2) : 9 + vqRand(n, s + 2) * 8;
+      blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.74, 5 + vqRand(n, s + 3) * 5.4]);
+    }
+    // 뭉게뭉게한 거품: 아래쪽에 푸른 그늘, 위는 희게
+    for (const [dy, grow, color] of [[2.6, 1.4, 'rgba(96,160,186,0.6)'], [0, 0, '#f1fcfc']]) {
+      g.fillStyle = color;
+      g.beginPath();
+      for (const [x, y, r] of blobs) { g.moveTo(x + r + grow, y + dy); g.ellipse(x, y + dy, r + grow, (r + grow) * 0.76, 0, 0, TAU); }
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(134,190,210,0.75)';
+    g.lineWidth = 1.3;
+    for (let n = 0; n < 5; n++) {
+      const [x, y, r] = blobs[n * 2 % blobs.length];
+      g.beginPath();
+      g.ellipse(x, y, r * 0.66, r * 0.5, 0, 0.5, 2.5);
+      g.stroke();
+    }
+    // 떨어져 나온 방울
+    g.fillStyle = '#f1fcfc';
+    for (let n = 0; n < 7; n++) {
+      const a = vqRand(n, s + 11) * TAU;
+      const d = 23 + vqRand(n, s + 12) * 6;
+      const r = 1 + vqRand(n, s + 13) * 1.7;
+      g.beginPath();
+      g.ellipse(Math.cos(a) * d, Math.sin(a) * d * 0.74, r, r * 0.8, 0, 0, TAU);
+      g.fill();
+    }
+  });
+}
+// 벌어지는 물마루 한 가닥(가로로 길다. 위쪽이 솟은 등)
+// 배가 지나간 자리의 성긴 거품(5장): 구름처럼 뭉치지 않고 레이스처럼 비친다
+function vqLace(i) {
+  const n = ((i % 5) + 5) % 5;
+  return vqBake(`lace${n}`, 64, 48, 2, g => {
+    g.scale(1, 0.75);
+    for (let j = 0; j < 26; j++) {
+      const a = vqRand(j, n) * TAU;
+      const d = 29 * Math.sqrt(vqRand(j, n + 9));
+      const r = (1 + vqRand(j, n + 21) * 3.4) * (1.15 - d / 42);
+      g.globalAlpha = 0.5 + 0.5 * (1 - d / 30);
+      g.fillStyle = j % 3 ? '#f4fdfd' : '#c9ebf0';
+      g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 1.25, r, a, 0, TAU); g.fill();
+    }
+    g.strokeStyle = '#eefafb';
+    for (let j = 0; j < 6; j++) {
+      const a = vqRand(j, n + 40) * TAU;
+      const d = 8 + vqRand(j, n + 50) * 17;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(Math.cos(a) * d * 0.7, Math.sin(a) * d * 0.7, 5 + vqRand(j, n + 60) * 5, 3.4 + vqRand(j, n + 70) * 3, a, 0.4, 0.4 + 3.6 + vqRand(j, n) * 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  });
+}
+// 물보라(8장): 휘어진 물줄기 여럿이 부챗살로 솟아 바깥으로 넘어가고, 끝에서 방울이 떨어져 나간다. 발치가 (0, 26)
+// 곧고 뾰족한 물왕관은 얼음 조각으로 보였다(빙결 무기 곁에서 더 그랬다). 끝이 둥글게 휘어 넘어가야 물이다
+const VQ_SPLASH = 8;
+// [수직에서 기운 각, 길이] — 뒤쪽 일곱은 높고 앞쪽 다섯은 낮다
+const VQ_JETS = Object.freeze({ back: [[-1.28, 30], [-0.9, 43], [-0.5, 56], [0.02, 58], [0.46, 52], [0.92, 42], [1.27, 31]], front: [[-1.12, 23], [-0.56, 31], [0.1, 26], [0.62, 33], [1.16, 22]] });
+function vqSplash(f, tint = '#8cc6da') {
+  const i = clamp(f, 0, VQ_SPLASH - 1);
+  return vqBake(`splash${i}${tint}`, 96, 120, 2, g => {
+    const k = (i + 0.5) / VQ_SPLASH;
+    const fade = clamp((1 - k) * 2.6, 0, 1);
+    const flat = 0.44;
+    const R = 9 + 17 * k ** 0.7;
+    const up = Math.sin(Math.min(1, k * 1.02 + 0.13) * Math.PI) ** 0.75;
+    g.translate(0, 26);
+    g.lineJoin = 'round';
+    // 발치에서 번지는 물결 고리
+    g.strokeStyle = '#ffffff';
+    for (const [r, w, al] of [[R + 9, 3, 0.8], [R + 11 + 13 * k, 1.6, 0.5]]) {
+      g.globalAlpha = al * fade;
+      g.lineWidth = w * (1 - k * 0.6);
+      g.beginPath(); g.ellipse(0, 1, r, r * flat, 0, 0, TAU); g.stroke();
+    }
+    // 물줄기 하나: 발치에서 곧게 솟다가 끝이 바깥으로 넘어간다
+    const jet = ([lean, long], foot, grow) => {
+      const out = Math.sin(lean);
+      const h = long * up * Math.cos(lean * 0.62);
+      const bx = out * R * 0.92;
+      const by = foot * R * flat * Math.cos(lean);
+      const cx = bx + out * 5;
+      const cy = by - h * 0.92;
+      const tx = bx + out * (9 + long * 0.34 * (0.4 + k));
+      const ty = Math.min(by - 3, by - h + Math.abs(out) * (5 + 22 * k * k) + 3 * k);
+      const w = (6.8 * (1 - 0.6 * k) + 1.2) * (long > 40 ? 1.12 : 1) + grow;
+      const tip = 2.8 * (1 - 0.4 * k) + grow;
+      const d = Math.hypot(tx - cx, ty - cy) || 1;
+      const nx = (-(ty - cy) / d) * tip;
+      const ny = ((tx - cx) / d) * tip;
+      g.beginPath();
+      g.moveTo(bx - w, by + 2 + grow);
+      g.quadraticCurveTo(cx - w * 0.72, cy + 4, tx - nx, ty - ny);
+      g.lineTo(tx + nx, ty + ny);
+      g.quadraticCurveTo(cx + w * 0.72, cy + 4, bx + w, by + 2 + grow);
+      g.closePath();
+      g.fill();
+      g.beginPath(); g.arc(tx, ty, tip, 0, TAU); g.fill();
+      return [tx, ty, out];
+    };
+    const row = (list, foot, fill) => {
+      g.fillStyle = tint;
+      for (const item of list) jet(item, foot, 1.7);
+      g.fillStyle = fill;
+      return list.map(item => jet(item, foot, 0));
+    };
+    if (up > 0.12) {
+      const far = g.createLinearGradient(0, -58, 0, 6);
+      far.addColorStop(0, '#ffffff');
+      far.addColorStop(1, '#a9d8e6');
+      const near = g.createLinearGradient(0, -34, 0, 14);
+      near.addColorStop(0, '#ffffff');
+      near.addColorStop(1, '#d6eff5');
+      g.globalAlpha = fade * 0.94;
+      const tips = row(VQ_JETS.back, -1, far);
+      g.globalAlpha = fade;
+      tips.push(...row(VQ_JETS.front, 1, near));
+      // 끝에서 떨어져 나가는 방울
+      tips.forEach(([x, y, out], j) => {
+        const gap = 4 + 11 * k + vqRand(j, 41) * 4;
+        const r = (1.6 + vqRand(j, 42) * 1.6) * (1 - 0.3 * k);
+        const dx = clamp(x + out * gap, -44, 44);
+        const dy = y - gap * (0.9 - Math.abs(out) * 0.5) + 16 * k * k;
+        g.fillStyle = tint;
+        g.beginPath(); g.arc(dx + 0.5, dy + 0.7, r + 0.9, 0, TAU); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(dx, dy, r, 0, TAU); g.fill();
+      });
+      // 발치에서 부글거리는 거품
+      g.fillStyle = '#ffffff';
+      for (let j = 0; j < 11; j++) {
+        const a = (j / 11) * TAU + 0.2;
+        const r = 3.2 + vqRand(j, 83) * 3.1;
+        g.beginPath(); g.ellipse(Math.cos(a) * (R + 3), Math.sin(a) * (R + 3) * flat + 2, r * 1.3, r * 0.86, 0, 0, TAU); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+  });
+}
+// 작은 것이 물에 떨어진 자리: 동그란 물결만 번진다(6장)
+const VQ_RIPPLE = 6;
+function vqRipple(f) {
+  const i = clamp(f, 0, VQ_RIPPLE - 1);
+  return vqBake(`ripple${i}`, 56, 36, 2, g => {
+    const k = (i + 0.5) / VQ_RIPPLE;
+    g.strokeStyle = '#f2fdfd';
+    for (const [r, w, a] of [[1, 2.2, 0.85], [0.55, 1.5, 0.6]]) {
+      g.globalAlpha = a * (1 - k);
+      g.lineWidth = w;
+      g.beginPath(); g.ellipse(0, 0, 5 + 19 * k * r, (5 + 19 * k * r) * 0.5, 0, 0, TAU); g.stroke();
+    }
+    if (i < 3) { g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; for (const [x, y] of [[-6, -5], [5, -7], [1, -10]]) { g.beginPath(); g.arc(x * (1 + k), y * (1 + k), 1.5, 0, TAU); g.fill(); } }
+    g.globalAlpha = 1;
+  });
+}
+
+// ── 날아가는 것 ──
+// 거북의 포탄과 폭탄: 검은 쇠공
+function vqMyBall() {
+  return vqBake('ball', 28, 28, 3, g => {
+    vqDisc(g, 0, 0, 13, [[0, 'rgba(255,170,60,0.75)'], [0.7, 'rgba(255,140,40,0.35)'], [1, 'rgba(255,120,30,0)']]);
+    g.fillStyle = PEN_INK;
+    g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fill();
+    vqDisc(g, 0, 0, 7.6, [[0, '#6b6474'], [0.55, '#3a3444'], [1, '#231d2c']]);
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.beginPath(); g.ellipse(-2.8, -3.2, 2.3, 1.5, -0.7, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,190,90,0.9)';
+    g.lineWidth = 1.3;
+    g.beginPath(); g.arc(0, 0, 7.2, 0.3, 1.9); g.stroke();
+  });
+}
+// 적의 포탄: 붉게 달군 쇠공. 어느 물빛 위에서도 또렷하게 먹선 → 붉은 테 → 흰 심지
+function vqHotBall() {
+  return vqBake('hot', 40, 40, 3, g => {
+    vqDisc(g, 0, 0, 19, [[0, 'rgba(255,60,40,0.8)'], [0.55, 'rgba(255,40,40,0.36)'], [1, 'rgba(255,30,40,0)']]);
+    g.fillStyle = '#2a0410';
+    g.beginPath(); g.arc(0, 0, 10.2, 0, TAU); g.fill();
+    g.fillStyle = '#ff2f34';
+    g.beginPath(); g.arc(0, 0, 8.6, 0, TAU); g.fill();
+    vqDisc(g, -0.6, -0.8, 6.6, [[0, '#fffbe8'], [0.45, '#ffd98a'], [1, '#ff6a3c']]);
+  });
+}
+// 문어의 먹물 덩이(오른쪽으로 날아간다). hot = 나를 겨눈 것: 다른 적의 탄처럼 붉은 테를 두른다
+function vqInk(hot = false) {
+  return vqBake(`ink${hot ? 1 : 0}`, 78, 48, 2.4, g => {
+    g.translate(13, 0);
+    if (hot) vqDisc(g, 0, 0, 24, [[0, 'rgba(255,50,60,0.85)'], [0.6, 'rgba(255,40,60,0.36)'], [1, 'rgba(255,30,60,0)']]);
+    else vqDisc(g, 0, 0, 22, [[0, 'rgba(190,130,255,0.7)'], [0.6, 'rgba(160,100,240,0.28)'], [1, 'rgba(150,90,240,0)']]);
+    const blob = grow => {
+      g.beginPath();
+      g.moveTo(-41, 1);
+      g.quadraticCurveTo(-24, -5 - grow, -9, -10.4 - grow);
+      g.quadraticCurveTo(8 + grow, -14 - grow, 11.6 + grow, 0);
+      g.quadraticCurveTo(8 + grow, 14 + grow, -9, 10.4 + grow);
+      g.quadraticCurveTo(-18, 6 + grow, -30, 6 + grow * 0.6);
+      g.quadraticCurveTo(-22, 2.6, -41, 1);
+      g.closePath();
+      g.fill();
+    };
+    g.fillStyle = hot ? '#ff3a48' : '#c9a2ff';
+    blob(2.8);
+    g.fillStyle = '#160b28';
+    blob(0.4);
+    g.fillStyle = '#4b2a78';
+    g.beginPath(); g.ellipse(-1, 3.6, 8.6, 4.4, 0.1, 0, TAU); g.fill();
+    g.fillStyle = '#160b28';
+    g.beginPath(); g.ellipse(-1.6, 1.4, 8.8, 4.6, 0.1, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.beginPath(); g.ellipse(2.4, -5.2, 3.6, 1.9, -0.4, 0, TAU); g.fill();
+    g.fillStyle = hot ? '#ff3a48' : '#c9a2ff';
+    for (const [x, y, r] of [[-30, -7, 2.4], [-24, 9, 1.8]]) { g.beginPath(); g.arc(x, y, r + 1.2, 0, TAU); g.fill(); }
+    g.fillStyle = '#160b28';
+    for (const [x, y, r] of [[-30, -7, 2.4], [-24, 9, 1.8]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  });
+}
+// 물마루 한 토막(무쇠집게 · 이무기 · 폭풍 바다의 물결 벽): 가로로 이어 붙이면 한 줄의 파도가 된다. 한 토막은 46, 그림은 92 × 84
+//   몸은 바닷물이고 앞쪽 끝만 붉게 달아 있다: 온통 붉으면 물이 아니라 벽돌담으로 보였다
+const VQ_SURGE = 46;
+function vqSurge(f = 0) {
+  const n = ((f % 4) + 4) % 4;
+  return vqBake(`surge${n}`, 92, 84, 2, g => {
+    const half = VQ_SURGE / 2 + 0.7;
+    const wave = (x, amp, k) => amp * Math.sin((x / VQ_SURGE) * TAU + k); // 이웃 토막과 이어진다
+    const foot = x => 19 + wave(x, 3.4, 0.4 + n * 0.5);
+    const crest = x => -25 + wave(x, 3, 2.2 + n * 0.5) + wave(x * 2, 1.6, 0.7);
+    const line = (fn, from = -half, to = half) => { for (let i = 0; i <= 14; i++) { const x = from + ((to - from) * i) / 14; g.lineTo(x, fn(x)); } };
+    // 앞에 드리운 붉은 빛
+    vqDisc(g, 0, 18, 42, [[0, 'rgba(255,48,58,0.5)'], [0.5, 'rgba(255,48,58,0.22)'], [1, 'rgba(255,48,58,0)']]);
+    g.lineCap = 'butt';
+    const body = g.createLinearGradient(0, -28, 0, 20);
+    body.addColorStop(0, '#d9f6f6');
+    body.addColorStop(0.2, '#7cc9d6');
+    body.addColorStop(0.52, '#2f7fa4');
+    body.addColorStop(0.82, '#16456f');
+    body.addColorStop(1, '#1b2150');
+    g.fillStyle = body;
+    g.beginPath();
+    line(crest);
+    line(foot, half, -half);
+    g.closePath();
+    g.fill();
+    // 말려 넘어오는 물살: 밝은 결과 그늘이 번갈아 휜다
+    for (let i = 0; i < 5; i++) {
+      const x = -half + 3 + i * 9.4;
+      const lean = 7 + vqRand(i, n) * 4;
+      g.fillStyle = i % 2 ? 'rgba(214,248,250,0.7)' : 'rgba(10,36,78,0.42)';
+      g.beginPath();
+      g.moveTo(x - 1.4, -23);
+      g.quadraticCurveTo(x + lean, -6, x + 3, 14 + vqRand(i, n + 9) * 3);
+      g.quadraticCurveTo(x + lean - 4.6, -6, x - 5, -23);
+      g.fill();
+    }
+    // 앞 끝: 붉게 단 선과 흰 심
+    for (const [w, color] of [[8.4, '#4a0a20'], [5.6, '#ff3a42'], [2, '#ffd0c2']]) {
+      g.strokeStyle = color;
+      g.lineWidth = w;
+      g.beginPath();
+      line(foot);
+      g.stroke();
+    }
+    // 부서지는 물마루: 크기가 다른 거품 덩이가 앞으로 쏟아진다
+    for (const [color, grow] of [['#0f2f55', 2.4], ['#bfe7ee', 0.6], ['#ffffff', -1.1]]) {
+      g.fillStyle = color;
+      for (let i = 0; i <= 9; i++) {
+        const x = -half + (i / 9) * half * 2;
+        const j = i % 9;
+        const r = 4.6 + vqRand(j, n + 20) * 4.4 + grow;
+        g.beginPath();
+        g.arc(x, crest(x) - 0.6 + vqRand(j, n + 26) * 4 - (grow < 0 ? 1.2 : 0), r, 0, TAU);
+        g.fill();
+      }
+    }
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(-half + 3 + i * 7, -37 - vqRand(i, n + 30) * 4.4, 0.9 + vqRand(i, n + 31) * 1.7, 0, TAU); g.fill(); }
+  });
+}
+// 이무기가 뱉는 물덩이: 붉은 보랏빛
+function vqSpit() {
+  return vqBake('spit', 54, 54, 2.4, g => {
+    vqDisc(g, 0, 0, 26, [[0, 'rgba(255,60,110,0.8)'], [0.55, 'rgba(255,40,90,0.32)'], [1, 'rgba(255,40,90,0)']]);
+    g.fillStyle = '#360820';
+    g.beginPath(); g.arc(0, 0, 14.6, 0, TAU); g.fill();
+    g.fillStyle = '#e8285a';
+    g.beginPath(); g.arc(0, 0, 12.8, 0, TAU); g.fill();
+    g.fillStyle = '#ff7d8c';
+    g.beginPath(); g.arc(-1.6, -2, 9.2, 0, TAU); g.fill();
+    g.fillStyle = '#ffe3dc';
+    g.beginPath(); g.ellipse(-4, -5, 4.2, 3, -0.6, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,220,220,0.8)';
+    g.lineWidth = 1.4;
+    g.beginPath(); g.arc(0, 0, 9, 0.4, 2.2); g.stroke();
+  });
+}
+
+// ── 부서진 조각 ── 0~3 널빤지 · 4 돛 조각 · 5 통 뚜껑
+const VQ_SCRAPS = 6;
+function vqScrap(kind) {
+  return vqBake(`scrap${kind}`, 44, 22, 2.4, g => {
+    const [wood, lit, dark, cloth] = ['#7d4632', '#b8734a', '#3f2024', '#d8c6a4'];
+    g.strokeStyle = PEN_INK;
+    if (kind < 4) {
+      const l = [17, 12, 8, 15][kind];
+      const w = [3.6, 3.2, 3, 2.6][kind];
+      const path = () => {
+        g.beginPath();
+        g.moveTo(-l, -w + 1);
+        g.lineTo(l * 0.7, -w);
+        g.lineTo(l, -w * 0.2);
+        g.lineTo(l * 0.78, w * 0.3);
+        g.lineTo(l * 0.9, w);
+        g.lineTo(-l * 0.8, w);
+        g.lineTo(-l * 0.94, w * 0.1);
+        g.closePath();
+      };
+      path();
+      g.lineWidth = 3.4;
+      g.stroke();
+      g.fillStyle = wood;
+      g.fill();
+      g.save();
+      g.clip();
+      g.fillStyle = lit;
+      g.fillRect(-l, -w, l * 2, w * 0.8);
+      g.strokeStyle = dark;
+      g.lineWidth = 0.9;
+      g.beginPath(); g.moveTo(-l, w * 0.3); g.lineTo(l, w * 0.1); g.stroke();
+      g.restore();
+    } else if (kind === 4) {
+      g.beginPath();
+      g.moveTo(-14, -6); g.lineTo(-3, -8); g.lineTo(12, -5); g.lineTo(9, 0); g.lineTo(14, 5); g.lineTo(2, 4); g.lineTo(-3, 8); g.lineTo(-6, 3); g.lineTo(-13, 4);
+      g.closePath();
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = cloth;
+      g.fill();
+      g.strokeStyle = '#9a7a56';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(-12, -3); g.quadraticCurveTo(0, -5, 10, -2); g.stroke();
+    } else {
+      g.beginPath(); g.ellipse(0, 0, 9, 7, 0, 0, TAU);
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = wood;
+      g.fill();
+      g.strokeStyle = lit;
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.strokeStyle = dark;
+      g.lineWidth = 0.9;
+      for (const x of [-3.4, 0, 3.4]) { g.beginPath(); g.moveTo(x, -6); g.lineTo(x, 6); g.stroke(); }
+    }
+  });
+}
+
+// ── 떠다니는 것 ── 바다마다 다르다(판정 없음). 물에 잠긴 것은 옅게
+const VQ_FLOTSAM = Object.freeze({
+  shoal: ['foam', 'kelp', 'barrel', 'kelp', 'foam', 'planks'],
+  reef: ['shoal', 'coral', 'shoal', 'kelp', 'coral'],
+  graves: ['mast', 'ribs', 'planks', 'kelp', 'barrel'],
+  fog: ['planks', 'foam', 'mast', 'foam', 'kelp'],
+  glow: ['glow', 'glow', 'foam', 'glow', 'kelp'],
+  whirl: ['foam', 'planks', 'foam', 'barrel', 'foam'],
+  storm: ['foam', 'foam', 'planks', 'foam', 'barrel'],
+  abyss: ['foam', 'ribs', 'foam', 'mast', 'foam', 'foam'],
+  dawn: ['foam', 'kelp', 'foam', 'foam', 'kelp'],
+});
+const vqWater = (g, w) => { // 물에 잠긴 밑동을 흐린다
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  const fade = g.createLinearGradient(0, 2, 0, 11);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = fade;
+  g.fillRect(-w, 2, w * 2, 60);
+  g.restore();
+  g.strokeStyle = 'rgba(240,252,252,0.75)';
+  g.lineWidth = 1.7;
+  g.setLineDash([9, 6, 3, 7]);
+  g.beginPath(); g.ellipse(0, 6, w, w * 0.32, 0, 0, TAU); g.stroke();
+  g.setLineDash([]);
+};
+function vqFloat(kind) {
+  return vqBake(`float-${kind}`, 150, 130, 1.6, g => {
+    g.strokeStyle = PEN_INK;
+    if (kind === 'planks') {
+      for (const [x, y, a, s] of [[-14, 6, 0.3, 0], [12, -4, -0.5, 3], [6, 12, 1.1, 1], [-20, -8, 2.0, 2]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(1.25, 1.25); g.globalAlpha = 0.9; g.drawImage(vqScrap(s), -22, -11, 44, 22); g.restore(); }
+    } else if (kind === 'barrel') {
+      g.save();
+      g.rotate(-0.24);
+      g.fillStyle = '#7d4a2c';
+      g.beginPath(); g.ellipse(0, 0, 16, 10.5, 0, 0, TAU);
+      g.lineWidth = 3.6; g.stroke(); g.fill();
+      g.save(); g.clip();
+      g.fillStyle = '#a9673c'; g.fillRect(-17, -11, 34, 9);
+      g.strokeStyle = '#3d2a2c'; g.lineWidth = 2.4;
+      for (const x of [-8, 7]) { g.beginPath(); g.ellipse(x, 0, 3, 11, 0, 0, TAU); g.stroke(); }
+      g.restore();
+      g.restore();
+      vqWater(g, 21);
+    } else if (kind === 'mast') { // 가라앉은 배의 돛대: 찢긴 깃발
+      g.save();
+      g.rotate(0.2);
+      g.lineWidth = 11; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, -48); g.stroke();
+      g.strokeStyle = '#5a3a30'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, -48); g.stroke();
+      g.strokeStyle = '#8a5b45'; g.lineWidth = 2; g.beginPath(); g.moveTo(-1.8, 12); g.lineTo(-1.8, -46); g.stroke();
+      g.strokeStyle = PEN_INK; g.lineWidth = 8; g.beginPath(); g.moveTo(-22, -26); g.lineTo(24, -31); g.stroke();
+      g.strokeStyle = '#6d4838'; g.lineWidth = 4.6; g.beginPath(); g.moveTo(-22, -26); g.lineTo(24, -31); g.stroke();
+      g.fillStyle = '#3f3446';
+      g.beginPath(); g.moveTo(-19, -25); g.lineTo(20, -29); g.lineTo(17, -10); g.lineTo(9, -17); g.lineTo(4, -2); g.lineTo(-4, -14); g.lineTo(-10, -3); g.lineTo(-17, -12); g.closePath();
+      g.strokeStyle = PEN_INK; g.lineWidth = 2.4; g.stroke(); g.fill();
+      g.restore();
+      vqWater(g, 17);
+    } else if (kind === 'ribs') { // 물 위로 드러난 갈비뼈 같은 늑재
+      for (let i = 0; i < 5; i++) {
+        const x = -34 + i * 17;
+        const h = 26 + Math.sin((i / 4) * Math.PI) * 16;
+        for (const [w, c] of [[9, PEN_INK], [5.4, '#5d4036'], [1.8, '#90644c']]) {
+          g.strokeStyle = c; g.lineWidth = w;
+          g.beginPath(); g.moveTo(x, 12); g.quadraticCurveTo(x - 5, -h * 0.6, x + 7, -h); g.stroke();
+        }
+      }
+      vqWater(g, 46);
+    } else if (kind === 'kelp') {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU + vqRand(i, 1);
+        const d = 6 + vqRand(i, 2) * 20;
+        g.save();
+        g.translate(Math.cos(a) * d, Math.sin(a) * d * 0.6);
+        g.rotate(a + 0.6);
+        g.globalAlpha = 0.62;
+        g.fillStyle = i % 2 ? '#2d7a5c' : '#3f9a6a';
+        g.beginPath(); g.moveTo(-12, 0); g.quadraticCurveTo(-3, -6, 12, -1); g.quadraticCurveTo(-2, 3, -12, 0); g.fill();
+        g.restore();
+      }
+    } else if (kind === 'foam') {
+      for (const [x, y, s, i] of [[-28, -4, 1.1, 0], [4, 6, 1.4, 1], [32, -6, 0.9, 2]]) { g.globalAlpha = 0.42; g.drawImage(vqLace(i), x - 32 * s, y - 24 * s, 64 * s, 48 * s); }
+    } else if (kind === 'shoal') { // 물 밑 모래톱
+      vqDisc(g, 0, 0, 58, [[0, 'rgba(196,240,206,0.5)'], [0.6, 'rgba(150,226,204,0.26)'], [1, 'rgba(120,214,200,0)']]);
+      g.globalAlpha = 0.4;
+      g.strokeStyle = '#eefff2';
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(0, 0, 14 + i * 8, (14 + i * 8) * 0.5, 0.2, 3.4 + i * 0.2, 5.6 + i * 0.12); g.stroke(); }
+    } else if (kind === 'coral') {
+      for (let i = 0; i < 6; i++) {
+        const x = (vqRand(i, 1) - 0.5) * 70;
+        const y = (vqRand(i, 2) - 0.5) * 36;
+        g.globalAlpha = 0.46;
+        g.strokeStyle = ['#ff9c86', '#ffc27a', '#e07fb0'][i % 3];
+        g.lineWidth = 4;
+        for (let b = -2; b <= 2; b++) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + b * 4, y - 6, x + b * 7, y - 12 + Math.abs(b) * 3); g.stroke(); }
+      }
+    } else if (kind === 'glow') { // 빛나는 물말
+      g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) vqDisc(g, (vqRand(i, 1) - 0.5) * 74, (vqRand(i, 2) - 0.5) * 40, 20 + vqRand(i, 3) * 16, [[0, 'rgba(70,240,255,0.34)'], [1, 'rgba(40,200,255,0)']]);
+      for (let i = 0; i < 22; i++) { g.fillStyle = '#c8fdff'; g.globalAlpha = 0.5 + vqRand(i, 6) * 0.5; g.beginPath(); g.arc((vqRand(i, 4) - 0.5) * 110, (vqRand(i, 5) - 0.5) * 60, 0.8 + vqRand(i, 7) * 1.6, 0, TAU); g.fill(); }
+    }
+  });
+}
+// 물 위의 불꽃(6장)
+function vqFlame(f) {
+  const i = ((f % 6) + 6) % 6;
+  return vqBake(`flame${i}`, 40, 56, 2, g => {
+    g.translate(0, 22);
+    const lick = (w, h, color, k) => {
+      const s = Math.sin((i / 6) * TAU + k);
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(-w, 0);
+      g.quadraticCurveTo(-w * 1.15, -h * 0.45, -w * 0.35 + s * 3, -h * 0.66);
+      g.quadraticCurveTo(-w * 0.1 + s * 2, -h * 0.8, s * 6, -h);
+      g.quadraticCurveTo(w * 0.5 + s * 2, -h * 0.72, w * 0.66 - s * 2, -h * 0.5);
+      g.quadraticCurveTo(w * 1.2, -h * 0.3, w, 0);
+      g.quadraticCurveTo(0, 7, -w, 0);
+      g.fill();
+    };
+    lick(13, 42, '#ff5a22', 0);
+    lick(9.4, 30, '#ffa62e', 0.8);
+    lick(5.2, 18, '#fff0a8', 1.6);
+  });
+}
+
+// 용이 뿜는 불길 한 덩이(5장): 흰 심 → 주황 → 붉은빛 → 그을음. 가장자리가 울퉁불퉁해 겹치면 한 줄기 불이 된다
+function vqFireball(f) {
+  const i = clamp(f, 0, 4);
+  return vqBake(`fireball${i}`, 80, 80, 1.6, g => {
+    const blob = (r, k, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      for (let j = 0; j <= 40; j++) {
+        const a = (j / 40) * TAU;
+        const q = r * (1 + 0.13 * Math.sin(a * 5 + k + i) + 0.07 * Math.sin(a * 9 - k * 2));
+        if (j) g.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+        else g.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+      }
+      g.fill();
+    };
+    const [rim, mid, core, heart] = [['#ff9a2e', '#ffc94a', '#fff0a8', '#ffffff'], ['#f2641e', '#ff9a2e', '#ffd45a', '#fff6c8'], ['#d63a1c', '#f7701f', '#ffa838', '#ffe08a'], ['#8f2420', '#d2421e', '#f2742a', '#ffb24a'], ['#4a2430', '#7c2c2a', '#b2412a', '#e0672e']][i];
+    blob(31, 0, rim);
+    blob(23, 1.3, mid);
+    blob(15, 2.6, core);
+    blob(7.4, 4, heart);
+  });
+}
+
+// ── 하늘에서 오는 것 ── 안개 한 장(이어진다)
+const VQ_FOG = 512;
+function vqFog() {
+  return vqBake('fog', VQ_FOG, VQ_FOG, 0.5, g => {
+    g.translate(-VQ_FOG / 2, -VQ_FOG / 2);
+    for (let i = 0; i < 26; i++) {
+      const x = vqRand(i, 1) * VQ_FOG;
+      const y = vqRand(i, 2) * VQ_FOG;
+      const r = 60 + vqRand(i, 3) * 90;
+      const a = 0.16 + vqRand(i, 4) * 0.2;
+      for (const ox of [-VQ_FOG, 0, VQ_FOG]) for (const oy of [-VQ_FOG, 0, VQ_FOG]) {
+        if (x + ox < -r * 1.8 || x + ox > VQ_FOG + r * 1.8 || y + oy < -r || y + oy > VQ_FOG + r) continue;
+        g.save();
+        g.translate(x + ox, y + oy);
+        g.scale(1.8, 0.8);
+        vqDisc(g, 0, 0, r, [[0, `rgba(226,238,244,${a})`], [0.6, `rgba(214,230,240,${a * 0.5})`], [1, 'rgba(210,226,238,0)']]);
+        g.restore();
+      }
+    }
+  });
+}
+const VQ_RAIN = 256;
+function vqRain() {
+  return vqBake('rain', VQ_RAIN, VQ_RAIN, 1, g => {
+    g.translate(-VQ_RAIN / 2, -VQ_RAIN / 2);
+    g.strokeStyle = '#dbe8f4';
+    for (let i = 0; i < 40; i++) {
+      const x = vqRand(i, 1) * VQ_RAIN;
+      const y = vqRand(i, 2) * VQ_RAIN;
+      const l = 22 + vqRand(i, 3) * 34;
+      g.globalAlpha = 0.2 + vqRand(i, 4) * 0.4;
+      g.lineWidth = 0.8 + vqRand(i, 5);
+      for (const ox of [-VQ_RAIN, 0, VQ_RAIN]) for (const oy of [-VQ_RAIN, 0, VQ_RAIN]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox - l * 0.3, y + oy + l); g.stroke(); }
+    }
+  });
+}
+
+// ── 갈림길 팻말 ── 바다의 그림과 이름
+const VQ_SIGNS = Object.freeze({
+  reef(g) { for (const [x, h] of [[-9, 13], [1, 20], [10, 11]]) { g.fillStyle = '#6e687f'; g.beginPath(); g.moveTo(x - 8, 8); g.lineTo(x - 1, 8 - h); g.lineTo(x + 7, 8); g.fill(); g.fillStyle = '#aaa4b6'; g.beginPath(); g.moveTo(x - 8, 8); g.lineTo(x - 1, 8 - h); g.lineTo(x - 1, 8); g.fill(); } },
+  graves(g) { g.strokeStyle = '#8a5b45'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(-3, 9); g.lineTo(2, -14); g.moveTo(-9, -4); g.lineTo(12, -7); g.stroke(); g.fillStyle = '#4b3d54'; g.beginPath(); g.moveTo(-7, -4); g.lineTo(11, -6); g.lineTo(8, 3); g.lineTo(2, -1); g.lineTo(-3, 4); g.fill(); },
+  fog(g) { g.strokeStyle = '#e6f0f5'; g.lineWidth = 3.2; for (const [y, a, b] of [[-9, -10, 6], [-2, -14, 13], [5, -8, 14]]) { g.beginPath(); g.moveTo(a, y); g.quadraticCurveTo((a + b) / 2, y - 5, b, y); g.stroke(); } },
+  glow(g) { g.fillStyle = '#c9a2ff'; g.beginPath(); g.moveTo(-10, -1); g.quadraticCurveTo(-10, -15, 0, -15); g.quadraticCurveTo(10, -15, 10, -1); g.quadraticCurveTo(0, 3, -10, -1); g.fill(); g.strokeStyle = '#e6d2ff'; g.lineWidth = 2; for (const x of [-6, 0, 6]) { g.beginPath(); g.moveTo(x, 1); g.quadraticCurveTo(x + 3, 6, x - 1, 11); g.stroke(); } },
+  storm(g) { g.fillStyle = '#7f8ea6'; for (const [x, y, r] of [[-7, -6, 6], [1, -9, 8], [9, -5, 5.6]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } g.fillRect(-10, -6, 22, 6); g.fillStyle = '#ffd84a'; g.beginPath(); g.moveTo(3, -2); g.lineTo(-4, 6); g.lineTo(0, 6); g.lineTo(-3, 14); g.lineTo(7, 3); g.lineTo(2, 3); g.closePath(); g.fill(); },
+});
+function vqSign(id, name, side) {
+  return vqBake(`sign-${id}-${side}`, 224, 86, 2, g => {
+    // 뜬 부표 위의 화살 팻말. side 0 = 왼쪽을 가리킨다
+    const s = side ? 1 : -1;
+    const board = () => {
+      g.beginPath();
+      g.moveTo(-92 * s, -26);
+      g.lineTo(80 * s, -26);
+      g.lineTo(106 * s, 0);
+      g.lineTo(80 * s, 26);
+      g.lineTo(-92 * s, 26);
+      g.quadraticCurveTo(-100 * s, 0, -92 * s, -26);
+      g.closePath();
+    };
+    board();
+    g.strokeStyle = PEN_INK;
+    g.lineWidth = 7;
+    g.stroke();
+    g.fillStyle = '#8d5836';
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = '#a86d43';
+    g.fillRect(-110, -26, 220, 15);
+    g.strokeStyle = 'rgba(50,24,16,0.5)';
+    g.lineWidth = 1.4;
+    for (const y of [-9, 9]) { g.beginPath(); g.moveTo(-110, y); g.quadraticCurveTo(0, y + 3, 110, y - 1); g.stroke(); }
+    g.restore();
+    board();
+    g.strokeStyle = '#e2b468';
+    g.lineWidth = 2.4;
+    g.stroke();
+    g.save();
+    g.translate(-68 * s, 2);
+    g.fillStyle = 'rgba(28,14,24,0.55)';
+    g.beginPath(); g.arc(0, 0, 21, 0, TAU); g.fill();
+    if (VQ_SIGNS[id]) VQ_SIGNS[id](g);
+    g.restore();
+    g.font = '800 23px Afterlight, "Noto Sans KR", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 5;
+    g.strokeStyle = '#2c150f';
+    g.strokeText(name, 18 * s, 1);
+    g.fillStyle = '#fff3d6';
+    g.fillText(name, 18 * s, 1);
+  });
+}
+
+// ── src/render/turtleArt.js ──
+// v0.38 돌거북(갯마을). 비석을 지던 돌거북(귀부)이 과수원의 그 등대를 업고 바다를 건넌다. 설계 docs/design/afterlight-v038-turtle.md §2.
+// 등딱지는 육각 무늬(귀갑문)를 새긴 돌이다. 사람이 늘수록 위에 마을이 서고, 성벽이 둘리고, 철갑과 쇠못이 덮인다. 고른 장비도 그 자리에 그대로 보인다.
+// 원점 = 등대 밑동(core VOYAGE.home). 화면은 남쪽 하늘에서 비스듬히 내려다본다: 높이는 위로(TU_RISE), 바닥은 납작하게.
+// 굽는 그림만 있다(turtleBake.js가 판마다 한 번 굽는다). 움직이는 것(머리 · 지느러미 · 꼬리)은 조각으로 따로 굽는다.
+
+
+
+const TU_MID = -10; // 등딱지 가운데(등대 밑동에서 위로)
+const TU_RX = 83; // 둥근 등의 반지름
+const TU_RY = 69;
+const TU_RIM = 1.135; // 가장자리 판까지
+const TU_HIGH = 25; // 등이 솟은 만큼(화면 높이)
+const TU_LIGHT = [-0.5, -0.42, 0.76];
+
+// 색 섞기
+const tuHex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const tuMix = (a, b, k) => {
+  const p = tuHex(a);
+  const q = tuHex(b);
+  return `#${p.map((v, i) => Math.round(clamp(v + (q[i] - v) * k, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
+};
+
+// 단계마다의 살갗과 돌빛
+const TU_TONES = Object.freeze([
+  Object.freeze({ lit: '#c3c8b3', mid: '#8f9c8b', dark: '#566660', groove: '#3f4d4b', skin: '#7f9382', skinLit: '#aebd9f', skinDark: '#4d6159', belly: '#c9c39a' }),
+  Object.freeze({ lit: '#c9ceb2', mid: '#90a084', dark: '#546a58', groove: '#3d5145', skin: '#7c9a7c', skinLit: '#b2c795', skinDark: '#486455', belly: '#d2ca97' }),
+  Object.freeze({ lit: '#cdd2b6', mid: '#8fa38a', dark: '#506a5f', groove: '#395048', skin: '#6f9a80', skinLit: '#a9ca9a', skinDark: '#416257', belly: '#d8cd95' }),
+  Object.freeze({ lit: '#93b3ad', mid: '#4c7a77', dark: '#274a50', groove: '#173238', skin: '#5b9a86', skinLit: '#9ad0a6', skinDark: '#30605a', belly: '#e0cf8d' }),
+]);
+
+// 둥근 등의 한 자리: (u, v) = 가운데를 0으로 본 자리(반지름 1), up = 등에서 더 솟은 만큼
+function tuDome(u, v, up = 0) {
+  const r2 = Math.min(1, u * u + v * v);
+  return [u * TU_RX, TU_MID + v * TU_RY - TU_HIGH * (1 - r2) ** 0.8 - up];
+}
+const tuShade = (u, v) => {
+  const k = 0.86;
+  const nx = u * k;
+  const ny = v * k;
+  const nz = Math.sqrt(Math.max(0.05, 1 - nx * nx - ny * ny));
+  return clamp(nx * TU_LIGHT[0] + ny * TU_LIGHT[1] + nz * TU_LIGHT[2], 0, 1);
+};
+const tuTone = (T, k) => (k > 0.72 ? tuMix(T.mid, T.lit, clamp((k - 0.72) / 0.24, 0, 1)) : tuMix(T.dark, T.mid, clamp((k - 0.3) / 0.42, 0, 1)));
+
+function tuRing(g, k, dy = 0, wave = 0) {
+  const n = 96;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * TAU;
+    const r = k * (1 + wave * Math.cos(a * 24));
+    const x = Math.cos(a) * TU_RX * r;
+    const y = TU_MID + Math.sin(a) * TU_RY * r + dy;
+    if (i) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  }
+  g.closePath();
+}
+
+// ── 등딱지 ──
+function tuShell(g, stage = 0, has = {}) {
+  const T = TU_TONES[stage];
+  penFigure(g, () => {
+    // 물에 닿는 옆면
+    penPart(g, tuMix(T.dark, '#1d2c36', 0.42), p => tuRing(p, TU_RIM - 0.01, 13, 0.012), { line: 0 });
+    // 가장자리 판
+    penPart(g, T.mid, p => tuRing(p, TU_RIM, 0, 0.016), { line: 1.1 });
+  }, 2.6);
+  // 옆면의 돌결
+  g.save();
+  g.beginPath();
+  tuRing(g, TU_RIM - 0.01, 13, 0.012);
+  g.clip();
+  for (let i = 0; i < 24; i++) {
+    const a = ((i + 0.5) / 24) * TAU;
+    if (Math.sin(a) < -0.1) continue;
+    penLine(g, 'rgba(12,20,28,0.5)', 1.2, p => { p.moveTo(Math.cos(a) * TU_RX * TU_RIM, TU_MID + Math.sin(a) * TU_RY * TU_RIM - 2); p.lineTo(Math.cos(a) * TU_RX * TU_RIM * 0.99, TU_MID + Math.sin(a) * TU_RY * TU_RIM + 15); });
+  }
+  g.restore();
+  // 가장자리 판 스물넷
+  for (let i = 0; i < 24; i++) {
+    const a0 = (i / 24) * TAU;
+    const a1 = ((i + 1) / 24) * TAU;
+    const am = (a0 + a1) / 2;
+    const k = tuShade(Math.cos(am) * 0.95, Math.sin(am) * 0.95) + (penHash(i, 3) - 0.5) * 0.1;
+    const pt = (a, r, dy = 0) => [Math.cos(a) * TU_RX * r, TU_MID + Math.sin(a) * TU_RY * r + dy];
+    const fill = stage === 3 ? tuMix('#8a7440', '#ecd18a', clamp(k * 1.05 - 0.1, 0, 1)) : tuTone(T, k * 0.94);
+    penPart(g, fill, p => {
+      p.moveTo(...pt(a0 + 0.012, 1.0));
+      p.lineTo(...pt(a0 + 0.012, TU_RIM - 0.012));
+      p.quadraticCurveTo(...pt(am, TU_RIM + 0.035), ...pt(a1 - 0.012, TU_RIM - 0.012));
+      p.lineTo(...pt(a1 - 0.012, 1.0));
+      p.closePath();
+    }, { line: 1, ink: 'rgba(18,16,30,0.75)', light: tuMix(fill, '#ffffff', 0.22), lx: 1, ly: 1.2 });
+  }
+  // 둥근 등: 바탕
+  g.save();
+  g.beginPath();
+  tuRing(g, 1.005);
+  g.fillStyle = T.groove;
+  g.fill();
+  g.strokeStyle = PEN_INK;
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.restore();
+  g.save();
+  g.beginPath();
+  tuRing(g, 0.995);
+  g.clip();
+  tuScutes(g, stage, T);
+  g.restore();
+  // 바위 등의 이끼와 따개비
+  if (stage < 3) tuMoss(g, stage);
+  tuPlinth(g, stage, T);
+}
+
+// 육각 무늬(귀갑문): 칸 안에 칸을 한 번 더 새긴다
+function tuScutes(g, stage, T) {
+  const s = 0.232;
+  const cells = [];
+  for (let q = -5; q <= 5; q++) {
+    for (let r = -5; r <= 5; r++) {
+      const u = 1.5 * s * q;
+      const v = Math.sqrt(3) * s * (r + (Math.abs(q) % 2) * 0.5) * 1.04 + 0.03;
+      if (Math.hypot(u, v) > 1.19) continue;
+      cells.push([u, v, q, r]);
+    }
+  }
+  cells.sort((a, b) => a[1] - b[1]);
+  const poly = (u, v, k, up = 0) => Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * TAU;
+    let pu = u + Math.cos(a) * s * k;
+    let pv = v + Math.sin(a) * s * k * 1.04;
+    const d = Math.hypot(pu, pv);
+    if (d > 0.985) { pu *= 0.985 / d; pv *= 0.985 / d; }
+    return tuDome(pu, pv, up);
+  });
+  const path = pts => p => { pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); p.closePath(); };
+  for (const [u, v, q, r] of cells) {
+    const k = tuShade(u, v) + (penHash(q * 3 + 1, r * 7 + 2) - 0.5) * 0.12;
+    if (stage === 3) {
+      const iron = tuTone(T, k);
+      penPart(g, iron, path(poly(u, v, 0.95, 1.5)), { line: 1.1, light: tuMix(iron, '#e8fff4', 0.3), lx: 1.4, ly: 1.6, shade: tuMix(iron, '#0a1a24', 0.4) });
+      penPart(g, tuMix(iron, '#bff0dc', 0.16), path(poly(u, v, 0.6, 2.4)), { line: 0.7, ink: 'rgba(240,206,120,0.85)' });
+    } else {
+      const stone = tuTone(T, k);
+      penPart(g, stone, path(poly(u, v, 0.93)), { line: 0.9, ink: 'rgba(24,24,38,0.7)', light: tuMix(stone, '#fffbe4', 0.26), lx: 1.2, ly: 1.4, shade: tuMix(stone, '#16242c', 0.26), sx: 1.6, sy: 1.8 });
+      penPart(g, tuMix(stone, T.groove, 0.2), path(poly(u, v, 0.62)), { line: 0.9, ink: 'rgba(30,34,44,0.5)' });
+      penPart(g, tuMix(stone, T.lit, 0.14), path(poly(u, v, 0.4)), { line: 0.6, ink: 'rgba(30,34,44,0.34)' });
+    }
+  }
+  // 칸 사이의 금
+  if (stage < 3) for (let i = 0; i < 9; i++) {
+    const a = penHash(i, 41) * TAU;
+    const r = 0.34 + penHash(i, 17) * 0.52;
+    const [x, y] = tuDome(Math.cos(a) * r, Math.sin(a) * r);
+    penLine(g, 'rgba(26,26,40,0.55)', 0.9, p => { p.moveTo(x, y); p.lineTo(x + 5 - penHash(i, 2) * 10, y + 4); p.lineTo(x + 8 - penHash(i, 5) * 12, y + 9); });
+  }
+}
+
+function tuMoss(g, stage) {
+  const n = stage ? 11 : 15;
+  for (let i = 0; i < n; i++) {
+    const a = penHash(i, 7) * TAU;
+    const r = 0.52 + penHash(i, 23) * 0.46;
+    const u = Math.cos(a) * r;
+    const v = Math.sin(a) * r;
+    const [x, y] = tuDome(u, v);
+    const w = 6 + penHash(i, 31) * 9;
+    const color = i % 3 === 0 ? '#6f9a4e' : i % 3 === 1 ? '#557f48' : '#7fae5a';
+    penPart(g, color, p => penCurve(p, Array.from({ length: 7 }, (_, k) => { const b = (k / 7) * TAU; const q = w * (0.66 + penHash(i, k + 60) * 0.46); return [x + Math.cos(b) * q, y + Math.sin(b) * q * 0.62]; })), { line: 0.8, ink: 'rgba(22,34,30,0.6)', light: tuMix(color, '#e8ff9a', 0.34), lx: 1, ly: 1.4 });
+    for (let k = 0; k < 3; k++) penLine(g, tuMix(color, '#e8ff9a', 0.24), 1, p => { const bx = x + (k - 1) * w * 0.4; p.moveTo(bx, y); p.quadraticCurveTo(bx + 1, y - 4, bx + 2.6 - k, y - 6 - (k % 2) * 2); });
+    if (i % 4 === 1) { penDot(g, '#f4f0e0', x + 2, y - 3, 1.3); penDot(g, '#f7c948', x + 2, y - 3, 0.6); }
+  }
+  // 따개비: 물가에 다닥다닥
+  for (let i = 0; i < 9; i++) {
+    const a = 0.35 + penHash(i, 91) * 2.4;
+    const x = Math.cos(a) * TU_RX * 1.09;
+    const y = TU_MID + Math.sin(a) * TU_RY * 1.09 + 5;
+    penBlob(g, '#d8d2c4', x, y, 2.5, 2, 0, { line: 0.8, light: '#ffffff', lx: 0.6, ly: 0.6 });
+    penDot(g, '#5a4a58', x + 0.2, y - 0.2, 1, 0.8);
+  }
+}
+
+// 비석이 서 있던 자리: 연꽃잎을 새긴 둥근 돌받침. 지금은 등대가 서 있다
+function tuPlinth(g, stage, T) {
+  const cy = -1;
+  const rx = 43;
+  const ry = 27;
+  penFigure(g, () => {
+    penPart(g, tuMix(T.dark, '#20303a', 0.3), p => { p.ellipse(0, cy + 7, rx + 2, ry + 2, 0, 0, TAU); p.closePath(); }, { line: 0 });
+    penPart(g, '#8b93a6', p => { p.ellipse(0, cy, rx, ry, 0, 0, TAU); p.closePath(); }, { line: 0.8 });
+  }, 1.6);
+  // 연꽃잎
+  for (let i = 0; i < 20; i++) {
+    const a = ((i + 0.5) / 20) * TAU;
+    if (Math.sin(a) < -0.35) continue;
+    const x = Math.cos(a) * (rx - 1);
+    const y = cy + Math.sin(a) * (ry - 1) + 3.4;
+    penBlob(g, i % 2 ? '#a9afbe' : '#bcc2cd', x, y, 5.6, 4.2, 0, { line: 0.8, light: '#e6eaf0', lx: 0.8, ly: 0.9 });
+  }
+  // 윗면: 과수원 등대 마당과 같은 돌바닥
+  penPart(g, '#7f8aa2', p => { p.ellipse(0, cy - 1, rx - 5, ry - 4, 0, 0, TAU); p.closePath(); }, { line: 1, inside: () => {
+    for (let ring = 0; ring < 3; ring++) {
+      const n = [9, 14, 19][ring];
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * TAU + ring * 0.2;
+        const a1 = ((i + 1) / n) * TAU + ring * 0.2;
+        const r0 = [0.36, 0.6, 0.82][ring];
+        const r1 = [0.6, 0.82, 1.02][ring];
+        const tone = 0.24 + penHash(i, ring + 5) * 0.5;
+        penPart(g, tuMix('#5f6b86', '#a3adc0', tone), p => {
+          for (let k = 0; k <= 3; k++) { const a = a0 + ((a1 - a0) * k) / 3; const x = Math.cos(a) * (rx - 5) * r1; const y = cy - 1 + Math.sin(a) * (ry - 4) * r1; if (k) p.lineTo(x, y); else p.moveTo(x, y); }
+          for (let k = 3; k >= 0; k--) { const a = a0 + ((a1 - a0) * k) / 3; p.lineTo(Math.cos(a) * (rx - 5) * r0, cy - 1 + Math.sin(a) * (ry - 4) * r0); }
+          p.closePath();
+        }, { line: 0.8, ink: 'rgba(30,32,52,0.65)' });
+      }
+    }
+  } });
+  penLine(g, '#e8c266', 1.8, p => p.ellipse(0, cy - 1, rx - 5, ry - 4, 0, 0, TAU));
+}
+
+// ── 머리 ── 용을 닮은 귀부의 머리. yaw = 보는 쪽(0 = 북쪽(화면 안쪽), +면 오른쪽으로 돈다). 남쪽을 돌아보면 얼굴이 보인다.
+// 머리에 붙은 자리 [a 오른쪽, b 앞(주둥이), c 위]를 그 방향으로 돌려 화면에 놓고, 카메라에서 먼 것부터 그린다
+const TU_TURNS = 24;
+function tuHead(g, yaw, stage = 0, { open = 0, glow = 0 } = {}) {
+  const T = TU_TONES[stage];
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const at = (a, b, c) => {
+    const east = a * cos + b * sin;
+    const south = a * sin - b * cos;
+    return { x: east, y: south * 0.8 - c * 0.66, d: south * 0.6 + c * 0.8 };
+  };
+  const skin = T.skin;
+  const lit = T.skinLit;
+  const dark = T.skinDark;
+  const gold = stage === 3;
+  const parts = [];
+  const add = (a, b, c, draw, bias = 0) => { const q = at(a, b, c); parts.push({ d: q.d + bias, draw: () => draw(q) }); };
+  const shade = { shade: dark, light: lit, sx: 3, sy: 3.4, lx: 1.8, ly: 2 };
+  // 턱 · 주둥이 · 코
+  add(0, 15, -10 - open * 5, q => penBlob(g, tuMix(skin, dark, 0.35), q.x, q.y, 12.5, 8.4, 0, { shade: dark, light: skin }));
+  if (open) add(0, 17, -6, q => penBlob(g, '#5a1f2c', q.x, q.y, 10.5, 6.5 + open * 2, 0, { line: 0.8 }));
+  add(0, 9, -1, q => penBlob(g, skin, q.x, q.y, 16, 13, 0, shade));
+  add(0, 19, 0, q => penBlob(g, skin, q.x, q.y, 13.4, 10.4, 0, shade));
+  add(0, 26, 3, q => penBlob(g, tuMix(skin, lit, 0.3), q.x, q.y, 8.6, 6.8, 0, shade));
+  for (const s of [-1, 1]) add(s * 4.6, 31, 5, q => penOnly(() => penDot(g, '#22202e', q.x, q.y, 1.7, 1.4)), 1);
+  // 이빨: 돌에 새긴 네모난 이
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) add(s * (12.4 - i * 1.4), 13 + i * 5.4, -6.4, q => penPart(g, '#efe9d2', p => { p.rect(q.x - 1.9, q.y - 1.4, 3.8, 4.4); p.closePath(); }, { line: 0.7 }), 0.5);
+  // 머리통
+  add(0, 0, 0, q => penBlob(g, skin, q.x, q.y, 19.5, 18, 0, shade));
+  // 뺨의 돌비늘
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) add(s * 17.5, -3 + i * 4, 1 - i * 3.6, q => penBlob(g, tuMix(skin, lit, 0.35), q.x, q.y, 4.4, 3.8, 0, { line: 0.8, light: lit, lx: 0.7, ly: 0.8 }), 0.6);
+  // 뒤통수의 말린 털: 돌에 새긴 소용돌이
+  const curls = [[0, -15, 13, 7], [-10, -13, 9, 6.2], [10, -13, 9, 6.2], [-15, -8, 0, 6], [15, -8, 0, 6], [-6, -18, 2, 6.4], [6, -18, 2, 6.4], [0, -19, -7, 6], [-12, -14, -7, 5.4], [12, -14, -7, 5.4]];
+  const hair = gold ? ['#d9a63e', '#ffe39a', '#94661f'] : [tuMix(skin, '#e9efd0', 0.34), tuMix(lit, '#ffffff', 0.4), tuMix(dark, skin, 0.4)];
+  for (const [a, b, c, r] of curls) {
+    add(a, b, c, q => {
+      penBlob(g, hair[0], q.x, q.y, r, r * 0.92, 0, { shade: hair[2], light: hair[1], sx: 1.7, sy: 1.9, lx: 1, ly: 1.1, line: 1 });
+      penLine(g, 'rgba(24,24,40,0.7)', 1, p => { for (let k = 0; k <= 14; k++) { const t = k / 14; const w = t * 5.4 + (a > 0 ? 0 : 3.14); const rr = r * 0.68 * (1 - t * 0.86); const x = q.x + Math.cos(w) * rr; const y = q.y + Math.sin(w) * rr * 0.92; if (k) p.lineTo(x, y); else p.moveTo(x, y); } });
+    }, b < -8 ? 1.5 : 0.4);
+  }
+  // 뿔
+  for (const s of [-1, 1]) {
+    const from = at(s * 8, -3, 15);
+    const to = at(s * 15, -15, 33);
+    const bend = at(s * 17, -8, 24);
+    parts.push({ d: from.d + 2, draw: () => {
+      const c = gold ? '#f2c24e' : '#d9d2b4';
+      penPart(g, c, p => {
+        const nx = (to.y - from.y);
+        const ny = -(to.x - from.x);
+        const l = Math.hypot(nx, ny) || 1;
+        const w = 4.4;
+        p.moveTo(from.x + (nx / l) * w, from.y + (ny / l) * w);
+        p.quadraticCurveTo(bend.x + (nx / l) * w * 0.6, bend.y + (ny / l) * w * 0.6, to.x, to.y);
+        p.quadraticCurveTo(bend.x - (nx / l) * w * 0.7, bend.y - (ny / l) * w * 0.7, from.x - (nx / l) * w, from.y - (ny / l) * w);
+        p.closePath();
+      }, { shade: gold ? '#a56c1e' : '#9a9276', light: '#fff8dc', lx: 1, ly: 1.2 });
+    } });
+  }
+  // 귀(지느러미 모양)
+  for (const s of [-1, 1]) {
+    const q = at(s * 17, -5, 5);
+    const tip = at(s * 32, -13, 9);
+    const low = at(s * 25, -13, -5);
+    parts.push({ d: q.d + 0.8, draw: () => {
+      penPart(g, gold ? '#c9882e' : tuMix(skin, '#e07a56', 0.36), p => { const u = at(s * 15, -2, 10); const v = at(s * 16, -7, -3); p.moveTo(u.x, u.y); p.quadraticCurveTo((u.x + tip.x) / 2, (u.y + tip.y) / 2 - 3, tip.x, tip.y); p.quadraticCurveTo((low.x + tip.x) / 2, (low.y + tip.y) / 2, low.x, low.y); p.quadraticCurveTo((low.x + v.x) / 2, (low.y + v.y) / 2 + 1, v.x, v.y); p.closePath(); }, { shade: tuMix(dark, '#7a3a36', 0.4), light: tuMix(lit, '#ffd0a8', 0.5), lx: 1, ly: 1.2 });
+      penLine(g, 'rgba(24,20,36,0.55)', 0.9, p => { p.moveTo(q.x, q.y); p.lineTo((tip.x + q.x) / 2 + (tip.x - q.x) * 0.28, (tip.y + q.y) / 2 + (tip.y - q.y) * 0.28); p.moveTo(q.x, q.y); p.lineTo((low.x + q.x) / 2 + (low.x - q.x) * 0.24, (low.y + q.y) / 2 + (low.y - q.y) * 0.24); });
+    } });
+  }
+  // 눈: 바라보는 쪽이 화면을 향할 때만 보인다
+  for (const s of [-1, 1]) {
+    const q = at(s * 12.6, 10, 8);
+    const n = at(s * 0.78, 0.6, 0.18);
+    const face = clamp((n.d + 0.08) * 2.6, 0, 1);
+    if (face <= 0.02) continue;
+    parts.push({ d: q.d + 3, draw: () => {
+      const w = 5.9 * (0.4 + 0.6 * face);
+      penBlob(g, '#fff9e2', q.x, q.y, w, 5.9, 0, { line: 1.3, ink: PEN_INK });
+      penOnly(() => {
+        const look = Math.sign(sin || 1) * 1.1 * Math.min(1, Math.abs(sin) * 1.4);
+        penDot(g, gold ? '#ff9a2e' : '#f0a52e', q.x + look, q.y + 0.5, w * 0.66, 4);
+        penDot(g, '#1c1424', q.x + look, q.y + 0.6, w * 0.36, 2.6);
+        penDot(g, '#ffffff', q.x + look - 1.4, q.y - 1.3, 1.2);
+      });
+      // 돌로 새긴 눈두덩
+      penLimb(g, gold ? '#e2b24a' : tuMix(skin, lit, 0.45), 4, p => { p.moveTo(q.x - w * 1.24, q.y - 3.8 + (s * cos > 0 ? 0 : 0.6)); p.quadraticCurveTo(q.x, q.y - 9.4, q.x + w * 1.24, q.y - 3.8); }, { light: tuMix(lit, '#ffffff', 0.35) });
+    } });
+  }
+  // 수염
+  for (const s of [-1, 1]) {
+    const a = at(s * 9, 24, -5);
+    const b = at(s * 21, 24, -11);
+    const c = at(s * 27, 13, -4);
+    parts.push({ d: a.d + 1.4, draw: () => penLimb(g, gold ? '#ffd66e' : '#eef0da', 2.4, p => { p.moveTo(a.x, a.y); p.quadraticCurveTo(b.x, b.y, c.x, c.y); }, { inner: 0.8 }) });
+  }
+  add(0, 14, -17, q => {
+    for (const k of [-1, 0, 1]) penLimb(g, gold ? '#ffd66e' : '#e4e8cf', 4.4 - Math.abs(k), p => { p.moveTo(q.x + k * 4, q.y - 2); p.quadraticCurveTo(q.x + k * 6, q.y + 5, q.x + k * 3.6 - sin * 3, q.y + 11 - Math.abs(k) * 3); }, { inner: 0.8 });
+  }, -4);
+  // 이마의 구슬(철갑 거북)
+  if (gold) add(0, 8, 17, q => { penBlob(g, '#f7d774', q.x, q.y, 5, 4.4, 0, { line: 1, light: '#fff6cf' }); penDot(g, '#e2483a', q.x, q.y, 2.6, 2.3); penDot(g, '#ffd9c8', q.x - 0.8, q.y - 0.8, 0.8); }, 2);
+  parts.sort((p, q) => p.d - q.d);
+  penFigure(g, () => { for (const part of parts) part.draw(); }, 2.2);
+  if (glow > 0) { const q = at(0, 24, -4); penGlow(g, q.x, q.y, 30, '#ff9a3a', glow); }
+}
+
+// 목: 등딱지 앞에서 솟아 머리 밑까지. (hx, hy) = 머리 가운데
+function tuNeck(g, hx, hy, stage = 0) {
+  const T = TU_TONES[stage];
+  const x0 = 0;
+  const y0 = TU_MID - TU_RY * 0.94;
+  const path = p => { p.moveTo(x0, y0 + 16); p.bezierCurveTo(x0 - hx * 0.24, y0 - 14, hx * 0.72, hy + 40, hx, hy + 6); };
+  penFigure(g, () => penLimb(g, T.skin, 29, path, { inner: 0, cap: 'butt' }), 2.4);
+  g.save();
+  penLine(g, T.skinDark, 29, path);
+  g.translate(-3.4, -1);
+  penLine(g, T.skin, 21, path);
+  g.translate(-4, 0);
+  penLine(g, T.skinLit, 7, path);
+  g.restore();
+  // 목의 주름과 등줄기 돌기
+  const at = t => { const q = 1 - t; const [ax, ay, bx, by, cx, cy, dx, dy] = [x0, y0 + 16, x0 - hx * 0.24, y0 - 14, hx * 0.72, hy + 40, hx, hy + 6]; return [q * q * q * ax + 3 * q * q * t * bx + 3 * q * t * t * cx + t * t * t * dx, q * q * q * ay + 3 * q * q * t * by + 3 * q * t * t * cy + t * t * t * dy]; };
+  for (let i = 0; i < 5; i++) {
+    const [x, y] = at(0.16 + i * 0.17);
+    penLine(g, 'rgba(24,26,40,0.42)', 1.2, p => { p.moveTo(x - 13, y - 1); p.quadraticCurveTo(x, y + 6, x + 13, y - 1); });
+  }
+  for (let i = 0; i < 5; i++) {
+    const [x, y] = at(0.2 + i * 0.165);
+    const c = stage === 3 ? '#e2b24a' : tuMix(T.skinLit, '#fff6d8', 0.4);
+    penFigure(g, () => penPart(g, c, p => { p.moveTo(x - 5, y + 3); p.quadraticCurveTo(x - 1, y - 2, x, y - 9); p.quadraticCurveTo(x + 1.5, y - 2, x + 5, y + 3); p.closePath(); }, { shade: tuMix(c, '#3a4a44', 0.5), light: '#fffbe6', lx: 0.8, ly: 1 }), 1.2);
+  }
+}
+
+// ── 지느러미 ── 뿌리가 (0, 0), 끝이 +x. front = 앞지느러미(크고 노처럼 젓는다)
+function tuFin(g, front = true, stage = 0) {
+  const T = TU_TONES[stage];
+  const L = front ? 88 : 48;
+  const W = front ? 21 : 15;
+  const outline = [[-14, -W * 0.7], [L * 0.24, -W * 1.02], [L * 0.62, -W * 0.72], [L * 0.94, W * 0.1], [L, W * 0.62], [L * 0.86, W * 0.82], [L * 0.55, W * 0.78], [L * 0.2, W * 0.9], [-14, W * 0.7]];
+  penFigure(g, () => penPart(g, T.skin, p => penCurve(p, outline), { shade: T.skinDark, light: T.skinLit, sx: 3, sy: 5, lx: 1.6, ly: 3, line: 1 }), 2.4);
+  g.save();
+  g.beginPath();
+  penCurve(g, outline);
+  g.clip();
+  // 앞날의 돌비늘 · 안쪽 비늘
+  for (let i = 0; i < (front ? 9 : 5); i++) {
+    const t = i / (front ? 9 : 5);
+    const x = t * L * 0.94;
+    const y = -W * 0.66 + t * t * W * 1.0;
+    penBlob(g, tuMix(T.skinLit, '#ffffff', 0.12), x + 3, y, 6.4 - t * 2.4, 4.4 - t * 1.2, 0.2 + t * 0.5, { line: 0.9, light: '#f6fbe0', lx: 0.8, ly: 0.9 });
+  }
+  for (let i = 0; i < (front ? 16 : 8); i++) {
+    const t = penHash(i, 12);
+    const x = 4 + t * L * 0.76;
+    const y = -W * 0.1 + penHash(i, 27) * W * 0.62 + t * 5;
+    penBlob(g, tuMix(T.skin, i % 2 ? T.skinLit : T.skinDark, 0.34), x, y, 4.4, 3.2, 0.3, { line: 0.7, ink: 'rgba(24,26,40,0.4)' });
+  }
+  g.restore();
+  if (stage === 3) { // 쇠테
+    for (const x of front ? [14, 36] : [10]) {
+      penFigure(g, () => penPart(g, '#c99b3e', p => { p.moveTo(x - 4, -W * 1.02); p.quadraticCurveTo(x + 2, 0, x - 3, W * 0.92); p.lineTo(x + 5, W * 0.9); p.quadraticCurveTo(x + 10, 0, x + 4, -W); p.closePath(); }, { shade: '#7c5520', light: '#ffe7a2', line: 0.8 }), 1.2);
+      for (const y of [-W * 0.5, 0, W * 0.5]) penDot(g, '#fff0bc', x + 2.6, y, 1.3);
+    }
+  } else if (stage < 2) for (let i = 0; i < 3; i++) penDot(g, '#6f9a4e', 8 + i * 13, -W * 0.72 + i * 3, 4.6 - i, 2.4);
+}
+
+// 꼬리: 뿌리가 (0, 0), 끝이 아래
+function tuTail(g, stage = 0) {
+  const T = TU_TONES[stage];
+  const body = [[-11, -8], [-9, 8], [-3, 22], [4, 31], [6, 20], [10, 7], [11, -8]];
+  penFigure(g, () => penPart(g, T.skin, p => penCurve(p, body), { shade: T.skinDark, light: T.skinLit, sx: 3, sy: 3, lx: 1.4, ly: 1.4 }), 2.2);
+  for (let i = 0; i < 3; i++) {
+    const y = 0 + i * 9;
+    const c = stage === 3 ? '#e2b24a' : tuMix(T.skinLit, '#fff6d8', 0.4);
+    penFigure(g, () => penPart(g, c, p => { p.moveTo(-5 + i, y + 3); p.lineTo(i * 0.8, y - 7 + i); p.lineTo(5 - i * 0.4, y + 3); p.closePath(); }, { shade: tuMix(c, '#3a4a44', 0.5), line: 0.7 }), 1);
+  }
+}
+
+// ── 등 위에 서는 것 ──
+// 기와집(tile) · 초가집. (x, y) = 앞벽 밑 가운데
+function tuHouse(g, x, y, s = 1, tile = false, flip = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s * flip, s);
+  penFigure(g, () => {
+    penPart(g, '#efe0bd', p => { p.rect(-12, -13, 24, 13); p.closePath(); }, { shade: '#c3a888', sx: 4, sy: 1 });
+    if (tile) {
+      penPart(g, '#4d5f8c', p => { p.moveTo(-20, -11); p.quadraticCurveTo(-14, -15, -11, -26); p.lineTo(11, -26); p.quadraticCurveTo(14, -15, 20, -11); p.quadraticCurveTo(0, -15.4, -20, -11); p.closePath(); }, { shade: '#2f3b63', light: '#8ea4d4', lx: 1.4, ly: 1.8 });
+      penPart(g, '#e9ecf4', p => { p.moveTo(-12.4, -27.6); p.quadraticCurveTo(0, -25.4, 12.4, -27.6); p.lineTo(11.6, -24.6); p.quadraticCurveTo(0, -23, -11.6, -24.6); p.closePath(); }, { line: 0.8 });
+    } else {
+      penPart(g, '#e0b85e', p => penCurve(p, [[-19, -10], [-15, -20], [-5, -27], [5, -27], [15, -20], [19, -10], [0, -12.6]]), { shade: '#a87b34', light: '#ffe9a2', sx: 3.4, sy: 3, lx: 1.6, ly: 2 });
+    }
+  }, 1.6);
+  if (tile) penLine(g, 'rgba(26,30,58,0.6)', 0.9, p => { for (const k of [-0.66, -0.33, 0, 0.33, 0.66]) { p.moveTo(k * 10, -24.4); p.quadraticCurveTo(k * 13, -18, k * 18, -13.2); } });
+  else penLine(g, 'rgba(110,74,28,0.7)', 1, p => { for (const k of [-0.6, -0.2, 0.2, 0.6]) { p.moveTo(k * 9, -25.6); p.quadraticCurveTo(k * 16, -19, k * 19, -12.2); } p.moveTo(-15.4, -18.6); p.quadraticCurveTo(0, -23.6, 15.4, -18.6); });
+  // 불 켜진 문과 창
+  penPart(g, '#ffd978', p => { p.rect(-9.4, -9.6, 7, 7.2); p.closePath(); }, { line: 0.9 });
+  penPart(g, '#ffe6a0', p => { p.rect(2, -10, 7.4, 10); p.closePath(); }, { line: 0.9 });
+  penLine(g, '#8a5530', 0.8, p => { p.moveTo(-5.9, -9.6); p.lineTo(-5.9, -2.4); p.moveTo(-9.4, -6); p.lineTo(-2.4, -6); p.moveTo(5.7, -10); p.lineTo(5.7, 0); });
+  penGlow(g, 3, -6, 17, '#ffcf6a', 0.5);
+  g.restore();
+}
+function tuLamp(g, x, y, s = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  penFigure(g, () => { penLimb(g, '#7a4a2c', 2, p => { p.moveTo(0, 0); p.lineTo(0, -19); p.quadraticCurveTo(0, -23, 4.6, -23); }, { inner: 0.4 }); penBlob(g, '#ffb84a', 5, -16.4, 4, 4.8, 0, { line: 0.9, light: '#fff3bd', lx: 1.3, ly: 1.4 }); }, 1.2);
+  penLine(g, '#c23a2e', 1.3, p => { p.moveTo(2.8, -21); p.lineTo(7.2, -21); p.moveTo(2.8, -11.8); p.lineTo(7.2, -11.8); });
+  penGlow(g, 5, -16, 15, '#ffb84a', 0.75);
+  g.restore();
+}
+function tuPine(g, x, y, s = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  penFigure(g, () => {
+    penLimb(g, '#8a5236', 4, p => { p.moveTo(0, 0); p.quadraticCurveTo(-5, -9, 1, -17); p.quadraticCurveTo(5, -22, 2, -27); }, { light: '#b87a50' });
+    for (const [cx, cy, rx, ry] of [[-7, -17, 9, 5], [9, -21, 9, 5], [0, -30, 11, 6]]) penPart(g, '#3f7a52', p => penCurve(p, Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; const q = i % 2 ? 1 : 0.84; return [cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q]; })), { shade: '#25553f', light: '#8cc97a', lx: 1.2, ly: 1.8 });
+  }, 1.4);
+  g.restore();
+}
+// 가장자리의 한 자리(각 a, 가운데에서 k배, 위로 up)
+const tuEdge = (a, k = 1.06, up = 0) => [Math.cos(a) * TU_RX * k, TU_MID + Math.sin(a) * TU_RY * k - up];
+
+// 성벽: 가장자리를 두른다. 북쪽부터 그려 남쪽이 앞에 온다
+function tuWalls(g, stage) {
+  const n = 32;
+  const stone = stage === 3 ? ['#5d8c88', '#2d5a5c', '#a8d6c8'] : ['#b3aea6', '#76727c', '#ebe6d6'];
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.sin((a + 0.5) / n * TAU) - Math.sin((b + 0.5) / n * TAU));
+  for (const i of order) {
+    const a0 = (i / n) * TAU;
+    const a1 = ((i + 1) / n) * TAU;
+    const am = (a0 + a1) / 2;
+    const south = Math.sin(am);
+    if (Math.abs(Math.cos(am)) < 0.12 && south > 0) continue; // 남문
+    const high = 11 + (i % 2 ? 0 : 4.4);
+    const [x0, y0] = tuEdge(a0);
+    const [x1, y1] = tuEdge(a1);
+    const k = 0.5 - Math.cos(am) * 0.26 - south * 0.12;
+    const fill = tuMix(stone[1], stone[0], clamp(k + 0.35, 0, 1));
+    penFigure(g, () => {
+      penPart(g, south < 0 ? tuMix(fill, stone[1], 0.5) : fill, p => { p.moveTo(x0, y0); p.lineTo(x1, y1); p.lineTo(x1, y1 - high); p.lineTo(x0, y0 - high); p.closePath(); }, { line: 0.8 });
+      const [u0, v0] = tuEdge(a0, 1.0);
+      const [u1, v1] = tuEdge(a1, 1.0);
+      penPart(g, tuMix(fill, stone[2], 0.55), p => { p.moveTo(x0, y0 - high); p.lineTo(x1, y1 - high); p.lineTo(u1, v1 - high); p.lineTo(u0, v0 - high); p.closePath(); }, { line: 0.8 });
+    }, 1.2);
+    if (south > 0.05) penLine(g, 'rgba(24,22,38,0.35)', 0.9, p => { p.moveTo(x0, y0 - high * 0.48); p.lineTo(x1, y1 - high * 0.48); p.moveTo((x0 + x1) / 2, (y0 + y1) / 2 - high * 0.48); p.lineTo((x0 + x1) / 2, (y0 + y1) / 2); });
+  }
+  // 남문
+  const [gx, gy] = tuEdge(Math.PI / 2);
+  penFigure(g, () => {
+    penPart(g, stone[0], p => { p.rect(gx - 15, gy - 17, 30, 18); p.closePath(); }, { shade: stone[1], light: stone[2] });
+    penPart(g, '#4b3044', p => { p.moveTo(gx - 6.4, gy + 1); p.lineTo(gx - 6.4, gy - 7); p.quadraticCurveTo(gx, gy - 14, gx + 6.4, gy - 7); p.lineTo(gx + 6.4, gy + 1); p.closePath(); });
+    penPart(g, '#4d5f8c', p => { p.moveTo(gx - 22, gy - 16); p.quadraticCurveTo(gx - 15, gy - 19, gx - 12, gy - 28); p.lineTo(gx + 12, gy - 28); p.quadraticCurveTo(gx + 15, gy - 19, gx + 22, gy - 16); p.quadraticCurveTo(gx, gy - 20, gx - 22, gy - 16); p.closePath(); }, { shade: '#2f3b63', light: '#8ea4d4' });
+  }, 1.6);
+  penLine(g, '#e9ecf4', 2, p => { p.moveTo(gx - 13, gy - 28.6); p.quadraticCurveTo(gx, gy - 26.4, gx + 13, gy - 28.6); });
+  penGlow(g, gx, gy - 5, 13, '#ffcf6a', 0.8);
+}
+// 깃발: 푸른 바탕에 거북 무늬
+function tuBanner(g, x, y, s = 1, color = '#3f74c8') {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  penFigure(g, () => { penLimb(g, '#7a4a2c', 1.9, p => { p.moveTo(0, 0); p.lineTo(0, -34); }, { inner: 0.4 }); penPart(g, color, p => { p.moveTo(1, -33); p.quadraticCurveTo(8, -36, 17, -32); p.lineTo(13, -26); p.lineTo(17, -19); p.quadraticCurveTo(8, -23, 1, -19); p.closePath(); }, { shade: tuMix(color, '#121a3c', 0.4), light: tuMix(color, '#ffffff', 0.45), lx: 1, ly: 1.3 }); }, 1.3);
+  penOnly(() => { g.fillStyle = '#ffe9a8'; g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.5; g.lineTo(7.4 + Math.cos(a) * 4, -27 + Math.sin(a) * 3.8); } g.closePath(); g.fill(); });
+  penDot(g, '#f2c24e', 0, -35, 1.9);
+  g.restore();
+}
+// 쇠못(철갑 거북의 등): 여섯모 칸마다 하나
+function tuStuds(g) {
+  const list = [];
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * TAU + 0.07;
+    for (const r of [0.66, 0.9]) {
+      const q = a + (r > 0.8 ? 0.14 : 0);
+      const u = Math.cos(q) * r;
+      const v = Math.sin(q) * r;
+      if (i % 2 && r < 0.8) continue;
+      list.push([u, v]);
+    }
+  }
+  list.sort((a, b) => a[1] - b[1]);
+  for (const [u, v] of list) {
+    const [x, y] = tuDome(u, v);
+    if (Math.abs(x) < 50 && y > -44 && y < 34) continue;
+    penFigure(g, () => penPart(g, '#eef2f4', p => { p.moveTo(x - 3.6, y + 1.4); p.lineTo(x + u * 4, y - 13); p.lineTo(x + 3.6, y + 1.4); p.quadraticCurveTo(x, y + 3.4, x - 3.6, y + 1.4); p.closePath(); }, { shade: '#8a96a8', sx: 2.4, sy: 0.4, line: 0.7 }), 1.2);
+  }
+}
+function tuDress(g, stage = 0, has = {}) {
+  const at = (u, v) => tuDome(u, v);
+  if (stage >= 2) tuWalls(g, stage);
+  if (stage === 3) tuStuds(g);
+  // 북쪽(안쪽)부터
+  if (stage === 1) {
+    tuPine(g, ...at(-0.12, -0.86), 0.86);
+    tuHouse(g, ...at(0.36, -0.62), 0.86, false, -1);
+    tuHouse(g, ...at(-0.6, -0.42), 1, true);
+    tuLamp(g, ...at(-0.24, -0.6), 0.9);
+    tuHouse(g, ...at(0.78, -0.1), 0.94, false, -1);
+    tuLamp(g, ...at(0.6, 0.16), 0.95);
+    tuHouse(g, ...at(-0.8, 0.22), 0.94, false);
+    tuPine(g, ...at(0.86, 0.36), 0.7);
+    if (!has.drum) tuLamp(g, ...at(-0.5, 0.62), 0.95);
+    if (!has.bombs) tuHouse(g, ...at(0.56, 0.74), 0.8, false, -1);
+  } else if (stage >= 2) {
+    tuBanner(g, ...at(-0.5, -0.8), 1);
+    tuBanner(g, ...at(0.5, -0.8), 1);
+    if (stage === 2) {
+      tuHouse(g, ...at(-0.62, -0.36), 1.02, true);
+      tuHouse(g, ...at(0.64, -0.36), 1.02, true, -1);
+      tuPine(g, ...at(-0.86, -0.02), 0.7);
+      tuHouse(g, ...at(-0.8, 0.26), 0.9, true);
+      tuHouse(g, ...at(0.8, 0.26), 0.9, true, -1);
+    } else {
+      tuHouse(g, ...at(-0.68, -0.1), 0.9, true);
+      tuHouse(g, ...at(0.68, -0.1), 0.9, true, -1);
+    }
+    tuLamp(g, ...at(-0.44, -0.54), 0.95);
+    tuLamp(g, ...at(0.4, -0.54), 0.95);
+    if (!has.drum) tuLamp(g, ...at(-0.5, 0.66), 0.95);
+    if (!has.bombs) tuLamp(g, ...at(0.46, 0.66), 0.95);
+  }
+  if (has.net) tuNet(g);
+  if (has.plates) tuShields(g);
+  if (has.thorns) tuThorns(g);
+  if (has.rockets) tuCart(g, 0, 44);
+  if (has.bombs) tuPile(g, 45, 34);
+}
+// ── 장비 ──
+function tuThorns(g) {
+  for (let i = 0; i < 26; i++) {
+    const a = ((i + 0.5) / 26) * TAU;
+    const [x, y] = tuEdge(a, 1.12, -3);
+    penFigure(g, () => penSpike(g, x, y, Math.atan2(Math.sin(a) * 0.8, Math.cos(a)), 19, 4.4, 0, ['#8793a6', '#f6fbff'], { line: 0.8, shade: '#5f6b80' }), 1.5);
+  }
+}
+function tuShields(g) {
+  const colors = ['#c9483a', '#3f74c8', '#e2a93e', '#4c9a6a'];
+  for (let i = 0; i < 15; i++) {
+    const a = 0.12 + (i / 14) * (Math.PI - 0.24);
+    const [x, y] = tuEdge(a, 1.13, -4);
+    if (Math.abs(x) < 15) continue;
+    penFigure(g, () => penBlob(g, colors[i % 4], x, y, 8.4, 8.6, 0, { shade: tuMix(colors[i % 4], '#1a1230', 0.45), light: tuMix(colors[i % 4], '#ffffff', 0.5), lx: 1.2, ly: 1.4 }), 1.4);
+    penLine(g, '#ffe7a8', 1.2, p => p.ellipse(x, y, 5.6, 5.8, 0, 0, TAU));
+    penBlob(g, '#ffe7a8', x, y, 2.4, 2.5, 0, { line: 0.7 });
+  }
+}
+function tuNet(g) {
+  const pts = Array.from({ length: 13 }, (_, i) => tuEdge(-0.12 + (i / 12) * (Math.PI + 0.24), 1.13, -1));
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const mx = (x0 + x1) / 2 * 1.05;
+    const my = (y0 + y1) / 2 + 13;
+    for (const [w, c] of [[4, PEN_INK], [2.2, '#e8cf9a']]) penLine(g, c, w, p => { p.moveTo(x0, y0); p.quadraticCurveTo(mx, my, x1, y1); });
+    penLine(g, 'rgba(232,207,154,0.8)', 0.9, p => { for (const t of [0.25, 0.5, 0.75]) { const x = x0 + (x1 - x0) * t; const y = y0 + (y1 - y0) * t; p.moveTo(x, y); p.lineTo(x + (mx - (x0 + x1) / 2) * 0.6, y + 11 * (1 - Math.abs(t - 0.5))); } });
+  }
+  pts.forEach(([x, y], i) => penFigure(g, () => penBlob(g, i % 2 ? '#ff8a3c' : '#f4f0e4', x, y + 1, 4.6, 4.8, 0, { shade: i % 2 ? '#b8501e' : '#b9b2a4', light: '#ffffff', lx: 0.9, ly: 1 }), 1.3));
+}
+// 화차: 신기전을 가득 꽂은 수레
+function tuCart(g, x, y) {
+  g.save();
+  g.translate(x, y);
+  penFigure(g, () => {
+    for (const s of [-1, 1]) penBlob(g, '#8a5530', s * 17, 0, 4, 8, 0, { shade: '#5a331c', light: '#c48a54' });
+    penPart(g, '#a5673a', p => { p.moveTo(-15, 2); p.lineTo(15, 2); p.lineTo(17, -17); p.lineTo(-17, -17); p.closePath(); }, { shade: '#6b3d26', light: '#d99a5c' });
+    penPart(g, '#c98a4e', p => { p.moveTo(-17, -17); p.lineTo(17, -17); p.lineTo(14, -25); p.lineTo(-14, -25); p.closePath(); }, { light: '#ecb878' });
+  }, 1.7);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+    const px = -11.6 + c * 5.8;
+    const py = -2 - r * 5.6;
+    penDot(g, '#2c1a26', px, py, 2.2, 2);
+    penPart(g, '#ff6a3c', p => { p.moveTo(px - 1.3, py + 0.6); p.lineTo(px, py - 2.8); p.lineTo(px + 1.3, py + 0.6); p.closePath(); }, { line: 0.5 });
+  }
+  g.restore();
+}
+// 비격진천뢰 더미
+function tuPile(g, x, y) {
+  const ball = (bx, by) => penFigure(g, () => { penBlob(g, '#4a4f66', bx, by, 7, 6.8, 0, { shade: '#262a40', light: '#a9b3d0', lx: 1.8, ly: 2 }); penPart(g, '#c98a4e', p => { p.rect(bx - 1.9, by - 9, 3.8, 3.6); p.closePath(); }, { line: 0.6 }); }, 1.4);
+  ball(x - 8, y);
+  ball(x + 7, y + 1);
+  ball(x, y - 10);
+  penDot(g, '#ffd15e', x, y - 20, 1.8);
+  penGlow(g, x, y - 20, 8, '#ffb84a', 0.9);
+}
+// 천자총통 하나. 오른쪽 어깨 것(왼쪽은 뒤집어 쓴다). 원점 = 포가 가운데, 포신은 오른쪽 위를 본다
+function tuCannon(g) {
+  penFigure(g, () => {
+    penPart(g, '#8a5530', p => { p.moveTo(-13, 5); p.lineTo(9, 5); p.lineTo(12, -3); p.lineTo(-11, -4); p.closePath(); }, { shade: '#5a331c', light: '#c48a54' });
+    penBlob(g, '#6b3d26', -8, 6, 5, 5, 0, { light: '#a5673a' });
+    penBlob(g, '#6b3d26', 7, 6, 5, 5, 0, { light: '#a5673a' });
+    penPart(g, '#c98f3c', p => { p.moveTo(-13, -5); p.quadraticCurveTo(-15, -13, -7, -14); p.lineTo(20, -20); p.lineTo(23, -9); p.lineTo(-5, 0); p.quadraticCurveTo(-11, 0, -13, -5); p.closePath(); }, { shade: '#7c5520', light: '#ffe39a', sx: 1, sy: 3, lx: 0.6, ly: 2 });
+    penPart(g, '#e2b24a', p => { p.moveTo(17, -21); p.lineTo(23, -22.4); p.lineTo(26, -8.4); p.lineTo(20.4, -7); p.closePath(); }, { shade: '#8a5f24', light: '#fff0bc' });
+  }, 1.7);
+  penBlob(g, '#2c1a26', 24.4, -15.4, 2.6, 5.4, -0.22, { line: 0.7 });
+  penLine(g, '#8a5f24', 1.6, p => { p.moveTo(-2, -15); p.lineTo(1, -2); p.moveTo(8, -17.4); p.lineTo(11, -5.2); });
+}
+// 북: 옆구리에 태극을 그린 큰 북
+function tuDrum(g, taegeuk) {
+  penFigure(g, () => {
+    penLimb(g, '#7a4a2c', 3, p => { p.moveTo(-13, 6); p.lineTo(-8, -10); p.moveTo(13, 6); p.lineTo(8, -10); });
+    penPart(g, '#c23a2e', p => { p.moveTo(-15, -22); p.quadraticCurveTo(-19, -10, -13, 1); p.lineTo(13, 1); p.quadraticCurveTo(19, -10, 15, -22); p.closePath(); }, { shade: '#7e1f24', light: '#ff8a6a' });
+    penBlob(g, '#f6e7c2', 0, -22, 15.4, 7.6, 0, { shade: '#cdb488', light: '#ffffff' });
+  }, 1.7);
+  for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI; penDot(g, '#ffd97a', Math.cos(a) * 15, -20.4 + Math.sin(a) * 7.6, 1.2); }
+  if (taegeuk) penOnly(() => taegeuk(0, -9, 6));
+}
+void penFill;
+
+// ── src/render/turtleFx.js ──
+// v0.38 판 위의 돌거북과 등대 불빛(갯마을). 그림 조각은 turtleArt.js, 굽는 창고는 voyageBake.js, 규칙은 core/voyage.js · voyageParts.js.
+//   바다에서 위로: 그늘 · 물살 → 지느러미 · 꼬리 → 등딱지(마을 · 성벽 · 장비) → 등대(renderer가 과수원의 것을 그대로 세운다) → 등실의 유리 · 거울 → 불빛
+// 머리는 언제나 내 배를 눈으로 좇는다. 배가 머리 바로 앞에 오면 옆으로 비켜서 주인공을 가리지 않는다.
+// 인터페이스(voyageFx.js가 부른다): reset · handle · update · drawUnder · headItem · drawHead · drawLamp · drawBeam · drawOver · addLights · warm
+
+
+
+
+
+
+
+
+
+
+
+
+const TX_LAMP = 116; // 등실의 높이(등대 밑동에서 위로)
+const TX_HEAD_Y = -152;
+const TX_BOX = Object.freeze({
+  shell: Object.freeze({ x: -126, y: -122, w: 252, h: 226 }),
+  front: Object.freeze({ x: -26, y: -36, w: 126, h: 72 }),
+  back: Object.freeze({ x: -24, y: -28, w: 84, h: 56 }),
+  tail: Object.freeze({ x: -20, y: -16, w: 40, h: 56 }),
+  neck: Object.freeze({ x: -76, y: -172, w: 152, h: 114 }),
+  head: Object.freeze({ x: -76, y: -78, w: 152, h: 140 }),
+  cannon: Object.freeze({ x: -24, y: -32, w: 58, h: 50 }),
+  drum: Object.freeze({ x: -24, y: -36, w: 48, h: 48 }),
+});
+// 등딱지 위에 나와 있는 사람의 자리(가운데에서, 반지름을 1로 본 자리)
+const TX_FOLK = Object.freeze([[-40, 30], [34, 40], [-62, 4], [60, 10], [-14, 46], [16, 50], [-70, -22]]);
+const TX_BAKED = Object.freeze(['net', 'plates', 'thorns', 'rockets', 'bombs', 'drum']); // 등딱지 그림에 함께 굽는 장비(북은 자리만 비운다)
+
+// 부른 자리에 돌거북 한 마리를 바로 그린다(도감 · 결과 화면 · 이야기). 등대 밑동이 (0, 0), 등대는 부른 쪽이 세운다
+//   yaw = 고개를 돌린 각(0 = 북쪽, 시계 방향) · beat = 지느러미를 저은 만큼(0~1) · open = 입 · out = 머리와 다리를 내민 만큼(0 = 등딱지만 남은 돌)
+//   baked = 등딱지를 구워 두고 붙인다(장면이 움직일 때)
+function txPaint(g, stage = 0, parts = {}, { yaw = 0.5, beat = 0.2, open = 0, out = 1, baked = false } = {}) {
+  const at = (x, y, sx, sy, a, draw) => { g.save(); g.translate(x, y); g.scale(sx, sy); g.rotate(a); draw(); g.restore(); };
+  if (out > 0.02) {
+    const k = 0.5 + 0.5 * out;
+    for (const q of [-1, 1]) at(q * 50 * k, 48 * k, q, 0.86, 0.85 + 0.2 * Math.sin(beat * TAU + q), () => tuFin(g, false, stage));
+    at(0, 68 * k, 1, 1, 0.12, () => tuTail(g, stage));
+    for (const q of [-1, 1]) at(q * 66 * k, -50 * k, q, 0.86, -0.3 + 0.5 * beat, () => tuFin(g, true, stage));
+    const side = Math.sin(yaw) * 38 * out;
+    const up = TX_HEAD_Y * (0.42 + 0.58 * out);
+    if (out > 0.5) tuNeck(g, side, up, stage);
+    at(side, up, 1.22, 1.22, 0, () => tuHead(g, yaw, stage, { open }));
+  }
+  const SEA_SHELL = c => { tuShell(c, stage, parts); tuDress(c, stage, parts); };
+  if (baked) {
+    const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, SEA_SHELL);
+    g.drawImage(canvas, box.x, box.y, box.w, box.h);
+  } else SEA_SHELL(g);
+  if (parts.cannon) for (const q of [-1, 1]) at(q * 58, -44, q, 1, 0, () => tuCannon(g));
+  if (parts.drum) at(-46, 34, 1, 1, 0, () => tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6')));
+}
+
+// 옆에서 본 돌거북(이야기 · 결과 화면처럼 하늘과 땅이 보이는 풍경). 등대 밑동이 (0, 0), 등대는 부른 쪽이 세운다
+//   dir = 고개를 둔 쪽(-1 왼쪽, 1 오른쪽) · out = 머리와 다리를 내민 만큼(0 = 앉아 있는 돌) · beat = 지느러미를 저은 만큼(0~1)
+function txSide(g, stage = 0, parts = {}, { dir = 1, beat = 0.2, open = 0, out = 1 } = {}) {
+  const flat = stage ? 0.72 : 0.6; // 풍경에서는 등딱지를 더 눕힌다
+  const low = 16 * flat;
+  const fin = (x, y, front, a) => { g.save(); g.translate(x, y); g.scale(x < 0 ? -1 : 1, flat * 0.9); g.rotate(a); tuFin(g, front, stage); g.restore(); };
+  g.save();
+  g.translate(0, low);
+  if (out > 0.02) {
+    const k = 0.5 + 0.5 * out;
+    fin(-dir * 58 * k, 30 * flat * k, false, 0.5 + 0.25 * Math.sin(beat * TAU));
+    fin(-dir * 40 * k, -56 * flat, false, -0.5);
+  }
+  g.save();
+  g.scale(1, flat);
+  const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, c => { tuShell(c, stage, parts); tuDress(c, stage, parts); });
+  g.drawImage(canvas, box.x, box.y, box.w, box.h);
+  g.restore();
+  if (out > 0.02) {
+    const T = TU_TONES[stage];
+    const hx = dir * (74 + 56 * out);
+    const hy = 22 * flat - 30 * out;
+    penFigure(g, () => penLimb(g, T.skin, 27, p => { p.moveTo(dir * 70, 26 * flat); p.quadraticCurveTo(dir * 96, 30 * flat, hx, hy + 6); }, { light: T.skinLit, shade: T.skinDark }), 3);
+    fin(dir * 62, 40 * flat, true, 0.55 + 0.35 * Math.sin(beat * TAU));
+    g.save(); g.translate(hx, hy); g.scale(1.28, 1.28); tuHead(g, dir > 0 ? 1.95 : TAU - 1.95, stage, { open }); g.restore();
+  }
+  if (parts.cannon) for (const q of [-1, 1]) { g.save(); g.translate(q * 58, -44 * flat); g.scale(q, 1); tuCannon(g); g.restore(); }
+  if (parts.drum) { g.save(); g.translate(-46, 34 * flat); tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6')); g.restore(); }
+  g.restore();
+}
+
+function createTurtleFx({ ctx, camera, particles, sprites, water }) {
+  let clock = 0;
+  let beat = 0; // 지느러미가 저은 바퀴
+  let yaw = 0;
+  let headX = 0;
+  let shake = 0; // 등딱지가 맞아 덜컥인 세기
+  let growAt = -9;
+  let glad = -9; // 사람을 올린 때(등딱지의 사람들이 손을 흔든다)
+  let shownStage = 0;
+  let warmKey = '';
+  let tidyAt = 0;
+  let spinning = 0;
+  let sparkLeft = 0;
+
+  const stageKey = (stage, parts) => `turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`;
+  const drawShell = (stage, parts) => g => {
+    tuShell(g, stage, parts);
+    tuDress(g, stage, parts);
+  };
+  const frames = {
+    shell: (stage, parts) => yardFrame(stageKey(stage, parts), TX_BOX.shell, drawShell(stage, parts)),
+    front: stage => yardFrame(`turtle-front|${stage}`, TX_BOX.front, g => tuFin(g, true, stage), 1.4),
+    back: stage => yardFrame(`turtle-back|${stage}`, TX_BOX.back, g => tuFin(g, false, stage), 1.4),
+    tail: stage => yardFrame(`turtle-tail|${stage}`, TX_BOX.tail, g => tuTail(g, stage), 1.4),
+    neck: (stage, q) => yardFrame(`turtle-neck|${stage}|${q}`, TX_BOX.neck, g => tuNeck(g, q * 5, TX_HEAD_Y, stage), 1.4),
+    head: (stage, i, open) => yardFrame(`turtle-head|${stage}|${i}|${open}`, TX_BOX.head, drawHead0(stage, i, open), 1.4),
+    cannon: () => yardFrame('turtle-cannon', TX_BOX.cannon, g => tuCannon(g)),
+    drum: () => yardFrame('turtle-drum', TX_BOX.drum, g => tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6'))),
+  };
+  function drawHead0(stage, i, open) {
+    return g => {
+      g.scale(1.22, 1.22);
+      tuHead(g, (i / TU_TURNS) * TAU, stage, { open: open * 0.9 });
+    };
+  }
+  const put = ({ canvas, box }) => ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+
+  function reset() {
+    clock = beat = yaw = headX = shake = spinning = sparkLeft = 0;
+    growAt = glad = -9;
+    shownStage = 0;
+    warmKey = '';
+    tidyAt = 0;
+  }
+  // 이 단계에서 보일 그림을 미리 굽는다
+  function warmStage(stage, parts, first = false) {
+    yardWarm(stageKey(stage, parts), TX_BOX.shell, drawShell(stage, parts), 0, first);
+    yardWarm(`turtle-front|${stage}`, TX_BOX.front, g => tuFin(g, true, stage), 1.4, first);
+    yardWarm(`turtle-back|${stage}`, TX_BOX.back, g => tuFin(g, false, stage), 1.4, first);
+    yardWarm(`turtle-tail|${stage}`, TX_BOX.tail, g => tuTail(g, stage), 1.4, first);
+    for (let i = 0; i < TU_TURNS; i++) if (Math.abs(wrapAngle((i / TU_TURNS) * TAU)) < 2.5) yardWarm(`turtle-head|${stage}|${i}|0`, TX_BOX.head, drawHead0(stage, i, 0), 1.4, first);
+    for (let q = -9; q <= 9; q++) yardWarm(`turtle-neck|${stage}|${q}`, TX_BOX.neck, g => tuNeck(g, q * 5, TX_HEAD_Y, stage), 1.4, first);
+  }
+  const warm = () => warmStage(0, {}, true);
+
+  function handle(event) {
+    switch (event.type) {
+      case 'turtleGrow':
+        growAt = clock;
+        glad = clock;
+        addFlash(camera, 0.3, '#fff0c0');
+        addTrauma(camera, 0.24);
+        water.ring(SHELL_X, SHELL_Y, 70, 300, 0.8, '#ffe39a', 13);
+        water.ring(SHELL_X, SHELL_Y, 60, 210, 0.6, '#ffffff', 7, 0.1);
+        for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; water.splash(SHELL_X + Math.cos(a) * 108, SHELL_Y + Math.sin(a) * 90, 1.2, i * 0.012); }
+        particles.burst(SEA_HOME.x, SEA_HOME.y - 60, 34, { kind: 'star', color: '#ffe08a', speed: 340, life: 0.9, size: 4 });
+        return true;
+      case 'voyPart':
+        glad = clock;
+        water.ring(SHELL_X, SHELL_Y, 40, 190, 0.6, '#ffe08a', 9);
+        particles.burst(SEA_HOME.x, SEA_HOME.y - 30, 26, { kind: 'spark', color: '#ffe08a', speed: 330, life: 0.55, size: 3 });
+        addFlash(camera, 0.14, '#fff2cc');
+        return true;
+      case 'voyKnock':
+      case 'voySharkBite':
+      case 'voyInk':
+        shake = Math.min(1, shake + (event.kind === 'crab' || event.kind === 'eel' ? 0.22 : 0.55));
+        return false;
+      default:
+        return false;
+    }
+  }
+  const cheer = () => { glad = clock; };
+
+  function update(dt, state) {
+    const { voyage, player } = state;
+    clock += dt;
+    shake = Math.max(0, shake - dt * 3.6);
+    shownStage = voyage.stage;
+    const push = clamp(Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll, 0.3, 2);
+    beat = (beat + dt * 0.29 * (0.6 + push * 0.4)) % 1000;
+    // 머리: 내 배를 본다. 불을 뿜을 때는 불이 가는 쪽을 본다. 배가 바로 앞이면 옆으로 비킨다
+    const dx = player.x - (SEA_HOME.x + headX);
+    const dy = player.y - (SEA_HOME.y - 148);
+    const want = voyage.flame > 0.2 ? wrapAngle(voyage.flameA + Math.PI / 2) : Math.atan2(dx, -dy);
+    yaw += clamp(clamp(want, -2.4, 2.4) - yaw, -1, 1) * Math.min(1, dt * 3.4);
+    const front = player.y < SEA_HOME.y - 96 && player.y > SEA_HOME.y - 250 && Math.abs(player.x - SEA_HOME.x) < 78;
+    const side = Math.sin(yaw);
+    const goX = front ? (player.x >= SEA_HOME.x ? -44 : 44) : side * 32 + (side >= 0 ? 8 : -8);
+    headX += (goX - headX) * Math.min(1, dt * 3);
+    spinning = clamp((state.t - voyage.beam.spinAt) / VOYAGE_BEAM.spin, 0, 1);
+    const key = stageKey(voyage.stage, voyage.parts);
+    if (key !== warmKey) {
+      warmKey = key;
+      warmStage(voyage.stage, voyage.parts, true);
+      tidyAt = clock + 2.5;
+    }
+    if (tidyAt && clock > tidyAt && yardPeek(key)) { // 지난 단계의 큰 그림을 버린다. 맨 처음 모습은 다음 판에 다시 쓴다
+      tidyAt = 0;
+      yardForget('turtle|', [key, 'turtle|0|']);
+      for (const part of ['front', 'back', 'tail', 'neck', 'head']) yardForget(`turtle-${part}|`, [`turtle-${part}|${voyage.stage}`, `turtle-${part}|${voyage.stage + 1}`, `turtle-${part}|0`]);
+    }
+    // 불빛을 타고 흐르는 불티
+    const s = beamShape(state);
+    sparkLeft += dt * (s.hot ? 46 : 16) * s.on * s.dim;
+    while (sparkLeft >= 1) {
+      sparkLeft -= 1;
+      const u = 70 + Math.random() * (s.reach - 110);
+      const v = (Math.random() - 0.5) * 1.5 * (s.half + u * s.tan);
+      const c = Math.cos(s.a);
+      const n = Math.sin(s.a);
+      particles.spawn({ kind: 'glow', x: SEA_HOME.x + c * u - n * v, y: SEA_HOME.y + n * u + c * v, vx: c * 90, vy: n * 90 - 12, size: 2.4 + Math.random() * (s.hot ? 5 : 3), life: 0.5 + Math.random() * 0.4, color: s.hot ? '#ffb84a' : '#fff0c0' });
+    }
+  }
+
+  // ── 물 위에 깔리는 것(인물 아래) ──
+  function drawWake(state) {
+    const { voyage } = state;
+    const fast = clamp(Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll, 0.4, 1.8);
+    const side = clamp(voyage.flowX / VOYAGE.scroll, -1, 1);
+    // 그늘
+    ctx.fillStyle = 'rgba(4,14,30,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(SHELL_X + 10, SHELL_Y + 15, SEA_SHELL.rx * 1.12, SEA_SHELL.ry * 1.1, 0, 0, TAU);
+    ctx.fill();
+    // 뒤로 길게 끌리는 물길: 가운데와 양옆 두 갈래
+    for (let i = 0; i < 9; i++) {
+      const k = ((clock * 0.24 * fast + i / 9) % 1);
+      const y = SHELL_Y + 52 + k * 260;
+      const w = 44 + k * 60;
+      ctx.globalAlpha = (1 - k) * Math.min(1, k * 7) * 0.5;
+      ctx.drawImage(vqLace(i), SHELL_X + Math.sin(i * 2.3) * 22 + side * k * 120 - w, y - w * 0.6, w * 2, w * 1.3);
+    }
+    for (const q of [-1, 1]) for (let i = 0; i < 8; i++) {
+      const k = ((clock * 0.3 * fast + i / 8 + (q > 0 ? 0.06 : 0)) % 1);
+      const x = SHELL_X + q * (76 + k * 66 + Math.sin(i * 1.7) * 7) + side * k * 120;
+      const y = SHELL_Y - 34 + k * 268;
+      const w = 20 + k * 26;
+      ctx.globalAlpha = (1 - k) ** 1.2 * Math.min(1, k * 6) * 0.85;
+      ctx.drawImage(vqLace(i + (q > 0 ? 3 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 등딱지 둘레에 부서지는 물. 앞쪽(북쪽)이 가장 희다
+  function drawSurf() {
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * TAU + 0.1;
+      const n = Math.sin(a); // -1 북쪽 · 1 남쪽
+      const w = (15 + 7 * penHash(i, 3)) * (1 + 0.16 * Math.sin(clock * 2.4 + i * 1.9)) * (n < 0 ? 1.15 : 0.9);
+      const out = 1.05 + 0.03 * Math.sin(clock * 1.9 + i);
+      ctx.globalAlpha = 0.86 - 0.24 * n;
+      ctx.drawImage(vqLace(i), SHELL_X + Math.cos(a) * SEA_SHELL.rx * out - w, SHELL_Y + 5 + n * SEA_SHELL.ry * out - w * 0.62, w * 2, w * 1.24);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 앞지느러미: 힘차게 뒤로 젓고 천천히 앞으로 되돌린다
+  const stroke = (t, late = 0) => { const p = (((t - late) % 1) + 1) % 1; return p < 0.36 ? -0.46 + 1.0 * (0.5 - 0.5 * Math.cos((p / 0.36) * Math.PI)) : 0.54 - 1.0 * (0.5 - 0.5 * Math.cos(((p - 0.36) / 0.64) * Math.PI)); };
+  function drawLimbs(state) {
+    const stage = shownStage;
+    const lean = clamp(state.voyage.flowX / VOYAGE.scroll, -1, 1);
+    const back = frames.back(stage);
+    const front = frames.front(stage);
+    for (const q of [-1, 1]) {
+      const a = 0.85 + 0.24 * Math.sin(beat * TAU + 1.2 + q * 0.5);
+      ctx.save();
+      ctx.translate(SEA_HOME.x + q * 50, SEA_HOME.y + 48);
+      ctx.scale(q, 0.86);
+      ctx.rotate(a);
+      put(back);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(SEA_HOME.x, SEA_HOME.y + 68);
+    ctx.rotate(Math.sin(beat * TAU * 1.5) * 0.24);
+    put(frames.tail(stage));
+    ctx.restore();
+    for (const q of [-1, 1]) {
+      const a = stroke(beat, q > 0 ? 0.04 : 0) + q * lean * 0.22;
+      const x = SEA_HOME.x + q * 66;
+      const y = SEA_HOME.y - 50;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(q, 0.86);
+      ctx.rotate(a);
+      put(front);
+      ctx.restore();
+      // 젓는 끝에 이는 물결
+      const p = ((beat % 1) + 1) % 1;
+      if (p < 0.4) {
+        const tx = x + q * Math.cos(a) * 84;
+        const ty = y + Math.sin(a) * 72 + 8;
+        const w = 17 + 10 * Math.sin((p / 0.4) * Math.PI);
+        ctx.globalAlpha = Math.sin((p / 0.4) * Math.PI) * 0.8;
+        ctx.drawImage(vqLace(Math.floor(clock * 7) + (q > 0 ? 2 : 0)), tx - w, ty - w * 0.7, w * 2, w * 1.4);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  function drawFolk(state) {
+    const n = Math.min(TX_FOLK.length, shownStage ? 1 + Math.floor(state.stats.banked / 16) : Math.floor(state.stats.banked / 6));
+    const happy = clock - glad < 2.6 || Math.hypot(state.player.x - SEA_HOME.x, state.player.y - SEA_HOME.y) < 170;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = TX_FOLK[i];
+      if (state.voyage.parts.drum && i === 0) continue;
+      if (state.voyage.parts.bombs && i === 1) continue;
+      if (state.voyage.parts.rockets && (i === 4 || i === 5)) continue;
+      const hop = happy ? Math.abs(Math.sin(clock * 6 + i * 1.3)) * 4 : 0;
+      sprites.draw(ctx, 'villager', SEA_HOME.x + x, SEA_HOME.y + y - hop, { time: clock * 1.2 + i * 0.4, moving: false, variant: i % 5, lit: true, air: true, flip: state.player.x < SEA_HOME.x + x, scale: 0.62, pose: happy ? 'cheer' : 'idle' });
+    }
+  }
+  function drawBody(state) {
+    const { parts } = state.voyage;
+    const grow = clock - growAt;
+    const pop = grow < 0.7 ? 1 + Math.sin(Math.min(1, grow / 0.7) * Math.PI) * 0.1 * (1 - grow) : 1;
+    ctx.save();
+    ctx.translate(SHELL_X + Math.sin(clock * 60) * shake * 2.4, SHELL_Y + Math.cos(clock * 47) * shake * 1.6);
+    ctx.scale(pop, pop);
+    ctx.translate(-SHELL_X, -SHELL_Y);
+    drawLimbs(state);
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
+    put(frames.shell(shownStage, parts));
+    if (parts.cannon) {
+      const frame = frames.cannon();
+      const { kick } = state.voyage;
+      for (const q of [-1, 1]) {
+        const k = kick && kick.side === q ? clamp(1 - (state.t - kick.at) / 0.35, 0, 1) : 0;
+        ctx.save();
+        ctx.translate(q * (58 - k * 9), -44 + k * 4);
+        ctx.scale(q, 1);
+        put(frame);
+        ctx.restore();
+      }
+    }
+    if (parts.drum) {
+      const on = state.voyage.drumUntil > state.t;
+      const k = on ? 1 + 0.09 * Math.max(0, Math.sin(clock * 20)) : 1;
+      ctx.save();
+      ctx.translate(-46, 34);
+      ctx.scale(k, 2 - k);
+      put(frames.drum());
+      ctx.restore();
+    }
+    ctx.restore();
+    if (grow < 0.5) { // 자라는 순간: 온몸이 금빛으로 번쩍인다
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = (1 - grow / 0.5) * 0.9;
+      const r = 170;
+      ctx.drawImage(glowSprite('#ffe08a'), SHELL_X - r, SHELL_Y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }
   }
+  function drawUnder(state, level = 1) {
+    const s = beamShape(state);
+    const k = beamK(s, level);
+    if (k > 0.02) {
+      drawGlow(s, s.a, k);
+      if (state.voyage.parts.mirror) drawGlow({ ...s, reach: s.reach * 0.72 }, s.a + Math.PI, k * 0.7);
+    }
+    drawWake(state);
+    drawBody(state);
+    drawSurf();
+    drawFolk(state);
+  }
+
+  // ── 머리 ── 등대 뒤(북쪽)에 서는 것이라 깊이 순서에 끼운다
+  const head = { turtle: true };
+  const headItem = push => push(SEA_HOME.y - 97, head);
+  function drawHead(state) {
+    const stage = shownStage;
+    const bob = Math.sin(clock * 1.7) * 2.2;
+    const q = clamp(Math.round(headX / 5), -9, 9);
+    ctx.save();
+    ctx.translate(SEA_HOME.x + Math.sin(clock * 60) * shake * 2, SEA_HOME.y);
+    put(frames.neck(stage, q));
+    const i = ((Math.round((yaw / TAU) * TU_TURNS) % TU_TURNS) + TU_TURNS) % TU_TURNS;
+    ctx.translate(q * 5, TX_HEAD_Y + bob);
+    ctx.rotate(Math.sin(clock * 1.3) * 0.03);
+    put(frames.head(stage, i, state.voyage.flame > 0.2 ? 1 : 0));
+    ctx.restore();
+  }
+  // 거북 입(불을 뿜는 자리)
+  const mouth = out => { out.x = SEA_HOME.x + headX + Math.sin(yaw) * 30; out.y = SEA_HOME.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
+
+  // ── 등실에 다는 것(등대를 그린 다음) ──
+  function drawLamp(state) {
+    const { parts } = state.voyage;
+    if (!parts.lens && !parts.mirror) return;
+    const { a } = state.voyage.beam;
+    const x = SEA_HOME.x;
+    const y = SEA_HOME.y - TX_LAMP;
+    if (parts.mirror) { // 뒷거울: 반대쪽에 세운 둥근 은거울
+      const c = -Math.cos(a);
+      const n = -Math.sin(a);
+      ctx.save();
+      ctx.translate(x + c * 19, y + n * 8);
+      ctx.scale(0.36 + 0.64 * Math.abs(n), 1);
+      for (const [r, color] of [[13.4, PEN_INK], [11.6, '#e0a94e'], [9.4, '#8fa6c4'], [8, '#eef6ff']]) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#a9c2de';
+      ctx.beginPath(); ctx.ellipse(2, 2.4, 5.4, 4.6, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    if (parts.lens) { // 큰 유리: 불빛이 나가는 쪽에 세운 두꺼운 볼록 유리
+      const c = Math.cos(a);
+      const n = Math.sin(a);
+      ctx.save();
+      ctx.translate(x + c * 20, y + n * 9);
+      ctx.scale(0.4 + 0.6 * Math.abs(n), 1);
+      for (const [r, color] of [[16, PEN_INK], [14.2, '#d99b3c'], [11.4, '#7a4a20'], [10.2, '#fff2b8']]) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 1.4;
+      for (const r of [3.4, 6.8]) { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+
+  // ── 등대 불빛 ── 판정(core beamHits)과 같은 자리를 비춘다: 물에 닿은 띠 + 등실에서 내려오는 빛살
+  const grads = new Map();
+  function beamFill(reach, hot, white) {
+    const key = `${Math.round(reach / 10)}|${hot ? 1 : 0}|${white ? 1 : 0}`;
+    let fill = grads.get(key);
+    if (!fill) {
+      const c = white ? '255,238,176' : hot ? '255,158,48' : '255,190,84';
+      fill = ctx.createLinearGradient(0, 0, reach + 26, 0);
+      for (const [at, k] of [[0, 0.05], [0.1, 0.62], [0.2, 1], [0.66, 0.86], [0.9, 0.42], [1, 0]]) fill.addColorStop(at, `rgba(${c},${k})`);
+      if (grads.size > 60) grads.clear();
+      grads.set(key, fill);
+    }
+    return fill;
+  }
+  // 띠 하나: v축으로 q배 좁힌 사다리꼴에 둥근 끝
+  function band(s, q, from = 0) {
+    const far = s.reach + 26;
+    const w0 = (s.half + from * s.tan) * q;
+    const w1 = (s.half + far * s.tan) * q;
+    ctx.beginPath();
+    ctx.moveTo(from, -w0);
+    ctx.lineTo(far - w1 * 0.5, -w1);
+    ctx.quadraticCurveTo(far + w1 * 0.4, 0, far - w1 * 0.5, w1);
+    ctx.lineTo(from, w0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // 물에 비친 띠(인물 아래): 물빛을 금빛으로 물들이고 빛 조각이 부서진다. 배와 적은 제 빛깔로 그 위에 선다
+  function drawGlow(s, a, k) {
+    ctx.save();
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
+    ctx.rotate(a);
+    ctx.fillStyle = beamFill(s.reach, s.hot, false);
+    for (const [q, alpha] of [[1.05, 0.16], [0.95, 0.24], [0.62, 0.16]]) { ctx.globalAlpha = alpha * k; band(s, q); }
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = s.hot ? '#ffe2a0' : '#fff6cc';
+    for (let i = 0; i < 30; i++) {
+      const t = clock * (0.9 + penHash(i, 5) * 0.7) + penHash(i, 9) * 7;
+      const n = Math.floor(t);
+      const f = t - n;
+      const u = 70 + penHash(i * 7 + n, 11) * (s.reach - 90);
+      const v = (penHash(i * 5 + n, 23) - 0.5) * 1.8 * (s.half + u * s.tan);
+      ctx.globalAlpha = Math.sin(f * Math.PI) * 0.8 * k * (1 - (u / s.reach) ** 3);
+      ctx.save();
+      ctx.translate(u, v);
+      ctx.rotate(-a);
+      ctx.beginPath();
+      const w = 3 + penHash(i, 31) * 8;
+      ctx.ellipse(0, 0, w, 1.1 + w * 0.13, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  function drawRay(s, a, k, rich) {
+    ctx.save();
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
+    ctx.rotate(a);
+    ctx.fillStyle = beamFill(s.reach, s.hot, false);
+    for (const [q, alpha] of rich ? [[1.06, 0.1], [0.94, 0.13], [0.72, 0.13]] : [[0.9, 0.24]]) { ctx.globalAlpha = alpha * k; band(s, q); }
+    if (rich) {
+      ctx.fillStyle = beamFill(s.reach, s.hot, true);
+      ctx.globalAlpha = 0.15 * k;
+      band(s, 0.4);
+      // 빛살 몇 줄기가 천천히 어긋나며 흐른다
+      const far = s.reach + 10;
+      for (let i = 0; i < 6; i++) {
+        const at = Math.sin(clock * (0.34 + i * 0.07) + i * 2.3) * 0.86;
+        const wide = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(clock * 1.1 + i * 1.9));
+        const w0 = s.half;
+        const w1 = s.half + far * s.tan;
+        ctx.globalAlpha = (0.13 + 0.09 * Math.sin(clock * 1.7 + i * 2.7)) * k;
+        ctx.beginPath();
+        ctx.moveTo(30, (at - wide) * w0);
+        ctx.lineTo(far, (at - wide) * w1);
+        ctx.lineTo(far, (at + wide) * w1);
+        ctx.lineTo(30, (at + wide) * w0);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  // 등실에서 물 위의 띠까지 내려오는 빛살
+  function drawShaft(s, a, k) {
+    const c = Math.cos(a);
+    const n = Math.sin(a);
+    const far = s.reach * 0.92;
+    const w = (s.half + far * s.tan) * 0.86;
+    const lx = SEA_HOME.x;
+    const ly = SEA_HOME.y - TX_LAMP;
+    const x0 = SEA_HOME.x + c * far - n * w;
+    const y0 = SEA_HOME.y + n * far + c * w;
+    const x1 = SEA_HOME.x + c * far + n * w;
+    const y1 = SEA_HOME.y + n * far - c * w;
+    const fill = ctx.createLinearGradient(lx, ly, SEA_HOME.x + c * far, SEA_HOME.y + n * far);
+    fill.addColorStop(0, s.hot ? 'rgba(255,186,80,0.62)' : 'rgba(255,222,150,0.56)');
+    fill.addColorStop(0.3, s.hot ? 'rgba(255,170,64,0.26)' : 'rgba(255,206,120,0.2)');
+    fill.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = fill;
+    for (const [q, alpha] of [[1, 0.5], [0.5, 0.6]]) {
+      const mx = (x0 + x1) / 2;
+      const my = (y0 + y1) / 2;
+      ctx.globalAlpha = alpha * k;
+      ctx.beginPath();
+      ctx.moveTo(lx - n * 7 * q, ly + c * 7 * q);
+      ctx.lineTo(mx + (x0 - mx) * q, my + (y0 - my) * q);
+      ctx.lineTo(mx + (x1 - mx) * q, my + (y1 - my) * q);
+      ctx.lineTo(lx + n * 7 * q, ly - c * 7 * q);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  const beamK = (s, level) => s.on * s.dim * (0.45 + 0.55 * level) * (s.dim < 0.95 ? 0.92 + 0.08 * Math.sin(clock * 21) : 1);
+  function drawBeam(state, level) {
+    const s = beamShape(state);
+    const k = beamK(s, level);
+    if (k <= 0.02) return;
+    ctx.globalCompositeOperation = 'screen';
+    if (spinning > 0 && spinning < 1) for (let i = 1; i <= 5; i++) drawRay(s, s.a - i * 0.17 * Math.sin(spinning * Math.PI), k * (1 - i / 6) * 0.8, false); // 바다를 쓸고 지나간 자국
+    drawRay(s, s.a, k, true);
+    drawShaft(s, s.a, k);
+    if (state.voyage.parts.mirror) {
+      const back = { ...s, reach: s.reach * 0.72 };
+      drawRay(back, s.a + Math.PI, k * 0.72, true);
+      drawShaft(back, s.a + Math.PI, k * 0.6);
+    }
+    // 등실의 눈부신 불
+    const x = SEA_HOME.x;
+    const y = SEA_HOME.y - TX_LAMP;
+    const r = (34 + 5 * Math.sin(clock * 5)) * (s.hot ? 1.5 : 1);
+    ctx.globalAlpha = 0.85 * k;
+    ctx.drawImage(glowSprite(s.hot ? '#ffc24a' : '#ffeec0'), x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = 0.7 * k;
+    ctx.fillStyle = '#fffdf0';
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(s.a);
+    ctx.beginPath();
+    ctx.moveTo(-26, 0); ctx.quadraticCurveTo(0, -5.4, 60, 0); ctx.quadraticCurveTo(0, 5.4, -26, 0);
+    ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  function addLights(lighting, state, level) {
+    const s = beamShape(state);
+    const k = s.on * s.dim * (0.5 + 0.5 * level);
+    lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level), '#ffdca0', 0.12);
+    if (k <= 0.02) return;
+    lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a, s.from, s.reach, s.half, s.tan, k);
+    if (state.voyage.parts.mirror) lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a + Math.PI, s.from, s.reach * 0.72, s.half, s.tan, k * 0.8);
+    if (spinning > 0 && spinning < 1) lighting.add(SEA_HOME.x, SEA_HOME.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
+  }
+
+  return { reset, handle, cheer, update, drawUnder, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
+}
+
+// ── src/render/seaMobFx.js ──
+// v0.38 판 위의 바다 적(갯마을). 그림은 seaMobArt.js · shoreMobArt.js, 굽는 창고는 voyageBake.js, 움직임은 core/voyageFoes.js.
+//   위에서 본 것(상어 · 바다뱀 · 불가사리 · 날치)은 가는 쪽으로 몸을 돌리고, 앞에서 본 것(게 · 문어 · 해파리 · 복어 · 소라게 · 아귀)은 좌우만 바꾼다.
+//   물에 잠긴 밑동은 물결 고리로 덮는다. 떠오르는 것은 물 밑의 그늘과 거품으로 먼저 보인다.
+//   불빛에 든 적은 금빛으로 달아오르고 불티가 튄다: 등대 불빛이 적을 태운다는 것이 눈으로 보여야 한다.
+//   나를 해치는 것은 빨간 예고를 먼저 그린다(drawTele): 상어의 길 · 복어와 해파리의 고리. 둥근 자리와 띠는 renderer · moveFx.js가 그린다.
+
+
+
+
+
+
+
+
+
+
+
+const sxBox = (x, y, w, h) => Object.freeze({ x, y, w, h });
+const sxLand = draw => (g, f, pose) => draw(g, pose, f); // 뭍의 몹 그림은 (붓, 자세, 장) 차례로 받는다
+// top = 위에서 본 그림 · hz = 1초에 도는 몸짓 · size = 그리는 크기 · wade = 물결 고리의 반지름 · body = 발밑에서 몸 가운데까지의 높이
+const SX_ART = Object.freeze({
+  shark: Object.freeze({ draw: smShark, box: sxBox(-46, -60, 92, 122), poses: 2, top: true, hz: 1.5, size: 1, wade: 0, body: 0 }),
+  eel: Object.freeze({ draw: smEel, box: sxBox(-36, -64, 72, 146), poses: 2, top: true, hz: 1.7, size: 1, wade: 0, body: 0 }),
+  star: Object.freeze({ draw: smStar, box: sxBox(-30, -30, 60, 60), poses: 2, top: true, hz: 0.9, size: 1, wade: 0, body: 0 }),
+  puffer: Object.freeze({ draw: smPuffer, box: sxBox(-42, -58, 84, 82), poses: 2, hz: 1.1, size: 1, wade: 17, body: 14 }),
+  hermit: Object.freeze({ draw: smHermit, box: sxBox(-64, -86, 142, 104), poses: 2, hz: 1, size: 1.06, wade: 44, body: 34 }),
+  angler: Object.freeze({ draw: smAngler, box: sxBox(-80, -100, 146, 130), poses: 2, hz: 0.8, size: 1.14, wade: 56, body: 36 }),
+  crab: Object.freeze({ draw: sxLand(mbDrawCrab), box: sxBox(-40, -48, 84, 58), poses: 1, hz: 1.7, size: 1.06, wade: 18, body: 14 }),
+  octo: Object.freeze({ draw: sxLand(mbDrawOcto), box: sxBox(-44, -50, 88, 64), poses: 1, hz: 1.1, size: 1.12, wade: 24, body: 20 }),
+  jelly: Object.freeze({ draw: sxLand(mbDrawJelly), box: sxBox(-35, -60, 70, 72), poses: 1, hz: 0.54, size: 1.12, wade: 14, body: 24 }),
+});
+const SX_BRUSH = 1.4;
+const SX_POP = 0.26; // 떠오른 순간 몸이 부풀었다 돌아오는 시간
+
+// 한 장(판 · 도감이 함께 쓴다)
+function sxFrame(kind, f = 0, pose = 0) {
+  const art = SX_ART[kind];
+  const key = `sea|${kind}|${pose}|${f}`;
+  const ready = yardPeek(key);
+  if (ready) return ready;
+  // 아직 굽지 않은 장은 같은 자세의 옆 장으로 때우고, 줄의 맨 앞에 세운다
+  for (let d = 1; d <= 4; d++) for (const s of [-d, d]) {
+    const other = yardPeek(`sea|${kind}|${pose}|${(f + s + 8) % 8}`);
+    if (!other) continue;
+    yardWarm(key, art.box, g => art.draw(g, f, pose), SX_BRUSH, true);
+    return other;
+  }
+  return yardFrame(key, art.box, g => art.draw(g, f, pose), SX_BRUSH);
+}
+// 창고에 넣지 않고 그 자리에 바로 그린다(도감 · 카드)
+function sxPaint(g, kind, f = 0, pose = 0) {
+  SX_ART[kind].draw(g, f, pose);
+}
+const sxKinds = Object.freeze(Object.keys(SX_ART));
+function sxWarm(kinds = sxKinds) {
+  for (const kind of kinds) {
+    const art = SX_ART[kind];
+    for (let pose = 0; pose < art.poses; pose++) for (const f of [0, 4, 2, 6, 1, 3, 5, 7]) yardWarm(`sea|${kind}|${pose}|${f}`, art.box, g => art.draw(g, f, pose), SX_BRUSH);
+  }
+}
+
+function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
+  let clock = 0;
+  let now = 0; // 판의 시각
+  const pops = new WeakMap(); // 적 → 떠오른 때(clock)
+  const zaps = []; // 해파리가 번쩍인 자리
+  const bites = []; // 등대를 문 자리의 튐
+
+  function reset() {
+    clock = 0;
+    zaps.length = bites.length = 0;
+  }
+  const warm = () => sxWarm(['star', 'shark', 'crab', 'jelly', 'eel', 'puffer', 'octo', 'hermit', 'angler']);
+  const seen = (foe, pad = 90) => isOnScreen(camera, foe.x, foe.y, pad);
+  const isRising = foe => Boolean(foe.riseAt) && foe.riseAt > now;
+
+  function handle(event, state) {
+    const { x, y } = event;
+    const near = x === undefined || isOnScreen(camera, x, y, 140);
+    switch (event.type) {
+      case 'voyRise': {
+        const foe = state.enemies.find(e => e.id === event.id);
+        if (foe) pops.set(foe, clock);
+        if (!near) return true;
+        const big = foe ? clamp(foe.radius / 26, 0.45, 1.7) : 0.6;
+        water.splash(x, y, big);
+        if (big > 0.8) { water.ring(x, y, 14, 60 + 44 * big, 0.5, '#eefafa', 5 + big * 3); addTrauma(camera, 0.1 * big); }
+        return true;
+      }
+      case 'beamCatch':
+        if (near && particles.count() < 520) particles.burst(x, y - 8, event.kind === 'moth' ? 2 : 6, { kind: 'spark', color: '#ffd36a', speed: 130, life: 0.32, size: 2.2 });
+        return true;
+      case 'voyDry': // 등대로 날아오던 먹물이 불빛에 말랐다
+        if (!near) return true;
+        water.smoke(x, y - 8, 3, 11, { color: '#e6dcef', life: 0.55 });
+        particles.burst(x, y - 8, 6, { kind: 'spark', color: '#ffe08a', speed: 150, life: 0.3, size: 2.4 });
+        return true;
+      case 'voyKnock': {
+        const heavy = event.kind === 'hermit' || event.kind === 'angler';
+        bites.push({ x, y, t: 0, d: heavy ? 0.42 : 0.26, r: heavy ? 46 : 22 });
+        particles.burst(x, y - 10, heavy ? 16 : 5, { kind: 'shard', color: heavy ? '#c9b8a0' : '#e8dcc8', speed: heavy ? 260 : 130, life: 0.45, size: heavy ? 3.4 : 2.2, gravity: 420, spin: 9, additive: false });
+        if (heavy) { water.ring(x, y, 20, 96, 0.4, '#ffd0c0', 7); addTrauma(camera, 0.26); }
+        return true;
+      }
+      case 'voyCling':
+        particles.burst(x, y - 112, 9, { kind: 'spark', color: '#ff9a6a', speed: 150, life: 0.36, size: 2.4 });
+        return true;
+      case 'voySharkDash':
+        water.splash(x, y, 1);
+        return true;
+      case 'voySharkBite':
+        bites.push({ x, y, t: 0, d: 0.36, r: 36 });
+        for (let i = 0; i < 3; i++) water.splash(x + (Math.random() - 0.5) * 44, y + (Math.random() - 0.5) * 30, 1, i * 0.03);
+        addTrauma(camera, 0.2);
+        return true;
+      case 'voyFlinch':
+        particles.burst(x, y - 8, 10, { kind: 'star', color: '#ffe08a', speed: 190, life: 0.5, size: 3 });
+        return true;
+      case 'voyBurst': {
+        if (!near) return true;
+        water.blast(x, y - 8, event.r * (event.good ? 0.96 : 1.04), event.good ? 'gold' : 'foe', 0.46);
+        water.ring(x, y, 20, event.r * 1.25, 0.4, event.good ? '#ffe6a0' : '#ffb0a0', 8);
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + x; water.splash(x + Math.cos(a) * event.r * 0.6, y + Math.sin(a) * event.r * 0.44, 0.85, 0.02 * i); }
+        particles.burst(x, y - 10, 12, { kind: 'shard', color: '#ffe0a0', speed: 260, life: 0.5, size: 2.8, gravity: 300, spin: 11, additive: false });
+        addTrauma(camera, event.good ? 0.12 : 0.24);
+        return true;
+      }
+      case 'voyZap':
+        if (near) zaps.push({ x, y, r: event.r, t: 0, d: 0.3, seed: event.id || 0 });
+        return true;
+      case 'voyPop':
+        if (!near) return true;
+        zaps.push({ x, y, r: event.r, t: 0, d: 0.36, seed: x, good: true });
+        water.ring(x, y, 12, event.r, 0.36, '#e2c4ff', 5);
+        return true;
+      case 'voySpit':
+        water.smoke(x, y - 18, 3, 9, { color: '#5a3a78', life: 0.5 });
+        return true;
+      case 'voyInk': // 먹물이 등대에 맞았다
+        water.smoke(x, y - 40, 9, 16, { color: '#3a2458', life: 0.8, spread: 40 });
+        particles.burst(x, y - 40, 12, { kind: 'dot', color: '#4a2a72', speed: 190, life: 0.6, size: 3.4, gravity: 320, additive: false });
+        addTrauma(camera, 0.14);
+        return true;
+      case 'voySwallow':
+        water.splash(x, y, 0.9);
+        water.ring(x, y, 8, 52, 0.4, '#ffb0a0', 5);
+        return true;
+      case 'voyFreed':
+        water.ring(x, y, 24, 190, 0.7, '#ffe6a0', 12);
+        for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; water.splash(x + Math.cos(a) * 58, y + Math.sin(a) * 42, 1.1, i * 0.02); }
+        addTrauma(camera, 0.3);
+        return true;
+      case 'voyChomp': case 'voyPuff': case 'voySharkAim': case 'voyLatch': case 'voySchool': case 'voySiege': case 'voyLure':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function update(dt, state) {
+    clock += dt;
+    now = state.t;
+    for (const list of [zaps, bites]) for (let i = list.length - 1; i >= 0; i--) if ((list[i].t += dt) >= list[i].d) list.splice(i, 1);
+    if (dt <= 0) return;
+    // 불빛에 타는 적: 불티가 위로 튄다. 많아도 한 프레임에 여섯
+    let room = 6;
+    for (const foe of state.enemies) {
+      if (room <= 0) break;
+      if (foe.dead || isRising(foe)) continue;
+      const lit = foe.litUntil > now;
+      if (lit && Math.random() < dt * (foe.kind === 'moth' ? 3.4 : 9)) {
+        room -= 1;
+        const r = foe.radius * 0.8;
+        particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * r * 2, y: foe.y - 6 - Math.random() * r, vx: (Math.random() - 0.5) * 40, vy: -70 - Math.random() * 60, size: 1.8 + Math.random() * 1.6, life: 0.34 + Math.random() * 0.2, color: Math.random() < 0.5 ? '#ffc24a' : '#fff0b8' });
+      }
+      if (foe.burnUntil > now && Math.random() < dt * 14) { room -= 1; particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * foe.radius, y: foe.y - foe.radius * 0.6, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: '#ffb35c' }); }
+      if (foe.kind === 'shark' && foe.phase === 'dash' && Math.random() < dt * 30) water.splash(foe.x - Math.cos(foe.aim) * 26, foe.y - Math.sin(foe.aim) * 22, 0.5);
+    }
+  }
+
+  // 회오리 · 고래에 떠오른 높이와 도는 각도(mobGait.mobPose와 같은 셈)
+  const toss = { up: 0, spin: 0 };
+  function lift(foe) {
+    toss.up = toss.spin = 0;
+    if (foe.tossAt === undefined) return toss;
+    const k = (now - foe.tossAt) / foe.tossFor;
+    if (k <= 0 || k >= 1) return toss;
+    toss.up = foe.tossH * 4 * k * (1 - k);
+    toss.spin = ((foe.id || 0) % 2 ? 1 : -1) * k * k * (3 - 2 * k) * (foe.tossH > 26 ? TAU : 0.7 * Math.sin(k * Math.PI));
+    return toss;
+  }
+  // 떠오른 순간의 부풀음(1 = 제 크기)
+  function popOf(foe) {
+    const at = pops.get(foe);
+    const t = at === undefined ? 9 : clock - at;
+    return t < SX_POP ? 0.55 + 0.45 * Math.min(1, t / 0.1) + Math.sin(clamp(t / SX_POP, 0, 1) * Math.PI) * 0.2 : 1;
+  }
+  const put = (frame, light) => {
+    const { canvas, box } = frame;
+    ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+    if (light <= 0.02) return;
+    const before = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = before * Math.min(1, light);
+    ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = before;
+  };
+  // 불빛에 달아오른 정도
+  const heatOf = foe => (foe.litUntil > now ? 0.2 + 0.12 * Math.sin(clock * 17 + (foe.id || 0)) : 0);
+
+  // ── 인물 아래 ── 그늘 · 물 밑에서 떠오르는 것 · 물자국
+  function drawUnder(state) {
+    now = state.t;
+    ctx.fillStyle = '#04101f';
+    for (const foe of state.enemies) {
+      if (foe.dead || foe.bossPart || foe.midboss || !seen(foe, 60)) continue;
+      const r = foe.radius * (foe.big ? 0.9 : 1);
+      if (isRising(foe)) {
+        const left = foe.riseAt - now;
+        const k = clamp(1 - left / 1.1, 0, 1);
+        ctx.globalAlpha = 0.2 + 0.3 * k;
+        ctx.beginPath();
+        ctx.ellipse(foe.x + Math.sin(clock * 3 + foe.id) * 3, foe.y, r * (0.7 + 0.7 * k), r * (0.42 + 0.42 * k), 0, 0, TAU);
+        ctx.fill();
+        // 올라오는 거품
+        ctx.globalAlpha = 0.35 + 0.55 * k;
+        ctx.strokeStyle = '#eafcff';
+        ctx.lineWidth = 1.5;
+        const n = foe.kind === 'moth' ? 2 : 5;
+        for (let i = 0; i < n; i++) {
+          const q = (clock * 1.5 + i / n + (foe.id || 0) * 0.37) % 1;
+          const a = i * 2.4 + (foe.id || 0);
+          ctx.beginPath();
+          ctx.arc(foe.x + Math.cos(a) * r * 0.7 * (1 - q * 0.4), foe.y + Math.sin(a) * r * 0.4 - q * 8, 1.2 + q * r * 0.16, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#04101f';
+        continue;
+      }
+      if (foe.z > 4 || foe.phase === 'climb' || foe.phase === 'knock') continue;
+      const { up } = lift(foe);
+      ctx.globalAlpha = 0.26 * (1 - clamp(up / 160, 0, 0.6));
+      ctx.beginPath();
+      ctx.ellipse(foe.x + 4, foe.y + 5, r * 1.05, r * 0.62, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 빠른 것의 물자국
+    for (const foe of state.enemies) {
+      if (foe.dead || (foe.kind !== 'shark' && foe.kind !== 'eel') || foe.grip !== undefined || isRising(foe) || !seen(foe, 60)) continue;
+      const dash = foe.phase === 'dash';
+      const s = Math.sin(foe.turn);
+      const c = -Math.cos(foe.turn);
+      for (let i = 1; i <= (dash ? 5 : 3); i++) {
+        const w = (dash ? 15 : 9) + i * 3.4;
+        ctx.globalAlpha = (dash ? 0.85 : 0.5) * (1 - i / 6.5);
+        ctx.drawImage(vqLace(i + Math.floor(clock * 6)), foe.x - s * (22 + i * 17) - w, foe.y - c * (18 + i * 14) - w * 0.7, w * 2, w * 1.4);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 몸 ── 그렸으면 true
+  function drawEnemy(foe) {
+    const art = SX_ART[foe.kind];
+    if (!art) return foe.kind === 'claw' || foe.kind === 'arm'; // 보스의 몸은 voyageBossFx.js가 그린다
+    if (isRising(foe)) return true;
+    const hit = vxHitState(foe, clock);
+    const cold = foe.frozenUntil > now;
+    const id = foe.id || 0;
+    const light = hit.white * 0.9 + heatOf(foe);
+    const big = (foe.big || 1) * art.size * popOf(foe);
+    const heavy = foe.radius > 28 ? 0.4 : 0.9;
+    const { up, spin } = lift(foe);
+    const beat = cold ? 0 : clock * art.hz * (foe.phase === 'dash' ? 2.4 : foe.phase === 'aim' ? 0.4 : 1) + id * 0.37;
+    let f = Math.floor((beat - Math.floor(beat)) * 8) % 8;
+    let pose = 0;
+    let x = foe.x + hit.kx * 9 * hit.push * heavy;
+    let y = foe.y + hit.ky * 6 * hit.push * heavy - up;
+    let sx = big * (1 + 0.24 * hit.bend * heavy);
+    let sy = big * (1 - 0.2 * hit.bend * heavy);
+    let tilt = spin;
+    if (art.top) {
+      // 위에서 본 몸: 바다는 0.8로 눌려 있다
+      if (foe.kind === 'shark') {
+        if (foe.phase === 'aim') { x += Math.sin(clock * 62) * 1.6; pose = 1; }
+        if (foe.phase === 'dash') pose = 1;
+      } else if (foe.kind === 'eel') pose = foe.grip !== undefined ? 1 : 0;
+      else if (foe.kind === 'star') return drawStar(foe, x, y, sx, sy, light);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sx, sy * (up > 2 ? 1 : 0.84));
+      ctx.rotate(foe.turn + tilt);
+      ctx.globalAlpha = foe.kind === 'shark' && foe.phase === 'swim' ? 0.9 : 1;
+      put(sxFrame(foe.kind, f, pose), light);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      return true;
+    }
+    const flip = foe.kind === 'jelly' ? 1 : foe.facing < 0 ? -1 : 1;
+    let dip = 0; // 물에 잠긴 깊이
+    let wade = art.wade * (foe.big || 1);
+    if (foe.kind === 'puffer') {
+      if (foe.phase === 'fuse') {
+        pose = 1;
+        const k = clamp((now - foe.at) / VOYAGE_FOES.puffer.boom.fuse, 0, 1);
+        const swell = 0.8 + 0.42 * k + Math.sin(clock * 44) * 0.035 * k;
+        sx *= swell;
+        sy *= swell;
+        wade = 22;
+      }
+      y += Math.sin(clock * 1.8 + id) * 2;
+    } else if (foe.kind === 'jelly') {
+      const pulse = Math.sin(clock * 3.4 + id);
+      sx *= 1 + 0.06 * pulse + 0.14 * (foe.warn || 0);
+      sy *= 1 - 0.05 * pulse + 0.05 * (foe.warn || 0);
+      y += pulse * 2.4;
+      f = Math.floor((((now * 3.4 + id) / TAU) % 1) * 8) % 8;
+    } else if (foe.kind === 'crab') {
+      if (foe.phase === 'swim') dip = 9;
+      else {
+        wade = 0;
+        if (foe.phase === 'knock') { // 두드린다: 몸을 뒤로 젖혔다가 박는다
+          const k = clamp(1 - (foe.knockAt - now) / 0.24, 0, 1);
+          const go = Math.sin(k * Math.PI);
+          x += Math.sign(SEA_HOME.x - foe.x) * go * 6;
+          y -= go * 3;
+          tilt += Math.sign(SEA_HOME.x - foe.x) * go * 0.22;
+        }
+      }
+    } else if (foe.kind === 'octo') {
+      dip = 5;
+      if (foe.phase === 'aim') {
+        const k = clamp((now - foe.at) / VOYAGE_FOES.octo.spit.aim, 0, 1);
+        sx *= 1 + 0.24 * k;
+        sy *= 1 + 0.2 * k;
+        x += Math.sin(clock * 50) * 1.4 * k;
+      }
+    } else if (foe.kind === 'hermit') {
+      dip = 6;
+      if (foe.phase === 'ram') {
+        pose = foe.push < 0.72 ? 1 : 0;
+        tilt += flip * (foe.push < 0.62 ? -0.16 * (foe.push / 0.62) : 0.2 * Math.sin(((foe.push - 0.62) / 0.38) * Math.PI));
+      }
+    } else if (foe.kind === 'angler') {
+      dip = 8;
+      const snap = foe.phase === 'bite' ? now - foe.at < 0.86 : foe.snapAt && now - foe.snapAt < 0.3 || foe.gulpAt && now - foe.gulpAt < 0.35;
+      pose = snap ? 1 : 0;
+      if (foe.phase === 'bite') { // 물러났다가 덥석
+        const k = clamp((now - foe.at) / 0.86, 0, 1);
+        const go = k < 0.7 ? -12 * (k / 0.7) : -12 + 44 * ((k - 0.7) / 0.3);
+        const d = Math.hypot(foe.biteX - foe.x, foe.biteY - foe.y) || 1;
+        x += ((foe.biteX - foe.x) / d) * go;
+        y += ((foe.biteY - foe.y) / d) * go;
+        tilt += flip * -0.08 * Math.sin(k * 3);
+      }
+      drawRod(foe, x, y + dip, flip, big);
+    }
+    const sway = cold ? 0 : Math.sin(clock * 1.7 + id) * 0.03;
+    ctx.save();
+    if (dip && up < 2) { // 물 아래는 보이지 않는다
+      ctx.beginPath();
+      ctx.rect(x - 160, y - 230, 320, 230 + wade * 0.34);
+      ctx.clip();
+    }
+    ctx.translate(x, y + dip);
+    ctx.rotate(tilt + sway);
+    ctx.scale(sx * flip, sy);
+    put(sxFrame(foe.kind, f, pose), light);
+    ctx.restore();
+    if (wade && up < 2) water.wadeRing(x, y + 1, wade, 0.9);
+    return true;
+  }
+  // 불가사리: 빙글 돌며 헤엄쳐 와서 등대를 타고 올라 유리에 붙는다
+  function drawStar(foe, x, y, sx, sy, light) {
+    const id = foe.id || 0;
+    const up = (foe.z || 0) * 1.17;
+    const beat = clock * 0.9 + id * 0.3;
+    const f = Math.floor((beat - Math.floor(beat)) * 8) % 8;
+    const cling = foe.phase === 'cling';
+    if (cling) { x += Math.sin(clock * 30 + id) * 0.8; const q = 1.16 + 0.07 * Math.sin(clock * 5 + id); sx *= q; sy *= q; }
+    ctx.save();
+    ctx.translate(x, y - up);
+    ctx.scale(sx, sy * (foe.phase === 'swim' ? 0.84 : 1));
+    ctx.rotate(foe.phase === 'swim' ? clock * 1.5 * (id % 2 ? 1 : -1) + id : (foe.side || 1) * 0.2 + Math.sin(clock * 3 + id) * 0.08);
+    put(sxFrame('star', f, 0), light + (cling ? 0.1 : 0));
+    ctx.restore();
+    return true;
+  }
+  // 아귀의 낚싯대와 가짜 등불
+  function drawRod(foe, x, y, flip, big) {
+    if (foe.lureX === undefined) return;
+    const bx = x + flip * SM_ROD[0] * big;
+    const by = y + SM_ROD[1] * big;
+    const lx = foe.lureX + Math.sin(clock * 1.3 + foe.id) * 5;
+    const ly = foe.lureY - 34 + Math.sin(clock * 2.1 + foe.id) * 3;
+    for (const [w, color] of [[7, PEN_INK], [3.8, '#7d62a8'], [1.4, '#c9b0f0']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo((bx * 0.7 + lx * 0.3), Math.min(by, ly) - 38, lx, ly - 11);
+      ctx.stroke();
+    }
+    const frame = yardFrame('sea|lure', { x: -34, y: -34, w: 68, h: 68 }, smLure);
+    ctx.drawImage(frame.canvas, lx - 34, ly - 34, 68, 68);
+  }
+
+  // ── 작은 물고기 ── 위에서 본 몸을 가는 쪽으로 돌린다
+  const look = { turn: 0, variant: 0, white: false, alpha: 1, flip: false, scale: 1 };
+  function drawFish(fish, t, fade = 1) {
+    now = t;
+    if (isRising(fish)) return;
+    const hit = vxHitState(fish, clock);
+    const id = fish.id || 0;
+    const { up, spin } = lift(fish);
+    const s = popOf(fish) * (fish.elite ? 1.6 : 1);
+    look.turn = (clock * (fish.grip !== undefined ? 4 : 2.2) + id * 0.37) % 1;
+    look.white = false;
+    look.alpha = fade * 0.97;
+    ctx.save();
+    ctx.translate(fish.x + hit.kx * 11 * hit.push, fish.y + hit.ky * 8 * hit.push - up);
+    ctx.scale(s * (1 + 0.12 * hit.bend), s * (0.84 - 0.12 * hit.bend));
+    ctx.rotate((fish.turn || 0) - Math.PI / 2 + spin + Math.sin(clock * 3 + id * 1.7) * 0.08);
+    sprites.draw(ctx, 'fish', 0, 0, look);
+    const white = Math.max(hit.white, fish.litUntil > now ? 0.2 + 0.14 * Math.sin(clock * 19 + id) : 0);
+    if (white > 0.01) {
+      look.white = true;
+      look.alpha = white * fade;
+      sprites.draw(ctx, 'fish', 0, 0, look);
+    }
+    ctx.restore();
+  }
+
+  // ── 어둠 위 ── 불빛에 타는 몸의 빛 · 번쩍인 해파리 · 등대를 문 자리
+  function drawOver(state) {
+    now = state.t;
+    ctx.globalCompositeOperation = 'screen';
+    const hot = glowSprite('#ffa838');
+    let room = 34;
+    for (const foe of state.enemies) {
+      if (foe.dead || !(foe.litUntil > now) || isRising(foe) || room <= 0 || !seen(foe, 20)) continue;
+      room -= 1;
+      const r = foe.radius * (foe.kind === 'moth' ? 1.5 : 1.9);
+      const { body = 0 } = SX_ART[foe.kind] || {};
+      ctx.globalAlpha = 0.42 + 0.16 * Math.sin(clock * 13 + (foe.id || 0) * 2);
+      ctx.drawImage(hot, foe.x - r, foe.y - body * (foe.big || 1) - (foe.z || 0) * 1.17 - r, r * 2, r * 2);
+    }
+    // 등대 불길로 뛰어드는 물고기(flare.js)
+    for (const foe of state.enemies) {
+      if (!foe.flare || foe.dead) continue;
+      const dx = foe.flare.x - foe.x;
+      const dy = foe.flare.y - foe.y;
+      const d = Math.hypot(dx, dy) || 1;
+      for (let k = 4; k >= 0; k--) { const q = 27 - k * 4; ctx.globalAlpha = 0.72 - k * 0.13; ctx.drawImage(hot, foe.x - (dx / d) * k * 9 - q / 2, foe.y - (dy / d) * k * 9 - q / 2, q, q); }
+    }
+    // 아귀의 등불: 어둠 속에서 사람이 켠 불처럼 보인다
+    for (const foe of state.enemies) {
+      if (foe.kind !== 'angler' || foe.dead || foe.lureX === undefined || isRising(foe)) continue;
+      const r = 40 + 6 * Math.sin(clock * 4);
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(glowSprite('#ffb84a'), foe.lureX - r, foe.lureY - 34 - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (const z of zaps) drawZap(z);
+    for (const b of bites) {
+      const k = b.t / b.d;
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = '#fff2dc';
+      ctx.lineWidth = 3.4 * (1 - k) + 0.8;
+      ctx.beginPath();
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + b.x; const r0 = b.r * (0.24 + 0.5 * k); const r1 = b.r * (0.5 + 0.6 * k); ctx.moveTo(b.x + Math.cos(a) * r0, b.y - 8 + Math.sin(a) * r0 * 0.8); ctx.lineTo(b.x + Math.cos(a) * r1, b.y - 8 + Math.sin(a) * r1 * 0.8); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 해파리의 번쩍임: 몸에서 뻗는 들쭉날쭉한 번개. good = 내가 터뜨린 것(보랏빛), 아니면 빨간 기운
+  function drawZap(z) {
+    const k = z.t / z.d;
+    const flick = Math.floor(z.t * 34);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [w, color] of [[7, z.good ? 'rgba(168,96,255,0.5)' : 'rgba(255,60,70,0.5)'], [2.4, '#fff6ff']]) {
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w * (1 - k * 0.5);
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + z.seed;
+        ctx.moveTo(z.x, z.y - 14);
+        for (let j = 1; j <= 4; j++) {
+          const r = z.r * (j / 4) * (0.7 + 0.3 * Math.min(1, k * 3));
+          const off = Math.sin((i * 7 + j * 13 + flick * 5) * 1.7) * 0.34;
+          ctx.lineTo(z.x + Math.cos(a + off) * r, z.y - 14 * (1 - j / 4) + Math.sin(a + off) * r * 0.9);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 빨간 예고 ── 맨 위
+  function dangerRing(x, y, r, k, hot) {
+    ctx.fillStyle = VX_FOE.area;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
+    ctx.beginPath(); ctx.arc(x, y, r * clamp(k, 0, 1), 0, TAU); ctx.fill();
+    ctx.strokeStyle = VX_FOE.ink;
+    ctx.lineWidth = 6.4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+    ctx.lineWidth = hot ? 4 : 2.8;
+    ctx.stroke();
+  }
+  function drawTele(state, blinkOn) {
+    now = state.t;
+    for (const foe of state.enemies) {
+      if (foe.dead) continue;
+      if (foe.kind === 'jelly' && foe.warn > 0) {
+        if (seen(foe, 80)) dangerRing(foe.x, foe.y, VOYAGE_FOES.jelly.zap.r, foe.warn, foe.warn > 0.7 && blinkOn);
+      } else if (foe.kind === 'puffer' && foe.phase === 'fuse') {
+        const { boom } = VOYAGE_FOES.puffer;
+        const k = (now - foe.at) / boom.fuse;
+        dangerRing(foe.x, foe.y, boom.r, k, k > 0.55 && blinkOn);
+      } else if (foe.kind === 'shark' && foe.phase === 'aim') {
+        const k = clamp((now - foe.at) / VOYAGE_FOES.shark.charge.aim, 0, 1);
+        const hot = k > 0.7 && blinkOn;
+        const half = foe.radius + 3;
+        ctx.save();
+        ctx.translate(foe.x, foe.y);
+        ctx.rotate(foe.aim);
+        ctx.fillStyle = VX_FOE.area;
+        ctx.fillRect(0, -half, foe.len, half * 2);
+        ctx.fillStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
+        ctx.fillRect(0, -half, foe.len * k, half * 2);
+        ctx.strokeStyle = VX_FOE.ink;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(0, -half, foe.len, half * 2);
+        ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
+        ctx.lineWidth = 2.8;
+        ctx.strokeRect(0, -half, foe.len, half * 2);
+        // 가는 쪽을 가리키는 꺾쇠
+        ctx.strokeStyle = VX_FOE.arrow;
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        for (let u = ((clock * 150) % 46) + 20; u < foe.len - 14; u += 46) { ctx.beginPath(); ctx.moveTo(u - 8, -half * 0.55); ctx.lineTo(u + 4, 0); ctx.lineTo(u - 8, half * 0.55); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
+  }
+
+  function addLights(lighting, state) {
+    let room = 26;
+    for (const foe of state.enemies) {
+      if (foe.dead || foe.bossPart || foe.midboss || !seen(foe, 60)) continue;
+      const lit = foe.litUntil > now;
+      if (foe.kind === 'moth') {
+        if (room-- > 0) lighting.add(foe.x, foe.y, lit ? 40 : 34, lit ? 0.7 : 0.42);
+      } else if (foe.kind === 'jelly') lighting.add(foe.x, foe.y - 16, 72 + 40 * (foe.warn || 0), 0.9, '#d2a0ff', 0.24);
+      else if (foe.kind === 'angler') {
+        lighting.add(foe.x, foe.y - 34, 104, 0.6, '#c0a0ff', 0.1);
+        if (foe.lureX !== undefined) lighting.add(foe.lureX, foe.lureY - 34, 96, 1, '#ffc46a', 0.36);
+      } else lighting.add(foe.x, foe.y - 14 - (foe.z || 0), foe.radius * 2.4 + 22, lit ? 0.85 : 0.58, lit ? '#ffc060' : '#a8c4ff', lit ? 0.22 : 0.08);
+    }
+    for (const z of zaps) lighting.add(z.x, z.y, z.r * 1.4, 1 - z.t / z.d, z.good ? '#c08aff' : '#ff8a8a', 0.3 * (1 - z.t / z.d));
+  }
+
+  return { reset, handle, update, drawUnder, drawEnemy, drawFish, drawOver, drawTele, addLights, warm };
+}
+
+// ── src/render/seaFolkFx.js ──
+// v0.38 바다에 빠진 사람(갯마을). 함지박을 타고 떠서 흘러오고, 가까이 가면 줄에 묶여 내 배 뒤를 따라온다. 규칙은 core/line.js · voyage.js 그대로다.
+//   한 사람 = 함지박 뒤쪽 테 → 사람 → 함지박 앞쪽 → 작은 등불 → 물결 고리. 등불이 있어 멀리서도 사람인 줄 안다.
+//   줄은 배 꽁무니에서 시작해 함지박마다 늘어진다. 내 배가 다가오면 두 팔을 흔든다.
+
+
+
+
+
+
+
+const SF_BACK = Object.freeze({ x: -26, y: -22, w: 52, h: 26 });
+const SF_FRONT = Object.freeze({ x: -30, y: -14, w: 60, h: 28 });
+const SF_LAMP = Object.freeze({ x: -14, y: -36, w: 40, h: 40 });
+const SF_NEAR = 250; // 이 안에 내 배가 오면 손을 흔든다
+const sfFront = k => g => smTubFront(g, k);
+
+function createSeaFolk({ ctx, sprites, water }) {
+  const frames = {
+    back: () => yardFrame('tub-back', SF_BACK, smTubBack, 1.2),
+    front: k => yardFrame(`tub-front|${k}`, SF_FRONT, sfFront(k), 1.2),
+    lamp: () => yardFrame('tub-lamp', SF_LAMP, smTubLamp),
+  };
+  const put = ({ canvas, box }) => ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+  function warm() {
+    yardWarm('tub-back', SF_BACK, smTubBack, 1.2);
+    for (const k of [0, 1, 2]) yardWarm(`tub-front|${k}`, SF_FRONT, sfFront(k), 1.2);
+    yardWarm('tub-lamp', SF_LAMP, smTubLamp);
+  }
+
+  const look = { time: 0, moving: false, variant: 0, named: null, lit: true, air: true, flip: false, scale: 1, pose: 'idle' };
+  // 함지박에 탄 사람 하나. s = 크기, lamp = 등불을 꽂았나
+  function drawTub(x, y, s, who, clock, { pose, lamp, tilt = 0 }) {
+    const small = Boolean(who.kid || who.child);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(s, s);
+    put(frames.back());
+    look.time = clock * 1.3 + who.id * 0.37;
+    look.variant = who.variant;
+    look.named = who.named;
+    look.flip = (who.facing || (who.id % 2 ? -1 : 1)) < 0;
+    look.pose = pose;
+    look.scale = small ? 0.74 : 0.92;
+    sprites.draw(ctx, small ? 'kid' : 'villager', 0, small ? -3 : -1, look);
+    put(frames.front(who.id % 3));
+    if (lamp) {
+      ctx.translate(look.flip ? 13 : -13, -7);
+      if (look.flip) ctx.scale(-1, 1);
+      put(frames.lamp());
+    }
+    ctx.restore();
+    water.wadeRing(x, y + 6 * s, 21 * s, 0.92);
+  }
+  // 물에 떠 있는 사람
+  function drawFloat(who, state, clock) {
+    const bob = Math.sin(clock * 1.9 + (who.bob || 0)) * 2;
+    const { player } = state;
+    const near = Math.hypot(player.x - who.x, player.y - who.y) < SF_NEAR;
+    const wave = near || Math.sin(clock * 1.1 + who.id * 2) > -0.1;
+    const lured = who.lured ? Math.sin(clock * 7) * 0.05 : 0;
+    drawTub(who.x, who.y + bob, 0.9, who, clock, { pose: wave ? 'cheer' : 'idle', lamp: true, tilt: Math.sin(clock * 1.4 + who.id) * 0.06 + lured });
+  }
+  // 줄에 매달린 사람
+  function drawTowed(who, state, clock) {
+    const bob = Math.sin(clock * 2.6 + who.id) * 1.5;
+    const glad = state.t - (who.joinedAt ?? -9) < 1.1 || Math.hypot(who.x - VOYAGE.home.x, who.y - VOYAGE.home.y) < 210;
+    drawTub(who.x, who.y + bob, 0.74, who, clock, { pose: glad ? 'cheer' : 'idle', lamp: who.id % 3 === 0, tilt: Math.sin(clock * 2.2 + who.id) * 0.05 });
+  }
+  // 줄: 배 꽁무니 → 첫 함지박 → 다음 함지박. 물에 살짝 잠겨 늘어진다
+  function drawRopes(state) {
+    const { line, player, voyage } = state;
+    if (!line.length) return;
+    const [tx, ty] = vmPoint(voyage.turn, 0, VS_DECK.tail[0], VS_DECK.tail[1]);
+    for (const [w, color] of [[4.6, PEN_INK], [2.5, '#d9b27a']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let x = player.x + tx;
+      let y = player.y + ty;
+      ctx.moveTo(x, y);
+      for (const who of line) {
+        const d = Math.hypot(who.x - x, who.y - y);
+        if (d > 260) { x = who.x; y = who.y - 3; ctx.moveTo(x, y); continue; } // 방금 줄에 붙어 멀리서 달려오는 사람
+        ctx.quadraticCurveTo((x + who.x) / 2, (y + who.y) / 2 + Math.max(0, 12 - d * 0.16), who.x, who.y - 3);
+        x = who.x;
+        y = who.y - 3;
+      }
+      ctx.stroke();
+    }
+  }
+  // 물에 뜬 상자(봉인 상자 · 떨어진 물건)의 물결
+  const wadeBox = (x, y) => water.wadeRing(x, y + 2, 17, 0.9);
+
+  function addLights(lighting, state) {
+    let room = 22;
+    for (const who of state.lost) {
+      if (!who.afloat || room-- <= 0) continue;
+      lighting.add(who.x, who.y - 14, 66, 0.92, '#ffdf9a', 0.24);
+    }
+    for (const who of state.line) lighting.add(who.x, who.y - 10, 50, 0.7, '#ffdf9a', 0.1);
+  }
+  // 깜깜한 밤에도 작은 등불이 반짝인다(어둠 위)
+  function drawOver(state, clock, glow) {
+    ctx.globalCompositeOperation = 'screen';
+    const g = glow('#ffcf6a');
+    for (const who of state.lost) {
+      if (!who.afloat || who.seal) continue;
+      const r = 13 + 3 * Math.sin(clock * 5 + who.id);
+      const side = (who.facing || (who.id % 2 ? -1 : 1)) < 0 ? 1 : -1;
+      ctx.globalAlpha = 0.8;
+      ctx.drawImage(g, who.x + side * 6 - r, who.y - 22 - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  return { warm, drawFloat, drawTowed, drawRopes, drawTub, wadeBox, addLights, drawOver };
 }
 
 // ── src/render/bossArt.js ──
@@ -39117,6 +40772,7 @@ baRegister('imugi', {
     g.scale(1 + breathe, 1 - breathe);
     saDraw(g, p.phase2 ? 'imuCoil1' : 'imuCoil0', p.white);
     g.restore();
+    if (p.only === 'coil') return; // 목을 뻗어 무는 동안: 똬리만(목과 머리는 voyageBossFx.paintLunge)
     for (let i = 0; i < SB_NECK; i++) {
       const o = sbNeckSpot(i, p);
       g.save();
@@ -39138,6 +40794,7 @@ baRegister('imugi', {
     });
   },
   glow(g, p, heat, halo) {
+    if (p.only === 'coil') return;
     g.scale(p.sx, p.sy);
     const base = g.globalAlpha;
     if (!p.bare) {
@@ -39208,736 +40865,13 @@ function sbImuFace(g, x, y, s, { time = 0, open = 0, eyes = 1, turn = 0 } = {}) 
   g.restore();
 }
 
-// ── src/render/voyageBits.js ──
-// v0.35 바다의 작은 그림들: 거품 · 포구의 불꽃 · 포탄 · 물기둥 · 널조각 · 떠다니는 것 · 안개 · 비 · 갈림길 팻말.
-// 모두 처음 쓸 때 한 번 굽고 판에서는 붙이기만 한다. 색의 약속: 내 것은 검은 쇠와 주황 불꽃, 적의 것은 붉게 달군 쇠.
-
-
-
-const vqStore = new Map();
-const vqRand = (i, k) => { const v = Math.sin(i * 73.3 + k * 129.7) * 23417.1; return v - Math.floor(v); };
-// 이름 · 크기(판 단위) · 배율로 한 장. 가운데가 (0, 0)
-function vqBake(key, w, h, k, draw) {
-  let canvas = vqStore.get(key);
-  if (canvas) return canvas;
-  canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * k);
-  canvas.height = Math.ceil(h * k);
-  const g = canvas.getContext('2d');
-  g.setTransform(k, 0, 0, k, canvas.width / 2, canvas.height / 2);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  draw(g);
-  vqStore.set(key, canvas);
-  return canvas;
-}
-const vqDisc = (g, x, y, r, stops) => {
-  const grad = g.createRadialGradient(x, y, 0, x, y, r);
-  for (const [at, color] of stops) grad.addColorStop(at, color);
-  g.fillStyle = grad;
-  g.beginPath();
-  g.arc(x, y, r, 0, TAU);
-  g.fill();
-};
-
-// ── 물 ──
-function vqFoam(i) {
-  return vqBake(`foam${i % 4}`, 64, 52, 2, g => {
-    const s = (i % 4) * 40;
-    const blobs = [];
-    for (let n = 0; n < 10; n++) {
-      const a = (n / 10) * TAU + vqRand(n, s + 1) * 0.9;
-      const d = n < 3 ? 5 * vqRand(n, s + 2) : 9 + vqRand(n, s + 2) * 8;
-      blobs.push([Math.cos(a) * d, Math.sin(a) * d * 0.74, 5 + vqRand(n, s + 3) * 5.4]);
-    }
-    // 뭉게뭉게한 거품: 아래쪽에 푸른 그늘, 위는 희게
-    for (const [dy, grow, color] of [[2.6, 1.4, 'rgba(96,160,186,0.6)'], [0, 0, '#f1fcfc']]) {
-      g.fillStyle = color;
-      g.beginPath();
-      for (const [x, y, r] of blobs) { g.moveTo(x + r + grow, y + dy); g.ellipse(x, y + dy, r + grow, (r + grow) * 0.76, 0, 0, TAU); }
-      g.fill();
-    }
-    g.strokeStyle = 'rgba(134,190,210,0.75)';
-    g.lineWidth = 1.3;
-    for (let n = 0; n < 5; n++) {
-      const [x, y, r] = blobs[n * 2 % blobs.length];
-      g.beginPath();
-      g.ellipse(x, y, r * 0.66, r * 0.5, 0, 0.5, 2.5);
-      g.stroke();
-    }
-    // 떨어져 나온 방울
-    g.fillStyle = '#f1fcfc';
-    for (let n = 0; n < 7; n++) {
-      const a = vqRand(n, s + 11) * TAU;
-      const d = 23 + vqRand(n, s + 12) * 6;
-      const r = 1 + vqRand(n, s + 13) * 1.7;
-      g.beginPath();
-      g.ellipse(Math.cos(a) * d, Math.sin(a) * d * 0.74, r, r * 0.8, 0, 0, TAU);
-      g.fill();
-    }
-  });
-}
-// 벌어지는 물마루 한 가닥(가로로 길다. 위쪽이 솟은 등)
-// 배가 지나간 자리의 성긴 거품(5장): 구름처럼 뭉치지 않고 레이스처럼 비친다
-function vqLace(i) {
-  const n = ((i % 5) + 5) % 5;
-  return vqBake(`lace${n}`, 64, 48, 2, g => {
-    g.scale(1, 0.75);
-    for (let j = 0; j < 26; j++) {
-      const a = vqRand(j, n) * TAU;
-      const d = 29 * Math.sqrt(vqRand(j, n + 9));
-      const r = (1 + vqRand(j, n + 21) * 3.4) * (1.15 - d / 42);
-      g.globalAlpha = 0.5 + 0.5 * (1 - d / 30);
-      g.fillStyle = j % 3 ? '#f4fdfd' : '#c9ebf0';
-      g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 1.25, r, a, 0, TAU); g.fill();
-    }
-    g.strokeStyle = '#eefafb';
-    for (let j = 0; j < 6; j++) {
-      const a = vqRand(j, n + 40) * TAU;
-      const d = 8 + vqRand(j, n + 50) * 17;
-      g.globalAlpha = 0.55;
-      g.lineWidth = 1.5;
-      g.beginPath(); g.ellipse(Math.cos(a) * d * 0.7, Math.sin(a) * d * 0.7, 5 + vqRand(j, n + 60) * 5, 3.4 + vqRand(j, n + 70) * 3, a, 0.4, 0.4 + 3.6 + vqRand(j, n) * 2); g.stroke();
-    }
-    g.globalAlpha = 1;
-  });
-}
-function vqCrest() {
-  return vqBake('crest', 48, 20, 2, g => {
-    g.fillStyle = '#f2fdfd';
-    g.beginPath();
-    g.moveTo(-22, 4);
-    g.quadraticCurveTo(-4, -9, 22, 2);
-    g.quadraticCurveTo(-2, -2.6, -22, 4);
-    g.fill();
-    g.globalAlpha = 0.5;
-    g.beginPath();
-    g.moveTo(-15, 6);
-    g.quadraticCurveTo(0, -1, 14, 5);
-    g.quadraticCurveTo(0, 2, -15, 6);
-    g.fill();
-  });
-}
-// 물보라(8장): 휘어진 물줄기 여럿이 부챗살로 솟아 바깥으로 넘어가고, 끝에서 방울이 떨어져 나간다. 발치가 (0, 26)
-// 곧고 뾰족한 물왕관은 얼음 조각으로 보였다(빙결 무기 곁에서 더 그랬다). 끝이 둥글게 휘어 넘어가야 물이다
-const VQ_SPLASH = 8;
-// [수직에서 기운 각, 길이] — 뒤쪽 일곱은 높고 앞쪽 다섯은 낮다
-const VQ_JETS = Object.freeze({ back: [[-1.28, 30], [-0.9, 43], [-0.5, 56], [0.02, 58], [0.46, 52], [0.92, 42], [1.27, 31]], front: [[-1.12, 23], [-0.56, 31], [0.1, 26], [0.62, 33], [1.16, 22]] });
-function vqSplash(f, tint = '#8cc6da') {
-  const i = clamp(f, 0, VQ_SPLASH - 1);
-  return vqBake(`splash${i}${tint}`, 96, 120, 2, g => {
-    const k = (i + 0.5) / VQ_SPLASH;
-    const fade = clamp((1 - k) * 2.6, 0, 1);
-    const flat = 0.44;
-    const R = 9 + 17 * k ** 0.7;
-    const up = Math.sin(Math.min(1, k * 1.02 + 0.13) * Math.PI) ** 0.75;
-    g.translate(0, 26);
-    g.lineJoin = 'round';
-    // 발치에서 번지는 물결 고리
-    g.strokeStyle = '#ffffff';
-    for (const [r, w, al] of [[R + 9, 3, 0.8], [R + 11 + 13 * k, 1.6, 0.5]]) {
-      g.globalAlpha = al * fade;
-      g.lineWidth = w * (1 - k * 0.6);
-      g.beginPath(); g.ellipse(0, 1, r, r * flat, 0, 0, TAU); g.stroke();
-    }
-    // 물줄기 하나: 발치에서 곧게 솟다가 끝이 바깥으로 넘어간다
-    const jet = ([lean, long], foot, grow) => {
-      const out = Math.sin(lean);
-      const h = long * up * Math.cos(lean * 0.62);
-      const bx = out * R * 0.92;
-      const by = foot * R * flat * Math.cos(lean);
-      const cx = bx + out * 5;
-      const cy = by - h * 0.92;
-      const tx = bx + out * (9 + long * 0.34 * (0.4 + k));
-      const ty = Math.min(by - 3, by - h + Math.abs(out) * (5 + 22 * k * k) + 3 * k);
-      const w = (6.8 * (1 - 0.6 * k) + 1.2) * (long > 40 ? 1.12 : 1) + grow;
-      const tip = 2.8 * (1 - 0.4 * k) + grow;
-      const d = Math.hypot(tx - cx, ty - cy) || 1;
-      const nx = (-(ty - cy) / d) * tip;
-      const ny = ((tx - cx) / d) * tip;
-      g.beginPath();
-      g.moveTo(bx - w, by + 2 + grow);
-      g.quadraticCurveTo(cx - w * 0.72, cy + 4, tx - nx, ty - ny);
-      g.lineTo(tx + nx, ty + ny);
-      g.quadraticCurveTo(cx + w * 0.72, cy + 4, bx + w, by + 2 + grow);
-      g.closePath();
-      g.fill();
-      g.beginPath(); g.arc(tx, ty, tip, 0, TAU); g.fill();
-      return [tx, ty, out];
-    };
-    const row = (list, foot, fill) => {
-      g.fillStyle = tint;
-      for (const item of list) jet(item, foot, 1.7);
-      g.fillStyle = fill;
-      return list.map(item => jet(item, foot, 0));
-    };
-    if (up > 0.12) {
-      const far = g.createLinearGradient(0, -58, 0, 6);
-      far.addColorStop(0, '#ffffff');
-      far.addColorStop(1, '#a9d8e6');
-      const near = g.createLinearGradient(0, -34, 0, 14);
-      near.addColorStop(0, '#ffffff');
-      near.addColorStop(1, '#d6eff5');
-      g.globalAlpha = fade * 0.94;
-      const tips = row(VQ_JETS.back, -1, far);
-      g.globalAlpha = fade;
-      tips.push(...row(VQ_JETS.front, 1, near));
-      // 끝에서 떨어져 나가는 방울
-      tips.forEach(([x, y, out], j) => {
-        const gap = 4 + 11 * k + vqRand(j, 41) * 4;
-        const r = (1.6 + vqRand(j, 42) * 1.6) * (1 - 0.3 * k);
-        const dx = clamp(x + out * gap, -44, 44);
-        const dy = y - gap * (0.9 - Math.abs(out) * 0.5) + 16 * k * k;
-        g.fillStyle = tint;
-        g.beginPath(); g.arc(dx + 0.5, dy + 0.7, r + 0.9, 0, TAU); g.fill();
-        g.fillStyle = '#ffffff';
-        g.beginPath(); g.arc(dx, dy, r, 0, TAU); g.fill();
-      });
-      // 발치에서 부글거리는 거품
-      g.fillStyle = '#ffffff';
-      for (let j = 0; j < 11; j++) {
-        const a = (j / 11) * TAU + 0.2;
-        const r = 3.2 + vqRand(j, 83) * 3.1;
-        g.beginPath(); g.ellipse(Math.cos(a) * (R + 3), Math.sin(a) * (R + 3) * flat + 2, r * 1.3, r * 0.86, 0, 0, TAU); g.fill();
-      }
-    }
-    g.globalAlpha = 1;
-  });
-}
-// 작은 것이 물에 떨어진 자리: 동그란 물결만 번진다(6장)
-const VQ_RIPPLE = 6;
-function vqRipple(f) {
-  const i = clamp(f, 0, VQ_RIPPLE - 1);
-  return vqBake(`ripple${i}`, 56, 36, 2, g => {
-    const k = (i + 0.5) / VQ_RIPPLE;
-    g.strokeStyle = '#f2fdfd';
-    for (const [r, w, a] of [[1, 2.2, 0.85], [0.55, 1.5, 0.6]]) {
-      g.globalAlpha = a * (1 - k);
-      g.lineWidth = w;
-      g.beginPath(); g.ellipse(0, 0, 5 + 19 * k * r, (5 + 19 * k * r) * 0.5, 0, 0, TAU); g.stroke();
-    }
-    if (i < 3) { g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; for (const [x, y] of [[-6, -5], [5, -7], [1, -10]]) { g.beginPath(); g.arc(x * (1 + k), y * (1 + k), 1.5, 0, TAU); g.fill(); } }
-    g.globalAlpha = 1;
-  });
-}
-
-// ── 포 ── 포구의 불꽃(3장): 오른쪽으로 내뿜는다. 포구가 (-32, 0), 그림은 112 × 60
-function vqMuzzle(f, foe = false) {
-  const i = clamp(f, 0, 2);
-  return vqBake(`muzzle${i}${foe ? 1 : 0}`, 112, 60, 2, g => {
-    const [out, mid, hot] = foe ? ['#c8201c', '#ff6a3a', '#ffe0b8'] : ['#ff8a1e', '#ffd04a', '#fffbe6'];
-    g.translate(-32, 0);
-    const l = [46, 72, 62][i];
-    const w = [15, 19, 11][i];
-    const flame = (len, wide, color, a) => {
-      g.globalAlpha = a;
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(-2, -wide * 0.26);
-      g.quadraticCurveTo(len * 0.25, -wide * 1.05, len * 0.52, -wide * 0.62);
-      g.lineTo(len * 0.6, -wide * 1.05);
-      g.lineTo(len * 0.7, -wide * 0.36);
-      g.lineTo(len, 0);
-      g.lineTo(len * 0.7, wide * 0.4);
-      g.lineTo(len * 0.56, wide * 1.0);
-      g.lineTo(len * 0.5, wide * 0.6);
-      g.quadraticCurveTo(len * 0.24, wide * 1.05, -2, wide * 0.26);
-      g.closePath();
-      g.fill();
-    };
-    flame(l, w, out, [0.95, 0.9, 0.6][i]);
-    flame(l * 0.8, w * 0.68, mid, [1, 0.95, 0.6][i]);
-    flame(l * 0.55, w * 0.4, hot, [1, 1, 0.4][i]);
-    if (i === 0) vqDisc(g, 4, 0, 20, [[0, '#ffffff'], [0.4, 'rgba(255,244,210,0.8)'], [1, 'rgba(255,210,120,0)']]);
-  });
-}
-// 내 포탄: 검은 쇠공. big = 천자총통
-function vqMyBall() {
-  return vqBake('ball', 28, 28, 3, g => {
-    vqDisc(g, 0, 0, 13, [[0, 'rgba(255,170,60,0.75)'], [0.7, 'rgba(255,140,40,0.35)'], [1, 'rgba(255,120,30,0)']]);
-    g.fillStyle = PEN_INK;
-    g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fill();
-    vqDisc(g, 0, 0, 7.6, [[0, '#6b6474'], [0.55, '#3a3444'], [1, '#231d2c']]);
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.beginPath(); g.ellipse(-2.8, -3.2, 2.3, 1.5, -0.7, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,190,90,0.9)';
-    g.lineWidth = 1.3;
-    g.beginPath(); g.arc(0, 0, 7.2, 0.3, 1.9); g.stroke();
-  });
-}
-// 적의 포탄: 붉게 달군 쇠공. 어느 물빛 위에서도 또렷하게 먹선 → 붉은 테 → 흰 심지
-function vqHotBall() {
-  return vqBake('hot', 40, 40, 3, g => {
-    vqDisc(g, 0, 0, 19, [[0, 'rgba(255,60,40,0.8)'], [0.55, 'rgba(255,40,40,0.36)'], [1, 'rgba(255,30,40,0)']]);
-    g.fillStyle = '#2a0410';
-    g.beginPath(); g.arc(0, 0, 10.2, 0, TAU); g.fill();
-    g.fillStyle = '#ff2f34';
-    g.beginPath(); g.arc(0, 0, 8.6, 0, TAU); g.fill();
-    vqDisc(g, -0.6, -0.8, 6.6, [[0, '#fffbe8'], [0.45, '#ffd98a'], [1, '#ff6a3c']]);
-  });
-}
-// 물마루 한 토막(무쇠집게 · 이무기 · 폭풍 바다의 물결 벽): 가로로 이어 붙이면 한 줄의 파도가 된다. 한 토막은 46, 그림은 92 × 84
-//   몸은 바닷물이고 앞쪽 끝만 붉게 달아 있다: 온통 붉으면 물이 아니라 벽돌담으로 보였다
-const VQ_SURGE = 46;
-function vqSurge(f = 0) {
-  const n = ((f % 4) + 4) % 4;
-  return vqBake(`surge${n}`, 92, 84, 2, g => {
-    const half = VQ_SURGE / 2 + 0.7;
-    const wave = (x, amp, k) => amp * Math.sin((x / VQ_SURGE) * TAU + k); // 이웃 토막과 이어진다
-    const foot = x => 19 + wave(x, 3.4, 0.4 + n * 0.5);
-    const crest = x => -25 + wave(x, 3, 2.2 + n * 0.5) + wave(x * 2, 1.6, 0.7);
-    const line = (fn, from = -half, to = half) => { for (let i = 0; i <= 14; i++) { const x = from + ((to - from) * i) / 14; g.lineTo(x, fn(x)); } };
-    // 앞에 드리운 붉은 빛
-    vqDisc(g, 0, 18, 42, [[0, 'rgba(255,48,58,0.5)'], [0.5, 'rgba(255,48,58,0.22)'], [1, 'rgba(255,48,58,0)']]);
-    g.lineCap = 'butt';
-    const body = g.createLinearGradient(0, -28, 0, 20);
-    body.addColorStop(0, '#d9f6f6');
-    body.addColorStop(0.2, '#7cc9d6');
-    body.addColorStop(0.52, '#2f7fa4');
-    body.addColorStop(0.82, '#16456f');
-    body.addColorStop(1, '#1b2150');
-    g.fillStyle = body;
-    g.beginPath();
-    line(crest);
-    line(foot, half, -half);
-    g.closePath();
-    g.fill();
-    // 말려 넘어오는 물살: 밝은 결과 그늘이 번갈아 휜다
-    for (let i = 0; i < 5; i++) {
-      const x = -half + 3 + i * 9.4;
-      const lean = 7 + vqRand(i, n) * 4;
-      g.fillStyle = i % 2 ? 'rgba(214,248,250,0.7)' : 'rgba(10,36,78,0.42)';
-      g.beginPath();
-      g.moveTo(x - 1.4, -23);
-      g.quadraticCurveTo(x + lean, -6, x + 3, 14 + vqRand(i, n + 9) * 3);
-      g.quadraticCurveTo(x + lean - 4.6, -6, x - 5, -23);
-      g.fill();
-    }
-    // 앞 끝: 붉게 단 선과 흰 심
-    for (const [w, color] of [[8.4, '#4a0a20'], [5.6, '#ff3a42'], [2, '#ffd0c2']]) {
-      g.strokeStyle = color;
-      g.lineWidth = w;
-      g.beginPath();
-      line(foot);
-      g.stroke();
-    }
-    // 부서지는 물마루: 크기가 다른 거품 덩이가 앞으로 쏟아진다
-    for (const [color, grow] of [['#0f2f55', 2.4], ['#bfe7ee', 0.6], ['#ffffff', -1.1]]) {
-      g.fillStyle = color;
-      for (let i = 0; i <= 9; i++) {
-        const x = -half + (i / 9) * half * 2;
-        const j = i % 9;
-        const r = 4.6 + vqRand(j, n + 20) * 4.4 + grow;
-        g.beginPath();
-        g.arc(x, crest(x) - 0.6 + vqRand(j, n + 26) * 4 - (grow < 0 ? 1.2 : 0), r, 0, TAU);
-        g.fill();
-      }
-    }
-    g.fillStyle = '#ffffff';
-    for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(-half + 3 + i * 7, -37 - vqRand(i, n + 30) * 4.4, 0.9 + vqRand(i, n + 31) * 1.7, 0, TAU); g.fill(); }
-  });
-}
-// 이무기가 뱉는 물덩이: 붉은 보랏빛
-function vqSpit() {
-  return vqBake('spit', 54, 54, 2.4, g => {
-    vqDisc(g, 0, 0, 26, [[0, 'rgba(255,60,110,0.8)'], [0.55, 'rgba(255,40,90,0.32)'], [1, 'rgba(255,40,90,0)']]);
-    g.fillStyle = '#360820';
-    g.beginPath(); g.arc(0, 0, 14.6, 0, TAU); g.fill();
-    g.fillStyle = '#e8285a';
-    g.beginPath(); g.arc(0, 0, 12.8, 0, TAU); g.fill();
-    g.fillStyle = '#ff7d8c';
-    g.beginPath(); g.arc(-1.6, -2, 9.2, 0, TAU); g.fill();
-    g.fillStyle = '#ffe3dc';
-    g.beginPath(); g.ellipse(-4, -5, 4.2, 3, -0.6, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,220,220,0.8)';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.arc(0, 0, 9, 0.4, 2.2); g.stroke();
-  });
-}
-
-// ── 부서진 조각 ── 0~3 널빤지 · 4 돛 조각 · 5 통 뚜껑. ghost = 유령선의 빛깔
-const VQ_SCRAPS = 6;
-function vqScrap(kind, ghost = false) {
-  return vqBake(`scrap${kind}${ghost ? 1 : 0}`, 44, 22, 2.4, g => {
-    const [wood, lit, dark, cloth] = ghost ? ['#3f8f92', '#8fe0d0', '#24444e', '#a9e8dc'] : ['#7d4632', '#b8734a', '#3f2024', '#463349'];
-    g.strokeStyle = PEN_INK;
-    if (kind < 4) {
-      const l = [17, 12, 8, 15][kind];
-      const w = [3.6, 3.2, 3, 2.6][kind];
-      const path = () => {
-        g.beginPath();
-        g.moveTo(-l, -w + 1);
-        g.lineTo(l * 0.7, -w);
-        g.lineTo(l, -w * 0.2);
-        g.lineTo(l * 0.78, w * 0.3);
-        g.lineTo(l * 0.9, w);
-        g.lineTo(-l * 0.8, w);
-        g.lineTo(-l * 0.94, w * 0.1);
-        g.closePath();
-      };
-      path();
-      g.lineWidth = 3.4;
-      g.stroke();
-      g.fillStyle = wood;
-      g.fill();
-      g.save();
-      g.clip();
-      g.fillStyle = lit;
-      g.fillRect(-l, -w, l * 2, w * 0.8);
-      g.strokeStyle = dark;
-      g.lineWidth = 0.9;
-      g.beginPath(); g.moveTo(-l, w * 0.3); g.lineTo(l, w * 0.1); g.stroke();
-      g.restore();
-    } else if (kind === 4) {
-      g.beginPath();
-      g.moveTo(-14, -6); g.lineTo(-3, -8); g.lineTo(12, -5); g.lineTo(9, 0); g.lineTo(14, 5); g.lineTo(2, 4); g.lineTo(-3, 8); g.lineTo(-6, 3); g.lineTo(-13, 4);
-      g.closePath();
-      g.lineWidth = 3;
-      g.stroke();
-      g.fillStyle = cloth;
-      g.fill();
-      g.strokeStyle = ghost ? '#ffffff' : '#d04a3c';
-      g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(-12, -3); g.quadraticCurveTo(0, -5, 10, -2); g.stroke();
-    } else {
-      g.beginPath(); g.ellipse(0, 0, 9, 7, 0, 0, TAU);
-      g.lineWidth = 3;
-      g.stroke();
-      g.fillStyle = wood;
-      g.fill();
-      g.strokeStyle = lit;
-      g.lineWidth = 1.6;
-      g.stroke();
-      g.strokeStyle = dark;
-      g.lineWidth = 0.9;
-      for (const x of [-3.4, 0, 3.4]) { g.beginPath(); g.moveTo(x, -6); g.lineTo(x, 6); g.stroke(); }
-    }
-  });
-}
-
-// ── 떠다니는 것 ── 바다마다 다르다(판정 없음). 물에 잠긴 것은 옅게
-const VQ_FLOTSAM = Object.freeze({
-  fleet: ['foam', 'kelp', 'barrel', 'kelp', 'foam', 'planks'],
-  reef: ['shoal', 'coral', 'shoal', 'kelp', 'coral'],
-  graves: ['mast', 'ribs', 'planks', 'kelp', 'barrel'],
-  fog: ['planks', 'foam', 'mast', 'foam', 'kelp'],
-  glow: ['glow', 'glow', 'foam', 'glow', 'kelp'],
-  whirl: ['foam', 'planks', 'foam', 'barrel', 'foam'],
-  storm: ['foam', 'foam', 'planks', 'foam', 'barrel'],
-  armada: ['fire', 'planks', 'fire', 'barrel', 'mast'],
-  dawn: ['foam', 'kelp', 'foam', 'foam', 'kelp'],
-});
-const vqWater = (g, w) => { // 물에 잠긴 밑동을 흐린다
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  const fade = g.createLinearGradient(0, 2, 0, 11);
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(1, 'rgba(0,0,0,1)');
-  g.fillStyle = fade;
-  g.fillRect(-w, 2, w * 2, 60);
-  g.restore();
-  g.strokeStyle = 'rgba(240,252,252,0.75)';
-  g.lineWidth = 1.7;
-  g.setLineDash([9, 6, 3, 7]);
-  g.beginPath(); g.ellipse(0, 6, w, w * 0.32, 0, 0, TAU); g.stroke();
-  g.setLineDash([]);
-};
-function vqFloat(kind) {
-  return vqBake(`float-${kind}`, 150, 130, 1.6, g => {
-    g.strokeStyle = PEN_INK;
-    if (kind === 'planks') {
-      for (const [x, y, a, s] of [[-14, 6, 0.3, 0], [12, -4, -0.5, 3], [6, 12, 1.1, 1], [-20, -8, 2.0, 2]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(1.25, 1.25); g.globalAlpha = 0.9; g.drawImage(vqScrap(s), -22, -11, 44, 22); g.restore(); }
-    } else if (kind === 'barrel') {
-      g.save();
-      g.rotate(-0.24);
-      g.fillStyle = '#7d4a2c';
-      g.beginPath(); g.ellipse(0, 0, 16, 10.5, 0, 0, TAU);
-      g.lineWidth = 3.6; g.stroke(); g.fill();
-      g.save(); g.clip();
-      g.fillStyle = '#a9673c'; g.fillRect(-17, -11, 34, 9);
-      g.strokeStyle = '#3d2a2c'; g.lineWidth = 2.4;
-      for (const x of [-8, 7]) { g.beginPath(); g.ellipse(x, 0, 3, 11, 0, 0, TAU); g.stroke(); }
-      g.restore();
-      g.restore();
-      vqWater(g, 21);
-    } else if (kind === 'mast') { // 가라앉은 배의 돛대: 찢긴 깃발
-      g.save();
-      g.rotate(0.2);
-      g.lineWidth = 11; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, -48); g.stroke();
-      g.strokeStyle = '#5a3a30'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, -48); g.stroke();
-      g.strokeStyle = '#8a5b45'; g.lineWidth = 2; g.beginPath(); g.moveTo(-1.8, 12); g.lineTo(-1.8, -46); g.stroke();
-      g.strokeStyle = PEN_INK; g.lineWidth = 8; g.beginPath(); g.moveTo(-22, -26); g.lineTo(24, -31); g.stroke();
-      g.strokeStyle = '#6d4838'; g.lineWidth = 4.6; g.beginPath(); g.moveTo(-22, -26); g.lineTo(24, -31); g.stroke();
-      g.fillStyle = '#3f3446';
-      g.beginPath(); g.moveTo(-19, -25); g.lineTo(20, -29); g.lineTo(17, -10); g.lineTo(9, -17); g.lineTo(4, -2); g.lineTo(-4, -14); g.lineTo(-10, -3); g.lineTo(-17, -12); g.closePath();
-      g.strokeStyle = PEN_INK; g.lineWidth = 2.4; g.stroke(); g.fill();
-      g.restore();
-      vqWater(g, 17);
-    } else if (kind === 'ribs') { // 물 위로 드러난 갈비뼈 같은 늑재
-      for (let i = 0; i < 5; i++) {
-        const x = -34 + i * 17;
-        const h = 26 + Math.sin((i / 4) * Math.PI) * 16;
-        for (const [w, c] of [[9, PEN_INK], [5.4, '#5d4036'], [1.8, '#90644c']]) {
-          g.strokeStyle = c; g.lineWidth = w;
-          g.beginPath(); g.moveTo(x, 12); g.quadraticCurveTo(x - 5, -h * 0.6, x + 7, -h); g.stroke();
-        }
-      }
-      vqWater(g, 46);
-    } else if (kind === 'kelp') {
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU + vqRand(i, 1);
-        const d = 6 + vqRand(i, 2) * 20;
-        g.save();
-        g.translate(Math.cos(a) * d, Math.sin(a) * d * 0.6);
-        g.rotate(a + 0.6);
-        g.globalAlpha = 0.62;
-        g.fillStyle = i % 2 ? '#2d7a5c' : '#3f9a6a';
-        g.beginPath(); g.moveTo(-12, 0); g.quadraticCurveTo(-3, -6, 12, -1); g.quadraticCurveTo(-2, 3, -12, 0); g.fill();
-        g.restore();
-      }
-    } else if (kind === 'foam') {
-      for (const [x, y, s, i] of [[-28, -4, 1.1, 0], [4, 6, 1.4, 1], [32, -6, 0.9, 2]]) { g.globalAlpha = 0.42; g.drawImage(vqLace(i), x - 32 * s, y - 24 * s, 64 * s, 48 * s); }
-    } else if (kind === 'shoal') { // 물 밑 모래톱
-      vqDisc(g, 0, 0, 58, [[0, 'rgba(196,240,206,0.5)'], [0.6, 'rgba(150,226,204,0.26)'], [1, 'rgba(120,214,200,0)']]);
-      g.globalAlpha = 0.4;
-      g.strokeStyle = '#eefff2';
-      g.lineWidth = 1.4;
-      for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(0, 0, 14 + i * 8, (14 + i * 8) * 0.5, 0.2, 3.4 + i * 0.2, 5.6 + i * 0.12); g.stroke(); }
-    } else if (kind === 'coral') {
-      for (let i = 0; i < 6; i++) {
-        const x = (vqRand(i, 1) - 0.5) * 70;
-        const y = (vqRand(i, 2) - 0.5) * 36;
-        g.globalAlpha = 0.46;
-        g.strokeStyle = ['#ff9c86', '#ffc27a', '#e07fb0'][i % 3];
-        g.lineWidth = 4;
-        for (let b = -2; b <= 2; b++) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + b * 4, y - 6, x + b * 7, y - 12 + Math.abs(b) * 3); g.stroke(); }
-      }
-    } else if (kind === 'glow') { // 빛나는 물말
-      g.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 5; i++) vqDisc(g, (vqRand(i, 1) - 0.5) * 74, (vqRand(i, 2) - 0.5) * 40, 20 + vqRand(i, 3) * 16, [[0, 'rgba(70,240,255,0.34)'], [1, 'rgba(40,200,255,0)']]);
-      for (let i = 0; i < 22; i++) { g.fillStyle = '#c8fdff'; g.globalAlpha = 0.5 + vqRand(i, 6) * 0.5; g.beginPath(); g.arc((vqRand(i, 4) - 0.5) * 110, (vqRand(i, 5) - 0.5) * 60, 0.8 + vqRand(i, 7) * 1.6, 0, TAU); g.fill(); }
-    } else if (kind === 'fire') { // 불타는 잔해(불꽃은 판에서 일렁인다)
-      vqDisc(g, 0, 2, 54, [[0, 'rgba(255,130,50,0.55)'], [0.5, 'rgba(255,90,50,0.24)'], [1, 'rgba(255,80,50,0)']]);
-      for (const [x, y, a, s] of [[-10, 4, 0.2, 0], [10, 0, -0.4, 3], [0, 10, 0.9, 1]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(1.3, 1.3); g.drawImage(vqScrap(s), -22, -11, 44, 22); g.restore(); }
-    }
-  });
-}
-// 물 위의 불꽃(6장)
-function vqFlame(f) {
-  const i = ((f % 6) + 6) % 6;
-  return vqBake(`flame${i}`, 40, 56, 2, g => {
-    g.translate(0, 22);
-    const lick = (w, h, color, k) => {
-      const s = Math.sin((i / 6) * TAU + k);
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(-w, 0);
-      g.quadraticCurveTo(-w * 1.15, -h * 0.45, -w * 0.35 + s * 3, -h * 0.66);
-      g.quadraticCurveTo(-w * 0.1 + s * 2, -h * 0.8, s * 6, -h);
-      g.quadraticCurveTo(w * 0.5 + s * 2, -h * 0.72, w * 0.66 - s * 2, -h * 0.5);
-      g.quadraticCurveTo(w * 1.2, -h * 0.3, w, 0);
-      g.quadraticCurveTo(0, 7, -w, 0);
-      g.fill();
-    };
-    lick(13, 42, '#ff5a22', 0);
-    lick(9.4, 30, '#ffa62e', 0.8);
-    lick(5.2, 18, '#fff0a8', 1.6);
-  });
-}
-
-// 용이 뿜는 불길 한 덩이(5장): 흰 심 → 주황 → 붉은빛 → 그을음. 가장자리가 울퉁불퉁해 겹치면 한 줄기 불이 된다
-function vqFireball(f) {
-  const i = clamp(f, 0, 4);
-  return vqBake(`fireball${i}`, 80, 80, 1.6, g => {
-    const blob = (r, k, color) => {
-      g.fillStyle = color;
-      g.beginPath();
-      for (let j = 0; j <= 40; j++) {
-        const a = (j / 40) * TAU;
-        const q = r * (1 + 0.13 * Math.sin(a * 5 + k + i) + 0.07 * Math.sin(a * 9 - k * 2));
-        if (j) g.lineTo(Math.cos(a) * q, Math.sin(a) * q);
-        else g.moveTo(Math.cos(a) * q, Math.sin(a) * q);
-      }
-      g.fill();
-    };
-    const [rim, mid, core, heart] = [['#ff9a2e', '#ffc94a', '#fff0a8', '#ffffff'], ['#f2641e', '#ff9a2e', '#ffd45a', '#fff6c8'], ['#d63a1c', '#f7701f', '#ffa838', '#ffe08a'], ['#8f2420', '#d2421e', '#f2742a', '#ffb24a'], ['#4a2430', '#7c2c2a', '#b2412a', '#e0672e']][i];
-    blob(31, 0, rim);
-    blob(23, 1.3, mid);
-    blob(15, 2.6, core);
-    blob(7.4, 4, heart);
-  });
-}
-
-// ── 하늘에서 오는 것 ── 안개 한 장(이어진다)
-const VQ_FOG = 512;
-function vqFog() {
-  return vqBake('fog', VQ_FOG, VQ_FOG, 0.5, g => {
-    g.translate(-VQ_FOG / 2, -VQ_FOG / 2);
-    for (let i = 0; i < 26; i++) {
-      const x = vqRand(i, 1) * VQ_FOG;
-      const y = vqRand(i, 2) * VQ_FOG;
-      const r = 60 + vqRand(i, 3) * 90;
-      const a = 0.16 + vqRand(i, 4) * 0.2;
-      for (const ox of [-VQ_FOG, 0, VQ_FOG]) for (const oy of [-VQ_FOG, 0, VQ_FOG]) {
-        if (x + ox < -r * 1.8 || x + ox > VQ_FOG + r * 1.8 || y + oy < -r || y + oy > VQ_FOG + r) continue;
-        g.save();
-        g.translate(x + ox, y + oy);
-        g.scale(1.8, 0.8);
-        vqDisc(g, 0, 0, r, [[0, `rgba(226,238,244,${a})`], [0.6, `rgba(214,230,240,${a * 0.5})`], [1, 'rgba(210,226,238,0)']]);
-        g.restore();
-      }
-    }
-  });
-}
-const VQ_RAIN = 256;
-function vqRain() {
-  return vqBake('rain', VQ_RAIN, VQ_RAIN, 1, g => {
-    g.translate(-VQ_RAIN / 2, -VQ_RAIN / 2);
-    g.strokeStyle = '#dbe8f4';
-    for (let i = 0; i < 40; i++) {
-      const x = vqRand(i, 1) * VQ_RAIN;
-      const y = vqRand(i, 2) * VQ_RAIN;
-      const l = 22 + vqRand(i, 3) * 34;
-      g.globalAlpha = 0.2 + vqRand(i, 4) * 0.4;
-      g.lineWidth = 0.8 + vqRand(i, 5);
-      for (const ox of [-VQ_RAIN, 0, VQ_RAIN]) for (const oy of [-VQ_RAIN, 0, VQ_RAIN]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox - l * 0.3, y + oy + l); g.stroke(); }
-    }
-  });
-}
-
-// ── 갈림길 팻말 ── 바다의 그림과 이름
-const VQ_SIGNS = Object.freeze({
-  reef(g) { for (const [x, h] of [[-9, 13], [1, 20], [10, 11]]) { g.fillStyle = '#6e687f'; g.beginPath(); g.moveTo(x - 8, 8); g.lineTo(x - 1, 8 - h); g.lineTo(x + 7, 8); g.fill(); g.fillStyle = '#aaa4b6'; g.beginPath(); g.moveTo(x - 8, 8); g.lineTo(x - 1, 8 - h); g.lineTo(x - 1, 8); g.fill(); } },
-  graves(g) { g.strokeStyle = '#8a5b45'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(-3, 9); g.lineTo(2, -14); g.moveTo(-9, -4); g.lineTo(12, -7); g.stroke(); g.fillStyle = '#4b3d54'; g.beginPath(); g.moveTo(-7, -4); g.lineTo(11, -6); g.lineTo(8, 3); g.lineTo(2, -1); g.lineTo(-3, 4); g.fill(); },
-  fog(g) { g.strokeStyle = '#e6f0f5'; g.lineWidth = 3.2; for (const [y, a, b] of [[-9, -10, 6], [-2, -14, 13], [5, -8, 14]]) { g.beginPath(); g.moveTo(a, y); g.quadraticCurveTo((a + b) / 2, y - 5, b, y); g.stroke(); } },
-  glow(g) { g.fillStyle = '#c9a2ff'; g.beginPath(); g.moveTo(-10, -1); g.quadraticCurveTo(-10, -15, 0, -15); g.quadraticCurveTo(10, -15, 10, -1); g.quadraticCurveTo(0, 3, -10, -1); g.fill(); g.strokeStyle = '#e6d2ff'; g.lineWidth = 2; for (const x of [-6, 0, 6]) { g.beginPath(); g.moveTo(x, 1); g.quadraticCurveTo(x + 3, 6, x - 1, 11); g.stroke(); } },
-  storm(g) { g.fillStyle = '#7f8ea6'; for (const [x, y, r] of [[-7, -6, 6], [1, -9, 8], [9, -5, 5.6]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } g.fillRect(-10, -6, 22, 6); g.fillStyle = '#ffd84a'; g.beginPath(); g.moveTo(3, -2); g.lineTo(-4, 6); g.lineTo(0, 6); g.lineTo(-3, 14); g.lineTo(7, 3); g.lineTo(2, 3); g.closePath(); g.fill(); },
-});
-function vqSign(id, name, side) {
-  return vqBake(`sign-${id}-${side}`, 224, 86, 2, g => {
-    // 뜬 부표 위의 화살 팻말. side 0 = 왼쪽을 가리킨다
-    const s = side ? 1 : -1;
-    const board = () => {
-      g.beginPath();
-      g.moveTo(-92 * s, -26);
-      g.lineTo(80 * s, -26);
-      g.lineTo(106 * s, 0);
-      g.lineTo(80 * s, 26);
-      g.lineTo(-92 * s, 26);
-      g.quadraticCurveTo(-100 * s, 0, -92 * s, -26);
-      g.closePath();
-    };
-    board();
-    g.strokeStyle = PEN_INK;
-    g.lineWidth = 7;
-    g.stroke();
-    g.fillStyle = '#8d5836';
-    g.fill();
-    g.save();
-    g.clip();
-    g.fillStyle = '#a86d43';
-    g.fillRect(-110, -26, 220, 15);
-    g.strokeStyle = 'rgba(50,24,16,0.5)';
-    g.lineWidth = 1.4;
-    for (const y of [-9, 9]) { g.beginPath(); g.moveTo(-110, y); g.quadraticCurveTo(0, y + 3, 110, y - 1); g.stroke(); }
-    g.restore();
-    board();
-    g.strokeStyle = '#e2b468';
-    g.lineWidth = 2.4;
-    g.stroke();
-    g.save();
-    g.translate(-68 * s, 2);
-    g.fillStyle = 'rgba(28,14,24,0.55)';
-    g.beginPath(); g.arc(0, 0, 21, 0, TAU); g.fill();
-    if (VQ_SIGNS[id]) VQ_SIGNS[id](g);
-    g.restore();
-    g.font = '800 23px Afterlight, "Noto Sans KR", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 5;
-    g.strokeStyle = '#2c150f';
-    g.strokeText(name, 18 * s, 1);
-    g.fillStyle = '#fff3d6';
-    g.fillText(name, 18 * s, 1);
-  });
-}
-// ── 바다의 몹 ── 판(voyageFx.js)과 도감(codexArt.js)이 같은 그림을 쓴다. 가운데가 (0, 0)
-// 상어: 뱃머리 쪽이 위. swim = 꼬리가 휘는 만큼, wild = 달려들 때
-function vqShark(g, { swim = 0, wild = false, white = false } = {}) {
-  const body = grow => {
-    g.beginPath();
-    g.moveTo(0, -36 - grow);
-    g.bezierCurveTo(13 + grow, -26, 14 + grow, 2, 5 + swim * 0.4, 26);
-    g.lineTo(13 + swim + grow, 44 + grow);
-    g.lineTo(swim, 36);
-    g.lineTo(-13 + swim - grow, 44 + grow);
-    g.lineTo(-5 + swim * 0.4, 26);
-    g.bezierCurveTo(-14 - grow, 2, -13 - grow, -26, 0, -36 - grow);
-    g.closePath();
-    g.moveTo(10, -8); g.lineTo(27 + grow, 8); g.lineTo(9, 5);
-    g.moveTo(-10, -8); g.lineTo(-27 - grow, 8); g.lineTo(-9, 5);
-  };
-  body(3);
-  g.fillStyle = PEN_INK;
-  g.fill();
-  body(0);
-  g.fillStyle = white ? '#ffffff' : wild ? '#7f94ad' : '#4a627e';
-  g.fill();
-  g.fillStyle = 'rgba(214,230,240,0.55)';
-  g.beginPath(); g.ellipse(-4, -10, 3.2, 17, 0.06, 0, TAU); g.fill();
-  // 등지느러미
-  g.fillStyle = PEN_INK;
-  g.beginPath(); g.moveTo(-2.5, 12); g.quadraticCurveTo(-1, -14, 7, -17); g.quadraticCurveTo(5, 0, 4.5, 12); g.closePath(); g.fill();
-  g.fillStyle = '#93a9c0';
-  g.beginPath(); g.moveTo(-0.5, 9); g.quadraticCurveTo(0.5, -9, 5, -12); g.quadraticCurveTo(3.4, 0, 3, 9); g.closePath(); g.fill();
-  g.fillStyle = wild ? '#ff3b3f' : '#ffe08a';
-  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -23, 2.2, 0, TAU); g.fill(); }
-}
-// 복어: 가시를 세우고 떠 있다
-function vqPuffer(g, white = false) {
-  const spikes = (inner, outer) => {
-    g.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU + 0.13; const r = i % 2 ? inner : outer; g.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.94); }
-    g.closePath();
-    g.fill();
-  };
-  g.fillStyle = PEN_INK;
-  spikes(15, 23.5);
-  g.fillStyle = '#ffb648';
-  spikes(13, 20);
-  g.fillStyle = white ? '#ffffff' : '#f0862e';
-  g.beginPath(); g.arc(0, 0, 13.6, 0, TAU); g.fill();
-  g.fillStyle = '#ffe6b4';
-  g.beginPath(); g.ellipse(0, 5, 10, 7.4, 0, 0, TAU); g.fill();
-  g.fillStyle = '#ffffff';
-  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 6, -3.5, 4, 0, TAU); g.fill(); }
-  g.fillStyle = PEN_INK;
-  for (const side of [-1, 1]) { g.beginPath(); g.arc(side * 5.4, -3, 1.9, 0, TAU); g.fill(); }
-  g.strokeStyle = PEN_INK;
-  g.lineWidth = 1.6;
-  g.beginPath(); g.ellipse(0, 5, 3, 2.4, 0, 0, TAU); g.stroke();
-}
-// 암초 위의 대포. recoil = 쏜 뒤에 밀린 만큼
-function vqBattery(g, { recoil = 0, white = false } = {}) {
-  const part = (path, fill, line = 3.4) => { g.beginPath(); path(); g.strokeStyle = PEN_INK; g.lineWidth = line; g.stroke(); g.fillStyle = white ? '#ffffff' : fill; g.fill(); };
-  part(() => g.ellipse(0, 6, 27, 11, 0, 0, TAU), '#5a3a34');
-  part(() => { g.moveTo(-17, 5); g.lineTo(-11, -12); g.lineTo(10, -12); g.lineTo(16, 5); g.closePath(); }, '#8f2f33');
-  g.save();
-  g.translate(0, -12);
-  g.rotate(-0.86);
-  part(() => { g.moveTo(-14 - recoil, -10); g.lineTo(26 - recoil, -8); g.lineTo(26 - recoil, 8); g.lineTo(-14 - recoil, 10); g.quadraticCurveTo(-22 - recoil, 0, -14 - recoil, -10); }, '#6f7482');
-  part(() => g.rect(20 - recoil, -10.5, 8, 21), '#8f95a6', 2.6);
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.fillRect(-10 - recoil, -6.4, 28, 3);
-  g.restore();
-}
-const vqDropAll = () => { for (const canvas of vqStore.values()) canvas.width = canvas.height = 0; vqStore.clear(); };
-
 // ── src/render/voyageBossFx.js ──
-// v0.35 바다의 보스 셋을 그린다: 난파선을 등에 진 무쇠집게 · 화면을 감싸는 대왕문어 · 물 위로 굽이치는 이무기. 규칙은 core/voyageBoss.js, 몸 조각은 shoreBossArt.js.
-//   예고(빨간 모양)는 moveFx.js와 renderer.drawTelegraphs가 그린다. 여기는 몸과, 들이받을 곳을 알리는 금빛과, 공격의 볼거리.
+// v0.38 바다의 보스 셋을 그린다: 난파선을 등에 진 무쇠집게 · 등대를 감는 대왕문어 · 등불을 물러 내리꽂히는 이무기. 규칙은 core/voyageBoss.js, 몸 조각은 shoreBossArt.js.
+//   나를 치는 공격의 예고(빨간 모양)는 moveFx.js와 renderer.drawTelegraphs가 그린다. 여기는 몸과, 등대를 치는 몸에 감도는 금빛(세게 때리면 끊긴다)과, 공격의 볼거리.
 // 인터페이스(voyageFx.js): reset · owns(kind) · handle(event, state) · update(dt, state) · drawBoss(boss, t, player) · drawUnder(state) · collect(push, state) · drawItem(ref, state)
 //   · addLights(lighting, state) · drawGlow(state)(어둠 위) · drawWorld(state)(공격) · drawInk(). 상태는 읽기만 한다.
+
+
 
 
 
@@ -39954,6 +40888,9 @@ const VK_DIP = Object.freeze({ kingCrab: 0.16, kingOcto: 0.13, imugi: 0.1 }); //
 const VK_SEA = Object.freeze({ kingCrab: Object.freeze([126, 38]), kingOcto: Object.freeze([112, 36]), imugi: Object.freeze([128, 40]) }); // 몸이 물에 잠긴 자리(타원의 반폭 · 반높이, 1배)
 const VK_SUNK = Object.freeze({ kingCrab: 228, kingOcto: 226, imugi: 292 }); // 다 잠길 때까지 내려가는 만큼(bossArt.baDip)
 const VK_HEART = Object.freeze({ kingCrab: -84, kingOcto: -110, imugi: -110 }); // 빛이 새어 나오는 가운데(1배)
+const VK_WRECK = Object.freeze({ x: -140, y: -262, w: 280, h: 304 });
+const VK_HUG = Object.freeze([34, 70, 52, 86, 22]); // 다리마다 등대를 감는 높이
+const VK_REACH = 104; // 물려고 뻗은 머리에서 주둥이까지(1배)
 const vkHash = i => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
 const vkTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 const VK_INK_SPOTS = [-2.75, -2.1, -1.45, -0.85, -0.3, 0.42, 1.02, 2.14, 2.72];
@@ -39963,13 +40900,16 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   let last = 0;
   let vis = new WeakMap(); // 보스 → { claw, up }
   let pops = []; // 발밑에서 솟은 다리 { x, y, t, seed }
-  let cuts = []; // 잘려 나간 다리 { x, y, a, len, w, t, seed, skin }
+  let cuts = []; // 끊겨 날아가는 다리 { x, y, a, len, w, t, seed, skin }
+  let slips = []; // 감았던 것을 풀고 물로 돌아가는 다리 { arm, i, t }
+  let holds = []; // 지금 등대를 감는 다리(사라진 순간을 알려고 들고 있는다)
   let bolts = [];
   let swing = null;
   let ink = 0;
   let inkMax = 1;
-  let ramAt = -9; // 보스를 들이받은 때
+  let cutAt = -9; // 보스의 공격을 끊은 때
   let fall = null; // 부서져 가라앉는 보스 { kind, x, y, t, look, side }
+  const { home } = VOYAGE;
   const near = (x, y, r) => isOnScreen(camera, x, y, r);
   const owns = kind => Boolean(VOYAGE_BOSS[kind]);
   const visOf = b => {
@@ -39983,10 +40923,12 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     vis = new WeakMap();
     pops = [];
     cuts = [];
+    slips = [];
+    holds = [];
     bolts = [];
     swing = null;
     ink = 0;
-    ramAt = -9;
+    cutAt = -9;
     fall = null;
   }
 
@@ -40042,31 +40984,44 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
         ringOfSplash(x + Math.cos(event.a) * 40, y - 30, 5, 30, 20, 0.9);
         addTrauma(camera, 0.16);
         return true;
-      case 'voyBossPart':
-        water.ring(x, y, 20, 120, 0.5, '#ffd75e', 10);
-        ringOfSplash(x, y, 7, 52, 34, 1.2);
+      case 'voyBossPart': // 금빛 자리가 생겼다: 이곳을 때리면 끊긴다
+        water.ring(x, y, 16, 96, 0.5, '#ffd75e', 9);
+        if (event.kind === 'arm') ringOfSplash(x, y, 6, 30, 20, 1.1);
         return true;
-      case 'voyBossRam':
-        ramAt = clock;
-        water.blast(x, y - 14, 92, 'gold', 0.6);
-        water.ring(x, y, 40, 260, 0.55, '#fff3c0', 18);
-        water.scatter(x, y, 22, 1.3, { cloth: false });
-        ringOfSplash(x, y, 12, 84, 56, 1.6);
-        particles.burst(x, y - 20, 34, { kind: 'spark', color: '#ffe08a', speed: 520, life: 0.55, size: 3.4 });
-        addFlash(camera, 0.3, '#fff0c0');
+      case 'voyGripAim': case 'voyWrapAim':
+        addTrauma(camera, 0.24);
+        return true;
+      case 'voyLungeAim':
+        ringOfSplash(x, y, 14, 110, 46, 1.6, 0.008);
+        water.ring(x, y, 30, 190, 0.6, '#f2fdfd', 11);
+        addTrauma(camera, 0.32);
+        return true;
+      case 'voyLunge':
+        ringOfSplash(x, y, 10, 90, 40, 1.5, 0.004);
+        addTrauma(camera, 0.36);
+        return true;
+      case 'voyBossCut': // 끊었다: 온몸이 젖혀지고, 등대를 감던 다리는 날아간다
+        cutAt = clock;
+        for (const { arm } of holds) sever(arm, boss ? boss.look || 0 : 0);
+        holds = [];
+        water.blast(home.x, home.y - 60, 118, 'gold', 0.6);
+        water.ring(home.x, home.y - 20, 40, 300, 0.6, '#ffd75e', 18);
+        particles.burst(home.x, home.y - 70, 34, { kind: 'spark', color: '#ffe08a', speed: 540, life: 0.6, size: 3.4 });
+        ringOfSplash(x, y, 10, 110, 46, 1.6);
+        addFlash(camera, 0.24, '#fff0c0');
         addTrauma(camera, 0.7);
-        punchCamera(camera, x - state.player.x, y - state.player.y, 7);
         return true;
-      case 'voyBossBreak':
-        addFlash(camera, 0.6, '#ffe08a');
-        addTrauma(camera, 0.9);
-        water.ring(x, y, 60, 520, 0.8, '#ffd75e', 26);
-        water.blast(x, y + VK_HEART[event.kind], 130, 'gold', 0.7);
-        particles.burst(x, y + VK_HEART[event.kind], 60, { kind: 'spark', color: '#ffe08a', speed: 640, life: 0.9, size: 3.8 });
-        ringOfSplash(x, y, 18, 180, 70, 1.8);
+      case 'voyBossBite': // 등대가 맞았다: 붉게 번쩍이고 부스러기가 튄다
+        addTrauma(camera, event.kind === 'imugi' ? 0.8 : 0.26);
+        if (event.kind === 'imugi') {
+          addFlash(camera, 0.3, '#ff6a4a');
+          water.ring(home.x, home.y - 100, 20, 210, 0.5, '#ff8a5a', 16);
+        }
+        particles.burst(home.x, home.y - (event.kind === 'imugi' ? TX_LAMP : 40), event.kind === 'imugi' ? 34 : 9, { kind: 'spark', color: '#ff9a6a', speed: event.kind === 'imugi' ? 460 : 260, life: 0.5, size: 3 });
+        if (event.kind !== 'imugi') particles.burst(home.x, home.y - 30, 5, { kind: 'dust', color: '#d8c8b4', speed: 150, life: 0.6, size: 4 });
         return true;
-      case 'voyBossSmash':
-        smash(event);
+      case 'voyBossDown':
+        smash(event, state.player);
         return true;
       case 'moveGo':
         return moveGo(event, state);
@@ -40078,9 +41033,10 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
   // 마지막 한 방: 몸 곳곳이 터지고, 물기둥이 둘레로 솟고, 고리가 화면을 쓸고 나간다
   const VK_FALL = 2.3; // 부서진 몸이 잠기는 시간
-  function smash({ x, y, px, py, kind, look, last: final }) {
+  function smash({ x, y, kind, look, last: final }, { x: px, y: py }) {
     const h = VK_HEART[kind] * VOYAGE_BOSS[kind].size;
     fall = { kind, x, y, t: 0, look: look || 0, side: px < x ? 1 : -1 };
+    holds = [];
     addFlash(camera, 0.95, '#fff6d8');
     addTrauma(camera, 1);
     punchCamera(camera, x - px, y - py, 12);
@@ -40132,12 +41088,6 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       pops.push({ x, y, t: 0, seed: x * 0.37 });
       return true;
     }
-    if (kind === 'ambush') {
-      addTrauma(camera, 0.7);
-      ringOfSplash(x, y, 20, event.r * 0.8, event.r * 0.6, 2, 0.004);
-      water.ring(x, y, 40, event.r * 1.7, 0.5, '#f2fdfd', 16);
-      return true;
-    }
     if (kind === 'bolt') {
       bolts.push({ x, y, t: 0, seed: Math.floor(Math.random() * 999) });
       addTrauma(camera, 0.3);
@@ -40160,6 +41110,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const age = (list, life) => { for (let i = list.length - 1; i >= 0; i--) if ((list[i].t += dt) > life) list.splice(i, 1); };
     age(pops, 0.62);
     age(cuts, 1.1);
+    age(slips, 0.42);
     age(bolts, 0.42);
     if (swing && (swing.t += dt) > 0.36) swing = null;
     ink = Math.max(0, ink - dt);
@@ -40178,13 +41129,17 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       if (fall.t >= VK_FALL) { water.ring(fall.x, fall.y, 20, 260, 1, '#f2fdfd', 12); fall = null; }
     }
     const boss = bossOf(state);
+    // 감았던 다리가 사라졌다: 하나만 끊겼으면 날아가고, 때가 다했으면 스르르 풀린다
+    holds = holds.filter(({ arm, i }) => {
+      if (boss && boss.arms.includes(arm) && !arm.cut) return true;
+      if (arm.cut) sever(arm, boss ? boss.look || 0 : 0);
+      else slips.push({ arm, i, t: 0 });
+      return false;
+    });
     if (!boss || !(dt > 0)) return;
     const v = visOf(boss);
     v.up += dt;
-    if (boss.arms) for (const arm of boss.arms) if (arm.cut && !arm.gone) {
-      arm.gone = true;
-      cuts.push({ x: arm.x, y: arm.y, a: arm.a, len: arm.len, w: arm.half, t: 0, seed: arm.seed, skin: boss.look || 0 });
-    }
+    boss.arms.forEach((arm, i) => { if (arm.hug && !arm.cut && !holds.some(item => item.arm === arm)) holds.push({ arm, i }); });
     const spray = (n, x, y, size, wide = 40) => { if (Math.random() < dt * n) water.splash(x + (Math.random() - 0.5) * wide, y + (Math.random() - 0.5) * wide * 0.5, size); };
     if (boss.state === 'dash') { spray(60, boss.x - Math.cos(boss.aim) * 60, boss.y + 10, 1.4, 150); spray(40, boss.x + Math.cos(boss.aim) * 90, boss.y + 16, 1.7, 60); }
     if (boss.state === 'dashAim' || boss.state === 'under' || boss.state === 'passAim') spray(18, boss.x, boss.y, 0.8, 120);
@@ -40199,11 +41154,10 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       const wide = 175 * VOYAGE_BOSS[boss.kind].size;
       water.splash(boss.x + Math.cos(a) * wide, boss.y + 10 + Math.sin(a) * wide * 0.34, 1.3 + Math.random() * 0.7);
     }
-    if (boss.state === 'broken' && Math.random() < dt * 26) {
-      const s = VOYAGE_BOSS[boss.kind].size;
-      const a = Math.random() * TAU;
-      particles.spawn({ kind: 'spark', x: boss.x, y: boss.y + VK_HEART[boss.kind] * s, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, size: 3.4, life: 0.6, color: '#ffe08a' });
-    }
+    // 등대를 조이는 동안: 등딱지에서 불꽃과 물이 튄다
+    if (boss.state === 'grip' && Math.random() < dt * 22) particles.spawn({ kind: 'spark', x: boss.armX + (Math.random() - 0.5) * 40, y: boss.armY - 8, vx: (Math.random() - 0.5) * 300, vy: -120 - Math.random() * 160, size: 3, life: 0.4, color: '#ffc070', gravity: 420 });
+    if (boss.state === 'hug') spray(16, home.x, home.y + 20, 0.7, 170);
+    if (boss.state === 'lunge') spray(40, boss.x, boss.y, 1, 70);
     if (boss.phase2 && boss.kind === 'kingCrab' && Math.random() < dt * 9 && v.sink < 0.4) particles.spawn({ kind: 'smoke', x: boss.x + (Math.random() - 0.5) * 120, y: boss.y - 250, vx: 10, vy: -50, size: 12, endSize: 34, life: 1.2, color: 'rgba(40,34,44,0.5)', additive: false });
   }
 
@@ -40215,7 +41169,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     p.s = VOYAGE_BOSS[e.kind].size;
     p.time = clock;
     p.skin = look || 0;
-    p.phase2 = Boolean(e.phase2 || e.cracked);
+    p.phase2 = Boolean(e.phase2);
     p.mode = 'walk';
     p.k = p.open = p.lean = p.crouch = p.alt = p.loom = p.roll = p.aim = p.hop = 0;
     p.sink = VK_DIP[e.kind];
@@ -40247,13 +41201,13 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     p.go = 0;
     if (cue.alt > 5000) p.sink = 1;
   }
-  // 들이받힌 순간 · 부서진 동안: 온몸이 떨리고 금빛으로 비친다
+  // 공격이 끊긴 순간: 온몸이 떨리며 젖혀진다
   function hurtPose(e, p) {
     const hk = e.flash > 0 ? Math.min(1, e.flash * 10) : 0;
     p.sx *= 1 + hk * 0.02;
     p.sy *= 1 - hk * 0.02;
     p.white = Math.min(0.12, vxHitState(e, clock).white * 0.15);
-    const jolt = clamp(1 - (clock - ramAt) / 0.5, 0, 1);
+    const jolt = clamp(1 - (clock - cutAt) / 0.5, 0, 1);
     if (jolt > 0) {
       p.x += Math.sin(clock * 74) * 9 * jolt;
       p.y -= 16 * jolt;
@@ -40265,16 +41219,6 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       p.sink = VK_DIP[e.kind] + 0.08 * k;
       p.eyes = 0.45;
       p.open = 1;
-    }
-    if (e.state === 'broken') {
-      const k = clamp(1 - e.timer / (e.timerMax || 1), 0, 1);
-      p.x += Math.sin(clock * 58) * (2.4 + 4 * k);
-      p.sink = VK_DIP[e.kind] + 0.1 + 0.08 * k + 0.02 * Math.sin(clock * 3);
-      p.lean = Math.sin(clock * 2.1) * 0.06;
-      p.open = 1;
-      p.eyes = 0.5 + 0.4 * Math.sin(clock * 17);
-      p.heat = 1.7 + 0.5 * Math.sin(clock * 12);
-      p.white = Math.max(p.white, 0.13 + 0.13 * Math.sin(clock * 14));
     }
   }
   function moveClaw(v, x, y, a, open, back, rate) {
@@ -40329,17 +41273,16 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
 
   // ── 무쇠집게 ── 난파선을 등에 졌다: 돛대와 찢긴 돛이 등 위로 솟는다
   function wreckOnBack(burning, p) {
-    const frame = yardFoe('galley', 'pirate', false, 1.86);
+    const frame = yardFrame('sea|wreck', VK_WRECK, smWreck, 1.4);
     const { s } = p;
-    const deep = (p.sink * VK_SUNK.kingCrab + p.crouch - 104) * s;
+    const deep = (p.sink * VK_SUNK.kingCrab + p.crouch - 92) * s;
     ctx.save();
     if (p.sink > VK_DIP.kingCrab + 0.02) { ctx.beginPath(); ctx.rect(p.x - 460, p.y - 900, 920, 906); ctx.clip(); }
-    ctx.translate(p.x + p.sway * s - 12, p.y + deep);
-    ctx.rotate(-0.26 + p.lean + Math.sin(clock * 1.3) * 0.02);
-    ctx.scale(1.52, 1.52);
-    ctx.rotate(frame.rest);
-    ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-    if (burning) for (const [fx, fy, fs] of [[-34, -22, 0.9], [26, -34, 1.1], [54, -8, 0.8]]) ctx.drawImage(vqFlame(Math.floor(clock * 11 + fx) % 6), fx - 22 * fs, fy - 50 * fs, 44 * fs, 60 * fs);
+    ctx.translate(p.x + p.sway * s + 4, p.y + deep);
+    ctx.rotate(p.lean + 0.05 + Math.sin(clock * 1.3) * 0.02);
+    ctx.scale(s * 0.68, s * 0.68);
+    ctx.drawImage(frame.canvas, VK_WRECK.x, VK_WRECK.y, VK_WRECK.w, VK_WRECK.h);
+    if (burning) for (const [fx, fy, fs] of [[-86, -84, 1.5], [18, -196, 1.3], [66, -44, 1.6]]) ctx.drawImage(vqFlame(Math.floor(clock * 11 + fx) % 6), fx - 22 * fs, fy - 50 * fs, 44 * fs, 60 * fs);
     ctx.restore();
   }
   function paintCrab(e, t) {
@@ -40373,6 +41316,22 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
         const d = easeInCubic(drop);
         moveClaw(v, lerp(v.claw.x, clawTo.x, d), lerp(v.claw.y, clawTo.y, d), vkTo(v.claw.a, clawTo.a, d), 0.1, false, 0);
       } else moveClaw(v, 74 + Math.sin(clock * 46) * 3 * k, -168 - 20 * k, -0.2 - 0.34 * k, 0.5 + 0.12 * Math.sin(clock * 20), false, 13);
+    } else if (st === 'gripAim' || st === 'grip') {
+      // 등딱지를 움켜쥔다: 벌린 집게가 등대 옆으로 내려와, 마지막 0.14초에 딱 다물린다
+      const tx = (e.armX - e.x) / s;
+      const ty = (e.armY - e.y) / s - p.sink * VK_SUNK.kingCrab;
+      const held = st === 'grip';
+      const k = held ? 1 : clamp(1 - e.timer / (e.timerMax || 1), 0, 1);
+      const snap = held ? 1 : clamp(1 - e.timer / 0.14, 0, 1);
+      clawReach(tx, ty, 72);
+      const high = (1 - snap) * (46 - 26 * k);
+      const tug = held ? Math.sin(clock * 21) * 2.6 : Math.sin(clock * 40) * 1.6 * k;
+      moveClaw(v, clawTo.x + tug, clawTo.y - high, clawTo.a, held ? 0.05 + 0.04 * Math.max(0, Math.sin(clock * 12.6)) : lerp(0.72, 0.1, snap), false, snap > 0 ? 0 : 9);
+      p.heat = 1.2 + 0.5 * k;
+      p.open = held ? 1 : 0.4;
+      p.crouch = held ? 6 + 3 * Math.sin(clock * 12.6) : 4 * k;
+      p.lean = e.gripSide * 0.05;
+      if (held) p.x += Math.sin(clock * 42) * 1.4;
     } else if (st === 'stuck') {
       // 물 밑 바위에 박힌 집게를 뽑으려고 용을 쓴다
       clawReach((e.armX - e.x) / s, (e.armY - e.y) / s - p.sink * VK_SUNK.kingCrab);
@@ -40421,7 +41380,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       p.heat = 1.1;
       moveClaw(v, 116, -104 - beat * 8, 0.12 + beat * 0.06, 0.3, false, 10);
     } else {
-      const wide = st === 'reel' || st === 'broken';
+      const wide = st === 'reel';
       moveClaw(v, wide ? 128 : 108 + wave * 5, wide ? -40 : -84 - wave * 6, wide ? 0.9 : -0.08 + wave * 0.07, 0.16 + 0.14 * Math.max(0, Math.sin(clock * 4.2)) + p.open * 0.3, false, 9);
     }
     if (e.stun > 0 && st === 'walk') { p.x += Math.sin(clock * 60) * 2.6; p.crouch += 8; p.eyes = 0.45; }
@@ -40431,17 +41390,25 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     v.sink = p.sink;
     const tight = s * (p.sink > 0.8 ? 0.62 : 1);
     pool(p.x, p.y, VK_SEA.kingCrab[0] * tight, VK_SEA.kingCrab[1] * tight);
-    wreckOnBack(e.phase2 || e.cracked, p);
+    wreckOnBack(e.phase2, p);
     // 몸은 물에 잠기고, 뻗은 집게는 물 위로 나온다
     const reach = p.sink < 0.5;
     p.only = reach ? 'body' : null;
     drawBossBody(ctx, 'kingCrab', p);
     surf(p.x, p.y, VK_SEA.kingCrab[0] * tight, VK_SEA.kingCrab[1] * tight, 1 + clamp(p.sink - 0.1, 0, 0.5), 1);
-    if (reach) { p.only = 'claw'; p.dry = true; drawBossBody(ctx, 'kingCrab', p); }
+    if (!reach) return;
+    p.only = 'claw';
+    p.dry = true;
+    const hurt = e.part[0] && e.part[0].flash > 0 ? 0.5 : 0; // 움켜쥔 집게가 맞으면 하얗게 번쩍인다
+    const was = p.white;
+    p.white = Math.max(was, hurt);
+    drawBossBody(ctx, 'kingCrab', p);
+    p.white = was;
   }
 
   // ── 대왕문어 ── 다리 여럿이 화면 가장자리에서 솟아 싸움터를 감싼다
   const pts = new Array(30).fill(0);
+  const snakeHead = { x: 0, y: 0, a: 0, s: 1, time: 0 };
   function limb(n, w0, w1, skin, suck, inkW = 2.6, tone = null) {
     pts.length = n * 2;
     sbWithSkin(skin, () => sbTentacle(ctx, pts, w0, w1, { suck, ink: inkW, ...(tone || null) }));
@@ -40463,7 +41430,71 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const f = w * 1.7;
     for (let i = 0; i < 4; i++) ctx.drawImage(vqFoam(i + Math.floor(seed)), x + (i - 1.5) * f * 0.62 - f * 0.6, y - f * 0.3 + Math.sin(clock * 4 + i) * 2, f * 1.2, f * 0.9);
   }
-  // 물 위에 누운 다리(들이받을 수 있으면 금빛)
+  // 등대를 감는 다리: 등딱지 옆 물에서 솟아, 등대로 넘어와 탑을 한 바퀴 감는다. grow = 자란 만큼(0~1.02)
+  //   part 0 = 탑에 닿는 데까지 · 1 = 탑 앞을 감는 데부터(등대 뒤에서 오는 다리는 둘로 나눠 깊이를 맞춘다)
+  const HUG_N = 26;
+  const HUG_TOUCH = 15; // 탑 옆구리에 닿는 점
+  const hug = { xs: new Array(HUG_N).fill(0), ys: new Array(HUG_N).fill(0) };
+  function hugPath(arm, i) {
+    const side = Math.cos(arm.a) >= 0 ? 1 : -1;
+    const h = VK_HUG[i % VK_HUG.length];
+    const squeeze = 1.6 * Math.sin(clock * 7.9 + i * 1.7);
+    const rt = lerp(24, 15, clamp(h / 99, 0, 1)) + 8 - squeeze;
+    const tx = home.x + side * rt;
+    const ty = home.y - h;
+    const wave = Math.sin(clock * 2.4 + arm.seed * 2.1) * 7;
+    const mx = lerp(arm.x, tx, 0.42) + Math.cos(arm.a) * 26;
+    const my = Math.min(arm.y, ty) - 58 + wave;
+    for (let j = 0; j < HUG_N; j++) {
+      if (j <= HUG_TOUCH) {
+        const u = j / HUG_TOUCH;
+        const v = 1 - u;
+        hug.xs[j] = v * v * arm.x + 2 * v * u * mx + u * u * tx;
+        hug.ys[j] = v * v * arm.y + 2 * v * u * my + u * u * ty;
+      } else { // 탑 앞을 지나 반대쪽으로 나가 끝이 말린다
+        const u = (j - HUG_TOUCH) / (HUG_N - 1 - HUG_TOUCH);
+        const phi = u * 1.34 * Math.PI;
+        const out = u > 0.74 ? (u - 0.74) * 54 : 0;
+        hug.xs[j] = home.x + side * (rt + out) * Math.cos(phi);
+        hug.ys[j] = ty + 13 * Math.sin(Math.min(phi, Math.PI)) - Math.max(0, phi - Math.PI) * 22 - out * 0.5 + u * 5;
+      }
+    }
+  }
+  function hugArm(arm, i, grow, skin, white, part) {
+    hugPath(arm, i);
+    const w0 = 15;
+    const w1 = 3.4;
+    const last = Math.min(HUG_N - 1, grow * (HUG_N - 1));
+    const from = part === 1 ? HUG_TOUCH - 1 : 0;
+    const to = part === 0 ? Math.min(last, HUG_TOUCH + 0.6) : last;
+    if (to - from < 1.2) return;
+    const n = Math.max(4, Math.ceil(to - from) + 1);
+    const wide = j => lerp(w0, w1, (j / Math.max(1, last)) ** 0.9) * clamp(0.5 + grow, 0, 1);
+    for (let j = 0; j < n; j++) {
+      const at = from + ((to - from) * j) / (n - 1);
+      const a = Math.min(HUG_N - 2, Math.floor(at));
+      const f = at - a;
+      pts[j * 2] = lerp(hug.xs[a], hug.xs[a + 1], f);
+      pts[j * 2 + 1] = lerp(hug.ys[a], hug.ys[a + 1], f);
+    }
+    limb(n, wide(from), wide(to), skin, Math.cos(arm.a) < 0 ? 1 : -1, 2.6, white ? { body: '#ffe6c8', lite: '#ffffff' } : null);
+    if (part === 1) return;
+    const f = 25;
+    for (let j = 0; j < 4; j++) ctx.drawImage(vqFoam(j + i), arm.x + (j - 1.5) * f * 0.62 - f * 0.6, arm.y - f * 0.3 + Math.sin(clock * 4 + j) * 2, f * 1.2, f * 0.9);
+  }
+  // 다리가 자란 만큼: 예고 동안 등대로 뻗어 오고, 마지막 0.16초에 휘감는다
+  const hugGrow = (arm, t) => {
+    const k = clamp((t - arm.at) / (arm.go - arm.at), 0, 1);
+    return lerp(0.12, 0.6, easeOutCubic(k)) + 0.4 * easeInCubic(clamp((t - arm.go + 0.16) / 0.16, 0, 1));
+  };
+  const hugBehind = arm => arm.y < home.y;
+  // 끊긴 다리가 튕겨 나간다
+  function sever(arm, skin) {
+    cuts.push({ x: arm.x, y: arm.y - 30, a: arm.a, len: 150, w: 15, t: 0, seed: arm.seed, skin });
+    ringOfSplash(arm.x, arm.y, 7, 34, 22, 1.3, 0.004);
+    particles.burst(arm.x, arm.y - 30, 14, { kind: 'spark', color: '#ffe08a', speed: 380, life: 0.45, size: 3 });
+  }
+  // 물 위에 누운 다리
   function lying(arm, k, skin) {
     const n = 15;
     const cx = Math.cos(arm.a);
@@ -40488,6 +41519,14 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       if (!(stage && stage.hasLanded(e))) p.sink = lerp(1, VK_DIP.kingOcto, k);
       p.mode = 'raise';
       p.k = 1 - k * 0.7;
+    } else if (st === 'hugAim' || st === 'hug') {
+      const k = st === 'hug' ? 1 : clamp(1 - e.timer / (e.timerMax || 1), 0, 1);
+      p.mode = 'raise';
+      p.k = 0.3 + 0.35 * easeOutCubic(k) + (st === 'hug' ? 0.06 * Math.sin(clock * 7.9) : 0);
+      p.open = 1;
+      p.heat = 1.2 + 0.4 * k;
+      p.sy = 1 + 0.02 * Math.sin(clock * 7.9);
+      p.crouch = 10 * k;
     } else if (st === 'slap' || st === 'hold') {
       const k = st === 'slap' ? clamp(1 - e.timer / (e.timerMax || 1), 0, 1) : 1;
       p.mode = 'raise';
@@ -40507,19 +41546,9 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       p.sy = 1 + 0.18 * kick;
       p.open = 1;
       p.heat = 1.3;
-    } else if (st === 'sink' || st === 'sink2') p.sink = lerp(VK_DIP.kingOcto, 1, easeInCubic(clamp(1 - e.timer / (e.timerMax || 1), 0, 1)));
-    else if (st === 'under') p.sink = 1;
+    } else if (st === 'sink') p.sink = lerp(VK_DIP.kingOcto, 1, easeInCubic(clamp(1 - e.timer / (e.timerMax || 1), 0, 1)));
+    else if (st === 'under' || st === 'whirl') p.sink = 1; // 거북 밑에 있다: 다리만 보인다
     else if (st === 'rise2') p.sink = lerp(1, VK_DIP.kingOcto, easeOutCubic(clamp(1 - e.timer / (e.timerMax || 1), 0, 1)));
-    else if (st === 'whirl' && e.sp) {
-      const on = clamp(1 - (e.timer - (e.timerMax - 0.35)) / 0.35, 0, 1);
-      p.sink = lerp(1, VK_DIP.kingOcto, easeOutCubic(on));
-      p.mode = 'whirl';
-      p.k = on;
-      p.roll = e.sp.dir * clock * 4;
-      p.open = 1;
-      p.sx = 1 + 0.03 * Math.sin(clock * 14);
-      p.heat = 1.4 + 0.2 * Math.sin(clock * 12);
-    } else if (st === 'broken') { p.mode = 'raise'; p.k = 0.35; }
     if (e.stun > 0 && st === 'walk') { p.x += Math.sin(clock * 60) * 2.4; p.crouch = 12; p.eyes = 0.4; }
     hurtPose(e, p);
     v.sink = p.sink;
@@ -40531,7 +41560,13 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
 
   // ── 이무기 ──
-  const away = boss => boss.state === 'passAim' || boss.state === 'pass' || boss.state === 'wrap' || (boss.state === 'sink' && boss.timer <= 0.02);
+  const away = boss => boss.state === 'passAim' || boss.state === 'pass' || boss.state === 'coil' || (boss.state === 'sink' && boss.timer <= 0.02);
+  // 등불을 물러 뻗은 만큼(0 = 치켜든 고개, 1 = 등실). 몸은 솟은 자리에 있고 목만 뻗는다
+  const lungeOf = e => {
+    if (e.state === 'lunge') return clamp(1 - e.timer / (e.timerMax || 0.42), 0, 1) ** 2;
+    if (e.state === 'lungeBack') return 1 - easeOutCubic(clamp((1 - e.timer / (e.timerMax || 0.7)) / 0.66, 0, 1));
+    return 0;
+  };
   function paintImugi(e, t, player) {
     const v = visOf(e);
     const p = basePose(e, e.look);
@@ -40546,7 +41581,21 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       p.k = 1;
     } else if (st === 'sink') p.sink = lerp(VK_DIP.imugi, 1, easeInCubic(clamp(1 - e.timer / (e.timerMax || 1), 0, 1)));
     else if (away(e)) p.sink = 1;
-    else if (st === 'spit') {
+    else if (st === 'lungeAim' || st === 'lunge' || st === 'lungeBack') {
+      // 물 위로 고개만 높이 치켜들고 등대를 노려본다. 달려드는 동안은 똬리만 남고 목은 paintLunge가 그린다
+      const k = st === 'lungeAim' ? clamp(1 - e.timer / (e.timerMax || 1), 0, 1) : 1;
+      const reach = lungeOf(e);
+      if (st !== 'lungeAim') { p.x = e.fromX; p.y = e.fromY; }
+      p.sink = lerp(1, 0.32, easeOutCubic(clamp(k * 3.4, 0, 1)));
+      p.mode = 'rear';
+      p.k = easeOutCubic(k);
+      p.aim = home.x > p.x ? 1 : -1;
+      p.open = k > 0.4 ? 1 : 0;
+      p.heat = 1.3 + 0.6 * k;
+      p.lean = -p.aim * 0.16 * k;
+      if (st === 'lungeAim') p.x += Math.sin(clock * 46) * 2.2 * k;
+      p.only = reach > 0.02 ? 'coil' : null;
+    } else if (st === 'spit') {
       const k = clamp(1 - e.timer / (e.timerMax || 1), 0, 1);
       const shot = e.left < e.spits ? clamp(1 - k * 3.4, 0, 1) : 0;
       p.mode = shot > 0 ? 'strike' : 'rear';
@@ -40565,7 +41614,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       p.open = st === 'beams' ? 0 : 1;
       p.heat = 1.6 + 0.4 * Math.sin(clock * 16);
       p.x += Math.sin(clock * 44) * 1.6;
-    } else if (st === 'broken') { p.mode = 'low'; p.k = 0.45 + 0.1 * Math.sin(clock * 2); }
+    }
     hurtPose(e, p);
     v.sink = p.sink;
     if (p.sink > 0.985) return;
@@ -40574,6 +41623,56 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     drawBossBody(ctx, 'imugi', p);
     surf(p.x, p.y, VK_SEA.imugi[0] * tight, VK_SEA.imugi[1] * tight, 1 + clamp(p.sink - 0.1, 0, 0.5), 1);
   }
+  // 등불로 뻗은 목과 머리: 솟은 자리에서 활처럼 휘어 등실을 문다
+  const LUNGE_N = 24;
+  const neck = { xs: new Array(LUNGE_N).fill(0), ys: new Array(LUNGE_N).fill(0), at: new Array(LUNGE_N).fill(0) };
+  function lungePath(e, reach) {
+    const s = VOYAGE_BOSS.imugi.size * 0.72;
+    const x0 = e.fromX;
+    const y0 = e.fromY - 26;
+    const side = home.x > x0 ? 1 : -1;
+    // 주둥이가 닿을 곳에서 머리 길이만큼 물러난 자리
+    const ex = home.x - side * VK_REACH * s * 0.9;
+    const ey = home.y - TX_LAMP - VK_REACH * s * 0.34;
+    const hx = lerp(x0 + side * 16, ex, reach);
+    const hy = lerp(y0 - 190, ey, reach);
+    const cx = lerp(x0, hx, 0.34);
+    const cy = Math.min(y0, hy) - 96 * (1 - 0.3 * reach);
+    let long = 0;
+    for (let i = 0; i < LUNGE_N; i++) {
+      const u = i / (LUNGE_N - 1);
+      const v = 1 - u;
+      neck.xs[i] = v * v * x0 + 2 * v * u * cx + u * u * hx;
+      neck.ys[i] = v * v * y0 + 2 * v * u * cy + u * u * hy;
+      long += i ? Math.hypot(neck.xs[i] - neck.xs[i - 1], neck.ys[i] - neck.ys[i - 1]) : 0;
+      neck.at[i] = long;
+    }
+    return { s, long, a: Math.atan2(hy - cy, hx - cx) };
+  }
+  // 목 위의 한 점(밑동에서 d만큼)
+  function neckAt(d, o) {
+    let i = 1;
+    while (i < LUNGE_N - 1 && neck.at[i] < d) i += 1;
+    const gap = neck.at[i] - neck.at[i - 1] || 1;
+    const f = clamp((d - neck.at[i - 1]) / gap, 0, 1);
+    o.x = lerp(neck.xs[i - 1], neck.xs[i], f);
+    o.y = lerp(neck.ys[i - 1], neck.ys[i], f);
+    o.a = Math.atan2(neck.ys[i] - neck.ys[i - 1], neck.xs[i] - neck.xs[i - 1]);
+  }
+  function paintLunge(e) {
+    const reach = lungeOf(e);
+    if (reach <= 0.02) return;
+    const { s, long, a } = lungePath(e, reach);
+    const n = Math.max(2, Math.floor(long / (SB_SEG * s)));
+    snakeHead.x = neck.xs[LUNGE_N - 1];
+    snakeHead.y = neck.ys[LUNGE_N - 1];
+    snakeHead.a = a + Math.sin(clock * 40) * 0.03;
+    snakeHead.s = s * 1.12;
+    snakeHead.time = clock * 2;
+    const white = e.flash > 0 ? Math.min(0.14, e.flash * 1.6) : 0;
+    sbWithSkin(e.look || 0, () => sbSnake(ctx, n + 1, (i, o) => { neckAt(Math.max(0, long - (i + 0.5) * SB_SEG * s), o); o.s = s; o.hide = i >= n; }, snakeHead, white));
+  }
+
   // 물 위로 굽이치는 등: 활 모양으로 솟았다 잠기는 몸 한 토막
   function hump(x, y, r, dir, skin, white, slide) {
     const m = 9;
@@ -40617,7 +41716,6 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
 
   // ── 긴 몸(가로지르기 · 에워싸기) ──
-  const snakeHead = { x: 0, y: 0, a: 0, s: 1, time: 0 };
   function passSnake(boss) {
     const { lane } = boss;
     if (!lane || boss.state !== 'pass') return null;
@@ -40643,7 +41741,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
   function wrapSnake(boss, t) {
     const ring = boss.sp && boss.sp.ring;
-    if (!ring || boss.state !== 'wrap') return null;
+    if (!ring || boss.state !== 'coil') return null;
     const dir = Math.sign(ring.turn || 1);
     const from = ring.gaps[0] - dir * ring.gap;
     const room = TAU - ring.gap * 2;
@@ -40688,9 +41786,9 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const boss = bossOf(state);
     if (!boss) return;
     const skin = boss.look || 0;
-    if (boss.state === 'whirl' || boss.state === 'under') {
+    if (boss.state === 'whirl' || boss.state === 'under') { // 거북 밑에서 물이 휘돈다
       const k = boss.state === 'under' ? clamp(1 - boss.timer / (boss.timerMax || 1), 0, 1) * 0.7 : clamp(boss.timer / 0.5, 0, 1);
-      drawSeaWhirl(ctx, boss.x, boss.y, boss.state === 'under' ? 190 : 330, clock * 1.6, 0.85 * k);
+      drawSeaWhirl(ctx, boss.x, boss.y, boss.state === 'under' ? 210 : 320, clock * 1.6, 0.85 * k);
     }
     if (state.moves) for (const lane of state.moves.lanes) if (lane.kind === 'armWhirl') {
       const grow = lane.on ? 1 : 0.18 + 0.3 * clamp((state.t - lane.at) / (lane.go - lane.at), 0, 1);
@@ -40709,26 +41807,34 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     if (!body) return;
     const all = body.shown === undefined ? body.n : Math.ceil(body.n * body.shown);
     const white = boss.flash > 0 ? Math.min(0.14, boss.flash * 1.6) : 0;
-    ctx.globalAlpha = 0.4;
-    ctx.globalAlpha = 1;
     onLane(boss, () => sbWithSkin(skin, () => sbSnake(ctx, body.n, (i, o) => { body.spot(i, o); if (i > all) o.hide = true; }, all > 1 ? body.head : null, white)));
   }
 
   // ───────────────────────── 깊이 정렬 ─────────────────────────
   // 화면 가장자리의 다리: 싸움터를 감싸 보이게 하는 배경(닿지 않는 자리에만 둔다)
   const VK_WALL = Object.freeze([[-272, -40, 250, 17], [274, 10, 230, 16], [-280, 170, 200, 14], [282, 230, 190, 14]]);
+  function pushHug(push, arm, ref) {
+    if (!hugBehind(arm)) return push(Math.max(arm.y, home.y + 4), { ...ref, part: 2 });
+    push(home.y, { ...ref, part: 0 });
+    return push(home.y + 4, { ...ref, part: 1 });
+  }
   function collect(push, state) {
     if (fall) push(fall.y, { fall });
     for (const pop of pops) push(pop.y, { pop });
-    for (const cut of cuts) push(cut.y, { cut });
+    for (const cut of cuts) push(Math.max(cut.y, home.y + 4), { cut });
+    for (const slip of slips) pushHug(push, slip.arm, { slip });
     const boss = bossOf(state);
     if (!boss) return;
     if (boss.kind === 'kingOcto') {
       const v = visOf(boss);
       const up = clamp((1 - v.sink) * 1.4, 0, 1);
       if (up > 0.05 && boss.state !== 'enter') VK_WALL.forEach(([dx, dy, tall, w], i) => push(state.voyage.cam.y + dy, { wall: true, x: state.voyage.cam.x + dx, y: state.voyage.cam.y + dy, tall, w, up, seed: i * 2.3, skin: boss.look || 0 }));
-      for (const arm of boss.arms) push(arm.y + Math.sin(arm.a) * arm.len * 0.5 + (state.t < arm.go ? 30 : -6), { arm });
+      boss.arms.forEach((arm, i) => {
+        if (!arm.hug) push(arm.y + Math.sin(arm.a) * arm.len * 0.5 + (state.t < arm.go ? 30 : -6), { arm });
+        else if (!arm.cut) pushHug(push, arm, { arm, i });
+      });
     }
+    if (boss.kind === 'imugi' && lungeOf(boss) > 0.02) push(home.y + 6, { lunge: boss });
     if (boss.kind === 'imugi' && !away(boss) && !stage.cue(boss)) {
       const v = visOf(boss);
       if (v.sink < 0.5) for (const [dx, dy, r, dir] of [[-178, -26, 62, 1], [182, -34, 66, 1], [-272, 6, 46, 1], [276, 2, 50, 1]]) push(boss.y + dy, { hump: true, x: boss.x + dx, y: boss.y + dy, r: r * (1 - v.sink), dir, skin: boss.look || 0, white: boss.flash > 0 ? 0.1 : 0 });
@@ -40736,6 +41842,9 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
   function drawItem(ref, state) {
     if (ref.fall) return paintFall(ref.fall);
+    if (ref.lunge) return paintLunge(ref.lunge);
+    if (ref.slip) return hugArm(ref.slip.arm, ref.slip.i, 1.02 - easeInCubic(clamp(ref.slip.t / 0.42, 0, 1)), bossOf(state) ? bossOf(state).look || 0 : 0, false, ref.part);
+    if (ref.arm && ref.arm.hug) return hugArm(ref.arm, ref.i, hugGrow(ref.arm, state.t), bossOf(state) ? bossOf(state).look || 0 : 0, ref.arm.part.flash > 0, ref.part);
     if (ref.wall) return standing(ref.x, ref.y, ref.w, ref.tall, 0, ref.x < camera.x ? 0 : Math.PI, ref.up, 0, ref.seed, ref.skin, 0.1);
     if (ref.hump) return hump(ref.x, ref.y, ref.r, ref.dir, ref.skin, ref.white, (clock * 1.5) % 1);
     if (ref.pop) {
@@ -40770,8 +41879,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       return undefined;
     }
     const k = clamp((arm.end - t) / 0.28, 0, 1);
-    if (arm.cut) lying({ ...arm, len: arm.len * 0.4 }, clamp(1 - (t - arm.cut) / 0.5, 0, 1), skin);
-    else if (k > 0.02) lying(arm, easeOutCubic(k), skin);
+    if (k > 0.02) lying(arm, easeOutCubic(k), skin);
     return undefined;
   }
 
@@ -40782,13 +41890,12 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     if (!boss) return;
     const s = VOYAGE_BOSS[boss.kind].size;
     const v = visOf(boss);
-    if (!(stage && stage.cue(boss)) && v.sink < 0.8) {
-      const gold = boss.state === 'broken';
-      lighting.add(boss.x, boss.y - 100 * s, (gold ? 330 : 250) + 20 * Math.sin(clock * 3), 0.9, gold ? '#ffc542' : boss.phase2 ? '#ff7a3a' : '#ffa060', gold ? 0.3 : 0.12);
-    }
-    for (const part of boss.part || []) if (!part.dead) lighting.add(part.x, part.y - 8, 130, 0.95, '#ffc542', 0.3);
-    if (boss.ramOpen > state.t) lighting.add(boss.x, boss.y - 30, 200, 0.95, '#ffc542', 0.3);
-    if (boss.arms) for (const arm of boss.arms) lighting.add(arm.x + Math.cos(arm.a) * arm.len * 0.4, arm.y + Math.sin(arm.a) * arm.len * 0.4, 190, 0.6);
+    if (!(stage && stage.cue(boss)) && v.sink < 0.8) lighting.add(boss.x, boss.y - 100 * s, 250 + 20 * Math.sin(clock * 3), 0.9, boss.phase2 ? '#ff7a3a' : '#ffa060', 0.12);
+    for (const part of boss.part) if (!part.dead) lighting.add(part.x, part.y - 20, 130, 0.95, '#ffc542', 0.26);
+    if (boss.state === 'lungeAim') lighting.add(boss.x, headY(boss), 190, 0.95, '#ffc542', 0.26);
+    const reach = boss.kind === 'imugi' ? lungeOf(boss) : 0;
+    if (reach > 0.02) lighting.add(lerp(boss.fromX, home.x, reach), lerp(boss.fromY - 190, home.y - TX_LAMP, reach), 200, 0.9, '#ff9a5a', 0.24);
+    for (const arm of boss.arms) if (!arm.hug) lighting.add(arm.x + Math.cos(arm.a) * arm.len * 0.4, arm.y + Math.sin(arm.a) * arm.len * 0.4, 190, 0.6);
     const body = longBody(boss, state.t);
     if (!body) return;
     const o = { x: 0, y: 0, a: 0, s: 1, hide: false };
@@ -40800,7 +41907,22 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       if (near(x, y, 90)) lighting.add(x, y, 110, 0.6);
     }
   }
-  // 들이받을 곳: 금빛 후광과, 위에서 까딱이는 화살촉
+  // 치켜든 고개의 자리(물려고 겨누는 동안)
+  const headY = e => e.y - (222 - 0.32 * VK_SUNK.imugi) * VOYAGE_BOSS.imugi.size;
+  // 때리면 끊기는 곳: 금빛 후광과 위에서 까딱이는 화살촉, 둘레의 고리는 남은 몫
+  function goldRing(x, y, r, left) {
+    ctx.lineCap = 'round';
+    for (const [w, color, a, k] of [[11, PEN_INK, 0.6, 1], [6, '#5b3a14', 0.9, 1], [6, '#ffd24a', 1, left], [2.2, '#fff6cf', 1, left]]) {
+      if (k <= 0.01) continue;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(0.9999, k));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   function goldMark(x, y, r, tall) {
     const beat = 0.5 + 0.5 * Math.sin(clock * 9);
     ctx.globalCompositeOperation = 'screen';
@@ -40844,7 +41966,7 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const s = VOYAGE_BOSS[boss.kind].size;
     if (v.sink < 0.95 && !away(boss)) {
       const p = baPoseFor(boss);
-      if (p.only) { // 무쇠집게: 잠긴 몸과 물 위의 집게를 나눠 비춘다
+      if (p.only === 'body' || p.only === 'claw') { // 무쇠집게: 잠긴 몸과 물 위의 집게를 나눠 비춘다
         p.only = 'body';
         p.dry = false;
         drawBossGlow(ctx, boss.kind, p);
@@ -40863,48 +41985,30 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
       });
     });
     ctx.globalCompositeOperation = 'source-over';
-    for (const part of boss.part || []) {
-      if (part.dead) continue;
-      if (part.kind === 'arm' && part.arm) {
-        // 누운 다리를 따라 금빛이 흐른다
-        const { arm } = part;
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 1; i <= 6; i++) {
-          const u = i / 6.6;
-          const q = 44 + 12 * Math.sin(clock * 9 - i);
-          ctx.globalAlpha = 0.5 + 0.25 * Math.sin(clock * 9 - i * 1.1);
-          ctx.drawImage(glowSprite('#ffb52e', 128), arm.x + Math.cos(arm.a) * arm.len * u - q, arm.y + Math.sin(arm.a) * arm.len * u - q, q * 2, q * 2);
-        }
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1;
-        const at = clamp((state.player.x - arm.x) / (Math.cos(arm.a) || 1), arm.len * 0.2, arm.len * 0.86);
-        chevron(arm.x + Math.cos(arm.a) * at, arm.y + Math.sin(arm.a) * at - 40 - 8 * Math.sin(clock * 9), 1.2);
-      } else goldMark(part.x, part.y - 14, 62, 92);
-    }
-    if (boss.ramOpen > state.t) goldMark(boss.x + 20, boss.y - 60 * s, 90, 130);
-    if (boss.state === 'broken') {
-      // 부서진 몸에서 빛줄기가 샌다
-      const cx = baPoseFor(boss).x;
-      const cy = boss.y + VK_HEART[boss.kind] * s;
-      ctx.globalCompositeOperation = 'screen';
-      const len = 260 * s;
-      const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, len);
-      grad.addColorStop(0, 'rgba(255,240,180,0.95)');
-      grad.addColorStop(1, 'rgba(255,150,30,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      for (let i = 0; i < 9; i++) {
-        const a = clock * 0.5 + (i / 9) * TAU + Math.sin(i * 7.3) * 0.3;
-        const w = 0.05 + 0.035 * Math.sin(clock * 6 + i * 2);
-        const r = len * (0.6 + 0.4 * Math.sin(clock * 3 + i * 3.1));
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a - w) * r, cy + Math.sin(a - w) * r);
-        ctx.lineTo(cx + Math.cos(a + w) * r, cy + Math.sin(a + w) * r);
-        ctx.closePath();
+    boss.part.forEach(part => {
+      if (part.dead) return;
+      const left = clamp(part.hp / part.maxHp, 0, 1);
+      if (part.kind === 'arm') { // 다리가 솟은 자리
+        goldMark(part.x, part.y - 26, 40, 40);
+        goldRing(part.x, part.y - 26, 27, left);
+      } else {
+        goldMark(part.x, part.y - 34, 62, 74);
+        goldRing(part.x, part.y - 34, 46, left);
       }
-      ctx.fill();
+    });
+    if (boss.state === 'lungeAim') {
+      const y = headY(boss);
+      goldMark(boss.x, y, 84, 84);
+      goldRing(boss.x, y, 62, clamp(1 - (boss.weakHp - boss.hp) / boss.weakMax, 0, 1));
+    }
+    if (boss.kind === 'imugi' && lungeOf(boss) > 0.02) { // 뻗은 머리의 눈빛
+      ctx.globalCompositeOperation = 'screen';
+      const x = snakeHead.x + Math.cos(snakeHead.a) * 70 * snakeHead.s;
+      const y = snakeHead.y + Math.sin(snakeHead.a) * 70 * snakeHead.s;
+      ctx.globalAlpha = 0.8;
+      ctx.drawImage(glowSprite('#ff9a4a', 128), x - 70, y - 70, 140, 140);
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      goldMark(cx, cy + 20, 130, 60);
     }
   }
 
@@ -41031,15 +42135,16 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
   }
 
   return {
-    reset, owns, handle, update, drawUnder, collect, drawItem, addLights, drawGlow, drawWorld, drawInk, chevron,
+    reset, owns, handle, update, drawUnder, collect, drawItem, addLights, drawGlow, drawWorld, drawInk,
+    warm: () => yardWarm('sea|wreck', VK_WRECK, smWreck, 1.4),
     drawBoss(e, t, player) { if (e.kind === 'kingCrab') paintCrab(e, t); else if (e.kind === 'kingOcto') paintOcto(e, t); else paintImugi(e, t, player); },
     size: kind => (VOYAGE_BOSS[kind] ? VOYAGE_BOSS[kind].size : 1) * BA_R[kind],
   };
 }
 
 // ── src/render/voyageGearFx.js ──
-// v0.35 배에 단 장비가 움직이는 모습(규칙 core/voyageParts.js, 배에 실린 모습 voyageGear.js):
-//   용머리의 불길 · 신기전 로켓 · 작살 밧줄 · 비격진천뢰 · 북소리 물결 · 방패에 튄 불꽃 · 가시에 부딪친 순간.
+// v0.38 거북에 단 장비가 움직이는 모습(규칙 core/voyageParts.js, 등딱지에 실린 모습 turtleArt.js):
+//   거북이 뿜는 불길 · 신기전 로켓 · 천자총통의 포탄 · 비격진천뢰 · 북소리 물결 · 등딱지에서 솟는 철갑 가시.
 // 물보라 · 연기 · 고리 · 폭발은 바다 것(voyageFx.js)을 함께 쓴다. 상태는 읽기만 한다.
 
 
@@ -41049,8 +42154,8 @@ function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
 
 
 
-const VJ_HOOK = Object.freeze([[-12, 8], [-15, 8], [-31, 6], [-34, 4]]); // 작살이 놓인 자리 [s, f](voyageGear.js VG_AT.harpoon)
-const vjAt = { x: 0, y: 0 };
+const VJ_THORN = 0.42; // 가시가 솟았다 들어가는 시간
+const VJ_SPIKES = 22;
 
 // 신기전 한 발: 오른쪽이 앞. flick = 불꼬리의 일렁임
 function vjRocket(ctx, x, y, a, flick) {
@@ -41072,53 +42177,78 @@ function vjRocket(ctx, x, y, a, flick) {
   ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(9, -4.4); ctx.lineTo(9, 4.4); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-// 작살과 밧줄. sag = 밧줄이 늘어진 만큼
-function vjHook(ctx, x0, y0, x1, y1, sag) {
-  for (const [w, color] of [[6, PEN_INK], [3, '#e6c88a']]) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag, x1, y1);
-    ctx.stroke();
-  }
+// 날아가는 포탄: 불꼬리를 끄는 무쇠 공. a = 가는 쪽
+function vjShell(ctx, x, y, a, k = 1) {
   ctx.save();
-  ctx.translate(x1, y1);
-  ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.scale(k, k);
+  const tail = ctx.createLinearGradient(-70, 0, 0, 0);
+  tail.addColorStop(0, 'rgba(255,140,40,0)');
+  tail.addColorStop(0.6, 'rgba(255,170,70,0.7)');
+  tail.addColorStop(1, 'rgba(255,236,170,0.95)');
+  ctx.fillStyle = tail;
   ctx.beginPath();
-  ctx.moveTo(16, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath();
-  ctx.lineWidth = 5; ctx.strokeStyle = PEN_INK; ctx.stroke();
-  ctx.fillStyle = '#f2f6fb'; ctx.fill();
+  ctx.moveTo(-70, 0);
+  ctx.quadraticCurveTo(-24, -13, 0, -12);
+  ctx.lineTo(0, 12);
+  ctx.quadraticCurveTo(-24, 13, -70, 0);
+  ctx.fill();
+  ctx.drawImage(vqMyBall(), -27, -27, 54, 54);
   ctx.restore();
 }
 
-function createVoyageGearFx({ ctx, camera, particles, water }) {
+// 등딱지에서 솟은 가시. out = 솟은 만큼(0~1)
+function vjThorns(ctx, out) {
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.fillStyle = pass ? '#e8eff8' : PEN_INK;
+    ctx.beginPath();
+    for (let i = 0; i < VJ_SPIKES; i++) {
+      const a = (i / VJ_SPIKES) * TAU + 0.1;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const x = SHELL_X + c * SEA_SHELL.rx * 0.98;
+      const y = SHELL_Y + s * SEA_SHELL.ry * 0.98;
+      const len = (34 + (i % 3) * 7) * out + (pass ? 0 : 4);
+      const w = pass ? 5 : 8;
+      ctx.moveTo(x - s * w, y + c * w);
+      ctx.lineTo(x + c * len, y + s * len * 0.9);
+      ctx.lineTo(x + s * w, y - c * w);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+
+function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
   const { splash, scatter, smoke, ring, blast, boom } = water;
-  const fires = []; // 용의 불길 한 덩이씩 { x, y, vx, vy, t, d, s }
-  const guards = []; // 방패에 튄 자리
+  const fires = []; // 거북의 불길 한 덩이씩 { x, y, vx, vy, t, d, s }
+  const at = { x: 0, y: 0 };
   let clock = 0;
   let emitLeft = 0;
   let beat = 0;
+  let thornAt = -9;
 
   function reset() {
-    fires.length = guards.length = 0;
+    fires.length = 0;
     clock = emitLeft = beat = 0;
+    thornAt = -9;
   }
 
-  function handle(event, state) {
+  function handle(event) {
     const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 120);
     switch (event.type) {
-      case 'voyPart':
-        ring(event.x, event.y, 30, 150, 0.6, '#ffe08a', 9);
-        particles.burst(event.x, event.y - 20, 26, { kind: 'spark', color: '#ffe08a', speed: 330, life: 0.55, size: 3 });
-        addFlash(camera, 0.16, '#fff2cc');
-        return true;
       case 'voyCannon':
-        blast(event.x + event.dx * 26, event.y - 14 + event.dy * 22, 46, 'fire', 0.34);
-        smoke(event.x + event.dx * 24, event.y - 12 + event.dy * 20, 9, 22, { dx: event.dx * 1.6, dy: event.dy * 1.6, life: 1.1, spread: 20 });
+        blast(event.x + event.dx * 22, event.y - 8 + event.dy * 18, 46, 'fire', 0.34);
+        smoke(event.x + event.dx * 20, event.y - 8 + event.dy * 16, 9, 22, { dx: event.dx * 1.6, dy: event.dy * 1.6, life: 1.1, spread: 20 });
         ring(event.x, event.y, 14, 70, 0.32, '#ffe3a8', 7);
-        punchCamera(camera, -event.dx, -event.dy, 3.6);
-        addTrauma(camera, 0.2);
+        punchCamera(camera, -event.dx, -event.dy, 2.4);
+        addTrauma(camera, 0.12);
+        return true;
+      case 'voyShellHit':
+        if (!near) return true;
+        blast(event.x, event.y - 8, 44, 'fire', 0.36);
+        scatter(event.x, event.y, 5, 0.8, { cloth: false });
         return true;
       case 'voyRocket':
         smoke(event.x, event.y, 1, 9, { life: 0.6, spread: 6, lift: 30 });
@@ -41130,54 +42260,39 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
         }
         return true;
       case 'voyThorn':
-        ring(event.x, event.y, 18, 120, 0.4, '#f0f5fb', 11);
-        scatter(event.x, event.y, 16, 1.1);
-        particles.burst(event.x, event.y - 12, 26, { kind: 'spark', color: '#ffffff', speed: 400, life: 0.4, size: 3.2 });
-        for (let i = 0; i < 4; i++) splash(event.x + (Math.random() - 0.5) * 60, event.y + (Math.random() - 0.5) * 40, 1, i * 0.03);
-        addTrauma(camera, 0.3);
-        return true;
-      case 'voyHook':
-        smoke(event.x, event.y - 14, 2, 10, { life: 0.5 });
-        return true;
-      case 'voyHooked':
-        particles.burst(event.x, event.y - 12, 10, { kind: 'spark', color: '#f4f7fb', speed: 240, life: 0.3, size: 2.6 });
-        scatter(event.x, event.y - 8, 4, 0.6);
+        thornAt = clock;
+        ring(SHELL_X, SHELL_Y, SEA_SHELL.rx, SEA_SHELL.rx + 46, 0.34, '#eef4fb', 7);
+        for (let i = 0; i < 9; i++) { const a = i * 2.4 + clock; particles.burst(SHELL_X + Math.cos(a) * SEA_SHELL.rx * 1.12, SHELL_Y + Math.sin(a) * SEA_SHELL.ry * 1.12, 2, { kind: 'spark', color: '#ffffff', speed: 240, life: 0.26, size: 2.6 }); }
         return true;
       case 'voyDrum':
         beat = clock;
         return true;
       case 'voyBombs':
-        smoke(event.x, event.y - 10, 3, 14, { life: 0.6 });
+        smoke(event.x, event.y - 60, 4, 14, { life: 0.6 });
         return true;
       case 'voyBombHit':
         boom(event.x, event.y, event.r);
         return true;
-      case 'voyBlock':
-        guards.push({ x: event.x, y: event.y, a: event.a, t: 0 });
-        particles.burst(event.x, event.y, 9, { kind: 'spark', color: '#ffe08a', speed: 260, life: 0.3, size: 2.6 });
-        return true;
       case 'voyFlame':
         return true;
       default:
-        void state;
         return false;
     }
   }
 
   function update(dt, state) {
-    const { voyage, player } = state;
+    const { voyage } = state;
     clock += dt;
-    // 불길: 입에서 부채로 뿜는다. 갓 나온 것은 희고 멀어질수록 붉게 부푼다
-    if (voyage.flame > 0.15 && dt > 0) {
-      const ship = VOYAGE_SHIPS[voyage.stage];
+    // 불길: 거북의 입에서 부채로 뿜는다. 갓 나온 것은 희고 멀어질수록 붉게 부푼다
+    if (voyage.flame > 0.15 && voyage.parts.dragon && dt > 0) {
       emitLeft += dt * 62 * voyage.flame;
-      voyDeck(vjAt, player.x, player.y, voyage.turn, 0, ship.bow + 14);
+      mouth(at);
       while (emitLeft >= 1) {
         emitLeft -= 1;
         if (fires.length > 90) fires.shift();
-        const a = voyage.turn - Math.PI / 2 + (Math.random() + Math.random() - 1) * 0.42;
+        const a = voyage.flameA + (Math.random() + Math.random() - 1) * 0.42;
         const v = 330 + Math.random() * 130;
-        fires.push({ x: vjAt.x, y: vjAt.y - 16, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.86 + voyage.vy, t: 0, d: 0.4 + Math.random() * 0.12, s: 0.85 + Math.random() * 0.4, r: Math.random() * TAU });
+        fires.push({ x: at.x + Math.cos(a) * 8, y: at.y + Math.sin(a) * 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, d: 0.46 + Math.random() * 0.14, s: 0.85 + Math.random() * 0.4, r: Math.random() * TAU });
       }
     } else emitLeft = 0;
     for (let i = fires.length - 1; i >= 0; i--) {
@@ -41188,90 +42303,68 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
       f.y += f.vy * dt;
       const q = Math.exp(-1.5 * dt);
       f.vx *= q;
-      f.vy = (f.vy - voyage.vy) * q + voyage.vy;
+      f.vy *= q;
     }
-    for (let i = guards.length - 1; i >= 0; i--) if ((guards[i].t += dt) > 0.3) guards.splice(i, 1);
     for (const shot of voyage.rockets) if (dt > 0 && Math.random() < dt * 34) smoke(shot.x - Math.cos(shot.a) * 14, shot.y - 8 - Math.sin(shot.a) * 12, 1, 7, { life: 0.5, spread: 4, lift: 8, color: '#e6dcd6' });
+    for (const s of voyage.shells) if (dt > 0 && Math.random() < dt * 40) splash(s.x + (Math.random() - 0.5) * 16, s.y + 8, 0.6);
   }
 
-  // 배보다 아래(물 위): 북소리의 물결
+  // 거북보다 아래(물 위): 북소리의 물결
   function drawUnder(state) {
-    const { voyage, player } = state;
+    const { voyage } = state;
     if (!voyage.parts.drum || voyage.drumUntil <= state.t) return;
     const left = clamp((voyage.drumUntil - state.t) / 0.6, 0, 1);
-    const ship = VOYAGE_SHIPS[voyage.stage];
     for (let i = 0; i < 2; i++) {
       const k = ((clock - beat) / 0.62 + i * 0.5) % 1;
-      const r = ship.half + 14 + k * (74 + 90 * voyage.drumK);
+      const r = SEA_SHELL.rx + 10 + k * (90 + 90 * voyage.drumK);
       ctx.globalAlpha = (1 - k) * 0.7 * left;
       ctx.strokeStyle = i ? '#ff8a4a' : '#ffd36a';
-      ctx.lineWidth = 7 * (1 - k) + 1.5;
+      ctx.lineWidth = 8 * (1 - k) + 1.5;
       ctx.beginPath();
-      ctx.ellipse(player.x, player.y + 6, r, r * 0.8, 0, 0, TAU);
+      ctx.ellipse(SHELL_X, SHELL_Y + 6, r, r * 0.84, 0, 0, TAU);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
+  // 등딱지 둘레에서 솟는 무쇠 가시(거북을 그린 다음)
+  function drawThorns() {
+    const t = (clock - thornAt) / VJ_THORN;
+    if (t >= 0 && t < 1) vjThorns(ctx, t < 0.22 ? t / 0.22 : 1 - ((t - 0.22) / 0.78) ** 2);
+  }
 
-  // 배보다 위 · 어둠 위
-  function drawOver(state) {
-    const { voyage, player } = state;
-    // 작살 밧줄
-    if (voyage.hook) {
-      const { hook } = voyage;
-      const [s, f] = VJ_HOOK[voyage.stage];
-      voyDeck(vjAt, player.x, player.y, voyage.turn, s, f);
-      const x0 = vjAt.x;
-      const y0 = vjAt.y - 14;
-      const k = clamp(hook.t / 0.16, 0, 1);
-      const x1 = lerp(x0, hook.x, k);
-      const y1 = lerp(y0, hook.y - 14, k);
-      const taut = hook.hit ? 2 * Math.sin(clock * 60) : 12 * (1 - k);
-      vjHook(ctx, x0, y0, x1, y1, taut);
-    }
-    // 용의 불길: 먼저 나온(멀리 간) 것부터
-    if (fires.length) {
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.5;
-      const warm = glowSprite('#ff8a3a');
-      for (let i = 0; i < fires.length; i += 6) { const f = fires[i]; ctx.drawImage(warm, f.x - 70, f.y - 60, 140, 120); }
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      for (const f of fires) {
-        const k = f.t / f.d;
-        const r = (9 + 30 * k ** 0.8) * f.s;
-        ctx.save();
-        ctx.translate(f.x, f.y);
-        ctx.rotate(f.r + clock * 3);
-        ctx.globalAlpha = k > 0.72 ? (1 - k) / 0.28 : 1;
-        ctx.drawImage(vqFireball(Math.floor(k * 5)), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
-        ctx.restore();
-      }
-      ctx.globalAlpha = 1;
-    }
-    for (const g of guards) {
-      const k = g.t / 0.3;
-      ctx.globalAlpha = 1 - k;
-      for (const [w, color] of [[10 * (1 - k) + 3, 'rgba(214,60,44,0.85)'], [4, '#ffe9b0']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.arc(g.x - Math.cos(g.a) * 40, g.y - Math.sin(g.a) * 40, 40 + 18 * k, g.a - 0.62, g.a + 0.62);
-        ctx.stroke();
-      }
+  // 어둠 위: 거북의 불길. 먼저 나온(멀리 간) 것부터
+  function drawOver() {
+    if (!fires.length) return;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.5;
+    const warm = glowSprite('#ff8a3a');
+    for (let i = 0; i < fires.length; i += 6) { const f = fires[i]; ctx.drawImage(warm, f.x - 70, f.y - 60, 140, 120); }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (const f of fires) {
+      const k = f.t / f.d;
+      const r = (9 + 30 * k ** 0.8) * f.s;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.r + clock * 3);
+      ctx.globalAlpha = k > 0.72 ? (1 - k) / 0.28 : 1;
+      ctx.drawImage(vqFireball(Math.floor(k * 5)), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
 
-  // 날아가는 것: 로켓과 폭탄
+  // 날아가는 것: 포탄 · 로켓 · 폭탄
   function drawShots(state) {
     const { voyage } = state;
+    for (const s of voyage.shells) if (isOnScreen(camera, s.x, s.y, 80)) vjShell(ctx, s.x, s.y - 8, Math.atan2(s.vy, s.vx));
     for (const shot of voyage.rockets) {
       if (!isOnScreen(camera, shot.x, shot.y, 40)) continue;
       vjRocket(ctx, shot.x, shot.y - 8, shot.a, 0.75 + 0.45 * Math.sin(clock * 70 + shot.i * 2));
     }
     const ball = vqMyBall();
     for (const bomb of voyage.bombs) {
+      if (state.t < bomb.at) continue;
       ctx.fillStyle = 'rgba(6,10,24,0.4)';
       ctx.beginPath(); ctx.ellipse(bomb.x, bomb.y + 3, 11, 6, 0, 0, TAU); ctx.fill();
       ctx.save();
@@ -41287,94 +42380,112 @@ function createVoyageGearFx({ ctx, camera, particles, water }) {
   function addLights(lighting, state) {
     for (let i = 0; i < fires.length; i += 9) lighting.add(fires[i].x, fires[i].y, 120, 0.8, '#ff9a4a', 0.25);
     for (const shot of state.voyage.rockets) lighting.add(shot.x, shot.y, 46, 0.7);
+    for (const s of state.voyage.shells) lighting.add(s.x, s.y, 110, 0.8, '#ffb860', 0.2);
   }
 
-  return { reset, handle, update, drawUnder, drawOver, drawShots, addLights };
+  return { reset, handle, update, drawUnder, drawThorns, drawOver, drawShots, addLights };
 }
 
 // ── src/render/voyageLost.js ──
-// v0.35 바다에서 쓰러지는 순간(사건 fallen): 내 배가 두 동강 나 가라앉고, 주인공과 타고 있던 사람들은 널조각을 붙들고 물에 떠 남는다.
-// 뭍에서는 주인공이 주저앉으면 진 것이 보이지만, 바다에서는 여태 키운 배가 멀쩡히 서 있으면 왜 졌는지 보이지 않는다.
+// v0.38 바다에서 내가 쓰러지는 순간(사건 fallen): 작은 돛단배가 두 동강 나 가라앉고, 주인공은 널조각을 붙들고 물에 떠 남는다.
 // 어두워지는 막(renderer.drawFallenOverlay)이 내 배만 제 빛깔로 다시 그리므로, 여기 것은 모두 drawSail 한 자리에서 그린다.
+// 등대가 꺼져서 진 판은 여기가 아니라 등대를 비춘다(renderer.drawDarkTower).
 
 
 
 
 
 
-const VL_SPLIT = 2.4; // 두 동강이 다 가라앉기까지(초). 결과 화면은 1.8초 뒤에 덮는다
-const VL_JUMP = 0.6; // 갑판에서 물로 떨어지는 시간
+const VL_SPLIT = 2.2; // 두 동강이 다 가라앉기까지(초). 결과 화면은 1.8초 뒤에 덮는다
+const VL_JUMP = 0.55; // 배에서 물로 떨어지는 시간
 
-// tools = voyageFx가 넘기는 것: water(물보라 · 연기 · 폭발) · halves(배 한 장을 두 동강으로) · wadeRing(물에 잠긴 자리)
-function createVoyageLost({ ctx, sprites, water, halves, wadeRing }) {
+// 배 한 장(frame)을 가운데의 들쭉날쭉한 금으로 나눠 두 동강을 벌린다. ease = 벌어진 만큼(0~1), dip = 잠기는 깊이
+function vlHalves(ctx, frame, x, y, { turn, spin, power = 1, dip = 10 }, ease, alpha) {
+  const { canvas, box } = frame;
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  const far = 220;
+  for (const half of [-1, 1]) {
+    const apart = half * (5 + 26 * ease * (0.4 + power * 0.6));
+    ctx.save();
+    ctx.translate(x + s * apart, y - c * apart * 0.8 + dip * ease);
+    ctx.rotate(half * spin * ease * 0.5 * (0.5 + power * 0.5));
+    ctx.scale(1 - ease * 0.08, 1 - ease * 0.2);
+    ctx.beginPath();
+    const nx = c;
+    const ny = s * 0.8;
+    const fx = s * half;
+    const fy = -c * 0.8 * half;
+    for (let i = 0; i <= 8; i++) {
+      const u = (i / 8 - 0.5) * far;
+      const jag = i > 0 && i < 8 ? (i % 2 ? 6 : -5) * half : 0;
+      const px = nx * u + s * jag;
+      const py = ny * u - c * 0.8 * jag;
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.lineTo(nx * far * 0.5 + fx * far, ny * far * 0.5 + fy * far);
+    ctx.lineTo(-nx * far * 0.5 + fx * far, -ny * far * 0.5 + fy * far);
+    ctx.closePath();
+    ctx.clip();
+    ctx.rotate(frame.rest);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function createVoyageLost({ ctx, water }) {
   let lost = null;
 
-  function begin(state, crew, parts) {
+  function begin(state) {
     const { voyage, player } = state;
-    const { stage, turn } = voyage;
+    const { turn } = voyage;
     const { x, y } = player;
-    const big = 1 + stage * 0.24;
-    const folk = VO_DECK[stage].seats.map((seat, i) => ({ seat, who: crew[i] })).filter(item => item.who).map(({ seat, who }, i, all) => {
-      const from = vmPoint(turn, ...seat);
-      const a = (i / all.length) * TAU + 0.5;
-      return { who, from: [from[0], from[1]], to: [Math.cos(a) * (62 + stage * 10 + (i % 2) * 16), Math.sin(a) * (40 + stage * 6) + 18], wait: 0.05 + (i % 3) * 0.05 };
-    });
-    lost = { x, y, stage, turn, parts, t: 0, spin: turn < 0 ? 1 : -1, folk };
-    // 뱃머리에서 고물까지 세 번 터진다
-    for (const [k, f] of [0.1, 0.55, -0.6].entries()) {
-      const at = vmPoint(turn, (k - 1) * 9, f * 52 * big, 10);
-      water.blast(x + at[0], y + at[1], (k ? 40 : 66) * big, 'fire', 0.62, k * 0.13);
-      water.smoke(x + at[0], y + at[1] - 8, 6, 17 * big, { color: '#7d7280', life: 1.7, spread: 34 * big, lift: 62 });
+    lost = { x, y, turn, sails: Boolean(voyage.parts.sails), t: 0, spin: turn < 0 ? 1 : -1 };
+    // 뱃머리에서 고물까지 두 번 터진다
+    for (const [k, f] of [0.2, -0.5].entries()) {
+      const at = vmPoint(turn, (k - 0.5) * 9, f * 44, 10);
+      water.blast(x + at[0], y + at[1], k ? 40 : 60, 'fire', 0.6, k * 0.14);
+      water.smoke(x + at[0], y + at[1] - 8, 6, 16, { color: '#7d7280', life: 1.6, spread: 30, lift: 56 });
     }
-    water.scatter(x, y, Math.round(20 * big), 1.15);
-    water.ring(x, y, 30, 150 * big, 0.8, '#f2fdfd', 9);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; water.splash(x + Math.cos(a) * 62 * big, y + Math.sin(a) * 44 * big, 1.25, 0.04 + i * 0.03); }
+    water.scatter(x, y, 18, 1.1);
+    water.ring(x, y, 24, 140, 0.8, '#f2fdfd', 9);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; water.splash(x + Math.cos(a) * 52, y + Math.sin(a) * 38, 1.15, 0.04 + i * 0.03); }
   }
 
-  // 널조각을 붙들고 뜬 사람 하나. draw(x, y)가 몸을 그린다. k = 떨어진 만큼(0 갑판, 1 물)
-  function afloat(px, py, k, bob, plank, draw) {
-    if (k < 1) { draw(px, py); return; }
+  // hero(x, y) = 주인공을 그린다(쓰러진 몸)
+  function draw(hero, clock) {
+    const { x, y, turn, sails } = lost;
+    const k = clamp(lost.t / VL_SPLIT, 0, 1);
+    const ease = 1 - (1 - k) ** 2.4;
+    vlHalves(ctx, yardBoat(turn, sails), x, y, { turn, spin: lost.spin, power: 1.3, dip: 24 }, ease, clamp((1 - k) * 2, 0, 1));
+    // 잠기는 자리의 거품
+    const f = 66 * (0.75 + ease * 0.5);
+    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.5 + 0.12) * Math.PI) * 0.85;
+    ctx.drawImage(vqLace(Math.floor(clock * 5)), x - f, y - f * 0.55, f * 2, f * 1.3);
+    ctx.globalAlpha = 1;
+    const fall = clamp(lost.t / VL_JUMP, 0, 1);
+    const deck = vmPoint(turn, 0, ...VS_DECK.hero);
+    const px = x + deck[0] * (1 - fall);
+    const py = y + deck[1] * (1 - fall) + 14 * fall;
+    if (fall < 1) { hero(px, py - Math.sin(fall * Math.PI) * 30); return; }
+    // 널조각을 붙들고 떠 있다
+    const bob = Math.sin(clock * 2) * 1.8;
     ctx.save();
     ctx.translate(px, py + 5 + bob);
-    ctx.rotate(0.1 * Math.sin(px + bob));
-    ctx.scale(plank, plank);
-    ctx.drawImage(vqScrap(Math.abs(Math.round(px)) % 4), -22, -11, 44, 22);
+    ctx.rotate(0.1 * Math.sin(clock * 1.3));
+    ctx.scale(1.9, 1.9);
+    ctx.drawImage(vqScrap(0), -22, -11, 44, 22);
     ctx.restore();
     ctx.save();
     ctx.beginPath();
     ctx.rect(px - 40, py - 80 + bob, 80, 82);
     ctx.clip();
-    draw(px, py + 9 + bob);
+    hero(px, py + 9 + bob);
     ctx.restore();
-    wadeRing(px, py + 3 + bob, 14 * plank, 0.9);
-  }
-
-  // hero(x, y) = 주인공을 그린다(쓰러진 몸)
-  function draw(hero, clock) {
-    const { x, y, stage, turn } = lost;
-    const k = clamp(lost.t / VL_SPLIT, 0, 1);
-    const ease = 1 - (1 - k) ** 2.4;
-    const frame = yardMine(stage, lost.parts, turn);
-    halves(frame, x, y, { turn, spin: lost.spin, power: 1.5, s: 1, dip: 26 }, ease, clamp((1 - k) * 2, 0, 1));
-    // 잠기는 자리의 거품
-    const f = (74 + stage * 24) * (0.75 + ease * 0.5);
-    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.5 + 0.12) * Math.PI) * 0.85;
-    ctx.drawImage(vqLace(Math.floor(clock * 5)), x - f, y - f * 0.55, f * 2, f * 1.3);
-    ctx.globalAlpha = 1;
-    const fall = clamp(lost.t / VL_JUMP, 0, 1);
-    const deck = vmPoint(turn, 0, ...VO_DECK[stage].hero);
-    const list = lost.folk.map((man, i) => {
-      const q = clamp((lost.t - man.wait) / VL_JUMP, 0, 1);
-      return { q, i, who: man.who, x: x + man.from[0] + (man.to[0] - man.from[0]) * q, y: y + man.from[1] + (man.to[1] - man.from[1]) * q, z: Math.sin(q * Math.PI) * 46 };
-    });
-    list.push({ q: fall, x: x + deck[0] * (1 - fall), y: y + deck[1] * (1 - fall) + 14 * fall, z: Math.sin(fall * Math.PI) * 30, hero: true });
-    list.sort((a, b) => a.y - b.y);
-    for (const one of list) {
-      const bob = one.q < 1 ? 0 : Math.sin(clock * 2 + (one.i || 0) * 1.7) * 1.8;
-      if (one.hero) { afloat(one.x, one.y - one.z, one.q, bob, 1.9, hero); continue; }
-      const { who } = one;
-      afloat(one.x, one.y - one.z, one.q, bob, 1.12, (px, py) => sprites.draw(ctx, who.kid ? 'kid' : 'villager', px, py, { time: clock * 1.3 + one.i, moving: false, variant: who.v, lit: true, air: true, flip: one.i % 2 === 1, scale: who.kid ? 0.66 : 0.84, pose: one.q < 1 ? 'cheer' : 'crouch' }));
-    }
+    water.wadeRing(px, py + 3 + bob, 27, 0.9);
   }
 
   return {
@@ -41386,11 +42497,12 @@ function createVoyageLost({ ctx, sprites, water, halves, wadeRing }) {
 }
 
 // ── src/render/voyageFx.js ──
-// v0.35 항해하는 밤의 그림(설계 docs/design/afterlight-v035-voyage.md §6). 규칙은 core/voyage*.js, 여기는 보여 주기만 한다.
-//   배(물자국 · 그늘 · 노 · 깃발 · 갑판의 사람) · 금이 간 배의 금빛 · 두 동강 나 가라앉는 배 · 튀는 널조각 · 포탄과 물기둥 · 물에 뜬 사람 · 바위 · 소용돌이 · 안개와 비
-// 물에 붙은 것(거품 · 잔해 · 물자국)은 창이 멈춘 동안에도 물과 함께 아래로 흐른다: 자리마다 태어난 때의 flow를 적어 두고 그 차이를 더한다.
-// 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawEnemy(적의 배) · drawSail(내 배) · drawFish · wade · addLights ·
-//   drawOverDark(어둠 위) · drawFx(폭발) · drawShots(탄) · pump(미리 굽기) · camera(창의 자리)
+// v0.38 갯마을의 그림(설계 docs/design/afterlight-v038-turtle.md). 규칙은 core/voyage*.js, 여기는 보여 주기만 한다.
+//   여기에 있는 것: 내 배(물자국 · 그늘 · 깃발 · 주인공의 자리) · 물보라 · 연기 · 폭발 · 바위와 뒤집힌 배 · 갈림길 팻말 · 떼가 몰려오는 쪽 · 안개와 비 · 적의 탄 · 바다마다의 어둠
+//   따로 둔 것: 거북과 등대 불빛 turtleFx.js · 적 seaMobFx.js · 사람 seaFolkFx.js · 보스 voyageBossFx.js · 장비 voyageGearFx.js · 쓰러지는 장면 voyageLost.js
+// 좌표는 거북과 함께 간다. 물에 붙은 것(거품 · 조각 · 물자국)은 태어난 때의 seaX · seaY를 적어 두고 그 뒤로 흘러온 만큼 옮긴다.
+// 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawFolk · drawEnemy · drawFish · drawSail · drawLamp · wade · addLights ·
+//   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · heroAt
 
 
 
@@ -41408,671 +42520,88 @@ function createVoyageLost({ ctx, sprites, water, halves, wadeRing }) {
 
 
 
-const VO_ART = Object.freeze({ raft: 'raft', sloop: 'sloop', powder: 'powder', galley: 'galley', flagship: 'flag' });
-// 주인공이 서는 갑판의 자리 [f, z] · 돛대 끝 [f, z] · 사람이 앉는 자리 [s, f, z]
-const VO_FOE_MAST = Object.freeze({ sloop: [10, 78, 24], galley: [26, 112, 30], flagship: [8, 140, 40] });
-const VO_CREW = Object.freeze({ sloop: Object.freeze([[-6, -26, 9], [7, 28, 10]]), galley: Object.freeze([[-20, -44, 17], [18, 40, 18], [-14, 52, 19]]), flagship: Object.freeze([[-30, 34, 23], [28, 26, 23], [-14, 62, 25], [16, -84, 52]]) });
-const VO_DARK = Object.freeze({ fleet: 0.24, reef: 0.26, graves: 0.36, fog: 0.22, glow: 0.42, whirl: 0.3, storm: 0.42, armada: 0.34, dawn: 0 });
-const VO_BACK = 6; // 물에 붙은 그늘이 배에서 아래로 처지는 만큼
+
+
+
+// 바다마다의 어둠: 등대 불빛이 보이려면 어두워야 하고, 몰려오는 떼가 보이려면 너무 어두우면 안 된다
+const VO_DARK = Object.freeze({ shoal: 0.42, reef: 0.38, graves: 0.46, fog: 0.36, glow: 0.52, whirl: 0.46, storm: 0.5, abyss: 0.56, dawn: 0 });
+const VO_LOW = Object.freeze({ kelp: 1, foam: 1, shoal: 1, coral: 1, glow: 1 }); // 물에 잠긴 것(인물 아래)
+const VO_HULL = Object.freeze({ x: -72, y: -48, w: 144, h: 92 });
+const VO_SEA_NAMES = Object.freeze(Object.fromEntries(Object.entries(VOYAGE_LEGS).map(([id, leg]) => [id, leg.name])));
 
 function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let clock = 0;
-  let flow = 0;
-  let toneNow = 'fleet';
+  let seaX = 0;
+  let seaY = 0;
+  let toneNow = 'shoal';
   let kick = 0; // 내 배가 덜컹인 세기
-  let kickX = 0;
-  let kickY = 0;
-  let growAt = -9;
-  let lungeAt = -9;
+  let fitAt = -9; // 쌍돛을 단 때
   let bolt = 0; // 번개가 비친 정도
   let boltNext = 6;
   let fogK = 0;
   let rainK = 0;
-  let wetK = 0;
   let trailAt = null;
-  let warmLeg = '';
-  let warmStage = -1;
-  let tidy = false; // 지난 모습의 배를 버릴 차례
-  let partsNow = '';
-  let shownStage = 0;
   let sunrise = false;
   let drift = 0; // 새벽에 판이 멈춘 동안 물이 흐른 만큼(voyageWorld.js와 같은 셈)
-  let darkNow = VO_DARK.fleet;
-  const trail = []; // 내 배가 지나온 물길 { x, y, f, t, v, turn }
-  const wrecks = []; // 두 동강 난 배
+  let darkNow = VO_DARK.shoal;
+  let sailsNow = false;
+  const trail = []; // 내 배가 지나온 물길
   const scraps = []; // 튀는 널조각
   const splashes = [];
   const ripples = []; // 널조각이 떨어진 자리
-  const puffs = []; // 포연
-  const muzzles = [];
+  const puffs = []; // 연기
   const blasts = [];
   const rings = [];
-  const words = []; // 이어 부순 수
-  const crew = []; // 갑판에 탄 사람의 생김새
-  const moves = new WeakMap(); // 적의 배 → { x, y, v, smoke }
+  const fronts = []; // 떼가 몰려오는 쪽
 
-  const adrift = item => item.y + flow - item.f;
+  // 물에 붙은 자리: 태어난 뒤로 바다가 흘러온 만큼 옮긴다
+  const born = item => { item.sx = seaX; item.sy = seaY; return item; };
+  const atX = item => item.x + seaX - item.sx;
+  const atY = item => item.y + seaY - item.sy;
   const boxed = (canvas, x, y, w, h) => ctx.drawImage(canvas, x - w / 2, y - h / 2, w, h);
-
-  function reset() {
-    for (const list of [trail, wrecks, scraps, splashes, ripples, puffs, muzzles, blasts, rings, words, crew]) list.length = 0;
-    clock = flow = kick = fogK = rainK = wetK = bolt = 0;
-    growAt = lungeAt = -9;
-    boltNext = 6;
-    trailAt = null;
-    warmLeg = '';
-    warmStage = -1;
-    partsNow = '';
-    shownStage = 0;
-    sunrise = false;
-    drift = 0;
-    toneNow = 'fleet';
-    bosses.reset();
-    gear.reset();
-    lost.reset();
-  }
 
   // ── 튀는 것 ──
   function splash(x, y, size = 1, delay = 0) {
-    if (splashes.length > 44) splashes.shift();
-    splashes.push({ x, y, f: flow, t: -delay, s: size, d: 0.46 + size * 0.1 });
+    if (splashes.length > 60) splashes.shift();
+    splashes.push(born({ x, y, t: -delay, s: size, d: 0.46 + size * 0.1 }));
   }
-  function scatter(x, y, n, power, { ghost = false, dx = 0, dy = 0, cloth = true } = {}) {
-    n = Math.ceil(n * 0.72); // 널조각이 바다를 덮으면 적과 포탄이 안 보인다
+  function scatter(x, y, n, power, { dx = 0, dy = 0, cloth = true } = {}) {
     for (let i = 0; i < n; i++) {
       if (scraps.length > 90) scraps.shift();
       const a = Math.random() * TAU;
       const v = (50 + Math.random() * 190) * power;
       const kind = cloth && i % 6 === 5 ? 4 : i % 9 === 4 ? 5 : Math.floor(Math.random() * 4);
       scraps.push({ x: x + Math.cos(a) * 12, y: y + Math.sin(a) * 9, z: 8 + Math.random() * 16, vx: Math.cos(a) * v + dx * 110 * power, vy: Math.sin(a) * v * 0.72 + dy * 90 * power, vz: 110 + Math.random() * 190 * power,
-        r: Math.random() * TAU, w: (Math.random() - 0.5) * 16, s: (0.62 + Math.random() * 0.6) * Math.min(1.35, 0.7 + power * 0.4), kind, ghost, t: 0, wet: 0, f: 0 });
+        r: Math.random() * TAU, w: (Math.random() - 0.5) * 16, s: (0.62 + Math.random() * 0.6) * Math.min(1.35, 0.7 + power * 0.4), kind, t: 0, wet: 0, sx: 0, sy: 0 });
     }
   }
   function smoke(x, y, n, size, { dx = 0, dy = 0, color = '#cfc6cf', life = 0.9, spread = 14, lift = 16 } = {}) {
     for (let i = 0; i < n; i++) {
       if (puffs.length > 90) puffs.shift();
       const k = 0.4 + Math.random() * 0.9;
-      puffs.push({ x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * spread * 0.7, vx: dx * 90 * k + (Math.random() - 0.5) * 26, vy: dy * 80 * k - lift * Math.random(), s: size * (0.6 + Math.random() * 0.6), t: -Math.random() * 0.05, d: life * (0.7 + Math.random() * 0.6), color, r: Math.random() * TAU });
+      puffs.push({ x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * spread * 0.7, vx: dx * 90 * k + (Math.random() - 0.5) * 26, vy: dy * 80 * k - lift * Math.random(), s: size * (0.6 + Math.random() * 0.6), t: -Math.random() * 0.05,
+        d: life * (0.7 + Math.random() * 0.5), color });
     }
   }
-  const ring = (x, y, r0, r1, d, color, w = 6, delay = 0) => { rings.push({ x, y, f: flow, r0, r1, t: -delay, d, color, w }); };
+  const ring = (x, y, r0, r1, d, color, w = 6, delay = 0) => { rings.push(born({ x, y, r0, r1, t: -delay, d, color, w })); };
   // 폭발 하나. color = 'fire' | 'gold' | 'light' | 'foe'
-  const blast = (x, y, r, color, d = 0.5, delay = 0) => { blasts.push({ x, y, r, t: -delay, d, color, turn: Math.random() * 6 }); };
+  const blast = (x, y, r, color, d = 0.5, delay = 0) => { if (blasts.length > 40) blasts.shift(); blasts.push({ x, y, r, t: -delay, d, color, turn: Math.random() * 6 }); };
+  function boom(x, y, r) {
+    blast(x, y - 10, r, 'fire', 0.72);
+    ring(x, y, r * 0.3, r * 1.25, 0.5, '#ffd9a0', 10);
+    scatter(x, y, 8, 1.1, { cloth: false });
+    smoke(x, y - 12, 9, r * 0.24, { color: '#8a7f8c', life: 1.5, spread: r * 0.9, lift: 40 });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + r; splash(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.52, 1.1, 0.03 + i * 0.02); }
+    addTrauma(camera, clamp(r / 420, 0.12, 0.4));
+  }
   // 등장하는 보스 둘레로 솟는 물(bossStage.js): n = 튀는 양, power = 세기
   function geyser(x, y, n, power) {
     for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random() * 0.5; const far = 50 + 110 * Math.random() * power; splash(x + Math.cos(a) * far, y + Math.sin(a) * far * 0.45, (0.8 + 0.7 * Math.random()) * Math.min(1.5, 0.6 + power * 0.6), Math.random() * 0.12); }
     if (n >= 10) ring(x, y, 40, 160 + 150 * power, 0.7, '#f2fdfd', 5 + 6 * power);
   }
-  // 보스 셋의 그림은 따로 둔다(voyageBossFx.js). 물보라와 폭발은 여기 것을 함께 쓴다
-  const water = { splash, scatter, smoke, ring, blast, boom };
-  const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
-  const gear = createVoyageGearFx({ ctx, camera, particles, water }); // 배에 단 장비
-  const lost = createVoyageLost({ ctx, sprites, water, halves, wadeRing }); // 쓰러지는 순간: 내 배가 부서진다
-
-  // 사건 → 연출. true면 다른 연출로 넘기지 않는다
-  function handle(event, state) {
-    const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 160);
-    if (gear.handle(event, state)) {
-      if (event.type === 'voyCannon') kick = 1.5;
-      if (event.type === 'voyPart') growAt = clock - 0.12; // 장비를 다는 순간 배가 한 번 들썩인다
-      return true;
-    }
-    switch (event.type) {
-      case 'voyGuns':
-        for (const p of event.ports) {
-          muzzles.push({ x: p.x, y: p.y - 7, a: Math.atan2(p.dy, p.dx), t: 0, foe: false, s: 0.86, f: flow });
-          smoke(p.x + p.dx * 16, p.y - 7 + p.dy * 12, 2, 12, { dx: p.dx, dy: p.dy, life: 0.75 });
-        }
-        kick = Math.min(1.5, kick + (event.all ? 0.8 : 0.4));
-        if (event.all) addTrauma(camera, 0.12);
-        return true;
-      case 'voyShell':
-        if (!near) return true;
-        scatter(event.x, event.y, event.big ? 6 : 2, event.big ? 0.8 : 0.5, { cloth: false });
-        blasts.push({ x: event.x, y: event.y - 8, r: event.big ? 48 : 22, t: 0, d: event.big ? 0.42 : 0.3, color: 'fire', turn: Math.random() * 6 });
-        return true;
-      case 'voySplash':
-        if (near) splash(event.x, event.y, clamp(event.r / 12, 0.55, 1.3));
-        return true;
-      case 'voyCrack': {
-        if (!near) return true;
-        ring(event.x, event.y, 14, 74, 0.42, '#ffd75e', 6);
-        particles.burst(event.x, event.y - 16, 14, { kind: 'spark', color: '#ffe08a', speed: 250, life: 0.42, size: 2.8 });
-        scatter(event.x, event.y - 10, 5, 0.6);
-        return true;
-      }
-      case 'voyLunge':
-        lungeAt = clock;
-        punchCamera(camera, event.tx - event.x, event.ty - event.y, 2.4);
-        return true;
-      case 'voySmash':
-        smash(event);
-        return true;
-      case 'voyBump':
-        kick = 1.3;
-        if (event.rock) scatter(event.x, event.y, 5, 0.6, { cloth: false });
-        else scatter(event.x, event.y, 7, 0.7);
-        splash(event.x, event.y, 1);
-        addTrauma(camera, event.safe ? 0.14 : 0.36);
-        return true;
-      case 'voyCrush':
-        if (near) { splash(event.x, event.y, 0.55); particles.burst(event.x, event.y - 4, 3, { kind: 'spark', color: '#fff2c4', speed: 170, life: 0.26, size: 2.2 }); }
-        return true;
-      case 'voyBoom':
-        boom(event.x, event.y, event.r);
-        return true;
-      case 'voyShotDown': // 피오의 탄환이 포탄을 맞혔다: 쇳조각과 연기 한 줌
-        particles.spawn({ kind: 'ring', x: event.x, y: event.y, size: 5, endSize: 21, life: 0.18, color: '#ffe2a0', width: 3.4 });
-        particles.burst(event.x, event.y, 5, { kind: 'spark', color: '#ffb45e', speed: 190, life: 0.26, size: 2.4 });
-        smoke(event.x, event.y, 2, 9, { color: '#7d7480', life: 0.45 });
-        return true;
-      case 'voyRock':
-        for (let i = 0; i < 12; i++) particles.spawn({ kind: 'shard', x: event.x, y: event.y - 8, vx: (Math.random() - 0.5) * 320, vy: -60 - Math.random() * 240, gravity: 460, drag: 0.6, size: 3 + Math.random() * 3.4, spin: 9, life: 0.7, color: i % 2 ? '#8d8799' : '#5c566c', additive: false });
-        splash(event.x, event.y, 1.3);
-        addTrauma(camera, 0.12);
-        return true;
-      case 'voySunk':
-        if (near) { sink(event, 0.3); splash(event.x, event.y, 1); }
-        return true;
-      case 'voyAim': case 'voyDash': case 'voyGhost': case 'voyFork': case 'voyTurn':
-        if (event.type === 'voyDash') splash(event.x, event.y, 0.9);
-        if (event.type === 'voyTurn') addFlash(camera, 0.1, '#fff1cf');
-        return true;
-      case 'voyFire':
-        muzzles.push({ x: event.x, y: event.y - 6, a: event.a, t: 0, foe: true, s: event.big ? 1.25 : 0.8, f: flow });
-        smoke(event.x + Math.cos(event.a) * 14, event.y - 6 + Math.sin(event.a) * 12, event.big ? 5 : 2, event.big ? 17 : 12, { dx: Math.cos(event.a), dy: Math.sin(event.a), color: '#a89aa4', life: 0.8 });
-        return true;
-      case 'voyBoard': {
-        crew.push({ v: event.variant, kid: event.kid, at: clock });
-        const { seats } = VO_DECK[state.voyage.stage];
-        while (crew.length > seats.length) crew.shift();
-        particles.spawn({ kind: 'ring', x: event.x, y: event.y - 10, size: 8, endSize: 34, life: 0.3, color: '#ffe6a0', width: 3 });
-        return true;
-      }
-      case 'voyGrow':
-        growAt = clock;
-        ring(event.x, event.y, 40, 260, 0.75, '#ffe08a', 14);
-        ring(event.x, event.y, 20, 170, 0.6, '#ffffff', 8, 0.12);
-        for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; splash(event.x + Math.cos(a) * 92, event.y + Math.sin(a) * 68, 1.15, i * 0.02); }
-        particles.burst(event.x, event.y - 20, 40, { kind: 'spark', color: '#ffe08a', speed: 420, life: 0.7, size: 3.2 });
-        addFlash(camera, 0.4, '#fff2cc');
-        addTrauma(camera, 0.5);
-        return true;
-      case 'voyLeg':
-        return true;
-      case 'voyDive':
-        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; splash(event.x + Math.cos(a) * 78, event.y + 14 + Math.sin(a) * 46, 1.5, i * 0.03); }
-        ring(event.x, event.y + 14, 40, 170, 0.8, '#eefafa', 9);
-        addTrauma(camera, event.up ? 0.5 : 0.3);
-        return true;
-      case 'voyWhirlIn': { // 물살에 붙들렸다: 뱃전 둘레로 물이 차례로 감긴다
-        const { x, y } = state.player;
-        const from = Math.atan2(y - event.y, x - event.x);
-        for (let i = 0; i < 7; i++) splash(x + Math.cos(from + i * 0.8) * 62, y + 8 + Math.sin(from + i * 0.8) * 42, 0.72, i * 0.045);
-        kick = Math.max(kick, 0.7);
-        addTrauma(camera, 0.12);
-        return true;
-      }
-      case 'voySpat': // 소용돌이가 뱉어낸다: 한가운데에서 물기둥이 솟고 물이 밀려난다
-        if (!near) return true;
-        for (let i = 0, n = event.foe ? 4 : 9; i < n; i++) { const a = (i / n) * TAU; const far = event.foe ? 26 : 50; splash(event.x + Math.cos(a) * far, event.y + Math.sin(a) * far * 0.6, event.foe ? 1 : 1.5, i * 0.02); }
-        ring(event.x, event.y, 24, event.foe ? 100 : 200, 0.55, '#eefafa', event.foe ? 6 : 11);
-        if (!event.foe) { kick = 1.6; addTrauma(camera, 0.34); }
-        return true;
-      case 'voySurge':
-        addTrauma(camera, 0.22);
-        return true;
-      case 'enemyKilled':
-        if (!VO_ART[event.kind] && event.kind !== 'shark') return false;
-        if (event.cause !== 'ram' && event.kind === 'raft') { scatter(event.x, event.y, 8, 0.7, { cloth: false }); splash(event.x, event.y, 0.9); }
-        return true;
-      case 'fallen':
-        lost.begin(state, crew, partsNow);
-        addFlash(camera, 0.3, '#ffe9d0');
-        return false; // 화면이 어두워지는 일은 renderer가 이어서 한다
-      case 'hazardImpact':
-        if (event.kind !== 'mortar') return false;
-        blasts.push({ x: event.x, y: event.y - 6, r: event.r * 0.92, t: 0, d: 0.5, color: 'foe', turn: Math.random() * 6 });
-        for (let i = 0; i < 4; i++) splash(event.x + (Math.random() - 0.5) * event.r, event.y + (Math.random() - 0.5) * event.r * 0.7, 1.1, i * 0.03);
-        addTrauma(camera, 0.24);
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  // 충파의 한 방: 하얀 물보라와 금빛 고리, 두 동강 난 배, 사방으로 튀는 널
-  function smash(e) {
-    const ghost = e.skin === 'ghost';
-    if (e.soft) {
-      scatter(e.x, e.y, 9, 0.75, { dx: e.dx, dy: e.dy, cloth: false });
-      splash(e.x, e.y, 1.1);
-      kick = Math.max(kick, 0.5);
-      addTrauma(camera, 0.1);
-      return;
-    }
-    const big = e.big ? 1.45 : 1;
-    sink({ ...e, x: e.sx, y: e.sy }, 1);
-    scatter(e.x, e.y, Math.round(13 * big), 1.05 * big, { ghost, dx: e.dx, dy: e.dy });
-    blasts.push({ x: e.x, y: e.y - 14, r: 58 * big, t: 0, d: 0.5, color: 'gold', turn: Math.random() * 6 });
-    ring(e.x, e.y, 26, e.r * 1.08, 0.46, '#fff3c0', 13 * big);
-    for (let i = 0; i < 5; i++) {
-      const a = Math.atan2(e.dy, e.dx) + (i / 4 - 0.5) * 3.4;
-      splash(e.x + Math.cos(a) * 44 * big, e.y + Math.sin(a) * 33 * big, (0.95 + Math.random() * 0.4) * big, i * 0.022);
-    }
-    particles.burst(e.x, e.y - 14, 16, { kind: 'spark', color: '#fff1c0', speed: 430, life: 0.36, size: 3.4 });
-    kick = 1.6;
-    kickX = -e.dx;
-    kickY = -e.dy;
-    punchCamera(camera, e.dx, e.dy, 4.4 * big);
-    addTrauma(camera, 0.3 * big);
-    if (e.streak >= 2) words.splice(0, words.length, { x: e.x, y: e.y - 60, text: `${e.streak}연속`, t: 0, n: e.chain }); // 앞의 수는 지운다: 겹치면 둘 다 못 읽는다
-  }
-  function sink(e, power) {
-    const kind = VO_ART[e.kind];
-    if (!kind || kind === 'raft') return;
-    if (wrecks.length > 14) wrecks.shift();
-    wrecks.push({ kind, skin: e.skin === 'ghost' ? 'ghost' : 'pirate', turn: e.turn || 0, x: e.x, y: e.y, f: flow, t: 0, d: 2.5, s: e.size || 1, power, vx: (e.dx || 0) * 46 * power, vy: (e.dy || 0) * 38 * power, spin: Math.random() < 0.5 ? 1 : -1 });
-  }
-  function boom(x, y, r) {
-    blasts.push({ x, y: y - 10, r, t: 0, d: 0.72, color: 'fire', turn: Math.random() * 6 });
-    ring(x, y, r * 0.3, r * 1.25, 0.5, '#ffd9a0', 10);
-    scatter(x, y, 12, 1.2, { cloth: false });
-    smoke(x, y - 12, 9, r * 0.24, { color: '#8a7f8c', life: 1.5, spread: r * 0.9, lift: 40 });
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + r; splash(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.52, 1.1, 0.03 + i * 0.02); }
-    addTrauma(camera, clamp(r / 420, 0.12, 0.4));
-  }
-
-  function update(dt, state) {
-    const { voyage } = state;
-    if (!voyage) return;
-    clock += dt;
-    if (sunrise) drift += dt * SEA_DRIFT;
-    flow = voyage.flow + drift;
-    const { route } = voyage;
-    const leg = route && route.leg;
-    kick = Math.max(0, kick - dt * 4.2);
-    const step = (list, fn) => { for (let i = list.length - 1; i >= 0; i--) { const item = list[i]; item.t += dt; if (item.t >= item.d) list.splice(i, 1); else if (fn) fn(item); } };
-    step(wrecks, w => { w.x += w.vx * dt; w.y += w.vy * dt; w.vx *= Math.exp(-2 * dt); w.vy *= Math.exp(-2 * dt); });
-    step(splashes);
-    step(ripples);
-    step(puffs, p => { p.x += p.vx * dt; p.y += (p.vy + voyage.vy * 0.35) * dt; const q = Math.exp(-2.6 * dt); p.vx *= q; p.vy *= q; });
-    step(blasts);
-    step(rings);
-    for (let i = muzzles.length - 1; i >= 0; i--) if ((muzzles[i].t += dt) > 0.13) muzzles.splice(i, 1);
-    for (let i = words.length - 1; i >= 0; i--) if ((words[i].t += dt) > 0.95) words.splice(i, 1);
-    for (let i = scraps.length - 1; i >= 0; i--) {
-      const s = scraps[i];
-      s.t += dt;
-      if (s.wet) { if (clock - s.wet > 0.8) scraps.splice(i, 1); continue; }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.z += s.vz * dt;
-      s.vz -= 520 * dt;
-      s.r += s.w * dt;
-      if (s.z <= 0) { s.z = 0; s.wet = clock; s.f = flow; if (i % 3 === 0 && ripples.length < 24) ripples.push({ x: s.x, y: s.y, f: flow, t: 0, d: 0.42 }); }
-    }
-    // 내 물길
-    if (state.phase === 'playing' || sunrise) {
-      const ship = VOYAGE_SHIPS[voyage.stage];
-      const at = { x: 0, y: 0 };
-      voyDeck(at, state.player.x, state.player.y, voyage.turn, 0, -ship.back * 0.8);
-      const wy = at.y - flow;
-      if (!trailAt || Math.hypot(at.x - trailAt.x, wy - trailAt.y) > 9) {
-        const v = trailAt ? clamp(Math.hypot(state.player.vx, state.player.vy + voyage.vy - VOYAGE.scroll * voyage.stream * (1 - voyage.pace)) / 130, 0.2, 1.7) : 0.5;
-        trail.push({ x: at.x, y: at.y, f: flow, t: clock, v, turn: voyage.turn });
-        trailAt = { x: at.x, y: wy };
-        if (trail.length > 46) trail.shift();
-      }
-    }
-    // 적의 배: 물살의 세기 · 다친 만큼 연기
-    if (dt > 0) for (const foe of state.enemies) {
-      if (!VO_ART[foe.kind] || foe.dead) continue;
-      let m = moves.get(foe);
-      if (!m) { m = { x: foe.x, y: foe.y, v: 0.6, smoke: 0, hot: 0 }; moves.set(foe, m); }
-      const gone = Math.hypot(foe.x - m.x, foe.y - m.y - (foe.moored ? 0 : VOYAGE.scroll * voyage.stream * (1 - voyage.pace) * dt)) / dt;
-      m.v += (clamp(gone / 120, 0, 1.4) - m.v) * Math.min(1, dt * 4);
-      m.x = foe.x;
-      m.y = foe.y;
-      if (foe.cracked) {
-        if (Math.random() < dt * 9) particles.spawn({ kind: 'glow', x: foe.x + (Math.random() - 0.5) * foe.radius * 2, y: foe.y - 10 - Math.random() * foe.radius, vy: -34, size: 4 + Math.random() * 5, life: 0.7, color: '#ffd75e' });
-        continue;
-      }
-      if (!foe.hull || !isOnScreen(camera, foe.x, foe.y, 60)) continue;
-      const left = (foe.hp - foe.hull) / (foe.maxHp - foe.hull);
-      if (left < 0.68 && Math.random() < dt * (left < 0.34 ? 9 : 4)) smoke(foe.x + (Math.random() - 0.5) * foe.radius, foe.y - 16, 1, 9 + foe.radius * 0.2, { color: left < 0.34 ? '#6d6270' : '#a79ca6', life: 1.1, lift: 46 });
-    }
-    // 바다마다의 하늘
-    const want = leg === 'fog' ? 1 : 0;
-    fogK += (want - fogK) * Math.min(1, dt * 0.9);
-    rainK += ((leg === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi' && !voyage.boss.dead) ? 1 : 0) - rainK) * Math.min(1, dt * 0.9);
-    bolt = Math.max(0, bolt - dt * 3.4);
-    if (rainK > 0.5) {
-      boltNext -= dt;
-      if (boltNext <= 0) { boltNext = 5 + Math.random() * 7; bolt = 1; addFlash(camera, 0.16, '#dfeaff'); }
-    }
-    warm(state);
-    bosses.update(dt, state);
-    gear.update(dt, state);
-    lost.update(dt);
-  }
-
-  // 곧 나올 그림을 미리 굽는다: 바다마다 나오는 배가 다르다
-  function warm(state) {
-    const { voyage } = state;
-    const parts = Object.keys(voyage.parts).sort().join(',');
-    if (voyage.stage !== warmStage || parts !== partsNow) {
-      yardWarmMine(voyage.stage, parts, true);
-      partsNow = parts;
-      warmStage = voyage.stage;
-      tidy = true;
-    }
-    // 지금 배가 다 구워지면 지난 모습은 버린다. 맨 나룻배는 새벽에 마중 오는 배와 다음 판에 다시 쓴다
-    if (tidy && yardReadyMine(voyage.stage, parts)) { tidy = false; yardForget('mine|', [`mine|${voyage.stage}|${parts}|`, `mine|${voyage.stage + 1}|${parts}|`, 'mine|0||']); }
-    if (voyage.stage < 3 && voyage.saved >= (VOYAGE_SHIPS[voyage.stage].need + VOYAGE_SHIPS[voyage.stage + 1].need) / 2 && warmLeg !== `ship${voyage.stage}` ) yardWarmMine(voyage.stage + 1, parts);
-    const { route } = voyage;
-    const next = route && (route.leg || route.phase);
-    if (!next || next === warmLeg) return;
-    warmLeg = next;
-    if (next === 'fleet') { yardWarmFoe('sloop', 'pirate', true); yardWarmFoe('powder'); yardWarmFoe('galley'); yardWarmFoe('galley', 'pirate', true); }
-    if (next === 'fog') { yardWarmFoe('sloop', 'ghost'); yardWarmFoe('sloop', 'ghost', true); yardWarmFoe('galley', 'ghost'); yardWarmFoe('galley', 'ghost', true); }
-    if (next === 'whirl' || next === 'armada') { yardWarmFoe('flag', 'pirate', false, [Math.PI, 0.8]); yardWarmFoe('flag', 'pirate', true, [Math.PI, 1.1]); }
-    if (next === 'glow' || next === 'whirl') yardForget('sloop|ghost');
-    if (next === 'whirl') yardForget('galley|ghost');
-  }
-
-  // ── 물 위에 깔리는 것 ──
-  function drawTrail(state) {
-    const n = trail.length;
-    if (n < 3) return;
-    const ship = VOYAGE_SHIPS[shownStage];
-    const glow = toneNow === 'glow';
-    // 가운데 거품길
-    for (let i = 0; i < n - 1; i++) {
-      const p = trail[i];
-      const age = clock - p.t;
-      const k = clamp(1 - age / 3.1, 0, 1) * Math.min(1, p.v);
-      if (k <= 0.03) continue;
-      const w = ship.half * (0.95 + age * 0.42);
-      ctx.globalAlpha = k * 0.6;
-      ctx.drawImage(vqLace(i), p.x - w, adrift(p) - w * 0.72, w * 2, w * 1.44);
-    }
-    // 양옆으로 벌어지는 거품 줄: 배에 가까울수록 희고, 벌어지며 흩어진다
-    for (let i = 0; i < n - 1; i++) {
-      const p = trail[i];
-      const age = clock - p.t;
-      const k = clamp(1 - age / 2.3, 0, 1) * Math.min(1, p.v);
-      if (k <= 0.04) continue;
-      const out = ship.half * 0.74 + age * 42 * (0.6 + p.v * 0.4);
-      const w = (7 + ship.half * 0.12 + age * 5) * (0.8 + ((i * 7) % 5) * 0.09);
-      ctx.globalAlpha = k * 0.9;
-      for (const side of [-1, 1]) {
-        const x = p.x + Math.cos(p.turn) * out * side;
-        const y = adrift(p) + Math.sin(p.turn) * out * side * 0.8;
-        ctx.drawImage(vqLace(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
-      }
-    }
-    if (glow) {
-      ctx.globalCompositeOperation = 'screen';
-      const light = glowSprite('#3fe6ff');
-      for (let i = 0; i < n; i += 3) {
-        const p = trail[i];
-        const k = clamp(1 - (clock - p.t) / 3.4, 0, 1);
-        const w = ship.half * 1.6;
-        ctx.globalAlpha = k * 0.5;
-        ctx.drawImage(light, p.x - w, adrift(p) - w * 0.7, w * 2, w * 1.4);
-      }
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    ctx.globalAlpha = 1;
-  }
-  function shadow(x, y, turn, half, long, alpha) {
-    ctx.save();
-    ctx.translate(x + 7, y + VO_BACK + 4);
-    ctx.scale(1, 0.8);
-    ctx.rotate(turn);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#04101f';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, half * 1.12, long, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-  // 바다에 흩어진 것: 물에 붙은 칸마다 하나씩, 칸 번호로 정해진 자리에 놓는다(저장하지 않는다)
-  const floatCell = 148;
-  function eachFloat(fn) {
-    const list = VQ_FLOTSAM[sunrise ? 'dawn' : toneNow] || VQ_FLOTSAM.fleet;
-    const top = camera.y - camera.viewH / 2 - 90 - flow;
-    const from = Math.floor(top / floatCell);
-    const to = Math.ceil((top + camera.viewH + 180) / floatCell);
-    for (let row = from; row <= to; row++) {
-      for (let col = 0; col < 3; col++) {
-        const seed = Math.abs(Math.sin(row * 12.9898 + col * 78.233) * 43758.5453) % 1;
-        if (seed > 0.56) continue;
-        const kind = list[Math.floor(seed * 997) % list.length];
-        const x = (col + 0.15 + ((seed * 31.7) % 0.7)) * (VOYAGE.width / 3);
-        const y = (row + ((seed * 57.3) % 0.8)) * floatCell + flow;
-        if (Math.abs(x - camera.x) > camera.viewW / 2 + 90) continue;
-        fn(kind, x, y, seed);
-      }
-    }
-  }
-  const VO_LOW = { kelp: 1, foam: 1, shoal: 1, coral: 1, glow: 1 };
-
-  function drawUnder(state, dawned) {
-    const { voyage } = state;
-    if (!voyage) return;
-    sunrise = Boolean(dawned);
-    shownStage = voyage.stage;
-    eachFloat((kind, x, y, seed) => {
-      if (!VO_LOW[kind]) return;
-      ctx.globalAlpha = kind === 'glow' ? 0.7 + 0.3 * Math.sin(clock * 1.6 + seed * 40) : 0.85;
-      const s = 0.8 + seed * 0.7;
-      const flip = seed * 100 % 2 < 1 ? 1 : -1;
-      ctx.save();
-      ctx.translate(x, y + Math.sin(clock * 1.2 + seed * 50) * 1.6);
-      ctx.scale(s * flip, s);
-      ctx.drawImage(vqFloat(kind), -75, -65, 150, 130);
-      ctx.restore();
-    });
-    ctx.globalAlpha = 1;
-    for (const rock of voyage.rocks) {
-      if (rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2)) continue;
-      if (rock.kind === 'whirl') drawSeaWhirl(ctx, rock.x, rock.y, rock.r * 1.12, clock);
-      else drawSeaRockFoot(ctx, rock.x, rock.y, rock.r, rock.seed, toneNow, clock, rock.kind === 'fort');
-    }
-    drawTrail(state);
-    // 부서져 가라앉는 배: 두 동강이 벌어지며 돌고 어두워진다
-    for (const w of wrecks) drawWreck(w);
-    // 배마다의 물자국과 그늘
-    for (const foe of state.enemies) {
-      const kind = VO_ART[foe.kind];
-      if (!kind || foe.dead || !isOnScreen(camera, foe.x, foe.y, 180)) continue;
-      const hull = VOYAGE_FOES[foe.kind].hull;
-      const s = foe.size || 1;
-      const m = moves.get(foe);
-      const ghost = foe.ghost ? clamp(1 - (foe.showAt - state.t) / 1.3, 0, 1) * 0.6 : 1;
-      if (kind !== 'raft') drawSeaWake(ctx, foe.x, foe.y, foe.turn, hull[2] * s, (hull[0] + hull[1]) * 0.5 * s, clamp((m ? m.v : 0.6) * 1.05, 0.16, 0.95) * ghost);
-      shadow(foe.x, foe.y, foe.turn, hull[2] * s, (hull[0] + hull[1]) * 0.52 * s, 0.32 * ghost);
-      if (foe.cracked) {
-        const r = foe.radius * 2.7 * (1 + Math.sin(clock * 6 + foe.id) * 0.06);
-        ctx.globalCompositeOperation = 'screen';
-        ctx.globalAlpha = 0.85;
-        ctx.drawImage(glowSprite('#ffb52e'), foe.x - r, foe.y - r * 0.82, r * 2, r * 1.64);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1;
-      }
-    }
-    if (!sunrise || voyage) {
-      const ship = VOYAGE_SHIPS[voyage.stage];
-      shadow(state.player.x, state.player.y, voyage.turn, ship.half, (ship.back + ship.bow) * 0.52, 0.34);
-    }
-    for (const s of scraps) if (s.wet) drawScrap(s);
-    for (const r of ripples) if (isOnScreen(camera, r.x, adrift(r), 30)) ctx.drawImage(vqRipple(Math.floor((r.t / r.d) * VQ_RIPPLE)), r.x - 28, adrift(r) - 18, 56, 36);
-    gear.drawUnder(state);
-    for (const r of rings) {
-      if (r.t < 0) continue;
-      const k = r.t / r.d;
-      const e = 1 - (1 - k) ** 3;
-      const at = lerp(r.r0, r.r1, e);
-      ctx.strokeStyle = r.color;
-      ctx.globalAlpha = (1 - k) * 0.95;
-      ctx.lineWidth = r.w * (1 - k * 0.8);
-      ctx.beginPath();
-      ctx.ellipse(r.x, adrift(r), at, at * 0.8, 0, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
-  // 배 한 장(frame)을 가운데의 들쭉날쭉한 금으로 나눠 두 동강을 벌린다. ease = 벌어진 만큼(0~1), dip = 잠기는 깊이
-  function halves(frame, x, y, { turn, spin, power, s: size, dip = 10 }, ease, alpha) {
-    const { canvas, box } = frame;
-    const c = Math.cos(turn);
-    const s = Math.sin(turn);
-    for (const half of [-1, 1]) {
-      const apart = half * (6 + 34 * ease * (0.4 + power * 0.6)) * size;
-      ctx.save();
-      ctx.translate(x + s * apart, y - c * apart * 0.8 + dip * ease);
-      ctx.rotate(half * spin * ease * 0.5 * (0.5 + power * 0.5));
-      ctx.scale(size * (1 - ease * 0.08), size * (1 - ease * 0.2));
-      ctx.beginPath();
-      const far = 260;
-      const nx = c;
-      const ny = s * 0.8;
-      const fx = s * half;
-      const fy = -c * 0.8 * half;
-      for (let i = 0; i <= 8; i++) {
-        const u = (i / 8 - 0.5) * far;
-        const jag = i > 0 && i < 8 ? (i % 2 ? 7 : -6) * half : 0;
-        const px = nx * u + (s * jag);
-        const py = ny * u - (c * 0.8 * jag);
-        if (i) ctx.lineTo(px, py);
-        else ctx.moveTo(px, py);
-      }
-      ctx.lineTo(nx * far * 0.5 + fx * far, ny * far * 0.5 + fy * far);
-      ctx.lineTo(-nx * far * 0.5 + fx * far, -ny * far * 0.5 + fy * far);
-      ctx.closePath();
-      ctx.clip();
-      ctx.rotate(frame.rest);
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
-      ctx.restore();
-    }
-  }
-  function drawWreck(w) {
-    const k = w.t / w.d;
-    const ease = 1 - (1 - k) ** 2;
-    const y = adrift(w);
-    if (!isOnScreen(camera, w.x, y, 170)) return;
-    // 금빛은 들이받으라는 뜻이라, 부서진 조각은 제 빛깔로 돌아간다
-    halves(yardFoe(w.kind, w.skin, false, w.turn), w.x, y, w, ease, clamp((1 - k) * 1.9, 0, 1) * (k > 0.35 ? 0.86 : 1));
-    // 잠기는 자리의 거품
-    ctx.globalAlpha = Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.9;
-    const f = 70 * w.s * (0.7 + ease * 0.5) * (w.kind === 'sloop' ? 0.8 : w.kind === 'galley' ? 1.2 : w.kind === 'flag' ? 1.7 : 0.7);
-    ctx.drawImage(vqLace(Math.floor(clock * 5 + w.x)), w.x - f, y - f * 0.62, f * 2, f * 1.3);
-    ctx.drawImage(vqLace(Math.floor(clock * 5 + w.x) + 2), w.x - f * 0.7, y - f * 0.5, f * 1.4, f);
-    ctx.globalAlpha = 1;
-  }
-  function drawScrap(s) {
-    const y = (s.wet ? s.y + flow - s.f : s.y) - s.z;
-    if (!isOnScreen(camera, s.x, y, 20)) return;
-    const a = s.wet ? clamp((0.8 - (clock - s.wet)) * 1.5, 0, 1) * 0.8 : 1;
-    ctx.save();
-    ctx.translate(s.x, y);
-    ctx.rotate(s.r);
-    ctx.globalAlpha = a;
-    const k = s.s * (1 + s.z * 0.0035);
-    if (!s.wet) ctx.scale(k, k * (0.55 + 0.45 * Math.abs(Math.cos(s.r * 1.4))));
-    else ctx.scale(k * 0.92, k * 0.8);
-    ctx.drawImage(vqScrap(s.kind % VQ_SCRAPS, s.ghost), -22, -11, 44, 22);
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-
-  // ── 앞뒤로 서는 것(깊이 정렬) ──
-  function collect(push, state) {
-    const { voyage } = state;
-    if (!voyage) return;
-    for (const rock of voyage.rocks) {
-      if (rock.kind === 'whirl' || rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2 + 20)) continue;
-      push(rock.y + rock.r * 0.3, rock);
-    }
-    for (const p of voyage.people) if (isOnScreen(camera, p.x, p.y, 60)) push(p.state === 'float' ? p.y : p.y + 40, p);
-    eachFloat((kind, x, y, seed) => { if (!VO_LOW[kind]) push(y, { float: kind, x, y, seed }); });
-    if (voyage.route && voyage.route.fork) {
-      const { fork } = voyage.route;
-      for (const side of [0, 1]) push(fork.y + 118, { sign: fork.of[side], side, x: fork.x + (side ? 1 : -1) * 138, y: fork.y + 118, on: fork.side === side });
-    }
-  }
-  function drawItem(item, state) {
-    const { ref } = item;
-    if (ref.float) {
-      const bob = Math.sin(clock * 1.3 + ref.seed * 60) * 2;
-      const s = 0.72 + ref.seed * 0.4;
-      ctx.save();
-      ctx.translate(ref.x, ref.y + bob);
-      ctx.rotate(Math.sin(clock * 0.9 + ref.seed * 30) * 0.05);
-      ctx.scale(s, s);
-      ctx.globalAlpha = 0.92;
-      ctx.drawImage(vqFloat(ref.float), -75, -65, 150, 130);
-      if (ref.float === 'fire') ctx.drawImage(vqFlame(Math.floor(clock * 10 + ref.seed * 20)), -20, -46, 40, 56);
-      ctx.restore();
-      ctx.globalAlpha = 1;
-      return;
-    }
-    if (ref.sign) {
-      const bob = Math.sin(clock * 1.7 + ref.side * 2) * 2.4;
-      ctx.save();
-      ctx.translate(ref.x, ref.y - 30 + bob);
-      ctx.rotate(Math.sin(clock * 1.2 + ref.side) * 0.025);
-      const s = (ref.on ? 1.06 + Math.sin(clock * 5) * 0.02 : 0.94) * 0.98;
-      ctx.scale(s, s);
-      ctx.globalAlpha = ref.on ? 1 : 0.82;
-      const name = VO_SEA_NAMES[ref.sign] || '';
-      ctx.drawImage(vqSign(ref.sign, name, ref.side), -112, -43, 224, 86);
-      ctx.restore();
-      ctx.globalAlpha = 1;
-      return;
-    }
-    if (ref.kind === 'rock' || ref.kind === 'fort') {
-      drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow, ref.kind === 'fort');
-      return;
-    }
-    drawPerson(ref, state);
-  }
-  // 물에 뜬 사람 · 배로 날아오는 사람
-  function drawPerson(p, state) {
-    const base = { time: clock * 1.3 + p.id * 0.37, moving: false, variant: p.variant, lit: true, air: true, flip: (p.id % 2) === 1, scale: p.kid ? 0.72 : 0.92 };
-    if (p.state === 'float') {
-      const bob = Math.sin(clock * 2 + p.id) * 1.8;
-      const near = Math.abs(state.player.x - p.x) < 210 && Math.abs(state.player.y - p.y) < 210;
-      // 매달린 널
-      ctx.save();
-      ctx.translate(p.x, p.y + 5 + bob);
-      ctx.rotate(0.12 * Math.sin(clock + p.id));
-      ctx.scale(1.18, 1.18);
-      ctx.drawImage(vqScrap(p.id % 4), -22, -11, 44, 22);
-      ctx.restore();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(p.x - 30, p.y - 60 + bob, 60, 62);
-      ctx.clip();
-      sprites.draw(ctx, p.kid ? 'kid' : 'villager', p.x, p.y + 11 + bob, { ...base, pose: near || Math.sin(clock * 1.1 + p.id * 2) > -0.2 ? 'cheer' : 'crouch' });
-      ctx.restore();
-      wadeRing(p.x, p.y + 3 + bob, 17, 0.95);
-      return;
-    }
-    sprites.shade(ctx, p.x, p.y, 9, 0.3);
-    ctx.save();
-    ctx.translate(p.x, p.y - p.z);
-    ctx.rotate(p.state === 'toss' ? Math.sin(p.t * 16 + p.id) * 0.5 : Math.sin(p.t * 9) * 0.16);
-    sprites.draw(ctx, p.kid ? 'kid' : 'villager', 0, 8, { ...base, pose: 'cheer' });
-    ctx.restore();
-  }
   // 물에 잠긴 발치
   function wadeRing(x, y, r, alpha = 0.9) {
-    const C = SEA_TONES[toneNow] || SEA_TONES.fleet;
+    const C = SEA_TONES[toneNow] || SEA_TONES.shoal;
     const beat = 1 + Math.sin(clock * 3 + x) * 0.05;
     ctx.globalAlpha = 0.62 * alpha;
     ctx.fillStyle = C.lite;
@@ -42087,15 +42616,400 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+
+  const water = { splash, scatter, smoke, ring, blast, boom, wadeRing };
+  const turtle = createTurtleFx({ ctx, camera, particles, sprites, water });
+  const mobs = createSeaMobFx({ ctx, camera, particles, sprites, water });
+  const folk = createSeaFolk({ ctx, sprites, water });
+  const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
+  const gear = createVoyageGearFx({ ctx, camera, particles, water, mouth: turtle.mouth });
+  const lost = createVoyageLost({ ctx, water });
+
+  function reset() {
+    for (const list of [trail, scraps, splashes, ripples, puffs, blasts, rings, fronts]) list.length = 0;
+    clock = seaX = seaY = kick = fogK = rainK = bolt = drift = 0;
+    fitAt = -9;
+    boltNext = 6;
+    trailAt = null;
+    sunrise = sailsNow = false;
+    toneNow = 'shoal';
+    darkNow = VO_DARK.shoal;
+    turtle.reset();
+    mobs.reset();
+    bosses.reset();
+    gear.reset();
+    lost.reset();
+  }
+  // 밤 소개 화면이 떠 있는 동안 굽는 것(voyageWorld.js가 부른다)
+  function warm() {
+    turtle.warm();
+    folk.warm();
+    mobs.warm();
+    bosses.warm();
+    yardWarm('sea|hull', VO_HULL, smHull, 1.4);
+  }
+
+  // 사건 → 연출. true면 다른 연출로 넘기지 않는다
+  function handle(event, state) {
+    if (turtle.handle(event)) {
+      if (event.type === 'voyPart' && event.id === 'sails') fitAt = clock;
+      return true;
+    }
+    if (gear.handle(event) || mobs.handle(event, state)) return true;
+    const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 160);
+    switch (event.type) {
+      case 'bankStart':
+        turtle.cheer();
+        return false;
+      case 'playerHit':
+        kick = 1.6;
+        splash(event.x, event.y + 8, 0.9);
+        return false;
+      case 'voyFront':
+        fronts.push({ a: event.a, t: 0, d: event.dur + 1.2 });
+        return true;
+      case 'voyWhirl': // 한가운데로 빨려 들었다
+        if (!near) return true;
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; splash(event.x + Math.cos(a) * 26, event.y + Math.sin(a) * 16, 0.9, i * 0.03); }
+        ring(event.x, event.y, 40, 10, 0.4, '#eefafa', 6);
+        return true;
+      case 'voyCrumble':
+        for (let i = 0; i < 12; i++) particles.spawn({ kind: 'shard', x: event.x, y: event.y - 8, vx: (Math.random() - 0.5) * 320, vy: -60 - Math.random() * 240, gravity: 460, drag: 0.6, size: 3 + Math.random() * 3.4, spin: 9, life: 0.7, color: i % 2 ? '#8d8798' : '#5f5a6c', additive: false });
+        splash(event.x, event.y, 1.2);
+        addTrauma(camera, 0.1);
+        return true;
+      case 'voyTurn':
+        addFlash(camera, 0.08, '#fff1cf');
+        return true;
+      case 'voyLeg': case 'voyFork': case 'voyClink':
+        return true;
+      case 'fallen':
+        if (event.cause === 'lighthouse') return false; // 등대가 꺼진 판: 배는 멀쩡하다
+        lost.begin(state);
+        addFlash(camera, 0.3, '#ffe9d0');
+        return false; // 화면이 어두워지는 일은 renderer가 이어서 한다
+      case 'hazardImpact':
+        if (event.kind !== 'mortar') return false;
+        blast(event.x, event.y - 6, event.r * 0.92, 'foe', 0.5);
+        for (let i = 0; i < 4; i++) splash(event.x + (Math.random() - 0.5) * event.r, event.y + (Math.random() - 0.5) * event.r * 0.7, 1.1, i * 0.03);
+        addTrauma(camera, 0.24);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function update(dt, state) {
+    const { voyage, player } = state;
+    if (!voyage) return;
+    clock += dt;
+    if (sunrise) drift += dt * SEA_DRIFT;
+    seaX = voyage.seaX;
+    seaY = voyage.seaY + drift;
+    const leg = voyage.route && voyage.route.leg;
+    kick = Math.max(0, kick - dt * 4.2);
+    const step = (list, fn) => { for (let i = list.length - 1; i >= 0; i--) { const item = list[i]; item.t += dt; if (item.t >= item.d) list.splice(i, 1); else if (fn) fn(item); } };
+    step(splashes);
+    step(ripples);
+    step(puffs, p => { p.x += (p.vx + voyage.flowX * 0.35) * dt; p.y += (p.vy + voyage.flowY * 0.35) * dt; const q = Math.exp(-2.6 * dt); p.vx *= q; p.vy *= q; });
+    step(blasts);
+    step(rings);
+    step(fronts);
+    for (let i = scraps.length - 1; i >= 0; i--) {
+      const s = scraps[i];
+      s.t += dt;
+      if (s.wet) { if (clock - s.wet > 0.8) scraps.splice(i, 1); continue; }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.vz -= 520 * dt;
+      s.r += s.w * dt;
+      if (s.z <= 0) { s.z = 0; s.wet = clock; born(s); if (i % 3 === 0 && ripples.length < 24) ripples.push(born({ x: s.x, y: s.y, t: 0, d: 0.42 })); }
+    }
+    // 내 물길
+    if (state.phase === 'playing' || sunrise) {
+      const [bx, by] = vmPoint(voyage.turn, 0, VS_DECK.tail[0] * 0.75, 0);
+      const x = player.x + bx;
+      const y = player.y + by;
+      if (!trailAt || Math.hypot(x - atX(trailAt), y - atY(trailAt)) > 9) {
+        const v = clamp(Math.hypot((player.vx || 0) - voyage.flowX, (player.vy || 0) - voyage.flowY) / 210, 0.25, 1.5);
+        trailAt = born({ x, y, t: clock, v, turn: voyage.turn });
+        trail.push(trailAt);
+        if (trail.length > 42) trail.shift();
+      }
+    }
+    // 바다마다의 하늘
+    fogK += ((leg === 'fog' ? 1 : 0) - fogK) * Math.min(1, dt * 0.9);
+    const rough = leg === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi' && !voyage.boss.dead);
+    rainK += ((rough ? 1 : 0) - rainK) * Math.min(1, dt * 0.9);
+    bolt = Math.max(0, bolt - dt * 3.4);
+    if (rainK > 0.5) {
+      boltNext -= dt;
+      if (boltNext <= 0) { boltNext = 5 + Math.random() * 7; bolt = 1; addFlash(camera, 0.16, '#dfeaff'); }
+    }
+    const sails = Boolean(voyage.parts.sails);
+    if (sails !== sailsNow) {
+      sailsNow = sails;
+      yardWarmBoat(sails, true);
+      yardForget('boat|', [`boat|${sails ? 1 : 0}|`, 'boat|0|']); // 홑돛은 다음 판에 다시 쓴다
+    }
+    turtle.update(dt, state);
+    mobs.update(dt, state);
+    bosses.update(dt, state);
+    gear.update(dt, state);
+    lost.update(dt);
+  }
+
+  // ── 물 위에 깔리는 것 ──
+  function drawTrail() {
+    const n = trail.length;
+    if (n < 3) return;
+    const { half } = VS_DECK;
+    // 가운데 거품길
+    for (let i = 0; i < n - 1; i++) {
+      const p = trail[i];
+      const age = clock - p.t;
+      const k = clamp(1 - age / 2.4, 0, 1) * Math.min(1, p.v);
+      if (k <= 0.03) continue;
+      const w = half * (0.95 + age * 0.5);
+      ctx.globalAlpha = k * 0.55;
+      ctx.drawImage(vqLace(i), atX(p) - w, atY(p) - w * 0.72, w * 2, w * 1.44);
+    }
+    // 양옆으로 벌어지는 거품 줄: 배에 가까울수록 희고, 벌어지며 흩어진다
+    for (let i = 0; i < n - 1; i++) {
+      const p = trail[i];
+      const age = clock - p.t;
+      const k = clamp(1 - age / 1.9, 0, 1) * Math.min(1, p.v);
+      if (k <= 0.04) continue;
+      const out = half * 0.74 + age * 40 * (0.6 + p.v * 0.4);
+      const w = (7 + half * 0.12 + age * 5) * (0.8 + ((i * 7) % 5) * 0.09);
+      ctx.globalAlpha = k * 0.9;
+      for (const side of [-1, 1]) {
+        const x = atX(p) + Math.cos(p.turn) * out * side;
+        const y = atY(p) + Math.sin(p.turn) * out * side * 0.8;
+        ctx.drawImage(vqLace(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
+      }
+    }
+    if (toneNow === 'glow') {
+      ctx.globalCompositeOperation = 'screen';
+      const light = glowSprite('#3fe6ff');
+      for (let i = 0; i < n; i += 3) {
+        const p = trail[i];
+        const w = half * 1.7;
+        ctx.globalAlpha = clamp(1 - (clock - p.t) / 2.8, 0, 1) * 0.5;
+        ctx.drawImage(light, atX(p) - w, atY(p) - w * 0.7, w * 2, w * 1.4);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawBoatShadow(state) {
+    const { player, voyage } = state;
+    ctx.save();
+    ctx.translate(player.x + 6, player.y + 9);
+    ctx.scale(1, 0.8);
+    ctx.rotate(voyage.turn);
+    ctx.globalAlpha = 0.36;
+    ctx.fillStyle = '#04101f';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, VS_DECK.half * 1.15, VS_DECK.long * 1.04, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  // 거북이 헤치고 가는 자리: 떠내려오던 것이 양옆으로 비켜 간다
+  const soft = k => { const q = clamp(k, 0, 1); return q * q * (3 - 2 * q); };
+  function parted(x, y) {
+    const dx = x - SEA_HOME.x;
+    const gap = 134 - Math.abs(dx);
+    if (gap <= 0) return x;
+    return x + (dx < 0 ? -1 : 1) * gap * soft((y - SEA_HOME.y + 330) / 170) * (1 - soft((y - SEA_HOME.y - 170) / 240));
+  }
+  // 바다에 흩어진 것: 물에 붙은 칸마다 하나씩, 칸 번호로 정해진 자리에 놓는다(저장하지 않는다)
+  const VO_CELL = 196;
+  const VO_ROW = 150;
+  function eachFloat(fn) {
+    const list = VQ_FLOTSAM[sunrise ? 'dawn' : toneNow] || VQ_FLOTSAM.shoal;
+    const left = camera.x - camera.viewW / 2 - 90 - seaX;
+    const top = camera.y - camera.viewH / 2 - 90 - seaY;
+    for (let row = Math.floor(top / VO_ROW), last = Math.ceil((top + camera.viewH + 180) / VO_ROW); row <= last; row++) {
+      for (let col = Math.floor(left / VO_CELL), end = Math.ceil((left + camera.viewW + 180) / VO_CELL); col <= end; col++) {
+        const seed = Math.abs(Math.sin(row * 12.9898 + col * 78.233) * 43758.5453) % 1;
+        if (seed > 0.5) continue;
+        const y = (row + ((seed * 57.3) % 0.8)) * VO_ROW + seaY;
+        fn(list[Math.floor(seed * 997) % list.length], parted((col + 0.1 + ((seed * 31.7) % 0.8)) * VO_CELL + seaX, y), y, seed);
+      }
+    }
+  }
+  function drawScrap(s) {
+    const x = s.wet ? atX(s) : s.x;
+    const y = (s.wet ? atY(s) : s.y) - s.z;
+    if (!isOnScreen(camera, x, y, 20)) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(s.r);
+    ctx.globalAlpha = s.wet ? clamp((0.8 - (clock - s.wet)) * 1.5, 0, 1) * 0.8 : 1;
+    const k = s.s * (1 + s.z * 0.0035);
+    if (!s.wet) ctx.scale(k, k * (0.55 + 0.45 * Math.abs(Math.cos(s.r * 1.4))));
+    else ctx.scale(k * 0.92, k * 0.8);
+    ctx.drawImage(vqScrap(s.kind % VQ_SCRAPS), -22, -11, 44, 22);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  // 떼가 몰려오는 쪽: 화면 끝의 물 밑으로 검은 그림자 떼가 꼬리를 물고 온다. fn(x, y, a, k)로 화면 끝의 한 점을 준다
+  function eachFront(fn) {
+    for (const f of fronts) {
+      const c = Math.cos(f.a);
+      const s = Math.sin(f.a);
+      const w = camera.viewW / 2 - 30;
+      const up = camera.viewH / 2 - 118;
+      const down = camera.viewH / 2 - 56;
+      // 등대에서 그쪽으로 그은 줄이 화면 끝과 만나는 자리
+      const kx = c > 0 ? (camera.x + w - SEA_HOME.x) / c : c < 0 ? (camera.x - w - SEA_HOME.x) / c : Infinity;
+      const ky = s > 0 ? (camera.y + down - SEA_HOME.y) / s : s < 0 ? (camera.y - up - SEA_HOME.y) / s : Infinity;
+      const d = Math.max(60, Math.min(kx, ky));
+      fn(SEA_HOME.x + c * d, SEA_HOME.y + s * d, f.a, Math.min(1, f.t / 0.25) * clamp((f.d - f.t) / 0.5, 0, 1), f);
+    }
+  }
+  function drawFrontShade() {
+    eachFront((x, y, a, k, f) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a + Math.PI);
+      ctx.fillStyle = '#03101f';
+      for (let i = 0; i < 11; i++) {
+        const q = (f.t * 0.75 + i * 0.37) % 1;
+        const u = -70 + q * 96;
+        const v = ((i * 41) % 11 - 5) * 15;
+        ctx.globalAlpha = 0.5 * k * Math.sin(q * Math.PI);
+        ctx.beginPath();
+        ctx.ellipse(u, v + Math.sin(clock * 9 + i) * 2, 13, 5, 0, 0, TAU);
+        ctx.moveTo(u - 10, v);
+        ctx.lineTo(u - 20, v - 6);
+        ctx.lineTo(u - 20, v + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      for (let i = 0; i < 6; i++) {
+        const w = 17 + (i % 3) * 5;
+        ctx.globalAlpha = 0.7 * k * (0.6 + 0.4 * Math.sin(clock * 8 + i * 2));
+        ctx.drawImage(vqLace(i + Math.floor(clock * 7)), 4 - w + (i % 2) * 14, (i - 2.5) * 30 - w * 0.7, w * 2, w * 1.4);
+      }
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // level = 등대 불빛의 세기(renderer가 bestiary · stepFx의 몫을 곱해 준다)
+  function drawUnder(state, dawned, level = 1) {
+    const { voyage } = state;
+    if (!voyage) return;
+    sunrise = Boolean(dawned);
+    eachFloat((kind, x, y, seed) => {
+      if (!VO_LOW[kind]) return;
+      ctx.globalAlpha = kind === 'glow' ? 0.7 + 0.3 * Math.sin(clock * 1.6 + seed * 40) : 0.85;
+      const s = 0.8 + seed * 0.7;
+      ctx.save();
+      ctx.translate(x, y + Math.sin(clock * 1.2 + seed * 50) * 1.6);
+      ctx.scale((seed * 100) % 2 < 1 ? s : -s, s);
+      ctx.drawImage(vqFloat(kind), -75, -65, 150, 130);
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+    for (const rock of voyage.rocks) {
+      if (rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2)) continue;
+      if (rock.kind === 'whirl') drawSeaWhirl(ctx, rock.x, rock.y, rock.r * 1.12, clock);
+      else if (rock.kind === 'rock') drawSeaRockFoot(ctx, rock.x, rock.y, rock.r, rock.seed, toneNow, clock);
+    }
+    drawFrontShade();
+    bosses.drawUnder(state); // 거북 밑에서 도는 다리 · 거북을 감는 긴 몸
+    gear.drawUnder(state);
+    turtle.drawUnder(state, level);
+    gear.drawThorns();
+    folk.drawRopes(state);
+    if (!lost.on) {
+      drawTrail();
+      drawBoatShadow(state);
+    }
+    mobs.drawUnder(state);
+    for (const s of scraps) if (s.wet) drawScrap(s);
+    for (const r of ripples) if (isOnScreen(camera, atX(r), atY(r), 30)) ctx.drawImage(vqRipple(Math.floor((r.t / r.d) * VQ_RIPPLE)), atX(r) - 28, atY(r) - 18, 56, 36);
+    for (const r of rings) {
+      if (r.t < 0) continue;
+      const k = r.t / r.d;
+      const at = lerp(r.r0, r.r1, 1 - (1 - k) ** 3);
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = (1 - k) * 0.95;
+      ctx.lineWidth = r.w * (1 - k * 0.8);
+      ctx.beginPath();
+      ctx.ellipse(atX(r), atY(r), at, at * 0.84, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 앞뒤로 서는 것(깊이 정렬) ──
+  function collect(push, state) {
+    const { voyage } = state;
+    if (!voyage) return;
+    turtle.headItem(push);
+    for (const rock of voyage.rocks) {
+      if (rock.kind === 'whirl' || rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2 + 20)) continue;
+      push(rock.kind === 'wreck' ? rock.y - 8 : rock.y + rock.r * 0.3, rock);
+    }
+    eachFloat((kind, x, y, seed) => { if (!VO_LOW[kind]) push(y, { float: kind, x, y, seed }); });
+    const fork = voyage.route && voyage.route.fork;
+    if (fork && !sunrise) for (const side of [0, 1]) push(fork.y + 118, { sign: fork.of[side], side, x: fork.x + (side ? 1 : -1) * 138, y: fork.y + 118, on: fork.side === side });
+  }
+  function drawItem(item, state) {
+    const { ref } = item;
+    if (ref.turtle) { turtle.drawHead(state); return; }
+    if (ref.float) {
+      const s = 0.72 + ref.seed * 0.4;
+      ctx.save();
+      ctx.translate(ref.x, ref.y + Math.sin(clock * 1.3 + ref.seed * 60) * 2);
+      ctx.rotate(Math.sin(clock * 0.9 + ref.seed * 30) * 0.05);
+      ctx.scale(s, s);
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(vqFloat(ref.float), -75, -65, 150, 130);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (ref.sign) {
+      ctx.save();
+      ctx.translate(ref.x, ref.y - 30 + Math.sin(clock * 1.7 + ref.side * 2) * 2.4);
+      ctx.rotate(Math.sin(clock * 1.2 + ref.side) * 0.025);
+      const s = (ref.on ? 1.06 + Math.sin(clock * 5) * 0.02 : 0.94) * 0.98;
+      ctx.scale(s, s);
+      ctx.globalAlpha = ref.on ? 1 : 0.82;
+      ctx.drawImage(vqSign(ref.sign, VO_SEA_NAMES[ref.sign] || '', ref.side), -112, -43, 224, 86);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (ref.kind === 'wreck') { // 사람들이 둘레에 매달린 뒤집힌 배
+      const { canvas, box } = yardFrame('sea|hull', VO_HULL, smHull, 1.4);
+      ctx.save();
+      ctx.translate(ref.x, ref.y + Math.sin(clock * 1.2 + ref.id) * 2);
+      ctx.rotate(ref.turn * 0.5 + Math.sin(clock * 0.8 + ref.id) * 0.03);
+      ctx.drawImage(canvas, box.x, box.y, box.w, box.h);
+      ctx.restore();
+      return;
+    }
+    drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow);
+  }
+  // 바다의 사람(떠 있는 사람 · 줄에 매달린 사람)
+  const drawFolk = (who, state, towed) => { if (towed) folk.drawTowed(who, state, clock); else folk.drawFloat(who, state, clock); };
+  // 물에 뜬 상자와 물건의 물결
   function wade(item) {
     const { ref } = item;
-    if (item.type === 8 && (ref.look === 'octo') && !ref.dead) wadeRing(ref.x, ref.y - 1, ref.radius * 1.15);
+    if ((item.type === 4 || item.type === 5) && ref.seal) wadeRing(ref.x, ref.y + 2, 17, 0.9);
     else if (item.type === 16 && ref && ref.kind && ref.kind !== 'mote' && Number.isFinite(ref.x)) wadeRing(ref.x, ref.y + 2, 15, 0.8);
   }
 
-  // ── 배 ──
+  // ── 내 배 ──
   const pennant = (x, y, dir, len, wide, color, trim, beat) => {
-    ctx.fillStyle = PEN_INK;
     for (const [grow, fill] of [[1.8, PEN_INK], [0, color]]) {
       ctx.fillStyle = fill;
       ctx.beginPath();
@@ -42105,388 +43019,98 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.closePath();
       ctx.fill();
     }
-    if (!trim) return;
     ctx.strokeStyle = trim;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  const bowAt = { x: 0, y: 0, k: 1 };
-  // 내 배. hero(x, y) = 갑판 위에 주인공을 그린다
+  const heroSpot = { x: 0, y: 0 };
+  // hero(x, y) = 배 위에 주인공을 그린다
   function drawSail(state, hero) {
     const { voyage, player } = state;
     if (lost.on) { lost.draw(hero, clock); return; }
-    const { stage, turn } = voyage;
-    const deck = VO_DECK[stage];
-    const grown = clock - growAt;
-    // 커지는 순간: 눌렸다가 크게 부풀고 제자리로
-    const pop = grown < 0.7 ? 1 + Math.sin(Math.min(1, grown / 0.7) * Math.PI * 2.5) * Math.exp(-grown * 5) * 0.24 : 1;
-    const rush = voyage.lunge ? 1 : Math.max(0, 1 - (clock - lungeAt) / 0.35);
-    const heave = toneNow === 'storm' ? 1.9 : 1;
-    const bob = Math.sin(clock * 1.7) * 1.7 * heave;
-    const shake = kick > 0.02 ? Math.sin(clock * 46) * 2.2 * kick : 0;
-    const x = player.x + shake + kickX * kick * 4;
-    const y = player.y + bob + kickY * kick * 3;
-    const roll = Math.sin(clock * 1.25) * 0.014 * heave + voyage.lean * 0.05 + shake * 0.012;
-    voOars(ctx, stage, x, y, turn, rush + voyage.stick * 0.6, clock);
+    const { turn } = voyage;
+    const heave = rainK > 0.5 ? 1.9 : 1;
+    const shake = kick > 0.02 ? Math.sin(clock * 46) * 2.4 * kick : 0;
+    const x = player.x + shake;
+    const y = player.y + Math.sin(clock * 2.1) * 1.5 * heave;
+    const roll = Math.sin(clock * 1.45) * 0.022 * heave + voyage.lean * 0.06 + shake * 0.014;
+    const fit = clock - fitAt;
+    const pop = fit < 0.7 ? 1 + Math.sin(Math.min(1, fit / 0.7) * Math.PI * 2.5) * Math.exp(-fit * 5) * 0.24 : 1;
+    const frame = yardBoat(turn, sailsNow);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(frame.rest + roll);
+    ctx.scale(pop, pop);
+    ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     const blink = player.inv > 0 && player.hurt > 0 && Math.floor(clock * 16) % 2 === 0;
-    const frame = yardMine(stage, partsNow, turn);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(frame.rest + roll);
-    ctx.scale(pop * (1 - rush * 0.03), pop * (1 + rush * 0.045));
-    ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-    if (blink || grown < 0.3) { // 맞은 순간 · 커지는 순간 온 배가 하얗게 비친다
+    if (blink || fit < 0.3) { // 맞은 순간 · 돛을 단 순간 온 배가 하얗게 비친다
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = blink ? 0.45 : (1 - grown / 0.3) * 0.9;
+      ctx.globalAlpha = blink ? 0.45 : (1 - fit / 0.3) * 0.9;
       ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
-    const at = (s, f, z) => { const [px, py] = vmPoint(turn + roll, s, f, z); return [x + px * pop, y + py * pop]; };
-    if (deck.mast) {
-      const [mx, my] = at(0, deck.mast[0], deck.mast[1]);
-      pennant(mx, my, player.vx > 40 ? -1 : 1, 22 + stage * 4, 9 + stage, '#e8483a', '#ffe08a', clock * 9);
-    }
-    // 갑판의 사람: 남쪽에 선 사람이 앞이다
-    const seats = deck.seats.map((seat, i) => ({ seat, who: crew[i] })).filter(item => item.who);
-    const spots = seats.map(({ seat, who }) => { const [px, py] = at(...seat); return { x: px, y: py, who }; });
-    const [hx, hy] = at(0, deck.hero[0], deck.hero[1]);
-    spots.push({ x: hx, y: hy + 0.5, hero: true });
-    spots.sort((a, b) => a.y - b.y);
-    for (const spot of spots) {
-      if (spot.hero) { hero(spot.x, spot.y); bowAt.x = spot.x; bowAt.y = spot.y; continue; }
-      const { who } = spot;
-      const cheer = clock - lungeAt < 1 || clock - who.at < 1.2 || Math.sin(clock * 0.8 + who.at * 7) > 0.72;
-      sprites.draw(ctx, who.kid ? 'kid' : 'villager', spot.x, spot.y, { time: clock * 1.2 + who.at, moving: false, variant: who.v, pose: cheer ? 'cheer' : 'idle', lit: true, air: true, flip: who.v % 2 === 1, scale: who.kid ? 0.5 : 0.66 });
-    }
-  }
-  // 충파: 뱃머리 앞에 이는 물마루와 빛
-  function drawRush(state) {
-    const { voyage, player } = state;
-    const rush = voyage.lunge ? 1 : Math.max(0, 1 - (clock - lungeAt) / 0.3);
-    if (rush <= 0.02) return;
-    const ship = VOYAGE_SHIPS[voyage.stage];
-    const [bx, by] = vmPoint(voyage.turn, 0, ship.bow, 6);
-    ctx.save();
-    ctx.translate(player.x + bx, player.y + by);
-    ctx.scale(1, 0.82);
-    ctx.rotate(voyage.turn);
-    ctx.globalAlpha = rush;
-    for (const [w, r, color] of [[11, ship.half * 1.5, 'rgba(255,196,72,0.55)'], [5, ship.half * 1.3, '#fff6d8']]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(-r, r * 1.5);
-      ctx.quadraticCurveTo(-r * 0.7, -r * 0.2, 0, -r * 0.42);
-      ctx.quadraticCurveTo(r * 0.7, -r * 0.2, r, r * 1.5);
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-
-  // 적의 배 한 척(renderer.drawEnemy). true면 그렸다
-  function drawEnemy(foe, t) {
-    const kind = VO_ART[foe.kind];
-    if (!kind) {
-      if (foe.kind === 'claw' || foe.kind === 'arm') return true; // 보스의 몸은 voyageBossFx.js가 그린다
-      if (foe.kind === 'shark') { drawShark(foe, t); return true; }
-      if (foe.kind === 'puffer') { drawPuffer(foe, t); return true; }
-      if (foe.kind === 'battery') { drawBattery(foe, t); return true; }
-      return false;
-    }
-    const hit = vxHitState(foe, clock);
-    const s = foe.size || 1;
-    const seed = foe.id || 0;
-    const heave = toneNow === 'storm' ? 1.8 : 1;
-    const bob = Math.sin(clock * 1.5 + seed) * 1.5 * heave;
-    const heavy = foe.radius >= 40 ? 0.3 : 0.75;
-    const x = foe.x + hit.kx * 9 * hit.push * heavy;
-    const y = foe.y + hit.ky * 7 * hit.push * heavy + bob;
-    const roll = Math.sin(clock * 1.2 + seed * 1.7) * 0.016 * heave + hit.bend * 0.05 * heavy * (seed % 2 ? 1 : -1);
-    const skin = foe.skin === 'ghost' ? 'ghost' : 'pirate';
-    const gold = foe.cracked || kind === 'raft' && !foe.wreck && !foe.cargo;
-    const frame = yardFoe(kind, skin, Boolean(foe.cracked), foe.turn);
-    let alpha = 1;
-    if (foe.ghost) alpha = clamp(1 - (foe.showAt - t) / 1.3, 0, 1) * 0.5;
-    else if (skin === 'ghost') alpha = 0.9 + Math.sin(clock * 3 + seed) * 0.06;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(frame.rest + roll);
-    ctx.scale(s, s);
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-    const white = Math.max(hit.white * 0.85, foe.cracked ? 0.16 + 0.16 * Math.sin(clock * 9 + seed) : 0);
-    if (white > 0.02) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = white * alpha;
-      ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    const at = (a, f, z) => { const [px, py] = vmPoint(foe.turn + roll, a, f, z); return [x + px * s, y + py * s]; };
-    if (kind === 'raft') {
-      if (foe.cargo) drawCargo(foe, x, y, s);
-      else if (!foe.wreck) sprites.draw(ctx, 'crab', x, y - 3, { time: clock * 0.7 + seed * 0.4, scale: 0.56, air: true, flip: seed % 2 === 1 });
-      void gold;
-      return true;
-    }
-    const mast = VO_FOE_MAST[foe.kind];
-    if (mast && !foe.cracked) {
-      const [mx, my] = at(0, mast[0], mast[1]);
-      ctx.globalAlpha = alpha;
-      pennant(mx, my, seed % 2 ? 1 : -1, mast[2], mast[2] * 0.42, skin === 'ghost' ? '#8fe0d0' : '#2a1c2c', skin === 'ghost' ? '#ffffff' : '#e8483a', clock * 8 + seed);
-      ctx.globalAlpha = 1;
-    }
-    const hands = VO_CREW[foe.kind];
-    if (hands && skin !== 'ghost') {
-      const list = hands.map(h => at(...h)).sort((a, b) => a[1] - b[1]);
-      list.forEach(([cx, cy], i) => sprites.draw(ctx, 'crab', cx, cy, { time: clock * (foe.cracked ? 2.2 : 0.8) + seed * 0.3 + i * 0.4, scale: 0.46, air: true, flip: (seed + i) % 2 === 1 }));
-    }
-    // 큰 배는 얼마나 더 때려야 금이 가는지 막대로 보인다(기함의 막대는 drawTop)
-    if (foe.radius >= 40 && foe.kind !== 'flagship') hullBar(foe, x, y + foe.radius + 14.5, foe.radius * 1.5, 4);
-    return true;
-  }
-  function hullBar(foe, x, y, w, h) {
-    if (foe.dead || foe.cracked || foe.ghost || foe.hp >= foe.maxHp) return;
-    const edge = h > 5 ? 2.5 : 1.5;
-    ctx.fillStyle = 'rgba(16,8,20,0.8)';
-    ctx.fillRect(x - w / 2 - edge, y - edge, w + edge * 2, h + edge * 2);
-    ctx.fillStyle = '#ff5a4a';
-    ctx.fillRect(x - w / 2, y, w * clamp((foe.hp - foe.hull) / (foe.maxHp - foe.hull), 0, 1), h);
-  }
-  function drawCargo(foe, x, y, s) {
-    // 짐을 묶어 둔 뗏목: 상자가 실려 있다
-    const u = foe.wreck ? 1.5 : 1.1;
-    ctx.save();
-    ctx.translate(x, y - 5 * s);
-    ctx.scale(u, u);
-    ctx.fillStyle = PEN_INK;
-    ctx.fillRect(-11, -17, 22, 20);
-    ctx.fillStyle = '#8d5836';
-    ctx.fillRect(-9, -9, 18, 10);
-    ctx.fillStyle = '#c08a50';
-    ctx.fillRect(-9, -15, 18, 6);
-    ctx.fillStyle = '#e8b65a';
-    ctx.fillRect(-2, -15, 4, 16);
-    ctx.restore();
-    const beat = 0.5 + 0.5 * Math.sin(clock * 4 + foe.id);
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.35 + beat * 0.3;
-    ctx.drawImage(glowSprite('#ffd27a'), x - 30, y - 42, 60, 60);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-  }
-  // 상어: 물 밑의 그림자와 등지느러미. 달려들 때는 몸이 드러난다
-  function drawShark(foe, t) {
-    const hit = vxHitState(foe, clock);
-    const dash = foe.phase === 'dash';
-    const aim = foe.phase === 'aim';
-    const shake = aim ? Math.sin(clock * 60) * 1.5 : 0;
-    ctx.save();
-    ctx.translate(foe.x + shake, foe.y);
-    ctx.scale(1, 0.8);
-    ctx.rotate(foe.turn);
-    const swim = Math.sin(clock * (dash ? 18 : 6) + foe.id) * (dash ? 5 : 3.4);
-    ctx.globalAlpha = dash ? 0.98 : 0.86;
-    vqShark(ctx, { swim, wild: dash || aim, white: hit.white > 0.3 });
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    if (dash && Math.random() < 0.6) splash(foe.x - foe.ax * 20, foe.y - foe.ay * 16, 0.5);
-    wadeRing(foe.x, foe.y + 6, dash ? 26 : 19, 0.55);
-    if (aim) { // 달려올 길
-      const k = clamp(foe.t / VOYAGE_FOES.shark.charge.aim, 0, 1);
-      const len = 330;
-      ctx.save();
-      ctx.translate(foe.x, foe.y);
-      ctx.rotate(Math.atan2(foe.ay, foe.ax));
-      ctx.fillStyle = 'rgba(255,44,50,0.24)';
-      ctx.fillRect(0, -17, len, 34);
-      ctx.fillStyle = 'rgba(255,44,50,0.4)';
-      ctx.fillRect(0, -17, len * k, 34);
-      ctx.strokeStyle = '#ff5a52';
-      ctx.lineWidth = 2.4;
-      ctx.strokeRect(0, -17, len, 34);
-      ctx.restore();
-    }
-    void t;
-  }
-  // 복어 폭탄: 가시를 세우고 떠 있다
-  function drawPuffer(foe) {
-    const hit = vxHitState(foe, clock);
-    const s = 1 + Math.sin(clock * 2.4 + foe.id) * 0.05 + hit.bend * 0.16;
-    const y = foe.y - 5 + Math.sin(clock * 1.7 + foe.id) * 2;
-    ctx.save();
-    ctx.translate(foe.x, y);
-    ctx.scale(s, s);
-    vqPuffer(ctx, hit.white > 0.3);
-    ctx.restore();
-    wadeRing(foe.x, foe.y + 7, 19, 0.85);
-  }
-  // 암초 위의 포대
-  function drawBattery(foe, t) {
-    const hit = vxHitState(foe, clock);
-    const y = foe.y - 26;
-    const look = foe.look2 || Math.PI;
-    const flip = Math.sin(look) < 0 ? -1 : 1;
-    ctx.save();
-    ctx.translate(foe.x + hit.kx * 4 * hit.push, y);
-    ctx.scale(flip, 1);
-    vqBattery(ctx, { recoil: foe.fireAt - t > 2.6 ? 6 : 0, white: hit.white > 0.3 });
-    ctx.restore();
-    sprites.draw(ctx, 'crab', foe.x - 20 * flip, foe.y - 14, { time: clock + foe.id, scale: 0.5, air: true, flip: flip > 0 });
-    if (foe.hp < foe.maxHp) {
-      const w = 46;
-      ctx.fillStyle = 'rgba(16,8,20,0.8)';
-      ctx.fillRect(foe.x - w / 2 - 1.5, foe.y + 20, w + 3, 7);
-      ctx.fillStyle = '#ff5a4a';
-      ctx.fillRect(foe.x - w / 2, foe.y + 21.5, w * clamp(foe.hp / foe.maxHp, 0, 1), 4);
-    }
-  }
-  // 작은 떼(날치). 가는 쪽으로 몸을 돌린다
-  const fishLook = { turn: 0, variant: 0, white: false, alpha: 1, flip: false, scale: 1 };
-  function drawFish(fish, t, fade = 1) {
-    const hit = vxHitState(fish, clock);
-    const x = fish.x + hit.kx * 11 * hit.push;
-    const y = fish.y + hit.ky * 8 * hit.push;
-    fishLook.turn = (clock * 2.2 + (fish.id || 0) * 0.37) % 1;
-    fishLook.white = false;
-    fishLook.alpha = fade * 0.96;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1 + 0.12 * hit.bend, 0.8 - 0.12 * hit.bend);
-    ctx.rotate((fish.turn || 0) - Math.PI / 2 + Math.sin(clock * 3 + (fish.id || 0) * 1.7) * 0.08);
-    sprites.draw(ctx, 'fish', 0, 0, fishLook);
-    if (hit.white > 0.01) {
-      fishLook.white = true;
-      fishLook.alpha = hit.white * fade;
-      sprites.draw(ctx, 'fish', 0, 0, fishLook);
-    }
-    ctx.restore();
+    const [mx, my] = vmPoint(turn + roll, 0, VS_DECK.mast[0], VS_DECK.mast[1]);
+    pennant(x + mx, y + my, (player.vx || 0) > 40 ? -1 : 1, 22, 9, '#e8483a', '#ffe08a', clock * 9);
+    const [hx, hy] = vmPoint(turn + roll, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
+    heroSpot.x = x + hx;
+    heroSpot.y = y + hy;
+    hero(heroSpot.x, heroSpot.y);
   }
 
   // ── 어둠 위 ──
-  function drawOverDark(state) {
+  function drawOverDark(state, k, level = 1) {
     const { voyage } = state;
     if (!voyage) return;
-    // 겨누는 포문: 붉게 달아오른다
-    const hot = glowSprite('#ff2f2a');
-    ctx.globalCompositeOperation = 'screen';
-    for (const foe of state.enemies) {
-      if (!foe.aimAt || foe.dead || foe.cracked || !isOnScreen(camera, foe.x, foe.y, 80)) continue;
-      const k = clamp(1 - (foe.aimAt - state.t) / Math.max(0.1, foe.aimAt - (foe.aimT || 0)), 0, 1);
-      const side = Math.sin(wrapAngle(Math.atan2(state.player.x - foe.x, -(state.player.y - foe.y)) - foe.turn)) >= 0 ? 1 : -1;
-      const ports = foe.kind === 'galley' ? [[33, -34], [36, -8], [33, 18]] : foe.kind === 'flagship' ? [[46, -34], [50, -6], [48, 22], [44, 48]] : [[20, -8]];
-      for (const [s, f] of ports) {
-        const [px, py] = vmPoint(foe.turn, s * side, f, 14);
-        const r = 7 + 19 * k;
-        ctx.globalAlpha = 0.5 + 0.5 * k;
-        ctx.drawImage(hot, foe.x + px - r, foe.y + py - r, r * 2, r * 2);
-        if (k > 0.6) { ctx.globalAlpha = (k - 0.6) * 2.5; const q = r * 0.42; ctx.drawImage(glowSprite('#ffe2c0'), foe.x + px - q, foe.y + py - q, q * 2, q * 2); }
-      }
-    }
-    // 금이 간 배의 빛: 어둠 위에서도 어디를 들이받을지 보인다
-    const gold = glowSprite('#ffc542');
-    for (const foe of state.enemies) {
-      if (!foe.cracked || foe.midboss || foe.dead || !isOnScreen(camera, foe.x, foe.y, 80)) continue;
-      const beat = 0.5 + 0.5 * Math.sin(clock * 7 + foe.id);
-      const r = foe.radius * (1.5 + beat * 0.3);
-      ctx.globalAlpha = 0.34 + 0.22 * beat;
-      ctx.drawImage(gold, foe.x - r, foe.y - 10 - r, r * 2, r * 2);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    drawRush(state);
-    gear.drawOver(state);
+    if (!sunrise) turtle.drawBeam(state, level);
+    if (state.phase === 'playing') mobs.drawOver(state);
+    if (!sunrise) folk.drawOver(state, clock, glowSprite);
+    gear.drawOver();
     for (const s of scraps) if (!s.wet) drawScrap(s);
     for (const s of splashes) {
       if (s.t < 0) continue;
-      const y = adrift(s);
-      if (!isOnScreen(camera, s.x, y, 70)) continue;
+      const x = atX(s);
+      const y = atY(s);
+      if (!isOnScreen(camera, x, y, 70)) continue;
       ctx.globalAlpha = 0.95;
-      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), toneNow === 'glow' ? '#5fd8ec' : '#8cc6da'), s.x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
+      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), toneNow === 'glow' ? '#5fd8ec' : '#8cc6da'), x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
     }
     ctx.globalAlpha = 1;
   }
-  function drawPuffs() {
+  // 무늬 한 장을 창 가득 깐다
+  function tiled(tile, size, ox, oy) {
+    const x0 = Math.floor((camera.x - camera.viewW / 2 - ox) / size) * size + ox;
+    const y0 = Math.floor((camera.y - camera.viewH / 2 - oy) / size) * size + oy;
+    for (let y = y0; y < camera.y + camera.viewH / 2; y += size) for (let x = x0; x < camera.x + camera.viewW / 2; x += size) ctx.drawImage(tile, x, y, size, size);
+  }
+  function drawFx() {
     for (const p of puffs) {
       if (p.t < 0 || !isOnScreen(camera, p.x, p.y, 40)) continue;
       const k = p.t / p.d;
-      const frames = vxPuffFrames(p.color);
       const r = p.s * (0.75 + 1.0 * Math.sqrt(k));
       ctx.globalAlpha = 0.82 * (1 - k * k);
-      ctx.drawImage(frames[Math.min(5, Math.floor(k * 6))], p.x - r, p.y - r, r * 2, r * 2);
+      ctx.drawImage(vxPuffFrames(p.color)[Math.min(5, Math.floor(k * 6))], p.x - r, p.y - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const b of blasts) if (b.t >= 0 && isOnScreen(camera, b.x, b.y, b.r + 60)) vxBlast(ctx, b.x, b.y, b.r, b.t / b.d, b.color, 0.34, b.turn);
+    // 날씨는 싸움 위에 옅게
+    if (fogK > 0.02) for (const [speed, a] of [[14, 1], [-9, 0.7]]) {
+      ctx.globalAlpha = 0.4 * fogK * a;
+      const size = VQ_FOG * (speed > 0 ? 1.1 : 1.5);
+      tiled(vqFog(), size, seaX + clock * speed, seaY + clock * 10);
+    }
+    if (rainK > 0.02) {
+      ctx.globalAlpha = 0.6 * rainK;
+      tiled(vqRain(), VQ_RAIN, camera.x - ((clock * 228) % VQ_RAIN), camera.y + ((clock * 760) % VQ_RAIN));
     }
     ctx.globalAlpha = 1;
   }
-  function drawFx(state) {
-    drawPuffs();
-    for (const b of blasts) if (isOnScreen(camera, b.x, b.y, b.r + 60)) vxBlast(ctx, b.x, b.y, b.r, b.t / b.d, b.color, 0.34, b.turn);
-    for (const m of muzzles) {
-      const f = Math.min(2, Math.floor(m.t / 0.045));
-      ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.scale(m.s, m.s * 0.92);
-      ctx.rotate(m.a);
-      ctx.drawImage(vqMuzzle(f, m.foe), -24, -30, 112, 60);
-      ctx.restore();
-    }
-    // 날씨는 싸움 위에 옅게
-    if (fogK > 0.02) {
-      const tile = vqFog();
-      ctx.globalAlpha = 0.5 * fogK;
-      for (const [speed, a] of [[14, 1], [-9, 0.7]]) {
-        ctx.globalAlpha = 0.42 * fogK * a;
-        const size = VQ_FOG * (speed > 0 ? 1.1 : 1.5);
-        const ox = ((clock * speed) % size + size) % size;
-        const oy = (((flow + clock * 10) % size) + size) % size;
-        const x0 = Math.floor((camera.x - camera.viewW / 2 - ox) / size) * size + ox;
-        const y0 = Math.floor((camera.y - camera.viewH / 2 - oy) / size) * size + oy;
-        for (let y = y0; y < camera.y + camera.viewH / 2; y += size) for (let x = x0; x < camera.x + camera.viewW / 2; x += size) ctx.drawImage(tile, x, y, size, size);
-      }
-      ctx.globalAlpha = 1;
-    }
-    if (rainK > 0.02) {
-      const tile = vqRain();
-      ctx.globalAlpha = 0.62 * rainK;
-      const size = VQ_RAIN;
-      const oy = (clock * 760) % size;
-      const ox = size - ((clock * 228) % size);
-      const x0 = camera.x - camera.viewW / 2 - size + ox;
-      const y0 = camera.y - camera.viewH / 2 - size + oy;
-      for (let y = y0; y < camera.y + camera.viewH / 2; y += size) for (let x = x0; x < camera.x + camera.viewW / 2; x += size) ctx.drawImage(tile, x, y, size, size);
-      ctx.globalAlpha = 1;
-    }
-    void state;
-  }
   function drawShots(state) {
-    const { voyage } = state;
-    if (!voyage) return;
+    if (!state.voyage) return;
     gear.drawShots(state);
-    const ball = vqMyBall();
-    for (const s of voyage.shells) {
-      if (!isOnScreen(camera, s.x, s.y, 30)) continue;
-      const k = s.big ? 2.1 : 1;
-      const v = Math.hypot(s.vx, s.vy) || 1;
-      ctx.save();
-      ctx.translate(s.x, s.y - 8);
-      ctx.rotate(Math.atan2(s.vy, s.vx));
-      const tail = ctx.createLinearGradient(-44 * k, 0, 0, 0);
-      tail.addColorStop(0, 'rgba(255,150,50,0)');
-      tail.addColorStop(1, 'rgba(255,206,110,0.85)');
-      ctx.fillStyle = tail;
-      ctx.beginPath();
-      ctx.moveTo(-44 * k * Math.min(1, v / 400), 0);
-      ctx.quadraticCurveTo(-14 * k, -7 * k, 0, -6.4 * k);
-      ctx.lineTo(0, 6.4 * k);
-      ctx.quadraticCurveTo(-14 * k, 7 * k, -44 * k * Math.min(1, v / 400), 0);
-      ctx.fill();
-      ctx.drawImage(ball, -14 * k, -14 * k, 28 * k, 28 * k);
-      ctx.restore();
-    }
-    // 떨어지는 포탄(붉은 원을 겨눈 것): 높이 솟았다가 원 안으로
+    // 떨어지는 술통(붉은 원을 겨눈 것): 높이 솟았다가 원 안으로
     for (const h of state.hazards) {
       if (h.kind !== 'mortar' || h.resolved || h.fromX === undefined) continue;
       const k = clamp(h.t / h.dur, 0, 1);
@@ -42495,82 +43119,75 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const r = 1 + Math.sin(k * Math.PI) * 0.7;
       ctx.globalAlpha = 0.3;
       ctx.fillStyle = '#12060e';
-      ctx.beginPath(); ctx.ellipse(lerp(h.fromX, h.x, k), lerp(h.fromY + 30, h.y, k), 9 * r, 5 * r, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, lerp(h.fromY + 30, h.y, k), 9 * r, 5 * r, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 1;
-      if (h.barrel) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(clock * 9 + h.x);
-        ctx.scale(r * 0.9, r * 0.9);
-        ctx.drawImage(vqFloat('barrel'), -75, -65, 150, 130);
-        ctx.restore();
-      } else boxed(vqHotBall(), x, y, 44 * r, 44 * r);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(clock * 9 + h.x);
+      ctx.scale(r * 0.9, r * 0.9);
+      ctx.drawImage(vqFloat('barrel'), -75, -65, 150, 130);
+      ctx.restore();
     }
     for (const shot of state.enemyShots) {
       if (!shot.sea || !isOnScreen(camera, shot.x, shot.y, 60)) continue;
-      if (shot.kind === 'surge') { ctx.drawImage(vqSurge(Math.floor(clock * 7 + shot.id)), shot.x - 46, shot.y - 44, 92, 84); continue; }
-      if (shot.kind === 'water') { const q = 1 + Math.sin(clock * 12 + shot.id) * 0.06; boxed(vqSpit(), shot.x, shot.y - 4, 54 * q, 54 * q); continue; }
-      const s = shot.r / 6;
-      boxed(vqHotBall(), shot.x, shot.y - 4, 38 * s, 38 * s);
+      if (shot.kind === 'surge') ctx.drawImage(vqSurge(Math.floor(clock * 7 + shot.id)), shot.x - 46, shot.y - 44, 92, 84);
+      else if (shot.kind === 'water') { const q = 1 + Math.sin(clock * 12 + shot.id) * 0.06; boxed(vqSpit(), shot.x, shot.y - 4, 54 * q, 54 * q); } else if (shot.kind === 'ink' || shot.kind === 'inkball') {
+        // 등대로 가는 먹물은 불빛 속에서 말라 간다
+        const q = (1 + 0.07 * Math.sin(clock * 16 + shot.id)) * (1 - 0.4 * clamp((shot.heat || 0) / 0.24, 0, 1));
+        ctx.save();
+        ctx.translate(shot.x, shot.y - 12);
+        ctx.rotate(Math.atan2(shot.vy, shot.vx));
+        ctx.scale(q, q);
+        ctx.drawImage(vqInk(shot.kind === 'inkball'), -39, -24, 78, 48);
+        ctx.restore();
+      } else { const s = shot.r / 6; boxed(vqHotBall(), shot.x, shot.y - 4, 38 * s, 38 * s); }
     }
     ctx.globalAlpha = 1;
   }
-  // 맨 위: 기함의 체력과 이어 부순 수
-  function drawTop(state) {
-    // 기함의 막대는 굵게, 폭발에 가리지 않게. 위쪽 줄에는 장비를 다섯 달면 체력 칸을 둘 자리가 없다
-    for (const foe of state.enemies) {
-      if (foe.kind !== 'flagship' || !isOnScreen(camera, foe.x, foe.y, 60)) continue;
-      hullBar(foe, clamp(foe.x, camera.x - camera.viewW / 2 + 72, camera.x + camera.viewW / 2 - 72), foe.y + foe.radius + 22, 120, 8);
-    }
-    // 이어 부순 수는 부순 자리 위로 크게 떠오른다
-    for (const w of words) {
-      const k = w.t / 0.95;
-      const s = (w.t < 0.1 ? 0.5 + (w.t / 0.1) * 0.75 : 1.25 - Math.min(0.25, (w.t - 0.1) * 1.6)) * Math.min(1.5, 0.86 + w.n * 0.07);
+  // 떼가 몰려오는 쪽을 가리키는 꺾쇠(등대 쪽으로 밀려온다)와 적의 빨간 예고
+  function drawTele(state, blinkOn) {
+    mobs.drawTele(state, blinkOn);
+    eachFront((x, y, a, k, f) => {
       ctx.save();
-      ctx.translate(clamp(w.x, camera.x - camera.viewW / 2 + 60, camera.x + camera.viewW / 2 - 60), w.y - 26 * k);
-      ctx.scale(s, s);
-      ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-      ctx.font = '900 27px Afterlight, "Noto Sans KR", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = '#4a1a0a';
-      ctx.strokeText(w.text, 0, 0);
-      ctx.fillStyle = w.n >= 6 ? '#fff3b0' : '#ffd24a';
-      ctx.fillText(w.text, 0, 0);
+      ctx.translate(x, y);
+      ctx.rotate(a + Math.PI);
+      for (let i = 0; i < 3; i++) {
+        const q = (f.t * 1.5 - i * 0.24 + 3) % 1;
+        const u = -8 + i * 17 + q * 7;
+        ctx.globalAlpha = k * (0.35 + 0.65 * Math.max(0, Math.sin(q * Math.PI)));
+        for (const [grow, fill] of [[3.2, PEN_INK], [0, '#ffb83e']]) {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.moveTo(u - 9 - grow, -20 - grow);
+          ctx.lineTo(u + 1, -20 - grow);
+          ctx.lineTo(u + 14 + grow * 1.4, 0);
+          ctx.lineTo(u + 1, 20 + grow);
+          ctx.lineTo(u - 9 - grow, 20 + grow);
+          ctx.lineTo(u + 4 - grow, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
       ctx.restore();
-    }
+    });
     ctx.globalAlpha = 1;
   }
 
-  function addLights(lighting, state) {
+  function addLights(lighting, state, level = 1) {
     const { voyage, player } = state;
     if (!voyage) return;
-    const ship = VOYAGE_SHIPS[voyage.stage];
-    const dim = stepInfo(state).id === 'dim';
-    if (!dim) lighting.add(player.x, player.y - 10, 190 + ship.half * 3.2, 1, '#ffd9a0', 0.16); // 깜깜한 밤의 등불은 renderer가 stepFx.sight만큼만 비춘다
-    for (const foe of state.enemies) {
-      if (!VO_ART[foe.kind] || foe.dead || !isOnScreen(camera, foe.x, foe.y, 120)) continue;
-      if (foe.cracked) lighting.add(foe.x, foe.y - 8, foe.radius * 3.2, 0.95, '#ffc542', 0.34);
-      else lighting.add(foe.x, foe.y - 12, foe.radius * 2.6, 0.62 * (foe.ghost ? 0.4 : 1), foe.skin === 'ghost' ? '#8ff0e0' : '#ff9a6a', 0.12);
-    }
-    for (const m of muzzles) lighting.add(m.x, m.y, 90, 0.9, m.foe ? '#ff6a4a' : '#ffd27a', 0.3);
-    for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
-    for (const p of voyage.people) if (p.state === 'float') lighting.add(p.x, p.y - 8, 62, 0.85, '#ffe6a8', 0.24);
-    for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 40, 0.8);
-    for (const s of voyage.shells) lighting.add(s.x, s.y, s.big ? 100 : 46, 0.7);
+    if (!sunrise) turtle.addLights(lighting, state, level);
+    if (stepInfo(state).id !== 'dim') lighting.add(player.x, player.y - 10, 176, 1, '#ffd9a0', 0.16); // 깜깜한 밤의 등불은 renderer가 stepFx.sight만큼만 비춘다
+    mobs.addLights(lighting, state);
+    folk.addLights(lighting, state);
     gear.addLights(lighting, state);
-    for (const foe of state.enemies) {
-      if (foe.look === 'jelly') lighting.add(foe.x, foe.y - 16, 76, 0.9, '#d2a0ff', 0.26);
-      else if (foe.look === 'fish') lighting.add(foe.x, foe.y, 34, 0.42);
-    }
-    eachFloat((kind, x, y) => { if (kind === 'fire') lighting.add(x, y - 14, 120, 0.9, '#ff9a4a', 0.28); else if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
+    for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
+    for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 42, 0.8);
+    eachFloat((kind, x, y) => { if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
   }
 
-  // 바다마다의 어둠. 물이 달빛을 되비쳐 뭍보다 밝고, 폭풍과 해파리 바다만 어둡다
   function dark(state) {
-    const want = (VO_DARK[toneNow] ?? 0.3) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.24 : 0);
+    const want = (VO_DARK[toneNow] ?? 0.4) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.2 : 0);
     darkNow += (want - darkNow) * 0.03;
     return darkNow * (1 - bolt * 0.7);
   }
@@ -42578,10 +43195,8 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   function drawGhost(state) {
     const { player, voyage } = state;
     if (lost.on) return;
-    let hidden = false;
-    for (const h of state.hazards) if (!h.resolved && Math.hypot(player.x - h.x, player.y - h.y) < h.r + 70) { hidden = true; break; }
-    if (!hidden) return;
-    const ship = VOYAGE_SHIPS[voyage.stage];
+    if (!state.hazards.some(h => !h.resolved && Math.hypot(player.x - h.x, player.y - h.y) < h.r + 50)) return;
+    const { half, long } = VS_DECK;
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.scale(1, 0.8);
@@ -42590,30 +43205,28 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -ship.bow);
-    ctx.bezierCurveTo(ship.half * 1.1, -ship.bow * 0.5, ship.half, ship.back * 0.5, ship.half * 0.7, ship.back);
-    ctx.lineTo(-ship.half * 0.7, ship.back);
-    ctx.bezierCurveTo(-ship.half, ship.back * 0.5, -ship.half * 1.1, -ship.bow * 0.5, 0, -ship.bow);
+    ctx.moveTo(0, -long);
+    ctx.bezierCurveTo(half * 1.1, -long * 0.5, half, long * 0.5, half * 0.7, long);
+    ctx.lineTo(-half * 0.7, long);
+    ctx.bezierCurveTo(-half, long * 0.5, -half * 1.1, -long * 0.5, 0, -long);
     ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = 1;
   }
 
   return {
-    dark, drawGhost,
-    reset, handle, update, drawUnder, collect, drawItem, wade, drawSail, drawEnemy, drawFish, addLights, drawOverDark, drawFx, drawShots, drawTop,
+    reset, warm, handle, update, dark, drawGhost, drawUnder, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
     bosses, geyser,
+    drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
+    drawEnemy: mobs.drawEnemy,
+    drawTub: tub => folk.drawTub(tub.x, tub.y, 0.92, tub, clock, { pose: 'cheer', lamp: true, tilt: tub.tilt }), // 새벽에 등대 둘레로 모인 사람
+    drawFish: mobs.drawFish,
     get tone() { return toneNow; },
     set tone(v) { toneNow = v; },
-    get flow() { return flow; },
-    get clock() { return clock; },
-    heroAt: () => bowAt,
+    heroAt: () => heroSpot,
     pump: yardPump,
-    wetness: () => wetK,
-    stormLight: () => bolt,
   };
 }
-const VO_SEA_NAMES = Object.freeze({ reef: '암초 해협', graves: '난파선 무덤', fog: '안개 바다', glow: '해파리 바다', storm: '폭풍 바다', whirl: '소용돌이 바다', fleet: '해적 선단', armada: '해적 대함대' });
 
 // ── src/render/markerArt.js ──
 // v0.29 화면 가장자리 길잡이 배지: 화면 밖에 있는 것(주민 · 등대 · 보스 · 도둑 부엉이)을 그 모습 그대로 작은 배지로 가리킨다.
@@ -43333,104 +43946,69 @@ const vsDawnSea = (g, w, h, top, s, front) => vsAtDawn(() => {
 });
 
 // ── src/render/voyageDawn.js ──
-// v0.35 바다의 새벽. 해돋이 띠 · "클리어" 글자 · 색종이는 dawn.js가 그리고, 여기서는 물 위의 장면을 맡는다.
-// 뭍의 새벽은 구한 사람이 등대 앞에 모여 서지만 바다에는 설 땅이 없다: 사람들은 작은 배를 타고 내 배를 둘러싸고,
-// 내 배는 축포를 쏜다(core/voyage.js voySalute). 카메라는 갑판의 주인공에게 다가갔다가 물러나며 배를 모두 담는다.
+// v0.38 바다의 새벽. 해돋이 띠 · "클리어" 글자 · 색종이는 dawn.js가 그리고, 여기서는 물 위의 장면을 맡는다.
+// 내 배가 등대 앞자리에 와 서고(core/voyageHelm.js voyDock), 이번 밤에 구한 사람들이 함지박을 타고 거북 둘레에 모여 손을 흔든다.
+// 카메라는 과수원의 새벽과 같다: 주인공에게 다가갔다가 물러나며 등대와 사람들을 모두 담는다.
 
 
 
-
-
-
-// 작은 배가 서는 자리(내 배 가운데에서). 앞에서부터 채운다: 양옆이 먼저다
-const VD_BERTH = Object.freeze([[-132, 6], [134, -14], [-150, 122], [152, 108], [-74, 206], [80, 216], [2, 262]]);
-const VD_SHOT = Object.freeze({ near: 1.72, far: 1.17, in: Object.freeze([0.2, 1.4]), out: Object.freeze([3, 4.5]), mast: 150 }); // mast = 배 가운데에서 돛대 끝까지
+// 함지박이 모이는 자리(등대에서). 앞에서부터 채운다: 양옆이 먼저고, 맨 앞의 내 배 자리는 비운다
+const VD_RING = Object.freeze([[-162, -34], [166, -28], [-178, 48], [180, 56], [-160, 128], [110, 116], [-152, 208], [150, 186], [46, 214], [-78, 262], [104, 268], [4, 296]]);
+const VD_SHOT = Object.freeze({ near: 1.86, far: 1.1, in: Object.freeze([0.35, 1.8]), out: Object.freeze([4.4, 5.8]), heroAt: 0.75, tower: 140 }); // tower = 등대 밑동에서 지붕 처마까지
 const VD_SPARKS = Object.freeze(['#ffd257', '#ff8fb0', '#8ff0dc', '#fff3cf', '#c9b2ff']);
 const vdRand = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 43758.5453; return v - Math.floor(v); };
 
 function createVoyageDawn() {
+  const { home, berth } = VOYAGE;
   let startAt = -1;
-  let ship = null; // 내 배의 자리(state.player). 새벽에도 앞으로 나아가므로 작은 배는 그때그때 이 자리에서 잰다
-  const boats = [];
+  const tubs = [];
   const lead = {};
   const view = { x: 0, y: 0, zoom: 1 };
-  const people = [];
 
   return {
-    reset() { startAt = -1; boats.length = 0; },
-    warm() { yardWarmMine(0); },
+    reset() { startAt = -1; tubs.length = 0; },
     start(clock, state) {
       startAt = clock;
-      boats.length = 0;
-      ship = state.player;
-      const n = clamp(Math.ceil(state.voyage.saved / 90), 3, VD_BERTH.length);
+      tubs.length = 0;
+      const n = clamp(Math.ceil(state.stats.banked / 24), 6, VD_RING.length);
       for (let i = 0; i < n; i++) {
-        const [dx, dy] = VD_BERTH[i];
-        boats.push({ id: i, x: 0, y: 0, dx, dy, turn: 0, wait: 0.1 + i * 0.16, folk: i % 3 === 1 ? 4 : 3, row: 1 });
+        const [dx, dy] = VD_RING[i];
+        tubs.push({ id: i, x: 0, y: 0, dx, dy, wait: i * 0.09, variant: (i * 3 + 1) % (i % 4 === 2 ? 4 : 5), child: i % 4 === 2, named: null, facing: dx > 0 ? -1 : 1, tilt: 0 });
       }
     },
-    // 갑판에서 무기를 치켜들고 뛰는 주인공(배의 자리는 그대로다)
+    // 배 위에서 무기를 치켜들고 뛰는 주인공(배의 자리는 그대로다)
     hero(player, clock) {
       const t = clock - startAt;
       Object.assign(lead, player, { moving: false, inv: 0, guard: 0 });
-      lead.cheer = t > 0.5;
-      lead.hop = lead.cheer ? clamp((((clock) / 0.95) % 1) / 0.74, 0, 1) : undefined;
+      lead.cheer = t > 0.9;
+      lead.hop = lead.cheer ? clamp(((clock / 0.95) % 1) / 0.74, 0, 1) : undefined;
       return lead;
     },
-    // 볼 자리와 배율. band = 해돋이 띠의 높이(px): 돛대 끝이 그 아래에 들어와야 한다
-    shot(player, clock, h, base, calm, band) {
+    // 볼 자리와 배율. word = "클리어" 글자의 아래 끝(px): 불 켜진 등실이 그 아래에 보여야 한다
+    shot(player, clock, h, base, calm, word) {
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - VD_SHOT.in[0]) / (VD_SHOT.in[1] - VD_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - VD_SHOT.out[0]) / (VD_SHOT.out[1] - VD_SHOT.out[0]), 0, 1));
       const px = base * VOYAGE.zoom;
-      const close = Math.min(VD_SHOT.near, (h * 0.94 - band) / ((VD_SHOT.mast + 116) * px));
+      const foot = VD_SHOT.heroAt * h;
+      const close = Math.min(VD_SHOT.near, (foot - word) / ((berth.y + VD_SHOT.tower) * px));
       const zoom = calm ? 1 : lerp(lerp(1, close, near), VD_SHOT.far, far);
-      const foot = band + 10 + VD_SHOT.mast * px * zoom;
       view.zoom = zoom;
-      view.x = player.x;
-      view.y = lerp(player.y - 30, player.y - (foot - h * 0.5) / (px * zoom), near);
+      view.x = lerp(player.x, home.x + berth.x * 0.42 * (1 - far), near);
+      view.y = lerp(player.y - 30, home.y + berth.y - (foot - h * 0.5) / (px * zoom), near);
       return view;
     },
-    at: () => ship,
     collect(push, clock) {
       const t = clock - startAt;
-      for (const boat of boats) {
-        const k = easeOutCubic(clamp((t - boat.wait) / 1.9, 0, 1));
-        // 뒤와 옆에서 노를 저어 다가온다
-        boat.x = ship.x + boat.dx * (1.7 - 0.7 * k);
-        boat.y = ship.y + boat.dy + 330 * (1 - k);
-        boat.row = 1 - k;
-        boat.turn = -Math.sign(boat.dx) * (0.05 + 0.2 * (1 - k) * k * 4) * (Math.abs(boat.dx) > 20 ? 1 : 0);
-        push(boat.y, 11, boat);
+      for (const tub of tubs) {
+        const k = easeOutCubic(clamp((t - tub.wait) / 1.7, 0, 1));
+        tub.x = home.x + tub.dx * (1.9 - 0.9 * k);
+        tub.y = home.y + tub.dy * (1.5 - 0.5 * k) + Math.sin(clock * 1.9 + tub.id * 1.3) * 2;
+        tub.tilt = Math.sin(clock * 1.4 + tub.id) * 0.06;
+        push(tub.y, 11, tub);
       }
     },
-    drawBoat(ctx, sprites, boat, clock) {
-      const x = boat.x;
-      const y = boat.y + Math.sin(clock * 1.6 + boat.id * 1.7) * 1.6;
-      const roll = Math.sin(clock * 1.3 + boat.id) * 0.02;
-      ctx.fillStyle = 'rgba(10,44,84,0.16)'; // 물에 비친 그늘(두 번 겹쳐 그려진다)
-      ctx.beginPath(); ctx.ellipse(x, y + 6, 27, 52, 0, 0, TAU); ctx.fill();
-      voOars(ctx, 0, x, y, boat.turn, boat.row, clock + boat.id * 0.4);
-      const frame = yardMine(0, '', boat.turn);
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(frame.rest + roll);
-      ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-      ctx.restore();
-      people.length = 0;
-      const { seats } = VO_DECK[0];
-      for (let i = 0; i < boat.folk; i++) {
-        const [px, py] = vmPoint(boat.turn + roll, seats[i][0] * 1.25, seats[i][1], seats[i][2]);
-        people.push({ x: x + px, y: y + py, i });
-      }
-      people.sort((a, b) => a.y - b.y);
-      for (const who of people) {
-        const n = boat.id * 4 + who.i;
-        const hop = clamp((((clock + n * 0.31) / 0.95) % 1) / 0.74, 0, 1);
-        sprites.hop(ctx, 'villager', who.x, who.y, boat.row > 0.4 ? 0 : hop, 8, { time: clock + n * 0.29, variant: (n * 3 + 1) % 5, lit: true, flip: boat.dx > 0, moving: false, pose: 'cheer', air: true });
-      }
-    },
-    // 하늘의 불꽃(화면 좌표): 축포에 맞춰 터지고, 결과 화면이 뜰 때까지 이어진다
+    // 하늘의 불꽃(화면 좌표). 건너편 마을에서 쏘아 올린다. 결과 화면이 뜰 때까지 이어진다
     fireworks(ctx, w, band, clock) {
       const t = clock - startAt;
       ctx.save();
@@ -43546,18 +44124,23 @@ function dwNext(g, w, art) {
   });
   g.drawImage(cold, x - size / 2, level - 7 * s - size + 6 * s, size, size);
 }
-// 돌아갈 마을(v0.35 항해): 수평선의 작은 섬에 물 위의 집과 불이 켜진 등대가 보인다
+// 건너편 마을(v0.38): 거북이 등대를 내려놓을 섬. 집집이 불을 밝혔고, 등대가 설 돌단은 아직 비어 있다
 function dwHome(g, w, art) {
   const { s, level } = art;
-  const x = w * 0.17;
+  const x = w * 0.19;
   g.fillStyle = '#7e5478';
-  g.beginPath(); g.ellipse(x, level + 2, 62 * s, 12 * s, 0, Math.PI, TAU); g.fill();
+  g.beginPath(); g.ellipse(x, level + 2, 84 * s, 13 * s, 0, Math.PI, TAU); g.fill();
   g.fillStyle = '#b06f80';
-  g.beginPath(); g.ellipse(x - 4 * s, level + 2, 53 * s, 8.4 * s, 0, Math.PI, TAU); g.fill();
-  dwAt(g, x + 34 * s, level - 3 * s, 0.24 * s, c => saSeaPine(c, 1));
-  dwAt(g, x - 34 * s, level + 1 * s, 0.24 * s, c => prDrawStiltHouse(c, 1, 1));
-  dwAt(g, x - 10 * s, level + 2 * s, 0.27 * s, c => prDrawStiltHouse(c, 1, 1));
-  dwAt(g, x + 16 * s, level - 4 * s, 0.4 * s, prDrawTower);
+  g.beginPath(); g.ellipse(x - 5 * s, level + 2, 73 * s, 9.2 * s, 0, Math.PI, TAU); g.fill();
+  dwAt(g, x + 26 * s, level - 6 * s, 0.26 * s, c => saSeaPine(c, 1));
+  dwAt(g, x - 58 * s, level - 1 * s, 0.22 * s, c => saSeaPine(c, 0));
+  dwAt(g, x - 36 * s, level + 1 * s, 0.26 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x - 6 * s, level + 2 * s, 0.3 * s, c => prDrawStiltHouse(c, 1, 1));
+  // 등대를 내려놓을 자리: 비어 있는 돌단
+  for (const [y, half] of [[0, 15], [-3.4, 11.5]]) for (const [grow, color] of [[1.2, PEN_INK], [0, y ? '#e9c9a8' : '#c79a8c']]) {
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect(x + (56 - half) * s - grow, level + (y - 5) * s - grow, half * 2 * s + grow * 2, 3.8 * s + grow * 2, 1.4 * s); g.fill();
+  }
 }
 function dwWord(px) {
   return dwLayer(190, 76, px, g => {
@@ -43583,7 +44166,7 @@ function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
-  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다
+  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다(voyageDawn.js)
   const sea = createVoyageDawn();
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
@@ -43599,7 +44182,7 @@ function createDawnScene(roadAt) {
     if (shore) sea.start(clock, state);
     lh.x = state.lighthouse.x;
     lh.y = state.lighthouse.y;
-    if (shore) return; // 사람들은 작은 배에 타고 있다
+    if (shore) return; // 사람들은 함지박을 타고 있다
     const stats = state.stats || {};
     // 이름 있는 주민: 누리가 맨 앞, 나머지는 이번 밤에 맡긴 순서
     const named = ['nuri', ...new Set((stats.namedBanked || []).filter(id => id !== 'nuri'))];
@@ -43904,7 +44487,6 @@ function createDawnScene(roadAt) {
     // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). night = 밤 정의(teaser = 다음 마을이 있는가)
     prepare(w, h, ratio, night, bake) {
       dwPlace(night);
-      if (shore) sea.warm();
       if (art && art.key === dwKey(w, h)) return;
       const made = art = dwPlan(w, h, ratio);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
@@ -43927,7 +44509,7 @@ function createDawnScene(roadAt) {
     },
     // 카메라: 볼 자리와 배율. h = 화면 높이(CSS px), base = 평소 배율. calm(움직임 줄이기)이면 당기지 않고 자리만 옮긴다
     shot(player, clock, h, base, calm) {
-      if (shore) return sea.shot(player, clock, h, base, calm, dwBand(h));
+      if (shore) return sea.shot(player, clock, h, base, calm, dwWordAt(h) + 46);
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
@@ -43967,7 +44549,6 @@ function createDawnScene(roadAt) {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
-      if (shore) { sea.drawBoat(ctx, sprites, fig, clock); return; }
       const look = { time: clock + fig.id * 0.29, named: fig.named, variant: fig.variant, lit: true, flip: fig.tx < lh.x, alpha: fig.alpha };
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
@@ -43992,7 +44573,7 @@ function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 붉은 돛 둘레의 고른 빛살은 욱일기로 보인다. 축포가 그 자리를 맡는다
+      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 돛의 태극 둘레로 고르게 퍼지는 빛살은 욱일기로 보인다. 불꽃놀이가 그 자리를 맡는다
       // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
@@ -44018,8 +44599,7 @@ function createDawnScene(roadAt) {
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;
         const r = 40 + Math.random() * 160;
-        const from = shore ? sea.at() : lh;
-        particles.spawn({ kind: 'glow', x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
+        particles.spawn({ kind: 'glow', x: lh.x + Math.cos(a) * r, y: lh.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
       }
       if (camera) camera.trauma = Math.min(camera.trauma, 0.2);
     },
@@ -45931,44 +46511,6 @@ function chAurora(g, points, high, t, color, alpha = 1) {
     px = p.x;
     py = p.y;
   }
-  g.globalAlpha = was;
-}
-// v0.36 바다의 오로라: 뱃머리에서 배들을 꿰며 흐르는 빛의 띠. 배는 거의 위에서 오므로 길이 세로로 서는데, 세로 길에서는 위의 장막(chAurora)이 실처럼 가늘어진다
-const chEdge = [];
-function chRibbon(g, points, wide, t, color, alpha = 1) {
-  const n = points.length;
-  if (alpha <= 0.02 || n < 4) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  for (const [share, tone, q, phase] of [[1, P[2], 0.34, 0], [0.62, P[2], 0.6, 1.4], [0.3, P[3], 0.85, 2.6]]) {
-    chEdge.length = 0;
-    let run = 0;
-    for (let i = 0; i < n; i++) {
-      const a = points[Math.max(0, i - 1)];
-      const b = points[Math.min(n - 1, i + 1)];
-      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      run += i ? Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) : 0;
-      const half = wide * share * (0.78 + 0.22 * Math.sin(run * 0.05 - t * 7 + phase)) * Math.min(1, i / 5 + 0.15) * Math.min(1, (n - 1 - i) / 4 + 0.2);
-      chEdge.push(points[i].x - ((b.y - a.y) / d) * half, points[i].y + ((b.x - a.x) / d) * half, points[i].x + ((b.y - a.y) / d) * half, points[i].y - ((b.x - a.x) / d) * half);
-    }
-    g.globalAlpha = was * alpha * q;
-    g.fillStyle = tone;
-    g.beginPath();
-    g.moveTo(chEdge[0], chEdge[1]);
-    for (let i = 1; i < n; i++) g.lineTo(chEdge[i * 4], chEdge[i * 4 + 1]);
-    for (let i = n - 1; i >= 0; i--) g.lineTo(chEdge[i * 4 + 2], chEdge[i * 4 + 3]);
-    g.closePath();
-    g.fill();
-  }
-  g.globalAlpha = was * alpha;
-  g.strokeStyle = '#ffffff';
-  g.lineWidth = Math.max(2, wide * 0.17);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.beginPath();
-  g.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < n; i++) g.lineTo(points[i].x, points[i].y);
-  g.stroke();
   g.globalAlpha = was;
 }
 // 장막을 따라 달리는 빛: 세로로 선 빛기둥
@@ -50309,7 +50851,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const r = Math.hypot(orbs[0].x - cx, orbs[0].y - cy);
     if (r < 4) return;
     const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
-    const sc = RX_ORB_SCALE[level - 1] * (state.voyage ? 1.6 : 1); // 바다에서는 멀리 돌고 그만큼 크다(kit.js TOOL_SEA)
+    const sc = RX_ORB_SCALE[level - 1];
     // v0.36 위성: 띠를 두른 작은 별이 자국을 끌며 돈다(단계가 오르면 크고 길다)
     const look = forgeLook(forgeStar(state, 'orbit'));
     const P = vxPalette(VX_FORGED[look]);
@@ -53317,7 +53859,6 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
         used++;
         lighting.add(pts[i].x, pts[i].y - 2, 46, 0.45 + 0.4 * (i / n));
       }
-      if (th.sea) for (let i = 4; i < th.sea.points.length; i += 7) lighting.add(th.sea.points[i].x, th.sea.points[i].y - 2, 50, 0.7);
       if (nearK > 0.02 && th.nearX != null) lighting.add(th.nearX, th.nearY - 2, 70, 0.6 * nearK, '#ffd45a', 0.26 * nearK);
     }
     const color = vxPalette(fieldColor(state))[2];
@@ -53374,15 +53915,6 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
     if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state));
     ctx.restore();
   }
-  // v0.36 바다: 뱃머리에서 배로 뻗은 실(core/seaArms.js). 배 위로 걸리므로 조명 위에서 한 번에 그린다
-  function drawSea(state) {
-    const { sea } = state.thread;
-    if (!sea || sea.points.length < 3 || !silkShown(state)) return;
-    chThread(ctx, sea.points, silkWidth(state) * 0.92, clock, silkTint(state), 0.95);
-    const tip = sea.points[sea.points.length - 1];
-    lyStar(ctx, tip.x, tip.y, 10 + 3 * Math.sin(clock * 16), 0, clock * 1.4, 0.01);
-  }
-
   // ── 조명 위 ──
   function drawWorld(state) {
     const th = state.thread;
@@ -53392,7 +53924,6 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state), 0.55, true);
-    drawSea(state);
     // 닫힘 예고: 닫을 수 있는 점이 가까우면 나와 그 점 사이가 이어지고 이음매가 반짝인다
     if (nearK > 0.03 && th.nearX != null) {
       const { nearX: nx, nearY: ny } = th;
@@ -66452,11 +66983,6 @@ function createTraitFx({ ctx, camera, particles, strikes }) {
         if (!near(x, y, 40)) return true;
         push({ kind: 'crash', dur: 0.2, x, y: y - 10, r: 24 });
         return true;
-      case 'elGust': // v0.35 바람을 머금은 배가 부서졌다: 돌풍이 사방으로 터진다
-        if (!near(x, y, r + 30)) return true;
-        push({ kind: 'gust', dur: 0.62, x, y: y - 6, r, color: taColor('gust') });
-        punchCamera(camera, 0, -1, 1.6);
-        return true;
       case 'elCloud':
         return true;
       default:
@@ -66494,10 +67020,6 @@ function createTraitFx({ ctx, camera, particles, strikes }) {
     let burning = 0;
     for (const enemy of state.enemies) {
       if (enemy.dead || n >= TX_BODY) continue;
-      if (enemy.cracked && enemy.seaEl) { // v0.35 바다: 금이 간 배는 부서질 때까지 속성을 머금고 있다(부수면 터진다)
-        if (near(enemy.x, enemy.y, 60)) { n++; drawCharged(enemy, t); }
-        continue;
-      }
       const frozen = enemy.frozenUntil > t;
       const fused = enemy.fuseEnd > t;
       const fire = enemy.burnUntil > t;
@@ -66526,25 +67048,6 @@ function createTraitFx({ ctx, camera, particles, strikes }) {
       }
       else if (zap) afArcPut(ctx, x, y, r, clock, enemy.id, clamp((enemy.zapUntil - t) / 0.12, 0, 1));
       else if (sick) afSickPut(ctx, x, y, r, clock, enemy.id, 0.95);
-    }
-  }
-  // 금이 간 배가 머금은 속성: 금빛은 그대로 두고(들이받으라는 뜻) 그 위에 얼음 · 불 · 벼락 · 독 · 바람 · 불씨가 얹힌다
-  function drawCharged(enemy, t) {
-    const r = clamp(enemy.radius, 22, 46);
-    const { x } = enemy;
-    const y = enemy.y - r * 0.55;
-    const on = clamp((t - enemy.crackedAt) / 0.18, 0, 1);
-    switch (enemy.seaEl) {
-      case 'frost': afIcePut(ctx, x, y, r, 1.3 - 0.3 * on, enemy.id, 0.8); break;
-      case 'flame': afFlamePut(ctx, x, y, r * 0.95, clock, enemy.id, 0.95 * on); break;
-      case 'thunder': afArcPut(ctx, x, y, r, clock, enemy.id, on); break;
-      case 'venom': afSickPut(ctx, x, y, r, clock, enemy.id, 0.95 * on); break;
-      case 'blast': afFusePut(ctx, x, y, r, 0.35 + 0.15 * Math.sin(clock * 5 + enemy.id), clock, on); break;
-      default: // 바람: 배 둘레를 감아 도는 세 줄기
-        for (let i = 0; i < 3; i++) {
-          const a = clock * 4.6 + enemy.id + (i * TAU) / 3;
-          afWindPut(ctx, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, r * 0.42, -Math.sin(a) * 420, Math.cos(a) * 250, 0.8 * on);
-        }
     }
   }
   const tossUp = (enemy, t) => {
@@ -68212,8 +68715,7 @@ function createCharFx({ ctx, camera, particles, strikes }) {
     if (tools.kite && bare(state, 'kite')) for (const kite of tools.kite.list) lit(kite.x, kite.y, 66, 0.8, 'light', 0.08);
     if (tools.needle && bare(state, 'needle')) for (const seam of tools.needle.seams) for (const k of [0.25, 0.75]) lit(lerp(seam.x0, seam.x1, k), lerp(seam.y0, seam.y1, k), 60, 0.4, 'light', 0.04);
     if (veilK > 0.05 && state.thread) {
-      const { points, sea } = state.thread;
-      if (sea) for (let i = 3; i < sea.points.length; i += 8) lit(sea.points[i].x, sea.points[i].y - 24, 74, 0.8 * veilK, colorOf(state, 'silk'), 0.12);
+      const { points } = state.thread;
       for (let i = 0; i < points.length; i += 14) lit(points[i].x, points[i].y - 24, 66, 0.7 * veilK, colorOf(state, 'silk'), 0.1);
     }
     if (!builds) return;
@@ -68365,12 +68867,7 @@ function createCharFx({ ctx, camera, particles, strikes }) {
     // 오로라: 실 위에 선 장막과 그 위를 달리는 빛
     if (veilK > 0.03 && state.thread && fusedEl(state, 'silk')) {
       const color = colorOf(state, 'silk');
-      const { points, sea } = state.thread;
-      chAurora(ctx, points, 116 * (0.4 + 0.6 * veilK) * (sea ? 0.62 : 1), clock, color, (sea ? 0.6 : 0.95) * veilK);
-      if (sea) { // 바다: 뱃머리에서 배들을 꿰며 뻗은 빛의 띠가 주인공이다
-        chRibbon(ctx, sea.points, 24 * veilK, clock, color, 0.95 * veilK);
-        chAurora(ctx, sea.points, 104 * (0.4 + 0.6 * veilK), clock, color, 0.6 * veilK);
-      }
+      chAurora(ctx, state.thread.points, 116 * (0.4 + 0.6 * veilK), clock, color, 0.95 * veilK);
       const { flare } = tools.silk || {};
       if (flare && near(flare.x, flare.y, 90)) chFlare(ctx, flare.x, flare.y, 56, 136, color);
     }
@@ -69239,7 +69736,6 @@ const SF_LEAVES = 40;
 const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
 const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
-const SF_SEA_SIGHT = Object.freeze([178, 204, 236, 276]); // v0.35 바다에서는 배가 클수록 등불이 멀리 비춘다(나룻배 → 거북선)
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
 const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
 
@@ -69490,7 +69986,7 @@ function createStepFx({ ctx, camera, particles }) {
   // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
   // 깜깜한 밤에 주인공 둘레로 보이는 반지름(다른 단계는 0 = 보통)
-  const sight = state => (stepInfo(state).id !== 'dim' ? 0 : state.voyage ? SF_SEA_SIGHT[state.voyage.stage] : lerp(SF_SIGHT[1], SF_SIGHT[0], glow));
+  const sight = state => (stepInfo(state).id !== 'dim' ? 0 : lerp(SF_SIGHT[1], SF_SIGHT[0], glow));
 
   // 바람 부는 밤에 나무가 휘는 정도(위로 갈수록 이만큼 옆으로 밀린다). 돌풍이 불면 부는 쪽으로 크게 눕고, 쉬는 동안에도 흔들린다
   let leaning = false;
@@ -70815,7 +71311,7 @@ function createBossStage({ ctx, camera, particles }) {
 
   // ── 처치 ──
   // n = 이제까지 되찾은 불씨 수(이번 것 포함). quick = 떨림 없이 바로 터진다(봇 · 빨리 감기)
-  // sea = v0.35 들이받아 부순 바다의 보스: 떨림 없이 그 자리에서 터지고(폭발과 가라앉는 몸은 voyageBossFx.js), 판은 잠깐만 멈춘다
+  // sea = 바다의 보스: 떨림 없이 그 자리에서 터지고(폭발과 가라앉는 몸은 voyageBossFx.js), 판은 잠깐만 멈춘다
   function startDeath(kind, e, n, sea = false) {
     if (!BA_R[kind]) return;
     if (sea) {
@@ -71267,8 +71763,9 @@ function createRenderer(canvas) {
   // 갯마을은 처음 고를 때 만든다. 칠한 땅은 한 마을치만 들고 있는다(한 장이 30MB라 폰에서 둘을 함께 들면 무겁다)
   function sceneOf(night) {
     if (night === 'shore' && !scenes.shore) {
-      const world = buildVoyageWorld(); // v0.35 갯마을은 바다를 나아가는 밤이다
-      scenes.shore = { id: 'shore', world, ambience: createAmbience(world, { mote: '#bfe4f2', fly: '#8ff0ff' }), fx: createVoyageFx({ ctx, camera, particles, sprites, stage }) };
+      const fx = createVoyageFx({ ctx, camera, particles, sprites, stage });
+      const world = buildVoyageWorld(fx.warm); // v0.38 갯마을은 거북이 등대를 업고 바다를 건너는 밤이다
+      scenes.shore = { id: 'shore', world, ambience: createAmbience(world, { mote: '#bfe4f2', fly: '#8ff0ff' }), fx };
     }
     return scenes[night] || scenes.orchard;
   }
@@ -71560,14 +72057,13 @@ function createRenderer(canvas) {
       for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white });
     }
   }
-  // 바다에서 떼로 나오는 것은 날치와 해적선에 탄 돌게뿐이다. 배와 큰 물고기는 voyageBake.js가 따로 굽는다
+  // 바다에서 떼로 나오는 것은 날치뿐이다. 나머지 적과 거북 · 배는 voyageBake.js가 따로 굽는다
   function warmFish() {
     for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white });
-    for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.crab; f++) sprites.prewarm('crab', f, { flip, air: true });
   }
-  // 바다의 사람은 널에 매달리거나 갑판에 앉는다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
+  // 바다의 사람은 함지박을 타고 있다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
   function warmCrew() {
-    for (const pose of ['cheer', 'crouch', 'idle']) {
+    for (const pose of ['cheer', 'idle']) {
       for (const [kind, looks] of [['villager', 5], ['kid', 4]]) {
         for (let variant = 0; variant < looks; variant++) for (const flip of [false, true]) for (let f = 0; f < 8; f++) sprites.prewarm(kind, f, { variant, flip, pose, moving: false, lit: true, air: true });
       }
@@ -72061,7 +72557,7 @@ function createRenderer(canvas) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
       pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
-    if (!state || !state.voyage) pushDraw(towerY + 2, 2, null);
+    pushDraw(towerY + 2, 2, null);
     if (!state) return;
     for (const stone of state.stones) pushDraw(stone.y, 3, stone);
     for (const villager of state.lost) {
@@ -72167,6 +72663,7 @@ function createRenderer(canvas) {
         if (night) {
           golden.drawTowerExtras(state);
           bestiary.drawTowerExtras(state); // v0.19 갉힌 자국·위험할 때 어두워지는 등실
+          if (state.voyage) scene.fx.drawLamp(state); // v0.38 거북이 단 큰 유리 · 뒷거울
         }
         break;
       }
@@ -72181,6 +72678,10 @@ function createRenderer(canvas) {
         }
         if (ref.seal) {
           seals.drawGround(ref, state);
+          break;
+        }
+        if (state.voyage) { // v0.38 바다의 사람은 함지박을 타고 떠 있다
+          scene.fx.drawFolk(ref, state, false);
           break;
         }
         if (ref.kid) {
@@ -72234,6 +72735,10 @@ function createRenderer(canvas) {
           seals.drawLine(ref, state); // v0.21 줄에 선 봉인 상자
           break;
         }
+        if (state.voyage) {
+          scene.fx.drawFolk(ref, state, true);
+          break;
+        }
         // 줄에 선 사람: 실제로 나아가는 동안만 뛴다(피오가 뛰어도 제자리인 사람은 서 있다)
         const turn = folkTurn(ref, ref.kid);
         const walks = gaitSpeed(ref, clock).v > 14;
@@ -72255,7 +72760,7 @@ function createRenderer(canvas) {
       }
       case 7: {
         const down = state.phase === 'fallen' || state.result === 'fallen';
-        if (state && state.voyage && scene.fx) { // v0.35 내 배와 갑판 위의 주인공
+        if (state && state.voyage && scene.fx) { // v0.35 내 배와 그 위의 주인공
           scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py));
           break;
         }
@@ -72282,7 +72787,8 @@ function createRenderer(canvas) {
         drawBoss(ref, state);
         break;
       case 11:
-        dawnScene.drawItem(ctx, sprites, ref, clock);
+        if (state.voyage) scene.fx.drawTub(ref); // v0.38 바다에서는 함지박을 타고 모인다
+        else dawnScene.drawItem(ctx, sprites, ref, clock);
         break;
       case 12:
         festival.drawItem(sprites, item);
@@ -72303,7 +72809,7 @@ function createRenderer(canvas) {
         seaBoss.drawItem(ref, state);
         break;
       case 20:
-        scene.fx.drawItem(item, state); // 바다의 것(건질 사람 · 바위 · 떠 있는 전리품)
+        scene.fx.drawItem(item, state); // 바다의 것(거북 머리 · 바위 · 뒤집힌 배 · 떠다니는 것 · 갈림길 팻말)
         break;
       case 17:
         legend.drawItem(item, state);
@@ -72384,7 +72890,7 @@ function createRenderer(canvas) {
       seaBoss.drawBoss(enemy, lastStateT, state.player);
       return;
     }
-    if (scene.fx && scene.fx.drawEnemy(enemy, lastStateT)) return; // v0.35 바다의 적(배 · 상어 · 복어 · 포대)
+    if (scene.fx && scene.fx.drawEnemy(enemy)) return; // v0.38 바다의 적(seaMobFx.js)
     if (enemy.look === 'fish' && scene.fx) { // 날치: 위에서 본 몸을 가는 쪽으로 돌려 그린다
       scene.fx.drawFish(enemy, lastStateT, 1);
       return;
@@ -72699,6 +73205,8 @@ function createRenderer(canvas) {
     bestiary.drawBeacon(state); // v0.19 새벽 등대 불빛 고리(체력)·갉힌 자리
   }
 
+  // 등대 불빛의 세기: 체력이 위험하면 깜빡이고, 깜깜한 밤에는 체력만큼 어두워진다
+  const lampLevel = state => bestiary.beamLevel(state) * stepFx.beaconK(state);
   function addLights(state) {
     // v0.27 보스 등장 동안은 둘레 불빛을 죽여 어둠 속에 보스만 남긴다(보스 빛은 아래 stage.addLights가 원래 세기로)
     lighting.dim(stage.introOn() ? 1 - 0.78 * stage.view().dark : 1);
@@ -72716,14 +73224,12 @@ function createRenderer(canvas) {
       const pulse = 0.75 + Math.sin(clock * 3 + villager.id) * 0.25;
       lighting.add(villager.x, villager.y - 12, villager.status === 'dropped' ? 66 : 56, 0.75 * pulse, '#ffd890', 0.22 * pulse);
     }
-    if (!state.voyage) {
-      const lh = state.lighthouse;
-      const beacon = (0.55 + 0.45 * bestiary.beamLevel(state)) * stepFx.beaconK(state); // v0.19 불빛이 위험하면 등대 빛도 깜빡이며 줄어든다
-      // 금빛 귀환 중에는 등대 섬광 빛을 금빛으로 낮춰 칠한다(금 기둥이 주인공, 화면이 하얗게 날지 않게).
-      if (golden.goldActive()) lighting.add(lh.x, lh.y - 60, 250 + lh.flash * 140, 1 - fallenK * 0.4, '#ffc94a', 0.18 + lh.flash * 0.12);
-      else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.16) * beacon);
-      lighting.add(lh.x, lh.y - 116, 90 * beacon, beacon, '#fff0c0', 0.4 * beacon);
-    }
+    const lh = state.lighthouse;
+    const beacon = (0.55 + 0.45 * bestiary.beamLevel(state)) * stepFx.beaconK(state); // v0.19 불빛이 위험하면 등대 빛도 깜빡이며 줄어든다
+    // 금빛 귀환 중에는 등대 섬광 빛을 금빛으로 낮춰 칠한다(금 기둥이 주인공, 화면이 하얗게 날지 않게).
+    if (golden.goldActive()) lighting.add(lh.x, lh.y - 60, 250 + lh.flash * 140, 1 - fallenK * 0.4, '#ffc94a', 0.18 + lh.flash * 0.12);
+    else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.16) * beacon);
+    lighting.add(lh.x, lh.y - 116, 90 * beacon, beacon, '#fff0c0', 0.4 * beacon);
     for (const shot of state.shots) if (shot.from === 'cannon') lighting.add(shot.x, shot.y, 50, 0.5);
     for (const burst of bursts) {
       const k = burst.t / burst.dur;
@@ -72762,7 +73268,7 @@ function createRenderer(canvas) {
     stage.addLights(lighting, state); // v0.27 등장·처치·되찾은 불씨 빛
     // 재덩이 불씨 빛(진흙 덩이도 갈라진 틈의 불씨는 같다)
     for (const enemy of state.enemies) if (enemy.kind === 'lump') lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16);
-    if (scene.fx) scene.fx.addLights(lighting, state);
+    if (scene.fx) scene.fx.addLights(lighting, state, lampLevel(state));
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
     if (!state.arena) for (const house of scene.world.houses) {
       const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
@@ -72862,7 +73368,7 @@ function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 들이받을 곳의 금빛
+    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 때릴 데의 금빛
     const boss = state.boss;
     if (boss && boss.state !== 'dead') {
       ctx.globalCompositeOperation = 'source-over';
@@ -73009,8 +73515,9 @@ function createRenderer(canvas) {
   const caravanCovers = [];
   let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
   function drawCaravanTop(state) {
-    if (state.voyage) { // v0.35 바다에서는 배가 아니라 갑판의 주인공만 다시 그린다(앞에 선 배의 돛을 덮지 않게)
+    if (state.voyage) { // v0.35 바다에서는 배가 아니라 그 위의 주인공만 다시 그린다. 등대 뒤에 있을 때는 건너뛴다
       const at = scene.fx.heroAt();
+      if (towerY > at.y && towerY - at.y < 132 && Math.abs(towerX - at.x) < 26) return;
       drawDeckHero(state.player, state, at.x, at.y);
       return;
     }
@@ -73376,7 +73883,7 @@ function createRenderer(canvas) {
     const margin = 28;
     const top = 70;
     const lh = state.lighthouse;
-    const sea = Boolean(state.voyage); // v0.35 항해하는 밤에는 돌아갈 등대가 없고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
+    const sea = Boolean(state.voyage); // v0.38 바다에서는 등대가 언제나 화면 안에 있고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
     // v0.12: 등대가 충전됐고 맡기기 인원이 금빛 문턱(n) 이상이면 금빛으로 맥동한다(v0.11의 5명 기준 대체).
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
@@ -73437,7 +73944,7 @@ function createRenderer(canvas) {
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
   // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
   // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
-  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 128] }); // [중심 높이, 밝은 반지름](세계 단위)
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 86] }); // [중심 높이, 밝은 반지름](세계 단위)
   let darkTower = null;
   // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
   function drawDarkTower(k) {
@@ -73588,7 +74095,7 @@ function createRenderer(canvas) {
       if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
       festival.update(dt, state);
-      if (state.voyage) { // v0.35 바다가 창과 함께 흐른다
+      if (state.voyage) { // v0.35 바다가 거북이 나아가는 만큼 흐른다
         scene.world.sail(state, dt, dawnK > 0);
         scene.fx.tone = scene.world.tone;
       }
@@ -73608,7 +74115,7 @@ function createRenderer(canvas) {
       } else if (fallenAt >= 0 && state.lighthouse.hp <= 0) {
         updateCamera(camera, towerX, towerY - 60, dt); // 등대가 꺼져서 졌으면 등대를 보여 준다
       } else if (state.voyage) {
-        updateCamera(camera, state.voyage.cam.x, state.voyage.cam.y, dt, 40); // 창이 북쪽으로 흐른다(코어가 이미 부드럽게 옮긴다)
+        updateCamera(camera, state.voyage.cam.x, state.voyage.cam.y, dt, 40); // 창은 등대와 내 배 사이를 본다(코어가 이미 부드럽게 옮긴다)
       } else {
         // v0.30 오너 테스트 #9 "보스가 나와도 화면중심은 캐릭터가 되어야": 보스 · 금빛 귀환 · 맵 끝 어디서도 가운데는 주인공이다.
         // 전에는 보스와 등대 쪽으로 25~60% 당기고 맵 끝에서 멈췄다. 화면 밖 보스는 가장자리 배지가 가리킨다
@@ -73633,7 +74140,7 @@ function createRenderer(canvas) {
     scene.world.drawGround(ctx, camera);
     lap('ground');
     if (night && scene.fx) {
-      scene.fx.drawUnder(state, dawnScene.active()); // 그 마을의 땅 위(인물 아래)
+      scene.fx.drawUnder(state, dawnScene.active(), lampLevel(state)); // 그 마을의 땅 위(인물 아래)
       lap('water');
     }
     particles.draw(ctx, 'under');
@@ -73644,7 +74151,6 @@ function createRenderer(canvas) {
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
       moveFx.drawUnder(state); // v0.33 갈라지며 퍼지는 땅
-      if (seaBoss) seaBoss.drawUnder(state); // v0.33 휘도는 다리 · 이무기의 긴 몸
       v21Ms += performance.now() - t21;
       lap('expUnder');
     }
@@ -73711,14 +74217,14 @@ function createRenderer(canvas) {
 
     // 조명 위 레이어
     applyCameraTransform(ctx, camera, pixelRatio);
-    const voyaging = Boolean(night && state.voyage); // v0.35 항해하는 밤에는 등대가 없다
+    const voyaging = Boolean(night && state.voyage); // v0.38 바다의 등대 불빛은 scene.fx가 그린다(내 배 쪽을 비춘다)
     if (dawnK < 0.6 && !voyaging) drawBeam(night ? state : null);
     // 바쁠 때 배경 반딧불·떠오르는 불티를 줄인다(적이 묻히지 않게).
     scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6), stepLook(stepNow).air);
-    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
+    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1), lampLevel(state));
     lap('beam');
     if (fight) {
-      if (!voyaging && !state.arena) drawLighthouseRing(state);
+      if (!state.arena) drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -73749,7 +74255,7 @@ function createRenderer(canvas) {
       sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
       v22Ms += performance.now() - t21;
       lap('expWorld');
-      drawLineThread(state);
+      if (!voyaging) drawLineThread(state); // 바다에서는 함지박을 이은 밧줄이 보인다
       drawShots(state);
       roster.drawShots(state);
       arsenal.drawShots(state);
@@ -73758,7 +74264,7 @@ function createRenderer(canvas) {
       beasts.drawShots(state); // v0.21 거미줄 덩이
       v21Ms += performance.now() - t21;
       bestiary.drawShots(state); // 적 탄(가시)은 우리 탄 위
-      if (voyaging) scene.fx.drawShots(state); // v0.35 함포알 · 적의 포탄
+      if (voyaging) scene.fx.drawShots(state); // v0.35 거북의 포탄 · 적의 탄
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
@@ -73802,6 +74308,7 @@ function createRenderer(canvas) {
       drawSnapsAndHugs(dt);
       if (seaBoss) seaBoss.drawInk(); // v0.33 화면에 튄 먹물(예고는 그 위에 보인다)
       drawTelegraphs(state);
+      if (voyaging) scene.fx.drawTele(state, Math.floor(clock * 16) % 2 === 0); // v0.38 상어의 길 · 복어와 해파리의 고리 · 떼가 몰려오는 쪽
       t21 = performance.now();
       beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)
       moveFx.drawTele(state, Math.floor(clock * 16) % 2 === 0);
@@ -73816,7 +74323,6 @@ function createRenderer(canvas) {
       bestiary.drawTop(state);
       arsenal.drawTop(state);
       pickupFx.drawTop(state);
-      if (voyaging) scene.fx.drawTop(state); // v0.35 이어 부순 수
       t21 = performance.now();
       beasts.drawTop(state); // v0.21 새 적 눈·큰 멧돼지 왕관
       evoFx.drawTop(state, () => drawItem({ type: 7, ref: state.player, a: 0 }, state, true)); // 진화하는 순간: 주인공은 어둠 위로
@@ -73838,7 +74344,7 @@ function createRenderer(canvas) {
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
     if (night && state.phase !== 'ended') {
-      const ships = voyaging ? scene.fx.pump(PREWARM_MS) : 0; // v0.35 배의 방향 그림이 먼저다: 곧 화면에 들어온다
+      const ships = voyaging ? scene.fx.pump(PREWARM_MS) : 0; // v0.35 배와 거북 그림이 먼저다: 곧 화면에 들어온다
       if (ships === 0 && sprites.pump(PREWARM_MS) === 0 && !vxWarmup()) kills.warmup();
     }
     else if (night) sprites.pump(PREWARM_MS);
@@ -74000,33 +74506,25 @@ function createQuality(limit, Q = QUALITY) {
 }
 
 // ── src/audio/voyageCues.js ──
-// v0.35 항해의 소리: 내 배와 해적선이 부딪고 쏘고 가라앉는 소리를 audio.js의 합성 재료(tone · hiss · thump …)로 만든다.
-// 듣는 차례가 곧 놀이의 차례다: 금이 간다(맑은 종 둘) → 내닫는다(차오르는 바람) → 부순다(나무가 쪼개지는 '콰작'과 낮은 쿵) → 일제 포격(쿠구구궁).
-// 이어 부술수록 부서지는 소리 위의 음이 5음 음계를 한 칸씩 오른다. 내 포는 묵직하고 짧게, 해적의 포는 마르고 멀게 들리게 갈랐다.
+// v0.38 갯마을의 소리: 등대를 업은 돌거북, 등대에 달려드는 바다의 것들, 등대를 붙드는 보스. audio.js의 합성 재료(tone · hiss · thump …)로 만든다.
+// 귀로 먼저 알아야 하는 것은 둘이다: 등대가 맞고 있나(돌을 두드리는 '똑똑'부터 보스가 무는 '쾅'까지, 셀수록 낮고 크다)와
+// 무엇이 달려드나(빨간 예고마다 다른 차오르는 소리). 사람을 등대에 올리는 소리와 등대가 터지는 소리는 과수원과 같은 것을 쓴다(cues.js SOUND).
 // kit은 audio.js createAudio가 넘기는 재료 묶음이다. 이 파일은 audio.js를 읽지 않는다(서로 읽으면 묶음이 꼬인다).
 
 // 사건 → 소리 이름. 여기 없는 사건(voyFlame { on: false } 등 그림만 있는 것)은 소리가 없다
-const VOYAGE_CUES = Object.freeze({
-  voyBoard: 'voyBoard', voyGrow: 'voyGrow', voyBoom: 'voyBoom', voyCrack: 'voyCrack', voyLunge: 'voyLunge', voySmash: 'voySmash',
-  voyBump: 'voyBump', voyCrush: 'voyCrush', voyGuns: 'voyGuns', voyShell: 'voyShell', voySplash: 'voySplash', voyRock: 'voyRock',
-  voySunk: 'voySunk', voyAim: 'voyAim', voyFire: 'voyFire', voyDash: 'voyDash', voyGhost: 'voyGhost', voyLeg: 'voyLeg',
-  voyFork: 'voyFork', voyTurn: 'voyTurn', voyDive: 'voyDive', voySurge: 'voySurge', voyBossPart: 'voyBossPart', voyBossRam: 'voyBossRam',
-  voyBossBreak: 'voyBossBreak', voyBossSmash: 'voyBossSmash', voyPart: 'voyPart', voyCannon: 'voyCannon', voyRocket: 'voyRocket',
-  voyRocketHit: 'voyRocketHit', voyThorn: 'voyThorn', voyFlame: 'voyFlame', voyHook: 'voyHook', voyHooked: 'voyHooked', voyDrum: 'voyDrum',
-  voyBombs: 'voyBombs', voyBombHit: 'voyBombHit', voyBlock: 'voyBlock', voyShotDown: 'voyShotDown', elGust: 'voyGust', voyWhirlIn: 'voyWhirlIn', voySpat: 'voySpat',
-});
+const VA_SAME = ['beamCatch', 'voyDry', 'voyLatch', 'voyKnock', 'voyCling', 'voySharkAim', 'voyFlinch', 'voySharkDash', 'voySharkBite', 'voyPuff', 'voyBurst', 'voyZap', 'voySpit', 'voyInk', 'voySwallow',
+  'voyFreed', 'voyRise', 'voyChomp', 'voyPop', 'voySchool', 'voySiege', 'voyLure', 'turtleGrow', 'voyPart', 'voyLeg', 'voyFront', 'voyFork', 'voyTurn', 'voyWhirl', 'voyCrumble', 'voySurge', 'voyDive', 'voyFire',
+  'voyCannon', 'voyShellHit', 'voyRocket', 'voyRocketHit', 'voyThorn', 'voyFlame', 'voyDrum', 'voyBombs', 'voyBombHit',
+  'voyGripAim', 'voyWrapAim', 'voyLungeAim', 'voyLunge', 'voyBossBite', 'voyBossPart', 'voyBossCut', 'voyBossDown'];
+const VOYAGE_CUES = Object.freeze(Object.fromEntries(VA_SAME.map(name => [name, name])));
 
-// 이어 부수기의 음: 도 레 미 솔 라 …(반음). 끝까지 오르면 맨 위에 머문다
-const VA_CHAIN = Object.freeze([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]);
-const voyageChainSemi = chain => VA_CHAIN[Math.max(0, Math.min(VA_CHAIN.length - 1, Math.round(Number(chain) || 1) - 1))];
-
-// HUD → 음악의 긴장도(0~4). 갈림길과 숨 돌릴 때는 고요, 바다가 깊어질수록 한 단계씩, 해적 기함이 있거나 하트가 얼마 안 남으면 3
+// HUD → 음악의 긴장도(0~4). 갈림길과 숨 돌릴 때는 고요, 바다가 깊어질수록 한 단계씩, 우두머리가 있거나 등대나 하트가 얼마 안 남으면 3
 function voyageMood(hud) {
   const { voyage } = hud;
   if (voyage.phase === 'fork' || voyage.phase === 'calm') return hud.t < 6 ? 1 : 0;
   if (hud.midboss && hud.midboss.hp > 0) return 4;
   const act = hud.act && Number.isFinite(hud.act.n) ? hud.act.n : 1;
-  if ((hud.elites && hud.elites.length) || (Number.isFinite(hud.hearts) && hud.hearts <= 2)) return 3;
+  if ((hud.elites && hud.elites.length) || hud.beacon?.low || (Number.isFinite(hud.hearts) && hud.hearts <= 2)) return 3;
   return act >= 2 ? 2 : 1;
 }
 
@@ -74057,12 +74555,6 @@ function voyageSounds(kit) {
       if (i % 2 === 0) hiss({ dur: 0.03, vol: vol * 0.5, type: 'bandpass', freq: 1500 + Math.random() * 1600, q: 2, attack: 0.001, delay: at, pan, pri: Math.max(0, pri - 1) });
     }
   };
-  // 포 한 문: 배 안에서 듣는 포라 낮은 '퉁'이 앞서고 연기 '푸'가 짧게 따른다
-  const gun = (delay, vol, pitch, pan, pri, full = true) => {
-    tone({ freq: vary(150 * pitch, 0.05), to: 50 * pitch, type: 'sine', dur: 0.3, vol, attack: 0.002, delay, pan, pri });
-    if (full) growl(delay, 230 * pitch, 66 * pitch, 0.3, vol * 0.6, 1700 * pitch, pan, pri);
-    hiss({ dur: 0.28, vol: vol * 0.95, type: 'bandpass', freq: 1900 * pitch, to: 420, q: 0.5, attack: 0.001, delay, pan, pri });
-  };
   // 화약이 터진다. k가 클수록 크고 낮다
   const blast = (delay, k, pan, pri = 3) => {
     tone({ freq: 118 - 22 * k, to: 27, type: 'sine', dur: 0.34 + 0.3 * k, vol: 0.26 + 0.18 * k, attack: 0.002, delay, pan: pan * 0.5, pri });
@@ -74070,7 +74562,7 @@ function voyageSounds(kit) {
     hiss({ dur: 0.75 + 0.7 * k, vol: 0.17 + 0.12 * k, type: 'lowpass', freq: 3800, to: 220, q: 0.6, attack: 0.001, delay, pan, pri });
     hiss({ dur: 0.09, vol: 0.12 + 0.07 * k, type: 'bandpass', freq: 3200, to: 1000, q: 0.5, attack: 0.001, delay, pan, pri: Math.max(1, pri - 1) });
   };
-  // 금빛: 맑은 종 둘(솔 → 레)이 짧게 오른다. '이제 들이받을 수 있다'는 신호는 어디서나 이 소리다
+  // 금빛: 맑은 종 둘(솔 → 레)이 짧게 오른다. '여기를 때리면 놓는다'는 신호는 어디서나 이 소리다
   const gold = (delay, vol, pan, pri = 2) => {
     bell(7, vol, delay, 0.42, pri, pan);
     bell(14, vol * 0.85, delay + 0.075, 0.6, pri, pan);
@@ -74084,128 +74576,164 @@ function voyageSounds(kit) {
   // 나발: 한 음을 길게 뻗다 끝이 살짝 솟는다
   const nabal = (delay, semi, dur, vol, pan = 0, pri = 3) => [[-7, 1], [6, 0.7]].forEach(([detune, share]) =>
     tone({ freq: noteHz(semi), bend: [[dur * 0.7, noteHz(semi)], [dur * 0.9, noteHz(semi + 1.6)]], type: 'sawtooth', detune, dur, vol: vol * share, attack: 0.07, hold: dur * 0.6, delay, filter: { type: 'lowpass', freq: 700, to: 1900, q: 1.4 }, vib: { rate: 5.2, depth: 2.2 }, pan, pri }));
-  // 흐느끼는 바람(유령선 · 난파선 무덤)
+  // 흐느끼는 바람(난파선 무덤 · 검은 바다)
   const wail = (delay, semi, dur, vol, pan = 0, pri = 2) =>
     tone({ freq: noteHz(semi), bend: [[dur * 0.35, noteHz(semi + 1.5)], [dur, noteHz(semi - 3)]], type: 'sine', dur, vol, attack: dur * 0.4, delay, vib: { rate: 4.4, depth: noteHz(semi) * 0.022 }, pan, pri });
 
-  // 새 바다에 들어선다: 북 두 번 뒤에 그 바다의 소리가 온다
+  // 돌등딱지와 등대를 두드린다. k가 클수록 크고 낮다(0 = 돌게의 '똑', 1 = 보스가 무는 '쾅')
+  const stone = (delay, vol, k, pan, pri = 2) => {
+    tone({ freq: vary(640 - 350 * k, 0.05), to: 430 - 250 * k, type: 'triangle', dur: 0.09 + 0.12 * k, vol, attack: 0.001, delay, pan, pri });
+    growl(delay, 280 - 130 * k, 96 - 46 * k, 0.16 + 0.3 * k, vol * 0.8, 1600, pan, pri);
+    hiss({ dur: 0.05 + 0.08 * k, vol: vol * 0.7, type: 'bandpass', freq: 2200 - 900 * k, to: 640, q: 1, attack: 0.001, delay, pan, pri: Math.max(0, pri - 1) });
+  };
+
+  // 새 바다에 들어선다: 그 바다의 소리가 먼저 온다
   const seas = {
-    fleet: () => { nabal(0.05, -17, 1.15, 0.05); warDrum(0.5, 0.26); warDrum(0.78, 0.3); },
-    armada: () => { nabal(0.05, -17, 0.8, 0.055, -0.3); nabal(0.6, -12, 1.3, 0.055, 0.3); [0, 0.25, 0.5, 0.62, 0.75, 1].forEach((d, i) => warDrum(d, 0.2 + i * 0.025, 3)); },
+    shoal: () => { slosh(0, 1.2, 0.15, -0.4); boatHorn(0.1, { dur: 1.1, vol: 0.045, pan: 0.35, echo: true, pri: 3 }); warDrum(0.75, 0.24); },
     reef: () => { slosh(0, 1.1, 0.16, -0.45); slosh(0.35, 1.2, 0.17, 0.45); [0.2, 0.55, 0.8].forEach((d, i) => knock(d, 120 - i * 14, 0.1, i % 2 ? 0.4 : -0.4)); },
     graves: () => { creak(0, 46, 24, 1.1, 0.08, -0.35, 3); wail(0.15, 2, 1.7, 0.05, 0.3, 3); creak(0.7, 30, 52, 0.9, 0.06, 0.4); },
     fog: () => { boatHorn(0, { dur: 1.7, vol: 0.05, pan: 0.5, echo: true, pri: 3 }); hiss({ dur: 2, vol: 0.04, type: 'bandpass', freq: 420, to: 700, q: 1.4, attack: 1, pri: 2 }); },
     glow: () => { [-5, 2, 7, 11, 14, 19].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'sine', dur: 1.3, vol: 0.045, attack: 0.3, delay: i * 0.13, vib: { rate: 5, depth: 8 }, pan: (i % 2 ? 1 : -1) * 0.4, pri: 3 })); bubbles(0.2, 1.2, 6, 0.03, 0, 320); },
     whirl: () => { hiss({ dur: 2, vol: 0.15, type: 'bandpass', freq: 300, to: 900, q: 1.1, attack: 0.7, wobble: { rate: 1.6, depth: 180 }, spin: { rate: 0.9, depth: 0.75 }, pri: 3 }); tone({ freq: 46, to: 74, type: 'sine', dur: 1.8, vol: 0.14, attack: 1, pri: 3 }); },
     storm: () => { thunderclap(0.05, 1.1, 0.3, 3); hiss({ dur: 2.2, vol: 0.12, type: 'bandpass', freq: 380, to: 1100, q: 0.8, attack: 0.9, wobble: { rate: 0.8, depth: 220 }, pan: -0.6, panTo: 0.6, pri: 3 }); warDrum(0.9, 0.28); },
+    abyss: () => { tone({ freq: 44, to: 36, type: 'sine', dur: 2.6, vol: 0.2, attack: 0.5, pri: 3 }); growl(0.1, 110, 60, 2.2, 0.07, 900, 0, 3); wail(0.35, -10, 2, 0.05, -0.4, 3); [0.5, 1.3, 2.1].forEach((d, i) => warDrum(d, 0.24 + i * 0.03, 3)); },
   };
 
   return {
-    // ── 부수기 ──
-    voyCrack: (detail, listenerX) => { // 금이 갔다: 나무가 '쩍' 갈라지고 금빛 종
-      if (!canPlay('voyCrack', 90)) return;
+    // ── 등대 불빛 ──
+    beamCatch: (detail, listenerX) => { // 불빛에 든 적이 지글거린다: 자주 나므로 아주 작게
+      if (!canPlay('beamCatch', 260)) return;
+      hiss({ dur: 0.16, vol: 0.026, type: 'highpass', freq: 4600, to: 2600, attack: 0.004, trem: { rate: 42, depth: 0.6 }, pan: sidePan(detail, listenerX), pri: 0 });
+    },
+    voyDry: (detail, listenerX) => { // 먹물이 불빛에 말라 사라진다
+      if (!canPlay('voyDry', 160)) return;
+      hiss({ dur: 0.2, vol: 0.05, type: 'bandpass', freq: 3200, to: 5200, q: 1.2, attack: 0.02, pan: sidePan(detail, listenerX), pri: 1 });
+    },
+    // ── 등대에 달려드는 것 ──
+    voyLatch: (detail, listenerX) => { // 등딱지에 붙었다
+      const small = detail?.kind !== 'crab';
+      if (!canPlay(small ? 'voyLatchSmall' : 'voyLatch', small ? 240 : 160)) return;
       const pan = sidePan(detail, listenerX);
-      hiss({ dur: 0.055, vol: 0.12, type: 'bandpass', freq: 1900, to: 900, q: 1.6, attack: 0.001, pan, pri: 2 });
-      knock(0.004, 260, 0.09, pan);
-      gold(0.03, 0.08, pan);
+      if (small) { knock(0, 330, 0.035, pan, 0); return; }
+      knock(0, 240, 0.08, pan, 1);
+      hiss({ dur: 0.1, vol: 0.04, type: 'bandpass', freq: 900, to: 420, q: 1, attack: 0.004, pan, pri: 0 });
     },
-    voyLunge: (detail, listenerX) => { // 내닫는다: 물을 가르며 차오르는 짧은 바람과 '이얏' 대신 돛대가 우는 소리
-      if (!canPlay('voyLunge', 120)) return;
-      const pan = sidePan({ x: detail?.tx }, listenerX) * 0.6;
-      hiss({ dur: 0.24, vol: 0.13, type: 'bandpass', freq: 460, to: 3400, q: 0.9, attack: 0.18, panTo: pan, pri: 2 });
-      tone({ freq: 74, to: 168, type: 'sawtooth', dur: 0.22, vol: 0.05, attack: 0.16, filter: { freq: 420, to: 1500 }, pri: 2 });
+    voyKnock: (detail, listenerX) => { // 등대를 두드린다: 돌게 '똑똑', 바다뱀 '깍', 소라게와 아귀 '쿵'
+      const kind = detail?.kind || 'crab';
+      if (!canPlay(`voyKnock:${kind}`, kind === 'crab' ? 300 : 260)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      if (kind === 'crab') { stone(0, 0.09, 0.05, pan, 1); stone(0.11, 0.11, 0.12, pan, 1); return; }
+      if (kind === 'eel') { stone(0, 0.09, 0.2, pan, 1); clack(0.01, 0.06, 1.5, pan, 1); return; }
+      stone(0, kind === 'angler' ? 0.22 : 0.19, 0.62, pan, 2);
+      thump(104, 40, 0.24, 0.32, 0, 2);
+      if (kind === 'angler') clack(0.01, 0.12, 0.6, pan, 2);
     },
-    voySmash: (detail, listenerX) => { // 들이받아 부순다: 이 판에서 가장 자주, 가장 시원하게 들려야 하는 소리
-      const pan = sidePan({ x: detail?.sx }, listenerX) * 0.5;
-      if (detail?.soft) { // 뗏목과 작은 배를 그대로 밟고 지나간다
-        if (!canPlay('voySmashSoft', 60)) return;
-        thump(150, 52, 0.22, 0.16, 0, 2);
-        timber(0, 0.1, 3, pan, 1);
-        return;
-      }
-      if (!canPlay('voySmash', 70)) return;
-      const chain = Math.max(1, Number(detail?.chain) || 1);
-      const big = Boolean(detail?.big);
-      const k = Math.min(1, (chain - 1) / 9);
-      duck(big ? 0.62 : 0.4 + 0.12 * k, big ? 1 : 0.42);
-      thump(big ? 92 : 118, big ? 25 : 34, big ? 0.52 : 0.38 + 0.06 * k, big ? 0.95 : 0.6, 0, 3);
-      timber(0, big ? 0.2 : 0.17, big ? 9 : 5, pan);
-      slosh(0.05, big ? 0.9 : 0.5, big ? 0.17 : 0.1, pan, 2);
-      const semi = voyageChainSemi(chain);
-      bell(semi, 0.09, 0.03, 0.55, 3, pan);
-      if (chain >= 3) bell(semi + 7, 0.05, 0.06, 0.5, 2, pan);
-      if (chain >= 6) tone({ freq: noteHz(semi + 12), type: 'sawtooth', dur: 0.4, vol: 0.02, attack: 0.01, delay: 0.05, filter: { freq: 3200, to: 1100 }, pan, pri: 2 });
-      if (big) { jingSynth(0.02, 0.9, 0.75); [0, 0.1, 0.19].forEach(d => warDrum(0.16 + d, 0.22)); }
+    voyCling: (detail, listenerX) => { // 불가사리가 등실에 철썩 붙었다: 빛이 가려지듯 음이 가라앉는다
+      if (!canPlay('voyCling', 400)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      hiss({ dur: 0.12, vol: 0.12, type: 'bandpass', freq: 1100, to: 380, q: 0.8, attack: 0.002, pan, pri: 2 });
+      tone({ freq: noteHz(4), to: noteHz(-3), type: 'triangle', dur: 0.42, vol: 0.05, attack: 0.01, delay: 0.04, filter: { freq: 2200, to: 500 }, pan, pri: 2 });
     },
-    voyGuns: detail => { // 함포: 평소에는 한 번에 '퉁', 들이받은 뒤에는 차례로 '쿠구구궁'
-      const ports = Math.max(1, Math.min(7, Number(detail?.ports) || 1));
-      if (detail?.all) {
-        if (!canPlay('voyVolley', 180)) return;
-        for (let i = 0; i < ports + 1; i++) gun(0.02 + i * 0.042, 0.23 - i * 0.012, 0.95 - i * 0.03, (i % 2 ? 1 : -1) * 0.35, 2, i === 0 || i === ports);
-        thump(66, 27, 0.26, 0.5, 0.03, 2);
-        return;
-      }
-      if (!canPlay('voyGuns', 120)) return;
-      gun(0, 0.12 + ports * 0.012, 1.08, 0, 1);
-      if (ports >= 3) gun(0.035, 0.1, 0.98, 0.2, 0);
-    },
-    voyShell: (detail, listenerX) => { // 탄이 배에 박힌다
-      if (!canPlay('voyShell', 140)) return;
+    voySharkAim: (detail, listenerX) => { // 빨간 길이 뜬다: 길이가 곧 남은 시간
+      if (!canPlay('voySharkAim', 170)) return;
       const pan = sidePan(detail, listenerX);
-      const f = vary(detail?.big ? 240 : 330, 0.12);
-      tone({ freq: f, to: f * 0.8, type: 'triangle', dur: 0.11, vol: detail?.big ? 0.13 : 0.08, attack: 0.001, pan, pri: 1 });
-      hiss({ dur: 0.07, vol: detail?.big ? 0.1 : 0.06, type: 'bandpass', freq: 2100, to: 700, q: 0.8, attack: 0.001, pan, pri: 0 });
+      const dur = Math.max(0.3, Math.min(1.6, Number(detail?.dur) || 0.9));
+      hiss({ dur, vol: 0.075, type: 'bandpass', freq: 380, to: 1500, q: 1.2, attack: dur * 0.85, pan, pri: 2 });
+      tone({ freq: 92, to: 156, type: 'sawtooth', dur, vol: 0.035, attack: dur * 0.7, filter: { freq: 500, to: 1100 }, pan, pri: 1 });
     },
-    voySplash: (detail, listenerX) => { // 빗나간 탄이 물기둥을 올린다
-      if (!canPlay('voySplash', 260)) return;
-      hiss({ dur: 0.24, vol: 0.045, type: 'bandpass', freq: 1500, to: 420, q: 0.6, attack: 0.012, pan: sidePan(detail, listenerX), pri: 0 });
-    },
-    voySunk: (detail, listenerX) => { // 부수지 못한 배가 가라앉는다: 길게 삐걱이며 거품으로
-      if (!canPlay('voySunk', 260)) return;
+    voyFlinch: (detail, listenerX) => { // 겨누다 맞고 물러난다
+      if (!canPlay('voyFlinch', 200)) return;
       const pan = sidePan(detail, listenerX);
-      creak(0, 52, 28, 0.6, 0.05, pan, 1);
-      bubbles(0.15, 0.7, 6, 0.035, pan, 260, 1);
+      slosh(0, 0.34, 0.08, pan, 1);
+      plip(0.03, 0.07, pan, 700, 1);
     },
-    voyBoom: (detail, listenerX) => { // 화약배가 터진다
-      if (!canPlay('voyBoom', 130)) return;
+    voySharkDash: (detail, listenerX) => {
+      if (!canPlay('voySharkDash', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.42, vol: 0.17, type: 'bandpass', freq: 1700, to: 500, q: 0.7, attack: 0.02, pan, panTo: -pan * 0.6, pri: 2 });
+      thump(120, 56, 0.12, 0.18, 0, 1);
+    },
+    voySharkBite: (detail, listenerX) => { // 상어가 등딱지를 들이받는다
+      if (!canPlay('voySharkBite', 180)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      stone(0, 0.2, 0.5, pan, 2);
+      clack(0.01, 0.12, 0.75, pan, 2);
+      thump(120, 46, 0.22, 0.26, 0, 2);
+    },
+    voyPuff: (detail, listenerX) => { // 복어가 부푼다: 풍선처럼 차오른다. 다 차면 터진다
+      if (!canPlay('voyPuff', 110)) return;
+      const dur = Math.max(0.3, Math.min(1.2, Number(detail?.dur) || 0.65));
+      tone({ freq: 210, to: 620, type: 'triangle', dur, vol: 0.06, attack: dur * 0.5, vib: { rate: 17, depth: 22 }, pan: sidePan(detail, listenerX), pri: 1 });
+    },
+    voyBurst: (detail, listenerX) => {
+      if (!canPlay('voyBurst', 90)) return;
       const pan = sidePan(detail, listenerX) * 0.7;
-      duck(0.42, 0.8);
-      blast(0, 1, pan);
-      slosh(0.12, 0.8, 0.12, pan, 2);
-      timber(0.05, 0.08, 4, pan, 1);
+      blast(0, detail?.good ? 0.34 : 0.5, pan, 2);
+      plip(0.05, 0.06, pan, 520, 1);
     },
-    voyRock: (detail, listenerX) => { // 바위가 깨진다
-      if (!canPlay('voyRock', 120)) return;
+    voyZap: (detail, listenerX) => { // 해파리가 번쩍인다
+      if (!canPlay('voyZap', 130)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: 1500, to: 420, type: 'square', dur: 0.2, vol: 0.026, attack: 0.001, trem: { rate: 58, depth: 0.8 }, filter: { freq: 3600, to: 900 }, pan, pri: 1 });
+      hiss({ dur: 0.16, vol: 0.05, type: 'highpass', freq: 3200, attack: 0.001, trem: { rate: 46, depth: 0.7 }, pan, pri: 1 });
+    },
+    voyPop: (detail, listenerX) => { // 해파리가 터지며 둘레의 적을 튕긴다
+      if (!canPlay('voyPop', 100)) return;
+      tone({ freq: 520, to: 190, type: 'sine', dur: 0.24, vol: 0.09, attack: 0.002, vib: { rate: 22, depth: 40 }, pan: sidePan(detail, listenerX), pri: 1 });
+    },
+    voySpit: (detail, listenerX) => { // 주꾸미가 먹물을 뱉는다
+      if (!canPlay('voySpit', 130)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: 330, to: 130, type: 'sine', dur: 0.13, vol: 0.1, attack: 0.002, pan, pri: 1 });
+      hiss({ dur: 0.1, vol: 0.05, type: 'bandpass', freq: 1200, to: 500, q: 1, attack: 0.002, pan, pri: 0 });
+    },
+    voyInk: (detail, listenerX) => { // 먹물이 등대에 철퍽 묻는다
+      if (!canPlay('voyInk', 180)) return;
+      const pan = sidePan(detail, listenerX) * 0.5;
+      hiss({ dur: 0.26, vol: 0.13, type: 'lowpass', freq: 1500, to: 260, q: 0.7, attack: 0.002, pan, pri: 2 });
+      stone(0.01, 0.09, 0.3, pan, 1);
+    },
+    voySwallow: (detail, listenerX) => { // 초롱아귀가 사람을 꿀꺽 삼킨다
+      if (!canPlay('voySwallow', 200)) return;
+      const pan = sidePan(detail, listenerX);
+      tone({ freq: 260, to: 72, type: 'sine', dur: 0.24, vol: 0.16, attack: 0.01, pan, pri: 2 });
+      bubbles(0.16, 0.4, 4, 0.04, pan, 300, 1);
+    },
+    voyChomp: (detail, listenerX) => { // 입을 벌린다: 빨간 원이 차는 동안
+      if (!canPlay('voyChomp', 300)) return;
+      const pan = sidePan(detail, listenerX);
+      creak(0, 42, 96, 0.75, 0.055, pan, 2);
+      tone({ freq: 78, to: 132, type: 'sawtooth', dur: 0.8, vol: 0.05, attack: 0.5, filter: { freq: 420, to: 1100 }, pan, pri: 2 });
+      clack(0.85, 0.15, 0.6, pan, 2);
+    },
+    voyFreed: (detail, listenerX) => { // 삼켰던 사람들이 떠오른다
+      if (!canPlay('voyFreed', 300)) return;
       const pan = sidePan(detail, listenerX) * 0.6;
-      thump(130, 48, 0.24, 0.34, 0, 2);
-      hiss({ dur: 0.24, vol: 0.13, type: 'bandpass', freq: 2900, to: 900, q: 0.8, attack: 0.001, pan, pri: 2 });
-      [0.06, 0.11, 0.17].forEach((d, i) => tone({ freq: vary(900 - i * 170, 0.1), to: 500 - i * 80, type: 'triangle', dur: 0.05, vol: 0.05, attack: 0.001, delay: d, pan, pri: 1 }));
+      bubbles(0, 0.8, 9, 0.04, pan, 340, 1);
+      [0, 4, 7, 12].forEach((semi, i) => bell(semi, 0.055, 0.1 + i * 0.09, 0.6, 2, pan));
     },
-    voyBump: (detail, listenerX) => { // 금 가지 않은 배나 바위에 부딪혔다: 둔하고 답답한 '퍽'. 맑은 음이 없다
-      if (!canPlay('voyBump', 220)) return;
-      const pan = sidePan(detail, listenerX) * 0.4;
-      const k = detail?.safe ? 0.5 : 1;
-      thump(96, 44, 0.32 * k, 0.24, 0, 2);
-      growl(0, 150, 62, 0.4, 0.17 * k, 1000, pan, 2);
-      hiss({ dur: 0.24, vol: 0.16 * k, type: 'bandpass', freq: 640, to: 300, q: 0.7, attack: 0.001, pan, pri: 2 });
-      creak(0.05, 64, 38, 0.32, 0.11 * k, pan, 1);
+    voyRise: (detail, listenerX) => { // 물 밑에서 떠오른다
+      if (!canPlay('voyRise', 170)) return;
+      plip(0, 0.05, sidePan(detail, listenerX), vary(480, 0.2), 0);
     },
-    voyCrush: (detail, listenerX) => { // 작은 것이 뱃머리에 튕겨 나간다: 많이 겹치므로 아주 짧고 작게
-      if (!canPlay('voyCrush', 65)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      plip(0, 0.06, pan, vary(620, 0.25), 0);
-      hiss({ dur: 0.045, vol: 0.05, type: 'bandpass', freq: 1300, to: 700, q: 1, attack: 0.001, pan, pri: 0 });
+    voySchool: (detail, listenerX) => { // 날치 떼가 몰려온다
+      if (!canPlay('voySchool', 2200)) return;
+      hiss({ dur: 0.9, vol: 0.04, type: 'bandpass', freq: 1500, to: 2800, q: 1.4, attack: 0.4, trem: { rate: 15, depth: 0.6 }, pan: sidePan(detail, listenerX), pri: 0 });
     },
-    // ── 사람과 배 ──
-    voyBoard: detail => { // 사람이 갑판에 오른다: 널빤지 '톡'과 반가운 두 음. 탄 사람이 늘수록 살짝 높다
-      if (!canPlay('voyBoard', 75)) return;
-      const n = Math.max(0, Number(detail?.n) || 0);
-      const semi = [0, 2, 4, 7, 9][n % 5];
-      knock(0, 260, 0.06, 0, 1);
-      tone({ freq: noteHz(semi + (detail?.kid ? 12 : 5)), to: noteHz(semi + (detail?.kid ? 14 : 7)), type: 'triangle', dur: 0.24, vol: 0.075, attack: 0.008, delay: 0.02, pri: 1 });
+    voySiege: detail => { // 등대 둘레에서 한꺼번에 떠오른다: 북 두 번과 거품
+      if (!canPlay('voySiege', 1200)) return;
+      warDrum(0, 0.26, 3);
+      warDrum(0.24, 0.3, 3);
+      bubbles(0, Math.max(0.5, Math.min(1.6, Number(detail?.dur) || 0.9)), 10, 0.045, 0, 260, 2);
     },
-    voyGrow: detail => { // 배가 커진다: 징과 북, 망치질 뒤에 나발이 길게 뻗고 화음이 열린다
-      if (!canPlay('voyGrow', 1500)) return;
+    voyLure: () => { // 사람을 태우고 돌아오는 배를 보고 물고기가 떠오른다: 곧 크게 터진다
+      if (!canPlay('voyLure', 900)) return;
+      bubbles(0, 0.5, 6, 0.035, 0, 420, 1);
+      hiss({ dur: 0.6, vol: 0.045, type: 'bandpass', freq: 700, to: 2400, q: 1.2, attack: 0.5, pri: 1 });
+    },
+    // ── 거북 ──
+    turtleGrow: detail => { // 거북이 자란다: 징과 북, 망치질 뒤에 나발이 길게 뻗고 화음이 열린다
+      if (!canPlay('turtleGrow', 1500)) return;
       const stage = Math.max(1, Math.min(3, Number(detail?.stage) || 1));
       duck(0.75, 3);
       jingSynth(0, 1.05, 1);
@@ -74217,25 +74745,33 @@ function voyageSounds(kit) {
       nabal(0.78, -12 + stage * 2, 1.7, 0.05, 0, 3);
       warDrum(0.78, 0.42, 3);
       if (stage >= 2) { warDrum(1.14, 0.3, 3); warDrum(1.32, 0.34, 3); }
-      if (stage >= 3) roar(0.8, 0.8); // 거북선의 용머리가 운다
+      if (stage >= 3) roar(0.8, 0.8); // 철갑 거북이 운다
     },
     voyPart: detail => { // 장비를 단다: 망치 세 번에 그 장비의 소리 하나
       if (!canPlay('voyPart', 500)) return;
       duck(0.5, 1.1);
       [0, 0.13, 0.24].forEach((d, i) => { anvil(d, 0.9 + i * 0.1); knock(d + 0.01, 170, 0.09, 0, 3); });
       const voice = { cannon: () => blast(0.42, 0.8, 0), rockets: () => [0, 0.06, 0.12, 0.18].forEach(d => hiss({ dur: 0.3, vol: 0.06, type: 'bandpass', freq: 900, to: 3800, q: 2, attack: 0.05, delay: 0.42 + d, pan: d * 5 - 0.5, pri: 3 })),
-        dragon: () => roar(0.7, 0.9), drum: () => { warDrum(0.42, 0.36, 3); warDrum(0.66, 0.4, 3); }, bombs: () => blast(0.5, 0.6, 0),
+        dragon: () => roar(0.7, 0.9), drum: () => { warDrum(0.42, 0.36, 3); warDrum(0.66, 0.4, 3); }, bombs: () => blast(0.5, 0.6, 0), net: () => { slosh(0.36, 0.5, 0.14, 0, 3); creak(0.4, 60, 120, 0.4, 0.05, 0, 2); },
+        mirror: () => [12, 19, 24].forEach((semi, i) => bell(semi, 0.08, 0.4 + i * 0.07, 0.9, 3, (i - 1) * 0.4)), lens: () => { [0, 7, 12, 16].forEach((semi, i) => bell(semi, 0.07, 0.4 + i * 0.05, 1.1, 3)); hiss({ dur: 0.8, vol: 0.06, type: 'bandpass', freq: 900, to: 4200, q: 1.4, attack: 0.5, delay: 0.38, pri: 2 }); },
         sails: () => hiss({ dur: 0.6, vol: 0.12, type: 'lowpass', freq: 500, to: 1800, attack: 0.2, delay: 0.38, pri: 3 }) }[detail?.id];
       if (voice) voice();
       else { clack(0.42, 0.13, 0.6, 0, 3); jingSynth(0.42, 1.5, 0.5); }
     },
-    // ── 배에 단 장비 ──
+    // ── 거북에 단 장비 ──
     voyCannon: () => { // 천자총통: 가장 큰 포. 쏜 뒤에 메아리가 바다를 건너온다
       if (!canPlay('voyCannon', 260)) return;
       duck(0.36, 0.6);
       blast(0, 1.05, 0, 3);
       tone({ freq: 70, to: 32, type: 'sine', dur: 0.6, vol: 0.09, attack: 0.05, delay: 0.32, pan: 0.5, pri: 1 });
       hiss({ dur: 0.7, vol: 0.035, type: 'lowpass', freq: 700, to: 140, attack: 0.08, delay: 0.32, pan: 0.5, pri: 1 });
+    },
+    voyShellHit: (detail, listenerX) => { // 큰 탄이 적을 꿰뚫는다
+      if (!canPlay('voyShellHit', 140)) return;
+      const pan = sidePan(detail, listenerX);
+      const f = vary(240, 0.12);
+      tone({ freq: f, to: f * 0.8, type: 'triangle', dur: 0.11, vol: 0.13, attack: 0.001, pan, pri: 1 });
+      hiss({ dur: 0.07, vol: 0.1, type: 'bandpass', freq: 2100, to: 700, q: 0.8, attack: 0.001, pan, pri: 0 });
     },
     voyRocket: detail => { // 신기전: 불화살이 저마다 다른 높이로 '피융'
       if (!canPlay('voyRocket', 45)) return;
@@ -74250,7 +74786,7 @@ function voyageSounds(kit) {
       thump(190, 60, 0.12, 0.12, 0, 1);
       hiss({ dur: 0.3, vol: 0.1, type: 'bandpass', freq: 2500, to: 600, q: 0.6, attack: 0.001, pan, pri: 1 });
     },
-    voyThorn: (detail, listenerX) => { // 철갑 가시가 뱃전을 긁는다
+    voyThorn: (detail, listenerX) => { // 철갑 가시가 붙은 것을 찌른다
       if (!canPlay('voyThorn', 130)) return;
       const pan = sidePan(detail, listenerX);
       tone({ freq: vary(1450, 0.08), to: 1150, type: 'triangle', dur: 0.13, vol: 0.06, attack: 0.001, pan, pri: 1 });
@@ -74261,19 +74797,7 @@ function voyageSounds(kit) {
       hiss({ dur: 1.1, vol: 0.12, type: 'lowpass', freq: 500, to: 1500, q: 0.8, attack: 0.12, trem: { rate: 21, depth: 0.4 }, pri: 2 });
       tone({ freq: 84, to: 58, type: 'sawtooth', dur: 0.7, vol: 0.05, attack: 0.06, filter: { freq: 600, to: 260 }, vib: { rate: 9, depth: 7 }, pri: 2 });
     },
-    voyHook: detail => { // 작살을 쏜다: 사슬이 풀려 나간다
-      if (!canPlay('voyHook', 200)) return;
-      gun(0, 0.13, 1.25, 0, 2);
-      for (let i = 0; i < 6; i++) tone({ freq: vary(2100, 0.1), type: 'square', dur: 0.022, vol: 0.035, attack: 0.001, delay: 0.03 + i * 0.032, filter: { type: 'bandpass', freq: 2600, q: 3 }, pri: 1 });
-    },
-    voyHooked: (detail, listenerX) => { // 박혔다: 쇠가 나무에 꽂히고 줄이 팽팽해진다
-      if (!canPlay('voyHooked', 160)) return;
-      const pan = sidePan(detail, listenerX);
-      knock(0, 270, 0.17, pan);
-      tone({ freq: 1320, to: 1180, type: 'triangle', dur: 0.16, vol: 0.065, attack: 0.001, pan, pri: 2 });
-      creak(0.05, 40, 96, 0.4, 0.05, pan, 2);
-    },
-    voyDrum: detail => { // 전투북: 부술 때마다 '둥 둥', 달아오를수록 크게
+    voyDrum: detail => { // 북: 사람을 올릴 때마다 '둥 둥', 많이 올릴수록 크게
       if (!canPlay('voyDrum', 380)) return;
       const k = Math.max(0, Math.min(1, Number(detail?.k) || 0.3));
       warDrum(0.1, 0.2 + 0.12 * k);
@@ -74288,59 +74812,6 @@ function voyageSounds(kit) {
       if (!canPlay('voyBombHit', 80)) return;
       blast(0, 0.45, sidePan(detail, listenerX) * 0.8, 2);
     },
-    voyBlock: (detail, listenerX) => { // 방패판이 탄을 튕긴다
-      if (!canPlay('voyBlock', 90)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      clack(0, 0.17, 0.8, pan, 2);
-      tone({ freq: 980, to: 860, type: 'triangle', dur: 0.14, vol: 0.07, attack: 0.001, pan, pri: 1 });
-    },
-    voyGust: (detail, listenerX) => { // 바람을 머금은 배가 부서졌다: 돌풍이 한 번 휙 휘몰아친다
-      if (!canPlay('voyGust', 180)) return;
-      const pan = sidePan(detail, listenerX) * 0.6;
-      hiss({ dur: 0.46, vol: 0.13, type: 'bandpass', freq: 340, to: 1900, q: 1.1, attack: 0.05, pan, pri: 1 });
-      hiss({ dur: 0.5, vol: 0.06, type: 'bandpass', freq: 1500, to: 420, q: 0.9, attack: 0.16, delay: 0.1, pan: -pan, pri: 0 });
-    },
-    voyShotDown: (detail, listenerX) => { // 피오의 탄환이 포탄을 맞혔다: 쇳조각이 튀는 짧은 '팅'. 자주 나므로 작게
-      if (!canPlay('voyShotDown', 110)) return;
-      const pan = sidePan(detail, listenerX) * 0.7;
-      tone({ freq: vary(1480), to: 990, type: 'triangle', dur: 0.07, vol: 0.045, attack: 0.001, pan, pri: 1 });
-      hiss({ dur: 0.09, vol: 0.05, type: 'highpass', freq: 2600, to: 1500, attack: 0.001, pan, pri: 1 });
-    },
-    // ── 해적 ──
-    voyAim: (detail, listenerX) => { // 심지에 불이 붙었다(붉은 예고): 길이가 곧 남은 시간
-      if (!canPlay('voyAim', 170)) return;
-      const pan = sidePan(detail, listenerX);
-      const dur = Math.max(0.25, Math.min(1.4, Number(detail?.dur) || 0.6));
-      if (detail?.kind === 'shark') { hiss({ dur, vol: 0.06, type: 'bandpass', freq: 380, to: 1300, q: 1.2, attack: dur * 0.85, pan, pri: 1 }); return; }
-      hiss({ dur, vol: 0.036, type: 'highpass', freq: 3000, to: 5200, attack: dur * 0.85, trem: { rate: 34, depth: 0.75 }, pan, pri: 1 });
-    },
-    voyFire: (detail, listenerX) => { // 해적의 포: 내 포보다 마르고 멀다. 구포(mortar)는 통에서 '퐁' 솟는다
-      if (!canPlay(detail?.big ? 'voyFireBig' : 'voyFire', detail?.big ? 130 : 110)) return;
-      const pan = sidePan(detail, listenerX);
-      const k = detail?.big ? 1 : 0.6;
-      if (detail?.mortar) { tone({ freq: 230, to: 84, type: 'triangle', dur: 0.22, vol: 0.2, attack: 0.002, pan, pri: 2 }); hiss({ dur: 0.7, vol: 0.03, type: 'bandpass', freq: 2400, to: 900, q: 2.4, attack: 0.05, delay: 0.1, pan, pri: 1 }); return; }
-      growl(0, 170, 62, 0.26, 0.15 * k, 1200, pan, 1);
-      hiss({ dur: 0.26, vol: 0.14 * k, type: 'bandpass', freq: 1000, to: 360, q: 0.6, attack: 0.001, pan, pri: 1 });
-    },
-    voyDash: (detail, listenerX) => {
-      if (!canPlay('voyDash', 160)) return;
-      const pan = sidePan(detail, listenerX);
-      hiss({ dur: 0.42, vol: 0.17, type: 'bandpass', freq: 1700, to: 500, q: 0.7, attack: 0.02, pan, panTo: -pan * 0.6, pri: 2 });
-      thump(120, 56, 0.12, 0.18, 0, 1);
-    },
-    voyGhost: (detail, listenerX) => {
-      if (!canPlay('voyGhost', 1300)) return;
-      const pan = sidePan(detail, listenerX);
-      wail(0, 5, 1.2, 0.034, pan, 1);
-      creak(0.3, 30, 44, 0.7, 0.035, pan, 1);
-    },
-    voyFlag: () => { // 해적 기함: 저쪽의 나발과 큰북. 내 나발보다 낮고 비틀린다
-      if (!canPlay('voyFlag', 2000)) return;
-      duck(0.45, 2);
-      nabal(0, -24, 1.3, 0.07, 0.25);
-      nabal(0.06, -23, 1.2, 0.035, -0.25);
-      [0, 0.42, 0.84, 1.05].forEach((d, i) => warDrum(d, 0.3 + i * 0.03, 3));
-    },
     // ── 길 ──
     voyLeg: detail => {
       if (!canPlay('voyLeg', 1500)) return;
@@ -74349,31 +74820,39 @@ function voyageSounds(kit) {
       if (sea) sea();
       else warDrum(0, 0.3, 3);
     },
+    voyFront: detail => { // 떼가 몰려오는 쪽이 바뀐다: 그쪽에서 물결이 차오르고 북이 두 번
+      if (!canPlay('voyFront', 900)) return;
+      const pan = Math.max(-0.8, Math.min(0.8, Math.cos(Number(detail?.a) || 0) * 0.8));
+      hiss({ dur: 1.3, vol: 0.075, type: 'bandpass', freq: 260, to: 900, q: 0.9, attack: 0.9, pan, pri: 1 });
+      [0.1, 0.42].forEach((d, i) => tone({ freq: 128, to: 66, type: 'triangle', dur: 0.3, vol: 0.08 + i * 0.03, attack: 0.003, delay: d, pan, pri: 1 }));
+    },
     voyFork: () => { // 갈림길 표지가 보인다: 왼쪽에서 한 번, 오른쪽에서 한 번
       if (!canPlay('voyFork', 1500)) return;
       bell(2, 0.07, 0, 0.9, 3, -0.6);
       bell(7, 0.07, 0.32, 1, 3, 0.6);
     },
-    voyTurn: detail => { // 물길을 골랐다: 돛이 '펄럭' 부풀고 음이 그쪽에서 열린다
+    voyTurn: detail => { // 바다를 골랐다: 돛이 '펄럭' 부풀고 음이 그쪽에서 열린다
       if (!canPlay('voyTurn', 800)) return;
       const pan = detail?.side ? 0.45 : -0.45;
       hiss({ dur: 0.35, vol: 0.12, type: 'lowpass', freq: 420, to: 1700, attack: 0.12, pan, pri: 2 });
       [0, 7, 12].forEach((semi, i) => bell(semi, 0.05, 0.08 + i * 0.07, 0.6, 2, pan));
     },
+    voyWhirl: () => { // 소용돌이가 떠내려온다: 물이 돈다
+      if (!canPlay('voyWhirl', 900)) return;
+      hiss({ dur: 1.3, vol: 0.14, type: 'bandpass', freq: 380, to: 1300, q: 1.1, attack: 0.3, spin: { rate: 1.5, depth: 0.8 }, pri: 3 });
+      tone({ freq: 60, to: 104, type: 'sine', dur: 1.1, vol: 0.12, attack: 0.5, pri: 2 });
+    },
+    voyCrumble: (detail, listenerX) => { // 바위가 깨진다
+      if (!canPlay('voyCrumble', 120)) return;
+      const pan = sidePan(detail, listenerX) * 0.6;
+      thump(130, 48, 0.24, 0.34, 0, 2);
+      hiss({ dur: 0.24, vol: 0.13, type: 'bandpass', freq: 2900, to: 900, q: 0.8, attack: 0.001, pan, pri: 2 });
+      [0.06, 0.11, 0.17].forEach((d, i) => tone({ freq: vary(900 - i * 170, 0.1), to: 500 - i * 80, type: 'triangle', dur: 0.05, vol: 0.05, attack: 0.001, delay: d, pan, pri: 1 }));
+    },
     voySurge: () => { // 큰 물결이 몰려온다
       if (!canPlay('voySurge', 1200)) return;
       hiss({ dur: 2, vol: 0.17, type: 'lowpass', freq: 180, to: 900, q: 0.8, attack: 1.4, pri: 3 });
       thump(54, 28, 0.3, 1.2, 0.9, 2);
-    },
-    voyWhirlIn: () => { // 소용돌이에 붙들렸다: 물이 둘레를 돈다
-      if (!canPlay('voyWhirlIn', 900)) return;
-      hiss({ dur: 1.3, vol: 0.14, type: 'bandpass', freq: 380, to: 1300, q: 1.1, attack: 0.3, spin: { rate: 1.5, depth: 0.8 }, pri: 3 });
-      tone({ freq: 60, to: 104, type: 'sine', dur: 1.1, vol: 0.12, attack: 0.5, pri: 2 });
-    },
-    voySpat: detail => { // 소용돌이가 뱉어 낸다
-      if (!canPlay(detail?.foe ? 'voySpatFoe' : 'voySpat', 300)) return;
-      slosh(0, detail?.foe ? 0.4 : 0.7, detail?.foe ? 0.07 : 0.17, 0, 2);
-      if (!detail?.foe) tone({ freq: 120, to: 420, type: 'triangle', dur: 0.3, vol: 0.06, attack: 0.05, pri: 2 });
     },
     // ── 바다의 보스 ──
     voyDive: detail => { // 물속으로 들어가거나 솟는다
@@ -74382,15 +74861,58 @@ function voyageSounds(kit) {
       slosh(0, 0.9, 0.15, 0, 2);
       bubbles(0.3, 1.1, 9, 0.045, 0, 240, 2);
     },
-    voyBossPart: detail => { // 집게가 박혔다 · 다리가 늘어졌다 · 머리가 숙었다: 큰 금빛. 떨림이 이어지는 동안이 기회다
+    voyFire: (detail, listenerX) => { // 무쇠집게가 등에 진 난파선에서 술통을 던진다
+      if (!canPlay(detail?.big ? 'voyFireBig' : 'voyFire', detail?.big ? 130 : 110)) return;
+      const pan = sidePan(detail, listenerX);
+      const k = detail?.big ? 1 : 0.6;
+      if (detail?.mortar) { tone({ freq: 230, to: 84, type: 'triangle', dur: 0.22, vol: 0.2, attack: 0.002, pan, pri: 2 }); hiss({ dur: 0.7, vol: 0.03, type: 'bandpass', freq: 2400, to: 900, q: 2.4, attack: 0.05, delay: 0.1, pan, pri: 1 }); return; }
+      growl(0, 170, 62, 0.26, 0.15 * k, 1200, pan, 1);
+      hiss({ dur: 0.26, vol: 0.14 * k, type: 'bandpass', freq: 1000, to: 360, q: 0.6, attack: 0.001, pan, pri: 1 });
+    },
+    voyGripAim: detail => { // 집게를 벌려 등딱지로 다가온다: 쇠가 삐걱이며 차오른다. 닫히기 전에 때려야 한다
+      if (!canPlay('voyGripAim', 600)) return;
+      const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.7));
+      clack(0, 0.16, 0.55, 0, 3);
+      clack(0.16, 0.14, 0.5, 0, 3);
+      creak(0.2, 38, 104, dur * 0.8, 0.075, 0, 3);
+      growl(0.1, 60, 170, dur * 0.95, 0.09, 700, 0, 2);
+    },
+    voyWrapAim: detail => { // 다리들이 솟아 등대를 감으러 온다
+      if (!canPlay('voyWrapAim', 600)) return;
+      const dur = Math.max(0.8, Math.min(2, Number(detail?.dur) || 1.2));
+      slosh(0, 0.9, 0.2, 0, 3);
+      bubbles(0.1, dur, 9, 0.05, 0, 220, 2);
+      tone({ freq: 170, to: 68, type: 'sawtooth', dur, vol: 0.08, attack: 0.2, filter: { freq: 900, to: 320 }, vib: { rate: 6, depth: 14 }, pri: 3 });
+    },
+    voyLungeAim: detail => { // 이무기가 고개를 젖히고 숨을 들이쉰다: 이 소리가 끝나면 내리꽂힌다
+      if (!canPlay('voyLungeAim', 600)) return;
+      const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.9));
+      roar(0, 0.5);
+      hiss({ dur, vol: 0.12, type: 'bandpass', freq: 260, to: 2200, q: 1, attack: dur * 0.9, pri: 3 });
+      tone({ freq: 62, to: 172, type: 'sawtooth', dur, vol: 0.07, attack: dur * 0.75, filter: { freq: 380, to: 1500 }, pri: 3 });
+    },
+    voyLunge: () => { // 등대로 내리꽂힌다
+      if (!canPlay('voyLunge', 300)) return;
+      roar(0, 0.95);
+      hiss({ dur: 0.42, vol: 0.2, type: 'bandpass', freq: 2600, to: 500, q: 0.7, attack: 0.02, pri: 3 });
+    },
+    voyBossBite: () => { // 보스가 등대를 문다: 이 판에서 가장 나쁜 소리. 돌이 우그러지고 등실의 유리가 떤다
+      if (!canPlay('voyBossBite', 320)) return;
+      duck(0.5, 0.8);
+      stone(0, 0.32, 1, 0, 3);
+      thump(82, 26, 0.5, 0.7, 0, 3);
+      timber(0.02, 0.09, 5, 0, 2);
+      for (let i = 0; i < 4; i++) tone({ freq: vary(2300 + i * 420, 0.04), type: 'sine', dur: 0.4, vol: 0.022, attack: 0.001, delay: 0.05 + i * 0.045, vib: { rate: 24, depth: 30 }, pan: (i - 1.5) * 0.3, pri: 2 });
+    },
+    voyBossPart: detail => { // 때릴 데가 금빛으로 빛난다: 떨림이 이어지는 동안 때리면 등대를 놓는다
       if (!canPlay('voyBossPart', 260)) return;
       const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.6));
       gold(0, 0.095, 0, 3);
       bell(19, 0.06, 0.16, 0.9, 3);
       tone({ freq: noteHz(7), type: 'triangle', dur, vol: 0.026, attack: 0.1, hold: dur * 0.5, delay: 0.12, vib: { rate: 9, depth: 11 }, pri: 2 });
     },
-    voyBossRam: () => { // 보스의 약해진 데를 들이받았다: 껍데기가 울리는 가장 무거운 충돌
-      if (!canPlay('voyBossRam', 240)) return;
+    voyBossCut: () => { // 등대를 붙들던 것을 끊어 냈다: 껍데기가 울리는 가장 무거운 충돌
+      if (!canPlay('voyBossCut', 240)) return;
       duck(0.55, 0.9);
       thump(100, 24, 0.55, 0.75, 0, 3);
       blast(0, 0.5, 0, 3);
@@ -74400,16 +74922,8 @@ function voyageSounds(kit) {
       bell(12, 0.07, 0.05, 0.8, 3);
       bell(19, 0.05, 0.1, 0.8, 3);
     },
-    voyBossBreak: () => { // 온몸에 금이 갔다: 소리가 빠지고 금빛만 떨린다. 들이받기를 기다리는 고요
-      if (!canPlay('voyBossBreak', 2000)) return;
-      duck(0.85, 3.2);
-      thump(70, 24, 0.5, 1.3, 0, 3);
-      timber(0, 0.13, 8, 0);
-      [0, 7, 12, 16, 19].forEach((semi, i) => bell(semi, 0.07, 0.12 + i * 0.09, 1.6, 3, (i - 2) * 0.2));
-      for (let i = 0; i < 4; i++) warDrum(1 + i * 0.75, 0.24 + i * 0.03, 2); // 심장처럼
-    },
-    voyBossSmash: detail => { // 보스를 끝냈다
-      if (!canPlay('voyBossSmash', 2000)) return;
+    voyBossDown: detail => { // 보스를 끝냈다
+      if (!canPlay('voyBossDown', 2000)) return;
       duck(0.9, 3.4);
       blast(0, 1.6, 0, 3);
       thump(58, 20, 0.6, 1.7, 0.02, 3);
@@ -79826,17 +80340,15 @@ function playCue(audio, event, state = null) {
   if (type === 'enemyKilled' && event.kind === 'wisp') audio.play('wispSnuff', event, state?.player?.x);
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
-  if (type === 'enemyKilled' && state?.voyage && event.cause === 'ram') return; // v0.35 들이받아 부순 배는 voySmash가 낸다
   let sound = SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
   if (CUE_SEA_SOUND[event.kind]?.[type]) sound = CUE_SEA_SOUND[event.kind][type];
   if (type === 'starHit' && state?.voyage) sound = 'starSplash';
-  if (type === 'eliteSpawn' && event.kind === 'flagship') sound = 'voyFlag'; // 해적 기함
   const legend = CUE_LEGEND_SOUND[type];
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
-  if (type === 'fallen' && state?.voyage) audio.play('voyLost', event, state.player?.x); // v0.35 바다에서 쓰러지면 배가 부서진다
+  if (type === 'fallen' && state?.voyage && event.cause !== 'lighthouse') audio.play('voyLost', event, state.player?.x); // 바다에서 쓰러지면 배가 부서진다
   if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   if (sound) audio.play(sound, event, state?.player?.x);
   // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.
@@ -80041,7 +80553,7 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
   // v0.36 한 판에 진화할 수 있는 수가 둘에서 시작한다(대장간에서 늘린다): 한 번이라도 늘려야 닿는다
   { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => evoCount(s) >= 3 },
-  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !s.voyage && !(s.beaconLost > 0) }, // 항해에는 지킬 등대가 없다
+  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
   { id: 'midbossFast', name: '밤 까기', line: '왕밤송이를 40초 안에 잡기', reward: { title: '밤 까기 달인' }, check: s => s.night !== 'shore' && s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
@@ -80052,8 +80564,8 @@ const ACHIEVEMENTS = Object.freeze([
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크 받기', reward: { title: '포탑 장인' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
   { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '새벽 바다 항해사' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
-  { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
-  { id: 'chain25', name: '연속 충파', line: '해적선 25척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 25 },
+  { id: 'turtleShip', name: '철갑 거북', line: '돌거북을 철갑 거북까지 키우기', reward: { title: '거북 대장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
+  { id: 'graspCut', name: '등대 사수', line: '등대를 붙든 바다 보스를 한 판에 8번 떼어 내기', reward: { title: '바다 등대지기' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.cuts || 0) >= 8 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },
@@ -80109,96 +80621,88 @@ function achievementList(profile) {
 }
 
 // ── src/ui/voyageCopy.js ──
-// v0.35 항해(갯마을)에서만 쓰는 말과 그림 이름. 등대 마을의 말(등대 · 불씨 · 줄)이 바다에 새어 나오지 않게 한곳에 모은다.
+// v0.38 갯마을에서만 쓰는 말과 그림 이름(돌거북이 등대를 업고 바다를 건너는 밤). 다른 마을과 같은 것은 여기에 적지 않는다.
 
 
 
-const UV_SHIP_ICONS = Object.freeze(['ship-skiff', 'ship-sail', 'ship-panok', 'ship-turtle']);
-const uvShipName = stage => VOYAGE_SHIPS[Math.max(0, Math.min(VOYAGE_SHIPS.length - 1, stage || 0))].name;
+const UV_TURTLE_ICONS = Object.freeze(['turtle-stone', 'turtle-village', 'turtle-fort', 'turtle-iron']);
+const uvTurtleName = stage => VOYAGE_STAGES[Math.max(0, Math.min(VOYAGE_STAGES.length - 1, stage || 0))].name;
 
-// 장비 고르기 창의 머리
+// 장비 고르기 창의 머리(from = 'turtle' 거북이 자랐다 | 보스 이름)
 function uvPartHead(from, name) {
-  return { title: from === 'ship' ? `${name} 완성!` : `${GROWTH_COPY.enemies[from] || '보스'} 격침!`, sub: '배에 달 장비를 하나 고르세요' };
+  return { title: from === 'turtle' ? `${name} 완성!` : `${GROWTH_COPY.enemies[from] || '보스'} 처치!`, sub: '거북에 달 장비를 하나 고르세요' };
 }
 
-// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty 자리). 새로 나오는 적이 있으면 mob { name, icon } ──
+// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty 자리) ──
 const UV_STEPS = Object.freeze({
   1: Object.freeze({ rule: '', penalty: '' }),
-  2: Object.freeze({ rule: '', penalty: '돌풍이 불면 배가 밀립니다' }),
-  3: Object.freeze({ rule: '떨어지는 별에 해적선도 부서집니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
-  4: Object.freeze({ rule: '어느 바다에서나 유령선이 나타납니다', penalty: '등불이 닿는 곳만 보입니다', mob: Object.freeze({ name: '유령선', icon: 'sea-ghost' }) }),
-  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '돌풍과 별똥별, 유령선이 모두 나옵니다' }),
+  2: Object.freeze({ rule: '돌풍이 불면 적이 빨라집니다', penalty: '바람이 부는 동안 등대 불빛이 가늘어집니다' }),
+  3: Object.freeze({ rule: '떨어지는 별에 적도 다칩니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
+  4: Object.freeze({ rule: '불빛이 닿는 곳만 보입니다', penalty: '등대 체력이 계속 줄어듭니다' }),
+  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '돌풍과 별똥별, 어둠이 함께 옵니다. 등대에서 하트가 회복되지 않습니다' }),
 });
 const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
-const uvStepHeal = n => (n > 1 ? `주민 ${VOYAGE.heal[n - 1]}명마다 하트 회복` : '');
 // 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
-const UV_TRAIT = Object.freeze({ name: '해전', icon: 'ship-turtle' });
-const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '배를 몰아 북쪽 바다로 나아갑니다', how: '금이 가서 빛나는 해적선을 들이받으세요' });
+const UV_TRAIT = Object.freeze({ name: '돌거북', icon: 'turtle-stone' });
+const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '돌거북이 등대를 업고 바다를 건넙니다', how: '등대 불빛은 내 배가 있는 쪽을 비춥니다' });
 
 // ── 결과 화면: 왜 쓰러졌나(열쇠 = 다친 까닭) ──
 const UV_DEFEAT = Object.freeze({
-  hull: '멀쩡한 배에 부딪히면 하트를 잃습니다. 금이 가서 빛나는 배만 들이받으세요.',
-  rock: '바위에 부딪히면 하트를 잃습니다. 바위 사이 물길로 지나가세요.',
-  powder: '화약배가 터지면 주변이 다 휩쓸립니다. 멀리 떨어지세요.',
-  shark: '상어는 잠깐 멈췄다가 똑바로 달려듭니다. 옆으로 피하세요.',
-  ball: '해적선은 쏘기 전에 붉게 빛납니다. 그때 자리를 옮기세요.',
-  mortar: '하늘에서 떨어지는 포탄은 붉은 원 안에 떨어집니다.',
-  surge: '큰 물결에는 끊긴 곳이 하나 있습니다. 그리로 지나가세요.',
-  jelly: '해파리는 들이받지 말고 돌아서 가세요.',
-  whirl: '소용돌이 가운데로 끌려가면 하트를 잃습니다. 가장자리로 지나가세요.',
-  seaBolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',
+  lighthouse: '적이 몰려오는 쪽에 배를 대면 등대 불빛이 그쪽을 비춥니다. 주민을 등대에 태우면 등대가 다시 밝아집니다.',
+  moth: '물고기 떼는 등대 불빛 안에서 느려집니다. 떼를 불빛에 넣고 잡으세요.',
+  crab: '돌게는 거북 등으로 기어올라 등대를 두드립니다. 오르기 전에 잡으세요.',
+  shark: '상어는 붉은 길을 따라 똑바로 달려듭니다. 옆으로 피하세요.',
+  puffer: '복어는 부풀면 곧 터집니다. 멀리서 잡으면 다른 적이 다칩니다.',
+  jelly: '해파리는 붉은 고리가 다 찼을 때만 위험합니다.',
+  octo: '주꾸미가 등대로 뱉은 먹물은 불빛에 닿으면 사라집니다.',
+  inkball: '주꾸미가 뱉은 먹물은 옆으로 피하세요.',
+  eel: '바다뱀은 굽이치며 빠르게 다가옵니다. 가까이 오기 전에 잡으세요.',
+  hermit: '소라게는 느리지만 단단합니다. 멀리서부터 때리세요.',
+  angler: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
+  chomp: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
+  whirl: '소용돌이 한가운데에 들어가면 하트를 잃습니다.',
+  surge: '큰 물결에는 끊긴 곳이 하나 있습니다. 거북 뒤에 숨어도 됩니다.',
+  bolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',
   skyStar: '별똥별은 붉은 원 안에 떨어집니다.',
-  kingCrab: '보스의 몸에 부딪히면 하트를 잃습니다. 노랗게 빛나는 집게만 들이받으세요.',
-  clawSlam: '내려친 집게는 잠시 물에 박힙니다. 비켜섰다가 그 집게를 들이받으세요.',
+  mortar: '하늘에서 떨어지는 바위는 붉은 원 안에 떨어집니다.',
+  kingCrab: '보스의 몸에 닿으면 하트를 잃습니다.',
+  clawSlam: '집게를 치켜들면 붉은 원에서 벗어나세요.',
   clawSweep: '집게를 옆으로 휘두를 때는 반대쪽이 비어 있습니다.',
   crabDash: '물속에 숨으면 옆에서 나타나 화면을 가로지릅니다. 붉은 길에서 벗어나세요.',
-  kingOcto: '보스의 몸에 부딪히면 하트를 잃습니다. 노랗게 빛나는 다리만 들이받으세요.',
-  armSlap: '내려친 다리는 잠시 물에 붙어 있습니다. 비켜섰다가 그 다리를 들이받으세요.',
+  kingOcto: '보스의 몸에 닿으면 하트를 잃습니다.',
+  armSlap: '다리가 솟으면 붉은 길에서 벗어나세요.',
   armRise: '다리는 배가 가는 쪽에서 솟습니다. 방향을 바꾸며 피하세요.',
   armWhirl: '다리가 돌 때는 도는 쪽으로 같이 도세요.',
-  ambush: '문어가 물속으로 사라지면 화면 가운데에서 솟아오릅니다.',
-  imugi: '보스의 몸에 부딪히면 하트를 잃습니다. 머리가 노랗게 빛날 때만 들이받으세요.',
+  imugi: '보스의 몸에 닿으면 하트를 잃습니다.',
   imugiPass: '이무기가 물속에 숨으면 곧 긴 몸으로 바다를 가로지릅니다. 붉은 길에서 벗어나세요.',
+  imugiLunge: '이무기가 등대로 달려드는 길에서 벗어나세요.',
   water: '이무기가 입을 벌리면 곧 물을 뱉습니다. 옆으로 피하세요.',
-  bolt: '벼락은 배가 가는 쪽에 떨어집니다. 방향을 바꾸며 피하세요.',
   beam: '빛줄기 사이에는 빈 곳이 있습니다.',
-  wrap: '이무기가 긴 몸으로 에워싸면 끊긴 틈으로 빠져나오세요.',
+  coil: '이무기가 긴 몸으로 에워싸면 끊긴 틈으로 빠져나오세요.',
 });
 const UV_NEXT = '{boss}를 잡으면 더 먼 바다로 나아갑니다'; // 결과 화면의 다음 목표. 바다에는 막 번호가 없다
-const UV_DEFEAT_ANY = '금이 가서 빛나는 배를 계속 들이받으세요. 사람을 많이 태울수록 배가 커지고 하트가 회복됩니다.';
+const UV_DEFEAT_ANY = '주민을 등대에 많이 태울수록 거북이 자라고, 등대 불빛이 굵어집니다.';
 
 // 어디서 쓰러졌나: 바다의 이름, 보스와 싸우던 때는 보스의 이름(요약 voyage.at)
 const uvWhere = at => (VOYAGE_LEGS[at] ? VOYAGE_LEGS[at].name : GROWTH_COPY.enemies[at] || '');
 const UV_BOSSES = Object.freeze(VOYAGE_ROUTE.map(act => act.boss)); // 결과 화면의 뱃길 줄
 
+// 돌거북으로 치른 판인가: v0.37까지의 기록은 해적과 싸우던 배라 거북으로 보이지 않는다(그때는 swept 칸이 없었다)
+const uvTurtleOf = voyage => (voyage && voyage.swept !== undefined ? voyage : null);
 // ── 결과 화면의 한 줄: [그림, 글] ──
-function uvRunStats(voyage) {
-  const list = [[UV_SHIP_ICONS[voyage.stage] || UV_SHIP_ICONS[0], voyage.ship], ['sea-ram', `충파 ${voyage.rams}번`]];
-  if (voyage.chain > 1) list.push(['star', `${voyage.chain}척 연속`]);
-  return list;
-}
+const uvRunStats = voyage => (uvTurtleOf(voyage) ? [[UV_TURTLE_ICONS[voyage.stage] || UV_TURTLE_ICONS[0], uvTurtleName(voyage.stage)]] : []);
 
-// 들이받은 것은 까닭이 셋으로 적힌다(남은 체력 ram · 물결 shock · 보스의 몸 burst). 표에서는 '충파' 한 줄로 모은다
-function uvShare(byWeapon) {
-  const all = byWeapon || {};
-  if (!all.shock && !all.broadside) return all; // 등대 마을의 burst는 등대 폭발이다
-  const { ram, shock, burst, ...rest } = all;
-  const list = [ram, shock, burst].filter(Boolean);
-  if (!list.length) return all;
-  return { ...rest, ram: { dmg: list.reduce((sum, row) => sum + (Number(row.dmg) || 0), 0), kills: list.reduce((sum, row) => sum + (Number(row.kills) || 0), 0) } };
-}
 // 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
 const UV_SOURCES = Object.freeze({
-  ram: Object.freeze(['충파', 'sea-ram']),
-  broadside: Object.freeze(['함포', 'em-cannon']),
-  powder: Object.freeze(['화약배 폭발', 'em-bombs']),
+  beam: Object.freeze(['등대 불빛', 'tower']),
+  puffer: Object.freeze(['복어 폭발', 'em-bombs']),
+  jellypop: Object.freeze(['해파리 폭발', 'jelly']),
   whirl: Object.freeze(['소용돌이', 'em-swirl']),
   seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
   cannonball: Object.freeze(['천자총통', 'em-cannon']),
   rocket: Object.freeze(['신기전', 'em-rockets']),
   thorns: Object.freeze(['철갑 가시', 'em-thorns']),
   dragonfire: Object.freeze(['용머리', 'em-dragon']),
-  harpoon: Object.freeze(['작살', 'em-harpoon']),
   thunderbomb: Object.freeze(['비격진천뢰', 'em-bombs']),
 });
 
@@ -80231,11 +80735,11 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  // v0.35 갯마을은 바다다: 갯벌의 일곱(돌게 · 짱뚱어 · 소라게 · 불가사리 · 가시조개 · 갈매기 · 갯가재)은 없어졌고 배들이 들어왔다
-  'sloop', 'galley', 'powder', 'battery', 'flagship', 'ghostShip', 'shark', 'fish', 'jelly', 'octo', 'puffer', 'kingCrab', 'kingOcto', 'imugi']);
+  // v0.38 갯마을의 바다: 해적의 배들(v0.35)은 없어지고 등대로 몰려드는 바다의 것들이 산다
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
-const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('sloop'));
+const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('fish'));
 // 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 const MONSTER_GROUPS = Object.freeze([
@@ -80949,7 +81453,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
-    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, swept: summary.voyage.swept, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }
@@ -81208,6 +81712,16 @@ const picDart = (x0, y0, x1, y1, w) => {
   return `M${x0} ${y0}L${picN(x1 + nx)} ${picN(y1 + ny)}A${w} ${w} 0 0 0 ${picN(x1 - nx)} ${picN(y1 - ny)}Z`;
 };
 const picBolt = (x0, y0, x1, y1, w = 2.6) => [['#ff9a2e', picDart(x0, y0, x1, y1, w)], ['+#ffe9a0', picDart(picN(x0 + (x1 - x0) * 0.3), picN(y0 + (y1 - y0) * 0.3), x1, y1, picN(w * 0.52))]];
+// v0.38 등대를 업은 돌거북(옆모습): 등딱지 색 · 밝은 색 · 그늘 · 살 색, 등에 얹은 것(over), 용머리인가
+const picTurtle = (shell, light, dark, skin, over = [], dragon = false) => [
+  [skin, 'M14.400 17.400c.6 2.400 2.200 4.200 5 5-.1-2.400-.6-4.200-1.800-5.600ZM5.800 17.400C4.800 19.600 3.200 21 .8 21.800c2.200 1 5 .6 7-1l1.600-3Z'],
+  ...(dragon ? [['#ffc83e', 'M20 11.200 19.600 7.600l2.200 3Z'], [skin, 'M16.400 13.600c.4-2 1.800-3.200 3.600-3.200 2 0 3.400 1.200 3.400 3l-1.600.9 1.700 1-1.300 1.500h-5Z']] : [[skin, 'M16.600 13.800c.6-1.900 1.900-2.900 3.500-2.900 1.900 0 3.200 1.200 3.200 2.900s-1.300 2.800-3.200 2.800h-3.500Z']]),
+  ['+#150c1d', picE(20.800, 13.200, 0.850)],
+  ...over,
+  ['#f4e8d8', 'M8.300 12.600 9.100 6h3.800l.8 6.600Z'], ['+#e2604e', 'M8.900 8.200h4.200l.2 2.100H8.700Z'], ['#ffd45e', 'M8.900 3.600h4.200v2.700H8.900Z'], ['#3d9a90', 'M7.900 3.900C8.700 2.200 9.800 1.300 11 .8c1.200.5 2.300 1.400 3.100 3.100Z'],
+  [shell, 'M1.600 17.800C2.200 13.800 6 11.800 10.800 11.800s8.600 2 9.200 6Z'], ['+' + light, 'M3.800 16.200c1-1.900 3.700-2.900 7-2.900', 1.500], ['+' + dark, 'M8.200 13.400 7 17.400M13.400 13.400l1.200 4', 1.300],
+  [dark, picR(0.900, 16.800, 19.800, 2.400, 1.100)],
+];
 // 훈련 "+1"류: 본 그림 오른쪽 아래에 초록 더하기
 const PIC_ADD = [['#7fe08a', PIC_PLUS]];
 
@@ -81338,27 +81852,24 @@ const PIC = {
   'em-surf': [['#2f86c0', 'M1.4 20.8c1.8-8.6 6.6-15 13.4-16.4 4.6-1 8 2 7.6 5.6-.3 2.6-3 3.9-4.8 2.6-1.300-1-1-2.800.3-3.300-3.800-.5-6.400 2.900-5.400 6.500.6 2.300 2.500 4 5.300 5Z'], ['+#8fe2ff', 'M4 19.6c1.600-6.600 5.200-11.600 10.200-13.200-3.400 3.200-5 8-3.600 13.200Z'], ['+#ffffff', 'M15 5.300c3.200-.6 6 1.200 6 4', 1.800], ['#e8fbff', picE(20.600, 15.600, 1.600)], ['#e8fbff', picE(5.600, 6.200, 1.500)], ['#e8fbff', picE(9, 3.400, 1.100)]],
   'em-guard': [['#8adcf8', picE(12, 12, 10)], ['+#d6f6ff', picE(12, 12, 8.4)], ['#ffc83e', 'M12 6.200c1.800 1.300 3.600 1.900 5.400 2-.1 5-1.700 8.200-5.400 10-3.700-1.800-5.300-5-5.400-10 1.800-.1 3.600-.7 5.400-2Z'], ['+#fff0b0', 'M12 7.800c1.300.9 2.600 1.300 3.900 1.500-.2 3.600-1.300 5.900-3.900 7.300Z'], ['+#ffffff', 'M4.600 9.400a8 8 0 0 1 4-4.600', 1.800]],
   'em-swirl': [['#2f86c0', picE(12, 12.600, 10.200, 9.200)], ['+#8fe2ff', 'M12.300 12.700c.9-1.500 3.200-.6 3 1.200-.3 2.600-3.900 3.400-5.900 1.600-2.700-2.400-1.700-7.100 2-8.400 4.500-1.600 9 1.800 8.700 6.600', 2.600], ['+#ffffff', 'M3.800 13.400c-.4-4.600 2.800-8 6.800-8.900M17.800 18.200c-1.500 1.500-3.600 2.300-5.800 2.200', 1.700], ['+#174f7a', picE(12.200, 13.200, 1.500)]],
-  // v0.35 내 배 네 단계: 나룻배 · 돛단배 · 판옥선 · 거북선
-  'ship-skiff': [['#8a5a38', 'M19.600 5.200 9 17', 2], ['#d8a066', 'M21.800 2.600 17 6.200l2 2.200Z'], ['#a8683a', 'M1.600 13h20.800c-.6 4.600-3.600 7.400-7.800 7.400H9.400c-4.200 0-7.200-2.800-7.800-7.400Z'], ['+#d8a066', 'M3 14.800h18', 1.900], ['+#7a4a2c', 'M5.400 17.800h13.200', 1.300]],
-  'ship-sail': [['#8a5a38', 'M11.600 1.600v16', 1.900], ['#fff0d4', 'M13.200 2.600c5.800 1.600 7 8 3.400 12-1.600.6-3 .6-4.200.4 1.600-3.800 1.800-8 .8-12.400Z'], ['#ffd9a8', 'M10 5.200c.4 3.600-.2 6.800-1.400 9.600-1.600 0-3.200-.2-4.600-.8 2.800-2.200 4.800-5.200 6-8.800Z'], ['+#e2604e', 'M14.600 9.600c1.400.2 2.800 0 3.800-.4', 1.800], ['#a8683a', 'M1.400 16h21.200c-1 3.800-3.600 6-7.200 6H8.600c-3.600 0-6.200-2.200-7.200-6Z'], ['+#d8a066', 'M2.800 17.600h18.400', 1.600]],
-  'ship-panok': [['#8a5a38', 'M7 1.600v9', 1.700], ['#e2604e', 'M7.600 1.400c2 1.400 3.600 0 6 1v4.200c-2.400-1-4 .4-6-1Z'], ['#4fa862', 'M12.400 8.600 14.600 5.400h5l2 3.200Z'], ['#fff0d4', 'M14 8.600h6v3.400h-6Z'], ['#c98a4e', 'M2.800 11.400h18.800v4.200H2.800Z'], ['+#7a4a2c', 'M6 12.600v2M9.600 12.600v2M13.200 12.600v2M16.800 12.600v2', 1.500], ['#a8683a', 'M1 15.400h22c-.8 4-3.400 6.800-7 6.800H8c-3.600 0-6.200-2.800-7-6.800Z'], ['+#d8a066', 'M2.600 17h18.800', 1.600], ['+#3a4158', `${picE(7.400, 19.600, 1)}${picE(12, 19.600, 1)}${picE(16.600, 19.600, 1)}`]],
-  'ship-turtle': [['#2f9a78', 'M4.400 13.400c-2-.6-3-2.200-2.800-4.400L.6 6.600l3-.2c1.600-1.200 4-.6 4.600 1.400l.6 4.600Z'], ['+#ffe08a', picE(4, 8.200, 0.900)], ['#ff7a2e', 'M1.400 10.200c-1 .4-1.400 1.400-1 2.600 1 0 2-.2 2.600-1.200Z'], ['#3f8f6c', 'M5.600 15.400C6.200 9 10 5.200 14.400 5.200s7.800 3.800 8.400 10.200Z'], ['+#7cc79a', 'M8.200 13.600c.8-3.800 3-6.200 6.200-6.200s5.200 2.400 6 6.200Z'], ['+#2c6a50', 'M12 8.200v5.400M17 8.200v5.400M9.200 11h10.600', 1.200], ['#f0f4fa', 'M9.800 6.800 8.800 3l3 2.400ZM14 5.200l.4-4 1.800 3.800ZM18.600 6.600l2-3.200.2 4.600Z'], ['#a8683a', 'M3.200 15h19.600c-.8 4.200-3.200 7-6.800 7H9.600c-3.400 0-5.800-2.800-6.400-7Z'], ['+#d8a066', 'M4.600 16.600h17', 1.500], ['+#3a4158', `${picE(9, 19.400, 1)}${picE(13, 19.400, 1)}${picE(17, 19.400, 1)}`]],
-  // v0.35 배에 다는 장비: 천자총통 · 신기전 · 철갑 가시 · 용머리 · 작살 · 전투북 · 비격진천뢰 · 방패판 · 쌍돛
+  // v0.38 등대를 업은 돌거북 네 단계: 돌거북 · 거북 마을 · 거북 성 · 철갑 거북
+  'turtle-stone': picTurtle('#8d95a8', '#c3cad8', '#6c7488', '#9aa3b6'),
+  'turtle-village': picTurtle('#7f9a78', '#b9d6a4', '#5c7358', '#8fae86', [['#f4e8d8', 'M2.8 9.8h4.400v3.600H2.800Z'], ['#e2604e', 'M1.800 10.200 5 7l3.200 3.200Z'], ['#f4e8d8', 'M14.600 10.200h3.800v3.200h-3.800Z'], ['#4f8fd8', 'M13.800 10.600 16.500 7.800l2.700 2.800Z']]),
+  'turtle-fort': picTurtle('#7d8aa6', '#c9d3e8', '#55617c', '#6fae9a', [['#c9b48e', 'M1.800 13.600V9.400h1.900v1.300h1.700V9.400h1.900v1.300h1.700v2.900ZM12.900 13.600v-2.900h1.500V9.400h1.900v1.300h1.500V9.400h1.900v4.200Z'], ['+#8a744e', 'M2.600 12.300h5.600M13.700 12.300h5.200', 1.100]]),
+  'turtle-iron': picTurtle('#3f4c6e', '#93a6d4', '#28324e', '#2f9a78', [['#f0f4fa', 'M1.400 12.800 2.400 7.800l2.600 4ZM5.600 11.200 7 6.800l1.600 3.900ZM13.600 10.700 15 6.800l1.500 4.500ZM17 11.800 19.600 7.800l.5 5Z']], true),
+  // v0.38 거북에 다는 장비: 천자총통 · 신기전 · 철갑 가시 · 용머리 · 구명줄 · 북 · 비격진천뢰 · 방패판 · 쌍돛 · 뒷거울 · 큰 유리
   'em-cannon': [['#8a4a2c', 'M2.6 21.4 5.4 14.8h8.4l3 6.6Z'], ['#5b6480', 'M3.4 11.8 14.6 3.4l5.2 6.8L8.4 18.4a4.6 4.6 0 0 1-5-6.6Z'], ['+#8f9ab8', 'M5.8 11.6 15 4.8', 1.9], ['#3a4158', 'M13.8 2.8 16.4 1l6 8-2.6 1.8Z'], ['+#ffc83e', 'M8.6 8.2l4.9 6.4', 1.7], ['#ffc83e', picE(8.4, 20.2, 2.5)], ['+#7a4a12', picE(8.4, 20.2, 0.9)]],
   'em-rockets': [['#ff9a2e', 'M4.6 17 2 22.4M9.8 17.8 9 22.6M15 17l1.4 5.2', 2.6], ['#e8d2a0', 'M5 17.4 8.400 6.400M10 18 12 5.600M14.800 17.400 15.800 7', 2], ['#e2503a', 'M5.600 15.200 7.600 8.800M10.500 15 11.500 8.600M15.100 14.600 15.600 9.200', 3], ['#f4f7fb', 'M9.900 1.200 11 7 6.600 5.600ZM13.200.4 14.600 6.400 10.200 5.800ZM17.200 2 18.200 7.800 13.600 7.200Z'], ['+#ffe08a', picStar(20.400, 13.600, 2.400, 0.900, 4)]],
   'em-thorns': [['#f0f4fa', 'M5.600 12 1 6.400l7 2.400ZM9 7 8.600.8l4 5.400ZM15 7l4.600-4.800-1.800 6.600ZM18.400 12 23.400 10.800l-4.600 4.400Z'], ['#3f8f6c', 'M2.400 19.800c0-7.200 4-12.600 9.600-12.600s9.600 5.400 9.600 12.600Z'], ['+#7cc79a', 'M5 17.800c.4-4.600 3-8.200 7-8.200s6.600 3.600 7 8.200Z'], ['+#2c6a50', 'M8.600 10.600v7M15.400 10.600v7M5.400 14.400h13.200', 1.400], ['#8a5a38', 'M1.600 19.400h20.800v2.800H1.600Z']],
   'em-dragon': [['#ff7a2e', 'M1.400 15.400c2.600-.6 3.600-2.400 6.200-2.200l2.600 5.600c-3.400 3-6.400 1-8.800 2.800 1-1.800.4-4 0-6.200Z'], ['+#ffe08a', 'M3.800 17c1.600-.4 2.800-1 4.200-1l1.200 2.400c-2 1.200-3.600.6-5.400 1Z'], ['#ffc83e', 'M15.400 5.400 14 .8l4 3.200ZM19 6.800l3.200-4 .4 5.200Z'], ['#2f9a78', 'M22.400 22V11.400c0-4.400-3.200-7.200-7.400-6.800-3 .3-4.600 2-5.800 3.800l-3.600 2.200c-1 .8-.8 2.400.6 2.800l5 .8-3 2.200c.6 1.600 2.400 2.400 4.400 2.200V22Z'], ['+#7ad8a8', 'M20.400 20.600v-9c0-3-2-5-5-4.800', 1.700], ['+#fff6cf', picE(13.800, 9.600, 1.700)], ['+#150c1d', picE(13.400, 9.800, 0.800)]],
-  'em-harpoon': [['#c98a4e', 'M8.600 15.400C4.600 15 1.600 17 2.600 19.600s5.200 2.800 7.400.8 1.600-5.200-1.400-5-4 3-2 4', 1.900], ['#8a5a38', 'M8.800 15.200 16.400 7.600', 2.800], ['#dfe6f2', 'M22.400 1.600 20.200 12.200l-3.400-2.800-3.600 1.800 1.800-3.800-2.800-3.200Z'], ['+#ffffff', 'M20.800 3.200 15.600 4.800l1.600 1.800Z']],
+  'em-net': [['#c98a4e', 'M15.600 15.600c2.600 1 5 .2 6.600 2.400s-.6 4.400-2.800 3.400', 1.900], ['#fff6ec', picE(10.200, 10.400, 8.800)], ['+#ff7a2e', 'M7.600 2 12.800 2 11.900 6.500H8.500ZM7.600 18.800h5.200l-.9-4.500H8.500ZM1.800 7.800v5.200l4.500-.9V8.700ZM18.600 7.800v5.200l-4.500-.9V8.700Z'], ['#235a78', picE(10.200, 10.400, 3.900)], ['+#6fc0dc', 'M7.900 10.900c1.500-1.200 3-1.200 4.600 0', 1.300]], // 구명줄: 줄이 달린 튜브
   'em-drum': [['#e8d2a0', 'M3.200 2.200 9.800 8.400M20.800 2.200l-6.600 6.200', 2], ['#e2503a', picE(3.200, 2.400, 2.100)], ['#e2503a', picE(20.800, 2.400, 2.100)], ['#c2352e', 'M3 11.600v6.200c0 2.600 4 4.600 9 4.600s9-2 9-4.600v-6.200Z'], ['+#ffc83e', 'M4.200 15.400c1.600 1.600 4.400 2.400 7.800 2.400s6.200-.8 7.800-2.400', 1.700], ['#fff0d4', picE(12, 11.400, 9, 4.200)], ['+#e2503a', 'M12 8.600c2.600 0 4.400 1.200 4.400 2.800S14.600 14.200 12 14.200c1.600-.4 1.600-2.200 0-2.800s-1.600-2.400 0-2.800Z'], ['+#2f6fc0', 'M12 8.600c-2.600 0-4.400 1.200-4.400 2.800s1.800 2.800 4.400 2.800c1.600-.4 1.600-2.200 0-2.800s-1.600-2.400 0-2.800Z']],
   'em-bombs': [['#ff9a2e', 'M9 6.200C9 3.600 11 2.400 13.200 3.200', 1.800], ['#4b5266', picE(8.600, 13, 6.800)], ['+#8f9ab8', picE(6.600, 10.800, 2.100, 1.500)], ['#4b5266', picE(17.400, 17.400, 4.600)], ['+#8f9ab8', picE(16.200, 15.900, 1.400, 1)], ['#ffc83e', picStar(15.400, 4, 3.300, 1.300, 6)], ['+#fff6cf', picE(15.400, 4, 1.100)], ['#ffc83e', picStar(20.200, 11.200, 2.200, 0.900, 5)]],
   'em-plates': [['#8a5a38', picE(12, 12, 10.200)], ['+#d8a066', picE(12, 12, 8.600)], ['+#c2352e', picE(12, 12, 6.400)], ['+#ffc83e', picE(12, 12, 4.300)], ['+#8a2f2a', picE(12, 12, 2.500)], ['+#fff0b0', 'M5 9.200a7.800 7.800 0 0 1 4.200-4.400', 1.800], ['+#ffe08a', `${picE(12, 3.100, 0.900)}${picE(12, 20.900, 0.900)}${picE(3.100, 12, 0.900)}${picE(20.900, 12, 0.900)}`]],
   'em-sails': [['#8a5a38', 'M7.600 2v16M16.800 5v13', 1.900], ['#fff0d4', 'M8.800 2.600c5.200 1 5.600 8 1 12.600-2.600.4-5.800.2-7.800-.8 3.400-3 5.600-7 6.800-11.800Z'], ['+#e2604e', 'M4.800 11.600c2.400.8 4.800.8 6.800.2', 1.700], ['#ffd9a8', 'M17.600 5.600c4 1 4.800 6 1.400 9.600-1.800.4-3.600.2-5 0 2-2.600 3.200-6 3.600-9.600Z'], ['#a8683a', 'M1.800 17.600h20.400l-3 4.600H5.200Z'], ['+#d8a066', 'M4.400 19h15.200', 1.400]],
-  // v0.35 바다의 알림: 금빛을 들이받는 뱃머리 · 해적 깃발
-  'sea-ram': [['#ffc83e', picStar(16.4, 7.6, 7.4, 3.3, 8)], ['+#fff6cf', picE(16.4, 7.6, 2.5)], ['#a8683a', 'M1.6 15.2C4.8 9.800 9.400 7.400 15.600 8.400c.8 6-1.600 11-7 14Z'], ['+#e8b878', 'M4.600 15.400c2.400-3.400 5.400-5 9-5.200', 1.700], ['+#7a4224', 'M15.200 8.800 5.400 18.600', 1.500]],
+  'em-mirror': [['#8a5a38', 'M10.400 17.400h3.200l.8 5h-4.800Z'], ['#c98a3e', picE(12, 9.800, 8.600)], ['#cfeeff', picE(12, 9.800, 6.400)], ['+#ffffff', 'M8.200 11.800 12.800 5.200M11 14 15.400 7.600', 1.800], ['+#8fc4e8', 'M16.800 12.200a6 6 0 0 1-5 3.600', 1.500], ['#ffc83e', picStar(20.200, 3.600, 3, 1.100, 4)]],
+  'em-lens': [['#7a4a2c', picR(6.400, 18.800, 11.200, 3.200, 0.9)], ['#ffd45e', picE(12, 10.200, 8.800)], ['+#fff6cf', picE(12, 10.200, 6.600)], ['+#ffb43a', picE(12, 10.200, 4.300)], ['+#fff6cf', picE(12, 10.200, 2.300)], ['+#c98a3e', 'M12 1.800v3.200M12 15.400v3.200M3.600 10.200h3.200M17.200 10.200h3.200', 1.500]],
   'sea-bolt': [['#7f8fc4', 'M5.400 12.400a4.200 4.200 0 0 1 .8-8.200 5.800 5.800 0 0 1 11-.4 4.400 4.400 0 0 1 1.600 8.600Z'], ['+#aab8e4', 'M6.600 6.600c1.400-2.800 4.200-4 7-3', 1.900], ['#ffd43a', 'M13.200 9.400 7.200 16.400h3.800l-1.400 6.200 7.800-8.800h-4.400l2-4.400Z']],
-  // 유령선: 찢긴 돛과 푸른 등불
-  'sea-ghost': [['#5a6f86', 'M11.400 1.800v15', 1.900], ['#d9fbf2', 'M13 2.800c5.400 1.400 6.800 6.400 4.200 11.400l-1.800-1.800-1.400 2.200-1.600-2c1.200-3.200 1.300-6.400.6-9.800Z'], ['#a9e6da', 'M9.900 4.800c.4 3.400-.2 6.400-1.300 9l-1.500-1.600-1.300 1.500-1.900-.9c2.800-2 4.900-4.700 6-8Z'], ['+#5fb8ac', 'M14.800 7.600l2.600 1M14.600 10.400l2 .4', 1.300], ['#6d8a9c', 'M1.400 15.800h21.200c-.9 3.900-3.600 6.200-7.200 6.200H8.600c-3.600 0-6.300-2.300-7.200-6.200Z'], ['+#b8ece2', 'M2.900 17.500h18.200', 1.600], ['+#8ffbe6', picE(19.300, 13.700, 1.700)]],
-  pirate: [['#8a5a38', 'M4.200 1.600v20.800', 2.200], ['#342a46', 'M5.400 2.800c5 2.600 9.600-1.600 16.600.8-1.400 3.800-1.400 7.800.2 11.800-6.600-2.200-11.200 1.800-16.800-.6Z'], ['+#fff0d4', 'M9 13.400l8.600-3.200M9.400 10l8.200 3.800', 1.500], ['+#fff0d4', picE(13.400, 8.200, 3.600, 3.100)], ['+#342a46', picE(12, 8.400, 1)], ['+#342a46', picE(14.800, 8.400, 1)]],
   // 이야기책 · 기록장(시작 화면)
   story: [['#e8d2a4', 'M2.2 5.2c3.6-1.3 7-1.2 9.8.6 2.8-1.8 6.2-1.9 9.8-.6v14c-3.6-1.2-7-1-9.8.8-2.8-1.8-6.2-2-9.8-.8Z'], ['+#fff6dc', 'M3.9 6.7c2.7-.8 4.9-.5 7.1.7v10.7c-2.2-1-4.5-1.2-7.1-.6ZM20.1 6.7c-2.7-.8-4.9-.5-7.1.7v10.7c2.2-1 4.5-1.2 7.1-.6Z'], ['+#c8743a', 'M5.9 10h3.3M5.9 13h3.3M14.8 10h3.3M14.8 13h3.3', 1.3]],
   record: [['#c98a4e', picR(4, 3.6, 16, 17.8, 2)], ['+#fff6dc', picR(6.2, 6.2, 11.6, 13, 1)], ['+#4fb98a', 'M8.4 10.2l1.2 1.2 2-2.4M8.4 15l1.2 1.2 2-2.4', 1.5], ['+#a5907a', 'M13.6 10.6h2.6M13.6 15.4h2.6', 1.5], ['#b9c2d8', picR(8.6, 1.9, 6.8, 3.5, 1.1)]],
@@ -81936,7 +82447,9 @@ function usCaged(g, cx, cy, s, t) {
 
 
 
-const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, fleet: 5.2, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
+
+
+const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, wake: 5.4, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
 
 const UH_VISTA = Object.freeze({ ...US_VISTA, place: 'shore' });
 const UH_MOON = Object.freeze([0.7, 0.36, 32]);
@@ -82020,12 +82533,36 @@ function uhHouse(g, x, y, s, variant, lit, flip = false) {
   usSprite(g, 'fhouse', x, y, s, { variant, lit }, 0, flip);
 }
 
-// 구워 둔 배 한 장(render/voyageBake.js)을 붙인다
-function uhShip(g, frame, x, y, k) {
+// v0.38 등대를 업은 돌거북(판 안의 그 거북). (x, y) = 등대 밑동, out 0 = 다리를 넣고 앉은 돌, 1 = 일어나 헤엄친다. power = 등대 불빛(usTower)
+function uhTurtle(g, x, y, s, t, { out = 0, power = 0, dir = 1 } = {}) {
   g.save();
   g.translate(x, y);
-  g.scale(k, k);
-  g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+  g.scale(s, s);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.fillStyle = 'rgba(10,18,40,0.34)';
+  g.beginPath(); g.ellipse(0, 26, 108 + 20 * out, 40, 0, 0, TAU); g.fill();
+  txSide(g, 0, {}, { dir, beat: (t * 0.3) % 1, out });
+  if (out > 0.6) { // 뱃전처럼 물이 갈라진다
+    g.strokeStyle = `rgba(230,247,252,${(0.75 * out).toFixed(2)})`;
+    g.lineWidth = 3.4;
+    for (const [r0, r1, a0, a1] of [[112, 44, 0.2, 1.3], [112, 44, 1.85, 2.95], [132, 54, 0.45, 1], [132, 54, 2.1, 2.65]]) { g.beginPath(); g.ellipse(0, 20, r0, r1, 0, a0, a1); g.stroke(); }
+  }
+  g.restore();
+  return usTower(g, x, y, s, t, power);
+}
+// 함지박을 타고 떠 있는 사람
+function uhTub(g, x, y, s, t, variant, kid = false) {
+  const bob = Math.sin(t * 1.9 + variant * 2) * 2.4 * s;
+  g.save();
+  g.translate(x, y + bob);
+  g.rotate(Math.sin(t * 1.4 + variant) * 0.08);
+  g.scale(s, s);
+  smTubBack(g);
+  usSprite(g, kid ? 'kid' : 'villager', 0, kid ? -3 : -1, kid ? 0.74 : 0.92, { variant, lit: 1, air: true, pose: 'cheer' }, Math.floor(t * 6 + variant * 3) % 8);
+  smTubFront(g, variant % 3);
+  g.translate(-13, -7);
+  smTubLamp(g);
   g.restore();
 }
 
@@ -82038,11 +82575,10 @@ const UH_SCENES = {
     const lx = w * 0.84;
     const ly = h * 0.575;
     const on = (1 - out) * (t > 1 && t % 0.3 < 0.14 ? 0.25 : 1);
-    g.fillStyle = '#1b3658';
-    g.beginPath(); g.ellipse(lx, ly + 2 * s, 46 * s, 9 * s, 0, Math.PI, TAU); g.fill();
     if (on > 0.02) usGlow(g, '#ffc860', lx, ly - 46 * s, 62 * s, 0.75 * on);
     g.save();
     g.filter = `brightness(${(0.86 - 0.4 * out).toFixed(2)})`;
+    g.save(); g.translate(lx, ly); g.scale(s * 0.42, s * 0.42); txSide(g, 0, {}, { out: 0 }); g.restore(); // 갯마을 등대는 돌거북이 업고 있다
     usSprite(g, 'tower', lx, ly, s * 0.42);
     g.restore();
     if (on > 0.02) bsDrawEmber(g, lx, ly - 48 * s, 5 * s, t, on);
@@ -82055,15 +82591,14 @@ const UH_SCENES = {
   sea(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.62);
-    usSprite(g, 'mast', w * 0.98, h * 0.86, s * 0.62);
-    uhHouse(g, w * 0.55, h * 0.83, s * 0.62, 1, 0);
-    const tx = w * 0.77;
-    const ty = h * 0.93;
+    uhHouse(g, w * 0.52, h * 0.8, s * 0.62, 1, 0);
+    const tx = w * 0.76;
+    const ty = h * 0.86;
     const up = easeOutCubic(clamp((t - 4.1) / 0.7, 0, 1));
+    g.save(); g.translate(tx, ty); g.scale(s, s); txSide(g, 0, {}, { out: 0 }); g.restore(); // 등대를 업고 앉아 있는 돌거북
     uhWrap(g, tx, ty, s, t, false, up);
     usTower(g, tx, ty, s * 0.98, t, 0);
     uhWrap(g, tx, ty, s, t, true, up);
-    usSprite(g, 'boat', w * 0.5, h * 0.985, s * 0.62, { variant: 2 });
     const walk = usWalk(t, 1.7, 58 * s, 0.5);
     const back = walk.full - walk.dist;
     const scared = up > 0.1 ? 'crouch' : null;
@@ -82104,6 +82639,8 @@ const UH_SCENES = {
     usCaged(g, bx + 74 * s + Math.sin(t * 2.3) * 4 * s, by - 34 * s + bob * 1.4, s, t);
     uhWater(g, w, h, h * 0.87, t, s);
     for (let i = 0; i < 3; i++) uhSplash(g, bx + (i - 1) * 46 * s, h * 0.89, 26 * s, ((t * 0.8 + i * 0.33) % 1));
+    // 바다로 떠내려가는 마을 사람들
+    for (const [px, py, v, kid] of [[0.93, 0.97, 1, false], [0.78, 1.0, 0, true], [0.52, 1.01, 3, false]]) uhTub(g, w * px + t * 2.4 * s, h * py, s * 0.86, t, v, kid);
     // 세 사람이 선 물가
     g.save();
     g.beginPath(); g.ellipse(w * 0.1, h * 1.03, w * 0.36, h * 0.17, 0, 0, TAU);
@@ -82116,50 +82653,45 @@ const UH_SCENES = {
     usActor(g, 'daol', w * 0.16, h * 0.975, s * 0.86, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.31 - (run.full - run.dist), h * 0.985, s * 0.92, { walk: run, t, hop: usHopAt(t, 2.2) });
   },
-  // 해적선들이 사람들을 싣고 북쪽으로 간다. 둘째 말에서 뭍에 매어 둔 나룻배가 눈에 띈다
-  fleet(g, w, h, t) {
+  // 등대에 불이 돌아오고, 등대를 업고 앉아 있던 돌거북이 일어나 바다로 나선다
+  wake(g, w, h, t) {
     const s = h / 235;
-    uhBack(g, w, h, t, 0.34);
-    uhWater(g, w, h, h * 0.63, t, s, ['rgba(26,82,122,0.96)', '#bfe4ee', '#6db4cc']);
-    // [자리 x · y, 크기, 배, 뱃머리, 차례, 고물이 물에 닿는 높이] 멀리 있는 것부터. 천천히 멀어진다
-    const away = 1 - 0.13 * easeInOutSine(clamp(t / 9, 0, 1));
-    for (const [px, py, k, kind, turn, i, stern] of [[0.5, 0.63, 0.2, 'sloop', 0.12, 0, 38], [0.7, 0.635, 0.22, 'galley', -0.1, 1, 57], [0.93, 0.66, 0.34, 'galley', -0.26, 2, 57], [0.36, 0.67, 0.36, 'sloop', 0.3, 3, 38], [0.62, 0.73, 0.52, 'flag', 0.1, 4, 83]]) {
-      const x = w * (0.62 + (px - 0.62) * away);
-      const y = h * (0.6 + (py - 0.6) * away) + Math.sin(t * 1.7 + i * 1.9) * 1.6 * s;
-      const size = k * s * away;
-      usGlow(g, '#ff6a4a', x, y - 14 * size, 46 * size, 0.4 + 0.12 * Math.sin(t * 5 + i * 2));
-      uhShip(g, yardFoe(kind, 'pirate', false, turn), x, y, size);
-      const foot = x - turn * stern * size;
-      g.fillStyle = 'rgba(30,90,130,0.86)'; // 물에 잠긴 아랫도리
-      g.beginPath(); g.ellipse(foot, y + (stern + 8) * size, stern * 0.72 * size, 11 * size, 0, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(226,246,250,0.85)';
-      g.lineWidth = Math.max(1, 4 * size);
-      g.beginPath(); g.ellipse(foot, y + (stern - 6) * size, stern * 0.66 * size, 8 * size, 0, 0.1, Math.PI - 0.1); g.stroke();
-    }
-    // 우리 배: 뭍에 매어 두었다. 다올이 가리키면 한 번 출렁인다
-    const call = clamp((t - 3) / 0.9, 0, 1);
-    const bob = Math.sin(t * 2.1) * 1.8 * s - Math.sin(call * Math.PI) * 9 * s;
-    if (call > 0 && call < 1) usGlow(g, '#ffd46a', w * 0.82, h * 0.9, 74 * s, 0.6 * Math.sin(call * Math.PI));
-    uhShip(g, yardMine(0, '', -0.42), w * 0.82, h * 0.92 + bob, s * 0.98);
-    if (call > 0) uhSplash(g, w * 0.82, h * 0.97, 34 * s, call);
-    // 뭍
+    const lit = clamp((t - 0.3) / 0.25, 0, 1) * (t < 1.1 && t % 0.26 < 0.1 ? 0.35 : 1); // 깜빡이다 켜진다
+    const out = easeOutCubic(clamp((t - 2.2) / 1.1, 0, 1));
+    const go = easeInOutSine(clamp((t - 4.4) / 4.6, 0, 1));
+    const rumble = Math.exp(-Math.abs(t - 2.4) * 2.6) * 3 * s;
+    uhBack(g, w, h, t, 0.5 - 0.3 * lit);
+    uhWater(g, w, h, h * 0.62, t, s, ['rgba(26,82,122,0.96)', '#bfe4ee', '#6db4cc']);
+    for (const [px, py, v, kid] of [[0.44, 0.665, 0, false], [0.96, 0.69, 2, true]]) uhTub(g, w * px, h * py, s * 0.44, t, v, kid);
+    const x = w * (0.62 + 0.03 * go) + Math.sin(t * 60) * rumble;
+    const y = h * (0.83 - 0.02 * out - 0.03 * go) + Math.sin(t * 2) * 2.4 * s * out;
+    usGlow(g, '#ffd98a', x, y - 100 * s, 150 * s, 0.5 * lit);
+    if (out > 0) for (const q of [-1, 1]) uhSplash(g, x + q * 84 * s, y + 24 * s, 32 * s, clamp((t - 2.3) / 1, 0, 1));
+    uhTurtle(g, x, y, s * 0.9, t, { out, power: 0.85 * lit });
+    // 우리 배: 물가에 대어 두었다
+    const call = usHopAt(t, 5.2, 0.8);
+    g.save();
+    g.translate(w * 0.42, h * 0.93 + Math.sin(t * 2.1) * 1.8 * s - Math.sin(call * Math.PI) * 8 * s);
+    g.scale(s * 0.8, s * 0.8);
+    yardPaintBoat(g, 0.7);
+    g.restore();
+    // 물가
     g.fillStyle = '#d9c08e';
-    g.beginPath(); g.ellipse(w * 0.2, h * 1.05, w * 0.44, h * 0.215, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.14, h * 1.06, w * 0.36, h * 0.215, 0, 0, TAU); g.fill();
     g.fillStyle = '#458577';
-    g.beginPath(); g.ellipse(w * 0.19, h * 1.06, w * 0.41, h * 0.2, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.13, h * 1.07, w * 0.33, h * 0.2, 0, 0, TAU); g.fill();
     g.fillStyle = '#2f6a68';
-    g.beginPath(); g.ellipse(w * 0.2, h * 1.09, w * 0.39, h * 0.2, 0, 0, TAU); g.fill();
-    usActor(g, 'dodam', w * 0.13, h * 0.95, s * 0.9, { t: t + 0.4 });
-    usActor(g, 'daol', w * 0.28, h * 0.965, s * 0.9, { t: t + 0.9, hop: usHopAt(t, 3) });
-    usActor(g, 'pio', w * 0.43, h * 0.98, s * 0.94, { t, hop: usHopAt(t, 4.9) });
+    g.beginPath(); g.ellipse(w * 0.14, h * 1.1, w * 0.31, h * 0.2, 0, 0, TAU); g.fill();
+    usActor(g, 'dodam', w * 0.07, h * 0.95, s * 0.86, { t: t + 0.4, hop: usHopAt(t, 0.5) });
+    usActor(g, 'daol', w * 0.19, h * 0.965, s * 0.86, { t: t + 0.9, hop: usHopAt(t, 2.5) });
+    usActor(g, 'pio', w * 0.31, h * 0.98, s * 0.9, { t, hop: usHopAt(t, 5) });
   },
   // 깬 다음 날 새벽의 갯마을: 등대가 켜졌고 사람들이 배 옆에 나와 있다
   port(g, w, h, t) {
     const s = h / 235;
     uhDawn(g, w, h, t, s);
-    uhHouse(g, w * 0.95, h * 0.87, s * 0.66, 2, 4, true);
-    usTower(g, w * 0.77, h * 0.91, s * 0.98, t, 0.8);
-    usSprite(g, 'boat', w * 0.62, h * 0.9, s * 0.66, { variant: 0 });
+    uhHouse(g, w * 0.96, h * 0.79, s * 0.6, 2, 4, true);
+    uhTurtle(g, w * 0.76, h * 0.86, s * 0.94, t, { power: 0.8 }); // 돌거북은 제자리에 앉아 다시 돌이 되었다
     usPerson(g, 'villager', w * 0.9, h * 0.985, s * 0.84, { variant: 3, lit: 1, pose: t < 2.4 ? 'cheer' : null }, { t: t + 0.3, flip: true });
     const glad = i => (t < 2.4 ? ((t * 1.15 + i * 0.31) % 1) / 0.72 : 0);
     const pose = t < 2.4 ? 'cheer' : null;
@@ -82172,6 +82704,8 @@ const UH_SCENES = {
   boat(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.25);
+    uhWater(g, w, h, h * 0.6, t * 1.4, s, ['rgba(30,86,126,0.96)', '#cfe9f2', '#6db4cc']);
+    uhTurtle(g, w * 0.5, h * 0.655 + Math.sin(t * 1.9) * 3 * s, s * 0.4, t, { out: 1, power: 0.9 }); // 등대는 거북이 업고 앞서 간다
     const up = easeOutCubic(clamp((t - 5.1) / 0.7, 0, 1));
     if (up > 0) {
       usGlow(g, '#ff9a40', w * 0.84, h * 0.6, 90 * s * up, 0.5 * up);
@@ -82180,7 +82714,7 @@ const UH_SCENES = {
       usBoss(g, 'imugi', w * 0.84, h * 0.88 + (1 - up) * 190 * s, 0.56 * s, { time: t, mode: 'rear', k: 1, open: 1, heat: 1.2, eyes: 1, skin: 2 }, up);
       g.restore();
     }
-    uhWater(g, w, h, h * 0.79, t * 1.6, s, ['rgba(34,92,132,0.96)', '#e6f7fb', '#6db4cc']);
+    uhWater(g, w, h, h * 0.8, t * 1.6, s, ['rgba(34,92,132,0.96)', '#e6f7fb', '#6db4cc']);
     const roll = Math.sin(t * 2.3) * 0.075;
     const heave = Math.sin(t * 2.3 + 0.9) * 5 * s;
     g.save();
@@ -82206,8 +82740,9 @@ const UH_SCENES = {
       usStar(g, x - w * 0.3, -12 * s, x, y, at / 0.8, 2.6 * s);
       uhSplash(g, x, y, 17 * s, (at - 0.8) / 0.6);
     }
+    uhTurtle(g, w * 0.56, h * 0.675 + Math.sin(t * 1.6) * 2 * s, s * 0.36, t, { out: 1, power: 0.85 });
     const near = easeInOutSine(clamp((t - 1) / 6, 0, 1));
-    const bx = lerp(w * 1.02, w * 0.79, near);
+    const bx = lerp(w * 1.02, w * 0.85, near);
     const by = lerp(h * 0.66, h * 0.74, near);
     const size = lerp(0.2, 0.36, near) * s;
     g.save();
@@ -82218,15 +82753,15 @@ const UH_SCENES = {
     usActor(g, 'dodam', w * 0.09, h * 0.97, s * 0.9, { t: t + 0.4 });
     usActor(g, 'daol', w * 0.22, h * 0.985, s * 0.9, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.36, h * 0.99, s * 0.94, { t, hop: usHopAt(t, 0.5) });
-    usActor(g, 'nuri', w * 0.5, h * 0.985, s * 0.94, { t: t + 0.7, pose: t > 4.1 ? 'crouch' : null });
+    usActor(g, 'nuri', w * 0.48, h * 0.985, s * 0.94, { t: t + 0.7, pose: t > 4.1 ? 'crouch' : null });
   },
   // 4단계 앞: 달도 별도 없이 등대까지 어두워진다. 셋째 말 앞에 이무기의 몸이 획 지나가고 누리가 없어진다
   ink(g, w, h, t) {
     const s = h / 235;
     const fade = easeInOutSine(clamp(t / 2.4, 0, 1));
     uhBack(g, w, h, t, 0.9 * fade);
-    usTower(g, w * 0.82, h * 0.92, s * 0.96, t, 0.7 - 0.62 * fade);
-    [[0.6, 0.64], [0.72, 0.7], [0.93, 0.66]].forEach(([x, y], i) => {
+    uhTurtle(g, w * 0.74, h * 0.84 + Math.sin(t * 1.8) * 2 * s, s * 0.88, t, { out: 1, power: 0.7 - 0.6 * fade, dir: -1 });
+    [[0.56, 0.6], [0.5, 0.74], [0.97, 0.6]].forEach(([x, y], i) => {
       const yy = h * y + Math.sin(t * 1.3 + i * 2) * 4 * s;
       usGlow(g, '#c79aff', w * x, yy - 12 * s, 30 * s, 0.5 + 0.2 * Math.sin(t * 2 + i));
       usBug(g, 'jelly', w * x, yy, s * 0.6, Math.floor(t * 7 + i * 2) % 8);
@@ -82877,17 +83412,17 @@ const UI_STORY_CHAPTERS = Object.freeze({
     usPage('snatch',
       ['nuri', '왜 또 나야! 나 이 동네 사람도 아니잖아!'],
       ['pio', '누리야!'],
-      ['daol', '마을 사람들은 해적들이 배에 태워 갔대!']),
-    usPage('fleet',
-      ['dodam', '저 배들이 다 해적선이야. 북쪽 바다로 가고 있어.', 0.4],
-      ['daol', '우리도 배 있잖아. 저거!', 3],
-      ['pio', '좋아! 전부 따라잡자!', 4.9]),
+      ['daol', '마을 사람들도 바다로 떠내려가고 있어!']),
+    usPage('wake',
+      ['dodam', '어? 등대 불이 다시 켜졌다.', 0.4],
+      ['daol', '등대를 업고 있던 돌거북이 일어났어!', 2.5],
+      ['pio', '우리도 배 타고 같이 가자! 이무기한테 등대 뺏기면 안 돼!', 4.9]),
   ]),
   k1: Object.freeze([
     usPage('port',
       ['nuri', '갯마을 등대도 켰다!'],
       ['pio', '이무기는 바다 밑으로 도망갔어.'],
-      ['dodam', '해적들은 배가 없어서 헤엄쳐 갔고.'],
+      ['dodam', '돌거북도 도로 자리에 앉았네.'],
       ['nuri', '얼른 집에 가자. 우리 등대 비워 놨잖아.']),
   ]),
   h2: Object.freeze([
@@ -82917,7 +83452,7 @@ const UI_STORY_CHAPTERS = Object.freeze({
   h4: Object.freeze([
     usPage('ink',
       ['nuri', '오늘은 바다가 왜 이렇게 까매?'],
-      ['dodam', '달도 별도 없어. 배에 단 등불만 보고 가야 돼.'],
+      ['dodam', '달도 별도 없어. 등대 불빛만 보고 가야 돼.'],
       ['pio', '근데 누리 어디 갔어?', 5],
       ['daol', '벌써 잡혀갔어.']),
   ]),
@@ -82959,7 +83494,7 @@ function uiStoryRead(store) {
   try {
     const raw = JSON.parse((store && store.getItem(UI_STORY_KEY)) || 'null');
     const seen = (raw && raw.seen) || {};
-    const old = raw && Number(raw.v) < 2 ? 'h1' : ''; // v0.35 갯마을의 첫 이야기가 해적 이야기로 바뀌었다: 예전 것을 본 사람에게도 한 번 보인다
+    const old = raw && Number(raw.v) < 3 ? 'h1' : ''; // v0.38 갯마을의 첫 이야기가 바뀌었다(해적 → 등대를 업은 돌거북): 예전 것을 본 사람에게도 한 번 보인다
     return Object.fromEntries(UI_STORY_IDS.filter(id => seen[id] && id !== old).map(id => [id, true]));
   } catch {
     return {};
@@ -82967,7 +83502,7 @@ function uiStoryRead(store) {
 }
 function uiStoryWrite(store, seen) {
   try {
-    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 2, seen }));
+    store.setItem(UI_STORY_KEY, JSON.stringify({ v: 3, seen }));
     return true;
   } catch {
     return false;
@@ -83465,8 +84000,9 @@ const CDX_BG = Object.freeze({
 });
 const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
 const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
-// v0.35 물에 뜬 것: 뱃머리를 보는 쪽으로 돌려 세우고, 물에 닿는 자리에 옅은 거품을 깐다
-const cdxShip = (g, wide, kind, o) => { g.fillStyle = 'rgba(226,250,248,0.34)'; g.beginPath(); g.ellipse(0, wide * 0.16, wide, wide * 0.62, 0, 0, TAU); g.fill(); yardDraw(g, kind, { turn: 2.5, ...o }); };
+// v0.38 돌거북과 등대 · 등대에서 뻗는 불빛
+const cdxTurtle = (g, stage) => { g.fillStyle = 'rgba(226,250,248,0.3)'; g.beginPath(); g.ellipse(0, 4, 118, 96, 0, 0, TAU); g.fill(); txPaint(g, stage); g.translate(0, 2); prDrawTower(g); };
+const cdxBeam = g => { for (const [half, color] of [[46, 'rgba(255,196,84,0.4)'], [27, 'rgba(255,232,150,0.75)']]) { g.fillStyle = color; g.beginPath(); g.moveTo(0, -122); g.lineTo(150, -78 - half); g.lineTo(150, -78 + half); g.lineTo(0, -110); g.closePath(); g.fill(); } };
 const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 // [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
 const CDX_ART = Object.freeze({
@@ -83485,18 +84021,17 @@ const CDX_ART = Object.freeze({
   hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
   starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
   bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
-  // v0.35 갯마을의 바다
-  sloop: [0, -14, 66, 'sea', g => cdxShip(g, 54, 'sloop')],
-  galley: [0, -20, 92, 'sky', g => cdxShip(g, 78, 'galley')],
-  powder: [0, -8, 50, 'ember', g => cdxShip(g, 46, 'powder')],
-  battery: [0, -16, 56, 'amber', g => { drawSeaRock(g, 0, 6, 44, 3, 'reef', true); g.translate(2, -20); vqBattery(g); }],
-  flagship: [0, -26, 124, 'dusk', g => cdxShip(g, 108, 'flag')],
-  ghostShip: [0, -14, 66, 'night', g => cdxShip(g, 54, 'sloop', { skin: 'ghost' })],
-  shark: [0, 0, 44, 'sea', g => { g.scale(1, 0.86); g.rotate(2.5); vqShark(g, { swim: 4 }); }],
-  puffer: [0, 0, 28, 'leaf', g => vqPuffer(g)],
+  // v0.38 갯마을의 바다(seaMobFx.js와 같은 그림). 위에서 본 것은 비스듬히 돌려 세운다
+  crab: [2, -19, 43, 'sea', g => sxPaint(g, 'crab', 1)],
+  star: [0, 0, 27, 'dusk', g => { g.rotate(0.2); sxPaint(g, 'star', 0); }],
+  shark: [2, 0, 58, 'sea', g => { g.rotate(2.5); sxPaint(g, 'shark', 2, 1); }],
+  puffer: [0, -17, 31, 'leaf', g => sxPaint(g, 'puffer', 1)],
+  jelly: [0, -24, 30, 'night', g => sxPaint(g, 'jelly', 1)],
+  octo: [0, -18, 46, 'night', g => sxPaint(g, 'octo', 1)],
+  eel: [0, 2, 52, 'leaf', g => { g.rotate(2.6); sxPaint(g, 'eel', 3, 1); }],
+  hermit: [7, -34, 68, 'amber', g => sxPaint(g, 'hermit', 1)],
+  angler: [-7, -35, 74, 'night', g => sxPaint(g, 'angler', 2)],
   fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
-  octo: [0, -19, 31, 'night', g => mbDrawWhole(g, 'octo', 0, 1)],
-  jelly: [0, -24, 30, 'night', g => mbDrawWhole(g, 'jelly', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -83518,8 +84053,9 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
-  ship: [0, -26, 100, 'sea', g => cdxShip(g, 90, 'mine', { stage: 3 })], // v0.35 다 자란 내 배
-  ram: [0, -14, 62, 'ember', g => cdxShip(g, 54, 'sloop', { cracked: true })], // 금빛으로 갈라진 배
+  beam: [18, -62, 104, 'night', g => { cdxBeam(g); prDrawTower(g); }], // v0.38 내 배 쪽을 비추는 등대 불빛
+  turtle: [0, -60, 156, 'sea', g => cdxTurtle(g, 2)], // 등대를 업은 돌거북
+  float: [0, -16, 34, 'sea', g => { smTubBack(g); cdxPerson(g, 0, -1, 0.92, 2, null, 'cheer'); smTubFront(g); }], // 물에 빠진 주민(함지박)
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽
@@ -84056,9 +84592,9 @@ const UI_MEET_CARDS = Object.freeze({
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
   gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명 이상을 데리고 적까지 많이 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  // v0.35 갯마을의 항해(voyage.js)
-  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금이 가서 빛나는 배를 들이받으면 부서집니다.', how: '부서지면서 옆의 배에도 금이 갑니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
-  ship: Object.freeze({ group: 'rule', name: '배', icon: 'ship-turtle', what: '주민을 많이 태울수록 큰 배로 바뀝니다.', how: '나룻배, 돛단배, 판옥선, 거북선 차례입니다.' }), // VOYAGE_SHIPS need
+  // v0.38 갯마을의 바다(voyage.js · voyageTable.js)
+  beam: Object.freeze({ group: 'rule', name: '등대 불빛', icon: 'tower', what: '갯마을의 등대는 내 배가 있는 쪽을 비춥니다.', how: '불빛 안에 든 적은 느려지고 계속 다칩니다.' }), // VOYAGE_BEAM burn · slow
+  turtle: Object.freeze({ group: 'rule', name: '돌거북', icon: 'turtle-stone', what: '등대를 업고 바다를 건넙니다. 주민을 태울수록 자랍니다.', how: '자랄 때마다 등대가 튼튼해지고 장비를 하나 답니다.' }), // VOYAGE_STAGES need · hp
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
@@ -84087,36 +84623,35 @@ const UI_MEET_CARDS = Object.freeze({
   hopper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hopper, icon: 'hopper', what: '떼로 모여서 한꺼번에 뜁니다.', how: '바닥의 빨간 원으로 내려옵니다.' }), // stepMobs.updateHopper tx · ty
   starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
   bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
-  // v0.35 갯마을의 바다(voyageTable.js VOYAGE_FOES)
-  sloop: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.sloop, icon: 'pirate', what: '옆으로 돌면서 대포를 쏩니다. 쏘기 전에 붉게 빛납니다.', how: '주민 2명이 갇혀 있습니다.' }), // fire.aim · people 2
-  galley: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.galley, icon: 'pirate', what: '느리지만 튼튼하고, 대포를 세 발씩 쏩니다.', how: '주민 7명이 갇혀 있습니다.' }), // balls 3 · people 7
-  powder: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.powder, icon: 'pirate', what: '부서지면 크게 터집니다. 해적선도 함께 다칩니다.', how: '가까이 있을 때 터지면 내 배도 다칩니다.' }), // boom r 150 · hurt 15
-  battery: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.battery, icon: 'pirate', what: '바위 위에서 포탄을 높이 쏘아 올립니다.', how: '포탄은 붉은 원 안에 떨어집니다.' }), // VOYAGE_FOES.battery.fire
-  flagship: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.flagship, icon: 'pirate', what: '해적선 가운데 가장 큽니다. 대포를 다섯 발씩 쏩니다.', how: '주민 14명이 갇혀 있습니다. 부수면 상자가 나옵니다.' }), // balls 5 · people 14 · elite
-  ghostShip: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.ghostShip, icon: 'pirate', what: '안개 속에 숨어 있다가 가까이에서 나타납니다.', how: '' }), // voyageRoute.vrGhost showAt
-  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '잠깐 멈췄다가 배로 똑바로 달려듭니다.', how: '' }), // charge.aim 0.95초
-  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // moth 자리
-  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물에 떠 있습니다. 부딪히면 하트를 잃습니다.', how: '' }), // sting
-  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '배를 따라 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // spider 자리
-  puffer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.puffer, icon: 'fish', what: '물에 떠 있다가 가까이 가면 터집니다.', how: '해적선 옆에서 터뜨리면 해적선이 다칩니다.' }), // boom r 74 · hurt 9
+  // v0.38 갯마을의 바다(voyageTable.js VOYAGE_FOES · voyageFoes.js)
+  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '불빛을 보고 떼로 몰려듭니다. 등대에 붙어서 갉아먹습니다.', how: '' }), // FRY_GNAW · latchCap
+  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'kingCrab', what: '거북 등으로 기어올라 등대를 두드립니다.', how: '' }), // bite 0.8 · every 1.1
+  star: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.star, icon: 'star', what: '등대 꼭대기에 달라붙어서 불빛을 가립니다.', how: '' }), // cling 7초
+  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '등대 주변을 돌다가 붉은 길을 따라 달려듭니다.', how: '겨누고 있을 때 많이 때리면 물러납니다.' }), // charge.aim 0.95초 · 체력의 4할
+  puffer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.puffer, icon: 'fish', what: '떠다니다가 가까이 오면 부풀어서 터집니다.', how: '멀리서 잡으면 주변 적이 다칩니다.' }), // boom r 78 · hurt 1.5
+  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물에 떠 있습니다. 붉은 고리가 다 차면 번쩍합니다.', how: '번쩍할 때만 떨어져 있으면 됩니다.' }), // zap r 62
+  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '멀리서 등대와 배에 먹물을 뱉습니다.', how: '등대로 날아가는 먹물은 불빛에 닿으면 사라집니다.' }), // spit · voyInk home
+  eel: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.eel, icon: 'fish', what: '굽이치면서 빠르게 다가와 거북을 뭅니다.', how: '' }), // speed 128
+  hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'kingCrab', what: '느리지만 아주 단단합니다. 거북을 들이받습니다.', how: '' }), // units 5.5 · bite 3.2
+  angler: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.angler, icon: 'fish', what: '가짜 등불로 물에 빠진 주민을 꾀어서 삼킵니다.', how: '잡으면 삼킨 주민이 모두 풀려납니다.' }), // lure 250 · belly
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   // 보스: 무엇을 하는지만 적는다(v0.35: "무슨 짓을 한 범인" 같은 글은 뺐다. 오너 테스트 #13)
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
   queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '새끼 거미를 부르고, 거미줄을 던져 끌어당깁니다.', how: '거미줄은 옆으로 피하세요.' }), // summon · pull
   beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '뿔을 앞세워 달려들고, 뛰어올라 내려찍습니다.', how: '석등에 부딪히면 잠시 기절합니다.' }), // charge · leap
-  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '노랗게 빛나는 집게를 들이받으면 큰 피해를 줍니다.' }), // voyageBoss.js slam · dash
-  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '노랗게 빛나는 다리를 들이받으면 큰 피해를 줍니다.' }), // slap · ink
-  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '노랗게 빛나는 머리를 들이받으면 큰 피해를 줍니다.' }), // pass · beam · bolt
+  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '거북을 집게로 움켜쥐고, 큰 집게를 내려칩니다.', how: '노랗게 빛나는 집게를 때리면 놓칩니다.' }), // voyageBoss.js grip · slam
+  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 등대를 휘감고, 먹물로 앞을 가립니다.', how: '노랗게 빛나는 다리를 때리면 풀립니다.' }), // wrap · ink
+  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '등대 불을 노리고 내리꽂히고, 벼락을 부릅니다.', how: '노랗게 빛나는 머리를 때리면 물러납니다.' }), // lunge · thunder
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.35 바다의 적은 모두 보이는 대로 피하고 들이받으면 되므로 멈춰 알리지 않는다
+// v0.38 바다의 적은 모두 보이는 대로 읽힌다(기어오른다 · 달려든다 · 터진다): 멈춰 알리지 않는다
 const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
-const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'ram', 'ship']);
+const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'beam', 'turtle']);
 // 카드 머리 색 무리
 const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss' });
 
@@ -84147,8 +84682,8 @@ function uiMeetLit(key, profile, seen) {
       return (Number(p.runs) || 0) > 0;
     case 'gold':
       return (Number(p.records && p.records.goldReturns) || 0) > 0;
-    case 'ram':
-    case 'ship':
+    case 'beam':
+    case 'turtle':
       return (Number(p.nights && p.nights.shore && p.nights.shore.runs) || 0) > 0;
     case 'nuri':
       return Boolean(p.met && p.met.nuri);
@@ -84915,9 +85450,9 @@ function uiEmberAlert(n) {
 }
 
 // ── src/render/voyageCardArt.js ──
-// v0.35 배의 장비를 고르는 카드의 움직이는 그림(창 ui/emberCards.js). 능력 그림(emberArt.js)처럼 따로 그린 그림이 아니라,
-// 판에서 보는 그대로의 배에 그 장비를 달고 실제 크기의 바다 한 칸에서 한 번 써 보인다: 고르면 배가 이렇게 바뀐다.
-//   지금까지 단 장비도 함께 실려 있다. 움직임은 모두 시각 t만으로 정해진다(판의 상태를 읽지 않는다).
+// v0.38 거북에 다는 장비를 고르는 카드의 움직이는 그림(창 ui/emberCards.js). 따로 그린 그림이 아니라
+// 판에서 보는 그대로의 돌거북과 등대에 그 장비를 달고 작은 바다 한 칸에서 한 번 써 보인다: 고르면 거북이 이렇게 바뀐다.
+//   지금까지 단 장비도 함께 실려 있다. 장면마다 정해진 한 바퀴를 돈다(판의 상태는 읽지 않는다).
 
 
 
@@ -84929,92 +85464,137 @@ function uiEmberAlert(n) {
 
 
 
-const VC_SIDE = Object.freeze([176, 208, 244, 264]); // 카드 한 변이 비추는 바다의 폭(배가 커질수록 넓게)
-let vcSea = null;
+
+
+
+
+
+
+const VC_TOWER = Object.freeze({ x: -52, y: -166, w: 104, h: 184 });
 const vcRand = (i, k = 1) => { const v = Math.sin(i * 73.1 + k * 19.7) * 8317.3; return v - Math.floor(v); };
 const vcIn = (t, from, dur) => clamp((t - from) / dur, 0, 1);
+const vcNone = () => {};
+let vcSea = null;
 
-// 한 장면이 쓰는 붓. W = 폭, 배와 적과 터짐을 판과 같은 그림으로 놓는다
-function vcBrush(g, t, { stage, parts, char, clock }) {
-  const W = VC_SIDE[stage];
-  const ship = VOYAGE_SHIPS[stage];
-  const deck = VO_DECK[stage];
-  const key = [...parts].sort().join(','); // 판의 창고(voyageBake.js)와 같은 열쇠: 고른 뒤 그대로 쓴다
-  const spot = (x, y, turn, s, f, z = 0) => { const [a, b] = vmPoint(turn, s, f, z); return [x + a, y + b]; };
-  return {
-    g, t, W, stage, ship, spot,
-    sea(speed) {
-      vcSea = vcSea || createSea();
-      vcSea.draw(g, { x: W / 2, y: W / 2, viewW: W, viewH: W }, { tone: 'fleet', flow: clock * speed + 300, clock });
+// 카드 한 장(캔버스 하나)의 작은 무대: 돌거북 · 함지박 · 가짜 판 상태
+const vcRooms = new WeakMap();
+function vcRoom(g) {
+  let room = vcRooms.get(g);
+  if (room) return room;
+  const { home } = VOYAGE;
+  const camera = { x: home.x, y: home.y, viewW: 400, viewH: 400, zoom: 1, offsetX: 0, offsetY: 0, trauma: 0 };
+  const water = {
+    ring: vcNone, splash: vcNone, smoke: vcNone,
+    wadeRing(x, y, r, a) { g.strokeStyle = '#eefcff'; g.lineWidth = 2; g.globalAlpha = a * 0.7; g.beginPath(); g.ellipse(x, y, r, r * 0.46, 0, 0.2, Math.PI - 0.2); g.stroke(); g.globalAlpha = 1; },
+  };
+  const sprites = { draw(c, kind, x, y, o) { c.save(); c.translate(x, y); c.scale((o.flip ? -1 : 1) * (o.scale || 1), o.scale || 1); if (kind === 'kid') figDrawKid(c, 0, false, o.variant || 0, o.pose || 'idle', 1); else figDrawPerson(c, 0, false, { variant: o.variant || 0, named: null }, o.pose || 'idle', 1); c.restore(); } };
+  room = {
+    camera,
+    turtle: createTurtleFx({ ctx: g, camera, particles: { spawn: vcNone, burst: vcNone }, sprites, water }),
+    folk: createSeaFolk({ ctx: g, sprites, water }),
+    last: 0,
+    id: '',
+    state: {
+      t: 10, stats: { banked: 0 }, player: { x: home.x, y: home.y }, line: [], lost: [],
+      voyage: { stage: 1, parts: {}, flowX: 0, flowY: VOYAGE.scroll, flame: 0, flameA: 0, kick: null, drumUntil: 0, drumK: 1, beam: { a: 0, on: 1, cover: 0, wrap: 0, wind: 1, spinAt: -9, spinFrom: 0, hotUntil: 0 } },
     },
-    // 지나온 물길: at(age) = 그만큼 전의 배 자리
-    wake(at, speed, n = 7) {
+  };
+  vcRooms.set(g, room);
+  return room;
+}
+
+// 한 장면이 쓰는 붓: 판과 같은 그림을 판의 좌표(등대 = 0, 0)에 놓는다
+function vcBrush(g, t, dt, { stage, parts, char, clock }) {
+  const { home } = VOYAGE;
+  const room = vcRoom(g);
+  const { state, turtle, folk } = room;
+  const { voyage } = state;
+  voyage.stage = stage;
+  voyage.parts = Object.fromEntries(parts.map(id => [id, 1]));
+  voyage.flame = 0;
+  voyage.kick = null;
+  voyage.drumUntil = 0;
+  voyage.beam.on = 0;
+  const X = x => home.x + x;
+  const Y = y => home.y + y;
+  return {
+    g, t, dt, voyage, state, clock,
+    // 거북이 보는 쪽 = 내 배의 자리
+    look(x, y) { state.player.x = X(x); state.player.y = Y(y); },
+    turtle({ thorns = 0 } = {}) {
+      turtle.update(dt, state);
+      turtle.drawUnder(state, 1);
+      if (thorns > 0) vjThorns(g, thorns);
+      turtle.drawHead(state);
+    },
+    tower() {
+      const { canvas, box } = yardFrame('card-tower', VC_TOWER, prDrawTower);
+      g.drawImage(canvas, home.x + box.x, home.y + 2 + box.y, box.w, box.h);
+      turtle.drawLamp(state);
+    },
+    beam(k = 1) { turtle.drawBeam(state, k); },
+    mouth: () => { const at = turtle.mouth({}); return [at.x - home.x, at.y - home.y]; },
+    dark(k) { g.fillStyle = `rgba(6,14,38,${k})`; g.fillRect(home.x - 400, home.y - 400, 800, 800); },
+    boat(x, y, turn, { sails = parts.includes('sails'), white = 0 } = {}) {
+      const at = yardBoat(turn, sails);
+      g.save();
+      g.translate(X(x), Y(y) + Math.sin(t * 2.1) * 1.4);
+      g.rotate(at.rest);
+      g.drawImage(at.canvas, at.box.x, at.box.y, at.box.w, at.box.h);
+      if (white > 0.02) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = white; g.drawImage(at.canvas, at.box.x, at.box.y, at.box.w, at.box.h); }
+      g.restore();
+      const [hx, hy] = vmPoint(turn, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
+      eaHero(g, char, X(x) + hx, Y(y) + hy, 0.94, t);
+    },
+    // 뱃전 뒤로 지나온 물길
+    wake(at, n = 7, speed = 62) {
       for (let i = n; i >= 1; i--) {
         const age = i * 0.13;
         const [x, y, turn] = at(t - age);
-        const [bx, by] = spot(x, y, turn, 0, -ship.back);
-        const r = ship.half * (0.9 + i * 0.1);
+        const [bx, by] = vmPoint(turn, 0, VS_DECK.tail[0], 0);
+        const r = 17 * (0.9 + i * 0.1);
         g.globalAlpha = 0.72 * (1 - i / (n + 1));
-        g.drawImage(vqLace(i + Math.floor(t * 6)), bx - r, by + speed * age - r * 0.75, r * 2, r * 1.5);
+        g.drawImage(vqLace(i + Math.floor(t * 6)), X(x) + bx - r, Y(y) + by + speed * age - r * 0.75, r * 2, r * 1.5);
       }
       g.globalAlpha = 1;
     },
-    mine(x, y, turn, { rush = 0, white = 0 } = {}) {
-      voOars(g, stage, x, y, turn, 0.4 + rush, t);
-      const frame = yardMine(stage, key, turn);
-      g.save();
-      g.translate(x, y + Math.sin(t * 1.9) * 1.4);
-      g.rotate(frame.rest);
-      g.scale(1 - rush * 0.03, 1 + rush * 0.045);
-      g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-      if (white > 0.02) {
-        g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = white;
-        g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+    tub(x, y, id, { s = 0.9, glad = true } = {}) { folk.drawTub(X(x), Y(y) + Math.sin(t * 2 + id) * 2, s, { id, variant: (id * 3 + 1) % 5, child: id % 4 === 2, named: null, facing: id % 2 ? -1 : 1 }, clock, { pose: glad ? 'cheer' : 'idle', lamp: true, tilt: Math.sin(t * 1.4 + id) * 0.06 }); },
+    rope(pts) {
+      for (const [w, color] of [[4.6, PEN_INK], [2.5, '#e2bc82']]) {
+        g.strokeStyle = color;
+        g.lineWidth = w;
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.beginPath();
+        pts.forEach(([x, y], i) => {
+          if (!i) { g.moveTo(X(x), Y(y)); return; }
+          const [px, py] = pts[i - 1];
+          g.quadraticCurveTo(X((px + x) / 2), Y((py + y) / 2 + Math.max(0, 14 - Math.hypot(x - px, y - py) * 0.12)), X(x), Y(y));
+        });
+        g.stroke();
       }
-      g.restore();
-      const [hx, hy] = spot(x, y, turn, 0, deck.hero[0], deck.hero[1]);
-      eaHero(g, char, hx, hy, 0.94, t);
     },
-    foe(x, y, turn, { cracked = false, white = 0, alpha = 1, scale = 0.92 } = {}) {
+    // 바다의 적. turn = 위에서 본 것의 머리 방향(위가 0)
+    foe(kind, x, y, { turn = 0, flip = false, white = 0, alpha = 1, scale = 1, lift = 0, pose = 0 } = {}) {
       if (alpha <= 0.02) return;
-      if (cracked) eaGlow(g, '#ffc84a', x, y, 78 * scale, alpha * 0.9);
-      const frame = yardFoe('sloop', 'pirate', cracked, turn);
+      const { canvas, box } = sxFrame(kind, Math.floor(clock * 9 + x) & 7, pose);
       g.save();
-      g.translate(x, y + Math.sin(t * 1.7 + x) * 1.4);
-      g.rotate(frame.rest);
-      g.scale(scale, scale);
+      g.translate(X(x), Y(y) - lift);
+      g.rotate(turn);
+      g.scale(flip ? -scale : scale, scale);
       g.globalAlpha = alpha;
-      g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-      if (white > 0.02) {
-        g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = white * alpha;
-        g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
-      }
+      g.drawImage(canvas, box.x, box.y, box.w, box.h);
+      if (white > 0.02) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(1, white) * alpha; g.drawImage(canvas, box.x, box.y, box.w, box.h); }
       g.restore();
       g.globalAlpha = 1;
     },
     blast(x, y, r, from, color = 'fire', dur = 0.5) {
       const k = (t - from) / dur;
-      if (k > 0 && k < 1) vxBlast(g, x, y, r, k, color, 0.34, x);
+      if (k > 0 && k < 1) vxBlast(g, X(x), Y(y), r, k, color, 0.34, x);
     },
     splash(x, y, s, from) {
       const k = (t - from) / 0.6;
-      if (k > 0 && k < 1) g.drawImage(vqSplash(Math.floor(k * VQ_SPLASH)), x - 48 * s, y - 86 * s, 96 * s, 120 * s);
-    },
-    scraps(x, y, from, n = 11, power = 1) {
-      const k = (t - from) / 0.85;
-      if (k <= 0 || k >= 1) return;
-      for (let i = 0; i < n; i++) {
-        const a = vcRand(i, 3) * TAU;
-        const d = easeOutCubic(k) * (34 + vcRand(i, 4) * 62) * power;
-        g.save();
-        g.translate(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.72 - Math.sin(k * Math.PI) * (26 + vcRand(i, 5) * 34));
-        g.rotate(a + k * (vcRand(i, 6) - 0.5) * 16);
-        g.globalAlpha = Math.min(1, (1 - k) * 2.4);
-        g.drawImage(vqScrap(i % 5), -20, -10, 40, 20);
-        g.restore();
-      }
+      if (k > 0 && k < 1) g.drawImage(vqSplash(Math.floor(k * VQ_SPLASH)), X(x) - 48 * s, Y(y) - 86 * s, 96 * s, 120 * s);
     },
     ring(x, y, r0, r1, from, dur, color, w) {
       const k = (t - from) / dur;
@@ -85022,109 +85602,106 @@ function vcBrush(g, t, { stage, parts, char, clock }) {
       g.globalAlpha = 1 - k;
       g.strokeStyle = color;
       g.lineWidth = w * (1 - k * 0.7);
-      g.beginPath(); g.ellipse(x, y, lerp(r0, r1, easeOutCubic(k)), lerp(r0, r1, easeOutCubic(k)) * 0.82, 0, 0, TAU); g.stroke();
+      const r = lerp(r0, r1, easeOutCubic(k));
+      g.beginPath(); g.ellipse(X(x), Y(y), r, r * 0.84, 0, 0, TAU); g.stroke();
       g.globalAlpha = 1;
     },
+    at: (x, y) => [X(x), Y(y)],
   };
 }
-// 배의 방향 h로 d만큼 나아간 자리
-const vcAhead = (x, y, h, d) => [x + Math.sin(h) * d, y - Math.cos(h) * d * 0.86];
 
-// 장면마다 한 바퀴의 길이(초)와 그리는 법. b = 붓, t는 한 바퀴 안의 시각
+// 장면마다: loop = 한 바퀴의 길이(초) · still = 멈춘 그림의 때 · view = [가운데 x, y, 한 변](등대가 0, 0) · dark = 밤의 짙기
 const VC_SCENES = Object.freeze({
-  cannon: { loop: 2.4, still: 0.72, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0.72;
-    const kick = t > 0.45 ? Math.exp(-(t - 0.45) * 6) * 9 : 0;
-    const [x, y] = [W * 0.31 - Math.sin(h) * kick, W * 0.7 + Math.cos(h) * kick];
-    b.wake(() => [x, y, h], 62);
-    const shots = [[0.6, 0.58], [0.86, 0.8]].map(([k, at]) => ({ p: vcAhead(x, y, h, W * k), hit: at }));
-    const back = vcIn(t, 2.05, 0.3);
-    for (const { p, hit } of shots) b.foe(p[0], p[1] + (t > hit ? (t - hit) * 10 : 0), h + 1.7, { cracked: t > hit && back < 0.5, white: t > hit ? Math.max(0, 1 - (t - hit) / 0.16) : 0, alpha: t > 2.05 ? Math.abs(1 - back * 2) : 1 });
-    b.mine(x, y, h);
-    const [mx, my] = vcAhead(x, y, h, ship.bow * 0.92);
-    b.blast(mx, my - 10, 46, 0.45, 'fire', 0.4);
-    if (t > 0.45 && t < 1.4) {
-      const d = ship.bow + (t - 0.45) * 460;
-      const [px, py] = vcAhead(x, y, h, d);
-      g.strokeStyle = 'rgba(255,214,140,0.5)';
-      g.lineWidth = 16;
-      g.lineCap = 'round';
-      const [qx, qy] = vcAhead(x, y, h, Math.max(ship.bow, d - 60));
-      g.beginPath(); g.moveTo(qx, qy - 8); g.lineTo(px, py - 8); g.stroke();
-      g.drawImage(vqMyBall(), px - 29, py - 37, 58, 58);
-    }
-    for (const { p, hit } of shots) { b.blast(p[0], p[1] - 8, 52, hit, 'gold', 0.4); b.scraps(p[0], p[1], hit, 7, 0.8); }
+  // 천자총통: 큰 적 둘을 한 줄로 꿰뚫는다
+  cannon: { loop: 2.4, still: 0.72, view: [58, -66, 336], dark: 0.2, draw(b, t) {
+    const a = -0.66;
+    const from = [84, -58];
+    const spots = [104, 186].map(d => [from[0] + Math.cos(a) * d, from[1] + Math.sin(a) * d]);
+    const hit = [0.6, 0.74];
+    b.look(120, -90);
+    if (t > 0.42) b.voyage.kick = { side: 1, at: b.state.t - (t - 0.42) };
+    b.turtle();
+    b.tower();
+    const back = vcIn(t, 1.9, 0.4);
+    spots.forEach(([x, y], i) => {
+      const gone = vcIn(t, hit[i], 0.5);
+      b.foe(i ? 'hermit' : 'puffer', x, y + 12, { flip: true, alpha: t < hit[i] ? 1 : t < 1.9 ? 1 - gone : back, white: t > hit[i] ? 1 - gone : 0, lift: t > hit[i] && t < 1.9 ? gone * 30 : 0, scale: i ? 0.8 : 1 });
+    });
+    b.blast(from[0] + 12, from[1] - 12, 44, 0.42, 'fire', 0.36);
+    if (t > 0.42 && t < 1.1) { const d = (t - 0.42) * 560; vjShell(b.g, ...b.at(from[0] + Math.cos(a) * d, from[1] + Math.sin(a) * d - 6), a); }
+    spots.forEach(([x, y], i) => b.blast(x, y - 8, 58, hit[i], 'gold', 0.45));
   } },
-  rockets: { loop: 2.5, still: 0.92, draw(b, t) {
-    const { g, W } = b;
-    const h = 0.16;
-    const [x, y] = [W * 0.46, W * 0.74];
-    b.wake(() => [x, y, h], 62);
-    const aims = [[0.2, 0.17], [0.78, 0.2]].map(([u, v]) => [W * u, W * v]);
-    const landed = side => t > 1.12 + side * 0.03;
-    const back = vcIn(t, 2.15, 0.3);
-    aims.forEach(([ax, ay], i) => b.foe(ax, ay, i ? 3.6 : 2.7, { cracked: landed(i) && back < 0.5, white: t > 1 && t < 1.5 ? 0.5 + 0.5 * Math.sin(t * 60) : 0, alpha: t > 2.15 ? Math.abs(1 - back * 2) : 1 }));
-    b.mine(x, y, h);
-    const [sx, sy] = b.spot(x, y, h, -10, -12, 40);
+  // 신기전: 로켓 화살 열두 발이 적을 찾아간다
+  rockets: { loop: 2.5, still: 0.92, view: [0, -74, 340], dark: 0.24, draw(b, t) {
+    const aims = [[-122, -150], [118, -166], [134, -52]];
+    b.look(-60, -120);
+    b.turtle();
+    b.tower();
+    const back = vcIn(t, 2.05, 0.35);
+    aims.forEach(([x, y], i) => {
+      const land = 1.04 + i * 0.05;
+      const gone = vcIn(t, land + 0.12, 0.4);
+      b.foe(['star', 'puffer', 'star'][i], x, y, { alpha: t < land ? 1 : t < 2.05 ? 1 - gone : back, white: t > land - 0.1 ? 1 - gone : 0 });
+    });
     for (let i = 0; i < 12; i++) {
       const from = 0.3 + i * 0.045;
       const k = (t - from) / 0.72;
-      const [ax, ay] = aims[i % 2];
+      const [ax, ay] = aims[i % 3];
       const ex = ax + (vcRand(i, 1) - 0.5) * 46;
       const ey = ay + (vcRand(i, 2) - 0.5) * 34;
-      if (k >= 1) { b.blast(ex, ey - 4, 36, from + 0.72, 'fire', 0.36); continue; }
+      if (k >= 1) { b.blast(ex, ey - 4, 34, from + 0.72, 'fire', 0.36); continue; }
       if (k <= 0) continue;
       const e = k * k * 0.55 + k * 0.45;
-      const cx = sx + ((i % 6) - 2.5) * W * 0.17;
-      const cy = sy - W * 0.34;
+      const [sx, sy] = [(i % 2 ? 1 : -1) * 12, 44];
+      const cx = ((i % 6) - 2.5) * 62;
+      const cy = -150;
       const at = q => [(1 - q) ** 2 * sx + 2 * (1 - q) * q * cx + q * q * ex, (1 - q) ** 2 * sy + 2 * (1 - q) * q * cy + q * q * ey];
       const [px, py] = at(e);
       const [nx, ny] = at(e + 0.02);
-      vjRocket(g, px, py, Math.atan2(ny - py, nx - px), 0.8 + 0.3 * Math.sin(t * 60 + i));
+      vjRocket(b.g, ...b.at(px, py), Math.atan2(ny - py, nx - px), 0.8 + 0.3 * Math.sin(t * 60 + i));
     }
   } },
-  thorns: { loop: 2.4, still: 0.66, draw(b, t) {
-    const { W, ship } = b;
-    const h = 0.62;
-    const hit = 0.62;
-    const go = easeOutCubic(vcIn(t, 0.38, 0.24)) - easeOutCubic(vcIn(t, 1.3, 0.9));
-    const reach = W * 0.24;
-    const at = q => { void q; return vcAhead(W * 0.3, W * 0.76, h, reach * go); };
-    const [x, y] = at(t);
-    b.wake(q => [...at(q), h], 62);
-    const [ex, ey] = vcAhead(W * 0.3, W * 0.76, h, reach + ship.bow + 26);
-    const back = vcIn(t, 1.9, 0.4);
-    if (t < hit) b.foe(ex, ey, h + 1.75);
-    else b.foe(ex, ey, h + 1.75, { alpha: back });
-    b.mine(x, y, h, { rush: t > 0.38 && t < 0.8 ? 1 : 0 });
-    b.ring(ex, ey, 18, 104, hit, 0.5, '#ffffff', 12);
-    b.blast(ex, ey - 6, 70, hit, 'light', 0.5);
-    b.scraps(ex, ey, hit, 15, 1.15);
-    for (let i = 0; i < 4; i++) b.splash(ex + Math.cos(i * 1.7) * 46, ey + 12 + Math.sin(i * 1.7) * 24, 0.8, hit + 0.03 * i);
+  // 철갑 가시: 등딱지에 달라붙은 적을 찔러 떨어뜨린다
+  thorns: { loop: 2.4, still: 0.8, view: [0, -26, 296], dark: 0.18, draw(b, t) {
+    const hit = 0.72;
+    b.look(60, 120);
+    const out = t < hit ? 0 : t < hit + 0.09 ? (t - hit) / 0.09 : Math.max(0, 1 - ((t - hit - 0.09) / 0.4) ** 2);
+    b.turtle({ thorns: out });
+    b.tower();
+    [[-100, -20, 0], [102, 6, 1], [-58, 62, 0], [66, 58, 1]].forEach(([x, y, flip], i) => {
+      const far = easeOutCubic(vcIn(t, hit, 0.5));
+      const back = vcIn(t, 1.75, 0.5);
+      const near = 1 - 0.5 * (1 - vcIn(t, 0, 0.3));
+      const q = t < hit ? 1 / near : t < 1.75 ? 1 + far * 0.72 : 1.9 - 0.9 * easeOutCubic(back);
+      b.foe('crab', x * q, y * q, { flip: Boolean(flip), white: t > hit ? 1 - vcIn(t, hit, 0.3) : 0, alpha: t > hit && t < 1.75 ? 1 - vcIn(t, hit + 0.25, 0.4) : t >= 1.75 ? back : 1, lift: t > hit && t < 1.75 ? Math.sin(far * Math.PI) * 34 : 3 * Math.abs(Math.sin(t * 9 + i)) });
+      b.blast(x * 1.1, y * 1.1 - 6, 34, hit + i * 0.02, 'light', 0.36);
+    });
   } },
-  dragon: { loop: 2.4, still: 1.1, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0.7;
-    const [x, y] = [W * 0.3, W * 0.72];
-    b.wake(() => [x, y, h], 62);
-    const [ex, ey] = vcAhead(x, y, h, ship.bow + W * 0.36);
-    const back = vcIn(t, 2.1, 0.3);
-    const on = t > 0.15 && t < 1.95;
-    b.foe(ex, ey, h + 2.5, { cracked: t > 1.15 && back < 0.5, white: on && t > 0.4 ? 0.28 + 0.28 * Math.sin(t * 34) : 0, alpha: t > 2.1 ? Math.abs(1 - back * 2) : 1 });
-    b.mine(x, y, h);
-    const [mx, my] = vcAhead(x, y, h, ship.bow + 12);
-    if (on) eaGlow(g, '#ff8a3a', ...vcAhead(x, y, h, ship.bow + 70), 96, 0.9);
+  // 용머리: 거북이 불을 뿜는다
+  dragon: { loop: 2.4, still: 1.1, view: [66, -130, 330], dark: 0.22, draw(b, t) {
+    const { g } = b;
+    const a = -0.42;
+    const on = t > 0.2 && t < 1.95;
+    b.look(170, -180);
+    b.voyage.flame = on ? 1 : 0;
+    b.voyage.flameA = a;
+    b.turtle();
+    b.tower();
+    const [mx, my] = b.mouth();
+    const back = vcIn(t, 2.05, 0.3);
+    const burn = vcIn(t, 1.2, 0.6);
+    b.foe('eel', mx + 134, my - 40, { turn: a - Math.PI / 2 + Math.sin(t * 5) * 0.14, white: on && t > 0.45 ? 0.3 + 0.3 * Math.sin(t * 34) : 0, alpha: t > 2.05 ? back : 1 - burn });
+    if (on) eaGlow(g, '#ff8a3a', ...b.at(mx + 80, my - 34), 110, 0.9);
     for (let i = 0; i < 26; i++) {
       const life = 0.52;
-      const born = Math.floor((t - 0.15) / life - i / 26) * life + (i / 26) * life + 0.15;
+      const born = Math.floor((t - 0.2) / life - i / 26) * life + (i / 26) * life + 0.2;
       const k = (t - born) / life;
-      if (k < 0 || k >= 1 || born < 0.1 || born > 1.8) continue;
-      const a = h - Math.PI / 2 + (vcRand(i + Math.floor(born * 9), 5) + vcRand(i, 7) - 1) * 0.4;
-      const d = (1 - Math.exp(-2.2 * k)) * W * 0.56;
+      if (k < 0 || k >= 1 || born < 0.15 || born > 1.8) continue;
+      const q = a + (vcRand(i + Math.floor(born * 9), 5) + vcRand(i, 7) - 1) * 0.4;
+      const d = (1 - Math.exp(-2.2 * k)) * 190;
       const r = (8 + 27 * k ** 0.8) * (0.85 + vcRand(i, 9) * 0.35);
       g.save();
-      g.translate(mx + Math.cos(a) * d, my - 14 + Math.sin(a) * d * 0.86);
+      g.translate(...b.at(mx + Math.cos(q) * d, my + Math.sin(q) * d * 0.9));
       g.rotate(i + t * 3);
       g.globalAlpha = k > 0.72 ? (1 - k) / 0.28 : 1;
       g.drawImage(vqFireball(Math.floor(k * 5)), -r * 1.25, -r * 1.25, r * 2.5, r * 2.5);
@@ -85132,47 +85709,48 @@ const VC_SCENES = Object.freeze({
     }
     g.globalAlpha = 1;
   } },
-  harpoon: { loop: 2.8, still: 0.86, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0.6;
-    const pull = easeOutCubic(vcIn(t, 0.62, 0.6));
-    const ram = 1.62;
-    const go = easeOutCubic(vcIn(t, 1.45, 0.18)) - easeOutCubic(vcIn(t, 2.0, 0.6));
-    const at = () => vcAhead(W * 0.28, W * 0.76, h, W * 0.1 * go);
-    const [x, y] = at();
-    b.wake(() => [x, y, h], 62);
-    const far = vcAhead(W * 0.28, W * 0.76, h, W * 0.8);
-    const near = vcAhead(W * 0.28, W * 0.76, h, W * 0.1 + ship.bow + 22);
-    const ex = lerp(far[0], near[0], pull);
-    const ey = lerp(far[1], near[1], pull);
-    const back = vcIn(t, 2.35, 0.4);
-    if (t < ram) b.foe(ex, ey, h + lerp(1.8, 1.2, pull), { cracked: t > 0.66, white: t > 0.5 ? Math.max(0, 1 - (t - 0.5) / 0.14) : 0 });
-    else b.foe(far[0], far[1], h + 1.8, { alpha: back });
-    b.mine(x, y, h, { rush: t > 1.45 && t < 1.8 ? 1 : 0 });
-    if (t > 0.34 && t < 1.4) {
-      const k = vcIn(t, 0.34, 0.16);
-      const [x0, y0] = b.spot(x, y, h, -15, 6, 26);
-      vjHook(g, x0, y0, lerp(x0, ex, k), lerp(y0, ey - 12, k), pull > 0 ? 2 * Math.sin(t * 60) : 12 * (1 - k));
-    }
-    b.blast(near[0], near[1] - 6, 66, ram, 'gold', 0.5);
-    b.scraps(near[0], near[1], ram, 13);
+  // 구명줄: 멀리 뜬 사람에게도 줄이 닿는다
+  net: { loop: 2.8, still: 1.3, view: [0, 150, 330], dark: 0.2, draw(b, t) {
+    b.look(0, 150);
+    b.turtle();
+    b.tower();
+    const from = [[-128, 96], [126, 130], [-112, 252], [118, 262]];
+    const boat = [0, 156];
+    const seat = i => [boat[0] + 26 * Math.sin(i * 0.9 + t * 0.6), boat[1] + 58 + i * 25];
+    const tubs = from.map(([x, y], i) => {
+      const thrown = vcIn(t, 0.3 + i * 0.26, 0.2);
+      const k = easeOutCubic(vcIn(t, 0.55 + i * 0.26, 0.5));
+      const [sx, sy] = seat(i);
+      const leave = vcIn(t, 2.5, 0.3);
+      return { x: lerp(x, sx, k), y: lerp(y, sy, k), thrown: leave > 0 ? 0 : thrown, k: leave > 0 ? 0 : k, i, alpha: leave };
+    });
+    b.wake(() => [boat[0], boat[1], 0]);
+    for (const q of tubs) if (q.thrown > 0 && q.k < 0.96) b.rope([boat, [lerp(boat[0], q.x, q.thrown), lerp(boat[1], q.y, q.thrown)]]);
+    const tail = tubs.filter(q => q.k >= 0.96);
+    if (tail.length) b.rope([[boat[0], boat[1] + 26], ...tail.map(q => [q.x, q.y])]);
+    b.boat(boat[0], boat[1], 0);
+    for (const q of [...tubs].sort((m, n) => m.y - n.y)) b.tub(q.x, q.y, q.i, { s: lerp(0.9, 0.78, q.k) });
   } },
-  drum: { loop: 2.6, still: 1.2, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0;
-    const [x, y] = [W * 0.5, W * 0.72];
+  // 북: 울리는 동안 모든 무기가 빨라진다
+  drum: { loop: 2.6, still: 1.2, view: [46, -14, 330], dark: 0.2, draw(b, t) {
+    const { g } = b;
     const on = 0.8;
-    b.wake(() => [x, y, h], 62);
+    const boat = [138, 62];
+    b.look(boat[0], boat[1]);
+    if (t > on) b.voyage.drumUntil = b.state.t + 1;
     if (t > on) for (let i = 0; i < 2; i++) {
-      const k = ((t - on) / 0.44 + i * 0.5) % 1;
-      const r = ship.half + 14 + k * W * 0.34;
-      g.globalAlpha = (1 - k) * 0.85 * Math.min(1, (2.6 - t) * 4);
+      const k = ((t - on) / 0.5 + i * 0.5) % 1;
+      const r = 100 + k * 90;
+      g.globalAlpha = (1 - k) * 0.9 * Math.min(1, (2.6 - t) * 4);
       g.strokeStyle = i ? '#ff8a4a' : '#ffd36a';
-      g.lineWidth = 8 * (1 - k) + 1.5;
-      g.beginPath(); g.ellipse(x, y + 6, r, r * 0.8, 0, 0, TAU); g.stroke();
+      g.lineWidth = 9 * (1 - k) + 1.5;
+      g.beginPath(); g.ellipse(...b.at(0, -6), r, r * 0.84, 0, 0, TAU); g.stroke();
     }
     g.globalAlpha = 1;
-    b.mine(x, y, h, { white: t > on ? 0.16 * Math.exp(-((t - on) % 0.22) * 14) : 0 });
+    b.turtle();
+    b.tower();
+    b.wake(() => [boat[0], boat[1], 0]);
+    b.boat(boat[0], boat[1], 0, { white: t > on ? 0.2 * Math.exp(-((t - on) % 0.25) * 14) : 0 });
     // 빨라지는 탄: 북이 울리기 전에는 드문드문, 울린 뒤에는 쏟아진다
     const shots = [];
     for (let at = 0.1; at < on; at += 0.36) shots.push(at);
@@ -85181,90 +85759,109 @@ const VC_SCENES = Object.freeze({
       const k = (t - from) / 0.5;
       if (k <= 0 || k >= 1) return;
       const a = -Math.PI / 2 + (from < on ? 0 : (((i * 7) % 5) - 2) * 0.24);
-      const [hx, hy] = b.spot(x, y, h, 0, VO_DECK[b.stage].hero[0], VO_DECK[b.stage].hero[1] + 30);
-      const d = k * W * 0.86;
-      const px = hx + Math.cos(a) * d;
-      const py = hy + Math.sin(a) * d;
+      const d = 24 + k * 210;
+      const [px, py] = b.at(boat[0] + Math.cos(a) * d, boat[1] - 34 + Math.sin(a) * d);
       g.lineCap = 'round';
-      for (const [w, color] of [[8, 'rgba(255,170,60,0.55)'], [4, '#fff3bd']]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(px, py); g.lineTo(px - Math.cos(a) * 17, py - Math.sin(a) * 17); g.stroke(); }
+      for (const [w, color] of [[9, 'rgba(255,170,60,0.55)'], [4.6, '#fff3bd']]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(px, py); g.lineTo(px - Math.cos(a) * 19, py - Math.sin(a) * 19); g.stroke(); }
     });
   } },
-  bombs: { loop: 2.6, still: 0.9, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0.3;
-    const hit = 0.56;
-    const go = easeOutCubic(vcIn(t, 0.36, 0.2)) - easeOutCubic(vcIn(t, 1.6, 0.8));
-    const [x, y] = vcAhead(W * 0.38, W * 0.82, h, W * 0.13 * go);
-    b.wake(() => [x, y, h], 62);
-    const [ex, ey] = vcAhead(W * 0.38, W * 0.82, h, W * 0.13 + ship.bow + 20);
-    const back = vcIn(t, 2.15, 0.35);
-    b.foe(ex, ey, h + 1.7, { cracked: true, alpha: t < hit ? 1 : back });
-    b.mine(x, y, h, { rush: t > 0.36 && t < 0.75 ? 1 : 0 });
-    b.blast(ex, ey - 6, 60, hit, 'gold', 0.45);
-    b.scraps(ex, ey, hit, 11);
-    [[0.13, 0.3], [0.5, 0.1], [0.89, 0.36]].forEach(([u, v], i) => {
-      const land = hit + 0.62 + i * 0.09;
-      const k = vcIn(t, hit, land - hit);
-      const bx = lerp(ex, W * u, k);
-      const by = lerp(ey, W * v, k);
+  // 비격진천뢰: 등대가 터질 때 폭탄이 사방으로 날아간다
+  bombs: { loop: 2.6, still: 1.16, view: [0, -34, 380], dark: 0.24, draw(b, t) {
+    const { g } = b;
+    const go = 0.5;
+    b.look(40, 130);
+    b.turtle();
+    b.tower();
+    b.blast(0, -96, 92, go - 0.06, 'gold', 0.5);
+    b.ring(0, -10, 60, 176, go, 0.6, '#ffe08a', 13);
+    for (let i = 0; i < 7; i++) {
+      const a = i * (TAU / 7) + 0.4;
+      const far = 132 + (i % 3) * 20;
+      const [ex, ey] = [Math.cos(a) * far, -10 + Math.sin(a) * far * 0.9];
+      const land = go + 0.58 + i * 0.05;
+      const k = vcIn(t, go, land - go);
       if (k > 0 && k < 1) {
         g.save();
-        g.translate(bx, by - Math.sin(k * Math.PI) * 56);
+        g.translate(...b.at(ex * k, lerp(-90, ey, k) - Math.sin(k * Math.PI) * 66));
         g.rotate(t * 10 + i);
-        g.drawImage(vqMyBall(), -20, -20, 40, 40);
+        g.drawImage(vqMyBall(), -22, -22, 44, 44);
         g.fillStyle = Math.sin(t * 50) > 0 ? '#fff2b0' : '#ff9a3a';
-        g.beginPath(); g.arc(10, -8, 4.4, 0, TAU); g.fill();
+        g.beginPath(); g.arc(11, -9, 4.8, 0, TAU); g.fill();
         g.restore();
       }
-      b.blast(W * u, W * v, 66, land, 'fire', 0.55);
-    });
+      b.blast(ex, ey, 66, land, 'fire', 0.55);
+    }
   } },
-  plates: { loop: 2.4, still: 0.74, draw(b, t) {
-    const { g, W, ship } = b;
-    const h = 0.12;
-    const [x, y] = [W * 0.4, W * 0.7];
-    b.wake(() => [x, y, h], 62);
-    b.mine(x, y, h);
-    const reach = ship.half + 26;
-    [[0.7, -0.72], [1.3, -0.28], [1.9, -1.1]].forEach(([at, a], i) => {
-      const [cx, cy] = [x + Math.cos(a) * reach, y - 8 + Math.sin(a) * reach];
-      const k = (t - at) / 0.32;
+  // 방패판: 등대로 날아온 것을 튕겨 낸다
+  plates: { loop: 2.4, still: 0.74, view: [0, -40, 306], dark: 0.18, draw(b, t) {
+    const { g } = b;
+    b.look(-60, 120);
+    b.turtle();
+    b.tower();
+    [[0.7, -0.6], [1.2, -2.5], [1.7, 0.42]].forEach(([at, a], i) => {
+      const [cx, cy] = [Math.cos(a) * 104, -10 + Math.sin(a) * 88];
+      const k = (t - at) / 0.34;
       if (k < 0) {
-        const d = (at - t) * W * 0.95;
-        if (d < W) g.drawImage(vqHotBall(), cx + Math.cos(a) * d - 20, cy + Math.sin(a) * d - 20, 40, 40);
+        const d = (at - t) * 250;
+        if (d < 190) g.drawImage(vqHotBall(), ...b.at(cx + Math.cos(a) * d - 21, cy + Math.sin(a) * d - 21), 42, 42);
         return;
       }
       if (k >= 1) return;
       g.globalAlpha = 1 - k;
-      for (const [w, color] of [[12 * (1 - k) + 3, 'rgba(214,60,44,0.9)'], [5, '#ffe9b0']]) {
+      for (const [w, color] of [[13 * (1 - k) + 3, 'rgba(120,180,240,0.9)'], [5, '#f4fbff']]) {
         g.strokeStyle = color;
         g.lineWidth = w;
-        g.beginPath(); g.arc(x, y - 8, reach + 16 * k, a - 0.62, a + 0.62); g.stroke();
+        g.beginPath(); g.ellipse(...b.at(0, -10), 108 + 16 * k, 92 + 14 * k, 0, a - 0.5, a + 0.5); g.stroke();
       }
-      for (let j = 0; j < 7; j++) { const q = a + (vcRand(j, i) - 0.5) * 1.8; const d = k * (18 + vcRand(j, i + 4) * 34); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(cx + Math.cos(q) * d, cy + Math.sin(q) * d, 2.8 * (1 - k * 0.5), 0, TAU); g.fill(); }
+      for (let j = 0; j < 7; j++) { const q = a + (vcRand(j, i) - 0.5) * 1.8; const d = k * (18 + vcRand(j, i + 4) * 34); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(...b.at(cx + Math.cos(q) * d, cy + Math.sin(q) * d), 3.4 * (1 - k * 0.5), 0, TAU); g.fill(); }
       g.globalAlpha = 1;
     });
-    // 하트 둘
-    for (let i = 0; i < 2; i++) { const pop = vcIn(t, 0.1 + i * 0.14, 0.22); const s = W * 0.044 * (pop < 1 ? 1.4 * Math.sin(pop * 2.2) : 1 + 0.06 * Math.sin(t * 5 + i)); if (pop > 0) eaHeart(g, W * (0.11 + i * 0.14), W * 0.13, s); }
+    const pop = vcIn(t, 0.1, 0.24);
+    if (pop > 0) eaHeart(g, ...b.at(0, -176), 17 * (pop < 1 ? 1.4 * Math.sin(pop * 2.2) : 1 + 0.06 * Math.sin(t * 5)));
   } },
-  sails: { loop: 2.6, still: 0.5, draw(b, t) {
-    const { g, W } = b;
-    const at = q => { const p = (q / 2.6) * TAU; return [W * (0.5 + 0.2 * Math.sin(p)), W * 0.62, Math.cos(p) * 0.5]; };
-    const [x, y, h] = at(t);
-    b.wake(at, 250, 9);
-    b.mine(x, y, h, { rush: 0.5 });
+  // 쌍돛: 배가 빨라진다
+  sails: { loop: 2.6, still: 0.5, view: [0, 150, 236], dark: 0.12, draw(b, t) {
+    const { g } = b;
+    const at = q => { const p = (q / 2.6) * TAU; return [52 * Math.sin(p), 158, Math.cos(p) * 0.5]; };
+    const [x, y, turn] = at(t);
+    b.wake(at, 9, 230);
+    b.boat(x, y, turn);
     g.lineCap = 'round';
     g.strokeStyle = '#f2fdff';
     for (let i = 0; i < 15; i++) {
       const k = (t * (1.3 + vcRand(i, 2) * 0.7) + vcRand(i, 3)) % 1;
-      const px = W * vcRand(i, 1);
+      const [px, py] = b.at(-118 + 236 * vcRand(i, 1), 10 + k * 290);
       g.globalAlpha = 0.5 * Math.sin(k * Math.PI);
       g.lineWidth = 1.6 + vcRand(i, 4) * 1.6;
-      g.beginPath(); g.moveTo(px, k * W * 1.25 - W * 0.15); g.lineTo(px, k * W * 1.25 - W * 0.15 + W * 0.17); g.stroke();
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px, py + 40); g.stroke();
     }
     g.globalAlpha = 1;
   } },
+  // 뒷거울 · 큰 유리: 불빛이 바뀐다
+  mirror: { loop: 4, still: 0.6, view: [0, -20, 400], dark: 0.5, draw(b, t) { vcLight(b, t, true); } },
+  lens: { loop: 4, still: 0.6, view: [0, -20, 400], dark: 0.5, draw(b, t) { vcLight(b, t, false); } },
 });
+// 불빛이 바다를 훑고, 닿은 물고기가 탄다
+function vcLight(b, t, both) {
+  const a = -0.7 + 0.55 * Math.sin((t / 4) * TAU);
+  b.voyage.beam.on = 1;
+  b.voyage.beam.a = a;
+  b.look(Math.cos(a) * 150, Math.sin(a) * 150);
+  b.turtle();
+  b.tower();
+  // 바다에 비친 금빛(판에서는 어둠을 여는 조명이 맡는다)
+  for (const back of both ? [0, 1] : [0]) for (let d = 96; d < 240; d += 36) {
+    const q = a + back * Math.PI;
+    eaGlow(b.g, '#ffa51e', ...b.at(Math.cos(q) * d, Math.sin(q) * d), 54 + d * (both ? 0.1 : 0.2), 0.62);
+  }
+  const spots = both ? [[132, -108], [-132, 78]] : [[146, -60], [104, -134], [150, -140]];
+  spots.forEach(([x, y], i) => {
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(y, x) - a - (both && i ? Math.PI : 0)), Math.cos(Math.atan2(y, x) - a - (both && i ? Math.PI : 0))));
+    const lit = clamp(1 - off / (both ? 0.34 : 0.56), 0, 1);
+    b.foe(['puffer', 'star', 'puffer'][i], x, y, { flip: x > 0, white: lit > 0.1 ? 0.25 + 0.3 * Math.abs(Math.sin(t * 16 + i)) : 0 });
+    if (lit > 0.1) eaGlow(b.g, '#ffb04a', ...b.at(x, y - 10), 52, 0.9 * lit);
+  });
+}
 
 const vcHas = id => Boolean(VC_SCENES[id]);
 // (0, 0)~(size, size)에 장비 그림 한 장. t = 초(null이면 멈춘 그림). opt = { stage, parts(이미 단 것), char }
@@ -85272,14 +85869,28 @@ function vcDraw(g, id, size, t, opt) {
   const scene = VC_SCENES[id];
   if (!scene) return false;
   const now = t === null ? scene.still : t % scene.loop;
-  const b = vcBrush(g, now, { stage: clamp(opt.stage || 1, 1, 3), parts: [...new Set([...(opt.parts || []), id])], char: opt.char || 'pio', clock: t === null ? 3 : t });
+  const clock = t === null ? 3 : t;
+  const room = vcRoom(g);
+  const dt = room.id === id && t !== null ? clamp(clock - room.last, 0, 0.1) : 0.4; // 첫 장은 거북이 고개를 돌린 다음이다
+  room.id = id;
+  room.last = clock;
+  const { home } = VOYAGE;
+  const [vx, vy, W] = scene.view;
+  room.camera.x = home.x + vx;
+  room.camera.y = home.y + vy;
+  room.camera.viewW = room.camera.viewH = W;
+  const b = vcBrush(g, now, dt, { stage: clamp(opt.stage || 1, 0, 3), parts: [...new Set([...(opt.parts || []), id])], char: opt.char || 'pio', clock });
   g.save();
   g.beginPath();
   g.rect(0, 0, size, size);
   g.clip();
-  g.scale(size / b.W, size / b.W);
-  b.sea(id === 'sails' ? 250 : 62);
+  g.scale(size / W, size / W);
+  g.translate(W / 2 - home.x - vx, W / 2 - home.y - vy);
+  vcSea = vcSea || createSea();
+  vcSea.draw(g, room.camera, { tone: 'shoal', flow: clock * (id === 'sails' ? 250 : 62) + 300, clock });
+  if (scene.dark) b.dark(scene.dark);
   scene.draw(b, now);
+  if (b.voyage.beam.on) b.beam(1);
   g.restore();
   return true;
 }
@@ -85322,30 +85933,30 @@ function uiEmberCard(card, index) {
       <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }
-// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업), ship(항해하는 밤이면 { stage, name, parts }: 능력 대신 배의 장비를 고른다) }
+// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업), turtle(갯마을이면 { stage, name, parts }: 능력 대신 거북의 장비를 고른다) }
 function uiEmberMarkup(offer, opts = {}) {
-  const { ship = null } = opts;
-  const head = ship ? uvPartHead(opts.from, ship.name) : UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
+  const { turtle = null } = opts;
+  const head = turtle ? uvPartHead(opts.from, turtle.name) : UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
   const n = Math.max(1, Math.min(UI_EMBER_SLOTS, opts.n || 1));
-  const pips = ship ? '' : `<span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('')}</span>`;
+  const pips = turtle ? '' : `<span class="em-pips" aria-label="${UI_EMBER_SLOTS}번 가운데 ${n}번째">${Array.from({ length: UI_EMBER_SLOTS }, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('ember')}</i>`).join('')}</span>`;
   return `<div class="cards-head ember-head"><p class="cards-title ember-title"><span class="em-title gx hot" data-t="${head.title}">${head.title}</span>${head.sub ? `<span class="cards-sub">${head.sub}</span>` : ''}</p>${pips}${opts.reroll || ''}</div>
     <div class="card-list ember-list count-${offer.length}">${offer.map(uiEmberCard).join('')}</div>`;
 }
 
 // 카드 그림을 돌린다(불씨 능력 data-ember · 진화 갈래 data-art). 돌려주는 함수를 부르면 멈춘다(창이 닫힐 때). still이면 한 장만 그리고 끝
-// ship = 항해하는 밤의 배 { stage, parts }: 장비 그림은 지금 내 배에 달아 보인다
-function uiEmberPlay(host, char = 'pio', still = false, ship = null) {
+// turtle = 갯마을의 돌거북 { stage, parts }: 장비 그림은 지금 거북에 달아 보인다
+function uiEmberPlay(host, char = 'pio', still = false, turtle = null) {
   const list = [...host.querySelectorAll('canvas.em-art')];
   const ratio = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
   let frame = 0;
   let start = null;
   let last = -1;
-  let first = 0; // 장비 카드의 첫 장은 배를 새로 굽는다: 한 프레임에 하나씩만
+  let first = 0; // 장비 카드의 첫 장은 거북을 새로 굽는다: 한 프레임에 하나씩만
   const paint = t => {
     first += 1;
     for (let i = 0; i < list.length; i++) {
       const canvas = list[i];
-      if (ship && t !== null && i >= first) continue;
+      if (turtle && t !== null && i >= first) continue;
       const size = Math.round((canvas.clientWidth || UI_EMBER_ART) * ratio);
       if (!size) continue;
       if (canvas.width !== size) canvas.width = canvas.height = size;
@@ -85353,7 +85964,7 @@ function uiEmberPlay(host, char = 'pio', still = false, ship = null) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
       if (canvas.dataset.art) faDraw(g, canvas.dataset.art, size, t, char);
-      else if (vcHas(canvas.dataset.ember)) vcDraw(g, canvas.dataset.ember, size, t, { stage: ship ? ship.stage : 2, parts: ship ? ship.parts : [], char });
+      else if (vcHas(canvas.dataset.ember)) vcDraw(g, canvas.dataset.ember, size, t, { stage: turtle ? turtle.stage : 2, parts: turtle ? turtle.parts : [], char });
       else eaDraw(g, canvas.dataset.ember, size, t, char);
     }
   };
@@ -85377,31 +85988,30 @@ function uiEmberPlay(host, char = 'pio', still = false, ship = null) {
 }
 
 // ── src/ui/voyageHud.js ──
-// v0.35 항해하는 밤의 위쪽 표시. 등대 마을의 줄 · 구출 목표 · 등대 체력 · 막 막대 자리에 두 가지만 둔다:
-//   배 표시 = 지금 배와 다음 배 사이에 태운 사람이 차오르는 막대. 길 막대 = 새벽까지의 뱃길 위를 내 배가 나아간다(보스 셋과 해).
+// v0.38 갯마을 밤의 위쪽 표시. 줄 · 등대 체력 · 레벨은 과수원과 같고, 구출 목표와 막 막대 자리만 다르다:
+//   거북 표시 = 등대에 올린 사람이 다음 모습까지 차오르는 막대. 길 막대 = 새벽까지의 바닷길을 등대 업은 거북이 나아간다(보스 셋과 해).
 // 표시할 값은 코어의 hud.voyage(core/voyage.js voyageHud)에서만 읽는다.
 
 
 
 
 const UV_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
-const uvSpot = cell => 4 + (cell / UV_CELLS) * 86; // 뱃길 막대의 %. 오른쪽 끝에는 해가 있다
-// 막마다 구간의 끝(작은 점)과 보스(그림)
+const uvSpot = cell => 4 + (cell / UV_CELLS) * 86; // 바닷길 막대의 %. 오른쪽 끝에는 해가 있다
+// 막마다 바다의 끝(작은 점)과 보스(그림)
 const UV_STOPS = VOYAGE_ROUTE.flatMap((act, i) => {
   const from = VOYAGE_ROUTE.slice(0, i).reduce((sum, item) => sum + item.legs.length + 1, 0);
   return [...act.legs.map((_, k) => ({ cell: from + k + 1, boss: null })).slice(0, -1), { cell: from + act.legs.length + 0.62, boss: act.boss }];
 });
 
-const uvShipMarkup = () => `<div class="ship-pill" id="ship-pill" role="img" aria-label="" hidden>
-            <i class="sp-ship" id="sp-ship" aria-hidden="true"></i>
-            <span class="sp-mid" aria-hidden="true"><span class="sp-top"><i>${icon('people')}</i><b id="sp-n">0</b><small id="sp-need"></small></span><i class="sp-bar"><em id="sp-fill"></em></i></span>
-            <i class="sp-next" id="sp-next" aria-hidden="true"></i>
+const uvTurtleMarkup = () => `<div class="turtle-pill" id="turtle-pill" role="img" aria-label="" hidden>
+            <i class="tp-pic" id="tp-pic" aria-hidden="true"></i>
+            <span class="tp-mid" aria-hidden="true"><span class="tp-top"><small>구출</small><b id="tp-n">0</b><small id="tp-need"></small></span><i class="tp-bar"><em id="tp-fill"></em></i></span>
           </div>`;
 const uvRouteMarkup = () => `<div class="route-bar" id="route-bar" role="img" aria-label="" hidden>
           <i class="rb-track" aria-hidden="true"><em id="rb-fill"></em></i>
           ${UV_STOPS.map(stop => `<i class="${stop.boss ? 'rb-boss' : 'rb-dot'}" data-cell="${stop.cell}" style="left:${uvSpot(stop.cell).toFixed(1)}%" aria-hidden="true">${stop.boss ? icon(stop.boss) : ''}</i>`).join('')}
           <i class="rb-sun" aria-hidden="true">${icon('sun')}</i>
-          <i class="rb-boat" id="rb-boat" aria-hidden="true">${icon('ship-sail')}</i>
+          <i class="rb-me" id="rb-me" aria-hidden="true"></i>
         </div>`;
 
 // $ = 화면 안 찾기, set(열쇠, 값, 바뀌었을 때) = ui.js의 바뀐 것만 고치는 도구, fx(요소, 연출) = 한 번 튀는 연출
@@ -85409,35 +86019,34 @@ function uvHudUpdate($, set, s, fx) {
   const v = s.voyage || null;
   set('sea', Boolean(v), on => {
     $('#hud').classList.toggle('sea', on);
-    $('#ship-pill').hidden = !on;
+    $('#turtle-pill').hidden = !on;
     $('#route-bar').hidden = !on;
   });
   if (!v) return;
-  set('seaShip', v.stage, (stage, before) => {
-    $('#sp-ship').innerHTML = icon(UV_SHIP_ICONS[stage]);
-    $('#rb-boat').innerHTML = icon(UV_SHIP_ICONS[stage]);
-    $('#sp-next').innerHTML = v.need === null ? '' : icon(UV_SHIP_ICONS[stage + 1]);
-    $('#ship-pill').classList.toggle('full', v.need === null);
-    if (before !== undefined && stage > before) fx($('#ship-pill'), 'grow');
+  set('seaTurtle', v.stage, (stage, before) => {
+    $('#tp-pic').innerHTML = icon(UV_TURTLE_ICONS[stage]);
+    $('#rb-me').innerHTML = icon(UV_TURTLE_ICONS[stage]);
+    $('#turtle-pill').classList.toggle('full', v.need === null);
+    if (before !== undefined && stage > before) fx($('#turtle-pill'), 'grow');
   });
   set('seaSaved', `${v.saved}/${v.need ?? ''}`, (value, before) => {
-    $('#sp-n').textContent = String(v.saved);
-    $('#sp-need').textContent = v.need === null ? '명' : `/${v.need}`;
-    $('#sp-fill').style.width = `${v.need === null ? 100 : Math.min(100, Math.round(((v.saved - v.from) / Math.max(1, v.need - v.from)) * 100))}%`;
-    $('#ship-pill').setAttribute('aria-label', `${uvShipName(v.stage)}, 구출 ${v.saved}명${v.need === null ? '' : `, ${v.need}명이면 ${uvShipName(v.stage + 1)}`}`);
-    if (before !== undefined && v.saved > Number(String(before).split('/')[0])) fx($('#ship-pill'), 'bump');
+    $('#tp-n').textContent = String(v.saved);
+    $('#tp-need').textContent = v.need === null ? '명' : `/${v.need}`;
+    $('#tp-fill').style.width = `${v.need === null ? 100 : Math.min(100, Math.round(((v.saved - v.from) / Math.max(1, v.need - v.from)) * 100))}%`;
+    $('#turtle-pill').setAttribute('aria-label', `${uvTurtleName(v.stage)}, 구출 ${v.saved}명${v.need === null ? '' : `, ${v.need}명이면 ${uvTurtleName(v.stage + 1)}`}`);
+    if (before !== undefined && v.saved > Number(String(before).split('/')[0])) fx($('#turtle-pill'), 'bump');
   });
   set('seaRoute', Math.round(v.cells * 100), () => {
     const at = uvSpot(v.cells);
     $('#rb-fill').style.width = `${at.toFixed(1)}%`;
-    $('#rb-boat').style.left = `${at.toFixed(1)}%`;
+    $('#rb-me').style.left = `${at.toFixed(1)}%`;
     const bossNow = v.phase === 'boss';
     for (const stop of $('#route-bar').querySelectorAll('[data-cell]')) {
       const cell = Number(stop.dataset.cell);
       stop.classList.toggle('past', cell < v.cells - (bossNow ? 0.9 : 0.05));
       stop.classList.toggle('now', bossNow && Math.abs(cell - v.cells) < 0.9);
     }
-    $('#route-bar').setAttribute('aria-label', `뱃길 ${Math.round((v.cells / UV_CELLS) * 100)}%`);
+    $('#route-bar').setAttribute('aria-label', `바닷길 ${Math.round((v.cells / UV_CELLS) * 100)}%`);
   });
 }
 
@@ -86715,7 +87324,7 @@ function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
   let rest = 0;
-  for (const [id, row] of Object.entries(uvShare(byWeapon))) {
+  for (const [id, row] of Object.entries(byWeapon || {})) {
     const dmg = Number(row && row.dmg) || 0;
     if (dmg <= 0) continue;
     all += dmg;
@@ -86725,7 +87334,7 @@ function uiKitShareRows(byWeapon, limit = 6) {
     if (weapon) rows.push({ id, name: weapon.name, glyph: uiKitIcon({ ...weapon, cat: 'weapon' }), dmg });
     else if (element) rows.push({ id, name: element.name, glyph: kiImg(element.icon), dmg, el: id });
     else if (power) rows.push({ id, name: power.name, glyph: uiKbGlyph(power.id, `em-${power.id}`), dmg });
-    else if (UV_SOURCES[id]) rows.push({ id, name: UV_SOURCES[id][0], glyph: icon(UV_SOURCES[id][1]), dmg }); // v0.35 항해: 충파 · 함포 · 배 장비
+    else if (UV_SOURCES[id]) rows.push({ id, name: UV_SOURCES[id][0], glyph: icon(UV_SOURCES[id][1]), dmg }); // v0.38 갯마을: 등대 불빛 · 거북의 장비
     else if (UI_KB_SOURCE[id]) rows.push({ id, name: UI_KB_SOURCE[id][0], glyph: uiKbGlyph(id, UI_KB_SOURCE[id][1]), dmg });
     else rest += dmg;
   }
@@ -86918,20 +87527,16 @@ const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}�
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
 // 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
-function uiStepHard(n, night) {
-  const hp = stepHp(night, n);
+function uiStepHard(n) {
+  const hp = stepHp(n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-function uiStepHeal(n, night) {
-  if (uiAtSea(night)) return uvStepHeal(n);
+function uiStepHeal(n) {
   const need = STAGE_STEPS[n - 1].healMin;
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
 function uiStepMob(n, night) {
-  if (uiAtSea(night)) {
-    const { mob } = uvStep(n);
-    return mob ? `<span class="step-mob"><small>새 몬스터</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
-  }
+  if (uiAtSea(night)) return ''; // 바다의 적은 단계가 아니라 바다마다 다르다
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);
@@ -87255,7 +87860,7 @@ function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step, night)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
@@ -87505,7 +88110,7 @@ function uiShardPartN(part) {
 }
 
 // 막 셋 줄(초저녁 → 달밤 → 동틀 녘 → 해): 도달한 막까지 불이 켜지고, 새벽을 봤으면 해까지
-// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 뱃길 막대와 같은 그림)
+// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 바닷길 막대와 같은 그림)
 function uiActTrack(reached, win, sea = false) {
   const acts = GROWTH_COPY.acts.filter(Boolean);
   const segs = acts.map((act, i) => `<span class="at-seg${sea ? ' sea' : ''}${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${sea ? icon(UV_BOSSES[i]) : uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
@@ -87552,7 +88157,7 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${uiCount(banked)}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${uvTurtleOf(summary.voyage) ? ` data-turtle="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win, Boolean(summary.voyage)) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
@@ -87744,14 +88349,13 @@ function uiStepIntroHtml(night, n) {
       <div class="si-bar" aria-hidden="true"><i></i></div>
     </div>`;
   }
-  const sea = Boolean(NIGHTS[night] && NIGHTS[night].voyage); // 바다에는 단계마다 늘어나는 땅의 몹이 없다: 4단계의 유령선만
-  const mobId = sea ? (step.id === 'dim' ? 'ghostShip' : '') : step.mob;
+  const mobId = NIGHTS[night] && NIGHTS[night].voyage ? '' : step.mob; // 바다의 적은 단계가 아니라 바다마다 다르다
   const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
   const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
-  const hard = [uiStepHard(n, night), uiStepHeal(n, night)].filter(Boolean);
+  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
       <p class="si-no">${uiEsc(uiNodeName(night, step.n))}</p>
@@ -89426,7 +90030,7 @@ function uiShortLog(text) {
 }
 
 // ── src/ui/manual.js ──
-// 설명서 7쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 해전(v0.35 갯마을) ⑦ 마을. 쪽마다 그림 셋 + 두세 줄.
+// 설명서 7쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 바다 건너기(v0.38 갯마을) ⑦ 마을. 쪽마다 그림 셋 + 두세 줄.
 // v0.30(오너 테스트 #9 "설명서애 있는 문구도 그렇고"): 보통 게임 도움말처럼 "~합니다 · ~하세요"로 쓴다. 쪽마다 줄 수와 길이를 억지로 맞추지 않고,
 // "A + B"나 쌍점으로 잇지 않는다. 사실은 코드로 확인했다(쪽마다 근거 주석).
 // 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
@@ -89448,20 +90052,20 @@ const UI_MANUAL_PAGES = Object.freeze([
   Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다. 속성에 따라 이름과 능력이 달라집니다.', '진화한 무기를 세 번 더 키우면 각성해서 모습이 한 번 더 바뀝니다.', '진화는 한 판에 두 번까지 할 수 있습니다. 대장간에서 횟수를 늘릴 수 있습니다.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
   Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
-  // 갯마을의 바다(voyage.js): 배가 곧 집이라 진화도 그 자리에서 된다 · 금 간 배(cracked)만 들이받는다 · 태운 사람만큼 배가 커지고 그때마다 장비 하나(embers SHIP_PARTS)
-  Object.freeze({ title: '해전', lines: Object.freeze(['갯마을에서는 배를 몹니다. 등대로 돌아가지 않아도 그 자리에서 무기가 진화합니다.', '해적선을 계속 공격하면 금이 가서 빛납니다. 그때 들이받아 부수세요. 들이받는 동안에는 포탄에 맞지 않습니다.', '사람을 구할수록 배가 커지고, 커질 때마다 장비를 하나 답니다.']) }),
+  // 갯마을의 바다(voyage.js): 등대가 거북 등에 있다 · 불빛은 내 배 쪽(beamShape) · 사람을 거북에 태우면 과수원처럼 터지고 거북이 자란다(VOYAGE_STAGES) · 장비(embers SHIP_PARTS)
+  Object.freeze({ title: '바다 건너기', lines: Object.freeze(['갯마을에서는 돌거북이 등대를 업고 바다를 건넙니다. 작은 배를 타고 등대를 지키세요.', '등대 불빛은 내 배가 있는 쪽을 비춥니다. 불빛에 닿은 적은 느려지고 계속 다칩니다.', '물에 빠진 주민을 태우고 거북에게 돌아가면 등대가 터집니다. 많이 구하면 거북이 자라고 장비가 생깁니다.']) }),
   // 엽전(쓰러져도) · 훈련장 · 대장간(무기 사기 · 강화) · 상자로 만난 무기는 반값(META.weaponFound)
   Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '훈련장에서는 능력치를 올리고, 대장간에서는 무기를 사고 강화합니다.', '무기 상자를 등대로 가져오면 그 무기 값이 반값이 됩니다.']) }),
 ]);
 
-// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 해적선 → 금 간 배 → 다 자란 내 배 / 엽전 → 훈련장 → 대장간
+// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 돌거북 → 등대 불빛 → 바다에 빠진 주민 / 엽전 → 훈련장 → 대장간
 const UI_MANUAL_ICONS = Object.freeze([
   Object.freeze(['lost', 'bank', 'goal']),
   Object.freeze(['bank', 'infuse', 'gold']),
   Object.freeze(['kingBurr', 'queenSpider', 'beetle']),
   Object.freeze(['kit:flail', 'kit:el-flame', 'kit:flail:flame']), // 그린 아이콘(render/kitIcon.js): 무기 + 속성 = 진화한 무기
   Object.freeze(['gnawer', 'bank', 'chest']),
-  Object.freeze(['sloop', 'ram', 'ship']),
+  Object.freeze(['turtle', 'beam', 'float']),
   Object.freeze(['coin', 'training', 'forge']),
 ]);
 
@@ -89892,8 +90496,6 @@ function xsMount(canvas, id, reduced) {
 
 const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
-const RV_SHIP = Object.freeze([0.78, 0.6, 0.5, 0.47]); // 배 단계마다의 배율
-const RV_TURN = Object.freeze({ win: 2.42, lost: -2.35 }); // 깬 판은 뱃머리가 사람들에게 가리지 않게 바깥쪽 앞으로, 쓰러진 판은 주인공 쪽으로
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
 function rvAt(g, x, y, s, draw, flip = false) {
@@ -89907,27 +90509,25 @@ function rvAt(g, x, y, s, draw, flip = false) {
 }
 const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
-// v0.35 항해: 이번 판에 키운 배가 장비를 단 모습 그대로 물가에 닿아 있다. 쓰러졌으면 기울어 반쯤 잠긴다
-function rvShip(g, x, y, s, ship, lost) {
+// v0.38 갯마을: 이번 판에 키운 돌거북이 장비를 단 모습 그대로 등대를 업고 있다. dark = 등대가 꺼졌다
+function rvTurtle(g, x, y, s, { stage, parts }, dark = false) {
   g.save();
   g.translate(x, y);
-  if (lost) {
-    g.beginPath(); g.rect(-160 * s, -190 * s, 320 * s, 222 * s); g.clip();
-    g.translate(0, 16 * s);
-    g.rotate(0.3);
-  } else {
-    g.fillStyle = 'rgba(40,28,60,0.28)';
-    g.beginPath(); g.ellipse(-4 * s, 22 * s, 92 * s, 30 * s, 0, 0, TAU); g.fill();
-  }
   g.scale(s, s);
-  yardDraw(g, 'mine', { stage: ship.stage, parts: ship.parts, turn: lost ? RV_TURN.lost : RV_TURN.win });
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.fillStyle = 'rgba(14,40,70,0.42)'; // 거북이 밀어 올린 물의 그늘과 흰 물결
+  g.beginPath(); g.ellipse(0, 22, 134, 58, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(226,246,252,0.8)';
+  g.lineWidth = 4;
+  for (const [r0, r1, a0, a1] of [[122, 56, 0.25, 1.25], [122, 56, 1.9, 2.9], [144, 68, 0.5, 1], [144, 68, 2.15, 2.6]]) { g.beginPath(); g.ellipse(0, 22, r0, r1, 0, a0, a1); g.stroke(); }
+  txSide(g, stage, Object.fromEntries(parts.map(id => [id, true])), { dir: -1 });
+  if (!dark) penGlow(g, 0, -116, 96, '#ffd27a', 0.6);
+  prDrawTower(g);
   g.restore();
-  if (!lost) return;
-  g.fillStyle = 'rgba(150,190,220,0.75)'; // 잠긴 뱃전에 이는 물
-  for (const [dx, dy, wide] of [[-62, 34, 46], [4, 42, 60], [58, 31, 38]]) { g.beginPath(); g.roundRect(x + (dx - wide / 2) * s, y + dy * s, wide * s, 3.4 * s, 1.7 * s); g.fill(); }
 }
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
-function rvStage(w, h, px, feet, k, kind, shore, ship) {
+function rvStage(w, h, px, feet, k, kind, shore, turtle) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
@@ -89947,18 +90547,18 @@ function rvStage(w, h, px, feet, k, kind, shore, ship) {
     dark.height = canvas.height;
     const d = dark.getContext('2d');
     d.scale(px, px);
-    rvAt(d, w * 0.66, feet - 2, (feet - 6) / RV_TOWER, prDrawTower);
+    if (turtle) rvTurtle(d, w * 0.7, feet - 30 * k, (feet - 34 * k) / RV_TOWER, turtle, true);
+    else rvAt(d, w * 0.66, feet - 2, (feet - 6) / RV_TOWER, prDrawTower);
     d.globalCompositeOperation = 'source-atop';
     d.fillStyle = 'rgba(12,16,40,0.62)';
     d.fillRect(0, 0, w, h);
     g.drawImage(dark, 0, 0, w, h);
   } else {
-    if (ship) rvAt(g, w * 0.3, back - 6 * k, Math.min(0.42 * k, (back - 10) / RV_TOWER), prDrawTower);
-    else rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
+    if (!turtle) rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
     rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => (shore ? prDrawStiltHouse : prDrawHouse)(c, 1, win ? 1 : 0));
   }
   rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => (shore ? saSeaPine(c, 1) : prDrawTree(c, 0)));
-  if (ship) rvShip(g, w * (win ? 0.775 : 0.83), back - (win ? 9 : 4) * k, RV_SHIP[ship.stage] * k * (win ? 1.12 : 1), ship, !win);
+  if (turtle) { if (kind !== 'tower') rvTurtle(g, w * 0.79, back - 12 * k, Math.min(0.5 * k, (back - 20 * k) / RV_TOWER), turtle); }
   else if (kind !== 'tower') rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => prDrawTree(c, 2));
   if (win) {
     // 아침 볕이 땅까지 번진다
@@ -89999,14 +90599,14 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
-// v0.35 바닷가로 떠밀려 온 판: 해적 게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
-const RV_CRABS = Object.freeze([[-62, -7, 0.62, 0, false], [47, -8, 0.56, 2.6, true], [-38, 5, 0.74, 4.4, false]]);
+// v0.38 바닷가로 떠밀려 온 판: 돌게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
+const RV_CRABS = Object.freeze([[-62, -5, 0.62, 0, false], [47, -4, 0.56, 2.6, true], [-38, 8, 0.74, 4.4, false]]);
 function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
   const fly = 'moth'; // 둘레를 맴도는 것
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
   if (shore) {
-    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => mbDrawCrab(c, 0, Math.floor(t * 9 + off * 3) % MB_STEPS.crab), flip);
+    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => sxPaint(c, 'crab', Math.floor(t * 9 + off * 3) % 8), flip);
     crab(RV_CRABS[0]);
     crab(RV_CRABS[1]);
     rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
@@ -90021,32 +90621,33 @@ function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
   const a = t * 0.8 + 4.2;
   rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char, px) {
-  const tx = w * 0.66;
-  const s = (feet - 6) / RV_TOWER;
+function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
+  const tx = w * (shore ? 0.7 : 0.66);
+  const s = (shore ? feet - 34 * k : feet - 6) / RV_TOWER;
+  const foot = shore ? feet - 30 * k : feet; // 등대 밑동: 갯마을에서는 거북 등 위
   // 꺼진 등실에서 오르는 연기
   for (let i = 0; i < 4; i++) {
     const q = (t * 0.32 + i / 4) % 1;
     g.globalAlpha = 0.75 * Math.sin(q * Math.PI);
     g.fillStyle = '#17142c';
     g.beginPath();
-    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, feet - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72 + 1.2, 0, TAU);
+    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, foot - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72 + 1.2, 0, TAU);
     g.fill();
     g.fillStyle = '#6a6688';
     g.beginPath();
-    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, feet - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72, 0, TAU);
+    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, foot - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72, 0, TAU);
     g.fill();
   }
   g.globalAlpha = 1;
-  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
+  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, foot + (shore ? 6 : 3) * k, (shore ? 0.6 : 0.86) * k, c => (shore ? sxPaint(c, 'crab', (f + n) % 8) : mbDrawWhole(c, 'gnawer', 1, (f + n) % 8)), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
   rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
 // canvas = 머리 칸을 덮는 캔버스, feet = 발 디딜 높이(px, 제목 바로 위), hidden() = 스크롤로 안 보이는 동안 true
-// ship = 항해한 판의 배 "단계:장비,장비"(result.js). 갯마을의 옛 기록에는 없다
-function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship = '', feet, reduced = false, hidden = () => false }) {
+// turtle = 갯마을 판의 돌거북 "단계:장비,장비"(result.js). v0.37까지의 옛 기록에는 없다
+function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', turtle = '', feet, reduced = false, hidden = () => false }) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (w < 60 || h < 60 || !(feet > 40)) return null;
@@ -90055,8 +90656,8 @@ function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship =
   canvas.height = Math.round(h * px);
   const k = clamp((feet - RV_SKY) / RV_TALL, 0.6, 1.7);
   const shore = night === 'shore';
-  const [level, parts = ''] = ship.split(':');
-  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean).sort().join(',') } : null);
+  const [level, parts = ''] = turtle.split(':');
+  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean) } : null);
   const g = canvas.getContext('2d');
   const paint = t => {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -90303,8 +90904,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
-    case 'eliteSpawn': if (event.kind === 'flagship') return { key: `elite:flagship:${at}`, text: '해적 기함 등장!', tone: 'danger', svg: icon('pirate') };
-      return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -90446,7 +91046,7 @@ const UI_HEART_FX = ['hit', 'heal'];
 // v0.24 하트 한 줄에 둘 수(넘으면 두 줄)
 const UI_HEART_ROW = 6;
 const UI_MISSION_FX = ['bump', 'ding'];
-const UI_SHIP_FX = ['bump', 'grow'];
+const UI_TURTLE_FX = ['bump', 'grow'];
 const uiFlash = (el, cls, group) => {
   el.classList.remove(...group);
   uiRestart(el, cls);
@@ -90474,7 +91074,7 @@ function createUI(root, handlers) {
             <span class="mc-text" aria-hidden="true"><span class="mc-top" id="mission-top">구출</span><span class="mc-main" id="mission-main"></span></span>
             <i class="mc-bar" aria-hidden="true"><em id="mission-fill"></em></i>
           </div>
-          ${uvShipMarkup()}
+          ${uvTurtleMarkup()}
         </div>
         <button class="icon-button pause-button" id="pause-btn" type="button" aria-label="일시정지"><span class="pause-glyph" aria-hidden="true"></span></button>
       </div>
@@ -90740,7 +91340,7 @@ function createUI(root, handlers) {
       if (seals.length > (before ? before.split(',').filter(Boolean).length : 0)) uiRestart(sealChip, 'pop');
     });
 
-    uvHudUpdate($, set, s, (el, name) => uiFlash(el, name, UI_SHIP_FX)); // v0.35 항해하는 밤: 배와 뱃길
+    uvHudUpdate($, set, s, (el, name) => uiFlash(el, name, UI_TURTLE_FX)); // v0.38 갯마을: 거북과 바닷길
     const pill = $('#line-pill');
     set('line', `${s.line}/${s.lineMax}`, (value, before) => {
       $('#line-count').textContent = s.line;
@@ -91340,7 +91940,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -91471,11 +92071,11 @@ function createUI(root, handlers) {
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
     const teach = !gold && !actGift && !ember && !form && !kit && run.firstNight && run.offers === 1 && Boolean(uiV22Text('tutorial.card'));
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${ember && opts.ship ? ' sea' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${ember && opts.turtle ? ' sea' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? (opts.ship ? '배 장비 고르기' : '보스 능력 고르기') : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
+    cards.setAttribute('aria-label', ember ? (opts.turtle ? '거북 장비 고르기' : '보스 능력 고르기') : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
-    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, ship: opts.ship || null });
+    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, turtle: opts.turtle || null });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
     else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse', evo: uiKitOn(lastHud && lastHud.items) ? lastHud.items.evo : null });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
@@ -91484,7 +92084,7 @@ function createUI(root, handlers) {
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
-    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion(), opts.ship || null);
+    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion(), opts.turtle || null);
     else if (kit) emberStop = uiKitPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
@@ -92168,7 +92768,7 @@ function createUI(root, handlers) {
       char: canvas.dataset.char,
       kind: canvas.dataset.kind,
       night: canvas.dataset.night,
-      ship: canvas.dataset.ship || '', // 항해한 판의 배 "단계:장비,장비"
+      turtle: canvas.dataset.turtle || '', // 갯마을 판의 돌거북 "단계:장비,장비"
       feet: $('#result-title').offsetTop - 3,
       reduced: uiReducedMotion(),
       hidden: () => scroller.scrollTop > canvas.offsetHeight,
@@ -92821,31 +93421,18 @@ const OBJ_TEXT = Object.freeze({
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
 
-// v0.35 항해하는 밤에는 등대로 오라는 말이 없다. 금빛이면 들이받는다는 것 하나만 말하고, 한 번 해 본 것은 다시 말하지 않는다
+// 갯마을: 보스가 등대를 붙들었을 때만 말한다(그 밖에는 과수원과 같은 말)
 const OBJ_SEA = Object.freeze({
-  finish: objMake('sea:finish', '들이받아 끝내세요!', 'gold', 'sea-ram'),
-  crack: objMake('sea:crack', '빛나는 배를 들이받으세요!', 'gold', 'sea-ram'),
-  claw: objMake('sea:claw', '빛나는 집게를 들이받으세요!', 'gold', 'sea-ram'),
-  arm: objMake('sea:arm', '빛나는 다리를 들이받으세요!', 'gold', 'sea-ram'),
-  head: objMake('sea:head', '빛나는 머리를 들이받으세요!', 'gold', 'sea-ram'),
+  grip: objMake('sea:claw', '등대를 움켜쥔 집게를 떼어 내세요!', 'danger', 'tower'),
+  hug: objMake('sea:arm', '등대를 감은 다리를 끊으세요!', 'danger', 'tower'),
 });
-function objSea(state) {
-  const { voyage } = state;
-  const { boss } = voyage;
-  if (boss && !boss.dead) {
-    if (boss.cracked) return OBJ_SEA.finish;
-    if (boss.ramOpen > state.t) return voyage.rammed.head ? null : OBJ_SEA.head;
-    const part = boss.part.find(item => !item.dead && item.ramOpen > state.t);
-    return part && !voyage.rammed[part.kind] ? OBJ_SEA[part.kind] : null;
-  }
-  return !voyage.rams && state.enemies.some(foe => foe.cracked && !foe.dead) ? OBJ_SEA.crack : null;
-}
 
 function objectiveFor(state) {
   if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
-  if (state.voyage) return objSea(state);
   if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
   const enemies = state.enemies || [];
+  const foe = state.voyage && state.voyage.boss;
+  if (foe && !foe.dead && OBJ_SEA[foe.state]) return OBJ_SEA[foe.state];
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
   if ((state.lost || []).some(item => item.nest && !item.seal)) return objMake('nest', OBJ_TEXT.nest, 'danger', 'nest');
@@ -93448,7 +94035,7 @@ function cardWindowOpts() {
     from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
     n: embers.offers.length,
     char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
-    ship: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_SHIPS[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.35 배의 장비 창
+    turtle: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_STAGES[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.38 거북의 장비 창
   };
 }
 
@@ -93854,21 +94441,20 @@ function victoryStart() {
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
 const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], awake: [30, 40, 40], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
-  // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
-  voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
-// v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다
-const seaRush = ({ voyage, player }) => 0.28 + 0.2 * voyage.pace + Math.min(0.5, Math.hypot(player.vx, player.vy) / 620) + (voyage.lunge ? 0.35 : 0);
+  // v0.38 갯마을: 보스가 등대를 붙들면 길게, 그것을 끊어 내면 짧고 세게
+  turtleGrow: [40, 40, 40, 40, 140], voyBossBite: [70, 30, 110], voyBossCut: [30, 20, 60], voyFreed: [25, 30, 25] });
+// 배가 물을 가르는 빠르기(0~1.2): 바다가 흘러오는 빠르기 + 엄지로 모는 빠르기
+const seaRush = ({ voyage, player }) => 0.2 + 0.2 * Math.min(2, Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll) + Math.min(0.55, Math.hypot(player.vx, player.vy) / 430);
 let hapticAt = 0;
 function haptic(event) {
   const pattern = event.kind === 'finish' && event.type === 'castHit' ? HAPTIC.finish : HAPTIC[event.type]; // ★5 필살은 진화의 한 방보다 길게 울린다
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
-  if (event.type === 'voySmash' && (event.soft || now - hapticAt < 110)) return; // 밟고 지나가는 작은 배는 울리지 않는다
   if (event.type === 'castHit' && event.kind !== 'finish' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
-    navigator.vibrate(event.type === 'voySmash' ? (event.big ? [40, 20, 60] : pattern + Math.min(8, event.chain || 1) * 3) : pattern);
+    navigator.vibrate(pattern);
   } catch {
     // iframe 권한 정책 등으로 막히면 무시
   }

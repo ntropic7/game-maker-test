@@ -71,14 +71,14 @@ export function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
-// 보스는 다섯, 해적선(hull)은 네 마리로 친다: 바다에서 넓은 무기가 배를 두고 물고기 떼에만 떨어졌다
+// 보스는 다섯 마리로 친다
 const tlPicks = [];
 export function tlCrowd(state, x, y, range, r, skip = null) {
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
   }
   const boss = tlBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });

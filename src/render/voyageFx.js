@@ -4,7 +4,7 @@
 // 좌표는 거북과 함께 간다. 물에 붙은 것(거품 · 조각 · 물자국)은 태어난 때의 seaX · seaY를 적어 두고 그 뒤로 흘러온 만큼 옮긴다.
 // 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawFolk · drawEnemy · drawFish · drawSail · drawLamp · wade · addLights ·
 //   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · heroAt
-import { VOYAGE, VOYAGE_LEGS } from '../core/voyageTable.js';
+import { SEA_HOME, VOYAGE_LEGS } from '../core/voyageTable.js';
 import { stepInfo } from '../core/difficulty.js';
 import { TAU, clamp, lerp } from '../core/math.js';
 import { addFlash, addTrauma, isOnScreen } from './camera.js';
@@ -24,7 +24,6 @@ import { createVoyageGearFx } from './voyageGearFx.js';
 import { createVoyageLost } from './voyageLost.js';
 import { VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, vqFloat, vqFog, vqHotBall, vqInk, vqLace, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge } from './voyageBits.js';
 
-const { home } = VOYAGE;
 // 바다마다의 어둠: 등대 불빛이 보이려면 어두워야 하고, 몰려오는 떼가 보이려면 너무 어두우면 안 된다
 const VO_DARK = Object.freeze({ shoal: 0.42, reef: 0.38, graves: 0.46, fog: 0.36, glow: 0.52, whirl: 0.46, storm: 0.5, abyss: 0.56, dawn: 0 });
 const VO_LOW = Object.freeze({ kelp: 1, foam: 1, shoal: 1, coral: 1, glow: 1 }); // 물에 잠긴 것(인물 아래)
@@ -322,10 +321,10 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   // 거북이 헤치고 가는 자리: 떠내려오던 것이 양옆으로 비켜 간다
   const soft = k => { const q = clamp(k, 0, 1); return q * q * (3 - 2 * q); };
   function parted(x, y) {
-    const dx = x - home.x;
+    const dx = x - SEA_HOME.x;
     const gap = 134 - Math.abs(dx);
     if (gap <= 0) return x;
-    return x + (dx < 0 ? -1 : 1) * gap * soft((y - home.y + 330) / 170) * (1 - soft((y - home.y - 170) / 240));
+    return x + (dx < 0 ? -1 : 1) * gap * soft((y - SEA_HOME.y + 330) / 170) * (1 - soft((y - SEA_HOME.y - 170) / 240));
   }
   // 바다에 흩어진 것: 물에 붙은 칸마다 하나씩, 칸 번호로 정해진 자리에 놓는다(저장하지 않는다)
   const VO_CELL = 196;
@@ -367,10 +366,10 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const up = camera.viewH / 2 - 118;
       const down = camera.viewH / 2 - 56;
       // 등대에서 그쪽으로 그은 줄이 화면 끝과 만나는 자리
-      const kx = c > 0 ? (camera.x + w - home.x) / c : c < 0 ? (camera.x - w - home.x) / c : Infinity;
-      const ky = s > 0 ? (camera.y + down - home.y) / s : s < 0 ? (camera.y - up - home.y) / s : Infinity;
+      const kx = c > 0 ? (camera.x + w - SEA_HOME.x) / c : c < 0 ? (camera.x - w - SEA_HOME.x) / c : Infinity;
+      const ky = s > 0 ? (camera.y + down - SEA_HOME.y) / s : s < 0 ? (camera.y - up - SEA_HOME.y) / s : Infinity;
       const d = Math.max(60, Math.min(kx, ky));
-      fn(home.x + c * d, home.y + s * d, f.a, Math.min(1, f.t / 0.25) * clamp((f.d - f.t) / 0.5, 0, 1), f);
+      fn(SEA_HOME.x + c * d, SEA_HOME.y + s * d, f.a, Math.min(1, f.t / 0.25) * clamp((f.d - f.t) / 0.5, 0, 1), f);
     }
   }
   function drawFrontShade() {

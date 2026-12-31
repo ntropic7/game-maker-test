@@ -1713,7 +1713,7 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 들이받을 곳의 금빛
+    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 때릴 데의 금빛
     const boss = state.boss;
     if (boss && boss.state !== 'dead') {
       ctx.globalCompositeOperation = 'source-over';
@@ -2289,7 +2289,7 @@ export function createRenderer(canvas) {
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
   // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
   // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
-  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 128] }); // [중심 높이, 밝은 반지름](세계 단위)
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 86] }); // [중심 높이, 밝은 반지름](세계 단위)
   let darkTower = null;
   // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
   function drawDarkTower(k) {

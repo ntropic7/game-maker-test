@@ -7,10 +7,6 @@ import { gearMult } from './items.js';
 import { shellPush } from './voyageHull.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
-export function voyageOn(state) {
-  return Boolean(state.voyage);
-}
-
 export const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
 // 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)

@@ -3,7 +3,7 @@
 //   물에 잠긴 밑동은 물결 고리로 덮는다. 떠오르는 것은 물 밑의 그늘과 거품으로 먼저 보인다.
 //   불빛에 든 적은 금빛으로 달아오르고 불티가 튄다: 등대 불빛이 적을 태운다는 것이 눈으로 보여야 한다.
 //   나를 해치는 것은 빨간 예고를 먼저 그린다(drawTele): 상어의 길 · 복어와 해파리의 고리. 둥근 자리와 띠는 renderer · moveFx.js가 그린다.
-import { VOYAGE, VOYAGE_FOES } from '../core/voyageTable.js';
+import { SEA_HOME, VOYAGE_FOES } from '../core/voyageTable.js';
 import { TAU, clamp } from '../core/math.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { glowSprite } from './particles.js';
@@ -14,7 +14,6 @@ import { SM_ROD, smAngler, smEel, smHermit, smLure, smPuffer, smShark, smStar } 
 import { yardFrame, yardPeek, yardWarm } from './voyageBake.js';
 import { vqLace } from './voyageBits.js';
 
-const { home } = VOYAGE;
 const sxBox = (x, y, w, h) => Object.freeze({ x, y, w, h });
 const sxLand = draw => (g, f, pose) => draw(g, pose, f); // 뭍의 몹 그림은 (붓, 자세, 장) 차례로 받는다
 // top = 위에서 본 그림 · hz = 1초에 도는 몸짓 · size = 그리는 크기 · wade = 물결 고리의 반지름 · body = 발밑에서 몸 가운데까지의 높이
@@ -324,9 +323,9 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         if (foe.phase === 'knock') { // 두드린다: 몸을 뒤로 젖혔다가 박는다
           const k = clamp(1 - (foe.knockAt - now) / 0.24, 0, 1);
           const go = Math.sin(k * Math.PI);
-          x += Math.sign(home.x - foe.x) * go * 6;
+          x += Math.sign(SEA_HOME.x - foe.x) * go * 6;
           y -= go * 3;
-          tilt += Math.sign(home.x - foe.x) * go * 0.22;
+          tilt += Math.sign(SEA_HOME.x - foe.x) * go * 0.22;
         }
       }
     } else if (foe.kind === 'octo') {

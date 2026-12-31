@@ -4,7 +4,7 @@
 //   나를 치는 공격은 모두 빨간 예고가 먼저 온다. 공격의 모양은 bossMoves.js(띠 · 고리 · 부채꼴)와 enemies.addHazard(둥근 자리). 그림은 render/voyageBossFx.js.
 // 상태(boss.state): 'enter' 솟는다 · 'walk' 겨눈다 · 'reel' 끊겨서 젖혀졌다 · 그 밖은 공격마다(VB_MOVES의 이름 그대로)
 // 사건: voyBossPart { x, y, id, kind, dur } · voyBossCut { x, y, id, kind } · voyBossBite { x, y, kind } · voyBossDown { x, y, kind, last } · voySurge { x, y }
-import { VOYAGE, VOYAGE_BOSS, VOYAGE_PRESS } from './voyageTable.js';
+import { SEA_HOME, VOYAGE_BOSS, VOYAGE_PRESS } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellPoint } from './voyageHull.js';
 import { voyLight, voyNote, voyPeople, voyShock, voySpawn } from './voyage.js';
 import { voyBall, voyEnter, voyLead } from './voyageFoes.js';
@@ -19,15 +19,14 @@ import { bossTitle } from './bossSpecial.js';
 import { midbossName } from './midboss.js';
 import { clamp, damp } from './math.js';
 
-const { home } = VOYAGE;
 
 export function voyBossSpawn(state, kind) {
   const spec = VOYAGE_BOSS[kind];
   const { voyage, director, stats } = state;
   const hp = spec.hp * deepScale(state, 'bossHp');
   const { n } = stepInfo(state);
-  const { x } = home;
-  const y = home.y + spec.y;
+  const { x } = SEA_HOME;
+  const y = SEA_HOME.y + spec.y;
   const name = bossTitle(n, midbossName(kind));
   const boss = spawnEnemy(state, kind, x, y, {
     midboss: true, voyBoss: true, look: n, name, hp, maxHp: hp, soakCap: spec.soak, radius: spec.radius, artSize: spec.size, state: 'enter', timer: spec.enter, timerMax: spec.enter, phase2: false,
@@ -72,6 +71,7 @@ function vbCut(state, boss, stun, share = 0.02) {
   boss.arms.length = 0;
   boss.lane = null;
   boss.airborne = false;
+  state.voyage.cuts = (state.voyage.cuts || 0) + 1;
   voyNote(state, `cut ${boss.kind}`);
   emit(state, 'voyBossCut', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind });
   state.hitStop = Math.max(state.hitStop, 0.1);
@@ -80,8 +80,9 @@ function vbCut(state, boss, stun, share = 0.02) {
 }
 const vbPartsLeft = boss => boss.part.reduce((n, part) => n + (part.dead ? 0 : 1), 0);
 function vbBite(state, boss, amount) {
+  state.voyage.bites = (state.voyage.bites || 0) + 1;
   damageLighthouse(state, amount * vbHurt(state), boss.kind);
-  emit(state, 'voyBossBite', { x: home.x, y: home.y, kind: boss.kind, id: boss.id });
+  emit(state, 'voyBossBite', { x: SEA_HOME.x, y: SEA_HOME.y, kind: boss.kind, id: boss.id });
 }
 // 등대가 터지면 등대에 붙은 것이 모두 떨어져 나간다(voyageStep이 맡기기 결과를 보고 부른다)
 export function voyBossBurst(state) {
@@ -92,15 +93,15 @@ export function voyBossBurst(state) {
 
 // 물마루 한 줄: 구멍 하나로 빠져나가거나 거북 뒤에 숨는다
 function vbSurge(state, boss, spec, hole) {
-  const y = home.y + boss.by + 40;
+  const y = SEA_HOME.y + boss.by + 40;
   for (let x = -330; x <= 330; x += spec.step) {
-    if (Math.abs(home.x + x - hole) < spec.hole / 2) continue;
-    voyBall(state, home.x + x, y, Math.PI / 2, spec.speed, { r: 13, kind: 'surge', life: 6 });
+    if (Math.abs(SEA_HOME.x + x - hole) < spec.hole / 2) continue;
+    voyBall(state, SEA_HOME.x + x, y, Math.PI / 2, spec.speed, { r: 13, kind: 'surge', life: 6 });
   }
   emit(state, 'voySurge', { x: boss.x, y, hole });
 }
 // 구멍은 거북이 막지 않는 양옆에 난다
-const vbHole = state => home.x + state.rng.sign() * state.rng.range(150, 225);
+const vbHole = state => SEA_HOME.x + state.rng.sign() * state.rng.range(150, 225);
 
 // ── 공격 ── step이 true면 끝났다
 const VB_MOVES = {
@@ -111,8 +112,8 @@ const VB_MOVES = {
       const side = state.rng.sign();
       const dur = grip.warn / vbQuick(boss);
       boss.gripSide = side;
-      boss.armX = home.x + side * 64;
-      boss.armY = home.y - 52;
+      boss.armX = SEA_HOME.x + side * 64;
+      boss.armY = SEA_HOME.y - 52;
       bmSet(boss, 'gripAim', dur);
       vbPart(state, boss, 'claw', boss.armX, boss.armY, dur + grip.hold, grip.weak);
       emit(state, 'voyGripAim', { x: boss.armX, y: boss.armY, dur, id: boss.id });
@@ -193,8 +194,8 @@ const VB_MOVES = {
       }
       if (boss.state === 'lunge') {
         const k = clamp(1 - boss.timer / 0.42, 0, 1);
-        boss.x = boss.fromX + (home.x - boss.fromX) * 0.72 * k * k;
-        boss.y = boss.fromY + (home.y - 60 - boss.fromY) * 0.72 * k * k;
+        boss.x = boss.fromX + (SEA_HOME.x - boss.fromX) * 0.72 * k * k;
+        boss.y = boss.fromY + (SEA_HOME.y - 60 - boss.fromY) * 0.72 * k * k;
         if (boss.timer > 0) return false;
         vbBite(state, boss, lunge.bite);
         boss.left -= 1;
@@ -306,8 +307,8 @@ const VB_MOVES = {
         if (boss.left > 0 && vbFree(state)) { vbAimDash(state, boss, dash); return false; }
         boss.lane = null;
         bmSet(boss, 'rise', dash.back);
-        boss.x = home.x + boss.bx;
-        boss.y = home.y + spec.y;
+        boss.x = SEA_HOME.x + boss.bx;
+        boss.y = SEA_HOME.y + spec.y;
         emit(state, 'voyDive', { x: boss.x, y: boss.y, kind: boss.kind, up: true });
       } else if (boss.timer <= 0) {
         boss.airborne = false;
@@ -329,8 +330,8 @@ const VB_MOVES = {
       for (let i = 0; i < n; i++) {
         const side = (i % 2 ? -1 : 1) * from;
         const row = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * slap.apart;
-        const y = clamp(at.y + row, home.y - 260, home.y + 330);
-        const x = home.x - side * 330;
+        const y = clamp(at.y + row, SEA_HOME.y - 260, SEA_HOME.y + 330);
+        const x = SEA_HOME.x - side * 330;
         const a = Math.atan2(clamp((at.y - y) * 0.35, -60, 60) + state.rng.range(-40, 40), side * 300);
         const arm = { x, y, a, len: slap.len, half: slap.half, at: state.t, go, end: go + slap.stay, cut: 0, seed: i };
         boss.arms.push(arm);
@@ -409,8 +410,8 @@ const VB_MOVES = {
         emit(state, 'voyDive', { x: boss.x, y: boss.y, kind: boss.kind, up: true });
       } else if (boss.state === 'whirl') {
         boss.sp = null;
-        boss.x = home.x + boss.bx;
-        boss.y = home.y + spec.y;
+        boss.x = SEA_HOME.x + boss.bx;
+        boss.y = SEA_HOME.y + spec.y;
         bmSet(boss, 'rise2', spin.back);
       } else {
         boss.airborne = false;
@@ -551,7 +552,7 @@ const VB_MOVES = {
     start(state, boss, spec) {
       const { beams } = spec;
       boss.sp = { t: 0 };
-      boss.bx = clamp(state.player.x - home.x, -140, 140) * 0.6;
+      boss.bx = clamp(state.player.x - SEA_HOME.x, -140, 140) * 0.6;
       boss.hold = true;
       const rate = (beams.from - beams.to) / Math.max(0.1, beams.time - 0.25);
       for (const side of [-1, 1]) addLane(state, boss.id, 'beam', boss.x, boss.y - 30, Math.PI / 2 + side * beams.from, beams.len, beams.half, beams.warn, beams.time, { spin: -side * rate, r0: 40 });
@@ -571,14 +572,14 @@ const VB_MOVES = {
 function vbAimLunge(state, boss, lunge, warn) {
   const dur = warn / vbQuick(boss);
   const a = -Math.PI / 2 + state.rng.sign() * state.rng.range(0.5, 1.25);
-  boss.x = home.x + Math.cos(a) * 262;
-  boss.y = home.y + Math.sin(a) * 300;
+  boss.x = SEA_HOME.x + Math.cos(a) * 262;
+  boss.y = SEA_HOME.y + Math.sin(a) * 300;
   boss.airborne = false;
-  boss.facing = home.x > boss.x ? 1 : -1;
-  boss.aim = Math.atan2(home.y - 40 - boss.y, home.x - boss.x);
+  boss.facing = SEA_HOME.x > boss.x ? 1 : -1;
+  boss.aim = Math.atan2(SEA_HOME.y - 40 - boss.y, SEA_HOME.x - boss.x);
   boss.weakHp = boss.hp;
   boss.weakMax = boss.maxHp * lunge.weak;
-  boss.lane = addLane(state, boss.id, 'imugiLunge', boss.x, boss.y, boss.aim, Math.hypot(home.x - boss.x, home.y - 40 - boss.y) - 70, 40, dur, 0);
+  boss.lane = addLane(state, boss.id, 'imugiLunge', boss.x, boss.y, boss.aim, Math.hypot(SEA_HOME.x - boss.x, SEA_HOME.y - 40 - boss.y) - 70, 40, dur, 0);
   bmSet(boss, 'lungeAim', dur);
   emit(state, 'voyLungeAim', { x: boss.x, y: boss.y, dur, id: boss.id });
 }
@@ -606,15 +607,15 @@ function vbAimSweep(state, boss, sweep, warn) {
   warnMove(state, 'clawSweep', boss.x, boss.y, dur);
 }
 function vbAimDash(state, boss, dash) {
-  const side = state.player.x > home.x ? 1 : -1; // 먼 쪽에서 온다
-  let y = clamp(voyLead(state, dash.warn, 0.4).y, home.y - 250, home.y + 270);
+  const side = state.player.x > SEA_HOME.x ? 1 : -1; // 먼 쪽에서 온다
+  let y = clamp(voyLead(state, dash.warn, 0.4).y, SEA_HOME.y - 250, SEA_HOME.y + 270);
   if (Math.abs(y - SHELL_Y) < 158) y = SHELL_Y + (y < SHELL_Y ? -158 : 158); // 거북은 비켜 지나간다
-  boss.lane = addLane(state, boss.id, 'crabDash', home.x - side * 400, y, side > 0 ? 0 : Math.PI, 800, dash.half, dash.warn, dash.run);
+  boss.lane = addLane(state, boss.id, 'crabDash', SEA_HOME.x - side * 400, y, side > 0 ? 0 : Math.PI, 800, dash.half, dash.warn, dash.run);
   boss.aim = boss.lane.a;
   boss.x = boss.lane.x;
   boss.y = y;
   bmSet(boss, 'dashAim', dash.warn);
-  warnMove(state, 'crabDash', home.x, y, dash.warn);
+  warnMove(state, 'crabDash', SEA_HOME.x, y, dash.warn);
 }
 function vbAimPass(state, boss, pass, warn) {
   const { player, rng } = state;
@@ -628,8 +629,8 @@ function vbAimPass(state, boss, pass, warn) {
 }
 // 고개를 떨군다: 겨누지 않는 틈
 function vbDizzy(state, boss, time) {
-  boss.x = clamp(state.player.x + state.rng.range(-60, 60), home.x - 150, home.x + 150);
-  boss.y = home.y - 250;
+  boss.x = clamp(state.player.x + state.rng.range(-60, 60), SEA_HOME.x - 150, SEA_HOME.x + 150);
+  boss.y = SEA_HOME.y - 250;
   boss.airborne = false;
   bmSet(boss, 'stun', time);
   emit(state, 'imugiSurface', { x: boss.x, y: boss.y });
@@ -648,7 +649,7 @@ function vbExtras(state, boss) {
   }
   if (state.t >= boss.swimAt) {
     boss.swimAt = state.t + rng.range(7.5, 9.5);
-    voyPeople(state, home.x + rng.sign() * rng.range(130, 240), home.y - 330 + rng.range(-30, 60), 5, 40);
+    voyPeople(state, SEA_HOME.x + rng.sign() * rng.range(130, 240), SEA_HOME.y - 330 + rng.range(-30, 60), 5, 40);
   }
 }
 
@@ -672,12 +673,12 @@ export function settleVoyBoss(state) {
   state.hazards.length = 0;
   state.hitStop = Math.max(state.hitStop, 0.24);
   state.voyage.safeUntil = state.t + 2.4;
-  boss.x = clamp(boss.x, home.x - 170, home.x + 170);
-  boss.y = clamp(boss.y, home.y - 330, home.y + 120);
+  boss.x = clamp(boss.x, SEA_HOME.x - 170, SEA_HOME.x + 170);
+  boss.y = clamp(boss.y, SEA_HOME.y - 330, SEA_HOME.y + 120);
   if (last) boss.dissolved = true; // 마지막 보스는 상자를 남기지 않는다: 새벽이 온다
   voyNote(state, `down ${boss.kind}`);
   emit(state, 'voyBossDown', { x: boss.x, y: boss.y, id: boss.id, kind: boss.kind, look: boss.look, last });
-  voyShock(state, home.x, home.y, 700, 9, 260, 'shock', boss);
+  voyShock(state, SEA_HOME.x, SEA_HOME.y, 700, 9, 260, 'shock', boss);
   voyLight(state, boss.x, boss.y, 90);
   voyPeople(state, boss.x, boss.y + 40, last ? 4 : 8, 60);
   if (last) {
@@ -704,8 +705,8 @@ export function updateVoyBoss(state, dt) {
   if (boss.frozenUntil > state.t + 1.2) boss.frozenUntil = state.t + 1.2;
   boss.timer -= dt * (held && boss.state === 'walk' ? 0.45 : 1);
   if (boss.state === 'enter') {
-    boss.x = home.x;
-    boss.y = home.y + spec.y;
+    boss.x = SEA_HOME.x;
+    boss.y = SEA_HOME.y + spec.y;
     if (boss.timer <= 0) bmSet(boss, 'walk', 0.7);
     return vbHold(boss);
   }
@@ -725,10 +726,10 @@ export function updateVoyBoss(state, dt) {
   }
   // 자리: 거북의 앞에서 천천히 좌우로 움직인다. 크게 움직이는 공격 동안은 그 공격이 자리를 정한다
   if (boss.state === 'walk' || boss.state === 'recover' || (boss.state === 'reel' && boss.kind !== 'imugi')) {
-    const want = Math.sin(state.t * 0.52 + boss.id) * spec.sway + clamp(state.player.x - home.x, -80, 80) * 0.4;
+    const want = Math.sin(state.t * 0.52 + boss.id) * spec.sway + clamp(state.player.x - SEA_HOME.x, -80, 80) * 0.4;
     boss.bx = damp(boss.bx, want, 1.4, dt);
-    boss.x = damp(boss.x, home.x + boss.bx, 3, dt);
-    boss.y = damp(boss.y, home.y + spec.y, 3, dt);
+    boss.x = damp(boss.x, SEA_HOME.x + boss.bx, 3, dt);
+    boss.y = damp(boss.y, SEA_HOME.y + spec.y, 3, dt);
     boss.facing = state.player.x > boss.x ? 1 : -1;
   }
   vbTouch(state, boss);

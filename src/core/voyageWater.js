@@ -3,7 +3,7 @@
 // 내 배는 무엇에도 끌려가지 않는다(오너 테스트 #14 "배가 제멋대로 움직여"). 소용돌이와 바람은 사람과 적만 움직인다.
 // 돌풍과 별의 상태(state.stepRun)와 사건은 뭍의 밤(stepRules.js)과 같은 모양이라 그림(render/stepFx.js)과 소리를 함께 쓴다.
 // 사건: voyWhirl { x, y, id }(누군가 한가운데로 빨려 들었다) · windWarn · windStart · windEnd · starFall · starHit
-import { VOYAGE, VOYAGE_WATER } from './voyageTable.js';
+import { SEA_HOME, VOYAGE, VOYAGE_WATER } from './voyageTable.js';
 import { shellGap, shellPush } from './voyageHull.js';
 import { voyLight, voyShock } from './voyage.js';
 import { voyLead } from './voyageFoes.js';
@@ -15,7 +15,6 @@ import { stepInfo } from './difficulty.js';
 import { emit } from './run.js';
 import { clamp } from './math.js';
 
-const { home } = VOYAGE;
 
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
@@ -82,7 +81,7 @@ function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.y < home.y - VOYAGE.view.h - 200) continue;
+    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
       const go = vwSuck(pit, villager.x, villager.y, spec.person, dt);
@@ -120,7 +119,7 @@ function vwLand(state) {
 }
 function vwDrop(state, kind, x, y, warn) {
   const spec = VOYAGE_WATER[kind];
-  const at = { x: clamp(x, home.x - VOYAGE.room.side - 20, home.x + VOYAGE.room.side + 20), y };
+  const at = { x: clamp(x, SEA_HOME.x - VOYAGE.room.side - 20, SEA_HOME.x + VOYAGE.room.side + 20), y };
   shellPush(at, spec.r * 0.5); // 거북 위에는 떨어지지 않는다
   addHazard(state, kind === 'storm' ? 'bolt' : 'skyStar', at.x, at.y, spec.r, warn);
   state.voyage.drops.push({ kind, x: at.x, y: at.y, at: state.t + warn });
@@ -201,7 +200,6 @@ function vwDim(state, dt) {
   if (state.phase !== 'playing' || lighthouse.hp <= lighthouse.maxHp * 0.5) return;
   damageLighthouse(state, VOYAGE_WATER.dim.leak * dt, 'dim');
 }
-export const seaDim = state => stepInfo(state).id === 'dim' || stepInfo(state).id === 'moon';
 
 // 한 틱(적이 움직인 다음). 단계의 규칙: 2 돌풍 · 3 별똥별 · 4 꺼져 가는 밤 · 5 모두
 export function updateWater(state, dt) {

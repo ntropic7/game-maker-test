@@ -308,7 +308,7 @@ export function createBossStage({ ctx, camera, particles }) {
 
   // ── 처치 ──
   // n = 이제까지 되찾은 불씨 수(이번 것 포함). quick = 떨림 없이 바로 터진다(봇 · 빨리 감기)
-  // sea = v0.35 들이받아 부순 바다의 보스: 떨림 없이 그 자리에서 터지고(폭발과 가라앉는 몸은 voyageBossFx.js), 판은 잠깐만 멈춘다
+  // sea = 바다의 보스: 떨림 없이 그 자리에서 터지고(폭발과 가라앉는 몸은 voyageBossFx.js), 판은 잠깐만 멈춘다
   function startDeath(kind, e, n, sea = false) {
     if (!BA_R[kind]) return;
     if (sea) {

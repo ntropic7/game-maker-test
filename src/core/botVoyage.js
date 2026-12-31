@@ -1,7 +1,7 @@
 // v0.38 갯마을을 모는 봇(재는 틀 · 자동 시험용). 1초 앞을 내다보고 열일곱 방향 가운데 덜 맞고 얻는 것이 많은 쪽으로 민다.
 // 정한 방향은 lag 틱 뒤에 손에 닿는다(사람의 반응 시간). 카드는 부르는 봇이 고른다.
 // 하는 일: 사람을 건진다 → 등대가 차 있으면 태우러 간다 → 그 밖에는 적이 가장 많이 몰려오는 쪽에 서서 불빛을 비춘다.
-import { VOYAGE, VOYAGE_FOES, VOYAGE_WATER } from './voyageTable.js';
+import { SEA_HOME, VOYAGE, VOYAGE_FOES, VOYAGE_WATER } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellGap, shellPush } from './voyageHull.js';
 import { boatSpeed } from './voyageHelm.js';
 import { inCone } from './bossMoves.js';
@@ -11,7 +11,7 @@ import { wrapAngle } from './math.js';
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
 const BV_SAMPLES = 9;
-const { home, room } = VOYAGE;
+const { room } = VOYAGE;
 
 export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
   let tick = 0;
@@ -33,7 +33,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         if (foe.dead || foe.airborne || foe.moored) continue;
         const gap = Math.max(0, shellGap(foe.x, foe.y));
         if (gap > 330) continue;
-        const off = Math.abs(wrapAngle(Math.atan2(foe.y - home.y, foe.x - home.x) - a));
+        const off = Math.abs(wrapAngle(Math.atan2(foe.y - SEA_HOME.y, foe.x - SEA_HOME.x) - a));
         if (off > 0.5) continue;
         const spec = VOYAGE_FOES[foe.kind];
         sum += (foe.midboss ? 6 : foe.bossPart ? 16 : foe.voy === 'fry' ? 1 : 3 + 2 * ((spec && spec.cost) || 1)) * (1 - off * 0.9) / (1 + gap / 130);
@@ -56,31 +56,31 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const hot = hotSide(state);
     // 태우러 간다
     if (line.length && ((ready && (people >= 5 || gripped || (dim && people >= 2))) || (full && ready) || line.some(v => v.seal) || (dim && people >= 6))) {
-      const a = hot ? hot.a : Math.atan2(player.y - home.y, player.x - home.x);
-      const now = Math.atan2(player.y - home.y, player.x - home.x);
+      const a = hot ? hot.a : Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
+      const now = Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
       const go = Math.abs(wrapAngle(a - now)) < 1.2 ? a : now; // 멀리 돌아가지 않는다
-      return { x: home.x + Math.cos(go) * 122, y: home.y + Math.sin(go) * 118, id: 'dock', must: true };
+      return { x: SEA_HOME.x + Math.cos(go) * 122, y: SEA_HOME.y + Math.sin(go) * 118, id: 'dock', must: true };
     }
     if (route.phase === 'fork' && route.fork && route.fork.side < 0) {
       side ||= state.rng.chance(0.5) ? 1 : -1;
-      if (route.fork.y > home.y - 560) return { x: home.x + side * 170, y: home.y - 20, id: 'fork', must: true };
+      if (route.fork.y > SEA_HOME.y - 560) return { x: SEA_HOME.x + side * 170, y: SEA_HOME.y - 20, id: 'fork', must: true };
     } else side = 0;
     let best = null;
     let score = -Infinity;
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - home.x) > room.side - 4 || y > home.y + room.down - 6 || y < home.y - 330) return;
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 330) return;
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
     if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
-    if (gripped) for (const part of boss.part) if (!part.dead) { const a = Math.atan2(part.y - home.y, part.x - home.x); put(home.x + Math.cos(a) * 172, home.y + Math.sin(a) * 160, 1.6, `part${part.id}`); }
+    if (gripped) for (const part of boss.part) if (!part.dead) { const a = Math.atan2(part.y - SEA_HOME.y, part.x - SEA_HOME.x); put(SEA_HOME.x + Math.cos(a) * 172, SEA_HOME.y + Math.sin(a) * 160, 1.6, `part${part.id}`); }
     const press = hot ? hot.most : 0;
     target = best ? best.id : null;
     if (best && score > (dim ? 120 : 0) + Math.min(220, press * 6)) return best;
-    if (!hot) return best || { x: home.x + 60, y: home.y + 170, id: null, soft: true };
-    return { x: home.x + Math.cos(hot.a) * 178, y: home.y + Math.sin(hot.a) * 176, id: null, soft: true };
+    if (!hot) return best || { x: SEA_HOME.x + 60, y: SEA_HOME.y + 170, id: null, soft: true };
+    return { x: SEA_HOME.x + Math.cos(hot.a) * 178, y: SEA_HOME.y + Math.sin(hot.a) * 176, id: null, soft: true };
   }
 
   function threats(state) {
@@ -140,8 +140,8 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       const blend = 1 - Math.exp(-VOYAGE.boat.sharp * dt);
       vx += (now.x * speed - vx) * blend;
       vy += (now.y * speed - vy) * blend;
-      at.x = Math.max(home.x - room.side, Math.min(home.x + room.side, x + vx * dt));
-      at.y = Math.max(home.y - room.up, Math.min(home.y + room.down, y + vy * dt));
+      at.x = Math.max(SEA_HOME.x - room.side, Math.min(SEA_HOME.x + room.side, x + vx * dt));
+      at.y = Math.max(SEA_HOME.y - room.up, Math.min(SEA_HOME.y + room.down, y + vy * dt));
       shellPush(at, VOYAGE.boat.r);
       ({ x, y } = at);
       const soon = 1.35 - t * 0.8;

@@ -5,7 +5,7 @@
 // 세기는 무기가 준 피해로 정한다: 느리고 센 무기도, 빠르고 약한 무기도 같은 몫을 얻는다. 속성이 준 피해('el:무기' = 조금씩, 'et:무기' = 한 방)는 다시 몫이 되지 않는다(damage.noteHit).
 // 상태(그림은 읽기만): state.elems { traits{ 무기: { pool, at, heavy, peak } } · burning[] · bursts[] · frozen[] · poisoned[] · clouds[] · flung[] · marks[] }
 //   적에게 적는 것: zapUntil(감전) · burnUntil · fire(불) · frozenUntil · iceAt(얼음) · venom(독) · flungAt(날아감) · fuseAt · fuseEnd(곧 터짐)
-// 사건: elGust { x, y, r }(바다) · elChain { points } · elBurst { x, y, r } · elShatter { x, y, r, big } · elCloud { x, y, r } · elCrash { x, y } · elBoom { x, y, r, gen } · elFreeze { x, y }
+// 사건: elChain { points } · elBurst { x, y, r } · elShatter { x, y, r, big } · elCloud { x, y, r } · elCrash { x, y } · elBoom { x, y, r, gen } · elFreeze { x, y }
 import { ELEMENT_SPEC } from './kit.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';

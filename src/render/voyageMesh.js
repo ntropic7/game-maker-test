@@ -4,7 +4,6 @@
 //   배의 자리 [s, f, z]: s 오른쪽(우현) · f 앞(뱃머리) · z 위. 화면은 남쪽 하늘에서 비스듬히 내려다본다
 //   그리는 법은 다른 그림과 같다(pen.js): 바깥만 굵은 먹선 · 딱 끊기는 명암 · 빛은 왼쪽 위
 import { PEN_INK } from './pen.js';
-import { brushKeep, brushMob } from './brush.js';
 
 export const VM_FLAT = 0.8; // 바닥이 눌리는 만큼(1이면 바로 위에서 본 것)
 export const VM_RISE = 0.66; // 높이 1이 화면에서 올라가는 만큼
@@ -261,15 +260,3 @@ export function vmPaint(g, mesh, turn, { line = 2.2, ink = PEN_INK } = {}) {
   }
 }
 
-// 한 장 굽기. box = { x, y, w, h }(판 단위, 배 가운데가 0,0) · k = 판 1단위가 몇 픽셀인가
-export function vmBake(mesh, turn, box, k, o = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(box.w * k);
-  canvas.height = Math.ceil(box.h * k);
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  g.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
-  vmPaint(g, mesh, turn, o);
-  if (o.brush !== 0) brushMob(g, k, (o.foot ?? box.h * 0.7) * k, o.brush || 1.6);
-  if (o.after) o.after(g, turn);
-  return brushKeep(canvas);
-}

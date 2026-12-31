@@ -12,8 +12,9 @@ export const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 // 몇 초마다 둘러보나(판 시간). 적 200마리를 훑어도 싸다
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
-const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar' });
-// 바다의 몹은 모습(enemy.look, 없으면 kind)이 곧 카드 열쇠다
+const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar',
+  crab: 'crab', star: 'star', shark: 'shark', puffer: 'puffer', jelly: 'jelly', octo: 'octo', eel: 'eel', hermit: 'hermit', angler: 'angler' });
+// 모습(enemy.look)이 있으면 그것이 카드 열쇠다: 바다의 작은 물고기는 규칙으로는 나방이다
 const meetMob = enemy => (typeof enemy.look === 'string' && enemy.look ? enemy.look : MEET_ENEMY_KEY[enemy.kind] || null);
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
 export const MEET_BOSS_KEYS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage']);

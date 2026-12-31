@@ -1,7 +1,7 @@
 // v0.38 거북에 단 장비가 움직이는 모습(규칙 core/voyageParts.js, 등딱지에 실린 모습 turtleArt.js):
 //   거북이 뿜는 불길 · 신기전 로켓 · 천자총통의 포탄 · 비격진천뢰 · 북소리 물결 · 등딱지에서 솟는 철갑 가시.
 // 물보라 · 연기 · 고리 · 폭발은 바다 것(voyageFx.js)을 함께 쓴다. 상태는 읽기만 한다.
-import { VOYAGE } from '../core/voyageTable.js';
+import { SEA_SHELL } from '../core/voyageTable.js';
 import { SHELL_X, SHELL_Y } from '../core/voyageHull.js';
 import { TAU, clamp } from '../core/math.js';
 import { addTrauma, isOnScreen, punchCamera } from './camera.js';
@@ -9,7 +9,6 @@ import { glowSprite } from './particles.js';
 import { PEN_INK } from './pen.js';
 import { vqFireball, vqMyBall } from './voyageBits.js';
 
-const { shell } = VOYAGE;
 const VJ_THORN = 0.42; // 가시가 솟았다 들어가는 시간
 const VJ_SPIKES = 22;
 
@@ -63,8 +62,8 @@ export function vjThorns(ctx, out) {
       const a = (i / VJ_SPIKES) * TAU + 0.1;
       const c = Math.cos(a);
       const s = Math.sin(a);
-      const x = SHELL_X + c * shell.rx * 0.98;
-      const y = SHELL_Y + s * shell.ry * 0.98;
+      const x = SHELL_X + c * SEA_SHELL.rx * 0.98;
+      const y = SHELL_Y + s * SEA_SHELL.ry * 0.98;
       const len = (34 + (i % 3) * 7) * out + (pass ? 0 : 4);
       const w = pass ? 5 : 8;
       ctx.moveTo(x - s * w, y + c * w);
@@ -117,8 +116,8 @@ export function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
         return true;
       case 'voyThorn':
         thornAt = clock;
-        ring(SHELL_X, SHELL_Y, shell.rx, shell.rx + 46, 0.34, '#eef4fb', 7);
-        for (let i = 0; i < 9; i++) { const a = i * 2.4 + clock; particles.burst(SHELL_X + Math.cos(a) * shell.rx * 1.12, SHELL_Y + Math.sin(a) * shell.ry * 1.12, 2, { kind: 'spark', color: '#ffffff', speed: 240, life: 0.26, size: 2.6 }); }
+        ring(SHELL_X, SHELL_Y, SEA_SHELL.rx, SEA_SHELL.rx + 46, 0.34, '#eef4fb', 7);
+        for (let i = 0; i < 9; i++) { const a = i * 2.4 + clock; particles.burst(SHELL_X + Math.cos(a) * SEA_SHELL.rx * 1.12, SHELL_Y + Math.sin(a) * SEA_SHELL.ry * 1.12, 2, { kind: 'spark', color: '#ffffff', speed: 240, life: 0.26, size: 2.6 }); }
         return true;
       case 'voyDrum':
         beat = clock;
@@ -172,7 +171,7 @@ export function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
     const left = clamp((voyage.drumUntil - state.t) / 0.6, 0, 1);
     for (let i = 0; i < 2; i++) {
       const k = ((clock - beat) / 0.62 + i * 0.5) % 1;
-      const r = shell.rx + 10 + k * (90 + 90 * voyage.drumK);
+      const r = SEA_SHELL.rx + 10 + k * (90 + 90 * voyage.drumK);
       ctx.globalAlpha = (1 - k) * 0.7 * left;
       ctx.strokeStyle = i ? '#ff8a4a' : '#ffd36a';
       ctx.lineWidth = 8 * (1 - k) + 1.5;

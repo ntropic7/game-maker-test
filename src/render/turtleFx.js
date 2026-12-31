@@ -2,7 +2,7 @@
 //   바다에서 위로: 그늘 · 물살 → 지느러미 · 꼬리 → 등딱지(마을 · 성벽 · 장비) → 등대(renderer가 과수원의 것을 그대로 세운다) → 등실의 유리 · 거울 → 불빛
 // 머리는 언제나 내 배를 눈으로 좇는다. 배가 머리 바로 앞에 오면 옆으로 비켜서 주인공을 가리지 않는다.
 // 인터페이스(voyageFx.js가 부른다): reset · handle · update · drawUnder · headItem · drawHead · drawLamp · drawBeam · drawOver · addLights · warm
-import { VOYAGE, VOYAGE_BEAM } from '../core/voyageTable.js';
+import { SEA_SHELL, SEA_HOME, VOYAGE, VOYAGE_BEAM } from '../core/voyageTable.js';
 import { beamShape } from '../core/voyage.js';
 import { SHELL_X, SHELL_Y } from '../core/voyageHull.js';
 import { TAU, clamp, wrapAngle } from '../core/math.js';
@@ -14,7 +14,6 @@ import { vsTaegeuk } from './voyageShipArt.js';
 import { yardForget, yardFrame, yardPeek, yardWarm } from './voyageBake.js';
 import { TU_TONES, TU_TURNS, tuCannon, tuDress, tuDrum, tuFin, tuHead, tuNeck, tuShell, tuTail } from './turtleArt.js';
 
-const { home, shell } = VOYAGE;
 export const TX_LAMP = 116; // 등실의 높이(등대 밑동에서 위로)
 const TX_HEAD_Y = -152;
 const TX_BOX = Object.freeze({
@@ -46,11 +45,11 @@ export function txPaint(g, stage = 0, parts = {}, { yaw = 0.5, beat = 0.2, open 
     if (out > 0.5) tuNeck(g, side, up, stage);
     at(side, up, 1.22, 1.22, 0, () => tuHead(g, yaw, stage, { open }));
   }
-  const shell = c => { tuShell(c, stage, parts); tuDress(c, stage, parts); };
+  const SEA_SHELL = c => { tuShell(c, stage, parts); tuDress(c, stage, parts); };
   if (baked) {
-    const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, shell);
+    const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, SEA_SHELL);
     g.drawImage(canvas, box.x, box.y, box.w, box.h);
-  } else shell(g);
+  } else SEA_SHELL(g);
   if (parts.cannon) for (const q of [-1, 1]) at(q * 58, -44, q, 1, 0, () => tuCannon(g));
   if (parts.drum) at(-46, 34, 1, 1, 0, () => tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6')));
 }
@@ -151,12 +150,12 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
         water.ring(SHELL_X, SHELL_Y, 70, 300, 0.8, '#ffe39a', 13);
         water.ring(SHELL_X, SHELL_Y, 60, 210, 0.6, '#ffffff', 7, 0.1);
         for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; water.splash(SHELL_X + Math.cos(a) * 108, SHELL_Y + Math.sin(a) * 90, 1.2, i * 0.012); }
-        particles.burst(home.x, home.y - 60, 34, { kind: 'star', color: '#ffe08a', speed: 340, life: 0.9, size: 4 });
+        particles.burst(SEA_HOME.x, SEA_HOME.y - 60, 34, { kind: 'star', color: '#ffe08a', speed: 340, life: 0.9, size: 4 });
         return true;
       case 'voyPart':
         glad = clock;
         water.ring(SHELL_X, SHELL_Y, 40, 190, 0.6, '#ffe08a', 9);
-        particles.burst(home.x, home.y - 30, 26, { kind: 'spark', color: '#ffe08a', speed: 330, life: 0.55, size: 3 });
+        particles.burst(SEA_HOME.x, SEA_HOME.y - 30, 26, { kind: 'spark', color: '#ffe08a', speed: 330, life: 0.55, size: 3 });
         addFlash(camera, 0.14, '#fff2cc');
         return true;
       case 'voyKnock':
@@ -178,13 +177,13 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     const push = clamp(Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll, 0.3, 2);
     beat = (beat + dt * 0.29 * (0.6 + push * 0.4)) % 1000;
     // 머리: 내 배를 본다. 불을 뿜을 때는 불이 가는 쪽을 본다. 배가 바로 앞이면 옆으로 비킨다
-    const dx = player.x - (home.x + headX);
-    const dy = player.y - (home.y - 148);
+    const dx = player.x - (SEA_HOME.x + headX);
+    const dy = player.y - (SEA_HOME.y - 148);
     const want = voyage.flame > 0.2 ? wrapAngle(voyage.flameA + Math.PI / 2) : Math.atan2(dx, -dy);
     yaw += clamp(clamp(want, -2.4, 2.4) - yaw, -1, 1) * Math.min(1, dt * 3.4);
-    const front = player.y < home.y - 96 && player.y > home.y - 250 && Math.abs(player.x - home.x) < 78;
+    const front = player.y < SEA_HOME.y - 96 && player.y > SEA_HOME.y - 250 && Math.abs(player.x - SEA_HOME.x) < 78;
     const side = Math.sin(yaw);
-    const goX = front ? (player.x >= home.x ? -44 : 44) : side * 32 + (side >= 0 ? 8 : -8);
+    const goX = front ? (player.x >= SEA_HOME.x ? -44 : 44) : side * 32 + (side >= 0 ? 8 : -8);
     headX += (goX - headX) * Math.min(1, dt * 3);
     spinning = clamp((state.t - voyage.beam.spinAt) / VOYAGE_BEAM.spin, 0, 1);
     const key = stageKey(voyage.stage, voyage.parts);
@@ -207,7 +206,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
       const v = (Math.random() - 0.5) * 1.5 * (s.half + u * s.tan);
       const c = Math.cos(s.a);
       const n = Math.sin(s.a);
-      particles.spawn({ kind: 'glow', x: home.x + c * u - n * v, y: home.y + n * u + c * v, vx: c * 90, vy: n * 90 - 12, size: 2.4 + Math.random() * (s.hot ? 5 : 3), life: 0.5 + Math.random() * 0.4, color: s.hot ? '#ffb84a' : '#fff0c0' });
+      particles.spawn({ kind: 'glow', x: SEA_HOME.x + c * u - n * v, y: SEA_HOME.y + n * u + c * v, vx: c * 90, vy: n * 90 - 12, size: 2.4 + Math.random() * (s.hot ? 5 : 3), life: 0.5 + Math.random() * 0.4, color: s.hot ? '#ffb84a' : '#fff0c0' });
     }
   }
 
@@ -219,7 +218,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     // 그늘
     ctx.fillStyle = 'rgba(4,14,30,0.42)';
     ctx.beginPath();
-    ctx.ellipse(SHELL_X + 10, SHELL_Y + 15, shell.rx * 1.12, shell.ry * 1.1, 0, 0, TAU);
+    ctx.ellipse(SHELL_X + 10, SHELL_Y + 15, SEA_SHELL.rx * 1.12, SEA_SHELL.ry * 1.1, 0, 0, TAU);
     ctx.fill();
     // 뒤로 길게 끌리는 물길: 가운데와 양옆 두 갈래
     for (let i = 0; i < 9; i++) {
@@ -247,7 +246,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
       const w = (15 + 7 * penHash(i, 3)) * (1 + 0.16 * Math.sin(clock * 2.4 + i * 1.9)) * (n < 0 ? 1.15 : 0.9);
       const out = 1.05 + 0.03 * Math.sin(clock * 1.9 + i);
       ctx.globalAlpha = 0.86 - 0.24 * n;
-      ctx.drawImage(vqLace(i), SHELL_X + Math.cos(a) * shell.rx * out - w, SHELL_Y + 5 + n * shell.ry * out - w * 0.62, w * 2, w * 1.24);
+      ctx.drawImage(vqLace(i), SHELL_X + Math.cos(a) * SEA_SHELL.rx * out - w, SHELL_Y + 5 + n * SEA_SHELL.ry * out - w * 0.62, w * 2, w * 1.24);
     }
     ctx.globalAlpha = 1;
   }
@@ -261,21 +260,21 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     for (const q of [-1, 1]) {
       const a = 0.85 + 0.24 * Math.sin(beat * TAU + 1.2 + q * 0.5);
       ctx.save();
-      ctx.translate(home.x + q * 50, home.y + 48);
+      ctx.translate(SEA_HOME.x + q * 50, SEA_HOME.y + 48);
       ctx.scale(q, 0.86);
       ctx.rotate(a);
       put(back);
       ctx.restore();
     }
     ctx.save();
-    ctx.translate(home.x, home.y + 68);
+    ctx.translate(SEA_HOME.x, SEA_HOME.y + 68);
     ctx.rotate(Math.sin(beat * TAU * 1.5) * 0.24);
     put(frames.tail(stage));
     ctx.restore();
     for (const q of [-1, 1]) {
       const a = stroke(beat, q > 0 ? 0.04 : 0) + q * lean * 0.22;
-      const x = home.x + q * 66;
-      const y = home.y - 50;
+      const x = SEA_HOME.x + q * 66;
+      const y = SEA_HOME.y - 50;
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(q, 0.86);
@@ -296,14 +295,14 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   }
   function drawFolk(state) {
     const n = Math.min(TX_FOLK.length, shownStage ? 1 + Math.floor(state.stats.banked / 16) : Math.floor(state.stats.banked / 6));
-    const happy = clock - glad < 2.6 || Math.hypot(state.player.x - home.x, state.player.y - home.y) < 170;
+    const happy = clock - glad < 2.6 || Math.hypot(state.player.x - SEA_HOME.x, state.player.y - SEA_HOME.y) < 170;
     for (let i = 0; i < n; i++) {
       const [x, y] = TX_FOLK[i];
       if (state.voyage.parts.drum && i === 0) continue;
       if (state.voyage.parts.bombs && i === 1) continue;
       if (state.voyage.parts.rockets && (i === 4 || i === 5)) continue;
       const hop = happy ? Math.abs(Math.sin(clock * 6 + i * 1.3)) * 4 : 0;
-      sprites.draw(ctx, 'villager', home.x + x, home.y + y - hop, { time: clock * 1.2 + i * 0.4, moving: false, variant: i % 5, lit: true, air: true, flip: state.player.x < home.x + x, scale: 0.62, pose: happy ? 'cheer' : 'idle' });
+      sprites.draw(ctx, 'villager', SEA_HOME.x + x, SEA_HOME.y + y - hop, { time: clock * 1.2 + i * 0.4, moving: false, variant: i % 5, lit: true, air: true, flip: state.player.x < SEA_HOME.x + x, scale: 0.62, pose: happy ? 'cheer' : 'idle' });
     }
   }
   function drawBody(state) {
@@ -315,7 +314,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     ctx.scale(pop, pop);
     ctx.translate(-SHELL_X, -SHELL_Y);
     drawLimbs(state);
-    ctx.translate(home.x, home.y);
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
     put(frames.shell(shownStage, parts));
     if (parts.cannon) {
       const frame = frames.cannon();
@@ -363,13 +362,13 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
 
   // ── 머리 ── 등대 뒤(북쪽)에 서는 것이라 깊이 순서에 끼운다
   const head = { turtle: true };
-  const headItem = push => push(home.y - 97, head);
+  const headItem = push => push(SEA_HOME.y - 97, head);
   function drawHead(state) {
     const stage = shownStage;
     const bob = Math.sin(clock * 1.7) * 2.2;
     const q = clamp(Math.round(headX / 5), -9, 9);
     ctx.save();
-    ctx.translate(home.x + Math.sin(clock * 60) * shake * 2, home.y);
+    ctx.translate(SEA_HOME.x + Math.sin(clock * 60) * shake * 2, SEA_HOME.y);
     put(frames.neck(stage, q));
     const i = ((Math.round((yaw / TAU) * TU_TURNS) % TU_TURNS) + TU_TURNS) % TU_TURNS;
     ctx.translate(q * 5, TX_HEAD_Y + bob);
@@ -378,15 +377,15 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     ctx.restore();
   }
   // 거북 입(불을 뿜는 자리)
-  const mouth = out => { out.x = home.x + headX + Math.sin(yaw) * 30; out.y = home.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
+  const mouth = out => { out.x = SEA_HOME.x + headX + Math.sin(yaw) * 30; out.y = SEA_HOME.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
 
   // ── 등실에 다는 것(등대를 그린 다음) ──
   function drawLamp(state) {
     const { parts } = state.voyage;
     if (!parts.lens && !parts.mirror) return;
     const { a } = state.voyage.beam;
-    const x = home.x;
-    const y = home.y - TX_LAMP;
+    const x = SEA_HOME.x;
+    const y = SEA_HOME.y - TX_LAMP;
     if (parts.mirror) { // 뒷거울: 반대쪽에 세운 둥근 은거울
       const c = -Math.cos(a);
       const n = -Math.sin(a);
@@ -442,7 +441,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   // 물에 비친 띠(인물 아래): 물빛을 금빛으로 물들이고 빛 조각이 부서진다. 배와 적은 제 빛깔로 그 위에 선다
   function drawGlow(s, a, k) {
     ctx.save();
-    ctx.translate(home.x, home.y);
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
     ctx.rotate(a);
     ctx.fillStyle = beamFill(s.reach, s.hot, false);
     for (const [q, alpha] of [[1.05, 0.16], [0.95, 0.24], [0.62, 0.16]]) { ctx.globalAlpha = alpha * k; band(s, q); }
@@ -470,7 +469,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   }
   function drawRay(s, a, k, rich) {
     ctx.save();
-    ctx.translate(home.x, home.y);
+    ctx.translate(SEA_HOME.x, SEA_HOME.y);
     ctx.rotate(a);
     ctx.fillStyle = beamFill(s.reach, s.hot, false);
     for (const [q, alpha] of rich ? [[1.06, 0.1], [0.94, 0.13], [0.72, 0.13]] : [[0.9, 0.24]]) { ctx.globalAlpha = alpha * k; band(s, q); }
@@ -503,13 +502,13 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     const n = Math.sin(a);
     const far = s.reach * 0.92;
     const w = (s.half + far * s.tan) * 0.86;
-    const lx = home.x;
-    const ly = home.y - TX_LAMP;
-    const x0 = home.x + c * far - n * w;
-    const y0 = home.y + n * far + c * w;
-    const x1 = home.x + c * far + n * w;
-    const y1 = home.y + n * far - c * w;
-    const fill = ctx.createLinearGradient(lx, ly, home.x + c * far, home.y + n * far);
+    const lx = SEA_HOME.x;
+    const ly = SEA_HOME.y - TX_LAMP;
+    const x0 = SEA_HOME.x + c * far - n * w;
+    const y0 = SEA_HOME.y + n * far + c * w;
+    const x1 = SEA_HOME.x + c * far + n * w;
+    const y1 = SEA_HOME.y + n * far - c * w;
+    const fill = ctx.createLinearGradient(lx, ly, SEA_HOME.x + c * far, SEA_HOME.y + n * far);
     fill.addColorStop(0, s.hot ? 'rgba(255,186,80,0.62)' : 'rgba(255,222,150,0.56)');
     fill.addColorStop(0.3, s.hot ? 'rgba(255,170,64,0.26)' : 'rgba(255,206,120,0.2)');
     fill.addColorStop(1, 'rgba(255,190,90,0)');
@@ -542,8 +541,8 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
       drawShaft(back, s.a + Math.PI, k * 0.6);
     }
     // 등실의 눈부신 불
-    const x = home.x;
-    const y = home.y - TX_LAMP;
+    const x = SEA_HOME.x;
+    const y = SEA_HOME.y - TX_LAMP;
     const r = (34 + 5 * Math.sin(clock * 5)) * (s.hot ? 1.5 : 1);
     ctx.globalAlpha = 0.85 * k;
     ctx.drawImage(glowSprite(s.hot ? '#ffc24a' : '#ffeec0'), x - r, y - r, r * 2, r * 2);
@@ -564,9 +563,9 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     const k = s.on * s.dim * (0.5 + 0.5 * level);
     lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level), '#ffdca0', 0.12);
     if (k <= 0.02) return;
-    lighting.addBeam(home.x, home.y, s.a, s.from, s.reach, s.half, s.tan, k);
-    if (state.voyage.parts.mirror) lighting.addBeam(home.x, home.y, s.a + Math.PI, s.from, s.reach * 0.72, s.half, s.tan, k * 0.8);
-    if (spinning > 0 && spinning < 1) lighting.add(home.x, home.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
+    lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a, s.from, s.reach, s.half, s.tan, k);
+    if (state.voyage.parts.mirror) lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a + Math.PI, s.from, s.reach * 0.72, s.half, s.tan, k * 0.8);
+    if (spinning > 0 && spinning < 1) lighting.add(SEA_HOME.x, SEA_HOME.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
   }
 
   return { reset, handle, cheer, update, drawUnder, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
