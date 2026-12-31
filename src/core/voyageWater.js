@@ -15,6 +15,18 @@ import { stepInfo } from './difficulty.js';
 import { emit } from './run.js';
 import { clamp } from './math.js';
 
+// 무기 상자는 떠내려가 사라지지 않는다: 바다를 타고 와서 거북 곁(뒤쪽 옆)에 머문다
+function vwMoor(box, dt) {
+  const dx = SEA_HOME.x + (box.x < SEA_HOME.x ? -178 : 178) - box.x;
+  const dy = SEA_HOME.y + 72 - box.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 1) {
+    const step = Math.min(d, VOYAGE.scroll * dt) / d;
+    box.x += dx * step;
+    box.y += dy * step;
+  }
+  shellPush(box, 16);
+}
 
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
@@ -26,6 +38,7 @@ function vwFlow(state, dt) {
   voyage.trip += Math.hypot(dx, dy);
   for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
   for (const villager of state.lost) {
+    if (villager.seal) { vwMoor(villager, dt); continue; }
     if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
     villager.x += dx;
     villager.y += dy;
@@ -84,6 +97,7 @@ function vwWhirls(state, dt) {
     if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
+      if (villager.seal) continue;
       const go = vwSuck(pit, villager.x, villager.y, spec.person, dt);
       if (!go || vwAt.d < spec.eye * 0.8) continue;
       villager.x += go.x;

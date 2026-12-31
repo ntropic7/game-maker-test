@@ -18,8 +18,7 @@ import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
-import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeAt, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob, mobArtOf } from './mobArt.js';
-import { mbDrawJelly, mbDrawOcto } from './shoreMobArt.js';
+import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
 import { ENEMIES } from '../core/config.js';
 import { stepInfo } from '../core/difficulty.js';
@@ -223,10 +222,7 @@ const NB_SHEETS = {
   starbug: nbSheet(82, 72, 64, 2, mbDrawStarbug, MB_STEPS.starbug),
   spiderEgg: nbSheet(56, 54, 47, 2, mbDrawSpiderEgg, MB_STEPS.spiderEgg),
   // 갯마을 바다의 주꾸미와 해파리(voyageFoes.js: 종류는 밤거미 · 도깨비불이고 look이 이 이름이다)
-  octo: nbSheet(88, 62, 50, 1, mbDrawOcto, MB_STEPS.octo),
-  jelly: nbSheet(70, 70, 60, 1, mbDrawJelly, MB_STEPS.jelly),
 };
-const NB_JELLY_ALT = 5; // 해파리는 물에 떠 있다: 촉수 끝이 물에 잠긴다
 const NB_BIG_BOAR = nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar, NB_ELITE);
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
 const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96, hopper: 42, starbug: 52, bat: 52, spiderEgg: 44 };
@@ -305,15 +301,15 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function prewarm(state) {
     const deep = isDeep(state);
     const sea = Boolean(state && state.voyage); // 바다에는 땅의 몹도 단계의 몹도 없다
-    warmKinds(sea ? ['octo', 'jelly'] : ['spider', 'spiderling', 'wisp', 'boar']);
+    if (!sea) warmKinds(['spider', 'spiderling', 'wisp', 'boar']);
     if (state && !sea) prewarmStep(stepInfo(state).id);
     sprites.prewarm(() => {
       if (!sea) {
         nbWebSprite(0);
         nbWebSprite(1);
         nbGlobSprite();
+        for (const key of ['spider', 'spiderling', 'wisp', 'wispFuse', 'boar']) mbEyeSprite(MB_EYES[key], false, deep);
       }
-      for (const key of sea ? ['octo', 'jelly'] : ['spider', 'spiderling', 'wisp', 'wispFuse', 'boar']) mbEyeSprite(MB_EYES[key], false, deep);
       for (const color of ['#cfd8ff', '#8ad8c4', '#6ab8a8', '#ff5a3a', '#ff6a4a', '#fff4d0', '#ffe85a', '#e8ecff', '#b8a8ff', '#ff3a5a', '#d8c0a0', '#e8fff4', '#b48aff', '#e8e0ff', '#c8b8ff', '#ffc94a']) glowSprite(color);
       glowSprite('#9a7ac8', 128);
       glowSprite('#9a7ac8');
@@ -541,7 +537,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     switch (event.kind) {
       // v0.29: 터지는 모양과 몸 조각은 rosterFx.onKillPop이 몹 몸 색으로 그린다
       case 'spider':
-        p.burst(x, y - 14, n(5), { kind: 'dot', color: event.look === 'octo' ? '#3a1a5e' : '#e8ecff', speed: 130, life: 0.6, size: 1.7, drag: 1.6, additive: false });
+        p.burst(x, y - 14, n(5), { kind: 'dot', color: '#e8ecff', speed: 130, life: 0.6, size: 1.7, drag: 1.6, additive: false });
         if (!many) flash(x, y - 12, 60, 0.16, '#c8b8ff');
         break;
       case 'spiderling':
@@ -551,7 +547,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         const yy = y - NB_WISP_ALT;
         // 심지 중에 잡으면 불이 꺼지며 연기만 난다(터지지 않았다는 것이 보이게)
         if (v && v.phase === 'fuse') p.burst(x, yy, n(5), { kind: 'smoke', color: 'rgba(96,120,170,0.5)', speed: 60, life: 0.8, size: 8, endSize: 14, gravity: -40 });
-        if (!many) flash(x, yy, 70, 0.2, event.look === 'jelly' ? '#e09aff' : '#6ab8ff');
+        if (!many) flash(x, yy, 70, 0.2, '#6ab8ff');
         break;
       }
       case 'starbug':
@@ -639,7 +635,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         if (!v) { v = nbVis(); vis.set(e, v); }
         v.phase = e.phase;
         v.ring = e.ringR || NB_WISP_RING;
-        if (mobArtOf(e) !== 'jelly' && Math.random() < dt * 5 * rate && isOnScreen(camera, e.x, e.y, 30)) {
+        if (Math.random() < dt * 5 * rate && isOnScreen(camera, e.x, e.y, 30)) {
           particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * 10, y: e.y - NB_WISP_ALT - 10, vx: (Math.random() - 0.5) * 16, vy: -40 - Math.random() * 30, size: 1.8, life: 0.5, color: '#8ad8c4', drag: 1 });
         }
       }
@@ -880,11 +876,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       }
     }
     // 큰 멧돼지는 1.6배로 따로 구운 그림, 다른 우두머리(설계에 없지만 코어가 만들면)는 같은 그림을 늘린다
-    const art = mobArtOf(e);
-    const sheet = kind === 'boar' && e.elite ? NB_BIG_BOAR : NB_SHEETS[art];
+    const sheet = kind === 'boar' && e.elite ? NB_BIG_BOAR : NB_SHEETS[e.kind];
     const es = e.elite ? NB_ELITE : 1;
     const extra = sheet === NB_BIG_BOAR ? 1 : es;
-    const m = mobPose(e, art, pose, want, clock, frozen, es);
+    const m = mobPose(e, e.kind, pose, want, clock, frozen, es);
     const s = bodyScale(e);
     let sx = s * m.wide;
     let sy = s * m.tall * (1 - 0.24 * press);
@@ -934,16 +929,13 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function paintWispShadow(e, t) {
     const ph = e.phase;
     const pose = ph === 'fuse' ? 1 : 0;
-    const jelly = mobArtOf(e) === 'jelly';
-    const m = mobPose(e, jelly ? 'jelly' : 'wisp', pose, 1, clock, e.frozenUntil > t);
+    const m = mobPose(e, 'wisp', pose, 1, clock, e.frozenUntil > t);
     const k = ph === 'blinkAim' ? phaseK(e, NB_WISP_BLINK) : ph === 'fuse' ? phaseK(e, e.fuse || NB_WISP_FUSE) : 0;
-    if (!jelly) {
-      ctx.fillStyle = 'rgba(3,6,12,0.3)';
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y, 10, 3.4, 0, 0, TAU);
-      ctx.fill();
-    }
-    const r = note(e, 'wisp', pose, m.f, 1, bodyScale(e), k, jelly ? NB_JELLY_ALT : NB_WISP_ALT);
+    ctx.fillStyle = 'rgba(3,6,12,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y, 10, 3.4, 0, 0, TAU);
+    ctx.fill();
+    const r = note(e, 'wisp', pose, m.f, 1, bodyScale(e), k, NB_WISP_ALT);
     r.up = m.up;
     r.frame = m.frame;
     r.tilt = m.tilt;
@@ -1172,28 +1164,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     return true;
   }
 
-  // 해파리: 물 위에 떠서 천천히 오르내린다
-  function paintJelly(r) {
-    const e = r.e;
-    const s = r.s;
-    const sheet = NB_SHEETS.jelly;
-    const y = e.y - r.alt - r.up + Math.sin(clock * 2.2 + e.id) * 1.6;
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = 0.32;
-    ctx.drawImage(glowSprite('#b070ff', 128), e.x - 30 * s, y - 56 * s, 60 * s, 60 * s);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    blit(nbFrame(sheet, 0, r.frame, false), sheet, e.x, y, 1, s, s, 1, 1, r.tilt);
-    const white = hitWhite(e);
-    if (white > 0) blit(nbFrame(sheet, 0, r.frame, true), sheet, e.x, y, 1, s, s, white * 0.8, 1, r.tilt);
-    r.alt = e.y - y;
-  }
-
   function paintWisp(r, state) {
-    if (mobArtOf(r.e) === 'jelly') {
-      paintJelly(r);
-      return;
-    }
     const e = r.e;
     const ph = e.phase;
     const bob = Math.sin(clock * 2.6 + e.id) * 2.4;
@@ -1687,16 +1658,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     let ex = 0;
     let ey = 0;
     let s = r.s;
-    const art = mobArtOf(e);
-    switch (r.kind !== 'queen' && art !== e.kind ? 'look' : r.kind) {
-      case 'look': {
-        // 종류는 같고 그림만 다른 바다의 몹: 눈 자리는 그림이 안다
-        spec = MB_EYES[art];
-        const at = mbEyeAt(art, r.pose, r.f);
-        ex = at.x;
-        ey = at.y - r.alt / s;
-        break;
-      }
+    switch (r.kind) {
       case 'spider':
         spec = MB_EYES.spider;
         ey = mbSpiderHeadY(r.pose, r.f) + 0.2;

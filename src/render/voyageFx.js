@@ -425,7 +425,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     drawFrontShade();
     bosses.drawUnder(state); // 거북 밑에서 도는 다리 · 거북을 감는 긴 몸
     gear.drawUnder(state);
-    turtle.drawUnder(state, level);
+    turtle.drawUnder(state, sunrise ? 0 : level);
     gear.drawThorns();
     folk.drawRopes(state);
     if (!lost.on) {
@@ -447,6 +447,13 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  // 새벽: 볕 위에 거북을 한 번 더(등대 · 사람들 · 내 배는 renderer의 DAWN_CROWD가 이어서 그린다)
+  function drawDawn(state) {
+    turtle.drawDawn(state);
+    gear.drawThorns();
+    if (!lost.on) drawBoatShadow(state);
   }
 
   // ── 앞뒤로 서는 것(깊이 정렬) ──
@@ -716,7 +723,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
 
   return {
-    reset, warm, handle, update, dark, drawGhost, drawUnder, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
+    reset, warm, handle, update, dark, drawGhost, drawUnder, drawDawn, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
     bosses, geyser,
     drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
     drawEnemy: mobs.drawEnemy,

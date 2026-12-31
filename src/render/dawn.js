@@ -325,13 +325,14 @@ export function createDawnScene(roadAt) {
     ctx.drawImage(art.sky, 0, 0, w, band);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, w, level + 1); ctx.clip();
-    // 볕: 경계가 또렷한 갈래가 천천히 돈다
+    // 볕: 경계가 또렷한 갈래가 천천히 돈다. 바다 위로 뜨는 해에는 갈래를 두지 않고 둥글게 번지게 한다(고르게 퍼지는 갈래는 욱일기로 보인다)
     const beam = ctx.createRadialGradient(sunX, sunY, sunR, sunX, sunY, w * 0.62);
-    beam.addColorStop(0, `rgba(255,248,208,${0.62 * rise})`);
+    beam.addColorStop(0, `rgba(255,248,208,${(shore ? 0.7 : 0.62) * rise})`);
     beam.addColorStop(1, 'rgba(255,236,170,0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
-    for (let i = 0; i < 14; i++) {
+    if (shore) ctx.arc(sunX, sunY, w * 0.62, 0, TAU);
+    else for (let i = 0; i < 14; i++) {
       const a = (i / 14) * TAU + clock * 0.09;
       ctx.moveTo(sunX, sunY);
       ctx.arc(sunX, sunY, w * 0.62, a, a + 0.2);
@@ -522,11 +523,11 @@ export function createDawnScene(roadAt) {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
       if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 돛의 태극 둘레로 고르게 퍼지는 빛살은 욱일기로 보인다. 불꽃놀이가 그 자리를 맡는다
-      // 빛살: 해에서 땅으로 뻗는다
+      // 빛살: 해에서 땅으로 뻗는다(바다에는 없다)
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
       ctx.fillStyle = '#ffe8b0';
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < (shore ? 0 : 7); i++) {
         const a = Math.PI / 2 + (i - 3) * 0.26 + Math.sin(clock * 0.3 + i) * 0.04;
         const wa = 0.05 + (i % 3) * 0.02;
         ctx.beginPath();

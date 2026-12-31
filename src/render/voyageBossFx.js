@@ -1225,9 +1225,9 @@ export function createVoyageBossFx({ ctx, camera, particles, stage, water }) {
     const splat = easeOutCubic(clamp(past / 0.18, 0, 1));
     const w = camera.viewW;
     const h = camera.viewH;
-    const spots = VK_INK_SPOTS.map((a, i) => [camera.x + Math.cos(a) * w * (0.4 + 0.12 * vkHash(i + 20)), camera.y + Math.sin(a) * h * (0.31 + 0.12 * vkHash(i + 40)) + past * 4, w * (0.15 + 0.08 * vkHash(i + 60)) * splat]);
+    const spots = VK_INK_SPOTS.map((a, i) => [camera.x + Math.cos(a) * w * (0.4 + 0.12 * vkHash(i + 20)), camera.y + Math.sin(a) * h * (0.31 + 0.12 * vkHash(i + 40)) + past * 4, w * (0.118 + 0.07 * vkHash(i + 60)) * splat]);
     ctx.save();
-    ctx.globalAlpha = 0.95 * clamp(ink / 1.1, 0, 1);
+    ctx.globalAlpha = 0.9 * clamp(ink / 1.1, 0, 1);
     ctx.fillStyle = '#120c20';
     ctx.beginPath();
     spots.forEach(([x, y, r], i) => {

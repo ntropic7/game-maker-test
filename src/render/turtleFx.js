@@ -199,6 +199,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     }
     // 불빛을 타고 흐르는 불티
     const s = beamShape(state);
+    if (state.phase === 'dawn' || state.phase === 'ended') return; // 해가 떴다
     sparkLeft += dt * (s.hot ? 46 : 16) * s.on * s.dim;
     while (sparkLeft >= 1) {
       sparkLeft -= 1;
@@ -350,7 +351,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   function drawUnder(state, level = 1) {
     const s = beamShape(state);
     const k = beamK(s, level);
-    if (k > 0.02) {
+    if (k > 0.02 && level > 0) { // 0 = 해가 떴다: 등대는 불을 끈다
       drawGlow(s, s.a, k);
       if (state.voyage.parts.mirror) drawGlow({ ...s, reach: s.reach * 0.72 }, s.a + Math.PI, k * 0.7);
     }
@@ -375,6 +376,13 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     ctx.rotate(Math.sin(clock * 1.3) * 0.03);
     put(frames.head(stage, i, state.voyage.flame > 0.2 ? 1 : 0));
     ctx.restore();
+  }
+  // 새벽 볕은 판 전체를 덮는다: 거북을 그 위에 제 빛깔로 한 번 더 그린다
+  function drawDawn(state) {
+    drawBody(state);
+    drawSurf();
+    drawHead(state);
+    drawFolk(state);
   }
   // 거북 입(불을 뿜는 자리)
   const mouth = out => { out.x = SEA_HOME.x + headX + Math.sin(yaw) * 30; out.y = SEA_HOME.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
@@ -568,5 +576,5 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     if (spinning > 0 && spinning < 1) lighting.add(SEA_HOME.x, SEA_HOME.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
   }
 
-  return { reset, handle, cheer, update, drawUnder, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
+  return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
 }

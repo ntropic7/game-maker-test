@@ -1,4 +1,4 @@
-// 갯마을 바다의 몹 그림: 농게(해적선에 탄 선원) · 문어(주꾸미 떼) · 해파리. 날치는 fishArt.js, 해적선은 voyageFx.js가 그린다.
+// 갯마을 바다의 몹 그림: 돌게 · 주꾸미 · 해파리. 날치는 fishArt.js, 다른 바다의 적은 seaMobArt.js가 그린다.
 // mobArt.js의 몹과 같은 재료로 그린다(굵은 먹선 · 두 톤 명암 · 제 색 테). 원점은 발밑 가운데이고 오른쪽을 본다. f는 0~8, 자세는 하나뿐이다.
 import { TAU } from '../core/math.js';
 import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penFill, penShadow, penSpike } from './pen.js';

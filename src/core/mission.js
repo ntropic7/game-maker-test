@@ -22,7 +22,7 @@ export function missionSnapshot(state) {
 export function noteRescue(state, before) {
   const goal = missionGoal(state);
   const now = state.stats.banked;
-  if (before < goal && now >= goal) {
+  if (!state.voyage && before < goal && now >= goal) { // 갯마을에는 구출 목표가 없다: 바다를 다 건너야 새벽이 온다
     state.stats.missionAt = Math.round(state.t * 10) / 10;
     emit(state, 'missionDone', { x: state.lighthouse.x, y: state.lighthouse.y, goal, rescued: now });
   }

@@ -1,8 +1,8 @@
 // v0.38 배 몰기(갯마을). player.updatePlayer가 부른다. 그래서 이 파일은 player.js를 읽지 않는다.
 // 배는 엄지가 미는 쪽으로, 미는 만큼만 간다. 바람 · 물살 · 부딪침 · 자동으로 내닫는 것은 하나도 없다
-// (오너 테스트 #14 "배가 제멋대로 움직여 … 알아서 박으러가서 조정이 안되는데?"). 거북과 바위에는 막혀 미끄러질 뿐이다.
+// (오너 테스트 #14 "배가 제멋대로 움직여 … 알아서 박으러가서 조정이 안되는데?"). 거북과 바위에는 막혀 미끄러질 뿐이고, 떠내려오던 바위가 배에 닿으면 바위가 비켜 간다.
 // 좌표는 거북과 함께 가므로(voyageTable.js VOYAGE) 엄지를 떼면 배는 화면의 그 자리에 선다.
-import { VOYAGE } from './voyageTable.js';
+import { VOYAGE, VOYAGE_BOSS } from './voyageTable.js';
 import { gearMult } from './items.js';
 import { shellPush } from './voyageHull.js';
 import { clamp, damp, wrapAngle } from './math.js';
@@ -45,7 +45,8 @@ export function voyageMove(state, dt, input) {
   const fromY = player.y;
   player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
   player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
-  // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다
+  // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다.
+  // 배가 물러나는 것은 엄지로 다가간 만큼뿐이다. 바위가 떠내려와 닿은 몫은 바위가 옆으로 비킨다(서 있는 배는 밀리지 않는다)
   for (const rock of voyage.rocks) {
     if (rock.soft || rock.gone) continue;
     const dx = player.x - rock.x;
@@ -53,9 +54,14 @@ export function voyageMove(state, dt, input) {
     const near = rock.r + boat.r * 0.8;
     const d = Math.hypot(dx, dy);
     if (d >= near) continue;
-    const k = d > 1e-6 ? near / d : 0;
-    player.x = k ? rock.x + dx * k : rock.x + near;
-    player.y = k ? rock.y + dy * k : rock.y;
+    const nx = d > 1e-6 ? dx / d : 1;
+    const ny = d > 1e-6 ? dy / d : 0;
+    const back = Math.min(near - d, Math.max(0, (fromX - player.x) * nx + (fromY - player.y) * ny));
+    const rest = near - d - back;
+    player.x += nx * back;
+    player.y += ny * back;
+    rock.x -= nx * rest + (rock.x < player.x ? 1 : -1) * rest * 0.8;
+    rock.y -= ny * rest;
   }
   shellPush(player, boat.r);
   if (dt > 0) { // 막혔으면 막힌 만큼 느려진다(뱃머리와 물살 그림이 실제로 간 쪽을 본다)
@@ -73,7 +79,7 @@ export function voyageMove(state, dt, input) {
 
   // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
   const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? cam.boss : 0);
+  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0);
   voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
   voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
 

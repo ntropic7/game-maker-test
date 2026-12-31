@@ -1639,7 +1639,7 @@ export function createRenderer(canvas) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이·왕밤송이)과 우두머리(1.6배)는 bestiaryFx가 눈까지 그린다
       const art = SP_MOB_ART[enemy.kind];
-      if (!art || enemy.elite || enemy.look) continue; // look = 바다의 날치: 눈까지 몸 그림에 있다
+      if (!art || enemy.elite || enemy.look || enemy.voy) continue; // 바다의 적은 눈까지 몸 그림에 있다
       const pose = enemyPose(enemy);
       // 몸과 같은 몸짓(같은 프레임이면 셈한 값을 돌려받는다): 기울거나 밀린 만큼 눈도 따라간다
       const m = mobPose(enemy, enemy.kind, pose, enemyDir(enemy), clock, enemy.frozenUntil > state.t);
@@ -2681,6 +2681,7 @@ export function createRenderer(canvas) {
       // 발이 그 아래에 있는 것뿐이다: 화면 위쪽에 남아 있던 사람이 하늘에 떠 보이지 않게
       const line = camera.y - camera.offsetY + (skyline - cssHeight / 2) / camera.zoom;
       applyCameraTransform(ctx, camera, pixelRatio);
+      if (voyaging) scene.fx.drawDawn(state); // 등대를 업은 거북도
       for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type) && drawPool[i].y > line) drawItem(drawPool[i], state, true);
     }, calmDawn);
     if (night && fallenAt >= 0) drawFallenOverlay(state);
