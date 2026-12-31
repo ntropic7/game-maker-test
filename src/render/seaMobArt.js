@@ -1,7 +1,7 @@
 // v0.38 갯마을 바다의 적과 함지박 그림(굽는 것만. 판에 놓는 일은 seaMobFx.js). 재료는 pen.js: 굵은 먹선 · 두 톤 명암 · 제 색 테.
 //   위에서 본 것(가는 쪽으로 몸을 돌린다, 주둥이가 위): 상어 · 바다뱀 · 불가사리   앞에서 본 것(오른쪽을 본다): 소라게 · 초롱아귀 · 복어
 //   돌게 · 문어 · 해파리는 shoreMobArt.js, 날치 떼는 fishArt.js의 그림을 쓴다. f = 0~8(한 번 도는 몸짓)
-import { TAU, clamp } from '../core/math.js';
+import { TAU } from '../core/math.js';
 import { PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
 
 const SM_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
@@ -347,4 +347,37 @@ export function smTubLamp(g) {
   penFigure(g, () => penBlob(g, '#ffd97a', 7, -16.4, 3.6, 4.4, 0, { light: '#fffbe0', shade: '#e08a3a' }), 1.2);
   penOnly(() => penDot(g, '#ffffff', 6.2, -17.4, 1));
 }
-export const smClamp = clamp;
+
+// ───────────── 뒤집힌 배 ───────────── 바닥을 드러내고 떠 있는 나무배. 둘레에 사람들이 함지박을 대고 매달린다
+export function smHull(g) {
+  const P = Object.freeze({ body: '#7d5038', shade: '#46281f', light: '#b98356', keel: '#5a3426' });
+  const hull = p => { p.moveTo(-58, -4); p.quadraticCurveTo(-56, -22, -34, -28); p.quadraticCurveTo(4, -36, 38, -25); p.quadraticCurveTo(57, -17, 64, -1); p.quadraticCurveTo(52, 13, 28, 18); p.quadraticCurveTo(-6, 24, -40, 17); p.quadraticCurveTo(-57, 11, -58, -4); p.closePath(); };
+  penFigure(g, () => {
+    penPart(g, P.body, hull, {
+      shade: P.shade, light: P.light, sx: 3, sy: 9, lx: 2, ly: 3, line: 1.2,
+      inside: c => {
+        c.lineCap = 'round';
+        // 널의 이음: 바닥을 따라 휘어 뱃머리로 모인다
+        for (const [k, w] of [[-0.62, 1.4], [-0.3, 1.5], [0.32, 1.7], [0.66, 1.7]]) {
+          c.strokeStyle = 'rgba(48,22,16,0.62)';
+          c.lineWidth = w;
+          c.beginPath(); c.moveTo(-58, -4 + k * 18); c.quadraticCurveTo(0, -5 + k * 34, 62, -2 + k * 3); c.stroke();
+        }
+        c.strokeStyle = 'rgba(48,22,16,0.5)';
+        c.lineWidth = 1.2;
+        for (const [x, y] of [[-30, -20], [8, -23], [34, -12], [-12, -9], [20, 3], [-38, 4], [-4, 12]]) { c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 1.4, y + 4); c.stroke(); }
+        // 이끼와 물때
+        c.fillStyle = 'rgba(70,130,98,0.55)';
+        for (const [x, y, rx, ry] of [[-42, 9, 14, 6], [-10, 17, 17, 5], [34, 12, 15, 5], [46, -14, 9, 4]]) { c.beginPath(); c.ellipse(x, y, rx, ry, 0.1, 0, TAU); c.fill(); }
+      },
+    });
+    // 용골: 등뼈처럼 솟은 줄
+    penLimb(g, P.keel, 5, p => { p.moveTo(-55, -7); p.quadraticCurveTo(2, -13, 61, -3); }, { inner: 1, light: P.light });
+    // 뚫린 구멍
+    penFill(g, '#1d0f14', p => { p.moveTo(-28, -22); p.lineTo(-19, -26); p.lineTo(-13, -20); p.lineTo(-4, -22); p.lineTo(-7, -14); p.lineTo(-17, -11); p.lineTo(-22, -15); p.lineTo(-31, -14); p.closePath(); });
+    // 부러진 키
+    penPart(g, P.body, p => { p.moveTo(-54, -9); p.lineTo(-68, -15); p.lineTo(-70, -2); p.lineTo(-56, 1); p.closePath(); }, { shade: P.shade, light: P.light });
+  }, 2.6, 1.2, '#9a7a5a');
+  // 따개비
+  for (const [x, y, r] of [[14, 11, 2.6], [20, 13.4, 2], [9, 14.4, 1.8], [-46, -9, 2.2], [40, -19, 1.9]]) { penBlob(g, '#d9d2c2', x, y, r, r * 0.86, 0, { line: 0.7, shade: '#8f877c' }); penDot(g, '#4a3a3a', x, y - 0.3, r * 0.34); }
+}

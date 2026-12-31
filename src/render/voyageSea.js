@@ -1,4 +1,4 @@
-// v0.35 항해하는 바다의 물과 바위. 배가 나아가는 느낌은 물이 만든다: 큰 너울 · 물결 · 반짝임을 세 장의 이음 무늬로 구워 두고
+// v0.35 바다의 물과 바위. 거북이 나아가는 느낌은 물이 만든다: 큰 너울 · 물결 · 반짝임을 세 장의 이음 무늬로 구워 두고
 // 저마다 다른 빠르기로 흘린다(가까운 물결이 더 빨리 지나간다). 구간마다 물빛이 다르고, 넘어갈 때는 1.6초 동안 섞인다.
 // 무늬는 가장자리가 이어진다. 매 프레임 하는 일은 그림 몇 장을 붙이는 것뿐이다.
 import { TAU, clamp } from '../core/math.js';
@@ -7,14 +7,14 @@ export const SEA_TILE = 480; // 무늬 한 장이 덮는 바다의 크기
 const SEA_PX = 1.35;
 // 물빛: deep 깊은 골 · mid 바탕 · lite 너울의 등 · crest 물결 · foam 거품 · glint 달빛
 export const SEA_TONES = Object.freeze({
-  fleet: Object.freeze({ deep: '#154468', mid: '#1d5f88', lite: '#2f83a8', crest: '#8fd0de', foam: '#effbfc', glint: '#fff0c4' }),
+  shoal: Object.freeze({ deep: '#154468', mid: '#1d5f88', lite: '#2f83a8', crest: '#8fd0de', foam: '#effbfc', glint: '#fff0c4' }),
   reef: Object.freeze({ deep: '#125c68', mid: '#1c8486', lite: '#44b0a2', crest: '#aeeed8', foam: '#f6fff9', glint: '#fff6cc' }),
   graves: Object.freeze({ deep: '#27483f', mid: '#386356', lite: '#558670', crest: '#b1d6b2', foam: '#eaf6e2', glint: '#e6f2c0' }),
   fog: Object.freeze({ deep: '#3b5268', mid: '#516d86', lite: '#7391a8', crest: '#c2d6e0', foam: '#f3f8fa', glint: '#ffffff' }),
   glow: Object.freeze({ deep: '#132658', mid: '#1c387f', lite: '#2d53ac', crest: '#62e6f4', foam: '#d2fcff', glint: '#8ffcff' }),
   whirl: Object.freeze({ deep: '#0f3f5e', mid: '#165878', lite: '#257c95', crest: '#80d8d6', foam: '#ecfdf8', glint: '#dffcf0' }),
   storm: Object.freeze({ deep: '#24344c', mid: '#344a66', lite: '#4d6782', crest: '#a5bacc', foam: '#f2f6f9', glint: '#dfe9f2' }),
-  armada: Object.freeze({ deep: '#3a2856', mid: '#54346c', lite: '#814a7c', crest: '#ffb08a', foam: '#fff0e2', glint: '#ffd08a' }),
+  abyss: Object.freeze({ deep: '#0b1632', mid: '#132348', lite: '#23406e', crest: '#7f9fd0', foam: '#e2ebfa', glint: '#a9c2ff' }),
   dawn: Object.freeze({ deep: '#2f7fb4', mid: '#4aa4cf', lite: '#84cfe4', crest: '#dff6f4', foam: '#ffffff', glint: '#fff2c4' }),
 });
 
@@ -190,15 +190,15 @@ export function createSea() {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
-  // flow = 창이 멈춘 동안 물이 흘러온 거리. heave = 물결의 세기(폭풍 1.6)
-  function draw(ctx, camera, { tone, from = null, mix = 1, flow = 0, clock = 0, heave = 1 }) {
+  // side · flow = 물이 옆으로 · 아래로 흘러온 거리. heave = 물결의 세기(폭풍 1.6)
+  function draw(ctx, camera, { tone, from = null, mix = 1, side = 0, flow = 0, clock = 0, heave = 1 }) {
     const pass = (name, a) => {
-      lay(ctx, camera, seaTile(name, 'swell'), SEA_TILE, Math.sin(clock * 0.23) * 10, flow, a);
-      lay(ctx, camera, seaTile(name, 'wide'), SEA_TILE * 1.3, Math.sin(clock * 0.5) * 16 * heave, flow + clock * 9 * heave, a * Math.min(1, 0.6 * heave));
-      lay(ctx, camera, seaTile(name, 'fine'), SEA_TILE, 90 + Math.sin(clock * 0.8 + 2) * 9, flow + clock * 17 * heave + Math.sin(clock * 1.3) * 3, a * 0.85);
+      lay(ctx, camera, seaTile(name, 'swell'), SEA_TILE, side + Math.sin(clock * 0.23) * 10, flow, a);
+      lay(ctx, camera, seaTile(name, 'wide'), SEA_TILE * 1.3, side + Math.sin(clock * 0.5) * 16 * heave, flow + clock * 9 * heave, a * Math.min(1, 0.6 * heave));
+      lay(ctx, camera, seaTile(name, 'fine'), SEA_TILE, side + 90 + Math.sin(clock * 0.8 + 2) * 9, flow + clock * 17 * heave + Math.sin(clock * 1.3) * 3, a * 0.85);
       const twinkle = 0.45 + 0.3 * Math.sin(clock * 2.1);
-      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 0.9, Math.sin(clock * 0.7) * 6, flow + clock * 6, a * twinkle, 'screen');
-      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 1.15, 130 - Math.sin(clock * 0.6) * 8, 210 + flow + clock * 12, a * (0.9 - twinkle), 'screen');
+      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 0.9, side + Math.sin(clock * 0.7) * 6, flow + clock * 6, a * twinkle, 'screen');
+      lay(ctx, camera, seaTile(name, 'glint'), SEA_TILE * 1.15, side + 130 - Math.sin(clock * 0.6) * 8, 210 + flow + clock * 12, a * (0.9 - twinkle), 'screen');
     };
     if (from && mix < 1) pass(from, 1);
     pass(tone, from ? clamp(mix, 0, 1) : 1);
@@ -236,13 +236,13 @@ function seaFootAt(foot, a, k) {
   return [(x0 + (x1 - x0) * e) * k, (y0 + (y1 - y0) * e) * k + 2];
 }
 // 봉우리의 짜임 다섯: 뾰족한 바위산 · 낮은 너럭바위 · 솔이 선 섬 · 두 뿔 · 부러진 돛대가 박힌 바위. 줄지어 놓아도 같은 나무처럼 보이지 않게
-const seaPeaks = (kind, fort) => (fort ? [{ x: 0, y: 0, w: 47, h: 26, flat: 0.82 }] : [
+const seaPeaks = kind => [
   [{ x: -9, y: -13, w: 27, h: 60, flat: 0.16 }, { x: 19, y: -5, w: 23, h: 37, flat: 0.22 }, { x: -22, y: 1, w: 24, h: 26, flat: 0.3 }, { x: 6, y: 11, w: 30, h: 19, flat: 0.42 }],
   [{ x: 15, y: -9, w: 29, h: 26, flat: 0.46 }, { x: -19, y: -3, w: 27, h: 19, flat: 0.52 }, { x: 3, y: 11, w: 31, h: 13, flat: 0.6 }],
   [{ x: 2, y: -2, w: 43, h: 27, flat: 0.74, green: true }, { x: -24, y: 11, w: 19, h: 12, flat: 0.5 }, { x: 22, y: 13, w: 17, h: 9, flat: 0.55 }],
   [{ x: -19, y: -7, w: 23, h: 52, flat: 0.12 }, { x: 19, y: -3, w: 24, h: 40, flat: 0.15 }, { x: 0, y: 10, w: 31, h: 16, flat: 0.45 }],
   [{ x: -14, y: -8, w: 28, h: 22, flat: 0.42 }, { x: 20, y: 0, w: 22, h: 30, flat: 0.26 }, { x: -2, y: 12, w: 28, h: 12, flat: 0.55 }],
-][kind]);
+][kind];
 // 솔 한 그루: 둥글게 뭉친 잎 세 덩이와 휜 줄기
 function seaPine(g, x, y, s) {
   g.save();
@@ -278,16 +278,16 @@ function seaStuckMast(g, x, y) {
   g.restore();
 }
 // layer: 'foot' 물속 밑동과 둘레의 거품(모든 바위의 밑동을 먼저 깔아 한 섬으로 이어진다) · 'top' 봉우리와 앞쪽 거품
-export function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
+export function seaRock(seed, tone = 'shoal', layer = 'top') {
   const kind = seed % 5;
-  const key = `${kind}|${tone}|${fort ? 1 : 0}|${layer}`;
+  const key = `${kind}|${tone}|${layer}`;
   let canvas = seaRocks.get(key);
   if (canvas) return canvas;
   const made = seaCanvas(160, 2);
   canvas = made.canvas;
   const { g } = made;
   g.translate(80, 100);
-  const C = SEA_TONES[tone] || SEA_TONES.fleet;
+  const C = SEA_TONES[tone] || SEA_TONES.shoal;
   const n = 11;
   const foot = [];
   foot.turn = kind * 0.7;
@@ -314,7 +314,7 @@ export function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
   }
   g.lineJoin = 'round';
   // 봉우리들: 뒤에서 앞으로 겹쳐 쌓는다. 저마다 왼쪽은 달빛, 오른쪽은 그늘
-  const peaks = seaPeaks(kind, fort);
+  const peaks = seaPeaks(kind);
   const line = '#140f20';
   peaks.forEach((p, m) => {
     const q = 9;
@@ -325,7 +325,7 @@ export function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
       const r = p.w * (0.86 + seaRand(i + m * 13, kind + 3) * 0.24);
       base.push([p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.62]);
       const t = p.flat * (0.8 + seaRand(i + m * 7, kind + 5) * 0.4);
-      top.push([p.x + Math.cos(a) * r * t + (fort ? 0 : (seaRand(m, kind + 40) - 0.5) * 9), p.y + Math.sin(a) * r * 0.62 * t - p.h * (0.93 + seaRand(i + m, kind + 8) * 0.12)]);
+      top.push([p.x + Math.cos(a) * r * t + (seaRand(m, kind + 40) - 0.5) * 9, p.y + Math.sin(a) * r * 0.62 * t - p.h * (0.93 + seaRand(i + m, kind + 8) * 0.12)]);
     }
     // 테두리는 몸보다 한 겹 넓게 먼저
     g.strokeStyle = line;
@@ -368,15 +368,15 @@ export function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
     g.strokeStyle = 'rgba(20,14,32,0.45)';
     g.lineWidth = 1.2;
     g.stroke();
-    if (fort || p.green) {
+    if (p.green) {
       g.save();
       g.clip();
       for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#8fa873' : '#7a9364'; g.beginPath(); g.ellipse(p.x - 40 + seaRand(i, 21) * 80, p.y - p.h - 16 + seaRand(i, 22) * 34, 7 + seaRand(i, 23) * 7, 4, 0, 0, TAU); g.fill(); }
       g.restore();
     }
   });
-  if (!fort && kind === 2) { seaPine(g, -13, -30, 0.86); seaPine(g, 17, -29, 1.06); seaPine(g, 2, -21, 0.72); }
-  if (!fort && kind === 4) seaStuckMast(g, -12, -20);
+  if (kind === 2) { seaPine(g, -13, -30, 0.86); seaPine(g, 17, -29, 1.06); seaPine(g, 2, -21, 0.72); }
+  if (kind === 4) seaStuckMast(g, -12, -20);
   // 젖은 밑단과 앞쪽 거품: 물이 바위를 핥는다
   g.save();
   g.globalCompositeOperation = 'source-atop';
@@ -400,14 +400,14 @@ export function seaRock(seed, tone = 'fleet', fort = false, layer = 'top') {
   return canvas;
 }
 // 바위 한 덩이를 (x, y)에. r = 몸 반지름(그림은 반지름 50짜리). 밑동(drawSeaRockFoot)을 모두 깐 다음 봉우리를 그린다
-export function drawSeaRockFoot(ctx, x, y, r, seed, tone, clock, fort = false) {
+export function drawSeaRockFoot(ctx, x, y, r, seed, tone, clock) {
   const k = r / 50;
   const breath = 1 + Math.sin(clock * 1.6 + seed) * 0.022;
-  ctx.drawImage(seaRock(seed, tone, fort, 'foot'), x - 80 * k * breath, y - 100 * k, 160 * k * breath, 160 * k);
+  ctx.drawImage(seaRock(seed, tone, 'foot'), x - 80 * k * breath, y - 100 * k, 160 * k * breath, 160 * k);
 }
-export function drawSeaRock(ctx, x, y, r, seed, tone, fort = false) {
+export function drawSeaRock(ctx, x, y, r, seed, tone) {
   const k = r / 50;
-  ctx.drawImage(seaRock(seed, tone, fort, 'top'), x - 80 * k, y - 100 * k, 160 * k, 160 * k);
+  ctx.drawImage(seaRock(seed, tone, 'top'), x - 80 * k, y - 100 * k, 160 * k, 160 * k);
 }
 
 // ── 소용돌이 ── 두 겹의 나선을 서로 다른 빠르기로 돌린다

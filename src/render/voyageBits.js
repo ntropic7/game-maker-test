@@ -1,4 +1,4 @@
-// v0.35 바다의 작은 그림들: 거품 · 포구의 불꽃 · 포탄 · 물기둥 · 널조각 · 떠다니는 것 · 안개 · 비 · 갈림길 팻말.
+// v0.35 바다의 작은 그림들: 거품 · 포탄 · 먹물 · 물기둥 · 널조각 · 떠다니는 것 · 안개 · 비 · 갈림길 팻말.
 // 모두 처음 쓸 때 한 번 굽고 판에서는 붙이기만 한다. 색의 약속: 내 것은 검은 쇠와 주황 불꽃, 적의 것은 붉게 달군 쇠.
 import { TAU, clamp } from '../core/math.js';
 import { PEN_INK } from './pen.js';
@@ -210,37 +210,8 @@ export function vqRipple(f) {
   });
 }
 
-// ── 포 ── 포구의 불꽃(3장): 오른쪽으로 내뿜는다. 포구가 (-32, 0), 그림은 112 × 60
-export function vqMuzzle(f, foe = false) {
-  const i = clamp(f, 0, 2);
-  return vqBake(`muzzle${i}${foe ? 1 : 0}`, 112, 60, 2, g => {
-    const [out, mid, hot] = foe ? ['#c8201c', '#ff6a3a', '#ffe0b8'] : ['#ff8a1e', '#ffd04a', '#fffbe6'];
-    g.translate(-32, 0);
-    const l = [46, 72, 62][i];
-    const w = [15, 19, 11][i];
-    const flame = (len, wide, color, a) => {
-      g.globalAlpha = a;
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(-2, -wide * 0.26);
-      g.quadraticCurveTo(len * 0.25, -wide * 1.05, len * 0.52, -wide * 0.62);
-      g.lineTo(len * 0.6, -wide * 1.05);
-      g.lineTo(len * 0.7, -wide * 0.36);
-      g.lineTo(len, 0);
-      g.lineTo(len * 0.7, wide * 0.4);
-      g.lineTo(len * 0.56, wide * 1.0);
-      g.lineTo(len * 0.5, wide * 0.6);
-      g.quadraticCurveTo(len * 0.24, wide * 1.05, -2, wide * 0.26);
-      g.closePath();
-      g.fill();
-    };
-    flame(l, w, out, [0.95, 0.9, 0.6][i]);
-    flame(l * 0.8, w * 0.68, mid, [1, 0.95, 0.6][i]);
-    flame(l * 0.55, w * 0.4, hot, [1, 1, 0.4][i]);
-    if (i === 0) vqDisc(g, 4, 0, 20, [[0, '#ffffff'], [0.4, 'rgba(255,244,210,0.8)'], [1, 'rgba(255,210,120,0)']]);
-  });
-}
-// 내 포탄: 검은 쇠공. big = 천자총통
+// ── 날아가는 것 ──
+// 거북의 포탄과 폭탄: 검은 쇠공
 export function vqMyBall() {
   return vqBake('ball', 28, 28, 3, g => {
     vqDisc(g, 0, 0, 13, [[0, 'rgba(255,170,60,0.75)'], [0.7, 'rgba(255,140,40,0.35)'], [1, 'rgba(255,120,30,0)']]);
@@ -263,6 +234,39 @@ export function vqHotBall() {
     g.fillStyle = '#ff2f34';
     g.beginPath(); g.arc(0, 0, 8.6, 0, TAU); g.fill();
     vqDisc(g, -0.6, -0.8, 6.6, [[0, '#fffbe8'], [0.45, '#ffd98a'], [1, '#ff6a3c']]);
+  });
+}
+// 문어의 먹물 덩이(오른쪽으로 날아간다). hot = 나를 겨눈 것: 다른 적의 탄처럼 붉은 테를 두른다
+export function vqInk(hot = false) {
+  return vqBake(`ink${hot ? 1 : 0}`, 78, 48, 2.4, g => {
+    g.translate(13, 0);
+    if (hot) vqDisc(g, 0, 0, 24, [[0, 'rgba(255,50,60,0.85)'], [0.6, 'rgba(255,40,60,0.36)'], [1, 'rgba(255,30,60,0)']]);
+    else vqDisc(g, 0, 0, 22, [[0, 'rgba(190,130,255,0.7)'], [0.6, 'rgba(160,100,240,0.28)'], [1, 'rgba(150,90,240,0)']]);
+    const blob = grow => {
+      g.beginPath();
+      g.moveTo(-41, 1);
+      g.quadraticCurveTo(-24, -5 - grow, -9, -10.4 - grow);
+      g.quadraticCurveTo(8 + grow, -14 - grow, 11.6 + grow, 0);
+      g.quadraticCurveTo(8 + grow, 14 + grow, -9, 10.4 + grow);
+      g.quadraticCurveTo(-18, 6 + grow, -30, 6 + grow * 0.6);
+      g.quadraticCurveTo(-22, 2.6, -41, 1);
+      g.closePath();
+      g.fill();
+    };
+    g.fillStyle = hot ? '#ff3a48' : '#c9a2ff';
+    blob(2.8);
+    g.fillStyle = '#160b28';
+    blob(0.4);
+    g.fillStyle = '#4b2a78';
+    g.beginPath(); g.ellipse(-1, 3.6, 8.6, 4.4, 0.1, 0, TAU); g.fill();
+    g.fillStyle = '#160b28';
+    g.beginPath(); g.ellipse(-1.6, 1.4, 8.8, 4.6, 0.1, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.beginPath(); g.ellipse(2.4, -5.2, 3.6, 1.9, -0.4, 0, TAU); g.fill();
+    g.fillStyle = hot ? '#ff3a48' : '#c9a2ff';
+    for (const [x, y, r] of [[-30, -7, 2.4], [-24, 9, 1.8]]) { g.beginPath(); g.arc(x, y, r + 1.2, 0, TAU); g.fill(); }
+    g.fillStyle = '#160b28';
+    for (const [x, y, r] of [[-30, -7, 2.4], [-24, 9, 1.8]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
   });
 }
 // 물마루 한 토막(무쇠집게 · 이무기 · 폭풍 바다의 물결 벽): 가로로 이어 붙이면 한 줄의 파도가 된다. 한 토막은 46, 그림은 92 × 84
@@ -344,11 +348,11 @@ export function vqSpit() {
   });
 }
 
-// ── 부서진 조각 ── 0~3 널빤지 · 4 돛 조각 · 5 통 뚜껑. ghost = 유령선의 빛깔
+// ── 부서진 조각 ── 0~3 널빤지 · 4 돛 조각 · 5 통 뚜껑
 export const VQ_SCRAPS = 6;
-export function vqScrap(kind, ghost = false) {
-  return vqBake(`scrap${kind}${ghost ? 1 : 0}`, 44, 22, 2.4, g => {
-    const [wood, lit, dark, cloth] = ghost ? ['#3f8f92', '#8fe0d0', '#24444e', '#a9e8dc'] : ['#7d4632', '#b8734a', '#3f2024', '#463349'];
+export function vqScrap(kind) {
+  return vqBake(`scrap${kind}`, 44, 22, 2.4, g => {
+    const [wood, lit, dark, cloth] = ['#7d4632', '#b8734a', '#3f2024', '#d8c6a4'];
     g.strokeStyle = PEN_INK;
     if (kind < 4) {
       const l = [17, 12, 8, 15][kind];
@@ -385,7 +389,7 @@ export function vqScrap(kind, ghost = false) {
       g.stroke();
       g.fillStyle = cloth;
       g.fill();
-      g.strokeStyle = ghost ? '#ffffff' : '#d04a3c';
+      g.strokeStyle = '#9a7a56';
       g.lineWidth = 1.6;
       g.beginPath(); g.moveTo(-12, -3); g.quadraticCurveTo(0, -5, 10, -2); g.stroke();
     } else {
@@ -406,14 +410,14 @@ export function vqScrap(kind, ghost = false) {
 
 // ── 떠다니는 것 ── 바다마다 다르다(판정 없음). 물에 잠긴 것은 옅게
 export const VQ_FLOTSAM = Object.freeze({
-  fleet: ['foam', 'kelp', 'barrel', 'kelp', 'foam', 'planks'],
+  shoal: ['foam', 'kelp', 'barrel', 'kelp', 'foam', 'planks'],
   reef: ['shoal', 'coral', 'shoal', 'kelp', 'coral'],
   graves: ['mast', 'ribs', 'planks', 'kelp', 'barrel'],
   fog: ['planks', 'foam', 'mast', 'foam', 'kelp'],
   glow: ['glow', 'glow', 'foam', 'glow', 'kelp'],
   whirl: ['foam', 'planks', 'foam', 'barrel', 'foam'],
   storm: ['foam', 'foam', 'planks', 'foam', 'barrel'],
-  armada: ['fire', 'planks', 'fire', 'barrel', 'mast'],
+  abyss: ['foam', 'ribs', 'foam', 'mast', 'foam', 'foam'],
   dawn: ['foam', 'kelp', 'foam', 'foam', 'kelp'],
 });
 const vqWater = (g, w) => { // 물에 잠긴 밑동을 흐린다
@@ -505,9 +509,6 @@ export function vqFloat(kind) {
       g.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 5; i++) vqDisc(g, (vqRand(i, 1) - 0.5) * 74, (vqRand(i, 2) - 0.5) * 40, 20 + vqRand(i, 3) * 16, [[0, 'rgba(70,240,255,0.34)'], [1, 'rgba(40,200,255,0)']]);
       for (let i = 0; i < 22; i++) { g.fillStyle = '#c8fdff'; g.globalAlpha = 0.5 + vqRand(i, 6) * 0.5; g.beginPath(); g.arc((vqRand(i, 4) - 0.5) * 110, (vqRand(i, 5) - 0.5) * 60, 0.8 + vqRand(i, 7) * 1.6, 0, TAU); g.fill(); }
-    } else if (kind === 'fire') { // 불타는 잔해(불꽃은 판에서 일렁인다)
-      vqDisc(g, 0, 2, 54, [[0, 'rgba(255,130,50,0.55)'], [0.5, 'rgba(255,90,50,0.24)'], [1, 'rgba(255,80,50,0)']]);
-      for (const [x, y, a, s] of [[-10, 4, 0.2, 0], [10, 0, -0.4, 3], [0, 10, 0.9, 1]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(1.3, 1.3); g.drawImage(vqScrap(s), -22, -11, 44, 22); g.restore(); }
     }
   });
 }
