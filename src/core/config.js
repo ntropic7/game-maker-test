@@ -702,12 +702,12 @@ export const DIFFICULTY = Object.freeze({
   ids: Object.freeze(['normal', 'deep']),
   deep: Object.freeze({
     name: '깊은 밤',
-    enemyHp: 3.8, // v0.37: 3.4 → 3.8(각성한 무기). v0.33: 2.9 → 3.4(4단계가 3.15로 올랐다). 옛: v0.32: 2.4 → 2.9(4단계가 2.6으로 올랐다. 잘 피하는 봇 scripts/sharp-bot.mjs로 맞췄다). 옛: v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
+    enemyHp: 3.6, // v0.37: 3.4 → 3.6(각성한 무기. 센 적의 수와 시각에 따른 체력도 함께 올랐다). v0.33: 2.9 → 3.4(4단계가 3.15로 올랐다). 옛: v0.32: 2.4 → 2.9(4단계가 2.6으로 올랐다. 잘 피하는 봇 scripts/sharp-bot.mjs로 맞췄다). 옛: v0.27(docs/qa/afterlight-v027-balance.md): 2.0 → 2.4. 다 키우면 5단계가 4단계보다 쉬웠다(좋은 봇 9/10). 2.8은 중간쯤 키운 봇이 0/7이라 벽이었다. 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0(체력 곡선 ×1.25가 깊은 밤에도 곱해진다). 옛: 보통 적·우두머리 체력(나방 제외). v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2(끝 단계 깊은 밤 새벽 92~95% → 목표 60~80%)
     mothHp: 3.4, // v0.33: 2.9 → 3.4. 옛: v0.32: 2.4 → 2.9. 옛: v0.27: 2.0 → 2.4(위와 같은 까닭). 옛: v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 2.2 → 2.0. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.4 → 2.2. 나방 체력(따로 둔다: 나방은 가장 많아 한 방에 잡히는지가 캐릭터마다 크게 갈린다)
     enemySpeed: 1.14, // v0.32: 1.12 → 1.14. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.08 → 1.12. 보통 적·우두머리 걷는 속도(돌진·가시·부엉이 나르기 속도는 그대로)
     mothRate: 1.25, // 나방 생성량. v0.32: 1.5 → 1.25(나방이 많으면 경험치도 많아 오히려 쉬웠다). 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.25 → 1.5
     gnawerExtra: 1, // 빛갉이 무리마다 +1
-    bossHp: 3.2, // 보스·중간 보스 체력. v0.37: 3 → 3.2. v0.33: 2.8 → 3. 옛: v0.32: 2.2 → 2.8. 옛: v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
+    bossHp: 3.1, // 보스·중간 보스 체력. v0.37: 3 → 3.1. v0.33: 2.8 → 3. 옛: v0.32: 2.2 → 2.8. 옛: v0.27: 2.0 → 2.2. 옛: v0.21 QA(docs/qa/afterlight-v021-balance.md): 1.3 → 2.0
     goalAdd: 15, // 구조 목표 +15(v0.21 10분 판, 옛 +10)
     // 캐릭터마다 다른 배율(위 값보다 먼저). 도담: 포탑 한 발(10)이 나방(10)을 한 방에 잡는 문턱과 「멈추면 뚝딱」(멈춰 서야 세운다)이
     // 나방 체력·적 속도에 특히 약하다(봇 30시드: 위 값 그대로면 도담 좋은 봇 0% → 이 값으로 40~53%. 피오 73~80%·다올 60~77%).
@@ -718,7 +718,7 @@ export const DIFFICULTY = Object.freeze({
     //   다올: 적·나방 체력 2.2 → 2.8(20~40시드: 2.2 90% · 2.6 65~80% · 3.0 70%). 마지막 40시드: 피오 63% · 다올 75% · 도담 75%.
     // v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 다올 2.8 → 2.2(체력 곡선 ×1.25 뒤 2.5면 다올 깊은 밤 45%, 2.2면 75%(40시드))
     // v0.27: 다올 2.2 → 2.6(위와 같은 비율)
-    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 3.6, mothHp: 3.25 }) }),
+    byChar: Object.freeze({ dodam: Object.freeze({ gnawerExtra: 0 }), daol: Object.freeze({ enemyHp: 3.45, mothHp: 3.25 }) }),
   }),
 });
 
@@ -728,11 +728,11 @@ export const DIFFICULTY = Object.freeze({
 export const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 1, id: 'calm', healMin: 3, name: '맑은 밤', rule: '', penalty: '', mob: null, shards: 1, scale: null, goalAdd: 0 }),
   Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
-    scale: Object.freeze({ enemyHp: 1.3, mothHp: 1.3, enemySpeed: 1.08, mothRate: 1, bossHp: 1.3 }) }),
+    scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1, bossHp: 1.4 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 1.75, mothHp: 1.75, enemySpeed: 1.13, mothRate: 1, bossHp: 1.75 }) }),
+    scale: Object.freeze({ enemyHp: 1.65, mothHp: 1.65, enemySpeed: 1.13, mothRate: 1, bossHp: 1.65 }) }),
   Object.freeze({ n: 4, id: 'dim', healMin: 10, name: '깜깜한 밤', rule: '어둠 속에서 박쥐 떼가 날아옵니다', penalty: '주변만 보이고, 등대 체력이 계속 줄어듭니다', mob: 'bat', shards: 2, goalAdd: 10,
-    scale: Object.freeze({ enemyHp: 2.1, mothHp: 2.1, enemySpeed: 1.14, mothRate: 1.04, bossHp: 2 }) }),
+    scale: Object.freeze({ enemyHp: 1.9, mothHp: 1.9, enemySpeed: 1.14, mothRate: 1.04, bossHp: 1.85 }) }),
   Object.freeze({ n: 5, id: 'moon', healMin: 0, name: '붉은 달 뜬 밤', rule: '보스가 처음부터 분노한 상태입니다', penalty: '등대에서 하트가 회복되지 않습니다', mob: null, shards: 2.5, goalAdd: 15, scale: null }),
 ]);
 export const STEP_MAX = STAGE_STEPS.length;
