@@ -2357,10 +2357,17 @@ const EVO_SEA = Object.freeze({
   scatter: Object.freeze({ look: 1.4, r: 1.2, rayLen: 1.25, rayHalf: 1.4 }), pong: Object.freeze({ far: 1.35, speed: 1.5, r: 1.2, boom: 1.25 }), twin: Object.freeze({ look: 1.5, r: 1.2 }),
   silk: Object.freeze({ every: 0.8 }), kite: Object.freeze({ look: 1.3 }), anvil: Object.freeze({ look: 1.6 }), cart: Object.freeze({ look: 1.4, speed: 1.3 }),
 });
+// 진화하기 전의 무기도 같다: 뭍의 크기 그대로면 수호진 · 포효 · 위성 · 대검 · 철퇴 · 운석이 배에 닿는 시간이 열에 한두 번뿐이라 첫 카드로 고른 무기가 노는 것처럼 보였다
+const TOOL_SEA = Object.freeze({
+  swatter: Object.freeze({ radius: 1.6 }), coil: Object.freeze({ radius: 1.85 }), spray: Object.freeze({ look: 1.3, range: 1.2 }), top: Object.freeze({ r: 1.4, speed: 1.35, halfW: 1.3, halfH: 1.3 }),
+  boomerang: Object.freeze({ every: 0.8, far: 1.25, r: 1.5, look: 1.2, speed: 1.35 }), hoop: Object.freeze({ r: 1.3, speed: 1.4 }), flail: Object.freeze({ len: 2, r: 1.25 }),
+  gong: Object.freeze({ radius: 1.6 }), bubble: Object.freeze({ every: 0.85, speed: 1.8, turn: 1.7, pop: 1.3 }), orbit: Object.freeze({ radius: 2.15, hitR: 1.7 }), meteor: Object.freeze({ range: 1.5, radius: 1.4 }),
+  scatter: Object.freeze({ look: 1.3, range: 1.4 }), twin: Object.freeze({ range: 1.3 }), kite: Object.freeze({ len: 1.5, speed: 1.25, r: 1.2 }),
+});
 const SEA_THROW = 390; // 지뢰와 화산은 걷는 길에 놓지 않고 이 안의 배가 갈 자리로 던진다
 const SEA_ARMS = Object.freeze({
-  coil: Object.freeze([1.6, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1, 1.1]), flail: Object.freeze([1.15, 1.2]), gong: Object.freeze([1.15, 1]),
-  bubble: Object.freeze([1.25, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.5, 1.2]), meteor: Object.freeze([1.1, 1.1]), scatter: Object.freeze([1, 1.6]),
+  coil: Object.freeze([1.6, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1.2, 1.1]), boomerang: Object.freeze([1.3, 1]), flail: Object.freeze([1.15, 1.2]), gong: Object.freeze([1.15, 1]),
+  bubble: Object.freeze([1.5, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.5, 1.2]), meteor: Object.freeze([1.25, 1.1]), scatter: Object.freeze([1, 1.6]),
   pong: Object.freeze([1, 1.4]), twin: Object.freeze([1, 1.1]), silk: Object.freeze([0.55, 1]), kite: Object.freeze([1, 1.15]),
   turret: Object.freeze([1, 1.6]), totem: Object.freeze([1.15, 1.5]), scarecrow: Object.freeze([1.3, 1.5]), anvil: Object.freeze([1.4, 1.6]), cart: Object.freeze([1.1, 1.6]),
 });
@@ -2411,6 +2418,19 @@ function evoSpec(state, id) {
     if (EVO_MOLD[id]) for (const [kind, k] of Object.entries(EL_MOLD[el])) for (const field of EVO_MOLD[id][kind] || []) spec[field] *= k;
     if (sea) for (const [field, k] of Object.entries(sea)) spec[field] *= k;
     evoMolded.set(key, Object.freeze(spec));
+  }
+  return spec;
+}
+// 진화하기 전 무기의 수치. 바다에서는 TOOL_SEA만큼 모양이 다르다. base = 옛 weapons.js가 맡는 위성 · 운석의 표(config.js PIO_WEAPONS)
+const toolMolded = new Map();
+function toolSpec(state, id, base = TOOL_SPEC[id]) {
+  const sea = state.voyage && TOOL_SEA[id];
+  if (!sea) return base;
+  let spec = toolMolded.get(id);
+  if (!spec) {
+    spec = { ...base };
+    for (const [field, k] of Object.entries(sea)) spec[field] = Array.isArray(spec[field]) ? spec[field].map(v => v * k) : spec[field] * k;
+    toolMolded.set(id, Object.freeze(spec));
   }
   return spec;
 }
@@ -7175,6 +7195,94 @@ function stepCraters(state, dt) {
   state.formFx.craters = state.formFx.craters.filter(crater => state.t < crater.until);
 }
 
+// ── src/core/seaArms.js ──
+// v0.36 갯마을 바다에서만 다르게 움직이는 무기(세기와 모양의 표는 kit.js EVO_SEA · SEA_ARMS).
+// 배는 내가 지나온 길로 오지 않고 멀찍이 떨어져 돈다. 땅에 놓는 것을 앞세운 무기는 바다에서 배에 거의 닿지 않았다(배 상대 초당 피해: 철갑병 3 · 토템 91 · 실 252, 견주면 저격 1,697)
+// → 실은 뱃머리에서 뻗어 나가 가까운 배들을 꿰고, 지뢰와 화산은 배가 갈 자리로 날아가고, 철갑병은 배까지 헤엄쳐 간다.
+
+
+
+
+
+// look = 첫 배를 찾는 거리 · hop = 배에서 배로 건너가는 거리 · ships = 단계마다 꿰는 배의 수(evolved · awake = 오로라) · step = 실 점 사이 · grow = 뻗는 빠르기 · sag = 휘는 정도
+const SEA_SILK = Object.freeze({ look: 285, hop: 250, ships: Object.freeze([1, 1, 2, 2, 3]), evolved: 4, awake: 6, step: 11, grow: 1500, sag: 0.24, pick: 0.2 });
+const seaTaken = [];
+const seaDone = foe => seaTaken.includes(foe);
+
+// 바다의 실(thread.js가 매 틱 부른다): thread.sea = 뱃머리에서 가까운 배들을 차례로 꿰는 점들. 닿은 배를 지지는 일은 뒤따르는 실과 같다(thread.updateTangle)
+function seaThread(state, dt, level) {
+  const { thread, player } = state;
+  const sea = thread.sea || (thread.sea = { points: [], foes: [], long: 0, pickAt: 0, legs: [] });
+  if (state.phase !== 'playing' || !level) {
+    sea.points.length = 0;
+    return;
+  }
+  const evolved = Boolean(fusedEl(state, 'silk'));
+  const most = evolved ? (isAwake(state, 'silk') ? SEA_SILK.awake : SEA_SILK.evolved) : tlLevel(SEA_SILK.ships, level);
+  const wide = 0.5 + 0.5 * gearMult(state, 'area');
+  if (state.t >= sea.pickAt || sea.foes.some(foe => foe.dead || foe.cracked || foe.state === 'dead')) {
+    sea.pickAt = state.t + SEA_SILK.pick;
+    seaTaken.length = 0;
+    let from = player;
+    for (let i = 0; i < most; i++) {
+      const foe = tlNearest(state, from.x, from.y, (i ? SEA_SILK.hop : SEA_SILK.look) * wide, seaDone);
+      if (!foe) break;
+      seaTaken.push(foe);
+      from = foe;
+    }
+    // 앞에서부터 그대로인 데까지는 뻗은 채로 두고, 그 뒤만 새로 뻗는다
+    let same = 0;
+    while (same < seaTaken.length && seaTaken[same] === sea.foes[same]) same++;
+    let kept = 0;
+    for (let i = 0; i < same; i++) kept += sea.legs[i] || 0;
+    sea.long = Math.min(sea.long, kept);
+    sea.foes = seaTaken.slice();
+  }
+  sea.long += SEA_SILK.grow * dt;
+  sea.points.length = 0;
+  sea.legs.length = 0;
+  let left = sea.long;
+  let x0 = player.x;
+  let y0 = player.y - 26;
+  sea.foes.forEach((foe, n) => {
+    const x1 = foe.x;
+    const y1 = foe.y - (foe.kind === 'boss' || foe.midboss ? 30 : 6);
+    const d = Math.hypot(x1 - x0, y1 - y0) || 1;
+    sea.legs.push(d);
+    if (left <= 0) return;
+    // 좌우로 번갈아 휘고, 휜 정도가 천천히 출렁인다
+    const bow = d * SEA_SILK.sag * (n % 2 ? -1 : 1) * (0.8 + 0.35 * Math.sin(state.t * 2.6 + n * 1.7));
+    const mx = (x0 + x1) / 2 - ((y1 - y0) / d) * bow * 2;
+    const my = (y0 + y1) / 2 + ((x1 - x0) / d) * bow * 2;
+    const steps = Math.max(2, Math.round(d / SEA_SILK.step));
+    const to = clamp(left / d, 0, 1);
+    for (let i = n ? 1 : 0; i <= steps; i++) {
+      const k = (i / steps) * to;
+      const u = 1 - k;
+      sea.points.push({ x: u * u * x0 + 2 * u * k * mx + k * k * x1, y: u * u * y0 + 2 * u * k * my + k * k * y1 });
+    }
+    left -= d;
+    x0 = x1;
+    y0 = y1;
+  });
+}
+
+// 던져 둔 것이 닿기까지(sec초) 배가 갈 자리. spot = tlCrowd가 고른 자리
+function seaLead(state, spot, sec) {
+  let foe = null;
+  let best = 40 ** 2;
+  for (const enemy of state.grid.query(spot.x, spot.y, 60, seaNear)) {
+    const d = tlLive(enemy) && enemy.hull ? dist2(enemy.x, enemy.y, spot.x, spot.y) : Infinity;
+    if (d < best) {
+      best = d;
+      foe = enemy;
+    }
+  }
+  if (!foe || foe.v === undefined || foe.moored || tlBoss(state)) return spot;
+  return { ...spot, x: spot.x + Math.sin(foe.turn) * foe.v * sec, y: spot.y + (state.voyage.vy - Math.cos(foe.turn) * foe.v * 0.86) * sec };
+}
+const seaNear = [];
+
 // ── src/core/weapons.js ──
 // v0.19 무기(캐릭터 안의 다양화). 피오(탄막): 반딧불(유도탄) · 회전 등불 · 별똥 + 진화(도깨비 반딧불 · 해무리 · 유성우).
 // 다올(장판): 얼음 장판 · 번개 장판은 thread.js 장판이 부른다 + 진화(눈보라 얼음 조각 · 천둥 장판).
@@ -7182,6 +7290,7 @@ function stepCraters(state, dt) {
 // 수치는 config.js PIO_WEAPONS · DAOL_WEAPONS · WEAPON_EVOLVE. 설계: docs/design/afterlight-v018-roster.md, afterlight-v019-stage1.md §3
 // v0.21 전설 은하수(피오)는 legend.js가 맡고 updatePioWeapons가 부른다(afterlight-v021-growth.md §4).
 // v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
+
 
 
 
@@ -7328,7 +7437,7 @@ function fireflyBurst(state, x, y) {
 // ── 회전 등불 · 해무리 ──
 // 등불 자리는 객체를 다시 써서(새로 만들지 않아서) 렌더 보간(interp.js px·py)이 이어진다.
 function spinOrbit(state, dt, level) {
-  const spec = PIO_WEAPONS.orbit;
+  const spec = toolSpec(state, 'orbit', PIO_WEAPONS.orbit);
   const fx = weaponState(state);
   const { player } = state;
   const evolved = isEvolved(state, 'orbit');
@@ -7449,7 +7558,7 @@ function updateMeteors(state, dt, level) {
   }
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
-  const spec = PIO_WEAPONS.meteor;
+  const spec = toolSpec(state, 'meteor', PIO_WEAPONS.meteor);
   const evo = WEAPON_EVOLVE.meteor;
   const evolved = isEvolved(state, 'meteor');
   const { player } = state;
@@ -7467,7 +7576,7 @@ function updateMeteors(state, dt, level) {
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
-    const target = pool[k];
+    const target = state.voyage ? seaLead(state, pool[k], spec.warn) : pool[k]; // 바다의 배는 떨어지기 전에 비켜난다: 갈 자리에 떨어뜨린다
     pool[k] = pool[pool.length - 1];
     pool.pop();
     fx.meteorSeq = (fx.meteorSeq || 0) + 1;
@@ -7481,7 +7590,7 @@ function updateMeteors(state, dt, level) {
 function meteorTargets(state, x, y, range) {
   const pool = [];
   for (const enemy of state.grid.query(x, y, range, weaponQuery)) {
-    if (enemy.dead || enemy.practice) continue;
+    if (enemy.dead || enemy.practice || (state.voyage && enemy.airborne)) continue; // 바다에서 이미 금이 간 배에는 떨어뜨리지 않는다
     if (dist2(enemy.x, enemy.y, x, y) > range * range) continue;
     pool.push(enemy);
   }
@@ -7742,7 +7851,7 @@ function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
 const CHAR_RUN = Object.freeze({
   // 산탄: 가까운 적 쪽으로 부채꼴. 코앞에서 쏠수록 많이 맞고 크게 밀린다
   scatter(state, tools, level, dt) {
-    const spec = TOOL_SPEC.scatter;
+    const spec = toolSpec(state, 'scatter');
     const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
@@ -7874,7 +7983,7 @@ const CHAR_RUN = Object.freeze({
   },
   // 분신: 뒤를 따라다니면서 저마다 가까운 적을 쏜다
   twin(state, tools, level, dt) {
-    const spec = TOOL_SPEC.twin;
+    const spec = toolSpec(state, 'twin');
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: Math.PI / 2 }));
     const { player } = state;
     const count = ctMany(state, 'twin', spec.count, level);
@@ -7985,7 +8094,7 @@ const CHAR_RUN = Object.freeze({
   },
   // 송골매: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
   kite(state, tools, level, dt) {
-    const spec = TOOL_SPEC.kite;
+    const spec = toolSpec(state, 'kite');
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     const { player } = state;
     const count = ctMany(state, 'kite', spec.count, level);
@@ -8581,94 +8690,6 @@ function threadTouch(state, enemy, dps, px, py, big) {
   tlPush(enemy, dx / d, dy / d, spec.push);
   return false;
 }
-
-// ── src/core/seaArms.js ──
-// v0.36 갯마을 바다에서만 다르게 움직이는 무기(세기와 모양의 표는 kit.js EVO_SEA · SEA_ARMS).
-// 배는 내가 지나온 길로 오지 않고 멀찍이 떨어져 돈다. 땅에 놓는 것을 앞세운 무기는 바다에서 배에 거의 닿지 않았다(배 상대 초당 피해: 철갑병 3 · 토템 91 · 실 252, 견주면 저격 1,697)
-// → 실은 뱃머리에서 뻗어 나가 가까운 배들을 꿰고, 지뢰와 화산은 배가 갈 자리로 날아가고, 철갑병은 배까지 헤엄쳐 간다.
-
-
-
-
-
-// look = 첫 배를 찾는 거리 · hop = 배에서 배로 건너가는 거리 · ships = 단계마다 꿰는 배의 수(evolved · awake = 오로라) · step = 실 점 사이 · grow = 뻗는 빠르기 · sag = 휘는 정도
-const SEA_SILK = Object.freeze({ look: 285, hop: 250, ships: Object.freeze([1, 1, 2, 2, 3]), evolved: 4, awake: 6, step: 11, grow: 1500, sag: 0.24, pick: 0.2 });
-const seaTaken = [];
-const seaDone = foe => seaTaken.includes(foe);
-
-// 바다의 실(thread.js가 매 틱 부른다): thread.sea = 뱃머리에서 가까운 배들을 차례로 꿰는 점들. 닿은 배를 지지는 일은 뒤따르는 실과 같다(thread.updateTangle)
-function seaThread(state, dt, level) {
-  const { thread, player } = state;
-  const sea = thread.sea || (thread.sea = { points: [], foes: [], long: 0, pickAt: 0, legs: [] });
-  if (state.phase !== 'playing' || !level) {
-    sea.points.length = 0;
-    return;
-  }
-  const evolved = Boolean(fusedEl(state, 'silk'));
-  const most = evolved ? (isAwake(state, 'silk') ? SEA_SILK.awake : SEA_SILK.evolved) : tlLevel(SEA_SILK.ships, level);
-  const wide = 0.5 + 0.5 * gearMult(state, 'area');
-  if (state.t >= sea.pickAt || sea.foes.some(foe => foe.dead || foe.cracked || foe.state === 'dead')) {
-    sea.pickAt = state.t + SEA_SILK.pick;
-    seaTaken.length = 0;
-    let from = player;
-    for (let i = 0; i < most; i++) {
-      const foe = tlNearest(state, from.x, from.y, (i ? SEA_SILK.hop : SEA_SILK.look) * wide, seaDone);
-      if (!foe) break;
-      seaTaken.push(foe);
-      from = foe;
-    }
-    // 앞에서부터 그대로인 데까지는 뻗은 채로 두고, 그 뒤만 새로 뻗는다
-    let same = 0;
-    while (same < seaTaken.length && seaTaken[same] === sea.foes[same]) same++;
-    let kept = 0;
-    for (let i = 0; i < same; i++) kept += sea.legs[i] || 0;
-    sea.long = Math.min(sea.long, kept);
-    sea.foes = seaTaken.slice();
-  }
-  sea.long += SEA_SILK.grow * dt;
-  sea.points.length = 0;
-  sea.legs.length = 0;
-  let left = sea.long;
-  let x0 = player.x;
-  let y0 = player.y - 26;
-  sea.foes.forEach((foe, n) => {
-    const x1 = foe.x;
-    const y1 = foe.y - (foe.kind === 'boss' || foe.midboss ? 30 : 6);
-    const d = Math.hypot(x1 - x0, y1 - y0) || 1;
-    sea.legs.push(d);
-    if (left <= 0) return;
-    // 좌우로 번갈아 휘고, 휜 정도가 천천히 출렁인다
-    const bow = d * SEA_SILK.sag * (n % 2 ? -1 : 1) * (0.8 + 0.35 * Math.sin(state.t * 2.6 + n * 1.7));
-    const mx = (x0 + x1) / 2 - ((y1 - y0) / d) * bow * 2;
-    const my = (y0 + y1) / 2 + ((x1 - x0) / d) * bow * 2;
-    const steps = Math.max(2, Math.round(d / SEA_SILK.step));
-    const to = clamp(left / d, 0, 1);
-    for (let i = n ? 1 : 0; i <= steps; i++) {
-      const k = (i / steps) * to;
-      const u = 1 - k;
-      sea.points.push({ x: u * u * x0 + 2 * u * k * mx + k * k * x1, y: u * u * y0 + 2 * u * k * my + k * k * y1 });
-    }
-    left -= d;
-    x0 = x1;
-    y0 = y1;
-  });
-}
-
-// 던져 둔 것이 닿기까지(sec초) 배가 갈 자리. spot = tlCrowd가 고른 자리
-function seaLead(state, spot, sec) {
-  let foe = null;
-  let best = 40 ** 2;
-  for (const enemy of state.grid.query(spot.x, spot.y, 60, seaNear)) {
-    const d = tlLive(enemy) && enemy.hull ? dist2(enemy.x, enemy.y, spot.x, spot.y) : Infinity;
-    if (d < best) {
-      best = d;
-      foe = enemy;
-    }
-  }
-  if (!foe || foe.v === undefined || foe.moored || tlBoss(state)) return spot;
-  return { ...spot, x: spot.x + Math.sin(foe.turn) * foe.v * sec, y: spot.y + (state.voyage.vy - Math.cos(foe.turn) * foe.v * 0.86) * sec };
-}
-const seaNear = [];
 
 // ── src/core/thread.js ──
 // 실험 A "빛실 올가미": 피오가 걸은 길이 빛실로 남고, 그 실로 적 떼를 한 바퀴 감아 닫으면 안쪽이 터진다.
@@ -10532,10 +10553,10 @@ function updateMines(state) {
 // 토템: 세운 뒤 0.4초부터 pulse초마다 불 고리. 3단계는 맞은 적이 1초 느려진다. 봉화대(진화)는 0.8초마다 반지름 130, 수명 ×2
 // 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
 // v0.36 바다의 배는 150~235만큼 떨어져 돈다: 불 고리가 거기까지 닿게 넓힌다(배 상대 초당 피해 91이었다)
-const BUILD_SEA_TOTEM = 1.5;
+const BUILD_SEA_TOTEM = Object.freeze([1.9, 1.5]); // [진화하기 전, 진화한 뒤]
 function totemRadius(state) {
   const level = weaponLevel(state, 'totem') || 1;
-  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1) * (state.voyage ? BUILD_SEA_TOTEM : 1);
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1) * (state.voyage ? BUILD_SEA_TOTEM[fusedEl(state, 'totem') ? 1 : 0] : 1);
 }
 
 // 대장군이 칼로 땅을 찍는다: 둘레의 적이 떠오른다. second = 각성한 뒤의 둘째 칼
@@ -21088,9 +21109,12 @@ function updateTools(state, dt) {
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
 }
 
+// 바다의 배는 던진 것이 닿기 전에 비켜난다: 날아갈 동안 갈 자리를 겨눈다(뭍에서는 그대로). secs = 거리를 날아가는 데 걸리는 시간
+const tlAhead = (state, spot, secs) => (spot && state.voyage ? seaLead(state, spot, secs(Math.hypot(spot.x - state.player.x, spot.y - state.player.y))) : spot);
+
 // ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
 function tlSwatter(state, fx, level, dt) {
-  const spec = TOOL_SPEC.swatter;
+  const spec = toolSpec(state, 'swatter');
   const { player } = state;
   const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
   for (const swing of fx.swings) {
@@ -21124,7 +21148,7 @@ function tlSwatter(state, fx, level, dt) {
 
 // ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
 function tlCoil(state, fx, level, dt) {
-  const spec = TOOL_SPEC.coil;
+  const spec = toolSpec(state, 'coil');
   const { player } = state;
   fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
   const beat = scale => {
@@ -21150,7 +21174,7 @@ function tlCoil(state, fx, level, dt) {
 // ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
 const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
 function tlSpray(state, tools, level, dt) {
-  const spec = TOOL_SPEC.spray;
+  const spec = toolSpec(state, 'spray');
   const fx = tools.spray;
   const { player } = state;
   for (let i = fx.list.length - 1; i >= 0; i--) {
@@ -21186,7 +21210,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  const spot = tlAhead(state, tlCrowd(state, player.x, player.y, spec.look, 60), d => d / spec.speed);
   if (!spot) {
     fx.cd = 0.15;
     return;
@@ -21206,7 +21230,7 @@ function tlSpray(state, tools, level, dt) {
 
 // ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
 function tlTop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.top;
+  const spec = toolSpec(state, 'top');
   const { player } = state;
   const list = tools.top.list;
   const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
@@ -21283,7 +21307,7 @@ function tlTop(state, tools, level, dt) {
 
 // ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
 function tlBoomerang(state, tools, level, dt) {
-  const spec = TOOL_SPEC.boomerang;
+  const spec = toolSpec(state, 'boomerang');
   const fx = tools.boomerang;
   const { player } = state;
   const damage = tlDamage(state, 'boomerang', tlLevel(spec.damage, level));
@@ -21318,19 +21342,20 @@ function tlBoomerang(state, tools, level, dt) {
   if (!state.cards.owned.boomerang || fusedEl(state, 'boomerang') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, spec.look);
+  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
+  const dur = (far / spec.speed) * 1.15;
+  const near = tlAhead(state, tlNearest(state, player.x, player.y, spec.look), d => dur * (1 - Math.sqrt(Math.max(0, 1 - d / far)))); // 갈수록 느려진다
   if (!near) {
     fx.cd = 0.2;
     return;
   }
   fx.cd += tlLevel(spec.every, level) * tlPace(state, 'boomerang');
   const count = tlLevel(spec.count, level) + forgeMore(state, 'boomerang');
-  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const aim = Math.atan2(near.y - player.y, near.x - player.x);
   for (let i = 0; i < count; i++) {
     const a = aim + (count > 1 ? (i - (count - 1) / 2) * (count > 2 ? 0.6 : 0.42) : 0);
     fx.list.push({
-      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur: (far / spec.speed) * 1.15, far, back: false, v: 0,
+      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur, far, back: false, v: 0,
       r: tlLevel(spec.r, level) * tlArea(state, 'boomerang'), hits: new Set(), bossAt: -9,
     });
   }
@@ -21339,7 +21364,7 @@ function tlBoomerang(state, tools, level, dt) {
 
 // ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
 function tlHoop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.hoop;
+  const spec = toolSpec(state, 'hoop');
   const fx = tools.hoop;
   const { player, world } = state;
   if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
@@ -21358,8 +21383,8 @@ function tlHoop(state, tools, level, dt) {
   fx.cd -= dt;
   if (fx.cd > 0) return;
   let aim = fx.a;
-  if (aim === null || !player.moving) {
-    const near = tlNearest(state, player.x, player.y, 320);
+  if (aim === null || !player.moving || state.voyage) { // 바다에서는 배가 가는 쪽이 아니라 가까운 배 쪽으로 굴린다
+    const near = tlAhead(state, tlNearest(state, player.x, player.y, 320), d => d / spec.speed);
     if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   }
   if (aim === null) {
@@ -21378,8 +21403,10 @@ function tlHoop(state, tools, level, dt) {
 
 // ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
 const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
+const TL_CHAIN_TOP = 620; // 공이 낼 수 있는 가장 빠른 빠르기
+const TL_CHAIN_SEA = Object.freeze({ spin: 760, top: 880 }); // 바다
 function tlFlail(state, tools, level, dt) {
-  const spec = TOOL_SPEC.flail;
+  const spec = toolSpec(state, 'flail');
   const { player } = state;
   const balls = tools.flail.balls;
   const count = 1 + forgeMore(state, 'flail');
@@ -21389,7 +21416,7 @@ function tlFlail(state, tools, level, dt) {
 }
 // reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
 function tlFlailBall(state, ball, level, dt, reach) {
-  const spec = TOOL_SPEC.flail;
+  const spec = toolSpec(state, 'flail');
   const { player } = state;
   const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
   const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
@@ -21408,8 +21435,9 @@ function tlFlailBall(state, ball, level, dt, reach) {
       ball.vy += (dy / d) * out * Math.min(1, 9 * dt);
     }
   }
-  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다)
-  const idle = player.moving ? 0 : 300;
+  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다). 바다에서는 늘 크게 돈다: 끌려오기만 하면 배는 앞에 있고 공은 고물 뒤에 있다
+  const idle = state.voyage ? TL_CHAIN_SEA.spin : player.moving ? 0 : 300;
+  const top = state.voyage ? TL_CHAIN_SEA.top : TL_CHAIN_TOP;
   if (idle) {
     ball.vx += (dy / d) * idle * dt;
     ball.vy += (-dx / d) * idle * dt;
@@ -21418,9 +21446,9 @@ function tlFlailBall(state, ball, level, dt, reach) {
   ball.vx *= drag;
   ball.vy *= drag;
   const v = Math.hypot(ball.vx, ball.vy);
-  if (v > 620) {
-    ball.vx *= 620 / v;
-    ball.vy *= 620 / v;
+  if (v > top) {
+    ball.vx *= top / v;
+    ball.vy *= top / v;
   }
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
@@ -21429,7 +21457,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
     ball.y = player.y;
   }
   ball.r = r;
-  ball.speed = Math.min(620, v);
+  ball.speed = Math.min(top, v);
   if (state.phase !== 'playing') return;
   const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
   tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
@@ -21437,7 +21465,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
 
 // ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
 function tlGong(state, tools, level, dt) {
-  const spec = TOOL_SPEC.gong;
+  const spec = toolSpec(state, 'gong');
   const fx = tools.gong;
   const { player } = state;
   for (let i = fx.rings.length - 1; i >= 0; i--) {
@@ -21482,7 +21510,7 @@ function tlGong(state, tools, level, dt) {
 
 // ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
 function tlBubble(state, tools, level, dt) {
-  const spec = TOOL_SPEC.bubble;
+  const spec = toolSpec(state, 'bubble');
   const fx = tools.bubble;
   const { player } = state;
   const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');
@@ -50263,7 +50291,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const r = Math.hypot(orbs[0].x - cx, orbs[0].y - cy);
     if (r < 4) return;
     const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
-    const sc = RX_ORB_SCALE[level - 1];
+    const sc = RX_ORB_SCALE[level - 1] * (state.voyage ? 1.6 : 1); // 바다에서는 멀리 돌고 그만큼 크다(kit.js TOOL_SEA)
     // v0.36 위성: 띠를 두른 작은 별이 자국을 끌며 돈다(단계가 오르면 크고 길다)
     const look = forgeLook(forgeStar(state, 'orbit'));
     const P = vxPalette(VX_FORGED[look]);
