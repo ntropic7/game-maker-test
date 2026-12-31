@@ -165,6 +165,8 @@ v0.31은 맞은 적마다 작은 불티를, v0.33은 때린 자리에 큰 것 �
 
 - 크기는 모든 무기가 함께 1.2배가 된다(`emberMult.js`). 화면이 0.86배로 멀어진 만큼이다.
 - 무기마다 모양을 바다에 맞춘다(`kit.js` EVO_SEA): 용은 더 멀리 헤엄치고, 성좌의 별자리는 더 넓고, 초신성의 빛살은 더 길다. 세기는 SEA_ARMS로 고른다.
+- **진화하기 전의 무기도 바다의 크기를 갖는다**(`kit.js` TOOL_SEA). 수호진의 진은 배 둘레의 바다를 덮고, 대검은 배보다 길고, 철퇴는 두 배로 긴 줄에서 늘 크게 돈다. 뭍의 크기 그대로일 때는 첫 카드로 고른 수호진 · 포효 · 위성이 배까지 닿지 않아 노는 것처럼 보였다.
+- 던지는 것은 배가 갈 자리를 겨눈다(파동 · 수리검 · 칼바퀴 · 운석).
 - 땅에 놓는 것을 앞세운 무기는 하는 일이 바뀐다(`seaArms.js`).
 
 | 무기 | 뭍 | 바다 |
@@ -182,7 +184,7 @@ v0.31은 맞은 적마다 작은 불티를, v0.33은 때린 자리에 큰 것 �
 | 새로 만든 무기의 움직임 | `src/core/armory.js` · `evoTools.js` · `charTools.js` · `casts.js` |
 | 속성이 적에게 하는 일 | `src/core/traits.js` |
 | 각성 | `src/core/kit.js` KIT_AWAKE · EVO_AWAKE(바뀌는 것), `kitDraft.js`(카드), `fuse.js`(순간), `src/render/evoFx.js`(장면) |
-| 바다에서 다르게 움직이는 무기 | `src/core/seaArms.js`, 모양과 세기 표는 `kit.js` EVO_SEA · SEA_ARMS |
+| 바다에서 다르게 움직이는 무기 | `src/core/seaArms.js`, 모양과 세기 표는 `kit.js` TOOL_SEA(진화 전) · EVO_SEA(진화 뒤) · SEA_ARMS(세기) |
 | ★5 필살기 | `src/core/finisher.js` |
 | 그림 | `src/render/armoryArt.js`(물건) · `castFx.js`(한 방) · `armoryIcon.js`(아이콘) · `armoryScenes.js`(카드) · `traitFx.js`(속성) · `finishFx.js`(필살기) |
 | 소리 | `src/audio/armorySound.js` |

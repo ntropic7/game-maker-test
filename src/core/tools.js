@@ -3,7 +3,7 @@
 // 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
 // 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
 // 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
-import { KIT_WEAPONS, SEA_THROW, TOOL_SPEC, fusedEl } from './kit.js';
+import { KIT_WEAPONS, SEA_THROW, TOOL_SPEC, fusedEl, toolSpec } from './kit.js';
 import { ENEMIES } from './config.js';
 import { clamp, dist2, wrapAngle } from './math.js';
 import { emit } from './run.js';
@@ -64,9 +64,12 @@ export function updateTools(state, dt) {
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
 }
 
+// 바다의 배는 던진 것이 닿기 전에 비켜난다: 날아갈 동안 갈 자리를 겨눈다(뭍에서는 그대로). secs = 거리를 날아가는 데 걸리는 시간
+const tlAhead = (state, spot, secs) => (spot && state.voyage ? seaLead(state, spot, secs(Math.hypot(spot.x - state.player.x, spot.y - state.player.y))) : spot);
+
 // ── 대검 ── 가까운 적 쪽을 크게 벤다. 손에 든 것이라 베는 순간의 내 자리에서 잰다
 function tlSwatter(state, fx, level, dt) {
-  const spec = TOOL_SPEC.swatter;
+  const spec = toolSpec(state, 'swatter');
   const { player } = state;
   const r = tlLevel(spec.radius, level) * tlArea(state, 'swatter');
   for (const swing of fx.swings) {
@@ -100,7 +103,7 @@ function tlSwatter(state, fx, level, dt) {
 
 // ── 수호진 ── 발밑의 진이 울릴 때마다 안의 적이 한꺼번에 다치고 조금 밀린다
 function tlCoil(state, fx, level, dt) {
-  const spec = TOOL_SPEC.coil;
+  const spec = toolSpec(state, 'coil');
   const { player } = state;
   fx.r = tlLevel(spec.radius, level) * tlArea(state, 'coil');
   const beat = scale => {
@@ -126,7 +129,7 @@ function tlCoil(state, fx, level, dt) {
 // ── 파동 ── 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고 닿은 적은 한 번씩 밀려난다
 const TL_WAVE_LAG = 0.42; // 앞줄 끝이 반폭의 이만큼 뒤처진다(초승달 모양)
 function tlSpray(state, tools, level, dt) {
-  const spec = TOOL_SPEC.spray;
+  const spec = toolSpec(state, 'spray');
   const fx = tools.spray;
   const { player } = state;
   for (let i = fx.list.length - 1; i >= 0; i--) {
@@ -162,7 +165,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  const spot = tlAhead(state, tlCrowd(state, player.x, player.y, spec.look, 60), d => d / spec.speed);
   if (!spot) {
     fx.cd = 0.15;
     return;
@@ -182,7 +185,7 @@ function tlSpray(state, tools, level, dt) {
 
 // ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
 function tlTop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.top;
+  const spec = toolSpec(state, 'top');
   const { player } = state;
   const list = tools.top.list;
   const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
@@ -259,7 +262,7 @@ function tlTop(state, tools, level, dt) {
 
 // ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
 function tlBoomerang(state, tools, level, dt) {
-  const spec = TOOL_SPEC.boomerang;
+  const spec = toolSpec(state, 'boomerang');
   const fx = tools.boomerang;
   const { player } = state;
   const damage = tlDamage(state, 'boomerang', tlLevel(spec.damage, level));
@@ -294,19 +297,20 @@ function tlBoomerang(state, tools, level, dt) {
   if (!state.cards.owned.boomerang || fusedEl(state, 'boomerang') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, spec.look);
+  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
+  const dur = (far / spec.speed) * 1.15;
+  const near = tlAhead(state, tlNearest(state, player.x, player.y, spec.look), d => dur * (1 - Math.sqrt(Math.max(0, 1 - d / far)))); // 갈수록 느려진다
   if (!near) {
     fx.cd = 0.2;
     return;
   }
   fx.cd += tlLevel(spec.every, level) * tlPace(state, 'boomerang');
   const count = tlLevel(spec.count, level) + forgeMore(state, 'boomerang');
-  const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const aim = Math.atan2(near.y - player.y, near.x - player.x);
   for (let i = 0; i < count; i++) {
     const a = aim + (count > 1 ? (i - (count - 1) / 2) * (count > 2 ? 0.6 : 0.42) : 0);
     fx.list.push({
-      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur: (far / spec.speed) * 1.15, far, back: false, v: 0,
+      id: ++tools.seq, x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a, side: i % 2 ? -1 : 1, t: 0, dur, far, back: false, v: 0,
       r: tlLevel(spec.r, level) * tlArea(state, 'boomerang'), hits: new Set(), bossAt: -9,
     });
   }
@@ -315,7 +319,7 @@ function tlBoomerang(state, tools, level, dt) {
 
 // ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
 function tlHoop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.hoop;
+  const spec = toolSpec(state, 'hoop');
   const fx = tools.hoop;
   const { player, world } = state;
   if (player.moving) fx.a = Math.atan2(player.vy, player.vx);
@@ -334,8 +338,8 @@ function tlHoop(state, tools, level, dt) {
   fx.cd -= dt;
   if (fx.cd > 0) return;
   let aim = fx.a;
-  if (aim === null || !player.moving) {
-    const near = tlNearest(state, player.x, player.y, 320);
+  if (aim === null || !player.moving || state.voyage) { // 바다에서는 배가 가는 쪽이 아니라 가까운 배 쪽으로 굴린다
+    const near = tlAhead(state, tlNearest(state, player.x, player.y, 320), d => d / spec.speed);
     if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   }
   if (aim === null) {
@@ -354,8 +358,10 @@ function tlHoop(state, tools, level, dt) {
 
 // ── 철퇴 ── 늘어나는 줄에 매달려 있다. 걸으면 끌려오고 방향을 바꾸면 휘둘린다. 빠를수록 아프다
 const TL_CHAIN = 62; // 줄이 당기는 힘(1/s²)
+const TL_CHAIN_TOP = 620; // 공이 낼 수 있는 가장 빠른 빠르기
+const TL_CHAIN_SEA = Object.freeze({ spin: 760, top: 880 }); // 바다
 function tlFlail(state, tools, level, dt) {
-  const spec = TOOL_SPEC.flail;
+  const spec = toolSpec(state, 'flail');
   const { player } = state;
   const balls = tools.flail.balls;
   const count = 1 + forgeMore(state, 'flail');
@@ -365,7 +371,7 @@ function tlFlail(state, tools, level, dt) {
 }
 // reach = 줄 길이의 몫(둘째 공은 짧은 줄에 매달려 엇갈려 돈다)
 function tlFlailBall(state, ball, level, dt, reach) {
-  const spec = TOOL_SPEC.flail;
+  const spec = toolSpec(state, 'flail');
   const { player } = state;
   const len = tlLevel(spec.len, level) * tlArea(state, 'flail') * reach;
   const r = tlLevel(spec.r, level) * tlArea(state, 'flail');
@@ -384,8 +390,9 @@ function tlFlailBall(state, ball, level, dt, reach) {
       ball.vy += (dy / d) * out * Math.min(1, 9 * dt);
     }
   }
-  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다)
-  const idle = player.moving ? 0 : 300;
+  // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다). 바다에서는 늘 크게 돈다: 끌려오기만 하면 배는 앞에 있고 공은 고물 뒤에 있다
+  const idle = state.voyage ? TL_CHAIN_SEA.spin : player.moving ? 0 : 300;
+  const top = state.voyage ? TL_CHAIN_SEA.top : TL_CHAIN_TOP;
   if (idle) {
     ball.vx += (dy / d) * idle * dt;
     ball.vy += (-dx / d) * idle * dt;
@@ -394,9 +401,9 @@ function tlFlailBall(state, ball, level, dt, reach) {
   ball.vx *= drag;
   ball.vy *= drag;
   const v = Math.hypot(ball.vx, ball.vy);
-  if (v > 620) {
-    ball.vx *= 620 / v;
-    ball.vy *= 620 / v;
+  if (v > top) {
+    ball.vx *= top / v;
+    ball.vy *= top / v;
   }
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
@@ -405,7 +412,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
     ball.y = player.y;
   }
   ball.r = r;
-  ball.speed = Math.min(620, v);
+  ball.speed = Math.min(top, v);
   if (state.phase !== 'playing') return;
   const k = clamp((ball.speed - spec.slowAt) / (spec.fastAt - spec.slowAt), 0, 1);
   tlBallHits(state, ball, base * (spec.minScale + (spec.maxScale - spec.minScale) * k), spec.again * tlPace(state, 'flail'), spec.push * (0.4 + k), spec);
@@ -413,7 +420,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
 
 // ── 포효 ── 소리 고리가 퍼지며 지나는 적을 한 번씩 때리고 밀어낸다
 function tlGong(state, tools, level, dt) {
-  const spec = TOOL_SPEC.gong;
+  const spec = toolSpec(state, 'gong');
   const fx = tools.gong;
   const { player } = state;
   for (let i = fx.rings.length - 1; i >= 0; i--) {
@@ -458,7 +465,7 @@ function tlGong(state, tools, level, dt) {
 
 // ── 중력구 ── 떼 쪽으로 날아가 닿으면 멈춰 서서 둘레의 적을 끌어당긴 뒤 터진다
 function tlBubble(state, tools, level, dt) {
-  const spec = TOOL_SPEC.bubble;
+  const spec = toolSpec(state, 'bubble');
   const fx = tools.bubble;
   const { player } = state;
   const pop = tlLevel(spec.pop, level) * tlArea(state, 'bubble');

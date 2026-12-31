@@ -23,7 +23,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, hammerShare } from './kit.js';
+import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, fusedEl, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -526,10 +526,10 @@ function updateMines(state) {
 // 토템: 세운 뒤 0.4초부터 pulse초마다 불 고리. 3단계는 맞은 적이 1초 느려진다. 봉화대(진화)는 0.8초마다 반지름 130, 수명 ×2
 // 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
 // v0.36 바다의 배는 150~235만큼 떨어져 돈다: 불 고리가 거기까지 닿게 넓힌다(배 상대 초당 피해 91이었다)
-const BUILD_SEA_TOTEM = 1.5;
+const BUILD_SEA_TOTEM = Object.freeze([1.9, 1.5]); // [진화하기 전, 진화한 뒤]
 function totemRadius(state) {
   const level = weaponLevel(state, 'totem') || 1;
-  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1) * (state.voyage ? BUILD_SEA_TOTEM : 1);
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1) * (state.voyage ? BUILD_SEA_TOTEM[fusedEl(state, 'totem') ? 1 : 0] : 1);
 }
 
 // 대장군이 칼로 땅을 찍는다: 둘레의 적이 떠오른다. second = 각성한 뒤의 둘째 칼

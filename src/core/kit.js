@@ -228,10 +228,17 @@ export const EVO_SEA = Object.freeze({
   scatter: Object.freeze({ look: 1.4, r: 1.2, rayLen: 1.25, rayHalf: 1.4 }), pong: Object.freeze({ far: 1.35, speed: 1.5, r: 1.2, boom: 1.25 }), twin: Object.freeze({ look: 1.5, r: 1.2 }),
   silk: Object.freeze({ every: 0.8 }), kite: Object.freeze({ look: 1.3 }), anvil: Object.freeze({ look: 1.6 }), cart: Object.freeze({ look: 1.4, speed: 1.3 }),
 });
+// 진화하기 전의 무기도 같다: 뭍의 크기 그대로면 수호진 · 포효 · 위성 · 대검 · 철퇴 · 운석이 배에 닿는 시간이 열에 한두 번뿐이라 첫 카드로 고른 무기가 노는 것처럼 보였다
+export const TOOL_SEA = Object.freeze({
+  swatter: Object.freeze({ radius: 1.6 }), coil: Object.freeze({ radius: 1.85 }), spray: Object.freeze({ look: 1.3, range: 1.2 }), top: Object.freeze({ r: 1.4, speed: 1.35, halfW: 1.3, halfH: 1.3 }),
+  boomerang: Object.freeze({ every: 0.8, far: 1.25, r: 1.5, look: 1.2, speed: 1.35 }), hoop: Object.freeze({ r: 1.3, speed: 1.4 }), flail: Object.freeze({ len: 2, r: 1.25 }),
+  gong: Object.freeze({ radius: 1.6 }), bubble: Object.freeze({ every: 0.85, speed: 1.8, turn: 1.7, pop: 1.3 }), orbit: Object.freeze({ radius: 2.15, hitR: 1.7 }), meteor: Object.freeze({ range: 1.5, radius: 1.4 }),
+  scatter: Object.freeze({ look: 1.3, range: 1.4 }), twin: Object.freeze({ range: 1.3 }), kite: Object.freeze({ len: 1.5, speed: 1.25, r: 1.2 }),
+});
 export const SEA_THROW = 390; // 지뢰와 화산은 걷는 길에 놓지 않고 이 안의 배가 갈 자리로 던진다
 export const SEA_ARMS = Object.freeze({
-  coil: Object.freeze([1.6, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1, 1.1]), flail: Object.freeze([1.15, 1.2]), gong: Object.freeze([1.15, 1]),
-  bubble: Object.freeze([1.25, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.5, 1.2]), meteor: Object.freeze([1.1, 1.1]), scatter: Object.freeze([1, 1.6]),
+  coil: Object.freeze([1.6, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1.2, 1.1]), boomerang: Object.freeze([1.3, 1]), flail: Object.freeze([1.15, 1.2]), gong: Object.freeze([1.15, 1]),
+  bubble: Object.freeze([1.5, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.5, 1.2]), meteor: Object.freeze([1.25, 1.1]), scatter: Object.freeze([1, 1.6]),
   pong: Object.freeze([1, 1.4]), twin: Object.freeze([1, 1.1]), silk: Object.freeze([0.55, 1]), kite: Object.freeze([1, 1.15]),
   turret: Object.freeze([1, 1.6]), totem: Object.freeze([1.15, 1.5]), scarecrow: Object.freeze([1.3, 1.5]), anvil: Object.freeze([1.4, 1.6]), cart: Object.freeze([1.1, 1.6]),
 });
@@ -282,6 +289,19 @@ export function evoSpec(state, id) {
     if (EVO_MOLD[id]) for (const [kind, k] of Object.entries(EL_MOLD[el])) for (const field of EVO_MOLD[id][kind] || []) spec[field] *= k;
     if (sea) for (const [field, k] of Object.entries(sea)) spec[field] *= k;
     evoMolded.set(key, Object.freeze(spec));
+  }
+  return spec;
+}
+// 진화하기 전 무기의 수치. 바다에서는 TOOL_SEA만큼 모양이 다르다. base = 옛 weapons.js가 맡는 위성 · 운석의 표(config.js PIO_WEAPONS)
+const toolMolded = new Map();
+export function toolSpec(state, id, base = TOOL_SPEC[id]) {
+  const sea = state.voyage && TOOL_SEA[id];
+  if (!sea) return base;
+  let spec = toolMolded.get(id);
+  if (!spec) {
+    spec = { ...base };
+    for (const [field, k] of Object.entries(sea)) spec[field] = Array.isArray(spec[field]) ? spec[field].map(v => v * k) : spec[field] * k;
+    toolMolded.set(id, Object.freeze(spec));
   }
   return spec;
 }

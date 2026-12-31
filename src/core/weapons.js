@@ -12,7 +12,8 @@ import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemChar
 import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
 import { tossOrbit, callBigStar, seedFrost } from './evoForms.js';
-import { KIT_FIREFLY, fusedEl } from './kit.js';
+import { KIT_FIREFLY, fusedEl, toolSpec } from './kit.js';
+import { seaLead } from './seaArms.js';
 
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
@@ -150,7 +151,7 @@ export function fireflyBurst(state, x, y) {
 // ── 회전 등불 · 해무리 ──
 // 등불 자리는 객체를 다시 써서(새로 만들지 않아서) 렌더 보간(interp.js px·py)이 이어진다.
 function spinOrbit(state, dt, level) {
-  const spec = PIO_WEAPONS.orbit;
+  const spec = toolSpec(state, 'orbit', PIO_WEAPONS.orbit);
   const fx = weaponState(state);
   const { player } = state;
   const evolved = isEvolved(state, 'orbit');
@@ -271,7 +272,7 @@ function updateMeteors(state, dt, level) {
   }
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
-  const spec = PIO_WEAPONS.meteor;
+  const spec = toolSpec(state, 'meteor', PIO_WEAPONS.meteor);
   const evo = WEAPON_EVOLVE.meteor;
   const evolved = isEvolved(state, 'meteor');
   const { player } = state;
@@ -289,7 +290,7 @@ function updateMeteors(state, dt, level) {
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
-    const target = pool[k];
+    const target = state.voyage ? seaLead(state, pool[k], spec.warn) : pool[k]; // 바다의 배는 떨어지기 전에 비켜난다: 갈 자리에 떨어뜨린다
     pool[k] = pool[pool.length - 1];
     pool.pop();
     fx.meteorSeq = (fx.meteorSeq || 0) + 1;
@@ -303,7 +304,7 @@ function updateMeteors(state, dt, level) {
 function meteorTargets(state, x, y, range) {
   const pool = [];
   for (const enemy of state.grid.query(x, y, range, weaponQuery)) {
-    if (enemy.dead || enemy.practice) continue;
+    if (enemy.dead || enemy.practice || (state.voyage && enemy.airborne)) continue; // 바다에서 이미 금이 간 배에는 떨어뜨리지 않는다
     if (dist2(enemy.x, enemy.y, x, y) > range * range) continue;
     pool.push(enemy);
   }

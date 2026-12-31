@@ -3,7 +3,7 @@
 // 피오(쏘기): 산탄 · 저격 · 연쇄탄 · 분신 / 다올(실 · 장판): 장판 · 은침 · 올가미 · 송골매 / 도담(만들기): 바위 · 충차(포탑 · 토템 · 철갑병은 builder.js).
 // CHAR_RUN = 바탕 무기, CHAR_EVO = 진화한 무기(바탕의 움직임을 이어받지 않는다. 섬광포 · 초신성 · 연꽃 · 만천화우는 armory.js), CHAR_STEP = tools.casts에 잠깐 사는 것. true를 돌려주면 끝.
 // 난수는 판의 시드 난수(state.rng)만 쓴다.
-import { TOOL_SPEC, evoSpec, fusedEl } from './kit.js';
+import { TOOL_SPEC, evoSpec, fusedEl, toolSpec } from './kit.js';
 import { clamp, dist2, distToSegment, lerp, wrapAngle } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -77,7 +77,7 @@ function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
 export const CHAR_RUN = Object.freeze({
   // 산탄: 가까운 적 쪽으로 부채꼴. 코앞에서 쏠수록 많이 맞고 크게 밀린다
   scatter(state, tools, level, dt) {
-    const spec = TOOL_SPEC.scatter;
+    const spec = toolSpec(state, 'scatter');
     const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
@@ -209,7 +209,7 @@ export const CHAR_RUN = Object.freeze({
   },
   // 분신: 뒤를 따라다니면서 저마다 가까운 적을 쏜다
   twin(state, tools, level, dt) {
-    const spec = TOOL_SPEC.twin;
+    const spec = toolSpec(state, 'twin');
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: Math.PI / 2 }));
     const { player } = state;
     const count = ctMany(state, 'twin', spec.count, level);
@@ -320,7 +320,7 @@ export const CHAR_RUN = Object.freeze({
   },
   // 송골매: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
   kite(state, tools, level, dt) {
-    const spec = TOOL_SPEC.kite;
+    const spec = toolSpec(state, 'kite');
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     const { player } = state;
     const count = ctMany(state, 'kite', spec.count, level);

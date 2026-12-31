@@ -7,8 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
 import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
-import { ARENA, ENEMIES, META } from '../../src/core/config.js';
-import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
+import { ARENA, ENEMIES, META, PIO_WEAPONS } from '../../src/core/config.js';
+import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, TOOL_SEA, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
 import { kitAura, kitCard, kitHud, kitLevelUp, kitStartWindow, kitWindow } from '../../src/core/kitDraft.js';
 import { deepScale, draftGuests } from '../../src/core/difficulty.js';
@@ -369,25 +369,25 @@ test('떼의 벌레는 단계가 올라도 두 배쯤까지만 단단해진다: 
 });
 
 // ───────── 갯마을 바다의 무기 ─────────
-// 멀찍이(180~330) 도는 배 다섯. 쏘지 않고, 깨지지 않게 단단하다
-function fleet(char, weapon, el = null, plus = 0) {
+// 멀찍이(176~330) 떨어진 배 다섯. 쏘지 않고, 깨지지 않게 단단하다
+function fleet(char, weapon, el = null, plus = 0, level = 5) {
   const state = startNight({ seed: 7, night: 'shore', step: 1, firstNight: false, experiment: EXP[char], draft: { open: null } });
   Object.assign(state.voyage.route, { phase: 'calm', until: 1e9, then: null });
   state.draft.start = false;
   state.voyage.lightK = 0;
   for (const id in state.cards.owned) state.cards.owned[id] = 0;
-  state.cards.owned[weapon] = 5;
+  state.cards.owned[weapon] = level;
   if (el) state.draft.fused[weapon] = { el, t: 0, plus };
   state.t = 150;
   const { player } = state;
-  for (let i = 0; i < 5; i++) voySpawn(state, 'sloop', player.x + (i - 2) * 84, player.y - 190 - (i % 2) * 110, { fireAt: 1e9, plan: 'pass', course: 0, side: 1, turn: 0, speed: 0 });
+  for (let i = 0; i < 5; i++) voySpawn(state, 'sloop', player.x + (i - 2) * 70, player.y - 176 - (i % 2) * 114, { fireAt: 1e9, plan: 'pass', course: 0, side: 1, turn: 0, speed: 0 });
   for (const foe of state.enemies) { foe.hp = foe.maxHp = 1e7; foe.hull = 1; foe.veiled = false; foe.airborne = false; }
   const ships = [...state.enemies];
   for (let i = 0; i < 8 / STEP; i++) {
     player.inv = 9;
     state.cards.pendingLevels = 0;
     // 배는 함께 흐르므로 자리를 지켜 준다
-    ships.forEach((foe, n) => { foe.x = foe.hx = player.x + (n - 2) * 84; foe.y = foe.hy = player.y - 190 - (n % 2) * 110; });
+    ships.forEach((foe, n) => { foe.x = foe.hx = player.x + (n - 2) * 70; foe.y = foe.hy = player.y - 176 - (n % 2) * 114; });
     stepNight(state, STEP, { x: 0, y: 0 });
     drainEvents(state);
   }
@@ -405,6 +405,19 @@ test('바다에서는 진화한 무기 스물여덟이 모두 멀찍이 도는 �
   for (const [id, evolved, awake] of rows) {
     assert.ok(evolved > 500, `${id}: 진화한 뒤 초당 ${Math.round(evolved)} (${text})`); // 태풍은 처음 휩쓴 배만 크게 때려 같은 배만 두면 가장 낮다
     assert.ok(awake > evolved * 1.15, `${id}: 각성해도 ${(awake / evolved).toFixed(1)}배뿐 (${text})`);
+  }
+});
+
+test('바다에서는 진화하기 전 1단계 무기도 스물여덟이 모두 멀찍이 떨어진 배에 닿는다: 첫 카드로 고른 무기가 노는 것처럼 보이지 않게', () => {
+  for (const [id, fields] of Object.entries(TOOL_SEA)) {
+    const base = TOOL_SPEC[id] || PIO_WEAPONS[id];
+    for (const field of Object.keys(fields)) assert.ok(base[field] !== undefined, `${id}.${field}: 없는 수치`);
+  }
+  const rows = KIT_WEAPONS.map(def => [def.id, fleet(charOf(def), def.id, null, 0, 1).dps, fleet(charOf(def), def.id).dps]);
+  const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
+  for (const [id, first, last] of rows) {
+    assert.ok(first > 30, `${id}: 1단계 초당 ${Math.round(first)} (${text})`);
+    assert.ok(last > first * 1.25, `${id}: 5단계가 1단계의 ${(last / first).toFixed(1)}배뿐 (${text})`);
   }
 });
 
