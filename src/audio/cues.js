@@ -95,6 +95,8 @@ const SOUND = {
   windBlade: 'windBlade',
   stoneSmash: 'impact',
   guestKilled: 'guestKilled',
+  swarmScene: 'swarmScene', // v0.37 떼가 모양을 지어 온다 · 등대로 몰려든다(core/swarm.js)
+  swarmHome: 'swarmHome',
   // v0.27 둘째 진화(core/evoForms.js)
   pillar: 'formBeam',
   fireflyHop: 'formHop',

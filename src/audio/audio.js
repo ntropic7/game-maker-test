@@ -155,6 +155,8 @@ export const AUDIO_SHORE = Object.freeze({
 // 고요·싸움 단계(0·1)에도 긴장 층(0.45)을 700Hz로 덮어 낮은 심장 북·현이 깔린다. 음량 0.9로 크기는 보통 밤보다 약 0.5dB 낮게(더 크게 하지 않는다).
 // 장면 곡(정비곡·징글)과 효과음은 그대로다.
 export const AUDIO_DEEP = Object.freeze({ lowShelf: 1, lowFreq: 150, highShelf: -6, highFreq: 2500, gain: 0.9, tensionFloor: 0.45, tensionCut: 700, fade: 1.5 });
+// v0.37 밤에는 음악이 한 걸음 물러난다: 폰 스피커가 내는 소리(280Hz 위)로 재면 무기가 맞는 소리가 음악보다 20dB 넘게 작아 묻혔다.
+export const AUDIO_ROOM = Object.freeze({ gain: 0.82, fade: 1.2 });
 // v0.21 10분 3막(docs/design/afterlight-v021-growth.md §7): 과수원 층 4갈래 위에 막마다 층을 하나씩 더한다.
 //   act2 「한밤」: 근음을 낮게 긋는 아쟁 · 어두운 패드 · 가야금·대금 주제의 빈자리를 길게 받는 해금 · 밤바람
 //   act3 「새벽 직전」: 장구 16분 몰이 · 매 박 북과 당김 · 8마디 끝 북 몰아치기 · 높은 E 새벽빛 지속음
@@ -298,6 +300,8 @@ export function createAudio(options = {}) {
   let trackBus = null; // 곡 gain이 모이는 곳 → 깊은 밤 셸프 → musicBus
   let deep = false; // v0.20 깊은 밤(setNight·setIntensity의 deep)
   let deepOn = false; // 지금 실제로 건 어둡게(밤 음악일 때만)
+  let roomLane = null; // v0.37 밤 음악 물리기
+  let roomOn = false;
   let deepLanes = null; // { low, high, gain } 깊은 밤 셸프·음량 자동화
   const failed = {}; // 받기·디코딩에 실패한 음원
   const loading = {}; // 이름 → 받기 약속
@@ -381,7 +385,10 @@ export function createAudio(options = {}) {
     trackBus.connect(deepLow);
     deepLow.connect(deepHigh);
     deepHigh.connect(deepGain);
-    deepGain.connect(musicBus);
+    const roomGain = ctx.createGain(); // v0.37 밤 음악만 한 걸음 물린다(AUDIO_ROOM)
+    deepGain.connect(roomGain);
+    roomGain.connect(musicBus);
+    roomLane = lane(roomGain.gain, 1);
     deepLanes = { low: lane(deepLow.gain, 0), high: lane(deepHigh.gain, 0), gain: lane(deepGain.gain, 1) };
     // 상태가 있는 노드(필터·압축기 앞 합)는 채널 수를 스테레오로 고정한다. 모노 곡에 스테레오 물소리가 붙거나 조용해질 때
     // 브라우저가 채널 수에 맞춰 필터 상태를 비우면 그 순간 '딱' 소리가 났다(실제 Chromium 렌더에서 확인). 모노를 좌우로 복사한 값이라 소리는 같다.
@@ -885,7 +892,12 @@ export function createAudio(options = {}) {
   // 깊은 밤이면 밤 음악(층·중간 보스·보스곡·옛 구조곡)에만 셸프·음량을 AUDIO_DEEP.fade초에 걸쳐 건다. 정비곡이 되면 같은 속도로 푼다.
   function applyDeep() {
     if (!ctx || !deepLanes) return;
-    const on = deep && NIGHT_MUSIC.has(musicTarget());
+    const night = NIGHT_MUSIC.has(musicTarget());
+    if (night !== roomOn) {
+      roomOn = night;
+      glide(roomLane, [[AUDIO_ROOM.fade, night ? AUDIO_ROOM.gain : 1]]);
+    }
+    const on = deep && night;
     if (on === deepOn) return;
     deepOn = on;
     const fade = AUDIO_DEEP.fade;
@@ -1354,7 +1366,7 @@ export function createAudio(options = {}) {
 
   // 걸러진 잡음. wobble {rate, depth}는 필터 주파수를 LFO로 흔든다(소용돌이의 휘도는 바람).
   // trem {rate, depth}는 음량을 LFO로 떨게 한다(깃털 털기 '부르르', 물 내뿜기 '푸').
-  function hiss({ dur = 0.1, vol = 0.12, type = 'bandpass', freq = 1800, to = null, q = 0.9, delay = 0, attack = 0.003, pan = 0, panTo = null, spin = null, wobble = null, trem = null, pri = 1 }) {
+  function hiss({ dur = 0.1, vol = 0.12, type = 'bandpass', freq = 1800, to = null, q = 0.9, delay = 0, attack = 0.003, hold = 0, pan = 0, panTo = null, spin = null, wobble = null, trem = null, pri = 1 }) {
     if (!ctx || !sfxOn) return null;
     const at = ctx.currentTime + delay;
     const end = at + dur + 0.03;
@@ -1386,6 +1398,8 @@ export function createAudio(options = {}) {
     const rise = Math.min(attack, dur * 0.9);
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), at + rise);
+    // v0.37 hold: 정점을 그만큼 지킨 뒤 준다. 짧은 소리는 곧장 줄면 힘이 실리기 전에 끝나 '탁' 하고 스치기만 했다
+    if (hold > 0) gain.gain.setValueAtTime(Math.max(0.0002, vol), at + Math.min(dur * 0.95, rise + hold));
     gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     source.connect(filter);
     let node = filter;
@@ -1880,6 +1894,20 @@ export function createAudio(options = {}) {
       for (const [semi, detune] of [[-5, 0], [2, 6]]) tone({ freq: noteHz(semi), to: noteHz(semi + 12), type: 'triangle', dur, vol: 0.026, attack: dur * 0.85, detune, vib: { rate: 12, depth: 9 }, pan, pri: 2 });
     },
   };
+  // v0.37 한꺼번에 쓰러뜨릴수록 큰 소리: 처치음은 0.04초에 한 번뿐이라 한 마리를 잡으나 서른 마리를 잡으나 똑같이 들렸다.
+  // 0.09초 안에 넷 · 열 · 스물넷째를 잡는 바로 그 순간에 '퍽 · 콰작 · 콰광'을 한 겹씩 덧붙인다
+  const MOW = [[4, 0.55, 0.05], [10, 0.85, 0.12], [24, 1.25, 0.2]]; // 마릿수, 세기, 길이
+  const mown = { at: -1e9, n: 0 };
+  function mow(now) {
+    if (now - mown.at > 90) { mown.at = now; mown.n = 0; }
+    mown.n++;
+    const rank = MOW.findIndex(row => row[0] === mown.n);
+    if (rank < 0 || !canPlay(`mow${rank}`, 110 + rank * 60)) return;
+    const [, k, dur] = MOW[rank];
+    hiss({ dur: 0.12 + dur, vol: 0.3 * k, type: 'bandpass', freq: vary(1500, 0.08), to: 420, q: 0.55, attack: 0.001, hold: 0.02 + dur * 0.2, pri: 1 });
+    tone({ freq: vary(520, 0.06), to: 130, type: 'triangle', dur: 0.12 + dur * 0.6, vol: 0.2 * k, attack: 0.001, hold: 0.02 + dur * 0.1, pri: 1 });
+    if (rank > 0) thump(vary(132, 0.06), 40, 0.2 * k, 0.16 + dur, 0, 1);
+  }
   // 다리가 물을 내리친 순간
   const armSplat = pan => {
     thump(105, 36, 0.3, 0.34, 0, 2);
@@ -1928,19 +1956,21 @@ export function createAudio(options = {}) {
     // v0.30 맞는 소리: 스치는 숨소리뿐이라 때린 느낌이 없었다(오너 테스트 #9). 짧은 '퍽'(낮은 북 + 마른 소리)
     hit: () => {
       if (!canPlay('hit', 62)) return;
-      thump(vary(215, 0.12), 88, 0.085, 0.06, 0, 0);
-      hiss({ dur: 0.036, vol: 0.06, type: 'bandpass', freq: vary(2500, 0.14), to: 900, q: 0.9, pri: 0 });
+      // v0.37 폰 스피커가 내는 가운데 소리로 옮겼다(전에는 낮은 북이라 폰에서 안 들렸다)
+      tone({ freq: vary(560, 0.12), to: 170, type: 'triangle', dur: 0.07, vol: 0.1, attack: 0.001, hold: 0.01, pri: 0 });
+      hiss({ dur: 0.06, vol: 0.13, type: 'bandpass', freq: vary(2300, 0.14), to: 800, q: 0.7, attack: 0.001, hold: 0.012, pri: 0 });
     },
     // 처치: 콤보가 오를수록 펜타토닉으로 한 칸씩 올라간다. 13콤보 이상은 맨 위 세 음을 오간다.
     kill: detail => {
-      if (!canPlay('kill', 40)) return;
+      mow(clock());
+      if (!canPlay('kill', 56)) return; // v0.37 떼가 늘어 쉬지 않고 울렸다: 조금 띄우고 하나하나를 또렷하게
       const combo = Math.max(1, detail?.combo || 1);
       const step = combo <= 13 ? combo - 1 : 10 + (combo % 3);
       const f = noteHz(penta(step) - 12);
       tone({ freq: f, to: f * 0.94, type: 'triangle', dur: 0.11, vol: 0.06, delay: 0.02, pri: 0 });
       // v0.30 터지는 몸: 아래로 뚝 떨어지는 '펑'이 먼저, 음은 그 위에 얹힌다
-      thump(vary(260, 0.1), 62, 0.13, 0.09, 0, 0);
-      hiss({ dur: 0.06, vol: 0.05, type: 'lowpass', freq: 3400, to: 500, pri: 0 });
+      tone({ freq: vary(430, 0.1), to: 96, type: 'triangle', dur: 0.12, vol: 0.13, attack: 0.001, hold: 0.016, pri: 0 });
+      hiss({ dur: 0.1, vol: 0.15, type: 'bandpass', freq: 1700, to: 520, q: 0.6, attack: 0.001, hold: 0.016, pri: 0 });
       if (detail?.kind === 'lump') thump(130, 60, 0.14, 0.18, 0, 1);
       // v0.19 새 적: 밤송이는 가시가 부서지는 '바삭', 부엉이는 깃털 '푸스스', 빛갉이는 빛이 풀려나는 작은 '퐁'
       else if (detail?.kind === 'burr') hiss({ dur: 0.06, vol: 0.035, type: 'bandpass', freq: 3200, q: 1.5, delay: 0.01, pri: 0 });
@@ -2231,13 +2261,27 @@ export function createAudio(options = {}) {
       thump(130, 52, 0.22, 0.35, 0, 3);
       [0, 7, 12, 16].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.55, vol: 0.055, attack: 0.004, delay: 0.05 + i * 0.07, pri: 3 }));
     },
+    // v0.37 떼가 모양을 지어 온다: 수백 장의 날개가 한꺼번에 스치는 바람. 마리가 많을수록 낮고 길게, 온 쪽에서 들린다
+    swarmScene: (detail, listenerX) => {
+      if (!canPlay('swarmScene', 700)) return;
+      const k = Math.min(1, (Number(detail?.count) || 12) / 60);
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.9 + 0.6 * k, vol: 0.13 + 0.09 * k, type: 'bandpass', freq: 2100 - 700 * k, to: 760, q: 0.7, attack: 0.28, hold: 0.12, trem: { rate: 24, depth: 0.75 }, pan, panTo: pan * 0.2, pri: 2 });
+      if (k > 0.5) drum(0.2 * k, 0.24);
+    },
+    // 불이 찬 등대로 벌레가 함께 몰려든다: 짧게 부풀어 오르는 날갯소리
+    swarmHome: detail => {
+      if (!canPlay('swarmHome', 4000)) return;
+      const k = Math.min(1, (Number(detail?.count) || 10) / 40);
+      hiss({ dur: 0.8, vol: 0.08 + 0.08 * k, type: 'bandpass', freq: 900, to: 2300, q: 0.8, attack: 0.5, trem: { rate: 27, depth: 0.7 }, pri: 1 });
+    },
     emberBlast: (detail, listenerX) => {
       const kind = detail?.kind;
       const pan = sidePan(detail, listenerX);
       if (kind === 'popup') {
         if (!canPlay('emberPop', 55)) return;
-        thump(vary(210, 0.12), 70, 0.13, 0.16, 0, 1);
-        hiss({ dur: 0.4, vol: 0.045, type: 'highpass', freq: vary(3200, 0.2), delay: 0.03, attack: 0.02, pan, pri: 1 });
+        tone({ freq: vary(480, 0.12), to: 110, type: 'triangle', dur: 0.16, vol: 0.15, attack: 0.001, hold: 0.02, pan, pri: 1 });
+        hiss({ dur: 0.3, vol: 0.1, type: 'bandpass', freq: vary(2400, 0.2), to: 900, q: 0.6, attack: 0.002, pan, pri: 1 });
       } else if (kind === 'walker') {
         if (!canPlay('emberPulse', 300)) return;
         thump(96, 42, 0.16, 0.4, 0, 2);
@@ -3440,7 +3484,7 @@ export function createAudio(options = {}) {
       const pan = sidePan(detail, listenerX) * 0.6;
       const lift = detail?.chain ? 1 + Math.min(4, Number(detail.chain) || 1) * 0.08 : 1;
       thump(vary(150, 0.08) * lift, 48, 0.16, 0.25, 0, 0);
-      hiss({ dur: 0.2, vol: 0.06, type: 'lowpass', freq: 2200 * lift, to: 300, pan, pri: 0 });
+      hiss({ dur: 0.22, vol: 0.24, type: 'bandpass', freq: 1500 * lift, to: 460, q: 0.6, attack: 0.001, hold: 0.025, pan, pri: 0 });
       hiss({ dur: 0.015, vol: 0.03, type: 'highpass', freq: 3000, delay: 0.03, pan, pri: 0 });
     },
     // 불새 포탑(진화)의 꿰뚫는 불새 탄: 밝게 휘익 나는 짧은 새소리(잦으니 140ms에 한 번, 작게).
