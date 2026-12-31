@@ -18,6 +18,7 @@ import { damageEnemy } from '../../src/core/damage.js';
 import { damageLighthouse } from '../../src/core/beacon.js';
 import { goldThresholds, lineMax, makeVillager } from '../../src/core/run.js';
 import { objectiveFor } from '../../src/core/objective.js';
+import { threadLife } from '../../src/core/thread.js';
 import { STRATEGIES, createBot } from '../../src/core/bot.js';
 import { wrapAngle } from '../../src/core/math.js';
 
@@ -110,7 +111,10 @@ test('숫자표: 막 셋의 길 · 바다 여덟 · 거북의 네 단계 · 장�
   assert.equal(new Set(SHIP_PARTS.map(part => part.name)).size, 11);
   for (const spec of Object.values(VOYAGE_BOSS)) for (const move of [...spec.deck, ...spec.deck2]) assert.ok(spec[move], `${move}: 숫자가 있다`);
   // 단계가 오를수록 매섭다
-  for (const row of [VOYAGE_PRESS.threat, VOYAGE_PRESS.pace, VOYAGE_PRESS.hurt, VOYAGE_PRESS.ease, VOYAGE_FRY.step]) assert.ok(row.length === 5 && row.every((n, i) => !i || n >= row[i - 1]));
+  const rises = row => row.length === 5 && row.every((n, i) => !i || n >= row[i - 1]);
+  for (const row of [VOYAGE_PRESS.threat, VOYAGE_PRESS.pace, VOYAGE_PRESS.ease, VOYAGE_FRY.step]) assert.ok(rises(row));
+  // 등대가 받는 피해의 배율은 낮은 단계가 더 크다(적이 적고 느리다). 다 곱한 힘은 단계마다 커진다
+  assert.ok(rises(VOYAGE_PRESS.hurt.map((n, i) => n * VOYAGE_PRESS.threat[i] * VOYAGE_PRESS.pace[i] * VOYAGE_FRY.step[i])), '단계가 오르면 등대가 받는 힘이 커진다');
 });
 
 test('다섯 단계 · 세 사람 모두 등대를 업은 거북과 함께 떠나고, 30초 동안 모든 값이 멀쩡하다', () => {
@@ -375,7 +379,16 @@ test('불이 찬 등대로 사람을 태우고 다가가면 불빛을 본 떼가
   const events = sail(state, 1, { x: 0, y: -1 }, { god: true });
   const lure = first(events, 'voyLure');
   assert.ok(lure && lure.n >= 12, `${lure?.n}마리`);
-  for (const fish of state.enemies) if (fish.voy === 'fry') assert.ok(Math.abs(wrapAngle(fish.mark - Math.PI / 2)) > 0.4, '내 뱃길에서는 떠오르지 않는다');
+  for (const fish of state.enemies) if (fish.voy === 'fry') assert.ok(Math.abs(wrapAngle(fish.mark - Math.PI / 2)) > 0.5, '내 뱃길에서는 떠오르지 않는다');
+  // 떠나자마자는 더 넓게 비운다: 첫 귀환에서 갑자기 부딪히지 않는다
+  const early = quietSea({ t: 0 });
+  moor(early, 0, 300);
+  early.lighthouse.charge = 1;
+  early.lighthouse.radius = 1;
+  rope(early, 6);
+  const wide = [];
+  sail(early, 0.7, { x: 0, y: -1 }, { god: true, each: s => { for (const fish of s.enemies) if (fish.voy === 'fry' && fish.riseAt && !wide.includes(fish)) { wide.push(fish); assert.ok(Math.abs(wrapAngle(fish.mark - Math.PI / 2)) > 0.9, '첫 귀환의 뱃길'); } } });
+  assert.ok(wide.length >= 8, `${wide.length}마리`);
   // 빈 배로 오면 떠오르지 않는다
   const empty = quietSea();
   moor(empty, 0, 300);
@@ -497,6 +510,45 @@ test('바다의 적은 나를 지나쳐 등대로 간다: 떼가 아무리 붙�
   assert.equal(state.stats.beaconBy.gnaw > 0, true);
 });
 
+// ───────── 다올의 실 ─────────
+test('다올이 거북 둘레를 한 바퀴 돌아 실을 닫으면 등대를 감싸고, 등딱지에 붙은 떼가 모두 타 버린다', () => {
+  const state = quietSea({ character: 'weaver' });
+  moor(state, 166, 0);
+  const list = [];
+  for (let i = 0; i < 4; i++) list.push(...voySchool(state, { n: 12, a: -Math.PI / 2 + (i - 1.5) * 0.5, out: -330 }));
+  for (const fish of list) Object.assign(fish, { orbit: 0, aim: 'home' });
+  const dim = s => { s.voyage.beam.on = 0; };
+  sail(state, 5, STILL, { god: true, each: dim });
+  const stuck = state.enemies.filter(foe => foe.grip !== undefined).length;
+  assert.ok(stuck > 14, `${stuck}마리가 붙어 있다`);
+  state.thread.points.length = 0; // 한 바퀴만 본다
+  state.thread.points.push({ x: state.player.x, y: state.player.y, d: 0, t: state.t });
+  const round = s => { const a = Math.atan2((s.player.y - home.y) / 142, (s.player.x - home.x) / 166) + 0.5; const x = home.x + Math.cos(a) * 166 - s.player.x; const y = home.y + Math.sin(a) * 142 - s.player.y; const d = Math.hypot(x, y) || 1; return { x: x / d, y: y / d }; };
+  const loops = state.stats.exp.loops;
+  sail(state, 6, round, { god: true, each: dim });
+  assert.ok(state.stats.exp.loops > loops, '실이 닫혔다');
+  assert.equal(state.enemies.filter(foe => !foe.dead && foe.grip !== undefined).length, 0, '붙은 떼가 없다');
+});
+
+test('다올의 실은 바다에서 더 오래 남고 굵으며, 보스의 몸 곁을 지나가면 보스를 태운다', () => {
+  const land = startNight({ seed: 5, night: 'orchard', firstNight: false, experiment: 'weaver', draft: {} });
+  const sea = seaNight({ seed: 5, character: 'weaver' });
+  assert.ok(threadLife(sea) > threadLife(land) * 1.4, `${threadLife(sea).toFixed(1)}초 > ${threadLife(land).toFixed(1)}초`);
+  const burnt = character => {
+    const state = quietSea({ character });
+    const boss = voyBossSpawn(state, 'kingCrab');
+    boss.timer = 1e9;
+    boss.state = 'walk';
+    const { hp } = boss;
+    const still = s => { s.voyage.beam.on = 0; boss.x = home.x; boss.y = home.y + VOYAGE_BOSS.kingCrab.y; boss.timer = 1e9; };
+    moor(state, -230, -180);
+    sail(state, 2, { x: 1, y: 0 }, { god: true, each: still }); // 몸에서 40쯤 떨어져 지나간다
+    return hp - boss.hp;
+  };
+  assert.equal(burnt(null), 0, '피오는 지나가기만 한다');
+  assert.ok(burnt('weaver') > 40, `${burnt('weaver').toFixed(0)}`);
+});
+
 test('돌게는 기어올라 등대를 두드리고, 바다뱀은 감아 물고, 소라게는 들이받는다. 저마다 등대를 깎는다', () => {
   for (const [kind, cause] of [['crab', 'crab'], ['eel', 'eel'], ['hermit', 'hermit'], ['puffer', 'puffer']]) {
     const state = quietSea();
@@ -584,7 +636,7 @@ test('바다마다 새 쪽에서 몰려온다: 물결이 1.6초 먼저 일고, �
   const state = seaNight({ seed: 5 });
   state.draft.start = false;
   const fronts = [];
-  sail(state, 62, STILL, { god: true, each: s => { s.lighthouse.hp = s.lighthouse.maxHp; s.cards.pendingLevels = 0; }, stop: e => { if (e.type === 'voyFront') fronts.push(e); return false; } });
+  sail(state, 62, STILL, { god: true, each: s => { s.lighthouse.hp = s.lighthouse.maxHp; s.cards.pendingLevels = 0; if (s.phase === 'cards') chooseCard(s, s.cards.offer[0].id); }, stop: e => { if (e.type === 'voyFront') fronts.push(e); return false; } });
   assert.ok(fronts.length >= 4, `${fronts.length}번`);
   for (let i = 1; i < fronts.length; i++) assert.ok(Math.abs(wrapAngle(fronts[i].a - fronts[i - 1].a)) > 1.6, '불빛을 크게 돌려야 한다');
   assert.ok(fronts.every(front => front.dur === VOYAGE_FRY.warn));
@@ -684,7 +736,7 @@ test('처음 1분: 낮은 단계는 떠나자마자 등대가 덜 아프고, 80�
   for (const { n } of STAGE_STEPS) assert.ok(at(n, 0) <= at(n, 40) && at(n, 40) <= at(n, 80) && at(n, 80) === at(n, 300), `${n}단계`);
   assert.ok(at(1, 0) < at(1, 80) * 0.3 && at(2, 0) < at(2, 80) * 0.45);
   assert.equal(at(5, 0), at(5, 80), '5단계는 처음부터 제 세기다');
-  assert.ok(at(5, 80) > at(1, 80));
+  assert.ok([2, 3, 4, 5].every(n => at(n, 0) > at(n - 1, 0)), '떠나자마자는 단계가 낮을수록 너그럽다');
 });
 
 // ───────── 보스 ─────────

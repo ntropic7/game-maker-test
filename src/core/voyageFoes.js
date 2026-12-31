@@ -477,10 +477,11 @@ export function voyRing(state, n, { rise = 1.1, rx = 214, ry = 318, gap = 0 } = 
 
 // 등대로 돌아오는 배를 따라 거북 둘레에서 떠오르는 물고기. 배가 오는 쪽(a)은 비워 둔다
 export function voyLure(state, n, a) {
-  const { rise, ring } = VOYAGE_FRY.home;
+  const { rise, ring, hole } = VOYAGE_FRY.home;
+  const open = hole[0] + (hole[1] - hole[0]) * Math.min(1, state.t / VOYAGE_PRESS.easeFor);
   let born = 0;
   for (let i = 0; i < n; i++) {
-    const at = a + 0.5 + ((i * 0.618) % 1) * (Math.PI * 2 - 1);
+    const at = a + open + ((i * 0.618) % 1) * (Math.PI - open) * 2;
     const pad = ring[0] + (ring[1] - ring[0]) * ((i * 0.381) % 1);
     const fish = vfFryOne(state, SHELL_X + Math.cos(at) * (VOYAGE.shell.rx + pad), SHELL_Y + Math.sin(at) * (VOYAGE.shell.ry + pad), at, { riseAt: state.t + rise + ((i * 0.27) % 1) * 0.3, airborne: true, siege: true });
     if (fish) born += 1;

@@ -85,6 +85,10 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const press = hot ? hot.most : 0;
     target = best ? best.id : null;
     if (best && score > (dim ? 120 : 0) + Math.min(220, press * 6)) return best;
+    if (state.experiment === 'weaver' && !boss) { // 다올은 거북 둘레를 한쪽으로 돌아 실로 감싼다
+      const turn = Math.atan2((player.y - SEA_HOME.y) / 142, (player.x - SEA_HOME.x) / 166) + 0.6;
+      return { x: SEA_HOME.x + Math.cos(turn) * 166, y: SEA_HOME.y + Math.sin(turn) * 142, id: null, soft: true };
+    }
     if (!hot) return best || { x: SEA_HOME.x + 60, y: SEA_HOME.y + 170, id: null, soft: true };
     return { x: SEA_HOME.x + Math.cos(hot.a) * 178, y: SEA_HOME.y + Math.sin(hot.a) * 176, id: null, soft: true };
   }

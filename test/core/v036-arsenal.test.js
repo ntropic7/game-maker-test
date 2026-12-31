@@ -15,6 +15,7 @@ import { deepScale, draftGuests } from '../../src/core/difficulty.js';
 import { spawnEnemy, toughUnit } from '../../src/core/enemies.js';
 import { STRATEGIES, createBot } from '../../src/core/bot.js';
 import { damageEnemy } from '../../src/core/damage.js';
+import { chooseCard } from '../../src/core/lighthouse.js';
 import { forgeLook, forgeMore, forgePace, forgeSize, weaponPower } from '../../src/core/items.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
 
@@ -420,6 +421,7 @@ test('바다에서도 1단계 무기 스물여덟이 모두 제 몫을 한다: �
       state.cards.goldQueue.length = 0;
       stepNight(state, STEP, bot.input(state));
       drainEvents(state);
+      if (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id); // 창이 뜬 채 두면 시간이 열에 하나로 흘러 재는 45초가 짧아진다
     }
     const own = state.stats.byWeapon[def.id];
     return [def.id, own ? own.dmg / 45 : 0];

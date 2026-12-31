@@ -128,10 +128,11 @@ export const VOYAGE_FRY = Object.freeze({
   step: Object.freeze([1, 1.06, 1.12, 1.16, 1.2]),
   boss: Object.freeze([20, 32, 40]), // 보스와 싸우는 동안 화면에 두는 수(막마다)
   // 사람을 태우고 등대로 돌아가면 불빛을 본 물고기가 등대 둘레에서 함께 떠오른다(과수원의 떼가 집까지 따라오는 것과 같다. swarmRule.SWARM.home): 등대에 닿는 순간 함께 터진다
-  home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]) }),
+  home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]),
+    hole: Object.freeze([1, 0.62]) }), // 배가 오는 쪽으로 비워 두는 폭의 반(라디안): 떠나자마자 → easeFor초 뒤. 첫 귀환에서 갑자기 부딪히지 않게
 });
-// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다)
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.32, 1.24, 1.17, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
   ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
@@ -166,6 +167,10 @@ export const VOYAGE_BOSS = Object.freeze({
     beams: Object.freeze({ warn: 1.05, half: 20, len: 960, from: 1.2, to: 0.2, time: 2.5 }),
     surge: Object.freeze({ warn: 0.85, speed: 216, step: 46, hole: 122, gap: 0.6 }) }),
 });
+
+// ── 다올의 실(thread.js) ── 바다의 적은 나를 쫓지 않고 등대로 가므로 지나온 길을 밟는 일이 드물다. 그래서 실이 더 오래 남고(life) 더 굵다(width).
+// 보스는 몸이 커서 배가 곁에 붙지 못한다. 몸에서 boss 안으로 지나간 실도 닿은 것으로 친다(그림의 집게와 다리는 몸의 반지름보다 훨씬 넓다)
+export const VOYAGE_SILK = Object.freeze({ life: 1.6, width: 1.6, boss: 76 });
 
 // ── 물과 하늘(voyageWater.js) ──
 export const VOYAGE_WATER = Object.freeze({

@@ -430,10 +430,11 @@ const VOYAGE_FRY = Object.freeze({
   step: Object.freeze([1, 1.06, 1.12, 1.16, 1.2]),
   boss: Object.freeze([20, 32, 40]), // 보스와 싸우는 동안 화면에 두는 수(막마다)
   // 사람을 태우고 등대로 돌아가면 불빛을 본 물고기가 등대 둘레에서 함께 떠오른다(과수원의 떼가 집까지 따라오는 것과 같다. swarmRule.SWARM.home): 등대에 닿는 순간 함께 터진다
-  home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]) }),
+  home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]),
+    hole: Object.freeze([1, 0.62]) }), // 배가 오는 쪽으로 비워 두는 폭의 반(라디안): 떠나자마자 → easeFor초 뒤. 첫 귀환에서 갑자기 부딪히지 않게
 });
-// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다)
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.32, 1.24, 1.17, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
   ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
@@ -468,6 +469,10 @@ const VOYAGE_BOSS = Object.freeze({
     beams: Object.freeze({ warn: 1.05, half: 20, len: 960, from: 1.2, to: 0.2, time: 2.5 }),
     surge: Object.freeze({ warn: 0.85, speed: 216, step: 46, hole: 122, gap: 0.6 }) }),
 });
+
+// ── 다올의 실(thread.js) ── 바다의 적은 나를 쫓지 않고 등대로 가므로 지나온 길을 밟는 일이 드물다. 그래서 실이 더 오래 남고(life) 더 굵다(width).
+// 보스는 몸이 커서 배가 곁에 붙지 못한다. 몸에서 boss 안으로 지나간 실도 닿은 것으로 친다(그림의 집게와 다리는 몸의 반지름보다 훨씬 넓다)
+const VOYAGE_SILK = Object.freeze({ life: 1.6, width: 1.6, boss: 76 });
 
 // ── 물과 하늘(voyageWater.js) ──
 const VOYAGE_WATER = Object.freeze({
@@ -8602,6 +8607,7 @@ function threadTouch(state, enemy, dps, px, py, big) {
 
 
 
+
 const threadQuery = [];
 
 function setupThread(state) {
@@ -8665,7 +8671,7 @@ function threadLife(state) {
   const owned = state.cards?.owned?.threadLong || 0;
   // v0.21 다올 특기 긴 실(daolThread): 빛실 시간에 곱한다(meta 없으면 1)
   return (THREAD.lifetime + Math.min(THREAD.lifetimeVillagerMax, THREAD.lifetimePerVillager * state.line.length) + THREAD.lifetimePerLevel * owned
-    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread') * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.lifeMult : fuseExtra(state, 'silk', 'life', 1));
+    + DAOL_WEAPONS.silk.lifePerLevel * silkBonus(state)) * metaMult(state, 'daolThread') * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.lifeMult : fuseExtra(state, 'silk', 'life', 1)) * (state.voyage ? VOYAGE_SILK.life : 1);
 }
 
 // 다올 빛실 단계 덤(1단계 = 0). 옛 실험 thread(피오)는 0
@@ -8680,7 +8686,7 @@ function threadMax(state) {
 }
 // 실 길이 상한. v0.27 질긴 빛실(둘째 진화)은 상한도 늘어난다
 function threadCap(state) {
-  return THREAD.hardCap * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.capMult : fuseExtra(state, 'silk', 'cap', 1));
+  return THREAD.hardCap * (isFormB(state, 'silk') ? WEAPON_FORMS.silk.capMult : fuseExtra(state, 'silk', 'cap', 1)) * (state.voyage ? VOYAGE_SILK.life : 1);
 }
 
 function updateThread(state, dt) {
@@ -8753,7 +8759,7 @@ function updateTangle(state, dt) {
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
   // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
-  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) * forgeSize(state, 'silk') : 1;
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) * forgeSize(state, 'silk') * (state.voyage ? VOYAGE_SILK.width : 1) : 1;
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
@@ -8764,9 +8770,8 @@ function updateTangle(state, dt) {
   // v0.31 주워 쓰는 판: 닿는 순간은 한 방, 그 뒤로는 틱마다(charTools.threadTouch). 초당 피해는 카드에 적힌 수치 그대로다
   const drafted = weaver && Boolean(state.draft);
   const dps = drafted ? byLevel(TOOL_SPEC.silk.damage, weaponLevel(state, 'silk') || 1) * gearMult(state, 'damage') * weaponPower(state, 'silk') : 0;
-  const { sea } = state.thread;
-  for (const line of sea ? [points, sea.points] : [points]) for (let i = line.length - 1; i >= 0; i -= 2) {
-    const point = line[i];
+  for (let i = points.length - 1; i >= 0; i -= 2) {
+    const point = points[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
       if (enemy.dead || enemy.practice) continue;
       if (!weaver && (enemy.kind !== 'moth' || enemy.tangledUntil >= until)) continue;
@@ -8786,6 +8791,17 @@ function updateTangle(state, dt) {
       }
     }
   }
+  // v0.38 바다의 보스: 몸 곁을 지나간 실도 닿은 것으로 친다(VOYAGE_SILK)
+  const giant = drafted && state.voyage && state.voyage.boss;
+  if (giant && !giant.dead && !giant.airborne && giant.burnT !== state.t) {
+    const near = (giant.radius + VOYAGE_SILK.boss + range) ** 2;
+    for (let i = points.length - 1; i >= 0; i -= 4) {
+      if (dist2(giant.x, giant.y, points[i].x, points[i].y) > near) continue;
+      giant.burnT = state.t;
+      threadTouch(state, giant, dps, points[i].x, points[i].y, bigBurn);
+      break;
+    }
+  }
   // v0.19 QA: 보스는 적 격자에 없어 빛실 화상이 닿지 않았다(감지 않는 다올은 보스를 거의 못 깎았다).
   // 실이 보스 몸에 닿아 있으면 화상의 절반을 껍질과 상관없는 고정 피해로 준다(틱마다 한 번). 큰 피해는 여전히 감기가 맡는다.
   const boss = state.boss;
@@ -8794,11 +8810,9 @@ function updateTangle(state, dt) {
     const bodyY = boss.y - 30;
     // v0.31 주워 쓰는 판은 틱마다 모아서 준다: 프레임마다 때리면 보스가 내내 하얗게 번쩍인다
     if (drafted && state.t - (boss.silkT ?? -9) < TOOL_SPEC.silk.tick) return;
-    const touches = line => {
-      for (let i = line.length - 1; i >= 0; i -= 4) if (dist2(boss.x, bodyY, line[i].x, line[i].y) <= reach) return true;
-      return false;
-    };
-    if (touches(points) || (sea && touches(sea.points))) {
+    let touches = false;
+    for (let i = points.length - 1; i >= 0 && !touches; i -= 4) touches = dist2(boss.x, bodyY, points[i].x, points[i].y) <= reach;
+    if (touches) {
       boss.silkT = state.t;
       damageBoss(state, (drafted ? dps * TOOL_SPEC.silk.tick : burn) * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
     }
@@ -23008,10 +23022,11 @@ function voyRing(state, n, { rise = 1.1, rx = 214, ry = 318, gap = 0 } = {}) {
 
 // 등대로 돌아오는 배를 따라 거북 둘레에서 떠오르는 물고기. 배가 오는 쪽(a)은 비워 둔다
 function voyLure(state, n, a) {
-  const { rise, ring } = VOYAGE_FRY.home;
+  const { rise, ring, hole } = VOYAGE_FRY.home;
+  const open = hole[0] + (hole[1] - hole[0]) * Math.min(1, state.t / VOYAGE_PRESS.easeFor);
   let born = 0;
   for (let i = 0; i < n; i++) {
-    const at = a + 0.5 + ((i * 0.618) % 1) * (Math.PI * 2 - 1);
+    const at = a + open + ((i * 0.618) % 1) * (Math.PI - open) * 2;
     const pad = ring[0] + (ring[1] - ring[0]) * ((i * 0.381) % 1);
     const fish = vfFryOne(state, SHELL_X + Math.cos(at) * (VOYAGE.shell.rx + pad), SHELL_Y + Math.sin(at) * (VOYAGE.shell.ry + pad), at, { riseAt: state.t + rise + ((i * 0.27) % 1) * 0.3, airborne: true, siege: true });
     if (fish) born += 1;
@@ -23809,8 +23824,8 @@ function vbHold(boss) {
 
 
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
-// 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올의 빛실은 피오의 활보다 넓게 못 쓸고, 도담의 등불은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([0.8, 0.78]), builder: Object.freeze([1.1, 1.6]) });
+// 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
+const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
 const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
@@ -25408,6 +25423,10 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const press = hot ? hot.most : 0;
     target = best ? best.id : null;
     if (best && score > (dim ? 120 : 0) + Math.min(220, press * 6)) return best;
+    if (state.experiment === 'weaver' && !boss) { // 다올은 거북 둘레를 한쪽으로 돌아 실로 감싼다
+      const turn = Math.atan2((player.y - SEA_HOME.y) / 142, (player.x - SEA_HOME.x) / 166) + 0.6;
+      return { x: SEA_HOME.x + Math.cos(turn) * 166, y: SEA_HOME.y + Math.sin(turn) * 142, id: null, soft: true };
+    }
     if (!hot) return best || { x: SEA_HOME.x + 60, y: SEA_HOME.y + 170, id: null, soft: true };
     return { x: SEA_HOME.x + Math.cos(hot.a) * 178, y: SEA_HOME.y + Math.sin(hot.a) * 176, id: null, soft: true };
   }

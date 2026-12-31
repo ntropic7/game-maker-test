@@ -19,8 +19,8 @@ import { queueEmber } from './embers.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
-// 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올의 빛실은 피오의 활보다 넓게 못 쓸고, 도담의 등불은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([0.8, 0.78]), builder: Object.freeze([1.1, 1.6]) });
+// 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
+const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
 const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
