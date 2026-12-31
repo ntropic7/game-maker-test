@@ -30,10 +30,10 @@ export function deepScale(state, key) {
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
 }
-// 화면의 "적 체력 +N%"가 읽는 값
+// 화면의 "적 체력 +N%"가 읽는 값: 그 마을 1단계에 견준 배수(바다의 1단계는 배가 벌레보다 단단해 1이 아니다)
 export function stepHp(id, step) {
   const own = NIGHTS[id] && NIGHTS[id].scale;
-  if (own) return own[step - 1].enemyHp ?? 1;
+  if (own) return (own[step - 1].enemyHp ?? 1) / (own[0].enemyHp ?? 1);
   return step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1;
 }
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
