@@ -7,6 +7,8 @@ import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
 import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft, kitVillage } from './kit.js';
 import { swarmGoldK } from './swarmRule.js';
+import { voyGoldK } from './voyageHull.js';
+import { SHIP_GEAR, VOYAGE } from './voyageTable.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -269,7 +271,7 @@ export function lineWeight(state) {
 export function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
   // 밤마다 적 문턱이 다를 수 있다.
-  return { n: GOLD.n, k: swarmGoldK(state, state.night.goldK ?? GOLD.k) };
+  return { n: GOLD.n, k: state.voyage ? voyGoldK(state) : swarmGoldK(state, state.night.goldK ?? GOLD.k) };
 }
 
 export function eventActive(state, id) {
@@ -277,7 +279,7 @@ export function eventActive(state, id) {
 }
 
 export function lineMax(state) {
-  return 12 + state.cards.owned.longLine * 4;
+  return 12 + state.cards.owned.longLine * 4 + (state.voyage && state.voyage.parts.net ? SHIP_GEAR.net.slots : 0);
 }
 
 export function lanternRadius(state) {
@@ -285,7 +287,7 @@ export function lanternRadius(state) {
 }
 
 export function lighthouseRadius(state) {
-  return [90, 140, 180][state.cards.owned.wideLight];
+  return (state.voyage ? [VOYAGE.dock, VOYAGE.dock + 30, VOYAGE.dock + 56] : [90, 140, 180])[state.cards.owned.wideLight];
 }
 
 export function lighthouseRecharge(state) {
@@ -317,7 +319,6 @@ export function overdriveOn(state) {
 // 첫 판(튜토리얼)은 첫 문턱만 낮은 FIRST_NIGHT_LIGHT_LEVELS(첫 맡기기에서 첫 카드 창, 온보딩 그대로).
 export function levelThresholds(state) {
   if (state.experiment === 'thread' || state.experiment === 'graze') return LEVEL_THRESHOLDS;
-  if (state.night.levels) return state.night.levels; // v0.35 갯마을의 바다는 제 문턱을 쓴다
   if (state.draft) return state.firstNight ? KIT_FIRST_LIGHT_LEVELS : KIT_LIGHT_LEVELS; // v0.28 상한 없는 완만한 곡선
   return state.firstNight ? FIRST_NIGHT_LIGHT_LEVELS : LIGHT_LEVELS;
 }
@@ -329,7 +330,7 @@ export function addLight(state, amount, source, n = 0) {
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
   if (source === 'mote') amount *= emberMult(state, 'mote') * kitVillage(state, 'mote'); // v0.27 욕심쟁이 등불 · v0.36 벌레가 더 많은 마을
-  if (state.voyage) amount *= state.voyage.lightK; // v0.35 바다에는 빛이 훨씬 많이 뜬다: 레벨은 다른 마을과 비슷하게 오르도록 나눈다
+  if (state.voyage) amount *= state.voyage.lightK; // 갯마을의 레벨이 과수원과 비슷하게 오르도록 맞춘다(voyageTable.js VOYAGE.light)
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });

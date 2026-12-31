@@ -15,7 +15,6 @@ const SF_LEAVES = 40;
 const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
 const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
-const SF_SEA_SIGHT = Object.freeze([178, 204, 236, 276]); // v0.35 바다에서는 배가 클수록 등불이 멀리 비춘다(나룻배 → 거북선)
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
 const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
 
@@ -266,7 +265,7 @@ export function createStepFx({ ctx, camera, particles }) {
   // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
   // 깜깜한 밤에 주인공 둘레로 보이는 반지름(다른 단계는 0 = 보통)
-  const sight = state => (stepInfo(state).id !== 'dim' ? 0 : state.voyage ? SF_SEA_SIGHT[state.voyage.stage] : lerp(SF_SIGHT[1], SF_SIGHT[0], glow));
+  const sight = state => (stepInfo(state).id !== 'dim' ? 0 : lerp(SF_SIGHT[1], SF_SIGHT[0], glow));
 
   // 바람 부는 밤에 나무가 휘는 정도(위로 갈수록 이만큼 옆으로 밀린다). 돌풍이 불면 부는 쪽으로 크게 눕고, 쉬는 동안에도 흔들린다
   let leaning = false;

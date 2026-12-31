@@ -26,11 +26,11 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  // v0.35 갯마을은 바다다: 갯벌의 일곱(돌게 · 짱뚱어 · 소라게 · 불가사리 · 가시조개 · 갈매기 · 갯가재)은 없어졌고 배들이 들어왔다
-  'sloop', 'galley', 'powder', 'battery', 'flagship', 'ghostShip', 'shark', 'fish', 'jelly', 'octo', 'puffer', 'kingCrab', 'kingOcto', 'imugi']);
+  // v0.38 갯마을의 바다: 해적의 배들(v0.35)은 없어지고 등대로 몰려드는 바다의 것들이 산다
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
-const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('sloop'));
+const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('fish'));
 // 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 export const MONSTER_GROUPS = Object.freeze([
@@ -744,7 +744,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
-    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, swept: summary.voyage.swept, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }

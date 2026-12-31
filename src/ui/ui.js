@@ -19,7 +19,7 @@ import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
 import { bossTitle } from '../core/bossSpecial.js';
 import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
-import { uvHudUpdate, uvRouteMarkup, uvShipMarkup } from './voyageHud.js';
+import { uvHudUpdate, uvRouteMarkup, uvTurtleMarkup } from './voyageHud.js';
 import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
 import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
@@ -109,8 +109,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
-    case 'eliteSpawn': if (event.kind === 'flagship') return { key: `elite:flagship:${at}`, text: '해적 기함 등장!', tone: 'danger', svg: icon('pirate') };
-      return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -252,7 +251,7 @@ const UI_HEART_FX = ['hit', 'heal'];
 // v0.24 하트 한 줄에 둘 수(넘으면 두 줄)
 const UI_HEART_ROW = 6;
 const UI_MISSION_FX = ['bump', 'ding'];
-const UI_SHIP_FX = ['bump', 'grow'];
+const UI_TURTLE_FX = ['bump', 'grow'];
 const uiFlash = (el, cls, group) => {
   el.classList.remove(...group);
   uiRestart(el, cls);
@@ -280,7 +279,7 @@ export function createUI(root, handlers) {
             <span class="mc-text" aria-hidden="true"><span class="mc-top" id="mission-top">구출</span><span class="mc-main" id="mission-main"></span></span>
             <i class="mc-bar" aria-hidden="true"><em id="mission-fill"></em></i>
           </div>
-          ${uvShipMarkup()}
+          ${uvTurtleMarkup()}
         </div>
         <button class="icon-button pause-button" id="pause-btn" type="button" aria-label="일시정지"><span class="pause-glyph" aria-hidden="true"></span></button>
       </div>
@@ -546,7 +545,7 @@ export function createUI(root, handlers) {
       if (seals.length > (before ? before.split(',').filter(Boolean).length : 0)) uiRestart(sealChip, 'pop');
     });
 
-    uvHudUpdate($, set, s, (el, name) => uiFlash(el, name, UI_SHIP_FX)); // v0.35 항해하는 밤: 배와 뱃길
+    uvHudUpdate($, set, s, (el, name) => uiFlash(el, name, UI_TURTLE_FX)); // v0.38 갯마을: 거북과 바닷길
     const pill = $('#line-pill');
     set('line', `${s.line}/${s.lineMax}`, (value, before) => {
       $('#line-count').textContent = s.line;
@@ -1077,6 +1076,12 @@ export function createUI(root, handlers) {
       if (event.later) setTimeout(flushActBanner, 5200);
       return;
     }
+    // 바다 이름과 "대폭발"은 같은 자리에 뜬다: 폭발 글자가 먼저, 바다 이름은 그다음
+    if (event.sea && hud.classList.contains('banner-on')) {
+      run.bannerLater = { act: model.act, sea: event.sea, at: (run.bannerLater && run.bannerLater.at) || performance.now() };
+      setTimeout(flushActBanner, 450);
+      return;
+    }
     run.bannerLater = null;
     clearTimeout(actTimer);
     actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
@@ -1086,6 +1091,7 @@ export function createUI(root, handlers) {
     hud.classList.add('act-on'); // 큰 글씨가 떠 있는 2초 동안 숨 고르기 줄은 물러난다(겹침 방지)
     run.bannerAct = model.act;
     run.bannerSea = event.sea;
+    run.bannerShownAt = performance.now();
     hideNightCard();
     uiRestart(actBanner, 'show');
     actTimer = setTimeout(hideActBanner, model.ms);
@@ -1146,7 +1152,7 @@ export function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -1176,6 +1182,14 @@ export function createUI(root, handlers) {
     if (!banner || hud.hidden) return;
     hideNightCard();
     endBossName();
+    // 바다 이름이 떠 있을 때 터지면 이름이 물러난다. 방금 뜬 이름이면 폭발 글자가 지나간 뒤에 다시 띄운다
+    if (!actBanner.hidden && run.bannerSea) {
+      if (performance.now() - (run.bannerShownAt || 0) < 1100) {
+        run.bannerLater = { act: run.bannerAct || 1, sea: run.bannerSea, at: performance.now() };
+        setTimeout(flushActBanner, 900);
+      }
+      hideActBanner();
+    }
     // v0.28 "충전 중"은 한 판에 두 번까지만(그 뒤로는 등대 둘레의 충전 원이 말한다)
     if (event.charged === false) run.waitNotes = (run.waitNotes || 0) + 1;
     const model = uiBannerModel(event, { waitNote: (run.waitNotes || 0) <= UI_WAIT_NOTES });
@@ -1277,11 +1291,11 @@ export function createUI(root, handlers) {
     // 첫 판의 첫 카드에서만: 레벨 칩(빛 막대)과 카드의 관계를 한 줄로 알려 준다.
     const teach = !gold && !actGift && !ember && !form && !kit && run.firstNight && run.offers === 1 && Boolean(uiV22Text('tutorial.card'));
     if (teach) uiRestart($('#lh-chip'), 'teach');
-    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${ember && opts.ship ? ' sea' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
+    cards.className = `cards${teach ? ' teach' : ''}${gold ? ' gold' : ''}${actGift ? ' act-gift' : ''}${ember ? ' ember' : ''}${ember && opts.turtle ? ' sea' : ''}${form ? ' form' : ''}${kit ? ` kit kit-${kit}` : ''}`;
     cards.setAttribute('role', 'group');
-    cards.setAttribute('aria-label', ember ? (opts.ship ? '배 장비 고르기' : '보스 능력 고르기') : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
+    cards.setAttribute('aria-label', ember ? (opts.turtle ? '거북 장비 고르기' : '보스 능력 고르기') : kit ? uiKitAria(kit) : form ? `${uiFormTitle(offer)} 고르기` : gold ? '황금 카드 고르기' : actGift ? uiFill(GROWTH_COPY.actBreak.giftAria, { act: uiGiftActName(giftAct) }) : '카드 고르기');
     const reroll = gold ? '' : `<button class="reroll-btn" id="reroll-btn" type="button" hidden><i aria-hidden="true">${icon('reroll')}</i>다시 뽑기<b class="rr-n" aria-hidden="true">0</b></button>`;
-    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, ship: opts.ship || null });
+    if (ember) cards.innerHTML = uiEmberMarkup(offer, { from: opts.from || null, n: opts.n || 1, reroll, turtle: opts.turtle || null });
     else if (form) cards.innerHTML = uiFormMarkup(offer);
     else if (kit) cards.innerHTML = uiKitMarkup(offer, { mode: kit, level: opts.level || 0, reroll: kit === 'gold' || kit === 'fuse' ? '' : reroll, later: kit === 'fuse', evo: uiKitOn(lastHud && lastHud.items) ? lastHud.items.evo : null });
     else cards.innerHTML = `<div class="cards-head">${head}${reroll}</div>
@@ -1290,7 +1304,7 @@ export function createUI(root, handlers) {
     updateReroll();
     cards.hidden = false;
     uiRestart(cards, 'show');
-    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion(), opts.ship || null);
+    if (ember || form) emberStop = uiEmberPlay(cards, opts.char || 'pio', uiReducedMotion(), opts.turtle || null);
     else if (kit) emberStop = uiKitPlay(cards, opts.char || 'pio', uiReducedMotion());
     let locked = false;
     cards.querySelectorAll('[data-card]').forEach(button => button.addEventListener('click', () => {
@@ -1974,7 +1988,7 @@ export function createUI(root, handlers) {
       char: canvas.dataset.char,
       kind: canvas.dataset.kind,
       night: canvas.dataset.night,
-      ship: canvas.dataset.ship || '', // 항해한 판의 배 "단계:장비,장비"
+      turtle: canvas.dataset.turtle || '', // 갯마을 판의 돌거북 "단계:장비,장비"
       feet: $('#result-title').offsetTop - 3,
       reduced: uiReducedMotion(),
       hidden: () => scroller.scrollTop > canvas.offsetHeight,

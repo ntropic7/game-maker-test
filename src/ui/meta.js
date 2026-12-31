@@ -12,7 +12,7 @@ import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
 import { forgeWeapons } from '../growth.js';
-import { UV_TRAIT, uvStep, uvStepHeal } from './voyageCopy.js';
+import { UV_TRAIT, uvStep } from './voyageCopy.js';
 
 // ── 스테이지 = 길 위의 마을(config ROAD) ──
 export const UI_STAGE_ICON = Object.freeze({ orchard: 'tree', shore: 'boat' });
@@ -33,20 +33,16 @@ export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).s
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 export const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
 // 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
-export function uiStepHard(n, night) {
-  const hp = stepHp(night, n);
+export function uiStepHard(n) {
+  const hp = stepHp(n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-export function uiStepHeal(n, night) {
-  if (uiAtSea(night)) return uvStepHeal(n);
+export function uiStepHeal(n) {
   const need = STAGE_STEPS[n - 1].healMin;
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
 export function uiStepMob(n, night) {
-  if (uiAtSea(night)) {
-    const { mob } = uvStep(n);
-    return mob ? `<span class="step-mob"><small>새 몬스터</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
-  }
+  if (uiAtSea(night)) return ''; // 바다의 적은 단계가 아니라 바다마다 다르다
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);

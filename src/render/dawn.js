@@ -72,18 +72,23 @@ function dwNext(g, w, art) {
   });
   g.drawImage(cold, x - size / 2, level - 7 * s - size + 6 * s, size, size);
 }
-// 돌아갈 마을(v0.35 항해): 수평선의 작은 섬에 물 위의 집과 불이 켜진 등대가 보인다
+// 건너편 마을(v0.38): 거북이 등대를 내려놓을 섬. 집집이 불을 밝혔고, 등대가 설 돌단은 아직 비어 있다
 function dwHome(g, w, art) {
   const { s, level } = art;
-  const x = w * 0.17;
+  const x = w * 0.19;
   g.fillStyle = '#7e5478';
-  g.beginPath(); g.ellipse(x, level + 2, 62 * s, 12 * s, 0, Math.PI, TAU); g.fill();
+  g.beginPath(); g.ellipse(x, level + 2, 84 * s, 13 * s, 0, Math.PI, TAU); g.fill();
   g.fillStyle = '#b06f80';
-  g.beginPath(); g.ellipse(x - 4 * s, level + 2, 53 * s, 8.4 * s, 0, Math.PI, TAU); g.fill();
-  dwAt(g, x + 34 * s, level - 3 * s, 0.24 * s, c => saSeaPine(c, 1));
-  dwAt(g, x - 34 * s, level + 1 * s, 0.24 * s, c => prDrawStiltHouse(c, 1, 1));
-  dwAt(g, x - 10 * s, level + 2 * s, 0.27 * s, c => prDrawStiltHouse(c, 1, 1));
-  dwAt(g, x + 16 * s, level - 4 * s, 0.4 * s, prDrawTower);
+  g.beginPath(); g.ellipse(x - 5 * s, level + 2, 73 * s, 9.2 * s, 0, Math.PI, TAU); g.fill();
+  dwAt(g, x + 26 * s, level - 6 * s, 0.26 * s, c => saSeaPine(c, 1));
+  dwAt(g, x - 58 * s, level - 1 * s, 0.22 * s, c => saSeaPine(c, 0));
+  dwAt(g, x - 36 * s, level + 1 * s, 0.26 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x - 6 * s, level + 2 * s, 0.3 * s, c => prDrawStiltHouse(c, 1, 1));
+  // 등대를 내려놓을 자리: 비어 있는 돌단
+  for (const [y, half] of [[0, 15], [-3.4, 11.5]]) for (const [grow, color] of [[1.2, PEN_INK], [0, y ? '#e9c9a8' : '#c79a8c']]) {
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect(x + (56 - half) * s - grow, level + (y - 5) * s - grow, half * 2 * s + grow * 2, 3.8 * s + grow * 2, 1.4 * s); g.fill();
+  }
 }
 function dwWord(px) {
   return dwLayer(190, 76, px, g => {
@@ -109,7 +114,7 @@ export function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
-  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다
+  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다(voyageDawn.js)
   const sea = createVoyageDawn();
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
@@ -125,7 +130,7 @@ export function createDawnScene(roadAt) {
     if (shore) sea.start(clock, state);
     lh.x = state.lighthouse.x;
     lh.y = state.lighthouse.y;
-    if (shore) return; // 사람들은 작은 배에 타고 있다
+    if (shore) return; // 사람들은 함지박을 타고 있다
     const stats = state.stats || {};
     // 이름 있는 주민: 누리가 맨 앞, 나머지는 이번 밤에 맡긴 순서
     const named = ['nuri', ...new Set((stats.namedBanked || []).filter(id => id !== 'nuri'))];
@@ -320,13 +325,14 @@ export function createDawnScene(roadAt) {
     ctx.drawImage(art.sky, 0, 0, w, band);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, w, level + 1); ctx.clip();
-    // 볕: 경계가 또렷한 갈래가 천천히 돈다
+    // 볕: 경계가 또렷한 갈래가 천천히 돈다. 바다 위로 뜨는 해에는 갈래를 두지 않고 둥글게 번지게 한다(고르게 퍼지는 갈래는 욱일기로 보인다)
     const beam = ctx.createRadialGradient(sunX, sunY, sunR, sunX, sunY, w * 0.62);
-    beam.addColorStop(0, `rgba(255,248,208,${0.62 * rise})`);
+    beam.addColorStop(0, `rgba(255,248,208,${(shore ? 0.7 : 0.62) * rise})`);
     beam.addColorStop(1, 'rgba(255,236,170,0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
-    for (let i = 0; i < 14; i++) {
+    if (shore) ctx.arc(sunX, sunY, w * 0.62, 0, TAU);
+    else for (let i = 0; i < 14; i++) {
       const a = (i / 14) * TAU + clock * 0.09;
       ctx.moveTo(sunX, sunY);
       ctx.arc(sunX, sunY, w * 0.62, a, a + 0.2);
@@ -430,7 +436,6 @@ export function createDawnScene(roadAt) {
     // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). night = 밤 정의(teaser = 다음 마을이 있는가)
     prepare(w, h, ratio, night, bake) {
       dwPlace(night);
-      if (shore) sea.warm();
       if (art && art.key === dwKey(w, h)) return;
       const made = art = dwPlan(w, h, ratio);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
@@ -453,7 +458,7 @@ export function createDawnScene(roadAt) {
     },
     // 카메라: 볼 자리와 배율. h = 화면 높이(CSS px), base = 평소 배율. calm(움직임 줄이기)이면 당기지 않고 자리만 옮긴다
     shot(player, clock, h, base, calm) {
-      if (shore) return sea.shot(player, clock, h, base, calm, dwBand(h));
+      if (shore) return sea.shot(player, clock, h, base, calm, dwWordAt(h) + 46);
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
@@ -493,7 +498,6 @@ export function createDawnScene(roadAt) {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
-      if (shore) { sea.drawBoat(ctx, sprites, fig, clock); return; }
       const look = { time: clock + fig.id * 0.29, named: fig.named, variant: fig.variant, lit: true, flip: fig.tx < lh.x, alpha: fig.alpha };
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
@@ -518,12 +522,12 @@ export function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 붉은 돛 둘레의 고른 빛살은 욱일기로 보인다. 축포가 그 자리를 맡는다
-      // 빛살: 해에서 땅으로 뻗는다
+      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 돛의 태극 둘레로 고르게 퍼지는 빛살은 욱일기로 보인다. 불꽃놀이가 그 자리를 맡는다
+      // 빛살: 해에서 땅으로 뻗는다(바다에는 없다)
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
       ctx.fillStyle = '#ffe8b0';
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < (shore ? 0 : 7); i++) {
         const a = Math.PI / 2 + (i - 3) * 0.26 + Math.sin(clock * 0.3 + i) * 0.04;
         const wa = 0.05 + (i % 3) * 0.02;
         ctx.beginPath();
@@ -544,8 +548,7 @@ export function createDawnScene(roadAt) {
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;
         const r = 40 + Math.random() * 160;
-        const from = shore ? sea.at() : lh;
-        particles.spawn({ kind: 'glow', x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
+        particles.spawn({ kind: 'glow', x: lh.x + Math.cos(a) * r, y: lh.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
       }
       if (camera) camera.trauma = Math.min(camera.trauma, 0.2);
     },

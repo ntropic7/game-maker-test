@@ -18,12 +18,9 @@ export function emberBlock(state) {
   embers.guard.at = state.t + spec.every;
   return true;
 }
-// v0.36 바다는 화면이 0.86배로 멀어지고 배가 벌레보다 크다. 무기를 뭍의 크기 그대로 두면 작아 보이고 배 한 척을 스치기만 한다
-const EB_SEA_SIZE = 1.2;
 export function emberMult(state, key) {
   const on = state.embers && state.embers.on;
-  let mult = state.voyage && key === 'damage' ? state.voyage.arms : 1; // v0.35 바다의 배는 단단하고 띄엄띄엄 온다: 고른 무기가 함포에 묻히지 않게
-  if (state.voyage && key === 'area') mult = EB_SEA_SIZE;
+  let mult = 1;
   if (!on) return mult;
   if (key === 'damage') {
     if (on.crowd) mult *= 1 + Math.min(on.crowd.max, on.crowd.per * ebPeople(state.line));
@@ -33,7 +30,7 @@ export function emberMult(state, key) {
     if (on.solo && !state.line.length) mult *= on.solo.speed;
     if (on.surf && state.embers.surf) mult *= 1 + on.surf.speed * state.embers.surf.k;
   } else if (key === 'cooldown') {
-    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // v0.35 전투북: 배를 부순 뒤 잠깐
+    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // 전투북: 등대가 터진 뒤 잠깐
   } else if (key === 'mote') {
     if (on.greed) mult *= on.greed.light;
   } else if (key === 'crowdRate') {

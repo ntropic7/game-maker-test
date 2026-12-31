@@ -15,6 +15,7 @@ import { ITEMS, ITEM_BY_ID, EVOLUTION_BY_WEAPON, GEAR_SLOTS, itemChar, itemFor, 
 import { WEAPON_SLOTS, VILLAGE_SLOTS, isVillageItem, itemCardWeight, legendOpen, villageCount, weaponCount } from './items.js';
 import { suckMotes } from './loot.js';
 import { swarmPerLight } from './swarmRule.js';
+import { VOYAGE } from './voyageTable.js';
 import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
 import { isWeaponOpen } from './items.js';
@@ -275,7 +276,7 @@ function resolveBank(state) {
   const bankedBefore = state.stats.banked; // v0.20 구조 목표: 이번 맡기기로 목표를 넘는지 본다
   state.stats.banked += n;
   // v0.19 맡긴 사람만큼 등대 불빛이 찬다(사람 1명당 1, 손주 2명 몫)
-  repairLighthouse(state, n * BEACON.bankRepairPerVillager, 'bank');
+  repairLighthouse(state, n * (state.voyage ? VOYAGE.mend : BEACON.bankRepairPerVillager), 'bank');
   state.stats.namedBanked.push(...named);
   for (const id of named) {
     const info = NAMED.find(item => item.id === id);

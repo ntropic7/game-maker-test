@@ -22,7 +22,7 @@ import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
 import { clearMoves } from './bossMoves.js';
-import { voyHurtBy } from './voyageHull.js';
+import { shellGap } from './voyageHull.js';
 import { swarmPath } from './swarmRule.js';
 
 const neighbors = [];
@@ -106,7 +106,7 @@ export function hpCurveScale(state, kind = null) {
   return table[table.length - 1][1];
 }
 
-// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(v0.34 뱃머리로 들이받기)
+// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(갯마을의 등대 불빛과 거북 장비)
 export function mothUnit(state) {
   const { hp, hpGrowthPer90s } = ENEMIES.moth;
   return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
@@ -205,7 +205,7 @@ function resolveHazard(state, hazard) {
     return;
   }
   const r = hazard.r + PLAYER.radius * 0.6;
-  if (state.voyage ? voyHurtBy(state, hazard.x, hazard.y, hazard.r * 0.8) : dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
+  if (dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
   if (hazard.kind === 'burrDrop') fireSpines(state, hazard.x, hazard.y, hazard.spines, hazard.aim, 'burr', hazard.speed, hazard.life); // v0.33 밤송이 비
   if (hazard.kind === 'slam') {
     // 원 안의 가장 앞쪽 주민부터 떨어진다.
@@ -319,7 +319,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !state.voyage) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !enemy.soft && enemy.grip === undefined) { // soft · grip = 갯마을: 해치지 않는 것 · 거북에 붙어 버린 것
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -335,7 +335,7 @@ export function updateEnemies(state, dt) {
   updateEnemyShots(state, dt);
 }
 
-// v0.35 갯마을 항해의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
+// 갯마을 바다의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
 export const SEA_STEER = {};
 
 // 종류별 한 틱 행동. taunt = 허수아비 { x, y, id } | null(있으면 피오·꼬리·등대 대신 그쪽을 노린다).
@@ -983,8 +983,13 @@ export function updateEnemyShots(state, dt) {
       shots.splice(i, 1);
       continue;
     }
+    if (state.voyage && shot.kind !== 'ink' && shellGap(shot.x, shot.y) < 0) { // 갯마을: 등딱지가 막아 준다(등대로 가는 먹물은 voyageFoes.settleFoes가 받는다)
+      emit(state, 'voyClink', { x: shot.x, y: shot.y });
+      shots.splice(i, 1);
+      continue;
+    }
     const r = (shot.r || SPINES.r) + PLAYER.hurtRadius;
-    if ((state.voyage ? voyHurtBy(state, shot.x, shot.y, shot.r || SPINES.r) : dist2(shot.x, shot.y, player.x, player.y) < r * r) && hurtPlayer(state, shot.kind)) {
+    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, shot.kind)) {
       emit(state, 'spineHit', { x: shot.x, y: shot.y, from: shot.from });
       shots.splice(i, 1);
     }

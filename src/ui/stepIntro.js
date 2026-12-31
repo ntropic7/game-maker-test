@@ -23,14 +23,13 @@ export function uiStepIntroHtml(night, n) {
       <div class="si-bar" aria-hidden="true"><i></i></div>
     </div>`;
   }
-  const sea = Boolean(NIGHTS[night] && NIGHTS[night].voyage); // 바다에는 단계마다 늘어나는 땅의 몹이 없다: 4단계의 유령선만
-  const mobId = sea ? (step.id === 'dim' ? 'ghostShip' : '') : step.mob;
+  const mobId = NIGHTS[night] && NIGHTS[night].voyage ? '' : step.mob; // 바다의 적은 단계가 아니라 바다마다 다르다
   const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
   const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
-  const hard = [uiStepHard(n, night), uiStepHeal(n, night)].filter(Boolean);
+  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
       <p class="si-no">${uiEsc(uiNodeName(night, step.n))}</p>

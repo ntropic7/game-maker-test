@@ -21,7 +21,7 @@ import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { vnBossName, vnGate } from './villageNames.js';
-import { UV_BOSSES, UV_NEXT, uvRunStats, uvWhere } from './voyageCopy.js';
+import { UV_BOSSES, UV_NEXT, uvRunStats, uvTurtleOf, uvWhere } from './voyageCopy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
@@ -117,7 +117,7 @@ export function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step, night)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
@@ -367,7 +367,7 @@ function uiShardPartN(part) {
 }
 
 // 막 셋 줄(초저녁 → 달밤 → 동틀 녘 → 해): 도달한 막까지 불이 켜지고, 새벽을 봤으면 해까지
-// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 뱃길 막대와 같은 그림)
+// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 바닷길 막대와 같은 그림)
 function uiActTrack(reached, win, sea = false) {
   const acts = GROWTH_COPY.acts.filter(Boolean);
   const segs = acts.map((act, i) => `<span class="at-seg${sea ? ' sea' : ''}${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${sea ? icon(UV_BOSSES[i]) : uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
@@ -414,7 +414,7 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${uiCount(banked)}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${uvTurtleOf(summary.voyage) ? ` data-turtle="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
       ${win || known ? uiActTrack(win ? 3 : act, win, Boolean(summary.voyage)) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}

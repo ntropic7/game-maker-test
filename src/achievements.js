@@ -18,7 +18,7 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'gold3', name: '폭죽놀이', line: '한 판에 대폭발 3번 일으키기', reward: { gift: 'flint' }, check: s => (s.golds || 0) >= 3 },
   // v0.36 한 판에 진화할 수 있는 수가 둘에서 시작한다(대장간에서 늘린다): 한 번이라도 늘려야 닿는다
   { id: 'evo3', name: '진화 전문가', line: '한 판에 무기를 3번 진화시키기', reward: { gift: 'bigEmber' }, check: s => evoCount(s) >= 3 },
-  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !s.voyage && !(s.beaconLost > 0) }, // 항해에는 지킬 등대가 없다
+  { id: 'beaconKeeper', name: '등대지기', line: '등대 피해 없이 클리어하기', reward: { gift: 'bottle' }, check: s => s.result === 'dawn' && !(s.beaconLost > 0) },
   { id: 'noHit', name: '한 대도 안 맞음', line: '하트를 잃지 않고 클리어하기', reward: { gift: 'coat' }, check: s => s.result === 'dawn' && s.heartsLost === 0 },
   { id: 'owlGuard', name: '부엉이 사냥꾼', line: '주민을 한 명도 안 뺏기고 클리어하기', reward: { title: '부엉이 사냥꾼' }, check: s => s.result === 'dawn' && (s.kinds?.owl || 0) > 0 && !(s.stolen > 0) },
   { id: 'midbossFast', name: '밤 까기', line: '왕밤송이를 40초 안에 잡기', reward: { title: '밤 까기 달인' }, check: s => s.night !== 'shore' && s.midbossAt != null && s.midbossDefeatedAt != null && s.midbossDefeatedAt - s.midbossAt <= 40 },
@@ -29,8 +29,8 @@ export const ACHIEVEMENTS = Object.freeze([
   { id: 'dodamS', name: '도담 S', line: '도담으로 S 랭크 받기', reward: { title: '포탑 장인' }, check: s => s.character === 'dodam' && rankAtLeast(s, 'S') },
   // 갯마을이 길에 올라야(config ROAD) 목록에 보인다
   { id: 'shoreDawn', name: '갯마을 구조대', line: '갯마을 클리어하기', reward: { title: '새벽 바다 항해사' }, hidden: !ROAD.includes('shore'), check: s => s.result === 'dawn' && s.night === 'shore' },
-  { id: 'turtleShip', name: '거북선', line: '배를 거북선까지 키우기', reward: { title: '거북선 함장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
-  { id: 'chain25', name: '연속 충파', line: '해적선 25척을 이어서 부수기', reward: { title: '해적 사냥꾼' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.chain || 0) >= 25 },
+  { id: 'turtleShip', name: '철갑 거북', line: '돌거북을 철갑 거북까지 키우기', reward: { title: '거북 대장' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.stage || 0) >= 3 },
+  { id: 'graspCut', name: '등대 사수', line: '등대를 붙든 바다 보스를 한 판에 8번 떼어 내기', reward: { title: '바다 등대지기' }, hidden: !ROAD.includes('shore'), check: s => (s.voyage?.cuts || 0) >= 8 },
   { id: 'deepDawn', name: '끝판왕', line: '가장 어려운 5단계 클리어하기', reward: { title: '고수' }, check: s => s.result === 'dawn' && s.difficulty === 'deep' },
   { id: 'allChars', name: '골고루', line: '세 캐릭터로 모두 클리어하기', reward: { title: '새벽빛 구조대' }, check: (s, p) => ['pio', 'daol', 'dodam'].every(c => (p.characters?.[c]?.clears || 0) > 0 || charDawn(s, c)) },
   { id: 'rescued500', name: '주민 500명', line: '지금까지 주민 500명 구출하기', reward: { title: '마을 영웅' }, check: (s, p) => (p.totalRescued || 0) >= 500, progress: p => [Math.min(500, p.totalRescued || 0), 500] },

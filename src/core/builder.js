@@ -250,7 +250,7 @@ function totemLife(state) {
 }
 
 // v0.36 뭍의 철갑병(진화 전): 짧게 서고, 떼가 모이면 바로 터진다(kit.js KIT_CROW)
-const crowEager = state => Boolean(state.draft) && !state.voyage && !isFormB(state, 'scarecrow');
+const crowEager = state => Boolean(state.draft) && !isFormB(state, 'scarecrow');
 function scarecrowLife(state, level) {
   return (byLevel(BUILDER.scarecrow.life, level) * (crowEager(state) ? KIT_CROW.life : 1) + (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.lifeAdd : 0)) * buildLifeScale(state);
 }
@@ -611,7 +611,7 @@ function updateScarecrows(state, dt) {
   const spec = BUILDER.scarecrow;
   const level = weaponLevel(state, 'scarecrow') || 1;
   const evolved = isEvolved(state, 'scarecrow');
-  const walker = isFormB(state, 'scarecrow') || Boolean(state.voyage); // v0.27 걷는 허수아비 · v0.36 바다에서는 처음부터 배로 헤엄쳐 간다
+  const walker = isFormB(state, 'scarecrow'); // v0.27 걷는 허수아비
   const taunt = scarecrowTaunt(state, level);
   const eager = crowEager(state) && !evolved ? byLevel(KIT_CROW.crowd, level) : Infinity; // 이만큼 모이면 기다리지 않고 터진다
   const blast = eager < Infinity ? crowBlast(state, level) : 0;

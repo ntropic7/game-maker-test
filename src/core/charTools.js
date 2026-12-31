@@ -3,13 +3,13 @@
 // 피오(쏘기): 산탄 · 저격 · 연쇄탄 · 분신 / 다올(실 · 장판): 장판 · 은침 · 올가미 · 송골매 / 도담(만들기): 바위 · 충차(포탑 · 토템 · 철갑병은 builder.js).
 // CHAR_RUN = 바탕 무기, CHAR_EVO = 진화한 무기(바탕의 움직임을 이어받지 않는다. 섬광포 · 초신성 · 연꽃 · 만천화우는 armory.js), CHAR_STEP = tools.casts에 잠깐 사는 것. true를 돌려주면 끝.
 // 난수는 판의 시드 난수(state.rng)만 쓴다.
-import { TOOL_SPEC, evoSpec, fusedEl, toolSpec } from './kit.js';
+import { TOOL_SPEC, evoSpec, fusedEl } from './kit.js';
 import { clamp, dist2, distToSegment, lerp, wrapAngle } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castSpots, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoard, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSeaLook, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const ctNear = [];
 const ctArea = tlArea;
@@ -77,7 +77,7 @@ function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
 export const CHAR_RUN = Object.freeze({
   // 산탄: 가까운 적 쪽으로 부채꼴. 코앞에서 쏠수록 많이 맞고 크게 밀린다
   scatter(state, tools, level, dt) {
-    const spec = toolSpec(state, 'scatter');
+    const spec = TOOL_SPEC.scatter;
     const fx = ctFx(tools, 'scatter', () => ({ cd: 0.5, list: [] }));
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
@@ -196,7 +196,7 @@ export const CHAR_RUN = Object.freeze({
     const taken = [];
     const { x, y } = player;
     for (let i = 0; i < balls; i++) {
-      const target = tlNearest(state, x, y, tlSeaLook(state, spec.look), enemy => taken.includes(enemy)) || taken[0];
+      const target = tlNearest(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
       if (!target) {
         fx.cd = 0.15;
         return;
@@ -209,7 +209,7 @@ export const CHAR_RUN = Object.freeze({
   },
   // 분신: 뒤를 따라다니면서 저마다 가까운 적을 쏜다
   twin(state, tools, level, dt) {
-    const spec = toolSpec(state, 'twin');
+    const spec = TOOL_SPEC.twin;
     const fx = ctFx(tools, 'twin', () => ({ list: [], shots: [], a: Math.PI / 2 }));
     const { player } = state;
     const count = ctMany(state, 'twin', spec.count, level);
@@ -255,7 +255,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'blaze') * metaMult(state, 'daolField');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'blaze', spec.count, level) + metaAdd(state, 'daolExtra'); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, {
@@ -278,7 +278,7 @@ export const CHAR_RUN = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const count = ctMany(state, 'needle', spec.count, level);
-    const range = tlSeaLook(state, tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle')));
+    const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
     const taken = [];
     for (let i = 0; i < count; i++) {
       const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
@@ -305,7 +305,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'lasso');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'lasso', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r * 0.9, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r * 0.9, spots);
       if (!spot) break;
       spots.push(spot);
       const at = state.t + spec.fly + i * 0.18;
@@ -320,7 +320,7 @@ export const CHAR_RUN = Object.freeze({
   },
   // 송골매: 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 다친다
   kite(state, tools, level, dt) {
-    const spec = toolSpec(state, 'kite');
+    const spec = TOOL_SPEC.kite;
     const fx = ctFx(tools, 'kite', () => ({ list: [] }));
     const { player } = state;
     const count = ctMany(state, 'kite', spec.count, level);
@@ -374,7 +374,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, { kind: 'anvil', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.warn + i * 0.16, r, hit: false, damage: ctHit(state, 'anvil', level) });
@@ -394,7 +394,7 @@ export const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), 80, spots);
+      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -538,7 +538,7 @@ export const CHAR_EVO = Object.freeze({
     if (flare) {
       const was = flare.k;
       flare.k = Math.min(1, flare.k + dt / evo.run);
-      const points = thread.sea && thread.sea.points.length > 8 ? thread.sea.points : thread.points; // 바다에서는 배로 뻗은 장막 위를 달린다
+      const { points } = thread;
       const from = Math.floor(was * points.length);
       const to = Math.floor(flare.k * points.length);
       const damage = ctEvo(state, 'silk', level, evo.hit);
@@ -575,14 +575,14 @@ export const CHAR_EVO = Object.freeze({
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
     const r = evo.r * Math.sqrt(ctArea(state, 'lasso'));
-    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, evo.look), r * 0.8);
+    const spot = tlCrowd(state, player.x, player.y, evo.look, r * 0.8);
     if (!spot) {
       fx.cd = 0.15;
       return;
     }
     if (!castTurn(state, tools)) return;
     castFire(state, fx, evo.every, 'lasso');
-    castSpots(state, spot, evo.nets, tlSeaLook(state, evo.look), r * 0.9).forEach((to, i) => { // 각성: 그물 둘
+    castSpots(state, spot, evo.nets, evo.look, r * 0.9).forEach((to, i) => { // 각성: 그물 둘
       const at = state.t + 0.1 + i * 0.24;
       castAdd(state, tools, { kind: 'cradle', weapon: 'lasso', t0: at - 0.1, x: to.x, y: to.y, a: state.rng.range(0, TL_TAU), n: evo.nodes, i: 0, at, tightAt: at + evo.weave, until: at + evo.weave + evo.tight, r, now: r, to: evo.to, held: null, lineDamage: ctEvo(state, 'lasso', level, evo.lineHit), damage: ctEvo(state, 'lasso', level, evo.hit) });
     });
@@ -751,7 +751,6 @@ export const CHAR_STEP = Object.freeze({
   },
   // 장판: 날아가 깔리는 순간 한 번 크게, 그 뒤로는 조금씩
   field(state, tools, item, dt) {
-    tlBoard(state, item);
     if (state.t < item.at) return false;
     if (!item.live) {
       item.live = true;

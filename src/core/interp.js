@@ -7,7 +7,7 @@ function interpLists(state) {
   const { tools, elems, voyage } = state; // v0.28 새 무기 · 회오리 · v0.33 독구름
   return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters,
     ...(tools ? interpTools(tools) : []), elems && elems.whirls, elems && elems.clouds, elems && elems.gusts,
-    ...(voyage ? [voyage.shells, voyage.people, voyage.rocks] : [])]; // v0.35 함포알 · 물에 뜬 사람 · 흐르는 바위
+    ...(voyage ? [voyage.shells, voyage.rockets, voyage.bombs, voyage.rocks] : [])]; // 갯마을: 거북이 쏜 것 · 흐르는 바위
 }
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
@@ -19,7 +19,7 @@ function interpTools(tools) {
 function interpSingles(state) {
   const { tools, voyage } = state;
   return [state.player, state.boss, state.midboss, state.nuri,
-    tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // v0.35 북쪽으로 흐르는 창
+    tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // 갯마을의 창
 }
 
 function remember(entity) {

@@ -1,113 +1,48 @@
-// v0.35 배의 몸(자리 셈만): 뱃머리 방향으로 길쭉한 몸끼리 닿았는지 본다. 원으로 재면 옆을 스쳐도 부딪치거나 앞이 닿아도 안 부딪쳤다.
-// 화면은 비스듬히 내려다본 바다라 앞뒤 길이가 위아래로는 HULL_FLAT만큼 눌려 보인다(render/voyageMesh.js VM_FLAT). 판정도 보이는 대로 잰다.
-// 이 파일은 수표와 셈 도구만 읽는다(enemies.js와 voyage.js가 함께 부른다).
-import { VOYAGE_FOES, VOYAGE_SHIPS } from './voyageTable.js';
-import { clamp } from './math.js';
+// v0.38 돌거북의 몸(갯마을). 등딱지는 납작한 타원이고 가운데에 등대가 서 있다: 배는 들어가지 못하고, 바다의 적은 여기에 올라붙는다.
+// 읽기만 하는 셈이다. beacon.js · run.js · enemies.js가 함께 읽으므로 다른 규칙 파일을 읽지 않는다(swarmRule.js도 잎이다).
+import { SEA_SHELL, SEA_HOME, SHIP_GEAR, VOYAGE, VOYAGE_PRESS, VOYAGE_STAGES } from './voyageTable.js';
+import { swarmAt } from './swarmRule.js';
+import { clamp, lerp } from './math.js';
 
-export const HULL_FLAT = 0.8;
+export const SHELL_X = SEA_HOME.x;
+export const SHELL_Y = SEA_HOME.y + SEA_SHELL.dy;
 
-export const voyShip = state => VOYAGE_SHIPS[state.voyage.stage];
-
-// 배의 앞뒤 등뼈(반폭만큼 안쪽)를 out = [ax, ay, bx, by, r]에 적는다. turn = 뱃머리 방향(0 = 북쪽, + = 동쪽)
-function voySpine(out, x, y, turn, back, bow, half) {
-  const sx = Math.sin(turn);
-  const sy = -Math.cos(turn) * HULL_FLAT;
-  const r = half * 0.92;
-  const a = Math.max(0, back - r);
-  const b = Math.max(0, bow - r);
-  out[0] = x - sx * a;
-  out[1] = y - sy * a;
-  out[2] = x + sx * b;
-  out[3] = y + sy * b;
-  out[4] = r;
+// 등딱지 가장자리의 한 자리(a = 가운데에서 본 각도, out = 가장자리에서 바깥으로)
+export function shellPoint(out, a, pad = 0) {
+  out.x = SHELL_X + Math.cos(a) * (SEA_SHELL.rx + pad);
+  out.y = SHELL_Y + Math.sin(a) * (SEA_SHELL.ry + pad);
   return out;
 }
-const voyMineAt = [0, 0, 0, 0, 0];
-const voyFoeAt = [0, 0, 0, 0, 0];
-
-export function voyMySpine(state, out = voyMineAt) {
-  const ship = voyShip(state);
-  return voySpine(out, state.player.x, state.player.y, state.voyage.turn, ship.back, ship.bow, ship.half);
+// 가운데에서 본 각도(타원을 둥글게 펴서 잰다)
+export const shellAngle = (x, y) => Math.atan2((y - SHELL_Y) / SEA_SHELL.ry, (x - SHELL_X) / SEA_SHELL.rx);
+// 가장자리까지 남은 거리(0보다 작으면 안에 들었다). 타원이라 어림값이지만 판정에는 넉넉하다
+export function shellGap(x, y) {
+  const dx = x - SHELL_X;
+  const dy = y - SHELL_Y;
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-6) return -SEA_SHELL.ry;
+  const k = Math.hypot(dx / SEA_SHELL.rx, dy / SEA_SHELL.ry);
+  return d - d / k;
 }
-export function voyFoeSpine(foe, out = voyFoeAt) {
-  const spec = VOYAGE_FOES[foe.kind];
-  if (!spec || !spec.hull) {
-    out[0] = out[2] = foe.x;
-    out[1] = out[3] = foe.y;
-    out[4] = foe.radius;
-    return out;
+// (x, y)를 등딱지 밖으로 pad만큼 떨어지게 옮긴다. 옮겼으면 true
+export function shellPush(at, pad) {
+  const rx = SEA_SHELL.rx + pad;
+  const ry = SEA_SHELL.ry + pad;
+  const dx = at.x - SHELL_X;
+  const dy = at.y - SHELL_Y;
+  const k = Math.hypot(dx / rx, dy / ry);
+  if (k >= 1) return false;
+  if (k < 1e-6) {
+    at.y = SHELL_Y + ry;
+    return true;
   }
-  const k = foe.size || 1;
-  return voySpine(out, foe.x, foe.y, foe.turn || 0, spec.hull[0] * k, spec.hull[1] * k, spec.hull[2] * k);
+  at.x = SHELL_X + dx / k;
+  at.y = SHELL_Y + dy / k;
+  return true;
 }
-
-function voyPointSpine(x, y, s) {
-  const dx = s[2] - s[0];
-  const dy = s[3] - s[1];
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? clamp(((x - s[0]) * dx + (y - s[1]) * dy) / l2, 0, 1) : 0;
-  return Math.hypot(x - s[0] - dx * t, y - s[1] - dy * t);
-}
-// 두 등뼈 사이의 거리(서로 가로지르면 0). 끝 네 점과 가운데만 재도 배 크기에서는 넉넉하다
-function voySpineGap(a, b) {
-  const d1x = a[2] - a[0];
-  const d1y = a[3] - a[1];
-  const d2x = b[2] - b[0];
-  const d2y = b[3] - b[1];
-  const cross = d1x * d2y - d1y * d2x;
-  if (Math.abs(cross) > 1e-6) {
-    const t = ((b[0] - a[0]) * d2y - (b[1] - a[1]) * d2x) / cross;
-    const u = ((b[0] - a[0]) * d1y - (b[1] - a[1]) * d1x) / cross;
-    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
-  }
-  return Math.min(voyPointSpine(a[0], a[1], b), voyPointSpine(a[2], a[3], b), voyPointSpine(b[0], b[1], a), voyPointSpine(b[2], b[3], a));
-}
-
-// 내 배와 적의 몸 사이 빈틈(0보다 작으면 닿았다)
-export function voyGap(state, foe) {
-  const mine = voyMySpine(state);
-  const other = voyFoeSpine(foe);
-  return voySpineGap(mine, other) - mine[4] - other[4];
-}
-
-// 점(내 포탄)에서 적의 몸까지
-export function voyPointGap(foe, x, y) {
-  const s = voyFoeSpine(foe);
-  return voyPointSpine(x, y, s) - s[4];
-}
-// 배 위의 자리(s 우현 · f 앞)를 판의 자리로
-export function voyDeck(out, x, y, turn, s, f) {
-  const c = Math.cos(turn);
-  const n = Math.sin(turn);
-  out.x = x + s * c + f * n;
-  out.y = y + (s * n - f * c) * HULL_FLAT;
-  return out;
-}
-
-// 적 탄 · 위험한 원이 내 배에 닿았나. 그림보다 작게 본다: 뱃전을 스친 탄은 맞지 않는다
-export function voyHurtBy(state, x, y, r = 0) {
-  const ship = voyShip(state);
-  const { player, voyage } = state;
-  const dx = x - player.x;
-  const dy = (y - player.y) / HULL_FLAT;
-  const c = Math.cos(voyage.turn);
-  const s = Math.sin(voyage.turn);
-  const across = dx * c + dy * s;
-  const along = dx * s - dy * c - (ship.bow - ship.back) / 2;
-  const a = ship.half * 0.6 + r;
-  const b = (ship.bow + ship.back) * 0.5 * 0.78 + r;
-  return (across / a) ** 2 + (along / b) ** 2 < 1;
-}
-
-// 보스의 띠 · 부채꼴이 재는 배의 속: 앞 · 가운데 · 뒤의 원 셋. 돛과 뱃전 끝은 스쳐도 맞지 않는다
-const voyCoreAt = [{ x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }, { x: 0, y: 0, r: 0 }];
-export function voyCore(state) {
-  const ship = voyShip(state);
-  const { player, voyage } = state;
-  const r = ship.half * 0.5 + 2;
-  voyDeck(voyCoreAt[0], player.x, player.y, voyage.turn, 0, ship.bow * 0.52);
-  voyDeck(voyCoreAt[1], player.x, player.y, voyage.turn, 0, 0);
-  voyDeck(voyCoreAt[2], player.x, player.y, voyage.turn, 0, -ship.back * 0.52);
-  for (const spot of voyCoreAt) spot.r = r;
-  return voyCoreAt;
-}
+// 거북이 자란 만큼 · 방패판을 단 만큼 등대가 튼튼하다(beacon.beaconMax가 읽는다)
+export const voyShellHp = state => VOYAGE.hp + VOYAGE_STAGES[state.voyage.stage].hp + (state.voyage.parts.plates ? SHIP_GEAR.plates.hp : 0);
+// 등대가 받는 피해에 곱하는 몫: 단계가 오를수록, 막이 깊을수록 아프다
+export const voyHurt = state => VOYAGE_PRESS.hurt[state.step - 1] * VOYAGE_PRESS.hurtAct[state.act - 1] * lerp(VOYAGE_PRESS.ease[state.step - 1], 1, clamp(state.t / VOYAGE_PRESS.easeFor, 0, 1));
+// 대폭발에 드는 적의 수(run.goldThresholds가 읽는다)
+export const voyGoldK = state => Math.round(swarmAt(VOYAGE.goldK, state.t));

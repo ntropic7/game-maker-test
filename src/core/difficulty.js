@@ -1,7 +1,7 @@
 // v0.20 깊은 밤(어려움)과 밤별 구조 목표·랭크 배율(Core-N). 수치: config DIFFICULTY · MISSION · RANK.deepBonus.
 // 코어는 깊은 밤 값을 이 도우미로만 읽는다. 보통 판은 배율 1·더하기 0이라 예전과 똑같이 움직인다.
 // state.difficulty = 'normal' | 'deep'(createRun 옵션 difficulty, 첫 판은 언제나 'normal').
-import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, NIGHTS, RANK, STAGE_STEPS } from './config.js';
+import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
 import { KIT_NIGHT, kitVillage } from './kit.js';
 
@@ -16,10 +16,7 @@ export function isDeepNight(state) {
 
 // 단계 배율(v0.27: 2~4단계 STAGE_STEPS[n].scale, 5단계 깊은 밤): 'enemyHp' · 'mothHp' · 'enemySpeed' · 'mothRate' · 'bossHp'. 보통 판은 1.
 // 캐릭터마다 다른 값(DIFFICULTY.deep.byChar[pio·daol·dodam])이 있으면 그 값이 먼저다.
-// 마을이 단계 배율과 시각의 표를 따로 정했으면(NIGHTS[id].scale · grow, v0.35 갯마을의 항해) 그 둘만 쓴다.
 export function deepScale(state, key) {
-  const { scale: sea, grow } = state.night || {};
-  if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * (state.draft && grow[key] ? rowsAt(grow[key], state.t) : 1);
   const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
   const mine = state.draft && KIT_NIGHT.step[key]; // 줍는 판이 단계마다의 몫을 따로 정한 것(떼의 벌레 · 센 적의 수)
   if (mine) return mine[stepInfo(state).n - 1] * extra;
@@ -30,10 +27,8 @@ export function deepScale(state, key) {
   const own = DIFFICULTY.deep.byChar && DIFFICULTY.deep.byChar[itemChar(state)];
   return (own && own[key] !== undefined ? own[key] : DIFFICULTY.deep[key]) * extra;
 }
-// 화면의 "적 체력 +N%"가 읽는 값: 그 마을 1단계에 견준 배수(바다의 1단계는 배가 벌레보다 단단해 1이 아니다)
-export function stepHp(id, step) {
-  const own = NIGHTS[id] && NIGHTS[id].scale;
-  if (own) return (own[step - 1].enemyHp ?? 1) / (own[0].enemyHp ?? 1);
+// 화면의 "적 체력 +N%"가 읽는 값: 1단계에 견준 배수
+export function stepHp(step) {
   return step === 5 ? DIFFICULTY.deep.enemyHp : STAGE_STEPS[step - 1].scale?.enemyHp || 1;
 }
 // v0.27 불씨 능력을 가진 만큼 밤이 세진다(능력이 없는 판은 1이라 예전 그대로)
@@ -59,7 +54,7 @@ function rowsAt(table, t) {
   return table[table.length - 1][1];
 }
 // v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
-export const draftGuests = state => (state.draft ? (state.night?.scale ? draftScale : deepScale)(state, 'guests') : 1);
+export const draftGuests = state => (state.draft ? deepScale(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 export function deepGnawerExtra(state) {

@@ -56,7 +56,7 @@ function norm(x, y) {
 
 export function createBot(strategy = STRATEGIES.balanced) {
   const memory = { wanderAngle: 0 };
-  const sailor = createVoyageBot(); // v0.35 항해하는 밤에는 배를 모는 봇이 손을 대신하고, 카드는 이 봇이 고른다
+  const sailor = createVoyageBot(); // 갯마을에서는 배를 모는 봇이 손을 대신하고, 카드는 이 봇이 고른다
   return {
     strategy,
     memory, // QA 계측용(실험 봇의 판 안 기록)

@@ -40,7 +40,8 @@ import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
 import { startVoyage, stepVoyage } from './voyageStep.js';
-import { voySalute, voyageHud, voyageSummary } from './voyage.js';
+import { voyDock } from './voyageHelm.js';
+import { voyageHud, voyageSummary } from './voyage.js';
 import { seaHud } from './voyageRoute.js';
 import { ARENA_EXP, setupArena, updateArena, arenaInput } from './arena.js';
 
@@ -50,7 +51,7 @@ const ZERO = { x: 0, y: 0 };
 export function startNight(options = {}) {
   const state = createRun(options);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
-  startVoyage(state); // v0.35 갯마을은 항해다(voyage*.js): 막 · 떼 · 사건표 대신 길을 따라간다
+  startVoyage(state); // 갯마을(voyage*.js): 막 · 떼 · 사건표 대신 바닷길을 따라간다
   if (!state.voyage) {
     setupNight(state);
     setupNightEvent(state);
@@ -91,10 +92,10 @@ export function stepNight(state, dt, input = ZERO) {
     const limit = state.phase === 'fallen' ? 1.8 : 3.4;
     if (state.phase === 'dawn') {
       // 새벽 연출 중에도 피오와 줄은 천천히 움직일 수 있다.
-      updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
+      if (state.voyage) voyDock(state, dt);
+      else updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
-      if (state.voyage) voySalute(state); // v0.35 바다에서는 축포를 쏜다
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
@@ -116,7 +117,7 @@ export function stepNight(state, dt, input = ZERO) {
   state.t += scaled;
   rebuildGrid(state);
   if (state.voyage) {
-    stepVoyage(state, dt, scaled, input); // v0.35 항해하는 밤은 한 틱의 차례가 다르다
+    stepVoyage(state, dt, scaled, input); // 갯마을은 한 틱의 차례가 조금 다르다
     return;
   }
   if (calm) input = arenaInput(state, scaled, input);
@@ -259,10 +260,10 @@ export function hudSnapshot(state) {
     builds: buildCounts(state),
     weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
     // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
-    beacon: state.voyage ? null : beaconSnapshot(state),
+    beacon: beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
     mission: state.voyage ? null : missionSnapshot(state),
-    voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
+    voyage: voyageHud(state), // 갯마을: 거북이 자란 단계 · 다음 단계까지 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
     ...(state.voyage ? seaHud(state) : nightHud(state)),
@@ -342,12 +343,12 @@ export function runSummary(state) {
     byCause: { ...(s.byCause || {}) },
     kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
     // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
-    mission: state.voyage ? null : missionSnapshot(state), // v0.35 항해에는 구출 목표가 없다
+    mission: state.voyage ? null : missionSnapshot(state), // 갯마을에는 구출 목표가 없다(거북이 자라는 데 쓰인다)
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
-    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // v0.35 항해: 배 · 태운 사람 · 들이받은 수
+    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // 갯마을: 거북 단계 · 어디까지 갔나
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,

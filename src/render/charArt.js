@@ -731,44 +731,6 @@ export function chAurora(g, points, high, t, color, alpha = 1) {
   }
   g.globalAlpha = was;
 }
-// v0.36 바다의 오로라: 뱃머리에서 배들을 꿰며 흐르는 빛의 띠. 배는 거의 위에서 오므로 길이 세로로 서는데, 세로 길에서는 위의 장막(chAurora)이 실처럼 가늘어진다
-const chEdge = [];
-export function chRibbon(g, points, wide, t, color, alpha = 1) {
-  const n = points.length;
-  if (alpha <= 0.02 || n < 4) return;
-  const P = vxPalette(color);
-  const was = g.globalAlpha;
-  for (const [share, tone, q, phase] of [[1, P[2], 0.34, 0], [0.62, P[2], 0.6, 1.4], [0.3, P[3], 0.85, 2.6]]) {
-    chEdge.length = 0;
-    let run = 0;
-    for (let i = 0; i < n; i++) {
-      const a = points[Math.max(0, i - 1)];
-      const b = points[Math.min(n - 1, i + 1)];
-      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      run += i ? Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) : 0;
-      const half = wide * share * (0.78 + 0.22 * Math.sin(run * 0.05 - t * 7 + phase)) * Math.min(1, i / 5 + 0.15) * Math.min(1, (n - 1 - i) / 4 + 0.2);
-      chEdge.push(points[i].x - ((b.y - a.y) / d) * half, points[i].y + ((b.x - a.x) / d) * half, points[i].x + ((b.y - a.y) / d) * half, points[i].y - ((b.x - a.x) / d) * half);
-    }
-    g.globalAlpha = was * alpha * q;
-    g.fillStyle = tone;
-    g.beginPath();
-    g.moveTo(chEdge[0], chEdge[1]);
-    for (let i = 1; i < n; i++) g.lineTo(chEdge[i * 4], chEdge[i * 4 + 1]);
-    for (let i = n - 1; i >= 0; i--) g.lineTo(chEdge[i * 4 + 2], chEdge[i * 4 + 3]);
-    g.closePath();
-    g.fill();
-  }
-  g.globalAlpha = was * alpha;
-  g.strokeStyle = '#ffffff';
-  g.lineWidth = Math.max(2, wide * 0.17);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.beginPath();
-  g.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < n; i++) g.lineTo(points[i].x, points[i].y);
-  g.stroke();
-  g.globalAlpha = was;
-}
 // 장막을 따라 달리는 빛: 세로로 선 빛기둥
 export function chFlare(g, x, y, r, high, color) {
   const P = vxPalette(color);

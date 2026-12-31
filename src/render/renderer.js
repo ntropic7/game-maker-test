@@ -108,8 +108,9 @@ export function createRenderer(canvas) {
   // 갯마을은 처음 고를 때 만든다. 칠한 땅은 한 마을치만 들고 있는다(한 장이 30MB라 폰에서 둘을 함께 들면 무겁다)
   function sceneOf(night) {
     if (night === 'shore' && !scenes.shore) {
-      const world = buildVoyageWorld(); // v0.35 갯마을은 바다를 나아가는 밤이다
-      scenes.shore = { id: 'shore', world, ambience: createAmbience(world, { mote: '#bfe4f2', fly: '#8ff0ff' }), fx: createVoyageFx({ ctx, camera, particles, sprites, stage }) };
+      const fx = createVoyageFx({ ctx, camera, particles, sprites, stage });
+      const world = buildVoyageWorld(fx.warm); // v0.38 갯마을은 거북이 등대를 업고 바다를 건너는 밤이다
+      scenes.shore = { id: 'shore', world, ambience: createAmbience(world, { mote: '#bfe4f2', fly: '#8ff0ff' }), fx };
     }
     return scenes[night] || scenes.orchard;
   }
@@ -401,14 +402,13 @@ export function createRenderer(canvas) {
       for (const variant of [0, 1]) for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.lump; f++) sprites.prewarm('lump', f, { variant, flip, white });
     }
   }
-  // 바다에서 떼로 나오는 것은 날치와 해적선에 탄 돌게뿐이다. 배와 큰 물고기는 voyageBake.js가 따로 굽는다
+  // 바다에서 떼로 나오는 것은 날치뿐이다. 나머지 적과 거북 · 배는 voyageBake.js가 따로 굽는다
   function warmFish() {
     for (const white of [false, true]) for (let f = 0; f < MB_STEPS.fish; f++) sprites.prewarm('fish', f, { variant: 0, white });
-    for (const flip of [false, true]) for (let f = 0; f < MB_STEPS.crab; f++) sprites.prewarm('crab', f, { flip, air: true });
   }
-  // 바다의 사람은 널에 매달리거나 갑판에 앉는다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
+  // 바다의 사람은 함지박을 타고 있다: 걷지 않고, 그림자가 없고, 좌우가 섞여 있다
   function warmCrew() {
-    for (const pose of ['cheer', 'crouch', 'idle']) {
+    for (const pose of ['cheer', 'idle']) {
       for (const [kind, looks] of [['villager', 5], ['kid', 4]]) {
         for (let variant = 0; variant < looks; variant++) for (const flip of [false, true]) for (let f = 0; f < 8; f++) sprites.prewarm(kind, f, { variant, flip, pose, moving: false, lit: true, air: true });
       }
@@ -902,7 +902,7 @@ export function createRenderer(canvas) {
       if (!isOnScreen(camera, prop.x, prop.y - 30, viewPad)) continue;
       pushDraw(prop.y, 1, prop, prop.kind === 'house' ? clamp(villageLit - prop.variant * 4, 0, 4) : 0);
     }
-    if (!state || !state.voyage) pushDraw(towerY + 2, 2, null);
+    pushDraw(towerY + 2, 2, null);
     if (!state) return;
     for (const stone of state.stones) pushDraw(stone.y, 3, stone);
     for (const villager of state.lost) {
@@ -1008,6 +1008,7 @@ export function createRenderer(canvas) {
         if (night) {
           golden.drawTowerExtras(state);
           bestiary.drawTowerExtras(state); // v0.19 갉힌 자국·위험할 때 어두워지는 등실
+          if (state.voyage) scene.fx.drawLamp(state); // v0.38 거북이 단 큰 유리 · 뒷거울
         }
         break;
       }
@@ -1022,6 +1023,10 @@ export function createRenderer(canvas) {
         }
         if (ref.seal) {
           seals.drawGround(ref, state);
+          break;
+        }
+        if (state.voyage) { // v0.38 바다의 사람은 함지박을 타고 떠 있다
+          scene.fx.drawFolk(ref, state, false);
           break;
         }
         if (ref.kid) {
@@ -1075,6 +1080,10 @@ export function createRenderer(canvas) {
           seals.drawLine(ref, state); // v0.21 줄에 선 봉인 상자
           break;
         }
+        if (state.voyage) {
+          scene.fx.drawFolk(ref, state, true);
+          break;
+        }
         // 줄에 선 사람: 실제로 나아가는 동안만 뛴다(피오가 뛰어도 제자리인 사람은 서 있다)
         const turn = folkTurn(ref, ref.kid);
         const walks = gaitSpeed(ref, clock).v > 14;
@@ -1096,7 +1105,7 @@ export function createRenderer(canvas) {
       }
       case 7: {
         const down = state.phase === 'fallen' || state.result === 'fallen';
-        if (state && state.voyage && scene.fx) { // v0.35 내 배와 갑판 위의 주인공
+        if (state && state.voyage && scene.fx) { // v0.35 내 배와 그 위의 주인공
           scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py));
           break;
         }
@@ -1123,7 +1132,8 @@ export function createRenderer(canvas) {
         drawBoss(ref, state);
         break;
       case 11:
-        dawnScene.drawItem(ctx, sprites, ref, clock);
+        if (state.voyage) scene.fx.drawTub(ref); // v0.38 바다에서는 함지박을 타고 모인다
+        else dawnScene.drawItem(ctx, sprites, ref, clock);
         break;
       case 12:
         festival.drawItem(sprites, item);
@@ -1144,7 +1154,7 @@ export function createRenderer(canvas) {
         seaBoss.drawItem(ref, state);
         break;
       case 20:
-        scene.fx.drawItem(item, state); // 바다의 것(건질 사람 · 바위 · 떠 있는 전리품)
+        scene.fx.drawItem(item, state); // 바다의 것(거북 머리 · 바위 · 뒤집힌 배 · 떠다니는 것 · 갈림길 팻말)
         break;
       case 17:
         legend.drawItem(item, state);
@@ -1225,7 +1235,7 @@ export function createRenderer(canvas) {
       seaBoss.drawBoss(enemy, lastStateT, state.player);
       return;
     }
-    if (scene.fx && scene.fx.drawEnemy(enemy, lastStateT)) return; // v0.35 바다의 적(배 · 상어 · 복어 · 포대)
+    if (scene.fx && scene.fx.drawEnemy(enemy)) return; // v0.38 바다의 적(seaMobFx.js)
     if (enemy.look === 'fish' && scene.fx) { // 날치: 위에서 본 몸을 가는 쪽으로 돌려 그린다
       scene.fx.drawFish(enemy, lastStateT, 1);
       return;
@@ -1540,6 +1550,8 @@ export function createRenderer(canvas) {
     bestiary.drawBeacon(state); // v0.19 새벽 등대 불빛 고리(체력)·갉힌 자리
   }
 
+  // 등대 불빛의 세기: 체력이 위험하면 깜빡이고, 깜깜한 밤에는 체력만큼 어두워진다
+  const lampLevel = state => bestiary.beamLevel(state) * stepFx.beaconK(state);
   function addLights(state) {
     // v0.27 보스 등장 동안은 둘레 불빛을 죽여 어둠 속에 보스만 남긴다(보스 빛은 아래 stage.addLights가 원래 세기로)
     lighting.dim(stage.introOn() ? 1 - 0.78 * stage.view().dark : 1);
@@ -1557,14 +1569,12 @@ export function createRenderer(canvas) {
       const pulse = 0.75 + Math.sin(clock * 3 + villager.id) * 0.25;
       lighting.add(villager.x, villager.y - 12, villager.status === 'dropped' ? 66 : 56, 0.75 * pulse, '#ffd890', 0.22 * pulse);
     }
-    if (!state.voyage) {
-      const lh = state.lighthouse;
-      const beacon = (0.55 + 0.45 * bestiary.beamLevel(state)) * stepFx.beaconK(state); // v0.19 불빛이 위험하면 등대 빛도 깜빡이며 줄어든다
-      // 금빛 귀환 중에는 등대 섬광 빛을 금빛으로 낮춰 칠한다(금 기둥이 주인공, 화면이 하얗게 날지 않게).
-      if (golden.goldActive()) lighting.add(lh.x, lh.y - 60, 250 + lh.flash * 140, 1 - fallenK * 0.4, '#ffc94a', 0.18 + lh.flash * 0.12);
-      else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.16) * beacon);
-      lighting.add(lh.x, lh.y - 116, 90 * beacon, beacon, '#fff0c0', 0.4 * beacon);
-    }
+    const lh = state.lighthouse;
+    const beacon = (0.55 + 0.45 * bestiary.beamLevel(state)) * stepFx.beaconK(state); // v0.19 불빛이 위험하면 등대 빛도 깜빡이며 줄어든다
+    // 금빛 귀환 중에는 등대 섬광 빛을 금빛으로 낮춰 칠한다(금 기둥이 주인공, 화면이 하얗게 날지 않게).
+    if (golden.goldActive()) lighting.add(lh.x, lh.y - 60, 250 + lh.flash * 140, 1 - fallenK * 0.4, '#ffc94a', 0.18 + lh.flash * 0.12);
+    else lighting.add(lh.x, lh.y - 60, (250 + (lh.charge >= 1 ? 30 : 0)) * (0.8 + 0.2 * beacon) + lh.flash * 200, (1 - fallenK * 0.4) * beacon, '#9ff0dc', (0.22 + lh.flash * 0.16) * beacon);
+    lighting.add(lh.x, lh.y - 116, 90 * beacon, beacon, '#fff0c0', 0.4 * beacon);
     for (const shot of state.shots) if (shot.from === 'cannon') lighting.add(shot.x, shot.y, 50, 0.5);
     for (const burst of bursts) {
       const k = burst.t / burst.dur;
@@ -1603,7 +1613,7 @@ export function createRenderer(canvas) {
     stage.addLights(lighting, state); // v0.27 등장·처치·되찾은 불씨 빛
     // 재덩이 불씨 빛(진흙 덩이도 갈라진 틈의 불씨는 같다)
     for (const enemy of state.enemies) if (enemy.kind === 'lump') lighting.add(enemy.x, enemy.y - 24, 56, 0.45, '#ff8a3d', 0.16);
-    if (scene.fx) scene.fx.addLights(lighting, state);
+    if (scene.fx) scene.fx.addLights(lighting, state, lampLevel(state));
     // 마을 집 창문 불빛(누적 구조 수만큼 켜진다)
     if (!state.arena) for (const house of scene.world.houses) {
       const lit = clamp(villageLitNow - house.variant * 4, 0, 4);
@@ -1629,7 +1639,7 @@ export function createRenderer(canvas) {
       if (!isOnScreen(camera, enemy.x, enemy.y, 30)) continue;
       // v0.19 새 적(빛갉이·밤송이·사과·애벌레·부엉이·왕밤송이)과 우두머리(1.6배)는 bestiaryFx가 눈까지 그린다
       const art = SP_MOB_ART[enemy.kind];
-      if (!art || enemy.elite || enemy.look) continue; // look = 바다의 날치: 눈까지 몸 그림에 있다
+      if (!art || enemy.elite || enemy.look || enemy.voy) continue; // 바다의 적은 눈까지 몸 그림에 있다
       const pose = enemyPose(enemy);
       // 몸과 같은 몸짓(같은 프레임이면 셈한 값을 돌려받는다): 기울거나 밀린 만큼 눈도 따라간다
       const m = mobPose(enemy, enemy.kind, pose, enemyDir(enemy), clock, enemy.frozenUntil > state.t);
@@ -1703,7 +1713,7 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 들이받을 곳의 금빛
+    if (seaBoss) seaBoss.drawGlow(state); // v0.35 바다의 보스: 눈 · 불 · 때릴 데의 금빛
     const boss = state.boss;
     if (boss && boss.state !== 'dead') {
       ctx.globalCompositeOperation = 'source-over';
@@ -1850,9 +1860,14 @@ export function createRenderer(canvas) {
   const caravanCovers = [];
   let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
   function drawCaravanTop(state) {
-    if (state.voyage) { // v0.35 바다에서는 배가 아니라 갑판의 주인공만 다시 그린다(앞에 선 배의 돛을 덮지 않게)
-      const at = scene.fx.heroAt();
-      drawDeckHero(state.player, state, at.x, at.y);
+    if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
+      for (let i = 0; i < drawCount; i++) {
+        const item = drawPool[i];
+        if (item.type !== 7 && (item.type !== 5 || item.ref.seal)) continue;
+        const { x, y } = item.ref;
+        if ((towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y)) continue; // 등대나 거북의 머리 뒤
+        drawItem(item, state, true);
+      }
       return;
     }
     caravanCovers.length = 0;
@@ -2217,7 +2232,7 @@ export function createRenderer(canvas) {
     const margin = 28;
     const top = 70;
     const lh = state.lighthouse;
-    const sea = Boolean(state.voyage); // v0.35 항해하는 밤에는 돌아갈 등대가 없고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
+    const sea = Boolean(state.voyage); // v0.38 바다에서는 등대가 언제나 화면 안에 있고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
     // v0.12: 등대가 충전됐고 맡기기 인원이 금빛 문턱(n) 이상이면 금빛으로 맥동한다(v0.11의 5명 기준 대체).
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
@@ -2278,7 +2293,7 @@ export function createRenderer(canvas) {
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
   // 졌을 때: 세상은 빛깔을 잃고 둘레가 가라앉는다. 쓰러진 주인공(등대가 꺼졌으면 등대와 갉아먹던 빛갉이)만 제 빛깔로 남는다.
   // 전에는 주인공이 몹과 제 탄 속에 묻혔고, 등대가 꺼져도 화면은 주인공만 비춰 왜 졌는지 안 보였다
-  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 128] }); // [중심 높이, 밝은 반지름](세계 단위)
+  const FALLEN_SPOT = Object.freeze({ hero: [-14, 62], tower: [-52, 118], ship: [0, 86] }); // [중심 높이, 밝은 반지름](세계 단위)
   let darkTower = null;
   // 불이 꺼진 등대: 제 모양에만 밤을 씌운 그림이 k만큼 덮인다(창 · 문 · 등실의 불빛이 사그라든다)
   function drawDarkTower(k) {
@@ -2429,7 +2444,7 @@ export function createRenderer(canvas) {
       if (look !== warmedLook) warmHeroLook(state, look);
       v22Ms += performance.now() - t21;
       festival.update(dt, state);
-      if (state.voyage) { // v0.35 바다가 창과 함께 흐른다
+      if (state.voyage) { // v0.35 바다가 거북이 나아가는 만큼 흐른다
         scene.world.sail(state, dt, dawnK > 0);
         scene.fx.tone = scene.world.tone;
       }
@@ -2449,7 +2464,7 @@ export function createRenderer(canvas) {
       } else if (fallenAt >= 0 && state.lighthouse.hp <= 0) {
         updateCamera(camera, towerX, towerY - 60, dt); // 등대가 꺼져서 졌으면 등대를 보여 준다
       } else if (state.voyage) {
-        updateCamera(camera, state.voyage.cam.x, state.voyage.cam.y, dt, 40); // 창이 북쪽으로 흐른다(코어가 이미 부드럽게 옮긴다)
+        updateCamera(camera, state.voyage.cam.x, state.voyage.cam.y, dt, 40); // 창은 등대와 내 배 사이를 본다(코어가 이미 부드럽게 옮긴다)
       } else {
         // v0.30 오너 테스트 #9 "보스가 나와도 화면중심은 캐릭터가 되어야": 보스 · 금빛 귀환 · 맵 끝 어디서도 가운데는 주인공이다.
         // 전에는 보스와 등대 쪽으로 25~60% 당기고 맵 끝에서 멈췄다. 화면 밖 보스는 가장자리 배지가 가리킨다
@@ -2474,7 +2489,7 @@ export function createRenderer(canvas) {
     scene.world.drawGround(ctx, camera);
     lap('ground');
     if (night && scene.fx) {
-      scene.fx.drawUnder(state, dawnScene.active()); // 그 마을의 땅 위(인물 아래)
+      scene.fx.drawUnder(state, dawnScene.active(), lampLevel(state)); // 그 마을의 땅 위(인물 아래)
       lap('water');
     }
     particles.draw(ctx, 'under');
@@ -2485,7 +2500,6 @@ export function createRenderer(canvas) {
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
       moveFx.drawUnder(state); // v0.33 갈라지며 퍼지는 땅
-      if (seaBoss) seaBoss.drawUnder(state); // v0.33 휘도는 다리 · 이무기의 긴 몸
       v21Ms += performance.now() - t21;
       lap('expUnder');
     }
@@ -2552,14 +2566,14 @@ export function createRenderer(canvas) {
 
     // 조명 위 레이어
     applyCameraTransform(ctx, camera, pixelRatio);
-    const voyaging = Boolean(night && state.voyage); // v0.35 항해하는 밤에는 등대가 없다
+    const voyaging = Boolean(night && state.voyage); // v0.38 바다의 등대 불빛은 scene.fx가 그린다(내 배 쪽을 비춘다)
     if (dawnK < 0.6 && !voyaging) drawBeam(night ? state : null);
     // 바쁠 때 배경 반딧불·떠오르는 불티를 줄인다(적이 묻히지 않게).
     scene.ambience.drawOver(ctx, camera, clock, dt, particles, (1 - dawnK) * (1 - busy * 0.6), stepLook(stepNow).air);
-    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1)); // 보스 등장 동안은 물 예고선이 보스를 가로지르지 않게
+    if (night && scene.fx) scene.fx.drawOverDark(state, (1 - dawnK) * (1 - busy * 0.5) * (stage.introOn() ? 1 - stage.view().follow : 1), lampLevel(state));
     lap('beam');
     if (fight) {
-      if (!voyaging && !state.arena) drawLighthouseRing(state);
+      if (!state.arena) drawLighthouseRing(state);
       festival.drawOver(state, busy);
       lap('fest');
       golden.drawWorldOver(state, busy);
@@ -2590,7 +2604,7 @@ export function createRenderer(canvas) {
       sig.drawWorld(state); // v0.22 껍데기 테·금, 성난 보스, 머금기 고리·줄 등불, 붙잡혔던 사람, 예고 원 "보스 들어옴"
       v22Ms += performance.now() - t21;
       lap('expWorld');
-      drawLineThread(state);
+      if (!voyaging) drawLineThread(state); // 바다에서는 함지박을 이은 밧줄이 보인다
       drawShots(state);
       roster.drawShots(state);
       arsenal.drawShots(state);
@@ -2599,7 +2613,7 @@ export function createRenderer(canvas) {
       beasts.drawShots(state); // v0.21 거미줄 덩이
       v21Ms += performance.now() - t21;
       bestiary.drawShots(state); // 적 탄(가시)은 우리 탄 위
-      if (voyaging) scene.fx.drawShots(state); // v0.35 함포알 · 적의 포탄
+      if (voyaging) scene.fx.drawShots(state); // v0.35 거북의 포탄 · 적의 탄
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
@@ -2643,6 +2657,7 @@ export function createRenderer(canvas) {
       drawSnapsAndHugs(dt);
       if (seaBoss) seaBoss.drawInk(); // v0.33 화면에 튄 먹물(예고는 그 위에 보인다)
       drawTelegraphs(state);
+      if (voyaging) scene.fx.drawTele(state, Math.floor(clock * 16) % 2 === 0); // v0.38 상어의 길 · 복어와 해파리의 고리 · 떼가 몰려오는 쪽
       t21 = performance.now();
       beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)
       moveFx.drawTele(state, Math.floor(clock * 16) % 2 === 0);
@@ -2657,7 +2672,6 @@ export function createRenderer(canvas) {
       bestiary.drawTop(state);
       arsenal.drawTop(state);
       pickupFx.drawTop(state);
-      if (voyaging) scene.fx.drawTop(state); // v0.35 이어 부순 수
       t21 = performance.now();
       beasts.drawTop(state); // v0.21 새 적 눈·큰 멧돼지 왕관
       evoFx.drawTop(state, () => drawItem({ type: 7, ref: state.player, a: 0 }, state, true)); // 진화하는 순간: 주인공은 어둠 위로
@@ -2671,6 +2685,7 @@ export function createRenderer(canvas) {
       // 발이 그 아래에 있는 것뿐이다: 화면 위쪽에 남아 있던 사람이 하늘에 떠 보이지 않게
       const line = camera.y - camera.offsetY + (skyline - cssHeight / 2) / camera.zoom;
       applyCameraTransform(ctx, camera, pixelRatio);
+      if (voyaging) scene.fx.drawDawn(state); // 등대를 업은 거북도
       for (let i = 0; i < drawCount; i++) if (DAWN_CROWD.has(drawPool[i].type) && drawPool[i].y > line) drawItem(drawPool[i], state, true);
     }, calmDawn);
     if (night && fallenAt >= 0) drawFallenOverlay(state);
@@ -2679,7 +2694,7 @@ export function createRenderer(canvas) {
     // 미리 굽기: 대기열을 조금씩(시작 화면은 idle)
     // 이펙트 묶음(색마다 2~3ms)은 다른 그림을 다 구운 뒤에: 둘을 한 프레임에 하면 판 첫머리가 밀렸다
     if (night && state.phase !== 'ended') {
-      const ships = voyaging ? scene.fx.pump(PREWARM_MS) : 0; // v0.35 배의 방향 그림이 먼저다: 곧 화면에 들어온다
+      const ships = voyaging ? scene.fx.pump(PREWARM_MS) : 0; // v0.35 배와 거북 그림이 먼저다: 곧 화면에 들어온다
       if (ships === 0 && sprites.pump(PREWARM_MS) === 0 && !vxWarmup()) kills.warmup();
     }
     else if (night) sprites.pump(PREWARM_MS);

@@ -8,8 +8,12 @@ import { showRuleTip, announce } from './run.js';
 import { expireNests } from './loot.js';
 import { itemChar } from './items.js';
 import { webSlowAt } from './webs.js';
+import { VOYAGE } from './voyageTable.js';
 
 const TRAIL_STEP = 3;
+// 갯마을에서는 사람이 함지박을 타고 줄에 매달린다: 배 꽁무니에서 시작해 함지박 폭만큼 띄운다
+const lineGap = state => (state.voyage ? VOYAGE.tow.gap : LINE.spacing);
+const lineHead = state => (state.voyage ? VOYAGE.tow.head : LINE.spacing);
 
 export function recordTrail(state) {
   const { player, trail } = state;
@@ -17,19 +21,19 @@ export function recordTrail(state) {
   if (dist2(last.x, last.y, player.x, player.y) >= TRAIL_STEP * TRAIL_STEP) {
     trail.push({ x: player.x, y: player.y });
     // 필요한 길이(최대 행렬 × 간격)보다 넉넉히 남기고 오래된 점을 버린다.
-    const keep = Math.ceil(((lineMax(state) + 2) * LINE.spacing + 60) / TRAIL_STEP);
+    const keep = Math.ceil((lineHead(state) + (lineMax(state) + 1) * lineGap(state) + 60) / TRAIL_STEP);
     if (trail.length > keep) trail.splice(0, trail.length - keep);
   }
 }
 
 // 머리(피오)부터 길을 거슬러 각 주민 자리(slot)를 한 번에 계산한다.
-export function lineSlots(state, count, spacing = LINE.spacing) {
+export function lineSlots(state, count, spacing = lineGap(state)) {
   const slots = [];
   const { player, trail } = state;
   let prevX = player.x;
   let prevY = player.y;
   let walked = 0;
-  let target = spacing;
+  let target = state.voyage ? VOYAGE.tow.head : spacing;
   let index = trail.length - 1;
   while (slots.length < count) {
     if (index < 0) {
@@ -198,6 +202,7 @@ export function dropFrom(state, index, cause) {
     villager.timer = time;
     villager.timerMax = time;
     villager.joining = false;
+    if (state.voyage) villager.afloat = true; // 갯마을: 물에 떠서 흘러간다(voyageWater.js)
     villager.netUntil = net ? state.t + EVOLVE.net.rejoinAfter : undefined;
     // 넘어지듯 바깥으로 조금 밀려난다.
     const angle = state.rng.range(0, Math.PI * 2);
@@ -236,7 +241,8 @@ export function updateLost(state, dt) {
         else villager.timer = Math.max(villager.timer, 0);
         continue;
       }
-      if (villager.timer <= 0 && villager.netUntil === undefined) {
+      if (villager.timer <= 0 && villager.afloat) villager.status = 'lost'; // 바다에는 숨을 덤불이 없다: 그대로 떠 있다
+      else if (villager.timer <= 0 && villager.netUntil === undefined) {
         // 시간이 지나면 피오에게서 먼 쪽 근처 덤불로 걸어가 다시 웅크린다.
         const away = Math.atan2(villager.y - state.player.y, villager.x - state.player.x) + state.rng.range(-0.6, 0.6);
         villager.status = 'hiding';

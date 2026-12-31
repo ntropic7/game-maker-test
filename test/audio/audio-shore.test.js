@@ -1,10 +1,11 @@
-// 갯마을(2탄) 소리의 바탕(가짜 AudioContext): 물소리 깔기, 뱃사공, 새 마을이 열리는 꾸밈, 새벽 끝 예고, v0.35 항해의 사건.
+// 갯마을(2탄) 소리의 바탕(가짜 AudioContext): 물소리 깔기, 뱃사공, 새 마을이 열리는 꾸밈, 새벽 끝 예고, v0.38 돌거북의 바다.
 // 갯마을 층 음원(shoreStage)은 audio-v020.test.js가 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createAudio } from '../../src/audio/audio.js';
 import { playCue } from '../../src/audio/cues.js';
-import { VOYAGE_CUES, voyageChainSemi, voyageMood } from '../../src/audio/voyageCues.js';
+import { VOYAGE_CUES, voyageMood } from '../../src/audio/voyageCues.js';
 import { FakeContext, NoPannerContext, fakeFetch, unlocked, looseTimeout } from './fake-audio.js';
 
 const SHORE = { night: { id: 'shore', boss: 'beetle' }, player: { x: 560, y: 1000 } };
@@ -139,43 +140,40 @@ test('새 마을 열림: 약 1.2초의 밝은 꾸밈(결과 화면), 갯마을�
   assert.ok(newOscillators(ctx, () => playCue(audio, { type: 'dawnTeaser' }, SHORE)).some(osc => osc.type === 'sawtooth'));
 });
 
-// v0.35 항해의 사건(voyage*.js). 사건을 새로 만들고 소리를 잊으면 조용한 공격이 생긴다
-const V035_SEA = [
-  // 들이받기: 금 → 내닫기 → 부수기(이어 부술수록 높아진다) → 일제 포격 → 사람
-  ...['sloop', 'galley', 'flagship'].map(kind => ({ type: 'voyCrack', kind, id: 3 })), { type: 'voyLunge', id: 3, tx: 700, ty: 800 },
-  ...[1, 4, 12, 30].map(streak => ({ type: 'voySmash', kind: 'sloop', chain: Math.min(12, streak), streak, soft: false, big: false, people: 2, r: 110 })),
-  { type: 'voySmash', kind: 'galley', chain: 2, streak: 2, big: true, soft: false, people: 7, r: 150 }, { type: 'voySmash', kind: 'raft', soft: true, chain: 0, r: 58 },
-  { type: 'voyBump', safe: false }, { type: 'voyBump', rock: true, safe: false }, { type: 'voyCrush', kind: 'moth', look: 'fish' }, { type: 'voySunk', kind: 'sloop' }, { type: 'voyBoard', n: 12 },
-  ...[1, 2, 3].map(stage => ({ type: 'voyGrow', stage, name: '판옥선', saved: 110 })),
-  { type: 'voyGuns', all: false, ports: [{ x: 690, y: 900, dx: -1, dy: 0 }, { x: 710, y: 900, dx: 1, dy: 0 }] }, { type: 'voyGuns', all: true, ports: [{ x: 690, y: 900, dx: -1, dy: 0 }] }, { type: 'voyShell' }, { type: 'voySplash', r: 9 }, { type: 'voyBoom', r: 150 }, { type: 'voyRock', r: 20 },
-  // 해적선
-  ...['sloop', 'galley', 'flagship', 'shark'].map(kind => ({ type: 'voyAim', kind, id: 5, dur: 0.85 })), { type: 'voyFire', a: 1, big: false }, { type: 'voyFire', a: 1, big: true }, { type: 'voyFire', a: 1, big: true, mortar: true }, { type: 'voyDash', id: 6 }, { type: 'voyGhost', id: 7 }, { type: 'eliteSpawn', kind: 'flagship', id: 11, hp: 900 },
-  // 길
-  { type: 'voyLeg', id: 'reef', name: '암초 해협', act: 1 }, { type: 'voyFork', of: ['reef', 'graves'] }, { type: 'voyTurn', side: 0, id: 'reef' }, { type: 'voyWhirlIn', id: 8 }, { type: 'voySpat', id: 8, foe: false }, { type: 'voySurge', hole: 640 },
-  // 장비
-  ...['cannon', 'sails'].map(id => ({ type: 'voyPart', id })), { type: 'voyCannon', dx: 0, dy: -1 }, { type: 'voyRocket', i: 0 }, { type: 'voyRocketHit', r: 44 }, { type: 'voyThorn', id: 9 }, { type: 'voyFlame', on: true }, { type: 'voyHook', id: 9 }, { type: 'voyHooked', id: 9 },
-  { type: 'voyDrum', k: 0.4 }, { type: 'voyBombs', n: 3 }, { type: 'voyBombHit', r: 84 }, { type: 'voyBlock', a: 1 },
-  // 떨어뜨리고 튕겨 낸 포탄 · 부순 배에서 터지는 돌풍
-  { type: 'voyShotDown' }, { type: 'elGust', r: 205 },
-  // 보스 셋: 예고 · 공격 · 빛나는 몸 · 끝
-  ...['crabDash', 'clawSweep', 'mortar', 'surge', 'armRise', 'armSlap', 'bolt', 'beam', 'imugiPass', 'wrap'].map(kind => ({ type: 'moveWarn', kind, dur: 1 })),
-  ...['crabDash', 'clawSweep', 'armSlap', 'armWhirl', 'imugiPass', 'beam'].map(kind => ({ type: 'moveGo', kind })), { type: 'moveRing', kind: 'wrap' },
-  ...['clawSlam', 'mortar', 'armRise', 'ambush', 'bolt', 'skyStar'].map(kind => ({ type: 'hazardImpact', kind })),
-  { type: 'crabClaw', dur: 0.98 }, { type: 'inkScreen', dur: 3.4 }, { type: 'imugiSink' }, { type: 'imugiSurface' }, { type: 'imugiSpitAim', dur: 0.8 }, { type: 'imugiSpit', n: 5 },
-  ...['kingCrab', 'kingOcto', 'imugi'].flatMap(kind => [{ type: 'cineLand', kind }, { type: 'cineRoar', kind }, { type: 'midbossPhase2', kind }, { type: 'voyDive', kind }, { type: 'voyBossRam', kind }, { type: 'voyBossBreak', kind }, { type: 'voyBossSmash', kind, last: kind === 'imugi' }]),
-  ...['claw', 'arm', 'head'].map(kind => ({ type: 'voyBossPart', kind, id: 10, dur: 1.5 })),
+// v0.38 등대를 업은 돌거북의 바다(voyage*.js). 사건을 새로 만들고 소리를 잊으면 조용한 공격이 생긴다
+const V038_SEA = [
+  // 등대 불빛과 사람
+  { type: 'beamCatch', id: 3, kind: 'moth' }, { type: 'voyDry' }, { type: 'turtleGrow', stage: 1, id: 'village', name: '거북 마을' }, { type: 'turtleGrow', stage: 3, id: 'iron', name: '철갑 거북' }, { type: 'voyLure', n: 20, dur: 0.42 },
+  // 등대에 달려드는 것들
+  { type: 'voyLatch', id: 4, kind: 'moth' }, { type: 'voyLatch', id: 5, kind: 'crab' }, ...['crab', 'eel', 'hermit', 'angler'].map(kind => ({ type: 'voyKnock', id: 6, kind })), { type: 'voyCling', id: 7 },
+  { type: 'voySharkAim', id: 8, tx: 700, ty: 1000, dur: 1.5, home: true }, { type: 'voySharkAim', id: 8, tx: 700, ty: 1000, dur: 0.95, home: false }, { type: 'voyFlinch', id: 8, light: true }, { type: 'voyFlinch', id: 8, light: false }, { type: 'voySharkDash', id: 8 }, { type: 'voySharkBite', id: 8 },
+  { type: 'voyPuff', r: 78, dur: 0.65, id: 9 }, { type: 'voyBurst', r: 78 }, { type: 'voyBurst', r: 78, good: true }, { type: 'voyZap', r: 62, id: 9 }, { type: 'voyPop', r: 74 }, { type: 'voySpit', id: 9 }, { type: 'voyInk' },
+  { type: 'voySwallow', id: 9 }, { type: 'voyChomp', id: 9 }, { type: 'voyFreed', n: 7 }, { type: 'voyRise', id: 9 }, { type: 'voySchool', n: 20, shape: 'vee', a: 0 }, { type: 'voySiege', n: 40, rx: 214, ry: 318, dur: 1.1 }, { type: 'eliteSpawn', kind: 'angler', id: 11, hp: 900 },
+  // 길과 물
+  { type: 'voyLeg', id: 'reef', name: '암초 해협', act: 1 }, { type: 'voyFront', a: 0.4, dur: 1.6 }, { type: 'voyFork', of: ['reef', 'graves'] }, { type: 'voyTurn', side: 0, id: 'reef' }, { type: 'voyWhirl', id: 8 }, { type: 'voyCrumble', r: 20 }, { type: 'voySurge', hole: 640 },
+  // 거북에 단 장비
+  ...['cannon', 'rockets', 'thorns', 'dragon', 'net', 'drum', 'bombs', 'plates', 'sails', 'mirror', 'lens'].map(id => ({ type: 'voyPart', id })), { type: 'voyCannon', dx: 0, dy: -1, side: 1 }, { type: 'voyShellHit', id: 9 }, { type: 'voyRocket', i: 0 }, { type: 'voyRocketHit', r: 46 }, { type: 'voyThorn', n: 3 }, { type: 'voyFlame', on: true },
+  { type: 'voyDrum', k: 0.45 }, { type: 'voyBombs', n: 7 }, { type: 'voyBombHit', r: 88 },
+  // 보스 셋: 예고 · 공격 · 등대를 붙드는 몸 · 끝
+  ...['crabDash', 'clawSweep', 'mortar', 'surge', 'armRise', 'armSlap', 'bolt', 'beam', 'imugiPass', 'coil'].map(kind => ({ type: 'moveWarn', kind, dur: 1 })),
+  ...['crabDash', 'clawSweep', 'armSlap', 'armWhirl', 'imugiPass', 'beam'].map(kind => ({ type: 'moveGo', kind })), { type: 'moveRing', kind: 'coil' },
+  ...['clawSlam', 'mortar', 'armRise', 'bolt', 'skyStar', 'chomp', 'crush'].map(kind => ({ type: 'hazardImpact', kind })),
+  { type: 'crabClaw', dur: 0.98 }, { type: 'voyFire', a: 1, big: true, mortar: true }, { type: 'inkScreen', dur: 3.4 }, { type: 'imugiSink' }, { type: 'imugiSurface' }, { type: 'imugiSpitAim', dur: 0.8 }, { type: 'imugiSpit', n: 5 },
+  { type: 'voyGripAim', dur: 1.7, id: 10 }, { type: 'voyWrapAim', dur: 1.2, n: 3, id: 10 }, { type: 'voyLungeAim', dur: 1.9, id: 10 }, { type: 'voyLunge', id: 10 },
+  ...['kingCrab', 'kingOcto', 'imugi'].flatMap(kind => [{ type: 'cineLand', kind }, { type: 'cineRoar', kind }, { type: 'midbossPhase2', kind }, { type: 'voyDive', kind }, { type: 'voyDive', kind, up: true }, { type: 'voyBossBite', kind }, { type: 'voyBossCut', kind }, { type: 'voyBossDown', kind, last: kind === 'imugi' }]),
+  ...['claw', 'arm'].map(kind => ({ type: 'voyBossPart', kind, id: 10, dur: 1.5 })),
   { type: 'cineSnap', kind: 'kingCrab', i: 0 }, { type: 'cineSnap', kind: 'kingCrab', i: 1 }, { type: 'cineRise', kind: 'imugi' }, ...[0, 1, 2].map(i => ({ type: 'cineLamp', kind: 'kingOcto', i })),
   // 하늘과 바람(뭍의 밤과 같은 사건)
-  { type: 'windWarn', dx: 1, dy: 0, dur: 1.5 }, { type: 'windStart', dx: 1, dy: 0, dur: 5.5 }, { type: 'starFall', r: 58, dur: 1.4 }, { type: 'starHit', r: 58, kills: 2 },
+  { type: 'windWarn', dx: 1, dy: 0, dur: 1.5 }, { type: 'windStart', dx: 1, dy: 0, dur: 5.5 }, { type: 'starFall', r: 56, dur: 1.4 }, { type: 'starHit', r: 56, kills: 2 },
 ].map(event => ({ x: 700, y: 900, ...event }));
 const AT_SEA = { ...SHORE, night: { id: 'shore', boss: 'imugi' }, voyage: {} };
 
 for (const Context of [FakeContext, NoPannerContext]) {
-  test(`v0.35 항해의 사건이 모두 소리를 낸다(${Context.name})`, async () => {
+  test(`v0.38 바다의 사건이 모두 소리를 낸다(${Context.name})`, async () => {
     const { audio, ctx, advance } = await unlocked({ AudioContext: Context });
     await audio.setNight('shore');
     audio.music('rescue');
-    for (const event of V035_SEA) {
+    for (const event of V038_SEA) {
       advance(6);
       const before = ctx.created.sources;
       assert.doesNotThrow(() => playCue(audio, event, AT_SEA), `${event.type} ${event.kind || ''}`);
@@ -187,38 +185,50 @@ for (const Context of [FakeContext, NoPannerContext]) {
   });
 }
 
-test('v0.35 항해의 소리 목록과 시험하는 사건이 맞는다(새 사건을 넣고 시험을 잊지 않게)', () => {
-  const tested = new Set(V035_SEA.map(event => event.type));
+test('v0.38 바다의 규칙이 내는 사건에는 모두 소리가 있고, 그 소리를 여기서 모두 울려 본다', () => {
+  const tested = new Set(V038_SEA.map(event => event.type));
   assert.deepEqual(Object.keys(VOYAGE_CUES).filter(type => !tested.has(type)), []);
+  const core = new URL('../../src/core/', import.meta.url);
+  const said = new Set(readdirSync(core).filter(name => name.startsWith('voyage')).flatMap(name => [...readFileSync(new URL(name, core), 'utf8').matchAll(/emit\(state, '((?:voy|turtle|beam)\w*)'/g)].map(match => match[1])));
+  assert.ok(said.size > 40, `${said.size}가지`);
+  assert.deepEqual([...said].filter(type => !VOYAGE_CUES[type]), []);
 });
 
-test('v0.35 바다에서 쓰러지면 배가 부서지는 소리가 더해진다. 뭍에서는 가락만 내려온다', async () => {
+test('v0.38 등대가 맞는 소리는 아플수록 크다: 돌게가 두드리는 소리 < 소라게가 들이받는 소리 < 보스가 무는 소리', async () => {
   const { audio, ctx, advance } = await unlocked();
-  const made = async (night, state) => {
+  await audio.setNight('shore');
+  const loud = event => {
+    advance(6);
+    const before = ctx.gains.length;
+    playCue(audio, { x: 700, y: 900, ...event }, AT_SEA);
+    return ctx.gains.slice(before).reduce((sum, gain) => sum + Math.max(0, ...gain.gain.events.filter(e => e[1] < 2).map(e => e[1])), 0);
+  };
+  const [crab, hermit, boss] = [loud({ type: 'voyKnock', kind: 'crab' }), loud({ type: 'voyKnock', kind: 'hermit' }), loud({ type: 'voyBossBite', kind: 'kingCrab' })];
+  assert.ok(crab > 0 && hermit > crab * 1.3 && boss > hermit * 1.3, `${crab.toFixed(2)} · ${hermit.toFixed(2)} · ${boss.toFixed(2)}`);
+});
+
+test('v0.35 바다에서 쓰러지면 배가 부서지는 소리가 더해진다. 등대가 꺼져서 지면 배는 부서지지 않는다', async () => {
+  const { audio, ctx, advance } = await unlocked();
+  const made = async (night, state, cause = 'ball') => {
     await audio.setNight(night);
     advance(6);
     const before = ctx.created.sources;
-    playCue(audio, { type: 'fallen', cause: 'ball', x: 700, y: 900 }, state);
+    playCue(audio, { type: 'fallen', cause, x: 700, y: 900 }, state);
     return ctx.created.sources - before;
   };
   const land = await made('orchard', { night: { id: 'orchard' }, player: { x: 700, y: 900 } });
   const sea = await made('shore', AT_SEA);
-  assert.ok(land >= 7 && sea > land + 12, `뭍 ${land} · 바다 ${sea}`);
+  const lamp = await made('shore', AT_SEA, 'lighthouse');
+  assert.ok(land >= 7 && sea > land + 12 && lamp < sea - 8, `뭍 ${land} · 바다 ${sea} · 등대 ${lamp}`);
 });
 
-test('v0.35 이어 부술수록 부서지는 소리 위의 음이 한 칸씩 오르고, 끝까지 오르면 머문다', () => {
-  const steps = Array.from({ length: 30 }, (_, i) => voyageChainSemi(i + 1));
-  assert.equal(steps[0], 0);
-  assert.ok(steps.every((n, i) => !i || n >= steps[i - 1]));
-  assert.ok(new Set(steps).size >= 10 && steps.at(-1) === steps[12]);
-});
-
-test('v0.35 바다의 음악: 갈림길에서는 고요하고, 바다가 깊어질수록 한 단계씩, 보스에서 가장 팽팽하다', () => {
-  const hud = (phase, act, extra = {}) => ({ t: 100, hearts: 5, act: { n: act }, elites: [], midboss: null, voyage: { phase }, ...extra });
+test('v0.38 바다의 음악: 갈림길에서는 고요하고, 바다가 깊어질수록 한 단계씩, 등대가 꺼져 가면 팽팽하고, 보스에서 가장 팽팽하다', () => {
+  const hud = (phase, act, extra = {}) => ({ t: 100, hearts: 5, act: { n: act }, elites: [], midboss: null, beacon: { low: false }, voyage: { phase }, ...extra });
   assert.equal(voyageMood(hud('fork', 2)), 0);
   assert.ok(voyageMood(hud('leg', 1)) < voyageMood(hud('leg', 2)));
-  assert.equal(voyageMood(hud('leg', 1, { elites: [{ kind: 'flagship', hp: 1 }] })), 3, '기함');
+  assert.equal(voyageMood(hud('leg', 1, { elites: [{ kind: 'angler', hp: 1 }] })), 3, '초롱아귀');
   assert.equal(voyageMood(hud('leg', 1, { hearts: 1 })), 3);
+  assert.equal(voyageMood(hud('leg', 1, { beacon: { low: true } })), 3, '등대가 꺼져 간다');
   assert.equal(voyageMood(hud('boss', 3, { midboss: { hp: 0.6 } })), 4);
 });
 

@@ -4,18 +4,16 @@
 import { TAU, clamp } from '../core/math.js';
 import { FIG_BEAT, FIG_BOX, figDrawKid, figDrawPerson } from '../render/figureArt.js';
 import { folkShot, heroShot, shotHop } from '../render/heroShot.js';
-import { MB_STEPS, mbDrawWhole } from '../render/mobArt.js';
-import { mbDrawCrab } from '../render/shoreMobArt.js';
+import { mbDrawWhole } from '../render/mobArt.js';
 import { penGlow } from '../render/pen.js';
 import { prDrawHouse, prDrawStiltHouse, prDrawTower, prDrawTree } from '../render/propArt.js';
 import { saSeaPine } from '../render/shoreArt.js';
 import { vsNight } from '../render/vistaArt.js';
-import { yardDraw } from '../render/voyageBake.js';
+import { sxPaint } from '../render/seaMobFx.js';
+import { txSide } from '../render/turtleFx.js';
 
 const RV_TALL = 68; // 주인공 키(인물 단위)
 const RV_TOWER = 156;
-const RV_SHIP = Object.freeze([0.78, 0.6, 0.5, 0.47]); // 배 단계마다의 배율
-const RV_TURN = Object.freeze({ win: 2.42, lost: -2.35 }); // 깬 판은 뱃머리가 사람들에게 가리지 않게 바깥쪽 앞으로, 쓰러진 판은 주인공 쪽으로
 const RV_SKY = 44; // 맨 위 막 줄이 쓰는 높이(px): 주인공 머리는 그 아래
 
 function rvAt(g, x, y, s, draw, flip = false) {
@@ -29,27 +27,25 @@ function rvAt(g, x, y, s, draw, flip = false) {
 }
 const rvHop = (t, off) => (((t * 1.3 + off) % 1) + 1) % 1; // 저마다 다른 때에 뛴다
 
-// v0.35 항해: 이번 판에 키운 배가 장비를 단 모습 그대로 물가에 닿아 있다. 쓰러졌으면 기울어 반쯤 잠긴다
-function rvShip(g, x, y, s, ship, lost) {
+// v0.38 갯마을: 이번 판에 키운 돌거북이 장비를 단 모습 그대로 등대를 업고 있다. dark = 등대가 꺼졌다
+function rvTurtle(g, x, y, s, { stage, parts }, dark = false) {
   g.save();
   g.translate(x, y);
-  if (lost) {
-    g.beginPath(); g.rect(-160 * s, -190 * s, 320 * s, 222 * s); g.clip();
-    g.translate(0, 16 * s);
-    g.rotate(0.3);
-  } else {
-    g.fillStyle = 'rgba(40,28,60,0.28)';
-    g.beginPath(); g.ellipse(-4 * s, 22 * s, 92 * s, 30 * s, 0, 0, TAU); g.fill();
-  }
   g.scale(s, s);
-  yardDraw(g, 'mine', { stage: ship.stage, parts: ship.parts, turn: lost ? RV_TURN.lost : RV_TURN.win });
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.fillStyle = 'rgba(14,40,70,0.42)'; // 거북이 밀어 올린 물의 그늘과 흰 물결
+  g.beginPath(); g.ellipse(0, 22, 134, 58, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(226,246,252,0.8)';
+  g.lineWidth = 4;
+  for (const [r0, r1, a0, a1] of [[122, 56, 0.25, 1.25], [122, 56, 1.9, 2.9], [144, 68, 0.5, 1], [144, 68, 2.15, 2.6]]) { g.beginPath(); g.ellipse(0, 22, r0, r1, 0, a0, a1); g.stroke(); }
+  txSide(g, stage, Object.fromEntries(parts.map(id => [id, true])), { dir: -1 });
+  if (!dark) penGlow(g, 0, -116, 96, '#ffd27a', 0.6);
+  prDrawTower(g);
   g.restore();
-  if (!lost) return;
-  g.fillStyle = 'rgba(150,190,220,0.75)'; // 잠긴 뱃전에 이는 물
-  for (const [dx, dy, wide] of [[-62, 34, 46], [4, 42, 60], [58, 31, 38]]) { g.beginPath(); g.roundRect(x + (dx - wide / 2) * s, y + dy * s, wide * s, 3.4 * s, 1.7 * s); g.fill(); }
 }
 // 움직이지 않는 것: 풍경 · 등대 · 집 · 나무
-function rvStage(w, h, px, feet, k, kind, shore, ship) {
+function rvStage(w, h, px, feet, k, kind, shore, turtle) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * px);
   canvas.height = Math.round(h * px);
@@ -69,18 +65,18 @@ function rvStage(w, h, px, feet, k, kind, shore, ship) {
     dark.height = canvas.height;
     const d = dark.getContext('2d');
     d.scale(px, px);
-    rvAt(d, w * 0.66, feet - 2, (feet - 6) / RV_TOWER, prDrawTower);
+    if (turtle) rvTurtle(d, w * 0.7, feet - 30 * k, (feet - 34 * k) / RV_TOWER, turtle, true);
+    else rvAt(d, w * 0.66, feet - 2, (feet - 6) / RV_TOWER, prDrawTower);
     d.globalCompositeOperation = 'source-atop';
     d.fillStyle = 'rgba(12,16,40,0.62)';
     d.fillRect(0, 0, w, h);
     g.drawImage(dark, 0, 0, w, h);
   } else {
-    if (ship) rvAt(g, w * 0.3, back - 6 * k, Math.min(0.42 * k, (back - 10) / RV_TOWER), prDrawTower);
-    else rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
+    if (!turtle) rvAt(g, w * 0.88, back + 2 * k, Math.min(0.62 * k, (back - 10) / RV_TOWER), prDrawTower);
     rvAt(g, w * 0.1, back + 1 * k, 0.62 * k, c => (shore ? prDrawStiltHouse : prDrawHouse)(c, 1, win ? 1 : 0));
   }
   rvAt(g, w * (kind === 'tower' ? 0.13 : 0.235), back - 3 * k, 0.5 * k, c => (shore ? saSeaPine(c, 1) : prDrawTree(c, 0)));
-  if (ship) rvShip(g, w * (win ? 0.775 : 0.83), back - (win ? 9 : 4) * k, RV_SHIP[ship.stage] * k * (win ? 1.12 : 1), ship, !win);
+  if (turtle) { if (kind !== 'tower') rvTurtle(g, w * 0.79, back - 12 * k, Math.min(0.5 * k, (back - 20 * k) / RV_TOWER), turtle); }
   else if (kind !== 'tower') rvAt(g, w * 0.775, back - 3 * k, 0.46 * k, c => prDrawTree(c, 2));
   if (win) {
     // 아침 볕이 땅까지 번진다
@@ -121,14 +117,14 @@ function rvWin(g, t, f, w, feet, k, char, px, still) {
   penGlow(g, cx, feet - 24 * k, 40 * k, '#fff0b0', 0.3);
   shotHop(g, cx, feet + 4 * k, k, rvHop(t, 0), 11 * k, c => heroShot(c, char, f, k * px, null, true));
 }
-// v0.35 바닷가로 떠밀려 온 판: 해적 게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
-const RV_CRABS = Object.freeze([[-62, -7, 0.62, 0, false], [47, -8, 0.56, 2.6, true], [-38, 5, 0.74, 4.4, false]]);
+// v0.38 바닷가로 떠밀려 온 판: 돌게 셋이 집게를 까딱이며 옆걸음으로 다가왔다 물러난다. [자리 x, y, 크기, 박자, 오른쪽을 보나]
+const RV_CRABS = Object.freeze([[-62, -5, 0.62, 0, false], [47, -4, 0.56, 2.6, true], [-38, 8, 0.74, 4.4, false]]);
 function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
   const fly = 'moth'; // 둘레를 맴도는 것
   const cx = w * 0.5;
   penGlow(g, cx, feet - 10 * k, 44 * k, '#ffcf7a', 0.2 + 0.05 * Math.sin(t * 2.4));
   if (shore) {
-    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => mbDrawCrab(c, 0, Math.floor(t * 9 + off * 3) % MB_STEPS.crab), flip);
+    const crab = ([x, y, s, off, flip]) => rvAt(g, cx + (x + Math.sin(t * 1.3 + off) * 5) * k, feet + y * k, s * k, c => sxPaint(c, 'crab', Math.floor(t * 9 + off * 3) % 8), flip);
     crab(RV_CRABS[0]);
     crab(RV_CRABS[1]);
     rvAt(g, cx - 4 * k, feet - 3 * k, k * 1.08, c => heroShot(c, char, f % 2, k * 1.08 * px, 'down'));
@@ -143,32 +139,33 @@ function rvDown(g, t, f, w, feet, k, char, px, still, shore) {
   const a = t * 0.8 + 4.2;
   rvAt(g, cx + Math.cos(a) * 60 * k, feet - 18 * k + Math.sin(a) * 9 * k, 0.6 * k, c => mbDrawWhole(c, fly, 0, (f * 2 + 5) % 8));
 }
-function rvTower(g, t, f, w, feet, k, char, px) {
-  const tx = w * 0.66;
-  const s = (feet - 6) / RV_TOWER;
+function rvTower(g, t, f, w, feet, k, char, px, still, shore) {
+  const tx = w * (shore ? 0.7 : 0.66);
+  const s = (shore ? feet - 34 * k : feet - 6) / RV_TOWER;
+  const foot = shore ? feet - 30 * k : feet; // 등대 밑동: 갯마을에서는 거북 등 위
   // 꺼진 등실에서 오르는 연기
   for (let i = 0; i < 4; i++) {
     const q = (t * 0.32 + i / 4) % 1;
     g.globalAlpha = 0.75 * Math.sin(q * Math.PI);
     g.fillStyle = '#17142c';
     g.beginPath();
-    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, feet - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72 + 1.2, 0, TAU);
+    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, foot - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72 + 1.2, 0, TAU);
     g.fill();
     g.fillStyle = '#6a6688';
     g.beginPath();
-    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, feet - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72, 0, TAU);
+    g.arc(tx + (Math.sin(i * 2 + q * 3) * 5 + q * 14) * k * 0.6, foot - 122 * s - q * 26 * k, (3.4 + q * 6) * k * 0.72, 0, TAU);
     g.fill();
   }
   g.globalAlpha = 1;
-  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, feet + 3 * k, 0.86 * k, c => mbDrawWhole(c, 'gnawer', 1, (f + n) % 8), flip);
+  for (const [x, flip, n] of [[-24, false, 0], [25, true, 3]]) rvAt(g, tx + x * k, foot + (shore ? 6 : 3) * k, (shore ? 0.6 : 0.86) * k, c => (shore ? sxPaint(c, 'crab', (f + n) % 8) : mbDrawWhole(c, 'gnawer', 1, (f + n) % 8)), flip);
   penGlow(g, w * 0.33, feet - 22 * k, 42 * k, '#ffcf7a', 0.22);
   rvAt(g, w * 0.33, feet + 4 * k, k, c => heroShot(c, char, f, k * px));
 }
 const RV_SCENE = Object.freeze({ win: rvWin, down: rvDown, tower: rvTower });
 
 // canvas = 머리 칸을 덮는 캔버스, feet = 발 디딜 높이(px, 제목 바로 위), hidden() = 스크롤로 안 보이는 동안 true
-// ship = 항해한 판의 배 "단계:장비,장비"(result.js). 갯마을의 옛 기록에는 없다
-export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship = '', feet, reduced = false, hidden = () => false }) {
+// turtle = 갯마을 판의 돌거북 "단계:장비,장비"(result.js). v0.37까지의 옛 기록에는 없다
+export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', turtle = '', feet, reduced = false, hidden = () => false }) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (w < 60 || h < 60 || !(feet > 40)) return null;
@@ -177,8 +174,8 @@ export function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard',
   canvas.height = Math.round(h * px);
   const k = clamp((feet - RV_SKY) / RV_TALL, 0.6, 1.7);
   const shore = night === 'shore';
-  const [level, parts = ''] = ship.split(':');
-  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean).sort().join(',') } : null);
+  const [level, parts = ''] = turtle.split(':');
+  const stage = rvStage(w, h, px, feet, k, kind, shore, shore ? { stage: clamp(Number(level) || 0, 0, 3), parts: parts.split(',').filter(Boolean) } : null);
   const g = canvas.getContext('2d');
   const paint = t => {
     g.setTransform(1, 0, 0, 1, 0, 0);

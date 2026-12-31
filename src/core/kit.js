@@ -224,32 +224,6 @@ export const EVO_AWAKE = Object.freeze({
   scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
 });
 
-// v0.36 갯마을 바다의 배는 벌레보다 크고, 띄엄띄엄 있고, 나에게서 150~235만큼 떨어져 돈다. 뭍에서 떼를 쓸던 모양 그대로면 닿지 않거나 한 척만 스친다
-// (배 상대로 잰 초당 피해: 빛의 창 3,225 · 성좌 1,014 · 화산 571 · 오로라 556 · 대장군 182 · 거신 7).
-// EVO_SEA = 진화한 무기의 모양에 곱하는 몫 · SEA_ARMS = 한 방에 곱하는 몫 [진화하기 전, 진화한 뒤]. 크기는 모든 무기가 함께 커진다(emberMult.js)
-export const EVO_SEA = Object.freeze({
-  swatter: Object.freeze({ look: 1.4 }), coil: Object.freeze({ look: 1.5, leash: 1.4, speed: 1.15 }), spray: Object.freeze({ look: 1.3 }),
-  top: Object.freeze({ look: 1.4, speed: 1.7, pull: 1.15 }), boomerang: Object.freeze({ look: 1.25 }), hoop: Object.freeze({ max: 1.15, thrust: 1.3 }),
-  flail: Object.freeze({ look: 1.7 }), gong: Object.freeze({ clawLook: 1.3 }), bubble: Object.freeze({ look: 1.4 }), landmine: Object.freeze({ every: 0.72 }),
-  firefly: Object.freeze({ look: 1.2 }), orbit: Object.freeze({ far: 1.3 }), meteor: Object.freeze({ look: 1.4 }), split: Object.freeze({ look: 1.2 }),
-  scatter: Object.freeze({ look: 1.4, r: 1.2, rayLen: 1.25, rayHalf: 1.4 }), pong: Object.freeze({ far: 1.35, speed: 1.5, r: 1.2, boom: 1.25 }), twin: Object.freeze({ look: 1.5, r: 1.2 }),
-  silk: Object.freeze({ every: 0.8 }), kite: Object.freeze({ look: 1.3 }), anvil: Object.freeze({ look: 1.6 }), cart: Object.freeze({ look: 1.4, speed: 1.3 }),
-});
-// 진화하기 전의 무기도 같다: 뭍의 크기 그대로면 수호진 · 포효 · 위성 · 대검 · 철퇴 · 운석이 배에 닿는 시간이 열에 한두 번뿐이라 첫 카드로 고른 무기가 노는 것처럼 보였다
-export const TOOL_SEA = Object.freeze({
-  swatter: Object.freeze({ radius: 1.3 }), coil: Object.freeze({ radius: 1.3 }), spray: Object.freeze({ look: 1.3, range: 1.2 }), top: Object.freeze({ r: 1.2, speed: 1.1, halfW: 1.3, halfH: 1.3 }),
-  boomerang: Object.freeze({ far: 1.15, r: 1.25, look: 1.2, speed: 1.35 }), hoop: Object.freeze({ r: 1.3, speed: 1.4 }), flail: Object.freeze({ len: 1.3 }),
-  gong: Object.freeze({ radius: 1.25 }), bubble: Object.freeze({ speed: 1.8, turn: 1.7, pop: 1.3 }), orbit: Object.freeze({ radius: 1.4, hitR: 1.4 }), meteor: Object.freeze({ range: 1.5, radius: 1.3 }),
-  scatter: Object.freeze({ look: 1.3, range: 1.4 }), twin: Object.freeze({ range: 1.3 }), kite: Object.freeze({ len: 1.5, speed: 1.25, r: 1.2 }),
-});
-export const SEA_THROW = 390; // 지뢰와 화산은 걷는 길에 놓지 않고 이 안의 배가 갈 자리로 던진다
-export const SEA_ARMS = Object.freeze({
-  coil: Object.freeze([1.1, 1.1]), spray: Object.freeze([1, 1.2]), top: Object.freeze([1.2, 1.1]), boomerang: Object.freeze([1.3, 1]), flail: Object.freeze([0.95, 1.2]), gong: Object.freeze([0.95, 1]), landmine: Object.freeze([0.6, 1]),
-  bubble: Object.freeze([1.5, 1.3]), firefly: Object.freeze([1, 1.2]), orbit: Object.freeze([1.1, 1.2]), meteor: Object.freeze([1.05, 1.1]), scatter: Object.freeze([1, 1.6]),
-  pong: Object.freeze([1, 1.4]), twin: Object.freeze([1, 1.1]), silk: Object.freeze([0.55, 1]), kite: Object.freeze([1, 1.15]),
-  turret: Object.freeze([1, 1.6]), totem: Object.freeze([0.85, 1.5]), scarecrow: Object.freeze([1.3, 1.5]), anvil: Object.freeze([1.4, 1.6]), cart: Object.freeze([1.1, 1.6]),
-});
-
 // v0.33 속성마다 진화한 무기가 움직이는 법도 달라진다: 번개 = 더 자주(every, 늘 돌아다니는 것은 fast), 얼음 = 더 크게(size), 독 = 더 오래(time), 바람 = 더 멀리 · 빠르게(reach).
 // 화염 · 폭발은 때린 자리에 남는 것이 크다. EVO_MOLD = 무기마다 어느 수치가 그 넷에 드나(같은 낱말이라도 무기마다 뜻이 다르다: 기차의 gap은 칸 사이 거리다)
 export const EL_MOLD = Object.freeze({
@@ -287,28 +261,13 @@ const evoMolded = new Map();
 export function evoSpec(state, id) {
   const el = fusedEl(state, id);
   const awake = isAwake(state, id);
-  const sea = (state.voyage && EVO_SEA[id]) || null;
-  if (!el || (!awake && !sea && (!EVO_MOLD[id] || !Object.keys(EL_MOLD[el]).length))) return EVO_SPEC[id];
-  const key = `${id}|${el}|${awake ? 1 : 0}${sea ? 'sea' : ''}`;
+  if (!el || (!awake && (!EVO_MOLD[id] || !Object.keys(EL_MOLD[el]).length))) return EVO_SPEC[id];
+  const key = `${id}|${el}|${awake ? 1 : 0}`;
   let spec = evoMolded.get(key);
   if (!spec) {
     spec = { ...EVO_SPEC[id], ...(awake ? EVO_AWAKE[id] : null) };
     if (EVO_MOLD[id]) for (const [kind, k] of Object.entries(EL_MOLD[el])) for (const field of EVO_MOLD[id][kind] || []) spec[field] *= k;
-    if (sea) for (const [field, k] of Object.entries(sea)) spec[field] *= k;
     evoMolded.set(key, Object.freeze(spec));
-  }
-  return spec;
-}
-// 진화하기 전 무기의 수치. 바다에서는 TOOL_SEA만큼 모양이 다르다. base = 옛 weapons.js가 맡는 위성 · 운석의 표(config.js PIO_WEAPONS)
-const toolMolded = new Map();
-export function toolSpec(state, id, base = TOOL_SPEC[id]) {
-  const sea = state.voyage && TOOL_SEA[id];
-  if (!sea) return base;
-  let spec = toolMolded.get(base);
-  if (!spec) {
-    spec = { ...base };
-    for (const [field, k] of Object.entries(sea)) spec[field] = Array.isArray(spec[field]) ? spec[field].map(v => v * k) : spec[field] * k;
-    toolMolded.set(base, Object.freeze(spec)); // 바탕 표마다(위성 · 운석은 옛 판의 표와 줍는 판의 표가 다르다)
   }
   return spec;
 }
@@ -445,7 +404,7 @@ export const KIT_NIGHT = Object.freeze({
   // 단계(1~5)마다 곱하는 몫. 떼의 벌레는 STAGE_STEPS의 체력 배율 대신 이것만 받는다: 세 배로 단단해지면 3단계부터 진화한 무기를 맞고도 절반 넘게 서 있었다
   // (멀쩡한 벌레가 한 방에 죽은 몫: 1 · 2단계 85%, 3단계 43%, 4단계 30%). 어려워지는 몫은 피할 것이 있는 센 적이 더 자주 와서 맡는다
   step: Object.freeze({ mothHp: Object.freeze([1, 1.45, 1.8, 1.9, 2.1]), guests: Object.freeze([1, 1, 1.2, 1.3, 1.3]) }),
-  // 마을마다 한 번 더 곱하는 몫({ mothRate, guests, mote }). 갯마을의 바다는 제 표만 쓴다(voyageTable.js VOYAGE_GROW)
+  // 마을마다 한 번 더 곱하는 몫({ mothRate, guests, mote }).
   village: Object.freeze({}),
 });
 export const kitVillage = (state, key) => (state.draft && KIT_NIGHT.village[state.night?.id]?.[key]) || 1;
@@ -619,8 +578,7 @@ export function fuseExtra(state, weaponId, key, fallback) {
 // 무기 한 방 배율(items.weaponPower가 곱한다)
 export function draftPower(state, weaponId) {
   const sign = KIT_SIGN[weaponId];
-  const sea = (state.voyage && SEA_ARMS[weaponId]) || null;
-  const tune = (KIT_TUNE[weaponId] || 1) * (sign ? sign[Math.max(1, Math.min(5, state.cards.owned[weaponId] || 1)) - 1] : 1) * (sea ? sea[fusedEl(state, weaponId) ? 1 : 0] : 1);
+  const tune = (KIT_TUNE[weaponId] || 1) * (sign ? sign[Math.max(1, Math.min(5, state.cards.owned[weaponId] || 1)) - 1] : 1);
   if (!fusedEl(state, weaponId)) return tune;
   const form = FUSE_SPEC.pairPower[weaponId] && FUSE_SPEC.pairPower[weaponId][fusedEl(state, weaponId)];
   const rise = (isAwake(state, weaponId) && EVO_AWAKE[weaponId].power) || 1;

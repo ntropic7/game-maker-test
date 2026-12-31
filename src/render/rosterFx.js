@@ -1374,7 +1374,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const r = Math.hypot(orbs[0].x - cx, orbs[0].y - cy);
     if (r < 4) return;
     const level = Math.min(5, Math.max(1, rxLevel(state, 'orbit') || 1));
-    const sc = RX_ORB_SCALE[level - 1] * (state.voyage ? 1.6 : 1); // 바다에서는 멀리 돌고 그만큼 크다(kit.js TOOL_SEA)
+    const sc = RX_ORB_SCALE[level - 1];
     // v0.36 위성: 띠를 두른 작은 별이 자국을 끌며 돈다(단계가 오르면 크고 길다)
     const look = forgeLook(forgeStar(state, 'orbit'));
     const P = vxPalette(VX_FORGED[look]);

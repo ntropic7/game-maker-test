@@ -35,10 +35,10 @@ const near = state => state.enemies.filter(e => swarmCounts(e) && Math.abs(e.x -
 const moths = state => state.enemies.filter(e => e.kind === 'moth' && !e.dead);
 const wipe = state => { state.enemies.length = 0; };
 
-test('떼는 무기를 주워 쓰는 과수원 판에만 있다: 옛 규칙 판과 바다에는 없다', () => {
+test('떼는 무기를 주워 쓰는 과수원 판에만 있다: 옛 규칙 판에는 없고, 바다에서는 떼가 주는 빛만 같은 셈으로 센다', () => {
   assert.ok(orchard().swarm);
   assert.equal(startNight({ seed: 7, firstNight: false }).swarm, null);
-  assert.equal(startNight({ seed: 7, firstNight: false, night: 'shore', step: 1, draft: { open: null } }).swarm, null);
+  assert.deepEqual(startNight({ seed: 7, firstNight: false, night: 'shore', step: 1, draft: { open: null } }).swarm, { light: 0, sea: true }); // 바다의 떼는 voyageRoute.js가 부른다
 });
 
 test('둘레의 떼가 모자라면 채운다: 다 쓸어 버려도 몇 초 만에 다시 모인다', () => {

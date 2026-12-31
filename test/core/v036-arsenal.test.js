@@ -8,13 +8,14 @@ import assert from 'node:assert/strict';
 import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
 import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
 import { ARENA, ENEMIES, META, PIO_WEAPONS } from '../../src/core/config.js';
-import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_FIREFLY, KIT_METEOR, KIT_NIGHT, KIT_ORBIT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, TOOL_SEA, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
+import { EVO_AWAKE, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_FIREFLY, KIT_METEOR, KIT_NIGHT, KIT_ORBIT, KIT_WEAPONS, KIT_WEAPON_MAX, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
 import { kitAura, kitCard, kitHud, kitLevelUp, kitStartWindow, kitWindow } from '../../src/core/kitDraft.js';
 import { deepScale, draftGuests } from '../../src/core/difficulty.js';
 import { spawnEnemy, toughUnit } from '../../src/core/enemies.js';
-import { voySpawn } from '../../src/core/voyage.js';
+import { STRATEGIES, createBot } from '../../src/core/bot.js';
 import { damageEnemy } from '../../src/core/damage.js';
+import { chooseCard } from '../../src/core/lighthouse.js';
 import { forgeLook, forgeMore, forgePace, forgeSize, weaponPower } from '../../src/core/items.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
 
@@ -406,66 +407,26 @@ test('카드의 쿨타임은 단계가 올라도 늘지 않고, 피해 · 크기
 });
 
 // ───────── 갯마을 바다의 무기 ─────────
-// 멀찍이(176~330) 떨어진 배 다섯. 쏘지 않고, 깨지지 않게 단단하다
-function fleet(char, weapon, el = null, plus = 0, level = 5) {
-  const state = startNight({ seed: 7, night: 'shore', step: 1, firstNight: false, experiment: EXP[char], draft: { open: null } });
-  Object.assign(state.voyage.route, { phase: 'calm', until: 1e9, then: null });
-  state.draft.start = false;
-  state.voyage.lightK = 0;
-  for (const id in state.cards.owned) state.cards.owned[id] = 0;
-  state.cards.owned[weapon] = level;
-  if (el) state.draft.fused[weapon] = { el, t: 0, plus };
-  state.t = 150;
-  const { player } = state;
-  for (let i = 0; i < 5; i++) voySpawn(state, 'sloop', player.x + (i - 2) * 70, player.y - 176 - (i % 2) * 114, { fireAt: 1e9, plan: 'pass', course: 0, side: 1, turn: 0, speed: 0 });
-  for (const foe of state.enemies) { foe.hp = foe.maxHp = 1e7; foe.hull = 1; foe.veiled = false; foe.airborne = false; }
-  const ships = [...state.enemies];
-  for (let i = 0; i < 8 / STEP; i++) {
-    player.inv = 9;
-    state.cards.pendingLevels = 0;
-    // 배는 함께 흐르므로 자리를 지켜 준다
-    ships.forEach((foe, n) => { foe.x = foe.hx = player.x + (n - 2) * 70; foe.y = foe.hy = player.y - 176 - (n % 2) * 114; });
-    stepNight(state, STEP, { x: 0, y: 0 });
-    drainEvents(state);
-  }
-  const own = state.stats.byWeapon[weapon];
-  return { dps: own ? own.dmg / 8 : 0, state, ships };
-}
-test('바다에서는 진화한 무기 스물여덟이 모두 멀찍이 도는 배까지 닿고, 각성하면 더 세진다', () => {
-  for (const id of [...Object.keys(EVO_SEA), ...Object.keys(SEA_ARMS)]) assert.ok(KIT_WEAPONS.some(def => def.id === id), id);
-  for (const [id, fields] of Object.entries(EVO_SEA)) for (const field of Object.keys(fields)) assert.equal(typeof EVO_SPEC[id][field], 'number', `${id}.${field}: 없는 수치`);
+// 무기 하나만 1단계로 들고 봇이 앞바다를 45초 돈다. 적은 등대로 몰려가고 나는 그 둘레를 도니, 뭍에서와 닿는 자리가 다르다
+test('바다에서도 1단계 무기 스물여덟이 모두 제 몫을 한다: 첫 카드로 고른 무기가 노는 것처럼 보이지 않게', () => {
   const rows = KIT_WEAPONS.map(def => {
-    const el = KIT_EVOLVED[def.id].show;
-    return [def.id, fleet(charOf(def), def.id, el).dps, fleet(charOf(def), def.id, el, 3).dps];
+    const state = startNight({ seed: 2, night: 'shore', step: 1, firstNight: false, experiment: EXP[charOf(def)], draft: { open: null } });
+    const bot = createBot(STRATEGIES.balanced);
+    state.draft.start = false;
+    while (state.t < 45 && state.phase !== 'ended') {
+      state.player.hearts = state.player.maxHearts;
+      state.lighthouse.hp = state.lighthouse.maxHp;
+      for (const id in state.cards.owned) state.cards.owned[id] = id === def.id ? 1 : 0;
+      state.cards.pendingLevels = 0;
+      state.cards.goldQueue.length = 0;
+      stepNight(state, STEP, bot.input(state));
+      drainEvents(state);
+      if (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id); // 창이 뜬 채 두면 시간이 열에 하나로 흘러 재는 45초가 짧아진다
+    }
+    const own = state.stats.byWeapon[def.id];
+    return [def.id, own ? own.dmg / 45 : 0];
   });
-  const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
-  for (const [id, evolved, awake] of rows) {
-    assert.ok(evolved > 500, `${id}: 진화한 뒤 초당 ${Math.round(evolved)} (${text})`); // 태풍은 처음 휩쓴 배만 크게 때려 같은 배만 두면 가장 낮다
-    assert.ok(awake > evolved * 1.15, `${id}: 각성해도 ${(awake / evolved).toFixed(1)}배뿐 (${text})`);
-  }
-});
-
-test('바다에서는 진화하기 전 1단계 무기도 스물여덟이 모두 멀찍이 떨어진 배에 닿는다: 첫 카드로 고른 무기가 노는 것처럼 보이지 않게', () => {
-  for (const [id, fields] of Object.entries(TOOL_SEA)) {
-    const base = TOOL_SPEC[id] || PIO_WEAPONS[id];
-    for (const field of Object.keys(fields)) assert.ok(base[field] !== undefined, `${id}.${field}: 없는 수치`);
-  }
-  const rows = KIT_WEAPONS.map(def => [def.id, fleet(charOf(def), def.id, null, 0, 1).dps, fleet(charOf(def), def.id).dps]);
-  const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
-  for (const [id, first, last] of rows) {
-    assert.ok(first > 30, `${id}: 1단계 초당 ${Math.round(first)} (${text})`);
-    assert.ok(last > first * 1.25, `${id}: 5단계가 1단계의 ${(last / first).toFixed(1)}배뿐 (${text})`);
-  }
-});
-
-test('바다의 실은 뱃머리에서 가까운 배로 뻗어 걸리고, 오로라가 되면 여러 척을 꿴다', () => {
-  const reach = (el, plus = 0) => {
-    const { state, ships } = fleet('daol', 'silk', el, plus);
-    const { points, foes } = state.thread.sea;
-    assert.ok(Math.hypot(points[0].x - state.player.x, points[0].y - state.player.y) < 60, '뱃머리에서 시작한다');
-    for (const foe of foes) assert.ok(points.some(p => Math.hypot(p.x - foe.x, p.y - foe.y) < 24), '실이 배에 닿는다');
-    return foes.filter(foe => ships.includes(foe)).length;
-  };
-  const [plain, aurora, awake] = [reach(null), reach('gust'), reach('gust', 3)];
-  assert.ok(plain >= 2 && aurora > plain && awake > aurora, `${plain} · ${aurora} · ${awake}척`);
+  const text = rows.map(([id, n]) => `${id} ${Math.round(n)}`).join(' · ');
+  assert.equal(rows.length, 28);
+  for (const [id, first] of rows) assert.ok(first > 6, `${id}: 초당 ${first.toFixed(1)} (${text})`);
 });

@@ -15,7 +15,7 @@ import { avCut, avCutLine, avNova, avPlunge, avRoar, avSlash, avTrail, avWarm } 
 import { afChain } from './afflictArt.js';
 import { buPuff, buRails } from './buildArt.js';
 import { vqFoam } from './voyageBits.js';
-import { chAurora, chFlare, chReticle, chRibbon, chSpiritPut, chWarm } from './charArt.js';
+import { chAurora, chFlare, chReticle, chSpiritPut, chWarm } from './charArt.js';
 import { hvBed, hvBird, hvConstellation, hvCord, hvDraw, hvFalling, hvGuardian, hvLotus, hvNet, hvPetals, hvPin, hvRifle, hvShards, hvSnare, hvStatue, hvTrain, hvTurret } from './heroVfx.js';
 import { taColor, taTint } from './toolArt.js';
 import { VX_FORGED, vxAwake, vxPalette, vxPlain } from './vfxArt.js';
@@ -414,8 +414,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     if (tools.kite && bare(state, 'kite')) for (const kite of tools.kite.list) lit(kite.x, kite.y, 66, 0.8, 'light', 0.08);
     if (tools.needle && bare(state, 'needle')) for (const seam of tools.needle.seams) for (const k of [0.25, 0.75]) lit(lerp(seam.x0, seam.x1, k), lerp(seam.y0, seam.y1, k), 60, 0.4, 'light', 0.04);
     if (veilK > 0.05 && state.thread) {
-      const { points, sea } = state.thread;
-      if (sea) for (let i = 3; i < sea.points.length; i += 8) lit(sea.points[i].x, sea.points[i].y - 24, 74, 0.8 * veilK, colorOf(state, 'silk'), 0.12);
+      const { points } = state.thread;
       for (let i = 0; i < points.length; i += 14) lit(points[i].x, points[i].y - 24, 66, 0.7 * veilK, colorOf(state, 'silk'), 0.1);
     }
     if (!builds) return;
@@ -567,12 +566,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     // 오로라: 실 위에 선 장막과 그 위를 달리는 빛
     if (veilK > 0.03 && state.thread && fusedEl(state, 'silk')) {
       const color = colorOf(state, 'silk');
-      const { points, sea } = state.thread;
-      chAurora(ctx, points, 116 * (0.4 + 0.6 * veilK) * (sea ? 0.62 : 1), clock, color, (sea ? 0.6 : 0.95) * veilK);
-      if (sea) { // 바다: 뱃머리에서 배들을 꿰며 뻗은 빛의 띠가 주인공이다
-        chRibbon(ctx, sea.points, 24 * veilK, clock, color, 0.95 * veilK);
-        chAurora(ctx, sea.points, 104 * (0.4 + 0.6 * veilK), clock, color, 0.6 * veilK);
-      }
+      chAurora(ctx, state.thread.points, 116 * (0.4 + 0.6 * veilK), clock, color, 0.95 * veilK);
       const { flare } = tools.silk || {};
       if (flare && near(flare.x, flare.y, 90)) chFlare(ctx, flare.x, flare.y, 56, 136, color);
     }

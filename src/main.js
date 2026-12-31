@@ -23,7 +23,7 @@ import { spawnBoss } from './core/boss.js';
 import { armActBoss } from './core/director.js';
 // v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
 import { meetTarget, meetEnemyKey } from './core/meet.js';
-import { VOYAGE_SHIPS } from './core/voyageTable.js';
+import { VOYAGE, VOYAGE_STAGES } from './core/voyageTable.js';
 import { objectiveFor, objectivePace, createObjectivePace } from './core/objective.js';
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
@@ -484,7 +484,7 @@ function cardWindowOpts() {
     from: state.cards.offerEmber && embers.queue.length ? embers.queue[0].from : null,
     n: embers.offers.length,
     char: state.experiment === 'weaver' ? 'daol' : state.experiment === 'builder' ? 'dodam' : 'pio',
-    ship: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_SHIPS[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.35 배의 장비 창
+    turtle: state.voyage ? { stage: state.voyage.stage, name: VOYAGE_STAGES[state.voyage.stage].name, parts: Object.keys(state.voyage.parts) } : null, // v0.38 거북의 장비 창
   };
 }
 
@@ -890,21 +890,20 @@ function victoryStart() {
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
 const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], awake: [30, 40, 40], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
-  // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
-  voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
-// v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다
-const seaRush = ({ voyage, player }) => 0.28 + 0.2 * voyage.pace + Math.min(0.5, Math.hypot(player.vx, player.vy) / 620) + (voyage.lunge ? 0.35 : 0);
+  // v0.38 갯마을: 보스가 등대를 붙들면 길게, 그것을 끊어 내면 짧고 세게
+  turtleGrow: [40, 40, 40, 40, 140], voyBossBite: [70, 30, 110], voyBossCut: [30, 20, 60], voyFreed: [25, 30, 25] });
+// 배가 물을 가르는 빠르기(0~1.2): 바다가 흘러오는 빠르기 + 엄지로 모는 빠르기
+const seaRush = ({ voyage, player }) => 0.2 + 0.2 * Math.min(2, Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll) + Math.min(0.55, Math.hypot(player.vx, player.vy) / 430);
 let hapticAt = 0;
 function haptic(event) {
   const pattern = event.kind === 'finish' && event.type === 'castHit' ? HAPTIC.finish : HAPTIC[event.type]; // ★5 필살은 진화의 한 방보다 길게 울린다
   if (!pattern || !profile.settings.vibrate || !navigator.vibrate) return;
   const now = performance.now();
   if (event.type === 'playerHit' && now - hapticAt < 250) return;
-  if (event.type === 'voySmash' && (event.soft || now - hapticAt < 110)) return; // 밟고 지나가는 작은 배는 울리지 않는다
   if (event.type === 'castHit' && event.kind !== 'finish' && (now - hapticAt < 420 || !(event.power >= 1.4) || !(event.hits >= 5))) return; // 진화한 무기의 큰 한 방만, 잇달아 울리지 않게
   hapticAt = now;
   try {
-    navigator.vibrate(event.type === 'voySmash' ? (event.big ? [40, 20, 60] : pattern + Math.min(8, event.chain || 1) * 3) : pattern);
+    navigator.vibrate(pattern);
   } catch {
     // iframe 권한 정책 등으로 막히면 무시
   }
