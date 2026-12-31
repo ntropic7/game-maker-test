@@ -75,6 +75,11 @@ test('본 토막은 프로필과 따로 저장되고, 망가진 저장은 안 �
   assert.ok(box.has(UI_STORY_KEY));
   box.set(UI_STORY_KEY, '{');
   assert.deepEqual(uiStoryRead(store), {});
+  // v0.38 갯마을의 첫 이야기가 바뀌었다: 예전 것을 본 사람에게 그 토막만 한 번 더 보이고, 보고 나면 다시 나오지 않는다
+  box.set(UI_STORY_KEY, JSON.stringify({ v: 2, seen: { intro: true, h1: true, k1: true } }));
+  assert.deepEqual(uiStoryRead(store), { intro: true, k1: true });
+  uiStoryWrite(store, { ...uiStoryRead(store), h1: true });
+  assert.deepEqual(uiStoryRead(store), { intro: true, h1: true, k1: true });
   assert.deepEqual(uiStoryPick('orchard', 1, { intro: true }), ['intro']);
   assert.deepEqual(uiStoryPick('orchard', 1, { intro: true, c1: true }), ['intro', 'c1']);
   assert.deepEqual(uiStoryPick('orchard', 3, { s3: true, c3: true }), ['s3', 'c3']);
