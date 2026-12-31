@@ -4345,7 +4345,7 @@ for (const [width, height] of [[411, 829], [749, 702], [320, 568]]) {
       await page.click(`[data-card="${cards[1].id}"]`);
       await page.waitForFunction(() => window.__afterlight.state.embers.powers.length === 1, null, { timeout: 5000 });
       assert.deepEqual(await page.evaluate(() => window.__afterlight.state.embers.powers), [cards[1].id.replace('ember:', '')]);
-      await page.waitForFunction(() => /^돛단배, 구출 \d+명, 120명이면 판옥선$/.test(document.querySelector('#ship-pill').getAttribute('aria-label')), null, { timeout: 4000 });
+      await page.waitForFunction(() => /^돛단배, 구출 \d+명, 130명이면 판옥선$/.test(document.querySelector('#ship-pill').getAttribute('aria-label')), null, { timeout: 4000 });
 
       // 장비를 다섯까지 달아도 위쪽 무기 줄이 화면 밖으로 나가지 않는다
       const strip = await page.evaluate(async () => {
