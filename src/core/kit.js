@@ -397,7 +397,8 @@ export const KIT_SLOW = Object.freeze({ chill: 0.55, coil: TOOL_SPEC.coil.slow }
 // 막 보스가 1초에 깎이는 몫의 상한(damage.soakBoss). 진화한 무기 넷은 v0.27의 상한(5%)을 늘 채워 보스전이 20초 남짓으로 끝났다(봇 84판, v0.27은 40초쯤).
 // stun = 기절한 장수풍뎅이는 이만큼 배로 받는다(전에는 상한이 없어 한 번 기절하면 8초 만에 끝나기도 했다)
 // last = 마지막 보스의 몫: 기절과 등대 폭발이 더해져 막 보스보다 빨리 끝났다(봇 63판: 왕밤송이 41초 · 왕거미 39초 · 장수풍뎅이 27초)
-export const KIT_SOAK = Object.freeze({ perSec: 0.034, burst: 3, over: 0.12, stun: 2.4, last: 0.66 });
+// v0.37 각성한 무기 앞에서 막 보스가 18~19초, 마지막 보스가 31초에 끝났다(봇 36판). 몰아치고 피하고 다시 때리는 대목이 두세 번은 돌아야 보스로 남는다 → 36초 · 60초쯤
+export const KIT_SOAK = Object.freeze({ perSec: 0.024, burst: 3, over: 0.1, stun: 2, last: 0.62 });
 
 // 주워 쓰는 판의 밤: 시각에 따라 체력에 곱한다(difficulty.deepScale). v0.27의 EMBER_NIGHT(능력을 얻을 때마다 밤이 세진다) 자리다.
 // 진화하는 순간 적도 함께 단단해지면 "진화했는데 약해진 것 같다"가 된다. 그래서 무엇을 얻었는지와 상관없이 시각으로만 오른다
@@ -409,8 +410,9 @@ export const KIT_SOAK = Object.freeze({ perSec: 0.034, burst: 3, over: 0.12, stu
 const kitRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 export const KIT_NIGHT = Object.freeze({
   mothHp: kitRows([[0, 1], [90, 1], [200, 1.1], [270, 1], [330, 0.8], [440, 0.55], [540, 0.45]]),
-  hp: kitRows([[0, 1], [90, 1], [200, 2.2], [330, 3.6], [440, 4.8], [540, 6]]),
-  bossHp: kitRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]),
+  // v0.37 각성(KIT_AWAKE)으로 뒤 절반의 무기가 두세 배 세져, 전의 값(끝에 6배)으로는 봇이 36판을 모두 깼다
+  hp: kitRows([[0, 1.3], [60, 1.7], [120, 2.7], [200, 5], [330, 9.6], [440, 14.6], [540, 19]]),
+  bossHp: kitRows([[0, 1.6], [180, 2.9], [390, 4.9], [500, 7.3]]),
   mothRate: kitRows([[0, 1.1], [120, 1.3], [200, 1.8], [330, 2.6], [440, 3.2]]),
   guests: kitRows([[0, 1], [60, 1.15], [150, 1.4], [220, 1.9], [330, 2.3], [440, 2.6]]), // 센 적이 오는 간격을 나누고, 함께 있을 수 있는 수에 곱한다(director.updateBeats)
   // 단계(1~5)마다 곱하는 몫. 떼의 벌레는 STAGE_STEPS의 체력 배율 대신 이것만 받는다: 세 배로 단단해지면 3단계부터 진화한 무기를 맞고도 절반 넘게 서 있었다

@@ -149,8 +149,9 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
       hiss({ dur: 0.7, vol: 0.3, type: 'bandpass', freq: 1700, to: 520, q: 0.6, attack: 0.006, hold: 0.12, pan, pri: 1 });
     },
     storm: pan => { // 휘이익 쿵: 태풍이 떼를 처음 감아올리는 순간
-      hiss({ dur: 0.5, vol: 0.13, type: 'bandpass', freq: 520, to: 2300, q: 1, attack: 0.02, spin: { rate: 3, depth: 0.5 }, pan, pri: 1 });
-      thump(vary(126, 0.06), 40, 0.22, 0.34, 0.02, 1);
+      hiss({ dur: 0.6, vol: 0.26, type: 'bandpass', freq: 520, to: 2300, q: 0.8, attack: 0.02, hold: 0.08, spin: { rate: 3, depth: 0.5 }, pan, pri: 1 });
+      smack(0.7, pan, 0.02);
+      thump(vary(126, 0.06), 40, 0.2, 0.34, 0.02, 1);
     },
     smite: (pan, detail) => {
       if (detail.second) hiss({ dur: 0.8, vol: 0.2, type: 'lowpass', freq: 1100, to: 130, attack: 0.01, trem: { rate: 15, depth: 0.5 }, pan, pri: 0 });

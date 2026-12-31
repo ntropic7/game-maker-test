@@ -1,7 +1,7 @@
 // v0.35 바다의 적이 움직이고 쏘는 법. 창(voyage.cam)이 북쪽으로 가므로 모든 자리는 창과 함께 흐르고, 그 위에 저마다의 빠르기를 더한다.
 // 배는 배답게 뱃머리를 돌리며 나아간다. 무기에 밀리는 것은 조금만 받는다(떼처럼 튕겨 나가면 배의 무게가 사라진다).
 // enemies.steerEnemy가 SEA_STEER[enemy.voy]를 부른다(enemies.js는 이 파일을 읽지 않는다).
-import { VOYAGE, VOYAGE_CROWD, VOYAGE_FOES } from './voyageTable.js';
+import { VOYAGE, VOYAGE_CROWD, VOYAGE_FOES, VOYAGE_PRESS } from './voyageTable.js';
 import { SEA_STEER, addHazard, fieldSlow, spawnEnemy } from './enemies.js';
 import { voyDeck } from './voyageHull.js';
 import { voySpawn } from './voyage.js';
@@ -9,7 +9,7 @@ import { emit, newId } from './run.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
 const vfSeen = (state, foe, padX = 236, padY = 470) => Math.abs(foe.x - state.voyage.cam.x) < padX && Math.abs(foe.y - state.voyage.cam.y) < padY;
-const vfPace = state => (state.step >= 3 ? 1.12 : state.step === 2 ? 1.06 : 1);
+const vfPace = state => VOYAGE_PRESS.pace[state.step - 1];
 
 // 창과 함께 흐르며 vx, vy로 간다. 바깥에서 민 만큼(무기)은 조금만, 충파 물결이 민 것(push)은 그대로 받는다
 function vfDrift(state, foe, vx, vy, dt, take = 0.12) {

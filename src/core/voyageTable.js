@@ -121,7 +121,7 @@ export const VOYAGE_PAY = 0.22;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-export const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.4, 3.6, 1.03), voyScale(6.6, 5.6, 1.05), voyScale(11, 9.6, 1.07), voyScale(13, 11.6, 1.08)]);
+export const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.6, 3.8, 1.05), voyScale(7, 6, 1.13), voyScale(11.5, 9.8, 1.19), voyScale(13.5, 12, 1.2)]);
 // 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
 export const VOYAGE_LEVELS = Object.freeze((() => {
   const steps = [20, 34, 52, 72, 94, 116, 138];
@@ -136,7 +136,8 @@ export const VOYAGE_LEVELS = Object.freeze((() => {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
 export const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.14, 1.26, 1.36, 1.22]), calm: 3.2 });
+//   pace = 적의 배가 달리고 쏘고 포탄이 날아오는 빠르기(단계마다). 배의 체력만 올리면 오래 두들길 뿐 위험하지 않아서, 단계는 이것으로 먼저 올린다
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.18, 1.3, 1.42, 1.26]), pace: Object.freeze([1, 1.1, 1.18, 1.25, 1.14]), calm: 3.2 });
 
 // 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
 //   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다
