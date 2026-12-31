@@ -3695,49 +3695,48 @@ button.fw-btn:active { transform: translateY(2px); box-shadow: inset 0 2.5px 0 #
 .night-card.has-step .step-mob { padding: 1px 10px 1px 8px; }
 .night-card.has-step .step-mob img { width: 30px; height: 30px; margin: 0; border-radius: 7px; }
 
-/* ── v0.35 항해하는 밤(ui/voyageHud.js): 줄 · 구출 목표 · 막 막대 자리에 배와 뱃길 ── */
-.hud.sea .line-pill, .hud.sea .dawn { display: none; }
-.ship-pill { position: relative; flex: none; display: flex; align-items: center; gap: 5px; height: 42px; padding: 0 5px 3px 3px; border-radius: 13px; background: var(--plate); box-shadow: var(--plate-sh); font-variant-numeric: tabular-nums; }
-.ship-pill[hidden], .route-bar[hidden] { display: none; }
-.sp-ship svg { width: 42px; height: 42px; margin: -7px -2px -5px -3px; }
-.sp-mid { display: grid; gap: 1px; min-width: 66px; }
-.sp-top { display: flex; align-items: baseline; justify-content: center; }
-.sp-top i svg { width: 19px; height: 19px; margin: 0 3px -3px 0; }
-.sp-top b { font-size: 20px; line-height: 21px; font-weight: 800; color: #fff; text-shadow: var(--txo); }
-.sp-top small { font-size: 13px; font-weight: 800; color: #c4cdf2; }
-.sp-bar { display: block; height: 9px; border-radius: 4px; background: var(--well); box-shadow: inset 0 1.5px 0 rgba(6, 5, 18, 0.55), 0 0 0 2px var(--ink2); overflow: hidden; }
-.sp-bar em { display: block; height: 100%; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #fff3b8 0 40%, #ffc23a 40%); transition: width 0.25s ease-out; }
-.sp-next svg { width: 32px; height: 32px; margin: -2px 0 -2px 1px; filter: brightness(0.32) saturate(0.5) drop-shadow(0 0 1.5px #8f9bd0); }
-.ship-pill.full .sp-next, .ship-pill.full .sp-bar { display: none; }
-.ship-pill.full { padding-right: 13px; background: var(--gold-plate); box-shadow: var(--gold-sh); }
-.ship-pill.full .sp-top b { font-size: 24px; }
-.ship-pill.full .sp-top small { color: #6a3a0a; }
-.ship-pill.bump { animation: line-bump 0.32s ease-out; }
-.ship-pill.grow { animation: line-ding 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+/* ── v0.38 갯마을(ui/voyageHud.js): 구출 목표와 막 막대 자리에 거북과 바닷길 ── */
+.hud.sea .dawn { display: none; }
+.turtle-pill { position: relative; flex: none; display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 9px 3px 2px; border-radius: 13px; background: var(--plate); box-shadow: var(--plate-sh); font-variant-numeric: tabular-nums; }
+.turtle-pill[hidden], .route-bar[hidden] { display: none; }
+.tp-pic svg { width: 43px; height: 43px; margin: -9px -1px -5px -2px; }
+.tp-mid { display: grid; gap: 1px; min-width: 60px; }
+.tp-top { display: flex; align-items: baseline; justify-content: center; gap: 3px; }
+.tp-top b { font-size: 20px; line-height: 21px; font-weight: 800; color: #fff; text-shadow: var(--txo); }
+.tp-top small { font-size: 13px; font-weight: 800; color: #c4cdf2; }
+.tp-top small:last-child { margin-left: -3px; }
+.tp-bar { display: block; height: 9px; border-radius: 4px; background: var(--well); box-shadow: inset 0 1.5px 0 rgba(6, 5, 18, 0.55), 0 0 0 2px var(--ink2); overflow: hidden; }
+.tp-bar em { display: block; height: 100%; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #fff3b8 0 40%, #ffc23a 40%); transition: width 0.25s ease-out; }
+.turtle-pill.full .tp-bar { display: none; }
+.turtle-pill.full { background: var(--gold-plate); box-shadow: var(--gold-sh); }
+.turtle-pill.full .tp-top b { font-size: 24px; }
+.turtle-pill.full .tp-top small { color: #6a3a0a; }
+.turtle-pill.bump { animation: line-bump 0.32s ease-out; }
+.turtle-pill.grow { animation: line-ding 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
 .route-bar { position: relative; flex: 1 1 auto; min-width: 0; height: 30px; margin: 0 4px 0 6px; }
 .rb-track { position: absolute; left: 0; right: 9px; top: 12px; height: 10px; border-radius: 5px; background: var(--well); box-shadow: var(--well-sh); overflow: hidden; }
 .rb-track em { display: block; height: 100%; background: linear-gradient(180deg, #c8f6ff 0 38%, #3fb4e0 38%); transition: width 0.4s linear; }
-.rb-dot, .rb-boss, .rb-boat { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); top: 17px; }
+.rb-dot, .rb-boss, .rb-me { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); top: 17px; }
 .rb-dot { width: 9px; height: 9px; border-radius: 50%; background: #6076cc; box-shadow: 0 0 0 2px var(--ink2); }
 .rb-dot.past { background: #e6fbff; }
 .rb-boss { top: 15px; }
-.rb-boss svg { width: 29px; height: 29px; transition: transform 0.3s; }
+.rb-boss svg { width: 27px; height: 27px; transition: transform 0.3s; }
 .rb-boss.past svg { filter: grayscale(1) brightness(0.55); }
 .rb-boss.now svg { transform: scale(1.25); animation: rb-now 0.8s ease-in-out infinite; }
 @keyframes rb-now { 50% { filter: drop-shadow(0 0 6px #ff5a4a); } }
 .rb-sun { position: absolute; right: -8px; top: -1px; }
 .rb-sun svg { width: 32px; height: 32px; }
-.rb-boat { z-index: 2; top: 10px; transition: left 0.4s linear; }
-.rb-boat svg { width: 30px; height: 30px; filter: drop-shadow(0 0 4px rgba(255, 236, 170, 0.95)); }
+.rb-me { z-index: 2; top: 9px; transition: left 0.4s linear; }
+.rb-me svg { width: 31px; height: 31px; filter: drop-shadow(0 0 4px rgba(255, 236, 170, 0.95)); }
 @media (max-width: 385px) {
-  .ship-pill { gap: 3px; }
-  .sp-mid { min-width: 56px; }
-  .sp-next svg { width: 27px; height: 27px; }
+  .turtle-pill { gap: 2px; padding-right: 7px; }
+  .tp-mid { min-width: 52px; }
+  .tp-top small:first-child { display: none; }
 }
 /* 새 바다에 들어설 때의 이름: 막 번호보다 글자가 많아 한 치수 작다 */
 .act-banner.sea .ab-big { font-size: clamp(38px, 12.4vw, 58px); letter-spacing: 0.02em; }
 .act-banner.sea .gx { --gx-a: #ffffff; --gx-b: #9fe6ff; --gx-c: #2f8ed0; }
-/* 배의 장비 창: 바다빛 바탕에 놋쇠 테 */
+/* 거북의 장비 창: 바다빛 바탕에 놋쇠 테 */
 .cards.ember.sea { background: radial-gradient(130% 80% at 50% 100%, rgba(48, 150, 200, 0.42), transparent 74%), linear-gradient(180deg, rgba(10, 26, 54, 0), rgba(10, 26, 54, 0.9) 34px, rgba(8, 20, 46, 0.97)); }
 .cards.sea .ember-card { background: linear-gradient(100deg, #1f6a94, #1d3166 58%); box-shadow: inset 0 0 0 3.5px #ffc84e, inset 0 6px 0 rgba(255, 255, 255, 0.3), 0 0 0 3px var(--ink2), 0 7px 0 1px rgba(14, 10, 32, 0.5); }
 .cards.sea .ember-card.lit { box-shadow: inset 0 0 0 4px #fff3c4, 0 0 0 3px var(--ink2), 0 0 0 7px #ffc84e, 0 0 0 10px var(--ink2); }

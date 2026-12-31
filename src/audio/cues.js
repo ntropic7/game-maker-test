@@ -359,17 +359,15 @@ export function playCue(audio, event, state = null) {
   if (type === 'enemyKilled' && event.kind === 'wisp') audio.play('wispSnuff', event, state?.player?.x);
   // 새벽에 남은 적이 녹아 사라지는 처치와, 폭발이 한꺼번에 쓰러뜨린 처치는 개별 팝을 내지 않는다(폭발음이 반짝임으로 대신).
   if (type === 'enemyKilled' && (event.cause === 'dissolve' || event.cause === 'burst')) return;
-  if (type === 'enemyKilled' && state?.voyage && event.cause === 'ram') return; // v0.35 들이받아 부순 배는 voySmash가 낸다
   let sound = SOUND[type];
   if (event.kind === 'queenSpider' && CUE_QUEEN_SOUND[type]) sound = CUE_QUEEN_SOUND[type];
   if (CUE_SEA_SOUND[event.kind]?.[type]) sound = CUE_SEA_SOUND[event.kind][type];
   if (type === 'starHit' && state?.voyage) sound = 'starSplash';
-  if (type === 'eliteSpawn' && event.kind === 'flagship') sound = 'voyFlag'; // 해적 기함
   const legend = CUE_LEGEND_SOUND[type];
   if (legend) sound = typeof legend === 'string' ? legend : legend[event.weapon] || null;
   // v0.19 불새 포탑(진화) 탄은 일반 사격음 대신 짧은 새소리.
   if (type === 'turretShot' && event.evolved) sound = 'phoenixShot';
-  if (type === 'fallen' && state?.voyage) audio.play('voyLost', event, state.player?.x); // v0.35 바다에서 쓰러지면 배가 부서진다
+  if (type === 'fallen' && state?.voyage && event.cause !== 'lighthouse') audio.play('voyLost', event, state.player?.x); // 바다에서 쓰러지면 배가 부서진다
   if (sound === 'shoot' && CUE_LIT_SHOTS.has(type) && cueInfused(state)) sound = 'shootLit';
   if (sound) audio.play(sound, event, state?.player?.x);
   // 보스를 6초 안에 두 번 감으면 껍질이 풀려 기절한다. core가 기절 사건(bossStun)을 따로 보내도 소리 쪽 쿨다운이 겹침을 막는다.

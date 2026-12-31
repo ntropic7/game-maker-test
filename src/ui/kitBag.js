@@ -10,7 +10,7 @@ import { cdxPicture } from '../render/codexArt.js';
 import { uiCount, uiEsc, uiFill, uiIsLegend, uiShardIcon, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
 import { UI_KIT_AWAKE, uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
-import { UV_SOURCES, uvShare } from './voyageCopy.js';
+import { UV_SOURCES } from './voyageCopy.js';
 
 export const uiKitOn = items => Boolean(items && items.kit);
 const uiKbRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
@@ -124,7 +124,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
   let rest = 0;
-  for (const [id, row] of Object.entries(uvShare(byWeapon))) {
+  for (const [id, row] of Object.entries(byWeapon || {})) {
     const dmg = Number(row && row.dmg) || 0;
     if (dmg <= 0) continue;
     all += dmg;
@@ -134,7 +134,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
     if (weapon) rows.push({ id, name: weapon.name, glyph: uiKitIcon({ ...weapon, cat: 'weapon' }), dmg });
     else if (element) rows.push({ id, name: element.name, glyph: kiImg(element.icon), dmg, el: id });
     else if (power) rows.push({ id, name: power.name, glyph: uiKbGlyph(power.id, `em-${power.id}`), dmg });
-    else if (UV_SOURCES[id]) rows.push({ id, name: UV_SOURCES[id][0], glyph: icon(UV_SOURCES[id][1]), dmg }); // v0.35 항해: 충파 · 함포 · 배 장비
+    else if (UV_SOURCES[id]) rows.push({ id, name: UV_SOURCES[id][0], glyph: icon(UV_SOURCES[id][1]), dmg }); // v0.38 갯마을: 등대 불빛 · 거북의 장비
     else if (UI_KB_SOURCE[id]) rows.push({ id, name: UI_KB_SOURCE[id][0], glyph: uiKbGlyph(id, UI_KB_SOURCE[id][1]), dmg });
     else rest += dmg;
   }

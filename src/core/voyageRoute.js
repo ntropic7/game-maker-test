@@ -335,7 +335,7 @@ export function updateRoute(state, dt) {
   // 바다가 흘러오는 빠르기. 싸움이 없는 물길은 바람을 타고 빨리 지난다. 갈림길에서는 옆으로도 흐른다(왼쪽으로 가면 바다가 오른쪽으로)
   const swift = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
   const bend = route.phase === 'fork' && route.fork.side >= 0 && Math.abs(route.fork.x - home.x) < 236 ? (route.fork.side ? -1 : 1) : 0;
-  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (state.phase === 'dawn' ? 0.7 : swift ? 1.75 : 1), 1.6, dt);
+  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1), 1.6, dt);
   voyage.flowX = damp(voyage.flowX, bend * VR_PASS, 2.6, dt);
   if (state.phase !== 'playing') return;
   if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다

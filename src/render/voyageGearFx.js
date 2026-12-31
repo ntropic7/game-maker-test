@@ -54,6 +54,28 @@ export function vjShell(ctx, x, y, a, k = 1) {
   ctx.restore();
 }
 
+// 등딱지에서 솟은 가시. out = 솟은 만큼(0~1)
+export function vjThorns(ctx, out) {
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.fillStyle = pass ? '#e8eff8' : PEN_INK;
+    ctx.beginPath();
+    for (let i = 0; i < VJ_SPIKES; i++) {
+      const a = (i / VJ_SPIKES) * TAU + 0.1;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const x = SHELL_X + c * shell.rx * 0.98;
+      const y = SHELL_Y + s * shell.ry * 0.98;
+      const len = (34 + (i % 3) * 7) * out + (pass ? 0 : 4);
+      const w = pass ? 5 : 8;
+      ctx.moveTo(x - s * w, y + c * w);
+      ctx.lineTo(x + c * len, y + s * len * 0.9);
+      ctx.lineTo(x + s * w, y - c * w);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+
 export function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
   const { splash, scatter, smoke, ring, blast, boom } = water;
   const fires = []; // 거북의 불길 한 덩이씩 { x, y, vx, vy, t, d, s }
@@ -163,26 +185,7 @@ export function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
   // 등딱지 둘레에서 솟는 무쇠 가시(거북을 그린 다음)
   function drawThorns() {
     const t = (clock - thornAt) / VJ_THORN;
-    if (t < 0 || t >= 1) return;
-    const out = t < 0.22 ? t / 0.22 : 1 - ((t - 0.22) / 0.78) ** 2;
-    for (let pass = 0; pass < 2; pass++) {
-      ctx.fillStyle = pass ? '#e8eff8' : PEN_INK;
-      ctx.beginPath();
-      for (let i = 0; i < VJ_SPIKES; i++) {
-        const a = (i / VJ_SPIKES) * TAU + 0.1;
-        const c = Math.cos(a);
-        const s = Math.sin(a);
-        const x = SHELL_X + c * shell.rx * 0.98;
-        const y = SHELL_Y + s * shell.ry * 0.98;
-        const len = (34 + (i % 3) * 7) * out + (pass ? 0 : 4);
-        const w = pass ? 5 : 8;
-        ctx.moveTo(x - s * w, y + c * w);
-        ctx.lineTo(x + c * len, y + s * len * 0.9);
-        ctx.lineTo(x + s * w, y - c * w);
-        ctx.closePath();
-      }
-      ctx.fill();
-    }
+    if (t >= 0 && t < 1) vjThorns(ctx, t < 0.22 ? t / 0.22 : 1 - ((t - 0.22) / 0.78) ** 2);
   }
 
   // 어둠 위: 거북의 불길. 먼저 나온(멀리 간) 것부터

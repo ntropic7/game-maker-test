@@ -4,10 +4,12 @@ import { TAU, clamp, lerp, easeOutCubic, easeInOutSine } from '../core/math.js';
 import { bsDrawEmber } from '../render/bossStage.js';
 import { SB_SEG, sbImuFace, sbSnake, sbWithSkin, sbWrapBand } from '../render/shoreBossArt.js';
 import { vsNight } from '../render/vistaArt.js';
-import { yardFoe, yardMine } from '../render/voyageBake.js';
+import { smTubBack, smTubFront, smTubLamp } from '../render/seaMobArt.js';
+import { txSide } from '../render/turtleFx.js';
+import { yardPaintBoat } from '../render/voyageBake.js';
 import { US_NEAR, US_SUN, US_VISTA, usActor, usBoss, usBug, usCaged, usGlow, usHopAt, usPerson, usSprite, usStar, usTower, usWalk, usWind } from './storyKit.js';
 
-export const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, fleet: 5.2, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
+export const UH_STILL = Object.freeze({ far: 2.4, sea: 5, snake: 6, snatch: 1.6, wake: 5.4, port: 1.05, boat: 6.6, seastar: 5.6, ink: 3, redsea: 2.6, leave: 3 });
 
 const UH_VISTA = Object.freeze({ ...US_VISTA, place: 'shore' });
 const UH_MOON = Object.freeze([0.7, 0.36, 32]);
@@ -91,12 +93,36 @@ function uhHouse(g, x, y, s, variant, lit, flip = false) {
   usSprite(g, 'fhouse', x, y, s, { variant, lit }, 0, flip);
 }
 
-// 구워 둔 배 한 장(render/voyageBake.js)을 붙인다
-function uhShip(g, frame, x, y, k) {
+// v0.38 등대를 업은 돌거북(판 안의 그 거북). (x, y) = 등대 밑동, out 0 = 다리를 넣고 앉은 돌, 1 = 일어나 헤엄친다. power = 등대 불빛(usTower)
+function uhTurtle(g, x, y, s, t, { out = 0, power = 0, dir = 1 } = {}) {
   g.save();
   g.translate(x, y);
-  g.scale(k, k);
-  g.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+  g.scale(s, s);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.fillStyle = 'rgba(10,18,40,0.34)';
+  g.beginPath(); g.ellipse(0, 26, 108 + 20 * out, 40, 0, 0, TAU); g.fill();
+  txSide(g, 0, {}, { dir, beat: (t * 0.3) % 1, out });
+  if (out > 0.6) { // 뱃전처럼 물이 갈라진다
+    g.strokeStyle = `rgba(230,247,252,${(0.75 * out).toFixed(2)})`;
+    g.lineWidth = 3.4;
+    for (const [r0, r1, a0, a1] of [[112, 44, 0.2, 1.3], [112, 44, 1.85, 2.95], [132, 54, 0.45, 1], [132, 54, 2.1, 2.65]]) { g.beginPath(); g.ellipse(0, 20, r0, r1, 0, a0, a1); g.stroke(); }
+  }
+  g.restore();
+  return usTower(g, x, y, s, t, power);
+}
+// 함지박을 타고 떠 있는 사람
+function uhTub(g, x, y, s, t, variant, kid = false) {
+  const bob = Math.sin(t * 1.9 + variant * 2) * 2.4 * s;
+  g.save();
+  g.translate(x, y + bob);
+  g.rotate(Math.sin(t * 1.4 + variant) * 0.08);
+  g.scale(s, s);
+  smTubBack(g);
+  usSprite(g, kid ? 'kid' : 'villager', 0, kid ? -3 : -1, kid ? 0.74 : 0.92, { variant, lit: 1, air: true, pose: 'cheer' }, Math.floor(t * 6 + variant * 3) % 8);
+  smTubFront(g, variant % 3);
+  g.translate(-13, -7);
+  smTubLamp(g);
   g.restore();
 }
 
@@ -109,11 +135,10 @@ export const UH_SCENES = {
     const lx = w * 0.84;
     const ly = h * 0.575;
     const on = (1 - out) * (t > 1 && t % 0.3 < 0.14 ? 0.25 : 1);
-    g.fillStyle = '#1b3658';
-    g.beginPath(); g.ellipse(lx, ly + 2 * s, 46 * s, 9 * s, 0, Math.PI, TAU); g.fill();
     if (on > 0.02) usGlow(g, '#ffc860', lx, ly - 46 * s, 62 * s, 0.75 * on);
     g.save();
     g.filter = `brightness(${(0.86 - 0.4 * out).toFixed(2)})`;
+    g.save(); g.translate(lx, ly); g.scale(s * 0.42, s * 0.42); txSide(g, 0, {}, { out: 0 }); g.restore(); // 갯마을 등대는 돌거북이 업고 있다
     usSprite(g, 'tower', lx, ly, s * 0.42);
     g.restore();
     if (on > 0.02) bsDrawEmber(g, lx, ly - 48 * s, 5 * s, t, on);
@@ -126,15 +151,14 @@ export const UH_SCENES = {
   sea(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.62);
-    usSprite(g, 'mast', w * 0.98, h * 0.86, s * 0.62);
-    uhHouse(g, w * 0.55, h * 0.83, s * 0.62, 1, 0);
-    const tx = w * 0.77;
-    const ty = h * 0.93;
+    uhHouse(g, w * 0.52, h * 0.8, s * 0.62, 1, 0);
+    const tx = w * 0.76;
+    const ty = h * 0.86;
     const up = easeOutCubic(clamp((t - 4.1) / 0.7, 0, 1));
+    g.save(); g.translate(tx, ty); g.scale(s, s); txSide(g, 0, {}, { out: 0 }); g.restore(); // 등대를 업고 앉아 있는 돌거북
     uhWrap(g, tx, ty, s, t, false, up);
     usTower(g, tx, ty, s * 0.98, t, 0);
     uhWrap(g, tx, ty, s, t, true, up);
-    usSprite(g, 'boat', w * 0.5, h * 0.985, s * 0.62, { variant: 2 });
     const walk = usWalk(t, 1.7, 58 * s, 0.5);
     const back = walk.full - walk.dist;
     const scared = up > 0.1 ? 'crouch' : null;
@@ -175,6 +199,8 @@ export const UH_SCENES = {
     usCaged(g, bx + 74 * s + Math.sin(t * 2.3) * 4 * s, by - 34 * s + bob * 1.4, s, t);
     uhWater(g, w, h, h * 0.87, t, s);
     for (let i = 0; i < 3; i++) uhSplash(g, bx + (i - 1) * 46 * s, h * 0.89, 26 * s, ((t * 0.8 + i * 0.33) % 1));
+    // 바다로 떠내려가는 마을 사람들
+    for (const [px, py, v, kid] of [[0.93, 0.97, 1, false], [0.78, 1.0, 0, true], [0.52, 1.01, 3, false]]) uhTub(g, w * px + t * 2.4 * s, h * py, s * 0.86, t, v, kid);
     // 세 사람이 선 물가
     g.save();
     g.beginPath(); g.ellipse(w * 0.1, h * 1.03, w * 0.36, h * 0.17, 0, 0, TAU);
@@ -187,50 +213,45 @@ export const UH_SCENES = {
     usActor(g, 'daol', w * 0.16, h * 0.975, s * 0.86, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.31 - (run.full - run.dist), h * 0.985, s * 0.92, { walk: run, t, hop: usHopAt(t, 2.2) });
   },
-  // 해적선들이 사람들을 싣고 북쪽으로 간다. 둘째 말에서 뭍에 매어 둔 나룻배가 눈에 띈다
-  fleet(g, w, h, t) {
+  // 등대에 불이 돌아오고, 등대를 업고 앉아 있던 돌거북이 일어나 바다로 나선다
+  wake(g, w, h, t) {
     const s = h / 235;
-    uhBack(g, w, h, t, 0.34);
-    uhWater(g, w, h, h * 0.63, t, s, ['rgba(26,82,122,0.96)', '#bfe4ee', '#6db4cc']);
-    // [자리 x · y, 크기, 배, 뱃머리, 차례, 고물이 물에 닿는 높이] 멀리 있는 것부터. 천천히 멀어진다
-    const away = 1 - 0.13 * easeInOutSine(clamp(t / 9, 0, 1));
-    for (const [px, py, k, kind, turn, i, stern] of [[0.5, 0.63, 0.2, 'sloop', 0.12, 0, 38], [0.7, 0.635, 0.22, 'galley', -0.1, 1, 57], [0.93, 0.66, 0.34, 'galley', -0.26, 2, 57], [0.36, 0.67, 0.36, 'sloop', 0.3, 3, 38], [0.62, 0.73, 0.52, 'flag', 0.1, 4, 83]]) {
-      const x = w * (0.62 + (px - 0.62) * away);
-      const y = h * (0.6 + (py - 0.6) * away) + Math.sin(t * 1.7 + i * 1.9) * 1.6 * s;
-      const size = k * s * away;
-      usGlow(g, '#ff6a4a', x, y - 14 * size, 46 * size, 0.4 + 0.12 * Math.sin(t * 5 + i * 2));
-      uhShip(g, yardFoe(kind, 'pirate', false, turn), x, y, size);
-      const foot = x - turn * stern * size;
-      g.fillStyle = 'rgba(30,90,130,0.86)'; // 물에 잠긴 아랫도리
-      g.beginPath(); g.ellipse(foot, y + (stern + 8) * size, stern * 0.72 * size, 11 * size, 0, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(226,246,250,0.85)';
-      g.lineWidth = Math.max(1, 4 * size);
-      g.beginPath(); g.ellipse(foot, y + (stern - 6) * size, stern * 0.66 * size, 8 * size, 0, 0.1, Math.PI - 0.1); g.stroke();
-    }
-    // 우리 배: 뭍에 매어 두었다. 다올이 가리키면 한 번 출렁인다
-    const call = clamp((t - 3) / 0.9, 0, 1);
-    const bob = Math.sin(t * 2.1) * 1.8 * s - Math.sin(call * Math.PI) * 9 * s;
-    if (call > 0 && call < 1) usGlow(g, '#ffd46a', w * 0.82, h * 0.9, 74 * s, 0.6 * Math.sin(call * Math.PI));
-    uhShip(g, yardMine(0, '', -0.42), w * 0.82, h * 0.92 + bob, s * 0.98);
-    if (call > 0) uhSplash(g, w * 0.82, h * 0.97, 34 * s, call);
-    // 뭍
+    const lit = clamp((t - 0.3) / 0.25, 0, 1) * (t < 1.1 && t % 0.26 < 0.1 ? 0.35 : 1); // 깜빡이다 켜진다
+    const out = easeOutCubic(clamp((t - 2.2) / 1.1, 0, 1));
+    const go = easeInOutSine(clamp((t - 4.4) / 4.6, 0, 1));
+    const rumble = Math.exp(-Math.abs(t - 2.4) * 2.6) * 3 * s;
+    uhBack(g, w, h, t, 0.5 - 0.3 * lit);
+    uhWater(g, w, h, h * 0.62, t, s, ['rgba(26,82,122,0.96)', '#bfe4ee', '#6db4cc']);
+    for (const [px, py, v, kid] of [[0.44, 0.665, 0, false], [0.96, 0.69, 2, true]]) uhTub(g, w * px, h * py, s * 0.44, t, v, kid);
+    const x = w * (0.62 + 0.03 * go) + Math.sin(t * 60) * rumble;
+    const y = h * (0.83 - 0.02 * out - 0.03 * go) + Math.sin(t * 2) * 2.4 * s * out;
+    usGlow(g, '#ffd98a', x, y - 100 * s, 150 * s, 0.5 * lit);
+    if (out > 0) for (const q of [-1, 1]) uhSplash(g, x + q * 84 * s, y + 24 * s, 32 * s, clamp((t - 2.3) / 1, 0, 1));
+    uhTurtle(g, x, y, s * 0.9, t, { out, power: 0.85 * lit });
+    // 우리 배: 물가에 대어 두었다
+    const call = usHopAt(t, 5.2, 0.8);
+    g.save();
+    g.translate(w * 0.42, h * 0.93 + Math.sin(t * 2.1) * 1.8 * s - Math.sin(call * Math.PI) * 8 * s);
+    g.scale(s * 0.8, s * 0.8);
+    yardPaintBoat(g, 0.7);
+    g.restore();
+    // 물가
     g.fillStyle = '#d9c08e';
-    g.beginPath(); g.ellipse(w * 0.2, h * 1.05, w * 0.44, h * 0.215, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.14, h * 1.06, w * 0.36, h * 0.215, 0, 0, TAU); g.fill();
     g.fillStyle = '#458577';
-    g.beginPath(); g.ellipse(w * 0.19, h * 1.06, w * 0.41, h * 0.2, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(w * 0.13, h * 1.07, w * 0.33, h * 0.2, 0, 0, TAU); g.fill();
     g.fillStyle = '#2f6a68';
-    g.beginPath(); g.ellipse(w * 0.2, h * 1.09, w * 0.39, h * 0.2, 0, 0, TAU); g.fill();
-    usActor(g, 'dodam', w * 0.13, h * 0.95, s * 0.9, { t: t + 0.4 });
-    usActor(g, 'daol', w * 0.28, h * 0.965, s * 0.9, { t: t + 0.9, hop: usHopAt(t, 3) });
-    usActor(g, 'pio', w * 0.43, h * 0.98, s * 0.94, { t, hop: usHopAt(t, 4.9) });
+    g.beginPath(); g.ellipse(w * 0.14, h * 1.1, w * 0.31, h * 0.2, 0, 0, TAU); g.fill();
+    usActor(g, 'dodam', w * 0.07, h * 0.95, s * 0.86, { t: t + 0.4, hop: usHopAt(t, 0.5) });
+    usActor(g, 'daol', w * 0.19, h * 0.965, s * 0.86, { t: t + 0.9, hop: usHopAt(t, 2.5) });
+    usActor(g, 'pio', w * 0.31, h * 0.98, s * 0.9, { t, hop: usHopAt(t, 5) });
   },
   // 깬 다음 날 새벽의 갯마을: 등대가 켜졌고 사람들이 배 옆에 나와 있다
   port(g, w, h, t) {
     const s = h / 235;
     uhDawn(g, w, h, t, s);
-    uhHouse(g, w * 0.95, h * 0.87, s * 0.66, 2, 4, true);
-    usTower(g, w * 0.77, h * 0.91, s * 0.98, t, 0.8);
-    usSprite(g, 'boat', w * 0.62, h * 0.9, s * 0.66, { variant: 0 });
+    uhHouse(g, w * 0.96, h * 0.79, s * 0.6, 2, 4, true);
+    uhTurtle(g, w * 0.76, h * 0.86, s * 0.94, t, { power: 0.8 }); // 돌거북은 제자리에 앉아 다시 돌이 되었다
     usPerson(g, 'villager', w * 0.9, h * 0.985, s * 0.84, { variant: 3, lit: 1, pose: t < 2.4 ? 'cheer' : null }, { t: t + 0.3, flip: true });
     const glad = i => (t < 2.4 ? ((t * 1.15 + i * 0.31) % 1) / 0.72 : 0);
     const pose = t < 2.4 ? 'cheer' : null;
@@ -243,6 +264,8 @@ export const UH_SCENES = {
   boat(g, w, h, t) {
     const s = h / 235;
     uhBack(g, w, h, t, 0.25);
+    uhWater(g, w, h, h * 0.6, t * 1.4, s, ['rgba(30,86,126,0.96)', '#cfe9f2', '#6db4cc']);
+    uhTurtle(g, w * 0.5, h * 0.655 + Math.sin(t * 1.9) * 3 * s, s * 0.4, t, { out: 1, power: 0.9 }); // 등대는 거북이 업고 앞서 간다
     const up = easeOutCubic(clamp((t - 5.1) / 0.7, 0, 1));
     if (up > 0) {
       usGlow(g, '#ff9a40', w * 0.84, h * 0.6, 90 * s * up, 0.5 * up);
@@ -251,7 +274,7 @@ export const UH_SCENES = {
       usBoss(g, 'imugi', w * 0.84, h * 0.88 + (1 - up) * 190 * s, 0.56 * s, { time: t, mode: 'rear', k: 1, open: 1, heat: 1.2, eyes: 1, skin: 2 }, up);
       g.restore();
     }
-    uhWater(g, w, h, h * 0.79, t * 1.6, s, ['rgba(34,92,132,0.96)', '#e6f7fb', '#6db4cc']);
+    uhWater(g, w, h, h * 0.8, t * 1.6, s, ['rgba(34,92,132,0.96)', '#e6f7fb', '#6db4cc']);
     const roll = Math.sin(t * 2.3) * 0.075;
     const heave = Math.sin(t * 2.3 + 0.9) * 5 * s;
     g.save();
@@ -277,8 +300,9 @@ export const UH_SCENES = {
       usStar(g, x - w * 0.3, -12 * s, x, y, at / 0.8, 2.6 * s);
       uhSplash(g, x, y, 17 * s, (at - 0.8) / 0.6);
     }
+    uhTurtle(g, w * 0.56, h * 0.675 + Math.sin(t * 1.6) * 2 * s, s * 0.36, t, { out: 1, power: 0.85 });
     const near = easeInOutSine(clamp((t - 1) / 6, 0, 1));
-    const bx = lerp(w * 1.02, w * 0.79, near);
+    const bx = lerp(w * 1.02, w * 0.85, near);
     const by = lerp(h * 0.66, h * 0.74, near);
     const size = lerp(0.2, 0.36, near) * s;
     g.save();
@@ -289,15 +313,15 @@ export const UH_SCENES = {
     usActor(g, 'dodam', w * 0.09, h * 0.97, s * 0.9, { t: t + 0.4 });
     usActor(g, 'daol', w * 0.22, h * 0.985, s * 0.9, { t: t + 0.9 });
     usActor(g, 'pio', w * 0.36, h * 0.99, s * 0.94, { t, hop: usHopAt(t, 0.5) });
-    usActor(g, 'nuri', w * 0.5, h * 0.985, s * 0.94, { t: t + 0.7, pose: t > 4.1 ? 'crouch' : null });
+    usActor(g, 'nuri', w * 0.48, h * 0.985, s * 0.94, { t: t + 0.7, pose: t > 4.1 ? 'crouch' : null });
   },
   // 4단계 앞: 달도 별도 없이 등대까지 어두워진다. 셋째 말 앞에 이무기의 몸이 획 지나가고 누리가 없어진다
   ink(g, w, h, t) {
     const s = h / 235;
     const fade = easeInOutSine(clamp(t / 2.4, 0, 1));
     uhBack(g, w, h, t, 0.9 * fade);
-    usTower(g, w * 0.82, h * 0.92, s * 0.96, t, 0.7 - 0.62 * fade);
-    [[0.6, 0.64], [0.72, 0.7], [0.93, 0.66]].forEach(([x, y], i) => {
+    uhTurtle(g, w * 0.74, h * 0.84 + Math.sin(t * 1.8) * 2 * s, s * 0.88, t, { out: 1, power: 0.7 - 0.6 * fade, dir: -1 });
+    [[0.56, 0.6], [0.5, 0.74], [0.97, 0.6]].forEach(([x, y], i) => {
       const yy = h * y + Math.sin(t * 1.3 + i * 2) * 4 * s;
       usGlow(g, '#c79aff', w * x, yy - 12 * s, 30 * s, 0.5 + 0.2 * Math.sin(t * 2 + i));
       usBug(g, 'jelly', w * x, yy, s * 0.6, Math.floor(t * 7 + i * 2) % 8);

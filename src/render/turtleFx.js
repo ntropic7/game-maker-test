@@ -5,14 +5,14 @@
 import { VOYAGE, VOYAGE_BEAM } from '../core/voyageTable.js';
 import { beamShape } from '../core/voyage.js';
 import { SHELL_X, SHELL_Y } from '../core/voyageHull.js';
-import { TAU, clamp, lerp, wrapAngle } from '../core/math.js';
+import { TAU, clamp, wrapAngle } from '../core/math.js';
 import { addFlash, addTrauma } from './camera.js';
 import { glowSprite } from './particles.js';
-import { PEN_INK, penHash } from './pen.js';
+import { PEN_INK, penFigure, penHash, penLimb } from './pen.js';
 import { vqLace } from './voyageBits.js';
 import { vsTaegeuk } from './voyageShipArt.js';
 import { yardForget, yardFrame, yardPeek, yardWarm } from './voyageBake.js';
-import { TU_TURNS, tuCannon, tuDress, tuDrum, tuFin, tuHead, tuNeck, tuShell, tuTail } from './turtleArt.js';
+import { TU_TONES, TU_TURNS, tuCannon, tuDress, tuDrum, tuFin, tuHead, tuNeck, tuShell, tuTail } from './turtleArt.js';
 
 const { home, shell } = VOYAGE;
 export const TX_LAMP = 116; // 등실의 높이(등대 밑동에서 위로)
@@ -30,6 +30,61 @@ const TX_BOX = Object.freeze({
 // 등딱지 위에 나와 있는 사람의 자리(가운데에서, 반지름을 1로 본 자리)
 const TX_FOLK = Object.freeze([[-40, 30], [34, 40], [-62, 4], [60, 10], [-14, 46], [16, 50], [-70, -22]]);
 const TX_BAKED = Object.freeze(['net', 'plates', 'thorns', 'rockets', 'bombs', 'drum']); // 등딱지 그림에 함께 굽는 장비(북은 자리만 비운다)
+
+// 부른 자리에 돌거북 한 마리를 바로 그린다(도감 · 결과 화면 · 이야기). 등대 밑동이 (0, 0), 등대는 부른 쪽이 세운다
+//   yaw = 고개를 돌린 각(0 = 북쪽, 시계 방향) · beat = 지느러미를 저은 만큼(0~1) · open = 입 · out = 머리와 다리를 내민 만큼(0 = 등딱지만 남은 돌)
+//   baked = 등딱지를 구워 두고 붙인다(장면이 움직일 때)
+export function txPaint(g, stage = 0, parts = {}, { yaw = 0.5, beat = 0.2, open = 0, out = 1, baked = false } = {}) {
+  const at = (x, y, sx, sy, a, draw) => { g.save(); g.translate(x, y); g.scale(sx, sy); g.rotate(a); draw(); g.restore(); };
+  if (out > 0.02) {
+    const k = 0.5 + 0.5 * out;
+    for (const q of [-1, 1]) at(q * 50 * k, 48 * k, q, 0.86, 0.85 + 0.2 * Math.sin(beat * TAU + q), () => tuFin(g, false, stage));
+    at(0, 68 * k, 1, 1, 0.12, () => tuTail(g, stage));
+    for (const q of [-1, 1]) at(q * 66 * k, -50 * k, q, 0.86, -0.3 + 0.5 * beat, () => tuFin(g, true, stage));
+    const side = Math.sin(yaw) * 38 * out;
+    const up = TX_HEAD_Y * (0.42 + 0.58 * out);
+    if (out > 0.5) tuNeck(g, side, up, stage);
+    at(side, up, 1.22, 1.22, 0, () => tuHead(g, yaw, stage, { open }));
+  }
+  const shell = c => { tuShell(c, stage, parts); tuDress(c, stage, parts); };
+  if (baked) {
+    const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, shell);
+    g.drawImage(canvas, box.x, box.y, box.w, box.h);
+  } else shell(g);
+  if (parts.cannon) for (const q of [-1, 1]) at(q * 58, -44, q, 1, 0, () => tuCannon(g));
+  if (parts.drum) at(-46, 34, 1, 1, 0, () => tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6')));
+}
+
+// 옆에서 본 돌거북(이야기 · 결과 화면처럼 하늘과 땅이 보이는 풍경). 등대 밑동이 (0, 0), 등대는 부른 쪽이 세운다
+//   dir = 고개를 둔 쪽(-1 왼쪽, 1 오른쪽) · out = 머리와 다리를 내민 만큼(0 = 앉아 있는 돌) · beat = 지느러미를 저은 만큼(0~1)
+export function txSide(g, stage = 0, parts = {}, { dir = 1, beat = 0.2, open = 0, out = 1 } = {}) {
+  const flat = stage ? 0.72 : 0.6; // 풍경에서는 등딱지를 더 눕힌다
+  const low = 16 * flat;
+  const fin = (x, y, front, a) => { g.save(); g.translate(x, y); g.scale(x < 0 ? -1 : 1, flat * 0.9); g.rotate(a); tuFin(g, front, stage); g.restore(); };
+  g.save();
+  g.translate(0, low);
+  if (out > 0.02) {
+    const k = 0.5 + 0.5 * out;
+    fin(-dir * 58 * k, 30 * flat * k, false, 0.5 + 0.25 * Math.sin(beat * TAU));
+    fin(-dir * 40 * k, -56 * flat, false, -0.5);
+  }
+  g.save();
+  g.scale(1, flat);
+  const { canvas, box } = yardFrame(`turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`, TX_BOX.shell, c => { tuShell(c, stage, parts); tuDress(c, stage, parts); });
+  g.drawImage(canvas, box.x, box.y, box.w, box.h);
+  g.restore();
+  if (out > 0.02) {
+    const T = TU_TONES[stage];
+    const hx = dir * (74 + 56 * out);
+    const hy = 22 * flat - 30 * out;
+    penFigure(g, () => penLimb(g, T.skin, 27, p => { p.moveTo(dir * 70, 26 * flat); p.quadraticCurveTo(dir * 96, 30 * flat, hx, hy + 6); }, { light: T.skinLit, shade: T.skinDark }), 3);
+    fin(dir * 62, 40 * flat, true, 0.55 + 0.35 * Math.sin(beat * TAU));
+    g.save(); g.translate(hx, hy); g.scale(1.28, 1.28); tuHead(g, dir > 0 ? 1.95 : TAU - 1.95, stage, { open }); g.restore();
+  }
+  if (parts.cannon) for (const q of [-1, 1]) { g.save(); g.translate(q * 58, -44 * flat); g.scale(q, 1); tuCannon(g); g.restore(); }
+  if (parts.drum) { g.save(); g.translate(-46, 34 * flat); tuDrum(g, (x, y, r) => vsTaegeuk(g, x, y, r, '#fff3d6')); g.restore(); }
+  g.restore();
+}
 
 export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   let clock = 0;
@@ -514,5 +569,5 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     if (spinning > 0 && spinning < 1) lighting.add(home.x, home.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
   }
 
-  return { reset, handle, cheer, update, drawUnder, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage, lerp };
+  return { reset, handle, cheer, update, drawUnder, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
 }

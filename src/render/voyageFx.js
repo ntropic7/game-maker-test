@@ -147,6 +147,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     turtle.warm();
     folk.warm();
     mobs.warm();
+    bosses.warm();
     yardWarm('sea|hull', VO_HULL, smHull, 1.4);
   }
 
@@ -423,6 +424,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       else if (rock.kind === 'rock') drawSeaRockFoot(ctx, rock.x, rock.y, rock.r, rock.seed, toneNow, clock);
     }
     drawFrontShade();
+    bosses.drawUnder(state); // 거북 밑에서 도는 다리 · 거북을 감는 긴 몸
     gear.drawUnder(state);
     turtle.drawUnder(state, level);
     gear.drawThorns();
@@ -719,6 +721,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     bosses, geyser,
     drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
     drawEnemy: mobs.drawEnemy,
+    drawTub: tub => folk.drawTub(tub.x, tub.y, 0.92, tub, clock, { pose: 'cheer', lamp: true, tilt: tub.tilt }), // 새벽에 등대 둘레로 모인 사람
     drawFish: mobs.drawFish,
     get tone() { return toneNow; },
     set tone(v) { toneNow = v; },

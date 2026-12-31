@@ -1464,6 +1464,7 @@ baRegister('imugi', {
     g.scale(1 + breathe, 1 - breathe);
     saDraw(g, p.phase2 ? 'imuCoil1' : 'imuCoil0', p.white);
     g.restore();
+    if (p.only === 'coil') return; // 목을 뻗어 무는 동안: 똬리만(목과 머리는 voyageBossFx.paintLunge)
     for (let i = 0; i < SB_NECK; i++) {
       const o = sbNeckSpot(i, p);
       g.save();
@@ -1485,6 +1486,7 @@ baRegister('imugi', {
     });
   },
   glow(g, p, heat, halo) {
+    if (p.only === 'coil') return;
     g.scale(p.sx, p.sy);
     const base = g.globalAlpha;
     if (!p.bare) {

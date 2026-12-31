@@ -381,3 +381,56 @@ export function smHull(g) {
   // 따개비
   for (const [x, y, r] of [[14, 11, 2.6], [20, 13.4, 2], [9, 14.4, 1.8], [-46, -9, 2.2], [40, -19, 1.9]]) { penBlob(g, '#d9d2c2', x, y, r, r * 0.86, 0, { line: 0.7, shade: '#8f877c' }); penDot(g, '#4a3a3a', x, y - 0.3, r * 0.34); }
 }
+
+// ───────────── 난파선 조각 ───────────── 무쇠집게가 등에 진 배: 들린 뱃머리와 드러난 갈비뼈, 부러진 돛대에 걸린 찢긴 돛. 밑동 가운데가 (0, 0)
+export function smWreck(g) {
+  const P = Object.freeze({ body: '#74513c', shade: '#38241e', light: '#b48a5e', rib: '#8c6a4c', pale: '#e0c094', sail: '#9d9484', sailLo: '#5b5349', sailHi: '#d2cab6' });
+  const hull = p => {
+    p.moveTo(-126, -108); p.quadraticCurveTo(-104, -34, -46, 4); p.quadraticCurveTo(14, 34, 74, 20);
+    p.lineTo(62, 4); p.lineTo(86, -6); p.lineTo(68, -22); p.lineTo(96, -38); p.lineTo(80, -50);
+    p.quadraticCurveTo(4, -44, -66, -92); p.quadraticCurveTo(-98, -112, -126, -108); p.closePath();
+  };
+  penFigure(g, () => {
+    // 돛대 · 활대 · 찢긴 돛
+    penLimb(g, P.rib, 14, p => { p.moveTo(-14, -30); p.lineTo(20, -226); }, { inner: 1.4, light: P.light, cap: 'butt' });
+    penPart(g, P.pale, p => { p.moveTo(12, -222); p.lineTo(15, -246); p.lineTo(20, -231); p.lineTo(25, -252); p.lineTo(28, -224); p.closePath(); }, { shade: P.rib, sx: 3, sy: 0 });
+    penPart(g, P.sail, p => {
+      p.moveTo(-74, -166); p.quadraticCurveTo(10, -176, 104, -200); p.quadraticCurveTo(98, -168, 108, -128);
+      p.lineTo(92, -140); p.lineTo(84, -104); p.lineTo(66, -132); p.lineTo(50, -92); p.lineTo(30, -122); p.lineTo(16, -106); p.lineTo(-2, -138); p.lineTo(-20, -98); p.lineTo(-36, -128); p.lineTo(-62, -112); p.quadraticCurveTo(-60, -140, -74, -166); p.closePath();
+    }, {
+      shade: P.sailLo, light: P.sailHi, sx: 6, sy: 9, lx: 2, ly: 4, line: 1.4,
+      inside: c => {
+        c.strokeStyle = 'rgba(62,54,48,0.5)';
+        c.lineWidth = 2;
+        for (const x of [-46, -14, 40, 74]) { c.beginPath(); c.moveTo(x, -190); c.quadraticCurveTo(x + 5, -150, x - 2, -100); c.stroke(); }
+        c.fillStyle = 'rgba(38,30,34,0.62)'; // 뚫린 구멍
+        c.beginPath(); c.ellipse(-34, -146, 9, 6, 0.4, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(62, -164, 12, 7, -0.3, 0, TAU); c.fill();
+      },
+    });
+    penLimb(g, P.rib, 9, p => { p.moveTo(-86, -163); p.lineTo(116, -203); }, { inner: 1.3, light: P.light });
+    // 드러난 갈비뼈: 부러진 오른쪽
+    for (const [x0, y0, cx, cy, x1, y1, w] of [[52, 6, 118, -4, 128, -66, 9], [44, -4, 104, -26, 104, -92, 8.4], [30, -14, 74, -40, 72, -98, 7.6]]) penLimb(g, P.rib, w, p => { p.moveTo(x0, y0); p.quadraticCurveTo(cx, cy, x1, y1); }, { inner: 1.3, light: P.light });
+    // 뱃머리
+    penPart(g, P.body, hull, {
+      shade: P.shade, light: P.light, sx: 5, sy: 16, lx: 3, ly: 5, line: 1.5,
+      inside: c => {
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(44,24,20,0.66)';
+        c.lineWidth = 2.4;
+        for (const k of [0.24, 0.48, 0.74]) { c.beginPath(); c.moveTo(-124, -106 + k * 8); c.quadraticCurveTo(-60 + k * 14, -70 + k * 96, 92, -46 + k * 70); c.stroke(); }
+        c.lineWidth = 1.7;
+        for (const [x, y] of [[-78, -72], [-44, -52], [-6, -40], [36, -32], [-60, -44], [-20, -18], [24, -8], [52, -22], [-32, -8], [10, 14]]) { c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 3, y + 6); c.stroke(); }
+        c.fillStyle = 'rgba(74,132,100,0.55)';
+        for (const [x, y, rx, ry] of [[-48, 2, 26, 8], [16, 24, 34, 9], [-84, -48, 16, 8]]) { c.beginPath(); c.ellipse(x, y, rx, ry, 0.35, 0, TAU); c.fill(); }
+      },
+    });
+    // 뱃전: 밝은 테
+    penLimb(g, P.light, 6, p => { p.moveTo(-128, -110); p.quadraticCurveTo(-96, -114, -64, -94); p.quadraticCurveTo(4, -46, 80, -52); }, { inner: 1.2, light: P.pale });
+    penFill(g, '#1c0f15', p => { p.moveTo(-30, -36); p.lineTo(-16, -40); p.lineTo(-8, -30); p.lineTo(6, -32); p.lineTo(0, -18); p.lineTo(-14, -14); p.lineTo(-22, -20); p.lineTo(-36, -20); p.closePath(); });
+  }, 3.4, 1.4, '#a5876a');
+  // 늘어진 밧줄과 물풀
+  penLine(g, '#3a2a26', 3, p => { p.moveTo(18, -214); p.quadraticCurveTo(-64, -150, -118, -110); p.moveTo(100, -198); p.quadraticCurveTo(116, -150, 104, -92); });
+  for (const [x, y, l] of [[-70, -164, 30], [-92, -78, 34], [44, 18, 24], [-18, 20, 26]]) penLimb(g, '#3f7a5a', 4, p => { p.moveTo(x, y); p.quadraticCurveTo(x + 7, y + l * 0.5, x - 3, y + l); }, { inner: 1, light: '#74b088' });
+  for (const [x, y, r] of [[-26, 10, 4.6], [-16, 15, 3.6], [32, 22, 4.2], [42, 18, 3], [-98, -84, 3.8]]) { penBlob(g, '#d9d2c2', x, y, r, r * 0.86, 0, { line: 0.9, shade: '#8f877c' }); penDot(g, '#4a3a3a', x, y - 0.4, r * 0.34); }
+}

@@ -40,6 +40,7 @@ import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
 import { startVoyage, stepVoyage } from './voyageStep.js';
+import { voyDock } from './voyageHelm.js';
 import { voyageHud, voyageSummary } from './voyage.js';
 import { seaHud } from './voyageRoute.js';
 import { ARENA_EXP, setupArena, updateArena, arenaInput } from './arena.js';
@@ -91,7 +92,8 @@ export function stepNight(state, dt, input = ZERO) {
     const limit = state.phase === 'fallen' ? 1.8 : 3.4;
     if (state.phase === 'dawn') {
       // 새벽 연출 중에도 피오와 줄은 천천히 움직일 수 있다.
-      updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
+      if (state.voyage) voyDock(state, dt);
+      else updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)

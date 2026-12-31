@@ -23,8 +23,7 @@ export function uiStepIntroHtml(night, n) {
       <div class="si-bar" aria-hidden="true"><i></i></div>
     </div>`;
   }
-  const sea = Boolean(NIGHTS[night] && NIGHTS[night].voyage); // 바다에는 단계마다 늘어나는 땅의 몹이 없다: 4단계의 유령선만
-  const mobId = sea ? (step.id === 'dim' ? 'ghostShip' : '') : step.mob;
+  const mobId = NIGHTS[night] && NIGHTS[night].voyage ? '' : step.mob; // 바다의 적은 단계가 아니라 바다마다 다르다
   const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`

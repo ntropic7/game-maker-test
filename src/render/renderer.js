@@ -1132,7 +1132,8 @@ export function createRenderer(canvas) {
         drawBoss(ref, state);
         break;
       case 11:
-        dawnScene.drawItem(ctx, sprites, ref, clock);
+        if (state.voyage) scene.fx.drawTub(ref); // v0.38 바다에서는 함지박을 타고 모인다
+        else dawnScene.drawItem(ctx, sprites, ref, clock);
         break;
       case 12:
         festival.drawItem(sprites, item);
@@ -2495,7 +2496,6 @@ export function createRenderer(canvas) {
       legend.drawUnder(state); // v0.21 달무리 바닥 빛
       beasts.drawUnder(state); // v0.21 거미줄 판(인물보다 먼저: 밟고 서 있는 것으로 보이게)
       moveFx.drawUnder(state); // v0.33 갈라지며 퍼지는 땅
-      if (seaBoss) seaBoss.drawUnder(state); // v0.33 휘도는 다리 · 이무기의 긴 몸
       v21Ms += performance.now() - t21;
       lap('expUnder');
     }

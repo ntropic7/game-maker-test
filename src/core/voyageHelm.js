@@ -13,6 +13,26 @@ export function voyageOn(state) {
 
 export const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
+// 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)
+export function voyDock(state, dt) {
+  const { voyage, player } = state;
+  const { home, berth, boat } = VOYAGE;
+  const x = home.x + berth.x;
+  const y = home.y + berth.y;
+  const above = player.y < home.y + 60;
+  const tx = above ? home.x + (player.x < home.x ? -140 : 140) : x; // 위쪽에 있었으면 옆으로 돌아 내려온다
+  const ty = above ? home.y + 90 : y;
+  player.vx = player.vy = 0;
+  player.x = damp(player.x, tx, 3.4, dt);
+  player.y = damp(player.y, ty, 3.4, dt);
+  shellPush(player, boat.r);
+  voyage.turn = wrapAngle(voyage.turn + wrapAngle(berth.turn - voyage.turn) * Math.min(1, dt * 2.6));
+  voyage.lean = damp(voyage.lean, 0, 3, dt);
+  voyage.stick = 0;
+  voyage.goX = voyage.goY = 0;
+  player.facing = 1;
+}
+
 export function voyageMove(state, dt, input) {
   const { voyage, player } = state;
   const { boat, room, home, cam } = VOYAGE;

@@ -11,9 +11,9 @@ import { mbDrawCrown, mbDrawWhole } from './mobArt.js';
 import { ptBackdrop } from './portraitArt.js';
 import { prDrawTower } from './propArt.js';
 import { vxBoomFrames } from './vfxArt.js';
-import { yardDraw } from './voyageBake.js';
-import { vqBattery, vqPuffer, vqShark } from './voyageBits.js';
-import { drawSeaRock } from './voyageSea.js';
+import { smTubBack, smTubFront } from './seaMobArt.js';
+import { sxPaint } from './seaMobFx.js';
+import { txPaint } from './turtleFx.js';
 
 const CDX_PX = 176;
 const CDX_BG = Object.freeze({
@@ -22,8 +22,9 @@ const CDX_BG = Object.freeze({
 });
 const cdxPerson = (g, x, y, k, variant, named = null, pose = 'walk') => { g.save(); g.translate(x, y); g.scale(k, k); figDrawPerson(g, 1, pose === 'walk', { named, variant }, pose, 1); g.restore(); };
 const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
-// v0.35 물에 뜬 것: 뱃머리를 보는 쪽으로 돌려 세우고, 물에 닿는 자리에 옅은 거품을 깐다
-const cdxShip = (g, wide, kind, o) => { g.fillStyle = 'rgba(226,250,248,0.34)'; g.beginPath(); g.ellipse(0, wide * 0.16, wide, wide * 0.62, 0, 0, TAU); g.fill(); yardDraw(g, kind, { turn: 2.5, ...o }); };
+// v0.38 돌거북과 등대 · 등대에서 뻗는 불빛
+const cdxTurtle = (g, stage) => { g.fillStyle = 'rgba(226,250,248,0.3)'; g.beginPath(); g.ellipse(0, 4, 118, 96, 0, 0, TAU); g.fill(); txPaint(g, stage); g.translate(0, 2); prDrawTower(g); };
+const cdxBeam = g => { for (const [half, color] of [[46, 'rgba(255,196,84,0.4)'], [27, 'rgba(255,232,150,0.75)']]) { g.fillStyle = color; g.beginPath(); g.moveTo(0, -122); g.lineTo(150, -78 - half); g.lineTo(150, -78 + half); g.lineTo(0, -110); g.closePath(); g.fill(); } };
 const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 // [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
 const CDX_ART = Object.freeze({
@@ -42,18 +43,17 @@ const CDX_ART = Object.freeze({
   hopper: [-2, -22, 31, 'leaf', g => mbDrawWhole(g, 'hopper', 0, 2)],
   starbug: [3, -24, 33, 'night', g => mbDrawWhole(g, 'starbug', 0, 1)],
   bat: [0, -27, 32, 'ember', g => mbDrawWhole(g, 'bat', 0, 0)],
-  // v0.35 갯마을의 바다
-  sloop: [0, -14, 66, 'sea', g => cdxShip(g, 54, 'sloop')],
-  galley: [0, -20, 92, 'sky', g => cdxShip(g, 78, 'galley')],
-  powder: [0, -8, 50, 'ember', g => cdxShip(g, 46, 'powder')],
-  battery: [0, -16, 56, 'amber', g => { drawSeaRock(g, 0, 6, 44, 3, 'reef', true); g.translate(2, -20); vqBattery(g); }],
-  flagship: [0, -26, 124, 'dusk', g => cdxShip(g, 108, 'flag')],
-  ghostShip: [0, -14, 66, 'night', g => cdxShip(g, 54, 'sloop', { skin: 'ghost' })],
-  shark: [0, 0, 44, 'sea', g => { g.scale(1, 0.86); g.rotate(2.5); vqShark(g, { swim: 4 }); }],
-  puffer: [0, 0, 28, 'leaf', g => vqPuffer(g)],
+  // v0.38 갯마을의 바다(seaMobFx.js와 같은 그림). 위에서 본 것은 비스듬히 돌려 세운다
+  crab: [2, -19, 43, 'sea', g => sxPaint(g, 'crab', 1)],
+  star: [0, 0, 27, 'dusk', g => { g.rotate(0.2); sxPaint(g, 'star', 0); }],
+  shark: [2, 0, 58, 'sea', g => { g.rotate(2.5); sxPaint(g, 'shark', 2, 1); }],
+  puffer: [0, -17, 31, 'leaf', g => sxPaint(g, 'puffer', 1)],
+  jelly: [0, -24, 30, 'night', g => sxPaint(g, 'jelly', 1)],
+  octo: [0, -18, 46, 'night', g => sxPaint(g, 'octo', 1)],
+  eel: [0, 2, 52, 'leaf', g => { g.rotate(2.6); sxPaint(g, 'eel', 3, 1); }],
+  hermit: [7, -34, 68, 'amber', g => sxPaint(g, 'hermit', 1)],
+  angler: [-7, -35, 74, 'night', g => sxPaint(g, 'angler', 2)],
   fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
-  octo: [0, -19, 31, 'night', g => mbDrawWhole(g, 'octo', 0, 1)],
-  jelly: [0, -24, 30, 'night', g => mbDrawWhole(g, 'jelly', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
   queenSpider: [0, -84, 112, 'night', g => cdxBoss(g, 'queenSpider')],
@@ -75,8 +75,9 @@ const CDX_ART = Object.freeze({
   trial: [32, 32, 35, 'sea', g => g.drawImage(kiCanvas('flail'), 0, 0, 64, 64)],
   nest: [0, -14, 32, 'sky', g => { cdxStamp(g, itNestSprite(false), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); g.save(); g.translate(0, -2); g.scale(0.9, 0.9); figDrawKid(g, 0, false, 1, 'idle', 1); g.restore(); cdxStamp(g, itNestSprite(true), IT_NEST.w, IT_NEST.h, IT_NEST.ox, IT_NEST.oy); }],
   market: [2, -36, 33, 'ember', g => cdxPerson(g, 0, 0, 1, 0, 'rang')],
-  ship: [0, -26, 100, 'sea', g => cdxShip(g, 90, 'mine', { stage: 3 })], // v0.35 다 자란 내 배
-  ram: [0, -14, 62, 'ember', g => cdxShip(g, 54, 'sloop', { cracked: true })], // 금빛으로 갈라진 배
+  beam: [18, -62, 104, 'night', g => { cdxBeam(g); prDrawTower(g); }], // v0.38 내 배 쪽을 비추는 등대 불빛
+  turtle: [0, -60, 156, 'sea', g => cdxTurtle(g, 2)], // 등대를 업은 돌거북
+  float: [0, -16, 34, 'sea', g => { smTubBack(g); cdxPerson(g, 0, -1, 0.92, 2, null, 'cheer'); smTubFront(g); }], // 물에 빠진 주민(함지박)
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
   // 설명서의 마을 쪽

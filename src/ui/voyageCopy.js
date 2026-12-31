@@ -27,12 +27,12 @@ export const UV_PLACE = Object.freeze({ ...UV_TRAIT, what: '돌거북이 등대�
 export const UV_DEFEAT = Object.freeze({
   lighthouse: '적이 몰려오는 쪽에 배를 대면 등대 불빛이 그쪽을 비춥니다. 주민을 등대에 태우면 등대가 다시 밝아집니다.',
   moth: '물고기 떼는 등대 불빛 안에서 느려집니다. 떼를 불빛에 넣고 잡으세요.',
-  crab: '돌게는 등딱지로 기어올라 등대를 두드립니다. 오르기 전에 잡는 게 좋습니다.',
+  crab: '돌게는 거북 등으로 기어올라 등대를 두드립니다. 오르기 전에 잡으세요.',
   shark: '상어는 붉은 길을 따라 똑바로 달려듭니다. 옆으로 피하세요.',
   puffer: '복어는 부풀면 곧 터집니다. 멀리서 잡으면 다른 적이 다칩니다.',
   jelly: '해파리는 붉은 고리가 다 찼을 때만 위험합니다.',
-  octo: '문어가 뱉은 먹물은 등대 불빛에 닿으면 사라집니다.',
-  inkball: '문어가 뱉은 먹물은 옆으로 피하세요.',
+  octo: '주꾸미가 등대로 뱉은 먹물은 불빛에 닿으면 사라집니다.',
+  inkball: '주꾸미가 뱉은 먹물은 옆으로 피하세요.',
   eel: '바다뱀은 굽이치며 빠르게 다가옵니다. 가까이 오기 전에 잡으세요.',
   hermit: '소라게는 느리지만 단단합니다. 멀리서부터 때리세요.',
   angler: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
@@ -64,13 +64,16 @@ export const UV_DEFEAT_ANY = '주민을 등대에 많이 태울수록 거북이 
 export const uvWhere = at => (VOYAGE_LEGS[at] ? VOYAGE_LEGS[at].name : GROWTH_COPY.enemies[at] || '');
 export const UV_BOSSES = Object.freeze(VOYAGE_ROUTE.map(act => act.boss)); // 결과 화면의 뱃길 줄
 
+// 돌거북으로 치른 판인가: v0.37까지의 기록은 해적과 싸우던 배라 거북으로 보이지 않는다(그때는 swept 칸이 없었다)
+export const uvTurtleOf = voyage => (voyage && voyage.swept !== undefined ? voyage : null);
 // ── 결과 화면의 한 줄: [그림, 글] ──
-export const uvRunStats = voyage => [[UV_TURTLE_ICONS[voyage.stage] || UV_TURTLE_ICONS[0], uvTurtleName(voyage.stage)]];
+export const uvRunStats = voyage => (uvTurtleOf(voyage) ? [[UV_TURTLE_ICONS[voyage.stage] || UV_TURTLE_ICONS[0], uvTurtleName(voyage.stage)]] : []);
 
 // 무기별 피해 줄에 나오는 이름 [이름, 아이콘]. 열쇠는 피해의 까닭(damageEnemy의 cause)
 export const UV_SOURCES = Object.freeze({
   beam: Object.freeze(['등대 불빛', 'tower']),
   puffer: Object.freeze(['복어 폭발', 'em-bombs']),
+  jellypop: Object.freeze(['해파리 폭발', 'jelly']),
   whirl: Object.freeze(['소용돌이', 'em-swirl']),
   seaBolt: Object.freeze(['벼락', 'sea-bolt']), // 폭풍 바다의 벼락(번개 속성의 thunder와 다른 까닭)
   cannonball: Object.freeze(['천자총통', 'em-cannon']),
