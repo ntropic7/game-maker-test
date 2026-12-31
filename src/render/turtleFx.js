@@ -98,6 +98,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   let tidyAt = 0;
   let spinning = 0;
   let sparkLeft = 0;
+  let outAt = -1; // 등대가 꺼진 때
 
   const stageKey = (stage, parts) => `turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`;
   const drawShell = (stage, parts) => g => {
@@ -125,6 +126,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   function reset() {
     clock = beat = yaw = headX = shake = spinning = sparkLeft = 0;
     growAt = glad = -9;
+    outAt = -1;
     shownStage = 0;
     warmKey = '';
     tidyAt = 0;
@@ -173,6 +175,8 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     const { voyage, player } = state;
     clock += dt;
     shake = Math.max(0, shake - dt * 3.6);
+    if ((state.phase !== 'fallen' && state.result !== 'fallen') || state.lighthouse.hp > 0) outAt = -1;
+    else if (outAt < 0) outAt = clock;
     shownStage = voyage.stage;
     const push = clamp(Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll, 0.3, 2);
     beat = (beat + dt * 0.29 * (0.6 + push * 0.4)) % 1000;
@@ -199,7 +203,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     }
     // 불빛을 타고 흐르는 불티
     const s = beamShape(state);
-    if (state.phase === 'dawn' || state.phase === 'ended') return; // 해가 떴다
+    if (state.phase === 'dawn' || state.phase === 'ended' || state.phase === 'fallen') return; // 해가 떴거나 졌다
     sparkLeft += dt * (s.hot ? 46 : 16) * s.on * s.dim;
     while (sparkLeft >= 1) {
       sparkLeft -= 1;
@@ -537,7 +541,14 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
       ctx.fill();
     }
   }
-  const beamK = (s, level) => s.on * s.dim * (0.45 + 0.55 * level) * (s.dim < 0.95 ? 0.92 + 0.08 * Math.sin(clock * 21) : 1);
+  // 등대가 꺼지는 순간: 두 번 껌뻑이고 나간다(그 전까지는 1)
+  const TX_OUT = [[0.07, 1], [0.15, 0.12], [0.27, 0.85], [0.35, 0.08], [0.42, 0.45], [0.5, 0.05]];
+  function lampLeft() {
+    if (outAt < 0) return 1;
+    const step = TX_OUT.find(([until]) => clock - outAt < until);
+    return step ? step[1] : 0;
+  }
+  const beamK = (s, level) => s.on * s.dim * (0.45 + 0.55 * level) * (s.dim < 0.95 ? 0.92 + 0.08 * Math.sin(clock * 21) : 1) * lampLeft();
   function drawBeam(state, level) {
     const s = beamShape(state);
     const k = beamK(s, level);
@@ -571,8 +582,9 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   }
   function addLights(lighting, state, level) {
     const s = beamShape(state);
-    const k = s.on * s.dim * (0.5 + 0.5 * level);
-    lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level), '#ffdca0', 0.12);
+    const lamp = lampLeft();
+    const k = s.on * s.dim * (0.5 + 0.5 * level) * lamp;
+    lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level) * (0.35 + 0.65 * lamp), '#ffdca0', 0.12 * lamp);
     if (k <= 0.02) return;
     lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a, s.from, s.reach, s.half, s.tan, k);
     if (state.voyage.parts.mirror) lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a + Math.PI, s.from, s.reach * 0.72, s.half, s.tan, k * 0.8);

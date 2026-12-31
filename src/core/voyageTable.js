@@ -131,7 +131,8 @@ export const VOYAGE_FRY = Object.freeze({
   home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]) }),
 });
 // 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다)
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2 });
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+  ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
 export const VOYAGE_RANK = Object.freeze({ saved: 190 });

@@ -2,6 +2,7 @@
 // 읽기만 하는 셈이다. beacon.js · run.js · enemies.js가 함께 읽으므로 다른 규칙 파일을 읽지 않는다(swarmRule.js도 잎이다).
 import { SEA_SHELL, SEA_HOME, SHIP_GEAR, VOYAGE, VOYAGE_PRESS, VOYAGE_STAGES } from './voyageTable.js';
 import { swarmAt } from './swarmRule.js';
+import { clamp, lerp } from './math.js';
 
 export const SHELL_X = SEA_HOME.x;
 export const SHELL_Y = SEA_HOME.y + SEA_SHELL.dy;
@@ -42,6 +43,6 @@ export function shellPush(at, pad) {
 // 거북이 자란 만큼 · 방패판을 단 만큼 등대가 튼튼하다(beacon.beaconMax가 읽는다)
 export const voyShellHp = state => VOYAGE.hp + VOYAGE_STAGES[state.voyage.stage].hp + (state.voyage.parts.plates ? SHIP_GEAR.plates.hp : 0);
 // 등대가 받는 피해에 곱하는 몫: 단계가 오를수록, 막이 깊을수록 아프다
-export const voyHurt = state => VOYAGE_PRESS.hurt[state.step - 1] * VOYAGE_PRESS.hurtAct[state.act - 1];
+export const voyHurt = state => VOYAGE_PRESS.hurt[state.step - 1] * VOYAGE_PRESS.hurtAct[state.act - 1] * lerp(VOYAGE_PRESS.ease[state.step - 1], 1, clamp(state.t / VOYAGE_PRESS.easeFor, 0, 1));
 // 대폭발에 드는 적의 수(run.goldThresholds가 읽는다)
 export const voyGoldK = state => Math.round(swarmAt(VOYAGE.goldK, state.t));

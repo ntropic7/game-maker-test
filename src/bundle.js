@@ -433,7 +433,8 @@ const VOYAGE_FRY = Object.freeze({
   home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]) }),
 });
 // 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다)
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2 });
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.12, 1.13, 1.14, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+  ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
 const VOYAGE_RANK = Object.freeze({ saved: 190 });
@@ -3338,9 +3339,87 @@ function swarmPath(state, moth, dt) {
 // 장날의 나방은 고리로 가는 길이라 떼로 세지 않는다
 const swarmCounts = moth => moth.kind === 'moth' && !moth.dead && !moth.elite && !moth.goal && !moth.scripted && !moth.practice;
 
+// ── src/core/math.js ──
+// 게임 전체가 공유하는 수학·기하 도구. DOM에 의존하지 않아 Node 테스트에서 그대로 쓴다.
+
+const TAU = Math.PI * 2;
+
+const clamp = (value, min, max) => (value < min ? min : value > max ? max : value);
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
+const dist = (ax, ay, bx, by) => Math.sqrt(dist2(ax, ay, bx, by));
+const len = (x, y) => Math.sqrt(x * x + y * y);
+
+// 프레임 속도와 무관하게 같은 비율로 목표에 다가가도록 지수 감쇠를 쓴다.
+const damp = (current, target, sharpness, dt) => lerp(current, target, 1 - Math.exp(-sharpness * dt));
+
+function approach(value, target, step) {
+  return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
+}
+
+function wrapAngle(angle) {
+  let a = (angle + Math.PI) % TAU;
+  if (a < 0) a += TAU;
+  return a - Math.PI;
+}
+
+const easeOutCubic = t => 1 - (1 - t) ** 3;
+const easeInCubic = t => t * t * t;
+const easeInOutSine = t => -(Math.cos(Math.PI * t) - 1) / 2;
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+}
+
+function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const abX = bx - ax;
+  const abY = by - ay;
+  const lengthSquared = abX * abX + abY * abY;
+  const t = lengthSquared ? clamp(((px - ax) * abX + (py - ay) * abY) / lengthSquared, 0, 1) : 0;
+  return { x: ax + abX * t, y: ay + abY * t, t };
+}
+
+function distToSegment(px, py, ax, ay, bx, by) {
+  const c = closestPointOnSegment(px, py, ax, ay, bx, by);
+  return dist(px, py, c.x, c.y);
+}
+
+// 짝-홀 규칙. points는 [{x,y}, ...] 형태의 닫힌 다각형(마지막→처음 자동 연결).
+function pointInPolygon(px, py, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const xi = points[i].x;
+    const yi = points[i].y;
+    const xj = points[j].x;
+    const yj = points[j].y;
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function polygonArea(points) {
+  let area = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    area += (points[j].x + points[i].x) * (points[j].y - points[i].y);
+  }
+  return Math.abs(area / 2);
+}
+
+function polygonCentroid(points) {
+  let x = 0;
+  let y = 0;
+  for (const point of points) {
+    x += point.x;
+    y += point.y;
+  }
+  return { x: x / points.length, y: y / points.length };
+}
+
 // ── src/core/voyageHull.js ──
 // v0.38 돌거북의 몸(갯마을). 등딱지는 납작한 타원이고 가운데에 등대가 서 있다: 배는 들어가지 못하고, 바다의 적은 여기에 올라붙는다.
 // 읽기만 하는 셈이다. beacon.js · run.js · enemies.js가 함께 읽으므로 다른 규칙 파일을 읽지 않는다(swarmRule.js도 잎이다).
+
 
 
 
@@ -3383,7 +3462,7 @@ function shellPush(at, pad) {
 // 거북이 자란 만큼 · 방패판을 단 만큼 등대가 튼튼하다(beacon.beaconMax가 읽는다)
 const voyShellHp = state => VOYAGE.hp + VOYAGE_STAGES[state.voyage.stage].hp + (state.voyage.parts.plates ? SHIP_GEAR.plates.hp : 0);
 // 등대가 받는 피해에 곱하는 몫: 단계가 오를수록, 막이 깊을수록 아프다
-const voyHurt = state => VOYAGE_PRESS.hurt[state.step - 1] * VOYAGE_PRESS.hurtAct[state.act - 1];
+const voyHurt = state => VOYAGE_PRESS.hurt[state.step - 1] * VOYAGE_PRESS.hurtAct[state.act - 1] * lerp(VOYAGE_PRESS.ease[state.step - 1], 1, clamp(state.t / VOYAGE_PRESS.easeFor, 0, 1));
 // 대폭발에 드는 적의 수(run.goldThresholds가 읽는다)
 const voyGoldK = state => Math.round(swarmAt(VOYAGE.goldK, state.t));
 
@@ -3937,83 +4016,6 @@ function createGrid(width, height, cellSize = 64) {
       return out;
     },
   };
-}
-
-// ── src/core/math.js ──
-// 게임 전체가 공유하는 수학·기하 도구. DOM에 의존하지 않아 Node 테스트에서 그대로 쓴다.
-
-const TAU = Math.PI * 2;
-
-const clamp = (value, min, max) => (value < min ? min : value > max ? max : value);
-const lerp = (a, b, t) => a + (b - a) * t;
-const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
-const dist = (ax, ay, bx, by) => Math.sqrt(dist2(ax, ay, bx, by));
-const len = (x, y) => Math.sqrt(x * x + y * y);
-
-// 프레임 속도와 무관하게 같은 비율로 목표에 다가가도록 지수 감쇠를 쓴다.
-const damp = (current, target, sharpness, dt) => lerp(current, target, 1 - Math.exp(-sharpness * dt));
-
-function approach(value, target, step) {
-  return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
-}
-
-function wrapAngle(angle) {
-  let a = (angle + Math.PI) % TAU;
-  if (a < 0) a += TAU;
-  return a - Math.PI;
-}
-
-const easeOutCubic = t => 1 - (1 - t) ** 3;
-const easeInCubic = t => t * t * t;
-const easeInOutSine = t => -(Math.cos(Math.PI * t) - 1) / 2;
-function easeOutBack(t) {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
-}
-
-function closestPointOnSegment(px, py, ax, ay, bx, by) {
-  const abX = bx - ax;
-  const abY = by - ay;
-  const lengthSquared = abX * abX + abY * abY;
-  const t = lengthSquared ? clamp(((px - ax) * abX + (py - ay) * abY) / lengthSquared, 0, 1) : 0;
-  return { x: ax + abX * t, y: ay + abY * t, t };
-}
-
-function distToSegment(px, py, ax, ay, bx, by) {
-  const c = closestPointOnSegment(px, py, ax, ay, bx, by);
-  return dist(px, py, c.x, c.y);
-}
-
-// 짝-홀 규칙. points는 [{x,y}, ...] 형태의 닫힌 다각형(마지막→처음 자동 연결).
-function pointInPolygon(px, py, points) {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const xi = points[i].x;
-    const yi = points[i].y;
-    const xj = points[j].x;
-    const yj = points[j].y;
-    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-function polygonArea(points) {
-  let area = 0;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    area += (points[j].x + points[i].x) * (points[j].y - points[i].y);
-  }
-  return Math.abs(area / 2);
-}
-
-function polygonCentroid(points) {
-  let x = 0;
-  let y = 0;
-  for (const point of points) {
-    x += point.x;
-    y += point.y;
-  }
-  return { x: x / points.length, y: y / points.length };
 }
 
 // ── src/core/meta.js ──
@@ -36865,6 +36867,7 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   let tidyAt = 0;
   let spinning = 0;
   let sparkLeft = 0;
+  let outAt = -1; // 등대가 꺼진 때
 
   const stageKey = (stage, parts) => `turtle|${stage}|${TX_BAKED.filter(id => parts[id]).join('.')}`;
   const drawShell = (stage, parts) => g => {
@@ -36892,6 +36895,7 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   function reset() {
     clock = beat = yaw = headX = shake = spinning = sparkLeft = 0;
     growAt = glad = -9;
+    outAt = -1;
     shownStage = 0;
     warmKey = '';
     tidyAt = 0;
@@ -36940,6 +36944,8 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     const { voyage, player } = state;
     clock += dt;
     shake = Math.max(0, shake - dt * 3.6);
+    if ((state.phase !== 'fallen' && state.result !== 'fallen') || state.lighthouse.hp > 0) outAt = -1;
+    else if (outAt < 0) outAt = clock;
     shownStage = voyage.stage;
     const push = clamp(Math.hypot(voyage.flowX, voyage.flowY) / VOYAGE.scroll, 0.3, 2);
     beat = (beat + dt * 0.29 * (0.6 + push * 0.4)) % 1000;
@@ -36966,7 +36972,7 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     }
     // 불빛을 타고 흐르는 불티
     const s = beamShape(state);
-    if (state.phase === 'dawn' || state.phase === 'ended') return; // 해가 떴다
+    if (state.phase === 'dawn' || state.phase === 'ended' || state.phase === 'fallen') return; // 해가 떴거나 졌다
     sparkLeft += dt * (s.hot ? 46 : 16) * s.on * s.dim;
     while (sparkLeft >= 1) {
       sparkLeft -= 1;
@@ -37304,7 +37310,14 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
       ctx.fill();
     }
   }
-  const beamK = (s, level) => s.on * s.dim * (0.45 + 0.55 * level) * (s.dim < 0.95 ? 0.92 + 0.08 * Math.sin(clock * 21) : 1);
+  // 등대가 꺼지는 순간: 두 번 껌뻑이고 나간다(그 전까지는 1)
+  const TX_OUT = [[0.07, 1], [0.15, 0.12], [0.27, 0.85], [0.35, 0.08], [0.42, 0.45], [0.5, 0.05]];
+  function lampLeft() {
+    if (outAt < 0) return 1;
+    const step = TX_OUT.find(([until]) => clock - outAt < until);
+    return step ? step[1] : 0;
+  }
+  const beamK = (s, level) => s.on * s.dim * (0.45 + 0.55 * level) * (s.dim < 0.95 ? 0.92 + 0.08 * Math.sin(clock * 21) : 1) * lampLeft();
   function drawBeam(state, level) {
     const s = beamShape(state);
     const k = beamK(s, level);
@@ -37338,8 +37351,9 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   }
   function addLights(lighting, state, level) {
     const s = beamShape(state);
-    const k = s.on * s.dim * (0.5 + 0.5 * level);
-    lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level), '#ffdca0', 0.12);
+    const lamp = lampLeft();
+    const k = s.on * s.dim * (0.5 + 0.5 * level) * lamp;
+    lighting.add(SHELL_X, SHELL_Y, 178, 0.9 * (0.6 + 0.4 * level) * (0.35 + 0.65 * lamp), '#ffdca0', 0.12 * lamp);
     if (k <= 0.02) return;
     lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a, s.from, s.reach, s.half, s.tan, k);
     if (state.voyage.parts.mirror) lighting.addBeam(SEA_HOME.x, SEA_HOME.y, s.a + Math.PI, s.from, s.reach * 0.72, s.half, s.tan, k * 0.8);
@@ -42342,7 +42356,7 @@ function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
     const { voyage } = state;
     clock += dt;
     // 불길: 거북의 입에서 부채로 뿜는다. 갓 나온 것은 희고 멀어질수록 붉게 부푼다
-    if (voyage.flame > 0.15 && voyage.parts.dragon && dt > 0) {
+    if (voyage.flame > 0.15 && voyage.parts.dragon && dt > 0 && state.phase === 'playing') {
       emitLeft += dt * 62 * voyage.flame;
       mouth(at);
       while (emitLeft >= 1) {

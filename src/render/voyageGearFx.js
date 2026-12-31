@@ -139,7 +139,7 @@ export function createVoyageGearFx({ ctx, camera, particles, water, mouth }) {
     const { voyage } = state;
     clock += dt;
     // 불길: 거북의 입에서 부채로 뿜는다. 갓 나온 것은 희고 멀어질수록 붉게 부푼다
-    if (voyage.flame > 0.15 && voyage.parts.dragon && dt > 0) {
+    if (voyage.flame > 0.15 && voyage.parts.dragon && dt > 0 && state.phase === 'playing') {
       emitLeft += dt * 62 * voyage.flame;
       mouth(at);
       while (emitLeft >= 1) {
