@@ -17,7 +17,7 @@ export const VOYAGE = Object.freeze({
   rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
   // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
   boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
-  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
   shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리

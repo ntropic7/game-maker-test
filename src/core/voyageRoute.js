@@ -301,7 +301,8 @@ function vrStepBoss(state) {
   const { director } = state;
   const owner = director.actBossRef;
   const ab = state.actBoss;
-  if (ab && owner && !owner.dead) {
+  if (ab && owner && !owner.downed) { // downed = 쓰러진 뒤처리(voyageBoss.settleVoyBoss)까지 끝났다. 다올의 실은 이 차례보다 먼저 보스를 쓰러뜨릴 수 있다
+    if (owner.dead) return;
     if (owner.state !== 'enter') vrBossFry(state);
     if (!ab.enraged && state.t >= ab.enrageAt) {
       ab.enraged = true;

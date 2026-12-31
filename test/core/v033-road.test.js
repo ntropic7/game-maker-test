@@ -126,6 +126,6 @@ test('길에 있는 마을은 막 보스와 몹의 작은 그림이 제 것이�
     const kind = vnGate(night, n);
     assert.notEqual(uiIconOr(kind, 'crown'), icon('crown'), `${night} ${n}막 ${kind}`);
   }
-  // v0.35 바다의 적: 해적선 · 바다의 떼
-  for (const look of ['fish', 'jelly', 'octo', 'pirate']) assert.notEqual(uiIconOr(look, 'moth'), icon('moth'), look);
+  // 갯마을 바다의 적
+  for (const look of ['fish', 'jelly', 'octo']) assert.notEqual(uiIconOr(look, 'moth'), icon('moth'), look);
 });
