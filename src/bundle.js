@@ -446,9 +446,10 @@ const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps
 //   ahead = 클수록 북쪽에서 온다. 1막에는 거의 앞에서, 뒤로 갈수록 옆과 뒤에서도 치고 들어온다
 //   gunners = 한꺼번에 겨누는 쪽배의 수 · volley = 쪽배가 한 번에 쏘는 포탄의 수(큰 배는 broad만큼 더 쏜다). 달려드는 배는 포탄을 튕겨 내므로(voyage.voyParry) 빗발쳐도 뚫고 갈 길이 있다
 const VOYAGE_CROWD = Object.freeze({
-  ships: Object.freeze([1.15, 1.3, 1.4]), every: Object.freeze([1.25, 0.95, 0.8]), twice: 3.4, few: 2,
+  // v0.37 배와 작은 떼를 절반쯤 더: 봇 여섯 판의 화면 안 적이 1막 뒤쪽 9~12, 2·3막 7~9(가운데값)로, 치우고 나면 두세 척뿐인 때가 잦았다
+  ships: Object.freeze([1.5, 1.85, 2]), every: Object.freeze([1, 0.7, 0.6]), twice: 3, few: 3,
   hull: Object.freeze([1, 1.2, 1.4]),
-  fry: Object.freeze([1.6, 2, 2.2]), fryEvery: Object.freeze([0.7, 1.3]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
+  fry: Object.freeze([2.1, 2.9, 3.3]), fryEvery: Object.freeze([0.45, 0.9]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
   ahead: Object.freeze([2, 1.2, 1]), gunners: Object.freeze([3, 4, 6]), volley: Object.freeze([1, 2, 3]), broad: Object.freeze([0, 1, 2]),
 });
 
@@ -3174,9 +3175,129 @@ function addTrialWeapon(state, weaponId) {
   return true;
 }
 
+// ── src/core/swarmRule.js ──
+// v0.37 떼의 수치와 움직이는 길(잎 모듈: enemies.js · loot.js · lighthouse.js가 함께 읽는다. 떼를 내보내는 일은 swarm.js)
+// 설계 docs/design/afterlight-v037-finish.md
+//
+// 왜: 오너 테스트 #13 "같은게임같은행위 반복하는거같아서", "진화해도 멋도맛도없고". 잘 피하는 봇으로 과수원 서른여섯 판을 재어 보니
+//   화면 안의 적(가운데값)   처음 2분 1마리 · 2~5분 5마리 · 그 뒤 10마리
+//   등대가 터뜨린 적(가운데값)   한 번에 4마리. 등대로 돌아간 것의 절반은 셋 이하만 터졌다
+// 떼가 '1초에 몇 마리'로 나오니 무기가 셀수록 화면이 비었다. 쓸어 버릴 것도, 등대로 끌고 갈 것도 없었다.
+// 그래서 떼는 '둘레에 늘 몇 마리'로 채운다(floor). 세질수록 빨리 잡고, 잡은 만큼 빨리 다시 온다.
+
+const swRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
+const SWARM = Object.freeze({
+  // 이 네모 안의 나방을 센다(화면은 가로 205 · 세로 415쯤이다)
+  nearX: 310, nearY: 520,
+  // 화면 바로 밖 이 타원에서 나온다
+  outX: Object.freeze([262, 300]), outY: Object.freeze([462, 505]),
+  // 나는 185로 걷고 나방은 66으로 난다. 걷는 동안에는 떼가 늘 뒤에 처져 화면이 비었다. 그래서
+  ahead: 0.72, spread: 1.15, // 걷는 중에는 이 몫이 가는 쪽(좌우 spread 라디안) 앞에서 나온다
+  late: 1.3, // 화면 밖에 이만큼(초) 처진 나방은 앞쪽으로 돌아 나온다(다시 만들지 않고 옮긴다)
+  floor: swRows([[0, 8], [14, 16], [40, 26], [90, 34], [165, 42], [220, 46], [330, 62], [440, 78], [540, 90]]),
+  fill: swRows([[0, 5], [40, 9], [110, 14], [220, 22], [330, 32], [440, 43], [540, 52]]), // 1초에 채우는 수의 상한: 한 번에 쓸어 버리면 두세 숨은 비어 있다
+  pack: swRows([[0, 7], [40, 13], [110, 21], [220, 31], [330, 42], [440, 54]]), // 한 덩이로 함께 온다: 졸졸 오면 하나씩 사라지고 만다. 뭉쳐 와야 한 번에 쓸린다
+  who: Object.freeze({ weaver: 0.7, builder: 0.9 }), // 다올의 빛실과 도담의 등불은 피오의 활보다 넓게 못 쓴다: 수도 채우는 빠르기도 이 몫
+  light: 1.35, // 빛 방울이 쌓이는 빠르기(예전 1초 나방 수의 몇 배). 큰 물결과 등대가 주던 몫까지 여기서 채운다
+  step: Object.freeze([1, 1.06, 1.12, 1.16, 1.2]),
+  boss: 0.5, // 막 보스와 싸우는 동안은 반만: 보스가 주인공이다
+  lightBank: 40, // 아직 안 나온 빛 방울을 이만큼까지 모아 둔다
+  // 등대로 돌아갈 때: 불빛을 본 벌레가 함께 몰려든다. 등대로 돌아간 것 넷 가운데 하나는 셋도 못 터뜨리고 끝났다(봇).
+  // 주민 line명 이상을 데리고 불이 찬 등대에 from 안으로 다가서면, 등대 너머와 양옆에서 base + per × 사람 수만큼 날아와 등대 둘레(ring)에 모인다
+  home: Object.freeze({ from: 350, line: 3, charge: 0.8, every: 8, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.75, 1.25]), speed: 235, out: Object.freeze([330, 430]), side: 1.9, ring: Object.freeze([118, 190]), packs: 5 }),
+});
+
+// 떼가 모양을 지어 오는 장면(명목 시각. director.beatAt이 막 시작에 맞춘다). 네 번뿐이던 큰 물결(NIGHT_BEATS.waves) 사이를 채운다.
+// 모양마다 비키는 법이 다르다: 줄은 옆으로 비켜 옆구리를 치고, 벽은 틈으로 빠지고, 소용돌이는 한쪽을 뚫고 나간다
+//   flock 쐐기 · snake 굽이치는 줄 · wall 틈이 하나 있는 벽 · pincer 양쪽에서 · spiral 둘레를 돌며 좁혀 오기 · cross 네 쪽에서 차례로
+const SWARM_SCENES = Object.freeze([
+  { at: 18, kind: 'flock', n: 13 }, { at: 78, kind: 'snake', n: 34 }, { at: 104, kind: 'wall', n: 19 }, { at: 121, kind: 'pincer', n: 17 },
+  { at: 240, kind: 'spiral', n: 48 }, { at: 268, kind: 'snake', n: 50 }, { at: 291, kind: 'wall', n: 21, times: 2 }, { at: 338, kind: 'cross', n: 17 }, { at: 366, kind: 'spiral', n: 60 },
+  { at: 448, kind: 'wall', n: 23, times: 3 }, { at: 492, kind: 'snake', n: 72 }, { at: 514, kind: 'cross', n: 23 },
+].map(scene => Object.freeze(scene)));
+
+// 이 판에 떼가 있나: 주워 쓰는 과수원 판. 첫 판(튜토리얼)은 처음 1분을 비워 둔다
+const swarmOn = state => Boolean(state.swarm) && !(state.firstNight && state.t < 60);
+
+// [[시각, 값], …] 사이를 곧게 잇는다
+function swarmAt(table, t) {
+  for (let i = 0; i < table.length - 1; i++) {
+    const [t0, v0] = table[i];
+    const [t1, v1] = table[i + 1];
+    if (t < t1) return v0 + ((v1 - v0) * Math.max(0, t - t0)) / (t1 - t0);
+  }
+  return table[table.length - 1][1];
+}
+
+// 떼의 나방을 잡았을 때 빛 방울이 나오나. 벌이는 예전 그대로(1초에 나오던 만큼만)이고 수만 늘린다: 떼가 늘었다고 레벨이 세 배로 빨리 오르면 판이 싱거워진다
+function swarmPays(state) {
+  if (!state.swarm) return true;
+  if (state.swarm.light < 1) return false;
+  state.swarm.light -= 1;
+  return true;
+}
+
+// 등대가 터뜨린 적이 주는 빛(몇 마리에 1). 떼가 는 만큼 나눈다
+const swarmPerLight = (state, normal) => (state.swarm ? normal * 1.6 : normal);
+// 대폭발의 문턱: 언제나 둘레에 있는 떼보다 많이 끌고 와야 한다
+const swarmGoldK = (state, normal) => (state.swarm ? Math.max(normal, Math.round(swarmAt(SWARM.floor, state.t) * 0.55)) : normal);
+
+// 큰 물결(NIGHT_BEATS.waves의 둘러싸기와 가로지르기)의 수: 평소의 떼가 늘었으니 큰 물결은 그보다 커야 큰 물결이다
+const swarmBig = (state, count) => (state.swarm ? Math.round(count * 1.75) : count);
+
+// 모양을 지은 나방의 한 틱(enemies.updateMoth가 가장 먼저 부른다). 길이 끝나면 false를 돌려주고, 그 뒤로는 여느 나방처럼 쫓는다.
+// 자리를 정하지 않고 빠르기만 준다: 무기가 밀고 당기고 띄우는 것이 그대로 먹는다
+function swarmPath(state, moth, dt) {
+  const p = moth.path;
+  const s = state.t - p.t0;
+  if (s >= p.last || state.t >= p.until) {
+    moth.path = null;
+    return false;
+  }
+  if (p.kind === 'snake') {
+    const side = Math.cos(s * p.freq - p.lag) * p.amp * p.freq;
+    moth.x += (p.dx * p.speed - p.dy * side) * dt;
+    moth.y += (p.dy * p.speed + p.dx * side) * dt;
+    moth.facing = p.dx * p.speed - p.dy * side > 0 ? 1 : -1;
+    return true;
+  }
+  if (p.kind === 'home') { // 등대 불빛 둘레로 날아와 모인다
+    const hx = p.x - moth.x;
+    const hy = p.y - moth.y;
+    const far = Math.hypot(hx, hy) || 1;
+    if (far < 14) {
+      moth.path = null;
+      return false;
+    }
+    const step = Math.min(far, p.speed * dt);
+    moth.x += (hx / far) * step;
+    moth.y += (hy / far) * step;
+    moth.facing = hx > 0 ? 1 : -1;
+    return true;
+  }
+  // spiral: 지금 피오 둘레를 돌며 좁혀 온다. 가까워지면 길에서 풀려 달려든다
+  const { player } = state;
+  const rx = moth.x - player.x;
+  const ry = moth.y - player.y;
+  const r = Math.hypot(rx, ry) || 1;
+  if (r < p.near) {
+    moth.path = null;
+    return false;
+  }
+  const inward = r > p.far ? p.inward * 2 : p.inward;
+  moth.x += ((-ry / r) * p.turn * p.speed - (rx / r) * inward) * dt;
+  moth.y += ((rx / r) * p.turn * p.speed - (ry / r) * inward) * dt;
+  moth.facing = -ry * p.turn > 0 ? 1 : -1;
+  return true;
+}
+
+// 장날의 나방은 고리로 가는 길이라 떼로 세지 않는다
+const swarmCounts = moth => moth.kind === 'moth' && !moth.dead && !moth.elite && !moth.goal && !moth.scripted && !moth.practice;
+
 // ── src/core/run.js ──
 // 한 판(밤)의 상태 생성과 공용 도우미. 시뮬레이션은 성능을 위해 상태를 직접 바꾸고(mutable),
 // 화면·소리·UI는 state.events에 쌓인 사건만 읽어 반응한다(계약: docs/design/afterlight-v011-engine.md).
+
 
 
 
@@ -3310,6 +3431,7 @@ function createRun({ seed = 1, firstNight = true, runIndex = 0, event = null, sl
     following: 0, // 피오를 쫓는 적 수(HUD "따라옴 N")
     stones: [],
     nuri: null,
+    swarm: null, // v0.37 과수원의 떼(swarm.setupSwarm)
     wave: { index: 0, warningAt: null, activeUntil: 0 },
     director: {
       mothCarry: 0,
@@ -3444,7 +3566,7 @@ function lineWeight(state) {
 function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
   // 밤마다 적 문턱이 다를 수 있다.
-  return { n: GOLD.n, k: state.night.goldK ?? GOLD.k };
+  return { n: GOLD.n, k: swarmGoldK(state, state.night.goldK ?? GOLD.k) };
 }
 
 function eventActive(state, id) {
@@ -4115,6 +4237,7 @@ function shardsFor(summary) {
 
 
 
+
 // 땅 위 자리 맞추기: 맵 안으로(주울 수 없는 자리에 떨어지지 않게)
 const lootGroundSpot = (state, x, y, edge = 16) => ({ x: clamp(x, edge, state.world.width - edge), y: clamp(y, edge + 8, state.world.height - edge) });
 
@@ -4153,6 +4276,7 @@ function placeMotePickup(state, x, y, value) {
 // 보스 격파로 흩어진 적(dissolved)·달아난 부엉이(escaped)·보스·연습 무리, 옛 실험(thread·graze) 판은 떨구지 않는다.
 function dropLoot(state, enemy, cause) {
   if (!itemsOn(state) || cause === 'dissolve' || enemy.dissolved || enemy.escaped || enemy.practice || enemy.kind === 'boss') return;
+  if (enemy.kind === 'moth' && !enemy.elite && !swarmPays(state)) return; // v0.37 늘어난 떼는 빛을 더 주지 않는다
   const value = (enemy.midboss || enemy.kind === 'kingBurr' ? MOTE_VALUES.midboss : enemy.elite ? MOTE_VALUES.elite : (MOTE_VALUES[enemy.kind] ?? 1)) * (enemy.lightMul || 1); // lightMul = 도깨비방망이에 잡힌 적
   if (enemy.midboss || enemy.elite) scatterMotes(state, enemy.x, enemy.y, value);
   else placeMotePickup(state, enemy.x, enemy.y, value);
@@ -11128,6 +11252,7 @@ function updateMoves(state) {
 
 
 
+
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
@@ -11180,6 +11305,7 @@ function spawnEnemy(state, kind, x, y, overrides = {}) {
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
+    ...(kind === 'moth' && state.swarm && state.act > 1 ? { tint: state.act - 1 } : null), // v0.37 막마다 떼의 빛깔(render/mobArt.MB_TINTS)
     ...overrides,
   };
   state.enemies.push(enemy);
@@ -11493,6 +11619,7 @@ function updateMoth(state, moth, dt, light2, taunt) {
     moth.facing = rx > 0 ? 1 : -1;
     return;
   }
+  if (moth.path && swarmPath(state, moth, dt)) return; // v0.37 모양을 지어 오는 떼(swarmRule.js)
   // v0.19 물결 3 「나방 떼 돌진」: 띠를 지어 정해진 방향으로 곧게 가로지른다(그동안 피오를 쫓지 않고 되부름도 없다).
   if (moth.streamUntil > state.t) {
     moth.x += moth.streamVx * dt;
@@ -13399,6 +13526,7 @@ function kitHud(state) {
 
 
 
+
 const caught = [];
 // 등대 원의 가장자리까지 남은 거리(0보다 작으면 들어왔다)
 const homeEdge = ({ player, lighthouse }) => Math.hypot(player.x - lighthouse.x, player.y - lighthouse.y) - lighthouse.radius;
@@ -13448,7 +13576,7 @@ function updateLighthouse(state, dt) {
       // 소용돌이 등대(메아리 진화): 마지막 메아리는 1.5배로 터진다.
       const last = state.cards.evolved.echo && !lighthouse.echoes.length;
       const kills = burst(state, echo.n, 0.6 * (last ? EVOLVE.vortex.lastEchoScale : 1), true);
-      const perLight = echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+      const perLight = swarmPerLight(state, echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
       addLight(state, Math.floor(kills / perLight), 'echo');
     }
   }
@@ -13703,7 +13831,7 @@ function resolveBank(state) {
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
-  const perLight = inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+  const perLight = swarmPerLight(state, inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
   const bonus = Math.floor(kills / perLight) + (kidsAll ? GOLD.kidsAllLight : 0);
   const firstNamed = named.find(id => id !== 'nuri') || null;
   state.stats.bankLog.push({ t: Math.round(state.t * 10) / 10, n, burst: charged, kills, k, tier, named: [...named], event: eventId, light: base + bonus, promised: byPromise });
@@ -16551,6 +16679,223 @@ function lanternHintOnce(state) {
   emit(state, 'lanternHint', { id: nearest.id, x: nearest.x, y: nearest.y });
 }
 
+// ── src/core/swarm.js ──
+// v0.37 과수원의 떼(수치와 까닭은 swarmRule.js). director.updateDirector가 매 틱 부른다.
+// - 밑바닥 수: 둘레의 나방이 floor보다 적으면 한 덩이(pack)씩 채운다. 잡는 만큼 다시 온다
+// - 모양: SWARM_SCENES의 때가 되면 쐐기 · 줄 · 벽 · 소용돌이로 온다. 사건 swarmScene { kind, x, y, count }(소리)
+// - 집으로: 주민을 데리고 불이 찬 등대로 다가가면 벌레가 불빛으로 함께 몰려든다. 사건 swarmHome { x, y, count }
+// - 막마다 나방의 빛깔이 다르다(enemies.spawnEnemy의 tint, 그림 render/mobArt.js MB_MOTH)
+
+
+
+
+
+// 이 판에 떼를 켠다(setupNight). 옛 규칙 판 · 바다 · 실험 판에는 없다
+function setupSwarm(state) {
+  state.swarm = state.draft && !state.voyage && state.night.beats ? { light: 0, wait: 0, turn: state.rng.range(0, Math.PI * 2), hx: 0, hy: 0, look: 0, homeAt: 0, scene: 0, waves: [] } : null;
+}
+
+const swMoth = (state, x, y, extra) => spawnEnemy(state, 'moth', x, y, extra);
+const swInside = (state, x, y) => x > -30 && x < state.world.width + 30 && y > -30 && y < state.world.height + 30;
+
+// 화면 밖 타원의 한 자리. 맵 밖이면 조금씩 돌려 맵 안에 드는 쪽을 찾는다(맵 끝에 붙어 서면 안쪽에서만 온다)
+function swSpot(state, angle) {
+  const { player, rng } = state;
+  const a = SWARM.outX[0] + (SWARM.outX[1] - SWARM.outX[0]) * rng.range(0, 1);
+  const b = SWARM.outY[0] + (SWARM.outY[1] - SWARM.outY[0]) * rng.range(0, 1);
+  for (let i = 0; i < 12; i++) {
+    const t = angle + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52;
+    const x = player.x + Math.cos(t) * a;
+    const y = player.y + Math.sin(t) * b;
+    if (swInside(state, x, y)) return { x, y };
+  }
+  return null;
+}
+
+// 다음 덩이가 나올 자리: 걷는 중이면 거의 가는 쪽 앞에서, 서 있으면 둘레를 돌아가며
+function swNext(state) {
+  const { swarm, rng } = state;
+  swarm.turn += 2.39996; // 황금각: 이어 오는 덩이가 둘레에 고루 돌아가며 온다
+  const walk = Math.hypot(swarm.hx, swarm.hy);
+  return swSpot(state, walk > 0.45 && rng.chance(SWARM.ahead) ? Math.atan2(swarm.hy, swarm.hx) + rng.range(-1, 1) * SWARM.spread : swarm.turn);
+}
+const swRing = i => (i ? 19 * Math.sqrt(i) + 4 : 0); // 덩이 안의 자리(해바라기 씨처럼 고르게)
+
+// 주민을 데리고 불이 찬 등대로 다가가는 중이면 등대 너머와 양옆에서 벌레가 불빛으로 날아든다(닿는 순간 함께 터진다)
+function swHome(state) {
+  const { swarm, player, lighthouse, rng, t } = state;
+  const home = SWARM.home;
+  const n = state.line.length;
+  if (t < swarm.homeAt || n < home.line || lighthouse.charge < home.charge || lighthouse.pending) return;
+  const dx = lighthouse.x - player.x;
+  const dy = lighthouse.y - player.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > home.from || d < 110 || (swarm.hx * dx + swarm.hy * dy) / d < 0.35) return;
+  swarm.homeAt = t + home.every;
+  const [young, old] = home.grow;
+  const count = Math.round(Math.min(home.max, (home.base + home.per * n) * (young + (old - young) * Math.min(1, t / 440))) * (SWARM.who[state.experiment] ?? 1));
+  const toward = Math.atan2(dy, dx);
+  let born = 0;
+  for (let k = 0; k < home.packs; k++) {
+    const a = toward + ((k + 0.5) / home.packs - 0.5) * 2 * home.side + rng.range(-0.15, 0.15);
+    const r = rng.range(home.out[0], home.out[1]);
+    const x = lighthouse.x + Math.cos(a) * r;
+    const y = lighthouse.y + Math.sin(a) * r;
+    for (let i = k; i < count; i += home.packs) {
+      const at = i * 2.39996;
+      const near = home.ring[0] + (home.ring[1] - home.ring[0]) * ((i * 0.618) % 1);
+      const ta = a + (((i * 0.381) % 1) - 0.5) * 0.9;
+      if (swMoth(state, x + Math.cos(at) * swRing(Math.floor(i / home.packs)), y + Math.sin(at) * swRing(Math.floor(i / home.packs)), { path: { kind: 'home', t0: t, last: 4, until: t + 4, x: lighthouse.x + Math.cos(ta) * near, y: lighthouse.y + Math.sin(ta) * near, speed: home.speed * rng.range(0.9, 1.1) } })) born++;
+    }
+  }
+  if (born) emit(state, 'swarmHome', { x: lighthouse.x, y: lighthouse.y, count: born });
+}
+
+// rate = 이 순간 예전 규칙이 1초에 내보내던 나방 수(director.mothRate): 빛 방울은 그만큼만 쌓인다
+function updateSwarm(state, dt, rate) {
+  const { swarm, player, t } = state;
+  swarm.light = Math.min(SWARM.lightBank, swarm.light + rate * SWARM.light * dt);
+  const ease = Math.min(1, dt * 3);
+  swarm.hx += (player.vx / PLAYER.speed - swarm.hx) * ease;
+  swarm.hy += (player.vy / PLAYER.speed - swarm.hy) * ease;
+  for (let i = swarm.waves.length - 1; i >= 0; i--) {
+    if (t < swarm.waves[i].at) continue;
+    const [wave] = swarm.waves.splice(i, 1);
+    swShape(state, wave);
+  }
+  swarm.wait -= dt;
+  if (t < swarm.look) return;
+  swarm.look = t + 0.12;
+  swHome(state);
+  const pack = Math.max(1, Math.round(swarmAt(SWARM.pack, t)));
+  let near = 0;
+  let spot = null; // 처진 나방 한 덩이가 함께 돌아 나올 자리
+  let moved = 0;
+  for (const enemy of state.enemies) {
+    if (!swarmCounts(enemy)) continue;
+    if (Math.abs(enemy.x - player.x) < SWARM.nearX && Math.abs(enemy.y - player.y) < SWARM.nearY) {
+      near++;
+      enemy.late = 0;
+      continue;
+    }
+    if (enemy.path || enemy.streamUntil > t || enemy.retreatUntil > t || enemy.flare) continue;
+    if (!enemy.late) enemy.late = t;
+    else if (t - enemy.late > SWARM.late && moved < pack) {
+      if (!spot) spot = swNext(state);
+      if (!spot) break;
+      const a = moved * 2.39996;
+      enemy.x = spot.x + Math.cos(a) * swRing(moved);
+      enemy.y = spot.y + Math.sin(a) * swRing(moved);
+      enemy.px = enemy.x; // 그림이 옛 자리에서 끌려오지 않게(interp.js)
+      enemy.py = enemy.y;
+      enemy.kvx = enemy.kvy = 0;
+      enemy.late = 0;
+      moved++;
+      near++;
+    }
+  }
+  if (swarm.wait > 0 || moved) return;
+  const who = SWARM.who[state.experiment] ?? 1;
+  const floor = swarmAt(SWARM.floor, t) * SWARM.step[(state.step || 1) - 1] * who * (state.actBoss || state.boss ? SWARM.boss : 1);
+  const lack = Math.floor(floor - near);
+  if (lack < Math.min(pack * 0.6, floor * 0.4)) return;
+  spot = swNext(state);
+  if (!spot) return;
+  const n = Math.min(lack, pack);
+  swarm.wait = n / (swarmAt(SWARM.fill, t) * who);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996;
+    const r = swRing(i) + state.rng.range(0, 5);
+    swMoth(state, spot.x + Math.cos(a) * r, spot.y + Math.sin(a) * r);
+  }
+}
+
+// 장면 하나를 연다. 여러 번 오는 것(times · cross)은 사이를 두고 이어 보낸다
+function startSwarmScene(state, scene) {
+  const { swarm, rng } = state;
+  swarm.wait = Math.max(swarm.wait, 2.4); // 모양이 또렷이 보이게 둘레를 채우는 일은 잠깐 쉰다
+  const base = rng.int(0, 3) * (Math.PI / 2);
+  const times = scene.kind === 'cross' ? 4 : scene.times || 1;
+  for (let i = 0; i < times; i++) swarm.waves.push({ kind: scene.kind === 'cross' ? 'flock' : scene.kind, n: scene.n, at: state.t + i * (scene.kind === 'cross' ? 1.5 : 2.6), a: base + (scene.kind === 'cross' ? i * (Math.PI / 2) : i * Math.PI), first: i === 0, name: scene.kind });
+}
+
+// 진행 방향(dx, dy)으로 가로지르는 떼의 들머리: 피오를 지나가게 뒤쪽 화면 밖에서 시작한다. 맵 밖이면 방향을 돌린다
+function swEntry(state, angle, out) {
+  const { player } = state;
+  for (let i = 0; i < 8; i++) {
+    const a = angle + (i * Math.PI) / 4;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    const far = Math.abs(dx) * 390 + Math.abs(dy) * 500 + out;
+    const x = player.x - dx * far;
+    const y = player.y - dy * far;
+    if (swInside(state, x, y)) return { x, y, dx, dy, far };
+  }
+  return null;
+}
+
+function swShape(state, { kind, n, a, first, name }) {
+  const { player, t, rng } = state;
+  let count = 0;
+  const put = (x, y, extra) => { if (swMoth(state, x, y, extra)) count++; };
+  if (kind === 'spiral') {
+    // 세 갈래로 둘레를 돌며 좁혀 온다. 맵 밖에 놓인 것은 안쪽으로 물려 놓는다
+    const turn = rng.chance(0.5) ? 1 : -1;
+    const arms = 3;
+    for (let i = 0; i < n; i++) {
+      const arm = i % arms;
+      const k = Math.floor(i / arms);
+      const at = a + (arm / arms) * Math.PI * 2 - turn * k * 0.13;
+      const r = 1 + k * 0.035;
+      put(player.x + Math.cos(at) * 385 * r, player.y + Math.sin(at) * 470 * r, { path: { kind: 'spiral', t0: t, last: 9, until: t + 9, turn, speed: 150, inward: 34, near: 84, far: 300 } });
+    }
+  } else {
+    const at = swEntry(state, a, 30);
+    if (!at) return;
+    const { x, y, dx, dy, far } = at;
+    const nx = -dy;
+    const ny = dx;
+    if (kind === 'snake') {
+      const speed = 150;
+      const gap = 21; // 마디 사이
+      const freq = 1.9;
+      const until = t + (far * 2 + n * gap) / speed + 1;
+      for (let i = 0; i < n; i++) {
+        // 뒤 마디는 앞 마디가 지난 자리를 그대로 지난다: 한참 뒤에서 출발한 것처럼 늦춘 만큼 위상을 물린다
+        const lag = ((i * gap) / speed) * freq;
+        const side = -Math.sin(lag) * 74;
+        put(x - dx * i * gap + nx * side, y - dy * i * gap + ny * side, { path: { kind: 'snake', t0: t, last: 30, until, dx, dy, speed, amp: 74, freq, lag } });
+      }
+    } else if (kind === 'wall') {
+      // 화면보다 넓은 벽 두 줄. 가운데에서 조금 비낀 곳에 틈이 하나 있다
+      const speed = 104;
+      const wide = 30;
+      const hole = rng.int(-3, 3);
+      const until = t + (far * 2 + 40) / speed;
+      const half = (n - 1) / 2;
+      for (let i = 0; i < n; i++) {
+        const slot = i - half;
+        if (Math.abs(slot - hole) < 1.6) continue;
+        for (const row of [0, 1]) put(x + nx * slot * wide - dx * row * 24, y + ny * slot * wide - dy * row * 24, { streamUntil: until, streamVx: dx * speed, streamVy: dy * speed });
+      }
+    } else {
+      // 쐐기: 앞이 뾰족한 기러기 줄 두 겹. 양쪽에서 오는 것(pincer)은 마주 보는 쐐기 둘
+      const speed = kind === 'pincer' ? 128 : 142;
+      const wedge = (sx, sy, ux, uy) => {
+        const until = t + (far * 1.9) / speed;
+        for (let i = 0; i < n; i++) {
+          const k = Math.ceil(i / 2);
+          const side = (i % 2 ? 1 : -1) * k * 23;
+          for (const row of [0, 1]) put(sx - ux * (k * 25 + row * 30) - uy * side, sy - uy * (k * 25 + row * 30) + ux * side, { streamUntil: until, streamVx: ux * speed, streamVy: uy * speed });
+        }
+      };
+      wedge(x, y, dx, dy);
+      if (kind === 'pincer') wedge(player.x + dx * far, player.y + dy * far, -dx, -dy);
+    }
+  }
+  if (first && count) emit(state, 'swarmScene', { kind: name, x: player.x, y: player.y, count });
+}
+
 // ── src/core/director.js ──
 // 밤의 진행표: 나방 생성량, 밤의 물결, 재덩이·꼬리물이 등장, 길 잃은 주민 무리 배치, 이름 있는 주민, 보스.
 // v0.19 과수원 1탄 장면표(config NIGHT_BEATS, 설계 afterlight-v019-stage1.md §2): 빛갉이 무리·밤송이·썩은 사과·도둑 부엉이,
@@ -16563,6 +16908,8 @@ function lanternHintOnce(state) {
 // 장면표 시각은 "명목 시각"이고 그 시각이 속한 막이 실제로 시작한 때로 옮겨 읽는다(beatAt). 적의 세기(나방 수·체력·속도 곡선)는
 // "밤 시계"(판 시간)로 읽는다: 막이 일찍 시작해도 뛰지 않고, 보스를 끌어도 멈추지 않는다. 막 보스(state.actBoss)·성난 보스·
 // 어둠 껍데기와 우리(captives.js)·빛 머금기(infusion.js)·첫 판 안내 6단계·처음 보는 것 한 줄.
+
+
 
 
 
@@ -16626,6 +16973,7 @@ function mothRate(state) {
 function setupNight(state) {
   setupNightLanterns(state); // 밤 데이터에 등롱 자리(lanternPosts)가 있으면 놓는다. 과수원은 createRun이 이미 놓았다
   setupBeats(state);
+  setupSwarm(state); // v0.37 과수원의 떼
   if (!state.firstNight) {
     // 두 번째 판부터는 안내를 건너뛰고 보리 할머니와 주민 한 명이 이미 함께한다.
     const bori = makeVillager(state, state.player.x - 10, state.player.y + 18, { named: 'bori', variant: 0 });
@@ -16724,14 +17072,25 @@ function updateDirector(state, dt) {
 
   // 나방
   if ((!bossDead || waiting) && !resting) {
-    director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     // 장날 동안 새로 생긴 나방은 반딧불 고리로 몰려간다(떼는 최대 swarmCap마리).
     let swarm = eventActive(state, 'market') ? state.enemies.filter(enemy => enemy.goal === 'market' && !enemy.dead).length : Infinity;
+    // v0.37 떼가 있는 판에서는 아래 updateSwarm이 채운다. 여기서는 장날의 고리로 갈 나방만 낸다
+    if (!swarmOn(state) || bossDead || swarm < EVENTS.market.swarmCap) director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     while (director.mothCarry >= 1) {
       director.mothCarry -= 1;
       const toRing = swarm < EVENTS.market.swarmCap;
       spawnAround(state, 'moth', 480, 560, toRing ? { goal: 'market' } : undefined);
       if (toRing) swarm++;
+    }
+  }
+
+  // v0.37 떼(swarm.js): 둘레에 늘 모여 있게 채우고, 때가 되면 모양을 지어 온다. 막 보스와 싸울 때는 모양이 쉰다
+  if (swarmOn(state) && !bossDead && !resting && !beatsQuiet(state)) {
+    updateSwarm(state, dt, mothRate(state));
+    const scene = SWARM_SCENES[state.swarm.scene];
+    if (scene && state.t >= beatAt(state, scene.at)) {
+      state.swarm.scene += 1;
+      if (!state.actBoss) startSwarmScene(state, scene);
     }
   }
 
@@ -17337,9 +17696,10 @@ function startWave(state, wave) {
   if (wave.kind === 'ring') {
     // 피오 둘레 반지름 r에 원으로 나타나 느리게 좁혀 온다(dur초 동안 speed)
     const scale = wave.speed / ENEMIES.moth.speed;
+    const ring = swarmBig(state, wave.count); // v0.37 떼가 있는 판에서는 더 촘촘하다
     let count = 0;
-    for (let i = 0; i < wave.count; i++) {
-      const a = (i / wave.count) * Math.PI * 2;
+    for (let i = 0; i < ring; i++) {
+      const a = (i / ring) * Math.PI * 2;
       const x = clamp(player.x + Math.cos(a) * wave.r, -20, state.world.width + 20);
       const y = clamp(player.y + Math.sin(a) * wave.r, -20, state.world.height + 20);
       if (spawnEnemy(state, 'moth', x, y, { formUntil: state.t + wave.dur, formScale: scale, wave: 'ring' })) count++;
@@ -17348,7 +17708,7 @@ function startWave(state, wave) {
   }
   if (wave.kind === 'stream') {
     if (wave.dirX === undefined) pickStreamDir(state, wave);
-    return spawnStream(state, wave);
+    return spawnStream(state, state.swarm ? { ...wave, count: swarmBig(state, wave.count), width: wave.width * 1.3, rows: wave.rows + 1 } : wave);
   }
   if (wave.kind === 'surge') {
     for (let i = 0; i < (wave.apples || 0); i++) spawnAround(state, 'apple', 420, 480);
@@ -31033,7 +31393,11 @@ const MB_SIDES = Object.freeze([-1, 1]);
 // ───────────── 나방(moth): 재투성이 톱니 날개 + 복슬복슬한 목털 + 깃털 더듬이. 날갯짓 여덟 장 ─────────────
 const MB_MOTH = Object.freeze({
   ash: { wing: '#a27cb8', wingLight: '#d3addb', wingShade: '#6d4a8c', band: '#462a63', low: '#7d5796', lowShade: '#523574', ring: '#ffe6b4', core: '#f58a3a', fur: '#f0dfe0', furShade: '#bf9cb4', belly: '#8d6278', bellyDark: '#5b3b54', head: '#4d3159', ant: '#ecd3dc', halo: '#5f437c' },
+  // v0.37 막마다 떼의 빛깔이 다르다(enemy.tint): 2막 달나방은 서늘한 은빛, 3막 불나방은 그을린 몸에 주황 날개
+  moon: { wing: '#7fb4d6', wingLight: '#cdeefb', wingShade: '#42749c', band: '#1f4468', low: '#5d8fb6', lowShade: '#335f86', ring: '#f4fbff', core: '#3f7fd8', fur: '#eef6fb', furShade: '#a9c4d6', belly: '#5f86a4', bellyDark: '#35546e', head: '#2d4a66', ant: '#d9ecf6', halo: '#3f6f99' },
+  ember: { wing: '#e08a3e', wingLight: '#ffd28a', wingShade: '#a24f22', band: '#4a2012', low: '#b8622c', lowShade: '#7c3a1a', ring: '#fff0b8', core: '#ff7a2a', fur: '#ffe6c4', furShade: '#d59a68', belly: '#8a4a2c', bellyDark: '#532614', head: '#47200f', ant: '#ffd9a4', halo: '#9c5426' },
 });
+const MB_TINTS = Object.freeze(['', 'moon', 'ember']); // enemy.tint(막 번호 − 1) → MB_MOTH의 빛깔
 const mbUp = f => Math.sin((f / MB_FRAMES) * TAU);
 const mbMothBob = f => mbUp(f - 0.7) * 3.4 - 2.4; // 날개를 내리칠 때 몸이 솟는다(그림자는 땅에)
 const MB_MOTH_EYE = Object.freeze({ x: 0, y: -25.4, spread: 3 });
@@ -32105,7 +32469,7 @@ const SPEC = {
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
   smithHammer: { w: 44, h: 62, foot: 48, art: 0.88, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
-  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH.ash) },
+  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH[o.look] || MB_MOTH.ash) }, // look = 막마다 다른 떼의 빛깔(mobArt.MB_TINTS)
   biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, MB_BITER.night) },
   lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, MB_LUMP.ash) },
   // 갯마을 바다: 해적선에 탄 돌게 선원(voyageFx.js)과 날치 떼. 날치는 위에서 본 몸이라 원점이 한가운데이고, 가는 쪽으로 돌려 찍는다
@@ -70648,6 +71012,8 @@ function createRenderer(canvas) {
     if (next === 'title') snapCamera(camera, TITLE_WORLD.lighthouse.x, TITLE_WORLD.lighthouse.y - 40);
   }
 
+  // v0.37 다음 막의 떼 빛깔(막 사이 쉬는 동안 굽는다)
+  const warmTint = act => { const look = MB_TINTS[act - 1]; if (look) for (const white of [false, true]) for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { white, look }); };
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
   function warmMobs() {
     for (const white of [false, true]) {
@@ -70898,6 +71264,7 @@ function createRenderer(canvas) {
         p.burst(event.x, event.y - 24, 5, { kind: 'text', text: '♥', speed: 50, life: 0.8, size: 11, gravity: -60, additive: false });
         break;
       case 'actChange':
+        warmTint(event.act);
         // v0.21 막이 바뀌는 순간: 새 막 하늘빛으로 화면이 한 번 옅게 물든다(2막 달빛 · 3막 새벽빛). 하늘은 actSky가 2.5초 동안 섞는다.
         if (event.act === 2 || event.act === 3) addFlash(camera, 0.16, event.act === 3 ? '#ffb48a' : '#a8c0ff');
         break;
@@ -71467,7 +71834,7 @@ function createRenderer(canvas) {
     return enemy.kind !== 'moth' && enemy.facing < 0 ? -1 : 1;
   }
   // 맞는 반응(v0.31): 하얗게 번쩍이는 세기는 vfxArt.vxHitState, 밀리고 눌리는 몸짓은 mobGait.mobPose 한 군데서 셈한다.
-  const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
+  const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1, look: '' }; // 몹마다 되쓴다(할당 없음)
   function lumpDust(x, y) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
@@ -71523,6 +71890,7 @@ function createRenderer(canvas) {
     mobOpts.variant = pose;
     mobOpts.white = false;
     mobOpts.alpha = fade;
+    mobOpts.look = MB_TINTS[enemy.tint] || '';
     const plain = Math.abs(m.wide - 1) < 0.004 && Math.abs(m.tilt) < 0.01 && Math.abs(m.tall - 1) < 0.004;
     if (!plain) {
       // 발밑을 축으로 기울고, 맞으면 옆으로 퍼지며 눌린다(mobGait.js)

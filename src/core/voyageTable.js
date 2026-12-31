@@ -144,9 +144,10 @@ export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22])
 //   ahead = 클수록 북쪽에서 온다. 1막에는 거의 앞에서, 뒤로 갈수록 옆과 뒤에서도 치고 들어온다
 //   gunners = 한꺼번에 겨누는 쪽배의 수 · volley = 쪽배가 한 번에 쏘는 포탄의 수(큰 배는 broad만큼 더 쏜다). 달려드는 배는 포탄을 튕겨 내므로(voyage.voyParry) 빗발쳐도 뚫고 갈 길이 있다
 export const VOYAGE_CROWD = Object.freeze({
-  ships: Object.freeze([1.15, 1.3, 1.4]), every: Object.freeze([1.25, 0.95, 0.8]), twice: 3.4, few: 2,
+  // v0.37 배와 작은 떼를 절반쯤 더: 봇 여섯 판의 화면 안 적이 1막 뒤쪽 9~12, 2·3막 7~9(가운데값)로, 치우고 나면 두세 척뿐인 때가 잦았다
+  ships: Object.freeze([1.5, 1.85, 2]), every: Object.freeze([1, 0.7, 0.6]), twice: 3, few: 3,
   hull: Object.freeze([1, 1.2, 1.4]),
-  fry: Object.freeze([1.6, 2, 2.2]), fryEvery: Object.freeze([0.7, 1.3]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
+  fry: Object.freeze([2.1, 2.9, 3.3]), fryEvery: Object.freeze([0.45, 0.9]), fryHp: voyRows([[0, 1], [200, 0.8], [330, 0.5], [440, 0.35]]),
   ahead: Object.freeze([2, 1.2, 1]), gunners: Object.freeze([3, 4, 6]), volley: Object.freeze([1, 2, 3]), broad: Object.freeze([0, 1, 2]),
 });
 

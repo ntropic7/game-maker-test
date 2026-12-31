@@ -6,6 +6,7 @@ import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
 import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft, kitVillage } from './kit.js';
+import { swarmGoldK } from './swarmRule.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -133,6 +134,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     following: 0, // 피오를 쫓는 적 수(HUD "따라옴 N")
     stones: [],
     nuri: null,
+    swarm: null, // v0.37 과수원의 떼(swarm.setupSwarm)
     wave: { index: 0, warningAt: null, activeUntil: 0 },
     director: {
       mothCarry: 0,
@@ -267,7 +269,7 @@ export function lineWeight(state) {
 export function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
   // 밤마다 적 문턱이 다를 수 있다.
-  return { n: GOLD.n, k: state.night.goldK ?? GOLD.k };
+  return { n: GOLD.n, k: swarmGoldK(state, state.night.goldK ?? GOLD.k) };
 }
 
 export function eventActive(state, id) {

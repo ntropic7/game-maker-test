@@ -39,7 +39,7 @@ const SPEC = {
   totem: { w: 36, h: 46, foot: 40, art: 1, static: true, draw: ctx => prDrawTotem(ctx) },
   smithHammer: { w: 44, h: 62, foot: 48, art: 0.88, static: true, draw: (ctx, f, o) => heroDrawHammer(ctx, o.look) },
   marketPole: { w: 30, h: 58, foot: 53, art: 1, static: true, draw: (ctx, f, o) => prDrawMarketPole(ctx, o.variant || 0) },
-  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH.ash) },
+  moth: { w: 62, h: 58, foot: 50, art: SP_MOB_ART.moth, steps: MB_STEPS.moth, draw: (ctx, f, o) => mbDrawMoth(ctx, 0, f, MB_MOTH[o.look] || MB_MOTH.ash) }, // look = 막마다 다른 떼의 빛깔(mobArt.MB_TINTS)
   biter: { w: 92, h: 60, foot: 49, art: SP_MOB_ART.biter, steps: MB_STEPS.biter, draw: (ctx, f, o) => mbDrawBiter(ctx, o.variant || 0, f, MB_BITER.night) },
   lump: { w: 98, h: 90, foot: 80, art: SP_MOB_ART.lump, steps: MB_STEPS.lump, draw: (ctx, f, o) => mbDrawLump(ctx, o.variant || 0, f, MB_LUMP.ash) },
   // 갯마을 바다: 해적선에 탄 돌게 선원(voyageFx.js)과 날치 떼. 날치는 위에서 본 몸이라 원점이 한가운데이고, 가는 쪽으로 돌려 찍는다

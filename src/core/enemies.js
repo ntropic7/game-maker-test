@@ -23,6 +23,7 @@ import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
 import { clearMoves } from './bossMoves.js';
 import { voyHurtBy } from './voyageHull.js';
+import { swarmPath } from './swarmRule.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -76,6 +77,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
+    ...(kind === 'moth' && state.swarm && state.act > 1 ? { tint: state.act - 1 } : null), // v0.37 막마다 떼의 빛깔(render/mobArt.MB_TINTS)
     ...overrides,
   };
   state.enemies.push(enemy);
@@ -389,6 +391,7 @@ function updateMoth(state, moth, dt, light2, taunt) {
     moth.facing = rx > 0 ? 1 : -1;
     return;
   }
+  if (moth.path && swarmPath(state, moth, dt)) return; // v0.37 모양을 지어 오는 떼(swarmRule.js)
   // v0.19 물결 3 「나방 떼 돌진」: 띠를 지어 정해진 방향으로 곧게 가로지른다(그동안 피오를 쫓지 않고 되부름도 없다).
   if (moth.streamUntil > state.t) {
     moth.x += moth.streamVx * dt;

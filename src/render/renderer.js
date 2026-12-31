@@ -13,7 +13,7 @@ import { createLighting } from './lighting.js';
 import { createSprites, SP_MOB_ART } from './sprites.js';
 import { HERO_WALK } from './heroLook.js';
 import { GAIT_STRIDE, gaitSpeed, gaitTurn } from './gait.js';
-import { MB_EYES, MB_STEPS, mbEyeAt, mbEyeSprite, mobArtOf } from './mobArt.js';
+import { MB_EYES, MB_STEPS, MB_TINTS, mbEyeAt, mbEyeSprite, mobArtOf } from './mobArt.js';
 import { mobPose, mobTime } from './mobGait.js';
 import { buildWorld } from './world.js';
 import { buildVoyageWorld } from './voyageWorld.js';
@@ -391,6 +391,8 @@ export function createRenderer(canvas) {
     if (next === 'title') snapCamera(camera, TITLE_WORLD.lighthouse.x, TITLE_WORLD.lighthouse.y - 40);
   }
 
+  // v0.37 다음 막의 떼 빛깔(막 사이 쉬는 동안 굽는다)
+  const warmTint = act => { const look = MB_TINTS[act - 1]; if (look) for (const white of [false, true]) for (let f = 0; f < MB_STEPS.moth; f++) sprites.prewarm('moth', f, { white, look }); };
   // 흔한 몹 셋: 프레임 · 좌우 · 피격 흰빛
   function warmMobs() {
     for (const white of [false, true]) {
@@ -641,6 +643,7 @@ export function createRenderer(canvas) {
         p.burst(event.x, event.y - 24, 5, { kind: 'text', text: '♥', speed: 50, life: 0.8, size: 11, gravity: -60, additive: false });
         break;
       case 'actChange':
+        warmTint(event.act);
         // v0.21 막이 바뀌는 순간: 새 막 하늘빛으로 화면이 한 번 옅게 물든다(2막 달빛 · 3막 새벽빛). 하늘은 actSky가 2.5초 동안 섞는다.
         if (event.act === 2 || event.act === 3) addFlash(camera, 0.16, event.act === 3 ? '#ffb48a' : '#a8c0ff');
         break;
@@ -1210,7 +1213,7 @@ export function createRenderer(canvas) {
     return enemy.kind !== 'moth' && enemy.facing < 0 ? -1 : 1;
   }
   // 맞는 반응(v0.31): 하얗게 번쩍이는 세기는 vfxArt.vxHitState, 밀리고 눌리는 몸짓은 mobGait.mobPose 한 군데서 셈한다.
-  const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1 }; // 몹마다 되쓴다(할당 없음)
+  const mobOpts = { turn: 0, flip: false, variant: 0, white: false, alpha: 1, look: '' }; // 몹마다 되쓴다(할당 없음)
   function lumpDust(x, y) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
@@ -1266,6 +1269,7 @@ export function createRenderer(canvas) {
     mobOpts.variant = pose;
     mobOpts.white = false;
     mobOpts.alpha = fade;
+    mobOpts.look = MB_TINTS[enemy.tint] || '';
     const plain = Math.abs(m.wide - 1) < 0.004 && Math.abs(m.tilt) < 0.01 && Math.abs(m.tall - 1) < 0.004;
     if (!plain) {
       // 발밑을 축으로 기울고, 맞으면 옆으로 퍼지며 눌린다(mobGait.js)

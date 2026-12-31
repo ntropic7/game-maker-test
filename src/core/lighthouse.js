@@ -14,6 +14,7 @@ import { repairLighthouse } from './beacon.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTION_BY_WEAPON, GEAR_SLOTS, itemChar, itemFor, itemLine, itemsOn, readyEvolutions, gearCount, gearPairWeapon, charWeapons, itemDesc, itemDetail } from './items.js';
 import { WEAPON_SLOTS, VILLAGE_SLOTS, isVillageItem, itemCardWeight, legendOpen, villageCount, weaponCount } from './items.js';
 import { suckMotes } from './loot.js';
+import { swarmPerLight } from './swarmRule.js';
 import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
 import { isWeaponOpen } from './items.js';
@@ -81,7 +82,7 @@ export function updateLighthouse(state, dt) {
       // 소용돌이 등대(메아리 진화): 마지막 메아리는 1.5배로 터진다.
       const last = state.cards.evolved.echo && !lighthouse.echoes.length;
       const kills = burst(state, echo.n, 0.6 * (last ? EVOLVE.vortex.lastEchoScale : 1), true);
-      const perLight = echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+      const perLight = swarmPerLight(state, echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
       addLight(state, Math.floor(kills / perLight), 'echo');
     }
   }
@@ -336,7 +337,7 @@ function resolveBank(state) {
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
-  const perLight = inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+  const perLight = swarmPerLight(state, inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
   const bonus = Math.floor(kills / perLight) + (kidsAll ? GOLD.kidsAllLight : 0);
   const firstNamed = named.find(id => id !== 'nuri') || null;
   state.stats.bankLog.push({ t: Math.round(state.t * 10) / 10, n, burst: charged, kills, k, tier, named: [...named], event: eventId, light: base + bonus, promised: byPromise });

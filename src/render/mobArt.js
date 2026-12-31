@@ -17,7 +17,11 @@ const MB_SIDES = Object.freeze([-1, 1]);
 // ───────────── 나방(moth): 재투성이 톱니 날개 + 복슬복슬한 목털 + 깃털 더듬이. 날갯짓 여덟 장 ─────────────
 export const MB_MOTH = Object.freeze({
   ash: { wing: '#a27cb8', wingLight: '#d3addb', wingShade: '#6d4a8c', band: '#462a63', low: '#7d5796', lowShade: '#523574', ring: '#ffe6b4', core: '#f58a3a', fur: '#f0dfe0', furShade: '#bf9cb4', belly: '#8d6278', bellyDark: '#5b3b54', head: '#4d3159', ant: '#ecd3dc', halo: '#5f437c' },
+  // v0.37 막마다 떼의 빛깔이 다르다(enemy.tint): 2막 달나방은 서늘한 은빛, 3막 불나방은 그을린 몸에 주황 날개
+  moon: { wing: '#7fb4d6', wingLight: '#cdeefb', wingShade: '#42749c', band: '#1f4468', low: '#5d8fb6', lowShade: '#335f86', ring: '#f4fbff', core: '#3f7fd8', fur: '#eef6fb', furShade: '#a9c4d6', belly: '#5f86a4', bellyDark: '#35546e', head: '#2d4a66', ant: '#d9ecf6', halo: '#3f6f99' },
+  ember: { wing: '#e08a3e', wingLight: '#ffd28a', wingShade: '#a24f22', band: '#4a2012', low: '#b8622c', lowShade: '#7c3a1a', ring: '#fff0b8', core: '#ff7a2a', fur: '#ffe6c4', furShade: '#d59a68', belly: '#8a4a2c', bellyDark: '#532614', head: '#47200f', ant: '#ffd9a4', halo: '#9c5426' },
 });
+export const MB_TINTS = Object.freeze(['', 'moon', 'ember']); // enemy.tint(막 번호 − 1) → MB_MOTH의 빛깔
 const mbUp = f => Math.sin((f / MB_FRAMES) * TAU);
 export const mbMothBob = f => mbUp(f - 0.7) * 3.4 - 2.4; // 날개를 내리칠 때 몸이 솟는다(그림자는 땅에)
 export const MB_MOTH_EYE = Object.freeze({ x: 0, y: -25.4, spread: 3 });

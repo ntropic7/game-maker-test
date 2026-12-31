@@ -26,6 +26,8 @@ import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, 
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 import { KIT_ELITES } from './kit.js';
 import { kitAura } from './kitDraft.js';
+import { setupSwarm, startSwarmScene, updateSwarm } from './swarm.js';
+import { SWARM_SCENES, swarmBig, swarmOn } from './swarmRule.js';
 
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
@@ -72,6 +74,7 @@ export function mothRate(state) {
 export function setupNight(state) {
   setupNightLanterns(state); // 밤 데이터에 등롱 자리(lanternPosts)가 있으면 놓는다. 과수원은 createRun이 이미 놓았다
   setupBeats(state);
+  setupSwarm(state); // v0.37 과수원의 떼
   if (!state.firstNight) {
     // 두 번째 판부터는 안내를 건너뛰고 보리 할머니와 주민 한 명이 이미 함께한다.
     const bori = makeVillager(state, state.player.x - 10, state.player.y + 18, { named: 'bori', variant: 0 });
@@ -170,14 +173,25 @@ export function updateDirector(state, dt) {
 
   // 나방
   if ((!bossDead || waiting) && !resting) {
-    director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     // 장날 동안 새로 생긴 나방은 반딧불 고리로 몰려간다(떼는 최대 swarmCap마리).
     let swarm = eventActive(state, 'market') ? state.enemies.filter(enemy => enemy.goal === 'market' && !enemy.dead).length : Infinity;
+    // v0.37 떼가 있는 판에서는 아래 updateSwarm이 채운다. 여기서는 장날의 고리로 갈 나방만 낸다
+    if (!swarmOn(state) || bossDead || swarm < EVENTS.market.swarmCap) director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     while (director.mothCarry >= 1) {
       director.mothCarry -= 1;
       const toRing = swarm < EVENTS.market.swarmCap;
       spawnAround(state, 'moth', 480, 560, toRing ? { goal: 'market' } : undefined);
       if (toRing) swarm++;
+    }
+  }
+
+  // v0.37 떼(swarm.js): 둘레에 늘 모여 있게 채우고, 때가 되면 모양을 지어 온다. 막 보스와 싸울 때는 모양이 쉰다
+  if (swarmOn(state) && !bossDead && !resting && !beatsQuiet(state)) {
+    updateSwarm(state, dt, mothRate(state));
+    const scene = SWARM_SCENES[state.swarm.scene];
+    if (scene && state.t >= beatAt(state, scene.at)) {
+      state.swarm.scene += 1;
+      if (!state.actBoss) startSwarmScene(state, scene);
     }
   }
 
@@ -783,9 +797,10 @@ function startWave(state, wave) {
   if (wave.kind === 'ring') {
     // 피오 둘레 반지름 r에 원으로 나타나 느리게 좁혀 온다(dur초 동안 speed)
     const scale = wave.speed / ENEMIES.moth.speed;
+    const ring = swarmBig(state, wave.count); // v0.37 떼가 있는 판에서는 더 촘촘하다
     let count = 0;
-    for (let i = 0; i < wave.count; i++) {
-      const a = (i / wave.count) * Math.PI * 2;
+    for (let i = 0; i < ring; i++) {
+      const a = (i / ring) * Math.PI * 2;
       const x = clamp(player.x + Math.cos(a) * wave.r, -20, state.world.width + 20);
       const y = clamp(player.y + Math.sin(a) * wave.r, -20, state.world.height + 20);
       if (spawnEnemy(state, 'moth', x, y, { formUntil: state.t + wave.dur, formScale: scale, wave: 'ring' })) count++;
@@ -794,7 +809,7 @@ function startWave(state, wave) {
   }
   if (wave.kind === 'stream') {
     if (wave.dirX === undefined) pickStreamDir(state, wave);
-    return spawnStream(state, wave);
+    return spawnStream(state, state.swarm ? { ...wave, count: swarmBig(state, wave.count), width: wave.width * 1.3, rows: wave.rows + 1 } : wave);
   }
   if (wave.kind === 'surge') {
     for (let i = 0; i < (wave.apples || 0); i++) spawnAround(state, 'apple', 420, 480);
