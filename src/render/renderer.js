@@ -1860,10 +1860,14 @@ export function createRenderer(canvas) {
   const caravanCovers = [];
   let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
   function drawCaravanTop(state) {
-    if (state.voyage) { // v0.35 바다에서는 배가 아니라 그 위의 주인공만 다시 그린다. 등대 뒤에 있을 때는 건너뛴다
-      const at = scene.fx.heroAt();
-      if (towerY > at.y && towerY - at.y < 132 && Math.abs(towerX - at.x) < 26) return;
-      drawDeckHero(state.player, state, at.x, at.y);
+    if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
+      for (let i = 0; i < drawCount; i++) {
+        const item = drawPool[i];
+        if (item.type !== 7 && (item.type !== 5 || item.ref.seal)) continue;
+        const { x, y } = item.ref;
+        if ((towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y)) continue; // 등대나 거북의 머리 뒤
+        drawItem(item, state, true);
+      }
       return;
     }
     caravanCovers.length = 0;

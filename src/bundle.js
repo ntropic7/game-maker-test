@@ -319,7 +319,7 @@ const VOYAGE = Object.freeze({
   rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
   // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
   boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
-  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam)
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다
   shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
@@ -457,7 +457,7 @@ const VOYAGE_BOSS = Object.freeze({
     pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 46 }),
     ink: Object.freeze({ dur: 3.4, squids: 4 }),
     spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 210, arms: 3, len: 250, half: 22, from: 0, turn: 0.62, time: 5.2, back: 0.8 }) }),
-  imugi: Object.freeze({ hp: 54000, soak: 0.0205, radius: 84, size: 1.52, y: -298, cam: -134, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
+  imugi: Object.freeze({ hp: 54000, soak: 0.0205, radius: 84, size: 1.4, y: -268, cam: -206, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
     deck: Object.freeze(['lunge', 'pass', 'spit', 'lunge', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['lunge', 'pass', 'beams', 'lunge', 'thunder', 'coil', 'pass', 'spit', 'surge']),
     lunge: Object.freeze({ warn: 1.9, again: 1.4, weak: 0.04, bite: 11, stun: 2.8 }),
     pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 480, len: 1000, half: 52, run: 1.05, tail: 520, stun: 1 }),
@@ -9559,7 +9559,7 @@ function voyageMove(state, dt, input) {
 
   // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
   const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0);
+  const ty = home.y - 40 + (player.y - home.y) * (voyage.boss ? cam.bossY : cam.y) + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0);
   voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
   voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
 
@@ -37154,6 +37154,9 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   // 거북 입(불을 뿜는 자리)
   const mouth = out => { out.x = SEA_HOME.x + headX + Math.sin(yaw) * 30; out.y = SEA_HOME.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
 
+  // 이 자리에 있는 것이 머리 뒤에 가려지나
+  const behindHead = (x, y) => y < SEA_HOME.y - 97 && y > SEA_HOME.y + TX_HEAD_Y - 52 && Math.abs(x - SEA_HOME.x - headX) < 38;
+
   // ── 등실에 다는 것(등대를 그린 다음) ──
   function drawLamp(state) {
     const { parts } = state.voyage;
@@ -37343,7 +37346,7 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     if (spinning > 0 && spinning < 1) lighting.add(SEA_HOME.x, SEA_HOME.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
   }
 
-  return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
+  return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, behindHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
 }
 
 // ── src/render/seaMobFx.js ──
@@ -42557,7 +42560,7 @@ function createVoyageLost({ ctx, water }) {
 //   따로 둔 것: 거북과 등대 불빛 turtleFx.js · 적 seaMobFx.js · 사람 seaFolkFx.js · 보스 voyageBossFx.js · 장비 voyageGearFx.js · 쓰러지는 장면 voyageLost.js
 // 좌표는 거북과 함께 간다. 물에 붙은 것(거품 · 조각 · 물자국)은 태어난 때의 seaX · seaY를 적어 두고 그 뒤로 흘러온 만큼 옮긴다.
 // 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawFolk · drawEnemy · drawFish · drawSail · drawLamp · wade · addLights ·
-//   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · heroAt
+//   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · behindHead
 
 
 
@@ -43087,7 +43090,6 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  const heroSpot = { x: 0, y: 0 };
   // hero(x, y) = 배 위에 주인공을 그린다
   function drawSail(state, hero) {
     const { voyage, player } = state;
@@ -43117,9 +43119,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const [mx, my] = vmPoint(turn + roll, 0, VS_DECK.mast[0], VS_DECK.mast[1]);
     pennant(x + mx, y + my, (player.vx || 0) > 40 ? -1 : 1, 22, 9, '#e8483a', '#ffe08a', clock * 9);
     const [hx, hy] = vmPoint(turn + roll, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
-    heroSpot.x = x + hx;
-    heroSpot.y = y + hy;
-    hero(heroSpot.x, heroSpot.y);
+    hero(x + hx, y + hy);
   }
 
   // ── 어둠 위 ──
@@ -43285,7 +43285,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     drawFish: mobs.drawFish,
     get tone() { return toneNow; },
     set tone(v) { toneNow = v; },
-    heroAt: () => heroSpot,
+    behindHead: turtle.behindHead,
     pump: yardPump,
   };
 }
@@ -73540,10 +73540,14 @@ function createRenderer(canvas) {
   const caravanCovers = [];
   let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
   function drawCaravanTop(state) {
-    if (state.voyage) { // v0.35 바다에서는 배가 아니라 그 위의 주인공만 다시 그린다. 등대 뒤에 있을 때는 건너뛴다
-      const at = scene.fx.heroAt();
-      if (towerY > at.y && towerY - at.y < 132 && Math.abs(towerX - at.x) < 26) return;
-      drawDeckHero(state.player, state, at.x, at.y);
+    if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
+      for (let i = 0; i < drawCount; i++) {
+        const item = drawPool[i];
+        if (item.type !== 7 && (item.type !== 5 || item.ref.seal)) continue;
+        const { x, y } = item.ref;
+        if ((towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y)) continue; // 등대나 거북의 머리 뒤
+        drawItem(item, state, true);
+      }
       return;
     }
     caravanCovers.length = 0;
@@ -91897,6 +91901,12 @@ function createUI(root, handlers) {
       if (event.later) setTimeout(flushActBanner, 5200);
       return;
     }
+    // 바다 이름과 "대폭발"은 같은 자리에 뜬다: 폭발 글자가 먼저, 바다 이름은 그다음
+    if (event.sea && hud.classList.contains('banner-on')) {
+      run.bannerLater = { act: model.act, sea: event.sea, at: (run.bannerLater && run.bannerLater.at) || performance.now() };
+      setTimeout(flushActBanner, 450);
+      return;
+    }
     run.bannerLater = null;
     clearTimeout(actTimer);
     actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
@@ -91906,6 +91916,7 @@ function createUI(root, handlers) {
     hud.classList.add('act-on'); // 큰 글씨가 떠 있는 2초 동안 숨 고르기 줄은 물러난다(겹침 방지)
     run.bannerAct = model.act;
     run.bannerSea = event.sea;
+    run.bannerShownAt = performance.now();
     hideNightCard();
     uiRestart(actBanner, 'show');
     actTimer = setTimeout(hideActBanner, model.ms);
@@ -91996,6 +92007,14 @@ function createUI(root, handlers) {
     if (!banner || hud.hidden) return;
     hideNightCard();
     endBossName();
+    // 바다 이름이 떠 있을 때 터지면 이름이 물러난다. 방금 뜬 이름이면 폭발 글자가 지나간 뒤에 다시 띄운다
+    if (!actBanner.hidden && run.bannerSea) {
+      if (performance.now() - (run.bannerShownAt || 0) < 1100) {
+        run.bannerLater = { act: run.bannerAct || 1, sea: run.bannerSea, at: performance.now() };
+        setTimeout(flushActBanner, 900);
+      }
+      hideActBanner();
+    }
     // v0.28 "충전 중"은 한 판에 두 번까지만(그 뒤로는 등대 둘레의 충전 원이 말한다)
     if (event.charged === false) run.waitNotes = (run.waitNotes || 0) + 1;
     const model = uiBannerModel(event, { waitNote: (run.waitNotes || 0) <= UI_WAIT_NOTES });

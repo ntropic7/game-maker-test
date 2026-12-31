@@ -79,7 +79,7 @@ export function voyageMove(state, dt, input) {
 
   // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
   const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0);
+  const ty = home.y - 40 + (player.y - home.y) * (voyage.boss ? cam.bossY : cam.y) + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0);
   voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
   voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
 

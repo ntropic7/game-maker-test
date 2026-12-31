@@ -1076,6 +1076,12 @@ export function createUI(root, handlers) {
       if (event.later) setTimeout(flushActBanner, 5200);
       return;
     }
+    // 바다 이름과 "대폭발"은 같은 자리에 뜬다: 폭발 글자가 먼저, 바다 이름은 그다음
+    if (event.sea && hud.classList.contains('banner-on')) {
+      run.bannerLater = { act: model.act, sea: event.sea, at: (run.bannerLater && run.bannerLater.at) || performance.now() };
+      setTimeout(flushActBanner, 450);
+      return;
+    }
     run.bannerLater = null;
     clearTimeout(actTimer);
     actBanner.innerHTML = `<i class="ab-line" aria-hidden="true"></i><b class="ab-big">${uiGx(model.big)}</b>${model.sub ? `<span class="ab-sub">${uiEsc(model.sub)}</span>` : ''}<i class="ab-line" aria-hidden="true"></i>`;
@@ -1085,6 +1091,7 @@ export function createUI(root, handlers) {
     hud.classList.add('act-on'); // 큰 글씨가 떠 있는 2초 동안 숨 고르기 줄은 물러난다(겹침 방지)
     run.bannerAct = model.act;
     run.bannerSea = event.sea;
+    run.bannerShownAt = performance.now();
     hideNightCard();
     uiRestart(actBanner, 'show');
     actTimer = setTimeout(hideActBanner, model.ms);
@@ -1175,6 +1182,14 @@ export function createUI(root, handlers) {
     if (!banner || hud.hidden) return;
     hideNightCard();
     endBossName();
+    // 바다 이름이 떠 있을 때 터지면 이름이 물러난다. 방금 뜬 이름이면 폭발 글자가 지나간 뒤에 다시 띄운다
+    if (!actBanner.hidden && run.bannerSea) {
+      if (performance.now() - (run.bannerShownAt || 0) < 1100) {
+        run.bannerLater = { act: run.bannerAct || 1, sea: run.bannerSea, at: performance.now() };
+        setTimeout(flushActBanner, 900);
+      }
+      hideActBanner();
+    }
     // v0.28 "충전 중"은 한 판에 두 번까지만(그 뒤로는 등대 둘레의 충전 원이 말한다)
     if (event.charged === false) run.waitNotes = (run.waitNotes || 0) + 1;
     const model = uiBannerModel(event, { waitNote: (run.waitNotes || 0) <= UI_WAIT_NOTES });

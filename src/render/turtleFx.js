@@ -387,6 +387,9 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   // 거북 입(불을 뿜는 자리)
   const mouth = out => { out.x = SEA_HOME.x + headX + Math.sin(yaw) * 30; out.y = SEA_HOME.y + TX_HEAD_Y - Math.cos(yaw) * 22 + 8; return out; };
 
+  // 이 자리에 있는 것이 머리 뒤에 가려지나
+  const behindHead = (x, y) => y < SEA_HOME.y - 97 && y > SEA_HOME.y + TX_HEAD_Y - 52 && Math.abs(x - SEA_HOME.x - headX) < 38;
+
   // ── 등실에 다는 것(등대를 그린 다음) ──
   function drawLamp(state) {
     const { parts } = state.voyage;
@@ -576,5 +579,5 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     if (spinning > 0 && spinning < 1) lighting.add(SEA_HOME.x, SEA_HOME.y, 330, 0.6 * Math.sin(spinning * Math.PI), '#fff0c0', 0.12);
   }
 
-  return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
+  return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, behindHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
 }

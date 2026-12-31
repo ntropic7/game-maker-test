@@ -2489,6 +2489,9 @@ button.stb-row:active { transform: translateY(2px); }
   .bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) .bs-slot.w .kit-ic { width: 21px; height: 21px; }
   .bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) :is(.bs-slot.kb.e, .kb.empty.e) { width: 19px; height: 19px; }
 }
+/* 장비가 셋을 넘으면 가방이 줄을 거의 다 쓴다: 우두머리 체력은 그 아래 오른쪽에 놓는다 */
+.hud-row3 { position: relative; }
+.bag-strip:is([data-n='3'], [data-n='4'], [data-n='5']) ~ .elite-chips { position: absolute; right: 0; top: calc(100% + 11px); }
 .elite-chip { gap: 0; height: 28px; padding: 0; background: none; box-shadow: none; }
 .elite-chip .ec-crown { position: relative; z-index: 2; }
 .elite-chip svg { width: 28px; height: 28px; margin: -2px -6px 0 0; }

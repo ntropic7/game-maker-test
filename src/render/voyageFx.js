@@ -3,7 +3,7 @@
 //   따로 둔 것: 거북과 등대 불빛 turtleFx.js · 적 seaMobFx.js · 사람 seaFolkFx.js · 보스 voyageBossFx.js · 장비 voyageGearFx.js · 쓰러지는 장면 voyageLost.js
 // 좌표는 거북과 함께 간다. 물에 붙은 것(거품 · 조각 · 물자국)은 태어난 때의 seaX · seaY를 적어 두고 그 뒤로 흘러온 만큼 옮긴다.
 // 인터페이스(renderer.js scene.fx): reset · handle · update · drawUnder · collect · drawItem · drawFolk · drawEnemy · drawFish · drawSail · drawLamp · wade · addLights ·
-//   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · heroAt
+//   drawOverDark(어둠 위) · drawFx(폭발 · 날씨) · drawShots(탄) · drawTele(빨간 예고) · pump(미리 굽기) · dark · drawGhost · behindHead
 import { SEA_HOME, VOYAGE_LEGS } from '../core/voyageTable.js';
 import { stepInfo } from '../core/difficulty.js';
 import { TAU, clamp, lerp } from '../core/math.js';
@@ -533,7 +533,6 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  const heroSpot = { x: 0, y: 0 };
   // hero(x, y) = 배 위에 주인공을 그린다
   function drawSail(state, hero) {
     const { voyage, player } = state;
@@ -563,9 +562,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const [mx, my] = vmPoint(turn + roll, 0, VS_DECK.mast[0], VS_DECK.mast[1]);
     pennant(x + mx, y + my, (player.vx || 0) > 40 ? -1 : 1, 22, 9, '#e8483a', '#ffe08a', clock * 9);
     const [hx, hy] = vmPoint(turn + roll, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
-    heroSpot.x = x + hx;
-    heroSpot.y = y + hy;
-    hero(heroSpot.x, heroSpot.y);
+    hero(x + hx, y + hy);
   }
 
   // ── 어둠 위 ──
@@ -731,7 +728,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     drawFish: mobs.drawFish,
     get tone() { return toneNow; },
     set tone(v) { toneNow = v; },
-    heroAt: () => heroSpot,
+    behindHead: turtle.behindHead,
     pump: yardPump,
   };
 }
